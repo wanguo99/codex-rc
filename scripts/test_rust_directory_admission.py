@@ -4,6 +4,8 @@ import argparse
 import asyncio
 from pathlib import Path
 import secrets
+import sqlite3
+from contextlib import closing
 import tempfile
 from unittest.mock import patch
 from uuid import uuid4
@@ -146,6 +148,26 @@ async def exercise(t, peer, rust):
     check((empty / "新 项目").stat().st_mode & 0o777 == 0o700, "mkdir mode")
     check((await mkdir()).status_code == 409 and len(list(empty.iterdir())) == 1, "duplicate child")
     check(not host.calls("fs/getMetadata") and not host.calls("thread/start"), "unverified path probed")
+    original_mkdir = asyncssh.SFTPServer.mkdir
+
+    def lost(server, path, attrs):
+        original_mkdir(server, path, attrs)
+        raise asyncssh.SFTPFailure("lost response")
+
+    def forbidden(*args):
+        raise asyncssh.SFTPPermissionDenied("read only")
+
+    for fake, message in [(lost, "未能确认"), (forbidden, "无权")]:
+        with patch.object(asyncssh.SFTPServer, "mkdir", fake):
+            failed = await mkdir(name=fake.__name__)
+        check(
+            failed.status_code == 409
+            and message in failed.json()["detail"]
+            and not failed.json().get("phase"),
+            ("mkdir failure", failed.status_code, failed.json().get("code")),
+        )
+    token(success(await browse(directory=token(view, "empty"))), "lost")
+    check(not (empty / "forbidden").exists(), "denied creation")
     result = success(await t.create(t.body(**auth)))
     check(result["state"] == "confirmed" and result["threadId"] in host.blank, "signed blank thread")
     check(not host.calls("turn/start"), "blank creation sent input")
@@ -173,13 +195,21 @@ async def run(root, binary, dist):
     url = f"https://127.0.0.1:{port}"
     async with Catalog(root).listen() as host:
         server = start_rust(root, port, binary) if binary else start_python(root, port, dist)
-        with server as (initial, cert, _):
+        with server as (initial, cert, db):
             async with login(url, cert.parent, initial) as client:
                 secret = secrets.token_urlsafe(24)
                 await rotate(client, initial, secret)
                 async with login(url, cert.parent, secret) as peer:
                     link = success(await client.post(ENROLL, json=host.enrollment(False)))
                     await exercise(Target(client, host, None, link), peer, binary is not None)
+                    with closing(sqlite3.connect(db)) as connection:
+                        rows = connection.execute(
+                            "SELECT device_id,object_id,outcome FROM audit WHERE action='directory.create'"
+                        ).fetchall()
+                        check(
+                            rows == [(client.headers["X-RC-Device"], link["targetId"], "success")],
+                            "wrong or duplicate directory audit",
+                        )
     print("PASS", "Rust" if binary else "Python", "directory permissions, scope, paging and blank reuse")
 
 

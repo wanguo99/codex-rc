@@ -15,6 +15,7 @@ mod project;
 mod questions;
 mod receipts;
 mod recovery;
+mod settings;
 mod writer;
 pub(crate) use admission::Journal;
 use phase::WriteFault;
@@ -142,6 +143,7 @@ struct Create {
 
 enum Write {
     Manage(management::Form),
+    Settings(Value),
     Interrupt(String),
     Message(Message),
     Answer(String, Answer),
@@ -157,6 +159,7 @@ impl Write {
             Self::Create(create) => json!(create),
             Self::Resume => json!({}),
             Self::Manage(form) => json!(form),
+            Self::Settings(fields) => json!({"version":2,"settings":fields}),
             Self::Interrupt(turn) => json!({"expectedTurnId":turn}),
         };
         body["operationId"] = json!(op);
@@ -451,6 +454,9 @@ impl Intent {
                 if !loaded.contains(thread) {
                     return Err(STALE);
                 }
+                if form.dismiss {
+                    return dispatch.dismiss_card(key, form).await;
+                }
                 if l.book()?
                     .attached_root(thread)
                     .is_some_and(|t| t.questions.get(key).is_some())
@@ -535,6 +541,7 @@ impl Intent {
                     .await
             }
             Write::Resume => return management::resume(dispatch).await,
+            Write::Settings(fields) => settings::apply(dispatch, fields).await,
             Write::Manage(form) => return management::change(dispatch, form).await,
             Write::Interrupt(turn) => {
                 catalog::review(l, thread).await?;
@@ -895,6 +902,7 @@ fn parse(
         object.remove("operationId");
         match action {
             "interaction" => Write::Answer(key.ok_or(invalid)?, Answer::parse(fields)?),
+            "settings" => Write::Settings(settings::parse(fields)?),
             "create" => {
                 let form: Create = serde_json::from_value(fields).map_err(|_| invalid)?;
                 if !(1..=4096).contains(&form.cwd.chars().count())
@@ -1054,6 +1062,10 @@ async fn create(
 pub fn routes() -> Router<App> {
     Router::new()
         .merge(project::routes())
+        .route(
+            "/targets/{target}/threads/{id}/settings",
+            axum::routing::patch(settings::patch),
+        )
         .merge(management::routes())
         .merge(batch::routes())
         .route("/targets/{target}/threads/{id}/interrupt", post(interrupt))

@@ -19,6 +19,7 @@ from test_rust_confirmation import Channel, ConfirmHost
 class Stream(ConfirmHost):
     flags = []
     refuse = False
+    external = None
 
     async def handle(self, ws):
         # Fail one chosen steer with an explicit native RPC rejection.
@@ -30,6 +31,10 @@ class Stream(ConfirmHost):
                 frame = json.loads(data)
                 if self.refuse and frame.get("result") == {"turnId": TURN}:
                     self.refuse = False
+                    if self.external is not None:
+                        other, self.external = self.external, None
+                        params = dict(threadId=ACTIVE, turnId=TURN, item=other)
+                        await ws.send(json.dumps(dict(method="item/completed", params=params)))
                     frame = dict(id=frame["id"], error=dict(code=-32600, message="synthetic refusal"))
                 await ws.send(json.dumps(frame))
 
@@ -66,6 +71,82 @@ async def exercise(t, peer):
         delivery="async",
         questions=[dict(title="一", options=["甲", "乙"]), dict(title="二"), dict(title="三")],
     )
+
+    async def verify_dismissal():
+        group = dict(prompt, id="dismiss", questions=[dict(title="Choose"), dict(title="Choose")])
+        await post(group)
+        first, second = await cards(2)
+        url = t.interactions + "/" + second["key"] + "/responses"
+        params = dict(contextVersion=second["dismissVersion"], dismiss=True)
+        check(second["dismissVersion"] != second["contextVersion"], "version scopes merged")
+
+        async def changed(client, route, fields):
+            result = await client.post(route, json=t.body(**fields))
+            check(
+                result.status_code == 409 and result.json()["code"] == "INTERACTION_CHANGED",
+                ("context changed", result.status_code, result.json().get("code")),
+            )
+
+        await changed(peer, url, params)
+        await changed(t.client, url, dict(params, contextVersion=second["contextVersion"]))
+        await changed(
+            t.client,
+            url,
+            dict(contextVersion=second["dismissVersion"], answers={second["questions"][0]["id"]: ["oops"]}),
+        )
+        for extra in [dict(choice="cancel"), dict(answers={}), dict(dismiss="true")]:
+            check(
+                (await t.client.post(url, json=t.body(**(params | extra)))).status_code == 422,
+                "mixed dismissal",
+            )
+        updated = dict(group, questions=[dict(title="Choose"), dict(title="Updated")])
+        await post(updated)
+
+        async def revised():
+            current = (await cards(2))[1]
+            return current if current["dismissVersion"] != params["contextVersion"] else None
+
+        updated_card = await eventually(revised)
+        await changed(t.client, url, params)
+        body = t.body(dismiss=True, contextVersion=updated_card["dismissVersion"])
+        receipt = success(await t.client.post(url, json=body))
+        check(
+            receipt["state"] == "confirmed" and success(await t.client.post(url, json=body)) == receipt,
+            "dismiss replay",
+        )
+        await post(updated)
+        remaining = (await cards(1, peer))[0]
+        check(remaining["key"] == first["key"], "wrong dismissal")
+        await h.inject(approval())
+        approval_card, blocked = await cards(2)
+        check(
+            not approval_card.get("dismissVersion")
+            and blocked["responseDisabled"]
+            and blocked["dismissVersion"],
+            "approval blocking",
+        )
+        await changed(
+            t.client,
+            t.interactions + "/" + approval_card["key"] + "/responses",
+            dict(dismiss=True, contextVersion=approval_card["contextVersion"]),
+        )
+        result = success(
+            await t.client.post(
+                t.interactions + "/" + blocked["key"] + "/responses",
+                json=t.body(dismiss=True, contextVersion=blocked["dismissVersion"]),
+            )
+        )
+        check(
+            result["state"] == "confirmed" and await cards(1) == [approval_card], "blocking approval changed"
+        )
+        await h.resolved(42)
+        await t.cleared()
+        check(
+            not h.responses and not any(h.calls(m) for m in ("turn/start", "turn/steer", "turn/interrupt")),
+            "dismissal sent a native answer",
+        )
+
+    await verify_dismissal()
     await post(dict(prompt, id="plain", delivery="normal"))
     await post(dict(prompt, id="invalid", questions=[dict(title="ok"), dict(title=" ")]))
     await h.emit("item/started", turnId=TURN, item=prompt)
@@ -124,9 +205,27 @@ async def exercise(t, peer):
     rest = await cards(2)
     check([i["key"] for i in rest] == [expected[0].key, expected[2].key], "answered prompt revived")
     native = expected[0].reply_text({expected[0].question["id"]: ["甲"]})
+
+    async def preview(text):
+        async def visible():
+            message = (await control())["thread"].get("lastMessage")
+            return message == dict(role="user", preview=text)
+
+        await eventually(visible)
+
+    await post(dict(type="userMessage", id="quote", content=[dict(type="text", text="quote " + native)]))
+    await preview(" ".join(("quote " + native).split())[:160])
+    check([r["key"] for r in await cards(2)] == [r["key"] for r in rest], "quotation retired a card")
+    native = "# Context from my IDE setup:\nfixture\n## My request for Codex:\n" + native
     await post(dict(type="userMessage", id="external", content=[dict(type="text", text=native)]))
+    await preview("> 一 甲")
     await post(prompt)
     check((await cards(1))[0]["key"] == expected[2].key, "terminal answer lost")
+    stale = rows[0]
+    url = t.interactions + "/" + stale["key"] + "/responses"
+    old = t.body(answers={stale["questions"][0]["id"]: ["late"]}, contextVersion=stale["contextVersion"])
+    check(success(await t.client.post(url, json=old))["state"] == "rejected", "stale card accepted")
+    check(len(h.calls("turn/steer")) == 1 and not h.responses, "stale card dispatched")
     await h.inject(approval())
     await cards(2)
     for idx, flag in enumerate(("waitingOnApproval", "waitingOnUserInput", "unknownFixtureFlag")):
@@ -172,6 +271,46 @@ async def exercise(t, peer):
     )
     await t.cleared()
     check(len(h.calls("turn/steer")) == 5, "duplicate retry")
+
+    race = dict(prompt, id="race", questions=[dict(title="Q")])
+    await post(race)
+    card = (await cards(1))[0]
+    q = card["questions"][0]["id"]
+    url = t.interactions + "/" + card["key"] + "/responses"
+    body = t.body(answers={q: ["web"]}, contextVersion=card["contextVersion"])
+    other = AsyncQuestion.cards_from_item(ACTIVE, race)[0].reply_text({q: ["other"]})
+    h.external = dict(type="userMessage", id="other", content=[dict(type="text", text=other)])
+    h.refuse = True
+    failed = success(await t.client.post(url, json=body))
+    check(failed["state"] == "unknown" and h.external is None, "external event confirmed our answer")
+    await t.cleared()
+    await post(race)
+    check(success(await t.client.post(url, json=body)) == failed, "external race changed receipt")
+    check(success(await t.client.post(t.record(body) + "/review"))["reviewed"], "race review missing")
+    await t.cleared()
+    check(len(h.calls("turn/steer")) == 6, "external race replayed")
+
+    h.running = False
+    await h.emit("turn/completed", turn=dict(id=TURN, status="completed", items=[]))
+    await h.emit("thread/status/changed", status=h.meta(ACTIVE)["status"])
+    idle = dict(prompt, id="idle", questions=[dict(title="闲时提问")])
+    await post(idle)
+    card = await eventually(answerable)
+    q = card["questions"][0]["id"]
+    url = t.interactions + "/" + card["key"] + "/responses"
+    body = t.body(answers={q: ["start"]}, contextVersion=card["contextVersion"])
+    accepted = success(await t.client.post(url, json=body))
+    check(accepted["state"] == "confirmed", "idle answer not confirmed")
+    check(success(await t.client.post(url, json=body)) == accepted, "idle duplicate changed receipt")
+    await t.cleared()
+    (start,) = h.calls("turn/start")
+    check("expectedTurnId" not in start and start["clientUserMessageId"] == body["operationId"], "idle input")
+    check(
+        parse_replies(start["input"][0]["text"])
+        == [dict(answer="start", question="闲时提问", questionItemId=q)],
+        "idle envelope",
+    )
+    check(len(h.calls("turn/steer")) == 6 and not h.responses, "idle delivery duplicated")
 
 
 async def run(root, binary, dist):

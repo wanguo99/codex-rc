@@ -123,6 +123,12 @@ async def media(t, peer):
     for part in wire["input"][3:]:
         rotated(part["url"])
     await media_history(t)
+    check(success(await t.resume(0, t.body()))["state"] == "confirmed", "prepare image-only thread")
+    for method in ("turn/start", "turn/steer"):
+        image = t.body(text=" ", expectedTurnId=h.current.get(h.threads[0]), images=h.pictures[:1])
+        check(success(await t.message(0, image))["state"] == "confirmed", "image-only send")
+        sent, params = h.writes(0)[-1]
+        check(sent == method and [v["type"] for v in params["input"]] == ["image"], "unexpected placeholder")
 
 
 async def media_history(t):

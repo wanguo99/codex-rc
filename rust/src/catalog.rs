@@ -25,6 +25,7 @@ mod detail;
 pub(crate) mod history;
 mod index;
 use index::history_page;
+pub(crate) mod models;
 mod quota;
 mod scan;
 mod scope;
@@ -553,6 +554,12 @@ async fn account(State(app): State<App>, user: User, Path(target): Path<String>)
 pub fn routes() -> Router<App> {
     Router::new()
         .route("/threads", get(aggregate::all))
+        .route("/targets/{target}/models", get(models::creation))
+        .route("/targets/{target}/threads/{id}/models", get(models::thread))
+        .route(
+            "/targets/{target}/threads/{id}/settings",
+            get(models::settings),
+        )
         .route("/targets/{target}/account", get(account))
         .route("/targets/{target}/active-threads", get(active))
         .route("/targets/{target}/threads", get(history))

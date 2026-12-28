@@ -154,6 +154,9 @@ pub(crate) fn cached(item: &Value) -> Api<Option<Value>> {
                     text.push(']');
                 }
             }
+            if let Some(answer) = sessions::answer_preview(item) {
+                text = answer;
+            }
             field(&mut row, "text", &text, 30000);
             if !images.is_empty() {
                 row["imageLines"] = json!(images);

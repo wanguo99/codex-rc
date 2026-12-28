@@ -6,6 +6,8 @@ use crate::{
 };
 use serde_json::{Value, json};
 use std::collections::HashSet;
+#[cfg(test)]
+mod approval_tests;
 mod consent;
 
 const MCP: &str = "mcpServer/elicitation/request";
@@ -150,25 +152,32 @@ impl Request {
                 }
             }
             FILE | COMMAND => {
-                let kind = p["kind"].as_str().unwrap_or("command");
+                let kind = match p.get("kind") {
+                    None => "command",
+                    Some(v) => v
+                        .as_str()
+                        .filter(|k| matches!(*k, "command" | "writeStdin" | "humanCommand"))
+                        .unwrap_or("unknown"),
+                };
                 let file = self.method == FILE;
                 let network = &p["networkApprovalContext"];
                 let ordinary = kind == "command" && network.is_null();
-                view["title"] = json!(if file {
-                    "文件修改审批"
-                } else if !network.is_null() {
-                    "网络访问审批"
-                } else {
-                    match kind {
-                        "writeStdin" => "向终端输入审批",
-                        "humanCommand" => "人工确认审批",
-                        _ => "命令执行审批",
-                    }
+                view["title"] = json!(match kind {
+                    _ if file => "文件修改审批",
+                    "writeStdin" => "向终端输入审批",
+                    "humanCommand" => "人工确认审批",
+                    _ if !network.is_null() => "网络访问审批",
+                    _ => "命令执行审批",
                 });
                 for key in ["command", "cwd", "reason", "grantRoot", "environmentId"] {
                     let s = p[key].as_str().unwrap_or("");
                     complete &= p[key].is_null() || p[key].is_string();
-                    view[key] = json!(s);
+                    view[key] = if matches!(key, "grantRoot" | "environmentId") && p[key].is_null()
+                    {
+                        Value::Null
+                    } else {
+                        json!(s)
+                    };
                 }
                 view["networkContext"] = network.clone();
                 view["permissions"] = p["additionalPermissions"].clone();
@@ -207,33 +216,39 @@ impl Request {
                             string(&view["command"]).is_some() && string(&view["cwd"]).is_some();
                     }
                 }
-                let allowed = ["accept", "acceptForSession", "decline", "cancel"];
-                view["options"] = json!(
-                    allowed
+                let defaults = json!(["accept", "acceptForSession", "decline", "cancel"]);
+                let implicit = p["availableDecisions"].is_null();
+                let choices = if implicit {
+                    &defaults
+                } else {
+                    &p["availableDecisions"]
+                };
+                view["options"] = Value::Array(
+                    choices
+                        .as_array()
                         .into_iter()
-                        .filter(|decision| {
-                            if *decision == "acceptForSession" && !ordinary {
-                                return false;
+                        .flatten()
+                        .filter(|v| match v.as_str() {
+                            Some("accept" | "decline" | "cancel") => true,
+                            Some("acceptForSession") => {
+                                ordinary || (kind == "writeStdin" && !implicit && network.is_null())
                             }
-                            p["availableDecisions"].is_null()
-                                || p["availableDecisions"]
-                                    .as_array()
-                                    .is_some_and(|items| items.iter().any(|item| item == decision))
+                            _ => false,
                         })
-                        .collect::<Vec<_>>()
+                        .cloned()
+                        .collect(),
                 );
             }
             PERMISSION => {
                 view["title"] = json!("权限申请");
-                view["cwd"] = p["cwd"].clone();
                 view["permissions"] = p["permissions"].clone();
-                complete &= string(&p["cwd"]).is_some()
-                    && p["permissions"].as_object().is_some_and(|obj| {
-                        !obj.is_empty()
-                            && obj
-                                .keys()
-                                .all(|k| matches!(k.as_str(), "fileSystem" | "network"))
-                    });
+                complete &= p["permissions"].is_object();
+                for (key, limit) in [("cwd", 1000), ("reason", 4000)] {
+                    let text = p[key].as_str().unwrap_or_default();
+                    let shown: String = text.chars().take(limit).collect();
+                    complete &= (p[key].is_null() || p[key].is_string()) && text == shown;
+                    view[key] = Value::String(shown);
+                }
                 view["options"] = json!(["accept", "decline"]);
             }
             QUESTION => {
@@ -244,9 +259,10 @@ impl Request {
                 complete &= p["questions"].as_array().is_some_and(|rows| {
                     (1..=32).contains(&rows.len())
                         && rows.iter().all(|q| {
-                            crate::sessions::ident(&q["id"])
-                                .is_ok_and(|v| seen.insert(v.to_owned()))
-                                && string(&q["question"]).is_some()
+                            q["id"].as_str().is_some_and(|id| {
+                                (1..=128).contains(&id.chars().count())
+                                    && seen.insert(id.to_owned())
+                            }) && string(&q["question"]).is_some()
                                 && (q["isOther"].is_null() || q["isOther"].is_boolean())
                                 && (q["isSecret"].is_null() || q["isSecret"] == false)
                                 && (q["options"].is_null()
@@ -261,12 +277,32 @@ impl Request {
         let missing_large_context = !complete
             && matches!(self.method.as_str(), FILE | COMMAND)
             && context.is_some_and(|c| c["oversize"] == true);
+        view["submitted"] = json!(self.submitted());
         let big = view.to_string().len() > 256 * 1024
             || ["cwd", "grantRoot"]
                 .iter()
-                .any(|k| view[*k].as_str().is_some_and(|s| s.len() > 4096));
+                .any(|k| view[*k].as_str().is_some_and(|s| s.chars().count() > 4096));
         if big || !complete {
-            if big {
+            if big && matches!(self.method.as_str(), COMMAND | FILE) {
+                for (key, limit) in [
+                    ("command", 6000),
+                    ("reason", 4000),
+                    ("cwd", 1000),
+                    ("grantRoot", 1000),
+                    ("environmentId", 1000),
+                    ("fileChanges", 6000),
+                    ("diff", 6000),
+                ] {
+                    if let Some(text) = view[key].as_str() {
+                        view[key] = Value::String(text.chars().take(limit).collect());
+                    }
+                }
+                for key in ["networkContext", "permissions"] {
+                    if view[key].to_string().len() > 8192 {
+                        view[key] = Value::Null;
+                    }
+                }
+            } else if big {
                 for key in [
                     "command",
                     "reason",
@@ -286,6 +322,8 @@ impl Request {
             view["contextIncomplete"] = json!(true);
             view["contextIssue"] = json!(if big || missing_large_context {
                 "oversize"
+            } else if view["approvalKind"] == "unknown" {
+                "unsupported"
             } else {
                 "missing"
             });
@@ -314,7 +352,6 @@ impl Request {
         );
         let version = crypto::sha256(&serde_json::to_vec(&binding).expect("JSON request context"));
         view["contextVersion"] = json!(version);
-        view["submitted"] = json!(self.submitted());
         view
     }
 
@@ -349,7 +386,11 @@ impl Request {
             || self.submitted()
             || thread.uncertain
             || !thread.attached
-            || !self.matches_turn(thread.active.as_deref())
+            // A replayed approval may reach the view before its active turn.
+            // Bind that exact snapshot (including None). Dispatch still requires
+            // a matching active turn both at preflight and on the wire.
+            || (!self.matches_turn(thread.active.as_deref())
+                && (thread.active.is_some() || !matches!(self.method.as_str(),FILE | COMMAND)))
             || !self.belongs_to(&thread.meta["id"])
         {
             view["contextVersion"] = Value::Null;
@@ -408,7 +449,7 @@ impl Request {
             }
             let mut result = json!({});
             for q in questions {
-                let key = string(&q["id"]).ok_or(BAD)?;
+                let key = q["id"].as_str().ok_or(BAD)?;
                 let values = given
                     .get(key)
                     .and_then(Value::as_array)
@@ -438,9 +479,17 @@ impl Request {
         match self.method.as_str() {
             FILE | COMMAND => Ok(json!({"decision":choice})),
             MCP => consent::response(choice),
-            PERMISSION => Ok(
-                json!({"permissions":if choice=="accept"{self.params["permissions"].clone()}else{json!({})},"scope":"turn"}),
-            ),
+            PERMISSION => {
+                let mut granted = json!({});
+                if choice == "accept" {
+                    for field in ["fileSystem", "network"] {
+                        if let Some(value) = self.params["permissions"].get(field) {
+                            granted[field] = value.clone();
+                        }
+                    }
+                }
+                Ok(json!({"permissions":granted,"scope":"turn"}))
+            }
             _ => Err(BAD),
         }
     }

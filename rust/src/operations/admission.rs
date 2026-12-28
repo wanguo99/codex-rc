@@ -210,12 +210,6 @@ impl Intent {
                 "环境连接已变化，请刷新后重新操作。",
             ));
         }
-        // Do not create a receipt for an operation that has no Rust adapter.
-        if let Write::Answer(_, form) = &self.write
-            && form.dismiss
-        {
-            return Err(crate::stubs::UNAVAILABLE);
-        }
         check(
             db,
             &t.id,

@@ -199,6 +199,11 @@ async def overlap(t, peer):
 
 
 async def duplicate(t, peer):
+    await t.mode("plan")
+    update = dict(await t.intent(t.client, "update"), followCurrent=False)
+    await t.mode("default")
+    state(await t.message(0, update), "rejected")
+    check(not t.host.writes(0), "plan update followed a changed mode")
     first = await t.intent(t.client, "one intent")
     async with t.queue(peer, first, [first]) as (leader, pending):
         check(len(t.host.writes(0)) == 1, "duplicate dispatched while pending")

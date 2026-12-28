@@ -124,6 +124,43 @@ async def exercise(actor, host, db, rust, peer):
     if rust:
         await interrupted(True)
     await interrupted(False)
+    rename = asyncssh.SFTPServer.rename
+
+    def race(server, source, dest):
+        target.write_bytes(b"peer")
+        return rename(server, source, dest)
+
+    with patch.object(asyncssh.SFTPServer, "rename", race):
+        error(await upload(data), 409, "HTTP_409", "late race")
+    check(
+        target.read_bytes() == b"peer" and set(directory.iterdir()) == before | {target},
+        "overwritten peer or partial",
+    )
+    target.unlink()
+
+    seen_write = asyncio.Event()
+
+    def notify_write(server, file, offset, chunk):
+        result = original_write(server, file, offset, chunk)
+        seen_write.set()
+        return result
+
+    async def paused():
+        yield data[:128]
+        await asyncio.Event().wait()
+
+    with patch.object(asyncssh.SFTPServer, "write", notify_write):
+        task = asyncio.create_task(upload(paused(), **{"Content-Length": str(len(data))}))
+        try:
+            await asyncio.wait_for(seen_write.wait(), 8)
+        finally:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+    for _ in range(100):
+        if set(directory.iterdir()) == before:
+            break
+        await asyncio.sleep(0.05)
+    check(set(directory.iterdir()) == before, "cancel retained a part or published a file")
     reached = asyncio.Event()
     release = asyncio.Event()
     collision = []

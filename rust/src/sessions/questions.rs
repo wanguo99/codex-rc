@@ -11,6 +11,7 @@ const END: &str = "</send_user_message_question_reply>";
 pub(crate) struct Questions {
     groups: VecDeque<Group>,
     answered: VecDeque<String>,
+    dismissed: VecDeque<String>,
 }
 struct Group {
     item: String,
@@ -101,18 +102,35 @@ fn parse(thread: &str, item: &Value) -> Option<Group> {
     })
 }
 
-fn replies(item: &Value) -> Option<Vec<String>> {
-    let mut text = String::new();
-    for (i, part) in item["content"].as_array()?.iter().enumerate() {
+struct Reply {
+    id: String,
+    display: String,
+}
+
+fn replies(item: &Value) -> Option<Vec<Reply>> {
+    let parts = item["content"].as_array()?;
+    let mut joined = String::new();
+    let mut text = if let [part] = parts.as_slice() {
         if part["type"] != "text" {
             return None;
         }
-        if i != 0 {
-            text.push('\n');
+        part["text"].as_str()?
+    } else {
+        for (i, part) in parts.iter().enumerate() {
+            if i != 0 {
+                joined.push('\n');
+            }
+            if part["type"] == "text" {
+                joined.push_str(part["text"].as_str()?);
+            } else {
+                joined.push('[');
+                joined.push_str(part["type"].as_str().unwrap_or("附件"));
+                joined.push(']');
+            }
         }
-        text.push_str(part["text"].as_str()?);
+        joined.as_str()
     }
-    let mut text = text.trim();
+    .trim();
     if text.starts_with("# Context from my IDE setup:\n") {
         text = text.rsplit_once("\n## My request for Codex:\n")?.1.trim();
     }
@@ -122,23 +140,51 @@ fn replies(item: &Value) -> Option<Vec<String>> {
     let raw: Value = serde_json::from_str(text.strip_prefix(START)?.strip_suffix(END)?).ok()?;
     let rows = match raw {
         Value::Object(_) => vec![raw],
-        Value::Array(rows) if rows.len() <= 16 => rows,
+        Value::Array(rows) if (1..=16).contains(&rows.len()) => rows,
         _ => return None,
     };
     rows.into_iter()
         .map(|row| {
-            row["answer"].as_str()?;
-            row["question"].as_str()?;
             let ids: Vec<Value> = serde_json::from_str(row["questionItemId"].as_str()?).ok()?;
             if ids.len() != 3 || ids[0] != "request_user_input_async" {
                 return None;
             }
-            Some(identity(ids[1].as_str()?, ids[2].as_u64()?))
+            Some(Reply {
+                id: identity(ids[1].as_str()?, ids[2].as_u64()?),
+                display: format!(
+                    "> {}\n\n{}",
+                    row["question"].as_str()?,
+                    row["answer"].as_str()?
+                ),
+            })
         })
         .collect()
 }
 
+pub(crate) fn answer_preview(item: &Value) -> Option<String> {
+    Some(
+        replies(item)?
+            .into_iter()
+            .map(|row| row.display)
+            .collect::<Vec<_>>()
+            .join("\n\n"),
+    )
+}
+
 impl Questions {
+    pub(crate) fn dismiss(&mut self, key: &str) {
+        if let Some(card) = self.get(key) {
+            let marker = card.marker();
+            if self.dismissed.len() >= 512 {
+                self.dismissed.pop_front();
+            }
+            self.dismissed.push_back(marker);
+            for group in &mut self.groups {
+                group.cards.retain(|c| c.key != key);
+            }
+            self.groups.retain(|g| !g.cards.is_empty());
+        }
+    }
     pub(crate) fn cards(&self) -> impl Iterator<Item = &Card> {
         self.groups.iter().rev().flat_map(|g| &g.cards)
     }
@@ -184,9 +230,9 @@ impl Questions {
         reorder: bool,
     ) {
         if item["type"] == "userMessage" {
-            if let Some(ids) = replies(item) {
-                for id in ids {
-                    self.resolve(&id);
+            if let Some(rows) = replies(item) {
+                for row in rows {
+                    self.resolve(&row.id);
                 }
             }
             return;
@@ -197,9 +243,10 @@ impl Questions {
         let Some(mut group) = parse(thread, item) else {
             return;
         };
-        group
-            .cards
-            .retain(|c| !self.answered(c.question["id"].as_str().unwrap()));
+        group.cards.retain(|c| {
+            !self.answered(c.question["id"].as_str().unwrap())
+                && (self.dismissed.is_empty() || !self.dismissed.contains(&c.marker()))
+        });
         if let Some(i) = self.groups.iter().position(|g| g.item == group.item) {
             let old = self.groups.remove(i).unwrap();
             if !group.cards.is_empty() {
@@ -225,6 +272,16 @@ impl Questions {
 }
 
 impl Card {
+    // Group size only changes the display header. A changed prompt or a
+    // different ordered option list must be offered again.
+    fn marker(&self) -> String {
+        let q = &self.question;
+        crate::crypto::sha256(
+            json!([q["id"], q["question"], q["options"]])
+                .to_string()
+                .as_bytes(),
+        )
+    }
     pub(crate) fn reply(&self, answers: &Value) -> Api<String> {
         let id = self.question["id"].as_str().ok_or(NATIVE)?;
         let fail = crate::web::STALE;
@@ -263,12 +320,7 @@ impl Card {
         let mut v = json!({"key":self.key,"method":"agentMessage/asyncQuestion",
             "title":"Codex 提问（异步）","reason":"","options":[],"questions":[self.question],
             "blocking":false,"submitted":self.submitted,"responseDisabled":!ready,"contextVersion":null});
-        if ready
-            && !self.submitted
-            && self.question["id"]
-                .as_str()
-                .is_some_and(|s| s.chars().count() <= 128)
-        {
+        if t.attached && !t.uncertain && !self.submitted {
             let binding = json!([
                 user.workspace,
                 user.id,
@@ -282,8 +334,15 @@ impl Card {
                 self.key,
                 self.question
             ]);
-            v["contextVersion"] =
-                json!(app.store.keys.digest("async-answer", &binding.to_string()));
+            let binding = binding.to_string();
+            v["dismissVersion"] = json!(app.store.keys.digest("async-dismiss", &binding));
+            if ready
+                && self.question["id"]
+                    .as_str()
+                    .is_some_and(|s| s.chars().count() <= 128)
+            {
+                v["contextVersion"] = json!(app.store.keys.digest("async-answer", &binding));
+            }
         }
         v
     }
@@ -294,6 +353,96 @@ mod tests {
     use super::*;
     fn prompt(id: &str) -> Value {
         json!({"id":id,"type":"agentMessage","delivery":"async","questions":[{"title":"a"},{"title":"b","options":["yes","no"]},{"title":"c"}]})
+    }
+    #[test]
+    fn native_answers_are_atomic_and_survive_repeated_hydration() {
+        let user = |s: &str| json!({"type":"userMessage","id":"u","clientId":"echo","content":[{"type":"text","text":s}]});
+        let answer = json!({"questionItemId":"[\"request_user_input_async\", \"one\", 1]","question":"二","answer":"甲"});
+        let mut wrong = answer.clone();
+        wrong["questionItemId"] = json!("[\"request_user_input_async\",\"one\",true]");
+        let raw = format!("{START}{answer}{END}");
+        for text in [
+            format!("quoted {raw}"),
+            format!("{raw} extra"),
+            format!("{START}[{answer},{wrong}]{END}"),
+            format!("{START}{}{END}", json!(vec![answer.clone(); 17])),
+        ] {
+            assert!(answer_preview(&user(&text)).is_none());
+        }
+        let text = format!("# Context from my IDE setup:\nfile\n## My request for Codex:\n{raw}");
+        let reply = user(&text);
+        assert_eq!(answer_preview(&reply).as_deref(), Some("> 二\n\n甲"));
+        let meta = json!({"id":"root","source":"cli","status":{"type":"idle"},"canAcceptDirectInput":true});
+        let mut t = Thread::new(&meta);
+        for _ in 0..2 {
+            let snapshot = Snapshot {
+                prior: vec![
+                    json!({"id":"old","status":"completed","items":[prompt("one")]}),
+                    json!({"id":"older","status":"completed","items":[prompt("stale")]}),
+                ],
+                head: json!({"id":"now","status":"completed","items":[reply]}),
+                inline: true,
+            };
+            t.finish_attachment(&meta, Ok(Some(snapshot))).unwrap();
+            let item = &t.cached_turn("now").unwrap()["items"][0];
+            assert_eq!(item["text"], "> 二\n\n甲");
+            assert_eq!(item["clientId"], "echo");
+            assert_eq!(t.summary()["lastMessage"]["preview"], "> 二 甲");
+            assert_eq!(t.summary()["pendingCount"], 2);
+            assert!(t.questions.answered(&identity("one", 1)));
+        }
+        t.hydrate(None, true).unwrap();
+        let key = t.questions.cards().next().unwrap().key.clone();
+        t.questions.mark(&key, true);
+        t.questions.observe("root", &prompt("one"), true);
+        assert_eq!(t.summary()["pendingCount"], 2);
+        assert_eq!(t.summary()["pendingKeys"].as_array().unwrap().len(), 1);
+        assert!(t.questions.get(&key).unwrap().submitted);
+    }
+
+    #[test]
+    fn answer_sizes_use_utf8_for_titles_and_characters_for_input() {
+        let mut item = prompt("one");
+        item["questions"][0]["title"] = json!(format!("a\r\n{}🌏", "界".repeat(169)));
+        let mut q = Questions::default();
+        q.observe("root", &item, true);
+        let card = q.cards().next().unwrap().clone();
+        let id = card.question["id"].as_str().unwrap();
+        let text = card.reply(&json!({id:["好".repeat(8000)]})).unwrap();
+        let row: Value =
+            serde_json::from_str(text.strip_prefix(START).unwrap().strip_suffix(END).unwrap())
+                .unwrap();
+        assert_eq!(row[0]["question"], format!("a  {}", "界".repeat(169)));
+        assert!(card.reply(&json!({id:["好".repeat(8001)]})).is_err());
+        let escaped = "\n".repeat(7999) + "x";
+        assert!(card.reply(&json!({id:[escaped]})).is_err());
+        assert!(card.reply(&json!({id:["a"],"other":["b"]})).is_err());
+        for n in 0..=2048 {
+            q.resolve(&identity("seen", n));
+        }
+        assert_eq!(q.answered.len(), 2048);
+        assert!(!q.answered(&identity("seen", 0)));
+        assert!(q.answered(&identity("seen", 2048)));
+    }
+
+    #[test]
+    fn dismissal_tracks_content_and_survives_group_growth() {
+        let mut q = Questions::default();
+        let mut group = prompt("item");
+        q.observe("thread", &group, true);
+        let key = q.cards().next().unwrap().key.clone();
+        q.dismiss(&key);
+        assert!(q.answered.is_empty());
+        group["questions"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"title":"more"}));
+        q.observe("thread", &group, true);
+        assert!(q.get(&key).is_none());
+        assert_eq!(q.cards().count(), 3);
+        group["questions"][0]["options"] = json!(["new"]);
+        q.observe("thread", &group, true);
+        assert!(q.get(&key).is_some());
     }
     #[test]
     fn structured_only_and_no_partial_group() {

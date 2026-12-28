@@ -17,6 +17,7 @@ mod preview;
 mod questions;
 pub(crate) use notice::failure;
 pub(crate) use preview::content_version;
+pub(crate) use questions::answer_preview;
 
 pub fn ident(v: &Value) -> Api<&str> {
     v.as_str()

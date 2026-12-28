@@ -109,6 +109,15 @@ pub(crate) async fn authorize<'a>(
     purpose: Purpose,
     archived: bool,
 ) -> Api<Scope<'a>> {
+    Ok(authorized_row(entry, id, purpose, archived).await?.0)
+}
+
+pub(super) async fn authorized_row<'a>(
+    entry: &'a Live,
+    id: &'a str,
+    purpose: Purpose,
+    archived: bool,
+) -> Api<(Scope<'a>, Option<Value>)> {
     entry.thread_scope.require(id)?;
     let indexed = |row: &Value| row["recencyAt"].as_f64().is_some_and(|at| at > 0.0);
     let mut scope = {
@@ -140,12 +149,15 @@ pub(crate) async fn authorize<'a>(
         scope.check()?;
         let (rows, _) = catalog_page(&reply)?;
         match rows {
-            [row] if row["id"] == id && allowed(row, archived) => scope.indexed = indexed(row),
+            [row] if row["id"] == id && allowed(row, archived) => {
+                scope.indexed = indexed(row);
+                return Ok((scope, Some(row.clone())));
+            }
             [] | [_] => return Err(MISSING),
             _ => return Err(NATIVE),
         }
     }
-    Ok(scope)
+    Ok((scope, None))
 }
 
 fn allowed(row: &Value, archived: bool) -> bool {

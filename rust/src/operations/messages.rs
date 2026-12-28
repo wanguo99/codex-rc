@@ -34,38 +34,13 @@ impl Message {
             model(book.attached_root(id).ok_or(STALE)?)
         };
         let name = expected[0].as_str().ok_or(STALE)?;
-        let mut params = json!({"includeHidden":false,"limit":100});
-        if let Some(provider) = expected[1].as_str().filter(|s| !s.is_empty()) {
-            params["modelProvider"] = json!(provider);
-        }
-        let mut cursors = std::collections::HashSet::new();
-        let mut count = 0;
-        let mut supported = None;
-        loop {
-            let page = l.rpc.call("model/list", params.clone()).await?;
-            let (rows, next) = catalog::page(&page)?;
-            count += rows.len();
-            if rows.len() > 100 || count > 500 {
-                return Err(STALE);
-            }
-            for row in rows {
-                if row["hidden"] != true && row["model"] == name && supported.is_none() {
-                    supported = Some(
-                        row["inputModalities"]
-                            .as_array()
-                            .is_some_and(|a| a.iter().any(|v| v == "image")),
-                    );
-                }
-            }
-            let Some(next) = next else {
-                break;
-            };
-            if count >= 500 || cursors.len() >= 100 || !cursors.insert(next.clone()) {
-                return Err(STALE);
-            }
-            params["cursor"] = json!(next);
-        }
-        if supported != Some(true) {
+        let models = catalog::models::list(l, expected[1].as_str()).await?;
+        if !models
+            .iter()
+            .find(|row| row["model"] == name)
+            .and_then(|row| row["inputModalities"].as_array())
+            .is_some_and(|a| a.iter().any(|v| v == "image"))
+        {
             return Err(STALE);
         }
         let urls = self.images.iter().cloned().map(Some).collect();

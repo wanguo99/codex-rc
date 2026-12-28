@@ -3,6 +3,24 @@
 use super::*;
 
 impl Dispatch {
+    pub(super) async fn dismiss_card(&self, key: &str, form: &Answer) -> Api<Outcome> {
+        self.check_account().await?;
+        self.validate().await?;
+        let mut book = self.l.book()?;
+        let t = book.attached_root(&self.thread).ok_or(STALE)?;
+        let card = t.questions.get(key).ok_or(INTERACTION_CHANGED)?;
+        if card.view(&self.app, &self.user, &self.l, t)["dismissVersion"] != form.context_version {
+            return Err(INTERACTION_CHANGED);
+        }
+        self.mark(false)?;
+        let t = book.threads.get_mut(&self.thread).ok_or(STALE)?;
+        t.questions.dismiss(key);
+        t.version += 1;
+        book.changed();
+        self.l.wake();
+        Ok(Outcome::Complete)
+    }
+
     fn verify_card(&self, t: &Thread, key: &str, version: &str) -> Api<()> {
         let card = t.questions.get(key).ok_or(STALE)?;
         if card.submitted || !t.can_input() {

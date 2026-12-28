@@ -223,7 +223,14 @@ impl Project {
         }
         Ok(())
     }
-    async fn publish(&self, sftp: &Sftp, tmp: &str, dest: &str, size: usize) -> Api<()> {
+    async fn publish(
+        &self,
+        sftp: &Sftp,
+        tmp: &str,
+        dest: &str,
+        size: usize,
+        cancelled: &CancellationToken,
+    ) -> Api<()> {
         self.verify().await?;
         self.directory(sftp).await?;
         let attrs = sftp.lstat(tmp).await.map_err(remote)?.attrs;
@@ -232,6 +239,9 @@ impl Project {
         }
         vacant(sftp, dest).await?;
         self.authorize().await?;
+        if cancelled.is_cancelled() {
+            return Err(INCOMPLETE);
+        }
         // Standard SFTP rename refuses existing destinations. Never use posix-rename.
         if let Err(error) = sftp.rename(tmp, dest).await {
             if matches!(&error,Error::Status(s) if s.status_code==Code::Failure) {
@@ -290,7 +300,7 @@ impl Project {
         result = timeout_at(deadline, async {
         self.stream(&sftp, open.as_ref().ok_or(INTERNAL)?, body, size).await?;
         sftp.close(open.take().ok_or(INTERNAL)?).await.map_err(remote)?;
-        self.publish(&sftp, &tmp, &dest, size).await
+        self.publish(&sftp, &tmp, &dest, size, &cancelled).await
         }) => result.unwrap_or(Err(UNCONFIRMED)),
         };
         if result.is_err() {

@@ -11,7 +11,7 @@ import tempfile
 from rust_cli import free_port
 from rust_contract import finish
 from rust_diff import check, private_environment, start_python, start_rust
-from rust_fixture import ACTIVE, ENROLL, SAVED, eventually, login, question, success
+from rust_fixture import ACTIVE, ENROLL, SAVED, TURN, eventually, login, question, success
 from test_rust_accounts import rotate
 from test_rust_admission import refused
 from test_rust_confirmation import Channel, ConfirmHost
@@ -81,6 +81,96 @@ async def revisions(t, peer):
     await t.durable(body, "confirmed")
     check(not success(await peer.get(t.base + "/pending"))["items"], "stale attention")
     check(len(host.responses) == 1 and len(host.calls("thread/resume")) == 1, "duplicate delivery")
+
+
+async def approvals(t):
+    h = t.host
+    original = len(h.responses)
+
+    async def offer(n, method, **values):
+        params = dict(threadId=ACTIVE, turnId=TURN, itemId=f"fixture-{n}") | values
+        await h.inject(dict(id=n, method="item/" + method, params=params))
+        return await eventually(t.pending)
+
+    def route(row):
+        return t.interactions + "/" + row["key"] + "/responses"
+
+    async def submit(n, card, expected, **values):
+        body = t.body(contextVersion=card["contextVersion"], **values)
+        result = success(await t.client.post(route(card), json=body))
+        check(result["state"] == "awaiting_confirmation", "no pending RPC")
+        await h.resolved(n)
+        await t.cleared()
+        await t.durable(body, "confirmed")
+        check(h.responses[-1] == dict(id=n, result=expected), "wrong reply or request id")
+
+    for n, kind in enumerate(("humanCommand", "writeStdin"), 501):
+        row = await offer(
+            n,
+            "commandExecution/requestApproval",
+            kind=kind,
+            command="fixture",
+            cwd="/w",
+            availableDecisions=["decline", "acceptForSession", "accept"],
+        )
+        check(
+            row["options"]
+            == (["decline", "accept"] if n == 501 else ["decline", "acceptForSession", "accept"]),
+            "callback choice order",
+        )
+        await submit(n, row, dict(decision="decline"), choice="decline")
+
+    for n, choice in enumerate(("accept", "decline"), 503):
+        permissions = dict(
+            fileSystem=dict(read=["/fixture"]), network=dict(enabled=False), extension="visible"
+        )
+        row = await offer(n, "permissions/requestApproval", permissions=permissions)
+        check(
+            row["permissions"] == permissions and row["options"] == ["accept", "decline"],
+            "permission context",
+        )
+        grants = {} if choice == "decline" else {k: permissions[k] for k in ("fileSystem", "network")}
+        await submit(n, row, dict(scope="turn", permissions=grants), choice=choice)
+
+    title = "字" * 50
+    questions = question()["params"]["questions"] + [
+        dict(header="Input", question="Other?", id=title, isOther=True)
+    ]
+    row = await offer(505, "tool/requestUserInput", questions=questions)
+    answers = {"value": ["First"], title: ["多字节标识"]}
+    await submit(505, row, dict(answers={k: dict(answers=v) for k, v in answers.items()}), answers=answers)
+
+    changes = [
+        dict(path="a", diff="-x\n+y", kind=dict(type="update", move_path="b")),
+        dict(path="c", diff="+z", kind=dict(type="add")),
+    ]
+    item = dict(type="fileChange", id="fixture-506", changes=changes)
+    await h.emit("item/started", turnId=TURN, item=item)
+    row = await offer(506, "fileChange/requestApproval")
+    check(
+        row["fileChanges"] == "修改 a → b\n新增 c" and row["diff"] == "修改 a → b\n-x\n+y\n\n新增 c\n+z",
+        "ordered move and diff",
+    )
+    # Same public label, different ordered native path and destination.
+    changes[0] = dict(changes[0], path="a → b", kind=dict(type="update"))
+    await h.emit("item/fileChange/patchUpdated", turnId=TURN, itemId=item["id"], changes=changes)
+
+    async def updated():
+        view = await t.pending()
+        return view if view and view["contextVersion"] != row["contextVersion"] else None
+
+    revised = await eventually(updated)
+    check(revised["diff"] == row["diff"] and revised["key"] == row["key"], "structural conflict fixture")
+    refused(
+        await t.client.post(route(row), json=t.body(contextVersion=row["contextVersion"], choice="accept")),
+        "INTERACTION_CHANGED",
+    )
+    await submit(506, revised, dict(decision="cancel"), choice="cancel")
+    check(
+        len(h.responses) == original + 6
+        and not any(h.calls(m) for m in ("turn/interrupt", "turn/start", "turn/steer")),
+        "duplicate or unrelated action",
+    )
 
 
 async def consent(t):
@@ -205,6 +295,7 @@ async def run(root, binary, dist):
                     await t.attach()
                     await revisions(t, peer)
                     await consent(t)
+                    await approvals(t)
                     await uncertainty(t)
     print("PASS", "Rust" if binary else "Python", "pending revisions and two-device receipts", flush=True)
 

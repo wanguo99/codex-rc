@@ -8,7 +8,7 @@ use crate::{
     ssh::SFTP,
     tokens,
     trust::Os,
-    web::{Api, App, BAD, DENIED, STALE},
+    web::{Api, App, BAD, DENIED, Fault, STALE},
 };
 use axum::{
     Json, Router,
@@ -400,6 +400,11 @@ async fn tree(
     if !win || path != "/" {
         verify(&sftp, &path, win).await?;
     }
+    let inaccessible = Fault(
+        StatusCode::CONFLICT,
+        "HTTP_409",
+        "目录已创建，但无法进入，请刷新上级目录核对。",
+    );
     if let Some(name) = create {
         if !selectable(&path, win) {
             return Err(STALE);
@@ -413,11 +418,25 @@ async fn tree(
         let mut attrs = FileAttributes::empty();
         attrs.permissions = Some(0o700);
         l.recheck(app, user).await?;
-        sftp.mkdir(path.as_str(), attrs).await.map_err(|_| STALE)?;
+        sftp.mkdir(path.as_str(), attrs).await.map_err(|error| {
+            let reason = match error {
+                Error::Status(s) if s.status_code == SftpCode::PermissionDenied => {
+                    "当前 SSH 账号无权在此目录下新建目录。"
+                }
+                _ => "未能确认创建结果，请刷新目录检查是否重名或无写入权限。",
+            };
+            Fault(StatusCode::CONFLICT, "HTTP_409", reason)
+        })?;
         l.recheck(app, user).await?;
-        verify(&sftp, &path, win).await?;
+        verify(&sftp, &path, win).await.map_err(|_| inaccessible)?;
     }
-    let names = children(&sftp, &path, win).await?;
+    let names = children(&sftp, &path, win).await.map_err(|error| {
+        if create.is_some() {
+            inaccessible
+        } else {
+            error
+        }
+    })?;
     let pages = json!([
         "directory-page",
         path,

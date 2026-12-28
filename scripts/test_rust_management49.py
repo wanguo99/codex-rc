@@ -72,6 +72,21 @@ async def check_archive(t):
         )
     check(h.calls("thread/unarchive") == [dict(threadId=first)], "restore replayed")
     check(await history(True) == {last} and first in await history(False), "history not restored")
+    restore_batch = batch(t, "unarchive", [last, busy])
+    restore_batch["items"][0]["archived"] = True
+    check((await t.client.post(path, json=restore_batch)).status_code == 422, "mixed restoration")
+    restore_batch["items"].pop()
+    restored = success(await t.client.post(path, json=restore_batch))
+    check(
+        restored["items"][0]["state"] == "confirmed"
+        and h.calls("thread/unarchive") == [dict(threadId=i) for i in (first, last)],
+        "batch restore",
+    )
+    check(not await history(True) and last in await history(False), "batch restore missing")
+    check(
+        success(await t.client.get(t.base + "/batches/" + restore_batch["batchId"])) == restored,
+        "restore receipts",
+    )
     check(
         not any(h.calls(m) for m in ("thread/resume", "turn/start", "turn/steer", "turn/interrupt")),
         "implicit task",

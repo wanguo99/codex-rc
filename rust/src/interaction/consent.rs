@@ -19,6 +19,38 @@ fn name(value: &Value) -> Option<&str> {
     .then_some(value)
 }
 
+// The native display uses spaces after separators, including nested values.
+struct Inline;
+impl serde_json::ser::Formatter for Inline {
+    fn begin_array_value<W: std::io::Write + ?Sized>(
+        &mut self,
+        w: &mut W,
+        first: bool,
+    ) -> std::io::Result<()> {
+        if first { Ok(()) } else { w.write_all(b", ") }
+    }
+    fn begin_object_key<W: std::io::Write + ?Sized>(
+        &mut self,
+        w: &mut W,
+        first: bool,
+    ) -> std::io::Result<()> {
+        self.begin_array_value(w, first)
+    }
+    fn begin_object_value<W: std::io::Write + ?Sized>(&mut self, w: &mut W) -> std::io::Result<()> {
+        w.write_all(b": ")
+    }
+}
+fn projected(value: &Value) -> Option<String> {
+    use serde::Serialize;
+    let mut buf = Vec::new();
+    value
+        .serialize(&mut serde_json::Serializer::with_formatter(
+            &mut buf, Inline,
+        ))
+        .ok()?;
+    String::from_utf8(buf).ok()
+}
+
 pub(super) fn form(params: &Value) -> Option<Value> {
     let meta = &params["_meta"];
     let schema = &params["requestedSchema"];
@@ -43,8 +75,12 @@ pub(super) fn form(params: &Value) -> Option<Value> {
     let mut reason = string(&params["message"])?.to_owned();
     if let Some(display) = meta.get("tool_params_display").filter(|v| !v.is_null()) {
         for arg in display.as_array()? {
-            let label = string(&arg["display_name"]).or_else(|| string(&arg["name"]))?;
-            reason.push_str(&format!("\n{label}: {}", arg.get("value")?));
+            let label = match &arg["display_name"] {
+                Value::Null => string(&arg["name"])?,
+                Value::String(s) if s.is_empty() => string(&arg["name"])?,
+                other => string(other)?,
+            };
+            reason.push_str(&format!("\n{label}: {}", projected(arg.get("value")?)?));
         }
     } else if !meta["tool_params"].is_null() {
         reason.push('\n');

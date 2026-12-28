@@ -35,12 +35,10 @@ enum Reply {
     Notifications,
     Usage,
     Limits,
-    Models,
     PlanTool,
     Collaboration,
     Profiles,
     PlanRelease,
-    Settings,
 }
 
 use Reply::*;
@@ -56,18 +54,14 @@ const STUBS: &[(Method, &str, Reply)] = &[
     (Method::POST, "/notifications/test", Refuse),
     (Method::GET, "/targets/{target}/account/usage", Usage),
     (Method::GET, "/targets/{target}/limits", Limits),
-    (Method::GET, "/targets/{target}/models", Models),
     (Method::GET, "/targets/{target}/plan-tool", PlanTool),
     (Method::PATCH, "/targets/{target}/plan-tool", Refuse),
     (Method::GET, "/targets/{target}/threads/{id}/children/{child_id}/transcript", Refuse),
     (Method::GET, "/targets/{target}/threads/{id}/collaboration", Collaboration),
     (Method::PATCH, "/targets/{target}/threads/{id}/goal", Refuse),
-    (Method::GET, "/targets/{target}/threads/{id}/models", Models),
     (Method::GET, "/targets/{target}/threads/{id}/permission-profiles", Profiles),
     (Method::GET, "/targets/{target}/threads/{id}/plan-release", PlanRelease),
     (Method::POST, "/targets/{target}/threads/{id}/plan-release", Refuse),
-    (Method::GET, "/targets/{target}/threads/{id}/settings", Settings),
-    (Method::PATCH, "/targets/{target}/threads/{id}/settings", Refuse),
 ];
 
 pub fn inventory() -> Value {
@@ -84,8 +78,9 @@ pub fn inventory() -> Value {
         "partial":[
             {"method":"GET","path":"/api/v2/targets/{target}/account","missing":["plan"]},
             {"method":"GET","path":"/api/v2/targets/{target}/threads/{id}/details","missing":["archived","section","children","goal","plan","planConfirmedAt","lastPlan","lastPlanConfirmedAt","proposal","proposalPending","adoptedProposal"]},
-            {"method":"GET","path":"/api/v2/targets/{target}/threads/{id}/interactions","missing":["dismissVersion","approvalSource"]},
-            {"method":"POST","path":"/api/v2/targets/{target}/threads/{id}/interactions/{key}/responses","missing":["dismiss"]}
+            {"method":"PATCH","path":"/api/v2/targets/{target}/threads/{id}/settings","missing":["permissions","collaborationMode","expectedModeRevision","expectedProposalRevision"]},
+            {"method":"GET","path":"/api/v2/targets/{target}/threads/{id}/interactions","missing":["queuedAsyncAnswerVersion"]},
+            {"method":"POST","path":"/api/v2/targets/{target}/threads/{id}/interactions/{key}/responses","missing":["persistentDismissal"]}
         ],
         "websocket":[
             {"path":"/api/v2/terminal","enabled":false}
@@ -140,7 +135,6 @@ async fn respond(
             "operationId":null,"strategy":"ignore","period":"off"}),
         Usage => json!({"available":false,"summary":{},"daily":[]}),
         Limits => json!({"available":false,"items":[],"updatedAt":0}),
-        Models => json!({"available":false,"items":[],"provider":null}),
         Profiles => json!({"items":[],"current":null}),
         PlanTool => json!({"targetId":target,"epoch":epoch,"writable":false,"enabled":null,
             "effective":null,"reason":"unsupported","revision":null}),
@@ -148,9 +142,6 @@ async fn respond(
             "mode":null,"revision":null,"supported":false}),
         PlanRelease => json!({"targetId":target,"threadId":thread,"epoch":epoch,
             "state":"unavailable","enabled":null,"revision":null}),
-        Settings => json!({"targetId":target,"threadId":thread,"epoch":epoch,
-            "model":null,"actualModel":null,"modelProvider":null,"permissionProfile":null,
-            "reasoningEffort":null,"serviceTier":null}),
     };
     Ok(([(HEADER, "true")], Json(body)).into_response())
 }

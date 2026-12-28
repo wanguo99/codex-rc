@@ -185,6 +185,8 @@ impl Recent {
         m.version = None;
         if agent {
             m.append(row["text"].as_str().unwrap_or_default(), true);
+        } else if let Some(answer) = super::answer_preview(row) {
+            m.append(&answer, false);
         } else if let Some(parts) = row["content"].as_array() {
             for (index, part) in parts.iter().enumerate() {
                 if index > 0 {
