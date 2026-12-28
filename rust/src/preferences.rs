@@ -210,12 +210,13 @@ async fn preferences(db: &mut SqliteConnection, user: &User, l: &Live) -> Api<Va
     .bind(&l.scope)
     .fetch_optional(db)
     .await?;
-    let (revision, data) = match data {
+    let (revision, mut data) = match data {
         Some((v, s)) => (v, parse(&s)?),
         None => (0, json!(Prefs::default())),
     };
+    l.thread_scope.filter_preferences(&mut data);
     Ok(
-        json!({"targetId":l.target.id,"epoch":l.epoch,"scope":l.scope,"writable":l.scope.is_some(),"revision":revision,"data":data}),
+        json!({"targetId":l.target.id,"epoch":l.epoch,"scope":l.scope,"writable":l.scope.is_some() && !l.thread_scope.restricted(),"revision":revision,"data":data}),
     )
 }
 async fn read_prefs(
@@ -247,7 +248,7 @@ async fn save_prefs(
     Json(form): Json<Write>,
 ) -> Api {
     let l = live(&app, &user, &target, Some(&form.connection_epoch)).await?;
-    if l.scope.as_ref() != Some(&form.scope) {
+    if l.thread_scope.restricted() || l.scope.as_ref() != Some(&form.scope) {
         return Err(STALE);
     }
     let d = &form.data;
@@ -321,7 +322,7 @@ async fn reading(
     change: Option<Position>,
 ) -> Api {
     let target = &l.target.id;
-    if l.scope.as_ref() != Some(&query.scope) {
+    if !l.thread_scope.allows(thread) || l.scope.as_ref() != Some(&query.scope) {
         return Err(STALE);
     }
     if query.archived {
@@ -416,6 +417,7 @@ async fn times(
     Query(query): Query<TimeQuery>,
 ) -> ReadResponse {
     let l = live(&app, &user, &target, None).await?;
+    l.thread_scope.require(&id)?;
     reads::run(&app, &user, &l, Kind::Native, async {
         if query.archived {
             return Err(crate::stubs::UNAVAILABLE);

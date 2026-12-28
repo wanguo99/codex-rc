@@ -9,6 +9,12 @@ import { sessionFilter } from '../frontend/tests/session-filter.mjs'
 
 let stage = 'input'
 const orderPath = '/api/v2/session-order'
+const records = []
+
+async function record(method, path, response) {
+  assert.equal(response.headers()['x-rc-stub'] === 'true', false)
+  records.push([method, path, response.status(), await response.text()])
+}
 
 async function until(check) {
   const end = Date.now() + 10000
@@ -96,6 +102,7 @@ async function move(page, config, positions, status, mobile = false) {
     )
   }
   if (status === 200) {
+    if (!config.candidate) await record('PATCH', orderPath, response)
     const result = await response.json()
     assert.equal(result.length, positions.length)
     for (const [index, pref] of config.prefs.slice(0, positions.length).entries()) {
@@ -112,7 +119,7 @@ async function move(page, config, positions, status, mobile = false) {
 async function order(browser, config, synthetic = false) {
   const { active, saved, prefs } = config
   let calls = 0
-  let rereads = new Set()
+  const rereads = new Set()
   const { page, clean } = await login(browser, config, async (route, path) => {
     if (calls && path.endsWith('/preferences')) rereads.add(path)
     if (path !== orderPath) return false
@@ -125,10 +132,14 @@ async function order(browser, config, synthetic = false) {
       .postDataJSON()
       .targets.map(({ targetId, positions }) => {
         const current = prefs.find((p) => p.targetId === targetId)
+        // A filtered write reuses this target's existing global slots (0,2).
+        const slots = Object.values(current.manualRanks ?? {}).sort((a, b) => a - b)
         return {
           ...current,
           revision: current.revision + 1,
-          manualRanks: positions,
+          manualRanks: Object.fromEntries(
+            Object.entries(positions).map(([id, index]) => [id, slots[index] ?? index]),
+          ),
           data: {
             ...current.data,
             manualOrder: Object.keys(positions).sort((a, b) => positions[a] - positions[b]),
@@ -158,10 +169,22 @@ async function order(browser, config, synthetic = false) {
   stage = 'single-target result'
   if (reject) await until(() => rereads.size === 1)
   await names(page, reject ? ['alpha', 'gamma'] : ['gamma', 'alpha'], mode)
+  stage = 'restore hidden device and reload'
+  if (!reject) {
+    assert.deepEqual(prefs[0].manualRanks, { [saved]: 0, [active]: 2 })
+    assert.equal(prefs[1].revision, 1)
+    assert.deepEqual(prefs[1].manualRanks, { [saved]: 1 })
+  }
+  await filter.selectOption('')
+  const visible = ['gamma', 'beta', 'alpha']
+  await names(page, reject ? baseline : visible, mode)
+  await page.reload()
+  // Reopen against actual H073. A synthetic H114 success cannot persist any ranks.
+  await names(page, config.candidate ? baseline : visible, mode)
   assert.equal(calls, 2)
   clean()
   await page.context().close()
-  console.log(
+  console.error(
     'H114 ' +
       (synthetic
         ? 'synthetic 200 (UI only)'
@@ -169,6 +192,101 @@ async function order(browser, config, synthetic = false) {
           ? 'real 405 rollback (persistence unavailable)'
           : 'real 200'),
   )
+}
+
+// F09-078. The receiving browser keeps its own sort selector. Require both
+// the real revision event and the matching readback before toggling the selector.
+async function sync(browser, config) {
+  const { active, saved, prefs, candidate } = config
+  const writes = []
+  async function device(mobile) {
+    const hints = new Map(),
+      reads = new Map()
+    const client = await login(
+      browser,
+      config,
+      async (_route, path) => {
+        if (path === orderPath) writes.push(mobile)
+        return false
+      },
+      mobile,
+      (page) => {
+        page.on('websocket', (ws) =>
+          ws.on('framereceived', ({ payload }) => {
+            const msg = JSON.parse(payload)
+            if (msg.type !== 'targets.changed' || msg.schemaVersion !== 2) return
+            for (const [id, v] of Object.entries(msg.targets)) {
+              if (prefs.some((p) => p.targetId === id && p.epoch === v.epoch))
+                hints.set(id, v.preferencesRevision)
+            }
+          }),
+        )
+        page.on('response', async (response) => {
+          if (!new URL(response.url()).pathname.endsWith('/preferences') || response.status() !== 200) return
+          const data = await response.json().catch(() => null)
+          if (
+            data &&
+            prefs.some(
+              (p) => p.targetId === data.targetId && p.scope === data.scope && p.epoch === data.epoch,
+            )
+          ) {
+            reads.set(data.targetId, data)
+          }
+        })
+      },
+    )
+    return {
+      ...client,
+      async revision(n) {
+        await until(() =>
+          prefs.every((p) => hints.get(p.targetId) === n && reads.get(p.targetId)?.revision === n),
+        )
+        for (const p of prefs) assert.deepEqual(reads.get(p.targetId).manualRanks, p.manualRanks)
+      },
+    }
+  }
+  const desktop = await device(false),
+    phone = await device(true)
+  const both = [desktop, phone]
+  const together = (rows, mode) => Promise.all(both.map((d) => names(d.page, rows, mode)))
+  const reload = () => Promise.all(both.map((d) => d.page.reload()))
+  const baseline = ['alpha', 'gamma', 'beta'],
+    changed = ['alpha', 'beta', 'gamma']
+  stage = 'independent devices'
+  await together(baseline, 'recent')
+  stage = 'mobile cross-target drag'
+  await move(phone.page, config, [{ [active]: 0, [saved]: 2 }, { [saved]: 1 }], candidate ? 405 : 200, true)
+  const sort = desktop.page.getByLabel('会话排序', { exact: true })
+  if (candidate) {
+    stage = 'unavailable H114 cannot synchronize or persist'
+    await together(baseline, 'recent')
+    await sort.selectOption('manual')
+    await names(desktop.page, baseline)
+    await reload()
+    await names(desktop.page, baseline)
+    await names(phone.page, baseline, 'recent')
+    assert.deepEqual(writes, [true])
+    console.error('F09-078 blocked: mobile H114 real 405, independent display modes only')
+  } else {
+    stage = 'desktop revision and H073'
+    await desktop.revision(1)
+    await names(phone.page, changed)
+    await names(desktop.page, baseline, 'recent')
+    await sort.selectOption('manual')
+    await together(changed)
+    await reload()
+    await together(changed)
+    stage = 'desktop reverse move'
+    await move(desktop.page, config, [{ [active]: 0, [saved]: 1 }, { [saved]: 2 }], 200)
+    stage = 'mobile revision and H073'
+    await phone.revision(2)
+    await together(baseline)
+    await reload()
+    await together(baseline)
+    assert.deepEqual(writes, [true, false])
+    console.error('F09-078 real H114, targets.changed, H073 and reload in both directions')
+  }
+  for (const device of both) device.clean()
 }
 
 async function foreground(browser, config) {
@@ -199,6 +317,7 @@ async function foreground(browser, config) {
       assert.equal(response.status(), 200)
       const data = await response.json()
       if (target === path) {
+        await record('GET', target, response)
         assert.equal(data.epoch, selected.epoch)
         assert.equal(data.thread.id, config.active)
         assert.equal(data.thread.attached, true)
@@ -207,6 +326,7 @@ async function foreground(browser, config) {
         await gate
       } else if (isPending) {
         assert.ok(config.prefs.some((p) => p.targetId === data.targetId && p.epoch === data.epoch))
+        await record('GET', target, response)
         pending.add(data.targetId)
       } else catalog = true
       await route.fulfill({ response }).catch(() => {})
@@ -298,6 +418,7 @@ async function probe() {
     args: ['--no-proxy-server', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1'],
   })
   try {
+    if (config.case === 'sync') return await sync(browser, config)
     if (config.case === 'foreground') return await foreground(browser, config)
     await order(browser, config)
     if (config.candidate) await order(browser, config, true)
@@ -305,7 +426,9 @@ async function probe() {
     await browser.close()
   }
 }
-probe().catch(() => {
-  console.error('Catalog browser failed at ' + stage)
-  process.exitCode = 1
-})
+probe()
+  .then(() => process.stdout.write(JSON.stringify(records)))
+  .catch(() => {
+    console.error('Catalog browser failed at ' + stage)
+    process.exitCode = 1
+  })

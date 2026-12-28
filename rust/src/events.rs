@@ -1,4 +1,4 @@
-//! Authenticated workbench stream. The shared wakeup carries only a counter.
+//! Authenticated workbench stream. Only version metadata is shared by an owner’s pages.
 //! Text is diffed privately for one selected session after a fresh owner check.
 use crate::{
     auth::{self, User},
@@ -14,62 +14,17 @@ use axum::{
     response::{IntoResponse, Response},
 };
 mod client;
+mod feed;
 use client::{Frame, Selection};
+pub(crate) use feed::Watchers;
+use feed::{StreamLease, Versions};
 use serde_json::{Value, json};
-use std::{
-    sync::{Arc, Mutex},
-    time::Duration,
-};
-use tokio::time::{Instant, interval, timeout};
+use std::time::Duration;
+use tokio::time::timeout;
 
 const TRANSPORT_LIMIT: usize = 128 * 1024;
 
 pub(crate) const OWNER_LIMIT: usize = 12;
-
-#[derive(Default)]
-pub(crate) struct Watchers(Arc<Mutex<Vec<(String, String)>>>);
-
-struct StreamLease {
-    watchers: Arc<Mutex<Vec<(String, String)>>>,
-    device: String,
-}
-
-impl Watchers {
-    pub(crate) fn count(&self, owner: &str) -> Api<usize> {
-        Ok(self
-            .0
-            .lock()
-            .map_err(|_| INTERNAL)?
-            .iter()
-            .filter(|(u, _)| u == owner)
-            .count())
-    }
-
-    fn enter(&self, owner: &str, device: &str) -> Api<StreamLease> {
-        let mut online = self.0.lock().map_err(|_| INTERNAL)?;
-        if online.len() >= 64
-            || online.iter().filter(|(u, _)| u == owner).count() >= OWNER_LIMIT
-            || online.iter().filter(|(_, d)| d == device).count() >= 4
-        {
-            // The reference closes with 1013 before accepting the upgrade.
-            return Err(DENIED);
-        }
-        online.push((owner.to_owned(), device.to_owned()));
-        Ok(StreamLease {
-            watchers: self.0.clone(),
-            device: device.to_owned(),
-        })
-    }
-}
-
-impl Drop for StreamLease {
-    fn drop(&mut self) {
-        let mut online = self.watchers.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(index) = online.iter().position(|(_, d)| d == &self.device) {
-            online.swap_remove(index);
-        }
-    }
-}
 
 pub async fn upgrade(
     State(app): State<App>,
@@ -96,17 +51,18 @@ pub async fn upgrade(
         .max_frame_size(TRANSPORT_LIMIT)
         .max_message_size(TRANSPORT_LIMIT)
         .on_upgrade(move |mut socket| async move {
-            let _stream = stream;
             let _workbench = workbench;
             let _writer = writer;
             let finished = while_running(
                 app.update.notified(),
                 app.draining.cancelled(),
-                serve(&app, user.clone(), &mut socket),
+                serve(&app, user.clone(), &mut socket, &stream),
             )
             .await;
             if let Some(result) = finished {
                 let close = match result {
+                    // A bare restart close carries no release/update claim.
+                    Ok(()) if app.draining.is_cancelled() => Some(1012),
                     Err(auth::SESSION_CHANGED | AUTH | DENIED | BAD) => Some(1008),
                     Err(fault) if fault.0 == axum::http::StatusCode::TOO_MANY_REQUESTS => {
                         Some(1013)
@@ -262,23 +218,33 @@ impl Stream {
         }
     }
 
-    async fn publish(&mut self, app: &App, user: &User, socket: &mut WebSocket) -> Api<()> {
+    async fn publish(
+        &mut self,
+        app: &App,
+        user: &User,
+        socket: &mut WebSocket,
+        shared: &Versions,
+    ) -> Api<()> {
         let mut versions = json!({});
         let mut selected = None;
         let mut attached = false;
+        // Shared counters are never authority. Re-check this page's owner,
+        // grants, binding and exact live generation before projecting them.
         for t in targets::list(app, user).await? {
+            let Some(version) = shared.get(&t.id) else {
+                continue;
+            };
             let Some(l) = app.hub.current(&t)? else {
                 continue;
             };
-            if t.binding.check(&app.cfg, &user.id).is_err() {
+            if version.epoch != l.epoch || t.binding.check(&app.cfg, &user.id).is_err() {
                 continue;
             }
-            let book = l.book()?;
-            versions[&t.id] = json!({"epoch":l.epoch,"revision":book.last_control_seq,"catalogRevision":book.catalog,
-                "preferencesRevision":book.preferences});
+            versions[&t.id] = json!(version);
             if let Some(s) = &self.selected
                 && s.target == t.id
                 && s.epoch == l.epoch
+                && let book = l.book()?
                 && let Some(thread) = book.threads.get(&s.thread_id).filter(|t| t.attached)
             {
                 attached = true;
@@ -288,6 +254,7 @@ impl Stream {
             }
         }
         if versions != self.versions {
+            user.recheck(app).await?;
             send(
                 socket,
                 json!({"type":"targets.changed","schemaVersion":2,"targets":versions}),
@@ -339,40 +306,43 @@ impl Stream {
     }
 }
 
+async fn bounded_send<E>(
+    duration: Duration,
+    write: impl Future<Output = Result<(), E>>,
+) -> Api<()> {
+    timeout(duration, write)
+        .await
+        .map_err(|_| STALE)?
+        .map_err(|_| STALE)
+}
+
 async fn send(socket: &mut WebSocket, value: Value) -> Api<()> {
-    timeout(
-        Duration::from_secs(4),
+    bounded_send(
+        Duration::from_secs(5),
         socket.send(Message::Text(value.to_string().into())),
     )
     .await
-    .map_err(|_| STALE)?
-    .map_err(|_| STALE)
 }
 
-async fn serve(app: &App, mut user: User, socket: &mut WebSocket) -> Api<()> {
-    let mut changes = app.hub.changes.subscribe();
+async fn serve(app: &App, mut user: User, socket: &mut WebSocket, lease: &StreamLease) -> Api<()> {
+    user.refresh_stream(app).await?;
+    connections::restore(app.clone(), user.clone());
+    let mut updates = lease.subscribe(app, &user.workspace)?;
+    updates.changed().await.map_err(|_| INTERNAL)?;
     let mut stream = Stream::default();
-    let mut tick = interval(Duration::from_secs(2));
-    tick.tick().await;
-    let mut last = Instant::now();
     let mut dirty = true;
     loop {
         if dirty {
-            changes.borrow_and_update();
             user.refresh_stream(app).await?;
-            if stream.versions.is_null() {
-                connections::restore(app.clone(), user.clone());
-            }
-            stream.publish(app, &user, socket).await?;
+            // Drop the watch borrow before awaiting the database or socket.
+            let shared = updates.borrow_and_update().clone();
+            stream.publish(app, &user, socket, &shared).await?;
             dirty = false;
-            last = Instant::now();
         }
         tokio::select! {
             _ = app.stop.cancelled() => return Ok(()),
-            _ = tick.tick() => dirty = true,
-            _ = changes.changed() => {
-                // Coalesce rapid native deltas without ever buffering token queues.
-                tokio::time::sleep_until(last + Duration::from_millis(60)).await;
+            changed = updates.changed() => {
+                changed.map_err(|_| INTERNAL)?;
                 dirty = true;
             }
             frame = socket.recv() => match frame {
@@ -393,6 +363,20 @@ async fn serve(app: &App, mut user: User, socket: &mut WebSocket) -> Api<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[tokio::test]
+    async fn stalled_write_times_out_only_its_own_page() {
+        let slow = bounded_send(
+            Duration::from_millis(30),
+            std::future::pending::<Result<(), ()>>(),
+        );
+        tokio::pin!(slow);
+        tokio::select! {
+            _ = &mut slow => panic!("healthy peer stalled"),
+            fast = bounded_send(Duration::from_secs(5), async {Ok::<(), ()>(())}) => assert!(fast.is_ok()),
+        }
+        assert_eq!(slow.await, Err(STALE));
+    }
+
     #[tokio::test]
     async fn update_preempts_restoration_even_when_draining() {
         assert!(

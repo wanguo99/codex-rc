@@ -1,4 +1,4 @@
-"""F09-069, F14-033. Original Chromium workbench on two isolated SSH targets."""
+"""F09-069/078/082, F14-033. Original Chromium workbench on two isolated SSH targets."""
 
 import argparse
 import asyncio
@@ -10,8 +10,10 @@ import secrets
 import sqlite3
 import tempfile
 
+import httpx
+
 from rust_cli import free_port
-from rust_contract import finish
+from rust_contract import finish, validate
 from rust_diff import check, private_environment, start_python, start_rust
 from rust_fixture import ACTIVE, ENROLL, SAVED, login, success
 from test_rust_accounts import rotate
@@ -70,14 +72,20 @@ async def browser(dist, host, **params):
         "node",
         str(Path(__file__).with_name("rust_catalog_browser.mjs")),
         stdin=asyncio.subprocess.PIPE,
+        stdout=asyncio.subprocess.PIPE,
         env=dict(os.environ, NODE_PATH=str(dist.parent / "node_modules")),
     )
     try:
         async with asyncio.timeout(80), asyncio.TaskGroup() as tasks:
             if host.foreground:
                 tasks.create_task(events(host, proc))
-            await proc.communicate(json.dumps(params).encode())
+            records, _ = await proc.communicate(json.dumps(params).encode())
             check(proc.returncode == 0, "Chromium catalog")
+        # No auth headers or browser profiles cross the pipe. Validate the raw
+        # replies delivered to Chromium, excluding the synthetic H114 path.
+        for method, path, status, content in json.loads(records):
+            request = httpx.Request(method, params["url"] + path)
+            validate(httpx.Response(status, content=content, request=request))
     finally:
         if proc.returncode is None:
             proc.kill()
@@ -128,7 +136,13 @@ async def run(root, binary, dist, case):
         after = await views()
         if case == "foreground" or binary:
             check(prefs == after, "no persisted change")
+        elif case == "sync":
+            alpha, shared = sorted((ACTIVE, SAVED))
+            check([p["revision"] for p in after] == [2, 2], "moves by two browsers")
+            check([p["manualRanks"] for p in after] == [{alpha: 0, shared: 1}, {shared: 2}], "reverse order")
         else:
+            alpha, shared = sorted((ACTIVE, SAVED))
+            check([p["manualRanks"] for p in after] == [{alpha: 2, shared: 0}, {shared: 1}], "hidden slot")
             check([p["revision"] for p in after] == [2, 1], "one cross-target and one single-target write")
         check(not db.execute("SELECT 1 FROM central_operations").fetchone(), "no journaled operations")
         for host in hosts:
@@ -140,7 +154,8 @@ async def run(root, binary, dist, case):
                 == ([ACTIVE] if case == "foreground" and host.account == "alpha" else []),
                 "only the initially loaded thread was attached, exactly once",
             )
-    print("PASS", "Rust" if binary else "Python", "Chromium", case, flush=True)
+    boundary = "(real H114 unavailable, expected 405)" if binary and case != "foreground" else ""
+    print("PASS", "Rust" if binary else "Python", "Chromium", case, boundary, flush=True)
 
 
 if __name__ == "__main__":
@@ -150,7 +165,8 @@ if __name__ == "__main__":
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--python-only", action="store_true")
     modes.add_argument("--candidate-only", action="store_true")
-    parser.add_argument("--case", choices=("order", "foreground"))
+    cases = ("order", "foreground", "sync")
+    parser.add_argument("--case", choices=cases, action="append")
     args = parser.parse_args()
     if not args.python_only and not args.binary:
         parser.error("binary required unless --python-only")
@@ -158,7 +174,7 @@ if __name__ == "__main__":
     if not args.python_only:
         binaries.append(args.binary.resolve(strict=True))
     for binary in binaries:
-        for case in [args.case] if args.case else ("order", "foreground"):
+        for case in args.case or cases:
             with tempfile.TemporaryDirectory() as tmp, private_environment(Path(tmp)):
                 asyncio.run(run(Path(tmp), binary, args.dist.resolve(strict=True), case))
     finish()

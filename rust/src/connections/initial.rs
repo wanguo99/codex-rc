@@ -43,11 +43,12 @@ impl InitialAccount {
         target: &Target,
         mode: Mode,
         client: &Rpc,
+        scope: &catalog::ThreadScope,
     ) -> Api<(Option<bool>, rpc::Account)> {
         for _ in 0..3 {
             authorize(app, user, target, mode).await?;
             let generation = self.0.load(Ordering::Acquire);
-            let empty = catalog::verify_catalog(client).await?;
+            let empty = catalog::verify_catalog(client, scope).await?;
             authorize(app, user, target, mode).await?;
             if generation != self.0.load(Ordering::Acquire) {
                 continue;

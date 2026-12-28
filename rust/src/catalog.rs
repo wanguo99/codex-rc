@@ -21,7 +21,9 @@ mod aggregate;
 mod control;
 mod quota;
 mod scan;
+mod scope;
 pub use scan::scan;
+pub(crate) use scope::ThreadScope;
 
 pub fn page(value: &Value) -> Api<(&[Value], Option<String>)> {
     let data = value["data"].as_array().ok_or(NATIVE)?;
@@ -73,7 +75,10 @@ pub async fn loaded(l: &Live) -> Api<BTreeSet<String>> {
             return Err(NATIVE);
         }
         for row in rows {
-            ids.insert(sessions::thread_id(row)?.to_owned());
+            let id = sessions::thread_id(row)?;
+            if l.thread_scope.allows(id) {
+                ids.insert(id.to_owned());
+            }
         }
         let Some(next) = next else { return Ok(ids) };
         cursor = Some(advance(&mut seen, next)?);
@@ -81,6 +86,9 @@ pub async fn loaded(l: &Live) -> Api<BTreeSet<String>> {
 }
 
 async fn accessible(l: &Live, ids: &[&str], include_children: bool) -> Api<Vec<Value>> {
+    for id in ids {
+        l.thread_scope.require(id)?;
+    }
     let mut params = listing(100, None);
     params["includedThreadIds"] = json!(ids);
     if include_children {
@@ -110,6 +118,7 @@ async fn accessible(l: &Live, ids: &[&str], include_children: bool) -> Api<Vec<V
 }
 
 pub async fn review(l: &Live, id: &str) -> Api<Value> {
+    l.thread_scope.require(id)?;
     l.identity().await?;
     let mut rows = accessible(l, &[id], false).await?;
     if rows.is_empty()
@@ -134,6 +143,7 @@ pub async fn review(l: &Live, id: &str) -> Api<Value> {
 }
 
 pub async fn read(l: &Live, id: &str) -> Api<Value> {
+    l.thread_scope.require(id)?;
     let mut response = l
         .rpc
         .call("thread/read", json!({"threadId":id,"includeTurns":false}))
@@ -170,6 +180,7 @@ async fn latest(l: &Live, id: &str, initial: Option<Value>) -> Api<Option<Value>
 }
 
 pub async fn attach(l: &Live, id: &str, meta: &Value, guard: Guard) -> Api<()> {
+    l.thread_scope.require(id)?;
     {
         let mut book = l.book()?;
         if book.threads.contains_key(id) || book.held.contains_key(id) {
@@ -217,9 +228,10 @@ pub async fn attach(l: &Live, id: &str, meta: &Value, guard: Guard) -> Api<()> {
 
 /// Unlike the full discovery pass, this probe cannot attach or wake a
 /// thread. A malformed page is never proof of access or an empty catalog.
-pub async fn verify_catalog(rpc: &crate::rpc::Rpc) -> Api<Option<bool>> {
+pub async fn verify_catalog(rpc: &crate::rpc::Rpc, scope: &ThreadScope) -> Api<Option<bool>> {
     use crate::rpc::{CATALOG_LOST, CATALOG_REJECTED, CATALOG_TIMEOUT, LOST, TIMEOUT};
     let mut params = listing(1, None);
+    let scoped = scope.constrain(&mut params);
     params["useStateDbOnly"] = json!(true);
     let result = rpc
         .call_timeout("thread/list", params, std::time::Duration::from_secs(7))
@@ -233,7 +245,8 @@ pub async fn verify_catalog(rpc: &crate::rpc::Rpc) -> Api<Option<bool>> {
     if rpc.closed.is_cancelled() {
         return Err(CATALOG_LOST);
     }
-    probe_page(&result).ok_or(CATALOG_REJECTED)
+    let empty = probe_page(&result).ok_or(CATALOG_REJECTED)?;
+    Ok(if scoped { empty } else { None })
 }
 
 fn probe_page(value: &Value) -> Option<Option<bool>> {
@@ -328,9 +341,11 @@ async fn history_page(
         let scope = json!(["list", limit, search]);
         let cursor = crate::tokens::read(app, user, l, &scope, form.cursor.as_deref())?;
         let mut params = listing(limit, cursor.clone());
-        if !search.is_empty() {
-            params["searchTerm"] = json!(search);
-        }
+        let Ok(exact) = l.thread_scope.search(&search, &mut params) else {
+            return Ok(Json(project(l, Some(Vec::new()), None)?));
+        };
+        params["sortKey"] = json!("recency_at");
+        params["useStateDbOnly"] = json!(true);
         l.identity().await?;
         l.recheck(app, user).await?;
         let revision = l.book()?.revision;
@@ -351,7 +366,7 @@ async fn history_page(
                 }
                 let mut rows = Vec::new();
                 for row in data {
-                    if !sessions::root(row) {
+                    if !l.thread_scope.eligible(row, exact.as_deref()) {
                         continue;
                     }
                     rows.push(row.clone());
@@ -469,6 +484,7 @@ async fn transcript(
     Query(query): Query<ReadQuery>,
 ) -> ReadResponse {
     let l = live(&app, &user, &target, None).await?;
+    l.thread_scope.require(&id)?;
     reads::run(&app, &user, &l, Kind::Transcript, async {
         if query.archived == Some(true) {
             return Err(crate::stubs::UNAVAILABLE);
@@ -539,6 +555,7 @@ async fn interactions(
     Path((target, id)): Path<(String, String)>,
 ) -> ReadResponse {
     let l = live(&app, &user, &target, None).await?;
+    l.thread_scope.require(&id)?;
     reads::run(&app, &user, &l, Kind::Native, async {
         let book = l.book()?;
         let t = book
@@ -562,6 +579,7 @@ async fn control(
     Path((target, id)): Path<(String, String)>,
 ) -> ReadResponse {
     let l = live(&app, &user, &target, None).await?;
+    l.thread_scope.require(&id)?;
     reads::run(
         &app,
         &user,
@@ -579,6 +597,7 @@ async fn details(
     Query(query): Query<ReadQuery>,
 ) -> ReadResponse {
     let l = live(&app, &user, &target, None).await?;
+    l.thread_scope.require(&id)?;
     reads::run(&app, &user, &l, Kind::Native, async {
         if query.archived == Some(true) {
             return Err(crate::stubs::UNAVAILABLE);

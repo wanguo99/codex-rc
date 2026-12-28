@@ -146,6 +146,9 @@ pub async fn selected(
     cwd: &str,
     token: Option<&str>,
 ) -> Api<String> {
+    if l.thread_scope.restricted() {
+        return Err(STALE);
+    }
     let win = l.target.binding.pin.os == Os::Windows;
     let path = normalize(cwd, win)?;
     if !selectable(&path, win) || cwd.len() > 4096 {
@@ -192,6 +195,7 @@ async fn candidates(
     let purpose = json!("common-directories");
     let cursor = tokens::read(&app, &user, &l, &purpose, form.cursor.as_deref())?;
     let mut params = listing(100, cursor);
+    l.thread_scope.constrain(&mut params);
     params["useStateDbOnly"] = json!(true);
     let response = l.rpc.call("thread/list", params).await?;
     let (rows, next) = catalog_page(&response)?;
@@ -199,7 +203,7 @@ async fn candidates(
     let mut paths = Vec::new();
     for row in rows {
         if sessions::root(row)
-            && sessions::ident(&row["id"]).is_ok()
+            && l.thread_scope.allows(sessions::thread_id(&row["id"])?)
             && let Some(cwd) = row["cwd"].as_str()
             && normalize(cwd, win).is_ok_and(|p| selectable(&p, win))
             && !paths.contains(&cwd)
@@ -366,6 +370,9 @@ async fn browse(
     Json(form): Json<Browse>,
 ) -> Api {
     let l = live(&app, &user, &target, Some(&form.connection_epoch)).await?;
+    if l.thread_scope.restricted() {
+        return Err(STALE);
+    }
     tokio::time::timeout(
         Duration::from_secs(20),
         tree(
@@ -387,6 +394,9 @@ async fn create(
     Json(form): Json<Create>,
 ) -> Api<(StatusCode, Json<Value>)> {
     let l = live(&app, &user, &target, Some(&form.connection_epoch)).await?;
+    if l.thread_scope.restricted() {
+        return Err(STALE);
+    }
     let view = tokio::time::timeout(
         Duration::from_secs(20),
         tree(&app, &user, &l, Some(&form.parent), None, Some(&form.name)),

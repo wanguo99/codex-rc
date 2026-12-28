@@ -65,6 +65,7 @@ pub struct Hub {
 
 pub struct Live {
     pub target: Target,
+    pub(crate) thread_scope: catalog::ThreadScope,
     key_revision: Option<i64>,
     verified_saved: bool,
     slot: Mutex<Option<Arc<admission::Slot>>>,
@@ -289,6 +290,18 @@ impl Hub {
     }
     fn raw(&self, id: &str) -> Api<Option<Arc<Live>>> {
         Ok(self.live.lock().map_err(|_| INTERNAL)?.get(id).cloned())
+    }
+    /// Shared workbench metadata only. Each subscriber still checks the
+    /// current grants, binding and exact live epoch before sending a frame.
+    pub(crate) fn owner_lives(&self, owner: &str, workspace: &str) -> Api<Vec<Arc<Live>>> {
+        Ok(self
+            .live
+            .lock()
+            .map_err(|_| INTERNAL)?
+            .values()
+            .filter(|l| l.target.owner == owner && l.target.workspace == workspace && l.usable())
+            .cloned()
+            .collect())
     }
     pub fn current(&self, t: &Target) -> Api<Option<Arc<Live>>> {
         Ok(self.raw(&t.id)?.filter(|l| Self::matches_attempt(l, t)))
@@ -622,7 +635,10 @@ async fn establish(
     })
     .await
     .map_err(|_| rpc::INIT_TIMEOUT)??;
-    let (enrollment_empty, account) = proof_window.verify(app, user, t, mode, &rpc).await?;
+    let thread_scope = catalog::ThreadScope::new(Default::default());
+    let (enrollment_empty, account) = proof_window
+        .verify(app, user, t, mode, &rpc, &thread_scope)
+        .await?;
     if closed.is_cancelled() {
         return Err(rpc::ACCOUNT);
     }
@@ -652,6 +668,7 @@ async fn establish(
         Account::LoggedOut => (None, format!("connection:{}", operation(&epoch, "none"))),
     };
     let l = Live {
+        thread_scope,
         slot: Mutex::new(None),
         target: t.clone(),
         verified_saved: false,
