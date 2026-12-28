@@ -38,7 +38,8 @@ pub(super) async fn item(
     let images = flag(params.get("images"))?;
     let l = live(&app, &user, &target, None).await?;
     l.thread_scope.require(&id)?;
-    reads::run(&app, &user, &l, Kind::Item, async {
+    let resource = if images { Kind::Image } else { Kind::Item };
+    reads::run(&app, &user, &l, resource, async {
         let scope = history::authorize(&l, &id, history::Purpose::Transcript, archived).await?;
         l.recheck(&app, &user).await?;
         scope.check()?;

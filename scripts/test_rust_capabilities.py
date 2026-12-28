@@ -193,6 +193,21 @@ async def exercise(t, peer, outsider):
         old["reason"] == "unsupported" and not old["writable"] and len(h.calls("config/read")) == calls,
         "unsupported tool version",
     )
+    h.version = "unknown"
+    await t.switch(h.account)
+    check(success(await c.get(path))["plan"] == "enterprise", "version-independent read")
+    unknown = success(await c.get(tool, params=dict(epoch=t.epoch)))
+    check(
+        not unknown["writable"] and not unknown.get("revision") and unknown["reason"] == "unsupported",
+        "unverified native version",
+    )
+    b = t.body(enabled=True, confirmed=True, expectedRevision="0" * 64)
+    check(
+        success(await c.patch(tool, json=b))["state"] == "rejected"
+        and len(h.calls("config/read")) == calls
+        and not h.calls("config/value/write"),
+        "unknown version write",
+    )
     check(success(await t.resume(0, t.body()))["state"] == "confirmed", "second resume")
     check(not success(await c.get(mode, params=dict(epoch=t.epoch)))["supported"], "stale capabilities")
     check(
@@ -215,7 +230,11 @@ async def run(root, binary, dist, fixture, verify):
     url = f"https://127.0.0.1:{port}"
     async with fixture(root).listen() as host:
         server = start_rust(root, port, binary) if binary else start_python(root, port, dist)
-        with server as (initial, cert, _):
+        from test_rust_crash import own_child
+
+        with own_child(server, root, binary) as (child, initial, cert, _):
+            host.service_child = child
+            host.is_rust = bool(binary)
             async with login(url, cert.parent, initial) as admin:
                 await rotate(admin, initial, secrets.token_urlsafe(24))
                 _, secret = await create(admin, url, cert.parent, "worker")

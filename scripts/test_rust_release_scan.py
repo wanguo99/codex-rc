@@ -73,7 +73,26 @@ async def verify(t, peer, other):
     msg = t.body(text="fixture", expectedTurnId=None, inputVersion=version)
     check(success(await t.message(0, msg))["state"] == "rejected", "message blocked")
     check(success(await t.resume(0, t.body()))["state"] == "rejected", "resume blocked")
-    if h.scenario == "early":
+    if h.scenario == "manual":
+        h.saved.remove(tid)
+        for _ in range(2):
+            check(tid not in await scan() and count() == 1, "catalog gap")
+        h.saved.add(tid)
+        check((await scan())[tid]["planReleasePending"] and count() == 1, "lost suppression")
+        h.loaded.remove(tid)
+        for _ in range(2):
+            check(tid not in await scan() and count() == 1, "never wake history")
+        view = success(await peer.get(root + "/control"))
+        check(
+            not view["thread"]["attached"]
+            and view["thread"]["status"] == "notLoaded"
+            and not view["thread"]["planReleasePending"],
+            "manual entry",
+        )
+        body = t.body()
+        result = success(await peer.post(root + "/resume", json=body))
+        check(result["state"] == "confirmed" and success(await t.resume(0, body)) == result, "manual once")
+    elif h.scenario == "early":
         h.work = True
     else:
         h.child = True
@@ -112,6 +131,6 @@ async def verify(t, peer, other):
 
 
 if __name__ == "__main__":
-    for Follow.scenario in ("early", "child", "hint"):
+    for Follow.scenario in ("manual", "early", "child", "hint"):
         print(Follow.scenario, flush=True)
         main(Follow, verify)

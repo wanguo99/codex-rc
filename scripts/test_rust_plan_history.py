@@ -1,5 +1,7 @@
 """P4-02. Two isolated devices, buffered plan updates and encrypted personal storage."""
 
+import asyncio
+import signal
 from contextlib import closing
 import hashlib
 import hmac
@@ -31,6 +33,10 @@ class Fixture(Catalog):
         if method == "thread/items/list":
             return dict(data=[])
         return await super().rpc(ws, method, p)
+
+
+class Drain(Fixture):
+    """Signal only the disposable service while a personal write is queued."""
 
 
 def digest(*parts):
@@ -119,8 +125,35 @@ async def exercise(t, peer, outsider):
         await emit(latest)
         await emit(None, "wrong-turn")
         stamp = await current(latest)
+        draining = isinstance(h, Drain)
+        if draining:
+            child = h.service_child
+            if h.is_rust:
+                child.send_signal(signal.SIGTERM)
+            else:
+                child.stdin.close()
+            # Python drains storage before closing all of its native sockets.
+            # Observe listener retirement before unlocking, then require both
+            # the durable write and closure of every test channel.
+            async with asyncio.timeout(3):
+                while True:
+                    try:
+                        _, writer = await asyncio.open_connection("127.0.0.1", c.base_url.port)
+                    except ConnectionRefusedError:
+                        break
+                    writer.close()
+                    await writer.wait_closed()
+                    await asyncio.sleep(0.02)
+            check(child.poll() is None, "abandoned blocked writer")
         locked.rollback()
+    if draining:
+        check(await asyncio.to_thread(child.wait, timeout=10) == 0, "failed to stop")
+        async with asyncio.timeout(3):
+            while h.clients or h.channels:
+                await asyncio.sleep(0.01)
     check(stamp > 0 and await persisted(latest, stamp) != nonce, "nonce reuse")
+    if draining:
+        return
 
     await h.emit("model/rerouted", threadId=tid, turnId=TURN, toModel="rerouted")
     await h.emit(
@@ -233,4 +266,5 @@ async def exercise(t, peer, outsider):
 
 
 if __name__ == "__main__":
+    main(Drain, exercise)
     main(Fixture, exercise)

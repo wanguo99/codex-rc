@@ -58,6 +58,7 @@ pub enum Kind {
     Transcript,
     Child,
     Item,
+    Image,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -168,6 +169,7 @@ impl Refusal {
             Kind::Transcript => message!("历史消息"),
             Kind::Child => message!("子智能体历史消息"),
             Kind::Item => message!("消息详情"),
+            Kind::Image => message!("图片预览"),
             _ => "暂时无法读取此环境的 Codex 数据。",
         };
         Self(
@@ -285,6 +287,8 @@ mod tests {
             (Reason::Identity, "核实 Codex 账号"),
             (Reason::Socket, "控制套接字"),
             (Reason::Proxy, "无法打开 Codex 代理"),
+            (Reason::Retiring, "读取通道仍在释放"),
+            (Reason::Handshake, "握手未完成"),
             (Reason::Transport, "连接暂时不可用"),
             (Reason::ItemsUnavailable, "按条分页"),
         ] {
@@ -295,6 +299,8 @@ mod tests {
             assert_eq!(refusal.1.reason, Some(reason));
             let child = Refusal::unavailable(Kind::Child, reason);
             assert_eq!(child.0.2, format!("子智能体{}", refusal.0.2));
+            let image = Refusal::unavailable(Kind::Image, reason);
+            assert_eq!(image.0.2, refusal.0.2.replacen("历史消息", "图片预览", 1));
             let item = Refusal::unavailable(Kind::Item, reason);
             assert_eq!(item.0.2, refusal.0.2.replacen("历史消息", "消息详情", 1));
         }

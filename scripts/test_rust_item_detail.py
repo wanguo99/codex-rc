@@ -175,6 +175,15 @@ async def failures(w):
         check(len(w.host.calls(DETAIL)) == before + 1, "failed read replayed")
         check(success(await read(w, "plan"))["text"] == "next", "new private channel")
     check(len(w.host.readers) == 3 and len(w.host.auth) == 1, "same SSH, retired only failed channels")
+    before = len(w.host.calls(DETAIL))
+    response = await read(w, "disconnect", images=True)
+    refused(response, 503, "TARGET_READ_UNAVAILABLE")
+    check(
+        response.json()["detail"] == "图片预览读取连接暂时不可用，请稍后重试。"
+        and w.host.private not in response.text,
+        "preview failure label",
+    )
+    check(len(w.host.calls(DETAIL)) == before + 1 and len(w.host.auth) == 1, "preview retry")
 
 
 async def revoke(w):

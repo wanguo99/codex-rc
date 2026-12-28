@@ -77,6 +77,10 @@ pub(super) async fn read(app: &App, user: &User, target: &str, id: &str, l: &Liv
     let mut inert = row.clone();
     inert["status"] = json!({"type":"notLoaded"});
     inert["canAcceptDirectInput"] = json!(false);
-    let pending = !book.scan.degraded() && (book.scan.stale() || l.serial.try_read().is_err());
+    // A saved lookup during a catalog gap is never evidence of an active
+    // attachment attempt. The release still fences manual input and resume.
+    let pending = !book.releases.contains_key(id)
+        && !book.scan.degraded()
+        && (book.scan.stale() || l.serial.try_read().is_err());
     Ok(view(app, user, l, &Thread::new(&inert), pending))
 }

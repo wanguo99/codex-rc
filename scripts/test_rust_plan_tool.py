@@ -137,7 +137,14 @@ async def exercise(t, peer, outsider):
     last = await read()
     check(not last["enabled"], "off")
     stale = body(last, True)
+
+    async def blocked_release():
+        b = t.body(expectedRevision="0" * 64, confirmed=True)
+        r = await c.post(t.thread(0) + "/plan-release", json=b)
+        check(r.status_code == 409 and not h.calls("thread/unsubscribe"), "settings did not fence release")
+
     async with h.hold(W, [c.patch(url, json=stale)]) as jobs:
+        await blocked_release()
         ws, raw = h.held.pop()
         err = dict(code=-32600, message=PRIVATE, data={"config_write_error_code": "configVersionConflict"})
         await ws.send(json.dumps(dict(id=json.loads(raw)["id"], error=err)))
@@ -148,6 +155,7 @@ async def exercise(t, peer, outsider):
     await submit(c, unknown, "unknown")
     check((await read())["pendingOperationId"] == unknown["operationId"], "pending")
     check((await c.patch(url, json=body(last, True))).status_code == 409, "new operation blocked")
+    await blocked_release()
     check(len(h.calls(W)) == 4, "write count")
     check(
         not any(h.calls(m) for m in ("turn/start", "turn/interrupt", "turn/steer", "thread/unsubscribe")),

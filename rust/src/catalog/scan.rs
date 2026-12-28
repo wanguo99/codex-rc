@@ -240,9 +240,9 @@ async fn refresh(app: &App, user: &User, l: &Arc<Live>, source: ScanSource) -> A
     };
     let snapshot = discover(l).await?;
     source.verify(app, user, l).await?;
+    let roots = snapshot.rows.iter().map(|(id, _, _)| id.clone()).collect();
     {
         let mut book = l.book()?;
-        let roots = snapshot.rows.iter().map(|(id, _, _)| id.clone()).collect();
         let waiting = snapshot.spawns.waiting_roots(&book, &roots, removals);
         let changed = merge(&mut book, &snapshot, &before);
         let released = reconcile_releases(
@@ -264,7 +264,6 @@ async fn refresh(app: &App, user: &User, l: &Arc<Live>, source: ScanSource) -> A
     // Earlier attachments spend the shared history allowance. Even when it
     // is exhausted, later roots must still receive their live subscription.
     let mut history = Duration::from_secs(4).min(SCAN_TIMEOUT / 4);
-    let roots = snapshot.rows.iter().map(|(id, _, _)| id.clone()).collect();
     for (id, row, _) in snapshot.rows {
         if l.book()?.removed_after(&id, removals) {
             continue;
@@ -432,6 +431,57 @@ mod tests {
         ));
         assert!(b.threads["live"].retry_ready());
         assert!(s.spawns.paths(&b, &roots, 0).is_empty());
+    }
+
+    #[test]
+    fn gap_retains_only_the_release_and_not_the_old_thread() {
+        let (mut b, mut s, end) = releasing_fixture();
+        let start = b.releases.clone();
+        let mut gap = Snapshot::default();
+        gap.unverified.insert("live".into());
+        let before = known(&b);
+        let none = HashSet::new();
+        assert!(merge(&mut b, &gap, &before));
+        assert!(!reconcile_releases(
+            &mut b,
+            &gap,
+            &start,
+            &none,
+            end - Duration::from_secs(2)
+        ));
+        assert!(known(&b).is_empty());
+        assert_eq!(b.releases, start);
+        s.rows[0].2 = None;
+        assert!(reconcile_releases(
+            &mut b,
+            &s,
+            &start,
+            &none,
+            end - Duration::from_secs(1)
+        ));
+        let t = &b.threads["live"];
+        assert_ne!(t.instance, start["live"].0);
+        assert!(t.quiet_release() && !t.retry_ready());
+        assert_eq!(b.releases["live"].1, end);
+        let ids = known(&b);
+        let absent = Snapshot::default();
+        assert!(merge(&mut b, &absent, &ids));
+        assert!(reconcile_releases(&mut b, &absent, &start, &none, end));
+        assert!(known(&b).is_empty() && b.releases.is_empty());
+    }
+
+    #[test]
+    fn close_supersedes_loaded_reply_after_gap() {
+        let (mut b, s, end) = releasing_fixture();
+        let start = b.releases.clone();
+        let before = known(&b);
+        merge(&mut b, &Snapshot::default(), &before);
+        let removed = b.removals;
+        assert!(b.event(json!({"method":"thread/closed","params":{"threadId":"live"}})));
+        merge(&mut b, &s, &HashSet::new());
+        reconcile_releases(&mut b, &s, &start, &HashSet::new(), end);
+        assert!(b.removed_after("live", removed));
+        assert!(known(&b).is_empty() && b.releases.is_empty());
     }
 
     #[test]
