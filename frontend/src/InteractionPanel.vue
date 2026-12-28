@@ -5,10 +5,10 @@ import {
   interactionTone,
   isApprovalRequest,
   QuickApproval,
+  InteractionCloseButton,
 } from './features/interactions'
 import { questionSummary } from './domain/interactionWindows'
-import InteractionCloseButton from './InteractionCloseButton.vue'
-import type { Pending, Answer } from './types'
+import type { Pending, Answer } from './domain/session'
 
 const props = withDefaults(
   defineProps<{

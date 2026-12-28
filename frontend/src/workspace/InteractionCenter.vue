@@ -14,7 +14,7 @@ import {
   type InteractionCard,
 } from '../domain/interactionWindows'
 import InteractionPanel from '../InteractionPanel.vue'
-import InteractionCloseButton from '../InteractionCloseButton.vue'
+import { InteractionCloseButton } from '../features/interactions'
 import PendingCard from '../PendingCard.vue'
 import { ApiError } from '../api'
 import type { Answer, Pending } from '../domain/session'

@@ -2,6 +2,7 @@
 
 import json
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tempfile
@@ -83,6 +84,20 @@ class GroupTests(TestCase):
 
 
 class RegistryTests(TestCase):
+    def test_every_probe_call_has_an_archivable_line(self):
+        # The browser logs the caller's line. Catch inline calls such as
+        # "else check(...)" before running the full browser matrix.
+        for group in cases.groups():
+            path = cases.filename(group)
+            with self.subTest(path=path):
+                lines = (cases.HERE / path).read_text().splitlines()
+                calls = {
+                    n
+                    for n, line in enumerate(lines, 1)
+                    if re.search(r"(?<![.\w])check\(", line) and not line.startswith("function check(")
+                }
+                self.assertEqual(calls, set(cases.allowed_lines(cases.HERE, group)))
+
     def test_unpaired_and_duplicate_groups(self):
         with tempfile.TemporaryDirectory() as path, patch.object(cases, "HERE", Path(path)):
             cases.groups.cache_clear()

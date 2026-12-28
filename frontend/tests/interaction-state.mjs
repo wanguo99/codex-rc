@@ -345,6 +345,33 @@ test('W18-795 rejects mismatched or invalid pending data and placeholder success
   assert.ok(calls.every(([path, method]) => path === '/api/v2/targets/east/pending' && method === 'GET'))
 })
 
+for (const flag of ['isSecret', 'isOther']) {
+  test('W18-001/345 validate the optional ' + flag + ' flag before creating an editor', async (t) => {
+    const question = { id: 'q', question: '输入', options: [{ label: '甲' }] }
+    const request = { ...snapshot().pending[0], title: '输入', submitted: false }
+    const data = {
+      ...snapshot(),
+      targetId: east.target,
+      epoch: east.epoch,
+      threadId: east.threadId,
+      pending: [request],
+    }
+    const calls = http(t, () => Response.json(data))
+    const read = () =>
+      readInteractionRequests('/targets/east/threads/same', east, new AbortController().signal)
+    for (const value of [undefined, null, false, true]) {
+      request.questions = [{ ...question, [flag]: value }]
+      assert.equal((await read()).pending[0].questions[0][flag], value)
+    }
+    for (const value of [0, 1, 'false', 'true', [], {}]) {
+      request.questions = [{ ...question, [flag]: value }]
+      await assert.rejects(read(), /不兼容/)
+    }
+    assert.equal(calls.length, 10)
+    assert.ok(calls.every(([, method]) => method === 'GET'))
+  })
+}
+
 test('W18-001/002 interaction view rejects a mismatched scope, missing flags, duplicate keys and stub headers', async (t) => {
   const request = { ...snapshot().pending[0], title: '输入', submitted: false }
   const valid = {

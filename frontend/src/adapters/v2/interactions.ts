@@ -10,6 +10,8 @@ export function normalizePendingRequests(value: unknown): Pending[] {
     object(question) &&
     typeof question.id === 'string' &&
     typeof question.question === 'string' &&
+    (question.isOther == null || typeof question.isOther === 'boolean') &&
+    (question.isSecret == null || typeof question.isSecret === 'boolean') &&
     (question.options == null ||
       (Array.isArray(question.options) &&
         question.options.every((option: unknown) => object(option) && typeof option.label === 'string')))

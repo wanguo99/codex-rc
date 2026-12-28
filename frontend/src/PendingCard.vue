@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
-import { ApprovalSection, InteractionOptions, isApprovalRequest } from './features/interactions'
-import type { Answer, Pending, Question } from './types'
+import { computed, ref } from 'vue'
+import { ApprovalSection, QuestionEditor, isApprovalRequest } from './features/interactions'
+import type { Answer, Pending, Question } from './domain/session'
 import { interactionIssue, type PendingDraft } from './domain/interactionWindows'
 const props = defineProps<{
   request: Pending
@@ -18,9 +18,6 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ answer: [Answer] }>()
 const collapsed = ref(false)
-const values = ref<Record<string, string>>(props.draft?.values ?? Object.create(null))
-const customComposing = ref<Record<string, boolean>>({})
-const candidates = ref<Record<string, string>>(props.draft?.candidates ?? Object.create(null))
 const ready = computed(
   () =>
     !interactionIssue(props.request) &&
@@ -28,84 +25,9 @@ const ready = computed(
     !props.request.submitted &&
     (!props.request.responseDisabled || props.deferAnswer),
 )
-const questions = computed(() => props.request.questions ?? [])
-const confirmedCount = computed(() => props.draft?.confirmed?.size ?? 0)
-const submitLabel = computed(() => {
-  if (props.batch) return confirmedCount.value === props.batch.length - 1 ? '提交全部答案' : '确认本题'
-  return props.deferAnswer ? '排队提交' : '提交答案'
-})
 const approval = computed(() => isApprovalRequest(props.request))
 function toggleCollapsed() {
   collapsed.value = !collapsed.value
-}
-function questionOptions(q: Question) {
-  return (q.options ?? []).map((o) => ({ value: o.label, label: o.label, description: o.description }))
-}
-function allowsCustom(q: Question) {
-  return Boolean(q.isOther || !q.options?.length)
-}
-function valid(q: Question, value?: string) {
-  return (
-    !!value?.trim() &&
-    value.length <= 8000 &&
-    (allowsCustom(q) || !!q.options?.some((o) => o.label === value))
-  )
-}
-const allAnswered = computed(
-  () => questions.value.length > 0 && questions.value.every((q) => valid(q, values.value[q.id])),
-)
-watch(
-  () => JSON.stringify(questions.value.map((q) => [q.id, q.isOther, q.options?.map((o) => o.label)])),
-  () => {
-    for (const q of questions.value) {
-      if (!q.options?.some((o) => o.label === candidates.value[q.id])) candidates.value[q.id] = ''
-      if (!valid(q, values.value[q.id])) delete values.value[q.id]
-    }
-  },
-)
-function select(q: Question, value: string) {
-  if (!ready.value || !q.options?.some((o) => o.label === value)) return
-  values.value[q.id] = value
-  candidates.value[q.id] = value
-  if (!props.batch && !props.deferAnswer) submitQuestions()
-}
-function customInput(q: Question, event: Event) {
-  const value = (event.target as HTMLInputElement).value
-  candidates.value[q.id] = q.options?.some((o) => o.label === value) ? value : ''
-}
-function customKey(q: Question, event: KeyboardEvent) {
-  if (
-    event.key !== 'Enter' ||
-    customComposing.value[q.id] ||
-    event.isComposing ||
-    event.keyCode === 229 ||
-    event.repeat ||
-    !ready.value
-  )
-    return
-  event.preventDefault()
-  event.stopPropagation()
-  if (!valid(q, values.value[q.id])) return
-  submitQuestions()
-}
-function submitQuestions() {
-  if (!ready.value || !allAnswered.value) return
-  if (props.batch) {
-    const { draft, batch } = props
-    const current = questions.value[0]
-    if (!draft || !current || draft.confirmed?.has(current.id)) return
-    const remaining = batch.filter((q) => q.id !== current.id && !draft.confirmed?.has(q.id))
-    if (remaining.length) {
-      draft.confirmed ??= new Set()
-      draft.confirmed.add(current.id)
-      if (remaining.every((q) => draft.dismissed?.has(q.id))) draft.dismissed?.clear()
-      return
-    }
-    if (!batch.every((q) => valid(q, values.value[q.id]))) return
-  }
-  emit('answer', {
-    answers: Object.fromEntries((props.batch ?? questions.value).map((q) => [q.id, [values.value[q.id]]])),
-  })
 }
 </script>
 <template>
@@ -161,81 +83,20 @@ function submitQuestions() {
         :disabled="!ready"
         @answer="emit('answer', $event)"
       />
-      <div v-if="questions.length" class="question-list">
-        <div v-if="batch" class="question-progress muted small">
-          <span>已确认 {{ confirmedCount }}/{{ batch.length }} · 答完一起提交</span>
-          <button
-            v-if="confirmedCount"
-            type="button"
-            class="outline"
-            aria-label="修改已确认答案"
-            title="修改已确认答案"
-            :disabled="!ready"
-            @click="draft?.confirmed?.clear()"
-          >
-            修改
-          </button>
-        </div>
-        <div v-for="q in questions" :key="q.id" class="question">
-          <div class="muted small">{{ q.header }}</div>
-          <p>{{ q.question }}</p>
-          <InteractionOptions
-            v-if="q.options?.length"
-            v-model:active="candidates[q.id]"
-            class="question-choice-group"
-            :options="questionOptions(q)"
-            :disabled="!ready"
-            :answered="batch || deferAnswer ? values[q.id] : undefined"
-            :label="q.question"
-            @confirm="select(q, $event)"
-          />
-          <input
-            v-if="allowsCustom(q)"
-            v-model="values[q.id]"
-            :type="q.isSecret ? 'password' : 'text'"
-            :disabled="!ready"
-            :aria-label="q.header + '：其他操作或答案'"
-            placeholder="输入其他操作或答案"
-            maxlength="8000"
-            @input="customInput(q, $event)"
-            @compositionstart="customComposing[q.id] = true"
-            @compositionend="customComposing[q.id] = false"
-            @keydown="customKey(q, $event)"
-            autocomplete="off"
-          />
-          <small v-else class="muted">此问题仅支持所列选项。</small>
-          <button
-            v-if="draft?.reusable?.[q.id] && !values[q.id]"
-            class="outline"
-            type="button"
-            :disabled="!ready"
-            @click="values[q.id] = draft.reusable[q.id]"
-          >
-            找回之前的答案
-          </button>
-        </div>
-        <button
-          v-if="batch || deferAnswer || questions.some(allowsCustom)"
-          type="button"
-          class="primary"
-          :disabled="!ready || !allAnswered"
-          @click="submitQuestions"
-        >
-          {{ submitLabel }}
-        </button>
-      </div>
+      <QuestionEditor
+        v-if="request.questions?.length"
+        :questions="request.questions"
+        :batch="batch"
+        :draft="draft"
+        :disabled="!ready"
+        :defer-answer="deferAnswer"
+        @answer="emit('answer', $event)"
+      />
     </div>
   </section>
 </template>
 
 <style scoped>
-.question-progress {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 4px;
-}
 .request-origin {
   margin-top: 5px;
   padding-left: 17px;
