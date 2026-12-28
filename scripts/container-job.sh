@@ -62,6 +62,7 @@ if [[ $1 == test ]]; then
   run_tap_suite test:operations operations
   run_tap_suite test:conversation conversation
   run_tap_suite test:tasks tasks
+  run_tap_suite test:task-review task-review
   run_tap_suite test:delta delta
   run_tap_suite test:review review
   PYTHONPATH="$PYTHONPATH:tests" python -B -W error scripts/frontend_acceptance/pair_legacy.py

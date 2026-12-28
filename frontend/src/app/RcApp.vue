@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { backdropDismiss } from '../shared/browser/backdropDismiss'
-import { computed, defineAsyncComponent, onMounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, onMounted, provide, ref, watch } from 'vue'
 import { useNoticeNavigation } from '../application/runtime/useNoticeNavigation'
 import { identityKey } from '../domain/scope'
 import { ApiV2Adapter } from '../adapters/apiV2'
+import { planToolsPort } from '../adapters/v2/planTools'
+import { planToolsKey } from '../ports/planTools'
 import {
   AccountTicketForm,
   RecoverySettings,
@@ -29,6 +31,7 @@ import { TutorialPanel } from '../features/tutorial'
 import { useWebSession } from '../auth/useWebSession'
 
 const adapter = new ApiV2Adapter()
+provide(planToolsKey, planToolsPort)
 const {
   signal,
   authSession,

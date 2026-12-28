@@ -21,7 +21,7 @@ import { useHistoryWindow } from './historyWindow'
 import { createReadingAnchor } from './readingAnchor'
 import { createFrameScheduler } from '../shared/browser/viewport'
 import { messageKey } from '../messageSearch'
-import { ApiError, READ_CONNECTION_RESTORED, temporaryTranscriptFailure } from '../api'
+import { ApiError, temporaryTranscriptFailure } from '../shared/requestFailure'
 
 import {
   useTranscriptReads,
@@ -419,8 +419,6 @@ export function useTranscriptReader(
     target.addEventListener(type, handler)
     onBeforeUnmount(() => target.removeEventListener(type, handler))
   }
-  listen(window, 'online', positions.retry)
-  listen(window, READ_CONNECTION_RESTORED, positions.retry)
   listen(window, 'pagehide', flushPosition)
   listen(document, 'visibilitychange', flushPosition)
 

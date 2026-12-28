@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, ref, useTemplateRef } from 'vue'
-import { usePlanRequest } from '../application/commands/usePlanRequest'
-import type { TaskContext } from './TaskProgress.vue'
-import type { PlanProposal, ThreadSummary } from '../domain/session'
-import PlanToolSettings from './PlanToolSettings.vue'
+import { usePlanRequest } from '../../application/commands/usePlanRequest'
+import type { TaskContext } from './context'
+import type { PlanProposal, ThreadSummary } from '../../domain/session'
+import PlanToolSettings from '../planTools'
 
 const props = defineProps<
   Pick<TaskContext, 'scope' | 'environment' | 'requestPlan' | 'mode'> & {
@@ -69,23 +69,3 @@ defineExpose({ pending: computed(() => sending.value || releasing.value || setti
     />
   </section>
 </template>
-<style scoped>
-.plan-row {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
-}
-.plan-row button {
-  padding: 4px 2px;
-  line-height: 1.3;
-}
-@media (min-width: 761px) and (pointer: fine) {
-  .plan-row button {
-    min-height: 36px;
-  }
-}
-.plan-controls > p {
-  margin-top: 6px;
-  font-size: 13px;
-}
-</style>

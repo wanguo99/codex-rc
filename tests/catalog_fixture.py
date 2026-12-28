@@ -341,6 +341,26 @@ class FakeWire:
 
 
 class CatalogFixture(unittest.IsolatedAsyncioTestCase):
+    wire_type = FakeWire
+
+    def use_history_channel(self, transmit):
+        # A runtime-checkable protocol can cache a class match after a patch
+        # ends. Keep the optional history capability local to this fixture.
+        readers = []
+
+        class HistoryWire(FakeWire):
+            async def send(self, raw):
+                return await transmit(self, raw)
+
+            def history_transport(self):
+                reader = type(self)("readonly")
+                reader.account_id, reader.account_type = self.account_id, self.account_type
+                readers.append(reader)
+                return reader
+
+        self.wire_type = HistoryWire
+        return readers
+
     async def asyncSetUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -368,7 +388,7 @@ class CatalogFixture(unittest.IsolatedAsyncioTestCase):
         self.wires = {}
 
         def transport(binding, credential, *, authorize_start=None):
-            wire = self.wires[binding.username] = FakeWire(binding.username)
+            wire = self.wires[binding.username] = self.wire_type(binding.username)
             return wire
 
         self.runtime.transport_factory = transport

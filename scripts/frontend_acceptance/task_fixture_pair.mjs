@@ -27,6 +27,17 @@ export function allow(url, fields, method = 'PATCH') {
   intents.push({ url, fields, method, check: typeof fields === 'function' ? fields : null })
 }
 
+// A review records a manual check of an existing operation. It has an empty
+// payload, is never assigned a new ID and can only target the last intent.
+let planId
+export function allowPlanReview() {
+  assert.ok(python && !intents.length && planId && planId === ids.at(-1))
+  planId = undefined
+  const url = scope.base + '/operations/' + encodeURIComponent(ids.at(-1)) + '/review'
+  intents.push({ url, method: 'POST', review: true })
+  return url
+}
+
 function permit(req) {
   const { base, path, id, epoch } = scope
   if (!path || !['PATCH', 'POST'].includes(req.method())) return false
@@ -50,6 +61,11 @@ function permit(req) {
   }
   const next = intents[0]
   if (!next || next.url !== req.url() || next.method !== req.method()) return false
+  if (next.review) {
+    if (!isDeepStrictEqual(body, {})) return false
+    intents.shift()
+    return true
+  }
   const { operationId, connectionEpoch, ...fields } = body
   if (
     !operationId ||
@@ -58,6 +74,7 @@ function permit(req) {
     !isDeepStrictEqual(fields, next.check?.(fields) ?? next.fields)
   )
     return false
+  planId = req.url() === base + '/plan-tool' && req.method() === 'PATCH' ? operationId : undefined
   ids.push(operationId)
   intents.shift()
   return true

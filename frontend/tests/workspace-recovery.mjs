@@ -122,17 +122,23 @@ test('read restoration and socket recovery are independent and do not reissue a 
     connected: effect('connected'),
   })
   const { events, streamIssue, recovering, probing } = recovery
-  recovery.observe(controller.signal)
+  let retries = 0
+  recovery.observe(controller.signal, () => retries++)
   reportReadConnectionLoss()
   reportReadConnectionLoss()
   assert.equal(recovering.value, true)
   assert.deepEqual(effects.splice(0), [['degraded']])
+  window.dispatchEvent(new Event('online'))
+  assert.equal(retries, 1)
   events.connected()
+  assert.equal(retries, 1)
   assert.equal(recovering.value, true)
   assert.deepEqual(effects.splice(0), [['connected']])
   events.disconnected('update')
   events.disconnected('network')
   entryPort.confirmReadConnection()
+  entryPort.confirmReadConnection()
+  assert.equal(retries, 2)
   assert.equal(recovering.value, false)
   assert.equal(streamIssue.value, 'update')
   assert.deepEqual(effects.splice(0), [
@@ -169,5 +175,7 @@ test('read restoration and socket recovery are independent and do not reissue a 
   reportReadConnectionLoss()
   assert.equal(recovering.value, false)
   entryPort.confirmReadConnection()
+  window.dispatchEvent(new Event('online'))
+  assert.equal(retries, 2)
   assert.deepEqual(effects, [])
 })

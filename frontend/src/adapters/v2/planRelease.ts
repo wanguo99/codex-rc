@@ -1,12 +1,12 @@
-import { request, type ApiSchema } from '../api'
-import { isOperationId } from '../domain/operation'
-import type { SessionRef } from '../domain/scope'
-import { readOperation, submitOperation, threadPath } from './apiV2'
-import { operationRecord } from './operationReceipts'
+import { request, type ApiSchema } from '../../api'
+import { isOperationId } from '../../domain/operation'
+import type { SessionRef } from '../../domain/scope'
+import { readOperation, submitOperation, threadPath } from '../apiV2'
+import { operationRecord } from '../operationReceipts'
 
 const path = (scope: SessionRef) => '/api/v2' + threadPath(scope) + '/plan-release'
 
-export async function readPlanRelease(scope: SessionRef, signal: AbortSignal) {
+export async function inspect(scope: SessionRef, signal: AbortSignal) {
   const value = await request<ApiSchema<'PlanReleaseView'>>(
     path(scope) + '?' + new URLSearchParams({ epoch: scope.epoch }),
     undefined,
@@ -28,11 +28,11 @@ export async function readPlanRelease(scope: SessionRef, signal: AbortSignal) {
   return value
 }
 
-export async function releasePlan(scope: SessionRef, expectedRevision: string, onId: (id: string) => void) {
+export async function release(scope: SessionRef, expectedRevision: string, onId: (id: string) => void) {
   const { id, value } = await submitOperation(path(scope), scope, { expectedRevision, confirmed: true }, onId)
   return operationRecord(value, id, scope, 'plan_release')
 }
 
-export async function checkPlanRelease(scope: SessionRef, id: string, signal: AbortSignal) {
+export async function check(scope: SessionRef, id: string, signal: AbortSignal) {
   return operationRecord(await readOperation(scope.target, id, signal), id, scope, 'plan_release')
 }

@@ -122,3 +122,48 @@ test('W19-045/050/058 failed child code reports recovery and preserves chat with
       false,
     )
   }))
+
+test('W19-360/371/431/466/470 opening settings never loads release code for unsupported or inherited values', () =>
+  withWorkspaceFixture(async (ctx) => {
+    const { page, versions } = ctx
+    const assets = []
+    const operations = []
+    const states = [
+      { reason: 'unsupported', writable: false, enabled: null, effective: null, revision: null },
+      { reason: null, writable: true, enabled: null, effective: true, revision: 'c'.repeat(64) },
+      { reason: null, writable: true, enabled: true, effective: true, revision: 'd'.repeat(64) },
+    ]
+    page.on('request', (request) => {
+      const name = new URL(request.url()).pathname.match(/\/(planControls|PlanRelease)-[^/]+\.js$/)?.[1]
+      if (name) assets.push(name)
+    })
+    await page.route('**/targets/east/plan-tool*', (route) => {
+      operations.push(route.request().method())
+      return route.fulfill({ json: { targetId: 'east', epoch: versions.east.epoch, ...states.shift() } })
+    })
+    await page.route('**/targets/east/threads/shared/plan-release*', (route) => {
+      operations.push('release')
+      return route.fulfill({ status: 503, json: {} })
+    })
+    const { open, modules } = await taskFixture(ctx, (route) => route.fallback())
+    assert.deepEqual(assets, [])
+    const plan = await open('工作计划')
+    const summary = plan.locator('.plan-tool summary')
+    await summary.waitFor()
+    assert.deepEqual([assets, operations], [['planControls'], []])
+    await summary.click()
+    await plan.getByText(/不支持此设置/).waitFor()
+    assert.equal(await button(plan, '应用到原会话').count(), 0)
+    assert.equal(await button(plan, '开启计划工具').count(), 0)
+    await summary.click()
+    await summary.click()
+    await plan.getByText(/继承）/).waitFor()
+    assert.equal(await button(plan, '应用到原会话').count(), 0)
+    assert.deepEqual([assets, operations], [['planControls'], ['GET', 'GET']])
+    await summary.click()
+    await summary.click()
+    await button(plan, '应用到原会话').waitFor()
+    assert.deepEqual(assets, ['planControls', 'PlanRelease'])
+    assert.deepEqual(operations, ['GET', 'GET', 'GET'])
+    assert.deepEqual(modules, [])
+  }))

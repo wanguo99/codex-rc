@@ -1,36 +1,20 @@
 <script setup lang="ts">
 import { computed, ref, useTemplateRef, watch } from 'vue'
-import type { StageSort } from '../appearance'
-import type { WorkspaceAdapter } from '../adapters/ports'
-import type { useCommands } from '../application/commands'
-import type { ModeSwitch, usePlanMode } from '../application/commands/usePlanMode'
-import type { PlanRequest } from '../domain/planRequest'
-import { goalFields } from '../domain/composer'
-import { checkGoalChange } from '../domain/goal'
-import type { SessionRef } from '../domain/scope'
-import type { GoalChange, PlanProposal, TaskSection, ThreadSummary } from '../domain/session'
-import { definitelyNotSent, READ_CONNECTION_RESTORED, temporaryTranscriptFailure } from '../api'
-import { operationSettled, type CommandRecord } from '../domain/operation'
-import { useTaskDetails } from '../application/queries/taskDetails'
+import type { TaskContext } from './context'
+import { goalFields } from '../../domain/composer'
+import { checkGoalChange } from '../../domain/goal'
+import type { GoalChange, PlanProposal, TaskSection, ThreadSummary } from '../../domain/session'
+import { definitelyNotSent } from '../../shared/requestFailure'
+import { operationSettled, type CommandRecord } from '../../domain/operation'
+import { useTaskDetails } from '../../application/queries/taskDetails'
 import PlanActions from './PlanActions.vue'
-import WorkspaceModal from '../shared/ui/WorkspaceModal.vue'
-import { TaskPlan, TaskGoal, PlanWindow, useTaskTrail, useAgentView } from '../features/tasks'
+import WorkspaceModal from '../../shared/ui/WorkspaceModal.vue'
+import TaskPlan from './TaskPlan.vue'
+import TaskGoal from './TaskGoal.vue'
+import PlanWindow from './PlanWindow.vue'
+import { useTaskTrail } from './useTaskTrail'
+import { useAgentView } from './useAgentView'
 
-export type TaskContext = {
-  preview?: boolean
-  adapter: WorkspaceAdapter
-  scope: SessionRef
-  current: (signal?: AbortSignal) => boolean
-  writable: (signal?: AbortSignal) => boolean
-  changeGoal: ReturnType<typeof useCommands>['changeGoal']
-  reviewGoal: (scope: SessionRef, result: CommandRecord) => void
-  environment: string
-  stageSort: StageSort
-  requestPlan?: (scope: SessionRef, text: string, signal: AbortSignal, kind: PlanRequest) => Promise<string>
-  mode?: ModeSwitch
-  back?: () => void
-  startPlan: ReturnType<typeof usePlanMode>['startPlan']
-}
 const props = defineProps<
   TaskContext & {
     thread: ThreadSummary
@@ -62,8 +46,6 @@ const { lifetime, valid, readable, read, show, data, child, history, busy, error
     draft,
     review,
     writing,
-    restored: READ_CONNECTION_RESTORED,
-    temporary: temporaryTranscriptFailure,
     reset() {
       resetEditor()
       savedDraft.value = ''
@@ -475,5 +457,23 @@ async function submit(objective?: string, creationMode?: GoalChange['creationMod
   font-weight: 600;
   cursor: pointer;
   line-height: 44px;
+}
+.plan-controls .plan-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.plan-controls .plan-row button {
+  padding: 4px 2px;
+  line-height: 1.3;
+}
+@media (min-width: 761px) and (pointer: fine) {
+  .plan-controls .plan-row button {
+    min-height: 36px;
+  }
+}
+.progress-body .plan-controls > p {
+  margin-top: 6px;
+  font-size: 13px;
 }
 </style>

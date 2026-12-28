@@ -2,7 +2,5 @@
   "ModelPermissionsDialog.vue :: imports request": 1,
   "ModelPermissionsDialog.vue :: uses request": 2,
   "types.ts :: generated DTO": 1,
-  "workspace/PlanRelease.vue :: concrete adapter adapters/planRelease.ts": 1,
-  "workspace/PlanToolSettings.vue :: concrete adapter adapters/planTool.ts": 1,
   "workspace/terminalSocket.ts :: network WebSocket": 1
 }

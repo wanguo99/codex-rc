@@ -459,6 +459,15 @@ const { preferenceError, changePreference, markSeen, togglePin } = useCatalogAct
 )
 const error = ref('')
 const chatVisible = () => !mobile.value || mobileChat.value
+const positions = readingPositions(
+  props.adapter.reading,
+  props.identity,
+  prefs.accountScope,
+  targetRevision,
+  readingRevision,
+  (scope) => appearanceLoaded.value && prefs.loaded(scope),
+  () => !!syncError.value,
+)
 const reader = useTranscriptReader(
   props.adapter,
   archived,
@@ -467,15 +476,7 @@ const reader = useTranscriptReader(
   forgetForbidden,
   markSeen,
   updating,
-  readingPositions(
-    props.adapter.reading,
-    props.identity,
-    prefs.accountScope,
-    targetRevision,
-    readingRevision,
-    (scope) => appearanceLoaded.value && prefs.loaded(scope),
-    () => !!syncError.value,
-  ),
+  positions,
   chatVisible,
   (scope) => {
     const revision = targetRevision(scope)
@@ -1727,7 +1728,7 @@ const checkAssets = useAssetRefresh(
 function mountWorkspace(signal: AbortSignal) {
   observeLayout(signal)
   window.addEventListener('keydown', stopShortcut, { signal })
-  recovery.observe(signal)
+  recovery.observe(signal, positions.retry)
   realtime.start()
 }
 function pollWorkspace() {

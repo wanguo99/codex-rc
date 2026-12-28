@@ -38,13 +38,7 @@ export const READ_CONNECTION_LOST = 'codex-rc:read-connection-lost'
 export const READ_CONNECTION_RESTORED = 'codex-rc:read-connection-restored'
 let readConnectionLost = false
 export const isTransientReadError = (error: unknown) => error instanceof ApiError && error.transientRead
-export function temporaryTranscriptFailure(error: unknown): error is ApiError {
-  return (
-    error instanceof ApiError &&
-    !error.stub &&
-    (error.transientRead || error.status === 429 || error.status >= 500)
-  )
-}
+export { temporaryTranscriptFailure } from '../../shared/requestFailure'
 export function reportReadConnectionLoss() {
   if (readConnectionLost) return
   readConnectionLost = true

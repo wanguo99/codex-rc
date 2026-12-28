@@ -1,5 +1,2 @@
-export { default as PlanWindow } from './PlanWindow.vue'
-export { default as TaskPlan } from './TaskPlan.vue'
-export { useTaskTrail } from './useTaskTrail'
-export { default as TaskGoal } from './TaskGoal.vue'
-export { useAgentView } from './useAgentView'
+export const loadTaskProgress = () => import('./TaskProgress.vue')
+export type { TaskContext } from './context'

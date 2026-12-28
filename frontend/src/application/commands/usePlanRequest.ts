@@ -74,7 +74,7 @@ export function usePlanRequest(props: RequestContext, releasing: Ref<boolean>) {
   // selected control then goes directly from idle to idle. Require both
   // a changed input version and a new reply on the verified idle control.
   watch(
-    [sent, () => props.mode?.idleInput, () => props.mode?.display?.lastAgentVersion],
+    [sent, () => props.mode?.idleInput, () => thread.value.lastAgentVersion],
     ([confirmed, input, reply]) => {
       if (confirmed && initialInput && input && input !== initialInput && reply && reply !== initialReply)
         release()

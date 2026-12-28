@@ -5,7 +5,7 @@ import type { GoalChange, ThreadSummary } from '../../domain/session'
 import { planRequestKind, planThreadIdle } from '../../domain/planRequest'
 import type { useCommands } from './index'
 
-type PlanCommands = Pick<
+export type PlanCommands = Pick<
   ReturnType<typeof useCommands>,
   'control' | 'checking' | 'canSettings' | 'error' | 'submit' | 'refresh' | 'changeGoal'
 >
@@ -29,6 +29,7 @@ export function usePlanMode(
   ready: (scope: SessionRef, signal?: AbortSignal) => boolean,
 ) {
   const { control: checked } = commands
+  const checkedThread = () => checked.value?.thread
   const changing = ref(false)
   const starting = ref(false)
   const notice = ref('')
@@ -36,7 +37,7 @@ export function usePlanMode(
   let selection = new AbortController()
   onBeforeUnmount(() => selection.abort())
   watch(
-    () => checked.value?.thread.collaborationMode,
+    () => checkedThread()?.collaborationMode,
     (mode) => {
       if (mode !== 'plan' && notice.value === introduction) notice.value = ''
     },
@@ -51,7 +52,7 @@ export function usePlanMode(
     { flush: 'sync' },
   )
   const idle = computed(() => {
-    const t = checked.value?.thread
+    const t = checkedThread()
     return !!(
       selected.value &&
       ready(selected.value) &&
@@ -67,7 +68,7 @@ export function usePlanMode(
     return !changing.value && ready(scope) ? planRequestKind(checked.value) : undefined
   }
   async function changeMode() {
-    const thread = checked.value?.thread
+    const thread = checkedThread()
     if (!enabled.value || !thread?.modeRevision) return
     const token = selection
     const mode = thread.collaborationMode === 'plan' ? 'default' : 'plan'
@@ -84,7 +85,7 @@ export function usePlanMode(
         token.signal,
       )
       if (token.signal.aborted || !success) return
-      if (checked.value?.thread.collaborationMode !== mode) {
+      if (checkedThread()?.collaborationMode !== mode) {
         notice.value = '模式已变化，请核对当前状态后再发消息。'
       } else if (mode === 'plan' && !hinted) {
         hinted = true

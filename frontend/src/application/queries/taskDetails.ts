@@ -1,19 +1,19 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch, type Ref } from 'vue'
-import type { TaskReadPort } from '../../ports/tasks'
+import type { TaskPanelPort } from '../../ports/tasks'
 import type { SessionRef } from '../../domain/scope'
 import type {
   GoalChange,
-  HistoryPage,
   PlanProposal,
   SessionDetails,
   TaskSection,
   ThreadSummary,
 } from '../../domain/session'
-import { mergePages } from '../../domain/liveTranscript'
+import { temporaryTranscriptFailure } from '../../shared/requestFailure'
+import { useAgentHistory } from './agentHistory'
 
 type Agent = SessionDetails['children'][number]
 interface Reader {
-  adapter: TaskReadPort
+  adapter: TaskPanelPort
   scope: SessionRef
   thread: ThreadSummary
   preview?: boolean
@@ -26,8 +26,6 @@ interface Options {
   writing: Ref<string>
   accepted: (result: SessionDetails, prior: SessionDetails['goal'] | undefined) => void
   reset: () => void
-  restored: string
-  temporary: (error: unknown) => boolean
 }
 
 export function useTaskDetails(props: Reader, section: Ref<TaskSection>, options: Options) {
@@ -35,7 +33,7 @@ export function useTaskDetails(props: Reader, section: Ref<TaskSection>, options
   const readable = computed(() => props.thread.attached || section.value === 'plan')
   const data = ref<SessionDetails>()
   const child = ref<Agent>()
-  const history = ref<HistoryPage>()
+  const { history, clear, accept } = useAgentHistory()
   const busy = ref(false)
   // Read and action failures can have identical messages. Only a successful
   // read can retire its own alert without acknowledging a separate action.
@@ -67,7 +65,7 @@ export function useTaskDetails(props: Reader, section: Ref<TaskSection>, options
     if (visible.value && section.value === 'goal' && props.thread.attached) usagePending.value = true
   }
   document.addEventListener('visibilitychange', recheckUsage, { signal: lifetime.signal })
-  window.addEventListener(options.restored, recheckUsage, { signal: lifetime.signal })
+  props.adapter.recovery.observeReads(lifetime.signal, () => {}, recheckUsage)
   watch(
     () => props.thread.activeTurnId,
     (_, prior) => {
@@ -119,19 +117,18 @@ export function useTaskDetails(props: Reader, section: Ref<TaskSection>, options
       } else {
         const result = await props.adapter.readChildTranscript(props.scope, agent.id, cursor, signal)
         if (!valid(signal)) return
-        if (cursor && cursor === result.nextCursor) throw new Error('历史分页未推进。')
-        history.value =
-          cursor && history.value
-            ? { ...result, turns: mergePages(result.turns, history.value.turns) }
-            : result
+        accept(result, cursor)
       }
     } catch (e) {
       if (valid(signal)) {
-        const temporary = options.temporary(e)
+        const temporary = temporaryTranscriptFailure(e)
         if (quiet && temporary) return
         // Only retain pages for the same scoped child on a temporary read failure.
         // A changed scope, access denial or malformed reply must clear the view.
-        if (!agent || !temporary) data.value = history.value = undefined
+        if (!agent || !temporary) {
+          data.value = undefined
+          clear()
+        }
         if (!temporary) options.reset()
         failure.value = { read: true, text: (e as Error).message }
       }
@@ -167,7 +164,8 @@ export function useTaskDetails(props: Reader, section: Ref<TaskSection>, options
     ([next, attached], [prior, was]) => {
       if (!attached && was) {
         request?.abort()
-        data.value = history.value = child.value = undefined
+        data.value = child.value = undefined
+        clear()
         error.value = ''
         options.reset()
         if (!writing.value) busy.value = false
@@ -180,7 +178,7 @@ export function useTaskDetails(props: Reader, section: Ref<TaskSection>, options
   function show(agent?: Agent) {
     request?.abort()
     child.value = agent
-    history.value = undefined
+    clear()
     busy.value = false
     error.value = ''
     if (agent || !data.value) void read()

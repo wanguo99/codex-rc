@@ -6,7 +6,7 @@ export async function panel(t, options = {}) {
   const page = await component(t, options.viewport)
   await page.evaluate(async ({ section = 'plan', preview = false, attached = true }) => {
     const { createApp, h, reactive, nextTick } = window.Vue
-    const { default: TaskProgress } = await import('/src/workspace/TaskProgress.vue')
+    const { default: TaskProgress } = await import('/src/features/tasks/TaskProgress.vue')
     const reads = []
     const writes = []
     let current = true
@@ -27,6 +27,7 @@ export async function panel(t, options = {}) {
       startPlan: () => writes.push('start'),
       requestPlan: () => writes.push('plan'),
       adapter: {
+        recovery: (await import('/src/adapters/http/recovery.ts')).recoveryPort,
         readSessionDetails: (_, signal, section) => pending(section, signal),
         readChildTranscript: (_, child, cursor, signal) => pending('transcript', signal, child, cursor),
       },
@@ -41,6 +42,10 @@ export async function panel(t, options = {}) {
       },
     })
     const app = createApp({ render: () => h(TaskProgress, { ...props }) })
+    app.provide(
+      (await import('/src/ports/planTools.ts')).planToolsKey,
+      (await import('/src/adapters/v2/planTools.ts')).planToolsPort,
+    )
     window.task = {
       app,
       props,

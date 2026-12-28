@@ -354,6 +354,11 @@ export default defineConfig({
   ],
   build: {
     sourcemap: false,
+    // Keep every KaTeX face independently cacheable. A formula that uses
+    // only the main font should not transfer the small Size3 delimiters.
+    assetsInlineLimit(filename) {
+      if (/[/\\]katex[/\\]dist[/\\]fonts[/\\]KaTeX_[\w-]+\.woff2$/.test(filename)) return false
+    },
     rollupOptions: {
       output: {
         // Avoid repeating side-effect imports in each lazy entry. Vite still
@@ -366,9 +371,13 @@ export default defineConfig({
           if (id.includes('/node_modules/@vue/') || id === '\0plugin-vue:export-helper') return 'vue'
           if (/\/src\/(transcript|domain\/liveTranscript|adapters\/events\/frames)\.ts$/.test(id))
             return 'transcript'
+          if (
+            /\/src\/(?:features\/planTools\/PlanRelease\.vue|adapters\/v2\/planRelease\.ts)(?:\?|$)/.test(id)
+          )
+            return 'PlanRelease'
           // Both the connection sheet and the plan dialog load these on demand.
           if (
-            /\/src\/(?:workspace\/(?:PlanActions|PlanToolSettings)\.vue|adapters\/planTool\.ts|application\/commands\/usePlanRequest\.ts|domain\/planPrompt\.ts)(?:\?|$)/.test(
+            /\/src\/(?:features\/(?:tasks\/PlanActions\.vue|planTools\/(?:index\.ts|PlanToolSettings\.vue|usePlanTools\.ts))|adapters\/v2\/planTool\.ts|application\/commands\/usePlanRequest\.ts|domain\/planPrompt\.ts)(?:\?|$)/.test(
               id,
             )
           )

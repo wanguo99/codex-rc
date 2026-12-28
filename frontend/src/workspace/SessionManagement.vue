@@ -5,9 +5,9 @@ import { sessionKey } from '../domain/scope'
 import { SessionMenuFrame, SessionMenuEditor, useSessionMenu } from '../features/navigation'
 import type { MenuLifecycleAction } from '../domain/lifecycle'
 import type { TaskSection, ThreadSummary } from '../domain/session'
-import type { TaskContext } from './TaskProgress.vue'
+import { loadTaskProgress, type TaskContext } from '../features/tasks'
 
-const TaskProgress = defineAsyncComponent(() => import('./TaskProgress.vue'))
+const TaskProgress = defineAsyncComponent(loadTaskProgress)
 const props = defineProps<{
   progress?: TaskContext
   mobile: boolean

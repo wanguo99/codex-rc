@@ -33,3 +33,11 @@ export function definitelyNotSent(error: unknown) {
     error.code !== 'OPERATION_ID_CONFLICT'
   )
 }
+
+export function temporaryTranscriptFailure(error: unknown): error is ApiError {
+  return (
+    error instanceof ApiError &&
+    !error.stub &&
+    (error.transientRead || error.status === 429 || error.status >= 500)
+  )
+}

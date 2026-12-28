@@ -4,7 +4,7 @@ import { createServer } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import { launchFixtureBrowser } from '../fixture-browser.mjs'
 
-export async function component(t, viewport = { width: 1280, height: 800 }) {
+export async function component(t, viewport = { width: 1280, height: 800 }, { hasTouch = false } = {}) {
   const server = await createServer({
     root: fileURLToPath(new URL('../../', import.meta.url)),
     configFile: false,
@@ -45,7 +45,7 @@ export async function component(t, viewport = { width: 1280, height: 800 }) {
   const origin = 'http://127.0.0.1:' + server.httpServer.address().port
   const browser = await launchFixtureBrowser()
   t.after(() => browser.close())
-  const page = await browser.newPage({ viewport })
+  const page = await browser.newPage({ viewport, hasTouch })
   const problems = []
   page.on('pageerror', (error) => problems.push(error.message))
   await page.route('**/*', (route) => {

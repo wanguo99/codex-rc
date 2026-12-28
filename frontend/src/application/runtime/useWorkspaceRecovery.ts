@@ -28,7 +28,10 @@ export function useWorkspaceRecovery(port: RecoveryPort, options: Options) {
   const recovering = ref(false)
   let missedRefresh = false
 
-  function observe(signal: AbortSignal) {
+  function observe(signal: AbortSignal, retryReading: () => void) {
+    // Browser connectivity can wake a pending bookmark, but only an authenticated
+    // response clears the degraded state. Both subscriptions end with the workspace.
+    window.addEventListener('online', retryReading, { signal })
     port.observeReads(
       signal,
       () => {
@@ -37,6 +40,7 @@ export function useWorkspaceRecovery(port: RecoveryPort, options: Options) {
       },
       () => {
         recovering.value = false
+        retryReading()
       },
     )
   }

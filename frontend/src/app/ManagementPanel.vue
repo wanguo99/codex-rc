@@ -11,7 +11,7 @@ import { AdministrationView, userTabs } from '../features/administration'
 import { useManagement } from './useManagement'
 import type { IdentityContext } from '../domain/scope'
 
-const PlanToolSettings = defineAsyncComponent(() => import('../workspace/PlanToolSettings.vue'))
+const PlanToolSettings = defineAsyncComponent(() => import('../features/planTools'))
 const props = defineProps<{
   enroll?: boolean
   panel: ManagementTab | null

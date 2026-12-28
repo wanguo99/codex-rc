@@ -31,6 +31,7 @@
     "test:timeline": "node tests/timeline-performance.mjs",
     "test:conversation": "node --test --test-concurrency=1 tests/conversation/*.test.mjs",
     "test:tasks": "node --test --test-concurrency=1 tests/tasks/*.test.mjs",
+    "test:task-review": "node --test --test-concurrency=2 tests/tasks/review/*.test.mjs",
     "test:interaction-latency": "node tests/interaction-latency.mjs",
     "test:assets": "node --experimental-strip-types --test tests/retained-assets.mjs tests/katex-metrics.mjs tests/highlight-keywords.mjs",
     "test:operations": "node --test --test-concurrency=1 tests/commercial-ui/*.test.mjs",

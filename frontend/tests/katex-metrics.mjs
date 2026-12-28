@@ -120,3 +120,38 @@ test('production KaTeX keeps every glyph, symbol registration and rendered resul
       assert.equal(compact.renderToString(formula, options), katex.renderToString(formula, options))
   }
 })
+
+test('math CSS references every original WOFF2 face without embedding unused glyphs', async () => {
+  const sheet = new URL('katex.min.css', import.meta.resolve('katex'))
+  const css = await readFile(sheet, 'utf8')
+  const names = [...css.matchAll(/url\(fonts\/(KaTeX_[\w-]+\.woff2)\)/g)].map((match) => match[1])
+  assert.ok(names.includes('KaTeX_Size3-Regular.woff2'))
+  const plugin = config.plugins.find((item) => item.name === 'codex-rc-math-fonts')
+  assert.ok(plugin)
+  const { assetsInlineLimit } = config.build
+  assert.equal(assetsInlineLimit('unrelated.woff2'), undefined)
+  assert.equal(assetsInlineLimit('thumbnail.png'), undefined)
+  const { output } = await build({
+    configFile: false,
+    publicDir: false,
+    logLevel: 'silent',
+    plugins: [plugin],
+    build: {
+      write: false,
+      assetsInlineLimit,
+      rollupOptions: { input: fileURLToPath(sheet) },
+    },
+  })
+  const stylesheet = output.find((item) => item.fileName.endsWith('.css'))
+  assert.ok(stylesheet)
+  const faces = output.filter((item) => item.fileName.endsWith('.woff2'))
+  assert.equal(faces.length, names.length)
+  for (const name of names) {
+    const prefix = 'assets/' + name.slice(0, -6) + '-'
+    const asset = faces.find((item) => item.fileName.startsWith(prefix))
+    assert.ok(asset, name)
+    assert.ok(stylesheet.source.includes('/' + asset.fileName), name)
+    const original = await readFile(new URL('fonts/' + name, sheet))
+    assert.deepEqual(Buffer.from(asset.source), original, name)
+  }
+})

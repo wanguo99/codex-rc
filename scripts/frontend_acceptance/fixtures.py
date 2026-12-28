@@ -271,6 +271,27 @@ def adapt(tests: Path):
             'if (["workspace/TaskPlan.vue","workspace/PlanWindow.vue","workspace/TaskGoal.vue"].includes(path)) '
             'path = path.replace("workspace/", "features/tasks/")',
         )
+    if (tests.parent / "run/frontend/src/adapters/v2/planTools.ts").is_file():
+        # Mirror the app-level provider in the isolated historical mounts. A
+        # direct TaskProgress mount also needs the real recovery observer.
+        content = content.replace(
+            "window.mountedApp?.unmount()",
+            'window.mountedApp?.unmount(); if (["workspace/TaskProgress.vue","workspace/PlanActions.vue"].includes(path)) '
+            'path = path.replace("workspace/", "features/tasks/"); '
+            'if (["workspace/PlanToolSettings.vue","workspace/PlanRelease.vue"].includes(path)) '
+            'path = path.replace("workspace/", "features/planTools/")',
+        ).replace(
+            "window.mountedApp.mount(",
+            "if (['features/tasks/', 'features/planTools/', 'workspace/Session', 'EnvironmentConnection']"
+            ".some(prefix => path.startsWith(prefix))) "
+            "window.mountedApp.provide((await import('/src/ports/planTools.ts')).planToolsKey, "
+            "(await import('/src/adapters/v2/planTools.ts')).planToolsPort); window.mountedApp.mount(",
+        )
+        setup = setup.replace("/src/workspace/PlanActions.vue", "/src/features/tasks/PlanActions.vue")
+        setup += (
+            'if (path.endsWith("TaskProgress.vue")) props.adapter.recovery ??= '
+            '(await import("/src/adapters/http/recovery.ts")).recoveryPort;'
+        )
     task_mode = (tests.parent / "run/frontend/src/application/commands/usePlanMode.ts").is_file()
     shared = (source / "shared/ui/WorkspacePanel.vue").exists()
     if shared:
