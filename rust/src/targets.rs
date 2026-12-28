@@ -157,6 +157,29 @@ pub struct Recovery {
     pub operation: Option<String>,
 }
 
+impl Recovery {
+    // The shared schema requires a positive revision. A private legacy proof
+    // can exist before the owner has ever written a policy. Reserve a value
+    // outside the web revision range for that case only, without changing the
+    // storage of any explicit policy revision (including a return to legacy).
+    const IMPLICIT: i64 = i64::MAX;
+    pub(crate) fn stored_revision(&self) -> i64 {
+        if self.revision == 0 && self.policy == "legacy" {
+            Self::IMPLICIT
+        } else {
+            self.revision
+        }
+    }
+
+    fn read_revision(policy: &str, stored: i64) -> Api<i64> {
+        match stored {
+            Self::IMPLICIT if policy == "legacy" => Ok(0),
+            0..=9_007_199_254_740_992 => Ok(stored),
+            _ => Err(DENIED),
+        }
+    }
+}
+
 /// A selection is for one operation. A load failure is never permission
 /// to try the other credential, or to substitute a newer revision.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -226,9 +249,10 @@ impl Target {
                 socket
             },
         );
+        let policy: String = row.try_get("policy")?;
         let recovery = Recovery {
-            policy: row.try_get("policy")?,
-            revision: row.try_get("recovery_revision")?,
+            revision: Recovery::read_revision(&policy, row.try_get("recovery_revision")?)?,
+            policy,
             claimed: row
                 .try_get::<Option<bool>, _>("start_claimed")?
                 .unwrap_or(false),
@@ -277,21 +301,32 @@ impl Target {
             .filter(|key| key.updated.is_finite() && key.updated <= verified)
             .map(|key| SavedRevision::Dedicated(key.revision))
     }
-    pub fn verified_credentials(&self) -> bool {
-        // Automatic retries additionally require the proof from the
-        // verified operation, never merely the public lastVerifiedAt.
-        self.attempt_verified.is_some()
-            && self
-                .saved_revision()
-                .is_some_and(|s| s.matches(&self.recovery))
-            && matches!(self.error.as_deref(), None | Some("codex_connection_lost"))
-            && self.operation.is_some()
-            && self.recovery.operation == self.operation
+    fn saved_proof(&self) -> bool {
+        self.saved_revision()
+            .is_some_and(|s| s.matches(&self.recovery))
             && self
                 .recovery
                 .digest
                 .as_ref()
                 .is_some_and(|d| d.len() == 64 && d.bytes().all(|b| b.is_ascii_hexdigit()))
+    }
+    pub fn verified_credentials(&self) -> bool {
+        self.attempt_verified.is_some()
+            && self.saved_proof()
+            && matches!(self.error.as_deref(), None | Some("codex_connection_lost"))
+            && self.operation.is_some()
+            && self.recovery.operation == self.operation
+    }
+    // A login on a new device may follow an earlier failed authentication.
+    // Its creation time and the last stop are checked in the admission transaction.
+    pub fn login_candidate(&self) -> bool {
+        self.recovery.policy == "legacy"
+            && (self.verified_credentials()
+                || (self.saved_proof()
+                    && !matches!(
+                        self.error.as_deref(),
+                        None | Some("manual_disconnect" | "codex_account_changed")
+                    )))
     }
     pub fn can_restore(&self) -> bool {
         self.recovery.policy != "disabled" && self.verified_credentials()

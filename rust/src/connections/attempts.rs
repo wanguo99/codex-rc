@@ -12,8 +12,8 @@ pub(super) struct Pending {
     pub target: Target,
     pub proof: Proof,
     pub mode: Mode,
-    pub step: usize,
-    pub slot: Slot,
+    pub round: Option<super::recovery::Round>,
+    pub slot: std::sync::Arc<Slot>,
     pub stopped: CancellationToken,
 }
 
@@ -86,15 +86,38 @@ async fn permits_automatic_connection(db: &mut SqliteConnection, target: &str) -
     .unwrap_or(false))
 }
 
+// A session refresh can change issued_at, but it cannot create a new
+// device. Equal timestamps are deliberately treated as the same login.
+async fn newer_device(
+    db: &mut SqliteConnection,
+    owner: &str,
+    device: &str,
+    target: &str,
+    operation: Option<&str>,
+) -> Api<bool> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM devices d JOIN connection_attempts a
+         ON a.target_id=? AND a.operation_id=?
+         WHERE d.id=? AND d.user_id=? AND d.revoked_at IS NULL
+         AND a.error_code IS NOT NULL AND d.created_at>a.created_at)",
+    )
+    .bind(target)
+    .bind(operation)
+    .bind(device)
+    .bind(owner)
+    .fetch_one(db)
+    .await?)
+}
+
 pub(super) async fn admit(
     app: &App,
     user: &User,
     mut target: Target,
     proof: Proof,
     mode: Mode,
-    step: usize,
+    round: Option<super::recovery::Round>,
 ) -> Api<Pending> {
-    if app.draining.is_cancelled() || (mode == Mode::Login && !target.can_restore()) {
+    if app.draining.is_cancelled() || (mode == Mode::Login && !target.login_candidate()) {
         return Err(STALE);
     }
     let stopped = app.hub.owner_token(&user.id)?.child_token();
@@ -111,6 +134,9 @@ pub(super) async fn admit(
         .hub
         .admission
         .reserve(&target, &proof, stopped.clone())?;
+    if matches!(mode, Mode::Retry | Mode::Login) {
+        slot.mark_automatic()?;
+    }
     let mut tx = app.store.db.begin_with("BEGIN IMMEDIATE").await?;
     if mode == Mode::Enroll {
         target.check_enrollment(&mut tx, user).await?;
@@ -120,6 +146,19 @@ pub(super) async fn admit(
         }
         if matches!(mode, Mode::Login | Mode::Retry)
             && !permits_automatic_connection(&mut tx, &target.id).await?
+        {
+            return Err(STALE);
+        }
+        if mode == Mode::Login
+            && !target.verified_credentials()
+            && !newer_device(
+                &mut tx,
+                &user.id,
+                &user.device,
+                &target.id,
+                target.operation.as_deref(),
+            )
+            .await?
         {
             return Err(STALE);
         }
@@ -164,8 +203,8 @@ pub(super) async fn admit(
         target,
         proof,
         mode,
-        step,
-        slot,
+        round,
+        slot: std::sync::Arc::new(slot),
         stopped,
     })
 }
@@ -238,13 +277,14 @@ pub(super) async fn failed(
     if !continuing && code != "authorization_changed" {
         sqlx::query(
             "UPDATE target_recovery SET operation_id=NULL, next_at=NULL, generation=NULL
-             WHERE workspace_id=? AND user_id=? AND target_id=? AND ?=(
+             WHERE workspace_id=? AND user_id=? AND target_id=? AND generation IS ? AND ?=(
                 SELECT operation_id FROM connection_attempts WHERE target_id=?
                 ORDER BY created_at DESC,rowid DESC LIMIT 1)",
         )
         .bind(&target.workspace)
         .bind(&target.owner)
         .bind(&target.id)
+        .bind(&target.recovery.generation)
         .bind(operation)
         .bind(&target.id)
         .execute(&mut *tx)
@@ -277,6 +317,33 @@ mod tests {
         sqlx::query("CREATE TABLE connection_attempts(target_id TEXT,operation_id TEXT,created_at REAL,verified_at REAL,error_code TEXT,PRIMARY KEY(target_id,operation_id))")
             .execute(&mut db).await.unwrap();
         db
+    }
+
+    #[tokio::test]
+    async fn only_a_fresh_device_can_follow_its_predecessors_failure() -> Api<()> {
+        let mut db = attempts_db().await;
+        sqlx::query("CREATE TABLE devices(id TEXT,user_id TEXT,created_at REAL,revoked_at REAL)")
+            .execute(&mut db)
+            .await?;
+        sqlx::query("INSERT INTO devices VALUES ('a','owner',2,NULL),('b','owner',3,NULL),('c','owner',4,5)")
+            .execute(&mut db).await?;
+        sqlx::query(
+            "INSERT INTO connection_attempts VALUES ('t','op',2,NULL,'ssh_authentication')",
+        )
+        .execute(&mut db)
+        .await?;
+        for (owner, device, expected) in [
+            ("owner", "a", false),
+            ("owner", "b", true),
+            ("other", "b", false),
+            ("owner", "c", false),
+        ] {
+            assert_eq!(
+                newer_device(&mut db, owner, device, "t", Some("op")).await?,
+                expected
+            );
+        }
+        Ok(())
     }
 
     #[tokio::test]

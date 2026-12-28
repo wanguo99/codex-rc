@@ -223,7 +223,7 @@ async fn read_prefs(
     user: User,
     Path(target): Path<String>,
 ) -> ReadResponse {
-    let l = live(&app, &user, &target, None).await?;
+    let l = crate::connections::startup::for_preferences(&app, &user, &target).await?;
     reads::run(&app, &user, &l, Kind::Native, async {
         l.private_identity(false).await?;
         Ok(Json(

@@ -118,8 +118,6 @@ async def exercise(db, admin, member, owner, other, hosts):
 
 
 async def run(root, binary, dist):
-    port = free_port()
-    url = f"https://127.0.0.1:{port}"
     async with AsyncExitStack() as stack:
         hosts = []
         for i in range(CAPACITY + 2):
@@ -130,6 +128,10 @@ async def run(root, binary, dist):
         pins = root / "known_hosts"
         pins.write_bytes(b"".join((h.root / "known_hosts").read_bytes() for h in hosts))
         pins.chmod(0o600)
+        # Choose the HTTPS port after all 130 SSH listeners have bound their
+        # ephemeral ports so the synthetic targets cannot consume it first.
+        port = free_port()
+        url = f"https://127.0.0.1:{port}"
         server = start_rust(root, port, binary) if binary else start_python(root, port, dist)
         with server as (initial, cert, path), closing(sqlite3.connect(path)) as db:
             db.execute("PRAGMA foreign_keys=ON")

@@ -37,6 +37,7 @@ struct Enrollment {
 pub(super) struct Snapshot {
     pub epoch: String,
     pub progress: Option<&'static str>,
+    pub automatic: bool,
     pub stopped: CancellationToken,
 }
 
@@ -109,6 +110,16 @@ pub(super) struct Slot {
     pub epoch: String,
 }
 impl Slot {
+    pub(super) fn mark_automatic(&self) -> Api<()> {
+        let mut state = self.pool.0.lock().map_err(|_| INTERNAL)?;
+        let slot = state
+            .entries
+            .get_mut(&self.target)
+            .filter(|entry| entry.view.epoch == self.epoch)
+            .ok_or(super::STALE)?;
+        slot.view.automatic = true;
+        Ok(())
+    }
     pub(super) fn checking(&self) -> Api<()> {
         self.set_progress("checking")
     }
@@ -293,6 +304,7 @@ impl Admission {
                 view: Snapshot {
                     epoch: epoch.clone(),
                     progress: None,
+                    automatic: false,
                     stopped,
                 },
             },
@@ -345,6 +357,7 @@ impl Admission {
                 view: Snapshot {
                     epoch: id(),
                     progress: Some("waiting"),
+                    automatic: true,
                     stopped: stopped.clone(),
                 },
             },

@@ -37,6 +37,9 @@ use tokio_util::sync::CancellationToken;
 mod admission;
 mod attempts;
 mod initial;
+mod recovery;
+use recovery::Round;
+pub(crate) mod startup;
 
 pub const OFFLINE: Fault = Fault(StatusCode::CONFLICT, "TARGET_OFFLINE", "请先连接运行环境。");
 
@@ -49,6 +52,7 @@ struct Failure {
 pub struct Hub {
     pub(crate) watchers: crate::events::Watchers,
     admission: admission::Admission,
+    startup: startup::Reads,
     submissions: tokio::sync::Mutex<()>,
     live: Mutex<HashMap<String, Arc<Live>>>,
     owner_tokens: Mutex<HashMap<String, CancellationToken>>,
@@ -61,7 +65,7 @@ pub struct Hub {
 pub struct Live {
     pub target: Target,
     key_revision: Option<i64>,
-    slot: Mutex<Option<admission::Slot>>,
+    slot: Mutex<Option<Arc<admission::Slot>>>,
     journal: Arc<crate::operations::Journal>,
     enrollment_empty: Option<bool>,
     // A label edit invalidates old selection tokens without replacing SSH.
@@ -428,6 +432,16 @@ enum Mode {
     Retry,
 }
 
+// A manual SSH verification can coexist with a change to the background
+// recovery policy. All other fields, including the credentials, binding,
+// operation and target version, must still agree with the original request.
+fn same_verification(mut current: Target, expected: &Target, mode: Mode) -> bool {
+    if mode == Mode::Explicit {
+        current.recovery.clone_from(&expected.recovery);
+    }
+    current == *expected
+}
+
 async fn authorize(app: &App, user: &User, t: &Target, mode: Mode) -> Api<bool> {
     if app.stop.is_cancelled() {
         return Err(STALE);
@@ -436,7 +450,7 @@ async fn authorize(app: &App, user: &User, t: &Target, mode: Mode) -> Api<bool> 
         let mut tx = app.store.db.begin().await?;
         t.check_enrollment(&mut tx, user).await?;
         tx.commit().await?;
-    } else if &targets::get(app, user, &t.id).await? != t {
+    } else if !same_verification(targets::get(app, user, &t.id).await?, t, mode) {
         return Err(STALE);
     }
     t.binding.check(&app.cfg, &user.id)
@@ -449,11 +463,11 @@ async fn claim_start(app: &App, user: &User, t: &Target, proof: &Proof, mode: Mo
     let mut tx = app.store.db.begin_with("BEGIN IMMEDIATE").await?;
     if mode == Mode::Enroll {
         t.check_enrollment(&mut tx, user).await?;
-    } else if targets::lookup(&mut tx, user, &t.id).await? != *t {
+    } else if !same_verification(targets::lookup(&mut tx, user, &t.id).await?, t, mode) {
         return Err(STALE);
     }
     proof.check_candidate(&mut tx, t).await?;
-    if matches!(mode, Mode::Retry | Mode::Login) {
+    if mode == Mode::Retry {
         if t.recovery.policy != "enabled" {
             return Err(DENIED);
         }
@@ -525,14 +539,14 @@ async fn establish(
         let stream = match ssh.websocket(&t.binding, Duration::from_secs(5)).await {
             Ok(ws) => ws,
             Err(error) => {
-                let allowed = matches!(mode, Mode::Enroll | Mode::Explicit)
+                let allowed = matches!(mode, Mode::Enroll | Mode::Explicit | Mode::Login)
                     || (t.recovery.policy == "enabled" && !t.recovery.claimed);
                 ssh.check_start(&t.binding, error, allowed).await?;
                 authorize(app, user, t, mode)
                     .await
                     .map_err(|_| ssh::CHANGED)?;
                 claim_start(app, user, t, proof, mode).await?;
-                if matches!(mode, Mode::Retry | Mode::Login) {
+                if mode == Mode::Retry {
                     t.recovery.claimed = true;
                 }
                 authorize(app, user, t, mode)
@@ -677,17 +691,31 @@ async fn connect(
     t: Target,
     proof: Proof,
     mode: Mode,
-    step: usize,
+    round: Option<Round>,
 ) -> Api<Arc<Live>> {
-    let attempt = attempts::admit(app, user, t, proof, mode, step).await?;
+    let attempt = attempts::admit(app, user, t, proof, mode, round).await?;
     verify(app, user, attempt).await
 }
 
 async fn verify(app: &App, user: &User, attempt: attempts::Pending) -> Api<Arc<Live>> {
+    let _verification = app.hub.startup.observe(&attempt);
+    // Keep the in-flight epoch visible until the terminal failure is durable.
+    // Otherwise a concurrent status poll can observe a spurious offline gap.
+    let _registration = attempt.slot.clone();
     let target = attempt.target.clone();
     let stopped = attempt.stopped.clone();
     let mode = attempt.mode;
-    let result = publish(app, user, attempt).await;
+    let mut result = publish(app, user, attempt).await;
+    if matches!(result, Err(STALE))
+        && mode == Mode::Retry
+        && target.recovery.generation.is_some()
+        && let Ok(current) = targets::get(app, user, &target.id).await
+        && target.operation == current.operation
+        && target.same_binding(&current)
+        && target.recovery.generation != current.recovery.generation
+    {
+        result = Err(rpc::NATIVE);
+    }
     if let Err(error) = &result
         && mode != Mode::Enroll
         && !stopped.is_cancelled()
@@ -721,10 +749,10 @@ async fn verify_permissions(
             current.binding.check(&app.cfg, &user.id)?;
             // The only internal grant mutation while verifying is the one-way
             // start claim. Publication still compares the exact post-claim row.
-            if matches!(mode, Mode::Retry | Mode::Login) && !expected.recovery.claimed {
+            if mode == Mode::Retry && !expected.recovery.claimed {
                 current.recovery.claimed = false;
             }
-            if current != expected {
+            if !same_verification(current.clone(), &expected, mode) {
                 return Err(STALE);
             }
             if proof.candidate().is_some() {
@@ -740,7 +768,7 @@ async fn publish(app: &App, user: &User, attempt: attempts::Pending) -> Api<Arc<
         target: mut t,
         proof,
         mode,
-        step,
+        round,
         slot,
         stopped,
     } = attempt;
@@ -764,8 +792,12 @@ async fn publish(app: &App, user: &User, attempt: attempts::Pending) -> Api<Arc<
     user.validate(&mut tx, false).await?;
     if mode == Mode::Enroll {
         t.insert(&mut tx, user).await?
-    } else if t != targets::lookup(&mut tx, user, &t.id).await? {
-        return Err(STALE);
+    } else {
+        let current = targets::lookup(&mut tx, user, &t.id).await?;
+        if !same_verification(current.clone(), &t, mode) {
+            return Err(STALE);
+        }
+        t.recovery = current.recovery;
     }
     if !l.usable() {
         return Err(STALE);
@@ -785,7 +817,11 @@ async fn publish(app: &App, user: &User, attempt: attempts::Pending) -> Api<Arc<
         _ => verified,
     };
     let saved_key = l.key_revision.filter(|_| verified.is_none());
-    if verified.is_some() || saved_key.is_some() || t.recovery.revision > 0 {
+    if verified.is_some()
+        || saved_key.is_some()
+        || t.recovery.revision > 0
+        || t.recovery.digest.is_some()
+    {
         // A new credential version invalidates an extended grant. Continuing
         // the same recovery round keeps the sole daemon-start claim.
         let digest = (verified.is_some() || saved_key.is_some())
@@ -797,17 +833,11 @@ async fn publish(app: &App, user: &User, attempt: attempts::Pending) -> Api<Arc<
             && t.recovery.password == verified
             && t.recovery.key_revision == saved_key
             && digest == t.recovery.digest;
-        let policy = match t.recovery.policy.as_str() {
-            "enabled" if !retain => "disabled",
-            existing => existing,
-        };
-        let revision = t.recovery.revision
-            + i64::from(
-                t.recovery.revision == 0
-                    || verified != t.recovery.password
-                    || saved_key != t.recovery.key_revision
-                    || policy != t.recovery.policy,
-            );
+        // Verifying a credential must not advance the owner's policy revision.
+        // A change to the authorized proof pauses the existing extended grant.
+        let policy = &t.recovery.policy;
+        let revision = t.recovery.stored_revision();
+        let granted = policy != "enabled" || retain;
         sqlx::query("INSERT INTO target_recovery(workspace_id,user_id,target_id,policy,revision,
             binding_digest,password_revision,key_revision,operation_id,step,start_claimed) VALUES(?,?,?,?,?,?,?,?,?,?,?)
             ON CONFLICT(workspace_id,user_id,target_id) DO UPDATE SET policy=excluded.policy,
@@ -815,8 +845,8 @@ async fn publish(app: &App, user: &User, attempt: attempts::Pending) -> Api<Arc<
             key_revision=excluded.key_revision,operation_id=excluded.operation_id,step=excluded.step,start_claimed=excluded.start_claimed,
             generation=NULL,next_at=NULL")
             .bind(&t.workspace).bind(&user.id).bind(&t.id).bind(policy).bind(revision)
-            .bind(digest).bind(verified).bind(saved_key).bind(&proof.op)
-            .bind(step as i64).bind(retain && t.recovery.claimed).execute(&mut *tx).await?;
+            .bind(digest).bind(verified).bind(saved_key).bind(granted.then_some(&proof.op))
+            .bind(round.map_or(0,|r|r.step) as i64).bind(retain && mode == Mode::Retry && t.recovery.claimed).execute(&mut *tx).await?;
     }
     l.target = targets::lookup(&mut tx, user, &t.id).await?;
     if stopped.is_cancelled() || app.draining.is_cancelled() || !l.usable() {
@@ -843,7 +873,7 @@ async fn publish(app: &App, user: &User, attempt: attempts::Pending) -> Api<Arc<
         app.clone(),
         live.clone(),
         user.device.clone(),
-        step,
+        round,
         stopped,
     );
     live.wake();
@@ -878,7 +908,13 @@ async fn active_owner(app: &App, t: &Target, preferred: &str) -> Api<User> {
     .await
 }
 
-fn monitor(app: App, live: Arc<Live>, device: String, previous: usize, stopped: CancellationToken) {
+fn monitor(
+    app: App,
+    live: Arc<Live>,
+    device: String,
+    previous: Option<Round>,
+    stopped: CancellationToken,
+) {
     // Never keep serving snapshots if the synchronization task was aborted.
     let watching = live.closed.clone().drop_guard();
     background(app, |app| async move {
@@ -945,7 +981,7 @@ fn monitor(app: App, live: Arc<Live>, device: String, previous: usize, stopped: 
                     }
                     break;
                 }
-                if !stable && start.elapsed() >= Duration::from_secs(30) {
+                if !stable && start.elapsed() >= recovery::STABLE {
                     stable = true;
                     let _ = sqlx::query(
                         "UPDATE target_recovery SET step=0,start_claimed=0
@@ -972,7 +1008,13 @@ fn monitor(app: App, live: Arc<Live>, device: String, previous: usize, stopped: 
                     continue;
                 }
                 if let Err(error) = result {
-                    if error.1 != rpc::LOST.1 {
+                    // An abrupt peer close may first surface as a stale live
+                    // check during catalog synchronization. Respect a proven
+                    // account change and any explicit revocation separately.
+                    let transport_lost = live.rpc.closed.is_cancelled()
+                        && !live.invalid.load(Ordering::Acquire)
+                        && matches!(error, STALE | rpc::LOST | rpc::NATIVE | rpc::ACCOUNT);
+                    if !transport_lost && error.1 != rpc::LOST.1 {
                         failure = error;
                         retryable = false;
                         live.invalidate();
@@ -999,6 +1041,7 @@ fn monitor(app: App, live: Arc<Live>, device: String, previous: usize, stopped: 
             }
             _ = discovery => {}
         }
+        let lost_at = Instant::now();
         let invalid = live.invalid.load(Ordering::Acquire);
         let lost =
             !live.closed.is_cancelled() && !app.draining.is_cancelled() && retryable && !invalid;
@@ -1011,24 +1054,37 @@ fn monitor(app: App, live: Arc<Live>, device: String, previous: usize, stopped: 
             return;
         }
         if lost && let Ok(_slot) = slot {
-            if attempts::failed(&app, t, Some(&device), rpc::LOST, true)
+            // The owner may have changed recovery policy while this link was
+            // healthy. Bind the loss to the current grant on this exact link.
+            let Ok(user) = active_owner(&app, t, &device).await else {
+                return;
+            };
+            let Ok(target) = targets::get(&app, &user, &t.id).await else {
+                return;
+            };
+            if !live.matches(&target) || t.operation != target.operation {
+                return;
+            }
+            let round = Round::after_loss(
+                previous,
+                lost_at,
+                lost_at.duration_since(start),
+                target.recovery.policy == "enabled",
+            );
+            let reason = if round.exhausted() {
+                recovery::EXHAUSTED
+            } else {
+                rpc::LOST
+            };
+            if attempts::failed(&app, &target, Some(&device), reason, !round.exhausted())
                 .await
                 .is_err()
+                || round.exhausted()
             {
                 return;
             }
-            let mut target = t.clone();
-            target.revision = live.revision();
             drop(live);
-            let _ = recover(
-                app,
-                target,
-                device,
-                if stable { 0 } else { previous },
-                false,
-                stopped,
-            )
-            .await;
+            let _ = recover(app, target, device, round, false, stopped).await;
         }
     });
 }
@@ -1039,13 +1095,11 @@ async fn record_failure(app: &App, t: &Target, reason: Fault) -> Api<()> {
     attempts::failed(app, t, None, reason, false).await
 }
 
-const BACKOFF: [u64; 5] = [3, 5, 15, 30, 60];
-
 async fn recover(
     app: App,
     original: Target,
     mut device: String,
-    mut step: usize,
+    mut round: Round,
     restart: bool,
     stopped: CancellationToken,
 ) -> Api<()> {
@@ -1081,20 +1135,20 @@ async fn recover(
         }
         t.binding.check(&app.cfg, &user.id)?;
         let extended = t.recovery.policy == "enabled";
-        if step >= BACKOFF.len() && !extended {
+        if round.exhausted() {
             return Ok(());
         }
         let delay = if resume {
             resume = false;
             (t.recovery.next.unwrap_or_else(now) - now()).clamp(0., 300.)
         } else {
-            BACKOFF.get(step).copied().unwrap_or(300) as f64
+            round.delay(Instant::now()).as_secs_f64()
         };
         if extended {
             let result=sqlx::query("UPDATE target_recovery SET generation=?,step=?,next_at=?
                 WHERE user_id=? AND workspace_id=? AND target_id=? AND revision=? AND policy='enabled'
                 AND operation_id=? AND password_revision IS ? AND key_revision IS ?")
-                .bind(&generation).bind(step as i64).bind(now()+delay).bind(&user.id).bind(&t.workspace).bind(&t.id)
+                .bind(&generation).bind(round.step as i64).bind(now()+delay).bind(&user.id).bind(&t.workspace).bind(&t.id)
                 .bind(t.recovery.revision).bind(&t.recovery.operation)
                 .bind(&t.recovery.password).bind(t.recovery.key_revision).execute(&app.store.db).await?;
             if result.rows_affected() != 1 {
@@ -1130,7 +1184,7 @@ async fn recover(
         let mut proof = Input::restore(&app, &user, &current).await?;
         proof.op.insert_str(0, "recovery-");
         let op = proof.op.clone();
-        step += 1;
+        round.step += 1;
         device.clone_from(&user.device);
         // Credential loading stays outside submissions. Once admitted, a
         // racing manual request observes the new attempt and reuses it.
@@ -1138,7 +1192,15 @@ async fn recover(
             return Ok(());
         };
         let _lease = app.hub.lease(&t.id)?;
-        let pending = attempts::admit(&app, &user, current.clone(), proof, Mode::Retry, step).await;
+        let pending = attempts::admit(
+            &app,
+            &user,
+            current.clone(),
+            proof,
+            Mode::Retry,
+            Some(round),
+        )
+        .await;
         drop(serial);
         let outcome = match pending {
             Ok(attempt) => verify(&app, &user, attempt).await,
@@ -1186,7 +1248,9 @@ pub fn restore(app: App, user: User) {
             if stopped.is_cancelled() || app.draining.is_cancelled() {
                 return;
             }
-            if !t.can_restore() || !matches!(app.hub.raw(&t.id), Ok(None)) {
+            if !(t.login_candidate() || extended_valid(&t))
+                || !matches!(app.hub.raw(&t.id), Ok(None))
+            {
                 continue;
             }
             if app.hub.admission.at_capacity() {
@@ -1195,7 +1259,7 @@ pub fn restore(app: App, user: User) {
             let Ok(slot) = app.hub.recovery_slot(&t) else {
                 continue;
             };
-            if t.recovery.generation.is_some() && extended_valid(&t) {
+            if extended_valid(&t) {
                 resume_extended(app.clone(), t, user.device.clone(), slot);
                 continue;
             }
@@ -1207,7 +1271,8 @@ pub fn restore(app: App, user: User) {
             };
             // Enqueue one admitted target at a time. A slow remote handshake
             // must not hold up other verified targets on the same login.
-            let pending = match attempts::admit(&app, &user, t.clone(), proof, Mode::Login, 0).await
+            let pending = match attempts::admit(&app, &user, t.clone(), proof, Mode::Login, None)
+                .await
             {
                 Ok(pending) => pending,
                 Err(error) => {
@@ -1241,7 +1306,7 @@ fn resume_extended(app: App, t: Target, device: String, slot: Lease) {
     background(app, |app| async move {
         let _slot = slot;
         let step = t.recovery.step.max(0) as usize;
-        let _ = recover(app, t, device, step, true, stopped).await;
+        let _ = recover(app, t, device, Round::resume(step), true, stopped).await;
     });
 }
 
@@ -1328,7 +1393,7 @@ async fn enroll(
         .resolve(&app, &user, &t)
         .await
         .map_err(vault::enrollment_error)?;
-    let l = connect(&app, &user, t, proof, Mode::Enroll, 0)
+    let l = connect(&app, &user, t, proof, Mode::Enroll, None)
         .await
         .map_err(ssh::enrollment_error)?;
     l.first_snapshot().await?;
@@ -1455,7 +1520,7 @@ async fn begin_target(
         return Err(STALE);
     }
     let lease = app.hub.lease(&target)?;
-    let attempt = attempts::admit(&app, &user, t, proof, Mode::Explicit, 0).await?;
+    let attempt = attempts::admit(&app, &user, t, proof, Mode::Explicit, None).await?;
     let snapshot = app.hub.show(&attempt.target)?;
     drop(_serial);
     let tasks = app.tasks.connections.clone();
@@ -1542,55 +1607,6 @@ async fn disconnect(
     app.hub.errors.lock().map_err(|_| INTERNAL)?.remove(&target);
     wake(&app.hub.changes);
     drop(serial);
-    status(State(app), user, Path(target)).await
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct Policy {
-    expected_revision: i64,
-    connection_epoch: Option<String>,
-    policy: String,
-}
-async fn policy(
-    State(app): State<App>,
-    user: User,
-    Path(target): Path<String>,
-    Json(form): Json<Policy>,
-) -> Api {
-    if !matches!(form.policy.as_str(), "legacy" | "enabled" | "disabled") {
-        return Err(BAD);
-    }
-    let lease = app.hub.lease(&target)?;
-    let enabled = form.policy == "enabled";
-    if enabled {
-        let current = live(&app, &user, &target, form.connection_epoch.as_deref()).await?;
-        current.identity().await?;
-    }
-    let mut tx = app.store.db.begin_with("BEGIN IMMEDIATE").await?;
-    let t = targets::lookup(&mut tx, &user, &target).await?;
-    let l = app.hub.current(&t)?;
-    if form.expected_revision != t.recovery.revision
-        || l.as_ref().map(|l| &l.epoch) != form.connection_epoch.as_ref()
-    {
-        return Err(STALE);
-    }
-    if enabled
-        && (!t.verified_credentials()
-            || l.as_ref().is_none_or(|l| {
-                t.recovery.digest.as_ref() != Some(&l.account.recovery_digest(&t.binding.id))
-            }))
-    {
-        return Err(DENIED);
-    }
-    sqlx::query("INSERT INTO target_recovery(workspace_id,user_id,target_id,policy,revision,binding_digest,password_revision,key_revision,operation_id)
-        VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(workspace_id,user_id,target_id) DO UPDATE SET policy=excluded.policy,revision=excluded.revision,
-        binding_digest=excluded.binding_digest,password_revision=excluded.password_revision,key_revision=excluded.key_revision,operation_id=excluded.operation_id,
-        generation=NULL,step=0,next_at=NULL,start_claimed=0")
-        .bind(&t.workspace).bind(&user.id).bind(&target).bind(form.policy).bind(t.recovery.revision+1)
-        .bind(&t.recovery.digest).bind(&t.recovery.password).bind(t.recovery.key_revision).bind(&t.recovery.operation).execute(&mut *tx).await?;
-    tx.commit().await?;
-    drop(lease);
     status(State(app), user, Path(target)).await
 }
 
@@ -1776,6 +1792,6 @@ pub fn routes() -> Router<App> {
         .route("/targets/{target}/connect", post(begin))
         .route("/targets/{target}/reconnect", post(reconnect))
         .route("/targets/{target}/disconnect", post(disconnect))
-        .route("/targets/{target}/recovery", post(policy))
+        .route("/targets/{target}/recovery", post(recovery::configure))
         .route("/targets/{target}/saved-password", delete(forget))
 }
