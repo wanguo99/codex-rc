@@ -36,8 +36,12 @@ export async function readActiveCatalog(target: string, signal: AbortSignal): Pr
   const page = await getWorkspace<Schema<'TargetPage'>>(targetPath(target) + '/active-threads', signal)
   if (page.targetId !== target || !page.epoch || page.nextCursor !== null)
     throw new Error('活跃会话范围已变化。')
-  const loaded = new Set(page.loadedIds)
-  if (page.threads.some((row) => !loaded.has(row.id)) || loaded.size !== page.threads.length)
+  const remaining = new Set(page.loadedIds)
+  if (
+    remaining.size !== page.loadedIds.length ||
+    remaining.size !== page.threads.length ||
+    page.threads.some((row) => !remaining.delete(row.id))
+  )
     throw new Error('活跃会话目录不完整。')
   return {
     target,

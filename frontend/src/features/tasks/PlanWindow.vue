@@ -29,6 +29,18 @@ function dragHandle(event: Event) {
   const target = event.target as Element
   return !target.closest('button') && target.closest('.dialog-header')
 }
+function containWheel(event: WheelEvent) {
+  // At a scroll edge Firefox can chain a fixed panel's wheel to the page
+  // even with overscroll-behavior: contain. Leave native scrolling intact.
+  if (!event.deltaY || event.ctrlKey || event.metaKey || event.shiftKey || !event.cancelable) return
+  const target = event.target
+  if (!(target instanceof Element) || target.closest('select, textarea')) return
+  const body = target.closest('.dialog-body')
+  if (!body) return
+  const edge =
+    event.deltaY < 0 ? body.scrollTop <= 0 : body.scrollHeight - body.clientHeight - body.scrollTop < 1
+  if (edge) event.preventDefault()
+}
 function drag(event: PointerEvent) {
   const sizing = (event.target as Element).matches('.plan-grip')
   if (!event.isPrimary || event.button !== 0 || (!sizing && !dragHandle(event))) return
@@ -91,6 +103,7 @@ function moveByKey(event: KeyboardEvent) {
       :aria-label="label"
       aria-description="拖动标题栏移动浮窗。聚焦浮窗时可用方向键移动，拖动左下角或按 Shift 加方向键调整大小，Home 键复位。"
       @pointerdown="drag"
+      @wheel="containWheel"
       @touchstart="dragHandle($event) && $event.preventDefault()"
       @keydown.self="moveByKey"
       @keydown.esc.stop.prevent="emit('close')"

@@ -162,6 +162,27 @@ test('large application chunks share frequent keys without changing member acces
   ])
   assert.deepEqual(minified.run(), original.run())
   assert.ok(minified.size < original.size)
+  // Text parsing calls must retain their receiver, UTF-16 units and order.
+  const parsing = `
+    export default function run() {
+      let calls = 0, bytes = 0
+      const input = {
+        value: 'A行🌕',
+        get length() { calls++; return this.value.length },
+        charCodeAt(i) { return this.value.charCodeAt(i) },
+      }
+      ${'bytes += input.charCodeAt(input.value.length - input.length);'.repeat(64)}
+      return [bytes, calls, input.charCodeAt(1), input.length, input.value?.length]
+    }
+  `
+  const encoded = await render(parsing)
+  assert.ok(encoded.includes('"length"') && encoded.includes('"charCodeAt"'))
+  assert.ok(encoded.includes('?.length'))
+  const reference = await compile(parsing)
+  const optimized = await compile(encoded)
+  assert.deepEqual(reference.run(), [64 * 65, 64, '行'.charCodeAt(0), 4, 4])
+  assert.deepEqual(optimized.run(), reference.run())
+  assert.ok(optimized.size < reference.size)
   assert.equal(await render('const local = ref.value'), undefined)
   assert.equal(await render('ref?.value;'.repeat(300)), undefined)
   assert.equal(await plugin.renderChunk(source, { moduleIds: ['third-party'] }, {}), undefined)

@@ -1,6 +1,6 @@
 import { onScopeDispose, ref, shallowRef, watch, type Ref } from 'vue'
 import type { ProjectFilePort } from '../../ports/projectFiles'
-import { sessionKey, type SessionRef } from '../../domain/scope'
+import { sessionRefKey, type SessionRef } from '../../domain/scope'
 import { limits } from '../../domain/composer'
 
 type Overflow = { file: File; reason: string }[]
@@ -10,6 +10,7 @@ export function useProjectFileUpload(
   allowed: () => boolean,
   upload: ProjectFilePort['uploadProjectFile'],
   directory?: () => string | undefined,
+  checking?: () => boolean,
 ) {
   const options = ref(false)
   const fileName = ref('')
@@ -19,25 +20,22 @@ export function useProjectFileUpload(
   const offer = shallowRef<{ scope: SessionRef; items: Overflow; cwd: string } | null>(null)
   let chosenFor: { scope: SessionRef; cwd?: string } | null = null
   let active: AbortController | null = null
-  const key = (scope: SessionRef | null) =>
-    scope ? sessionKey(scope.target, scope.epoch, scope.threadId) : null
+  const key = (scope: SessionRef | null) => scope && sessionRefKey(scope)
 
   function stop() {
     offer.value = null
     chosenFor = null
     active?.abort()
   }
-  watch(
-    () => key(selection()),
-    () => {
-      stop()
-      active = null
-      options.value = false
-      progress.value = null
-      note.value = ''
-    },
-    { flush: 'sync' },
-  )
+  function clearProjectUpload() {
+    stop()
+    active = null
+    options.value = false
+    progress.value = null
+    fileName.value = note.value = ''
+    error.value = false
+  }
+  watch(() => key(selection()), clearProjectUpload, { flush: 'sync' })
   watch(
     allowed,
     (ready) => {
@@ -48,7 +46,27 @@ export function useProjectFileUpload(
     },
     { flush: 'sync' },
   )
-  onScopeDispose(stop)
+  onScopeDispose(clearProjectUpload)
+
+  // H086, operations and the directory settle together. The previously
+  // displayed directory cannot authorize a file while that read is pending.
+  function waitForControl(pending: () => boolean, signal: AbortSignal) {
+    return new Promise<void>((resolve) => {
+      const unwatch = watch(
+        pending,
+        (reading) => {
+          if (!reading) finish()
+        },
+        { flush: 'post' },
+      )
+      function finish() {
+        unwatch()
+        signal.removeEventListener('abort', finish)
+        resolve()
+      }
+      signal.addEventListener('abort', finish)
+    })
+  }
 
   function choose() {
     if (!allowed() || active) return
@@ -90,18 +108,18 @@ export function useProjectFileUpload(
     let done = 0
     try {
       for (const file of files) {
-        if (
-          controller.signal.aborted ||
-          active !== controller ||
-          !allowed() ||
-          key(scope) !== key(selection())
-        )
-          return
+        fileName.value = (files.length > 1 ? done + 1 + '/' + files.length + ' · ' : '') + file.name
+        progress.value = 0
+        while (checking?.() && !controller.signal.aborted) {
+          if (!done) note.value = '正在核对工作目录…'
+          await waitForControl(checking, controller.signal)
+        }
+        controller.signal.throwIfAborted()
+        if (active !== controller || !allowed() || key(scope) !== key(selection())) return
         // Recheck the displayed destination before each original, including the
         // first file picked while the session's working directory was changing.
         if (directory && directory() !== cwd) throw new Error('工作目录已变化，请重新选择。')
-        fileName.value = (files.length > 1 ? done + 1 + '/' + files.length + ' · ' : '') + file.name
-        progress.value = 0
+        if (!done) note.value = ''
         const receipt = await upload(scope, file, controller.signal, (sent) => {
           if (active === controller && !controller.signal.aborted)
             progress.value = Math.min(100, Math.round((sent / file.size) * 100))
@@ -139,5 +157,17 @@ export function useProjectFileUpload(
     }
   }
 
-  return { options, fileName, progress, note, error, choose, selected, stop, offer, confirm }
+  return {
+    options,
+    fileName,
+    progress,
+    note,
+    error,
+    choose,
+    selected,
+    stop,
+    clearProjectUpload,
+    offer,
+    confirm,
+  }
 }

@@ -70,6 +70,16 @@ export function useOutgoingMessages(reader: Reader, archived: Ref<boolean>) {
   const visibleOutgoing = computed(() =>
     reader.inputVerified.value ? outgoing.value.filter((item) => showing(item.scope)) : [],
   )
+  function unknownMessage(scope: SessionRef, id: string) {
+    return visibleOutgoing.value.find(
+      (item) =>
+        item.state === 'unknown' &&
+        item.message &&
+        item.operationId &&
+        rowKey(item.scope) === rowKey(scope) &&
+        sameOperationId(item.operationId, id),
+    )
+  }
   // Hand the sender's images to the matching native bubble until the lazy
   // thumbnail read succeeds. Keep at most one upload budget in this view.
   // A matched row owns its preview key as long as its native record is visible.
@@ -107,10 +117,12 @@ export function useOutgoingMessages(reader: Reader, archived: Ref<boolean>) {
   // The set of seen user IDs cannot exclude a newly prepended page. Locate
   // the original tail again by native IDs, including an agent reply within
   // the active turn. A missing anchor cannot establish a later position.
+  function hasTextAnchor(preview: Preview): preview is Preview & Required<Pick<Preview, 'after'>> {
+    return preview.after !== undefined && (preview.textOnly || !!preview.requestKey)
+  }
   function textMatch(preview: Preview, claimed: Set<string>) {
-    if ((!preview.textOnly && !preview.requestKey) || preview.state === 'unknown') return
+    if (!hasTextAnchor(preview) || preview.state === 'unknown') return
     const anchor = preview.after
-    if (anchor === undefined) return
     const turns = transcript.value?.turns ?? []
     const turn = anchor ? turns.findIndex((row) => row.id === anchor.turn) : -1
     const index = anchor ? (turns[turn]?.items.findIndex((item) => item.id === anchor.item) ?? -1) : -1
@@ -214,8 +226,17 @@ export function useOutgoingMessages(reader: Reader, archived: Ref<boolean>) {
     }
     if (!reflected.size) return
     outgoing.value = outgoing.value.filter((item) => !reflected.has(item.id))
-    for (const preview of earlier)
+    for (const preview of earlier) {
+      // A rejected bubble participates in ordering, but only its adjacent
+      // echo is claimed. Release that binding when it leaves the window.
+      if (preview.state === 'rejected') {
+        if (preview.before && claimed.has(preview.before)) preview.baseline.add(preview.before)
+        else preview.baseline.clear()
+        continue
+      }
+      if (!hasTextAnchor(preview)) continue
       for (const key of claimed) if (key !== preview.provisionalEcho) preview.baseline.add(key)
+    }
   }
   watch([transcript, reader.inputVerified], reconcile)
 
@@ -308,12 +329,12 @@ export function useOutgoingMessages(reader: Reader, archived: Ref<boolean>) {
         // Only the adapter assigns a real operation ID, after all preflight
         // checks. Never journal the temporary UI ID or the message content.
         if (showing(scope)) {
-          item.baseline = new Set(messages.value.map(({ key }) => key))
           const page = transcript.value
           const tail = page?.turns.at(-1)
           const last = tail?.items.at(-1)
           if (tail && last) item.after = { turn: tail.id, item: last.id }
           else if (reader.historyRead.value && page && !tail && !page.nextCursor) item.after = null
+          if (hasTextAnchor(item)) item.baseline = new Set(messages.value.map(({ key }) => key))
         }
         item.operationId = id
       },
@@ -343,6 +364,7 @@ export function useOutgoingMessages(reader: Reader, archived: Ref<boolean>) {
     outgoing: outgoing as Readonly<Ref<readonly Preview[]>>,
     retainOutgoing,
     visibleOutgoing,
+    unknownMessage,
     visibleBubbles,
     attempt,
     previewMessage,

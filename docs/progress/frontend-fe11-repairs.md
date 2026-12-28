@@ -181,3 +181,25 @@ PLAYWRIGHT_BROWSER=chromium .venv/bin/python -B scripts/frontend_acceptance/run_
 - R26 的等待与失败不执行任何工作区写操作。浏览器可能缓存失败的 ES 模块，界面给出刷新提示。未承诺在同一页面绕过浏览器的失败缓存。分包本身只缓存组件代码。
 - [目录时钟](../../scripts/frontend_acceptance/fe11_directory_clock.mjs)独立控制未切换代次的目录变动，在 6 秒、靠近调度边界和有额外延迟时分别核验读次数、失效内容、确认框、草稿与零重发。历史 5 秒的超时保留。真实网络轮询不从组件时钟推算。
 - [分页专项](../../scripts/frontend_acceptance/fe11_paging.py)区分 W08-058、067、121。单次 12 秒读取信号失效后需拒收晚到页、解锁并允许原游标重试。刷新打断时需按同一范围从首页恢复。主线和第二轮候选 Chromium 实测可先在约 9 至 10 秒中断，再用新的读取窗口，整次等待超过 21 秒。随后出现的 W08-026 设备历史目录暂不可用提示在刷新后清除。这里未将产品定义改成点击后累计 12 秒上限。
+
+## FE11.7 第三轮回归后补修
+
+以下复现来自 `fc3d9bd1`、再现问题的隔离中间构建或注明的主线对照。源码路径以 `frontend/src/` 为根。F/W 表示影响范围，单个用例不覆盖编号的全部条件。
+
+| 编号、级别与范围 | 触发与影响 | 实施与验证 |
+| --- | --- | --- |
+| R28 P0 · W16-154、160、162、179、191、193、195、196 | 选择工程文件期间 H086 已返回新工作目录，同次 H045 或操作记录仍未到。沿用旧界面会把原件发往未复核的目录。账号或配置在同一代次替换时，上传中和完成后的旧文件名还会留在新上下文 | [上传控制](../../frontend/src/features/composer/projectFileUpload.ts)对批次中每个文件等待控制核实，支持取消等待，再查选中会话、资格及原目的地。与 [工作台失效处理](../../frontend/src/workspace/runtime/workspaceInvalidation.ts)一起清理选择、确认、进度、提示及错误。中间版本在核实第二个文件时丢掉第一个回执提示，已保留。检查 [控制屏障](../../scripts/frontend_acceptance/fe11_upload_barrier.mjs)、[绑定变化](../../scripts/frontend_acceptance/fe11_upload_reset.mjs)和[原工作台上传](../../frontend/tests/workspace/project-upload.mjs)的请求数、目录、回执、取消和无残留 |
+| R29 P2 · W08-011 | 主线和冻结版三内核都可把同一条活跃会话画两遍。原检查只覆盖集合大小和成员关系，重复行可以顶替另一条，重复 loadedIds 也能被去重掩盖 | [目录适配](../../frontend/src/adapters/v2/catalog.ts)拒绝重复 ID，每条返回行必须消耗一个不同的活跃 ID。运行 [HTTP](../../frontend/tests/http-transport.mjs) 与 [阻塞历史页](../../scripts/frontend_acceptance/fe11_active.mjs)测试，确认错误行从未提前展示且合法空页仍可用 |
+| R30 P1 · W19-038 | 使外层页面可滚动，在计划正文滚至边界后继续使用滚轮。Firefox 可把外层从 240 滚至 0 或 880。独立 HTML 对照在 contain 和 none 也可穿透 | [浮窗](../../frontend/src/features/tasks/PlanWindow.vue)仅在正文向外滚动且可取消时消费滚轮，保留正文正常滚动、缩放组合键和原生编辑控件。[视口专项](../../scripts/frontend_acceptance/fe11_plan_viewport.mjs)用实际滚轮检查正文和外层位置。[浏览器对照](../../scripts/frontend_acceptance/fe11_scroll_compare.mjs)单列，不用产品处理器改变其结果 |
+| R31 P2 · W17-089、101、106 至 109、159 | 保留 16 条失败预览，依次收到 1,000 个新成功回声，可累积约 16,000 个无用历史键。直接清空集合又会使原 `delivery-state.test.mjs:131` 三内核失败 | [发送预览](../../frontend/src/features/operations/outgoingMessages.ts)仅让能按文本核对的预览记录排除项。失败预览保留仍在窗口中的相邻位置，重试按当时的记录重新取样。[回声测试](../../frontend/tests/interaction-preview.mjs)固定 16 条失败、128 条新回声及重试，另查带附件、无锚点、按 ID 精确匹配和顺序。仍需文本消歧的在途记录继续保留证据 |
+| R32 P1 · F12-007、F23-035，W17-133、138 至 143 | 已核对仍未知的问号在后续 100 个回执挤出最近操作后仍可见，点击却不发送读取。[所属关系测试](../../frontend/tests/commercial-ui/message-ownership.test.mjs)修复前 6/13 | [命令层](../../frontend/src/application/commands/commandStore.ts)向预览所有者查询当前可见的原未知消息。读前、读后核实同一选择、身份、权限、操作、原对象和归属。已移出日志时只有明确确认或拒绝能更新该气泡。过期结果不得显示错误或建立新写入。回归 13/13 |
+| R33 P3 · W08-119、120 | 两版的 503 续页失败在成功重试后仍显示旧错误。成功时、1.1 秒后、再扫描后同一提示数量为 1、1、0 | [目录协调](../../frontend/src/features/catalog/useCatalogCoordinator.ts)按返回页面保存错误，成功替换后移除对应提示。另一目标的失败及 401、撤权分开处理。[重试专项](../../scripts/frontend_acceptance/fe11_paging_retry.mjs)要求三次均为零，核对游标和真实第三次读取，分开等待扫描完成和恢复续页深度 |
+| R34 P1 · W09-060、W08-032、W10-088 | 同一连接代次换账号、更换配置或撤权，最后输入时间仍能进入替代会话的排序。确定删除后也可复用旧值。单清缓存会被仍在投影中的原字段再次写入 | [目录状态](../../frontend/src/features/catalog/sessionCatalogStore.ts)同时清理缓存和绑定来源。拒绝或确认删除清除精确行，其他目标同号保留。临时掉线、普通归档和再次读取另测。[工作台清理](../../frontend/tests/workspace-cleanup.mjs)原样加六个场景，修复前 49/54，修复后 54/54 |
+| R35 P2 · FE0 至 FE10 架构门禁 | 原检查能查模块直接导入与类型环，经中间模块转发的跨层访问仍需人工追踪 | [传递依赖检查](../../scripts/frontend_acceptance/fe11_architecture.mjs)复用原约束，分析 TS、Vue 脚本、模板与动态导入，检查 412 个文件及 426 个间接依赖，另有 [8 个反例与正例](../../scripts/frontend_acceptance/test_fe11_architecture.mjs)。静态无环仍不能证明运行时职责完全独立 |
+| R36 P1 · F10-015，W10-073、088、W09-060、W17-120 | R34 后，在确认删除或同代次换账号前截住 H080 首页或含重复 ID 的续页。放行旧响应会让已删除行短暂重现，或把旧输入时间写回。反过来，新目录先到、偏好后到时也可丢掉新时间 | [目录协调](../../frontend/src/features/catalog/useCatalogCoordinator.ts)取消对应在途页、续页及排队请求，按变更目标在本轮认证读取中补读一次。已结束的批次由工作台调度复核。中间方案对未变化的目标多读一次，原 [目录时钟](../../scripts/frontend_acceptance/fe11_directory_clock.mjs)在三个内核均截获，已改为批内按目标复查。[时序专项](../../scripts/frontend_acceptance/fe11_catalog_race.mjs)拦截已生成的响应，用 DOM 变更记录捕捉中间帧，核实唯一删除请求、两种顺序、配置更新和另一目标。三内核各从 2/6 到 6/6。全部删除均为合成数据 |
+
+### 约束与复查
+
+R36 复核后的完整依赖树达到 200,050 字节，去掉跨模块订阅集合后仍达 200,027。构建中复用现有语法树变换的 `length`、`charCodeAt` 两个高频属性名，在 [依赖测试](../../frontend/tests/build-dependencies.mjs)对照 Terser 压缩前后接收对象、getter 次数、可选链和中文及补充平面字符的 UTF-16 单元。未改预算、请求上限或旧题判分。单独检查无间接依赖的计数会少算 3,001 字节，验收必须使用 `quality:budget -- --full`。
+
+[目录、撤权及资源专项审计](frontend-fe11-catalog-audit.md)保存修复前的 88 条独立样本。新验证不覆盖旧版本原始结论。

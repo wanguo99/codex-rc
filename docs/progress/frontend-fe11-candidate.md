@@ -105,3 +105,51 @@ for engine in chromium firefox webkit; do
   node --test --test-concurrency=1 scripts/frontend_acceptance/{fe11_plan_viewport,fe11_scroll_compare}.mjs
 done
 ```
+
+## 第三轮与复查
+
+`fc3d9bd12ff52dd9867073b24211572cf085f991` 的独立干净构建与冻结前的 HTML 摘要相同。[六次运行与所有例外](frontend-fe11-third.jsonl)的 SHA-256 为 `032aa902001b0ae8c495bc5980f2b253f398e3f897c8d83333f9a044104accc2`。以 `--current` 重建，再用 [审计入口](../../scripts/frontend_acceptance/fe11_browser_audit.py) 的 `--third` 复查原目录。原始失败使全量命令退出 1。
+
+| 套件 | 内核 | 通过 | 失败 | 跳过 | 共计 |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 历史 | Chromium | 1,450 | 6 | 0 | 1,456 |
+| 历史 | Firefox | 1,446 | 10 | 0 | 1,456 |
+| 历史 | WebKit | 1,447 | 8 | 1 | 1,456 |
+| 工作台 | Chromium | 685 | 2 | 0 | 687 |
+| 工作台 | Firefox | 683 | 1 | 3 | 687 |
+| 工作台 | WebKit | 684 | 0 | 3 | 687 |
+| 合计 | 全部 | 6,395 | 27 | 7 | 6,429 |
+
+- 三内核各 6 个旧要求仍失败，原因见首轮。跳过条件与首轮相同。
+- Firefox 历史第 125 项 W06-044 在首次连接状态读取仍在途时采样。第 168 项 W18-667 等待加载中提示超时。第 216 项在 `delivery_journeys.mjs:145` 等新标题，原等待 5 秒，常规事件刷新间隔最短 6 秒。第 385 项 W10-011、014 在移除最后一个目标后读模拟版本的空值。分开验证初始读取、事件合并、登录恢复和 403 撤权。[连接](../../scripts/frontend_acceptance/fe11_connection_refresh.mjs)、[启动时序](../../scripts/frontend_acceptance/fe11_startup.mjs)、[目录时钟](../../scripts/frontend_acceptance/fe11_directory_clock.mjs)均保留原全量失败的适用范围。
+- WebKit 历史第 64 项在归档前记录到首次普通查询，第 358 项在扫描前收到 401。[归档](../../scripts/frontend_acceptance/fe11_archive.mjs)区分筛选切换前后实际发出的请求，[初始读取失效](../../scripts/frontend_acceptance/fe11_catalog_expiry.mjs)检验 401 后卸载。
+- Chromium 工作台第 455 项直接选择文件时工作目录变化，已按 R28 复现。第 465 项在确认配置修订的等待处停止。Firefox 第 146 项在 H086 与 H045 的核实次序中超时。补测 [重试次序](../../scripts/frontend_acceptance/fe11_retry_order.mjs)分开拦截刷新和预检，检查被撤目标、未撤目标和零重发。保留第 465、146 项的原始超时，未将相邻问题当作唯一根因。
+- 另 23 个浏览器专项按 3 个内核各执行一次。Chromium 无障碍在 125% 缩放后用键盘确认时超时，14 次针对性诊断未复现。历史补测中另有一次 Chromium 在读取完成前取到空草稿，7 次原样复查未复现。[受控资料到达](../../scripts/frontend_acceptance/fe11_catalog_denials.mjs)要求未核实期间不显示内容、核实后恢复未撤目标原文，已撤目标重新授权后为空。
+
+### 第四轮冻结前
+
+见 [R28 至 R36](frontend-fe11-repairs.md#fe117-第三轮回归后补修)。HTML SHA-256 为 `abdf2a40416b1458955f1e4a833c1b006b83235d8f56d3ed28fdb1d6a2a7577e`。完整工作台依赖树 199,936/200,000 字节，非任务非终端原始预算 1,446,172/1,449,521 字节。独立预算中 `transcriptStore` 只剩 10 字节。已通过 16 个 npm 入口、412 文件的传递依赖检查及 8 个配套用例、149 个验收工具测试、Ruff 与本轮脚本的 Prettier 校验。身份预算仍为 16 处 18 次引用。原始进度、清单和独立抽样证据分开核对。
+
+| 专项 | 冻结前记录 |
+| --- | --- |
+| 工作台状态、上传和撤权 | 三内核各 97/97 |
+| 历史目录和发送状态 | 6 文件、144 个断言行，三内核各 45/45 |
+| 所属关系、触摸、键盘、浮窗、初始加载与异常 | Chromium 69/69，Firefox 68/69，WebKit 69/69。Firefox 同样在等待 W18-667 的准备提示时超时。保留 68/69 |
+| W18-665 至 667、W10-011、014 的独立时序复核 | 初次排序只等待 250 毫秒。首次用浏览器时钟检查 249 毫秒仍隐藏、250 毫秒释放，后续轮询因时钟仍暂停而超时。恢复时钟再等待不完整索引，三个内核各 2/2。控制场景能检验时间边界，不能反推上述超时的唯一原因 |
+| 独立 F 与输入法 | 登录及设备状态三个内核各 4/4，登录互斥用两个 422 合成响应。Chromium CDP 合成输入法 2/2，不能推导其他引擎或实机结果 |
+
+```bash
+export PYTHONPATH=backend:tests:scripts
+node --test scripts/frontend_acceptance/test_fe11_architecture.mjs
+node scripts/frontend_acceptance/fe11_architecture.mjs
+PLAYWRIGHT_BROWSER=chromium node --test scripts/frontend_acceptance/fe11_approval_ime.mjs
+for engine in chromium firefox webkit; do
+  export PLAYWRIGHT_BROWSER="$engine"
+  node --test --test-concurrency=2 frontend/tests/workspace/{project-upload,delivery-boundaries,interaction-denial,personal-sync,session-menu-loading,drag-lifetime,catalog-refresh,interaction-focus}.mjs
+  .venv/bin/python -B scripts/frontend_acceptance/run_browser.py --suite history --jobs 2 --cases --conditions --match catalog.test.mjs,delivery-state.test.mjs
+  node --test --test-concurrency=2 scripts/frontend_acceptance/fe11_{active,archive,catalog_bounds,catalog_denials,catalog_keys,connection_refresh,forced_colors,prompt_edge,retry_order,startup,upload_barrier,upload_reset,plan_viewport,directory_clock}.mjs scripts/frontend_acceptance/fe11_{plan_locks,plan_scope,plan_touch,paging_retry}.mjs scripts/frontend_acceptance/fe11_{catalog_race,focus_cycle}.mjs frontend/tests/commercial-ui/message-ownership.test.mjs
+  node --test scripts/frontend_acceptance/fe11_identity_features.mjs
+done
+```
+
+以上 69 项入口中的 `fe11_startup.mjs` 为增补后的时钟复核版。旧历史套件仍原样执行。计数只适用于对应运行，不把 2 项重跑累加到旧轮的通过数。

@@ -396,6 +396,8 @@ function sharePropertyKeys(): Plugin {
     'disabled',
     'content',
     'state',
+    'length',
+    'charCodeAt',
   ])
   return {
     name: 'codex-rc-share-property-keys',

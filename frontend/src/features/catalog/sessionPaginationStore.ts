@@ -21,7 +21,7 @@ export type PaginationOptions = {
   identityCurrent: (signal?: AbortSignal) => boolean
   refreshInProgress: () => boolean
   denyTarget: (target: string) => void
-  report: (error: unknown) => void
+  report: (error: unknown, page: CatalogPage) => void
 }
 
 /** Cursor and depth state for the current verified catalog. The workspace owns authorization and refresh. */
@@ -120,7 +120,7 @@ export function useSessionPagination(options: PaginationOptions) {
       if (!current()) return
       if (options.classify(e) === 'denied') {
         denyTarget(page.target)
-      } else report(e)
+      } else report(e, page)
     } finally {
       if (paginationReads.get(page.target)?.controller === ctl) {
         paginationReads.delete(page.target)

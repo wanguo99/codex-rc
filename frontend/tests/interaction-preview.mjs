@@ -36,6 +36,77 @@ function setup(t) {
   return { ...messages, reader }
 }
 
+test('W17-101/106/108 rejected previews keep their order without retaining each subsequent echo', async (t) => {
+  const h = setup(t)
+  const preview = () => h.previewMessage(east, '相同内容', { textOnly: true })
+  const id = (i) => i.toString(16).padStart(32, '0')
+  const echo = (i) => ({
+    id: 'native-' + i,
+    type: 'userMessage',
+    clientId: id(i),
+    text: '相同内容',
+  })
+  for (let i = 1; i <= 16; i++) {
+    const item = preview()
+    item.submitted(id(i))
+    h.updateMessage({ id: id(i), state: 'rejected' }, east)
+  }
+  const failed = [...h.visibleOutgoing.value]
+  const discardQueued = h.previewQueued(east, question(), reply)
+  for (let i = 17; i <= 144; i++) {
+    const item = preview()
+    item.submitted(id(i))
+    h.updateMessage({ id: id(i), state: 'confirmed' }, east)
+    h.reader.transcript.value = { turns: [{ id: 'turn', items: [echo(i)] }] }
+    await nextTick()
+  }
+  assert.equal(h.visibleOutgoing.value.length, 17)
+  assert.ok(h.visibleOutgoing.value.every((item) => item.before === JSON.stringify(['turn', 'native-17'])))
+  assert.ok(h.visibleOutgoing.value.every((item) => item.baseline.size === 0))
+  discardQueued()
+
+  // Retry takes a fresh snapshot. Only its new echo can retire this attempt.
+  const retry = h.attempt(failed[0])
+  retry.submitted(id(145))
+  assert.deepEqual([...failed[0].baseline], [JSON.stringify(['turn', 'native-144'])])
+  h.updateMessage({ id: id(145), state: 'confirmed' }, east)
+  assert.deepEqual(h.visibleOutgoing.value, failed)
+  h.reader.transcript.value = { turns: [{ id: 'turn', items: [echo(144), echo(145)] }] }
+  await nextTick()
+  assert.deepEqual(h.visibleOutgoing.value, failed.slice(1))
+  assert.ok(h.visibleOutgoing.value.every((item) => item.state === 'rejected' && item.baseline.size === 0))
+})
+
+test('W17-101/106 exact-only pending messages retain no unrelated historical IDs', async (t) => {
+  const h = setup(t)
+  const thread = (items) => ({ turns: [{ id: 'turn', items }] })
+  const echo = (id) => ({ type: 'userMessage', id, clientId: id, text: '同文' })
+  const attached = 'a'.repeat(32)
+  const noAnchor = 'b'.repeat(32)
+  h.reader.transcript.value = thread([echo('initial')])
+  h.previewMessage(east, '同文', { textOnly: false }).submitted(attached)
+  h.reader.transcript.value = { turns: [], nextCursor: 'earlier' }
+  h.previewMessage(east, '同文', { textOnly: true }).submitted(noAnchor)
+  for (const id of [attached, noAnchor]) h.updateMessage({ id, state: 'confirmed' }, east)
+  for (let i = 1; i <= 24; i++) {
+    const id = i.toString(16).padStart(32, '0')
+    h.previewMessage(east, '同文', { textOnly: true }).submitted(id)
+    h.updateMessage({ id, state: 'confirmed' }, east)
+    h.reader.transcript.value = thread([echo(id)])
+    await nextTick()
+  }
+  assert.deepEqual(
+    h.visibleOutgoing.value.map((item) => [item.operationId, item.baseline.size]),
+    [
+      [attached, 0],
+      [noAnchor, 0],
+    ],
+  )
+  h.reader.transcript.value = thread([echo(attached), echo(noAnchor)])
+  await nextTick()
+  assert.deepEqual(h.visibleOutgoing.value, [])
+})
+
 test('W18-526–529 preserve complete UTF-8 code points through byte 512 and flatten CR and LF separately', (t) => {
   const h = setup(t)
   const prefix = '甲'.repeat(169) + '\r\n'

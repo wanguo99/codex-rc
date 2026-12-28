@@ -57,6 +57,60 @@ async function failure(promise) {
   assert.fail('Request unexpectedly succeeded')
 }
 
+test('W08-011 active rows match the loaded IDs one to one, independent of order', async (t) => {
+  const { ApiV2Adapter } = await vite.ssrLoadModule('/src/adapters/v2/workspace.ts')
+  const adapter = new ApiV2Adapter()
+  let page
+  const calls = []
+  t.mock.method(globalThis, 'fetch', async (path, options) => {
+    calls.push([path, options.method])
+    return Response.json(page)
+  })
+  function read(loadedIds, ids) {
+    page = {
+      targetId: 'east',
+      epoch: 'fixture',
+      nextCursor: null,
+      loadedComplete: true,
+      loadedIds,
+      threads: ids.map((id) => ({
+        id,
+        title: id,
+        cwd: '/fixture',
+        status: 'idle',
+        flags: [],
+        pendingCount: 0,
+        needsAttention: false,
+        canSend: false,
+      })),
+    }
+    return adapter.readActiveCatalog('east', new AbortController().signal)
+  }
+  for (const [loaded, rows] of [
+    [['a'], ['b']],
+    [['a', 'a'], ['a']],
+    [
+      ['a', 'b'],
+      ['a', 'a'],
+    ],
+    [
+      ['a', 'b', 'b'],
+      ['a', 'a', 'b'],
+    ],
+    [['a'], []],
+  ]) {
+    await assert.rejects(read(loaded, rows), /活跃会话目录不完整/)
+  }
+  assert.deepEqual((await read([], [])).rows, [])
+  const valid = await read(['a', 'b'], ['b', 'a'])
+  assert.deepEqual(
+    valid.rows.map((item) => item.id),
+    ['b', 'a'],
+  )
+  assert.deepEqual(valid.loadedIds, ['a', 'b'])
+  assert.deepEqual(calls, Array(7).fill([target + '/active-threads', 'GET']))
+})
+
 test('login version, device binding and explicit session expiry remain scoped', async (t) => {
   let value = { authenticated: false, loginVersion: 'fixture-version' }
   let status = 200

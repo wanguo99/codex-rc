@@ -1,4 +1,4 @@
-import { computed, ref, type Ref } from 'vue'
+import { computed, ref, shallowReactive, type Ref } from 'vue'
 import type { EnvironmentCatalogResult, CatalogPage } from '../../domain/environment'
 import {
   scopeKey,
@@ -61,9 +61,12 @@ export const loadedState = (page: CatalogPage, id: string) =>
   page.loadedIds.includes(id) ? true : page.loadedComplete ? false : null
 
 /** One catalog projection and recency cache per mounted, verified workspace. */
-export function useSessionCatalog(label: (target: string) => string) {
+export function useSessionCatalog(
+  label: (target: string) => string,
+  cancelReads?: (scope: EnvironmentScope) => void,
+) {
   const catalog = ref<EnvironmentCatalogResult[]>([])
-  const inputTimes = new Map<string, number>()
+  const inputTimes = shallowReactive(new Map<string, number>())
   const refs = computed<SessionRowRef[]>(() =>
     catalog.value.flatMap((result) => {
       if (result.kind !== 'ready') return []
@@ -139,20 +142,36 @@ export function useSessionCatalog(label: (target: string) => string) {
       if (status === 'notLoaded') inputTimes.delete(rowKey(row))
       else if (isKnownTime(lastInputAt)) inputTimes.set(rowKey(row), lastInputAt)
     }
+    pruneTimes((scope) => live.has(scopeKey(scope)))
+  }
+  function pruneTimes(keep: (scope: EnvironmentScope) => boolean) {
     for (const key of inputTimes.keys()) {
       const [target, epoch] = JSON.parse(key) as [string, string, string]
-      if (!live.has(scopeKey({ target, epoch }))) inputTimes.delete(key)
+      if (!keep({ target, epoch })) inputTimes.delete(key)
     }
   }
-  // An account can change before the next catalog projection. Hide terminal
-  // instances for that target immediately even if its epoch survives.
-  function forgetTerminalSlots(target: string) {
-    for (const row of refs.value) if (row.target === target) delete row.thread.terminalSlots
-    if (restoredRow.value?.target === target) delete restoredRow.value.thread.terminalSlots
+  // A binding can change without a new epoch. Retire the source fields too:
+  // a refresh may still commit these rows after the invalidation.
+  function forgetTargetState(target: string) {
+    for (const entry of catalog.value)
+      if (entry.kind === 'ready' && entry.page.target === target) cancelReads?.(entry.page)
+    pruneTimes((scope) => scope.target !== target)
+    function clear(row: SessionRowRef | null) {
+      if (row?.target !== target) return
+      delete row.thread.terminalSlots
+      delete row.thread.lastInputAt
+    }
+    refs.value.forEach(clear)
+    clear(restoredRow.value)
   }
-  function removeRow(scope: SessionRef, forbidden = false) {
-    if (forbidden && restoredRow.value && rowKey(restoredRow.value) === rowKey(scope))
-      restoredRow.value = null
+  function removeRow(scope: SessionRef, retire = false) {
+    // A previously started directory or continuation can still contain
+    // this row, even after the service confirmed its removal.
+    cancelReads?.(scope)
+    if (retire) {
+      inputTimes.delete(rowKey(scope))
+      if (restoredRow.value && rowKey(restoredRow.value) === rowKey(scope)) restoredRow.value = null
+    }
     const key = scopeKey(scope)
     catalog.value = catalog.value.map((entry) => {
       if (entry.kind !== 'ready' || scopeKey(entry.page) !== key) return entry
@@ -162,7 +181,7 @@ export function useSessionCatalog(label: (target: string) => string) {
         page: {
           ...page,
           rows: page.rows.filter((row) => row.id !== scope.threadId),
-          loadedIds: forbidden ? page.loadedIds.filter((id) => id !== scope.threadId) : page.loadedIds,
+          loadedIds: retire ? page.loadedIds.filter((id) => id !== scope.threadId) : page.loadedIds,
         },
       }
     })
@@ -193,7 +212,7 @@ export function useSessionCatalog(label: (target: string) => string) {
   }
   return {
     catalog,
-    forgetTerminalSlots,
+    forgetTargetState,
     resetCatalog,
     removeRow,
     retainTargets,

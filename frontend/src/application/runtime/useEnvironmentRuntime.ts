@@ -23,8 +23,10 @@ export function useEnvironmentRuntime(props: Context, discard: (target: string) 
     discard(target)
   }
   function observeAccount({ target }: EnvironmentScope, account: string | null) {
-    if (accounts.has(target) && accounts.get(target) !== account) discard(target)
+    const changed = accounts.has(target) && accounts.get(target) !== account
+    if (changed) discard(target)
     accounts.set(target, account)
+    return changed
   }
   function targetRevision({ target }: EnvironmentScope) {
     return environments.value.find((item) => item.target === target)?.configRevision

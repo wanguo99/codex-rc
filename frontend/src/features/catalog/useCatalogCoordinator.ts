@@ -1,4 +1,4 @@
-import type { Ref } from 'vue'
+import { reactive, type Ref } from 'vue'
 import { mergeActiveCatalog, type CatalogPage } from '../../domain/environment'
 import {
   scopeKey,
@@ -70,10 +70,17 @@ export function useCatalogCoordinator<P extends PendingRead>(options: Options<P>
     classify,
   } = options
   const { catalog, replaceCatalog, currentRowScope } = projection
+  // A successful continuation replaces its page object. Retire just that
+  // cursor's alert, without clearing another target's failure or login notice.
+  const pageErrors = reactive(new WeakMap<CatalogPage, string>())
   const pagination = useSessionPagination({
     ...options,
     catalog,
     currentRowScope,
+    report(cause, page) {
+      if (classify(cause) === 'expired') options.report(cause, page)
+      else pageErrors.set(page, (cause as Error).message)
+    },
     readCatalogPage: (scope, query, cursor, signal) => source.readCatalogPage(scope, query, cursor, signal),
   })
   const { requestedDepth, completedDepth } = pagination
@@ -84,9 +91,15 @@ export function useCatalogCoordinator<P extends PendingRead>(options: Options<P>
   // A single refresh owns multiple independently authorized targets. Retire
   // only reads which could contain the denied row, including any locator.
   const activeReads = new Map<string, () => void>()
+  const changedAccounts = new Set<string>()
   function cancelDirectory(scope: EnvironmentScope) {
+    changedAccounts.delete(scope.target)
     activeReads.get(scope.target)?.()
     pagination.cancelPage(scope)
+  }
+  function recheckAccount({ target }: EnvironmentScope) {
+    if (activeReads.has(target)) changedAccounts.add(target)
+    else schedule()
   }
   async function readCatalog(
     { allowed, manageable, scopeValid }: Access,
@@ -94,7 +107,7 @@ export function useCatalogCoordinator<P extends PendingRead>(options: Options<P>
     refreshSignal: AbortSignal,
     currentWorkspace: () => boolean,
   ) {
-    let interrupted = false
+    const interrupted = new Set<string>()
     const requested = options.catalogQuery.value
     const completedDepths = new Map<string, number>()
     const pageFailures: string[] = []
@@ -102,7 +115,8 @@ export function useCatalogCoordinator<P extends PendingRead>(options: Options<P>
       const targetCtl = new AbortController()
       const currentRefresh = () => currentWorkspace() && !targetCtl.signal.aborted
       activeReads.set(target, () => {
-        interrupted = true
+        if (targetCtl.signal.aborted) return
+        interrupted.add(target)
         targetCtl.abort()
       })
       const signal = AbortSignal.any([refreshSignal, targetCtl.signal, AbortSignal.timeout(12000)])
@@ -276,13 +290,23 @@ export function useCatalogCoordinator<P extends PendingRead>(options: Options<P>
     }
     try {
       await runCatalogRefresh(allowed, priority, currentWorkspace, readTarget)
+      // Preferences and history may complete in either order. Read the
+      // affected targets once under the new binding, within this refresh.
+      if (changedAccounts.size && currentWorkspace()) {
+        const targets = new Set(changedAccounts)
+        changedAccounts.clear()
+        for (const target of targets) interrupted.delete(target)
+        await runCatalogRefresh(targets, priority, currentWorkspace, readTarget)
+        if (changedAccounts.size) schedule()
+      }
     } finally {
+      changedAccounts.clear()
       activeReads.clear()
     }
     // Keep the denial notice until the scheduled, fresh read confirms access.
-    if (!currentWorkspace() || interrupted) return
+    if (!currentWorkspace() || interrupted.size) return
 
     return { completedDepths, pageFailures }
   }
-  return { ...pagination, readCatalog, cancelDirectory }
+  return { ...pagination, pageErrors, readCatalog, cancelDirectory, recheckAccount }
 }

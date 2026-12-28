@@ -299,7 +299,7 @@ const {
   forgetTerminalTarget,
   forgetUsage: usage.forget,
   invalidateAttachmentReads,
-  cancelProjectUpload,
+  cancelProjectUpload: attachments.clearProjectUpload,
   clearRetry: () => (retryPrompt.value = null),
   clearAppearance,
   clearInteractionPresentation,
@@ -378,7 +378,7 @@ function closeCreate() {
   void nextTick(() => listActions.value?.focusCreate())
 }
 const source = props.adapter
-const projection = useSessionCatalog(label)
+const projection = useSessionCatalog(label, (scope) => cancelCatalogReads(scope))
 const { catalog, refs, currentRowScope, currentRow, inputTime } = projection
 const pending = ref<PendingIndexSnapshot[]>([])
 const access = workspaceAccess(source, {
@@ -619,6 +619,7 @@ const commands = useCommands(
   lifecycleScopeAvailable,
   previewAnswer,
   suspendInput,
+  previews.unknownMessage,
 )
 function suspendInput(scope: SessionRef, denied?: boolean) {
   if (denied) denyLiveTarget(scope.target)
@@ -758,7 +759,12 @@ const {
 } = attachments
 
 function observeInputAccount(scope: EnvironmentScope, account: string | null) {
-  environment.observeAccount(scope, account)
+  if (environment.observeAccount(scope, account)) {
+    // The authorized page may have arrived before the new account binding.
+    // Read it again before using any of its input times for that account.
+    cancelIndexReads(scope.target)
+    recheckAccount(scope)
+  }
   drafts.observeAccount(scope, account)
 }
 async function applySettings(command: SettingsCommand) {
@@ -1402,6 +1408,7 @@ const { readModels, readProfiles, loadInputHistory, inspectDeletion, readTermina
 )
 const {
   pageable,
+  pageErrors,
   paginating,
   loadMore,
   scrollSessionList,
@@ -1411,6 +1418,7 @@ const {
   clearDepths,
   commitDepths,
   cancelDirectory: cancelCatalogReads,
+  recheckAccount,
   readCatalog,
 } = useCatalogCoordinator({
   projection,
@@ -1790,16 +1798,17 @@ onBeforeUnmount(runtime.stop)
             />
           </div>
         </section>
-        <button
-          v-for="page in pageable"
-          :key="scopeKey(page)"
-          class="outline reader-row"
-          :disabled="paginating.has(page.target)"
-          :aria-busy="paginating.has(page.target)"
-          @click="loadMore(page)"
-        >
-          加载更多会话<span> · {{ label(page.target) }}</span>
-        </button>
+        <template v-for="page in pageable" :key="scopeKey(page)">
+          <p v-if="pageErrors.has(page)" class="error" role="alert">{{ pageErrors.get(page) }}</p>
+          <button
+            class="outline reader-row"
+            :disabled="paginating.has(page.target)"
+            :aria-busy="paginating.has(page.target)"
+            @click="loadMore(page)"
+          >
+            加载更多会话<span> · {{ label(page.target) }}</span>
+          </button>
+        </template>
       </div>
     </template>
     <template #chat>

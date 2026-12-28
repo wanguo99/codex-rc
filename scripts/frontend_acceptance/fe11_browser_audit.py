@@ -18,12 +18,19 @@ ARCHIVE = HERE.parents[1] / "docs/progress/frontend-fe11-first.jsonl"
 SIGNATURE = "06a133b1e6cb5e32336d4f1378f5bc62800b5a7f98d2103dfbf7fb78e21e0742"
 SECOND = ARCHIVE.with_name("frontend-fe11-second.jsonl")
 SECOND_SIGNATURE = "4c3a541e5407d66e4734970f9b0977cc860f4af9d87544eb55503db4f5e341a6"
+THIRD = ARCHIVE.with_name("frontend-fe11-third.jsonl")
+SIGNATURES = {
+    ARCHIVE: SIGNATURE,
+    SECOND: SECOND_SIGNATURE,
+    THIRD: "032aa902001b0ae8c495bc5980f2b253f398e3f897c8d83333f9a044104accc2",
+}
 # In the six-suite order below, each digest pins the inputs reconstructed by
 # fe11_browser.recipe at the time of the run. A later observer edit must not
-# change interpretation of either old run. These are inputs, never results.
+# change interpretation of earlier runs. These are inputs, never results.
 INPUTS = {
     "bef2b7d7": "be873d57c2dda1f2fdeb9cf0bd5cec9a6bd8fd4d1e4893636a4b4d0a4e377ba5",
     "34380fa0": "553aa7db60ee8a43455dfd3c7e4d009587f71dd73e3551d11edd89981a850ce1",
+    "fc3d9bd1": "9559c5294a18d087e1b3684bfe302d53f611b28a24533ad5276290f9e10714cc",
 }
 FIELDS = ("snapshot", "adaptations", "cases", "probes", "tools", "tests", "frontend")
 SUITES = ("history", "workspace")
@@ -40,7 +47,7 @@ ADDED = {
 def reference(path=ARCHIVE):
     """The checked-in red run is an observation, never accepted coverage."""
     text = path.read_text()
-    require(checksum(text) == (SECOND_SIGNATURE if path == SECOND else SIGNATURE), "Changed FE11 record")
+    require(checksum(text) == SIGNATURES.get(path, SIGNATURE), "Changed FE11 record")
     records = [json.loads(line) for line in text.splitlines()]
     runs = {}
     for suite in SUITES:
@@ -166,7 +173,7 @@ def fingerprint(meta):
     return checksum(json.dumps(values, sort_keys=True, separators=(",", ":")))
 
 
-def verify_inputs(inputs, frontend, first, current):
+def verify_inputs(inputs, frontend, first, current, third=False):
     actual = []
     for suite in SUITES:
         for engine in ENGINES:
@@ -181,7 +188,7 @@ def verify_inputs(inputs, frontend, first, current):
                 )
             actual.append(fingerprint(meta))
     if not current:
-        revision = "bef2b7d7" if first else "34380fa0"
+        revision = "bef2b7d7" if first else "fc3d9bd1" if third else "34380fa0"
         require(checksum("\n".join(actual)) == INPUTS[revision], f"Changed {revision} inputs")
 
 
@@ -345,6 +352,7 @@ def main():
         action="store_true",
         help="Check frozen bef2b7d7 inputs and results (default inputs are 34380fa0)",
     )
+    which.add_argument("--third", action="store_true", help="Check frozen fc3d9bd1 inputs and results")
     which.add_argument(
         "--current",
         action="store_true",
@@ -354,8 +362,8 @@ def main():
     cli.add_argument("--out", type=Path, help="New directory for the local per-title audit")
     args = cli.parse_args()
     stored = reference()
-    if not (args.labs or args.first or args.current or args.frontend or args.out):
-        for records in (stored, reference(SECOND)):
+    if not (args.labs or args.first or args.third or args.current or args.frontend or args.out):
+        for records in (stored, reference(SECOND), reference(THIRD)):
             for run, _ in records.values():
                 print(run["revision"][:8], run["suite"], run["engine"], run["tap"])
         print("Original failures and skips remain recorded.")
@@ -373,11 +381,20 @@ def main():
     assets = digest(args.frontend / "dist")
     runs = []
     cases = []
-    verify_inputs(inputs, args.frontend, args.first, args.current)
+    verify_inputs(inputs, args.frontend, args.first, args.current, args.third)
+    frozen = None if args.current or args.first else reference(THIRD if args.third else SECOND)
     for key, prior in stored.items():
         lab, meta = inputs[key]
         require((meta["source"], meta["assets"]) == (source, assets), "Mixed sources or assets")
         run, rows = inspect_run(lab, meta, prior, snapshot, args.first)
+        if frozen:
+            saved, exceptions = frozen[key]
+            require({"record": "run", "revision": saved["revision"], **run} == saved, "Changed run")
+            require(
+                [{"record": "exception", **r} for r in rows if r["status"] != "pass"]
+                == list(exceptions.values()),
+                "Changed nonpassing outcomes",
+            )
         print(*key, run["tap"])
         runs.append(run)
         cases.extend(rows)

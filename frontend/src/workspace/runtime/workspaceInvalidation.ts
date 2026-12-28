@@ -19,10 +19,7 @@ type Owners = {
     ReturnType<typeof useEnvironmentRuntime>,
     'clearAccounts' | 'forget' | 'manageableTargets'
   >
-  projection: Pick<
-    ReturnType<typeof useSessionCatalog>,
-    'forgetTerminalSlots' | 'removeRow' | 'replaceCatalog'
-  >
+  projection: Pick<ReturnType<typeof useSessionCatalog>, 'forgetTargetState' | 'removeRow' | 'replaceCatalog'>
   prefs: Pick<ReturnType<typeof useScopedPreferences>, 'prune' | 'pull'>
   drafts: Pick<ReturnType<typeof useSessionDrafts>, 'prune' | 'forget' | 'forgetTarget' | 'clear'>
   retainOutgoing(keep?: (scope: SessionRef) => boolean): void
@@ -88,7 +85,7 @@ export function useWorkspaceInvalidation(resolve: () => Owners) {
     owners.revokePositions({ target })
     owners.forgetTerminalTarget(target)
     owners.forgetUsage(target)
-    owners.projection.forgetTerminalSlots(target)
+    owners.projection.forgetTargetState(target)
     owners.drafts.forgetTarget(target)
     owners.retainOutgoing((scope) => scope.target !== target)
     if (owners.reader.selected.value?.target === target) {
@@ -148,7 +145,7 @@ export function useWorkspaceInvalidation(resolve: () => Owners) {
     owners.reader.forget(scope)
     const selected = owners.reader.selected.value
     if (selected && sessionRefKey(selected) === sessionRefKey(scope)) owners.reader.reset()
-    owners.projection.removeRow(scope)
+    owners.projection.removeRow(scope, action === 'delete')
     if (action === 'delete') {
       owners.drafts.forget(scope)
       forgetPreview(owners, scope)

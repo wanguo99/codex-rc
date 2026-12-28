@@ -10,7 +10,15 @@ export function useAttachments(
   port: ProjectFilePort,
   selected: Readonly<Ref<SessionRef | null>>,
   archived: Readonly<Ref<boolean>>,
-  { canSend, busy: commandBusy }: { canSend: Readonly<Ref<boolean>>; busy: Readonly<Ref<boolean>> },
+  {
+    canSend,
+    busy: commandBusy,
+    checking,
+  }: {
+    canSend: Readonly<Ref<boolean>>
+    busy: Readonly<Ref<boolean>>
+    checking: Readonly<Ref<boolean>>
+  },
   projectUploadReady: Readonly<Ref<boolean>>,
   sameSelection: (scope: SessionRef) => boolean,
   directory: () => string | undefined,
@@ -22,6 +30,7 @@ export function useAttachments(
     () => projectUploadReady.value,
     (...args) => port.uploadProjectFile(...args),
     directory,
+    () => checking.value || commandBusy.value,
   )
 
   const picker = useTemplateRef<HTMLInputElement>('picker')

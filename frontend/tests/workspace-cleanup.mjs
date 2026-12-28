@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createServer } from 'vite'
-import { effectScope } from 'vue'
+import { computed, effectScope } from 'vue'
 
 const server = await createServer({
   configFile: false,
@@ -19,6 +19,7 @@ const { useEnvironmentRuntime } = await server.ssrLoadModule(
   '/src/application/runtime/useEnvironmentRuntime.ts',
 )
 const { useSessionCatalog } = await server.ssrLoadModule('/src/features/catalog/sessionCatalogStore.ts')
+const { scopeKey } = await server.ssrLoadModule('/src/domain/scope.ts')
 const { useSessionDrafts } = await server.ssrLoadModule('/src/features/composer/draftsStore.ts')
 
 const first = { target: 'a', epoch: 'one', threadId: 'shared' }
@@ -365,5 +366,74 @@ for (const action of ['rename', 'archive', 'unarchive', 'delete']) {
     const expected = action === 'rename' ? [] : [['forget', first], ['reset']]
     if (action === 'delete') expected.push(['read', first, 0, true])
     assert.deepEqual(events, expected)
+  })
+}
+
+for (const change of ['account', 'configuration', 'target denial', 'thread denial', 'delete', 'archive']) {
+  test('W09-060 preserve live input times only inside their authorized scope · ' + change, async (t) => {
+    const f = invalidation(t)
+    const { projection, environment } = f
+    const commit = () => projection.rememberInputTimes(new Set([first, other, renewed].map(scopeKey)))
+    const hidden = { ...first, threadId: 'filtered' }
+    const publish = (rows) => {
+      projection.catalog.value = [first, other, renewed].map(({ target, epoch }) => ({
+        kind: 'ready',
+        page: {
+          target,
+          epoch,
+          loadedIds: rows.map(([id]) => id),
+          rows: rows.map(([id, lastInputAt]) => ({ id, status: 'idle', lastInputAt, recencyAt: 10 })),
+        },
+      }))
+      commit()
+    }
+    const clock = (scope) => projection.inputTime(projection.currentRow(scope))
+    // The first clock is remembered, one source is still visible, one is filtered out.
+    publish([
+      ['shared', 90],
+      ['kept', 80],
+      ['filtered', 70],
+    ])
+    publish([['shared'], ['kept', 80]])
+    const observed = computed(() => clock(first))
+    assert.equal(observed.value, 90)
+    if (change === 'account') {
+      environment.observeAccount(first, 'previous')
+      environment.observeAccount(first, 'next')
+    } else if (change === 'configuration') {
+      const targets = [first, other].map(({ target }) => ({
+        target,
+        connection: 'online',
+        manageable: true,
+        configRevision: 1,
+      }))
+      const runtime = useEnvironmentRuntime(
+        {
+          adapter: { listEnvironments: async () => targets },
+          revalidateRecovery: async () => true,
+        },
+        f.discardInputs,
+      )
+      runtime.environments.value = targets.map((item) => ({
+        ...item,
+        configRevision: item.target === first.target ? 0 : 1,
+      }))
+      await runtime.refresh(new AbortController().signal, () => true)
+    } else if (change === 'target denial') f.denyLiveTarget(first.target)
+    else if (change === 'thread denial') f.forgetForbidden(first)
+    else f.applyLifecycleResult(first, change)
+    if (change === 'account' || change === 'configuration') assert.equal(observed.value, 10)
+    // A late refresh commits before the old projection is replaced.
+    commit()
+    publish([['shared'], ['kept'], ['filtered']])
+    const targetLost = ['account', 'configuration', 'target denial'].includes(change)
+    assert.equal(clock(first), change === 'archive' ? 90 : 10)
+    assert.equal(clock(sibling), targetLost ? 10 : 80)
+    assert.equal(clock(hidden), targetLost ? 10 : 70)
+    assert.equal(clock(renewed), targetLost ? 10 : 90)
+    assert.equal(clock(other), 90)
+    publish([['shared', 140]])
+    publish([['shared']])
+    assert.equal(clock(first), 140)
   })
 }

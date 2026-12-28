@@ -99,6 +99,7 @@ export function useCommands(
   authorized?: (scope: SessionRef) => boolean,
   previewAnswer?: (scope: SessionRef, request: Pending, answer: Answer) => SubmissionPreview | undefined,
   unverified?: (scope: SessionRef, denied?: boolean) => void,
+  unknownMessage?: (scope: SessionRef, id: string) => { readonly reviewed?: boolean } | undefined,
 ) {
   const control = ref<CommandControl | null>(null)
   function invalidateControl() {
@@ -189,24 +190,38 @@ export function useCommands(
     return active && !!selected.value && key(selected.value) === key(scope) && !archived.value
   }
   async function checkMessage(scope: SessionRef, id: string) {
+    const selection = selected.value
+    const original = unknownMessage?.(scope, id)
+    const current = () =>
+      selected.value === selection &&
+      same(scope) &&
+      mayRead(scope) &&
+      (!unknownMessage || (!!original && unknownMessage(scope, id) === original)) &&
+      (journal.knows(scope, id) || original?.reviewed)
     const signal = AbortSignal.timeout(15000)
-    if (!same(scope) || !mayRead(scope) || !identityCurrent(signal) || !journal.knows(scope, id)) return
+    if (!current() || !identityCurrent(signal)) return
     try {
       const result = await adapter.readCommand(scope, id, signal)
+      signal.throwIfAborted()
       if (
-        !same(scope) ||
-        !mayRead(scope) ||
+        !current() ||
         !identityCurrent(signal) ||
         result.action !== 'message' ||
         !sameOperationId(id, result.id)
       )
         return
-      reviewKnown(scope, result)
-      const accepted = journal.recordedFor(scope).find((item) => sameOperationId(item.id, id))
-      if (accepted?.action === 'message') updated(accepted, scope)
+      if (journal.knows(scope, id)) {
+        reviewKnown(scope, result)
+        const accepted = journal.recordedFor(scope).find((item) => sameOperationId(item.id, id))
+        if (accepted?.action === 'message') updated(accepted, scope)
+      } else if (result.state === 'confirmed' || result.state === 'rejected') {
+        // A reviewed bubble can outlive the bounded recent list. Only a
+        // final receipt can supersede it. Do not recreate a pending write.
+        updated(result, scope)
+      }
       void refresh()
     } catch (e) {
-      if (same(scope)) error.value = (e as Error).message
+      if (current() && identityCurrent(new AbortController().signal)) error.value = (e as Error).message
     }
   }
   function syncMode(scope: SessionRef, hint: LiveCollaboration) {
