@@ -1,6 +1,28 @@
 # Rust 后端进度与专项验证
 
-[第 62 阶段开发交接](backend-handoff.md)列出当前进度、剩余 22 个子阶段和下一批的复核步骤。
+[第 63 阶段开发交接](backend-handoff.md)列出当前进度、剩余 21 个子阶段和下一批的复核步骤。
+
+<a id="p5-01"></a>
+## 2026-12-28 · P5-01 个人库、通知与终端入口
+
+实现 `ce9f0ca2`。复核 671–690。本批新增或复验 21 条记录。累计复核 690/942，已实现 674 项，部分实现 16 项，未进入批次 252 项，待收尾 268 项。
+
+新增独立偏好配额、新引用核验及序位投影。个人库 4 将两个菜单与外观在一次修订下提交。设备通知设置使用独立加密上下文，原生事件按目标、代次、会话、类别和请求标识去重。部署可显式启用独立 SSH 临时终端，默认关闭。隔离合成 SSH 只返回预设字节，不执行命令。
+
+断网格式、偏好、通知、个人库及范围专项通过。Python 基准 30 项、原版菜单与偏好浏览器 16 项通过。双端验证通知、菜单、偏好目录、终端、作用域和阅读位置。未向任何外部设备发通知，未连接真实终端。仅构造器限制的允许列表用 Rust 单测验证。完整布局、阶段、持久终端、通知投递和跨目标排序尚待后续联验。
+
+```bash
+for test in preference notifications personal catalog::scope; do
+  cargo test --manifest-path rust/Cargo.toml --locked "$test" || exit 1
+done
+PYTHONPATH=backend:tests .venv/bin/python -B -m unittest test_catalog_controls.CatalogControlTests.test_preferences_cas_target_account_and_revocation test_preference_slots test_personal_sync test_notifications test_transport.TransportTests.test_terminal_separate_pty_ownership_and_shutdown
+for test in notifications session_menus preferences terminal scopes reading_position; do
+  PYTHONPATH=backend:tests:scripts .venv/bin/python -B "scripts/test_rust_${test}.py" rust/target/debug/codex-rc --dist frontend/dist || exit 1
+done
+(cd frontend && node --test tests/workspace/session-menu.mjs tests/workspace/session-preferences.mjs)
+```
+
+回退使用 `ef5b9f3b` 和升级前完整快照。仅恢复主库会漏掉个人数据。
 
 <a id="p4-10"></a>
 ## 2026-12-28 · P4-10 手动恢复与 P4 联验
