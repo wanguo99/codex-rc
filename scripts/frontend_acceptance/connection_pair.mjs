@@ -87,7 +87,7 @@ async function run(page, writes, activate) {
   await search.fill('')
   async function details() {
     const status = wait(page, root + '/status')
-    const credentials = wait(page, root + '/credentials')
+    const credentials = completedRead(page, root + '/credentials')
     await activate(button(card, '详情'))
     const result = await (await status).json()
     const saved = await (await credentials).json()
@@ -238,12 +238,13 @@ async function run(page, writes, activate) {
   const request = response.request().postDataJSON()
   const accepted = await response.json()
   await card.locator('.device-state[data-state="online"]').waitFor()
-  const { result: online } = await details()
+  const { result: online, saved: current } = await details()
   check(
     narrow ? 'W06-140' : 'W06-025',
     response.ok() &&
       ['online', 'connecting'].includes(accepted.state) &&
       accepted.targetId === online.targetId &&
+      !!current.savedPassword?.revision &&
       Object.keys(request).join() === 'operationId' &&
       !!request.operationId &&
       online.connectionEpoch &&
@@ -255,3 +256,12 @@ async function run(page, writes, activate) {
   )
 }
 await pair(() => fixture(narrow, run, permit))
+
+// When H079 reports a new connection, the editor can cancel a credential
+// read after its headers arrived. Only the completed response has a body.
+async function completedRead(page, url) {
+  const request = await page.waitForEvent('requestfinished', (r) => r.method() === 'GET' && r.url() === url)
+  const response = await request.response()
+  if (!response?.ok()) throw new Error('Credential read did not succeed')
+  return response
+}
