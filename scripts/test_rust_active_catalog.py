@@ -333,7 +333,9 @@ async def run(root, binary, dist, case, diagnostics, fixture=Directory):
         server = start_rust(root, port, binary) if binary else start_python(root, port, dist)
         with server as (password, cert, _):
             async with login(url, cert.parent, password) as client:
-                await rotate(client, password, secrets.token_urlsafe(24))
+                rotated = secrets.token_urlsafe(24)
+                await rotate(client, password, rotated)
+                host.another_device = lambda: login(url, cert.parent, rotated)
                 target = success(await client.post(ENROLL, json=host.enrollment(False)))
                 host.url, host.client, host.state = url, client, cert.parent
                 host.epoch = target["connectionEpoch"]

@@ -15,6 +15,7 @@ const vite = await createServer({
 })
 test.after(() => vite.close())
 const { ApiV2Adapter } = await vite.ssrLoadModule('/src/adapters/apiV2.ts')
+const { applyLivePatch } = await vite.ssrLoadModule('/src/liveTranscript.ts')
 
 const scope = { target: 'synthetic', threadId: 'shared', epoch: 'generation' }
 function channels(t) {
@@ -78,14 +79,21 @@ function channels(t) {
   }
   function start(deviceId) {
     const events = []
+    let rows = []
     const adapter = new ApiV2Adapter()
-    const feed = adapter.subscribe({ deviceId }, (event) => events.push(event))
+    const feed = adapter.subscribe({ deviceId }, (event) => {
+      events.push(event)
+      if (event.kind !== 'transcript') return
+      const next = applyLivePatch(rows, event)
+      if (next === null) feed.selectTranscript(scope, false, true)
+      else rows = next
+    })
     feeds.push(feed)
     feed.selectTranscript(scope, false)
     const socket = sockets.at(-1)
     assert.equal(socket.device, 'device.' + deviceId)
     socket.open()
-    return { feed, socket, events }
+    return { feed, socket, events, text: () => rows.at(-1)?.items.at(-1)?.text }
   }
   return { start, sockets, window }
 }
@@ -122,4 +130,94 @@ test('capability is local to each connection and is forgotten on a server downgr
   assert.deepEqual(replacement.selections(), [second])
   assert.equal(legacy.socket.selections().length, 2)
   assert.equal(modern.events.filter((e) => e.kind === 'disconnected').length, 1)
+})
+
+function send(page, stream, seq, payload, options = {}) {
+  const reset = typeof payload === 'string'
+  const item = { type: 'agentMessage', id: 'answer', ...(reset ? { text: payload } : payload) }
+  page.socket.receive({
+    type: 'transcript.live',
+    schemaVersion: 2,
+    targetId: scope.target,
+    threadId: scope.threadId,
+    epoch: scope.epoch,
+    subscription: page.socket.selections().at(-1).subscription,
+    reset,
+    streamId: stream.repeat(32),
+    seq,
+    ...(reset ? { resetReason: seq === 1 ? 'initial' : 'window' } : { baseSeq: seq - 1 }),
+    turns: [{ id: 'turn', status: 'inProgress', items: [item] }],
+    ...options,
+  })
+}
+
+function reader(start, id, stream) {
+  const page = start(id)
+  page.socket.versions({ transcriptRecoveryV1: true })
+  send(page, stream, 1, 'A')
+  assert.equal(page.text(), 'A')
+  return page
+}
+
+test('a missed predecessor causes one fresh selection on the affected device only', (t) => {
+  const { start } = channels(t)
+  const left = reader(start, 'left', 'a')
+  const right = reader(start, 'right', 'b')
+  send(left, 'a', 2, { delta: 'B' })
+  send(left, 'a', 2, { delta: 'B' })
+  send(left, 'a', 1, 'stale')
+  send(left, 'a', 2, {}, { baseSeq: 2, turns: [], activity: null })
+  send(left, 'a', 3, { delta: 'C' })
+  assert.equal(left.text(), 'ABC')
+  assert.equal(left.socket.selections().length, 1)
+  send(left, 'a', 5, { delta: 'lost predecessor' })
+  send(left, 'a', 6, { delta: 'old selection' }, { subscription: 1 })
+  send(left, 'a', 4, { delta: 'late' })
+  send(left, 'c', 2, { delta: 'not reset' })
+  send(right, 'b', 2, { delta: 'BCD' })
+  assert.equal(left.text(), 'ABC')
+  assert.equal(right.text(), 'ABCD')
+  assert.equal(right.socket.selections().length, 1)
+  assert.deepEqual(
+    left.socket.selections().map((s) => s.subscription),
+    [1, 2],
+  )
+  send(left, 'c', 1, 'ABCD')
+  for (const field of ['epoch', 'targetId', 'threadId']) {
+    send(left, 'a', 2, { delta: 'unrelated' }, { [field]: 'other' })
+  }
+  send(left, 'c', 2, { delta: 'E' })
+  assert.equal(left.text(), 'ABCDE')
+  assert.equal(left.socket.selections().length, 2)
+  assert.equal(right.text(), 'ABCD')
+})
+
+test('a reset after a lost frame marks a gap even if the server reports overlap', (t) => {
+  const page = reader(channels(t).start, 'reader', 'd')
+  send(page, 'd', 3, 'new')
+  assert.equal(page.events.at(-1).resetReason, 'gap')
+  assert.equal(page.text(), 'new')
+  send(page, 'd', 4, 'other')
+  assert.equal(page.events.at(-1).resetReason, 'window')
+  send(page, 'd', 5, { delta: '!' })
+  assert.equal(page.text(), 'other!')
+  assert.equal(page.socket.selections().length, 1)
+})
+
+test('a new stream, bad base or rejected delta cannot advance the replacement stream', (t) => {
+  const page = reader(channels(t).start, 'reader', 'a')
+  send(page, 'b', 2, { delta: 'changed stream' })
+  assert.equal(page.socket.selections().length, 2)
+  send(page, 'c', 1, 'C')
+  send(page, 'c', 2, { delta: 'wrong base' }, { baseSeq: 0 })
+  assert.equal(page.text(), 'C')
+  assert.equal(page.socket.selections().length, 3)
+  send(page, 'd', 1, 'D')
+  send(page, 'd', 2, { id: 'missing', delta: 'unknown item' })
+  assert.equal(page.text(), 'D')
+  assert.equal(page.socket.selections().length, 4)
+  send(page, 'e', 1, 'E')
+  send(page, 'e', 2, { delta: 'F' })
+  assert.equal(page.text(), 'EF')
+  assert.equal(page.socket.selections().length, 4)
 })

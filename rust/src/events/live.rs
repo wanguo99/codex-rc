@@ -56,24 +56,26 @@ fn chat(item: &Value) -> Option<Value> {
     Some(row)
 }
 
-fn activity_snapshot(turn: &Value) -> Api<Value> {
-    let mut items = Vec::new();
-    for item in turn["items"]
+fn activity_snapshot(turn: &Value, budget: usize) -> Api<Value> {
+    let mut snapshot = json!({"turnId":turn["id"], "items":[]});
+    let selected: Vec<_> = turn["items"]
         .as_array()
         .into_iter()
         .flatten()
         .rev()
         .filter(|item| projection::is_tool(item))
         .take(ACTIVITY_ITEMS)
-    {
+        .collect();
+    let count = selected.len();
+    let mut left = budget.saturating_sub(projection::bytes(&snapshot)? + count);
+    let mut items = Vec::with_capacity(count);
+    for (index, item) in selected.into_iter().enumerate() {
         let mut row = fields(
             item,
             &[
                 "id",
                 "type",
                 "status",
-                "text",
-                "output",
                 "exitCode",
                 "durationMs",
                 "activityActions",
@@ -83,11 +85,26 @@ fn activity_snapshot(turn: &Value) -> Api<Value> {
                 "truncatedOutput",
             ],
         );
-        projection::fit(&mut row, CHAT_BYTES / 40)?;
+        // Fit the newest tool previews into the remaining space. A long
+        // failure notice can consume part of the usual 48 KiB reserve.
+        // Never cut IDs or actions to fit the last preview.
+        let floor = projection::bytes(&row)? + 192;
+        if floor > left {
+            break;
+        }
+        let share = (left / (count - index)).max(floor).min(CHAT_BYTES / 40);
+        for key in ["text", "output"] {
+            if let Some(value) = item.get(key) {
+                row[key] = value.clone();
+            }
+        }
+        projection::fit(&mut row, share)?;
+        left -= projection::bytes(&row)?;
         items.push(row);
     }
     items.reverse();
-    Ok(json!({"turnId":turn["id"], "items":items}))
+    snapshot["items"] = Value::Array(items);
+    Ok(snapshot)
 }
 
 fn turn_metadata(thread: &Thread, native: &Value, active: bool) -> Value {
@@ -119,35 +136,17 @@ fn turn_metadata(thread: &Thread, native: &Value, active: bool) -> Value {
 
 impl Projection {
     pub(super) fn capture(thread: &Thread, activity_enabled: bool) -> Api<Self> {
-        let activity = if activity_enabled {
-            let active = thread
-                .projected_active()
-                .and_then(|id| thread.cached_turn(id));
-            Some(match active.or_else(|| thread.recent_turns().next_back()) {
-                Some(turn) => activity_snapshot(turn)?,
-                None => Value::Null,
-            })
-        } else {
-            None
-        };
-        let collaboration = thread.live_collaboration();
-        // Count actual escaped UTF-8. Leave room for the verified UUIDs,
-        // thread id, subscription and array delimiters even with two errors.
-        let mut left = (MAX_FRAME - 2048)
-            .saturating_sub(projection::bytes(&activity)? + projection::bytes(&collaboration)?);
-        let mut recent = Vec::new();
+        // Text positions must be identical with and without activity. A
+        // change to tool output alone must never slide the text window.
+        let mut left = CHAT_BYTES;
+        let mut remaining = CHAT_ITEMS;
+        let mut headers = 0;
+        let mut turns = Vec::new();
         for native in thread.recent_turns().rev().take(2) {
             let active = thread
                 .projected_active()
                 .is_some_and(|id| native["id"] == id);
-            let row = turn_metadata(thread, native, active);
-            left = left.saturating_sub(projection::bytes(&row)?);
-            recent.push((native, row, active));
-        }
-        let mut remaining = CHAT_ITEMS;
-        left = left.min(CHAT_BYTES);
-        let mut turns = Vec::new();
-        for (native, mut row, active) in recent {
+            let mut row = turn_metadata(thread, native, active);
             let mut items = Vec::new();
             for item in native["items"].as_array().into_iter().flatten().rev() {
                 if remaining == 0 {
@@ -167,12 +166,34 @@ impl Projection {
                 items.push(item);
             }
             if !items.is_empty() || active || row.get("failureMessage").is_some() {
+                if activity_enabled {
+                    headers += projection::bytes(&row)?;
+                }
                 items.reverse();
                 row["items"] = Value::Array(items);
                 turns.push(row);
             }
         }
         turns.reverse();
+        let collaboration = thread.live_collaboration();
+        let activity = if activity_enabled {
+            let active = thread
+                .projected_active()
+                .and_then(|id| thread.cached_turn(id));
+            Some(match active.or_else(|| thread.recent_turns().next_back()) {
+                Some(turn) => {
+                    // Reserve the envelope, separators, scope and stream
+                    // position. Reuse the measured body sizes on every delta.
+                    let budget = (MAX_FRAME - 2048).saturating_sub(
+                        CHAT_BYTES - left + headers + projection::bytes(&collaboration)?,
+                    );
+                    activity_snapshot(turn, budget)?
+                }
+                None => Value::Null,
+            })
+        } else {
+            None
+        };
         Ok(Self {
             turns,
             activity,
@@ -297,6 +318,50 @@ mod tests {
         assert_eq!(items[0]["id"], "last");
         assert_eq!(items[0]["text"], text);
         assert!(projection::bytes(&view.update(None).unwrap()).unwrap() <= MAX_FRAME);
+    }
+
+    #[test]
+    fn activity_pressure_does_not_move_the_chat_window() {
+        let mut t = thread();
+        t.seed(&json!({"id":"old","status":"failed","items":[],
+            "error":{"message":"🧩".repeat(4096)}}))
+            .unwrap();
+        let mut messages: Vec<_> = (0..7)
+            .map(|i| {
+                json!({
+                    "type":"agentMessage","id":format!("m{i}"),"text":"x".repeat(30_000)
+                })
+            })
+            .collect();
+        let commands = |output: &str| {
+            (0..8)
+                .map(|i| {
+                    json!({
+                        "type":"commandExecution","id":format!("job{i}"),
+                        "command":"fixture","aggregatedOutput":output
+                    })
+                })
+                .collect::<Vec<_>>()
+        };
+        messages.extend(commands(""));
+        t.seed(&json!({"id":"now","status":"inProgress","items":messages}))
+            .unwrap();
+        let before = Projection::capture(&t, true).unwrap();
+        assert_eq!(before.turns[1]["items"].as_array().unwrap().len(), 7);
+        t.seed(&json!({"id":"now","status":"inProgress","items":commands(&"字".repeat(6000))}))
+            .unwrap();
+        let after = Projection::capture(&t, true).unwrap();
+        let frame = after.update(Some(&before)).unwrap();
+        assert_eq!(frame["reset"], false);
+        assert_eq!(frame["turns"], json!([]));
+        let tools = frame["activity"]["items"].as_array().unwrap();
+        assert_eq!(tools.len(), 8);
+        assert!(
+            tools.iter().all(|item| item["truncatedOutput"] == true
+                && !item["output"].as_str().unwrap().is_empty())
+        );
+        assert!(projection::bytes(&after.update(None).unwrap()).unwrap() <= MAX_FRAME - 1024);
+        assert_eq!(after.turns, Projection::capture(&t, false).unwrap().turns);
     }
 
     #[test]

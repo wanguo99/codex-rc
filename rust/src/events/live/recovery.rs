@@ -74,6 +74,54 @@ mod tests {
     use super::*;
 
     #[test]
+    fn disjoint_turn_and_item_pairs_alone_prove_a_gap() {
+        let row = |turn: &str, item: &str| json!({"id":turn,"items":[{"id":item}]});
+        let old = Projection {
+            turns: vec![row("first", "shared"), row("second", "last")],
+            ..Default::default()
+        };
+        let cause = |after: &[Value]| reason(4, Some(&old), after);
+        assert_eq!(cause(&[row("other", "shared")]), "gap");
+        assert_eq!(cause(&[row("first", "last")]), "gap");
+        assert_eq!(
+            cause(&[row("second", "last"), row("later", "new")]),
+            "window"
+        );
+        assert_eq!(cause(&[]), "window");
+        assert_eq!(cause(&[json!({"id":"empty","items":[]})]), "window");
+        assert_eq!(
+            reason(1, Some(&Projection::default()), &old.turns),
+            "window"
+        );
+        assert_eq!(reason(1, None, &old.turns), "reattach");
+    }
+
+    #[test]
+    fn only_sent_text_and_resets_advance_the_position() {
+        let previous = Projection::default();
+        let mut reset = json!({"reset":true,"turns":[]});
+        let stream = Recovery::new().stamp(None, &mut reset).unwrap();
+        let mut metadata = json!({"reset":false,"turns":[],"activity":null});
+        assert_eq!(
+            stream.stamp(Some(&previous), &mut metadata).unwrap(),
+            stream
+        );
+        assert_eq!(metadata["baseSeq"], 1);
+        assert_eq!(metadata["seq"], 1);
+        let mut patch = json!({"reset":false,"turns":[{"id":"t","items":[]}]});
+        let proposed = stream.stamp(Some(&previous), &mut patch).unwrap();
+        assert_eq!(patch["seq"], 2);
+        assert_eq!(patch["baseSeq"], 1);
+        // Proposing an update without sending it cannot create a hole.
+        let mut retry = json!({"reset":true,"turns":[]});
+        assert_eq!(stream.stamp(None, &mut retry).unwrap(), proposed);
+        assert_eq!(retry["resetReason"], "reattach");
+        assert_eq!(retry["seq"], 2);
+        assert_eq!(retry["streamId"], metadata["streamId"]);
+        assert!(retry.get("baseSeq").is_none());
+    }
+
+    #[test]
     fn first_reset_always_has_a_private_safe_position() {
         let stream = Recovery::new();
         let mut frame = json!({"reset":true,"turns":[]});
