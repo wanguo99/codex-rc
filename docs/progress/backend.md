@@ -1,6 +1,25 @@
 # Rust 后端进度与专项验证
 
-[第 59 阶段开发交接](backend-handoff.md)列出当前进度、剩余 25 个子阶段和下一批的复核步骤。
+[第 60 阶段开发交接](backend-handoff.md)列出当前进度、剩余 24 个子阶段和下一批的复核步骤。
+
+<a id="p4-08"></a>
+## 2026-12-28 · P4-08 指定会话退订
+
+实现 `c1b78977`。复核 665–666。本批新增或复验 7 条记录。累计复核 666/942，已实现 647 项，部分实现 19 项，未进入批次 276 项，待收尾 295 项。
+
+[指定会话退订](../../rust/src/operations/plan_release.rs)通过现有操作日志，与配置写入互斥，派发前重新检查账号、目录、目标、队列、配置、消息预约和事件变化。只退订当前连接上的一个会话。结果未知时只查原操作，不重复执行。回执不表示原生已卸载。
+
+首轮并发验证在构建完成前使用旧二进制，H100 返回 422 NOT_IMPLEMENTED。新候选去除该占位后，7 种回包分别在独立 Python 与 Rust 临时环境通过，含三种成功、两个明确错误、其他错误及无效状态。另通过配置和预检两组双后端、4 项互斥单测、6 项原版浏览器专项、脚本 Ruff 与断网格式编译检查。
+
+```bash
+cargo test --manifest-path rust/Cargo.toml --locked admission::plan
+for test in plan_release release_check plan_tool; do
+  PYTHONPATH=backend:tests:scripts .venv/bin/python -B "scripts/test_rust_${test}.py" rust/target/debug/codex-rc --dist frontend/dist || exit 1
+done
+(cd frontend && node --test --test-name-pattern="Plan release: (a right swipe|reopen|explicit|no confirmation|invalidating)" tests/workspace/plan-mode.mjs)
+```
+
+补验 5 项。当前暂停期间限制接入，等待到期、目录暂缺或新活动后的重新接入仍待下一批。回退使用 `e0cc984a` 及运行前状态快照，切换前核对在途和未知回执。
 
 <a id="p4-07"></a>
 ## 2026-12-28 · P4-07 按方案启动与暂停订阅
