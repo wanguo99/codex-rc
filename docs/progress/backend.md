@@ -1,5 +1,35 @@
 # Rust 后端进度与专项验证
 
+<a id="p2-04"></a>
+## 2026-12-28 · P2-04 目录刷新与历史首屏
+
+`74dbfe2` 对应 317–350。本批 33 项已实现，F09-055 部分实现。累计复核 350 项，326 项已实现、24 项部分实现，942 项尚余 616 项。回退点 `16dfe9a`，沿用 P2-03 的 Rust 私有状态格式和配套快照。本次按最新指示在 P2-10 完成联验后停止。
+
+- H052、H070 和 H078 联验扫描、手动刷新与独立待办索引。实测五档退避为 1、2、5、10、20 秒，六次失败后诊断不再报告下一次重试，手动成功后恢复工作台发现。逐条扫描原先按 UUID 排序，可能让晚读结果覆盖同时到达的新名称。改为按原生顺序去重，固定最后一行 ID 更小的回归用例，验证关闭不复活、新名称保留、换账号不再接入以及手动与自动扫描串行。
+- 接入期间按尝试分配缓冲，审批和解决事件先更新，普通通知最多 1024 条或 2 MiB。调试构建嵌套读取曾发生栈溢出，已将最新轮读取任务移至堆上，重跑缺页、拒绝、关闭、5 秒冷却和明确恢复。未接入前 Rust 不签发输入版本，发送保持禁用。原版自动接入中可能显示可发送。隔离中的待办只显示“会话待核验”和数量，旧题、标题和键均不可见。30 秒后提示消失。子代理映射和等待卸载清理仍需后续联验。
+- H080、H111 的普通目录只核对当前页交集，实测 16 页各 100 条仍不完整、错 ID、冷置顶拒绝及 3 秒超时、按目标汇总及回包前撤权。原版 Chromium 实测双游标分别耗尽、概览本地时间。归档页不读取已加载列表。目录游标按 F09-014 继续校验设备，同一用户另一合法设备收到 409，Python 允许续页。单会话正文与活动游标按 F16-003 允许同一用户重新验证设备后续读。4096 字符目录与 3900 字符轮次游标两端通过。超长密文仅保留于连接内，至多 64 个共 1 MiB，超额旧引用失效。
+- H108 最近一轮起读，向前最多两轮。聊天和 H109 工具活动分开，按原生 JSON 字节调节每批 1–16 个条目，2 MiB 用尽时保留位置。H090、H095、H102、H103 实测归档、时钟、搜索、跨设备读取及版本冲突。显式采用已有锁定的 ICU NFC 实现，无新增包。选定中英、组合字符和大小写样例通过，未证明所有 Unicode 规则等价。
+- 工作台实测同代次补读、最后订阅失效、选择切换及无快照时的可见页面轮询。升级信号在页面内合成。原版前端 137 项和新增 6 项模拟工作台及阅读测试通过，包括两设备并发手动扫描、部分失败和归档只刷新。仅改变迁移分支夹具，H111 不再期待占位，原生双客户端额外检查空闲历史显式恢复后才打开只读通道，全程不自动开始新轮次。
+- Linux x64 格式、Clippy、212 个 Rust 单测与构建、Ruff、20 个迁移工具测试、原版 Python 129 项、三项身份检查通过。断网原生双客户端 19 个 HTTP 操作通过。配对结果仅 H016 和 H114 有已登记差异。`--list-stubs` 返回 30 个整操作占位和 5 个部分实现，另列两项 WSS 边界。Windows x64 和 Zig 辅助 Apple Silicon 主程序及测试交叉构建通过，两种原生宿主和官方 Apple SDK 仍缺实测。下一批 P2-05 核查快照合并、历史续读和恢复。
+
+复现沿用 P1-03 的私有目录、`runner`、`RC` 和 `DIST`。
+
+```bash
+export PYTHONPATH=backend:tests
+.venv/bin/python -B -m unittest test_catalog_authorization test_catalog_queries test_commercial_runtime_events test_commercial_runtime_scan test_history_loading test_personal_sync test_session_history test_sessions
+for t in history_pages search_bounds reading_position workspace_selection attachment_order catalog_pages serial_messages catalog_allowlist catalog_admission workspace_frames workspace_events device_switch control diagnostics shared_reads history_channel intent final_guard limits admission installed storage_faults online read_samples late receipt_races notice shutdown account_transition bindings connection_retire connection_status; do
+    "${runner[@]}" .venv/bin/python -B "scripts/test_rust_${t}.py" "$RC" --dist "$DIST" || exit 1
+done
+"${runner[@]}" .venv/bin/python -B scripts/test_rust_active_catalog.py "$RC" --dist "$DIST" --diagnostics
+"${runner[@]}" .venv/bin/python -B scripts/test_rust_scan_supervision.py "$RC" --dist "$DIST" --diagnostics
+"${runner[@]}" .venv/bin/python -B scripts/test_rust_workspace_presence.py "$RC" --dist "$DIST" --case visibility --case mutes --case browser
+"${runner[@]}" .venv/bin/python -B scripts/test_rust_startup.py "$RC"
+(cd frontend && node --test --test-concurrency=3 tests/{reading-positions,session-list-store}.mjs tests/workspace/{accessible-controls,catalog-availability,catalog-paging,catalog-refresh,catalog-search,personal-sync,target-changes,reading}.mjs)
+node --test --test-concurrency=3 scripts/rust_{history_search_browser,reading_reopen,scan_browser}.mjs
+bash scripts/test-rust-native-clients.sh "$RC"
+"${runner[@]}" .venv/bin/python -B scripts/rust_diff.py "$RC" --dist "$DIST"
+```
+
 <a id="p2-03"></a>
 ## 2026-12-28 · P2-03 活跃优先与阅读起点
 
@@ -31,7 +61,7 @@ bash scripts/test-rust-native-clients.sh "$RC"
 "${runner[@]}" .venv/bin/python -B scripts/rust_diff.py "$RC" --dist "$DIST"
 ```
 
-以下为已登记差异的单独复现，当前 Rust 会在各自的首个缺失字段或归档操作处失败。
+以下是 P2-03 候选的已登记差异，菜单字段和归档操作在该版本仍会失败。
 
 ```bash
 "${runner[@]}" .venv/bin/python -B scripts/test_rust_workspace_presence.py "$RC" --dist "$DIST" --case layouts
