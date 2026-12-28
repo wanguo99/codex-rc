@@ -158,3 +158,10 @@ bash scripts/test-rust-native.sh "$RUST_BINARY"
 - [目录和搜索过期](../../scripts/frontend_acceptance/catalog_expiration_pair.mjs)、[筛选排序](../../scripts/frontend_acceptance/catalog_slots_pair.mjs)、[排序回执](../../scripts/frontend_acceptance/catalog_receipts_pair.mjs)和[勿扰修订](../../scripts/frontend_acceptance/catalog_mutes_pair.mjs)双端各 24 场，Python 189 条检查涉及 22 个 W，Rust 108 条涉及 9 个。W08-111 至 113、W09-039 分别对 H045、H052、H080、H090 核对临时登录缺失、401、H027 复查和没有重发。W09-201 只计 Chromium 触摸长按，另两核窄屏鼠标单列。
 - W09-226 至 238 先确认 Python 的 H114 返回成功，再仅修改交付给前端的回执副本，检查实际 H073 与原响应一致且只有一次写入。Rust 原请求已拒绝，不制造成功。另在回执交付前撤销一个合成目标，回读只查存续目标。W09-093 的 Python 两设备经历三次 H016，延迟中间的读取，第三次修订后以最新读取为准。Rust 拒绝完整偏好，另一端重开无新值。
 - [侧栏和主题](../../scripts/frontend_acceptance/rail_theme_pair.mjs)、[菜单键盘](../../scripts/frontend_acceptance/menu_keys_pair.mjs)和[设置事件](../../scripts/frontend_acceptance/event_settings_pair.mjs)双端各 9 场。Python 123 条检查涉及 33 个 W，Rust 102 条涉及 26 个。包含失败保护和占位路径。
+
+### 消息和待交互请求
+
+`c8adad8b` 首批共 44 个入口。Python 672 场、6,832 条检查涉及 908 个 W，Rust 672 场、6,100 条检查涉及 767 个 W。覆盖输入与草稿、发送前核验、回显归并、操作历史、人工审批、结构化回答、待处理状态和焦点。范围含正常响应、受控故障与后端未开放的边界。独立的同号回执问题见上节。
+
+- [访问拒绝](../../scripts/frontend_acceptance/interaction_access_pair.mjs)双端各 36 场。每端 18 场直接核对 W18-712，另 18 场按 W18-651 至 653 核对浮窗路径。401 来自移除临时登录之后的真实 H091，H027 复查匿名。403 和 404 来自真实读取后的受控交付。阻塞随后的目录刷新，检查旧正文、输入和旧题已撤下，保留可访问提示，没有发送回答。其他目标隔离另由工作台专项核对。
+- [草稿](../../scripts/frontend_acceptance/interaction_drafts_pair.mjs)、[修订](../../scripts/frontend_acceptance/interaction_revision_pair.mjs)、[发送回显](../../scripts/frontend_acceptance/delivery_echo_pair.mjs)分别记录原编号、任务作用域与交付次序，不将面板切换、红点仍在或按钮可用单独计作成功答复。
