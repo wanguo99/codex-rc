@@ -1,6 +1,23 @@
 # Rust 后端进度与专项验证
 
-[第 56 阶段开发交接](backend-handoff.md)列出当前进度、剩余 28 个子阶段和下一批的复核步骤。
+[第 57 阶段开发交接](backend-handoff.md)列出当前进度、剩余 27 个子阶段和下一批的复核步骤。
+
+<a id="p4-05"></a>
+## 2026-12-28 · P4-05 目标生命周期与模式切换
+
+实现 `4ae79890`。复核 637–648。本批新增或复验 20 条记录。累计复核 648/942，已实现 625 项，部分实现 23 项，未进入批次 294 项，待收尾 317 项。
+
+[启动](../../rust/src/operations/launch.rs)仅在明确请求首次创建并确认目标后生效。释放原目标操作后观察两秒，已出现原生轮次则不补发。否则用独立编号通过普通消息路径重新检查目标、附件、账号、输入版本、队列和末轮，重复查询不再次发送。[空闲重拟](../../rust/src/operations/idle.rs)监控活动、设置及队列事件，文件读写后重复核验。[预检](../../rust/src/catalog/plan_release.rs)按设备和目标签发确认版本，不主动退订。
+
+Linux x64 断网容器通过 rustfmt 和 Rust 目标、计划专项各 5 项。Python 目标、重拟、预检、协作与计划流程共 87 项通过。原版工作台相同范围沿用 P4-04 的 111 项浏览器结果。下列双端专项通过，启动脚本分别测试正常发送、原生先启后停、输入排队、队列游标、末轮变化、目标回包未知和消息回包未知。
+
+```bash
+for test in goal_start goal_replace first_mode release_check collaboration goal_files goal_usage task_progress adoption plan_tool plan_review; do
+  PYTHONPATH=backend:tests:scripts .venv/bin/python -B "scripts/test_rust_${test}.py" rust/target/debug/codex-rc --dist frontend/dist || exit 1
+done
+```
+
+复验 8 项前批差距。按方案切换后启动仍待联测，H100 实际退订待接入。交接统计纳入两条无原始序号的 P5 扩展项，修正前一批分项少计两条，合计不变。回退以 `313e8d59` 和配套运行前快照为准，库版本未变化。
 
 <a id="p4-04"></a>
 ## 2026-12-28 · P4-04 目标编辑与状态竞争
