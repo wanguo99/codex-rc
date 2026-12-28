@@ -357,6 +357,38 @@ mod tests {
         assert!(pool.enter("full", "op", None, now).is_ok());
     }
     #[test]
+    fn overlapping_limits_wait_for_the_later_deadline_and_release_one_slot_at_a_time() {
+        let pool = Admission::default();
+        let start = Instant::now();
+        let attempt = |owner, host, millis| {
+            let now = start + Duration::from_millis(millis);
+            pool.enter("new", "op", enrolling(owner, host, 1), now)
+                .map(drop)
+        };
+        for i in 0..4 {
+            attempt(0, 0, i * 1000).unwrap();
+        }
+        for i in 0..12 {
+            attempt(1 + i / 4, 1, (100 + i as u64) * 1000).unwrap();
+        }
+        assert_eq!(
+            attempt(0, 1, 299_500),
+            Err(vault::verification_limit("此 SSH 主机的", 101))
+        );
+        attempt(0, 0, 300_000).unwrap();
+        assert_eq!(
+            attempt(0, 0, 300_000),
+            Err(vault::verification_limit("当前账号的新增连接", 1))
+        );
+        attempt(4, 1, 400_000).unwrap();
+        assert_eq!(
+            attempt(4, 1, 400_000),
+            Err(vault::verification_limit("此 SSH 主机的", 1))
+        );
+        attempt(4, 1, 401_000).unwrap();
+    }
+
+    #[test]
     fn enrollment_reservations_release_but_failed_attempts_consume_their_window() {
         let pool = Admission::default();
         let now = Instant::now();

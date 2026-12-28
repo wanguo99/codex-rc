@@ -17,7 +17,7 @@ mod dedicated;
 mod key_inputs;
 #[cfg(test)]
 mod test_support;
-pub(crate) use dedicated::{credentials, generate};
+pub(crate) use dedicated::{credentials, generate, prepare_rotation};
 pub(crate) use key_inputs::{KeyInputs, enrollment_error};
 
 const WINDOW: usize = 300;
@@ -26,6 +26,18 @@ pub(crate) const CANNOT_LOAD: Fault = Fault(
     "HTTP_409",
     "已保存 SSH 密码不可用或已变化，请重新输入。",
 );
+const UNUSABLE: Fault = Fault(
+    StatusCode::CONFLICT,
+    "SAVED_SSH_CREDENTIALS_UNAVAILABLE",
+    "保存的 SSH 凭据不可用，请在详情中检查。",
+);
+pub(crate) fn restore_error(error: Fault) -> Fault {
+    if matches!(error, CANNOT_LOAD | dedicated::CHANGED) {
+        UNUSABLE
+    } else {
+        error
+    }
+}
 const CANNOT_SAVE: Fault = Fault(
     StatusCode::SERVICE_UNAVAILABLE,
     "HTTP_503",
@@ -185,6 +197,41 @@ pub struct Proof {
 }
 
 impl Input {
+    pub(crate) fn saved(t: &Target, operation_id: uuid::Uuid) -> Api<Self> {
+        match t.saved_revision() {
+            Some(targets::SavedRevision::Password(version)) => Ok(Self::SavedPassword {
+                operation_id,
+                revision: version.parse().map_err(|_| UNUSABLE)?,
+            }),
+            Some(targets::SavedRevision::Dedicated(version)) => Ok(Self::Dedicated {
+                operation_id,
+                revision: u64::try_from(version)
+                    .ok()
+                    .and_then(std::num::NonZeroU64::new)
+                    .ok_or(UNUSABLE)?,
+            }),
+            None => Err(Fault(
+                StatusCode::CONFLICT,
+                "SAVED_SSH_CREDENTIALS_UNAVAILABLE",
+                "请在详情中验证并保存此连接的 SSH 凭据。",
+            )),
+        }
+    }
+
+    /// Automatic callers must still hold the credential selected for the
+    /// verified grant. Never retry a failed load with another method.
+    pub(crate) async fn restore(app: &App, user: &User, t: &Target) -> Api<Proof> {
+        if !t
+            .saved_revision()
+            .is_some_and(|version| version.matches(&t.recovery))
+        {
+            return Err(STALE);
+        }
+        Self::saved(t, uuid::Uuid::new_v4())?
+            .resolve(app, user, t)
+            .await
+    }
+
     pub fn operation_id(&self) -> uuid::Uuid {
         match self {
             Self::Password { operation_id, .. }

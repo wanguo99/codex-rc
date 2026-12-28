@@ -6,7 +6,7 @@ const EXPIRED: Fault = Fault(
     "HTTP_409",
     "SSH 主机确认已失效，请重新验证。",
 );
-const CHANGED: Fault = Fault(
+pub(super) const CHANGED: Fault = Fault(
     StatusCode::CONFLICT,
     "HTTP_409",
     "SSH 主机指纹已变化，请核对设备上的指纹。",
@@ -16,7 +16,7 @@ const CONFIGURED: Fault = Fault(
     "HTTP_403",
     "该地址已有独立的 SSH 主机信任配置，请核对配置。",
 );
-const FAILED: Fault = Fault(
+pub(super) const FAILED: Fault = Fault(
     StatusCode::SERVICE_UNAVAILABLE,
     "HTTP_503",
     "无法保存 SSH 主机指纹，请联系部署者。",
@@ -118,15 +118,7 @@ impl Trust {
                 Err(CHANGED)
             };
         }
-        let bytes = serde_json::to_vec(&pin).map_err(|_| INTERNAL)?;
-        if platform::write_new(&learned_path(cfg, addr), &bytes).is_err() {
-            // A concurrent owner may already have confirmed this same key.
-            return match existing(cfg, addr) {
-                Ok(Some(existing)) if existing == pin => Ok(pin),
-                Ok(Some(_)) => Err(CHANGED),
-                _ => Err(FAILED),
-            };
-        }
+        cfg.learned.publish(&cfg.dir, addr, &pin, linux_only)?;
         Ok(pin)
     }
 }

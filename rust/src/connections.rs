@@ -766,19 +766,25 @@ async fn publish(app: &App, user: &User, attempt: attempts::Pending) -> Api<Arc<
     if mode == Mode::Enroll {
         vault::audit(&mut tx, user, &t.id, "target.self_enroll").await?;
     }
-    if verified.is_some() || l.key_revision.is_some() || t.recovery.revision > 0 {
+    // Keep the signed key on the live link for revocation checks. A
+    // previously verified, still eligible password has priority for future
+    // recovery even if the owner just tested the dedicated key explicitly.
+    let verified = match (l.key_revision, t.saved_revision()) {
+        (Some(_), Some(targets::SavedRevision::Password(version))) => Some(version.to_owned()),
+        _ => verified,
+    };
+    let saved_key = l.key_revision.filter(|_| verified.is_none());
+    if verified.is_some() || saved_key.is_some() || t.recovery.revision > 0 {
         // A new credential version invalidates an extended grant. Continuing
         // the same recovery round keeps the sole daemon-start claim.
-        // Record only the credential actually authenticated. Merely generating
-        // a dedicated key must never establish a durable restoration grant.
-        let digest = (verified.is_some() || l.key_revision.is_some())
+        let digest = (verified.is_some() || saved_key.is_some())
             .then(|| l.account.recovery_digest(&t.binding.id));
         let retain = matches!(
             proof.storage,
             vault::Storage::Saved | vault::Storage::Dedicated(_)
         ) && t.recovery.policy == "enabled"
             && t.recovery.password == verified
-            && t.recovery.key_revision == l.key_revision
+            && t.recovery.key_revision == saved_key
             && digest == t.recovery.digest;
         let policy = match t.recovery.policy.as_str() {
             "enabled" if !retain => "disabled",
@@ -788,7 +794,7 @@ async fn publish(app: &App, user: &User, attempt: attempts::Pending) -> Api<Arc<
             + i64::from(
                 t.recovery.revision == 0
                     || verified != t.recovery.password
-                    || l.key_revision != t.recovery.key_revision
+                    || saved_key != t.recovery.key_revision
                     || policy != t.recovery.policy,
             );
         sqlx::query("INSERT INTO target_recovery(workspace_id,user_id,target_id,policy,revision,
@@ -798,7 +804,7 @@ async fn publish(app: &App, user: &User, attempt: attempts::Pending) -> Api<Arc<
             key_revision=excluded.key_revision,operation_id=excluded.operation_id,step=excluded.step,start_claimed=excluded.start_claimed,
             generation=NULL,next_at=NULL")
             .bind(&t.workspace).bind(&user.id).bind(&t.id).bind(policy).bind(revision)
-            .bind(digest).bind(verified).bind(l.key_revision).bind(&proof.op)
+            .bind(digest).bind(verified).bind(saved_key).bind(&proof.op)
             .bind(step as i64).bind(retain && t.recovery.claimed).execute(&mut *tx).await?;
     }
     l.target = targets::lookup(&mut tx, user, &t.id).await?;
@@ -1050,6 +1056,7 @@ async fn recover(
             || t.recovery.revision != original.recovery.revision
             || t.recovery.policy != original.recovery.policy
             || t.recovery.password != original.recovery.password
+            || t.recovery.key_revision != original.recovery.key_revision
             || t.recovery.digest != original.recovery.digest
             || t.recovery.operation != original.recovery.operation
             || t.operation != latest
@@ -1071,9 +1078,11 @@ async fn recover(
         };
         if extended {
             let result=sqlx::query("UPDATE target_recovery SET generation=?,step=?,next_at=?
-                WHERE user_id=? AND workspace_id=? AND target_id=? AND revision=? AND policy='enabled' AND operation_id=? AND password_revision=?")
+                WHERE user_id=? AND workspace_id=? AND target_id=? AND revision=? AND policy='enabled'
+                AND operation_id=? AND password_revision IS ? AND key_revision IS ?")
                 .bind(&generation).bind(step as i64).bind(now()+delay).bind(&user.id).bind(&t.workspace).bind(&t.id)
-                .bind(t.recovery.revision).bind(&t.recovery.operation).bind(&t.password).execute(&app.store.db).await?;
+                .bind(t.recovery.revision).bind(&t.recovery.operation)
+                .bind(&t.recovery.password).bind(t.recovery.key_revision).execute(&app.store.db).await?;
             if result.rows_affected() != 1 {
                 return Err(STALE);
             }
@@ -1096,6 +1105,7 @@ async fn recover(
             || t.updated != current.updated
             || t.recovery.revision != current.recovery.revision
             || t.recovery.password != current.recovery.password
+            || t.recovery.key_revision != current.recovery.key_revision
             || t.recovery.operation != current.recovery.operation
             || t.recovery.digest != current.recovery.digest
             || t.recovery.policy != current.recovery.policy
@@ -1104,12 +1114,9 @@ async fn recover(
         {
             return Ok(());
         }
-        let op = format!("recovery-{}", id());
-        let proof = Proof {
-            op: op.clone(),
-            credential: vault::load(&app, &user, &current).await?,
-            storage: vault::Storage::Saved,
-        };
+        let mut proof = Input::restore(&app, &user, &current).await?;
+        proof.op.insert_str(0, "recovery-");
+        let op = proof.op.clone();
         step += 1;
         device.clone_from(&user.device);
         match connect(&app, &user, current.clone(), proof, Mode::Retry, step).await {
@@ -1167,13 +1174,8 @@ pub fn restore(app: App, user: User) {
             let Ok(_lease) = app.hub.lease(&t.id) else {
                 continue;
             };
-            let Ok(credential) = vault::load(&app, &user, &t).await else {
+            let Ok(proof) = Input::restore(&app, &user, &t).await else {
                 continue;
-            };
-            let proof = Proof {
-                op: id(),
-                credential,
-                storage: vault::Storage::Saved,
             };
             if let Err(e) = connect(&app, &user, t.clone(), proof, Mode::Login, 0).await {
                 if transient(e) || e.0 == StatusCode::TOO_MANY_REQUESTS {
@@ -1331,37 +1333,10 @@ async fn reconnect(
     {
         return Ok((StatusCode::ACCEPTED, Json(app.hub.show(&t)?)));
     }
-    let unavailable = Fault(
-        StatusCode::CONFLICT,
-        "SAVED_SSH_CREDENTIALS_UNAVAILABLE",
-        "保存的 SSH 凭据不可用，请在详情中检查。",
-    );
-    let revision = t
-        .password
-        .ok_or(Fault(
-            StatusCode::CONFLICT,
-            "SAVED_SSH_CREDENTIALS_UNAVAILABLE",
-            "请在详情中验证并保存此连接的 SSH 凭据。",
-        ))?
-        .parse()
-        .map_err(|_| unavailable)?;
-    begin(
-        State(app),
-        user,
-        Path(target),
-        Json(Input::SavedPassword {
-            operation_id: form.operation_id,
-            revision,
-        }),
-    )
-    .await
-    .map_err(|error| {
-        if error == vault::CANNOT_LOAD {
-            unavailable
-        } else {
-            error
-        }
-    })
+    let input = Input::saved(&t, form.operation_id)?;
+    begin_target(app, user, t, input)
+        .await
+        .map_err(vault::restore_error)
 }
 
 async fn begin(
@@ -1371,7 +1346,27 @@ async fn begin(
     Json(form): Json<Input>,
 ) -> Api<(StatusCode, Json<Value>)> {
     let t = targets::get(&app, &user, &target).await?;
-    t.binding.check(&app.cfg, &user.id).map_err(|_| {
+    begin_target(app, user, t, form).await
+}
+
+async fn begin_target(
+    app: App,
+    user: User,
+    t: Target,
+    form: Input,
+) -> Api<(StatusCode, Json<Value>)> {
+    let target = t.id.clone();
+    t.binding.check(&app.cfg, &user.id).map_err(|error| {
+        if t.binding.pin.os == Os::Windows {
+            return Fault(
+                StatusCode::CONFLICT,
+                "HTTP_409",
+                "此 Windows 环境不在可信 SSH 范围内，或当前部署启用了独立 Socket 归属策略。",
+            );
+        }
+        if error == trust::WINDOWS_CONFLICT {
+            return error;
+        }
         Fault(
             StatusCode::CONFLICT,
             "HTTP_409",
@@ -1528,19 +1523,19 @@ async fn policy(
         return Err(STALE);
     }
     if enabled
-        && (!t.verified_password()
+        && (!t.verified_credentials()
             || l.as_ref().is_none_or(|l| {
                 t.recovery.digest.as_ref() != Some(&l.account.recovery_digest(&t.binding.id))
             }))
     {
         return Err(DENIED);
     }
-    sqlx::query("INSERT INTO target_recovery(workspace_id,user_id,target_id,policy,revision,binding_digest,password_revision,operation_id)
-        VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(workspace_id,user_id,target_id) DO UPDATE SET policy=excluded.policy,revision=excluded.revision,
-        binding_digest=excluded.binding_digest,password_revision=excluded.password_revision,operation_id=excluded.operation_id,
+    sqlx::query("INSERT INTO target_recovery(workspace_id,user_id,target_id,policy,revision,binding_digest,password_revision,key_revision,operation_id)
+        VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(workspace_id,user_id,target_id) DO UPDATE SET policy=excluded.policy,revision=excluded.revision,
+        binding_digest=excluded.binding_digest,password_revision=excluded.password_revision,key_revision=excluded.key_revision,operation_id=excluded.operation_id,
         generation=NULL,step=0,next_at=NULL,start_claimed=0")
         .bind(&t.workspace).bind(&user.id).bind(&target).bind(form.policy).bind(t.recovery.revision+1)
-        .bind(&t.recovery.digest).bind(&t.recovery.password).bind(&t.recovery.operation).execute(&mut *tx).await?;
+        .bind(&t.recovery.digest).bind(&t.recovery.password).bind(t.recovery.key_revision).bind(&t.recovery.operation).execute(&mut *tx).await?;
     tx.commit().await?;
     drop(lease);
     status(State(app), user, Path(target)).await
@@ -1716,6 +1711,10 @@ pub fn routes() -> Router<App> {
         .route(
             "/targets/{target}/credentials",
             get(vault::credentials).post(vault::generate),
+        )
+        .route(
+            "/targets/{target}/credentials/rotate",
+            post(vault::prepare_rotation),
         )
         .route("/targets/{target}/connect", post(begin))
         .route("/targets/{target}/reconnect", post(reconnect))

@@ -1,4 +1,4 @@
-"""F05-037/040/042. Test key discovery and optional confirmation on synthetic SSH hosts."""
+"""F05-037/040/042/063. Test key discovery, confirmation and trust reload on synthetic SSH hosts."""
 
 import argparse
 import asyncio
@@ -15,6 +15,7 @@ from uuid import UUID, uuid4
 from test_rust_windows_fixture import WORK, run, service
 
 CONFIRM = os.getenv("RC_FIXTURE_CONFIRM") == "1"
+RELOAD = os.getenv("RC_FIXTURE_RELOAD") == "1"
 CHECK = "ssh-host-check"
 ENROLL = {"linux": "enroll-ssh", "windows": "enroll-windows-ssh"}
 LOGIN = "Worker"
@@ -31,7 +32,7 @@ async def endpoint():
     key = asyncssh.generate_private_key("ssh-ed25519")
     events = WORK / "actions"
     events.touch()
-    (WORK / "secret").touch()
+    (WORK / "secret").touch(mode=0o600)
 
     def report(event):
         with events.open("a") as log:
@@ -39,6 +40,8 @@ async def endpoint():
 
     if CONFIRM:
         return await confirming_endpoint(str(address), key, report)
+    if RELOAD:
+        return await reload_endpoint(str(address), key, report)
 
     class KeyOnly(asyncssh.SSHServer):
         def connection_made(self, conn):
@@ -69,6 +72,8 @@ async def compare():
 
     if CONFIRM:
         return await confirm()
+    if RELOAD:
+        return await reload_pins()
     address = str(IPv4Address((WORK / "address").read_text()))
     fingerprint = (WORK / "ready").read_text()
     expected = []
@@ -420,12 +425,238 @@ async def confirm():
         )
 
 
+async def reload_endpoint(address, key, report):
+    """Only the synthetic Windows proxy is emulated. Never execute commands."""
+    import asyncssh
+    from rust_fixture import ACTIVE, Fixture, proxy_channel
+    from websockets.asyncio.server import unix_serve
+
+    fixture = Fixture(WORK)
+    fixture.loaded.clear()
+    fixture.pending = None
+    fixture.running = False
+    fixture.saved = {ACTIVE}
+    (WORK / "secret").write_text(fixture.password)
+    alternate = asyncssh.generate_private_key("ssh-ed25519")
+    phase = WORK / "phase"
+    current = "original"
+    phase.write_text(current)
+
+    class Windows(asyncssh.SSHServer):
+        def connection_made(self, conn):
+            report("exchange")
+
+        def password_auth_supported(self):
+            return True
+
+        def validate_password(self, username, password):
+            report("authentication")
+            return username == LOGIN.lower() and password == fixture.password
+
+    async def channel(process):
+        if process.term_type is not None or process.command != "cmd.exe /d /c codex app-server proxy":
+            report("unexpected")
+            process.exit(1)
+            return
+        report("proxy")
+        await proxy_channel(process, fixture.path)
+
+    async with (
+        unix_serve(fixture.handle, path=str(fixture.path)),
+        await asyncssh.create_server(
+            Windows,
+            address,
+            22,
+            config=None,
+            encoding=None,
+            server_host_keys=[key],
+            server_version="OpenSSH_for_Windows_9.5",
+            process_factory=channel,
+        ) as listener,
+    ):
+        (WORK / "ready").write_text(
+            json.dumps(
+                {
+                    "fingerprint": key.get_fingerprint(),
+                    "public": key.export_public_key().decode().strip(),
+                    "alternate": alternate.get_fingerprint(),
+                    "other": alternate.export_public_key().decode().strip(),
+                }
+            )
+        )
+        async with asyncio.timeout(90):
+            while not (WORK / "done").exists():
+                mode = phase.read_text()
+                if mode in ("original", "changed") and mode != current:
+                    listener.update(server_host_keys=[alternate if mode == "changed" else key])
+                    current = mode
+                    report(mode)
+                await asyncio.sleep(0.05)
+
+
+async def reject_linux_key_for_windows(owner, path, peer):
+    from rust_diff import check
+    from rust_fixture import success
+
+    before = len(peer.events())
+    result = await owner.post(path + "/reconnect", json=dict(operationId=str(uuid4())))
+    status = success(result)
+    async with asyncio.timeout(5):
+        while status["state"] == "connecting":
+            await asyncio.sleep(0.04)
+            status = success(await owner.get(path + "/status"))
+    check(
+        result.status_code == 202
+        and status["state"] == "failed"
+        and status["errorCode"] == "ssh_host_identity"
+        and peer.events()[before:] == ["exchange"],
+        ("cross-platform key", status["state"], status.get("errorCode")),
+    )
+    await peer.switch("original")
+
+
+async def reload_pins():
+    from rust_cli import free_port
+    from rust_contract import checked, finish
+    from rust_diff import check, private_environment
+    from rust_fixture import login, success
+    from test_rust_accounts import rotate
+
+    for rust, rotated in ((False, False), (True, False), (False, True), (True, True)):
+        checked.clear()
+        with tempfile.TemporaryDirectory() as tmp, private_environment(Path(tmp)):
+            root = Path(tmp)
+            state = root / ("state" if rust else "reference")
+            peer = Peer(WORK, "windows", state, rust)
+            linux = Peer(WORK, "linux", state, rust)
+            if rust:
+                linux.path = state / f"trusted-linux-{peer.address}-22.json"
+            allowed = dict(automatic=(peer.address + "/32",))
+            neighbor = IPv4Address(int(IPv4Address(peer.address)) ^ 1)
+            excluded = dict(automatic=(f"{neighbor}/32",))
+            linux_only = dict(first_use=peer.address + "/32")
+            mixed = excluded | linux_only
+            password = secrets.token_urlsafe(24)
+            before = len(peer.events())
+            port = free_port()
+            async with (
+                service(root, port, rust, **allowed) as (initial, cert, _),
+                login(f"https://127.0.0.1:{port}", cert.parent, initial) as owner,
+            ):
+                await rotate(owner, initial, password)
+                token = await peer.discover(owner, "windows")
+                secret = (WORK / "secret").read_text()
+                data = dict(
+                    address=peer.address,
+                    port=22,
+                    windowsUser=LOGIN,
+                    label="Windows fixture",
+                    confirmationId=token,
+                    credential=dict(
+                        operationId=str(uuid4()), method="password", password=secret, remember=True
+                    ),
+                )
+                response = await owner.post(ENROLL["windows"], json=data)
+                target = success(response)
+                check(response.status_code == 201 and target["state"] == "online", "first enrollment")
+                path = f"targets/{target['targetId']}"
+                check(success(await owner.get(path + "/credentials"))["savedPassword"], "saved credential")
+                saved = peer.stored()
+                # An explicit stop removes automatic restore races from the H075 checks.
+                success(
+                    await owner.post(
+                        path + "/disconnect", json={"connectionEpoch": target["connectionEpoch"]}
+                    )
+                )
+            snapshot = peer.events()
+            check(snapshot[before:] == ["exchange", "exchange", "authentication", "proxy"], "initial SSH")
+            for policy in (excluded, linux_only, mixed, allowed):
+                port = free_port()
+                async with (
+                    service(root, port, rust, restart=True, **policy) as (_, cert, _),
+                    login(f"https://127.0.0.1:{port}", cert.parent, password) as owner,
+                ):
+                    if policy is excluded:
+                        denied = await owner.post(CHECK, json=peer.probe)
+                        check(
+                            denied.status_code == 403 and "网段" in denied.json()["detail"], "excluded host"
+                        )
+                    elif policy is linux_only:
+                        # A fresh challenge is mandatory. No Windows pin or
+                        # saved credential authorizes this Linux account.
+                        if rotated:
+                            await peer.switch("changed")
+                            snapshot.append("changed")
+                            linux.host["public"] = linux.host["other"]
+                        token = await linux.discover(owner, "linux", changed=rotated)
+                        snapshot.append("exchange")
+                        await linux.submit(owner, None, "不在部署的可信主机范围内", status=403)
+                        await peer.submit(owner, None, "未配置为可信 Windows 主机", status=403)
+                        check(not linux.path.exists() and peer.events() == snapshot, "implicit Linux grant")
+                        await linux.submit(owner, token, "认证失败")
+                        snapshot.extend(["exchange", "authentication"])
+                        linux.saved = linux.stored()
+                        await linux.known(owner)
+                        await linux.submit(owner, token, "确认已失效")
+                    else:
+                        # With automatic detection enabled, Windows keys also
+                        # block Linux aliases outside the automatic range.
+                        await (peer if policy is allowed else linux).known(owner)
+                        if rotated and policy is mixed:
+                            await linux.submit(owner, None, "认证失败")
+                            snapshot.extend(["exchange", "authentication"])
+                        else:
+                            await linux.submit(owner, None, "此主机已配置为 Windows 原生环境")
+                        check(linux.stored() == linux.saved, "Linux record changed on restart")
+                        if rotated and policy is allowed:
+                            await reject_linux_key_for_windows(owner, path, peer)
+                            snapshot.extend(["exchange", "original"])
+                    result = await owner.post(path + "/reconnect", json=dict(operationId=str(uuid4())))
+                    if policy is allowed:
+                        status = success(result)
+                        check(result.status_code == 202, "permitted restart")
+                        async with asyncio.timeout(6):
+                            while status["state"] != "online":
+                                await asyncio.sleep(0.05)
+                                status = success(await owner.get(path + "/status"))
+                        check(status["connectionEpoch"] != target["connectionEpoch"], "new epoch")
+                    else:
+                        check(
+                            result.status_code == 409
+                            and result.json()["code"] == "HTTP_409"
+                            and result.json()["detail"]
+                            == "此 Windows 环境不在可信 SSH 范围内，或当前部署启用了独立 Socket 归属策略。",
+                            ("blocked reconnect", result.status_code, result.json().get("code")),
+                        )
+                check(peer.stored() == saved, "network change mutated host pin")
+                if policy is not allowed:
+                    check(peer.events() == snapshot, "out-of-policy SSH")
+            check(peer.events()[len(snapshot) :] == ["exchange", "authentication", "proxy"], "restored SSH")
+        finish()
+        print(
+            "PASS",
+            "Rust" if rust else "Python",
+            "Windows H044/H075 network narrowing and restore",
+            "Linux H044/H030 independent confirmation and Windows precedence",
+            "different keys" if rotated else "same key",
+            flush=True,
+        )
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary", type=Path)
     parser.add_argument("--dist", type=Path, required=True)
-    parser.add_argument("--confirm", action="store_true", help="Compare two disposable first-use pins")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--confirm", action="store_true", help="Compare two disposable first-use pins")
+    modes.add_argument(
+        "--reload", action="store_true", help="Narrow and restore one learned Windows endpoint"
+    )
     args = parser.parse_args()
     run(
-        args.binary.resolve(strict=True), args.dist.resolve(strict=True), first_use=True, confirm=args.confirm
+        args.binary.resolve(strict=True),
+        args.dist.resolve(strict=True),
+        first_use=True,
+        confirm=args.confirm,
+        reload_pins=args.reload,
     )

@@ -146,6 +146,7 @@ pub struct Config {
     pub mac_pins: Option<PathBuf>,
     pub first_use: Vec<Ipv4Net>,
     pub auto_use: Vec<Ipv4Net>,
+    pub learned: crate::trust::Learned,
     pub own: Option<SelfGrant>,
 }
 
@@ -439,6 +440,7 @@ impl Config {
             initial_password_policy,
             own,
             direct_only: raw.ssh_direct_only,
+            learned: Default::default(),
             #[cfg(target_os = "linux")]
             sources: Default::default(),
             linux_pins: raw.ssh_known_hosts.map(file_path).transpose()?,

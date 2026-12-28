@@ -3,6 +3,8 @@ mod budget;
 mod confirmation;
 use confirmation::{Challenge, Scope};
 mod files;
+mod learned;
+pub(crate) use learned::Learned;
 #[cfg(target_os = "linux")]
 mod sources;
 use crate::{
@@ -52,6 +54,7 @@ impl Os {
     }
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Pin {
     pub os: Os,
     pub key: String,
@@ -161,10 +164,6 @@ pub fn validate(cfg: &mut Config) -> Result<()> {
     }
     Ok(())
 }
-fn learned_path(cfg: &Config, addr: SocketAddr) -> std::path::PathBuf {
-    cfg.dir
-        .join(format!("trusted-{}-{}.json", addr.ip(), addr.port()))
-}
 fn loopback_alias(pins: &HashMap<SocketAddr, Pin>, key: &str) -> bool {
     pins.iter()
         .any(|(address, p)| address.ip().is_loopback() && p.key == key)
@@ -227,18 +226,14 @@ fn existing(cfg: &Config, addr: SocketAddr) -> Api<Option<Pin>> {
     if addr.is_ipv6() {
         return Ok(None);
     }
-    let path = learned_path(cfg, addr);
-    if !path.try_exists().map_err(|_| DENIED)? {
-        return Ok(None);
-    }
-    let only_linux = network(cfg, addr)?;
-    let pin: Pin =
-        serde_json::from_slice(&platform::read(&path).map_err(|_| DENIED)?).map_err(|_| DENIED)?;
-    if only_linux && pin.os != Os::Linux {
-        return Err(DENIED);
-    }
-    Ok(Some(Pin::parse(pin.os, &pin.key).map_err(|_| DENIED)?))
+    cfg.learned.lookup(cfg, addr)
 }
+
+pub(crate) const WINDOWS_CONFLICT: Fault = Fault(
+    StatusCode::CONFLICT,
+    "HTTP_409",
+    "此主机已配置为 Windows 原生环境。",
+);
 
 pub fn login_name(name: &str, os: Os) -> Api<String> {
     let valid = (1..=64).contains(&name.len()) && name.as_bytes()[0].is_ascii_alphabetic()
@@ -364,6 +359,9 @@ impl Binding {
             }
             None => return Err(DENIED),
         };
+        if self.pin.os == Os::Linux && known.os == Os::Windows {
+            return Err(WINDOWS_CONFLICT);
+        }
         if known != self.pin || login_name(&self.login, self.pin.os)? != self.login {
             return Err(DENIED);
         }
@@ -385,11 +383,12 @@ impl Binding {
             return Err(DENIED);
         }
         if known.os == Os::Linux
-            && pins
+            && (pins
                 .values()
                 .any(|pin| pin.os == Os::Windows && pin.key == known.key)
+                || (!cfg.auto_use.is_empty() && cfg.learned.windows_key(&known.key)?))
         {
-            return Err(DENIED);
+            return Err(WINDOWS_CONFLICT);
         }
         #[cfg(target_os = "linux")]
         if own {
@@ -423,18 +422,31 @@ pub fn approve(
     confirmation: Option<String>,
 ) -> Api<Binding> {
     let confirmed_now = confirmation.is_some();
-    let name = login_name(login, os)?;
+    let name = login_name(login, os).map_err(|e| {
+        if os == Os::Windows {
+            Fault(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "HTTP_422",
+                "请填写运行 Codex 的 Windows 本地账户名。",
+            )
+        } else {
+            e
+        }
+    })?;
     let pin = if let Some(code) = confirmation {
         app.trust
             .confirm(&app.cfg, &code, Scope::new(user, addr, login), os)?
     } else {
-        existing(&app.cfg, addr)?.ok_or(DENIED)?
+        existing(&app.cfg, addr)?.ok_or_else(|| untrusted(os))?
     };
     // The stock workspace submits every non-Windows address to /enroll-ssh.
     // Only an existing verified Mac pin may select the Mac proxy here.
     // A first-use confirmation remains bound to its explicit platform.
     if pin.os != os && (confirmed_now || os != Os::Linux || pin.os != Os::Macos) {
-        return Err(DENIED);
+        if os == Os::Linux && pin.os == Os::Windows && app.cfg.learned.has_linux(addr)? {
+            return Err(WINDOWS_CONFLICT);
+        }
+        return Err(untrusted(os));
     }
     let os = pin.os;
     let mut binding = Binding {
@@ -459,6 +471,22 @@ pub fn approve(
     }
     binding.check(&app.cfg, &user.id)?;
     Ok(binding)
+}
+
+fn untrusted(os: Os) -> Fault {
+    match os {
+        Os::Linux => Fault(
+            StatusCode::FORBIDDEN,
+            "HTTP_403",
+            "此 SSH 主机不在部署的可信主机范围内。",
+        ),
+        Os::Windows => Fault(
+            StatusCode::FORBIDDEN,
+            "HTTP_403",
+            "此 SSH 主机未配置为可信 Windows 主机。",
+        ),
+        Os::Macos => DENIED,
+    }
 }
 
 #[derive(Deserialize)]

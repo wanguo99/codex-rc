@@ -175,6 +175,18 @@ fn canonical(text: &str) -> Api<String> {
     key.to_openssh().map_err(|_| INVALID)
 }
 
+fn sealed_pair(app: &App, t: &Target, revision: i64) -> Api<(String, Vec<u8>, Vec<u8>)> {
+    let key = new_key();
+    let public = key.public_key().to_openssh().map_err(|_| VAULT)?;
+    let private = key.to_openssh(LineEnding::LF).map_err(|_| VAULT)?;
+    let (nonce, ciphertext) = app
+        .store
+        .keys
+        .seal(aad(t, revision, &public).as_bytes(), private.as_bytes())
+        .map_err(|_| VAULT)?;
+    Ok((public, nonce.to_vec(), ciphertext))
+}
+
 async fn create(
     app: &App,
     db: &mut SqliteConnection,
@@ -198,18 +210,11 @@ async fn create(
     let (kind, public, nonce, ciphertext, action) = if let Some(public) = registered {
         ("public_only", public, None, None, "credential.register")
     } else {
-        let key = new_key();
-        let public = key.public_key().to_openssh().map_err(|_| VAULT)?;
-        let private = key.to_openssh(LineEnding::LF).map_err(|_| VAULT)?;
-        let (nonce, ciphertext) = app
-            .store
-            .keys
-            .seal(aad(t, 1, &public).as_bytes(), private.as_bytes())
-            .map_err(|_| VAULT)?;
+        let (public, nonce, ciphertext) = sealed_pair(app, t, 1)?;
         (
             "dedicated",
             public,
-            Some(nonce.to_vec()),
+            Some(nonce),
             Some(ciphertext),
             "credential.generate",
         )
@@ -236,6 +241,83 @@ async fn create(
     }
     audit(db, user, &t.id, action).await?;
     view(kind, 1, &public)
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub(crate) struct Rotation {
+    expected_revision: std::num::NonZeroU64,
+}
+
+pub(crate) async fn prepare_rotation(
+    State(app): State<App>,
+    user: User,
+    Path(target): Path<String>,
+    Json(form): Json<Rotation>,
+) -> Api {
+    const STALE_KEY: Fault = Fault(StatusCode::CONFLICT, "HTTP_409", "凭证已变化，请刷新。");
+    const UNAVAILABLE: Fault = Fault(
+        StatusCode::SERVICE_UNAVAILABLE,
+        "HTTP_503",
+        "专用密钥库不可用。",
+    );
+
+    // Serialize the version check, candidate creation or reuse, and the audit
+    // without touching the current credential or its restoration policy.
+    let mut tx = app.store.db.begin_with("BEGIN IMMEDIATE").await?;
+    let t = targets::lookup(&mut tx, &user, &target).await?;
+    t.binding.check(&app.cfg, &user.id)?;
+    let current = i64::try_from(form.expected_revision.get()).map_err(|_| STALE_KEY)?;
+    let next = current.checked_add(1).ok_or(STALE_KEY)?;
+    let pending: Option<String> = sqlx::query_scalar(
+        "SELECT c.id FROM target_credentials a LEFT JOIN candidate_credentials c ON c.target_id=a.target_id
+         WHERE a.target_id=? AND a.binding_id=? AND a.workspace_id=? AND a.user_id=?
+           AND a.revision=? AND a.key_version=1 AND a.kind IN ('dedicated','public_only')",
+    )
+    .bind(&target)
+    .bind(&t.binding.id)
+    .bind(&t.workspace)
+    .bind(&t.owner)
+    .bind(current)
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or(STALE_KEY)?;
+    app.store
+        .check_active_vault(&mut tx, &app.cfg.dir)
+        .await
+        .map_err(|_| UNAVAILABLE)?;
+    let candidate = if let Some(existing) = pending {
+        existing
+    } else {
+        let candidate = id();
+        let (public, nonce, ciphertext) = sealed_pair(&app, &t, next).map_err(|_| UNAVAILABLE)?;
+        sqlx::query(
+            "INSERT INTO candidate_credentials(target_id,id,revision,public_key,nonce,ciphertext,key_version)
+             VALUES(?,?,?,?,?,?,1)",
+        )
+        .bind(&target)
+        .bind(&candidate)
+        .bind(next)
+        .bind(public)
+        .bind(nonce)
+        .bind(ciphertext)
+        .execute(&mut *tx)
+        .await?;
+        candidate
+    };
+    // Never advertise a replacement unless the stored key still belongs to
+    // this binding and is exactly one revision ahead of the active record.
+    let public = load(&app, &mut tx, &t, next, Some(&candidate))
+        .await
+        .map_err(|err| if err == CHANGED { STALE_KEY } else { err })?
+        .public_key()
+        .to_openssh()
+        .map_err(|_| UNAVAILABLE)?;
+    let mut info = view("dedicated", next, &public)?;
+    info["id"] = json!(candidate);
+    audit(&mut tx, &user, &target, "credential.prepare").await?;
+    tx.commit().await?;
+    Ok(Json(info))
 }
 
 // Internal only. Caller obtains the authorized target in this same transaction.

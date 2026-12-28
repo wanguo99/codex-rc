@@ -139,6 +139,7 @@ async fn main() -> Result<()> {
         })?
     };
     let store = store::Store::open(&cfg, check).await?;
+    cfg.learned = trust::Learned::load(&cfg)?;
     let (tls, fingerprint) = tls::load(&cfg)?;
     println!("HTTPS certificate SHA-256: {fingerprint}");
     if check {

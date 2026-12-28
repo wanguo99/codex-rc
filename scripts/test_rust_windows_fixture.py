@@ -177,7 +177,9 @@ async def service(root, port, rust, *, first_use=None, automatic=(), restart=Fal
             if first_use is None
             else f"ssh_first_use_networks=['{first_use}']"
         )
-        if automatic:
+        if first_use and automatic:
+            trust += f"\nssh_auto_first_use_networks={json.dumps(automatic)}"
+        elif automatic:
             trust = f"ssh_auto_first_use_networks={json.dumps(automatic)}"
         config.write_text(f"port={port}\nconfig_dir='state'\nssh_direct_only=true\n{trust}\n")
         config.chmod(0o600)
@@ -261,12 +263,23 @@ async def compare_owners(admin, member, db, address, port):
 
     probe = success(await admin.post("ssh-host-check", json=dict(server, linuxUser="alpha")))
     check(probe["sshPlatform"] == "windows", "platform pin")
-    extra = await admin.post(ENROLL, json=dict(form(), socketPath="custom"))
-    check(extra.status_code == 422, ("custom path", extra.status_code))
+    before = (WORK / "actions").read_text()
+    for extra in (dict(socketPath="custom"), dict(command="unexpected"), dict(linuxUser="alpha")):
+        rejected = await admin.post(ENROLL, json=form() | extra)
+        check(rejected.status_code == 422, ("unexpected fields", rejected.status_code))
+    for login in (r"DOMAIN\Alpha", "alpha@example", "Root"):
+        rejected = await admin.post(ENROLL, json=dict(form(), windowsUser=login))
+        check(
+            rejected.status_code == 422
+            and "Windows 本地账户名" in rejected.json()["detail"]
+            and secret not in rejected.text,
+            ("local account", rejected.status_code),
+        )
     linux = form()
     linux.pop("windowsUser")
     wrong = await admin.post("enroll-ssh", json=dict(linux, linuxUser="alpha"))
     check(wrong.status_code == 403, ("Linux with Windows pin", wrong.status_code))
+    check((WORK / "actions").read_text() == before, "invalid Windows enrollment reached SSH")
 
     first, second = await enroll(admin), await enroll(member)
     left, right = first["targetId"], second["targetId"]
@@ -323,7 +336,7 @@ async def compare_owners(admin, member, db, address, port):
     check(success(await member.get(f"targets/{right}/status"))["state"] == "online", "independent disconnect")
     check(not db.execute("PRAGMA foreign_key_check").fetchall(), "foreign keys")
     print(
-        "H031 201 x2, duplicate and second account 409, custom path 422, Linux with Windows pin",
+        "H031 201 x2, duplicate and second account 409, invalid fields/account 422, Linux with Windows pin",
         wrong.status_code,
         flush=True,
     )
@@ -431,6 +444,7 @@ def run(
     startup=False,
     first_use=False,
     confirm=False,
+    reload_pins=False,
 ):
     module_name = "test_rust_first_use" if first_use else "test_rust_windows_fixture"
     if (
@@ -488,6 +502,8 @@ def run(
             f"RC_FIXTURE_START={int(startup)}",
             "-e",
             f"RC_FIXTURE_CONFIRM={int(confirm)}",
+            "-e",
+            f"RC_FIXTURE_RELOAD={int(reload_pins)}",
         ]
         python = ["codex-rc-builder:local", "python", "-B", "-s", "-P", "-c"]
         docker("network", "create", "--internal", name)
@@ -523,7 +539,7 @@ def run(
                 # Keep the simulated daemon's Unix socket outside the RC container.
                 for item in ("address", "ready", "secret", "actions"):
                     metadata.extend(["-v", f"{folder / item}:{mount / item}:ro"])
-                if confirm:
+                if confirm or reload_pins:
                     metadata.extend(["-v", f"{folder / 'phase'}:{mount / 'phase'}:rw"])
             runner = docker(
                 "create",

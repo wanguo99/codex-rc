@@ -23,7 +23,7 @@ macro_rules! granted_targets {
               SELECT t.id,t.label,t.status,t.config_revision,t.created_at,g.role,g.workspace_id,g.user_id,
                 b.id AS binding_id,b.label AS approval_label,b.address,b.port,b.linux_user,b.socket_path,b.host_key,
                 c.socket_id,a.operation_id,a.error_code,a.verified_at AS attempt_verified,
-                k.revision AS dedicated_revision,k.public_key AS dedicated_public,
+                k.revision AS dedicated_revision,k.public_key AS dedicated_public,k.updated_at AS dedicated_updated,
                 CASE WHEN b.id IS NOT NULL THEN
                   (SELECT max(verified_at) FROM connection_attempts WHERE target_id=t.id)
                 END AS last_verified
@@ -66,6 +66,7 @@ const OWNED: &str = granted_targets!(
 pub(crate) struct Dedicated {
     pub revision: i64,
     public: String,
+    updated: f64,
 }
 
 impl Dedicated {
@@ -76,6 +77,7 @@ impl Dedicated {
         Ok(Some(Self {
             revision,
             public: row.try_get("dedicated_public")?,
+            updated: row.try_get("dedicated_updated")?,
         }))
     }
 }
@@ -153,6 +155,25 @@ pub struct Recovery {
     pub password: Option<String>,
     pub key_revision: Option<i64>,
     pub operation: Option<String>,
+}
+
+/// A selection is for one operation. A load failure is never permission
+/// to try the other credential, or to substitute a newer revision.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SavedRevision<'a> {
+    Password(&'a str),
+    Dedicated(i64),
+}
+
+impl SavedRevision<'_> {
+    pub(crate) fn matches(self, recovery: &Recovery) -> bool {
+        match self {
+            Self::Password(id) => {
+                recovery.password.as_deref() == Some(id) && recovery.key_revision.is_none()
+            }
+            Self::Dedicated(id) => recovery.key_revision == Some(id) && recovery.password.is_none(),
+        }
+    }
 }
 
 impl Target {
@@ -241,16 +262,30 @@ impl Target {
     pub fn manually_offline(&self) -> bool {
         self.error.as_deref() == Some("manual_disconnect")
     }
-    pub fn verified_password(&self) -> bool {
-        // The public lastVerifiedAt can refer to an older attempt. Only the
-        // latest verified operation may authorize a saved-credential retry.
-        self.updated
-            .zip(self.attempt_verified)
-            .is_some_and(|(saved, verified)| saved <= verified)
-            && self.password.is_some()
+    pub(crate) fn saved_revision(&self) -> Option<SavedRevision<'_>> {
+        // Match saved_restore_revisions: metadata created after the most
+        // recent successful verification cannot itself trigger a login.
+        let verified = self.verified.filter(|at| at.is_finite())?;
+        if let (Some(password), Some(at)) = (&self.password, self.updated)
+            && at.is_finite()
+            && at <= verified
+        {
+            return Some(SavedRevision::Password(password));
+        }
+        self.dedicated
+            .as_ref()
+            .filter(|key| key.updated.is_finite() && key.updated <= verified)
+            .map(|key| SavedRevision::Dedicated(key.revision))
+    }
+    pub fn verified_credentials(&self) -> bool {
+        // Automatic retries additionally require the proof from the
+        // verified operation, never merely the public lastVerifiedAt.
+        self.attempt_verified.is_some()
+            && self
+                .saved_revision()
+                .is_some_and(|s| s.matches(&self.recovery))
             && matches!(self.error.as_deref(), None | Some("codex_connection_lost"))
             && self.operation.is_some()
-            && self.recovery.password == self.password
             && self.recovery.operation == self.operation
             && self
                 .recovery
@@ -259,7 +294,7 @@ impl Target {
                 .is_some_and(|d| d.len() == 64 && d.bytes().all(|b| b.is_ascii_hexdigit()))
     }
     pub fn can_restore(&self) -> bool {
-        self.recovery.policy != "disabled" && self.verified_password()
+        self.recovery.policy != "disabled" && self.verified_credentials()
     }
     pub fn matches(&self, other: &Self) -> bool {
         self.same_binding(other)
