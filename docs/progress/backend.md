@@ -1,5 +1,37 @@
 # Rust 后端进度与专项验证
 
+<a id="p1-04"></a>
+## 2026-12-28 · P1-04 撤权、保存密码和单次启动
+
+`781afcf` 对应 234–254。21 项中 19 项已实现。F05-016 和 F05-022 的批准、限额及归属已验，重复认领须等 P1-05 的 H046。累计复核 254 项，231 项已实现，23 项部分实现。942 项尚余 711 项。回退点为 `69f814e`。
+
+- 两端核准只清除同所有者和端点的申请。128 份批准和 128 个目标授权分别测到上限与超限。撤销一项不影响其他目标。原版 Chromium 用同一未领取批准核对直接模式隐藏入口、普通模式显示指纹和添加按钮，无自动拨号。Linux 服务同账号专项使用独立网络、合成用户和临时文件，两端各测既有与延迟原生别名。主副通道均经 SSH 抵达核准物理路径，错误权限、缺失、改指拒绝。只在密钥交换期间判断平台，5 种版本标识、确认作用域、120 秒模拟时钟、单次并发领取均有专项。
+- 密码保存、版本更新、显式使用和忘记均按绑定检查。健康链路忘记密码后保留原代次和策略，清除依赖该版本的计划。H057 可登记仅公钥类型，无私钥不能认证。Rust 在登记、注册公钥、忘记密码三处注入审计失败，均无部分提交。H055 发现旧操作号携带过期密码版本时原先错返 202。修复后与 Python 一致返回 409，当前操作重试保留原状态，四个同号并发仅一次认证。
+- 原版 Chromium 的连接详情先用错误密码，再选择保存版本，两个操作各一次 202，分别看到认证错误和在线。手动断开意图按最近成功验证或断开的插入顺序判断。两端默认与扩展模式均覆盖登录、WSS、失败重连、清理超过 24 小时的合成记录、重启及显式成功。Rust 单测另验早期验证晚到。此处修改夹具时间不作长稳证据。
+- 修复 Linux 启动后已重新打开 Socket 的握手失败分类，及扫描阻塞时原生账号变化延迟退役。双端各跑 20 组传输、10 组目录探针，含 30 秒心跳、目录空页三态、停权和固定启动。Windows 合成代理每端 5 组启动、8 组缺失探测、8 组诊断，另验双所有者。保留原版协议与界面。断网 CLI 双客户端 19 个 v2 操作通过。
+- 首次并行执行旧确认框在 Rust 超时，补充阶段诊断并单独重跑通过。扩展 Python 隔离启动参数期间，旧测试父进程调用新夹具导致启动失败，已保留默认直接模式并从头重跑传输全套。配对差异仅 H016、H114，退出 2。Linux 格式、Clippy、160 个 Rust 单测、构建、schema、Ruff、18 个工具测试、Python 201 项、前端身份三项及原版连接管理 14 项通过。Windows x64 和 Zig 辅助 Apple Silicon 程序和测试交叉构建通过，缺 Apple 官方 SDK、两平台实机。下一轮 P1-05 联验认领、首次信任持久化、专用密钥和健康复用。
+
+复现沿用 P1-03 的私有目录、`runner`、`RC` 和 `DIST`。同账号脚本自行创建断网命名空间。Windows 代理与首次确认使用内部容器网络。
+
+```bash
+export PYTHONPATH=backend:tests
+.venv/bin/python -B -m unittest test_commercial_runtime_recovery test_commercial_runtime_scan test_daemon_start test_registry_vault test_security test_self_enrollment test_sessions test_socket_ownership test_ssh_access test_transport test_web_accounts
+(cd frontend && node --test tests/workspace/connections.mjs)
+for t in target_policy target_sources approval_browser target_admission target_browser saved vault key_limits credential_setup connection_reuse connection_verify connection_retire disconnect_browser manual_stop connection_status transport_start account_transition catalog_probe native_identity device_switch online shared_reads connection_stop shutdown final_guard receipt_races revocation roles bindings; do
+    "${runner[@]}" .venv/bin/python -B "scripts/test_rust_${t}.py" "$RC" --dist "$DIST" || exit 1
+done
+"${runner[@]}" .venv/bin/python -B scripts/test_rust_target_requests.py "$RC" --dist "$DIST" --handoff
+"${runner[@]}" .venv/bin/python -B scripts/test_rust_disconnect_browser.py "$RC" --dist "$DIST" --details
+.venv/bin/python -B scripts/test_rust_self_socket.py "$RC" --dist "$DIST"
+.venv/bin/python -B scripts/test_rust_first_use.py "$RC" --dist "$DIST"
+.venv/bin/python -B scripts/test_rust_windows_fixture.py "$RC" --dist "$DIST"
+for arg in --probe --diagnose --startup; do
+    .venv/bin/python -B scripts/test_rust_windows_fixture.py "$RC" --dist "$DIST" "$arg" || exit 1
+done
+bash scripts/test-rust-native-clients.sh "$RC"
+"${runner[@]}" .venv/bin/python -B scripts/rust_diff.py "$RC" --dist "$DIST"
+```
+
 <a id="p1-03"></a>
 ## 2026-12-28 · P1-03 审批、凭据和历史隔离
 
