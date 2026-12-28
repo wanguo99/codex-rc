@@ -1,14 +1,12 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
-import {
-  focusPendingAction,
-  interactionTone,
-  isApprovalRequest,
-  QuickApproval,
-  InteractionCloseButton,
-} from './features/interactions'
-import { questionSummary } from './domain/interactionWindows'
-import type { Pending, Answer } from './domain/session'
+import { focusPendingAction } from './interactionFocus'
+import { interactionTone } from './approvals/interactionTone'
+import { isApprovalRequest } from './approvals/approvalPresentation'
+import QuickApproval from './approvals/QuickApproval.vue'
+import InteractionCloseButton from './questions/InteractionCloseButton.vue'
+import { questionSummary } from '../../domain/interactionWindows'
+import type { Pending, Answer } from '../../domain/session'
 
 const props = withDefaults(
   defineProps<{

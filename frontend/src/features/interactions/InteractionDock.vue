@@ -1,23 +1,14 @@
 <script setup lang="ts">
-import {
-  computed,
-  nextTick,
-  onBeforeUnmount,
-  onMounted,
-  reactive,
-  ref,
-  shallowReactive,
-  watch,
-  markRaw,
-} from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, shallowReactive, watch, markRaw } from 'vue'
 import InteractionPanel from './InteractionPanel.vue'
-import { revealInteractionOption } from './features/interactions'
+import { useDockFocus } from './useDockFocus'
+import { useDockLayout } from './useDockLayout'
+import { keyOf, type Entry, type Group } from './dock'
 import PendingCard from './PendingCard.vue'
-import { ApiError } from './api'
-import { interactionKey, sessionKey, type SessionRef } from './domain/scope'
-import type { Answer, Pending } from './domain/session'
-import type { CommandRecord, OperationState } from './domain/operation'
-import { createFrameScheduler, observeViewport, viewportBounds } from './shared/browser/viewport'
+import { ApiError } from '../../shared/requestFailure'
+import { interactionKey, type SessionRef } from '../../domain/scope'
+import type { Answer, Pending } from '../../domain/session'
+import type { CommandRecord, OperationState } from '../../domain/operation'
 import {
   INTERACTION_REFRESH_MS,
   UNKNOWN_INTERACTION,
@@ -30,14 +21,12 @@ import {
   reuseInteractionSnapshot,
   sameAnswerRequest,
   sameRequestKeys,
-} from './domain/interactionWindows'
+} from '../../domain/interactionWindows'
 import type {
-  InteractionCard,
-  PendingDraft,
   RequestScopeStatus,
   RequestSource,
   RequestWindowSnapshot,
-} from './domain/interactionWindows'
+} from '../../domain/interactionWindows'
 
 const props = defineProps<{
   sources: RequestSource[]
@@ -58,22 +47,6 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ resolved: []; denied: [scope: SessionRef, error: ApiError] }>()
 
-type Group = {
-  source: RequestSource
-  automatic: boolean
-  snapshot: RequestWindowSnapshot | null
-  error: string
-  notices: Map<string, string>
-  windowErrors: Map<string, string>
-  drafts: Map<string, PendingDraft>
-  loading: boolean
-  refresh: boolean
-  urgent: boolean
-  mustVerify: boolean
-  lastReadAt: number
-  lastStatus: RequestScopeStatus
-}
-const keyOf = ({ target, epoch, threadId }: SessionRef) => sessionKey(target, epoch, threadId)
 const groups = reactive(new Map<string, Group>())
 const hidden = reactive(new Set<string>())
 const reads = new Map<string, AbortController>()
@@ -90,10 +63,6 @@ let stopped = false
 // still bypass the interval, and submit always performs a fresh verification.
 let refreshTimer = 0
 
-const stack = ref<HTMLElement | null>(null)
-type Entry = { group: Group; response?: OperationState } & (
-  InteractionCard | { key: string; request?: undefined; batch?: undefined }
-)
 function showWindow({ scope }: RequestSource) {
   return props.canNotify(scope) && props.automatic(scope)
 }
@@ -125,12 +94,23 @@ const windows = computed(() =>
     })
   }),
 )
-const frontKey = ref('')
-const front = computed(() => windows.value.find((entry) => entry.key === frontKey.value) ?? windows.value[0])
-const panelMode = ref<'answer' | 'approval' | null>(null)
-const answerInputOpen = computed(() => panelMode.value === 'answer')
-const shortPanel = ref(false)
-const answerInWorkspace = ref(false)
+const { stack, panelMode, answerInputOpen, answerInWorkspace, shortPanel, overlayStyle, holdBounds } =
+  useDockLayout(
+    () => windows.value.length,
+    () => deferredAnswers.size,
+    () => props.layoutKey,
+  )
+const {
+  front,
+  panelRef,
+  rememberFocus,
+  restoreFocus,
+  bringForward,
+  beginManual,
+  cancelManual,
+  focusManual,
+  clearFocus,
+} = useDockFocus(windows, stack)
 const previews = computed(() => {
   const index = windows.value.findIndex((entry) => entry.key === front.value?.key)
   if (index < 0) return []
@@ -138,12 +118,6 @@ const previews = computed(() => {
 })
 const queued = computed(() => Math.max(0, windows.value.length - 1 - previews.value.length))
 const visiblePreviews = computed(() => (panelMode.value && shortPanel.value ? [] : previews.value))
-const panels = new Map<string, InstanceType<typeof InteractionPanel>>()
-const origins = new Map<string, HTMLElement>()
-let manualFocus: { scope: string; origin: HTMLElement | null; key?: string } | null = null
-watch(front, (entry) => {
-  frontKey.value = entry?.key ?? ''
-})
 watch(
   () => front.value?.key,
   () => {
@@ -169,75 +143,6 @@ function requestError(entry: Entry) {
     : entry.request && entry.group.windowErrors.get(entry.request.key)
 }
 
-function panelRef(key: string, value: unknown) {
-  if (value) panels.set(key, value as InstanceType<typeof InteractionPanel>)
-  else panels.delete(key)
-}
-function rememberFocus(key: string, event: FocusEvent) {
-  const previous = event.relatedTarget
-  if (previous instanceof HTMLElement && previous !== document.body && !stack.value?.contains(previous)) {
-    origins.set(key, previous)
-  }
-}
-function restoreFocus(key: string) {
-  const active = front.value
-  if (active?.batch && interactionKey(active.group.source.scope, active.request.key) === key) key = active.key
-  const origin = origins.get(key)
-  origins.delete(key)
-  if (!panels.get(key)?.element?.contains(document.activeElement)) return
-  void nextTick(() => {
-    if (document.activeElement !== document.body || stack.value?.closest('[inert]')) return
-    const entry = front.value
-    const next = entry && entry.key !== key ? panels.get(entry.key) : null
-    if (next?.element && entry) {
-      if (origin) origins.set(entry.key, origin)
-      next.element.focus({ preventScroll: true })
-      return
-    }
-    if (origin?.isConnected && origin.getClientRects().length && !origin.closest('[inert]'))
-      origin.focus({ preventScroll: true })
-  })
-}
-function bringForward(entry: Entry) {
-  if (entry.key === front.value?.key) return
-  manualFocus = null
-  const origin = front.value && origins.get(front.value.key)
-  if (origin) origins.set(entry.key, origin)
-  frontKey.value = entry.key
-  void nextTick(() => {
-    if (front.value?.key === entry.key && !stack.value?.closest('[inert]'))
-      panels.get(entry.key)?.element?.focus({ preventScroll: true })
-  })
-}
-function focusManual() {
-  const intent = manualFocus
-  if (!intent) return
-  void nextTick(async () => {
-    if (manualFocus !== intent) return
-    const entry = windows.value.find((entry) => keyOf(entry.group.source.scope) === intent.scope)
-    const active = document.activeElement
-    const former = intent.key ? panels.get(intent.key)?.element : null
-    if (
-      active &&
-      active !== document.body &&
-      active !== intent.origin &&
-      !former?.contains(active) &&
-      !(entry && panels.get(entry.key)?.element?.contains(active))
-    ) {
-      manualFocus = null
-      return
-    }
-    if (!entry) return
-    intent.key = entry.key
-    frontKey.value = entry.key
-    await nextTick()
-    const panel = panels.get(entry.key)
-    if (manualFocus !== intent || !panel) return
-    if (intent.origin) origins.set(entry.key, intent.origin)
-    panel.focusPreview()
-    if (entry.request || !entry.group.loading) manualFocus = null
-  })
-}
 function hide(key: string) {
   hidden.add(key)
   if (hidden.size > 8192) {
@@ -248,7 +153,7 @@ function hide(key: string) {
 function close(entry: Entry) {
   const id = entry.request ? interactionKey(entry.group.source.scope, entry.request.key) : entry.key
   if (submitting.value === id) return
-  if (manualFocus?.scope === keyOf(entry.group.source.scope)) manualFocus = null
+  cancelManual(keyOf(entry.group.source.scope))
   restoreFocus(entry.key)
   if (entry.request && dismissQuestion(entry, entry.group.drafts.get(entry.request.key))) return
   hide(id)
@@ -259,7 +164,7 @@ function close(entry: Entry) {
 function remove(group: Group, resolved = false) {
   const key = keyOf(group.source.scope)
   for (const entry of windows.value) if (entry.group === group) restoreFocus(entry.key)
-  if (manualFocus?.scope === key) manualFocus = null
+  cancelManual(key)
   reads.get(key)?.abort()
   cancelGroupAnswers(group)
   groups.delete(key)
@@ -660,8 +565,7 @@ function open(source: RequestSource, trigger?: HTMLElement | null) {
     hidden.delete(interactionKey(source.scope, request.key))
   for (const requestKey of source.keys) hidden.delete(interactionKey(source.scope, requestKey))
   hidden.delete(key)
-  const previous = document.activeElement
-  manualFocus = { scope: key, origin: trigger ?? (previous instanceof HTMLElement ? previous : null) }
+  beginManual(key, trigger)
   if (group) {
     group.automatic = false
     group.refresh = true
@@ -671,158 +575,16 @@ function open(source: RequestSource, trigger?: HTMLElement | null) {
   focusManual()
 }
 function clear() {
-  manualFocus = null
+  clearFocus()
   for (const controller of reads.values()) controller.abort()
   reads.clear()
   clearTimeout(refreshTimer)
   refreshTimer = 0
-  origins.clear()
-  frontKey.value = ''
   groups.clear()
   hidden.clear()
   for (const id of deferredAnswers.keys()) removeDeferred(id)
 }
 
-const overlayStyle = ref<Record<string, string>>()
-let observer: ResizeObserver | undefined
-let observedWorkspace: Element | null = null
-let observedEditor: HTMLElement | null = null
-let observedComposer: HTMLElement | null = null
-let observedLayout: HTMLElement | null = null
-let observedTranscript: Element | null = null
-let stopObservingViewport: (() => void) | undefined
-let timer = 0
-let boundsPointer: number | null = null
-function updateBounds() {
-  if (!stack.value) return
-  const workspace = stack.value.closest('.workspace')
-  // The workspace can finish resizing on a later animation frame than the viewport event.
-  if (observedWorkspace !== workspace) {
-    if (observedWorkspace) observer?.unobserve(observedWorkspace)
-    observedWorkspace = workspace
-    if (workspace) observer?.observe(workspace)
-  }
-  const lifecycle = workspace?.querySelector<HTMLElement>('.chat .reader-lifecycle')
-  const editor = lifecycle?.getClientRects().length
-    ? lifecycle
-    : observedEditor?.isConnected && observedEditor.getClientRects().length
-      ? observedEditor
-      : ([
-          ...document.querySelectorAll<HTMLElement>(
-            '.composer .composer-input, .catalog-chat .composer-input',
-          ),
-        ].find((element) => element.getClientRects().length) ?? null)
-  if (observedEditor !== editor) {
-    if (observedEditor) observer?.unobserve(observedEditor)
-    if (observedComposer) observer?.unobserve(observedComposer)
-    if (observedLayout) observer?.unobserve(observedLayout)
-    observedEditor = editor
-    observedComposer = editor?.closest<HTMLElement>('.composer, .catalog-chat') ?? null
-    observedLayout = editor?.closest<HTMLElement>('.chat, .catalog-chat') ?? null
-    if (editor) observer?.observe(editor)
-    if (observedComposer && observedComposer !== editor) observer?.observe(observedComposer)
-    if (observedLayout && observedLayout !== observedComposer) observer?.observe(observedLayout)
-  }
-  // The status bar below the composer can move it without resizing it or the
-  // chat. Only observe the flexible viewport, never its streaming content.
-  const transcript = observedLayout?.querySelector('.transcript-wrap') ?? null
-  if (transcript !== observedTranscript) {
-    if (observedTranscript) observer?.unobserve(observedTranscript)
-    observedTranscript = transcript
-    if (transcript) observer?.observe(transcript)
-  }
-  const answering = answerInputOpen.value
-  const reviewing = panelMode.value === 'approval'
-  const choosing =
-    document.activeElement?.matches('button.option:focus-visible') &&
-    stack.value?.contains(document.activeElement)
-  const viewport = viewportBounds(panelMode.value || choosing ? 'visual' : 'layout-scale')
-  const frame = answering ? workspace?.getBoundingClientRect() : undefined
-  const fitted = frame && document.documentElement.classList.contains('rc-mobile-viewport')
-  // Once the workspace is fitted to the keyboard, use its actual box. This keeps
-  // the answer and composer on the same anchor while Safari shifts the viewport.
-  const top = fitted ? frame.top : viewport.top
-  const left = fitted ? frame.left : viewport.left
-  const right = fitted ? frame.right : left + viewport.width
-  const viewportBottom = fitted ? frame.bottom : top + viewport.height
-  const rect = editor?.getBoundingClientRect()
-  const attachment = answering
-    ? null
-    : observedComposer?.querySelector('.attachment-preview, .attached-files, .attachment-error')
-  const anchor =
-    (answering
-      ? Math.min(viewportBottom, frame?.bottom ?? viewportBottom)
-      : Math.min(
-          viewportBottom,
-          rect?.top ?? innerHeight,
-          attachment?.getBoundingClientRect().top ?? innerHeight,
-        )) - 8
-  const narrow = right - left <= 760 || workspace?.classList.contains('mobile-layout')
-  const column = (answering || choosing) && narrow ? undefined : rect
-  const start = Math.max(left + 8, column?.left ?? left + 8)
-  const end = Math.min(right - 8, column?.right ?? right - 8)
-  const width = Math.max(0, Math.min(560, end - start))
-  // Reserve a readable line above one or two rows of actions only when the
-  // composer leaves too little space for an explicitly expanded approval.
-  const minimum = width >= 520 ? 144 : 188
-  const bottom = reviewing ? Math.min(viewportBottom - 8, Math.max(anchor, top + 8 + minimum)) : anchor
-  const height = Math.max(0, Math.min(500, Math.floor(bottom - Math.max(top, frame?.top ?? top) - 8)))
-  const next = {
-    '--interaction-max-height': height + 'px',
-    '--interaction-bottom': Math.ceil((frame?.bottom ?? innerHeight) - bottom) + 'px',
-    '--interaction-left': Math.round(start + (end - start - width) / 2 - (frame?.left ?? 0)) + 'px',
-    '--interaction-width': Math.floor(width) + 'px',
-  }
-  if (!overlayStyle.value || Object.entries(next).some(([key, value]) => overlayStyle.value?.[key] !== value))
-    overlayStyle.value = next
-  answerInWorkspace.value = !!frame
-  shortPanel.value = answering ? viewportBottom - top < 320 : height < 300
-  if (answering || choosing) void nextTick(keepAnswerVisible)
-}
-function keepAnswerVisible() {
-  const input = document.activeElement
-  if (!(input instanceof HTMLElement) || !stack.value?.contains(input)) return
-  if (input.matches('button.option:focus-visible')) {
-    revealInteractionOption(input)
-    return
-  }
-  if (!answerInputOpen.value || !(input instanceof HTMLInputElement)) return
-  const body = input.closest<HTMLElement>('.dialog-body')
-  if (!body) return
-  const visible = body.getBoundingClientRect()
-  const field = input.getBoundingClientRect()
-  const submit = body.querySelector('.question-list > button')?.getBoundingClientRect()
-  const bottom = submit && submit.bottom - field.top <= visible.height - 12 ? submit.bottom : field.bottom
-  // Only move the reply panel's scroll position. Scrolling the page itself
-  // would compete with the browser's keyboard and visual viewport adjustments.
-  if (bottom > visible.bottom - 6) body.scrollTop += bottom - visible.bottom + 6
-  else if (field.top < visible.top + 6) body.scrollTop -= visible.top + 6 - field.top
-}
-let confirmAnchor = false
-const boundsFrame = createFrameScheduler(() => {
-  if (boundsPointer !== null) return
-  const previous = overlayStyle.value?.['--interaction-bottom']
-  updateBounds()
-  // A status row can wrap and fold between two ResizeObserver deliveries.
-  // Verify a changed anchor once after layout, even if the final size matches.
-  if (confirmAnchor && previous !== overlayStyle.value?.['--interaction-bottom']) boundsFrame.schedule()
-  confirmAnchor = false
-})
-function scheduleBounds() {
-  if (boundsPointer !== null || !(windows.value.length || deferredAnswers.size)) return
-  confirmAnchor = true
-  boundsFrame.schedule()
-}
-function holdBounds(event: PointerEvent) {
-  if (answerInputOpen.value && event.target instanceof HTMLInputElement) return
-  if (event.isPrimary && event.button === 0) boundsPointer = event.pointerId
-}
-function releaseBounds(event: PointerEvent | FocusEvent) {
-  if (boundsPointer === null || (event instanceof PointerEvent && event.pointerId !== boundsPointer)) return
-  boundsPointer = null
-  // Reposition on the next frame, after the click that follows pointer-up.
-  scheduleBounds()
-}
 watch(
   [
     () => props.sources,
@@ -830,15 +592,6 @@ watch(
   ],
   sync,
   { flush: 'post' },
-)
-// Geometry is a layout concern, not a request-content concern. Do not measure
-// the composer on every card render or every unrelated native revision.
-watch(
-  [() => windows.value.length, () => deferredAnswers.size, () => props.layoutKey, panelMode],
-  scheduleBounds,
-  {
-    flush: 'post',
-  },
 )
 watch(
   () => props.busy,
@@ -851,50 +604,20 @@ function popupMode({ scope }: RequestSource) {
   return props.canNotify(scope) ? Number(props.automatic(scope)) : '-'
 }
 watch(() => props.sources.map(popupMode).join(''), sync, { flush: 'post' })
-// Keep the last session reachable below a variable-height notification stack.
-// Only the mobile list uses this space, never the conversation or its composer.
-watch(stack, (node, _, onCleanup) => {
-  const list = node?.closest('.workspace')?.querySelector<HTMLElement>('.thread-list')
-  if (!node || !list) return
-  const size = new ResizeObserver(([entry]) => {
-    list.style.setProperty('--list-dock-height', Math.ceil(entry.contentRect.height) + 'px')
-  })
-  size.observe(node)
-  onCleanup(() => {
-    size.disconnect()
-    list.style.removeProperty('--list-dock-height')
-  })
-})
+let timer = 0
 onMounted(() => {
-  observer = new ResizeObserver(scheduleBounds)
-  observer.observe(document.documentElement)
-  document.addEventListener('focusin', scheduleBounds)
-  document.addEventListener('pointerup', releaseBounds, true)
-  document.addEventListener('pointercancel', releaseBounds, true)
   document.addEventListener('visibilitychange', sync)
-  window.addEventListener('blur', releaseBounds)
-  // Transcript and dialog scrolling cannot move the fixed composer. Only
-  // observe viewport scrolling and actual layout/size changes.
-  stopObservingViewport = observeViewport(scheduleBounds, 'window')
   timer = window.setInterval(() => {
     for (const group of groups.values()) if (activeRequests(group) || !group.snapshot) group.refresh = true
     sync()
   }, INTERACTION_REFRESH_MS)
   sync()
-  scheduleBounds()
 })
 onBeforeUnmount(() => {
   stopped = true
   clear()
-  observer?.disconnect()
   clearInterval(timer)
-  boundsFrame.cancel()
-  document.removeEventListener('focusin', scheduleBounds)
-  document.removeEventListener('pointerup', releaseBounds, true)
-  document.removeEventListener('pointercancel', releaseBounds, true)
   document.removeEventListener('visibilitychange', sync)
-  window.removeEventListener('blur', releaseBounds)
-  stopObservingViewport?.()
 })
 function dismissFront() {
   if (!front.value) return false

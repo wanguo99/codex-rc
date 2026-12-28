@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { ApprovalSection, QuestionEditor, isApprovalRequest } from './features/interactions'
-import type { Answer, Pending, Question } from './domain/session'
-import { interactionIssue, type PendingDraft } from './domain/interactionWindows'
+import ApprovalSection from './approvals/ApprovalSection.vue'
+import QuestionEditor from './questions/QuestionEditor.vue'
+import { isApprovalRequest } from './approvals/approvalPresentation'
+import type { Answer, Pending, Question } from '../../domain/session'
+import { interactionIssue, type PendingDraft } from '../../domain/interactionWindows'
 const props = defineProps<{
   request: Pending
   batch?: Question[]

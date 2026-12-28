@@ -286,6 +286,11 @@ def adapt(tests: Path):
         src = tests.parent / "run/frontend/src"
         if path.name == "decisions-validity.test.mjs" and (src / "adapters/v2/interactions.ts").exists():
             text = text.replace("import('/src/types.ts')", "import('/src/adapters/v2/interactions.ts')")
+        if (src / "features/interactions/InteractionDock.vue").exists():
+            for name in ("PendingCard", "InteractionPanel", "InteractionDock", "workspace/InteractionCenter"):
+                local = "features/interactions/" + name.split("/")[-1] + ".vue"
+                text = text.replace(f"'{name}.vue'", f"'{local}'")
+                text = text.replace(f"'/src/{name}.vue'", f"'/src/{local}'")
         if (src / "features/interactions/approvals/ApprovalSection.vue").exists():
             for old, new in (
                 ("/src/interactionTone.ts", "/src/features/interactions/approvals/interactionTone.ts"),

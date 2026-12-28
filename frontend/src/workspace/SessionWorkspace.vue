@@ -37,8 +37,6 @@ import {
 import ComposerStatus from './ComposerStatus.vue'
 import { usePlanMode } from './planMode'
 import AttachmentPreview from '../shared/ui/attachmentViewer'
-import InteractionCenter from './InteractionCenter.vue'
-import InteractionDock from '../InteractionDock.vue'
 import SessionStatusBar from '../SessionStatusBar.vue'
 import type { SettingsCommand } from '../domain/usage'
 import { useUsage } from './usageStore'
@@ -108,7 +106,7 @@ import {
   loadLifecycleDialog,
 } from '../features/lifecycle'
 import { matchesSession } from '../appearance'
-import { useSessionInteractions } from '../features/interactions'
+import { InteractionCenter, InteractionDock, useSessionInteractions } from '../features/interactions'
 import { catalogFailure, messageTimeRetryDelay, workspaceReadReason } from './readFailure'
 
 const ThreadDetails = defineAsyncComponent(() => import('../ThreadDetails.vue'))

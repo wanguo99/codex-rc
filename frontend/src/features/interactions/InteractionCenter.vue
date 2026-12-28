@@ -12,14 +12,14 @@ import {
   sameRequestKeys,
   type RequestWindowSnapshot,
   type InteractionCard,
-} from '../domain/interactionWindows'
-import InteractionPanel from '../InteractionPanel.vue'
-import { InteractionCloseButton } from '../features/interactions'
-import PendingCard from '../PendingCard.vue'
-import { ApiError } from '../api'
-import type { Answer, Pending } from '../domain/session'
-import type { CommandRecord, OperationState } from '../domain/operation'
-import type { SessionRef } from '../domain/scope'
+} from '../../domain/interactionWindows'
+import InteractionPanel from './InteractionPanel.vue'
+import InteractionCloseButton from './questions/InteractionCloseButton.vue'
+import PendingCard from './PendingCard.vue'
+import { ApiError } from '../../shared/requestFailure'
+import type { Answer, Pending } from '../../domain/session'
+import type { CommandRecord, OperationState } from '../../domain/operation'
+import type { SessionRef } from '../../domain/scope'
 
 const props = defineProps<{
   scope: SessionRef

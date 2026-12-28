@@ -9,7 +9,7 @@ import { commonSessionActions, openSessionMenu } from './session-inspection.mjs'
 // Characterization of bfc1b09c. Change these expectations when the respective
 // fix ships, keeping the request counts and negative assertions below.
 const observed = {
-  preview: { focus: 'BODY', nextStillVisible: true },
+  preview: { focus: 'inside', nextStillVisible: false },
   goalKeepsOldError: true,
   settings: { focus: 'inside', stillOpen: false },
   updateKeepsOldSuccess: false,

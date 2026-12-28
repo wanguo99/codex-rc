@@ -6,9 +6,9 @@ const calls = (p) => p.evaluate(() => window.calls)
 
 async function panel(p, request) {
   await p.evaluate(async (quickRequest) => {
-    const { default: Card } = await import('/src/PendingCard.vue')
+    const { default: Card } = await import('/src/features/interactions/PendingCard.vue')
     await window.mount(
-      'InteractionPanel.vue',
+      'features/interactions/InteractionPanel.vue',
       {
         title: '待处理交互',
         subtitle: '设备 · 会话',
@@ -155,7 +155,7 @@ export async function expand(t, component, kinds) {
 export async function collapse(p, request, how, tick) {
   const key = how === 'Enter'
   await p.evaluate(async (request) => {
-    const { default: Card } = await import('/src/PendingCard.vue')
+    const { default: Card } = await import('/src/features/interactions/PendingCard.vue')
     const cards = ['第一', '第二'].map((name, index) => ({
       ...request,
       title: name + '审批',
@@ -164,7 +164,7 @@ export async function collapse(p, request, how, tick) {
     }))
     window.visibleCount = Vue.ref(2)
     await window.mount(
-      'InteractionPanel.vue',
+      'features/interactions/InteractionPanel.vue',
       { dock: false, title: '审批', subtitle: '设备' },
       {
         default: () =>

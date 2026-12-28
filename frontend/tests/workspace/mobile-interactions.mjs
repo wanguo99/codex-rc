@@ -457,3 +457,63 @@ test('W18-584: a changing status bar moves the approval anchor without a window 
     assert.deepEqual(commandWrites, [])
   })
 })
+
+test('W18-068: a short desktop with a visible rail keeps approval decisions clear of the editor', () =>
+  withWorkspaceFixture(async (ctx) => {
+    const { page, controls, a, sessionRow, windowWrites, commandWrites } = ctx
+    ctx.updateAttention(false, undefined, false)
+    const request = {
+      key: 'short-desktop',
+      title: '文件修改审批',
+      method: 'item/fileChange/requestApproval',
+      fileChanges: 'fixture.txt\n'.repeat(75),
+      diff: '+ line\n'.repeat(900),
+      options: ['accept', 'acceptForSession', 'decline', 'cancel'],
+      submitted: false,
+    }
+    controls.windowFixtures = { east: [request], west: [] }
+    Object.assign(a, {
+      pendingKeys: [request.key],
+      pendingCount: 1,
+      needsAttention: true,
+      blockingAttention: true,
+    })
+    await loginWorkspace(ctx)
+    await sessionRow('项目 A').locator('.thread-row').click()
+    await page.locator('.composer textarea').waitFor()
+    const stack = page.locator('.interaction-window-stack')
+    await stack.getByRole('button', { name: '查看详情', exact: true }).click()
+    await stack.getByLabel('Diff完整内容').waitFor()
+    for (const width of [761, 844, 969, 1024]) {
+      await page.setViewportSize({ width, height: 300 })
+      await page.waitForFunction(
+        () => {
+          const stack = document.querySelector('.interaction-window-stack')
+          const editor = document.querySelector('.composer textarea')
+          return stack.getBoundingClientRect().bottom <= editor.getBoundingClientRect().top
+        },
+        null,
+        { timeout: 4000 },
+      )
+      const visible = await stack.evaluate(async (host) => {
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+        const review = host.querySelector('.request-approval-details[open]')
+        const editor = document.querySelector('.composer textarea')
+        const buttons = Array.from(host.querySelectorAll('.request-card button.option'))
+        review.scrollTop = review.scrollHeight
+        return [
+          host.getBoundingClientRect().bottom <= editor.getBoundingClientRect().top,
+          review.clientHeight >= 32 && review.scrollTop > 0,
+          buttons.length,
+          buttons.every((button) => {
+            const rect = button.getBoundingClientRect()
+            return [rect.top + 2, rect.bottom - 2].every((y) =>
+              button.contains(document.elementFromPoint(rect.left + rect.width / 2, y)),
+            )
+          }),
+        ]
+      })
+      assert.deepEqual(visible, [true, true, 4, true], String(width))
+    }
+    assert.deepEqual([windowWrites, commandWrites], [[], []])
+  }))

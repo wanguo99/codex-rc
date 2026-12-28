@@ -31,3 +31,12 @@ done
 ```
 
 单项可用 `node --test --test-name-pattern='^W18-564 ' tests/interaction-review.mjs`。测试以 W 号开头，随后标明内核与视口。修复时保留本次基线记录，按清单维护流程登记行为修订，更新测试文件顶部对应的 `observed` 预期，保留对请求次数、取消、无额外写入和结果隔离的断言。
+
+## W18-564 分支行为修订
+
+主线清单 `96bfb982` 保留失焦的现状描述。以下记录前端分支的预期与复验方式，待主线接纳时同步定义、验收引用和展示材料。保留原编号、旧断言与首次复现结果。
+
+1. 在提交 `a4873a77` 的前端上，Chromium、Firefox、WebKit 分别命中历史 [V0389](../web-feature-inventory/tests/decisions-cards.test.mjs#L367) 的 6 次检查及 [V0407](../web-feature-inventory/tests/decisions-cards.test.mjs#L543) 的 1 次检查。均确认首张卡片切回后焦点落到页面本体。三个内核的[工作台复核](../../frontend/tests/interaction-review.mjs)分别用桌面和手机模拟复现连续 Esc 失效。以同一旧静态包运行新[焦点用例](../../frontend/tests/workspace/interaction-focus.mjs)，点击、回车、空格、触摸每内核各 4 例均在第 51 行失败。
+2. 原组件在隐藏当前卡片前排定了恢复焦点的回调，执行时节点还未卸载。新[焦点逻辑](../../frontend/src/features/interactions/useDockFocus.ts)在渲染后处理已记录的来源，限焦点确实丢失、卡片可操作且未被遮罩隔离时恢复，避免覆盖用户主动移往其他位置的焦点。
+3. 首次 Esc 回到剩余问题，焦点留在该面板。第二次 Esc 关闭本页卡片并回到有效入口。原消息草稿和两条未决请求均保留。无答复、关闭请求、审批或新消息写入。在各内核分别复验四种切换输入和两个视口的连续 Escape，另核对关闭过程中主动移焦时不抢焦点。W18-844 的辅助函数默认回退与工作台显式关闭该回退分开验证。
+4. [隔离回放](../../scripts/frontend_acceptance/revisions.py)仅在迁移后组件存在且原始检查文本匹配时替换两处失焦预期。原主线文件不变。运行 `npm --prefix frontend run test:review`，再从前端目录按内核指定 `PLAYWRIGHT_BROWSER` 运行 `node --test tests/workspace/interaction-focus.mjs`。从仓库根运行 `python3 -B scripts/frontend_acceptance/run_browser.py --owner FE7.4 --conditions --cases --jobs 3` 可核对组件与打包工作台。

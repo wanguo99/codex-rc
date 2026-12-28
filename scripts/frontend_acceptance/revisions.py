@@ -11,6 +11,18 @@ from pathlib import Path
 # Marker file, test path, source-line substitutions, replacement V references.
 REVIEWS = [
     (
+        "features/interactions/InteractionDock.vue",
+        "decisions-cards.test.mjs",
+        {
+            number: (
+                "assert.equal(await p.evaluate(() => document.activeElement.tagName), 'BODY')",
+                "assert.ok(await panel(p).evaluate((el) => document.activeElement === el))",
+            )
+            for number in (367, 543)
+        },
+        {"V0389": [367], "V0407": [543]},
+    ),
+    (
         "features/connections/EnvironmentConnection.vue",
         "proof-early-connections.test.mjs",
         {

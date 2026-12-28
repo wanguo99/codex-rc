@@ -200,7 +200,7 @@ export async function tones(p, kinds, mount, patch) {
   ]
   await mount(
     p,
-    'InteractionPanel.vue',
+    'features/interactions/InteractionPanel.vue',
     { title: '示例会话', subtitle: '示例环境', dock: true, quickRequest: kinds[0] },
     ['quickAnswer'],
   )

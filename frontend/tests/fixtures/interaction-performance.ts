@@ -1,6 +1,5 @@
 import { createApp, h, ref } from 'vue'
-import InteractionDock from '../../src/InteractionDock.vue'
-import InteractionCenter from '../../src/workspace/InteractionCenter.vue'
+import { InteractionDock, InteractionCenter } from '../../src/features/interactions'
 import type { Pending } from '../../src/domain/session'
 import type { SessionRef } from '../../src/domain/scope'
 import type { RequestSource, RequestWindowSnapshot } from '../../src/domain/interactionWindows'
