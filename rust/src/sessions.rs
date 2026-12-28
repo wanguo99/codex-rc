@@ -17,6 +17,7 @@ mod live_tests;
 mod notice;
 mod preview;
 mod proposals;
+pub(crate) use proposals::Historical;
 mod questions;
 mod usage;
 pub(crate) use notice::failure;
@@ -572,11 +573,13 @@ impl Thread {
                 }
                 self.goal_seq = self.goal_seq.wrapping_add(1);
                 self.mode_activity();
-                self.goal_notice = if method == "thread/goal/updated" {
+                let key = if method == "thread/goal/updated" {
                     self.goal_identity(&p["goal"])
                 } else {
                     None
                 };
+                self.reconcile_proposal(key.as_deref());
+                self.goal_notice = key;
             }
             "model/rerouted" => {
                 let (Ok(id), Some(model)) = (

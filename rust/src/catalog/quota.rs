@@ -209,6 +209,25 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn panel_and_recovery_share_the_latest_observation_with_distinct_expiries() {
+        let cache = QuotaCache::default();
+        let panel = Duration::from_secs(30);
+        let ready = || async { Ok(json!({"rateLimits":{"primary":{"usedPercent":1}}})) };
+        let full = || async { Ok(json!({"rateLimits":{"primary":{"usedPercent":100}}})) };
+        let age = async |d: Duration| {
+            cache.lock().await.limits.as_mut().unwrap().0 = Instant::now() - d;
+        };
+        assert_eq!(snapshot(&cache, panel, full()).await.unwrap().0, "waiting");
+        age(REFRESH).await;
+        assert_eq!(snapshot(&cache, panel, ready()).await.unwrap().0, "waiting");
+        assert_eq!(cached(&cache, ready()).await, "ready");
+        assert_eq!(snapshot(&cache, panel, full()).await.unwrap().0, "ready");
+        age(panel).await;
+        assert_eq!(snapshot(&cache, panel, full()).await.unwrap().0, "waiting");
+        assert_eq!(cached(&cache, ready()).await, "waiting");
+    }
+
+    #[tokio::test]
     async fn coalesce_across_readers_but_not_connection_epochs() {
         let cache = QuotaCache::default();
         let count = std::sync::atomic::AtomicUsize::new(0);

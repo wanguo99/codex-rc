@@ -239,6 +239,34 @@ impl Secrets {
         hmac::verify(&self.session, wire.as_bytes(), &tag).is_ok()
     }
 
+    pub(crate) fn goal_directory(&self, fields: &serde_json::Value) -> uuid::Uuid {
+        let wire = ascii_json(&fields.to_string());
+        let tag = hmac::sign(&self.session, wire.as_bytes());
+        uuid::Builder::from_random_bytes(tag.as_ref()[..16].try_into().expect("HMAC-SHA256 prefix"))
+            .into_uuid()
+    }
+
+    pub(crate) fn verify_goal_text(&self, fp: &str, text: &str) -> bool {
+        let Some((digest, hex)) = fp.strip_prefix("g1:").and_then(|s| s.split_once(':')) else {
+            return false;
+        };
+        if digest.len() != 64
+            || hex.len() != 64
+            || !digest
+                .bytes()
+                .chain(hex.bytes())
+                .all(|x| x.is_ascii_hexdigit() && !x.is_ascii_uppercase())
+        {
+            return false;
+        }
+        let mut tag = [0u8; 32];
+        for (byte, s) in tag.iter_mut().zip(hex.as_bytes().as_chunks::<2>().0) {
+            *byte = u8::from_str_radix(std::str::from_utf8(s).expect("ASCII"), 16).expect("hex");
+        }
+        let message = format!("goal-text-v1\0{digest}\0{text}");
+        hmac::verify(&self.session, message.as_bytes(), &tag).is_ok()
+    }
+
     /// Bind a later goal attachment read to both the accepted request and
     /// its exact UTF-8 text. Neither the path nor the text is journaled.
     pub fn goal_fingerprint(&self, request: &str, objective: &str) -> String {

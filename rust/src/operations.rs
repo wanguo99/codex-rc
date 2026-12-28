@@ -12,6 +12,7 @@ mod limits;
 pub(crate) mod management;
 mod messages;
 mod phase;
+mod plan_tool;
 mod project;
 mod questions;
 mod receipts;
@@ -145,6 +146,7 @@ struct Create {
 enum Write {
     Manage(management::Form),
     Settings(Value),
+    PlanTool(Value),
     Goal(Value),
     Interrupt(String),
     Message(Message),
@@ -161,7 +163,7 @@ impl Write {
             Self::Create(create) => json!(create),
             Self::Resume => json!({}),
             Self::Manage(form) => json!(form),
-            Self::Goal(fields) => fields.clone(),
+            Self::Goal(fields) | Self::PlanTool(fields) => fields.clone(),
             Self::Settings(fields) => fields.clone(),
             Self::Interrupt(turn) => json!({"expectedTurnId":turn}),
         };
@@ -561,6 +563,7 @@ impl Intent {
             }
             Write::Resume => return management::resume(dispatch).await,
             Write::Goal(fields) => goal::apply(dispatch, fields).await,
+            Write::PlanTool(fields) => plan_tool::apply(dispatch, fields).await,
             Write::Settings(fields) => settings::apply(dispatch, fields).await,
             Write::Manage(form) => return management::change(dispatch, form).await,
             Write::Interrupt(turn) => {
@@ -923,7 +926,8 @@ fn parse(
         match action {
             "interaction" => Write::Answer(key.ok_or(invalid)?, Answer::parse(fields)?),
             "goal" => Write::Goal(goal::parse(fields)?),
-            "settings" => Write::Settings(settings::parse(fields)?),
+            "plan_tool" => Write::PlanTool(plan_tool::parse(fields)?),
+            "settings" | "permissions" => Write::Settings(settings::parse(fields)?),
             "create" => {
                 let form: Create = serde_json::from_value(fields).map_err(|_| invalid)?;
                 if !(1..=4096).contains(&form.cwd.chars().count())
@@ -989,7 +993,7 @@ async fn submit(
             WriteFault::from(error)
         }
     })?;
-    if action != "create" && !(1..=128).contains(&thread.chars().count()) {
+    if !matches!(action, "create" | "plan_tool") && !(1..=128).contains(&thread.chars().count()) {
         return Err(WriteFault::refused(Fault(
             StatusCode::UNPROCESSABLE_ENTITY,
             "WRITE_REJECTED",
@@ -1083,6 +1087,10 @@ async fn create(
 pub fn routes() -> Router<App> {
     Router::new()
         .merge(project::routes())
+        .route(
+            "/targets/{target}/plan-tool",
+            axum::routing::patch(plan_tool::patch),
+        )
         .route(
             "/targets/{target}/threads/{id}/goal",
             axum::routing::patch(goal::patch),

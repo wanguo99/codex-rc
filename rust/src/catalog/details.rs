@@ -26,12 +26,19 @@ pub(super) async fn read(
         &user,
         &l,
         Kind::Native,
-        view(&app, &l, &id, archived, section),
+        view(&app, &user, &l, &id, archived, section),
     )
     .await
 }
 
-async fn view(app: &App, l: &Live, id: &str, archived: bool, section: Option<&str>) -> Api {
+async fn view(
+    app: &App,
+    user: &User,
+    l: &std::sync::Arc<Live>,
+    id: &str,
+    archived: bool,
+    section: Option<&str>,
+) -> Api {
     let (access, row) =
         history::authorized_row(l, id, history::Purpose::Transcript, archived).await?;
     let mut result = json!({"targetId":l.target.id,"threadId":id,"epoch":l.epoch,
@@ -39,6 +46,7 @@ async fn view(app: &App, l: &Live, id: &str, archived: bool, section: Option<&st
         "planConfirmedAt":null,"lastPlanConfirmedAt":null,
         "proposal":null,"proposalPending":false,"adoptedProposal":null});
     let requested = section.is_none_or(|s| s == "plan");
+    let mut goal = None;
     if access.attached.is_some() {
         if section.is_none_or(|s| s == "children") {
             result["children"] = match reads::observe(children::list(l, id)).await {
@@ -48,7 +56,7 @@ async fn view(app: &App, l: &Live, id: &str, archived: bool, section: Option<&st
             access.check()?;
         }
         if section.is_none_or(|s| s == "goal") {
-            result["goal"] = goal::present_goal(l, id).await?;
+            goal = goal::present_goal(app, user, l, id).await?;
         }
     }
     let needs_history = requested
@@ -71,6 +79,15 @@ async fn view(app: &App, l: &Live, id: &str, archived: bool, section: Option<&st
             .filter(|t| t.instance == instance)
             .ok_or(STALE)?;
         result["thread"] = t.summary();
+        if section == Some("plan") {
+            result["adoptedProposal"] = t.adopted_proposal();
+        } else if let Some((v, adopted, seq)) = goal
+            && seq == t.goal_seq
+            && adopted == t.adopted_proposal()
+        {
+            result["goal"] = v;
+            result["adoptedProposal"] = adopted;
+        }
         if requested {
             t.show_steps(&mut result);
         }

@@ -39,7 +39,7 @@ struct Scope {
     page: Key,
 }
 
-type Page = (Value, Option<String>);
+pub(crate) type Page = (Value, Option<String>, Option<crate::sessions::Historical>);
 type Task = Shared<BoxFuture<'static, (Api<Arc<Page>>, Option<Reason>)>>;
 
 struct Entry {
@@ -181,11 +181,11 @@ mod tests {
     async fn finished_page_does_not_serve_an_arrival_while_old_waiter_is_leaving() {
         let pages = Pages::default();
         let done = pages
-            .join(scope(1), async { Ok((json!(1), None)) })
+            .join(scope(1), async { Ok((json!(1), None, None)) })
             .unwrap();
         assert_eq!(done.task.clone().await.0.unwrap().0, 1);
         let next = pages
-            .join(scope(1), async { Ok((json!(2), None)) })
+            .join(scope(1), async { Ok((json!(2), None, None)) })
             .unwrap();
         assert!(!next.task.ptr_eq(&done.task));
         drop(done);
@@ -209,7 +209,7 @@ mod tests {
             .unwrap();
         let two = pages.join(scope(1), async { unreachable!() }).unwrap();
         let other = pages
-            .join(scope(2), async { Ok((Value::Null, None)) })
+            .join(scope(2), async { Ok((Value::Null, None, None)) })
             .unwrap();
         assert!(!one.task.ptr_eq(&other.task));
         drop(one);

@@ -2,7 +2,7 @@
 mod budget;
 mod diagnostics;
 mod pages;
-pub(crate) use pages::{Key as PageKey, Pages};
+pub(crate) use pages::{Key as PageKey, Page, Pages};
 
 use crate::{
     auth::User,

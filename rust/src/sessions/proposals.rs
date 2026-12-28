@@ -8,9 +8,9 @@ use icu_properties::{
 use serde::Serialize;
 use serde_json::{Value, json};
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
-struct Proposal {
+pub(crate) struct Proposal {
     turn_id: String,
     item_id: String,
     text: String,
@@ -21,7 +21,9 @@ struct Proposal {
 #[derive(Default)]
 pub(super) struct Proposals {
     accepted: Option<Proposal>,
+    adopted: Option<(String, Proposal)>,
     live: Option<Proposal>,
+    next_page: Option<String>,
     pending: Option<(String, String)>,
 }
 
@@ -76,6 +78,83 @@ fn snapshot(thread: &Value, turn: &str, i: &Value) -> Option<Proposal> {
     })
 }
 
+// A present but invalid candidate stops the walk. Never fall through to
+// an older plan just because the latest item was malformed.
+#[derive(Clone)]
+pub(crate) struct Historical(Option<Proposal>);
+impl std::fmt::Debug for Historical {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Historical")
+    }
+}
+impl Historical {
+    pub(crate) fn new(thread: &str, turn: &str, item: &Value) -> Self {
+        Self(snapshot(&json!(thread), turn, item))
+    }
+}
+impl super::Thread {
+    pub(crate) fn current_proposal(&self, revision: &str) -> Option<&Proposal> {
+        let p = &self.checklist.proposals;
+        p.shown().filter(|_| p.revision() == Some(revision))
+    }
+
+    pub(crate) fn bind_proposal(&mut self, frozen: Option<Proposal>, goal: &Value) {
+        let adopted = frozen.and_then(|p| self.goal_identity(goal).map(|key| (key, p)));
+        if adopted.is_some() || self.checklist.proposals.adopted.is_some() {
+            self.checklist.proposals.adopted = adopted;
+            self.checklist.refresh();
+            self.version += 1;
+        }
+    }
+
+    pub(crate) fn reconcile_proposal(&mut self, identity: Option<&str>) -> bool {
+        if self
+            .checklist
+            .proposals
+            .adopted
+            .as_ref()
+            .is_some_and(|(key, _)| Some(key.as_str()) != identity)
+        {
+            self.bind_proposal(None, &Value::Null);
+            return true;
+        }
+        false
+    }
+
+    pub(crate) fn adopted_proposal(&self) -> Value {
+        json!(self.checklist.proposals.adopted.as_ref().map(|(_, p)| p))
+    }
+
+    pub(crate) fn restore_proposal(
+        &mut self,
+        cursor: Option<&str>,
+        next: Option<&str>,
+        candidate: Option<Historical>,
+    ) -> bool {
+        let p = &mut self.checklist.proposals;
+        if !self.attached
+            || p.shown().is_some()
+            || (cursor.is_some() && p.next_page != cursor.map(|s| digest((s,))))
+        {
+            return false;
+        }
+        p.next_page = next.filter(|_| candidate.is_none()).map(|s| digest((s,)));
+        let Some(Historical(Some(v))) = candidate else {
+            return false;
+        };
+        if p.pending
+            .as_ref()
+            .is_some_and(|(turn, _)| turn == &v.turn_id)
+        {
+            return false;
+        }
+        p.accepted = Some(v);
+        self.checklist.refresh();
+        self.version += 1;
+        true
+    }
+}
+
 impl Proposals {
     fn shown(&self) -> Option<&Proposal> {
         self.live.as_ref().or(self.accepted.as_ref())
@@ -90,9 +169,14 @@ impl Proposals {
         self.shown()?.revision.as_deref()
     }
     pub(super) fn combined(&self, steps: Option<String>) -> Option<String> {
-        match self.shown() {
-            Some(v) => Some(digest((steps, v, Value::Null))),
-            None => steps,
+        let adopted = self
+            .adopted
+            .as_ref()
+            .and_then(|(_, p)| p.revision.as_deref());
+        if self.shown().is_some() || adopted.is_some() {
+            Some(digest((steps, self.shown(), adopted)))
+        } else {
+            steps
         }
     }
     pub(super) fn show(&self, out: &mut Value) {

@@ -47,7 +47,6 @@ const STUBS: &[(Method, &str, Reply)] = &[
     (Method::PUT, "/notifications", Refuse),
     (Method::GET, "/notifications/open/{ticket}", Refuse),
     (Method::POST, "/notifications/test", Refuse),
-    (Method::PATCH, "/targets/{target}/plan-tool", Refuse),
     (Method::GET, "/targets/{target}/threads/{id}/plan-release", PlanRelease),
     (Method::POST, "/targets/{target}/threads/{id}/plan-release", Refuse),
 ];
@@ -64,9 +63,8 @@ pub fn inventory() -> Value {
         "apiVersion":2,
         "routes":routes,
         "partial":[
-            {"method":"GET","path":"/api/v2/targets/{target}/threads/{id}/details","missing":["proposalFromHistory","adoptedProposal","goalAttachmentContent"]},
-            {"method":"PATCH","path":"/api/v2/targets/{target}/threads/{id}/goal","missing":["useAttachment","creationMode=start","replaceIfIdle","expectedProposalRevision"]},
-            {"method":"PATCH","path":"/api/v2/targets/{target}/threads/{id}/settings","missing":["permissions","collaborationMode","expectedModeRevision","expectedProposalRevision"]}
+            {"method":"PATCH","path":"/api/v2/targets/{target}/threads/{id}/goal","missing":["creationMode=start","replaceIfIdle","expectedSwitchRevision"]},
+            {"method":"PATCH","path":"/api/v2/targets/{target}/threads/{id}/settings","missing":["collaborationMode","expectedModeRevision","expectedProposalRevision"]}
         ],
         "websocket":[
             {"path":"/api/v2/terminal","enabled":false}

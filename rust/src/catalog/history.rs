@@ -213,7 +213,7 @@ pub(super) async fn child(
             return Err(MISSING);
         }
         access.check()?;
-        let (mut view, next) =
+        let (mut view, next, _) =
             pages::transcript(&access, pages::Position::parse(pos.as_deref())?).await?;
         root.check()?;
         access.check()?;
@@ -264,13 +264,13 @@ pub(super) async fn transcript(
         let key = reads::PageKey::Transcript {
             preferences,
             thread: id.clone(),
-            position,
+            position: position.clone(),
             archived,
             attached,
         };
         let entry = l.clone();
         let thread = id.clone();
-        let (mut view, next) = l
+        let (mut view, next, candidate) = l
             .pages
             .read(l.revision(), revision, key, async move {
                 let reader = Scope {
@@ -288,7 +288,12 @@ pub(super) async fn transcript(
             .await?;
         access.check()?;
         view["nextCursor"] = json!(crate::tokens::history_issue(
-            &app, &user, &l, &purpose, next, 0
+            &app,
+            &user,
+            &l,
+            &purpose,
+            next.clone(),
+            0
         )?);
         view["targetId"] = json!(target);
         view["threadId"] = json!(id);
@@ -296,6 +301,23 @@ pub(super) async fn transcript(
         // Measure the actual HTTP payload, including the newly scoped
         // continuation and the caller-specific target and epoch fields.
         projection::check_page(&view)?;
+        // Shared reads may finish after an account or attachment changed.
+        // Only a still-authorized waiter can publish this page's candidate.
+        if let Some(instance) = attached {
+            l.recheck(&app, &user).await?;
+            let mut book = l.book()?;
+            access.check_book(&book)?;
+            let t = book
+                .threads
+                .get_mut(&id)
+                .filter(|t| t.instance == instance)
+                .ok_or(STALE)?;
+            if t.restore_proposal(position.as_deref(), next.as_deref(), candidate) {
+                book.changed();
+                drop(book);
+                l.wake();
+            }
+        }
         Ok(Json(view))
     })
     .await

@@ -180,6 +180,7 @@ impl Position {
 }
 
 struct Batch {
+    proposal: Option<sessions::Historical>,
     items: Vec<Value>,
     has_activity: bool,
     next: Option<String>,
@@ -197,11 +198,15 @@ async fn collect(
     let mut seen: HashSet<String> = cursor.iter().cloned().collect();
     let mut ids = HashSet::new();
     let mut has_activity = false;
+    let mut proposal = None;
     loop {
         let (batch, next) = budget
             .read(scope, turn, cursor.as_deref(), room - items.len(), chat)
             .await?;
         for item in batch {
+            if chat && scope.attached.is_some() && proposal.is_none() && item["type"] == "plan" {
+                proposal = Some(sessions::Historical::new(scope.id, turn, &item));
+            }
             let tool = projection::is_tool(&item);
             has_activity |= tool;
             let Ok(id) = ident(&item["id"]) else {
@@ -229,16 +234,14 @@ async fn collect(
     }
     items.reverse();
     Ok(Batch {
+        proposal,
         items,
         has_activity,
         next: cursor,
     })
 }
 
-pub(super) async fn transcript(
-    scope: &Scope<'_>,
-    mut pos: Position,
-) -> Api<(Value, Option<String>)> {
+pub(super) async fn transcript(scope: &Scope<'_>, mut pos: Position) -> Api<reads::Page> {
     let opening = pos.turns.is_none() && pos.within.is_none();
     let count = if !opening && pos.within.is_none() {
         2
@@ -250,6 +253,7 @@ pub(super) async fn transcript(
     let mut seen = HashSet::new();
     let mut cursors = pos.turns.iter().cloned().collect();
     let mut turns = Vec::new();
+    let mut proposal = None;
     for _ in 0..count {
         let Some((meta, start)) = pos.locate(scope, &mut cursors).await? else {
             break;
@@ -261,6 +265,9 @@ pub(super) async fn transcript(
         budget.charge(projection::bytes(&meta)?, 0);
         let cursor = pos.within.take().map(|(_, item)| item);
         let batch = collect(scope, key, cursor, &mut budget, room, true).await?;
+        if proposal.is_none() && meta["status"] == "completed" {
+            proposal = batch.proposal;
+        }
         room -= batch.items.len();
         if !batch.items.is_empty() {
             let mut row = projection::turn(&meta);
@@ -286,7 +293,7 @@ pub(super) async fn transcript(
     let next = (pos.turns.is_some() || pos.within.is_some()).then(|| json!(pos).to_string());
     let mut view = json!({"prefetchOlder":prefetch});
     view["turns"] = Value::Array(turns);
-    Ok((view, next))
+    Ok((view, next, proposal))
 }
 
 pub(super) async fn activity(

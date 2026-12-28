@@ -57,6 +57,30 @@ impl Thread {
         }
     }
 
+    pub(crate) fn idle_mode(&self, mode: Option<&str>, revision: &str) -> bool {
+        self.mode_revision.as_deref() == Some(revision)
+            && self.input_mode() == mode
+            && self.can_submit_message()
+            && self.meta["status"]["type"] == "idle"
+            && self.projected_active().is_none()
+    }
+
+    pub(crate) fn matches_idle_settings(&self, row: &Value) -> bool {
+        row["status"]["type"] == "idle"
+            && row["canAcceptDirectInput"] == true
+            && (row["status"]["activeFlags"].is_null()
+                || row["status"]["activeFlags"]
+                    .as_array()
+                    .is_some_and(Vec::is_empty))
+            && self.observed_settings.get("model") == row.get("model")
+            && row.get("reasoningEffort")
+                == Some(
+                    self.observed_settings
+                        .get("reasoningEffort")
+                        .unwrap_or(&Value::Null),
+                )
+    }
+
     pub(crate) fn live_collaboration(&self) -> Value {
         if !self.attached {
             return json!({"mode":null,"revision":null});

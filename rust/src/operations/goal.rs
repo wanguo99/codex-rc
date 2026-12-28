@@ -1,7 +1,7 @@
 //! Bind goal mutations to the existing durable per-thread operation lane.
 use super::*;
 use crate::{
-    catalog::goal::{get, is_reference, revision},
+    catalog::goal::{files::Files, get, is_reference, revision, verify},
     web::INVALID_BODY as BAD,
 };
 
@@ -100,7 +100,18 @@ pub(super) fn parse(mut v: Value) -> Api<Value> {
     Ok(v)
 }
 
-fn boundary(t: &Thread, activate: bool) -> Api<(uuid::Uuid, u64)> {
+#[derive(Clone)]
+struct Adoption {
+    mode: String,
+    proposal: String,
+}
+
+fn boundary(t: &Thread, activate: bool, proof: Option<&Adoption>) -> Api<(uuid::Uuid, u64)> {
+    if let Some(p) = proof
+        && (!t.idle_mode(Some("default"), &p.mode) || t.current_proposal(&p.proposal).is_none())
+    {
+        return Err(STALE);
+    }
     if t.meta["status"]["type"] == "notLoaded" || (activate && t.input_mode() == Some("plan")) {
         return Err(STALE);
     }
@@ -111,7 +122,7 @@ fn check_current(g: &Value, v: &Value, change: &str) -> Api<()> {
     let file = is_reference(g["objective"].as_str().ok_or(STALE)?);
     if g["updatedAt"] != v["expectedUpdatedAt"]
         || (!v["expectedRevision"].is_null() && v["expectedRevision"] != revision(g))
-        || (file && (v["expectedRevision"].is_null() || matches!(change, "edit" | "resume")))
+        || ((file || v["useAttachment"] == true) && v["expectedRevision"].is_null())
         || (change == "pause" && g["status"] != "active")
         || (change == "resume" && g["status"] != "paused")
     {
@@ -127,31 +138,106 @@ pub(super) async fn apply(d: &Arc<Dispatch>, v: &Value) -> Api<()> {
     // These intents require extra native guards. Never silently perform a simpler edit.
     if v["creationMode"] == "start"
         || v["replaceIfIdle"] == true
-        || v["useAttachment"] == true
-        || !v["expectedModeRevision"].is_null()
+        || !v["expectedSwitchRevision"].is_null()
     {
         return Err(STALE);
     }
     let (l, id) = (&d.l, &d.thread);
     l.thread_scope.require(id)?;
-    let stamp = || boundary(l.book()?.attached_root(id).ok_or(STALE)?, activate);
+    let proof = match v["expectedModeRevision"].as_str() {
+        Some(mode) => Some(Adoption {
+            mode: mode.into(),
+            proposal: v["expectedProposalRevision"].as_str().ok_or(BAD)?.into(),
+        }),
+        None => None,
+    };
+    let stamp = || {
+        boundary(
+            l.book()?.attached_root(id).ok_or(STALE)?,
+            activate,
+            proof.as_ref(),
+        )
+    };
     let pin = stamp()?;
+    let frozen = if let Some(p) = &proof {
+        let book = l.book()?;
+        Some(
+            book.attached_root(id)
+                .and_then(|t| t.current_proposal(&p.proposal))
+                .ok_or(STALE)?
+                .clone(),
+        )
+    } else {
+        None
+    };
+    let idle = || async {
+        if proof.is_some() {
+            let row = catalog::read(l, id).await?;
+            let book = l.book()?;
+            let t = book.attached_root(id).ok_or(STALE)?;
+            if boundary(t, activate, proof.as_ref())? != pin || !t.matches_idle_settings(&row) {
+                return Err(STALE);
+            }
+        }
+        Ok(())
+    };
     catalog::review(l, id).await?;
     if stamp()? != pin {
         return Err(STALE);
     }
-    let current = get(l, id).await?;
+    idle().await?;
+    let guard = || {
+        let expected = proof.clone();
+        d.guard(move |dispatch| {
+            let book = dispatch.l.book()?;
+            let t = book.attached_root(&dispatch.thread).ok_or(STALE)?;
+            if dispatch.sent.load(Ordering::Acquire)
+                || boundary(t, activate, expected.as_ref())? != pin
+            {
+                return Err(STALE);
+            }
+            Ok(())
+        })
+    };
+    let current = get(l, id, guard()).await?;
     if stamp()? != pin || current.is_none() != create {
         return Err(STALE);
     }
     if let Some(g) = &current {
         check_current(g, v, change)?;
     }
+    let previous = current
+        .as_ref()
+        .and_then(|g| g["objective"].as_str())
+        .filter(|s| is_reference(s));
+    let upload = v["useAttachment"] == true;
+    let verify_previous = previous.is_some() && matches!(change, "edit" | "resume");
+    let mut objective = v["objective"].clone();
+    if upload || verify_previous {
+        // File preparation and goal dispatch have different uncertainty
+        // boundaries. Never mark the goal sent while preparing the file.
+        let files = Files::new(&d.app, l, id, &guard)?;
+        if verify_previous {
+            files.read(previous.ok_or(STALE)?).await?;
+        }
+        if upload {
+            objective = json!(files.save(&d.op, objective.as_str().ok_or(BAD)?).await?);
+        }
+        if stamp()? != pin {
+            return Err(STALE);
+        }
+        d.validate().await?;
+        idle().await?;
+        verify(l, id, current.as_ref(), guard()).await?;
+        if stamp()? != pin {
+            return Err(STALE);
+        }
+    }
     let mut args = json!({"threadId":id,"origin":"user"});
     let paused = v["creationMode"] == "paused";
     match change {
         "create" | "edit" => {
-            args["objective"] = v["objective"].clone();
+            args["objective"] = objective.clone();
             if paused {
                 args["status"] = json!("paused");
             }
@@ -170,7 +256,7 @@ pub(super) async fn apply(d: &Arc<Dispatch>, v: &Value) -> Api<()> {
     let guard = d.guard(move |dispatch| {
         let book = dispatch.l.book()?;
         let t = book.attached_root(&dispatch.thread).ok_or(STALE)?;
-        if boundary(t, activate)? != pin {
+        if boundary(t, activate, proof.as_ref())? != pin {
             return Err(STALE);
         }
         dispatch.mark(false)
@@ -187,14 +273,20 @@ pub(super) async fn apply(d: &Arc<Dispatch>, v: &Value) -> Api<()> {
         reply["cleared"] == true
     } else {
         g["threadId"] == *id
-            && (!paused
-                || (g["objective"] == v["objective"]
-                    && g["status"] == "paused"
+            && (!paused || g["status"] == "paused")
+            && (!(paused || frozen.is_some() || upload || (previous.is_some() && change == "edit"))
+                || (g["objective"] == objective
                     && (t.goal_seq == pin.1
                         || (t.goal_notice.is_some() && t.goal_notice == t.goal_identity(g)))))
     };
     if !confirmed {
         return Err(rpc::NATIVE);
+    }
+    if matches!(change, "create" | "clear" | "edit") {
+        book.threads
+            .get_mut(id)
+            .ok_or(STALE)?
+            .bind_proposal(frozen, g);
     }
     book.changed();
     drop(book);

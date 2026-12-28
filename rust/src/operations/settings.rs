@@ -10,6 +10,7 @@ pub(super) fn parse(fields: Value) -> Api<Value> {
     }
     for (key, value) in map {
         let range = match key.as_str() {
+            "permissions" if map.len() == 1 => 1..=150,
             "model" => 1..=150,
             "effort" => 1..=80,
             "serviceTier" if value.is_null() => continue,
@@ -40,7 +41,61 @@ fn current(d: &Dispatch) -> Api<(uuid::Uuid, Value)> {
     ))
 }
 
+fn permission_scope(d: &Dispatch) -> Api<(uuid::Uuid, String)> {
+    d.l.thread_scope.require(&d.thread)?;
+    let book = d.l.book()?;
+    let t = book.attached_root(&d.thread).ok_or(STALE)?;
+    if t.dispatching
+        || !catalog::profiles::ready(&t.meta)
+        || t.summary()["blockingAttention"] != false
+    {
+        return Err(STALE);
+    }
+    let cwd = t.meta["cwd"]
+        .as_str()
+        .filter(|v| !v.is_empty())
+        .ok_or(STALE)?;
+    Ok((t.instance, cwd.to_owned()))
+}
+
+async fn permission(d: &Arc<Dispatch>, name: &str) -> Api<()> {
+    let checked = permission_scope(d)?;
+    catalog::review(&d.l, &d.thread).await?;
+    let Json(options) = catalog::profiles::permission_list(&d.l, &d.thread, true).await?;
+    if !options["items"].as_array().is_some_and(|items| {
+        items
+            .iter()
+            .any(|v| v["id"] == name && v["allowed"] == true)
+    }) {
+        return Err(STALE);
+    }
+    let latest = catalog::read(&d.l, &d.thread).await?;
+    if latest["cwd"] != checked.1 || !catalog::profiles::ready(&latest) {
+        return Err(STALE);
+    }
+    let guard = d.guard(move |current| {
+        if permission_scope(current)? != checked {
+            return Err(STALE);
+        }
+        current.mark(false)
+    });
+    d.l.rpc
+        .guarded(
+            "thread/settings/update",
+            json!({"threadId":d.thread,"permissions":name}),
+            Some(guard),
+        )
+        .await?;
+    d.validate().await?;
+    d.l.book()?.changed();
+    d.l.wake();
+    Ok(())
+}
+
 pub(super) async fn apply(d: &Arc<Dispatch>, fields: &Value) -> Api<()> {
+    if let Some(name) = fields["permissions"].as_str() {
+        return permission(d, name).await;
+    }
     let l = &d.l;
     let checked = current(d)?;
     catalog::review(l, &d.thread).await?;
@@ -94,5 +149,13 @@ pub(super) async fn patch(
     Path((target, thread)): Path<(String, String)>,
     body: Body,
 ) -> Submitted {
-    submit(app, Ok(user), target, thread, "settings", None, body).await
+    let action = if body
+        .as_ref()
+        .is_ok_and(|Json(v)| v.get("permissions").is_some())
+    {
+        "permissions"
+    } else {
+        "settings"
+    };
+    submit(app, Ok(user), target, thread, action, None, body).await
 }

@@ -7,10 +7,21 @@ fn conflict(reason: &'static str) -> Fault {
     Fault(axum::http::StatusCode::CONFLICT, "HTTP_409", reason)
 }
 
-async fn permission_list(live: &Live, id: &str) -> Api {
+pub(crate) fn ready(row: &Value) -> bool {
+    matches!(row["status"]["type"].as_str(), Some("idle" | "active"))
+        && match row["status"].get("activeFlags") {
+            None | Some(Value::Null) => true,
+            Some(v) => v.as_array().is_some_and(Vec::is_empty),
+        }
+}
+
+pub(crate) async fn permission_list(live: &Live, id: &str, for_write: bool) -> Api {
     let scope = history::authorize(live, id, history::Purpose::Transcript, false).await?;
     let instance = scope.attached.ok_or(conflict("请先接入此会话。"))?;
     let meta = read(live, id).await?;
+    if for_write && !ready(&meta) {
+        return Err(STALE);
+    }
     let cwd = meta["cwd"]
         .as_str()
         .filter(|s| !s.is_empty())
@@ -66,7 +77,14 @@ pub(super) async fn list(
     Path((target, id)): Path<(String, String)>,
 ) -> ReadResponse {
     let l = live(&app, &user, &target, None).await?;
-    reads::run(&app, &user, &l, Kind::Native, permission_list(&l, &id)).await
+    reads::run(
+        &app,
+        &user,
+        &l,
+        Kind::Native,
+        permission_list(&l, &id, false),
+    )
+    .await
 }
 
 #[derive(Deserialize)]

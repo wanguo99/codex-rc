@@ -48,8 +48,9 @@ class Models(Host):
                         model="fixture",
                         private="secret",
                         supportedReasoningEfforts=[dict(reasoningEffort="high", private="secret")],
-                        serviceTiers=[dict(id="fast", private="secret")],
-                    )
+                        serviceTiers=[dict(id="fast", private="secret"), dict(id="priority", name="Fast")],
+                    ),
+                    dict(model="model-default"),
                 ]
             )
         if method in ("thread/name/set", UPDATE):
@@ -70,7 +71,9 @@ async def exercise(t, peer, outsider, key, binary):
     async def catalog(path, provider, **params):
         view = success(await c.get(path, params=params))
         check(view["available"] and view["provider"] == provider and "secret" not in str(view), "model scope")
-        (row,) = view["items"]
+        row, bare = view["items"]
+        check(bare["model"] == "model-default" and not bare.get("supportedReasoningEfforts"), "default only")
+        check(row["serviceTiers"][1]["id"] == "priority", "priority tier")
         check(row["model"] == "fixture" and row["serviceTiers"][0]["id"] == "fast", "public model")
         check(row["supportedReasoningEfforts"][0]["reasoningEffort"] == "high", "efforts")
         check(h.calls("model/list")[-1].get("modelProvider") == provider, "native provider")
@@ -134,6 +137,12 @@ async def exercise(t, peer, outsider, key, binary):
         conflict(await peer.patch(path, json=dict(body, serviceTier=tier)))
         result = success(await c.patch(path, json=t.body(serviceTier=tier)))
         check(result["state"] == "confirmed", "explicit tier change")
+    for option in (dict(effort="high"), dict(serviceTier="fast")):
+        invalid = t.body(model="model-default", **option)
+        check(success(await c.patch(path, json=invalid))["state"] == "rejected", "invented capabilities")
+    extras = [dict(model="fixture", serviceTier="priority"), dict(model="model-default")]
+    for extra in extras:
+        check(success(await c.patch(path, json=t.body(**extra)))["state"] == "confirmed", "model parameters")
     late = t.body(**fields)
     async with h.hold("thread/read", [peer.patch(path, json=late)]) as tasks:
         h.pause = None
@@ -147,6 +156,7 @@ async def exercise(t, peer, outsider, key, binary):
     expected = [dict(threadId=ident, **fields)] + [
         dict(threadId=ident, serviceTier=x) for x in (None, "fast")
     ]
+    expected.extend(dict(threadId=ident, **extra) for extra in extras)
     check(h.calls(UPDATE) == expected, "wrong native settings or replay")
     check(not h.unexpected and not h.calls("turn/start") and not h.calls("thread/resume"), "implicit work")
 

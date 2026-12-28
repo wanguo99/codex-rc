@@ -6,6 +6,7 @@ use icu_properties::{
     props::{GeneralCategory, GeneralCategoryGroup as G},
 };
 use uuid::Uuid;
+pub(crate) mod files;
 
 const DIRECT: usize = 4000;
 const PREFIX: &str = "Read the Codex goal objective file at ";
@@ -122,11 +123,11 @@ fn decode(mut result: Value, id: &str) -> Api<Option<Value>> {
     Ok(Some(g))
 }
 
-pub(crate) async fn get(l: &Live, id: &str) -> Api<Option<Value>> {
+pub(crate) async fn get(l: &Live, id: &str, guard: Guard) -> Api<Option<Value>> {
     let before = stamp(l, id)?;
     let r = l
         .rpc
-        .call("thread/goal/get", json!({"threadId":id}))
+        .guarded("thread/goal/get", json!({"threadId":id}), Some(guard))
         .await?;
     let after = stamp(l, id)?;
     if before.0 != after.0 {
@@ -135,7 +136,21 @@ pub(crate) async fn get(l: &Live, id: &str) -> Api<Option<Value>> {
     if before.1 != after.1 {
         return Err(CHANGED);
     }
-    decode(r, id)
+    let current = decode(r, id)?;
+    if current.is_none() {
+        let mut book = l.book()?;
+        let t = book
+            .threads
+            .get_mut(id)
+            .filter(|t| (t.instance, t.goal_seq) == before && t.attached)
+            .ok_or(CHANGED)?;
+        if t.reconcile_proposal(None) {
+            book.changed();
+            drop(book);
+            l.wake();
+        }
+    }
+    Ok(current)
 }
 
 fn view(g: &Value) -> Value {
@@ -155,30 +170,104 @@ fn view(g: &Value) -> Value {
     })
 }
 
-pub(super) async fn present_goal(l: &Live, id: &str) -> Api<Value> {
+pub(crate) async fn verify(
+    l: &Live,
+    id: &str,
+    expected: Option<&Value>,
+    guard: Guard,
+) -> Api<Option<Value>> {
+    let current = get(l, id, guard).await?;
+    match (expected, current.as_ref()) {
+        (None, None) => (),
+        (Some(a), Some(b))
+            if a["updatedAt"] == b["updatedAt"]
+                && a["objective"] == b["objective"]
+                && revision(a) == revision(b) => {}
+        _ => return Err(CHANGED),
+    }
+    Ok(current)
+}
+
+async fn read_detail(
+    app: &App,
+    user: &User,
+    l: &std::sync::Arc<Live>,
+    id: &str,
+) -> Api<(Value, Value, u64)> {
     let before = stamp(l, id)?;
-    let (result, reason) = reads::observe(get(l, id)).await;
-    let current = match result {
-        Err(CHANGED) => return Ok(Value::Null),
-        Err(NATIVE) if matches!(reason, Some(reads::Reason::Rpc(_))) => return Ok(Value::Null),
-        other => other?,
+    let guard = || {
+        let (app, actor, entry) = (app.clone(), user.clone(), l.clone());
+        let (target, key) = (l.clone(), id.to_owned());
+        let identity = l.clone();
+        Guard::checked(
+            async move { entry.recheck(&app, &actor).await },
+            move || {
+                if stamp(&target, &key)? != before {
+                    return Err(CHANGED);
+                }
+                Ok(())
+            },
+        )
+        .with_preflight(async move { identity.identity().await })
     };
+    let current = get(l, id, guard()).await?;
     let home = l.rpc.codex_home.as_deref().and_then(Home::parse);
+    let mut displayed = current.as_ref().map(view);
     if let (Some(home), Some(g)) = (&home, &current)
-        && home.key(g["objective"].as_str().ok_or(INVALID)?).is_some()
+        && let Some(reference) = g["objective"].as_str().filter(|s| home.key(s).is_some())
     {
-        l.identity().await?;
-        let after = stamp(l, id)?;
-        if before.0 != after.0 {
-            return Err(STALE);
+        let read = files::Files::new(app, l, id, &guard)?.read(reference).await;
+        if stamp(l, id)? != before {
+            return Err(CHANGED);
         }
-        if before.1 != after.1 {
-            return Ok(Value::Null);
+        match read {
+            Ok(text) => {
+                l.recheck(app, user).await?;
+                let verified = verify(l, id, Some(g), guard()).await?.ok_or(CHANGED)?;
+                l.identity().await?;
+                if stamp(l, id)? != before {
+                    return Err(CHANGED);
+                }
+                let mut v = view(&verified);
+                v["objective"] = json!(text);
+                v["attachment"] = json!("file");
+                displayed = Some(v);
+            }
+            Err(INVALID) => (),
+            Err(e) => return Err(e),
         }
     }
-    Ok(
-        json!({"goal":current.as_ref().map(view),"attachmentSupported":home.is_some(),"creationModes":true}),
-    )
+    let mut book = l.book()?;
+    let t = book
+        .threads
+        .get_mut(id)
+        .filter(|t| (t.instance, t.goal_seq) == before && t.attached)
+        .ok_or(CHANGED)?;
+    let identity = current.as_ref().and_then(|g| t.goal_identity(g));
+    let changed = t.reconcile_proposal(identity.as_deref());
+    let adopted = t.adopted_proposal();
+    if changed {
+        book.changed();
+        drop(book);
+        l.wake();
+    }
+    Ok((
+        json!({"goal":displayed,"attachmentSupported":home.is_some(),"creationModes":true}),
+        adopted,
+        before.1,
+    ))
+}
+
+pub(super) async fn present_goal(
+    app: &App,
+    user: &User,
+    l: &std::sync::Arc<Live>,
+    id: &str,
+) -> Api<Option<(Value, Value, u64)>> {
+    match reads::observe(read_detail(app, user, l, id)).await {
+        (Err(CHANGED), _) | (Err(NATIVE), Some(reads::Reason::Rpc(_))) => Ok(None),
+        (other, _) => other.map(Some),
+    }
 }
 
 #[cfg(test)]

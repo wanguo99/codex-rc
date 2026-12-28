@@ -347,7 +347,7 @@ pub(super) async fn history_page(
             archived,
             pins: pins.clone(),
         };
-        let (mut view, next) = l
+        let (mut view, next, _) = l
             .pages
             .read(config, revision, key, async move {
                 project(
@@ -360,6 +360,7 @@ pub(super) async fn history_page(
                     },
                 )
                 .await
+                .map(|(view, next)| (view, next, None))
             })
             .await?;
         let token = crate::tokens::issue(app, user, l, &scope, next)?;

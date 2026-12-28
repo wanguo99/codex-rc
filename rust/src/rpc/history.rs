@@ -67,6 +67,7 @@ pub(crate) struct HistoryRead {
     name: &'static str,
     params: Value,
     attempt: Option<uuid::Uuid>,
+    check: Option<Check>,
 }
 
 impl HistoryRead {
@@ -80,7 +81,16 @@ impl HistoryRead {
             name,
             params,
             attempt: None,
+            check: None,
         })
+    }
+
+    pub(crate) fn with_check(
+        mut self,
+        check: impl Future<Output = Api<()>> + Send + 'static,
+    ) -> Self {
+        self.check = Some(Box::pin(check));
+        self
     }
 
     pub(crate) fn during_attachment(mut self, attempt: Option<uuid::Uuid>) -> Self {
@@ -137,12 +147,20 @@ impl Client {
         current: impl FnOnce() -> Api<()> + Send + 'static,
     ) -> Api<Value> {
         let changed = self.changed.clone();
-        let guard = Guard::checked(async { Ok(()) }, move || {
-            if changed.load(Ordering::Acquire) {
-                return Err(ACCOUNT);
-            }
-            current()
-        });
+        let guard = Guard::checked(
+            async move {
+                if let Some(check) = request.check {
+                    check.await?;
+                }
+                Ok(())
+            },
+            move || {
+                if changed.load(Ordering::Acquire) {
+                    return Err(ACCOUNT);
+                }
+                current()
+            },
+        );
         let result = self
             .rpc
             .guarded(request.name, request.params, Some(guard))
@@ -256,7 +274,7 @@ impl History {
         };
         let attempt = request.attempt;
         let removed = move |book: &crate::sessions::Book, id: Option<&str>| {
-            id.map_or(book.removals != removals, |id| {
+            id.is_some_and(|id| {
                 book.removed_after(id, removals)
                     || attempt.is_some_and(|expected| {
                         !book

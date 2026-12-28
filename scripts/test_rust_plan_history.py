@@ -111,12 +111,32 @@ async def exercise(t, peer, outsider):
         await emit(latest, "wrong-turn")
     check(success(tasks[0].result())["state"] == "confirmed", "initial resume")
     nonce = await persisted(first, await current(first))
-    await emit(steps("intermediate"))
-    await emit(latest)
-    await emit(None, "wrong-turn")
-    stamp = await current(latest)
+    # A busy personal database must not block native delivery or the live view.
+    with closing(sqlite3.connect(db)) as locked:
+        locked.execute("BEGIN IMMEDIATE")
+        for i in range(16):
+            await emit(steps("intermediate-" + str(i)))
+        await emit(latest)
+        await emit(None, "wrong-turn")
+        stamp = await current(latest)
+        locked.rollback()
     check(stamp > 0 and await persisted(latest, stamp) != nonce, "nonce reuse")
 
+    await h.emit("model/rerouted", threadId=tid, turnId=TURN, toModel="rerouted")
+    await h.emit(
+        "thread/tokenUsage/updated",
+        threadId=tid,
+        turnId=TURN,
+        tokenUsage=dict(
+            last=dict(totalTokens=56000), total=dict(totalTokens=1000000), modelContextWindow=100000
+        ),
+    )
+
+    async def routed():
+        v = (await view(peer))["thread"]
+        return v if v.get("actualModel") == "rerouted" and v["contextRemainingPercent"] == 50 else None
+
+    check((await eventually(routed))["model"] == "fixture", "configured vs rerouted model")
     item = "bounded"
     text = "完整方案🙂"
     await h.emit("item/plan/delta", threadId=tid, turnId=TURN, itemId=item, delta="partial")

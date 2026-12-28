@@ -9,7 +9,7 @@ use icu_properties::{
 pub(super) struct Q {
     epoch: String,
 }
-fn file(l: &Live) -> Option<String> {
+pub(crate) fn file(l: &Live) -> Option<String> {
     let h = l.rpc.codex_home.as_deref()?;
     let m = CodePointMapData::<GeneralCategory>::new();
     if l.rpc.server_version? < (0, 180, 0)
@@ -31,10 +31,10 @@ fn file(l: &Live) -> Option<String> {
     Some(format!("{h}{d}config.toml"))
 }
 #[derive(Default)]
-struct Config {
-    user: Option<bool>,
+pub(crate) struct Config {
+    pub(crate) user: Option<bool>,
     effective: Option<bool>,
-    version: Option<String>,
+    pub(crate) version: Option<String>,
     reason: Option<&'static str>,
 }
 fn reason(s: &'static str) -> Config {
@@ -43,6 +43,14 @@ fn reason(s: &'static str) -> Config {
         ..Default::default()
     }
 }
+pub(crate) fn valid_version(s: &str) -> bool {
+    s.len() == 71
+        && s.strip_prefix("sha256:").is_some_and(|hex| {
+            hex.bytes()
+                .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+        })
+}
+
 fn parse(v: Value, path: String) -> Option<Config> {
     let Some(rows) = v["layers"].as_array() else {
         return Some(reason("unsupported"));
@@ -79,14 +87,7 @@ fn parse(v: Value, path: String) -> Option<Config> {
         }
         if k == "user" {
             let s = row["version"].as_str()?;
-            if c.version.is_some()
-                || n["file"] != path
-                || s.len() != 71
-                || !s
-                    .strip_prefix("sha256:")?
-                    .bytes()
-                    .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
-            {
+            if c.version.is_some() || n["file"] != path || !valid_version(s) {
                 return None;
             }
             c.user = value;
@@ -102,14 +103,18 @@ fn parse(v: Value, path: String) -> Option<Config> {
     c.effective.get_or_insert(false);
     Some(c)
 }
-async fn read_config(l: &Live) -> Api<Config> {
+pub(crate) async fn read_config(
+    l: &Live,
+    check: impl Future<Output = Api<()>> + Send + 'static,
+) -> Api<Config> {
     let Some(path) = file(l) else {
         return Ok(reason("unsupported"));
     };
     let req = HistoryRead::new(
         "config/read",
         json!({"includeLayers":true,"excludeOrigins":true}),
-    )?;
+    )?
+    .with_check(check);
     let n = l.book()?.removals;
     Ok(match reads::observe(l.history.read(l, req, n)).await {
         (Ok(v), _) => parse(v, path).unwrap_or_else(|| reason("unverified")),
@@ -141,9 +146,29 @@ pub(super) async fn show(
     reads::run(&a, &u, &l, Kind::Native, preference(&a, &u, &l)).await
 }
 
-async fn preference(app: &App, user: &User, l: &Live) -> Api {
+pub(crate) fn revision(app: &App, user: &User, l: &Live, config: &Config) -> Option<String> {
+    config.reason.is_none().then(|| {
+        app.store.keys.json_digest(&json!([
+            "codex-rc:plan-tool:v1",
+            user.id,
+            user.workspace,
+            user.device,
+            if user.admin { "admin" } else { "user" },
+            l.target.id,
+            l.epoch,
+            l.operation_scope,
+            l.rpc.codex_home,
+            config.version,
+            config.user,
+            config.effective
+        ]))
+    })
+}
+
+async fn preference(app: &App, user: &User, l: &std::sync::Arc<Live>) -> Api {
     l.identity().await?;
-    let config = read_config(l).await?;
+    let (entry, a, u) = (l.clone(), app.clone(), user.clone());
+    let config = read_config(l, async move { entry.recheck(&a, &u).await }).await?;
     l.identity().await?;
     let pending: Option<String> = sqlx::query_scalar(
         "SELECT operation_id FROM central_operations
@@ -160,22 +185,7 @@ async fn preference(app: &App, user: &User, l: &Live) -> Api {
     .fetch_optional(&app.store.db)
     .await?;
     let writable = config.reason.is_none();
-    let revision = writable.then(|| {
-        app.store.keys.json_digest(&json!([
-            "codex-rc:plan-tool:v1",
-            user.id,
-            user.workspace,
-            user.device,
-            if user.admin { "admin" } else { "user" },
-            l.target.id,
-            l.epoch,
-            l.operation_scope,
-            l.rpc.codex_home,
-            config.version,
-            config.user,
-            config.effective
-        ]))
-    });
+    let revision = revision(app, user, l, &config);
     Ok(Json(json!({
         "targetId":l.target.id,"epoch":l.epoch,"enabled":config.user,"effective":config.effective,
         "writable":writable,"reason":config.reason,"revision":revision,"pendingOperationId":pending
