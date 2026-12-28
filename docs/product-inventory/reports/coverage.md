@@ -1,8 +1,12 @@
 # 源码覆盖与遗漏检查
 
+## d2da14d9 及此前五次产品变更
+
+[增量文件](../sources/delta.jsonl)和[表格](../exports/source-delta.csv)按提交与路径列出本次 58 条记录，共 34 个文件。每条记录包含 Git 对象、字节数与 SHA256。直接引用说明改动所涉及的功能或交互，具体验收条件见[逐次核对](verification.md#plan-delta)。同一路径在多次提交中修改时分别保留，各版本的行号不能互换。
+
 ## ee625a36 变更文件
 
-本轮 [增量文件与摘要](../sources/delta.jsonl)（[CSV](../exports/source-delta.csv)）覆盖两次产品提交的 37 个变更文件。参见[左滑与按钮控件](../contracts/chat-controls.jsonl)、[阶段排序控件](../contracts/plan-order.jsonl)与[旧位置](../changes/prior-pointers.jsonl)。未对现版本重新生成全量控件探针或逐行扫描。以下是 `014c2f5e` 的固定全量审计。
+此前 [增量文件与摘要](../sources/delta.jsonl)（[CSV](../exports/source-delta.csv)）覆盖两次产品提交的 37 个变更文件。参见[左滑与按钮控件](../contracts/chat-controls.jsonl)、[阶段排序控件](../contracts/plan-order.jsonl)与[旧位置](../changes/prior-pointers.jsonl)。未对现版本重新生成全量控件探针或逐行扫描。以下是 `014c2f5e` 的固定全量审计。
 
 [清单首页](../README.md) · [文件索引](../exports/source-files.csv) · [事件绑定](../exports/web-bindings.csv) · [计数底稿](../sources/totals.json) · [运行结果](verification.md)
 

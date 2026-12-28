@@ -1,6 +1,10 @@
 # 来源、完整性与主线变化
 
-## 本次增量 · ee625a36
+## 主线增量 · d2da14d9
+
+从清单提交 `96bfb982` 开始，按[六笔产品提交](../changes/main-commits.jsonl)核对工作计划、会话高亮和审批焦点。后续纯清单提交不改变产品基线。[逐项对照](verification.md#plan-delta)覆盖 14 个 F 和 50 个 W，重复修改沿用同一编号。原始源码位置和运行证据仍按原提交查阅。
+
+## 此前增量 · ee625a36
 
 `1c5abab0` 只合入清单及导航。`259a3a1e` 调整 Linux 实例锁核对。`ee625a36` 更新产品，工作计划内可在首个阶段标题右侧切换顺序并同步。手机会话左滑默认进入工作计划，可选择会话菜单。三个聊天快捷控件可分别隐藏。 新增 [F21-140](../features/F21.md#f21-140)、[F21-141](../features/F21.md#f21-141)、[W07-428](../interactions/W07-05.md#w07-428)、[W07-429](../interactions/W07-05.md#w07-429) 和 [W24-789](../interactions/W24-08.md#w24-789) 至 [W24-794](../interactions/W24-08.md#w24-794)。完整记录见[提交表](../changes/main-commits.jsonl)、[定义变更](../changes/definitions.jsonl)与[验证边界](verification.md#preferences-delta)。
 
