@@ -4,7 +4,7 @@ import { GOAL_LIMIT, goalContent, goalThreadIdle } from '../domain/composer'
 import type { GoalChange, PlanProposal, SessionDetails, ThreadSummary } from '../domain/session'
 import type { CommandRecord } from '../domain/operation'
 import { formatDuration } from '../turnTiming'
-import TaskProposal from './TaskProposal.vue'
+import { TaskProposal } from '../features/tasks'
 
 type Change = GoalChange['change']
 const props = defineProps<{

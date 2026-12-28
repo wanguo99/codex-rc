@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { component } from './component.mjs'
+import { component } from '../fixtures/component.mjs'
 
 async function activity(t, config = {}) {
   const page = await component(t)

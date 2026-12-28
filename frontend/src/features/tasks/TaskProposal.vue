@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import type { PlanProposal } from '../domain/session'
-import MessageContent from '../MessageContent.vue'
+import type { PlanProposal } from '../../domain/session'
+import MessageContent from '../../MessageContent.vue'
 
 defineProps<{ proposal: PlanProposal; title: string; open?: boolean }>()
 </script>

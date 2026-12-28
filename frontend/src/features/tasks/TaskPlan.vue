@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import type { PlanStageOrder, StageSort } from '../appearance'
-import { copyText } from '../clipboard'
+import type { PlanStageOrder, StageSort } from '../../domain/appearance'
+import { currentSteps, orderedStages } from '../../domain/planStages'
+import { copyText } from '../../clipboard'
 import TaskProposal from './TaskProposal.vue'
-import type { SessionDetails, ThreadSummary } from '../domain/session'
+import type { SessionDetails, ThreadSummary } from '../../domain/session'
 
 const props = defineProps<{
   data: SessionDetails
@@ -26,38 +27,23 @@ function disclosure(role: string, id: string | null | undefined, initial = false
     },
   }
 }
-// A turn change can arrive before its detail read. Do not credit the old
-// list's completion count to the new turn, even briefly.
-const steps = computed(() => {
-  const { plan } = props.data
-  const id = props.thread.activeTurnId
-  return props.thread.attached && plan && (!id || id === plan.turnId) ? plan.steps : []
-})
+const steps = computed(() => currentSteps(props.data, props.thread))
 const active = computed(() =>
   props.thread.status === 'active' && props.thread.activeTurnId
     ? steps.value.findIndex((step) => step.status === 'inProgress')
     : -1,
 )
-// Keep native indices for numbering and the current step in either list.
-function rank({ status }: { status: string }) {
-  return status === 'inProgress' ? 0 : status === 'completed' ? 2 : 1
-}
-function ordered(items: NonNullable<SessionDetails['plan']>['steps']) {
-  const rows = items.map((step, index) => ({ ...step, index }))
-  if (props.sort.value === 'unfinished') return rows.sort((a, b) => rank(a) - rank(b))
-  return props.sort.value === 'forward' ? rows : rows.reverse()
-}
 const lists = computed(() =>
   [
     {
       label: '全部阶段',
       current: active.value,
-      items: ordered(steps.value),
+      items: orderedStages(props.sort.value, steps.value),
       turnId: props.data.plan?.turnId,
     },
     {
       label: '上次阶段',
-      items: ordered(props.data.lastPlan?.steps ?? []),
+      items: orderedStages(props.sort.value, props.data.lastPlan?.steps ?? []),
       turnId: props.data.lastPlan?.turnId,
     },
   ].filter((list) => list.items.length),

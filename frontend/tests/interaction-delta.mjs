@@ -702,6 +702,11 @@ for (const destination of ['plan', 'menu']) {
           .locator('.thread-row')
           .evaluate((el) => el.click())
         await page.locator('.chat-heading').getByText('项目 A', { exact: true }).waitFor()
+        // The chat heading switches before the per-thread draft is restored.
+        await page.waitForFunction(
+          (draft) => document.querySelector('textarea[aria-label="会话消息输入"]')?.value === draft,
+          draft,
+        )
         assert.equal(await input.inputValue(), draft)
         assert.deepEqual(
           [details, reports, actions, ctx.commandWrites, ctx.interactionWrites],

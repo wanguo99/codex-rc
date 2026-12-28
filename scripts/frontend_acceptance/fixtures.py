@@ -262,6 +262,15 @@ def adapt(tests: Path):
     source = tests.parent / "run/frontend/src"
     setup += management_fixtures.setup(source)
     content = management_fixtures.adapt(source, harness, content)
+    # A shared historical helper also mounts TaskPlan. Translate the SFC
+    # before the dynamic import so helper and test files retain all line numbers.
+    if (tests.parent / "run/frontend/src/features/tasks/TaskPlan.vue").is_file():
+        content = content.replace(
+            "window.mountedApp?.unmount()",
+            "window.mountedApp?.unmount(); "
+            'if (["workspace/TaskPlan.vue","workspace/PlanWindow.vue"].includes(path)) '
+            'path = path.replace("workspace/", "features/tasks/")',
+        )
     shared = (source / "shared/ui/WorkspacePanel.vue").exists()
     if shared:
         content = content.replace("./src/theme.css", "./src/shared/styles/theme.css")
@@ -358,6 +367,24 @@ def adapt(tests: Path):
                 measured + "; if (height === actual && !(await (await import('../tools/native-resize.mjs'))"
                 ".nativeResize(p))) return t.skip('No native textarea resize in an unstyled control document')",
             )
+        if path.name == "refresh-plan-switch.test.mjs" and engine == "firefox":
+            start = "test('浮窗缺少当前会话控制时隐藏开关，模式未定或连接只读时保留明确状态', async (t) => {"
+            if text.count(start) != 1:
+                raise ValueError("Review task swipe fixture")
+            before, after = text.split(start)
+            text = (
+                before
+                + start
+                + after.replace("await component(t)", "await component(t, { hasTouch: true })", 1)
+            )
+        if path.name == "review-plan-dismiss.test.mjs" and engine in ("webkit", "firefox"):
+            # Preserve the exact requestfailed check and source line on each engine.
+            if text.count("'net::ERR_ABORTED'") != 2:
+                raise ValueError("Review plan request cancellation fixture")
+            reason = "NS_BINDING_ABORTED" if engine == "firefox" else "Load request cancelled"
+            text = text.replace("'net::ERR_ABORTED'", repr(reason))
+            helper = tests.parent / "tools/held-pointer.mjs"
+            shutil.copyfile(Path(__file__).with_name(helper.name), helper)
         if path.name == "reading-motion.test.mjs" and engine == "firefox":
             # Only the intent test constructs a TouchEvent. Firefox exposes
             # that constructor in a touch context. Keep all native events.

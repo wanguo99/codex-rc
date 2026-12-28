@@ -1,14 +1,5 @@
 <script setup lang="ts">
-import {
-  computed,
-  nextTick,
-  onBeforeUnmount,
-  onMounted,
-  ref,
-  shallowReactive,
-  useTemplateRef,
-  watch,
-} from 'vue'
+import { computed, ref, useTemplateRef, watch } from 'vue'
 import type { StageSort } from '../appearance'
 import type { WorkspaceAdapter } from '../adapters/ports'
 import type { useCommands } from '../application/commands'
@@ -16,23 +7,14 @@ import type { ModeSwitch, usePlanMode } from './planMode'
 import type { PlanRequest } from '../domain/planRequest'
 import { goalFields, goalThreadIdle } from '../domain/composer'
 import type { SessionRef } from '../domain/scope'
-import type {
-  GoalChange,
-  HistoryPage,
-  PlanProposal,
-  SessionDetails,
-  TaskSection,
-  ThreadSummary,
-} from '../domain/session'
+import type { GoalChange, PlanProposal, SessionDetails, TaskSection, ThreadSummary } from '../domain/session'
 import { definitelyNotSent, READ_CONNECTION_RESTORED, temporaryTranscriptFailure } from '../api'
 import { operationBlocked, operationSettled, type CommandRecord } from '../domain/operation'
-import { mergePages } from '../domain/liveTranscript'
+import { useTaskDetails } from '../application/queries/taskDetails'
 import TaskGoal from './TaskGoal.vue'
-import TaskPlan from './TaskPlan.vue'
 import PlanActions from './PlanActions.vue'
 import WorkspaceModal from '../shared/ui/WorkspaceModal.vue'
-import PlanWindow from './PlanWindow.vue'
-import { chatSwipe } from '../features/navigation'
+import { TaskPlan, PlanWindow, useTaskTrail } from '../features/tasks'
 
 export type TaskContext = {
   preview?: boolean
@@ -58,21 +40,13 @@ const props = defineProps<
 const emit = defineEmits<{ close: []; discuss: [] }>()
 type Agent = SessionDetails['children'][number]
 const section = defineModel<TaskSection>('section', { required: true })
-const readable = computed(() => props.thread.attached || section.value === 'plan')
 const label = computed(() => ({ plan: '工作计划', goal: '任务目标', children: '子智能体' })[section.value])
 const compactPlan = ref(false)
 const planPosition = ref<Record<string, string>>()
 const planActions = useTemplateRef('planActions')
 const expansion = new Map<string, boolean>()
-const heading = ref<HTMLElement>()
-const body = ref<HTMLElement>()
-const data = ref<SessionDetails>()
-const child = ref<Agent>()
 const historyOpen = ref(false)
-const history = ref<HistoryPage>()
-const busy = ref(false)
 const writing = ref('')
-const error = ref('')
 const releaseInterrupted = ref(false)
 const change = ref<GoalChange['change']>()
 const review = ref('')
@@ -80,14 +54,53 @@ const review = ref('')
 const draft = ref<PlanProposal>()
 const objective = ref('')
 const savedDraft = ref('')
-const goalRevision = ref(0)
 const launch = ref<CommandRecord['goalStart']>()
-const goalStale = computed(
-  () =>
-    section.value === 'goal' &&
-    props.thread.attached &&
-    goalRevision.value !== (props.thread.goalRevision ?? 0),
-)
+const { lifetime, valid, readable, read, show, data, child, history, busy, error, goalStale } =
+  useTaskDetails(props, section, {
+    change,
+    draft,
+    review,
+    writing,
+    restored: READ_CONNECTION_RESTORED,
+    temporary: temporaryTranscriptFailure,
+    reset() {
+      resetEditor()
+      savedDraft.value = ''
+    },
+    accepted(result, prior) {
+      if (
+        result.goal?.status !== 'active' ||
+        prior?.revision !== result.goal.revision ||
+        prior?.updatedAt !== result.goal.updatedAt ||
+        prior?.objective !== result.goal.objective
+      )
+        launch.value = undefined
+      if (draft.value && result.goal) {
+        if (objective.value !== draft.value.text) savedDraft.value = objective.value
+        resetEditor()
+        error.value = '已有任务目标，请核对当前目标。'
+      }
+    },
+  })
+const { body, parentTask, swipe, navigate } = useTaskTrail(props, section, {
+  read,
+  blocked: (swiping) =>
+    !!(
+      busy.value ||
+      review.value ||
+      change.value ||
+      (swiping &&
+        (planActions.value?.pending ||
+          props.mode?.changing ||
+          (draft.value && objective.value !== draft.value.text)))
+    ),
+  enter(proposal) {
+    launch.value = undefined
+    draft.value = proposal
+    objective.value = proposal?.text ?? ''
+    data.value = undefined
+  },
+})
 const startBlocked = computed(() => {
   const { thread } = props
   if (goalStale.value) return '目标已变化，已保留草稿。请刷新核对。'
@@ -116,127 +129,6 @@ const statuses: Record<string, string> = {
   notLoaded: '未加载',
   systemError: '异常',
 }
-const lifetime = new AbortController()
-const visible = ref(document.visibilityState === 'visible')
-const usagePending = ref(false)
-const canRefresh = computed(
-  () =>
-    visible.value && props.thread.attached && !change.value && !draft.value && !review.value && !busy.value,
-)
-function recheckUsage() {
-  visible.value = document.visibilityState === 'visible'
-  // The first read may still be in flight, or a peer may have resumed a
-  // paused goal while this page was away. Remember the invalidation now.
-  if (visible.value && section.value === 'goal' && props.thread.attached) usagePending.value = true
-}
-document.addEventListener('visibilitychange', recheckUsage, { signal: lifetime.signal })
-window.addEventListener(READ_CONNECTION_RESTORED, recheckUsage, { signal: lifetime.signal })
-watch(
-  () => props.thread.activeTurnId,
-  (_, prior) => {
-    if (prior && (!data.value || data.value.goal?.status === 'active')) recheckUsage()
-  },
-)
-let request: AbortController | undefined
-watch(change, (editing) => {
-  // A quiet read does not lock the editor. Its late result (even an error)
-  // must not replace a draft started while that read was in flight.
-  if (editing && !busy.value && request) {
-    request.abort()
-    usagePending.value = true
-  }
-})
-onBeforeUnmount(() => {
-  request?.abort()
-  lifetime.abort()
-})
-function valid(signal: AbortSignal) {
-  return !signal.aborted && !lifetime.signal.aborted && props.current(signal)
-}
-async function read(cursor: string | null = null, quiet = false) {
-  // Keep the header stable during a swipe. A preview never queries the
-  // thread, even if a revision arrives while the finger is still down.
-  if (props.preview || !readable.value) return
-  request?.abort()
-  request = new AbortController()
-  const { signal } = request
-  const agent = child.value
-  if (!quiet) {
-    busy.value = true
-    error.value = ''
-  }
-  usagePending.value = false
-  try {
-    if (!valid(signal)) return
-    if (!agent) {
-      // A newer event during this read still needs checking, even if the read
-      // lost a race with the native goal update and returned a conflict.
-      if (section.value === 'goal') goalRevision.value = props.thread.goalRevision ?? 0
-      const result = await props.adapter.readSessionDetails(props.scope, signal, section.value)
-      if (!valid(signal)) return
-      if (quiet && (!canRefresh.value || goalStale.value || !result.hasGoals)) return
-      const prior = data.value?.goal
-      if (
-        result.goal?.status !== 'active' ||
-        prior?.revision !== result.goal.revision ||
-        prior?.updatedAt !== result.goal.updatedAt ||
-        prior?.objective !== result.goal.objective
-      )
-        launch.value = undefined
-      data.value = result
-      if (draft.value && result.goal) {
-        if (objective.value !== draft.value.text) savedDraft.value = objective.value
-        resetEditor()
-        error.value = '已有任务目标，请核对当前目标。'
-      }
-    } else {
-      const result = await props.adapter.readChildTranscript(props.scope, agent.id, cursor, signal)
-      if (!valid(signal)) return
-      if (cursor && cursor === result.nextCursor) throw new Error('历史分页未推进。')
-      history.value =
-        cursor && history.value ? { ...result, turns: mergePages(result.turns, history.value.turns) } : result
-    }
-  } catch (e) {
-    if (valid(signal)) {
-      if (quiet && temporaryTranscriptFailure(e)) return
-      // Only retain pages for the same scoped child on a temporary read failure.
-      // A changed scope, access denial or malformed reply must clear the view.
-      if (!agent || !temporaryTranscriptFailure(e)) {
-        history.value = undefined
-        data.value = undefined
-        if (!temporaryTranscriptFailure(e)) {
-          resetEditor()
-          savedDraft.value = ''
-        }
-      }
-      error.value = (e as Error).message
-    }
-  } finally {
-    if (request?.signal === signal) request = undefined
-    if (!signal.aborted && !quiet) busy.value = false
-  }
-}
-onMounted(() => {
-  if (readable.value) void read()
-})
-watch(
-  [() => props.thread.planRevision, () => props.thread.proposalRevision, () => props.thread.proposalPending],
-  () => {
-    if (section.value === 'plan' && props.thread.attached) void read()
-  },
-)
-// Multiple goal notifications while the panel is open need only one read of
-// the latest state. Editing, submitting and receipt checks own their snapshot.
-const refreshGoal = computed(
-  () => canRefresh.value && section.value === 'goal' && (goalStale.value || usagePending.value),
-)
-watch(refreshGoal, (needed, _, cleanup) => {
-  if (!needed) return
-  const timer = window.setTimeout(() => {
-    if (refreshGoal.value && valid(lifetime.signal)) void read(null, !goalStale.value)
-  }, 500)
-  cleanup(() => window.clearTimeout(timer))
-})
 // A peer can keep the native instance alive past RC's waiting period.
 // Keep the outcome in the open panel after the workspace toast disappears.
 watch(
@@ -245,86 +137,15 @@ watch(
     releaseInterrupted.value = !!previous && !waiting && props.thread.attached
   },
 )
-watch(
-  () => props.thread.attached,
-  (attached) => {
-    if (!attached) {
-      request?.abort()
-      data.value = undefined
-      history.value = undefined
-      child.value = undefined
-      resetEditor()
-      savedDraft.value = ''
-      if (!writing.value) busy.value = false
-      if (section.value === 'plan' && !writing.value) void read()
-    } else if (!writing.value && !review.value) void read()
-  },
-)
 function resetEditor() {
   launch.value = undefined
   draft.value = undefined
   change.value = undefined
   objective.value = ''
 }
-// This history lives only while this session's panel is open. Keep geometry,
-// not a copy of a proposal or a goal that could have changed on another device.
-const trail = shallowReactive<('plan' | 'goal')[]>([])
-const parentTask = computed(() => {
-  // A saved plan remains readable if a peer released the thread, but a goal needs a live subscription.
-  const parent = trail.at(-1)
-  return parent === 'goal' && !props.thread.attached ? undefined : parent
-})
-const scroll = new Map<TaskSection, number>()
-const swipe = chatSwipe(
-  () =>
-    props.back &&
-    section.value !== 'children' &&
-    !planActions.value?.pending &&
-    !props.mode?.changing &&
-    !busy.value &&
-    !review.value &&
-    !change.value &&
-    (!draft.value || objective.value === draft.value.text)
-      ? section.value
-      : undefined,
-  () => {
-    if (parentTask.value) navigate(parentTask.value)
-    else props.back?.()
-  },
-  'task',
-)
-function navigate(next: 'plan' | 'goal', proposal?: PlanProposal) {
-  if (busy.value || review.value || change.value || (next === 'goal' && !props.thread.attached)) return
-  if (proposal && (proposal.truncated || !proposal.revision || !proposal.text.trim())) return
-  if (section.value === 'children') return
-  scroll.set(section.value, body.value?.scrollTop ?? 0)
-  if (!proposal && next === trail.at(-1)) trail.pop()
-  else trail.push(section.value)
-  launch.value = undefined
-  draft.value = proposal
-  objective.value = proposal?.text ?? ''
-  data.value = undefined
-  section.value = next
-}
-watch(section, async (next) => {
-  const loading = read()
-  await nextTick()
-  heading.value?.focus({ preventScroll: true })
-  await loading
-  await nextTick()
-  if (section.value === next) body.value?.scrollTo(0, scroll.get(next) ?? 0)
-})
-function show(agent?: Agent) {
-  request?.abort()
-  child.value = agent
-  history.value = undefined
-  busy.value = false
-  error.value = ''
-  if (agent || !data.value) void read()
-}
 let leavingPlan = false
 async function receive(result: CommandRecord) {
-  if (!valid(lifetime.signal)) return
+  if (!valid()) return
   if (result.action !== 'goal') throw new Error('操作记录范围不匹配。')
   props.reviewGoal(props.scope, result)
   if (!operationSettled(result)) return
@@ -333,9 +154,9 @@ async function receive(result: CommandRecord) {
   const prior = data.value?.goal
   if (!keepEdit && !(result.state === 'rejected' && draft.value)) resetEditor()
   await read()
-  if (valid(lifetime.signal) && result.state === 'confirmed' && data.value?.goal?.status === 'active')
+  if (valid() && result.state === 'confirmed' && data.value?.goal?.status === 'active')
     launch.value = result.goalStart
-  if (!valid(lifetime.signal) || result.state !== 'rejected') return
+  if (!valid() || result.state !== 'rejected') return
   const current = data.value?.goal
   // Preserve the edit across receipt checks, without rebasing it onto a
   // replacement goal or an attachment whose contents cannot be verified.

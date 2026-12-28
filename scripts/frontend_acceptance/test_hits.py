@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 from case_assertions import read_cases
 from condition_assertions import strip_probe
-from hits import delta_cases, read_run, relocation, source_line
+from hits import delta_cases, read_run, relocation, source_line, verify_case_basis
 from revisions import REVIEWS, replacements, revise
 from run_browser import digest, log_digests, workspace_entries
 
@@ -38,6 +38,23 @@ class EvidenceTests(TestCase):
 
     def save(self):
         (self.lab / "run.json").write_text(json.dumps(self.record))
+
+    def test_case_probe_preserves_all_original_assertions_or_the_complete_delta(self):
+        key = "W19-003"
+        delta = {key: {"checks": ["a:1", "b:2"]}}
+        complete = {key: {("run", "a:1"), ("other", "b:2")}}
+        verify_case_basis(key, [], {}, delta, complete)
+        verify_case_basis(key, ["V1"], {"V1": {("run", "a:1")}}, {}, {})
+        for baseline, observed in [
+            (delta, {}),
+            (delta, {key: {("run", "a:1"), ("other", "a:1")}}),
+            ({}, complete),
+            ({key: {"checks": []}}, complete),
+        ]:
+            with self.assertRaisesRegex(ValueError, "Missing shared delta"):
+                verify_case_basis(key, [], {}, baseline, observed)
+        with self.assertRaisesRegex(ValueError, "Missing shared assertions"):
+            verify_case_basis(key, ["V1", "V2"], {"V1": {("run", "a:1")}}, delta, complete)
 
     def test_selection_registers_workspace_helpers(self):
         folder = self.copy.parent / "workspace"

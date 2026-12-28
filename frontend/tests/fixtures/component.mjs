@@ -10,11 +10,11 @@ export async function component(t, viewport = { width: 1280, height: 800 }) {
     configFile: false,
     // Other Node test workers can run with different dependency settings.
     // Never let a concurrent server invalidate this page's optimized imports.
-    cacheDir: '.vite/conversation-' + process.pid,
+    cacheDir: '.vite/component-' + process.pid,
     plugins: [
       vue(),
       {
-        name: 'conversation-component',
+        name: 'isolated-component',
         resolveId(id) {
           if (id === '/__component.js') return id
         },

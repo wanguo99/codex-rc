@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { component } from './component.mjs'
+import { component } from '../fixtures/component.mjs'
 
 test('W12-254/255 · observer callbacks already queued for a previous scroll root cannot hide or remount a row', async (t) => {
   const page = await component(t)

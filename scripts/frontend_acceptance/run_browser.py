@@ -142,6 +142,7 @@ def main():
             "review",
             "timeline",
             "conversation",
+            "tasks",
             "landscape",
             "auth-baseline",
             "assets",

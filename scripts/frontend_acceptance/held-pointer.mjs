@@ -4,7 +4,7 @@
 // Chromium separately exercises native touch dispatch through CDP.
 import assert from 'node:assert/strict'
 
-export async function heldPointer(page) {
+export async function heldPointer(page, moves = 1) {
   const state = await page.evaluateHandle(() => {
     const controller = new AbortController()
     const log = []
@@ -50,7 +50,7 @@ export async function heldPointer(page) {
       await state.dispose()
       assert.deepEqual(events, [
         ['pointerdown', false],
-        ['pointermove', false],
+        ...Array.from({ length: moves }, () => ['pointermove', false]),
         ['pointerup', false],
       ])
     },

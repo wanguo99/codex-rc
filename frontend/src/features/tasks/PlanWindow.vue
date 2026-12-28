@@ -24,11 +24,14 @@ function drag(event: PointerEvent) {
   const x = el.offsetLeft - event.clientX
   const y = el.offsetTop - event.clientY
   el.setPointerCapture(event.pointerId)
+  // Firefox can start a native drag for a selection that crosses the title.
+  // Suppress it only while this handle owns the pointer, not in the body.
+  el.ondragstart = () => false
   el.onpointermove = (next) => {
     if (next.pointerId === event.pointerId) move(x + next.clientX, y + next.clientY)
   }
   el.onlostpointercapture = (end) => {
-    if (end.pointerId === event.pointerId) el.onpointermove = el.onlostpointercapture = null
+    if (end.pointerId === event.pointerId) el.onpointermove = el.onlostpointercapture = el.ondragstart = null
   }
 }
 function moveByKey(event: KeyboardEvent) {

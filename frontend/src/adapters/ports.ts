@@ -1,3 +1,4 @@
+import type { TaskReadPort } from '../ports/tasks'
 import type { CommandPort, CommandReadPort, OperationHistoryPort } from '../ports/commands'
 export type { CommandPort, InteractionSnapshot } from '../ports/commands'
 import type { PendingIndexPort } from '../ports/interactions'
@@ -19,8 +20,6 @@ import type {
   ActivityPage,
   ItemContentPage,
   HistorySearchPage,
-  SessionDetails,
-  TaskSection,
   SessionTimes,
 } from '../domain/session'
 import type {
@@ -69,7 +68,13 @@ export type TranscriptQuery = {
 }
 
 export interface WorkspaceReadPort
-  extends EnvironmentPort, RealtimePort, PendingIndexPort, CommandReadPort, OperationHistoryPort {
+  extends
+    EnvironmentPort,
+    RealtimePort,
+    PendingIndexPort,
+    CommandReadPort,
+    OperationHistoryPort,
+    TaskReadPort {
   scanCatalog(scope: EnvironmentScope): Promise<void>
   readActiveCatalog(target: string, signal: AbortSignal): Promise<CatalogPage>
   readTargetCatalog(target: string, query: CatalogQuery, signal: AbortSignal): Promise<CatalogPage>
@@ -86,13 +91,6 @@ export interface WorkspaceReadPort
     query: { text: string; cursor: string | null; archived: boolean; keywords?: boolean },
     signal: AbortSignal,
   ): Promise<HistorySearchPage>
-  readChildTranscript(
-    ref: SessionRef,
-    child: string,
-    cursor: string | null,
-    signal: AbortSignal,
-  ): Promise<HistoryPage>
-  readSessionDetails(ref: SessionRef, signal: AbortSignal, section?: TaskSection): Promise<SessionDetails>
   readActivity(
     ref: SessionRef,
     turnId: string,
