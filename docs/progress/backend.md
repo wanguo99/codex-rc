@@ -1,5 +1,30 @@
 # Rust 后端进度与专项验证
 
+<a id="p1-10"></a>
+## 2026-12-28 · P1-10 持久化扩展恢复进度
+
+`f43040a` 对应 286。F07-036 已实现。累计复核 286 项，267 项已实现、19 项部分实现，942 项尚余 675 项。回退点为 `eac1fcf`。
+
+- 保存期限时不扣次数。登记恢复尝试时在同一事务检查当前登录、授权、原操作、故障代次、修订、步骤和到期时间，推进步骤并清除已领取期限。SSH 尚在核验时，独立读者已能看到新操作。上线不清除扩展轮次。重启时复用未到期的等待，已领取的操作只有仍属当前有效扩展授权时才能接续。
+- 四个隔离目标双端实测，首步和第二步均约 3.02 秒、2.01 秒。暂缓原生初始化后核对首次尝试只登记一次，短暂上线再次掉线保留同一代次。替换代次、替换登记操作、推迟下一期限的目标均无额外认证。分开注入连接记录和步进写入故障，双端均无额外尝试、无进度消耗。解除故障后建立认证工作台，各自只推进一次。
+- Linux x64 格式、Clippy、172 个 Rust 单测、构建、schema、Ruff、18 个工具测试、14 个 Python 测试、三项身份检查、原版前端连接域 14 项及断网原生双客户端 19 个 v2 操作通过。配对差异 H016、H114 未扩大。Windows x64 和 Zig 辅助 Apple Silicon 主程序及测试交叉构建通过，缺 Apple 官方 SDK 和两平台实机。
+- P1-11 先行验证中，探测与启动之间的撤权均能阻止继续接入，但 Rust 将其中的 SSH 授权变化记为 `codex_verification`。下一批按 Python 记录为 `authorization_changed`，复验整轮退避、启动占用与重启。
+
+复现沿用 P1-03 的私有目录、`runner`、`RC` 和 `DIST`。
+
+```bash
+export PYTHONPATH=backend:tests
+.venv/bin/python -B -m unittest test_commercial_runtime_recovery
+for t in durable_recovery recovery_transaction recovery_schedule extended_recovery retry_authority recovery_policy reconnect_browser recovery_start start_permission restore_triggers manual_stop connection_status saved_selection dedicated connection_verify account_transition saved connection_retire bindings revocation online shared_reads device_switch disconnect_browser connection_capacity shutdown roles; do
+    "${runner[@]}" .venv/bin/python -B "scripts/test_rust_${t}.py" "$RC" --dist "$DIST" || exit 1
+done
+"${runner[@]}" .venv/bin/python -B scripts/test_rust_rotation.py "$RC" --dist "$DIST" --promote
+"${runner[@]}" .venv/bin/python -B scripts/test_rust_connection_stop.py "$RC" --dist "$DIST" --case owner
+(cd frontend && node --test tests/workspace/connections.mjs)
+bash scripts/test-rust-native-clients.sh "$RC"
+"${runner[@]}" .venv/bin/python -B scripts/rust_diff.py "$RC" --dist "$DIST"
+```
+
 <a id="p1-09"></a>
 ## 2026-12-28 · P1-09 恢复期间授权与预算
 
