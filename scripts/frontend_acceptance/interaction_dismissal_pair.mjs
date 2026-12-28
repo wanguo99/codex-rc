@@ -125,6 +125,9 @@ async function barrier(peer, r, before) {
           return original(...args)
         if (state.held) throw Error('duplicate synthetic dismissal')
         const result = before ? null : await original(...args)
+        // Drain a clone so Chromium can expose the complete HTTP response to
+        // Playwright. The application still receives its original body untouched.
+        if (result) await result.clone().arrayBuffer()
         state.held = true
         await wait
         state.done = true
@@ -286,4 +289,6 @@ async function verify(a, b) {
     '未产生任何原生响应、直接消息或额外请求',
   )
 }
-await pair(() => client(false, (a) => client(narrow, (b) => verify(a, b))))
+export { same, blocked, clean, dismiss, close, question }
+if (process.argv[1] === import.meta.filename)
+  await pair(() => client(false, (a) => client(narrow, (b) => verify(a, b))))

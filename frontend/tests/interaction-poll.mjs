@@ -464,3 +464,230 @@ for (const [number, change] of [
     },
   )
 }
+
+function asyncQuestion(revision = '1') {
+  const snapshot = view(['a', 'b'])
+  snapshot.pending[0] = {
+    key: 'a',
+    title: '询问',
+    method: 'agentMessage/asyncQuestion',
+    blocking: false,
+    submitted: false,
+    options: [],
+    questions: [{ id: 'q', question: '题目' + revision, isOther: true }],
+    contextVersion: 'a'.repeat(64),
+    dismissVersion: revision.repeat(64),
+  }
+  return snapshot
+}
+async function install({ advance, reads, keys }) {
+  await advance()
+  reads.at(-1).resolve(asyncQuestion())
+  await flush()
+  assert.deepEqual(keys(), ['a', 'b'])
+}
+async function retireAll({ advance, reads, keys }) {
+  await advance()
+  reads.at(-1).resolve(view([]))
+  await flush()
+  assert.deepEqual(keys(), [])
+}
+async function returned({ props, status }) {
+  status.value = 'done'
+  props.sources = []
+  await flush()
+  status.value = 'ready'
+  props.sources = [source(['a', 'b'], 3)]
+  await flush()
+}
+
+check('W18-490 a retired group waits for a complete index before reusing the async key', async (ctx) => {
+  const { props, status, reads, keys, advance, writes, dock } = ctx
+  await install(ctx)
+  await retireAll(ctx)
+  const count = reads.length
+  await advance(interval * 2)
+  assert.equal(reads.length, count)
+  status.value = 'waiting'
+  props.sources = []
+  await flush()
+  status.value = 'ready'
+  props.sources = [source(['a', 'b'], 2)]
+  await flush()
+  assert.equal(reads.length, count)
+  assert.deepEqual(keys(), [])
+  props.sources = [{ ...source(['b'], 2), uncertain: true }]
+  await flush()
+  props.sources = [source(['a', 'b'], 2)]
+  await flush()
+  assert.equal(reads.length, count)
+  assert.deepEqual(keys(), [])
+  await returned(ctx)
+  assert.equal(reads.length, count + 1)
+  assert.deepEqual(keys(), [])
+  reads.at(-1).resolve(asyncQuestion('2'))
+  await flush()
+  assert.deepEqual(keys(), ['a'])
+  assert.equal(dock.front.value.request.dismissVersion, '2'.repeat(64))
+  assert.deepEqual(writes, [])
+})
+
+check('W18-490 local dismissal stays hidden for this page until explicitly reopened', async (ctx) => {
+  const { dock, reads, keys, writes } = ctx
+  await install(ctx)
+  dock.close(dock.front.value)
+  await flush()
+  assert.deepEqual(keys(), ['b'])
+  await retireAll(ctx)
+  const count = reads.length
+  await returned(ctx)
+  assert.equal(reads.length, count)
+  assert.deepEqual(keys(), [])
+  dock.open(source(['a', 'b'], 3), {})
+  await flush()
+  assert.equal(reads.length, count + 1)
+  reads.at(-1).resolve(asyncQuestion('2'))
+  await flush()
+  assert.deepEqual(keys(), ['a', 'b'])
+  assert.deepEqual(writes, [])
+})
+
+check('W18-490 one retired async key cannot flash old content while its sibling survives', async (ctx) => {
+  const { props, group, keys, reads, writes, dock } = ctx
+  await install(ctx)
+  const count = reads.length
+  props.sources = [source(['b'], 2)]
+  await flush()
+  assert.equal(reads.length, count + 1)
+  assert.deepEqual(keys(), ['b'])
+  assert.equal(group.mustVerify, true)
+  props.sources = [source(['a', 'b'], 3)]
+  await flush()
+  assert.deepEqual(keys(), ['b'])
+  reads.at(-1).resolve(view(['b']))
+  await flush()
+  assert.equal(reads.length, count + 2)
+  assert.deepEqual(keys(), ['b'])
+  reads.at(-1).resolve(asyncQuestion('2'))
+  await flush()
+  assert.deepEqual(keys(), ['a', 'b'])
+  assert.equal(dock.windows.value[0].request.dismissVersion, '2'.repeat(64))
+  assert.deepEqual(writes, [])
+})
+
+check('W18-490 the same raw key is independent across target and epoch', async (ctx) => {
+  const { props, reads, writes, dock } = ctx
+  await install(ctx)
+  await retireAll(ctx)
+  const count = reads.length
+  const elsewhere = [
+    { ...scope, target: 'west' },
+    { ...scope, epoch: 'two' },
+  ]
+  props.sources = [source(['a', 'b'], 2), ...elsewhere.map((scope) => ({ ...source(['a', 'b']), scope }))]
+  await flush()
+  assert.equal(reads.length, count + 2)
+  assert.deepEqual(
+    reads.slice(count).map((read) => read.scope),
+    elsewhere,
+  )
+  for (const read of reads.slice(count)) read.resolve(asyncQuestion('2'))
+  await flush()
+  assert.deepEqual(
+    dock.windows.value.filter(({ request }) => request?.key === 'a').map(({ group }) => group.source.scope),
+    elsewhere,
+  )
+  assert.deepEqual(writes, [])
+})
+
+check('W18-491/630 retiring the last key during a close does not unlock a pending request', async (ctx) => {
+  const { dock, group, reads, writes, state, keys } = ctx
+  await install(ctx)
+  const answer = { dismiss: true }
+  dock.answer(group, 'a', answer)
+  await flush()
+  assert.equal(writes.length, 1)
+  assert.equal(writes[0].current(), true)
+  const count = reads.length
+  await returned(ctx)
+  assert.equal(writes[0].current(), false)
+  assert.equal(reads.length, count)
+  assert.equal(writes.length, 1)
+  state.set('a', 'unknown')
+  writes[0].resolve({ state: 'unknown' })
+  await flush()
+  assert.equal(reads.length, count + 1)
+  reads.at(-1).resolve(asyncQuestion('2'))
+  await flush()
+  assert.deepEqual(keys(), ['a', 'b'])
+  const current = dock.front.value
+  assert.equal(current.response, 'unknown')
+  assert.equal(current.request.dismissVersion, '2'.repeat(64))
+  dock.answer(current.group, 'a', answer)
+  await flush()
+  assert.equal(writes.length, 1)
+  assert.equal(dock.canUseRequest(current.group, current.request), false)
+})
+
+check('W18-490 an empty first detail can retire while no group is mounted', async (ctx) => {
+  const { props, status, reads, writes, keys } = ctx
+  const other = { ...scope, target: 'west' }
+  const next = { ...source(['a']), scope: other }
+  props.sources = [source(['a', 'b']), next]
+  await flush()
+  assert.equal(reads.length, 2)
+  reads.at(-1).resolve(view([]))
+  await flush()
+  assert.deepEqual(keys(), ['a', 'b'])
+  assert.equal(reads.length, 2)
+  // The index leaves while status is waiting. Its completion can arrive
+  // without another source-list mutation or a mounted group for this scope.
+  status.value = 'waiting'
+  props.sources = []
+  await flush()
+  status.value = 'done'
+  await flush()
+  status.value = 'ready'
+  props.sources = [{ ...next, revision: 2 }]
+  await flush()
+  assert.equal(reads.length, 3)
+  assert.deepEqual(reads.at(-1).scope, other)
+  reads.at(-1).resolve(view(['a']))
+  await flush()
+  assert.deepEqual(keys(), ['a'])
+  assert.deepEqual(writes, [])
+})
+
+check(
+  'W18-490 coalesced indexes recheck a newer revision without redisplaying the old question',
+  async (ctx) => {
+    const { advance, dock, props, reads, keys, writes } = ctx
+    await install(ctx)
+    await retireAll(ctx)
+    const count = reads.length
+    props.sources = [{ ...source(['a', 'b'], 2), uncertain: true }]
+    await advance(interval * 2)
+    assert.equal(reads.length, count)
+    // The empty index lost a revision race. The new index reuses the same keys.
+    props.sources = [source(['a', 'b'], 3)]
+    await flush()
+    await advance()
+    assert.equal(reads.length, count + 1)
+    assert.deepEqual(keys(), [])
+    reads.at(-1).resolve(asyncQuestion())
+    await flush()
+    assert.deepEqual(keys(), [])
+    await advance(interval * 2)
+    assert.equal(reads.length, count + 1)
+    props.sources = [source(['a', 'b'], 4)]
+    await flush()
+    await advance()
+    assert.equal(reads.length, count + 2)
+    assert.deepEqual(keys(), [])
+    reads.at(-1).resolve(asyncQuestion('2'))
+    await flush()
+    assert.deepEqual(keys(), ['a'])
+    assert.equal(dock.front.value.request.dismissVersion, '2'.repeat(64))
+    assert.deepEqual(writes, [])
+  },
+)

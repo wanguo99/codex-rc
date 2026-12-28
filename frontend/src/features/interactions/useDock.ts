@@ -1,4 +1,4 @@
-import { computed, onBeforeUnmount, onMounted, reactive, watch, markRaw } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, watch, markRaw, shallowReactive } from 'vue'
 import { ApiError } from '../../shared/requestFailure'
 import { interactionKey, type SessionRef } from '../../domain/scope'
 import {
@@ -23,6 +23,11 @@ export function useDock(
 ) {
   const groups = reactive(new Map<string, Group>())
   const hidden = reactive(new Set<string>())
+  // A completed async item can reappear with a new dismissal version under
+  // the same key. Track only automatic retirement, never local user hides.
+  const retiring = shallowReactive(
+    new Map<string, { scope: SessionRef; key: string; revision: number; version?: string | null }>(),
+  )
   const reads = new Map<string, AbortController>()
   let stopped = false
   // Environment revisions also advance for unrelated transcript and quota
@@ -100,11 +105,25 @@ export function useDock(
   }
 
   function hide(key: string) {
+    retiring.delete(key)
     hidden.add(key)
     if (hidden.size > 8192) {
       const oldest = hidden.values().next().value
-      if (oldest !== undefined) hidden.delete(oldest)
+      if (oldest !== undefined) {
+        hidden.delete(oldest)
+        retiring.delete(oldest)
+      }
     }
+  }
+  function retire(group: Group, key: string) {
+    const { scope } = group.source
+    const id = interactionKey(scope, key)
+    if (hidden.has(id)) return
+    hide(id)
+    // A first detail read can already be empty while its index is stale.
+    const previous = group.snapshot?.pending.find((item) => item.key === key)
+    if (!previous || previous.dismissVersion)
+      retiring.set(id, { scope, key, revision: group.source.revision, version: previous?.dismissVersion })
   }
   function close(entry: Entry) {
     const id = entry.request ? interactionKey(entry.group.source.scope, entry.request.key) : entry.key
@@ -160,6 +179,10 @@ export function useDock(
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(15000)])
     reads.set(key, controller)
     const startedKeys = [...group.source.keys]
+    for (const requestKey of startedKeys) {
+      const held = retiring.get(interactionKey(scope, requestKey))
+      if (held) held.revision = group.source.revision
+    }
     group.refresh = false
     group.urgent = false
     group.lastReadAt = Date.now()
@@ -195,21 +218,27 @@ export function useDock(
           const id = interactionKey(scope, item.key)
           restoreFocus(id)
           removeDeferred(id)
-          hide(id)
+          retire(group, item.key)
           group.notices.delete(item.key)
           group.windowErrors.delete(item.key)
           group.drafts.delete(item.key)
         }
       }
       if (!snapshot.needsAttention && !snapshot.pending.length) {
-        for (const requestKey of group.source.keys) hide(interactionKey(scope, requestKey))
+        for (const requestKey of group.source.keys) retire(group, requestKey)
         remove(group, true)
       } else {
         for (const item of snapshot.pending) {
+          const id = interactionKey(scope, item.key)
+          const held = retiring.get(id)
+          if (held && item.dismissVersion && item.dismissVersion !== held.version) {
+            retiring.delete(id)
+            hidden.delete(id)
+          }
           const previous = group.snapshot?.pending.find((request) => request.key === item.key)
           const changed = !!previous && !sameDraftContext(previous, item)
           if (changed) {
-            const queued = removeDeferred(interactionKey(scope, item.key))
+            const queued = removeDeferred(id)
             if (queued && !item.submitted) group.notices.set(item.key, '排队答案未发送，请按最新内容作答。')
           }
           const draft = snapshot.drafts?.get(item.key)
@@ -260,6 +289,9 @@ export function useDock(
     })
   }
   function sync() {
+    reconcile(false)
+  }
+  function reconcile(poll: boolean) {
     const byKey = new Map(props.sources.map((source) => [keyOf(source.scope), source]))
     for (const [key, group] of groups) {
       const status = props.status(group.source.scope)
@@ -289,7 +321,7 @@ export function useDock(
             const id = interactionKey(source.scope, requestKey)
             restoreFocus(id)
             removeDeferred(id)
-            hide(id)
+            retire(group, requestKey)
           }
         }
         const visible =
@@ -311,13 +343,43 @@ export function useDock(
         if (group.source.environment !== source.environment) group.source.environment = source.environment
       }
     }
+    const recheck = new Set<string>()
+    for (const [id, { scope, key, revision }] of retiring) {
+      const status = props.status(scope)
+      const source = byKey.get(keyOf(scope))
+      if (!hidden.has(id) || status === 'gone') retiring.delete(id)
+      else if (
+        status === 'done' ||
+        (status === 'ready' && source && !source.uncertain && !source.keys.includes(key))
+      ) {
+        // The complete index has caught up. Never reveal a stale detail while
+        // siblings remain visible or an earlier read is still in flight.
+        const group = groups.get(keyOf(scope))
+        const snapshot = group?.snapshot
+        if (group && snapshot?.pending.some((item) => item.key === key)) {
+          group.notices.delete(key)
+          group.windowErrors.delete(key)
+          group.drafts.delete(key)
+          updateSnapshot(group, { ...snapshot, pending: snapshot.pending.filter((item) => item.key !== key) })
+        }
+        hidden.delete(id)
+        retiring.delete(id)
+      } else if (poll && status === 'ready' && source && !source.uncertain && source.revision > revision) {
+        // A later revision can supersede the empty index. Check once on the
+        // normal timer and keep the old version hidden throughout that read.
+        const group = groups.get(keyOf(scope))
+        if (group) group.refresh = true
+        else recheck.add(keyOf(scope))
+      }
+    }
     if (document.visibilityState === 'visible') {
       const candidates = props.sources.filter(
         (source) =>
           showWindow(source) &&
           !groups.has(keyOf(source.scope)) &&
           props.status(source.scope) === 'ready' &&
-          source.keys.some((key) => !hidden.has(interactionKey(source.scope, key))),
+          (recheck.has(keyOf(source.scope)) ||
+            source.keys.some((key) => !hidden.has(interactionKey(source.scope, key)))),
       )
       // A modal layout query is necessary only before opening a new window,
       // not on every unrelated transcript or usage revision.
@@ -357,6 +419,7 @@ export function useDock(
     refreshTimer = 0
     groups.clear()
     hidden.clear()
+    retiring.clear()
     delivery.clearDeferred()
   }
 
@@ -364,6 +427,7 @@ export function useDock(
     [
       () => props.sources,
       () => JSON.stringify([...groups.values()].map(({ source }) => props.status(source.scope))),
+      () => [...retiring.values()].map(({ scope }) => props.status(scope)).join(),
     ],
     sync,
     { flush: 'post' },
@@ -377,7 +441,7 @@ export function useDock(
     document.addEventListener('visibilitychange', sync)
     timer = window.setInterval(() => {
       for (const group of groups.values()) if (activeRequests(group) || !group.snapshot) group.refresh = true
-      sync()
+      reconcile(true)
     }, INTERACTION_REFRESH_MS)
     sync()
   })
