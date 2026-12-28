@@ -1,5 +1,31 @@
 # Rust 后端进度与专项验证
 
+<a id="p1-02"></a>
+## 2026-12-28 · P1-02 申请、通道与账号识别
+
+`1f02256` 对应 180–199。20 项中 19 项已实现，F05-033 的 Windows 宿主例外仍缺实机证据。累计复核 199 项，179 项已实现，20 项部分实现。942 项尚余 763 项。前一回退点为 `6f3aa11`。
+
+- H034 只登记所有者的 Linux 待批申请。双端验证重复提交、100 条限制、跨账号隔离和直接登记限制，Rust 另验审计失败回滚。只读归属评估区分未知主机、路径、所有者不符及重复绑定。原版 Chromium 可从在线目标查看会话和详情。Windows 宿主检查系统公钥与权限，保留 Q09 中固定回环、显式所有者和启动用户例外，另需 SSH 后 SID 核对。
+- 密钥缺失与待完成轮换使保存不可用。等长错密钥或损坏标记的能力显示遵循主线文件形态检查，实际读取与保存重新核验密钥、版本及绑定。Rust 认证后版本切换未发布，没有覆盖旧记录。临时私钥限制封装与解密开销，每账号 8 次、全局 64 次，两个解析许可都占用时撤权，排队请求未继续。
+- 两目标状态、失败隔离、验证中进度、恢复等待、手动断开与旧代次拒绝两端一致。轮询无新拨号。复验 127 个在线加 1 个验证中的容量。原生目录探针每端 10 组，含固定和自定义 Linux 路径、错误页、断线及 7 秒、20 秒截止期。首次快照共享 1 秒等待。Windows 代理诊断每端 8 类模拟，另验两个所有者使用不同凭据。传输专项首次并发启动 Python 服务失败，单独完整重跑每端 15 项通过。
+- 内存 WS 校验在预检中读取同一客户端及发送等待期间撤权，识别 9 类原生拒绝和相似但未知的错误。序号 4 后收到 3 或再次收到 4 均不会回退设置。双端合成 SSH 与 WSS 确认路由就绪不退役代次，文本事件推进最近序号但保持控制序号。工作区切换后旧操作不可见，切回原工作区后同一回执可读。
+- 原样复跑 `test-rust-native.sh` 在重连 202 后立即查询交互得到 409。历史夹具还按两次登录仅两条原生通道计数。保留失败记录。独立[双客户端验证](../../scripts/test_rust_native_clients.py)在断网容器使用官方 CLI 0.180.0、合成提供方及独立配置，按操作和代次等到在线，逐次断开验证 SSH 释放。两次实际 SSH 登录各一条主通道和一条只读历史通道。原客户端仍可读原会话。重连审批重放、答复和取消同步、消息与补充指令各一次、实时正文及历史显式恢复通过，校验 19 个 v2 操作。
+- Linux x64 的格式、Clippy、141 个 Rust 单测、构建、schema、Ruff、18 个工具测试以及三项前端身份验证通过。Python 18 模块 278 项中 269 项通过、9 项跳过。Windows x64 交叉构建含测试，Apple Silicon 用 Zig 补充链接主程序和测试，均为 arm64 且无动态查找，缺 xcrun、官方 SDK 和两平台实机。配对运行器退出 2，仅 H016 与 H114 已知差异。H054 批次读取差距仍在。未更改原版程序、原始测试、接口或发布。下一轮 P1-03 核验撤回、离线核准、专用密钥和历史隔离。
+
+复现依照 [P0 隔离方法](backend-p0.md) 及 P1-01 的 Rust 检查步骤，`RC` 指向本轮程序，`DIST` 是原版工作台隔离构建。
+
+```bash
+export PYTHONPATH=backend:tests
+.venv/bin/python -B -m unittest test_collaboration test_commercial_writes_receipts test_commercial_writes_transactions test_daemon_start test_history_channel test_history_transport test_live_transcript test_management test_plan_tool test_registry_vault test_self_enrollment test_sessions test_socket_ownership test_ssh_access test_transport test_web_accounts test_windows_platform test_windows_remote_policy
+for t in native_identity p0_routes connection_status connection_verify key_limits credential_setup target_requests target_admission target_browser shared_reads connection_capacity diagnostics online revocation device_switch roles bindings transport_start catalog_probe windows_fixture final_guard delivery write_queue write_phases shutdown crash control intent; do
+    .venv/bin/python -B "scripts/test_rust_${t}.py" "$RC" --dist "$DIST" || exit 1
+done
+.venv/bin/python -B scripts/test_rust_reads.py "$RC"
+.venv/bin/python -B scripts/test_rust_windows_fixture.py "$RC" --dist "$DIST" --diagnose
+bash scripts/test-rust-native-clients.sh "$RC"
+.venv/bin/python -B scripts/rust_diff.py "$RC" --dist "$DIST"
+```
+
 <a id="p1-01"></a>
 ## 2026-12-28 · P1-01 环境准入与连接容量
 
