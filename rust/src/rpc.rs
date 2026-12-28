@@ -150,6 +150,9 @@ impl Drop for Pending {
 fn wire_failure(error: &Value) -> Reason {
     match Rejection::from_wire(error) {
         Rejection::ItemsUnavailable => Reason::ItemsUnavailable,
+        Rejection::Other if matches!(error["code"].as_i64(), Some(-32601 | -32602)) => {
+            Reason::Rpc(Rejection::InvalidMethodOrParams)
+        }
         other => Reason::Rpc(other),
     }
 }

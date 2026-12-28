@@ -235,6 +235,11 @@ impl Thread {
             && !self.dispatching
     }
     pub fn can_input(&self) -> bool {
+        self.meta["status"]["type"] != "systemError" && self.can_submit_message()
+    }
+    // A system error also requires the latest persisted turn to be checked
+    // by the command path. Never infer that permission from cached facts alone.
+    pub(crate) fn can_submit_message(&self) -> bool {
         !self.dispatching && self.accepts_input()
     }
     pub(crate) fn input_mode(&self) -> Option<&str> {
@@ -251,13 +256,25 @@ impl Thread {
     /// An overlapping followCurrent may reserve its place while the previous
     /// dispatch is still awaiting a reply. Sending always uses can_input.
     pub(crate) fn accepts_input(&self) -> bool {
-        self.attached
-            && self.pending.is_empty()
-            && !self.uncertain
-            && self.meta["canAcceptDirectInput"] != false
-            && (self.meta["status"]["type"] == "idle"
-                || (self.meta["status"]["type"] == "active" && self.active.is_some()))
-            && !self.waiting()
+        if !self.attached || self.uncertain || self.meta["canAcceptDirectInput"] != true {
+            return false;
+        }
+        let status = &self.meta["status"];
+        let flags = status["activeFlags"]
+            .as_array()
+            .map_or(&[][..], Vec::as_slice);
+        match status["type"].as_str() {
+            Some("active") if self.active.is_some() => {
+                (flags.is_empty() || !self.pending.is_empty())
+                    && flags
+                        .iter()
+                        .all(|f| f == "waitingOnUserInput" || f == "waitingOnApproval")
+            }
+            Some("idle" | "systemError") => {
+                self.active.is_none() && self.pending.is_empty() && flags.is_empty()
+            }
+            _ => false,
+        }
     }
     pub fn quota_retry_turn(&self) -> Option<&str> {
         let id = self.quota_failure_turn.as_deref()?;
@@ -285,7 +302,7 @@ impl Thread {
         }
     }
 
-    fn waiting(&self) -> bool {
+    pub(crate) fn waiting(&self) -> bool {
         self.meta["status"]["activeFlags"]
             .as_array()
             .is_some_and(|items| {
@@ -305,8 +322,15 @@ impl Thread {
             .take(120)
             .collect();
         let (last, at, version) = self.preview.summary();
-        let keys = self.pending.keys().collect::<Vec<_>>();
-        let attention = !keys.is_empty() || self.waiting() || self.uncertain;
+        let keys = self
+            .pending
+            .iter()
+            .filter_map(|(k, r)| (!r.submitted()).then_some(k))
+            .collect::<Vec<_>>();
+        let flags = d["status"]["activeFlags"]
+            .as_array()
+            .is_some_and(|v| !v.is_empty());
+        let attention = !self.pending.is_empty() || flags || self.uncertain;
         let cwd = d["cwd"]
             .as_str()
             .filter(|s| s.chars().count() <= 4096)
@@ -318,9 +342,9 @@ impl Thread {
             "flags":if self.discovered(){d["status"]["activeFlags"].as_array().cloned().unwrap_or_default()}else{vec![]},
             "updatedAt":self.preview.activity(d["updatedAt"].as_f64().unwrap_or_default()),"initialCreatedAt":self.initial_created,
             "recencyAt":d["recencyAt"].as_f64(),"attached":self.attached,"attachNote":self.attach_note(),
-            "activeTurnId":self.active,"activeTurnStartedAt":self.started,"canSend":self.can_input(),
-            "needsAttention":attention,"blockingAttention":attention,"pendingCount":keys.len(),"pendingKeys":keys,
-            "pendingUncertain":self.uncertain||(self.waiting()&&keys.is_empty()),
+            "activeTurnId":self.active,"activeTurnStartedAt":self.started,"canSend":self.can_submit_message(),
+            "needsAttention":attention,"blockingAttention":attention,"pendingCount":self.pending.len(),"pendingKeys":keys,
+            "pendingUncertain":self.uncertain||(flags&&self.pending.is_empty()),
             "model":setting("model"),"modelProvider":setting("modelProvider"),"reasoningEffort":setting("reasoningEffort"),
             "collaborationMode":if self.attached {self.input_mode()} else {None},
             "modeRevision":if self.attached {self.mode_revision.as_deref()} else {None},
@@ -566,6 +590,8 @@ pub struct Book {
     /// Fence a saved-row lookup if a native removal arrives during the read.
     pub removals: u64,
     pub(crate) removed_ids: VecDeque<String>,
+    pub(crate) deleted: VecDeque<String>,
+    pub(crate) cleanup: Option<tokio::sync::mpsc::Sender<String>>,
     pub revision: u64,
     // Transport order is scoped to this Book and differs from cache revisions.
     pub last_seq: u64,
@@ -624,6 +650,31 @@ impl Book {
         }
         true
     }
+    pub(crate) fn remove_thread(&mut self, id: &str, deleted: bool) -> bool {
+        self.removals = self.removals.wrapping_add(1);
+        if self.removed_ids.len() == 1024 {
+            self.removed_ids.pop_front();
+        }
+        self.removed_ids.push_back(id.to_owned());
+        let removed = self.threads.remove(id).is_some() | self.held.remove(id).is_some();
+        if removed || deleted {
+            self.changed();
+        }
+        if deleted
+            && !self.deleted.iter().any(|s| s == id)
+            && let Some(send) = &self.cleanup
+        {
+            if send.try_send(id.to_owned()).is_ok() {
+                if self.deleted.len() == 1024 {
+                    self.deleted.pop_front();
+                }
+                self.deleted.push_back(id.to_owned());
+            } else {
+                eprintln!("Thread preference cleanup unavailable");
+            }
+        }
+        removed || deleted
+    }
     pub fn event(&mut self, frame: Value) -> bool {
         let p = &frame["params"];
         let Some(method) = frame["method"].as_str() else {
@@ -637,16 +688,7 @@ impl Book {
             "thread/closed" | "thread/archived" | "thread/deleted"
         ) || (method == "thread/status/changed" && p["status"]["type"] == "notLoaded")
         {
-            self.removals = self.removals.wrapping_add(1);
-            if self.removed_ids.len() == 1024 {
-                self.removed_ids.pop_front();
-            }
-            self.removed_ids.push_back(id.to_owned());
-            if self.threads.remove(id).is_some() || self.held.remove(id).is_some() {
-                self.changed();
-                return true;
-            }
-            return false;
+            return self.remove_thread(id, method == "thread/deleted");
         }
         let Some(t) = self.threads.get_mut(id).or_else(|| {
             self.held
@@ -669,6 +711,7 @@ impl Book {
                 if let Some(mut request) = Request::parse(&frame) {
                     request.item_context = bound;
                     request.key.clone_from(&old.key);
+                    request.position = old.position;
                     request.sending = submitted;
                     *old = request;
                 } else {
@@ -680,6 +723,7 @@ impl Book {
                 && let Some(mut request) = Request::parse(&frame)
             {
                 request.item_context = bound;
+                request.position = t.version;
                 t.pending.insert(request.key.clone(), request);
             } else {
                 t.uncertain = true
@@ -731,6 +775,35 @@ impl Book {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn only_permanent_removal_notifies_cleanup_once() {
+        let (send, mut receiver) = tokio::sync::mpsc::channel(1);
+        let mut book = Book {
+            cleanup: Some(send),
+            ..Book::default()
+        };
+        let notice = |method: &str, id: &str| json!({"method":method,"params":{"threadId":id}});
+        for method in ["thread/closed", "thread/archived"] {
+            book.event(notice(method, "root"));
+            assert!(receiver.try_recv().is_err());
+        }
+        book.threads.insert(
+            "root".into(),
+            Thread::new(&json!({"id":"root","source":"cli","status":{"type":"idle"}})),
+        );
+        assert!(book.event(notice("thread/deleted", "root")));
+        assert!(!book.threads.contains_key("root"));
+        assert_eq!(receiver.try_recv().unwrap(), "root");
+        book.remove_thread("root", true);
+        assert!(receiver.try_recv().is_err());
+        drop(receiver);
+        let version = book.catalog;
+        assert!(book.event(notice("thread/deleted", "other")));
+        assert!(book.catalog > version);
+        book.event(notice("thread/closed", "later"));
+        assert!(book.removed_after("later", 0));
+    }
+
     #[test]
     fn removal_during_a_read_is_thread_local_until_the_history_is_lost() {
         let mut book = Book::default();

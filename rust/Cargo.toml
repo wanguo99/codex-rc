@@ -16,6 +16,8 @@ blake2 = "0.10.6"
 clap = { version = "4", features = ["derive"] }
 futures-util = "0.3"
 icu_normalizer = { version = "2.4", default-features = false, features = ["compiled_data"] }
+icu_properties = { version = "2.4", default-features = false, features = ["compiled_data"] }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 ipnet = { version = "2", features = ["serde"] }
 mime_guess = "2"
 rcgen = "0.14"

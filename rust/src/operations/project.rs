@@ -1,0 +1,438 @@
+//! Stream into a private file, then publish via standard no-replace SFTP rename.
+use crate::{
+    auth::User,
+    catalog,
+    connections::{Live, live},
+    directories,
+    trust::Os,
+    web::{Api, App, Fault, INTERNAL, INVALID_BODY, STALE, TOO_LARGE, header_value},
+};
+use axum::{
+    Extension, Json, Router,
+    body::Body,
+    extract::{Path, Query, State},
+    http::{HeaderMap, StatusCode},
+    routing::post,
+};
+use futures_util::StreamExt;
+use icu_properties::{
+    CodePointMapData,
+    props::{GeneralCategory, GeneralCategoryGroup},
+};
+use russh_sftp::{
+    client::{RawSftpSession as Sftp, error::Error},
+    protocol::{FileAttributes, OpenFlags, SftpHandle, StatusCode as Code},
+};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use std::{
+    collections::HashSet,
+    sync::{Arc, Mutex},
+    time::Duration,
+};
+use tokio::time::{Instant, timeout, timeout_at};
+use tokio_util::sync::CancellationToken;
+use uuid::Uuid;
+
+const INVALID_NAME: Fault = Fault(
+    StatusCode::UNPROCESSABLE_ENTITY,
+    "HTTP_422",
+    "文件名无效，不能包含路径、隐藏名称或系统保留名称。",
+);
+const DIRECTORY: Fault = Fault(StatusCode::CONFLICT, "HTTP_409", "无法核验会话工程目录。");
+const EXISTS: Fault = Fault(
+    StatusCode::CONFLICT,
+    "HTTP_409",
+    "工程目录中已存在同名文件。",
+);
+const UNSUPPORTED: Fault = Fault(
+    StatusCode::CONFLICT,
+    "HTTP_409",
+    "目标 SSH 服务不支持 SFTP 工程上传。",
+);
+const UNCONFIRMED: Fault = Fault(
+    StatusCode::SERVICE_UNAVAILABLE,
+    "HTTP_503",
+    "工程文件上传未确认，请核对目标目录后重试。",
+);
+const INCOMPLETE: Fault = Fault(StatusCode::BAD_REQUEST, "HTTP_400", "上传不完整。");
+const BUSY: Fault = Fault(
+    StatusCode::TOO_MANY_REQUESTS,
+    "HTTP_429",
+    "工程文件上传繁忙，请稍后重试。",
+);
+
+fn other(c: char) -> bool {
+    GeneralCategoryGroup::Other.contains(CodePointMapData::<GeneralCategory>::new().get(c))
+}
+fn filename(header: &str) -> Api<String> {
+    if !(1..=3096).contains(&header.len()) || !header.is_ascii() {
+        return Err(INVALID_NAME);
+    }
+    let mut bytes = Vec::new();
+    let mut iter = header.bytes();
+    while let Some(c) = iter.next() {
+        let mut digit = || {
+            iter.next()
+                .and_then(|d| (d as char).to_digit(16))
+                .ok_or(INVALID_NAME)
+        };
+        bytes.push(if c == b'%' {
+            (digit()? * 16 + digit()?) as u8
+        } else {
+            c
+        });
+    }
+    let name = String::from_utf8(bytes).map_err(|_| INVALID_NAME)?;
+    if name.starts_with('.')
+        || name.trim() != name
+        || name.chars().any(other)
+        || !directories::safe_name(&name, true)
+    {
+        return Err(INVALID_NAME);
+    }
+    Ok(name)
+}
+fn project_path(cwd: &str, win: bool) -> Api<String> {
+    if cwd.chars().any(other) || !directories::workspace(cwd, win) {
+        return Err(DIRECTORY);
+    }
+    directories::normalize(cwd, win).map_err(|_| DIRECTORY)
+}
+fn remote(error: Error) -> Fault {
+    if let Error::Status(status) = error {
+        match status.status_code {
+            Code::PermissionDenied => {
+                return Fault(
+                    StatusCode::FORBIDDEN,
+                    "HTTP_403",
+                    "SSH 用户无权写入此工程目录。",
+                );
+            }
+            Code::OpUnsupported => return UNSUPPORTED,
+            Code::NoSuchFile => return DIRECTORY,
+            _ => (),
+        }
+    }
+    UNCONFIRMED
+}
+async fn vacant(sftp: &Sftp, path: &str) -> Api<()> {
+    match sftp.lstat(path).await {
+        Err(Error::Status(s)) if s.status_code == Code::NoSuchFile => Ok(()),
+        Ok(_) => Err(EXISTS),
+        Err(e) => Err(remote(e)),
+    }
+}
+
+type Uploads = Arc<Mutex<HashSet<String>>>;
+struct Lease(Uploads, String);
+impl Lease {
+    fn acquire(uploads: Uploads, target: String) -> Api<Self> {
+        let mut active = uploads.lock().map_err(|_| INTERNAL)?;
+        if active.len() >= 4 || !active.insert(target.clone()) {
+            return Err(BUSY);
+        }
+        drop(active);
+        Ok(Self(uploads, target))
+    }
+}
+impl Drop for Lease {
+    fn drop(&mut self) {
+        if let Ok(mut active) = self.0.lock() {
+            active.remove(&self.1);
+        }
+    }
+}
+struct Project {
+    app: App,
+    user: User,
+    live: Arc<Live>,
+    thread: String,
+    instance: Uuid,
+    cwd: String,
+    path: String,
+    windows: bool,
+}
+impl Project {
+    fn capture(app: App, user: User, live: Arc<Live>, thread: String) -> Api<Self> {
+        live.thread_scope.require(&thread)?;
+        let (instance, cwd) = {
+            let b = live.book()?;
+            let t = b.attached_root(&thread).ok_or(DIRECTORY)?;
+            (
+                t.instance,
+                t.meta["cwd"].as_str().ok_or(DIRECTORY)?.to_owned(),
+            )
+        };
+        let windows = live.target.binding.pin.os == Os::Windows;
+        let path = project_path(&cwd, windows)?;
+        Ok(Self {
+            app,
+            user,
+            live,
+            thread,
+            instance,
+            cwd,
+            path,
+            windows,
+        })
+    }
+    async fn authorize(&self) -> Api<()> {
+        self.live.recheck(&self.app, &self.user).await?;
+        let b = self.live.book()?;
+        let t = b.attached_root(&self.thread).ok_or(STALE)?;
+        if t.instance != self.instance
+            || t.meta["cwd"] != self.cwd
+            || !matches!(t.meta["status"]["type"].as_str(), Some("idle" | "active"))
+        {
+            return Err(DIRECTORY);
+        }
+        Ok(())
+    }
+    async fn verify(&self) -> Api<()> {
+        let row = catalog::review(&self.live, &self.thread).await?;
+        if row["cwd"] != self.cwd {
+            return Err(DIRECTORY);
+        }
+        self.authorize().await
+    }
+    async fn directory(&self, sftp: &Sftp) -> Api<()> {
+        directories::verify(sftp, &self.path, self.windows)
+            .await
+            .map_err(|_| DIRECTORY)
+    }
+    async fn stream(&self, sftp: &Sftp, handle: &SftpHandle, body: Body, size: usize) -> Api<()> {
+        self.directory(sftp).await?;
+        let mut received = 0;
+        let mut next_check = Instant::now() + Duration::from_secs(2);
+        let mut stream = body.into_data_stream();
+        while let Some(part) = stream.next().await {
+            let part = part.map_err(|_| INCOMPLETE)?;
+            if part.len() > size - received {
+                return Err(TOO_LARGE);
+            }
+            for block in part.chunks(32 * 1024) {
+                if Instant::now() >= next_check {
+                    self.authorize().await?;
+                    self.directory(sftp).await?;
+                    next_check = Instant::now() + Duration::from_secs(2);
+                }
+                sftp.write(handle.clone(), received as u64, block.to_vec())
+                    .await
+                    .map_err(remote)?;
+                received += block.len();
+            }
+        }
+        if received != size {
+            return Err(INCOMPLETE);
+        }
+        Ok(())
+    }
+    async fn publish(&self, sftp: &Sftp, tmp: &str, dest: &str, size: usize) -> Api<()> {
+        self.verify().await?;
+        self.directory(sftp).await?;
+        let attrs = sftp.lstat(tmp).await.map_err(remote)?.attrs;
+        if !attrs.file_type().is_file() || attrs.size != Some(size as u64) {
+            return Err(UNCONFIRMED);
+        }
+        vacant(sftp, dest).await?;
+        self.authorize().await?;
+        // Standard SFTP rename refuses existing destinations. Never use posix-rename.
+        if let Err(error) = sftp.rename(tmp, dest).await {
+            if matches!(&error,Error::Status(s) if s.status_code==Code::Failure) {
+                vacant(sftp, dest).await?;
+            }
+            return Err(remote(error));
+        }
+        Ok(())
+    }
+    async fn transfer(
+        &self,
+        body: Body,
+        name: &str,
+        size: usize,
+        cancelled: CancellationToken,
+    ) -> Api<()> {
+        let deadline = Instant::now() + Duration::from_secs(30 * 60);
+        let dest = format!("{}/{name}", self.path);
+        let tmp = format!(
+            "{}/.codex-rc-upload-{}.part",
+            self.path,
+            Uuid::new_v4().simple()
+        );
+        let sftp = timeout(Duration::from_secs(15), async {
+            self.verify().await?;
+            let sftp = self.live.ssh.sftp().await.map_err(|_| UNSUPPORTED)?;
+            self.directory(&sftp).await?;
+            vacant(&sftp, &dest).await?;
+            vacant(&sftp, &tmp).await?;
+            self.authorize().await?;
+            Ok::<_, Fault>(sftp)
+        })
+        .await
+        .map_err(|_| UNCONFIRMED)??;
+        if cancelled.is_cancelled() {
+            return Err(INCOMPLETE);
+        }
+        // Only an acknowledged exclusive OPEN permits cleanup, even on cancellation.
+        let mut attrs = FileAttributes::empty();
+        attrs.permissions = Some(0o600);
+        let flags = OpenFlags::WRITE | OpenFlags::CREATE | OpenFlags::EXCLUDE;
+        let handle = timeout(
+            Duration::from_secs(10),
+            sftp.open(tmp.as_str(), flags, attrs),
+        )
+        .await
+        .map_err(|_| UNCONFIRMED)?
+        .map_err(remote)?
+        .handle;
+        let mut open = Some(handle);
+        let result = tokio::select! {
+        biased;
+        _ = cancelled.cancelled() => Err(INCOMPLETE),
+        _ = self.live.closed.cancelled() => Err(STALE),
+        _ = self.app.draining.cancelled() => Err(UNCONFIRMED),
+        result = timeout_at(deadline, async {
+        self.stream(&sftp, open.as_ref().ok_or(INTERNAL)?, body, size).await?;
+        sftp.close(open.take().ok_or(INTERNAL)?).await.map_err(remote)?;
+        self.publish(&sftp, &tmp, &dest, size).await
+        }) => result.unwrap_or(Err(UNCONFIRMED)),
+        };
+        if result.is_err() {
+            let _ = timeout(Duration::from_secs(3), async {
+                if let Some(handle) = open {
+                    let _ = sftp.close(handle).await;
+                }
+                if self.directory(&sftp).await.is_ok()
+                    && sftp
+                        .lstat(tmp.as_str())
+                        .await
+                        .is_ok_and(|v| v.attrs.file_type().is_file())
+                {
+                    let _ = sftp.remove(tmp.as_str()).await;
+                }
+            })
+            .await;
+        }
+        result
+    }
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Epoch {
+    connection_epoch: String,
+}
+async fn upload(
+    State(app): State<App>,
+    user: User,
+    Extension(uploads): Extension<Uploads>,
+    Path((target, thread)): Path<(String, String)>,
+    query: Result<Query<Epoch>, axum::extract::rejection::QueryRejection>,
+    headers: HeaderMap,
+    body: Body,
+) -> Api<(StatusCode, Json<Value>)> {
+    let Query(epoch) = query.map_err(|_| INVALID_BODY)?;
+    let size = header_value(&headers, "content-length")
+        .and_then(|s| s.parse::<usize>().ok())
+        .filter(|n| *n > 0)
+        .ok_or(INVALID_BODY)?;
+    if size > app.cfg.message_limits.project_file_bytes {
+        return Err(TOO_LARGE);
+    }
+    if !(1..=128).contains(&epoch.connection_epoch.chars().count())
+        || !(1..=128).contains(&thread.chars().count())
+    {
+        return Err(INVALID_BODY);
+    }
+    if !header_value(&headers, "content-type")
+        .is_some_and(|t| t.eq_ignore_ascii_case("application/octet-stream"))
+    {
+        return Err(Fault(
+            StatusCode::BAD_REQUEST,
+            "HTTP_400",
+            "工程文件上传需要二进制请求。",
+        ));
+    }
+    let name = filename(header_value(&headers, "x-rc-file-name").ok_or(INVALID_BODY)?)?;
+    let entry = live(&app, &user, &target, Some(&epoch.connection_epoch)).await?;
+    let lease = Lease::acquire(uploads, target)?;
+    let project = Project::capture(app.clone(), user, entry, thread)?;
+    let cancelled = CancellationToken::new();
+    let _cancel = cancelled.clone().drop_guard();
+    app.tasks
+        .requests
+        .spawn(async move {
+            let _lease = lease;
+            project.transfer(body, &name, size, cancelled).await?;
+            Ok::<_, Fault>((StatusCode::CREATED, Json(json!({"name":name,"size":size}))))
+        })
+        .await
+        .map_err(|_| UNCONFIRMED)?
+}
+pub(super) fn routes() -> Router<App> {
+    Router::new()
+        .route("/targets/{target}/threads/{id}/project-files", post(upload))
+        .layer(Extension(Uploads::default()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn strict_names_and_portable_paths() {
+        assert_eq!(filename("%E4%B8%AD+%25.txt").unwrap(), "中+%.txt");
+        assert!(filename(&"a".repeat(255)).is_ok());
+        assert!(filename(&"a".repeat(256)).is_err());
+        for bad in [
+            "",
+            "%",
+            "x%1G",
+            "%FF",
+            "x%2fy",
+            "x%5Cy",
+            "a%00",
+            "x%EE%80%80",
+            "x%E2%80%AE",
+            ".ssh",
+            "con.txt",
+            "LPT%C2%B9.zip",
+            "x.",
+            "%20x",
+            "x:stream",
+        ] {
+            assert!(filename(bad).is_err(), "{bad}");
+        }
+        assert_eq!(project_path(r"C:\dev\项目", true).unwrap(), "/C:/dev/项目");
+        for bad in [
+            r"\\host\dir",
+            "C:/",
+            "/C:/dev",
+            "C:/a/../b",
+            "C:/.git",
+            "C:/a:b",
+        ] {
+            assert!(project_path(bad, true).is_err());
+        }
+        for bad in [
+            "/",
+            "/x//y",
+            "relative",
+            "/.codex-rc",
+            "/x/..",
+            "/work/.sSh",
+        ] {
+            assert!(project_path(bad, false).is_err());
+        }
+    }
+    #[test]
+    fn leases_are_per_target_and_bounded() {
+        let uploads = Uploads::default();
+        let acquire = |id: &str| Lease::acquire(uploads.clone(), id.to_string());
+        let first = acquire("a").unwrap();
+        assert!(matches!(acquire("a"), Err(BUSY)));
+        let _others = ["b", "c", "d"].map(|id| acquire(id).unwrap());
+        assert!(matches!(acquire("e"), Err(BUSY)));
+        drop(first);
+        assert!(acquire("a").is_ok());
+    }
+}

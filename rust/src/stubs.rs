@@ -38,7 +38,6 @@ enum Reply {
     Models,
     PlanTool,
     Collaboration,
-    DeleteCheck,
     Profiles,
     PlanRelease,
     Settings,
@@ -56,28 +55,20 @@ const STUBS: &[(Method, &str, Reply)] = &[
     (Method::GET, "/notifications/open/{ticket}", Refuse),
     (Method::POST, "/notifications/test", Refuse),
     (Method::GET, "/targets/{target}/account/usage", Usage),
-    (Method::POST, "/targets/{target}/batch", Refuse),
-    (Method::GET, "/targets/{target}/batches/{batch_id}", Refuse),
     (Method::GET, "/targets/{target}/limits", Limits),
     (Method::GET, "/targets/{target}/models", Models),
     (Method::GET, "/targets/{target}/plan-tool", PlanTool),
     (Method::PATCH, "/targets/{target}/plan-tool", Refuse),
-    (Method::DELETE, "/targets/{target}/threads/{id}", Refuse),
-    (Method::POST, "/targets/{target}/threads/{id}/archive", Refuse),
     (Method::GET, "/targets/{target}/threads/{id}/children/{child_id}/transcript", Refuse),
     (Method::GET, "/targets/{target}/threads/{id}/collaboration", Collaboration),
-    (Method::GET, "/targets/{target}/threads/{id}/delete-diagnostics", DeleteCheck),
     (Method::PATCH, "/targets/{target}/threads/{id}/goal", Refuse),
-    (Method::POST, "/targets/{target}/threads/{id}/interrupt", Refuse),
     (Method::GET, "/targets/{target}/threads/{id}/models", Models),
     (Method::GET, "/targets/{target}/threads/{id}/permission-profiles", Profiles),
     (Method::GET, "/targets/{target}/threads/{id}/plan-release", PlanRelease),
     (Method::POST, "/targets/{target}/threads/{id}/plan-release", Refuse),
-    (Method::POST, "/targets/{target}/threads/{id}/project-files", Refuse),
     (Method::POST, "/targets/{target}/threads/{id}/rename", Refuse),
     (Method::GET, "/targets/{target}/threads/{id}/settings", Settings),
     (Method::PATCH, "/targets/{target}/threads/{id}/settings", Refuse),
-    (Method::POST, "/targets/{target}/threads/{id}/unarchive", Refuse),
 ];
 
 pub fn inventory() -> Value {
@@ -92,10 +83,8 @@ pub fn inventory() -> Value {
         "apiVersion":2,
         "routes":routes,
         "partial":[
-            {"method":"GET","path":"/api/v2/targets/{target}/threads/{id}/items/{item_id}","missing":["images"]},
             {"method":"GET","path":"/api/v2/targets/{target}/account","missing":["plan"]},
             {"method":"GET","path":"/api/v2/targets/{target}/threads/{id}/details","missing":["archived","section","children","goal","plan","planConfirmedAt","lastPlan","lastPlanConfirmedAt","proposal","proposalPending","adoptedProposal"]},
-            {"method":"POST","path":"/api/v2/targets/{target}/threads/{id}/messages","missing":["files","images"]},
             {"method":"GET","path":"/api/v2/targets/{target}/threads/{id}/interactions","missing":["dismissVersion","approvalSource"]},
             {"method":"POST","path":"/api/v2/targets/{target}/threads/{id}/interactions/{key}/responses","missing":["dismiss"]}
         ],
@@ -158,8 +147,6 @@ async fn respond(
             "effective":null,"reason":"unsupported","revision":null}),
         Collaboration => json!({"targetId":target,"threadId":thread,"epoch":epoch,
             "mode":null,"revision":null,"supported":false}),
-        DeleteCheck => json!({"targetId":target,"threadId":thread,"epoch":epoch,
-            "activeReferenceCount":null,"reason":"unverifiable","items":[],"truncated":true}),
         PlanRelease => json!({"targetId":target,"threadId":thread,"epoch":epoch,
             "state":"unavailable","enabled":null,"revision":null}),
         Settings => json!({"targetId":target,"threadId":thread,"epoch":epoch,
@@ -169,31 +156,9 @@ async fn respond(
     Ok(([(HEADER, "true")], Json(body)).into_response())
 }
 
-// Detect outdated workbenches without accepting or registering a batch.
-async fn pending_batch(
-    State(app): State<App>,
-    user: User,
-    Path(target): Path<String>,
-    Json(body): Json<Value>,
-) -> Api {
-    if body.is_object() && body.get("batchId").is_none() {
-        return Err(Fault(
-            StatusCode::UNPROCESSABLE_ENTITY,
-            "BATCH_ID_REQUIRED",
-            "缺少批次 ID，请刷新页面后重新核对。",
-        ));
-    }
-    targets::get(&app, &user, &target).await?;
-    Err(UNAVAILABLE)
-}
-
 pub fn routes() -> Router<App> {
     let mut router = Router::new();
     for (method, path, reply) in STUBS {
-        if *path == "/targets/{target}/batch" {
-            router = router.route(path, axum::routing::post(pending_batch));
-            continue;
-        }
         let filter = MethodFilter::try_from(method.clone()).expect("v2 HTTP method");
         router = router.route(
             path,

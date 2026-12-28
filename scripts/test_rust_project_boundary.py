@@ -20,6 +20,17 @@ CAP = 4096
 NAME = "合成 sample.bin"
 
 
+class ProjectHost(IntentHost):
+    changed = False
+
+    async def rpc(self, ws, method, params):
+        result = await super().rpc(ws, method, params)
+        if self.changed and method == "thread/list" and params.get("includedThreadIds") == [SAVED]:
+            for row in result["data"]:
+                row["cwd"] = "/outside"
+        return result
+
+
 async def exercise(actor, host, db, rust):
     link = success(await actor.post(ENROLL, json=host.enrollment(False)))
     base = f"targets/{link['targetId']}/threads/{SAVED}"
@@ -35,31 +46,49 @@ async def exercise(actor, host, db, rust):
     assert len(data) == CAP
     count = db_snapshot(db)["operations"]
 
-    async def upload(content):
+    async def upload(content, **extra):
         return await actor.post(
             base + "/project-files",
             params=dict(connectionEpoch=epoch),
-            headers={"Content-Type": "application/octet-stream", "X-RC-File-Name": quote(NAME)},
+            headers={"Content-Type": "application/octet-stream", "X-RC-File-Name": quote(NAME)} | extra,
             content=content,
         )
 
     error(await upload(data + b"x"), 413, "HTTP_413", "oversize before SFTP")
     check(set(directory.iterdir()) == before, "oversize upload created a file")
+    error(await upload(data, **{"X-RC-Device": str(uuid4())}), 401, "HTTP_401", "device")
+    error(await upload(data, **{"Content-Type": "text/plain"}), 400, "HTTP_400", "content type")
+    for name in ("%FF", "%GH", "..%2Fa", "a%5Cb", "a%00", "lpt1.txt", ".ssh", "x%3Ay", "x" * 256):
+        error(await upload(data, **{"X-RC-File-Name": name}), 422, "HTTP_422", "invalid name")
+    outside = host.file_root / "outside"
+    outside.mkdir()
+    (directory / "linked").symlink_to("../outside/out")
+    error(await upload(data, **{"X-RC-File-Name": "linked"}), 409, "HTTP_409", "dangling symlink")
+    (directory / "linked").unlink()
+    check(not list(outside.iterdir()), "linked target changed")
+    host.changed = True
+    error(await upload(data), 409, "HTTP_409", "changed native directory")
+    host.changed = False
+    original = host.file_root / "original"
+    directory.rename(original)
+    try:
+        directory.symlink_to("outside", target_is_directory=True)
+        error(await upload(data), 409, "HTTP_409", "linked work directory")
+        directory.unlink()
+    finally:
+        original.rename(directory)
+    check(not list(outside.iterdir()) and set(directory.iterdir()) == before, "stale upload escaped")
     result = await upload(data)
-    if rust:
-        error(result, 422, "NOT_IMPLEMENTED", "known upload gap", "before_dispatch", "correct")
-        check(set(directory.iterdir()) == before, "unexpected placeholder upload")
-    else:
-        check(
-            result.status_code == 201 and success(result) == dict(name=NAME, size=CAP),
-            ("reference ceiling", result.status_code),
-        )
-        check(target.read_bytes() == data and target.stat().st_mode & 0o777 == 0o600, "private SFTP payload")
-        check((await upload(data[::-1])).status_code == 409, "existing file must survive")
-        check(
-            target.read_bytes() == data and set(directory.iterdir()) == before | {target},
-            "no overwrite or partial",
-        )
+    check(
+        result.status_code == 201 and success(result) == dict(name=NAME, size=CAP),
+        ("project ceiling", result.status_code),
+    )
+    check(target.read_bytes() == data and target.stat().st_mode & 0o777 == 0o600, "private SFTP payload")
+    check((await upload(data[::-1])).status_code == 409, "existing file must survive")
+    check(
+        target.read_bytes() == data and set(directory.iterdir()) == before | {target},
+        "no overwrite or partial",
+    )
     check(
         db_snapshot(db)["operations"] == count and not host.calls("turn/start"),
         "upload must not create a turn",
@@ -77,7 +106,7 @@ async def exercise(actor, host, db, rust):
 async def run(root, binary, dist):
     port = free_port()
     url = f"https://127.0.0.1:{port}"
-    async with IntentHost(root).listen() as host:
+    async with ProjectHost(root).listen() as host:
         host.loaded.clear()
         host.saved = {SAVED}
         host.running = False

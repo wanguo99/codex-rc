@@ -426,6 +426,7 @@ async fn pending(State(app): State<App>, user: User, Path(target): Path<String>)
             }
         }
         for (id, t) in &book.threads {
+            if !l.thread_scope.allows(id){continue;}
             complete &= t.attached;
             let s = t.summary();
             if !t.discovered() || s["needsAttention"] != true {
@@ -450,16 +451,21 @@ async fn interactions(
     let l = live(&app, &user, &target, None).await?;
     l.thread_scope.require(&id)?;
     reads::run(&app, &user, &l, Kind::Native, async {
-        let book = l.book()?;
-        let t = book
-            .threads
-            .get(&id)
-            .filter(|t| t.attached)
-            .ok_or(MISSING)?;
-        let requests = t.pending.values().map(|r| t.context(r)).collect::<Vec<_>>();
+        let before=l.book()?.removals;
+        review(&l,&id).await?;
+        let unattached=if l.book()?.attached_root(&id).is_none(){
+            Some(Thread::new(&read(&l,&id).await?))
+        }else{None};
+        l.identity().await?;
+        let book=l.book()?;
+        if book.removed_after(&id,before){return Err(STALE);}
+        let t=book.attached_root(&id).or(unattached.as_ref()).ok_or(MISSING)?;
+        let mut pending=t.pending.values().collect::<Vec<_>>();
+        pending.sort_by_key(|r|r.position);
+        let requests=pending.into_iter().map(|r|r.for_device(&app,&user,&l,t)).collect::<Vec<_>>();
         let s = t.summary();
         Ok(Json(
-            json!({"targetId":target,"epoch":l.epoch,"threadId":id,"attached":true,
+            json!({"targetId":target,"epoch":l.epoch,"threadId":id,"attached":t.attached,
             "pending":requests,"needsAttention":s["needsAttention"],"pendingUncertain":s["pendingUncertain"]}),
         ))
     })

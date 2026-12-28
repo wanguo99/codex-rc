@@ -12,6 +12,10 @@ impl From<Fault> for WriteFault {
 }
 
 impl WriteFault {
+    pub(super) fn blocked_member(&self) -> bool {
+        matches!(self.0.1, "WRITE_REJECTED" | "WRITE_BUSY")
+    }
+
     pub(super) fn refused(error: Fault) -> Self {
         Self(error, WritePhase::Refused)
     }

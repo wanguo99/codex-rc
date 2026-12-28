@@ -8,6 +8,7 @@ const SUBMITTING: i64 = 4;
 
 #[derive(Default)]
 pub(crate) struct Journal {
+    pub(super) delete_blocks: management::Blocks,
     pub(super) active: Mutex<HashSet<String>>,
     pub(super) recovery: recovery::Recovery,
     pub(super) lanes: messages::Lanes,
@@ -159,11 +160,15 @@ pub(super) async fn check(
     // Pending, skipped and rejected members still reserve IDs. An admitted
     // member is counted once via its central_operations row. No wall clock
     // or pruning policy can make an old ID available again.
+    capacity(db, target, 1).await
+}
+
+pub(super) async fn capacity(db: &mut SqliteConnection, target: &str, count: i64) -> Api<()> {
     let used: i64 = sqlx::query_scalar(
         "SELECT (SELECT count(*) FROM central_operations WHERE target_id=?1)
              + (SELECT count(*) FROM central_batch_members WHERE target_id=?1 AND decision!='admitted')",
     ).bind(target).fetch_one(db).await?;
-    if used >= CAPACITY {
+    if used + count > CAPACITY {
         return Err(Fault(
             StatusCode::SERVICE_UNAVAILABLE,
             "WRITE_CAPACITY",
@@ -183,7 +188,9 @@ impl Intent {
         executor: &str,
     ) -> Api<bool> {
         scope.authorize(db, app, user).await?;
-        if self.existing(db, app, user, scope).await? {
+        if let Some(reservation) = &self.reservation {
+            reservation.admit(db, user, scope, self).await?;
+        } else if self.existing(db, app, user, scope).await? {
             return Ok(true);
         }
         app.journal.ensure_healthy()?;
@@ -204,12 +211,10 @@ impl Intent {
             ));
         }
         // Do not create a receipt for an operation that has no Rust adapter.
-        match &self.write {
-            Write::Message(form) if !form.files.is_empty() || !form.images.is_empty() => {
-                return Err(crate::stubs::UNAVAILABLE);
-            }
-            Write::Answer(_, form) if form.dismiss => return Err(crate::stubs::UNAVAILABLE),
-            _ => (),
+        if let Write::Answer(_, form) = &self.write
+            && form.dismiss
+        {
+            return Err(crate::stubs::UNAVAILABLE);
         }
         check(
             db,

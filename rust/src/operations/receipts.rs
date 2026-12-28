@@ -131,6 +131,8 @@ impl Scope {
         let mut result = view(&row);
         if !scope.includes(&row) {
             result["threadId"] = Value::Null;
+        } else {
+            result["deleteBlock"] = app.journal.delete_blocks.view(&row);
         }
         Ok(result)
     }

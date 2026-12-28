@@ -19,6 +19,8 @@ pub struct Submission {
 }
 
 pub struct Request {
+    revision: uuid::Uuid,
+    pub(crate) position: u64,
     pub raw_id: Value,
     pub method: String,
     pub params: Value,
@@ -37,13 +39,15 @@ impl Request {
         let params = &frame["params"];
         let raw_id = frame.get("id")?.clone();
         let method = frame["method"].as_str()?;
-        if !(raw_id.is_i64() || string(&raw_id).is_some())
+        if !(raw_id.is_i64() || raw_id.is_u64() || string(&raw_id).is_some())
             || method.len() > 160
             || params.to_string().len() > 1024 * 1024
         {
             return None;
         }
         Some(Self {
+            revision: uuid::Uuid::new_v4(),
+            position: 0,
             raw_id,
             method: method.into(),
             params: params.clone(),
@@ -208,14 +212,72 @@ impl Request {
                 view["questions"] = json!([])
             }
         }
-        let version = if matches!(self.method.as_str(), FILE | COMMAND) {
-            let binding = (active, &self.raw_id, &self.params, context, &view);
-            crypto::sha256(&serde_json::to_vec(&binding).expect("JSON request context"))
-        } else {
-            crypto::sha256(view.to_string().as_bytes())
-        };
+        let binding = (
+            self.revision,
+            active,
+            &self.raw_id,
+            &self.params,
+            context,
+            &view,
+        );
+        let version = crypto::sha256(&serde_json::to_vec(&binding).expect("JSON request context"));
         view["contextVersion"] = json!(version);
-        view["submitted"] = json!(self.operation.is_some() || self.sending);
+        view["submitted"] = json!(self.submitted());
+        view
+    }
+
+    pub(crate) fn submitted(&self) -> bool {
+        self.operation.is_some() || self.sending
+    }
+
+    pub(crate) fn for_device(
+        &self,
+        app: &crate::web::App,
+        user: &crate::auth::User,
+        live: &crate::connections::Live,
+        thread: &crate::sessions::Thread,
+    ) -> Value {
+        let mut view = thread.context(self);
+        let usable = match self.method.as_str() {
+            FILE | COMMAND => {
+                view["options"].as_array().is_some_and(|o| !o.is_empty())
+                    && view["contextIssue"] != "oversize"
+                    && (view["contextIncomplete"] != true
+                        || (self.method == COMMAND
+                            && matches!(
+                                view["approvalKind"].as_str(),
+                                Some("command" | "writeStdin" | "humanCommand")
+                            )))
+            }
+            PERMISSION | QUESTION => view["contextIncomplete"] != true,
+            _ => false,
+        };
+        if !usable
+            || self.submitted()
+            || thread.uncertain
+            || !thread.attached
+            || self.params["threadId"] != thread.meta["id"]
+        {
+            view["contextVersion"] = Value::Null;
+        } else {
+            let scope = json!([
+                user.workspace,
+                user.id,
+                user.device,
+                live.target.id,
+                live.revision(),
+                live.operation_scope,
+                live.epoch,
+                thread.instance,
+                thread.active,
+                view["contextVersion"]
+            ]);
+            view["contextVersion"] = json!(
+                app.store
+                    .keys
+                    .digest("interaction-version", &scope.to_string())
+            );
+        }
         view
     }
 
@@ -280,6 +342,41 @@ impl Request {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn revised_question_cannot_redeem_an_older_reply() {
+        use crate::sessions::{Book, Thread};
+        let mut book = Book::default();
+        book.threads.insert(
+            "root".into(),
+            Thread::new(&json!({"id":"root","source":"cli","status":{"type":"active"}})),
+        );
+        let frame = |item: &str| json!({"id":3,"method":QUESTION,"params":{"threadId":"root","turnId":"turn","itemId":item,"questions":[{"id":"q","question":"Test?"}]}});
+        let card = |book: &Book| {
+            let t = &book.threads["root"];
+            assert_eq!(t.pending.len(), 1);
+            t.context(t.pending.values().next().unwrap())
+        };
+        assert!(book.event(frame("a")));
+        let first = card(&book);
+        assert!(!book.event(frame("a")));
+        assert_eq!(card(&book), first);
+        for item in ["b", "a"] {
+            assert!(book.event(frame(item)));
+            let next = card(&book);
+            assert_eq!(first["key"], next["key"]);
+            assert_eq!(first["questions"], next["questions"]);
+            assert_ne!(first["contextVersion"], next["contextVersion"]);
+        }
+        let t = book.threads.get_mut("root").unwrap();
+        t.pending.values_mut().next().unwrap().sending = true;
+        let summary = t.summary();
+        assert_eq!(summary["pendingCount"], 1);
+        assert_eq!(summary["pendingKeys"], json!([]));
+        assert_eq!(summary["needsAttention"], true);
+        assert!(book.event(frame("c")));
+        assert_eq!(card(&book)["submitted"], true);
+    }
+
     #[test]
     fn unbound_or_secret_questions_have_no_web_answer() {
         for params in [

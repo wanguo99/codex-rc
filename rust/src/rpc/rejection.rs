@@ -5,6 +5,7 @@ use serde_json::Value;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum Rejection {
     Other,
+    InvalidMethodOrParams,
     ItemsUnavailable,
     HistoryNotMaterialized,
     ConfigVersionConflict,

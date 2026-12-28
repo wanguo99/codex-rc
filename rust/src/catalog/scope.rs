@@ -4,6 +4,7 @@
 use super::*;
 use uuid::Uuid;
 
+#[derive(Clone)]
 pub(crate) struct ThreadScope(BTreeSet<String>);
 
 impl ThreadScope {
@@ -52,7 +53,7 @@ impl ThreadScope {
         Ok(exact)
     }
 
-    pub(super) fn eligible(&self, row: &Value, exact: Option<&str>) -> bool {
+    pub(crate) fn eligible(&self, row: &Value, exact: Option<&str>) -> bool {
         row["id"]
             .as_str()
             .is_some_and(|id| self.allows(id) && exact.is_none_or(|q| id == q))

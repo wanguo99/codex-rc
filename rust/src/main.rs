@@ -13,6 +13,7 @@ mod listener;
 mod operations;
 mod platform;
 mod preferences;
+mod raster;
 mod reads;
 mod rpc;
 mod runtime;

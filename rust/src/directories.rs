@@ -24,7 +24,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{collections::BTreeSet, time::Duration};
 
-fn safe_name(s: &str, win: bool) -> bool {
+pub(crate) fn safe_name(s: &str, win: bool) -> bool {
     if s.trim().is_empty()
         || s.len() > 255
         || matches!(
@@ -67,7 +67,7 @@ fn drive(s: &str) -> bool {
     let b = s.as_bytes();
     b.len() >= 4 && b[0] == b'/' && b[1].is_ascii_alphabetic() && &b[2..4] == b":/"
 }
-fn normalize(s: &str, win: bool) -> Api<String> {
+pub(crate) fn normalize(s: &str, win: bool) -> Api<String> {
     let mut path = s.to_owned();
     if win {
         path = path.replace('\\', "/");
@@ -103,6 +103,33 @@ fn selectable(path: &str, win: bool) -> bool {
     path != "/" && !(win && drive(path) && path.len() == 4)
 }
 
+// Saved paths are native account metadata. SFTP's virtual /C:/ spelling
+// must never be accepted as a drive-qualified Windows workspace.
+fn candidate(cwd: &str, win: bool) -> bool {
+    if !win {
+        return cwd.starts_with('/');
+    }
+    let bytes = cwd.as_bytes();
+    bytes.len() > 3
+        && bytes[0].is_ascii_alphabetic()
+        && bytes[1] == b':'
+        && matches!(bytes[2], b'/' | b'\\')
+        && cwd[3..].split(['/', '\\']).all(|part| {
+            !part.is_empty()
+                && !part.ends_with(['.', ' '])
+                && !part.chars().any(|c| c < ' ' || ":<>\"|?*".contains(c))
+        })
+}
+
+pub(crate) fn workspace(cwd: &str, win: bool) -> bool {
+    candidate(cwd, win)
+        && !cwd.contains('\0')
+        && (win
+            || cwd[1..]
+                .split('/')
+                .all(|part| !matches!(part, "" | "." | "..")))
+}
+
 async fn canonical(sftp: &Sftp, path: &str, win: bool) -> Api<String> {
     let result = sftp.realpath(path).await.map_err(|_| SFTP)?;
     if result.files.len() != 1 {
@@ -111,7 +138,7 @@ async fn canonical(sftp: &Sftp, path: &str, win: bool) -> Api<String> {
     normalize(&result.files[0].filename, win)
 }
 
-async fn verify(sftp: &Sftp, path: &str, win: bool) -> Api<()> {
+pub(crate) async fn verify(sftp: &Sftp, path: &str, win: bool) -> Api<()> {
     let actual = canonical(sftp, path, win).await?;
     if actual != path && !(win && actual.eq_ignore_ascii_case(path)) {
         return Err(STALE);
@@ -146,15 +173,15 @@ pub async fn selected(
     cwd: &str,
     token: Option<&str>,
 ) -> Api<String> {
-    if l.thread_scope.restricted() {
+    if l.thread_scope.restricted() || l.book()?.scan.stale() {
         return Err(STALE);
     }
     let win = l.target.binding.pin.os == Os::Windows;
-    let path = normalize(cwd, win)?;
-    if !selectable(&path, win) || cwd.len() > 4096 {
+    if !workspace(cwd, win) || !l.usable() {
         return Err(BAD);
     }
     if let Some(token) = token {
+        let path = normalize(cwd, win)?;
         if selection(app, user, l, cwd) != token || native(&path, win) != cwd {
             return Err(STALE);
         }
@@ -164,19 +191,44 @@ pub async fn selected(
         params["cwd"] = json!(cwd);
         params["useStateDbOnly"] = json!(true);
         let response = l.rpc.call("thread/list", params).await?;
-        if !catalog_page(&response)?
-            .0
+        let (rows, _) = catalog_page(&response)?;
+        if rows.len() > 100 {
+            return Err(crate::rpc::NATIVE);
+        }
+        if !rows
             .iter()
-            .any(|v| sessions::root(v) && v["cwd"] == cwd && sessions::ident(&v["id"]).is_ok())
+            .any(|v| l.thread_scope.eligible(v, None) && v["cwd"] == cwd)
         {
-            return Err(DENIED);
+            let fresh = |t: &sessions::Thread| {
+                t.attached && t.created_here && sessions::root(&t.meta) && t.meta["cwd"] == cwd
+            };
+            let (id, instance) = l
+                .book()?
+                .threads
+                .iter()
+                .find(|(_, t)| fresh(t))
+                .map(|(id, t)| (id.clone(), t.instance))
+                .ok_or(DENIED)?;
+            l.recheck(app, user).await?;
+            let row = crate::catalog::read(l, &id).await?;
+            if row["cwd"] != cwd
+                || !matches!(row["status"]["type"].as_str(), Some("idle" | "active"))
+                || !l
+                    .book()?
+                    .threads
+                    .get(&id)
+                    .is_some_and(|t| fresh(t) && t.instance == instance)
+            {
+                return Err(DENIED);
+            }
         }
     }
-    l.check(app, user).await?;
+    l.recheck(app, user).await?;
     let info = l.rpc.call("fs/getMetadata", json!({"path":cwd})).await?;
     if info["isDirectory"] != true || info["isFile"] != false || info["isSymlink"] != false {
         return Err(STALE);
     }
+    l.recheck(app, user).await?;
     Ok(cwd.to_owned())
 }
 
@@ -193,25 +245,47 @@ async fn candidates(
     let l = live(&app, &user, &target, None).await?;
     l.identity().await?;
     let purpose = json!("common-directories");
+    if form
+        .cursor
+        .as_ref()
+        .is_some_and(|s| s.chars().count() > 4200)
+    {
+        return Err(crate::web::INVALID_BODY);
+    }
     let cursor = tokens::read(&app, &user, &l, &purpose, form.cursor.as_deref())?;
-    let mut params = listing(100, cursor);
+    let mut params = listing(100, cursor.clone());
+    params["sortKey"] = json!("recency_at");
     l.thread_scope.constrain(&mut params);
     params["useStateDbOnly"] = json!(true);
     let response = l.rpc.call("thread/list", params).await?;
     let (rows, next) = catalog_page(&response)?;
     let win = l.target.binding.pin.os == Os::Windows;
-    let mut paths = Vec::new();
+    if rows.len() > 100 || (next.is_some() && next == cursor) {
+        return Err(crate::rpc::NATIVE);
+    }
+    let mut paths = BTreeSet::new();
     for row in rows {
-        if sessions::root(row)
-            && l.thread_scope.allows(sessions::thread_id(&row["id"])?)
+        if l.thread_scope.eligible(row, None)
             && let Some(cwd) = row["cwd"].as_str()
-            && normalize(cwd, win).is_ok_and(|p| selectable(&p, win))
-            && !paths.contains(&cwd)
+            && candidate(cwd, win)
         {
-            paths.push(cwd);
+            paths.insert(cwd.to_owned());
         }
     }
-    l.check(&app, &user).await?;
+    if form.cursor.is_none() {
+        for (id, t) in &l.book()?.threads {
+            if t.attached
+                && t.created_here
+                && l.thread_scope.allows(id)
+                && sessions::root(&t.meta)
+                && let Some(cwd) = t.meta["cwd"].as_str()
+                && candidate(cwd, win)
+            {
+                paths.insert(cwd.to_owned());
+            }
+        }
+    }
+    l.recheck(&app, &user).await?;
     let cursor = tokens::issue(&app, &user, &l, &purpose, next)?;
     Ok(Json(
         json!({"targetId":target,"epoch":l.epoch,"paths":paths,"nextCursor":cursor}),
@@ -417,6 +491,28 @@ pub fn routes() -> Router<App> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn native_workspaces_do_not_accept_sftp_aliases_or_roots() {
+        assert!(candidate("/", false));
+        for bad in ["/", "relative", "/a/.", "/a/../b", "/a//b", "/a/", "/a\0"] {
+            assert!(!workspace(bad, false));
+        }
+        assert!(workspace("/用户/开发", false));
+        for bad in [
+            r"C:\",
+            "/C:/work",
+            r"\\server\dir",
+            "D:work",
+            "D:/..",
+            "E:/dir.",
+            "E:/dir /a",
+            "E:/x:stream",
+        ] {
+            assert!(!workspace(bad, true));
+        }
+        assert!(workspace(r"C:\项目\code", true));
+        assert!(workspace("D:/work", true));
+    }
     #[test]
     fn windows_only_local_drives_and_safe_single_names() {
         let cwd = r"D:\Work\项目";

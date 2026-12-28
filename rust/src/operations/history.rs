@@ -59,8 +59,14 @@ pub(super) async fn recent(
     db.commit().await?;
     scope.current(&app)?;
     Ok(Json(
-        json!({"items": rows.iter().map(view).collect::<Vec<_>>()}),
+        json!({"items": rows.iter().map(|row| with_diagnostics(&app, row)).collect::<Vec<_>>()}),
     ))
+}
+
+fn with_diagnostics(app: &App, row: &sqlx::sqlite::SqliteRow) -> Value {
+    let mut result = view(row);
+    result["deleteBlock"] = app.journal.delete_blocks.view(row);
+    result
 }
 
 struct History<'a> {
@@ -213,7 +219,7 @@ pub(super) async fn page(
         None
     };
     Ok(Json(
-        json!({"items":rows.iter().map(view).collect::<Vec<_>>(),"nextCursor":next}),
+        json!({"items":rows.iter().map(|row| with_diagnostics(&app, row)).collect::<Vec<_>>(),"nextCursor":next}),
     ))
 }
 

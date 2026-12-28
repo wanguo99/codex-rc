@@ -38,22 +38,48 @@ pub(super) async fn item(
     let images = flag(params.get("images"))?;
     let l = live(&app, &user, &target, None).await?;
     l.thread_scope.require(&id)?;
-    // Until bounded image previews are implemented, refuse them without
-    // opening a history channel or falling back to the text projection.
-    if images {
-        return Err(crate::stubs::UNAVAILABLE.into());
-    }
     reads::run(&app, &user, &l, Kind::Item, async {
         let scope = history::authorize(&l, &id, history::Purpose::Transcript, archived).await?;
         l.recheck(&app, &user).await?;
         scope.check()?;
-        let request = HistoryRead::new(
-            "thread/items/read",
-            json!({
-                "threadId":id, "turnId":turn, "itemIds":[item_id]
-            }),
-        )?;
-        let result = l.history.read(&l, request, scope.removals).await?;
+        if images && offset != 0 {
+            return Err(MISSING);
+        }
+        let mut delays = [150, 400].into_iter();
+        let result = loop {
+            let request = HistoryRead::new(
+                "thread/items/read",
+                json!({"threadId":id, "turnId":turn, "itemIds":[item_id]}),
+            )?;
+            let result = l.history.read(&l, request, scope.removals).await?;
+            scope.check()?;
+            if !images
+                || !result["data"].as_array().is_some_and(Vec::is_empty)
+                || scope.attached.is_none()
+                || !l
+                    .book()?
+                    .attached_root(&id)
+                    .and_then(|t| t.cached_turn(turn))
+                    .and_then(|row| row["items"].as_array())
+                    .is_some_and(|items| {
+                        items.iter().any(|it| {
+                            it["id"] == item_id
+                                && it["type"] == "userMessage"
+                                && it["imageLines"]
+                                    .as_array()
+                                    .is_some_and(|lines| !lines.is_empty())
+                        })
+                    })
+            {
+                break result;
+            }
+            let Some(delay) = delays.next() else {
+                break result;
+            };
+            tokio::time::sleep(std::time::Duration::from_millis(delay)).await;
+            l.recheck(&app, &user).await?;
+            scope.check()?;
+        };
         scope.check()?;
         let row = result["data"]
             .as_array()
@@ -61,6 +87,30 @@ pub(super) async fn item(
             .iter()
             .find(|entry| entry["turnId"] == *turn && entry["item"]["id"] == item_id)
             .ok_or(MISSING)?;
+        if images {
+            if row["item"]["type"] != "userMessage" {
+                return Err(MISSING);
+            }
+            let urls = row["item"]["content"]
+                .as_array()
+                .ok_or(NATIVE)?
+                .iter()
+                .filter(|v| v["type"] == "image")
+                .take(10)
+                .map(|v| {
+                    v["url"]
+                        .as_str()
+                        .filter(|s| s.len() <= 1_350_000)
+                        .map(str::to_owned)
+                })
+                .collect();
+            let previews = crate::raster::images(urls, true).await?;
+            l.recheck(&app, &user).await?;
+            scope.check()?;
+            return Ok(Json(
+                json!({"images":previews,"text":"","totalLength":0,"nextOffset":null}),
+            ));
+        }
         let text = content(&row["item"], field)?;
         Ok(Json(chunk(&text, offset)))
     })

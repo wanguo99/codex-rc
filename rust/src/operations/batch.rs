@@ -1,0 +1,452 @@
+//! Reserve the ordered manifest before starting any native operation.
+//! A member can consume its reservation only in its own admission transaction.
+use super::*;
+use crate::web::INVALID_BODY;
+use std::{
+    collections::HashSet,
+    time::{Duration, Instant},
+};
+use uuid::Uuid;
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct Item {
+    thread_id: String,
+    operation_id: Uuid,
+    #[serde(default)]
+    archived: bool,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct Manifest {
+    batch_id: Uuid,
+    connection_epoch: String,
+    confirmed: bool,
+    action: String,
+    items: Vec<Item>,
+}
+
+#[derive(Clone)]
+pub(super) struct Reservation {
+    batch: String,
+    executor: String,
+}
+
+impl Reservation {
+    pub(super) async fn admit(
+        &self,
+        db: &mut SqliteConnection,
+        user: &User,
+        scope: &Scope,
+        intent: &Intent,
+    ) -> Api<()> {
+        let live = scope.live()?;
+        let result = sqlx::query(
+            "UPDATE central_batch_members SET decision='admitted',updated_at=?
+            WHERE target_id=? AND batch_id=? AND thread_id=? AND operation_id=? AND fingerprint=?
+            AND decision='pending' AND EXISTS (
+              SELECT 1 FROM central_batches b WHERE b.target_id=central_batch_members.target_id
+              AND b.batch_id=central_batch_members.batch_id AND b.executor_id=?
+              AND b.actor_device=? AND b.workspace_id=? AND b.user_id=? AND b.account_scope=?
+              AND b.origin_epoch=? AND b.action=?)",
+        )
+        .bind(now())
+        .bind(&scope.target.id)
+        .bind(&self.batch)
+        .bind(&intent.thread)
+        .bind(&intent.op)
+        .bind(&intent.fingerprint)
+        .bind(&self.executor)
+        .bind(&user.device)
+        .bind(&user.workspace)
+        .bind(&user.id)
+        .bind(&live.operation_scope)
+        .bind(&live.epoch)
+        .bind(intent.action)
+        .execute(db)
+        .await?;
+        if result.rows_affected() != 1 {
+            return Err(STALE);
+        }
+        Ok(())
+    }
+
+    async fn close(self, app: &App, target: &str, rejected: Option<String>) -> Api<()> {
+        let id = target.to_owned();
+        let failed = id.clone();
+        let journal = app.journal.clone();
+        let executor = self.executor.clone();
+        app.writer.guarded(move|db|Box::pin(async move{
+            sqlx::query(
+                "UPDATE central_batch_members SET decision=CASE WHEN operation_id=? THEN 'rejected'
+                ELSE 'skipped' END,updated_at=? WHERE target_id=? AND batch_id=? AND decision='pending'
+                AND EXISTS(SELECT 1 FROM central_batches WHERE target_id=? AND batch_id=? AND executor_id=?)")
+                .bind(rejected).bind(now()).bind(&id).bind(&self.batch).bind(&id).bind(&self.batch)
+                .bind(self.executor).execute(db).await?;
+            Ok(())
+        }),move||journal.failed(&failed,Some(&executor))).await
+    }
+}
+
+fn owner(row: &SqliteRow, scope: &Scope, user: &User) -> Api<()> {
+    if row.get::<&str, _>("workspace_id") != user.workspace
+        || row.get::<&str, _>("user_id") != user.id
+        || !scope.includes(row)
+    {
+        return Err(MISSING);
+    }
+    Ok(())
+}
+
+struct Batch {
+    batch: String,
+    epoch: String,
+    action: &'static str,
+    fingerprint: String,
+    members: Vec<Arc<Intent>>,
+    reservation: Reservation,
+}
+
+impl Manifest {
+    fn validate(&self) -> Api<&'static str> {
+        let action = match self.action.as_str() {
+            "archive" => "archive",
+            "unarchive" => "unarchive",
+            "delete" => "delete",
+            _ => return Err(INVALID_BODY),
+        };
+        if !self.confirmed
+            || !(1..=20).contains(&self.items.len())
+            || !(1..=128).contains(&self.connection_epoch.chars().count())
+        {
+            return Err(INVALID_BODY);
+        }
+        let mut threads = HashSet::new();
+        let mut ids = HashSet::from([self.batch_id]);
+        for item in &self.items {
+            if !(1..=128).contains(&item.thread_id.chars().count()) {
+                return Err(INVALID_BODY);
+            }
+            if !threads.insert(&item.thread_id) || !ids.insert(item.operation_id) {
+                return Err(Fault(
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    "WRITE_REJECTED",
+                    "批量项目或操作 ID 重复。",
+                ));
+            }
+            if action != "delete" && item.archived != (action == "unarchive") {
+                return Err(Fault(
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    "WRITE_REJECTED",
+                    "归档状态与批量操作不一致。",
+                ));
+            }
+        }
+        Ok(action)
+    }
+
+    fn prepare(self, app: &App, user: &User, target: &str, executor: String) -> Api<Batch> {
+        let action = self.validate()?;
+        let batch = self.batch_id.to_string();
+        let reservation = Reservation {
+            batch: batch.clone(),
+            executor,
+        };
+        let digest = |thread: &str, action: &str, body| {
+            fingerprint::compute(
+                &app.store.keys,
+                (&user.workspace, &user.id),
+                target,
+                thread,
+                action,
+                body,
+                None,
+            )
+        };
+        let fingerprint = digest("", "batch", json!(self))?;
+        let epoch = self.connection_epoch;
+        let mut members = Vec::new();
+        for item in self.items {
+            let op = item.operation_id.to_string();
+            let thread = item.thread_id;
+            let fields = if action == "delete" {
+                json!({"confirmId":thread,"archived":item.archived})
+            } else {
+                json!({})
+            };
+            let form = management::parse(action, fields)?;
+            form.confirm(&thread)?;
+            let write = Write::Manage(form);
+            let original = write.normalized(&op, &epoch);
+            let fingerprint = digest(&thread, action, original.clone())?;
+            members.push(Arc::new(Intent {
+                reservation: Some(reservation.clone()),
+                op,
+                action,
+                thread,
+                epoch: epoch.clone(),
+                original,
+                fingerprint,
+                write,
+            }));
+        }
+        Ok(Batch {
+            batch,
+            epoch,
+            action,
+            fingerprint,
+            members,
+            reservation,
+        })
+    }
+}
+
+impl Batch {
+    async fn reserve(
+        &self,
+        db: &mut SqliteConnection,
+        app: &App,
+        user: &User,
+        scope: &Scope,
+    ) -> Api<bool> {
+        scope.authorize(db, app, user).await?;
+        let target = &scope.target.id;
+        if let Some(row) =
+            sqlx::query("SELECT * FROM central_batches WHERE target_id=? AND batch_id=?")
+                .bind(target)
+                .bind(&self.batch)
+                .fetch_optional(&mut *db)
+                .await?
+        {
+            owner(&row, scope, user)?;
+            if row.get::<&str, _>("fingerprint") != self.fingerprint {
+                return Err(CONFLICT);
+            }
+            return Ok(false);
+        }
+        app.journal.ensure_healthy()?;
+        for id in std::iter::once(&self.batch).chain(self.members.iter().map(|m| &m.op)) {
+            if let Some(row)=sqlx::query(
+                "SELECT workspace_id,user_id,account_scope FROM central_operations WHERE target_id=?1 AND operation_id=?2
+                UNION ALL SELECT workspace_id,user_id,account_scope FROM central_batches WHERE target_id=?1 AND batch_id=?2
+                UNION ALL SELECT workspace_id,user_id,account_scope FROM central_batch_members m
+                JOIN central_batches b USING(target_id,batch_id) WHERE m.target_id=?1 AND m.operation_id=?2 LIMIT 1")
+                .bind(target).bind(id).fetch_optional(&mut *db).await?{
+                owner(&row,scope,user)?;
+                return Err(CONFLICT);
+            }
+        }
+        let live = scope.live()?;
+        if live.epoch != self.epoch {
+            return Err(Fault(
+                STALE.0,
+                STALE.1,
+                "环境连接已变化，请刷新后重新操作。",
+            ));
+        }
+        let count = self.members.len() as i64;
+        admission::capacity(db, target, count).await?;
+        let time = now();
+        sqlx::query(
+            "INSERT INTO central_batches(target_id,batch_id,workspace_id,user_id,actor_device,
+            account_scope,origin_epoch,executor_id,action,fingerprint,item_count,created_at)
+            VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+        )
+        .bind(target)
+        .bind(&self.batch)
+        .bind(&user.workspace)
+        .bind(&user.id)
+        .bind(&user.device)
+        .bind(&live.operation_scope)
+        .bind(&self.epoch)
+        .bind(&self.reservation.executor)
+        .bind(self.action)
+        .bind(&self.fingerprint)
+        .bind(count)
+        .bind(time)
+        .execute(&mut *db)
+        .await?;
+        for (i, member) in self.members.iter().enumerate() {
+            sqlx::query(
+                "INSERT INTO central_batch_members(target_id,batch_id,position,thread_id,
+                operation_id,fingerprint,decision,updated_at) VALUES(?,?,?,?,?,?,'pending',?)",
+            )
+            .bind(target)
+            .bind(&self.batch)
+            .bind(i as i64)
+            .bind(&member.thread)
+            .bind(&member.op)
+            .bind(&member.fingerprint)
+            .bind(time)
+            .execute(&mut *db)
+            .await?;
+        }
+        Ok(true)
+    }
+
+    async fn run(self: Arc<Self>, app: &App, user: &User, target: &str) -> Submitted {
+        app.journal.verify_storage(app).await?;
+        let scope = Arc::new(Scope::read(app, user, target).await?);
+        let wrong_epoch = scope.epoch().is_some_and(|e| e != self.epoch);
+        let (batch, state, actor, original) =
+            (self.clone(), app.clone(), user.clone(), scope.clone());
+        let reserved = app
+            .writer
+            .run(move |db| {
+                Box::pin(async move { batch.reserve(db, &state, &actor, &original).await })
+            })
+            .await
+            .map_err(|e| WriteFault::admission(e, wrong_epoch))?;
+        if reserved {
+            let deadline = Instant::now() + Duration::from_secs(45);
+            let mut rejected = None;
+            let mut error = None;
+            for intent in &self.members {
+                if Instant::now() >= deadline {
+                    break;
+                }
+                if let Err(e) = scope.current(app) {
+                    error = Some(e);
+                    break;
+                }
+                match intent.clone().run(app, user, target, None).await {
+                    Ok(row) if matches!(row["state"].as_str(), Some("confirmed" | "rejected")) => {
+                        continue;
+                    }
+                    Ok(_) => break,
+                    Err(e) if e.blocked_member() => {
+                        rejected = Some(intent.op.clone());
+                        break;
+                    }
+                    Err(_) => {
+                        error = Some(Fault(
+                            StatusCode::CONFLICT,
+                            "BATCH_UNVERIFIED",
+                            "请按原批次 ID 核对结果。",
+                        ));
+                        break;
+                    }
+                }
+            }
+            self.reservation
+                .clone()
+                .close(app, target, rejected)
+                .await?;
+            if let Some(e) = error {
+                return Err(e.into());
+            }
+            scope.current(app)?;
+        }
+        record(app, user, target, &self.batch)
+            .await
+            .map_err(Into::into)
+    }
+}
+
+async fn record(app: &App, user: &User, target: &str, id: &str) -> Api {
+    let scope = Scope::read(app, user, target).await?;
+    let mut db = app.store.db.begin().await?;
+    scope.authorize(&mut db, app, user).await?;
+    let row = sqlx::query("SELECT * FROM central_batches WHERE target_id=? AND batch_id=?")
+        .bind(target)
+        .bind(id)
+        .fetch_optional(&mut *db)
+        .await?
+        .ok_or(MISSING)?;
+    owner(&row, &scope, user)?;
+    let action: &str = row.get("action");
+    let epoch: &str = row.get("origin_epoch");
+    let count: i64 = row.get("item_count");
+    if !(1..=20).contains(&count) {
+        return Err(MISSING);
+    }
+    let members = sqlx::query(
+        "SELECT m.position,m.target_id,m.thread_id,m.operation_id,m.decision,
+          o.action,o.state,o.reviewed_at FROM central_batch_members m LEFT JOIN central_operations o
+          ON m.target_id=o.target_id AND m.thread_id=o.thread_id AND m.operation_id=o.operation_id
+          AND m.fingerprint=o.fingerprint AND o.action=? AND o.user_id=? AND o.workspace_id=?
+          AND o.account_scope=? AND o.origin_epoch=?
+          WHERE m.target_id=? AND m.batch_id=? ORDER BY m.position LIMIT 21",
+    )
+    .bind(action)
+    .bind(&user.id)
+    .bind(&user.workspace)
+    .bind(scope.account())
+    .bind(epoch)
+    .bind(target)
+    .bind(id)
+    .fetch_all(&mut *db)
+    .await?;
+    if members.len() != count as usize {
+        return Err(MISSING);
+    }
+    let mut items = Vec::new();
+    for (position, m) in members.iter().enumerate() {
+        let decision: &str = m.get("decision");
+        let actual: Option<&str> = m.get("state");
+        if m.get::<i64, _>("position") != position as i64
+            || (decision == "admitted") != actual.is_some()
+        {
+            return Err(MISSING);
+        }
+        let block = if action == "delete" && actual == Some("rejected") {
+            app.journal.delete_blocks.view(m)
+        } else {
+            Value::Null
+        };
+        items.push(json!({"operationId":m.get::<&str,_>("operation_id"),"threadId":m.get::<&str,_>("thread_id"),
+            "state":actual.unwrap_or(decision),"reviewed":m.get::<Option<f64>,_>("reviewed_at").is_some(),"deleteBlock":block}));
+    }
+    db.commit().await?;
+    scope.current(app)?;
+    Ok(Json(
+        json!({"targetId":target,"batchId":id,"action":action,"epoch":epoch,"items":items}),
+    ))
+}
+
+async fn post_batch(
+    State(app): State<App>,
+    user: User,
+    Path(target): Path<String>,
+    body: Body,
+) -> Submitted {
+    let Json(value) = body.map_err(|_| WriteFault::refused(INVALID_BODY))?;
+    if value.is_object() && value.get("batchId").is_none() {
+        return Err(WriteFault::refused(Fault(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "BATCH_ID_REQUIRED",
+            "缺少批次 ID，请刷新页面后重新核对。",
+        )));
+    }
+    let manifest: Manifest =
+        serde_json::from_value(value).map_err(|_| WriteFault::refused(INVALID_BODY))?;
+    manifest.validate().map_err(WriteFault::refused)?;
+    app.tasks
+        .requests
+        .clone()
+        .spawn(async move {
+            let lease = app.journal.enter()?;
+            let batch = manifest
+                .prepare(&app, &user, &target, lease.id.clone())
+                .map_err(WriteFault::refused)?;
+            Arc::new(batch).run(&app, &user, &target).await
+        })
+        .await
+        .map_err(|_| INTERNAL)?
+}
+
+async fn get_batch(
+    State(app): State<App>,
+    user: User,
+    Path((target, batch)): Path<(String, String)>,
+) -> Api {
+    let id = Uuid::parse_str(&batch).map_err(|_| INVALID_BODY)?;
+    record(&app, &user, &target, &id.to_string()).await
+}
+
+pub(super) fn routes() -> Router<App> {
+    Router::new()
+        .route("/targets/{target}/batch", post(post_batch))
+        .route("/targets/{target}/batches/{batch_id}", get(get_batch))
+}

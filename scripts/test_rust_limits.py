@@ -129,22 +129,13 @@ async def messages(client, base, epoch, rust):
         "before_dispatch",
         "correct",
     )
-    if rust:
-        for fields in (
-            dict(files=[small]),
-            dict(images=[image(4)]),
-        ):
-            error(
-                await post(connectionEpoch=epoch, **fields),
-                422,
-                "NOT_IMPLEMENTED",
-                "dispatch disabled",
-                "before_dispatch",
-                "correct",
-            )
+    for fields in (dict(files=[small]), dict(images=[image(4)])):
+        response = await post(connectionEpoch=epoch, **fields)
+        check("x-rc-stub" not in response.headers, "real attachment admission")
+        check(success(response)["state"] == "rejected", "unattached session rejected")
 
 
-async def uploads(client, base, rust):
+async def uploads(client, base):
     async def upload(size, **extra):
         headers = {"Content-Type": "application/octet-stream", "X-RC-File-Name": "fixture.bin"}
         return await client.post(
@@ -160,10 +151,7 @@ async def uploads(client, base, rust):
     error(await upload(cap + 1, **wrong), 413, "HTTP_413", "length before auth")
     error(await upload(cap, **wrong), 401, "HTTP_401", "auth at limit")
     response = await upload(cap)
-    if rust:
-        error(response, 422, "NOT_IMPLEMENTED", "project dispatch disabled", "before_dispatch", "correct")
-    else:
-        error(response, 409, "STALE_SCOPE", "project boundary")
+    error(response, 409, "STALE_SCOPE", "project boundary")
 
 
 async def run(root, binary, dist):
@@ -192,8 +180,8 @@ async def run(root, binary, dist):
                 target = success(await actor.post(ENROLL, json=host.enrollment(remember=False)))
                 base = f"targets/{target['targetId']}/threads/{SAVED}"
                 await messages(actor, base, target["connectionEpoch"], binary is not None)
-                await uploads(actor, base, binary is not None)
-                check(db_snapshot(path)["operations"] == 0, "unexpected receipt")
+                await uploads(actor, base)
+                check(db_snapshot(path)["operations"] == 2, "only two admitted rejections")
                 check(
                     not any(
                         host.calls(method)

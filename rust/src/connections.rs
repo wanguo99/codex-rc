@@ -959,6 +959,7 @@ fn monitor(
     previous: Option<Round>,
     stopped: CancellationToken,
 ) {
+    crate::operations::management::subscribe(&app, &live);
     // Never keep serving snapshots if the synchronization task was aborted.
     let watching = live.closed.clone().drop_guard();
     background(app, |app| async move {

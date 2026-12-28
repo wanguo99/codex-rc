@@ -1,14 +1,17 @@
 //! One receipt per target/operation. Commit before dispatch and never replay
 //! a write after a timeout, crash or an ambiguous transport failure.
 mod admission;
+mod batch;
 mod diagnostics;
 mod fingerprint;
 #[cfg(test)]
 mod fixture;
 mod history;
 mod limits;
+pub(crate) mod management;
 mod messages;
 mod phase;
+mod project;
 mod receipts;
 mod recovery;
 mod writer;
@@ -137,6 +140,8 @@ struct Create {
 }
 
 enum Write {
+    Manage(management::Form),
+    Interrupt(String),
     Message(Message),
     Answer(String, Answer),
     Resume,
@@ -150,6 +155,8 @@ impl Write {
             Self::Answer(_, answer) => json!(answer),
             Self::Create(create) => json!(create),
             Self::Resume => json!({}),
+            Self::Manage(form) => json!(form),
+            Self::Interrupt(turn) => json!({"expectedTurnId":turn}),
         };
         body["operationId"] = json!(op);
         body["connectionEpoch"] = json!(epoch);
@@ -158,6 +165,7 @@ impl Write {
 }
 
 struct Intent {
+    reservation: Option<batch::Reservation>,
     epoch: String,
     original: Value,
     op: String,
@@ -282,7 +290,17 @@ impl Intent {
             claim: std::sync::OnceLock::new(),
         });
         let result = tokio::time::timeout(std::time::Duration::from_secs(35), async {
-            let _shared = l.serial.read().await;
+            let exclusive = matches!(self.write, Write::Manage(_) | Write::Resume);
+            let _exclusive = if exclusive {
+                Some(l.serial.write().await)
+            } else {
+                None
+            };
+            let _shared = if !exclusive {
+                Some(l.serial.read().await)
+            } else {
+                None
+            };
             let result = self
                 .execute(app, user, l, &dispatch, queued.as_ref())
                 .await?;
@@ -339,7 +357,6 @@ impl Intent {
         let thread = &self.thread;
         match &self.write {
             Write::Message(form) => {
-                let text = &form.text;
                 let (expected, input) = match queued {
                     Some(boundary) => (boundary.turn.as_deref(), Some(&boundary.version)),
                     None => (
@@ -351,14 +368,34 @@ impl Intent {
                 if !catalog::loaded(l).await?.contains(thread) {
                     return Err(STALE);
                 }
+                let (inputs, model) = form.inputs(l, thread).await?;
+                let recovery = {
+                    let book = l.book()?;
+                    let t = book.threads.get(thread).ok_or(MISSING)?;
+                    (t.meta["status"]["type"] == "systemError")
+                        .then(|| t.last_turn().map(str::to_owned))
+                        .flatten()
+                };
+                if let Some(boundary) = &recovery {
+                    let latest = l.rpc.call("thread/turns/list",json!({"threadId":thread,"limit":1,"itemsView":"notLoaded","sortDirection":"desc"})).await?;
+                    let [row] = latest["data"].as_array().ok_or(STALE)?.as_slice() else {
+                        return Err(STALE);
+                    };
+                    if row["id"] != *boundary || row["status"] == "inProgress" {
+                        return Err(STALE);
+                    }
+                }
                 let meta = catalog::read(l, thread).await?;
                 let version = {
                     let book = l.book()?;
                     let t = book.threads.get(thread).ok_or(MISSING)?;
                     let version = crate::tokens::input_version(app, user, l, t);
-                    if !t.can_input()
+                    if !t.can_submit_message()
                         || t.active.as_deref() != expected
-                        || meta["canAcceptDirectInput"] == false
+                        || meta["canAcceptDirectInput"] != true
+                        || recovery
+                            .as_ref()
+                            .is_some_and(|id| t.last_turn() != Some(id.as_str()))
                         || meta["status"] != t.meta["status"]
                         || input.is_some_and(|v| &version != v)
                     {
@@ -368,7 +405,7 @@ impl Intent {
                 };
                 let (method, mut args) = (
                     "turn/start",
-                    json!({"threadId":thread,"input":[{"type":"text","text":text}],"clientUserMessageId":self.op}),
+                    json!({"threadId":thread,"input":inputs,"clientUserMessageId":self.op}),
                 );
                 let method = if let Some(id) = expected {
                     args["expectedTurnId"] = json!(id);
@@ -378,7 +415,7 @@ impl Intent {
                 };
                 let response = l
                     .rpc
-                    .guarded(method, args, Some(dispatch.message(version)))
+                    .guarded(method, args, Some(dispatch.message(version, model)))
                     .await;
                 return message_result(l, thread, expected, response).map(Outcome::Accepted);
             }
@@ -405,7 +442,7 @@ impl Intent {
                     {
                         return Err(STALE);
                     }
-                    let v = t.context(req);
+                    let v = req.for_device(app, user, l, t);
                     if !req.sending
                         && req.operation.is_none()
                         && v["contextVersion"] != form.context_version
@@ -450,44 +487,29 @@ impl Intent {
                     )
                     .await
             }
-            Write::Resume => {
-                let removed = l.book()?.removals;
-                let meta = catalog::review(l, thread).await?;
-                let existing = {
-                    let book = l.book()?;
-                    if book.held.contains_key(thread) || book.removed_after(thread, removed) {
-                        return Err(STALE);
-                    }
-                    if let Some(t) = book.threads.get(thread) {
-                        if t.attached && t.meta["status"]["type"] != "notLoaded" {
-                            return Ok(Outcome::Complete);
-                        }
-                        // A verified automatic failure may be retried by the
-                        // owner. A pending attachment must never be duplicated.
-                        if !t.discovered() || t.attachment_pending() {
-                            return Err(STALE);
-                        }
-                        true
-                    } else {
-                        false
-                    }
-                };
-                if !existing && catalog::loaded(l).await?.contains(thread) {
+            Write::Resume => return management::resume(dispatch).await,
+            Write::Manage(form) => return management::change(dispatch, form).await,
+            Write::Interrupt(turn) => {
+                catalog::review(l, thread).await?;
+                let instance = dispatch.interrupt_target(turn)?;
+                if catalog::read(l, thread).await?["status"]["type"] != "active" {
                     return Err(STALE);
                 }
+                let expected = turn.clone();
                 let guard = dispatch.guard(move |current| {
-                    let book = current.l.book()?;
-                    if book.removed_after(&current.thread, removed)
-                        || !book
-                            .threads
-                            .get(&current.thread)
-                            .is_some_and(|t| t.attachment_pending())
-                    {
+                    if current.interrupt_target(&expected)? != instance {
                         return Err(STALE);
                     }
                     current.mark(false)
                 });
-                catalog::attach(l, thread, &meta, guard).await
+                l.rpc
+                    .guarded(
+                        "turn/interrupt",
+                        json!({"threadId":thread,"turnId":turn}),
+                        Some(guard),
+                    )
+                    .await
+                    .map(drop)
             }
             Write::Create(form) => {
                 dispatch.check_account().await?;
@@ -496,7 +518,16 @@ impl Intent {
                         .await?;
                 let result = l
                     .rpc
-                    .guarded("thread/start", json!({"cwd":cwd}), Some(dispatch.plain()))
+                    .guarded(
+                        "thread/start",
+                        json!({"cwd":cwd}),
+                        Some(dispatch.guard(|d| {
+                            if d.l.thread_scope.restricted() || d.l.book()?.scan.stale() {
+                                return Err(STALE);
+                            }
+                            d.mark(false)
+                        })),
+                    )
                     .await;
                 return created(l, &result?["thread"], &cwd).map(Outcome::Created);
             }
@@ -622,14 +653,27 @@ impl Dispatch {
         })
         .with_preflight(async move { identity.check_account().await })
     }
-    fn plain(self: &Arc<Self>) -> Guard {
-        self.guard(|dispatch| dispatch.mark(false))
+    fn interrupt_target(&self, expected: &str) -> Api<uuid::Uuid> {
+        self.l.thread_scope.require(&self.thread)?;
+        let book = self.l.book()?;
+        let thread = book.threads.get(&self.thread).ok_or(STALE)?;
+        if !thread.attached
+            || thread.uncertain
+            || (thread.waiting() && thread.pending.is_empty())
+            || thread.active.as_deref() != Some(expected)
+        {
+            return Err(STALE);
+        }
+        Ok(thread.instance)
     }
-    fn message(self: &Arc<Self>, version: String) -> Guard {
+    fn message(self: &Arc<Self>, version: String, model: Option<Value>) -> Guard {
         self.guard(move |dispatch| {
             let mut book = dispatch.l.book()?;
             let t = book.threads.get_mut(&dispatch.thread).ok_or(STALE)?;
-            if !t.can_input()
+            if !t.can_submit_message()
+                || model
+                    .as_ref()
+                    .is_some_and(|expected| &messages::model(t) != expected)
                 || crate::tokens::input_version(&dispatch.app, &dispatch.user, &dispatch.l, t)
                     != version
             {
@@ -653,7 +697,9 @@ impl Dispatch {
             {
                 return Err(STALE);
             }
-            if t.context(req)["contextVersion"] != version {
+            if req.for_device(&dispatch.app, &dispatch.user, &dispatch.l, t)["contextVersion"]
+                != version
+            {
                 return Err(INTERACTION_CHANGED);
             }
             let pending = t.pending.get_mut(&key).ok_or(STALE)?;
@@ -781,6 +827,15 @@ fn parse(
                 }
                 Write::Create(form)
             }
+            "delete" | "archive" | "unarchive" => Write::Manage(management::parse(action, fields)?),
+            "interrupt" if object.len() == 1 => Write::Interrupt(
+                object
+                    .get("expectedTurnId")
+                    .and_then(Value::as_str)
+                    .filter(|s| (1..=128).contains(&s.chars().count()))
+                    .ok_or(invalid)?
+                    .to_owned(),
+            ),
             "resume" if object.is_empty() => Write::Resume,
             _ => return Err(invalid),
         }
@@ -830,6 +885,9 @@ async fn submit(
             "会话 ID 无效。",
         )));
     }
+    if let Write::Manage(form) = &write {
+        form.confirm(&thread).map_err(WriteFault::refused)?;
+    }
     app.limits
         .take(format!("write:{}:{}", user.id, target), 90, 60)?;
     let fingerprint = fingerprint::compute(
@@ -845,6 +903,7 @@ async fn submit(
         },
     )?;
     let intent = Intent {
+        reservation: None,
         epoch,
         original: body,
         op,
@@ -866,6 +925,15 @@ async fn submit(
         })
         .await
         .map_err(|_| INTERNAL)?
+}
+
+async fn interrupt(
+    State(app): State<App>,
+    user: User,
+    Path((target, thread)): Path<(String, String)>,
+    body: Body,
+) -> Submitted {
+    submit(app, Ok(user), target, thread, "interrupt", None, body).await
 }
 
 async fn send(
@@ -903,6 +971,10 @@ async fn create(
 
 pub fn routes() -> Router<App> {
     Router::new()
+        .merge(project::routes())
+        .merge(management::routes())
+        .merge(batch::routes())
+        .route("/targets/{target}/threads/{id}/interrupt", post(interrupt))
         .route("/diagnostics", get(diagnostics::snapshot))
         .route("/targets/{target}/threads", post(create))
         .route("/targets/{target}/threads/{id}/resume", post(resume))

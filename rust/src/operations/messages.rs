@@ -12,6 +12,70 @@ use tokio::sync::Notify;
 const LIMIT: usize = 4;
 const WAIT: Duration = Duration::from_secs(10);
 
+pub(super) fn model(t: &Thread) -> Value {
+    let summary = t.summary();
+    json!([summary["model"], summary["modelProvider"]])
+}
+
+impl Message {
+    pub(super) async fn inputs(&self, l: &Live, id: &str) -> Api<(Vec<Value>, Option<Value>)> {
+        let mut inputs = Vec::new();
+        if !self.text.is_empty() {
+            inputs.push(json!({"type":"text","text":self.text}));
+        }
+        for f in &self.files {
+            inputs.push(json!({"type":"text","text":format!("文件附件 {}\n{}",f.name,f.content)}));
+        }
+        if self.images.is_empty() {
+            return Ok((inputs, None));
+        }
+        let expected = {
+            let book = l.book()?;
+            model(book.attached_root(id).ok_or(STALE)?)
+        };
+        let name = expected[0].as_str().ok_or(STALE)?;
+        let mut params = json!({"includeHidden":false,"limit":100});
+        if let Some(provider) = expected[1].as_str().filter(|s| !s.is_empty()) {
+            params["modelProvider"] = json!(provider);
+        }
+        let mut cursors = std::collections::HashSet::new();
+        let mut count = 0;
+        let mut supported = None;
+        loop {
+            let page = l.rpc.call("model/list", params.clone()).await?;
+            let (rows, next) = catalog::page(&page)?;
+            count += rows.len();
+            if rows.len() > 100 || count > 500 {
+                return Err(STALE);
+            }
+            for row in rows {
+                if row["hidden"] != true && row["model"] == name && supported.is_none() {
+                    supported = Some(
+                        row["inputModalities"]
+                            .as_array()
+                            .is_some_and(|a| a.iter().any(|v| v == "image")),
+                    );
+                }
+            }
+            let Some(next) = next else {
+                break;
+            };
+            if count >= 500 || cursors.len() >= 100 || !cursors.insert(next.clone()) {
+                return Err(STALE);
+            }
+            params["cursor"] = json!(next);
+        }
+        if supported != Some(true) {
+            return Err(STALE);
+        }
+        let urls = self.images.iter().cloned().map(Some).collect();
+        for url in crate::raster::images(urls, false).await? {
+            inputs.push(json!({"type":"image","url":url.ok_or(STALE)?}));
+        }
+        Ok((inputs, Some(expected)))
+    }
+}
+
 fn busy(message: &'static str) -> WriteFault {
     WriteFault::refused(Fault(StatusCode::TOO_MANY_REQUESTS, "WRITE_BUSY", message))
 }

@@ -69,19 +69,11 @@ async def inspect(host, actor, outsider, db, rust):
     check((await outsider.get(path)).status_code == 404, "foreign batch")
     before = db.execute("SELECT * FROM central_operations").fetchall()
     result = await actor.get(path)
-    if rust:
-        check(
-            result.status_code == 422
-            and result.headers.get("x-rc-stub") == "true"
-            and result.json()["code"] == "NOT_IMPLEMENTED",
-            "known batch placeholder",
-        )
-    else:
-        view = success(result)
-        check(view["targetId"] == ident and view["batchId"] == batch, "reference batch scope")
-        check(
-            [(i["operationId"], i["state"]) for i in view["items"]] == [(item, "skipped")], "reference member"
-        )
+    check("x-rc-stub" not in result.headers, "batch read must be authoritative")
+    view = success(result)
+    check(view["targetId"] == ident and view["batchId"] == batch, "reference batch scope")
+    check([(i["operationId"], i["state"]) for i in view["items"]] == [(item, "skipped")], "reference member")
+    check((await actor.get(base + "/batches/" + str(uuid4()))).status_code == 404, "missing batch")
     check(db.execute("SELECT * FROM central_operations").fetchall() == before, "receipt mutation")
     check(not host.calls("thread/archive") and not host.responses, "unexpected dispatch")
     print(

@@ -15,8 +15,8 @@ const MAX_IMAGE_CHARS: usize = 1_350_000;
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct TextAttachment {
-    name: String,
-    content: String,
+    pub(super) name: String,
+    pub(super) content: String,
 }
 
 impl TextAttachment {
