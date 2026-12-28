@@ -8,7 +8,7 @@
 
 本记录用于将独立的 7002 部署交接给另一获授权的 Linux 服务账号。记录包含最初的只读核验及后来经所有者授权的实际迁移结果。不将不同账号的 Codex Socket、Web 身份、数据库或 SSH 凭据混用。
 
-最新部署记录见[第 268 节，会话列表高亮](#session-highlight-7002)。此前见[第 267 节，计划恢复](#plan-keep-7002)。此前见[第 266 节，计划窗口记忆和模式文案](#plan-memory-7002)。此前见[第 265 节，调整计划浮窗与折叠阶段](#plan-resize-7002)。此前见[第 264 节，手机左滑、按钮偏好和计划排序](#264-2026-12-27-会话左滑与计划排序)。上一版见[第 263 节，工作计划紧凑操作与卸载等待](#263-2026-12-27-工作计划紧凑操作与卸载等待)。
+最新部署记录见[第 269 节，审批浮窗聚焦](#approval-focus-7002)。此前见[第 268 节，会话列表高亮](#session-highlight-7002)。此前见[第 267 节，计划恢复](#plan-keep-7002)。此前见[第 266 节，计划窗口记忆和模式文案](#plan-memory-7002)。此前见[第 265 节，调整计划浮窗与折叠阶段](#plan-resize-7002)。此前见[第 264 节，手机左滑、按钮偏好和计划排序](#264-2026-12-27-会话左滑与计划排序)。上一版见[第 263 节，工作计划紧凑操作与卸载等待](#263-2026-12-27-工作计划紧凑操作与卸载等待)。
 
 此前见[第 262 节](#release-0b9a157)。此前见[第 261 节](#release-462e8e2)。此前见[第 259 节](#release-b4df5dc)。此前见[第 235 节](#login-route-be917fc)。此前见[第 180 节，终端直接粘贴](#release-9d587e1)。此前见[第 179 节，双源检查与移动终端](#release-22143b2)。此前见[第 178 节，终端打开](#terminal-1392f14)。此前见[第 177 节，设置弹窗](#settings-63a6cb6)。此前见[第 176 节，设置侧栏](#settings-d2967e6)。此前见[第 175 节，托管更新](#managed-abec169)。此前见[第 171 节，会话异常与新建设置](#chat-7be4d14)。此前见[第 170 节，紧凑设置与移动输入](#compact-6a43629)。此前见[第 169 节，更新与反馈](#feedback-1bdeb12)。此前见[第 168 节，软件更新与设置标签页](#updates-dc00e08)。此前见[第 167 节，会话导航](#session-menu-52f5935)。此前见[第 166 节，终端设置](#terminal-settings-1939a56)。此前见[第 165 节，终端粘贴](#paste-6219973)。此前见[第 164 节，手机终端输入](#terminal-db03925)。此前见[第 163 节，共享登录与 SSH 终端](#shared-terminal-c84c74b)。历史部署见[第 153 节，额度恢复](#quota-recovery-deploy)。此前见[第 152 节，交互自动刷新](#interaction-auto-refresh)。此前见[第 151 节，交互内容提示](#interaction-notice)。此前见[第 150 节，会话列表空状态](#catalog-empty)。此前见[第 149 节，手机会话快捷按钮](#mobile-quick-actions)。此前见[第 148 节，侧栏版本与手机导航](#brand-version)。此前见[第 147 节，独立标签页登录](#tab-only)。此前见[第 146 节，目录创建与 SSH 自助添加](#mkdir-enrollment)。此前见[第 145 节，常用提示词自适应列数](#145-常用提示词自适应列数2026-12-19)。此前部署见[第 124 节，更新横幅](#update-banner-deployment)。全屏阅读见[第 123 节](#fullscreen-deployment)。工作台更新通知见[第 122 节](#service-notice-deployment)。子代理审批见[第 121 节](#child-approval-deployment)。待处理列表与慢读取见[第 120 节](#pending-read-deployment)。轮末完成时间见[第 119 节](#turn-clock-deployment)。普通消息保留待答问题见[第 118 节](#manual-question-deployment)。多题独立卡片见[第 117 节](#question-card-deployment)。终端回复同步与手动关闭交互见[第 116 节](#terminal-reply-deployment)。会话更多菜单见[第 115 节](#resume-menu-deployment)。状态栏测量与聊天滚动位置见[第 114 节](#status-measurement-deployment)。即时消息与发送状态见[第 113 节](#delivery-deployment)。此前的[流程图](#flowchart-deployment)和[审批详情布局](#approval-details-deployment)分别见第 112 和第 111 节。本地发布流程见[第 110 节](#local-build-deployment)。连接详情弹窗见[第 109 节](#connection-detail-deployment)。返回前台自动重连见[第 108 节](#foreground-deployment)。数据库版本 22 的升级和备份见[第 107 节](#schema22-deployment)。
 
@@ -2346,3 +2346,15 @@ Chromium 计划相关测试 70 项、WebKit 浮窗测试 3 项和双客户端延
 四个 HTTPS 入口两轮就绪、匿名 HTTP/WSS 及各 78 项资源检查通过。回环与局域网的首页、含高亮规则的样式文件均与签名包一致。切换日志两轮分别为 27 和 37 行，均为 clean。
 
 单文件 SHA-256 为 `ac00e18634d86f0e190bdad1c71b345dbceaa372e7e3ea5e75ebebc10fbca8d1`。
+
+<a id="approval-focus-7002"></a>
+
+## 269. 2026-12-28 审批浮窗聚焦
+
+7002 从 `3e83892a205a` 切换至 `f55694f54018`，版本 0.0.5、数据库 v25。全局审批浮窗在可操作时聚焦「同意本次」，不打断草稿、输入法或其他编辑区。关闭后等待旧卡卸载再归还焦点。未改变审批授权或提交协议。
+
+前端领域 57 项、Chromium 48 项通过，Firefox 和 WebKit 各通过 6 项聚焦测试。Chromium 另测工作台至交互设置、搜索框、后台恢复、交互性能与延迟。仅用模拟请求测试，未在生产会话作出审批。未压缩 JS/CSS 相关预算增加 500 字节，保留单文件及传输上限。离线构建保留 57 项旧资源。升级回退、签名和私有备份均通过。
+
+四个 HTTPS 入口两轮就绪、匿名 HTTP/WSS 及各 79 项资源检查通过。回环和局域网的首页、工作台脚本与聚焦样式均和签名包一致。两轮切换日志分别为 30 和 38 行，均有 workspace_conflict 1，计数未增加，汇总无法确认原因。
+
+单文件 SHA-256 为 `23b123675154a9e1131794971e939638c50ebca2d7035653cdfe328107a2c260`。
