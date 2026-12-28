@@ -180,6 +180,22 @@ class PairTests(unittest.TestCase):
         Scenario("terminal_status_pair", "python", ("--off",))
         Scenario("terminal_status_pair", "rust", ("--narrow",))
 
+    def test_target_timer_uses_an_explicit_dedicated_case(self):
+        setting = (("FE_H079_STRICT_ATTEMPT", "1"),)
+        task = Scenario("status_deadline_pair", "python", env=setting)
+        self.assertEqual(command(task, "webkit", None)[1]["FE_H079_STRICT_ATTEMPT"], "1")
+        original = Scenario("status_deadline_pair", "python")
+        data = [observation("W22-149")]
+        self.assertEqual(w_ids(original, "webkit", data), {"W22-149"})
+        with self.assertRaises(ValueError):
+            w_ids(task, "webkit", data)
+        data[0]["checks"].append(observation("W22-149.attempt")["checks"][0])
+        self.assertEqual(w_ids(task, "webkit", data), {"W22-149"})
+        with self.assertRaises(ValueError):
+            w_ids(original, "webkit", data)
+        with self.assertRaises(ValueError):
+            Scenario("runtime_pair", "python", env=setting)
+
     def test_only_explicit_rust_binary(self):
         rust = Scenario("runtime_pair", "rust")
         with self.assertRaises(ValueError):

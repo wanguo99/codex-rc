@@ -5,6 +5,7 @@ Examples (from the repository root after building frontend/dist):
   python3 -B scripts/frontend_acceptance/run_pairs.py --id W09-250 --with-peer --list
   python3 -B scripts/frontend_acceptance/run_pairs.py --receipts --id W21-159 --list
   python3 -B scripts/frontend_acceptance/run_pairs.py --drafts --id W15-106 --list
+  python3 -B scripts/frontend_acceptance/run_pairs.py --deadlines --id W22-149 --list
   python3 -B scripts/frontend_acceptance/run_pairs.py --id W18-712 --backend python
   python3 -B scripts/frontend_acceptance/run_pairs.py --rust-binary "$RUST_BINARY" --jobs 3
 """
@@ -22,6 +23,7 @@ import tempfile
 from matrix import ROOT, require
 from pair_evidence import (
     ARCHIVE,
+    DEADLINES,
     DRAFTS,
     ENGINES,
     RECEIPTS,
@@ -133,12 +135,13 @@ def main():
     parser.add_argument("--entry", help="Fixture name without .py")
     parser.add_argument("--id", help="W identifier, e.g. W18-712")
     versions = parser.add_mutually_exclusive_group()
-    versions.add_argument(
-        "--receipts", action="store_true", help="Use the follow-up build with isolated receipt queries"
-    )
-    versions.add_argument(
-        "--drafts", action="store_true", help="Use the follow-up build with scoped draft recovery errors"
-    )
+    parser.set_defaults(archive=ARCHIVE)
+    for option, path, description in (
+        ("--receipts", RECEIPTS, "Use the follow-up build with isolated receipt queries"),
+        ("--drafts", DRAFTS, "Use the follow-up build with scoped draft recovery errors"),
+        ("--deadlines", DEADLINES, "Use the follow-up build with the v2 target status deadline"),
+    ):
+        versions.add_argument(option, dest="archive", action="store_const", const=path, help=description)
     parser.add_argument(
         "--with-peer",
         action="store_true",
@@ -152,7 +155,7 @@ def main():
         parser.error("--with-peer requires --id")
     jobs = list(
         select(
-            read_reports(DRAFTS if args.drafts else RECEIPTS if args.receipts else ARCHIVE),
+            read_reports(args.archive),
             entry=args.entry,
             backend=args.backend,
             engine=args.engine,

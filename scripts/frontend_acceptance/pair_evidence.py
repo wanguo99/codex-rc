@@ -13,13 +13,15 @@ from matrix import PROGRESS, ROOT, require
 ARCHIVE = PROGRESS.with_name("frontend-fe10-2.jsonl")
 RECEIPTS = PROGRESS.with_name("frontend-fe10-2-receipts.jsonl")
 DRAFTS = PROGRESS.with_name("frontend-fe10-2-drafts.jsonl")
+DEADLINES = PROGRESS.with_name("frontend-fe10-2-deadlines.jsonl")
 # Most recent observations first. Keep an earlier result when later
 # targeted runs did not repeat every branch for the same W.
-PAIR_ARCHIVES = (DRAFTS, RECEIPTS, ARCHIVE)
+PAIR_ARCHIVES = (DEADLINES, DRAFTS, RECEIPTS, ARCHIVE)
 ENGINES = ("chromium", "firefox", "webkit")
 SERVICES = ("python", "rust")
 ASSETS = ("manifestSha256", "publicFiles", "compressedSha256", "compressedFiles")
 SCENARIOS = {
+    "FE_H079_STRICT_ATTEMPT": {"1"},
     "FE8_START_ACTIVE": {"1"},
     "FE8_RELEASE_BETWEEN": {"1"},
     "FE9_ASSET": {"failed", "held", "expired"},
@@ -44,6 +46,8 @@ class Scenario:
         )
         require(self.backend in SERVICES, "Bad service")
         require(len(self.env) <= 1 and all(v in SCENARIOS.get(k, ()) for k, v in self.env), "Bad variant")
+        if "FE_H079_STRICT_ATTEMPT" in dict(self.env):
+            require(self.entry == "status_deadline_pair", "Wrong deadline entry")
         # No paths, credentials, executable selection or arbitrary flags from the ledger.
         args = self.args[:-1] if self.args[-1:] == ("--narrow",) else self.args
         valid = args in ((), ("--gesture", "all"), ("--inline",), ("--touch",), ("--off",), ("--simulation",))
@@ -250,6 +254,13 @@ def variants(item):
 def w_ids(scenario, engine, reports):
     if scenario.entry == "pair_probe":
         return order_checks(engine, scenario.backend, reports)
+    if scenario.entry == "status_deadline_pair":
+        checks = [c["id"] for report in reports for c in report["checks"]]
+        strict = "FE_H079_STRICT_ATTEMPT" in dict(scenario.env)
+        require(
+            checks.count("W22-149") == 1 and checks.count("W22-149.attempt") == int(strict),
+            "Wrong H079 deadline assertion",
+        )
     if scenario.entry == "receipt_parallel_pair":
         require(
             len(reports) == 1
