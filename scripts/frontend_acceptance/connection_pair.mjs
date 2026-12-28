@@ -68,12 +68,17 @@ async function run(page, writes, activate) {
   const search = field(panel, '搜索连接')
   await search.fill('not-an-actual-target')
   await card.waitFor({ state: 'hidden' })
+  // The local filter can hide the card before the refresh has left its loading state.
+  const empty = panel.getByText('没有符合条件的连接。', { exact: true })
+  await empty.waitFor({ state: 'visible' })
   check(
     'W06-021',
     (await panel.locator('.environment-card:visible').count()) === 0 &&
-      (await panel.getByText('没有符合条件的连接。', { exact: true }).isVisible()) &&
-      (await search.inputValue()) === 'not-an-actual-target',
-    '本地筛选没有匹配目标，卡片隐藏',
+      (await empty.isVisible()) &&
+      (await search.inputValue()) === 'not-an-actual-target' &&
+      (await search.evaluate((el) => el.ownerDocument.activeElement === el)) &&
+      writes.length === 1,
+    '本地筛选没有匹配目标，刷新结束显示空结果，卡片隐藏、输入保留焦点且没有写入',
   )
   await search.fill(' ISOLATED ')
   await card.waitFor({ state: 'visible' })

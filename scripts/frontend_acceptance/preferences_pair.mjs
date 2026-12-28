@@ -62,7 +62,8 @@ async function setup(page, activate) {
 }
 
 // All successful and conflicting HTTP replies here come from the actual server.
-async function defer(page, method, use) {
+async function defer(replies, method, use) {
+  assert.equal(replies.handler, null)
   const held = Promise.withResolvers()
   const release = Promise.withResolvers()
   let intercepted = false
@@ -86,7 +87,7 @@ async function defer(page, method, use) {
       sent.resolve(false)
     }
   }
-  await page.route(path, handle)
+  replies.handler = handle
   const timeout = setTimeout(() => held.reject(new Error('No held appearance reply')), 12500)
   try {
     await use(held.promise, () => release.resolve(true))
@@ -94,13 +95,17 @@ async function defer(page, method, use) {
     clearTimeout(timeout)
     release.resolve(false)
     const delivered = !intercepted || (await sent.promise)
-    await page.unroute(path, handle)
+    replies.handler = null
     assert.ok(delivered)
   }
 }
 
 async function exercise(peer, page, writes, activate, touch) {
   const self = await setup(page, activate)
+  // An E08 or a dropped PUT can start the next GET while the first response is
+  // being released. Removing the page route then competes with the context guard.
+  const replies = { handler: null }
+  await page.route(path, (route) => (replies.handler ? replies.handler(route) : route.fallback()))
   assert.notEqual(peer.device, self.device)
   assert.deepEqual(peer.initial, self.initial)
   const rail = button(page, '系统设置')
@@ -132,7 +137,7 @@ async function exercise(peer, page, writes, activate, touch) {
   }
   const initialCount = self.requests.length
   const opening = waitFor(page)
-  await defer(page, 'GET', async (pending) => {
+  await defer(replies, 'GET', async (pending) => {
     await page.evaluate(() => window.dispatchEvent(new Event('focus')))
     const read = await pending
     await begin()
@@ -212,7 +217,7 @@ async function exercise(peer, page, writes, activate, touch) {
     const reply = waitFor(page, 'PUT')
     const peerRead = full ? waitFor(peer.page) : null
     if (hold) {
-      await defer(page, 'PUT', async (pending) => {
+      await defer(replies, 'PUT', async (pending) => {
         await activate(save)
         const sent = await pending
         assert.equal(sent.status(), full ? 200 : 422)
@@ -455,7 +460,7 @@ async function exercise(peer, page, writes, activate, touch) {
     }
   })
   let firstRevision
-  await defer(page, 'GET', async (pending) => {
+  await defer(replies, 'GET', async (pending) => {
     const prior = await peer.put({
       revision: current.revision,
       settings: { ...current.settings, chatButtons: [] },
@@ -500,7 +505,7 @@ async function exercise(peer, page, writes, activate, touch) {
   const start = self.requests.length
   const recovered = waitFor(page)
   const peerRead = waitFor(peer.page)
-  await defer(page, 'PUT', async (pending, drop) => {
+  await defer(replies, 'PUT', async (pending, drop) => {
     await activate(save)
     count++
     const ack = await pending
@@ -538,7 +543,7 @@ async function exercise(peer, page, writes, activate, touch) {
   await swipe.selectOption('menu')
   const changedDuringSave = waitFor(page, 'PUT')
   const intermediate = waitFor(peer.page)
-  await defer(page, 'PUT', async (pending) => {
+  await defer(replies, 'PUT', async (pending) => {
     await activate(save)
     await pending
     await swipe.selectOption('plan')
