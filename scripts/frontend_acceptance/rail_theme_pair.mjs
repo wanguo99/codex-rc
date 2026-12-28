@@ -58,6 +58,23 @@ async function verify(touch) {
       const picker = page.getByLabel('界面模式', { exact: true })
       const outer = page.locator('.rail-theme-picker')
       const settings = page.getByRole('dialog', { name: '系统设置', exact: true })
+      const hint = async (theme) => {
+        const id = { dark: 'W24-722', light: 'W24-723', system: 'W24-724' }[theme]
+        const before = { url: page.url(), count: writes.length }
+        await outer.hover()
+        await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+        check(
+          id,
+          (await picker.inputValue()) === theme &&
+            (await outer.getAttribute('title')) === labels[theme] &&
+            (await outer.isVisible()) &&
+            page.url() === before.url &&
+            page.context().pages().length === 1 &&
+            !(await page.getByRole('dialog').count()) &&
+            writes.length === before.count,
+          '桌面悬停显示原生标题' + labels[theme] + '，无弹窗、跳转、新页面或额外提交',
+        )
+      }
       const rail = async () => {
         if (touch) await activate(button(page, '展开导航侧栏'))
         await picker.waitFor()
@@ -67,6 +84,10 @@ async function verify(touch) {
         await outer.locator(theme === 'dark' ? '.rail-theme-moon' : '.rail-theme-sun').waitFor()
       }
       await rail()
+      if (!touch && !python) {
+        await resolved('dark')
+        await hint('dark')
+      }
       if (touch && python) {
         await resolved('light')
         check(
@@ -146,9 +167,11 @@ async function verify(touch) {
         if (theme === 'system') {
           await page.emulateMedia({ colorScheme: 'dark' })
           await resolved('dark')
+          if (!touch) await hint(theme)
           await page.emulateMedia({ colorScheme: 'light' })
           await resolved('light')
         }
+        if (!touch) await hint(theme)
         check(
           id,
           saved.revision === last.revision + 1 &&

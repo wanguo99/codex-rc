@@ -223,7 +223,38 @@ async function run(a, b) {
       ? '全部操作保存键聚焦后按 Enter，一次真实写入并回到本区排序按钮'
       : '全部操作 Enter 被拒，草稿和按钮保留',
   )
-  if (python) await a.edit(order)
+  if (python) {
+    assert.ok(same(await a.edit(order), initial))
+    await a.hold()
+    const [latest] = await Promise.all([
+      a.review(),
+      a.page.evaluate(() => window.dispatchEvent(new Event('focus'))),
+    ])
+    await a.wait()
+    await a.save.click()
+    assert.ok((await a.save.isDisabled()) && (await a.attempts()) === 1)
+    await a.resume()
+    const opener = button(a.menu, '排序全部操作')
+    await opener.waitFor()
+    check(
+      'W07-280',
+      latest.revision === 1 &&
+        same(latest.settings[order], initial) &&
+        same(latest.settings[favorites], original) &&
+        !(await a.form.count()) &&
+        (await opener.evaluate((el) => document.activeElement === el)) &&
+        a.count() === 1 &&
+        (await a.attempts()) === 1,
+      '正修订与原草稿一致。点击保存先等真实 H015 完成，编辑器关闭并回焦原按钮，没有第二次 H016',
+    )
+    await a.edit(order)
+  } else {
+    check(
+      'W07-280.blocked',
+      seen.revision === 0 && (await a.alert.isVisible()) && a.count() === 1,
+      'Rust 首次 H016 被拒绝，重读修订仍为零，不能进入正修订同值保存路径',
+    )
+  }
   await a.change('下移置顶会话')
   await fail(a, true)
   await fail(a, false)
