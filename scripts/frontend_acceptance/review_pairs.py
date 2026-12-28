@@ -186,10 +186,15 @@ def verify_pairs(archives, progress):
             for anchor in refs[key].get(service, {})
             if anchor.startswith(archive.name + ":")
         ]
+        observed = {
+            service: [engine for engine in ENGINES if any(engine in seen for seen in by_ref.values())]
+            for service, by_ref in refs[key].items()
+        }
         require(
             update["commit"] == snapshot["commit"]
             and evidence["testCommit"] == snapshot["testCommit"]
             and evidence["previous"] == previous["evidence"]["references"][0]
+            and evidence["observed"] == observed
             and evidence["references"] == expected,
             f"Mismatch between paired references and evidence for {key}",
         )

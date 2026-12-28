@@ -91,7 +91,13 @@ class PairTests(unittest.TestCase):
         old = {"evidence": {"stage": "FE6", "references": ["prior"]}}
         item = {
             "commit": "0",
-            "evidence": {"stage": "FE10.2", "testCommit": "review", "previous": "prior", "references": refs},
+            "evidence": {
+                "stage": "FE10.2",
+                "testCommit": "review",
+                "previous": "prior",
+                "references": refs,
+                "observed": {s: list(ENGINES) for s in ("python", "rust")},
+            },
         }
         with (
             patch("review_pairs.check_snapshot"),
@@ -103,6 +109,9 @@ class PairTests(unittest.TestCase):
             for updates in ([], [item], [old, item, item], [old, dict(item, commit="1")]):
                 with self.assertRaises(ValueError):
                     verify_pairs(archives, {key: {"updates": updates}})
+            wrong_engines = dict(item, evidence={**item["evidence"], "observed": {"python": ["webkit"]}})
+            with self.assertRaises(ValueError):
+                verify_pairs(archives, {key: {"updates": [old, wrong_engines]}})
             item["evidence"]["references"] = refs[1:]
             with self.assertRaises(ValueError):
                 verify_pairs(archives, {key: {"updates": [old, item]}})
