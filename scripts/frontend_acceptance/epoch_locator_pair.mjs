@@ -111,8 +111,12 @@ async function run(page, writes, activate) {
     const [list, active, pending, pref] = await Promise.all(replies.map((r) => r.json()))
     const revision = list.items.find((row) => row.id === target)?.configRevision
     const epoch = active.epoch
+    // A reconnect may initially publish an explicitly incomplete, empty
+    // H052. Validate its scope now. A complete empty page must still fail.
+    const starting = active.loadedComplete === false && active.loadedIds.length === 0
     assert.ok(
-      active.loadedIds.includes(thread) &&
+      (starting || active.loadedIds.includes(thread)) &&
+        active.targetId === target &&
         epoch &&
         epoch !== original.epoch &&
         pref.epoch === epoch &&
@@ -127,12 +131,21 @@ async function run(page, writes, activate) {
     assert.ok(
       prior?.epoch === original.epoch && prior.threadId === thread && !privateRead() && !subscriptions.length,
     )
+    // The held preferences read prevents the queued refresh from finishing.
+    // Arm the follow-up before releasing it and require the original live ID.
+    const projection = starting ? wait(base + '/active-threads') : null
     const fresh = wait(base + '/threads')
     const details =
       name === 'stable' ? Promise.all([wait(url + '/transcript'), wait(url + '/reading')]) : null
     await page.evaluate(() => window.openPreferences())
     const history = await fresh
     assert.ok(history.ok() && (await history.json()).epoch === epoch)
+    if (projection) {
+      const response = await projection
+      assert.ok(response.ok() && (await response.request().headerValue('x-rc-device')) === deviceId)
+      const next = await response.json()
+      assert.ok(next.targetId === target && next.epoch === epoch && next.loadedIds.includes(thread))
+    }
     const same = pref.scope === original.account
     if (details) {
       const [transcript, reading] = await details
