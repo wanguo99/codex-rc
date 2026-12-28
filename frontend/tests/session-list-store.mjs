@@ -36,10 +36,10 @@ const { catalogFailure, messageTimeRetryDelay } = await vite.ssrLoadModule('/src
 const { useSessionPagination } = await vite.ssrLoadModule('/src/features/catalog/sessionPaginationStore.ts')
 const { useSessionBatch } = await vite.ssrLoadModule('/src/features/lifecycle/useSessionBatch.ts')
 const { useSessionManagement } = await vite.ssrLoadModule('/src/features/lifecycle/useSessionManagement.ts')
-const { useSessionInteractions } = await vite.ssrLoadModule('/src/workspace/sessionInteractionStore.ts')
-const { createInteractionSnapshotReads } = await vite.ssrLoadModule(
-  '/src/workspace/interactionSnapshotReads.ts',
+const { useSessionInteractions } = await vite.ssrLoadModule(
+  '/src/features/interactions/useSessionInteractions.ts',
 )
+const { createInteractionSnapshotReads } = await vite.ssrLoadModule('/src/application/interactions/index.ts')
 const { useOperationJournal } = await vite.ssrLoadModule('/src/application/commands/operationJournal.ts')
 const { useSessionReorder } = await vite.ssrLoadModule('/src/features/catalog/sessionReorderStore.ts')
 const { rowDrag } = await vite.ssrLoadModule('/src/shared/browser/rowDrag.ts')

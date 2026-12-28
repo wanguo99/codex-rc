@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { Pending } from './domain/session'
-import { canDismissAsync } from './interactionWindows'
+import { canDismissAsync } from './domain/interactionWindows'
 
 const props = defineProps<{ request?: Pending; disabled?: boolean; dismissDisabled?: boolean }>()
 const emit = defineEmits<{ close: []; dismiss: [] }>()

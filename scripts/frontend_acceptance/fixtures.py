@@ -283,6 +283,23 @@ def adapt(tests: Path):
     ):
         original = path.read_text()
         text = revise(tests, path, original)
+        src = tests.parent / "run/frontend/src"
+        if path.name == "decisions-validity.test.mjs" and (src / "adapters/v2/interactions.ts").exists():
+            text = text.replace("import('/src/types.ts')", "import('/src/adapters/v2/interactions.ts')")
+        if (src / "features/interactions/useSessionInteractions.ts").exists():
+            for old, new in (
+                ("/src/interactionWindows.ts", "/src/domain/interactionWindows.ts"),
+                (
+                    "/src/workspace/sessionInteractionStore.ts",
+                    "/src/features/interactions/useSessionInteractions.ts",
+                ),
+                (
+                    "/src/workspace/interactionSnapshotReads.ts",
+                    "/src/application/interactions/snapshotReads.ts",
+                ),
+            ):
+                text = text.replace(old, new)
+
         text = management_fixtures.adapt(source, path, text)
         engine = os.environ.get("PLAYWRIGHT_BROWSER")
         if path.name == "proof-mid-prompts.test.mjs":

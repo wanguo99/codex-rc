@@ -8,7 +8,7 @@ import {
   sameAnswerRequest,
   UNKNOWN_INTERACTION,
   validContextVersion,
-} from '../../interactionWindows'
+} from '../../domain/interactionWindows'
 import type { CommandPort } from '../../ports/commands'
 import type { LiveCollaboration } from '../../domain/liveTranscript'
 import {

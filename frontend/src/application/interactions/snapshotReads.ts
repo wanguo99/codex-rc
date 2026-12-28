@@ -1,5 +1,5 @@
-import { sessionRefKey, type EnvironmentScope, type SessionRef } from '../domain/scope'
-import type { RequestWindowSnapshot } from '../interactionWindows'
+import { sessionRefKey, type EnvironmentScope, type SessionRef } from '../../domain/scope'
+import type { RequestWindowSnapshot } from '../../domain/interactionWindows'
 
 type ReadSnapshot<S, T> = (scope: S, signal: AbortSignal, current: () => boolean) => Promise<T>
 type SharedRead<S, T> = {

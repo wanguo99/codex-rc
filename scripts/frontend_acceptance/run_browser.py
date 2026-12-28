@@ -134,6 +134,7 @@ def main():
             "domain",
             "accessibility",
             "session-list",
+            "interactions",
             "auth-coordinator",
             "recovery",
             "runtime",

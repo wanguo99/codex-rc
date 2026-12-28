@@ -3,7 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } fro
 import { focusPendingAction } from './interactionFocus'
 import { interactionTone } from './interactionTone'
 import { approvalSummary, isApprovalRequest } from './approvalPresentation'
-import { interactionIssue, questionSummary } from './interactionWindows'
+import { interactionIssue, questionSummary } from './domain/interactionWindows'
 import InteractionCloseButton from './InteractionCloseButton.vue'
 import type { Pending, Answer } from './types'
 

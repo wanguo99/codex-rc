@@ -4,7 +4,7 @@ import InteractionOptions from './InteractionOptions.vue'
 import ApprovalBody from './ApprovalBody.vue'
 import { approvalSummary, isApprovalRequest } from './approvalPresentation'
 import type { Answer, Pending, Question } from './types'
-import { interactionIssue, type PendingDraft } from './interactionWindows'
+import { interactionIssue, type PendingDraft } from './domain/interactionWindows'
 const props = defineProps<{
   request: Pending
   batch?: Question[]

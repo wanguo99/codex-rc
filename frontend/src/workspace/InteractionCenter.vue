@@ -12,7 +12,7 @@ import {
   sameRequestKeys,
   type RequestWindowSnapshot,
   type InteractionCard,
-} from '../interactionWindows'
+} from '../domain/interactionWindows'
 import InteractionPanel from '../InteractionPanel.vue'
 import InteractionCloseButton from '../InteractionCloseButton.vue'
 import PendingCard from '../PendingCard.vue'

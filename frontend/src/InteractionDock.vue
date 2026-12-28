@@ -30,14 +30,14 @@ import {
   reuseInteractionSnapshot,
   sameAnswerRequest,
   sameRequestKeys,
-} from './interactionWindows'
+} from './domain/interactionWindows'
 import type {
   InteractionCard,
   PendingDraft,
   RequestScopeStatus,
   RequestSource,
   RequestWindowSnapshot,
-} from './interactionWindows'
+} from './domain/interactionWindows'
 
 const props = defineProps<{
   sources: RequestSource[]

@@ -1,14 +1,9 @@
 import type { ContentField, TaskSection } from '../domain/session'
-import { ApiError, getWhenAvailable, request, opaqueId, uploadFile, type ApiSchema as Schema } from '../api'
-import { validContextVersion } from '../interactionWindows'
+import { getWhenAvailable, request, opaqueId, uploadFile, type ApiSchema as Schema } from '../api'
+import { validContextVersion } from '../domain/interactionWindows'
 import type { ResumeEndpoint } from '../terminalResume'
-import {
-  normalizeThread,
-  normalizeHistoryPage,
-  normalizeActivityPage,
-  normalizeItemContent,
-  normalizePendingRequests,
-} from '../types'
+import { normalizeThread, normalizeHistoryPage, normalizeActivityPage, normalizeItemContent } from '../types'
+import { readInteractionRequests, readPendingIndex } from './v2/interactions'
 import { operationRecord, lifecycleRecord, batchResults, type OperationView } from './operationReceipts'
 import { updatesPort } from './v2/updates'
 import { notificationPort } from './v2/notifications'
@@ -558,8 +553,7 @@ export class ApiV2Adapter implements WorkspaceAdapter {
     // Keep the two target-budgeted reads sequential, but fetch the independent
     // operation journal and environment authorization concurrently.
     const read = async () => {
-      const result = await getWorkspace<Schema<'InteractionView'>>(threadPath(ref) + '/interactions', signal)
-      checkThread(ref, result, '交互请求归属已变化。')
+      const result = await readInteractionRequests(threadPath(ref), ref, signal)
       await this.readThreadControl(ref, signal)
       return result
     }
@@ -571,15 +565,7 @@ export class ApiV2Adapter implements WorkspaceAdapter {
     const permitted = environments.some(
       (env) => env.target === ref.target && env.manageable && env.connection === 'online',
     )
-    return {
-      attached: result.attached,
-      pendingUncertain: result.pendingUncertain,
-      needsAttention: result.needsAttention,
-      permitted,
-      messagePermitted: permitted,
-      pending: normalizePendingRequests(result.pending),
-      operations,
-    }
+    return { ...result, permitted, messagePermitted: permitted, operations }
   }
   async submitInteraction(
     ref: SessionRef,
@@ -681,15 +667,8 @@ export class ApiV2Adapter implements WorkspaceAdapter {
     await this.readPendingIndex(scope, signal)
     return result
   }
-  async readPendingIndex(scope: EnvironmentScope, signal: AbortSignal, onBusy?: () => void) {
-    const response = await getWorkspace<Schema<'PendingIndex'>>(
-      targetPath(scope.target) + '/pending',
-      signal,
-      onBusy,
-    )
-    if (response.targetId !== scope.target || response.epoch !== scope.epoch)
-      throw new ApiError('会话连接已变化。', 409)
-    return { ...scope, revision: response.revision, complete: response.complete, items: response.items }
+  readPendingIndex(scope: EnvironmentScope, signal: AbortSignal, onBusy?: () => void) {
+    return readPendingIndex(targetPath(scope.target), scope, signal, onBusy)
   }
   subscribe(identity: IdentityContext, listener: (event: WorkspaceEvent) => void) {
     return subscribeEvents(

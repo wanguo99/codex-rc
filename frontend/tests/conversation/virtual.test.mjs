@@ -88,11 +88,21 @@ test('W12-254/255 · observer callbacks already queued for a previous scroll roo
 
 test('W12-124/125/126 · a stale timeline resize after root replacement or unmount cannot pin the old view', async (t) => {
   const { openReader } = await import('./reader.mjs')
+  const originalCancel = Object.getOwnPropertyDescriptor(globalThis, 'cancelAnimationFrame')
   const { reader, unmount, drain } = openReader(t)
   const callbacks = []
+  const frames = new Map()
+  let id = 0
+  function paint() {
+    for (const [key, run] of [...frames]) if (frames.delete(key)) run()
+  }
   const viewport = () => ({ scrollTop: 4, scrollHeight: 1000, clientWidth: 300, clientHeight: 100 })
   for (const [name, value] of Object.entries({
-    requestAnimationFrame: () => 1,
+    requestAnimationFrame(run) {
+      frames.set(++id, run)
+      return id
+    },
+    cancelAnimationFrame: (key) => frames.delete(key),
     ResizeObserver: class {
       constructor(fn) {
         callbacks.push(fn)
@@ -101,7 +111,8 @@ test('W12-124/125/126 · a stale timeline resize after root replacement or unmou
       disconnect() {}
     },
   })) {
-    const before = Object.getOwnPropertyDescriptor(globalThis, name)
+    const before =
+      name === 'cancelAnimationFrame' ? originalCancel : Object.getOwnPropertyDescriptor(globalThis, name)
     Object.defineProperty(globalThis, name, { configurable: true, value })
     t.after(() => (before ? Object.defineProperty(globalThis, name, before) : delete globalThis[name]))
   }
@@ -109,16 +120,27 @@ test('W12-124/125/126 · a stale timeline resize after root replacement or unmou
   reader.content.value = {}
   reader.chat.value = old
   await drain()
+  callbacks[0]()
+  assert.equal(frames.size, 1)
   const current = viewport()
   reader.chat.value = current
   await drain()
+  assert.equal(frames.size, 0)
   callbacks[0]()
+  paint()
   assert.equal(old.scrollTop, 4)
   callbacks[1]()
+  callbacks[1]()
+  assert.equal(frames.size, 1)
+  assert.equal(current.scrollTop, 4)
+  paint()
   assert.equal(current.scrollTop, 1000)
   current.scrollTop = 7
-  unmount()
   callbacks[1]()
+  unmount()
+  assert.equal(frames.size, 0)
+  callbacks[1]()
+  paint()
   assert.equal(current.scrollTop, 7)
 })
 

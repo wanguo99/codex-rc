@@ -1,0 +1,385 @@
+// Multiple authorized targets can expose the same native thread and request keys.
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { fileURLToPath } from 'node:url'
+import { effectScope, nextTick, ref } from 'vue'
+import { createServer } from 'vite'
+
+const vite = await createServer({
+  root: fileURLToPath(new URL('../', import.meta.url)),
+  configFile: false,
+  server: { middlewareMode: true, watch: null, ws: false },
+  appType: 'custom',
+  logLevel: 'silent',
+})
+test.after(() => vite.close())
+const { useSessionInteractions } = await vite.ssrLoadModule(
+  '/src/features/interactions/useSessionInteractions.ts',
+)
+const { ApiV2Adapter } = await vite.ssrLoadModule('/src/adapters/apiV2.ts')
+const { bindSessionDevice } = await vite.ssrLoadModule('/src/api.ts')
+const { readInteractionRequests } = await vite.ssrLoadModule('/src/adapters/v2/interactions.ts')
+
+const east = { target: 'east', epoch: 'a', threadId: 'same' }
+const west = { target: 'west', epoch: 'b', threadId: 'same' }
+const index = (scope, keys = ['one', 'two']) => ({
+  target: scope.target,
+  epoch: scope.epoch,
+  complete: true,
+  revision: 1,
+  items: keys.length
+    ? [{ threadId: scope.threadId, pendingKeys: keys, pendingCount: keys.length, title: scope.target }]
+    : [],
+})
+const snapshot = (keys = ['one', 'two']) => ({
+  attached: true,
+  permitted: true,
+  messagePermitted: true,
+  pendingUncertain: false,
+  operations: [],
+  needsAttention: true,
+  pending: keys.map((key) => ({
+    key,
+    method: 'agentMessage/asyncQuestion',
+    contextVersion: 'b'.repeat(64),
+    blocking: false,
+    questions: [{ id: 'q', question: '输入' }],
+    options: [],
+  })),
+})
+function setup(t, overrides = {}) {
+  const scope = effectScope()
+  const calls = []
+  const selected = ref(east)
+  const appearance = ref({ autoInteractionPopup: false })
+  const versions = ref({ east: { epoch: east.epoch, revision: 1 }, west: { epoch: west.epoch, revision: 1 } })
+  const pending = ref([index(east), index(west)])
+  const visibleRows = ref([east])
+  const store = scope.run(() =>
+    useSessionInteractions({
+      pending,
+      visibleRows,
+      selected,
+      versions,
+      appearance,
+      archived: ref(false),
+      canNotify: () => true,
+      environments: ref([east, west].map((scope) => ({ ...scope, connection: 'online', manageable: true }))),
+      environmentLoaded: ref(true),
+      label: (target) => target,
+      commands: {
+        inspectInteractions: async () => false,
+        respond: async () => assert.fail('unexpected write'),
+      },
+      readPendingIndex: async (scope) => index(scope),
+      readInteractions: async () => snapshot(),
+      identityCurrent: (signal) => !signal?.aborted,
+      isActive: () => true,
+      writeReady: () => true,
+      openSession: (item) => calls.push(item.target),
+      schedule: () => calls.push('refresh'),
+      expire: () => assert.fail('unexpected expiry'),
+      denyTarget: () => assert.fail('unexpected denial'),
+      ...overrides,
+    }),
+  )
+  const read = (target) => store.readInteraction(target, new AbortController().signal, () => true)
+  t.after(() => {
+    store.cancelPendingReads()
+    scope.stop()
+  })
+  return { store, read, pending, selected, appearance, visibleRows, versions, calls }
+}
+
+test('W18-660–665 badge eligibility follows a complete current index independent of unread state', async (t) => {
+  const { store, pending, versions, visibleRows, selected } = setup(t)
+  const row = { ...east, thread: { needsAttention: false, pendingKeys: [] }, unread: true }
+  assert.equal(store.rowAttention(row), true)
+  row.unread = false
+  assert.equal(store.rowAttention(row), true)
+  assert.equal(store.rowAttention({ ...row, muted: true }), false)
+  assert.deepEqual(
+    store.pendingOutsideList.value.map((r) => r.target),
+    ['west'],
+  )
+  visibleRows.value = []
+  assert.deepEqual(
+    store.pendingOutsideList.value.map((r) => r.target),
+    ['east', 'west'],
+  )
+  selected.value = west
+  assert.equal(store.selectedPending.value.target, 'west')
+  assert.equal(store.rowAttention(row), true)
+  pending.value = [index(west), index(east, [])]
+  const stale = { ...row, thread: { needsAttention: true, pendingKeys: ['one'] } }
+  assert.equal(store.rowAttention(stale), false)
+  assert.equal(store.rowAttention({ ...stale, thread: { ...stale.thread, pendingUncertain: true } }), true)
+  assert.equal(store.rowAttention({ ...stale, thread: { needsAttention: true } }), true)
+  assert.equal(store.rowAttention({ ...row, ...west }), true)
+  versions.value.east.revision++
+  assert.equal(store.rowAttention(stale), true)
+  pending.value[1].revision++
+  pending.value[1].complete = false
+  assert.equal(store.rowAttention(stale), true)
+  assert.equal(store.interactionStatus(east), 'waiting')
+  assert.equal(store.interactionStatus(west), 'ready')
+})
+
+test('W18-680–691 hiding or opening never settles requests; only complete keys retire each target draft', async (t) => {
+  const { store, pending, selected, read, calls, appearance } = setup(t)
+  const a = await read(east)
+  const b = await read(west)
+  a.drafts.get('one').values.q = 'first'
+  b.drafts.get('one').values.q = 'second'
+  store.closeInlineInteraction('one')
+  assert.deepEqual(store.activeInteraction.value.hiddenKeys, ['one'])
+  store.closeInlineInteraction()
+  assert.equal(store.activeInteraction.value, undefined)
+  assert.deepEqual(calls, ['refresh'])
+  assert.equal(store.visiblePending.value.length, 2)
+  store.chooseInteraction(store.selectedPending.value)
+  assert.deepEqual(calls, ['refresh', 'east'])
+  assert.deepEqual(store.activeInteraction.value.hiddenKeys, [])
+  const opened = []
+  store.interactionDock.value = {
+    open: (source) => opened.push(source),
+    isDelivering: () => false,
+    clear: () => {},
+  }
+  appearance.value.autoInteractionPopup = true
+  store.chooseInteraction(store.selectedPending.value)
+  assert.deepEqual(
+    opened.map((s) => s.scope),
+    [east],
+  )
+  assert.equal(store.activeInteraction.value, undefined)
+  assert.equal((await read(east)).drafts.get('one').values.q, 'first')
+  appearance.value.autoInteractionPopup = false
+  await nextTick()
+  store.closeInlineInteraction('one')
+  pending.value = [{ ...index(east), complete: false }, index(west)]
+  await nextTick()
+  await assert.rejects(read(east), /已变化/)
+  assert.equal(store.visiblePending.value.length, 2)
+  pending.value = [index(east), index(west)]
+  await nextTick()
+  assert.equal((await read(east)).drafts.get('one').values.q, 'first')
+  pending.value = [index(east, ['two']), index(west)]
+  await nextTick()
+  assert.deepEqual(store.activeInteraction.value.hiddenKeys, [])
+  pending.value = [index(east), index(west)]
+  await nextTick()
+  assert.equal((await read(east)).drafts.get('one').values.q, undefined)
+  selected.value = west
+  assert.equal((await read(west)).drafts.get('one').values.q, 'second')
+  store.clearInteractionPresentation()
+  assert.equal(store.hasAnswerDraft(), false)
+  assert.equal(store.visiblePending.value.length, 2)
+})
+
+test('W18-777/783/786/825 a revoked target invalidates shared detail waits without consuming a late response', async (t) => {
+  const hooks = []
+  const checked = []
+  const { store, read } = setup(t, {
+    readInteractions: (scope, signal) => new Promise((resolve) => hooks.push({ scope, signal, resolve })),
+    commands: {
+      inspectInteractions: async (scope) => {
+        checked.push(scope.target)
+        return false
+      },
+    },
+  })
+  const first = read(east),
+    second = read(east),
+    other = read(west)
+  assert.equal(hooks.length, 2)
+  store.denyPendingTarget('east')
+  assert.ok(hooks[0].signal.aborted)
+  assert.equal(hooks[1].signal.aborted, false)
+  for (const hook of hooks) hook.resolve(snapshot())
+  await Promise.all([assert.rejects(first, /已变化/), assert.rejects(second, /已变化/)])
+  assert.equal((await other).complete, true)
+  assert.deepEqual(checked, ['west'])
+  assert.equal(store.interactionStatus(east), 'gone')
+  assert.deepEqual(
+    store.visiblePending.value.map((x) => x.target),
+    ['west'],
+  )
+})
+
+test('W18-827/830/831 an epoch replacement clears only the retired target; reconnect waits for a complete index', async (t) => {
+  const { store, read, pending, versions } = setup(t)
+  for (const item of [east, west]) (await read(item)).drafts.get('one').values.q = item.target
+  const previous = versions.value
+  versions.value = { east: { epoch: 'next', revision: 1 }, west: previous.west }
+  store.applyPendingVersions(versions.value, previous)
+  await nextTick()
+  assert.equal(store.interactionStatus(east), 'gone')
+  assert.equal((await read(west)).drafts.get('one').values.q, 'west')
+  const next = { ...east, epoch: 'next' }
+  pending.value = [index(next), index(west)]
+  await nextTick()
+  assert.equal((await read(next)).drafts.get('one').values.q, undefined)
+  store.disconnectPending(true)
+  assert.ok(pending.value.every((x) => !x.complete))
+  assert.equal(store.interactionStatus(west), 'waiting')
+  assert.equal(store.visiblePending.value.length, 2)
+  await assert.rejects(read(west), /已变化/)
+  store.clearInteractionPresentation()
+  assert.equal(store.hasAnswerDraft(), false)
+})
+
+function http(t, reply) {
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'window')
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: { setTimeout } })
+  bindSessionDevice('browser')
+  t.after(() => {
+    bindSessionDevice(null)
+    if (previous) Object.defineProperty(globalThis, 'window', previous)
+    else delete globalThis.window
+  })
+  const calls = []
+  t.mock.method(globalThis, 'fetch', async (path, options) => {
+    calls.push([path, options.method])
+    return reply(path)
+  })
+  return calls
+}
+function wire(scope) {
+  const result = index(scope, ['shared'])
+  const { threadId, title, pendingCount, pendingKeys } = result.items[0]
+  return {
+    targetId: result.target,
+    epoch: result.epoch,
+    revision: 2,
+    complete: true,
+    items: [
+      {
+        threadId,
+        title,
+        pendingCount,
+        pendingKeys,
+        attached: true,
+        pendingUncertain: false,
+        blockingAttention: null,
+      },
+    ],
+  }
+}
+
+test('W18-792–795 pending-only GETs run across targets, sharing one in-flight result per revision', async (t) => {
+  const { promise, resolve } = Promise.withResolvers()
+  const calls = http(t, async (path) => {
+    if (path.includes('west')) await promise
+    return Response.json(wire(path.includes('east') ? east : west))
+  })
+  const adapter = new ApiV2Adapter()
+  const { store, pending } = setup(t, {
+    readPendingIndex: adapter.readPendingIndex.bind(adapter),
+    readInteractions: async () => assert.fail('pending index must not read detail'),
+  })
+  const read = (target) => store.readIndex(target, new AbortController().signal)
+  const first = read(east)
+  const other = read(west)
+  const also = read(east)
+  try {
+    const [a, b] = await Promise.all([first, also])
+    assert.deepEqual(calls, [
+      ['/api/v2/targets/east/pending', 'GET'],
+      ['/api/v2/targets/west/pending', 'GET'],
+    ])
+    assert.equal(a.error, null)
+    assert.equal(a.sequence, b.sequence)
+    assert.equal(a.index, b.index)
+    store.publishIndex(a)
+    assert.equal(pending.value.find(({ target }) => target === east.target).revision, 2)
+    assert.equal(pending.value.find(({ target }) => target === west.target).revision, 1)
+  } finally {
+    resolve()
+  }
+  store.publishIndex(await other)
+  assert.deepEqual(
+    pending.value.map(({ target, revision, items }) => [target, revision, items[0].pendingKeys]),
+    [
+      ['east', 2, ['shared']],
+      ['west', 2, ['shared']],
+    ],
+  )
+  assert.equal(calls.length, 2)
+})
+
+test('W18-795 rejects mismatched or invalid pending data and placeholder success without clearing a known key', async (t) => {
+  let data = wire(east)
+  let headers
+  const calls = http(t, () => Response.json(data, { headers }))
+  const adapter = new ApiV2Adapter()
+  const { store, pending } = setup(t, { readPendingIndex: adapter.readPendingIndex.bind(adapter) })
+  const read = () => store.readIndex(east, new AbortController().signal)
+  for (const bad of [
+    { epoch: west.epoch },
+    { targetId: west.target },
+    { revision: -1 },
+    { complete: 1 },
+    { items: null },
+    { items: [null] },
+    { items: [{ ...wire(east).items[0], pendingKeys: ['a', 'a'] }] },
+    { items: [wire(east).items[0], wire(east).items[0]] },
+  ]) {
+    data = { ...wire(east), ...bad }
+    const result = await read()
+    assert.equal(result.index, null)
+    assert.match(result.error.message, /变化|不兼容/)
+    store.publishIndex(result)
+    const row = pending.value.find(({ target }) => target === east.target)
+    assert.deepEqual(row.items[0].pendingKeys, ['one', 'two'])
+    assert.equal(row.complete, false)
+  }
+  headers = { 'X-RC-Stub': 'true' }
+  data = wire(east)
+  const failed = await read()
+  assert.equal(failed.index, null)
+  assert.equal(failed.error.stub, true)
+  headers = undefined
+  Object.assign(data.items[0], { pendingKeys: [], pendingUncertain: true, attached: false })
+  assert.deepEqual((await read()).index.items, data.items)
+  assert.ok(calls.every(([path, method]) => path === '/api/v2/targets/east/pending' && method === 'GET'))
+})
+
+test('W18-001/002 interaction view rejects a mismatched scope, missing flags, duplicate keys and stub headers', async (t) => {
+  const request = { ...snapshot().pending[0], title: '输入', submitted: false }
+  const valid = {
+    targetId: east.target,
+    threadId: east.threadId,
+    epoch: east.epoch,
+    attached: true,
+    pendingUncertain: false,
+    needsAttention: true,
+    pending: [request],
+  }
+  let value = valid
+  let headers
+  const calls = http(t, () => Response.json(value, { headers }))
+  const read = () => readInteractionRequests('/targets/east/threads/same', east, new AbortController().signal)
+  assert.deepEqual((await read()).pending, [request])
+  for (const bad of [
+    { epoch: west.epoch },
+    { threadId: 'other' },
+    { targetId: west.target },
+    { attached: 1 },
+    { pendingUncertain: undefined },
+    { needsAttention: null },
+    { pending: [request, request] },
+    { pending: [{ ...request, submitted: undefined }] },
+  ]) {
+    value = { ...valid, ...bad }
+    await assert.rejects(read(), /变化|不兼容|重复/)
+  }
+  value = valid
+  headers = { 'X-RC-Stub': 'true' }
+  await assert.rejects(read(), (error) => error.stub === true)
+  assert.ok(
+    calls.every(
+      ([path, method]) => path === '/api/v2/targets/east/threads/same/interactions' && method === 'GET',
+    ),
+  )
+})

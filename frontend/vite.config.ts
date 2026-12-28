@@ -1,7 +1,9 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { defineConfig, transformWithEsbuild, type Plugin } from 'vite'
 import vue from '@vitejs/plugin-vue'
+import * as sfc from 'vue/compiler-sfc'
 
 // Keep the build graph out of the server package. In particular, don't expose
 // Rollup's module paths or source identifiers as an HTTP asset.
@@ -260,11 +262,36 @@ function mathFonts(): Plugin {
   }
 }
 
+// For panels and forms the Vue static vnode cache costs more code than
+// rendering the fixed labels inline. Keep the default compiler settings for
+// the transcript, session rows, editor, interactions, terminal and new features.
+const sourceRoot = fileURLToPath(new URL('./src/', import.meta.url))
+function inlineLabels(filename: string) {
+  const view = relative(sourceRoot, filename).replaceAll('\\', '/')
+  return (
+    /^(?:app|features\/(?:account|administration|connections|directories|lifecycle|models|navigation|operations|planTools|settings|tasks|tutorial|usage))\//.test(
+      view,
+    ) ||
+    /^(?:HistorySearchPanel|MessageSearchPanel|ThreadDetails|workspace\/SessionManagement|features\/composer\/PromptPicker)\.vue$/.test(
+      view,
+    )
+  )
+}
+
 const scopeOwners = new Map<string, string>()
 export default defineConfig({
   plugins: [
     budgetGraph(),
     vue({
+      compiler: {
+        ...sfc,
+        compileScript(component, options) {
+          const template = options.templateOptions?.compilerOptions
+          if (options.isProd && options.inlineTemplate && template && inlineLabels(component.filename))
+            template.hoistStatic = false
+          return sfc.compileScript(component, options)
+        },
+      },
       features: {
         optionsAPI: false,
         // Scoped selectors repeat across CSS rules. Fail the build on any collision.

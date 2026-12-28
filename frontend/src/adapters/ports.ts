@@ -1,5 +1,6 @@
 import type { CommandPort, CommandReadPort, OperationHistoryPort } from '../ports/commands'
 export type { CommandPort, InteractionSnapshot } from '../ports/commands'
+import type { PendingIndexPort } from '../ports/interactions'
 import type { ContentField } from '../domain/session'
 import type { EnvironmentPort } from '../ports/environment'
 import type { CatalogQuery, CatalogPage } from '../domain/environment'
@@ -35,21 +36,7 @@ import type {
   LifecycleSubject,
 } from '../domain/lifecycle'
 
-export type PendingSummary = {
-  threadId: string
-  title: string
-  pendingKeys: string[]
-  pendingCount: number
-  pendingUncertain: boolean
-  attached: boolean
-  blockingAttention: boolean | null
-}
-export type PendingIndexSnapshot = EnvironmentScope & {
-  revision: number
-  complete: boolean
-  items: PendingSummary[]
-}
-
+export type { PendingIndexSnapshot, PendingSummary } from '../ports/interactions'
 export interface LifecyclePort {
   readCreationModels(scope: EnvironmentScope, signal: AbortSignal): Promise<ModelCatalog>
   readonly lifecycleBatchLimit: number
@@ -82,7 +69,7 @@ export type TranscriptQuery = {
 }
 
 export interface WorkspaceReadPort
-  extends EnvironmentPort, RealtimePort, CommandReadPort, OperationHistoryPort {
+  extends EnvironmentPort, RealtimePort, PendingIndexPort, CommandReadPort, OperationHistoryPort {
   scanCatalog(scope: EnvironmentScope): Promise<void>
   readActiveCatalog(target: string, signal: AbortSignal): Promise<CatalogPage>
   readTargetCatalog(target: string, query: CatalogQuery, signal: AbortSignal): Promise<CatalogPage>
@@ -122,11 +109,6 @@ export interface WorkspaceReadPort
   readModels(ref: SessionRef, signal: AbortSignal): Promise<ModelCatalog>
   readProfiles(ref: SessionRef, signal: AbortSignal): Promise<PermissionCatalog>
   readLimits(scope: EnvironmentScope, signal: AbortSignal): Promise<Limits>
-  readPendingIndex(
-    scope: EnvironmentScope,
-    signal: AbortSignal,
-    onBusy?: () => void,
-  ): Promise<PendingIndexSnapshot>
 }
 
 export type WorkspaceAdapter = WorkspaceReadPort &

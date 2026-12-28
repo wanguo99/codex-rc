@@ -50,7 +50,7 @@ if [[ $1 == test ]]; then
   npm --prefix frontend audit --omit=dev
   # quality:performance runs the auth baseline with three samples per scenario.
   for task in format:check quality:architecture test:matrix test:build-dependencies \
-    test:domain test:session-list test:auth-coordinator test:auth-inventory test:assets \
+    test:domain test:session-list test:interactions test:auth-coordinator test:auth-inventory test:assets \
     test:fixture-assets build quality:budget quality:performance test:timeline \
     test:interaction-performance test:interaction-latency test:accessibility; do
     npm --prefix frontend run "$task" || { echo "::error file=frontend/package.json::Failed npm task: $task"; exit 1; }

@@ -1,5 +1,5 @@
-import type { SessionRef } from './domain/scope'
-import type { Pending, Question } from './domain/session'
+import type { SessionRef } from './scope'
+import type { Pending, Question } from './session'
 
 export type RequestScopeStatus = 'ready' | 'waiting' | 'done' | 'gone'
 

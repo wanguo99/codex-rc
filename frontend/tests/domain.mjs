@@ -25,7 +25,7 @@ import {
   summarizeDeviceConnections,
 } from '../src/domain/environment.ts'
 import { operationBlocked, confirmedCreation } from '../src/domain/operation.ts'
-import { reuseInteractionSnapshot, sameRequestKeys } from '../src/interactionWindows.ts'
+import { reuseInteractionSnapshot, sameRequestKeys } from '../src/domain/interactionWindows.ts'
 import { useSessionFilters } from '../src/features/catalog/sessionFilters.ts'
 import { applyScopedManualOrder, moveManualRow } from '../src/domain/manualOrder.ts'
 import { quotaPercentSummary, quotaResetSummary, quotaTimestamp } from '../src/domain/usage.ts'

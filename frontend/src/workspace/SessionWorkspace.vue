@@ -99,7 +99,6 @@ import {
   resultTarget,
   useSessionCatalog,
   rowKey,
-  type SessionRowRef as Row,
 } from '../features/catalog'
 import {
   loadBatchPanel,
@@ -109,7 +108,7 @@ import {
   loadLifecycleDialog,
 } from '../features/lifecycle'
 import { matchesSession } from '../appearance'
-import { useSessionInteractions } from './sessionInteractionStore'
+import { useSessionInteractions } from '../features/interactions'
 import { catalogFailure, messageTimeRetryDelay, workspaceReadReason } from './readFailure'
 
 const ThreadDetails = defineAsyncComponent(() => import('../ThreadDetails.vue'))
@@ -1166,29 +1165,6 @@ const { drag, reorderable, move, startDrag, moveDrag, endDrag } = useSessionReor
   showToast,
   resetOn: [filter, targetFilter, query, batchMode, sort],
 })
-// A verified pending index can arrive before the next catalogue page.
-// Only project badges here. Keep command eligibility on the native snapshot.
-const badgeIndex = computed(() => {
-  const index = new Map<string, Set<string>>()
-  if (!archived.value)
-    for (const item of pending.value) {
-      const version = versions.value?.[item.target]
-      if (item.complete && version?.epoch === item.epoch && item.revision >= version.revision)
-        index.set(scopeKey(item), new Set(item.items.map((row) => row.threadId)))
-    }
-  return index
-})
-function rowAttention(row: Row) {
-  if (row.muted) return false
-  // An unkeyed warning cannot be matched to a resolved request.
-  const { needsAttention, pendingKeys, pendingUncertain } = row.thread
-  if (needsAttention && (pendingUncertain || !pendingKeys?.length)) return true
-  return badgeIndex.value.get(scopeKey(row))?.has(row.threadId) ?? row.thread.needsAttention
-}
-function openRowInteraction(row: Row, event: MouseEvent) {
-  const item = visiblePending.value.find((item) => rowKey(item) === rowKey(row))
-  if (item) chooseInteraction(item, event)
-}
 const { scanScopes, scanDisabled, scanning, scanResult, scan } = useCatalogScan({
   catalog,
   selectedEnvironment,
@@ -1265,9 +1241,6 @@ watch(
   },
   { flush: 'sync' },
 )
-const selectedPending = computed(() =>
-  visiblePending.value.find((row) => selected.value && rowKey(row) === rowKey(selected.value)),
-)
 const quotaRecovery = computed(() => commands.control.value?.quotaRecovery)
 const statusThread = computed(() => commands.control.value?.thread ?? current.value?.thread)
 // Both visible status indicators follow the same authorized catalog row.
@@ -1291,6 +1264,9 @@ function pullUsage() {
 }
 watch([selected, archived], pullUsage)
 const {
+  rowAttention,
+  openRowInteraction,
+  selectedPending,
   hasAnswerDraft,
   visiblePending,
   pendingNotice,

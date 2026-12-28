@@ -184,7 +184,6 @@ export function useTranscriptReader(
     clearTimeout(hideTimer)
     hideTimer = window.setTimeout(() => (jumpsIdle.value = true), 2000)
   }
-  let frame = 0
   let replyStart: Element | undefined
 
   // Probe just inside the 8px inset used when jumping to a reply.
@@ -202,19 +201,15 @@ export function useTranscriptReader(
   }
   const scrollRange = (view: HTMLElement) => view.scrollHeight - view.clientHeight
   const distanceToTail = (view: HTMLElement) => scrollRange(view) - view.scrollTop
-  function updateJumps() {
-    if (frame) return
-    frame = requestAnimationFrame(() => {
-      frame = 0
-      const view = chat.value
-      const range = view && replyRange(view)
-      const latest = !!view && !following.value && distanceToTail(view) > 1
-      if ((range && progress.value === undefined) || (latest && !showLatest.value)) revealJumps()
-      progress.value = range ? Math.min(100, Math.max(0, (100 * range.offset) / range.travel)) : undefined
-      if (!range) showTrack.value = false
-      showLatest.value = latest
-    })
-  }
+  const jumps = createFrameScheduler(() => {
+    const view = chat.value
+    const range = view && replyRange(view)
+    const latest = !!view && !following.value && distanceToTail(view) > 1
+    if ((range && progress.value === undefined) || (latest && !showLatest.value)) revealJumps()
+    progress.value = range ? Math.min(100, Math.max(0, (100 * range.offset) / range.travel)) : undefined
+    if (!range) showTrack.value = false
+    showLatest.value = latest
+  })
   function seek(percent: number) {
     const view = chat.value
     if (!view) return
@@ -451,8 +446,7 @@ export function useTranscriptReader(
     manualUntil = 0
     depth = 1
     clearTimeout(hideTimer)
-    cancelAnimationFrame(frame)
-    frame = 0
+    jumps.cancel()
     progress.value = undefined
     showTrack.value = false
     showLatest.value = false
@@ -472,7 +466,7 @@ export function useTranscriptReader(
     previousTop = 0
   }
   function rememberGeometry(viewport: HTMLElement) {
-    updateJumps()
+    jumps.schedule()
     previousTop = viewport.scrollTop
     previousWidth = viewport.clientWidth
     previousRange = scrollRange(viewport)
@@ -513,10 +507,12 @@ export function useTranscriptReader(
           rememberGeometry(viewport)
         }
       })
-      const observer = new ResizeObserver(layout.schedule)
+      let active = true
+      const observer = new ResizeObserver(() => active && layout.schedule())
       observer.observe(viewport)
       observer.observe(messages)
       cleanup(() => {
+        active = false
         observer.disconnect()
         layout.cancel()
       })
