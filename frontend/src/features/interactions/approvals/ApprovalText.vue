@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { APPROVAL_EAGER_TEXT_CHARS } from './domain/interactionWindows'
+import { APPROVAL_EAGER_TEXT_CHARS } from '../../../domain/interactionWindows'
 
 defineProps<{
   text: string

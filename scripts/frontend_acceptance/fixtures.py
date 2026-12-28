@@ -286,6 +286,17 @@ def adapt(tests: Path):
         src = tests.parent / "run/frontend/src"
         if path.name == "decisions-validity.test.mjs" and (src / "adapters/v2/interactions.ts").exists():
             text = text.replace("import('/src/types.ts')", "import('/src/adapters/v2/interactions.ts')")
+        if (src / "features/interactions/approvals/ApprovalSection.vue").exists():
+            for old, new in (
+                ("/src/interactionTone.ts", "/src/features/interactions/approvals/interactionTone.ts"),
+                (
+                    "/src/approvalPresentation.ts",
+                    "/src/features/interactions/approvals/approvalPresentation.ts",
+                ),
+                ("/src/interactionFocus.ts", "/src/features/interactions/interactionFocus.ts"),
+                ("'InteractionOptions.vue'", "'features/interactions/InteractionOptions.vue'"),
+            ):
+                text = text.replace(old, new)
         if (src / "features/interactions/useSessionInteractions.ts").exists():
             for old, new in (
                 ("/src/interactionWindows.ts", "/src/domain/interactionWindows.ts"),

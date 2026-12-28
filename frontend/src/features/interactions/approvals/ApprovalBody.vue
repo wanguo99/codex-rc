@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import ApprovalText from './ApprovalText.vue'
-import { APPROVAL_EAGER_TEXT_CHARS } from './domain/interactionWindows'
-import type { Pending } from './domain/session'
+import { APPROVAL_EAGER_TEXT_CHARS } from '../../../domain/interactionWindows'
+import type { Pending } from '../../../domain/session'
 
 const props = defineProps<{ request: Pending }>()
 // This component is mounted only when an approval detail is explicitly opened.

@@ -1,9 +1,12 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
-import { focusPendingAction } from './interactionFocus'
-import { interactionTone } from './interactionTone'
-import { approvalSummary, isApprovalRequest } from './approvalPresentation'
-import { interactionIssue, questionSummary } from './domain/interactionWindows'
+import {
+  focusPendingAction,
+  interactionTone,
+  isApprovalRequest,
+  QuickApproval,
+} from './features/interactions'
+import { questionSummary } from './domain/interactionWindows'
 import InteractionCloseButton from './InteractionCloseButton.vue'
 import type { Pending, Answer } from './types'
 
@@ -32,20 +35,10 @@ const expanded = ref(false)
 const detailsRequested = ref(false)
 const contentId = useId()
 const approval = computed(() => (isApprovalRequest(props.quickRequest) ? props.quickRequest : null))
-const rejection = computed(() =>
-  approval.value?.options.includes('decline')
-    ? 'decline'
-    : approval.value?.options.includes('cancel')
-      ? 'cancel'
-      : '',
-)
-const hasAccept = computed(() => !!approval.value?.options.includes('accept'))
-const canQuickAccept = computed(() => hasAccept.value && !approval.value?.contextIncomplete)
 const tone = computed(() => interactionTone(props.quickRequest))
 const toneLabel = computed(() =>
   tone.value === 'danger' ? '高风险' : tone.value === 'permission' ? '权限' : '',
 )
-const approvalPreview = computed(() => approvalSummary(approval.value ?? undefined))
 const questionPreview = computed(() => questionSummary(props.quickRequest))
 const questionAction = computed(() => {
   const questions = props.quickRequest?.questions
@@ -58,20 +51,6 @@ const panelMode = computed(() => {
   return questionAction.value === '输入' ? 'answer' : null
 })
 watch(panelMode, (mode) => emit('panelMode', mode))
-const quickDisabled = computed(
-  () =>
-    !!props.quickAnswerDisabled ||
-    !props.quickRequest ||
-    !!interactionIssue(props.quickRequest) ||
-    !!props.quickRequest.submitted ||
-    !!props.quickRequest.responseDisabled,
-)
-function quickAnswer(choice: string) {
-  const r = approval.value
-  if (!r || quickDisabled.value || !r.options.includes(choice)) return
-  if (choice === 'accept' ? !canQuickAccept.value : choice !== rejection.value) return
-  emit('quickAnswer', r.key, { choice })
-}
 function dismiss() {
   if (props.quickRequest && !props.quickAnswerDisabled)
     emit('quickAnswer', props.quickRequest.key, { dismiss: true })
@@ -244,37 +223,13 @@ defineExpose({ element, focusPreview })
       <p v-if="dock && !expanded && statusText" class="interaction-submit-status muted small" role="status">
         {{ statusText }}
       </p>
-      <div v-if="dock && !expanded && approval" class="interaction-banner-actions">
-        <p v-if="approvalPreview" class="interaction-banner-context">{{ approvalPreview }}</p>
-        <div class="interaction-banner-buttons">
-          <button type="button" class="outline" @click="expandDetails">查看详情</button>
-          <button
-            v-if="rejection"
-            type="button"
-            class="outline"
-            :disabled="quickDisabled"
-            @click="quickAnswer(rejection)"
-          >
-            {{
-              approval.approvalKind === 'mcpTool'
-                ? '取消调用'
-                : rejection === 'cancel'
-                  ? '拒绝并中断'
-                  : '拒绝'
-            }}
-          </button>
-          <button
-            v-if="hasAccept"
-            type="button"
-            class="primary"
-            :disabled="quickDisabled || !canQuickAccept"
-            @keydown.enter="($event.repeat || $event.isComposing) && $event.preventDefault()"
-            @click="quickAnswer('accept')"
-          >
-            同意本次
-          </button>
-        </div>
-      </div>
+      <QuickApproval
+        v-if="dock && !expanded && approval"
+        :request="approval"
+        :disabled="quickAnswerDisabled"
+        @details="expandDetails"
+        @quick-answer="(key, answer) => emit('quickAnswer', key, answer)"
+      />
       <header v-if="dock && expanded" class="dialog-header">
         <div>
           <h2>

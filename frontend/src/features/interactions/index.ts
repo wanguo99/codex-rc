@@ -1,1 +1,7 @@
 export { useSessionInteractions, type PendingRow } from './useSessionInteractions'
+export { default as ApprovalSection } from './approvals/ApprovalSection.vue'
+export { default as QuickApproval } from './approvals/QuickApproval.vue'
+export { default as InteractionOptions } from './InteractionOptions.vue'
+export { isApprovalRequest } from './approvals/approvalPresentation'
+export { interactionTone } from './approvals/interactionTone'
+export { focusPendingAction, revealInteractionOption } from './interactionFocus'

@@ -1,4 +1,4 @@
-import { viewportBounds } from './shared/browser/viewport'
+import { viewportBounds } from '../../shared/browser/viewport'
 
 // Keep the decision inside its own scrolling area. Scrolling the page can
 // move the composer or the transcript behind the interaction.

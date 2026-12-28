@@ -1,4 +1,4 @@
-import type { Pending } from './types'
+import type { Pending } from '../../../domain/session'
 
 export type InteractionTone = 'ordinary' | 'permission' | 'danger'
 

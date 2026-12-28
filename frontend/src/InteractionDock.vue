@@ -11,7 +11,7 @@ import {
   markRaw,
 } from 'vue'
 import InteractionPanel from './InteractionPanel.vue'
-import { revealInteractionOption } from './interactionFocus'
+import { revealInteractionOption } from './features/interactions'
 import PendingCard from './PendingCard.vue'
 import { ApiError } from './api'
 import { interactionKey, sessionKey, type SessionRef } from './domain/scope'

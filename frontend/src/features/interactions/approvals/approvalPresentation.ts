@@ -1,4 +1,4 @@
-import type { Pending } from './domain/session'
+import type { Pending } from '../../../domain/session'
 
 export function isApprovalRequest(request?: Pending): request is Pending {
   return (
@@ -50,4 +50,11 @@ export function approvalSummary(request?: Pending): string {
   return truncated || chars.length > 110 || request.diff
     ? chars.slice(0, 110).join('') + '… · 查看详情'
     : chars.join('')
+}
+
+export const negative = (value: string) => value === 'decline' || value === 'cancel'
+
+// Never carry an affirmative selection into an incomplete approval.
+export function offered(request: Pending, value: string) {
+  return request.options.includes(value) && (!request.contextIncomplete || negative(value))
 }

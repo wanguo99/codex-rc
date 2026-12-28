@@ -1,8 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import InteractionOptions from './InteractionOptions.vue'
-import ApprovalBody from './ApprovalBody.vue'
-import { approvalSummary, isApprovalRequest } from './approvalPresentation'
+import { ApprovalSection, InteractionOptions, isApprovalRequest } from './features/interactions'
 import type { Answer, Pending, Question } from './types'
 import { interactionIssue, type PendingDraft } from './domain/interactionWindows'
 const props = defineProps<{
@@ -20,48 +18,9 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ answer: [Answer] }>()
 const collapsed = ref(false)
-function defaultChoice() {
-  if (props.request.approvalKind === 'mcpTool') return ''
-  return !props.draft?.changed && !props.request.contextIncomplete && props.request.options.includes('accept')
-    ? 'accept'
-    : ''
-}
-const savedChoice = props.draft?.choice
-const selectedOption = ref(
-  savedChoice &&
-    props.request.options.includes(savedChoice) &&
-    !(props.request.contextIncomplete && savedChoice === 'accept')
-    ? savedChoice
-    : defaultChoice(),
-)
-watch(
-  selectedOption,
-  (choice) => {
-    if (props.draft) props.draft.choice = choice
-  },
-  { flush: 'sync' },
-)
-watch(
-  () => [props.request.options.join(','), props.request.contextIncomplete],
-  () => {
-    if (
-      !props.request.options.includes(selectedOption.value) ||
-      (props.request.contextIncomplete && selectedOption.value === 'accept')
-    ) {
-      selectedOption.value = defaultChoice()
-    }
-  },
-)
 const values = ref<Record<string, string>>(props.draft?.values ?? Object.create(null))
 const customComposing = ref<Record<string, boolean>>({})
 const candidates = ref<Record<string, string>>(props.draft?.candidates ?? Object.create(null))
-const labels: Record<string, string> = {
-  accept: '允许本次',
-  acceptForSession: '本会话内允许',
-  acceptAlways: '始终允许',
-  decline: '拒绝',
-  cancel: '拒绝并中断',
-}
 const ready = computed(
   () =>
     !interactionIssue(props.request) &&
@@ -76,31 +35,9 @@ const submitLabel = computed(() => {
   return props.deferAnswer ? '排队提交' : '提交答案'
 })
 const approval = computed(() => isApprovalRequest(props.request))
-const preview = computed(() => approvalSummary(props.request))
-const detailsOpen = ref(!!props.openDetails || props.request.approvalKind === 'mcpTool')
 function toggleCollapsed() {
   collapsed.value = !collapsed.value
-  if (collapsed.value) detailsOpen.value = false
 }
-watch(
-  () => props.openDetails,
-  (value) => {
-    if (value) detailsOpen.value = true
-  },
-)
-const negative = (value: string) => ['decline', 'cancel'].includes(value)
-const approvalOptions = computed(() =>
-  props.request.options
-    .filter((value) => !props.request.contextIncomplete || negative(value))
-    .sort((a, b) => Number(negative(b)) - Number(negative(a)))
-    .map((value) => ({
-      value,
-      label:
-        value === 'cancel' && props.request.approvalKind === 'mcpTool'
-          ? '取消调用'
-          : (labels[value] ?? value),
-    })),
-)
 function questionOptions(q: Question) {
   return (q.options ?? []).map((o) => ({ value: o.label, label: o.label, description: o.description }))
 }
@@ -126,9 +63,6 @@ watch(
     }
   },
 )
-function choose(v: string) {
-  if (ready.value && props.request.options.includes(v)) emit('answer', { choice: v })
-}
 function select(q: Question, value: string) {
   if (!ready.value || !q.options?.some((o) => o.label === value)) return
   values.value[q.id] = value
@@ -219,36 +153,13 @@ function submitQuestions() {
       <p v-else-if="request.responseDisabled" class="muted small">
         当前会话暂不接受答案，请先处理阻塞交互或等待恢复。
       </p>
-      <p v-if="request.contextIncomplete" class="error">
-        {{
-          request.contextIssue === 'oversize'
-            ? '审批内容超过完整展示上限，请在原终端核对后处理。'
-            : request.contextIssue === 'unsupported'
-              ? '此类审批暂不支持远程处理，请在原终端核对。'
-              : '尚未取得完整审批上下文，请稍后刷新或在原终端核对。'
-        }}
-      </p>
-      <template v-if="approval">
-        <p v-if="!detailsOpen && preview && !request.contextIncomplete" class="request-preview muted">
-          {{ preview }}
-        </p>
-        <details
-          class="request-approval-details"
-          :open="detailsOpen"
-          @toggle="detailsOpen = ($event.currentTarget as HTMLDetailsElement).open"
-        >
-          <summary :data-title="request.title">{{ detailsOpen ? '收起详情' : '查看详情' }}</summary>
-          <ApprovalBody v-if="detailsOpen" :request="request" />
-        </details>
-      </template>
-      <ApprovalBody v-else :request="request" />
-      <InteractionOptions
-        v-if="request.options.length"
-        v-model:active="selectedOption"
-        :options="approvalOptions"
+      <ApprovalSection
+        :request="request"
+        :draft="draft"
+        :collapsed="collapsed"
+        :open-details="openDetails"
         :disabled="!ready"
-        label="审批选项"
-        @confirm="choose"
+        @answer="emit('answer', $event)"
       />
       <div v-if="questions.length" class="question-list">
         <div v-if="batch" class="question-progress muted small">
