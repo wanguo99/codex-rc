@@ -10,7 +10,7 @@ import type { TerminalSlot } from '../../domain/session'
 import type { ResumeEndpoint } from '../../terminalResume'
 import TerminalPane from './TerminalPane.vue'
 import type { TerminalPort, TerminalHandshake } from '../../ports/terminal'
-import { mergeTerminals } from './terminalStatus'
+import { mergeTerminals } from '../../domain/terminalStatus'
 
 type Scope = SessionRef & {
   label: string

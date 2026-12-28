@@ -446,7 +446,7 @@ export default defineConfig({
           // Status and window management are shared by the menu and the lazy
           // terminal pane. Keep xterm itself outside this small initial chunk.
           if (
-            /\/src\/(?:features\/terminal\/(?:useTerminalWorkspace|terminalStatus)|adapters\/terminal\/socket)\.ts$/.test(
+            /\/src\/(?:features\/terminal\/useTerminalWorkspace|adapters\/terminal\/(?:index|socket|inspect)|application\/queries\/useTerminalReports|domain\/terminalStatus)\.ts$/.test(
               id,
             )
           )

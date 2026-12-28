@@ -10,7 +10,13 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { terminalResumeCommand, type ResumeEndpoint } from '../../terminalResume'
 import type { SessionRef } from '../../domain/scope'
 import type { TerminalSlot } from '../../domain/session'
-import { controlOnlyMessage, readTerminalSlots, terminalLabels, terminalTime } from './terminalStatus'
+import {
+  controlOnlyMessage,
+  readTerminalSlots,
+  terminalLabels,
+  terminalTime,
+} from '../../domain/terminalStatus'
+import { useTerminalInspection } from './useTerminalInspection'
 
 const props = defineProps<{
   scope: SessionRef & { label: string; pending: TerminalHandshake; transport: TerminalPort }
@@ -43,8 +49,6 @@ const title = ref(props.scope.label)
 const directory = ref('')
 const ready = ref(false)
 const inspectable = ref(false)
-const inspecting = ref(false)
-const inspectionError = ref('')
 const selectedSlot = computed(() => props.slots.find((s) => s.slot === props.slotNumber))
 const replacement = computed(() => {
   const slot = selectedSlot.value
@@ -93,6 +97,17 @@ const errors: Record<string, string> = {
   unknown: '终端结束结果待核对，请重新打开查看。',
 }
 let socket: WebSocket | null = null
+const { inspecting, inspectionError, stopInspection, receiveInspection, refreshTerminals } =
+  useTerminalInspection(props, {
+    ready,
+    inspectable,
+    hidden,
+    ending,
+    active: () => socket,
+    fail,
+    disconnect,
+    emit,
+  })
 let observer: ResizeObserver
 let pending = 0
 let animation = 0
@@ -532,49 +547,6 @@ function send(bytes: Uint8Array) {
   }
   note.value = ''
   for (let i = 0; i < bytes.length; i += 32768) ws.send(bytes.slice(i, i + 32768))
-}
-let inspector: AbortController | undefined
-let inspectTimer: number | undefined
-function stopInspection() {
-  clearTimeout(inspectTimer)
-  inspector?.abort()
-  inspector = undefined
-  inspecting.value = false
-}
-function receiveInspection(value: unknown) {
-  stopInspection()
-  const rows = readTerminalSlots(value)
-  if (!rows) {
-    inspectionError.value = '状态未知，已保留上次记录。'
-    return
-  }
-  inspectionError.value = ''
-  emit('inventory', rows)
-  const current = rows.find((s) => s.slot === props.slotNumber)
-  if (current && props.instance) {
-    if (ready.value && (current.instance !== props.instance || current.state === 'ended')) fail('slot')
-    emit('status', terminalLabels[current.state])
-  }
-}
-async function refreshTerminals() {
-  if (hidden.value || props.blocked || inspecting.value || ending.value) return
-  inspecting.value = true
-  inspectionError.value = ''
-  if (ready.value && inspectable.value && socket?.readyState === WebSocket.OPEN) {
-    inspectTimer = window.setTimeout(() => receiveInspection(null), 16000)
-    socket.send(JSON.stringify({ type: 'inspect' }))
-    return
-  }
-  // A displaced or disconnected pane may inspect its slot without opening a PTY.
-  const controller = (inspector = new AbortController())
-  try {
-    const rows = await props.scope.transport.inspect(props.scope, props.device, controller.signal)
-    if (!controller.signal.aborted) receiveInspection(rows)
-  } catch (err) {
-    if (controller.signal.aborted) return
-    if (err instanceof Error && err.message === 'changed') return disconnect()
-    receiveInspection(null)
-  }
 }
 function connect(defaultDirectory = false) {
   if (socket) return

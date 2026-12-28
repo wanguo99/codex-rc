@@ -315,11 +315,11 @@ def adapt(tests: Path):
     if shared:
         content = content.replace("./src/theme.css", "./src/shared/styles/theme.css")
     session_changes = session_modules(source)
-    terminal = (source / "adapters/terminal/socket.ts").exists()
+    terminal = (source / "adapters/terminal/index.ts").exists()
     if terminal:
         setup += """
             if (path === "workspace/SessionWorkspace.vue")
-                props.terminalPort ??= (await import("/src/adapters/terminal/socket.ts")).terminalPort;
+                props.terminalPort ??= (await import("/src/adapters/terminal/index.ts")).terminalPort;
         """
     if (source / "features/directories/useDirectoryTree.ts").is_file():
         setup += """
@@ -676,10 +676,14 @@ def adapt(tests: Path):
         text = composer_modules(tests.parent / "run/frontend/src", text)
         if terminal and path.name == "terminal-status.test.mjs":
             text = (
-                text.replace("/src/workspace/terminalStatus.ts", "/src/features/terminal/terminalStatus.ts")
+                text.replace(
+                    "const { useTerminalReports } = await import('/src/workspace/terminalStatus.ts')",
+                    "const { useTerminalReports } = await import('/src/application/queries/useTerminalReports.ts')",
+                )
+                .replace("/src/workspace/terminalStatus.ts", "/src/domain/terminalStatus.ts")
                 .replace(
                     "const { prepareTerminal } = await import('/src/workspace/terminalSocket.ts')",
-                    "const { prepareTerminal, inspectTerminal } = await import('/src/adapters/terminal/socket.ts')",
+                    "const { prepare: prepareTerminal, inspect: inspectTerminal } = (await import('/src/adapters/terminal/index.ts')).terminalPort",
                 )
                 .replace("useTerminalReports(versions)", "useTerminalReports(versions, inspectTerminal)")
             )

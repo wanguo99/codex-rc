@@ -9,7 +9,8 @@ import {
 import type { TerminalSlot } from '../../domain/session'
 import type { SessionRowRef as Row } from '../catalog'
 import type { TerminalPort, TerminalHandshake } from '../../ports/terminal'
-import { controlOnlyMessage, describeTerminals, useTerminalReports } from './terminalStatus'
+import { controlOnlyMessage, describeTerminals } from '../../domain/terminalStatus'
+import { useTerminalReports } from '../../application/queries/useTerminalReports'
 
 type Options = {
   sshTerminalEnabled: boolean

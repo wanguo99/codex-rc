@@ -3667,3 +3667,18 @@ test('W16-162,178–179,186: an old chooser or batch never uploads into a replac
     scope.stop()
   }
 })
+
+test('W23-017–018,035: retain only confirmed slot metadata and reject stale instance replacement', async () => {
+  const { readTerminalSlots, mergeTerminals } = await vite.ssrLoadModule('/src/domain/terminalStatus.ts')
+  const slot = { slot: 1, instance: 'a'.repeat(32), state: 'active', confirmedAt: 11 }
+  const incoming = [{ ...slot, extension: { unexpected: true } }]
+  const rows = readTerminalSlots(incoming)
+  incoming[0].state = 'idle'
+  assert.deepEqual(rows, [slot])
+  assert.equal(readTerminalSlots([slot, slot]), null)
+  const ended = { ...slot, state: 'ended' }
+  assert.deepEqual(mergeTerminals([ended], [{ ...slot, confirmedAt: 12 }]), [ended])
+  assert.deepEqual(mergeTerminals([ended], [{ ...slot, instance: 'b'.repeat(32) }]), [ended])
+  const replacement = { ...slot, instance: 'b'.repeat(32), confirmedAt: 12 }
+  assert.deepEqual(mergeTerminals([ended], [replacement]), [replacement])
+})
