@@ -1,6 +1,7 @@
 import { computed, ref } from 'vue'
 import { operationStorageKey } from '../../browserStorage'
 import {
+  operationKey,
   operationSettled,
   previousWins,
   sameOperationId,
@@ -10,6 +11,11 @@ import {
 import type { IdentityContext, SessionLink } from '../../domain/scope'
 
 export type WaitingOperation = SessionLink & { id: string; action?: string; epoch?: string; batchId?: string }
+// Each authenticated tab has its own journal. The same operation UUID can
+// occur under another grant. Never join or cancel those lookups by ID alone.
+export const receiptKey = ({ target, epoch, threadId, id }: WaitingOperation) =>
+  JSON.stringify([target, epoch, threadId, operationKey(id)])
+
 type Entry = WaitingOperation & { done?: boolean }
 const LIMIT = 100
 const sameSubject = (a: SessionLink, b: SessionLink) => a.target === b.target && a.threadId === b.threadId
@@ -98,7 +104,8 @@ export function useOperationJournal(identity: IdentityContext, kind: 'command' |
     // After reload it must be verified again before trusting any per-item states.
     if (entry.batchId) {
       entry.done = true
-      const member = (item: Entry) => item.target === entry.target && item.batchId === entry.batchId
+      const member = (item: Entry) =>
+        item.target === entry.target && item.epoch === entry.epoch && item.batchId === entry.batchId
       if (waiting.value.some((item) => member(item) && !item.done)) return
       waiting.value = waiting.value.filter((item) => !member(item))
     } else waiting.value = waiting.value.filter((item) => item !== entry)

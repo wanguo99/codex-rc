@@ -105,8 +105,9 @@ export async function aborted(page, r) {
     })
     app.mount(document.createElement('div'))
     try {
-      await store.checkBatch('b')
-      const receipt = store.batches.value.get('b')
+      const [[key, receipt]] = store.batches.value
+      if (store.batches.value.size !== 1 || receipt.batch.batchId !== 'b') throw Error('Wrong batch')
+      await store.checkBatch(key)
       return [
         reads,
         receipt.checking,

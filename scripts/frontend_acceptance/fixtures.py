@@ -2,6 +2,7 @@
 
 import os
 from pathlib import Path
+import re
 import shutil
 import management_fixtures
 from current_controls import PLAN_CONTROLS
@@ -498,6 +499,26 @@ def adapt(tests: Path):
                     + wheel
                     + ";await p.waitForFunction(()=>window.rcWheelEnd);await tick(p)",
                 )
+        if path.name in {"operation-reconcile.test.mjs", "proof-early-batch.test.mjs"}:
+            # These old single-batch fixtures used the wire ID as a map key.
+            # Resolve the sole matching receipt and keep every original
+            # assertion on its native ID, ordered manifest and authorization.
+            def scoped_key(match):
+                store, method, batch = match.groups()
+                return (
+                    f"{store}.{method}((() => {{const rows = [...{store}.batches.value]"
+                    f".filter(([, r]) => r.batch.batchId === '{batch}');"
+                    "if (rows.length !== 1) throw Error('Expected one original batch');"
+                    "return rows[0][0]})())"
+                )
+
+            text, count = re.subn(
+                r"(historyStore|store)\.(batches\.value\.get|checkBatch)\('(batch|b)'\)",
+                scoped_key,
+                text,
+            )
+            if count != (8 if path.name == "operation-reconcile.test.mjs" else 3):
+                raise ValueError("Review scoped batch lookup")
         if path.name == "review-order-transitions.test.mjs":
             # The slot can be present a frame before order is painted.
             wait = "await slot.waitFor()"

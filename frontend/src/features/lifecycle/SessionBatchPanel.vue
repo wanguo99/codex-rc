@@ -10,7 +10,7 @@ const props = defineProps<{
   deleteThreads: boolean
   temporaryNotice: string
 }>()
-const emit = defineEmits<{ check: [batchId: string] }>()
+const emit = defineEmits<{ check: [key: string] }>()
 const {
   batch,
   batchAction,
@@ -60,7 +60,7 @@ const {
   </div>
   <section
     v-for="receipt in batchPanels"
-    :key="receipt.batchId"
+    :key="receipt.key"
     role="region"
     aria-label="批量操作结果"
     class="reader-batch-results"
@@ -75,7 +75,7 @@ const {
       v-if="receipt.waiting"
       class="outline"
       :disabled="batchBusy || receipt.checking"
-      @click="emit('check', receipt.batchId)"
+      @click="emit('check', receipt.key)"
     >
       核对批次
     </button>

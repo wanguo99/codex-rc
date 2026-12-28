@@ -392,10 +392,11 @@ test('after reconnection only a manual verified read may recover an old batch', 
     }),
   )
   assert.deepEqual(calls, [])
-  await lifecycle.checkBatch(entry.batchId)
+  const [key] = lifecycle.batches.value.keys()
+  await lifecycle.checkBatch(key)
   assert.equal(lifecycle.pendingFor(entry).length, 1)
   allow = true
-  await lifecycle.checkBatch(entry.batchId)
+  await lifecycle.checkBatch(key)
   assert.deepEqual(calls, [
     ['verify', 'new'],
     ['verify', 'new'],
@@ -572,4 +573,199 @@ test('W21-101: HTTP, command and recovery consumers share a single operative rej
     assert.equal(api.definitelyNotSent(reply.beforeDispatch('declined')), true)
     assert.equal(api.definitelyNotSent(reply.unverified('unconfirmed', 409)), false)
   }
+})
+
+// Only tab locators survive reload. Timer execution is explicit so a job that
+// was skipped or cancelled by a namesake in another target cannot pass.
+async function restoredReceipts(t, kind, entries, adapter) {
+  const { useCommandReceipts } = await vite.ssrLoadModule('/src/application/commands/useCommandReceipts.ts')
+  const timers = new Map()
+  const originalClear = globalThis.clearTimeout
+  let saved = JSON.stringify(entries)
+  replaceGlobal(t, 'document', Object.assign(new EventTarget(), { visibilityState: 'visible' }))
+  replaceGlobal(t, 'window', {
+    setTimeout(run, delay) {
+      const id = Symbol()
+      timers.set(id, { run, delay })
+      return id
+    },
+  })
+  replaceGlobal(t, 'clearTimeout', (id) => {
+    if (!timers.delete(id) && typeof id !== 'symbol') originalClear(id)
+  })
+  replaceGlobal(t, 'sessionStorage', {
+    getItem: () => saved,
+    setItem: (_key, value) => {
+      saved = value
+    },
+  })
+  const identity = { workspaceId: 'w', principalId: 'u', deviceId: 'tab', generation: 1 }
+  let store
+  const yes = () => true
+  const ignore = () => {}
+  await renderToString(
+    createSSRApp({
+      setup() {
+        store =
+          kind === 'command'
+            ? useCommandReceipts(
+                adapter,
+                identity,
+                { value: null },
+                { value: null },
+                yes,
+                yes,
+                ignore,
+                ignore,
+              )
+            : useLifecycle(adapter, identity, yes, yes, yes, ignore, ignore)
+        return () => null
+      },
+    }),
+  )
+  return {
+    store,
+    saved: () => JSON.parse(saved),
+    async firstChecks() {
+      for (const [key, { run, delay }] of [...timers]) {
+        if (!timers.delete(key)) continue
+        assert.equal(delay, 1000)
+        await run()
+      }
+      assert.equal(timers.size, 0)
+    },
+  }
+}
+
+for (const kind of ['command', 'lifecycle']) {
+  for (const settle of [false, true]) {
+    test(`W21-081/082/088/089: ${kind} namesakes keep isolated ${settle ? 'cancellation' : 'reads'}`, async (t) => {
+      const id = crypto.randomUUID()
+      const alias = id.toUpperCase().replaceAll('-', '')
+      const entries = ['east', 'west'].map((target, i) => ({
+        target,
+        epoch: 'epoch',
+        threadId: 'same',
+        id: i ? alias : id,
+        action: kind === 'command' ? 'send' : 'archive',
+      }))
+      const reads = []
+      async function read(scope, id) {
+        reads.push([scope.target, scope.threadId, id])
+        return { id, state: 'confirmed' }
+      }
+      const ctx = await restoredReceipts(t, kind, entries, {
+        readCommand: read,
+        readLifecycleOperation: read,
+      })
+      if (settle) ctx.store.reviewKnown(entries[0], { id: alias, state: 'confirmed' })
+      await ctx.firstChecks()
+      assert.deepEqual(
+        reads,
+        entries.slice(settle ? 1 : 0).map((e) => [e.target, e.threadId, e.id]),
+      )
+      assert.deepEqual(ctx.saved(), [])
+    })
+  }
+}
+
+test('W10-163/166 and W21-090/091: restored batches keep separate manifests, manual checks and timers', async (t) => {
+  const batchId = crypto.randomUUID()
+  const entries = [
+    ['east', 'old', 'first'],
+    ['west', 'old', 'first'],
+    ['east', 'old', 'next'],
+    ['east', 'new', 'other'],
+  ].map(([target, epoch, threadId]) => ({
+    target,
+    epoch,
+    threadId,
+    batchId,
+    action: 'archive',
+    id: crypto.randomUUID(),
+  }))
+  const reads = []
+  const ctx = await restoredReceipts(t, 'lifecycle', entries, {
+    async readLifecycleBatch(batch) {
+      reads.push([
+        batch.target,
+        batch.epoch,
+        batch.batchId,
+        batch.items.map((i) => [i.threadId, i.operationId]),
+      ])
+      return batch.items.map(({ threadId, operationId: id }) => ({
+        threadId,
+        id,
+        batchId,
+        state: 'confirmed',
+      }))
+    },
+  })
+  const { store, saved } = ctx
+  const expected = (indexes) => {
+    const { target, epoch } = entries[indexes[0]]
+    return [target, epoch, batchId, indexes.map((i) => [entries[i].threadId, entries[i].id])]
+  }
+  assert.equal(store.batches.value.size, 3)
+  const { useSessionBatch } = await vite.ssrLoadModule('/src/features/lifecycle/useSessionBatch.ts')
+  let view
+  await renderToString(
+    createSSRApp({
+      setup() {
+        view = useSessionBatch({
+          refs: { value: [] },
+          groups: { value: [] },
+          archived: { value: false },
+          lifecycle: store,
+          prefs: {},
+          lifecycleBatchLimit: () => 10,
+          lifecycleScopeAvailable: () => true,
+          resetOn: [],
+          closeQuickActions: () => {},
+        })
+        view.batchMode.value = true
+        view.batchAction.value = 'archive'
+        view.batchOutcome.value = {
+          scope: entries[1],
+          items: [{ batchId, threadId: 'first', title: 'west only' }],
+        }
+        return () => null
+      },
+    }),
+  )
+  const panels = view.batchPanels.value
+  assert.equal(new Set(panels.map((p) => p.key)).size, 3)
+  assert.deepEqual(
+    panels.map((p) => p.items[0].title),
+    ['other', 'west only', 'first'],
+  )
+  const west = panels[1].key
+  await store.checkBatch(west)
+  assert.deepEqual(reads, [expected([1])])
+  assert.deepEqual(saved(), [entries[0], entries[2], entries[3]])
+  store.reviewKnown(entries[0], { id: entries[0].id, state: 'confirmed' })
+  assert.deepEqual(saved(), [entries[0], entries[2], entries[3]])
+  await ctx.firstChecks()
+  assert.deepEqual(reads, [expected([1]), expected([0, 2]), expected([3])])
+  assert.deepEqual(saved(), [])
+})
+
+test('W21-082: a single lifecycle read and a batch with the same ID both run', async (t) => {
+  const id = crypto.randomUUID().replaceAll('-', '')
+  const single = { target: 'east', epoch: 'old', threadId: 'first', action: 'archive', id }
+  const member = { ...single, threadId: 'second', batchId: id, id: crypto.randomUUID() }
+  const calls = []
+  const ctx = await restoredReceipts(t, 'lifecycle', [single, member], {
+    async readLifecycleOperation(scope, id) {
+      calls.push(scope.threadId)
+      return { id, state: 'confirmed' }
+    },
+    async readLifecycleBatch(batch) {
+      calls.push(batch.items[0].threadId)
+      return [{ ...member, state: 'confirmed' }]
+    },
+  })
+  await ctx.firstChecks()
+  assert.deepEqual(calls, ['first', 'second'])
+  assert.deepEqual(ctx.saved(), [])
 })

@@ -9,13 +9,13 @@ import {
 } from '../../domain/operation'
 import type { IdentityContext, SessionRef } from '../../domain/scope'
 import type { CommandPort } from '../../ports/commands'
-import { useOperationJournal } from './operationJournal'
+import { receiptKey, useOperationJournal } from './operationJournal'
 import { useReceiptChecks } from './receiptChecks'
 
 export type CommandSubject = Pick<SessionRef, 'target' | 'threadId'>
 
 // A popup may vanish while a write is in flight. The workspace keeps one
-// journal and one serial receipt reader for each original operation ID.
+// journal and one serial receipt reader for each scoped operation.
 export function useCommandReceipts(
   adapter: Pick<CommandPort, 'readCommand'>,
   identity: IdentityContext,
@@ -37,7 +37,7 @@ export function useCommandReceipts(
   function resolve(scope: CommandSubject, result: CommandRecord) {
     const origin = journal.pendingFor(scope).find((item) => sameOperationId(item.id, result.id))
     if (journal.record(scope, result)) {
-      checks.cancel(operationKey(result.id))
+      if (origin) checks.cancel(receiptKey(origin))
       if (
         origin &&
         selected.value?.target === scope.target &&
@@ -56,11 +56,12 @@ export function useCommandReceipts(
     }
   }
   function checkLater(scope: SessionRef, id: string, failure?: unknown) {
-    const eligible = () =>
-      eligibleScope(scope) && journal.pendingFor(scope).some((item) => sameOperationId(item.id, id))
+    const origin = journal.pendingFor(scope).find((item) => sameOperationId(item.id, id))
+    if (!origin) return
+    const eligible = () => eligibleScope(scope) && journal.pendingFor(scope).includes(origin)
     if (!eligible()) return
     checks.start(
-      operationKey(id),
+      receiptKey(origin),
       eligible,
       async (signal) => {
         const result = await adapter.readCommand(scope, id, signal)
