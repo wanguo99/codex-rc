@@ -56,3 +56,37 @@ for engine in chromium firefox webkit; do
   PLAYWRIGHT_BROWSER="$engine" python3 -B scripts/frontend_acceptance/run_browser.py --suite history --cases --conditions --jobs 3 --match "$files"
 done
 ```
+
+## FE10.2 双服务配对
+
+### 首批单文件和入口
+
+2026-12-28 在隔离目录使用提交 `c8adad8b3a2773012e4ef17eb4f8148b483d3275`。Python 和 Rust 源码树分别为 `87777da5` 和 `eb5f1a54`。只构建 Linux x86_64 测试单文件，未制作正式发布或操作维护服务。
+
+| 候选 | 字节 | SHA-256 |
+|---|---:|---|
+| Python | 48,915,392 | `16f9e4c3476db9f078a878ab44d7f8205416d3f947b326e79c7e22e10e5d364e` |
+| Rust | 16,998,264 | `297e08cb2c38c3c2d4bdeb7d3116f34d3a972a5c9bcd1002e8b7c4c7ec6f787b` |
+
+- 首次 Python 容器安装依赖下载超时。按两份锁定清单补齐本地缓存后断网构建通过。内嵌文件导出后逐字节匹配待测 dist。Python 后端发现 1,011 项，1,002 项通过，Windows Winsock 两项和 NTFS 七项按平台跳过。
+- Rust 构建通过 18 项单测。关闭外网的临时 CLI 0.180.0 通过双客户端同步、问题和审批重放、原生操作完成及历史显式恢复。复核了 18 个 v2 操作，未接入真实会话。
+- 每个内核在 Python 单文件、同源码 ASGI、Rust 单文件上分别执行 [入口和身份](../../scripts/frontend_acceptance/runtime_pair.mjs) 46 条检查，三份结果逐项相同。各次均通过 HTTPS 校验 111 个公开资源，路径及内容摘要 `4eaa2a2b8713f56452367383535d69eed66eb90fbadd9dcab657106525397547`。Brotli 与 gzip 各 79 份，原始编码字节摘要 `55d2e69937b994d4180c72d49c4e3a0601da89f5e834b2fad894d5a3ff4b07fb`。摘要算法见 [verify_dist](../../scripts/frontend_acceptance/runtime_pair.py)。首轮 Python 包的退出码假设不适用于单文件父进程，复验使用现有打包检查判定子进程已正常关闭且无服务错误。
+- 不带补验选项的 [Rust 服务检查](../../scripts/test-rust-server.py) 仍因 H114 预期 401、实得 405 失败。默认条件保留。显式验证未注册的条件下要求 405、空响应、无重定向和新 Cookie。其余 113 条标准路由中 41 条明确拒绝、17 条返回占位，这 58 条均未派发。服务声明另列 15 个部分路由。本次含隔离代理的综合检查核对了 40 个 v2 操作的模型和 17 个占位响应结构。路由可达性不计作具体业务验收。
+- 只指定 H114 缺口时，窄屏 macOS 代理用例等待登记超时。Rust 扩展报告 macOS，主线平台契约未列出该平台。独立[浏览器边界](../../scripts/rust-browser.mjs)实测只发送一次主机检查且仅有地址、端口、账号，显示错误后可取消，未提交凭据、登记或创建会话。Windows 与 macOS 的服务侧合成代理通过，macOS 的主线页面接入仍阻塞。
+
+### 单文件复验
+
+在测试源码目录准备与两份候选相同的 `frontend/dist` 和已安装的三内核。令 `PYTHON_BINARY`、`RUST_BINARY` 指向本机隔离构建的测试单文件。两项显式选项要求缺口仍然存在，后端或前端补齐能力时会失败，届时需恢复严格同验。代理测试只使用 Docker 内部网络。
+
+```bash
+set -e
+export PYTHONPATH=backend:tests:scripts
+for browser in chromium firefox webkit
+do
+  PLAYWRIGHT_BROWSER="$browser" .venv/bin/python -B scripts/frontend_acceptance/packaged_python.py "$PYTHON_BINARY"
+  PLAYWRIGHT_BROWSER="$browser" .venv/bin/python -B scripts/frontend_acceptance/runtime_pair.py
+  PLAYWRIGHT_BROWSER="$browser" .venv/bin/python -B scripts/frontend_acceptance/runtime_pair.py --rust-binary "$RUST_BINARY"
+done
+bash scripts/test-rust-native.sh "$RUST_BINARY"
+.venv/bin/python -B scripts/test-rust-server.py "$RUST_BINARY" --browser --proxies --verify-missing-order --verify-macos-boundary
+```

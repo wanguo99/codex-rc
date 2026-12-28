@@ -26,7 +26,11 @@ try {
   if (mac) {
     await addMac(page)
     assert.deepEqual(errors, [])
-    console.log('PASS: stock mobile workspace, pre-pinned Mac, SFTP and new session')
+    console.log(
+      mac.verifyBoundary
+        ? 'BLOCKED: macOS is a Rust extension. Mainline UI stopped at discovery without enrollment.'
+        : 'PASS: stock mobile workspace, pre-pinned Mac, SFTP and new session',
+    )
   } else {
     const limits = page.waitForResponse((r) => r.url().endsWith('/limits'))
     await page.locator('.thread-row').filter({ hasText: 'Live fixture' }).first().click({ timeout: 10000 })
@@ -79,6 +83,26 @@ async function addMac(page) {
   await form.getByLabel('主机 IP').fill(mac.address)
   await form.getByLabel('SSH 用户名').fill('bravo')
   await form.getByLabel('SSH 密码', { exact: true }).fill(mac.password)
+  if (mac.verifyBoundary) {
+    const path = '/api/v2/ssh-host-check'
+    const [reply] = await Promise.all([
+      page.waitForResponse((r) => new URL(r.url()).pathname === path),
+      button(form, '验证并连接').click(),
+    ])
+    assert.ok(reply.ok())
+    assert.equal((await reply.json()).sshPlatform, 'macos')
+    const body = reply.request().postDataJSON()
+    assert.deepEqual(Object.keys(body).sort(), ['address', 'linuxUser', 'port'])
+    assert.ok(body.address === mac.address && body.linuxUser === 'bravo' && body.port === 22)
+    const alert = form.getByRole('alert')
+    await alert.waitFor()
+    assert.ok((await alert.innerText()).trim() && !(await alert.innerText()).includes(mac.password))
+    assert.ok(await button(form, '验证并连接').isEnabled())
+    await button(form, '取消').click()
+    await form.waitFor({ state: 'detached' })
+    assert.deepEqual(requests, [path])
+    return
+  }
   const enrolled = page.waitForResponse((r) => r.url().endsWith('/enroll-ssh'))
   await button(form, '验证并连接').click()
   const { binding } = await (await enrolled).json()

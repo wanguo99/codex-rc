@@ -48,14 +48,16 @@ async def browser_check(**data):
     assert browser.returncode == 0
 
 
-async def exercise(executable, profile, url, root, password, browser):
+async def exercise(executable, profile, url, root, password, browser, verify_missing_order):
     async with Fixture(profile.parent).listen() as host:
         with profile.open("a") as f:
             f.write(f"{PIN_SETTING}='known_hosts'\nssh_direct_only=true\n")
         with start(executable, profile) as second:
             assert not second
             path, epoch = await connection_check(host, url, root, password)
-            stubs = await asyncio.to_thread(inventory, executable, url, root)
+            stubs = await asyncio.to_thread(
+                inventory, executable, url, root, verify_missing_order=verify_missing_order
+            )
             await session_check(host, url, root, password, path, epoch, stubs)
             if browser:
                 host.running = True
@@ -151,7 +153,7 @@ async def self_binding(executable):
             )
 
 
-def smoke(executable, browser):
+def smoke(executable, browser, verify_missing_order=False):
     with tempfile.TemporaryDirectory() as tmp:
         profile = Path(tmp) / "rc.toml"
         port = free_port()
@@ -165,7 +167,7 @@ def smoke(executable, browser):
             assert subprocess.run([*cmd, "--check"], capture_output=True).returncode == 0
             assert subprocess.run(cmd, capture_output=True, timeout=10).returncode != 0
             print("PASS: HTTPS, cookies, password rotation, device isolation, CLI checks and port conflict")
-        asyncio.run(exercise(executable, profile, url, root, password, browser))
+        asyncio.run(exercise(executable, profile, url, root, password, browser, verify_missing_order))
 
 
 def docker(*args):
@@ -250,7 +252,7 @@ def remote_fixture(work, executable):
         docker("network", "rm", name)
 
 
-async def proxy_smoke(executable, browser=False):
+async def proxy_smoke(executable, browser=False, verify_macos_boundary=False):
     with tempfile.TemporaryDirectory() as tmp:
         parent = Path(tmp)
         work = parent / "host"
@@ -322,7 +324,7 @@ async def proxy_smoke(executable, browser=False):
                     await browser_check(
                         url=url,
                         password=password,
-                        mac={"address": address, "password": secret},
+                        mac={"address": address, "password": secret, "verifyBoundary": verify_macos_boundary},
                     )
 
 
@@ -336,14 +338,26 @@ def main():
         action="store_true",
         help="Also exercise synthetic Windows and macOS targets in a private Docker network",
     )
+    parser.add_argument(
+        "--verify-missing-order",
+        action="store_true",
+        help="Require the known H114 405 gap and test all remaining routes. The default requires H114.",
+    )
+    parser.add_argument(
+        "--verify-macos-boundary",
+        action="store_true",
+        help="Verify the mainline UI stops after macOS discovery without sending credentials.",
+    )
     args = parser.parse_args()
+    if args.verify_macos_boundary and not (args.browser and args.proxies):
+        parser.error("--verify-macos-boundary requires --browser and --proxies")
     executable = args.executable.resolve(strict=True)
-    smoke(executable, args.browser)
+    smoke(executable, args.browser, args.verify_missing_order)
     asyncio.run(self_binding(executable))
     if args.native:
         asyncio.run(native_smoke(executable))
     if args.proxies:
-        asyncio.run(proxy_smoke(executable, args.browser))
+        asyncio.run(proxy_smoke(executable, args.browser, args.verify_macos_boundary))
     finish()
 
 

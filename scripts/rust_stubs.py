@@ -19,7 +19,7 @@ def key(method, path):
     return method.upper(), re.sub(r"{[^}]+}", "{}", path)
 
 
-def inventory(executable, url, root):
+def inventory(executable, url, root, *, verify_missing_order=False):
     """Probe only the disposable server before authenticating. No production URL option."""
     contract = json.loads((ROOT / "docs/api-v2.json").read_text())["paths"]
     expected = {
@@ -51,13 +51,20 @@ def inventory(executable, url, root):
         key(row["method"], row["path"]) for row in info["partial"] if "archived" in row["missing"]
     }
     assert archived - marked == unimplemented
+    order = key("PATCH", "/api/v2/session-order")
+    if verify_missing_order:
+        assert order in expected and order not in marked | partial
     public = {"deployment", "auth/session", "health/ready", "health/live"}
     tls = ssl.create_default_context(cafile=str(root / "tls.crt"))
     with httpx.Client(base_url=url, verify=tls, trust_env=False, headers={"Origin": url}) as anonymous:
         for (method, normalized), path in expected.items():
             sample = re.sub(r"{[^}]+}", str(uuid4()), path)
             response = anonymous.request(method, sample, json={} if method != "GET" else None)
-            if method == "GET" and path.removeprefix("/api/v2/") in public:
+            if verify_missing_order and (method, normalized) == order:
+                assert response.status_code == 405
+                assert not response.content
+                assert "location" not in response.headers and "set-cookie" not in response.headers
+            elif method == "GET" and path.removeprefix("/api/v2/") in public:
                 assert response.status_code == 200
             elif method == "POST" and path == "/api/v2/auth/login":
                 assert response.status_code == 422
@@ -65,7 +72,11 @@ def inventory(executable, url, root):
                 assert response.status_code == 401, (method, normalized, response.status_code)
         assert anonymous.get("/api/v2/no-such-endpoint").status_code == 404
         assert anonymous.post("/api/v2/health/live").status_code == 405
-    print(f"PASS: {len(expected)} stock v2 methods routed, {len(marked)} pending, {len(partial)} partial")
+    if verify_missing_order:
+        print("BLOCKED: H114 PATCH /session-order remains unregistered (405)")
+    print(
+        f"PASS: {len(expected) - int(verify_missing_order)} stock v2 methods routed, {len(marked)} pending, {len(partial)} partial"
+    )
     return entries
 
 
