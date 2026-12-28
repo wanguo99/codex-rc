@@ -206,6 +206,9 @@ async fn refresh(app: &App, user: &User, l: &Arc<Live>, source: ScanSource) -> A
         if l.book()?.removed_after(&id, removals) {
             continue;
         }
+        if l.book()?.releases.contains_key(&id) {
+            continue;
+        }
         if let Some(thread) = l.book()?.threads.get(&id) {
             if !thread.retry_ready() {
                 unreadable += usize::from(!thread.attached);

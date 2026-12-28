@@ -228,7 +228,7 @@ async fn attach_inner(
     l.thread_scope.require(id)?;
     let attempt = {
         let mut book = l.book()?;
-        if book.held.contains_key(id) {
+        if book.held.contains_key(id) || book.releases.contains_key(id) {
             return Err(STALE);
         }
         let thread = book
@@ -457,7 +457,7 @@ async fn pending(State(app): State<App>, user: User, Path(target): Path<String>)
         }
         for (id, t) in &book.threads {
             if !l.thread_scope.allows(id){continue;}
-            complete &= t.attached;
+            complete &= t.attached || t.quiet_release();
             let s = t.summary();
             if !t.discovered() || s["needsAttention"] != true {
                 continue;
@@ -483,16 +483,17 @@ async fn interactions(
     reads::run(&app, &user, &l, Kind::Native, async {
         let before=l.book()?.removals;
         review(&l,&id).await?;
-        let unattached=if l.book()?.attached_root(&id).is_none(){
+        let releasing = l.book()?.releases.contains_key(&id);
+        let unattached=if !releasing && l.book()?.attached_root(&id).is_none(){
             Some(Thread::new(&read(&l,&id).await?))
         }else{None};
-        if unattached.is_none() {
+        if !releasing && unattached.is_none() {
             approvals::recover(&app,&user,&l,&id).await?;
         }
         l.identity().await?;
         let book=l.book()?;
         if book.removed_after(&id,before){return Err(STALE);}
-        let t=book.attached_root(&id).or(unattached.as_ref()).ok_or(MISSING)?;
+        let t=book.threads.get(&id).filter(|t|t.attached_as(&id)||t.releasing).or(unattached.as_ref()).ok_or(MISSING)?;
         let mut pending=t.pending.values().collect::<Vec<_>>();
         pending.sort_by_key(|r|r.position);
         let requests=pending.into_iter().map(|r|r.for_device(&app,&user,&l,t))

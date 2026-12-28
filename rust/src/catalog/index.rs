@@ -163,11 +163,18 @@ fn overlay(row: &mut Value, meta: &Value, live: Option<&Thread>) {
             row["title"] = json!(name);
         }
         let summary = t.summary();
+        if t.releasing {
+            row["canSend"] = json!(false);
+            row["blockingAttention"] = json!(
+                verified["blockingAttention"] == true || summary["blockingAttention"] == true
+            );
+        }
         for key in [
             "pendingCount",
             "pendingKeys",
             "pendingUncertain",
             "attached",
+            "planReleasePending",
             "attachNote",
             "model",
             "modelProvider",
@@ -190,6 +197,9 @@ fn overlay(row: &mut Value, meta: &Value, live: Option<&Thread>) {
             "lastAgentVersion",
         ] {
             row[key] = summary[key].clone();
+        }
+        if t.releasing && verified["pendingUncertain"] == true {
+            row["pendingUncertain"] = json!(true);
         }
         row["needsAttention"] =
             json!(verified["needsAttention"] == true || summary["needsAttention"] == true);
@@ -234,6 +244,11 @@ async fn verify(
             continue;
         }
         overlay(row, &meta, book.threads.get(&id).filter(|t| t.discovered()));
+        if row["planReleasePending"] == true
+            && (row["status"] != "idle" || row["needsAttention"] == true)
+        {
+            l.request_scan();
+        }
     }
     Ok(complete)
 }

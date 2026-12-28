@@ -158,6 +158,7 @@ pub struct Thread {
     // lifecycle for live display separate from the write admission checks.
     live_current: Option<String>,
     pub attached: bool,
+    pub(crate) releasing: bool,
     attachment: attachment::State,
     /// Proven by thread/start on this exact connection until the first catalog entry.
     pub created_here: bool,
@@ -204,6 +205,7 @@ impl Thread {
             retry: None,
             live_current: None,
             attached: false,
+            releasing: false,
             attachment: Default::default(),
             created_here: false,
             active: None,
@@ -410,7 +412,7 @@ impl Thread {
             "status":if self.discovered(){d["status"]["type"].as_str().unwrap_or("notLoaded")}else{"notLoaded"},
             "flags":if self.discovered(){d["status"]["activeFlags"].as_array().cloned().unwrap_or_default()}else{vec![]},
             "updatedAt":self.preview.activity(d["updatedAt"].as_f64().unwrap_or_default()),"initialCreatedAt":self.initial_created,
-            "recencyAt":d["recencyAt"].as_f64(),"attached":self.attached,"attachNote":self.attach_note(),
+            "recencyAt":d["recencyAt"].as_f64(),"attached":self.attached,"planReleasePending":self.releasing,"attachNote":self.attach_note(),
             "activeTurnId":self.active,"activeTurnStartedAt":self.started,"canSend":self.can_submit_message(),
             "needsAttention":blocking||!self.questions.is_empty(),"blockingAttention":blocking,
             "pendingCount":self.pending.len()+self.questions.cards().count(),"pendingKeys":keys,
@@ -723,6 +725,8 @@ type ApprovalContext = (String, String, String, std::sync::Arc<Value>);
 
 #[derive(Default)]
 pub struct Book {
+    // A catalog gap must not drop the hold or retain unverified thread data.
+    pub(crate) releases: HashMap<String, (uuid::Uuid, tokio::time::Instant)>,
     pub(crate) dismissed: VecDeque<(String, dismissals::Markers)>,
     pub(crate) paths: crate::catalog::children::Paths,
     pub(crate) replay_after: HashMap<String, tokio::time::Instant>,
@@ -802,13 +806,14 @@ impl Book {
             self.plans.delete(id);
             self.dismissed.retain(|(thread, _)| thread != id);
         }
+        let released = self.releases.remove(id).is_some();
         let child_changed = self.forget_children(id);
         self.removals = self.removals.wrapping_add(1);
         if self.removed_ids.len() == 1024 {
             self.removed_ids.pop_front();
         }
         self.removed_ids.push_back(id.to_owned());
-        let removed = self.threads.remove(id).is_some() | self.held.remove(id).is_some();
+        let removed = released | self.threads.remove(id).is_some() | self.held.remove(id).is_some();
         if removed || deleted {
             self.changed();
         }

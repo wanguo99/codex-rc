@@ -137,7 +137,7 @@ impl Thread {
     /// A scan-verified loaded row is visible during replay. An explicit
     /// restore of saved history isn't a loaded row until it succeeds.
     pub(crate) fn discovered(&self) -> bool {
-        self.attached || self.attachment.verified
+        self.attached || self.releasing || self.attachment.verified
     }
 
     pub(crate) fn attachment_pending(&self) -> bool {
@@ -161,6 +161,9 @@ impl Thread {
     }
 
     pub(super) fn attach_note(&self) -> &'static str {
+        if self.releasing {
+            return "正在等待 Codex 卸载会话。请确认其他终端已退出同一会话，卸载后点「恢复会话」。约 75 秒后若仍未卸载，RC 会恢复监控。";
+        }
         if self.attachment.failed {
             "尚未能订阅实时记录；新会话首次消息落盘后会自动重试。"
         } else {
@@ -168,14 +171,36 @@ impl Thread {
         }
     }
 
+    pub(crate) fn begin_release(&mut self) {
+        self.releasing = true;
+        self.attached = false;
+        self.mode_activity();
+        self.version += 1;
+    }
+
+    pub(crate) fn quiet_release(&self) -> bool {
+        self.releasing
+            && self.meta["status"]["type"] == "idle"
+            && !self.waiting()
+            && !self.has_attention()
+            && !self.uncertain
+            && !self.dispatching
+            && self.active.is_none()
+    }
+
     pub(crate) fn retry_ready(&self) -> bool {
         !self.attached
+            && !self.releasing
             && !self.attachment_pending()
             && self.attachment.retry.is_none_or(|at| at <= Instant::now())
     }
 
     pub(crate) fn start_attachment(&mut self, automatic: bool) -> Api<Uuid> {
-        if self.attached || self.attachment_pending() || (automatic && !self.retry_ready()) {
+        if self.releasing
+            || self.attached
+            || self.attachment_pending()
+            || (automatic && !self.retry_ready())
+        {
             return Err(STALE);
         }
         self.attachment.verified |= automatic;

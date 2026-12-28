@@ -58,7 +58,11 @@ impl Check {
     pub(crate) fn new(l: &Arc<Live>, id: &str) -> Api<Self> {
         l.thread_scope.require(id)?;
         let book = l.book()?;
-        let t = book.attached_root(id).ok_or(STALE)?;
+        let t = book
+            .threads
+            .get(id)
+            .filter(|t| t.attached_as(id) || t.releasing)
+            .ok_or(STALE)?;
         Ok(Self {
             live: l.clone(),
             id: id.into(),
@@ -67,6 +71,10 @@ impl Check {
     }
     pub(crate) fn current(&self) -> Api<()> {
         let b = self.live.book()?;
+        self.verify(&b)
+    }
+
+    pub(crate) fn verify(&self, b: &sessions::Book) -> Api<()> {
         let t = b.attached_root(&self.id).ok_or(STALE)?;
         if b.scan.stale() || !self.live.usable() || blocked(t).is_some() || point(t) != self.point {
             return Err(STALE);
@@ -85,6 +93,9 @@ impl Check {
     pub(crate) async fn inspect(&self, a: &App, u: &User) -> Api<Inspection> {
         let l = &self.live;
         let id = &self.id;
+        if l.book()?.releases.contains_key(id) {
+            return Ok(Inspection::stopped("waiting"));
+        }
         if let Some(reason) = blocked(l.book()?.attached_root(id).ok_or(STALE)?) {
             return Ok(Inspection::stopped(reason));
         }

@@ -44,7 +44,6 @@ const STUBS: &[(Method, &str, Reply)] = &[
     (Method::PUT, "/notifications", Refuse),
     (Method::GET, "/notifications/open/{ticket}", Refuse),
     (Method::POST, "/notifications/test", Refuse),
-    (Method::POST, "/targets/{target}/threads/{id}/plan-release", Refuse),
 ];
 
 pub fn inventory() -> Value {
