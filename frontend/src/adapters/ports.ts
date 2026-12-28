@@ -12,7 +12,8 @@ import type { AppearancePort } from '../ports/appearance'
 import type { ReadingPort } from '../ports/reading'
 import type { RecoveryPort } from '../ports/recovery'
 import type { RealtimePort } from '../ports/realtime'
-import type { Limits, ModelCatalog, PermissionCatalog } from '../domain/usage'
+import type { ModelCatalogPort } from '../ports/models'
+import type { Limits, ModelCatalog } from '../domain/usage'
 import type { PreferencePort } from '../domain/preferences'
 import type { ResumeEndpoint } from '../terminalResume'
 import type {
@@ -74,7 +75,8 @@ export interface WorkspaceReadPort
     PendingIndexPort,
     CommandReadPort,
     OperationHistoryPort,
-    TaskReadPort {
+    TaskReadPort,
+    ModelCatalogPort {
   scanCatalog(scope: EnvironmentScope): Promise<void>
   readActiveCatalog(target: string, signal: AbortSignal): Promise<CatalogPage>
   readTargetCatalog(target: string, query: CatalogQuery, signal: AbortSignal): Promise<CatalogPage>
@@ -104,8 +106,6 @@ export interface WorkspaceReadPort
     query: { archived: boolean; field: ContentField; offset: number },
     signal: AbortSignal,
   ): Promise<ItemContentPage>
-  readModels(ref: SessionRef, signal: AbortSignal): Promise<ModelCatalog>
-  readProfiles(ref: SessionRef, signal: AbortSignal): Promise<PermissionCatalog>
   readLimits(scope: EnvironmentScope, signal: AbortSignal): Promise<Limits>
 }
 

@@ -292,6 +292,17 @@ def adapt(tests: Path):
             'if (path.endsWith("TaskProgress.vue")) props.adapter.recovery ??= '
             '(await import("/src/adapters/http/recovery.ts")).recoveryPort;'
         )
+    if (tests.parent / "run/frontend/src/features/models/index.ts").is_file():
+        content = content.replace(
+            "window.mountedApp?.unmount()",
+            'window.mountedApp?.unmount(); if (["ModelPermissionsDialog.vue","SessionStatusBar.vue"].includes(path)) '
+            'path = "features/models/" + path',
+        ).replace(
+            "window.mountedApp.mount(",
+            "if (path === 'features/models/ModelPermissionsDialog.vue') "
+            "window.mountedApp.provide((await import('/src/ports/models.ts')).standaloneCatalogKey, "
+            "(await import('/src/adapters/v2/modelCatalogs.ts')).standaloneCatalogs); window.mountedApp.mount(",
+        )
     task_mode = (tests.parent / "run/frontend/src/application/commands/usePlanMode.ts").is_file()
     shared = (source / "shared/ui/WorkspacePanel.vue").exists()
     if shared:
@@ -529,6 +540,15 @@ def adapt(tests: Path):
             ).replace("gap: parseFloat(grid.gap)", "unitGap,unitButton,gap: parseFloat(grid.gap)")
             text = text.replace("Math.min(9, Math.max(4, height * 0.01))", "metrics.unitGap")
             text = text.replace("Math.min(60, Math.max(44, height * 0.066))", "metrics.unitButton")
+        if path.name == "usage-models.test.mjs":
+            preflight = "controls.controlStatusOverride = { needsAttention: true }"
+            if text.count(preflight) != 1:
+                raise ValueError("Review permission command preflight")
+            text = text.replace(
+                preflight,
+                "await (await import('../tools/settings_change.mjs')).changeOnApply("
+                "p, applyProfile, controls, { needsAttention: true })",
+            )
         if path.name == "proof-early-account.test.mjs" and engine == "firefox":
             # Headless Gecko can expose an empty autocomplete IDL property even
             # though the input declares a valid token. Check the exact markup.

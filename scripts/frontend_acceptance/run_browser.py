@@ -76,6 +76,8 @@ def prepare(lab, frontend):
     shutil.copytree(source, lab / "tests", ignore=shutil.ignore_patterns("__pycache__"))
     (lab / "tools").mkdir()
     shutil.copyfile(source.parent / "tools/observe.mjs", lab / "tools/observe.mjs")
+    change = Path(__file__).with_name("settings_change.mjs")
+    shutil.copyfile(change, lab / "tools" / change.name)
     # The historical runner only permits its 462e8e22 export. Use a distinct
     # snapshot identity for this runner, without touching the archive or tests.
     harness = lab / "tests/harness.mjs"
@@ -144,6 +146,7 @@ def main():
             "conversation",
             "tasks",
             "task-review",
+            "usage",
             "landscape",
             "auth-baseline",
             "assets",

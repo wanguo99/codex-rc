@@ -4,6 +4,8 @@ import { computed, defineAsyncComponent, onMounted, provide, ref, watch } from '
 import { useNoticeNavigation } from '../application/runtime/useNoticeNavigation'
 import { identityKey } from '../domain/scope'
 import { ApiV2Adapter } from '../adapters/apiV2'
+import { standaloneCatalogs } from '../adapters/v2/modelCatalogs'
+import { standaloneCatalogKey } from '../ports/models'
 import { planToolsPort } from '../adapters/v2/planTools'
 import { planToolsKey } from '../ports/planTools'
 import {
@@ -32,6 +34,7 @@ import { useWebSession } from '../auth/useWebSession'
 
 const adapter = new ApiV2Adapter()
 provide(planToolsKey, planToolsPort)
+provide(standaloneCatalogKey, standaloneCatalogs)
 const {
   signal,
   authSession,

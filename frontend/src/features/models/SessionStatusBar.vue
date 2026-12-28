@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import StatusStrip from './StatusStrip.vue'
-import QuotaResetStatus from './QuotaResetStatus.vue'
-import { quotaPercentSummary, type Limits } from './domain/usage'
-import type { ThreadSummary } from './domain/session'
-import type { StatusField } from './appearance'
+import QuotaResetStatus from '../../QuotaResetStatus.vue'
+import { quotaPercentSummary, type Limits } from '../../domain/usage'
+import type { ThreadSummary } from '../../domain/session'
+import type { StatusField } from '../../appearance'
 const props = defineProps<{
   thread: Pick<ThreadSummary, 'id'> &
     Partial<

@@ -1,6 +1,4 @@
 {
-  "ModelPermissionsDialog.vue :: imports request": 1,
-  "ModelPermissionsDialog.vue :: uses request": 2,
   "types.ts :: generated DTO": 1,
   "workspace/terminalSocket.ts :: network WebSocket": 1
 }
