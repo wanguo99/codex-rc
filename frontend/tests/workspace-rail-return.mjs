@@ -8,7 +8,8 @@ const dialog = (root, name) => root.getByRole('dialog', { name, exact: true })
 const action = (root, name) =>
   name === '版本信息' ? root.getByTitle(name, { exact: true }) : button(root, name)
 const phone = { width: 390, height: 820 },
-  wide = { width: 1024, height: 768 }
+  wide = { width: 1024, height: 768 },
+  short = { width: 1025, height: 300 }
 const opener = '展开导航侧栏',
   back = '返回会话列表'
 const closeLabels = {
@@ -55,6 +56,7 @@ await withWorkspaceFixture(
         )
       })
       if (!focused) lost.push(id)
+      if (id.endsWith('.short')) assert.deepEqual(await page.evaluate(() => [scrollX, scrollY]), [0, 0])
       assert.equal(await page.evaluate(() => window.escapedPanels), 0, id)
       assert.equal(await dialog(page, '导航侧栏').count(), 0, id)
       console.log(JSON.stringify({ engine, id, focused }))
@@ -90,8 +92,9 @@ await withWorkspaceFixture(
       if (visibleLauncher) assert.equal(await visibleLauncher.getAttribute('aria-expanded'), 'false', id)
     }
     const account = page.locator('.rail-footer .account-trigger')
-    async function profile(id, to, target) {
-      await resize(page, wide)
+    async function profile(id, to, target, from = wide) {
+      await resize(page, from)
+      if (from === phone) await button(page, opener).press('Enter')
       await account.press('Enter')
       await page.getByRole('menuitem', { name: '用户资料', exact: true }).press('Enter')
       const panel = dialog(page, '用户资料')
@@ -114,6 +117,8 @@ await withWorkspaceFixture(
     await check('W24-471', '使用教程', wide, phone, 'tap', opener)
     await check('W24-472', '使用教程', phone, wide, 'Enter')
     await check('W24-596.collapsed', '版本信息', phone, wide, 'Escape', '固定侧栏')
+    await check('W24-596.short', '版本信息', phone, short, 'Escape', '固定侧栏')
+    await profile('W03-128.short', short, account, phone)
     await button(page, '固定侧栏').press('Enter')
     await page.locator('.workspace.rail-expanded').waitFor()
     await check('W24-594', '版本信息', phone, wide, 'click')

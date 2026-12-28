@@ -56,6 +56,11 @@ export function usePanelNavigation(props: Panels, options: Navigation) {
     if (mobileChat.value) chatHeader.value?.focusBack()
     else listHeader.value?.focusRail()
   }
+  function restoreDesktop(trigger?: HTMLButtonElement | null) {
+    restoreLostFocus(trigger)
+    // A short desktop rail can hide its footer below the fold.
+    if (trigger?.matches(':focus')) trigger.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }
   function restoreRailFocus() {
     // A breakpoint change replaces the opener. Capture the current launcher before aria-expanded resets.
     const launcher = toolRail.value?.trigger('panel')
@@ -64,14 +69,14 @@ export function usePanelNavigation(props: Panels, options: Navigation) {
     void nextTick(() => {
       if (activePanel.value) return
       restoreLostFocus(trigger)
-      restoreLostFocus(launcher)
+      restoreDesktop(launcher)
       if (mobile.value && document.activeElement === document.body) focusMobile()
     })
   }
   function restoreAccountFocus() {
     void nextTick(() => {
       if (mobile.value) focusMobile()
-      else toolRail.value?.trigger('account')?.focus({ preventScroll: true })
+      else restoreDesktop(toolRail.value?.trigger('account'))
     })
   }
   function closeSettings(restoreFocus = true) {
