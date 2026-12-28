@@ -1,6 +1,52 @@
 # Rust 后端进度与专项验证
 
-[第 46 阶段开发交接](backend-handoff.md)汇总 P0～P2 的剩余工作、后续 38 个子阶段和接手验证步骤。
+[第 47 阶段开发交接](backend-handoff.md)列出当前进度、剩余 37 个子阶段和下一批的复核步骤。
+
+<a id="p3-01"></a>
+## 2026-12-28 · P3-01 会话准入、消息与待办
+
+实现 `b57cbc66`，共用离线构建工具 `dd305b08`。复核清单 401–424，19 项已实现，5 项部分实现。追加 P0 的 F01-038、041～045 及 F23-058 证据，F01-041 至 F01-044 完成。本轮按 F 号去重后累计复核 424/942，已实现 396 项，部分实现 28 项，518 项尚未进入实施批次，剩余 546 项。
+
+- [目录](../../rust/src/directories.rs)使用当前账号的原生目录与已核实空白会话。创建前区分本地盘符和 SFTP 表示，再核验目录、设备和授权。[工程上传](../../rust/src/operations/project.rs)复用授权 SSH 通道，核验工作目录、文件名和字节上限。H101 合法中文名 4096 字节返回 201，内容和 0600 权限一致。4097 字节为 413。同名、链接和目录改变均未写入。
+- [管理操作](../../rust/src/operations/management.rs)复用现有操作回执和发送前授权检查。对已加载未附加的会话手动恢复只订阅一次。[删除诊断](../../rust/src/operations/management/inspection.rs)检查当前账户的已加载会话、祖先和关联引用。祖先关系不成立、次页损坏或游标循环时不披露标题，不给出零引用。合成删除的本地回执和原生事件都到达时仅清一次置顶。清理失败不会中断事件流。持久待清理标记的重启补偿、队列拥塞和关停留 F07-043 及 P5。
+- [批次](../../rust/src/operations/batch.rs)先提交整批登记，再逐项验权。第二个成员写入失败时没有残留或原生派发。并发重复请求只看原清单，数据篡改后不返回成员。H054 合法读取 200，未知和跨主体批次 404。H054、H101 在 P2 的 422 占位结果保留在原阶段记录，专项现要求真实查询和文件回读。
+- [消息](../../rust/src/operations/messages.rs)按设备和轮次复核意图。相同操作跨设备只投递一次，改正文复用 ID 报冲突。文字、图片和文本附件共用部署预算，支持三种声明格式的静态图片，仅在当前模型支持图片时发送。降低配置后验证三字符、三图、单图字节、一个文件和文件名加内容 17 字节同时到限可发送。多一个字符、图片或字节均拒绝。[栅格转换](../../rust/src/raster.rs)按声明解码并转换为 JPEG，历史位置保持，伪装 TIFF 不派发。
+- [交互](../../rust/src/interaction.rs)将设备、连接、线程实例、原生参数及可见投影绑定至版本。重复通知不产生第二张卡，改版使旧响应失效。已提交的条目继续计入待办，但不再提供可提交键。未知后同 ID 重试不重复答复，迟到确认可结算。普通历史交互读取不会唤醒会话。
+
+**验证与原始异常**
+
+Linux x64 隔离环境。开发构建的格式、Clippy、277 项 Rust 单测、schema 对照、Ruff、162 项 Python 与迁移工具测试、三项身份检查、原版 Chromium 编辑器 23 项通过。编辑器测试用模拟接口。两个独立后端分别使用私有临时库、TLS、合成 SSH 和模拟原生协议。双工作台重连通过。Windows x64 与 Apple Silicon 沿用 P2 证据，本批未新增交叉构建、实机或真实原生双客户端结果。
+
+首次编译的中断分支返回值类型不一致，已转为无正文的确认。首次配对退出 1，新增的五个写入口对匿名空请求返回 422。恢复 Rust 原有的先验身份 401，已登录的缺字段请求仍为 422。Python 对这类空请求先校验模型。未改差异脚本。复跑退出 2，两端均无未解释差异，保留 H016 完整设置 422 和 H114 匿名、单目标、跨目标排序 405。
+
+新增夹具首次在初始扫描完成前检查索引，Python 报不完整，现显式完成一次扫描。置顶测试原夹具不接收归档目录查询，首次为 503，现模拟独立空归档集。首次模型测试直接切换同一模型能力，Python 仍使用 120 秒目录缓存，现使用同目录两种模型并保留成功和拒绝断言。Rust 当前实时读取模型目录，后续模型阶段复核缓存行为。单独排查匿名路由时漏建合成主机公钥文件，隔离 CLI 启动拒绝，使用标准合成 SSH 夹具后完成复测。
+
+同一断网单文件重新运行 management、project_boundary、pending_revisions、p3_writes 四组专项，均通过。已复核范围的台账审计通过 424 项、460 条更新、1128 个代码位置。
+
+**构建与复现**
+
+[通用镜像](../rust-rc-server.md#共用离线构建镜像) `codex-rc-rust-builder:1.101.0` 使用已有工具链、370 个锁定 Cargo 包和 114 个 npm 包。镜像 ID `sha256:de210ed7a6b7c95da99f5b88aea66799dbbea6bd77315e3f2b5a62ce482fd17e`。本地导出包约 735 MiB，SHA-256 `07dbfd04c94ea2a0bbf136492ba7770090fb7af2dd79d27bbc2a0bba509ae90a`，校验、导入与断网运行通过。镜像和构建产物均不入库。开发模式和基于提交的断网全新构建通过，后者的 Linux x64 单文件 SHA-256 为 `19ac8f0015e2f0d441054819ab02692d9c34effdc547e08fcdeb16927a0253ef`，包信息为 0.0.4、API 2、schema 25。未部署。
+
+独立副本按 [P2 隔离步骤](backend-p2.md#复现)准备 `runner`、`RC`、`DIST` 与宿主机开发依赖。原版工作台为 `ee625a36` 的 Web 0.0.5。以下命令在仓库根运行，构建候选时使用干净的已提交源码与未占用的输出路径。
+
+```bash
+bash scripts/container-build-rust.sh dev
+bash scripts/container-build-rust.sh build
+export PYTHONPATH=backend:tests:scripts
+"${runner[@]}" .venv/bin/python -B scripts/export-rust-schema.py --check
+.venv/bin/ruff check --no-cache scripts/test_rust_{management,p3_writes,project_boundary,pending_revisions,limits,p0_routes}.py
+"${runner[@]}" .venv/bin/python -B -m unittest test_catalog_controls test_catalog_authorization test_catalog_lifecycle test_device_commands test_directory_tree test_project_upload_failures test_commercial_writes_batches test_commercial_writes_interactions test_delete_diagnostics test_config_file test_transport scripts.test_rust_inventory scripts.test_rust_diff scripts.test_rust_matrix
+for name in auth-inventory auth-coordinator auth-baseline; do npm --prefix frontend run "test:$name" || exit 1; done
+(cd frontend && "${runner[@]}" node --test tests/commercial-ui/composer.test.mjs)
+for t in management project_boundary pending_revisions p3_writes p0_routes limits confirmation final_guard receipt_races intent serial_messages live_reconnect history_pressure item_detail control http approval_browser history_projection catalog_allowlist; do
+  "${runner[@]}" .venv/bin/python -B "scripts/test_rust_${t}.py" "$RC" --dist "$DIST" || exit 1
+done
+"${runner[@]}" .venv/bin/python -B scripts/rust_diff.py "$RC" --dist "$DIST"
+```
+
+**剩余与回退**
+
+F11-008 仍缺受限构造的目录写读专项。F10-001、F10-021 继续重命名和发送排队期间增加关联引用。F15-010、F15-047 分别继续子代理路径和异步关闭。P0 保留终端能力、附件改传、批次遗留状态等未结项。下一批 P3-02 为 425–457。回退使用独立副本从 `1dd6da0b` 和相配锁文件构建，使用操作前的隔离备份，不能通过程序回退撤销已确认的原生操作或工程文件。未更改产品版本、库结构、原版代码、测试与接口契约。
 
 <a id="p2-10"></a>
 ## 2026-12-28 · P2-10 有限补页与 P2 联验
