@@ -1,6 +1,34 @@
 # Rust 后端进度与专项验证
 
-[第 49 阶段开发交接](backend-handoff.md)列出当前进度、剩余 35 个子阶段和下一批的复核步骤。
+[第 50 阶段开发交接](backend-handoff.md)列出当前进度、剩余 34 个子阶段和下一批的复核步骤。
+
+<a id="p3-04"></a>
+## 2026-12-28 · P3-04 管理写入与人工响应
+
+实现 `5385d29f`。第 485–510 项共 26 项通过隔离验收。24 项直接前置中曾部分实现的 F15-043 本轮补齐。累计复核 510/942，已实现 489 项，部分实现 21 项，432 项尚未进入实施，剩余 453 项。台账按原编号核对 556 条更新、1,329 个代码位置。
+
+- [创建目录](../../rust/src/directories.rs)区分无权限、结果未知和已创建但不能进入。分别模拟 SFTP 写入成功后丢失回包和明确拒绝，父目录回查仅见一个新子目录。正常返回后在两端的独立测试库各查到一条绑定设备与目标的成功审计。[工程上传](../../rust/src/operations/project.rs)在发布前检查取消，改名前发生同名竞争保留对方内容，断流只清理已确认创建的临时文件。
+- [模型目录](../../rust/src/catalog/models.rs)按目标、线程、提供方和归档范围分页读取，过滤隐藏项及私有嵌套字段。未唤醒历史。首次命名与[设置提交](../../rust/src/operations/settings.rs)分离，按当前线程和原生支持范围逐字段校验，显式清空服务档位与省略字段分别登记。双设备同操作未重复派发，等待期间退出登录后不写出。权限配置和协作模式修改继续按 P4 实施。
+- 合成删除、批量取消归档、四条连发容量、等待十秒后拒绝、计划气泡固定轮次、纯图片启动与追加均通过。未对真实会话执行操作。[审批](../../rust/src/interaction.rs)区分终端输入、人工确认、文件移动、权限、MCP 工具和正式提问。不同移动路径即使展示文字一致，旧版本仍失效。本轮权限仅返回原生申请中的文件系统和网络字段。显式空 MCP 展示列表时 Rust 保持隐藏底层参数，Python 可回落到底层参数，保留此差异。
+- [异步问题](../../rust/src/sessions/questions.rs)将标准原生答案投影为可读历史与摘要。引用及无效数组不销题。关闭与回答各自绑定设备、轮次和完整题目。关闭一题无需向原生写入，旁边的审批保持待处理。当前关闭只保存在已接入线程内存。P3-05 继续验证账号持久化、同轮审批队列和并发互斥。F15-047 保留旧回执与修订后题卡的联验。
+
+**验证与异常**
+
+Linux x64 共用断网镜像通过格式检查、严格 Clippy、295 项 Rust 测试和开发构建。schema 和 8 个脚本的 Ruff 通过。原版 Python 与迁移工具测试 291 项、三项身份检查、Chromium 编辑器 23 项和工作台 156 项通过。工作台使用模拟接口，含目录、计划、投递、移动审批、设置和回执。
+
+首次 Clippy 提示可用 unwrap_or，改用过滤后回退，保持未知类型不可批准。历史压力专项首次失败于切轮前后版本均为空。已将先于活动轮到达的完整命令或文件审批绑定到当时的展示快照，实际提交在预检和写出前仍须匹配活动轮。复测历史压力、缓存与待办修订通过。首次登记台账时实现提交变量尚未传入，提交一致性检查阻止了写入，审计报 F11-021 无记录。复核 HEAD 后登记并重新审计通过。
+
+从实现提交断网构建 Linux x64 单文件，SHA-256 为 `61eb210d8d5d328711a7e41cce99dc74fb4ea6b6bbfdfc09d04e4e4c6c3e8648`，版本 0.0.4、API 2、中央库 25。以下前十个专项在同一单文件复跑通过，其余专项使用开发构建。双后端差异脚本在两次构建均退出 2，首页摘要一致，两侧 failures 为空，保留 H016 的 422 与 H114 三种请求的 405。
+
+```bash
+# 参数与临时隔离环境见 backend-p2.md 的复现章节
+for name in serial_messages models pending_revisions project_boundary async_cards directory_admission media49 management49 child_approvals history_pressure preflight history_cache attachment_patches approval_recovery final_guard receipt_races confirmation management p3_writes control; do
+  "${runner[@]}" .venv/bin/python -B "scripts/test_rust_${name}.py" "$RC" --dist "$DIST"
+done
+"${runner[@]}" .venv/bin/python -B scripts/rust_diff.py "$RC" --dist "$DIST"
+```
+
+未新增 Windows x64、Apple Silicon、真实原生双客户端或长稳证据。独立预览仍使用 P3-01。回退验证环境时使用 `f5f479e5` 的程序与配套私有快照，保留当前状态和复测记录。
 
 <a id="p3-03"></a>
 ## 2026-12-28 · P3-03 创建、并发发送与子代理
