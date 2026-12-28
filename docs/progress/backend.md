@@ -1,5 +1,33 @@
 # Rust 后端进度与专项验证
 
+<a id="p2-09"></a>
+## 2026-12-28 · P2-09 前驱与缺口识别
+
+`7024c75` 对应 397–398，本批 2 项已实现。累计复核 398 项，371 项已实现，27 项部分实现，942 项还有 571 项未完整实现。回退点 `5044115`，使用对应的私有状态备份。
+
+- 复现了旧 Rust 在 7 条长消息、长失败说明和 8 项执行输出并存时，单纯输出变化会挤掉一条聊天记录。原版 Python 在同样输入下保持正文序号。现在先独立选取最多 208 KiB 的正文条目，再按总帧余量分给执行预览。端到端逐条核对 8 次输出均保持 `baseSeq = seq = 1`，重新订阅仍含 7 条消息和 8 项预览。含外层元数据的事件不超过 256 KiB。单测另用 4096 个四字节字符的失败说明复核缩短预览后重置帧的总大小。
+- 双端分别用两个独立设备登录同一账号，读取同一合成线程。一个设备重订阅、新序号从 1 开始，另一个沿用原前驱。切换到未加载历史时只收到空重置，再切回得到新流及完整尾段，整个场景只附加一次。另验活动和协作模式不推进正文序号，关闭后重新附加沿用本订阅的流号。
+- 共同锚点按轮次和条目组合匹配。同轮滑动且有重合标为 `window`，同轮无共同条目、跨轮同名条目均标为 `gap`。原版适配器在模拟传输上验证重放仅出现一次、丢前驱只重订阅一次、错流和无法应用的增量不推进位置。自足重置跳号时，前端即使收到 `window` 也按缺口处理。迟到的旧订阅及不匹配的目标、代次和线程未混入当前正文。
+- Linux x64 格式、Clippy、265 项 Rust 单测及构建、schema、Ruff、Prettier、20 项迁移工具测试、5 项原版 Python 测试、85 项原版前端及 4 项适配器测试、三项身份检查通过。下列 55 组隔离专项按列明范围通过。断网原生双客户端核验 19 个 HTTP 操作，配对退出 2，仅 H016、H114 已登记差距。Windows x64 与 Zig 辅助 Apple Silicon 主程序和测试交叉构建通过，缺两平台实机及官方 Apple SDK。下一批 P2-10 核验断线补页、已截断和已完成项及同候选联验。
+
+复现沿用 P1-03 的私有目录、`runner`、`RC` 和 `DIST`。
+
+```bash
+export PYTHONPATH=backend:tests
+.venv/bin/python -B -m unittest test_live_transcript
+for t in live_predecessors history_cache history_pressure history_retry history_trim live_negotiation live_projection live_delta live_scope workspace_selection workspace_frames workspace_events history_merge history_overlay history_prefetch history_reader history_anchors history_projection history_warm history_continuation history_pages catalog_attachment attachment_patches attachment_order serial_messages reading_position online read_samples confirmation intent shared_reads history_channel account_transition bindings write_phases receipt_races control diagnostics reset_races revocation catalog_allowlist catalog_admission notice shutdown limits admission late final_guard p0_routes device_switch connection_retire; do
+    "${runner[@]}" .venv/bin/python -B "scripts/test_rust_${t}.py" "$RC" --dist "$DIST" || exit 1
+done
+"${runner[@]}" .venv/bin/python -B scripts/test_rust_scan_supervision.py "$RC" --dist "$DIST" --case events --case created --case retire --case unsubscribe --diagnostics
+"${runner[@]}" .venv/bin/python -B scripts/test_rust_workspace_presence.py "$RC" --dist "$DIST" --case visibility --case mutes --case browser
+"${runner[@]}" .venv/bin/python -B scripts/test_rust_active_catalog.py "$RC" --dist "$DIST" --case isolation --case staging --case preview --case subscriptions --diagnostics
+"${runner[@]}" .venv/bin/python -B scripts/test_rust_catalog_pages.py "$RC" --dist "$DIST" --case browser --case overview
+(cd frontend && node --test --test-concurrency=3 --experimental-strip-types tests/domain.mjs tests/workspace/{reading,read-recovery}.mjs)
+node --test --test-concurrency=3 scripts/rust_live_adapter.mjs
+bash scripts/test-rust-native-clients.sh "$RC"
+"${runner[@]}" .venv/bin/python -B scripts/rust_diff.py "$RC" --dist "$DIST"
+```
+
 <a id="p2-08"></a>
 ## 2026-12-28 · P2-08 增量协商与缓存回收
 
