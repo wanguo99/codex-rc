@@ -104,11 +104,14 @@ pub(super) fn parse(mut v: Value) -> Api<Value> {
 struct Adoption {
     mode: String,
     proposal: String,
+    switch: Option<String>,
 }
 
 fn boundary(t: &Thread, activate: bool, proof: Option<&Adoption>) -> Api<(uuid::Uuid, u64)> {
     if let Some(p) = proof
-        && (!t.idle_mode(Some("default"), &p.mode) || t.current_proposal(&p.proposal).is_none())
+        && (!t.idle_mode(Some("default"), &p.mode)
+            || t.current_proposal(&p.proposal).is_none()
+            || (p.switch.is_some() && t.switched_from != p.switch))
     {
         return Err(STALE);
     }
@@ -131,27 +134,37 @@ fn check_current(g: &Value, v: &Value, change: &str) -> Api<()> {
     Ok(())
 }
 
-pub(super) async fn apply(d: &Arc<Dispatch>, v: &Value) -> Api<()> {
+pub(super) async fn apply(d: &Arc<Dispatch>, v: &Value, launch: &launch::Request) -> Api<()> {
     let change = v["change"].as_str().ok_or(BAD)?;
     let create = change == "create";
     let activate = create || change == "resume";
-    // These intents require extra native guards. Never silently perform a simpler edit.
-    if v["creationMode"] == "start"
-        || v["replaceIfIdle"] == true
-        || !v["expectedSwitchRevision"].is_null()
-    {
-        return Err(STALE);
-    }
+    let start = v["creationMode"] == "start";
+    let replacing = v["replaceIfIdle"] == true;
     let (l, id) = (&d.l, &d.thread);
     l.thread_scope.require(id)?;
     let proof = match v["expectedModeRevision"].as_str() {
         Some(mode) => Some(Adoption {
             mode: mode.into(),
+            switch: v["expectedSwitchRevision"].as_str().map(str::to_owned),
             proposal: v["expectedProposalRevision"].as_str().ok_or(BAD)?.into(),
         }),
         None => None,
     };
+    let point = if start || replacing {
+        let book = l.book()?;
+        Some(idle::Idle::new(
+            d,
+            book.attached_root(id).ok_or(STALE)?,
+            replacing,
+        )?)
+    } else {
+        None
+    };
+    let tail = std::sync::OnceLock::new();
     let stamp = || {
+        if let Some(point) = &point {
+            point.current(d)?;
+        }
         boundary(
             l.book()?.attached_root(id).ok_or(STALE)?,
             activate,
@@ -171,7 +184,9 @@ pub(super) async fn apply(d: &Arc<Dispatch>, v: &Value) -> Api<()> {
         None
     };
     let idle = || async {
-        if proof.is_some() {
+        if let Some(point) = &point {
+            point.verify(d, replacing, &tail).await?;
+        } else if proof.is_some() {
             let row = catalog::read(l, id).await?;
             let book = l.book()?;
             let t = book.attached_root(id).ok_or(STALE)?;
@@ -188,9 +203,13 @@ pub(super) async fn apply(d: &Arc<Dispatch>, v: &Value) -> Api<()> {
     idle().await?;
     let guard = || {
         let expected = proof.clone();
+        let point = point.clone();
         d.guard(move |dispatch| {
             let book = dispatch.l.book()?;
             let t = book.attached_root(&dispatch.thread).ok_or(STALE)?;
+            if let Some(point) = &point {
+                point.check(t)?;
+            }
             if dispatch.sent.load(Ordering::Acquire)
                 || boundary(t, activate, expected.as_ref())? != pin
             {
@@ -204,6 +223,12 @@ pub(super) async fn apply(d: &Arc<Dispatch>, v: &Value) -> Api<()> {
         return Err(STALE);
     }
     if let Some(g) = &current {
+        if replacing
+            && (g["status"] != "active"
+                || g["objective"].as_str().is_none_or(|s| s.trim().is_empty()))
+        {
+            return Err(STALE);
+        }
         check_current(g, v, change)?;
     }
     let previous = current
@@ -240,6 +265,8 @@ pub(super) async fn apply(d: &Arc<Dispatch>, v: &Value) -> Api<()> {
             args["objective"] = objective.clone();
             if paused {
                 args["status"] = json!("paused");
+            } else if start {
+                args["status"] = json!("active");
             }
         }
         "pause" => args["status"] = json!("paused"),
@@ -253,9 +280,13 @@ pub(super) async fn apply(d: &Arc<Dispatch>, v: &Value) -> Api<()> {
         "thread/goal/set"
     };
     d.validate().await?;
+    let expected = point.clone();
     let guard = d.guard(move |dispatch| {
         let book = dispatch.l.book()?;
         let t = book.attached_root(&dispatch.thread).ok_or(STALE)?;
+        if let Some(point) = &expected {
+            point.check(t)?;
+        }
         if boundary(t, activate, proof.as_ref())? != pin {
             return Err(STALE);
         }
@@ -274,13 +305,28 @@ pub(super) async fn apply(d: &Arc<Dispatch>, v: &Value) -> Api<()> {
     } else {
         g["threadId"] == *id
             && (!paused || g["status"] == "paused")
-            && (!(paused || frozen.is_some() || upload || (previous.is_some() && change == "edit"))
+            && (!(start
+                || replacing
+                || paused
+                || frozen.is_some()
+                || upload
+                || (previous.is_some() && change == "edit"))
                 || (g["objective"] == objective
                     && (t.goal_seq == pin.1
                         || (t.goal_notice.is_some() && t.goal_notice == t.goal_identity(g)))))
     };
     if !confirmed {
         return Err(rpc::NATIVE);
+    }
+    if start {
+        launch
+            .armed
+            .set(Box::new(launch::Launch {
+                point: point.ok_or(STALE)?,
+                goal: g.clone(),
+                live: l.clone(),
+            }))
+            .map_err(|_| STALE)?;
     }
     if matches!(change, "create" | "clear" | "edit") {
         let t = book.threads.get_mut(id).ok_or(STALE)?;

@@ -143,6 +143,8 @@ pub struct Thread {
     // Retain only metadata needed by the public thread summary.
     observed_settings: serde_json::Map<String, Value>,
     mode_revision: Option<String>,
+    pub(crate) turn_starts: u64,
+    pub(crate) event_seq: u64,
     pub(crate) settings_seq: u64,
     pub(crate) activity_seq: u64,
     pub(crate) switched_from: Option<String>,
@@ -189,6 +191,8 @@ impl Thread {
             pending_name: None,
             observed_settings: Default::default(),
             mode_revision: None,
+            turn_starts: 0,
+            event_seq: 0,
             settings_seq: 0,
             activity_seq: 0,
             switched_from: None,
@@ -651,6 +655,7 @@ impl Thread {
                         self.live_current = Some(id.into());
                         self.retry = None;
                     }
+                    self.turn_starts = self.turn_starts.wrapping_add(1);
                     self.mode_activity();
                     self.quota_failure_turn = None;
                     self.active = Some(id.into());
@@ -852,6 +857,7 @@ impl Book {
         }) else {
             return false;
         };
+        t.event_seq = t.event_seq.wrapping_add(1);
         if frame.get("id").is_some() {
             if !t.record_request(&frame, &[]) {
                 return false;

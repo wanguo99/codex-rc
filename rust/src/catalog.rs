@@ -28,6 +28,7 @@ pub(crate) mod history;
 mod index;
 use index::history_page;
 pub(crate) mod models;
+pub(crate) mod plan_release;
 pub(crate) mod plan_tool;
 pub(crate) mod profiles;
 mod quota;
@@ -561,6 +562,10 @@ pub fn routes() -> Router<App> {
     Router::new()
         .route("/threads", get(aggregate::all))
         .route("/targets/{target}/plan-tool", get(plan_tool::show))
+        .route(
+            "/targets/{target}/threads/{id}/plan-release",
+            get(plan_release::show),
+        )
         .route(
             "/targets/{target}/threads/{id}/permission-profiles",
             get(profiles::list),

@@ -2,19 +2,17 @@
 //! when implementing it. Unknown paths and wrong methods must stay 404/405.
 use crate::{
     auth::User,
-    catalog,
-    connections::live,
     targets,
     web::{Api, App, DENIED, Fault},
 };
 use axum::{
     Json, Router,
-    extract::{Path, Query, State},
+    extract::{Path, State},
     http::{Method, StatusCode},
     response::{IntoResponse, Response},
     routing::{MethodFilter, on},
 };
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 
@@ -33,7 +31,6 @@ enum Reply {
     Refuse,
     Updates,
     Notifications,
-    PlanRelease,
 }
 
 use Reply::*;
@@ -47,7 +44,6 @@ const STUBS: &[(Method, &str, Reply)] = &[
     (Method::PUT, "/notifications", Refuse),
     (Method::GET, "/notifications/open/{ticket}", Refuse),
     (Method::POST, "/notifications/test", Refuse),
-    (Method::GET, "/targets/{target}/threads/{id}/plan-release", PlanRelease),
     (Method::POST, "/targets/{target}/threads/{id}/plan-release", Refuse),
 ];
 
@@ -62,25 +58,17 @@ pub fn inventory() -> Value {
     json!({
         "apiVersion":2,
         "routes":routes,
-        "partial":[
-            {"method":"PATCH","path":"/api/v2/targets/{target}/threads/{id}/goal","missing":["creationMode=start","replaceIfIdle","expectedSwitchRevision"]}
-        ],
+        "partial":[],
         "websocket":[
             {"path":"/api/v2/terminal","enabled":false}
         ]
     })
 }
 
-#[derive(Deserialize)]
-struct Scope {
-    epoch: Option<String>,
-}
-
 async fn respond(
     app: App,
     user: User,
     params: HashMap<String, String>,
-    scope: Scope,
     path: &str,
     reply: Reply,
 ) -> Api<Response> {
@@ -96,28 +84,12 @@ async fn respond(
         }
         return Err(UNAVAILABLE);
     }
-    let thread = params.get("id");
-    let epoch = if let Some(target) = target {
-        let l = live(&app, &user, target, scope.epoch.as_deref()).await?;
-        if let Some(id) = thread {
-            // Includes unloaded history. Check membership without thread/resume.
-            catalog::review(&l, id).await?;
-        } else {
-            l.identity().await?;
-        }
-        l.recheck(&app, &user).await?;
-        Some(l.epoch.clone())
-    } else {
-        None
-    };
     let body = match reply {
         Refuse => return Err(UNAVAILABLE),
         Notifications => json!({"enabled":false,"bark":false,"publicKey":""}),
         Updates => json!({"managed":false,"configurable":false,"channel":"stable","state":"idle",
             "error":null,"installable":false,"currentCommit":null,"checkedAt":null,"latest":null,
             "operationId":null,"strategy":"ignore","period":"off"}),
-        PlanRelease => json!({"targetId":target,"threadId":thread,"epoch":epoch,
-            "state":"unavailable","enabled":null,"revision":null}),
     };
     Ok(([(HEADER, "true")], Json(body)).into_response())
 }
@@ -132,9 +104,8 @@ pub fn routes() -> Router<App> {
                 filter,
                 move |State(app): State<App>,
                       user: User,
-                      Path(params): Path<HashMap<String, String>>,
-                      Query(scope): Query<Scope>| {
-                    respond(app, user, params, scope, path, *reply)
+                      Path(params): Path<HashMap<String, String>>| {
+                    respond(app, user, params, path, *reply)
                 },
             ),
         );

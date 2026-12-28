@@ -9,6 +9,8 @@ mod fingerprint;
 mod fixture;
 mod goal;
 mod history;
+mod idle;
+mod launch;
 mod limits;
 pub(crate) mod management;
 mod messages;
@@ -175,6 +177,7 @@ impl Write {
 }
 
 struct Intent {
+    launch: launch::Request,
     reservation: Option<batch::Reservation>,
     epoch: String,
     original: Value,
@@ -409,6 +412,9 @@ impl Intent {
                     return Err(STALE);
                 }
                 let (inputs, model) = form.inputs(l, thread).await?;
+                if let Some(start) = &self.launch.sending {
+                    start.verify(dispatch).await?;
+                }
                 let recovery = {
                     let book = l.book()?;
                     let t = book.threads.get(thread).ok_or(MISSING)?;
@@ -465,7 +471,12 @@ impl Intent {
                     .guarded(
                         method,
                         args,
-                        Some(dispatch.message(version, model, recovery.is_some())),
+                        Some(dispatch.message(
+                            version,
+                            model,
+                            recovery.is_some(),
+                            self.launch.sending.clone(),
+                        )),
                     )
                     .await;
                 return message_result(l, thread, expected, response).map(Outcome::Accepted);
@@ -563,7 +574,7 @@ impl Intent {
                     .await
             }
             Write::Resume => return management::resume(dispatch).await,
-            Write::Goal(fields) => goal::apply(dispatch, fields).await,
+            Write::Goal(fields) => goal::apply(dispatch, fields, &self.launch).await,
             Write::PlanTool(fields) => plan_tool::apply(dispatch, fields).await,
             Write::Settings(fields) => settings::apply(dispatch, fields).await,
             Write::Manage(form) => return management::change(dispatch, form).await,
@@ -751,7 +762,13 @@ impl Dispatch {
         }
         Ok(thread.instance)
     }
-    fn message(self: &Arc<Self>, version: String, model: Option<Value>, recovering: bool) -> Guard {
+    fn message(
+        self: &Arc<Self>,
+        version: String,
+        model: Option<Value>,
+        recovering: bool,
+        start: Option<Arc<launch::Follow>>,
+    ) -> Guard {
         self.guard(move |dispatch| {
             let mut book = dispatch.l.book()?;
             let t = book.threads.get_mut(&dispatch.thread).ok_or(STALE)?;
@@ -765,7 +782,13 @@ impl Dispatch {
             {
                 return Err(STALE);
             }
+            if let Some(start) = &start {
+                start.point.check(t)?;
+            }
             dispatch.mark(false)?;
+            if let Some(start) = start {
+                start.sent.store(true, Ordering::Release);
+            }
             let _ = dispatch.input_instance.set(t.instance);
             t.dispatching = true;
             Ok(())
@@ -1019,6 +1042,7 @@ async fn submit(
         },
     )?;
     let intent = Intent {
+        launch: Default::default(),
         reservation: None,
         epoch,
         original: body,
@@ -1034,10 +1058,16 @@ async fn submit(
         .requests
         .clone()
         .spawn(async move {
-            Arc::new(intent)
-                .run(&app, &user, &target, ticket)
-                .await
-                .map(Json)
+            let intent = Arc::new(intent);
+            let mut receipt = intent.clone().run(&app, &user, &target, ticket).await?;
+            if receipt["state"] == "confirmed"
+                && let Some(start) = intent.launch.armed.get()
+            {
+                let status = start.finish(&app, &user, &target, &intent.thread).await;
+                receipt = Scope::record(&app, &user, &target, &intent.op).await?;
+                receipt["goalStart"] = json!(status);
+            }
+            Ok(Json(receipt))
         })
         .await
         .map_err(|_| INTERNAL)?

@@ -187,6 +187,7 @@ impl Manifest {
             let original = write.normalized(&op, &epoch);
             let fingerprint = digest(&thread, action, original.clone())?;
             members.push(Arc::new(Intent {
+                launch: Default::default(),
                 reservation: Some(Reservation {
                     position: Some(members.len()),
                     ..reservation.clone()

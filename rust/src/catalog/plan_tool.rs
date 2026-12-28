@@ -33,7 +33,7 @@ pub(crate) fn file(l: &Live) -> Option<String> {
 #[derive(Default)]
 pub(crate) struct Config {
     pub(crate) user: Option<bool>,
-    effective: Option<bool>,
+    pub(super) effective: Option<bool>,
     pub(crate) version: Option<String>,
     reason: Option<&'static str>,
 }
@@ -165,15 +165,17 @@ pub(crate) fn revision(app: &App, user: &User, l: &Live, config: &Config) -> Opt
     })
 }
 
-async fn preference(app: &App, user: &User, l: &std::sync::Arc<Live>) -> Api {
-    l.identity().await?;
-    let (entry, a, u) = (l.clone(), app.clone(), user.clone());
-    let config = read_config(l, async move { entry.recheck(&a, &u).await }).await?;
-    l.identity().await?;
-    let pending: Option<String> = sqlx::query_scalar(
+pub(super) async fn pending(
+    app: &App,
+    user: &User,
+    l: &Live,
+    id: &str,
+    action: &str,
+) -> Api<Option<String>> {
+    Ok(sqlx::query_scalar(
         "SELECT operation_id FROM central_operations
          WHERE target_id=? AND workspace_id=? AND user_id=? AND account_scope=?
-         AND thread_id='' AND action='plan_tool'
+         AND thread_id=? AND action=?
          AND (state IN ('submitting','awaiting_confirmation')
               OR (state='unknown' AND reviewed_at IS NULL))
          ORDER BY updated_at DESC,operation_id DESC LIMIT 1",
@@ -182,8 +184,18 @@ async fn preference(app: &App, user: &User, l: &std::sync::Arc<Live>) -> Api {
     .bind(&user.workspace)
     .bind(&user.id)
     .bind(&l.operation_scope)
+    .bind(id)
+    .bind(action)
     .fetch_optional(&app.store.db)
-    .await?;
+    .await?)
+}
+
+async fn preference(app: &App, user: &User, l: &std::sync::Arc<Live>) -> Api {
+    l.identity().await?;
+    let (entry, a, u) = (l.clone(), app.clone(), user.clone());
+    let config = read_config(l, async move { entry.recheck(&a, &u).await }).await?;
+    l.identity().await?;
+    let pending = pending(app, user, l, "", "plan_tool").await?;
     let writable = config.reason.is_none();
     let revision = revision(app, user, l, &config);
     Ok(Json(json!({
