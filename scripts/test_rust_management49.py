@@ -156,6 +156,31 @@ async def run(root, binary, dist):
                 t = Target(actor, host, db, link)
                 await check_archive(t)
                 await check_side(t)
+                a, b = host.threads[6:8]
+                host.current[b] = "busy"
+                payload = batch(t, "delete", [a, b])
+                route = t.base + "/batch"
+                denied = await actor.post(route, json=dict(payload, confirmed=False))
+                check(denied.status_code == 422, "batch deletion without confirmation")
+                receipt = success(await actor.post(route, json=payload))
+                x, y = receipt["items"]
+                check(
+                    x["state"] == "confirmed" and y["state"] == "rejected",
+                    ("batch deletion", x["state"], y["state"]),
+                )
+                check(
+                    y["deleteBlock"] == dict(reason="active_references", activeReferenceCount=1),
+                    ("busy", y.get("deleteBlock")),
+                )
+                check(success(await actor.post(route, json=payload)) == receipt, "deletion replay")
+                check(
+                    host.calls("thread/delete")
+                    == [
+                        dict(threadId=host.threads[0], savedSideChatIds=[host.second, host.side]),
+                        dict(threadId=a),
+                    ],
+                    "batch deletion scope",
+                )
                 check(not host.unexpected, host.unexpected)
     print("PASS", "Rust" if binary else "Python", "archive scope, exact side chats and delete receipts")
 

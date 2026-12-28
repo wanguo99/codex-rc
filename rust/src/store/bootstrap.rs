@@ -16,6 +16,10 @@ pub(super) const DELETIONS: &str = "CREATE TABLE thread_deletions(
     epoch TEXT NOT NULL,pending INTEGER NOT NULL,PRIMARY KEY(target,scope,thread));
     CREATE INDEX thread_deletions_pending ON thread_deletions(pending) WHERE pending=1;";
 
+pub(super) const DISMISSALS: &str = "CREATE TABLE thread_dismissals(
+    target TEXT NOT NULL,binding TEXT NOT NULL,thread TEXT NOT NULL,scope TEXT NOT NULL,
+    marker BLOB NOT NULL CHECK(length(marker)=32),PRIMARY KEY(target,binding,thread,scope,marker));";
+
 pub(super) fn present(path: &Path) -> Result<bool> {
     match path.symlink_metadata() {
         Ok(_) => {
@@ -214,7 +218,7 @@ impl Setup {
             );
             let scratch = Scratch::new(dir).await?;
             sqlx::raw_sql(PERSONAL_SCHEMA).execute(&scratch.db).await?;
-            initialize_deletions(&scratch.db).await?;
+            initialize_personal(&scratch.db).await?;
             let first = scratch.image().await?;
             let (second, admin) = self.admin_image(dir, keys, credentials).await?;
             let mut images = Zeroizing::new(vec![0; 64]);

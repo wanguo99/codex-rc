@@ -78,9 +78,7 @@ pub fn inventory() -> Value {
         "partial":[
             {"method":"GET","path":"/api/v2/targets/{target}/account","missing":["plan"]},
             {"method":"GET","path":"/api/v2/targets/{target}/threads/{id}/details","missing":["archived","section","children","goal","plan","planConfirmedAt","lastPlan","lastPlanConfirmedAt","proposal","proposalPending","adoptedProposal"]},
-            {"method":"PATCH","path":"/api/v2/targets/{target}/threads/{id}/settings","missing":["permissions","collaborationMode","expectedModeRevision","expectedProposalRevision"]},
-            {"method":"GET","path":"/api/v2/targets/{target}/threads/{id}/interactions","missing":["queuedAsyncAnswerVersion"]},
-            {"method":"POST","path":"/api/v2/targets/{target}/threads/{id}/interactions/{key}/responses","missing":["persistentDismissal"]}
+            {"method":"PATCH","path":"/api/v2/targets/{target}/threads/{id}/settings","missing":["permissions","collaborationMode","expectedModeRevision","expectedProposalRevision"]}
         ],
         "websocket":[
             {"path":"/api/v2/terminal","enabled":false}

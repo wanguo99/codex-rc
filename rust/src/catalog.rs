@@ -305,15 +305,18 @@ async fn attach_inner(
     {
         Box::pin(timing::fill(&pending, &mut snapshot.head)).await?;
     }
+    let revision = l.revision();
+    let dismissed = l.load_markers(id).await?;
     let mut book = l.book()?;
     let t = book
         .threads
         .get_mut(id)
         .filter(|t| t.owns_attachment(attempt))
         .ok_or(STALE)?;
-    if !l.usable() {
+    if !l.usable() || l.revision() != revision {
         return Err(STALE);
     }
+    t.questions.restore(dismissed);
     t.complete_attachment(
         &data,
         &response,

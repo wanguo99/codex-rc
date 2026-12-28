@@ -264,7 +264,9 @@ impl Request {
                                     && seen.insert(id.to_owned())
                             }) && string(&q["question"]).is_some()
                                 && (q["isOther"].is_null() || q["isOther"].is_boolean())
-                                && (q["isSecret"].is_null() || q["isSecret"] == false)
+                                && (q["isSecret"].is_null()
+                                    || q["isSecret"] == false
+                                    || (q["isSecret"] == true && self.matches_turn(active)))
                                 && (q["options"].is_null()
                                     || q["options"].as_array().is_some_and(|opts| {
                                         opts.iter().all(|o| string(&o["label"]).is_some())

@@ -173,6 +173,44 @@ async def approvals(t):
     )
 
 
+async def masked(t):
+    h = t.host
+    request = question()
+    request["id"] = 507
+    prompt = dict(id="opaque", header="Only", question="Private input", isSecret=True, isOther=True)
+    request["params"].update(questions=[prompt], itemId="secret-507")
+    await h.inject(request)
+    first = await eventually(t.pending)
+    check(first["questions"][0]["isSecret"] is True, "secret flag lost")
+    path = t.interactions + "/" + first["key"] + "/responses"
+    old = t.body(contextVersion=first["contextVersion"], answers={"opaque": ["fixture-only"]})
+    prompt["question"] = "Changed"
+    await h.inject(request)
+
+    async def changed():
+        item = await t.pending()
+        return item if item and item["contextVersion"] != old["contextVersion"] else None
+
+    revised = await eventually(changed)
+    before = len(h.responses)
+    refused(await t.client.post(path, json=old), "INTERACTION_CHANGED")
+    check(len(h.responses) == before, "stale masked answer")
+    answer = "fixture-only"
+    body = t.body(contextVersion=revised["contextVersion"], answers={"opaque": [answer]})
+    receipt = success(await t.client.post(path, json=body))
+    check(receipt["state"] == "awaiting_confirmation", "masked response")
+    await h.resolved(request["id"])
+    await t.cleared()
+    await t.durable(body, "confirmed")
+    check(
+        h.responses[before:]
+        == [dict(id=request["id"], result=dict(answers=dict(opaque=dict(answers=[answer]))))],
+        "wrong masked reply",
+    )
+    check(answer not in repr(receipt) and answer not in str(dict(t.row(body))), "masked answer in receipt")
+    check(not h.calls("turn/start") and not h.calls("turn/steer"), "masked answer echoed as input")
+
+
 async def consent(t):
     meta = dict(
         codex_approval_kind="mcp_tool_call",
@@ -296,6 +334,7 @@ async def run(root, binary, dist):
                     await revisions(t, peer)
                     await consent(t)
                     await approvals(t)
+                    await masked(t)
                     await uncertainty(t)
     print("PASS", "Rust" if binary else "Python", "pending revisions and two-device receipts", flush=True)
 

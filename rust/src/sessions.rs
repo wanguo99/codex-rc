@@ -8,6 +8,7 @@ mod attachment;
 mod cache;
 mod children;
 mod collaboration;
+pub(crate) mod dismissals;
 mod hydrate;
 mod live;
 #[cfg(test)]
@@ -633,6 +634,7 @@ type ApprovalContext = (String, String, String, std::sync::Arc<Value>);
 
 #[derive(Default)]
 pub struct Book {
+    pub(crate) dismissed: VecDeque<(String, dismissals::Markers)>,
     pub(crate) paths: crate::catalog::children::Paths,
     pub(crate) replay_after: HashMap<String, tokio::time::Instant>,
     pub(crate) wait_ended: HashMap<String, u64>,
@@ -707,6 +709,9 @@ impl Book {
         true
     }
     pub(crate) fn remove_thread(&mut self, id: &str, deleted: bool) -> bool {
+        if deleted {
+            self.dismissed.retain(|(thread, _)| thread != id);
+        }
         let child_changed = self.forget_children(id);
         self.removals = self.removals.wrapping_add(1);
         if self.removed_ids.len() == 1024 {

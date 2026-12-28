@@ -61,6 +61,12 @@ impl Owner {
         sqlx::query("INSERT INTO thread_deletions(target,scope,thread,workspace,user,epoch,pending) VALUES(?,?,?,?,?,?,1)
       ON CONFLICT(target,scope,thread) DO UPDATE SET pending=1,epoch=excluded.epoch")
       .bind(&self.target).bind(&self.scope).bind(id).bind(&self.workspace).bind(&self.user).bind(&self.epoch).execute(&mut *local).await?;
+        sqlx::query("DELETE FROM thread_dismissals WHERE target=? AND scope=? AND thread=?")
+            .bind(&self.target)
+            .bind(&self.scope)
+            .bind(id)
+            .execute(&mut *local)
+            .await?;
         sqlx::query("DELETE FROM reading WHERE target=? AND scope=? AND thread=?")
             .bind(&self.target)
             .bind(&self.scope)

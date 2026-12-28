@@ -81,6 +81,7 @@ pub struct Live {
     pub account: Account,
     pub scope: Option<String>,
     pub operation_scope: String,
+    pub(crate) dismissals: crate::sessions::dismissals::StoreView,
     pub data: Arc<Mutex<Book>>,
     pub pages: crate::reads::Pages,
     pub(crate) long_pages: crate::tokens::LongPages,
@@ -672,6 +673,7 @@ async fn establish(
         Account::LoggedOut => (None, format!("connection:{}", operation(&epoch, "none"))),
     };
     let l = Live {
+        dismissals: crate::sessions::dismissals::StoreView::new(&app.store, t),
         thread_scope,
         slot: Mutex::new(None),
         target: t.clone(),
@@ -1806,7 +1808,15 @@ async fn rename(
     if let Some(l) = &current
         && l.matches(&t)
     {
+        let mut book = l.book()?;
         l.revision.store(t.revision + 1, Ordering::Release);
+        book.dismissed.clear();
+        for thread in book.threads.values_mut() {
+            thread.questions.restore(None);
+        }
+        for (_, thread) in book.held.values_mut() {
+            thread.questions.restore(None);
+        }
     }
     drop(lease);
     wake(&app.hub.changes);

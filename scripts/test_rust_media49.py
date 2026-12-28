@@ -102,6 +102,9 @@ async def media(t, peer):
             (await t.message(3, t.body(expectedTurnId=None, **bad))).status_code == 422, "invalid attachment"
         )
     body = t.body(text="oversized output", expectedTurnId=None, images=[oversized_after_encoding()])
+    mixed = dict(body, files=files, operationId=t.body()["operationId"])
+    failure = success(await t.client.post(t.thread(3) + "/messages", json=mixed, timeout=40))
+    check(failure["state"] == "rejected" and not h.writes(3), "partial mixed dispatch")
     result = success(await t.client.post(t.thread(3) + "/messages", json=body, timeout=40))
     check(result["state"] == "rejected" and not h.writes(3), "over-budget JPEG sent")
     h.samples = [oriented(kind) for kind in ("jpeg", "png", "webp")]

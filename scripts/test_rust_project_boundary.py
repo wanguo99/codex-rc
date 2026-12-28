@@ -208,7 +208,9 @@ async def exercise(actor, host, db, rust, peer):
         "no overwrite or partial",
     )
     check(
-        db_snapshot(db)["operations"] == count and not host.calls("turn/start"),
+        db_snapshot(db)["operations"] == count
+        and not host.calls("turn/start")
+        and not host.calls("turn/steer"),
         "upload must not create a turn",
     )
     print(

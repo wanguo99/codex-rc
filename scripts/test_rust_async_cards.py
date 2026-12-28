@@ -3,6 +3,8 @@
 import argparse
 import asyncio
 import json
+from contextlib import closing
+import sqlite3
 from pathlib import Path
 import secrets
 import tempfile
@@ -20,6 +22,14 @@ class Stream(ConfirmHost):
     flags = []
     refuse = False
     external = None
+
+    async def rpc(self, ws, method, params):
+        if method == "account/read" and self.account in (None, "apiKey"):
+            return {
+                "account": None if self.account is None else {"type": "apiKey"},
+                "requiresOpenaiAuth": False,
+            }
+        return await super().rpc(ws, method, params)
 
     async def handle(self, ws):
         # Fail one chosen steer with an explicit native RPC rejection.
@@ -47,7 +57,7 @@ class Stream(ConfirmHost):
         return row
 
 
-async def exercise(t, peer):
+async def exercise(t, peer, database):
     h = t.host
     await t.attach()
 
@@ -117,6 +127,13 @@ async def exercise(t, peer):
         await post(updated)
         remaining = (await cards(1, peer))[0]
         check(remaining["key"] == first["key"], "wrong dismissal")
+        await post(group)
+        changed_cards = await cards(2)
+        check(changed_cards[1]["key"] == second["key"], "edited prompt not restored")
+        check(success(await t.client.post(url, json=body)) == receipt, "old dismissal receipt changed")
+        check(await cards(2) == changed_cards, "old receipt hid edited prompt")
+        await post(updated)
+        await cards(1)
         await h.inject(approval())
         approval_card, blocked = await cards(2)
         check(
@@ -227,7 +244,9 @@ async def exercise(t, peer):
     check(success(await t.client.post(url, json=old))["state"] == "rejected", "stale card accepted")
     check(len(h.calls("turn/steer")) == 1 and not h.responses, "stale card dispatched")
     await h.inject(approval())
-    await cards(2)
+    initial = (await cards(2))[1]
+    queued = initial["contextVersion"]
+    check(queued and initial["responseDisabled"], "approval queue cannot retain a bound version")
     for idx, flag in enumerate(("waitingOnApproval", "waitingOnUserInput", "unknownFixtureFlag")):
         h.flags = [flag]
         await h.emit("thread/status/changed", status=h.meta(ACTIVE)["status"])
@@ -237,6 +256,19 @@ async def exercise(t, peer):
             return r if r["thread"]["flags"] == h.flags else None
 
         view = await eventually(visible)
+        held = (await cards(2))[1]
+        check(
+            held["responseDisabled"] and held.get("contextVersion") == (queued if idx == 0 else None),
+            "wrong approval queue eligibility",
+        )
+        if idx == 0:
+            blocked = t.body(contextVersion=queued, answers={held["questions"][0]["id"]: ["blocked"]})
+            route = t.interactions + "/" + held["key"] + "/responses"
+            refusal = success(await t.client.post(route, json=blocked))
+            check(
+                refusal["state"] == "rejected" and len(h.calls("turn/steer")) == 1,
+                "queued answer sent while blocked",
+            )
         sent = t.body(text="解释", expectedTurnId=TURN, inputVersion=view["inputVersion"])
         state = success(await t.message(0, sent))["state"]
         check(state == ("confirmed" if idx < 2 else "rejected"), ("wait flags", flag, state))
@@ -254,6 +286,7 @@ async def exercise(t, peer):
         return card if card and card.get("contextVersion") else None
 
     final = await eventually(answerable)
+    check(final["contextVersion"] == queued and not final["responseDisabled"], "lost version after approval")
     path = t.interactions + "/" + final["key"] + "/responses"
     data = dict(answers={final["questions"][0]["id"]: ["new"]}, contextVersion=final["contextVersion"])
     body = t.body(**data)
@@ -312,19 +345,114 @@ async def exercise(t, peer):
     )
     check(len(h.calls("turn/steer")) == 6 and not h.responses, "idle delivery duplicated")
 
+    # Restore the two existing decisions in a new connection to the same account.
+    # A new third card provides an ordering barrier after each replay.
+    batch = dict(
+        prompt, id="dismiss", questions=[dict(title=title) for title in ("Choose", "Updated", "new")]
+    )
+
+    async def replay(account, expected):
+        h.loaded.clear()
+        await t.switch(account)
+        await t.attach()
+        await post(batch)
+        return await cards(expected)
+
+    async def close(card):
+        body = t.body(dismiss=True, contextVersion=card["dismissVersion"])
+        path = t.interactions + "/" + card["key"] + "/responses"
+        receipt = success(await t.client.post(path, json=body))
+        return receipt, body
+
+    personal = database.with_name(database.name + ".personal.sqlite3")
+    (remaining,) = await replay(h.account, 1)
+    check(remaining["questions"][0]["question"] == "new", "same account revived dismissed questions")
+    batch["questions"][1]["title"] = "changed"
+    await post(batch)
+    retained, first = await cards(2)
+    check(
+        retained["key"] == remaining["key"] and retained["questions"][0]["question"] == "new",
+        "existing question moved",
+    )
+    check(
+        first["questions"][0]["question"] == "changed" and first["key"] != retained["key"],
+        "changed question hidden",
+    )
+    with closing(sqlite3.connect(personal.as_uri() + "?mode=rw", uri=True)) as db:
+        check(
+            db.execute("SELECT count(*) FROM thread_dismissals WHERE length(marker)=32").fetchone()[0] == 2,
+            "wrong marker count",
+        )
+        db.execute(
+            "CREATE TRIGGER fail BEFORE INSERT ON thread_dismissals BEGIN SELECT RAISE(ABORT, 'synthetic failure'); END"
+        )
+        try:
+            receipt, body = await close(first)
+        finally:
+            db.execute("DROP TRIGGER fail")
+        check(receipt["state"] == "unknown", ("storage error", receipt["state"]))
+        check(
+            [c["key"] for c in await cards(2)] == [retained["key"], first["key"]],
+            "failed commit hid question",
+        )
+        check(success(await t.client.post(t.record(body) + "/review"))["reviewed"], "storage review missing")
+    api, *_ = await replay("apiKey", 3)
+    receipt, _ = await close(api)
+    check(receipt["state"] == "confirmed", "ephemeral dismissal")
+    await post(batch)
+    await cards(2)
+    h.loaded.discard(ACTIVE)
+    await h.inject(dict(method="thread/closed", params=dict(threadId=ACTIVE)))
+
+    async def detached():
+        return not (await control())["thread"]["attached"]
+
+    await eventually(detached)
+    await t.attach()
+    await post(batch)
+    check(api["key"] not in [c["key"] for c in await cards(2)], "lost same-epoch dismissal")
+    current, *siblings = await replay("apiKey", 3)
+    with closing(sqlite3.connect(personal.as_uri() + "?mode=ro", uri=True)) as db:
+        check(
+            db.execute("SELECT count(*) FROM thread_dismissals").fetchone()[0] == 2,
+            "unstable identity wrote markers",
+        )
+    check(
+        len(h.calls("turn/start")) == 1 and len(h.calls("turn/steer")) == 6 and not h.responses,
+        "dismissal replay dispatched",
+    )
+    other = (await cards(3, peer))[0]
+    check(other["key"] == current["key"], "different question on second device")
+    path = t.interactions + "/" + current["key"] + "/responses"
+    closing_body = t.body(dismiss=True, contextVersion=current["dismissVersion"])
+    answering_body = t.body(
+        answers={other["questions"][0]["id"]: ["reply"]}, contextVersion=other["contextVersion"]
+    )
+    results = await asyncio.gather(
+        t.client.post(path, json=closing_body), peer.post(path, json=answering_body)
+    )
+    won = [r.json().get("state") == "confirmed" for r in results]
+    check(sum(won) == 1, ("conflicting outcomes", [(r.status_code, r.json().get("state")) for r in results]))
+    check(
+        len(h.calls("turn/start")) == 1 + int(won[1]) and len(h.calls("turn/steer")) == 6 and not h.responses,
+        "conflicting native input",
+    )
+    for device in (t.client, peer):
+        check([c["key"] for c in await cards(2, device)] == [c["key"] for c in siblings], "siblings changed")
+
 
 async def run(root, binary, dist):
     port = free_port()
     url = f"https://127.0.0.1:{port}"
     async with Stream(root).listen() as host:
         server = start_rust(root, port, binary) if binary else start_python(root, port, dist)
-        with server as (initial, cert, _):
+        with server as (initial, cert, database):
             async with login(url, cert.parent, initial) as actor:
                 secret = secrets.token_urlsafe(24)
                 await rotate(actor, initial, secret)
                 async with login(url, cert.parent, secret) as peer:
                     link = success(await actor.post(ENROLL, json=host.enrollment(False)))
-                    await exercise(Channel(actor, host, None, link), peer)
+                    await exercise(Channel(actor, host, None, link), peer, database)
     print("PASS", "Rust" if binary else "Python", "independent async cards, native answer and steering flags")
 
 

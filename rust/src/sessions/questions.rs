@@ -11,7 +11,7 @@ const END: &str = "</send_user_message_question_reply>";
 pub(crate) struct Questions {
     groups: VecDeque<Group>,
     answered: VecDeque<String>,
-    dismissed: VecDeque<String>,
+    pub(crate) dismissed: Option<dismissals::Markers>,
 }
 struct Group {
     item: String,
@@ -172,18 +172,14 @@ pub(crate) fn answer_preview(item: &Value) -> Option<String> {
 }
 
 impl Questions {
-    pub(crate) fn dismiss(&mut self, key: &str) {
-        if let Some(card) = self.get(key) {
-            let marker = card.marker();
-            if self.dismissed.len() >= 512 {
-                self.dismissed.pop_front();
-            }
-            self.dismissed.push_back(marker);
+    pub(crate) fn restore(&mut self, markers: Option<dismissals::Markers>) {
+        if let Some(set) = &markers {
             for group in &mut self.groups {
-                group.cards.retain(|c| c.key != key);
+                group.cards.retain(|card| !set.contains(card));
             }
             self.groups.retain(|g| !g.cards.is_empty());
         }
+        self.dismissed = markers;
     }
     pub(crate) fn cards(&self) -> impl Iterator<Item = &Card> {
         self.groups.iter().rev().flat_map(|g| &g.cards)
@@ -245,11 +241,19 @@ impl Questions {
         };
         group.cards.retain(|c| {
             !self.answered(c.question["id"].as_str().unwrap())
-                && (self.dismissed.is_empty() || !self.dismissed.contains(&c.marker()))
+                && !self.dismissed.as_ref().is_some_and(|set| set.contains(c))
         });
         if let Some(i) = self.groups.iter().position(|g| g.item == group.item) {
             let old = self.groups.remove(i).unwrap();
             if !group.cards.is_empty() {
+                // Previously visible questions keep their order. A changed,
+                // previously dismissed prompt reappears after its siblings.
+                group.cards.sort_by_key(|c| {
+                    old.cards
+                        .iter()
+                        .position(|prior| prior.key == c.key)
+                        .unwrap_or(usize::MAX)
+                });
                 for c in &mut group.cards {
                     c.submitted = old
                         .cards
@@ -272,16 +276,6 @@ impl Questions {
 }
 
 impl Card {
-    // Group size only changes the display header. A changed prompt or a
-    // different ordered option list must be offered again.
-    fn marker(&self) -> String {
-        let q = &self.question;
-        crate::crypto::sha256(
-            json!([q["id"], q["question"], q["options"]])
-                .to_string()
-                .as_bytes(),
-        )
-    }
     pub(crate) fn reply(&self, answers: &Value) -> Api<String> {
         let id = self.question["id"].as_str().ok_or(NATIVE)?;
         let fail = crate::web::STALE;
@@ -317,6 +311,17 @@ impl Card {
             && t.meta["status"]["activeFlags"]
                 .as_array()
                 .is_none_or(Vec::is_empty);
+        // The UI can hold an answer through a pending approval on this
+        // turn. The token grants no right to send while the prompt is blocked.
+        let queueable = t.meta["canAcceptDirectInput"] == true
+            && (t.meta["status"]["type"] == "idle"
+                || (t.meta["status"]["type"] == "active" && t.active.is_some()))
+            && t.pending
+                .values()
+                .any(|r| crate::interaction::child_approval(&r.method))
+            && t.meta["status"]["activeFlags"]
+                .as_array()
+                .is_none_or(|flags| flags.iter().all(|f| f == "waitingOnApproval"));
         let mut v = json!({"key":self.key,"method":"agentMessage/asyncQuestion",
             "title":"Codex 提问（异步）","reason":"","options":[],"questions":[self.question],
             "blocking":false,"submitted":self.submitted,"responseDisabled":!ready,"contextVersion":null});
@@ -336,7 +341,7 @@ impl Card {
             ]);
             let binding = binding.to_string();
             v["dismissVersion"] = json!(app.store.keys.digest("async-dismiss", &binding));
-            if ready
+            if (ready || queueable)
                 && self.question["id"]
                     .as_str()
                     .is_some_and(|s| s.chars().count() <= 128)
@@ -431,7 +436,9 @@ mod tests {
         let mut group = prompt("item");
         q.observe("thread", &group, true);
         let key = q.cards().next().unwrap().key.clone();
-        q.dismiss(&key);
+        let mut markers = dismissals::Markers::new(b"fixture");
+        markers.remember(markers.digest(q.get(&key).unwrap()));
+        q.restore(Some(markers));
         assert!(q.answered.is_empty());
         group["questions"]
             .as_array_mut()
@@ -443,6 +450,7 @@ mod tests {
         group["questions"][0]["options"] = json!(["new"]);
         q.observe("thread", &group, true);
         assert!(q.get(&key).is_some());
+        assert_eq!(q.cards().last().unwrap().key, key);
     }
     #[test]
     fn structured_only_and_no_partial_group() {
