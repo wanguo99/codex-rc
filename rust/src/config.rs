@@ -139,6 +139,7 @@ pub struct Config {
     pub public_registration: bool,
     pub initial_password_policy: String,
     pub direct_only: bool,
+    pub ssh_terminal_enabled: bool,
     #[cfg(target_os = "linux")]
     pub sources: crate::trust::Sources,
     pub linux_pins: Option<PathBuf>,
@@ -359,10 +360,6 @@ impl Config {
             (Some(cert), Some(key)) => (file_path(cert)?, file_path(key)?, false),
             _ => bail!("Configure both TLS certificate and key"),
         };
-        ensure!(
-            !raw.ssh_terminal_enabled,
-            "Interactive SSH terminal is not available in this build"
-        );
         let initial_password_policy = raw
             .initial_password_policy
             .unwrap_or_else(|| "manual".into());
@@ -440,6 +437,7 @@ impl Config {
             initial_password_policy,
             own,
             direct_only: raw.ssh_direct_only,
+            ssh_terminal_enabled: raw.ssh_terminal_enabled,
             learned: Default::default(),
             #[cfg(target_os = "linux")]
             sources: Default::default(),

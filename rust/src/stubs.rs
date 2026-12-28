@@ -30,7 +30,6 @@ pub const HEADER: &str = "x-rc-stub";
 enum Reply {
     Refuse,
     Updates,
-    Notifications,
 }
 
 use Reply::*;
@@ -40,8 +39,6 @@ use Reply::*;
 const STUBS: &[(Method, &str, Reply)] = &[
     (Method::GET, "/admin/updates", Updates),
     (Method::POST, "/admin/updates", Refuse),
-    (Method::GET, "/notifications", Notifications),
-    (Method::PUT, "/notifications", Refuse),
     (Method::GET, "/notifications/open/{ticket}", Refuse),
     (Method::POST, "/notifications/test", Refuse),
 ];
@@ -58,9 +55,7 @@ pub fn inventory() -> Value {
         "apiVersion":2,
         "routes":routes,
         "partial":[],
-        "websocket":[
-            {"path":"/api/v2/terminal","enabled":false}
-        ]
+        "websocket":[]
     })
 }
 
@@ -85,7 +80,6 @@ async fn respond(
     }
     let body = match reply {
         Refuse => return Err(UNAVAILABLE),
-        Notifications => json!({"enabled":false,"bark":false,"publicKey":""}),
         Updates => json!({"managed":false,"configurable":false,"channel":"stable","state":"idle",
             "error":null,"installable":false,"currentCommit":null,"checkedAt":null,"latest":null,
             "operationId":null,"strategy":"ignore","period":"off"}),

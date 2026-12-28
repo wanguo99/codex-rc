@@ -554,6 +554,8 @@ async fn establish(
     slot: &admission::Slot,
 ) -> Api<Live> {
     let epoch = slot.epoch.clone();
+    let alerts = app.alerts.clone();
+    let notification_epoch = epoch.clone();
     authorize(app, user, t, mode).await?;
     let data = Arc::new(Mutex::new(Book::default()));
     let closed = app.stop.child_token();
@@ -646,7 +648,11 @@ async fn establish(
                     .as_str()
                     .filter(|id| book.releases.contains_key(*id))
                     .map(str::to_owned);
+                let notice = crate::notifications::Event::capture(&frame);
                 if book.event(frame) {
+                    if let Some(event) = notice {
+                        alerts.record(&target, &notification_epoch, &book, event);
+                    }
                     if released
                         .as_ref()
                         .and_then(|id| book.threads.get(id))

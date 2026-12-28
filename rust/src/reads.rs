@@ -22,14 +22,30 @@ pub use diagnostics::{RequestId, view};
 use serde_json::Value;
 use std::{cell::Cell, sync::Arc, time::Duration};
 
-#[derive(Default)]
 pub struct Reads {
+    preferences: Arc<Budget>,
     native: Arc<Budget>,
     snapshots: Arc<Budget>,
     pub log: Log,
 }
 
+impl Default for Reads {
+    fn default() -> Self {
+        Self {
+            native: Default::default(),
+            snapshots: Default::default(),
+            log: Default::default(),
+            preferences: Budget::preferences(),
+        }
+    }
+}
 impl Reads {
+    pub(crate) async fn preference_slot(&self, user: &User, target: &str) -> Api<impl Drop> {
+        self.preferences
+            .acquire(&user.id, target, true)
+            .await
+            .map_err(|_| PREFERENCE_BUSY)
+    }
     // A diagnostic probe never joins the interactive read queue.
     pub(crate) async fn try_native(&self, owner: &str, target: &str) -> Option<impl Drop> {
         self.native.acquire(owner, target, false).await.ok()
@@ -53,6 +69,7 @@ impl Reads {
 
 #[derive(Debug, Clone, Copy, Eq, PartialEq)]
 pub enum Kind {
+    Preference,
     Native,
     Snapshot,
     Transcript,
@@ -120,6 +137,11 @@ impl IntoResponse for Refusal {
     }
 }
 
+const PREFERENCE_BUSY: Fault = Fault(
+    StatusCode::TOO_MANY_REQUESTS,
+    "HTTP_429",
+    "偏好同步请求过多。",
+);
 impl Refusal {
     // A read that was already waiting on the native reply lost its
     // transport. Keep an obsolete request rejected before dispatch stale.
@@ -194,7 +216,11 @@ pub async fn run(
     operation: impl Future<Output = Api>,
 ) -> Read {
     let snapshot = kind == Kind::Snapshot;
-    let budget = if snapshot {
+    let deadline = tokio::time::Instant::now()
+        + Duration::from_secs(if kind == Kind::Preference { 20 } else { 25 });
+    let budget = if kind == Kind::Preference {
+        &app.reads.preferences
+    } else if snapshot {
         &app.reads.snapshots
     } else {
         &app.reads.native
@@ -202,7 +228,13 @@ pub async fn run(
     let permit = budget
         .acquire(&user.id, &live.target.id, !snapshot)
         .await
-        .map_err(Refusal::limited)?;
+        .map_err(|limit| {
+            let mut error = Refusal::limited(limit);
+            if kind == Kind::Preference {
+                error.0 = PREFERENCE_BUSY;
+            }
+            error
+        })?;
     let read = async {
         if permit.waited {
             live.recheck(app, user).await?;
@@ -214,7 +246,7 @@ pub async fn run(
     let bounded = async {
         let result = tokio::select! {
             biased;
-            result = tokio::time::timeout(Duration::from_secs(25), read) => {
+            result = tokio::time::timeout_at(deadline, read) => {
                 result.map_err(|_| Refusal::unavailable(kind, Reason::Timeout))?
             }
             _ = live.closed.cancelled() => return Err(STALE.into()),

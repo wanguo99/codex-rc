@@ -7,6 +7,7 @@ const INIT: &str = ".rust-init-v1";
 const READY: &str = ".rust-ready-v1";
 const SESSION: &str = "session-key";
 const VAULT: &str = "vault-key";
+pub(super) const MENUS: &str = "CREATE TABLE session_menus(workspace TEXT NOT NULL,user TEXT NOT NULL,shortcuts TEXT NOT NULL,action_order TEXT NOT NULL,PRIMARY KEY(workspace,user));";
 pub(super) const PERSONAL_SCHEMA: &str = "CREATE TABLE appearance(workspace TEXT,user TEXT,data TEXT NOT NULL, PRIMARY KEY(workspace,user));
     CREATE TABLE reading(target TEXT,scope TEXT,thread TEXT,archived INTEGER,
         revision INTEGER NOT NULL,mark TEXT,PRIMARY KEY(target,scope,thread,archived));";

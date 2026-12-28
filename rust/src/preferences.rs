@@ -22,17 +22,79 @@ use std::collections::{HashMap, HashSet};
 fn parse(data: &str) -> Api<Value> {
     serde_json::from_str(data).map_err(|_| INTERNAL)
 }
-async fn appearance(db: &mut SqliteConnection, user: &User) -> Api<Value> {
-    let value: Option<String> =
-        sqlx::query_scalar("SELECT data FROM appearance WHERE workspace=? AND user=?")
-            .bind(&user.workspace)
-            .bind(&user.id)
-            .fetch_optional(db)
-            .await?;
-    match value {
-        None => Ok(json!({"revision":0,"settings":null})),
-        Some(raw) => stored_appearance(&raw),
+const ORDER: [&str; 12] = [
+    "pin",
+    "rename",
+    "mute",
+    "copyId",
+    "search",
+    "details",
+    "plan",
+    "goal",
+    "children",
+    "copyResume",
+    "unarchive",
+    "delete",
+];
+const SHORTCUTS: [&str; 4] = ["plan", "goal", "children", "copyResume"];
+fn submitted<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(
+    d: D,
+) -> Result<Option<T>, D::Error> {
+    T::deserialize(d).map(Some)
+}
+fn menu_valid(actions: &[String], all: bool) -> bool {
+    (!all || actions.len() == ORDER.len())
+        && actions.len() <= ORDER.len()
+        && actions.iter().all(|s| ORDER.contains(&s.as_str()))
+        && actions.iter().collect::<HashSet<_>>().len() == actions.len()
+}
+fn menu(raw: Option<String>, all: bool) -> Api<Value> {
+    match raw {
+        None => Ok(if all { json!(ORDER) } else { json!(SHORTCUTS) }),
+        Some(raw) => {
+            let list: Vec<String> = serde_json::from_str(&raw).map_err(|_| INTERNAL)?;
+            if !menu_valid(&list, all) {
+                return Err(INTERNAL);
+            }
+            Ok(json!(list))
+        }
     }
+}
+
+async fn appearance(db: &mut SqliteConnection, user: &User) -> Api<Value> {
+    let row:Option<(String,Option<String>,Option<String>)>=sqlx::query_as("SELECT a.data,m.shortcuts,m.action_order FROM appearance a LEFT JOIN session_menus m USING(workspace,user) WHERE a.workspace=? AND a.user=?")
+      .bind(&user.workspace).bind(&user.id).fetch_optional(db).await?;
+    let Some((raw, shortcuts, order)) = row else {
+        return Ok(json!({"revision":0,"settings":null}));
+    };
+    let mut view = stored_appearance(&raw)?;
+    view["settings"]["sessionMenuActions"] = menu(shortcuts, false)?;
+    view["settings"]["sessionMenuOrder"] = menu(order, true)?;
+    Ok(view)
+}
+
+async fn save_menu(
+    db: &mut SqliteConnection,
+    user: &User,
+    s: &Settings,
+    view: &Value,
+) -> Api<bool> {
+    let old = &view["settings"];
+    let before = old
+        .get("sessionMenuActions")
+        .cloned()
+        .unwrap_or_else(|| json!(SHORTCUTS));
+    let order = old
+        .get("sessionMenuOrder")
+        .cloned()
+        .unwrap_or_else(|| json!(ORDER));
+    let next = s.session_menu_actions.as_ref().map(|a| json!(a));
+    let sorted = s.session_menu_order.as_ref().map(|a| json!(a));
+    let a = next.as_ref().unwrap_or(&before);
+    let b = sorted.as_ref().unwrap_or(&order);
+    sqlx::query("INSERT OR REPLACE INTO session_menus(workspace,user,shortcuts,action_order) VALUES(?,?,?,?)")
+        .bind(&user.workspace).bind(&user.id).bind(a.to_string()).bind(b.to_string()).execute(db).await?;
+    Ok(a != &before || b != &order)
 }
 
 fn stored_appearance(raw: &str) -> Api<Value> {
@@ -62,6 +124,10 @@ struct Exception {
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct Settings {
+    #[serde(default, skip_serializing, deserialize_with = "submitted")]
+    session_menu_actions: Option<Vec<String>>,
+    #[serde(default, skip_serializing, deserialize_with = "submitted")]
+    session_menu_order: Option<Vec<String>>,
     theme: String,
     chat_width: u8,
     status_fields: Vec<String>,
@@ -120,6 +186,12 @@ struct Appearance {
 async fn save_ui(State(app): State<App>, user: User, Json(mut change): Json<Appearance>) -> Api {
     let s = &mut change.settings;
     if !matches!(s.theme.as_str(), "system" | "dark" | "light")
+        || s.session_menu_actions
+            .as_ref()
+            .is_some_and(|a| !menu_valid(a, false))
+        || s.session_menu_order
+            .as_ref()
+            .is_some_and(|a| !menu_valid(a, true))
         || !(50..=100).contains(&s.chat_width)
         || s.status_fields.iter().collect::<HashSet<_>>().len() != s.status_fields.len()
         || s.status_fields.iter().any(|v| {
@@ -161,7 +233,9 @@ async fn save_ui(State(app): State<App>, user: User, Json(mut change): Json<Appe
     if view["revision"] != change.revision {
         return Err(STALE);
     }
-    let changed = merge_mutes(s, &view)?;
+    let muted = merge_mutes(s, &view)?;
+    let layout = save_menu(&mut db, &user, s, &view).await?;
+    let changed = muted || layout;
     let revision = change.revision.checked_add(1).ok_or(INTERNAL)?;
     let data = json!({"revision":revision,"settings":change.settings,"statusFieldsVersion":2});
     sqlx::query("INSERT OR REPLACE INTO appearance(workspace,user,data) VALUES(?,?,?)")
@@ -258,9 +332,25 @@ async fn preferences(db: &mut SqliteConnection, user: &User, l: &Live) -> Api<Va
         None => (0, json!(Prefs::default())),
     };
     l.thread_scope.filter_preferences(&mut data);
-    Ok(
-        json!({"targetId":l.target.id,"epoch":l.epoch,"scope":l.scope,"writable":l.scope.is_some() && !l.thread_scope.restricted(),"revision":revision,"data":data}),
-    )
+    let ranks = data.as_object_mut().ok_or(INTERNAL)?.remove("manualRanks");
+    let data: Prefs = serde_json::from_value(data).map_err(|_| INTERNAL)?;
+    let mut view = json!({"targetId":l.target.id,"epoch":l.epoch,"scope":l.scope,"writable":l.scope.is_some() && !l.thread_scope.restricted(),"revision":revision,"data":data});
+    if let Some(ranks) = ranks {
+        let map = ranks.as_object().ok_or(INTERNAL)?;
+        if map.len() > 2000
+            || map.iter().any(|(k, v)| {
+                k.is_empty()
+                    || k.chars().count() > 128
+                    || v.as_u64().is_none_or(|n| n > 9007199254740991)
+            })
+        {
+            return Err(INTERNAL);
+        }
+        if !map.is_empty() {
+            view["manualRanks"] = ranks;
+        }
+    }
+    Ok(view)
 }
 /// Called only after the requesting reader has proved the live account.
 /// Preferences are scoped by the validated target, workspace and identity.
@@ -283,7 +373,7 @@ async fn read_prefs(
     Path(target): Path<String>,
 ) -> ReadResponse {
     let l = crate::connections::startup::for_preferences(&app, &user, &target).await?;
-    reads::run(&app, &user, &l, Kind::Native, async {
+    reads::run(&app, &user, &l, Kind::Preference, async {
         l.private_identity(false).await?;
         Ok(Json(
             preferences(&mut *app.store.db.acquire().await?, &user, &l).await?,
@@ -299,17 +389,105 @@ struct Write {
     data: Prefs,
     revision: i64,
 }
+const CONFLICT: Fault = Fault(
+    StatusCode::CONFLICT,
+    "CONFLICT",
+    "会话偏好已变化，请刷新后重试。",
+);
+
+impl Prefs {
+    fn refs(&self) -> HashSet<String> {
+        self.pins
+            .iter()
+            .chain(&self.manual_order)
+            .chain(self.seen.keys())
+            .cloned()
+            .collect()
+    }
+    fn dedup(&mut self) {
+        for list in [&mut self.pins, &mut self.manual_order] {
+            let mut seen = HashSet::new();
+            list.retain(|v| seen.insert(v.clone()));
+        }
+    }
+}
+fn check_refs(l: &Live, ids: &HashSet<String>, before: u64) -> Api<()> {
+    let book = l.book()?;
+    if !l.usable() || ids.iter().any(|id| book.removed_after(id, before)) {
+        return Err(STALE);
+    }
+    Ok(())
+}
+
+// Only newly introduced references require a directory probe. Archived and
+// normal catalogs are distinct and neither is permission to resume a thread.
+async fn verify_refs(app: &App, user: &User, l: &Live, added: &HashSet<String>) -> Api<()> {
+    let mut fresh: Vec<_> = {
+        let book = l.book()?;
+        added
+            .iter()
+            .filter(|id| book.attached_root(id).is_none())
+            .map(String::as_str)
+            .collect()
+    };
+    if fresh.len() > 500 {
+        return Err(CONFLICT);
+    }
+    fresh.sort_unstable();
+    for chunk in fresh.chunks(100) {
+        let mut missing: HashSet<&str> = chunk.iter().copied().collect();
+        for archive in [false, true] {
+            let mut p = catalog::listing(100, None);
+            p["includedThreadIds"] = json!(chunk);
+            p["useStateDbOnly"] = json!(true);
+            p["archived"] = json!(archive);
+            let result = l.rpc.call("thread/list", p).await?;
+            l.recheck(app, user).await?;
+            for row in catalog::page(&result)?.0 {
+                if let Some(id) = row["id"].as_str()
+                    && row["parentThreadId"].is_null()
+                    && row["attachedToThreadId"].is_null()
+                    && row["source"].get("subAgent").is_none()
+                    && row["ephemeral"] != true
+                    && row
+                        .get("archived")
+                        .is_none_or(|v| v.as_bool() == Some(archive))
+                {
+                    missing.remove(id);
+                }
+            }
+        }
+        if !missing.is_empty() {
+            return Err(CONFLICT);
+        }
+    }
+    Ok(())
+}
 async fn save_prefs(
     State(app): State<App>,
     user: User,
     Path(target): Path<String>,
-    Json(form): Json<Write>,
+    Json(mut form): Json<Write>,
 ) -> Api {
     let l = live(&app, &user, &target, Some(&form.connection_epoch)).await?;
-    if l.thread_scope.restricted() || l.scope.as_ref() != Some(&form.scope) {
+    if form.revision < 0
+        || form.scope.len() != 64
+        || !form
+            .scope
+            .bytes()
+            .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+    {
+        return Err(BAD);
+    }
+    let _permit = app.reads.preference_slot(&user, &target).await?;
+    l.recheck(&app, &user).await?;
+    if l.thread_scope.restricted() {
+        return Err(CONFLICT);
+    }
+    if l.scope.as_ref() != Some(&form.scope) {
         return Err(STALE);
     }
-    let d = &form.data;
+    let d = &mut form.data;
     if d.pins.len() > 100
         || d.manual_order.len() > 2000
         || d.seen.len() > 2000
@@ -317,7 +495,7 @@ async fn save_prefs(
             .iter()
             .chain(&d.manual_order)
             .chain(d.seen.keys())
-            .any(|s| s.is_empty() || s.len() > 128)
+            .any(|s| s.is_empty() || s.chars().count() > 128)
         || d.seen.values().flatten().any(|v| {
             v.len() != 24
                 || !v
@@ -327,20 +505,64 @@ async fn save_prefs(
     {
         return Err(BAD);
     }
+    let before = l.book()?.removals;
+    l.private_identity(false).await?;
+    let view = preferences(&mut *app.store.db.acquire().await?, &user, &l).await?;
+    if view["revision"] != form.revision {
+        return Err(CONFLICT);
+    }
+    let old: Prefs = serde_json::from_value(view["data"].clone()).map_err(|_| INTERNAL)?;
+    let mut existing = old.refs();
+    d.dedup();
+    let mut ranks = view["manualRanks"].as_object().cloned().unwrap_or_default();
+    existing.extend(ranks.keys().cloned());
+    ranks.retain(|id, _| old.pins.contains(id) == d.pins.contains(id));
+    let mut refs = d.refs();
+    refs.extend(ranks.keys().cloned());
+    let added: HashSet<_> = refs.difference(&existing).cloned().collect();
+    verify_refs(&app, &user, &l, &added).await?;
+    let mut payload = json!(d);
+    if !ranks.is_empty() {
+        payload["manualRanks"] = Value::Object(ranks);
+    }
+    check_refs(&l, &refs, before)?;
     l.private_identity(true).await?;
+    let mut personal = app.store.personal.begin_with("BEGIN IMMEDIATE").await?;
+    if !added.is_empty() {
+        let deleted: Vec<String> =
+            sqlx::query_scalar("SELECT thread FROM thread_deletions WHERE target=? AND scope=?")
+                .bind(&target)
+                .bind(&form.scope)
+                .fetch_all(&mut *personal)
+                .await?;
+        if deleted.iter().any(|id| added.contains(id)) {
+            return Err(STALE);
+        }
+    }
     let mut db = app.store.db.begin_with("BEGIN IMMEDIATE").await?;
     let t = targets::lookup(&mut db, &user, &target).await?;
     if !l.matches(&t)
         || !l.usable()
-        || preferences(&mut db, &user, &l).await?["revision"] != form.revision
+        || app.draining.is_cancelled()
+        || !app
+            .hub
+            .current(&t)?
+            .is_some_and(|v| std::sync::Arc::ptr_eq(&v, &l))
     {
         return Err(STALE);
     }
+    t.binding.check(&app.cfg, &user.id)?;
+    if preferences(&mut db, &user, &l).await?["revision"] != form.revision {
+        return Err(CONFLICT);
+    }
+    check_refs(&l, &refs, before)?;
     sqlx::query("INSERT OR REPLACE INTO central_preferences(target_id,workspace_id,user_id,account_scope,revision,data) VALUES(?,?,?,?,?,?)")
-        .bind(&target).bind(&user.workspace).bind(&user.id).bind(&form.scope).bind(form.revision+1)
-        .bind(json!(d).to_string()).execute(&mut *db).await?;
+        .bind(&target).bind(&user.workspace).bind(&user.id).bind(&form.scope).bind(form.revision.checked_add(1).ok_or(INTERNAL)?)
+        .bind(payload.to_string()).execute(&mut *db).await?;
     let result = preferences(&mut db, &user, &l).await?;
+    check_refs(&l, &refs, before)?;
     db.commit().await?;
+    personal.rollback().await?;
     l.book()?.preferences += 1;
     l.wake();
     Ok(Json(result))
@@ -508,7 +730,7 @@ async fn read_position(
     Query(query): Query<Read>,
 ) -> ReadResponse {
     let l = live(&app, &user, &target, Some(&query.epoch)).await?;
-    reads::run(&app, &user, &l, Kind::Native, async {
+    reads::run(&app, &user, &l, Kind::Preference, async {
         reading(&app, &user, &l, &thread, query, None).await
     })
     .await
@@ -521,6 +743,8 @@ async fn save_position(
     Json(form): Json<Position>,
 ) -> Api {
     let l = live(&app, &user, &target, Some(&query.epoch)).await?;
+    let _permit = app.reads.preference_slot(&user, &target).await?;
+    l.recheck(&app, &user).await?;
     reading(&app, &user, &l, &thread, query, Some(form)).await
 }
 

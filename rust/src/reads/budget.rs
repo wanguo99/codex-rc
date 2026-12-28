@@ -18,7 +18,7 @@ pub(super) enum Limit {
 }
 
 #[derive(Default)]
-pub(super) struct Budget(Mutex<State>);
+pub(super) struct Budget(Mutex<State>, bool);
 
 struct Scope {
     owner: String,
@@ -46,18 +46,25 @@ impl State {
     }
 }
 
-fn limit<'a>(scopes: impl Iterator<Item = &'a Arc<Scope>>, key: &Scope) -> Option<Limit> {
+#[derive(Clone, Copy)]
+struct Caps(usize, usize, usize);
+const NATIVE: Caps = Caps(TARGET, OWNER, TOTAL);
+fn limit<'a>(
+    scopes: impl Iterator<Item = &'a Arc<Scope>>,
+    key: &Scope,
+    Caps(per_target, per_owner, global): Caps,
+) -> Option<Limit> {
     let (mut target, mut owner, mut total) = (0, 0, 0);
     for scope in scopes {
         target += usize::from(scope.target == key.target);
         owner += usize::from(scope.owner == key.owner);
         total += 1;
     }
-    if target >= TARGET {
+    if target >= per_target {
         Some(Limit::Target)
-    } else if owner >= OWNER {
+    } else if owner >= per_owner {
         Some(Limit::Owner)
-    } else if total >= TOTAL {
+    } else if total >= global {
         Some(Limit::Process)
     } else {
         None
@@ -81,6 +88,15 @@ impl Drop for Queued<'_> {
 }
 
 impl Budget {
+    pub(super) fn preferences() -> Arc<Budget> {
+        Arc::new(Self(Mutex::default(), true))
+    }
+    fn active_caps(&self) -> Caps {
+        if self.1 { Caps(2, 16, 16) } else { NATIVE }
+    }
+    fn waiting_caps(&self) -> Caps {
+        if self.1 { Caps(4, 8, 32) } else { NATIVE }
+    }
     fn state(&self) -> std::sync::MutexGuard<'_, State> {
         self.0
             .lock()
@@ -107,7 +123,7 @@ impl Budget {
         });
         let (receiver, deadline) = {
             let mut state = self.state();
-            match limit(state.active.iter(), &scope) {
+            match limit(state.active.iter(), &scope, self.active_caps()) {
                 None => {
                     state.active.push(scope.clone());
                     return Ok(Permit {
@@ -116,16 +132,27 @@ impl Budget {
                         waited: false,
                     });
                 }
-                Some(Limit::Target) if queue => {
+                Some(reason) if queue && (self.1 || reason == Limit::Target) => {
                     state.prune();
-                    if limit(state.waiting.iter().map(|w| &w.scope), &scope).is_some() {
+                    if limit(
+                        state.waiting.iter().map(|w| &w.scope),
+                        &scope,
+                        self.waiting_caps(),
+                    )
+                    .is_some()
+                    {
                         return Err(Limit::Target);
                     }
                 }
                 Some(reason) => return Err(reason),
             }
             let (reply, receiver) = oneshot::channel();
-            let deadline = Instant::now() + WAIT;
+            let deadline = Instant::now()
+                + if self.1 {
+                    Duration::from_millis(750)
+                } else {
+                    WAIT
+                };
             state.waiting.push_back(Waiter {
                 deadline,
                 scope: scope.clone(),
@@ -151,10 +178,9 @@ impl Drop for Permit {
             let mut state = self.budget.state();
             state.active.retain(|s| !Arc::ptr_eq(s, &self.scope));
             state.prune();
-            let index = state
-                .waiting
-                .iter()
-                .position(|w| limit(state.active.iter(), &w.scope).is_none());
+            let index = state.waiting.iter().position(|w| {
+                limit(state.active.iter(), &w.scope, self.budget.active_caps()).is_none()
+            });
             index.map(|i| {
                 let Waiter { scope, reply, .. } = state.waiting.remove(i).expect("queued reader");
                 state.active.push(scope.clone());
@@ -178,6 +204,39 @@ impl Drop for Permit {
 
 #[cfg(test)]
 mod tests {
+    #[tokio::test]
+    async fn preference_reservations_are_independent_and_cancellation_safe() {
+        let b = Budget::preferences();
+        let mut active = Vec::new();
+        for i in 0..16 {
+            active.push(b.acquire("one", &(i / 2).to_string(), true).await.unwrap());
+        }
+        assert!(b.acquire("other", "new", false).await.is_err());
+        let mut jobs = Vec::new();
+        for i in 0..8 {
+            let q = b.clone();
+            jobs.push(tokio::spawn(async move {
+                q.acquire("one", &(i / 4).to_string(), true).await
+            }));
+        }
+        tokio::task::yield_now().await;
+        assert_eq!(b.state().waiting.len(), 8);
+        assert!(b.acquire("two", "0", true).await.is_err());
+        assert!(b.acquire("one", "new", true).await.is_err());
+        let q = b.clone();
+        let other = tokio::spawn(async move { q.acquire("other", "new", true).await });
+        tokio::task::yield_now().await;
+        active.pop();
+        let permit = other.await.unwrap().unwrap();
+        assert!(permit.waited);
+        for job in jobs {
+            job.abort();
+            let _ = job.await;
+        }
+        drop((permit, active));
+        assert!(b.state().waiting.is_empty());
+        assert!(b.state().active.is_empty());
+    }
     use super::*;
     use futures_util::poll;
     use std::task::Poll;
@@ -320,7 +379,11 @@ mod tests {
             target: "fresh".into(),
         };
         assert_eq!(
-            limit(budget.state().waiting.iter().map(|w| &w.scope), &fresh),
+            limit(
+                budget.state().waiting.iter().map(|w| &w.scope),
+                &fresh,
+                NATIVE
+            ),
             Some(Limit::Process)
         );
         drop(waiting);

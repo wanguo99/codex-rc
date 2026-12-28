@@ -181,6 +181,12 @@ impl Questions {
         }
         self.dismissed = markers;
     }
+    pub(crate) fn item_keys<'a>(&'a self, item: &'a str) -> impl Iterator<Item = &'a str> {
+        self.groups
+            .iter()
+            .filter(move |g| g.item == item)
+            .flat_map(|g| g.cards.iter().map(|c| c.key.as_str()))
+    }
     pub(crate) fn cards(&self) -> impl Iterator<Item = &Card> {
         self.groups.iter().rev().flat_map(|g| &g.cards)
     }

@@ -120,7 +120,10 @@ pub(crate) fn plan_wire(v: &serde_json::Value) -> String {
 
 impl Secrets {
     pub(crate) fn plan_key(&self) -> aead::LessSafeKey {
-        let seed = hmac::sign(&self.session, b"codex-rc/personal/plan/v1");
+        self.session_cipher(b"codex-rc/personal/plan/v1")
+    }
+    pub(crate) fn session_cipher(&self, label: &[u8]) -> aead::LessSafeKey {
+        let seed = hmac::sign(&self.session, label);
         aead::LessSafeKey::new(
             aead::UnboundKey::new(&aead::AES_256_GCM, seed.as_ref()).expect("SHA-256 key"),
         )

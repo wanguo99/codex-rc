@@ -1,4 +1,5 @@
-//! SSH client channels. No PTY, local App Server socket, forwarding listener or free-form commands.
+//! SSH client channels. The optional interactive PTY uses its own SSH login.
+pub(crate) mod terminal;
 use crate::{
     rpc,
     trust::{Binding, Os},

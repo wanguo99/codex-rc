@@ -195,6 +195,9 @@ pub struct Core {
     pub hub: crate::connections::Hub,
     pub trust: crate::trust::Trust,
     pub store: Store,
+    pub(crate) alerts: Arc<crate::notifications::Alerts>,
+    pub(crate) push_key: tokio::sync::OnceCell<ring::signature::EcdsaKeyPair>,
+    pub(crate) terminal_pages: crate::ssh::terminal::Pages,
     pub(crate) plans: crate::sessions::checklist::history::Writer,
     pub journal: Arc<crate::operations::Journal>,
     pub writer: crate::operations::Writer,
@@ -226,6 +229,9 @@ impl App {
             cfg,
             store,
             plans: Default::default(),
+            alerts: Default::default(),
+            push_key: Default::default(),
+            terminal_pages: Default::default(),
             journal: Default::default(),
             writer,
             hub: Default::default(),
@@ -420,9 +426,11 @@ async fn protect(State(app): State<App>, req: Request, next: Next) -> Response {
 }
 
 async fn deployment(State(app): State<App>) -> Json<Value> {
-    Json(json!({"apiVersion":2,"sshTerminal":false,
+    Json(
+        json!({"apiVersion":2,"sshTerminal":app.cfg.ssh_terminal_enabled,
         "messageLimits":app.cfg.message_limits,
-        "coreSessionsOnly":true}))
+        "coreSessionsOnly":true}),
+    )
 }
 
 pub fn routes(app: App) -> Router {
@@ -460,6 +468,8 @@ pub fn routes(app: App) -> Router {
         .merge(crate::operations::routes())
         .merge(crate::directories::routes())
         .merge(crate::preferences::routes())
+        .merge(crate::notifications::routes())
+        .route("/terminal", get(crate::ssh::terminal::upgrade))
         .merge(crate::stubs::routes());
     Router::new()
         .nest("/api/v2", api)

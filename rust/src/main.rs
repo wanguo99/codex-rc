@@ -10,6 +10,7 @@ mod directories;
 mod events;
 mod interaction;
 mod listener;
+mod notifications;
 mod operations;
 mod platform;
 mod preferences;
