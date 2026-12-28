@@ -139,7 +139,7 @@ fn guidance(line: &str) -> Option<String> {
     .then(|| result.trim().to_owned())
 }
 
-pub(super) fn failure(turn: &Value) -> String {
+pub(crate) fn failure(turn: &Value) -> String {
     const LIMIT: usize = 4096;
     const DEFAULT: &str = "本轮执行失败。";
     let Some(message) = turn["error"]["message"].as_str() else {

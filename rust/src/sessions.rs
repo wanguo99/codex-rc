@@ -5,12 +5,14 @@ use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap, VecDeque};
 
 mod attachment;
+mod cache;
 mod collaboration;
 mod live;
 #[cfg(test)]
 mod live_tests;
 mod notice;
 mod preview;
+pub(crate) use notice::failure;
 pub(crate) use preview::content_version;
 
 pub fn ident(v: &Value) -> Api<&str> {
@@ -140,7 +142,7 @@ pub struct Thread {
     pub started: Option<i64>,
     pub pending: BTreeMap<String, Request>,
     contexts: VecDeque<(String, String, Value)>,
-    turns: VecDeque<Value>,
+    turns: cache::Cache,
     activities: VecDeque<Activities>,
     preview: preview::Recent,
     // Quota recovery requires a typed native error. Display text alone is never sufficient.
@@ -172,7 +174,7 @@ impl Thread {
             started: None,
             pending: BTreeMap::new(),
             contexts: VecDeque::new(),
-            turns: VecDeque::new(),
+            turns: cache::Cache::default(),
             activities: VecDeque::new(),
             preview: Default::default(),
             quota_failure_turn: None,
@@ -321,7 +323,7 @@ impl Thread {
             "model":setting("model"),"modelProvider":setting("modelProvider"),"reasoningEffort":setting("reasoningEffort"),
             "collaborationMode":if self.attached {self.input_mode()} else {None},
             "modeRevision":if self.attached {self.mode_revision.as_deref()} else {None},
-            "actualModel":self.projected_active().and_then(|id|self.turns.iter().find(|t|t["id"]==id)).and_then(|t|t["actualModel"].as_str()),
+            "actualModel":self.projected_active().and_then(|id|self.cached_turn(id)).and_then(|t|t["actualModel"].as_str()),
             "lastInputAt":self.last_input(),
             "lastMessage":last,"lastMessageAt":at,"lastAgentVersion":version})
     }
@@ -334,8 +336,11 @@ impl Thread {
             .map(|(_, _, item)| item);
         r.view(ctx)
     }
+    pub(crate) fn cached_turn(&self, id: &str) -> Option<&Value> {
+        self.turns.get(id)
+    }
     pub(crate) fn activity_count(&self, id: &str) -> Option<(usize, bool)> {
-        self.turns.iter().find(|t| t["id"] == id)?;
+        self.cached_turn(id)?;
         let a = self.activities.iter().find(|a| a.turn == id)?;
         Some((a.ids.len(), a.partial))
     }
@@ -437,21 +442,9 @@ impl Thread {
         }
         Ok(())
     }
-    fn current(&mut self, id: &str) -> &mut Value {
-        self.initial_created = None;
-        if let Some(idx) = self.turns.iter().position(|t| t["id"] == id) {
-            return &mut self.turns[idx];
-        }
-        if self.turns.len() >= 2 {
-            self.turns.pop_front();
-        }
-        self.turns
-            .push_back(json!({"id":id,"status":"inProgress","items":[]}));
-        self.turns.back_mut().unwrap()
-    }
     #[cfg(test)]
     pub fn live_turns(&self) -> Vec<Value> {
-        self.turns.iter().cloned().collect()
+        self.turns.iter().rev().take(2).rev().cloned().collect()
     }
     fn apply(&mut self, method: &str, p: &Value) -> bool {
         if p.get("threadId").is_some_and(|id| *id != self.meta["id"]) {
@@ -484,10 +477,11 @@ impl Thread {
                 ) else {
                     return false;
                 };
-                let Some(t) = self.turns.iter_mut().find(|t| t["id"] == id) else {
+                if self.cached_turn(id).is_none() {
                     return false;
-                };
-                t["actualModel"] = json!(model);
+                }
+                self.turns.edit(id, |t| t["actualModel"] = json!(model));
+                self.prune_cache(id);
             }
             "thread/status/changed" => {
                 if !matches!(
@@ -810,8 +804,9 @@ mod tests {
             t.observe_item("t", &json!({"id":id.to_string(),"type":"mcpToolCall"}));
         }
         assert_eq!(t.activity_count("t"), Some((250, true)));
-        t.current("second");
-        t.current("third");
+        t.seed(&json!({"id":"second","status":"completed"}))
+            .unwrap();
+        t.seed(&json!({"id":"third","status":"completed"})).unwrap();
         assert_eq!(t.activity_count("t"), None);
     }
 

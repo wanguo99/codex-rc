@@ -326,7 +326,10 @@ mod tests {
         );
         assert_eq!(view["lastMessageAt"], 32.001);
         assert_eq!(view["lastAgentVersion"], version);
-        assert!(!json!(thread.live_turns()).to_string().contains(version));
+        assert_eq!(
+            thread.cached_turn("turn").unwrap()["items"][0]["contentVersion"],
+            version
+        );
     }
 
     #[test]

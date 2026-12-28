@@ -1,6 +1,6 @@
 //! A device owns one small, independent snapshot. Build from display items
 //! only. Neither stored tool payloads nor approval contexts enter chat.
-use super::diff;
+mod patch;
 use crate::{catalog::history::projection, sessions::Thread, web::Api};
 use serde_json::{Value, json};
 
@@ -120,7 +120,7 @@ impl Projection {
         let activity = if activity_enabled {
             let active = thread
                 .projected_active()
-                .and_then(|id| thread.recent_turns().find(|t| t["id"] == id));
+                .and_then(|id| thread.cached_turn(id));
             Some(match active.or_else(|| thread.recent_turns().next_back()) {
                 Some(turn) => activity_snapshot(turn)?,
                 None => Value::Null,
@@ -179,7 +179,7 @@ impl Projection {
     }
 
     pub(super) fn update(&self, previous: Option<&Self>) -> Option<Value> {
-        let patch = previous.and_then(|p| diff(&p.turns, &self.turns));
+        let patch = previous.and_then(|p| patch::diff(&p.turns, &self.turns));
         let changed_activity =
             self.activity.is_some() && previous.is_none_or(|p| self.activity != p.activity);
         let changed_mode = previous.is_none_or(|p| p.collaboration != self.collaboration);

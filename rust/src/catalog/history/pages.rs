@@ -191,7 +191,6 @@ async fn collect(
     mut cursor: Option<String>,
     budget: &mut Budget,
     room: usize,
-    limit: usize,
     chat: bool,
 ) -> Api<Batch> {
     let mut items = Vec::new();
@@ -213,7 +212,7 @@ async fn collect(
             }
             // Only a visible occurrence reserves its ID. The same native
             // item ID may occur in a different turn on this response.
-            if let Some(view) = projection::display(&item, limit)? {
+            if let Some(view) = projection::candidate(&item)? {
                 ids.insert(id.to_owned());
                 items.push(view);
             }
@@ -261,25 +260,15 @@ pub(super) async fn transcript(
         }
         budget.charge(projection::bytes(&meta)?, 0);
         let cursor = pos.within.take().map(|(_, item)| item);
-        let batch = collect(scope, key, cursor, &mut budget, room, CHAT_LIMIT, true).await?;
+        let batch = collect(scope, key, cursor, &mut budget, room, true).await?;
         room -= batch.items.len();
         if !batch.items.is_empty() {
-            let cached = if let Some(instance) = scope.attached {
-                scope
-                    .entry
-                    .book()?
-                    .threads
-                    .get(scope.id)
-                    .filter(|t| t.instance == instance)
-                    .and_then(|t| t.activity_count(key))
-            } else {
-                None
-            };
             let mut row = projection::turn(&meta);
+            if meta["status"] == "failed" {
+                row["failureMessage"] = json!(sessions::failure(&meta));
+            }
             row["items"] = Value::Array(batch.items);
-            row["hasActivity"] =
-                json!(batch.has_activity || cached.is_none_or(|(n, partial)| n > 0 || partial));
-            row["cachedActivityCount"] = json!(cached.map(|(count, _)| count));
+            row["hasActivity"] = json!(batch.has_activity);
             turns.push(row);
         }
         if let Some(next) = batch.next {
@@ -292,9 +281,11 @@ pub(super) async fn transcript(
         }
     }
     turns.reverse();
+    overlay::transcript(scope, &mut turns, opening, CHAT_LIMIT)?;
     let prefetch = pos.prefetch(opening, &budget);
     let next = (pos.turns.is_some() || pos.within.is_some()).then(|| json!(pos).to_string());
-    let view = json!({"turns":turns,"prefetchOlder":prefetch});
+    let mut view = json!({"prefetchOlder":prefetch});
+    view["turns"] = Value::Array(turns);
     Ok((view, next))
 }
 
@@ -304,16 +295,8 @@ pub(super) async fn activity(
     cursor: Option<String>,
     limit: usize,
 ) -> Api<(Vec<Value>, Option<String>)> {
-    let batch = collect(
-        scope,
-        turn,
-        cursor,
-        &mut Budget::new(12),
-        limit,
-        limit,
-        false,
-    )
-    .await?;
+    let mut batch = collect(scope, turn, cursor, &mut Budget::new(12), limit, false).await?;
+    overlay::activity(scope, turn, &mut batch.items, limit)?;
     Ok((batch.items, batch.next))
 }
 

@@ -274,10 +274,10 @@ impl Thread {
             let method = event["method"].as_str().unwrap();
             let p = &event["params"];
             // Older prefetched turns still contribute to the input clock,
-            // but replay must not push them back into the two-turn window.
+            // but replay must not recreate evicted entries as the latest turn.
             if let Some(id) = p["turnId"].as_str()
                 && captured.iter().any(|t| t == id)
-                && !self.turns.iter().any(|t| t["id"] == id)
+                && self.cached_turn(id).is_none()
             {
                 match method {
                     "item/started" | "item/completed"

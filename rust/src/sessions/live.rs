@@ -1,10 +1,8 @@
-//! Keep two bounded, display-only windows. Projection on each selected
-//! socket controls whether activity and text are actually transmitted.
-use super::{Thread, ident, notice};
-use crate::catalog::history::projection::{cached, timestamp};
+//! Retain display items independently of the live two-turn projection.
+use super::{Thread, cache, content_version, failure, ident, notice};
+use crate::catalog::history::projection::{self, timestamp};
 use serde_json::{Value, json};
 
-const PER_TURN: usize = 250;
 const TEXT_LIMIT: usize = 30_000;
 
 fn terminal(status: &Value) -> bool {
@@ -14,25 +12,25 @@ fn terminal(status: &Value) -> bool {
     )
 }
 
-fn insert(turn: &mut Value, item: Value) {
-    let rows = turn["items"].as_array_mut().unwrap();
-    if rows.len() == PER_TURN {
-        rows.remove(0);
-        turn["truncatedItems"] = json!(true);
+// Optional native strings are not permitted to dominate protected entries.
+fn cached(raw: &Value) -> Option<Value> {
+    let mut row = projection::cached(raw).ok()??;
+    for key in ["clientId", "status"] {
+        if row[key]
+            .as_str()
+            .is_some_and(|text| text.chars().count() > 256)
+        {
+            row.as_object_mut().unwrap().remove(key);
+        }
     }
-    turn["items"].as_array_mut().unwrap().push(item);
+    Some(row)
 }
 
-fn put(turn: &mut Value, mut row: Value, start: bool) -> bool {
-    let Some(old) = turn["items"]
-        .as_array_mut()
-        .unwrap()
-        .iter_mut()
-        .find(|v| v["id"] == row["id"])
-    else {
-        insert(turn, row);
+fn put(old: &mut Value, mut row: Value, start: bool) -> bool {
+    if old.is_null() {
+        *old = row;
         return true;
-    };
+    }
     if old["type"] != row["type"] {
         return false;
     }
@@ -111,42 +109,55 @@ impl Thread {
 
     pub(super) fn absorb(&mut self, id: &str, native: &Value, status: &str) {
         self.preview.observe_turn(id, native);
-        let turn = self.current(id);
-        turn["status"] = json!(status);
-        for key in ["startedAt", "completedAt", "durationMs"] {
-            if native[key].is_i64() {
-                turn[key] = native[key].clone();
+        let items = native["items"].as_array().map_or(&[][..], Vec::as_slice);
+        for raw in items {
+            self.observe_item(id, raw);
+        }
+        self.turns.edit(id, |turn| {
+            let status = if status.len() <= 128 {
+                status
+            } else {
+                "unknown"
+            };
+            turn["status"] = json!(status);
+            for key in ["startedAt", "completedAt", "durationMs"] {
+                if native[key].is_i64() {
+                    turn[key] = native[key].clone();
+                }
             }
-        }
-        if native["truncatedItems"] == true {
-            turn["truncatedItems"] = json!(true);
-        }
-        if status == "failed" {
-            turn["failureMessage"] = json!(notice::failure(native));
-        } else {
-            turn.as_object_mut().unwrap().remove("failureMessage");
-        }
-        if let Some(items) = native["items"].as_array() {
+            if native["truncatedItems"] == true {
+                turn["truncatedItems"] = json!(true);
+            }
+            if status == "failed" {
+                turn["failureMessage"] = json!(failure(native));
+            } else {
+                turn.as_object_mut().unwrap().remove("failureMessage");
+            }
             for raw in items {
-                self.observe_item(id, raw);
-                if ident(&raw["id"]).is_ok()
-                    && let Ok(Some(mut row)) = cached(raw)
-                {
-                    row.as_object_mut().unwrap().remove("contentVersion");
-                    put(self.current(id), row, false);
+                let Some(row) = cached(raw) else {
+                    continue;
+                };
+                let rows = turn["items"].as_array_mut().unwrap();
+                if let Some(old) = rows.iter_mut().find(|old| old["id"] == row["id"]) {
+                    put(old, row, false);
+                } else {
+                    rows.push(row);
+                    if rows.len() > cache::PER_TURN {
+                        cache::discard(turn, &self.pending);
+                    }
                 }
             }
-        }
-        let turn = self.current(id);
-        if terminal(&turn["status"]) {
-            for item in turn["items"].as_array_mut().unwrap() {
-                if matches!(item["type"].as_str(), Some("agentMessage" | "plan"))
-                    && (item["status"].is_null() || item["status"] == "inProgress")
-                {
-                    item["status"] = json!(status);
+            if terminal(&turn["status"]) {
+                for item in turn["items"].as_array_mut().unwrap() {
+                    if matches!(item["type"].as_str(), Some("agentMessage" | "plan"))
+                        && (item["status"].is_null() || item["status"] == "inProgress")
+                    {
+                        item["status"] = json!(status);
+                    }
                 }
             }
-        }
+        });
+        self.prune_cache(id);
     }
 
     pub(super) fn received_item(&mut self, p: &Value, complete: bool) -> bool {
@@ -154,15 +165,16 @@ impl Thread {
         let Ok(turn) = ident(&p["turnId"]) else {
             return false;
         };
-        if ident(&raw["id"]).is_err() || (raw["type"] == "plan" && p["threadId"] != self.meta["id"])
-        {
+        let Ok(id) = ident(&raw["id"]) else {
+            return false;
+        };
+        if raw["type"] == "plan" && p["threadId"] != self.meta["id"] {
             return false;
         }
         self.observe_item(turn, raw);
-        let Ok(Some(mut row)) = cached(raw) else {
+        let Some(mut row) = cached(raw) else {
             return raw["type"] == "fileChange";
         };
-        row.as_object_mut().unwrap().remove("contentVersion");
         if matches!(raw["type"].as_str(), Some("agentMessage" | "plan")) {
             row["status"] = json!(if complete { "completed" } else { "inProgress" });
         }
@@ -171,9 +183,10 @@ impl Thread {
                 row[key] = json!(value);
             }
         }
-        if put(self.current(turn), row, !complete) {
+        if self.turns.item(turn, id, |old| put(old, row, !complete)) {
             self.preview.notify(turn, raw, p, complete);
         }
+        self.prune_cache(turn);
         true
     }
 
@@ -195,47 +208,50 @@ impl Thread {
             }
             _ => return false,
         };
-        let live = self.current(turn);
-        if field == "text" && terminal(&live["status"]) {
+        if field == "text"
+            && self
+                .cached_turn(turn)
+                .is_some_and(|live| terminal(&live["status"]))
+        {
             return false;
         }
-        let pos = live["items"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .position(|v| v["id"] == id);
-        let index = match pos {
-            Some(i) => i,
-            None => {
-                insert(
-                    live,
-                    json!({"id":id,"type":kind,"text":"","status":"inProgress"}),
-                );
-                live["items"].as_array().unwrap().len() - 1
+        let changed = self.turns.item(turn, id, |row| {
+            if row.is_null() {
+                *row = json!({"id":id,"type":kind,"text":"","status":"inProgress"});
             }
-        };
-        let row = &mut live["items"][index];
-        if row["type"] != kind || !row["completedAtMs"].is_null() || row["status"] == "completed" {
-            return false;
-        }
-        if row[trunc] != true {
-            let mut text = match row[field].take() {
-                Value::String(text) => text,
-                _ => String::new(),
-            };
-            let room = TEXT_LIMIT.saturating_sub(text.chars().count());
-            if let Some((end, _)) = delta.char_indices().nth(room) {
-                text.push_str(&delta[..end]);
-                row[trunc] = json!(true);
-                row["truncated"] = json!(true);
-            } else {
-                text.push_str(delta);
+            if row["type"] != kind
+                || !row["completedAtMs"].is_null()
+                || row["status"] == "completed"
+            {
+                return false;
             }
-            row[field] = Value::String(text);
+            if row[trunc] != true {
+                let mut text = match row[field].take() {
+                    Value::String(text) => text,
+                    _ => String::new(),
+                };
+                let room = TEXT_LIMIT.saturating_sub(text.chars().count());
+                if let Some((end, _)) = delta.char_indices().nth(room) {
+                    text.push_str(&delta[..end]);
+                    row[trunc] = json!(true);
+                    row["truncated"] = json!(true);
+                } else {
+                    text.push_str(delta);
+                }
+                row[field] = Value::String(text);
+            }
+            if kind == "agentMessage" {
+                let version = content_version(row["contentVersion"].as_str().unwrap_or(id), delta);
+                row["contentVersion"] = json!(version);
+            }
+            true
+        });
+        if changed {
+            self.prune_cache(turn);
+            if kind == "agentMessage" {
+                self.preview.delta(turn, id, delta);
+            }
         }
-        if kind == "agentMessage" {
-            self.preview.delta(turn, id, delta);
-        }
-        true
+        changed
     }
 }

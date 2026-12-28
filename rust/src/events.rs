@@ -160,53 +160,6 @@ struct Stream {
     token_version: Option<PublicationKey>,
 }
 
-fn diff(previous: &[Value], current: &[Value]) -> Option<Vec<Value>> {
-    if previous.len() > current.len() {
-        return None;
-    }
-    let mut changes = Vec::new();
-    for (a, b) in previous.iter().zip(current) {
-        if a == b {
-            continue;
-        }
-        if a["id"] != b["id"] {
-            return None;
-        }
-        let from = a["items"].as_array()?;
-        let to = b["items"].as_array()?;
-        if from.len() > to.len() {
-            return None;
-        }
-        let mut items = Vec::new();
-        for (n, row) in to.iter().enumerate() {
-            let mut item = row.clone();
-            if let Some(old) = from.get(n) {
-                if old["id"] != item["id"] || old["type"] != item["type"] {
-                    return None;
-                }
-                if old == &item {
-                    continue;
-                }
-                if let Some(delta) = item["text"]
-                    .as_str()?
-                    .strip_prefix(old["text"].as_str()?)
-                    .map(str::to_owned)
-                    && !delta.is_empty()
-                {
-                    item.as_object_mut()?.remove("text");
-                    item["delta"] = Value::String(delta);
-                }
-            }
-            items.push(item);
-        }
-        let mut turn = b.clone();
-        turn["items"] = Value::Array(items);
-        changes.push(turn);
-    }
-    changes.extend_from_slice(&current[previous.len()..]);
-    Some(changes)
-}
-
 impl Stream {
     fn baseline(&self, key: PublicationKey) -> Option<&Projection> {
         let previous = self.token_version?;
@@ -540,14 +493,5 @@ mod tests {
             book.threads.get_mut("root").unwrap().update(&row);
             assert!(book.attached_root("root").is_none());
         }
-    }
-
-    #[test]
-    fn send_only_selected_tail_and_reset_on_rotation() {
-        let turn = |id: &str, text: &str| json!({"id":id,"status":"inProgress","items":[{"id":"item","type":"agentMessage","text":text}]});
-        assert!(diff(&[turn("a", "x")], &[turn("b", "xy")]).is_none());
-        let diff = diff(&[turn("a", "x")], &[turn("a", "xy")]).unwrap();
-        assert_eq!(diff[0]["items"][0]["delta"], "y");
-        assert!(diff[0]["items"][0].get("text").is_none());
     }
 }

@@ -1,6 +1,7 @@
 //! A historical lookup is only proof for one read. It never adds a Thread to
 //! the live book and cannot grant permission to attach, send or approve.
 use super::*;
+mod overlay;
 mod pages;
 pub(crate) mod projection;
 mod warm;

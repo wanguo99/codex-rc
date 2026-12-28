@@ -222,18 +222,17 @@ pub(crate) fn cached(item: &Value) -> Api<Option<Value>> {
     Ok(Some(row))
 }
 
-pub(super) fn display(item: &Value, limit: usize) -> Api<Option<Value>> {
-    let Some(mut row) = cached(item)? else {
-        return Ok(None);
-    };
-    if !is_tool(&row) && row["text"] == "" {
-        return Ok(None);
-    }
+pub(super) fn candidate(item: &Value) -> Api<Option<Value>> {
+    Ok(cached(item)?.filter(|row| is_tool(row) || row["text"] != ""))
+}
+
+/// The effective text, output and timestamps are known only after merging
+/// the complete native page with the verified attachment.
+pub(super) fn render(row: &mut Value, limit: usize) -> Api<()> {
     if row["type"] == "plan" {
         row["type"] = json!("agentMessage");
     }
-    fit(&mut row, (PAGE_BYTES - RESERVED) / limit.max(1))?;
-    Ok(Some(row))
+    fit(row, (PAGE_BYTES - RESERVED) / limit.max(1))
 }
 
 // Divide free space between text and output, reallocating a short field's
@@ -284,6 +283,14 @@ pub(crate) fn fit(row: &mut Value, limit: usize) -> Api<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn display(item: &Value, limit: usize) -> Api<Option<Value>> {
+        let mut result = candidate(item)?;
+        if let Some(row) = &mut result {
+            render(row, limit)?;
+        }
+        Ok(result)
+    }
 
     #[test]
     fn previews_keep_native_identity_and_only_shorten_the_rendered_copy() {
