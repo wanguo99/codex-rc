@@ -36,6 +36,7 @@ use tokio_util::sync::CancellationToken;
 
 mod admission;
 mod attempts;
+mod durable;
 mod initial;
 mod recovery;
 use recovery::Round;
@@ -473,12 +474,15 @@ async fn claim_start(app: &App, user: &User, t: &Target, proof: &Proof, mode: Mo
         }
         let changed = sqlx::query(
             "UPDATE target_recovery SET start_claimed=1 WHERE user_id=? AND workspace_id=?
-            AND target_id=? AND revision=? AND start_claimed=0 AND policy='enabled'",
+            AND target_id=? AND revision=? AND start_claimed=0 AND policy='enabled'
+            AND operation_id=? AND generation=? AND next_at IS NULL",
         )
         .bind(&user.id)
         .bind(&user.workspace)
         .bind(&t.id)
         .bind(t.recovery.revision)
+        .bind(op)
+        .bind(&t.recovery.generation)
         .execute(&mut *tx)
         .await?;
         if changed.rows_affected() != 1 {
@@ -679,10 +683,6 @@ async fn establish(
     Ok(l)
 }
 
-fn extended_valid(t: &Target) -> bool {
-    t.can_restore() && t.recovery.policy == "enabled"
-}
-
 /// A verified connection replaces all previous identity-bound state atomically.
 /// No lifetime is tied to a transient HTTP request or to a closed browser tab.
 async fn connect(
@@ -837,8 +837,19 @@ async fn publish(app: &App, user: &User, attempt: attempts::Pending) -> Api<Arc<
         // A change to the authorized proof pauses the existing extended grant.
         let policy = &t.recovery.policy;
         let revision = t.recovery.stored_revision();
-        let granted = policy != "enabled" || retain;
-        sqlx::query("INSERT INTO target_recovery(workspace_id,user_id,target_id,policy,revision,
+        if mode == Mode::Retry && policy == "enabled" {
+            // The claim already advanced the operation and step atomically.
+            // Keep this generation and any one-time start across a short link.
+            if !retain
+                || t.recovery.operation.as_ref() != Some(&proof.op)
+                || t.recovery.generation.is_none()
+                || t.recovery.next.is_some()
+            {
+                return Err(STALE);
+            }
+        } else {
+            let granted = policy != "enabled" || retain;
+            sqlx::query("INSERT INTO target_recovery(workspace_id,user_id,target_id,policy,revision,
             binding_digest,password_revision,key_revision,operation_id,step,start_claimed) VALUES(?,?,?,?,?,?,?,?,?,?,?)
             ON CONFLICT(workspace_id,user_id,target_id) DO UPDATE SET policy=excluded.policy,
             revision=excluded.revision,binding_digest=excluded.binding_digest,password_revision=excluded.password_revision,
@@ -846,7 +857,8 @@ async fn publish(app: &App, user: &User, attempt: attempts::Pending) -> Api<Arc<
             generation=NULL,next_at=NULL")
             .bind(&t.workspace).bind(&user.id).bind(&t.id).bind(policy).bind(revision)
             .bind(digest).bind(verified).bind(saved_key).bind(granted.then_some(&proof.op))
-            .bind(round.map_or(0,|r|r.step) as i64).bind(retain && mode == Mode::Retry && t.recovery.claimed).execute(&mut *tx).await?;
+            .bind(0).bind(false).execute(&mut *tx).await?;
+        }
     }
     l.target = targets::lookup(&mut tx, user, &t.id).await?;
     if stopped.is_cancelled() || app.draining.is_cancelled() || !l.usable() {
@@ -984,7 +996,7 @@ fn monitor(
                 if !stable && start.elapsed() >= recovery::STABLE {
                     stable = true;
                     let _ = sqlx::query(
-                        "UPDATE target_recovery SET step=0,start_claimed=0
+                        "UPDATE target_recovery SET generation=NULL,step=0,next_at=NULL,start_claimed=0
                          WHERE target_id=? AND operation_id=? AND policy='enabled'",
                     )
                     .bind(&t.id)
@@ -1103,81 +1115,66 @@ async fn recover(
     restart: bool,
     stopped: CancellationToken,
 ) -> Api<()> {
-    if !original.can_restore() || stopped.is_cancelled() || app.draining.is_cancelled() {
+    let extended = original.recovery.policy == "enabled";
+    if !(original.can_restore() || extended && restart && original.extended_candidate()) {
         return Ok(());
     }
-    let mut latest = original.operation.clone();
-    let mut latest_error = if restart {
-        original.error.clone()
-    } else {
-        Some(attempts::error_code(rpc::LOST).to_owned())
-    };
-    let generation = original.recovery.generation.clone().unwrap_or_else(id);
-    let mut resume = restart;
+    let mut expected = original;
+    if !restart {
+        expected.error = Some(attempts::error_code(rpc::LOST).to_owned());
+    }
+    let mut reset = !restart && round.step == 0;
+    let mut deferred = false;
     loop {
-        if stopped.is_cancelled() || app.draining.is_cancelled() {
+        if stopped.is_cancelled() || app.draining.is_cancelled() || round.exhausted() {
             return Ok(());
         }
-        let user = active_owner(&app, &original, &device).await?;
-        // Serialize the latest-operation check with manual admission. A
-        // manual commit must either cancel this wait or precede this read.
+        let user = active_owner(&app, &expected, &device).await?;
+        // Serialize the last-operation check, schedule and wait registration
+        // with manual admission. Never keep this lock across a deadline.
         let registration = app.hub.submissions.lock().await;
-        let t = targets::get(&app, &user, &original.id).await?;
-        if !t.same_recovery_grant(&original)
-            || t.recovery.operation != original.recovery.operation
-            || t.operation != latest
-            || t.error != latest_error
+        let mut t = targets::get(&app, &user, &expected.id).await?;
+        if !t.same_recovery_grant(&expected)
+            || t.recovery != expected.recovery
+            || t.operation != expected.operation
+            || t.error != expected.error
             || t.manually_offline()
             || app.hub.current(&t)?.is_some()
+            || app
+                .hub
+                .admission
+                .snapshot(&t.id, t.operation.as_deref())?
+                .is_some()
         {
             return Ok(());
         }
         t.binding.check(&app.cfg, &user.id)?;
-        let extended = t.recovery.policy == "enabled";
-        if round.exhausted() {
-            return Ok(());
-        }
-        let delay = if resume {
-            resume = false;
-            (t.recovery.next.unwrap_or_else(now) - now()).clamp(0., 300.)
+        let delay = if extended {
+            let delay = durable::prepare(&app, &user, &mut t, reset, deferred).await?;
+            reset = false;
+            deferred = false;
+            round.step = usize::try_from(t.recovery.step).map_err(|_| STALE)?;
+            delay
         } else {
-            round.delay(Instant::now()).as_secs_f64()
+            round.delay(Instant::now())
         };
-        if extended {
-            let result=sqlx::query("UPDATE target_recovery SET generation=?,step=?,next_at=?
-                WHERE user_id=? AND workspace_id=? AND target_id=? AND revision=? AND policy='enabled'
-                AND operation_id=? AND password_revision IS ? AND key_revision IS ?")
-                .bind(&generation).bind(round.step as i64).bind(now()+delay).bind(&user.id).bind(&t.workspace).bind(&t.id)
-                .bind(t.recovery.revision).bind(&t.recovery.operation)
-                .bind(&t.recovery.password).bind(t.recovery.key_revision).execute(&app.store.db).await?;
-            if result.rows_affected() != 1 {
-                return Err(STALE);
-            }
-        }
         let waiting = app.hub.admission.waiting(&t, &stopped)?;
         drop(registration);
         wake(&app.hub.changes);
         tokio::select! {
             _ = app.draining.cancelled() => return Ok(()),
             _ = waiting.stopped.cancelled() => return Ok(()),
-            _ = sleep(Duration::from_secs_f64(delay)) => {}
+            _ = sleep(delay) => {}
         }
         let user = active_owner(&app, &t, &device).await?;
         let current = targets::get(&app, &user, &t.id).await?;
-        if !t.same_recovery_grant(&current)
-            || t.operation != current.operation
-            || t.error != current.error
-            || t.recovery.operation != current.recovery.operation
-            || app.hub.current(&current)?.is_some()
-            || (extended && current.recovery.generation.as_ref() != Some(&generation))
-        {
+        if current != t || app.hub.current(&current)?.is_some() {
             return Ok(());
         }
         current.binding.check(&app.cfg, &user.id)?;
         let mut proof = Input::restore(&app, &user, &current).await?;
         proof.op.insert_str(0, "recovery-");
-        let op = proof.op.clone();
-        round.step += 1;
+        round.step = round.step.checked_add(1).ok_or(STALE)?;
         device.clone_from(&user.device);
         // Credential loading stays outside submissions. Once admitted, a
         // racing manual request observes the new attempt and reuses it.
@@ -1185,37 +1182,32 @@ async fn recover(
             return Ok(());
         };
         let _lease = app.hub.lease(&t.id)?;
-        let pending = attempts::admit(
-            &app,
-            &user,
-            current.clone(),
-            proof,
-            Mode::Retry,
-            Some(round),
-        )
-        .await;
+        let pending = attempts::admit(&app, &user, current, proof, Mode::Retry, Some(round)).await;
         drop(serial);
-        let outcome = match pending {
-            Ok(attempt) => verify(&app, &user, attempt).await,
-            Err(error) => Err(error),
+        let attempt = match pending {
+            Ok(attempt) => attempt,
+            Err(e) if e.0 == StatusCode::TOO_MANY_REQUESTS => {
+                app.hub
+                    .error(&t.id, t.operation.as_deref(), attempts::error_code(e));
+                expected = t;
+                deferred = extended;
+                continue;
+            }
+            Err(e) => {
+                record_failure(&app, &t, e).await?;
+                return Err(e);
+            }
         };
-        match outcome {
+        expected = attempt.target.clone();
+        match verify(&app, &user, attempt).await {
             Ok(_) => return Ok(()),
             Err(_) if stopped.is_cancelled() => return Ok(()),
             Err(e) if transient(e) => {
-                latest = Some(op);
-                latest_error = Some(attempts::error_code(e).to_owned());
-                app.hub
-                    .error(&t.id, latest.as_deref(), attempts::error_code(e));
+                let code = attempts::error_code(e);
+                expected.error = Some(code.to_owned());
+                app.hub.error(&t.id, expected.operation.as_deref(), code);
             }
-            Err(e) if e.0 == StatusCode::TOO_MANY_REQUESTS => {
-                app.hub
-                    .error(&t.id, t.operation.as_deref(), attempts::error_code(e))
-            }
-            Err(e) => {
-                record_failure(&app, &current, e).await?;
-                return Err(e);
-            }
+            Err(e) => return Err(e),
         }
     }
 }
@@ -1242,7 +1234,7 @@ pub fn restore(app: App, user: User) {
             if stopped.is_cancelled() || app.draining.is_cancelled() {
                 return;
             }
-            if !(t.login_candidate() || extended_valid(&t))
+            if !(t.login_candidate() || t.extended_candidate())
                 || !matches!(app.hub.raw(&t.id), Ok(None))
             {
                 continue;
@@ -1253,7 +1245,7 @@ pub fn restore(app: App, user: User) {
             let Ok(slot) = app.hub.recovery_slot(&t) else {
                 continue;
             };
-            if extended_valid(&t) {
+            if t.extended_candidate() {
                 resume_extended(app.clone(), t, user.device.clone(), slot);
                 continue;
             }
@@ -1326,7 +1318,7 @@ pub async fn restart(app: &App) -> Api<()> {
         let Ok(t) = targets::get(app, &user, &target).await else {
             continue;
         };
-        if !extended_valid(&t) {
+        if !t.extended_candidate() {
             continue;
         }
         if let Ok(slot) = app.hub.recovery_slot(&t) {

@@ -6,7 +6,7 @@ use super::{
 };
 use serde::Deserialize;
 
-const OFFSETS: [u64; 5] = [3, 5, 15, 30, 60];
+pub(super) const OFFSETS: [u64; 5] = [3, 5, 15, 30, 60];
 pub(super) const STABLE: Duration = Duration::from_secs(30);
 pub(super) const EXHAUSTED: Fault = Fault(
     StatusCode::CONFLICT,
@@ -50,15 +50,7 @@ impl Round {
     }
 
     pub(super) fn delay(self, at: Instant) -> Duration {
-        if self.extended {
-            // Durable rounds persist the remaining wait between attempts.
-            return Duration::from_secs(match self.step {
-                0 => OFFSETS[0],
-                i if i < OFFSETS.len() => OFFSETS[i] - OFFSETS[i - 1],
-                i if i == OFFSETS.len() => 120,
-                _ => 300,
-            });
-        }
+        debug_assert!(!self.extended);
         (self.start + Duration::from_secs(OFFSETS[self.step])).saturating_duration_since(at)
     }
 }

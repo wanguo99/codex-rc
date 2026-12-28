@@ -328,6 +328,30 @@ impl Target {
                         None | Some("manual_disconnect" | "codex_account_changed")
                     )))
     }
+    // A crash during verification leaves the claimed operation unverified.
+    // Only an already-authorized generation may continue that persisted round.
+    pub(crate) fn extended_candidate(&self) -> bool {
+        self.recovery.policy == "enabled"
+            && (self.verified_credentials()
+                || (self.recovery.generation.is_some()
+                    && self.recovery.step > 0
+                    && self
+                        .operation
+                        .as_deref()
+                        .is_some_and(|op| op.starts_with("recovery-"))
+                    && self.recovery.operation == self.operation
+                    && self.saved_proof()
+                    && matches!(
+                        self.error.as_deref(),
+                        None | Some(
+                            "ssh_connection"
+                                | "ssh_socket_unavailable"
+                                | "codex_handshake"
+                                | "codex_initialize_failed"
+                                | "codex_connection_lost"
+                        )
+                    )))
+    }
     pub fn can_restore(&self) -> bool {
         self.recovery.policy != "disabled" && self.verified_credentials()
     }

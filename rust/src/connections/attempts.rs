@@ -30,13 +30,12 @@ pub(super) async fn seen(app: &App, target: &Target, operation: &str) -> Api<boo
     .await?)
 }
 
-async fn record(
+pub(super) async fn blocked_until(
     db: &mut SqliteConnection,
     target: &str,
-    operation: &str,
     recovery: bool,
     time: f64,
-) -> Api<()> {
+) -> Api<Option<f64>> {
     // IDs of automatic attempts are minted by the server. HTTP operations are UUIDs.
     let limit = if recovery { 5 } else { 4 };
     let blocked: Option<f64> = sqlx::query_scalar(
@@ -50,8 +49,18 @@ async fn record(
     .bind(limit - 1)
     .fetch_optional(&mut *db)
     .await?;
-    if let Some(last) = blocked {
-        let seconds = (last + 300. - time).ceil().clamp(1., 300.) as usize;
+    Ok(blocked.map(|at| at + 300.))
+}
+
+async fn record(
+    db: &mut SqliteConnection,
+    target: &str,
+    operation: &str,
+    recovery: bool,
+    time: f64,
+) -> Api<()> {
+    if let Some(until) = blocked_until(db, target, recovery, time).await? {
+        let seconds = (until - time).ceil().clamp(1., 300.) as usize;
         return Err(vault::verification_limit("此 SSH 连接的", seconds));
     }
     sqlx::query(
@@ -163,7 +172,18 @@ pub(super) async fn admit(
             return Err(STALE);
         }
         proof.check_candidate(&mut tx, &target).await?;
-        record(&mut tx, &target.id, &proof.op, mode == Mode::Retry, now()).await?;
+        let admitted = now();
+        record(
+            &mut tx,
+            &target.id,
+            &proof.op,
+            mode == Mode::Retry,
+            admitted,
+        )
+        .await?;
+        if mode == Mode::Retry && target.recovery.policy == "enabled" {
+            super::durable::consume(&mut tx, &target, &proof.op, admitted).await?;
+        }
         target = targets::lookup(&mut tx, user, &target.id).await?;
         if target.operation.as_ref() != Some(&proof.op) {
             return Err(STALE);
@@ -276,7 +296,7 @@ pub(super) async fn failed(
     }
     if !continuing && code != "authorization_changed" {
         sqlx::query(
-            "UPDATE target_recovery SET operation_id=NULL, next_at=NULL, generation=NULL
+            "UPDATE target_recovery SET operation_id=NULL, next_at=NULL
              WHERE workspace_id=? AND user_id=? AND target_id=? AND generation IS ? AND ?=(
                 SELECT operation_id FROM connection_attempts WHERE target_id=?
                 ORDER BY created_at DESC,rowid DESC LIMIT 1)",
