@@ -1,6 +1,39 @@
 # Rust 后端进度与专项验证
 
-[第 52 阶段开发交接](backend-handoff.md)列出当前进度、剩余 32 个子阶段和下一批的复核步骤。
+[第 53 阶段开发交接](backend-handoff.md)列出当前进度、剩余 31 个子阶段和下一批的复核步骤。
+
+<a id="p4-01"></a>
+## 2026-12-28 · P4-01 活动、计划和账号读取
+
+实现 `91c73be4`，匿名请求修正 `19759d98`。第 524–544 项已复核，20 项已实现，F18-029 部分实现。累计复核 544/942，已实现 524 项，部分实现 20 项，尚未进入批次 398 项，待收尾 418 项。
+
+- [会话详情](../../rust/src/catalog/details.rs)分区读取。目标未设置与目标读取失败有不同结果。目标读取期间收到较新通知时，原有子会话结果仍可见。[子会话目录](../../rust/src/catalog/children.rs)只接纳当前原生账号、完整可见的派生链。H084 每页重新查链并核验根会话实例和子会话移除记录，不提供附加或写权限。
+- [阶段清单](../../rust/src/sessions/checklist.rs)仅接收当前轮整表更新，空表清空，无效行拒绝整表。核对双设备看到的内容、修订和确认时间，以及完成后晚到清单、换轮与旧轮隔离。接入期缓冲、持久化和原生方案留 P4-02。
+- [目标操作](../../rust/src/operations/goal.rs)支持创建、暂停创建、编辑、暂停、恢复和清除。沿用操作 ID、同会话互斥及未知结果核对。两设备并发验证参数不外传、同秒版本冲突、计数变化、通知抢先和回执丢失。长目标附件、按方案启动、明确启动及空闲重拟继续记在 F18-029。[目标路径](../../rust/src/catalog/goal.rs)验证 POSIX 与 Windows 原生地址，未绑定回执的引用不展示路径，不读文件。
+- [权限与模式](../../rust/src/catalog/profiles.rs)按接入实例核对，两个目录分别制造分页循环，另一侧保持可用。账号只返回认证类型、套餐和时间。双设备同代次合并读取，重连重新核对。[计划工具](../../rust/src/catalog/plan_tool.rs)使用独立配置读取通道，区分继承、显式值、覆盖、配置档和版本不支持。普通失败不触发额度查询。
+- [历史投影](../../rust/src/catalog/history/projection.rs)复测多问多答与普通文字、角色、命令和输出预算、耗时补算、错误过滤。H094 两个并发字符偏移互不影响。H109 验证归档参数及普通授权撤出。F23-060、F23-061、F08-021、F09-052 的子范围有新增证据，整体仍待后续批次补齐。
+
+**隔离验证**
+
+Linux x64 断网构建容器通过格式、严格 Clippy 和 300 个 Rust 测试。五个 Rust 验证脚本通过 Ruff。schema、两组 Python 与迁移工具测试（476、33）、身份预算 19 处引用与 17 个位置、协调器及 Chromium 基线、领域 57 项、编辑器 23 项和工作台 122 加 28 项通过。原版浏览器套件使用模拟接口。复现工作台使用 `node --test --test-concurrency=3`，第一组运行 `tests/workspace/{task-progress,plan-mode,history-activity,history-window,execution-search,interactions-settings}.mjs`，第二组运行 `tests/workspace/{chat-refresh,read-recovery,delivery,accessible-controls}.mjs`。双后端专项各用独立临时状态、合成 SSH、原生事件及 HTTPS 设备。
+
+首个 Linux 候选 `91c73be4` 的 SHA-256 为 `5f8bf1b3c83b29052da46f5217a68e8cc34dba9539d870645ae26b34a01161b0`。八组专项通过。`rust_diff.py` 首轮退出 1，新增 `anonymous.status`。H089 匿名空对象在 Python 先做模型校验得到 422，Rust 原有匿名探针要求 401，首版复用消息校验顺序也返回 422。修正为沿用设置写入的认证顺序。保留原断言，新增合法目标请求体的匿名检查，双端均要求 401，且无目标查询或写入。
+
+复测候选 `19759d98` 的 SHA-256 为 `1a2cc9869fe623e911653f25fd0ed13275d53679d1939152fbd1d25f669b2fe1`。八组专项全部通过，累计审计 592 条更新及 1,404 个源码位置。差异脚本退出 2，两端 failures 均为空，内嵌首页摘要一致，仅见 H016 以及 H114 匿名、单环境和跨环境三组既有差异。
+
+```bash
+# RC、DIST、runner 使用 backend-p2.md 中的隔离设置
+for name in capabilities task_progress control models history_projection item_detail live_projection live_predecessors; do
+  "${runner[@]}" .venv/bin/python -B "scripts/test_rust_${name}.py" "$RC" --dist "$DIST"
+done
+"${runner[@]}" .venv/bin/python -B scripts/rust_diff.py "$RC" --dist "$DIST"
+# 以下专项使用开发构建
+for name in history_anchors history_overlay history_merge history_continuation history_pages native_identity account_transition child_approvals management49 live_scope history_retry live_delta; do
+  "${runner[@]}" .venv/bin/python -B "scripts/test_rust_${name}.py" "$RC" --dist "$DIST"
+done
+```
+
+构建脚本曾因有未提交的文档草稿而拒绝打包。尝试跨文件系统复制时硬链接失败，使用 `git clone --local --no-hardlinks` 创建干净的临时副本后构建成功。中央库 25、个人库 2 均未改动。回退在独立目录使用 `b143b747` 对应的程序和变更前私有状态副本。P3-01 的常驻预览未切换。无新增 Windows、Apple Silicon 实机或真实双客户端验收证据。下一阶段 P4-02 核对第 545–581 项。
 
 <a id="p3-06"></a>
 ## 2026-12-28 · P3-06 附件改传与 P3 联验
