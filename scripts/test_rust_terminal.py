@@ -6,13 +6,18 @@ import json
 import secrets
 import shlex
 import ssl
+import re
+from types import SimpleNamespace
 from uuid import uuid4
 
 from websockets.asyncio.client import connect
 from websockets.exceptions import InvalidStatus
 
 from rust_diff import check, start_python, start_rust
-from rust_fixture import ENROLL, PIN_SETTING, SAVED, SOCKET, login, success
+from codex_rc.server.ssh_connector import ApprovedSSHBinding
+from codex_rc.server.terminal_mux import namespace
+from codex_rc.server.vault import read_vault_key
+from rust_fixture import ACTIVE, ENROLL, PIN_SETTING, SAVED, SOCKET, eventually, login, success
 from test_rust_accounts import rotate
 from test_rust_transport_start import Transport
 from test_rust_workspace_frames import main
@@ -25,6 +30,7 @@ class Terminal(Transport):
     def __init__(self, root):
         super().__init__(root, "rpc")
         self.ptys = []
+        self.spaces = []
         self.closed = asyncio.Event()
 
     async def command(self, process):
@@ -37,6 +43,9 @@ class Terminal(Transport):
             check(len(command) == 4, "fixed shell probe")
             script = command[-1]
             if "list-sessions -F" in script:
+                m = re.search(r'tmux -L "(rc-[0-9a-f]{40})-\$slot" list-sessions', script)
+                check(bool(m), "bounded namespace")
+                self.spaces.append(m[1])
                 process.stdout.write(b"2:rc2-" + b"a" * 32 + b"\n")
             elif "list-panes -s -t =rc2-" + "a" * 32 in script:
                 process.stdout.write(b"0:56:sh\n")
@@ -101,7 +110,7 @@ async def run(root, binary, dist, port, *, enabled):
             async with login(url, cert.parent, initial) as client:
                 await denied(client, cert)
                 password = secrets.token_urlsafe(24)
-                await rotate(client, initial, password)
+                view = await rotate(client, initial, password)
                 check(success(await client.get("deployment"))["sshTerminal"] is enabled, "deployment")
                 if not enabled:
                     await denied(client, cert)
@@ -192,6 +201,78 @@ async def run(root, binary, dist, port, *, enabled):
                     check(
                         not host.calls("thread/resume") and not host.calls("turn/start"), "history untouched"
                     )
+                    owner = SimpleNamespace(user_id=view["user"]["id"], workspace_id=view["workspace"]["id"])
+                    binding = ApprovedSSHBinding(
+                        "127.0.0.1",
+                        host.port,
+                        host.login,
+                        SOCKET,
+                        host.key.export_public_key().decode().strip(),
+                    )
+
+                    def expected(data):
+                        return namespace(
+                            read_vault_key(cert.parent),
+                            owner,
+                            binding,
+                            SimpleNamespace(**data),
+                            (host.account, "team"),
+                        )
+
+                    async def probe(actor, data):
+                        async with terminal(actor, cert) as w:
+                            await w.send(json.dumps(data | dict(pageId=str(uuid4()))))
+                            result = json.loads(await asyncio.wait_for(w.recv(), 10))
+                            check(
+                                result["type"] == "inventory" and host.spaces[-1] == expected(data),
+                                "native namespace",
+                            )
+
+                    check(host.spaces == [expected(inspect)], "reference namespace")
+                    base = "targets/" + inspect["targetId"]
+
+                    async def history():
+                        page = success(await peer.get(f"{base}/threads/{SAVED}/transcript"))
+                        check(page["turns"][0]["items"][0]["text"] == host.private + SAVED, "live history")
+
+                    await history()
+                    counts = len(host.paths), len(host.auth)
+                    await probe(peer, inspect)
+                    await history()
+                    check(
+                        (len(host.paths), len(host.auth)) == (counts[0], counts[1] + 1),
+                        "history transport retained",
+                    )
+                    await probe(client, inspect | dict(threadId=ACTIVE))
+                    x, y, z = host.spaces
+                    check(
+                        x == y and z != x and len(host.auth) == 5 and len(host.ptys) == 1,
+                        "device and thread isolation",
+                    )
+
+                    async def relink(account):
+                        old = inspect["epoch"]
+                        success(await client.post(base + "/disconnect", json=dict(connectionEpoch=old)))
+                        async with asyncio.timeout(5):
+                            while host.channels:
+                                await asyncio.sleep(0.04)
+                        host.account = account
+                        link = success(
+                            await client.post(base + "/connect", json=host.enrollment(True)["credential"])
+                        )
+
+                        async def online():
+                            v = success(await client.get(base + "/status"))
+                            return v["state"] == "online" and v["connectionEpoch"] == link["connectionEpoch"]
+
+                        await eventually(online, 10)
+                        inspect["epoch"] = link["connectionEpoch"]
+                        check(inspect["epoch"] != old, "fresh epoch")
+                        await probe(peer, inspect)
+                        return host.spaces[-1]
+
+                    check(await relink(host.account) == x, "stable native identity")
+                    check(await relink("second-synthetic") != x, "account isolated")
 
 
 if __name__ == "__main__":

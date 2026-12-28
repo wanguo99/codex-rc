@@ -139,6 +139,7 @@ async fn close(app: &App, control: &Control, servers: &mut Servers) -> Result<()
         drain(&app.tasks.plans),
     )
     .await;
+    let persisted = app.cleanup.flush(&app.store.personal).await;
     let receipts = app.journal.drain(app).await;
     app.writer.close().await;
     let pools = timeout_at(Instant::now() + CLEANUP, async {
@@ -147,6 +148,7 @@ async fn close(app: &App, control: &Control, servers: &mut Servers) -> Result<()
     .await;
     anyhow::ensure!(closed, "Unable to finish connection cleanup");
     anyhow::ensure!(!matches!(drained, Ok(false)), "HTTPS shutdown failed");
+    persisted.map_err(|_| anyhow!("Unable to journal preference cleanup"))?;
     workers.context("Service workers did not finish")?;
     plans.context("Plan history writer did not finish")?;
     receipts.map_err(|_| anyhow!("Unable to settle pending operations"))?;

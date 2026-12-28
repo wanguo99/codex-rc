@@ -111,96 +111,91 @@ async fn remember(pool: &sqlx::SqlitePool, jobs: &[Job], spill: &[Job]) -> Api<(
     Ok(())
 }
 
-pub(crate) fn start_cleanup(app: &App) {
-    let a = app.clone();
-    app.tasks.settlements.spawn(async move{
-        let mut tick=tokio::time::interval(std::time::Duration::from_secs(60));
-        loop{
-           tokio::select!{
-               _=a.stop.cancelled()=>{},
-               _=tick.tick()=>{if recover(&a).await.is_err(){eprintln!("Cannot inspect pending preference cleanup");}},
-               _=a.cleanup.ready.notified()=>{},
-           }
-           loop{
-             let (jobs,spill)=a.cleanup.snapshot();
-             if jobs.is_empty(){break;}
-             let mut stored=false;
-             for delay in [0,150,500]{
-               if delay>0{tokio::time::sleep(std::time::Duration::from_millis(delay)).await;}
-               if remember(&a.store.personal,&jobs,&spill).await.is_ok(){stored=true;break;}
-             }
-             if !stored{eprintln!("Cannot journal pending preference cleanup");break;}
-             for (owner,id) in &jobs{
-                let mut cleaned=false;
-                for delay in [0,150,500]{
-                   if delay>0{
-                      if a.stop.is_cancelled(){break;}
-                      tokio::time::sleep(std::time::Duration::from_millis(delay)).await;
-                   }
-                   if let Ok(changed)=owner.clean(&a,id).await{
-                      cleaned=true;
-                      if changed && let Ok(Some(l))=a.hub.raw(&owner.target)
-                        && l.usable() && l.scope.as_ref()==Some(&owner.scope)
-                        && l.target.workspace==owner.workspace && l.target.owner==owner.user
-                        && let Ok(mut book)=l.book(){
-                           book.preferences+=1;
-                           l.wake();
-                      }
-                      break;
-                   }
-                }
-                if !cleaned{eprintln!("Preference cleanup deferred");}
-             }
-             a.cleanup.finish(&jobs,&spill);
-           }
-           if a.stop.is_cancelled(){break;}
+impl Cleanup {
+    // Producers can finish after the background loop sees stop. The runtime
+    // calls this once more after joining them, before closing the pools.
+    pub(crate) async fn flush(&self, pool: &sqlx::SqlitePool) -> Api<()> {
+        let (jobs, spill) = self.snapshot();
+        if jobs.is_empty() && spill.is_empty() {
+            return Ok(());
         }
-    });
+        remember(pool, &jobs, &spill).await
+    }
+
+    async fn process(&self, app: &App) {
+        loop {
+            let (jobs, spill) = self.snapshot();
+            if jobs.is_empty() {
+                return;
+            }
+            let mut stored = false;
+            for delay in [0, 150, 500] {
+                if delay > 0 {
+                    if app.stop.is_cancelled() {
+                        return;
+                    }
+                    tokio::time::sleep(std::time::Duration::from_millis(delay)).await;
+                }
+                if remember(&app.store.personal, &jobs, &spill).await.is_ok() {
+                    stored = true;
+                    break;
+                }
+            }
+            if !stored {
+                eprintln!("Cannot journal pending preference cleanup");
+                return;
+            }
+            for (owner, id) in &jobs {
+                for delay in [0, 150, 500] {
+                    if app.stop.is_cancelled() {
+                        return;
+                    }
+                    if delay > 0 {
+                        tokio::time::sleep(std::time::Duration::from_millis(delay)).await;
+                    }
+                    match owner.clean(app, id).await {
+                        Ok(changed) => {
+                            if changed
+                                && let Ok(Some(l)) = app.hub.raw(&owner.target)
+                                && l.usable()
+                                && l.scope.as_ref() == Some(&owner.scope)
+                                && l.target.workspace == owner.workspace
+                                && l.target.owner == owner.user
+                                && let Ok(mut book) = l.book()
+                            {
+                                book.preferences += 1;
+                                l.wake();
+                            }
+                            break;
+                        }
+                        Err(_) if delay == 500 => eprintln!("Preference cleanup deferred"),
+                        Err(_) => {}
+                    }
+                }
+            }
+            self.finish(&jobs, &spill);
+        }
+    }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    fn job(i: usize) -> Job {
-        (
-            Owner {
-                target: "t".into(),
-                workspace: "w".into(),
-                user: "u".into(),
-                scope: "s".into(),
-                epoch: "e".into(),
-            },
-            i.to_string(),
-        )
-    }
-    #[tokio::test]
-    async fn overflow_survives_before_projection_cleanup() {
-        let q = Cleanup::default();
-        for i in 0..2048 {
-            assert!(q.add(job(i)));
-            assert!(q.add(job(i)));
+pub(crate) fn start_cleanup(app: &App) {
+    let a = app.clone();
+    app.tasks.settlements.spawn(async move {
+        let mut tick = tokio::time::interval(std::time::Duration::from_secs(60));
+        loop {
+            tokio::select! {
+                biased;
+                _ = a.stop.cancelled() => return,
+                _ = tick.tick() => {
+                    if recover(&a).await.is_err() {
+                        eprintln!("Cannot inspect pending preference cleanup");
+                    }
+                },
+                _ = a.cleanup.ready.notified() => {},
+            }
+            a.cleanup.process(&a).await;
         }
-        assert!(!q.add(job(2048)));
-        let (batch, deferred) = q.snapshot();
-        assert_eq!((batch.len(), deferred.len()), (1024, 1024));
-        let db = sqlx::sqlite::SqlitePoolOptions::new()
-            .max_connections(1)
-            .connect("sqlite::memory:")
-            .await
-            .unwrap();
-        crate::store::create_personal_for_test(&mut *db.acquire().await.unwrap()).await;
-        remember(&db, &batch, &deferred).await.unwrap();
-        let count: i64 =
-            sqlx::query_scalar("SELECT count(*) FROM thread_deletions WHERE pending=1")
-                .fetch_one(&db)
-                .await
-                .unwrap();
-        assert_eq!(count, 2048);
-        q.finish(&batch, &deferred);
-        let (active, rest) = q.snapshot();
-        assert_eq!(active.len(), 1024);
-        assert!(rest.is_empty());
-    }
+    });
 }
 
 impl Owner {
@@ -230,29 +225,118 @@ impl Owner {
        .bind(&self.target).bind(&self.workspace).bind(&self.user).bind(&self.scope).fetch_optional(&mut *db).await?;
         let mut changed = false;
         if let Some(raw) = raw {
-            let mut data: Value = serde_json::from_str(&raw).map_err(|_| INTERNAL)?;
-            for field in ["pins", "manualOrder"] {
-                if let Some(list) = data.get_mut(field).and_then(Value::as_array_mut) {
-                    let n = list.len();
-                    list.retain(|v| v != id);
-                    changed |= list.len() != n;
+            match crate::preferences::without_thread(&raw, id) {
+                Ok(Some(data)) => {
+                    sqlx::query("UPDATE central_preferences SET revision=revision+1,data=? WHERE target_id=? AND workspace_id=? AND user_id=? AND account_scope=?")
+                        .bind(data).bind(&self.target).bind(&self.workspace).bind(&self.user).bind(&self.scope).execute(&mut *db).await?;
+                    changed = true;
                 }
-            }
-            for field in ["seen", "manualRanks"] {
-                if let Some(map) = data.get_mut(field).and_then(Value::as_object_mut) {
-                    changed |= map.remove(id).is_some();
-                }
-            }
-            if changed {
-                sqlx::query("UPDATE central_preferences SET revision=revision+1,data=? WHERE target_id=? AND workspace_id=? AND user_id=? AND account_scope=?")
-        .bind(data.to_string()).bind(&self.target).bind(&self.workspace).bind(&self.user).bind(&self.scope).execute(&mut *db).await?;
+                Ok(None) => {}
+                Err(_) => eprintln!("Skipping invalid session preferences during cleanup"),
             }
         }
         changed |=sqlx::query("DELETE FROM central_push_mutes WHERE target_id=? AND workspace_id=? AND user_id=? AND account_scope=? AND thread_id=?")
      .bind(&self.target).bind(&self.workspace).bind(&self.user).bind(&self.scope).bind(id).execute(&mut *db).await?.rows_affected()>0;
         db.commit().await?;
+        let mut local = app.store.personal.begin_with("BEGIN IMMEDIATE").await?;
+        let revision = crate::preferences::clear_deleted_mute(
+            &mut local,
+            &self.workspace,
+            &self.user,
+            &self.target,
+            id,
+            &self.scope,
+        )
+        .await?;
         sqlx::query("UPDATE thread_deletions SET pending=0 WHERE target=? AND scope=? AND thread=? AND epoch=?")
-     .bind(&self.target).bind(&self.scope).bind(id).bind(&self.epoch).execute(&app.store.personal).await?;
+     .bind(&self.target).bind(&self.scope).bind(id).bind(&self.epoch).execute(&mut *local).await?;
+        local.commit().await?;
+        if let Some(rev) = revision {
+            app.alerts.mute_changed(&self.target, id);
+            app.hub
+                .watchers
+                .appearance_changed(&self.user, &self.workspace, rev);
+        }
         Ok(changed)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn job(i: usize) -> Job {
+        (
+            Owner {
+                target: "t".into(),
+                workspace: "w".into(),
+                user: "u".into(),
+                scope: "s".into(),
+                epoch: "e".into(),
+            },
+            i.to_string(),
+        )
+    }
+    #[tokio::test]
+    async fn shutdown_flush_waits_for_writer_and_keeps_original_accounts() {
+        let dir = tempfile::tempdir().unwrap();
+        let opts = sqlx::sqlite::SqliteConnectOptions::new()
+            .filename(dir.path().join("isolated"))
+            .create_if_missing(true);
+        let db = sqlx::sqlite::SqlitePoolOptions::new()
+            .max_connections(2)
+            .connect_with(opts)
+            .await
+            .unwrap();
+        crate::store::create_personal_for_test(&mut db.acquire().await.unwrap()).await;
+        let q = Cleanup::default();
+        let mut second = job(1);
+        second.0.scope = "second".into();
+        assert!(q.add(job(1)));
+        assert!(q.add(second));
+        let writer = db.begin_with("BEGIN IMMEDIATE").await.unwrap();
+        let pending = q.flush(&db);
+        tokio::pin!(pending);
+        assert!(
+            tokio::time::timeout(std::time::Duration::from_millis(40), &mut pending)
+                .await
+                .is_err()
+        );
+        writer.rollback().await.unwrap();
+        pending.await.unwrap();
+        let scopes: Vec<String> =
+            sqlx::query_scalar("SELECT scope FROM thread_deletions WHERE pending=1 ORDER BY scope")
+                .fetch_all(&db)
+                .await
+                .unwrap();
+        assert_eq!(scopes, ["s", "second"]);
+    }
+
+    #[tokio::test]
+    async fn overflow_survives_before_projection_cleanup() {
+        let q = Cleanup::default();
+        for i in 0..2048 {
+            assert!(q.add(job(i)));
+            assert!(q.add(job(i)));
+        }
+        assert!(!q.add(job(2048)));
+        let (batch, deferred) = q.snapshot();
+        assert_eq!((batch.len(), deferred.len()), (1024, 1024));
+        let db = sqlx::sqlite::SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        crate::store::create_personal_for_test(&mut db.acquire().await.unwrap()).await;
+        q.flush(&db).await.unwrap();
+        let count: i64 =
+            sqlx::query_scalar("SELECT count(*) FROM thread_deletions WHERE pending=1")
+                .fetch_one(&db)
+                .await
+                .unwrap();
+        assert_eq!(count, 2048);
+        q.finish(&batch, &deferred);
+        let (active, rest) = q.snapshot();
+        assert_eq!(active.len(), 1024);
+        assert!(rest.is_empty());
     }
 }

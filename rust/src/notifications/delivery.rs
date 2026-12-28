@@ -89,10 +89,13 @@ impl Notice {
         let Ok(b) = l.book() else {
             return false;
         };
+        self.available(&b, display)
+    }
+    fn available(&self, b: &crate::sessions::Book, display: bool) -> bool {
         if b.scan.stale() {
             return false;
         }
-        let Some(t) = b.threads.get(&self.thread) else {
+        let Some(t) = b.threads.get(&self.thread).filter(|t| t.discovered()) else {
             return false;
         };
         !display
@@ -295,7 +298,11 @@ pub(super) async fn open_link(
     Path(value): Path<String>,
 ) -> Api {
     let n = a.alerts.link(&u, &value)?.notice;
-    let display = header_value(&h, "x-rc-notification-check") == Some("display");
+    let display = match header_value(&h, "x-rc-notification-check") {
+        Some("display") => true,
+        None if !h.contains_key("x-rc-notification-check") => false,
+        _ => return Err(MISSING),
+    };
     if !n.allowed(&a, &u, display).await? {
         return Err(MISSING);
     }
@@ -303,8 +310,94 @@ pub(super) async fn open_link(
         .await
         .map_err(|_| MISSING)?;
     a.alerts.link(&u, &value)?;
-    if !n.current(&l, display) {
+    if !n.current(&l, display)
+        || (display
+            && a.hub
+                .watchers
+                .foreground(&u.id, &u.device, std::time::Instant::now()))
+    {
         return Err(MISSING);
     }
     Ok(Json(json!({"target":n.target,"thread":n.thread})))
+}
+
+#[cfg(test)]
+#[test]
+fn completed_request_allows_navigation_but_not_display() {
+    use crate::sessions::{Book, Thread};
+    let mut b = Book::default();
+    b.scanned(None);
+    let mut t = Thread::new(&json!({"id":"root","source":"cli","status":{"type":"idle"}}));
+    t.attached = true;
+    b.threads.insert("root".into(), t);
+    let ask = |id| json!({"id":id,"method":"item/commandExecution/requestApproval","params":{"threadId":"root","turnId":"turn","itemId":"shell","command":"pwd"}});
+    assert!(b.event(ask(1)));
+    let n = Notice {
+        target: "t".into(),
+        epoch: "e".into(),
+        thread: "root".into(),
+        kind: "approval",
+        ident: b.threads["root"].pending.keys().next().unwrap().clone(),
+    };
+    assert!(n.available(&b, true));
+    b.threads
+        .get_mut("root")
+        .unwrap()
+        .pending
+        .get_mut(&n.ident)
+        .unwrap()
+        .sending = true;
+    assert!(!n.available(&b, true) && n.available(&b, false));
+    assert!(b.event(
+        json!({"method":"serverRequest/resolved","params":{"threadId":"root","requestId":1}})
+    ));
+    assert!(b.event(ask(2)));
+    assert!(!n.available(&b, true) && n.available(&b, false));
+    b.hide("root");
+    assert!(!n.available(&b, false));
+}
+
+#[cfg(test)]
+#[tokio::test]
+async fn ticket_scope_mute_and_revocation() {
+    let db = sqlx::sqlite::SqlitePoolOptions::new()
+        .max_connections(1)
+        .connect("sqlite::memory:")
+        .await
+        .unwrap();
+    sqlx::raw_sql(include_str!("../schema.sql"))
+        .execute(&db)
+        .await
+        .unwrap();
+    sqlx::raw_sql("INSERT INTO users(id,username,password_hash,platform_role,enabled,created_at) VALUES('u','one','','user',1,0); INSERT INTO workspaces VALUES('w','u','one'); INSERT INTO memberships VALUES('w','u','owner'); INSERT INTO devices(id,user_id,created_at) VALUES('d','u',0),('d2','u',0); INSERT INTO web_sessions VALUES('a','u','d',1,unixepoch()+300),('b','u','d2',1,unixepoch()+300);").execute(&db).await.unwrap();
+    let u = auth::active(&db, "u", Device::Login("d")).await.unwrap();
+    let peer = auth::active(&db, "u", Device::Login("d2")).await.unwrap();
+    let alerts = Alerts::default();
+    alerts.enqueue("t", "e", "r", "approval", "first");
+    let n = alerts.pending.lock().unwrap().queue[0].1.clone();
+    let ticket = alerts.issue(&u, &n).unwrap();
+    assert_eq!(ticket.len(), 32);
+    assert!(alerts.link(&peer, &ticket).is_err());
+    assert!(alerts.link(&u, &ticket).is_ok());
+    for _ in 0..2048 {
+        alerts.issue(&u, &n).unwrap();
+    }
+    assert!(alerts.link(&u, &ticket).is_err());
+    let ticket = alerts.issue(&u, &n).unwrap();
+    alerts.mute_changed("t", "r");
+    assert!(alerts.link(&u, &ticket).is_err() && alerts.issue(&u, &n).is_err());
+    alerts.enqueue("t", "e", "r", "approval", "second");
+    let n = alerts.pending.lock().unwrap().queue[0].1.clone();
+    let ticket = alerts.issue(&u, &n).unwrap();
+    let mut c = db.acquire().await.unwrap();
+    assert!(alerts.link(&u, &ticket).is_ok() && u.validate(&mut c, false).await.is_ok());
+    sqlx::query("UPDATE devices SET revoked_at=unixepoch() WHERE id='d'")
+        .execute(&mut *c)
+        .await
+        .unwrap();
+    assert!(alerts.link(&u, &ticket).is_ok());
+    assert_eq!(
+        crate::targets::lookup(&mut c, &u, "t").await.err(),
+        Some(crate::auth::SESSION_CHANGED)
+    );
 }

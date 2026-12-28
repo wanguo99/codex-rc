@@ -1,5 +1,10 @@
 """P5-01. Ordered shortcuts and complete menu permutations."""
 
+import asyncio
+from contextlib import closing
+import json
+import sqlite3
+
 from codex_rc.server.appearance import DEFAULT_MENU_ORDER
 from rust_diff import check
 from rust_fixture import login, success
@@ -10,7 +15,7 @@ from test_rust_workspace_presence import barrier, notice
 
 async def menus(root, binary, dist, port):
     async with (
-        profile(root, binary, dist, port) as (owner, password, url, state, _),
+        profile(root, binary, dist, port) as (owner, password, url, state, central),
         login(url, state, password) as peer,
         stream(peer, state) as ws,
     ):
@@ -50,6 +55,31 @@ async def menus(root, binary, dist, port):
         await save(syncReading=False)
         check(view["settings"]["sessionMenuActions"] == [], "explicit clear")
         check(view["settings"]["sessionMenuOrder"] == reverse, "legacy preservation")
+        rev = view["revision"]
+        a, b = await asyncio.gather(
+            owner.put("appearance", json=appearance(rev, "dark")),
+            peer.put("appearance", json=appearance(rev, "light")),
+        )
+        check(sorted([a.status_code, b.status_code]) == [200, 409], "single compare-and-swap winner")
+        winner = success(a if a.status_code == 200 else b)
+        check(
+            winner["revision"] == rev + 1 and success(await peer.get("appearance")) == winner,
+            "winner visible",
+        )
+        personal = central.with_name(central.name + ".personal.sqlite3")
+        with closing(sqlite3.connect(personal.as_uri() + "?mode=rw", uri=True)) as db, db:
+            (raw,) = db.execute("SELECT data FROM appearance").fetchone()
+            data = json.loads(raw)
+            check(
+                {"sessionMenuActions", "sessionMenuOrder"}.isdisjoint(data["settings"]),
+                "old-reader compatibility",
+            )
+            data["revision"] += 1
+            data["settings"]["chatWidth"] = 85
+            db.execute("UPDATE appearance SET data=?", (json.dumps(data),))
+        winner["revision"] += 1
+        winner["settings"]["chatWidth"] = 85
+        check(success(await owner.get("appearance")) == winner, "legacy writer preserves both personal menus")
 
 
 if __name__ == "__main__":

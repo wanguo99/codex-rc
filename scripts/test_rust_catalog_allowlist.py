@@ -131,6 +131,22 @@ async def run(root, binary, dist, allowed):
                 if allowed:
                     prefs = success(await owner.get(base + "/preferences"))
                     check(prefs["writable"] is False, "restricted shared preference writes")
+                    before = len(host.calls("thread/list"))
+                    base_body = dict(connectionEpoch=epoch, revision=prefs["revision"], scope=prefs["scope"])
+                    write = await owner.patch(
+                        base + "/preferences", json=base_body | dict(data={"pins": [ACTIVE]})
+                    )
+                    item = base_body | dict(targetId=result["targetId"], positions={ACTIVE: 1, SAVED: 0})
+                    order = await owner.patch("session-order", json=dict(pinned=False, targets=[item]))
+                    check(
+                        (write.status_code, order.status_code) == (409, 409),
+                        "restricted preference and order writes",
+                    )
+                    check(
+                        success(await owner.get(base + "/preferences")) == prefs,
+                        "restricted revision unchanged",
+                    )
+                    check(len(host.calls("thread/list")) == before, "blocked before directory")
                     groups = [
                         set(p["includedThreadIds"])
                         for p in host.calls("thread/list")[initial_lists:]

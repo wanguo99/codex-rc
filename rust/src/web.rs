@@ -382,6 +382,11 @@ async fn authorize_request(app: &App, req: Request, next: Next) -> Api<Response>
 
 async fn protect(State(app): State<App>, req: Request, next: Next) -> Response {
     let view = crate::reads::view(req.method(), req.extensions().get());
+    // User authentication may reject a write before Axum consumes the body.
+    // HTTP/1 cannot safely reuse that stream for the next request.
+    let has_body = req.version() == axum::http::Version::HTTP_11
+        && (req.headers().contains_key(header::TRANSFER_ENCODING)
+            || header_value(req.headers(), "content-length").is_some_and(|n| n != "0"));
     let mut response = authorize_request(&app, req, next)
         .await
         .unwrap_or_else(IntoResponse::into_response);
@@ -393,6 +398,16 @@ async fn protect(State(app): State<App>, req: Request, next: Next) -> Response {
     } else {
         "no-store"
     };
+    if has_body
+        && matches!(
+            response.status(),
+            StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN | StatusCode::PAYLOAD_TOO_LARGE
+        )
+    {
+        response
+            .headers_mut()
+            .insert(header::CONNECTION, HeaderValue::from_static("close"));
+    }
     let headers = response.headers_mut();
     for (name, value) in [
         ("cache-control", cache),

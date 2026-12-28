@@ -1,5 +1,8 @@
-"""P5-01. Paired account-scoped preferences and private catalog probes."""
+"""P5-01 to P5-03. Paired account-scoped preferences and private catalog probes."""
 
+import asyncio
+from contextlib import closing
+import sqlite3
 from uuid import uuid4
 from rust_diff import check
 from rust_fixture import success
@@ -48,6 +51,13 @@ async def verify(t, peer, other):
     check((await send(0, dict(pins=[str(uuid4())]))).status_code == 409, "foreign id")
     check(initial == success(await peer.get(path)), "atomic rejection")
     h.lookups.clear()
+    deleted = ids[400]
+    async with h.hold("thread/list", [send(0, dict(pins=[deleted]))]) as jobs:
+        h.pause = None
+        await h.emit("thread/deleted", threadId=deleted)
+    check(jobs[0].result().status_code == 409, "delete before first pin")
+    check(success(await peer.get(path)) == initial, "stale directory did not resurrect")
+    h.lookups.clear()
     refs = ids[:101] + [b]
     data = dict(pins=[b, a, b], manualOrder=refs + [b], seen={a: "1" * 24, b: None})
     saved = success(await send(0, data))
@@ -68,7 +78,22 @@ async def verify(t, peer, other):
         revision=2,
         positions={ids[1]: 1, ids[2]: 0},
     )
+    left = entry | dict(positions={a: 0})
+    right = entry | dict(targetId=str(uuid4()), positions={a: 1})
+    for n in (0, 2, -1, True, 1.0, "1"):
+        bad = dict(pinned=False, targets=[left, right | dict(positions={a: n})])
+        check((await c.patch("session-order", json=bad)).status_code == 422, "permutation")
+    pair = dict(pinned=False, targets=[left, right])
+    check((await c.patch("session-order", json=pair)).status_code == 404, "authorize every target")
+    check((await other.patch("session-order", json=pair)).status_code == 404, "foreign owner")
+    check(
+        (await c.patch("session-order", json=pair, headers={"X-RC-Device": "wrong"})).status_code == 401,
+        "device",
+    )
+    check(not h.lookups and success(await peer.get(path)) == changed, "no partial admission")
     for malformed in [
+        [False, [entry]],
+        dict(pinned=False, targets=[list(entry.values())]),
         dict(pinned=0, targets=[entry]),
         dict(pinned=False, targets=[]),
         dict(pinned=False, targets=[entry, entry]),
@@ -83,6 +108,76 @@ async def verify(t, peer, other):
     check(saved["data"]["manualOrder"][:3] == [a, ids[2], ids[1]], "hidden slot")
     check((await c.patch("session-order", json=order)).status_code == 409, "stale order")
     check(success(await peer.get(path)) == saved, "order visible")
+    check("manualRanks" not in saved["data"], "ranks are not client data")
+    pinned = success(await send(3, saved["data"] | dict(pins=[b, a, ids[1]])))
+    check(
+        pinned["manualRanks"] == {ids[2]: 0} and success(await peer.get(path)) == pinned,
+        "only moved row loses rank",
+    )
+    unpinned = success(await send(4, pinned["data"] | dict(pins=[a, b])))
+    check(unpinned["manualRanks"] == {ids[2]: 0} and success(await peer.get(path)) == unpinned, "unpin sync")
+    # Exercise only the synthetic personal store. A lock cannot cause a second
+    # catalog scan, an ambiguous write or a revision bump.
+    (personal,) = h.root.glob("*/central.sqlite3.personal.sqlite3")
+    with closing(sqlite3.connect(personal.as_uri() + "?mode=rw", uri=True)) as db:
+        db.execute("BEGIN EXCLUSIVE")
+        h.lookups.clear()
+        frozen = await c.patch("session-order", json=dict(pinned=False, targets=[entry | dict(revision=5)]))
+        check(frozen.status_code == 503 and len(h.lookups) == 1, "busy sorting never repeats the catalog")
+        h.lookups.clear()
+        blocked = await send(5, unpinned["data"] | dict(pins=[a, b, ids[355]]))
+        check(blocked.status_code == 503 and len(h.lookups) == 2, "busy preference never repeats the catalog")
+        db.rollback()
+    check(success(await peer.get(path)) == unpinned, "no write after busy failure")
+    check(
+        (await send(5, unpinned["data"] | dict(pins=[a, b, deleted]))).status_code == 409, "durable tombstone"
+    )
+    check(success(await peer.get(path)) == unpinned, "removed thread stays removed")
+    account = h.account
+    await t.switch("second-synthetic-owner")
+    fresh = success(await peer.get(path))
+    check(
+        fresh["scope"] != initial["scope"]
+        and not fresh["data"]["manualOrder"]
+        and not fresh.get("manualRanks"),
+        "account isolation",
+    )
+    await t.switch(account)
+    restored = success(await peer.get(path))
+    check(restored == unpinned | dict(epoch=t.epoch), "reconnect restores scoped preferences")
+    # Pin both slots with synthetic negative lookups. The ordered write must
+    # wait for handoff and revalidate the peer before touching the directory.
+    pair = dict(pinned=False, targets=[entry | dict(revision=5, connectionEpoch=t.epoch)])
+    async with h.hold("thread/list", [send(5, dict(pins=[str(uuid4())])) for _ in range(2)]) as jobs:
+        h.pause = None
+        full = await c.patch("session-order", json=pair)
+        check(
+            full.status_code == 429 and "retry-after" not in full.headers,
+            ("write queue timeout", full.status_code),
+        )
+        h.lookups.clear()
+        queued = asyncio.create_task(peer.patch("session-order", json=pair))
+        await asyncio.sleep(0.12)
+        check(not queued.done() and not h.lookups, "pending before handoff")
+        check(success(await other.get("appearance"))["revision"] == 0, "other account remains responsive")
+        with (
+            closing(
+                sqlite3.connect((personal.parent / "central.sqlite3").as_uri() + "?mode=rw", uri=True)
+            ) as db,
+            db,
+        ):
+            check(
+                db.execute(
+                    "UPDATE devices SET revoked_at=1 WHERE id=?", (peer.headers["X-RC-Device"],)
+                ).rowcount
+                == 1,
+                "fixture device",
+            )
+    denied = await queued
+    check(denied.status_code == 403, ("device recheck", denied.status_code))
+    check(all(job.result().status_code == 409 for job in jobs), "synthetic unknown refs")
+    check(all(archived for archived, _ in h.lookups), "queued revoke before membership")
+    check(success(await c.get(path)) == restored, "no change after revoked write")
     check(not h.calls("thread/resume") and not h.calls("turn/start"), "no loading")
 
 

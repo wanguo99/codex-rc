@@ -154,8 +154,12 @@ fn assign(record: &mut Record, item: &Item, slots: &[i64]) {
     }
     record.data.manual_order.extend(ordered);
 }
-async fn commit(app: &App, user: &User, pinned: bool, checks: &[Checked<'_>]) -> Api {
-    let mut personal = app.store.personal.begin_with("BEGIN IMMEDIATE").await?;
+async fn commit(
+    app: &App,
+    user: &User,
+    pinned: bool,
+    checks: &[Checked<'_>],
+) -> Api<Option<Json<Value>>> {
     let mut db = app.store.db.begin_with("BEGIN IMMEDIATE").await?;
     let mut records = Vec::new();
     let mut slots = BTreeSet::new();
@@ -173,18 +177,17 @@ async fn commit(app: &App, user: &User, pinned: bool, checks: &[Checked<'_>]) ->
             return Err(STALE);
         }
         let r = c.read(&mut db, user, pinned).await?;
-        let removed: Vec<String> =
-            sqlx::query_scalar("SELECT thread FROM thread_deletions WHERE target=? AND scope=?")
-                .bind(&item.target_id)
-                .bind(&item.scope)
-                .fetch_all(&mut *personal)
-                .await?;
-        if removed.iter().any(|id| c.ids.contains(id)) {
-            return Err(STALE);
-        }
         slots.extend(c.ids.iter().filter_map(|id| r.ranks.get(id).copied()));
         count += c.ids.len();
         records.push(r);
+    }
+    let groups: Vec<_> = checks
+        .iter()
+        .map(|c| (c.item.target_id.as_str(), c.item.scope.as_str(), &c.ids))
+        .collect();
+    if !deletion_check(app, &groups).await? {
+        db.rollback().await?;
+        return Ok(None);
     }
     let mut slots: Vec<_> = slots.into_iter().collect();
     if slots.len() < count {
@@ -214,14 +217,13 @@ async fn commit(app: &App, user: &User, pinned: bool, checks: &[Checked<'_>]) ->
         return Err(STALE);
     }
     db.commit().await?;
-    drop(personal);
     for c in checks {
         if let Ok(mut b) = c.live.book() {
             b.preferences += 1;
         }
         c.live.wake();
     }
-    Ok(Json(Value::Array(result)))
+    Ok(Some(Json(Value::Array(result))))
 }
 async fn execute(app: &App, user: &User, form: &Order) -> Api {
     let mut checks = Vec::new();
@@ -241,16 +243,30 @@ async fn execute(app: &App, user: &User, form: &Order) -> Api {
     for c in &checks {
         c.verify(app, user, form.pinned).await?;
     }
-    for c in &checks {
-        let _slot = app.reads.preference_slot(user, &c.item.target_id).await?;
-        c.live.recheck(app, user).await?;
-        c.check()?;
-        c.live.private_identity(true).await?;
-        c.check()?;
+    let mut delays = retry_delays();
+    loop {
+        for c in &checks {
+            let _slot = app.reads.preference_slot(user, &c.item.target_id).await?;
+            c.live.recheck(app, user).await?;
+            c.check()?;
+            c.live.private_identity(true).await?;
+            c.live.recheck(app, user).await?;
+            c.check()?;
+        }
+        if let Some(result) = commit(app, user, form.pinned, &checks).await? {
+            return Ok(result);
+        }
+        tokio::time::sleep(delays.next().ok_or(INTERNAL)?).await;
     }
-    commit(app, user, form.pinned, &checks).await
 }
-pub(super) async fn save(State(app): State<App>, user: User, Json(form): Json<Order>) -> Api {
+pub(super) async fn save(State(app): State<App>, user: User, Json(raw): Json<Value>) -> Api {
+    if !raw["targets"]
+        .as_array()
+        .is_some_and(|items| items.iter().all(Value::is_object))
+    {
+        return Err(BAD);
+    }
+    let form: Order = serde_json::from_value(raw).map_err(|_| BAD)?;
     form.validate()?;
     tokio::time::timeout(Duration::from_secs(20), execute(&app, &user, &form))
         .await

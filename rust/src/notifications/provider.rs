@@ -272,6 +272,25 @@ async fn post(url: &str, auth: Option<String>, body: Vec<u8>) -> u16 {
         .flatten()
         .unwrap_or(0)
 }
+fn prepare(
+    k: &EcdsaKeyPair,
+    s: &Subscription,
+    device: &str,
+    ticket: &str,
+    text: &str,
+) -> Option<(String, Vec<u8>)> {
+    if !endpoint(&s.endpoint) {
+        return None;
+    }
+    let (host, _) = s.endpoint.split_once("://")?.1.split_once('/')?;
+    Some((
+        authorize(k, host)?,
+        encrypt(
+            &s.keys,
+            &json!({"device":device,"ticket":ticket,"body":text}),
+        )?,
+    ))
+}
 pub(super) async fn web(
     k: &EcdsaKeyPair,
     s: &Subscription,
@@ -279,26 +298,10 @@ pub(super) async fn web(
     ticket: &str,
     text: &str,
 ) -> u16 {
-    if !endpoint(&s.endpoint) {
-        return 0;
-    }
-    let Some((host, _)) = s
-        .endpoint
-        .split_once("://")
-        .and_then(|(_, r)| r.split_once('/'))
-    else {
+    let Some((auth, body)) = prepare(k, s, device, ticket, text) else {
         return 0;
     };
-    let Some(auth) = authorize(k, host) else {
-        return 0;
-    };
-    let Some(b) = encrypt(
-        &s.keys,
-        &json!({"device":device,"ticket":ticket,"body":text}),
-    ) else {
-        return 0;
-    };
-    post(&s.endpoint, Some(auth), b).await
+    post(&s.endpoint, Some(auth), body).await
 }
 pub(super) async fn bark(device_key: &str, text: &str, jump: Option<&str>) -> bool {
     let mut v = json!({"device_key":device_key,"title":"Codex RC","body":text});
@@ -344,7 +347,15 @@ mod tests {
             p256dh: B64.encode(rx.as_ref()),
         };
         let payload = json!({"ticket":"fixture","device":"synthetic","body":"测试通知已送达"});
-        let data = encrypt(&keys, &payload).unwrap();
+        let rng = SystemRandom::new();
+        let signing = &ECDSA_P256_SHA256_FIXED_SIGNING;
+        let pk = EcdsaKeyPair::generate_pkcs8(signing, &rng).unwrap();
+        let key = EcdsaKeyPair::from_pkcs8(signing, pk.as_ref(), &rng).unwrap();
+        let s = Subscription {
+            endpoint: "https://web.push.apple.com/unit".into(),
+            keys,
+        };
+        let (_, data) = prepare(&key, &s, "synthetic", "fixture", "测试通知已送达").unwrap();
         assert_eq!(&data[16..21], &[0, 0, 16, 0, 65]);
         let info = [b"WebPush: info\0".as_slice(), rx.as_ref(), &data[21..86]].concat();
         let other = agreement::UnparsedPublicKey::new(alg, &data[21..86]);

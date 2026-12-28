@@ -310,6 +310,133 @@ fn validate_settings(s: &Settings) -> Api<()> {
     }
     Ok(())
 }
+fn mute_ids(view: &Value) -> HashSet<(String, String)> {
+    view["settings"]["mutedSessions"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|m| {
+            Some((
+                m["target"].as_str()?.to_owned(),
+                m["threadId"].as_str()?.to_owned(),
+            ))
+        })
+        .collect()
+}
+
+// Offline settings still round-trip, but only verified live references may
+// later be removed by an account-specific deletion.
+async fn track_mutes(
+    app: &App,
+    user: &User,
+    db: &mut SqliteConnection,
+    old: &Value,
+    new: &Value,
+) -> Api<Vec<(String, String)>> {
+    let after = mute_ids(new);
+    let delta: Vec<_> = mute_ids(old)
+        .symmetric_difference(&after)
+        .cloned()
+        .collect();
+    for key in &delta {
+        let (target, id) = key;
+        sqlx::query(
+            "DELETE FROM thread_mute_owners WHERE workspace=? AND user=? AND target=? AND thread=?",
+        )
+        .bind(&user.workspace)
+        .bind(&user.id)
+        .bind(target)
+        .bind(id)
+        .execute(&mut *db)
+        .await?;
+        if !after.contains(key) {
+            continue;
+        }
+        let Some(l) = app.hub.raw(target)? else {
+            continue;
+        };
+        let Some(scope) = &l.scope else { continue };
+        if !l.usable()
+            || l.target.workspace != user.workspace
+            || l.target.owner != user.id
+            || !l.thread_scope.allows(id)
+        {
+            continue;
+        }
+        {
+            let b = l.book()?;
+            if b.scan.stale() || !b.threads.get(id).is_some_and(|t| t.discovered()) {
+                continue;
+            }
+        }
+        let deleted: bool = sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM thread_deletions WHERE target=? AND scope=? AND thread=?)",
+        )
+        .bind(target)
+        .bind(scope)
+        .bind(id)
+        .fetch_one(&mut *db)
+        .await?;
+        if deleted {
+            return Err(STALE);
+        }
+        sqlx::query(
+            "INSERT INTO thread_mute_owners(workspace,user,target,thread,scope) VALUES(?,?,?,?,?)",
+        )
+        .bind(&user.workspace)
+        .bind(&user.id)
+        .bind(target)
+        .bind(id)
+        .bind(scope)
+        .execute(&mut *db)
+        .await?;
+    }
+    Ok(delta)
+}
+
+pub(crate) async fn clear_deleted_mute(
+    db: &mut SqliteConnection,
+    workspace: &str,
+    user: &str,
+    target: &str,
+    id: &str,
+    scope: &str,
+) -> Api<Option<i64>> {
+    if sqlx::query("DELETE FROM thread_mute_owners WHERE workspace=? AND user=? AND target=? AND thread=? AND scope=?")
+       .bind(workspace).bind(user).bind(target).bind(id).bind(scope).execute(&mut *db).await?.rows_affected()==0{return Ok(None);}
+    let Some(raw): Option<String> =
+        sqlx::query_scalar("SELECT data FROM appearance WHERE workspace=? AND user=?")
+            .bind(workspace)
+            .bind(user)
+            .fetch_optional(&mut *db)
+            .await?
+    else {
+        return Ok(None);
+    };
+    let mut data = stored_appearance(&raw)?;
+    let entries = data["settings"]["mutedSessions"]
+        .as_array_mut()
+        .ok_or(INTERNAL)?;
+    let before = entries.len();
+    entries.retain(|m| m["target"] != target || m["threadId"] != id);
+    if entries.len() == before {
+        return Ok(None);
+    }
+    let next = data["revision"]
+        .as_i64()
+        .and_then(|n| n.checked_add(1))
+        .ok_or(INTERNAL)?;
+    data["revision"] = json!(next);
+    data["statusFieldsVersion"] = json!(2);
+    sqlx::query("UPDATE appearance SET data=? WHERE workspace=? AND user=?")
+        .bind(data.to_string())
+        .bind(workspace)
+        .bind(user)
+        .execute(db)
+        .await?;
+    Ok(Some(next))
+}
+
 async fn save_ui(State(app): State<App>, user: User, Json(mut change): Json<Appearance>) -> Api {
     let _slot = app
         .appearance_slots
@@ -343,24 +470,10 @@ async fn save_ui(State(app): State<App>, user: User, Json(mut change): Json<Appe
         .execute(&mut *db)
         .await?;
     let result = appearance(&mut db, &user).await?;
+    let delta = track_mutes(&app, &user, &mut db, &view, &result).await?;
     db.commit().await?;
-    if muted {
-        let ids = |v: &Value| {
-            v["settings"]["mutedSessions"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter_map(|m| {
-                    Some((
-                        m["target"].as_str()?.to_owned(),
-                        m["threadId"].as_str()?.to_owned(),
-                    ))
-                })
-                .collect::<HashSet<_>>()
-        };
-        for (target, id) in ids(&result).symmetric_difference(&ids(&view)) {
-            app.alerts.mute_changed(target, id);
-        }
+    for (target, id) in delta {
+        app.alerts.mute_changed(&target, &id);
     }
     if changed {
         app.hub
@@ -430,6 +543,38 @@ struct Prefs {
     pins: Vec<String>,
     manual_order: Vec<String>,
     seen: HashMap<String, Option<String>>,
+}
+
+pub(crate) fn without_thread(raw: &str, id: &str) -> Api<Option<String>> {
+    let mut data = parse(raw)?;
+    let obj = data.as_object_mut().ok_or(INTERNAL)?;
+    let mut ranks: HashMap<String, u64> = obj
+        .remove("manualRanks")
+        .map(serde_json::from_value)
+        .transpose()
+        .map_err(|_| INTERNAL)?
+        .unwrap_or_default();
+    if ranks.len() > 2000
+        || ranks
+            .iter()
+            .any(|(key, v)| key.is_empty() || key.chars().count() > 128 || *v > 9007199254740991)
+    {
+        return Err(INTERNAL);
+    }
+    obj.retain(|k, _| matches!(k.as_str(), "pins" | "manualOrder" | "seen"));
+    let mut prefs: Prefs = serde_json::from_value(data).map_err(|_| INTERNAL)?;
+    prefs.validate()?;
+    if ranks.remove(id).is_none() && !prefs.refs().contains(id) {
+        return Ok(None);
+    }
+    prefs.pins.retain(|v| v != id);
+    prefs.manual_order.retain(|v| v != id);
+    prefs.seen.remove(id);
+    let mut updated = json!(prefs);
+    if !ranks.is_empty() {
+        updated["manualRanks"] = json!(ranks);
+    }
+    Ok(Some(updated.to_string()))
 }
 
 async fn preferences(db: &mut SqliteConnection, user: &User, l: &Live) -> Api<Value> {
@@ -512,6 +657,27 @@ const CONFLICT: Fault = Fault(
 );
 
 impl Prefs {
+    fn validate(&self) -> Api<()> {
+        let d = self;
+        if d.pins.len() > 100
+            || d.manual_order.len() > 2000
+            || d.seen.len() > 2000
+            || d.pins
+                .iter()
+                .chain(&d.manual_order)
+                .chain(d.seen.keys())
+                .any(|s| s.is_empty() || s.chars().count() > 128)
+            || d.seen.values().flatten().any(|v| {
+                v.len() != 24
+                    || !v
+                        .bytes()
+                        .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+            })
+        {
+            return Err(BAD);
+        }
+        Ok(())
+    }
     fn refs(&self) -> HashSet<String> {
         self.pins
             .iter()
@@ -533,6 +699,78 @@ fn check_refs(l: &Live, ids: &HashSet<String>, before: u64) -> Api<()> {
         return Err(STALE);
     }
     Ok(())
+}
+
+// A separate read-only connection has no busy handler. The transaction
+// holding central authorization never waits behind a personal writer.
+fn retryable(e: &sqlx::Error) -> bool {
+    e.as_database_error().and_then(|d| d.code()).as_deref() == Some("5")
+}
+async fn deletion_check(app: &App, groups: &[(&str, &str, &HashSet<String>)]) -> Api<bool> {
+    use sqlx::Connection;
+    if groups.iter().all(|(_, _, ids)| ids.is_empty()) {
+        return Ok(true);
+    }
+    let options = app
+        .store
+        .personal
+        .connect_options()
+        .as_ref()
+        .clone()
+        .read_only(true)
+        .create_if_missing(false)
+        .busy_timeout(std::time::Duration::ZERO);
+    let result:Result<bool,sqlx::Error>=async {
+        let mut c=SqliteConnection::connect_with(&options).await?;
+        let mut tx=c.begin().await?;
+        for &(target,scope,ids) in groups {
+            let found:bool=sqlx::query_scalar(
+                "SELECT EXISTS(SELECT 1 FROM thread_deletions WHERE target=? AND scope=? AND thread IN (SELECT value FROM json_each(?)))"
+            ).bind(target).bind(scope).bind(json!(ids).to_string()).fetch_one(&mut *tx).await?;
+            if found{return Ok(true);}
+        }
+        tx.commit().await?;
+        Ok(false)
+    }.await;
+    match result {
+        Ok(true) => Err(STALE),
+        Ok(false) => Ok(true),
+        Err(e) if retryable(&e) => Ok(false),
+        Err(e) => Err(e.into()),
+    }
+}
+fn retry_delays() -> impl Iterator<Item = std::time::Duration> {
+    [50, 200].into_iter().map(std::time::Duration::from_millis)
+}
+#[cfg(test)]
+#[tokio::test]
+async fn personal_busy_only() {
+    use sqlx::Connection;
+    let dir = tempfile::tempdir().unwrap();
+    let opts = sqlx::sqlite::SqliteConnectOptions::new()
+        .filename(dir.path().join("personal.db"))
+        .create_if_missing(true)
+        .busy_timeout(std::time::Duration::ZERO);
+    let mut c = SqliteConnection::connect_with(&opts).await.unwrap();
+    let mut other = SqliteConnection::connect_with(&opts).await.unwrap();
+    sqlx::query("CREATE TABLE items(id INTEGER)")
+        .execute(&mut c)
+        .await
+        .unwrap();
+    assert!(!retryable(&sqlx::Error::RowNotFound));
+    assert!(!retryable(
+        &sqlx::query("SELECT * FROM missing")
+            .execute(&mut other)
+            .await
+            .unwrap_err()
+    ));
+    let _tx = c.begin_with("BEGIN EXCLUSIVE").await.unwrap();
+    assert!(retryable(
+        &sqlx::query("SELECT * FROM items")
+            .execute(&mut other)
+            .await
+            .unwrap_err()
+    ));
 }
 
 // Only newly introduced references require a directory probe. Archived and
@@ -595,6 +833,7 @@ async fn save_prefs(
     {
         return Err(BAD);
     }
+    let before = l.book()?.removals;
     let _permit = app.reads.preference_slot(&user, &target).await?;
     l.recheck(&app, &user).await?;
     if l.thread_scope.restricted() {
@@ -604,24 +843,7 @@ async fn save_prefs(
         return Err(STALE);
     }
     let d = &mut form.data;
-    if d.pins.len() > 100
-        || d.manual_order.len() > 2000
-        || d.seen.len() > 2000
-        || d.pins
-            .iter()
-            .chain(&d.manual_order)
-            .chain(d.seen.keys())
-            .any(|s| s.is_empty() || s.chars().count() > 128)
-        || d.seen.values().flatten().any(|v| {
-            v.len() != 24
-                || !v
-                    .bytes()
-                    .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
-        })
-    {
-        return Err(BAD);
-    }
-    let before = l.book()?.removals;
+    d.validate()?;
     l.private_identity(false).await?;
     let view = preferences(&mut *app.store.db.acquire().await?, &user, &l).await?;
     if view["revision"] != form.revision {
@@ -641,47 +863,47 @@ async fn save_prefs(
     if !ranks.is_empty() {
         payload["manualRanks"] = Value::Object(ranks);
     }
-    check_refs(&l, &refs, before)?;
-    l.private_identity(true).await?;
-    let mut personal = app.store.personal.begin_with("BEGIN IMMEDIATE").await?;
-    if !added.is_empty() {
-        let deleted: Vec<String> =
-            sqlx::query_scalar("SELECT thread FROM thread_deletions WHERE target=? AND scope=?")
-                .bind(&target)
-                .bind(&form.scope)
-                .fetch_all(&mut *personal)
-                .await?;
-        if deleted.iter().any(|id| added.contains(id)) {
+    let mut delays = retry_delays();
+    loop {
+        l.recheck(&app, &user).await?;
+        check_refs(&l, &refs, before)?;
+        l.private_identity(true).await?;
+        l.recheck(&app, &user).await?;
+        check_refs(&l, &refs, before)?;
+        let mut db = app.store.db.begin_with("BEGIN IMMEDIATE").await?;
+        let t = targets::lookup(&mut db, &user, &target).await?;
+        if !l.matches(&t)
+            || !l.usable()
+            || app.draining.is_cancelled()
+            || !app
+                .hub
+                .current(&t)?
+                .is_some_and(|v| std::sync::Arc::ptr_eq(&v, &l))
+        {
             return Err(STALE);
         }
-    }
-    let mut db = app.store.db.begin_with("BEGIN IMMEDIATE").await?;
-    let t = targets::lookup(&mut db, &user, &target).await?;
-    if !l.matches(&t)
-        || !l.usable()
-        || app.draining.is_cancelled()
-        || !app
-            .hub
-            .current(&t)?
-            .is_some_and(|v| std::sync::Arc::ptr_eq(&v, &l))
-    {
-        return Err(STALE);
-    }
-    t.binding.check(&app.cfg, &user.id)?;
-    if preferences(&mut db, &user, &l).await?["revision"] != form.revision {
-        return Err(CONFLICT);
-    }
-    check_refs(&l, &refs, before)?;
-    sqlx::query("INSERT OR REPLACE INTO central_preferences(target_id,workspace_id,user_id,account_scope,revision,data) VALUES(?,?,?,?,?,?)")
+        t.binding.check(&app.cfg, &user.id)?;
+        if preferences(&mut db, &user, &l).await?["revision"] != form.revision {
+            return Err(CONFLICT);
+        }
+        if !deletion_check(&app, &[(&target, &form.scope, &added)]).await? {
+            db.rollback().await?;
+            tokio::time::sleep(delays.next().ok_or(INTERNAL)?).await;
+            continue;
+        }
+        check_refs(&l, &refs, before)?;
+        sqlx::query("INSERT OR REPLACE INTO central_preferences(target_id,workspace_id,user_id,account_scope,revision,data) VALUES(?,?,?,?,?,?)")
         .bind(&target).bind(&user.workspace).bind(&user.id).bind(&form.scope).bind(form.revision.checked_add(1).ok_or(INTERNAL)?)
         .bind(payload.to_string()).execute(&mut *db).await?;
-    let result = preferences(&mut db, &user, &l).await?;
-    check_refs(&l, &refs, before)?;
-    db.commit().await?;
-    personal.rollback().await?;
-    l.book()?.preferences += 1;
-    l.wake();
-    Ok(Json(result))
+        let result = preferences(&mut db, &user, &l).await?;
+        check_refs(&l, &refs, before)?;
+        db.commit().await?;
+        if let Ok(mut b) = l.book() {
+            b.preferences += 1;
+        }
+        l.wake();
+        return Ok(Json(result));
+    }
 }
 
 #[derive(Deserialize)]
