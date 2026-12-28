@@ -297,6 +297,10 @@ impl Thread {
                             Some("userMessage" | "agentMessage")
                         ) =>
                     {
+                        if let Some(thread) = self.meta["id"].as_str() {
+                            self.questions
+                                .observe(thread, &p["item"], method == "item/completed");
+                        }
                         self.preview
                             .notify(id, &p["item"], p, method == "item/completed");
                         continue;

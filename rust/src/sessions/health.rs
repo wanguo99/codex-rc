@@ -116,6 +116,14 @@ impl Book {
             return true;
         }
         if self.held.len() != held {
+            // Expired hints must not leave a path or cooldown that a new
+            // attachment with the same opaque root ID could inherit.
+            let mut retained = self.paths.clone();
+            retained.retain(|_, path| {
+                path.last()
+                    .is_some_and(|id| self.threads.contains_key(id) || self.held.contains_key(id))
+            });
+            self.replace_paths(retained);
             self.changed();
             return true;
         }
@@ -154,6 +162,30 @@ mod tests {
         assert_eq!(book.scan.retry(), None);
     }
 
+    #[test]
+    fn quarantine_blocks_child_replies_then_releases_the_entire_path() {
+        let mut b = Book::default();
+        let mut t = Thread::new(&json!({"id":"root","source":"cli","status":{"type":"idle"}}));
+        t.attached = true;
+        b.threads.insert("root".into(), t);
+        let path: Vec<String> = vec!["child".into(), "root".into()];
+        b.paths.insert("child".into(), path.clone());
+        b.replay_after.insert("child".into(), Instant::now());
+        b.wait_ended.insert("child".into(), 1);
+        b.child_hint("child", true);
+        assert!(b.current_path(&path));
+        b.scan_failed("timeout");
+        assert!(!b.current_path(&path));
+        assert!(b.held["root"].1.has_attention());
+        b.held.get_mut("root").unwrap().0 = Instant::now();
+        assert!(b.expire());
+        assert!(
+            b.held.is_empty()
+                && b.paths.is_empty()
+                && b.wait_ended.is_empty()
+                && b.replay_after.is_empty()
+        );
+    }
     #[test]
     fn earliest_expiry_wakes_before_later_hints_and_scan() {
         let mut book = Book::default();

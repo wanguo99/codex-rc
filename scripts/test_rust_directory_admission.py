@@ -116,6 +116,35 @@ async def exercise(t, peer, rust):
         check(success(await t.create(t.body(**data)))["state"] == "rejected", "changed path or purpose")
     other = Target(peer, host, None, {"targetId": t.id, "connectionEpoch": t.epoch})
     check(success(await other.create(other.body(**auth)))["state"] == "rejected", "device mismatch")
+
+    async def mkdir(client=owner, **kw):
+        return await client.post(common, json=scope | dict(parent=token(view, "empty"), name="新 项目") | kw)
+
+    for fields in (
+        {"parent": root["breadcrumbs"][0]["token"]},
+        {"parent": "/workspace"},
+        {"parent": page["selectionToken"]},
+        {"connectionEpoch": "old"},
+    ):
+        response = await mkdir(**fields)
+        check(response.status_code == 409, ("mkdir scope", response.status_code))
+    check((await mkdir(peer)).status_code == 409, "foreign device")
+    for name in ("..", "/x", "a\\b", ".SSH", ".ßh", ".ſſh", ".coDeX-Rc", "\u00ad", "界" * 86, " "):
+        response = await mkdir(name=name)
+        check(response.status_code == (422 if rust else 409), ("unsafe name", name, response.status_code))
+    with patch.object(asyncssh.SFTPServer, "scandir", listing):
+        check((await mkdir()).status_code == 409, "mkdir without READDIR")
+    check(not list(empty.iterdir()), "unapproved child")
+    response = await mkdir()
+    child = success(response)
+    check(
+        response.status_code == 201
+        and child["cwd"] == "/workspace/empty/新 项目"
+        and child["selectionToken"],
+        "created child selection",
+    )
+    check((empty / "新 项目").stat().st_mode & 0o777 == 0o700, "mkdir mode")
+    check((await mkdir()).status_code == 409 and len(list(empty.iterdir())) == 1, "duplicate child")
     check(not host.calls("fs/getMetadata") and not host.calls("thread/start"), "unverified path probed")
     result = success(await t.create(t.body(**auth)))
     check(result["state"] == "confirmed" and result["threadId"] in host.blank, "signed blank thread")

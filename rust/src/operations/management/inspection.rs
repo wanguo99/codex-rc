@@ -57,7 +57,7 @@ pub(super) async fn find(l: &Live, id: &str, archived: bool) -> Api<()> {
         return Err(MISSING);
     };
     if row["id"] != id
-        || row["archived"] == false
+        || row.get("archived").is_some_and(|v| v != true)
         || !row["parentThreadId"].is_null()
         || !row["attachedToThreadId"].is_null()
         || row["source"].get("subAgent").is_some()
@@ -81,7 +81,7 @@ pub(super) async fn metadata(l: &Live, id: &str) -> Api<Value> {
 }
 pub(super) fn local_busy(t: &Thread) -> bool {
     t.active.is_some()
-        || !t.pending.is_empty()
+        || t.has_attention()
         || t.dispatching
         || t.uncertain
         || t.attachment_pending()

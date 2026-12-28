@@ -75,7 +75,16 @@ impl Thread {
         if let Some(first) = snapshot {
             for turn in first.prior.iter().rev().chain(std::iter::once(&first.head)) {
                 let id = ident(&turn["id"])?;
-                self.seed_row(turn, turn["id"] == first.head["id"])?;
+                let latest = turn["id"] == first.head["id"];
+                self.seed_row(
+                    turn,
+                    latest,
+                    latest
+                        || first
+                            .prior
+                            .first()
+                            .is_some_and(|row| row["id"] == turn["id"]),
+                )?;
                 if let Some(model) = models.remove(id) {
                     self.turns.edit(id, |entry| entry["actualModel"] = model);
                     self.prune_cache(id);

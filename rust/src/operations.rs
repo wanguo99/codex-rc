@@ -12,6 +12,7 @@ pub(crate) mod management;
 mod messages;
 mod phase;
 mod project;
+mod questions;
 mod receipts;
 mod recovery;
 mod writer;
@@ -177,6 +178,7 @@ struct Intent {
 
 enum Outcome {
     Complete,
+    AwaitingConfirmation,
     Created(String),
     Accepted(String),
 }
@@ -287,6 +289,7 @@ impl Intent {
             op: self.op.clone(),
             thread: self.thread.clone(),
             sent: AtomicBool::new(false),
+            input_instance: Default::default(),
             claim: std::sync::OnceLock::new(),
         });
         let result = tokio::time::timeout(std::time::Duration::from_secs(35), async {
@@ -309,9 +312,21 @@ impl Intent {
             Ok(result)
         })
         .await
-        .unwrap_or(Err(rpc::LOST));
+        .unwrap_or_else(|_| {
+            if let Some(instance) = dispatch.input_instance.get()
+                && let Ok(mut book) = l.book()
+                && let Some(t) = book
+                    .threads
+                    .get_mut(&dispatch.thread)
+                    .filter(|t| t.instance == *instance)
+            {
+                // Admission and submitted cards still fence the unknown write.
+                t.dispatching = false;
+            }
+            Err(rpc::LOST)
+        });
         let state = match &result {
-            Ok(_) if matches!(self.write, Write::Answer(..)) => "awaiting_confirmation",
+            Ok(Outcome::AwaitingConfirmation) => "awaiting_confirmation",
             Ok(_) => "confirmed",
             Err(_) if !dispatch.sent.load(Ordering::Acquire) => "rejected",
             Err(_) => "unknown",
@@ -374,9 +389,8 @@ impl Intent {
                     let t = book.threads.get(thread).ok_or(MISSING)?;
                     (t.meta["status"]["type"] == "systemError")
                         .then(|| t.last_turn().map(str::to_owned))
-                        .flatten()
                 };
-                if let Some(boundary) = &recovery {
+                if let Some(Some(boundary)) = &recovery {
                     let latest = l.rpc.call("thread/turns/list",json!({"threadId":thread,"limit":1,"itemsView":"notLoaded","sortDirection":"desc"})).await?;
                     let [row] = latest["data"].as_array().ok_or(STALE)?.as_slice() else {
                         return Err(STALE);
@@ -402,8 +416,8 @@ impl Intent {
                                 })
                         })
                         || recovery
-                            .as_ref()
-                            .is_some_and(|id| t.last_turn() != Some(id.as_str()))
+                            != (t.meta["status"]["type"] == "systemError")
+                                .then(|| t.last_turn().map(str::to_owned))
                         || meta["status"] != t.meta["status"]
                         || input.is_some_and(|v| &version != v)
                     {
@@ -423,7 +437,11 @@ impl Intent {
                 };
                 let response = l
                     .rpc
-                    .guarded(method, args, Some(dispatch.message(version, model)))
+                    .guarded(
+                        method,
+                        args,
+                        Some(dispatch.message(version, model, recovery.is_some())),
+                    )
                     .await;
                 return message_result(l, thread, expected, response).map(Outcome::Accepted);
             }
@@ -433,13 +451,26 @@ impl Intent {
                 if !loaded.contains(thread) {
                     return Err(STALE);
                 }
-                let path = {
+                if l.book()?
+                    .attached_root(thread)
+                    .is_some_and(|t| t.questions.get(key).is_some())
+                {
+                    return dispatch.answer_card(key, form).await;
+                }
+                let (path, wait_ended) = {
                     let book = l.book()?;
                     let root = book.attached_root(thread).ok_or(STALE)?;
-                    root.pending.get(key).ok_or(STALE)?.approval_path.clone()
+                    let path = &root.pending.get(key).ok_or(STALE)?.approval_path;
+                    (
+                        path.clone(),
+                        path.first().and_then(|id| book.wait_ended.get(id).copied()),
+                    )
                 };
-                if !path.is_empty() {
-                    catalog::children::verify(l, &path, &loaded).await?;
+                if !path.is_empty()
+                    && let Err(e) = catalog::children::verify(l, &path, &loaded).await
+                {
+                    l.request_scan();
+                    return Err(e);
                 }
                 let meta = catalog::read(l, thread).await?;
                 if path.is_empty() && meta["status"]["type"] != "active" {
@@ -499,7 +530,7 @@ impl Intent {
                     .reply(
                         id,
                         result,
-                        dispatch.answer(key.clone(), form.context_version.clone()),
+                        dispatch.answer(key.clone(), form.context_version.clone(), wait_ended),
                     )
                     .await
             }
@@ -545,10 +576,16 @@ impl Intent {
                         })),
                     )
                     .await;
-                return created(l, &result?["thread"], &cwd).map(Outcome::Created);
+                let result = result?;
+                dispatch.validate().await?;
+                return created(l, &result, &cwd).map(Outcome::Created);
             }
         }?;
-        Ok(Outcome::Complete)
+        Ok(if matches!(self.write, Write::Answer(..)) {
+            Outcome::AwaitingConfirmation
+        } else {
+            Outcome::Complete
+        })
     }
 }
 
@@ -561,6 +598,7 @@ struct Dispatch {
     op: String,
     thread: String,
     sent: AtomicBool,
+    input_instance: std::sync::OnceLock<uuid::Uuid>,
     claim: std::sync::OnceLock<String>,
 }
 
@@ -682,11 +720,12 @@ impl Dispatch {
         }
         Ok(thread.instance)
     }
-    fn message(self: &Arc<Self>, version: String, model: Option<Value>) -> Guard {
+    fn message(self: &Arc<Self>, version: String, model: Option<Value>, recovering: bool) -> Guard {
         self.guard(move |dispatch| {
             let mut book = dispatch.l.book()?;
             let t = book.threads.get_mut(&dispatch.thread).ok_or(STALE)?;
             if !t.can_submit_message()
+                || recovering != (t.meta["status"]["type"] == "systemError")
                 || model
                     .as_ref()
                     .is_some_and(|expected| &messages::model(t) != expected)
@@ -696,15 +735,25 @@ impl Dispatch {
                 return Err(STALE);
             }
             dispatch.mark(false)?;
+            let _ = dispatch.input_instance.set(t.instance);
             t.dispatching = true;
             Ok(())
         })
     }
-    fn answer(self: &Arc<Self>, key: String, version: String) -> Guard {
+    fn answer(self: &Arc<Self>, key: String, version: String, wait_ended: Option<u64>) -> Guard {
         self.guard(move |dispatch| {
             let mut book = dispatch.l.book()?;
             let t = book.attached_root(&dispatch.thread).ok_or(STALE)?;
             let req = t.pending.get(&key).ok_or(STALE)?;
+            if req
+                .approval_path
+                .first()
+                .and_then(|id| book.wait_ended.get(id).copied())
+                != wait_ended
+            {
+                dispatch.l.request_scan();
+                return Err(STALE);
+            }
             if req.operation.is_some()
                 || req.sending
                 || (!req.approval_path.is_empty() && !book.current_path(&req.approval_path))
@@ -740,6 +789,10 @@ impl Dispatch {
 fn message_result(l: &Live, id: &str, expected: Option<&str>, response: Api<Value>) -> Api<String> {
     let mut book = l.book()?;
     let t = book.threads.get_mut(id).ok_or(STALE)?;
+    accept_message(t, expected, response)
+}
+
+fn accept_message(t: &mut Thread, expected: Option<&str>, response: Api<Value>) -> Api<String> {
     let unchanged = std::mem::take(&mut t.dispatching);
     let response = response?;
     let accepted = if let Some(turn) = expected {
@@ -762,18 +815,24 @@ fn message_result(l: &Live, id: &str, expected: Option<&str>, response: Api<Valu
     Ok(accepted.to_owned())
 }
 
-fn created(l: &Live, row: &Value, cwd: &str) -> Api<String> {
+fn created(l: &Live, result: &Value, cwd: &str) -> Api<String> {
+    let row = &result["thread"];
     let id = ident(&row["id"])?;
     if !sessions::valid(row, id) || row["cwd"] != cwd || row["status"]["type"] != "idle" {
         return Err(rpc::NATIVE);
     }
     let mut book = l.book()?;
-    if book.threads.contains_key(id) || book.held.contains_key(id) {
+    if !l.usable()
+        || book.threads.contains_key(id)
+        || book.held.contains_key(id)
+        || book.paths.contains_key(id)
+    {
         return Err(STALE);
     }
     let mut t = Thread::new(row);
     t.attached = true;
     t.created_here = true;
+    t.created_settings(result);
     t.confirm_creation();
     book.threads.insert(id.into(), t);
     book.changed();

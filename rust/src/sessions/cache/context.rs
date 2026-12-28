@@ -110,7 +110,56 @@ impl Thread {
                     request.sending = true;
                 }
                 request.item_context.clone_from(&context);
+                request.context_retry = None;
             }
         }
+    }
+}
+
+impl crate::sessions::Book {
+    pub(crate) fn missing_contexts(&self, id: &str) -> Vec<String> {
+        let Some(t) = self.attached_root(id).filter(|t| !t.uncertain) else {
+            return vec![];
+        };
+        let mut requests: Vec<_> = t
+            .pending
+            .values()
+            .filter(|r| {
+                r.missing_evidence().is_some()
+                    && (r.approval_path.is_empty() || self.current_path(&r.approval_path))
+                    && t.context(r)["contextIssue"] == "missing"
+            })
+            .collect();
+        requests.sort_by_key(|r| r.position);
+        requests
+            .into_iter()
+            .take(4)
+            .map(|r| r.key.clone())
+            .collect()
+    }
+}
+
+impl Thread {
+    pub(crate) fn fill_context(
+        &mut self,
+        key: &str,
+        retry: tokio::time::Instant,
+        row: &Value,
+    ) -> bool {
+        let Some(req) = self.pending.get_mut(key) else {
+            return false;
+        };
+        if req.context_retry != Some(retry) || req.submitted() || self.uncertain {
+            return false;
+        }
+        let Some(ctx) = evidence(row) else {
+            return false;
+        };
+        if ctx["type"] == "commandExecution" && ctx["command"] != req.params["command"] {
+            return false;
+        }
+        req.item_context = Some(Arc::new(ctx));
+        self.version += 1;
+        true
     }
 }

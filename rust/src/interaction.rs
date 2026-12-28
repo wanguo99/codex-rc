@@ -33,6 +33,7 @@ pub struct Request {
     pub method: String,
     pub params: Value,
     pub(crate) item_context: Option<std::sync::Arc<Value>>,
+    pub(crate) context_retry: Option<tokio::time::Instant>,
     pub key: String,
     pub operation: Option<Submission>,
     pub sending: bool,
@@ -62,11 +63,42 @@ impl Request {
             method: method.into(),
             params: params.clone(),
             item_context: None,
+            context_retry: None,
             key: crate::store::id(),
             operation: None,
             sending: false,
         })
     }
+    pub(crate) fn missing_evidence(&self) -> Option<&'static str> {
+        let p = &self.params;
+        if self.submitted()
+            || self
+                .item_context
+                .as_ref()
+                .is_some_and(|v| v["invalid"] == true)
+            || self
+                .context_retry
+                .is_some_and(|when| when > tokio::time::Instant::now())
+            || crate::sessions::ident(&p["turnId"]).is_err()
+            || crate::sessions::ident(&p["itemId"]).is_err()
+        {
+            return None;
+        }
+        match self.method.as_str() {
+            FILE => Some("fileChange"),
+            COMMAND
+                if p.get("kind").is_none_or(|v| v == "command")
+                    && p["approvalId"].is_null()
+                    && p["networkApprovalContext"].is_null()
+                    && p["command"].is_string()
+                    && p["cwd"].is_null() =>
+            {
+                Some("commandExecution")
+            }
+            _ => None,
+        }
+    }
+
     pub(crate) fn bind_turn(&mut self, active: Option<&str>) {
         if self.method == MCP && self.bound_turn.is_none() {
             self.bound_turn = active.map(str::to_owned);

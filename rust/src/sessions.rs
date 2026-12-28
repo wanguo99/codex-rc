@@ -14,6 +14,7 @@ mod live;
 mod live_tests;
 mod notice;
 mod preview;
+mod questions;
 pub(crate) use notice::failure;
 pub(crate) use preview::content_version;
 
@@ -146,6 +147,8 @@ pub struct Thread {
     pub active: Option<String>,
     pub started: Option<i64>,
     pub pending: BTreeMap<String, Request>,
+    pub(crate) questions: questions::Questions,
+    pub(crate) waiting_children: std::collections::HashSet<String>,
     contexts: VecDeque<ApprovalContext>,
     turns: cache::Cache,
     activities: VecDeque<Activities>,
@@ -179,6 +182,8 @@ impl Thread {
             active: None,
             started: None,
             pending: BTreeMap::new(),
+            questions: Default::default(),
+            waiting_children: Default::default(),
             contexts: VecDeque::new(),
             turns: cache::Cache::default(),
             activities: VecDeque::new(),
@@ -249,11 +254,14 @@ impl Thread {
             && valid(&self.meta, id)
             && self.meta["status"]["type"] != "notLoaded"
     }
+    pub(crate) fn has_attention(&self) -> bool {
+        !self.pending.is_empty() || !self.waiting_children.is_empty() || !self.questions.is_empty()
+    }
     pub(crate) fn empty_history(&self) -> bool {
         self.meta["status"]["type"] == "idle"
             && self.turns.is_empty()
             && self.active.is_none()
-            && self.pending.is_empty()
+            && !self.has_attention()
             && !self.uncertain
             && !self.dispatching
     }
@@ -287,14 +295,14 @@ impl Thread {
             .as_array()
             .map_or(&[][..], Vec::as_slice);
         match status["type"].as_str() {
-            Some("active") if self.active.is_some() => {
-                (flags.is_empty() || !self.pending.is_empty())
-                    && flags
-                        .iter()
-                        .all(|f| f == "waitingOnUserInput" || f == "waitingOnApproval")
-            }
+            Some("active") if self.active.is_some() => flags
+                .iter()
+                .all(|f| f == "waitingOnUserInput" || f == "waitingOnApproval"),
             Some("idle" | "systemError") => {
-                self.active.is_none() && self.pending.is_empty() && flags.is_empty()
+                self.active.is_none()
+                    && self.pending.is_empty()
+                    && self.waiting_children.is_empty()
+                    && flags.is_empty()
             }
             _ => false,
         }
@@ -308,6 +316,7 @@ impl Thread {
             && self.meta["canAcceptDirectInput"] == true
             && self.active.is_none()
             && self.pending.is_empty()
+            && self.waiting_children.is_empty()
             && !self.uncertain
             && !self.dispatching
             && (status["activeFlags"].is_null()
@@ -345,15 +354,24 @@ impl Thread {
             .take(120)
             .collect();
         let (last, at, version) = self.preview.summary();
-        let keys = self
+        let mut keys = self
             .pending
             .iter()
             .filter_map(|(k, r)| (!r.submitted()).then_some(k))
+            .chain(
+                self.questions
+                    .cards()
+                    .filter_map(|c| (!c.submitted).then_some(&c.key)),
+            )
             .collect::<Vec<_>>();
+        keys.sort_unstable();
         let flags = d["status"]["activeFlags"]
             .as_array()
             .is_some_and(|v| !v.is_empty());
-        let attention = !self.pending.is_empty() || flags || self.uncertain;
+        let blocking = !self.pending.is_empty()
+            || !self.waiting_children.is_empty()
+            || flags
+            || self.uncertain;
         let cwd = d["cwd"]
             .as_str()
             .filter(|s| s.chars().count() <= 4096)
@@ -366,9 +384,11 @@ impl Thread {
             "updatedAt":self.preview.activity(d["updatedAt"].as_f64().unwrap_or_default()),"initialCreatedAt":self.initial_created,
             "recencyAt":d["recencyAt"].as_f64(),"attached":self.attached,"attachNote":self.attach_note(),
             "activeTurnId":self.active,"activeTurnStartedAt":self.started,"canSend":self.can_submit_message(),
-            "needsAttention":attention,"blockingAttention":attention,"pendingCount":self.pending.len(),"pendingKeys":keys,
-            "pendingUncertain":self.uncertain||(flags&&self.pending.is_empty()),
+            "needsAttention":blocking||!self.questions.is_empty(),"blockingAttention":blocking,
+            "pendingCount":self.pending.len()+self.questions.cards().count(),"pendingKeys":keys,
+            "pendingUncertain":self.uncertain||((flags||!self.waiting_children.is_empty())&&self.pending.is_empty()),
             "model":setting("model"),"modelProvider":setting("modelProvider"),"reasoningEffort":setting("reasoningEffort"),
+            "serviceTier":setting("serviceTier"),"permissionProfile":setting("permissionProfile"),
             "collaborationMode":if self.attached {self.input_mode()} else {None},
             "modeRevision":if self.attached {self.mode_revision.as_deref()} else {None},
             "actualModel":self.projected_active().and_then(|id|self.cached_turn(id)).and_then(|t|t["actualModel"].as_str()),
@@ -439,10 +459,10 @@ impl Thread {
     }
 
     pub fn seed(&mut self, first: &Value) -> Api<()> {
-        self.seed_row(first, true)
+        self.seed_row(first, true, true)
     }
 
-    fn seed_row(&mut self, first: &Value, latest: bool) -> Api<()> {
+    fn seed_row(&mut self, first: &Value, latest: bool, discover: bool) -> Api<()> {
         let turn_id = ident(&first["id"])?;
         // A resume snapshot can carry an in-progress head just before
         // the buffered thread/status/changed event turns the thread active.
@@ -462,7 +482,12 @@ impl Thread {
             self.retry = None;
         }
         self.activities(turn_id).partial = first["truncatedItems"] == true;
-        self.absorb(turn_id, first, first["status"].as_str().ok_or(NATIVE)?);
+        self.absorb(
+            turn_id,
+            first,
+            first["status"].as_str().ok_or(NATIVE)?,
+            discover,
+        );
         self.tokens += 1;
         if latest {
             self.record_quota_failure(turn_id, first);
@@ -563,6 +588,7 @@ impl Thread {
                     } else {
                         "completed"
                     }),
+                    true,
                 );
                 if !opening {
                     self.record_quota_failure(id, t);
@@ -607,6 +633,8 @@ type ApprovalContext = (String, String, String, std::sync::Arc<Value>);
 #[derive(Default)]
 pub struct Book {
     pub(crate) paths: crate::catalog::children::Paths,
+    pub(crate) replay_after: HashMap<String, tokio::time::Instant>,
+    pub(crate) wait_ended: HashMap<String, u64>,
     pub(crate) quota: std::sync::Arc<QuotaCache>,
     pub threads: HashMap<String, Thread>,
     // Hidden from every read, subscription and write. Keep the original

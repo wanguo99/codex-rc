@@ -192,28 +192,34 @@ impl Project {
     }
     async fn stream(&self, sftp: &Sftp, handle: &SftpHandle, body: Body, size: usize) -> Api<()> {
         self.directory(sftp).await?;
-        let mut received = 0;
+        self.authorize().await?;
         let mut next_check = Instant::now() + Duration::from_secs(2);
         let mut stream = body.into_data_stream();
-        while let Some(part) = stream.next().await {
-            let part = part.map_err(|_| INCOMPLETE)?;
-            if part.len() > size - received {
-                return Err(TOO_LARGE);
-            }
+        let mut remaining = size;
+        let mut received = 0;
+        while let Some(part) = next_part(&mut stream, &mut remaining).await? {
             for block in part.chunks(32 * 1024) {
                 if Instant::now() >= next_check {
                     self.authorize().await?;
                     self.directory(sftp).await?;
+                    self.authorize().await?;
                     next_check = Instant::now() + Duration::from_secs(2);
                 }
                 sftp.write(handle.clone(), received as u64, block.to_vec())
                     .await
                     .map_err(remote)?;
-                received += block.len();
+                // SFTP v3 acknowledges WRITE with STATUS, not a byte count. A
+                // later write at an explicit offset could conceal an earlier short
+                // write by creating a hole. The final block is checked on publish.
+                let end = received + block.len();
+                if end < size
+                    && sftp.fstat(handle.clone()).await.map_err(remote)?.attrs.size
+                        != Some(end as u64)
+                {
+                    return Err(UNCONFIRMED);
+                }
+                received = end;
             }
-        }
-        if received != size {
-            return Err(INCOMPLETE);
         }
         Ok(())
     }
@@ -306,6 +312,19 @@ impl Project {
         result
     }
 }
+async fn next_part(
+    stream: &mut axum::body::BodyDataStream,
+    remaining: &mut usize,
+) -> Api<Option<axum::body::Bytes>> {
+    match stream.next().await {
+        Some(Ok(bytes)) => {
+            *remaining = remaining.checked_sub(bytes.len()).ok_or(TOO_LARGE)?;
+            Ok(Some(bytes))
+        }
+        None if *remaining == 0 => Ok(None),
+        _ => Err(INCOMPLETE),
+    }
+}
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Epoch {
@@ -367,6 +386,34 @@ pub(super) fn routes() -> Router<App> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[tokio::test]
+    async fn byte_count_includes_every_frame_before_publish() {
+        for (size, expected) in [(3, Err(TOO_LARGE)), (4, Ok(())), (5, Err(INCOMPLETE))] {
+            let body = Body::from_stream(futures_util::stream::iter([
+                Ok::<_, std::io::Error>("ab"),
+                Ok("cd"),
+            ]));
+            let mut bytes = vec![];
+            let mut stream = body.into_data_stream();
+            let mut remaining = size;
+            let result = async {
+                while let Some(chunk) = next_part(&mut stream, &mut remaining).await? {
+                    bytes.extend_from_slice(&chunk);
+                }
+                Ok(())
+            }
+            .await;
+            assert_eq!(result, expected);
+            assert_eq!(
+                bytes,
+                if size == 3 {
+                    b"ab".as_slice()
+                } else {
+                    b"abcd".as_slice()
+                }
+            );
+        }
+    }
     #[test]
     fn strict_names_and_portable_paths() {
         assert_eq!(filename("%E4%B8%AD+%25.txt").unwrap(), "中+%.txt");

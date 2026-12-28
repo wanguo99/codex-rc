@@ -431,7 +431,7 @@ async fn record(app: &App, user: &User, target: &str, id: &str) -> Api {
     }
     let members = sqlx::query(
         "SELECT m.position,m.target_id,m.thread_id,m.operation_id,m.decision,m.fingerprint,
-          o.action,o.state,o.reviewed_at FROM central_batch_members m LEFT JOIN central_operations o
+          o.action,o.state,o.reviewed_at,o.executor_id FROM central_batch_members m LEFT JOIN central_operations o
           ON m.target_id=o.target_id AND m.thread_id=o.thread_id AND m.operation_id=o.operation_id
           AND m.fingerprint=o.fingerprint AND o.action=? AND o.user_id=? AND o.workspace_id=?
           AND o.account_scope=? AND o.origin_epoch=?

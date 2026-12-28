@@ -3,6 +3,7 @@
 use super::*;
 use crate::sessions::Book;
 use std::collections::HashMap;
+mod replay;
 
 const MAX_DEPTH: usize = 100;
 pub(crate) type Paths = HashMap<String, Vec<String>>;
@@ -20,7 +21,7 @@ fn parent(row: &Value) -> Option<&str> {
     .then_some(parent)
 }
 
-fn waiting(row: &Value) -> bool {
+pub(crate) fn waiting(row: &Value) -> bool {
     row["status"]["type"] == "active"
         && row["status"]["activeFlags"]
             .as_array()
@@ -30,11 +31,15 @@ fn waiting(row: &Value) -> bool {
 #[derive(Default)]
 pub(super) struct Spawns {
     parents: HashMap<String, Option<String>>,
+    waiting: HashSet<String>,
 }
 
 impl Spawns {
     pub(super) fn observe(&mut self, id: &str, row: &Value) {
         let source = parent(row).map(str::to_owned);
+        if source.is_some() && waiting(row) {
+            self.waiting.insert(id.to_owned());
+        }
         self.parents
             .entry(id.to_owned())
             .and_modify(|prior| {

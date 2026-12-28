@@ -241,7 +241,7 @@ fn simple(c: char) -> char {
     if upper.next().is_some() { lower } else { head }
 }
 
-fn fold(s: &str) -> String {
+pub(crate) fn fold(s: &str) -> String {
     let mut out = String::new();
     for c in s.chars().flat_map(char::to_lowercase) {
         // Extra keywords use full case folding. Dotless i stays distinct

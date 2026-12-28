@@ -22,12 +22,15 @@ impl Book {
                 continue;
             }
             let Some(id) = path.last() else { continue };
+            self.replay_after.remove(source);
+            self.wait_ended.remove(source);
             if let Some(t) = self
                 .threads
                 .get_mut(id)
                 .or_else(|| self.held.get_mut(id).map(|(_, t)| t))
             {
                 t.contexts.retain(|(s, _, _, _)| s != source);
+                t.waiting_children.remove(source);
                 t.pending.retain(|_, r| &r.approval_path != path);
                 t.version += 1;
             }
@@ -37,13 +40,62 @@ impl Book {
         true
     }
 
-    pub(super) fn forget_children(&mut self, id: &str) -> bool {
+    pub(crate) fn forget_children(&mut self, id: &str) -> bool {
         if !self.paths.values().any(|p| p.iter().any(|k| k == id)) {
             return false;
         }
         let mut retained = self.paths.clone();
         retained.retain(|_, p| !p.iter().any(|k| k == id));
         self.replace_paths(retained)
+    }
+
+    pub(crate) fn missing_child(&self, path: &[String]) -> bool {
+        self.current_path(path)
+            && self.threads[path.last().unwrap()]
+                .pending
+                .values()
+                .all(|r| r.approval_path != path)
+    }
+
+    pub(crate) fn child_hint(&mut self, source: &str, waiting: bool) -> bool {
+        if !waiting {
+            self.replay_after.remove(source);
+        }
+        let Some(t) = self
+            .paths
+            .get(source)
+            .and_then(|p| p.last())
+            .and_then(|root| self.threads.get_mut(root))
+        else {
+            return false;
+        };
+        let changed = if waiting {
+            t.waiting_children.insert(source.into())
+        } else {
+            t.waiting_children.remove(source)
+        };
+        if changed {
+            t.version += 1;
+            self.changed();
+        }
+        changed
+    }
+
+    pub(crate) fn needs_child_scan(&self, frame: &Value) -> bool {
+        let p = &frame["params"];
+        let Ok(id) = thread_id(&p["threadId"]) else {
+            return false;
+        };
+        if self.threads.contains_key(id) {
+            return false;
+        }
+        let method = frame["method"].as_str().unwrap_or_default();
+        if frame.get("id").is_some() {
+            return crate::interaction::child_approval(method) && !self.paths.contains_key(id);
+        }
+        method == "thread/status/changed"
+            && crate::catalog::children::waiting(p)
+            && self.paths.get(id).is_none_or(|p| self.missing_child(p))
     }
 
     pub(super) fn child_event(&mut self, source: &str, frame: &Value) -> bool {
@@ -61,14 +113,30 @@ impl Book {
             if !crate::interaction::child_approval(method) || !t.record_request(frame, path) {
                 return false;
             }
+            t.waiting_children.remove(source);
+            self.replay_after.remove(source);
+        } else if method == "thread/status/changed" {
+            if crate::catalog::children::waiting(params) {
+                return false;
+            }
+            // A status event cannot resolve a request, but does invalidate
+            // a proof of the wait obtained before this event.
+            self.wait_ended.insert(source.into(), self.last_seq);
+            return self.child_hint(source, false);
         } else if method == "serverRequest/resolved" {
+            self.replay_after.remove(source);
+            let had_hint = t.waiting_children.remove(source);
             let Some(key) = t
                 .pending
                 .iter()
                 .find(|(_, r)| &r.approval_path == path && r.raw_id == params["requestId"])
                 .map(|(k, _)| k.clone())
             else {
-                return false;
+                if had_hint {
+                    t.version += 1;
+                    self.changed();
+                }
+                return had_hint;
             };
             if let Some(entry) = t.pending.remove(&key)
                 && let Some(op) = entry.operation

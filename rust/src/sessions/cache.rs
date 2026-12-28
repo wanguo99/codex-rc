@@ -52,9 +52,9 @@ impl Default for Cache {
 type Pending = BTreeMap<String, Request>;
 
 fn protected(pending: &Pending, turn: &str, item: &Value) -> bool {
-    pending
-        .values()
-        .any(|p| p.params["turnId"] == turn && p.params["itemId"] == item["id"])
+    pending.values().any(|p| {
+        p.approval_path.is_empty() && p.params["turnId"] == turn && p.params["itemId"] == item["id"]
+    })
 }
 
 // The last element is always protected. A removed item therefore owns a comma.
@@ -185,7 +185,11 @@ impl Cache {
         let mut i = 0;
         while over(self) && i + 1 < self.order.len() {
             let id = self.order[i].as_str();
-            if active.contains(&Some(id)) || pending.values().any(|p| p.params["turnId"] == id) {
+            if active.contains(&Some(id))
+                || pending
+                    .values()
+                    .any(|p| p.approval_path.is_empty() && p.params["turnId"] == id)
+            {
                 i += 1;
             } else {
                 self.remove(i);

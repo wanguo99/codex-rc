@@ -289,6 +289,40 @@ fn per_turn_and_total_item_limits_are_independent_of_the_byte_limit() {
 }
 
 #[test]
+fn child_evidence_and_answered_questions_outlive_unrelated_root_turns() {
+    let mut t = thread();
+    let prompt = json!({"id":"q","type":"agentMessage","text":"ask","delivery":"async","questions":[{"title":"test"}]});
+    t.seed(&json!({"id":"shared","status":"completed","items":[prompt]}))
+        .unwrap();
+    let card = t.questions.cards().next().unwrap().clone();
+    let id = card.question["id"].as_str().unwrap();
+    let text = card.reply(&json!({id:["done"]})).unwrap();
+    t.seed(&json!({"id":"reply","status":"completed","items":[{"type":"userMessage","id":"u","content":[{"type":"text","text":text}]}]})).unwrap();
+    let mut child = Request::parse(
+        &json!({"id":1,"method":"item/commandExecution/requestApproval","params":{
+        "threadId":"child","turnId":"shared","itemId":"q","command":"pwd"}}),
+    )
+    .unwrap();
+    child.approval_path = vec!["child".into(), "thread".into()];
+    let key = child.key.clone();
+    t.pending.insert(key.clone(), child);
+    t.remember_source(
+        "child",
+        "shared",
+        &json!({"type":"commandExecution","command":"pwd","cwd":"/distinct","id":"q"}),
+    );
+    t.seed(&json!({"id":"latest","status":"completed","items":[]}))
+        .unwrap();
+    t.turns.prune("latest", [None, None], &t.pending, 1);
+    assert_eq!(t.turns.order, ["latest"]);
+    assert_eq!(t.context(&t.pending[&key])["cwd"], "/distinct");
+    t.seed(&json!({"id":"replay","status":"completed","items":[prompt]}))
+        .unwrap();
+    assert!(t.questions.is_empty());
+    exact(&t);
+}
+
+#[test]
 fn byte_pressure_preserves_active_waiting_latest_and_their_final_items() {
     let mut t = thread();
     t.seed(&json!({"id":"waiting","status":"completed","items":[

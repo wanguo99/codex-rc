@@ -8,6 +8,16 @@ fn revision() -> String {
     Uuid::new_v4().simple().to_string()
 }
 
+fn valid_settings(model: &Value, effort: &Value) -> bool {
+    model
+        .as_str()
+        .is_some_and(|s| !s.is_empty() && s.trim() == s && s.chars().count() <= 256)
+        && (effort.is_null()
+            || effort
+                .as_str()
+                .is_some_and(|s| !s.is_empty() && s.chars().count() <= 128))
+}
+
 fn verified(raw: &Value, mode: &str, model: &Value, effort: &Value) -> bool {
     let params = &raw["settings"];
     // SHA-256 of the two built-in Codex rust-v0.180.0 templates, as in collaboration.py.
@@ -25,13 +35,7 @@ fn verified(raw: &Value, mode: &str, model: &Value, effort: &Value) -> bool {
                 )
             })
         })
-        && model
-            .as_str()
-            .is_some_and(|s| !s.is_empty() && s.trim() == s && s.chars().count() <= 256)
-        && (effort.is_null()
-            || effort
-                .as_str()
-                .is_some_and(|s| !s.is_empty() && s.chars().count() <= 128))
+        && valid_settings(model, effort)
         && params["model"] == *model
         && params["reasoning_effort"] == *effort
         && (params["developer_instructions"].is_null()
@@ -41,6 +45,18 @@ fn verified(raw: &Value, mode: &str, model: &Value, effort: &Value) -> bool {
 }
 
 impl Thread {
+    pub(crate) fn created_settings(&mut self, result: &Value) {
+        self.observe_settings(result, true);
+        // Only a verified new thread can carry a first-selection revision
+        // when the daemon omitted the mode entirely.
+        if result.get("collaborationMode").is_none()
+            && result.get("reasoningEffort").is_some()
+            && valid_settings(&result["model"], &result["reasoningEffort"])
+        {
+            self.mode_revision = Some(revision());
+        }
+    }
+
     pub(crate) fn live_collaboration(&self) -> Value {
         if !self.attached {
             return json!({"mode":null,"revision":null});
@@ -82,6 +98,7 @@ impl Thread {
         for (from, to) in [
             ("model", "model"),
             ("modelProvider", "modelProvider"),
+            ("serviceTier", "serviceTier"),
             (effort, "reasoningEffort"),
         ] {
             if let Some(value) = settings.get(from)
@@ -89,6 +106,10 @@ impl Thread {
             {
                 self.observed_settings.insert(to.into(), value.clone());
             }
+        }
+        if let Some(profile) = settings.get("activePermissionProfile") {
+            self.observed_settings
+                .insert("permissionProfile".into(), json!(profile["id"].as_str()));
         }
         if self
             .observed_settings

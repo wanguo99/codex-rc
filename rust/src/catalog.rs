@@ -18,6 +18,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::{BTreeSet, HashSet};
 mod aggregate;
+mod approvals;
 pub(crate) mod children;
 mod control;
 mod detail;
@@ -419,10 +420,10 @@ async fn pending(State(app): State<App>, user: User, Path(target): Path<String>)
         for (id,(_,t)) in &book.held {
             // Keep only a time-limited indication of a possible outstanding
             // request. Its old keys, content and title are no longer visible.
-            if l.thread_scope.allows(id) && (!t.pending.is_empty() || t.uncertain ||
+            if l.thread_scope.allows(id) && (t.has_attention() || t.uncertain ||
                 t.meta["status"]["activeFlags"].as_array().is_some_and(|v| !v.is_empty())) {
                 rows.push(json!({"threadId":id,"title":"会话待核验","attached":false,
-                    "pendingCount":t.pending.len(),"pendingKeys":[],"pendingUncertain":true,
+                    "pendingCount":t.pending.len()+t.questions.cards().count(),"pendingKeys":[],"pendingUncertain":true,
                     "blockingAttention":true}));
             }
         }
@@ -457,13 +458,17 @@ async fn interactions(
         let unattached=if l.book()?.attached_root(&id).is_none(){
             Some(Thread::new(&read(&l,&id).await?))
         }else{None};
+        if unattached.is_none() {
+            approvals::recover(&app,&user,&l,&id).await?;
+        }
         l.identity().await?;
         let book=l.book()?;
         if book.removed_after(&id,before){return Err(STALE);}
         let t=book.attached_root(&id).or(unattached.as_ref()).ok_or(MISSING)?;
         let mut pending=t.pending.values().collect::<Vec<_>>();
         pending.sort_by_key(|r|r.position);
-        let requests=pending.into_iter().map(|r|r.for_device(&app,&user,&l,t)).collect::<Vec<_>>();
+        let requests=pending.into_iter().map(|r|r.for_device(&app,&user,&l,t))
+            .chain(t.questions.cards().map(|c| c.view(&app,&user,&l,t))).collect::<Vec<_>>();
         let s = t.summary();
         Ok(Json(
             json!({"targetId":target,"epoch":l.epoch,"threadId":id,"attached":t.attached,

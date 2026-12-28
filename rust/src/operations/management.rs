@@ -75,22 +75,39 @@ impl Form {
         Ok(())
     }
 }
-// Only store the bounded reason and count, never thread names or native errors.
+// Only a durable rejection from this exact executor may display a cached reason.
+struct CachedBlock {
+    target: String,
+    operation: String,
+    executor: String,
+    block: Block,
+}
 #[derive(Default)]
-pub(super) struct Blocks(Mutex<VecDeque<(String, String, Block)>>);
+pub(super) struct Blocks(Mutex<VecDeque<CachedBlock>>);
 impl Blocks {
     fn remember(&self, d: &Dispatch, block: Block) {
+        self.insert(CachedBlock {
+            target: d.l.target.id.clone(),
+            operation: d.op.clone(),
+            executor: d.executor.clone(),
+            block,
+        });
+    }
+    fn insert(&self, entry: CachedBlock) {
         if let Ok(mut rows) = self.0.lock() {
             if rows.len() >= 1000 {
                 rows.pop_front();
             }
-            rows.push_back((d.l.target.id.clone(), d.op.clone(), block));
+            rows.push_back(entry);
         }
     }
     pub(super) fn view(&self, row: &SqliteRow) -> Value {
         if row.get::<&str, _>("action") != "delete" || row.get::<&str, _>("state") != "rejected" {
             return Value::Null;
         }
+        let Some(executor) = row.get::<Option<&str>, _>("executor_id") else {
+            return Value::Null;
+        };
         let target: &str = row.get("target_id");
         let op: &str = row.get("operation_id");
         self.0
@@ -99,11 +116,50 @@ impl Blocks {
             .and_then(|rows| {
                 rows.iter()
                     .rev()
-                    .find(|(t, id, _)| t == target && id == op)
-                    .map(|(_, _, block)| json!(block))
+                    .find(|r| r.target == target && r.operation == op && r.executor == executor)
+                    .map(|r| json!(r.block))
             })
             .unwrap_or(Value::Null)
     }
+}
+#[cfg(test)]
+#[tokio::test]
+async fn only_latest_thousand_matching_rejections_have_details() {
+    use sqlx::Connection;
+    let mut db = SqliteConnection::connect("sqlite::memory:").await.unwrap();
+    let sql =
+        "SELECT 't' target_id,'0' operation_id,? executor_id,'delete' action,'rejected' state";
+    let first = sqlx::query(sql)
+        .bind("original")
+        .fetch_one(&mut db)
+        .await
+        .unwrap();
+    let other = sqlx::query(sql)
+        .bind("replacement")
+        .fetch_one(&mut db)
+        .await
+        .unwrap();
+    let cache = Blocks::default();
+    let insert = |i: usize| {
+        cache.insert(CachedBlock {
+            target: "t".into(),
+            operation: i.to_string(),
+            executor: "original".into(),
+            block: Block::active(2),
+        })
+    };
+    for i in 0..1000 {
+        insert(i);
+    }
+    assert_eq!(
+        cache.view(&first),
+        json!({"reason":"active_references","activeReferenceCount":2})
+    );
+    assert!(cache.view(&other).is_null());
+    assert!(Blocks::default().view(&first).is_null());
+    insert(1000);
+    assert!(cache.view(&first).is_null());
+    assert_eq!(first.get::<&str, _>("state"), "rejected");
 }
 pub(super) async fn resume(d: &Arc<Dispatch>) -> Api<Outcome> {
     let (l, thread) = (&d.l, &d.thread);

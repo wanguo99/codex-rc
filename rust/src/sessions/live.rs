@@ -107,11 +107,17 @@ impl Thread {
         true
     }
 
-    pub(super) fn absorb(&mut self, id: &str, native: &Value, status: &str) {
+    pub(super) fn absorb(&mut self, id: &str, native: &Value, status: &str, discover: bool) {
         self.preview.observe_turn(id, native);
+        let reorder =
+            self.cached_turn(id).is_none() || self.turns.back().is_some_and(|t| t["id"] == id);
         let items = native["items"].as_array().map_or(&[][..], Vec::as_slice);
         for raw in items {
             self.observe_item(id, raw);
+            if let Some(thread) = self.meta["id"].as_str() {
+                self.questions
+                    .observe_ordered(thread, raw, discover, reorder);
+            }
         }
         self.turns.edit(id, |turn| {
             let status = if status.len() <= 128 {
@@ -172,8 +178,13 @@ impl Thread {
             return false;
         }
         self.observe_item(turn, raw);
+        if let Some(thread) = self.meta["id"].as_str() {
+            self.questions.observe(thread, raw, complete);
+        }
         let Some(mut row) = cached(raw) else {
-            return raw["type"] == "fileChange";
+            return raw["type"] == "fileChange"
+                || raw["type"] == "userMessage"
+                || (complete && raw["delivery"] == "async");
         };
         if matches!(raw["type"].as_str(), Some("agentMessage" | "plan")) {
             row["status"] = json!(if complete { "completed" } else { "inProgress" });

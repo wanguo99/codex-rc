@@ -18,6 +18,8 @@ GRANDCHILD = str(uuid4())
 
 
 class Family(ConfirmHost):
+    fault = None
+
     def __init__(self, root):
         super().__init__(root)
         self.parents = {CHILD: ACTIVE, GRANDCHILD: CHILD}
@@ -45,6 +47,26 @@ class Family(ConfirmHost):
             check(params["ancestorThreadId"] == ACTIVE and params["currentAccountOnly"], "root scope")
             check(params["sourceKinds"] == ["subAgentThreadSpawn"], "wrong source")
             check(set(params["includedThreadIds"]) == set(self.parents), "partial path")
+            if self.fault:
+                case, self.fault = self.fault, None
+                page = await super().rpc(ws, method, params)
+                leaf = next(x for x in page["data"] if x["id"] == GRANDCHILD)
+                if case == "parent":
+                    leaf["parentThreadId"] = ACTIVE
+                    leaf["source"]["subAgent"]["thread_spawn"]["parent_thread_id"] = ACTIVE
+                elif case == "ended":
+                    leaf["status"]["activeFlags"] = []
+                elif case == "missing":
+                    page["data"] = [leaf]
+                elif case == "late-ended":
+                    await self.emit(
+                        "thread/status/changed",
+                        threadId=GRANDCHILD,
+                        status=dict(type="active", activeFlags=[]),
+                    )
+                elif case == "resolved":
+                    await self.resolved(401, GRANDCHILD)
+                return page
         return await super().rpc(ws, method, params)
 
 
@@ -55,7 +77,7 @@ def command(thread, number=42):
     return frame
 
 
-async def exercise(t):
+async def exercise(t, rust):
     h = t.host
     await t.attach()
     success(await t.client.post(t.base + "/scan"))
@@ -73,6 +95,23 @@ async def exercise(t):
         await eventually(ready)
         return await cards()
 
+    await h.inject(command(GRANDCHILD, 401))
+    (pending,) = await count(1)
+    h.waiting.add(GRANDCHILD)
+    route = t.interactions + "/" + pending["key"] + "/responses"
+    cases = ["parent", "ended", "missing", "resolved"]
+    if rust:
+        cases.insert(-1, "late-ended")
+    for case in cases:
+        h.fault = case
+        body = t.body(choice="decline", contextVersion=pending["contextVersion"])
+        receipt = success(await t.client.post(route, json=body))
+        check(
+            h.fault is None and receipt["state"] == "rejected" and not h.responses, ("stale child sent", case)
+        )
+        check(success(await t.client.get(t.record(body))) == receipt, "stale child receipt")
+    h.waiting.clear()
+    await count(0)
     prompt = question()
     prompt["params"]["threadId"] = CHILD
     await h.inject(prompt)
@@ -112,6 +151,9 @@ async def exercise(t):
         await h.inject(event)
     rows = await count(2)
     check({r["diff"].splitlines()[-1] for r in rows} == {"child-change", "grand-change"}, "mixed evidence")
+    await h.emit("thread/closed", threadId=GRANDCHILD)
+    (remaining,) = await count(1)
+    check(remaining["diff"].endswith("child-change"), "lost other source")
     h.parents[CHILD] = GRANDCHILD
     success(await t.client.post(t.base + "/scan"))
     await count(0)
@@ -128,7 +170,7 @@ async def run(root, binary, dist):
             async with login(url, cert.parent, initial) as actor:
                 await rotate(actor, initial, secrets.token_urlsafe(24))
                 link = success(await actor.post(ENROLL, json=host.enrollment(False)))
-                await exercise(Channel(actor, host, None, link))
+                await exercise(Channel(actor, host, None, link), binary is not None)
     print("PASS", "Rust" if binary else "Python", "verified child paths, isolated evidence and replies")
 
 

@@ -34,7 +34,7 @@ class ProjectHost(IntentHost):
         return result
 
 
-async def exercise(actor, host, db, rust):
+async def exercise(actor, host, db, rust, peer):
     link = success(await actor.post(ENROLL, json=host.enrollment(False)))
     base = f"targets/{link['targetId']}/threads/{SAVED}"
     epoch = link["connectionEpoch"]
@@ -49,8 +49,8 @@ async def exercise(actor, host, db, rust):
     assert len(data) == CAP
     count = db_snapshot(db)["operations"]
 
-    async def upload(content, **extra):
-        return await actor.post(
+    async def upload(content, client=actor, **extra):
+        return await client.post(
             base + "/project-files",
             params=dict(connectionEpoch=epoch),
             headers={"Content-Type": "application/octet-stream", "X-RC-File-Name": quote(NAME)} | extra,
@@ -82,6 +82,48 @@ async def exercise(actor, host, db, rust):
         original.rename(directory)
     check(not list(outside.iterdir()) and set(directory.iterdir()) == before, "stale upload escaped")
     original_open = asyncssh.SFTPServer.open
+    original_write = asyncssh.SFTPServer.write
+
+    def full(server, file, offset, chunk):
+        raise asyncssh.SFTPFailure("synthetic disk full")
+
+    with patch.object(asyncssh.SFTPServer, "write", full):
+        response = await upload(data)
+        check(
+            response.status_code == 503 and set(directory.iterdir()) == before,
+            ("disk full", response.status_code),
+        )
+
+    async def interrupted(short):
+        seen = asyncio.Event()
+        offsets = []
+
+        def write(server, file, offset, chunk):
+            offsets.append(offset)
+            seen.set()
+            return original_write(server, file, offset, chunk[:-1] if short and not offset else chunk)
+
+        async def split():
+            yield data[:128]
+            await asyncio.wait_for(seen.wait(), 5)
+            if not short:
+                success(await peer.post("auth/logout"))
+                await asyncio.sleep(2.1)
+            yield data[128:]
+
+        with patch.object(asyncssh.SFTPServer, "write", write):
+            response = await upload(split(), actor if short else peer, **{"Content-Length": str(len(data))})
+        check(
+            response.status_code == (503 if short or not rust else 403)
+            and response.json()["code"] == ("HTTP_503" if short or not rust else "HTTP_403")
+            and offsets == [0]
+            and set(directory.iterdir()) == before,
+            ("short write" if short else "revocation", response.status_code, offsets),
+        )
+
+    if rust:
+        await interrupted(True)
+    await interrupted(False)
     reached = asyncio.Event()
     release = asyncio.Event()
     collision = []
@@ -161,8 +203,10 @@ async def run(root, binary, dist):
             service = start_python(root, port, dist, message_limits=dict(project_file_bytes=CAP))
         with service as (initial, cert, path):
             async with login(url, cert.parent, initial) as actor:
-                await rotate(actor, initial, secrets.token_urlsafe(24))
-                await exercise(actor, host, path, binary is not None)
+                secret = secrets.token_urlsafe(24)
+                await rotate(actor, initial, secret)
+                async with login(url, cert.parent, secret) as peer:
+                    await exercise(actor, host, path, binary is not None, peer)
 
 
 if __name__ == "__main__":

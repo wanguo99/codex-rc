@@ -14,7 +14,7 @@ pub enum ScanSource {
 }
 
 impl ScanSource {
-    fn check(self, app: &App, l: &Live) -> Api<()> {
+    pub(super) fn check(self, app: &App, l: &Live) -> Api<()> {
         if !l.usable()
             || app.draining.is_cancelled()
             || (self == Self::Workbench
@@ -28,7 +28,7 @@ impl ScanSource {
         Ok(())
     }
 
-    async fn verify(self, app: &App, user: &User, l: &Live) -> Api<()> {
+    pub(super) async fn verify(self, app: &App, user: &User, l: &Live) -> Api<()> {
         l.recheck(app, user).await?;
         self.check(app, l)
     }
@@ -235,11 +235,16 @@ async fn refresh(app: &App, user: &User, l: &Arc<Live>, source: ScanSource) -> A
         }
     }
     source.verify(app, user, l).await?;
-    let mut book = l.book()?;
-    let paths = snapshot.spawns.paths(&book, &roots, removals);
-    if book.replace_paths(paths) {
-        l.wake();
+    {
+        let mut book = l.book()?;
+        let paths = snapshot.spawns.paths(&book, &roots, removals);
+        if book.replace_paths(paths) {
+            l.wake();
+        }
     }
+    snapshot.spawns.replay(app, user, l, source).await?;
+    source.verify(app, user, l).await?;
+    let mut book = l.book()?;
     let partial = (unreadable > 0).then_some(if malformed {
         "invalid_response"
     } else {

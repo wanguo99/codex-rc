@@ -151,6 +151,9 @@ impl Live {
     pub fn wake(&self) {
         wake(&self.changes)
     }
+    pub(crate) fn request_scan(&self) {
+        self.rescan.notify_one();
+    }
     pub async fn identity(&self) -> Api<()> {
         self.verify_identity(rpc::Purpose::Operation, true).await
     }
@@ -600,7 +603,8 @@ async fn establish(
                 if matches!(
                     frame["method"].as_str(),
                     Some("thread/started" | "thread/unarchived")
-                ) {
+                ) || book.needs_child_scan(&frame)
+                {
                     // The event alone never authorizes attachment. Trigger the same
                     // loaded + current account intersection as periodic discovery.
                     trigger.notify_one();

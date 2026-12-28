@@ -32,7 +32,7 @@ pub(crate) fn safe_name(s: &str, win: bool) -> bool {
     if s.trim().is_empty()
         || s.len() > 255
         || matches!(
-            s.to_ascii_lowercase().as_str(),
+            crate::catalog::search::fold(s).as_str(),
             "." | ".." | ".git" | ".ssh" | ".codex" | ".codex-rc"
         )
         || s.chars().any(|c| {
@@ -48,8 +48,9 @@ pub(crate) fn safe_name(s: &str, win: bool) -> bool {
             .split('.')
             .next()
             .unwrap_or("")
-            .trim_end()
-            .to_ascii_uppercase();
+            .trim_end_matches(' ')
+            .replace('İ', "I")
+            .to_uppercase();
         let numbered = base
             .strip_prefix("COM")
             .or_else(|| base.strip_prefix("LPT"))
@@ -400,7 +401,10 @@ async fn tree(
         verify(&sftp, &path, win).await?;
     }
     if let Some(name) = create {
-        if !selectable(&path, win) || !safe_name(name, win) {
+        if !selectable(&path, win) {
+            return Err(STALE);
+        }
+        if !safe_name(name, win) {
             return Err(BAD);
         }
         probe(&sftp, &path).await?;
@@ -408,9 +412,9 @@ async fn tree(
         path = normalize(&format!("{path}/{name}"), win)?;
         let mut attrs = FileAttributes::empty();
         attrs.permissions = Some(0o700);
-        l.check(app, user).await?;
+        l.recheck(app, user).await?;
         sftp.mkdir(path.as_str(), attrs).await.map_err(|_| STALE)?;
-        l.check(app, user).await?;
+        l.recheck(app, user).await?;
         verify(&sftp, &path, win).await?;
     }
     let names = children(&sftp, &path, win).await?;
@@ -544,6 +548,13 @@ mod tests {
     use super::*;
     #[test]
     fn directory_names_limit_encoded_bytes_and_reject_unicode_other() {
+        for bad in [".ßh", ".ſſh", ".gIt"] {
+            assert!(!safe_name(bad, false));
+        }
+        for bad in ["conİn$.txt", "CONın$ .txt"] {
+            assert!(!safe_name(bad, true));
+        }
+        assert!(safe_name("CON .txt", true));
         assert!(safe_name(&"界".repeat(85), false));
         assert!(!safe_name(&"界".repeat(86), false));
         for c in ['\u{feff}', '\u{ad}', '\u{e000}', '\u{e0001}', '\u{0007}'] {

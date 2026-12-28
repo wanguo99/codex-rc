@@ -3,12 +3,13 @@
 use crate::web::{Api, INTERNAL, STALE};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use image::{
-    DynamicImage, ImageDecoder, Limits,
+    DynamicImage, ImageDecoder, ImageError, Limits,
     codecs::{
         jpeg::{JpegDecoder, JpegEncoder},
         png::PngDecoder,
         webp::WebPDecoder,
     },
+    metadata::Orientation,
 };
 use std::io::Cursor;
 use tokio::sync::Semaphore;
@@ -25,7 +26,12 @@ fn decode(mut decoder: impl ImageDecoder) -> Option<DynamicImage> {
     let mut limits = Limits::default();
     limits.max_alloc = Some(64 * 1024 * 1024);
     decoder.set_limits(limits).ok()?;
-    let orientation = decoder.orientation().ok()?;
+    let orientation = decoder
+        .exif_metadata()
+        .ok()?
+        .as_deref()
+        .and_then(|raw| Orientation::from_exif_chunk(raw.strip_prefix(b"Exif\0\0").unwrap_or(raw)))
+        .unwrap_or(Orientation::NoTransforms);
     let mut image = DynamicImage::from_decoder(decoder).ok()?;
     image.apply_orientation(orientation);
     Some(image)
@@ -63,17 +69,32 @@ fn convert(url: &str, preview: bool) -> Option<String> {
     if preview && (rgb.width() > 1024 || rgb.height() > 1024) {
         rgb = rgb.thumbnail(1024, 1024);
     }
+    encode(rgb.as_rgb8()?, preview)
+}
+
+fn encode(rgb: &image::RgbImage, preview: bool) -> Option<String> {
     let mut out = Vec::new();
     for quality in [if preview { 82 } else { 90 }, 78, 65, 50] {
-        out.clear();
-        JpegEncoder::new_with_quality(&mut out, quality)
-            .encode_image(&rgb)
-            .ok()?;
-        if out.len() <= if preview { 200_000 } else { MAX_BYTES } {
-            break;
+        let limit = if preview && quality != 50 {
+            200_000
+        } else {
+            MAX_BYTES
+        };
+        out.resize(limit, 0);
+        let mut dest = out.as_mut_slice();
+        match JpegEncoder::new_with_quality(&mut dest, quality).encode_image(rgb) {
+            Ok(()) => {
+                let size = limit - dest.len();
+                return Some(format!(
+                    "data:image/jpeg;base64,{}",
+                    STANDARD.encode(&out[..size])
+                ));
+            }
+            Err(ImageError::IoError(e)) if e.kind() == std::io::ErrorKind::WriteZero => continue,
+            Err(_) => return None,
         }
     }
-    (out.len() <= MAX_BYTES).then(|| format!("data:image/jpeg;base64,{}", STANDARD.encode(out)))
+    None
 }
 
 pub(crate) async fn images(values: Vec<Option<String>>, preview: bool) -> Api<Vec<Option<String>>> {
