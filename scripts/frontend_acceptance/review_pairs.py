@@ -13,7 +13,7 @@ from pair_evidence import (
     ARCHIVE,
     ASSETS,
     ENGINES,
-    PAIR_ARCHIVES,
+    PAIRED_STAGES,
     SERVICES,
     Scenario,
     assertion_key,
@@ -49,10 +49,10 @@ def verify_assertion(check, files):
     assertion_key(check)
 
 
-def check_snapshot(snapshot):
+def check_snapshot(snapshot, stage):
     require(
         snapshot["record"] == "snapshot"
-        and snapshot["stage"] == "FE10.2"
+        and snapshot["stage"] == stage
         and snapshot["inventoryCommit"] == INVENTORY
         and "frontend/package.json" in git_tree(snapshot["commit"]),
         "Wrong paired build",
@@ -141,18 +141,19 @@ def verify_prerequisite(archives, direct, item):
     )
 
 
-def verify_pairs(archives, progress):
-    """Require a single update per W, with all matching builds and no inherited service results."""
-    require(archives.keys() == set(PAIR_ARCHIVES), "Missing paired build")
+def verify_pairs(archives, progress, stage="FE10.2", *, focus=None):
+    """Check one stage without inheriting any observations from another build or phase."""
+    paths = PAIRED_STAGES[stage]
+    require(archives.keys() == set(paths), "Missing paired build")
     snapshots = {}
     refs = defaultdict(lambda: defaultdict(dict))
     builds = set()
     assets = set()
-    for archive in PAIR_ARCHIVES:
+    for archive in paths:
         snapshot, *rows = archives[archive]
-        check_snapshot(snapshot)
+        check_snapshot(snapshot, stage)
         require(
-            rows and snapshot["engines"] == archives[ARCHIVE][0]["engines"],
+            rows and snapshot["engines"] == archives[paths[0]][0]["engines"],
             f"Empty archive or mismatched browser versions in {archive.name}",
         )
         builds.add(snapshot["commit"])
@@ -164,13 +165,20 @@ def verify_pairs(archives, progress):
                 refs[key][service].update(anchors)
 
     require(
-        len(builds) == len(assets) == len(PAIR_ARCHIVES),
+        len(builds) == len(assets) == len(paths),
         "Duplicate product build or asset manifest",
     )
     updates = {}
     for key, item in progress.items():
         for index, entry in enumerate(item["updates"]):
-            if entry["evidence"]["stage"] == "FE10.2":
+            evidence = entry["evidence"]
+            if evidence["stage"] == stage:
+                if focus and key in focus and key not in refs:
+                    require(
+                        "observed" not in evidence and "rustPrerequisite" not in evidence,
+                        f"Browser-only case cannot supply a service observation for {key}",
+                    )
+                    continue
                 require(key not in updates and index > 0, f"Duplicate or unowned pair {key}")
                 updates[key] = (entry, item["updates"][index - 1])
     require(refs.keys() == updates.keys(), "Missing or unobserved paired W")
@@ -181,7 +189,7 @@ def verify_pairs(archives, progress):
             verify_prerequisite(archives, refs[key], evidence["rustPrerequisite"])
         expected = [
             anchor
-            for archive in PAIR_ARCHIVES
+            for archive in paths
             for service in SERVICES
             for anchor in refs[key].get(service, {})
             if anchor.startswith(archive.name + ":")

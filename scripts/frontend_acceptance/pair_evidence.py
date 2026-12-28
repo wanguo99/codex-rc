@@ -14,9 +14,16 @@ ARCHIVE = PROGRESS.with_name("frontend-fe10-2.jsonl")
 RECEIPTS = PROGRESS.with_name("frontend-fe10-2-receipts.jsonl")
 DRAFTS = PROGRESS.with_name("frontend-fe10-2-drafts.jsonl")
 DEADLINES = PROGRESS.with_name("frontend-fe10-2-deadlines.jsonl")
+LAYOUT = PROGRESS.with_name("frontend-fe10-3.jsonl")
+PANELS = PROGRESS.with_name("frontend-fe10-3-panels.jsonl")
+SHORT = PROGRESS.with_name("frontend-fe10-3-short.jsonl")
 # Most recent observations first. Keep an earlier result when later
 # targeted runs did not repeat every branch for the same W.
 PAIR_ARCHIVES = (DEADLINES, DRAFTS, RECEIPTS, ARCHIVE)
+PAIRED_STAGES = {
+    "FE10.2": PAIR_ARCHIVES,
+    "FE10.3": (SHORT, PANELS, LAYOUT),
+}
 ENGINES = ("chromium", "firefox", "webkit")
 SERVICES = ("python", "rust")
 ASSETS = ("manifestSha256", "publicFiles", "compressedSha256", "compressedFiles")
@@ -260,6 +267,17 @@ def w_ids(scenario, engine, reports):
         require(
             checks.count("W22-149") == 1 and checks.count("W22-149.attempt") == int(strict),
             "Wrong H079 deadline assertion",
+        )
+    if scenario.entry == "find_quota_pair":
+        key = "W12-278" if "--narrow" in scenario.args else "W12-001"
+        expected = (
+            [f"{key}.late-quota", "FE10.quota.layout"]
+            if scenario.backend == "python"
+            else [f"{key}.quota-blocked"]
+        )
+        require(
+            len(reports) == 1 and [c["id"] for c in reports[0]["checks"]] == [*expected, "FE3.account.scope"],
+            "Missing local search, layout or quota gate assertion",
         )
     if scenario.entry == "receipt_parallel_pair":
         require(

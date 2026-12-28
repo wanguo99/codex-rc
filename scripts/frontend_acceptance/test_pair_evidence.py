@@ -26,6 +26,31 @@ def observation(item="W18-712", input_mode="touch"):
 
 
 class PairTests(unittest.TestCase):
+    def test_search_focus_cannot_stand_in_for_layout_or_a_rust_gate(self):
+        python = Scenario("find_quota_pair", "python", ("--narrow",))
+        rust = Scenario("find_quota_pair", "rust", ("--narrow",))
+        real = ["W12-278.late-quota", "FE10.quota.layout", "FE3.account.scope"]
+        stub = ["W12-278.quota-blocked", "FE3.account.scope"]
+
+        def observed(case, keys):
+            return w_ids(case, "webkit", [{"checks": [{"id": key} for key in keys]}])
+
+        self.assertEqual(observed(python, real), {"W12-278"})
+        self.assertEqual(observed(rust, stub), {"W12-278"})
+        desktop = Scenario("find_quota_pair", "python")
+        for case, keys in (
+            (python, [real[0], real[-1]]),
+            (desktop, real),
+            (python, stub),
+            (rust, real),
+        ):
+            with self.assertRaisesRegex(ValueError, "quota gate"):
+                observed(case, keys)
+
+    def test_separate_stages_cannot_share_an_archive(self):
+        with self.assertRaisesRegex(ValueError, "Missing paired build"):
+            verify_pairs(dict.fromkeys(PAIR_ARCHIVES), {}, "FE10.3")
+
     def test_prerequisite_must_reference_the_exact_rust_boundary(self):
         path = PAIR_ARCHIVES[0]
         variants = [{"reports": [observation("H039.blocked")]}]

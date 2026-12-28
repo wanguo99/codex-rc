@@ -6,6 +6,9 @@ Examples (from the repository root after building frontend/dist):
   python3 -B scripts/frontend_acceptance/run_pairs.py --receipts --id W21-159 --list
   python3 -B scripts/frontend_acceptance/run_pairs.py --drafts --id W15-106 --list
   python3 -B scripts/frontend_acceptance/run_pairs.py --deadlines --id W22-149 --list
+  python3 -B scripts/frontend_acceptance/run_pairs.py --layout --id W12-278 --list
+  python3 -B scripts/frontend_acceptance/run_pairs.py --panels --id W24-470 --list
+  python3 -B scripts/frontend_acceptance/run_pairs.py --short --id W24-596 --list
   python3 -B scripts/frontend_acceptance/run_pairs.py --id W18-712 --backend python
   python3 -B scripts/frontend_acceptance/run_pairs.py --rust-binary "$RUST_BINARY" --jobs 3
 """
@@ -26,8 +29,11 @@ from pair_evidence import (
     DEADLINES,
     DRAFTS,
     ENGINES,
+    LAYOUT,
+    PANELS,
     RECEIPTS,
     SERVICES,
+    SHORT,
     Scenario,
     matches,
     read_reports,
@@ -140,6 +146,9 @@ def main():
         ("--receipts", RECEIPTS, "Use the follow-up build with isolated receipt queries"),
         ("--drafts", DRAFTS, "Use the follow-up build with scoped draft recovery errors"),
         ("--deadlines", DEADLINES, "Use the follow-up build with the v2 target status deadline"),
+        ("--layout", LAYOUT, "Use the layout and keyboard regression build"),
+        ("--panels", PANELS, "Use the build with responsive panel focus and deferred management"),
+        ("--short", SHORT, "Use the follow-up build for short desktop viewports"),
     ):
         versions.add_argument(option, dest="archive", action="store_const", const=path, help=description)
     parser.add_argument(

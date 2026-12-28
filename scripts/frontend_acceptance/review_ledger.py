@@ -12,7 +12,8 @@ from case_assertions import case_lines, filename
 from check_ledger import PHASES, check_archive, git_tree, read_rows
 from hits import original
 from matrix import INVENTORY, PROGRESS, ROOT, index, matrix, require, validate
-from pair_evidence import PAIR_ARCHIVES, SERVICES
+from pair_evidence import LAYOUT, PAIRED_STAGES, PANELS, SERVICES, SHORT
+from review_focus import FOCUS, verify_focus
 from review_pairs import verify_pairs
 from review_probes import DELIVERY, ENGINES, NOTICES, early_groups
 
@@ -205,7 +206,7 @@ def basis(k, case, extra, counts):
     raise ValueError(f"No independent assertion for {k}")
 
 
-def review():
+def review(pair_stage="FE10.2"):
     rows = matrix()
     validate(rows)
     definitions = index(rows)
@@ -222,7 +223,20 @@ def review():
         == {k for k, v in progress.items() if any(u["evidence"]["stage"] == "FE10.1" for u in v["updates"])},
         "Unlinked supplement",
     )
-    pairs = verify_pairs({path: read_rows(path) for path in PAIR_ARCHIVES}, progress)
+    # Keep the original full regression as the default view. All subsequent
+    # targeted runs are verified even when looking up a different stage.
+    paired_runs = {}
+    focus = {}
+    for stage, paths in PAIRED_STAGES.items():
+        archives = {path: read_rows(path) for path in paths}
+        if stage == "FE10.3":
+            focus = verify_focus(
+                read_rows(FOCUS), archives[LAYOUT][0], archives[PANELS][0], archives[SHORT][0], progress
+            )
+        paired_runs[stage] = verify_pairs(
+            archives, progress, stage, focus=focus if stage == "FE10.3" else None
+        )
+    pairs = paired_runs[pair_stage]
     counts = Counter(
         ref.removeprefix("replacement:") for _, case, _ in owned.values() for ref in case["checks"]
     )
@@ -252,9 +266,14 @@ def review():
         }
         if k in extra:
             item["supplement"] = extra[k]
+        if k in focus:
+            item["focus"] = focus[k]
         if k in pairs:
             item["pairs"] = pairs[k]
-            paired = next(x["evidence"] for x in progress[k]["updates"] if x["evidence"]["stage"] == "FE10.2")
+            item["pairStage"] = pair_stage
+            paired = next(
+                x["evidence"] for x in progress[k]["updates"] if x["evidence"]["stage"] == pair_stage
+            )
             item["pairedEvidence"] = {
                 name: paired[name] for name in (*SERVICES, "device", "realDevice", "observed")
             }
@@ -274,7 +293,7 @@ def review():
 
 
 def observed_on(item, service):
-    """Select direct FE10.2 observations separately from prerequisite checks."""
+    """Select direct observations from a single stage separately from prerequisite checks."""
     pairs = item.get("pairs", {})
     if service == "both":
         return all(name in pairs for name in SERVICES)
@@ -289,14 +308,17 @@ def main():
     parser.add_argument("--partial", action="store_true", help="review all originally partial items")
     parser.add_argument("--priority", action="store_true")
     parser.add_argument(
+        "--pair-stage", choices=tuple(PAIRED_STAGES), default="FE10.2", help="Pairing archive to inspect"
+    )
+    parser.add_argument(
         "--observed",
         choices=(*SERVICES, "both", "rust-prerequisite"),
-        help="Select direct FE10.2 observations or an earlier Rust gate. Includes refusals.",
+        help="Select direct observations or an earlier Rust gate. Includes refusals.",
     )
     parser.add_argument("--status", choices=sorted(STATUSES), help="Filter by the latest W verdict")
     parser.add_argument("--jsonl", action="store_true")
     args = parser.parse_args()
-    rows, replaced = review()
+    rows, replaced = review(args.pair_stage)
     ids = replaced.get(args.id, [args.id])
     selected = [
         r
