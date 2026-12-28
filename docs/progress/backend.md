@@ -1,5 +1,34 @@
 # Rust 后端进度与专项验证
 
+<a id="p2-07"></a>
+## 2026-12-28 · P2-07 增量与落盘合并
+
+`d97f0fc` 对应 386–391，本批 6 项已实现。累计复核 391 项，365 项已实现，26 项部分实现，942 项还有 577 项未完整实现。回退点 `c054c1b`，使用对应的私有状态备份。
+
+- 基线可复现相同正文只改元数据却重发全文，以及历史读取丢失实际耗时。WSS 现按轮次和条目顺序生成补丁。前缀延长只发后缀，相同文字的时间或状态变化发空后缀，正文更正整体替换，移除或重排触发重置。用第二页面重选取得独立快照，以原版差分函数逐帧核验。两页各接收 100 段连续文本，分别重组后与重选结果一致。
+- H108、H109 读取全部所需原生页后，再核验当前接入实例，一次合并同轮、同项、同类型的信息。两设备等待较旧的历史页时仍能收到实时增量，回包保留最新文字及链式版本。另验时钟、改用模型、活动延迟输出、归档与同名条目隔离。相同 ID 但类型冲突时保留持久项，防止跨通道混入工具输出。缺失的空失败尾轮仅在首页补一次，保留活动提示。
+- 原版 Chromium 双端验证第二页仍阻塞时首屏已显示，自动预取仅一页，31 项的首轮未读完时不会自动切轮。设置页面可滚动区域到距顶部 40、39、32、28 像素，确认小于 40 才触发且忙时不重复，手动和自动前插后锚点偏差均小于 3 像素。预取失败保留手动重试，切换会话取消旧请求。未验证实体滚轮惯性。
+- 服务端展示缓存分开维护顺序、按 ID 查找和每轮成本，正常增量只编码变化的条目。与完整紧凑 JSON 逐项核对转义、空轮、标点、192 步混合更新、回收及重建。45 个短轮仍能取首轮，WSS 仍限最近两轮。高压下的保护项和重建时保留事实在 P2-08 继续验证。
+- Linux x64 格式、Clippy、251 项 Rust 单测及构建、schema、Ruff、Prettier、20 项工具测试、27 项原版 Python 测试、90 项原版前端及补充 1 项、三项身份检查通过。下列 45 组隔离专项按列明范围通过。并发时限额组 Python 实例一次启动失败，分开复跑限额、准入和最终守卫两端均通过。原生断网双客户端验证 19 个 HTTP 操作，配对退出 2，仅 H016、H114 已登记差距。Windows x64 与 Zig 辅助 Apple Silicon 主程序和测试交叉构建通过，缺两平台实机及官方 Apple SDK。下一批 P2-08 开展恢复协商与缓存压力专项。
+
+复现沿用 P1-03 的私有目录、`runner`、`RC` 和 `DIST`。
+
+```bash
+export PYTHONPATH=backend:tests
+.venv/bin/python -B -m unittest test_history_cache test_live_transcript test_session_history
+for t in history_overlay history_merge history_prefetch live_delta live_projection history_reader item_detail history_anchors history_projection live_scope workspace_selection history_warm history_continuation history_pages catalog_attachment attachment_patches reading_position workspace_frames workspace_events serial_messages attachment_order catalog_blank catalog_allowlist shared_reads history_channel control diagnostics online read_samples limits admission intent final_guard late receipt_races notice shutdown account_transition bindings device_switch connection_retire; do
+    "${runner[@]}" .venv/bin/python -B "scripts/test_rust_${t}.py" "$RC" --dist "$DIST" || exit 1
+done
+"${runner[@]}" .venv/bin/python -B scripts/test_rust_scan_supervision.py "$RC" --dist "$DIST" --case events --case created --case unsubscribe --diagnostics
+"${runner[@]}" .venv/bin/python -B scripts/test_rust_workspace_presence.py "$RC" --dist "$DIST" --case visibility --case mutes --case browser
+"${runner[@]}" .venv/bin/python -B scripts/test_rust_active_catalog.py "$RC" --dist "$DIST" --case isolation --case preview --case subscriptions --diagnostics
+"${runner[@]}" .venv/bin/python -B scripts/test_rust_catalog_pages.py "$RC" --dist "$DIST" --case browser --case overview
+(cd frontend && node --test --test-concurrency=3 --experimental-strip-types tests/domain.mjs tests/workspace/{execution-search,reading,history-window}.mjs)
+node --test --test-concurrency=3 scripts/rust_history_scroll.mjs
+bash scripts/test-rust-native-clients.sh "$RC"
+"${runner[@]}" .venv/bin/python -B scripts/rust_diff.py "$RC" --dist "$DIST"
+```
+
 <a id="p2-06"></a>
 ## 2026-12-28 · P2-06 实时投影与阅读定位
 
