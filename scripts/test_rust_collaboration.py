@@ -69,6 +69,37 @@ async def exercise(t, peer, other):
     await submit(body("default", plan), "confirmed")
     fresh = await mode("default")
     check(fresh != first and len(h.calls(SET)) == 2, "stale revision")
+
+    async def notice(name):
+        await h.emit(
+            "thread/settings/updated",
+            threadId=h.threads[0],
+            threadSettings=settings(name, model="fixture", effort="low"),
+        )
+
+    h.silent = True
+    after = body("plan", fresh)
+    async with h.hold(SET, [c.patch(url, json=after)]) as jobs:
+        ws, ack = h.held.pop()
+        await ws.send(ack)
+        pending = success(await peer.get(t.record(after)))
+        check(pending["state"] == "submitting", "ack alone confirmed mode")
+        await notice("plan")
+    receipt = success(jobs[0].result())
+    check(receipt["state"] == "confirmed", "notice after reply")
+    check(success(await peer.patch(url, json=after)) == receipt, "late replay")
+    plan = await mode("plan")
+    raced = body("default", plan)
+    async with h.hold(SET, [c.patch(url, json=raced)]) as jobs:
+        await notice("plan")
+        await notice("default")
+    receipt = success(jobs[0].result())
+    check(receipt["state"] == "unknown", "intervening notice")
+    check(success(await peer.patch(url, json=raced)) == receipt, "race replay")
+    fresh = await mode("default")
+    check(fresh != plan and len(h.calls(SET)) == 4, "latest mode projection")
+    check(success(await peer.post(t.record(raced) + "/review"))["reviewed"], "review")
+    h.silent = False
     late = body("plan", fresh)
     async with h.hold(GET, [peer.patch(url, json=late)]) as jobs:
         h.pause = None
@@ -77,14 +108,14 @@ async def exercise(t, peer, other):
         jobs[0].result().status_code == 403 and success(await c.get(t.record(late)))["state"] == "rejected",
         "revocation",
     )
-    check(len(h.calls(SET)) == 2, "late write")
+    check(len(h.calls(SET)) == 4, "late write")
     h.silent = True
     missing = body("plan", fresh)
     r = success(await c.patch(url, json=missing))
     check(r["state"] == "unknown" and success(await c.patch(url, json=missing)) == r, "missing event")
     latest = success(await c.get(root + "/collaboration", params=dict(epoch=t.epoch)))
     check(not latest["revision"] and not latest["supported"], "missing event retained revision")
-    check(len(h.calls(SET)) == 3 and not h.calls("turn/start"), "implicit task")
+    check(len(h.calls(SET)) == 5 and not h.calls("turn/start"), "implicit task")
 
 
 if __name__ == "__main__":

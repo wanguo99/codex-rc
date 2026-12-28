@@ -205,7 +205,14 @@ pub(super) async fn apply(d: &Arc<Dispatch>, v: &Value, launch: &launch::Request
         let expected = proof.clone();
         let point = point.clone();
         d.guard(move |dispatch| {
+            let _lane = point
+                .as_ref()
+                .map(|_| dispatch.app.journal.lanes.idle(dispatch))
+                .transpose()?;
             let book = dispatch.l.book()?;
+            if point.is_some() && book.scan.stale() {
+                return Err(STALE);
+            }
             let t = book.attached_root(&dispatch.thread).ok_or(STALE)?;
             if let Some(point) = &point {
                 point.check(t)?;
@@ -282,7 +289,14 @@ pub(super) async fn apply(d: &Arc<Dispatch>, v: &Value, launch: &launch::Request
     d.validate().await?;
     let expected = point.clone();
     let guard = d.guard(move |dispatch| {
+        let _lane = expected
+            .as_ref()
+            .map(|_| dispatch.app.journal.lanes.idle(dispatch))
+            .transpose()?;
         let book = dispatch.l.book()?;
+        if expected.is_some() && book.scan.stale() {
+            return Err(STALE);
+        }
         let t = book.attached_root(&dispatch.thread).ok_or(STALE)?;
         if let Some(point) = &expected {
             point.check(t)?;

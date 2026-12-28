@@ -1,6 +1,7 @@
 """P4-05. Explicit startup may send a single separately receipted message."""
 
 import json
+from test_collaboration import settings
 from codex_rc.server.goal_start import START_MESSAGE
 from rust_diff import check
 from rust_fixture import success
@@ -29,6 +30,12 @@ class Launch(Progress):
         if method == START and self.case == "unknown":
             return {}
         result = await super().rpc(ws, method, p)
+        if method == SET and self.case == "same":
+            await self.emit(
+                "thread/settings/updated",
+                threadId=tid,
+                threadSettings=settings("default", model="fixture", effort="low"),
+            )
         if method == SET and self.case == "observed":
             for event, status in [("started", "inProgress"), ("completed", "completed")]:
                 turn = dict(id="native", status=status, items=[])
@@ -49,7 +56,9 @@ async def verify(t, peer, other):
     b = t.body(change="create", creationMode="start", objective="fixture")
     h.ambiguous = case == "lost"
     r = success(await c.patch(path, json=b))
-    expected = dict(queued="skipped", cursor="skipped", tail="skipped", lost=None).get(case, case)
+    expected = dict(same="skipped", queued="skipped", cursor="skipped", tail="skipped", lost=None).get(
+        case, case
+    )
     observed = r.pop("goalStart", None)
     check(observed == expected, ("launch", case, observed, r["state"], len(h.calls(QUEUE))))
     check((r["action"], r["state"]) == ("goal", "unknown" if case == "lost" else "confirmed"), "primary")
@@ -81,6 +90,6 @@ async def verify(t, peer, other):
 
 
 if __name__ == "__main__":
-    for Launch.case in ("sent", "observed", "queued", "cursor", "tail", "lost", "unknown"):
+    for Launch.case in ("same", "sent", "observed", "queued", "cursor", "tail", "lost", "unknown"):
         print("case", Launch.case, flush=True)
         main(Launch, verify)

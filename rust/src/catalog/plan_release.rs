@@ -25,6 +25,9 @@ fn point(t: &Thread) -> Value {
     ])
 }
 fn blocked(t: &Thread) -> Option<&'static str> {
+    if t.attachment_pending() {
+        return Some("unavailable");
+    }
     if t.has_attention() || t.uncertain || t.waiting() {
         return Some("pending");
     }
@@ -65,7 +68,7 @@ impl Check {
     pub(crate) fn current(&self) -> Api<()> {
         let b = self.live.book()?;
         let t = b.attached_root(&self.id).ok_or(STALE)?;
-        if !self.live.usable() || blocked(t).is_some() || point(t) != self.point {
+        if b.scan.stale() || !self.live.usable() || blocked(t).is_some() || point(t) != self.point {
             return Err(STALE);
         }
         Ok(())

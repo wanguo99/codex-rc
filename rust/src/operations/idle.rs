@@ -11,6 +11,7 @@ pub(super) struct Idle {
     pub(super) activity: u64,
     pub(super) settings: u64,
     pub(super) events: u64,
+    input_at: Option<f64>,
     pub(super) tail: Option<String>,
     pub(super) mode: Option<String>,
     pub(super) revision: Option<String>,
@@ -29,6 +30,7 @@ impl Idle {
             activity: t.activity_seq,
             settings: t.settings_seq,
             events: t.event_seq,
+            input_at: t.last_input(),
             tail: t.last_turn().map(str::to_owned),
             mode: t.input_mode().map(str::to_owned),
             revision: info["modeRevision"].as_str().map(str::to_owned),
@@ -47,10 +49,13 @@ impl Idle {
             || t.settings_seq != self.settings
             || t.meta["status"]["type"] != "idle"
             || !t.can_input()
+            || t.attachment_pending()
+            || t.has_attention()
+            || t.last_input() != self.input_at
             || t.projected_active().is_some()
             || t.input_mode() == Some("plan")
             || t.input_mode() != self.mode.as_deref()
-            || (self.replacing && t.event_seq != self.events)
+            || t.event_seq != self.events
             || (!self.replacing
                 && (!t.idle_mode(self.mode.as_deref(), self.revision.as_deref().ok_or(STALE)?)
                     || t.last_turn() != self.tail.as_deref()))
@@ -61,7 +66,12 @@ impl Idle {
     }
 
     pub(super) fn current(&self, d: &Dispatch) -> Api<()> {
-        self.check(d.l.book()?.attached_root(&d.thread).ok_or(STALE)?)
+        let _lane = d.app.journal.lanes.idle(d)?;
+        let book = d.l.book()?;
+        if book.scan.stale() {
+            return Err(STALE);
+        }
+        self.check(book.attached_root(&d.thread).ok_or(STALE)?)
     }
 
     pub(super) fn guard(&self, d: &Arc<Dispatch>) -> Guard {

@@ -15,6 +15,7 @@ QUEUE = "thread/queue/list"
 class Idle(Files):
     queue = {"data": []}
     tail = []
+    cursor = None
     plan = False
     changed = False
     mismatch = False
@@ -25,7 +26,7 @@ class Idle(Files):
             check(p == dict(threadId=tid, limit=1), "queue scope")
             return self.queue
         if method == TURNS:
-            return dict(data=self.tail)
+            return dict(data=self.tail, nextCursor=self.cursor)
         result = await super().rpc(ws, method, p)
         if method == "thread/resume":
             result.pop("collaborationMode", None)
@@ -90,16 +91,30 @@ async def verify(t, peer, other):
     for h.queue in (dict(data=[dict(id="q")]), dict(data=[], nextCursor="more"), {}):
         await submit(edit(g), "rejected")
     h.queue = dict(data=[])
-    h.tail = [dict(turn("busy"), status="inProgress")]
-    await submit(edit(g), "rejected")
+    for h.tail in (
+        [dict(turn("busy"), status="inProgress")],
+        [dict(turn("bad"), id="")],
+        [turn("a"), turn("b")],
+    ):
+        await submit(edit(g), "rejected")
     h.tail = []
+    h.cursor = "more"
+    await submit(edit(g), "rejected")
+    h.cursor = None
+    original = h.goal
+    for changed in (dict(status="paused"), dict(objective="other")):
+        h.goal = original | changed
+        await submit(edit(g), "rejected")
+    h.goal = original
     h.plan = True
     await submit(edit(g), "rejected")
     h.plan = False
     h.changed = True
     await submit(edit(g), "rejected")
     check(not h.calls(SET), "changed idle boundary")
+    h.tail = [dict(turn("ready"), status="failed")]
     await submit(b, "confirmed")
+    h.tail = []
     check(h.calls(SET) == [dict(threadId=tid, origin="user", objective="replace")], "single edit")
     conflict(await c.patch(url, json={k: v for k, v in b.items() if k != "replaceIfIdle"}))
     g = await read()
@@ -113,9 +128,19 @@ async def verify(t, peer, other):
     check(len(h.calls(QUEUE)) == before + 2, "queue recheck")
     g = await read()
     check(g["objective"] == TEXT and g["attachment"] == "file", "verified attachment")
+    async with h.hold("fs/readFile", [c.patch(url, json=edit(g, "short"))]) as jobs:
+        h.queue = dict(data=[dict(id="pending")])
+    check(success(jobs[0].result())["state"] == "rejected" and len(h.calls(SET)) == 2, "queued while reading")
+    h.queue = dict(data=[])
+    h.tail = [dict(turn("last"), status="interrupted")]
+    before = len(h.calls(QUEUE))
+    await submit(edit(g, TEXT + "!"), "confirmed")
+    check(len(h.calls(QUEUE)) == before + 2 and len(h.fs.files) == 3, "long replacement")
+    g = await read()
+    check(g["objective"] == TEXT + "!", "stale attachment")
     h.mismatch = True
     await submit(edit(g, "last"), "unknown")
-    check(len(h.calls(SET)) == 3 and len(h.calls(WRITE)) == 2, "write replay")
+    check(len(h.calls(SET)) == 4 and len(h.calls(WRITE)) == 3, "write replay")
     check(
         not any(
             h.calls(m) for m in ("turn/start", "turn/steer", "thread/settings/update", "thread/goal/clear")

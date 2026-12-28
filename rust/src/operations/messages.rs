@@ -92,6 +92,22 @@ pub(super) struct Input {
 }
 
 impl Lanes {
+    // Acquire before the session book, in the same order as reserve().
+    // Keep the reservation lock only through the synchronous dispatch claim.
+    pub(super) fn idle(&self, d: &Dispatch) -> Api<impl Drop + '_> {
+        let lanes = self.0.lock().map_err(|_| INTERNAL)?;
+        if lanes.keys().any(|k| {
+            k.workspace == d.user.workspace
+                && k.owner == d.user.id
+                && k.target == d.l.target.id
+                && k.epoch == d.l.epoch
+                && k.thread == d.thread
+        }) {
+            return Err(STALE);
+        }
+        Ok(lanes)
+    }
+
     pub(super) fn join(
         &self,
         app: &App,

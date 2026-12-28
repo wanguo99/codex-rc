@@ -64,6 +64,7 @@ impl Launch {
         {
             return Err(STALE);
         }
+        point.events = t.event_seq;
         point.goals = t.goal_seq;
         point.activity = t.activity_seq;
         point.revision = fields["modeRevision"].as_str().map(str::to_owned);

@@ -60,6 +60,8 @@ impl Thread {
         self.mode_revision.as_deref() == Some(revision)
             && self.input_mode() == mode
             && self.can_submit_message()
+            && !self.has_attention()
+            && !self.attachment_pending()
             && self.meta["status"]["type"] == "idle"
             && self.projected_active().is_none()
     }

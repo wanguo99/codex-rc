@@ -412,9 +412,6 @@ impl Intent {
                     return Err(STALE);
                 }
                 let (inputs, model) = form.inputs(l, thread).await?;
-                if let Some(start) = &self.launch.sending {
-                    start.verify(dispatch).await?;
-                }
                 let recovery = {
                     let book = l.book()?;
                     let t = book.threads.get(thread).ok_or(MISSING)?;
@@ -456,6 +453,9 @@ impl Intent {
                     }
                     version
                 };
+                if let Some(start) = &self.launch.sending {
+                    start.verify(dispatch).await?;
+                }
                 let (method, mut args) = (
                     "turn/start",
                     json!({"threadId":thread,"input":inputs,"clientUserMessageId":self.op}),
@@ -770,7 +770,14 @@ impl Dispatch {
         start: Option<Arc<launch::Follow>>,
     ) -> Guard {
         self.guard(move |dispatch| {
+            let _lane = start
+                .as_ref()
+                .map(|_| dispatch.app.journal.lanes.idle(dispatch))
+                .transpose()?;
             let mut book = dispatch.l.book()?;
+            if start.is_some() && book.scan.stale() {
+                return Err(STALE);
+            }
             let t = book.threads.get_mut(&dispatch.thread).ok_or(STALE)?;
             if !t.can_submit_message()
                 || recovering != (t.meta["status"]["type"] == "systemError")
