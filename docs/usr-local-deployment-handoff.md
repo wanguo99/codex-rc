@@ -8,7 +8,7 @@
 
 本记录用于将独立的 7002 部署交接给另一获授权的 Linux 服务账号。记录包含最初的只读核验及后来经所有者授权的实际迁移结果。不将不同账号的 Codex Socket、Web 身份、数据库或 SSH 凭据混用。
 
-最新部署记录见[第 264 节，手机左滑、按钮偏好和计划排序](#264-2026-12-27-会话左滑与计划排序)。上一版见[第 263 节，工作计划紧凑操作与卸载等待](#263-2026-12-27-工作计划紧凑操作与卸载等待)。
+最新部署记录见[第 265 节，调整计划浮窗与折叠阶段](#plan-resize-7002)。此前见[第 264 节，手机左滑、按钮偏好和计划排序](#264-2026-12-27-会话左滑与计划排序)。上一版见[第 263 节，工作计划紧凑操作与卸载等待](#263-2026-12-27-工作计划紧凑操作与卸载等待)。
 
 此前见[第 262 节](#release-0b9a157)。此前见[第 261 节](#release-462e8e2)。此前见[第 259 节](#release-b4df5dc)。此前见[第 235 节](#login-route-be917fc)。此前见[第 180 节，终端直接粘贴](#release-9d587e1)。此前见[第 179 节，双源检查与移动终端](#release-22143b2)。此前见[第 178 节，终端打开](#terminal-1392f14)。此前见[第 177 节，设置弹窗](#settings-63a6cb6)。此前见[第 176 节，设置侧栏](#settings-d2967e6)。此前见[第 175 节，托管更新](#managed-abec169)。此前见[第 171 节，会话异常与新建设置](#chat-7be4d14)。此前见[第 170 节，紧凑设置与移动输入](#compact-6a43629)。此前见[第 169 节，更新与反馈](#feedback-1bdeb12)。此前见[第 168 节，软件更新与设置标签页](#updates-dc00e08)。此前见[第 167 节，会话导航](#session-menu-52f5935)。此前见[第 166 节，终端设置](#terminal-settings-1939a56)。此前见[第 165 节，终端粘贴](#paste-6219973)。此前见[第 164 节，手机终端输入](#terminal-db03925)。此前见[第 163 节，共享登录与 SSH 终端](#shared-terminal-c84c74b)。历史部署见[第 153 节，额度恢复](#quota-recovery-deploy)。此前见[第 152 节，交互自动刷新](#interaction-auto-refresh)。此前见[第 151 节，交互内容提示](#interaction-notice)。此前见[第 150 节，会话列表空状态](#catalog-empty)。此前见[第 149 节，手机会话快捷按钮](#mobile-quick-actions)。此前见[第 148 节，侧栏版本与手机导航](#brand-version)。此前见[第 147 节，独立标签页登录](#tab-only)。此前见[第 146 节，目录创建与 SSH 自助添加](#mkdir-enrollment)。此前见[第 145 节，常用提示词自适应列数](#145-常用提示词自适应列数2026-12-19)。此前部署见[第 124 节，更新横幅](#update-banner-deployment)。全屏阅读见[第 123 节](#fullscreen-deployment)。工作台更新通知见[第 122 节](#service-notice-deployment)。子代理审批见[第 121 节](#child-approval-deployment)。待处理列表与慢读取见[第 120 节](#pending-read-deployment)。轮末完成时间见[第 119 节](#turn-clock-deployment)。普通消息保留待答问题见[第 118 节](#manual-question-deployment)。多题独立卡片见[第 117 节](#question-card-deployment)。终端回复同步与手动关闭交互见[第 116 节](#terminal-reply-deployment)。会话更多菜单见[第 115 节](#resume-menu-deployment)。状态栏测量与聊天滚动位置见[第 114 节](#status-measurement-deployment)。即时消息与发送状态见[第 113 节](#delivery-deployment)。此前的[流程图](#flowchart-deployment)和[审批详情布局](#approval-details-deployment)分别见第 112 和第 111 节。本地发布流程见[第 110 节](#local-build-deployment)。连接详情弹窗见[第 109 节](#connection-detail-deployment)。返回前台自动重连见[第 108 节](#foreground-deployment)。数据库版本 22 的升级和备份见[第 107 节](#schema22-deployment)。
 
@@ -2298,3 +2298,15 @@ Chromium 计划相关测试 70 项、WebKit 浮窗测试 3 项和双客户端延
 - 四个 HTTPS 入口三轮检查通过，每次均核对就绪、匿名 HTTP 和 WSS 边界及 79 个资源。回环、局域网和公网 HTTPS 另行核对首页及 12 个工作台、输入区、计划和设置资源。切换前旧版本的发布日志未核验。切换后三轮累计读取 29、37、45 行，均为 `clean`。本次只重启 RC，未操作真实 Codex 会话。
 
 单文件 SHA-256 为 `7aa767be1c5136d8006a70ed9be5c093b75eceae521e806d868e527ba536e9e4`，内嵌首页 SHA-256 为 `c6459b85f901bd6a3ba32a855c7b1776a127b4bf3d384f96ab80e2207e9fefa9`。
+
+<a id="plan-resize-7002"></a>
+
+## 265. 2026-12-28 计划浮窗大小与阶段折叠
+
+7002 从 `ee625a36f669` 更新到 `c67411828c6c98c9ebb6e3101b73dc13db059d94`。保持 0.0.5 和 schema 25。桌面可拖动左下角调整宽高，当前阶段摘要最多两行，阶段正文可单独折叠。见[使用方法](mobile-plan-goal-flow.md#工作计划浮窗)。
+
+- 前端领域 57 项和 Chromium 任务进度 38 项通过。Firefox、WebKit 各通过 4 项。另用浏览器夹具核对视口收缩、折叠后排序和键盘展开。未操作真实会话或实体手机。
+- 计划按需组件及相关原始体积预算增加 1,700 字节，组件压缩预算增加 400 字节。首屏预算不变。类型、格式、构建、资源预算和接口兼容检查通过。
+- 离线单文件保留 109 项旧资源。隔离首启、升级、回退、签名和备份验证通过。切换及复查均通过四个 HTTPS 入口的就绪、匿名 HTTP/WSS 边界和各 79 个资源检查。两次日志检查分别为 29 和 37 行，结果均为 clean。回环和局域网首页与计划脚本、样式逐字节匹配单文件。
+
+单文件 SHA-256 为 `c9b5147f82a449b465bf75b8f3e9abfe0bcc149359faaa0bc70fe9f0ba881f1c`。
