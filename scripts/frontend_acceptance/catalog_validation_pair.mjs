@@ -7,12 +7,16 @@ function observe(index) {
   const s = (window.catalogCopies = { active: 0, pages: 0, waiting: false })
   const first = new Promise((r) => (s.release = r))
   const revoked = new Promise((r) => (s.next = r))
+  const versions = Promise.withResolvers()
   const transport = window.fetch.bind(window)
   window.WebSocket = new Proxy(window.WebSocket, {
     construct(W, args) {
       const ws = new W(...args)
       ws.addEventListener('message', (e) => {
-        if (s.waiting && JSON.parse(e.data).type === 'targets.changed') e.stopImmediatePropagation()
+        const frame = JSON.parse(e.data)
+        if (frame.type !== 'targets.changed') return
+        if (frame.schemaVersion === 2) versions.resolve()
+        if (s.waiting) e.stopImmediatePropagation()
       })
       return ws
     },
@@ -25,6 +29,9 @@ function observe(index) {
   window.fetch = async (path, opts) => {
     const url = new URL(path, location.href)
     if (url.href === index && !s.path) {
+      // Keep all four attempts on one real first-page cursor. A late initial
+      // map triggers a catch-up refresh which can replace or cancel that read.
+      await versions.promise
       const response = await transport(path, opts)
       if (response.ok) {
         const { items } = await response.clone().json()
