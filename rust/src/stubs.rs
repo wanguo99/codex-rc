@@ -35,9 +35,6 @@ enum Reply {
     Notifications,
     Usage,
     Limits,
-    PlanTool,
-    Collaboration,
-    Profiles,
     PlanRelease,
 }
 
@@ -54,12 +51,7 @@ const STUBS: &[(Method, &str, Reply)] = &[
     (Method::POST, "/notifications/test", Refuse),
     (Method::GET, "/targets/{target}/account/usage", Usage),
     (Method::GET, "/targets/{target}/limits", Limits),
-    (Method::GET, "/targets/{target}/plan-tool", PlanTool),
     (Method::PATCH, "/targets/{target}/plan-tool", Refuse),
-    (Method::GET, "/targets/{target}/threads/{id}/children/{child_id}/transcript", Refuse),
-    (Method::GET, "/targets/{target}/threads/{id}/collaboration", Collaboration),
-    (Method::PATCH, "/targets/{target}/threads/{id}/goal", Refuse),
-    (Method::GET, "/targets/{target}/threads/{id}/permission-profiles", Profiles),
     (Method::GET, "/targets/{target}/threads/{id}/plan-release", PlanRelease),
     (Method::POST, "/targets/{target}/threads/{id}/plan-release", Refuse),
 ];
@@ -76,8 +68,8 @@ pub fn inventory() -> Value {
         "apiVersion":2,
         "routes":routes,
         "partial":[
-            {"method":"GET","path":"/api/v2/targets/{target}/account","missing":["plan"]},
-            {"method":"GET","path":"/api/v2/targets/{target}/threads/{id}/details","missing":["archived","section","children","goal","plan","planConfirmedAt","lastPlan","lastPlanConfirmedAt","proposal","proposalPending","adoptedProposal"]},
+            {"method":"GET","path":"/api/v2/targets/{target}/threads/{id}/details","missing":["storedPlan","proposal","proposalPending","adoptedProposal","goalAttachmentContent"]},
+            {"method":"PATCH","path":"/api/v2/targets/{target}/threads/{id}/goal","missing":["useAttachment","creationMode=start","replaceIfIdle","expectedProposalRevision"]},
             {"method":"PATCH","path":"/api/v2/targets/{target}/threads/{id}/settings","missing":["permissions","collaborationMode","expectedModeRevision","expectedProposalRevision"]}
         ],
         "websocket":[
@@ -133,11 +125,6 @@ async fn respond(
             "operationId":null,"strategy":"ignore","period":"off"}),
         Usage => json!({"available":false,"summary":{},"daily":[]}),
         Limits => json!({"available":false,"items":[],"updatedAt":0}),
-        Profiles => json!({"items":[],"current":null}),
-        PlanTool => json!({"targetId":target,"epoch":epoch,"writable":false,"enabled":null,
-            "effective":null,"reason":"unsupported","revision":null}),
-        Collaboration => json!({"targetId":target,"threadId":thread,"epoch":epoch,
-            "mode":null,"revision":null,"supported":false}),
         PlanRelease => json!({"targetId":target,"threadId":thread,"epoch":epoch,
             "state":"unavailable","enabled":null,"revision":null}),
     };

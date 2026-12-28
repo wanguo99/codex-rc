@@ -78,6 +78,8 @@ pub struct Live {
     pub rpc: Rpc,
     pub history: rpc::History,
     identities: rpc::Identities,
+    pub(crate) account_view: tokio::sync::Mutex<Option<(Instant, Value)>>,
+    pub(crate) collaboration: tokio::sync::Mutex<Option<(Instant, bool)>>,
     pub account: Account,
     pub scope: Option<String>,
     pub operation_scope: String,
@@ -157,6 +159,20 @@ impl Live {
     }
     pub async fn identity(&self) -> Api<()> {
         self.verify_identity(rpc::Purpose::Operation, true).await
+    }
+    pub(crate) async fn account_plan(&self) -> Api<Option<String>> {
+        if !self.usable() {
+            return Err(STALE);
+        }
+        let (matched, plan) = self
+            .identities
+            .probe(&self.rpc, &self.account, rpc::Purpose::Operation, true)
+            .await?;
+        if !matched {
+            self.invalidate();
+            return Err(rpc::ACCOUNT);
+        }
+        self.usable().then_some(plan).ok_or(STALE)
     }
     pub(crate) async fn private_identity(&self, fresh: bool) -> Api<()> {
         self.verify_identity(rpc::Purpose::Private, fresh).await
@@ -693,6 +709,8 @@ async fn establish(
         rpc,
         history: rpc::History::new(&app.tasks.connections, &app.stop),
         identities: Default::default(),
+        account_view: Default::default(),
+        collaboration: Default::default(),
         account,
         scope,
         data,

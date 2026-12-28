@@ -8,7 +8,26 @@ mod replay;
 const MAX_DEPTH: usize = 100;
 pub(crate) type Paths = HashMap<String, Vec<String>>;
 
+pub(crate) fn sources() -> Value {
+    json!([
+        "cli",
+        "vscode",
+        "exec",
+        "appServer",
+        "unknown",
+        "subAgent",
+        "subAgentReview",
+        "subAgentCompact",
+        "subAgentThreadSpawn",
+        "subAgentOther"
+    ])
+}
+
 fn parent(row: &Value) -> Option<&str> {
+    spawn_parent(row, false)
+}
+
+fn spawn_parent(row: &Value, include_saved: bool) -> Option<&str> {
     let spawn = &row["source"]["subAgent"]["thread_spawn"];
     let parent = sessions::thread_id(&spawn["parent_thread_id"]).ok()?;
     (spawn["depth"].as_u64()? > 0
@@ -17,8 +36,61 @@ fn parent(row: &Value) -> Option<&str> {
         && row["ephemeral"] != true
         && row["archived"] != true
         && row["attachedToThreadId"].is_null()
-        && matches!(row["status"]["type"].as_str(), Some("idle" | "active")))
+        && (include_saved || matches!(row["status"]["type"].as_str(), Some("idle" | "active"))))
     .then_some(parent)
+}
+
+// For a read, allow saved descendants but still require every native
+// spawn edge up to this particular root in the same authorized page.
+fn descendants(scope: &ThreadScope, root: &str, data: &Value) -> Api<Value> {
+    let (rows, cursor) = catalog_page(data)?;
+    let mut ids = HashSet::new();
+    if rows.len() > MAX_DEPTH || rows.iter().any(|row| !ids.insert(&row["id"])) {
+        return Err(crate::web::Fault(
+            axum::http::StatusCode::CONFLICT,
+            "HTTP_409",
+            "无法核对子智能体目录。",
+        ));
+    }
+    let mut parents = HashMap::new();
+    for row in rows {
+        let key = sessions::thread_id(&row["id"])?;
+        if key != root
+            && scope.allows(key)
+            && let Some(p) = spawn_parent(row, true)
+        {
+            parents.insert(key, p);
+        }
+    }
+    let mut items = Vec::new();
+    for row in rows {
+        let key = sessions::thread_id(&row["id"])?;
+        let Some(&first) = parents.get(key) else {
+            continue;
+        };
+        let mut cur = first;
+        for _ in 0..parents.len() {
+            if cur == root {
+                let title = ["agentNickname", "name"]
+                    .iter()
+                    .find_map(|k| row[*k].as_str().filter(|s| !s.is_empty()))
+                    .unwrap_or("子会话");
+                items.push(json!({"id":key,"parentId":first,"title":title.chars().take(120).collect::<String>(),
+                    "role":row["agentRole"].as_str(),"status":row["status"]["type"]}));
+                break;
+            }
+            let Some(next) = parents.get(cur) else { break };
+            cur = next;
+        }
+    }
+    Ok(json!({"items":items,"more":cursor.is_some()}))
+}
+
+pub(super) async fn list(l: &Live, root: &str) -> Api<Value> {
+    let params = json!({"ancestorThreadId":root,"currentAccountOnly":true,"archived":false,
+        "sourceKinds":sources(),"modelProviders":[],"limit":100});
+    let data = l.rpc.call("thread/list", params).await?;
+    descendants(&l.thread_scope, root, &data)
 }
 
 pub(crate) fn waiting(row: &Value) -> bool {
@@ -127,6 +199,28 @@ mod tests {
     fn spawn(id: &str, parent: &str) -> Value {
         json!({"id":id, "status":{"type":"active","activeFlags":["waitingOnApproval"]},
             "source":{"subAgent":{"thread_spawn":{"parent_thread_id":parent,"depth":1}}}})
+    }
+
+    #[test]
+    fn saved_children_need_a_complete_authorized_chain() {
+        let mut first = spawn("a", "root");
+        first["status"] = json!({"type":"notLoaded"});
+        let rows =
+            json!({"data":[spawn("b","a"),first,spawn("c","d"),spawn("d","c"),spawn("e","gone")]});
+        let scope = |ids: &[&str]| ThreadScope::new(ids.iter().map(|s| s.to_string()).collect());
+        assert_eq!(
+            descendants(&scope(&[]), "root", &rows).unwrap()["items"]
+                .as_array()
+                .unwrap()
+                .len(),
+            2
+        );
+        assert_eq!(
+            descendants(&scope(&["root", "b"]), "root", &rows).unwrap()["items"],
+            json!([])
+        );
+        assert!(descendants(&scope(&[]), "root", &json!({"data":[first,first]})).is_err());
+        assert!(parent(&first).is_none());
     }
 
     #[test]

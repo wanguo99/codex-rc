@@ -61,6 +61,12 @@ impl Thread {
                 }
             }
         }
+        if !inherit {
+            self.checklist = Default::default();
+        } else {
+            self.checklist
+                .advance(snapshot.as_ref().and_then(|s| s.head["id"].as_str()));
+        }
         self.turns.clear();
         self.preview.reset_window();
         self.activities.clear();

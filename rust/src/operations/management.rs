@@ -354,7 +354,7 @@ pub(super) async fn change(d: &Arc<Dispatch>, form: &Form) -> Api<Outcome> {
                 WriterActive | WorkerOwned => Some("occupied_elsewhere"),
                 AttachedDependency => Some("attached_dependency"),
                 ForkDependency => Some("fork_dependency"),
-                NotPersisted | InvalidMethodOrParams => None,
+                NotPersisted | InvalidMethodOrParams | MethodNotFound => None,
                 _ => return Err(error),
             };
             // Only an explicit native pre-delete refusal proves no mutation occurred.

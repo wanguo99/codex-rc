@@ -5,7 +5,7 @@ use std::{borrow::Cow, collections::HashMap};
 
 const MAX_TEXT: usize = 30_000;
 
-fn flag(value: Option<&String>) -> Api<bool> {
+pub(super) fn flag(value: Option<&String>) -> Api<bool> {
     match value.map(|s| s.to_ascii_lowercase()).as_deref() {
         None | Some("0" | "false" | "f" | "n" | "no" | "off") => Ok(false),
         Some("1" | "true" | "t" | "y" | "yes" | "on") => Ok(true),

@@ -29,20 +29,7 @@ pub(super) struct Inspection {
     items: Vec<Value>,
     positions: HashMap<String, usize>,
 }
-fn sources() -> Value {
-    json!([
-        "cli",
-        "vscode",
-        "exec",
-        "appServer",
-        "unknown",
-        "subAgent",
-        "subAgentReview",
-        "subAgentCompact",
-        "subAgentThreadSpawn",
-        "subAgentOther"
-    ])
-}
+use crate::catalog::children::sources;
 pub(super) async fn find(l: &Live, id: &str, archived: bool) -> Api<()> {
     if !archived {
         return catalog::review(l, id).await.map(drop);

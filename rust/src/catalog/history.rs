@@ -169,6 +169,66 @@ fn allowed(row: &Value, archived: bool) -> bool {
         && row["ephemeral"] != true
 }
 
+#[derive(Deserialize)]
+pub(super) struct ChildQuery {
+    epoch: String,
+    cursor: Option<String>,
+}
+
+pub(super) async fn child(
+    State(app): State<App>,
+    user: User,
+    Path((target, id, child)): Path<(String, String, String)>,
+    q: Result<Query<ChildQuery>, axum::extract::rejection::QueryRejection>,
+) -> ReadResponse {
+    let q = q.map_err(|_| crate::web::INVALID_BODY)?.0;
+    if !(1..=128).contains(&q.epoch.chars().count())
+        || q.cursor.as_ref().is_some_and(|s| s.chars().count() > 4200)
+    {
+        return Err(crate::web::INVALID_BODY.into());
+    }
+    let l = live(&app, &user, &target, Some(&q.epoch)).await?;
+    reads::run(&app, &user, &l, Kind::Child, async {
+        l.thread_scope.require(&child)?;
+        let purpose = json!(["child", id, child]);
+        let pos = crate::tokens::history_read(&app, &user, &l, &purpose, q.cursor.as_deref())?;
+        let root = authorize(&l, &id, Purpose::Transcript, false).await?;
+        if root.attached.is_none() || id == child {
+            return Err(MISSING);
+        }
+        let access = Scope {
+            entry: &l,
+            id: &child,
+            removals: root.removals,
+            attached: None,
+            indexed: false,
+            attempt: None,
+        };
+        let descendants = children::list(&l, &id).await?;
+        root.check()?;
+        if !descendants["items"]
+            .as_array()
+            .is_some_and(|rows| rows.iter().any(|row| row["id"] == child))
+        {
+            return Err(MISSING);
+        }
+        access.check()?;
+        let (mut view, next) =
+            pages::transcript(&access, pages::Position::parse(pos.as_deref())?).await?;
+        root.check()?;
+        access.check()?;
+        view["nextCursor"] = json!(crate::tokens::history_issue(
+            &app, &user, &l, &purpose, next, 0
+        )?);
+        view["targetId"] = json!(target);
+        view["threadId"] = json!(child);
+        view["epoch"] = json!(l.epoch);
+        projection::check_page(&view)?;
+        Ok(Json(view))
+    })
+    .await
+}
+
 pub(super) async fn transcript(
     State(app): State<App>,
     user: User,
@@ -245,8 +305,7 @@ pub(super) async fn transcript(
 pub(super) struct ActivityQuery {
     cursor: Option<String>,
     limit: Option<usize>,
-    #[serde(default)]
-    archived: bool,
+    archived: Option<String>,
 }
 
 pub(super) async fn activity(
@@ -262,10 +321,11 @@ pub(super) async fn activity(
     let l = live(&app, &user, &target, None).await?;
     l.thread_scope.require(&id)?;
     reads::run(&app, &user, &l, Kind::Native, async {
-        let purpose = json!(["activity", id, turn, query.archived]);
+        let archived = super::detail::flag(query.archived.as_ref())?;
+        let purpose = json!(["activity", id, turn, archived]);
         let cursor =
             crate::tokens::history_read(&app, &user, &l, &purpose, query.cursor.as_deref())?;
-        let access = authorize(&l, &id, Purpose::Transcript, query.archived).await?;
+        let access = authorize(&l, &id, Purpose::Transcript, archived).await?;
         l.recheck(&app, &user).await?;
         let (items, next) = pages::activity(&access, &turn, cursor, limit).await?;
         access.check()?;

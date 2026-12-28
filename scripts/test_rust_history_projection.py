@@ -1,13 +1,25 @@
 """P2-06. Exact preview budgets and anchor preservation on a synthetic read-only peer."""
 
+import json
+
+from codex_rc.async_questions import END, START, question_identity
 from codex_rc.domain import TRANSCRIPT_PAGE_BYTES, budget_item, display_item, transcript_item
 
 from rust_diff import check
-from rust_fixture import success
+from rust_fixture import ACTIVE, success
 from test_rust_history_anchors import Anchors, SOURCE
 from test_rust_history_continuation import fetch, main
 from test_rust_history_pages import ITEMS, TURNS, item, page, turn
 from test_rust_reading_position import refused
+
+
+BODY = (
+    START
+    + json.dumps(
+        [dict(questionItemId=question_identity("q", i), question=f"Q{i}", answer=f"A{i}") for i in range(2)]
+    )
+    + END
+)
 
 
 def messages():
@@ -33,6 +45,18 @@ def expected(raw, limit):
 
 class Projection(Anchors):
     async def rpc(self, ws, method, p):
+        if self.mode == "answers":
+            if method == TURNS:
+                return {"data": [turn("head") | dict(startedAt=110, completedAt=115)]}
+            if method == ITEMS:
+                return page(
+                    "head",
+                    [
+                        item("a", text=BODY),
+                        item("literal", "userMessage", content=[dict(type="text", text="quote " + BODY)]),
+                        item("u", "userMessage", content=[dict(type="text", text=BODY)]),
+                    ],
+                )
         if self.mode == "repeat":
             if method == TURNS:
                 index = int(p.get("cursor") or 0)
@@ -116,6 +140,20 @@ async def version(w):
     check(items[0]["imageLines"] == [2] and "private-image" not in str(items), "only native image positions")
 
 
+async def answers(w):
+    (row,) = (await fetch(w))["turns"]
+    check(row["durationMs"] == 5000, "native clock fallback")
+    check(
+        [(message["type"], message["text"]) for message in row["items"]]
+        == [
+            ("userMessage", "> Q0\n\nA0\n\n> Q1\n\nA1"),
+            ("userMessage", "quote " + BODY),
+            ("agentMessage", BODY),
+        ],
+        "only whole user replies are projected",
+    )
+
+
 async def output(w):
     response = await w.owner.get(w.thread() + "/turns/head/activity", params=dict(limit=50))
     (row,) = success(response)["items"]
@@ -133,6 +171,15 @@ async def output(w):
         "contentVersion" not in row and not w.host.calls("thread/items/read"),
         "no extra reads or agent version",
     )
+
+    w.host.saved.remove(ACTIVE)
+    path = w.thread() + "/turns/head/activity"
+    before = len(w.host.calls(ITEMS))
+    refused(await w.owner.get(path), 404)
+    check(len(w.host.calls(ITEMS)) == before, "unauthorized activity")
+    for flag in ("1", "yes", "True"):
+        view = success(await w.owner.get(path, params=dict(limit=50, archived=flag)))
+        check(view["items"] == [row], "archived activity scope")
 
 
 async def page_cap(w):
@@ -152,5 +199,13 @@ if __name__ == "__main__":
     main(
         __doc__,
         Projection,
-        dict(repeat=repeat, sparse=sparse, version=version, output=output, page_cap=page_cap, retry=retry),
+        dict(
+            answers=answers,
+            repeat=repeat,
+            sparse=sparse,
+            version=version,
+            output=output,
+            page_cap=page_cap,
+            retry=retry,
+        ),
     )

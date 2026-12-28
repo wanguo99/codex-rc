@@ -56,6 +56,7 @@ pub enum Kind {
     Native,
     Snapshot,
     Transcript,
+    Child,
     Item,
 }
 
@@ -156,6 +157,7 @@ impl Refusal {
         }
         let message = match kind {
             Kind::Transcript => message!("历史消息"),
+            Kind::Child => message!("子智能体历史消息"),
             Kind::Item => message!("消息详情"),
             _ => "暂时无法读取此环境的 Codex 数据。",
         };
@@ -282,6 +284,8 @@ mod tests {
             assert_eq!(refusal.0.1, "TARGET_READ_UNAVAILABLE");
             assert!(refusal.0.2.starts_with("历史消息") && refusal.0.2.contains(detail));
             assert_eq!(refusal.1.reason, Some(reason));
+            let child = Refusal::unavailable(Kind::Child, reason);
+            assert_eq!(child.0.2, format!("子智能体{}", refusal.0.2));
             let item = Refusal::unavailable(Kind::Item, reason);
             assert_eq!(item.0.2, refusal.0.2.replacen("历史消息", "消息详情", 1));
         }

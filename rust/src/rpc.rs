@@ -150,7 +150,8 @@ impl Drop for Pending {
 fn wire_failure(error: &Value) -> Reason {
     match Rejection::from_wire(error) {
         Rejection::ItemsUnavailable => Reason::ItemsUnavailable,
-        Rejection::Other if matches!(error["code"].as_i64(), Some(-32601 | -32602)) => {
+        Rejection::Other if error["code"] == -32601 => Reason::Rpc(Rejection::MethodNotFound),
+        Rejection::Other if error["code"] == -32602 => {
             Reason::Rpc(Rejection::InvalidMethodOrParams)
         }
         other => Reason::Rpc(other),
@@ -385,6 +386,9 @@ impl Rpc {
     }
 
     pub async fn identity(&self) -> Api<Account> {
+        self.identity_with_plan().await.map(|(account, _)| account)
+    }
+    pub(crate) async fn identity_with_plan(&self) -> Api<(Account, Option<String>)> {
         let result = self
             .read_identity()
             .await
@@ -394,26 +398,28 @@ impl Rpc {
         }
         result
     }
-    async fn read_identity(&self) -> Api<Account> {
+    async fn read_identity(&self) -> Api<(Account, Option<String>)> {
         let state = self
             .call("account/read", json!({"refreshToken":false}))
             .await?;
         let account = state.get("account").ok_or(ACCOUNT)?;
         if state["requiresOpenaiAuth"].is_boolean() {
             if account.is_null() {
-                return Ok(Account::LoggedOut);
+                return Ok((Account::LoggedOut, None));
             }
             if account["type"] == "apiKey" {
-                return Ok(Account::ApiKey);
+                return Ok((Account::ApiKey, None));
             }
         }
         if account["type"] != "chatgpt" {
             return Err(ACCOUNT);
         }
+        // A subscription is display metadata, never part of a principal.
+        let plan = account["planType"].as_str().map(str::to_owned);
         let user = valid(&state["userId"]);
         let workspace = valid(&state["workspaceRouting"]["chatgptAccountId"]);
         if let (Some(a), Some(b)) = (user, workspace) {
-            return Ok(Account::Chat(a.into(), b.into()));
+            return Ok((Account::Chat(a.into(), b.into()), plan));
         }
         let list = self
             .call_timeout(
@@ -437,7 +443,7 @@ impl Rpc {
         if user.is_some_and(|v| v != a) || workspace.is_some_and(|v| v != b) {
             return Err(ACCOUNT);
         }
-        Ok(Account::Chat(a.into(), b.into()))
+        Ok((Account::Chat(a.into(), b.into()), plan))
     }
 }
 

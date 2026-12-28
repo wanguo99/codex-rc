@@ -6,6 +6,7 @@ mod diagnostics;
 mod fingerprint;
 #[cfg(test)]
 mod fixture;
+mod goal;
 mod history;
 mod limits;
 pub(crate) mod management;
@@ -144,6 +145,7 @@ struct Create {
 enum Write {
     Manage(management::Form),
     Settings(Value),
+    Goal(Value),
     Interrupt(String),
     Message(Message),
     Answer(String, Answer),
@@ -159,6 +161,7 @@ impl Write {
             Self::Create(create) => json!(create),
             Self::Resume => json!({}),
             Self::Manage(form) => json!(form),
+            Self::Goal(fields) => fields.clone(),
             Self::Settings(fields) => json!({"version":2,"settings":fields}),
             Self::Interrupt(turn) => json!({"expectedTurnId":turn}),
         };
@@ -541,6 +544,7 @@ impl Intent {
                     .await
             }
             Write::Resume => return management::resume(dispatch).await,
+            Write::Goal(fields) => goal::apply(dispatch, fields).await,
             Write::Settings(fields) => settings::apply(dispatch, fields).await,
             Write::Manage(form) => return management::change(dispatch, form).await,
             Write::Interrupt(turn) => {
@@ -902,6 +906,7 @@ fn parse(
         object.remove("operationId");
         match action {
             "interaction" => Write::Answer(key.ok_or(invalid)?, Answer::parse(fields)?),
+            "goal" => Write::Goal(goal::parse(fields)?),
             "settings" => Write::Settings(settings::parse(fields)?),
             "create" => {
                 let form: Create = serde_json::from_value(fields).map_err(|_| invalid)?;
@@ -1062,6 +1067,10 @@ async fn create(
 pub fn routes() -> Router<App> {
     Router::new()
         .merge(project::routes())
+        .route(
+            "/targets/{target}/threads/{id}/goal",
+            axum::routing::patch(goal::patch),
+        )
         .route(
             "/targets/{target}/threads/{id}/settings",
             axum::routing::patch(settings::patch),

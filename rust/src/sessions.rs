@@ -6,6 +6,7 @@ use std::collections::{BTreeMap, HashMap, VecDeque};
 
 mod attachment;
 mod cache;
+mod checklist;
 mod children;
 mod collaboration;
 pub(crate) mod dismissals;
@@ -137,6 +138,9 @@ pub struct Thread {
     // Retain only metadata needed by the public thread summary.
     observed_settings: serde_json::Map<String, Value>,
     mode_revision: Option<String>,
+    checklist: checklist::Checklist,
+    pub(crate) goal_seq: u64,
+    pub(crate) goal_notice: Option<String>,
     initial_created: Option<f64>,
     retry: Option<String>,
     // A metadata refresh may be older than turn/started. Keep the native
@@ -175,6 +179,9 @@ impl Thread {
             pending_name: None,
             observed_settings: Default::default(),
             mode_revision: None,
+            checklist: Default::default(),
+            goal_seq: 0,
+            goal_notice: None,
             initial_created: None,
             retry: None,
             live_current: None,
@@ -392,6 +399,8 @@ impl Thread {
             "model":setting("model"),"modelProvider":setting("modelProvider"),"reasoningEffort":setting("reasoningEffort"),
             "serviceTier":setting("serviceTier"),"permissionProfile":setting("permissionProfile"),
             "collaborationMode":if self.attached {self.input_mode()} else {None},
+            "planRevision":if self.attached {self.checklist.revision.as_deref()}else{None},
+            "goalRevision":if self.attached {self.goal_seq}else{0},
             "modeRevision":if self.attached {self.mode_revision.as_deref()} else {None},
             "actualModel":self.projected_active().and_then(|id|self.cached_turn(id)).and_then(|t|t["actualModel"].as_str()),
             "lastInputAt":self.last_input(),
@@ -500,6 +509,19 @@ impl Thread {
     pub fn live_turns(&self) -> Vec<Value> {
         self.turns.iter().rev().take(2).rev().cloned().collect()
     }
+    pub(crate) fn goal_identity(&self, g: &Value) -> Option<String> {
+        if g["threadId"] != self.meta["id"]
+            || g["createdAt"].as_i64().is_none()
+            || g["objective"].as_str()?.trim().is_empty()
+        {
+            return None;
+        }
+        let s = json!([self.meta["id"], g["createdAt"], g["objective"]]);
+        Some(crate::crypto::sha256(
+            crate::crypto::ascii_json(&s.to_string()).as_bytes(),
+        ))
+    }
+
     fn apply(&mut self, method: &str, p: &Value) -> bool {
         if p.get("threadId").is_some_and(|id| *id != self.meta["id"]) {
             return false;
@@ -522,6 +544,26 @@ impl Thread {
                     return false;
                 }
                 self.observe_settings(&p["threadSettings"], false);
+            }
+            "turn/plan/updated" => {
+                if !self
+                    .checklist
+                    .observe(&self.meta["id"], self.live_current.as_deref(), p)
+                {
+                    return false;
+                }
+            }
+            "thread/goal/updated" | "thread/goal/cleared" => {
+                if p["threadId"] != self.meta["id"] {
+                    return false;
+                }
+                self.goal_seq = self.goal_seq.wrapping_add(1);
+                self.mode_activity();
+                self.goal_notice = if method == "thread/goal/updated" {
+                    self.goal_identity(&p["goal"])
+                } else {
+                    None
+                };
             }
             "model/rerouted" => {
                 let (Ok(id), Some(model)) = (
@@ -560,6 +602,7 @@ impl Thread {
                 self.observed_turn = true;
                 let opening = method == "turn/started";
                 if opening {
+                    self.checklist.advance(Some(id));
                     if self.live_current.as_deref() != Some(id) {
                         self.live_current = Some(id.into());
                         self.retry = None;

@@ -90,6 +90,9 @@ fn keep_event(
     turns: u64,
 ) -> bool {
     let method = frame["method"].as_str().unwrap();
+    if matches!(method, "thread/goal/updated" | "thread/goal/cleared") {
+        return true;
+    }
     if matches!(
         method,
         "thread/name/updated"
@@ -206,6 +209,9 @@ impl Thread {
             Some(
                 "thread/name/updated"
                     | "thread/settings/updated"
+                    | "thread/goal/updated"
+                    | "thread/goal/cleared"
+                    | "turn/plan/updated"
                     | "thread/status/changed"
                     | "turn/started"
                     | "turn/completed"

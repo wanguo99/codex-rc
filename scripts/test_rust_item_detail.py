@@ -89,6 +89,13 @@ async def fields(w):
                 ),
                 ("exact public field", name, field, offset),
             )
+    chunks = await asyncio.gather(*(read(w, "command", field="output", offset=n) for n in (1, 30000)))
+    for n, chunk in zip((1, 30000), chunks, strict=True):
+        check(
+            success(chunk)
+            == dict(text=TEXT[n : n + 30000], totalLength=len(TEXT), nextOffset=30001 if n == 1 else None),
+            "offsets are independent",
+        )
     for name, field in [("absent", "text"), ("reason", "text"), ("tool", "output"), ("agent", "output")]:
         refused(await read(w, name, field=field), 404)
     prior = len(w.host.calls(DETAIL))

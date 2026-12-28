@@ -58,8 +58,12 @@ pub(crate) async fn list(l: &Live, provider: Option<&str>) -> Api<Vec<Value>> {
         let Some(next) = next else {
             return Ok(items);
         };
-        if count >= 500 || cursors.len() >= 100 || !cursors.insert(next.clone()) {
-            return Err(NATIVE);
+        if items.len() >= 500 || cursors.len() >= 100 || !cursors.insert(next.clone()) {
+            return Err(crate::web::Fault(
+                axum::http::StatusCode::CONFLICT,
+                "HTTP_409",
+                "模型目录分页异常。",
+            ));
         }
         params["cursor"] = json!(next);
     }
@@ -92,8 +96,7 @@ pub(super) async fn creation(
 
 #[derive(Deserialize)]
 pub(super) struct Selection {
-    #[serde(default)]
-    archived: bool,
+    archived: Option<String>,
 }
 
 pub(super) async fn thread(
@@ -102,7 +105,15 @@ pub(super) async fn thread(
     Path((target, id)): Path<(String, String)>,
     Query(q): Query<Selection>,
 ) -> ReadResponse {
-    scoped(&app, &user, &target, &id, q.archived, true).await
+    scoped(
+        &app,
+        &user,
+        &target,
+        &id,
+        detail::flag(q.archived.as_ref())?,
+        true,
+    )
+    .await
 }
 
 pub(super) async fn settings(
@@ -111,7 +122,15 @@ pub(super) async fn settings(
     Path((target, id)): Path<(String, String)>,
     Query(q): Query<Selection>,
 ) -> ReadResponse {
-    scoped(&app, &user, &target, &id, q.archived, false).await
+    scoped(
+        &app,
+        &user,
+        &target,
+        &id,
+        detail::flag(q.archived.as_ref())?,
+        false,
+    )
+    .await
 }
 
 async fn scoped(

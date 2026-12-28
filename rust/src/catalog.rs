@@ -22,10 +22,14 @@ mod approvals;
 pub(crate) mod children;
 mod control;
 mod detail;
+mod details;
+pub(crate) mod goal;
 pub(crate) mod history;
 mod index;
 use index::history_page;
 pub(crate) mod models;
+mod plan_tool;
+mod profiles;
 mod quota;
 mod scan;
 mod scope;
@@ -513,33 +517,6 @@ async fn control(
     .await
 }
 
-async fn details(
-    State(app): State<App>,
-    user: User,
-    Path((target, id)): Path<(String, String)>,
-    Query(query): Query<ReadQuery>,
-) -> ReadResponse {
-    let l = live(&app, &user, &target, None).await?;
-    l.thread_scope.require(&id)?;
-    reads::run(&app, &user, &l, Kind::Native, async {
-        if query.archived == Some(true) {
-            return Err(crate::stubs::UNAVAILABLE);
-        }
-        let row = review(&l, &id).await?;
-        let s = l
-            .book()?
-            .threads
-            .get(&id)
-            .filter(|t| t.attached)
-            .map_or_else(|| Thread::new(&row).summary(), Thread::summary);
-        Ok(Json(
-            json!({"targetId":target,"epoch":l.epoch,"threadId":id,"thread":s,
-            "children":null,"goal":null,"plan":null,"lastPlan":null,"proposal":null,"adoptedProposal":null}),
-        ))
-    })
-    .await
-}
-
 async fn refresh(State(app): State<App>, user: User, Path(target): Path<String>) -> ReadResponse {
     let l = live(&app, &user, &target, None).await?;
     reads::run(&app, &user, &l, Kind::Native, async {
@@ -555,15 +532,21 @@ async fn refresh(State(app): State<App>, user: User, Path(target): Path<String>)
 async fn account(State(app): State<App>, user: User, Path(target): Path<String>) -> ReadResponse {
     let l = live(&app, &user, &target, None).await?;
     reads::run(&app, &user, &l, Kind::Native, async {
-        l.identity().await?;
+        let mut cache = l.account_view.lock().await;
+        if let Some((time, view)) = cache.as_ref()
+            && time.elapsed() < std::time::Duration::from_secs(30)
+        {
+            return Ok(Json(view.clone()));
+        }
+        let plan = l.account_plan().await?;
         let name = match l.account {
             Account::Chat(..) => Some("chatgpt"),
             Account::ApiKey => Some("apiKey"),
             Account::LoggedOut => None,
         };
-        Ok(Json(
-            json!({"type":name,"plan":null,"updatedAt":now() as i64}),
-        ))
+        let view = json!({"type":name,"plan":plan,"updatedAt":now() as i64});
+        *cache = Some((tokio::time::Instant::now(), view.clone()));
+        Ok(Json(view))
     })
     .await
 }
@@ -571,6 +554,15 @@ async fn account(State(app): State<App>, user: User, Path(target): Path<String>)
 pub fn routes() -> Router<App> {
     Router::new()
         .route("/threads", get(aggregate::all))
+        .route("/targets/{target}/plan-tool", get(plan_tool::show))
+        .route(
+            "/targets/{target}/threads/{id}/permission-profiles",
+            get(profiles::list),
+        )
+        .route(
+            "/targets/{target}/threads/{id}/collaboration",
+            get(profiles::collaboration),
+        )
         .route("/targets/{target}/models", get(models::creation))
         .route("/targets/{target}/threads/{id}/models", get(models::thread))
         .route(
@@ -599,7 +591,11 @@ pub fn routes() -> Router<App> {
             post(search::history_search),
         )
         .route("/targets/{target}/threads/{id}/control", get(control))
-        .route("/targets/{target}/threads/{id}/details", get(details))
+        .route("/targets/{target}/threads/{id}/details", get(details::read))
+        .route(
+            "/targets/{target}/threads/{id}/children/{child_id}/transcript",
+            get(history::child),
+        )
         .route(
             "/targets/{target}/threads/{id}/interactions",
             get(interactions),

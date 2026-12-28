@@ -64,6 +64,18 @@ impl Identities {
         purpose: Purpose,
         fresh: bool,
     ) -> Api<bool> {
+        self.probe(rpc, expected, purpose, fresh)
+            .await
+            .map(|(valid, _)| valid)
+    }
+
+    pub(crate) async fn probe(
+        &self,
+        rpc: &Rpc,
+        expected: &Account,
+        purpose: Purpose,
+        fresh: bool,
+    ) -> Api<(bool, Option<String>)> {
         let (_slot, _ordinary) = if fresh {
             (Some(self.slots.acquire().await.map_err(|_| LOST)?), None)
         } else {
@@ -74,14 +86,26 @@ impl Identities {
         }
         let start = Instant::now();
         if !fresh && self.evidence.lock().map_err(|_| LOST)?[purpose as usize].hit(start) {
-            return Ok(true);
+            return Ok((true, None));
         }
-        let result = rpc.identity().await.map(|actual| &actual == expected);
+        let result = rpc.identity_with_plan().await;
         if rpc.closed.is_cancelled() {
             return Err(STALE);
         }
         let mut evidence = self.evidence.lock().map_err(|_| LOST)?;
-        evidence[purpose as usize].record(start, result, fresh)
+        let valid = evidence[purpose as usize].record(
+            start,
+            result
+                .as_ref()
+                .map(|(actual, _)| actual == expected)
+                .map_err(|e| *e),
+            fresh,
+        )?;
+        let plan = result
+            .ok()
+            .filter(|(actual, _)| actual == expected)
+            .and_then(|(_, plan)| plan);
+        Ok((valid, plan))
     }
 }
 

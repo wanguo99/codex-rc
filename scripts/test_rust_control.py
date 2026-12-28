@@ -81,6 +81,14 @@ class Quota(ControlFixture):
         return await super().rpc(ws, method, params)
 
 
+class Ordinary(Quota):
+    async def rpc(self, ws, method, params):
+        data = await super().rpc(ws, method, params)
+        if method == "thread/turns/list":
+            data["data"][0]["error"] = dict(codexErrorInfo="other", message="usageLimitExceeded")
+        return data
+
+
 class Changed(Quota):
     async def rpc(self, ws, method, params):
         if method == "account/rateLimits/read":
@@ -103,6 +111,11 @@ async def quota(host, actor):
     base = f"targets/{target['targetId']}/threads/{SAVED}"
     op = {"connectionEpoch": target["connectionEpoch"], "operationId": str(uuid4())}
     check(success(await actor.post(base + "/resume", json=op))["state"] == "confirmed", "quota attach")
+    if isinstance(host, Ordinary):
+        for _ in range(2):
+            check(success(await actor.get(base + "/control"))["quotaRecovery"] is None, "untyped quota hint")
+        check(not host.calls("account/rateLimits/read"), "display text triggered quota read")
+        return
     if isinstance(host, Changed):
         view = success(await actor.get(base + "/control"))
         check(
@@ -282,7 +295,7 @@ if __name__ == "__main__":
     parser.add_argument("--dist", type=Path, required=True)
     args = parser.parse_args()
     for binary in (None, args.binary.resolve(strict=True)):
-        for fixture in (Pending, Quota, Ready, Unavailable, Changed):
+        for fixture in (Pending, Quota, Ready, Unavailable, Changed, Ordinary):
             with tempfile.TemporaryDirectory() as tmp, private_environment(Path(tmp)):
                 asyncio.run(run(Path(tmp), binary, args.dist, fixture))
     finish()
