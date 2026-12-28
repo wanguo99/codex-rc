@@ -1,5 +1,34 @@
 # Rust 后端进度与专项验证
 
+<a id="p2-02"></a>
+## 2026-12-28 · P2-02 允许列表与事件恢复
+
+`f699b5e` 对应 298–304。本批 5 项已实现，F09-078、082 部分实现。累计复核 304 项，282 项已实现，22 项部分实现，942 项尚余 660 项。回退点为 `0ca90e2`。
+
+- 沿用主线构造时提供允许集合的方式，正式服务默认空集。已加载目录、精确搜索、会话读取、恢复与偏好均受同一范围限制。空集使用普通程序，100 和 101 项用独立构造夹具验证，超过原生上限仍由本地裁剪。夹具不加入产品设置或正式候选。
+- 同用户同工作区共享版本汇总，每个页面独立重新授权、订阅和发送。双端实测突发合并、暂停一个接收方、两页同步待办解决、断流重建正文、不重放恢复或写入、离线清理和第三方空版本。慢写超时以模拟时钟单测验证，没有据此推断系统套接字缓冲区耗尽。临时程序区分升级前显式提示后关闭与普通重启仅 1012。
+- 原版 Chromium 分别保留手机和桌面显示方式。Python 按筛选提交、反向同步和刷新成功，Rust H114 仍为 405，真实请求回退。额外模拟成功仅核对前端分组。H016 完整外观和 H114 是配对中仅有的差距，P5 补齐。
+- Linux x64 格式、Clippy、181 个 Rust 单测、构建、schema、Ruff、20 个迁移工具测试、49 个 Python 测试、三项身份检查、27 项原版前端测试和断网双原生客户端 19 个 HTTP 操作通过。Windows x64、Zig 辅助 Apple Silicon 主程序与测试交叉构建通过，官方 Apple SDK 及两平台实机仍缺。下一批 P2-03 按活跃优先、可见页面和阅读位置核验。
+
+复现沿用 P1-03 的私有目录、`runner`、`RC` 和 `DIST`。
+
+```bash
+export PYTHONPATH=backend:tests
+.venv/bin/python -B -m unittest test_catalog_events test_commercial_runtime_events test_commercial_runtime_scan test_service_notice
+for t in catalog_allowlist workspace_events catalog_browser catalog_admission workspace_frames control scopes shared_reads reset_races online device_switch native_identity notice shutdown final_guard read_samples bindings; do
+    "${runner[@]}" .venv/bin/python -B "scripts/test_rust_${t}.py" "$RC" --dist "$DIST" || exit 1
+done
+(cd frontend && node --test tests/commercial-ui/domain.test.mjs tests/workspace/chat-refresh.mjs tests/workspace/target-changes.mjs)
+bash scripts/test-rust-native-clients.sh "$RC"
+"${runner[@]}" .venv/bin/python -B scripts/rust_diff.py "$RC" --dist "$DIST"
+```
+
+复现受限构造时，仅在第二份临时 Rust 源码中将 `rust/src/connections.rs` 中的 `catalog::ThreadScope::new(Default::default())` 替换为 `catalog::ThreadScope::new(std::env::var("TEST_THREAD_SCOPE").expect("test-only").split(',').map(str::to_owned).collect())`。沿用相同的独立构建工具链和原版静态资源，使用独立目标目录执行 `cargo build --frozen`，临时程序路径记作 `FIXTURE`。合并工作台监听前后分别验证了受限构造。
+
+```bash
+"${runner[@]}" .venv/bin/python -B scripts/test_rust_catalog_allowlist.py "$RC" --dist "$DIST" --scoped-fixture "$FIXTURE"
+```
+
 <a id="p2-01"></a>
 ## 2026-12-28 · P2-01 目录准入与 WSS 握手
 
