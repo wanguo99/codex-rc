@@ -7,11 +7,11 @@ use crate::{
 
 pub(super) async fn patch(
     State(app): State<App>,
-    user: Api<User>,
+    user: User,
     Path((target, thread)): Path<(String, String)>,
     body: Body,
 ) -> Submitted {
-    submit(app, user, target, thread, "goal", None, body).await
+    submit(app, Ok(user), target, thread, "goal", None, body).await
 }
 
 fn hex(v: &Value, n: usize) -> bool {

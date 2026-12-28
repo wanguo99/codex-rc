@@ -241,6 +241,10 @@ async def changes(t, peer, outsider):
     create = dict(change="create", objective="  目标🙂  ")
     pause = dict(change="pause", expectedUpdatedAt=1)
     first_body = t.body(**create)
+    anonymous = c.build_request("PATCH", path, json=first_body)
+    del anonymous.headers["cookie"]
+    del anonymous.headers["x-rc-device"]
+    check((await c.send(anonymous)).status_code == 401, "anonymous valid goal")
     hidden(await outsider.patch(path, json=first_body))
     for invalid in [
         {},
