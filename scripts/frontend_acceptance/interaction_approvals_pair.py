@@ -42,7 +42,7 @@ GRANTS = {
 }
 
 
-def cases(family, rust):
+def cases(family, rust, *, require_full=False):
     # Isolate keyboard combinations in their own run, within the ordinary read budget.
     if family == "shortcuts":
         for panel, offset in (("expanded", 886), ("inline", 918)):
@@ -56,12 +56,12 @@ def cases(family, rust):
         ("compact", compact, quick),
         ("inline", first + 72, choices),
     ):
-        if rust and family == "mcp":
+        if rust and not require_full and family == "mcp":
             # A single unsupported request per surface, never invent absent actions.
             yield (f"blocked-{panel}", panel, None, None)
             continue
         for i, choice in enumerate(options):
-            if rust and family == "writeStdin" and choice == "acceptForSession":
+            if rust and not require_full and family == "writeStdin" and choice == "acceptForSession":
                 yield (f"blocked-{panel}", panel, choice, None)
                 continue
             for j, key in enumerate(("pointer", "Enter", "Space")):

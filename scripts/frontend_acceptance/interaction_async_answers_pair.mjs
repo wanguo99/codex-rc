@@ -156,7 +156,7 @@ async function answer(a, b, draft, i, key) {
       '。H092、合成 turn/steer 的题号、题干、值、操作号一致，原聊天草稿独立，双端索引退场',
   )
 }
-async function verify(a, b) {
+export async function verify(a, b, supported = mode === 'python') {
   check(
     'FE7-answers-devices',
     a.device &&
@@ -174,7 +174,7 @@ async function verify(a, b) {
   if (inline) await switchInline(b)
   const draft = 'ordinary independent chat draft'
   await composer(b).fill(draft)
-  if (mode === 'rust') {
+  if (!supported) {
     const id = 'W18-' + first
     await stage(id)
     await Promise.all([a, b].map((p) => blocked(p, id)))
@@ -188,8 +188,9 @@ async function verify(a, b) {
   await stage('final')
   check(
     'FE7-answers-final',
-    clean(a, b, mode === 'python' ? 7 : 0),
+    clean(a, b, supported ? 7 : 0),
     '未发送聊天草稿，未发起新轮次、真实操作或原生审批响应',
   )
 }
-await pair(() => client(false, (a) => client(narrow, (b) => verify(a, b))))
+if (process.argv[1] === import.meta.filename)
+  await pair(() => client(false, (a) => client(narrow, (b) => verify(a, b))))

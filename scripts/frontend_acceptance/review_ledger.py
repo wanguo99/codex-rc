@@ -7,10 +7,13 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import subprocess
 
 from case_assertions import case_lines, filename
 from check_ledger import PHASES, check_archive, git_tree, read_rows
+from fe11_locations import interaction_locations
 from hits import original
+from ledger_sources import BASELINE_TESTS, check_call, locations, recorded, span, verify_phase
 from matrix import INVENTORY, PROGRESS, ROOT, index, matrix, require, validate
 from pair_evidence import FINAL, FOCUS_BUILD, LAYOUT, PAIRED_STAGES, PANELS, SERVICES, SHORT
 from review_boundaries import BOUNDARIES, PANEL, SWIPE, boundary_index
@@ -21,31 +24,6 @@ from rust_gap_closure import verify_gates
 
 SUPPLEMENT = PROGRESS.with_name("frontend-fe10-1.jsonl")
 STATUSES = {"已验证通过", "部分验证", "存在功能差距", "仅静态核对", "环境受限", "测试异常"}
-RENAMED = {
-    "api.ts": "adapters/http/client.ts",
-    "apiV2.ts": "adapters/v2/workspace.ts",
-    "appearanceStore.ts": "features/settings/useWorkspaceAppearance.ts",
-    "catalogSource.ts": "ports/catalog.ts",
-    "planMode.ts": "application/commands/usePlanMode.ts",
-    "ports.ts": "ports/workspace.ts",
-    "readFailure.ts": "shared/readFailure.ts",
-    "sessionInteractionStore.ts": "features/interactions/useSessionInteractions.ts",
-    "sessionManagementStore.ts": "features/lifecycle/useSessionManagement.ts",
-    "terminalWorkspace.ts": "features/terminal/useTerminalWorkspace.ts",
-    "types.ts": "adapters/v2/sessions.ts",
-    "usageStore.ts": "features/usage/useUsage.ts",
-}
-
-
-@cache
-def source_location(path):
-    if (ROOT / path).is_file():
-        return path
-    name = Path(path).name
-    source = ROOT / "frontend/src"
-    options = [source / RENAMED[name]] if name in RENAMED else list(source.rglob(name))
-    require(len(options) == 1 and options[0].is_file(), f"Review moved implementation {path}")
-    return options[0].relative_to(ROOT).as_posix()
 
 
 @cache
@@ -113,6 +91,7 @@ def verify_probes(records, progress):
                 for ref in refs:
                     path, n = ref.rsplit(":", 1)
                     require(path == paths[k] and path in files, f"Wrong case group {k}")
+                    check_call(k, path, original(tests, path), int(n))
                     require(
                         k in probe_lines(tests, path).get(int(n), set()),
                         f"Missing case assertion {k}",
@@ -131,6 +110,7 @@ def verify_probes(records, progress):
         )
         result[k] = anchor
     require(used == suites.keys(), "Unlinked supplemental run")
+    recorded(SUPPLEMENT, records)
     return result
 
 
@@ -151,6 +131,7 @@ def validate_progress(definitions, progress):
         and index(t for t in baseline if t["record"] == "interaction").keys() == definitions.keys(),
         "Wrong baseline coverage",
     )
+    verify_phase(PROGRESS.with_name("frontend-baseline.jsonl"), baseline)
     for k, definition in definitions.items():
         updates = progress[k]["updates"]
         stages = [u["evidence"]["stage"] for u in updates]
@@ -173,13 +154,15 @@ def validate_progress(definitions, progress):
                 ),
                 f"Invalid update {k}",
             )
+            locations(k, u)
             if ev["stage"] == "FE0.9":
                 file, line = ev["references"][0].rsplit(":", 1)
                 require(
                     file == "frontend-baseline.jsonl"
                     and 0 < int(line) <= len(baseline)
                     and baseline[int(line) - 1]["id"] == k
-                    and baseline[0]["commit"] == u["commit"],
+                    and baseline[0]["commit"] == u["commit"]
+                    and ev.get("testCommit") == BASELINE_TESTS,
                     f"Wrong baseline reference {k}",
                 )
             else:
@@ -214,6 +197,20 @@ def basis(k, case, extra, counts):
     raise ValueError(f"No independent assertion for {k}")
 
 
+def pair_runs(refs, snapshots):
+    """Expose each run without attributing stage-wide services to one build."""
+    for service, observations in refs.items():
+        for anchor, engines in observations.items():
+            build = snapshots[anchor.rsplit(":", 1)[0]]
+            yield {
+                "reference": anchor,
+                "commit": build["commit"],
+                "testCommit": build["testCommit"],
+                "service": service,
+                "engines": engines,
+            }
+
+
 def review(pair_stage="FE10.2"):
     rows = matrix()
     validate(rows)
@@ -234,15 +231,19 @@ def review(pair_stage="FE10.2"):
     # Keep the original full regression as the default view. All subsequent
     # targeted runs are verified even when looking up a different stage.
     paired_runs = {}
+    snapshots = {}
     focus = {}
     boundaries = {}
     for stage, paths in PAIRED_STAGES.items():
         archives = {path: read_rows(path) for path in paths}
+        snapshots.update((path.name, rows[0]) for path, rows in archives.items())
         browser = None
         if stage == "FE10.3":
+            focus_rows = read_rows(FOCUS)
             focus = verify_focus(
-                read_rows(FOCUS), archives[LAYOUT][0], archives[PANELS][0], archives[SHORT][0], progress
+                focus_rows, archives[LAYOUT][0], archives[PANELS][0], archives[SHORT][0], progress
             )
+            recorded(FOCUS, focus_rows)
             browser = focus
         elif stage == "FE10.7":
             ui = read_rows(BOUNDARIES)
@@ -250,6 +251,9 @@ def review(pair_stage="FE10.2"):
             boundaries = verify_browser_links(
                 ui[0], archives[FOCUS_BUILD][0], boundary_index(ui), progress, "boundaries"
             )
+            recorded(BOUNDARIES, ui)
+            for ref in [*ui[0]["shared"], *(row["test"] for row in ui[1:])]:
+                span(ui[0]["testCommit"], ref)
             browser = boundaries
             verify_gates(archives[FINAL], progress)
         paired_runs[stage] = verify_pairs(archives, progress, stage, browser=browser)
@@ -257,11 +261,18 @@ def review(pair_stage="FE10.2"):
     counts = Counter(
         ref.removeprefix("replacement:") for _, case, _ in owned.values() for ref in case["checks"]
     )
+    # Keep provenance anchored to the recorded tree. Resolve the later
+    # implementation path separately against this checkout's tracked sources.
+    head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+    sources = git_tree(head)
     result = []
     for d in rows:
         k = d["id"]
         ref, case, _ = owned[k]
         u = d["current"]
+        resolved = locations(k, u)
+        current = interaction_locations(k, d["transport"], resolved, sources)
+        require(all((ROOT / path).is_file() for path in current), f"Review moved implementation {k}")
         item = {
             "id": k,
             "features": d["features"],
@@ -275,12 +286,16 @@ def review(pair_stage="FE10.2"):
             "scope": d["baseline"]["scope"],
             "basis": basis(k, case, extra, counts),
             "phase": ref,
-            "locations": sorted({source_location(path) for path in u["locations"]}),
+            "recordedCommit": u["commit"],
+            "recordedLocations": u["locations"],
+            "locations": current,
             "status": u["status"],
             "difference": u["difference"],
             "remaining": u["remaining"],
             "latest": u["evidence"]["references"][0],
         }
+        if resolved != u["locations"]:
+            item["correctedLocations"] = resolved
         if k in extra:
             item["supplement"] = extra[k]
         if k in focus:
@@ -290,6 +305,7 @@ def review(pair_stage="FE10.2"):
         if k in pairs:
             item["pairs"] = pairs[k]
             item["pairStage"] = pair_stage
+            item["pairRuns"] = list(pair_runs(pairs[k], snapshots))
             paired = next(
                 x["evidence"] for x in progress[k]["updates"] if x["evidence"]["stage"] == pair_stage
             )

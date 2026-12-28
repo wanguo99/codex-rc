@@ -60,17 +60,17 @@ async function observe(page) {
   )
 }
 
-async function run(page, writes, activate) {
+async function run(page, writes, activate, requireSerial = false) {
   await init(page, activate)
   const [a, b] = peers
   await observe(page)
   page.on('request', (req) => {
     if (req.method() === 'POST' && req.url() === b.path + '/messages') device = req.headers()['x-rc-device']
   })
-  await send(page, activate, a)
+  await send(page, activate, a, requireSerial)
   await page.waitForFunction(() => window.independentChecks.signal)
   if (narrow) await activate(button(page, '返回会话列表'))
-  await send(page, activate, b)
+  await send(page, activate, b, requireSerial)
   assert.equal(a.op === b.op, process.env.RC_TASK_SCENARIO === 'same')
   // The first automatic read is due after 1 s. The held request has a
   // separate 12 s deadline. Enter no dialog until after the observation.
@@ -135,5 +135,14 @@ async function run(page, writes, activate) {
     !status.aborted,
     '仅人工核对 beta 的 H069 成功，alpha 正在执行的自动 H068 保持有效',
   )
+  if (requireSerial)
+    check(
+      'FE11.H086.serial',
+      a.serialVerified && b.serialVerified && a.thread === b.thread && a.target !== b.target,
+      '两个目标都明确声明串行消息，且两次 H096 均携带 followCurrent，操作号隔离符合原用例',
+    )
 }
-await pair(() => fixture(narrow, run, allow))
+export function parallel() {
+  return pair(() => fixture(narrow, (page, writes, activate) => run(page, writes, activate, true), allow))
+}
+if (process.argv[1] === import.meta.filename) await pair(() => fixture(narrow, run, allow))

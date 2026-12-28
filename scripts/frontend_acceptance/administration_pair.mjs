@@ -1,8 +1,8 @@
+import { requireRegistry } from './fe11_registry_contract.mjs'
 // Fresh administrator and member on distinct devices of the same temporary server.
 import {
   api,
   auth,
-  mode,
   password,
   origin,
   button,
@@ -25,7 +25,7 @@ function permit(req) {
   const url = req.url()
   switch (req.method()) {
     case 'POST':
-      return url === users || ([tickets, invitations].includes(url) && mode === 'python')
+      return url === users || ([tickets, invitations].includes(url) && requireRegistry)
     case 'PATCH':
       return !!subject && [subject, subject + '/role'].includes(url)
     case 'DELETE':
@@ -73,7 +73,7 @@ async function run(page, writes, activate) {
   )
   check(
     'W04-117',
-    order.join() === (mode === 'python' ? [users, tickets, api + 'admin/open-invitations'] : [users]).join(),
+    order.join() === (requireRegistry ? [users, tickets, api + 'admin/open-invitations'] : [users]).join(),
     '按服务能力顺序读取名单与票据，不读取未开放票据',
   )
   check(
@@ -85,7 +85,7 @@ async function run(page, writes, activate) {
   await tab(panel, create).click()
   await field(panel, '用户名').fill(name)
   await field(panel, '初始密码').fill(initial)
-  if (mode === 'rust')
+  if (!requireRegistry)
     check(
       'FE3.admin.capability',
       !admin.accountTickets && !(await panel.getByLabel('开户方式').count()),
@@ -215,7 +215,7 @@ async function run(page, writes, activate) {
   const promote = wait(page, subject + '/role', 'PATCH')
   await confirm(page, role, 'admin', true)
   const change = await promote
-  if (mode === 'rust') {
+  if (!requireRegistry) {
     await panel.getByRole('alert').waitFor()
     check(
       'W04-026',

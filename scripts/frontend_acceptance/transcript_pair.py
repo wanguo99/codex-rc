@@ -7,6 +7,7 @@ from single_target import run_single
 
 class ReaderTarget(Target):
     preview = True
+    require_item_clock = False
 
     def __init__(self, home):
         super().__init__(home, "alpha")
@@ -29,13 +30,13 @@ class ReaderTarget(Target):
         ]
         assert self.auth and set(self.paths) == {self.expected_path}
         assert self.loaded == {ACTIVE} and self.saved == {ACTIVE, SAVED}
-        # Both catalogues request the timestamp of the unloaded synthetic row.
-        # Rust reads one turn without items. Python reads the first item page.
+        # Older Rust builds read one turn. Current builds use the four-item message-time page.
+        item_clock = self.require_item_clock or mode == "python"
         turns = self.calls("thread/turns/list")
         assert any(params["threadId"] == ACTIVE for params in turns)
         for params in turns:
             if params["threadId"] != ACTIVE:
-                assert mode == "rust"
+                assert mode == "rust" and not item_clock
                 assert params == {
                     "threadId": SAVED,
                     "limit": 1,
@@ -45,7 +46,7 @@ class ReaderTarget(Target):
         assert any(p["threadId"] == ACTIVE for p in self.calls("thread/items/list"))
         for params in self.calls("thread/items/list"):
             if params["threadId"] != ACTIVE:
-                assert mode == "python"
+                assert item_clock
                 assert params == {"threadId": SAVED, "sortDirection": "desc", "limit": 4, "deferImages": True}
         for frame in self.frames:
             method = frame.get("method", "")

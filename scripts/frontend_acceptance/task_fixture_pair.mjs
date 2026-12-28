@@ -23,7 +23,7 @@ export const ids = []
 export const reads = []
 
 export function allow(url, fields, method = 'PATCH') {
-  assert.ok(python)
+  assert.ok(python || taskWrite(url, method))
   intents.push({ url, fields, method, check: typeof fields === 'function' ? fields : null })
 }
 
@@ -104,7 +104,7 @@ export async function goals(page, activate) {
   await details(page, activate, button(page.locator('.chat-header'), '工作计划'), 'plan')
   const data = await details(page, activate, button(dialog(page, '工作计划'), '创建或执行'), 'goal')
   const view = dialog(page, '任务目标')
-  if (!python) {
+  if (!goalOK) {
     await view.getByText(/当前后台暂时无法提供目标信息/).waitFor()
     check(
       'FE8.Rust.goal',
@@ -230,4 +230,14 @@ function isTaskWrite(url) {
     url === scope.base + '/plan-tool' ||
     (url.startsWith(scope.path + '/') && !url.startsWith(scope.path + '/reading?'))
   )
+}
+
+// Only the explicit FE11 entry exercises H072 on both backends.
+export const toolWrites = python || process.argv[1] === import.meta.dirname + '/fe11_tool_pair.mjs'
+
+export const goalOK = python || process.argv[1] === import.meta.dirname + '/fe11_goal_pair.mjs'
+function taskWrite(url, method) {
+  if (method !== 'PATCH') return false
+  if (toolWrites && url === scope.base + '/plan-tool') return true
+  return goalOK && [scope.path + '/goal', scope.path + '/settings'].includes(url)
 }

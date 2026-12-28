@@ -1,10 +1,10 @@
+import { requireRegistry } from './fe11_registry_contract.mjs'
 // The bootstrap administrator is never changed. Each self-service action is
 // performed by a distinct synthetic secondary administrator on their own ID.
 import assert from 'node:assert/strict'
 import {
   api,
   auth,
-  mode,
   origin,
   button,
   field,
@@ -18,7 +18,7 @@ import {
 } from './registry_fixture.mjs'
 const users = api + 'admin/users'
 const generated = users + '/generated'
-const python = mode === 'python'
+
 const identity = auth + 'session'
 const title = '用户管理'
 const close = '关闭管理面板'
@@ -59,7 +59,7 @@ async function self(member, action) {
       const role = field(panel, member.name + ' 的权限')
       await option.waitFor()
       assert.ok((await role.isEnabled()) && (await role.inputValue()) === 'admin')
-      if (!python && action === 'toggle') {
+      if (!requireRegistry && action === 'toggle') {
         check(
           'W04-051.blocked',
           !(await option.locator('option[value="delete"]').count()),
@@ -85,12 +85,12 @@ async function self(member, action) {
       }
       const [result, renewed] = await Promise.all([
         by(page, subject, method),
-        python ? by(page, identity) : null,
+        requireRegistry ? by(page, identity) : null,
         select(),
       ])
       assert.equal(writes.filter((url) => url === subject).length, 1)
       assert.equal(await result.request().headerValue('x-rc-device'), current.deviceId)
-      if (python) {
+      if (requireRegistry) {
         await button(page, '登录').waitFor()
         check(
           id,
@@ -219,7 +219,7 @@ async function owner(page, writes, activate) {
   async function createOne(label, random, administrator, hold = false) {
     const name = 'additional-' + label
     const endpoint = random ? generated : users
-    if (python) await kind.selectOption(random ? 'random' : 'manual')
+    if (requireRegistry) await kind.selectOption(random ? 'random' : 'manual')
     await role.selectOption(administrator ? 'admin' : 'user')
     await input.fill(name)
     const initial = secret()
@@ -288,7 +288,7 @@ async function owner(page, writes, activate) {
     role: await createOne('role', false, true, true),
     toggle: await createOne('toggle', false, true),
   }
-  if (python) {
+  if (requireRegistry) {
     subjects.delete = await createOne('delete', true, true)
     subjects.reset = await createOne('reset', true, true)
     await createOne('member', true, false)
@@ -310,7 +310,7 @@ async function owner(page, writes, activate) {
     'W04-010.mode',
     (await input.inputValue()) === '' &&
       (await role.inputValue()) === 'user' &&
-      (python ? (await kind.inputValue()) === 'manual' : !(await kind.count())),
+      (requireRegistry ? (await kind.inputValue()) === 'manual' : !(await kind.count())),
     '新开户表单清空，按当前服务策略使用指定密码',
   )
   for (const [key, subject] of Object.entries(subjects)) {
@@ -322,6 +322,6 @@ await pair(() =>
   fixture(
     true,
     owner,
-    (req) => req.method() === 'POST' && (req.url() === users || (python && req.url() === generated)),
+    (req) => req.method() === 'POST' && (req.url() === users || (requireRegistry && req.url() === generated)),
   ),
 )

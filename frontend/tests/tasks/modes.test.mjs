@@ -369,3 +369,231 @@ test('W19-105/108/358/778 a current report can precede the send receipt, unrelat
   }
   assert.deepEqual(await page.evaluate(() => task.writes.map((w) => w.kind)), ['steps', 'steps'])
 })
+
+test('W19-347/774 a running discussion explains why it cannot submit a proposal', async (t) => {
+  const page = await pendingRequest(t)
+  await page.evaluate(async () => {
+    const { planRequestKind } = await import('/src/domain/planRequest.ts')
+    await task.update({ status: 'active', activeTurnId: 'running' })
+    const kind = planRequestKind({ inputVersion: 'current', thread: task.props.thread })
+    if (!kind) task.props.requestPlan = undefined
+  })
+  const request = page.getByRole('button', { name: '生成方案', exact: true })
+  const message = page.getByText('本轮结束后可请求方案', { exact: true })
+  assert.ok(await request.isDisabled())
+  assert.ok(await message.isVisible())
+  await request.evaluate((button) => button.click())
+  await page.evaluate(() => (task.props.mode.changing = true))
+  assert.equal(await message.count(), 0)
+  await page.evaluate(async () => {
+    task.props.mode.changing = false
+    await task.update({ collaborationMode: 'default', pendingCount: 1 })
+  })
+  assert.equal(await message.count(), 0)
+  assert.ok(await page.getByText('请核对会话模式、待办和权限', { exact: true }).isVisible())
+  assert.ok(await page.getByRole('button', { name: '生成计划', exact: true }).isDisabled())
+  assert.deepEqual(await page.evaluate(() => task.writes), [])
+})
+
+test('W19-105/106/107/778 isolated proposal changes cannot satisfy or overwrite a progress request', async (t) => {
+  const page = await pendingRequest(t)
+  await page.evaluate(async () => {
+    const { reads, update, resolve } = task
+    const plan = { turnId: 'current', steps: [{ step: '已核验步骤', status: 'inProgress' }] }
+    task.snapshot = { planReportId: 'original', plan }
+    await update({
+      collaborationMode: 'default',
+      activeTurnId: 'current',
+      status: 'active',
+      planReportId: 'original',
+    })
+    await resolve(reads.length - 1, task.snapshot)
+    task.change = async (fields) => {
+      const count = reads.length
+      await update(fields)
+      return reads.slice(count).map((r) => r.section)
+    }
+  })
+  const request = page.getByRole('button', { name: '更新计划', exact: true })
+  await request.click()
+  await page.evaluate(() => task.complete(''))
+  const waiting = page.getByText('已发送，等待 Codex 上报阶段清单。', { exact: true })
+  await waiting.waitFor()
+  const change = (fields) => page.evaluate((fields) => task.change(fields), fields)
+  assert.deepEqual(await change({ proposalRevision: 'another' }), ['plan'])
+  assert.deepEqual(await change({ proposalPending: true }), ['plan'])
+  assert.equal(await page.evaluate(() => task.reads.at(-2).signal.aborted), true)
+  await page.evaluate(async () => {
+    const { reads, resolve, snapshot } = task
+    await resolve(reads.length - 1, { ...snapshot, proposalPending: true })
+    await resolve(reads.length - 2, {
+      planReportId: 'late',
+      plan: { turnId: 'current', steps: [{ step: '已过期步骤', status: 'completed' }] },
+    })
+  })
+  assert.ok(await waiting.isVisible())
+  assert.ok(await request.isDisabled())
+  assert.ok(await page.getByText('Codex 正在整理新方案…', { exact: true }).isVisible())
+  assert.equal(await page.getByText('已过期步骤').count(), 0)
+  assert.deepEqual(await change({ planReportId: 'new' }), ['plan'])
+  await page.evaluate(() => task.resolve(task.reads.length - 1, { ...task.snapshot, planReportId: 'new' }))
+  assert.ok(await page.getByText('已收到本轮清单，阶段和进度未变。', { exact: true }).isVisible())
+  assert.ok(await request.isEnabled())
+  assert.equal(await waiting.count(), 0)
+  assert.deepEqual(await page.evaluate(() => task.writes.map((w) => w.kind)), ['steps'])
+})
+
+test('W19-355/671/796 the pending step request locks actions and swipes only until the receipt', async (t) => {
+  const { swipe } = await import('../workspace/touch.mjs')
+  const page = await pendingRequest(t)
+  page.setDefaultTimeout(5000)
+  await page.setViewportSize({ width: 390, height: 820 })
+  await page.evaluate(async () => {
+    task.backs = 0
+    task.props.back = () => task.backs++
+    await task.update({ collaborationMode: 'default' })
+  })
+  const request = page.getByRole('button', { name: '生成计划', exact: true })
+  const toggle = page.locator('.plan-row button.plan-mode')
+  const goal = page.locator('.plan-row button.plan-goal')
+  const body = page.locator('.plan-window .dialog-body')
+  await page.getByRole('button', { name: '刷新', exact: true }).click()
+  assert.ok(await page.getByText('正在处理…', { exact: true }).isVisible())
+  assert.ok(await request.isDisabled())
+  assert.equal(await page.getByText(/本轮结束后可请求方案|请核对会话模式、待办和权限/).count(), 0)
+  await page.evaluate(() => task.resolve(task.reads.length - 1, {}))
+  await request.click()
+  await page.getByRole('button', { name: '正在发送…', exact: true }).waitFor()
+  await swipe(body, 60, 176, 0, 'hold')
+  assert.equal(await page.locator('[data-swipe=task]').count(), 0)
+  assert.ok(await page.getByText('正在发送计划请求', { exact: true }).isVisible())
+  assert.ok(await toggle.isDisabled())
+  assert.ok(await goal.isDisabled())
+  assert.ok(await page.locator('.plan-request').isDisabled())
+  await body.evaluate((el) => el.dispatchEvent(new Event('touchcancel', { bubbles: true })))
+  await page.evaluate(() => task.complete(''))
+  await page.getByText('已发送，等待 Codex 上报阶段清单。', { exact: true }).waitFor()
+  await swipe(body, 60, 176, 0, 'hold')
+  assert.equal(await page.locator('[data-swipe=task]').count(), 1)
+  assert.ok(await toggle.isEnabled())
+  assert.ok(await request.isDisabled())
+  await body.evaluate((el) => el.dispatchEvent(new Event('touchcancel', { bubbles: true })))
+  assert.deepEqual(await page.evaluate(() => [task.backs, task.writes.map((item) => item.kind)]), [
+    0,
+    ['steps'],
+  ])
+})
+
+test('W19-536/775 readonly Plan keeps the exit description and every unsafe control blocks a proposal', async (t) => {
+  const page = await pendingRequest(t)
+  const result = await page.evaluate(async () => {
+    const { planRequestKind } = await import('/src/domain/planRequest.ts')
+    const control = (change, inputVersion = 'initial') =>
+      planRequestKind({ thread: { ...task.props.thread, ...change }, inputVersion }) ?? null
+    task.props.writable = () => false
+    return {
+      ready: control({}),
+      blocked: [
+        control({}, null),
+        control({ pendingCount: 1 }),
+        control({ needsAttention: true }),
+        control({ flags: ['review'] }),
+        control({ modeRevision: null }),
+        control({ proposalPending: true }),
+      ],
+    }
+  })
+  assert.deepEqual(result, { ready: 'proposal', blocked: [null, null, null, null, null, null] })
+  const mode = page.getByRole('button', { name: '关闭 Plan', exact: true })
+  assert.equal(await mode.getAttribute('title'), '退出方案讨论，切回普通模式')
+  assert.ok(await mode.isDisabled())
+  await mode.evaluate((button) => button.click())
+  assert.deepEqual(await page.evaluate(() => task.writes), [])
+})
+
+test('W19-023/027 late plan mounting protects the editor and touch dragging belongs to the handle', async (t) => {
+  const page = await component(t, { width: 1280, height: 800 }, { hasTouch: true })
+  page.setDefaultTimeout(6000)
+  const result = await page.evaluate(async () => {
+    const { createApp, h, ref } = window.Vue
+    const { default: PlanWindow } = await import('/src/features/tasks/PlanWindow.vue')
+    const source = document.createElement('button')
+    const editor = document.createElement('textarea')
+    editor.value = '未发送草稿'
+    document.body.append(source, editor)
+    const positions = []
+    for (const active of [editor, source]) {
+      source.focus()
+      active.focus()
+      const style = ref({})
+      const app = createApp({
+        render: () =>
+          h(
+            PlanWindow,
+            {
+              label: '工作计划',
+              returnTo: source,
+              style: style.value,
+              onPosition: (value) => (style.value = value),
+            },
+            () => [
+              h('header', { class: 'dialog-header' }, [h('span', '工作计划'), h('button', '关闭')]),
+              h('div', { class: 'dialog-body' }, '正文'),
+            ],
+          ),
+      })
+      app.mount('#app')
+      positions.push(
+        document.activeElement === (active === editor ? editor : document.querySelector('.plan-window')),
+      )
+      if (active === editor) app.unmount()
+    }
+    const cancelled = ['.dialog-header span', '.dialog-header button', '.dialog-body'].map((selector) => {
+      const event = new Event('touchstart', { bubbles: true, cancelable: true })
+      document.querySelector(selector).dispatchEvent(event)
+      return event.defaultPrevented
+    })
+    return [
+      positions,
+      editor.value,
+      cancelled,
+      getComputedStyle(document.querySelector('.plan-grip')).touchAction,
+    ]
+  })
+  assert.deepEqual(result, [[true, true], '未发送草稿', [true, false, false], 'none'])
+  if (page.context().browser().browserType().name() === 'chromium') {
+    await page.evaluate(() => {
+      document.documentElement.style.overflow = 'auto'
+      Object.assign(document.body.style, { overflow: 'visible', width: '200vw', height: '200vh' })
+      window.scrollTo(40, 80)
+    })
+    assert.deepEqual(await page.evaluate(() => [scrollX, scrollY]), [40, 80])
+    const dialog = page.locator('.plan-window')
+    const before = await dialog.boundingBox()
+    assert.equal(await page.evaluate(() => localStorage.getItem('rc.planSize')), null)
+    const grip = await dialog.locator('.plan-grip').boundingBox()
+    const x = grip.x + grip.width / 4
+    const y = grip.y + (grip.height * 3) / 4
+    const cdp = await page.context().newCDPSession(page)
+    try {
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
+      await cdp.send('Input.dispatchTouchEvent', {
+        type: 'touchMove',
+        touchPoints: [{ x: x - 62, y: y + 48 }],
+      })
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+      await page.waitForFunction(() => localStorage.getItem('rc.planSize') !== null)
+      const after = await dialog.boundingBox()
+      assert.ok(after.width > before.width && after.height > before.height)
+      assert.equal(after.x + after.width, before.x + before.width)
+      assert.equal(after.y, before.y)
+      assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('rc.planSize'))), [
+        after.width,
+        after.height,
+      ])
+      assert.deepEqual(await page.evaluate(() => [scrollX, scrollY]), [40, 80])
+    } finally {
+      await cdp.detach()
+    }
+  }
+})

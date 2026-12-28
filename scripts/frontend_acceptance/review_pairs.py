@@ -8,6 +8,7 @@ import subprocess
 import tarfile
 
 from check_ledger import git_tree
+from ledger_sources import check_call, recorded
 from matrix import INVENTORY, ROOT, require
 from pair_evidence import (
     ARCHIVE,
@@ -41,15 +42,11 @@ def sources(commit):
 def verify_assertion(check, files):
     path, line = check["check"].rsplit(":", 1)
     content = files.get(path, ())
-    require(
-        0 < int(line) <= len(content)
-        and any(word in content[int(line) - 1] for word in ("check(", "assert", "record(")),
-        f"Missing check {path}:{line}",
-    )
+    check_call(check["id"], path, content, int(line))
     assertion_key(check)
 
 
-def check_snapshot(snapshot, stage):
+def check_snapshot(snapshot, stage, archive, rows):
     require(
         snapshot["record"] == "snapshot"
         and snapshot["stage"] == stage
@@ -72,6 +69,7 @@ def check_snapshot(snapshot, stage):
         ),
         "Missing browser or artifact identity",
     )
+    recorded(archive, [snapshot, *rows])
 
 
 def pair_index(snapshot, rows, files, archive=ARCHIVE):
@@ -178,7 +176,7 @@ def verify_pairs(archives, progress, stage="FE10.2", *, browser=None):
     assets = set()
     for archive in paths:
         snapshot, *rows = archives[archive]
-        check_snapshot(snapshot, stage)
+        check_snapshot(snapshot, stage, archive, rows)
         require(
             rows and snapshot["engines"] == archives[paths[0]][0]["engines"],
             f"Empty archive or mismatched browser versions in {archive.name}",

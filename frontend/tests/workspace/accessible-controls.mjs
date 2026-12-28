@@ -126,12 +126,49 @@ async function panelApprovalFocus(ctx) {
   }
   await button(page, '快捷处理 项目 B').press('Enter')
   const expand = region.getByRole('button', { name: /展开待处理交互/ })
+  // W18-565 now focuses the enabled approval. Keyboard users must still
+  // be able to reach the summary without activating an approval.
+  await page.waitForFunction(() => document.activeElement?.matches('.interaction-banner-buttons .primary'))
+  assert.ok(await accept.evaluate((el) => el === document.activeElement && !el.disabled))
+  assert.equal(await expand.getAttribute('aria-expanded'), 'false')
+  const actions = await region.locator('button:visible:enabled').count()
+  for (let i = 0; i < actions; i++) {
+    await page.keyboard.press('Shift+Tab')
+    assert.ok(await region.evaluate((el) => el.contains(document.activeElement)))
+    if (await expand.evaluate((el) => el === document.activeElement)) break
+  }
   await page.waitForFunction(() => document.activeElement?.matches('.interaction-banner-main'))
   await expand.press('Enter')
   await button(page, '收起交互面板').waitFor()
   assert.equal(await draft.inputValue(), '保留草稿')
   assert.equal(interactionWrites.length, 0)
   assert.equal(commandWrites.length, 0)
+}
+
+async function panelSummaryFocus(ctx) {
+  const { page, updateAttention, interactionWrites, commandWrites, windowWrites } = ctx
+  updateAttention(false, undefined, false)
+  await loginWorkspace(ctx)
+  const held = Promise.withResolvers()
+  const path = '**/targets/west/threads/shared/interactions'
+  await page.route(path, async (route) => {
+    await held.promise
+    await route.fallback()
+  })
+  const loading = page.waitForRequest(path)
+  try {
+    updateAttention(true, 'keyboard')
+    await loading
+    await button(page, '快捷处理 项目 B').press('Enter')
+    await page.waitForFunction(() => document.activeElement?.matches('.interaction-banner-main'))
+    assert.match(await page.locator('.interaction-dock').innerText(), /正在核对请求/)
+  } finally {
+    held.resolve()
+  }
+  const accept = button(page.locator('.interaction-dock'), '同意本次')
+  await page.waitForFunction(() => document.activeElement?.matches('.interaction-banner-buttons .primary'))
+  assert.ok(await accept.evaluate((el) => el === document.activeElement && !el.disabled))
+  assert.deepEqual([interactionWrites.length, commandWrites.length, windowWrites.length], [0, 0, 0])
 }
 
 async function terminalAndStatus(ctx) {
@@ -475,6 +512,7 @@ export async function checkAccessibleControls() {
     [keyboardChoices, { viewport: { width: 844, height: 390 } }],
     [spaceChoices, { viewport: { width: 844, height: 390 } }],
     [panelApprovalFocus],
+    [panelSummaryFocus],
     [terminalAndStatus, { terminal: true }],
     [historySearch],
     [delayedSettings],

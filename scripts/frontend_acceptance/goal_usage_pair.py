@@ -23,7 +23,7 @@ class Usage(TaskTarget):
 
     def verify(self, backend):
         self.verify_scope(backend)
-        if backend == "python":
+        if backend == "python" or self.require_goals:
             assert len(self.calls("thread/goal/get")) == 5 and self.goal["tokensUsed"] == 81
 
 

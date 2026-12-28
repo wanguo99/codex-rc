@@ -8,11 +8,24 @@ from unittest.mock import patch
 
 from fe11_current import compare, summary, verify_update
 from fe11_delta import locate, signatures
+from fe11_locations import interaction_locations
 from fe11_snapshot import CURRENT, encoded, progress_views
 from matrix import matrix
 
 
 class MatrixHistory(TestCase):
+    def test_lazy_task_view_preserves_agent_history_and_checks_its_live_successor(self):
+        previous = "frontend/src/features/tasks/useAgentView.ts"
+        current = "frontend/src/features/tasks/useTaskView.ts"
+        unrelated = "frontend/src/features/other/useTaskView.ts"
+        for number in range(466, 470):
+            key = f"W19-{number}"
+            with self.subTest(key=key):
+                self.assertEqual(interaction_locations(key, [], [previous], {previous}), [previous])
+                self.assertEqual(interaction_locations(key, [], [previous], {current}), [current])
+                with self.assertRaisesRegex(ValueError, f"Unresolved location {key}"):
+                    interaction_locations(key, [], [previous], {unrelated})
+
     def test_frozen_jsonl_output_byte_for_byte(self):
         # SHA-256 of matrix.py --jsonl on 68b918a5, before any FE11 changes.
         original = "83c6b6f00db62c3a27a66f4dfde7117f82c5dd0f600fbfa18c152cfbd88606d9"

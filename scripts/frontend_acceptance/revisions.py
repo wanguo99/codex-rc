@@ -9,7 +9,43 @@ from pathlib import Path
 
 
 # Marker file, test path, source-line substitutions, replacement V references.
+GOAL_READY = "; await p.locator('.progress-body dd').first().waitFor()"
 REVIEWS = [
+    # The FE11 async component loads after the isolated fixture mount returns.
+    # Begin controlling the clock only after the goal usage has rendered.
+    (
+        "features/tasks/useTaskView.ts",
+        "refresh-plan-usage.test.mjs",
+        {
+            n: (line, line + GOAL_READY)
+            for n, line in (
+                (28, "await progress(p, { thread: { tokenUsage: { total: { totalTokens: 987 } } } })"),
+                (104, "await progress(p, { goal: { tokensUsed: 38 } })"),
+            )
+        },
+        {},
+    ),
+    (
+        "features/tasks/useTaskView.ts",
+        "review/review-goal-transitions.test.mjs",
+        {303: ("await progress(p)", "await progress(p)" + GOAL_READY)},
+        {},
+    ),
+    (
+        "features/tasks/useTaskView.ts",
+        "probes-usage.test.mjs",
+        {
+            33: (
+                "await disclosure.getByText('上次阶段', { exact: true })[use]()",
+                "const past = disclosure.locator('ol[aria-label=上次阶段]'); "
+                "await past.waitFor(); assert.equal(await disclosure.locator('.plan-controls').count(),0); "
+                "await disclosure.getByText('上次阶段', { exact: true })[use](); "
+                "await past.waitFor({state:'hidden'}); assert.equal(await past.count(),1); "
+                "await disclosure.getByText('上次阶段', { exact: true })[use]()",
+            )
+        },
+        {},
+    ),
     (
         "features/interactions/InteractionDock.vue",
         "decisions-cards.test.mjs",
@@ -176,16 +212,20 @@ def enabled(lab: Path):
             yield name, lines, checks
 
 
-def revise(tests: Path, path: Path, text: str) -> str:
-    for target, changes, _ in enabled(tests.parent):
+def revise(tests: Path, path: Path, text: str, *, original_reviews=False) -> str:
+    for target, changes, checks in enabled(tests.parent):
         if path.relative_to(tests).as_posix() != target:
             continue
+        # Compare the old oracle independently. Keep only fixture completion
+        # and mount readiness, including the separate wait in the goal review.
+        preserve = original_reviews and (checks or target == "probes-usage.test.mjs")
         lines = text.splitlines(keepends=True)
         for number, (old, new) in changes.items():
             original = lines[number - 1]
             if original.strip() != old or "\n" in new:
                 raise ValueError(f"Review outdated assumption at {target}:{number}")
-            lines[number - 1] = original.replace(old, new)
+            if not preserve:
+                lines[number - 1] = original.replace(old, new)
         text = "".join(lines)
     return text
 

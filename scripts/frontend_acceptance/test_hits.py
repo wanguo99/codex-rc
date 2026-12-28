@@ -39,6 +39,12 @@ class EvidenceTests(TestCase):
     def save(self):
         (self.lab / "run.json").write_text(json.dumps(self.record))
 
+    def test_original_expectations_are_not_a_branch_verdict_even_if_green(self):
+        self.record["originalReviews"] = True
+        self.save()
+        with self.assertRaisesRegex(ValueError, "diagnostic"):
+            read_run(self.lab)
+
     def test_case_probe_preserves_all_original_assertions_or_the_complete_delta(self):
         key = "W19-003"
         delta = {key: {"checks": ["a:1", "b:2"]}}
@@ -96,7 +102,14 @@ class EvidenceTests(TestCase):
             source.parent.mkdir(parents=True, exist_ok=True)
             source.touch()
             updated = revise(tests, path, original).splitlines()
+            comparison = revise(tests, path, original, original_reviews=True).splitlines()
             self.assertEqual(len(updated), len(original.splitlines()))
+            for n in changes:
+                old = original.splitlines()[n - 1]
+                if checks or name == "probes-usage.test.mjs":
+                    self.assertEqual(comparison[n - 1], old)
+                else:
+                    self.assertEqual(comparison[n - 1], updated[n - 1])
             for vid, numbers in checks.items():
                 self.assertNotIn(vid, seen)
                 seen.add(vid)

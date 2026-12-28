@@ -162,7 +162,7 @@ async function sends(ctx) {
     if (path.endsWith('/messages') && r.method() === 'POST') writes++
     if (!tracking || r.method() !== 'GET' || !path.includes('/api/')) return
     const kind = path.split('/').at(-1)
-    if (kind === 'threads') gets.catalog++
+    if (kind === 'threads' || kind === 'active-threads') gets.catalog++
     else if (['transcript', 'control', 'pending', 'operations'].includes(kind)) gets[kind]++
     else gets.other++
   })

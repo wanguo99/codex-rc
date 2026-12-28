@@ -1,9 +1,9 @@
 import { goalReads } from './goal_reads.mjs'
 import { button, field, check } from './registry_fixture.mjs'
-import { scope, task, python, details, dialog, allow, ids, goals } from './task_fixture_pair.mjs'
+import { scope, task, goalOK, details, dialog, allow, ids, goals } from './task_fixture_pair.mjs'
 import { signal } from './plan_fixture.mjs'
 await task(async (page, activate) => {
-  if (!python) return goals(page, activate)
+  if (!goalOK) return goals(page, activate)
   const { path, id, target, epoch } = scope
   const plan = await details(page, activate, button(page, '查看计划'), 'plan')
   const panel = dialog(page, '工作计划')

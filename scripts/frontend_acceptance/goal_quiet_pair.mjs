@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import { button, field, check } from './registry_fixture.mjs'
-import { task, goals, python, scope, exact, ids } from './task_fixture_pair.mjs'
+import { task, goals, goalOK, scope, exact, ids } from './task_fixture_pair.mjs'
 
 await task(async (page, activate) => {
-  if (!python) return goals(page, activate)
+  if (!goalOK) return goals(page, activate)
   const { path, id, target, epoch } = scope
   const url = path + '/details?section=goal'
   let total = 0,

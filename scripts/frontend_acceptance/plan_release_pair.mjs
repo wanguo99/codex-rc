@@ -1,7 +1,7 @@
 import { button, narrow, check } from './registry_fixture.mjs'
 import { task, python, dialog, exact, details, scope, allow, ids, reads } from './task_fixture_pair.mjs'
 
-await task(async (page, activate) => {
+export async function release(page, activate, inspectOnly = false) {
   const { base, path, id, target, epoch } = scope
   const url = path + '/plan-release'
   const get = url + '?epoch=' + encodeURIComponent(epoch)
@@ -25,7 +25,7 @@ await task(async (page, activate) => {
     data.operationId === ids.at(-1) &&
     data.state === state
   const [first] = await Promise.all([page.waitForResponse(config), activate(summary)])
-  if (!python) {
+  if (!python && !inspectOnly) {
     await button(view, '重试读取设置').waitFor()
     check(
       'FE8.Rust.release',
@@ -117,8 +117,8 @@ await task(async (page, activate) => {
     }
     return data.revision
   }
-  await confirm(false, true)
-  const updated = await (await inspect()).json()
+  if (inspectOnly) return confirm(false, true)
+  const updated = await (await confirm(false, true).then(inspect)).json()
   await exact(view, '设置已变化，请收起后重新展开计划工具设置。').waitFor()
   check(
     'W19-442',
@@ -234,4 +234,5 @@ await task(async (page, activate) => {
       ids.length === 2,
     '等待卸载期间无接入、恢复、输入入口，未自动发起生命周期操作',
   )
-})
+}
+if (process.argv[1] === import.meta.filename) await task((page, activate) => release(page, activate))

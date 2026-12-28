@@ -22,6 +22,7 @@ READS = {
 
 
 class TaskTarget(Target):
+    require_goals = False
     home = "/synthetic/.codex"
     mode = "default"
     goal = None
@@ -55,7 +56,7 @@ class TaskTarget(Target):
             result.update(model="fixture", reasoningEffort="high", collaborationMode=self.settings())
         return result
 
-    def verify_scope(self, backend, expected=(), extra_reads=()):
+    def verify_scope(self, backend, expected=(), extra_reads=(), *, require_config=False):
         # Check the complete trace in the test process. Failing a websocket
         # handler alone could otherwise hide a rejected or repeated action.
         assert self.auth and set(self.paths) == {self.expected_path}
@@ -71,10 +72,12 @@ class TaskTarget(Target):
             for f in self.frames
             if f.get("method") not in READS and f.get("method") not in extra_reads
         ]
-        if backend == "rust":
+        if backend == "rust" and not (require_config or self.require_goals):
             assert not changed and not self.calls("thread/goal/get")
         else:
             assert changed == list(expected)
+            if require_config:
+                assert not self.calls("thread/goal/get")
 
 
 class GoalTarget(TaskTarget):

@@ -8,6 +8,8 @@ OUTPUT = "line\n" * 6000 + "final line"
 
 
 class ActivityTarget(ReaderTarget):
+    require_activity = False
+
     def __init__(self, home):
         super().__init__(home)
         self.running = False
@@ -37,14 +39,14 @@ class ActivityTarget(ReaderTarget):
         return await super().rpc(ws, method, params)
 
     def expected_reads(self, mode):
-        return ["observation", "observation"] if mode == "python" else []
+        return ["observation", "observation"] if self.require_activity or mode == "python" else []
 
     def verify(self, mode):
         super().verify(mode)
         detail = [
             p for p in self.calls("thread/items/list") if p["threadId"] == ACTIVE and not p.get("deferOutput")
         ]
-        assert len(detail) == (1 if mode == "python" else 0)
+        assert len(detail) == (1 if self.require_activity or mode == "python" else 0)
 
 
 if __name__ == "__main__":

@@ -1,13 +1,13 @@
 import { button, check } from './registry_fixture.mjs'
 import { scope, ids, python, task, exact, details, dialog } from './task_fixture_pair.mjs'
 
-await task(async (page, activate) => {
+async function exerciseChildren(page, activate, required = false) {
   const { path, epoch, target, id } = scope
   const list = path + '/details?section=children'
   const view = dialog(page, '子智能体')
   let controlled = false
-  if (python) {
-    // Python's catalog rejects unknown native status values. Change only
+  if (python || required) {
+    // The catalog rejects unknown native status values. Change only
     // two status labels at delivery. All child IDs and H084 reads are real.
     await page.route(
       list,
@@ -27,7 +27,7 @@ await task(async (page, activate) => {
   await activate(button(page, '当前会话更多操作'))
   const common = dialog(page, '会话管理').getByRole('region', { name: '常用操作', exact: true })
   const initial = await details(page, activate, button(common, '子智能体'), 'children')
-  if (!python) {
+  if (!python && !required) {
     await exact(view, '当前后台无法提供子智能体信息。').waitFor()
     check(
       'FE8.Rust.children',
@@ -49,7 +49,7 @@ await task(async (page, activate) => {
   const lines = view.locator('article .task-text')
   async function pageOf(url, trigger) {
     const [response] = await Promise.all([page.waitForResponse(url), activate(trigger)])
-    return response
+    return required ? verifyChildResponse(response) : response
   }
   async function open(i, tag) {
     const item = children[i]
@@ -199,4 +199,13 @@ await task(async (page, activate) => {
       !ids.length,
     '合成端撤销原父子关系后，H084 拒绝早页读取，清空已显示内容，返回时重新读取目录并移除失效子项',
   )
-})
+}
+function verifyChildResponse(response) {
+  if (response.ok() && (response.status() !== 200 || response.headers()['x-rc-stub'] === 'true'))
+    throw new Error('Expected a real H084 response')
+  return response
+}
+export function childHistory() {
+  return task((page, activate) => exerciseChildren(page, activate, true))
+}
+if (process.argv[1] === import.meta.filename) await task((page, activate) => exerciseChildren(page, activate))

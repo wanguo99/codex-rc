@@ -334,7 +334,7 @@ async function closeQuestions(a, b) {
   )
 }
 
-async function verify(a, b) {
+export async function verify(a, b, supported = mode === 'python') {
   check(
     'FE7-async-devices',
     a.device &&
@@ -350,11 +350,12 @@ async function verify(a, b) {
   await stage('ready')
   await cleared(a, b)
   await stage('topics')
-  if (mode === 'rust') await blocked(a, b)
+  if (!supported) await blocked(a, b)
   else {
     await focus(a, b)
     await closeQuestions(a, b)
   }
   await stage('final')
 }
-await pair(() => client(false, (a) => client(narrow, (b) => verify(a, b))))
+if (process.argv[1] === import.meta.filename)
+  await pair(() => client(false, (a) => client(narrow, (b) => verify(a, b))))

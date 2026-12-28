@@ -49,7 +49,7 @@ class Launch(GoalTarget):
         return result
 
     def verify(self, backend):
-        if backend == "rust":
+        if backend == "rust" and not self.require_goals:
             self.verify_scope(backend)
             return
         (message,) = self.calls("turn/start")

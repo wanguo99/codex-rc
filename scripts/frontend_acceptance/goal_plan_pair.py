@@ -45,7 +45,7 @@ class PlanGoal(GoalTarget):
                 update(objective=objective, status="active" if self.case == "start" else "paused")
             )
         self.verify_scope(backend, expected)
-        if backend == "python":
+        if backend == "python" or self.require_goals:
             assert self.mode == "default" and self.goal["objective"] == objective
             assert self.calls("thread/goal/get") and not self.calls("turn/start")
             if self.case != "default":

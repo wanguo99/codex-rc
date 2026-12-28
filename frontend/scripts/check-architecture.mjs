@@ -1,4 +1,4 @@
-// Static migration guard. Check type dependencies at boundaries, runtime edges for cycles.
+// Check boundaries, then report runtime cycles before any cycle involving type edges.
 // Run --inventory to review reductions. Never automatically approve a larger budget.
 import assert from 'node:assert/strict'
 import { readFile, readdir } from 'node:fs/promises'
@@ -93,13 +93,13 @@ function runtimeImport(node) {
   )
 }
 
-function checkCycles(graph) {
+function checkCycles(graph, kind) {
   const path = []
   const done = new Set()
   function visit(file) {
     if (done.has(file)) return
     const start = path.indexOf(file)
-    if (start >= 0) throw new Error('Runtime cycle: ' + [...path.slice(start), file].join(' -> '))
+    if (start >= 0) throw new Error(kind + ' cycle: ' + [...path.slice(start), file].join(' -> '))
     path.push(file)
     for (const imported of graph.get(file)) visit(imported)
     path.pop()
@@ -108,7 +108,8 @@ function checkCycles(graph) {
   for (const file of graph.keys()) visit(file)
 }
 
-export function inspect(files) {
+export function inspect(files, { checkTypeCycles = false } = {}) {
+  const typeEdges = []
   const counts = new Map()
   const graph = new Map([...files.keys()].map((file) => [file, new Set()]))
   for (const [file, raw] of files) {
@@ -140,6 +141,7 @@ export function inspect(files) {
       const target = localTarget(files, file, specifier)
       if (!target) return
       if (runtime) graph.get(file).add(target)
+      else if (checkTypeCycles) typeEdges.push([file, target])
       const [other, feature] = target.split('/')
       if (
         other === 'features' &&
@@ -239,7 +241,11 @@ export function inspect(files) {
     }
     walk(tree)
   }
-  checkCycles(graph)
+  checkCycles(graph, 'Runtime')
+  if (typeEdges.length) {
+    for (const [file, target] of typeEdges) graph.get(file).add(target)
+    checkCycles(graph, 'Type dependency')
+  }
   return Object.fromEntries([...counts].sort(([a], [b]) => a.localeCompare(b, 'en')))
 }
 
@@ -253,7 +259,7 @@ export function checkBudget(actual, allowed) {
 
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
   const files = await collect()
-  const actual = inspect(files)
+  const actual = inspect(files, { checkTypeCycles: true })
   if (process.argv.includes('--inventory')) console.log(JSON.stringify(actual, null, 2))
   else {
     checkBudget(actual, JSON.parse(await readFile(budget, 'utf8')))

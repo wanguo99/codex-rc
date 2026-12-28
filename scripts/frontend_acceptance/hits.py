@@ -121,6 +121,7 @@ def relocation(lab, path, base):
 
 def read_run(lab):
     meta = json.loads((lab / "run.json").read_text())
+    require(not meta.get("originalReviews"), "Historical expectations are diagnostic only")
     require(meta.get("exitCode") == 0, f"{lab.name} not a completed green run")
     require(meta["frontend"] == digest(lab / "run/frontend"), "Frontend snapshot mismatch")
     require(meta["source"] == digest(lab / "run/frontend/src"), "Source mismatch")
@@ -179,7 +180,7 @@ def verify_case_basis(key, refs, found, delta, extra, conditions=frozenset()):
     require(expected and expected <= actual, f"Missing shared delta assertions for {key}")
 
 
-def reconcile(rows, labs):
+def collect(rows, labs, observe=read_run, same_call=None):
     runtime = list(read("evidence/runtime/web.jsonl"))
     base = runtime[0]["base"]
     selected = {
@@ -195,7 +196,7 @@ def reconcile(rows, labs):
     cases = {}
     builds = set()
     for lab in labs:
-        meta, hits = read_run(lab)
+        meta, hits = observe(lab)
         builds.add((meta["snapshot"], meta["source"], meta["assets"]))
         require(len(builds) == 1, "Separate different frontend snapshots")
         additional_hits(lab, meta, hits, delta, extra)
@@ -225,13 +226,19 @@ def reconcile(rows, labs):
                 continue
             for _, locations in ref["runs"].values():
                 for line, _ in locations:
-                    n = relocation(lab, path, base).get(source_line(anchors[vid], line))
+                    old = source_line(anchors[vid], line)
+                    n = relocation(lab, path, base).get(old)
                     location = f"{path}:{n}"
-                    if n and hits[location] > 0:
+                    if n and hits[location] > 0 and (same_call is None or same_call(lab, path, old, n)):
                         found.setdefault(vid, set()).add((lab.name, location))
         relocation.cache_clear()
     conditions = {r["id"] for r in read("acceptance/interaction.jsonl") if r["scope"] == "浏览器条件"}
     require(extra.keys() <= conditions | delta.keys(), "Unexpected W result probe")
+    return found, replacements, cases, extra, delta, conditions
+
+
+def reconcile(rows, labs):
+    found, replacements, cases, extra, delta, conditions = collect(rows, labs)
     for row in rows:
         refs = [vid for vid, (kind, _) in row["baseline"]["references"].items() if kind == "断言"]
         checks = {

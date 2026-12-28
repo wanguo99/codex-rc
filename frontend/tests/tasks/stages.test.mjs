@@ -171,8 +171,13 @@ test('W19-052/055/640/641/642 plan disclosure and position survive a round trip 
   const moved = await y()
   assert.match(moved, /px$/)
   await page.getByRole('button', { name: '创建或执行' }).click()
+  await page.waitForFunction(() => task.reads.length >= 2)
+  const sections = () => page.evaluate(() => task.reads.map((read) => read.section))
+  assert.deepEqual(await sections(), ['plan', 'goal'])
   await page.evaluate(() => task.resolve(1, { hasGoals: true }))
   await page.getByRole('button', { name: '查看工作计划' }).click()
+  await page.waitForFunction(() => task.reads.length >= 3)
+  assert.deepEqual(await sections(), ['plan', 'goal', 'plan'])
   await page.evaluate((data) => task.resolve(2, data), data)
   assert.deepEqual(
     await page.locator('.plan-steps > details').evaluateAll((nodes) => nodes.map((node) => node.open)),
@@ -233,4 +238,139 @@ test('W19-027/029/030 a title drag owns native selection only until the pointer 
   assert.equal(await wouldDrag(body), true)
   assert.equal(await wouldDrag(title), true)
   assert.deepEqual(await page.evaluate(() => task.writes), [])
+})
+
+test('W19-023/027/035 the focused plan resizes at its lower left corner and Home restores defaults', async (t) => {
+  const page = await panel(t)
+  await page.evaluate(() => task.resolve(0, {}))
+  const dialog = page.getByRole('dialog', { name: '工作计划' })
+  assert.ok(await dialog.evaluate((el) => el === document.activeElement))
+  assert.equal(await dialog.getAttribute('tabindex'), '0')
+  assert.equal(
+    await dialog.getAttribute('aria-description'),
+    '拖动标题栏移动浮窗。聚焦浮窗时可用方向键移动，拖动左下角或按 Shift 加方向键调整大小，Home 键复位。',
+  )
+  const geometry = () =>
+    dialog.evaluate((el) => [el.offsetLeft + el.offsetWidth, el.offsetTop, el.offsetWidth, el.offsetHeight])
+  const initial = await geometry()
+  const [right, top, width, height] = initial
+  for (const [key, w, h] of [
+    ['ArrowLeft', width + 24, height],
+    ['ArrowUp', width + 24, height - 24],
+    ['ArrowRight', width, height - 24],
+    ['ArrowDown', width, height],
+  ]) {
+    await page.keyboard.press('Shift+' + key)
+    assert.deepEqual(await geometry(), [right, top, w, h])
+    assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('rc.planSize'))), [w, h])
+  }
+  await page.keyboard.press('ArrowLeft')
+  assert.deepEqual(await geometry(), [right - 24, top, width, height])
+  await page.keyboard.press('Shift+ArrowDown')
+  assert.deepEqual(await geometry(), [right - 24, top, width, height + 24])
+  await page.keyboard.press('Home')
+  assert.deepEqual(await geometry(), initial)
+  assert.equal(await page.evaluate(() => localStorage.getItem('rc.planSize')), null)
+})
+
+test('W19-031–035/492–494/496–498/500–502/504–510 plan movements still consume the original shortcuts', async (t) => {
+  const page = await panel(t)
+  await page.evaluate(() => task.resolve(0, {}))
+  const dialog = page.getByRole('dialog', { name: '工作计划' })
+  const initial = await dialog.evaluate((el) => [
+    el.offsetLeft,
+    el.offsetTop,
+    el.offsetWidth,
+    el.offsetHeight,
+  ])
+  const [x, y, width, height] = initial
+  async function press(modifier, key, expected) {
+    await dialog.evaluate((el, modifier) => {
+      task.key = undefined
+      el.addEventListener('keydown', function capture(e) {
+        if (e.key === modifier) return
+        task.key = [e.key, e.defaultPrevented, !modifier || e.getModifierState(modifier)]
+        el.removeEventListener('keydown', capture)
+      })
+    }, modifier)
+    await page.keyboard.press(modifier ? modifier + '+' + key : key)
+    const state = await dialog.evaluate((el) => [
+      task.key,
+      el === document.activeElement,
+      [el.offsetLeft, el.offsetTop, el.offsetWidth, el.offsetHeight],
+    ])
+    assert.deepEqual(state, [[key, true, true], true, expected])
+    if (key === 'Home')
+      assert.deepEqual(
+        await dialog.evaluate((el) =>
+          ['--plan-x', '--plan-y'].map((key) => getComputedStyle(el).getPropertyValue(key)),
+        ),
+        ['', ''],
+      )
+  }
+  for (const modifier of ['', 'Control', 'Alt', 'Meta']) {
+    await press(modifier, 'ArrowLeft', [x - 24, y, width, height])
+    await press(modifier, 'ArrowUp', [x - 24, y - 24, width, height])
+    await press(modifier, 'ArrowRight', [x, y - 24, width, height])
+    await press(modifier, 'ArrowDown', initial)
+    await press(modifier, 'ArrowLeft', [x - 24, y, width, height])
+    await press(modifier, 'Home', initial)
+  }
+  await press('Shift', 'ArrowLeft', [x - 24, y, width + 24, height])
+  await press('Shift', 'Home', initial)
+  assert.equal(await page.evaluate(() => localStorage.getItem('rc.planSize')), null)
+})
+
+test('W19-109/112 the current excerpt wraps only when opened and a folded step follows its number', async (t) => {
+  const page = await panel(t)
+  page.setDefaultTimeout(5000)
+  await page.evaluate(async () => {
+    await import('/src/style.css')
+  })
+  const plan = stages()
+  const text = '本轮需要检查的阶段内容'.repeat(18)
+  plan.steps[2].step = text
+  await page.evaluate(
+    async (data) => {
+      await task.update({ activeTurnId: 'turn', status: 'active' })
+      await task.resolve(task.reads.length - 1, data)
+    },
+    { plan, lastPlan: stages('other') },
+  )
+  const summary = page.locator('.plan-excerpt summary')
+  const lines = () =>
+    summary.locator('.task-text').evaluate((el) => {
+      const height = el.getBoundingClientRect().height
+      const line = parseFloat(getComputedStyle(el).lineHeight)
+      return [el.textContent, height <= Math.ceil(line), el.scrollWidth > el.clientWidth]
+    })
+  assert.deepEqual(await lines(), [text, true, true])
+  await summary.click()
+  assert.deepEqual(await lines(), [text, false, false])
+  await summary.click()
+  assert.deepEqual(await lines(), [text, true, true])
+  const rows = page.getByLabel('本轮阶段').locator('li')
+  const current = rows.filter({ has: page.getByText('阶段 3', { exact: true }) })
+  await current.locator('summary').click()
+  await page.getByText('上次阶段', { exact: true }).click()
+  const ordered = () =>
+    rows.evaluateAll((list) => list.map((r) => [r.value, r.querySelector('details').open]))
+  assert.deepEqual(await ordered(), [
+    [4, true],
+    [3, false],
+    [2, true],
+    [1, true],
+  ])
+  await page.getByLabel('计划阶段顺序').selectOption('forward')
+  assert.deepEqual(await ordered(), [
+    [1, true],
+    [2, true],
+    [3, false],
+    [4, true],
+  ])
+  assert.equal(await current.getAttribute('aria-current'), 'step')
+  assert.ok(await current.locator('p').isHidden())
+  assert.ok(await page.getByLabel('上次阶段').locator('li[value="3"] p').isVisible())
+  await current.locator('summary').click()
+  assert.equal(await current.locator('p').innerText(), text)
 })

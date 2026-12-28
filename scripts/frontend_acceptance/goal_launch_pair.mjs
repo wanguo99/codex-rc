@@ -1,9 +1,9 @@
 import { button, field, check } from './registry_fixture.mjs'
-import { python, task, goals, exact, commitGoal, version, details, ids } from './task_fixture_pair.mjs'
+import { goalOK, task, goals, exact, commitGoal, version, details, ids } from './task_fixture_pair.mjs'
 
 await task(async (page, activate) => {
   const result = await goals(page, activate)
-  if (!python) return
+  if (!goalOK) return
   const { view } = result
   const click = (name) => activate(button(view, name))
   async function start(objective) {

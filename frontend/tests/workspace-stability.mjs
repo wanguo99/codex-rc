@@ -90,6 +90,7 @@ await withWorkspaceFixture(
     })
     reads.length = 0
     const writesAt = ctx.writes.length
+    const scansAt = ctx.scanWrites.length
     const monitor = async (cycle, reconnectMs) => {
       const { bytes: heap, counters: dom } = await sample(session)
       const status = await page.evaluate(() => window.connectionSample())
@@ -109,6 +110,7 @@ await withWorkspaceFixture(
           dom,
           fixturePeak: controls.mostSockets,
           writes: ctx.writes.length - writesAt,
+          scans: ctx.scanWrites.length - scansAt,
         }),
       )
       assert.equal(status.live, 1)
@@ -121,6 +123,8 @@ await withWorkspaceFixture(
       identity = 0
       assert.equal(status.intervals, initial.intervals)
       assert.equal(ctx.writes.length, writesAt, 'Switching and recovering must not write')
+      // The fixture counts POST /scan separately from other writes.
+      assert.equal(ctx.scanWrites.length, scansAt, 'Reconnection must not initiate a manual scan')
       assert.equal(
         ctx.commandWrites.length +
           ctx.lifecycleWrites.length +

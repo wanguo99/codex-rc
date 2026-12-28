@@ -1,9 +1,9 @@
+import { requireRegistry } from './fe11_registry_contract.mjs'
 // All requests go to the isolated service. Only response delivery and the
 // browser's online event are controlled. No ticket is redeemable or submitted.
 import assert from 'node:assert/strict'
-import { auth, button, field, fixture, mode, origin, pair, secret, check } from './registry_fixture.mjs'
+import { auth, button, field, fixture, origin, pair, secret, check } from './registry_fixture.mjs'
 const endpoint = auth + 'session'
-const python = mode === 'python'
 const username = 'temporary-visitor'
 const token = secret()
 const hash = (value = token) => '#' + new URLSearchParams({ account: 'invite', username, code: value })
@@ -21,13 +21,13 @@ async function identity(page, go) {
   const [reply] = await Promise.all([page.waitForResponse(endpoint), go()])
   const session = await reply.json()
   assert.ok(reply.ok() && !session.authenticated)
-  assert.equal(!!session.publicRegistration, python)
-  assert.equal(!!session.accountTickets, python)
+  assert.equal(!!session.publicRegistration, requireRegistry)
+  assert.equal(!!session.accountTickets, requireRegistry)
 }
 async function branches(page, writes) {
   await identity(page, () => page.goto(origin + '/?source=start'))
   await login(page).waitFor()
-  if (python) {
+  if (requireRegistry) {
     const path = await link(page).getAttribute('href')
     assert.equal(path, '/?register=1')
     const other = await page.context().newPage()
@@ -44,7 +44,7 @@ async function branches(page, writes) {
   }
   const addressWithInvite = origin + '/?source=from-link&register=1' + hash()
   await identity(page, () => page.goto(addressWithInvite))
-  if (python) {
+  if (requireRegistry) {
     const code = field(page, '一次性凭据')
     const name = field(page, '用户名')
     await code.waitFor()
@@ -84,10 +84,10 @@ async function branches(page, writes) {
     retained(page, 'invalid') &&
       register(page) === '1' &&
       (await empty(page)) &&
-      !!(await link(page).count()) === python,
+      !!(await link(page).count()) === requireRegistry,
     '非法片段阻止本次注册跳转，仍保留查询和按能力提供的登录入口',
   )
-  if (python) {
+  if (requireRegistry) {
     await link(page).click()
     await create(page).waitFor()
     check(
@@ -139,7 +139,7 @@ async function restore(page, writes) {
       )
       if (manual) continue
       await identity(page, () => page.reload())
-      if (!invited && python) {
+      if (!invited && requireRegistry) {
         await create(page).waitFor()
         check(
           'W03-186',
@@ -197,7 +197,7 @@ async function late(page, writes) {
     '首次 H027 交付前发生片段变化，首次核验后停留登录，原片段尚未消费',
   )
   await identity(page, () => page.reload())
-  if (python) {
+  if (requireRegistry) {
     await field(page, '一次性凭据').waitFor()
     check(
       'W03-188',
@@ -216,8 +216,11 @@ async function late(page, writes) {
   }
   assert.equal(writes.length, 0)
 }
-await pair(async () => {
-  await fixture(false, branches)
-  await fixture(true, restore)
-  await fixture(false, late)
-})
+export const linkEntry = () => pair(() => fixture(false, branches))
+export const full = () =>
+  pair(async () => {
+    await fixture(false, branches)
+    await fixture(true, restore)
+    await fixture(false, late)
+  })
+if (process.argv[1] === import.meta.filename) await full()

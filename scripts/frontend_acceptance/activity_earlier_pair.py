@@ -68,7 +68,7 @@ class EarlierTarget(HistoryTarget):
         }
         archived = [q for q in self.calls("thread/list") if q.get("archived")]
         reads = [q for q in self.calls("thread/items/list") if q.get("turnId") and not q.get("deferOutput")]
-        if mode == "rust":
+        if mode == "rust" and not self.require_activity:
             assert not archived and not reads and not self.attempts
             return
         assert archived and self.attempts[TURN, 0] == 2

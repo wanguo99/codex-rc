@@ -174,3 +174,38 @@ test('only the schema adapter names generated DTOs and only composition imports 
     'legacy.ts :: concrete adapter adapters/terminal.ts': 1,
   })
 })
+
+test('the CI architecture check rejects pure type cycles and mixed SFC cycles', () => {
+  const audit = (files) => inspect(new Map(Object.entries(files)), { checkTypeCycles: true })
+  assert.throws(
+    () =>
+      audit({
+        'a.ts': "import type { Data } from './b'",
+        'b.ts': "export { type A } from './a'",
+      }),
+    /Type dependency cycle: a.ts -> b.ts -> a.ts/,
+  )
+  assert.throws(
+    () =>
+      audit({
+        'Screen.vue': "<script setup>import { edit } from './edit'</script>",
+        'edit.ts': "export type Dialog = import('./Screen.vue').Dialog",
+      }),
+    /Type dependency cycle: Screen.vue -> edit.ts -> Screen.vue/,
+  )
+  assert.throws(
+    () =>
+      audit({
+        'a.ts': "import './b'",
+        'b.ts': "export * from './a'",
+      }),
+    /Runtime cycle: a.ts -> b.ts -> a.ts/,
+  )
+  assert.deepEqual(
+    audit({
+      'usage.ts': "export type Quota = 'ready' | 'waiting'",
+      'command.ts': "type Control = import('./usage').Quota",
+    }),
+    {},
+  )
+})

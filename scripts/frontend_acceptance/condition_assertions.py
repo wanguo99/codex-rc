@@ -163,6 +163,21 @@ SITES = {
 }
 
 
+LINKED_TEST = "workspace/session-actions"
+LINKED_LINE = "    await dialog.getByText(/在原终端退出/).waitFor()"
+# FE10 and FE11 retain the same assertion after the approval cases moved it.
+LINKED_SITES = (236, 364)
+
+
+def condition_sites(name, lines):
+    sites = SITES[name]
+    if name != LINKED_TEST:
+        return sites
+    if lines.count(LINKED_LINE) != 1 or (number := lines.index(LINKED_LINE) + 1) not in LINKED_SITES:
+        raise ValueError("Review session-actions condition location")
+    return {number: sites[236]}
+
+
 def strip_probe(path: str, n: int, line: str) -> str:
     """Remove only this runner's exact suffix at a registered archive location."""
     line = strip_case(path, n, line)
@@ -178,6 +193,9 @@ def strip_probe(path: str, n: int, line: str) -> str:
             return line
     else:
         return line
+    if name == LINKED_TEST:
+        suffix = f"; await proof.{SITES[name][236][1]}"
+        return LINKED_LINE if n in LINKED_SITES and line == LINKED_LINE + suffix else line
     entry = SITES.get(name, {}).get(n)
     if entry and entry[0] in line:
         return line.removesuffix(f"; await proof.{entry[1]}")
@@ -193,9 +211,10 @@ def apply_conditions(tests: Path):
         raise ValueError("An isolated historical browser lab is required")
     helper = tools / "condition-probes.mjs"
     changes = {}
-    for name, sites in SITES.items():
+    for name in SITES:
         path = run / f"{name}.mjs" if "/" in name else tests / f"{name}.test.mjs"
         lines = path.read_text().splitlines()
+        sites = condition_sites(name, lines)
         for number, (guard, call) in sites.items():
             if len(lines) < number or guard not in lines[number - 1] or "await proof." in lines[number - 1]:
                 raise ValueError(f"Review condition anchor in {path.name}:{number}")

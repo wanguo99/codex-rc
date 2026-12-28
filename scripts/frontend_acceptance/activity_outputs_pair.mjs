@@ -13,11 +13,11 @@ import {
 } from './registry_fixture.mjs'
 import { readerAccess } from './reader_fixture.mjs'
 const { select, permit } = readerAccess()
-const rust = mode === 'rust'
 const latest = 'synthetic-turn',
   older = 'recorded'
 const query = (r) => new URL(r.url()).searchParams
-async function run(page, writes, activate) {
+async function run(page, writes, activate, requireHistory = false) {
+  const legacy = mode === 'rust' && !requireHistory
   const selections = []
   const received = Array.from({ length: 5 }, () => Promise.withResolvers())
   page.on('websocket', (s) =>
@@ -66,7 +66,7 @@ async function run(page, writes, activate) {
   await activate(row.locator('.thread-row'))
   const data = await (await first).json()
   const plan = data.turns[0].items.find((i) => i.id === 'proposal')
-  if (rust) await activate(button(chat, '加载更早消息'))
+  if (legacy) await activate(button(chat, '加载更早消息'))
   await chat.getByText('Earlier note', { exact: true }).waitFor()
   const body = chat.locator('.message.agent').filter({ hasText: 'Reading plan' })
   const oldTool = chat.locator('details.tool-item').filter({ hasText: 'Reading plan' })
@@ -89,7 +89,7 @@ async function run(page, writes, activate) {
   )
   check(
     'W13-043',
-    plan.type === (rust ? 'plan' : 'agentMessage') &&
+    plan.type === (legacy ? 'plan' : 'agentMessage') &&
       !(await oldTool.count()) &&
       (await body.count()) === 1 &&
       (await body.locator('h2').innerText()) === 'Reading plan' &&
@@ -268,7 +268,7 @@ async function run(page, writes, activate) {
     (r) => r.url().startsWith(activity(older)),
   )
   const value = await history.json()
-  if (rust) {
+  if (legacy) {
     await past.getByRole('alert').waitFor()
     check(
       'FE5.outputs.history.blocked',
@@ -374,7 +374,7 @@ async function run(page, writes, activate) {
     await alert.waitFor()
     const n = await selection(serial)
     const prior = live.getByText('Earlier observation', { exact: true })
-    if (!rust) await prior.waitFor()
+    if (!legacy) await prior.waitFor()
     check(
       key === 'Space' ? 'W14-005' : 'W14-006',
       validActivity(r, latest) &&
@@ -386,17 +386,17 @@ async function run(page, writes, activate) {
       key + ' 打开实时面板，只对当前轮加载并为同一会话追加活动订阅',
     )
     check(
-      (rust ? 'W14-041.' : 'W14-041.scope.') + key,
-      (rust
+      (legacy ? 'W14-041.' : 'W14-041.scope.') + key,
+      (legacy
         ? r.status() === 422 && value.code === 'NOT_IMPLEMENTED'
         : r.status() === 409 && value.code === 'HTTP_409') &&
         !!(await alert.innerText()).trim() &&
         (await again.isEnabled()) &&
-        (rust
+        (legacy
           ? !(await live.locator('.tool-item').count())
           : (await prior.isVisible()) && (await live.locator('.tool-item').count()) === 1),
-      (rust ? 'Rust 明确拒绝 H109' : '服务拒绝不匹配的原生轮次') +
-        (rust ? '，错误保留在执行区，没有伪造成功记录' : '，错误保留在执行区，已收到的实时记录仍可见'),
+      (legacy ? 'Rust 明确拒绝 H109' : '服务拒绝不匹配的原生轮次') +
+        (legacy ? '，错误保留在执行区，没有伪造成功记录' : '，错误保留在执行区，已收到的实时记录仍可见'),
     )
     return r
   }
@@ -417,7 +417,7 @@ async function run(page, writes, activate) {
     )
   }
   const failed = await open('Enter', 1)
-  if (rust) {
+  if (legacy) {
     const r = await liveRead(() => activate(again))
     await alert.waitFor()
     check(
@@ -560,7 +560,7 @@ async function run(page, writes, activate) {
   )
   check(
     'FE5.outputs.end',
-    counts().length === (rust ? 0 : 25) &&
+    counts().length === (legacy ? 0 : 25) &&
       writes.every(
         (url) =>
           url === api + 'auth/login' || url === base + '/preferences' || url.startsWith(path + '/reading?'),
@@ -568,4 +568,7 @@ async function run(page, writes, activate) {
     '本次阅读除登录和阅读偏好外无其他写入，原文请求总数一致',
   )
 }
-await pair(() => fixture(narrow, run, permit))
+export function activity() {
+  return pair(() => fixture(narrow, (page, writes, activate) => run(page, writes, activate, true), permit))
+}
+if (process.argv[1] === import.meta.filename) await pair(() => fixture(narrow, run, permit))

@@ -59,3 +59,90 @@ for engine in chromium firefox webkit; do
 done
 (cd frontend && PLAYWRIGHT_BROWSER=webkit node --test tests/reading-history-webkit.mjs)
 ```
+
+## FE11.6 架构、交互和验收工具
+
+本阶段以 `e48f9b49` 为父提交。合并前的 R07 至 R10 主要涉及工程约束和测量可信度。旧结果继续按旧提交解释。下表的静态检查不授予产品通过。
+
+| 问题及影响 | 实施内容 | 如何识别回归 |
+| --- | --- | --- |
+| R07 P2 · W17、W20、连接管理、行菜单 | `domain/usage.ts` 拥有额度恢复类型。`features/connections/useCredentialEditor.ts` 声明自己使用的操作回调。去除两处反向类型引用。[菜单协调](../../frontend/src/features/catalog/useSessionQuickActions.ts)管理单个展开行、权限、偏好忙碌和迟到关闭，工作台只组装筛选条件和操作入口 | [架构检查](../../frontend/scripts/check-architecture.mjs)在原运行时图后加入类型边，纯类型、运行时和 Vue 混合环各有失败样例。行切换、过期关闭、删除和改名仍由当前目录复核。工作台尚有较多初始化顺序和跨功能回调，本阶段未全面拆开 |
+| R08 P2 · W24-205、W15-191、W03-078、107、W19-466 至 469 | [归属核对](../../scripts/frontend_acceptance/ledger_sources.py)按提交、源码范围、用例与实际检查核对。W24-205 仅纠正 `e61c8426` 的一处转录错误，指向当时的 `features/terminal/TerminalPane.vue:614`。保留原 JSONL。旧子智能体视图按原提交查 `useAgentView`，当前视图显式映射到 `useTaskView` | [历史反例](../../scripts/frontend_acceptance/test_ledger_sources.py)检查同名文件、越界、交换断言、条件、动态标签、服务与浏览器互换。[现行检查](../../scripts/frontend_acceptance/test_fe11_current.py)拒绝同名不同目录的落点。完整归因需要保留历史对象，浅克隆只跑无需历史的检查 |
+| R09 P2 · W07-266、267，W15-178、179、191 | [边缘拖动](../../frontend/tests/workspace/drag-steps.mjs)分别采集菜单的逐帧位移和提示词的每次移动，覆盖阈值处、内外两侧及短窗口。补充滚动保持、观察器释放和取消 | 菜单位移依次为 0、−8、−8、0、8、8、0 像素。提示词边缘内为每次 14 像素，边界和列表外为 0。中止后不能残留预览、拖动态或提交排序 |
+| R10 P2 · W08-029、042，W12、W15 | [目录起点](../../scripts/frontend_acceptance/catalog-startup.mjs)分别验证两目标首次及事件刷新顺序，核实额度的首读和刷新、两次游标请求的状态。[历史注入](../../scripts/frontend_acceptance/fixtures.py)只在临时副本给旧装配补缺失端口，显式覆盖优先 | 保持原请求次序与断言，目录不再依赖页面刚可见的时刻。复跑 catalog、proof-early-batch、proof-mid-editor、proof-mid-read-state。异步组件的目标用量测试先等渲染再控制时钟 |
+
+### 交互细节与历史变更
+
+- [计划模式](../../frontend/tests/workspace/plan-mode.mjs)新增回执与清单竞态、工具确认、对端换轮和逐项控制缺失的断言。等待控制恢复时检查请求次数、实际响应内容及草稿保留。W19-355、774、775、796 的阻塞和恢复均检查零意外写入。
+- [编辑保护与拖动](../../frontend/tests/tasks/modes.test.mjs)核对迟到的浮窗挂载不能抢走正在输入的焦点。可滚动页面上拖动调整手柄，检查页面位置、窗口尺寸和存储。Chromium 另用 CDP 注入触摸，Firefox 和 WebKit 仅覆盖合成事件及样式。未计入实体触屏。
+- Firefox 复现 W19-052、055、640 至 642 的夹具在第三次读取创建前访问 `reads[2]`。[计划往返](../../frontend/tests/tasks/stages.test.mjs)现在等实际请求出现，再要求读取顺序严格为计划、目标、计划，原展开、位置与零写入断言全部保留。
+- 旧版 W19 专项 25 个文件共 183 题。主线改变了已有上次阶段的首次展开方式。[适配记录](../../scripts/frontend_acceptance/revisions.py)先检查上次阶段已展示且没有当前控制，再收起、检查仍挂载、重新打开并执行原检查。未改历史测试源文件。
+- 四个历史失败题名中，两题涉及键盘移动，两题涉及请求锁定和只读提示。它们与清单中的四个旧键盘 W 的对应关系需要分别追踪。[局部回放](../../scripts/frontend_acceptance/fe11_history_replay.py)要求完整父运行的文件、题名、计数和失败位置吻合，然后仅对其余 179 个题名单独执行和验签。原失败继续保留。当前契约由专项结果另证，W19-491、495、499、503 保留主线定义冲突。
+
+### 双后端证据的边界
+
+[历史重放](../../scripts/frontend_acceptance/fe11_replay.py)保留每个后端、输入、内核的原断言集合。[重放审查](../../scripts/frontend_acceptance/fe11_replay_review.py)保留旧版本不同期望和失败原因。同一用例只在执行完整、对应断言集合一致且实际断言位置可复查时算复现。旧拒绝被新实现取代时需要新验证。
+
+[现行配对](../../scripts/frontend_acceptance/fe11_services.py)独立运行双客户端、任务、偏好、账号及待办等输入，失败的场次不提取部分成功检查。验证了拒绝、缺口或者只读预检查时单列边界。涉及共享服务的结论见后续四组验收。
+
+### R16 P0 · 目录和控制读取先后不一致
+
+复核 W08-032、W15-005、101、108 至 110、209、211、W16-012、154、162、180、195、W17-002 的交叉情形。关联 F09-085、F21-045、F21-048、F21-049、F11-023、F11-026、F12-013。测试使用合成文件和回环拦截，不向真实运行环境写文件。
+
+- 在保持目标、代次和原生会话 ID 不变时，先让 H086 返回新配置，再阻塞 H045。旧实现已丢弃输入，却仍留下可用控制。选文件发出一次 H101，模拟端返回 201，继续编辑的文字在目录更新后丢失。另一路让 H045 先更新，阻塞旧范围的 H086，再选文件。未登录的临时偏好下同样可复现。这里验证浏览器会发请求，未推断任何真实服务会接受。
+- 在旧编辑器异步读取剪贴板或准备剪切后换账号或配置。即使新的草稿文字一致，旧事件也不能写入或截断当前草稿。H052 和 H080 同时 429 时，已保存草稿暂时不可见，空白编辑器不能覆盖它。单独的历史读取失败与初次等待控制另有正向对照。
+- [工作台](../../frontend/src/workspace/SessionWorkspace.vue)同时观察目录和控制版本。明确不符时撤销控制，暂停编辑，控制先变只触发一次目录复查。目录先变时已有刷新，无须重复读取。[失效处理](../../frontend/src/workspace/runtime/workspaceInvalidation.ts)让组件换实例以废弃迟到的输入任务。[草稿](../../frontend/src/features/composer/draftsStore.ts)分别处理隐藏的旧稿和真正的空稿，目录临时不可用时保留内容，暂停上传。普通初次读取允许录入，有效控制下的独立项目上传不依赖消息发送许可。
+- [十一项测试](../../frontend/tests/workspace/project-upload.mjs)在加入修复前的副本上三内核各 3/11，修复后三内核各 11/11。检查请求次数、旧文件选择、粘贴文字及文件、延迟剪切、同号跨目标、切换时的在途控制和恢复后的原稿。主工作树没有改动测试用的设备数据或业务身份。
+
+### R17 P2 · 测量缺口与 R18 P3 · 键盘验证
+
+- [时间线](../../frontend/tests/timeline-performance.mjs)把 H052 活跃会话目录与 H080 一并计入发送期间的目录读取，原预算仍为 0。[稳定性测试](../../frontend/tests/workspace-stability.mjs)增加独立扫描计数和不允许自动 POST 扫描的断言，原夹具将它从一般写操作中分出。[交互性能](../../frontend/tests/interaction-performance.mjs)要求 Chromium 实际提供 CDP 布局数据，其他内核缺测时以 null 记录。
+- 新增 [F24-137、155 构建测试](../../frontend/tests/build-contracts.mjs)。通过实际配置的 Vue 插件回调核对不同组件同 ID 被拒绝。分别校验包声明、锁文件条目和已安装的 Vite、Terser 版本。原工作区安装版本 7.3.7 和 5.44.1 无法满足要求。私有副本用锁定的 7.3.8 和 5.51.4，四个旧检查与两个新增检查全部通过。未在原工作区重装依赖。
+- [键盘验证](../../frontend/tests/workspace/accessible-controls.mjs)的原脚本在 `da458a80` 与重构版三内核都复现同一超时。W18-565 至 567 的就绪审批已聚焦「同意本次」，第 129 行仍等摘要按钮持焦。保留原有展开、面板遮挡、返回焦点、草稿及零写入检查。新增就绪时校验同意按钮，实际按 Shift+Tab 回到摘要再展开。独立延迟待办详情，要求 Enter 后先聚焦摘要、完整展示才移到可用的同意按钮。两条路径均禁止响应写入。
+- [原预期对照](../../scripts/frontend_acceptance/run_browser.py)通过 `--original-reviews` 关闭 [revisions.py](../../scripts/frontend_acceptance/revisions.py) 中的分支断言替代和上次阶段的新增展开步骤，同时保留技术性端口、渲染就绪和终态夹具。该模式不能混入条件探针或分支命中统计。Chromium 首次 8 文件 52/65，失败包括两项旧卡片焦点、通知、策略、两个保存焦点、目标读取提示、两个只读计划展开及四个连接相关断言。W19-700 的原定义明确保留旧读取错误，`24fdecdc` 的[分支修订](frontend-review.md)在复查成功后清除它。主线没有接受这项定义变动。验收时单列不同预期，不以分支修订授予原编号通过。
+
+### FE11.6 阶段验证
+
+使用锁定的独立依赖，入口 HTML 的 SHA-256 为 `0d3e3216a38b20883abd63ac15095147a7a186cd62b4629f8c2a4b0140d7686a`。业务代码相同，后续键盘和度量脚本在复制的同一构建上执行。阶段复验结果分开列示。
+
+| 范围 | 结果 |
+| --- | --- |
+| 静态与工程 | 严格类型、Prettier、Ruff 836 文件、架构 11 项、412 个源文件、零适配层外直接 request 导入。身份预算仍为 16 处 18 次。全历史快照、逐号核对及验收工具 124 项通过。无需 Git 历史的 70 项另在无 Git 副本通过 |
+| 单元与构建 | runtime 48、session-list 196、interactions 84、build-dependencies 6、domain 63、HTTP 15、assets 12、recovery 17、auth-coordinator 11、fixture-assets 3。生产构建、完整预算、固定身份夹具通过。工作台含间接加载与控制器 199,694 / 200,000 字节，正文存储压缩后 8,690 / 8,700 字节，非终端且不含任务的原始体积 1,449,447 / 1,449,521 字节。余量小，未扩大预算 |
+| R10 专项 | 三内核各 7 文件 51/51，200 个实际断言位置。临时适配前的 6 个历史失败及后续局部补跑保留在各自的版本，未据此改写 FE10 统计 |
+| 任务、菜单、审批、输入和上传 | 下方 10 文件共 235 题。Chromium 235 通过，Firefox 和 WebKit 各 234 通过，均跳过只用 Chromium CDP 从头像触发滚动及置顶排序的 1 题。Firefox 计划往返竞态单独连跑 12 次通过 |
+| 无障碍及性能 | 三内核各 13 个 axe 场景，无自动报告的违规，每核 20 个场景与规则组合仍需人工判断。各 9 组补充控制检查、交互性能、20 秒单端重连冒烟通过。Chromium 时间线三轮堆检查和每视口 100 次普通发送通过。桌面和模拟手机绘制 P95 约 15.9 和 28.8 毫秒，额外正文及目录请求均为 0。每个视口另有 1 条刻意不确认的消息。性能结论按冻结候选和实际长稳另记 |
+
+[双客户端稳定性脚本](../../frontend/tests/workspace-dual-stability.mjs)用两个合成设备、独立草稿、同一模拟消息和待办状态，轮换前后台、断开与重连。H070 的待办键、代次、修订、按钮和红点均须吻合。三核各短跑 3 轮，实测 30.086、39.724、38.983 秒。额外扫描、丢失实时后缀、错误待办键的三个故障注入副本均被拒绝。仅检验脚本，未达到 2 小时。测量中一次正常操作若被错误记录为零请求，固定样本汇总现会拒绝，性能规则 8 项通过。
+
+[逐核核验](../../scripts/frontend_acceptance/fe11_browser.py)先按 Git 提交和构建摘要复原脚本、端口及临时测试文件，核对完整 TAP 或脚本的完成标志，再校对断言表达式和命中计数。含跳过的批次、不同构建或内核、同一行含多个候选、仅执行操作的记录不能当独立通过。单核观察不能代表跨内核或服务验证。
+
+以下命令从有依赖的独立副本根目录执行。原预期对照独立记录，遇到红项保留退出状态。完整历史核对需要分支的 Git 对象。
+
+```bash
+export PYTHONPATH=backend:tests:scripts
+.venv/bin/python -B scripts/frontend_acceptance/fe11_snapshot.py --git
+.venv/bin/python -B scripts/frontend_acceptance/fe11_current.py
+.venv/bin/python -B scripts/frontend_acceptance/check_ledger.py --all
+.venv/bin/python -B scripts/frontend_acceptance/review_ledger.py
+.venv/bin/python -B -m unittest discover -s scripts/frontend_acceptance
+.venv/bin/ruff check backend tests scripts
+.venv/bin/ruff format --check backend tests scripts
+for task in quality:types format:check quality:architecture test:matrix test:build-dependencies test:runtime test:session-list test:interactions test:auth-inventory test:domain test:http test:assets test:recovery test:auth-coordinator test:fixture-assets build; do
+  npm --prefix frontend run "$task" || exit 1
+done
+npm --prefix frontend run quality:budget -- --full
+npm --prefix frontend run test:auth-baseline
+npm --prefix frontend run test:performance-limits
+for engine in chromium firefox webkit; do
+  export PLAYWRIGHT_BROWSER="$engine"
+  node --test --test-concurrency=2 frontend/tests/workspace/{drag-steps,session-actions,session-selection,plan-mode,task-progress,interaction-focus,project-upload,target-changes}.mjs frontend/tests/tasks/{modes,stages}.test.mjs
+  .venv/bin/python -B scripts/frontend_acceptance/run_browser.py --suite history --cases --conditions --jobs 1 --match catalog.test.mjs,proof-mid-editor.test.mjs,proof-mid-read-state.test.mjs,proof-early-batch.test.mjs
+  npm --prefix frontend run test:accessibility
+  npm --prefix frontend run test:interaction-performance
+  RC_WORKSPACE_SOAK_SECONDS=20 npm --prefix frontend run test:workspace-stability
+  RC_WORKSPACE_SOAK_SECONDS=30 npm --prefix frontend run test:workspace-dual-stability
+done
+PLAYWRIGHT_BROWSER=chromium RC_TIMELINE_HEAP=1 npm --prefix frontend run test:timeline
+PLAYWRIGHT_BROWSER=chromium .venv/bin/python -B scripts/frontend_acceptance/run_browser.py --suite history --original-reviews --match decisions-cards.test.mjs,proof-early-connections.test.mjs,connection-auth.test.mjs,paths-late-remark.test.mjs,settings.test.mjs,review-goal-transitions.test.mjs,probes-usage.test.mjs
+```

@@ -29,11 +29,13 @@ def expected(name, pos):
 
 
 class AnswerTarget(InteractionTarget):
-    def __init__(self, home, inline, rust):
+    def __init__(self, home, inline, rust, *, require_answers=False):
         super().__init__(home)
+        self.require_answers = require_answers
+        blocked = rust and not self.require_answers
         first = 377 if inline else 363
-        self.names = [f"W18-{i}" for i in range(first, first + (1 if rust else 7))]
-        self.expected = [] if rust else [expected(name, pos) for pos, name in enumerate(self.names)]
+        self.names = [f"W18-{i}" for i in range(first, first + (1 if blocked else 7))]
+        self.expected = [] if blocked else [expected(name, pos) for pos, name in enumerate(self.names)]
         self.sequence = ("ready", *(item for name in self.names for item in (name, "checked")), "final")
         self.operations = []
 
@@ -93,7 +95,11 @@ class AnswerTarget(InteractionTarget):
 
     def verify(self, mode):
         self.verify_messages()
-        assert len(self.operations) == len(self.expected) == (0 if mode == "rust" else 7)
+        assert (
+            len(self.operations)
+            == len(self.expected)
+            == (0 if mode == "rust" and not self.require_answers else 7)
+        )
         with patch("interaction_pair.READS", READS | {"turn/steer"}):
             self.verify_exchange(self.sequence, [])
 

@@ -64,7 +64,7 @@ function permit(req) {
     data.expectedTurnId !== null ||
     data.files ||
     data.images ||
-    data.followCurrent !== (mode === 'python' ? true : undefined)
+    data.followCurrent !== (p.serialVerified || mode === 'python' ? true : undefined)
   )
     return false
   if (p === peers[1] && (data.operationId === peers[0].op) !== replay) return false
@@ -134,10 +134,10 @@ async function init(page, activate) {
   assert.ok(peers[0].target !== peers[1].target && peers[0].thread === peers[1].thread)
   return () => versions
 }
-async function send(page, activate, p) {
+async function send(page, activate, p, requireSerial = false) {
   const response = page.waitForResponse(p.path + '/control')
   await activate(p.row.locator('.thread-row'))
-  const data = await (await response).json()
+  const data = await controlReply(await response, p, requireSerial)
   assert.ok(
     data.epoch === p.epoch &&
       data.targetId === p.target &&
@@ -343,6 +343,24 @@ async function run(page, writes, activate) {
   assert.ok(!(await page.locator('.message.user').filter({ hasText: a.text }).count()))
   assert.equal(writes.filter((url) => url.endsWith('/messages')).length, 2)
   assert.equal(writes.filter((url) => url.endsWith('/review')).length, Number(reviewing))
+}
+async function controlReply(response, p, requireSerial) {
+  const data = await response.json()
+  if (requireSerial) {
+    assert.ok(
+      response.status() === 200 &&
+        response.headers()['x-rc-stub'] !== 'true' &&
+        data.serialMessages === true &&
+        data.thread.attached &&
+        !data.thread.activeTurnId &&
+        data.thread.id === p.thread &&
+        data.targetId === p.target &&
+        data.epoch === p.epoch &&
+        data.inputVersion,
+    )
+    p.serialVerified = true
+  }
+  return data
 }
 export { init, send, pending, permit, peers }
 if (fileURLToPath(import.meta.url) === process.argv[1]) await pair(() => fixture(narrow, run, permit))

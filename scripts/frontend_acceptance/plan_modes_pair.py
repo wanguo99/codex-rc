@@ -18,6 +18,7 @@ def native(mode):
 
 
 class ModeTarget(PlanTarget):
+    require_goals = False
     sequence = ("default",)
 
     def __init__(self, home):
@@ -54,7 +55,7 @@ class ModeTarget(PlanTarget):
     def verify(self, mode):
         self.verify_reads({"thread/settings/update"})
         assert self.loaded == {ACTIVE}
-        count = (6 if "--narrow" in sys.argv else 12) if mode == "python" else 0
+        count = (6 if "--narrow" in sys.argv else 12) if mode == "python" or self.require_goals else 0
         assert self.calls("thread/settings/update") == [
             {"threadId": ACTIVE, "collaborationMode": native("default" if n % 2 else "plan")}
             for n in range(count)

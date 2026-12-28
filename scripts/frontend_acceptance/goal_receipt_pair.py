@@ -24,7 +24,7 @@ class Receipts(GoalTarget):
         self.verify_scope(
             backend, [update(status="paused", objective="合成核对目标"), update(status="paused")]
         )
-        if backend == "python":
+        if backend == "python" or self.require_goals:
             assert len(self.calls("thread/queue/list")) == 2
             assert self.goal["status"] == "paused" and self.goal["objective"] == "合成替代目标"
 

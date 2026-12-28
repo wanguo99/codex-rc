@@ -164,6 +164,7 @@ MOVED = {
     "AccountMenu.vue": "features/account/AccountMenu.vue",
     "ImageViewer.vue": "shared/ui/ImageViewer.vue",
     "InteractionDock.vue": "features/interactions/InteractionDock.vue",
+    "features/tasks/useAgentView.ts": "features/tasks/useTaskView.ts",
     "StatusStrip.vue": "features/models/StatusStrip.vue",
     "api.ts": "adapters/http/client.ts adapters/http/reply.ts",
     "terminalResume.ts": "domain/terminalResume.ts",

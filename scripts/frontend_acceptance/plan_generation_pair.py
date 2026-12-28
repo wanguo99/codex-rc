@@ -30,6 +30,8 @@ ACTIVE_SEQUENCE = ("plan", "proposal", "revision", "default", "steps")
 
 
 class GenerationTarget(ModeTarget):
+    prompts = PROMPTS
+    active_sequence = ACTIVE_SEQUENCE
     sequence = ("plan", "default")
 
     def __init__(self, home):
@@ -59,8 +61,10 @@ class GenerationTarget(ModeTarget):
     async def rpc(self, ws, method, params):
         if method in {"turn/start", "turn/steer"}:
             index = len(self.sent)
-            self.sequence = ACTIVE_SEQUENCE
-            if index >= len(PROMPTS) or params.get("input") != [{"type": "text", "text": PROMPTS[index]}]:
+            self.sequence = self.active_sequence
+            if index >= len(self.prompts) or params.get("input") != [
+                {"type": "text", "text": self.prompts[index]}
+            ]:
                 return {}
             self.sent.append(self.mode)
             if method == "turn/start":
@@ -85,9 +89,12 @@ class GenerationTarget(ModeTarget):
         return result
 
     def verify(self, mode):
+        self.verify_sent(["plan", "plan", "default", "default"] if mode == "python" else [])
+
+    def verify_sent(self, expected_modes):
         self.verify_reads({"turn/start", "turn/steer"})
         assert self.loaded == {ACTIVE} and not self.calls("thread/goal/get")
-        assert self.sent == (["plan", "plan", "default", "default"] if mode == "python" else [])
+        assert self.sent == expected_modes
         writes = [
             (f["method"], f["params"]) for f in self.frames if f.get("method") in {"turn/start", "turn/steer"}
         ]
@@ -97,13 +104,13 @@ class GenerationTarget(ModeTarget):
             operation = params["clientUserMessageId"]
             assert operation not in ids and str(UUID(operation)) == operation
             ids.add(operation)
-            assert method == ("turn/steer" if index == 3 else "turn/start")
+            assert method == ("turn/steer" if index >= 3 else "turn/start")
             expected = {
                 "threadId": ACTIVE,
-                "input": [{"type": "text", "text": PROMPTS[index]}],
+                "input": [{"type": "text", "text": self.prompts[index]}],
                 "clientUserMessageId": operation,
             }
-            if index == 3:
+            if index >= 3:
                 expected["expectedTurnId"] = "synthetic-2"
             assert params == expected
 

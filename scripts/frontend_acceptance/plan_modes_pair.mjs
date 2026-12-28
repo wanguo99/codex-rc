@@ -7,7 +7,7 @@ const operationIds = new Set()
 let expected
 function permit(q) {
   if (reader.permit(q)) return true
-  if (rust || !expected || q.url() !== expected.path + '/settings' || q.method() !== 'PATCH') return false
+  if (legacy() || !expected || q.url() !== expected.path + '/settings' || q.method() !== 'PATCH') return false
   const { operationId, connectionEpoch, collaborationMode, expectedModeRevision, ...extra } = q.postDataJSON()
   if (
     !operationId ||
@@ -54,7 +54,7 @@ async function run(page, writes, activate) {
   )
   if (!narrow) await label.hover()
   const unavailable = await label.getAttribute('title')
-  if (rust) {
+  if (legacy()) {
     await signal('default')
     await activate(button(plan, '关闭工作计划'))
     if (narrow) await activate(button(page, '返回会话列表'))
@@ -333,3 +333,7 @@ async function run(page, writes, activate) {
   )
 }
 await pair(() => fixture(narrow, run, permit))
+
+function legacy() {
+  return rust && process.argv[1] !== import.meta.dirname + '/fe11_goal_pair.mjs'
+}

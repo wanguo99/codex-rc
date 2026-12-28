@@ -1,5 +1,5 @@
 import { button, field, check } from './registry_fixture.mjs'
-import { python, task, dialog, exact, scope, details, allow, ids, reads } from './task_fixture_pair.mjs'
+import { goalOK, task, dialog, exact, scope, details, allow, ids, reads } from './task_fixture_pair.mjs'
 const scenario = process.env.RC_TASK_SCENARIO
 const switched = scenario !== 'default'
 const creationMode = scenario === 'legacy' ? undefined : scenario === 'start' ? 'start' : 'paused'
@@ -9,10 +9,10 @@ await task(async (page, activate) => {
   const { path, id, target, epoch } = scope
   const input = field(page, '会话消息输入')
   await input.fill(draft)
-  const open = python ? button(page, '查看计划') : button(page.locator('.chat-header'), '工作计划')
+  const open = goalOK ? button(page, '查看计划') : button(page.locator('.chat-header'), '工作计划')
   const plan = await details(page, activate, open, 'plan')
   const panel = dialog(page, '工作计划')
-  if (!python) {
+  if (!goalOK) {
     await exact(panel, '还没有方案').waitFor()
     check(
       'FE8.Rust.proposal',

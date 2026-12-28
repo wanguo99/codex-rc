@@ -11,6 +11,33 @@ from revisions import revise
 # Explicitly opt into the menu behaviour that was the default in older builds.
 MENU = "{ personal: { revision: 1, settings: { chatSwipeLeft: 'menu' } }, ...phone }"
 UPDATES = {
+    # Stabilize the clock origin of archived scan counters without touching the
+    # original assertion lines or the case probes used to verify old run logs.
+    "catalog": [
+        (
+            "from './workbench.mjs'",
+            "from './workbench.mjs'; import { afterCatalog } from '../tools/catalog-startup.mjs'",
+        ),
+        (
+            "workbench(async ({ page: p, api, scanWrites, deviceFilter }) =>",
+            "afterCatalog(workbench, async ({ page: p, api, scanWrites, deviceFilter }) =>",
+        ),
+        (
+            "workbench(async ({ page: p, sessionRow, input, commandWrites }) =>",
+            "afterCatalog(workbench, async ({ page: p, sessionRow, input, commandWrites }, {quota}) =>",
+        ),
+        (
+            "// CHECK scan-body",
+            "await p.getByRole('button',{name:'扫描会话',exact:true,disabled:false}).waitFor() // CHECK scan-body",
+        ),
+        (
+            "workbench(async ({ page: p, sessionRow, versions }) =>",
+            "afterCatalog(workbench, async ({ page: p, sessionRow, versions }, {pagination}) =>",
+        ),
+        ("// CHECK catalog-page-deny", "pagination() // CHECK catalog-page-deny"),
+        ("let usageReads = 0", "await quota(1); let usageReads = 0"),
+        ("// CHECK catalog-current", "await quota(2) // CHECK catalog-current"),
+    ],
     # The toolbar's disclosure precedes the rich text in the current slot.
     **{
         name: [("p.locator('details').first()", "p.locator('details:not(.plan-tool)').first()")]
@@ -273,7 +300,7 @@ def source_modules(source: Path, text: str) -> str:
     return text
 
 
-def adapt(tests: Path):
+def adapt(tests: Path, *, original_reviews=False):
     changes = {}
     # Older isolated mounts lack the stage order supplied by the workspace.
     harness = tests / "harness.mjs"
@@ -326,6 +353,20 @@ def adapt(tests: Path):
             'props.port ??= (await import("/src/adapters/v2/notifications.ts")).notificationPort;'
         )
     source = tests.parent / "run/frontend/src"
+    if (source / "adapters/v2/workspace.ts").is_file():
+        # Older cache probes inject a partial adapter. SFC setup now binds
+        # methods even when the fixture deliberately has no online targets.
+        # Keep every explicit override and supply only the missing ports.
+        setup += """
+            if (path === "workspace/SessionWorkspace.vue" && props.adapter) {
+                const { ApiV2Adapter } = await import("/src/adapters/v2/workspace.ts");
+                const source = new ApiV2Adapter();
+                for (const name of ["searchHistory", "readMessageTime", "readResumeEndpoint",
+                    "readCreationModels", "readDirectories", "createDirectory", "browseDirectories",
+                    "readInteractions", "readPendingIndex", "readModels", "readProfiles"])
+                    props.adapter[name] ??= source[name].bind(source);
+            }
+        """
     setup += management_fixtures.setup(source)
     content = management_fixtures.adapt(source, harness, content)
     # A shared historical helper also mounts TaskPlan. Translate the SFC
@@ -358,6 +399,15 @@ def adapt(tests: Path):
             'if (path.endsWith("TaskProgress.vue")) props.adapter.recovery ??= '
             '(await import("/src/adapters/http/recovery.ts")).recoveryPort;'
         )
+    # A mounted FE11 PlanActions receives SessionDetails from TaskProgress.
+    # These direct component probes have no parent to supply it.
+    session = source / "domain/session.ts"
+    if session.is_file() and "planReportId?" in session.read_text():
+        setup = setup.replace(
+            "...args, thread: window.props.thread,",
+            "...args, thread: window.props.thread, data: window.props.data,",
+        )
+        setup += 'if (path.endsWith("PlanActions.vue")) props.data ??= { thread: props.thread };'
     if (tests.parent / "run/frontend/src/features/models/index.ts").is_file():
         content = content.replace(
             "window.mountedApp?.unmount()",
@@ -400,6 +450,8 @@ def adapt(tests: Path):
     realtime = (tests.parent / "run/frontend/src/adapters/events/transcript.ts").exists()
     navigation = (tests.parent / "run/frontend/src/features/navigation/index.ts").exists()
     reading = (source / "ports/reading.ts").is_file()
+    helper = tests.parent / "tools/catalog-startup.mjs"
+    shutil.copyfile(Path(__file__).with_name(helper.name), helper)
     for path in sorted(
         [
             *tests.rglob("*.test.mjs"),
@@ -409,7 +461,7 @@ def adapt(tests: Path):
         ]
     ):
         original = path.read_text()
-        text = revise(tests, path, original)
+        text = revise(tests, path, original, original_reviews=original_reviews)
         if quota_feature:
             text = text.replace("/src/workspace/usageStore.ts", "/src/features/usage/index.ts")
         if task_mode:

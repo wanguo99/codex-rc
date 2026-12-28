@@ -130,12 +130,13 @@ async def python_pair(home, script="runtime_pair.mjs", prepare=None, *, public_r
             await probe("python", port, cert, password, script)
 
 
-async def rust_pair(home, binary, script="runtime_pair.mjs"):
+async def rust_pair(home, binary, script="runtime_pair.mjs", *, public_registration=False):
     from rust_cli import auth_check, free_port, start
 
     port = free_port()
     profile = home / "fixture.toml"
-    profile.write_text(f"port={port}\nconfig_dir='private'\nssh_direct_only=true\n")
+    registration = "public_registration=true\n" if public_registration else ""
+    profile.write_text(f"port={port}\nconfig_dir='private'\nssh_direct_only=true\n{registration}")
     profile.chmod(0o600)
     root = home / "private"
     # Only the local binary inherits the private HOME. The browser uses its installed engine.

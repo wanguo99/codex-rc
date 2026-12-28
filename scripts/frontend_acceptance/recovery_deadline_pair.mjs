@@ -1,7 +1,7 @@
+import { requireRegistry } from './fe11_registry_contract.mjs'
 import assert from 'node:assert/strict'
 import {
   auth,
-  mode,
   origin,
   button,
   field,
@@ -89,7 +89,7 @@ async function configure(page, activate, method, answer) {
 
 async function exercise(page, writes, activate) {
   await page.goto(origin + '/?register=1')
-  if (mode === 'rust') {
+  if (!requireRegistry) {
     await button(page, '登录').waitFor()
     check(
       'W03-163',

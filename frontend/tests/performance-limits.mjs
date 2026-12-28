@@ -44,6 +44,7 @@ export function summarizeRequests(records, expectedEngine) {
         if (phase === undefined && !required) continue
         assert.ok(phase, 'Missing measured request phase')
         assert.equal(phase.startedIdentity, 0)
+        if (required) assert.ok(phase.startedTotal > 0, 'Empty measured request phase')
         assert.ok(
           Number.isSafeInteger(phase.startedTotal) && phase.startedTotal >= 0 && phase.startedTotal <= max,
           'Ordinary business request budget exceeded',

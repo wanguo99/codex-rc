@@ -58,7 +58,7 @@ def integration_suite(lab, env, suite):
     ]
 
 
-def prepare(lab, frontend):
+def prepare(lab, frontend, *, original_reviews=False):
     run = lab / "run"
     require((frontend / "dist/index.html").is_file(), "Build frontend before running tests")
     shutil.copytree(frontend, run / "frontend", ignore=shutil.ignore_patterns(".vite", "node_modules"))
@@ -93,7 +93,7 @@ def prepare(lab, frontend):
     default_cache = "process.env.RC_INVENTORY_CACHE ?? 'default'"
     require(code.count(default_cache) == 1, "Review Vite worker cache")
     harness.write_text(code.replace(default_cache, "String(process.pid)"))
-    return stamp, adapt(lab / "tests")
+    return stamp, adapt(lab / "tests", original_reviews=original_reviews)
 
 
 def filter_cases(rows, owner, priority):
@@ -165,10 +165,17 @@ def main():
         "--conditions", action="store_true", help="run additional result probes on the private copy"
     )
     parser.add_argument("--cases", action="store_true", help="verify individual inputs in historical loops")
+    parser.add_argument(
+        "--original-reviews",
+        action="store_true",
+        help="diagnose historical expectations before branch revisions",
+    )
     parser.add_argument("--frontend", type=Path, default=ROOT / "frontend")
     parser.add_argument("--match", help="comma separated filename substrings")
     parser.add_argument("--owner", help="filter historical test files by FE2 or FE2.1")
     args = parser.parse_args()
+    if args.original_reviews and (args.suite != "history" or args.cases or args.conditions):
+        parser.error("--original-reviews requires plain history tests without extra probes")
     if args.jobs < 1:
         parser.error("jobs must be positive")
     if args.suite not in ("history", "workspace") and (args.priority or args.match or args.owner):
@@ -179,7 +186,7 @@ def main():
     local.mkdir(mode=0o700, exist_ok=True)
     lab = Path(tempfile.mkdtemp(prefix="fe-" + args.suite + "-", dir=local))
     print(lab.relative_to(ROOT), flush=True)
-    stamp, changes = prepare(lab, args.frontend.resolve())
+    stamp, changes = prepare(lab, args.frontend.resolve(), original_reviews=args.original_reviews)
     probes = {}
     if args.conditions:
         from condition_assertions import apply_conditions
@@ -268,6 +275,8 @@ def main():
         "engine": env["PLAYWRIGHT_BROWSER"],
         "files": [p.relative_to(directory).as_posix() for p in files],
     }
+    if args.original_reviews:
+        manifest["originalReviews"] = True
     report = lab / "run.json"
     report.write_text(json.dumps(manifest, indent=2))
     start = monotonic()

@@ -9,6 +9,8 @@ TURNS = ("newest", "middle", "oldest")
 
 
 class HistoryTarget(Target):
+    require_activity = False
+
     def __init__(self, home):
         super().__init__(home, "alpha")
         self.running = False
@@ -98,7 +100,7 @@ class HistoryTarget(Target):
             for p in reads
         )
         assert {p["turnId"] for p in reads if p.get("deferOutput")} == set(TURNS)
-        if mode == "rust":
+        if mode == "rust" and not self.require_activity:
             assert not self.attempts
         else:
             for turn in ("newest", "middle"):

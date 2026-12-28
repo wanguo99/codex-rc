@@ -13,7 +13,7 @@ import {
 } from './registry_fixture.mjs'
 import { readerAccess } from './reader_fixture.mjs'
 const { select, permit } = readerAccess()
-async function run(page, _writes, activate) {
+async function run(page, _writes, activate, requireActivity = false) {
   const selections = []
   page.on('websocket', (socket) =>
     socket.on('framesent', ({ payload }) => {
@@ -80,7 +80,7 @@ async function run(page, _writes, activate) {
     '同一工作台连接更新原会话订阅，执行标志仅开启一次',
   )
 
-  if (mode === 'rust') {
+  if (mode === 'rust' && !requireActivity) {
     const error = panel.getByRole('alert')
     await error.waitFor()
     check(
@@ -187,5 +187,17 @@ async function run(page, _writes, activate) {
     scoped(closed) && !closed.activity && closed.subscription > opened.subscription,
     '更新订阅序号，继续只读原正文，结束执行订阅',
   )
+  if (requireActivity) {
+    const pages = await Promise.all(reads(output).map((r) => r.response()))
+    check(
+      'FE11.H109.activity',
+      pages.length === 2 &&
+        [reply, ...pages].every((r) => r.status() === 200 && r.headers()['x-rc-stub'] !== 'true'),
+      'H109 与两次 H094 均返回非占位 200，服务与 UI 的内容、字段和偏移已核对',
+    )
+  }
 }
-await pair(() => fixture(narrow, run, permit))
+export function activity() {
+  return pair(() => fixture(narrow, (page, writes, activate) => run(page, writes, activate, true), permit))
+}
+if (process.argv[1] === import.meta.filename) await pair(() => fixture(narrow, run, permit))

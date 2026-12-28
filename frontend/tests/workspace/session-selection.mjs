@@ -794,3 +794,64 @@ for (const [single, stub] of [
     },
   )
 }
+
+test('W08-073/074/134 W09-156/157 keyboard selection and hover keep the active row distinct', () =>
+  withWorkspaceFixture(async (ctx) => {
+    const { page, sessionRow, preferences, a, b, controls, versions } = ctx
+    page.setDefaultTimeout(6000)
+    ctx.updateAttention(false, undefined, false)
+    preferences.east.data.pins = [a.id]
+    await loginWorkspace(ctx)
+    const pinned = sessionRow('项目 A')
+    const ordinary = sessionRow('项目 B')
+    await pinned.getByTitle('已置顶').waitFor()
+    await page.mouse.move(0, 0)
+    const pin = await rowPaint(pinned)
+    const plain = await rowPaint(ordinary)
+    async function hover(entry, before, selected) {
+      await entry.locator('.thread-row').hover()
+      const over = await rowPaint(entry)
+      if (selected) assert.deepEqual(over, before)
+      else for (const i of [0, 1]) assert.notEqual(over[i][0].backgroundColor, before[i][0].backgroundColor)
+      await page.mouse.move(0, 0)
+      assert.deepEqual(await rowPaint(entry), before)
+      return over
+    }
+    assert.ok(await page.evaluate(() => matchMedia('(hover: hover)').matches))
+    const normalHover = await hover(ordinary, plain, false)
+    const pinHover = await hover(pinned, pin, false)
+    for (const i of [0, 1]) assert.notEqual(normalHover[i][0].backgroundColor, pinHover[i][0].backgroundColor)
+    await ordinary.locator('.thread-row').click()
+    await page.getByText('项目 B 最近消息', { exact: true }).waitFor()
+    await page.mouse.move(0, 0)
+    for (const [entry, other, title, key, target, id, initial, restored] of [
+      [pinned, ordinary, '项目 A', 'Enter', 'east', a.id, pin, plain],
+      [ordinary, pinned, '项目 B', 'Space', 'west', b.id, plain, pin],
+    ]) {
+      const row = entry.locator('.thread-row')
+      const previous = await rowPaint(other)
+      await page.keyboard.press('Tab')
+      await row.focus()
+      assert.ok(
+        await row.evaluate(
+          (el) => el.matches(':focus-visible') && getComputedStyle(el).outlineStyle !== 'none',
+        ),
+      )
+      assert.equal(await other.locator('.thread-row').getAttribute('aria-current'), 'true')
+      assert.deepEqual(await rowPaint(other), previous)
+      await page.keyboard.press(key)
+      await page.getByText(title + ' 最近消息', { exact: true }).waitFor()
+      await controls.waitForLiveSelection(target, id)
+      assert.equal(controls.liveSelection.scope.epoch, versions[target].epoch)
+      assert.ok(await page.getByRole('heading', { name: title, exact: true }).isVisible())
+      assert.equal(await row.getAttribute('aria-current'), 'true')
+      assert.equal(await page.locator('.thread-row[aria-current=true]').count(), 1)
+      assert.deepEqual(await rowPaint(other), restored)
+      const active = await rowPaint(entry)
+      for (const i of [0, 1]) {
+        assert.notEqual(active[i][0].backgroundColor, initial[i][0].backgroundColor)
+        assert.match(active[i][0].boxShadow, /inset/)
+      }
+      await hover(entry, active, true)
+    }
+  }))

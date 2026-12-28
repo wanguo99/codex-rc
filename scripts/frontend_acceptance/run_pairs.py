@@ -92,42 +92,46 @@ def command(case, engine, binary):
     return args, env
 
 
-def exercise(job, folder, binary, assets):
-    case, engine, expected = job
+def capture(case, engine, folder, binary):
+    """Collect a disposable fixture. Each caller must check the actual observations."""
     name = case.name + "-" + engine
     target = folder / (name + ".jsonl")
     log = folder / (name + ".log")
     args, env = command(case, engine, binary)
-    try:
-        with target.open("x") as output, log.open("x") as error:
-            proc = subprocess.Popen(
-                args, cwd=ROOT, stdout=output, stderr=error, env=env, start_new_session=True
+    with target.open("x") as output, log.open("x") as error:
+        proc = subprocess.Popen(args, cwd=ROOT, stdout=output, stderr=error, env=env, start_new_session=True)
+        try:
+            # One fixture registers five SSH targets. Keep the browser budget
+            # unchanged and allow its mandatory fifth registration to wait.
+            delay = (
+                301
+                if case.entry == "refresh_queue_pair" and case.backend == "python" and not case.args
+                else 0
             )
+            proc.wait(timeout=320 + delay)
+        except subprocess.TimeoutExpired:
+            os.killpg(proc.pid, signal.SIGTERM)
             try:
-                # One fixture registers five SSH targets. Keep the browser budget
-                # unchanged and allow its mandatory fifth registration to wait.
-                delay = (
-                    301
-                    if case.entry == "refresh_queue_pair" and case.backend == "python" and not case.args
-                    else 0
-                )
-                proc.wait(timeout=320 + delay)
+                proc.wait(timeout=12)
             except subprocess.TimeoutExpired:
-                os.killpg(proc.pid, signal.SIGTERM)
-                try:
-                    proc.wait(timeout=12)
-                except subprocess.TimeoutExpired:
-                    os.killpg(proc.pid, signal.SIGKILL)
-                    proc.wait()
-                raise
-        require(
-            proc.returncode == 0
-            and not re.search(
-                "Traceback|handler failed|AssertionError|unhandled", log.read_text(errors="replace")
-            ),
-            "Fixture failed",
-        )
-        reports = read_reports(target)
+                os.killpg(proc.pid, signal.SIGKILL)
+                proc.wait()
+            raise
+    require(
+        proc.returncode == 0
+        and not re.search(
+            "Traceback|handler failed|AssertionError|unhandled", log.read_text(errors="replace")
+        ),
+        "Fixture failed",
+    )
+    return read_reports(target)
+
+
+def exercise(job, folder, binary, assets):
+    case, engine, expected = job
+    name = case.name + "-" + engine
+    try:
+        reports = capture(case, engine, folder, binary)
         current = summarize(case, engine, reports, assets, reports[0]["browserVersion"])
         require(matches(current, expected), "Steps differ from reference")
     except (IndexError, KeyError, ValueError, TypeError, OSError, subprocess.SubprocessError) as exc:

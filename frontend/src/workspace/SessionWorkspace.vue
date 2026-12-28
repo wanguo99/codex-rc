@@ -101,6 +101,7 @@ import {
   useCatalogCoordinator,
   useSessionList,
   useSessionReorder,
+  useSessionQuickActions,
   useScopedPreferences,
   useCatalogActions,
   useCatalogScan,
@@ -276,6 +277,7 @@ const directoryOwners = () => ({
   retainOutgoing,
 })
 const {
+  editorGeneration,
   clearDeviceData,
   expire,
   discardInputs,
@@ -477,17 +479,16 @@ const {
   },
 })
 const { listActions, listSearchVisible, toggleListSearch } = useListSearch(search, query, submitSearch)
-const quickActionsRow = ref<string | null>(null)
-function closeQuickActionsOutside(event: PointerEvent) {
-  if (!(event.target instanceof Element && event.target.closest('.attachment-split')))
-    projectFileOptions.value = false
-  if (!quickActionsRow.value) return
-  const entry = event.target instanceof Element ? event.target.closest<HTMLElement>('.thread-entry') : null
-  if (entry?.dataset.sessionKey !== quickActionsRow.value) quickActionsRow.value = null
+const threadPermissions = {
+  canManage: () => props.manageThreads,
+  canDelete: () => props.deleteThreads,
 }
-watch([filter, targetFilter, mobile], () => {
-  quickActionsRow.value = null
-})
+const rowActions = useSessionQuickActions([filter, targetFilter, mobile], archived, threadPermissions, prefs)
+function closeOutsideMenus(event: PointerEvent) {
+  const target = event.target instanceof Element ? event.target : null
+  if (!target?.closest('.attachment-split')) projectFileOptions.value = false
+  rowActions.close(target)
+}
 
 const { preferenceError, changePreference, markSeen, togglePin } = useCatalogActions(
   prefs,
@@ -626,28 +627,48 @@ const planMode = usePlanMode(
     writeReady(signal) &&
     targetRevision(scope) === commands.control.value?.targetRevision,
 )
-let checkedBinding: SessionRef | undefined
-watch([commands.control, commands.checking], ([control, checking]) => {
-  const scope = selected.value
-  if (!scope || checking) return
-  if (
-    control?.permitted &&
-    control.thread.attached &&
-    control.thread.id === scope.threadId &&
-    control.targetRevision === targetRevision(scope)
-  )
-    reader.restoreSnapshot(scope)
-  else {
-    reader.forget(scope)
-    if (control?.targetRevision !== undefined && control.targetRevision !== targetRevision(scope)) {
-      discardInputs(scope.target)
-      if (checkedBinding !== scope) {
-        checkedBinding = scope
-        schedule()
+const changedBinding = ref<SessionRef>()
+watch(
+  [
+    commands.control,
+    commands.checking,
+    () => {
+      const scope = selected.value
+      if (!scope || catalog.value.some((r) => r.kind === 'unavailable' && r.target === scope.target))
+        return null
+      return targetRevision(scope)
+    },
+  ],
+  ([control, checking, revision], [, , previous]) => {
+    const scope = selected.value
+    if (!scope) return
+    // The directory or control read can see a replacement first. Do not
+    // let an otherwise permitted control authorize actions across revisions.
+    if (revision === null) commands.invalidateControl()
+    else if (control?.targetRevision !== undefined && control.targetRevision !== revision) {
+      commands.invalidateControl()
+      if (changedBinding.value !== scope) {
+        changedBinding.value = scope
+        // A directory change already retired this target's inputs and is
+        // refreshing its rows. Only a control-first mismatch needs a read.
+        if (revision === previous) {
+          discardInputs(scope.target)
+          schedule()
+        }
       }
+    } else if (checking) return
+    else if (
+      control?.permitted &&
+      control.thread.attached &&
+      control.thread.id === scope.threadId &&
+      control.targetRevision === revision
+    ) {
+      changedBinding.value = undefined
+      return reader.restoreSnapshot(scope)
     }
-  }
-})
+    reader.forget(scope)
+  },
+)
 const {
   canSend,
   canInterrupt,
@@ -862,8 +883,7 @@ const batchController = useSessionBatch({
   filterSelection,
   lifecycle,
   prefs,
-  canDelete: () => props.deleteThreads,
-  canManage: () => props.manageThreads,
+  ...threadPermissions,
   lifecycleBatchLimit: () => props.adapter.lifecycleBatchLimit,
   lifecycleScopeAvailable,
   changePreference,
@@ -871,9 +891,7 @@ const batchController = useSessionBatch({
   preferenceError,
   schedule,
   resetOn: [filter, targetFilter, query],
-  closeQuickActions: () => {
-    quickActionsRow.value = null
-  },
+  closeQuickActions: rowActions.close,
 })
 const {
   batchMode,
@@ -923,11 +941,8 @@ const {
   currentRow,
   lifecycleScopeAvailable,
   lifecycleCurrent,
-  canManage: () => props.manageThreads,
-  canDelete: () => props.deleteThreads,
-  closeQuickActions: () => {
-    quickActionsRow.value = null
-  },
+  ...threadPermissions,
+  closeQuickActions: rowActions.close,
   identityCurrent,
   verifyClipboard,
   readResumeEndpoint: source.readResumeEndpoint.bind(source),
@@ -1174,10 +1189,10 @@ const {
         ])
       : undefined,
   scan,
-  () => (quickActionsRow.value ? (quickActionsRow.value = null) : openDrawer()),
+  () => rowActions.close() || openDrawer(),
   () => !scanDisabled.value,
   (key) => {
-    if (!batchMode.value) quickActionsRow.value = key
+    if (!batchMode.value) rowActions.set(key)
   },
 )
 watch(
@@ -1354,7 +1369,7 @@ const { readModels, readProfiles, loadInputHistory, inspectDeletion, readTermina
     identityCurrent,
     sameSelection,
     lifecycleScopeAvailable,
-    canDelete: () => props.deleteThreads,
+    canDelete: threadPermissions.canDelete,
   },
 )
 const {
@@ -1480,7 +1495,7 @@ onBeforeUnmount(runtime.stop)
 </script>
 <template>
   <WorkspaceFrame
-    @pointerdown.capture="closeQuickActionsOutside"
+    @pointerdown.capture="closeOutsideMenus"
     @click="tapWorkspace"
     class="unified-reader"
     :class="{ 'chat-fullscreen': fullscreen, 'chat-reading': reading }"
@@ -1720,32 +1735,8 @@ onBeforeUnmount(runtime.stop)
                 batchMode ? { checked: batch.has(rowKey(row)), disabled: batchDisabled(row) } : undefined
               "
               :pinned="group.pinned"
-              :quick-actions="
-                !batchMode && (!archived || manageThreads)
-                  ? {
-                      open: quickActionsRow === rowKey(row),
-                      pin: !archived
-                        ? { disabled: !prefs.editable(row) || !!prefs.busy.value[scopeKey(row)] }
-                        : undefined,
-                      rename: manageThreads
-                        ? { disabled: quickActionsRow !== rowKey(row) || !quickActionAllowed(row, 'rename') }
-                        : undefined,
-                      delete:
-                        !archived && deleteThreads
-                          ? {
-                              disabled: quickActionsRow !== rowKey(row) || !quickActionAllowed(row, 'delete'),
-                            }
-                          : undefined,
-                    }
-                  : undefined
-              "
-              @actions-change="
-                quickActionsRow = $event
-                  ? rowKey(row)
-                  : quickActionsRow === rowKey(row)
-                    ? null
-                    : quickActionsRow
-              "
+              :quick-actions="batchMode ? undefined : rowActions.forRow(row, quickActionAllowed)"
+              @actions-change="rowActions.set(rowKey(row), $event)"
               :muted="archived || !appearanceLoaded ? undefined : isMuted(row)"
               :hide-preview="row.muted"
               :mute-busy="savingSettings"
@@ -1954,12 +1945,14 @@ onBeforeUnmount(runtime.stop)
             @plan="viewPlan"
           />
           <ComposerInput
-            :key="rowKey(selected)"
+            :key="rowKey(selected) + ':' + editorGeneration"
             ref="composerInput"
             v-model="draft"
             v-model:templates="templates"
             :template-library="promptLibrary"
-            :disabled="checkingDraft && !inputScope"
+            :disabled="
+              changedBinding === selected || drafts.hiddenInput(selected) || (checkingDraft && !inputScope)
+            "
             :placeholder="
               !canSend && (statusThread?.blockingAttention ?? statusThread?.needsAttention)
                 ? selectedMuted

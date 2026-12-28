@@ -3,12 +3,6 @@ import type { ManagedTarget, ConnectionPort, ConnectionStatus } from '../../port
 import { useCredentialEditor } from './useCredentialEditor'
 
 type ConnectionContext = { target: ManagedTarget; port: ConnectionPort; open: boolean; locked: boolean }
-type Failure = ReturnType<ConnectionPort['failure']>
-export type ConnectionAction = <T>(
-  work: (id: string, signal: AbortSignal) => Promise<T>,
-  apply: (value: T) => void,
-  refreshCredentials?: boolean,
-) => Promise<Failure | undefined>
 
 export function useConnectionStatus(
   props: ConnectionContext,

@@ -2,13 +2,11 @@
 
 import argparse
 from collections import Counter
-from functools import cache
 import json
-import re
-import subprocess
 
 from fe11_snapshot import progress_views
-from matrix import PROGRESS, INVENTORY, ROOT, matrix, validate, require, index
+from ledger_sources import git_tree, verify_phase
+from matrix import PROGRESS, INVENTORY, matrix, validate, require, index
 
 PHASES = tuple(f"FE{n}" for n in range(1, 10))
 
@@ -19,19 +17,11 @@ def read_rows(path):
     return [json.loads(line) for line in path.read_text().splitlines()]
 
 
-@cache
-def git_tree(commit):
-    require(bool(re.fullmatch("[0-9a-f]{40}", commit)), "Expected a full commit ID")
-    return set(
-        subprocess.check_output(
-            ["git", "ls-tree", "-r", "--name-only", commit], cwd=ROOT, text=True
-        ).splitlines()
-    )
-
-
 def first_phase_pairs(path, build, pairs):
     """FE1 kept a second build in the same Rust file. Only the first four records apply here."""
-    snapshot, *rows = read_rows(path)[:4]
+    records = read_rows(path)
+    verify_phase(path, records)
+    snapshot, *rows = records[:4]
     require(
         snapshot["record"] == "snapshot"
         and snapshot["commit"] == build["commit"]
@@ -213,6 +203,7 @@ def check_archive(phase, path, definitions, progress, results=None):
             if results is not None:
                 require(k not in results, f"Duplicate owner {k}")
                 results[k] = (anchor, t, u)
+    verify_phase(path, records)
     return statuses
 
 

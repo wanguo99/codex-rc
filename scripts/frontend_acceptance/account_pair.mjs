@@ -1,6 +1,6 @@
+import { requireRegistry } from './fe11_registry_contract.mjs'
 import {
   auth,
-  mode,
   password,
   origin,
   button,
@@ -31,7 +31,7 @@ async function account(page, writes, activate) {
       !(await profile(page).getByRole('textbox').count()),
     '本人用户名、角色、登录方式和工作区与身份响应相符，没有编辑入口',
   )
-  if (mode === 'python') {
+  if (requireRegistry) {
     const read = page.waitForResponse(auth + 'recovery-settings')
     await button(profile(page), '找回设置').click()
     const form = page.locator('.recovery-form')
@@ -103,7 +103,7 @@ async function account(page, writes, activate) {
 }
 async function registration(page, writes, activate) {
   await page.goto(origin + '/?register=1')
-  if (mode === 'rust') {
+  if (!requireRegistry) {
     await button(page, '登录').waitFor()
     check(
       'W03-163',

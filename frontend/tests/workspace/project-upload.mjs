@@ -178,3 +178,364 @@ test('W16-012: dismiss a pending preview by changing the selected thread', () =>
     },
     { holdVersions: () => true },
   ))
+
+test('W16-154/162 W08-032 a different control configuration suspends editing until the catalog catches up', () =>
+  withWorkspaceFixture(
+    async (ctx) => {
+      const { page, targets, sessionRow, commandWrites } = ctx
+      page.setDefaultTimeout(9000)
+      ctx.updateAttention(false, undefined, false)
+      await loginWorkspace(ctx)
+      const target = targets.find((row) => row.id === 'east')
+      const revision = target.configRevision + 1
+      const items = targets.map((row) => (row === target ? { ...row, configRevision: revision } : row))
+      const release = Promise.withResolvers()
+      let checks = 0,
+        controls = 0,
+        identity = 0,
+        uploads = 0
+      page.on('request', (r) => {
+        if (r.url().endsWith('/auth/session')) identity++
+        if (r.url().endsWith('/east/threads/shared/control')) controls++
+        if (r.url().includes('/project-files?')) uploads++
+      })
+      await page.route('**/api/v2/targets', async (route) => {
+        if (++checks > 1) await release.promise
+        return route.fulfill({ json: { items } })
+      })
+      const rechecking = page.waitForRequest((r) => checks === 1 && r.url().endsWith('/api/v2/targets'))
+      const editor = page.getByLabel('会话消息输入', { exact: true })
+      const toggle = page.getByLabel('更多附件选项')
+      const attachment = page.getByRole('button', { name: '添加附件' })
+      try {
+        await sessionRow('项目 A').locator('.thread-row').click()
+        await rechecking
+        assert.equal(
+          await page.evaluate(() => history.state.codexRcOpenSession.revision),
+          target.configRevision,
+        )
+        for (const control of [
+          editor,
+          toggle,
+          attachment,
+          page.locator('.paste-button'),
+          page.locator('button.send'),
+        ])
+          assert.equal(await control.isDisabled(), true)
+        await editor.evaluate((el) => {
+          const files = [new File(['fixture'], 'blocked.txt', { type: 'text/plain' })]
+          for (const type of ['dragover', 'drop', 'paste']) {
+            const event = new Event(type, { cancelable: true, bubbles: true })
+            Object.defineProperty(event, type === 'paste' ? 'clipboardData' : 'dataTransfer', {
+              value: { files },
+            })
+            el.dispatchEvent(event)
+          }
+        })
+        await page.waitForTimeout(550) // Two scheduler intervals cannot start another mismatch check.
+        assert.deepEqual([checks, controls, identity, uploads], [2, 1, 0, 0])
+        assert.equal(await editor.inputValue(), '')
+        assert.equal(await page.locator('.attached-file').count(), 0)
+      } finally {
+        release.resolve()
+      }
+      await page.waitForFunction((value) => history.state?.codexRcOpenSession?.revision === value, revision)
+      await attachment.and(page.locator(':enabled')).waitFor()
+      assert.equal(await toggle.isEnabled(), true)
+      await editor.fill('新配置下的草稿')
+      await page.locator('button.send:enabled').waitFor()
+      assert.equal(await editor.inputValue(), '新配置下的草稿')
+      assert.equal(await page.locator('.attached-file').count(), 0)
+      assert.deepEqual([uploads, commandWrites], [0, []])
+    },
+    { holdVersions: () => true },
+  ))
+
+test('W16-154 a pending control allows a new draft and an authorized upload does not require message permission', () =>
+  withWorkspaceFixture(async (ctx) => {
+    const { page, sessionRow, controls } = ctx
+    ctx.updateAttention(false, undefined, false)
+    await loginWorkspace(ctx)
+    const hold = Promise.withResolvers()
+    const pattern = '**/targets/east/threads/shared/control'
+    await page.route(pattern, async (route) => {
+      await hold.promise
+      return route.fallback()
+    })
+    controls.controlStatusOverride = { needsAttention: true, blockingAttention: true, pendingCount: 1 }
+    const checking = page.waitForRequest(pattern)
+    const editor = page.getByLabel('会话消息输入', { exact: true })
+    try {
+      await sessionRow('项目 A').locator('.thread-row').click()
+      await checking
+      await editor.fill('仍可输入文字')
+      assert.ok(await page.getByLabel('更多附件选项').isDisabled())
+    } finally {
+      hold.resolve()
+    }
+    await page.locator('.attachment-upload-toggle:enabled').waitFor()
+    assert.equal(await editor.inputValue(), '仍可输入文字')
+    assert.ok(await page.locator('button.send').isDisabled())
+    assert.ok(await page.locator('.attach-button').isDisabled())
+    const uploads = []
+    await page.route('**/project-files?*', (route) => {
+      uploads.push(route.request().method())
+      return route.fulfill({ status: 201, json: { name: 'ready.bin', size: 3 } })
+    })
+    await (await choose(page)).setFiles(file('ready.bin'))
+    await page.getByText('已上传到工程目录 · ready.bin', { exact: true }).waitFor()
+    assert.deepEqual([uploads, ctx.commandWrites], [['POST'], []])
+  }))
+
+for (const [change, action] of [
+  ['configuration', 'text'],
+  ['account', 'file'],
+  ['configuration', 'cut'],
+]) {
+  test(
+    'W15-209/211 W16-012 a delayed ' +
+      action +
+      ' clipboard operation cannot cross the ' +
+      change +
+      ' replacement',
+    () =>
+      withWorkspaceFixture(async (ctx) => {
+        const { page, versions, targets, preferences } = ctx
+        const editor = await open(ctx)
+        const draft = action === 'cut' ? '重复的草稿' : ''
+        await editor.fill(draft)
+        await page.evaluate((kind) => {
+          const hold = () =>
+            new Promise((resolve) => {
+              window.completeClipboard = () =>
+                resolve(
+                  kind === 'file'
+                    ? [
+                        {
+                          types: ['text/plain'],
+                          getType: async () => new File(['fixture'], 'late.txt', { type: 'text/plain' }),
+                        },
+                      ]
+                    : '旧配置下的粘贴',
+                )
+            })
+          Object.defineProperty(navigator, 'clipboard', {
+            configurable: true,
+            value: kind === 'file' ? { read: hold } : { readText: hold, writeText: hold },
+          })
+        }, action)
+        const button = page.locator(action === 'cut' ? '.cut-button' : '.paste-button')
+        await button.click()
+        await page.waitForFunction(() => !!window.completeClipboard)
+        const target = targets.find((row) => row.id === 'east')
+        if (change === 'account') {
+          preferences.east.scope = 'c'.repeat(64)
+          versions.east.preferencesRevision = 1
+        } else target.configRevision++
+        versions.east.revision++
+        // Refresh the catalog promptly with a peer rollover in this frame. East keeps the same epoch.
+        versions.west.epoch = 'new-west'
+        ctx.publish()
+        await page.waitForFunction(
+          ({ revision, account }) => {
+            const saved = history.state?.codexRcOpenSession
+            return saved?.account === account && saved.revision === revision
+          },
+          { revision: target.configRevision, account: preferences.east.scope },
+        )
+        await page.locator('.attach-button:enabled').waitFor()
+        await editor.fill(draft)
+        await page.evaluate(async () => {
+          window.completeClipboard()
+          await new Promise(requestAnimationFrame)
+        })
+        await page.getByText('正在处理附件…', { exact: true }).waitFor({ state: 'detached' })
+        assert.equal(await button.getAttribute('aria-busy'), 'false')
+        assert.equal(await editor.inputValue(), draft)
+        assert.equal(await page.locator('.attached-file').count(), 0)
+        assert.deepEqual(ctx.commandWrites, [])
+      }),
+  )
+}
+
+test('W08-032 a stale control cannot discard input on a peer with the same thread ID', () =>
+  withWorkspaceFixture(
+    async (ctx) => {
+      const { page, targets, sessionRow } = ctx
+      ctx.updateAttention(false, undefined, false)
+      await loginWorkspace(ctx)
+      let reads = 0
+      await page.route('**/api/v2/targets', (route) => {
+        if (++reads !== 1) return route.fallback()
+        const items = targets.map((t) =>
+          t.id === 'east' ? { ...t, configRevision: t.configRevision + 1 } : t,
+        )
+        return route.fulfill({ json: { items } })
+      })
+      // A resolved response may still be delivered after the signal is aborted.
+      await page.evaluate(() => {
+        const fetch = window.fetch
+        window.fetch = async (url, options) => {
+          if (!String(url).endsWith('/east/threads/shared/control')) return fetch(url, options)
+          window.fetch = fetch
+          const response = await fetch(url, options)
+          await new Promise((resolve) => {
+            window.releaseControl = resolve
+          })
+          return response
+        }
+      })
+      await sessionRow('项目 A').locator('.thread-row').click()
+      await page.waitForFunction(() => !!window.releaseControl)
+      await sessionRow('项目 B').locator('.thread-row').click()
+      await page.locator('.attachment-upload-toggle:enabled').waitFor()
+      const editor = page.getByLabel('会话消息输入', { exact: true })
+      await editor.fill('另一目标仍在编辑')
+      await page.evaluate(() => window.releaseControl())
+      await page.waitForTimeout(550)
+      assert.equal(await editor.inputValue(), '另一目标仍在编辑')
+      assert.equal(await editor.isEnabled(), true)
+      assert.equal(await page.getByLabel('更多附件选项').isEnabled(), true)
+      assert.deepEqual([reads, ctx.commandWrites], [2, []])
+    },
+    { holdVersions: () => true },
+  ))
+
+for (const waiting of [false, true])
+  test('W16-154/162/180 catalog replacement invalidates prior control, checking=' + waiting, () =>
+    withWorkspaceFixture(async (ctx) => {
+      const { page, targets, versions, preferences, sessionRow, controls } = ctx
+      page.setDefaultTimeout(7000)
+      ctx.updateAttention(false, undefined, false)
+      // Temporary native preferences have no account scope to rebind a transcript cache.
+      preferences.east.scope = null
+      preferences.east.writable = false
+      await loginWorkspace(ctx)
+      await sessionRow('项目 A').locator('.thread-row').click()
+      const toggle = page.getByLabel('更多附件选项')
+      await toggle.and(page.locator(':enabled')).waitFor()
+      await controls.waitForLiveSelection('east', 'shared')
+      const control = '**/targets/east/threads/shared/control'
+      const directory = '**/targets/east/active-threads*'
+      const old = Promise.withResolvers(),
+        current = Promise.withResolvers()
+      const uploads = []
+      await page.route('**/project-files?*', (r) => {
+        uploads.push(r.request().method())
+        return r.abort()
+      })
+      try {
+        if (waiting) {
+          await page.route(
+            control,
+            async (route) => {
+              await old.promise
+              await route.fallback()
+            },
+            { times: 1 },
+          )
+          const checking = page.waitForRequest(control)
+          versions.west.epoch = 'west-checking'
+          ctx.publish()
+          await checking
+          assert.equal(await toggle.isEnabled(), true)
+        }
+        const picker = await choose(page)
+        await page.route(directory, async (route) => {
+          await current.promise
+          await route.fallback()
+        })
+        const target = targets.find((row) => row.id === 'east')
+        target.configRevision++
+        versions.west.epoch = 'west-after'
+        ctx.publish()
+        await page.waitForFunction(
+          (value) => history.state?.codexRcOpenSession?.revision === value,
+          target.configRevision,
+        )
+        assert.equal(await toggle.isDisabled(), true)
+        if (waiting) {
+          const reply = page.waitForResponse(control)
+          old.resolve()
+          await (await reply).finished()
+        }
+        await picker.setFiles(file('old.bin'))
+        await page.waitForTimeout(300)
+        assert.equal(await toggle.isDisabled(), true)
+        assert.deepEqual(uploads, [])
+      } finally {
+        old.resolve()
+        current.resolve()
+      }
+      await toggle.and(page.locator(':enabled')).waitFor()
+      assert.deepEqual([uploads, ctx.commandWrites], [[], []])
+    }),
+  )
+
+for (const mode of ['draft', 'empty draft', 'empty directory'])
+  test('W15-005/101 W16-195 catalog recovery preserves ' + mode, () =>
+    withWorkspaceFixture(async (ctx) => {
+      const { page, versions, sessionRow, controls } = ctx
+      page.setDefaultTimeout(8000)
+      const editor = await open(ctx)
+      const empty = mode === 'empty draft'
+      const outage = mode !== 'empty directory'
+      const text = empty ? '仍可新建草稿' : '未发送的草稿'
+      if (empty) await editor.fill('')
+      await controls.waitForLiveSelection('east', 'shared')
+      const pending = Promise.withResolvers()
+      const uploads = []
+      await page.route('**/project-files?*', async (route) => {
+        const name = decodeURIComponent(route.request().headers()['x-rc-file-name'])
+        uploads.push(name)
+        await pending.promise
+        return route.fulfill({ status: 201, json: { name, size: 3 } })
+      })
+      const pattern = /\/targets\/east\/(active-threads|threads)(?:\?.*)?$/
+      const failed = (route) =>
+        outage
+          ? route.fulfill({ status: 429, json: { detail: 'busy' } })
+          : route.fulfill({
+              json: {
+                targetId: 'east',
+                epoch: versions.east.epoch,
+                threads: [],
+                loadedIds: [],
+                loadedComplete: true,
+                nextCursor: null,
+              },
+            })
+      const toggle = page.getByLabel('更多附件选项')
+      try {
+        if (mode === 'draft') {
+          const sent = page.waitForRequest('**/project-files?*')
+          await (await choose(page)).setFiles([file('first.bin'), file('second.bin')])
+          await sent
+        }
+        await page.route(pattern, failed)
+        versions.west.epoch = 'west-while-unavailable'
+        ctx.publish()
+        await sessionRow('项目 A').waitFor({ state: 'detached' })
+        if (outage) {
+          assert.equal(await toggle.isDisabled(), true)
+          assert.equal(await page.locator('.attach-button').isDisabled(), true)
+          if (empty) await editor.fill(text)
+          else {
+            await page.getByText(/已取消上传/).waitFor()
+            assert.equal(await editor.isDisabled(), true)
+          }
+        } else assert.equal(await editor.inputValue(), text)
+      } finally {
+        pending.resolve()
+        await page.unroute(pattern, failed)
+      }
+      versions.west.epoch = 'west-recovered'
+      ctx.publish()
+      await sessionRow('项目 A').waitFor()
+      await toggle.and(page.locator(':enabled')).waitFor()
+      await editor.and(page.locator(':enabled')).waitFor()
+      assert.equal(await editor.inputValue(), text)
+      assert.deepEqual(uploads, mode === 'draft' ? ['first.bin'] : [])
+      assert.deepEqual(ctx.commandWrites, [])
+    }),
+  )

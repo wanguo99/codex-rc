@@ -17,7 +17,7 @@ class Changes(GoalTarget):
                 update(),
             ],
         )
-        if backend == "python":
+        if backend == "python" or self.require_goals:
             assert not self.goal and self.calls("thread/queue/list")
             assert len(self.calls("thread/goal/get")) >= 12
 

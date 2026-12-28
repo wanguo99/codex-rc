@@ -9,6 +9,7 @@ from test_plan_tool import config_read, config_write
 
 
 class Config(TaskTarget):
+    require_config = False
     version = 0
     enabled = False
     main = None
@@ -51,8 +52,10 @@ class Config(TaskTarget):
             )
             for revision, enabled in expected
         ]
-        self.verify_scope(backend, operations + list(extra), {"config/read"})
-        if backend == "rust":
+        self.verify_scope(
+            backend, operations + list(extra), {"config/read"}, require_config=self.require_config
+        )
+        if backend == "rust" and not self.require_config:
             assert not self.readers and not self.writers and not self.calls("config/read")
             return
         assert self.main is not None and self.readers and all(ws is not self.main for ws in self.readers)
@@ -78,7 +81,7 @@ class SettingChanges(Config):
 
     def verify(self, backend):
         self.verify_config(backend, [(1, True), (2, False), (3, True), (5, True)])
-        if backend == "python":
+        if backend == "python" or self.require_config:
             assert self.version == 6 and self.enabled is True and len(self.readers) in (16, 18)
             assert len(self.writers) == 4
 

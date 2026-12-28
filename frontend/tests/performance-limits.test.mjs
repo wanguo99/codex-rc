@@ -80,3 +80,11 @@ test('Every required business phase, sample, engine and milestone must be presen
     assert.throws(() => summarizeRequests(records, 'chromium'), assert.AssertionError)
   }
 })
+
+test('A measured business phase cannot have zero started requests in the fixed fixture', () => {
+  for (const key of ['ordinaryReads', 'message', 'approvalOpen', 'approvalSubmit']) {
+    const records = samples()
+    records.find((r) => r[key])[key].startedTotal = 0
+    assert.throws(() => summarizeRequests(records, 'chromium'), /Empty measured request phase/)
+  }
+})

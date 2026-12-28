@@ -1,9 +1,9 @@
-import { task, goals, scope, python, exact, ids } from './task_fixture_pair.mjs'
+import { task, goals, scope, goalOK, exact, ids } from './task_fixture_pair.mjs'
 import { button, check } from './registry_fixture.mjs'
 
 await task(async (page, activate) => {
   const result = await goals(page, activate)
-  if (!python) return
+  if (!goalOK) return
   const { view, goal } = result
   const { path, epoch, id, target } = scope
   const url = path + '/details?section=goal'

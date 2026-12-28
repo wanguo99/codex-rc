@@ -1,7 +1,19 @@
 import { ref, shallowRef, type Ref } from 'vue'
-import type { ConnectionStatus, Credential, CredentialPort, CredentialState } from '../../ports/connections'
+import type {
+  ConnectionPort,
+  ConnectionStatus,
+  Credential,
+  CredentialPort,
+  CredentialState,
+} from '../../ports/connections'
 import { useSshInput } from './useSshInput'
-import type { ConnectionAction } from './useConnectionStatus'
+
+type Failure = ReturnType<ConnectionPort['failure']>
+type ConnectionAction = <T>(
+  work: (id: string, signal: AbortSignal) => Promise<T>,
+  apply: (value: T) => void,
+  refreshCredentials?: boolean,
+) => Promise<Failure | undefined>
 
 export function useCredentialEditor(
   port: CredentialPort,

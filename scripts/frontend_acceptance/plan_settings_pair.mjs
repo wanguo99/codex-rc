@@ -1,5 +1,5 @@
 import { button, narrow, check } from './registry_fixture.mjs'
-import { task, python, dialog, exact, details, scope, allow, ids, reads } from './task_fixture_pair.mjs'
+import { task, toolWrites, dialog, exact, details, scope, allow, ids, reads } from './task_fixture_pair.mjs'
 
 const connection = process.env.RC_TASK_SCENARIO === 'connection'
 const code = (n) => 'W19-' + (connection ? n + 34 : n)
@@ -48,7 +48,7 @@ await task(async (page, activate) => {
   await summary.waitFor()
   check('FE8.H071.lazy', !reads.some((r) => r.url() === get) && !ids.length, '打开上级面板不预取计划工具配置')
   let projected = false
-  if (python)
+  if (toolWrites)
     await page.route(
       get,
       async (route) => {
@@ -61,7 +61,7 @@ await task(async (page, activate) => {
     )
   const first = await read(() => activate(summary))
   await retry.waitFor()
-  if (!python) {
+  if (!toolWrites) {
     const data = await first.json()
     check(
       'FE8.Rust.H071',

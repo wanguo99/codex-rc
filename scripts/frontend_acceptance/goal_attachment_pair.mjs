@@ -1,5 +1,5 @@
 import { button, field, check } from './registry_fixture.mjs'
-import { python, task, goals, exact, commitGoal, version, ids } from './task_fixture_pair.mjs'
+import { goalOK, task, goals, exact, commitGoal, version, ids } from './task_fixture_pair.mjs'
 
 const long = '😀'.repeat(4000) + '末'
 const maximum = '第一步\n' + '正文'.repeat(14996) + '验收完成'
@@ -8,7 +8,7 @@ const replace = '合成重拟'.repeat(1100)
 const final = '合成短目标'
 await task(async (page, activate) => {
   const result = await goals(page, activate)
-  if (!python) return
+  if (!goalOK) return
   const { view, goal: initial } = result
   const click = (name) => activate(button(view, name))
   const input = field(view, '目标内容')

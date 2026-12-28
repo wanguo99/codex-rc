@@ -37,7 +37,7 @@ class Attached(GoalTarget):
         return await super().rpc(ws, method, params)
 
     def verify(self, backend):
-        if backend == "rust":
+        if backend == "rust" and not self.require_goals:
             self.verify_scope(backend)
             assert not self.files.files and not self.actions
             return

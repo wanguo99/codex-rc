@@ -125,6 +125,33 @@ async def rust_pair(binary, count):
     from rust_fixture import ACTIVE, SAVED, ENROLL, PIN_SETTING, Fixture, login, success
 
     class OrderFixture(Fixture):
+        def __init__(self, root):
+            super().__init__(root)
+            self.primary = set()
+            self.history = set()
+            self.bad_channel = False
+
+        async def rpc(self, ws, method, params):
+            if method == "initialize":
+                caps = params["capabilities"]
+                if self.primary and caps == {"experimentalApi": True}:
+                    self.history.add(ws)
+                    return {"userAgent": "synthetic/1"}
+                if caps != {"experimentalApi": True, "requiredHumanApproval": True}:
+                    self.bad_channel = True
+                    raise AssertionError("Missing primary approval capability")
+                self.primary.add(ws)
+            elif ws in self.history and method not in {
+                "account/read",
+                "thread/items/list",
+                "thread/items/read",
+                "config/read",
+                "thread/queue/list",
+            }:
+                self.bad_channel = True
+                raise AssertionError("Non-read on a history connection")
+            return await super().rpc(ws, method, params)
+
         def meta(self, thread):
             return {
                 **super().meta(thread),
@@ -174,6 +201,7 @@ async def rust_pair(binary, count):
                     report = await observe(origin, password, "admin", "rust", titles, views)
                     assert before == await read()
                     for host in fixtures:
+                        assert host.primary and not host.bad_channel
                         assert not host.responses
                         assert not any(
                             host.calls(m)

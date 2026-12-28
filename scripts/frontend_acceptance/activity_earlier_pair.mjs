@@ -14,10 +14,10 @@ import {
 import { sessionFilter } from '../../frontend/tests/session-filter.mjs'
 import { readerAccess } from './reader_fixture.mjs'
 const { select, permit } = readerAccess()
-const rust = mode === 'rust'
 const query = (r) => new URL(r.url()).searchParams
 const turn = 'synthetic-turn'
-async function run(page, writes, activate) {
+async function run(page, writes, activate, requireHistory = false) {
+  const legacy = mode === 'rust' && !requireHistory
   const subscriptions = []
   page.on('websocket', (s) =>
     s.on('framesent', ({ payload }) => {
@@ -107,7 +107,7 @@ async function run(page, writes, activate) {
   await error.waitFor()
   const rejected = ({ r, valid, data }) =>
     valid &&
-    (rust
+    (legacy
       ? r.status() === 422 && data.code === 'NOT_IMPLEMENTED'
       : r.status() === 409 && data.code === 'HTTP_409')
   check(
@@ -116,7 +116,7 @@ async function run(page, writes, activate) {
     '首轮执行读取明确失败，只有重试入口，无更早页或虚构记录',
   )
   const first = await read(retry)
-  if (rust) {
+  if (legacy) {
     await error.waitFor()
     check(
       'W14-045.blocked',
@@ -163,7 +163,7 @@ async function run(page, writes, activate) {
       '前页最后一项和当前页首项同 ID 内容不同，前插旧页时保留现在的值，60 项合为 59 项',
     )
     const cycle = await read(earlier, b)
-    await error.waitFor()
+    await expectCycle(requireHistory, cycle, a, error)
     const held =
       (await confirmed(cycle)) &&
       cycle.data.nextCursor === a &&
@@ -195,7 +195,7 @@ async function run(page, writes, activate) {
   directory.catch(() => undefined)
   await sessionFilter(page, 'status').selectOption('archived')
   const archived = await directory
-  if (rust) {
+  if (legacy) {
     await page.getByText('alpha · 会话暂不可用', { exact: true }).waitFor()
     check(
       'W14-029.blocked',
@@ -239,4 +239,19 @@ async function run(page, writes, activate) {
     )
   }
 }
-await pair(() => fixture(narrow, run, permit))
+export function activity() {
+  return pair(() => fixture(narrow, (page, writes, activate) => run(page, writes, activate, true), permit))
+}
+if (process.argv[1] === import.meta.filename) await pair(() => fixture(narrow, run, permit))
+
+async function expectCycle(required, response, first, error) {
+  if (required) {
+    check('FE11.earlier.page', response.r.status() === 200, '真实执行记录续页返回 200')
+    check(
+      'FE11.earlier.cycle',
+      !!first && response.data.nextCursor === first,
+      '合成原生 A → B → A 分页在浏览器收到的 200 结果中也应复现同一公开游标，随后单独断言界面拒绝',
+    )
+  }
+  await error.waitFor()
+}

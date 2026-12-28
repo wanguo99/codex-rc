@@ -13,13 +13,13 @@ import {
 } from './registry_fixture.mjs'
 import { readerAccess } from './reader_fixture.mjs'
 const { select, permit } = readerAccess()
-const rust = mode === 'rust'
 const query = (r) => new URL(r.url()).searchParams
 const firstLabel = (turn, i) => turn + ' record ' + String(i).padStart(2, '0')
 const labels = (turn, start, end) =>
   Array.from({ length: end - start }, (_, i) => firstLabel(turn, start + i))
 
-async function run(page, writes, activate) {
+async function run(page, writes, activate, requireHistory = false) {
+  const legacy = mode === 'rust' && !requireHistory
   const directories = []
   page.on('response', (r) => {
     if (r.url().startsWith(api + 'targets/') && r.url().includes('/threads?') && r.ok()) directories.push(r)
@@ -57,7 +57,7 @@ async function run(page, writes, activate) {
   const current = chat.getByText('Message newest', { exact: true })
   await current.waitFor()
   const first = await turns[0].json()
-  if (rust) {
+  if (legacy) {
     for (const turn of ['middle', 'oldest']) {
       await activate(older)
       await chat.getByText('Message ' + turn, { exact: true }).waitFor()
@@ -168,19 +168,19 @@ async function run(page, writes, activate) {
     const detail = turn === 'newest'
     await indicator(panel).waitFor()
     const failure = ({ ok, r, data }) =>
-      ok && (rust ? r.status() === 422 && data.code === 'NOT_IMPLEMENTED' : r.status() === 409)
+      ok && (legacy ? r.status() === 422 && data.code === 'NOT_IMPLEMENTED' : r.status() === 409)
     check(
-      detail ? 'W14-036.failed' : rust ? 'W14-035.blocked' : 'W14-035.failed',
+      detail ? 'W14-036.failed' : legacy ? 'W14-035.blocked' : 'W14-035.failed',
       failure(head) &&
         !(await tools(panel).count()) &&
         (await retry(panel).isEnabled()) &&
         !(await earlier(panel).count()),
-      rust
+      legacy
         ? 'Rust 历史执行页拒绝，显示错误和重试入口，没有伪造记录'
         : (detail ? '详情摘要' : '历史面板') + '首读收到其他轮次的原生项，服务拒绝后显示错误，保留重试',
     )
     let current = await get(() => activate(retry(panel)), turn)
-    if (rust) {
+    if (legacy) {
       await indicator(panel).waitFor()
       check(
         'W14-043.blocked',
@@ -203,7 +203,7 @@ async function run(page, writes, activate) {
     for (const start of [1, 0]) {
       const cursor = current.data.nextCursor
       const fail = await get(() => activate(earlier(panel)), turn, cursor)
-      await indicator(panel).waitFor()
+      await expectCycle(requireHistory && !start, fail, firstCursor, indicator(panel))
       const before = start ? 31 : 1
       const held = start
         ? failure(fail)
@@ -244,7 +244,7 @@ async function run(page, writes, activate) {
       )
     }
   }
-  if (!rust)
+  if (!legacy)
     await page.waitForFunction(() => {
       const el = document.querySelector('.chat .transcript.follow-latest')
       return el && Math.abs(el.scrollHeight - el.scrollTop - el.clientHeight) <= 3
@@ -280,8 +280,8 @@ async function run(page, writes, activate) {
   async function open(el, key, turn, ident, serial) {
     const at = await position(el)
     const got = await get(() => fire(el, key), turn)
-    if (rust) await indicator(panels).waitFor()
-    const result = rust
+    if (legacy) await indicator(panels).waitFor()
+    const result = legacy
       ? got.r.status() === 422 &&
         got.data.code === 'NOT_IMPLEMENTED' &&
         !(await tools(panels).count()) &&
@@ -305,11 +305,11 @@ async function run(page, writes, activate) {
         Math.abs((await top(el)) - at) <= 3,
       (key || '点按') +
         '只展开所选轮次，保持开关纵坐标和焦点，' +
-        (rust ? 'H109 422 后可重试' : '核对首次执行页'),
+        (legacy ? 'H109 422 后可重试' : '核对首次执行页'),
     )
   }
   await open(oldest, 'Enter', 'oldest', 'W14-023', 'keyboard')
-  if (!rust) {
+  if (!legacy) {
     check(
       'W14-035.loaded',
       (await tools(panels).count()) === 1 &&
@@ -372,7 +372,7 @@ async function run(page, writes, activate) {
   const tab = button(details, '执行摘要')
   const panel = details.locator('.turn-activity'),
     choice = details.locator('.thread-extra select')
-  if (rust) {
+  if (legacy) {
     await activate(tab)
     await details.getByText('当前加载范围没有执行记录。', { exact: true }).waitFor()
     check(
@@ -453,4 +453,19 @@ async function run(page, writes, activate) {
     '没有历史唤醒或命令写入，没有读取原文，未接入会话不读取实时目标和子会话详情',
   )
 }
-await pair(() => fixture(narrow, run, permit))
+export function activity() {
+  return pair(() => fixture(narrow, (page, writes, activate) => run(page, writes, activate, true), permit))
+}
+if (process.argv[1] === import.meta.filename) await pair(() => fixture(narrow, run, permit))
+
+async function expectCycle(required, response, first, error) {
+  if (required) {
+    check('FE11.history.page', response.r.status() === 200, '真实执行记录续页返回 200')
+    check(
+      'FE11.history.cycle',
+      !!first && response.data.nextCursor === first,
+      '合成原生 A → B → A 分页在浏览器收到的 200 结果中也应复现同一公开游标，随后单独断言界面拒绝',
+    )
+  }
+  await error.waitFor()
+}

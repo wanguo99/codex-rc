@@ -11,6 +11,8 @@ CHILDREN = [str(uuid4()) for _ in LABELS]
 
 
 class Family(TaskTarget):
+    require_children = False
+
     def turns(self, child):
         return [p for p in self.calls("thread/turns/list") if p["threadId"] == child]
 
@@ -72,7 +74,7 @@ class Family(TaskTarget):
     def verify(self, backend):
         self.verify_scope(backend)
         branches = [p for p in self.calls("thread/list") if "ancestorThreadId" in p]
-        if backend == "rust":
+        if backend == "rust" and not self.require_children:
             assert not branches and all(not self.turns(ch) for ch in CHILDREN)
             return
         assert len(branches) == 14

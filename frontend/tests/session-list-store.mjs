@@ -41,6 +41,7 @@ const { useSessionInteractions } = await vite.ssrLoadModule(
 )
 const { createInteractionSnapshotReads } = await vite.ssrLoadModule('/src/application/interactions/index.ts')
 const { useOperationJournal } = await vite.ssrLoadModule('/src/application/commands/operationJournal.ts')
+const { useSessionQuickActions } = await vite.ssrLoadModule('/src/features/catalog/useSessionQuickActions.ts')
 const { useSessionReorder } = await vite.ssrLoadModule('/src/features/catalog/sessionReorderStore.ts')
 const { rowDrag } = await vite.ssrLoadModule('/src/shared/browser/rowDrag.ts')
 const { defaults, loadAppearance, matchesSession, saveAppearance } =
@@ -116,6 +117,104 @@ function state(t, timeSource = quietTimes, prefs, searchSource) {
     return { ...catalog, ...list, preferences, scope, appearance, canNotify }
   })
 }
+
+test('W09-134/135 an old row cannot close its replacement across targets, epochs or sessions', async (t) => {
+  const scope = effectScope()
+  t.after(() => scope.stop())
+  const reset = [ref('loaded'), ref(''), ref(false)]
+  const actions = scope.run(() =>
+    useSessionQuickActions(
+      reset,
+      ref(false),
+      { canManage: () => true, canDelete: () => true },
+      { editable: () => true, busy: ref({}) },
+    ),
+  )
+  const current = { ...east, threadId: 'same' }
+  const opened = (row) => actions.forRow(row, () => true).open
+  for (const other of [
+    { ...current, ...west },
+    { ...current, epoch: 'new' },
+    { ...current, threadId: 'other' },
+  ]) {
+    actions.set(rowKey(current))
+    actions.set(rowKey(other), true)
+    actions.set(rowKey(current), false)
+    assert.equal(opened(current), false)
+    assert.equal(opened(other), true)
+    actions.close({
+      closest: (selector) => selector === '.thread-entry' && { dataset: { sessionKey: rowKey(other) } },
+    })
+    assert.equal(opened(other), true)
+    actions.close(null)
+    assert.equal(opened(other), false)
+  }
+  for (const [filter, value] of [
+    [reset[0], 'all'],
+    [reset[1], 'west'],
+    [reset[2], true],
+  ]) {
+    actions.set(rowKey(current))
+    filter.value = value
+    await nextTick()
+    assert.equal(opened(current), false)
+  }
+  actions.set(rowKey(current))
+  assert.equal(actions.close(), true)
+  assert.equal(actions.close(), false)
+})
+
+test('W09-130/134 only the open row needs lifecycle checks and archived actions obey current rights', (t) => {
+  const scope = effectScope()
+  t.after(() => scope.stop())
+  const archived = ref(false)
+  const rights = { manageThreads: true, deleteThreads: true }
+  const prefs = { editable: (row) => row.target === 'east', busy: ref({}) }
+  const actions = scope.run(() =>
+    useSessionQuickActions(
+      [archived],
+      archived,
+      { canManage: () => rights.manageThreads, canDelete: () => rights.deleteThreads },
+      prefs,
+    ),
+  )
+  const a = { ...east, threadId: 'same' }
+  const b = { ...west, threadId: 'same' }
+  const calls = []
+  const buttons = (entry) =>
+    actions.forRow(entry, (row, action) => {
+      calls.push([rowKey(row), action])
+      return action === 'rename'
+    })
+  actions.set(rowKey(a))
+  assert.equal(buttons(b).pin.disabled, true)
+  assert.equal(buttons(b).rename.disabled, true)
+  assert.deepEqual(calls, [])
+  assert.deepEqual(buttons(a), {
+    open: true,
+    pin: { disabled: false },
+    rename: { disabled: false },
+    delete: { disabled: true },
+  })
+  assert.deepEqual(calls, [
+    [rowKey(a), 'rename'],
+    [rowKey(a), 'delete'],
+  ])
+  prefs.busy.value[scopeKey(a)] = true
+  assert.equal(buttons(a).pin.disabled, true)
+  rights.deleteThreads = false
+  assert.equal(buttons(a).delete, undefined)
+  rights.deleteThreads = true
+  archived.value = true
+  assert.deepEqual(buttons(a), {
+    open: true,
+    pin: undefined,
+    rename: { disabled: false },
+    delete: undefined,
+  })
+  rights.manageThreads = false
+  assert.equal(buttons(a), undefined)
+})
 
 test('restoring a saved row never publishes an old selection or another source', async (t) => {
   const s = state(t)

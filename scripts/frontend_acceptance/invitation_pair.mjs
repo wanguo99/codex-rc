@@ -1,3 +1,4 @@
+import { requireRegistry } from './fe11_registry_contract.mjs'
 // Every link is issued inside this disposable registry. No share or copy action.
 import assert from 'node:assert/strict'
 import {
@@ -5,7 +6,6 @@ import {
   auth,
   button,
   field,
-  mode,
   origin,
   password,
   secret,
@@ -161,7 +161,7 @@ async function late(old, next) {
     permit,
   )
 }
-async function issue(page, writes, activate) {
+async function issue(page, writes, activate, actions, exerciseDelay) {
   await page.goto(origin)
   const admin = await login(page, 'admin', password, activate)
   const panel = page.getByRole('dialog', { name: '用户管理', exact: true })
@@ -169,7 +169,7 @@ async function issue(page, writes, activate) {
   await panel.getByRole('table').waitFor()
   await panel.getByRole('tab', { name: '创建用户', exact: true }).click()
   const control = panel.getByLabel('开户方式')
-  if (mode === 'rust') {
+  if (!requireRegistry) {
     check(
       'FE3.invite.blocked',
       !admin.accountTickets && !(await control.count()) && !writes.includes(named) && !writes.includes(open),
@@ -239,14 +239,23 @@ async function issue(page, writes, activate) {
     return { bound, name: recipient, link: url.href, code: ticket.code }
   }
   for (const bound of [true, false]) {
-    for (const kind of ['tap', 'enter', 'expire']) {
+    for (const kind of actions) {
       const ticket = await create(bound)
       await accept(ticket, kind)
       if (bound && kind === 'tap') await denied(ticket)
     }
   }
-  await late(await create(true), await create(false))
+  if (exerciseDelay) await late(await create(true), await create(false))
 }
-await pair(() =>
-  fixture(false, issue, (r) => mode === 'python' && r.method() === 'POST' && [named, open].includes(r.url())),
-)
+function run(actions, exerciseDelay) {
+  return pair(() =>
+    fixture(
+      false,
+      (page, writes, activate) => issue(page, writes, activate, actions, exerciseDelay),
+      (r) => requireRegistry && r.method() === 'POST' && [named, open].includes(r.url()),
+    ),
+  )
+}
+export const delivery = () => run(['tap', 'enter'], false)
+export const full = () => run(['tap', 'enter', 'expire'], true)
+if (process.argv[1] === import.meta.filename) await full()

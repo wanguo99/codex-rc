@@ -1,9 +1,9 @@
 import { button, field, check, narrow } from './registry_fixture.mjs'
-import { scope, ids, python, task, goals, exact, commitGoal, version } from './task_fixture_pair.mjs'
+import { scope, ids, goalOK, task, goals, exact, commitGoal, version } from './task_fixture_pair.mjs'
 
 await task(async (page, activate) => {
   let legacy = false
-  if (python) {
+  if (goalOK) {
     await page.route(
       scope.path + '/details?section=goal',
       async (route) => {
@@ -17,7 +17,7 @@ await task(async (page, activate) => {
     )
   }
   const result = await goals(page, activate)
-  if (!python) return
+  if (!goalOK) return
   const { view } = result
   const click = (name) => activate(button(view, name))
   const input = field(view, '目标内容')

@@ -271,7 +271,7 @@ async function submit(peer, request, body, action, interrupt) {
   return receipt && ['confirmed', 'awaiting_confirmation'].includes(record.state)
 }
 
-async function verify(a, b) {
+export async function verify(a, b, requiresRevision = mode === 'python') {
   check(
     'FE7-devices',
     a.device &&
@@ -390,7 +390,7 @@ async function verify(a, b) {
     () => choose(a, 'First'),
     async () => {
       await stage('revision')
-      if (mode === 'rust') {
+      if (!requiresRevision) {
         // e568f091 rust/src/sessions.rs ignores an existing native request ID.
         // Never release a held answer while the daemon still owns this question.
         const oldRead = async () => {
@@ -418,7 +418,7 @@ async function verify(a, b) {
       }
     },
   )
-  if (mode === 'rust') {
+  if (!requiresRevision) {
     check(
       'FE7-RUST-cancel-before-dispatch',
       changed.refused === 'STALE_SCOPE',
@@ -456,12 +456,12 @@ async function verify(a, b) {
   await stage('final')
   check(
     'FE7-expired',
-    (mode === 'rust' ? stale.refused === 'STALE_SCOPE' : stale.rejected) &&
+    (requiresRevision ? stale.rejected : stale.refused === 'STALE_SCOPE') &&
       ids.size === 4 &&
       a.outgoing.length === 2 &&
       b.outgoing.length === 2 &&
       [a, b].every((peer) => peer.writes.filter((url) => url.endsWith('/responses')).length === 2),
-    mode === 'rust'
+    !requiresRevision
       ? '另一端已见请求退场后再释放在途旧回答，409 STALE_SCOPE，合成 Daemon 无新增响应'
       : '另一端已见请求退场后再释放在途旧回答，200 回执绑定正确操作和会话且状态为 rejected，合成 Daemon 无新增响应',
   )

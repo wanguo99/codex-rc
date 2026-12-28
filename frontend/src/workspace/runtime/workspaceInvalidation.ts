@@ -1,4 +1,4 @@
-import type { Ref } from 'vue'
+import { ref, type Ref } from 'vue'
 import type { useEnvironmentRuntime } from '../../application/runtime/useEnvironmentRuntime'
 import type { useWorkspaceRuntime } from '../../application/runtime/useWorkspaceRuntime'
 import type { LifecycleAction } from '../../domain/lifecycle'
@@ -48,6 +48,13 @@ type Owners = {
 // An environment, reader or pending-index owner can discover a denial. Resolve
 // their peers only when that event happens, after setup has bound all owners.
 export function useWorkspaceInvalidation(resolve: () => Owners) {
+  // A replacement account or configuration can keep the same row key.
+  // Retire clipboard and input-history work with pending attachment reads.
+  const editorGeneration = ref(0)
+  function retireEditor(owners: Owners) {
+    editorGeneration.value++
+    owners.invalidateAttachmentReads()
+  }
   function clearDeviceData() {
     const owners = resolve()
     owners.reader.flushPosition()
@@ -55,7 +62,7 @@ export function useWorkspaceInvalidation(resolve: () => Owners) {
     owners.environment.clearAccounts()
     clearReadingPositions()
     owners.dismissOpenSession()
-    owners.invalidateAttachmentReads()
+    retireEditor(owners)
     owners.drafts.clear()
     owners.retainOutgoing()
     owners.clearAppearance()
@@ -86,7 +93,7 @@ export function useWorkspaceInvalidation(resolve: () => Owners) {
     owners.retainOutgoing((scope) => scope.target !== target)
     if (owners.reader.selected.value?.target === target) {
       owners.reader.cancelPosition()
-      owners.invalidateAttachmentReads()
+      retireEditor(owners)
       owners.cancelProjectUpload()
       owners.clearRetry()
     }
@@ -150,6 +157,7 @@ export function useWorkspaceInvalidation(resolve: () => Owners) {
     }
   }
   return {
+    editorGeneration,
     clearDeviceData,
     expire,
     discardInputs,

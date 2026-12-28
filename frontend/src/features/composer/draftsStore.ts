@@ -32,6 +32,12 @@ export function useSessionDrafts(accountScope: (scope: EnvironmentScope) => stri
     const entry = drafts.value.get(keyOf(row))
     return entry?.account && entry.account !== accountScope(row) ? undefined : entry
   }
+  // An unavailable directory can temporarily withdraw the account from
+  // view. Never let a blank editor overwrite its still-retained input.
+  function hiddenInput(row: SessionRef) {
+    const entry = drafts.value.get(keyOf(row))
+    return !!entry && hasInput(entry) && !read(row)
+  }
   const draft = (row: SessionRef | null) => read(row)?.text ?? ''
   const attachments = (row: SessionRef | null) => read(row)?.images ?? []
   const fileAttachments = (row: SessionRef | null) => read(row)?.files ?? []
@@ -125,6 +131,7 @@ export function useSessionDrafts(accountScope: (scope: EnvironmentScope) => stri
   }
   onScopeDispose(clear)
   return {
+    hiddenInput,
     hasDraft: () => Object.keys(saved.value).length > 0 || [...drafts.value.values()].some(hasInput),
     draft,
     attachments,

@@ -36,6 +36,8 @@ def changes(ident):
 
 
 class OutputTarget(Target):
+    require_activity = False
+
     def __init__(self, home):
         super().__init__(home, "alpha")
         self.running = False
@@ -135,7 +137,7 @@ class OutputTarget(Target):
             p["threadId"] == ACTIVE and p["turnId"] in self.items and len(p["itemIds"]) == 1
             for p in self.calls("thread/items/read")
         )
-        if mode == "python":
+        if mode == "python" or self.require_activity:
             assert self.details == 3
             assert [p["turnId"] for p in reads if not p.get("deferOutput")] == [OLDER, TURN, TURN, TURN]
             expected = ["extended"] * 6 + ["stored"] * 2 + ["extended"] * 6 + ["stored"] * 2
@@ -145,7 +147,7 @@ class OutputTarget(Target):
                 for turn, keys in [(OLDER, expected), (TURN, live)]
                 for key in keys
             ]
-        if mode == "rust":
+        if mode == "rust" and not self.require_activity:
             assert not self.calls("thread/items/read") and all(p.get("deferOutput") for p in reads)
 
 
