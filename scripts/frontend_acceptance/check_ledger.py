@@ -80,6 +80,14 @@ def check_archive(phase, path, definitions, progress):
                 1 <= int(n) <= len(choices) and choices[int(n) - 1]["id"].split(".")[0] == k,
                 f"Wrong pair {k}",
             )
+        for ref, scenario in t.get("relatedPair", {}).items():
+            name, n = ref.rsplit("#", 1)
+            require(name in pairs and n.isdecimal(), f"Bad scenario reference {k}")
+            checks = pairs[name]["checks"]
+            require(
+                1 <= int(n) <= len(checks) and checks[int(n) - 1]["id"] == scenario,
+                f"Wrong related scenario {k}",
+            )
         for ref in t.get("relatedPython", []):
             require(service[ref]["passed"] and k in service[ref]["items"], f"Wrong service test {k}")
         anchor = f"{path.name}:{number}"
