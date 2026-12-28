@@ -28,6 +28,8 @@
     "test:auth-baseline": "node tests/auth-schedule-baseline.mjs",
     "test:interaction-performance": "node tests/interaction-performance.mjs",
     "test:catalog-pressure": "node tests/catalog-pressure.mjs",
+    "test:performance-limits": "node --test tests/idle-heap.test.mjs tests/performance-limits.test.mjs",
+    "test:workspace-stability": "node tests/workspace-stability.mjs",
     "test:timeline": "node tests/timeline-performance.mjs",
     "test:conversation": "node --test --test-concurrency=1 tests/conversation/*.test.mjs",
     "test:tasks": "node --test --test-concurrency=1 tests/tasks/*.test.mjs",

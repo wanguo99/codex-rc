@@ -14,6 +14,7 @@ from time import monotonic
 from unittest.mock import patch
 
 from codex_rc.sessions import Conflict, SessionManager
+import soak_fixture
 from soak_metrics import Observations
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -32,6 +33,44 @@ class HistoryObservations(Observations):
         self.scans = Counter()
         self.failed = {}
         self.timeline = deque(maxlen=64)
+        self.followups = []
+        self.omitted = 0
+
+    def track_requests(self, clients):
+        # Tag only the existing in-memory requests. No headers, credentials,
+        # response bodies or extra traffic. Device numbers stay in memory.
+        for number, client in enumerate(clients):
+
+            async def tag(request, device=number):
+                if request.url.path.endswith("/transcript"):
+                    request.extensions["obs03"] = device, monotonic()
+
+            client.event_hooks["request"].append(tag)
+
+    def follow(self, response, target):
+        # The alternating workload can get 200 from another device or thread,
+        # or a request already running at rejection. Keep those cases distinct
+        # from a later request for the same scope. HTTP has no epoch on 409.
+        path = response.request.url.path
+        device, started = response.request.extensions["obs03"]
+        now = monotonic()
+        if response.status_code != 200:
+            # A burst of scan events can displace the first error from timeline.
+            if len(self.followups) >= 128:
+                self.omitted += 1
+                return
+            event = {"atSeconds": round(now - self.started, 3), "status": response.status_code}
+            self.followups.append((device, target, path, now, event))
+            return
+        for previous, old_target, old_path, rejected, event in self.followups:
+            if target != old_target or started < rejected or "sameDeviceThread200Seconds" in event:
+                continue
+            delay = round(now - rejected, 3)
+            event.setdefault("sameTarget200Seconds", delay)
+            if path == old_path:
+                event.setdefault("sameThread200Seconds", delay)
+                if device == previous:
+                    event["sameDeviceThread200Seconds"] = delay
 
     def mark(self, kind, **values):
         self.timeline.append({"atSeconds": round(monotonic() - self.started, 3), "kind": kind, **values})
@@ -47,6 +86,7 @@ class HistoryObservations(Observations):
         if path.endswith("/transcript"):
             self.history[status] += 1
             target = path.split("/")[4]
+            self.follow(response, target)
             if status != 200:
                 self.failed.setdefault(target, monotonic())
                 self.mark("history", status=status)
@@ -59,6 +99,8 @@ class HistoryObservations(Observations):
             "obs03": {
                 "connectStatus": dict(self.connect),
                 "historyStatus": dict(self.history),
+                "laterRequests": [dict(entry[-1]) for entry in self.followups],
+                "omittedFailures": self.omitted,
                 "awaitingSameTarget200": len(self.failed),
                 "scans": dict(self.scans),
                 "timeline": list(self.timeline),
@@ -68,6 +110,13 @@ class HistoryObservations(Observations):
 
 async def measure(args):
     obs = HistoryObservations()
+    synthetic_targets = soak_fixture.synthetic_targets
+
+    async def observed_targets(*values, **kwargs):
+        result = await synthetic_targets(*values, **kwargs)
+        obs.track_requests(result[1])
+        return result
+
     refresh = SessionManager.refresh
     validate = SessionManager.validate_read
     expired = SessionManager._expire_snapshot
@@ -116,6 +165,7 @@ async def measure(args):
             raise
 
     with (
+        patch.object(soak_fixture, "synthetic_targets", observed_targets),
         patch.object(SessionManager, "refresh", observe_refresh),
         patch.object(SessionManager, "scan_failed", observe_failure),
         patch.object(SessionManager, "_expire_snapshot", observe_expiry),

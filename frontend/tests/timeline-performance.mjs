@@ -6,13 +6,14 @@ import { withWorkspaceFixture } from './workspace/fixture.mjs'
 import { loginWorkspace } from './workspace/login.mjs'
 import { sendLiveFrame } from './live-transcript.mjs'
 import { engine } from './fixture-browser.mjs'
+import { idleHeapSampler } from './idle-heap.mjs'
+import { withinHeapLimits } from './performance-limits.mjs'
 
 const count = Number(process.env.RC_TIMELINE_SENDS ?? 100)
 const baseline = process.env.RC_TIMELINE_BASELINE === '1'
 const measureHeap = process.env.RC_TIMELINE_HEAP === '1'
 const assets = process.env.RC_TIMELINE_ASSETS
-const round = (n) => Math.round(n * 10) / 10
-const p95 = (values) => round(values.toSorted((a, b) => a - b)[Math.ceil(values.length * 0.95) - 1])
+const p95 = (values) => values.toSorted((a, b) => a - b)[Math.ceil(values.length * 0.95) - 1]
 const frames = (page, n = 2) =>
   page.evaluate(async (n) => {
     while (n-- > 0) await new Promise(requestAnimationFrame)
@@ -268,9 +269,7 @@ try {
       if (!baseline && (r.reopened || r.growth > 0 || r.sockets > 1 || r.subscribed !== r.switches))
         process.exitCode = 1
       // Allow a little runtime and fixture noise after the initial warm-up.
-      if (!baseline && r.heap && r.heap.at(-1) - r.heap[0] > 1024 * 1024) process.exitCode = 1
-      if (!baseline && r.dom && r.dom.at(-1).jsEventListeners > r.dom[0].jsEventListeners + 5)
-        process.exitCode = 1
+      if (!baseline && measureHeap && !withinHeapLimits(r.heap, r.dom)) process.exitCode = 1
     }, options)
     await withWorkspaceFixture(async (ctx) => {
       const r = await reading(ctx)
@@ -421,7 +420,7 @@ async function reading(ctx) {
   }
   await row(54).waitFor()
   await frames(page, 6)
-  const drift = round(Math.abs((await offset()) - start))
+  const drift = Math.abs((await offset()) - start)
   const tail = () => pane.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight)
   const jumped = (await tail()) < 4
   const beforeJump = requests.length
@@ -458,6 +457,7 @@ async function switching(ctx, mobile) {
   const { page, row, created, controls, sessionRow, showSessionList } = ctx
   page.setDefaultTimeout(6000)
   phase = 'sessions'
+  const sample = measureHeap && idleHeapSampler(page, ctx.api)
   const rows = Array.from({ length: 20 }, (_, i) => row('swap' + i, 'case ' + i))
   created.push(...rows.map((thread) => ({ target: 'west', thread })))
   await page.addInitScript(() => {
@@ -501,10 +501,9 @@ async function switching(ctx, mobile) {
     }
     if (cdp) {
       phase = 'heap'
-      await frames(page, 3)
-      await cdp.send('HeapProfiler.collectGarbage')
-      heap.push((await cdp.send('Runtime.getHeapUsage')).usedSize)
-      dom.push(await cdp.send('Memory.getDOMCounters'))
+      const { bytes, counters } = await sample(cdp)
+      heap.push(bytes)
+      dom.push(counters)
     }
   }
   if (cdp) await cdp.detach()

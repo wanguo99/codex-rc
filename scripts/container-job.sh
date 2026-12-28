@@ -42,6 +42,8 @@ if [[ $1 == test ]]; then
   ruff check backend tests scripts
   ruff format --check backend tests scripts
   python -B -W error -m unittest discover -b -s tests -v
+  PYTHONPATH="$PYTHONPATH:tests:scripts" python -B -W error -m unittest discover -b \
+    -s scripts/frontend_acceptance -p 'test_obs03*.py'
   python -B scripts/export-openapi.py
   python scripts/check-api-compat.py
   git diff --exit-code docs/api-v2.json docs/events-v2.json
@@ -49,9 +51,11 @@ if [[ $1 == test ]]; then
   git diff --exit-code frontend/src/generated-api-v2.ts
   npm --prefix frontend audit --omit=dev
   # quality:performance runs the auth baseline with three samples per scenario.
+  # The pinned browser is Chromium. Include the timeline's three-pass heap check.
+  export RC_TIMELINE_HEAP=1
   for task in format:check quality:architecture test:matrix test:build-dependencies \
     test:domain test:session-list test:interactions test:auth-coordinator test:auth-inventory test:assets \
-    test:fixture-assets build quality:budget quality:performance test:timeline \
+    test:fixture-assets build quality:budget test:performance-limits quality:performance test:timeline \
     test:interaction-performance test:interaction-latency test:accessibility test:breakpoints \
     test:rail-focus test:settings-accessibility test:workspace-resources; do
     npm --prefix frontend run "$task" || { echo "::error file=frontend/package.json::Failed npm task: $task"; exit 1; }
