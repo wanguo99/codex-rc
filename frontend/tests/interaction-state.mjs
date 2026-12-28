@@ -410,3 +410,229 @@ test('W18-001/002 interaction view rejects a mismatched scope, missing flags, du
     ),
   )
 })
+
+test('W18-721 each pending group retains its own target, epoch and revision', (t) => {
+  const { store, pending } = setup(t)
+  pending.value = [
+    { ...index(west, ['b']), revision: 8 },
+    { ...index(east, ['a']), revision: 3 },
+  ]
+  assert.deepEqual(
+    store.visiblePending.value.map(({ target, epoch, threadId, revision, pendingKeys }) => [
+      target,
+      epoch,
+      threadId,
+      revision,
+      pendingKeys,
+    ]),
+    [
+      [west.target, west.epoch, west.threadId, 8, ['b']],
+      [east.target, east.epoch, east.threadId, 3, ['a']],
+    ],
+  )
+})
+test('W18-722 muting one target filters its alerts without erasing pending data', (t) => {
+  const muted = ref('east')
+  const { store, pending } = setup(t, { canNotify: (scope) => scope.target !== muted.value })
+  assert.deepEqual(
+    store.visiblePending.value.map((r) => r.target),
+    ['west'],
+  )
+  assert.equal(store.selectedPending.value, undefined)
+  assert.equal(store.activeInteraction.value, undefined)
+  assert.equal(pending.value.length, 2)
+  muted.value = ''
+  assert.deepEqual(
+    store.visiblePending.value.map((r) => r.target),
+    ['east', 'west'],
+  )
+  assert.equal(store.selectedPending.value.target, 'east')
+})
+test('W18-723 a shared native thread and short request key never alias another target', (t) => {
+  const { store, selected } = setup(t)
+  const sources = store.pendingSources.value
+  assert.deepEqual(
+    sources.map(({ scope }) => scope),
+    [east, west],
+  )
+  assert.deepEqual(sources[0].keys, sources[1].keys)
+  store.closeInlineInteraction('one')
+  assert.deepEqual(store.activeInteraction.value.hiddenKeys, ['one'])
+  selected.value = west
+  assert.deepEqual(store.activeInteraction.value.hiddenKeys, [])
+  assert.equal(store.activeInteraction.value.target, 'west')
+})
+test('W18-724 a muted target still contributes fresh source keys and version for a queued reply', async (t) => {
+  const { interactionKey } = await vite.ssrLoadModule('/src/domain/scope.ts')
+  const muted = ref(false)
+  const queued = ref(true)
+  const { store, pending } = setup(t, { canNotify: (scope) => scope.target !== 'east' || !muted.value })
+  store.interactionDock.value = {
+    open: () => {},
+    clear: () => {},
+    isDelivering: (id) => queued.value && id === interactionKey(east, 'queued'),
+  }
+  pending.value = [{ ...index(east, ['queued']), revision: 11 }, index(west, ['elsewhere'])]
+  assert.equal(store.activeInteraction.value, undefined)
+  assert.equal(store.selectedPending.value.target, 'east')
+  muted.value = true
+  pending.value = [{ ...index(east, ['queued']), revision: 17 }, index(west, ['elsewhere'])]
+  const source = store.pendingSources.value.find((row) => row.scope.target === 'east')
+  assert.equal(source.revision, 17)
+  assert.deepEqual(source.keys, ['queued'])
+  assert.deepEqual(source.scope, east)
+  assert.equal(
+    store.visiblePending.value.some((row) => row.target === 'east'),
+    false,
+  )
+  muted.value = false
+  assert.equal(store.activeInteraction.value, undefined)
+  queued.value = false
+  assert.deepEqual(store.activeInteraction.value.pendingKeys, ['queued'])
+})
+
+test('W18-725–731 a pending target is readable only when online, permitted, verified and still pending', async (t) => {
+  const env = { ...east, connection: 'online', manageable: true }
+  const environments = ref([{ ...env, connection: 'offline' }])
+  let ready = true
+  const calls = []
+  const { store, pending, versions, read } = setup(t, {
+    environments,
+    writeReady: () => ready,
+    readInteractions: async (scope) => {
+      calls.push(scope)
+      return snapshot()
+    },
+  })
+  const state = () => store.interactionStatus(east)
+  assert.equal(state(), 'waiting')
+  await assert.rejects(read(east), /变化/)
+  environments.value = [env]
+  ready = false
+  assert.equal(state(), 'waiting')
+  await assert.rejects(read(east), /变化/)
+  ready = true
+  pending.value = [{ ...index(east), complete: false }]
+  assert.equal(state(), 'waiting')
+  await assert.rejects(read(east), /变化/)
+  pending.value = [index(east)]
+  environments.value = [{ ...env, manageable: false }]
+  assert.equal(state(), 'gone')
+  await assert.rejects(read(east), /变化/)
+  environments.value = [env]
+  versions.value.east.epoch = 'new'
+  assert.equal(state(), 'gone')
+  await assert.rejects(read(east), /变化/)
+  assert.deepEqual(calls, [])
+  versions.value.east.epoch = east.epoch
+  assert.equal(state(), 'ready')
+  assert.deepEqual(
+    (await read(east)).pending.map((item) => item.key),
+    ['one', 'two'],
+  )
+  assert.deepEqual(calls, [east])
+  pending.value = [index(east, [])]
+  assert.equal(state(), 'done')
+  await assert.rejects(read(east), /变化/)
+  assert.deepEqual(calls, [east])
+})
+
+test('W18-746–749 verify detail before control while operations and permissions run in parallel', async (t) => {
+  const adapter = new ApiV2Adapter()
+  const signal = new AbortController().signal
+  const start = Promise.withResolvers()
+  const detail = Promise.withResolvers()
+  const operations = [{ id: 'local-journal' }]
+  const controls = []
+  const journals = []
+  const authorizations = []
+  let environments = [{ target: east.target, manageable: true, connection: 'online' }]
+  const value = {
+    targetId: east.target,
+    threadId: east.threadId,
+    epoch: east.epoch,
+    attached: true,
+    pendingUncertain: false,
+    needsAttention: true,
+    pending: [{ ...snapshot().pending[0], title: '输入', submitted: false }],
+  }
+  const calls = http(t, async () => {
+    start.resolve()
+    await detail.promise
+    return Response.json(value)
+  })
+  t.mock.method(adapter, 'readThreadControl', async (...args) => {
+    controls.push(args)
+  })
+  t.mock.method(adapter, 'readThreadOperations', async (...args) => {
+    journals.push(args)
+    return operations
+  })
+  t.mock.method(adapter, 'listEnvironments', async (...args) => {
+    authorizations.push(args)
+    return environments
+  })
+  const current = adapter.readInteractions(east, signal)
+  await start.promise
+  try {
+    assert.deepEqual(calls, [['/api/v2/targets/east/threads/same/interactions', 'GET']])
+    assert.deepEqual(controls, [])
+    assert.deepEqual(journals, [[east, signal]])
+    assert.deepEqual(authorizations, [[signal]])
+  } finally {
+    detail.resolve()
+  }
+  const result = await current
+  assert.deepEqual(controls, [[east, signal]])
+  assert.deepEqual(result.pending, value.pending)
+  assert.deepEqual(result.operations, operations)
+  assert.equal(result.permitted, true)
+  assert.equal(result.messagePermitted, true)
+  for (const change of [{ target: west.target }, { connection: 'offline' }, { manageable: false }]) {
+    environments = [{ target: east.target, manageable: true, connection: 'online', ...change }]
+    const denied = await adapter.readInteractions(east, signal)
+    assert.equal(denied.permitted, false)
+    assert.equal(denied.messagePermitted, false)
+  }
+  value.epoch = 'retired'
+  await assert.rejects(adapter.readInteractions(east, signal), /变化/)
+  assert.equal(controls.length, 4)
+})
+
+test('W18-750–752 uncertain views create no drafts and unresolved operations block decisions', async (t) => {
+  const operations = [{ id: 'synthetic-write' }]
+  const inspected = []
+  let view = { ...snapshot(['two', 'one']), operations, pendingUncertain: true }
+  let unsettled = false
+  const { read } = setup(t, {
+    readInteractions: async () => view,
+    commands: {
+      inspectInteractions: async (scope, recent) => {
+        inspected.push([scope, recent])
+        return unsettled
+      },
+      respond: async () => assert.fail('detail cannot dispatch responses'),
+    },
+  })
+  const uncertain = await read(east)
+  assert.equal(uncertain.complete, false)
+  assert.equal(uncertain.drafts, undefined)
+  assert.equal(uncertain.blocked, true)
+  view = { ...view, pendingUncertain: false }
+  unsettled = true
+  const held = await read(east)
+  assert.equal(held.complete, true)
+  assert.equal(held.blocked, true)
+  assert.deepEqual(inspected, [
+    [east, operations],
+    [east, operations],
+  ])
+  assert.deepEqual([...held.drafts.keys()], ['two', 'one'])
+  assert.notEqual(held.drafts.get('one'), held.drafts.get('two'))
+  unsettled = false
+  view = { ...view, attached: false }
+  const detached = await read(east)
+  assert.equal(detached.permitted, false)
+  assert.equal(detached.messagePermitted, true)
+  assert.equal(detached.blocked, false)
+})

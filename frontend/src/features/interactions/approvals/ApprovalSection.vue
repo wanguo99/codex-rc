@@ -54,8 +54,17 @@ function defaultChoice() {
     ? 'accept'
     : ''
 }
-const savedChoice = props.draft?.choice
-const selectedOption = ref(savedChoice && offered(props.request, savedChoice) ? savedChoice : defaultChoice())
+function initialChoice() {
+  const saved = props.draft?.choice
+  return saved && offered(props.request, saved) ? saved : defaultChoice()
+}
+const selectedOption = ref(initialChoice())
+watch(
+  () => props.draft,
+  () => {
+    selectedOption.value = initialChoice()
+  },
+)
 watch(
   selectedOption,
   (choice) => {

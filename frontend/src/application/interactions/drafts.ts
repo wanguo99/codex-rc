@@ -1,7 +1,7 @@
 import { reactive } from 'vue'
 import { interactionKey, type SessionRef } from '../../domain/scope'
 import type { Pending } from '../../domain/session'
-import { interactionIssue, type PendingDraft } from '../../domain/interactionWindows'
+import { interactionIssue, sameDraftContext, type PendingDraft } from '../../domain/interactionWindows'
 import type { PendingIndexSnapshot } from '../../ports/interactions'
 
 export function createInteractionDrafts() {
@@ -12,11 +12,7 @@ export function createInteractionDrafts() {
   function edit(scope: SessionRef, request: Pending) {
     const key = interactionKey(scope, request.key)
     const previous = drafts.get(key)
-    if (
-      previous &&
-      previous.request.contextVersion === request.contextVersion &&
-      (request.contextVersion || previous.request.dismissVersion === request.dismissVersion)
-    ) {
+    if (previous && sameDraftContext(previous.request, request)) {
       previous.request = request
       return { draft: previous.draft, replaced: false }
     }
@@ -27,6 +23,7 @@ export function createInteractionDrafts() {
     })
     if (previous) {
       const allowReuse =
+        previous.request.contextVersion !== request.contextVersion &&
         previous.request.method === request.method &&
         !interactionIssue(previous.request) &&
         !interactionIssue(request)

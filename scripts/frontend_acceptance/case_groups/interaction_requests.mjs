@@ -121,7 +121,7 @@ export async function presentation(page, mode, isQuestion, activation) {
 }
 export async function contextIssue(page, reason) {
   const [id, pattern, enabled] = {
-    oversize: ['W18-024', /超过完整/, 2],
+    oversize: ['W18-024', /超过完整/, 0],
     missing: ['W18-025', /尚未取得完整/, 2],
     unsupported: ['W18-026', /暂不支持远程/, 0],
   }[reason]

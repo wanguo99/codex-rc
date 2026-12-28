@@ -115,7 +115,16 @@ export function interactionIssue(request: Pending) {
 }
 function interactionPayloadIssue(request: Pending) {
   const unsupported = '无法核验此请求，请在原终端处理。'
-  if (!request.key || request.contextIssue === 'unsupported' || request.approvalKind === 'unknown')
+  // A signed but truncated approval cannot authorize even a negative decision.
+  // A command with missing details may still offer an explicit refusal.
+  if (
+    !request.key ||
+    request.contextIssue === 'unsupported' ||
+    request.contextIssue === 'oversize' ||
+    (request.method === 'item/fileChange/requestApproval' &&
+      (request.contextIncomplete || request.contextIssue === 'missing')) ||
+    request.approvalKind === 'unknown'
+  )
     return unsupported
   switch (request.method) {
     case 'mcpServer/elicitation/request':
@@ -169,6 +178,18 @@ function samePayload(a: unknown, b: unknown): boolean {
   )
 }
 
+// A transient delivery block may clear without changing what the user saw.
+// Keep the answer only if the signed context and its actual content still match.
+export function sameDraftContext(before: Pending, after: Pending) {
+  if (
+    before.contextVersion !== after.contextVersion ||
+    (!after.contextVersion && before.dismissVersion !== after.dismissVersion)
+  )
+    return false
+  const content = ({ dismissVersion, submitted, responseDisabled, ...rest }: Pending) => rest
+  return samePayload(content(before), content(after))
+}
+
 // No operation was dispatched. Both surfaces reload the latest snapshot
 // in their submit finalizer, without replaying the previous decision.
 export class InteractionChanged extends Error {
@@ -198,7 +219,11 @@ export function reuseInteractionSnapshot(
     previous.complete === next.complete &&
     previous.blocked === next.blocked &&
     pending.length === previous.pending.length &&
-    pending.every((request, i) => request === previous.pending[i])
+    pending.every(
+      (request, i) =>
+        request === previous.pending[i] &&
+        previous.drafts?.get(request.key) === next.drafts?.get(request.key),
+    )
   )
     return previous
   return { ...next, pending }

@@ -1,4 +1,4 @@
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
 import { createFrameScheduler, observeViewport, viewportBounds } from '../../shared/browser/viewport'
 import { revealInteractionOption } from './interactionFocus'
 
@@ -7,7 +7,7 @@ export function useDockLayout(
   deferredCount: () => number,
   layoutKey: () => string | undefined,
 ) {
-  const stack = ref<HTMLElement | null>(null)
+  const stack = useTemplateRef<HTMLElement>('stack')
   const panelMode = ref<'answer' | 'approval' | null>(null)
   const answerInputOpen = computed(() => panelMode.value === 'answer')
   const shortPanel = ref(false)

@@ -63,53 +63,65 @@ const cases = [
   [852, { contextVersion: null }],
   [853, { contextVersion: null, method: 'item/fileChange/requestApproval' }],
   [854, { contextVersion: null, contextIssue: 'oversize' }],
+  [851, { contextIssue: 'missing' }, 'command'],
+  [853, { method: 'item/fileChange/requestApproval', contextIssue: 'missing' }, 'file'],
+  [854, { contextIssue: 'oversize' }, 'command'],
+  [854, { method: 'item/fileChange/requestApproval', contextIssue: 'oversize' }, 'file'],
 ]
-for (const [id, overrides] of cases) {
-  test('W18-' + id + ' approval missing context offers only a verified negative decision', () =>
-    withWorkspaceFixture(async (ctx) => {
-      const { page, controls, windowWrites } = ctx
-      page.setDefaultTimeout(8000)
-      const request = {
-        key: 'same-request',
-        title: '待核对命令',
-        method: 'item/commandExecution/requestApproval',
-        submitted: false,
-        options: ['accept', 'acceptForSession', 'decline', 'cancel'],
-        contextIncomplete: true,
-        contextVersion: 'a'.repeat(64),
-        ...overrides,
-      }
-      controls.windowFixtures = { west: [request], east: [] }
-      await loginWorkspace(ctx)
-      const stack = page.locator('.interaction-window-stack')
-      const actions = stack.locator('.interaction-banner-actions')
-      await actions.waitFor()
-      assert.equal(
-        await actions.locator('.interaction-banner-context').innerText(),
-        '审批上下文不完整，不能同意。',
-      )
-      assert.equal(await stack.locator('.interaction-tone-label').innerText(), '高风险')
-      assert.equal(await button(actions, '同意本次').isEnabled(), false)
-      assert.equal(await button(actions, '拒绝').isEnabled(), id === 851)
-      if (id !== 851) assert.match(await stack.locator('.interaction-submit-status').innerText(), /版本|刷新/)
-      await button(actions, '查看详情').click()
-      await details(stack, 'west · 项目 B')
-      assert.equal(await stack.locator('.interaction-approval').count(), 1)
-      assert.equal(await stack.locator('.request-approval-details[open]').count(), 1)
-      assert.equal(await stack.locator('.option-list button').count(), 2)
-      assert.equal(await stack.locator('.option-list button.chosen').count(), 0)
-      for (const choice of ['拒绝', '拒绝并中断'])
-        assert.equal(await button(stack, choice).isEnabled(), id === 851)
-      assert.deepEqual(windowWrites, [])
-      if (id === 851) {
-        await Promise.all([
-          page.waitForResponse('**/interactions/same-request/responses'),
-          button(stack, '拒绝').click(),
-        ])
-        assert.equal(windowWrites.length, 1)
-        assert.equal(windowWrites[0].body.choice, 'decline')
-        assert.equal(windowWrites[0].body.contextVersion, request.contextVersion)
-      }
-    }),
+for (const [id, overrides, signed] of cases) {
+  test(
+    'W18-' +
+      id +
+      (signed ? ' signed incomplete ' + signed : ' missing context') +
+      ' offers only a verified negative decision',
+    () =>
+      withWorkspaceFixture(async (ctx) => {
+        const { page, controls, windowWrites } = ctx
+        page.setDefaultTimeout(8000)
+        const request = {
+          key: 'same-request',
+          title: '待核对命令',
+          method: 'item/commandExecution/requestApproval',
+          submitted: false,
+          options: ['accept', 'acceptForSession', 'decline', 'cancel'],
+          contextIncomplete: true,
+          contextVersion: 'a'.repeat(64),
+          ...overrides,
+        }
+        controls.windowFixtures = { west: [request], east: [] }
+        await loginWorkspace(ctx)
+        const stack = page.locator('.interaction-window-stack')
+        const actions = stack.locator('.interaction-banner-actions')
+        await actions.waitFor()
+        assert.equal(
+          await actions.locator('.interaction-banner-context').innerText(),
+          '审批上下文不完整，不能同意。',
+        )
+        assert.equal(await stack.locator('.interaction-tone-label').innerText(), '高风险')
+        assert.equal(await button(actions, '同意本次').isEnabled(), false)
+        assert.equal(await button(actions, '拒绝').isEnabled(), id === 851)
+        if (id !== 851) {
+          const status = await stack.locator('.interaction-submit-status').innerText()
+          assert.match(status, signed ? /无法核验|原终端/ : /版本|刷新/)
+        }
+        await button(actions, '查看详情').click()
+        await details(stack, 'west · 项目 B')
+        assert.equal(await stack.locator('.interaction-approval').count(), 1)
+        assert.equal(await stack.locator('.request-approval-details[open]').count(), 1)
+        assert.equal(await stack.locator('.option-list button').count(), 2)
+        assert.equal(await stack.locator('.option-list button.chosen').count(), 0)
+        for (const choice of ['拒绝', '拒绝并中断'])
+          assert.equal(await button(stack, choice).isEnabled(), id === 851)
+        assert.deepEqual(windowWrites, [])
+        if (id === 851) {
+          await Promise.all([
+            page.waitForResponse('**/interactions/same-request/responses'),
+            button(stack, '拒绝').click(),
+          ])
+          assert.equal(windowWrites.length, 1)
+          assert.equal(windowWrites[0].body.choice, 'decline')
+          assert.equal(windowWrites[0].body.contextVersion, request.contextVersion)
+        }
+      }),
   )
 }

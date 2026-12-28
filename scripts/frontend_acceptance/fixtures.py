@@ -45,7 +45,12 @@ UPDATES = {
     "refresh-terminal-guards": [("    phone,\n    (ws, frame)", "    " + MENU + ",\n    (ws, frame)")],
     # The browser hides <details> before the Vue toggle handler has unmounted
     # the conditional content. Wait for the latter before checking the label.
-    "decisions-approval": [("await gone(content)", "await content.waitFor({ state: 'detached' })")],
+    "decisions-approval": [
+        ("await gone(content)", "await content.waitFor({ state: 'detached' })"),
+        # W18-851/854. A signed incomplete command may be refused. Oversize
+        # content must stay disabled even when a backend supplied a version.
+        ("reason === 'unsupported' ? 0 : 2", "reason === 'missing' ? 2 : 0"),
+    ],
     "refresh-menu-frame": [("}, phone))", "}, " + MENU + "))")],
     "probes-plans": [("    phone,\n    details,", "    " + MENU + ",\n    details,")],
     "planning-stages": [

@@ -1,0 +1,410 @@
+import { computed, onBeforeUnmount, onMounted, reactive, watch, markRaw } from 'vue'
+import { ApiError } from '../../shared/requestFailure'
+import { interactionKey, type SessionRef } from '../../domain/scope'
+import {
+  INTERACTION_REFRESH_MS,
+  dismissQuestion,
+  interactionCards,
+  reuseInteractionSnapshot,
+  sameRequestKeys,
+  sameDraftContext,
+  type RequestSource,
+  type RequestWindowSnapshot,
+} from '../../domain/interactionWindows'
+import { keyOf, type DockProps, type Group, type Entry } from './dock'
+import { useDockLayout } from './useDockLayout'
+import { useDockFocus } from './useDockFocus'
+import { useDockDelivery } from './useDockDelivery'
+
+export function useDock(
+  props: DockProps,
+  onResolved: () => void,
+  denied: (scope: SessionRef, error: ApiError) => void,
+) {
+  const groups = reactive(new Map<string, Group>())
+  const hidden = reactive(new Set<string>())
+  const reads = new Map<string, AbortController>()
+  let stopped = false
+  // Environment revisions also advance for unrelated transcript and quota
+  // events. Coalesce unchanged-request refreshes; key changes and reconnects
+  // still bypass the interval, and submit always performs a fresh verification.
+  let refreshTimer = 0
+
+  const delivery = useDockDelivery(props, {
+    groups,
+    hidden,
+    reads,
+    activeRequests,
+    hide,
+    pump,
+    resolved: onResolved,
+    front: () => front.value,
+    restoreFocus: (id) => restoreFocus(id),
+  })
+  const { submitting, removeDeferred, sendDeferredAnswer, cancelGroupAnswers, isDelivering, hasDelivery } =
+    delivery
+  function showWindow({ scope }: RequestSource) {
+    return props.canNotify(scope) && props.automatic(scope)
+  }
+  const windows = computed(() =>
+    [...groups.values()].flatMap<Entry>((group) => {
+      if (!showWindow(group.source)) return []
+      const requests = group.snapshot?.pending
+      if (!requests?.length) {
+        const key = keyOf(group.source.scope)
+        // Automatic banners appear as a complete card, not a temporary header
+        // followed by another mounted panel when the verified snapshot arrives.
+        if (!group.snapshot && group.automatic && !group.error) return []
+        return hidden.has(key) ? [] : [{ group, key, request: undefined }]
+      }
+      return requests.flatMap((request) => {
+        const key = interactionKey(group.source.scope, request.key)
+        const response = props.responseState(group.source.scope, request.key)
+        return hidden.has(key) || isDelivering(key) || response === 'confirmed'
+          ? []
+          : interactionCards(request, group.drafts.get(request.key)).map((card) => ({
+              ...card,
+              group,
+              key: interactionKey(group.source.scope, card.key),
+              response,
+            }))
+      })
+    }),
+  )
+
+  const layout = useDockLayout(
+    () => windows.value.length,
+    delivery.deferredCount,
+    () => props.layoutKey,
+  )
+  const { panelMode, shortPanel } = layout
+  const focus = useDockFocus(windows, layout.stack)
+  const { front, restoreFocus, beginManual, cancelManual, focusManual, clearFocus } = focus
+  const previews = computed(() => {
+    const index = windows.value.findIndex((entry) => entry.key === front.value?.key)
+    if (index < 0) return []
+    return [...windows.value.slice(index + 1), ...windows.value.slice(0, index)].slice(0, 2)
+  })
+  const queued = computed(() => Math.max(0, windows.value.length - 1 - previews.value.length))
+  const visiblePreviews = computed(() => (panelMode.value && shortPanel.value ? [] : previews.value))
+  watch(
+    () => front.value?.key,
+    () => {
+      panelMode.value = null
+    },
+    { flush: 'sync' },
+  )
+
+  function setPanelMode(key: string, mode: typeof panelMode.value) {
+    if (front.value?.key === key) panelMode.value = mode
+  }
+
+  function hide(key: string) {
+    hidden.add(key)
+    if (hidden.size > 8192) {
+      const oldest = hidden.values().next().value
+      if (oldest !== undefined) hidden.delete(oldest)
+    }
+  }
+  function close(entry: Entry) {
+    const id = entry.request ? interactionKey(entry.group.source.scope, entry.request.key) : entry.key
+    if (submitting.value === id) return
+    cancelManual(keyOf(entry.group.source.scope))
+    restoreFocus(entry.key)
+    if (entry.request && dismissQuestion(entry, entry.group.drafts.get(entry.request.key))) return
+    hide(id)
+    if (!entry.request) {
+      for (const key of entry.group.source.keys) hide(interactionKey(entry.group.source.scope, key))
+    }
+  }
+  function remove(group: Group, resolved = false) {
+    const key = keyOf(group.source.scope)
+    for (const entry of windows.value) if (entry.group === group) restoreFocus(entry.key)
+    cancelManual(key)
+    reads.get(key)?.abort()
+    cancelGroupAnswers(group)
+    groups.delete(key)
+    if (resolved && group.snapshot?.pending.length) onResolved()
+  }
+  function activeRequests(group: Group) {
+    const source = group.source
+    return (group.snapshot?.pending ?? source.keys.map((key) => ({ key }))).some(
+      ({ key }) => !hidden.has(interactionKey(source.scope, key)),
+    )
+  }
+  function pump() {
+    clearTimeout(refreshTimer)
+    refreshTimer = 0
+    if (stopped || submitting.value || document.visibilityState === 'hidden') return
+    let next = Infinity
+    const now = Date.now()
+    for (const [key, group] of groups) {
+      if (reads.size >= 4) break
+      if (!group.refresh || reads.has(key) || props.status(group.source.scope) !== 'ready') continue
+      const due = group.urgent ? now : group.lastReadAt + INTERACTION_REFRESH_MS
+      if (due > now) {
+        next = Math.min(next, due)
+        continue
+      }
+      void load(key, group)
+    }
+    if (Number.isFinite(next)) refreshTimer = window.setTimeout(pump, Math.max(1, next - Date.now()))
+  }
+  function updateSnapshot(group: Group, snapshot: RequestWindowSnapshot) {
+    const next = reuseInteractionSnapshot(group.snapshot, snapshot)
+    if (next !== group.snapshot) group.snapshot = markRaw(next)
+  }
+  async function load(key: string, group: Group) {
+    const scope = group.source.scope
+    const controller = new AbortController()
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(15000)])
+    reads.set(key, controller)
+    const startedKeys = [...group.source.keys]
+    group.refresh = false
+    group.urgent = false
+    group.lastReadAt = Date.now()
+    group.loading = true
+    const current = () =>
+      !stopped && !signal.aborted && groups.get(key) === group && props.status(scope) === 'ready'
+    try {
+      const snapshot = await props.read(scope, signal, current)
+      if (!current()) return
+      if (!sameRequestKeys(startedKeys, group.source.keys)) {
+        // The result belongs to an earlier pending index; never re-enable a
+        // request from that snapshot. A new read is already queued.
+        group.refresh = true
+        group.urgent = true
+        return
+      }
+      group.error = ''
+      if (
+        !snapshot.complete ||
+        (snapshot.needsAttention && !snapshot.pending.length && group.snapshot?.pending.length)
+      ) {
+        // Keep the last verified requests and drafts through an incomplete view.
+        updateSnapshot(group, {
+          ...snapshot,
+          pending: group.snapshot?.pending ?? snapshot.pending,
+          blocked: true,
+        })
+        return
+      }
+      const actual = new Set(snapshot.pending.map((item) => item.key))
+      for (const item of group.snapshot?.pending ?? []) {
+        if (!actual.has(item.key)) {
+          const id = interactionKey(scope, item.key)
+          restoreFocus(id)
+          removeDeferred(id)
+          hide(id)
+          group.notices.delete(item.key)
+          group.windowErrors.delete(item.key)
+          group.drafts.delete(item.key)
+        }
+      }
+      if (!snapshot.needsAttention && !snapshot.pending.length) {
+        for (const requestKey of group.source.keys) hide(interactionKey(scope, requestKey))
+        remove(group, true)
+      } else {
+        for (const item of snapshot.pending) {
+          const previous = group.snapshot?.pending.find((request) => request.key === item.key)
+          const changed = !!previous && !sameDraftContext(previous, item)
+          if (changed) {
+            const queued = removeDeferred(interactionKey(scope, item.key))
+            if (queued && !item.submitted) group.notices.set(item.key, '排队答案未发送，请按最新内容作答。')
+          }
+          const draft = snapshot.drafts?.get(item.key)
+          if (draft) group.drafts.set(item.key, draft)
+          else if (changed || !group.drafts.has(item.key))
+            group.drafts.set(item.key, {
+              values: Object.create(null),
+              candidates: Object.create(null),
+              changed,
+            })
+        }
+        updateSnapshot(group, snapshot)
+        group.mustVerify = false
+      }
+    } catch (error) {
+      if (controller.signal.aborted || stopped || groups.get(key) !== group) return
+      group.error = (error as Error).message
+      if (group.snapshot) updateSnapshot(group, { ...group.snapshot, blocked: true })
+      if (error instanceof ApiError && [401, 403, 404].includes(error.status)) {
+        for (const requestKey of group.source.keys) hide(interactionKey(scope, requestKey))
+        hide(keyOf(scope))
+        remove(group)
+        denied(scope, error)
+      }
+    } finally {
+      if (reads.get(key) === controller) reads.delete(key)
+      group.loading = false
+      focusManual()
+      sendDeferredAnswer()
+      pump()
+    }
+  }
+  function add(source: RequestSource, automatic: boolean) {
+    groups.set(keyOf(source.scope), {
+      source: { ...source, keys: [...source.keys] },
+      automatic,
+      snapshot: null,
+      error: '',
+      notices: new Map(),
+      windowErrors: new Map(),
+      drafts: new Map(),
+      loading: false,
+      refresh: true,
+      urgent: true,
+      mustVerify: true,
+      lastReadAt: 0,
+      lastStatus: props.status(source.scope),
+    })
+  }
+  function sync() {
+    const byKey = new Map(props.sources.map((source) => [keyOf(source.scope), source]))
+    for (const [key, group] of groups) {
+      const status = props.status(group.source.scope)
+      // Changing presentation must not cancel an explicitly queued or submitting answer.
+      if (status === 'gone' || status === 'done' || (!showWindow(group.source) && !hasDelivery(group))) {
+        remove(group, status === 'done')
+        continue
+      }
+      if (status === 'waiting') {
+        reads.get(key)?.abort()
+        group.refresh = true
+        group.mustVerify = true
+        cancelGroupAnswers(group, '连接或登录状态已变化，答案已保留，请重新提交。')
+      } else if (group.lastStatus === 'waiting') {
+        group.refresh = true
+        group.urgent = true
+      }
+      group.lastStatus = status
+      const source = byKey.get(key)
+      if (source) {
+        const keysChanged = !sameRequestKeys(source.keys, group.source.keys)
+        if (keysChanged && status === 'ready' && !source.uncertain) {
+          // An authoritative complete pending index can retire an individual
+          // request even while other requests in the same thread remain.
+          for (const requestKey of group.source.keys) {
+            if (source.keys.includes(requestKey)) continue
+            const id = interactionKey(source.scope, requestKey)
+            restoreFocus(id)
+            removeDeferred(id)
+            hide(id)
+          }
+        }
+        const visible =
+          activeRequests(group) ||
+          (!hidden.has(keyOf(source.scope)) && !group.snapshot?.pending.length) ||
+          source.keys.some((requestKey) => !hidden.has(interactionKey(source.scope, requestKey)))
+        if ((keysChanged || source.revision !== group.source.revision) && visible) {
+          group.refresh = true
+          if (keysChanged) {
+            group.urgent = true
+            group.mustVerify = true
+          }
+        }
+        // Only update presentation fields if they actually changed. Mutating
+        // our own revision marker does not invalidate the rendered cards.
+        group.source.revision = source.revision
+        if (keysChanged) group.source.keys = [...source.keys]
+        if (group.source.title !== source.title) group.source.title = source.title
+        if (group.source.environment !== source.environment) group.source.environment = source.environment
+      }
+    }
+    if (document.visibilityState === 'visible') {
+      const candidates = props.sources.filter(
+        (source) =>
+          showWindow(source) &&
+          !groups.has(keyOf(source.scope)) &&
+          props.status(source.scope) === 'ready' &&
+          source.keys.some((key) => !hidden.has(interactionKey(source.scope, key))),
+      )
+      // A modal layout query is necessary only before opening a new window,
+      // not on every unrelated transcript or usage revision.
+      if (
+        candidates.length &&
+        ![...document.querySelectorAll('.modal-scrim, .rail-drawer')].some(
+          (item) => item.getClientRects().length,
+        )
+      ) {
+        for (const source of candidates) add(source, true)
+      }
+    }
+    pump()
+  }
+  function open(source: RequestSource, trigger?: HTMLElement | null) {
+    if (!showWindow(source)) return
+    const key = keyOf(source.scope)
+    const group = groups.get(key)
+    for (const request of group?.snapshot?.pending ?? [])
+      hidden.delete(interactionKey(source.scope, request.key))
+    for (const requestKey of source.keys) hidden.delete(interactionKey(source.scope, requestKey))
+    hidden.delete(key)
+    beginManual(key, trigger)
+    if (group) {
+      group.automatic = false
+      group.refresh = true
+      group.urgent = true
+    } else add(source, false)
+    pump()
+    focusManual()
+  }
+  function clear() {
+    clearFocus()
+    for (const controller of reads.values()) controller.abort()
+    reads.clear()
+    clearTimeout(refreshTimer)
+    refreshTimer = 0
+    groups.clear()
+    hidden.clear()
+    delivery.clearDeferred()
+  }
+
+  watch(
+    [
+      () => props.sources,
+      () => JSON.stringify([...groups.values()].map(({ source }) => props.status(source.scope))),
+    ],
+    sync,
+    { flush: 'post' },
+  )
+  function popupMode({ scope }: RequestSource) {
+    return props.canNotify(scope) ? Number(props.automatic(scope)) : '-'
+  }
+  watch(() => props.sources.map(popupMode).join(''), sync, { flush: 'post' })
+  let timer = 0
+  onMounted(() => {
+    document.addEventListener('visibilitychange', sync)
+    timer = window.setInterval(() => {
+      for (const group of groups.values()) if (activeRequests(group) || !group.snapshot) group.refresh = true
+      sync()
+    }, INTERACTION_REFRESH_MS)
+    sync()
+  })
+  onBeforeUnmount(() => {
+    stopped = true
+    clear()
+    clearInterval(timer)
+    document.removeEventListener('visibilitychange', sync)
+  })
+  function dismissFront() {
+    if (!front.value) return false
+    close(front.value)
+    return true
+  }
+
+  return {
+    ...layout,
+    ...focus,
+    ...delivery,
+    windows,
+    queued,
+    previews,
+    visiblePreviews,
+    setPanelMode,
+    close,
+    open,
+    clear,
+    dismissFront,
+  }
+}
