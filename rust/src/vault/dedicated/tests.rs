@@ -21,7 +21,7 @@ async fn fixture(app: &App, user: &User, port: u16) -> anyhow::Result<(String, S
     let mut tx = app.store.db.begin().await?;
     t.prepare(&mut tx, user).await.unwrap();
     t.insert(&mut tx, user).await.unwrap();
-    let key = create(app, &mut tx, &t, user).await.unwrap();
+    let key = create(app, &mut tx, &t, user, None).await.unwrap();
     tx.commit().await?;
     Ok((t.id, key["publicKey"].as_str().unwrap().to_owned()))
 }
@@ -115,6 +115,53 @@ async fn reopen_and_authenticate_only_the_current_binding_and_keypair() -> anyho
     assert_eq!(
         load(&app, &mut tx, &t, 2, Some(&candidate)).await.err(),
         Some(CHANGED)
+    );
+    tx.rollback().await?;
+    test_support::close(&app).await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn prepared_password_cannot_be_reused_on_another_binding_or_revision() -> anyhow::Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let (app, user) = test_support::setup(&tmp.path().join("state")).await?;
+    let (first, _) = fixture(&app, &user, 31001).await?;
+    let (second, _) = fixture(&app, &user, 31002).await?;
+    let target = targets::get(&app, &user, &first).await.unwrap();
+    let other = targets::get(&app, &user, &second).await.unwrap();
+    let proof = Input::Password {
+        operation_id: uuid::Uuid::new_v4(),
+        password: Zeroizing::new(crate::crypto::token()),
+        remember: true,
+    }
+    .resolve(&app, &user, &target)
+    .await
+    .unwrap();
+    let Storage::Remember(prepared) = &proof.storage else {
+        panic!("expected a prepared password")
+    };
+    let mut tx = app.store.db.begin().await?;
+    assert_eq!(
+        save(&app, &mut tx, &other, &proof).await.err(),
+        Some(CANNOT_SAVE)
+    );
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>("SELECT count(*) FROM target_passwords")
+            .fetch_one(&mut *tx)
+            .await?,
+        0
+    );
+    save(&app, &mut tx, &target, &proof).await.unwrap();
+    let stored: Vec<u8> =
+        sqlx::query_scalar("SELECT ciphertext FROM target_passwords WHERE target_id=?")
+            .bind(&first)
+            .fetch_one(&mut *tx)
+            .await?;
+    assert!(stored == prepared.ciphertext);
+    let changed = targets::lookup(&mut tx, &user, &first).await.unwrap();
+    assert_eq!(
+        save(&app, &mut tx, &changed, &proof).await.err(),
+        Some(STALE)
     );
     tx.rollback().await?;
     test_support::close(&app).await;

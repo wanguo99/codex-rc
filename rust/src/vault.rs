@@ -80,7 +80,7 @@ pub enum Input {
         operation_id: uuid::Uuid,
         revision: uuid::Uuid,
     },
-    // Recognize the two stock connect requests without ever looking up a key.
+    // Dedicated key authentication stays disabled until its verification path is ready.
     Dedicated {
         operation_id: uuid::Uuid,
         #[serde(rename = "revision")]
@@ -139,10 +139,18 @@ fn password_aad(t: &Target, revision: &str) -> Vec<u8> {
     format!("codex-rc:ssh-password:v1:{}", aad(t, revision, "")).into_bytes()
 }
 
-#[derive(Clone, Copy, PartialEq)]
+// Prepare the encrypted value before dialing. Only a verified attempt can
+// publish it, guarded by the original binding, password revision and vault.
+pub struct PreparedPassword {
+    expected: Option<String>,
+    revision: String,
+    nonce: [u8; 12],
+    ciphertext: Vec<u8>,
+}
+
 pub enum Storage {
     Temporary,
-    Remember,
+    Remember(PreparedPassword),
     Saved,
 }
 pub struct Proof {
@@ -165,17 +173,18 @@ impl Input {
     pub async fn resolve(self, app: &App, user: &User, t: &Target) -> Api<Proof> {
         let op = self.operation_id().to_string();
         let (credential, storage) = match self {
-            Self::Dedicated { .. } | Self::Candidate { .. } => {
+            Self::Dedicated { .. } => {
+                if dedicated::public_only(app, user, t).await? {
+                    return Err(dedicated::CHANGED);
+                }
                 return Err(crate::stubs::UNAVAILABLE);
             }
+            Self::Candidate { .. } => return Err(crate::stubs::UNAVAILABLE),
             Self::Password {
                 password, remember, ..
             } => {
                 let storage = if remember {
-                    let mut tx = app.store.db.begin().await?;
-                    writable(app, &mut tx, t).await?;
-                    tx.commit().await?;
-                    Storage::Remember
+                    Storage::Remember(prepare(app, user, t, &password).await?)
                 } else {
                     Storage::Temporary
                 };
@@ -221,25 +230,59 @@ async fn available_in(app: &App, db: &mut SqliteConnection) -> bool {
         && crate::store::Store::vault_ready(db).await.unwrap_or(false)
 }
 
+async fn prepare(app: &App, user: &User, t: &Target, password: &str) -> Api<PreparedPassword> {
+    let mut tx = app.store.db.begin().await?;
+    if t.is_enrolling() {
+        t.check_enrollment(&mut tx, user).await?;
+    } else if targets::lookup(&mut tx, user, &t.id).await? != *t {
+        return Err(STALE);
+    }
+    writable(app, &mut tx, t).await?;
+    let revision = id();
+    let (nonce, ciphertext) = app
+        .store
+        .keys
+        .seal(&password_aad(t, &revision), password.as_bytes())
+        .map_err(|_| INTERNAL)?;
+    tx.commit().await?;
+    Ok(PreparedPassword {
+        expected: t.password.clone(),
+        revision,
+        nonce,
+        ciphertext,
+    })
+}
+
 /// Never overwrite a credential owned by another binding or key version.
 async fn writable(app: &App, db: &mut SqliteConnection, t: &Target) -> Api<()> {
     app.store
         .check_active_vault(db, &app.cfg.dir)
         .await
         .map_err(|_| CANNOT_SAVE)?;
-    let current: bool = sqlx::query_scalar(
-        "SELECT NOT EXISTS(SELECT 1 FROM target_passwords WHERE target_id=?
-          AND (binding_id!=? OR workspace_id!=? OR user_id!=? OR revision IS NOT ? OR key_version!=1))",
+    let matching: Option<bool> = sqlx::query_scalar(
+        "SELECT binding_id=? AND workspace_id=? AND user_id=? AND revision IS ? AND key_version=1
+         FROM target_passwords WHERE target_id=?",
     )
-    .bind(&t.id)
     .bind(&t.binding.id)
     .bind(&t.workspace)
     .bind(&t.owner)
     .bind(t.password.as_deref())
-    .fetch_one(db)
+    .bind(&t.id)
+    .fetch_optional(&mut *db)
     .await?;
-    if !current {
+    if !matching.unwrap_or(t.password.is_none()) {
         return Err(CANNOT_SAVE);
+    }
+    if t.is_enrolling()
+        && (matching.is_some()
+            || sqlx::query_scalar::<_, bool>(
+                "SELECT EXISTS(SELECT 1 FROM connection_attempts WHERE target_id=?)",
+            )
+            .bind(&t.id)
+            .fetch_one(db)
+            .await?)
+    {
+        return Err(STALE);
     }
     Ok(())
 }
@@ -291,7 +334,7 @@ pub async fn save(
     t: &Target,
     proof: &Proof,
 ) -> Api<Option<String>> {
-    match proof.storage {
+    let prepared = match &proof.storage {
         Storage::Temporary => return Ok(None),
         Storage::Saved => {
             // The SSH handshake and catalog lookup yielded after the original
@@ -304,22 +347,51 @@ pub async fn save(
             }
             return Ok(t.password.clone());
         }
-        Storage::Remember => {}
+        Storage::Remember(prepared) => prepared,
+    };
+    if prepared.expected != t.password {
+        return Err(STALE);
     }
-    let Credential::Password(ref password) = proof.credential else {
+    let Credential::Password(password) = &proof.credential else {
         return Err(BAD);
     };
     writable(app, db, t).await?;
-    let revision = id();
-    let (nonce, ciphertext) = app
+    let checked = app
         .store
         .keys
-        .seal(&password_aad(t, &revision), password.as_bytes())
-        .map_err(|_| INTERNAL)?;
-    sqlx::query("INSERT INTO target_passwords(target_id,binding_id,workspace_id,user_id,revision,nonce,ciphertext,updated_at)
-        VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(target_id) DO UPDATE SET revision=excluded.revision,nonce=excluded.nonce,
+        .open(
+            &password_aad(t, &prepared.revision),
+            &prepared.nonce,
+            &prepared.ciphertext,
+        )
+        .map_err(|_| CANNOT_SAVE)?;
+    if checked.as_slice() != password.as_bytes() {
+        return Err(CANNOT_SAVE);
+    }
+    sqlx::query("INSERT INTO target_passwords(target_id,binding_id,workspace_id,user_id,revision,nonce,ciphertext,updated_at,key_version)
+        VALUES(?,?,?,?,?,?,?,?,1) ON CONFLICT(target_id) DO UPDATE SET revision=excluded.revision,nonce=excluded.nonce,
         ciphertext=excluded.ciphertext,updated_at=excluded.updated_at,key_version=1")
-        .bind(&t.id).bind(&t.binding.id).bind(&t.workspace).bind(&t.owner).bind(&revision)
-        .bind(nonce.to_vec()).bind(ciphertext).bind(now()).execute(db).await?;
-    Ok(Some(revision))
+        .bind(&t.id).bind(&t.binding.id).bind(&t.workspace).bind(&t.owner).bind(&prepared.revision)
+        .bind(prepared.nonce.as_slice()).bind(prepared.ciphertext.as_slice()).bind(now()).execute(db).await?;
+    Ok(Some(prepared.revision.clone()))
+}
+
+pub(crate) async fn audit(
+    db: &mut SqliteConnection,
+    user: &User,
+    target: &str,
+    action: &'static str,
+) -> Api<()> {
+    sqlx::query(
+        "INSERT INTO audit(user_id,device_id,action,object_id,outcome,created_at)
+         VALUES(?,?,?,?,'success',?)",
+    )
+    .bind(&user.id)
+    .bind(&user.device)
+    .bind(action)
+    .bind(target)
+    .bind(now())
+    .execute(db)
+    .await?;
+    Ok(())
 }

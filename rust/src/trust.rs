@@ -1,5 +1,7 @@
 //! A connection can only use a preconfigured host pin or a device-confirmed private host.
 mod budget;
+mod confirmation;
+use confirmation::{Challenge, Scope};
 mod files;
 #[cfg(target_os = "linux")]
 mod sources;
@@ -77,16 +79,6 @@ impl Pin {
     }
 }
 
-struct Challenge {
-    device: String,
-    owner: String,
-    endpoint: SocketAddr,
-    login: String,
-    key: String,
-    linux_only: bool,
-    until: Instant,
-}
-
 #[derive(Default)]
 pub struct Trust {
     pending: Mutex<HashMap<String, Challenge>>,
@@ -154,6 +146,11 @@ pub fn validate(cfg: &mut Config) -> Result<()> {
     #[cfg(target_os = "linux")]
     if cfg.direct_only {
         cfg.sources = Sources::load()?;
+        cfg.sources.control = cfg
+            .own
+            .as_ref()
+            .map(|grant| platform::SelfSocket::capture(Path::new(&grant.socket)))
+            .transpose()?;
     }
     let pins = configured(cfg)?;
     if let Some(grant) = &cfg.own {
@@ -377,9 +374,20 @@ impl Binding {
         {
             return Err(DENIED);
         }
-        #[cfg(unix)]
-        if own && known.os == Os::Linux {
-            platform::verify_self_socket(Path::new(&self.socket)).map_err(|_| DENIED)?;
+        #[cfg(target_os = "linux")]
+        if own {
+            cfg.sources
+                .control
+                .as_ref()
+                .ok_or(DENIED)?
+                .resolve(&self.socket)
+                .map_err(|_| {
+                    Fault(
+                        StatusCode::CONFLICT,
+                        "HTTP_409",
+                        "服务账号的 Codex 控制 Socket 尚未就绪或路径已变化。",
+                    )
+                })?;
         }
         Ok(own)
     }
@@ -400,31 +408,8 @@ pub fn approve(
     let confirmed_now = confirmation.is_some();
     let name = login_name(login, os)?;
     let pin = if let Some(code) = confirmation {
-        let item = app
-            .trust
-            .pending
-            .lock()
-            .map_err(|_| INTERNAL)?
-            .remove(&code)
-            .ok_or(STALE)?;
-        if item.device != user.device
-            || item.owner != user.id
-            || item.endpoint != addr
-            || item.login != login
-            || item.until < Instant::now()
-            || ((network(&app.cfg, addr)? || item.linux_only) && os != Os::Linux)
-        {
-            return Err(DENIED);
-        }
-        let pin = Pin::parse(os, &item.key).map_err(|_| DENIED)?;
-        if existing(&app.cfg, addr)?.is_some()
-            || loopback_alias(&configured(&app.cfg).map_err(|_| DENIED)?, &pin.key)
-        {
-            return Err(STALE);
-        }
-        let bytes = serde_json::to_vec(&pin).map_err(|_| INTERNAL)?;
-        platform::write_new(&learned_path(&app.cfg, addr), &bytes).map_err(|_| STALE)?;
-        pin
+        app.trust
+            .confirm(&app.cfg, &code, Scope::new(user, addr, login), os)?
     } else {
         existing(&app.cfg, addr)?.ok_or(DENIED)?
     };
@@ -502,16 +487,19 @@ impl Trust {
     async fn probe(
         &self,
         owner: &str,
-        lookup: impl Future<Output = Api<String>>,
+        lookup: impl Future<Output = Api<(String, Option<Os>)>>,
         limit: Duration,
-    ) -> Api<Pin> {
+    ) -> Api<(Pin, Option<Os>)> {
         let _permit = budget::Slot::acquire(&self.probes, owner, Instant::now)?;
-        let key = tokio::time::timeout(limit, lookup)
+        let (key, platform) = tokio::time::timeout(limit, lookup)
             .await
             .ok()
             .and_then(Result::ok)
             .ok_or(UNAVAILABLE)?;
-        Pin::parse(Os::Linux, &key).map_err(|_| UNAVAILABLE)
+        Ok((
+            Pin::parse(Os::Linux, &key).map_err(|_| UNAVAILABLE)?,
+            platform,
+        ))
     }
 }
 
@@ -543,7 +531,7 @@ pub async fn check_host(State(app): State<App>, user: User, Json(probe): Json<Pr
     let SocketAddr::V4(ipv4) = addr else {
         return Err(DENIED);
     };
-    let observed = app
+    let (observed, platform) = app
         .trust
         .probe(&user.id, crate::ssh::discover(ipv4), Duration::from_secs(6))
         .await?;
@@ -559,28 +547,13 @@ pub async fn check_host(State(app): State<App>, user: User, Json(probe): Json<Pr
     if network(&app.cfg, addr)? != linux_only || existing(&app.cfg, addr)?.is_some() {
         return Err(STALE);
     }
-    let code = id();
-    let fingerprint = observed.fingerprint()?;
-    let mut pending = app.trust.pending.lock().map_err(|_| INTERNAL)?;
-    pending.retain(|_, v| v.until > Instant::now());
-    if pending.len() >= 128 {
-        return Err(BUSY);
-    }
-    pending.insert(
-        code.clone(),
-        Challenge {
-            device: user.device,
-            owner: user.id,
-            endpoint: addr,
-            login,
-            key: observed.key,
-            linux_only,
-            until: Instant::now() + Duration::from_secs(120),
-        },
-    );
-    Ok(Json(
-        json!({"sshPlatform":if linux_only{"linux"}else{"unknown"},"confirmationId":code,"fingerprint":fingerprint}),
-    ))
+    app.trust.issue(
+        Scope::new(&user, addr, &login),
+        observed,
+        linux_only,
+        platform,
+        Instant::now(),
+    )
 }
 
 pub async fn policy(State(app): State<App>, user: User) -> Api {

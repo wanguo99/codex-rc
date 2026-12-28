@@ -101,7 +101,6 @@ pub fn inventory() -> Value {
         "partial":[
             {"method":"GET","path":"/api/v2/diagnostics","missing":["scan"]},
             {"method":"GET","path":"/api/v2/targets/{target}/account","missing":["plan"]},
-            {"method":"POST","path":"/api/v2/targets/{target}/credentials","missing":["public_only"]},
             {"method":"POST","path":"/api/v2/targets/{target}/connect","missing":["dedicated","candidate"]},
             {"method":"POST","path":"/api/v2/targets/{target}/reconnect","missing":["dedicated"]},
             {"method":"GET","path":"/api/v2/threads","missing":["archived"]},

@@ -19,7 +19,7 @@ from codex_rc.server.ssh_connector import LINUX_DAEMON_START_COMMAND, LINUX_SOCK
 from rust_cli import free_port
 from rust_contract import finish
 from rust_diff import check, private_environment, start_python, start_rust
-from rust_fixture import ACTIVE, ENROLL, SAVED, SOCKET, login, success
+from rust_fixture import ACTIVE, ENROLL, SAVED, SOCKET, eventually, login, success, workbench
 from test_rust_accounts import rotate
 from test_rust_registration import denied
 from test_rust_shared_reads import Host, blocked
@@ -60,6 +60,10 @@ class Transport(Host):
         if self.case == "revoke-" + stage:
             self.paused.set()
             await self.release_command.wait()
+        if stage == "start" and self.case == "unknown":
+            # Lost command status cannot prove the daemon did not start.
+            process.close()
+            return
         if stage == "probe":
             if self.case == "timeout":
                 self.began = time.monotonic()
@@ -81,6 +85,8 @@ class Transport(Host):
             def connection_made(self, conn):
                 self.conn = conn
                 host.channels.add(conn)
+                if host.case == "network":
+                    conn.abort()
 
             def connection_lost(self, exc):
                 host.channels.discard(self.conn)
@@ -91,6 +97,11 @@ class Transport(Host):
             def validate_password(self, username, password):
                 host.auth.append(username)
                 return username == host.login and password == host.password and host.case != "refused"
+
+            async def delayed(self):
+                host.began = time.monotonic()
+                await self.conn.wait_closed()
+                raise asyncssh.ChannelOpenError(asyncssh.OPEN_CONNECT_FAILED, "fixture")
 
             def unix_connection_requested(self, path):
                 host.paths.append(path)
@@ -105,12 +116,15 @@ class Transport(Host):
                     "init",
                     "history-missing",
                     "history-identity",
+                    "retire",
                 ) and (len(host.paths) == 1 or host.case == "unavailable"):
                     raise asyncssh.ChannelOpenError(asyncssh.OPEN_CONNECT_FAILED, host.private)
+                if host.case == "reopen-timeout":
+                    return self.delayed()
                 return self.conn.forward_unix_connection(str(host.path))
 
         def handshake(connection, request):
-            if self.case == "handshake":
+            if self.case in ("handshake", "reopen-handshake"):
                 return connection.respond(403, self.private)
 
         async with (
@@ -168,7 +182,7 @@ class Transport(Host):
 
 
 async def enroll(host, client, db):
-    job = asyncio.create_task(client.post(ENROLL, json=host.enrollment(False)))
+    job = asyncio.create_task(client.post(ENROLL, json=host.enrollment(host.case == "retire")))
     try:
         if host.case.startswith("revoke-"):
             await asyncio.wait_for(host.paused.wait(), 6)
@@ -181,10 +195,14 @@ async def enroll(host, client, db):
             job.cancel()
             await asyncio.gather(job, return_exceptions=True)
     check(host.private not in response.text and host.password not in response.text, "private failure")
-    check(host.auth == ([] if host.case == "identity" else [host.login]), "SSH authentication order")
+    check(
+        host.auth == ([] if host.case in ("identity", "network") else [host.login]),
+        "SSH authentication order",
+    )
     check(not host.unexpected, "unexpected request")
     expected = {
         "identity": ([], 0, "主机指纹不匹配"),
+        "network": ([], 0, "无法连接 SSH 服务"),
         "refused": ([], 0, "认证失败"),
         "denied": ([], 1, "Socket"),
         "handshake": ([], 1, "握手失败"),
@@ -194,6 +212,8 @@ async def enroll(host, client, db):
         "revoke-probe": (["probe"], 1, "授权已变化"),
         "revoke-start": (["probe", "start"], 1, "授权已变化"),
         "unavailable": (["probe", "start"], 2, "自动启动"),
+        "reopen-timeout": (["probe", "start"], 2, "自动启动"),
+        "reopen-handshake": (["probe", "start"], 2, "握手失败"),
     }
     if host.case in expected:
         commands, count, reason = expected[host.case]
@@ -203,16 +223,49 @@ async def enroll(host, client, db):
         )
         denied(response, 409)
         check(reason in response.json()["detail"], "wrong failure stage")
-        check(not db.execute("SELECT 1 FROM targets").fetchone(), "failed enrollment was published")
-        if host.case == "timeout":
-            check(2.7 <= time.monotonic() - host.began < 4.7, "three-second probe deadline")
+        for table in ("targets", "target_passwords", "approved_bindings"):
+            check(not db.execute(f"SELECT 1 FROM {table}").fetchone(), "failed enrollment was published")
+        if host.case in ("timeout", "reopen-timeout"):
+            check(2.7 <= time.monotonic() - host.began < 4.7, "three-second SSH stage deadline")
         return None
     target = success(response)
     check(response.status_code == 201 and target["state"] == "online", "verified enrollment")
-    started = host.case == "start"
+    started = host.case in ("start", "unknown")
     check(host.commands == (["probe", "start"] if started else []), "unexpected command")
     check(host.paths == [SOCKET] * (2 if started else 1), "wrong socket or eager history")
     return f"targets/{target['targetId']}"
+
+
+async def retire(host, client, base):
+    status = base + "/status"
+    epoch = success(await client.get(status))["connectionEpoch"]
+    check(success(await client.get(base + "/credentials"))["savedPassword"], "recovery precondition")
+    ready = {
+        "method": "account/updated",
+        "params": {"reason": "workspaceRoutingReady", "authMode": "chatgptAuthTokens"},
+    }
+    await host.primary.send(json.dumps(ready))
+    check(success(await client.get(base + "/preferences"))["epoch"] == epoch, "routing retired epoch")
+    # An outstanding scan cannot defer retirement until the RPC timeout.
+    host.block = "thread/loaded/list"
+    await host.primary.send(json.dumps({"method": "thread/started", "params": {"thread": host.meta(ACTIVE)}}))
+    await host.wait(1)
+    # A request with an ID must never be accepted as a passive routing notice.
+    await host.primary.send(json.dumps(ready | {"id": 73}))
+
+    async def retired():
+        result = success(await client.get(status))
+        return result["state"] == "failed" and result["connectionEpoch"] is None and result
+
+    check((await eventually(retired))["errorCode"] == "codex_account_changed", "account transition")
+    await asyncio.wait_for(host.primary.wait_closed(), 4)
+    host.held.clear()
+    for suffix in ("/preferences", "/threads"):
+        response = await client.get(base + suffix)
+        check(response.is_error and host.private not in response.text, "retired data")
+    await asyncio.sleep(3.3)
+    check(await retired() and len(host.auth) == 1, "unexpected automatic recovery")
+    check(not host.commands and not host.responses and not host.calls("turn/start"), "native action")
 
 
 async def protocol(host, client, base):
@@ -304,6 +357,11 @@ async def exercise(binary, dist, case):
                         await protocol(host, client, base)
                     if case == "heartbeat":
                         await heartbeat(host, client, base)
+                    if case == "retire":
+                        async with workbench(
+                            client, f"https://127.0.0.1:{port}", cert.parent, client.headers["X-RC-Device"]
+                        ):
+                            await retire(host, client, base)
                     if case.startswith("history-"):
                         await history_rejected(host, client, base)
                     check(not host.unexpected, "unexpected operation")
@@ -318,6 +376,7 @@ if __name__ == "__main__":
     parser.add_argument("--dist", type=Path, required=True)
     choices = (
         "identity",
+        "network",
         "refused",
         "denied",
         "handshake",
@@ -327,7 +386,11 @@ if __name__ == "__main__":
         "revoke-probe",
         "revoke-start",
         "unavailable",
+        "reopen-timeout",
+        "reopen-handshake",
         "start",
+        "unknown",
+        "retire",
         "rpc",
         "history-missing",
         "history-identity",

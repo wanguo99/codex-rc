@@ -19,7 +19,7 @@ const VAULT: Fault = Fault(
     "专用密钥库不可用，请检查 Codex RC 的 vault-key。",
 );
 const EXISTS: Fault = Fault(StatusCode::CONFLICT, "HTTP_409", "此环境已有凭证，请刷新。");
-const CHANGED: Fault = Fault(
+pub(super) const CHANGED: Fault = Fault(
     StatusCode::CONFLICT,
     "HTTP_409",
     "专用密钥不可用或已变化，请刷新。",
@@ -88,9 +88,9 @@ pub(crate) async fn credentials(
 
 // The reference accepts an omitted body, {}, or an explicit dedicated method.
 // Public-only registration is a separate operation, never a fallback to generation.
-fn request(headers: &HeaderMap, bytes: &[u8]) -> Api<()> {
+fn request(headers: &HeaderMap, bytes: &[u8]) -> Api<Option<String>> {
     if bytes.is_empty() {
-        return Ok(());
+        return Ok(None);
     }
     if let Some(content) = headers.get(header::CONTENT_TYPE) {
         let mime = content
@@ -109,22 +109,22 @@ fn request(headers: &HeaderMap, bytes: &[u8]) -> Api<()> {
     }
     let value: Value = serde_json::from_slice(bytes).map_err(|_| crate::web::INVALID_BODY)?;
     match value {
-        Value::Null => Ok(()),
+        Value::Null => Ok(None),
         Value::Object(obj)
             if obj.is_empty()
                 || (obj.len() == 1 && obj.get("method") == Some(&json!("dedicated"))) =>
         {
-            Ok(())
+            Ok(None)
         }
-        Value::Object(obj)
-            if obj.len() == 2
-                && obj.get("method") == Some(&json!("public_only"))
-                && obj
-                    .get("publicKey")
-                    .and_then(Value::as_str)
-                    .is_some_and(|key| (1..=2048).contains(&key.chars().count())) =>
+        Value::Object(mut obj)
+            if obj.len() == 2 && obj.get("method") == Some(&json!("public_only")) =>
         {
-            Err(crate::stubs::UNAVAILABLE)
+            match obj.remove("publicKey") {
+                Some(Value::String(public)) if (1..=2048).contains(&public.chars().count()) => {
+                    Ok(Some(public))
+                }
+                _ => Err(crate::web::INVALID_BODY),
+            }
         }
         _ => Err(crate::web::INVALID_BODY),
     }
@@ -137,11 +137,11 @@ pub(crate) async fn generate(
     headers: HeaderMap,
     body: Bytes,
 ) -> Api<(StatusCode, Json<Value>)> {
-    request(&headers, &body)?;
+    let registration = request(&headers, &body)?;
     let mut tx = app.store.db.begin_with("BEGIN IMMEDIATE").await?;
     let t = targets::lookup(&mut tx, &user, &target).await?;
     t.binding.check(&app.cfg, &user.id)?;
-    let info = create(&app, &mut tx, &t, &user).await?;
+    let info = create(&app, &mut tx, &t, &user, registration.as_deref()).await?;
     tx.commit().await?;
     Ok((StatusCode::CREATED, Json(info)))
 }
@@ -151,11 +151,57 @@ fn new_key() -> PrivateKey {
     Ed25519Keypair::from_seed(&seed).into()
 }
 
-async fn create(app: &App, db: &mut SqliteConnection, t: &Target, user: &User) -> Api<Value> {
+// Only the canonical public blob is stored. Comments are never accepted as
+// part of the key or included in the returned fingerprint.
+fn canonical(text: &str) -> Api<String> {
+    const INVALID: Fault = Fault(
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "HTTP_422",
+        "请提供单个 Ed25519 公钥。",
+    );
+    let trimmed = text.trim();
+    if trimmed.contains(['\n', '\r']) || text.contains("PRIVATE KEY") {
+        return Err(INVALID);
+    }
+    let mut fields = trimmed.split_whitespace();
+    if fields.next() != Some("ssh-ed25519") {
+        return Err(INVALID);
+    }
+    let raw = format!("ssh-ed25519 {}", fields.next().ok_or(INVALID)?);
+    let key = PublicKey::from_openssh(&raw).map_err(|_| INVALID)?;
+    if key.algorithm() != Algorithm::Ed25519 {
+        return Err(INVALID);
+    }
+    key.to_openssh().map_err(|_| INVALID)
+}
+
+pub(super) async fn public_only(app: &App, user: &User, t: &Target) -> Api<bool> {
+    let mut tx = app.store.db.begin().await?;
+    if targets::lookup(&mut tx, user, &t.id).await? != *t {
+        return Err(STALE);
+    }
+    let public_only = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM target_credentials
+         WHERE target_id=? AND binding_id=? AND workspace_id=? AND user_id=? AND kind='public_only')",
+    )
+    .bind(&t.id).bind(&t.binding.id).bind(&t.workspace).bind(&t.owner)
+    .fetch_one(&mut *tx).await?;
+    tx.commit().await?;
+    Ok(public_only)
+}
+
+async fn create(
+    app: &App,
+    db: &mut SqliteConnection,
+    t: &Target,
+    user: &User,
+    registration: Option<&str>,
+) -> Api<Value> {
     app.store
         .check_active_vault(db, &app.cfg.dir)
         .await
         .map_err(|_| VAULT)?;
+    let registered = registration.map(canonical).transpose()?;
     let exists: bool =
         sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM target_credentials WHERE target_id=?)")
             .bind(&t.id)
@@ -164,42 +210,47 @@ async fn create(app: &App, db: &mut SqliteConnection, t: &Target, user: &User) -
     if exists {
         return Err(EXISTS);
     }
-    let key = new_key();
-    let public = key.public_key().to_openssh().map_err(|_| VAULT)?;
-    let private = key.to_openssh(LineEnding::LF).map_err(|_| VAULT)?;
-    let (nonce, ciphertext) = app
-        .store
-        .keys
-        .seal(aad(t, 1, &public).as_bytes(), private.as_bytes())
-        .map_err(|_| VAULT)?;
+    let (kind, public, nonce, ciphertext, action) = if let Some(public) = registered {
+        ("public_only", public, None, None, "credential.register")
+    } else {
+        let key = new_key();
+        let public = key.public_key().to_openssh().map_err(|_| VAULT)?;
+        let private = key.to_openssh(LineEnding::LF).map_err(|_| VAULT)?;
+        let (nonce, ciphertext) = app
+            .store
+            .keys
+            .seal(aad(t, 1, &public).as_bytes(), private.as_bytes())
+            .map_err(|_| VAULT)?;
+        (
+            "dedicated",
+            public,
+            Some(nonce.to_vec()),
+            Some(ciphertext),
+            "credential.generate",
+        )
+    };
     sqlx::query(
         "INSERT INTO target_credentials(target_id,binding_id,workspace_id,user_id,revision,
             kind,public_key,nonce,ciphertext,updated_at,key_version)
-         VALUES(?,?,?,?,1,'dedicated',?,?,?,?,1)",
+         VALUES(?,?,?,?,1,?,?,?,?,?,1)",
     )
     .bind(&t.id)
     .bind(&t.binding.id)
     .bind(&t.workspace)
     .bind(&t.owner)
+    .bind(kind)
     .bind(&public)
-    .bind(nonce.to_vec())
+    .bind(nonce)
     .bind(ciphertext)
     .bind(now())
     .execute(&mut *db)
     .await?;
-    // Authenticate the persisted key before either the audit or public result is committed.
-    load(app, db, t, 1, None).await.map_err(|_| VAULT)?;
-    sqlx::query(
-        "INSERT INTO audit(user_id,device_id,action,object_id,outcome,created_at)
-         VALUES(?,?,'credential.generate',?,'success',?)",
-    )
-    .bind(&user.id)
-    .bind(&user.device)
-    .bind(&t.id)
-    .bind(now())
-    .execute(db)
-    .await?;
-    view("dedicated", 1, &public)
+    if kind == "dedicated" {
+        // Authenticate the persisted key before either the audit or public result is committed.
+        load(app, db, t, 1, None).await.map_err(|_| VAULT)?;
+    }
+    audit(db, user, &t.id, action).await?;
+    view(kind, 1, &public)
 }
 
 // Internal only. Caller obtains the authorized target in this same transaction.

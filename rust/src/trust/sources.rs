@@ -47,6 +47,7 @@ impl Hashed {
 #[derive(Default)]
 pub(crate) struct Sources {
     pub(super) system: Option<Pin>,
+    pub(crate) control: Option<crate::platform::SelfSocket>,
     plain: HashMap<String, Vec<Record>>,
     hashed: Vec<Hashed>,
     revocations: Vec<(String, Record)>,
@@ -210,7 +211,7 @@ mod tests {
         use std::time::Duration;
         let trust = Trust::default();
         let limit = Duration::from_millis(15);
-        for result in [Err(super::super::DENIED), Ok("invalid".to_string())] {
+        for result in [Err(super::super::DENIED), Ok(("invalid".to_string(), None))] {
             assert_eq!(
                 trust.probe("owner", async { result }, limit).await,
                 Err(UNAVAILABLE)
@@ -221,10 +222,15 @@ mod tests {
             Err(UNAVAILABLE)
         );
         let key = synthetic_key();
-        let observed = trust
-            .probe("owner", async { Ok(key.clone()) }, limit)
+        let (observed, platform) = trust
+            .probe(
+                "owner",
+                async { Ok((key.clone(), Some(Os::Windows))) },
+                limit,
+            )
             .await
             .unwrap();
+        assert_eq!(platform, Some(Os::Windows));
         assert_eq!(observed.key, key);
         assert!(observed.fingerprint().unwrap().starts_with("SHA256:"));
         assert!(trust.pending.lock().unwrap().is_empty());

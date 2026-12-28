@@ -40,12 +40,22 @@ PROBES = {
     "crlf": (b"missing\r\n", 0),
 }
 PROBE_MODE = os.getenv("RC_FIXTURE_PROBE") == "1"
+START_MODE = os.getenv("RC_FIXTURE_START") == "1"
+REOPEN = ["daemon", "probe", "start", "proxy"]
 if PROBE_MODE:
     DIAGNOSTIC_CASES = {
         name: ("后台未就绪", ["daemon", "probe", "start"])
         if name in ("linefeed", "crlf")
         else ("默认后台状态查询失败", ["daemon", "probe"])
         for name in PROBES
+    }
+elif START_MODE:
+    DIAGNOSTIC_CASES = {
+        "nostatus": ("后台未就绪", REOPEN[:-1]),
+        "notready": ("后台未就绪", REOPEN),
+        "badinit": ("初始化失败", [*REOPEN, "initialize"]),
+        "badpage": ("未接受会话目录", [*REOPEN, "initialize", "catalog"]),
+        "recovered": (None, [*REOPEN, "initialize", "catalog"]),
     }
 
 
@@ -69,14 +79,48 @@ async def diagnostic_channel(host, process):
         process.stdout.write(
             {"malformed": b"{", "running": b'{"status":"running"}'}.get(login, b'{"status":"pending"}')
         )
-        process.exit(int(login in ("uncertain", "missing") or login in PROBES))
+        process.exit(int(START_MODE or login in ("uncertain", "missing") or login in PROBES))
     elif action == "probe":
-        output, code = PROBES.get(login, (b"missing\r\n" if login == "missing" else b"missing?\n", 0))
+        output, code = PROBES.get(
+            login, (b"missing\r\n" if START_MODE or login == "missing" else b"missing?\n", 0)
+        )
         process.stdout.write(output)
         process.exit(code)
+    elif START_MODE and action == "start":
+        if login == "nostatus":
+            process.close()
+            return
+        host.running.add(login)
+        process.exit(0)
+    elif START_MODE and action == "proxy" and login in host.running:
+        from rust_fixture import proxy_channel
+
+        host.running.remove(login)
+        if login == "notready":
+            process.exit(1)
+            return
+        await proxy_channel(process, host.users[login].path)
     else:
-        # Always refuse the fixed proxy and fixed start. No command is run.
+        # Refuse the initial proxy. Never run an SSH command.
         process.exit(1)
+
+
+def stage_probe(host, login, fixture):
+    rpc = fixture.rpc
+
+    async def checked(ws, method, params):
+        if method == "initialize":
+            host.record(login, "initialize")
+            if login == "badinit":
+                return []
+        if method == "thread/list" and params.get("useStateDbOnly"):
+            scoped = params.get("currentAccountOnly") and not params["archived"] and params["limit"] == 1
+            host.record(login, "catalog" if scoped else "unexpected")
+            if login == "badpage":
+                return {"data": False}
+        return await rpc(ws, method, params)
+
+    fixture.rpc = checked
 
 
 async def endpoint():
@@ -112,6 +156,10 @@ async def endpoint():
             return await rpc(ws, method, params)
 
         active.rpc = catalog
+        if START_MODE:
+            for login, key in (("badinit", "bravo"), ("badpage", "charlie"), ("recovered", "alpha")):
+                host.users[login] = host.users[key]
+                stage_probe(host, login, host.users[key])
         (WORK / "ready").write_text(json.dumps(info))
         while not (WORK / "done").exists():
             await asyncio.sleep(0.1)
@@ -267,6 +315,7 @@ async def compare_owners(admin, member, db, address, port):
 
 async def compare_diagnostics(admin, member, db, address, port, expected):
     from rust_diff import check
+    from rust_fixture import success
 
     secret = (WORK / "secret").read_text()
     for index, (login, (detail, extra)) in enumerate(DIAGNOSTIC_CASES.items()):
@@ -281,13 +330,28 @@ async def compare_diagnostics(admin, member, db, address, port, expected):
         response = await client.post(ENROLL, json=body)
         expected.extend(f"windows {login} {action}" for action in ["auth", "proxy", "cli", *extra])
         check((WORK / "actions").read_text().splitlines() == expected, ("diagnostic order", login))
+        if detail is None:
+            target = success(response)
+            check(
+                response.status_code == 201
+                and target["state"] == "online"
+                and target["catalogEmpty"] is False,
+                "reverified native proxy",
+            )
+            success(
+                await client.post(
+                    f"targets/{target['targetId']}/disconnect",
+                    json={"connectionEpoch": target["connectionEpoch"]},
+                )
+            )
+            continue
         check(
             response.status_code == 409 and response.json()["code"] == "HTTP_409",
             ("diagnostic refusal", login),
         )
         check(detail in response.json()["detail"] and secret not in response.text, ("safe diagnostic", login))
-    for table in ("targets", "target_passwords", "approved_bindings"):
-        check(not db.execute(f"SELECT 1 FROM {table}").fetchone(), "unexpected binding")
+        for table in ("targets", "target_passwords", "approved_bindings"):
+            check(not db.execute(f"SELECT 1 FROM {table}").fetchone(), "unexpected binding")
 
 
 async def compare():
@@ -328,7 +392,9 @@ async def compare():
             if not diagnose:
                 check(("POST", "/api/v2/enroll-windows-ssh") in checked, "missing enrollment contract")
             finish()
-            if PROBE_MODE:
+            if START_MODE:
+                print("PASS single Windows startup, unknown result, proxy, initialization and catalog")
+            elif PROBE_MODE:
                 print("PASS only a successful single missing marker with LF or CRLF permits fixed startup")
             elif diagnose:
                 print("PASS eight synthetic Windows diagnostic branches, exact commands and no publication")
@@ -340,7 +406,7 @@ def docker(*args):
     return subprocess.check_output(["docker", *args], text=True, timeout=30).strip()
 
 
-def run(binary, dist, *, diagnose=False, probe=False, first_use=False):
+def run(binary, dist, *, diagnose=False, probe=False, startup=False, first_use=False):
     module_name = "test_rust_first_use" if first_use else "test_rust_windows_fixture"
     if (
         not binary.is_file()
@@ -390,9 +456,11 @@ def run(binary, dist, *, diagnose=False, probe=False, first_use=False):
             "-e",
             "HOME=/tmp",
             "-e",
-            f"RC_FIXTURE_DIAGNOSE={int(diagnose or probe)}",
+            f"RC_FIXTURE_DIAGNOSE={int(diagnose or probe or startup)}",
             "-e",
             f"RC_FIXTURE_PROBE={int(probe)}",
+            "-e",
+            f"RC_FIXTURE_START={int(startup)}",
         ]
         python = ["codex-rc-builder:local", "python", "-B", "-s", "-P", "-c"]
         docker("network", "create", "--internal", name)
@@ -459,10 +527,12 @@ if __name__ == "__main__":
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--diagnose", action="store_true")
     mode.add_argument("--probe", action="store_true")
+    mode.add_argument("--startup", action="store_true")
     args = parser.parse_args()
     run(
         args.binary.resolve(strict=True),
         args.dist.resolve(strict=True),
         diagnose=args.diagnose,
         probe=args.probe,
+        startup=args.startup,
     )

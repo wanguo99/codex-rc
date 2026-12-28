@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 
 export async function staleConfirmation({
-  page, url, row, ssh, accepted, original, writes, button, dialog, replied,
+  page, url, row, ssh, accepted, original, writes, button, dialog, replied, step,
 }) {
   const base = '/targets/' + original.targetId
   const api = url + '/api/v2' + base
@@ -13,6 +13,7 @@ export async function staleConfirmation({
   const modal = dialog('断开连接')
   const confirm = modal.getByRole('button', { name: '断开连接' })
   const open = async (expected) => {
+    step('disconnect status and confirmation')
     const read = replied(base + '/status', 'GET')
     await button(row, '断开').click()
     const status = await (await read).json()
@@ -21,6 +22,7 @@ export async function staleConfirmation({
     await modal.getByText(/所有页面/).waitFor()
   }
   const send = async (epoch, status) => {
+    step('disconnect response ' + status)
     const pending = replied(base + '/disconnect', 'POST')
     await confirm.click()
     const result = await pending
@@ -37,6 +39,7 @@ export async function staleConfirmation({
   await modal.waitFor({ state: 'detached' })
   assert.deepEqual(writes, ['POST', 'POST'])
   await open(original.connectionEpoch)
+  step('replacement session')
   const stop = await page.request.post(api + '/disconnect', {
     headers, data: { connectionEpoch: original.connectionEpoch },
   })
@@ -54,12 +57,14 @@ export async function staleConfirmation({
   }
   assert.equal((await read()).state, 'online')
   await send(original.connectionEpoch, 409)
+  step('stale disconnect alert')
   await row.getByRole('alert').waitFor()
   const kept = await read()
   assert.equal(kept.connectionEpoch, next.connectionEpoch)
   assert.equal(kept.state, 'online')
   await open(next.connectionEpoch)
   await send(next.connectionEpoch, 200)
+  step('confirmed offline')
   await row.locator('.device-state[data-state=offline]').waitFor()
   const final = await read()
   assert.equal(final.connectionEpoch, null)

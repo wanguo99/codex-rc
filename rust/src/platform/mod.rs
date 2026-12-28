@@ -1,4 +1,8 @@
 //! Host OS operations only. Target OS selection lives in the SSH layer.
+#[cfg(target_os = "linux")]
+mod self_socket;
+#[cfg(target_os = "linux")]
+pub(crate) use self_socket::SelfSocket;
 #[cfg(unix)]
 mod unix;
 #[cfg(unix)]

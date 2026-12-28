@@ -187,6 +187,17 @@ impl OpenFailure {
         }
     }
 
+    fn after_start(self, os: Os) -> Fault {
+        // Linux reopens just the original socket. Once it is open, a
+        // WebSocket failure belongs to the handshake, including its retry
+        // classification. Windows verifies the proxy as part of startup.
+        match (os, self.fault) {
+            (Os::Linux, error @ (HANDSHAKE | HANDSHAKE_IO)) => error,
+            (Os::Windows, _) => WINDOWS_START,
+            _ => START,
+        }
+    }
+
     pub(crate) fn history(self) -> Fault {
         // Once the fixed proxy accepted a stream, a failed history
         // handshake has its own diagnostic. No CLI probe on this path.
@@ -205,12 +216,39 @@ pub enum Credential {
     Key(Arc<keys::PrivateKey>),
 }
 
+fn server_platform(id: &[u8]) -> Option<Os> {
+    let id = std::str::from_utf8(id).ok()?;
+    if id.starts_with("SSH-2.0-OpenSSH_for_Windows_") {
+        Some(Os::Windows)
+    } else if id.starts_with("SSH-2.0-OpenSSH_") && (id.contains("Ubuntu") || id.contains("Debian"))
+    {
+        Some(Os::Linux)
+    } else {
+        None
+    }
+}
+
 struct HostVerifier {
+    platform: Arc<OnceLock<Option<Os>>>,
     pin: Option<String>,
     observed: Arc<OnceLock<String>>,
 }
 impl client::Handler for HostVerifier {
     type Error = russh::Error;
+    async fn kex_done(
+        &mut self,
+        _: Option<&[u8]>,
+        _: &russh::Names,
+        session: &mut client::Session,
+    ) -> Result<(), Self::Error> {
+        // Classify the same key exchange that supplied the public key. Never
+        // retain a raw banner and never use a banner to grant host trust.
+        if self.pin.is_none() {
+            self.platform
+                .get_or_init(|| server_platform(session.remote_sshid()));
+        }
+        Ok(())
+    }
     async fn check_server_key(
         &mut self,
         presented: &PublicKeyOrCertificate,
@@ -238,13 +276,15 @@ type Handle = client::Handle<HostVerifier>;
 type Wire = ChannelStream<client::Msg>;
 pub type Ws = WebSocketStream<Wire>;
 
-async fn connect(addr: SocketAddr, pin: Option<String>) -> Api<(Handle, String)> {
+async fn connect(addr: SocketAddr, pin: Option<String>) -> Api<(Handle, String, Option<Os>)> {
     let mut config = client::Config::default();
     config.preferred.key = Cow::Owned(vec![Algorithm::Ed25519]);
     config.keepalive_interval = Some(Duration::from_secs(15));
     config.keepalive_max = 3;
     let observed = Arc::new(OnceLock::new());
+    let platform = Arc::new(OnceLock::new());
     let verifier = HostVerifier {
+        platform: platform.clone(),
         pin: pin.clone(),
         observed: observed.clone(),
     };
@@ -264,21 +304,41 @@ async fn connect(addr: SocketAddr, pin: Option<String>) -> Api<(Handle, String)>
     if pin.is_some_and(|p| p != key) {
         return Err(HOST);
     }
-    Ok((session, key))
+    Ok((session, key, platform.get().copied().flatten()))
 }
 
 /// KEX only. This handle is destroyed before any credential can be submitted.
-pub async fn discover(addr: SocketAddrV4) -> Api<String> {
-    let (_handle, key) = connect(addr.into(), None).await?;
-    Ok(key)
+pub async fn discover(addr: SocketAddrV4) -> Api<(String, Option<Os>)> {
+    let (_handle, key, platform) = connect(addr.into(), None).await?;
+    Ok((key, platform))
 }
 
 pub struct Ssh {
     handle: Handle,
+    #[cfg(target_os = "linux")]
+    control: Option<crate::platform::SelfSocket>,
 }
 impl Ssh {
-    pub async fn authenticate(binding: &Binding, secret: &Credential) -> Api<Self> {
-        let (mut handle, _) = connect(binding.addr, Some(binding.pin.key.clone())).await?;
+    pub async fn authenticate(
+        binding: &Binding,
+        secret: &Credential,
+        cfg: &crate::config::Config,
+        owner: &str,
+    ) -> Api<Self> {
+        #[cfg(target_os = "linux")]
+        let control = if cfg
+            .own
+            .as_ref()
+            .is_some_and(|grant| grant.endpoint == binding.addr)
+            && binding.check(cfg, owner)?
+        {
+            Some(cfg.sources.control.clone().ok_or(DENIED)?)
+        } else {
+            None
+        };
+        #[cfg(not(target_os = "linux"))]
+        let _ = (cfg, owner);
+        let (mut handle, _, _) = connect(binding.addr, Some(binding.pin.key.clone())).await?;
         let name = binding.login.clone();
         let outcome = match secret {
             Credential::Password(password) => {
@@ -306,7 +366,11 @@ impl Ssh {
         {
             return Err(CREDENTIAL);
         }
-        Ok(Self { handle })
+        Ok(Self {
+            handle,
+            #[cfg(target_os = "linux")]
+            control,
+        })
     }
 
     async fn fixed(&self, command: Fixed, os: Os) -> Api<Vec<u8>> {
@@ -464,9 +528,19 @@ impl Ssh {
     ) -> Result<Wire, OpenFailure> {
         let os = binding.pin.os;
         if os == Os::Linux {
+            #[cfg(target_os = "linux")]
+            let path = if let Some(control) = &self.control {
+                control
+                    .resolve(&binding.socket)
+                    .map_err(|_| OpenFailure::deny(CHANGED))?
+            } else {
+                binding.socket.clone()
+            };
+            #[cfg(not(target_os = "linux"))]
+            let path = binding.socket.clone();
             return self
                 .handle
-                .channel_open_direct_streamlocal(binding.socket.clone())
+                .channel_open_direct_streamlocal(path)
                 .await
                 .map(|channel| channel.into_stream())
                 .map_err(OpenFailure::linux);
@@ -543,12 +617,14 @@ impl Ssh {
     }
 
     pub async fn reopen(&self, binding: &Binding) -> Api<Ws> {
-        let (deadline, fault) = match binding.pin.os {
-            Os::Linux => (Duration::from_secs(3), START),
-            Os::Windows => (WAIT, WINDOWS_START),
-            Os::Macos => (WAIT, START),
+        let os = binding.pin.os;
+        let deadline = match os {
+            Os::Linux => Duration::from_secs(3),
+            Os::Windows | Os::Macos => WAIT,
         };
-        self.websocket(binding, deadline).await.map_err(|_| fault)
+        self.websocket(binding, deadline)
+            .await
+            .map_err(|failure| failure.after_start(os))
     }
 
     pub async fn sftp(&self) -> Api<RawSftpSession> {
@@ -677,6 +753,22 @@ mod tests {
         }
     }
     #[test]
+    fn reopening_distinguishes_linux_socket_from_websocket_and_windows_proxy() {
+        for failure in [CHANNEL, SOCKET_IO] {
+            assert_eq!(OpenFailure::deny(failure).after_start(Os::Linux), START);
+        }
+        for io in [true, false] {
+            let linux = OpenFailure::handshake(Os::Linux, io).after_start(Os::Linux);
+            assert_eq!(retryable(linux), io);
+            assert_eq!(enrollment_error(linux).2, HANDSHAKE.2);
+            assert_eq!(
+                OpenFailure::handshake(Os::Windows, io).after_start(Os::Windows),
+                WINDOWS_START
+            );
+        }
+    }
+
+    #[test]
     fn only_fixed_commands() {
         assert!(Fixed::Proxy.text(Os::Linux).is_err());
         assert_eq!(
@@ -694,5 +786,74 @@ mod tests {
             assert!(start.contains("app-server daemon start"));
             assert!(!start.contains("restart"));
         }
+    }
+}
+
+#[cfg(test)]
+mod discovery_tests {
+    use super::*;
+    use russh::{
+        keys::ssh_key::private::{Ed25519Keypair, KeypairData},
+        server,
+    };
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    struct Server(Arc<AtomicBool>);
+    impl server::Handler for Server {
+        type Error = russh::Error;
+        async fn auth_none(&mut self, _: &str) -> Result<server::Auth, Self::Error> {
+            self.0.store(true, Ordering::SeqCst);
+            Ok(server::Auth::reject())
+        }
+        async fn auth_password(&mut self, _: &str, _: &str) -> Result<server::Auth, Self::Error> {
+            self.0.store(true, Ordering::SeqCst);
+            Ok(server::Auth::reject())
+        }
+    }
+
+    #[tokio::test]
+    async fn one_key_exchange_returns_the_pin_and_only_a_platform_hint() -> anyhow::Result<()> {
+        for (version, expected) in [
+            ("SSH-2.0-OpenSSH_for_Windows_9.5", Some(Os::Windows)),
+            ("SSH-2.0-OpenSSH_9.6p1 Ubuntu", Some(Os::Linux)),
+            ("SSH-2.0-OpenSSH_9.2p1 Debian", Some(Os::Linux)),
+            ("SSH-2.0-Other Ubuntu", None),
+            ("SSH-2.0-OpenSSH_9.2p1", None),
+        ] {
+            let mut config = server::Config::default();
+            config.server_id = russh::SshId::Standard(version.into());
+            let key = keys::PrivateKey::new(
+                KeypairData::Ed25519(Ed25519Keypair::from_seed(&crate::crypto::random())),
+                "",
+            )?;
+            let expected_key = key.public_key().to_openssh()?;
+            config.keys.push(key);
+            let auth = Arc::new(AtomicBool::new(false));
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
+            let SocketAddr::V4(addr) = listener.local_addr()? else {
+                unreachable!()
+            };
+            let accept = async {
+                let (stream, _) = listener.accept().await?;
+                server::run_stream(Arc::new(config), stream, Server(auth.clone())).await
+            };
+            let (session, result) = timeout(Duration::from_secs(4), async {
+                tokio::join!(accept, discover(addr))
+            })
+            .await?;
+            let session = session?;
+            let _ = session
+                .handle()
+                .disconnect(
+                    russh::Disconnect::ByApplication,
+                    String::new(),
+                    String::new(),
+                )
+                .await;
+            let _ = timeout(Duration::from_secs(2), session).await?;
+            assert_eq!(result, Ok((expected_key, expected)));
+            assert!(!auth.load(Ordering::SeqCst));
+        }
+        Ok(())
     }
 }

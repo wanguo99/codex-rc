@@ -504,7 +504,7 @@ async fn establish(
     let proof_window = Arc::new(initial::InitialAccount::default());
     let account_window = proof_window.clone();
     let (ssh, rpc) = timeout(Duration::from_secs(20), async {
-        let ssh = Ssh::authenticate(&t.binding, &proof.credential).await?;
+        let ssh = Ssh::authenticate(&t.binding, &proof.credential, &app.cfg, &user.id).await?;
         if t.binding.local_identity(&app.cfg)? {
             ssh.verify_local_identity(&t.binding).await?;
         }
@@ -749,13 +749,16 @@ async fn publish(app: &App, user: &User, attempt: attempts::Pending) -> Api<Arc<
     }
     let verified = vault::save(app, &mut tx, &t, &proof).await?;
     attempts::verified(&mut tx, &t, &proof.op, mode).await?;
+    if mode == Mode::Enroll {
+        vault::audit(&mut tx, user, &t.id, "target.self_enroll").await?;
+    }
     if verified.is_some() || t.recovery.revision > 0 {
         // A new credential version invalidates an extended grant. Continuing
         // the same recovery round keeps the sole daemon-start claim.
         let digest = verified
             .as_ref()
             .map(|_| l.account.recovery_digest(&t.binding.id));
-        let retain = proof.storage == vault::Storage::Saved
+        let retain = matches!(proof.storage, vault::Storage::Saved)
             && t.recovery.policy == "enabled"
             && t.recovery.password == t.password
             && digest == t.recovery.digest;
@@ -939,6 +942,10 @@ fn monitor(app: App, live: Arc<Live>, device: String, previous: usize, stopped: 
                 app.stop.cancelled().await;
                 return;
             }
+            // An account change must retire this epoch even while discovery
+            // awaits a native reply. Manual disconnect removes the entry
+            // itself, and ordinary transport loss leaves this token intact.
+            _ = live.closed.cancelled() => {}
             _ = lost_owner => {
                 failure = STALE;
                 retryable = false;
@@ -1342,11 +1349,11 @@ async fn begin(
         )
     })?;
     let operation = form.operation_id().to_string();
-    if attempts::seen(&app, &t, &operation).await? {
+    // Only a retry of the currently displayed operation can reuse its
+    // snapshot before credential validation. A prior operation still has to
+    // present a valid revision, then the serialized check prevents replay.
+    if t.operation.as_deref() == Some(operation.as_str()) {
         return Ok((StatusCode::ACCEPTED, Json(app.hub.show(&t)?)));
-    }
-    if matches!(form, Input::Dedicated { .. } | Input::Candidate { .. }) {
-        return Err(crate::stubs::UNAVAILABLE);
     }
     let proof = form.resolve(&app, &user, &t).await?;
     // Serialize admission separately from the SSH verification. While a
@@ -1491,7 +1498,7 @@ async fn policy(
 
 #[derive(Deserialize)]
 struct Forget {
-    revision: String,
+    revision: uuid::Uuid,
 }
 async fn forget(
     State(app): State<App>,
@@ -1499,20 +1506,35 @@ async fn forget(
     Path(target): Path<String>,
     Query(form): Query<Forget>,
 ) -> Api {
-    let _lease = app.hub.lease(&target)?;
+    // Deletion can win while an SSH verification waits on the remote host.
+    // Its publication must still match this password revision. A healthy
+    // transport keeps its epoch and the owner's recovery preference.
+    let revision = form.revision.to_string();
     let mut tx = app.store.db.begin_with("BEGIN IMMEDIATE").await?;
     let t = targets::lookup(&mut tx, &user, &target).await?;
-    if t.password.as_deref() != Some(&form.revision) {
-        return Err(STALE);
+    let removed = sqlx::query(
+        "DELETE FROM target_passwords WHERE target_id=? AND binding_id=?
+         AND user_id=? AND workspace_id=? AND revision=?",
+    )
+    .bind(&target)
+    .bind(&t.binding.id)
+    .bind(&user.id)
+    .bind(&user.workspace)
+    .bind(&revision)
+    .execute(&mut *tx)
+    .await?;
+    if removed.rows_affected() != 1 {
+        return Err(Fault(
+            StatusCode::CONFLICT,
+            "HTTP_409",
+            "已保存密码已变化，请刷新。",
+        ));
     }
-    sqlx::query("DELETE FROM target_passwords WHERE target_id=? AND user_id=? AND revision=?")
-        .bind(&target)
-        .bind(&user.id)
-        .bind(form.revision)
-        .execute(&mut *tx)
-        .await?;
-    sqlx::query("UPDATE target_recovery SET policy='disabled',revision=revision+1,generation=NULL,next_at=NULL WHERE target_id=? AND user_id=?")
-        .bind(&target).bind(&user.id).execute(&mut *tx).await?;
+    sqlx::query(
+        "UPDATE target_recovery SET password_revision=NULL,operation_id=NULL,generation=NULL,
+         step=0,next_at=NULL WHERE target_id=? AND user_id=? AND workspace_id=? AND password_revision=?")
+        .bind(&target).bind(&user.id).bind(&user.workspace).bind(&revision).execute(&mut *tx).await?;
+    vault::audit(&mut tx, &user, &target, "password.forget").await?;
     tx.commit().await?;
     Ok(Json(json!({"accepted":true})))
 }

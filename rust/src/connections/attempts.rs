@@ -70,6 +70,22 @@ async fn record(
     Ok(())
 }
 
+// The status endpoint reports the latest attempt, including a failed explicit
+// reconnect. Only a later *verified* connection clears the owner's last stop.
+// Use insertion order so late completions and clock changes cannot undo it.
+async fn permits_automatic_connection(db: &mut SqliteConnection, target: &str) -> Api<bool> {
+    Ok(sqlx::query_scalar::<_, bool>(
+        "SELECT verified_at IS NOT NULL AND error_code IS NOT 'manual_disconnect'
+         FROM connection_attempts WHERE target_id=?
+         AND (verified_at IS NOT NULL OR error_code='manual_disconnect')
+         ORDER BY rowid DESC LIMIT 1",
+    )
+    .bind(target)
+    .fetch_optional(db)
+    .await?
+    .unwrap_or(false))
+}
+
 pub(super) async fn admit(
     app: &App,
     user: &User,
@@ -95,6 +111,11 @@ pub(super) async fn admit(
         target.check_enrollment(&mut tx, user).await?;
     } else {
         if targets::lookup(&mut tx, user, &target.id).await? != target {
+            return Err(STALE);
+        }
+        if matches!(mode, Mode::Login | Mode::Retry)
+            && !permits_automatic_connection(&mut tx, &target.id).await?
+        {
             return Err(STALE);
         }
         record(&mut tx, &target.id, &proof.op, mode == Mode::Retry, now()).await?;
@@ -237,11 +258,49 @@ pub(super) async fn failed(
 mod tests {
     use super::*;
     use sqlx::Connection;
-    #[tokio::test]
-    async fn isolated_windows_count_pending_and_release_at_exact_boundary() {
+
+    async fn attempts_db() -> SqliteConnection {
         let mut db = SqliteConnection::connect("sqlite::memory:").await.unwrap();
         sqlx::query("CREATE TABLE connection_attempts(target_id TEXT,operation_id TEXT,created_at REAL,verified_at REAL,error_code TEXT,PRIMARY KEY(target_id,operation_id))")
             .execute(&mut db).await.unwrap();
+        db
+    }
+
+    #[tokio::test]
+    async fn only_a_newer_verified_attempt_can_clear_a_manual_stop() -> Api<()> {
+        let mut db = attempts_db().await;
+        assert!(!permits_automatic_connection(&mut db, "a").await?);
+        sqlx::query(
+            "INSERT INTO connection_attempts VALUES
+             ('a','prior',9,10,NULL),('a','slow',11,NULL,NULL),
+             ('a','stop',12,NULL,'manual_disconnect'),('b','other',13,14,NULL)",
+        )
+        .execute(&mut db)
+        .await?;
+        sqlx::query("UPDATE connection_attempts SET verified_at=15 WHERE operation_id='slow'")
+            .execute(&mut db)
+            .await?;
+        assert!(!permits_automatic_connection(&mut db, "a").await?);
+        assert!(permits_automatic_connection(&mut db, "b").await?);
+        // Past the replay window the outstanding intent must survive pruning.
+        record(&mut db, "a", "wrong", false, 90_000.).await?;
+        sqlx::query("UPDATE connection_attempts SET error_code='ssh_authentication' WHERE operation_id='wrong'")
+            .execute(&mut db).await?;
+        assert!(!permits_automatic_connection(&mut db, "a").await?);
+        record(&mut db, "a", "explicit", false, 90_001.).await?;
+        assert!(!permits_automatic_connection(&mut db, "a").await?);
+        sqlx::query(
+            "UPDATE connection_attempts SET verified_at=90002 WHERE operation_id='explicit'",
+        )
+        .execute(&mut db)
+        .await?;
+        assert!(permits_automatic_connection(&mut db, "a").await?);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn isolated_windows_count_pending_and_release_at_exact_boundary() {
+        let mut db = attempts_db().await;
         for i in 0..5 {
             record(&mut db, "a", &format!("recovery-{i}"), true, 10.)
                 .await

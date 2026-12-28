@@ -197,31 +197,6 @@ pub fn is_own_user(name: &str) -> Result<bool> {
     Ok(local_uid(name)? == unsafe { libc::geteuid() })
 }
 
-/// Only inspect metadata for the explicitly configured self binding. The
-/// actual connection is always opened by sshd, including on loopback.
-pub fn verify_self_socket(path: &Path) -> Result<()> {
-    use std::os::unix::fs::FileTypeExt;
-    // SAFETY: geteuid has no arguments and retains no pointers.
-    let uid = unsafe { libc::geteuid() };
-    match path.symlink_metadata() {
-        Ok(m) => ensure!(
-            m.uid() == uid && (m.is_symlink() || m.file_type().is_socket()),
-            "Invalid self SSH control socket"
-        ),
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(()),
-        Err(err) => return Err(err.into()),
-    }
-    match path.metadata() {
-        Ok(m) => ensure!(
-            m.uid() == uid && m.file_type().is_socket(),
-            "Invalid self SSH socket owner"
-        ),
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
-        Err(err) => return Err(err.into()),
-    }
-    Ok(())
-}
-
 /// Restore terminal echo even if the operator cancels a prompt.
 pub struct HiddenInput(libc::termios);
 

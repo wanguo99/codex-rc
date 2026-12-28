@@ -67,7 +67,7 @@ def _serve():
             remember_days=policy["remember_days"],
             public_registration=policy["public_registration"],
             message_limits=MessageLimits(**message_limits),
-            ssh_direct_only=True,
+            ssh_direct_only=policy.get("ssh_direct_only", True),
             ssh_hosts=hosts,
             ssh_user_known_hosts=state / "home" / ".ssh" / "known_hosts",
         )
@@ -94,6 +94,7 @@ def start_python(
     remember_days: int = 30,
     external_origin: bool = False,
     public_registration: bool = False,
+    ssh_direct_only: bool = True,
 ) -> Iterator[tuple[str, Path, Path]]:
     """Start a new fixture or restart it, loading only the supplied synthetic SSH pins."""
     if not 1024 <= port <= 65535:
@@ -139,6 +140,7 @@ def start_python(
                             remember_days=remember_days,
                             external_origin=external_origin,
                             public_registration=public_registration,
+                            ssh_direct_only=ssh_direct_only,
                         ),
                     ]
                 ).encode()

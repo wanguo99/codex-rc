@@ -5,12 +5,14 @@ import { json } from 'node:stream/consumers'
 
 let stage = 'input'
 async function probe() {
-  const { url, password, ssh, fingerprint, staleDisconnect } = await json(process.stdin)
+  const { url, password, ssh, fingerprint, staleDisconnect, connectDetails, approval } = await json(process.stdin)
   assert.match(url, /^https:\/\/127\.0\.0\.1:[1-9]\d{0,4}$/)
   const { origin, port, host } = new URL(url)
   assert.ok(origin === url && Number(port) >= 1024 && port !== '7002')
-  assert.equal(ssh.address, '127.0.0.1')
-  assert.ok(ssh.port >= 1024 && ssh.port !== 7002)
+  if (!approval) {
+    assert.equal(ssh.address, '127.0.0.1')
+    assert.ok(ssh.port >= 1024 && ssh.port !== 7002)
+  }
   const { chromium } = createRequire(new URL('../frontend/package.json', import.meta.url))('playwright')
   const browser = await chromium.launch({
     args: ['--no-proxy-server', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1'],
@@ -28,7 +30,8 @@ async function probe() {
         if (method === 'GET') return route.continue()
         if (
           (method === 'POST' && ['/api/v2/auth/login', '/api/v2/enroll-ssh'].includes(dest.pathname)) ||
-          (staleDisconnect && method === 'POST' && target && dest.pathname === '/api/v2/targets/' + target + '/disconnect') ||
+          (connectDetails && method === 'POST' && target && dest.pathname === '/api/v2/targets/' + target + '/connect') ||
+          ((staleDisconnect || connectDetails) && method === 'POST' && target && dest.pathname === '/api/v2/targets/' + target + '/disconnect') ||
           (target && ['DELETE', 'PATCH'].includes(method) && dest.pathname === '/api/v2/targets/' + target)
         ) {
           writes.push(method)
@@ -60,6 +63,32 @@ async function probe() {
     await page.locator('button[type=submit]').click()
     const panel = dialog('连接管理')
     const form = dialog('新增 SSH 连接')
+    if (approval) {
+      stage = 'read approved bindings'
+      const read = replied('/approved-bindings', 'GET')
+      const policy = replied('/enrollment-policy', 'GET')
+      await button(page, '连接管理').click()
+      const { items } = await (await read).json()
+      assert.equal((await (await policy).json()).directOnly, approval.direct)
+      assert.equal(items.length, 1)
+      assert.equal(items[0].id, approval.id)
+      assert.equal(items[0].hostFingerprint, fingerprint)
+      assert.equal(items[0].targetId, null)
+      await panel.locator('.enrollment-toggle:enabled').waitFor()
+      stage = 'approval visibility'
+      const add = button(panel, '添加已核准连接')
+      if (approval.direct) {
+        assert.equal(await add.count(), 0)
+        assert.equal(await panel.getByText(fingerprint, { exact: true }).count(), 0)
+      } else {
+        await panel.getByText(fingerprint, { exact: true }).waitFor()
+        await add.waitFor()
+      }
+      assert.deepEqual(writes, ['POST'])
+      assert.equal(blocked, false)
+      assert.deepEqual(errors, [])
+      return
+    }
     await button(page, '连接管理').click()
     stage = 'enrollment form'
     await button(panel, '添加 Codex 设备').click()
@@ -90,10 +119,18 @@ async function probe() {
     const row = panel.locator('[data-environment-id="' + target + '"]')
     stage = 'refresh and view'
     await row.locator('.device-state[data-state=online]').waitFor()
+    if (connectDetails) {
+      stage = 'detail connection'
+      const { detailConnection } = await import('./rust_connect_browser.mjs')
+      await detailConnection({ row, target, writes, button, dialog, replied, step: (value) => { stage = value } })
+      assert.equal(blocked, false)
+      assert.deepEqual(errors, [])
+      return
+    }
     if (staleDisconnect) {
       stage = 'stale disconnect confirmation'
       const { staleConfirmation } = await import('./rust_disconnect_browser.mjs')
-      await staleConfirmation({ page, url, row, ssh, accepted, original, writes, button, dialog, replied })
+      await staleConfirmation({ page, url, row, ssh, accepted, original, writes, button, dialog, replied, step: (value) => { stage = value } })
       assert.equal(blocked, false)
       assert.deepEqual(errors, [])
       return
