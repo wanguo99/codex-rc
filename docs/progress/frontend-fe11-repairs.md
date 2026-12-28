@@ -203,3 +203,21 @@ PLAYWRIGHT_BROWSER=chromium .venv/bin/python -B scripts/frontend_acceptance/run_
 R36 复核后的完整依赖树达到 200,050 字节，去掉跨模块订阅集合后仍达 200,027。构建中复用现有语法树变换的 `length`、`charCodeAt` 两个高频属性名，在 [依赖测试](../../frontend/tests/build-dependencies.mjs)对照 Terser 压缩前后接收对象、getter 次数、可选链和中文及补充平面字符的 UTF-16 单元。未改预算、请求上限或旧题判分。单独检查无间接依赖的计数会少算 3,001 字节，验收必须使用 `quality:budget -- --full`。
 
 [目录、撤权及资源专项审计](frontend-fe11-catalog-audit.md)保存修复前的 88 条独立样本。新验证不覆盖旧版本原始结论。
+
+## FE11.7 第四轮补修
+
+### R37 P0 待处理答案按账号及配置隔离
+
+涉及 W18-407、424、736、742、743、780、783、825 和 W08-032。基线 `6939a5d4`，目标、连接代次、原始会话、请求键和题目保持相同。先输入合成自由文本，再单独更新原生账号偏好作用域或配置修订，随后核回新版问题。Chromium、Firefox、WebKit 的内嵌和浮窗均仍能看到「找回之前的答案」。原账号只变问题版本时确实应允许手工找回，两种呈现均能找回。测试没有提交答案。Python 常规换号会更新代次，这项测试隔离了代次尚未更新时的窗口，未证明线上存在跨账号写入。
+
+[工作台清理](../../frontend/src/workspace/runtime/workspaceInvalidation.ts)在放弃旧目标输入时一起撤销待办授权。清理在途索引及详情、旧回答、响应锁和待办视图，交给下一次完整目录核验恢复权限。[工作台装配](../../frontend/src/workspace/SessionWorkspace.vue)保留同轮按目标重读，去掉重复的索引取消。未改动同账号短暂断线的保留规则或原生操作日志。
+
+- [模块回归](../../frontend/tests/interaction-state.mjs)和[工作台清理](../../frontend/tests/workspace-cleanup.mjs)在旧实现 42/46，新实现 46/46。核对晚返、同号抢答、未知回执、同账号重连和另一目标的答案。原清理测试增加撤销索引事件断言。
+- [浏览器复现](../../scripts/frontend_acceptance/fe11_answer_scope.mjs)旧构建每核 2/6，修复后每核 6/6。连同交互队列、问题编辑、生命周期、响应投递、目录时钟和目录竞态，每核 68/68。16 个前端工程入口及完整构建预算通过。HTML 摘要 `ed3fa37ad88b477fdaa1a3853ac287c45e69f4c8737f0ff66ec8fa8cb20a278d`，工作台全依赖 199,924 字节。
+
+```bash
+(cd frontend && node --test tests/{interaction-state,workspace-cleanup}.mjs)
+for engine in chromium firefox webkit; do
+  PLAYWRIGHT_BROWSER="$engine" node --test --test-concurrency=2 scripts/frontend_acceptance/fe11_{answer_scope,directory_clock,catalog_race}.mjs frontend/tests/workspace/{interaction-queue,question-editor,pending-lifecycle,interaction-delivery}.mjs
+done
+```

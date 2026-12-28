@@ -762,7 +762,6 @@ function observeInputAccount(scope: EnvironmentScope, account: string | null) {
   if (environment.observeAccount(scope, account)) {
     // The authorized page may have arrived before the new account binding.
     // Read it again before using any of its input times for that account.
-    cancelIndexReads(scope.target)
     recheckAccount(scope)
   }
   drafts.observeAccount(scope, account)

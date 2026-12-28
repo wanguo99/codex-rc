@@ -281,6 +281,7 @@ test('account change removes terminal previews and rejected uploads on that targ
     ['attachments'],
     ['cancel-upload'],
     ['retry'],
+    ['deny-index', 'a'],
   ])
 })
 test('denial during a live refresh cancels first and dismisses only the affected locator', (t) => {

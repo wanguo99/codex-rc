@@ -20,6 +20,13 @@ const { ApiV2Adapter } = await vite.ssrLoadModule('/src/adapters/v2/workspace.ts
 const { bindSessionDevice } = await vite.ssrLoadModule('/src/adapters/http/client.ts')
 const { readInteractionRequests } = await vite.ssrLoadModule('/src/adapters/v2/interactions.ts')
 
+const { useWorkspaceInvalidation } = await vite.ssrLoadModule(
+  '/src/workspace/runtime/workspaceInvalidation.ts',
+)
+const { useEnvironmentRuntime } = await vite.ssrLoadModule(
+  '/src/application/runtime/useEnvironmentRuntime.ts',
+)
+
 const east = { target: 'east', epoch: 'a', threadId: 'same' }
 const west = { target: 'west', epoch: 'b', threadId: 'same' }
 const index = (scope, keys = ['one', 'two']) => ({
@@ -810,4 +817,219 @@ test('W18-712 a forbidden session retires earlier index reads without losing oth
   await fresh
   assert.equal(store.interactionStatus(east), 'ready')
   assert.equal((await read(sibling)).drafts.get('one').values.q, '保留同目标另一会话')
+})
+
+// Same native question keys can recur across a binding change; the verified
+// answer version is scoped to the account. Wire the actual owner callbacks.
+function setupBinding(t, overrides = {}) {
+  const noop = () => {}
+  let version = 'a'
+  const fixture = setup(t, {
+    readInteractions: async (scope) => {
+      const reply = snapshot()
+      for (const item of reply.pending)
+        item.contextVersion = (scope.target === east.target ? version : 'a').repeat(64)
+      return reply
+    },
+    ...overrides,
+  })
+  const { store, pending } = fixture
+  const owners = {
+    projection: { forgetTargetState: noop },
+    reader: { selected: ref(null) },
+    drafts: { forgetTarget: noop },
+    revokePositions: noop,
+    forgetTerminalTarget: noop,
+    forgetUsage: noop,
+    retainOutgoing: noop,
+    pending,
+    denyPendingTarget: store.denyPendingTarget,
+  }
+  const retirement = useWorkspaceInvalidation(() => owners)
+  const summaries = [east, west].map(({ target }) => ({
+    target,
+    label: target,
+    connection: 'online',
+    manageable: true,
+    configRevision: 1,
+  }))
+  const environment = useEnvironmentRuntime(
+    {
+      adapter: { listEnvironments: async () => summaries },
+      revalidateRecovery: async () => true,
+    },
+    retirement.discardInputs,
+  )
+  environment.environments.value = structuredClone(summaries)
+  environment.observeAccount(east, 'first')
+  environment.observeAccount(west, 'first')
+  return {
+    ...fixture,
+    environment,
+    publish: async (scope = east) =>
+      store.publishIndex(await store.readIndex(scope, new AbortController().signal)),
+    editQuestion() {
+      version = 'b'
+    },
+    async replace(kind) {
+      version = 'b'
+      if (kind === 'account') assert.equal(environment.observeAccount(east, 'second'), true)
+      else {
+        summaries[0].configRevision++
+        await environment.refresh(new AbortController().signal, () => true)
+        assert.equal(environment.targetRevision(east), 2)
+      }
+    },
+  }
+}
+
+for (const kind of ['account', 'configuration']) {
+  test(
+    'W18-736/743/825 same epoch ' + kind + ' replacement retires the previous answer and stale index',
+    async (t) => {
+      const { store, read, replace, publish } = setupBinding(t)
+      const original = (await read(east)).drafts.get('one')
+      original.values.q = 'first answer'
+      const peer = (await read(west)).drafts.get('one')
+      peer.values.q = 'independent'
+      const stale = await store.readIndex(east, new AbortController().signal)
+      await replace(kind)
+      store.publishIndex(stale)
+      assert.notEqual(store.interactionStatus(east), 'ready')
+      assert.deepEqual(
+        store.visiblePending.value.map((row) => row.target),
+        ['west'],
+      )
+      await assert.rejects(read(east), /已变化/)
+      await publish()
+      const next = (await read(east)).drafts.get('one')
+      assert.notEqual(next, original)
+      assert.equal(next.values.q, undefined)
+      assert.equal(next.reusable?.q, undefined)
+      assert.equal((await read(west)).drafts.get('one').values.q, 'independent')
+    },
+  )
+}
+
+test('W18-732/736/742/830 unchanged account survives a short WSS outage and manual reuse after a revision', async (t) => {
+  const { store, read, environment, editQuestion, publish } = setupBinding(t)
+  const original = (await read(east)).drafts.get('one')
+  original.values.q = 'keep'
+  store.disconnectPending(true)
+  assert.equal(store.interactionStatus(east), 'waiting')
+  assert.equal(environment.observeAccount(east, 'first'), false)
+  await publish()
+  assert.equal((await read(east)).drafts.get('one').values.q, 'keep')
+  editQuestion()
+  const changed = (await read(east)).drafts.get('one')
+  assert.equal(changed.values.q, undefined)
+  assert.equal(changed.reusable.q, 'keep')
+})
+
+test('W18-777/780/783 old shared detail reads cannot restore a draft after an account change', async (t) => {
+  const held = Promise.withResolvers()
+  let inflight
+  let inspected = 0
+  const { store, read, replace, publish } = setupBinding(t, {
+    readInteractions: async (_scope, signal) => {
+      if (inflight) return snapshot()
+      inflight = signal
+      return held.promise
+    },
+    commands: {
+      inspectInteractions: async () => {
+        inspected++
+        return false
+      },
+    },
+  })
+  const first = read(east),
+    second = read(east)
+  const results = Promise.allSettled([first, second])
+  await replace('account')
+  held.resolve(snapshot())
+  assert.equal(inflight.aborted, true)
+  assert.ok((await results).every((r) => r.status === 'rejected'))
+  assert.equal(inspected, 0)
+  await publish()
+  assert.equal((await read(east)).complete, true)
+  assert.equal(inspected, 1)
+  assert.equal(store.interactionStatus(east), 'ready')
+})
+
+test('W18-753/755/771/829 response ownership cannot pass to a replacement binding or a parallel answer', async (t) => {
+  let current
+  let writes = 0
+  const held = Promise.withResolvers()
+  const nextHeld = Promise.withResolvers()
+  const firstId = 'a'.repeat(32)
+  const { store, read, replace, publish } = setupBinding(t, {
+    commands: {
+      inspectInteractions: async () => false,
+      respond: async (_scope, _request, _answer, valid) => {
+        assert.equal(valid(), true)
+        if (++writes === 1) {
+          current = valid
+          return held.promise
+        }
+        return nextHeld.promise
+      },
+    },
+  })
+  const submit = (request) =>
+    store.respondInteraction(east, request, { answers: { q: ['example'] } }, () => true)
+  const previous = (await read(east)).pending[0]
+  const sent = submit(previous)
+  await assert.rejects(submit(previous), /先核对/)
+  assert.equal(writes, 1)
+  await replace('account')
+  assert.equal(current(), false)
+  await publish()
+  const next = (await read(east)).pending[0]
+  assert.notEqual(next.contextVersion, previous.contextVersion)
+  assert.equal(store.responseState(east, 'one'), undefined)
+  assert.equal(writes, 1)
+  const sentNext = submit(next)
+  held.resolve({ id: firstId, state: 'confirmed' })
+  await sent
+  assert.equal(store.responseState(east, 'one'), 'submitting')
+  await assert.rejects(submit(next), /先核对/)
+  assert.equal(writes, 2)
+  nextHeld.resolve({ id: 'b'.repeat(32), state: 'confirmed' })
+  await sentNext
+  assert.equal(store.responseState(east, 'one'), 'confirmed')
+})
+
+test('W18-755/771/829 a short same-account outage retains the unknown lock until its matching receipt', async (t) => {
+  const id = 'c'.repeat(32)
+  let writes = 0
+  const { store, read, publish, environment } = setupBinding(t, {
+    commands: {
+      inspectInteractions: async () => false,
+      respond: async (_scope, _request, _answer, valid, unknown) => {
+        assert.ok(valid())
+        writes++
+        unknown(id)
+        throw new Error('unknown result')
+      },
+    },
+  })
+  const previous = await read(east)
+  const draft = previous.drafts.get('one')
+  draft.values.q = 'keep'
+  const submit = () =>
+    store.respondInteraction(east, previous.pending[0], { answers: { q: ['keep'] } }, () => true)
+  await assert.rejects(submit(), /unknown result/)
+  store.disconnectPending(true)
+  assert.equal(environment.observeAccount(east, 'first'), false)
+  await publish()
+  assert.equal((await read(east)).drafts.get('one').values.q, 'keep')
+  assert.equal(store.responseState(east, 'one'), 'unknown')
+  store.resolveInteraction({ id, state: 'confirmed' }, west)
+  assert.equal(store.responseState(east, 'one'), 'unknown')
+  await assert.rejects(submit(), /先核对/)
+  store.resolveInteraction({ id, state: 'rejected' }, east)
+  assert.equal(store.responseState(east, 'one'), undefined)
+  assert.match(draft.receiptNotice, /未执行/)
+  assert.equal(writes, 1)
 })

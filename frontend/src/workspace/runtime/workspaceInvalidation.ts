@@ -94,13 +94,15 @@ export function useWorkspaceInvalidation(resolve: () => Owners) {
       owners.cancelProjectUpload()
       owners.clearRetry()
     }
+    // A new binding can reuse the epoch, thread and question keys. Require
+    // a fresh full index before showing requests or accepting answers again.
+    owners.denyPendingTarget(target)
   }
   function clearDeniedTarget(target: string, manageable: Set<string>) {
     const owners = resolve()
     manageable.delete(target)
     owners.environment.forget(target)
     owners.drafts.prune({}, manageable)
-    owners.denyPendingTarget(target)
     owners.projection.replaceCatalog(target, { kind: 'unavailable', target })
     const selected = owners.reader.selected.value
     if (selected?.target === target) owners.reader.revoke(selected)
