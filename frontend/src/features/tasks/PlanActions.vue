@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, useTemplateRef } from 'vue'
-import { usePlanRequest } from '../../application/commands/usePlanRequest'
+import { usePlanRequest, type usePlanReceipt } from '../../application/commands/usePlanRequest'
 import type { TaskContext } from './context'
 import type { PlanProposal, SessionDetails, ThreadSummary } from '../../domain/session'
 import { useTaskView } from './useTaskView'
@@ -8,6 +8,7 @@ import { useTaskView } from './useTaskView'
 const props = defineProps<
   Pick<TaskContext, 'scope' | 'environment' | 'requestPlan' | 'mode'> & {
     thread: ThreadSummary
+    receipt?: ReturnType<typeof usePlanReceipt>
     data: SessionDetails
     preview?: PlanProposal
     hasPlan: boolean
@@ -23,8 +24,11 @@ const { component: PlanToolSettings, failed } = useTaskView(
   () => import('../planTools'),
 )
 const settings = useTemplateRef<{ readonly pending: boolean }>('settings')
-const { sending, discussing, locked, request, hint, update } = usePlanRequest(props, releasing, () =>
-  emit('recheck'),
+const { sending, discussing, locked, request, hint, update } = usePlanRequest(
+  props,
+  releasing,
+  () => emit('recheck'),
+  props.receipt,
 )
 function regenerate() {
   if (

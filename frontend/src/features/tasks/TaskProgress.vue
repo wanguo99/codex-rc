@@ -8,6 +8,7 @@ import type { GoalChange, PlanProposal, TaskSection, ThreadSummary } from '../..
 import { definitelyNotSent } from '../../shared/requestFailure'
 import { operationSettled, type CommandRecord } from '../../domain/operation'
 import { useTaskDetails } from '../../application/queries/taskDetails'
+import { usePlanReceipt } from '../../application/commands/usePlanRequest'
 import PlanActions from './PlanActions.vue'
 import WorkspaceModal from '../../shared/ui/WorkspaceModal.vue'
 import TaskPlan from './TaskPlan.vue'
@@ -74,6 +75,7 @@ const { lifetime, valid, readable, read, show, data, child, history, busy, error
     writing,
     checkingDraft,
     reset() {
+      receipt.reset()
       resetEditor()
       savedDraft.value = ''
     },
@@ -92,6 +94,14 @@ const { lifetime, valid, readable, read, show, data, child, history, busy, error
       }
     },
   })
+const receipt = usePlanReceipt(
+  props,
+  () => busy.value,
+  () => (section.value === 'plan' ? data.value : undefined),
+  () => {
+    if (section.value === 'plan') void read()
+  },
+)
 const { body, parentTask, swipe, navigate } = useTaskTrail(props, section, {
   read,
   blocked: (swiping) =>
@@ -108,7 +118,6 @@ const { body, parentTask, swipe, navigate } = useTaskTrail(props, section, {
     launch.value = undefined
     draft.value = proposal
     objective.value = proposal?.text ?? ''
-    data.value = undefined
   },
 })
 const startBlocked = computed(() => {
@@ -356,7 +365,7 @@ async function submit(objective?: string, creationMode?: GoalChange['creationMod
           <PlanActions
             ref="planActions"
             :data="data"
-            @recheck="read()"
+            :receipt="receipt"
             :scope="scope"
             :received-steps="receivedSteps"
             :has-plan="hasPlan"

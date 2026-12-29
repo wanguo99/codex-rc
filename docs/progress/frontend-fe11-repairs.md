@@ -281,3 +281,19 @@ for engine in chromium firefox webkit; do
   PLAYWRIGHT_BROWSER=$engine node --test frontend/tests/tasks/{stages,modes}.test.mjs
 done
 ```
+
+### R46 P1 从任务目标返回后丢失计划请求状态
+
+- F12-021、F18-112/113，W19-055、356 至 358、777、778。普通模式请求更新，已收到消息回执但没有新清单时，打开任务目标再返回，仍在等待的更新和重新生成按钮已解锁，可能再次提交。讨论模式等待回复、发送拒绝提示和 60 秒重读也受影响。问题出在 [PlanActions](../../frontend/src/features/tasks/PlanActions.vue) 随分区销毁，页面失去了请求的初始上报标识、轮次和计时器。
+- [TaskProgress](../../frontend/src/features/tasks/TaskProgress.vue) 在本次窗口生命周期持有[请求状态](../../frontend/src/application/commands/usePlanRequest.ts)。目标分区不核对清单、不发起额外读取。返回后仍从原先的回执开始计时，若已超时则由返回本身触发读取。新轮次、撤接入、授权失效和关闭面板分别处理。发送取消不等于撤回后端已收到的消息，旧回执不会结束重新接入后的新发送。
+- [工作台七例](../../scripts/frontend_acceptance/fe11_plan_return.mjs)在 `95b2ecf3` 每核均通过 2 项，另外 5 项失败。普通等待、目标页到期、拒绝原因、方案等待和 40 秒后返回均复现。测试使用浏览器时钟，检查请求分区、次数、确认回复、草稿及按钮状态。
+- [父组件驱动的六例](../../scripts/frontend_acceptance/fe11_plan_unmount.mjs)另模拟直接改变分区。常规按钮和返回手势已限制发送中切换。第一版仅把回执移到父级，切页取消发送，回来后仍显示正在发送，前五例每核 2/5。将取消也归窗口持有后每核 5/5。第六例人为给目标载荷增加矛盾的计划字段，明确等到返回请求尚在途。此时仍显示错误分区提示，三核各 5/6。现由[读取模块](../../frontend/src/application/queries/taskDetails.ts)在分区变化时统一撤下旧快照。末两种边界属受控组件输入，未在普通使用路径或 Python 真实响应上复现。
+- 最终组件和工作台专项在 Chromium、Firefox、WebKit 每核 46/46，另有目标、重入和工具每核 28/28。HTML SHA-256 `8ced19b7f8ac15937a337010e2cc59a5851f28b363e416885e6e2131b84f880f`。类型、格式、架构、矩阵、身份预算、生产构建和完整体积预算均通过。含控制器的工作台传输体积 199,913 / 200,000 字节，余量有限。
+
+```bash
+for engine in chromium firefox webkit; do
+  export PLAYWRIGHT_BROWSER=$engine
+  node --test --test-concurrency=3 scripts/frontend_acceptance/fe11_plan_{return,refresh,unmount}.mjs frontend/tests/tasks/{modes,stages}.test.mjs
+  node --test --test-concurrency=2 frontend/tests/tasks/{goal-reentry,goals,plan-tools}.test.mjs
+done
+```

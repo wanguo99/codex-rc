@@ -172,8 +172,13 @@ export function useTaskDetails(props: Reader, section: Ref<TaskSection>, options
         options.reset()
         if (!writing.value) busy.value = false
       }
-      // The navigation trail owns the read when switching sections.
-      if (next !== prior || writing.value) return
+      // Both parent and local navigation must retire the previous section
+      // before the trail reads a replacement, including while it is pending.
+      if (next !== prior) {
+        data.value = undefined
+        return
+      }
+      if (writing.value) return
       if (next === 'plan' ? attached || was : attached && !was && !review.value) void read()
     },
   )

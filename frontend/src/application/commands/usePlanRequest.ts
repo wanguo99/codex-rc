@@ -17,19 +17,148 @@ interface RequestContext {
   requestPlan?: (scope: SessionRef, text: string, signal: AbortSignal, kind: PlanRequest) => Promise<string>
 }
 
-export function usePlanRequest(props: RequestContext, releasing: Ref<boolean>, recheck: () => void) {
+// The same task window owns a receipt while the goal section is open.
+// Only the plan section can supply a checklist or start a plan recheck.
+export function usePlanReceipt(
+  props: Pick<RequestContext, 'thread' | 'mode'>,
+  busy: () => boolean,
+  data: () => SessionDetails | undefined,
+  recheck: () => void,
+) {
   const sending = ref(false)
   const proposalSent = ref(false)
   const check = ref<ChecklistAttempt>()
   const result = ref('')
-  const lifetime = new AbortController()
-  onBeforeUnmount(() => lifetime.abort())
   const thread = computed(() => props.mode?.display ?? props.thread)
   const discussing = computed(() => thread.value.collaborationMode === 'plan')
-  const locked = computed(() => props.busy || sending.value || releasing.value || props.mode?.changing)
-  const report = computed(() => checklistReport(check.value, props.data))
+  const report = computed<string>((prior) => {
+    const attempt = check.value
+    if (!attempt) return ''
+    const current = data()
+    return current ? checklistReport(attempt, current) : (prior ?? '')
+  })
   const waiting = computed(() => !!check.value && !check.value.ended && !check.value.expired && !report.value)
   const pendingReport = computed(() => waiting.value && !sending.value)
+  // A clarification can end before the message receipt arrives. Do not
+  // restore a wait which the corresponding turn or revision already released.
+  let generation = 0
+  let initialInput: string | null | undefined
+  let initialReply: string | null | undefined
+  function release() {
+    generation++
+    proposalSent.value = false
+  }
+  let active: AbortController | undefined
+  onBeforeUnmount(() => active?.abort())
+  async function submit(
+    context: RequestContext,
+    send: NonNullable<RequestContext['requestPlan']>,
+    regenerate: boolean,
+  ) {
+    const { scope, data, hasPlan } = context
+    active = new AbortController()
+    const { signal } = active
+    result.value = ''
+    sending.value = true
+    const before = generation
+    initialInput = props.mode?.idleInput
+    initialReply = thread.value.lastAgentVersion
+    const plan = discussing.value
+    const turn = thread.value.activeTurnId
+    // Capture before dispatch. A native event can precede the HTTP receipt.
+    if (!plan)
+      check.value = {
+        before: data.planReportId,
+        turn,
+        previous: data.plan ?? data.lastPlan,
+      }
+    const text = planPrompt(plan, hasPlan, !!turn, regenerate)
+    let error: string
+    try {
+      error = await send(scope, text, signal, plan ? 'proposal' : 'steps')
+    } catch {
+      error = '请核对发送结果。'
+    }
+    if (signal.aborted) return
+    active = undefined
+    result.value = error
+    if (error) check.value = undefined
+    proposalSent.value = plan && !error && before === generation
+    sending.value = false
+  }
+  function reset() {
+    active?.abort()
+    active = undefined
+    release()
+    check.value = undefined
+    result.value = ''
+    sending.value = false
+  }
+  // A peer switching mode can be the reason the send failed. Keep that error visible.
+  // A clarifying reply may also end the turn without publishing a new plan.
+  watch(discussing, () => {
+    check.value = undefined
+    release()
+  })
+  watch(() => thread.value.proposalRevision, release)
+  function ended() {
+    if (!check.value || check.value.ended || report.value) return
+    check.value.ended = true
+    recheck()
+  }
+  // A new turn may start and end while its receipt is in flight. The
+  // selected control then goes directly from idle to idle. Require both
+  // a changed input version and a new reply on the verified idle control.
+  watch(
+    [
+      proposalSent,
+      () => pendingReport.value && !busy(),
+      () => props.mode?.idleInput,
+      () => thread.value.lastAgentVersion,
+    ],
+    ([confirmed, pending, input, reply]) => {
+      if (!initialInput || !input || input === initialInput || !reply || reply === initialReply) return
+      if (confirmed) release()
+      else if (pending && !check.value?.turn) ended()
+    },
+  )
+  // Let a report already in flight settle before deciding it is missing.
+  watch([() => thread.value.activeTurnId, busy, pendingReport], ([turn, busy, pending], [prior]) => {
+    if (!turn && prior) release()
+    const attempt = check.value
+    if (!attempt) return
+    if (turn) {
+      if (attempt.turn && attempt.turn !== turn) check.value = undefined
+      else attempt.turn = turn
+    } else if (attempt.turn && !busy && pending) ended()
+  })
+  watch(pendingReport, (pending, _, cleanup) => {
+    if (!pending) return
+    const timer = window.setTimeout(() => {
+      if (!check.value) return
+      check.value.expired = true
+      // A manual refresh or a plan notification may already own the read.
+      if (!busy()) recheck()
+    }, 60000)
+    cleanup(() => window.clearTimeout(timer))
+  })
+
+  return { sending, proposalSent, check, result, thread, discussing, report, waiting, submit, reset }
+}
+
+export function usePlanRequest(
+  props: RequestContext,
+  releasing: Ref<boolean>,
+  recheck: () => void,
+  receipt = usePlanReceipt(
+    props,
+    () => props.busy,
+    () => props.data,
+    recheck,
+  ),
+) {
+  const { sending, proposalSent, check, result, thread, discussing, report, waiting } = receipt
+  const locked = computed(() => props.busy || sending.value || releasing.value || props.mode?.changing)
   const request = computed(() =>
     !props.writable || props.mode?.verifying || locked.value || proposalSent.value || waiting.value
       ? undefined
@@ -51,94 +180,9 @@ export function usePlanRequest(props: RequestContext, releasing: Ref<boolean>, r
     if (!props.writable || !props.requestPlan) return '请核对会话模式、待办和权限'
     return ''
   })
-  // A clarification can end before the message receipt arrives. Do not
-  // restore a wait which the corresponding turn or revision already released.
-  let generation = 0
-  let initialInput: string | null | undefined
-  let initialReply: string | null | undefined
-  function release() {
-    generation++
-    proposalSent.value = false
-  }
-  async function update(regenerate = false) {
+  function update(regenerate = false) {
     const send = request.value
-    if (!send) return
-    result.value = ''
-    sending.value = true
-    const before = generation
-    initialInput = props.mode?.idleInput
-    initialReply = thread.value.lastAgentVersion
-    const plan = discussing.value
-    const turn = thread.value.activeTurnId
-    // Capture before dispatch. A native event can precede the HTTP receipt.
-    if (!plan)
-      check.value = {
-        before: props.data.planReportId,
-        turn,
-        previous: props.data.plan ?? props.data.lastPlan,
-      }
-    const text = planPrompt(plan, props.hasPlan, !!turn, regenerate)
-    try {
-      result.value = await send(props.scope, text, lifetime.signal, plan ? 'proposal' : 'steps')
-      proposalSent.value = plan && !result.value && before === generation
-    } catch {
-      result.value = '请核对发送结果。'
-    } finally {
-      if (result.value) check.value = undefined
-      sending.value = false
-    }
+    if (send) return receipt.submit(props, send, regenerate)
   }
-  // A peer switching mode can be the reason the send failed. Keep that error visible.
-  // A clarifying reply may also end the turn without publishing a new plan.
-  watch(discussing, () => {
-    check.value = undefined
-    release()
-  })
-  watch(() => thread.value.proposalRevision, release)
-  function ended() {
-    if (!check.value || check.value.ended || report.value) return
-    check.value.ended = true
-    recheck()
-  }
-  // A new turn may start and end while its receipt is in flight. The
-  // selected control then goes directly from idle to idle. Require both
-  // a changed input version and a new reply on the verified idle control.
-  watch(
-    [
-      proposalSent,
-      () => pendingReport.value && !props.busy,
-      () => props.mode?.idleInput,
-      () => thread.value.lastAgentVersion,
-    ],
-    ([confirmed, pending, input, reply]) => {
-      if (!initialInput || !input || input === initialInput || !reply || reply === initialReply) return
-      if (confirmed) release()
-      else if (pending && !check.value?.turn) ended()
-    },
-  )
-  // Let a report already in flight settle before deciding it is missing.
-  watch(
-    [() => thread.value.activeTurnId, () => props.busy, pendingReport],
-    ([turn, busy, pending], [prior]) => {
-      if (!turn && prior) release()
-      const attempt = check.value
-      if (!attempt) return
-      if (turn) {
-        if (attempt.turn && attempt.turn !== turn) check.value = undefined
-        else attempt.turn = turn
-      } else if (attempt.turn && !busy && pending) ended()
-    },
-  )
-  watch(pendingReport, (pending, _, cleanup) => {
-    if (!pending) return
-    const timer = window.setTimeout(() => {
-      if (!check.value) return
-      check.value.expired = true
-      // A manual refresh or a plan notification may already own the read.
-      if (!props.busy) recheck()
-    }, 60000)
-    cleanup(() => window.clearTimeout(timer))
-  })
-
   return { sending, discussing, locked, request, hint, update }
 }
