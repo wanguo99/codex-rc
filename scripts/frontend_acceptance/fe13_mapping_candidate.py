@@ -12,6 +12,23 @@ from fe13_mapping_sources import PRODUCT, contents, parts
 # number. A changed or duplicated fragment must be reviewed again.
 REQUEST = "rust-frontend/src/application/commands/usePlanRequest.ts"
 REPLACEMENTS = {
+    "rust-frontend/src/MessageTimestamp.vue:28-47": (
+        "rust-frontend/src/MessageTimestamp.vue",
+        "const full = computed",
+    ),
+    "rust-frontend/src/MessageTimestamp.vue:5-14": ("rust-frontend/src/MessageTimestamp.vue", "'时间未知'"),
+    "rust-frontend/src/MessageTimestamp.vue:5-17": (
+        "rust-frontend/src/conversationTime.ts",
+        "export function briefTime(",
+    ),
+    "rust-frontend/src/MessageTimestamp.vue:8-14": (
+        "rust-frontend/src/MessageTimestamp.vue",
+        "started.value ? props.startedAtMs",
+    ),
+    "rust-frontend/src/SessionClock.vue:9-27": (
+        "rust-frontend/src/SessionClock.vue",
+        "{{ briefTime(date) }}",
+    ),
     "rust-frontend/src/application/runtime/useNoticeNavigation.ts:41": (
         "rust-frontend/src/application/runtime/useNoticeNavigation.ts",
         "if (!link.signal?.aborted) pane.openNotification(link)",
