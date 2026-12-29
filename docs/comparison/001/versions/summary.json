@@ -1,0 +1,149 @@
+{
+  "batch": "82df2e9cf94b42e9a5402b0995879a91",
+  "failedInitialLogsC": {
+    "binding": "e3f6b942a04fc2f84485527fcd2673e67e237290b01313bc681dc538f70a8d59",
+    "flows": "6659c04f54979af0c21b74d7be63a99b7dceed6103f2653d9efa38f032250f48",
+    "polling": "eb5fe620d67a36107749205cc93f9d8d87c357ec9a346c6c96c753193f0dcc9c"
+  },
+  "features": {
+    "F24-004": {
+      "主路径": 1,
+      "局部": 2,
+      "缺口": 4
+    },
+    "F24-005": {
+      "主路径": 4,
+      "局部": 13,
+      "缺口": 2
+    },
+    "F24-006": {
+      "主路径": 2,
+      "局部": 2
+    },
+    "F24-007": {
+      "主路径": 1,
+      "局部": 3
+    },
+    "F24-008": {
+      "主路径": 1,
+      "局部": 1
+    },
+    "F24-009": {
+      "主路径": 1,
+      "局部": 2,
+      "缺口": 2
+    },
+    "F24-010": {
+      "主路径": 1,
+      "局部": 4,
+      "缺口": 4
+    },
+    "F24-011": {
+      "主路径": 2,
+      "局部": 3
+    },
+    "F24-012": {
+      "主路径": 4,
+      "缺口": 3
+    },
+    "F24-013": {
+      "主路径": 1,
+      "局部": 1
+    },
+    "F24-014": {
+      "主路径": 2
+    },
+    "F24-015": {
+      "主路径": 2
+    },
+    "F24-016": {
+      "主路径": 1,
+      "局部": 2,
+      "缺口": 1
+    },
+    "F24-018": {
+      "主路径": 11,
+      "局部": 5,
+      "缺口": 6
+    },
+    "F24-019": {
+      "主路径": 9,
+      "局部": 1,
+      "缺口": 4
+    },
+    "F24-020": {
+      "主路径": 6
+    },
+    "F24-021": {
+      "主路径": 2,
+      "局部": 4
+    }
+  },
+  "groups": {
+    "C": {
+      "binarySha256": "86f6adb8d5d0d0f9b31f8a9d9da67ba6f63ce47a26f3f6a3e7ffc9140c581d13",
+      "frontendSha256": "a60ffc8017a1ad46748dd5a148aaeb5f1fc199f2a018f75721d8fc52cf693b3a",
+      "profile": "config-rust-backend-origin-frontend",
+      "run": "20261229T181531Z-89a02b78da6a49639a31097d26c44629"
+    },
+    "D": {
+      "binarySha256": "3cd7e1b7dbdfaccf6663cd26d0828d6a1cfdba50cd1045c4635fb30ef53115eb",
+      "frontendSha256": "268bab3a139dab83cb5400c53cd930d67cfbbee9c0f2af35b2f373cdc9f4f693",
+      "profile": "config-rust-backend-rust-frontend",
+      "run": "20261229T182048Z-9a3652dd891d40bf99f530b56678ff5f"
+    }
+  },
+  "interactions": {
+    "主路径": 51,
+    "局部": 43,
+    "缺口": 26
+  },
+  "interactionsSha256": "c505e211116038d9c0ea14734435f210458e5c63ce71393fd0da2fbb3e549bba",
+  "main": "315a1e8b986f4692015035fe19a591ed0c86f46a",
+  "passRows": 88,
+  "perGroupPerService": {
+    "binding": {
+      "browserPosts": 12,
+      "jobs": 4,
+      "passes": 6
+    },
+    "flows": {
+      "browserPosts": 20,
+      "jobs": 11,
+      "passes": 8
+    },
+    "polling": {
+      "browserPosts": 3,
+      "jobs": 2,
+      "passes": 8
+    }
+  },
+  "receiptsSha256": "5d1fbc5e2790a67c3a1c970f3b5cd810b30a1ddb9c0a874df52b863d2eb5e4b5",
+  "scripts": {
+    "rust_update_binding.mjs": {
+      "lines": 409,
+      "sha256": "d70085f8317d19105518604adb7f7f86c3d72e9d9014f54065043a4734c1f188"
+    },
+    "rust_update_flows.mjs": {
+      "lines": 525,
+      "sha256": "4ed4b68263a3951f52697019971fc1b2c54ad7603b0c9990183d639839e48ed3"
+    },
+    "rust_update_polling.mjs": {
+      "lines": 714,
+      "sha256": "d8352da26c931679bee08b07d1e9082f10bdaa7d6e5b7cbaa3bccb2a49c0d252"
+    },
+    "test_rust_update_binding.py": {
+      "lines": 606,
+      "sha256": "6f0af439aaeb773f05dacd6e30f0b2d4608efa0488bdf6a52f180cf43fe4cfca"
+    },
+    "test_rust_update_flows.py": {
+      "lines": 420,
+      "sha256": "9610228a7f49780bf726e79aa85213f1741791a64fcfc61ee6de1661433926f1"
+    },
+    "test_rust_update_polling.py": {
+      "lines": 422,
+      "sha256": "238c397bfa20226ea11b438413decad28519d71dcc0f3be1506f85cb4dc3c5a1"
+    }
+  },
+  "scriptsCommit": "dc3b2d55a05ae1e7d5e245beead5f465daf20618"
+}
