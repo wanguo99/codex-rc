@@ -101,6 +101,30 @@ for (const mobile of [false, true]) {
             assert.equal(controls.liveSelection.scope.target, 'east')
             for (const writes of [ctx.commandWrites, ctx.interactionWrites, ctx.windowWrites])
               assert.equal(writes.length, 0)
+            if (empty) {
+              // W18-297. Returning to the empty editor is a user focus change,
+              // even though collapsing the panel remounts the quick approval.
+              const dock = page.locator('.interaction-dock')
+              const details = dock.getByRole('button', { name: '查看详情', exact: true })
+              if (mobile) await details.tap()
+              else await details.click()
+              const summary = dock.locator('.request-approval-details summary')
+              await summary.waitFor()
+              assert.ok(await focused(summary))
+              const prior = await page.evaluate(() => window.decisionFocus)
+              await editor.focus()
+              await accept.waitFor()
+              await settle(page)
+              assert.equal(await dock.locator('.request-card').count(), 0)
+              assert.ok(await accept.isEnabled())
+              assert.ok(await focused(editor))
+              assert.equal(await page.evaluate(() => window.decisionFocus), prior)
+              await page.keyboard.press('x')
+              assert.equal(await editor.inputValue(), 'x')
+              assert.equal(controls.liveSelection.scope.target, 'east')
+              for (const writes of [ctx.commandWrites, ctx.interactionWrites, ctx.windowWrites])
+                assert.equal(writes.length, 0)
+            }
           },
           mobile ? { viewport: { width: 375, height: 812 }, hasTouch: true } : {},
         ),

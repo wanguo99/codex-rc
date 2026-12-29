@@ -2,10 +2,10 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, useTemplateRef, watch } from 'vue'
 import { focusApproval, focusControl, focusPendingAction, restoreControl } from './interactionFocus'
 import { interactionTone } from './approvals/interactionTone'
-import { isApprovalRequest } from './approvals/approvalPresentation'
+import { isApprovalRequest, offered } from './approvals/approvalPresentation'
 import QuickApproval from './approvals/QuickApproval.vue'
 import InteractionCloseButton from './questions/InteractionCloseButton.vue'
-import { questionSummary } from '../../domain/interactionWindows'
+import { interactionIssue, questionSummary } from '../../domain/interactionWindows'
 import type { Pending, Answer } from '../../domain/session'
 
 const props = withDefaults(
@@ -35,6 +35,19 @@ const expanded = ref(false)
 const detailsRequested = ref(false)
 const contentId = useId()
 const approval = computed(() => (isApprovalRequest(props.quickRequest) ? props.quickRequest : null))
+const quickDisabled = computed(() => {
+  const request = approval.value
+  return !!(
+    props.quickAnswerDisabled ||
+    !request ||
+    interactionIssue(request) ||
+    request.submitted ||
+    request.responseDisabled
+  )
+})
+const canAccept = computed(
+  () => !!approval.value && !quickDisabled.value && offered(approval.value, 'accept'),
+)
 const tone = computed(() => interactionTone(props.quickRequest))
 const toneLabel = computed(() =>
   tone.value === 'danger' ? '高风险' : tone.value === 'permission' ? '权限' : '',
@@ -69,6 +82,7 @@ function rememberFocus(event: FocusEvent) {
     previousOutside = previous
 }
 async function expand(focus = true) {
+  cancelFocus?.()
   expanded.value = true
   await nextTick()
   if (focus && element.value) {
@@ -137,7 +151,8 @@ onMounted(() => {
   // An approval can be waiting for its predecessor's receipt or for verification.
   // During a manual lookup the dock checks whether the user has moved away
   // before focusing the replacement. Later approvals still observe readiness.
-  watch(() => quick.value?.accept, focusAccept, { immediate: !props.deferApprovalFocus, flush: 'post' })
+  // A card collapsing to the same approval must not take focus from the composer.
+  watch(canAccept, focusAccept, { immediate: !props.deferApprovalFocus, flush: 'post' })
 })
 onBeforeUnmount(() => {
   cancelFocus?.()
@@ -221,7 +236,7 @@ defineExpose({ element, focusPreview })
         ref="quick"
         v-if="dock && !expanded && approval"
         :request="approval"
-        :disabled="quickAnswerDisabled"
+        :disabled="quickDisabled"
         @details="expandDetails"
         @quick-answer="(key, answer) => emit('quickAnswer', key, answer)"
       />
