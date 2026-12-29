@@ -109,7 +109,9 @@ def preflight(task, mode):
             inputs["previousImage"] = compatible
         inputs["previous"] = [stage_executable(task, path, i) for i, path in enumerate(binaries)]
         require(len(set(inputs["previous"])) == len(binaries), "Duplicate predecessor")
-    write(task.check / "candidate.json", task.record(mode=mode, **inputs))
+    path = task.check / "candidate.json"
+    write(path, task.record(mode=mode, **inputs))
+    return digest(path)
 
 
 def observe(task, control, work):
@@ -190,13 +192,32 @@ def verify_archive(root):
     return checksum
 
 
+def package_tests(task, path):
+    """A clean packaging environment must exercise the same backend suite as development."""
+    reference = read(task.reports / "test-backend/python-tests.json")
+
+    def coverage(report):
+        rows = report["modules"]
+        require(
+            not report["failed"]
+            and 0 < report["tests"] == report["discovered"] == sum(r["tests"] for r in rows)
+            and all(r["status"] is True and r["exitCode"] == 0 for r in rows),
+            "Incomplete Python tests",
+        )
+        return sorted((r["module"], r["tests"], r["idsSha256"], r["skipped"]) for r in rows)
+
+    require(coverage(read(path)) == coverage(reference), "Package test coverage differs")
+    return digest(path)
+
+
 def python_release(task, work, control):
     web = task.frontend
     copy_assets(task, work / "src" / web)
     mode = control["mode"]
-    dependencies.python(task, work, candidate=True)
+    dependencies.python(task, work, candidate=mode == "package")
     dependencies.npm(task, work, "/work/src/" + web)
     args = []
+    provenance = {}
     env = {"WEB": web, "REVISION": task.commit, "MODE": mode}
     if mode == "package":
         env["PREVIOUS"] = control["baseline"]
@@ -208,8 +229,16 @@ def python_release(task, work, control):
         reports = observe(task, control, work)
         env["PREVIOUS"] = reports[0]["commit"]
         prior = "/work/previous"
+        provenance["recovery"] = []
         for i, info in enumerate(reports[1:], 1):
             args.extend([f"/work/recovery-{i}", info["commit"]])
+            provenance["recovery"].append(
+                dict(
+                    commit=info["commit"],
+                    binarySha256=control["previous"][i],
+                    frontendSha256=info["frontendSha256"],
+                )
+            )
     env["PRIOR"] = prior
     command = """if [[ $MODE == package ]]; then
   VITE_CODEX_RC_BUILD="$PREVIOUS" npm --prefix /work/previous/frontend run build
@@ -217,7 +246,13 @@ fi
 node "$WEB/scripts/prepare-portable-release.mjs" "$PRIOR" "$WEB/dist" "$PREVIOUS" "$REVISION" """
     run(task, work, command + " ".join(args), env=env, label="retain")
     run(task, work, "bash scripts/build/python-release.sh", env=env, label="candidate")
-    previous = "/work/result/baseline-bin/codex-rc" if mode == "package" else "/work/prior-service"
+    if mode == "package":
+        provenance["packageTestsSha256"] = package_tests(task, work / "result/python-tests.json")
+        previous = "/work/result/baseline-bin/codex-rc"
+        provenance["previousBinarySha256"] = digest(work / "result/baseline-bin/codex-rc")
+    else:
+        previous = "/work/prior-service"
+        provenance["previousBinarySha256"] = control["previous"][0]
     run(
         task,
         work,
@@ -239,7 +274,9 @@ node "$WEB/scripts/prepare-portable-release.mjs" "$PRIOR" "$WEB/dist" "$PREVIOUS
         binarySha256=evidence["packageSha256"],
         stagedFrontendSha256=assets["sha256"],
         previousCommit=env["PREVIOUS"],
+        previousImage=control.get("previousImage") or image(task),
         archiveSha256=verify_archive(work / "result"),
+        **provenance,
     )
 
 
@@ -395,13 +432,15 @@ git archive "$OLD_WEB:$OLD_PATH" | tar -xf - -C /work/previous/frontend""",
         sources=task.data["sources"],
         locks=task.data["locks"],
     )
+    provenance = {}
     if mode == "update":
-        evidence.update(
+        provenance.update(
             previousCommit=old["rustCommit"],
             previousWebCommit=old["webCommit"],
             previousBinarySha256=control["previous"][0],
+            previousImage=control.get("previousImage") or image(task),
         )
-    write(out / "build-evidence.json", evidence)
+    write(out / "build-evidence.json", evidence | provenance)
     probe = work / "src/scripts/rust_linux_candidate.py"
     if probe.is_file():
         run(
@@ -435,23 +474,49 @@ sha256sum -c SHA256SUMS
         stagedFrontendSha256=assets["sha256"],
         archiveSha256=digest(out / "codex-rc-rust-candidate.tar.gz"),
         publicRelease=False,
+        **provenance,
     )
 
 
-def build_candidate(task, mode, details):
-    control = task.current(task.check / "candidate.json")
-    require(control["mode"] == mode and not task.data["dirty"], "Wrong candidate preflight")
-    for name in ("framework", "contract", "frontend", "backend", "integration"):
-        report = task.current(task.target / "reports" / name / "report.json")
+def verified_receipt(task, name, **expected):
+    record = task.current(task.reports / (name + ".json"))
+    require(
+        record["status"] == "verified"
+        and record["task"] == name
+        and all(record.get(k) == v for k, v in expected.items()),
+        "Candidate receipt mismatch: " + name,
+    )
+
+
+def verified_tests(task, web_sha, base):
+    for suite in ("framework", "contract", "frontend", "backend", "integration"):
+        fields = {} if suite == "framework" else dict(image=base, frontendSha256=web_sha)
+        report = task.current(task.target / "reports" / suite / "report.json")
         require(
-            report["status"] == "verified" and report["suite"] == name, "Missing successful test: " + name
+            report == task.record(suite=suite, status="verified", **fields),
+            "Missing or mismatched test: " + suite,
         )
+        verified_receipt(task, "test-" + suite, **fields)
+
+
+def build_candidate(task, mode, details):
+    path = task.check / "candidate.json"
+    control = task.current(path)
+    require(control["mode"] == mode and not task.data["dirty"], "Wrong candidate preflight")
+    verified_receipt(task, "check-" + mode, controlSha256=digest(path))
     web = frontend(task)
+    web_sha = task.current(web / "build-evidence.json")["frontendSha256"]
+    base, service = image(task), image(task, True)
+    verified_receipt(task, "builder", image=base)
+    verified_receipt(task, "builder-backend", image=service)
+    verified_receipt(task, "frontend", image=base, frontendSha256=web_sha)
+    verified_receipt(task, "backend", image=service, frontendSha256=web_sha)
+    verified_tests(task, web_sha, base)
     details.update(
         mode=mode,
         sources=task.data["sources"],
-        image=image(task, task.rust),
-        frontendSha256=task.current(web / "build-evidence.json")["frontendSha256"],
+        image=service,
+        frontendSha256=web_sha,
     )
     with workspace(task) as work:
         if task.rust:
@@ -471,7 +536,7 @@ def release():
     require(action == task.name and mode in ("package", "update"), "Wrong release action")
     with receipt(task) as details:
         if action.startswith("check-"):
-            preflight(task, mode)
+            details["controlSha256"] = preflight(task, mode)
         else:
             build_candidate(task, mode, details)
 

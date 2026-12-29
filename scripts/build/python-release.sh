@@ -4,6 +4,8 @@ out=/work/result
 sqlite=/opt/sqlite/libsqlite3.so.0
 if [[ $MODE == package ]]; then
   node "$WEB/tests/portable-upgrade.mjs" "$PRIOR" "$WEB/dist"
+  # Recheck the retained Web tree without the development virtual environment.
+  PYTHONPATH="/work/test-client:$PYTHONPATH" python -B -W error -m scripts.build.python_tests
   PYTHONPATH=/work/previous/backend python scripts/build-platform-probe.py /work/baseline \
     --source /work/previous --service --sqlite-library "$sqlite"
   mkdir "$out/baseline-bin"

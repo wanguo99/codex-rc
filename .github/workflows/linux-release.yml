@@ -58,14 +58,15 @@ jobs:
           set -euo pipefail
           umask 077
           log="$RUNNER_TEMP/package.log"
-          if ! OUT="$GITHUB_WORKSPACE/candidate" ./devtool build package -b config-origin-backend-origin-frontend 2>&1 | tee "$log"; then
+          OUT="$GITHUB_WORKSPACE/candidate" ./devtool build package -b config-origin-backend-origin-frontend 2>&1 | tee "$log" || {
+            code=$?
             while read -r kind name rest; do
               if [[ "$kind" =~ ^(FAIL|ERROR):$ && "$name" =~ ^test_[a-zA-Z0-9_]+$ ]]; then
                 echo "::error::Backend test failed: $name"
               fi
             done < "$log"
-            exit 1
-          fi
+            exit "$code"
+          }
           previous=$(sha256sum candidate/baseline-bin/codex-rc)
           echo "previous_sha256=${previous%% *}" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
@@ -73,6 +74,7 @@ jobs:
           name: linux-native-build
           path: |
             candidate/candidate.json
+            candidate/python-tests.json
             candidate/baseline-bin/codex-rc
             candidate/release-bin/codex-rc-linux-amd64
             candidate/release-bin/evidence.json
@@ -123,9 +125,11 @@ jobs:
               review = json.loads((root / name).read_bytes())
               assert review["commit"] == report["commit"] and review["previousCommit"] == report["previousCommit"]
               assert review["packageSha256"] == report["binarySha256"]
+          assert report["previousBinarySha256"] == os.environ["PREVIOUS_BINARY_SHA256"]
           with (root / "baseline-bin/codex-rc").open("rb") as stream:
               assert hashlib.file_digest(stream, "sha256").hexdigest() == os.environ["PREVIOUS_BINARY_SHA256"]
           for field, path in [
+              ("packageTestsSha256", "python-tests.json"),
               ("archiveSha256", "dist/codex-rc-linux-amd64.tar.gz"),
               ("binarySha256", "release-bin/codex-rc-linux-amd64"),
           ]:

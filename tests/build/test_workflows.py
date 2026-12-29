@@ -100,6 +100,8 @@ class WorkflowTests(unittest.TestCase):
         previous = dest / "baseline-bin/codex-rc"
         previous.parent.mkdir()
         previous.write_bytes(b"synthetic baseline")
+        tests = dest / "python-tests.json"
+        tests.write_text("{}")
         binary.write_bytes(b"synthetic executable")
         archive.write_bytes(b"synthetic archive")
         env = {"GITHUB_SHA": "a" * 40, "PORTABLE_BASELINE": "b" * 40}
@@ -113,6 +115,8 @@ class WorkflowTests(unittest.TestCase):
             dirty=False,
             commit=env["GITHUB_SHA"],
             previousCommit=env["PORTABLE_BASELINE"],
+            previousBinarySha256=env["PREVIOUS_BINARY_SHA256"],
+            packageTestsSha256=hashlib.sha256(tests.read_bytes()).hexdigest(),
             stagedFrontendSha256="c" * 64,
             binarySha256=hashlib.sha256(binary.read_bytes()).hexdigest(),
             archiveSha256=hashlib.sha256(archive.read_bytes()).hexdigest(),
@@ -141,6 +145,8 @@ class WorkflowTests(unittest.TestCase):
         for key in (
             "commit",
             "previousCommit",
+            "previousBinarySha256",
+            "packageTestsSha256",
             "stagedFrontendSha256",
             "binarySha256",
             "archiveSha256",
@@ -156,6 +162,7 @@ class WorkflowTests(unittest.TestCase):
             archive,
             binary,
             previous,
+            tests,
             dest / "component-inventory.json",
             dest / "notice-review.json",
         ):

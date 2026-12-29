@@ -8,8 +8,17 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from scripts.build.common import digest, write
-from scripts.build.release import MEMBERS, ancestor, preflight, stage_executable, verify_archive
+from scripts.build.common import digest, read, write
+from scripts.build.release import (
+    MEMBERS,
+    ancestor,
+    package_tests,
+    preflight,
+    stage_executable,
+    verified_receipt,
+    verified_tests,
+    verify_archive,
+)
 
 
 class ReleaseTests(unittest.TestCase):
@@ -45,6 +54,59 @@ class ReleaseTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "recovery"):
             preflight(self.task, "update")
         self.assertFalse(self.task.check.exists())
+
+    def test_candidate_binds_preflight_and_independent_test_receipts(self):
+        task = self.task
+        task.target, task.reports, task.current = self.root / "target", self.root / "private", read
+        with patch("scripts.build.release.ancestor", return_value="b" * 40):
+            sha = preflight(task, "package")
+        self.assertEqual(sha, digest(task.check / "candidate.json"))
+        record = dict(task="check-package", status="verified", controlSha256=sha)
+        write(task.reports / "check-package.json", record)
+        verified_receipt(task, "check-package", controlSha256=sha)
+        with self.assertRaisesRegex(ValueError, "receipt mismatch"):
+            verified_receipt(task, "check-package", controlSha256="c" * 64)
+
+        web = "d" * 64
+        base = "sha256:" + "e" * 64
+        for suite in ("framework", "contract", "frontend", "backend", "integration"):
+            fields = {} if suite == "framework" else dict(image=base, frontendSha256=web)
+            name = "test-" + suite
+            report = task.target / "reports" / suite / "report.json"
+            copy = task.reports / (name + ".json")
+            write(report, dict(status="verified", suite=suite, **fields))
+            write(copy, dict(task=name, status="verified", **fields))
+        verified_tests(task, web, base)
+        for field, value in (("image", "other"), ("frontendSha256", "other"), ("status", "incomplete")):
+            for path in (report, copy):
+                with self.subTest(path=path, field=field):
+                    original = read(path)
+                    write(path, original | {field: value})
+                    with self.assertRaisesRegex(ValueError, "mismatch"):
+                        verified_tests(task, web, base)
+                    write(path, original)
+        copy.unlink()
+        with self.assertRaisesRegex(ValueError, "Missing regular file"):
+            verified_tests(task, web, base)
+
+    def test_package_requires_same_test_ids_and_skips_without_dev_dependencies(self):
+        self.task.reports = self.root / "private"
+        path = self.root / "result/python-tests.json"
+        row = dict(module="example", idsSha256="a" * 64, tests=3, skipped=1, status=True, exitCode=0)
+        report = dict(discovered=3, tests=3, modules=[row], failed=[])
+        write(self.task.reports / "test-backend/python-tests.json", report)
+        write(path, report)
+        self.assertEqual(package_tests(self.task, path), digest(path))
+        for change in (
+            dict(idsSha256="b" * 64),
+            dict(tests=2),
+            dict(skipped=2),
+            dict(exitCode=1),
+            dict(status=False),
+        ):
+            write(path, report | {"modules": [row | change]})
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                package_tests(self.task, path)
 
     def test_changed_predecessor_and_link(self):
         binary = self.root / "previous"
