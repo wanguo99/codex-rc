@@ -1,6 +1,12 @@
 # 来源、完整性与主线变化
 
-## 主线增量 · 6cf115d1
+## 构建框架增量 · eeeaea9b
+
+从 `9b68fa97` 起逐笔核对到 `eeeaea9b8fbbd3bd0fbc4d6df5ebfd0ab1e7fe11`。[提交清单](../changes/main-commits.jsonl)按原提交记录文档、工具、实现及验证。本轮核对 22 项功能和 1 条交互，沿用原编号。[专项验证](verification.md#build-framework)分别列出实测和未覆盖范围。F15-015 和 W18-565 只调整测试。HTTP、WebSocket、原生协议、数据迁移、交互归属、Rust 评审快照及 940 项任务的顺序保持不变。
+
+[旧位置](../changes/prior-pointers.jsonl)保留原始区间。[定义变更](../changes/definitions.jsonl)分别说明构建行为、测试修正和单纯定位调整。工作区候选限制见 [F24-094](../features/F24.md#f24-094)，当前原版任务入口与检查分组见 [F24-103](../features/F24.md#f24-103)。
+
+## 此前增量 · 6cf115d1
 
 手机交互浮窗保留摘要并按高度上移。偏好读取独立核对账号，15 秒超时，普通目录读取超时后静默补读一次。 [本轮核对](verification.md#mobile-preferences)覆盖 6 个 F 和 12 个 W，未修改协议及数据格式。
 
