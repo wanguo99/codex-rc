@@ -62,6 +62,9 @@ const setup = [
     ? [
         'const rowKey = sessionRefKey',
         extract(outgoing, ['useOutgoingMessages']),
+        ...(descriptor.scriptSetup.content.includes('const activeReader =')
+          ? [extract('', ['activeSelection', 'activeReader'])]
+          : []),
         extract('', ['previews', 'retainOutgoing']),
       ]
     : []),
@@ -183,6 +186,7 @@ export function bindRuntime(t, context, events) {
       transcript: ref(null),
       chat: ref(null),
       inputVerified: ref(false),
+      held: ref(false),
     })
   }
   const run = compileFunction(

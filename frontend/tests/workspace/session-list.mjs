@@ -48,8 +48,18 @@ export async function runSessionList(context) {
   await initialBanner.waitFor({ state: 'detached' })
   const eastPreferences = preferences.east
   preferences.east = { ...eastPreferences, scope: null, writable: false }
+  // A menu opened on the old binding is retired when H073 arrives. Check
+  // this menu on the temporary binding, just as we check the restored one.
+  const temporary = page.waitForResponse(
+    (r) => r.url().endsWith('/targets/east/preferences') && r.request().method() === 'GET',
+  )
   versions.east.preferencesRevision = 1
   publish()
+  const view = await (await temporary).json()
+  assert.deepEqual(
+    [view.targetId, view.epoch, view.scope, view.writable],
+    ['east', versions.east.epoch, null, false],
+  )
   await openFullManagement('项目 A', 'east')
   const temporaryPreferenceNotice = '会话偏好仅在本次连接中保留。'
   await menu.getByText(temporaryPreferenceNotice, { exact: true }).waitFor()
@@ -168,7 +178,11 @@ export async function runSessionList(context) {
   )
   versions.east.preferencesRevision = 2
   publish()
-  await refreshedPreferences
+  const restored = await (await refreshedPreferences).json()
+  assert.deepEqual(
+    [restored.targetId, restored.epoch, restored.scope],
+    ['east', versions.east.epoch, eastPreferences.scope],
+  )
   await openFullManagement('项目 A', 'east')
   await sessionActionList(menu).getByRole('button', { name: '置顶会话', exact: true }).waitFor()
   assert.equal(await menu.getByText(temporaryPreferenceNotice, { exact: true }).count(), 0)

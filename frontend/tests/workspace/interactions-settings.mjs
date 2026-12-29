@@ -273,6 +273,9 @@ export async function runInteractionsSettings(context) {
   await westWindow.waitFor()
   assert.equal(await westWindow.locator('.interaction-banner-title').innerText(), '项目 B · west')
   assert.equal(await westWindow.locator('.interaction-banner-copy small').count(), 0)
+  // The other target may still be verifying its request. Require the
+  // enabled action first and check focus immediately, without polling it.
+  await westWindow.getByRole('button', { name: '同意本次', exact: true, disabled: false }).waitFor()
   assert.ok(
     await westWindow
       .getByRole('button', { name: '同意本次', exact: true })
