@@ -43,6 +43,7 @@
     "docs/acceptance/001/quality.json": "c52d72c7ffeede98252244299ed0b3bac24143e164741ab12c6f73d45950c93c",
     "docs/acceptance/001/rust-queue.json": "b143cec9e97695abe4e5553d8b914dfa5e9ae370136578fb21272b21a8e352ab",
     "docs/acceptance/001/service-C.json": "a8cd948ccc9fa89573e9cba7b0676ff4dd58dcccfc8b61629b538d70035b6be1",
+    "docs/acceptance/001/service-D.json": "dc283829c06c836b5ed03f6973cc231a034aac91a9e104f8231236ec701f4d34",
     "docs/acceptance/001/versions.json": "370120c63fb961f0f02b0ad159c4bf64fd0b1af43ea4765de411a61df2d24a51",
     "docs/comparison/001/features.tsv": "fb474d73be760f6fbe29aa63259659f224175d9ca4cffc63cf320094e1f597e3",
     "docs/comparison/001/interactions.tsv": "fe9284c9cd9ed71c2515d37d01d9d62121938efc2c2d64dd4167d460c3064ea7",
@@ -173,6 +174,23 @@
         "update_polling"
       ],
       "run": "20261229T181531Z-89a02b78da6a49639a31097d26c44629",
+      "stillFailing": [],
+      "suites": 234,
+      "withoutSamples": 32
+    },
+    "D": {
+      "adapted": [
+        "appearance_browser",
+        "package_info",
+        "platform_package"
+      ],
+      "firstFailures": [
+        "appearance_browser",
+        "late",
+        "package_info",
+        "platform_package"
+      ],
+      "run": "20261229T182048Z-9a3652dd891d40bf99f530b56678ff5f",
       "stillFailing": [],
       "suites": 234,
       "withoutSamples": 32

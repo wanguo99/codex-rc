@@ -8,7 +8,7 @@
 
 1. 在 [features.tsv](features.tsv) 找到 F 和主线验收条件，对照[主线功能定义](../../../product-inventory/features/)及[验收记录](../../../product-inventory/acceptance/)。每行沿用开发分支的 Rust 记录和提交号。471 项已实现、5 项部分实现、17 项不适用、7 项前端直接复用均为上游原值，适用范围另查[历史复核](../legacy.md)。
 2. U 编号和「参考工程补查行」分别定位到 [python.tsv](../units/python.tsv) 的编号及行号，行号从表头 1 开始。用例全名、源码位置、运行边界及变更见[参考工程说明](../units/README.md)。另行补测的名称对应 [direct.json](../../../acceptance/001/direct.json) 的 `cases`。同一 F 可以同时有通过、失败或跳过记录。
-3. 「台账指向短测」按专项名查 [service.tsv](service.tsv) 及 [C 的原始逐次摘要](../../../acceptance/001/service-C.json) 的 `attempts`。按 [suites.tsv](suites.tsv) 查原提交及行号。「台账指向其他脚本」只表示未列入这 234 项。另行运行的专项按自己的证据判断。
+3. 「台账指向短测」按专项名查 [service.tsv](service.tsv) 及 [C](../../../acceptance/001/service-C.json)、[D](../../../acceptance/001/service-D.json) 的 `attempts`。按 [suites.tsv](suites.tsv) 查原提交及行号。「台账指向其他脚本」只表示未列入这 234 项。另行运行的专项按自己的证据判断。
 4. [review.tsv](review.tsv) 仅复核找不到通过 U 或新增通过用例关联的 F。「C专项」逐个对应固定后端的 `scripts/test_rust_<专项名>.py`，「Cargo定位」取 [rust.tsv](rust.tsv) 的固定源码位置，「其他证据」相对 [docs/acceptance/001](../../../acceptance/001/)。阅读范围和限制须一起看。多值用竖线分隔，空项用「—」表示。
 
 ## 参考工程与补测
@@ -48,7 +48,8 @@
 - 30 项仅指向范围外脚本。F21-062 和 F24-104 兼有范围内外的脚本。306 项未找到上述形式的精确引用。人工复核另列 33 个 F 与 34 个 C 专项的 37 条关系，含台账未直接指向的 13 个专项，和自动提取分列。
 - 两处 shell 测试定位在 234 项之外，分别为 F24-078 的 `510d25b8:scripts/test_rust_release_journal.sh:153-225` 和 F24-106 的 `2dd156b8:scripts/test-rust-native-clients.sh:18-42`。对应的 Python 脚本 `switch`、`native_readonly` 分开查表。Rust 源码位置还包含实现函数，只有在审读了测试断言后才关联到人工复核的 F。
 - 行号按台账所列提交核对，不能直接平移到本批。422 条关联中 286 条脚本内容相同，132 条有变化。另 4 条均来自 F04-009 的命令循环。所列 `7a588318` 没有 `history_browser`、`p0_routes`、`project_boundary`、`windows_fixture` 四个同名文件。本批有文件且 C 均首次成功，仍无法用该旧提交还原这四条命令。
-- [C 服务](../../../acceptance/001/service.md)使用原版页面和 Rust 程序。234 个专项排除 `soak`。223 个初次成功，11 个初次失败后 6 个重试成功、5 个在调整临时测试副本后成功。`initial`、`repeat`、`adapted` 后记录退出码，0 为成功。末次采样为成功记录中去重的 HTTP 观测数，32 个专项为 0。样本数不能换算请求数或业务断言数。这里保留全部首试和重试，不据 C 推算 D。
+- [C 服务](../../../acceptance/001/service.md)使用原版页面和 Rust 程序。234 个专项排除 `soak`。223 个初次成功，11 个初次失败后 6 个重试成功、5 个在调整临时测试副本后成功。`initial`、`repeat`、`adapted` 后记录退出码，0 为成功。末次采样为成功记录中去重的 HTTP 观测数，32 个专项为 0。样本数不能换算请求数或业务断言数。这里保留全部首试和重试。
+- [D 服务](../../../acceptance/001/service-D.md)在新版页面和 Rust 程序上独立运行相同的 234 项。230 项首次成功，账号切换的 `late` 原样重试成功，另有 `appearance_browser`、`package_info`、`platform_package` 三项适配后成功。32 项无 HTTP 观测。D 结果单列，保留 INT-015、INT-038 及原 67 项人工复核口径。
 - [Rust 方法测试](rust.tsv)按固定目录和模块取完整名称，排序后核对 [native.json](../../../acceptance/001/native.json) 的三份 Cargo 运行号、通过名称摘要和忽略清单。三份分别来自 C 工程、C 独立后端和 D 工程。每份通过相同的 496 项，4 项默认跳过。另有 5 项 Windows 源码测试未编入 Linux。复核表只引用有名称证明且人工读过断言的 17 项，涉及 12 个 F。独立驱动的附加检查见 `filtered`，不能抹去默认跳过。
 
 ## 离线复算
@@ -59,13 +60,13 @@
 umask 077
 space=$(mktemp -d)
 python3 -EsB -m unittest discover -s integration -p test_nonweb.py
-python3 -EsB integration/nonweb.py integration/batches/001.json "$space/replay"
+python3 -EsB integration/nonweb.py integration/batches/001.json "$space/replay" --include-d
 for file in features.tsv suites.tsv service.tsv rust.tsv summary.json
 do
   cmp "docs/comparison/001/nonweb/$file" "$space/replay/$file"
 done
 ```
 
-当前索引固定 C 服务短测。本批 D 服务报告正式提交为 `docs/acceptance/001/service-D.json` 后，在命令末尾追加 `--include-d` 并指定另一个新目录。工具核对 HEAD 中的 D 报告、批次、程序摘要、运行号和 234 个专项，再把 D 各次退出码与采样独立列出。新表须复核 D 的失败及适配条件后再用于对照。
+复算时需检出已包含 C、D 两份报告的联调提交。工具独立核对两组程序摘要、运行号和各 234 个专项。去掉 `--include-d` 可在新目录仅生成 C 组短测列。
 
 补充验证见[本地开发入口](../../../acceptance/001/local-helpers.md)。F24-131 的解释器和参数转发已另测 27 项。F24-079 和 F24-130 仅有静态证据。原始 67 项复核及其统计仍保留。
