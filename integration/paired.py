@@ -13,7 +13,7 @@ from tempfile import TemporaryDirectory
 from batch import FE, ROOT, read_pins
 from current_contract import CURRENT, select_current
 from evidence import checked_group, context
-from explain import CLAUSES, instrument
+from explain import ACCOUNT_NOTICE, CLAUSES, instrument, observe_cycles, reference_notice
 from prepare_matrix import extract
 from scripts.build.artifacts import manifest
 from scripts.build.common import digest, private, require
@@ -21,6 +21,9 @@ from scripts.build.common import digest, private, require
 CASES = {
     "clients": "fe11_clients_pair",
     "competition": "competing_pair",
+    "trace-activity-history": "fe11_activity_pair --case history",
+    "trace-activity-earlier": "fe11_activity_pair --case earlier",
+    "events": "event_pair",
     "focus": "fe11_pending_pair --case expand",
     "revision": "fe11_pending_pair --case revision",
     "queue": "fe11_pending_pair --case queue",
@@ -77,8 +80,18 @@ for suite, names in VARIANTS.items():
         CASES[suite.replace("_", "-") + "-" + choice] = f"fe11_{suite}_pair --case {choice}"
 for base_case in CURRENT:
     CASES["current-" + base_case] = CASES[base_case.replace("release-", "return-")]
+for ref_case in ACCOUNT_NOTICE:
+    CASES[ref_case] = CASES[ref_case.replace("-reference-", "-")]
 ENGINES = ("chromium", "firefox", "webkit")
 CLIENTS = {"W18-272", "W18-631", "W18-647", "W18-660", "W18-764", "W18-765", "W18-768"}
+EVENTS = {
+    "INT.E00.reconnected",
+    "INT.E03.visibility",
+    "INT.E04.versions",
+    "INT.E01.scope",
+    "INT.E05.initial",
+    "INT.E02.E06.pong",
+}
 PREFERENCES = {
     "W09-096.pending",
     "W09-097.loading",
@@ -99,11 +112,12 @@ def prepare(folder, target, version, group, matrix, browsers):
     web = "frontend" if group in "AC" else "rust-frontend"
     sources = version["sources"]
     extract(ROOT, version["branches"][FE]["commit"], src, ("scripts", "tests"))
-    for suffix in (".py", ".mjs"):
-        fixture = Path(__file__).with_name("competing_pair" + suffix)
-        dest = src / "scripts/frontend_acceptance" / fixture.name
-        require(not dest.exists(), "Fixture name collision")
-        shutil.copyfile(fixture, dest)
+    for name in ("competing_pair", "event_pair"):
+        for suffix in (".py", ".mjs"):
+            fixture = Path(__file__).with_name(name + suffix)
+            dest = src / "scripts/frontend_acceptance" / fixture.name
+            require(not dest.exists(), "Fixture name collision")
+            shutil.copyfile(fixture, dest)
     extract(ROOT, sources["backend"]["commit"], src, ("backend",))
     extract(ROOT, sources[web]["tree"], src / "frontend")
     shutil.copytree(target / "frontend/dist", src / "frontend/dist")
@@ -167,6 +181,11 @@ def summarize(report, code, engine, group, scenario, count):
         and (scenario != "current-return-retry" or {"FE8.return.retry", "W19-464"}.issubset(ids))
         and (not scenario.startswith("current-") or "FE3.account.scope" in ids)
         and (scenario != "clients" or CLIENTS.issubset(ids))
+        and (scenario != "events" or (CLIENTS | EVENTS).issubset(ids))
+        and (
+            scenario not in ACCOUNT_NOTICE
+            or (group in ("A", "C") and ACCOUNT_NOTICE[scenario][2].issubset(ids))
+        )
         and (scenario != "preference-timeout" or PREFERENCES.issubset(ids))
         and (
             scenario != "competition"
@@ -251,6 +270,8 @@ def run(args):
             with TemporaryDirectory(prefix="int-") as tmp:
                 src, env = prepare(Path(tmp).resolve(), target, source[0], group, root, args.browsers)
                 select_current(src, scenarios, group)
+                observe_cycles(src, scenarios)
+                reference_notice(src, scenarios, group)
                 if args.explain:
                     instrument(src, [name for name in scenarios if name != "clients"])
                     env["RC_INT_DETAIL"] = "1"

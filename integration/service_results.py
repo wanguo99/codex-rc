@@ -1,4 +1,4 @@
-"""Validate every C service attempt. Keep retries separate and publish no fixture bodies."""
+"""Validate each Rust service attempt. Keep retries separate and publish no fixture bodies."""
 
 import argparse
 from collections import defaultdict
@@ -127,6 +127,7 @@ def main():
     p.add_argument("pins", type=Path)
     p.add_argument("matrix", type=Path)
     p.add_argument("output", type=Path)
+    p.add_argument("--pair", choices=("C", "D"), default="C")
     p.add_argument("--initial", nargs=2, action="append", type=Path, required=True, metavar=("FOLDER", "LOG"))
     p.add_argument("--repeat", nargs=2, action="append", type=Path, default=[], metavar=("FOLDER", "LOG"))
     p.add_argument("--adapted", nargs=2, action="append", type=Path, default=[], metavar=("FOLDER", "LOG"))
@@ -135,7 +136,7 @@ def main():
     ordered, ids = suite_names(pins), routes(pins)
     matrix = a.matrix.absolute()
     src = context(matrix, pins)
-    _, proof = checked_group(matrix, src, "C")
+    _, proof = checked_group(matrix, src, a.pair)
     attempts = [
         (mode, *attempt(folder, log, proof["binarySha256"], ids, ordered))
         for mode in ("initial", "repeat", "adapted")
@@ -143,7 +144,7 @@ def main():
     ]
     result = summarize(ids, ordered, attempts)
     result.update(
-        group="C",
+        group=a.pair,
         batch=src[0]["batch"],
         run=proof["run"],
         binarySha256=proof["binarySha256"],

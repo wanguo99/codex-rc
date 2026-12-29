@@ -63,7 +63,7 @@ def verify(row, raw, expected, batch, proof):
         require(all(report.get(k) == v for k, v in expected.items()), "Wrong TLS bytes")
     if row["passed"]:
         require(re.fullmatch(r"[0-9]+(?:\.[0-9]+){0,4}", row.get("browser", "")), "Missing browser")
-    if case == "clients" and row["passed"]:
+    if case in ("clients", "events") and row["passed"]:
         actual = {(x["viewport"]["width"], x["viewport"]["height"], x["input"]) for x in report["checks"]}
         views = {(1360, 840, "mouse")}
         if view == "touch":

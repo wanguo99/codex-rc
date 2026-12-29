@@ -1,4 +1,4 @@
-"""Run only reviewed, short, synthetic C suites. Read the binary and Web solely from a verified batch."""
+"""Run reviewed short synthetic Rust suites with the selected C or D build."""
 
 import argparse
 from hashlib import sha256
@@ -10,7 +10,7 @@ import shutil
 import subprocess
 import sys
 
-from batch import BE, ROOT, read_pins
+from batch import BE, FE, ROOT, read_pins
 from evidence import checked_group, context
 from prepare_matrix import extract, git
 from legacy_markers import extend
@@ -31,6 +31,71 @@ DOCKER = (
     "platform_package",
 )
 PRIVATE = (*DOCKER, "self_socket")
+CHANNELS = {
+    "terminal_browser": (
+        "rust_terminal_browser.mjs",
+        "5e965b8f15a3a65e186f6e843b38dcb06c1c6e8181f8361a2fa17a3ec36d72fb",
+    ),
+    "workspace_presence": (
+        "rust_presence_browser.mjs",
+        "3142ad7f61f83a2cb2c06c4b5ee1816fbd4af936e56399a63173776f59393148",
+    ),
+}
+
+
+def select_engine(name, raw, engine, paste=False, observe_close=False):
+    """Use the same local browser assertions in the regression runner's private network."""
+    require(
+        engine in ("firefox", "webkit") and sha256(raw).hexdigest() == CHANNELS[name][1],
+        "Review WebSocket fixture",
+    )
+    text = raw.decode()
+    flags = "args: ['--no-proxy-server', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1'],"
+    require(
+        text.count("chromium") == 2 and text.count(flags) == 1 and text.count("chromium.launch(") == 1,
+        "Unexpected launcher",
+    )
+    if paste:
+        # Firefox drops the data passed to a synthetic ClipboardEvent constructor.
+        # Match the reviewed frontend fixture and verify the synthetic input before dispatch.
+        old = "el.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }))"
+        require(
+            name == "terminal_browser" and engine == "firefox" and text.count(old) == 1, "Wrong paste fixture"
+        )
+        new = """const ev = new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true })
+    if (ev.clipboardData?.getData('text/plain') !== text)
+      Object.defineProperty(ev, 'clipboardData', {value: clipboardData})
+    if (ev.clipboardData?.getData('text/plain') !== text) throw Error('Missing synthetic input')
+    el.dispatchEvent(ev)"""
+        text = text.replace(old, new)
+    if observe_close:
+        # Keep the original Playwright result. Independently record whether the socket
+        # closes after an error and the remaining UI and remote-side checks can finish.
+        old = "const closed = sockets[0].waitForEvent('close')"
+        require(
+            name == "terminal_browser"
+            and engine == "webkit"
+            and text.count(old) == 1
+            and text.count("await closed\n") == 1,
+            "Wrong replacement fixture",
+        )
+        new = """let socketErrors = 0
+      sockets[0].on('socketerror', () => ++socketErrors)
+      const didClose = new Promise((resolve) => {
+        const timer = setTimeout(() => resolve(false), 12000)
+        sockets[0].once('close', () => { clearTimeout(timer); resolve(true) })
+      })
+      const closed = sockets[0].waitForEvent('close').then(() => true, () => false)"""
+        check = """const clean = await closed
+      const observed = await didClose
+      console.error('INT replacement', Number(clean), socketErrors, Number(observed))
+      assert.ok(observed && sockets[0].isClosed())
+      assert.equal(clean, socketErrors === 0)
+"""
+        text = text.replace(old, new).replace("await closed\n", check)
+    return text.replace("chromium", engine).replace(flags, "").encode()
+
+
 BACKEND_INPUTS = ("scripts", "rust", "examples", "packaging", "LICENSE", ".github")
 ORIGINAL_INPUTS = (
     "backend",
@@ -112,17 +177,18 @@ def adapter(name, raw, info):
             await reader.read()
             return status"""
     else:
-        # C intentionally contains two commits. Require every metadata field from this exact attestation.
+        # Both Rust builds use two commits. Require every field from this exact attestation.
         old, new = 'and info.get("webCommit") == commit', "and info == " + repr(info)
     require(text.count(old) == 1, "Unexpected fixture structure")
     return text.replace(old, new).encode()
 
 
-def package_info(target, pins, proof):
+def package_info(target, pins, proof, pair="C"):
+    require(pair in ("C", "D"), "Rust service only")
     info = json.loads((target / "backend/package-info.json").read_bytes())
     require(
         info["rustCommit"] == info["commit"] == pins[BE]
-        and info["webCommit"] == pins["main"]
+        and info["webCommit"] == pins["main" if pair == "C" else FE]
         and info["frontendSha256"] == proof["frontendSha256"]
         and info["frontendFiles"] == proof["frontendFiles"]
         and info["buildProfile"] == "build",
@@ -152,20 +218,35 @@ def run(a):
     )
     pins = read_pins(a.pins)
     names = selection(pins, a.group, a.suite, a.adapt)
+    if a.synthetic_paste:
+        require(a.engine == "firefox" and list(names) == ["terminal_browser"], "Firefox terminal only")
+    if a.observe_close:
+        require(a.engine == "webkit" and list(names) == ["terminal_browser"], "WebKit terminal only")
+    if a.engine:
+        require(
+            not a.adapt and not a.legacy_markers and set(names) <= CHANNELS.keys(), "Separate WS browser run"
+        )
     src = context(root, pins)
-    target, proof = checked_group(root, src, "C")
-    info = package_info(target, pins, proof)
+    target, proof = checked_group(root, src, a.pair)
+    info = package_info(target, pins, proof, a.pair)
     binary = target / "backend/codex-rc"
     output.mkdir(mode=0o700)
     lab = output / "lab"
     extract(ROOT, pins[BE], lab, BACKEND_INPUTS)
-    extract(ROOT, pins["main"], lab, ORIGINAL_INPUTS)
+    if a.pair == "C":
+        extract(ROOT, pins["main"], lab, ORIGINAL_INPUTS)
+    else:
+        extract(ROOT, pins["main"], lab, tuple(k for k in ORIGINAL_INPUTS if k != "frontend"))
+        extract(ROOT, pins[FE] + ":rust-frontend", lab / "frontend")
     if a.legacy_markers:
         require(list(names) == ["target_requests"] and not a.adapt, "Use only target_requests")
         extend(lab / "scripts/test_rust_target_requests.py")
     for name in names if a.adapt else ():
         file = lab / "scripts" / ADAPTERS[name][0]
         file.write_bytes(adapter(name, file.read_bytes(), info))
+    for name in names if a.engine else ():
+        file = lab / "scripts" / CHANNELS[name][0]
+        file.write_bytes(select_engine(name, file.read_bytes(), a.engine, a.synthetic_paste, a.observe_close))
     browsers = a.browsers.resolve(strict=True)
     for browser in ("chromium_headless_shell-1254", "ffmpeg-1013"):
         shutil.copytree(browsers / browser, lab / ".local/verify/browser" / browser)
@@ -188,7 +269,7 @@ def run(a):
     )
     web = lab / "frontend/dist"
     shutil.copytree(target / "frontend/dist", web)
-    require(manifest(web)["sha256"] == proof["frontendSha256"], "Different C Web")
+    require(manifest(web)["sha256"] == proof["frontendSha256"], "Different Web")
     cmd = [
         lab / ".venv/bin/python",
         "-B",
@@ -224,9 +305,13 @@ if __name__ == "__main__":
     parser.add_argument("pins", type=Path)
     parser.add_argument("matrix", type=Path)
     parser.add_argument("folder", type=Path)
+    parser.add_argument("--pair", choices=("C", "D"), default="C")
     parser.add_argument("--group", choices=("first", "remaining", "containers", "socket"))
     parser.add_argument("--suite", action="append", default=[])
     parser.add_argument("--adapt", action="store_true")
+    parser.add_argument("--engine", choices=("firefox", "webkit"))
+    parser.add_argument("--synthetic-paste", action="store_true")
+    parser.add_argument("--observe-close", action="store_true")
     parser.add_argument("--stage-only", action="store_true")
     parser.add_argument("--legacy-markers", action="store_true")
     parser.add_argument("--jobs", type=int, choices=range(1, 5), default=2)

@@ -387,3 +387,69 @@ python -EsB integration/portable_web.py "$pins" "$matrix" "$p5" "$matrix5" "$spa
 ```
 
 最后一步从 001 的 A 切到 005 的 B，只更改私有资源副本。前序和当前资源均须核对，主线输入必须相同。只在回环模拟 HTTP 和事件服务里验证旧页面与新页面，不调用发布或部署入口。
+
+## 事件与终端
+
+仍采用 001 的私有目录和锁定依赖。下列命令复用上文的 `service_lab`，目录只用一次。服务程序在合成目标上分别测主线 Python 和指定的 Rust 单文件。D 组使用 `--pair D`，服务归档命令也传 `--pair D`。
+
+```bash
+python -EsB integration/paired.py "$pins" "$matrix" "$space/events" --groups A B C D \
+  --cases events --engines chromium firefox webkit --views desktop touch
+python3 -EsB integration/rollup.py "$pins" "$matrix" "$space/events.jsonl" "$space/events" --groups A B C D \
+  --cases events --engines chromium firefox webkit --views desktop touch
+for engine in firefox webkit
+do
+  service_lab "C-$engine" --pair C --engine "$engine" --jobs 1 --suite terminal_browser \
+    --suite workspace_presence || echo '保留两项原始结果'
+done
+```
+
+下例对应本次 C 的失败与复查顺序。重放时只传本次确有的复查项，原样复跑不能改为诊断用例。Firefox 检查构造的输入，WebKit 在保留原等待结果的同时继续观测旧桥接是否关闭。仅允许固定摘要的启动脚本。任何失败组须保留首次记录。
+
+```bash
+service_lab C-paste --engine firefox --synthetic-paste --suite terminal_browser --jobs 1
+service_lab C-repeat --engine webkit --suite terminal_browser --jobs 1 || echo '保留替换失败'
+for i in 1 2
+do
+  service_lab C-close-$i --engine webkit --observe-close --suite terminal_browser --jobs 1
+done
+python3 -EsB integration/channel_results.py "$pins" "$matrix" "$space/service-C.json" "$space/channels-C.json" \
+  --group C --logs "$space/first/captures" "$space/remaining/captures" \
+  --firefox "$space/C-firefox" --webkit "$space/C-webkit" --paste "$space/C-paste" \
+  --webkit-repeat "$space/C-repeat" --webkit-close "$space/C-close-1" --webkit-close "$space/C-close-2"
+```
+
+
+## 扩展场景与回环检查
+
+同批 001，定义可复用的场景清单。命令保留原退出码证据。脚本默认增加 clients。部分检查预期失败，汇总仍要求每个组合均有记录。
+
+```bash
+expanded='creation-paths creation-targets creation-receipts creation-followup creation-directories
+activity-history activity-earlier activity-outputs catalog-round catalog-recovery
+catalog-manage catalog-review catalog-inspection panels-context panels-forms
+goal-mode goal-lifecycle goal-receipt goal-quiet goal-usage
+goal-launch goal-switch goal-adopt-default goal-adopt-paused goal-adopt-start
+goal-attachment goal-unbound tool-workspace tool-connection task-views-entries
+task-views-navigation task-views-parent task-views-child task-views-follow task-views-start
+task-views-steer interaction-mcp interaction-writeStdin interaction-topics interaction-popup
+interaction-inline pending-stack pending-dismissal capability-activity capability-children
+capability-receipts-distinct registry-account registry-links registry-invitations registry-administration
+registry-members registry-recovery registry-deadline registry-invite-delivery registry-recovery-delivery
+registry-link-entry delivery-shortcuts-enter delivery-shortcuts-control delivery-shortcuts-meta delivery-shortcuts-alt
+delivery-echo-before delivery-echo-after delivery-echo-lost delivery-echo-text delivery-echo-many
+delivery-echo-other delivery-echo-unknown delivery-retry-pointer delivery-retry-enter delivery-retry-replaced
+delivery-retry-updated delivery-scope-revision delivery-scope-binding delivery-scope-permission delivery-scope-session
+delivery-scope-epoch preflight'
+run_matrix_probe() {
+  local label="$1"
+  shift
+  python -EsB integration/paired.py "$pins" "$matrix" "$space/$label" "$@" || echo "保留 $label 原始结果"
+  python3 -EsB integration/rollup.py "$pins" "$matrix" "$space/$label.jsonl" "$space/$label" "$@"
+}
+run_matrix_probe extended --groups A D B C --cases $expanded --engines chromium --views desktop
+run_matrix_probe cycles-ui --groups A B C D --cases trace-activity-history trace-activity-earlier \
+  --engines chromium --views desktop touch
+```
+
+回环诊断只在固定摘要的测试副本中为旧断言增加可见行数、按钮和错误提示观察，不改游标或服务响应。不能与原用例在同一测试目录混合运行。

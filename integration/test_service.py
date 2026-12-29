@@ -6,9 +6,27 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from service_results import CATALOG, attempt, summarize
+from service_lab import BE, FE, package_info
 
 
 class Service(unittest.TestCase):
+    def test_only_the_declared_pair_can_supply_the_web(self):
+        pins = {"main": "1" * 40, FE: "2" * 40, BE: "3" * 40}
+        proof = dict(frontendSha256="f" * 64, frontendFiles=275)
+        backend = self.path / "backend"
+        backend.mkdir()
+        for name, branch in (("C", "main"), ("D", FE)):
+            info = dict(
+                commit=pins[BE], rustCommit=pins[BE], webCommit=pins[branch], buildProfile="build", **proof
+            )
+            (backend / "package-info.json").write_text(json.dumps(info))
+            self.assertEqual(package_info(self.path, pins, proof, name), info)
+            for wrong in set("ABCD") - {name}:
+                with self.assertRaises(ValueError):
+                    package_info(self.path, pins, proof, wrong)
+            with self.assertRaises(ValueError):
+                package_info(self.path, pins, proof | dict(frontendFiles=221), name)
+
     def setUp(self):
         temp = TemporaryDirectory()
         self.addCleanup(temp.cleanup)
