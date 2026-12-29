@@ -5,6 +5,7 @@ import json
 
 from fe11_baseline import index, require
 from fe13_inventory import (
+    DEVTOOL,
     MATRIX,
     MATRIX_PRODUCT,
     ORIGIN,
@@ -17,7 +18,7 @@ from matrix import BOOK
 
 
 def records(pattern):
-    """Keep FE13.4 pinned. Extra contract and review inputs are unchanged across all three baselines."""
+    """Keep FE13.4 pinned. Contract and review inputs outside the frozen tables are unchanged."""
     frozen = previous_tables(BOOK)
     for path in sorted(BOOK.glob(pattern)):
         key = path.relative_to(BOOK).as_posix()
@@ -66,7 +67,7 @@ def review(book):
 
     base = json.loads((book / "baseline.json").read_bytes())
     revisions = {base["revieweeeaea9b"]}
-    if commit == MATRIX:
+    if commit in (MATRIX, DEVTOOL):
         revisions.add(MATRIX_PRODUCT)
     moved = revised = 0
     for link in current("sources/relocations.jsonl"):
@@ -80,7 +81,7 @@ def review(book):
         revised += source != target
         for key in link["items"]:
             updates[key].setdefault("relocations", []).append({k: v for k, v in link.items() if k != "items"})
-    expected = (23, 305, 185, 4) if commit == MATRIX else (23, 301, 184, 4)
+    expected = (23, 305, 185, 4) if commit in (MATRIX, DEVTOOL) else (23, 301, 184, 4)
     require((len(edited), changed_refs, moved, revised) == expected, "Review BUILD-16 source coverage")
     return dict(
         commit=commit, edited=sorted(edited), changedReferences=changed_refs, moved=moved, revised=revised

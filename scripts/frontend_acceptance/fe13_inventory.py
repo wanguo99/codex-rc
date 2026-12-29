@@ -23,12 +23,17 @@ MATRIX = "e31dde2249a107a20e47bc8c76e585458bb7c596"
 MATRIX_PRODUCT = "a7006493c49558bb54a8fc8c74545192607ac4b3"
 MATRIX_LIVE = "0548fdfbdc0d05b8c9e29dea5e1df5678d586b0149830ce3caf949b86f28e992"
 MATRIX_TABLES = "3cf7bda41adf3790d9b85b64f1618a003b169010680d23508289e128073f07eb"
+DEVTOOL = "315a1e8b986f4692015035fe19a591ed0c86f46a"
+DEVTOOL_PRODUCT = "d8721926060150c428c76cb769e4542869a39e96"
+DEVTOOL_LIVE = "4732f4321cbc41676ae2e4feca103466fb850250dbc2bd3c77866cfd3f62cb36"
+DEVTOOL_TABLES = "38ddbbaf100ee64306faea8d7790bc4f644b4f08a8f664d7a9fbc64b2cd49c11"
 BASELINES = {
     "d73e40869623939a7471bf6794d63bc7ce0b801a": ORIGIN,
     "1378274c79be16a20d3456afa83244b7e8a544a0": BUILD16,
     "d50dab5d1868baece4c38c791106b32256c03dd8": MATRIX,
+    "fb2be9e61fe90ee7ecae5caa1908bdd90560d9e4": DEVTOOL,
 }
-INVENTORIES = {frozen.LIVE: ORIGIN, BUILD16_LIVE: BUILD16, MATRIX_LIVE: MATRIX}
+INVENTORIES = {frozen.LIVE: ORIGIN, BUILD16_LIVE: BUILD16, MATRIX_LIVE: MATRIX, DEVTOOL_LIVE: DEVTOOL}
 DEFINITION_COUNT = 310
 MAIN_INPUTS = ("docs/product-inventory", "frontend", "backend", "docs/api-v2.json", "docs/events-v2.json")
 
@@ -62,23 +67,28 @@ def inventory_commit(book):
 
 def build16_definitions(data, commit):
     records = list(map(json.loads, data.splitlines()[DEFINITION_COUNT:]))
-    expected = {BUILD16: 25, MATRIX: 26}.get(commit)
+    expected = {BUILD16: 25, MATRIX: 26, DEVTOOL: 27}.get(commit)
     require(len(records) == expected and len({r["id"] for r in records}) == 23, "Unexpected BUILD-16 changes")
     return records
 
 
-def _matrix_inverse(inputs):
-    """Restore the exact BUILD-16 evidence before reversing its two earlier updates."""
-    require(frozen.digest(inputs.items()) == MATRIX_TABLES, "Different matrix tables")
-    change = build16_definitions(inputs["changes/definitions.jsonl"], MATRIX)[-1]
-    require(change["id"] == "F24-094" and change["commit"] == MATRIX_PRODUCT, "Review matrix change")
+def _matrix_inverse(inputs, commit=MATRIX):
+    """Undo one reviewed F24-094 change, including the prior product revision."""
+    tables, product, prior_tables, prior = {
+        MATRIX: (MATRIX_TABLES, MATRIX_PRODUCT, BUILD16_TABLES, BUILD16),
+        DEVTOOL: (DEVTOOL_TABLES, DEVTOOL_PRODUCT, MATRIX_TABLES, MATRIX),
+    }[commit]
+    require(frozen.digest(inputs.items()) == tables, "Different matrix tables")
+    change = build16_definitions(inputs["changes/definitions.jsonl"], commit)[-1]
+    require(change["id"] == "F24-094" and change["commit"] == product, "Review matrix change")
     changes = [
-        {"table": "changes/definitions.jsonl", "keep": 335},
-        {"table": "changes/main-commits.jsonl", "keep": 62},
-        {"table": "changes/verification.jsonl", "keep": 38},
-        {"table": "features/F24.jsonl", "line": 94, "id": change["id"], "previous": change["prior"]},
+        {"table": name, "keep": len(inputs[name].splitlines()) - 1}
+        for name in ("changes/definitions.jsonl", "changes/main-commits.jsonl", "changes/verification.jsonl")
     ]
-    return frozen.previous_inputs(inputs, changes, BUILD16_TABLES, "5bfac26d")
+    changes.append(
+        {"table": "features/F24.jsonl", "line": 94, "id": change["id"], "previous": change["prior"]}
+    )
+    return frozen.previous_inputs(inputs, changes, prior_tables, prior[:8])
 
 
 def _build16_inverse(inputs):
@@ -156,7 +166,11 @@ def previous_tables(book):
     if commit == ORIGIN:
         return frozen.live_tables(book)
     inputs = {name: (book / name).read_bytes() for name in frozen.names(book)}
-    return _build16_inverse(_matrix_inverse(inputs) if commit == MATRIX else inputs)
+    if commit == DEVTOOL:
+        inputs = _matrix_inverse(inputs, DEVTOOL)
+    if commit in (MATRIX, DEVTOOL):
+        inputs = _matrix_inverse(inputs)
+    return _build16_inverse(inputs)
 
 
 @cache

@@ -31,11 +31,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          expected='65a778f01c9627ab369b6325611b504f725024040dba5c978ac83b027a89b4c4  devtool'
+          expected='ae5d17509367544061f9fee72266a2ba66e41a46b4a45afe963d9c92f6027595  devtool'
           [[ -x devtool && ! -L devtool && -f devtool.sha256 && ! -L devtool.sha256 ]]
           [[ "$(sha256sum devtool)" == "$expected" ]]
           [[ "$(<devtool.sha256)" == "$expected" ]]
-          [[ "$(./devtool --version)" == 0.35.13 ]]
+          [[ "$(./devtool --version)" == 0.35.14 ]]
       - name: Run checks in the Linux builder
         id: checks
         shell: bash

@@ -26,7 +26,7 @@ class FrozenInventory(unittest.TestCase):
             self.assertEqual(verdict["verdict"], "仅静态核对")
             changed = review.coverage_changes(BOOK)
             self.assertIn("W18-565", changed)
-            if current in (review.BUILD16, review.MATRIX):
+            if current in (review.BUILD16, review.MATRIX, review.DEVTOOL):
                 self.assertEqual(len(changed), 103)
                 source = (BOOK / "acceptance/feature.jsonl").read_bytes().splitlines()
                 self.assertEqual(
@@ -39,7 +39,26 @@ class FrozenInventory(unittest.TestCase):
 
     def test_matrix_recovers_exact_build16_evidence_and_rejects_changed_tables(self):
         tables = {name: (BOOK / name).read_bytes() for name in frozen.names(BOOK)}
-        if review.inventory_commit(BOOK) == review.MATRIX:
+        current = review.inventory_commit(BOOK)
+        if current == review.DEVTOOL:
+            previous = review._matrix_inverse(tables, review.DEVTOOL)
+            self.assertEqual(frozen.digest(previous.items()), review.MATRIX_TABLES)
+            path = "features/F24.jsonl"
+            latest = json.loads(tables[path].splitlines()[93])
+            earlier = json.loads(previous[path].splitlines()[93])
+            self.assertEqual(latest["revision"], review.DEVTOOL_PRODUCT)
+            self.assertEqual(earlier["revision"], review.MATRIX_PRODUCT)
+            self.assertIn("0.35.14", latest["failure"])
+            self.assertNotIn("0.35.14", earlier["failure"])
+            for altered in (tables | {path: previous[path]}, previous):
+                with self.assertRaisesRegex(ValueError, "matrix tables"):
+                    review._matrix_inverse(altered, review.DEVTOOL)
+            with self.assertRaisesRegex(ValueError, "matrix tables"):
+                review._matrix_inverse(tables, review.MATRIX)
+            with self.assertRaisesRegex(ValueError, "Unexpected BUILD-16"):
+                review.build16_definitions(tables["changes/definitions.jsonl"], review.MATRIX)
+            tables = previous
+        if current in (review.MATRIX, review.DEVTOOL):
             previous = review._matrix_inverse(tables)
             self.assertEqual(frozen.digest(previous.items()), review.BUILD16_TABLES)
             path = "features/F24.jsonl"
