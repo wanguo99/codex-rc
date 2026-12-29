@@ -20,20 +20,23 @@ export function orderedStages(order: PlanStageOrder, items: NonNullable<SessionD
 }
 
 export type ChecklistAttempt = {
-  before?: string | null
+  before: SessionDetails['planReportId'][]
   turn: string | null
   previous: SessionDetails['plan']
-  ended?: boolean
-  expired?: boolean
+  outcome?: 'reported' | 'ended' | 'expired'
 }
 
 // A revision can change because a plan moved to history. Conversely a report
 // of identical steps has a new receipt. Only this turn's receipt is conclusive.
 export function checklistReport(attempt: ChecklistAttempt | undefined, data: SessionDetails) {
-  if (!attempt || !data.planReportId || attempt.before === data.planReportId) return ''
-  if (data.planIssue) return data.planIssue
+  if (!attempt || !data.planReportId || attempt.before.includes(data.planReportId)) return ''
   const { plan } = data
-  if (!plan?.steps.length || (attempt.turn && attempt.turn !== plan.turnId)) return ''
+  // A request made while idle starts a new turn. An old turn's final
+  // detail can still arrive before we learn the new turn ID.
+  if (plan && (attempt.turn ? attempt.turn !== plan.turnId : attempt.previous?.turnId === plan.turnId))
+    return ''
+  if (data.planIssue) return data.planIssue
+  if (!plan?.turnId || !plan.steps.length) return ''
   const old = attempt.previous?.steps
   const same =
     old?.length === plan.steps.length &&

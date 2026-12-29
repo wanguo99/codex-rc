@@ -59,14 +59,21 @@ export function useTaskDetails(props: Reader, section: Ref<TaskSection>, options
     () =>
       visible.value && props.thread.attached && !change.value && !draft.value && !review.value && !busy.value,
   )
+  let retryPlan = false
   function recheckUsage() {
     visible.value = document.visibilityState === 'visible'
     // The first read may still be in flight, or a peer may have resumed a
     // paused goal while this page was away. Remember the invalidation now.
     if (visible.value && section.value === 'goal' && props.thread.attached) usagePending.value = true
   }
-  document.addEventListener('visibilitychange', recheckUsage, { signal: lifetime.signal })
-  props.adapter.recovery.observeReads(lifetime.signal, () => {}, recheckUsage)
+  function restored() {
+    recheckUsage()
+    // An unchanged revision will not trigger another detail read after
+    // reconnection. Only retry a temporary failure in this open plan.
+    if (retryPlan && section.value === 'plan' && canRefresh.value && valid()) void read()
+  }
+  document.addEventListener('visibilitychange', restored, { signal: lifetime.signal })
+  props.adapter.recovery.observeReads(lifetime.signal, () => {}, restored)
   watch(
     () => props.thread.activeTurnId,
     (_, prior) => {
@@ -102,6 +109,7 @@ export function useTaskDetails(props: Reader, section: Ref<TaskSection>, options
       error.value = ''
     }
     usagePending.value = false
+    retryPlan = false
     try {
       if (!valid(signal)) return
       if (!agent) {
@@ -123,6 +131,7 @@ export function useTaskDetails(props: Reader, section: Ref<TaskSection>, options
     } catch (e) {
       if (valid(signal)) {
         const temporary = temporaryTranscriptFailure(e)
+        retryPlan = temporary && section.value === 'plan'
         if (quiet && temporary) return
         // Keep only the same scoped child or plan through transient failures.
         // A changed scope, access denial or malformed reply must clear the view.

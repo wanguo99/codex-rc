@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref, useTemplateRef } from 'vue'
 import type { SessionDetails, HistoryPage } from '../../domain/session'
 type Agent = SessionDetails['children'][number]
 const props = defineProps<{
@@ -10,6 +10,25 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ show: [agent?: Agent]; earlier: [cursor: string] }>()
 const historyOpen = ref(false)
+const back = useTemplateRef<HTMLButtonElement>('back')
+const rows = useTemplateRef<HTMLButtonElement[]>('rows')
+let listTop = 0
+
+async function visit(event: Event, agent?: Agent) {
+  const prior = props.child?.id
+  const body = (event.currentTarget as HTMLElement).closest('.progress-body')
+  if (agent) listTop = body?.scrollTop ?? 0
+  emit('show', agent)
+  await nextTick()
+  if (!body?.isConnected || props.child?.id !== agent?.id) return
+  // The child can be much shorter than its parent. Restore only a retained
+  // list, never a row discarded after a failed authorization check.
+  const target = agent ? back.value : rows.value?.find((row) => row.value === prior)
+  if (!target) return
+  target.focus({ preventScroll: true })
+  body.scrollTop = agent ? 0 : listTop
+}
+
 const agents = computed(() => {
   const active: Agent[] = []
   const other: Agent[] = []
@@ -32,7 +51,7 @@ const statuses: Record<string, string> = {
 <template>
   <template v-if="child">
     <div class="task-line">
-      <button class="outline" type="button" @click="emit('show')">返回子智能体</button>
+      <button ref="back" class="outline" type="button" @click="visit($event)">返回子智能体</button>
       <span class="muted">只读对话</span>
     </div>
     <button
@@ -73,10 +92,12 @@ const statuses: Record<string, string> = {
           <button
             v-for="agent in items"
             :key="agent.id"
+            ref="rows"
+            :value="agent.id"
             type="button"
             class="outline agent-row"
             :disabled="busy"
-            @click="emit('show', agent)"
+            @click="visit($event, agent)"
           >
             <span class="agent-name" :title="agent.title"
               >{{ agent.title }}<small v-if="agent.role" class="muted"> · {{ agent.role }}</small></span
