@@ -2,7 +2,7 @@
 
 本记录对应[构建框架专项](build-framework.md)的 BUILD-15 和 BUILD-16。每批试验在同一份隔离源码中分别构建 A、B、C、D 四个 Linux x86_64 单文件。四组均通过 `test-integration`，两套 Web 各编译一次。验收对象为构建、装配与隔离服务联调。完整 FE13 产品验收、长稳、安装升级、合并和发布仍须分别记录。
 
-最新实测见 [FE13.13 与 P6-09](#fe1313-p609)，使用[对应提交清单](../../tests/build/pins/fe13.13-p6-09.json)。准备和复验时都要传入同一份清单。两条分支的接入差异见[同步预演](#branch-sync)。
+最近一次固定远端来源的实测见 [FE13.14a 与 P6-10](#fe1314a-p610)，使用[对应提交清单](../../tests/build/pins/fe13.14a-p6-10.json)。准备和复验时都要传入同一份清单。两条分支的接入差异见[同步预演](#branch-sync)。
 
 ## 当前准备脚本的默认来源
 
@@ -13,7 +13,7 @@
 | feature/rust-rc-frontend | `99fd38f2f90c1b44c221c111d4226b2396a065aa` | `rust-frontend` 为 `8a30d0e6f74cf48190f6b50ba36dbdb20eb1a64d` |
 | feature/rust-rc-backend | `fef1c5b30a72c48c1f9bdd9f977fe927942c9746` | `rust` 为 `9bc12bafd9fbfe067565dfbc278327073b9c3938` |
 
-后端专用夹具位于 `integration/sources/backend/`。新旧来源均保留 `scripts/container-job.sh` 的历史任务清单，以及 `scripts/verify-rust-quality.sh`、`scripts/rust_scratch.sh` 的前置拒绝检查，供 `test_rust_quality.py` 使用。日常构建仍由 Devtool 直接执行。新版本另带入 `scripts/rust_linux_candidate.py`、`scripts/test_rust_release_probe.py`、`docs/rust-rc-linux.md` 和 `examples/rust-rc.service`。审计脚本、更新公钥及 LICENSE 经 Git 对象比对后取自主线。
+后端专用夹具位于 `integration/sources/backend/`。首批和默认来源均保留 `scripts/container-job.sh` 的历史任务清单，以及 `scripts/verify-rust-quality.sh`、`scripts/rust_scratch.sh` 的前置拒绝检查，供 `test_rust_quality.py` 使用。日常构建仍由 Devtool 直接执行。新版本另带入 `scripts/rust_linux_candidate.py`、`scripts/test_rust_release_probe.py`、`docs/rust-rc-linux.md` 和 `examples/rust-rc.service`。审计脚本、更新公钥及 LICENSE 经 Git 对象比对后取自主线。
 
 新旧来源均通过准备和源码树核对。单独运行合成测试时，首次手工容器缺少 `PYTHONPATH`，导致 3 项报错。使用框架的 `PYTHONPATH=/work/src/backend` 和源码外私有临时目录后，新旧质量测试各 22 项通过。新后端原有的 `test_rust_linux_candidate.py` 另有 14 项合成测试通过。该测试仅在隔离测试区临时取用。旧候选脚本假设前后端提交相同，跨分支候选装配需要独立验证。
 
@@ -24,7 +24,7 @@
 ```bash
 set -eu
 umask 077
-pins=tests/build/pins/fe13.13-p6-09.json
+pins=tests/build/pins/fe13.14a-p6-10.json
 python3 -EsB tests/build/prepare_matrix.py .local/matrix-trial --pins "$pins"
 (
   cd .local/matrix-trial
@@ -41,6 +41,12 @@ python3 -EsB tests/build/verify_matrix.py .local/matrix-trial --pins "$pins"
 - 每批使用新目录和空 Web 缓存。四条命令可顺序执行。复验脚本只读比对当前组别与各自归档回执、源码快照、依赖锁、镜像、资源、预算、单文件和联调记录。每套 Web 必须恰有一次编译和一次复用。重复执行某一组会改变最新运行编号和缓存状态，应另开一批。
 - `versions.json` 固定来源提交、根树、目录及子树、测试夹具、契约、清单、各组配置和锁摘要。准备与复验都按 Git 对象逐项比对文件和执行位。仅从前端分支带入独立验收脚本和必要夹具，从后端分支带入 Rust 示例、契约、夹具及质量检查文件。B、C、D 只在副本内启用。输出保存在 `output/<配置>/target/`，原始回执保存在 `.local/acceptance/<运行编号>/<配置>/`，批次标识和快照摘要保存在 `.local/matrix/freeze.json`。
 - 复验默认批次时，在两条 Python 命令中同时去掉 `--pins "$pins"`。改用 `--initial` 仅用于重建 BUILD-01 的旧映射。旧前端从 `013b64c1:frontend` 取用，旧后端从 `881b6415:rust` 取用。旧版仅准备当时已有的夹具。
+
+### 同步主线后的后端夹具
+
+准备和复验都读取清单中后端提交的 Git 树。旧批次的质量检查仍按原提交提取 `scripts/container-job.sh`。已接入 Devtool 的后端分支须包含 `scripts/build/web-tests.sh`、`configs/build/build-baseline.toml`、A 和 C 配置，并删除旧总控脚本。此时不再提取旧任务清单，质量检查使用当前框架的任务和验收配置。不要将后端开发分支指向 `rust/` 的 C 配置覆盖到使用 `rust-backend/` 的试验区。
+
+缺少上述两套布局、只同步部分文件、新旧入口并存或用链接代替普通文件时停止。核对所选提交的接入情况，再生成新的固定清单。保留旧批次的原始提交和回执。
 
 ## 2026-12-29 首批实测与来源
 
@@ -191,7 +197,7 @@ A、C 的 Web 摘要与第二批一致。B、D 的 Web 摘要为 `58a9d07f59b5e1
 <a id="fe1313-p609"></a>
 ## 2026-12-29 增量批次 FE13.13 与 P6-09
 
-按上面的[固定清单](../../tests/build/pins/fe13.13-p6-09.json)运行，框架 `7005b34c82d3a020b812ee8482e2ab8e0d5a3007`，批次 `17d661dda4714206b773802c5eba5c19`。原版前后端与联调方案沿用首批提交。新版 Web 来自 `2b7d4bb60cf19a9e8a3ba5a1225216f2c5653272`，目录树 `31a2f6b1516343db0e74e7e82095da2b8235ced3`。Rust 来自 `9143705d53482cc9e6c3a856239c304fb2cbff43`，目录树 `abf41a51d62e16b1ac3add3c96de6789b244b4ff`。相对 P6-08，Rust 子树与 Cargo 清单未变，后端独立前版脚本及夹具按新提交核对。
+按该批[固定清单](../../tests/build/pins/fe13.13-p6-09.json)运行，框架 `7005b34c82d3a020b812ee8482e2ab8e0d5a3007`，批次 `17d661dda4714206b773802c5eba5c19`。原版前后端与联调方案沿用首批提交。新版 Web 来自 `2b7d4bb60cf19a9e8a3ba5a1225216f2c5653272`，目录树 `31a2f6b1516343db0e74e7e82095da2b8235ced3`。Rust 来自 `9143705d53482cc9e6c3a856239c304fb2cbff43`，目录树 `abf41a51d62e16b1ac3add3c96de6789b244b4ff`。相对 P6-08，Rust 子树与 Cargo 清单未变，后端独立前版脚本及夹具按新提交核对。
 
 使用已准备的镜像和下载，`OFFLINE=1`、`--jobs 4`，不指定镜像 ID，初始 Web 和 Cargo 编译缓存均为空。四组依次通过，A、C 的 Web 摘要为 `a60ffc8017a1ad46748dd5a148aaeb5f1fc199f2a018f75721d8fc52cf693b3a`，B、D 为 `3a2099662682320ce90fdecc9eaa5cf80a9952c103a88f0df125ff217da2fac8`。共核验 992 个文件和相应服务行为。
 
@@ -215,6 +221,24 @@ A、C 的 Web 通过 38 项预算。B、D 通过 46 项资源预算和两项完�
 FE13 的 237 项、Chromium 领域的 693 项、其余浏览器验收、22 项 Rust 质量检查通过。Rust 通过 494 项，另有 4 项依赖独立导入、签名互操作或安装夹具的测试未执行。Python 共 1,011 项，跳过 10 项。验证 SSH 主机身份拒绝、双 WSS 和审批完成同步。核对九个归档成员，从两个来源各验证 184 项资源与 270 份编码响应，匿名访问目标和事件分别为 401、403。
 
 装配后 Web 摘要为 `301eda2c1c9823ed55c3bf36bfcfcd68894436d933172d74e3b4bd7bf5531ef1`，单文件为 `00be9e43b24e48257b6022d581575321883b9fbe9aefc5e85d3e05d6cafbac9b`，内部归档为 `6d92ebee04b6213604a9f3e30a53dddf1cf677ce756c04474292d3ae61ebf9b2`。回执标明 `publicRelease=false`，5 份标准许可文本仍需人工核对。没有签名或替换服务。
+
+<a id="fe1314a-p610"></a>
+## 2026-12-29 增量批次 FE13.14a 与 P6-10
+
+按[本批清单](../../tests/build/pins/fe13.14a-p6-10.json)固定主线及框架 `5bfac26d`、前端 `f4371eb3`、后端 `dc3b2d55` 和联调方案 `7453d099`。主线原版 Web 包含两项审批焦点测试的修订。相对上批，两个新实现都有产品改动，npm、Cargo 锁保持不变。
+
+在同一份隔离检出中并行执行上面的四条 `test-integration`，每条指定 `--jobs 4`。使用已核对的离线镜像和下载缓存，初始 Web、Cargo 编译缓存均为空。同一套 Web 只编译一次，C 和 D 等待对应 Web，写入相同 Cargo 目标时也会排队。下表包含等待时间，不能将各组秒数相加作为并行总耗时。
+
+| 组合 | 秒数 | Web | HTTPS 文件 | 单文件 SHA-256 |
+| --- | ---: | --- | ---: | --- |
+| A | 167 | 编译 | 221 | `31c3f32dd639d819c1503aab195a193341b2b0136f08587d4882b24c5f94d2ba` |
+| B | 184 | 编译 | 275 | `1657b010c33325bbf736cb91817cf597fc6497cb99feaa6d8cdf8cfb55a6c0a0` |
+| C | 352 | 复用 | 221 | `1dec5f738335712acb466bc89eb1f83ab944cb3421db88055de7fb2d0ae40a42` |
+| D | 527 | 复用 | 275 | `211e7356b7f2f850936513fa50b653801ef65d71b72f066819a75c2590c1266c` |
+
+四组共 992 项。原版及重构 Web 分别通过 38、46 项资源预算。新版 Web 净目录为 3,307,687 / 3,400,000 字节，`transcriptStore` 与 `sessionPreferences` 的传输体积距上限分别只剩 16 和 23 字节。批次 `1a415f4904874337b52af37d7c17b87f`，快照 `efd8312816ebb21e27417c9ce85832b4cd91f77f467adbf06eed171911cc96d5`。独立复验结果与首份 JSON 逐字节相同，SHA-256 为 `c8a2f93d212127fa093ac409f04a2aef9326e8031c602c77ac1a26d0ea3abd51`。
+
+本批验证构建和服务联调。FE13.14a 的专项清单仍固定旧来源，合并后须单独审阅受影响的定义、定位和验收依据。P6-10 独立的多代资源、前序证据、在途拒绝与升级回退继续按后端计划验证。不能将上批 D 组的内部更新或本批四项联调作为这些检查的结果。
 
 <a id="branch-sync"></a>
 ## 2026-12-29 特性分支同步预演

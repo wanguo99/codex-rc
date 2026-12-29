@@ -74,6 +74,13 @@ PROFILES = {
     "C": "config-rust-backend-origin-frontend",
     "D": "config-rust-backend-rust-frontend",
 }
+LEGACY_JOB = "scripts/container-job.sh"
+DEVTOOL_LAYOUT = (
+    "scripts/build/web-tests.sh",
+    "configs/build/build-baseline.toml",
+    f"configs/build/{PROFILES['A']}.toml",
+    f"configs/build/{PROFILES['C']}.toml",
+)
 FIXTURES = {
     "frontend": ("scripts/frontend_acceptance",),
     "backend": (
@@ -85,7 +92,7 @@ FIXTURES = {
         "scripts/rust_quality.py",
         "scripts/test_rust_quality.py",
         # The quality tests inspect the historical task list and exercise two preflight failures.
-        "scripts/container-job.sh",
+        LEGACY_JOB,
         "scripts/verify-rust-quality.sh",
         "scripts/rust_scratch.sh",
     ),
@@ -156,23 +163,38 @@ def inputs(root):
     return {p.as_posix(): [digest(root / p), bool(info[2] & 0o100)] for p, info in entries(root)}
 
 
+def tracked(root, commit, *paths):
+    for line in git(root, "ls-tree", "-rz", commit, "--", *paths).split(b"\0")[:-1]:
+        meta, path = line.split(b"\t", 1)
+        mode, kind, blob = meta.decode().split()
+        require(kind == "blob" and mode in ("100644", "100755"), "Invalid matrix input")
+        yield os.fsdecode(path), (blob, mode == "100755")
+
+
+def matrix_fixtures(root, pins, original):
+    """Select quality fixtures from the pinned backend tree, never from the caller's checkout."""
+    paths = fixture_paths(original)
+    if original:
+        return paths
+    backend = pins["feature/rust-rc-backend"]
+    present = {name for name, _ in tracked(root, backend, LEGACY_JOB, *DEVTOOL_LAYOUT)}
+    if present == {LEGACY_JOB}:
+        return paths
+    require(present == set(DEVTOOL_LAYOUT), "Incomplete or mixed backend build layout")
+    # The synced quality suite exercises the framework's actual tasks and C profile.
+    return paths | {"backend": tuple(name for name in paths["backend"] if name != LEGACY_JOB)}
+
+
 def layout(root, version, files):
     """Check all inputs outside the four product trees, including every fixture."""
-
-    def tracked(commit, *paths):
-        for line in git(root, "ls-tree", "-rz", commit, "--", *paths).split(b"\0")[:-1]:
-            meta, path = line.split(b"\t", 1)
-            mode, kind, blob = meta.decode().split()
-            require(kind == "blob" and mode in ("100644", "100755"), "Invalid matrix input")
-            yield os.fsdecode(path), (blob, mode == "100755")
 
     def auxiliary(name):
         return name.split("/", 1)[0] not in SOURCES and name != "versions.json"
 
-    expected = {p: v for p, v in tracked(version["framework"]["commit"]) if auxiliary(p)}
+    expected = {p: v for p, v in tracked(root, version["framework"]["commit"]) if auxiliary(p)}
     for side, paths in version["fixtures"].items():
         commit = version["sources"]["rust-" + side]["commit"]
-        for name, pair in tracked(commit, *paths):
+        for name, pair in tracked(root, commit, *paths):
             expected["integration/sources/" + side + "/" + name] = pair
     for profile in list(PROFILES.values())[1:]:
         file = profile + ".toml"
@@ -196,7 +218,7 @@ def describe(root, original=False, pins=None):
     }
     fixtures = {
         name: {p: oid(root, sources["rust-" + name]["commit"] + ":" + p) for p in paths}
-        for name, paths in fixture_paths(original).items()
+        for name, paths in matrix_fixtures(root, pins, original).items()
     }
     locks = {name: digest(root / name) for name in LOCKS}
     contracts = {name: digest(root / "docs" / name) for name in ("api-v2.json", "events-v2.json")}
@@ -276,11 +298,12 @@ def prepare(destination, original=False, overrides=None):
     git(root, "checkout", "--quiet", "--detach", framework)
     # Preserve the exact main subtrees, including its original tests, even if framework tests changed.
     git(root, "restore", "--source=" + pins["main"], "--worktree", "--", "frontend", "backend")
+    fixtures = matrix_fixtures(root, pins, original)
     for name in ("frontend", "backend"):
         branch, path = locations["rust-" + name]
         sha = pins[branch]
         extract(root, sha + ":" + path, root / ("rust-" + name))
-        extract(root, sha, root / "integration/sources" / name, fixture_paths(original)[name])
+        extract(root, sha, root / "integration/sources" / name, fixtures[name])
     for profile in list(PROFILES.values())[1:]:
         file = profile + ".toml"
         with (
