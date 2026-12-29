@@ -12,6 +12,10 @@ from fe13_mapping_sources import PRODUCT, contents, parts
 # number. A changed or duplicated fragment must be reviewed again.
 REQUEST = "rust-frontend/src/application/commands/usePlanRequest.ts"
 REPLACEMENTS = {
+    "rust-frontend/src/features/terminal/useTerminalWorkspace.ts:175": (
+        "rust-frontend/src/features/terminal/useTerminalWorkspace.ts",
+        "terminalReports.remember(scope, slots)",
+    ),
     f"{REQUEST}:58-95": (
         REQUEST,
         "before: [data.planReportId, thread.value.planReportId, props.thread.planReportId]",

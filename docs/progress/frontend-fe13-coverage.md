@@ -62,3 +62,59 @@ PYTHONPATH=backend:tests:scripts .venv/bin/python -B -W error -m unittest discov
 - `--check` 逐字节重建冻结索引。`--check-checkout` 仅检查迁移起点的原位置，产品变动后使用 `--candidate`。变更范围中任一行失配、删除或人工复核片段不再唯一，均须再次复核。主线树改变也会阻止沿用旧定位。
 - [问题记录](frontend-fe13-issues.jsonl)保留复现、代码、严重度、范围、修复和限制。[实测记录](frontend-fe13-results.jsonl)按 F/W、前端提交、后端提交、A/B/C/D、模拟环境分开。`direct` 记录结果，`indirect` 仅关联，`trigger` 仅触发。一个 W 可多次出现，按组合和版本统计观察条数，禁止相加为全量通过数。
 - 只有显式选定的 `publish` 行才会经 `fe13_progress.py --append` 追加到[前端逐号账本](frontend.jsonl)。工具拒绝改写历史、跨组覆盖、重复阶段和替换号。首批 `FE13.7.P0` 追加 9 条三核模拟观察，W18-284 直接验证通过，其他八条保留单题、遮挡或按键排列等边界，详见[按键实测](frontend-fe13-baseline.md#前置-p0-整改)。单项复验范围可以比历史窄。
+
+## FE13.5 工作计划、目标与子智能体
+
+`3ca39c78b3306e246d8474fa9c33d13e75541404` 修复回执和返回位置。`3816d21773f0d0dcb6ef171bd62b46e8bb80c8e4` 增加[正向清单入口](../../scripts/frontend_acceptance/fe13_plan_pair.py)，两者产品树相同。`99fd38f2` 人工复核 W19-349/350/356/358/778 的落点。候选索引 21,241 条文件不变，644 条行对齐，5 条按代码语义复核，未定位 0。
+
+### 先复现再整改
+
+| 问题 | 输入、复现结果和修复 | 复验 |
+| --- | --- | --- |
+| FE13-I002 · P1 | [旧详情和异步回执](../../rust-frontend/tests/fe13/plan-receipts.test.mjs)在 `013b64c1` 原树 9 题 7 败。发送前读取失败、重连、活动号暂缺、迟到旧轮及超时均可导致错误确认或再次等待。现在记录消息发出前控制与面板已知的上报号，轮次和结果独立。 | 暂时失败在可见且有权时补读一次，撤权停止。计划修订、提案修订和报告号分开核对。 |
+| FE13-I003 · P2 | 手机上从历史组下方进入短子对话再返回，原 `scrollTop` 从 1077 回到 0。[子项返回](../../rust-frontend/src/features/tasks/AgentDetails.vue)只在同组仍存在时恢复选中项和位置。 | 回到原行，列表无额外读取。刷新后同项成为活跃子任务，只有一处展示。 |
+| FE13-I004 · P1 · 原版 | A 在运行轮追加核对后显示“本轮已结束”并解除等待。H096 后第一个控制快照和再读 H088 都是同一活动轮次 `synthetic-2`，上报号未变。 | A 的严格和超时场景在两个视口各失败，提前结束反例均复现。B 的同组正向断言通过。原版保留交主线。 |
+
+新版单独构建后执行 `quality:types`、`format:check`、`quality:architecture`、`build` 和 `quality:budget`。领域 64、任务 68、任务复审 28 均通过。三核[回执](../../rust-frontend/tests/fe13/plan-receipts.test.mjs)、[清单](../../rust-frontend/tests/fe13/plan-checklist.test.mjs)、[视图](../../rust-frontend/tests/fe13/plan-views.test.mjs)、[目标](../../rust-frontend/tests/fe13/plan-goals.test.mjs)和[超时](../../rust-frontend/tests/fe13/plan-timeout.test.mjs)各 16/16，真实计时从单击到重读分别为 60,076 / 60,140 / 60,136 ms。另有加速时钟的旧错误分支，单独核对。模拟目标正文 30,000 / 30,001、附件、两种创建模式、暂停、恢复、清除及取消共 6 笔明确 PATCH，操作号不重复。
+
+### 真实 Python 对照
+
+前端验收副本固定 `3816d217`，服务树 `9b68fa97`。A 与 B 的原件摘要分别为 `d69bf4ab4847112776fe89bbef42e2e9cdf04b597ce737ebdea512d8f0c54ac2`、`5b809b72253f71d4976bf9b3f521100b134659dda7368468fc5c7248e681b760`。回环 HTTPS/WSS、临时数据库、独立合成 SSH 和原生事件夹具。仅隔离进程发生重启。
+
+| 场景 | A 原版 | B 新版 |
+| --- | --- | --- |
+| [15 次上报](../../scripts/frontend_acceptance/fe13_limits_pair.mjs) · 三核各 1360×840、390×844 | 6/6，每次 32 个检查 | 6/6，每次 32 个检查 |
+| [计划换轮](../../scripts/frontend_acceptance/fe11_plan_pair.mjs) · Chromium 双视口 | 2/2，各 13 个观察 | 2/2，各 13 个观察 |
+| [严格上报、重新生成及超时](../../scripts/frontend_acceptance/fe11_report_pair.mjs) · Chromium 双视口 | 0/4，另有提前结束反例 2/2 | 4/4，严格各 8、超时各 9 个观察 |
+| [重连与服务重启](../../scripts/frontend_acceptance/fe11_retention_pair.mjs) · Chromium 双视口 | 2/2，各 8 个观察 | 2/2，各 8 个观察 |
+
+15 次全部由原生上报触发 H088，无手动刷新。覆盖 100/101/499/500/501 项、单项 4,096/4,097 个 Unicode 字符、总量 200,000/200,001、空表、空白、无效状态、非对象、恢复和同内容重报。核对每行及顺序、错误、原进度、确认时间、修订和各次独立编号。重连和重启后新设备读取未加载会话，上次清单仍保留确认时间及进度 1/2，无本轮高亮、恢复动作或写入口。观察数量不转换为 W 数。旧 Rust 反例入口保留，需要独立联调会话在当前候选核验。
+
+```bash
+tool=scripts/frontend_acceptance/fe13_lab.py
+rev=3816d21773f0d0dcb6ef171bd62b46e8bb80c8e4
+for web in origin rust; do
+  lab=".local/fe13-plan-$web"
+  .venv/bin/python -B "$tool" --lab "$lab" prepare --frontend "$web" --commit "$rev"
+  for browser in chromium firefox webkit; do
+    PLAYWRIGHT_BROWSER="$browser" .venv/bin/python -B "$tool" --lab "$lab" plans --case limits
+    PLAYWRIGHT_BROWSER="$browser" .venv/bin/python -B "$tool" --lab "$lab" plans --case limits --narrow
+  done
+  .venv/bin/python -B "$tool" --lab "$lab" services --engine chromium --retention --suite retention
+  # A 的提前结束会使以下严格检查退出非零。保留失败，分别执行 A 和 B。
+  .venv/bin/python -B "$tool" --lab "$lab" services --engine chromium --suite plan --suite report
+done
+```
+
+独立联调快照按相同的单组装配路径运行 `scripts/frontend_acceptance/fe13_plan_pair.py --case stages`、`--case report`、`--case timeout`、`--case limits`。C/D 仅在联调会话附加已经核对来源的 `--rust-binary`。本分支隔离副本只执行 A/B。`fef1c5b30a72c48c1f9bdd9f977fe927942c9746` 后端交接另行只读复算为 897 已实现、7 部分、35 未实现、3 占位。剩余 45 个中 3 个关联 6 条 W。未合并进旧冻结索引。
+
+### 并行提前处理的 P0
+
+`4e36fed9b271deb487773590adf39e662cb69abe` 的产品树包含以下两项修复，三核测试均在此组合上复核。另需在后续完整候选重跑。
+
+- FE13-I005 · W18-358 · `4a514ba9`。[缩放与选项](../../rust-frontend/tests/fe13/layout-keyboard.test.mjs)实测 844×390 的 Chromium 恢复缩放和迟到事件两条路径原先均在 8 秒超时，第一次空格已经提交选项 11。修复让视口变化保留用户主动滚离的选项。Chromium 两题、Firefox 和 WebKit 各一题，首按只揭示、零发送，次按一笔、有对应回执，监听已释放。与七条组字专项合跑分别为 9/9、8/8、8/8。原 Chromium `test:accessibility` 通过，保留 axe 未判项的人工检查。
+- FE13-I006 · W23-005/014/016 · `4e36fed9`。[同代次撤权](../../rust-frontend/tests/fe13/access-terminal.test.mjs)最初 Firefox 在等待额外会话改名时超时。改为核对在线目标、配置、原会话订阅、握手关闭和加载壳消失，同号另一目标保留。保留原等待时限。三核各 9/9，原 Chromium 终端 19/19。仅合成通道，未接入实际用户终端。
+
+### 目标复查定义差异
+
+另起 Chromium 的目标全组，W19-700 的场景先读到真实目标，再把第一次复查改为受控 403，后续请求由 Python 处理。[新版复查断言](../../scripts/frontend_acceptance/goal_usage_pair.mjs)在 A 两种视口都失败，B 两种视口均通过。新设计在复查成功后清除读取错误，旧清单要求保留上次错误。属定义冲突，未将 A 归为缺陷或把 B 记为符合旧行为。另见[历史记录](frontend-fe11-coverage.md)。目标全组的其余结果归入补充验收。
