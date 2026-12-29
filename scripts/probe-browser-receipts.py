@@ -28,7 +28,10 @@ from test_child_approvals import child_request, child_resolved, spawned
 from test_directory_tree import DirectoryListing
 from test_sessions import OTHER, T
 
-FRONTEND = Path(__file__).resolve().parents[1] / "frontend"
+WEB = os.environ.get("RC_TEST_FRONTEND", "frontend")
+if WEB not in ("frontend", "rust-frontend"):
+    raise ValueError("Unexpected frontend directory")
+FRONTEND = Path(__file__).resolve().parents[1] / WEB
 
 
 class BrowserProbe(CatalogFixture):
@@ -44,7 +47,7 @@ class BrowserProbe(CatalogFixture):
         origin = f"https://127.0.0.1:{port}"
         cert, key = certificate(root)
         self.secret = secrets.token_urlsafe(24)
-        self.assertTrue((FRONTEND / "dist/index.html").is_file(), "Build frontend/dist first")
+        self.assertTrue((FRONTEND / "dist/index.html").is_file(), f"Build {FRONTEND.name}/dist first")
         await self.setup_catalog(
             ServerConfig(
                 root / "central.sqlite3",

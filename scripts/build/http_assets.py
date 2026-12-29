@@ -5,16 +5,40 @@ import json
 
 
 def verify_public(client, receipt):
+    """Hash actual response bytes without letting HTTPX decompress the body."""
+    import re
+
     files = json.loads(receipt.read_bytes())["files"]
-    scripts = [name for name in files if name.startswith("assets/") and name.endswith(".js")]
-    if not scripts:
-        raise RuntimeError("No JavaScript to exercise")
-    for name in ["index.html", "sw.js", *sorted(scripts)[:2]]:
-        path = "/" if name == "index.html" else "/" + name
-        response = client.get(path, headers={"Accept-Encoding": "identity"})
-        if response.status_code != 200 or hashlib.sha256(response.content).hexdigest() != files[name]:
-            raise RuntimeError(f"Unexpected HTTPS asset: {path}")
-    print("PASS HTTPS index, service worker and static application bytes")
+    if not {"index.html", "sw.js"} <= files.keys() or not all(
+        any(name.startswith("assets/") and name.endswith(suffix) for name in files)
+        for suffix in (".js", ".css")
+    ):
+        raise RuntimeError("Incomplete Web manifest")
+    count = 0
+    for name, expected in sorted(files.items()):
+        if name == "portable-release.json":
+            if client.get("/portable-release.json").status_code != 404:
+                raise RuntimeError("Release metadata is public")
+            continue
+        if name not in {"index.html", "sw.js", "manifest.webmanifest"} and not re.fullmatch(
+            r"(?:assets|icons)/[\w.-]+", name
+        ):
+            raise RuntimeError("Unexpected public asset path")
+        coding = "gzip" if name.endswith(".gz") else "br" if name.endswith(".br") else None
+        path = name[:-3] if coding else name
+        if path not in files:
+            raise RuntimeError(f"Orphan encoded asset: {name}")
+        url = "/" if name == "index.html" else "/" + path
+        with client.stream("GET", url, headers={"Accept-Encoding": coding or "identity"}) as response:
+            if response.status_code != 200 or response.headers.get("content-encoding") != coding:
+                raise RuntimeError(f"Unexpected HTTPS status or encoding: {name}")
+            actual = hashlib.sha256()
+            for chunk in response.iter_raw():
+                actual.update(chunk)
+            if actual.hexdigest() != expected:
+                raise RuntimeError(f"Unexpected HTTPS bytes: {name}")
+        count += 1
+    print(f"PASS {count} HTTPS responses including negotiated gzip and br")
 
 
 def rust_http():

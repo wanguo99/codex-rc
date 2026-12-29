@@ -8,7 +8,7 @@ import sys
 
 from . import dependencies, rust
 from .artifacts import frontend, receipt
-from .common import Task, digest, fresh, main, private, require, write
+from .common import Task, digest, fresh, git, main, private, read, require, write
 from .containers import image, run, workspace
 
 
@@ -40,17 +40,28 @@ def online(task, work, command):
 
 
 def web(task, work):
+    root = work / "src"
+    current = read(root / "frontend/package.json")["scripts"]
+    web = "frontend"
+    if task.frontend == "rust-frontend" and "test:fe13" in current:
+        # FE13 runs its own tests in rust-frontend and replays FE12 in a separate archive.
+        web = task.frontend
+        (root / "frontend").rename(root / web)
+        history = "013b64c14359afa1ff67cc3f2345e66a95a7ade4"
+        selected = task.data["sources"][task.frontend]["commit"]
+        git(task.root, "merge-base", "--is-ancestor", history, selected)
+        git(root, "fetch", "--quiet", "--no-tags", "--no-write-fetch-head", str(task.root), history)
     dependencies.python(task, work, tests=True)
-    dependencies.npm(task, work)
-    dependencies.browsers(task, work)
+    dependencies.npm(task, work, "/work/src/" + web)
+    dependencies.browsers(task, work, web)
     if not task.rust:
-        online(task, work, "npm --prefix frontend audit --omit=dev")
+        online(task, work, "npm --prefix " + web + " audit --omit=dev")
     run(
         task,
         work,
         "bash scripts/build/web-tests.sh",
         label="browser",
-        env={"WEB_VARIANT": task.frontend, "BACKEND_VARIANT": task.backend},
+        env={"WEB_VARIANT": task.frontend, "BACKEND_VARIANT": task.backend, "RC_TEST_FRONTEND": web},
     )
 
 
@@ -138,6 +149,7 @@ def save_reports(task, folder):
                     "usage",
                     "delta",
                     "review",
+                    "fe13",
                 },
                 "Unknown CI report",
             )

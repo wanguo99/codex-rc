@@ -61,7 +61,7 @@ async def serve(app, sock, cert, key):
         await task
 
 
-async def probe(root):
+async def probe(root, web):
     cert, key = certificate(root)
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
@@ -73,7 +73,7 @@ async def probe(root):
                 frozenset({f"https://127.0.0.1:{port}"}),
                 cert,
                 key,
-                Path("frontend/dist").resolve(),
+                (web / "dist").resolve(),
                 port=port,
             )
         )
@@ -84,7 +84,7 @@ async def probe(root):
             for engine in engines():
                 await asyncio.to_thread(
                     subprocess.run,
-                    ["node", "frontend/tests/shared-login-https.mjs", str(port)],
+                    ["node", web / "tests/shared-login-https.mjs", str(port)],
                     env=os.environ | {"RC_FIXTURE_PASSWORD": password, "PLAYWRIGHT_BROWSER": engine},
                     check=True,
                     timeout=90,
@@ -98,11 +98,14 @@ def engines():
 
 
 if __name__ == "__main__":
+    web = Path(os.environ.get("RC_TEST_FRONTEND", "frontend"))
+    if web not in (Path("frontend"), Path("rust-frontend")):
+        raise ValueError("Unexpected frontend directory")
     with tempfile.TemporaryDirectory() as temp:
-        asyncio.run(probe(Path(temp)))
+        asyncio.run(probe(Path(temp), web))
         if "--terminal" in sys.argv:
             sys.path.insert(0, str(Path("tests").resolve()))
             from terminal_browser import verify
 
             for engine in engines():
-                asyncio.run(verify(engine, serve, Path(temp) / "cert", Path(temp) / "key"))
+                asyncio.run(verify(engine, serve, Path(temp) / "cert", Path(temp) / "key", web))
