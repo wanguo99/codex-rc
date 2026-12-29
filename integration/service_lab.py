@@ -18,6 +18,12 @@ from scripts.build.artifacts import manifest
 from scripts.build.common import digest, require
 
 REVIEWED = "dc3b2d55a05ae1e7d5e245beead5f465daf20618"
+BASE07 = "c8e2930646b3843bef6442ae21f1761d38f58888"
+# Review of the service suites does not approve any other lab that imports REVIEWED.
+SERVICE_REVISIONS = (REVIEWED, BASE07)
+REFRESH_MAIN = "315a1e8b986f4692015035fe19a591ed0c86f46a"
+REFRESH_PROOF = "docs/progress/backend-baseline-refresh.json"
+REFRESH_DIGEST = "2f8ce5f2d51e7f56ad3f259464b389eee131c9dd85673cbacf480127aaafef37"
 REGRESSION = "a45d552ce64b836799eb2c02a8075a9f137e215203f7593381bbb3d85f9281e9"
 FIRST = ("live_scope", "pending_revisions", "order", "plan_tool")
 DOCKER = (
@@ -128,7 +134,9 @@ ADAPTERS = {
 
 
 def suite_names(pins):
-    require(pins[BE] == REVIEWED, "Review changed Rust harness first")
+    require(pins[BE] in SERVICE_REVISIONS, "Review changed Rust harness first")
+    if pins[BE] == BASE07:
+        require(pins.get("main") == REFRESH_MAIN, "Review changed Rust reference inventory")
     source = git(ROOT, "show", pins[BE] + ":scripts/rust_regression.py")
     require(sha256(source).hexdigest() == REGRESSION, "Unreviewed Rust runner")
     names = re.search(r'SUITES = """([a-z0-9_\s]+)"""', source.decode()).group(1).split()
@@ -152,7 +160,12 @@ def selection(pins, group, suites, adapted):
 
 
 def adapter(name, raw, info):
-    require(sha256(raw).hexdigest() == ADAPTERS[name][1], "Recheck modified fixture")
+    expected = ADAPTERS[name][1]
+    if info.get("rustCommit") == BASE07:
+        require(name in ("package_info", "platform_package"), "Use the updated native fixture")
+        if name == "platform_package":
+            expected = "448fa9dcf16689f476e70d2b475200882c474506baf9ac73bf1746388c5cef84"
+    require(sha256(raw).hexdigest() == expected, "Recheck modified fixture")
     text = raw.decode()
     if name == "appearance_browser":
         # The current Web has nested disclosures for each step. Exercise the outer group.
@@ -232,7 +245,12 @@ def run(a):
     binary = target / "backend/codex-rc"
     output.mkdir(mode=0o700)
     lab = output / "lab"
-    extract(ROOT, pins[BE], lab, BACKEND_INPUTS)
+    inputs = BACKEND_INPUTS
+    if pins[BE] == BASE07:
+        inputs = (*inputs, REFRESH_PROOF)
+    extract(ROOT, pins[BE], lab, inputs)
+    if pins[BE] == BASE07:
+        require(digest(lab / REFRESH_PROOF) == REFRESH_DIGEST, "Unexpected service inventory proof")
     if a.pair == "C":
         extract(ROOT, pins["main"], lab, ORIGINAL_INPUTS)
     else:

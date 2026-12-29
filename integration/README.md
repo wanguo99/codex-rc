@@ -732,3 +732,23 @@ python3 -EsB integration/channel_results.py "$pins" "$matrix" "$space/service-D.
 ```bash
 python3 -EsB integration/protocols.py "$pins" docs/acceptance/001 docs/comparison/001 "$space/protocols"
 ```
+
+## 006 后端增量
+
+使用[006 固定清单](batches/006.json)。先按同一主线的装配方法准备空目录和已核对的依赖缓存，分别运行两个配置。在联调仓库根目录执行，`space` 为新的私有目录。
+
+```bash
+pins=$PWD/integration/batches/006.json
+matrix=$space/matrix-006
+python3 -EsB integration/batch.py prepare "$pins" "$matrix"
+(
+  cd "$matrix"
+  sha256sum -c devtool.sha256
+  ./devtool --version
+  ./devtool build test-integration -b config-rust-backend-origin-frontend --jobs 4
+  ./devtool build test-integration -b config-rust-backend-rust-frontend --jobs 4
+)
+python3 -EsB integration/increment.py "$pins" "$matrix" "$space/increment-006" CD
+```
+
+服务短测沿用[独立服务流程](#服务对照)并传入此处的两个变量。分别传入 `--pair C`、`--pair D`，各组依次选择 `--group first`、`socket`、`containers`、`remaining`，每次新目录，`--jobs 1`。常规重放直接携带同版基线证明，不人为复现首轮缺失。BASE-07 新增采集输入的审核仅供本服务短测，其他工具仍各自锁定原始版本。原生使用更新后的设置、排序及 HTTP 断言。只有两种明确限定的包来源检查允许在独立重试中验证分离的 Web 和后端提交，不能放宽发布单源约束。

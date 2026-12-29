@@ -10,7 +10,7 @@ from batch import ROOT, read_pins
 from evidence import checked_group, context
 from prepare_matrix import git
 from scripts.build.common import digest, require
-from service_lab import ADAPTERS, suite_names
+from service_lab import ADAPTERS, BASE07, BE, REFRESH_MAIN, REVIEWED, suite_names
 
 CATALOG = "96bfb9827022a14cb3f346e90b5b1b418ddf2cd9"
 CONTRACT = "docs/product-inventory/contracts/web.jsonl"
@@ -36,13 +36,21 @@ def category(code):
     return "rejected" if code >= 400 else "other"
 
 
-def capture(path, name, sha, ids):
+def service_catalog(pins):
+    if pins[BE] == BASE07:
+        require(pins["main"] == REFRESH_MAIN, "Review changed Rust inventory")
+        return REFRESH_MAIN
+    require(pins[BE] == REVIEWED, "Review changed Rust harness")
+    return CATALOG
+
+
+def capture(path, name, sha, ids, catalog=CATALOG):
     data = json.loads(path.read_text())
     rows = data.pop("observations")
     require(
         data
         == dict(
-            format="rust-contract-v1", script=f"test_rust_{name}.py", inventory=CATALOG, binarySha256=sha
+            format="rust-contract-v1", script=f"test_rust_{name}.py", inventory=catalog, binarySha256=sha
         ),
         "Capture belongs to a different suite or binary",
     )
@@ -56,7 +64,7 @@ def capture(path, name, sha, ids):
     return rows
 
 
-def attempt(folder, log, sha, ids, known):
+def attempt(folder, log, sha, ids, known, catalog=CATALOG):
     lines = log.read_text().splitlines()
     require(len(lines) > 1 and lines.pop(0) == f"Candidate {sha}", "Wrong candidate or empty log")
     failed = lines.pop() if lines[-1].startswith("Failed suites: ") else None
@@ -73,7 +81,7 @@ def attempt(folder, log, sha, ids, known):
         if not row["exit"]:
             raw = folder / (name + ".json")
             expected.add(raw.name)
-            facts[name] = capture(raw, name, sha, ids)
+            facts[name] = capture(raw, name, sha, ids, catalog)
             row.update(capture=digest(raw), samples=len(facts[name]))
         results[name] = row
     require(results and {p.name for p in folder.iterdir()} == expected, "Missing or stale captures")
@@ -138,7 +146,7 @@ def main():
     src = context(matrix, pins)
     _, proof = checked_group(matrix, src, a.pair)
     attempts = [
-        (mode, *attempt(folder, log, proof["binarySha256"], ids, ordered))
+        (mode, *attempt(folder, log, proof["binarySha256"], ids, ordered, service_catalog(pins)))
         for mode in ("initial", "repeat", "adapted")
         for folder, log in getattr(a, mode)
     ]
@@ -148,7 +156,7 @@ def main():
         batch=src[0]["batch"],
         run=proof["run"],
         binarySha256=proof["binarySha256"],
-        inventory=CATALOG,
+        inventory=service_catalog(pins),
         excluded=["soak"],
     )
     with a.output.open("x") as stream:

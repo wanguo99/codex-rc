@@ -5,11 +5,36 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from service_results import CATALOG, attempt, summarize
-from service_lab import BE, FE, package_info
+from service_results import CATALOG, attempt, service_catalog, summarize
+from service_lab import BASE07, BE, FE, REFRESH_MAIN, REVIEWED, adapter, package_info, selection
 
 
 class Service(unittest.TestCase):
+    def test_only_reviewed_short_suites(self):
+        for commit in (REVIEWED, BASE07):
+            pins = {BE: commit, "main": REFRESH_MAIN}
+            selected = [
+                name
+                for group in ("first", "remaining", "containers", "socket")
+                for name in selection(pins, group, [], False)
+            ]
+            self.assertEqual(len(selected), 234)
+            self.assertEqual(len(set(selected)), 234)
+            with self.assertRaises(ValueError):
+                selection(pins, None, ["soak"], False)
+        with self.assertRaisesRegex(ValueError, "Review changed"):
+            selection({BE: "f" * 40}, "first", [], False)
+        with self.assertRaisesRegex(ValueError, "reference inventory"):
+            selection({BE: BASE07, "main": "b" * 40}, "first", [], False)
+
+    def test_base07_uses_native_appearance_order_and_http_checks(self):
+        for name in ("appearance_browser", "order_seen", "http"):
+            with self.assertRaisesRegex(ValueError, "native fixture"):
+                adapter(name, b"", {"rustCommit": BASE07})
+        for name in ("package_info", "platform_package"):
+            with self.assertRaisesRegex(ValueError, "modified fixture"):
+                adapter(name, b"", {"rustCommit": BASE07})
+
     def test_only_the_declared_pair_can_supply_the_web(self):
         pins = {"main": "1" * 40, FE: "2" * 40, BE: "3" * 40}
         proof = dict(frontendSha256="f" * 64, frontendFiles=275)
@@ -70,6 +95,21 @@ class Service(unittest.TestCase):
         self.assertEqual(report["coverage"]["python"]["checked"], 1)
         self.assertFalse(report["coverage"]["both"])
         self.assertNotIn("private log", json.dumps(report))
+
+    def test_service_capture_inventory_is_bound_to_reviewed_backend(self):
+        pins = {BE: BASE07, "main": REFRESH_MAIN}
+        self.assertEqual(service_catalog(pins), REFRESH_MAIN)
+        self.assertEqual(service_catalog({BE: REVIEWED}), CATALOG)
+        with self.assertRaisesRegex(ValueError, "inventory"):
+            service_catalog({**pins, "main": CATALOG})
+        with self.assertRaisesRegex(ValueError, "harness"):
+            service_catalog({**pins, BE: "f" * 40})
+        with self.assertRaisesRegex(ValueError, "Capture"):
+            self.parse(inventory=REFRESH_MAIN)
+        attempt(self.folder, self.log, self.sha, self.ids, self.names, service_catalog(pins))
+        self.parse()
+        with self.assertRaisesRegex(ValueError, "Capture"):
+            attempt(self.folder, self.log, self.sha, self.ids, self.names, service_catalog(pins))
 
     def test_repeat_cannot_erase_original(self):
         first = ("initial", *self.parse())
