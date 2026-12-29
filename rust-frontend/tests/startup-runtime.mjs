@@ -94,3 +94,74 @@ test('deployment and shared capability must agree and cannot be placeholders', a
   assert.equal((await probeDeployment(signal)).sshTerminal, true)
   assert.deepEqual(calls, Array(4).fill(['same-origin', 'omit']).flat())
 })
+
+test('an interrupted capability body preserves the paired deployment deadline', async (t) => {
+  const probe = new AbortController()
+  const reading = Promise.withResolvers()
+  const body = new ReadableStream({ pull: reading.resolve }, { highWaterMark: 0 })
+  t.mock.method(globalThis, 'fetch', async (url, { signal }) => {
+    assert.equal(signal, probe.signal)
+    return url === '/api/v2/deployment'
+      ? Response.json({ apiVersion: 2 })
+      : new Response(body, { headers: { 'Content-Type': 'application/json' } })
+  })
+  const pending = probeDeployment(probe.signal)
+  // Headers have arrived. Only response.json() can request the first chunk.
+  const stream = await reading.promise
+  const deadline = new DOMException('Probe deadline', 'TimeoutError')
+  probe.abort(deadline)
+  stream.error(new DOMException('Body interrupted', 'AbortError'))
+  await assert.rejects(pending, (error) => error === deadline)
+})
+
+test('malformed JSON and an unrelated abort still indicate an incompatible deployment', async (t) => {
+  const signal = new AbortController().signal
+  const headers = { 'Content-Type': 'application/json' }
+  let response = new Response('{', { headers })
+  t.mock.method(globalThis, 'fetch', async (url) =>
+    url === '/api/v2/deployment' ? Response.json({ apiVersion: 2 }) : response,
+  )
+  await assert.rejects(probeDeployment(signal), DeploymentIncompatible)
+  const other = AbortSignal.abort()
+  response = new Response(new ReadableStream({ start: (stream) => stream.error(other.reason) }), { headers })
+  await assert.rejects(probeDeployment(signal), DeploymentIncompatible)
+  assert.equal(signal.aborted, false)
+})
+
+test('a connection lost after the headers is retried as an outage before mounting', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const offline = new TypeError('Synthetic network failure')
+  const invalid = new ReadableStream({ start: (stream) => stream.error(offline) })
+  const attempts = []
+  const errors = []
+  const mounts = []
+  t.mock.method(globalThis, 'fetch', async (url, { signal }) => {
+    if (url === '/api/v2/deployment') {
+      attempts.push(signal)
+      if (attempts.length === 1)
+        return new Response(invalid, { headers: { 'Content-Type': 'application/json' } })
+      return Response.json({ apiVersion: 2, sshTerminal: true })
+    }
+    return Response.json({ authenticated: false, sharedLogin: true })
+  })
+  const start = createStartup({
+    probe: probeDeployment,
+    unavailable: (error) => errors.push(error),
+    prepare: async () => (deployment) => mounts.push(deployment),
+  })
+  const ready = start()
+  await setImmediate()
+  assert.deepEqual(errors, [offline])
+  assert.ok(attempts[0].aborted)
+  assert.deepEqual(mounts, [])
+  t.mock.timers.tick(499)
+  await setImmediate()
+  assert.equal(attempts.length, 1)
+  t.mock.timers.tick(1)
+  await ready
+  assert.equal(attempts.length, 2)
+  assert.deepEqual(
+    mounts.map((deployment) => deployment.sshTerminal),
+    [true],
+  )
+})

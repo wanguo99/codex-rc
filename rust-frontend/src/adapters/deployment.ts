@@ -20,7 +20,10 @@ async function readMarker(path: string, signal: AbortSignal, credentials: Reques
     const value: unknown = await response.json()
     if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error()
     return value as Record<string, unknown>
-  } catch {
+  } catch (error) {
+    // A deadline or a transport error can interrupt body consumption after headers arrived.
+    signal.throwIfAborted()
+    if (error instanceof TypeError) throw error
     throw new DeploymentIncompatible()
   }
 }

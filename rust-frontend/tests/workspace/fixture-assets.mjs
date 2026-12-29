@@ -61,6 +61,10 @@ export async function createFixtureAssetServer(root) {
               })
               .end(json === undefined ? body : JSON.stringify(json))
           },
+          beginPartialJson: () => {
+            response.writeHead(200, { 'Content-Type': 'application/json', 'Content-Length': '100' })
+            response.write('{"authenticated":')
+          },
           abort: async () => response.destroy(),
         })
       } catch (error) {
