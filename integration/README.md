@@ -637,3 +637,27 @@ python -EsB integration/models_lab.py "$pins" "$matrix" "$space/models" "$space/
 ```
 
 主线方法和 ASGI 检查从固定提交提取 backend 与 tests。模型目录检查从已核对的四组各取一个单文件，每个输入独立使用只读程序、临时目录、回环服务与合成目标。两类检查均在隔离进程和网络空间运行。原始回执不得对外提交。
+
+## 001 浏览器历史断言
+
+使用上面 [A/B 历史任务](#ab-历史任务)的分离检出、锁定前端版本和四组构建。需要安装好浏览器、Node 和 bwrap 的无特权 Linux 环境。从当前私有虚拟环境启动。测试目录单独准备，不与服务归档混用。每轮的来源、构建资源及 FE13 历史清单摘要都要相符。215 个测试文件按包含关系分 20 组，文件名互为子串的保留在同一组。每组仅一个作业，在独立网络及只读输入上按原条件和追加断言运行，页面使用本地模拟。
+
+```bash
+for g in A B
+do
+  python -EsB integration/history_lab.py "$pins" "$matrix" "$repo" "$g" --prepare
+  for browser in chromium firefox webkit
+  do
+    for pass in first repeat units
+    do
+      python -EsB integration/history_lab.py "$pins" "$matrix" "$repo" "$g" \
+        --engine "$browser" --label "$pass" || echo "核对 $g $browser $pass 首个失败位置和完整性"
+    done
+  done
+  python -EsB integration/history_results.py "$pins" "$matrix" "$repo" "$space/ui-$g" "$g" --through units
+done
+```
+
+- `first` 运行全部文件。对非零退出组，`repeat` 按相同输入完整重跑，`units` 再拆到独立文件或互相包含的小组，包含首轮组内的所有文件。首轮完整后按其退出码固定后两轮的范围。启动或回执错误应先核实原因再运行下一轮。不可把重跑、分拆的断言加到首轮的通过数中。
+- `history_results.py` 调用固定检出的 FE13 核验工具重读整套证据，复核测试来源、选中文件、TAP 计数、断言落点、重放配对和最终资源。正式输出必须包含已生成的所有轮次。单独审核在途记录加 `--partial`，只允许输出至仓库外。
+- `attempts.jsonl` 的物理行号是测试组引用，`parent` 指首轮。仅提交计数、来源摘要、受限的断言位置与结果，保留跳过及失败。仅整组完成且有可用计数的回执进入有效组。`interactions.tsv` 按 7,152 条生效 W 及三内核和 Node 分列。直接组是有效组的子集。间接命中、只有失败或跳过组的命中、只有接口触发都不能代替直接证据。浏览器中运行的模拟场景与真实后端运行分开判读。
