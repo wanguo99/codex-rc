@@ -18,6 +18,7 @@ const pinned = selected.data.pins.includes(first)
 assert.equal(pinned, touch)
 const blocked = []
 const writes = []
+const clockReads = new WeakMap()
 let acceptingDrop = false
 
 async function visible(page, { single = false, search = false, moved = false, mode = 'manual' } = {}) {
@@ -200,10 +201,18 @@ async function reloadPreferences(page, device) {
   // A GET from the outgoing document can finish during reload. Bind each
   // response to the first matching request issued by the new document.
   const urls = views.map(preferences)
+  // When the second account arrives, some of the first account's rows
+  // can leave the viewport. Wait for the restored manual order before
+  // forwarding clock reads so a layout change cannot truncate a response.
+  const rows = Promise.withResolvers()
   const current = new WeakSet()
   const requests = new Map()
   let navigation
+  let received
   let committed
+  const onDocument = (response) => {
+    if (response.request() === navigation) received = navigation
+  }
   const onRequest = (request) => {
     if (request.frame() !== page.mainFrame()) return
     if (request.isNavigationRequest()) {
@@ -212,11 +221,15 @@ async function reloadPreferences(page, device) {
       current.add(request)
       const url = request.url()
       if (urls.includes(url) && !requests.has(url)) requests.set(url, request)
+      if (url.endsWith('/message-time?archived=false')) {
+        clockReads.set(request, { ready: rows.promise, forwarded: false })
+      }
     }
   }
   const onNavigation = (frame) => {
-    if (frame === page.mainFrame()) committed ??= navigation
+    if (frame === page.mainFrame()) committed ??= received
   }
+  page.on('response', onDocument)
   page.on('request', onRequest)
   page.on('framenavigated', onNavigation)
   try {
@@ -224,15 +237,24 @@ async function reloadPreferences(page, device) {
       const response = await page.waitForResponse((r) => r.request() === requests.get(url))
       return snapshot(response, device)
     })
-    const [results, clocks, document] = await Promise.all([
+    const reload = async () => {
+      const document = await page.reload()
+      assert.ok(document && document.request() === committed && committed === navigation, 'main frame reload')
+      await visible(page, { moved: true })
+      rows.resolve()
+    }
+    const [results, clocks] = await Promise.all([
       Promise.all(reads),
       firstClocks(page, (request) => current.has(request)),
-      page.reload(),
+      reload(),
     ])
+    for (const response of clocks) assert.equal(clockReads.get(response.request())?.forwarded, true)
     await checkClocks(clocks, device)
-    assert.ok(document && document.request() === committed && committed === navigation, 'main frame reload')
+    assert.ok(committed === navigation, 'no further navigation during clock reads')
     return results
   } finally {
+    rows.resolve()
+    page.off('response', onDocument)
     page.off('request', onRequest)
     page.off('framenavigated', onNavigation)
   }
@@ -248,12 +270,19 @@ try {
   })
   const page = await context.newPage()
   page.setDefaultTimeout(12000)
-  await context.route('**/*', (route) => {
+  await context.route('**/*', async (route) => {
     const request = route.request()
     const url = request.url()
     const method = request.method()
     if (new URL(url).origin === origin) {
-      if (method === 'GET') return route.continue()
+      if (method === 'GET') {
+        const read = clockReads.get(request)
+        if (read) {
+          await read.ready
+          read.forwarded = true
+        }
+        return route.continue()
+      }
       if (method === 'POST' && url === origin + '/api/v2/auth/login') return route.continue()
       if (method === 'PATCH' && url === order) {
         writes.push(request)
