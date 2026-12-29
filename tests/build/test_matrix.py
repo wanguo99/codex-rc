@@ -23,8 +23,40 @@ class MatrixTests(unittest.TestCase):
         self.assertEqual(initial["main"], current["main"])
         self.assertNotIn("scripts/frontend_artifacts.py", prepare.fixture_paths(True)["frontend"])
         self.assertIn("scripts/frontend_artifacts.py", prepare.fixture_paths(False)["frontend"])
-        for files in prepare.fixture_paths(False).values():
-            self.assertFalse(any("container-build" in file for file in files))
+
+    def test_backend_support_files_follow_the_selected_revision(self):
+        initial = set(prepare.fixture_paths(True)["backend"])
+        current = set(prepare.fixture_paths(False)["backend"])
+        self.assertTrue(
+            {
+                "scripts/container-job.sh",
+                "scripts/verify-rust-quality.sh",
+                "scripts/rust_scratch.sh",
+                "scripts/test_rust_quality.py",
+                "examples/rust-rc.toml",
+            }
+            <= initial
+        )
+        self.assertTrue(initial <= current)
+        self.assertEqual(
+            current - initial,
+            {
+                "docs/rust-rc-linux.md",
+                "examples/rust-rc.service",
+                "scripts/rust_linux_candidate.py",
+                "scripts/test_rust_release_probe.py",
+            },
+        )
+        self.assertFalse(
+            current.intersection(
+                {
+                    "scripts/container-build-rust.sh",
+                    "scripts/audit-dependencies.py",
+                    "scripts/github-release.pub",
+                    "LICENSE",
+                }
+            )
+        )
 
     def test_new_directory_and_safe_git_members(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -26,8 +26,8 @@ INITIAL = {
     "feature/rust-rc-integration": "7453d0999a579c863c1e6adebfe634b8da41f6d1",
 }
 PINS = INITIAL | {
-    "feature/rust-rc-frontend": "d2502aa184005535ac44f1953d2b685b39609155",
-    "feature/rust-rc-backend": "925c568ce54df50bdf6b407a993cb876096635ff",
+    "feature/rust-rc-frontend": "99fd38f2f90c1b44c221c111d4226b2396a065aa",
+    "feature/rust-rc-backend": "fef1c5b30a72c48c1f9bdd9f977fe927942c9746",
 }
 SOURCES = {
     "backend": ("main", "backend"),
@@ -59,6 +59,10 @@ FIXTURES = {
         "scripts/rust_fixture.py",
         "scripts/rust_quality.py",
         "scripts/test_rust_quality.py",
+        # The quality tests inspect the historical task list and exercise two preflight failures.
+        "scripts/container-job.sh",
+        "scripts/verify-rust-quality.sh",
+        "scripts/rust_scratch.sh",
     ),
 }
 
@@ -67,7 +71,14 @@ def fixture_paths(initial):
     if initial:
         return FIXTURES
     return FIXTURES | {
-        "frontend": (*FIXTURES["frontend"], "scripts/frontend_artifacts.py", "scripts/fixtures/windows.ps1")
+        "frontend": (*FIXTURES["frontend"], "scripts/frontend_artifacts.py", "scripts/fixtures/windows.ps1"),
+        "backend": (
+            *FIXTURES["backend"],
+            "docs/rust-rc-linux.md",
+            "examples/rust-rc.service",
+            "scripts/rust_linux_candidate.py",
+            "scripts/test_rust_release_probe.py",
+        ),
     }
 
 
@@ -168,6 +179,14 @@ def describe(root, original=False):
         require(
             oid(root, pins["main"] + ":" + name) == oid(root, framework + ":" + name),
             "Main input drift: " + name,
+        )
+    # Resolve shared policy, key and license from main, without overlaying copies from the fixture.
+    for name in ("scripts/audit-dependencies.py", "scripts/github-release.pub", "LICENSE"):
+        require(
+            oid(root, framework + ":" + name)
+            == oid(root, pins["main"] + ":" + name)
+            == oid(root, sources["rust-backend"]["commit"] + ":" + name),
+            "Shared Rust input drift: " + name,
         )
     tool = digest(root / "devtool")
     require((root / "devtool.sha256").read_text().split() == [tool, "devtool"], "Devtool checksum mismatch")

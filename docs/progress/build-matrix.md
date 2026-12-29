@@ -1,10 +1,23 @@
 # Codex RC 构建框架四组合试验
 
-本记录对应[构建框架专项](build-framework.md)的 BUILD-15。2026-12-29 在同一份隔离源码中分别构建 A、B、C、D 四个 Linux x86_64 单文件。四组均通过 `test-integration`，两套 Web 各编译一次。验收对象为构建、装配与隔离服务联调。完整 FE13 产品验收、长稳、安装升级、合并和发布仍须分别记录。
+本记录对应[构建框架专项](build-framework.md)的 BUILD-15。2026-12-29 的首批试验在同一份隔离源码中分别构建 A、B、C、D 四个 Linux x86_64 单文件。四组均通过 `test-integration`，两套 Web 各编译一次。验收对象为构建、装配与隔离服务联调。完整 FE13 产品验收、长稳、安装升级、合并和发布仍须分别记录。
 
-## 如何复验
+## 当前准备脚本的默认来源
 
-在含验收脚本和下表所列各提交的完整本地仓库，使用普通 Linux x86_64 账号、Python 3.11 或更高版本和 Docker。准备脚本只读取当前已提交的框架与指定 Git 对象，在全新目录检出独立副本。私有分支引用保留在副本的 `refs/matrix/` 下。原工作区的未提交补丁、旧产物、缓存和 Git 远端配置均不导入。以下命令允许按构建配置准备依赖。若要离线复验，先准备匹配镜像与经核对的下载缓存，在副本中设置 `OFFLINE=1`、`RC_BUILDER_IMAGE`、`RUST_BUILDER_IMAGE`。
+新批次采用 FE13.5 和 P6-04。主线与联调方案保持首批固定提交。FE13.5 包含计划核对与子智能体返回位置修复，P6-04 涉及隔离恢复、凭据轮换和更新调度。新批次须重新构建并验收四组，首批数据仅对应下文所列提交。
+
+| 来源 | 提交 | 导入子树 |
+| --- | --- | --- |
+| feature/rust-rc-frontend | `99fd38f2f90c1b44c221c111d4226b2396a065aa` | `rust-frontend` 为 `8a30d0e6f74cf48190f6b50ba36dbdb20eb1a64d` |
+| feature/rust-rc-backend | `fef1c5b30a72c48c1f9bdd9f977fe927942c9746` | `rust` 为 `9bc12bafd9fbfe067565dfbc278327073b9c3938` |
+
+后端专用夹具位于 `integration/sources/backend/`。新旧来源均保留 `scripts/container-job.sh` 的历史任务清单，以及 `scripts/verify-rust-quality.sh`、`scripts/rust_scratch.sh` 的前置拒绝检查，供 `test_rust_quality.py` 使用。日常构建仍由 Devtool 直接执行。新版本另带入 `scripts/rust_linux_candidate.py`、`scripts/test_rust_release_probe.py`、`docs/rust-rc-linux.md` 和 `examples/rust-rc.service`。审计脚本、更新公钥及 LICENSE 经 Git 对象比对后取自主线。
+
+新旧来源均通过准备和源码树核对。单独运行合成测试时，首次手工容器缺少 `PYTHONPATH`，导致 3 项报错。使用框架的 `PYTHONPATH=/work/src/backend` 和源码外私有临时目录后，新旧质量测试各 22 项通过。新后端原有的 `test_rust_linux_candidate.py` 另有 14 项合成测试通过。该测试仅在隔离测试区临时取用。旧候选脚本假设前后端提交相同，跨分支候选装配需要独立验证。
+
+## 如何执行新批次
+
+在包含验收脚本和本文所列固定提交的完整本地仓库中，使用普通 Linux x86_64 账号、Python 3.11 或更高版本和 Docker。准备脚本只读取当前已提交的框架与指定 Git 对象，在全新目录检出独立副本。私有分支引用保留在副本的 `refs/matrix/` 下。原工作区的未提交补丁、旧产物、缓存和 Git 远端配置均不导入。以下命令允许按构建配置准备依赖。若要离线复验，先准备匹配镜像与经核对的下载缓存，在副本中设置 `OFFLINE=1`、`RC_BUILDER_IMAGE`、`RUST_BUILDER_IMAGE`。
 
 ```bash
 set -eu
@@ -24,9 +37,11 @@ python3 -EsB tests/build/verify_matrix.py .local/matrix-trial
 
 - 每批使用新目录和空 Web 缓存。四条命令可顺序执行。复验脚本只读比对当前组别与各自归档回执、源码快照、依赖锁、镜像、资源、预算、单文件和联调记录。每套 Web 必须恰有一次编译和一次复用。重复执行某一组会改变最新运行编号和缓存状态，应另开一批。
 - `versions.json` 固定来源提交、根树、目录及子树、测试夹具、契约、清单、各组配置和锁摘要。准备与复验都按 Git 对象逐项比对文件和执行位。仅从前端分支带入独立验收脚本和必要夹具，从后端分支带入 Rust 示例、契约、夹具及质量检查文件。B、C、D 只在副本内启用。输出保存在 `output/<配置>/target/`，原始回执保存在 `.local/acceptance/<运行编号>/<配置>/`，批次标识和快照摘要保存在 `.local/matrix/freeze.json`。
-- `--initial` 仅用于重建 BUILD-01 的旧映射。旧前端从 `013b64c1:frontend` 取用，旧后端从 `881b6415:rust` 取用。两种路径均已验证准备流程。本次四组实测只采用下表的刷新批次。
+- `--initial` 仅用于重建 BUILD-01 的旧映射。旧前端从 `013b64c1:frontend` 取用，旧后端从 `881b6415:rust` 取用。旧版仅准备当时已有的夹具。
 
-## 2026-12-29 的批次与来源
+## 2026-12-29 首批实测与来源
+
+批次 `8864255f91164974b5313391745af8f5` 的私有快照须使用原验收克隆提交 `367b6471159cb6707d4ee7dc519908cccddda457` 中的校验工具复核。`7d6ab39e` 更新了缓存键算法，后续脚本也更新了源码和夹具清单。
 
 | 来源 | 提交 | 路径与 Git 树 |
 | --- | --- | --- |
@@ -48,7 +63,7 @@ python3 -EsB tests/build/verify_matrix.py .local/matrix-trial
 | 通用镜像 | `sha256:08da7a7dbc1d23dc71e03e50d3e77ac94c5eeca4c2b924dd5af8ec3178c95466` |
 | Rust 镜像 | `sha256:4e13716af0ef4ada0d42085221e84cac98aa0bcf5f3b16c22073bb771a85fe93` |
 
-## 结果与边界
+## 首批结果与边界
 
 本批从 09:49:31 UTC 开始，约 8 分 28 秒完成四条命令。全程离线执行，依赖下载已预热，Cargo 复用同镜像和相同清单的依赖，每次清理并重新编译根包。两路分别按 A → C、B → D 顺序执行，Rust 目标缓存加锁串行使用。表中总秒数按各命令墙钟计，分项秒数取归档回执，包含各自的等待时间。原版 BUILD-02 测的是单独构建，比较缓存收益应关注同套 Web 的两次前端任务。
 
