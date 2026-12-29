@@ -83,7 +83,16 @@
 
 ### 常用检查
 
-以下是仓库实际工具链，按任务选择相应检查；仅文档变更至少核对命令、链接、标题及差异。CI 流程见 [ci.yml](.github/workflows/ci.yml)。
+开发和 CI 使用根目录的原生 Devtool。[构建指南](docs/build-framework.md)说明配置、工作区快照、隔离、回执与候选约束。首次运行前从可信来源核对工具摘要。主线可用以下命令。
+
+```bash
+sha256sum -c devtool.sha256
+./devtool build test-framework -b config-origin-backend-origin-frontend
+./devtool build test -b config-origin-backend-origin-frontend
+./devtool build all -b config-origin-backend-origin-frontend
+```
+
+`test` 已含框架测试和整包联调。需要在已准备好宿主机开发依赖的环境中定位单项问题时，可选用下列诊断命令。纯文档变更至少核对命令、链接、标题及差异。CI 流程见 [ci.yml](.github/workflows/ci.yml)。
 
 ```bash
 # 后端

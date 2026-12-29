@@ -35,7 +35,7 @@
 
 归档作业从包内说明对应的公开 GitHub 地址匿名下载源码，使用 [源码核对脚本](../scripts/check-release-source.py) 对比候选 Git 树，拒绝内容或可执行标记不同、缺失或重复的文件。正式发布说明附上对应提交的下载链接。2026-12-19 在本机核对 `78c941c` 公开源码共 530 个文件通过，含构建和安装脚本。该检查不覆盖第三方依赖对应源码，正式发布仍须核对冻结候选。
 
-签名更新上线前，在受保护的发行流程配置专用 Ed25519 私钥 Secret `CODEX_RC_UPDATE_KEY`（完整 PEM），核对导出的公钥与 scripts/github-release.pub 一致，确保工作流、标签和 Secret 访问权限受保护。限制标签和工作流修改权限。每次打标签前将仓库变量 `CODEX_RC_PREVIOUS_COMMIT` 设为实际前序版本的完整提交 SHA，默认值对应 v0.0.3-rc。核对上一版资源及目标 schema。标签发布缺密钥会失败，手动候选不读取密钥。发布后独立核对归档、SHA256SUMS、同名前缀的 .json 和 .json.sig，验证签名、内嵌版本及切换回退。详见[托管更新](shared-release.md#通过-github-更新托管服务)。
+签名更新上线前，在受保护的发行流程配置专用 Ed25519 私钥 Secret `CODEX_RC_UPDATE_KEY`（完整 PEM），核对导出的公钥与 scripts/github-release.pub 一致，确保工作流、标签和 Secret 访问权限受保护。限制标签和工作流修改权限。按[工作流](../.github/workflows/linux-release.yml)逐项核对标签对应的历史提交。无固定映射时，先将仓库变量 `CODEX_RC_PREVIOUS_COMMIT` 设为本次前序的完整提交 SHA。推送新标签时缺少该值、格式不符或指向当前提交，工作流在打包前停止。只有手动演练在缺少映射和变量时才回退到 `7be4d14fe02e481562cd72bd9f836e92c7154103`，这是 [v0.0.3 维护升级的前序](releases/v0.0.3.md)，状态库为 v24。公开 `v0.0.3-rc` 对应 `5e51d8f64febbc722d61fa7ffccfeadee33b1061`，状态库为 v22。核对上一版资源及目标 schema。标签发布缺密钥会失败，手动候选不读取密钥。发布后独立核对归档、SHA256SUMS、同名前缀的 .json 和 .json.sig，验证签名、内嵌版本及切换回退。详见[托管更新](shared-release.md#通过-github-更新托管服务)。
 
 独立的 [Linux release candidate](../.github/workflows/linux-release.yml) 手动出包流程以 Ubuntu 22.04 x64 构建并在 Ubuntu 24.04 复验，使用声明的前序构建做升级和回退。归档必须通过内外校验、从 tar.gz 解包后执行、`-c` 启动、`--check`、HTTPS/WSS、首次改密与重启。只有成功运行的候选才可供用户下载；不把历史跨平台成功当成当前提交的验收，不自动创建稳定发布或切换现有源码部署。安装见[指南](getting-started.md#单文件候选)。
 

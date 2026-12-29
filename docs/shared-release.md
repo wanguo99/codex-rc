@@ -93,7 +93,7 @@ config_dir = "/usr/local/codex-rc/state/central"
 <a id="container-builder"></a>
 ### 容器构建
 
-开发构建和 GitHub Actions 直接调用仓库根目录的 `./devtool build`。使用已有 Docker 访问权限的 Linux x86_64 普通账号，在受信的完整 Git 检出中执行。宿主机需要 Bash、Git、curl、Python 3.11+ 和 GNU coreutils。首次准备需要访问镜像仓库、GitHub、SQLite、Ubuntu 软件源、PyPI、npm 和 Playwright。服务部署无需安装 Devtool 或 Docker。
+开发构建和 GitHub Actions 直接调用仓库根目录的 `./devtool build`。完整的任务目录、缓存和回执说明见[构建指南](build-framework.md)。使用已有 Docker 访问权限的 Linux x86_64 普通账号，在受信的完整 Git 检出中执行。宿主机需要 Bash、Git、curl、Python 3.11+ 和 GNU coreutils。首次准备需要访问镜像仓库、GitHub、SQLite、Ubuntu 软件源、PyPI、npm 和 Playwright。服务部署无需安装 Devtool 或 Docker。
 
 首次执行前按[工具来源和声明](tools/devtool.md)独立核对二进制摘要。下列命令固定选择原版 Python 后端和原版 Vue 前端，可分别执行。任务会自动准备所需依赖。
 
@@ -115,7 +115,7 @@ sha256sum -c devtool.sha256
 
 配置目录为 `output/config-origin-backend-origin-frontend/`。开发构建纳入工作区实际改动。候选和更新构建要求干净的已提交源码。当前配置的产物可由后续任务重新生成，长期保存时用 `OUT=/path/to/new-directory` 导出到不存在的目录。核对 `candidate.json` 中的提交、前序和摘要，再使用同一目录的 `dist/`。构建不自动签名、投递、发布或重启。
 
-`package` 可设置 `PORTABLE_BASELINE` 指定完整前序提交号。本地与[发行工作流](../.github/workflows/linux-release.yml)比较时显式选择同一前序，工作流还会按标签和仓库变量选择基准。云端在 Ubuntu 24.04 复验归档。
+`package` 可设置 `PORTABLE_BASELINE` 指定完整前序提交号。未设置时本地使用 `7be4d14` 的维护版本。务必按照[发布清单](release-checklist.md)核对前序和状态库版本。本地与[发行工作流](../.github/workflows/linux-release.yml)比较时显式选择同一前序，工作流还会按标签和仓库变量选择基准。没有固定映射的标签推送必须提供 `CODEX_RC_PREVIOUS_COMMIT`。跨状态库版本的隔离迁移演练不能作为托管原地升级的依据。云端在 Ubuntu 24.04 复验归档。
 
 `update` 使用 `PREVIOUS_EXE` 指向已核验的普通可执行文件。可用 `PREVIOUS_SHA256` 提供独立核过的摘要。若同目录有 `evidence.json`，还会核对该证据。旧程序只在断网容器内运行。若旧程序依赖更高版本的 glibc，用 `RC_PREVIOUS_IMAGE` 指定已验证兼容镜像的完整 `sha256:…` ID，供旧程序检查、资源导出和升级回退演练使用。兼容镜像须能运行同一套 Python 验收环境。新单文件仍由原构建镜像生成。
 

@@ -21,11 +21,15 @@
 | --- | --- |
 | `test-framework` | 宿主机运行 Devtool 配置、快照、缓存、产物和工作流的隔离测试 |
 | `test-contract` | 重生成 HTTP、事件和前端类型，与本轮快照比对，检查 API 兼容性 |
+| `test-integration` | 启动本轮单文件，核对 HTTPS 资源、双客户端交互、改密和重启 |
 | `test-frontend` | npm 生产依赖审计、领域、体积、性能、可访问性、Chromium 和共享登录夹具 |
 | `test-backend` | Python 依赖审计、Ruff 和后端全量用例 |
-| `test-integration` | 启动本轮单文件，核对 HTTPS 资源、双客户端交互、改密和重启 |
 
 查看 `output/config-origin-backend-origin-frontend/build/check/inputs.json` 中的 `run`，按同一编号在 `.local/acceptance/<run>/config-origin-backend-origin-frontend/` 查找任务回执和失败附件。每次调用生成新的编号。确认测试通过时核对该次退出码和回执，避免混入其他批次的结果。
+
+后端回归先对 `tests/` 做完整 unittest 自动发现，再为每个模块启动新的 Python 进程，按模块比较发现和实际执行的用例 ID 与次数。任何模块失败、缺失、重复或未交回结果都不会通过。每个进程使用自己的主目录和临时目录。进程间隔离可减少大量异步服务夹具累积造成的长时间回收停顿。保留原有锁时长、心跳、读取和队列上限。主线报告位于 `output/config-origin-backend-origin-frontend/target/reports/backend/python-tests.json`，失败批次在对应的 `.local/acceptance/<run>/<配置名>/test-backend/` 查找。使用 `--jobs 1` 可逐模块串行诊断。
+
+`package` 装配上版资源后还会用独立测试客户端在打包环境再次回归。两次运行逐模块比对执行数、用例 ID 摘要、跳过数和跳过 ID 摘要，包含重复的子测试。`package` 和 `update` 均核验候选的公开 HTTPS 响应、编码与内部清单隐藏，另做升级回退演练。
 
 ## 离线协议核验
 
