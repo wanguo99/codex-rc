@@ -112,7 +112,7 @@ pub(crate) async fn authorize<'a>(
     Ok(authorized_row(entry, id, purpose, archived).await?.0)
 }
 
-pub(super) async fn authorized_row<'a>(
+pub(crate) async fn authorized_row<'a>(
     entry: &'a Live,
     id: &'a str,
     purpose: Purpose,

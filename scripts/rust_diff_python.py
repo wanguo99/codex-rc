@@ -119,6 +119,10 @@ def start_python(
         "PATH": os.defpath,
         "PYTHONPATH": os.pathsep.join(str(ROOT / part) for part in ("backend", "scripts")),
     }
+    # The offline builder's relocated interpreter links its own libpython and SQLite.
+    # Derive the fixed path without inheriting any host loader settings.
+    if sys.platform == "linux" and sys.base_prefix == "/opt/python":
+        env["LD_LIBRARY_PATH"] = "/opt/python/lib:/opt/sqlite"
     cmd = [sys.executable, "-B", "-s", "-P", "-c", "from rust_diff_python import _serve; _serve()"]
     with subprocess.Popen(
         cmd,

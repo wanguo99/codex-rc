@@ -127,6 +127,48 @@ impl Notice {
     }
 }
 
+// Each network attempt needs a fresh check, including after removing a
+// definitively expired subscription. Production supplies the fixed providers.
+async fn dispatch<R, W, D, B>(
+    mut data: Value,
+    ready: impl Fn(Value) -> R,
+    web: impl FnOnce(Subscription) -> W,
+    remove: impl FnOnce(Value) -> D,
+    bark: impl FnOnce(String, Option<String>) -> B,
+) -> Api<&'static str>
+where
+    R: Future<Output = Api<bool>>,
+    W: Future<Output = u16>,
+    D: Future<Output = Api<Option<Value>>>,
+    B: Future<Output = bool>,
+{
+    if data["subscription"].is_object() {
+        if !ready(data.clone()).await? {
+            return Ok("failed");
+        }
+        let code = match serde_json::from_value(data["subscription"].clone()) {
+            Ok(s) => web(s).await,
+            Err(_) => 0,
+        };
+        if (200..300).contains(&code) {
+            return Ok("web");
+        }
+        if matches!(code, 404 | 410) {
+            let Some(reduced) = remove(data).await? else {
+                return Ok("failed");
+            };
+            data = reduced;
+        }
+    }
+    if let Some(k) = data["barkKey"].as_str()
+        && ready(data.clone()).await?
+        && bark(k.to_owned(), data["origin"].as_str().map(str::to_owned)).await
+    {
+        return Ok("bark");
+    }
+    Ok("failed")
+}
+
 struct Delivery<'a> {
     a: &'a App,
     u: &'a User,
@@ -165,46 +207,43 @@ impl Delivery<'_> {
                 && a.alerts.link(u, self.ticket).is_ok()
         }))
     }
-    async fn send(&self, mut data: Value) -> Api<&'static str> {
+    async fn send(&self, data: Value) -> Api<&'static str> {
         let (a, u) = (self.a, self.u);
         let text = self.alert.map_or("测试通知已送达", |(n, _, _)| n.message());
-        if data["subscription"].is_object() {
-            let key = signer(a, u).await?;
-            if !self.valid(&data).await? {
-                return Ok("failed");
-            }
-            let code = match serde_json::from_value::<Subscription>(data["subscription"].clone()) {
-                Ok(s) => provider::web(key, &s, &u.device, self.ticket, text).await,
-                Err(_) => 0,
-            };
-            if (200..300).contains(&code) {
-                return Ok("web");
-            }
-            if matches!(code, 404 | 410) {
+        let key = if data["subscription"].is_object() {
+            Some(signer(a, u).await?)
+        } else {
+            None
+        };
+        dispatch(
+            data,
+            |v| async move { self.valid(&v).await },
+            |s| async move {
+                match key {
+                    Some(k) => provider::web(k, &s, &u.device, self.ticket, text).await,
+                    None => 0,
+                }
+            },
+            |mut v| async move {
                 let mut tx = a.store.db.begin_with("BEGIN IMMEDIATE").await?;
                 u.validate(&mut tx, false).await?;
-                if load(&mut tx, &a.store.keys, &u.id, &u.device).await? != data {
-                    return Ok("failed");
+                if load(&mut tx, &a.store.keys, &u.id, &u.device).await? != v {
+                    return Ok(None);
                 }
-                data.as_object_mut()
-                    .ok_or(UNREADABLE)?
-                    .remove("subscription");
-                save(&mut tx, &a.store.keys, u, &data).await?;
+                v.as_object_mut().ok_or(UNREADABLE)?.remove("subscription");
+                save(&mut tx, &a.store.keys, u, &v).await?;
                 tx.commit().await?;
-            }
-        }
-        if let Some(k) = data["barkKey"].as_str()
-            && self.valid(&data).await?
-        {
-            let jump = data["origin"]
-                .as_str()
-                .filter(|s| !self.ticket.is_empty() && a.cfg.origins.iter().any(|v| v == s))
-                .map(|v| format!("{v}/#notice={}", self.ticket));
-            if provider::bark(k, text, jump.as_deref()).await {
-                return Ok("bark");
-            }
-        }
-        Ok("failed")
+                Ok(Some(v))
+            },
+            |k, origin| async move {
+                let jump = origin
+                    .as_deref()
+                    .filter(|s| !self.ticket.is_empty() && a.cfg.origins.iter().any(|v| v == s))
+                    .map(|v| format!("{v}/#notice={}", self.ticket));
+                provider::bark(&k, text, jump.as_deref()).await
+            },
+        )
+        .await
     }
 }
 async fn deliver(a: &App, created: Instant, n: Notice) -> Api<()> {
@@ -219,10 +258,14 @@ async fn deliver(a: &App, created: Instant, n: Notice) -> Api<()> {
         let Ok(u) = auth::active(&a.store.db, &l.target.owner, Device::Login(&device)).await else {
             continue;
         };
-        if u.workspace != l.target.workspace || !n.allowed(a, &u, true).await? {
+        // Revocation or a damaged subscription is scoped to one recipient.
+        // A shared native identity failure still invalidates the whole notice.
+        if u.workspace != l.target.workspace
+            || !n.allowed(a, &u, true).await.unwrap_or(false)
+            || l.recheck(a, &u).await.is_err()
+        {
             continue;
         }
-        l.recheck(a, &u).await?;
         if !n.current(&l, true) || created.elapsed() > Duration::from_secs(60) {
             break;
         }
@@ -230,13 +273,16 @@ async fn deliver(a: &App, created: Instant, n: Notice) -> Api<()> {
             l.identity().await?;
             verified = true;
         }
-        let data = load(
+        let Ok(data) = load(
             &mut *a.store.db.acquire().await?,
             &a.store.keys,
             &u.id,
             &device,
         )
-        .await?;
+        .await
+        else {
+            continue;
+        };
         if data.as_object().is_none_or(|m| m.is_empty()) {
             continue;
         }
@@ -358,8 +404,7 @@ fn completed_request_allows_navigation_but_not_display() {
 }
 
 #[cfg(test)]
-#[tokio::test]
-async fn ticket_scope_mute_and_revocation() {
+async fn devices() -> (sqlx::SqlitePool, User, User) {
     let db = sqlx::sqlite::SqlitePoolOptions::new()
         .max_connections(1)
         .connect("sqlite::memory:")
@@ -372,6 +417,13 @@ async fn ticket_scope_mute_and_revocation() {
     sqlx::raw_sql("INSERT INTO users(id,username,password_hash,platform_role,enabled,created_at) VALUES('u','one','','user',1,0); INSERT INTO workspaces VALUES('w','u','one'); INSERT INTO memberships VALUES('w','u','owner'); INSERT INTO devices(id,user_id,created_at) VALUES('d','u',0),('d2','u',0); INSERT INTO web_sessions VALUES('a','u','d',1,unixepoch()+300),('b','u','d2',1,unixepoch()+300);").execute(&db).await.unwrap();
     let u = auth::active(&db, "u", Device::Login("d")).await.unwrap();
     let peer = auth::active(&db, "u", Device::Login("d2")).await.unwrap();
+    (db, u, peer)
+}
+
+#[cfg(test)]
+#[tokio::test]
+async fn ticket_scope_mute_and_revocation() {
+    let (db, u, peer) = devices().await;
     let alerts = Alerts::default();
     alerts.enqueue("t", "e", "r", "approval", "first");
     let n = alerts.pending.lock().unwrap().queue[0].1.clone();
@@ -401,3 +453,6 @@ async fn ticket_scope_mute_and_revocation() {
         Some(crate::auth::SESSION_CHANGED)
     );
 }
+
+#[cfg(test)]
+mod tests;

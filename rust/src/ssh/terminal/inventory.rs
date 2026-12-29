@@ -101,14 +101,62 @@ fn status(output: &str) -> Option<&'static str> {
     }
     Some("idle")
 }
-pub(super) async fn inspect(ssh: &Ssh, space: &str) -> R<Vec<Value>> {
-    let at = (crate::store::now() * 1000.0) as i64;
-    let list = discover(ssh, space).await?.ok_or("probe")?;
-    Ok(futures_util::future::join_all(list.into_iter().map(|(slot,id)|async move{
-   let cmd=format!("exec tmux -L {space}-{slot} list-panes -s -t =rc{slot}-{id} '-F' '#{{pane_dead}}:#{{pane_pid}}:#{{pane_current_command}}'");
-   let state=control(ssh,&cmd).await.ok().as_deref().and_then(status).unwrap_or("unknown");
-   json!({"slot":slot,"instance":id,"state":state,"confirmedAt":at})
- })).await)
+pub(super) async fn scan(
+    ssh: &Ssh,
+    space: &str,
+    list: BTreeMap<u8, String>,
+    at: i64,
+) -> Vec<Value> {
+    futures_util::future::join_all(list.into_iter().map(|(slot,id)|async move{
+        let cmd=format!("exec tmux -L {space}-{slot} list-panes -s -t =rc{slot}-{id} '-F' '#{{pane_dead}}:#{{pane_pid}}:#{{pane_current_command}}'");
+        let state=control(ssh,&cmd).await.ok().as_deref().and_then(status).unwrap_or("unknown");
+        json!({"slot":slot,"instance":id,"state":state,"confirmedAt":at})
+    })).await
+}
+
+pub(super) struct Managed {
+    pub space: String,
+    pub slot: u8,
+    pub instance: String,
+    pub existing: bool,
+}
+impl Managed {
+    pub(super) fn select(space: &str, slots: &mut BTreeMap<u8, String>, body: &Open) -> R<Self> {
+        let requested = body.slot.ok_or("frame")?;
+        let slot = if requested == 0 {
+            slots.keys().next().copied().unwrap_or(1)
+        } else {
+            requested
+        };
+        let previous = slots.get(&slot);
+        if requested != 0 && previous != body.instance.as_ref() {
+            return Err("slot");
+        }
+        let existing = previous.is_some();
+        let instance = slots
+            .entry(slot)
+            .or_insert_with(|| Uuid::new_v4().simple().to_string())
+            .clone();
+        Ok(Self {
+            space: format!("{space}-{slot}"),
+            slot,
+            instance,
+            existing,
+        })
+    }
+    pub(super) fn startup(&self, body: &Open) -> (String, String) {
+        let command = format!("tmux -L {} -f /dev/null", self.space);
+        let name = format!("rc{}-{}", self.slot, self.instance);
+        let create = if self.existing {
+            String::new()
+        } else {
+            format!(
+                "{command} new-session -d -s {name} -x {} -y {} -c \"$PWD\" || exit 1\n",
+                body.cols, body.rows
+            )
+        };
+        (create, format!("exec {command} attach-session -t ={name}"))
+    }
 }
 #[cfg(test)]
 mod tests {

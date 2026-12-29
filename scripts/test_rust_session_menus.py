@@ -4,11 +4,13 @@ import asyncio
 from contextlib import closing
 import json
 import sqlite3
+from uuid import uuid4
 
 from codex_rc.server.appearance import DEFAULT_MENU_ORDER
 from rust_diff import check
 from rust_fixture import login, success
 from test_rust_scopes import appearance
+from test_rust_roles import create
 from test_rust_workspace_frames import first, main, profile, stream
 from test_rust_workspace_presence import barrier, notice
 
@@ -82,5 +84,49 @@ async def menus(root, binary, dist, port):
         check(success(await owner.get("appearance")) == winner, "legacy writer preserves both personal menus")
 
 
+async def isolation(root, binary, dist, port):
+    async with (
+        profile(root, binary, dist, port) as (owner, password, url, state, central),
+        login(url, state, password) as peer,
+    ):
+        identity = success(await owner.get("auth/session"))
+        user = identity["user"]["id"]
+        original = identity["workspace"]["id"]
+        alternate = str(uuid4())
+        empty = dict(revision=0, settings=None)
+        body = appearance(0, "dark")
+        body["settings"].update(sessionMenuActions=["goal"], sessionMenuOrder=list(DEFAULT_MENU_ORDER)[::-1])
+        saved = success(await owner.put("appearance", json=body))
+        check(success(await peer.get("appearance")) == saved, "same principal")
+        _, secret = await create(owner, url, state, "menu-reader")
+        async with login(url, state, secret, "menu-reader") as other:
+            check(success(await other.get("appearance")) == empty, "other user")
+            success(await other.put("appearance", json=appearance(0, "light")))
+            check(success(await peer.get("appearance")) == saved, "unrelated write")
+
+        # A schema-25 owner has exactly one workspace. Rotate its synthetic ID
+        # transactionally, retaining both sets of personal data on disk.
+        def change_workspace(before, after):
+            with closing(sqlite3.connect(central.as_uri() + "?mode=rw", uri=True)) as db, db:
+                db.execute("PRAGMA foreign_keys=ON")
+                db.execute("BEGIN IMMEDIATE")
+                db.execute("PRAGMA defer_foreign_keys=ON")
+                for table, key in (("workspaces", "id"), ("memberships", "workspace_id")):
+                    query = f"UPDATE {table} SET {key}=? WHERE {key}=?"
+                    check(db.execute(query, (after, before)).rowcount == 1, "synthetic workspace")
+                check(not db.execute("PRAGMA foreign_key_check").fetchall(), "membership intact")
+
+        change_workspace(original, alternate)
+        changed = success(await owner.get("auth/session"))
+        check(changed["workspace"]["id"] == alternate and changed["user"]["id"] == user, "same user")
+        check(success(await peer.get("appearance")) == empty, "different workspace")
+        second = appearance(0, "light")
+        second["settings"]["sessionMenuActions"] = []
+        saved_second = success(await peer.put("appearance", json=second))
+        check(saved_second["settings"]["sessionMenuActions"] == [], "second workspace")
+        change_workspace(alternate, original)
+        check(success(await owner.get("appearance")) == saved, "first workspace retained")
+
+
 if __name__ == "__main__":
-    main(__doc__, dict(menus=menus))
+    main(__doc__, dict(menus=menus, isolation=isolation))

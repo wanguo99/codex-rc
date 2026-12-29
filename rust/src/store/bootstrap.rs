@@ -22,6 +22,14 @@ pub(super) const DISMISSALS: &str = "CREATE TABLE thread_dismissals(
     target TEXT NOT NULL,binding TEXT NOT NULL,thread TEXT NOT NULL,scope TEXT NOT NULL,
     marker BLOB NOT NULL CHECK(length(marker)=32),PRIMARY KEY(target,binding,thread,scope,marker));";
 
+pub(super) const TERMINALS: &str = "CREATE TABLE thread_terminals(
+    target TEXT NOT NULL,binding TEXT NOT NULL,thread TEXT NOT NULL,scope TEXT NOT NULL,
+    slot INTEGER NOT NULL CHECK(slot BETWEEN 1 AND 4),
+    instance TEXT NOT NULL CHECK(length(instance)=32 AND instance NOT GLOB '*[^0-9a-f]*'),
+    state TEXT NOT NULL CHECK(state IN ('active','idle','unknown','ended')),
+    confirmed_at INTEGER NOT NULL CHECK(confirmed_at BETWEEN 1 AND 8640000000000000),
+    PRIMARY KEY(target,binding,thread,scope,slot));";
+
 pub(super) const PLANS:&str="CREATE TABLE thread_plans(
     target TEXT NOT NULL,binding TEXT NOT NULL,thread TEXT NOT NULL,scope TEXT NOT NULL,
     confirmed_at INTEGER NOT NULL,nonce BLOB NOT NULL CHECK(length(nonce)=12),ciphertext BLOB NOT NULL,

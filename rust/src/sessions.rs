@@ -735,6 +735,7 @@ pub struct Book {
     pub(crate) replay_after: HashMap<String, tokio::time::Instant>,
     pub(crate) wait_ended: HashMap<String, u64>,
     pub(crate) plans: checklist::history::Memory,
+    pub(crate) terminals: crate::ssh::terminal::persistence::Memory,
     pub threads: HashMap<String, Thread>,
     // Hidden from every read, subscription and write. Keep the original
     // attachment briefly to correlate a resolution during a failed scan.
@@ -807,6 +808,7 @@ impl Book {
     pub(crate) fn remove_thread(&mut self, id: &str, deleted: bool) -> bool {
         if deleted {
             self.plans.delete(id);
+            self.terminals.delete(id);
             self.dismissed.retain(|(thread, _)| thread != id);
         }
         let released = self.releases.remove(id).is_some();
@@ -820,11 +822,10 @@ impl Book {
         if removed || deleted {
             self.changed();
         }
-        if deleted
-            && !self.deleted.iter().any(|s| s == id)
-            && let Some(send) = &self.cleanup
-        {
-            if send(id) {
+        if deleted && !self.deleted.iter().any(|s| s == id) {
+            // Accountless observations are memory-only. Fence a late probe
+            // even when there is no durable cleanup queue for this epoch.
+            if self.cleanup.as_ref().is_none_or(|send| send(id)) {
                 if self.deleted.len() == 1024 {
                     self.deleted.pop_front();
                 }

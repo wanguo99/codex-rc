@@ -1,0 +1,140 @@
+"""P5-04. Reverse target admission, rank ownership and bounded personal contention."""
+
+import asyncio
+from contextlib import closing
+import json
+import sqlite3
+
+from rust_diff import check
+from rust_fixture import ENROLL, login, success
+from test_rust_preferences import Directory
+from test_rust_workspace_frames import main, profile
+
+
+def version(view):
+    return dict(scope=view["scope"], revision=view["revision"], connectionEpoch=view["epoch"])
+
+
+async def exercise(c, peer, left, right, central):
+    hosts = (left, right)
+    paths = []
+    for h in hosts:
+        target = success(await c.post(ENROLL, json=h.enrollment(False)))["targetId"]
+        paths.append(f"targets/{target}/preferences")
+
+    async def views():
+        return [success(await peer.get(p)) for p in paths]
+
+    a, b, keep = left.threads[:3]
+    initial = await views()
+    targets = [
+        dict(**version(v), targetId=v["targetId"], positions={a: i, b: i + 2, keep: i + 4})
+        for i, v in enumerate(initial)
+    ]
+    body = dict(targets=targets, pinned=False)
+    for h in hosts:
+        h.lookups.clear()
+    for data in [dict(manualRanks={a: 3}), [[], [], {}], dict(pins=left.threads[:101])]:
+        bad = await c.patch(paths[0], json=dict(**version(initial[0]), data=data))
+        check(bad.status_code == 422, "malformed preference data")
+    bad = body | dict(targets=[targets[0] | dict(manualRanks={a: 9}), targets[1]])
+    check((await c.patch("session-order", json=bad)).status_code == 422, "client-supplied ranks")
+    check(not any(h.lookups for h in hosts), "validation before native access")
+
+    async with right.hold("thread/list", [c.patch("session-order", json=body)]) as jobs:
+        ws, reply = right.held[0]
+        error = dict(code=-32603, message="synthetic-private-error")
+        right.held[0] = ws, json.dumps(dict(id=json.loads(reply)["id"], error=error))
+    failed = jobs[0].result()
+    check(
+        failed.status_code == 503
+        and failed.json()["code"] == "TARGET_READ_UNAVAILABLE"
+        and error["message"] not in failed.text,
+        "private RPC failure",
+    )
+    check(await views() == initial, "second target failure rolled back")
+
+    def reserve(i):
+        unknown = dict(**version(initial[i]), data=dict(pins=["synthetic-unknown"]))
+        return hosts[i].hold("thread/list", [c.patch(paths[i], json=unknown)])
+
+    # One slot remains available per target. Keeping the first while
+    # acquiring the second would deadlock the two reverse-order requests.
+    async with reserve(0) as first, reserve(1) as second:
+        left.pause = right.pause = None
+        pair = await asyncio.gather(
+            c.patch("session-order", json=body),
+            peer.patch("session-order", json=body | dict(targets=targets[::-1])),
+        )
+    check(all(t.result().status_code == 409 for t in first + second), "reserved readers did not write")
+    check(sorted(r.status_code for r in pair) == [200, 409], "reverse orders have a single winner")
+    x, y = await views()
+    check(x["revision"] == y["revision"] == 1, "one revision per target")
+    check(
+        x["manualRanks"] == {a: 0, b: 2, keep: 4} and y["manualRanks"] == {a: 1, b: 3, keep: 5},
+        "shared IDs stay scoped",
+    )
+    check(
+        success(pair[0]) == [x, y] if pair[0].is_success else success(pair[1]) == [y, x],
+        "response target order",
+    )
+
+    async def save(view, **change):
+        return await c.patch(paths[0], json=dict(**version(view), data=view["data"] | change))
+
+    left.lookups.clear()
+    seen = success(await save(x, manualOrder=[], seen={a: "1" * 24}))
+    check(seen["manualRanks"] == x["manualRanks"] and not left.lookups, "legacy edits preserve ranks")
+    personal = central.with_name(central.name + ".personal.sqlite3")
+    pins = [a, b] + left.threads[3:101]
+    with closing(sqlite3.connect(personal.as_uri() + "?mode=rw", uri=True)) as db:
+        db.execute("BEGIN EXCLUSIVE")
+        count = len(left.calls("account/read"))
+        async with asyncio.TaskGroup() as tasks:
+            task = tasks.create_task(save(seen, pins=pins))
+            async with asyncio.timeout(4):
+                while len(left.calls("account/read")) < count + 2:
+                    check(not task.done(), "no early commit")
+                    await asyncio.sleep(0.002)
+            await asyncio.sleep(0.15)
+            check(not task.done(), "second check released writer and is backing off")
+            db.rollback()
+        pinned = success(task.result())
+        check(len(left.calls("account/read")) == count + 3, "three proofs on short lock")
+        check(len(left.lookups) == 2 and pinned["revision"] == 3, "one catalog pair and one commit")
+        check(pinned["data"]["pins"] == pins and pinned["manualRanks"] == {keep: 4}, "batch transition")
+        db.execute("BEGIN EXCLUSIVE")
+        count = len(left.calls("account/read"))
+        exhausted = await save(pinned, pins=[left.threads[103]])
+        check(
+            exhausted.status_code == 503 and len(left.calls("account/read")) == count + 3,
+            "three attempts only",
+        )
+        db.rollback()
+    check(await views() == [pinned, y], "no replay after release")
+    cleared = success(await save(pinned, pins=[]))
+    check(cleared["manualRanks"] == {keep: 4} and cleared["revision"] == 4, "old ranks are not restored")
+    check(await views() == [cleared, y], "peer and other target")
+    check(
+        not any(
+            h.calls(method) for h in hosts for method in ("thread/resume", "turn/start", "thread/delete")
+        ),
+        "no native side effects",
+    )
+
+
+async def order(root, binary, dist, port):
+    async with Directory(root / "a").listen() as left, Directory(root / "b").listen() as right:
+        (root / "known_hosts").write_bytes(
+            b"".join((h.root / "known_hosts").read_bytes() for h in (left, right))
+        )
+        right.threads, right.saved = left.threads.copy(), left.saved.copy()
+        async with (
+            profile(root, binary, dist, port) as (c, password, url, state, central),
+            login(url, state, password) as peer,
+        ):
+            await exercise(c, peer, left, right, central)
+
+
+if __name__ == "__main__":
+    main(__doc__, dict(order=order))

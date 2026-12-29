@@ -1,0 +1,77 @@
+#!/usr/bin/env bash
+# Batch small Rust development checks on a private loopback network.
+# All inputs are read-only except Cargo's build cache. No host home or Docker socket.
+set -euo pipefail
+umask 077
+cd "$(dirname "$0")/.."
+[[ $(id -u) != 0 && $# -gt 0 ]] || { echo 'Use a non-root account and pass test names.' >&2; exit 2; }
+image=codex-rc-rust-builder:1.101.0
+id=$(docker image inspect --format '{{.Id}}' "$image")
+dist=frontend/dist
+if [[ -f .local/verify/src/frontend/dist/index.html ]]; then dist=.local/verify/src/frontend/dist; fi
+binary=rust/target/debug/codex-rc
+while [[ $1 == --dist || $1 == --binary ]]; do
+  case $1 in
+    --dist) dist=$2 ;;
+    --binary) binary=$2 ;;
+  esac
+  shift 2
+done
+[[ -f "$dist/index.html" ]] || { echo 'Pass --dist with a stock workbench build.' >&2; exit 2; }
+for token in "$@"; do
+  [[ $token =~ ^[a-zA-Z0-9_.:-]+$ && $token != -* && $token != *..* ]] || exit 2
+done
+private=$(mktemp -d)
+trap 'rm -f -- "$private/passwd"; rmdir -- "$private"' EXIT
+printf 'root:x:0:0:root:/root:/bin/bash\nfixture:x:%s:%s:fixture:/tmp/home:/bin/bash\nnobody:x:65534:65534::/:/bin/false\n' \
+    "$(id -u)" "$(id -g)" > "$private/passwd"
+opts=(--rm --pull never --network none --user "$(id -u):$(id -g)" --cap-drop=ALL
+  --security-opt=no-new-privileges -e HOME=/tmp/home -w /work/src
+  --mount "type=bind,src=$private/passwd,dst=/etc/passwd,readonly"
+  --mount "type=bind,src=$(realpath "$dist"),dst=/work/src/frontend/dist,readonly")
+if [[ $1 == cargo ]]; then
+  shift
+  mkdir -p rust/target
+  opts+=(-e CARGO_NET_OFFLINE=true -e CARGO_BUILD_JOBS=8
+    --mount "type=bind,src=$PWD/rust,dst=/work/src/rust,readonly"
+    --mount "type=bind,src=$PWD/rust/target,dst=/work/src/rust/target")
+  for f in package.json package-lock.json; do
+    opts+=(--mount "type=bind,src=$PWD/frontend/$f,dst=/work/src/frontend/$f,readonly")
+  done
+  docker run "${opts[@]}" "$id" bash -euc '
+    mkdir -m 700 /tmp/home
+    sha256sum -c /opt/rc-locks
+    cd rust
+    for t in "$@"; do
+      case $t in
+        fmt) cargo fmt --check ;;
+        clippy) cargo clippy --locked --all-targets -- -D warnings ;;
+        build) cargo build --locked ;;
+        all) cargo test --locked ;;
+        *) cargo test --locked "$t" ;;
+      esac
+    done' bash "$@"
+  exit
+fi
+if [[ $1 == push ]]; then
+  # This extra fixture needs its own CA and fixed provider names in /etc/hosts.
+  [[ $# == 1 ]] || exit 2
+  PYTHONPATH=backend:tests:scripts .venv/bin/python -B scripts/test_rust_push_delivery.py "$binary" --dist "$dist"
+  exit
+fi
+for d in backend scripts tests docs rust/src; do
+  opts+=(--mount "type=bind,src=$PWD/$d,dst=/work/src/$d,readonly")
+done
+opts+=(-e PYTHONPATH=/work/src/backend:/work/src/scripts:/work/src/tests -e PYTHONUNBUFFERED=1
+  --mount "type=bind,src=$(realpath "$binary"),dst=/work/candidate,readonly"
+  --mount "type=bind,src=$PWD/.venv/lib/python3.13/site-packages,dst=/opt/python/lib/python3.13/site-packages,readonly")
+docker run "${opts[@]}" "$id" bash -euc '
+  mkdir -m 700 /tmp/home
+  case "$1" in
+    schema) python -B scripts/export-rust-schema.py --check ;;
+    unit) shift; python -B -m unittest "$@" ;;
+    *) for name in "$@"; do
+        [[ $name =~ ^[a-z0-9_]+$ ]] || exit 2
+        python -B "scripts/test_rust_$name.py" /work/candidate --dist frontend/dist
+       done ;;
+  esac' bash "$@"

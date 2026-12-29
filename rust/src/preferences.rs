@@ -817,14 +817,58 @@ async fn verify_refs(app: &App, user: &User, l: &Live, added: &HashSet<String>) 
     }
     Ok(())
 }
+const WRITE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(20);
+const READ_UNAVAILABLE: Fault = Fault(
+    StatusCode::SERVICE_UNAVAILABLE,
+    "TARGET_READ_UNAVAILABLE",
+    "暂时无法读取此环境的 Codex 数据。",
+);
+
+struct PendingWrite {
+    db: sqlx::Transaction<'static, sqlx::Sqlite>,
+    changes: Vec<std::sync::Arc<Live>>,
+    response: Value,
+}
+
+// Dropping an in-flight SQLite COMMIT cannot undo it. Only cancel reversible
+// work, and never announce changes until the worker confirms the commit.
+async fn commit_before(
+    deadline: tokio::time::Instant,
+    stage: impl Future<Output = Api<PendingWrite>>,
+) -> Api {
+    use crate::rpc;
+    let pending = tokio::time::timeout_at(deadline, stage)
+        .await
+        .map_err(|_| READ_UNAVAILABLE)?
+        .map_err(|error| match error {
+            rpc::NATIVE | rpc::LOST | rpc::TIMEOUT => READ_UNAVAILABLE,
+            _ => error,
+        })?;
+    if tokio::time::Instant::now() >= deadline {
+        return Err(READ_UNAVAILABLE);
+    }
+    pending.db.commit().await?;
+    for live in pending.changes {
+        if let Ok(mut book) = live.book() {
+            book.preferences += 1;
+        }
+        live.wake();
+    }
+    Ok(Json(pending.response))
+}
+
 async fn save_prefs(
     State(app): State<App>,
     user: User,
     Path(target): Path<String>,
-    Json(mut form): Json<Write>,
+    Json(raw): Json<Value>,
 ) -> Api {
-    let l = live(&app, &user, &target, Some(&form.connection_epoch)).await?;
-    if form.revision < 0
+    if !raw["data"].is_object() {
+        return Err(BAD);
+    }
+    let form: Write = serde_json::from_value(raw).map_err(|_| BAD)?;
+    if !(1..=128).contains(&form.connection_epoch.chars().count())
+        || form.revision < 0
         || form.scope.len() != 64
         || !form
             .scope
@@ -833,9 +877,22 @@ async fn save_prefs(
     {
         return Err(BAD);
     }
+    form.data.validate()?;
+    let l = live(&app, &user, &target, Some(&form.connection_epoch)).await?;
     let before = l.book()?.removals;
+    let deadline = tokio::time::Instant::now() + WRITE_TIMEOUT;
     let _permit = app.reads.preference_slot(&user, &target).await?;
-    l.recheck(&app, &user).await?;
+    commit_before(deadline, stage_prefs(&app, &user, l, before, form)).await
+}
+async fn stage_prefs(
+    app: &App,
+    user: &User,
+    l: std::sync::Arc<Live>,
+    before: u64,
+    mut form: Write,
+) -> Api<PendingWrite> {
+    let target = &l.target.id;
+    l.recheck(app, user).await?;
     if l.thread_scope.restricted() {
         return Err(CONFLICT);
     }
@@ -843,9 +900,8 @@ async fn save_prefs(
         return Err(STALE);
     }
     let d = &mut form.data;
-    d.validate()?;
     l.private_identity(false).await?;
-    let view = preferences(&mut *app.store.db.acquire().await?, &user, &l).await?;
+    let view = preferences(&mut *app.store.db.acquire().await?, user, &l).await?;
     if view["revision"] != form.revision {
         return Err(CONFLICT);
     }
@@ -858,20 +914,20 @@ async fn save_prefs(
     let mut refs = d.refs();
     refs.extend(ranks.keys().cloned());
     let added: HashSet<_> = refs.difference(&existing).cloned().collect();
-    verify_refs(&app, &user, &l, &added).await?;
+    verify_refs(app, user, &l, &added).await?;
     let mut payload = json!(d);
     if !ranks.is_empty() {
         payload["manualRanks"] = Value::Object(ranks);
     }
     let mut delays = retry_delays();
     loop {
-        l.recheck(&app, &user).await?;
+        l.recheck(app, user).await?;
         check_refs(&l, &refs, before)?;
         l.private_identity(true).await?;
-        l.recheck(&app, &user).await?;
+        l.recheck(app, user).await?;
         check_refs(&l, &refs, before)?;
         let mut db = app.store.db.begin_with("BEGIN IMMEDIATE").await?;
-        let t = targets::lookup(&mut db, &user, &target).await?;
+        let t = targets::lookup(&mut db, user, target).await?;
         if !l.matches(&t)
             || !l.usable()
             || app.draining.is_cancelled()
@@ -883,26 +939,28 @@ async fn save_prefs(
             return Err(STALE);
         }
         t.binding.check(&app.cfg, &user.id)?;
-        if preferences(&mut db, &user, &l).await?["revision"] != form.revision {
+        if preferences(&mut db, user, &l).await?["revision"] != form.revision {
             return Err(CONFLICT);
         }
-        if !deletion_check(&app, &[(&target, &form.scope, &added)]).await? {
+        if !deletion_check(app, &[(target, &form.scope, &added)]).await? {
             db.rollback().await?;
             tokio::time::sleep(delays.next().ok_or(INTERNAL)?).await;
             continue;
         }
         check_refs(&l, &refs, before)?;
         sqlx::query("INSERT OR REPLACE INTO central_preferences(target_id,workspace_id,user_id,account_scope,revision,data) VALUES(?,?,?,?,?,?)")
-        .bind(&target).bind(&user.workspace).bind(&user.id).bind(&form.scope).bind(form.revision.checked_add(1).ok_or(INTERNAL)?)
+        .bind(target).bind(&user.workspace).bind(&user.id).bind(&form.scope).bind(form.revision.checked_add(1).ok_or(INTERNAL)?)
         .bind(payload.to_string()).execute(&mut *db).await?;
-        let result = preferences(&mut db, &user, &l).await?;
+        let result = preferences(&mut db, user, &l).await?;
         check_refs(&l, &refs, before)?;
-        db.commit().await?;
-        if let Ok(mut b) = l.book() {
-            b.preferences += 1;
+        if app.draining.is_cancelled() {
+            return Err(STALE);
         }
-        l.wake();
-        return Ok(Json(result));
+        return Ok(PendingWrite {
+            db,
+            changes: vec![l],
+            response: result,
+        });
     }
 }
 

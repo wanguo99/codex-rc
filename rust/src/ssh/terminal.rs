@@ -1,6 +1,8 @@
 //! An interactive connection is always authenticated separately from the RPC transport.
 use super::*;
 mod inventory;
+pub(crate) mod persistence;
+mod startup;
 use crate::{
     auth::{self, User},
     catalog::history,
@@ -22,14 +24,32 @@ use uuid::Uuid;
 const PROTO: &str = "codex-rc-terminal-v1";
 type R<T> = Result<T, &'static str>;
 type Key = (String, String, Uuid);
-pub(crate) type Pages = Mutex<HashSet<Key>>;
-struct Lease<'a>(&'a Pages, Key);
-impl Drop for Lease<'_> {
+#[derive(Default)]
+pub(crate) struct Pages {
+    pages: Mutex<HashSet<Key>>,
+    opening: Mutex<HashSet<String>>,
+}
+struct Lease<'a, T: Eq + std::hash::Hash>(&'a Mutex<HashSet<T>>, T);
+impl<T: Eq + std::hash::Hash> Drop for Lease<'_, T> {
     fn drop(&mut self) {
-        if let Ok(mut pages) = self.0.lock() {
-            pages.remove(&self.1);
+        if let Ok(mut keys) = self.0.lock() {
+            keys.remove(&self.1);
         }
     }
+}
+
+async fn output<S, F, Fut>(w: &mut S, data: &[u8], check: &F) -> R<()>
+where
+    S: futures_util::Sink<Message> + Unpin,
+    F: Fn() -> Fut,
+    Fut: Future<Output = R<()>>,
+{
+    use futures_util::SinkExt;
+    for part in data.chunks(32768) {
+        check().await?;
+        io(w.send(Message::Binary(part.to_vec().into()))).await?;
+    }
+    Ok(())
 }
 
 pub async fn upgrade(State(a): State<App>, h: HeaderMap, ws: WebSocketUpgrade) -> Api<Response> {
@@ -140,24 +160,22 @@ async fn serve(a: &App, u: &User, w: &mut WebSocket) -> R<()> {
     {
         return Err("frame");
     }
-    if let Some(instance) = &b.instance {
-        if b.slot.unwrap_or_default() == 0
+    if b.instance.as_ref().is_some_and(|instance| {
+        b.slot.unwrap_or_default() == 0
             || instance.len() != 32
             || !instance
                 .bytes()
                 .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
-        {
-            return Err("frame");
-        }
-        return Err("unsupported");
+    }) {
+        return Err("frame");
     }
     let _page = {
         let k = (u.id.clone(), u.device.clone(), b.page_id);
-        let mut p = a.terminal_pages.lock().map_err(|_| "capacity")?;
+        let mut p = a.terminal_pages.pages.lock().map_err(|_| "capacity")?;
         if p.len() >= 32 || p.iter().filter(|x| x.0 == u.id).count() >= 4 || !p.insert(k.clone()) {
             return Err("capacity");
         }
-        Lease(&a.terminal_pages, k)
+        Lease(&a.terminal_pages.pages, k)
     };
     let (l, t) = timeout_at(d, async {
         let l = connections::live(a, u, &b.target_id, Some(&b.epoch)).await?;
@@ -170,17 +188,31 @@ async fn serve(a: &App, u: &User, w: &mut WebSocket) -> R<()> {
     if inspect && t.binding.pin.os == Os::Windows {
         return Err("platform");
     }
-    let s = timeout_at(
+    let (s, historical) = timeout_at(
         d,
-        history::authorize(&l, &b.thread_id, history::Purpose::Transcript, false),
+        history::authorized_row(&l, &b.thread_id, history::Purpose::Transcript, false),
     )
     .await
     .map_err(|_| "connection")?
     .map_err(|_| "changed")?;
+    let cwd = if let Some(row) = historical {
+        row["cwd"].as_str().unwrap_or_default().to_owned()
+    } else {
+        l.book()
+            .map_err(|_| "changed")?
+            .attached_root(&b.thread_id)
+            .filter(|t| Some(t.instance) == s.attached)
+            .ok_or("changed")?
+            .meta["cwd"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned()
+    };
     let check = || async {
         let now = targets::get(a, u, &t.id).await.map_err(|_| "changed")?;
         now.binding.check(&a.cfg, &u.id).map_err(|_| "restricted")?;
-        if t.binding != now.binding
+        if l.revision() != t.revision
+            || t.binding != now.binding
             || t.saved_revision() != now.saved_revision()
             || !a
                 .hub
@@ -193,7 +225,7 @@ async fn serve(a: &App, u: &User, w: &mut WebSocket) -> R<()> {
         s.check().map_err(|_| "changed")?;
         Ok(())
     };
-    let Some((_ssh, mut ch)) = timeout_at(d, async {
+    let connect = async {
         if s.attached.is_none() {
             l.identity().await.map_err(|_| "changed")?;
         }
@@ -218,36 +250,94 @@ async fn serve(a: &App, u: &User, w: &mut WebSocket) -> R<()> {
                 .map_err(|_| "restricted")?;
         }
         check().await?;
+        let space = a.store.keys.terminal_space(&t, &b.thread_id, &l);
+        let at = (crate::store::now() * 1000.0) as i64;
         if inspect {
-            let space = a.store.keys.terminal_space(&t, &b.thread_id, &l);
-            let slots = inventory::inspect(&ssh, &space).await?;
+            let list = inventory::discover(&ssh, &space).await?.ok_or("probe")?;
+            let slots = inventory::scan(&ssh, &space, list, at).await;
+            check().await?;
+            let slots = persistence::reconcile(a, &l, t.revision, &b.thread_id, at, slots).await?;
             check().await?;
             let body = json!({"type":"inventory","slots":slots});
             io(w.send(Message::Text(body.to_string().into()))).await?;
             return Ok(None);
         }
+        let windows = x.pin.os == Os::Windows;
+        let mut slots = std::collections::BTreeMap::new();
+        let mut opening = None;
+        let managed = if b.slot.is_some() && !windows {
+            let keys = &a.terminal_pages.opening;
+            if !keys.lock().map_err(|_| "slot")?.insert(space.clone()) {
+                return Err("slot");
+            }
+            opening = Some(Lease(keys, space.clone()));
+            let found = inventory::discover(&ssh, &space).await?;
+            check().await?;
+            if let Some(found) = found {
+                slots = found;
+                Some(inventory::Managed::select(&space, &mut slots, &b)?)
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+        if managed.is_none() && b.instance.is_some() {
+            return Err("unsupported");
+        }
         let mut c = io(ssh.handle.channel_open_session()).await?;
         io(c.request_pty(true, "xterm-256color", b.cols, b.rows, 0, 0, &[])).await?;
         ack(&mut c).await?;
         check().await?;
-        io(c.request_shell(true)).await?;
-        ack(&mut c).await?;
+        let started = tokio::select! {
+            biased;
+            _=l.closed.cancelled()=>return Err("changed"),
+            msg=w.recv()=>return match msg {
+                None|Some(Ok(Message::Close(_)))=>Ok(None),
+                _=>Err("frame"),
+            },
+            result=startup::start(&mut c,&b,&cwd,windows,managed.as_ref())=>result?,
+        };
         check().await?;
-        let mut ready = json!({
-            "type":"ready", "user":x.login, "host":x.addr.ip(),
-            "port":x.addr.port(), "windows":x.pin.os==Os::Windows, "cwd":null
-        });
+        let mut ready = json!({"type":"ready","user":x.login,"host":x.addr.ip(),"port":x.addr.port(),"windows":windows,"cwd":started.cwd});
+        if let Some(issue) = started.issue {
+            ready["directoryIssue"] = json!(issue);
+        }
         if b.slot.is_some() {
-            ready["persistent"] = json!(false);
+            ready["persistent"] = json!(managed.is_some());
         }
-        if !b.default_directory {
-            ready["directoryIssue"] = json!("此版本仅支持账号默认目录");
+        if let Some(m) = &managed {
+            ready["slot"] = json!(m.slot);
+            ready["instances"] = json!(slots);
+            ready["resumed"] = json!(m.existing);
+            let now=slots.iter().map(|(slot,id)|json!({"slot":slot,"instance":id,"state":"unknown","confirmedAt":at})).collect();
+            let saved = persistence::reconcile(a, &l, t.revision, &b.thread_id, at, now).await?;
+            check().await?;
+            if !saved.iter().any(|s| {
+                s["slot"] == m.slot && s["instance"] == m.instance && s["state"] != "ended"
+            }) {
+                return Err("slot");
+            }
         }
+        drop(opening);
         io(w.send(Message::Text(ready.to_string().into()))).await?;
-        Ok::<_, &'static str>(Some((ssh, c)))
-    })
-    .await
-    .map_err(|_| "connection")??
+        if let Some(m) = &managed {
+            let rows = inventory::scan(&ssh, &space, slots, at).await;
+            check().await?;
+            let rows = persistence::reconcile(a, &l, t.revision, &b.thread_id, at, rows).await?;
+            check().await?;
+            let state = rows
+                .iter()
+                .find(|s| s["instance"] == m.instance && s["state"] != "ended")
+                .ok_or("slot")?["state"]
+                .clone();
+            let initial = json!({"type":"status","state":state,"slots":rows});
+            io(w.send(Message::Text(initial.to_string().into()))).await?;
+        }
+        Ok::<_, &'static str>(Some((ssh, c, started.output)))
+    };
+    let Some((_ssh, mut ch, started_output)) =
+        timeout_at(d, connect).await.map_err(|_| "connection")??
     else {
         return Ok(());
     };
@@ -264,6 +354,7 @@ async fn serve(a: &App, u: &User, w: &mut WebSocket) -> R<()> {
         }
     };
     let relay = async {
+        output(w, &started_output, &check).await?;
         let mut idle = Instant::now() + Duration::from_secs(1800);
         loop {
             tokio::select! {
@@ -290,10 +381,7 @@ async fn serve(a: &App, u: &User, w: &mut WebSocket) -> R<()> {
                 }
                 msg = ch.wait() => match msg {
                     Some(ChannelMsg::Data{data} | ChannelMsg::ExtendedData{data,..}) => {
-                        for part in data.chunks(32768) {
-                            check().await?;
-                            io(w.send(Message::Binary(part.to_vec().into()))).await?;
-                        }
+                        output(w,&data,&check).await?;
                     }
                     None | Some(ChannelMsg::Eof | ChannelMsg::Close) => return Ok(()),
                     Some(ChannelMsg::Failure) => return Err("connection"),
@@ -305,4 +393,35 @@ async fn serve(a: &App, u: &User, w: &mut WebSocket) -> R<()> {
     let r = tokio::select! {biased;_=l.closed.cancelled()=>Err("changed"),r=watch=>r,r=relay=>r};
     let _ = timeout(Duration::from_secs(2), ch.close()).await;
     r
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    #[tokio::test]
+    async fn stalled_output_never_prefetches_a_second_chunk() {
+        let count = AtomicUsize::new(0);
+        let sink = futures_util::sink::unfold((), |(), frame| {
+            assert!(matches!(frame,Message::Binary(v) if v.len()==32768));
+            count.fetch_add(1, Ordering::SeqCst);
+            std::future::pending::<Result<(), ()>>()
+        });
+        tokio::pin!(sink);
+        let data = vec![0; 65536];
+        assert!(
+            timeout(
+                Duration::from_millis(20),
+                output(&mut sink, &data, &|| async { Ok(()) })
+            )
+            .await
+            .is_err()
+        );
+        assert_eq!(count.load(Ordering::SeqCst), 1);
+        assert_eq!(
+            output(&mut sink, &data, &|| async { Err("changed") }).await,
+            Err("changed")
+        );
+        assert_eq!(count.load(Ordering::SeqCst), 1);
+    }
 }

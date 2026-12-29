@@ -38,6 +38,10 @@ pub(crate) async fn create_personal_for_test(db: &mut sqlx::SqliteConnection) {
         .execute(&mut *db)
         .await
         .unwrap();
+    sqlx::raw_sql(bootstrap::TERMINALS)
+        .execute(&mut *db)
+        .await
+        .unwrap();
     sqlx::raw_sql(bootstrap::MENUS).execute(db).await.unwrap();
 }
 mod revocation;
@@ -46,6 +50,7 @@ use bootstrap::{Setup, installed, present};
 type Initial = (String, Zeroizing<String>);
 
 const DB_FILE: &str = "central.sqlite3";
+const PERSONAL_VERSION: i64 = 6;
 const PERSONAL: &str = "central.sqlite3.personal.sqlite3";
 const MARKER: &str = "rust-preview-v1";
 const VAULT_CONTEXT: &[u8] = b"codex-rc:vault-check";
@@ -170,7 +175,7 @@ async fn personal_version(db: &mut SqliteConnection) -> Result<i64> {
         .fetch_one(&mut *db)
         .await?;
     ensure!(
-        app == 0 && (0..=5).contains(&version),
+        app == 0 && (0..=PERSONAL_VERSION).contains(&version),
         "Invalid personal database"
     );
     let mut definitions: Vec<String> = sqlx::query_scalar(
@@ -196,6 +201,9 @@ async fn personal_version(db: &mut SqliteConnection) -> Result<i64> {
     }
     if version >= 5 {
         expected.extend(bootstrap::MUTE_OWNERS.split_terminator(';').map(str::trim));
+    }
+    if version >= 6 {
+        expected.extend(bootstrap::TERMINALS.split_terminator(';').map(str::trim));
     }
     definitions.sort_unstable();
     expected.sort_unstable();
@@ -244,7 +252,12 @@ async fn prepare_personal(db: &SqlitePool, fresh: bool) -> Result<()> {
         sqlx::raw_sql(bootstrap::MUTE_OWNERS)
             .execute(&mut *tx)
             .await?;
-        sqlx::query("PRAGMA user_version=5")
+    }
+    if version < 6 {
+        sqlx::raw_sql(bootstrap::TERMINALS)
+            .execute(&mut *tx)
+            .await?;
+        sqlx::query("PRAGMA user_version=6")
             .execute(&mut *tx)
             .await?;
         personal_version(&mut tx).await?;
@@ -591,7 +604,10 @@ mod tests {
         );
         sqlx::query("DROP TABLE reading").execute(&db).await?;
         prepare_personal(&db, true).await?;
-        assert_eq!(personal_version(&mut *db.acquire().await?).await?, 5);
+        assert_eq!(
+            personal_version(&mut *db.acquire().await?).await?,
+            PERSONAL_VERSION
+        );
         Ok(())
     }
     #[tokio::test]
@@ -607,7 +623,7 @@ mod tests {
         let (store, _) = Store::prepare(&cfg, false, true).await?;
         sqlx::raw_sql(
             "INSERT INTO reading VALUES('target','scope','thread',0,7,NULL);
-             DROP TABLE thread_mute_owners; DROP TABLE session_menus;
+             DROP TABLE thread_terminals; DROP TABLE thread_mute_owners; DROP TABLE session_menus;
              DROP TABLE thread_plans;
              DROP TABLE thread_dismissals;
              DROP TABLE thread_deletions;",
@@ -625,6 +641,8 @@ mod tests {
 
         let db = pool(&path, false, false).await?;
         sqlx::query("PRAGMA user_version=1").execute(&db).await?;
+        assert!(verify_personal(&path).await.is_err());
+        sqlx::query("PRAGMA user_version=7").execute(&db).await?;
         assert!(verify_personal(&path).await.is_err());
         sqlx::query("PRAGMA user_version=6").execute(&db).await?;
         assert!(verify_personal(&path).await.is_err());
@@ -654,7 +672,7 @@ mod tests {
         let (upgraded, init) = Store::prepare(&cfg, false, false).await?;
         assert!(init.is_none());
         let mut tx = upgraded.personal.begin().await?;
-        assert_eq!(personal_version(&mut tx).await?, 5);
+        assert_eq!(personal_version(&mut tx).await?, PERSONAL_VERSION);
         let saved:i64=sqlx::query_scalar("SELECT revision FROM reading WHERE target='target' AND scope='scope' AND thread='thread' AND archived=0")
             .fetch_one(&mut *tx).await?;
         assert_eq!(saved, 7);
@@ -663,23 +681,39 @@ mod tests {
         upgraded.personal.close().await;
         drop(upgraded);
         let db = pool(&path, false, false).await?;
-        sqlx::raw_sql("DROP TABLE thread_mute_owners; PRAGMA user_version=4;")
+        sqlx::raw_sql("DROP TABLE thread_terminals; PRAGMA user_version=5;")
             .execute(&db)
             .await?;
+        let old = fs::read(&path)?;
+        verify_personal(&path).await?;
+        assert_eq!(fs::read(&path)?, old);
+        initialize_personal(&db).await?;
+        assert_eq!(
+            personal_version(&mut *db.acquire().await?).await?,
+            PERSONAL_VERSION
+        );
+        sqlx::raw_sql(
+            "DROP TABLE thread_terminals; DROP TABLE thread_mute_owners; PRAGMA user_version=4;",
+        )
+        .execute(&db)
+        .await?;
         verify_personal(&path).await?;
         initialize_personal(&db).await?;
-        assert_eq!(personal_version(&mut *db.acquire().await?).await?, 5);
+        assert_eq!(
+            personal_version(&mut *db.acquire().await?).await?,
+            PERSONAL_VERSION
+        );
         sqlx::raw_sql(
-            "DROP TABLE thread_mute_owners; DROP TABLE session_menus; PRAGMA user_version=3;",
+            "DROP TABLE thread_terminals; DROP TABLE thread_mute_owners; DROP TABLE session_menus; PRAGMA user_version=3;",
         )
         .execute(&db)
         .await?;
         verify_personal(&path).await?;
         initialize_personal(&db).await?;
         let mut tx = db.begin().await?;
-        assert_eq!(personal_version(&mut tx).await?, 5);
+        assert_eq!(personal_version(&mut tx).await?, PERSONAL_VERSION);
         tx.commit().await?;
-        sqlx::raw_sql("DROP TABLE thread_mute_owners; DROP TABLE session_menus; DROP TABLE thread_plans; PRAGMA user_version=2;")
+        sqlx::raw_sql("DROP TABLE thread_terminals; DROP TABLE thread_mute_owners; DROP TABLE session_menus; DROP TABLE thread_plans; PRAGMA user_version=2;")
             .execute(&db)
             .await?;
         verify_personal(&path).await?;
@@ -688,10 +722,10 @@ mod tests {
         tx.commit().await?;
         initialize_personal(&db).await?;
         let mut tx = db.begin().await?;
-        assert_eq!(personal_version(&mut tx).await?, 5);
+        assert_eq!(personal_version(&mut tx).await?, PERSONAL_VERSION);
         tx.commit().await?;
         sqlx::raw_sql(
-            "DROP TABLE thread_mute_owners; DROP TABLE session_menus; DROP TABLE thread_plans; DROP TABLE thread_dismissals; PRAGMA user_version=1;",
+            "DROP TABLE thread_terminals; DROP TABLE thread_mute_owners; DROP TABLE session_menus; DROP TABLE thread_plans; DROP TABLE thread_dismissals; PRAGMA user_version=1;",
         )
         .execute(&db)
         .await?;
@@ -701,7 +735,7 @@ mod tests {
         assert_eq!(fs::read(&path)?, old);
         let (current, _) = Store::prepare(&cfg, false, false).await?;
         let mut tx = current.personal.begin().await?;
-        assert_eq!(personal_version(&mut tx).await?, 5);
+        assert_eq!(personal_version(&mut tx).await?, PERSONAL_VERSION);
         assert_eq!(
             sqlx::query_scalar::<_, i64>("SELECT revision FROM reading")
                 .fetch_one(&mut *tx)

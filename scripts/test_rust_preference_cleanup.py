@@ -9,8 +9,9 @@ from rust_diff import check, start_python, start_rust
 from rust_fixture import ACTIVE, ENROLL, SAVED, eventually, login, success
 from test_rust_accounts import rotate
 from test_rust_management import Management
+from test_rust_preferences import Directory
 from test_rust_scopes import appearance
-from test_rust_workspace_frames import main
+from test_rust_workspace_frames import main, profile
 
 
 def opened(path):
@@ -67,6 +68,11 @@ async def recovery(root, binary, dist, port):
                     (target, workspace, user, account, 2, data),
                 )
         with opened(personal) as db, db:
+            for account, thread in ((scope, ACTIVE), (scope, SAVED), (other, ACTIVE)):
+                db.execute(
+                    "INSERT INTO thread_terminals VALUES (?,?,?,?,1,?,'idle',1)",
+                    (target, "test-binding", thread, account, "a" * 32),
+                )
             for account in (broken, scope):
                 db.execute(
                     "INSERT INTO thread_deletions(target,scope,thread,workspace,user,epoch,pending) VALUES(?,?,?,?,?,?,1)",
@@ -97,6 +103,11 @@ async def recovery(root, binary, dist, port):
                 rev, data = rows[scope]
                 check(rev == 3 and json.loads(data)["manualRanks"] == {SAVED: 5}, "rank-only cleanup")
             with opened(personal) as db:
+                check(
+                    set(db.execute("SELECT scope,thread FROM thread_terminals"))
+                    == {(scope, SAVED), (other, ACTIVE)},
+                    "only the deleted account and thread lose terminal metadata",
+                )
                 value = json.loads(db.execute("SELECT data FROM appearance").fetchone()[0])
                 check(
                     value["revision"] == 2 and value["settings"]["mutedSessions"] == [offline],
@@ -113,5 +124,51 @@ async def recovery(root, binary, dist, port):
         check(len(h.frames) == calls and not h.calls("thread/delete"), "recovery never replays native work")
 
 
+async def ranks(root, binary, dist, port):
+    async with Directory(root / "l").listen() as left, Directory(root / "r").listen() as right:
+        hosts = (left, right)
+        (root / "known_hosts").write_bytes(b"".join((h.root / "known_hosts").read_bytes() for h in hosts))
+        right.threads, right.saved = left.threads.copy(), left.saved.copy()
+        a, b = left.threads[:2]
+        async with profile(root, binary, dist, port) as (c, password, url, state, central):
+            async with login(url, state, password) as peer:
+                paths, targets = [], []
+                for i, h in enumerate(hosts):
+                    link = success(await c.post(ENROLL, json=h.enrollment(False)))
+                    target = link["targetId"]
+                    paths.append(f"targets/{target}/preferences")
+                    pref = success(await c.get(paths[i]))
+                    targets.append(
+                        dict(
+                            targetId=target,
+                            connectionEpoch=link["connectionEpoch"],
+                            scope=pref["scope"],
+                            revision=0,
+                            positions={a: i * 2, b: i * 2 + 1},
+                        )
+                    )
+                x, y = success(await c.patch("session-order", json=dict(pinned=False, targets=targets)))
+                body = dict(
+                    scope=x["scope"],
+                    connectionEpoch=x["epoch"],
+                    revision=x["revision"],
+                    data=dict(manualOrder=[]),
+                )
+                before = success(await c.patch(paths[0], json=body))
+                check(before["manualRanks"] == {a: 0, b: 1}, "rank-only references")
+                check(not any(before["data"].values()), "no legacy references")
+                left.saved.remove(a)
+                await left.emit("thread/deleted", threadId=a)
+
+                async def cleaned():
+                    view = success(await peer.get(paths[0]))
+                    return view if view.get("manualRanks") == {b: 1} else None
+
+                result = await eventually(cleaned)
+                check(result["revision"] == before["revision"] + 1, "single cleanup revision")
+                check(success(await peer.get(paths[1])) == y, "other target untouched")
+                check(not any(h.calls("thread/delete") for h in hosts), "no native write")
+
+
 if __name__ == "__main__":
-    main(__doc__, dict(recovery=recovery))
+    main(__doc__, dict(recovery=recovery, ranks=ranks))

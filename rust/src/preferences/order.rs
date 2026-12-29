@@ -1,6 +1,6 @@
 //! Atomic ordering of one visible pin tier across account-scoped targets.
 use super::*;
-use std::{collections::BTreeSet, sync::Arc, time::Duration};
+use std::{collections::BTreeSet, sync::Arc};
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -154,12 +154,12 @@ fn assign(record: &mut Record, item: &Item, slots: &[i64]) {
     }
     record.data.manual_order.extend(ordered);
 }
-async fn commit(
+async fn stage(
     app: &App,
     user: &User,
     pinned: bool,
     checks: &[Checked<'_>],
-) -> Api<Option<Json<Value>>> {
+) -> Api<Option<PendingWrite>> {
     let mut db = app.store.db.begin_with("BEGIN IMMEDIATE").await?;
     let mut records = Vec::new();
     let mut slots = BTreeSet::new();
@@ -216,16 +216,13 @@ async fn commit(
     if app.draining.is_cancelled() {
         return Err(STALE);
     }
-    db.commit().await?;
-    for c in checks {
-        if let Ok(mut b) = c.live.book() {
-            b.preferences += 1;
-        }
-        c.live.wake();
-    }
-    Ok(Some(Json(Value::Array(result))))
+    Ok(Some(PendingWrite {
+        db,
+        changes: checks.iter().map(|c| c.live.clone()).collect(),
+        response: Value::Array(result),
+    }))
 }
-async fn execute(app: &App, user: &User, form: &Order) -> Api {
+async fn execute(app: &App, user: &User, form: &Order) -> Api<PendingWrite> {
     let mut checks = Vec::new();
     for item in &form.targets {
         let l = live(app, user, &item.target_id, Some(&item.connection_epoch)).await?;
@@ -253,7 +250,7 @@ async fn execute(app: &App, user: &User, form: &Order) -> Api {
             c.live.recheck(app, user).await?;
             c.check()?;
         }
-        if let Some(result) = commit(app, user, form.pinned, &checks).await? {
+        if let Some(result) = stage(app, user, form.pinned, &checks).await? {
             return Ok(result);
         }
         tokio::time::sleep(delays.next().ok_or(INTERNAL)?).await;
@@ -268,9 +265,11 @@ pub(super) async fn save(State(app): State<App>, user: User, Json(raw): Json<Val
     }
     let form: Order = serde_json::from_value(raw).map_err(|_| BAD)?;
     form.validate()?;
-    tokio::time::timeout(Duration::from_secs(20), execute(&app, &user, &form))
-        .await
-        .map_err(|_| INTERNAL)?
+    commit_before(
+        tokio::time::Instant::now() + WRITE_TIMEOUT,
+        execute(&app, &user, &form),
+    )
+    .await
 }
 #[cfg(test)]
 mod tests {
@@ -295,5 +294,77 @@ mod tests {
         }
         v["targets"] = json!([row, row]);
         assert!(!valid(&v));
+    }
+
+    #[tokio::test]
+    async fn deadline_rolls_back_staging_but_never_abandons_commit() {
+        use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
+        use tokio::time::{Duration, Instant, timeout_at};
+        assert_eq!(
+            retry_delays().collect::<Vec<_>>(),
+            [50, 200].map(Duration::from_millis)
+        );
+        assert_eq!(WRITE_TIMEOUT, Duration::from_secs(20));
+        let dir = tempfile::tempdir().unwrap();
+        let pool = SqlitePoolOptions::new()
+            .max_connections(2)
+            .connect_with(
+                SqliteConnectOptions::new()
+                    .filename(dir.path().join("orders.db"))
+                    .create_if_missing(true)
+                    .busy_timeout(Duration::from_secs(3)),
+            )
+            .await
+            .unwrap();
+        sqlx::query("CREATE TABLE entries(n INTEGER)")
+            .execute(&pool)
+            .await
+            .unwrap();
+        let staged = || async {
+            let mut db = pool.begin_with("BEGIN IMMEDIATE").await.unwrap();
+            sqlx::query("INSERT INTO entries VALUES(1)")
+                .execute(&mut *db)
+                .await
+                .unwrap();
+            PendingWrite {
+                db,
+                changes: vec![],
+                response: json!("ok"),
+            }
+        };
+        let expired = staged().await;
+        assert_eq!(
+            commit_before(Instant::now(), std::future::ready(Ok(expired)))
+                .await
+                .unwrap_err(),
+            READ_UNAVAILABLE
+        );
+        let mut reader = pool.begin().await.unwrap();
+        assert_eq!(
+            sqlx::query_scalar::<_, i64>("SELECT count(*) FROM entries")
+                .fetch_one(&mut *reader)
+                .await
+                .unwrap(),
+            0
+        );
+        let ready = staged().await;
+        let deadline = Instant::now() + Duration::from_millis(100);
+        let finish = commit_before(deadline, std::future::ready(Ok(ready)));
+        tokio::pin!(finish);
+        assert!(
+            timeout_at(deadline + Duration::from_millis(25), &mut finish)
+                .await
+                .is_err()
+        );
+        reader.rollback().await.unwrap();
+        assert_eq!(finish.await.unwrap().0, json!("ok"));
+        assert_eq!(
+            sqlx::query_scalar::<_, i64>("SELECT count(*) FROM entries")
+                .fetch_one(&pool)
+                .await
+                .unwrap(),
+            1
+        );
+        pool.close().await;
     }
 }

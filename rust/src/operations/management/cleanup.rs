@@ -201,6 +201,12 @@ pub(crate) fn start_cleanup(app: &App) {
 impl Owner {
     async fn clean(&self, app: &App, id: &str) -> Api<bool> {
         let mut local = app.store.personal.begin_with("BEGIN IMMEDIATE").await?;
+        sqlx::query("DELETE FROM thread_terminals WHERE target=? AND scope=? AND thread=?")
+            .bind(&self.target)
+            .bind(&self.scope)
+            .bind(id)
+            .execute(&mut *local)
+            .await?;
         sqlx::query("DELETE FROM thread_plans WHERE target=? AND scope=? AND thread=?")
             .bind(&self.target)
             .bind(&self.scope)
