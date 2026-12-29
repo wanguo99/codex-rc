@@ -776,3 +776,21 @@ run_isolated_pair discovery "${all_pairs[@]}" --engines chromium "${views[@]}" -
 ```bash
 python3 -EsB -m unittest discover -s integration -p 'test_current_*.py'
 ```
+
+### C、D 增量的工程回执
+
+按原有 [Devtool 完整工程与独立重试](#校验实测回执)流程，保存每组独立的原始工程目录及命令输出。主机缺少可独立核定的审计材料时，限于已到达审计步骤且仅缺该材料的情况使用 `--incomplete-audit`。此前中断的用例必须按实际情况附带原失败类型和后端续测目录。以下示例假设两个完整工程均直接到达审计。
+
+```bash
+pair="$space/increment-006"
+for group in C D
+do
+  python3 -EsB integration/engineering.py "$pins" "$pair/increment.json" "$group" \
+    "$pair/engineering-$group.json" --engineering "$space/engineering-$group" --incomplete-audit
+done
+python3 -EsB integration/quality_results.py "$pins" "$pair/increment.json" "$pair/quality.json" \
+  --logs "$space/engineering-C.log" "$space/engineering-D.log" \
+  --rust-pair "$space/engineering-C.log" "$space/engineering-D.log"
+```
+
+`--logs` 按 C、D 各提供一份完整工程日志。`--rust-pair` 按同一顺序提供包含 Cargo 结果的日志，每个独立后端续测日志紧随对应完整工程日志。校验构建号、产物、预算、测试名集合与显式忽略项。报告保留 `incremental`，仅覆盖已到达的步骤。默认四组命令仍要求 A/B/C/D 齐全。

@@ -7,6 +7,8 @@ from pathlib import Path
 import re
 
 from batch import FE, INT, ROOT, git, read_pins
+from increment import validate
+from native_results import cargo
 from scripts.build.common import digest, require
 from verify_matrix import checked
 
@@ -101,32 +103,89 @@ def check(log, group, pins, path, matrix):
     )
 
 
+def select_groups(matrix, pair):
+    if pair:
+        require(
+            matrix.get("kind") == "incremental" and set(matrix["groups"]) == {"C", "D"},
+            "Expected C/D increment",
+        )
+        validate(matrix["groups"], {r["run"] for r in matrix["groups"].values()})
+        return "CD"
+    require("kind" not in matrix and set(matrix["groups"]) == set("ABCD"), "Expected full matrix")
+    return "ABCD"
+
+
+def rust_evidence(paths, logs, matrix, commit):
+    """Keep initial and independent backend reruns bound to their own transcripts."""
+    reports = []
+    for group in "CD":
+        receipt = checked(paths[group].absolute())
+        proof = matrix["groups"][group]
+        require(
+            receipt["matrix"] == matrix["batch"]
+            and receipt["group"] == group
+            and receipt["binarySha256"] == proof["binarySha256"],
+            "Different Rust build",
+        )
+        for key, row in (("initial", receipt), ("separateBackend", receipt.get("separateBackend"))):
+            if row is None:
+                continue
+            require(
+                row["profile"] == proof["profile"]
+                and row["frontendSha256"] == proof["frontendSha256"]
+                and len(reports) < len(logs),
+                "Missing or mixed Rust evidence",
+            )
+            reports.append(dict(group=group, source=key, **cargo(logs[len(reports)], row, commit)))
+    require(
+        len(logs) == len(reports) == len({r["run"] for r in reports}) == len({r["log"] for r in reports})
+        and len({(r["passedNamesSha256"], tuple(r["ignored"])) for r in reports}) == 1,
+        "Repeated logs or different Rust tests",
+    )
+    return reports
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("pins", type=Path)
     p.add_argument("matrix", type=Path)
     p.add_argument("output", type=Path)
-    p.add_argument("--logs", type=Path, nargs=4, required=True)
+    p.add_argument("--logs", type=Path, nargs="+", required=True)
+    p.add_argument(
+        "--rust-pair",
+        type=Path,
+        nargs="+",
+        metavar="CARGO_LOG",
+        help="C/D increment only. Supply each Rust log in group order, initial before retry.",
+    )
     args = p.parse_args()
     pins = read_pins(args.pins)
     matrix = checked(args.matrix.absolute())
     require(pins == {k: r["commit"] for k, r in matrix["branches"].items()}, "Mixed pins")
+    groups = select_groups(matrix, args.rust_pair is not None)
+    paths = {group: args.matrix.with_name(f"engineering-{group}.json") for group in groups}
     builds = {}
     data = {}
-    for group, log in zip("ABCD", args.logs, strict=True):
-        builds[group], data[group] = check(
-            log, group, pins, args.matrix.with_name(f"engineering-{group}.json"), matrix
-        )
-    require(data["A"] == data["C"] and data["B"] == data["D"], "Different frontend results")
-    old, new = [data[k]["limits"] for k in "AB"]
+    for group, log in zip(groups, args.logs, strict=True):
+        builds[group], data[group] = check(log, group, pins, paths[group], matrix)
+    if groups == "ABCD":
+        require(data["A"] == data["C"] and data["B"] == data["D"], "Different frontend results")
+    old, new = [data[k]["limits"] for k in groups[:2]]
     report = dict(
         batch=matrix["batch"],
         runs=builds,
-        original=data["A"],
-        current=data["B"],
+        original=data[groups[0]],
+        current=data[groups[1]],
         tightened=limits(old, new),
         additions=sorted(new.keys() - old.keys()),
     )
+    if args.rust_pair:
+        native = rust_evidence(paths, args.rust_pair, matrix, pins[INT])
+        require(
+            all(row["log"] == builds[row["group"]]["log"] for row in native if row["source"] == "initial"),
+            "Different full engineering log",
+        )
+        report.update(kind="incremental", cargo=native)
     with args.output.open("x") as f:
         print(json.dumps(report, sort_keys=True, indent=2), file=f)
     print("Compared", len(old), len(new), len(report["tightened"]), "lower caps")
