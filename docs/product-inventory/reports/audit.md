@@ -1,5 +1,9 @@
 # 来源、完整性与主线变化
 
+## 联调夹具 · a7006493
+
+[F24-094](../features/F24.md#f24-094) 的检查位置按 `a7006493c49558bb54a8fc8c74545192607ac4b3` 读取。保留历史批次的旧任务清单。已接入 Devtool 的后端须有 Web 测试脚本、公共任务及 A、C 配置，缺项、新旧布局混用或链接替代文件均拒绝。[本次验证](verification.md#matrix-fixtures)与原有候选、CI 记录分开。
+
 ## CI 宿主环境 · db5371f1
 
 [F24-103](../features/F24.md#f24-103) 按 `db5371f17a156575b43a7178c18322c8baf95f18` 更新，[F24-102](../features/F24.md#f24-102) 仅新增检查位置。[定义与位置](../changes/definitions.jsonl)保留上版 `eeeaea9b` 的条件和引用。固定 CI 测试作业的宿主系统，保留 Python 3.13.5、原版构建配置和容器内任务。[托管作业与本地回归](verification.md#ci-runner)分开记录。
