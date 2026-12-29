@@ -118,6 +118,20 @@
 
 此命令持有旧版实例锁，在源目录建立可独立验证的备份，必要时首次建立恢复密钥。它另行复制个人库，读取已提交的 WAL，升级暂存主库至 25，撤销副本设备和一次性材料并核对授权。失败时保留已通过验证的回退备份。正常启动只接受已核验的 Rust 状态。新目录仍保留旧版格式及隔离检查点，未完成后续显式导入和授权放行前不能用它启动服务。返回 2 表示用法不符，业务检查失败返回 1，均无成功报告。
 
+成功时标准输出只有一行紧凑 JSON。`sourceSchema` 和 `schema` 分别给出源、目标结构，`personalCopied` 表示有无实际复制个人库。`backup` 是 `$SOURCE/backups/` 内的单个目录名。先在原版环境核验这份回退备份，另存恢复密钥。报告应同时包含 `authorization=isolated`、空的 `conflicts` 和五项均为零的 `changes`。不能把准备成功当作已放行。再次准备必须另选新目录。
+
+在断网验证环境运行 `bash scripts/verify-rust-container.sh --binary "$RC" transfer upgrade_rehearsal`，其中 `RC` 指向待测的 Linux 单文件。自动升级演练的分流比命令本身更窄。结构 25 只确认版本，24 在备份和试恢复后调用 `prepare-upgrade`，保留两份经核验的备份。21～23 用无个人库的合成样本，从单份备份显式执行 `stage-restore --upgrade-schema`。跨结构路径都要重新预览、显式应用、确认放行并复核来源未变。首次备份默认调用原版 Python 维护 CLI。如另有受信的旧版 Python 可执行程序，可在同一隔离环境运行 `scripts/rust_upgrade_rehearsal.py --replacement "$RC" --previous "$OLD"`。脚本不接收外部数据库，不启动服务。
+
+要在 Linux x64 同时验证旧程序和替换程序，可以运行 `bash scripts/verify-rust-python-upgrade.sh verify "$RC"`。它仅在私有副本中从冻结参考 `ee625a36` 重建原版 Python 单文件，再于另一断网容器分别运行旧版备份和 Rust 离线维护。构建、旧程序和合成数据库随测试清除。需要与参考 `requirements.lock` 一致的隔离 Python 3.13 依赖。
+
+优先使用已缓存的 `codex-rc-rust-builder:1.101.0-python`。缺失时，可用 `bash scripts/verify-rust-python-upgrade.sh image "$WHEEL_DIRECTORY"` 从原 Rust 镜像增加一个只含五个公开 wheel 的通用缓存层。`WHEEL_DIRECTORY` 提供 [原版探测构建清单](../requirements-package-probe.txt) 中适用 Linux x64 的五个锁定版本，文件名和 SHA-256 由[验证脚本](../scripts/verify-rust-python-upgrade.sh)在构建前及容器内各核对一次。该入口不下载依赖，不向镜像加入项目文件。首次构建记录为 `sha256:a75a40c4d6db9136de276a0210133914fe32741e7d4c78a927b840131fe0b799`，重建时另行核对父层和五个摘要。
+
+### 合成跨环境移交
+
+`bash scripts/verify-rust-transfer.sh "$RC" "$(git rev-parse HEAD)"` 用两个断网 Linux 容器分别生成、接收一次性合成移交包，要求程序和内嵌 Web 与指定提交一致。接收方只读挂载包，从发送回执独立取得 SHA-256。此处显式允许同系统演练。回执列出两端平台、程序摘要和验证项，同系统结果不能作为另一平台的实机证据。
+
+在独立隔离环境之间使用 `scripts/rust_transfer.py source "$PACKET" --binary "$SOURCE_RC" --commit "$COMMIT"` 和 `scripts/rust_transfer.py destination "$PACKET" --binary "$TARGET_RC" --commit "$COMMIT" --sha256 "$DIGEST"`，分别用本平台的 Python 和 Rust 可执行程序。设置私有临时目录及 `PYTHONPATH=backend`，使用同一完整提交。同系统演练需在接收时追加 `--allow-same-host`。仅使用脚本生成的合成库。包内含测试恢复密钥，须私密传送并在演练结束后清除，不能写入仓库或日志。核验旧登录、已撤权对象和未决写入后丢弃副本，不切换服务目录。
+
 ### 显式导入 Python 合成副本
 
 只在隔离环境操作已停服的测试副本。正常启动始终只接受 Rust 专属状态目录。导入命令不启动 Python，也不改变配置中的运行目录。与 `prepare-upgrade` 分开演练，直接以已核验的 Python 原始副本为来源。不要把尚未放行的暂存目录用作来源。
