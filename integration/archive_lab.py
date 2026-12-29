@@ -4,6 +4,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -109,6 +110,17 @@ def isolated(lab, checkout, browsers, config, jobs, selection):
         return subprocess.run(command, env=env, stdin=subprocess.DEVNULL).returncode
 
 
+def retries(file):
+    names = file.read_text().splitlines()
+    require(
+        bool(names)
+        and len(names) == len(set(names)) <= 2556
+        and all(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{1,99}", s) for s in names),
+        "Expected a list of unique FE13 job names",
+    )
+    return [arg for name in names for arg in ("--job", name)]
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("pins", type=Path)
@@ -118,9 +130,11 @@ def main():
     p.add_argument("--jobs", type=int, choices=range(1, 7), default=2)
     p.add_argument("--browsers", type=Path, default=Path.home() / ".cache/ms-playwright")
     p.add_argument("--shard")
+    p.add_argument("--jobs-file", type=Path)
     p.add_argument("--limit", type=int)
     p.add_argument("--prepare", action="store_true")
     a = p.parse_args()
+    require(not a.jobs_file or not (a.prepare or a.shard or a.limit is not None), "Keep retries explicit")
     os.umask(0o077)
     require(os.geteuid() and __debug__, "Use a non-root test account with assertions")
     pins = read_pins(a.pins)
@@ -160,6 +174,8 @@ def main():
         return 0
     require(json.loads((lab / ".local/binding.json").read_bytes()) == cfg, "Wrong binding")
     selection = []
+    if a.jobs_file:
+        selection.extend(retries(a.jobs_file))
     if a.shard:
         selection.extend(["--shard", a.shard])
     if a.limit is not None:

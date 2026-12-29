@@ -316,3 +316,22 @@ python -EsB integration/paired.py "$p4" "$matrix4" "$space/catalog" --groups B D
 python3 -EsB integration/rollup.py "$p4" "$matrix4" "$inc4/catalog.jsonl" "$space/catalog" \
   --groups B D --cases $changed --engines chromium --views desktop touch
 ```
+
+## 保留历史任务的首次结果
+
+`archive_results.py` 在只读、断网的前端检出中调用固定版本的 FE13 校验程序，按矩阵核对网页、Python 和输入来源，依次核对每次任务选择、日志摘要、浏览器和历史断言。输入目录按实际时间逐一指定，不能依靠随机目录名排序。首轮要求 2,556 个唯一任务。只读试验可用 `--partial`，不得输出到联调检出。
+
+```bash
+g=A
+first="${first:?填入 A 的首轮私有输出目录，须含 finished.json}"
+mkdir "$space/audit-$g"
+python -EsB integration/archive_results.py "$pins" "$matrix" "$repo" "$space/first-$g" "$g" \
+  "$first" --retry-dir "$space/audit-$g"
+retry="$space/audit-$g/retry-$g.txt"
+if test -s "$retry"
+then
+  python -EsB integration/archive_lab.py "$pins" "$matrix" "$repo" "$g" --jobs 2 --jobs-file "$retry" || echo '保留复验未通过记录'
+fi
+```
+
+复验归档时换新输出目录和 `--retry-dir`，在首轮目录后顺序追加明确的复验目录。对 B 分别运行。历史程序有过一次失败即保留非零状态，最新仍失败的任务单独列出。失败任务的 `affected` 仅供排查，成功任务的 `labels` 保留原生校验、浏览器断言、模拟条件、间接标签等分类，均不自动判定功能通过。归档排除现场路径、请求、异常、文本和原始日志。
