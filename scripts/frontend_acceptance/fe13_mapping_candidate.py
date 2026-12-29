@@ -1,0 +1,76 @@
+"""Locate frozen spans on a later candidate, keeping edited code visible for review."""
+
+from collections import Counter, defaultdict
+from difflib import SequenceMatcher
+from functools import cache
+
+from fe11_baseline import require, tree
+from fe11_snapshot import CURRENT
+from fe13_mapping_sources import PRODUCT, contents, parts
+
+# Reviewed replacements use a unique code fragment, never a best-effort line
+# number. A changed or duplicated fragment must be reviewed again.
+REPLACEMENTS = {}
+
+
+def compare_spans(before, after):
+    matches = SequenceMatcher(None, before, after, autojunk=False).get_matching_blocks()
+    return {a + n + 1: b + n + 1 for a, b, count in matches for n in range(count)}
+
+
+def span(path, start, end):
+    return f"{path}:{start}" if start == end else f"{path}:{start}-{end}"
+
+
+@cache
+def positions(commit, path):
+    before = contents(PRODUCT, path.removeprefix("rust-"))
+    after = contents(commit, path)
+    return compare_spans(before, after)
+
+
+def locate(commit, ref):
+    path, start, end = parts(ref)
+    old = path.removeprefix("rust-")
+    if ref in REPLACEMENTS:
+        new, fragment = REPLACEMENTS[ref]
+        matches = [i for i, value in enumerate(contents(commit, new), 1) if fragment in value]
+        require(len(matches) == 1, f"Review replacement for {ref}")
+        return "reviewed", span(new, matches[0], matches[0])
+    if path not in tree(commit):
+        return "removed", None
+    if tree(commit)[path] == tree(PRODUCT)[old]:
+        return "same", ref
+    index = positions(commit, path)
+    if start in index and all(index.get(i) == index[start] + i - start for i in range(start, end + 1)):
+        return "aligned", span(path, index[start], index[end])
+    return "edited", None
+
+
+def reconcile(rows, commit):
+    base = tree(CURRENT)
+    candidate = tree(commit)
+    prefix = ("frontend/", "backend/", "docs/product-inventory/")
+    files = lambda t: {
+        name: blob
+        for name, blob in t.items()
+        if name.startswith(prefix) or name in ("docs/api-v2.json", "docs/events-v2.json")
+    }
+    require(files(candidate) == files(base), "Review main source changes")
+    targets = defaultdict(dict)
+    unresolved = defaultdict(list)
+    counts = Counter()
+    changed = set()
+    for key, row in rows.items():
+        refs = set(row.get("rustCandidates", [])) | set(row.get("rustReviewed", []))
+        require(refs or "stage" not in row, f"No Web entry for {key}")
+        for ref in sorted(refs):
+            status, target = locate(commit, ref)
+            counts[status] += 1
+            if status != "same":
+                changed.add(key)
+            targets[key][ref] = {"kind": status, "target": target}
+            if not target:
+                unresolved[ref].append(key)
+    summary = dict(commit=commit, states=dict(counts), changedIds=len(changed), unresolved=dict(unresolved))
+    return targets, summary
