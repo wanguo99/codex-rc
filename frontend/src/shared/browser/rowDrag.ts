@@ -63,6 +63,9 @@ export function rowDrag(
     if (e.pointerId !== down.pointerId) return
     clearTimeout(timer)
     controller.abort()
+    // Owner, blur and Escape can cancel before the drag threshold. Capture
+    // still routes the release click to this row, possibly now a batch item.
+    if (e === down && !active) block()
     if (active) {
       active.close()
       end(e, e.type !== 'pointerup')

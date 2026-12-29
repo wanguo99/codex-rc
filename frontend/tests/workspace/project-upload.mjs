@@ -426,6 +426,7 @@ for (const waiting of [false, true])
       })
       try {
         if (waiting) {
+          const checking = page.waitForRequest(control)
           await page.route(
             control,
             async (route) => {
@@ -434,7 +435,6 @@ for (const waiting of [false, true])
             },
             { times: 1 },
           )
-          const checking = page.waitForRequest(control)
           versions.west.epoch = 'west-checking'
           ctx.publish()
           await checking
