@@ -12,6 +12,14 @@ from fe13_mapping_sources import PRODUCT, contents, parts
 # number. A changed or duplicated fragment must be reviewed again.
 REQUEST = "rust-frontend/src/application/commands/usePlanRequest.ts"
 REPLACEMENTS = {
+    "rust-frontend/src/features/composer/ComposerInput.vue:159": (
+        "rust-frontend/src/features/composer/ComposerInput.vue",
+        'class="composer-editor" @dragover="blockFileDrop"',
+    ),
+    "rust-frontend/src/features/operations/OperationHistoryPanel.vue:115": (
+        "rust-frontend/src/features/operations/OperationHistoryPanel.vue",
+        "requested.cursor === page.nextCursor || visited.has(page.nextCursor)",
+    ),
     "rust-frontend/src/features/terminal/useTerminalWorkspace.ts:175": (
         "rust-frontend/src/features/terminal/useTerminalWorkspace.ts",
         "terminalReports.remember(scope, slots)",
