@@ -84,6 +84,7 @@ if [[ $1 == test ]]; then
     run_tap_suite test:usage usage
     run_tap_suite test:delta delta
     run_tap_suite test:review review
+    run_tap_suite test:fe13 fe13
     PYTHONPATH="$PYTHONPATH:tests" python -B -W error scripts/frontend_acceptance/pair_legacy.py
   fi
   PLAYWRIGHT_BROWSER=chromium python -B -W error scripts/test-shared-login.py --terminal

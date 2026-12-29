@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { guardDecisionKey } from '../interactionFocus'
 import type { Answer, Question } from '../../../domain/session'
 import type { PendingDraft } from '../../../domain/interactionWindows'
 import { allowsCustom, validAnswer, assembleAnswers } from '../../../domain/questionAnswers'
@@ -119,6 +120,7 @@ function submitQuestions() {
       type="button"
       class="primary"
       :disabled="disabled || !allAnswered"
+      @keydown="guardDecisionKey"
       @click="submitQuestions"
     >
       {{ submitLabel }}

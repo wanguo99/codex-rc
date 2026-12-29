@@ -14,6 +14,7 @@
     "test:build-dependencies": "node --experimental-strip-types --test tests/build-dependencies.mjs tests/build-contracts.mjs",
     "test:baseline-ui": "node tests/workspace-baseline.mjs",
     "test:matrix": "python3 -B ../scripts/frontend_acceptance/fe13_history.py",
+    "test:fe13": "node --test --test-concurrency=1 tests/fe13/*.test.mjs",
     "test:delta": "node --test tests/interaction-delta.mjs",
     "test:review": "node --test tests/interaction-review.mjs",
     "quality:performance": "node tests/local-performance-budget.mjs",

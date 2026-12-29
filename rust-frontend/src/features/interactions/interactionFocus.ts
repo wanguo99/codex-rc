@@ -1,5 +1,15 @@
 import { viewportBounds } from '../../shared/browser/viewport'
 
+// Apply only on decision buttons. A final IME key may still carry 229
+// after isComposing cleared. Leave ordinary text input to the editor.
+export function guardDecisionKey(event: KeyboardEvent) {
+  if (
+    (event.key === 'Enter' || event.key === ' ') &&
+    (event.repeat || event.isComposing || event.keyCode === 229)
+  )
+    event.preventDefault()
+}
+
 export function focusControl(control: HTMLElement | null | undefined) {
   control?.focus({ preventScroll: true })
 }

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { guardDecisionKey } from '../interactionFocus'
 import type { Pending } from '../../../domain/session'
 import { canDismissAsync } from '../../../domain/interactionWindows'
 
@@ -27,7 +28,7 @@ const asyncQuestion = computed(() => props.request?.method === 'agentMessage/asy
     :disabled="disabled || dismissDisabled || request?.submitted"
     aria-label="关闭异步提问"
     title="关闭本题，不发送答复"
-    @keydown.enter="($event.repeat || $event.isComposing) && $event.preventDefault()"
+    @keydown="guardDecisionKey"
     @click="$event.detail < 2 && emit('dismiss')"
   >
     关闭

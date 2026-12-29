@@ -64,7 +64,7 @@ if [[ $mode == test ]]; then
     if [[ -f $log ]]; then cp "$log" "$logs/"; fi
   done
   if [[ -n ${GITHUB_OUTPUT:-} ]]; then
-    for step in operations conversation tasks task-review usage delta review workspace-domains browser; do
+    for step in operations conversation tasks task-review usage delta review fe13 workspace-domains browser; do
       if [[ -f $tmp/result/$step.failed ]]; then echo "failed=$step" >> "$GITHUB_OUTPUT"; fi
     done
   fi

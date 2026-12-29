@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, useTemplateRef } from 'vue'
+import { guardDecisionKey } from '../interactionFocus'
 import type { Answer, Pending } from '../../../domain/session'
 import { approvalSummary, offered } from './approvalPresentation'
 
@@ -33,6 +34,7 @@ function quickAnswer(choice: string) {
         type="button"
         class="outline"
         :disabled="disabled"
+        @keydown="guardDecisionKey"
         @click="quickAnswer(rejection)"
       >
         {{ request.approvalKind === 'mcpTool' ? '取消调用' : rejection === 'cancel' ? '拒绝并中断' : '拒绝' }}
@@ -43,7 +45,7 @@ function quickAnswer(choice: string) {
         type="button"
         class="primary"
         :disabled="!canQuickAccept"
-        @keydown.enter="($event.repeat || $event.isComposing) && $event.preventDefault()"
+        @keydown="guardDecisionKey"
         @click="quickAnswer('accept')"
       >
         同意本次
