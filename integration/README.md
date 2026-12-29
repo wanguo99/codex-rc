@@ -360,3 +360,30 @@ python3 -EsB integration/rollup.py "$pins" "$matrix" "$space/settings-current.js
 ```bash
 python -EsB integration/personal_lab.py "$pins" "$matrix" "$space/personal" "$space/personal.json"
 ```
+
+## 005 增量
+
+按相同方式准备 005 的 B、D、单独的 FE 检出及其测试日志。下列函数给每组实验各建一份新目录。预期首次草稿和历史原生预期可能非零，仍完整核对每份回执。手工选定的 `current-return-*` 保留配置夹具的零目标查询预期，`current-release-*` 使用 H099/H100 的确切调用序列。脚本按摘要限定在隔离副本，后者给 Python 也增加相同的顺序校验。未调用任何真实环境。
+
+```bash
+p5=integration/batches/005.json
+matrix5="$space/build5"
+inc5="$space/results5"
+python3 -EsB integration/frontend_checks.py "$p5" "$fe5" "$space/python5.log" "$inc5/python.json"
+run_incremental_pair() {
+  local output="$1"
+  shift
+  python -EsB integration/paired.py "$p5" "$matrix5" "$space/probes-$output" "$@" || echo "保留 $output 非零结果"
+  python3 -EsB integration/rollup.py "$p5" "$matrix5" "$inc5/$output.jsonl" "$space/probes-$output" "$@"
+}
+run_incremental_pair preference --groups B D --views desktop touch --engines chromium \
+  --cases preference-timeout draft availability-expired availability-forbidden availability-missing availability-partial availability-hidden
+run_incremental_pair preference-other --groups D B --views desktop touch --engines firefox webkit --cases preference-timeout
+run_incremental_pair draft-recheck --groups B D --views touch --engines chromium firefox webkit --cases draft
+run_incremental_pair return --groups B --views desktop touch --engines chromium --cases return-now return-retry
+run_incremental_pair return-strict --groups D --views desktop touch --engines chromium --cases current-return-now current-return-retry
+run_incremental_pair return-trace --groups D B --views desktop touch --engines chromium --cases current-release-now current-release-retry
+python -EsB integration/portable_web.py "$pins" "$matrix" "$p5" "$matrix5" "$space/portable" "$inc5/portable.json"
+```
+
+最后一步从 001 的 A 切到 005 的 B，只更改私有资源副本。前序和当前资源均须核对，主线输入必须相同。只在回环模拟 HTTP 和事件服务里验证旧页面与新页面，不调用发布或部署入口。

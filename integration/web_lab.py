@@ -77,6 +77,70 @@ TAP = {"operations", "attachments", "session-list", "workspace", *CURRENT}
 PYTHON = {"runtime-events", "receipts", "terminal"}
 
 
+def setup_web(output, matrix, pins, target, group):
+    output.mkdir(mode=0o700)
+    source = output / "src"
+    extract(ROOT, pins["main"], source, ("backend", "scripts", "tests", "docs"))
+    if group == "B":
+        extract(ROOT, pins[FE] + ":rust-frontend", source / "frontend")
+    else:
+        extract(ROOT, pins["main"], source, ("frontend",))
+    dist = source / "frontend/dist"
+    shutil.copytree(target / "frontend/dist", dist)
+    cache = output / "npm"
+    shutil.copytree(matrix / ".local/builder/downloads/npm/_cacache", cache / "_cacache")
+    with TemporaryDirectory(dir=output) as tmp:
+        subprocess.run(
+            ["npm", "ci", "--prefix", "frontend", "--offline", "--no-audit", "--no-fund", "--cache", cache],
+            cwd=source,
+            env=dict(PATH="/usr/bin:/bin", LANG="C.UTF-8", HOME=tmp, TMPDIR=tmp),
+            check=True,
+            stdout=subprocess.DEVNULL,
+        )
+    return source, dist
+
+
+def run_browser(source, browsers, output, engine, label, command):
+    prefix = ["bwrap", "--die-with-parent", "--unshare-net", "--unshare-pid"]
+    for path in ("/bin", "/usr", "/lib", "/lib64", "/etc", source, browsers, Path(sys.executable).parents[1]):
+        prefix.extend(["--ro-bind", path, path])
+    env = dict(
+        PATH="/usr/bin:/bin",
+        LANG="C.UTF-8",
+        HOME="/r",
+        TMPDIR="/r",
+        PLAYWRIGHT_BROWSERS_PATH=str(browsers),
+        PLAYWRIGHT_BROWSER=engine,
+        PYTHONDONTWRITEBYTECODE="1",
+        PYTHONPATH="backend:tests:scripts",
+    )
+    with TemporaryDirectory(dir=output) as tmp, (output / (label + ".log")).open("xb") as log:
+        return subprocess.run(
+            [
+                *prefix,
+                "--tmpfs",
+                "/etc/ssh",
+                "--tmpfs",
+                "/tmp",
+                "--proc",
+                "/proc",
+                "--dev",
+                "/dev",
+                "--bind",
+                tmp,
+                "/r",
+                "--chdir",
+                source,
+                "--",
+                *command,
+            ],
+            env=env,
+            stdout=log,
+            stderr=subprocess.STDOUT,
+            stdin=subprocess.DEVNULL,
+        )
+
+
 def run(a):
     os.umask(0o077)
     require(os.geteuid() and __debug__, "Use unprivileged account with assertions")
@@ -95,69 +159,14 @@ def run(a):
     src = context(matrix, pins)
     target, proof = checked_group(matrix, src, a.group)
     browsers = a.browsers.resolve(strict=True)
-    output.mkdir(mode=0o700)
-    source = output / "src"
-    extract(ROOT, pins["main"], source, ("backend", "scripts", "tests", "docs"))
-    if a.group == "B":
-        extract(ROOT, pins[FE] + ":rust-frontend", source / "frontend")
-    else:
-        extract(ROOT, pins["main"], source, ("frontend",))
-    dist = source / "frontend/dist"
-    shutil.copytree(target / "frontend/dist", dist)
-    cache = output / "npm"
-    shutil.copytree(matrix / ".local/builder/downloads/npm/_cacache", cache / "_cacache")
-    with TemporaryDirectory(dir=output) as tmp:
-        subprocess.run(
-            ["npm", "ci", "--prefix", "frontend", "--offline", "--no-audit", "--no-fund", "--cache", cache],
-            cwd=source,
-            env=dict(PATH="/usr/bin:/bin", LANG="C.UTF-8", HOME=tmp, TMPDIR=tmp),
-            check=True,
-            stdout=subprocess.DEVNULL,
-        )
-    prefix = ["bwrap", "--die-with-parent", "--unshare-net", "--unshare-pid"]
-    for path in ("/bin", "/usr", "/lib", "/lib64", "/etc", source, browsers, Path(sys.executable).parents[1]):
-        prefix.extend(["--ro-bind", path, path])
+    source, dist = setup_web(output, matrix, pins, target, a.group)
     failures = 0
     with (output / "results.jsonl").open("x") as results:
         for engine in a.engines:
             for name in a.jobs:
                 require(manifest(dist)["sha256"] == proof["frontendSha256"], "Web changed")
                 label = f"{name}-{engine}"
-                env = dict(
-                    PATH="/usr/bin:/bin",
-                    LANG="C.UTF-8",
-                    HOME="/r",
-                    TMPDIR="/r",
-                    PLAYWRIGHT_BROWSERS_PATH=str(browsers),
-                    PLAYWRIGHT_BROWSER=engine,
-                    PYTHONDONTWRITEBYTECODE="1",
-                    PYTHONPATH="backend:tests:scripts",
-                )
-                with TemporaryDirectory(dir=output) as tmp, (output / (label + ".log")).open("xb") as log:
-                    r = subprocess.run(
-                        [
-                            *prefix,
-                            "--tmpfs",
-                            "/etc/ssh",
-                            "--tmpfs",
-                            "/tmp",
-                            "--proc",
-                            "/proc",
-                            "--dev",
-                            "/dev",
-                            "--bind",
-                            tmp,
-                            "/r",
-                            "--chdir",
-                            source,
-                            "--",
-                            *JOBS[name],
-                        ],
-                        env=env,
-                        stdout=log,
-                        stderr=subprocess.STDOUT,
-                        stdin=subprocess.DEVNULL,
-                    )
+                r = run_browser(source, browsers, output, engine, label, JOBS[name])
                 row = dict(
                     group=a.group,
                     batch=src[0]["batch"],
