@@ -1,0 +1,110 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { withWorkspaceFixture } from '../workspace/fixture.mjs'
+import { loginWorkspace } from '../workspace/login.mjs'
+import { openSessionMenu } from '../session-inspection.mjs'
+
+const button = (scope, name) => scope.getByRole('button', { name, exact: true })
+const menu = (page) => page.getByRole('dialog', { name: '会话管理', exact: true })
+
+// Simulate a transient script failure while the corresponding stylesheet is still
+// in flight. Only the first request fails, so an unintended retry could open a panel.
+async function failFirstScript(page, name, trigger) {
+  const style = '**/assets/' + name + '-*.css'
+  const script = '**/assets/' + name + '-*.js'
+  const release = Promise.withResolvers()
+  const replay = Promise.withResolvers()
+  const observation = { name, scripts: 0, preloaded: false }
+  await page.route(style, async (route) => {
+    await release.promise
+    await route.continue()
+  })
+  await page.route(script, (route) => {
+    if (++observation.scripts === 1) return route.abort()
+    replay.resolve()
+    return route.continue()
+  })
+  const failed = page.waitForEvent('requestfailed', (request) => {
+    const path = new URL(request.url()).pathname
+    return path.startsWith('/assets/' + name + '-') && path.endsWith('.js')
+  })
+  async function open() {
+    try {
+      await Promise.all([page.waitForRequest(style), trigger.press('Enter')])
+      // A modulepreload can fail before CSS arrives. A normal import starts afterwards.
+      const hint = page.locator('link[rel="modulepreload"][href*="/' + name + '-"][href$=".js"]')
+      observation.preloaded = (await hint.count()) !== 0
+      if (observation.preloaded) await failed
+    } finally {
+      release.resolve()
+    }
+  }
+  await Promise.all([open(), failed])
+  return { observation, replay: replay.promise }
+}
+
+for (const [name, label, message = '会话操作'] of [
+  ['SessionManagement', '当前会话更多操作'],
+  ['SessionBatchPanel', '批量管理'],
+  ['TaskProgress', '工作计划'],
+  ['WorkspaceDialog', '新建会话'],
+  ['LifecycleDialog', '重命名'],
+  ['SessionMenuEditor', '编辑常用操作'],
+  ['OperationHistoryPanel', '核对上次操作'],
+  ['SettingsDialog', '系统设置', '设置面板'],
+  ['ManagementPanel', '连接管理', '管理面板'],
+  ['TutorialPanel', '使用教程', '管理面板'],
+]) {
+  test(name + ' must not retry a failed script when its stylesheet arrives', (t) =>
+    withWorkspaceFixture(async (ctx) => {
+      const { page } = ctx
+      page.setDefaultTimeout(7000)
+      ctx.updateAttention(false, undefined, false)
+      if (name === 'OperationHistoryPanel')
+        ctx.commandRecords.push({
+          targetId: 'east',
+          threadId: 'shared',
+          reviewed: false,
+          operationId: crypto.randomUUID(),
+          action: 'settings',
+          state: 'unknown',
+        })
+      await loginWorkspace(ctx)
+      await ctx.sessionRow('项目 A').locator('.thread-row').click()
+      const editor = page.getByLabel('会话消息输入')
+      if (name !== 'OperationHistoryPanel') await editor.fill('保留草稿')
+      const parent = ['LifecycleDialog', 'SessionMenuEditor'].includes(name)
+        ? await openSessionMenu(page)
+        : page
+      const trigger = button(parent, label)
+      await trigger.waitFor()
+      const { observation, replay } = await failFirstScript(page, name, trigger)
+      const error = page.getByText(message + '加载失败，请刷新页面后重试。', { exact: true })
+      await Promise.race([error.waitFor(), replay])
+      t.diagnostic(JSON.stringify(observation))
+      assert.equal(observation.scripts, 1)
+      assert.equal(await error.isVisible(), true)
+      if (name !== 'OperationHistoryPanel') assert.equal(await editor.inputValue(), '保留草稿')
+      if (name === 'SessionManagement') {
+        await page
+          .getByRole('dialog', { name: '正在加载会话操作', exact: true })
+          .waitFor({ state: 'detached' })
+        assert.equal(await menu(page).count(), 0)
+        assert.equal(await trigger.evaluate((element) => document.activeElement === element), true)
+        await page.reload()
+        await openSessionMenu(page)
+        assert.equal(observation.scripts, 2)
+      }
+      assert.deepEqual(
+        [
+          ctx.commandWrites,
+          ctx.lifecycleWrites,
+          ctx.interactionWrites,
+          ctx.environmentWrites,
+          ctx.preferenceWrites,
+        ],
+        [[], [], [], [], []],
+      )
+    }),
+  )
+}

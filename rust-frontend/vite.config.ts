@@ -34,7 +34,21 @@ function budgetGraph(): Plugin {
 // This changes preload hints only, never actual imports or budget data.
 function skipLoadedPreloads(): Plugin {
   const ready = new Map<string, Set<string>>()
-  const taskViews = new Set<string>()
+  const importOnly = new Set<string>()
+  // A failed modulepreload can be retried by import() when the stylesheet
+  // arrives later. These dialogs expose one failure and a manual refresh.
+  const dialogs = new Set([
+    'SessionManagement',
+    'SessionMenuEditor',
+    'SessionBatchPanel',
+    'WorkspaceDialog',
+    'LifecycleDialog',
+    'OperationHistoryPanel',
+    'SettingsDialog',
+    'ManagementPanel',
+    'TutorialPanel',
+    'TaskProgress',
+  ])
   return {
     name: 'codex-rc-skip-loaded-preloads',
     apply: 'build',
@@ -45,10 +59,9 @@ function skipLoadedPreloads(): Plugin {
             resolveDependencies(_, dependencies, { hostType, hostId }) {
               const loaded = hostType === 'js' && ready.get(hostId)
               if (!loaded) return dependencies
-              // An immediately failed modulepreload is retried by import()
-              // after CSS arrives. Leave the task view to import() in every
-              // host, including the settings port that shares the same chunk.
-              return dependencies.filter((path) => !loaded.has(path) && !taskViews.has(path))
+              // Preserve styles and shared dependencies. Suppress the entry
+              // hint in every host, including the settings port for tasks.
+              return dependencies.filter((path) => !loaded.has(path) && !importOnly.has(path))
             },
           },
         },
@@ -57,16 +70,18 @@ function skipLoadedPreloads(): Plugin {
     // Vite writes the preload arrays after Rollup hashes the host. Keep this
     // new policy separate from previously cached versions of the same code.
     augmentChunkHash(chunk) {
-      if (chunk.dynamicImports.length) return 'static-preloads-v2'
+      if (chunk.dynamicImports.length) return 'static-preloads-v3'
     },
     generateBundle: {
       order: 'pre',
       handler(_, bundle) {
         ready.clear()
-        taskViews.clear()
+        importOnly.clear()
         for (const host of Object.values(bundle)) {
-          if (host.type !== 'chunk' || !host.dynamicImports.length) continue
-          if (host.name === 'TaskProgress') host.dynamicImports.forEach((path) => taskViews.add(path))
+          if (host.type !== 'chunk') continue
+          if (dialogs.has(host.name)) importOnly.add(host.fileName)
+          if (!host.dynamicImports.length) continue
+          if (host.name === 'TaskProgress') host.dynamicImports.forEach((path) => importOnly.add(path))
           const loaded = new Set<string>()
           function visit(path: string) {
             const item = bundle[path]
