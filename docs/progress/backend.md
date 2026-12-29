@@ -183,6 +183,47 @@ P5 保留风险：F21-133 第二个持久化 INSERT 失败后的通知计数专�
 <a id="p6-01"></a>
 ## 2026-12-29 · P6-01 版本授权与更新控制面
 
+### 逐项复验
+
+实现 `2dd156b888c8a57d9f266e5d5617d26e3390562b`，Rust 0.0.4、原版 Web 0.0.5。累计复核 835/942，已实现 829，部分实现 6，未进入本轮 107，待收尾 113。15 个 F 号逐项附行号。[P5 总验收](backend-p5.md)保留之前所有失败。
+
+- F24-004、025～027。H027 与 H006 复用同一策略和当前角色。两端原版 Chromium 实测管理员、名单内普通用户、删除授权三个场景。不触发检查或安装。H037 在无有效管理员时返回 503 和 unavailable。H029 只读可管理范围，验证双目标扫描、预算、账号变化与同代次重叠查询。最初未登录、API Key 的重叠请求会沿用旧统计。修复后连同已登录模式，较新观测失败时均隐藏旧数量。Python 三种场景仍能返回旧计数，保留差异。
+- F24-030～032、043、050、056。显式版本、doctor 线上与停服、证书、回环双探针及超时，独立恢复密钥封套双向互通，密钥版本、剩余量与拒绝路径通过。仅全新 Rust 主库逐版执行结构 1～25。旧库拒绝接管。初次动态 PRAGMA 不能用于当前 SQLx 连接，改为逐版生成并与原版迁移对象对照。已有安装不自动迁移中央库。
+- F24-094、106～108、127。试验容器最初缺用户变量，夹具也误发私钥路径不允许的 remember，修正后原版和 Rust 只读 SSH、StreamLocal、官方 CLI 0.180.0 代理验证通过，未创建任务。回执 6 个场景通过，独立投递探针核对就绪、缺帧、邻目标、账号隔离及回收。真实伪终端 SIGINT、SIGTERM 正常关闭，10 项异常分类拒绝。构建负例覆盖已有输出、脏索引、未暂存文件、错误模式及前版替换。
+- 参考端 83 项通过，另跑原版投递探针。开发版本 20 组通过。第一轮并发单测在监听释放后重新绑定遇到 AddrInUse，串行保护相关测试的重新绑定区间后 374 项连续两次通过，新增迁移检查后 375 项通过。五种提交构建模式均通过。固定 Linux x64 程序 SHA-256 为 `53c53122b74c0fac6b42b055463ed7458e68c6046b4b4fa2cddb223ff98c01ff`，8 组重跑和只读原生探针通过。采集确认 H006、H027、H029、H036 和 H037 在两端实际通过。普通构建和内部打包的嵌入模式不同，不合并其摘要。
+- 历史 `cffdbc99` 的 F24-004 三条路径缺行号，首次分批审计报错。`b47182a6` 只接受与 `7f405113` 原记录一致的追加补证。按原文件顺序补齐行号，仍对实际提交查路径、范围、依赖和排期。原状态、批次和证据未改。清单工具 11 项通过。
+- `update` 使用 `4fe6e774` 的原程序和证据绑定前版，安装前分别验包，未启动真实更新器。回退使用该旧程序与其配套私有数据，勿直接倒读新数据。Windows 和 Apple Silicon 实机仍缺，24 小时与 72 小时未跑。
+
+### 复现
+
+在包含验收记录的副本运行台账审计。以下候选命令在干净的实现提交上分别运行，输出位置须不存在。`PREVIOUS` 指向前版候选目录的 `codex-rc`。每个服务都在独立私有目录和网络内使用合成数据。
+
+```bash
+set -euo pipefail
+export TMPDIR=/builder/RAN TMP=/builder/RAN TEMP=/builder/RAN
+scratch=$(mktemp -d)
+trap 'rm -r -- "$scratch"' EXIT
+bash scripts/verify-rust-container.sh cargo fmt clippy build all
+bash scripts/verify-rust-container.sh schema
+bash scripts/verify-rust-container.sh unit test_service_operations test_commercial_writes_storage test_web_accounts test_commercial_writes_diagnostics test_build_diagnostics test_registry_vault test_release_notices test_monitor
+.venv/bin/python -B scripts/test_rust_build_source.py --previous "$PREVIOUS"
+for mode in test dev build package update; do
+  PREVIOUS_EXE="$PREVIOUS" OUT="$scratch/$mode" bash scripts/container-build-rust.sh "$mode"
+done
+RC="$scratch/build/codex-rc"
+bash scripts/test-rust-native-clients.sh "$RC" --readonly
+suites=(fleet_diagnostics update_access update_browser browser_receipts doctor service_exit key_status backup_keys installed startup diagnostics native_identity auth roles notice deployment cleanup_shutdown vault registration shared_reads)
+args=()
+for suite in "${suites[@]}"; do args+=(--suite "$suite"); done
+.venv/bin/python -B scripts/rust_regression.py rust/target/debug/codex-rc --output "$scratch/dev-checks" --jobs 7 "${args[@]}"
+.venv/bin/python -B scripts/rust_regression.py "$RC" --output "$scratch/fixed" --jobs 6 "${args[@]:0:16}"
+.venv/bin/python -B scripts/rust_matrix.py report --phase P6 "$scratch"/fixed/*.json
+```
+
+在 [P5 隔离入口](backend-p5.md#复现)相同的私有命名空间执行 `PYTHONPATH=backend:tests:scripts .venv/bin/python -B scripts/probe-event-delivery.py`。在包含审计补正的提交执行 `PYTHONPATH=backend:tests:scripts .venv/bin/python -B -m unittest scripts.test_rust_inventory`。
+
+### 初次记录（保留原结果）
+
 移除 `rust/src/stubs.rs` 中管理员更新 GET/POST 占位，新增 `rust/src/updates.rs`。更新入口要求当前会话为平台管理员、会话二次核验通过，并且 Rust 私有 `update-policy.json` 明确启用且包含该管理员；未开通的管理员和普通账号均返回 403，不泄露状态。状态读取私有缓存和任务文件，配置使用修订 CAS；`check` 与已核验候选的 `install` 只写入原子持久邮箱，重复 `operationId` 幂等、活动任务互斥，服务进程不启动 updater、不连接 SSH/Codex、不把排队报告成完成。
 
 验证：断网容器 Rust 全目标 Clippy 通过，Rust 全量 332 项单测通过，更新模块 2 项直接单测通过（默认状态不伪造成功、同一操作号持久排队幂等）。该阶段实际补齐 F24-004/F24-005 的入口和状态边界；GitHub 检查、下载、签名、原子换包、回退及浏览器端到端探针仍由 P6-02～P6-10 继续完成。Windows/Apple Silicon 实机、24 小时基准和 72 小时长稳仍未执行。

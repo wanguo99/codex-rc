@@ -15,7 +15,7 @@
 
 ### 数量与证据
 
-第 74/84 阶段 [P5-12](backend.md#p5-12) 已核对。本轮复核 **820/942**，已实现 **814**，部分实现 6，未进入本轮 122，待收尾 128。
+第 75/84 阶段 [P6-01](backend.md#p6-01) 已核对。本轮复核 **835/942**，已实现 **829**，部分实现 6，未进入本轮 107，待收尾 113。
 
 | 范围 | 批次复核 | 已实现 | 部分实现 | 阶段候选与证据 |
 | --- | ---: | ---: | ---: | --- |
@@ -25,16 +25,16 @@
 | P3 会话操作、文件、消息与人工响应 | 123 | 123 | 0 | [e9fd10f3](backend-p3.md) |
 | P4 内容、计划、目标、模型与账号 | 147 | 147 | 0 | [ef5b9f3b](backend-p4.md) |
 | P5 个人偏好、多端协同、移动端与终端 | 150 | 150 | 0 | [4fe6e774](backend.md#p5-12) |
-| P6 运维、安装、备份、恢复与发布 | 0 | 0 | 0 | [backend-p6.md](backend-p6.md)，82 项未实现、15 项占位 |
-| 累计 | **820** | **814** | **6** | 922 条增量记录，2248 处源码定位 |
+| P6 运维、安装、备份、恢复与发布 | 15 | 15 | 0 | [2dd156b8](backend.md#p6-01) |
+| 累计 | **835** | **829** | **6** | 938 条增量记录，2297 处源码定位 |
 
-全队列含未进入本轮的原始状态。已实现 814、部分实现 31、未实现 82、占位实现 15。原始 940 项加 [F21-140](backend.md#f21-140) 和 [F21-141](backend.md#f21-141)，保留原序号。F23-045 在 [P2-03](backend.md#p2-03) 补齐，历史报告维持当时统计。
+全队列含未进入本轮的原始状态。已实现 829、部分实现 21、未实现 79、占位实现 13。原始 940 项加 [F21-140](backend.md#f21-140) 和 [F21-141](backend.md#f21-141)，保留原序号。F23-045 在 [P2-03](backend.md#p2-03) 补齐，历史报告维持当时统计。
 
 ## 当前交接
 
-最近实现 `4fe6e774`。[P5 同候选报告](backend-p5.md)覆盖 150 项。原版工作台 397 项和独立主线副本 406 项通过，完整设置与会话顺序保存均为 200。手动重连在上一代补记断线原因时复查同一已验证操作，配置、账号或授权变化不重试。个人库 3、7 升 8，旧程序与整套状态恢复通过。保留 H054 损坏批次、停服认证差异和旧探针原始失败。
+最近实现 `2dd156b8`。第 75 阶段的 15 个 F 号已复验。管理员、便携版本入口与 H037、H029 按当前身份核对。Rust 在较新的账号核验失败时隐藏未决操作数量，Python 重叠查询仍可返回旧计数。`b47182a6` 为交接时缺失的历史行号提供只追加的校验方式。
 
-下一批为第 75 阶段 [P6-01](../product-inventory/gaps/P6.md#wave-1)，含 F24-004、F24-025、F24-026、F24-027、F24-030、F24-031、F24-032、F24-043、F24-050、F24-056、F24-094、F24-106、F24-107、F24-108、F24-127。继续版本授权、公开就绪、目标与未决操作诊断、恢复密钥和隔离探针。日常服务只打开 Rust 专属状态，Python 合成副本只允许显式离线移交。
+下一批为第 76 阶段 [P6-02](../product-inventory/gaps/P6.md#wave-2)，含 F24-005、F24-016、F24-033、F24-042、F24-057、F24-058、F24-062、F24-063、F24-097、F24-098、F24-100、F24-103、F24-142。完成真实备份与会话轮换、15 秒观测、托管状态及任务互斥、单文件资源和质量复查。F01-029 随观测任务启动与异常关闭复跑。保留历史 F24-005、F24-016 的批次记录，追加冻结排期和缺失依赖。
 
 已复核且仍需补证的功能为 F01-010、F01-049、F01-050、F01-051、F01-029、F05-033。
 
@@ -52,11 +52,11 @@
 
 ### 第 75 阶段的实现入口
 
-`rust/src/updates.rs` 提供管理员更新控制面。只有 Rust 私有 `update-policy.json` 的 `managed:true` 且 `admins` 包含当前用户时才开放；状态来自 `update-cache.json`/`update-job.json`，配置和任务均使用私有原子文件。`check` 和候选一致的 `install` 进入持久邮箱，重复操作号幂等，活动任务返回 409。当前阶段不启动独立 updater，也不执行网络检查、下载、签名、换包或回退。直接复现可运行 `bash scripts/verify-rust-container.sh --dist .local/verify/src/frontend/dist cargo fmt clippy` 和 `bash scripts/verify-rust-container.sh --dist .local/verify/src/frontend/dist cargo all`。
+[P6-01](backend.md#p6-01) 复验 H006、H027、H029、H036 和 H037。`managed:true` 要求当前管理员 ID 在 Rust 私有策略内。显式 `managed:false`、`portable:true` 只开放管理员查询和通知设置，不能安装。状态及任务按各自阶段复验。旧记录的 `cffdbc99` 仅为部分实现。
 
 ### 第 76 阶段的实现入口
 
-固定候选使用 `scripts/container-build-rust.sh build`。构建环境注入同一 `git rev-parse HEAD` 到 Rust/Web 来源字段，输出目录包含 `package-info.json`、`build-evidence.json` 和 `SHA256SUMS`；直接调试构建不注入来源时字段为 `null`。本阶段只补来源可追溯性，没有实现 Python 数据导入、备份恢复、密钥轮换或资源许可证完整清单，后续阶段不得把这些能力写成已完成。
+固定候选用 `bash scripts/container-build-rust.sh build` 生成。交接时的 `--package-info` 只含来源与版本，P6-02 需要对照内嵌资源逐项计算并重新核验。正常服务始终只读写 Rust 专属目录。
 
 ### 本机验证入口
 
@@ -296,20 +296,20 @@ import rust_inventory as audit
 queue, _, _ = audit.scenarios()
 batch = {
     k: v for k, v in queue.items()
-    if v["priority"] < "P5" or (v["priority"] == "P5" and v["wave"] <= 12)
+    if v["priority"] < "P6" or (v["priority"] == "P6" and v["wave"] <= 1)
 }
-assert len(batch) == 820
-report = audit.audit_through(batch, "P5")
-assert report["statuses"] == {"已实现":814,"部分实现":6}
-assert (report["updates"], report["locations"]) == (922, 2248)
+assert len(batch) == 835
+report = audit.audit_through(batch, "P6")
+assert report["statuses"] == {"已实现":829,"部分实现":6}
+assert (report["updates"], report["locations"]) == (938, 2297)
 print(report["statuses"], report["updates"], report["locations"])
 PY
 .venv/bin/python -B scripts/rust_inventory.py --audit-through P5
 .venv/bin/python -B scripts/rust_inventory.py --tasks | .venv/bin/python -B -c '
 import json, sys
 items = [json.loads(line) for line in sys.stdin]
-wave = [t for t in items if (t["priority"], t["wave"]) == ("P6", 1)]
-assert len(items) == 942 and [t["id"] for t in wave] == ["F24-004","F24-025","F24-026","F24-027","F24-030","F24-031","F24-032","F24-043","F24-050","F24-056","F24-094","F24-106","F24-107","F24-108","F24-127"]
+wave = [t for t in items if (t["priority"], t["wave"]) == ("P6", 2)]
+assert len(items) == 942 and [t["id"] for t in wave] == ["F24-005","F24-016","F24-033","F24-042","F24-057","F24-058","F24-062","F24-063","F24-097","F24-098","F24-100","F24-103","F24-142"]
 for t in wave:
     print(t["order"], t["id"], t["name"], t["status"], t["depends"], t["joint"])
 '

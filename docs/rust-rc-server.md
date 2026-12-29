@@ -51,7 +51,21 @@
 ./codex-rc -c rust-rc.toml
 ```
 
-`--check` 和 `doctor` 用于已初始化的目录，检查时不发起 SSH 登录。不要通过环境变量把它指向其他服务的状态库。
+已初始化的 Rust 专属目录支持 `--check` 和 `doctor`。前者验证可启动条件，后者只读检查主库完整性、外键、个人库、凭据保管、证书与私钥，并向配置端口发出两次回环 HTTPS 请求。存活与就绪的等待时间各为 3 秒，服务已停时仍会显示离线诊断。两条命令均不发起 SSH 登录。
+
+### 检查密钥版本与独立恢复密钥
+
+在停止的 Rust 副本上使用明确路径。若数据库带有活动的 WAL 等伴随文件，先通过受支持的快照流程生成一致副本，保留原始数据和伴随文件。查看版本时不会读取密钥内容。
+
+```bash
+./codex-rc --version
+./codex-rc key-status --database "$STATE/central.sqlite3"
+./codex-rc backup-keys --backup-dir "$SNAPSHOT" --recovery-key "$KEY"
+```
+
+`backup-keys` 验证私有目录内的格式 1 封套及对应主库。仅在独立离线工具已于 `$STATE/backups/` 下创建私有暂存目录并放入同一实例的完整主库副本后，才使用 `--data-dir "$STATE" backup-keys --backup-dir "$STAGE" --seal`。首次建立的 `$STATE/backup-key` 应另行保管。存在旧备份而密钥丢失时停止操作，避免误以为新密钥能读旧备份。封套验证不替代恢复演练。
+
+管理员能否看到更新控制项取决于当前身份和 Rust 专属策略。托管模式须明确列出管理员 ID。仅开启便携检查时不能执行安装。公共就绪探针需要可用管理员，详情和负例见 [P6-01](progress/backend.md#p6-01)。
 
 ### 离线管理 Web 管理员
 
@@ -322,7 +336,16 @@ bash scripts/container-build-rust.sh dev
 rust/target/debug/codex-rc --package-info
 ```
 
-`dev` 从当前工作树复制 Rust 源码和清单，前端使用当前提交的原版文件。容器断网，运行前端构建、Rust 格式检查、Clippy、单测与调试构建。只复用本工作树的 `rust/target` 编译缓存。需要核验已提交候选时，使用 `bash scripts/container-build-rust.sh build`，该入口不复用开发构建产物。两个入口均核对镜像里的 Cargo 与 npm 清单和锁文件摘要。依赖改变后须重新准备镜像。
+常规 `test`、`dev`、`build`、`package` 和 `update` 只读取当前提交。已暂存或未暂存的受控文件有变更时会停止，未追踪文件不进归档。编辑中的 Rust 源码可以先用上面的专项入口检查。只有 `dev` 挂载本工作副本的 `rust/target` 编译缓存。候选输出须使用新的空位置，独立选择 `OUT` 时指定尚不存在的目录。更新演练要求 `PREVIOUS_EXE` 指向与当前提交不同的已验前版，程序旁须保留原包信息和构建证据。先对照可信摘要再运行，所有候选检查均在断网环境完成。
+
+```bash
+bash scripts/container-build-rust.sh test
+bash scripts/container-build-rust.sh build
+bash scripts/container-build-rust.sh package
+PREVIOUS_EXE="$PREVIOUS" bash scripts/container-build-rust.sh update
+```
+
+`package` 和 `update` 生成内部验收包并重新解包验证，不执行部署。版本、安装路径和回退数据仍需按实际候选单独验收。
 
 本轮已导出 `codex-rc-rust-builder-1.101.0-p5.tar.gz`，镜像 ID 为 `sha256:9972c2f76f80ba852e2500af519e2095a92c3c384acb5606a237b852cc31fff4`。归档与同名 `.sha256` 文件由开发者线下移交，原构建机存放在忽略目录 `.local/containers/`。P5-02 改动了 Cargo 依赖声明，旧版归档与当前锁文件不匹配。接收方可在归档目录执行以下命令。
 
