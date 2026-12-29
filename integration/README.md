@@ -583,3 +583,18 @@ python3 -EsB integration/queue_lab.py "$pins" "$matrix" "$space/queue-lab" "$spa
 ```
 
 要求本机已有指定摘要的禁网 Rust 构建镜像。独立测试目录从固定提交读取三段连续源码，生成一个单独的 Cargo 测试目标，使用原分支的容器验证入口。锁定原始文件、容器脚本及镜像，记录测试夹具、源码片段及本次日志摘要。原产品目录、工作树和四组单文件不参与写入。
+
+## 触摸补测及增量复查
+
+沿用前文的 `expanded` 和 `run_matrix_probe`。排除已按三内核运行的场景、账号自选视口场景，共剩 63 个输入。
+
+```bash
+more_cases=$(printf '%s\n' $expanded | grep -Ev '^(creation-paths|activity-history|activity-earlier|interaction-popup|registry-.*)$')
+run_matrix_probe ext-touch --groups C B D A --cases $more_cases --engines chromium --views touch
+run_matrix_probe touch-reread-D --groups D --cases creation-receipts catalog-round --engines chromium firefox webkit --views touch
+pins=integration/batches/005.json
+matrix="$space/matrix-005"
+run_matrix_probe current-reread-BD --groups D B --cases creation-receipts catalog-round --engines chromium firefox webkit --views desktop touch
+```
+
+后面的独立初版测试应切回各自的固定版本和路径。

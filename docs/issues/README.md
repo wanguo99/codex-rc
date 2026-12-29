@@ -104,3 +104,9 @@
 
 - **INT-006 · P0 · 主线原版提示词**　原记录保留。进一步[检查两端重新打开后的内容](../acceptance/001/prompts.md)，确认直接成功及冲突重读后都有未提交的新文字丢失。新版 B、D 在修订核对和后续主动保存场景通过，原版尚无修复。等主线明确处理，按同一真实双端时序复验。
 - **INT-031 · P2 · 主线匿名身份读取**　F02-030、F03-032、037，W03-181～186，H027。原始夹具删除首次匿名响应的 authenticated 字段。A、C 在 [Chromium](../acceptance/001/extended.jsonl) 和[其他内核](../acceptance/001/registry-other.jsonl)均未出现重新读取入口，B、D 通过。原版 `frontend/src/auth/sessionCoordinator.ts:48–73` 将未给出真值或身份的结果归入匿名状态。另在首次匿名读取时[控制返回 429](../acceptance/001/auth-unavailable.jsonl)，四组 Chromium 桌面均验证手动重读、联网恢复和重新加载，无账号写入。该结果只证明服务失败时的重读，仍需明确缺少必需字段时应如何提示。没有把缺字段实验算作越权或后端返回异常。
+
+## 001 · 触摸端创建、批量确认及澄清时序
+
+- **INT-032 · P2 · 前端及联调复核**　F10-029、W10-153、H045、H070。两个未加载会话进入批量选择，暂缓批量写入并核对控件锁定。D [Chromium 模拟触摸](../acceptance/001/extended-touch.jsonl)超时，`catalog_batch_round_pair.mjs:143` 等待“确认归档 2 项”按钮的禁用状态。FE4.batch.cold 是最后成功标签。未断言发生重复写入，也未取得末尾原生次数。A、B、C 同轮通过。[D 原输入三内核](../acceptance/001/touch-reread-D.jsonl)和[005 B/D](../acceptance/005/creation-round.jsonl)复查通过。需分清控件是否被替换与实际批次锁定，继续核对请求数量和归档结果。
+- **INT-033 · P2 · 前端和 Rust 联调复核**　F10-002、W10-029、H081。真实候选在最终核对时遇到合成链接，拒绝创建后应保留目录和名称并可重新操作。D [Chromium 触摸](../acceptance/001/extended-touch.jsonl)在 `creation_receipts_pair.mjs:91–100` 的联合检查失败，无法只凭该结果确定状态、授权复核顺序、输入、警告、按钮或次数中哪一项异常。其他三组通过。复查同 INT-032。等待分项取证，须再次核对拒绝前只出现一次提交且无原生创建。
+- **INT-034 · P1 · 原版方案澄清等待**　F18-113、W19-777、W19-358、H096、H086、E05。轮次结束早于澄清回执，最新读取已确认空闲和新输入版本。A、C 在[分项检查](../acceptance/001/goal-clauses.jsonl)中仍显示等待提示，[模拟触摸](../acceptance/001/extended-touch.jsonl)也未通过 W19-777.start。确认条件含只提交一次且草稿保留，后续整轮原生次数未检查。B、D 通过。与 INT-001 中仍在运行却过早解锁分开处理。复验须覆盖先结束、后结束和追加消息，按当前绑定和轮次解除等待。
