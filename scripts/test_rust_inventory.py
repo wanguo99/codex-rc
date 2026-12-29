@@ -92,6 +92,33 @@ class InventoryTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "修改了导入字段"):
             inventory.check_history(original, current)
 
+    def test_only_identical_archived_web_trees_supply_a_missing_anchor(self):
+        earlier = "a" * 40
+        old = {"commit": earlier, "plan": {"wave": 2}, "evidence": {"result": "historical"}}
+        original = deepcopy(old)
+        correction = {"commit": earlier, "web": inventory.PRODUCT}
+
+        def resolve(value):
+            new = {"commit": "later", "supplement": value}
+            return list(inventory.supplemented("F", [old, new], [original]))[0]
+
+        with patch.object(inventory, "git", side_effect=[b"tree", b"tree"]) as git:
+            revised = resolve(correction)
+            self.assertEqual(revised["evidence"], {"result": "historical", "web": inventory.PRODUCT})
+            self.assertEqual(old, original)
+            self.assertEqual(
+                [call.args for call in git.call_args_list],
+                [("rev-parse", earlier + ":frontend"), ("rev-parse", inventory.PRODUCT + ":frontend")],
+            )
+        with patch.object(inventory, "git", side_effect=[b"other", b"tree"]), self.assertRaises(ValueError):
+            resolve(correction)
+        for change in ({"web": "b" * 40}, {"evidence": {"result": "new"}}):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                resolve(correction | change)
+        old["evidence"]["web"] = original["evidence"]["web"] = inventory.PRODUCT
+        with self.assertRaises(ValueError):
+            resolve(correction)
+
     def test_supplement_preserves_history_and_actual_batch(self):
         old = {
             "commit": "earlier",

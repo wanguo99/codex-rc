@@ -87,10 +87,10 @@ def check_history(original, current):
 
 
 def supplemented(key, records, archived):
-    """Resolve line omissions and schedule transcription errors without rewriting the old proof.
+    """Resolve line or Web omissions and schedule transcription errors without rewriting the old proof.
 
     Only a subsequent record can supply a correction. It must refer to the
-    original, unchanged handoff record. The operation, status, evidence,
+    original, unchanged handoff record. Existing evidence, operation, status,
     actual delivery batch and file list remain bound to the recorded revision.
     All resulting references go through the ordinary dependency and Git checks.
     """
@@ -103,7 +103,7 @@ def supplemented(key, records, archived):
             old = entries.get(target)
             require(old and target not in fixed and old in archived, f"{key} 未找到原始交接记录或重复补证")
             fields = set(patch) - {"commit"}
-            require(fields and fields <= {"wave", "depends", "locations"}, f"{key} 非法补证字段")
+            require(fields and fields <= {"wave", "depends", "locations", "web"}, f"{key} 非法补证字段")
             merged = {**old, "plan": dict(old["plan"])}
             if "locations" in patch:
                 paths = old["locations"]
@@ -116,7 +116,18 @@ def supplemented(key, records, archived):
                     f"{key} 只能按原顺序补齐缺失行号",
                 )
                 merged["locations"] = lines
-            for field in fields - {"locations"}:
+            if "web" in patch:
+                # Resolve only a missing source anchor. The unchanged historical
+                # result must never gain a new assertion or a different baseline.
+                require(
+                    "web" not in old["evidence"]
+                    and patch["web"] == PRODUCT
+                    and re.fullmatch("[0-9a-f]{40}", target)
+                    and git("rev-parse", f"{target}:frontend") == git("rev-parse", f"{PRODUCT}:frontend"),
+                    f"{key} 前端补证缺少相同的源码树或试图改写原锚点",
+                )
+                merged["evidence"] = {**old["evidence"], "web": PRODUCT}
+            for field in fields - {"locations", "web"}:
                 require(patch[field] != old["plan"][field], f"{key} 重复排期")
                 merged["plan"][field] = patch[field]
             entries[target] = merged
@@ -164,7 +175,7 @@ def audit_through(queue, phase):
                 f"{key} 批次证据锚点不符",
             )
             require(
-                proof["web"] == PRODUCT
+                proof.get("web") == PRODUCT
                 and all(proof[field] for field in ("method", "environment", "command", "result")),
                 f"{key} 证据不完整",
             )
