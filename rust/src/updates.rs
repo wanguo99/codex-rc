@@ -191,8 +191,8 @@ fn number() -> f64 {
 
 fn status(dir: &Path) -> Api<Value> {
     let policy = read_named(dir, POLICY)?.unwrap_or_else(|| json!({}));
-    let cache = read_named(dir, CACHE)?.unwrap_or_else(|| json!({}));
-    let job = read_named(dir, JOB)?.unwrap_or_else(|| json!({}));
+    let mut cache = read_named(dir, CACHE)?.unwrap_or_else(|| json!({}));
+    let mut job = read_named(dir, JOB)?.unwrap_or_else(|| json!({}));
     let managed = policy
         .get("managed")
         .and_then(Value::as_bool)
@@ -201,6 +201,12 @@ fn status(dir: &Path) -> Api<Value> {
         .get("channel")
         .and_then(Value::as_str)
         .unwrap_or("stable");
+    if cache.get("channel").and_then(Value::as_str) != Some(channel) {
+        cache = json!({});
+    }
+    if job.get("channel").and_then(Value::as_str) != Some(channel) {
+        job = json!({});
+    }
     let state = job.get("state").and_then(Value::as_str).unwrap_or("idle");
     let install_phase = match (job.get("action").and_then(Value::as_str), state) {
         (Some("install"), "switching") => Some(
@@ -304,7 +310,7 @@ async fn submit(
             if request.settings.is_some() || request.target.is_some() {
                 return Err(invalid());
             }
-            enqueue(&app.cfg.dir, &user.id, &request, false)?;
+            enqueue(&app.cfg.dir, &user.id, channel(&current), &request, false)?;
         }
         Action::Install => {
             if request.settings.is_some() || request.target.is_none() {
@@ -319,18 +325,32 @@ async fn submit(
             {
                 return Err(conflict("候选版本已变化，请重新检查。"));
             }
-            enqueue(&app.cfg.dir, &user.id, &request, true)?;
+            enqueue(&app.cfg.dir, &user.id, channel(&current), &request, true)?;
         }
     }
     Ok((StatusCode::ACCEPTED, Json(status(&app.cfg.dir)?)))
 }
 
-fn enqueue(dir: &Path, user_id: &str, request: &Request, install: bool) -> Api<()> {
+fn channel(status: &Value) -> &str {
+    status
+        .get("channel")
+        .and_then(Value::as_str)
+        .unwrap_or("stable")
+}
+
+fn enqueue(dir: &Path, user_id: &str, channel: &str, request: &Request, install: bool) -> Api<()> {
     let existing = read_named(dir, JOB)?.unwrap_or_else(|| json!({}));
     if existing.get("id").and_then(Value::as_str) == Some(&request.operation_id.to_string()) {
-        if existing.get("action").and_then(Value::as_str)
-            == Some(if install { "install" } else { "check" })
-        {
+        let same_action = existing.get("action").and_then(Value::as_str)
+            == Some(if install { "install" } else { "check" });
+        let same_target =
+            existing.get("target").and_then(Value::as_str) == request.target.as_deref();
+        let same_actor = existing
+            .pointer("/identity/user_id")
+            .and_then(Value::as_str)
+            == Some(user_id);
+        let same_channel = existing.get("channel").and_then(Value::as_str) == Some(channel);
+        if same_action && same_target && same_actor && same_channel {
             return Ok(());
         }
         return Err(conflict("操作编号已被其他更新任务使用。"));
@@ -345,7 +365,7 @@ fn enqueue(dir: &Path, user_id: &str, request: &Request, install: bool) -> Api<(
     atomic_write(
         dir,
         JOB,
-        &json!({"id":request.operation_id.to_string(),"action":if install { "install" } else { "check" },"target":request.target,"identity":{"user_id":user_id},"submitted":number(),"state":"queued"}),
+        &json!({"id":request.operation_id.to_string(),"action":if install { "install" } else { "check" },"target":request.target,"channel":channel,"identity":{"user_id":user_id},"submitted":number(),"state":"queued"}),
     )
 }
 
@@ -376,11 +396,48 @@ mod tests {
             settings: None,
             target: None,
         };
-        enqueue(dir.path(), "admin-id", &request, false).unwrap();
-        enqueue(dir.path(), "admin-id", &request, false).unwrap();
+        enqueue(dir.path(), "admin-id", "stable", &request, false).unwrap();
+        enqueue(dir.path(), "admin-id", "stable", &request, false).unwrap();
         let value = status(dir.path()).unwrap();
         assert_eq!(value["state"], "queued");
         assert_eq!(value["operationId"], operation.to_string());
         assert_eq!(value["error"], Value::Null);
+    }
+
+    #[test]
+    fn cache_from_another_channel_is_not_published() {
+        let dir = tempfile::tempdir().unwrap();
+        atomic_write(
+            dir.path(),
+            POLICY,
+            &json!({"managed":true,"channel":"stable","period":"daily","strategy":"notify"}),
+        )
+        .unwrap();
+        atomic_write(
+            dir.path(),
+            CACHE,
+            &json!({"channel":"preview","latest":"9.9.9","installable":true}),
+        )
+        .unwrap();
+        let value = status(dir.path()).unwrap();
+        assert!(value["latest"].is_null());
+        assert_eq!(value["installable"], false);
+    }
+
+    #[test]
+    fn operation_id_cannot_be_replayed_by_another_actor() {
+        let dir = tempfile::tempdir().unwrap();
+        let operation = Uuid::new_v4();
+        let request = Request {
+            operation_id: operation,
+            action: Action::Check,
+            settings: None,
+            target: None,
+        };
+        enqueue(dir.path(), "first-admin", "stable", &request, false).unwrap();
+        assert_eq!(
+            enqueue(dir.path(), "second-admin", "stable", &request, false),
+            Err(conflict("操作编号已被其他更新任务使用。"))
+        );
     }
 }
