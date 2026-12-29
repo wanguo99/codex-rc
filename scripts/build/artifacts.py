@@ -89,7 +89,10 @@ def receipt(task):
     """Write fresh records outside Devtool's cleanable latest-task output."""
     directory = private(task.reports)
     record = directory / (task.name + ".json")
-    require(not record.exists(), "Refusing to replace an existing receipt")
+    require(not os.path.lexists(record), "Refusing to replace an existing receipt")
+    # A process group may exit before Python can handle SIGINT. Never infer success
+    # from a previous publication or an empty directory after such a cancellation.
+    write(record, task.record(task=task.name, status="incomplete", reason="started"))
     start = time.monotonic()
     fields = {}
     try:

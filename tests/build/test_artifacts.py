@@ -58,6 +58,16 @@ class ArtifactTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "active snapshot"):
             Task.current(self.task, file)
 
+    def test_an_interrupted_process_has_an_incomplete_receipt_before_finalization(self):
+        file = self.task.reports / "backend.json"
+        with receipt(self.task):
+            self.assertEqual(read(file)["status"], "incomplete")
+            self.assertEqual(read(file)["reason"], "started")
+            with self.assertRaisesRegex(ValueError, "replace"), receipt(self.task):
+                pass
+        self.assertEqual(read(file)["status"], "verified")
+        self.assertNotIn("reason", read(file))
+
     def test_no_overwrite_or_partial_export(self):
         out = self.root / "artifact with spaces"
         with patch.dict(os.environ, {"OUT": str(out)}):
