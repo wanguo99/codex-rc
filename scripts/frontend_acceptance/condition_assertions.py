@@ -163,6 +163,13 @@ SITES = {
 }
 
 
+MOBILE_TEST = "workspace/mobile-interactions"
+MOBILE_STARTS = (287, 288)
+MOBILE_CANCEL = (
+    "        else assert.ok(await page.locator('.sessions').isVisible())",
+    "        await transcript.dispatchEvent('touchcancel')",
+    "        await settled()",
+)
 LINKED_TEST = "workspace/session-actions"
 LINKED_LINE = "    await dialog.getByText(/在原终端退出/).waitFor()"
 # FE10 and FE11 retain the same assertion after the approval cases moved it.
@@ -171,6 +178,12 @@ LINKED_SITES = (236, 364)
 
 def condition_sites(name, lines):
     sites = SITES[name]
+    if name == MOBILE_TEST:
+        # Main and the rewritten frontend differ by one preceding line.
+        starts = [i + 1 for i in range(len(lines) - 2) if tuple(lines[i : i + 3]) == MOBILE_CANCEL]
+        if len(starts) != 1 or starts[0] not in MOBILE_STARTS:
+            raise ValueError("Review mobile-interactions condition location")
+        return {starts[0] + offset: sites[288 + offset] for offset in (0, 2)}
     if name != LINKED_TEST:
         return sites
     if lines.count(LINKED_LINE) != 1 or (number := lines.index(LINKED_LINE) + 1) not in LINKED_SITES:
@@ -192,6 +205,15 @@ def strip_probe(path: str, n: int, line: str) -> str:
         if "/" not in name:
             return line
     else:
+        return line
+    if name == MOBILE_TEST:
+        for offset in (0, 2):
+            original = MOBILE_CANCEL[offset]
+            if (
+                n - offset in MOBILE_STARTS
+                and line == original + f"; await proof.{SITES[name][288 + offset][1]}"
+            ):
+                return original
         return line
     if name == LINKED_TEST:
         suffix = f"; await proof.{SITES[name][236][1]}"

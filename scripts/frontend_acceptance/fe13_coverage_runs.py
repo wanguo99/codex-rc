@@ -1,0 +1,247 @@
+"""Verify FE13 browser receipts against their designated candidate and preserve every red run."""
+
+from collections import Counter
+from hashlib import sha256
+import json
+import re
+import subprocess
+
+from fe11_browser import check_selection, completed, recipe
+from fe11_browser_audit import failure, registry, tap
+from fe11_non_tap import driver_source
+from hits import read_run
+from matrix import HISTORY, ROOT, require
+from run_browser import digest, filter_cases, log_digests, workspace_entries
+
+ENGINES = ("chromium", "firefox", "webkit")
+BROWSER = ("history", "workspace")
+SUITES = {
+    *BROWSER,
+    "browser",
+    "operations",
+    "domain",
+    "accessibility",
+    "session-list",
+    "interactions",
+    "auth-coordinator",
+    "recovery",
+    "runtime",
+    "http",
+    "review",
+    "timeline",
+    "conversation",
+    "tasks",
+    "task-review",
+    "usage",
+    "landscape",
+    "auth-baseline",
+    "assets",
+    "history-window",
+    "login",
+    "receipts",
+    "delta",
+}
+OUTCOMES = {"seconds", "exitCode", "assertionLines", "logs"}
+
+
+def fingerprint(meta):
+    """Complete immutable runner specification, including engine, test selection and applied probes."""
+    source = {k: v for k, v in meta.items() if k not in OUTCOMES}
+    return sha256(json.dumps(source, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
+def command(meta):
+    args = ["browser", "--suite", meta["suite"], "--jobs", str(meta["jobs"])]
+    for field in ("cases", "priority", "probes"):
+        if meta[field]:
+            args.append("--conditions" if field == "probes" else "--" + field)
+    for field in ("match", "owner"):
+        if meta[field]:
+            args.extend(["--" + field, meta[field]])
+    return args
+
+
+def selection(run, meta, rows):
+    """Check the full registry, or recompute the exact requested subset. A subset stays a subset."""
+    suite = meta["suite"]
+    filtered = bool(meta["match"] or meta["priority"] or meta["owner"])
+    if suite not in BROWSER:
+        require(not filtered and not meta["files"] and not meta["cases"], "Unexpected file selection")
+        return [], False
+    if not filtered:
+        return registry(run, meta)[0], False
+    if suite == "history":
+        base = run / "tests"
+        files = sorted(base.rglob("*.test.mjs"))
+    else:
+        base = run / "run/frontend/tests"
+        files = [base / name for name in registry(run, dict(meta, files=[], jobs=1))[0]]
+    if meta["priority"] or meta["owner"]:
+        refs = filter_cases(rows, meta["owner"], meta["priority"])
+        files = (
+            workspace_entries(files, base, refs)
+            if suite == "workspace"
+            else [f for f in files if HISTORY + f.relative_to(base).as_posix() in refs]
+        )
+    if meta["match"]:
+        files = [p for p in files if any(q in p.name for q in meta["match"].split(","))]
+    names = [p.relative_to(base).as_posix() for p in files]
+    require(names and names == meta["files"], "Different filtered selection")
+    return names, True
+
+
+def registrations(run, names, files):
+    # Use the original parser with this lab's installed TypeScript, independent of either checkout's node_modules.
+    tool = ROOT / "scripts/frontend_acceptance/fe11_browser_titles.mjs"
+    return json.loads(
+        subprocess.check_output(
+            ["node", str(tool), str(run)],
+            cwd=run / "run",
+            input=json.dumps({"names": names, "files": files}),
+            text=True,
+        )
+    )
+
+
+def npm_prefix(run, meta):
+    suite = meta["suite"]
+    if suite in {"history", "delta", "history-window"} or meta["files"]:
+        return []
+    pkg = json.loads((run / "run/frontend/package.json").read_bytes())
+    task = "test:" + ("workspace:domains" if suite == "workspace" else suite)
+    require(task in pkg["scripts"], "Unknown package task")
+    return [f"> {pkg['name']}@{pkg['version']} {task}", "> " + pkg["scripts"][task]]
+
+
+def outcomes(run, meta, files):
+    text = (run / "output.log").read_text()
+    if "TAP version 13" not in text:
+        if meta["exitCode"]:
+            return {"state": "failed"}
+        return {"state": "complete", **completed(meta, run)}
+    tests, totals = tap(text, npm_prefix(run, meta))
+    require(meta["exitCode"] == int(bool(totals["fail"])), "Exit status differs from TAP")
+    titles = [row["title"] for row in tests]
+    sites = registrations(run, titles, files) if files else [None] * len(tests)
+    exceptions = []
+    for test, site in zip(tests, sites, strict=True):
+        if test["status"] == "pass":
+            continue
+        result = {k: test[k] for k in ("no", "title", "status", "outputLine")}
+        if site:
+            result.update(site)
+            if test["status"] == "fail":
+                result.update(failure(test["block"], site["registration"]))
+        exceptions.append(result)
+    state = "failed" if totals["fail"] else "skipped" if totals["skipped"] else "complete"
+    if state == "complete":
+        require(completed(meta, run)["tests"] == len(tests), "Incomplete TAP")
+    return dict(
+        state=state,
+        totals=totals,
+        exceptions=exceptions,
+        titlesSha256=sha256(json.dumps(titles, ensure_ascii=False).encode()).hexdigest(),
+    )
+
+
+def counters(run, meta):
+    if meta["exitCode"] == 0 and (run / "assertions.jsonl").is_file():
+        return read_run(run)[1]
+    counts = Counter()
+    for key, folder in (
+        ("frontend", "run/frontend"),
+        ("source", "run/frontend/src"),
+        ("assets", "run/frontend/dist"),
+        ("tests", "tests"),
+        ("tools", "tools"),
+    ):
+        require(meta[key] == digest(run / folder), f"Changed {key}")
+    require(meta["logs"] == log_digests(run), "Incomplete or modified observations")
+    if "assertions.jsonl" in meta["logs"]:
+        for line in (run / "assertions.jsonl").read_bytes().splitlines():
+            row = json.loads(line)
+            require(row and all(type(n) is int and n > 0 for n in row.values()), "Invalid assertion counter")
+            counts.update(row)
+    require(len(counts) == meta["assertionLines"], "Incomplete assertion counts")
+    return counts
+
+
+def inspect_run(lab, run, rows, source):
+    require(
+        run.parent == lab / ".local" and run.resolve() == run and re.fullmatch(r"fe-[\w-]+", run.name),
+        "Expected a private browser run under this lab",
+    )
+    raw = run / "run.json"
+    require(
+        raw.is_file() and not raw.is_symlink() and not (run / "partial.json").exists(),
+        "Missing full manifest",
+    )
+    meta = json.loads(raw.read_bytes())
+    suite = meta["suite"]
+    require(suite in SUITES and run.name.startswith("fe-" + suite + "-"), "Invalid suite")
+    require(meta["engine"] in ENGINES and meta["engineOverride"] is False, "Unknown engine")
+    require(re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", meta["node"]), "Unexpected Node version")
+    require(not meta.get("originalReviews"), "Diagnostic historical expectations")
+    require(
+        type(meta.get("exitCode")) is int
+        and meta["seconds"] > 0
+        and type(meta["jobs"]) is int
+        and meta["jobs"] > 0,
+        "Unfinished browser run",
+    )
+    require(all(not (run / name).is_symlink() for name in meta["logs"]), "Linked observations")
+    require((run / "snapshot").read_text() == meta["snapshot"], "Changed stamp")
+    expected = recipe(lab / "frontend", bool(meta["probes"]), bool(meta["cases"]), meta["engine"])
+    require(all(meta[k] == v for k, v in expected.items()), "Runner inputs differ from the candidate")
+    for name in ("api-v2.json", "events-v2.json"):
+        require(
+            (run / "original/docs" / name).read_bytes() == (lab / "docs" / name).read_bytes(),
+            "Wrong API snapshot",
+        )
+    counts = counters(run, meta)
+    files, filtered = selection(run, meta, rows)
+    diagnostic = suite == "history" and not (meta["cases"] and meta["probes"])
+    if not diagnostic:
+        check_selection(meta, run, counts)
+    info = dict(
+        run=run.name,
+        suite=suite,
+        engine=meta["engine"],
+        node=meta["node"],
+        filtered=filtered,
+        args=command(meta),
+        inputSha256=fingerprint(meta),
+        sha256=sha256(raw.read_bytes()).hexdigest(),
+        logs=meta["logs"],
+        exitCode=meta["exitCode"],
+        seconds=meta["seconds"],
+        assertionLines=len(counts),
+    )
+    if suite in {"login", "receipts"}:
+        info["driver"] = driver_source(run, source["checkout"], suite)
+    info.update(outcomes(run, meta, files))
+    if diagnostic:
+        info["diagnostic"] = "history requires --cases and --conditions"
+    # An aggregate counter cannot attribute a passing assertion to a particular failing or skipped test.
+    info["eligible"] = info["state"] == "complete" and not diagnostic and bool(counts)
+    return info, (meta, counts)
+
+
+def link_replays(runs, pairs):
+    for parent, child in pairs:
+        require(parent in runs and child in runs and parent != child, "Unknown replay pair")
+        earlier, later = runs[parent], runs[child]
+        require(
+            earlier["state"] != "complete" and "replayOf" not in later, "Expected one red or skipped parent"
+        )
+        require(
+            earlier["inputSha256"] == later["inputSha256"]
+            and earlier.get("titlesSha256") == later.get("titlesSha256"),
+            "Replayed a different selection",
+        )
+        require(earlier["sha256"] != later["sha256"], "Duplicate run")
+        predecessor = parent
+        while "replayOf" in runs[predecessor]:
+            predecessor = runs[predecessor]["replayOf"]
+            require(predecessor != child, "Replay cycle")
+        later["replayOf"] = parent

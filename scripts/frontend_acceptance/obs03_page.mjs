@@ -1,7 +1,12 @@
 // One real browser on the disposable HTTPS service started by obs03_page.py.
 import assert from 'node:assert/strict'
+import { resolve } from 'node:path'
 import { createInterface } from 'node:readline'
-import { engine, launchFixtureBrowser } from '../../frontend/tests/fixture-browser.mjs'
+import { pathToFileURL } from 'node:url'
+
+const { engine, launchFixtureBrowser } = await import(
+  pathToFileURL(resolve(process.argv[2], 'tests/fixture-browser.mjs'))
+)
 
 const input = createInterface({ input: process.stdin })
 const lines = input[Symbol.asyncIterator]()

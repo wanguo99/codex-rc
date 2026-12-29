@@ -48,13 +48,18 @@ async def serve(app, listener, cert, key):
         await asyncio.wait_for(serving, 10)
 
 
-async def browser(origin, cookie, device, targets, names, runtime, mobile, cold):
-    node = await asyncio.create_subprocess_exec(
+async def start_browser(frontend):
+    return await asyncio.create_subprocess_exec(
         "node",
         HERE / "obs03_page.mjs",
+        frontend,
         stdin=asyncio.subprocess.PIPE,
         stdout=asyncio.subprocess.PIPE,
     )
+
+
+async def browser(origin, cookie, device, targets, names, runtime, mobile, cold, frontend):
+    node = await start_browser(frontend)
 
     async def send(**values):
         node.stdin.write((json.dumps(values) + "\n").encode())
@@ -212,7 +217,9 @@ async def probe(threads, frontend, mobile, cold=False):
             try:
                 devices, targets = owners[1]
                 async with serve(app, listener, cert, key):
-                    result = await browser(origin, cookie, devices[0], targets, names, runtime, mobile, cold)
+                    result = await browser(
+                        origin, cookie, devices[0], targets, names, runtime, mobile, cold, frontend
+                    )
             finally:
                 for client in clients:
                     await client.aclose()
