@@ -53,16 +53,16 @@ sha256sum -c devtool.sha256
 
 每次调用生成新的 `run`。快照只带本轮需要的 Git 历史，容器使用独立临时副本，不写宿主机的 `frontend/dist`、`node_modules`、Python 虚拟环境或业务目录。源码开发服务器仍从 `frontend/dist` 读取资源，单独的宿主机调试方式见[源码调试](getting-started.md#1-构建)。
 
-1. 在 `output/<配置名>/build/check/inputs.json` 查看 `run`、`profile`、`commit`、`dirty`、`snapshot`、`sources`、`locks` 和 `contracts`。前后端提交可不同。不要单凭 Git HEAD 判断工作区内容。
+1. 在 `output/<配置名>/build/check/inputs.json` 查看 `run`、`profile`、`commit`、`dirty`、`snapshot`、`backendDirectory`、`sources`、`locks` 和 `contracts`。前后端提交可不同。不要单凭 Git HEAD 判断工作区内容。
 2. 用 `.local/acceptance/<run>/<配置名>/` 的独立副本核对输入、每个任务的 JSON 回执及失败附件。带独立回执的任务启动先写 `incomplete`，完成后改为 `verified` 或 `failed`。审计缺证或进程被强制结束时可能保留 `incomplete`。还须检查 Devtool 整体退出码与本次发布的产物，历史成功目录可能仍在。
 3. 核对 Web 与单文件的 `frontendSha256`、运行编号和来源。升级候选保留旧资源后另记 `stagedFrontendSha256`，应与最终内嵌资源一致。导出时用 `OUT` 指向全新、无链接的目录。导出支持单文件任务和候选任务，目标已存在则拒绝。
 
 ## 镜像、断网与清理
 
-- 基础镜像由 [Dockerfile](../packaging/builder/Dockerfile) 和受校验的下载输入生成。Rust 在此基础上按工具链、`Cargo.toml` 和 `Cargo.lock` 固定离线依赖，见 [Rust Dockerfile](../packaging/builder/rust.Dockerfile)。Web 锁文件改变不要求重建 Rust 镜像。可用 `RC_BUILDER_IMAGE`、`RUST_BUILDER_IMAGE` 选用预先核验的本地镜像，建议提供完整镜像 ID。任务统一使用解析后的实际 ID。
+- 基础镜像由 [Dockerfile](../packaging/builder/Dockerfile) 和受校验的下载输入生成。Rust 在此基础上按工具链、`Cargo.toml` 和 `Cargo.lock` 固定离线依赖，见 [Rust Dockerfile](../packaging/builder/rust.Dockerfile)。Web 锁文件改变不要求重建 Rust 镜像。基础镜像、Rust Dockerfile、镜像准备脚本或 Cargo 清单变化会生成新的镜像缓存键。离线切换框架版本时，先确认新镜像存在，或预先带齐 `.local/builder/downloads/rust/` 内的 `rustup/` 与 `cargo/`，在对应 Rust 配置下执行 `OFFLINE=1 ./devtool build builder-backend` 复查。可用 `RC_BUILDER_IMAGE`、`RUST_BUILDER_IMAGE` 选用预先核验的本地镜像，建议提供完整镜像 ID。任务统一使用解析后的实际 ID。
 - `.local/builder/` 保存镜像下载和依赖缓存。构建依赖按任务准备，只执行 `builder` 不会下载所有测试和历史版本依赖。普通任务容器使用当前 UID/GID、只读根文件系统、临时工作副本，不挂 Docker Socket。编译、测试、资源导出及封装关闭外网。联网准备依赖、在线审计与镜像准备分开。
 - Python 依赖按实际基础镜像 ID 和任务所需的各份依赖锁分组，保存在 `.local/builder/downloads/wheels/<键>/` 下。开发检查、普通装配和纯打包分别准备。只有 pip 成功完成的目录才进入缓存，后续逐文件核对摘要和成员。每次仍离线创建独立虚拟环境并运行 `pip check`。遇到损坏时，待使用该缓存的任务结束后把对应目录移出留证，再联网准备。
-- `OFFLINE=1` 禁止下载安装依赖。事先准备对应镜像、npm、wheels、浏览器以及前序依赖。可将同一平台、镜像和锁文件对应的缓存完整拷贝到各自目录。离线机器也可以由维护者直接在 `.local/builder/downloads/wheels/` 放置可信的 `*.whl` 集合，需自行验证来源和完整性。原版 Python 组合的全套测试需要实时 npm 和 Python 审计，只有在允许审计联网时再指定 `RC_ONLINE_AUDIT=1`。Rust 组合使用 `RUST_QUALITY_AUDIT` 和独立取得的 `RUST_QUALITY_AUDIT_SHA256`。按[回执检查](../scripts/build/audit_receipt.py)绑定 Rust 提交、当前 npm 与 Python 锁、审计时间及原始结果。证据不全返回 2，已确认不合格返回 1。
+- `OFFLINE=1` 禁止下载安装依赖。事先准备对应镜像、npm、wheels、浏览器以及前序依赖。可将同一平台、镜像和锁文件对应的缓存完整拷贝到各自目录。离线机器也可以由维护者直接在 `.local/builder/downloads/wheels/` 放置可信的 `*.whl` 集合，需自行验证来源和完整性。原版 Python 组合的全套测试需要实时 npm 和 Python 审计，只有在允许审计联网时再指定 `RC_ONLINE_AUDIT=1`。Rust 组合使用 `RUST_QUALITY_AUDIT` 和独立取得的 `RUST_QUALITY_AUDIT_SHA256`。按[回执检查](../scripts/build/audit_receipt.py)绑定 Rust 提交、当前 npm 与 Python 锁、审计时间及原始结果。外部回执覆盖 npm 和 Python 生产依赖。另行记录 `Cargo.lock` 摘要并用冻结依赖编译，未执行 Cargo 漏洞扫描。证据不全返回 2，已确认不合格返回 1。
 - `.local/build-cache/web/` 按所选 Web 来源、工具脚本、任务配置、镜像和 npm 锁隔离。复用前复算资源与元数据摘要，错误时停止。按 `cacheKey` 将损坏的那一项移至单独目录留证，在无并发任务时重试。Cargo 复用依赖目标，每次清理并重新编译服务主包，避免遗漏内嵌资源增删。
 - `./devtool clean frontend` 清该任务的工作目录和已登记产物。无参数 `clean` 沿默认任务依赖清理。0.35.13 中 `all` 与 `test` 是任务组，按名清理请选具体任务。需要清整个配置时使用 `./devtool distclean -b config-origin-backend-origin-frontend`，会移除该配置的 `build`、`target` 和 `image`。请事先导出要保留的结果。其余配置、`.local` 缓存和独立验收记录不在清理范围内。
 
@@ -92,7 +92,19 @@ PREVIOUS_EXE=/path/to/verified/codex-rc \
 
 主线只启用 A。B、C、D 的[配置模板](../tests/build/profiles/)由对应分支在源码和专项夹具就绪后放到 `configs/build/`。重构 Web 仍是 Vue 和 TypeScript。各分支先同步主线的工具、公共任务和契约，核对专用测试与发布边界，选择已有实现对应的配置，避免重新引入已移除的 Makefile 和旧总控脚本。
 
-FE13.1 起新版 Web 位于 `rust-frontend/`，不要误用已恢复为原版的 `frontend/`。后端仍在 `rust/` 时，先在验收区按版本清单显式映射到 `rust-backend/`，缺少实现时不自动切换。准备、执行、复验命令及固定提交见[四组联调](progress/build-matrix.md)。特性分支的合并冲突、独立预演和迁移检查见[同步预演](progress/build-matrix.md#branch-sync)。装配后的试验工作区带有变更，可用于开发和联调。正式候选只接受来源可核验的干净提交。
+FE13.1 起新版 Web 位于 `rust-frontend/`，不要误用已恢复为原版的 `frontend/`。后端开发分支可以保留 `rust/`，让发布检查、schema 生成和源码变更检测继续使用原目录。在该分支将下列内容保存为 `configs/build/config-rust-backend-origin-frontend.toml`，然后运行 `./devtool build -b config-rust-backend-origin-frontend`。
+
+```toml
+include = "config-origin-backend-origin-frontend.toml"
+
+parameters.backend = "rust"
+
+env.RC_BACKEND.choices.rust = "rust"
+```
+
+`inputs.json` 的 `backendDirectory` 记录检出目录，`sources["rust-backend"].path` 记录上游路径。组合名和 Cargo 锁键始终使用 `rust-backend`。Rust 构建拒绝目录缺失或两个目录并存。带 `versions.json` 的固定来源试验必须使用表中的目录，准备脚本按版本清单将上游 `rust/` 映射到验收区的 `rust-backend/`。
+
+准备、执行、复验命令及固定提交见[四组联调](progress/build-matrix.md)。特性分支的合并冲突、独立预演和迁移检查见[同步预演](progress/build-matrix.md#branch-sync)。装配后的试验工作区带有变更，可用于开发和联调。正式候选只接受来源可核验的干净提交。
 
 ## 给 Devtool 维护者的建议
 
