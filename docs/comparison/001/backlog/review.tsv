@@ -1,0 +1,80 @@
+F	名称	结论	C专项	Cargo定位	其他证据	已核对范围	缺口或适用限制
+F01-029	后台任务启动与逆序释放	部分验证	runtime_metrics	rust/src/runtime.rs:211|rust/src/runtime.rs:234|rust/src/runtime.rs:293	—	Rust 方法分别在启动、连接清理和监听出错时核对后续释放。runtime_metrics 第 94～113 行检查发布失败后恢复及停服后不再写入。	方法中注入的失败没有在单文件的每个组件逐项重现。即时中断的首次异常另见 INT-013。
+F05-033	Windows 宿主遗留远端限制	环境受限	—	—	—	主线模拟环境 U0747、U0999～U1002 核对宿主身份与本机地址限制。U0991 按 Windows 条件跳过。	Windows 实机仍需核对当前人员作为目标的适用范围及身份。Linux 的模拟结果不能排除平台差异。
+F24-017	即时唤醒更新服务	部分验证	update_jobs	rust/src/updates.rs:525	—	update_jobs 第 62～95 行核对锁争用、同号重发和任务文件保持。第 89～90 行仅对参考 Python 断言唤醒一次。Rust 方法核对队列持久化和幂等。	缺 Rust 同号重试时实际唤醒次数。不能从相同响应和任务文件推断后台只启动一次。
+F24-033	定时发布运行观测	部分验证	runtime_metrics	—	—	第 29～113 行对照初始观测、两个在线目标、一项扫描滞后及恢复。发布失败后服务仍就绪，后续采样恢复，关停后写入停止。	覆盖合成字段和短时采样。未连续检查长时压力下每个版本的内容和完整性。
+F24-034	监测工作台事件停滞	部分验证	monitor_report	—	—	第 79～124 行观察暂停接收时发送失败、原生事件继续及空闲对端。第 298～351 行用合成快照核对停滞告警。	实际传输先超时，未直接观察发送一直阻塞到监测阈值。快照告警与传输超时分列。
+F24-035	实例锁与服务一致性告警	部分验证	monitor_report	rust/src/monitor/report.rs:384|rust/src/monitor/report.rs:398|rust/src/monitor/report.rs:422	—	Rust 方法及三条参考工程新增测试分别核对漏读重试、命中即停和读取错误。C 第 212～351 行区分在线、就绪与锁异常。	同一次真实文件交替未在两端同步施加。方法级四次漏读上限不能替代现场时序核对。
+F24-036	核验运行快照与会话扫描告警	部分验证	monitor_report|runtime_metrics	—	—	monitor_report 第 298～351 行检查观测过期、停滞和恢复。runtime_metrics 第 80～93 行以真实服务观察扫描滞后从 1 降到 0 及恢复计数。	独立命令和服务端采样分别执行，未监测长期多目标连续恢复。
+F24-037	只读汇总失败的目标	部分验证	monitor_report	rust/src/monitor/report.rs:462	—	第 354～425 行构造失败、手动断开、恢复、停用等记录，失败数为 1，随后更新最新尝试并分别检查计数读取异常。	仅合成连接台账，未接真实主机连续产生故障。
+F24-038	汇总无人核对的未知写入	部分验证	monitor_report	rust/src/monitor/report.rs:462	—	第 378～447 行区分未知、已核对、已确认与未决操作，检查未核对告警及独立读错，并对照已提交 WAL。	未检查长期累积及多实例并发写入时的每个统计时点。
+F24-039	证书到期预警	部分验证	monitor_report	rust/src/monitor/report.rs:358	—	第 450～491 行以临时证书对照有效期阈值、尚未生效、已过期、不可读和阈值越界。	仅合成证书和指定阈值，不涉及真实部署或证书续期流程。
+F24-040	备份新鲜度告警	部分验证	monitor_report	—	—	第 172～209 行构造过期、未来、不完整、近期快照和不可用目录，改变时限后重新核对备份年龄及告警。	按模拟目录和文件条件选取。快照内容可恢复性另见 F24-045。
+F24-041	机器可读健康报告	部分验证	monitor_report	—	—	第 140～166、481～495 行核对机器报告、健康与告警退出值以及配置不可用时只返回对应告警。	未逐一组合所有告警或接入外部监控程序。
+F24-042	创建并验证私有在线快照	部分验证	online_backup	—	—	第 39～133 行保持主库和个人库写事务，核对两轮独立快照及权限、已提交 WAL、未提交数据排除、原状态与双端校验。	持有合成数据库写事务。没有在实际业务服务长时高压写入下执行。
+F24-044	备份只预演	部分验证	public_assets	—	—	第 25～29 行调用备份预演，核对输出及前后文件集合。主线另有 U0764。	集合相同不能证明所有既有文件的内容与时间戳不变。
+F24-045	验证备份可恢复性	部分验证	online_backup|backup_keys	—	—	online_backup 第 65～80、138～200 行校验恢复结果、快照不变、临时目录清理与输入异常。backup_keys 另核对两端格式。	限固定格式和构造的异常输入，未遍历所有旧格式和损坏组合。
+F24-046	暂存独立恢复目录	部分验证	stage_restore	—	—	第 22～62、112～160 行检查旧目标拒绝、原库不变、新目录及文件权限、个人记录与默认隔离。	停服副本测试，不含真实部署路径或自动切换。
+F24-047	恢复时撤销登录和一次性材料	部分验证	restore_cleanup|python_import	—	recovery-AC.json|recovery-BD.json	restore_cleanup 第 67～86 行核对旧会话、推送、票据、恢复材料和撤销记录。迁移另核对源状态与导入后重新认证。	恢复副本与离线准备分开。原版回退未以旧凭据重新使用作为成功条件。
+F24-048	恢复时隔离未知写入	部分验证	restore_cleanup|python_import	—	recovery-AC.json|recovery-BD.json	恢复用例核对操作保留。另在迁移中保留五条操作，把提交中和待确认两项改为未知，并检查未放行状态。	只覆盖给定输入。离线升级事前拦截在 F24-146 单独判断。
+F24-049	在隔离副本升级结构	部分验证	stage_restore|restore_cleanup	—	—	stage_restore 第 79～109 行检查旧版预演不发布、只升级新目录及原主库字节不变。restore_cleanup 比较直接恢复和升级后的操作。	未对每个历史版本叠加全部异常操作和个人记录。
+F24-051	查询恢复隔离状态	部分验证	stage_restore|restore_reconciliation|python_import	—	—	stage_restore 第 52～62 行对照隔离报告及检查前后目录。restore_reconciliation 第 119～122 行复查解除隔离后的报告。python_import 第 381、520～531 行另验隔离状态、启动拒绝及放行后记录。	仅独立离线目录。运行中状态变化和跨平台文件语义仍未核实。
+F24-052	预览恢复授权差异	部分验证	restore_reconciliation|python_import	—	—	restore_reconciliation 第 97～160 行对比 Python 预览，核对禁用、离职、目标和绑定计数、预览无改动及授权冲突。	未对全部历史授权差异组合遍历。不同类型的同号对象仍需分别复核。
+F24-053	恢复时沿用账号撤销	部分验证	restore_reconciliation|python_import	—	—	第 103～140 行检查停用及离职状态、变更数量和应用后差异归零。python_import 另检查撤权输入。	不能从数据库状态推定每种登录方式都已实际拒绝，仍需逐端登录尝试证据。
+F24-054	恢复时沿用环境撤权	部分验证	restore_reconciliation|python_import	—	—	第 103～140 行构造目标与绑定撤权，复查恢复后授权表及剩余差异。导入用例另核对撤权。	未以真实目标验证自动重连。迁移后首次连接的已知问题另见 INT-016。
+F24-055	事务放行恢复副本	部分验证	restore_race|restore_reconciliation	rust/src/store/reconciliation/apply/tests.rs:138	—	restore_race 第 212～287 行在预览后再改变授权，对照 Rust 25 及从 Python 24 升级的副本，分别检查冲突、并发放行及结果。	限合成停服目录。未实际切换运行目录。
+F24-057	离线轮换 Web 会话密钥	部分验证	web_rotation	—	—	第 124～256 行检查中断回退、旧登录失效、版本从 1 到 2、重复申请不重写、保留邀请及后续 Python 轮换。	只覆盖隔离 Web 会话材料。凭据库轮换按 F24-117～120 核对。
+F24-060	便携版定期查新	部分验证	portable_updates	rust/src/updates/discovery/tests.rs:392|rust/src/updates/discovery/tests.rs:430	—	第 44～114 行核对便携版本的自动和手动检查、关闭、托管接管及重启。方法测试补充禁用和托管模式下不发隐式检查。	真实服务使用离线环境。未经过一整个实际调度周期，也未触发真实安装。
+F24-061	便携版版本发现与退避	部分验证	portable_updates	rust/src/updates/discovery/tests.rs:469|rust/src/updates/discovery/tests.rs:505	—	便携模式自动检查失败时没有报告完成。Rust 方法核对失败保留历史成功时间、推迟下次检查，策略改变后迟到的结果失效。	未在外部发布服务上重现通道切换与返回乱序。
+F24-062	登记托管升级管理员	部分验证	managed_updates	—	—	第 109～129、175～193 行核对登记失败后无策略发布、未委托管理员 403、撤权拒绝及重登记清除旧候选与任务。	合成角色和隔离工作进程。没有核对真实用户单元。
+F24-063	授权特定本地发布者	部分验证	managed_updates	—	—	第 132～158 行核对本地候选在绑定相同时可见，条件变化时隐藏，撤销后不能代用。	未实际将获准和未获准的同版本包交替安装。
+F24-064	匹配发布通道与版本次序	部分验证	—	rust/src/updates/discovery/tests.rs:57|rust/src/updates/discovery/tests.rs:118|rust/src/updates/release/tests.rs:187	native.json	Rust 排序及预览通道方法用固定样例检查版本、候选和标签条件。附加记录含 16 条发布向量。	方法和向量不提供真实发布源的时序与安装结果。
+F24-065	托管检查 Atom 并回退 API	部分验证	—	rust/src/updates/discovery/tests.rs:74|rust/src/updates/discovery/tests.rs:243|rust/src/updates/discovery/tests.rs:291	—	固定响应覆盖 Atom 304 后的稳定版复查、分页缓存、较短列表、无条件 304 与分页上限。	仅合成来源。未在实际外部源上核对冲突标签及分页变更。
+F24-066	托管检查限流与失败退避	部分验证	managed_updates	rust/src/updates/discovery/tests.rs:326|rust/src/updates/discovery/tests.rs:469|rust/src/updates/discovery/tests.rs:530	—	Rust 方法核对限流、失败后的截止时间及调度信息持久化。managed_updates 第 240～261 行重试同号操作，保留失败回执和退避。	每次真实定时唤醒时的外部请求次数未核对。
+F24-067	本地和远端同时发现候选	部分验证	—	rust/src/updates/worker/install/tests.rs:15	—	Rust 选择方法核对版本优先级、同号来源和仅剩本地候选。主线 U0356 核对多源选择。	缺完整服务一端离线、另一端有候选时的告警及用户可见结果。
+F24-068	周期任务与手动检查分离	部分验证	portable_updates|update_jobs	rust/src/updates/discovery/tests.rs:530	—	主线 U0354、0355 分别核对手动检查与显式申请。C 有手动检查回执及独立安装请求入队，方法另测调度保存。	未对同一份实际候选逐步联验检查后不安装、确认后立即安装。
+F24-069	自动安装按最近一次尝试去重	部分验证	managed_updates	rust/src/updates/worker/automatic.rs:104	—	Rust 方法核对同一策略与清单重复登记不变、修订或清单变化重新判断。服务测试核对经撤权的任务失败。	未在真实轮询及最终切换之间施加撤权。
+F24-070	手动安装前重验身份	部分验证	managed_updates	—	—	第 175～181、225～261 行观察撤权和变更修订后的任务拒绝，主线 U0362 另检验较早登录仍有效时的处理。	C 未执行真实安装切换，缺长会话从授权到最后切换的连续结果。
+F24-071	识别中断的升级任务	部分验证	managed_updates|update_jobs	—	—	managed_updates 第 206～223 行核对中断状态、操作号及恢复回执。update_jobs 另查阶段和相同请求的处理。	通过合成任务状态构造中断。没有进行实际换包期间的故障恢复。
+F24-072	有界获取签名发布文件	部分验证	—	rust/src/updates/download/tests.rs:245|rust/src/updates/download/tests.rs:496|rust/src/updates/download/tests.rs:541	—	Rust 方法以合成传输检查中断时同一资源标识、部分数据丢弃和停止重试条件。	未与实际发行渠道互通，未运行完整安装链。
+F24-073	按实际下载量报告进度	部分验证	—	rust/src/updates/download/tests.rs:277|rust/src/updates/worker/install/tests.rs:33	—	下载方法检查三种响应中报告数字与已写入字节相等、递增且终态等于总量。任务方法另检验进度条件。	浏览器使用模拟任务。未通过一次实际下载将字节回执与页面显示逐次对应。
+F24-074	制作受信任的增量发布包	部分验证	—	—	original-package.json|native.json	主线 U0048 使用合成程序检查私有副本。原版归档和 Rust 附加发布链检查分别有记录。	没有生成、独立签发或复核可发布的增量包，旧新提交与最终交付物未作全链验收。
+F24-075	校验发布签名与来源绑定	部分验证	managed_updates	rust/src/updates/release/tests.rs:101|rust/src/updates/download/tests.rs:643	—	Rust 方法核对批准任务、前版文件和版本对应关系。服务端另检查候选与本地发布者绑定。	真实签发流程和跨平台安装未执行。
+F24-076	核对归档及可执行文件绑定	部分验证	—	rust/src/updates/release/tests.rs:101	original-package.json	主线检查前版和替换文件，原版 Linux 归档另有读取器校验。Rust 方法检查批准任务和前版文件之间的约束。	未向 Rust 候选安装入口交付同一归档逐项复验。
+F24-078	提取切换窗口日志摘要	部分验证	—	rust/src/updates/journal/tests.rs:70|rust/src/updates/journal/tests.rs:118|rust/src/updates/journal/tests.rs:178	—	Rust 方法使用合成日志，核对窗口顺序、作用域、冲突游标及读压力等分类计数。主线也有独立诊断用例。	未读取实际系统日志。安装后探针默认跳过，不能用模拟计数确认实际切换。
+F24-080	验证受信本地主线来源	仅参考工程	—	—	—	主线 U0702、0704、0708 对照独立发布者、无远端本地主线来源和显式来源要求。	Rust 的 publish_source 超出 C 短测。未调用实际发布入口。
+F24-081	发布互斥与未完成事务阻断	仅参考工程	—	—	—	主线 U0707 检查锁争用，U0701 检查模拟恢复失败后保留事务。	本批缺 Rust 发布端并发切换及失败后再入的同条件证据。
+F24-082	识别纯文档与运行代码变更	仅参考工程	—	—	—	主线 U0699 对照纯文档、前端和后端变化时的变更判断。	Rust 的 publish_source、publish_build 未列入 C 短测。未实际构建切换或重启。
+F24-083	复用本地依赖并验收精确候选	仅参考工程	—	—	—	主线 U0703 用受控命令检查本地构建、依赖复用和候选返回值。	缺同一 Rust 受测文件从复用依赖一直到最终替换的证据。
+F24-084	只读核对服务在途状态	仅参考工程	—	—	—	主线 U0706、0709 检查在途操作及结构改变时拒绝，并核对服务控制尚未调用。	Rust 的 switch 未列入 C 短测。未核对发布时真实在途操作。
+F24-085	准备回退程序和切换记录	部分验证	—	rust/src/updates/worker/install/publish/window.rs:101	—	主线 U0700、0710 使用新旧程序替身。Rust 方法核对窗口记录上限和起始记录条件。	窗口方法没有建立真实前版程序、提交和回退材料的全套对应。
+F24-086	切换前验证独立备份	部分验证	online_backup	—	—	主线 U0698 模拟备份失败后旧程序仍在。C 的 online_backup 单独核实备份和恢复演练。	备份专项与发布事务不在同一次操作内。缺 Rust 切换前备份失败的拒绝及恢复结论。
+F24-087	原子换包及成功后清理	部分验证	—	rust/src/updates/worker/install/service.rs:248	—	主线 U0351、0710 检验模拟安装和健康检查后的清理。Rust 方法核对替换前后发布程序身份。	未实际换包或运行候选复验后的回退文件清理。
+F24-088	故障回退与需人工恢复分流	部分验证	—	—	original-package.json	主线 U0700、0701、0711 区分旧程序恢复、恢复失败和人工恢复。另有原版隔离包升级回退。	原版升级回退未重现 Rust 受管服务的真实切换故障。
+F24-097	构建后端和 Web 单程序	部分验证	package_info|public_assets	—	matrix.json|original-package.json	四组均有构建和资源摘要。主线独立包核对 351 个公开资源，C 另验导出和双来源包信息。	C 的来源检查经适配才通过。没有四组带历史资源候选的完整程序验收。
+F24-098	静态资源预压缩与体积预算	部分验证	—	rust/src/web/assets.rs:305	quality.json|original-package.json	原版 38 项、新版 46 项预算有记录。原版单独核对公开文件及编码。Rust 方法核对编码选择。	预算与缓存复用分别判断，缺 Rust 缓存变化及损坏后的完整重建对照。
+F24-100	候选第三方组件与许可清单	部分验证	—	—	original-package.json	主线 U0687、0688、0697 涵盖声明校验和保留资源。原版核对 122 项，发现一个依赖未随包提供许可正文，仓库有副本。	仍需复查正文和最终交付。Rust 的 history_binding、history_notices 未列入 C 短测。
+F24-101	组装公开 Linux 归档	部分验证	—	—	original-package.json	主线 Linux x86_64 归档共六项，核对权限、内外摘要、程序、证据与读取器。	仅本地主线原版。Rust 的 linux_candidate 未列入 C 短测，未从公开渠道取包。
+F24-109	多用户慢目标和故障负载验证	部分验证	—	—	load.json	U0036、0853 检查基准与输入。独立页面负载覆盖四个合成目标共 2,000 条目录，另有慢对端启动采样。	页面负载不能代替多用户故障服务压测。缺同批完整服务在固定故障条件下的读写与时长记录。
+F24-110	长稳投递链和基线核验	未测长稳	—	—	—	主线 U0850～U0852 只核对证据处理和报告判定。C 的 234 项排除 soak。	没有持续运行时长、固定负载投递链和候选基线对照。短测及已中止的模拟任务不计入。
+F24-117	开启离线凭据库主密钥轮换	部分验证	vault_rotation|vault_restart	rust/src/store/vault_rotation/tests.rs:277	—	vault_rotation 第 146～158 行检查持锁拒绝、单批完成后版本 2 待处理、剩余两项及迁移时限。第 89～97 行另核对审计。	仅合成凭据库与停服副本，未在真实部署并发运行维护程序。
+F24-118	分批迁移三类 SSH 凭据	部分验证	vault_rotation|vault_restart	rust/src/store/vault_rotation/tests.rs:357|rust/src/store/vault_rotation/tests.rs:383	—	第 43～86、189～200 行核对模拟资料可读和 Python、Rust 互相续批。方法检查批次验证失败回退以及已迁移行的最终核对。	未对全部资料规模和每个中断时点做交叉核对。
+F24-119	到期停止与明确续期	部分验证	vault_rotation	rust/src/store/vault_rotation/tests.rs:531	—	第 157～181 行核对时限字段，构造到期状态，观察停止、续期和中断恢复。方法另查剩余批次。	到期通过合成时间状态触发，未实等整个窗口。
+F24-120	凭据全部持久化后切换主密钥	部分验证	vault_rotation|vault_restart	rust/src/store/vault_rotation/tests.rs:9|rust/src/store/vault_rotation/tests.rs:531	—	vault_rotation 第 172～206 行观察切换中断后待处理版本仍可查、剩余为零、重试不再改写以及后续版本可读。另有重启和恢复用例。	仅指定中断点和模拟材料。未覆盖涉及真实磁盘故障的全部落盘时序。
+F24-121	升级旧库时停用歧义 SSH 批准	部分验证	legacy_auth	rust/src/store/migrations/legacy_auth.rs:62	—	第 77～93 行检查旧版本 3 的歧义批准和关联目标停用，其他绑定保持，对照 Python 及旧库原值。	只覆盖合成冲突和给定版本。新版按所有者区分的索引另见 F24-124。
+F24-122	升级浏览器归属时整体失效旧设备	部分验证	legacy_auth	rust/src/store/migrations/legacy_auth.rs:112	—	第 163～202 行检查旧设备在升级副本中全部撤销、旧登录在源库仍有效、副本失效及归属记录未被改写。	这些条件只针对旧设备数据。跨程序重新登录和目标恢复仍须分开判断。
+F24-123	恢复对账时合并最新授权撤销时间	部分验证	restore_reconciliation	rust/src/store/reconciliation/apply/tests.rs:80	—	第 97～142 行先预览再应用，两条撤销记录最终分别保持较晚的 150.25 和 200.5，差异归零。	仅给定设备记录、两个时间次序和合成离线副本。
+F24-124	按 Web 所有者限定绑定唯一索引	部分验证	legacy_auth	rust/src/store/migrations/legacy_auth.rs:153|rust/src/store/migrations/legacy_auth.rs:178	—	第 124～202 行对照旧全局索引与两项新索引，核对同一所有者冲突、不同所有者以及新登记不额外授予权限。	仅隔离库。没有让真实账号共同接入目标。
+F24-128	个人安装的用户级服务模板	仅参考工程	—	—	original-package.json	主线 U0341 读取用户服务模板，核对固定程序及显式配置，排除解释器启动、转发客户端及原生后台。U0467 另核对 Linux 归档。	Rust 的 linux_candidate 未列入 C 短测。未安装用户单元或实测文件权限继承。
+F24-142	从维护工具和单文件进入离线升级准备	部分验证	prepare_upgrade|upgrade_cli	—	—	prepare_upgrade 第 47～95 行检查准备命令和成功报告。upgrade_cli 第 11～48 行区分用法退出 2、业务退出 1 及失败时标准输出为空。	仅固定环境下的 Rust 单文件和主线 U0508、U0511，未在其他系统重复测试。
+F24-143	限定离线升级来源和新目录	部分验证	prepare_upgrade|upgrade_cli	—	—	prepare_upgrade 第 139～151 行拒绝嵌套、相对目标、缺父目录及悬空链接。upgrade_cli 第 29～48 行另查相对来源和已存在目标。	只验证构造的路径组合，未涵盖所有跨文件系统语义。
+F24-144	持有停服实例锁并排除未放行来源	部分验证	prepare_upgrade	rust/src/store/upgrade/tests.rs:262	—	第 139～174 行检查持锁时准备失败，方法另确认隔离来源拒绝及未创建备份。	缺同一来源解除隔离后重新准备的完整正例。
+F24-145	限定升级准备的数据库版本与完整性	部分验证	prepare_upgrade	rust/src/store/upgrade/tests.rs:262|rust/src/store/upgrade/tests.rs:306|rust/src/store/upgrade/tests.rs:321	—	第 117～174 行遍历 21～24，副本升至 25，原件保持，拒绝 20 和 25。方法另查轮换中、结构不符及数据异常。	限定合成结构及已列异常，未覆盖所有历史扩展和异常数据组合。
+F24-146	离线升级前拦截尚在提交或待确认的操作	部分验证	prepare_upgrade	rust/src/store/upgrade/tests.rs:231|rust/src/store/upgrade/tests.rs:262	—	第 152～174 行分别以提交中和待确认状态阻止准备，无新目录。方法另查主库 WAL 与在途状态。	其他状态需继续核对授权及历史，本条不代表所有操作均能在升级后恢复。
+F24-147	从停服实例生成已验证备份并迁移临时副本	部分验证	prepare_upgrade|python_import	rust/src/store/upgrade/tests.rs:134	—	prepare_upgrade 第 70～136 行按原版本核对备份，新副本为 25 且旧登录失效，源会话仍有效。导入与回退用例另行保留。	准备和导入分开执行。未做真实切换中断。
+F24-148	另行复制个人库和已提交的 WAL 内容	部分验证	prepare_upgrade	rust/src/store/upgrade/tests.rs:175	personal.json	第 94～136 行核对副本清单、权限、复制标志及个人库已提交 WAL 内容。停服导入的个人资料另有独立记录。	个人资料导入与旧库准备使用不同输入。未在全部平台逐项检查权限。
+F24-149	个人库不可信或复制失败时停止升级	部分验证	prepare_upgrade	rust/src/store/upgrade/tests.rs:201|rust/src/store/upgrade/tests.rs:372	—	第 177～207 行对照个人库链接、失败清理和旧备份仍可用，方法核对个人库失败与不完整文件组合。	限指定失败位置和复制条件，未在物理介质上制造故障。
+F24-150	只允许授权零差异的升级副本通过预检	部分验证	prepare_upgrade|upgrade_rehearsal	rust/src/store/upgrade/tests.rs:38|rust/src/store/upgrade/tests.rs:348|rust/src/store/upgrade/tests.rs:372	—	准备命令核对授权差异为零。Rust 方法另验隔离、冲突和非零变更。upgrade_rehearsal 模拟路由时核验报告字段。	模拟路由不能代替实际候选执行，未用每一种差异重放完整服务升级。
+F24-151	发布升级目录后维持隔离至明确放行	部分验证	prepare_upgrade|upgrade_cli|upgrade_rehearsal	—	—	第 70～95 行确认准备后仍被隔离。upgrade_cli 检查已存在目标拒绝，upgrade_rehearsal 的 Python 对照检查显式放行。	三段使用不同输入。未在一个 Rust 候选上连续验证准备、再次拒绝、明确放行与正式启动。
+F24-152	输出可核对的离线升级准备报告	部分验证	prepare_upgrade|upgrade_cli|upgrade_rehearsal	—	—	prepare_upgrade 第 70～98 行按报告找到备份并检查原版本、目标版本、复制标志和隔离。upgrade_cli 另验失败无标准输出。	Rust 路由的合成报告检查与实际准备命令分开，缺正式候选全链核对。
+F24-161	核验带构建标记的前版首页	仅参考工程	—	—	—	主线 U0058 用内存首页校验精确构建标记，逐项检查改动前版字段、附加空格、重复和错版标记。	缺对同一旧首页两次 HTTP 获取的一致性证据。Rust 的 previous_index、previous_service 未列入 C 短测。
