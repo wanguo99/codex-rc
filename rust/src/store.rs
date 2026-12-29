@@ -584,7 +584,7 @@ mod tests {
         let (store, _) = Store::prepare(&cfg, false, true).await?;
         sqlx::raw_sql(
             "INSERT INTO reading VALUES('target','scope','thread',0,7,NULL);
-             DROP TABLE plan_preferences; DROP TABLE thread_terminals; DROP TABLE thread_mute_owners; DROP TABLE session_menus;
+             DROP TABLE plan_preferences; DROP TABLE chat_controls; DROP TABLE thread_terminals; DROP TABLE thread_mute_owners; DROP TABLE session_menus;
              DROP TABLE thread_plans;
              DROP TABLE thread_dismissals;
              DROP TABLE thread_deletions;",
@@ -644,9 +644,11 @@ mod tests {
         upgraded.personal.close().await;
         drop(upgraded);
         let db = pool(&path, false, false).await?;
-        sqlx::raw_sql("DROP TABLE plan_preferences; PRAGMA user_version=6;")
-            .execute(&db)
-            .await?;
+        sqlx::raw_sql(
+            "DROP TABLE plan_preferences; DROP TABLE chat_controls; PRAGMA user_version=6;",
+        )
+        .execute(&db)
+        .await?;
         let prior = fs::read(&path)?;
         verify_personal(&path).await?;
         assert_eq!(fs::read(&path)?, prior);
@@ -656,7 +658,7 @@ mod tests {
             PERSONAL_VERSION
         );
         sqlx::raw_sql(
-            "DROP TABLE plan_preferences; DROP TABLE thread_terminals; PRAGMA user_version=5;",
+            "DROP TABLE plan_preferences; DROP TABLE chat_controls; DROP TABLE thread_terminals; PRAGMA user_version=5;",
         )
         .execute(&db)
         .await?;
@@ -669,7 +671,7 @@ mod tests {
             PERSONAL_VERSION
         );
         sqlx::raw_sql(
-            "DROP TABLE plan_preferences; DROP TABLE thread_terminals; DROP TABLE thread_mute_owners; PRAGMA user_version=4;",
+            "DROP TABLE plan_preferences; DROP TABLE chat_controls; DROP TABLE thread_terminals; DROP TABLE thread_mute_owners; PRAGMA user_version=4;",
         )
         .execute(&db)
         .await?;
@@ -680,7 +682,7 @@ mod tests {
             PERSONAL_VERSION
         );
         sqlx::raw_sql(
-            "DROP TABLE plan_preferences; DROP TABLE thread_terminals; DROP TABLE thread_mute_owners; DROP TABLE session_menus; PRAGMA user_version=3;",
+            "DROP TABLE plan_preferences; DROP TABLE chat_controls; DROP TABLE thread_terminals; DROP TABLE thread_mute_owners; DROP TABLE session_menus; PRAGMA user_version=3;",
         )
         .execute(&db)
         .await?;
@@ -689,7 +691,7 @@ mod tests {
         let mut tx = db.begin().await?;
         assert_eq!(personal_version(&mut tx).await?, PERSONAL_VERSION);
         tx.commit().await?;
-        sqlx::raw_sql("DROP TABLE plan_preferences; DROP TABLE thread_terminals; DROP TABLE thread_mute_owners; DROP TABLE session_menus; DROP TABLE thread_plans; PRAGMA user_version=2;")
+        sqlx::raw_sql("DROP TABLE plan_preferences; DROP TABLE chat_controls; DROP TABLE thread_terminals; DROP TABLE thread_mute_owners; DROP TABLE session_menus; DROP TABLE thread_plans; PRAGMA user_version=2;")
             .execute(&db)
             .await?;
         verify_personal(&path).await?;
@@ -701,7 +703,7 @@ mod tests {
         assert_eq!(personal_version(&mut tx).await?, PERSONAL_VERSION);
         tx.commit().await?;
         sqlx::raw_sql(
-            "DROP TABLE plan_preferences; DROP TABLE thread_terminals; DROP TABLE thread_mute_owners; DROP TABLE session_menus; DROP TABLE thread_plans; DROP TABLE thread_dismissals; PRAGMA user_version=1;",
+            "DROP TABLE plan_preferences; DROP TABLE chat_controls; DROP TABLE thread_terminals; DROP TABLE thread_mute_owners; DROP TABLE session_menus; DROP TABLE thread_plans; DROP TABLE thread_dismissals; PRAGMA user_version=1;",
         )
         .execute(&db)
         .await?;

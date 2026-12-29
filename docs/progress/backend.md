@@ -30,6 +30,13 @@
 
 限制：尚无精确注入第二个 `central_preferences` INSERT 失败并同时核对第一目标回滚、通知计数不增加的 Rust 专项；F21-126 的第二目标原生账号观测竞态及真实浏览器端到端排序 UI 仍待补。该阶段不把这些未执行场景记为通过。
 
+<a id="p5-12"></a>
+## 2026-12-29 · P5-12 P5 总验收与交接
+
+P5 总验收完成。断网容器 Rust 全量 341 项单测通过；P5 参考 Python `tests.test_offline_upgrade`、`tests.test_session_order`、`tests.test_personal_sync` 共 38 项通过；P5 Rust 专项覆盖偏好等待、菜单、排序、通知、清理、终端观察和槽位。全量首轮的 `listener::occupied_address_and_partial_bind_release` 为并行端口占用瞬态失败，隔离重跑全量后 341/341 通过；新增个人库 v8 旧版本升级测试同步覆盖 `chat_controls` 清理。
+
+P5 保留风险：F21-133 第二个持久化 INSERT 失败后的通知计数专项、F21-126 第二目标原生账号观测竞态、Rust 服务驱动真实浏览器菜单/计划浮窗端到端刷新、Windows/Apple Silicon 实机，以及 24 小时基准和 72 小时长稳。未将 Python 参考结果或模拟浏览器结果记作 Rust 实机证据。
+
 <a id="p5-07"></a>
 ## 2026-12-29 · P5-07 设置原子提交与排序复核
 
