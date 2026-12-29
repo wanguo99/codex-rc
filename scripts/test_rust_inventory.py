@@ -48,6 +48,7 @@ class InventoryTests(unittest.TestCase):
         )
         self.assertEqual(changes["pending"], [])
         self.assertTrue(all(queue[k]["evidenceInventory"] == inventory.INITIAL for k in affected))
+        self.assertEqual(queue["F24-103"]["evidenceInventory"], inventory.INITIAL)
         report = inventory.audit_through(queue, "P6", baseline="e31dde22")
         self.assertEqual(report["statuses"], {"已实现": 937, "部分实现": 5})
         self.assertEqual((report["updates"], report["locations"]), (1109, 3093))
@@ -69,7 +70,10 @@ class InventoryTests(unittest.TestCase):
         self.assertEqual(len(expected), self.summary["pendingReview"])
         self.assertEqual([k for k, r in self.queue.items() if r["status"] == inventory.PENDING], expected)
         self.assertEqual(self.summary["remaining"], 5 + len(expected))
-        self.assertEqual(self.queue["F24-103"]["evidenceInventory"], inventory.INITIAL)
+        self.assertEqual(self.queue["F24-102"]["evidenceInventory"], inventory.INITIAL)
+        # Only the Devtool definition changed. Independent test runner work also renewed F24-103.
+        self.assertNotIn("F24-103", self.changes["affected"])
+        self.assertEqual(self.queue["F24-103"]["evidenceInventory"], inventory.MAIN)
 
     def test_refresh_cannot_reuse_the_merge_or_an_initial_implementation(self):
         initial = inventory.implementation_commits(inventory.INITIAL_MERGE, inventory.INITIAL_REVIEW)
