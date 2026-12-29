@@ -34,7 +34,8 @@ class ReviewTarget(MenuTarget):
 
         await super().handle(Wire())
 
-    def verify(self, mode):
+    def verify(self, mode, *, require_current=False):
+        current = mode == "python" or require_current
         assert self.auth and set(self.paths) == {self.expected_path}
         assert not self.responses and not self.unexpected and not self.renamed
         assert all(c == "/usr/bin/id -u" for c in self.commands)
@@ -43,7 +44,7 @@ class ReviewTarget(MenuTarget):
         assert all(q["currentAccountOnly"] and not q["archived"] for q in self.calls("thread/list"))
         assert not {f.get("method") for f in self.frames} - READS - {"thread/name/set", "thread/unsubscribe"}
         assert self.calls("thread/name/set") == (
-            [{"threadId": SAVED, "name": "declined sample"}] if mode == "python" else []
+            [{"threadId": SAVED, "name": "declined sample"}] if current else []
         )
 
 

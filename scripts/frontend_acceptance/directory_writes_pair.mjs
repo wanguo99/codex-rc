@@ -12,10 +12,10 @@ import {
   fixture,
   pair,
 } from './registry_fixture.mjs'
-const rust = mode === 'rust'
 let tree, recent, create
 const permit = (req) => req.method() === 'POST' && [tree, recent, create].includes(req.url())
-async function run(page, writes, activate) {
+async function run(page, writes, activate, requireCurrent = false) {
+  const rust = mode === 'rust' && !requireCurrent
   const targets = page.waitForResponse(api + 'targets')
   await page.goto(origin)
   const { deviceId } = await login(page, 'admin', password, activate)
@@ -117,14 +117,20 @@ async function run(page, writes, activate) {
     await mkdir.waitFor()
     check(
       'W11-093.unavailable',
-      invalid.r.status() === 409 &&
+      (mode === 'rust'
+        ? invalid.r.status() === 422 &&
+          invalid.data.code === 'INVALID_REQUEST' &&
+          invalid.data.detail === '请求参数无效。' &&
+          invalid.r.headers()['x-rc-stub'] !== 'true'
+        : invalid.r.status() === 409) &&
         !invalid.data.phase &&
         !invalid.data.nextAction &&
         verified.ok() &&
         verified.request().postDataJSON().directory === here(parent.data) &&
         !(await name.count()) &&
         count(recent) === 1,
-      'Python 对名称错误未声明可纠正阶段，保守退出编辑并只读核查父目录，没有重放创建',
+      (mode === 'rust' ? 'Rust' : 'Python') +
+        ' 对名称错误未声明可纠正阶段，保守退出编辑并只读核查父目录，没有重放创建',
     )
     parent = { data: await verified.json() }
     await activate(mkdir)
@@ -241,4 +247,5 @@ async function run(page, writes, activate) {
     '手动确认后依次核对设备、待办、既有操作，以选择签名和本代次创建唯一空白会话，原生元数据验证先于 thread/start',
   )
 }
-await pair(() => fixture(narrow, run, permit))
+if (process.argv[1] === import.meta.filename) await pair(() => fixture(narrow, run, permit))
+export { run, permit }

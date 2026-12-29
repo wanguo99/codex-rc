@@ -42,7 +42,7 @@ async function update(ctx, step, count) {
   await stage(step)
   return (await received).json()
 }
-async function run(page, _changes, activate) {
+async function run(page, _changes, activate, requireSerial = false) {
   let live
   page.on('websocket', (ws) =>
     ws.on('framereceived', ({ payload }) => {
@@ -50,7 +50,7 @@ async function run(page, _changes, activate) {
       if (msg.type === 'targets.changed' && msg.schemaVersion === 2) live = msg.targets
     }),
   )
-  const ctx = await open(page, activate)
+  const ctx = await open(page, activate, requireSerial)
   const { input, send, writes, control } = ctx
   assert.equal(control.thread.activeTurnId ?? null, null)
   const path = selected + '/messages'
@@ -79,7 +79,7 @@ async function run(page, _changes, activate) {
   assert.ok(
     !armed &&
       writes.length === 1 &&
-      (python
+      (python || requireSerial
         ? r.status() === 200 && matches(data, prior, 'message', 'rejected')
         : r.status() === 409 &&
           data.phase === 'before_dispatch' &&
@@ -89,7 +89,7 @@ async function run(page, _changes, activate) {
   )
   const rejected = page.locator('.chat .message.user').filter({ hasText: firstText })
   await rejected.getByRole('status', { name: '发送失败' }).waitFor()
-  if (python) await page.getByText('操作未执行。', { exact: true }).waitFor()
+  if (python || requireSerial) await page.getByText('操作未执行。', { exact: true }).waitFor()
   const retired = await update(ctx, 'retire', 0)
   assert.ok(retired.revision > active.revision)
   const retry = button(rejected, '发送失败')
@@ -97,7 +97,7 @@ async function run(page, _changes, activate) {
   const original = await rejected.elementHandle()
   const same = async () =>
     (await rejected.count()) === 1 && (await rejected.evaluate((el, old) => el === old, original))
-  if (python)
+  if (python || requireSerial)
     check(
       'W17-075',
       writes.length === 1 && (await same()) && (await retry.isVisible()),
@@ -189,7 +189,7 @@ async function run(page, _changes, activate) {
     (variant === 'enter' ? '键盘 Enter' : narrow ? '模拟触摸' : '鼠标') +
       '打开后取消一次，再明确确认。重新核对目标、回执、控制，一次新号首发原文，沿用气泡并保留新草稿。未测附件或连续双击',
   )
-  if (python)
+  if (python || requireSerial)
     check(
       'W17-165',
       sent &&
@@ -197,7 +197,9 @@ async function run(page, _changes, activate) {
         writes[0].followCurrent === true &&
         !('followCurrent' in second) &&
         second.expectedTurnId === null,
-      'Python 串行能力有效时重试明确移除 followCurrent，使用确认中的空闲轮次及已核对输入版本。未测能力切换或同文多条',
+      (python ? 'Python' : 'Rust') +
+        ' 串行能力有效时重试明确移除 followCurrent，使用确认中的空闲轮次及已核对输入版本。未测能力切换或同文多条',
     )
 }
-await pair(() => fixture(narrow, run, protect))
+if (process.argv[1] === import.meta.filename) await pair(() => fixture(narrow, run, protect))
+export { run, protect as authorize }

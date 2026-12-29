@@ -25,10 +25,11 @@ class ArchiveTarget(Target):
             return {}
         return await super().rpc(ws, method, params)
 
-    def verify(self, mode):
+    def verify(self, mode, *, require_current=False):
+        current = mode == "python" or require_current
         assert self.auth and set(self.paths) == {self.expected_path}
         assert self.loaded == {ACTIVE}
-        assert self.archived == ({SAVED} if mode == "python" else set())
+        assert self.archived == ({SAVED} if current else set())
         assert self.saved == {ACTIVE, SAVED} - self.archived
         assert len(self.calls("thread/archive")) == len(self.archived)
         assert not any(q["threadId"] == SAVED for q in self.calls("thread/resume"))

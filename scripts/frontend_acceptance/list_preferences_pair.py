@@ -27,13 +27,13 @@ class PreferencesTarget(Target):
             return {"data": []}
         return await super().rpc(ws, method, params)
 
-    def verify(self, mode):
+    def verify(self, mode, *, require_archive=False):
         assert self.auth and set(self.paths) == {self.expected_path}
         assert self.loaded == {ACTIVE} and self.saved == {ACTIVE, SAVED}
         assert all(q["threadId"] == ACTIVE for q in self.calls("thread/resume"))
         assert all(q["currentAccountOnly"] for q in self.calls("thread/list"))
         archived = [q for q in self.calls("thread/list") if q["archived"]]
-        assert bool(archived) == (mode == "python")
+        assert bool(archived) == (mode == "python" or require_archive)
         read_only = {
             "initialize",
             "initialized",

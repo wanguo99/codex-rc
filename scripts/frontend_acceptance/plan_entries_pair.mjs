@@ -15,9 +15,9 @@ import {
 import { readerAccess } from './reader_fixture.mjs'
 import { setTimeout as wait } from 'node:timers/promises'
 const { select, permit } = readerAccess()
-const rust = mode === 'rust'
 const sections = { plan: '工作计划', goal: '任务目标' }
-async function run(page, writes, activate) {
+async function run(page, writes, activate, requireCurrent = false) {
+  const rust = mode === 'rust' && !requireCurrent
   // Exercise fallback copy without involving the system clipboard.
   await page.addInitScript(() => {
     const info = (window.sink = { main: [], fallback: [] })
@@ -215,7 +215,9 @@ async function run(page, writes, activate) {
         data.thread.attached &&
         (rust ? !(await button(view, '创建目标').count()) : data.goal.creationModes === true),
       '仅查询 goal 分区和当前会话，' +
-        (rust ? 'Rust 未返回目标能力，隐藏编辑入口' : 'Python 返回已核实的空目标和可创建能力'),
+        (rust
+          ? 'Rust 未返回目标能力，隐藏编辑入口'
+          : (mode === 'rust' ? 'Rust' : 'Python') + ' 返回已核实的空目标和可创建能力'),
     )
   })
   check(
@@ -286,4 +288,5 @@ async function run(page, writes, activate) {
     '未创建目标、更新设置、执行原生动作或唤醒未加载的历史条目',
   )
 }
-await pair(() => fixture(narrow, run, permit))
+export { run, permit }
+if (process.argv[1] === import.meta.filename) await pair(() => fixture(narrow, run, permit))

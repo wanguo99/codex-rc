@@ -42,7 +42,7 @@ async def serve(app, listener, cert, key):
                     await serving
                     raise RuntimeError("Isolated listener stopped")
                 await asyncio.sleep(0.02)
-        yield
+        yield server
     finally:
         server.should_exit = True
         await asyncio.wait_for(serving, 10)

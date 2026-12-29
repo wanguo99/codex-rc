@@ -39,15 +39,15 @@ class MenuTarget(PreferencesTarget):
             return {"data": [{"turnId": TURN, "item": item}]}
         return await super().rpc(ws, method, params)
 
-    def verify(self, mode):
-        py = mode == "python"
+    def verify(self, mode, *, require_current=False):
+        current = mode == "python" or require_current
         assert self.auth and set(self.paths) == {self.expected_path}
         assert not self.responses and not self.unexpected
         assert all(c == "/usr/bin/id -u" for c in self.commands)
         assert self.loaded == {ACTIVE} and self.saved == (
-            {ACTIVE, SAVED, ARCHIVED} if py else {ACTIVE, SAVED}
+            {ACTIVE, SAVED, ARCHIVED} if current else {ACTIVE, SAVED}
         )
-        assert self.renamed == py
+        assert self.renamed == current
         assert all(q["threadId"] == ACTIVE for q in self.calls("thread/resume"))
         assert all(q["currentAccountOnly"] for q in self.calls("thread/list"))
         assert (
@@ -60,10 +60,10 @@ class MenuTarget(PreferencesTarget):
                 "model/list",
             }
         )
-        assert self.calls("model/list") == ([{"includeHidden": False, "limit": 100}] if py else [])
-        assert self.calls("thread/unarchive") == ([{"threadId": ARCHIVED}] if py else [])
+        assert self.calls("model/list") == ([{"includeHidden": False, "limit": 100}] if current else [])
+        assert self.calls("thread/unarchive") == ([{"threadId": ARCHIVED}] if current else [])
         assert self.calls("thread/name/set") == (
-            [{"threadId": SAVED, "name": "renamed sample"}] if py else []
+            [{"threadId": SAVED, "name": "renamed sample"}] if current else []
         )
 
 

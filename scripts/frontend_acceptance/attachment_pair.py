@@ -60,7 +60,7 @@ class AttachmentTarget(Target):
             }
         return await super().rpc(ws, method, params)
 
-    def verify(self, mode):
+    def verify(self, mode, *, require_upload=False):
         # Handler exceptions may have been converted to service responses.
         # Check everything again here, after the complete browser flow.
         assert self.auth and set(self.paths) == {self.expected_path}
@@ -75,7 +75,7 @@ class AttachmentTarget(Target):
         assert protected.read_bytes() == b"protected" and not protected.is_symlink()
         methods = [x["method"] for x in self.frames if x.get("method", "").startswith("turn/")]
         names = {p.name for p in self.directory.iterdir()} - {"protected.bin", "example"}
-        if mode == "rust":
+        if mode == "rust" and not require_upload:
             assert not methods and not names and not self.staged
             return
         assert names == {*PROJECT, "cancel.bin"}

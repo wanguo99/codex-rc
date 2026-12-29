@@ -13,7 +13,6 @@ import {
   fixture,
   pair,
 } from './registry_fixture.mjs'
-const rust = mode === 'rust'
 let create, device, epoch, path, desiredName, desiredModel
 const permit = (q) => {
   if (q.headers()['x-rc-device'] !== device) return false
@@ -38,7 +37,8 @@ async function until(fn) {
   }
   throw Error('Expected independent request did not arrive')
 }
-async function run(page, _writes, activate) {
+async function run(page, _writes, activate, requireCurrent = false) {
+  const rust = mode === 'rust' && !requireCurrent
   const selections = [],
     requests = [],
     responses = []
@@ -239,7 +239,7 @@ async function run(page, _writes, activate) {
         ? r.status() === 422 && namedData.phase === 'before_dispatch' && namedData.code === 'NOT_IMPLEMENTED'
         : r.ok() && namedData.state === 'confirmed' && namedData.threadId === first.id),
     '明确输入标题后先创建，再按新编号复查设备、待办和操作，独立操作号命名。' +
-      (rust ? 'Rust H104 422，未派发' : 'Python 仅命名一次'),
+      (rust ? 'Rust H104 422，未派发' : (mode === 'rust' ? 'Rust' : 'Python') + ' 仅命名一次'),
   )
   if (rust) {
     await failures.waitFor()
@@ -383,4 +383,5 @@ async function run(page, _writes, activate) {
     '按同一会话的操作目录手动核对原命名编号，确认后解除待核对并展示已保存标题，未重发原请求',
   )
 }
-await pair(() => fixture(narrow, run, permit))
+if (process.argv[1] === import.meta.filename) await pair(() => fixture(narrow, run, permit))
+export { run, permit }

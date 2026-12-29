@@ -217,10 +217,10 @@ async function deliver(ctx, initial, number) {
     )
   }
 }
-async function run(page, _writes, activate) {
+async function run(page, _writes, activate, requireSerial = false) {
   await page.addInitScript(observe)
   const initial = page.waitForResponse(api + 'targets')
-  const ctx = await open(page, activate)
+  const ctx = await open(page, activate, requireSerial)
   const [target] = (await (await initial).json()).items
   await deliver(ctx, target, 1)
   await deliver(ctx, target, 2)
@@ -228,4 +228,5 @@ async function run(page, _writes, activate) {
   assert.equal(ctx.writes.length, 2)
   assert.equal(allowed, undefined)
 }
-await pair(() => fixture(narrow, run, protect))
+if (process.argv[1] === import.meta.filename) await pair(() => fixture(narrow, run, protect))
+export { run, protect as authorize }

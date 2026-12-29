@@ -38,7 +38,7 @@ function permit(request) {
   )
 }
 
-async function run(page, writes, activate) {
+async function run(page, writes, activate, requireArchive = false) {
   const row = (name) =>
     page.locator('.thread-entry').filter({ has: page.getByText('alpha ' + name, { exact: true }) })
   const saved = row('history'),
@@ -492,7 +492,7 @@ async function run(page, writes, activate) {
       writes.length === prior,
     '切换归档后按原目标重读 H045 目标及 H070 待办，H080 携带归档标志，跳过普通活跃页，标题切换且不再提供普通扫描',
   )
-  if (rust) {
+  if (rust && !requireArchive) {
     await page.locator('.thread-list').getByText('alpha · 会话暂不可用', { exact: true }).waitFor()
     check(
       'W09-013.blocked',
@@ -544,6 +544,17 @@ async function run(page, writes, activate) {
           ['W09-176', 'W09-181', 'Space'],
         ],
   )
+  if (requireArchive && rust) {
+    if (!(await menu.count())) await activate(more)
+    check(
+      'FE11.archives.pins.blocked',
+      same(await read(appearance), config) &&
+        !(await action('常用操作').locator('[data-action="pin"],[data-action="mute"]').count()) &&
+        (await button(action('全部操作'), '置顶会话').isEnabled()),
+      '归档置顶和取消置顶回读成功。H016 拒绝设置后，常用区仍未增加置顶和勿扰入口',
+    )
+    return
+  }
   await series(
     archived,
     archiveId,
@@ -557,4 +568,5 @@ async function run(page, writes, activate) {
         ],
   )
 }
-await pair(() => fixture(narrow, run, permit))
+export { run, permit }
+if (process.argv[1] === import.meta.filename) await pair(() => fixture(narrow, run, permit))

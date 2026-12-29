@@ -21,7 +21,7 @@ const named = ['before', 'after', 'lost'].includes(scenario)
 const other = '00000000-0000-4000-8000-000000000012'
 const visibleText = 'Synthetic echo anchor.'
 const allow = (req) => req.method() === 'PATCH' && permit(req)
-async function run(page, _changes, activate) {
+async function run(page, _changes, activate, requireSerial = false) {
   const frames = []
   page.on('websocket', (ws) => {
     let subscription
@@ -36,7 +36,7 @@ async function run(page, _changes, activate) {
     })
   })
   const initial = page.waitForResponse((r) => r.ok() && r.url().endsWith('/transcript?archived=false'))
-  const ctx = await open(page, activate)
+  const ctx = await open(page, activate, requireSerial)
   const { writes, input, control, send, session } = ctx
   const transcript = await initial
   const history = await transcript.json()
@@ -225,4 +225,5 @@ async function run(page, _changes, activate) {
     receipt.resolve()
   }
 }
-await pair(() => fixture(narrow, run, allow))
+if (process.argv[1] === import.meta.filename) await pair(() => fixture(narrow, run, allow))
+export { run, allow as authorize }

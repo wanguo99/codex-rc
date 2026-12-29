@@ -89,9 +89,10 @@ class FollowupTarget(Target):
             return {"data": []}
         return await super().rpc(ws, method, params)
 
-    def verify(self, mode):
+    def verify(self, mode, *, require_current=False):
+        current = mode == "python" or require_current
         assert self.auth and set(self.paths) == {self.expected_path}
-        assert len(set(self.created)) == len(self.created) == (4 if mode == "python" else 1)
+        assert len(set(self.created)) == len(self.created) == (4 if current else 1)
         assert self.loaded == {ACTIVE, *self.created} and self.saved == {ACTIVE, SAVED, *self.created}
         assert all(q["threadId"] in self.loaded for q in self.calls("thread/resume"))
         assert all(q["currentAccountOnly"] and not q["archived"] for q in self.calls("thread/list"))
@@ -115,7 +116,7 @@ class FollowupTarget(Target):
             "thread/name/set",
             "thread/settings/update",
         }
-        if mode == "python":
+        if current:
             first, second, third, last = self.created
             assert self.calls("thread/name/set") == [
                 {"threadId": first, "name": "Accepted title"},

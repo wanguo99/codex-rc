@@ -203,7 +203,8 @@ async function useQueue(a, b) {
     '仍受审批阻塞时只提交本题 dismiss=true 与关闭版本，双端保留审批，未夹带草稿或重新排队',
   )
 }
-async function verify(a, b) {
+async function verify(a, b, requireCurrent = false) {
+  const legacyRust = mode === 'rust' && !requireCurrent
   check(
     'FE7-queue-devices',
     a.device &&
@@ -217,7 +218,7 @@ async function verify(a, b) {
   )
   await Promise.all([open(a), open(b)])
   await stage('topics')
-  if (mode === 'rust') {
+  if (legacyRust) {
     await Promise.all([blocked(a), blocked(b)])
     await stage('queued')
     check(
@@ -231,8 +232,10 @@ async function verify(a, b) {
   await stage('final')
   check(
     'FE7-queue-final',
-    clean(a, b, mode === 'python' ? 1 : 0),
+    clean(a, b, !legacyRust ? 1 : 0),
     '主动取消排队且原问题不再可提交后才撤下阻塞，未向原生会话提交任何响应',
   )
 }
-await pair(() => client(false, (a) => client(narrow, (b) => verify(a, b))))
+export { verify }
+if (process.argv[1] === import.meta.filename)
+  await pair(() => client(false, (a) => client(narrow, (b) => verify(a, b))))

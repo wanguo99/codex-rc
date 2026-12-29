@@ -742,10 +742,10 @@ async function revisePython(a, b, last, [left, right]) {
   check('W18-409', await restore('Space'), '再次清空后空格找回原文，未沿用旧确认或提交')
 }
 
-async function maskedQuestion(a, b) {
+async function maskedQuestion(a, b, legacy) {
   await stage('masked')
   const requests = await current(a, b, (r) => r.method === 'item/tool/requestUserInput')
-  if (mode === 'rust') {
+  if (legacy) {
     const blocked = await Promise.all(
       [a, b].map(async (peer, i) => {
         const data = requests[i]
@@ -783,9 +783,9 @@ async function maskedQuestion(a, b) {
   await Promise.all([a, b].map((peer) => completeIndex(peer, (index) => index.items.length === 0)))
 }
 
-async function revision(a, b) {
+async function revision(a, b, legacy) {
   const { last, original } = await prepareRevision(a, b)
-  if (mode === 'rust') await unchangedRust(a, b, original)
+  if (legacy) await unchangedRust(a, b, original)
   else await revisePython(a, b, last, original)
   await stage('cancel')
   await cleared(a, b)
@@ -802,7 +802,8 @@ async function revision(a, b) {
   )
 }
 
-async function verify(a, b) {
+async function verify(a, b, requireCurrent = false) {
+  const legacy = mode === 'rust' && !requireCurrent
   check(
     'FE7-forms-devices',
     a.device &&
@@ -832,7 +833,9 @@ async function verify(a, b) {
     await edit(a, b, 'space', 'Space', 8),
     '空格提交全部答案，原请求仅收到一次改选后的 Second 和保留空格的末题原文',
   )
-  await maskedQuestion(a, b)
-  await revision(a, b)
+  await maskedQuestion(a, b, legacy)
+  await revision(a, b, legacy)
 }
-await pair(() => client(false, (a) => client(narrow, (b) => verify(a, b))))
+if (process.argv[1] === import.meta.filename)
+  await pair(() => client(false, (a) => client(narrow, (b) => verify(a, b))))
+export { verify }

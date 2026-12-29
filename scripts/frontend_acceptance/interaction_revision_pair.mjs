@@ -14,7 +14,6 @@ import {
   until,
   stage,
 } from './interaction_pair.mjs'
-const python = mode === 'python'
 const note = 'Add a note?'
 const cardFor = (p, title) => p.dock.locator('.request-card').filter({ hasText: title })
 const preview = (p, title) => p.page.locator('.interaction-stack-preview').filter({ hasText: title })
@@ -184,7 +183,8 @@ async function preflight(a, b) {
     await b.page.unroute(url, pause)
   }
 }
-async function verify(a, b) {
+async function verify(a, b, requireCurrent = false) {
+  const revisedQuestions = mode === 'python' || requireCurrent
   const peers = [a, b]
   assert.ok(
     a.device &&
@@ -238,11 +238,11 @@ async function verify(a, b) {
   )
   // Only require an identical event revision in the Rust observation. The Python control
   // projection may also advance when the ordered text delta arrives.
-  const before = python ? [] : await Promise.all(peers.map((p, i) => scope(p, first[i].key)))
+  const before = revisedQuestions ? [] : await Promise.all(peers.map((p, i) => scope(p, first[i].key)))
   await stage('changed')
   await barrier(peers, 'identical changed')
-  const observed = await Promise.all(peers.map((p) => read(p, python ? 'Updated?' : 'Original?')))
-  if (python) {
+  const observed = await Promise.all(peers.map((p) => read(p, revisedQuestions ? 'Updated?' : 'Original?')))
+  if (revisedQuestions) {
     assert.ok(peersAgree(...observed))
     check(
       'W18-734',
@@ -298,4 +298,6 @@ async function verify(a, b) {
   await preflight(a, b)
   await stage('final')
 }
-await pair(() => client(false, (a) => client(narrow, (b) => verify(a, b))))
+export { verify }
+if (process.argv[1] === import.meta.filename)
+  await pair(() => client(false, (a) => client(narrow, (b) => verify(a, b))))

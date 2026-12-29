@@ -43,7 +43,8 @@ class RoundTarget(ArchiveTarget):
             return {"data": [{"turnId": TURN, "item": item}]}
         return await super().rpc(ws, method, params)
 
-    def verify(self, mode):
+    def verify(self, mode, *, require_current=False):
+        current = mode == "python" or require_current
         assert self.auth and set(self.paths) == {self.expected_path}
         assert not self.responses and not self.unexpected
         assert all(c == "/usr/bin/id -u" for c in self.commands)
@@ -61,9 +62,9 @@ class RoundTarget(ArchiveTarget):
         )
         for action in ("archive", "unarchive"):
             rows = self.calls("thread/" + action)
-            assert len(rows) == (2 if mode == "python" else 0)
-            assert {q["threadId"] for q in rows} == (COLD if mode == "python" else set())
-        assert self.version == (2 if mode == "python" else 0)
+            assert len(rows) == (2 if current else 0)
+            assert {q["threadId"] for q in rows} == (COLD if current else set())
+        assert self.version == (2 if current else 0)
 
 
 if __name__ == "__main__":

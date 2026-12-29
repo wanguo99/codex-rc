@@ -59,13 +59,13 @@ class ChildTarget(PlanTarget):
                 return {"data": [{"turnId": turn, "item": item} for item in [answer, user]]}
         return await super().rpc(ws, method, params)
 
-    def verify(self, mode):
+    def verify(self, mode, *, require_current=False):
         self.verify_reads()
         assert self.loaded == {ACTIVE}
         listings = [p for p in self.calls("thread/list") if "ancestorThreadId" in p]
         turns = [p for p in self.calls("thread/turns/list") if p.get("threadId") == CHILD]
         items = [p for p in self.calls("thread/items/list") if p.get("threadId") == CHILD]
-        if mode == "rust":
+        if mode == "rust" and not require_current:
             assert not listings and not turns and not items
             return
         assert not self.visible and self.generation == 1

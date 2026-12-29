@@ -19,13 +19,13 @@ class EntryTarget(Target):
             return {"data": []}
         return await super().rpc(ws, method, params)
 
-    def verify(self, mode):
+    def verify(self, mode, *, require_current=False):
         assert self.auth and set(self.paths) == {self.expected_path}
         assert self.loaded == {ACTIVE} and self.saved == {ACTIVE, SAVED}
         assert all(q["threadId"] == ACTIVE for q in self.calls("thread/resume"))
         assert all(q["currentAccountOnly"] and not q["archived"] for q in self.calls("thread/list"))
         goals = self.calls("thread/goal/get")
-        assert bool(goals) == (mode == "python")
+        assert bool(goals) == (mode == "python" or require_current)
         assert all(q["threadId"] == ACTIVE for q in goals)
         assert not self.responses and not self.unexpected
         assert not {f.get("method") for f in self.frames} - {

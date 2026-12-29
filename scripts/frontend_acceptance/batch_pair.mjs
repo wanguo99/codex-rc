@@ -12,7 +12,8 @@ import {
   check,
 } from './registry_fixture.mjs'
 
-async function run(page, writes, activate) {
+async function run(page, writes, activate, requireCurrent = false) {
+  const rust = mode === 'rust' && !requireCurrent
   const saved = page
     .locator('.thread-entry')
     .filter({ has: page.getByText('alpha history', { exact: true }) })
@@ -59,7 +60,7 @@ async function run(page, writes, activate) {
         writes.length === 1,
       '仅按当前目标、代次、原会话号和归档状态发起一次只读占用核验',
     )
-    if (mode === 'rust') {
+    if (rust) {
       await dialog.getByRole('alert').filter({ hasText: '检查失败，请核对连接和服务版本后复查。' }).waitFor()
       check(
         'W10-107.' + (i ? 'recheck' : 'first'),
@@ -127,7 +128,7 @@ async function run(page, writes, activate) {
   )
   const panel = page.getByRole('region', { name: '批量操作结果' })
   const status = panel.getByRole('status')
-  if (mode === 'rust') {
+  if (rust) {
     await status.filter({ hasText: /已拒绝 1/ }).waitFor()
     check(
       'W10-150.blocked',
@@ -157,9 +158,7 @@ async function run(page, writes, activate) {
     writes.length === 2 &&
       (await panel.innerText()).includes(request.batchId) &&
       (await status.innerText()).replace(/\s+/g, ' ') ===
-        (mode === 'rust'
-          ? '已确认 0 · 已拒绝 1 · 已跳过 0 · 待核对 0'
-          : '已确认 1 · 已拒绝 0 · 已跳过 0 · 待核对 0'),
+        (rust ? '已确认 0 · 已拒绝 1 · 已跳过 0 · 待核对 0' : '已确认 1 · 已拒绝 0 · 已跳过 0 · 待核对 0'),
     '汇总显示批次号及确认、拒绝、跳过和待核对数量，不重复写入',
   )
 }
@@ -167,4 +166,5 @@ const permit = (req) =>
   req.method() === 'POST' &&
   /\/api\/v2\/targets\/[^/]+\/batch$/.test(req.url()) &&
   req.postDataJSON().action === 'archive'
-await pair(() => fixture(narrow, run, permit))
+if (process.argv[1] === import.meta.filename) await pair(() => fixture(narrow, run, permit))
+export { run, permit }

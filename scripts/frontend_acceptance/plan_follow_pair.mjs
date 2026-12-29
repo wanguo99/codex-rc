@@ -1,5 +1,5 @@
 import { api, narrow, button, check, pair, fixture } from './registry_fixture.mjs'
-import { reader, signal, rust, exact, selectActive } from './plan_fixture.mjs'
+import { reader, signal, rust as rustService, exact, selectActive } from './plan_fixture.mjs'
 import { setTimeout as wait } from 'node:timers/promises'
 const text = 'paired ordinary note',
   turn = 'synthetic-peer-turn'
@@ -22,14 +22,15 @@ function permit(q) {
     typed !== text ||
     !inputVersion ||
     expectedTurnId !== turn ||
-    followCurrent !== (rust ? undefined : true) ||
+    followCurrent !== expected.followCurrent ||
     Object.keys(extra).length
   )
     return false
   expected = undefined
   return true
 }
-async function run(page, writes, activate) {
+async function run(page, writes, activate, requireCurrent = false) {
+  const rust = rustService && !requireCurrent
   const { plan, header, path, raw, base, epoch, target, deviceId, requests, control, read, transcript } =
     await selectActive(page, activate)
   const draft = page.getByLabel('会话消息输入', { exact: true }),
@@ -62,7 +63,7 @@ async function run(page, writes, activate) {
   })
   const ack = page.waitForResponse(messages, { timeout: 22000 })
   ack.catch(() => undefined)
-  if (!rust) expected = { messages, epoch }
+  if (!rust) expected = { messages, epoch, followCurrent: true }
   await activate(send)
   const data = await Promise.race([seen.promise, wait(7000, null, { ref: false })])
   const fresh = data.thread
@@ -133,4 +134,5 @@ async function run(page, writes, activate) {
     )
   else check('FE8.follow.desktop', success, '桌面查看工作计划期间仍可明确发消息并收到回显，计划未关闭')
 }
-await pair(() => fixture(narrow, run, permit))
+export { run, permit }
+if (process.argv[1] === import.meta.filename) await pair(() => fixture(narrow, run, permit))

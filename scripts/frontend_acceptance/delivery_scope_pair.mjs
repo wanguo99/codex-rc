@@ -353,12 +353,12 @@ async function denial(page, activate, a) {
     '受控 H108 403 后同目标同代次重新选择，原始回显移除，同操作号仍待核对。未测试永久删除或队列',
   )
 }
-async function run(page, writes, activate) {
+async function run(page, writes, activate, requireSerial = false) {
   const versions = await init(page, activate)
   const [a, b] = peers
-  await send(page, activate, a)
+  await send(page, activate, a, requireSerial)
   await back(page, activate)
-  await send(page, activate, b)
+  await send(page, activate, b, requireSerial)
   if (variant === 'epoch') await rotate(page, activate, a, versions)
   else if (variant === 'permission') await mask(page, activate, a, b, versions)
   else if (variant === 'session') await denial(page, activate, a)
@@ -384,7 +384,8 @@ async function run(page, writes, activate) {
     0,
   )
 }
-await pair(() => fixture(narrow, run, permit))
+if (process.argv[1] === import.meta.filename) await pair(() => fixture(narrow, run, permit))
+export { run, permit as authorize }
 
 // Mobile selection can still be finishing an automatic control check.
 // Activate the barrier only from the explicit verification click.

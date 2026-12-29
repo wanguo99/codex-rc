@@ -14,6 +14,7 @@ PROGRESS = (
 
 
 class WaitTarget(ModeTarget):
+    progress = PROGRESS
     sequence = ("plan", "default")
 
     def __init__(self, home):
@@ -37,7 +38,7 @@ class WaitTarget(ModeTarget):
             if (
                 self.mode != "default"
                 or self.running
-                or params["input"] != [{"type": "text", "text": PROGRESS}]
+                or params["input"] != [{"type": "text", "text": self.progress}]
             ):
                 return {}
             self.sequence = ("plan", "default", "first", "second")
@@ -74,7 +75,7 @@ class WaitTarget(ModeTarget):
             assert q == {
                 "threadId": ACTIVE,
                 "clientUserMessageId": key,
-                "input": [{"type": "text", "text": PROGRESS}],
+                "input": [{"type": "text", "text": self.progress}],
             }
 
 

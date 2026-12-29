@@ -39,12 +39,12 @@ class InspectionTarget(PreferencesTarget):
                 return {"data": [self.meta(key) for key in SIDE] if sides else []}
         return await super().rpc(ws, method, params)
 
-    def verify(self, mode):
-        super().verify(mode)
+    def verify(self, mode, *, require_current=False):
+        super().verify(mode, require_archive=require_current)
         assert not self.unexpected and all(c == "/usr/bin/id -u" for c in self.commands)
         for key in ("attachedToThreadId", "ancestorThreadId"):
             calls = [p for p in self.calls("thread/list") if key in p]
-            if mode == "rust":
+            if mode == "rust" and not require_current:
                 assert not calls
             else:
                 for ident in (SAVED, ARCHIVED, *SIDE):

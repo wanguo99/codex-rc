@@ -7,12 +7,13 @@ from task_fixture_pair import READS
 
 
 class LostTarget(RoundTarget):
-    def verify(self, mode):
+    def verify(self, mode, *, require_current=False):
+        current = mode == "python" or require_current
         assert self.auth and set(self.paths) == {self.expected_path}
         assert not self.responses and not self.unexpected
         assert all(c == "/usr/bin/id -u" for c in self.commands)
         assert self.loaded == {ACTIVE} and self.saved == {ACTIVE, *COLD} - self.archived
-        assert self.archived == (COLD if mode == "python" else set())
+        assert self.archived == (COLD if current else set())
         assert all(q["threadId"] == ACTIVE for q in self.calls("thread/resume"))
         assert all(q["currentAccountOnly"] for q in self.calls("thread/list"))
         assert not {f.get("method") for f in self.frames} - READS - {"thread/archive", "thread/unsubscribe"}

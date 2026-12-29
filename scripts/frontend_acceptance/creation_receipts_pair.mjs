@@ -20,7 +20,8 @@ const permit = (q) => {
   return b.connectionEpoch === epoch && !!b.operationId && b.cwd === '/workspace' && !b.directoryToken
 }
 const query = (r) => new URL(r.url()).searchParams
-async function run(page, writes, activate) {
+async function run(page, writes, activate, requireCurrent = false) {
+  const rust = mode === 'rust' && !requireCurrent
   const selections = []
   page.on('websocket', (socket) =>
     socket.on('framesent', ({ payload }) => {
@@ -86,7 +87,6 @@ async function run(page, writes, activate) {
   const warning = dialog.getByRole('alert')
   await warning.waitFor()
   const rejected = denied.request().postDataJSON().operationId
-  const rust = mode === 'rust'
   check(
     'W10-029',
     (await prior(before, denied.request())) &&
@@ -122,7 +122,9 @@ async function run(page, writes, activate) {
           ) && (await item.count()) === 1) &&
       sent().length === 1,
     '从错误后的设备入口独立查询操作记录，不限定会话。' +
-      (rust ? 'Rust 派发前即拒绝，记录为空' : 'Python 只列出同一原始编号的已拒绝操作'),
+      (rust
+        ? 'Rust 派发前即拒绝，记录为空'
+        : (mode === 'rust' ? 'Rust' : 'Python') + ' 只列出同一原始编号的已拒绝操作'),
   )
   await activate(button(records, '关闭操作记录'))
   await activate(open)
@@ -130,7 +132,7 @@ async function run(page, writes, activate) {
   await activate(dialog.getByRole('radio', { name: /workspace/ }))
   await activate(control('选择此目录'))
   await name.fill('Do not replay')
-  if (mode !== 'rust') await dialog.getByLabel('初始模型', { exact: true }).selectOption('planning-sample')
+  if (!rust) await dialog.getByLabel('初始模型', { exact: true }).selectOption('planning-sample')
   const start = requests.length
   let receipt, post
   await page.route(
@@ -238,4 +240,5 @@ async function run(page, writes, activate) {
     '延后确认保持原会话，未补发此前输入的名称、设置或创建',
   )
 }
-await pair(() => fixture(narrow, run, permit))
+if (process.argv[1] === import.meta.filename) await pair(() => fixture(narrow, run, permit))
+export { run, permit }

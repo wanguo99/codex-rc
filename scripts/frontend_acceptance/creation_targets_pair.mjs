@@ -17,9 +17,9 @@ import {
 import { readerAccess } from './reader_fixture.mjs'
 import { sessionFilter } from '../../frontend/tests/session-filter.mjs'
 const { select, permit } = readerAccess()
-const rust = mode === 'rust'
 const query = (r) => new URL(r.url()).searchParams
-async function run(page, writes, activate) {
+async function run(page, writes, activate, requireCurrent = false) {
+  const rust = mode === 'rust' && !requireCurrent
   const targets = page.waitForResponse(api + 'targets')
   await page.goto(origin)
   const { deviceId } = await login(page, 'admin', password, activate)
@@ -154,7 +154,9 @@ async function run(page, writes, activate) {
     'W10-013',
     switched && (await title.inputValue()) === 'Kept across changes' && !!alphaEpoch,
     '改选 alpha 后显示目标名称，保留输入标题，读取新目标当前代次模型。' +
-      (rust ? 'Rust 只返回占位，显示沿用设备默认提示' : 'Python 列出新设备模型'),
+      (rust
+        ? 'Rust 只返回占位，显示沿用设备默认提示'
+        : (mode === 'rust' ? 'Rust' : 'Python') + ' 列出新设备模型'),
   )
   check(
     'W11-019',
@@ -209,7 +211,9 @@ async function run(page, writes, activate) {
       (await submit.isDisabled()) &&
       (await title.inputValue()) === 'Kept across changes',
     '已选目录和模型状态随切换清空，迟到的 beta 模型回包不回填。' +
-      (rust ? 'Rust 未提供模型选择，校验默认提示' : 'Python 原模型与推理值均清空'),
+      (rust
+        ? 'Rust 未提供模型选择，校验默认提示'
+        : (mode === 'rust' ? 'Rust' : 'Python') + ' 原模型与推理值均清空'),
   )
   await setModel('alpha')
   const chosenAlpha = await folders(alpha, alphaEpoch)
@@ -256,7 +260,10 @@ async function run(page, writes, activate) {
       (await submit.isDisabled()) &&
       writes.every((url) => !url.endsWith('/threads')),
     '连接重建后保留标题，原路径失效，只读新代次模型，未提交创建。' +
-      (rust ? 'Rust 仍返回不可用占位' : 'Python 选项更新且未继承模型和推理'),
+      (rust
+        ? 'Rust 仍返回不可用占位'
+        : (mode === 'rust' ? 'Rust' : 'Python') + ' 选项更新且未继承模型和推理'),
   )
 }
-await pair(() => fixture(narrow, run, permit))
+if (process.argv[1] === import.meta.filename) await pair(() => fixture(narrow, run, permit))
+export { run, permit }

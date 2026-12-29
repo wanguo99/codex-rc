@@ -1,8 +1,9 @@
 import { touchDrag } from '../../frontend/tests/workspace/touch.mjs'
 import { narrow, button, check, pair, fixture } from './registry_fixture.mjs'
-import { reader, signal, rust, exact, selectActive } from './plan_fixture.mjs'
+import { reader, signal, rust as rustService, exact, selectActive } from './plan_fixture.mjs'
 import { setTimeout as wait } from 'node:timers/promises'
-async function run(page, writes, activate) {
+async function run(page, writes, activate, requireCurrent = false) {
+  const rust = rustService && !requireCurrent
   const { plan, goal, header, h088, read, path, requests } = await selectActive(page, activate)
   const drag = narrow ? await touchDrag(page) : undefined
   const all = () => requests.filter((q) => q.url().startsWith(h088)).length
@@ -191,4 +192,5 @@ async function run(page, writes, activate) {
     '当前会话变为历史后，关闭分区，不再读取目标或自动恢复',
   )
 }
-await pair(() => fixture(narrow, run, reader.permit))
+export { run }
+if (process.argv[1] === import.meta.filename) await pair(() => fixture(narrow, run, reader.permit))

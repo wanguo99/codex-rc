@@ -24,7 +24,10 @@ const tone = async (peer, value) => {
       : (await badge.isVisible()) && (await badge.innerText()) === (value === 'danger' ? '高风险' : '权限'))
   )
 }
-async function display(a, b, id, verify) {
+function display(a, b, id, verify) {
+  return displayContext(false, a, b, id, verify)
+}
+async function displayContext(legacy, a, b, id, verify) {
   await stage(id)
   const requests = await Promise.all(
     [a, b].map(async (peer) => {
@@ -35,7 +38,7 @@ async function display(a, b, id, verify) {
       return one(view.pending)
     }),
   )
-  if (mode === 'python' && ['unknown', 'file-missing', 'oversize'].includes(id)) {
+  if (!legacy && ['unknown', 'file-missing', 'oversize'].includes(id)) {
     const [left, right] = requests
     assert.ok(
       left.key &&
@@ -230,7 +233,7 @@ async function command(a, b, r) {
     '聊天输入获焦时收起浮窗且不夺回焦点',
   )
 }
-async function kinds(a, b) {
+async function kinds(a, b, legacy) {
   await display(a, b, 'writeStdin', async (r) => {
     check(
       'W18-042',
@@ -357,7 +360,7 @@ async function kinds(a, b) {
     )
   })
   await display(a, b, 'mcp', async (r) => {
-    if (mode === 'rust') {
+    if (legacy) {
       check(
         'FE7-context-RUST-BLOCKED-mcp',
         r.contextIncomplete && !r.options.length && !(await button(b.dock, '同意本次').count()),
@@ -506,7 +509,7 @@ async function risk(a, b) {
   )
 }
 const valid = (r) => /^[0-9a-f]{64}$/.test(r.contextVersion)
-async function incomplete(a, b) {
+async function incomplete(a, b, legacy) {
   await display(a, b, 'only-cancel', async (r) =>
     check(
       'W18-281',
@@ -562,9 +565,9 @@ async function incomplete(a, b) {
       '缺少命令但已签发有效版本，紧凑与详情只允许原生否定决定，未触发答复',
     )
   })
-  await display(a, b, 'unknown', async (r) => {
+  await displayContext(legacy, a, b, 'unknown', async (r) => {
     const { limited, disabled } = await review(r)
-    if (mode === 'rust') {
+    if (legacy) {
       check(
         'FE7-RUST-BLOCKED-unknown',
         limited && disabled && valid(r) && r.contextIssue === 'missing' && clean(a, b),
@@ -588,10 +591,10 @@ async function incomplete(a, b) {
       )
     }
   })
-  await display(a, b, 'file-missing', async (r) => {
+  await displayContext(legacy, a, b, 'file-missing', async (r) => {
     const { limited, disabled } = await review(r)
     assert.ok(r.contextIssue === 'missing' && !r.fileChanges && !r.diff)
-    if (mode === 'rust')
+    if (legacy)
       check(
         'FE7-RUST-BLOCKED-version-853',
         r.contextIssue === 'missing' && valid(r) && clean(a, b),
@@ -604,7 +607,7 @@ async function incomplete(a, b) {
       '缺少原始文件差异，紧凑与详情均禁用否定动作，两个设备未发出答复',
     )
   })
-  await display(a, b, 'oversize', async (r) => {
+  await displayContext(legacy, a, b, 'oversize', async (r) => {
     const { limited, disabled } = await review(r)
     check(
       'W18-024',
@@ -617,7 +620,7 @@ async function incomplete(a, b) {
           .isVisible()),
       '超限审批未直接展示完整长文，提示原终端核对，没有肯定选项',
     )
-    if (mode === 'rust')
+    if (legacy)
       check(
         'FE7-RUST-BLOCKED-version-854',
         r.contextIssue === 'oversize' && valid(r) && clean(a, b),
@@ -632,7 +635,8 @@ async function incomplete(a, b) {
   })
 }
 
-async function verify(a, b) {
+async function verify(a, b, requireCurrent = false) {
+  const legacy = mode === 'rust' && !requireCurrent
   check(
     'FE7-context-devices',
     a.device &&
@@ -649,10 +653,10 @@ async function verify(a, b) {
   await stage('ready')
   await cleared(a, b)
   await display(a, b, 'command', (r) => command(a, b, r))
-  await kinds(a, b)
+  await kinds(a, b, legacy)
   await display(a, b, 'large', (r) => large(a, b, r))
   await risk(a, b)
-  await incomplete(a, b)
+  await incomplete(a, b, legacy)
   await stage('final')
   check(
     'FE7-context-final',
@@ -660,4 +664,6 @@ async function verify(a, b) {
     '所有场景均由隔离目标显式撤下，两个设备无答复请求',
   )
 }
-await pair(() => client(false, (a) => client(narrow, (b) => verify(a, b))))
+if (process.argv[1] === import.meta.filename)
+  await pair(() => client(false, (a) => client(narrow, (b) => verify(a, b))))
+export { verify }

@@ -94,9 +94,55 @@ class Probe:
         return flags + (("--narrow",) if self.narrow else ())
 
 
-def probes(group):
+# Separate full runs keep the original 234/228-case comparison reproducible.
+SUPPLEMENT = {
+    "delivery": (
+        "shortcuts-enter",
+        "shortcuts-control",
+        "shortcuts-meta",
+        "shortcuts-alt",
+        "echo-before",
+        "echo-after",
+        "echo-lost",
+        "echo-text",
+        "echo-many",
+        "echo-other",
+        "echo-unknown",
+        "retry-pointer",
+        "retry-enter",
+        "retry-replaced",
+        "retry-updated",
+        "scope-revision",
+        "scope-binding",
+        "scope-permission",
+        "scope-session",
+        "scope-epoch",
+    ),
+    "panels": ("context", "forms"),
+    "uploads": ("",),
+    "catalog": ("batch", "round", "recovery", "manage", "review", "search", "inspection"),
+    "pending": ("expand", "stack", "revision", "queue", "dismissal", "coalesced", "delivery"),
+    "creation": ("paths", "targets", "receipts", "followup", "directories"),
+    "task_views": ("entries", "navigation", "parent", "child", "follow", "start", "steer"),
+    "archives": ("pins", "copy"),
+}
+
+
+# Fresh contexts and restart use dedicated service processes. Keep the two
+# earlier suites and their recorded sizes unchanged.
+RETENTION = {"retention": ("",), "selection": ("",)}
+
+
+def probes(group, supplement=False, retention=False, drained=False):
+    require(sum((supplement, retention, drained)) <= 1, "Choose one service set")
+    if drained:
+        require(group in ("A", "B"), "The WebSocket shutdown diagnostic requires Python")
+        for narrow in (False, True):
+            yield Probe("python", "retention", "drained", narrow)
+        return
+    suites = RETENTION if retention else SUPPLEMENT if supplement else SUITES
     service = "python" if group in ("A", "B") else "rust"
-    for suite, variants in SUITES.items():
+    for suite, variants in suites.items():
         if group == "A" and suite == "report":
             # Strict and timeout checks must run even if this extra counterexample passes.
             variants = (*variants, "early-end")
@@ -127,12 +173,21 @@ def main():
     parser.add_argument("group", choices=list("ABCD"))
     parser.add_argument("--rust-binary", type=Path)
     parser.add_argument("--engine", choices=ENGINES, action="append")
-    parser.add_argument("--suite", choices=tuple(SUITES), action="append")
+    sets = parser.add_mutually_exclusive_group()
+    sets.add_argument("--supplement", action="store_true", help="Run the separate 306 supplemental jobs")
+    sets.add_argument("--retention", action="store_true", help="Run the 12 restart and dual-device jobs")
+    sets.add_argument("--drained", action="store_true", help="Six separate Python shutdown controls")
+    parser.add_argument("--suite", choices=tuple(SUITES | SUPPLEMENT | RETENTION), action="append")
     parser.add_argument("--case", action="append", help="exact probe name from --list")
     parser.add_argument("--jobs", type=int, default=1)
     parser.add_argument("--list", action="store_true")
     args = parser.parse_args()
-    inputs = [p for p in probes(args.group) if not args.suite or p.suite in args.suite]
+    inputs = [
+        p
+        for p in probes(args.group, args.supplement, args.retention, args.drained)
+        if not args.suite or p.suite in args.suite
+    ]
+    require(not set(args.suite or ()) - {p.suite for p in inputs}, "Unknown suite for this set")
     names = {p.name for p in inputs}
     require(not set(args.case or ()) - names, "Unknown input")
     engines = args.engine or ENGINES
@@ -150,6 +205,12 @@ def main():
     local.mkdir(exist_ok=True)
     folder = Path(tempfile.mkdtemp(prefix=f"fe11-{args.group}-", dir=local))
     snapshot = dict(group=args.group, selected=len(jobs), **assets)
+    if args.supplement:
+        snapshot["supplement"] = True
+    if args.retention:
+        snapshot["retention"] = True
+    if args.drained:
+        snapshot["drained"] = True
     if binary:
         snapshot["rustSha256"] = sha256(binary.read_bytes()).hexdigest()
     (folder / "snapshot.json").write_text(json.dumps(snapshot))

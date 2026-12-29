@@ -12,9 +12,9 @@ import {
   password,
 } from './registry_fixture.mjs'
 import { sessionFilter } from '../../frontend/tests/session-filter.mjs'
-const rust = mode === 'rust'
 const query = (r) => new URL(r.url()).searchParams
-async function run(page, writes, activate) {
+async function run(page, writes, activate, requireCurrent = false) {
+  const rust = mode === 'rust' && !requireCurrent
   const row = (title) =>
     page.locator('.thread-entry').filter({ has: page.getByText('alpha ' + title, { exact: true }) })
   const dialog = (name) => page.getByRole('dialog', { name, exact: true })
@@ -250,4 +250,5 @@ async function run(page, writes, activate) {
     '全程仅登录和读取，禁止任何删除、重放、审批或原生任务',
   )
 }
-await pair(() => fixture(narrow, run))
+if (process.argv[1] === import.meta.filename) await pair(() => fixture(narrow, run))
+export { run }

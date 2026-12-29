@@ -183,7 +183,8 @@ async function delivery(a, b) {
     '合成端撤销审批后，正常核对与再次提交预检均只剩未改版的原题，保留首尾空格的明确排队答案只交付一次，回执操作号与隔离原生帧严格相同',
   )
 }
-async function verify(a, b) {
+async function verify(a, b, requireCurrent = false) {
+  const legacyRust = mode === 'rust' && !requireCurrent
   assert.ok(
     a.device &&
       b.device &&
@@ -195,7 +196,7 @@ async function verify(a, b) {
   )
   await Promise.all([a, b].map(open))
   await stage('topics')
-  if (mode === 'rust') {
+  if (legacyRust) {
     const rows = await Promise.all([a, b].map(absent))
     await stage('unavailable')
     await cleared(a, b)
@@ -210,4 +211,6 @@ async function verify(a, b) {
   }
   await stage('final')
 }
-await pair(() => client(false, (a) => client(narrow, (b) => verify(a, b))))
+export { verify }
+if (process.argv[1] === import.meta.filename)
+  await pair(() => client(false, (a) => client(narrow, (b) => verify(a, b))))

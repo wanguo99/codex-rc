@@ -2,7 +2,6 @@
 import { setTimeout as delay } from 'node:timers/promises'
 import { button, check, mode, narrow } from './registry_fixture.mjs'
 
-const rust = mode === 'rust'
 const binary = (name, bytes) => ({ name, mimeType: 'application/octet-stream', buffer: Buffer.from(bytes) })
 const denied = (res, info) =>
   res.status() === 422 &&
@@ -13,6 +12,15 @@ const receipt = (res, info, file) =>
   res.status() === 201 && info.name === file.name && info.size === file.buffer.length
 
 export async function projectUploads(env) {
+  const rust = mode === 'rust' && !env.requireUpload
+  const service = mode === 'rust' ? 'Rust' : 'Python'
+  const currentRust = mode === 'rust' && env.requireUpload
+  // The two services return different, fixed messages for an unusable working directory.
+  const refusedDirectory = (response, info) =>
+    response.status() === 409 &&
+    response.headers()['x-rc-stub'] !== 'true' &&
+    info.code === 'HTTP_409' &&
+    info.detail === '无法核验会话工程目录。'
   const {
     page,
     activate,
@@ -125,15 +133,22 @@ export async function projectUploads(env) {
     '第二个合成线程禁止消息输入，独立工程上传入口仍可打开',
   )
   const root = await uploadOne(binary('root.bin', 'deny'), 1)
-  check(
-    rust ? 'FE6.3.root.blocked' : 'FE6.3.root.denied',
-    rust
-      ? denied(root.res, root.info)
-      : root.res.status() === 409 &&
-          root.info.detail.includes('工作目录不支持上传') &&
-          (await note.innerText()).includes(root.info.detail),
-    rust ? 'Rust 在能力层拒绝，未证明目录策略' : 'Python 拒绝以根目录为工作目录的工程写入',
-  )
+  if (currentRust)
+    check(
+      'FE11.uploads.root',
+      refusedDirectory(root.res, root.info) && (await note.innerText()).includes(root.info.detail),
+      'Rust 实际拒绝根目录上传，服务端通用目录错误完整显示，最终由 SFTP 夹具复核目录',
+    )
+  else
+    check(
+      rust ? 'FE6.3.root.blocked' : 'FE6.3.root.denied',
+      rust
+        ? denied(root.res, root.info)
+        : root.res.status() === 409 &&
+            root.info.detail.includes('工作目录不支持上传') &&
+            (await note.innerText()).includes(root.info.detail),
+      rust ? 'Rust 在能力层拒绝，未证明目录策略' : 'Python 拒绝以根目录为工作目录的工程写入',
+    )
   await select(0)
   await preview.waitFor()
   check(
@@ -181,7 +196,7 @@ export async function projectUploads(env) {
     check(
       'W16-202.confirmed',
       receipt(res, info, original),
-      'Python 返回 201 与原名和完整字节数，夹具复核临时文件、最终文件与目录',
+      service + ' 返回 201 与原名和完整字节数，夹具复核临时文件、最终文件与目录',
     )
     check(
       'W16-187',
@@ -258,7 +273,7 @@ export async function projectUploads(env) {
     check(
       'W16-207.conflict',
       (await note.innerText()).includes('已存在同名文件') && serial,
-      'Python 首件保留，第二件同名冲突不覆盖，第三件未提交。未测全局并发上限',
+      service + ' 首件保留，第二件同名冲突不覆盖，第三件未提交。未测全局并发上限',
     )
 
   const first = text('large.txt', Buffer.alloc(1048576, 65)),
@@ -345,15 +360,26 @@ export async function projectUploads(env) {
     ]),
   ])
   await note.filter({ hasText: '已完成 0/2，已停止 · changed.bin' }).waitFor()
-  check(
-    'FE6.3.directory.changed',
-    refused.status() === 409 &&
-      (await refused.json()).detail.includes('会话工作目录已变化') &&
-      (await note.innerText()).includes('会话工作目录已变化') &&
-      uploads.length === beforeDrift + 1 &&
-      (await reset()),
-    'Python 在 SFTP 改名前发现原生工作目录变化，拒绝首件，后续不发。临时文件与两处目录由夹具复核',
-  )
+  if (currentRust) {
+    const detail = await refused.json()
+    check(
+      'FE11.uploads.drift',
+      refusedDirectory(refused, detail) &&
+        (await note.innerText()).includes(detail.detail) &&
+        uploads.length === beforeDrift + 1 &&
+        (await reset()),
+      'Rust 在改名前核对时发现工作目录变化，显示通用目录错误，后续文件未发。夹具复核原件和临时文件',
+    )
+  } else
+    check(
+      'FE6.3.directory.changed',
+      refused.status() === 409 &&
+        (await refused.json()).detail.includes('会话工作目录已变化') &&
+        (await note.innerText()).includes('会话工作目录已变化') &&
+        uploads.length === beforeDrift + 1 &&
+        (await reset()),
+      'Python 在 SFTP 改名前发现原生工作目录变化，拒绝首件，后续不发。临时文件与两处目录由夹具复核',
+    )
   // The synthetic daemon holds the post-transfer directory verification
   // for three seconds. Cancellation at 100% cannot undo an accepted write.
   const count = uploads.length

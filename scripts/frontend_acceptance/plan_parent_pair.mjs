@@ -1,8 +1,9 @@
 import { touchDrag } from '../../frontend/tests/workspace/touch.mjs'
 import { narrow, button, check, pair, fixture } from './registry_fixture.mjs'
-import { reader, signal, rust, exact, selectActive } from './plan_fixture.mjs'
+import { reader, signal, rust as rustService, exact, selectActive } from './plan_fixture.mjs'
 import { setTimeout as wait } from 'node:timers/promises'
-async function run(page, writes, activate) {
+async function run(page, writes, activate, requireCurrent = false) {
+  const rust = rustService && !requireCurrent
   const { plan, goal, header, read, h088, requests, path, base, raw } = await selectActive(page, activate)
   const count = () => requests.filter((q) => q.url().startsWith(h088)).length
   const safe = () => !writes.some((u) => u.startsWith(path + '/') && !u.startsWith(path + '/reading?'))
@@ -77,4 +78,5 @@ async function run(page, writes, activate) {
     '目标解除接入后右扫回原会话上层计划。仅重读同代次历史计划，提供刷新和手动恢复，未提交写入',
   )
 }
-await pair(() => fixture(narrow, run, reader.permit))
+export { run }
+if (process.argv[1] === import.meta.filename) await pair(() => fixture(narrow, run, reader.permit))

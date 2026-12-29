@@ -9,7 +9,7 @@ const firstText = 'paired ordinary'
 const lostText = 'paired lost reply'
 const peerText = 'paired peer'
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
-let base, selected, thread, target, epoch
+let base, selected, thread, target, epoch, serialVerified
 
 function permit(req) {
   if (!selected) return false
@@ -42,7 +42,7 @@ function permit(req) {
   const params = new URL(req.url()).searchParams
   return params.get('epoch') === epoch && !!params.get('scope') && params.get('archived') === 'false'
 }
-async function open(page, activate) {
+async function open(page, activate, requireSerial = false) {
   const initial = page.waitForResponse(api + 'targets')
   // Opening a row can mark it as seen before the control read returns.
   // TargetView has no connection epoch. Bind to the row's own projection.
@@ -79,7 +79,7 @@ async function open(page, activate) {
   )
   const ready = page.waitForResponse(selected + '/control')
   await activate(row)
-  const control = await (await ready).json()
+  const control = await controlReply(await ready, requireSerial)
   assert.ok(epoch && control.epoch === epoch && control.targetId === target && control.thread.id === thread)
   const input = page.getByLabel('会话消息输入', { exact: true })
   await input.waitFor()
@@ -103,7 +103,7 @@ function message(data, text, bound) {
     data.text === text &&
     data.expectedTurnId === bound &&
     !!data.inputVersion &&
-    data.followCurrent === (python ? true : undefined)
+    data.followCurrent === (serialVerified || python ? true : undefined)
   )
 }
 function matches(data, id, action = 'message', state = 'confirmed') {
@@ -134,5 +134,19 @@ async function journal(page, id) {
     },
     { id, target, thread, epoch },
   )
+}
+async function controlReply(response, requireSerial) {
+  const data = await response.json()
+  if (requireSerial) {
+    assert.ok(
+      response.status() === 200 &&
+        response.headers()['x-rc-stub'] !== 'true' &&
+        data.thread.attached &&
+        data.serialMessages === true &&
+        data.inputVersion,
+    )
+    serialVerified = true
+  }
+  return data
 }
 export { base, selected, epoch, turn, firstText, peerText, lostText, permit, open, message, matches, journal }

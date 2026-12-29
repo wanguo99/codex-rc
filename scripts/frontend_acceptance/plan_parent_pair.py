@@ -16,10 +16,10 @@ class ParentTarget(PlanTarget):
         self.after = len(self.frames)
         await self.emit("thread/status/changed", status={"type": "notLoaded"})
 
-    def verify(self, mode):
+    def verify(self, mode, *, require_current=False):
         self.verify_reads()
         assert not self.loaded
-        assert len(self.calls("thread/goal/get")) == (1 if mode == "python" else 0)
+        assert len(self.calls("thread/goal/get")) == (1 if mode == "python" or require_current else 0)
         assert not any(
             f.get("method") in ("thread/resume", "thread/goal/get") for f in self.frames[self.after :]
         )

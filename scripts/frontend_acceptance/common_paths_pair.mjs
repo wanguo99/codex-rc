@@ -12,9 +12,9 @@ import {
   pair,
   check,
 } from './registry_fixture.mjs'
-const rust = mode === 'rust'
 const query = (r) => new URL(r.url()).searchParams
-async function run(page, writes, activate) {
+async function run(page, writes, activate, requireCurrent = false) {
+  const rust = mode === 'rust' && !requireCurrent
   const targets = page.waitForResponse(api + 'targets')
   await page.goto(origin)
   const { deviceId } = await login(page, 'admin', password, activate)
@@ -201,7 +201,7 @@ async function run(page, writes, activate) {
       (await more.isEnabled()),
     rust
       ? 'Rust 当前账号非归档页内去重，仍按返回顺序，未达到按路径排序'
-      : 'Python 当前账号非归档页内去重并按路径排序，真实原生请求限制 100',
+      : (mode === 'rust' ? 'Rust' : 'Python') + ' 当前账号非归档页内去重并按路径排序，真实原生请求限制 100',
   )
   await activate(radio(common))
   const picked = async (p) =>
@@ -225,6 +225,16 @@ async function run(page, writes, activate) {
   )
   const final = await read(more, second.data.nextCursor)
   const limit = dialog.getByText('目录超过读取预算，仅显示当前已获取的可用目录。', { exact: true })
+  if (requireCurrent && final.data.nextCursor && final.data.nextCursor !== first.data.nextCursor)
+    check(
+      'FE11.creation.cursorMismatch',
+      final.valid &&
+        (await picked(common)) &&
+        (await paths()).at(-1) === '/workspace/final' &&
+        (await more.isEnabled()) &&
+        !(await limit.count()),
+      '合成原生第 3 页再次返回第 1 页后继。浏览器收到不同的公开游标，仍可续取，预算提示未出现。保留下方完整断言',
+    )
   if (!rust) await limit.waitFor()
   check(
     rust ? 'W11-044.different' : 'W11-044',
@@ -345,4 +355,5 @@ async function run(page, writes, activate) {
     '取消选择时中止旧目录请求，释放迟到的真实成功响应后仍在创建表单，未选择路径或创建会话',
   )
 }
-await pair(() => fixture(narrow, run))
+if (process.argv[1] === import.meta.filename) await pair(() => fixture(narrow, run))
+export { run }

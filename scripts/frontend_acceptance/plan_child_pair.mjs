@@ -1,6 +1,7 @@
 import { narrow, button, check, pair, fixture } from './registry_fixture.mjs'
-import { reader, exact, dialog, signal, rust, selectActive } from './plan_fixture.mjs'
-async function run(page, writes, activate) {
+import { reader, exact, dialog, signal, rust as rustService, selectActive } from './plan_fixture.mjs'
+async function run(page, writes, activate, requireCurrent = false) {
+  const rust = rustService && !requireCurrent
   const { path, raw, requests, read, target, epoch, deviceId } = await selectActive(page, activate)
   await activate(button(page, '当前会话更多操作'))
   const menu = dialog(page, '会话管理')
@@ -143,4 +144,5 @@ async function run(page, writes, activate) {
     '原生派生关系解除后重读 H084 被拒。子对话正文清空，返回时重新读取 H088，未继续使用旧列表',
   )
 }
-await pair(() => fixture(narrow, run, reader.permit))
+export { run }
+if (process.argv[1] === import.meta.filename) await pair(() => fixture(narrow, run, reader.permit))

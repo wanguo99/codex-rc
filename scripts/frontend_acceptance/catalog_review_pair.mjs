@@ -11,7 +11,6 @@ import {
   pair,
   password,
 } from './registry_fixture.mjs'
-const rust = mode === 'rust'
 const title = 'alpha history',
   next = 'declined sample'
 let selected, device, epoch
@@ -25,7 +24,8 @@ function permit(q) {
   const b = q.postDataJSON()
   return b.name === next && !b.archived && b.connectionEpoch === epoch && !!b.operationId
 }
-async function run(page, _writes, activate) {
+async function run(page, _writes, activate, requireCurrent = false) {
+  const rust = mode === 'rust' && !requireCurrent
   const dialog = (name) => page.getByRole('dialog', { name, exact: true })
   const old = page.locator('.thread-entry').filter({ has: page.getByText(title, { exact: true }) })
   const menu = dialog('会话管理'),
@@ -160,4 +160,5 @@ async function run(page, _writes, activate) {
     '从原会话菜单复查，H067 仍未知，继续以 H066 读取本会话记录，没有重发或代为核对',
   )
 }
-await pair(() => fixture(narrow, run, permit))
+if (process.argv[1] === import.meta.filename) await pair(() => fixture(narrow, run, permit))
+export { run, permit }

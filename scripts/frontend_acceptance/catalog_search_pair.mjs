@@ -15,7 +15,6 @@ import {
 import { sessionFilter } from '../../frontend/tests/session-filter.mjs'
 import { isDeepStrictEqual as same } from 'node:util'
 
-const rust = mode === 'rust'
 const targets = api + 'targets'
 const fields = (r) => new URL(r.url()).searchParams
 const ids = new Set()
@@ -32,7 +31,8 @@ function permit(req) {
     (body.cursor === null || typeof body.cursor === 'string')
   )
 }
-async function run(page, writes, activate) {
+async function run(page, writes, activate, requireCurrent = false) {
+  const rust = mode === 'rust' && !requireCurrent
   const row = (name) =>
     page.locator('.thread-entry').filter({ has: page.getByText('alpha ' + name, { exact: true }) })
   const input = page.getByRole('textbox', { name: '搜索会话', exact: true })
@@ -528,4 +528,5 @@ async function run(page, writes, activate) {
     '退出归档且查询为空时重读普通活跃与历史首页，不保留归档行',
   )
 }
-await pair(() => fixture(narrow, run, permit))
+if (process.argv[1] === import.meta.filename) await pair(() => fixture(narrow, run, permit))
+export { run, permit }

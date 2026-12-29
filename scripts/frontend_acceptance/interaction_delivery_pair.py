@@ -56,11 +56,12 @@ class DeliveryTarget(AnswerTarget):
             assert self.pending["id"] == 42 and not self.operations
             await self.resolve()
 
-    def verify(self, mode):
+    def verify(self, mode, *, require_delivery=False):
+        legacy_rust = mode == "rust" and not require_delivery
         self.verify_messages()
-        assert len(self.operations) == (0 if mode == "rust" else 1)
+        assert len(self.operations) == (0 if legacy_rust else 1)
         with patch("interaction_pair.READS", READS | {"turn/steer"}):
-            self.verify_exchange(UNAVAILABLE if mode == "rust" else STEPS, [])
+            self.verify_exchange(UNAVAILABLE if legacy_rust else STEPS, [])
 
 
 if __name__ == "__main__":

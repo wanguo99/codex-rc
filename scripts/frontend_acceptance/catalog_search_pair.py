@@ -67,13 +67,14 @@ class SearchTarget(Target):
                 return {"data": []}
         return await super().rpc(ws, method, params)
 
-    def verify(self, mode):
+    def verify(self, mode, *, require_current=False):
+        current = mode == "python" or require_current
         assert self.auth and set(self.paths) == {self.expected_path}
         assert self.loaded == {ACTIVE} and self.saved == {ACTIVE, SAVED, ALIAS, INDEX, LATER, THIRD}
         assert all(call["threadId"] == ACTIVE for call in self.calls("thread/resume"))
         assert all(call["currentAccountOnly"] for call in self.calls("thread/list"))
         pages = [q for q in self.calls("thread/list") if "includedThreadIds" not in q]
-        assert bool([q for q in pages if q["archived"]]) == (mode == "python")
+        assert bool([q for q in pages if q["archived"]]) == (current)
         assert {self.list_second, self.list_third, self.title_second} <= {q.get("cursor") for q in pages}
         assert all(
             q.get("searchTerm", "") == ("indexed" if q["cursor"] == self.title_second else "")
@@ -81,7 +82,7 @@ class SearchTarget(Target):
             if q.get("cursor")
         )
         searches = [q for q in self.calls("thread/items/list") if "cursor" in q and "turnId" not in q]
-        if mode == "python":
+        if current:
             assert len(searches) == 5
             assert {q["threadId"] for q in searches} == {ACTIVE, SAVED, ARCHIVED}
             assert all(

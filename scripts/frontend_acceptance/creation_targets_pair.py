@@ -34,7 +34,7 @@ class ChoiceTarget(Target):
             }
         return await super().rpc(ws, method, params)
 
-    def verify_reads(self, mode):
+    def verify_reads(self, mode, *, require_current=False):
         assert self.auth and set(self.paths) == {self.expected_path}
         assert self.loaded == {ACTIVE} and self.saved == {ACTIVE, SAVED}
         assert all(q["threadId"] == ACTIVE for q in self.calls("thread/resume"))
@@ -54,7 +54,7 @@ class ChoiceTarget(Target):
             "model/list",
         }
         calls = self.calls("model/list")
-        assert bool(calls) == (mode == "python")
+        assert bool(calls) == (mode == "python" or require_current)
         assert all(call == {"includeHidden": False, "limit": 100} for call in calls)
 
 
@@ -69,7 +69,7 @@ async def rotate(marker, scenario):
     return await scenario.perform("rotate")
 
 
-async def run(home, binary, narrow):
+async def run(home, binary, narrow, *, require_current=False):
     async with AsyncExitStack() as stack:
         hosts = [
             await stack.enter_async_context(ChoiceTarget(home / label, label).listen()) for label in LABELS
@@ -91,7 +91,7 @@ async def run(home, binary, narrow):
                     port,
                     root / "tls.crt",
                     password,
-                    "creation_targets_pair.mjs",
+                    "fe11_creation_pair.mjs" if require_current else "creation_targets_pair.mjs",
                     narrow=narrow,
                 )
                 renewed = await asyncio.wait_for(task, 10)
@@ -103,7 +103,9 @@ async def run(home, binary, narrow):
                         await task
         scenario.validate()
         for host in hosts:
-            host.verify_reads("rust" if binary else "python")
+            host.verify_reads("rust" if binary else "python", require_current=require_current)
+        if require_current:
+            return hosts
 
 
 if __name__ == "__main__":

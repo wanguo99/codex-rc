@@ -12,7 +12,6 @@ import {
   password,
 } from './registry_fixture.mjs'
 import { sessionFilter } from '../../frontend/tests/session-filter.mjs'
-const rust = mode === 'rust'
 const old = 'alpha history',
   next = 'renamed sample',
   archived = 'alpha archived'
@@ -34,7 +33,8 @@ function permit(q) {
     (q.url() === restore || (data.archived === false && data.name === next))
   )
 }
-async function run(page, writes, activate) {
+async function run(page, writes, activate, requireCurrent = false) {
+  const rust = mode === 'rust' && !requireCurrent
   const row = (title) => page.locator('.thread-entry').filter({ has: page.getByText(title, { exact: true }) })
   const heading = (title) => page.locator('.chat').getByRole('heading', { name: title, exact: true })
   const dialog = (name) => page.getByRole('dialog', { name, exact: true })
@@ -220,4 +220,5 @@ async function run(page, writes, activate) {
     '从菜单确认恢复归档，原会话号与独立操作号匹配，退出旧阅读，普通历史重现，不启动任务',
   )
 }
-await pair(() => fixture(narrow, run, permit))
+if (process.argv[1] === import.meta.filename) await pair(() => fixture(narrow, run, permit))
+export { run, permit }

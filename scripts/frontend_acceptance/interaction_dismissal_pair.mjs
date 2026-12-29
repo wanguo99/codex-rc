@@ -240,7 +240,8 @@ async function late(a, b, prior) {
     '显式关闭新修订只使用最新关闭版本，旧回执没有阻塞新修订，两端完整索引均退场',
   )
 }
-async function verify(a, b) {
+async function verify(a, b, requireCurrent = false) {
+  const legacyRust = mode === 'rust' && !requireCurrent
   check(
     'FE7-dismissal-devices',
     a.device &&
@@ -255,7 +256,7 @@ async function verify(a, b) {
   await Promise.all([open(a), open(b)])
   await stage('ready')
   await cleared(a, b)
-  if (mode === 'rust') await blocked(a, b)
+  if (legacyRust) await blocked(a, b)
   else {
     await stage('original')
     const original = await same(a, b, 'original')
@@ -283,12 +284,8 @@ async function verify(a, b) {
     await late(a, b, await stale(a, b, original))
   }
   await stage('final')
-  check(
-    'FE7-dismissal-final',
-    clean(a, b, mode === 'python' ? 4 : 0),
-    '未产生任何原生响应、直接消息或额外请求',
-  )
+  check('FE7-dismissal-final', clean(a, b, !legacyRust ? 4 : 0), '未产生任何原生响应、直接消息或额外请求')
 }
-export { same, blocked, clean, dismiss, close, question }
+export { same, blocked, clean, dismiss, close, question, verify }
 if (process.argv[1] === import.meta.filename)
   await pair(() => client(false, (a) => client(narrow, (b) => verify(a, b))))

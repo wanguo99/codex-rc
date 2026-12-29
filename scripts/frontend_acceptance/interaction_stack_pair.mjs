@@ -44,10 +44,14 @@ async function retired(a, b, name) {
   await inline(b).first().waitFor({ state: 'detached' })
   assert.ok(noWrites(a, b))
 }
-async function reopen(p) {
+async function reopen(p, ready) {
   const n = p.details.length
   await p.activate(header(p))
   await main(p).waitFor()
+  if (ready) {
+    await until(() => p.details.length > n)
+    await ready(p.dock)
+  }
   await until(() => p.details.length > n && active(main(p)))
   return (await active(main(p))) && (await main(p).getAttribute('aria-expanded')) === 'false'
 }
@@ -84,7 +88,7 @@ async function hide(p, area, key) {
       ),
     )
 }
-async function approval(a, b) {
+async function approval(a, b, ready) {
   for (const [expanded, ids] of [
     [false, [427, 428, 429]],
     [true, [444, 445, 446]],
@@ -100,12 +104,14 @@ async function approval(a, b) {
           key +
           ' 隐藏合成审批，原控件已卸载，另一端仍可处理，同一请求保留两端提醒',
       )
-      const fresh = await reopen(b)
+      const fresh = await reopen(b, ready)
       if (!expanded && index === 0)
         check(
           'W18-565',
           fresh && (await intact(a, b)) && (await latest(b)).pending[0].key === b.first.key,
-          '手工打开重读原审批，展开按钮获焦，未回答',
+          ready
+            ? '手工重开审批，先聚焦同意本次，再按 Shift+Tab 回到摘要，两个设备仍是原请求'
+            : '手工打开重读原审批，展开按钮获焦，未回答',
         )
     }
   }
@@ -397,7 +403,7 @@ async function local(a, b) {
   await retired(a, b, 'final')
 }
 
-async function verify(a, b) {
+async function verify(a, b, ready) {
   check(
     'FE7-stack-devices',
     a.device &&
@@ -411,7 +417,7 @@ async function verify(a, b) {
   )
   entries.add(a.first.key)
   await Promise.all([open(a), open(b)])
-  await approval(a, b)
+  await approval(a, b, ready)
   await stack(a, b)
   await split(a, b)
   await local(a, b)
@@ -421,6 +427,6 @@ async function verify(a, b) {
     '五个合成请求全部由隔离目标撤下，双端未提交任何响应',
   )
 }
-export { switchInline }
+export { switchInline, verify }
 if (process.argv[1] === import.meta.filename)
   await pair(() => client(false, (a) => client(narrow, (b) => verify(a, b))))

@@ -5,8 +5,8 @@ from single_target import run_single
 
 
 class CopyTarget(PreferencesTarget):
-    def verify(self, mode):
-        super().verify(mode)
+    def verify(self, mode, *, require_archive=False):
+        super().verify(mode, require_archive=require_archive)
         assert all(c == "/usr/bin/id -u" for c in self.commands)
 
 

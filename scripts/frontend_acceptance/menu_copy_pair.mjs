@@ -24,7 +24,7 @@ const permit = (q) =>
   q.method() === 'PUT' &&
   q.headers()['x-rc-device'] === device &&
   q.postDataJSON().settings.sessionMenuActions.join() === 'plan,goal,children,copyResume,copyId'
-async function run(page, writes, activate) {
+async function run(page, writes, activate, requireArchive = false) {
   await page.addInitScript(() => {
     const copies = { native: [], compat: [], manual: [], mode: 'native' }
     window.copies = copies
@@ -105,6 +105,16 @@ async function run(page, writes, activate) {
     if (await expand.isVisible()) await activate(expand)
     await button(main, idLabel).waitFor()
     return id
+  }
+  async function unconfigured() {
+    return page.evaluate(
+      async ({ url, device }) => {
+        const r = await fetch(url, { headers: { 'x-rc-device': device } })
+        const value = await r.json()
+        return r.ok && value.revision === 0 && value.settings === null
+      },
+      { url: appearance, device },
+    )
   }
   const original = await open('history')
   const start = writes.length
@@ -321,7 +331,7 @@ async function run(page, writes, activate) {
   await sessionFilter(page, 'status').selectOption('archived')
   const reply = await list
   const snapshot = await reply.json()
-  if (rust) {
+  if (rust && !requireArchive) {
     await page.locator('.thread-list').getByText('alpha · 会话暂不可用', { exact: true }).waitFor()
     check(
       'FE4.copy.archive.blocked',
@@ -345,8 +355,18 @@ async function run(page, writes, activate) {
     if (!narrow) {
       await copy('W10-302', main, archived, false, 'Enter')
       await copy('W10-303', main, archived, false, 'Space')
-      await copy('W10-320', common, archived, false, 'Enter')
-      await copy('W10-321', common, archived, false, 'Space')
+      if (requireArchive && rust) {
+        check(
+          'FE11.archives.copy.blocked',
+          (await unconfigured()) &&
+            !(await button(common, idLabel).count()) &&
+            (await button(main, idLabel).isEnabled()),
+          '归档行的完整菜单允许复制编号。H016 拒绝保存后 H015 仍为未配置的初始版本，常用区没有复制项',
+        )
+      } else {
+        await copy('W10-320', common, archived, false, 'Enter')
+        await copy('W10-321', common, archived, false, 'Space')
+      }
     }
   }
   check(
@@ -357,4 +377,5 @@ async function run(page, writes, activate) {
     '只在桌面按需保存一次常用入口，未发送命令、终端或会话写入',
   )
 }
-await pair(() => fixture(narrow, run, permit))
+export { run, permit }
+if (process.argv[1] === import.meta.filename) await pair(() => fixture(narrow, run, permit))

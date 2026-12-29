@@ -12,7 +12,6 @@ import {
   pair,
   password,
 } from './registry_fixture.mjs'
-const rust = mode === 'rust'
 const titles = ['alpha history', 'alpha reserve']
 let device, epoch, base, ids
 function permit(req) {
@@ -32,7 +31,8 @@ function permit(req) {
     ids.every((id) => b.items.some((it) => it.threadId === id && it.archived === false))
   )
 }
-async function run(page, writes, activate) {
+async function run(page, writes, activate, requireCurrent = false) {
+  const rust = mode === 'rust' && !requireCurrent
   const row = (title) => page.locator('.thread-entry').filter({ has: page.getByText(title, { exact: true }) })
   const start = button(page, '批量管理'),
     combo = page.getByRole('combobox', { name: '批量操作', exact: true })
@@ -232,4 +232,5 @@ async function run(page, writes, activate) {
     '核对成功后清除临时错误、待核对标识和定位信息，两项均已确认',
   )
 }
-await pair(() => fixture(narrow, run, permit))
+if (process.argv[1] === import.meta.filename) await pair(() => fixture(narrow, run, permit))
+export { run, permit }

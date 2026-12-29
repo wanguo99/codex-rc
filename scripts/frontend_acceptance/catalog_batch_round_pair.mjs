@@ -12,7 +12,6 @@ import {
   password,
 } from './registry_fixture.mjs'
 import { sessionFilter } from '../../frontend/tests/session-filter.mjs'
-const rust = mode === 'rust'
 const targets = api + 'targets'
 const titles = ['alpha history', 'alpha reserve']
 let base, device, epoch, ids, action
@@ -34,7 +33,8 @@ function permit(req) {
   )
 }
 
-async function run(page, writes, activate) {
+async function run(page, writes, activate, requireCurrent = false) {
+  const rust = mode === 'rust' && !requireCurrent
   const row = (title) => page.locator('.thread-entry').filter({ has: page.getByText(title, { exact: true }) })
   const saved = row(titles[0]),
     other = row(titles[1]),
@@ -249,4 +249,5 @@ async function run(page, writes, activate) {
     '恢复归档后，普通目录中两行沿用原会话号，无创建、接入或重复写入',
   )
 }
-await pair(() => fixture(narrow, run, permit))
+if (process.argv[1] === import.meta.filename) await pair(() => fixture(narrow, run, permit))
+export { run, permit }

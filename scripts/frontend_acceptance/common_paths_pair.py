@@ -45,7 +45,8 @@ class CommonTarget(Target):
             }
         return await super().rpc(ws, method, params)
 
-    def verify(self, mode):
+    def verify(self, mode, *, require_current=False):
+        current = mode == "python" or require_current
         assert self.auth and set(self.paths) == {self.expected_path}
         assert self.loaded == {ACTIVE} and self.saved == {ACTIVE, SAVED}
         assert all(q["threadId"] == ACTIVE for q in self.calls("thread/resume"))
@@ -55,9 +56,7 @@ class CommonTarget(Target):
         )
         assert self.pages.count(self.continuation) == 2 and self.pages.count(self.last) == 1
         assert self.pages.count(None) >= 6
-        assert self.calls("model/list") == (
-            [{"includeHidden": False, "limit": 100}] if mode == "python" else []
-        )
+        assert self.calls("model/list") == ([{"includeHidden": False, "limit": 100}] if current else [])
         assert not {j.get("method") for j in self.frames} - {
             "initialize",
             "initialized",

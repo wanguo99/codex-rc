@@ -64,7 +64,7 @@ function permit(req) {
   return true
 }
 
-async function run(page, writes, activate) {
+async function run(page, writes, activate, requireUpload = false) {
   let chosen = 0,
     requested = 0
   page.on('filechooser', () => chosen++)
@@ -133,6 +133,7 @@ async function run(page, writes, activate) {
       })),
     )
   await projectUploads({
+    requireUpload,
     page,
     activate,
     editor,
@@ -160,12 +161,26 @@ async function run(page, writes, activate) {
       uploads.length === writes.filter((url) => url.includes('/project-files?')).length,
     '工程上传和取消均未派发会话消息，已授权的原件请求逐项核对',
   )
-  await submit({ page, activate, editor, send, inline, preview, remove, writes, epoch, id: ids[0], target })
+  await submit({
+    requireUpload,
+    page,
+    activate,
+    editor,
+    send,
+    inline,
+    preview,
+    remove,
+    writes,
+    epoch,
+    id: ids[0],
+    target,
+  })
   check(
     'FE6.3.pickers',
     chosen === requested && chosen > 0,
     '每次明确选择只打开一次文件框。重选与重试未触发额外选择',
   )
+  if (requireUpload) return body.operationId
 }
 
 async function localAttachments({
@@ -285,7 +300,20 @@ async function localAttachments({
   )
 }
 
-async function submit({ page, activate, editor, send, inline, preview, remove, writes, epoch, id, target }) {
+async function submit({
+  requireUpload,
+  page,
+  activate,
+  editor,
+  send,
+  inline,
+  preview,
+  remove,
+  writes,
+  epoch,
+  id,
+  target,
+}) {
   const canceled = await editor.evaluate((el) => {
     const payload = new DataTransfer()
     payload.items.add(new File(['second'], 'extra.md', { type: 'text/plain' }))
@@ -338,7 +366,7 @@ async function submit({ page, activate, editor, send, inline, preview, remove, w
     (await previewImage.getAttribute('src')) === data && !(await bubble.innerText()).includes('[image]'),
     '无原生图片行时本地气泡保留原图并移除占位行',
   )
-  if (mode === 'rust') {
+  if (!requireUpload && mode === 'rust') {
     const rejected = button(bubble, '发送失败')
     await rejected.waitFor()
     check(
@@ -393,7 +421,8 @@ async function submit({ page, activate, editor, send, inline, preview, remove, w
         result.targetId === target.id &&
         result.state === 'confirmed' &&
         result.operationId === body.operationId,
-      'Python 回执与目标、会话、原操作号一致，原生正文和文件顺序由 SSH 夹具复核',
+      (mode === 'rust' ? 'Rust' : 'Python') +
+        ' 回执与目标、会话、原操作号一致，原生正文和文件顺序由 SSH 夹具复核',
     )
     check(
       'W16-092.png',
@@ -405,4 +434,5 @@ async function submit({ page, activate, editor, send, inline, preview, remove, w
   }
 }
 
-await pair(() => fixture(narrow, run, permit))
+if (process.argv[1] === import.meta.filename) await pair(() => fixture(narrow, run, permit))
+export { run, permit }

@@ -156,7 +156,8 @@ async function coalesced(a, b) {
   await cleared(a, b)
   check('FE7-coalesced-final', sent && clean(a, b, 2), '只通过显式点击关闭最新版本，两端均已退场')
 }
-async function verify(a, b) {
+async function verify(a, b, requireCurrent = false) {
+  const legacyRust = mode === 'rust' && !requireCurrent
   assert.ok(
     a.device &&
       b.device &&
@@ -169,9 +170,11 @@ async function verify(a, b) {
   await Promise.all([open(a), open(b)])
   await stage('ready')
   await cleared(a, b)
-  if (mode === 'rust') await blocked(a, b)
+  if (legacyRust) await blocked(a, b)
   else await coalesced(a, b)
   await stage('final')
-  assert.ok(clean(a, b, mode === 'rust' ? 0 : 2))
+  assert.ok(clean(a, b, legacyRust ? 0 : 2))
 }
-await pair(() => client(false, (a) => client(narrow, (b) => verify(a, b))))
+export { verify }
+if (process.argv[1] === import.meta.filename)
+  await pair(() => client(false, (a) => client(narrow, (b) => verify(a, b))))

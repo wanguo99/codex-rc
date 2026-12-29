@@ -26,7 +26,7 @@ function observe() {
   }
 }
 const focused = (el) => el.evaluate((node) => document.activeElement === node)
-async function run(page, writes, activate) {
+async function run(page, writes, activate, ready) {
   await page.addInitScript(observe)
   const initial = page.waitForResponse(api + 'targets')
   const current = page.waitForResponse(async (r) => {
@@ -125,10 +125,13 @@ async function run(page, writes, activate) {
         '快捷处理预览尚无详情时把焦点移到原会话行。真实详情回包并开启控件后焦点仍在该行，未打开会话或提交决定',
       )
     } else {
+      if (ready) await ready(dock)
       check(
         'W18-566',
         same && quiet() && (await focused(expand)) && (await dot.isVisible()),
-        '原详情暂缓时键盘从会话快捷处理前置核对提示，焦点先到展开，再由实读完整详情替换占位，当前展开按钮仍获焦。未触发决定',
+        ready
+          ? '原详情暂缓时键盘前置核对提示，真实详情就绪后同意本次获焦，Shift+Tab 回到展开按钮，未提交决定'
+          : '原详情暂缓时键盘从会话快捷处理前置核对提示，焦点先到展开，再由实读完整详情替换占位，当前展开按钮仍获焦。未触发决定',
       )
     }
     await stage('retire')
@@ -137,4 +140,5 @@ async function run(page, writes, activate) {
   await dock.waitFor({ state: 'detached' })
   assert.ok(quiet() && (await row.isVisible()))
 }
-await pair(() => fixture(narrow, run))
+export { run }
+if (process.argv[1] === import.meta.filename) await pair(() => fixture(narrow, run))

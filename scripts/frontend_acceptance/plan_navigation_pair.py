@@ -35,11 +35,11 @@ class NavigationTarget(PlanTarget):
             return {"goal": self.goal}
         return await super().rpc(ws, method, params)
 
-    def verify(self, mode):
+    def verify(self, mode, *, require_current=False):
         self.verify_reads()
         assert not self.loaded
         assert not any(f.get("method") == "thread/resume" for f in self.frames[self.after :])
-        assert self.reports == ([None, None, 7, 7, 35, 35] if mode == "python" else [])
+        assert self.reports == ([None, None, 7, 7, 35, 35] if mode == "python" or require_current else [])
 
 
 if __name__ == "__main__":
