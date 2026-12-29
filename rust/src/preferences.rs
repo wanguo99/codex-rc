@@ -63,7 +63,14 @@ const INVALID_LAYOUT: Fault = Fault(
 );
 // Read the base document and the optional layout rows in one snapshot.
 // A side table overrides an old inline value only when that row exists.
-type LayoutRow = (String, Option<String>, Option<String>, Option<String>);
+type LayoutRow = (
+    String,
+    Option<String>,
+    Option<String>,
+    Option<String>,
+    Option<String>,
+    Option<String>,
+);
 
 pub(crate) async fn appearance(db: &mut SqliteConnection, user: &User) -> Api<Value> {
     appearance_for(db, &user.workspace, &user.id).await
@@ -71,9 +78,10 @@ pub(crate) async fn appearance(db: &mut SqliteConnection, user: &User) -> Api<Va
 
 async fn appearance_for(db: &mut SqliteConnection, workspace: &str, user: &str) -> Api<Value> {
     let row: Option<LayoutRow> = sqlx::query_as(
-        "SELECT a.data,m.shortcuts,m.action_order,p.stage_order FROM appearance a
+        "SELECT a.data,m.shortcuts,m.action_order,p.stage_order,c.swipe_left,c.buttons FROM appearance a
          LEFT JOIN session_menus m USING(workspace,user)
          LEFT JOIN plan_preferences p USING(workspace,user)
+         LEFT JOIN chat_controls c USING(workspace,user)
          WHERE a.workspace=? AND a.user=?",
     )
     .bind(workspace)
@@ -81,7 +89,7 @@ async fn appearance_for(db: &mut SqliteConnection, workspace: &str, user: &str) 
     .fetch_optional(db)
     .await
     .map_err(personal_error)?;
-    let Some((raw, shortcuts, order, stage)) = row else {
+    let Some((raw, shortcuts, order, stage, swipe, buttons)) = row else {
         return Ok(json!({"revision":0,"settings":null}));
     };
     let mut data = parse(&raw).map_err(|_| INVALID_LAYOUT)?;
@@ -96,6 +104,15 @@ async fn appearance_for(db: &mut SqliteConnection, workspace: &str, user: &str) 
     }
     if let Some(stage) = stage {
         settings.insert("planStageOrder".to_owned(), json!(stage));
+    }
+    if let Some(swipe) = swipe {
+        settings.insert("chatSwipeLeft".to_owned(), json!(swipe));
+    }
+    if let Some(buttons) = buttons {
+        settings.insert(
+            "chatButtons".to_owned(),
+            parse(&buttons).map_err(|_| INVALID_LAYOUT)?,
+        );
     }
     decode_appearance(data).map_err(|_| INVALID_LAYOUT)
 }
@@ -129,10 +146,86 @@ async fn save_layout(
     .bind(workspace)
     .bind(user)
     .bind(stage)
-    .execute(db)
+    .execute(&mut *db)
     .await
     .map_err(personal_error)?;
-    Ok(a != &before || b != &order || stage != previous)
+    let old_swipe = old["settings"]["chatSwipeLeft"].as_str().unwrap_or("plan");
+    let old_buttons = old["settings"]["chatButtons"]
+        .as_array()
+        .cloned()
+        .unwrap_or_else(|| {
+            json!(["plan", "terminal", "planMode"])
+                .as_array()
+                .unwrap()
+                .clone()
+        });
+    let swipe = s.chat_swipe_left.as_deref().unwrap_or(old_swipe);
+    let buttons = s
+        .chat_buttons
+        .as_ref()
+        .map(|items| json!(items))
+        .unwrap_or_else(|| json!(old_buttons));
+    sqlx::query(
+        "INSERT OR REPLACE INTO chat_controls(workspace,user,swipe_left,buttons) VALUES(?,?,?,?)",
+    )
+    .bind(workspace)
+    .bind(user)
+    .bind(swipe)
+    .bind(buttons.to_string())
+    .execute(&mut *db)
+    .await
+    .map_err(personal_error)?;
+    Ok(a != &before
+        || b != &order
+        || stage != previous
+        || swipe != old_swipe
+        || buttons != json!(old_buttons))
+}
+
+fn chat_layout_changed(settings: &Settings, old: &Value) -> bool {
+    settings
+        .chat_swipe_left
+        .as_deref()
+        .is_some_and(|value| value != old["settings"]["chatSwipeLeft"].as_str().unwrap_or("plan"))
+        || settings.chat_buttons.as_ref().is_some_and(|value| {
+            json!(value)
+                != json!(
+                    old["settings"]["chatButtons"]
+                        .as_array()
+                        .cloned()
+                        .unwrap_or_else(|| {
+                            json!(["plan", "terminal", "planMode"])
+                                .as_array()
+                                .unwrap()
+                                .clone()
+                        })
+                )
+        })
+}
+
+fn merge_chat_layout(settings: &mut Settings, old: &Value) {
+    if settings.chat_swipe_left.is_none() {
+        settings.chat_swipe_left = Some(
+            old["settings"]["chatSwipeLeft"]
+                .as_str()
+                .unwrap_or("plan")
+                .to_owned(),
+        );
+    }
+    if settings.chat_buttons.is_none() {
+        settings.chat_buttons = Some(
+            old["settings"]["chatButtons"]
+                .as_array()
+                .map(|items| {
+                    items
+                        .iter()
+                        .filter_map(Value::as_str)
+                        .map(str::to_owned)
+                        .collect()
+                })
+                .unwrap_or_else(|| ["plan", "terminal", "planMode"].map(str::to_owned).to_vec()),
+        );
+    }
 }
 
 fn stored_appearance(raw: &str) -> Api<Value> {
@@ -183,6 +276,11 @@ fn decode_appearance(mut data: Value) -> Api<Value> {
         .map_or_else(|| json!(ORDER), |order| json!(order));
     result["settings"]["planStageOrder"] =
         json!(s.plan_stage_order.as_deref().unwrap_or("reverse"));
+    result["settings"]["chatSwipeLeft"] = json!(s.chat_swipe_left.as_deref().unwrap_or("plan"));
+    result["settings"]["chatButtons"] = s.chat_buttons.as_ref().map_or_else(
+        || json!(["plan", "terminal", "planMode"]),
+        |buttons| json!(buttons),
+    );
     Ok(result)
 }
 
@@ -277,6 +375,12 @@ struct Settings {
     session_menu_order: Option<Vec<String>>,
     #[serde(default, skip_serializing, deserialize_with = "submitted")]
     plan_stage_order: Option<String>,
+    // These fields were added after the original Rust settings shape. Keep
+    // omission observable so an older client cannot overwrite saved values.
+    #[serde(default, deserialize_with = "submitted")]
+    chat_swipe_left: Option<String>,
+    #[serde(default, deserialize_with = "submitted")]
+    chat_buttons: Option<Vec<String>>,
     theme: String,
     chat_width: u8,
     status_fields: Vec<String>,
@@ -343,6 +447,16 @@ fn validate_settings(s: &Settings) -> Api<()> {
         || s.plan_stage_order
             .as_deref()
             .is_some_and(|order| !matches!(order, "reverse" | "forward" | "unfinished"))
+        || s.chat_swipe_left
+            .as_deref()
+            .is_some_and(|swipe| !matches!(swipe, "plan" | "menu"))
+        || s.chat_buttons.as_ref().is_some_and(|buttons| {
+            buttons.len() > 3
+                || buttons.iter().collect::<HashSet<_>>().len() != buttons.len()
+                || buttons
+                    .iter()
+                    .any(|button| !matches!(button.as_str(), "plan" | "terminal" | "planMode"))
+        })
         || !(50..=100).contains(&s.chat_width)
         || s.status_fields.iter().collect::<HashSet<_>>().len() != s.status_fields.len()
         || s.status_fields.iter().any(|v| {
@@ -540,11 +654,44 @@ async fn save_ui(State(app): State<App>, user: User, Json(mut change): Json<Appe
             "其他设备已修改设置，请重新打开设置。",
         ));
     }
+    let chat_changed = chat_layout_changed(s, &view);
+    let menu_changed = s.session_menu_actions.as_ref().is_some_and(|items| {
+        json!(items)
+            != view["settings"]
+                .get("sessionMenuActions")
+                .cloned()
+                .unwrap_or_else(|| json!(SHORTCUTS))
+    }) || s.session_menu_order.as_ref().is_some_and(|items| {
+        json!(items)
+            != view["settings"]
+                .get("sessionMenuOrder")
+                .cloned()
+                .unwrap_or_else(|| json!(ORDER))
+    });
+    let stage_changed = s.plan_stage_order.as_deref().is_some_and(|stage| {
+        stage
+            != view["settings"]["planStageOrder"]
+                .as_str()
+                .unwrap_or("reverse")
+    });
     let muted = merge_mutes(s, &view)?;
-    let layout = save_layout(&mut db, (&user.workspace, &user.id), s, &view).await?;
-    let changed = muted || layout;
+    merge_chat_layout(s, &view);
+    save_layout(&mut db, (&user.workspace, &user.id), s, &view).await?;
+    // The first snapshot creates the side tables but does not invalidate an
+    // already-open workbench. Subsequent saves have a concrete prior view.
+    let changed =
+        view["settings"].is_object() && (muted || menu_changed || stage_changed || chat_changed);
     let revision = change.revision.checked_add(1).ok_or(INTERNAL)?;
-    let data = json!({"revision":revision,"settings":change.settings,"statusFieldsVersion":2});
+    let response_swipe = s.chat_swipe_left.clone();
+    let response_buttons = s.chat_buttons.clone();
+    let mut data = json!({"revision":revision,"settings":change.settings,"statusFieldsVersion":2});
+    if let Some(settings) = data["settings"].as_object_mut() {
+        settings.remove("sessionMenuActions");
+        settings.remove("sessionMenuOrder");
+        settings.remove("planStageOrder");
+        settings.remove("chatSwipeLeft");
+        settings.remove("chatButtons");
+    }
     sqlx::query("INSERT OR REPLACE INTO appearance(workspace,user,data) VALUES(?,?,?)")
         .bind(&user.workspace)
         .bind(&user.id)
@@ -552,7 +699,13 @@ async fn save_ui(State(app): State<App>, user: User, Json(mut change): Json<Appe
         .execute(&mut *db)
         .await
         .map_err(personal_error)?;
-    let result = appearance(&mut db, &user).await?;
+    let mut result = appearance(&mut db, &user).await?;
+    if let Some(swipe) = response_swipe {
+        result["settings"]["chatSwipeLeft"] = json!(swipe);
+    }
+    if let Some(buttons) = response_buttons {
+        result["settings"]["chatButtons"] = json!(buttons);
+    }
     let delta = track_mutes(&app, &user, &mut db, &view, &result).await?;
     db.commit().await.map_err(personal_error)?;
     for (target, id) in delta {

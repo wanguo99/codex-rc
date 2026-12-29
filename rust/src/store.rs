@@ -34,7 +34,7 @@ type Initial = (String, Zeroizing<String>);
 const DB_FILE: &str = "central.sqlite3";
 // Append only. Version N contains the first N migrations. Use the same
 // definitions for read-only verification, new stores and upgrades.
-const PERSONAL_MIGRATIONS: [&str; 7] = [
+const PERSONAL_MIGRATIONS: [&str; 8] = [
     bootstrap::DELETIONS,
     bootstrap::DISMISSALS,
     bootstrap::PLANS,
@@ -42,6 +42,7 @@ const PERSONAL_MIGRATIONS: [&str; 7] = [
     bootstrap::MUTE_OWNERS,
     bootstrap::TERMINALS,
     bootstrap::PLAN_PREFERENCES,
+    bootstrap::CHAT_CONTROLS,
 ];
 const PERSONAL_VERSION: i64 = PERSONAL_MIGRATIONS.len() as i64;
 const PERSONAL: &str = "central.sqlite3.personal.sqlite3";
@@ -214,7 +215,7 @@ async fn prepare_personal(db: &SqlitePool, fresh: bool) -> Result<()> {
         for &migration in &PERSONAL_MIGRATIONS[version as usize..] {
             sqlx::raw_sql(migration).execute(&mut *tx).await?;
         }
-        sqlx::query("PRAGMA user_version=7")
+        sqlx::query("PRAGMA user_version=8")
             .execute(&mut *tx)
             .await?;
         ensure!(

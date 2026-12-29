@@ -1,6 +1,13 @@
 # Rust 后端进度与专项验证
 
-[第 69 阶段开发交接](backend-handoff.md)列出当前进度、剩余 15 个子阶段和分批复核步骤。
+[第 70 阶段开发交接](backend-handoff.md)列出当前进度、剩余 14 个子阶段和分批复核步骤。
+
+<a id="p5-08"></a>
+## 2026-12-29 · P5-08 完整设置与新增聊天偏好
+
+修复 Rust H016 完整设置保存的合法请求 422。`chatSwipeLeft` 与 `chatButtons` 使用严格校验并通过个人库 `chat_controls` side table 持久化；个人库追加到版本 8，旧客户端省略字段时沿用既有值，显式空数组仍可清空。旧 `appearance.data` 不写入布局字段，读取时在同一查询快照中合并菜单、计划顺序和聊天控件。首个设置快照只建立 side table，不向已打开工作台发送额外失效事件；后续菜单、阶段、聊天控件和勿扰变化按当前主体/工作区发送修订通知。
+
+验证：断网容器 `cargo fmt`、全目标 Clippy、开发构建通过；偏好单测 7 项通过；隔离 `test_rust_session_menus.py --case menus` 与 `test_rust_workspace_presence.py --case layouts` 的 Python/Rust 场景均通过，Rust layouts 通过 10 个 v2 HTTP 操作模型校验。未触及前端、Python 后端、主线契约或真实状态。Windows/Apple Silicon 实机、完整 P5 回归、24 小时基准和 72 小时长稳仍未执行。
 
 <a id="p5-07"></a>
 ## 2026-12-29 · P5-07 设置原子提交与排序复核
