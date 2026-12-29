@@ -278,7 +278,9 @@ P4-03 可分别读取已接入会话的子智能体、目标及阶段。子智�
 
 ## 开发与构建
 
-Rust 在 [`rust/src`](../rust/src/) 独立实现 HTTP、WSS、SSH 和会话逻辑，运行时不启动 Python 服务。构建时直接内嵌主线 [Vue 工作台](../frontend/src/) 的 `frontend/dist`。本阶段保留主线完整的 `frontend/`、Python 服务和 [v2 源契约](api-v2.json)。本轮 Web 版本为 `0.0.5`，Rust 程序包为 `0.0.4`。`--package-info` 可核对 CLI 包信息，无法据此确定内嵌前端的 Git 提交。复现时请同时记录程序和前端构建来源。
+Rust 在 [`rust/src`](../rust/src/) 独立实现 HTTP、WSS、SSH 和会话逻辑，运行时不启动 Python 服务。构建时直接内嵌主线 [Vue 工作台](../frontend/src/) 的 `frontend/dist`。本阶段保留主线完整的 `frontend/`、Python 服务和 [v2 源契约](api-v2.json)。本轮 Web 版本为 `0.0.5`，Rust 程序包为 `0.0.4`。`--package-info` 可核对 CLI 包信息；固定候选构建还会输出 `rustCommit`、`webCommit` 和 `buildProfile`。开发者直接运行未注入来源变量的构建会将这些字段置为 `null`，不得把空值当作来源证明。复现时请同时记录程序和前端构建来源。
+
+固定候选输出目录同时包含 `package-info.json`、`build-evidence.json` 和 `SHA256SUMS`。前者是二进制只读报告，后者记录构建提交、二进制摘要、报告摘要和构建模式；这些文件只描述候选，不构成正式发行或部署授权。
 
 同步主线时用 `git diff --exit-code main HEAD -- frontend/` 核对已提交的前端目录。按 [Rust 占位清单](../rust/src/stubs.rs) 逐项实现后，移除对应的占位登记，补充授权、成功、失败和操作核对测试。缺少的接口必须逐项处理，不为未知路径统一返回空数据。
 

@@ -1,6 +1,6 @@
-# Rust 后端开发交接 · 第 75 阶段复核完成
+# Rust 后端开发交接 · 第 76 阶段复核完成
 
-2026-12-29，`codex-rc` 的 `feature/rust-rc-backend` 分支。**P5 已总验收，第 75 阶段 P6-01 已完成更新控制面首轮实现，替换管理员更新 GET/POST 占位。** 通用构建容器见[离线使用说明](../rust-rc-server.md#共用离线构建镜像)。本次交接只涉及开发分支，不含生产切换或正式发行。
+2026-12-29，`codex-rc` 的 `feature/rust-rc-backend` 分支。**P5 已总验收，第 76 阶段 P6-02 已完成候选构建来源证据首轮实现；离线快照、恢复和升级准备仍待后续阶段。** 通用构建容器见[离线使用说明](../rust-rc-server.md#共用离线构建镜像)。本次交接只涉及开发分支，不含生产切换或正式发行。
 
 ## Goal 与交接位置
 
@@ -52,6 +52,10 @@ P0 的 F23-045 已在 [P2-03](backend.md#p2-03) 补齐，旧报告里的阶段�
 ### 第 75 阶段的实现入口
 
 `rust/src/updates.rs` 提供管理员更新控制面。只有 Rust 私有 `update-policy.json` 的 `managed:true` 且 `admins` 包含当前用户时才开放；状态来自 `update-cache.json`/`update-job.json`，配置和任务均使用私有原子文件。`check` 和候选一致的 `install` 进入持久邮箱，重复操作号幂等，活动任务返回 409。当前阶段不启动独立 updater，也不执行网络检查、下载、签名、换包或回退。直接复现可运行 `bash scripts/verify-rust-container.sh --dist .local/verify/src/frontend/dist cargo fmt clippy` 和 `bash scripts/verify-rust-container.sh --dist .local/verify/src/frontend/dist cargo all`。
+
+### 第 76 阶段的实现入口
+
+固定候选使用 `scripts/container-build-rust.sh build`。构建环境注入同一 `git rev-parse HEAD` 到 Rust/Web 来源字段，输出目录包含 `package-info.json`、`build-evidence.json` 和 `SHA256SUMS`；直接调试构建不注入来源时字段为 `null`。本阶段只补来源可追溯性，没有实现 Python 数据导入、备份恢复、密钥轮换或资源许可证完整清单，后续阶段不得把这些能力写成已完成。
 
 ### 本机验证入口
 

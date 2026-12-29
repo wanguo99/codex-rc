@@ -78,7 +78,8 @@ if [[ $mode == prepare ]]; then
 fi
 echo "Building $sha with $image"
 docker run "${opts[@]}" --network none -e CARGO_NET_OFFLINE=true -e npm_config_offline=true \
-  -e MODE="$mode" -e BUNDLED="$bundled" "$image" bash -ec '
+  -e MODE="$mode" -e BUNDLED="$bundled" -e CODEX_RC_RUST_COMMIT="$sha" \
+  -e CODEX_RC_WEB_COMMIT="$sha" -e CODEX_RC_BUILD_PROFILE="$mode" "$image" bash -ec '
   set -euo pipefail
   if [[ $BUNDLED == 1 ]]; then
     sha256sum -c /opt/rc-locks
@@ -99,9 +100,13 @@ docker run "${opts[@]}" --network none -e CARGO_NET_OFFLINE=true -e npm_config_o
   fi
   cargo build --release --frozen
   install -m 755 target/release/codex-rc /work/out/codex-rc
-  /work/out/codex-rc --package-info
+  /work/out/codex-rc --package-info > /work/out/package-info.json
+  binary_sha=$(sha256sum /work/out/codex-rc | awk '{print $1}')
+  info_sha=$(sha256sum /work/out/package-info.json | awk '{print $1}')
+  printf '{"sourceCommit":"%s","binarySha256":"%s","packageInfoSha256":"%s","profile":"%s"}\n' \
+    "$CODEX_RC_RUST_COMMIT" "$binary_sha" "$info_sha" "$CODEX_RC_BUILD_PROFILE" > /work/out/build-evidence.json
   cd /work/out
-  sha256sum codex-rc > SHA256SUMS
+  sha256sum codex-rc package-info.json build-evidence.json > SHA256SUMS
 '
 if [[ $mode == dev ]]; then echo "Output: rust/target/debug/codex-rc"; exit 0; fi
 mkdir -p "$(dirname "$out")"

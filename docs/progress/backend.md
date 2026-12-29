@@ -44,6 +44,15 @@ P5 保留风险：F21-133 第二个持久化 INSERT 失败后的通知计数专�
 
 验证：断网容器 Rust 全目标 Clippy 通过，Rust 全量 332 项单测通过，更新模块 2 项直接单测通过（默认状态不伪造成功、同一操作号持久排队幂等）。该阶段实际补齐 F24-004/F24-005 的入口和状态边界；GitHub 检查、下载、签名、原子换包、回退及浏览器端到端探针仍由 P6-02～P6-10 继续完成。Windows/Apple Silicon 实机、24 小时基准和 72 小时长稳仍未执行。
 
+<a id="p6-02"></a>
+## 2026-12-29 · P6-02 候选构建来源与离线边界
+
+固定候选构建的 `--package-info` 现在可输出 `rustCommit`、`webCommit` 和 `buildProfile`；`container-build-rust.sh build` 将同一提交注入报告，并额外生成 `package-info.json`、`build-evidence.json` 和覆盖三者的 `SHA256SUMS`。未注入来源的开发构建字段保持 `null`，不作为候选来源证明。该改动只记录构建来源和摘要，不发布、不部署、不接触运行状态。
+
+验证：脚本 `bash -n scripts/container-build-rust.sh` 通过；隔离容器用合成来源变量构建并读取 `--package-info`，得到预期提交/模式字段；全目标 Clippy 通过，Rust 全量 332 项单测通过，更新直接单测 2 项通过。
+
+P6-02 其余快照、恢复密钥、离线升级准备、资源预算和许可证清单仍保留为未完成差距；尤其没有把 Python `prepare-upgrade` 或其备份结果折算为 Rust 证据。Windows/Apple Silicon 实机、24 小时基准和 72 小时长稳仍未执行。
+
 <a id="p5-07"></a>
 ## 2026-12-29 · P5-07 设置原子提交与排序复核
 

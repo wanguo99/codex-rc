@@ -58,7 +58,10 @@ async fn main() -> Result<()> {
         println!(
             "{}",
             serde_json::json!({"version":env!("CARGO_PKG_VERSION"),"schemaVersion":store::SCHEMA,
-            "os":std::env::consts::OS,"arch":std::env::consts::ARCH,"apiVersion":2,"coreSessionsOnly":true})
+            "os":std::env::consts::OS,"arch":std::env::consts::ARCH,"apiVersion":2,"coreSessionsOnly":true,
+            "rustCommit":option_env!("CODEX_RC_RUST_COMMIT"),
+            "webCommit":option_env!("CODEX_RC_WEB_COMMIT"),
+            "buildProfile":option_env!("CODEX_RC_BUILD_PROFILE")})
         );
         return Ok(());
     }
