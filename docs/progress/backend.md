@@ -1,6 +1,33 @@
 # Rust 后端进度与专项验证
 
-[第 67 阶段开发交接](backend-handoff.md)列出当前进度、剩余 17 个子阶段和分批复核步骤。
+[第 68 阶段开发交接](backend-handoff.md)列出当前进度、剩余 16 个子阶段和分批复核步骤。
+
+<a id="p5-06"></a>
+## 2026-12-29 · P5-06 阶段顺序与多终端
+
+实现 `225e0802`。复核 769–780。本批新增或复验 12 条记录。累计复核 780/942，已实现 768 项，部分实现 12 项，未进入批次 162 项，待收尾 174 项。
+
+个人库从 6 升到 7，用同一组按顺序追加的表定义核对新库、旧库和只读检查。计划阶段顺序与菜单以主体和工作区为键独立保存，旧客户端缺省时保留，三种枚举值与变化通知均对齐。损坏的附表不自动覆盖。仅有旧行内值时先读出再在写入时迁走，删除勿扰也不会把布局字段写回旧 JSON。排序逐项区分陈旧修订、分区、授权目录与安全整数上限。已排序行重新归档或变成临时、子线程时，整组不写入。
+
+持久终端的关闭、远端 EOF、显式结束分别处理。显式结束在新鲜账号证明及再次授权后只向本次已验证的 tmux 实例发令，丢失退出码返回 unknown，不自动重发。EOF 需要完整发现确认实例消失。特意推迟旧实例的成功回执至同槽替代实例出现，两个后端均保留新实例。原版移动工作台核对切换、收起、被动槽位、取消和确认，逐帧核对阅读、命令与系统键盘按键，最后用合成 SSH 实收字节复核。
+
+Linux x64 离线调试构建 SHA-256 为 `2684a303e9189e72f9e324c2c578ec967f599c2ec34d93fecea9b009d0e78fb4`。格式、Clippy、中央库结构、Rust 个人库相关 4 项、偏好 10 项、终端 10 项通过。Python 基准运行 46 项，容器跳过一项，在宿主隔离重跑终端 14 项全过。双后端专项、原版 Chromium 两场景、原版前端领域 22 项、四个 Python 脚本 Ruff、浏览器脚本语法和 Prettier 均通过。首编传入多一层引用的迁移 SQL 被 SQLx 拒绝，改为解引用静态语句。首轮窗格联验发现工作台额外读取额度，合成 RPC 缺此响应。补齐固定测试额度后保留未知调用、接入次数和输入断言，双端均通过。
+
+```bash
+set -eu
+export PYTHONPATH=backend:tests:scripts
+RC="$PWD/rust/target/debug/codex-rc"
+run=(bash scripts/verify-rust-container.sh --dist "$DIST")
+"${run[@]}" cargo fmt clippy personal preference ssh::terminal build
+"${run[@]}" schema
+"${run[@]}" session_menus order preference_cleanup terminal_slots terminal_input terminal_observations
+"${run[@]}" unit test_session_order test_personal_sync test_terminal_status test_terminal_mux
+.venv/bin/python -B -m unittest test_terminal_mux test_terminal_status
+(cd frontend && node --test tests/workspace/terminal.mjs tests/workspace/terminal-keyboard.mjs)
+.venv/bin/python -B scripts/test_rust_terminal_browser.py "$RC" --dist "$DIST"
+```
+
+`DIST` 为原版构建目录，浏览器依赖原版前端模块及 Playwright 缓存。移动视口为 Linux Chromium，未验真实手机、Windows x64 与 Apple Silicon。24 小时基准和 72 小时长稳暂缓。回退时保留新版目录，切回 `8497d502` 和升级前完整的版本 6 个人库及配套状态。禁止手改库版本。
 
 <a id="p5-05"></a>
 ## 2026-12-29 · P5-05 等待后复核与终端输入
