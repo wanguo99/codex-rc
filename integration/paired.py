@@ -13,6 +13,7 @@ from tempfile import TemporaryDirectory
 from batch import FE, ROOT, read_pins
 from current_contract import CURRENT, select_current
 from current_catalog import CATALOG, check_catalog, select_catalog
+from goal_flows import FLOWS, RECOVERY, TRACES, check_flows, select_flows
 from current_goals import DISMISSED, GOALS, TRANSPORT, check_goals, select_goals
 from current_goals import TRACE as GOAL_TRACE
 from current_order import FILES as ORDER_FILES, install_order, order_result
@@ -71,6 +72,9 @@ CASES = {
     **CATALOG,
     **WRITES,
     **GOALS,
+    **FLOWS,
+    **TRACES,
+    **RECOVERY,
     DISMISSED: GOALS["goalcheck-permission"],
     GOAL_TRACE: GOALS["goalcheck-preflight"],
     TRANSPORT: GOALS["goalcheck-preflight"],
@@ -173,7 +177,7 @@ def prepare(folder, target, version, group, matrix, browsers):
     return src, env
 
 
-def summarize(report, code, engine, group, scenario, count):
+def summarize(report, code, engine, group, scenario, count, view=None):
     """Keep only stable assertion IDs. Never export exceptions, free text, requests or credentials."""
     scenario = scenario.replace("current-release-", "current-return-")
     checks = report.get("checks", [])
@@ -228,6 +232,7 @@ def summarize(report, code, engine, group, scenario, count):
         and order_result(scenario, ids)
         and check_writes(scenario, ids, checks)
         and check_goals(scenario, ids)
+        and check_flows(scenario, ids, view)
         and check_catalog(scenario, ids)
         and (
             scenario != "initial-wait"
@@ -298,7 +303,7 @@ def probe(src, env, binary, folder, group, scenario, engine, view, count):
         report = json.loads((folder / (label + ".out")).read_bytes())
     except json.JSONDecodeError:
         report = {}
-    result = summarize(report, job.returncode, engine, group, scenario, count)
+    result = summarize(report, job.returncode, engine, group, scenario, count, view)
     print(label, "PASS" if result["passed"] else "FAIL", len(result["checks"]), flush=True)
     return dict(group=group, case=scenario, engine=engine, view=view, **result)
 
@@ -349,6 +354,7 @@ def run(args):
                 install_order(src, scenarios, group)
                 select_writes(src, scenarios, group)
                 select_goals(src, scenarios, group)
+                select_flows(src, scenarios, group)
                 select_catalog(src, scenarios, group)
                 observe_cycles(src, scenarios)
                 reference_notice(src, scenarios, group)

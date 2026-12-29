@@ -96,7 +96,7 @@ def verify(row, raw, expected, batch, proof):
         report = json.loads(raw)
     except json.JSONDecodeError:
         report = {}
-    summary = summarize(report, row["exit"], engine, group, case, proof["frontendFiles"])
+    summary = summarize(report, row["exit"], engine, group, case, proof["frontendFiles"], view)
     require({k: row.get(k) for k in summary} == summary, "Changed observation")
     require(
         row.keys() == summary.keys() | {"group", "case", "engine", "view", "batch", "run"}, "Extra fields"

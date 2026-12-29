@@ -811,3 +811,25 @@ python3 -EsB integration/browser_matrix.py "integration/batches/$batch.json" \
 ```
 
 [001 读表示例](../docs/comparison/001/pairs/README.md)。只读目录顶层已导出的浏览器 JSONL，排除非浏览器信号样本。每个来源的组、场景、内核和视口不允许重复。按真实运行号核对，缺组单列。保留先导、诊断、复验和首测的来源。旧预期可能与正式清单不一致，不将通过次数作为完整功能的验收结论。
+
+## 目标详情、重接与冲突稿
+
+原历史入口在 Rust 上仍有“无目标能力”或“无方案”的旧预期。联调用 [goal_flows.py](goal_flows.py) 在单次测试的临时副本选取已有的完整目标能力断言，保留原后端身份、页面、真实回执、响应顺序、读写范围和原生计数。按哈希核对历史驱动和公共依赖，发现变化先审核输入。只使用合成操作，不能指向外部服务。以下三类任务各开独立目录，沿用[运行函数](#计划等待排序与写入回执)。
+
+```bash
+flows="goalflow-events goalflow-manual goalflow-proposal goalflow-review goalflow-status goalflow-uncertain goalflow-reentry goalflow-early goalflow-synced goalflow-recovery goalflow-unchanged"
+groups=(--groups A B C D)
+for engine in chromium firefox webkit
+do
+  run_isolated_pair "flows-$engine" "${groups[@]}" --engines "$engine" --views desktop touch --cases $flows
+done
+run_isolated_pair guard "${groups[@]}" --engines chromium --views desktop \
+  --cases goalinspect-early goalinspect-synced
+run_isolated_pair retain "${groups[@]}" --engines chromium --views desktop \
+  --cases goalretain-early goalretain-synced
+```
+
+- `goalflow` 经过 H088 的计划、目标两次核验，保留原 W 断言、明确操作、末尾设备和原生校验。重接时 `early` 表示目录未返回，`synced` 等到目录已反映接入后再继续。每个场景有独立合成实例。
+- `goalinspect` 在 W19-282.reentry 原断言之后增加计数。按顺序记录目标详情读取数、冲突提示是否可见、输入框数、是否仍为改写值、提交按钮数、提交是否禁用、操作数、先前草稿入口数、目标窗口是否可见、原条件是否通过。原失败仍返回失败。
+- `goalretain` 核对手工输入与原方案、重接前内容均不相同。若意外自动刷新并失去编辑，则确认新目标、旧稿入口和写入数，放行延后目录确认同一代次接入后再次核对。命中 `INT.goal.draft.gap` 即使所有夹具及原生数量符合复现要求也计入未通过。其余路径仍需主动刷新并核对只读冲突稿。
+- 使用 `rollup.py` 分别按同一组合、引擎、视口与场景名导出。001 的 Chromium 首轮按 A/B 与 C/D 分目录，两组各自的触摸另起，因此每个组别、内核和视口在同一次聚合中只有一个先导。不同批次永远分别记录。
