@@ -50,3 +50,33 @@ python3 -EsB integration/batch.py changes integration/batches/001.json --next in
 `pin` 使用本轮获取的四条远端跟踪引用，拒绝覆盖清单。联调来源为已推送的工具提交，记录该批的提交随后产生，避免自引用。仅记录进度的文档变更无需重建，若文档也作为测试输入，须重跑相应专项。主线定义、API、事件或公共工具变化要重新核对全部组合。增量只提供定位证据，最终收录仍需同批四组完整验证。
 
 在仓库根目录运行 `python3 -EsB -m unittest discover -s integration` 检查联调工具。
+
+## 附加验证
+
+```bash
+python3 -EsB integration/evidence.py "$pins" "$matrix" A B C D
+```
+
+按组检查归档回执和二进制、缓存、资源摘要。包含 A 与 B 或 D 时在独立临时目录把 A 的资源与另一组的真实清单配对，要求拒绝。增量可指定组别。仅完整批次可以使用上面的 `batch.py verify` 评估四组之间的关系。
+
+FE13 专项在前端固定提交的独立干净检出中执行，保留该提交自己的证据文档。使用与主线相同的锁定 Python 依赖和独立虚拟环境。
+
+```bash
+PYTHONPATH=backend:tests:scripts:scripts/frontend_acceptance python -B -W error -m unittest discover -v -s scripts/frontend_acceptance -p 'test_fe13*.py'
+```
+
+## 双客户端和业务专项
+
+从联调仓库执行。使用上面的虚拟环境、Node.js 与已安装 Playwright 对应版本的浏览器。仅用回环服务、临时 SSH 主机、合成用户和隔离目录。原始日志保存在每轮私有目录中，勿提交。先核对测试提交及其依赖，再运行。
+
+```bash
+python -EsB integration/paired.py "$pins" "$matrix" "$space/clients" \
+  --groups A B C D --engines chromium firefox webkit --views desktop touch
+python -EsB integration/paired.py "$pins" "$matrix" "$space/business" \
+  --groups A B C D --cases focus order appearance menus stages report limits revision queue delivery \
+  coalesced history search batch selection detached uploads receipts prompts plan-order timeout
+```
+
+每组从双端接入开始。浏览器测试加载该组已核验的 dist。A/B 使用固定的主线 Python 源码，C/D 运行核验过的对应 Rust 单文件。前端提交提供专项脚本与测试夹具，不导入它的旧后端。浏览器真实加载并复核静态资源，Python 源码测试和单文件测试分开记。三内核桌面与模拟触摸使用各自的全新状态。当前双端契约采用 `fe11_clients_pair.py`，要求同键修订后拒绝旧答案。历史 FE13 的续页与发送预检仅允许 Python，`current_pairs.py` 为 Rust 独立选择相同的浏览器断言、原生检查和次数要求，不改上游脚本。
+
+每个选择组合只能出现一次。非零退出、缺少有效报告、服务或资源不符均不会通过。每次失败保留独立的检查列表，报告中的失败标签有时指向最后一次检查，需要结合原始脚本定位。重跑请换新目录。

@@ -1,0 +1,194 @@
+"""Replay the same synthetic two-device probes on one or more groups, using verified Web assets."""
+
+import argparse
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+
+from batch import FE, ROOT, read_pins
+from evidence import checked_group, context
+from prepare_matrix import extract
+from scripts.build.artifacts import manifest
+from scripts.build.common import digest, private, require
+
+CASES = {
+    "clients": "fe11_clients_pair",
+    "focus": "fe11_pending_pair --case expand",
+    "revision": "fe11_pending_pair --case revision",
+    "queue": "fe11_pending_pair --case queue",
+    "delivery": "fe11_pending_pair --case delivery",
+    "coalesced": "fe11_pending_pair --case coalesced",
+    "history": "fe13_paging_pair",
+    "menus": "fe13_menus_pair",
+    "prompts": "fe13_prompt_pair",
+    "detached": "fe13_detached_pair",
+    "appearance": "fe12_appearance_pair",
+    "order": "fe11_order_commit_pair",
+    "uploads": "fe11_uploads_pair",
+    "selection": "fe11_selection_pair",
+    "plan-order": "fe12_order_sync_pair",
+    "batch": "fe11_catalog_pair --case batch",
+    "search": "fe11_catalog_pair --case search",
+    "receipts": "fe11_capability_pair --case receipts-same",
+    "stages": "fe13_plan_pair --case stages",
+    "report": "fe13_plan_pair --case report",
+    "limits": "fe13_plan_pair --case limits",
+    "timeout": "fe13_plan_pair --case timeout",
+}
+ENGINES = ("chromium", "firefox", "webkit")
+CLIENTS = {"W18-272", "W18-631", "W18-647", "W18-660", "W18-764", "W18-765", "W18-768"}
+ID = re.compile(r"[A-Za-z0-9_.:-]{1,120}")
+
+
+def prepare(folder, target, version, group, matrix, browsers):
+    """The test harness comes from the FE pin. Only the selected Web occupies frontend/."""
+    src = folder / "src"
+    web = "frontend" if group in "AC" else "rust-frontend"
+    sources = version["sources"]
+    extract(ROOT, version["branches"][FE]["commit"], src, ("scripts", "tests"))
+    extract(ROOT, sources["backend"]["commit"], src, ("backend",))
+    extract(ROOT, sources[web]["tree"], src / "frontend")
+    shutil.copytree(target / "frontend/dist", src / "frontend/dist")
+    for name in ("tmp", "home"):
+        (folder / name).mkdir()
+    env = dict(
+        PATH=os.environ["PATH"],
+        LANG="C.UTF-8",
+        HOME=str(folder / "home"),
+        TMPDIR=str(folder / "tmp"),
+        PYTHONPATH="backend:tests:scripts:scripts/frontend_acceptance",
+        PLAYWRIGHT_BROWSERS_PATH=str(browsers.resolve(strict=True)),
+        PYTHONDONTWRITEBYTECODE="1",
+    )
+    cache = folder / "npm"
+    shutil.copytree(matrix / ".local/builder/downloads/npm/_cacache", cache / "_cacache")
+    subprocess.run(
+        ["npm", "ci", "--prefix", "frontend", "--offline", "--no-audit", "--no-fund", "--cache", cache],
+        cwd=src,
+        env=env,
+        check=True,
+        stdout=subprocess.DEVNULL,
+    )
+    return src, env
+
+
+def summarize(report, code, engine, group, scenario, count):
+    """Keep only stable assertion IDs. Never export exceptions, free text, requests or credentials."""
+    checks = report.get("checks", [])
+    service = report.get("serviceChecks", [])
+    ids = [item.get("id") for item in checks + service]
+    require(all(isinstance(i, str) and ID.fullmatch(i) for i in ids), "Invalid check identifier")
+    encoded = report.get("compressedFiles", {})
+    correct = (
+        report.get("engine") == engine
+        and report.get("backend") == ("python" if group in "AB" else "rust")
+        and report.get("publicFiles", 0) + encoded.get("br", 0) + encoded.get("gzip", 0) == count
+    )
+    ok = (
+        code == 0
+        and correct
+        and bool(checks)
+        and not report.get("failed")
+        and not any(i.startswith(("BLOCKED", "FE7-RUST-BLOCKED")) for i in ids)
+        and (scenario != "clients" or CLIENTS.issubset(ids))
+    )
+    result = dict(passed=ok, exit=code, checks=ids, assets=correct)
+    if re.fullmatch(r"[\d.]+", str(report.get("browserVersion", ""))):
+        result["browser"] = report["browserVersion"]
+    if not ok:
+        tag = str(report.get("failed", ""))
+        result["failure"] = tag if ID.fullmatch(tag) else "unverified"
+    return result
+
+
+def probe(src, env, binary, folder, group, scenario, engine, view, count):
+    script, *args = CASES[scenario].split()
+    entry = f"scripts/frontend_acceptance/{script}.py"
+    if group in "CD" and scenario in ("history", "detached"):
+        entry = str(Path(__file__).with_name("current_pairs.py"))
+        args.insert(0, scenario)
+    if group in "CD":
+        args.extend(["--rust-binary", str(binary)])
+    if view == "touch":
+        args.append("--narrow")
+    label = f"{group}-{scenario}-{engine}-{view}"
+    command = [sys.executable, "-B", "-W", "error", entry, *args]
+    with (folder / (label + ".out")).open("xb") as output, (folder / (label + ".err")).open("xb") as errors:
+        job = subprocess.run(
+            command,
+            cwd=src,
+            env=env | {"PLAYWRIGHT_BROWSER": engine},
+            stdout=output,
+            stderr=errors,
+            stdin=subprocess.DEVNULL,
+        )
+    try:
+        report = json.loads((folder / (label + ".out")).read_bytes())
+    except json.JSONDecodeError:
+        report = {}
+    result = summarize(report, job.returncode, engine, group, scenario, count)
+    print(label, "PASS" if result["passed"] else "FAIL", len(result["checks"]), flush=True)
+    return dict(group=group, case=scenario, engine=engine, view=view, **result)
+
+
+def run(args):
+    os.umask(0o077)
+    require(os.geteuid() != 0 and __debug__, "Use an unprivileged account with assertions enabled")
+    root = args.matrix.absolute()
+    pins = read_pins(args.pins)
+    source = context(root, pins)
+    output = args.output.absolute()
+    require(
+        output == output.resolve() and not output.is_relative_to(root), "Use a new private evidence directory"
+    )
+    require(not output.is_relative_to(ROOT) or output.is_relative_to(ROOT / ".local"), "Keep logs private")
+    output.mkdir(mode=0o700)
+    raw = private(output / "private")
+    scenarios = list(dict.fromkeys(["clients", *args.cases]))
+    failed = 0
+    with (output / "results.jsonl").open("x") as ledger:
+        for group in args.groups:
+            target, proof = checked_group(root, source, group)
+            binary = target / "backend/codex-rc"
+            with TemporaryDirectory(prefix="int-") as tmp:
+                src, env = prepare(Path(tmp).resolve(), target, source[0], group, root, args.browsers)
+                web = src / "frontend/dist"
+                for scenario in scenarios:
+                    for engine in args.engines:
+                        for view in args.views:
+                            require(manifest(web)["sha256"] == proof["frontendSha256"], "Changed Web files")
+                            require(digest(binary) == proof["binarySha256"], "Changed service")
+                            row = probe(
+                                src, env, binary, raw, group, scenario, engine, view, proof["frontendFiles"]
+                            )
+                            row.update(batch=source[0]["batch"], run=proof["run"])
+                            print(json.dumps(row, separators=(",", ":")), file=ledger, flush=True)
+                            failed += not row["passed"]
+                require(manifest(web)["sha256"] == proof["frontendSha256"], "Changed Web files")
+    return int(failed != 0)
+
+
+def cli():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("pins", type=Path)
+    p.add_argument("matrix", type=Path)
+    p.add_argument("output", type=Path)
+    p.add_argument("--groups", nargs="+", choices=list("ABCD"), required=True)
+    p.add_argument("--cases", nargs="+", choices=list(CASES), default=["clients"])
+    p.add_argument("--engines", nargs="+", choices=ENGINES, default=["chromium"])
+    p.add_argument("--views", nargs="+", choices=("desktop", "touch"), default=["desktop"])
+    p.add_argument("--browsers", type=Path, default=Path.home() / ".cache/ms-playwright")
+    args = p.parse_args()
+    for key in ("groups", "cases", "engines", "views"):
+        if len(set(getattr(args, key))) != len(getattr(args, key)):
+            p.error("Duplicate selection: " + key)
+    return run(args)
+
+
+if __name__ == "__main__":
+    sys.exit(cli())
