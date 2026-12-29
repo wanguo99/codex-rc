@@ -126,3 +126,7 @@ B、D 各核对 275 个 HTTPS 响应，Web 均为 `b4a551bc8459…`。核对持�
 ## 001 · 提示词与身份状态
 
 [提示词复现](../acceptance/001/prompts.md)在 A 的 5 次、C 的 3 次运行中证实两端新输入都丢失。将 INT-006 提高到 P0。B、D 各 3 次完整通过。另将缺少必需字段的身份回包与[首次 429](../acceptance/001/auth-unavailable.jsonl)分开记录，后者四组均可重新读取，见 INT-031。
+
+## 001 · Python 参考记录
+
+逐一对照[主线测试标识](../comparison/001/units/README.md)及当批四份工程回执。1,011 项中有 11 个新增名称。U0529、U0535 对应原计划清空行为。保留两项历史记录和已改变的现行断言。另对 A、B 各自重放 [19 条归档 Python 检查](../acceptance/001/reference-archive.json)，两组均通过。

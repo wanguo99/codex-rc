@@ -549,3 +549,12 @@ run_matrix_probe auth-unavailable --groups A B C D --cases registry-links-unavai
 ```
 
 `prompt-initial` 于首个 GET 响应出现时立刻读取并核对正文。`prompt-server` 在首次 GET 原样递交之前记录实际服务回复，检查修订 0 和空库，不重试、不跟随重定向，不修改 PUT 或冲突后的读取。两种时序分开记录。`registry-links-unavailable` 先核对真实匿名响应，再给页面首读返回 429。原先的必需字段省略场景仍单独运行。
+
+## 核对 Python 用例
+
+```bash
+python3 -EsB integration/unit_index.py "$pins" docs/acceptance/001 "$space/unit-index"
+python -EsB integration/reference_cases.py "$pins" "$matrix" "$space/reference-Y" "$space/reference-Y.json"
+```
+
+第一步核对 104 个模块各自的执行和跳过列表摘要，独立索引历史 U、Y 和主线变更。第二步在隔离依赖环境取锁定的前端独立脚本，逐条点名 Y001～019，分别搭配 A、B 两组已验证的网页。输出保留每条状态、日志摘要和构建编号，正文只在私有目录。

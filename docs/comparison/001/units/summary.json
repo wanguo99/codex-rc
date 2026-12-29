@@ -1,0 +1,35 @@
+{
+  "additions": 11,
+  "all": {
+    "仅历史名称": 2,
+    "独立脚本": 19,
+    "跳过": 10,
+    "通过": 1001
+  },
+  "batch": "82df2e9cf94b42e9a5402b0995879a91",
+  "historical": {
+    "仅历史名称": 2,
+    "跳过": 10,
+    "通过": 990
+  },
+  "inputs": {
+    "engineering-A.json": "3d580e46f092bd425753007b70ed5d00e21135cea104c79e05724f96f91c025d",
+    "engineering-B.json": "5c315e4df8225d2409be5de4db1257b0368153314aae14597b3dbde5fb20762e",
+    "engineering-C.json": "32c0f24412150eb43a784eedc20efa5c9570a1f95396e12ef21267b8ef288034",
+    "engineering-D.json": "884037c5f64338b12f2511cd4a157c38e9c8c13e0b4eb7a5c91f8ce107511081"
+  },
+  "inventory": 1002,
+  "linkedFeatures": 855,
+  "linkedInteractions": 726,
+  "main": "315a1e8b986f4692015035fe19a591ed0c86f46a",
+  "modules": 104,
+  "sha256": "fb4f6a4fd59a62d25584f373f0011010b3415fe622f42e25f020249ca8284201",
+  "shared": 761,
+  "web": {
+    "仅历史名称": 2,
+    "独立脚本": 19,
+    "跳过": 1,
+    "通过": 758
+  },
+  "webReferences": 780
+}

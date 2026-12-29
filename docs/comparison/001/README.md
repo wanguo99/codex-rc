@@ -32,3 +32,5 @@ do
   cmp "docs/comparison/001/$file" ".local/check-001/$file"
 done
 ```
+
+[Python 用例逐项对照](units/README.md)可反查 1,002 个 U、780 个 Y 及工程新增的 11 条测试。首轮跳过、两个旧计划条件和独立脚本分列。
