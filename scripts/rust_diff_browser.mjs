@@ -10,7 +10,7 @@ async function probe() {
   const { url, password } = await json(stdin)
   assert.match(url, /^https:\/\/127\.0\.0\.1:[1-9]\d{0,4}$/)
   const { origin, port, host } = new URL(url)
-  assert.ok(origin === url && Number(port) >= 1024 && port !== '7002')
+  assert.ok(origin === url && Number(port) >= 1024 && !['6201', '6202', '7002', '8001'].includes(port))
   assert.ok(typeof password === 'string' && password.length)
   const appearance = url + '/api/v2/appearance'
   const events = 'wss://' + host + '/api/v2/events'
@@ -51,14 +51,22 @@ async function probe() {
     await page.fill('#login-name', 'admin')
     await page.fill('#login-password', password)
     stage = 'workspace'
-    const [initial, frame] = await Promise.all([
+    // Opening settings while the initial body is still in flight reuses that GET.
+    // Observe completion before clicking and require the same request, even on a fast response.
+    const [initial, completed, frame] = await Promise.all([
       response('GET'),
+      page.waitForEvent('requestfinished', (r) => r.url() === appearance && r.method() === 'GET'),
       page
         .waitForEvent('websocket', (ws) => ws.url() === events)
         .then((ws) => ws.waitForEvent('framereceived')),
       page.locator('button[type=submit]').click(),
     ])
+    stage = 'appearance-initial'
     assert.equal(initial.status(), 200)
+    assert.ok(completed === initial.request())
+    const original = await initial.json()
+    assert.deepEqual(original, { revision: 0, settings: null })
+    stage = 'workspace-snapshot'
     const snapshot = JSON.parse(frame.payload)
     assert.equal(snapshot.type, 'targets.changed')
     assert.equal(snapshot.schemaVersion, 2)
@@ -68,16 +76,21 @@ async function probe() {
     const button = (name) => panel.getByRole('button', { name, exact: true })
     const theme = panel.getByLabel('主题', { exact: true })
     const read = async () => {
+      const label = stage
       const [reply] = await Promise.all([
         response('GET'),
         page.getByRole('button', { name: '系统设置', exact: true }).click(),
       ])
+      stage = label + '-status'
       assert.equal(reply.status(), 200)
+      stage = label + '-tab'
       await panel.getByRole('tab', { name: '外观', exact: true }).click()
+      stage = label + '-value'
       return reply.json()
     }
     stage = 'appearance-read'
     const before = await read()
+    assert.deepEqual(before, original)
     assert.ok(Number.isSafeInteger(before.revision) && before.revision >= 0)
     const previous = await theme.inputValue()
     const next = previous === 'light' ? 'dark' : 'light'
