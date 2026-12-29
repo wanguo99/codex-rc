@@ -833,3 +833,27 @@ run_isolated_pair retain "${groups[@]}" --engines chromium --views desktop \
 - `goalinspect` 在 W19-282.reentry 原断言之后增加计数。按顺序记录目标详情读取数、冲突提示是否可见、输入框数、是否仍为改写值、提交按钮数、提交是否禁用、操作数、先前草稿入口数、目标窗口是否可见、原条件是否通过。原失败仍返回失败。
 - `goalretain` 核对手工输入与原方案、重接前内容均不相同。若意外自动刷新并失去编辑，则确认新目标、旧稿入口和写入数，放行延后目录确认同一代次接入后再次核对。命中 `INT.goal.draft.gap` 即使所有夹具及原生数量符合复现要求也计入未通过。其余路径仍需主动刷新并核对只读冲突稿。
 - 使用 `rollup.py` 分别按同一组合、引擎、视口与场景名导出。001 的 Chromium 首轮按 A/B 与 C/D 分目录，两组各自的触摸另起，因此每个组别、内核和视口在同一次聚合中只有一个先导。不同批次永远分别记录。
+
+## 007 同批浏览器复验
+
+[来源](../docs/acceptance/007/README.md)经 `batch.py verify` 核验后，使用 [joint.py](joint.py) 的 43 组固定输入。每个 `paired.py` 场景名只归入一组，184 种输入加每个适用页面组合的双设备先导。按适用范围预计 3,674 条主体或诊断、576 条先导。旧预期和诊断均保留，不能用输入数推算功能完成率。使用前文的 Linux 私有临时区及隔离虚拟环境。下面以先复查两处草稿丢失为例。
+
+```bash
+umask 077
+pins=integration/batches/007.json
+matrix="$space/matrix-007"
+raw="$space/joint-007"
+python3 -EsB integration/batch.py verify "$pins" "$matrix" > "$space/verified-007.json"
+for group in A B C D
+do
+    code=0
+    python -EsB integration/joint.py "$matrix" "$raw" draft-loss goal-input --group "$group" || code=$?
+    printf '%s %s\n' "$group" "$code"
+done
+mkdir "$space/joint-reports"
+python -EsB integration/joint.py "$matrix" "$raw" draft-loss goal-input --publish "$space/joint-reports"
+```
+
+每个目录只写一次。一次命令可指定多个适用的输入组，失败的业务断言不会停止独立检查，最后返回非零。若遇到来源或程序错误，先核对缺失的回执。汇总只接受对应批次和运行编号，复核原始报告、资源、范围及完整性，拒绝缺组、重复和改写。输入对应的四组、内核及视口由 `SUITES` 指定。加测另建目录。原始输出、浏览器状态和日志仅留在私有临时区。
+
+H020 与 E00 订阅、H075 主动重连、服务退出分别使用 `restore_triggers_lab.py 007`、上文的 `rollback_lab.py` 及 `exit_lab.py`。007 的订阅检查另核对完整四组的 `docs/acceptance/007/matrix.json`。对 006 连接资料的历史回执按 `93f80fb9` 的验证器校验，新重放还绑定当前验证器和探针的摘要。
