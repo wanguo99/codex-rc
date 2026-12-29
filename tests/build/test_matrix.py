@@ -10,7 +10,7 @@ import unittest
 from unittest.mock import patch
 
 import prepare_matrix as prepare
-from verify_matrix import compare, expect, verify_cache
+from verify_matrix import compare, expect, verify, verify_cache
 
 from scripts.build import testing
 from scripts.build.common import read, write
@@ -41,6 +41,36 @@ class MatrixTests(unittest.TestCase):
             write(web / "budget-graph.json", {"altered": True})
             with self.assertRaisesRegex(ValueError, "report changed"):
                 verify_cache(root, web, "rust-frontend", "key")
+
+    def test_explicit_pins_are_complete_and_cannot_change_default_or_initial_inputs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "sources.json"
+            original = prepare.PINS.copy()
+            review = prepare.ROOT / "tests/build/pins/fe13.7-p6-06.json"
+            selected = prepare.read_pins(review)
+            self.assertNotEqual(selected, original)
+            self.assertEqual(prepare.mapping(False, selected), (selected, prepare.SOURCES))
+            self.assertEqual(prepare.mapping(False, prepare.read_pins(None))[0], original)
+            write(
+                Path(tmp) / "versions.json",
+                dict(freeze="refresh", branches={k: dict(commit=v) for k, v in selected.items()}),
+            )
+            with self.assertRaisesRegex(ValueError, "Wrong branch commits"):
+                verify(Path(tmp))
+            with self.assertRaisesRegex(ValueError, "layout"):
+                prepare.mapping(True, selected)
+            for invalid in (
+                {},
+                [],
+                {**selected, "unexpected": "a" * 40},
+                *(selected | {"main": ref} for ref in (None, "main", "a" * 39, "B" * 40, "--help")),
+            ):
+                write(path, invalid)
+                with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                    prepare.read_pins(path)
+            path.write_text('{"main":"a","main":"b"}')
+            with self.assertRaisesRegex(ValueError, "Duplicate"):
+                prepare.read_pins(path)
 
     def test_revision_and_directory_move_together(self):
         initial, before = prepare.mapping(True)

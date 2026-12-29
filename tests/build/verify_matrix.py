@@ -6,7 +6,7 @@ from pathlib import Path
 import re
 from types import SimpleNamespace
 
-from prepare_matrix import PROFILES, SOURCES, describe, inputs, layout
+from prepare_matrix import PROFILES, SOURCES, describe, inputs, layout, mapping, read_pins
 
 from scripts.build.artifacts import verify_web, web_key
 from scripts.build.common import digest, key, main, read, require
@@ -210,10 +210,16 @@ def compare(results):
     )
 
 
-def verify(root):
+def verify(root, pins=None):
     root = root.resolve(strict=True)
     version = checked(root / "versions.json")
-    expected = describe(root, version["freeze"] == "initial")
+    original = version["freeze"] == "initial"
+    requested, _ = mapping(original, pins)
+    require(
+        {name: info["commit"] for name, info in version["branches"].items()} == requested,
+        "Wrong branch commits. Check the independent --pins for this matrix batch.",
+    )
+    expected = describe(root, original, pins)
     expect(version, **expected)
     files = inputs(root)
     layout(root, version, files)
@@ -243,8 +249,11 @@ def verify(root):
 def cli():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("checkout", type=Path)
+    parser.add_argument("--pins", type=Path, help="Independent pins file used for this batch")
     args = parser.parse_args()
-    print(json.dumps(verify(args.checkout), ensure_ascii=False, indent=2, sort_keys=True))
+    print(
+        json.dumps(verify(args.checkout, read_pins(args.pins)), ensure_ascii=False, indent=2, sort_keys=True)
+    )
 
 
 if __name__ == "__main__":

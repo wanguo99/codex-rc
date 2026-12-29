@@ -6,6 +6,7 @@ The only build commands are Devtool's own. Never change the caller's index, work
 import argparse
 from datetime import datetime, timezone
 import io
+import json
 import os
 from pathlib import Path
 import shutil
@@ -16,7 +17,7 @@ import uuid
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from scripts.build.common import digest, git, key, main, private, require, write
-from scripts.build.snapshot import PRIVATE, SKIP, entries, revision, sources
+from scripts.build.snapshot import BASE, PRIVATE, SKIP, entries, revision, sources
 
 # The versioned paths are part of the freeze. Never fall back to another directory.
 INITIAL = {
@@ -37,7 +38,31 @@ SOURCES = {
 }
 
 
-def mapping(original):
+def read_pins(path):
+    """Only explicit, complete commit IDs from an independently supplied file."""
+    if path is None:
+        return None
+
+    def branches(pairs):
+        require(len(dict(pairs)) == len(pairs), "Duplicate matrix branch")
+        return dict(pairs)
+
+    require(path.is_file() and not path.is_symlink(), "Expected a regular matrix pins file")
+    values = json.loads(path.read_bytes(), object_pairs_hook=branches)
+    require(
+        isinstance(values, dict) and values.keys() == PINS.keys(), "Expected exactly four matrix branches"
+    )
+    require(
+        all(isinstance(sha, str) and BASE.fullmatch(sha) for sha in values.values()),
+        "Matrix inputs must be full Git commit IDs",
+    )
+    return values
+
+
+def mapping(original, pins=None):
+    if pins is not None:
+        require(not original, "Explicit pins require the current source layout")
+        return pins, SOURCES
     if original:
         return INITIAL, SOURCES | {"rust-frontend": ("feature/rust-rc-frontend", "frontend")}
     return PINS, SOURCES
@@ -161,8 +186,8 @@ def layout(root, version, files):
             require((blob, files[name][1]) == expected[name], "Changed matrix input: " + name)
 
 
-def describe(root, original=False):
-    pins, locations = mapping(original)
+def describe(root, original=False, pins=None):
+    pins, locations = mapping(original, pins)
     framework = revision(root)
     commits = {name: dict(commit=sha, rootTree=oid(root, sha + "^{tree}")) for name, sha in pins.items()}
     sources = {
@@ -207,8 +232,8 @@ def describe(root, original=False):
     )
 
 
-def prepare(destination, original=False):
-    pins, locations = mapping(original)
+def prepare(destination, original=False, overrides=None):
+    pins, locations = mapping(original, overrides)
     root = Path(os.path.abspath(destination))
     require(root == root.resolve() and not root.exists(), "Use a new, unlinked acceptance directory")
     require(
@@ -232,10 +257,10 @@ def prepare(destination, original=False):
             "merge-base",
             "--is-ancestor",
             INITIAL["feature/rust-rc-frontend"],
-            PINS["feature/rust-rc-frontend"],
+            pins["feature/rust-rc-frontend"],
         )
     for sha in pins.values():
-        oid(ROOT, sha + "^{commit}")
+        require(oid(ROOT, sha + "^{commit}") == sha, "Expected a commit object, not a tag")
     root.mkdir(mode=0o700, parents=True)
     git(root, "init", "-q", "--template=")
     git(
@@ -263,7 +288,7 @@ def prepare(destination, original=False):
             (root / "configs/build" / file).open("xb") as out,
         ):
             shutil.copyfileobj(src, out)
-    versions = describe(root, original)
+    versions = describe(root, original, overrides)
     versions.update(batch=uuid.uuid4().hex, preparedAt=datetime.now(timezone.utc).isoformat())
     write(root / "versions.json", versions)
     files = inputs(root)
@@ -280,13 +305,15 @@ def prepare(destination, original=False):
 def cli():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("destination", type=Path)
-    parser.add_argument(
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument("--pins", type=Path, help="Reviewed JSON with four exact branch commits")
+    selection.add_argument(
         "--initial",
         action="store_true",
         help="Use the original BUILD-01 commits, from before the frontend move.",
     )
     args = parser.parse_args()
-    prepare(args.destination, args.initial)
+    prepare(args.destination, args.initial, read_pins(args.pins))
 
 
 if __name__ == "__main__":
