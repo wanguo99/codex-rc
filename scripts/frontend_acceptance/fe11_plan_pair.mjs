@@ -1,7 +1,7 @@
 // All updates come from the disposable SSH peer. No fulfillment of HTTP or WSS traffic.
 import assert from 'node:assert/strict'
 import { narrow, button, check, pair, fixture } from './registry_fixture.mjs'
-import { reader, signal, rust, exact, selectActive } from './plan_fixture.mjs'
+import { reader, signal, legacyPlan, exact, selectActive } from './plan_fixture.mjs'
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
 async function run(page, writes, activate) {
@@ -89,15 +89,15 @@ async function run(page, writes, activate) {
   )
   const repeat = await next('repeat')
   check(
-    rust ? 'FE11.rust.reportId.gap' : 'FE11.plan.reportId',
+    legacyPlan ? 'FE11.rust.reportId.gap' : 'FE11.plan.reportId',
     same(repeat.plan, current.plan) &&
       repeat.thread.planRevision === current.thread.planRevision &&
-      (rust
+      (legacyPlan
         ? !current.thread.planReportId && !repeat.thread.planReportId
         : !!current.thread.planReportId &&
           !!repeat.thread.planReportId &&
           repeat.thread.planReportId !== current.thread.planReportId),
-    rust
+    legacyPlan
       ? '内容相同的两次上报无 planReportId，无法依靠该字段确认重复上报'
       : '重复上报内容不变，独立上报编号已更换',
   )
@@ -117,7 +117,7 @@ async function run(page, writes, activate) {
     ['long', 1],
   ]) {
     const incoming = await next(step)
-    if (rust) {
+    if (legacyPlan) {
       check(
         'FE11.rust.' + step + '.gap',
         same(incoming.plan, hundred.plan) &&
@@ -140,7 +140,7 @@ async function run(page, writes, activate) {
     last = incoming
   }
   const empty = await next('empty')
-  if (rust) {
+  if (legacyPlan) {
     check(
       'FE11.rust.empty.gap',
       !empty.plan &&

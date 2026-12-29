@@ -9,6 +9,9 @@ import { readerAccess } from './reader_fixture.mjs'
 const socketPath = process.env.RC_STAGE_FIXTURE_SOCKET
 delete process.env.RC_STAGE_FIXTURE_SOCKET
 export const rust = mode === 'rust'
+// Archived FE11 runs keep their Rust counterexamples. Only the explicit
+// FE13 checklist runner can opt into the current positive contract.
+export const legacyPlan = rust && process.env.RC_FE13_PLAN !== 'current'
 export const exact = (root, name) => root.getByText(name, { exact: true })
 export const dialog = (page, name) => page.getByRole('dialog', { name, exact: true })
 export const reader = readerAccess()

@@ -41,10 +41,11 @@ class ReportTarget(GenerationTarget):
         progress(active=True),
     )
 
-    def __init__(self, root, *, rust, profile):
+    def __init__(self, root, *, legacy_rust, profile):
         super().__init__(root)
         self.profile = profile
-        if not rust and profile != "observe-main-gap":
+        self.legacy_rust = legacy_rust
+        if not legacy_rust and profile != "observe-main-gap":
             self.active_sequence = (*ACTIVE_SEQUENCE, "repeat", "invalid", "replacement")
 
     async def advance(self, step):
@@ -59,7 +60,8 @@ class ReportTarget(GenerationTarget):
         await self.emit("turn/plan/updated", turnId=self.turn, plan=rows if step == "replacement" else [])
 
     def verify(self, mode):
-        if mode == "rust":
+        if self.legacy_rust:
+            assert mode == "rust"
             count = 1
         elif self.profile == "observe-main-gap":
             count = 2
@@ -84,7 +86,7 @@ if __name__ == "__main__":
     profile = (
         "observe-main-gap" if options.observe_main_gap else "timeout" if options.wait_report else "strict"
     )
-    factory = partial(ReportTarget, rust=bool(binary), profile=profile)
+    factory = partial(ReportTarget, legacy_rust=bool(binary), profile=profile)
     with (
         TemporaryDirectory(prefix="fe11-") as directory,
         patch.dict(os.environ, {"RC_FE11_PROFILE": profile}),

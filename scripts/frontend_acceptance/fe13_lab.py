@@ -160,6 +160,10 @@ def run(lab, suite, args):
         check(not any(s.startswith("--frontend") for s in args), "Frontend is fixed when preparing the lab")
         script = "run_browser.py"
         flags = ["--fe13", "--frontend", str(lab / "frontend")]
+    elif suite == "plans":
+        script = "fe13_plan_pair.py"
+        flags = []
+        check(not any(s.startswith("--rust") for s in args), "A/B labs are Python only")
     else:
         script = "fe11_services.py"
         flags = [info["group"]]
@@ -187,7 +191,7 @@ def main():
     create = actions.add_parser("prepare")
     create.add_argument("--frontend", choices=WEBS, required=True)
     create.add_argument("--commit", required=True)
-    for name in ("verify", "browser", "services"):
+    for name in ("verify", "browser", "services", "plans"):
         actions.add_parser(name, add_help=False)
     args, extra = parser.parse_known_args()
     lab = args.lab.resolve()

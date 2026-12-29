@@ -1,7 +1,7 @@
 // No HTTP or WSS response is replaced. Dispatch is limited to one exact synthetic input at a time.
 import assert from 'node:assert/strict'
 import { narrow, button, check, pair, fixture } from './registry_fixture.mjs'
-import { reader, signal, rust, exact, selectActive } from './plan_fixture.mjs'
+import { reader, signal, legacyPlan, exact, selectActive } from './plan_fixture.mjs'
 
 const waitForTimeout = process.env.RC_FE11_PROFILE === 'timeout'
 const observeMainGap = process.env.RC_FE11_PROFILE === 'observe-main-gap'
@@ -200,7 +200,7 @@ async function run(page, writes, activate) {
   await send(2)
   await exact(transcript, prompt(2)).first().waitFor()
   const first = await read('plan', () => signal('steps'))
-  if (rust) {
+  if (legacyPlan) {
     await exact(plan, '已完成 0 / 1').waitFor()
     check(
       'FE11.rust.report.gap',
