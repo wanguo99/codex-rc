@@ -36,6 +36,7 @@ const chunks = [
   'startApp',
   'RcApp',
   'SessionWorkspace',
+  'sessionPreferences',
   'composerStatus',
   'transcriptStore',
   'terminalControls',
@@ -313,6 +314,8 @@ test('only an explicit CLI grant admits multi-generation budgets and preserves t
   const result = cli('--verified-history')
   assert.equal(result.status, 0, result.stderr)
   const receipt = JSON.parse(result.stdout)
+  assert.equal(receipt.budget.sessionPreferencesRaw.max, 5000)
+  assert.equal(receipt.budget.sessionPreferences.max, 2300)
   assert.deepEqual(receipt, await audit(last.root, false, true))
   await assert.rejects(audit(last.root), /Unknown retained history/)
   assert.deepEqual(receipt.budget, (await audit(raw.root)).budget)

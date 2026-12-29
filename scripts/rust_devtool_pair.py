@@ -1,0 +1,186 @@
+"""Verify two in-tree Devtool test-integration builds before a private A/C rehearsal.
+
+Read-only. The target folders may be preserved copies. The evidence must still
+come from the same clean source snapshot, including the individual test runs.
+This check does not grant release approval or replace trusted dependency audits.
+"""
+
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tarfile
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from scripts.build.artifacts import verify_web
+from scripts.build.common import digest, key, read, require
+from scripts.rust_baseline import MAIN, TOOL, git
+from scripts.rust_build_source import validate_predecessor
+from scripts.rust_devtool_offline import PROFILES
+
+
+def snapshot(commit):
+    """Rebuild Devtool's file digest from a trusted commit, without exporting to disk."""
+    require(re.fullmatch("[0-9a-f]{40}", commit), "Expected a full revision")
+    git("merge-base", "--is-ancestor", MAIN, commit)
+    git("merge-base", "--is-ancestor", commit, "HEAD")
+    entries = {}
+    cmd = ["git", "--no-replace-objects", "archive", "--format=tar", commit]
+    with subprocess.Popen(cmd, cwd=ROOT, stdout=subprocess.PIPE) as process:
+        with tarfile.open(fileobj=process.stdout, mode="r|") as archive:
+            for entry in archive:
+                if entry.isdir():
+                    continue
+                require(entry.isfile() and entry.name not in entries, "Unexpected source member")
+                with archive.extractfile(entry) as stream:
+                    sha = hashlib.file_digest(stream, "sha256").hexdigest()
+                entries[entry.name] = [sha, bool(entry.mode & 0o100)]
+        # Drain Git's final block padding before waiting on a small pipe.
+        process.stdout.read()
+        require(process.wait() == 0, "Failed to read source")
+    require(entries["devtool"] == [TOOL, True], "Unexpected Devtool")
+    require("versions.json" not in entries, "Use the separate pinned matrix verifier")
+    return entries
+
+
+def source(entries, folder, commit):
+    files = {
+        name[len(folder) + 1 :]: value for name, value in entries.items() if name.startswith(folder + "/")
+    }
+    require(files, "Missing source directory")
+    return dict(path=folder, commit=commit, digest=key(files))
+
+
+def receipts(reports, identity, frontend, backend):
+    root = reports / identity["run"] / identity["profile"]
+    require(root == root.resolve(strict=True), "Indirect receipts")
+    inputs = read(root / "inputs.json")
+    require(all(inputs.get(k) == v for k, v in identity.items()), "Different input snapshot")
+    for task, evidence in (("frontend", frontend), ("backend", backend), ("test-integration", identity)):
+        row = read(root / (task + ".json"))
+        expected = {**identity, **evidence, "task": task, "status": "verified"}
+        require(all(row.get(k) == v for k, v in expected.items()), "Missing or mismatched receipt: " + task)
+        require(row["dirty"] is False and row["frontendSha256"] == backend["frontendSha256"], "Changed Web")
+    require(read(root / "test-integration/integration.json") == backend, "Service differs from tested binary")
+    return inputs
+
+
+def verify(label, folder, reports, commit, entries):
+    require(folder.resolve(strict=True) == folder, "Use an absolute, unlinked Devtool target")
+    web, server = folder / "frontend", folder / "backend"
+    assets = verify_web(web)
+    fe = read(web / "build-evidence.json")
+    be = read(server / "build-evidence.json")
+    run = be["run"]
+    require(re.fullmatch("[0-9]{8}T[0-9]{6}Z-[a-f0-9]{32}", run), "Unexpected run identifier")
+    identity = dict(profile=PROFILES[label], commit=commit, dirty=False, run=run, snapshot=key(entries))
+    for job in (fe, be):
+        require(
+            job.get("dirty") is False and all(job.get(k) == v for k, v in identity.items()),
+            "Mixed or dirty builds",
+        )
+        require(job["frontendSha256"] == assets["sha256"], "Different embedded Web")
+    inputs = receipts(reports, identity, fe, be)
+    backend, directory = ("backend", "backend") if label == "A" else ("rust-backend", "rust")
+    web_source = source(entries, "frontend", commit)
+    server_source = source(entries, directory, commit)
+    require(
+        inputs["sources"] == {"frontend": web_source, backend: server_source}
+        and inputs["backendDirectory"] == directory
+        and fe["frontend"] == be["frontend"] == web_source
+        and be["backend"] == server_source,
+        "Unexpected Web or service origin",
+    )
+    require(
+        inputs["contracts"]
+        == {name: entries["docs/" + name][0] for name in ("api-v2.json", "events-v2.json")}
+        and inputs["devtool"]["sha256"] == TOOL,
+        "Unexpected contract or Devtool revision",
+    )
+    locks = [
+        "requirements.lock",
+        "requirements-dev.txt",
+        "requirements-test.txt",
+        "requirements-package-probe.txt",
+        "frontend/package.json",
+        "frontend/package-lock.json",
+    ]
+    if label == "C":
+        locks.extend(["rust-backend/Cargo.toml", "rust-backend/Cargo.lock"])
+    require(
+        inputs["locks"] == {p: entries[p.replace("rust-backend/", "rust/")][0] for p in locks},
+        "Wrong dependency locks",
+    )
+    binary = server / "codex-rc"
+    require(
+        binary.is_file() and binary.resolve() == binary and binary.stat().st_mode & 0o100, "Missing service"
+    )
+    sha = digest(binary)
+    require(sha == be["binarySha256"] and be["binaryBytes"] == binary.stat().st_size, "Service changed")
+    if label == "C":
+        metadata = server / "package-info.json"
+        info = read(metadata)
+        validate_predecessor(info, be)
+        require(
+            info["buildProfile"] == "build"
+            and info["frontendFiles"] == len(assets["files"])
+            and digest(metadata) == be["packageInfoSha256"]
+            and be["locks"] == inputs["locks"],
+            "Wrong Rust metadata",
+        )
+        inventory = read(server / "component-inventory.json")
+        review = read(server / "notice-review.json")
+        require(
+            inventory["packageSha256"] == review["packageSha256"] == sha
+            and inventory["commit"]
+            == inventory["webCommit"]
+            == review["commit"]
+            == review["webCommit"]
+            == commit
+            and inventory["embedded"] == assets["files"]
+            and inventory["requiresManualReview"] is review["requiresManualReview"] is True,
+            "Wrong Rust inventory",
+        )
+    else:
+        probe = read(server / "evidence.json")
+        require(
+            probe["packageSha256"] == sha
+            and probe["commit"] == commit
+            and probe["entry"] == "service"
+            and probe["verifiedWebFiles"] == len(assets["files"])
+            and probe["trackedSourceModified"] is False,
+            "Wrong Python service probe",
+        )
+    return dict(run=run, sha256=sha, web=assets["sha256"], files=len(assets["files"]))
+
+
+def pair(commit, origin, rust, reports):
+    entries = snapshot(commit)
+    a = verify("A", origin, reports, commit, entries)
+    c = verify("C", rust, reports, commit, entries)
+    require(
+        a["web"] == c["web"] and a["sha256"] != c["sha256"] and a["run"] != c["run"],
+        "Expected distinct services with the same Web",
+    )
+    return dict(commit=commit, snapshot=key(entries), A=a, C=c)
+
+
+def main():
+    cli = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    cli.add_argument("commit")
+    cli.add_argument("--origin", type=Path, default=ROOT / "output" / PROFILES["A"] / "target")
+    cli.add_argument("--rust", type=Path, default=ROOT / "output" / PROFILES["C"] / "target")
+    cli.add_argument("--reports", type=Path, default=ROOT / ".local/acceptance")
+    args = cli.parse_args()
+    try:
+        print(json.dumps(pair(**vars(args)), sort_keys=True))
+    except (KeyError, ValueError, TypeError, OSError, tarfile.TarError, subprocess.CalledProcessError) as exc:
+        cli.exit(1, f"Rejected Devtool pair: {exc}\n")
+
+
+if __name__ == "__main__":
+    main()

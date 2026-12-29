@@ -44,18 +44,68 @@ def validate(info, commit, mode):
     )
 
 
+def validate_predecessor(info, evidence):
+    """Accept an independent receipt or a clean in-tree Devtool C build.
+
+    The independent builder reconstructs frontend/ at the service revision.
+    A multi-source matrix artifact needs its own original Devtool inputs.
+    """
+    commit = evidence.get("sourceCommit")
+    mode = evidence.get("profile")
+    check(
+        evidence.get("dirty", False) is False
+        and evidence.get("trackedSourceModified", False) is False
+        and evidence.get("release", False) is False,
+        "Expected an unmodified private build",
+    )
+    if "buildProfile" in evidence:
+        check(
+            mode == "config-rust-backend-origin-frontend"
+            and evidence["buildProfile"] == "build"
+            and evidence.get("commit") == commit
+            and evidence.get("sources")
+            == {"frontend": evidence.get("frontend"), "rust-backend": evidence.get("backend")},
+            "Unexpected Devtool build profile",
+        )
+        mode = evidence["buildProfile"]
+    validate(info, commit, mode)
+    check(info.get("commit") == commit, "Previous executable commit mismatch")
+    if any(k in evidence for k in ("webCommit", "sources", "dirty", "buildProfile")):
+        sources = evidence.get("sources", {})
+        check(
+            evidence.get("dirty") is False
+            and evidence.get("webCommit") == commit
+            and set(sources) == {"frontend", "rust-backend"}
+            and evidence.get("frontendSha256") == info.get("frontendSha256")
+            and re.fullmatch("[0-9a-f]{64}", info.get("frontendSha256", "")),
+            "Missing clean Devtool provenance",
+        )
+        for key, directory in (("frontend", "frontend"), ("rust-backend", "rust")):
+            source = sources[key]
+            check(
+                isinstance(source, dict)
+                and source.get("path") == directory
+                and source.get("commit") == commit
+                and re.fullmatch("[0-9a-f]{64}", source.get("digest", "")),
+                "Unexpected Devtool source",
+            )
+    return commit
+
+
 def stage(previous, root, current, history_sha=None):
     # Never run a supplied path on the host. First check the private copy,
     # then run --package-info in a separate read-only, offline container.
     check(previous.name == "codex-rc" and stat.S_ISREG(previous.lstat().st_mode), "Invalid predecessor")
     metadata = previous.with_name("package-info.json")
     evidence = load(previous.with_name("build-evidence.json"))
-    older = evidence.get("sourceCommit")
     report = load(metadata)
-    validate(report, older, evidence.get("profile"))
+    older = validate_predecessor(report, evidence)
     check(older != current, "Previous commit must differ")
     check(
-        subprocess.run(["git", "merge-base", "--is-ancestor", older, current], check=False).returncode == 0,
+        subprocess.run(
+            ["git", "--no-replace-objects", "merge-base", "--is-ancestor", older, current], check=False
+        ).returncode
+        == 0,
         "Previous commit is not an ancestor",
     )
     root.mkdir(mode=0o700)

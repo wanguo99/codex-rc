@@ -12,6 +12,8 @@ from rust_contract import finish
 from rust_diff import check, private_environment, start_rust
 from rust_fixture import login, success
 from test_rust_appearance_panel import connect, full, personal
+from test_rust_installed import entries
+from test_rust_release_rollback import rollback_indexes
 from test_rust_workspace_frames import profile
 
 
@@ -23,13 +25,16 @@ def version(path):
         return db.execute("PRAGMA user_version").fetchone()[0]
 
 
-async def run(root, previous, binary):
+async def run(root, previous, binary, dist, previous_dist=None):
+    old_index, current_index = rollback_indexes(dist, previous_dist)
     working = root / "upgrade"
     working.mkdir(mode=0o700)
     (working / "known_hosts").touch(mode=0o600)
     port = free_port()
     check(port not in (7002, 8001), "reserved")
     async with profile(working, previous, None, port) as (owner, password, url, state, central):
+        certificate = (state / "tls.crt").read_bytes()
+        entries(state, port, old_index)
         initial = full(0)
         for key in ("chatButtons", "chatSwipeLeft"):
             del initial["settings"][key]
@@ -40,8 +45,10 @@ async def run(root, previous, binary):
     backup = root / "before"
     shutil.copytree(working, backup)
     raw = (backup / "state" / path.name).read_bytes()
-    with start_rust(working, port, binary) as (issued, _, _):
+    with start_rust(working, port, binary) as (issued, cert, _):
         check(not issued, "no bootstrap on upgrade")
+        check(cert.read_bytes() == certificate, "upgrade changed TLS identity")
+        entries(cert.parent, port, current_index)
         async with login(url, state, password) as owner:
             current = success(await owner.get("appearance"))
             settings = old["settings"] | dict(
@@ -66,6 +73,8 @@ async def run(root, previous, binary):
     shutil.copytree(backup, restored)
     with start_rust(restored, port, previous) as (issued, cert, restored_db):
         check(not issued, "no bootstrap on rollback")
+        check(cert.read_bytes() == certificate, "rollback changed TLS identity")
+        entries(cert.parent, port, old_index)
         async with login(url, cert.parent, password) as owner:
             check(success(await owner.get("appearance")) == old, "restored layout, revision and mutes")
     check(version(personal(restored_db)) == 7 and version(restored_db) == 25, "v7 recovered")
@@ -78,8 +87,19 @@ if __name__ == "__main__":
     parser.add_argument("binary", type=Path)
     parser.add_argument("--previous", type=Path, required=True)
     parser.add_argument("--dist", type=Path, required=True)
+    parser.add_argument(
+        "--previous-dist", type=Path, help="old Web dist, defaults to --dist for identical builds"
+    )
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as tmp, private_environment(Path(tmp)):
-        asyncio.run(run(Path(tmp), args.previous.resolve(strict=True), args.binary.resolve(strict=True)))
-    print("PASS Rust v7 upgrade, refusal and isolated snapshot rollback")
+        asyncio.run(
+            run(
+                Path(tmp),
+                args.previous.resolve(strict=True),
+                args.binary.resolve(strict=True),
+                args.dist.resolve(strict=True),
+                args.previous_dist,
+            )
+        )
+    print("PASS Rust v7 upgrade, refusal and isolated snapshot rollback with matching HTTPS pages")
     finish()
