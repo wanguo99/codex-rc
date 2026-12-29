@@ -1,0 +1,113 @@
+"""Bind a private Linux Rust build to its committed Web and service inputs."""
+
+import argparse
+from hashlib import file_digest
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import stat
+import subprocess
+
+
+def check(value, message):
+    if not value:
+        raise ValueError(message)
+
+
+def digest(path):
+    with path.open("rb") as file:
+        return file_digest(file, "sha256").hexdigest()
+
+
+def load(path):
+    check(stat.S_ISREG(path.lstat().st_mode) and path.stat().st_size <= 65536, "Invalid build metadata")
+    value = json.loads(path.read_bytes())
+    check(isinstance(value, dict), "Invalid build metadata")
+    return value
+
+
+def validate(info, commit, mode):
+    check(
+        isinstance(commit, str)
+        and re.fullmatch("[0-9a-f]{40}", commit)
+        and info.get("rustCommit") == commit
+        and info.get("webCommit") == commit
+        and mode in {"build", "package", "update"}
+        and info.get("buildProfile") == mode
+        and info.get("os") == "linux"
+        and info.get("arch") == "x86_64"
+        and info.get("apiVersion") == 2,
+        "Packaged executable does not identify the selected source",
+    )
+
+
+def stage(previous, root, current):
+    # Never run a supplied path on the host. First check the private copy,
+    # then run --package-info in a separate read-only, offline container.
+    check(previous.name == "codex-rc" and stat.S_ISREG(previous.lstat().st_mode), "Invalid predecessor")
+    metadata = previous.with_name("package-info.json")
+    evidence = load(previous.with_name("build-evidence.json"))
+    older = evidence.get("sourceCommit")
+    report = load(metadata)
+    validate(report, older, evidence.get("profile"))
+    check(older != current, "Previous commit must differ")
+    check(
+        subprocess.run(["git", "merge-base", "--is-ancestor", older, current], check=False).returncode == 0,
+        "Previous commit is not an ancestor",
+    )
+    root.mkdir(mode=0o700)
+    for source, expected in ((previous, "binarySha256"), (metadata, "packageInfoSha256")):
+        target = root / source.name
+        with source.open("rb") as file, target.open("xb") as staged:
+            shutil.copyfileobj(file, staged)
+        check(digest(target) == evidence.get(expected), "Predecessor digest mismatch")
+    check(load(root / metadata.name) == report, "Predecessor report changed")
+    (root / previous.name).chmod(0o500)
+
+
+def attest(root):
+    report = root / "package-info.json"
+    info = load(report)
+    commit = os.environ["CODEX_RC_RUST_COMMIT"]
+    mode = os.environ["CODEX_RC_BUILD_PROFILE"]
+    check(os.environ["CODEX_RC_WEB_COMMIT"] == commit, "Web source mismatch")
+    validate(info, commit, mode)
+    evidence = dict(
+        sourceCommit=commit,
+        binarySha256=digest(root / "codex-rc"),
+        packageInfoSha256=digest(report),
+        profile=mode,
+    )
+    if mode == "update":
+        previous = root.parent / "previous"
+        old = load(previous / "package-info.json")
+        check(old["rustCommit"] != commit, "Unchanged update source")
+        evidence["previousCommit"] = old["rustCommit"]
+        evidence["previousBinarySha256"] = digest(previous / "codex-rc")
+    with (root / "build-evidence.json").open("x", encoding="utf-8") as stream:
+        print(json.dumps(evidence, separators=(",", ":")), file=stream)
+
+
+def main():
+    parser = argparse.ArgumentParser(allow_abbrev=False)
+    commands = parser.add_subparsers(dest="action", required=True)
+    prev = commands.add_parser("stage")
+    prev.add_argument("binary", type=Path)
+    prev.add_argument("root", type=Path)
+    prev.add_argument("commit")
+    target = commands.add_parser("attest")
+    target.add_argument("root", type=Path)
+    args = parser.parse_args()
+    if args.action == "stage":
+        stage(args.binary, args.root, args.commit)
+    else:
+        attest(args.root)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, TypeError, ValueError, KeyError, subprocess.SubprocessError) as exc:
+        raise SystemExit(f"Build evidence rejected ({type(exc).__name__})") from None

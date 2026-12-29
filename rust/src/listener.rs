@@ -21,6 +21,11 @@ const CONNECTIONS: usize = 128;
 #[cfg(test)]
 mod drain;
 
+// Two tests deliberately close and immediately rebind a port. Keep the
+// kernel from handing it to another loopback fixture between these calls.
+#[cfg(test)]
+pub(crate) static TEST_PORTS: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 /// Collecting a failed result drops all sockets bound earlier in the attempt.
 pub fn bind_all(lan: Option<Ipv4Addr>, port: u16) -> io::Result<Vec<TcpListener>> {
     std::iter::once(Ipv4Addr::LOCALHOST)
@@ -130,6 +135,7 @@ impl AsyncWrite for Connection {
 
 #[tokio::test]
 async fn occupied_address_and_partial_bind_release() -> io::Result<()> {
+    let _ports = TEST_PORTS.lock().await;
     let ip = Ipv4Addr::LOCALHOST;
     let opened = bind_all(None, 0)?;
     let addr = opened[0].local_addr()?;

@@ -35,6 +35,45 @@ async fn empty_vault(db: &mut SqliteConnection) -> Result<bool> {
 }
 
 impl Store {
+    /// Read both stores without a bootstrap, migration or credential repair.
+    /// A missing marker is acceptable only for an empty, uninitialized vault.
+    pub(crate) async fn inspect_offline(dir: &Path) -> Result<(bool, i64)> {
+        platform::check_private(dir, true)?;
+        ensure!(installed(dir)?, "Missing Rust profile");
+        let session = platform::read(&dir.join("session-key"))?;
+        let stamp = Secrets::state_stamp(&session, MARKER)?;
+        ensure!(
+            platform::read(&dir.join(MARKER))?.as_slice() == stamp.as_bytes(),
+            "State identity mismatch"
+        );
+        verify_personal(&dir.join(PERSONAL)).await?;
+        let db = pool(&dir.join(DB_FILE), false, true).await?;
+        let mut tx = db.begin().await?;
+        Self::verify_layout(&mut tx, false).await?;
+        let integrity: String = sqlx::query_scalar("PRAGMA integrity_check(1)")
+            .fetch_one(&mut *tx)
+            .await?;
+        ensure!(integrity == "ok", "Database integrity check failed");
+        let targets = sqlx::query_scalar("SELECT count(*) FROM targets WHERE status!='disabled'")
+            .fetch_one(&mut *tx)
+            .await?;
+        let initialized = !empty_vault(&mut tx).await?;
+        if initialized {
+            Self::verify_vault(&mut tx, &installed_keys(dir)?, None).await?;
+        } else if present(&dir.join("vault-key"))? {
+            // Interrupted initialization can leave a key without a marker.
+            // It still must be private, distinct from the session key and well formed.
+            installed_keys(dir)?;
+            ensure!(
+                session != platform::read(&dir.join("vault-key"))?,
+                "Duplicate key material"
+            );
+        }
+        tx.commit().await?;
+        db.close().await;
+        Ok((initialized, targets))
+    }
+
     pub(crate) async fn check_active_vault(
         &self,
         db: &mut SqliteConnection,

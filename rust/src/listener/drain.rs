@@ -28,6 +28,7 @@ async fn wait_for_slots(capacity: &Capacity, count: usize) {
 
 #[tokio::test]
 async fn pending_handshakes_share_capacity_and_retire_before_deadline() -> anyhow::Result<()> {
+    let _ports = super::TEST_PORTS.lock().await;
     let (cert, key) = crate::tls::generate_loopback()?;
     let tls = RustlsConfig::from_pem(cert.into_bytes(), key.as_bytes().to_vec()).await?;
     let capacity = Capacity::new();
@@ -75,6 +76,7 @@ async fn pending_handshakes_share_capacity_and_retire_before_deadline() -> anyho
 
 #[tokio::test]
 async fn active_http_finishes_while_stuck_request_is_bounded() -> anyhow::Result<()> {
+    let _ports = super::TEST_PORTS.lock().await;
     let socket = bind(Ipv4Addr::LOCALHOST, 0)?;
     let addr = socket.local_addr()?;
     let control = Control::new();

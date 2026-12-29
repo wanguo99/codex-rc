@@ -18,6 +18,7 @@ use tokio_util::{sync::CancellationToken, task::TaskTracker};
 
 use crate::{auth, config::Config, store::Store};
 mod assets;
+pub(crate) use assets::built as frontend_built;
 
 pub type Api<T = Json<Value>> = Result<T, Fault>;
 
@@ -464,15 +465,15 @@ pub fn routes(app: App) -> Router {
             get(|State(app): State<App>| async move {
                 if app.draining.is_cancelled()
                     || sqlx::query(
-                        "SELECT 1 FROM users WHERE enabled=1 AND platform_role='admin' LIMIT 1",
+                        "SELECT 1 FROM users WHERE enabled=1 AND platform_role='admin' AND departed_at IS NULL LIMIT 1",
                     )
                     .fetch_one(&app.store.db)
                     .await
                     .is_err()
                 {
-                    return Err(INTERNAL);
+                    return (StatusCode::SERVICE_UNAVAILABLE, Json(json!({"status":"unavailable"})));
                 }
-                Ok(Json(json!({"status":"ready"})))
+                (StatusCode::OK, Json(json!({"status":"ready"})))
             }),
         )
         .route("/events", get(crate::events::upgrade))

@@ -7,6 +7,7 @@ mod config;
 mod connections;
 mod crypto;
 mod directories;
+mod doctor;
 mod events;
 mod interaction;
 mod listener;
@@ -73,6 +74,25 @@ async fn main() -> Result<()> {
         );
         return export.run().await;
     }
+    if let Some(config::Command::KeyStatus { database }) = args.command {
+        anyhow::ensure!(
+            !args.check && args.config.is_none() && args.data_dir.is_none(),
+            "Specify only --database for key-status"
+        );
+        let path = config::resolve(&std::env::current_dir()?, database)?;
+        println!("{}", store::key_status::read(&path).await?);
+        return Ok(());
+    }
+    if let Some(config::Command::BackupKeys(form)) = args.command {
+        anyhow::ensure!(
+            !args.check && args.config.is_none(),
+            "Specify only backup-key options"
+        );
+        return form.run(args.data_dir.as_deref()).await;
+    }
+    if matches!(args.command, Some(config::Command::Doctor)) {
+        return doctor::run(&args).await;
+    }
     let mut cfg = Config::load(&args)?;
     if let Some(config::Command::InitVault) = args.command {
         anyhow::ensure!(!args.check, "init-vault does not support --check");
@@ -133,7 +153,8 @@ async fn main() -> Result<()> {
         // Invalid custom material must fail before binding or creating state.
         tls::load(&cfg)?;
     }
-    let check = args.check || args.command.is_some();
+    anyhow::ensure!(args.command.is_none(), "Unhandled offline command");
+    let check = args.check;
     let listeners = if check {
         Vec::new()
     } else {
@@ -153,18 +174,10 @@ async fn main() -> Result<()> {
             "Codex RC configuration, TLS and private schema {} are valid.",
             store::SCHEMA
         );
-        if args.command.is_some() {
-            let n: i64 =
-                sqlx::query_scalar("SELECT count(*) FROM targets WHERE status!='disabled'")
-                    .fetch_one(&store.db)
-                    .await?;
-            println!(
-                "Server OS: {}. Configured targets: {n}. SSH connections were not opened.",
-                std::env::consts::OS
-            );
-        }
         return Ok(());
     }
     let app = App::assemble(cfg, store)?;
-    runtime::run(app, listeners, tls).await
+    runtime::run(app, listeners, tls).await?;
+    println!("Application shutdown complete.");
+    Ok(())
 }

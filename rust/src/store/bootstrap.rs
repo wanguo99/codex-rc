@@ -287,9 +287,7 @@ impl Setup {
     ) -> Result<(Zeroizing<Vec<u8>>, Initial)> {
         let scratch = Scratch::new(dir).await?;
         let mut tx = scratch.db.begin().await?;
-        sqlx::raw_sql(include_str!("../schema.sql"))
-            .execute(&mut *tx)
-            .await?;
+        super::migrations::initialize(&mut tx).await?;
         let (nonce, encrypted) = keys.seal(VAULT_CONTEXT, VAULT_MARK)?;
         sqlx::query("INSERT INTO vault_metadata VALUES(1,?,?)")
             .bind(nonce.to_vec())

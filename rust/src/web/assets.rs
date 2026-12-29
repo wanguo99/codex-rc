@@ -11,6 +11,10 @@ use super::{INTERNAL, METHOD, MISSING};
 #[folder = "../frontend/dist/"]
 struct Frontend;
 
+pub(crate) fn built() -> bool {
+    Frontend::get("index.html").is_some_and(|index| !index.data.is_empty())
+}
+
 /// Mark only successful fingerprinted file responses, never a matching URL alone.
 #[derive(Clone)]
 pub(super) struct Immutable;

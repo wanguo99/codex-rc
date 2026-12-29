@@ -176,8 +176,13 @@ impl Live {
     pub(crate) async fn private_identity(&self, fresh: bool) -> Api<()> {
         self.verify_identity(rpc::Purpose::Private, fresh).await
     }
+    /// The operation journal also supports explicitly logged-out and API-key
+    /// epochs. Only private preferences require a durable account scope.
+    pub(crate) fn latest_identity_matches(&self) -> bool {
+        self.usable() && self.identities.latest_matches()
+    }
     pub(crate) fn latest_private_scope_matches(&self) -> bool {
-        self.scope.is_some() && self.usable() && self.identities.latest_matches()
+        self.scope.is_some() && self.latest_identity_matches()
     }
     async fn verify_identity(&self, purpose: rpc::Purpose, fresh: bool) -> Api<()> {
         if !self.usable() {

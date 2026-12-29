@@ -4,13 +4,25 @@ set -euo pipefail
 source "$(dirname "$0")/rust_scratch.sh"
 umask 077
 cd "$(dirname "$0")/.."
-mode=${1:-build}
+(( $# <= 1 )) || { echo 'Expected one build mode.' >&2; exit 2; }
+mode=${1-build}
 case "$mode" in
   image) exec bash scripts/rust-builder-image.sh ;;
-  prepare|dev|build) ;;
-  *) echo "usage: $0 [prepare|image|dev|build]" >&2; exit 2 ;;
+  prepare|test|dev|build|package|update) ;;
+  *) echo "usage: $0 [prepare|image|test|dev|build|package|update]" >&2; exit 2 ;;
 esac
 [[ $(id -u) != 0 ]] || { echo 'Run as an ordinary user.' >&2; exit 1; }
+sha=$(git rev-parse --verify HEAD)
+if [[ $mode != prepare ]]; then
+  git diff --quiet "$sha" -- && git diff --cached --quiet "$sha" -- ||
+    { echo 'Commit tracked changes before building.' >&2; exit 1; }
+fi
+suffix=rust
+if [[ $mode == package || $mode == update ]]; then suffix=rust-$mode; fi
+out=${OUT:-$PWD/.local/artifacts/$sha/$suffix}
+if [[ $mode == build || $mode == package || $mode == update ]]; then
+  [[ ! -e "$out" && ! -L "$out" ]] || { echo 'Output already exists.' >&2; exit 1; }
+fi
 tag=${RUST_BUILDER_IMAGE:-codex-rc-rust-builder:1.101.0}
 bundled=0
 if [[ $mode != prepare ]] && image=$(docker image inspect --format '{{.Id}}' "$tag" 2>/dev/null); then
@@ -21,9 +33,7 @@ elif [[ $mode == dev || ( $mode != prepare && -n ${RUST_BUILDER_IMAGE:-} ) ]]; t
 else
   image=$(docker image inspect --format '{{.Id}}' codex-rc-builder:local)
 fi
-sha=$(git rev-parse HEAD)
 cache="$PWD/.local/rust-builder"
-out=${OUT:-$PWD/.local/artifacts/$sha/rust}
 work=$(mktemp -d)
 trap 'rm -r -- "$work"' EXIT
 mkdir -p "$work/t" "$work/home" "$work/src" "$work/out"
@@ -34,18 +44,20 @@ if [[ $mode == prepare ]]; then
   cp frontend/package{,-lock}.json "$work/src/frontend/"
   cp rust/Cargo.{toml,lock} "$work/src/rust/"
   touch "$work/src/rust/src/main.rs"
-elif [[ $mode == dev ]]; then
-  # Include current Rust edits without exposing Git credentials or user files.
-  git archive "$sha" frontend | tar -x -C "$work/src"
-  mkdir -p "$work/src/rust" "$PWD/rust/target"
-  cp -r rust/Cargo.{toml,lock} rust/src "$work/src/rust/"
 else
-  git diff --quiet HEAD -- || { echo 'Commit changes before packaging.' >&2; exit 1; }
-  [[ ! -e "$out" ]] || { echo "Output already exists: $out" >&2; exit 1; }
   git archive "$sha" | tar -x -C "$work/src"
+  if [[ $mode == dev ]]; then mkdir -p "$PWD/rust/target"; fi
+  if [[ $mode == update ]]; then
+    python3 -IB "$work/src/scripts/rust_build_source.py" stage "${PREVIOUS_EXE:?Provide the previous candidate}" "$work/previous" "$sha"
+    docker run --rm --read-only --network none --pull never --user "$(id -u):$(id -g)" \
+      --security-opt=no-new-privileges --cap-drop=ALL \
+      --mount "type=bind,src=$work/previous/codex-rc,dst=/previous,readonly" \
+      "$image" /previous --package-info > "$work/observed.json"
+    cmp "$work/previous/package-info.json" "$work/observed.json"
+  fi
 fi
 printf 'root:x:0:0:root:/root:/bin/bash\nbuilder:x:%s:%s:builder:/work/home:/bin/bash\n' "$(id -u)" "$(id -g)" > "$work/passwd"
-opts=(--rm --read-only -e CARGO_HOME=/work/t/cargo -e TMPDIR=/work/t -e TEMP=/work/t -e TMP=/work/t
+opts=(--rm --pull never --read-only -e CARGO_HOME=/work/t/cargo -e TMPDIR=/work/t -e TEMP=/work/t -e TMP=/work/t
   --platform linux/amd64 --user "$(id -u):$(id -g)" --cap-drop=ALL --security-opt=no-new-privileges
   --mount "type=bind,src=$work,dst=/work" --mount "type=bind,src=$work/passwd,dst=/etc/passwd,readonly"
   --workdir /work/src -e HOME=/work/home -e CARGO_BUILD_JOBS=8 -e CARGO_NET_RETRY=5 -e CARGO_HTTP_MULTIPLEXING=false)
@@ -97,6 +109,7 @@ docker run "${opts[@]}" --network none -e CARGO_NET_OFFLINE=true -e npm_config_o
   cargo fmt --check
   cargo clippy --frozen --all-targets -- -D warnings
   cargo test --frozen
+  if [[ $MODE == test ]]; then exit 0; fi
   if [[ $MODE == dev ]]; then
     cargo build --frozen
     exit 0
@@ -105,24 +118,22 @@ docker run "${opts[@]}" --network none -e CARGO_NET_OFFLINE=true -e npm_config_o
   install -m 755 target/release/codex-rc /work/out/codex-rc
   /work/out/codex-rc --package-info > /work/out/package-info.json
   cd /work/out
-  python - << "PY"
-import hashlib, json, os, pathlib
-
-def digest(name):
-    with open(name, "rb") as source:
-        return hashlib.file_digest(source, "sha256").hexdigest()
-
-info = json.loads(pathlib.Path("package-info.json").read_text(encoding="utf-8"))
-commit, profile = os.environ["CODEX_RC_RUST_COMMIT"], os.environ["CODEX_RC_BUILD_PROFILE"]
-if info.get("rustCommit") != commit or info.get("webCommit") != commit or info.get("buildProfile") != profile:
-    raise SystemExit("Packaged executable does not identify the selected source")
-evidence = dict(sourceCommit=commit, binarySha256=digest("codex-rc"),
-                packageInfoSha256=digest("package-info.json"), profile=profile)
-pathlib.Path("build-evidence.json").write_text(json.dumps(evidence, separators=(",", ":")) + "\n", encoding="utf-8")
-PY
+  python -IB /work/src/scripts/rust_build_source.py attest /work/out
   sha256sum codex-rc package-info.json build-evidence.json > SHA256SUMS
+  sha256sum -c SHA256SUMS
+  if [[ $MODE == package || $MODE == update ]]; then
+    archive=codex-rc-rust-candidate.tar.gz
+    tar --sort=name --format=ustar --owner=0 --group=0 --mtime=@0 -czf "$archive" \
+      codex-rc package-info.json build-evidence.json SHA256SUMS
+    mkdir /work/verify
+    tar -xzf "$archive" -C /work/verify
+    (cd /work/verify && sha256sum -c SHA256SUMS && ./codex-rc --package-info | cmp package-info.json -)
+    sha256sum "$archive" > "$archive.sha256"
+  fi
 '
+if [[ $mode == test ]]; then exit 0; fi
 if [[ $mode == dev ]]; then echo "Output: rust/target/debug/codex-rc"; exit 0; fi
 mkdir -p "$(dirname "$out")"
-mv -T "$work/out" "$out"
+mv -T --no-clobber -- "$work/out" "$out"
+[[ ! -e "$work/out" ]] || { echo "Output destination changed." >&2; exit 1; }
 printf 'Output: %s\n' "$out"

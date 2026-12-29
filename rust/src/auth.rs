@@ -288,6 +288,9 @@ async fn session(
         if user.admin {
             view["initialPasswordPolicy"] = json!(app.cfg.initial_password_policy);
             view["canOffboard"] = json!(true);
+            if crate::updates::can_manage(&app.cfg.dir, &user) {
+                view["manageUpdates"] = json!(true);
+            }
         }
         return Ok(Json(view).into_response());
     }

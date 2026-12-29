@@ -814,6 +814,7 @@ mod discovery_tests {
 
     #[tokio::test]
     async fn one_key_exchange_returns_the_pin_and_only_a_platform_hint() -> anyhow::Result<()> {
+        let _ports = crate::listener::TEST_PORTS.lock().await;
         for (version, expected) in [
             ("SSH-2.0-OpenSSH_for_Windows_9.5", Some(Os::Windows)),
             ("SSH-2.0-OpenSSH_9.6p1 Ubuntu", Some(Os::Linux)),

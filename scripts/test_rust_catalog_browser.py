@@ -82,7 +82,7 @@ async def browser(dist, host, **params):
             records, _ = await proc.communicate(json.dumps(params).encode())
             check(proc.returncode == 0, "Chromium catalog")
         # No auth headers or browser profiles cross the pipe. Validate the raw
-        # replies delivered to Chromium, excluding the synthetic H114 path.
+        # replies delivered to Chromium, including the real H114 response.
         for method, path, status, content in json.loads(records):
             request = httpx.Request(method, params["url"] + path)
             validate(httpx.Response(status, content=content, request=request))

@@ -44,6 +44,7 @@ pending_revisions preflight loss_admission appearance_browser appearance_panel c
 menu_sync mute_sync notifications order order_conflicts order_revocation order_wait preference_cleanup
 preference_latency preference_wait preferences proposal_pages session_menus terminal terminal_browser
 terminal_input terminal_observations terminal_poll terminal_slots terminal_transport order_receipts
+fleet_diagnostics update_access update_browser browser_receipts doctor service_exit key_status backup_keys
 """.split()
 SELF_ISOLATED = {"windows_fixture", "macos_fixture", "first_use", "push_delivery", "self_socket"}
 OPTIONS = {

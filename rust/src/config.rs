@@ -46,6 +46,13 @@ impl Cli {
 pub enum Command {
     /// Verify private state, SSH policy and local TLS readiness.
     Doctor,
+    /// Show credential and Web session key versions in an explicit offline database.
+    KeyStatus {
+        #[arg(long)]
+        database: PathBuf,
+    },
+    /// Wrap or authenticate the keys of an explicit offline backup.
+    BackupKeys(crate::store::backup::BackupKeys),
     /// Set up the first Web administrator interactively, without starting HTTPS.
     InitAdmin,
     /// Initialize or validate SSH credential storage in a stopped Rust profile.

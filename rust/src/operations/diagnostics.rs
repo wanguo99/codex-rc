@@ -141,16 +141,11 @@ pub(super) async fn snapshot(State(app): State<App>, user: User) -> Api {
             target.operation.as_deref(),
             target.error.as_deref(),
         )?;
-        let same = verified
-            .get(&target.id)
-            .zip(current.as_ref())
-            .is_some_and(|(old, now)| {
-                Arc::ptr_eq(old, now) && target.binding.check(&app.cfg, &user.id).is_ok()
-            });
         active += usize::from(matches!(state, "online" | "connecting"));
-        let scan = current
+        let trusted = current
             .as_ref()
-            .filter(|_| target.binding.check(&app.cfg, &user.id).is_ok())
+            .filter(|_| target.binding.check(&app.cfg, &user.id).is_ok());
+        let scan = trusted
             .map(|live| {
                 let listening = app
                     .hub
@@ -160,6 +155,15 @@ pub(super) async fn snapshot(State(app): State<App>, user: User) -> Api {
                     .map(|book| book.scan.view(&live.epoch, listening))
             })
             .transpose()?;
+        // A slower sibling probe may have kept this snapshot waiting after
+        // another reader observed an unknown account on the same connection.
+        // API-key and logged-out receipts are local to the verified epoch.
+        let same = verified
+            .get(&target.id)
+            .zip(trusted)
+            .is_some_and(|(probe, live)| {
+                Arc::ptr_eq(probe, live) && live.latest_identity_matches()
+            });
         targets.push(json!({
             "targetId": target.id,
             "state": state,

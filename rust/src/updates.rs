@@ -130,7 +130,7 @@ fn private_file(path: &Path) -> Api<Option<Value>> {
     if !metadata.is_file() || metadata.file_type().is_symlink() {
         return Err(INTERNAL);
     }
-    let data = fs::read(path).map_err(|_| INTERNAL)?;
+    let data = crate::platform::read(path).map_err(|_| INTERNAL)?;
     serde_json::from_slice(&data)
         .map(Some)
         .map_err(|_| INTERNAL)
@@ -231,9 +231,9 @@ fn status(dir: &Path) -> Api<Value> {
         "period": policy.get("period").and_then(Value::as_str).unwrap_or("off"),
         "strategy": policy.get("strategy").and_then(Value::as_str).unwrap_or("ignore"),
         "revision": policy.get("revision").and_then(Value::as_str),
-        "managed": managed, "configurable": managed, "latest": cache.get("latest").and_then(Value::as_str),
+        "managed": managed, "configurable": managed || portable(&policy), "latest": cache.get("latest").and_then(Value::as_str),
         "currentCommit": cache.get("currentCommit").and_then(Value::as_str), "channel": channel,
-        "checkedAt": cache.get("checkedAt"), "installable": cache.get("installable").and_then(Value::as_bool).unwrap_or(false),
+        "checkedAt": cache.get("checkedAt"), "installable": managed && cache.get("installable").and_then(Value::as_bool).unwrap_or(false),
         "state": state, "installPhase": install_phase, "downloadedBytes": cache.get("downloadedBytes"),
         "totalBytes": cache.get("totalBytes"), "operationId": job.get("id"),
         "error": job.get("error").or_else(|| cache.get("error"))
@@ -244,24 +244,40 @@ fn admin(user: &User) -> Api<()> {
     user.admin.then_some(()).ok_or(DENIED)
 }
 
-fn enabled(dir: &Path, user: &User) -> Api<()> {
-    let policy = read_named(dir, POLICY)?.ok_or(DENIED)?;
-    let allowed = policy
-        .get("managed")
-        .and_then(Value::as_bool)
-        .unwrap_or(false)
-        && policy
-            .get("admins")
-            .and_then(Value::as_array)
-            .is_some_and(|admins| admins.iter().any(|id| id.as_str() == Some(&user.id)));
-    allowed.then_some(()).ok_or(DENIED)
+fn portable(policy: &Value) -> bool {
+    policy.get("managed") == Some(&Value::Bool(false))
+        && policy.get("portable") == Some(&Value::Bool(true))
+}
+
+fn enabled(dir: &Path, user: &User) -> Api<Value> {
+    admin(user)?;
+    let policy = read_named(dir, POLICY).map_err(|_| DENIED)?.ok_or(DENIED)?;
+    let allowed = portable(&policy)
+        || (policy.get("managed") == Some(&Value::Bool(true))
+            && policy.get("portable").is_none_or(|v| v == false)
+            && policy
+                .get("admins")
+                .and_then(Value::as_array)
+                .is_some_and(|admins| {
+                    admins.iter().all(Value::is_string)
+                        && admins.iter().any(|id| id.as_str() == Some(&user.id))
+                }));
+    allowed.then_some(policy).ok_or(DENIED)
+}
+
+pub(crate) fn can_manage(dir: &Path, user: &User) -> bool {
+    enabled(dir, user).is_ok()
 }
 
 async fn read(State(app): State<App>, user: User) -> Api {
     admin(&user)?;
     user.recheck(&app).await?;
-    enabled(&app.cfg.dir, &user)?;
-    Ok(Json(status(&app.cfg.dir)?))
+    let policy = enabled(&app.cfg.dir, &user)?;
+    let view = status(&app.cfg.dir)?;
+    if enabled(&app.cfg.dir, &user)? != policy {
+        return Err(DENIED);
+    }
+    Ok(Json(view))
 }
 
 async fn submit(
@@ -280,7 +296,11 @@ async fn submit(
     {
         return Err(invalid());
     }
+    let mut tx = app.store.db.begin_with("BEGIN IMMEDIATE").await?;
+    user.validate(&mut tx, false).await?;
     let _guard = lock(&app.cfg.dir)?;
+    let mut policy = enabled(&app.cfg.dir, &user)?;
+    let managed = !portable(&policy);
     let current = status(&app.cfg.dir)?;
     match request.action {
         Action::Configure => {
@@ -289,7 +309,9 @@ async fn submit(
             };
             if request.target.is_some()
                 || matches!(settings.strategy, Strategy::Auto)
-                    && (!settings.confirm_automatic || matches!(settings.period, Period::Off))
+                    && (!managed
+                        || !settings.confirm_automatic
+                        || matches!(settings.period, Period::Off))
             {
                 return Err(conflict("此安装不支持所选策略，或缺少自动升级确认。"));
             }
@@ -300,14 +322,12 @@ async fn submit(
             if settings.revision.as_deref() != old && settings.revision.is_some() {
                 return Err(conflict("更新设置已变更，请重新读取。"));
             }
-            let admins = read_named(&app.cfg.dir, POLICY)?
-                .and_then(|value| value.get("admins").cloned())
-                .unwrap_or_else(|| json!([user.id]));
-            atomic_write(
-                &app.cfg.dir,
-                POLICY,
-                &json!({"managed":true,"admins":admins,"period":settings.period.text(),"strategy":settings.strategy.text(),"channel":settings.channel.text(),"revision":request.operation_id.to_string(),"owner":user.id}),
-            )?;
+            policy["period"] = json!(settings.period.text());
+            policy["strategy"] = json!(settings.strategy.text());
+            policy["channel"] = json!(settings.channel.text());
+            policy["revision"] = json!(request.operation_id.to_string());
+            policy["owner"] = json!(user.id);
+            atomic_write(&app.cfg.dir, POLICY, &policy)?;
         }
         Action::Check => {
             if request.settings.is_some() || request.target.is_some() {
@@ -316,6 +336,9 @@ async fn submit(
             enqueue(&app.cfg.dir, &user.id, channel(&current), &request, false)?;
         }
         Action::Install => {
+            if !managed {
+                return Err(DENIED);
+            }
             if request.settings.is_some() || request.target.is_none() {
                 return Err(invalid());
             }
@@ -331,7 +354,9 @@ async fn submit(
             enqueue(&app.cfg.dir, &user.id, channel(&current), &request, true)?;
         }
     }
-    Ok((StatusCode::ACCEPTED, Json(status(&app.cfg.dir)?)))
+    let response = status(&app.cfg.dir)?;
+    tx.commit().await?;
+    Ok((StatusCode::ACCEPTED, Json(response)))
 }
 
 fn channel(status: &Value) -> &str {

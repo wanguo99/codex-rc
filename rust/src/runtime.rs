@@ -204,6 +204,7 @@ mod tests {
         sqlx::query("ALTER TABLE target_recovery RENAME TO unavailable")
             .execute(&app.store.db)
             .await?;
+        let _ports = listener::TEST_PORTS.lock().await;
         let listeners = listener::bind_all(None, 0)?;
         let address = listeners[0].local_addr()?;
         let waiter = app

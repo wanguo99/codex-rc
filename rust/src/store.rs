@@ -19,7 +19,10 @@ use crate::{
 };
 
 pub(crate) mod admin;
+pub(crate) mod backup;
 mod bootstrap;
+pub(crate) mod key_status;
+mod migrations;
 #[cfg(test)]
 pub(crate) async fn create_personal_for_test(db: &mut sqlx::SqliteConnection) {
     for migration in PERSONAL_MIGRATIONS {
