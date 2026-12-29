@@ -231,6 +231,51 @@ for suite in "${suites[@]}"; do args+=(--suite "$suite"); done
 <a id="p6-02"></a>
 ## 2026-12-29 · P6-02 候选构建来源与离线边界
 
+### 2026-12-29 第 76/84 阶段逐项复核
+
+实现 `065b7eed26438fc4cac8b303b1f11af802b280a6`，测试夹具修正 `796a04b18a62b23e0cbed1248db6c17f5c76acd8`。复核 834～846 的 13 项，另为 F01-029 补齐监测任务退出和持久回执。本轮复核 **848/942**，已实现 **843**，部分实现 5，未进入本轮 94，待收尾 99。
+
+- F24-005、016、062、063。私有目录按管理员清单、Web 会话、设备与工作区复核，校验登记版本、发布者、公钥和通道。并发投递两端各五选一，同号重试不新建任务。换发布者、撤权、重登记、遗留事务和占锁都已实测。只暂存用户单元并直接调用工作器，没有操作系统服务。工作器在旧检查中断时记录中断，不重复发送。安装切换、签名和实际唤醒由后续批次核验。
+- F24-033、042、057。15 秒采集运行指标，模拟写失败后恢复，关停取消并等待最后一次发布。在线快照分别复制 Rust 主库 25 和个人库 8，对暂存镜像封装并演练恢复，再发布到新目录。两库快照各自一致，时刻可能不同。轮换 Web 密钥要求停服和原版本，旧设备与登录失效，重试不重复撤销。
+- F24-058、097、098、100。Linux x64 构建版 SHA-256 `732a3bcedb8dfaa7af91a0e6e203bf2c772961c7fff1d729d503bb87d3111a06`，绑定原版 Web 0.0.5、Rust 0.0.4、SQLite 3.54.1，218 个文件的树摘要 `400ea4c51a7938c5df2b826c47a66d87de6152a938a72373c309ba295374a004`。预算与 114 份压缩表示核对通过。构建版列 348 个组件，更新包含前版共 389 个。5 个依赖的标准 Apache 文本仍需人工复核。以 `2dd156b8` 的独立单文件作为前版，更新版二进制 SHA-256 `d50bb73c2fef627219fe334b67b094711a89a87f0921e4a17fb780a2b65e6758`，内部归档解包和内外校验通过。两者均为私有候选。
+- F24-142。只用停服的合成 Python 21～24 版副本。明确传入来源和全新目标，确认锁、备份、个人库及已提交 WAL、会话撤销和隔离，暂存主库升级至 25。当前版和损坏输入拒绝。该命令保留原格式，不能用作 Rust 服务目录。普通启动拒绝来源。后续另验显式导入。
+- F24-103。固定实现的 34 组离线检查全部通过。Python 1007 项中跳过 10 项，另跑 tmux 4 项通过。原版 Web 145 项、授权三组、397 项工作台、浏览器、契约再生成与预算通过。缺两份依赖审计回执，质量门禁为 incomplete。门禁退出 2，不能充当完整供应链放行。
+
+**实测与原始失败**　Rust 格式、Clippy 及 420 项单测通过，含 `dev`、`build` 和 `update`。隔离专项 22 组与同一固定程序的 31 组均通过。两批 Python 参考和工具测试各 66、94 项，其中质量门禁 22 项。组件和资源工具首次未指定程序，跳过 ELF 一项，补入候选后 18/18 通过。收紧私有文件权限后原有 383 项中 4 项使用宽权限夹具失败，改成私有目录和 0600 文件后重验通过。Windows 测试编译原报 E0603，改用平台测试专用目录。固定夹具修正提交 `796a04b1` 后 Windows x64 和 Apple Silicon 主程序、测试程序四次交叉链接均通过。Apple 保留找不到 xcrun 与 SDK 的警告，Zig 产物目标为 macOS 13。两平台均未运行实机。
+
+**审计补证**　`9146340b04070686cafd01cad78149f05d24bd7a` 限定补入缺失的前端来源。归档实现 `a64b9670`、`b22d78f1` 与冻结产品 `ee625a36` 的前端 Git 树均为 `f2c3f41aa11a334a8166046c2051eee7f9a6f8d3`。F24-005、016 的旧记录原样保留，使用后续证据补入同树基线。12 项审计测试通过。
+
+**复现**　在隔离开发副本先核对提交和 [Linux 构建入口](../rust-rc-server.md#开发与构建)。沿用 [P5 浏览器缓存及私有目录](backend-p5.md#复现)，`PREVIOUS` 为已核验的第 75 阶段程序，保留相邻包信息和构建凭据。以下调用的候选输出须使用空路径。
+
+```bash
+set -euo pipefail
+umask 077
+scratch=$(mktemp -d /builder/RAN/rc76.XXXXXXXX)
+trap 'rm -r -- "$scratch"' EXIT
+export TMPDIR="$scratch" TEMP="$scratch" TMP="$scratch"
+bash scripts/verify-rust-container.sh cargo fmt clippy build all
+bash scripts/verify-rust-container.sh schema
+status=0
+RUST_QUALITY_OUT="$scratch/quality" bash scripts/container-build-rust.sh test || status=$?
+cat "$scratch/quality/quality.json"
+if (( status == 1 )); then exit 1; fi
+for mode in dev build update; do
+  PREVIOUS_EXE="$PREVIOUS" OUT="$scratch/$mode" bash scripts/container-build-rust.sh "$mode"
+done
+RC="$scratch/build/codex-rc"
+args=()
+for suite in update_jobs runtime_metrics online_backup web_rotation prepare_upgrade upgrade_cli reconciliation managed_updates package_info key_status backup_keys doctor service_exit shutdown auth audit notice cleanup_shutdown workspace_frames update_access update_browser assets installed fleet_diagnostics startup tickets accounts device_switch bindings rotation scan_supervision; do
+  args+=(--suite "$suite")
+done
+.venv/bin/python -B scripts/rust_regression.py "$RC" --output "$scratch/fixed" --jobs 7 "${args[@]}"
+.venv/bin/python -B scripts/rust_matrix.py report --phase P6 "$scratch"/fixed/*.json
+exit "$status"
+```
+
+回退保留原程序、配置、完整状态备份与独立恢复密钥。停服后只在新私有位置演练恢复、撤权对账和程序匹配，保留当前目录。旧程序不得直接接管新密钥或已升级副本。未部署、未发布。Windows x64 与 Apple Silicon 缺实机，24 小时基准与 72 小时长稳暂缓。
+
+### 初次记录（保留原结果）
+
 固定候选构建的 `--package-info` 现在可输出 `rustCommit`、`webCommit` 和 `buildProfile`；`container-build-rust.sh build` 将同一提交注入报告，并额外生成 `package-info.json`、`build-evidence.json` 和覆盖三者的 `SHA256SUMS`。未注入来源的开发构建字段保持 `null`，不作为候选来源证明。该改动只记录构建来源和摘要，不发布、不部署、不接触运行状态。
 
 验证：脚本 `bash -n scripts/container-build-rust.sh` 通过；隔离容器用合成来源变量构建并读取 `--package-info`，得到预期提交/模式字段；全目标 Clippy 通过，Rust 全量 332 项单测通过，更新直接单测 2 项通过。

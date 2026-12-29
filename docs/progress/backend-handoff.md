@@ -15,28 +15,28 @@
 
 ### 数量与证据
 
-第 75/84 阶段 [P6-01](backend.md#p6-01) 已核对。本轮复核 **835/942**，已实现 **829**，部分实现 6，未进入本轮 107，待收尾 113。
+第 76/84 阶段 [P6-02](backend.md#p6-02) 已核对。本轮复核 **848/942**，已实现 **843**，部分实现 5，未进入本轮 94，待收尾 99。
 
 | 范围 | 批次复核 | 已实现 | 部分实现 | 阶段候选与证据 |
 | --- | ---: | ---: | ---: | --- |
-| P0 启动、账号、授权和操作可靠性 | 154 | 149 | 5 | [7a58831](backend-p0.md) |
+| P0 启动、账号、授权和操作可靠性 | 154 | 150 | 4 | [7a58831](backend-p0.md) |
 | P1 SSH、身份与恢复 | 136 | 135 | 1 | [56f4fb5](backend-p1.md) |
 | P2 会话发现、阅读和订阅 | 110 | 110 | 0 | [b8bea54](backend-p2.md) |
 | P3 会话操作、文件、消息与人工响应 | 123 | 123 | 0 | [e9fd10f3](backend-p3.md) |
 | P4 内容、计划、目标、模型与账号 | 147 | 147 | 0 | [ef5b9f3b](backend-p4.md) |
 | P5 个人偏好、多端协同、移动端与终端 | 150 | 150 | 0 | [4fe6e774](backend.md#p5-12) |
-| P6 运维、安装、备份、恢复与发布 | 15 | 15 | 0 | [2dd156b8](backend.md#p6-01) |
-| 累计 | **835** | **829** | **6** | 938 条增量记录，2297 处源码定位 |
+| P6 运维、安装、备份、恢复与发布 | 28 | 28 | 0 | [065b7eed](backend.md#p6-02) |
+| 累计 | **848** | **843** | **5** | 957 条增量记录，2367 处源码定位 |
 
-全队列含未进入本轮的原始状态。已实现 829、部分实现 21、未实现 79、占位实现 13。原始 940 项加 [F21-140](backend.md#f21-140) 和 [F21-141](backend.md#f21-141)，保留原序号。F23-045 在 [P2-03](backend.md#p2-03) 补齐，历史报告维持当时统计。
+全队列含未进入本轮的原始状态。已实现 843、部分实现 14、未实现 72、占位实现 13。原始 940 项加 [F21-140](backend.md#f21-140) 和 [F21-141](backend.md#f21-141)，保留原序号。F23-045 在 [P2-03](backend.md#p2-03) 补齐，历史报告维持当时统计。
 
 ## 当前交接
 
-最近实现 `2dd156b8`。第 75 阶段的 15 个 F 号已复验。管理员、便携版本入口与 H037、H029 按当前身份核对。Rust 在较新的账号核验失败时隐藏未决操作数量，Python 重叠查询仍可返回旧计数。`b47182a6` 为交接时缺失的历史行号提供只追加的校验方式。
+最近实现 `065b7eed`。本批 13 项及 F01-029 已完成。详见 [P6-02](backend.md#p6-02)。F24-103 的 34 组离线检查通过，缺少两份可信依赖审计回执，质量门禁保留退出 2。
 
-下一批为第 76 阶段 [P6-02](../product-inventory/gaps/P6.md#wave-2)，含 F24-005、F24-016、F24-033、F24-042、F24-057、F24-058、F24-062、F24-063、F24-097、F24-098、F24-100、F24-103、F24-142。完成真实备份与会话轮换、15 秒观测、托管状态及任务互斥、单文件资源和质量复查。F01-029 随观测任务启动与异常关闭复跑。保留历史 F24-005、F24-016 的批次记录，追加冻结排期和缺失依赖。
+下一批为第 77 阶段 [P6-03](../product-inventory/gaps/P6.md#wave-3)，含 F24-006、F24-007、F24-008、F24-009、F24-010、F24-011、F24-012、F24-017、F24-018、F24-019、F24-034、F24-035、F24-036、F24-037、F24-038、F24-039、F24-044、F24-045、F24-059、F24-060、F24-061、F24-064、F24-065、F24-070、F24-071、F24-074、F24-077、F24-079、F24-099、F24-101、F24-104、F24-109、F24-110、F24-111、F24-128、F24-143、F24-144、F24-145。重点核验管理员更新策略、安装和中断回执、只读监测、便携查新、静态资源、签名候选、离线升级与多用户负载。
 
-已复核且仍需补证的功能为 F01-010、F01-049、F01-050、F01-051、F01-029、F05-033。
+已复核且仍需补证的功能为 F01-010、F01-049、F01-050、F01-051、F05-033。
 
 每阶段三名子智能体分工并行。小批只验改动及直接依赖，P5-12 与 P6-10 执行大阶段回归。
 
@@ -48,7 +48,7 @@
 - F21-126 区分已验证的账号变化与同代次下较新的未知身份。检查 [原生身份证明](../../rust/src/rpc/identity.rs) 内两类证据的时间、[连接](../../rust/src/connections.rs) 与[排序提交](../../rust/src/preferences/order.rs)。建议在 [双目标脚本](../../scripts/test_rust_order.py) 独立场景中挂起第二个目标的最终账号复核，用第一目标另一次读取产生较新的空身份观测。释放后应整组拒绝，数据库、连接代次及通知计数不变。P5-07 已验证第二目标查目录时第一目标实际切换账号。
 - F21-092、F22-025 复核 [通知撤回](../../rust/src/notifications/delivery.rs) 的主体隔离。现有 `mute_changed` 接收目标和会话，需实测另一用户保存同名离线勿扰是否影响原所有者的待发项或跳转票据。菜单顺序变化不得撤销提醒。复用[断网推送夹具](../../scripts/test_rust_push_delivery.py)，在容器回环测试四类事件、前台、静音、订阅撤销和备用渠道。F14-014、F16-040 分别补布局修订和关闭阅读同步后的旧页保护。
 - F20-036、F20-041 与 F21-140、F21-141 可扩展 [移动浏览器驱动](../../scripts/rust_terminal_browser.mjs) 和 [SSH 夹具](../../scripts/test_rust_terminal_browser.py)。分别测试粘贴取消、确认和独立开关，探测失败保留状态、成功发现同槽替换后不自动接入。用两个浏览器上下文验证保存、隐藏全部快捷键、恢复默认、左滑、取消及归档回退。手机视口与实机分列。
-- 继续核对 F01-029 服务关停和 F09-069、F09-078、F09-082 的真实排序交互。P6 管理员更新入口已接入[更新控制面](../../rust/src/updates.rs)，还需核验实际更新、回退与离线导入。
+- F01-029 已在 [P6-02](backend.md#p6-02) 完成关停和指标回执，F09-069、F09-078、F09-082 的排序交互见 [P5-11](backend.md#p5-11) 与 [P5-12](backend.md#p5-12)。P6 管理员更新入口已接入[更新控制面](../../rust/src/updates.rs)，还需核验实际更新、回退与离线导入。
 
 ### 第 75 阶段的实现入口
 
@@ -56,7 +56,7 @@
 
 ### 第 76 阶段的实现入口
 
-固定候选用 `bash scripts/container-build-rust.sh build` 生成。交接时的 `--package-info` 只含来源与版本，P6-02 需要对照内嵌资源逐项计算并重新核验。正常服务始终只读写 Rust 专属目录。
+固定候选用 `bash scripts/container-build-rust.sh build` 生成。`--package-info` 已按内嵌资源逐项计算并复验。线上快照按库独立一致，`--prepare-upgrade` 只处理合成旧 Python 副本。服务启动始终使用 Rust 专属目录，后续单独核验显式离线导入。
 
 ### 本机验证入口
 
@@ -133,7 +133,7 @@ P3-01 开始时共 28 个不同的直接前置编号，其中五项为部分实�
 | 原阶段 | 功能编号 | 仍缺的结果 | 建议联验 |
 | --- | --- | --- | --- |
 | P0 | [F01-010](../product-inventory/gaps/P0.md#task-f01-010)、[F01-049](../product-inventory/gaps/P0.md#task-f01-049)、[F01-050](../product-inventory/gaps/P0.md#task-f01-050)、[F01-051](../product-inventory/gaps/P0.md#task-f01-051) | Windows 普通账号的有效令牌、系统卷、目录权限、NTFS 别名、重解析点和 Winsock 排他性。Apple Silicon 实机启动 | 各平台专项，P6 汇总 |
-| P0 | [F01-029](../product-inventory/gaps/P0.md#task-f01-029) | 启动和关停故障复验已过，尚需接入指标后核对生命周期 | [P5-12](backend.md#p5-12)、P6-02 |
+| P0 | [F01-029](../product-inventory/gaps/P0.md#task-f01-029) | 已补启动、关停故障与指标任务的生命周期和持久回执 | [P5-12](backend.md#p5-12)、[P6-02](backend.md#p6-02) |
 | P1 | [F05-033](../product-inventory/gaps/P1.md#task-f05-033) | Windows 实机核对 ACL、主机公钥、启动账号和 SID | Windows 专项，P6 汇总 |
 | P2 | [F09-069](../product-inventory/gaps/P2.md#task-f09-069)、[F09-078](../product-inventory/gaps/P2.md#task-f09-078)、[F09-082](../product-inventory/gaps/P2.md#task-f09-082) | 已补跨账号分组、两端显示方式独立、筛选和隐藏位置不变 | [P5-11](backend.md#p5-11)、[P5-12](backend.md#p5-12) |
 | P2 | [F14-014](../product-inventory/gaps/P2.md#task-f14-014)、[F16-040](../product-inventory/gaps/P2.md#task-f16-040) | 已补完整面板、布局修订和关闭同步保护旧进度 | [P5-08](backend.md#p5-08) |
@@ -296,20 +296,20 @@ import rust_inventory as audit
 queue, _, _ = audit.scenarios()
 batch = {
     k: v for k, v in queue.items()
-    if v["priority"] < "P6" or (v["priority"] == "P6" and v["wave"] <= 1)
+    if v["priority"] < "P6" or (v["priority"] == "P6" and v["wave"] <= 2)
 }
-assert len(batch) == 835
+assert len(batch) == 848
 report = audit.audit_through(batch, "P6")
-assert report["statuses"] == {"已实现":829,"部分实现":6}
-assert (report["updates"], report["locations"]) == (938, 2297)
+assert report["statuses"] == {"已实现":843,"部分实现":5}
+assert (report["updates"], report["locations"]) == (957, 2367)
 print(report["statuses"], report["updates"], report["locations"])
 PY
 .venv/bin/python -B scripts/rust_inventory.py --audit-through P5
 .venv/bin/python -B scripts/rust_inventory.py --tasks | .venv/bin/python -B -c '
 import json, sys
 items = [json.loads(line) for line in sys.stdin]
-wave = [t for t in items if (t["priority"], t["wave"]) == ("P6", 2)]
-assert len(items) == 942 and [t["id"] for t in wave] == ["F24-005","F24-016","F24-033","F24-042","F24-057","F24-058","F24-062","F24-063","F24-097","F24-098","F24-100","F24-103","F24-142"]
+wave = [t for t in items if (t["priority"], t["wave"]) == ("P6", 3)]
+assert len(items) == 942 and [t["id"] for t in wave] == ["F24-006","F24-007","F24-008","F24-009","F24-010","F24-011","F24-012","F24-017","F24-018","F24-019","F24-034","F24-035","F24-036","F24-037","F24-038","F24-039","F24-044","F24-045","F24-059","F24-060","F24-061","F24-064","F24-065","F24-070","F24-071","F24-074","F24-077","F24-079","F24-099","F24-101","F24-104","F24-109","F24-110","F24-111","F24-128","F24-143","F24-144","F24-145"]
 for t in wave:
     print(t["order"], t["id"], t["name"], t["status"], t["depends"], t["joint"])
 '
