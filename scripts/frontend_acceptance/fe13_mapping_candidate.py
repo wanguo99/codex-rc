@@ -12,6 +12,22 @@ from fe13_mapping_sources import PRODUCT, contents, parts
 # number. A changed or duplicated fragment must be reviewed again.
 REQUEST = "rust-frontend/src/application/commands/usePlanRequest.ts"
 REPLACEMENTS = {
+    "rust-frontend/src/features/connections/useConnectionRecovery.ts:18-30": (
+        "rust-frontend/src/features/connections/useConnectionRecovery.ts",
+        "const canReconnect = computed(",
+    ),
+    "rust-frontend/src/features/connections/useConnectionRecovery.ts:30": (
+        "rust-frontend/src/features/connections/useConnectionRecovery.ts",
+        "failure?.needsCredentials && props.target.id === id",
+    ),
+    "rust-frontend/src/features/connections/useConnectionRecovery.ts:62-70": (
+        "rust-frontend/src/features/connections/useConnectionRecovery.ts",
+        "const wentOffline = connectionState.value === 'offline'",
+    ),
+    "rust-frontend/src/features/connections/useConnectionStatus.ts:138": (
+        "rust-frontend/src/features/connections/useConnectionStatus.ts",
+        "if (wasOpen) reset(true)",
+    ),
     "rust-frontend/src/domain/sessionOrder.ts:58": (
         "rust-frontend/src/domain/sessionOrder.ts",
         "const positions = new Map(previous)",

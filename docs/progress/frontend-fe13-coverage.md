@@ -161,3 +161,15 @@ A/B 分别以同一提交单独装配，Chromium 桌面和窄屏各 3 项都通�
 | 既有排序场景 | 从各 lab 根目录用同一虚拟环境，`PYTHONPATH=backend:tests:scripts`，`run_pairs.py --backend python --engine chromium --entry "$entry" --jobs 2`。`temporary_order_pair`、`preference_timing_pair`、`session_order_pair`、`list_preferences_pair` 各两项，A、B 各 8/8。另有 `test_preference_slots`、`test_session_order`、`test_personal_sync` 共 40/40。 |
 
 后端 `8b153297f8a6a9c7f414059043c5ed07f076c570` 只读记录中 925 已实现，5 部分、10 未实现、2 占位。剩余 17 项中 2 项关联 4 条 W，C/D 保持待联调。
+
+## FE13.9 认证、连接与终端
+
+`bcaa90db` 在连接配置替换或失去在线资格时作废状态读取、补验证和未决断开确认。核对对象包括配置版本和连接代次，允许同一断开事件先于对应成功回执。见 FE13-I014～017 和逐号结果。
+
+- 新版 `tests/fe13/access-*.test.mjs` 每核 29 项，Chromium、Firefox、WebKit 共 87/87。Chromium 另外运行工作台 connections、connection-*、account-devices、account-forms、administration、terminal-gates、terminal-lifecycle、terminal-selection、terminal-handoff 共 11 个文件，74/74。类型、格式、架构、构建、预算、身份清单和协调器、领域、HTTP、运行时、额度和构建依赖检查通过。
+- `fe13_lab.py` 使用同一 `9b68fa97` Python 和原版 A，对比 `bcaa90db` 新版 B，Chromium 运行 `services --suite registry --jobs 1`。A 为 6/10，B 为 10/10。A 登录字段不完整、邀请、找回和注册未按期显示对应状态。两组分别在临时账号、受控缺字段或延迟响应下运行。
+- 连接归档首轮 A 7/11，B 8/11。两组 `connection_pair` 各两次均完成 23 项观察后与较旧摘要不符，另以对应 `--final` 归档各 2/2。A 登记后关闭、Esc、遮罩的取消检查两视口未通过。B 的 `ssh_recovery_pair` 首轮七项观察后有握手前 EOF 异常输出，同脚本独立重试通过。首轮不改判。
+- 合成终端及额度归档共八个脚本，A 15/17，B 17/17。A 额度 401 和匿名复核清屏有效，W20-070 组合断言在两种宽度均未通过。合成 SSH、终端实例与夹具额度不代表 Linux、Windows 实机或真实账户。
+- Python `test_web_accounts test_device_commands test_account_tickets test_ssh_access test_connection_policy test_terminal test_terminal_mux test_terminal_status test_commercial_runtime_recovery` 共 96/96。未连接用户终端或真实后台。
+
+`65b82a25` 非终端且不含任务的原始字节预算仅余 101。`2f4322aa` 在原有 Vite AST 检查下按重复出现次数选择可缩短的成员访问，沿用接收者和调用语义约束，不改预算。相同业务源码的 `1,449,420` 降至 `1,443,205` 字节，`bcaa90db` 为 `1,443,437`，上限 `1,449,521`。工作台传输量 179,467 字节，含控制器 191,189，清洁目录 3,303,187。后续按最终构建复核。
