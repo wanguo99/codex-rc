@@ -247,6 +247,7 @@ async fn stage(
     }
     Ok(Some(PendingWrite {
         db,
+        watchers: app.hub.watchers.clone(),
         changes: checks.iter().map(|c| c.live.clone()).collect(),
         response: Value::Array(result),
     }))
@@ -294,9 +295,11 @@ pub(super) async fn save(State(app): State<App>, user: User, Json(raw): Json<Val
     }
     let form: Order = serde_json::from_value(raw).map_err(|_| BAD)?;
     form.validate()?;
+    let requests = app.tasks.requests.clone();
     commit_before(
+        &requests,
         tokio::time::Instant::now() + WRITE_TIMEOUT,
-        execute(&app, &user, &form),
+        async move { execute(&app, &user, &form).await },
     )
     .await
 }
@@ -357,13 +360,15 @@ mod tests {
                 .unwrap();
             PendingWrite {
                 db,
+                watchers: Default::default(),
                 changes: vec![],
                 response: json!("ok"),
             }
         };
+        let requests = tokio_util::task::TaskTracker::new();
         let expired = staged().await;
         assert_eq!(
-            commit_before(Instant::now(), std::future::ready(Ok(expired)))
+            commit_before(&requests, Instant::now(), std::future::ready(Ok(expired)))
                 .await
                 .unwrap_err(),
             READ_UNAVAILABLE
@@ -378,7 +383,7 @@ mod tests {
         );
         let ready = staged().await;
         let deadline = Instant::now() + Duration::from_millis(100);
-        let finish = commit_before(deadline, std::future::ready(Ok(ready)));
+        let finish = commit_before(&requests, deadline, std::future::ready(Ok(ready)));
         tokio::pin!(finish);
         assert!(
             timeout_at(deadline + Duration::from_millis(25), &mut finish)
@@ -394,6 +399,73 @@ mod tests {
                 .unwrap(),
             1
         );
+        pool.close().await;
+    }
+
+    #[tokio::test]
+    async fn disconnected_waiter_only_cancels_reversible_work() {
+        use tokio::time::{Instant, timeout};
+        use tokio_util::task::TaskTracker;
+        let dir = tempfile::tempdir().unwrap();
+        let pool = sqlx::SqlitePool::connect_with(
+            sqlx::sqlite::SqliteConnectOptions::new()
+                .filename(dir.path().join("detached.db"))
+                .create_if_missing(true),
+        )
+        .await
+        .unwrap();
+        sqlx::query("CREATE TABLE entries(n INTEGER)")
+            .execute(&pool)
+            .await
+            .unwrap();
+        for ready in [false, true] {
+            // A reader forces COMMIT to wait. On this single-thread runtime
+            // the sender polls COMMIT before the test can receive its signal.
+            let mut reader = pool.begin().await.unwrap();
+            let count = || sqlx::query_scalar::<_, i64>("SELECT count(*) FROM entries");
+            assert_eq!(count().fetch_one(&mut *reader).await.unwrap(), 0);
+            let tracker = TaskTracker::new();
+            let (signal, started) = tokio::sync::oneshot::channel();
+            let mut db = pool.begin_with("BEGIN IMMEDIATE").await.unwrap();
+            sqlx::query("INSERT INTO entries VALUES(1)")
+                .execute(&mut *db)
+                .await
+                .unwrap();
+            let mut request = Box::pin(commit_before(
+                &tracker,
+                Instant::now() + WRITE_TIMEOUT,
+                async move {
+                    signal.send(()).unwrap();
+                    if !ready {
+                        std::future::pending::<()>().await;
+                    }
+                    Ok(PendingWrite {
+                        db,
+                        watchers: Default::default(),
+                        changes: vec![],
+                        response: json!(null),
+                    })
+                },
+            ));
+            tokio::select! {
+                result = started => result.unwrap(),
+                _ = &mut request => panic!("returned before commit"),
+            }
+            drop(request);
+            tracker.close();
+            if ready {
+                assert!(
+                    timeout(Duration::from_millis(40), tracker.wait())
+                        .await
+                        .is_err()
+                );
+            }
+            reader.rollback().await.unwrap();
+            timeout(Duration::from_secs(2), tracker.wait())
+                .await
+                .unwrap();
+            assert_eq!(count().fetch_one(&pool).await.unwrap(), i64::from(ready));
+        }
         pool.close().await;
     }
 }

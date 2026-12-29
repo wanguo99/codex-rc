@@ -40,7 +40,11 @@ impl Default for Reads {
     }
 }
 impl Reads {
-    pub(crate) async fn preference_slot(&self, user: &User, target: &str) -> Api<impl Drop> {
+    pub(crate) async fn preference_slot(
+        &self,
+        user: &User,
+        target: &str,
+    ) -> Api<impl Drop + use<>> {
         self.preferences
             .acquire(&user.id, target, true)
             .await

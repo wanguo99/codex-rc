@@ -4,7 +4,7 @@ use crate::web::{Api, App, DENIED, INTERNAL};
 use serde::Serialize;
 use std::{
     collections::HashMap,
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, RwLock},
     time::{Duration, Instant},
 };
 use tokio::sync::{Notify, watch};
@@ -45,6 +45,7 @@ struct Page {
 pub(crate) struct Watchers {
     pages: Arc<Mutex<HashMap<Uuid, Page>>>,
     changes: watch::Sender<()>,
+    preference_batch: Arc<RwLock<()>>,
 }
 
 fn active<'a>(pages: &'a HashMap<Uuid, Page>, owner: &str, workspace: &str) -> Option<&'a Feed> {
@@ -61,6 +62,25 @@ pub(super) struct StreamLease {
 }
 
 impl Watchers {
+    // A feed may also wake up on a timer or an unrelated native event.
+    // Never let that snapshot split one committed multi-target order.
+    pub(crate) fn preferences_committed(&self, lives: &[Arc<crate::connections::Live>]) {
+        {
+            let _batch = self
+                .preference_batch
+                .write()
+                .unwrap_or_else(|e| e.into_inner());
+            for live in lives {
+                if let Ok(mut book) = live.book() {
+                    book.preferences = book.preferences.wrapping_add(1);
+                }
+            }
+        }
+        for live in lives {
+            live.wake();
+        }
+    }
+
     // Watch the membership of whole workspaces, not individual page pings,
     // upgrade reservations, or changes in document visibility.
     pub(crate) fn subscriptions(&self) -> watch::Receiver<()> {
@@ -233,7 +253,14 @@ impl Feed {
 // loads a transcript, verifies an account or starts discovery.
 fn snapshot(app: &App, owner: &str, workspace: &str) -> Api<Versions> {
     let mut versions = Versions::new();
-    for live in app.hub.owner_lives(owner, workspace)? {
+    let lives = app.hub.owner_lives(owner, workspace)?;
+    let _batch = app
+        .hub
+        .watchers
+        .preference_batch
+        .read()
+        .map_err(|_| INTERNAL)?;
+    for live in lives {
         let book = live.book()?;
         versions.insert(
             live.target.id.clone(),

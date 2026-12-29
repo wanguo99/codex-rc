@@ -1089,6 +1089,7 @@ const READ_UNAVAILABLE: Fault = Fault(
 
 struct PendingWrite {
     db: sqlx::Transaction<'static, sqlx::Sqlite>,
+    watchers: crate::events::Watchers,
     changes: Vec<std::sync::Arc<Live>>,
     response: Value,
 }
@@ -1096,28 +1097,36 @@ struct PendingWrite {
 // Dropping an in-flight SQLite COMMIT cannot undo it. Only cancel reversible
 // work, and never announce changes until the worker confirms the commit.
 async fn commit_before(
+    requests: &tokio_util::task::TaskTracker,
     deadline: tokio::time::Instant,
-    stage: impl Future<Output = Api<PendingWrite>>,
+    stage: impl Future<Output = Api<PendingWrite>> + Send + 'static,
 ) -> Api {
     use crate::rpc;
-    let pending = tokio::time::timeout_at(deadline, stage)
+    // The HTTP future may disappear at any await. Keep authorization,
+    // the transition to COMMIT, and publication in one tracked task.
+    let cancel = tokio_util::sync::CancellationToken::new();
+    let _on_disconnect = cancel.clone().drop_guard();
+    requests
+        .spawn(async move {
+            let pending = tokio::select! {
+                biased;
+                _ = cancel.cancelled() => return Err(READ_UNAVAILABLE),
+                result = tokio::time::timeout_at(deadline, stage) => result,
+            }
+            .map_err(|_| READ_UNAVAILABLE)?
+            .map_err(|error| match error {
+                rpc::NATIVE | rpc::LOST | rpc::TIMEOUT => READ_UNAVAILABLE,
+                _ => error,
+            })?;
+            if cancel.is_cancelled() || tokio::time::Instant::now() >= deadline {
+                return Err(READ_UNAVAILABLE);
+            }
+            pending.db.commit().await?;
+            pending.watchers.preferences_committed(&pending.changes);
+            Ok(Json(pending.response))
+        })
         .await
-        .map_err(|_| READ_UNAVAILABLE)?
-        .map_err(|error| match error {
-            rpc::NATIVE | rpc::LOST | rpc::TIMEOUT => READ_UNAVAILABLE,
-            _ => error,
-        })?;
-    if tokio::time::Instant::now() >= deadline {
-        return Err(READ_UNAVAILABLE);
-    }
-    pending.db.commit().await?;
-    for live in pending.changes {
-        if let Ok(mut book) = live.book() {
-            book.preferences += 1;
-        }
-        live.wake();
-    }
-    Ok(Json(pending.response))
+        .map_err(|_| INTERNAL)?
 }
 
 async fn save_prefs(
@@ -1145,7 +1154,11 @@ async fn save_prefs(
     let before = l.book()?.removals;
     let deadline = tokio::time::Instant::now() + WRITE_TIMEOUT;
     let _permit = app.reads.preference_slot(&user, &target).await?;
-    commit_before(deadline, stage_prefs(&app, &user, l, before, form)).await
+    let requests = app.tasks.requests.clone();
+    commit_before(&requests, deadline, async move {
+        stage_prefs(&app, &user, l, before, form).await
+    })
+    .await
 }
 async fn stage_prefs(
     app: &App,
@@ -1219,6 +1232,7 @@ async fn stage_prefs(
         }
         return Ok(PendingWrite {
             db,
+            watchers: app.hub.watchers.clone(),
             changes: vec![l],
             response: result,
         });
