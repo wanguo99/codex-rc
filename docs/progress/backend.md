@@ -9,6 +9,13 @@
 
 验证：断网容器 `cargo fmt`、全目标 Clippy、开发构建通过；偏好单测 7 项通过；隔离 `test_rust_session_menus.py --case menus` 与 `test_rust_workspace_presence.py --case layouts` 的 Python/Rust 场景均通过，Rust layouts 通过 10 个 v2 HTTP 操作模型校验。未触及前端、Python 后端、主线契约或真实状态。Windows/Apple Silicon 实机、完整 P5 回归、24 小时基准和 72 小时长稳仍未执行。
 
+<a id="p5-09"></a>
+## 2026-12-29 · P5-09 跨目标事务与跨端同步复核
+
+复核 F21-093、F21-128、F21-139、F22-025、F22-026。现有 Rust 实现已覆盖同主体外观修订通知、菜单和阶段顺序 side table 回读、排序整组事务、并发冲突回滚、勿扰归属登记及删除清理；本阶段未新增代码。
+
+隔离双端专项通过：`test_rust_session_menus.py --case menus --case isolation --case atomic`、`test_rust_order.py --case order`、`test_rust_push_delivery.py`、`test_rust_preference_cleanup.py` 及 `test_rust_terminal_poll.py --case one_shot --case observe`。Rust 菜单、排序和观察分别通过 5、10、4 个 v2 HTTP 操作模型校验。未执行真实设备、Windows/Apple Silicon 实机和长稳测试，原有 H054 损坏批次等历史差异保持。
+
 <a id="p5-07"></a>
 ## 2026-12-29 · P5-07 设置原子提交与排序复核
 
