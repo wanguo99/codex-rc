@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 import unittest
 
-from protocols import event_checks, page_checks, paired_difference, webkit_replacement
+from protocols import catalog_pages, event_checks, page_checks, paired_difference, webkit_replacement
 
 
 ACCEPTANCE = Path(__file__).resolve().parents[1] / "docs/acceptance/001"
@@ -21,6 +21,14 @@ def arguments(group):
 
 
 class ProtocolEvidence(unittest.TestCase):
+    def test_optional_legacy_frames_bind_to_the_two_web_builds(self):
+        matrix = json.loads((ACCEPTANCE / "matrix.json").read_text())
+        path = ACCEPTANCE / "catalog-version.json"
+        self.assertEqual(catalog_pages(path, matrix), {"A", "B"})
+        matrix["groups"]["B"]["run"] = matrix["groups"]["D"]["run"]
+        with self.assertRaises(ValueError):
+            catalog_pages(path, matrix)
+
     def test_loop_detection_needs_the_exact_observation_in_all_six_profiles(self):
         for group in "ABCD":
             args = arguments(group)

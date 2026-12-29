@@ -5,7 +5,7 @@
 4	E00	events	投递前授权复核	F14-007	workspace_frames.lifetime+live_scope.scope	会话失效、访问范围变化和清理	部分验证	部分验证	部分验证	部分验证
 5	E00	events	客户端帧校验	F14-003	workspace_frames.valid+workspace_frames.invalid	合成客户端帧的接受、拒绝及关闭	部分验证	部分验证	部分验证	部分验证
 6	E04	events	targets.changed	F14-008|F14-009|F14-025|F21-133	workspace_frames.valid+events.E04	当前目标版本、连接代次、目录与偏好修订	部分验证	部分验证	部分验证	部分验证
-7	E04	events	目标版本兼容读取	F14-008|F14-025|F14-030	—	未单独重放缺少附加版本号时的旧页面行为	未测试	未测试	未测试	未测试
+7	E04	events	目标版本兼容读取	F14-008|F14-025|F14-030	catalog-version.E04	A、B 页面模拟四种目标版本，核对补读、恢复及零写入。未测真实服务和 C、D	部分验证	部分验证	未测试	未测试
 8	E02	events	workbench.ping	F14-011	workspace_frames.valid+events.E02	联网时单次心跳复用原连接	部分验证	部分验证	部分验证	部分验证
 9	E06	events	workbench.pong	F14-011|F14-033	workspace_frames.valid+events.E02	服务响应匹配心跳序号	部分验证	部分验证	部分验证	部分验证
 10	E03	events	workbench.visibility	F14-013	workspace_presence.visibility+events.E03	可见性切换和重连时的首次上报	部分验证	部分验证	部分验证	部分验证

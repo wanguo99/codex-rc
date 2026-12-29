@@ -8,6 +8,7 @@ import json
 from pathlib import Path
 
 from batch import BE, FE, INT, read_pins
+import catalog_version
 from channel_results import CASES
 from paired import CLIENTS, EVENTS
 from scripts.build.common import digest, require
@@ -245,6 +246,33 @@ def webkit_replacement(channels):
     return True
 
 
+def catalog_pages(path, matrix):
+    """This E04 fixture replays Web resources only, without a paired product service."""
+    require(
+        path == path.resolve()
+        and digest(path) == "d29b0b249d77a7b20ab3fb70432dcfa3bf0faf2ce3711f2478506e1351df1b06",
+        "Review the new E04 page trials",
+    )
+    trials = json.loads(path.read_bytes())
+    require([r["trial"] for r in trials] == ["first", "controlled", "verified"], "Missing page history")
+    data = trials[-1]["report"]
+    expect(
+        data,
+        batch=matrix["batch"],
+        main=matrix["branches"]["main"]["commit"],
+        frontend=matrix["branches"][FE]["commit"],
+        engine="chromium",
+    )
+    require(set(data["groups"]) == {"A", "B"}, "Separate Web-only coverage")
+    for group, page in data["groups"].items():
+        proof = matrix["groups"][group]
+        expect(page, run=proof["run"], webSha256=proof["frontendSha256"])
+        require(tuple(row["name"] for row in page["cases"]) == catalog_version.CASES, "Missing case")
+        for row in page["cases"]:
+            expect(row, passed=True, exit=0, stages=catalog_version.expected(row["name"]))
+    return set(data["groups"])
+
+
 def service_refs(markers, channels, event_ids):
     if markers == "-":
         return "未测试"
@@ -281,6 +309,11 @@ def report(args):
     for name in inputs[1:]:
         with (args.folder / name).open() as f:
             observations[name] = list(map(json.loads, f))
+    pages = set()
+    page_path = args.folder / "catalog-version.json"
+    if page_path.exists():
+        pages = catalog_pages(page_path, matrix)
+        inputs.append(page_path.name)
     groups = {}
     require(len(set(args.pairs)) == len(args.pairs), "Repeated pair")
     failures, replacement = {}, {}
@@ -334,8 +367,14 @@ def report(args):
             "证据键": marker if marker != "-" else "—",
             "实测范围和缺口": detail,
         }
+        if n == 7 and pages:
+            require(r["操作"] == "E04" and marker == "-", "Unexpected E04 entry")
+            row["证据键"] = "catalog-version.E04"
+            row["实测范围和缺口"] = "A、B 页面模拟四种目标版本，核对补读、恢复及零写入。未测真实服务和 C、D"
         for g, (_, _, _, channels, ids) in sorted(groups.items()):
             state = service_refs(marker, channels, ids)
+            if n == 7 and g in pages:
+                state = "部分验证"
             if replacement.get(g) and n in (47, 66):
                 state = "未通过"
             row[g] = state

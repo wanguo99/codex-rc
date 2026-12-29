@@ -11,6 +11,7 @@
     "D": "20261229T182048Z-9a3652dd891d40bf99f530b56678ff5f"
   },
   "inputs": {
+    "catalog-version.json": "d29b0b249d77a7b20ab3fb70432dcfa3bf0faf2ce3711f2478506e1351df1b06",
     "channels-C.json": "16978208c34635050a4114647057e83fcb042d2ff89b01173ae24be1876ff743",
     "channels-D.json": "52d7477a248eaac295f082716d0cc471f341404411288860e51e3de48e573331",
     "cycles-ui.jsonl": "53e40ccfb4292e226769b49c3baef7a56a9a83023d2919be29f8676ed46386d0",
@@ -43,12 +44,12 @@
     "websocket": {
       "counts": {
         "A": {
-          "未测试": 10,
-          "部分验证": 56
+          "未测试": 9,
+          "部分验证": 57
         },
         "B": {
-          "未测试": 10,
-          "部分验证": 56
+          "未测试": 9,
+          "部分验证": 57
         },
         "C": {
           "未测试": 10,
@@ -60,7 +61,7 @@
           "部分验证": 56
         }
       },
-      "sha256": "429980d225158b0d2d1fc485949fc94d8b2230b2587857d0f1f862bde2c81a2f"
+      "sha256": "ecd9b7190b7c22b9bad22e88540925f4ca1d5582ddbaad148578eb9dfc75d473"
     }
   },
   "sources": {
