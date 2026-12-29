@@ -92,7 +92,7 @@ async def browser(dist, host, **params):
             await proc.wait()
 
 
-async def run(root, binary, dist, case):
+async def run(root, binary, dist, case, *, legacy405=False):
     port = free_port()
     url = f"https://127.0.0.1:{port}"
     async with AsyncExitStack() as stack:
@@ -126,7 +126,7 @@ async def run(root, binary, dist, case):
             dist,
             hosts[0],
             case=case,
-            candidate=bool(binary),
+            legacy405=legacy405,
             url=url,
             password=password,
             active=ACTIVE if case == "foreground" else min(ACTIVE, SAVED),
@@ -134,7 +134,7 @@ async def run(root, binary, dist, case):
             prefs=prefs,
         )
         after = await views()
-        if case == "foreground" or binary:
+        if case == "foreground" or legacy405:
             check(prefs == after, "no persisted change")
         elif case == "sync":
             alpha, shared = sorted((ACTIVE, SAVED))
@@ -154,7 +154,7 @@ async def run(root, binary, dist, case):
                 == ([ACTIVE] if case == "foreground" and host.account == "alpha" else []),
                 "only the initially loaded thread was attached, exactly once",
             )
-    boundary = "(real H114 unavailable, expected 405)" if binary and case != "foreground" else ""
+    boundary = "(real H114 unavailable, expected 405)" if legacy405 and case != "foreground" else ""
     print("PASS", "Rust" if binary else "Python", "Chromium", case, boundary, flush=True)
 
 
@@ -167,7 +167,10 @@ if __name__ == "__main__":
     modes.add_argument("--candidate-only", action="store_true")
     cases = ("order", "foreground", "sync")
     parser.add_argument("--case", choices=cases, action="append")
+    parser.add_argument("--legacy-405", action="store_true", help="verify a pre-H114 rollback binary")
     args = parser.parse_args()
+    if args.legacy_405 and not args.candidate_only:
+        parser.error("--legacy-405 requires --candidate-only")
     if not args.python_only and not args.binary:
         parser.error("binary required unless --python-only")
     binaries = [] if args.candidate_only else [None]
@@ -176,5 +179,7 @@ if __name__ == "__main__":
     for binary in binaries:
         for case in args.case or cases:
             with tempfile.TemporaryDirectory() as tmp, private_environment(Path(tmp)):
-                asyncio.run(run(Path(tmp), binary, args.dist.resolve(strict=True), case))
+                asyncio.run(
+                    run(Path(tmp), binary, args.dist.resolve(strict=True), case, legacy405=args.legacy_405)
+                )
     finish()
