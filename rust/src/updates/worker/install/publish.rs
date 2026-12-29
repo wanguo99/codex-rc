@@ -138,7 +138,8 @@ impl Transaction<'_> {
             let _stopped = platform::lock(access.state)?;
             Store::release_state(access.state, true).await?;
             let backup = snapshot::create(&access.state.join("central.sqlite3")).await?;
-            snapshot::verify(&backup, &access.state.join("backup-key")).await?;
+            let key = access.state.join("backup-key");
+            let recheck_backup = snapshot::guard_switch(&backup, &key).await?;
             Store::release_state(access.state, true).await?;
             service.unchanged(false)?;
             self.pair()?;
@@ -147,6 +148,8 @@ impl Transaction<'_> {
             // Check the still-live original login after the potentially slow
             // backup. No Web writer can run while this instance lock is held.
             access.boundary(None).await?;
+            recheck_backup()?;
+            self.matches()?;
             fs::rename(&self.new, &self.current)?;
             self.switched = true;
             self.staged = false;

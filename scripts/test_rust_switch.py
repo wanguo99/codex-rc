@@ -6,6 +6,7 @@ python -IB scripts/test_rust_switch.py PREVIOUS_EXE SIGNED_DIRECTORY LOCAL_PUBLI
 One argument exercises the installed service only. Three arguments default to manual local installation.
 The enrollment case needs no signed package. It revokes both checks before the explicit worker invocation.
 The full run includes lifecycle, enrollment and all signed cases, including revoke-running.
+Use --case faults for the additional publication checks or --case baseline for the original eight.
 Use --dist .local/verify/src/frontend/dist to mount a separate build read-only without copying it.
 """
 
@@ -24,7 +25,8 @@ from uuid import uuid4
 SCRIPTS = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPTS))
 import rust_switch_fixture as fx
-from rust_switch_fixture import Failure, check
+import rust_switch_faults as faults
+from rust_switch_fixture import Failure, check, private_json
 
 STEM = "codex-rc-rust-linux-amd64"
 ARCHIVE = STEM + ".tar.gz"
@@ -33,7 +35,9 @@ SIGNATURE = MANIFEST + ".sig"
 MATERIALS = (ARCHIVE, "SHA256SUMS", MANIFEST, SIGNATURE)
 UPDATES = "admin/updates"
 UNSIGNED = ("lifecycle", "enrollment")
-CASES = (*UNSIGNED, "check", "revoked", "revoke-running", "tampered", "rollback", "install")
+BASELINE = (*UNSIGNED, "check", "revoked", "revoke-running", "tampered", "rollback", "install")
+CASES = (*BASELINE, *faults.CASES)
+SUITES = {"all": CASES, "baseline": BASELINE, "faults": faults.CASES}
 
 # Only the launcher runs on the host. All data, units, service processes and
 # control requests live in the disposable container. Mount only the selected inputs.
@@ -46,7 +50,7 @@ case_name=$3
 previous=$4
 dist=$5
 shift 5
-scratch=$(mktemp -d "$TMPDIR/switch-77.XXXXXXXX")
+scratch=$(mktemp -d "$TMPDIR/switch-test.XXXXXXXX")
 cleanup() {
     if [[ -s $scratch/cid ]]; then
         docker rm --force "$(cat "$scratch/cid")" >/dev/null 2>&1 || true
@@ -77,6 +81,7 @@ docker run --rm --pull never --network none --read-only --name "$name" --hostnam
     --mount "type=bind,src=$scratch/run,dst=/r" --mount "type=bind,src=$scratch/passwd,dst=/etc/passwd,readonly" \
     --mount "type=bind,src=$scratch/systemctl,dst=/usr/bin/systemctl,readonly" \
     --mount "type=bind,src=$PWD/scripts/rust_switch_fixture.py,dst=/work/rust_switch_fixture.py,readonly" \
+    --mount "type=bind,src=$PWD/scripts/rust_switch_faults.py,dst=/work/rust_switch_faults.py,readonly" \
     --mount "type=bind,src=$PWD/scripts/test_rust_switch.py,dst=/work/test_rust_switch.py,readonly" \
     --mount "type=bind,src=$previous,dst=/inputs/previous,readonly" "${mounts[@]}" \
     -e HOME=/r/home -e TMPDIR=/r/tmp -e TMP=/r/tmp -e TEMP=/r/tmp -e SQLITE_TMPDIR=/r/tmp \
@@ -122,7 +127,7 @@ def launch(args):
     if dist is not None:
         check((dist / "index.html").is_file(), "expected --dist to contain index.html")
         dist = input_file(dist / "index.html").parent
-    cases = CASES if case == "all" else [case]
+    cases = SUITES.get(case, [case])
     failed = False
     for current in cases:
         name = "rc-switch-" + secrets.token_hex(8)
@@ -132,13 +137,6 @@ def launch(args):
         )
         failed |= result.returncode != 0
     return int(failed)
-
-
-def private_json(path):
-    fx.private(path, 0o600)
-    data = json.loads(path.read_bytes())
-    check(isinstance(data, dict), "invalid private receipt")
-    return data
 
 
 def package_identity():
@@ -304,15 +302,16 @@ def worker(controller, operation, expected, report, stage):
     report[stage + "Exit"] = result.returncode
     controller.healthy()
     # A successfully invoked worker can report a business failure with exit 0.
+    job = private_json(fx.STATE / "update-job.json")
+    report[stage + "MailboxState"] = job["state"]
+    report[stage + "ErrorRecorded"] = bool(job.get("error"))
     check(result.stdout, f"{stage} worker produced no JSON receipt")
     receipt = json.loads(result.stdout)
     outcome = receipt["state"]
     check(outcome in ("completed", "failed", "rolledBack"), "unexpected worker result")
     report[stage + "State"] = outcome
     check(receipt["operationId"] == operation, "worker claimed another job")
-    job = private_json(fx.STATE / "update-job.json")
     check(job["id"] == operation and job["state"] == outcome, "worker receipt differs from mailbox")
-    report[stage + "ErrorRecorded"] = bool(job.get("error"))
     if job.get("error"):
         report[stage + "AuthorizationError"] = "授权" in str(job["error"])
     check(outcome == expected, f"unexpected {stage} outcome")
@@ -400,9 +399,13 @@ def managed(case, controller, admin, password, old, report):
     report.update(oldCommit=signed["previous"], targetCommit=signed["commit"], targetBinary=signed["binary"])
     original_pid = controller.pid()
     probe(report, "beforeProbe")
+    if case == "predecessor":
+        mismatches = faults.bind_predecessor(fx.INBOX / MANIFEST, fx.INBOX / SIGNATURE, signed)
     enroll(admin, controller, enable=False)
     report["disabledRegistration"] = {"reloads": controller.reloads, "enables": controller.enables}
     enroll(admin, controller, enable=True)
+    if case == "predecessor":
+        mismatches(controller, report)
     check_only(controller, signed, old, report)
     operation = queue(admin, controller)
     worker(controller, operation, "completed", report, "check")
@@ -419,16 +422,19 @@ def managed(case, controller, admin, password, old, report):
     check(controller.pid() == original_pid and not controller.stops, "check changed the installed service")
     controller.live(old)
     report["localOffer"] = True
-    if case == "check":
+    if case in ("check", "predecessor"):
+        faults.clean()
         admin.logout()
         return
 
     operation = queue(admin, controller, view["localCommit"])
-    expected = {"install": "completed", "rollback": "rolledBack"}.get(case, "failed")
+    publication = faults.Publication(case, controller, operation, signed, fx.INBOX / MANIFEST, report)
+    expected = publication.expected
     fault(case, controller, admin, operation, signed, report)
     reads = controller.shows.copy()
     try:
-        worker(controller, operation, expected, report, "install")
+        with publication.observe():
+            worker(controller, operation, expected, report, "install")
     finally:
         controller.on_service_show = None
         report.update(
@@ -436,8 +442,16 @@ def managed(case, controller, admin, password, old, report):
             workerFrpcShows=controller.shows[fx.FRPC] - reads[fx.FRPC],
             pidChanged=controller.pid() != original_pid,
             installedBinary=fx.digest(fx.EXE) if fx.EXE.is_file() else None,
+            journalRetained=faults.JOURNAL.is_file(),
+            oldRetained=faults.OLD.is_file(),
+            newRetained=faults.NEW.is_file(),
         )
     controller.wake_count(2)
+    publication.finish()
+    if case in faults.MANUAL:
+        controller.show(fx.SERVICE, 0)
+        controller.show(fx.FRPC, fx.FRPC_PID)
+        return
     current = old
     identity = signed["previous"], signed["previousPackageInfoSha256"]
     if expected == "completed":
@@ -445,8 +459,9 @@ def managed(case, controller, admin, password, old, report):
         identity = signed["commit"], signed["packageInfoSha256"]
         check(controller.starts == [old, current] and not controller.rejected, "new binary was not started")
     elif expected == "rolledBack":
+        refused = [] if case in faults.EARLY_ROLLBACK else [signed["binary"]]
         check(
-            controller.rejected == [signed["binary"]] and controller.starts == [old, old],
+            controller.rejected == refused and controller.starts == [old, old],
             "rollback did not restore the original service",
         )
     else:
@@ -546,7 +561,7 @@ def main():
     parser.add_argument("signed", metavar="SIGNED_DIRECTORY", type=Path, nargs="?")
     parser.add_argument("key", metavar="LOCAL_PUBLIC_KEY", type=Path, nargs="?")
     parser.add_argument("--dist", type=Path, metavar="DIR", help="mount an existing frontend build read-only")
-    parser.add_argument("--case", choices=(*CASES, "all"))
+    parser.add_argument("--case", choices=(*CASES, *SUITES))
     return launch(parser.parse_args())
 
 

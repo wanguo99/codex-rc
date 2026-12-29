@@ -121,6 +121,13 @@ def private(path, mode):
     )
 
 
+def private_json(path):
+    private(path, 0o600)
+    data = json.loads(path.read_bytes())
+    check(isinstance(data, dict), "invalid private receipt")
+    return data
+
+
 def copy_input(source, target, mode=0o600):
     check(
         source.is_relative_to(INPUTS)
@@ -299,6 +306,7 @@ class Controller:
         self.rejected = []
         self.refuse_once = None
         self.on_service_show = None
+        self.publication = None
         self.failure = None
         self.shows = {SERVICE: 0, FRPC: 0}
 
@@ -342,6 +350,8 @@ class Controller:
         private(EXE, 0o700)
         binary = digest(EXE)
         check(binary in self.allowed_binaries, "refusing to start an unexpected installed binary")
+        if self.publication:
+            self.publication.before_start(binary)
         if self.refuse_once == binary:
             self.refuse_once = None
             self.rejected.append(binary)
@@ -404,6 +414,8 @@ class Controller:
         if args in SHOW:
             unit, field = SHOW[args]
             self.shows[unit] += 1
+            if self.publication:
+                self.publication.show(unit, field)
             if unit == SERVICE and self.on_service_show is not None:
                 self.on_service_show()
             pid = FRPC_PID if unit == FRPC else self.pid()
@@ -411,7 +423,12 @@ class Controller:
         if args == START:
             return self.start(), None
         if args == STOP:
+            running = self.pid()
+            if running and self.publication:
+                self.publication.before_stop()
             self.stop()
+            if running and self.publication:
+                self.publication.stopped()
         elif args == WAKE:
             # Never spawn a worker from a wake-up.
             self.wakes += 1

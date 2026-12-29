@@ -15,6 +15,7 @@ use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 
+const RECOVER: &str = "切换或回退未能核验，请停服后人工核对程序、备份和事务记录。";
 const FAILED: &str = "升级未完成，请核对签名、运行状态和发布记录。";
 const ROLLED_BACK: &str = "升级未完成，已核验先前运行版本。";
 
@@ -258,14 +259,25 @@ impl Task {
                 mark(state, &mut self.job, "rolledBack", Some(ROLLED_BACK))?
             }
             _ => {
-                let revoked = read(state, POLICY)? != self.policy
-                    || !authorized(state, &self.policy, &self.job).await?;
-                mark(
-                    state,
-                    &mut self.job,
-                    "failed",
-                    Some(if revoked { REVOKED } else { FAILED }),
-                )?;
+                let recovery = self.job["restarting"] == true
+                    && root
+                        .join("publish-transaction.json")
+                        .symlink_metadata()
+                        .is_ok();
+                // Even with an unreadable or newer ledger, record the failure in
+                // the private mailbox. An operational error never grants access.
+                let error = if recovery {
+                    RECOVER
+                } else {
+                    match (
+                        read(state, POLICY),
+                        authorized(state, &self.policy, &self.job).await,
+                    ) {
+                        (Ok(policy), Ok(valid)) if !valid || policy != self.policy => REVOKED,
+                        _ => FAILED,
+                    }
+                };
+                mark(state, &mut self.job, "failed", Some(error))?;
             }
         }
         Ok(public(&self.job))

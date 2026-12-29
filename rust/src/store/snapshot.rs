@@ -626,6 +626,23 @@ pub(crate) async fn verify(directory: &Path, recovery_key: &Path) -> Result<Valu
     .map_err(diagnostic)
 }
 
+/// Retain the authenticated digests of the exact rollback copy. A second
+/// independently valid snapshot from a different operation is not equivalent.
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+pub(crate) async fn guard_switch<'a>(
+    directory: &'a Path,
+    recovery: &'a Path,
+) -> Result<impl Fn() -> Result<()> + 'a> {
+    let verified = backup::unpack(directory, recovery).await?;
+    ensure!(
+        verified.schema() == SCHEMA && verified.personal_schema()? == PERSONAL_VERSION,
+        "Backup requires a schema migration"
+    );
+    rehearse(directory, &verified).await?;
+    verified.recheck(directory, recovery)?;
+    Ok(move || verified.recheck(directory, recovery))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

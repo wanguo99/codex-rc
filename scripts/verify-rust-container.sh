@@ -103,6 +103,8 @@ for d in backend scripts tests docs rust/src; do
   opts+=(--mount "type=bind,src=$src,dst=/work/src/$d,readonly")
 done
 opts+=(--mount "type=bind,src=$PWD/examples/rust-rc.toml,dst=/work/src/examples/rust-rc.toml,readonly"
+  --mount "type=bind,src=$PWD/examples/linux/codex-rc.service,dst=/work/src/examples/linux/codex-rc.service,readonly"
+  --mount "type=bind,src=$PWD/LICENSE,dst=/work/src/LICENSE,readonly"
   -e PYTHONPATH=/work/src/backend:/work/src/scripts:/work/src/tests -e PYTHONUNBUFFERED=1
   --mount "type=bind,src=$(realpath "$binary"),dst=/work/candidate,readonly"
   --mount "type=bind,src=$PWD/.venv/lib/python3.13/site-packages,dst=/opt/python/lib/python3.13/site-packages,readonly")
