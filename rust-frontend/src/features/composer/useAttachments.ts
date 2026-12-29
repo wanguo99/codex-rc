@@ -40,8 +40,28 @@ export function useAttachments(
   // A native picker may report its choice after the next session has
   // already opened another picker. Give each generation its own DOM nodes.
   const pickerGeneration = ref(0)
+  let releaseFrame: (() => void) | undefined
+
+  // A file read can finish while WebKit is delivering a transcript resize.
+  // Replacing the loading row with an error, preview or offer in that same
+  // delivery resizes the transcript again before the browser can paint.
+  function nextAttachmentFrame() {
+    if (document.hidden) return
+    return new Promise<void>((resolve) => {
+      const frame = requestAnimationFrame(finish)
+      function finish() {
+        cancelAnimationFrame(frame)
+        document.removeEventListener('visibilitychange', finish)
+        releaseFrame = undefined
+        resolve()
+      }
+      releaseFrame = finish
+      document.addEventListener('visibilitychange', finish)
+    })
+  }
   function invalidateAttachmentReads() {
     pickerGeneration.value++
+    releaseFrame?.()
     attachmentReading.value = false
     picking.value = null
     fileError.value = ''
@@ -88,6 +108,7 @@ export function useAttachments(
       // Keep the editor stable while the first preview and its styles load.
       // Never release a send or apply a selection that changed while waiting.
       if ((nextImages.length || nextFiles.length) && valid()) await loadAttachmentPreview()
+      if (valid()) await nextAttachmentFrame()
       if (!valid()) return
       drafts.updateAttachments(scope, nextImages, nextFiles)
       fileError.value = error
@@ -98,6 +119,7 @@ export function useAttachments(
         else fileError.value = overflow[0].reason + '，暂时无法上传到工程目录。'
       }
     } catch {
+      if (valid()) await nextAttachmentFrame()
       if (valid()) fileError.value = '附件读取失败，请重新选择。'
     } finally {
       if (generation === pickerGeneration.value) attachmentReading.value = false

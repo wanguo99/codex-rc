@@ -111,15 +111,22 @@ export function useEditorGeometry(area: Ref<HTMLTextAreaElement | null>) {
       if (!el) return
       if (typeof ResizeObserver !== 'undefined') {
         let lastHeight = 0
+        let lastWidth = 0
         resizeObserver = new ResizeObserver(([entry]) => {
           // WebKit can report a transient zero size during a lazy preview.
           // Use the delivered box so we never force a new layout here.
           const width = entry.borderBoxSize?.[0]?.inlineSize ?? entry.contentRect.width
           if (!width) return
-          // Keep an end caret visible when the soft keyboard shrinks a multiline editor.
+          // Rotation can wrap the draft onto more lines even when the keyboard
+          // leaves a taller editor. Keep only a focused end caret at the bottom.
           const height = entry.contentRect.height
-          if (height < lastHeight && document.activeElement === el && el.selectionStart === el.value.length)
+          if (
+            (height < lastHeight || width < lastWidth) &&
+            document.activeElement === el &&
+            el.selectionStart === el.value.length
+          )
             el.scrollTop = el.scrollHeight
+          lastWidth = width
           lastHeight = height
           if (Math.abs(width - measuredWidth) > 0.5) scheduleResize()
         })
