@@ -44,3 +44,18 @@
 - 前端分支扩展 container-job.sh 的测试集合，保留单独的 frontend_acceptance 验证夹具。两套 Web 的压缩规则和预算报告不同。
 - 后端分支的 container-build-rust.sh、rust-builder-image.sh、verify-rust-quality.sh 联合使用受控镜像、Cargo 与 npm 锁文件。Rust 会重新生成 Web 并假定两个提交相同，另有内嵌资源、前序、组件及可信审计回执检查。
 - Devtool 负责读取配置、选择任务、依赖去重、同配置互斥与单任务产物收集。编译、隔离、来源、缓存和全批验收由项目负责。首版不修改工具源码。
+
+## 2026-12-29 · BUILD-02 原版基线
+
+在上表 main 的独立干净检出中运行原版 `scripts/container-build.sh`。使用 Linux amd64、原构建镜像 `sha256:08da7a7dbc1d23dc71e03e50d3e77ac94c5eeca4c2b924dd5af8ec3178c95466`、CPython 3.13.5、SQLite 3.54.1、Node 22.23.5、npm 10.9.9、PyInstaller 6.22.3。依赖下载缓存预热，三个全新输出目录各自安装和编译，未复用产物。耗时为共享机器墙钟读数，包含后台负载。
+
+| build | 总秒数 | 单文件字节 | 冷启动探针秒数 | SHA-256 |
+| --- | ---: | ---: | ---: | --- |
+| 1 | 119 | 48879912 | 3.860 | `9ec142da3f6469452e4408e7b6c2384eb073c5cfc5a36cc4e21124fc51953830` |
+| 2 | 108 | 48879176 | 3.438 | `c393e87e6067d022f08aaf2c4b753b9b3c4fc26ee59a88869a0ce51cbd7abe78` |
+| 3 | 115 | 48879968 | 4.245 | `e94449e7200f978544f23a50a4e18eecb1fbe6dad5d77cac38f22fac5e233844` |
+
+- 中位值 115 秒。三次通过前端体积、API 兼容、服务帮助及维护退出码核对。同一提交单文件摘要有差异，验收同时核对来源、资源内容、程序行为和每份产物自己的摘要。
+- 在隔离容器保留用户映射后，Linux、Windows 两个双客户端待交互重放测试通过。原版 test 容器默认未转交代理，首次 Python 在线审计连接失败。只给审计和原测试容器传递已有代理环境后，npm 生产依赖无报告项，Python 仍有项目已知的 Pillow 临时例外，沿用原规则和 2027-01-15 UTC 复审期限。
+- test 中原版后端 1011 项耗时 846.474 秒，跳过 10 项，`test_known_account_offline_unknown_cannot_be_reviewed`、`test_lock_600ms_allows_heartbeat_and_second_target_read` 各报一次 `KeyError: state`。同一代码和依赖单独离线重跑这两项 3 轮均通过。保留首次失败，不调整超时、断言或测试范围。本次原版 test 在此停止，未到浏览器全套。
+- package 选择历史提交 `91a7096a5f8d24a3277621ad53b84c1f2bfaa533` 作为前序，旧资源保留 46 项，历史延迟资源、Service Worker、重连、草稿及新标签页检查通过。同一轮完整后端 1011 项通过（跳过 10，862.302 秒）。前序到候选的升级回退、服务更新通知、HTTPS/WSS 及重启通过。整个流程 1147 秒，六成员包 50158496 字节，外部 SHA-256 `1462e592affd9614b6284d9924b57d83c268f82c0062d7de95e90a1769df5eb0`。原版声明报告含 122 个组件，`python/http_ece==1.2.1` 缺少声明正文，需要人工复核。未签名或部署。
