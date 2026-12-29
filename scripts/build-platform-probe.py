@@ -32,6 +32,20 @@ def reject_image_math(archive):
             raise RuntimeError("Unexpected Pillow ImageMath in the Linux executable")
 
 
+def verify_web(archive, assets):
+    """Check the bytes PyInstaller will extract, including compressed representations."""
+    expected = {
+        "web/" + path.relative_to(assets).as_posix(): path for path in assets.rglob("*") if path.is_file()
+    }
+    actual = {name for name in archive.toc if name.startswith("web/")}
+    if actual != expected.keys():
+        raise RuntimeError("The embedded Web file list does not match the staged assets")
+    for name, path in expected.items():
+        if archive.extract(name) != path.read_bytes():
+            raise RuntimeError(f"Incorrect embedded Web file: {name}")
+    return len(expected)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
@@ -142,7 +156,9 @@ def main():
     if sys.platform == "linux":
         from PyInstaller.archive.readers import CArchiveReader
 
-        reject_image_math(CArchiveReader(str(executable)))
+        archive = CArchiveReader(str(executable))
+        reject_image_math(archive)
+        embedded = verify_web(archive, assets)
     if args.desktop:
         if not executable.is_file() or not executable.stat().st_size:
             raise RuntimeError("The Windows desktop package was not created.")
@@ -194,6 +210,8 @@ def main():
                     raise RuntimeError("The candidate did not load the selected bundled SQLite runtime.")
         else:
             evidence = json.loads(result.stdout)
+        if sys.platform == "linux":
+            evidence["verifiedWebFiles"] = embedded
         evidence["coldRunSeconds"] = round(perf_counter() - start, 3)
     with executable.open("rb") as stream:
         evidence["packageSha256"] = hashlib.file_digest(stream, "sha256").hexdigest()
