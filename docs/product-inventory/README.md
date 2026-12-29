@@ -4,9 +4,11 @@
 
 [离线阅读](exports/html/index.html) · [全部表格](exports/README.md) · [开发队列](reports/gaps.md) · [运行验证](reports/verification.md) · [维护方法](MAINTENANCE.md)
 
+**2026-12-29 主线核对**　`6cf115d1` 手机交互浮窗保留摘要并按高度上移。偏好读取独立核对账号，15 秒超时，普通目录读取超时后静默补读一次。 [6 项功能和 12 条交互](reports/verification.md#mobile-preferences)沿用原编号。
+
 **2026-12-28 主线核对**　从 `96bfb982` 到产品提交 `d2da14d9`，6 批改动涉及 [14 项功能和 50 条交互](reports/verification.md#plan-delta)。编号和总数不变。按[提交](changes/main-commits.jsonl)查改动范围，按[专项记录](changes/verification.jsonl)查验证条件。
 
-**最新改动**　`d2da14d9` 工作计划按本轮上报确认，支持 500 个阶段。收到有效清单再替换，失败提示原因。已有清单可确认重新生成，超时只重读。
+**此前更新**　`d2da14d9` 工作计划按本轮上报确认，支持 500 个阶段。收到有效清单再替换，失败提示原因。已有清单可确认重新生成，超时只重读。
 
 **此前更新**　`f55694f5` 审批浮窗出现、前置、重开或核验完成时优先聚焦可用的「同意本次」。输入和选词时保留编辑焦点。关闭后将焦点交给下一卡或原控件。
 
