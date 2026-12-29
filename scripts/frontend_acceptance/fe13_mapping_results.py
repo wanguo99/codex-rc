@@ -5,7 +5,9 @@ commit, kind (direct/indirect/trigger), status, input, actual, remaining,
 environment (list), evidence (list of repository path:lines) and fixes
 (list of full commits, possibly empty). Real service pairs also name the
 backend commit. Gaps name owner and priority. A run may include extra fields
-such as command, manifest, issue, engine or viewport. No pass is inferred.
+such as command, manifest, issue, engine or viewport. A separate checkout
+can supply an older product's test harness. Pin later probes with testCommit
+and later documents with reportCommit. No pass is inferred.
 """
 
 from collections import Counter, defaultdict
@@ -16,6 +18,7 @@ import re
 import subprocess
 
 from fe11_baseline import require
+from fe13_mapping_sources import excerpt
 from matrix import ROOT
 from review_ledger import STATUSES
 
@@ -100,8 +103,17 @@ def validate(row, available, ledger, root=ROOT):
         require("backend" not in row, f"Mock has backend commit {key}")
     for fix in row["fixes"]:
         check_commit(fix)
+    for name in ("checkout", "testCommit", "reportCommit"):
+        if name in row:
+            require(nonempty(row[name]), f"Missing {name} {key}")
+            check_commit(row[name])
+    tests = row.get("testCommit", row.get("checkout", row["commit"]))
+    reports = row.get("reportCommit", tests)
     for ref in row["evidence"]:
         check_report(root, ref, ledger)
+        # A path on the current branch does not establish that the cited
+        # version contained the test or the full range of lines.
+        excerpt(reports if ref.startswith("docs/") else tests, ref)
 
 
 def results_by_id(path, available, root=ROOT):

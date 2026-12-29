@@ -241,13 +241,15 @@ class ObservationLedger(unittest.TestCase):
         return results_by_id(self.path, self.available, self.root)
 
     @patch("fe13_mapping_results.check_commit")
-    def test_no_overwriting_previous_failure_or_merging_candidates(self, check):
+    @patch("fe13_mapping_results.excerpt")
+    def test_no_overwriting_previous_failure_or_merging_candidates(self, excerpt, check):
         gap = dict(self.row, status="存在功能差距", owner="fixture", priority="P1")
         repeat = dict(self.row, commit="d" * 40, fixes=["c" * 40])
         mock = dict(self.row, group="origin-mock", kind="trigger")
         del mock["backend"]
         results = self.write(gap, repeat, mock)
         check.assert_any_call("c" * 40)
+        excerpt.assert_any_call("d" * 40, "docs/fixture.txt:2")
         self.assertEqual(results["W01-001"], [gap, repeat, mock])
         summary = result_summary(results)
         self.assertEqual(summary["distinctW"], 1)
@@ -255,6 +257,32 @@ class ObservationLedger(unittest.TestCase):
         self.assertEqual(len(summary["runs"]["origin-mock"]), 1)
         with self.assertRaises(ValueError):
             self.write(gap, gap)
+
+    @patch("fe13_mapping_results.check_commit")
+    @patch("fe13_mapping_results.excerpt")
+    def test_pin_separate_test_and_report_revisions(self, excerpt, check):
+        (self.root / "scripts").mkdir()
+        (self.root / "scripts/check.py").write_text("assert True\n")
+        refs = ["scripts/check.py:1", "docs/fixture.txt:2"]
+        base = dict(self.row, evidence=refs, checkout="c" * 40)
+        self.write(base)
+        excerpt.assert_any_call("c" * 40, refs[0])
+        later = dict(base, testCommit="d" * 40, reportCommit="e" * 40)
+        self.write(later)
+        for revision, ref in zip(("d" * 40, "e" * 40), refs, strict=True):
+            check.assert_any_call(revision)
+            excerpt.assert_any_call(revision, ref)
+        for key in ("checkout", "testCommit", "reportCommit"):
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                self.write(dict(later, **{key: ""}))
+
+    @patch("fe13_mapping_results.check_commit")
+    @patch("fe13_mapping_sources.contents")
+    def test_current_report_cannot_supply_missing_historical_lines(self, contents, _):
+        contents.return_value = ["only one line"]
+        with self.assertRaisesRegex(ValueError, "Bad anchor"):
+            self.write(dict(self.row, reportCommit="f" * 40))
+        contents.assert_called_once_with("f" * 40, "docs/fixture.txt")
 
     @patch("fe13_mapping_results.check_commit")
     def test_reject_unscoped_observation_missing_or_circular_evidence(self, _):
