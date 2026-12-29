@@ -237,6 +237,17 @@ impl Drop for Lease {
 }
 
 impl Hub {
+    // Exercise the real poisoned-registry shutdown path without a live SSH
+    // target. Only the synthetic service owns this lock.
+    #[cfg(test)]
+    pub(crate) fn poison_owner_registry(&self) {
+        let failure = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _owners = self.owner_tokens.lock().unwrap();
+            panic!("synthetic registry failure");
+        }));
+        assert!(failure.is_err() && self.owner_tokens.is_poisoned());
+    }
+
     /// The service owns only these clients. Never ask a daemon or a thread
     /// to stop, or turn a local shutdown into a manual disconnect.
     pub(crate) fn close(&self) -> bool {

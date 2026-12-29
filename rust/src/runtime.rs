@@ -219,6 +219,55 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn failed_connection_cleanup_still_settles_the_last_receipt_and_closes_storage()
+    -> Result<()> {
+        use sqlx::Connection;
+        let (_tmp, app) = fixture().await?;
+        let options = app
+            .store
+            .db
+            .connect_options()
+            .as_ref()
+            .clone()
+            .read_only(true);
+        sqlx::query(
+            "INSERT INTO targets(id,workspace_id,label,kind,status,created_at)
+             SELECT 'isolated',id,'isolated','ssh','unconfigured',1 FROM workspaces LIMIT 1",
+        )
+        .execute(&app.store.db)
+        .await?;
+        let running = app.clone();
+        let last = app.tasks.connections.spawn(async move {
+            // Only a final drain after the last producer exits can settle this.
+            running.stop.cancelled().await;
+            sqlx::query(
+                "INSERT INTO central_operations(target_id,workspace_id,user_id,operation_id,
+                    thread_id,action,fingerprint,state,created_at,updated_at,origin_epoch,executor_id)
+                 SELECT t.id,w.id,w.owner_id,'last','thread','interaction','synthetic',
+                    'submitting',1,1,'epoch','executor'
+                 FROM targets t JOIN workspaces w ON w.id=t.workspace_id WHERE t.id='isolated'",
+            )
+            .execute(&running.store.db)
+            .await
+        });
+        app.hub.poison_owner_registry();
+        let err = close(&app, &Control::new(), &mut Servers::new())
+            .await
+            .unwrap_err();
+        assert_eq!(err.to_string(), "Unable to finish connection cleanup");
+        assert_eq!(last.await??.rows_affected(), 1);
+        assert_closed(&app).await;
+        let mut db = sqlx::SqliteConnection::connect_with(&options).await?;
+        let rows: Vec<String> =
+            sqlx::query_scalar("SELECT state FROM central_operations WHERE operation_id='last'")
+                .fetch_all(&mut db)
+                .await?;
+        assert_eq!(rows, ["unknown"]);
+        db.close().await?;
+        Ok(())
+    }
+
+    #[tokio::test]
     async fn listener_failure_does_not_skip_in_flight_work_or_journal_cleanup() -> Result<()> {
         let (_tmp, app) = fixture().await?;
         let mut servers = Servers::new();
