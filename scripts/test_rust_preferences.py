@@ -127,8 +127,33 @@ async def verify(t, peer, other):
         h.lookups.clear()
         blocked = await send(5, unpinned["data"] | dict(pins=[a, b, ids[355]]))
         check(blocked.status_code == 503 and len(h.lookups) == 2, "busy preference never repeats the catalog")
+        for response in (frozen, blocked):
+            error = response.json()
+            check(
+                error["code"] == "HTTP_503" and error["detail"] == "个人数据暂时不可用。",
+                ("personal contention", error["code"], error["detail"]),
+            )
+            check(set(error) == {"code", "detail", "requestId"} and error["requestId"], "safe read error")
         db.rollback()
     check(success(await peer.get(path)) == unpinned, "no write after busy failure")
+    # Reopening the private file for another snapshot must recheck its
+    # permissions even if the service already had a pooled connection.
+    mode = personal.stat().st_mode & 0o777
+    check(mode == 0o600, "private synthetic store")
+    try:
+        personal.chmod(0o640)
+        h.lookups.clear()
+        exposed = await c.patch("session-order", json=dict(pinned=False, targets=[entry | dict(revision=5)]))
+        check(
+            exposed.status_code == 503
+            and exposed.json()["code"] == "HTTP_503"
+            and exposed.json()["detail"] == "个人数据暂时不可用。",
+            ("unsafe synthetic permissions", exposed.status_code),
+        )
+        check(len(h.lookups) == 1, "no extra catalog read on a storage error")
+    finally:
+        personal.chmod(mode)
+    check(success(await peer.get(path)) == unpinned, "no write after a permission error")
     check(
         (await send(5, unpinned["data"] | dict(pins=[a, b, deleted]))).status_code == 409, "durable tombstone"
     )

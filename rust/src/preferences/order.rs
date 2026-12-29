@@ -282,7 +282,7 @@ async fn execute(app: &App, user: &User, form: &Order) -> Api<PendingWrite> {
         if let Some(result) = stage(app, user, form.pinned, &checks).await? {
             return Ok(result);
         }
-        tokio::time::sleep(delays.next().ok_or(INTERNAL)?).await;
+        tokio::time::sleep(delays.next().ok_or(PERSONAL_UNAVAILABLE)?).await;
     }
 }
 pub(super) async fn save(State(app): State<App>, user: User, Json(raw): Json<Value>) -> Api {

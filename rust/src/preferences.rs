@@ -53,12 +53,13 @@ fn menu_valid(actions: &[String], all: bool) -> bool {
         && actions.iter().all(|s| ORDER.contains(&s.as_str()))
         && actions.iter().collect::<HashSet<_>>().len() == actions.len()
 }
+const PERSONAL_UNAVAILABLE: Fault = Fault(
+    StatusCode::SERVICE_UNAVAILABLE,
+    "HTTP_503",
+    "个人数据暂时不可用。",
+);
 fn personal_error(_: sqlx::Error) -> Fault {
-    Fault(
-        StatusCode::SERVICE_UNAVAILABLE,
-        "HTTP_503",
-        "个人数据暂时不可用。",
-    )
+    PERSONAL_UNAVAILABLE
 }
 const INVALID_LAYOUT: Fault = Fault(
     StatusCode::SERVICE_UNAVAILABLE,
@@ -944,13 +945,41 @@ fn check_refs(l: &Live, ids: &HashSet<String>, before: u64) -> Api<()> {
     Ok(())
 }
 
-// A separate read-only connection has no busy handler. The transaction
-// holding central authorization never waits behind a personal writer.
+// Match the reference's exact SQLITE_BUSY code. A schema or I/O failure,
+// SQLITE_LOCKED, or an error from the central writer is not a retry signal.
 fn retryable(e: &sqlx::Error) -> bool {
     e.as_database_error().and_then(|d| d.code()).as_deref() == Some("5")
 }
-async fn deletion_check(app: &App, groups: &[(&str, &str, &HashSet<String>)]) -> Api<bool> {
+type References<'a> = (&'a str, &'a str, &'a HashSet<String>);
+
+async fn deleted_refs(
+    options: &sqlx::sqlite::SqliteConnectOptions,
+    groups: &[References<'_>],
+) -> Result<bool, sqlx::Error> {
     use sqlx::Connection;
+    let mut connection = SqliteConnection::connect_with(options).await?;
+    let mut tx = connection.begin().await?;
+    for &(target, scope, ids) in groups {
+        let found: bool = sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM thread_deletions
+             WHERE target=? AND scope=? AND thread IN (SELECT value FROM json_each(?)))",
+        )
+        .bind(target)
+        .bind(scope)
+        .bind(json!(ids).to_string())
+        .fetch_one(&mut *tx)
+        .await?;
+        if found {
+            return Ok(true);
+        }
+    }
+    tx.commit().await?;
+    Ok(false)
+}
+
+// A separate read-only snapshot has no busy handler. The transaction
+// holding central authorization never waits behind a personal writer.
+async fn deletion_check(app: &App, groups: &[References<'_>]) -> Api<bool> {
     if groups.iter().all(|(_, _, ids)| ids.is_empty()) {
         return Ok(true);
     }
@@ -963,23 +992,14 @@ async fn deletion_check(app: &App, groups: &[(&str, &str, &HashSet<String>)]) ->
         .read_only(true)
         .create_if_missing(false)
         .busy_timeout(std::time::Duration::ZERO);
-    let result:Result<bool,sqlx::Error>=async {
-        let mut c=SqliteConnection::connect_with(&options).await?;
-        let mut tx=c.begin().await?;
-        for &(target,scope,ids) in groups {
-            let found:bool=sqlx::query_scalar(
-                "SELECT EXISTS(SELECT 1 FROM thread_deletions WHERE target=? AND scope=? AND thread IN (SELECT value FROM json_each(?)))"
-            ).bind(target).bind(scope).bind(json!(ids).to_string()).fetch_one(&mut *tx).await?;
-            if found{return Ok(true);}
-        }
-        tx.commit().await?;
-        Ok(false)
-    }.await;
-    match result {
+    // This connection is opened by name on every attempt, outside the pool.
+    crate::platform::check_private(options.get_filename(), false)
+        .map_err(|_| PERSONAL_UNAVAILABLE)?;
+    match deleted_refs(&options, groups).await {
         Ok(true) => Err(Fault(STALE.0, STALE.1, "会话已删除，请刷新。")),
         Ok(false) => Ok(true),
         Err(e) if retryable(&e) => Ok(false),
-        Err(e) => Err(e.into()),
+        Err(e) => Err(personal_error(e)),
     }
 }
 fn retry_delays() -> impl Iterator<Item = std::time::Duration> {
@@ -1188,7 +1208,7 @@ async fn stage_prefs(
         }
         if !deletion_check(app, &[(target, &form.scope, &added)]).await? {
             db.rollback().await?;
-            tokio::time::sleep(delays.next().ok_or(INTERNAL)?).await;
+            tokio::time::sleep(delays.next().ok_or(PERSONAL_UNAVAILABLE)?).await;
             continue;
         }
         check_refs(&l, &refs, before)?;
