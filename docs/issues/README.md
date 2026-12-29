@@ -49,3 +49,12 @@
 | INT-006 | `prompts-current.editor` | 正确 PUT 或冲突重读后，编辑器不再保持唯一可编辑实例。A 的首次细分检查在初始读取时中断，未据此认定登录失败。[另开 A 的两个视口](../acceptance/001/prompt-detail.jsonl)均与 C 命中相同的编辑器检查。 |
 
 重放时使用原来的 `--cases prompts-current detached history-spec coalesced --explain`。诊断在固定提交的隔离副本中执行。所有失败行保持 `passed=false`，未覆盖原始结果或主线清单。
+
+## 001 · 触屏与独立服务
+
+以下均用 001 的版本和[四组程序](../acceptance/001/matrix.json)。同一次失败只计一次。工程和诊断复验不改变业务首轮判定，未取得上游修复的项目仍开放。
+
+- **INT-012 · P2 · 新版前端、联调复核**　F09-032，W09-020，H045、052、070、080。Chromium 模拟触屏输入 152 个空格和带尾空格的搜索词。A、B、C 通过，D 在 `catalog_search_pair.mjs:276` 组合断言中断。该步要求首次命中、输入长度上限 160、延迟至少 240 且小于 1,200 毫秒、结果行和索引游标均正确。首轮无单项值，不能断定是防抖或服务慢。桌面四组通过。B/D 三内核重新验证并细分断言，含双端接入共 12/12 通过。仅查询，未核实首轮原生调用次数。[触屏](../acceptance/001/mobile.jsonl) · [原限时复验](../acceptance/001/search-retest.jsonl)
+- **INT-013 · P1 · Rust 服务**　F24-127。C 的 `test_rust_service_exit.py:61` 在首次启动显示可用后立即发 SIGINT，5 秒内未得到零退出码。原记录未细分返回值。无用户写入，尚未进入第二次启动。上游 `rust/src/runtime.rs` 打印可用地址后才轮询 `crate::shutdown()`，`main.rs` 在此函数中等待中断或终止信号，存在时序疑点。原脚本重跑通过，另加 C/D 各 20 轮立即中断及重启终止，退出码均为零，未证明问题消失。A/B 不用该 Rust 测试。[逐次退出码](../acceptance/001/exit-samples.jsonl)
+- **INT-014 · P2 · Python 服务和联调环境**　停服和历史预热。C 服务对照夹具的 Python 参考进程在 `shutdown` 空闲 TLS 关闭和 `history_warm` 清理阶段分别超时，原脚本单独重放通过。停服重放中空闲连接退出耗时 Python 4.44 秒、Rust 0.01 秒，双方在途设置写入完成，原生写各确认一次。不能据此给 B/D 推定结果。保留服务时限和资源竞争调查。[服务证据](../acceptance/001/service-C.json)
+- **INT-015 · P2 · 后端验收脚本**　F24-058、F21 设置和排序。五个上游测试受单源构建、旧页面选择器、旧资源分块及 TLS 响应读取方式影响。A/B 未使用该 Rust 夹具，C 的原版预期未直接通过，D 未计入。只对隔离副本作有摘要保护的调整，主张在后端新基线检查脚本更新。调整细节、首次状态和重放入口见[服务说明](../acceptance/001/service.md)。无产品调用次数推断。

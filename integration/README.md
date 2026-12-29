@@ -183,3 +183,49 @@ done
 ```
 
 `paired.py` 的 `VARIANTS` 列出 76 个附加组合，另有只检查取消的 `preflight`。账号场景自选设备，只接受默认视口。至少保留一次独立的 `clients` 先导结果。切勿把缺少实际运行的条目按同类推断为通过。
+
+## 服务对照
+
+001 只接受复核过的后端脚本与 C 程序。使用同一套 Python 3.13 虚拟环境、Node 和 Playwright 缓存。需要 Linux 非特权账号、Bubblewrap、隔离容器构建条件和位于 `/tmp` 外的新私有目录。入口无实际账号、服务地址或外部状态路径选项。短程套件在独立环境执行，禁用长时 `soak`。Windows、macOS 为夹具。先确认隔离环境具备该批次构建所需的本地镜像。每次尝试均使用新目录，失败后可继续独立组，最后一起核对结果。
+
+```bash
+service_lab() {
+  name=$1
+  shift
+  python -EsB integration/service_lab.py "$pins" "$matrix" "$space/$name" "$@"
+}
+service_lab first --group first --jobs 2
+service_lab remaining --group remaining --jobs 3
+service_lab socket --group socket --jobs 1
+service_lab containers --group containers --jobs 1
+```
+
+收集 `captures` 和同级的 `result.log`。四个首次目录必须恰好覆盖 234 项。原记录有四个容器首次找不到浏览器，当前入口预装浏览器。重放时以实际首轮为准，禁止制造同一失败。单项复验可用 `service_lab retry --suite service_exit --jobs 1`，只对实际失败项另行采集。适配模式示例为 `service_lab adapted --adapt --suite appearance_browser`。独立复验与适配记录依次在下列核对命令后增加 `--repeat "$space/retry/captures" "$space/retry/result.log"` 或 `--adapted "$space/adapted/captures" "$space/adapted/result.log"`。调整均受原脚本摘要限制，见[服务明细](../docs/acceptance/001/service.md)。
+
+```bash
+python3 -EsB integration/service_results.py "$pins" "$matrix" "$space/service-C.json" \
+  --initial "$space/first/captures" "$space/first/result.log" \
+  --initial "$space/remaining/captures" "$space/remaining/result.log" \
+  --initial "$space/socket/captures" "$space/socket/result.log" \
+  --initial "$space/containers/captures" "$space/containers/result.log"
+python -EsB integration/exit_lab.py "$pins" "$matrix" "$space/exit-samples.jsonl" --count 20
+```
+
+`exit_lab.py` 在测试副本中仅额外输出信号和进程退出码。首个可用标记出现即中断，第二次启动后立即终止。程序集、查询、信号时序、五秒退出检查与停服日志检查不变。每轮使用独立回环网络。
+
+## 触屏与工程中断
+
+以下命令与 001 首轮工程测试分目录运行。B 组前端失败时保留 Devtool 失败标记及每份 TAP，只在另一个按原固定清单装配的目录运行 `./devtool build test-backend -b config-origin-backend-rust-frontend --jobs 3`。示例中的 `engineeringB`、`backendB` 指向这两个独立目录，不能合成一次工程成功。完整通过的工程运行继续使用原入口，无需失败参数。
+
+```bash
+core='focus order appearance menus stages report limits revision queue delivery coalesced history search batch selection detached uploads receipts prompts-current plan-order timeout competition denied'
+python -EsB integration/paired.py "$pins" "$matrix" "$space/mobile-ac" --groups A C --views touch --cases $core
+python -EsB integration/paired.py "$pins" "$matrix" "$space/mobile-db" --groups D B --views touch --cases $core
+python -EsB integration/paired.py "$pins" "$matrix" "$space/search" --groups D B \
+  --engines chromium firefox webkit --views touch --cases search --explain
+python -EsB integration/web_lab.py "$pins" "$matrix" "$space/browser-b" B --jobs browser --engines chromium firefox webkit
+python3 -EsB integration/engineering.py "$pins" "$space/verified.json" B "$space/engineering-B.json" \
+  --engineering "$engineeringB" --failed-frontend --backend-only "$backendB" --web "$space/browser-b"
+```
+
+任一浏览器失败会导致非零退出，归档前检查完整性。003 在对应独立矩阵增加 `--groups B D --views touch desktop --cases delivery competition focus revision coalesced queue denied appearance uploads interaction-popup interaction-inline pending-stack pending-dismissal`。按前文 `rollup.py` 的入口核对各自完整组合。

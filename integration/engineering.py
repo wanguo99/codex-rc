@@ -9,12 +9,13 @@ import re
 from batch import read_pins
 from evidence import checked_group, context
 from scripts.build.common import digest, require
+from scripts.build.artifacts import verify_web
 from verify_matrix import checked, expect
 
 SUITES = ("framework", "contract", "integration", "frontend", "backend")
 
 
-def tap(text):
+def tap(text, *, failed=False):
     """Admit a single complete Node test suite. Keep skips and TODOs visible."""
     fields = ("tests", "pass", "fail", "cancelled", "skipped", "todo")
     result = {}
@@ -23,7 +24,18 @@ def tap(text):
         require(len(match) == 1, "Missing or duplicate TAP footer")
         result[name] = int(match[0])
     require(result["tests"] > 0 and sum(result[k] for k in fields[1:]) == result["tests"], "TAP counts")
-    require(not (result["fail"] or result["cancelled"] or re.search("^not ok ", text, re.M)), "Failed suite")
+    failures = [int(i) for i in re.findall(r"^not ok (\d+) - ", text, re.M)]
+    require(
+        len(set(failures)) == len(failures) == len(re.findall("^not ok ", text, re.M))
+        and all(1 <= i <= result["tests"] for i in failures),
+        "Invalid failed test numbers",
+    )
+    require(
+        len(failures) == result["fail"] + result["cancelled"] and bool(failures) == failed,
+        "Unexpected suite status",
+    )
+    if failures:
+        result["failedTests"] = failures
     return result
 
 
@@ -44,7 +56,98 @@ def unit(report):
     return dict(tests=report["tests"], skipped=report["skipped"], modules=coverage)
 
 
-def result(root, pins, group, baseline, versions):
+def failed_web(archive, stamp):
+    status = expect(
+        checked(archive / "test-frontend.json"),
+        **stamp,
+        task="test-frontend",
+        status="failed",
+        error="CalledProcessError",
+        exitCode=1,
+    )
+    require(not (archive / "test-backend.json").exists(), "Later task must not reuse a failed run")
+    folder = archive / "test-frontend"
+    taps, hashes = {}, {}
+    for file in sorted(folder.iterdir()):
+        require(re.fullmatch(r"[a-z0-9-]+\.(tap|json|failed)", file.name), "Unknown failure artifact")
+        hashes[file.name] = digest(file)
+        if file.suffix == ".tap":
+            taps[file.stem] = tap(file.read_text(), failed=file.with_suffix(".failed").exists())
+    failed = {name for name, record in taps.items() if record.get("failedTests")}
+    require(failed and failed == {file.stem for file in folder.glob("*.failed")}, "Failure markers differ")
+    return dict(status="failed", seconds=status["seconds"], exit=1, tap=taps, reports=hashes)
+
+
+def separate_backend(root, pins, group, baseline, versions):
+    """Backend-only Devtool execution has a Web provenance receipt and no standalone build."""
+    src = context(root, pins)
+    require(
+        src[0]["batch"] != baseline["batch"]
+        and src[1] == baseline["sources"]
+        and (src[0] | {k: versions[k] for k in ("batch", "preparedAt")}) == versions,
+        "Different backend-only inputs",
+    )
+    proof = baseline["groups"][group]
+    profile = proof["profile"]
+    target = root / "output" / profile / "target"
+    policy = checked(target.parent / "build/check/inputs.json")
+    run = policy["run"]
+    require(re.fullmatch("[0-9]{8}T[0-9]{6}Z-[0-9a-f]{32}", run), "Invalid run")
+    archive = root / ".local/acceptance" / run / profile
+    require(
+        [p.name for p in archive.parent.parent.iterdir()] == [run]
+        and checked(archive / "inputs.json") == policy,
+        "Unmatched backend attempt",
+    )
+    stamp = dict(
+        commit=versions["framework"]["commit"],
+        run=run,
+        profile=profile,
+        dirty=True,
+        snapshot=src[2]["snapshot"],
+    )
+    frontend = "frontend" if group in "AC" else "rust-frontend"
+    backend = "backend" if group in "AB" else "rust-backend"
+    expect(policy, **stamp, sources={k: src[1][k] for k in (frontend, backend)})
+    actual = verify_web(target / "frontend")
+    sha = actual["sha256"]
+    require(sha == proof["frontendSha256"], "Wrong backend Web")
+    build = expect(
+        checked(target / "frontend/build-evidence.json"),
+        **stamp,
+        frontend=src[1][frontend],
+        frontendSha256=sha,
+        frontendFiles=len(actual["files"]),
+    )
+    expect(checked(archive / "frontend.json"), **build, task="frontend", status="verified")
+    suite = target / "reports/backend"
+    receipt = expect(
+        checked(suite / "report.json"), **stamp, status="verified", suite="backend", frontendSha256=sha
+    )
+    record = expect(
+        checked(archive / "test-backend.json"),
+        task="test-backend",
+        **{k: v for k, v in receipt.items() if k != "suite"},
+    )
+    reports = {}
+    for file in (archive / "test-backend").iterdir():
+        require(
+            re.fullmatch(r"[A-Za-z0-9_.-]+", file.name) and digest(file) == digest(suite / file.name),
+            "Backend transcript differs",
+        )
+        reports[file.name] = digest(file)
+    return dict(
+        **stamp,
+        batch=src[0]["batch"],
+        status="verified",
+        seconds=record["seconds"],
+        frontendSha256=sha,
+        reports=reports,
+        python=unit(checked(suite / "python-tests.json")),
+    )
+
+
+def result(root, pins, group, baseline, versions, *, failed_frontend=False):
     src = context(root, pins)
     dest, proof = checked_group(root, src, group)
     require(src[0]["batch"] != baseline["batch"], "Keep the strict build separate")
@@ -62,6 +165,10 @@ def result(root, pins, group, baseline, versions):
     stamp = {n: data[n] for n in ("commit", "run", "profile", "snapshot", "dirty")}
     results = {}
     for name in SUITES:
+        if failed_frontend and name == "frontend":
+            results[name] = failed_web(archive, stamp)
+            results["backend"] = dict(status="not-run")
+            break
         suite = "test-" + name
         current = dest / "reports" / name
         check = expect(checked(current / "report.json"), **stamp, status="verified", suite=name)
@@ -88,9 +195,10 @@ def result(root, pins, group, baseline, versions):
                 if "status" in audit:
                     expect(audit, status="verified")
     require({"operations", "workspace-domains"} <= results["frontend"]["tap"].keys(), "Incomplete Web")
-    require("browser.log" in results["frontend"]["reports"], "Missing workbench")
-    if group in "AB":
-        require("python" in results["backend"], "Missing Python")
+    if not failed_frontend:
+        require("browser.log" in results["frontend"]["reports"], "Missing workbench")
+        if group in "AB":
+            require("python" in results["backend"], "Missing Python")
     return dict(
         batch=src[0]["batch"],
         snapshot=src[2]["snapshot"],
@@ -135,9 +243,12 @@ def web(folder, group, baseline):
         log = (folder / (key + ".log")).read_bytes()
         text = log.decode()
         item = dict(exit=row["exit"], sha256=sha256(log).hexdigest())
+        if name in ("attachments", "pending", "stream", "preview", "operations", "workspace"):
+            if row["exit"] == 0 or re.search("^# tests ", text, re.M):
+                item["tap"] = tap(text, failed=bool(row["exit"]))
+            else:
+                item["incomplete"] = True
         if row["exit"] == 0:
-            if name in ("attachments", "pending", "stream", "preview", "operations", "workspace"):
-                item["tap"] = tap(text)
             if name in ("receipts", "terminal"):
                 match = re.search(r"^Ran (\d+) tests in [\d.]+s\s+OK\s*\Z", text, re.M)
                 require(match and " ... skipped " not in text, "Not all fixtures executed")
@@ -157,17 +268,29 @@ def main():
     p.add_argument("group", choices=list("ABCD"))
     p.add_argument("output", type=Path)
     p.add_argument("--engineering", type=Path)
+    p.add_argument("--failed-frontend", action="store_true")
+    p.add_argument("--backend-only", type=Path)
     p.add_argument("--web", type=Path, nargs="+")
     a = p.parse_args()
     pins = read_pins(a.pins)
     baseline = checked(a.baseline.absolute())
     require(pins == {key: v["commit"] for key, v in baseline["branches"].items()}, "Unexpected pins")
     info = dict(matrix=baseline["batch"], group=a.group)
+    require(not a.failed_frontend or a.engineering, "Supply failed run")
+    require(not a.backend_only or a.failed_frontend, "Keep backend continuation distinct")
     require(a.web or a.engineering, "Select results")
     if a.engineering:
         version_path = a.baseline.with_name("versions.json").absolute()
         require(digest(version_path) == baseline["versions"], "Wrong matrix versions")
-        info = result(a.engineering.absolute(), pins, a.group, baseline, checked(version_path))
+        versions = checked(version_path)
+        info = result(
+            a.engineering.absolute(), pins, a.group, baseline, versions, failed_frontend=a.failed_frontend
+        )
+        if a.backend_only:
+            info["separateBackend"] = separate_backend(
+                a.backend_only.absolute(), pins, a.group, baseline, versions
+            )
+            require(info["separateBackend"]["run"] != info["run"], "Reused task")
     if a.web:
         info["web"] = {}
         for folder in a.web:

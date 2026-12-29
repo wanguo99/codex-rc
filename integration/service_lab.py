@@ -1,0 +1,229 @@
+"""Run only reviewed, short, synthetic C suites. Read the binary and Web solely from a verified batch."""
+
+import argparse
+from hashlib import sha256
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+
+from batch import BE, ROOT, read_pins
+from evidence import checked_group, context
+from prepare_matrix import extract, git
+from scripts.build.artifacts import manifest
+from scripts.build.common import digest, require
+
+REVIEWED = "dc3b2d55a05ae1e7d5e245beead5f465daf20618"
+REGRESSION = "a45d552ce64b836799eb2c02a8075a9f137e215203f7593381bbb3d85f9281e9"
+FIRST = ("live_scope", "pending_revisions", "order", "plan_tool")
+DOCKER = (
+    "windows_fixture",
+    "macos_fixture",
+    "first_use",
+    "push_delivery",
+    "update_flows",
+    "update_polling",
+    "update_binding",
+    "platform_package",
+)
+PRIVATE = (*DOCKER, "self_socket")
+BACKEND_INPUTS = ("scripts", "rust", "examples", "packaging", "LICENSE", ".github")
+ORIGINAL_INPUTS = (
+    "backend",
+    "frontend",
+    "tests",
+    "docs/product-inventory",
+    "docs/api-v2.json",
+    "docs/events-v2.json",
+    "requirements.lock",
+    "requirements-dev.txt",
+    "requirements-test.txt",
+    "requirements-package-probe.txt",
+)
+ADAPTERS = {
+    "package_info": (
+        "test_rust_package_info.py",
+        "ac1e25dda34921b2b3d03e77d7d3d030e846f1a8c9fed996b696bb208e2a9acb",
+    ),
+    "appearance_browser": (
+        "rust_appearance_browser.mjs",
+        "b440b2ea3a2e800791f3b930bb0dbcc29f5e803d5216fc29c5d8e48aacad41bc",
+    ),
+    "order_seen": ("rust_order_seen.mjs", "ae3e25a63529186b3c8fe794d191ef2b4a0f73f0d5adc95bd4dd28b6eb7afa3d"),
+    "http": ("test_rust_http.py", "044dc0cb7e036a8d179bfa473e2c34dfd9fec256e020a57c86119397da24d08b"),
+    "platform_package": (
+        "rust_build_source.py",
+        "dc003e324c8cb323f1a8f35e081c9bdd5879077c43771f410a6f372594031d98",
+    ),
+}
+
+
+def suite_names(pins):
+    require(pins[BE] == REVIEWED, "Review changed Rust harness first")
+    source = git(ROOT, "show", pins[BE] + ":scripts/rust_regression.py")
+    require(sha256(source).hexdigest() == REGRESSION, "Unreviewed Rust runner")
+    names = re.search(r'SUITES = """([a-z0-9_\s]+)"""', source.decode()).group(1).split()
+    require(len(names) == len(set(names)) == 235 and "soak" in names, "Suite list changed")
+    return tuple(item for item in names if item != "soak")
+
+
+def selection(pins, group, suites, adapted):
+    available = suite_names(pins)
+    if group:
+        require(not suites, "Select one group or individual tests")
+        suites = {
+            "first": FIRST,
+            "remaining": tuple(n for n in available if n not in FIRST + PRIVATE),
+            "containers": DOCKER,
+            "socket": ("self_socket",),
+        }[group]
+    require(suites and len(suites) == len(set(suites)) and set(suites) <= set(available), "Invalid suite")
+    require(not adapted or set(suites) <= ADAPTERS.keys(), "Only adapted scenarios in a separate lab")
+    return suites
+
+
+def adapter(name, raw, info):
+    require(sha256(raw).hexdigest() == ADAPTERS[name][1], "Recheck modified fixture")
+    text = raw.decode()
+    if name == "appearance_browser":
+        # The current Web has nested disclosures for each step. Exercise the outer group.
+        require(
+            text.count(".plan-steps summary") == 2 and text.count(".plan-steps details") == 1,
+            "Unexpected plan selectors",
+        )
+        return (
+            text.replace(".plan-steps summary", ".plan-steps > details > summary")
+            .replace(".plan-steps details", ".plan-steps > details")
+            .encode()
+        )
+    if name == "order_seen":
+        old, new = "/assets/SessionWorkspace-", "/assets/sessionPreferences-"
+    elif name == "package_info":
+        old, new = 'info["commit"] == info["rustCommit"] == info["webCommit"]', "info == " + repr(info)
+    elif name == "http":
+        # Complete the HTTP read before TLS shutdown, within the original deadline.
+        old = "            return int((await reader.readline()).split()[1])"
+        new = """            status = int((await reader.readline()).split()[1])
+            await reader.readuntil(b"\\r\\n\\r\\n")
+            await reader.read()
+            return status"""
+    else:
+        # C intentionally contains two commits. Require every metadata field from this exact attestation.
+        old, new = 'and info.get("webCommit") == commit', "and info == " + repr(info)
+    require(text.count(old) == 1, "Unexpected fixture structure")
+    return text.replace(old, new).encode()
+
+
+def package_info(target, pins, proof):
+    info = json.loads((target / "backend/package-info.json").read_bytes())
+    require(
+        info["rustCommit"] == info["commit"] == pins[BE]
+        and info["webCommit"] == pins["main"]
+        and info["frontendSha256"] == proof["frontendSha256"]
+        and info["frontendFiles"] == proof["frontendFiles"]
+        and info["buildProfile"] == "build",
+        "Wrong package metadata",
+    )
+    return info
+
+
+def run(a):
+    os.umask(0o077)
+    require(
+        sys.platform == "linux" and os.geteuid() and __debug__, "Unprivileged Linux with assertions required"
+    )
+    require(
+        sys.version_info[:2] == (3, 13) and sys.prefix != sys.base_prefix,
+        "Use the locked Python 3.13 lab venv",
+    )
+    root = a.matrix.absolute()
+    output = a.folder.absolute()
+    require(
+        output.resolve() == output
+        and not output.is_relative_to(root)
+        and not output.is_relative_to(ROOT)
+        and not output.is_relative_to(Path(sys.prefix))
+        and not output.is_relative_to("/tmp"),
+        "Use private scratch",
+    )
+    pins = read_pins(a.pins)
+    names = selection(pins, a.group, a.suite, a.adapt)
+    src = context(root, pins)
+    target, proof = checked_group(root, src, "C")
+    info = package_info(target, pins, proof)
+    binary = target / "backend/codex-rc"
+    output.mkdir(mode=0o700)
+    lab = output / "lab"
+    extract(ROOT, pins[BE], lab, BACKEND_INPUTS)
+    extract(ROOT, pins["main"], lab, ORIGINAL_INPUTS)
+    for name in names if a.adapt else ():
+        file = lab / "scripts" / ADAPTERS[name][0]
+        file.write_bytes(adapter(name, file.read_bytes(), info))
+    browsers = a.browsers.resolve(strict=True)
+    for browser in ("chromium_headless_shell-1254", "ffmpeg-1013"):
+        shutil.copytree(browsers / browser, lab / ".local/verify/browser" / browser)
+    shutil.copytree(sys.prefix, lab / ".venv", symlinks=True)
+    cache = output / "npm"
+    shutil.copytree(root / ".local/builder/downloads/npm/_cacache", cache / "_cacache")
+    env = dict(
+        PATH="/usr/bin:/bin",
+        HOME=str(output),
+        TMPDIR=str(output),
+        LANG="C.UTF-8",
+        PYTHONDONTWRITEBYTECODE="1",
+    )
+    subprocess.run(
+        ["npm", "ci", "--prefix", "frontend", "--offline", "--cache", cache, "--no-audit", "--no-fund"],
+        cwd=lab,
+        env=env,
+        check=True,
+        stdout=subprocess.DEVNULL,
+    )
+    web = lab / "frontend/dist"
+    shutil.copytree(target / "frontend/dist", web)
+    require(manifest(web)["sha256"] == proof["frontendSha256"], "Different C Web")
+    cmd = [
+        lab / ".venv/bin/python",
+        "-B",
+        "scripts/rust_regression.py",
+        binary,
+        "--jobs",
+        str(a.jobs),
+        "--frontend",
+        lab / "frontend",
+        "--browsers",
+        browsers,
+        "--output",
+        output / "captures",
+    ]
+    for name in names:
+        cmd.extend(["--suite", name])
+    if a.stage_only:
+        print("Staged only", len(names), proof["run"])
+        return 0
+    with (output / "result.log").open("xb") as log:
+        result = subprocess.run(
+            cmd, cwd=lab, env=env, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL
+        )
+    require(
+        digest(binary) == proof["binarySha256"] and manifest(web)["sha256"] == proof["frontendSha256"],
+        "Input changed",
+    )
+    return result.returncode
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("pins", type=Path)
+    parser.add_argument("matrix", type=Path)
+    parser.add_argument("folder", type=Path)
+    parser.add_argument("--group", choices=("first", "remaining", "containers", "socket"))
+    parser.add_argument("--suite", action="append", default=[])
+    parser.add_argument("--adapt", action="store_true")
+    parser.add_argument("--stage-only", action="store_true")
+    parser.add_argument("--jobs", type=int, choices=range(1, 5), default=2)
+    parser.add_argument("--browsers", type=Path, default=Path.home() / ".cache/ms-playwright")
+    sys.exit(run(parser.parse_args()))

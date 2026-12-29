@@ -4,6 +4,12 @@ from hashlib import sha256
 
 # Only wrap existing Boolean expressions. Do not call the DOM again, wait again or change an expectation.
 CLAUSES = {
+    "search": (
+        "catalog_search_pair",
+        "502801cd39ad3035701b5a9e5fc44118bae0effd022e4c1723eab21da7c82bcc",
+        "narrow ? 'W09-020' : 'W09-019',",
+        ("query", "maxLength", "early", "late", "rows", "index", "next"),
+    ),
     "prompts-current": (
         "fe13_prompt_pair",
         "7c8fa052b240604b8b17e313be8f2499f9ad7f92af137f8fa9a9c30da6cc8910",

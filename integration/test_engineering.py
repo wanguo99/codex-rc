@@ -21,6 +21,16 @@ class Engineering(unittest.TestCase):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 tap(bad)
 
+    def test_failed_tap_records_no_message(self):
+        text = "not ok 2 - private\n# tests 2\n# pass 1\n# fail 1\n# cancelled 0\n# skipped 0\n# todo 0\n"
+        report = tap(text, failed=True)
+        self.assertEqual(report["failedTests"], [2])
+        self.assertNotIn("private", json.dumps(report))
+        with self.assertRaises(ValueError):
+            tap(text)
+        with self.assertRaises(ValueError):
+            tap(text.replace("ok 2", "ok 3"), failed=True)
+
     def test_modules_are_not_files_or_aggregated_exit_status(self):
         case = dict(
             module="synthetic",

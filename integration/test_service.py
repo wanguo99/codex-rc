@@ -1,0 +1,98 @@
+"""Checks for cross-run contamination and preservation of reference failures."""
+
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+
+from service_results import CATALOG, attempt, summarize
+
+
+class Service(unittest.TestCase):
+    def setUp(self):
+        temp = TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.path = Path(temp.name)
+        self.log = self.path / "run.log"
+        self.folder = self.path / "out"
+        self.folder.mkdir()
+        self.names = ("http", "plan_tool")
+        self.sha = "b" * 64
+        self.ids = {"H001", "H002"}
+        for name in self.names:
+            (self.folder / (name + ".log")).write_bytes(b"private log")
+        self.lines = [
+            f"Candidate {self.sha}",
+            "1/2 http exit=1 seconds=1.3",
+            "2/2 plan_tool exit=0 seconds=1.0",
+            "Failed suites: http",
+        ]
+        self.data = dict(
+            format="rust-contract-v1",
+            inventory=CATALOG,
+            binarySha256=self.sha,
+            script="test_rust_plan_tool.py",
+            observations=[
+                ["H001", "mixed", "checked", 200],
+                ["H002", "python", "checked", 200],
+                ["H002", "rust", "rejected", 404],
+            ],
+        )
+
+    def parse(self, lines=None, **updates):
+        self.log.write_text("\n".join(self.lines if lines is None else lines) + "\n")
+        (self.folder / "plan_tool.json").write_text(json.dumps(self.data | updates))
+        return attempt(self.folder, self.log, self.sha, self.ids, self.names)
+
+    def test_distinct_reference_sides_and_partial_results(self):
+        rows, facts = self.parse()
+        report = summarize(self.ids, self.names, [("initial", rows, facts)])
+        self.assertEqual(report["remainingFailures"], ["http"])
+        self.assertEqual(report["coverage"]["rust"]["checked"], 0)
+        self.assertEqual(report["coverage"]["python"]["checked"], 1)
+        self.assertFalse(report["coverage"]["both"])
+        self.assertNotIn("private log", json.dumps(report))
+
+    def test_repeat_cannot_erase_original(self):
+        first = ("initial", *self.parse())
+        later = ("adapted", {"http": dict(exit=0)}, {"http": [["H002", "rust", "checked", 201]]})
+        result = summarize(self.ids, self.names, [first, later])
+        self.assertEqual(result["initialFailures"], ["http"])
+        self.assertEqual(result["adaptedPasses"], ["http"])
+        self.assertEqual(result["coverage"]["both"], ["H002"])
+        self.assertFalse(result["remainingFailures"])
+        for wrong in (
+            [later],
+            [first, first],
+            [first, later, later],
+            [first, ("repeat", {"plan_tool": dict(exit=1)}, {})],
+        ):
+            with self.assertRaises(ValueError):
+                summarize(self.ids, self.names, wrong)
+
+    def test_incomplete_or_stale(self):
+        for lines in (
+            self.lines[:-1],
+            self.lines[1:],
+            self.lines[:2] + self.lines[3:],
+            self.lines[:-1] + ["Failed suites: plan_tool"],
+        ):
+            with self.assertRaises(ValueError):
+                self.parse(lines)
+        for change in (
+            dict(binarySha256="c" * 64),
+            dict(inventory="0" * 40),
+            dict(script="test_rust_http.py"),
+            dict(observations=[["H001", "mixed", "checked", 404]]),
+            dict(observations=[["H003", "rust", "checked", 200]]),
+            dict(observations=self.data["observations"] * 2),
+        ):
+            with self.assertRaises(ValueError):
+                self.parse(**change)
+        (self.folder / "http.json").write_text("{}")
+        with self.assertRaises(ValueError):
+            self.parse()
+
+
+if __name__ == "__main__":
+    unittest.main()
