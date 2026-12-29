@@ -21,12 +21,14 @@ SECOND_SIGNATURE = "4c3a541e5407d66e4734970f9b0977cc860f4af9d87544eb55503db4f5e3
 THIRD = ARCHIVE.with_name("frontend-fe11-third.jsonl")
 FOURTH = ARCHIVE.with_name("frontend-fe11-fourth.jsonl")
 FIFTH = ARCHIVE.with_name("frontend-fe11-fifth.jsonl")
+SIXTH = ARCHIVE.with_name("frontend-fe11-sixth.jsonl")
 SIGNATURES = {
     ARCHIVE: SIGNATURE,
     SECOND: SECOND_SIGNATURE,
     THIRD: "032aa902001b0ae8c495bc5980f2b253f398e3f897c8d83333f9a044104accc2",
     FOURTH: "db6d6b39a7160132fb134cf212fa6e1d8f7ff3c95b058bd11a8369998b6e47cd",
     FIFTH: "33294cc15e24d25168a16f2785e4c8f1d8a477bdf3c72a50ca01bf58eccb6c88",
+    SIXTH: "6111b925fdd80de976969ecb2d0566ec60e4908bd4d384677651d77c98a866a9",
 }
 # In the six-suite order below, each digest pins the inputs reconstructed by
 # fe11_browser.recipe at the time of the run. A later observer edit must not
@@ -37,6 +39,7 @@ INPUTS = {
     "fc3d9bd1": "9559c5294a18d087e1b3684bfe302d53f611b28a24533ad5276290f9e10714cc",
     "6939a5d4": "450aba71a32ed80338f71969d9d77a63859de42fa4e5d6fa9a2d07d8a0654db5",
     "e6015c02": "0d02585dce48a45cc9204813f943b7eb0585a13aab7b2b8d78a25bb7a70b10e6",
+    "0d716125": "2c5dcc83ed05f2c1a4aa254e329fef2e535bb04f97132153d5047a2311e48fcd",
 }
 FIELDS = ("snapshot", "adaptations", "cases", "probes", "tools", "tests", "frontend")
 SUITES = ("history", "workspace")
@@ -357,7 +360,13 @@ def main():
         action="store_true",
         help="Check frozen bef2b7d7 inputs and results (default inputs are 34380fa0)",
     )
-    for name, path in (("second", SECOND), ("third", THIRD), ("fourth", FOURTH), ("fifth", FIFTH)):
+    for name, path in (
+        ("second", SECOND),
+        ("third", THIRD),
+        ("fourth", FOURTH),
+        ("fifth", FIFTH),
+        ("sixth", SIXTH),
+    ):
         which.add_argument(
             f"--{name}", action="store_const", const=path, dest="frozen", help=f"Check {path.name}"
         )

@@ -9,6 +9,7 @@ from fe11_browser_audit import (
     ADDED,
     ARCHIVE,
     FOURTH,
+    SIXTH,
     FIFTH,
     SECOND,
     THIRD,
@@ -69,6 +70,15 @@ class BrowserAudit(unittest.TestCase):
         )
         self.assertEqual(sum(len(rows) for _, rows in runs.values()), 55)
         self.assertTrue(all(s["revision"].startswith("e6015c02") for s, _ in runs.values()))
+
+    def test_sixth_run_keeps_all_exceptions(self):
+        runs = reference(SIXTH)
+        self.assertEqual(len(runs), 6)
+        self.assertEqual(
+            [sum(s["tap"][k] for s, _ in runs.values()) for k in ("pass", "fail", "skipped")], [6392, 30, 7]
+        )
+        self.assertEqual(sum(len(rows) for _, rows in runs.values()), 37)
+        self.assertTrue(all(s["revision"].startswith("0d716125") for s, _ in runs.values()))
 
     def test_fourth_run_keeps_all_exceptions(self):
         runs = reference(FOURTH)
