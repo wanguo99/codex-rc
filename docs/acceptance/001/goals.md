@@ -24,6 +24,10 @@
 3. [独立关闭观察](goals-dismiss.jsonl)中 B/D 各 6/6 确认目标仍在线但已交付不可管理标志，目标弹窗与输入不可见，未新增目标读取和写入。撤下模拟条件后第二个同模式信号返回时仍没有自动提交或重开。未验证重新授权并手工打开后是否恢复草稿。**不能据此认定草稿永久丢失，也不把关闭当作 W19-274 通过。**
 4. 新版 `rust-frontend/src/application/runtime/useEnvironmentRuntime.ts:55–70` 和 `rust-frontend/src/workspace/runtime/workspaceInvalidation.ts:104–114` 区分仍可管理的范围并撤回选中会话。前端和主线需区分短暂不可写与管理范围失效时允许保留的内容，覆盖授权恢复、切换用户、同号会话及重新进入。
 
+### 主线定义与已有前端验收
+
+[W19-022](../../product-inventory/interactions/W19.md#w19-022)还要求管理对象被替换或清空时移除对应任务分区。[FE13-I047](https://github.com/wanguo99/codex-rc/blob/b302558d2a668e7209625077e6f33e460dc6140b/docs/progress/frontend-fe13-issues.jsonl#L47)的输入是点击创建后的预检才发现不可管理，要求撤下会话。该场景与这里预览中主动改变 H045 的时点不同。[前端验收记录](https://github.com/wanguo99/codex-rc/blob/b302558d2a668e7209625077e6f33e460dc6140b/docs/progress/frontend-fe13-acceptance.md#L530)也分别保留了缺少模式修订和整个目标不可管理的结果。INT-044 按 P1 优先确认定义。不能把 A/C 达到旧脚本预期视为完整满足 W19-022，也不能从 B/D 关闭窗口直接断定发生前端退化。
+
 ## INT-045　模式变化时旧的预检读取被取消
 
 - D 的 Chromium 桌面在 `goal_preflight_pair.mjs:46` 等待与选中 H086 请求对应的响应超时，[同输入重测](goals-recheck.jsonl)仍失败，触摸均通过。中断在 W19-256 前。W19-575、576 没有在这两次执行到达。
