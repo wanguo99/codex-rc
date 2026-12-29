@@ -59,3 +59,5 @@ A、C 的旧目标错误提示及未释放等待与[细分检查](goal-clauses.j
 | D | 251/252 | Firefox 模拟触摸，批量归档锁定检查 1 次 |
 
 A/C 的目标读取旧提示和轮次结束后等待未清与 Chromium 相符，详见 INT-028、034。A 的 `pending-dismissal` 每次都在 `FE7-dismissal-return` 之后的 W18-490 未通过。它与 INT-002 的合并事件共享该编号，此次只有 A 失败。D 在 `catalog_batch_round_pair.mjs:143` 等待控件时超时，最后完成 `FE4.batch.cold`。保持 001 原服务、内核、视口和时限另开[独立复测](extended-firefox-recheck.jsonl)后通过。与 INT-032 一并跟踪，不认定为已修复。
+
+对 `pending-dismissal` 的[独立观察](dismissal.md)在 A 的未操作端定位到等待详情超时。C 使用同版 Web 两端均正常。此路径登记 INT-047，与 INT-002 分别复验。
