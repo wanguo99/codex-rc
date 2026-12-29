@@ -3,6 +3,7 @@
 from contextlib import closing
 import json
 import sqlite3
+from time import time
 from uuid import uuid4
 
 import rust_switch_fixture as fx
@@ -14,10 +15,12 @@ ATTEMPT = fx.STATE / "update-automatic-attempt.json"
 UPDATES = "admin/updates"
 
 
-def due(read):
+def due(read, *, retry_at=None):
     cache = read(CACHE)
     # Advance only the saved deadline, never inject a job or an offer.
     cache["schedule"]["nextCheck"] = 0
+    if retry_at is not None:
+        cache["schedule"]["retryAt"] = retry_at
     CACHE.write_bytes(json.dumps(cache, separators=(",", ":")).encode())
     fx.private(CACHE, 0o600)
 
@@ -37,6 +40,9 @@ def exercise(case, controller, admin, old, signed, report, read, queue, worker):
         and "OnUnitInactiveSec=15s" in timer
         and "AccuracySec=2s" in timer
         and f"ExecStart={fx.EXE} update-worker --root {fx.ROOT}" in service
+        and "Type=oneshot" in service
+        and "TimeoutStartSec=15min" in service
+        and "TimeoutStopSec=5min" in service
         and "UMask=0077" in service
         and "NoNewPrivileges=yes" in service,
         "timer or worker definition changed",
@@ -62,6 +68,17 @@ def exercise(case, controller, admin, old, signed, report, read, queue, worker):
     cache = read(CACHE)
     check(tick(controller) == {"state": "completed", "operationId": operation}, "ignored next-check deadline")
     check(not ATTEMPT.exists() and read(CACHE) == cache, "manual check followed by unscheduled install")
+    # A timer tick may wake the queue while the origin is still throttling.
+    # Make the periodic deadline due but keep the independent Retry-After.
+    due(read, retry_at=int(time()) + 3600)
+    throttled = read(CACHE)
+    state = read(JOB)
+    for _ in range(2):
+        check(tick(controller) == {"state": "completed", "operationId": operation}, "ignored retry")
+        check(read(CACHE) == throttled and read(JOB) == state, "restarted check during backoff")
+        check(not ATTEMPT.exists() and not controller.stops, "timer installed early")
+    due(read, retry_at=0)
+    report["throttledTicks"] = 2
     admin.logout()
     report["manualOnly"] = True
     report["automaticAfterLogout"] = True

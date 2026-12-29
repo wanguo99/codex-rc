@@ -1,6 +1,5 @@
-//! Explicit offline preparation of a Python 21–24 store. Both the backup
-//! and the upgraded directory stay in the legacy format. Neither is enrolled
-//! as a Rust installation and this module cannot release a checkpoint.
+//! prepare-upgrade preserves the legacy format. import-python creates a
+//! separate Rust profile from a stopped copy. Neither releases a checkpoint.
 use super::{
     DB_FILE, PERSONAL, SCHEMA, Store, backup, check_integrity, key_status, migrations, present,
     reconciliation, snapshot,
@@ -17,6 +16,8 @@ use std::{
 };
 
 mod image;
+pub(super) mod import;
+pub(crate) use import::import_python;
 pub(super) mod restore;
 #[cfg(test)]
 mod tests;
@@ -120,7 +121,7 @@ struct Source<'a> {
 }
 
 impl<'a> Source<'a> {
-    async fn open(dir: &'a Path) -> Result<Self> {
+    async fn open(dir: &'a Path, import: bool) -> Result<Self> {
         let directory_id = snapshot::identity(dir)?;
         let image = Image::inspect(dir, DB_FILE)?.context("Missing central database")?;
         let keys = backup::Keys::legacy(dir)?;
@@ -128,11 +129,13 @@ impl<'a> Source<'a> {
         let version = data_version(&mut db).await?;
         let schema = Store::check_schema(&mut db, 21).await?;
         ensure!(
-            (21..=24).contains(&schema),
+            (21..=24).contains(&schema) || (import && schema == SCHEMA),
             "Expected an older schema (21–24)"
         );
         restore::check_original(&mut db, schema, &keys).await?;
-        idle(&mut db).await?;
+        if schema < SCHEMA {
+            idle(&mut db).await?;
+        }
         let stream = backup::stream(&mut db).await?;
         Ok(Self {
             dir,
@@ -157,14 +160,14 @@ impl<'a> Source<'a> {
         Ok(())
     }
 
-    async fn backup(&mut self) -> Result<(PathBuf, backup::Verified)> {
+    async fn backup(&mut self, root: &Path) -> Result<(PathBuf, backup::Verified)> {
         self.unchanged().await?;
-        let backups = self.dir.join("backups");
+        let backups = root.join("backups");
         if !backups.try_exists()? {
             platform::create_dir(&backups)?;
         }
         platform::check_private(&backups, true)?;
-        let recovery = backup::recovery_key(self.dir)?;
+        let recovery = backup::recovery_key(root)?;
         self.keys.independent(&recovery)?;
         let stage = snapshot::Stage::new(&backups, "snapshot")?;
         self.image.copy(&stage.path.join(DB_FILE)).await?;
@@ -178,7 +181,7 @@ impl<'a> Source<'a> {
             &self.stream,
         )
         .await?;
-        let key = self.dir.join(backup::RECOVERY);
+        let key = root.join(backup::RECOVERY);
         let verified = backup::unpack(&stage.path, &key).await?;
         ensure!(
             verified.schema() == self.schema && verified.matches(&self.keys, &recovery, &manifest),
@@ -245,8 +248,8 @@ async fn run(source: &Path, destination: &Path) -> Result<Value> {
     } else {
         None
     };
-    let mut original = Source::open(source).await?;
-    let (archive, verified) = original.backup().await?;
+    let mut original = Source::open(source, false).await?;
+    let (archive, verified) = original.backup(source).await?;
     // A later failure retains the independently rehearsed rollback image.
     let key = source.join(backup::RECOVERY);
     verified.recheck(&archive, &key)?;

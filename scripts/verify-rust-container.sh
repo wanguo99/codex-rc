@@ -51,9 +51,10 @@ if [[ $1 == cargo ]]; then
   opts+=(-e CARGO_NET_OFFLINE=true -e CARGO_BUILD_JOBS=8
     --mount "type=bind,src=$PWD/rust,dst=/work/src/rust,readonly"
     --mount "type=bind,src=$PWD/rust/target,dst=/work/src/rust/target")
-  if [[ " $* " == *" release-vectors "* ]]; then
+  if [[ " $* " == *" release-vectors "* || " $* " == *" personal-import "* ]]; then
     opts+=(--mount "type=bind,src=$(realpath .venv/lib/python3.13/site-packages),dst=/deps,readonly"
-      --mount "type=bind,src=$PWD/scripts,dst=/work/src/scripts,readonly" -e PYTHONPATH=/work/src/scripts:/deps)
+      --mount "type=bind,src=$PWD/scripts,dst=/work/src/scripts,readonly" --mount "type=bind,src=$PWD/backend,dst=/work/src/backend,readonly" \
+      --mount "type=bind,src=$PWD/tests,dst=/work/src/tests,readonly" -e PYTHONPATH=/work/src/scripts:/work/src/backend:/work/src/tests:/deps)
   fi
   if [[ " $* " == *" release-journal "* ]]; then
     # Synthetic journald/systemd are only mounted into the private test namespace.
@@ -78,7 +79,7 @@ if [[ $1 == cargo ]]; then
         clippy) cargo clippy --locked --all-targets -- -D warnings ;;
         build) cargo build --locked ;;
         all) cargo test --locked ;;
-        release-vectors|release-journal)
+        release-vectors|release-journal|personal-import)
           cargo test --locked --no-run --message-format=json-render-diagnostics > /r/cargo-tests.jsonl
           python -IB -c "
 import json,shutil
@@ -92,6 +93,8 @@ out.chmod(0o700)
           export RUST_RELEASE_TEST_BIN=/r/codex-rc-release-test
           if [[ "$t" == release-journal ]]; then
             /work/synthetic.sh
+          elif [[ "$t" == personal-import ]]; then
+            python -B ../scripts/test_rust_import_personal.py --rust-tests "$RUST_RELEASE_TEST_BIN"
           else
             python -B -m unittest test_rust_release_verify test_rust_release_download
           fi
@@ -106,6 +109,13 @@ if [[ $1 == push ]]; then
   [[ $# == 1 ]] || exit 2
   PYTHONPATH=backend:tests:scripts .venv/bin/python -B scripts/test_rust_push_delivery.py "$binary" --dist "$dist"
   exit
+fi
+if [[ $1 == unit ]]; then
+  # Offline cache and provenance tests read committed project inputs without
+  # exposing the host checkout, its Git metadata or its mutable build cache.
+  for file in rust/Cargo.toml rust/Cargo.lock frontend/package.json frontend/package-lock.json; do
+    opts+=(--mount "type=bind,src=$PWD/$file,dst=/work/src/$file,readonly")
+  done
 fi
 for d in backend scripts tests docs rust/src; do
   src=$PWD/$d
@@ -124,7 +134,7 @@ docker run "${opts[@]}" "$id" bash -euc '
   mkdir -m 700 /r/home
   case "$1" in
     schema) python -B scripts/export-rust-schema.py --check ;;
-    unit) shift; python -B -m unittest "$@" ;;
+    unit) shift; umask 077; python -B -m unittest "$@" ;;
     *) for name in "$@"; do
         [[ $name =~ ^[a-z0-9_]+$ ]] || exit 2
         python -B "scripts/test_rust_$name.py" /work/candidate --dist frontend/dist

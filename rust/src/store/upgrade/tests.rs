@@ -38,14 +38,14 @@ async fn fixture(root: &Path, version: i64) -> Result<(PathBuf, PathBuf)> {
 async fn changed_root_or_committed_revocation_stops_prior_snapshot_authority() -> Result<()> {
     let scratch = tempfile::tempdir()?;
     let (src, dest) = fixture(scratch.path(), 23).await?;
-    let mut original = Source::open(&src).await?;
+    let mut original = Source::open(&src, false).await?;
     let session = src.join("session-key");
     platform::replace_private(&session, &[9; 32])?;
-    assert!(original.backup().await.is_err());
+    assert!(original.backup(&src).await.is_err());
     platform::replace_private(&session, &[7; 32])?;
     original.unchanged().await?;
     edit(&src, "UPDATE users SET enabled=0 WHERE id='u'").await?;
-    assert!(original.backup().await.is_err());
+    assert!(original.backup(&src).await.is_err());
     original.db.close().await?;
     assert!(!src.join("backups").exists() && !dest.exists());
     Ok(())
@@ -199,7 +199,7 @@ async fn refuses_live_or_invalid_sources_before_backing_up() -> Result<()> {
     platform::write_new(&src.join(MARKER), b"fixture")?;
     assert!(prepare(&src, &dest).await.is_err());
     fs::remove_file(src.join(MARKER))?;
-    let mut held = Source::open(&src).await?;
+    let mut held = Source::open(&src, false).await?;
     edit(&src, "UPDATE central_operations SET state='submitting'").await?;
     assert!(held.unchanged().await.is_err());
     held.db.close().await?;

@@ -13,6 +13,8 @@ use std::{
     path::Path,
 };
 
+pub(crate) mod apply;
+
 type Conflicts = BTreeSet<&'static str>;
 
 #[derive(Default, Serialize)]
@@ -23,6 +25,9 @@ struct Changes {
     disabled_targets: usize,
     revoked_bindings: usize,
     removed_grants: usize,
+    // Only the explicit reconciliation command records the rows to revoke.
+    #[serde(skip)]
+    edits: Option<apply::Edits>,
 }
 
 fn identity(path: &Path) -> Result<(u64, u64)> {
@@ -70,7 +75,7 @@ async fn layout(db: &mut SqliteConnection, staged: bool) -> Result<Layout> {
         .fetch_one(&mut *db)
         .await?;
     ensure!(
-        app == 0x43524332 && (21..=SCHEMA).contains(&version) && (!staged || version == SCHEMA),
+        app == 0x43524332 && (super::migrations::BASE..=SCHEMA).contains(&version),
         "Unsupported Codex RC recovery schema."
     );
     let tables: HashSet<String> = sqlx::query_scalar::<_, String>(
@@ -213,6 +218,12 @@ async fn compare_history(
     staged: &Layout,
     conflicts: &mut Conflicts,
 ) -> Result<()> {
+    if source.version >= 23 && staged.version < 23 {
+        conflicts.insert("target_recovery");
+    }
+    if source.version >= 22 && staged.version < 22 {
+        conflicts.insert("operation_schema");
+    }
     const EMPTY: &str = "SELECT 1 WHERE 0";
     for (name, since, sql) in [
         (
@@ -222,24 +233,24 @@ async fn compare_history(
         ),
         (
             "connection_attempts",
-            21,
+            18,
             "SELECT target_id,operation_id,created_at,verified_at,error_code
           FROM connection_attempts ORDER BY target_id,rowid",
         ),
         (
             "socket_policy",
-            21,
+            18,
             "SELECT * FROM socket_policy ORDER BY id",
         ),
-        ("web_auth_key", 21, "SELECT * FROM web_auth_key ORDER BY id"),
+        ("web_auth_key", 18, "SELECT * FROM web_auth_key ORDER BY id"),
         (
             "vault_manifest",
-            21,
+            18,
             "SELECT * FROM vault_manifest ORDER BY id",
         ),
         (
             "native_interaction_claims",
-            21,
+            18,
             "SELECT * FROM native_interaction_claims ORDER BY fingerprint",
         ),
         (
@@ -254,12 +265,12 @@ async fn compare_history(
         ),
         (
             "local_legacy_operations",
-            21,
+            19,
             "SELECT * FROM local_legacy_operations ORDER BY user_id,operation_id",
         ),
         (
             "local_legacy_sources",
-            21,
+            19,
             "SELECT * FROM local_legacy_sources ORDER BY source_key",
         ),
     ] {
@@ -298,7 +309,12 @@ async fn compare_history(
     } else {
         operations!("executor_id")
     };
-    if !same_history(src, dst, current, operations!("executor_id", "state")).await? {
+    let restored = if staged.version < 22 {
+        operations!("NULL", "state")
+    } else {
+        operations!("executor_id", "state")
+    };
+    if !same_history(src, dst, current, restored).await? {
         conflicts.insert("central_operations");
     }
     if sqlx::query("SELECT 1 FROM web_sessions LIMIT 1")
@@ -368,7 +384,7 @@ async fn reconcile_users(
         src,
         dst,
         "SELECT id,username,password_hash,platform_role,must_change_password,enabled,
-            departed_at IS NOT NULL AS departed FROM users ORDER BY id",
+            departed_at IS NOT NULL AS departed,departed_at FROM users ORDER BY id",
         1,
         |user, current| {
             let enabled: bool = user.try_get("enabled")?;
@@ -390,10 +406,15 @@ async fn reconcile_users(
             }
             if user.try_get::<&str, _>("platform_role")? == "admin" {
                 conflicts.insert("administrator_succession");
-            } else if departed {
+                return Ok(());
+            }
+            if departed {
                 changes.departed_users += 1;
             } else {
                 changes.disabled_users += 1;
+            }
+            if let Some(edits) = &mut changes.edits {
+                edits.close(user, current, departed)?;
             }
             Ok(())
         },
@@ -429,6 +450,9 @@ async fn reconcile_targets(
                 return Ok(());
             }
             changes.revoked_bindings += 1;
+            if let Some(edits) = &mut changes.edits {
+                edits.bindings.push(binding.try_get(0)?);
+            }
             if let Some(id) = binding
                 .try_get::<Option<&str>, _>(2)?
                 .filter(|s| !s.is_empty())
@@ -471,10 +495,17 @@ async fn reconcile_targets(
                 return Ok(());
             }
             changes.removed_grants += 1;
+            if let Some(edits) = &mut changes.edits {
+                edits.grant(grant)?;
+            }
             Ok(())
         },
     )
-    .await
+    .await?;
+    if let Some(edits) = &mut changes.edits {
+        edits.targets = blocked;
+    }
+    Ok(())
 }
 
 async fn compare(source_db: &Path, staged_db: &Path) -> Result<Value> {
@@ -494,6 +525,11 @@ async fn compare(source_db: &Path, staged_db: &Path) -> Result<Value> {
     let mut dst = restored.begin().await?;
     let source = layout(&mut src, false).await?;
     let staged = layout(&mut dst, true).await?;
+    // The prepare-upgrade preview retains its narrower version contract.
+    ensure!(
+        source.version >= 21 && staged.version == SCHEMA,
+        "Unsupported Codex RC upgrade schema."
+    );
     let mut conflicts = Conflicts::new();
     let mut changes = Changes::default();
     compare_history(&mut src, &mut dst, &source, &staged, &mut conflicts).await?;

@@ -44,8 +44,13 @@ async fn migrate(
     let mut tx = db.begin_with("BEGIN IMMEDIATE").await?;
     keys.restore_vault(&mut tx, schema).await?;
     if let Some(checkpoint) = checkpoint {
-        idle(&mut tx).await?;
-        migrations::upgrade_copy(&mut tx, schema).await?;
+        if schema < SCHEMA {
+            idle(&mut tx).await?;
+            migrations::upgrade_copy(&mut tx, schema).await?;
+        } else {
+            // Current Python imports recover pending writes as unknown.
+            ensure!(schema == SCHEMA, "Invalid recovery schema");
+        }
         quarantine(&mut tx, SCHEMA, checkpoint, keys).await?;
     }
     tx.commit().await?;

@@ -677,7 +677,7 @@ pub(super) async fn seal_legacy(
     schema: i64,
     stream_id: &str,
 ) -> Result<String> {
-    ensure!((21..=24).contains(&schema), "Unsupported source schema");
+    ensure!((21..=SCHEMA).contains(&schema), "Unsupported source schema");
     check_directory(stage, false)?;
     let path = stage.join(DB_FILE);
     inspect(&path, schema, keys, Some(stream_id)).await?;

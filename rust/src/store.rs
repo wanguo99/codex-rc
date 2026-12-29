@@ -29,6 +29,7 @@ pub(crate) async fn create_personal_for_test(db: &mut sqlx::SqliteConnection) {
         sqlx::raw_sql(migration).execute(&mut *db).await.unwrap();
     }
 }
+mod import_personal;
 pub(crate) mod reconciliation;
 pub(crate) mod restore;
 mod revocation;
@@ -382,6 +383,10 @@ impl Store {
 
     async fn verify_layout(db: &mut SqliteConnection, require_admin: bool) -> Result<()> {
         Self::check_schema(db, SCHEMA).await?;
+        Self::verify_dependencies(db, require_admin).await
+    }
+
+    async fn verify_dependencies(db: &mut SqliteConnection, require_admin: bool) -> Result<()> {
         check_integrity(db).await?;
         // A version number alone does not establish that the authorization
         // and operation tables required by this build are present.

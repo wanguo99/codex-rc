@@ -13,7 +13,17 @@ from rust_switch_fixture import check, private_json
 
 EARLY_ROLLBACK = ("after-stop", "backup-failed", "backup-changed")
 MANUAL = ("rollback-failed", "unsafe-schema", "unsafe-central")
-CASES = ("in-flight", "config-changed", "predecessor", "publish-lock", "unfinished", *EARLY_ROLLBACK, *MANUAL)
+BUSY = {"in-flight": "submitting", "waiting": "awaiting_confirmation"}
+CASES = (
+    *BUSY,
+    "personal-migration",
+    "config-changed",
+    "predecessor",
+    "publish-lock",
+    "unfinished",
+    *EARLY_ROLLBACK,
+    *MANUAL,
+)
 JOURNAL = fx.ROOT / "publish-transaction.json"
 OLD = fx.ROOT / "codex-rc.old"
 NEW = fx.ROOT / "codex-rc.new"
@@ -310,8 +320,14 @@ class Publication:
         fx.isolated()
         clean()
         check(not backups(), "unexpected initial backup")
-        if self.case == "in-flight":
-            admit("submitting")
+        if self.case in BUSY:
+            admit(BUSY[self.case])
+        elif self.case == "personal-migration":
+            with database(PERSONAL, "rw") as db:
+                version = db.execute("PRAGMA user_version").fetchone()[0]
+                check(version > 1, "missing prior personal schema")
+                db.execute(f"PRAGMA user_version={version - 1}")
+                self.report["maintenanceVersion"] = version - 1
         elif self.case == "unfinished":
             # Check each independent blocker, then leave the journal alone
             # throughout the real queued install.
@@ -341,9 +357,16 @@ class Publication:
     def finish(self):
         case, controller, report = self.case, self.controller, self.report
         check(fx.digest(fx.CONFIG) == self.config, "worker changed installation configuration")
-        if case in ("in-flight", "after-stop"):
+        if case in BUSY or case == "personal-migration":
+            check(not controller.stops and not report["pidChanged"], "worker stopped a busy installation")
+            check(program(fx.EXE, self.previous, 1) == self.original, "worker replaced the live program")
+        if case == "personal-migration":
+            with database(PERSONAL, "ro") as db:
+                version = db.execute("PRAGMA user_version").fetchone()[0]
+                check(version == report["maintenanceVersion"], "worker migrated personal state")
+        if case in BUSY or case == "after-stop":
             state = pending()
-            check(state == ("submitting" if case == "in-flight" else "unknown"), "lost pending operation")
+            check(state == BUSY.get(case, "unknown"), "lost pending operation")
             report["pendingAfterWorker"] = state
         if case == "config-changed":
             check(report.get("configChanged"), "configuration drift was not injected")

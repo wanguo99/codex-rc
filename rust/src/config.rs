@@ -60,6 +60,33 @@ pub(crate) struct Upgrade {
     pub restore_dir: PathBuf,
 }
 
+#[derive(Parser)]
+#[command(
+    name = "codex-rc reconcile-restore",
+    about = "Compare a quarantined restore with its stopped authority before explicit release"
+)]
+pub(crate) struct Reconcile {
+    #[arg(long,value_parser=absolute)]
+    pub data_dir: PathBuf,
+    #[arg(long,value_parser=absolute)]
+    pub restore_dir: PathBuf,
+    /// Apply permitted revocations and remove quarantine only on a clean recheck.
+    #[arg(long)]
+    pub apply: bool,
+}
+
+#[derive(Parser)]
+#[command(
+    name = "codex-rc import-python",
+    about = "Import a stopped Python copy into a new quarantined Rust installation"
+)]
+pub(crate) struct Import {
+    #[arg(long,value_parser=absolute)]
+    pub data_dir: PathBuf,
+    #[arg(long,value_parser=absolute)]
+    pub restore_dir: PathBuf,
+}
+
 fn absolute(path: &str) -> Result<PathBuf, &'static str> {
     let path = PathBuf::from(path);
     path.is_absolute()

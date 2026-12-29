@@ -82,6 +82,67 @@ class LocalSource(unittest.TestCase):
     def check(self):
         return source.with_source(self.root, self.caller)
 
+    def test_compare_running_commit_not_parent_or_commit_messages(self):
+        self.assertFalse(source.changed(self.repo, self.sha, self.sha))
+        for name in (
+            "README.md",
+            "rust/README.md",
+            "backend/CHANGELOG.md",
+            "frontend/README.md",
+            "docs/releases/example.md",
+            "tests/test_example.py",
+        ):
+            file = self.repo / name
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_text("fixture")
+        docs = commit(self.repo, "runtime")
+        self.assertFalse(source.changed(self.repo, self.sha, docs))
+        tip = docs
+        for name in (
+            "rust/src/main.rs",
+            "rust/Cargo.lock",
+            "rust/Cargo.toml",
+            "backend/app.py",
+            "frontend/src/app.vue",
+            "frontend/public/help.md",
+            "frontend/public/a\nb",
+            "frontend/package-lock.json",
+            "docs/api-v2.json",
+            "docs/events-v2.json",
+            "examples/rust-rc.toml",
+            "scripts/github-release.pub",
+            "scripts/container-build-rust.sh",
+        ):
+            file = self.repo / name
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_text(name)
+            head = commit(self.repo, "docs")
+            self.assertTrue(source.changed(self.repo, tip, head), name)
+            tip = head
+        latest = commit(self.repo, "unrelated")
+        self.assertFalse(source.changed(self.repo, tip, latest))
+        self.assertTrue(source.changed(self.repo, self.sha, latest))
+        file.rename(self.repo / "docs/moved.md")
+        self.assertTrue(source.changed(self.repo, latest, commit(self.repo, "move to docs")))
+
+    def test_divergence_reverse_missing_and_noncommit_rejected_before_diff(self):
+        tip = commit(self.repo, "descendant")
+        tree = git(self.repo, "rev-parse", "HEAD^{tree}")
+        fork = git(self.repo, "commit-tree", tree, "-p", self.sha, "-m", "same tree")
+        for old, new in (
+            (tip, self.sha),
+            (fork, tip),
+            (tip, fork),
+            (tree, tree),
+            ("0" * 40, tip),
+            (self.sha[:12], tip),
+            ("HEAD", tip),
+            (self.sha, "main"),
+            ("--help", tip),
+        ):
+            with self.subTest(old=old, new=new), self.assertRaises(ValueError):
+                source.changed(self.repo, old, new)
+
     def test_owner_check_no_remote_no_build_no_environment_redirect(self):
         index = self.repo / ".git/index"
         initial = index.stat().st_mtime_ns, index.read_bytes()

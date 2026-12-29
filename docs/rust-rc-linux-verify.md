@@ -27,6 +27,32 @@ python -IB scripts/test_rust_release_probe.py /work/out/codex-rc --dist frontend
 - 归档根目录仅含上面五个输入文件、`rust-rc.toml.example`、`rust-rc.service`、`README.md` 和重新计算的 `SHA256SUMS`。仅程序为 0755，其余为 0644。示例来自 [Rust TOML](../examples/rust-rc.toml) 和 [用户单元](../examples/rust-rc.service)。说明取自[随包指南](rust-rc-linux.md)，附完整 GPLv3 许可和按提交固定的源码地址。
 - `--verify` 依赖原候选、源码和同一份 dist。它重读候选程序报告，核对外层摘要，再逐项比对归档内容和元数据，全程不解包、不改写归档。摘要本身不能证明来源可信。
 
+## 私有候选的构建与独立签名
+
+本流程用于受信任的隔离构建和交接。普通服务不会调用构建脚本，也不会收到签名私钥。调用方先用 [源码授权](../scripts/rust_publish_source.py) 核验受托者、明确绑定的干净主线副本、祖先关系和发布锁。测试只用没有远端的临时仓库。受管入口调用 [dispatch](../scripts/rust_publish_build.py) 时还须提供已核验的进程探针。纯说明变更跳过构建和换包，程序、工作台、运行契约或构建输入发生变化时重新打包。
+
+以下是已有授权的独立构建作业。提供固定本地镜像 ID、完整提交、上一程序及独立取得的程序摘要和原始 `package-info.json` 摘要。输出与私有临时目录均须位于源码之外。使用普通账号，构建工具在独立命名空间中断网解析两份锁，运行全新安装、旧程序升级和回退检查，最后再核对来源。命令输出不含密钥的 JSON 回执。
+
+```bash
+umask 077
+python -IB scripts/rust_publish_build.py build \
+  --repository "$CHECKOUT" --commit "$COMMIT" --image "$IMAGE_ID" \
+  --previous "$OLD" --previous-binary "$OLD_SHA" --previous-info "$OLD_INFO_SHA" \
+  --output "$CANDIDATE"
+```
+
+将回执中的 `testedSha256` 通过受信渠道传给另一断网、非 root 签名作业。只读挂载旧程序及同目录的核验文件、候选、受信工具和独立签名材料。只为暂存与新输出目录提供写权限。签名作业复核同一回执和归档字节，不执行待签名程序。
+
+```bash
+umask 077
+python -IB scripts/rust_publish_build.py sign \
+  --candidate "$CANDIDATE" --commit "$COMMIT" --image "$IMAGE_ID" \
+  --previous "$OLD" --tested-sha256 "$TESTED_SHA" \
+  --key "$PRIVATE_KEY" --public-key "$PUBLIC_KEY" --output "$SIGNED"
+```
+
+两次输出须逐字段相同。验收进程另验签名清单、签名、归档和外部校验文件。交接前再核对进程、配置、源码和已测候选，任一项变化即停止。上述命令只构建或签署私有候选，不安装、重启或发布。演练使用一次性密钥，在隔离作业结束后销毁。
+
 ## 服务与匿名边界
 
 独立 Python 验收脚本只在断网容器内创建一次性 Rust 数据目录和临时 HTTPS 实例。它使用 Rust 示例配置及显式数据目录，选择临时回环端口并信任该实例生成的证书，分别核对 `127.0.0.1` 与 `localhost`。不连接已有服务，不调用 systemd，不登录、不创建 SSH 目标。脚本检查状态目录权限为 0700，向自己的子进程发送 SIGTERM，核对正常退出及停机后的 `--check`，再回收私有状态。

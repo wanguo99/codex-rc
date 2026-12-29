@@ -26,8 +26,7 @@ import tomllib
 import zlib
 
 import rust_linux_candidate as linux
-import rust_release_sign as signing
-from rust_publish_source import SHA, checkout, clean, directory, git, require
+from rust_publish_source import SHA, ancestor, checkout, clean, directory, git, require
 
 # Keep the explicit historical decisions of linux-release.yml. A Python-only
 # baseline cannot pass the independent Rust predecessor checks below.
@@ -45,6 +44,8 @@ PUBLIC_KEY = "scripts/github-release.pub"
 
 
 def plan(source, event, ref, commit, baseline=None):
+    import rust_release_sign as signing
+
     tag = ref.removeprefix("refs/tags/") if ref.startswith("refs/tags/") else None
     require(
         SHA.fullmatch(commit)
@@ -64,7 +65,7 @@ def plan(source, event, ref, commit, baseline=None):
             git(source, "rev-parse", "--verify", revision + "^{commit}") == commit.encode(),
             "Event and checkout disagree",
         )
-    git(source, "merge-base", "--is-ancestor", previous, commit)
+    ancestor(source, previous, commit)
 
     def committed(name):
         value = signing.read(source / name, 16 << 20)
@@ -100,7 +101,7 @@ def plan(source, event, ref, commit, baseline=None):
 
 def web_check(root, port, index_sha, assets):
     tls = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
-    tls.load_verify_locations(cadata=signing.read(root / "state/tls.crt", 65536).decode("ascii"))
+    tls.load_verify_locations(cadata=linux.read(root / "state/tls.crt", 65536).decode("ascii"))
     client = http.client.HTTPSConnection("127.0.0.1", port, context=tls, timeout=5)
 
     def get(path, expected=200):
@@ -111,12 +112,12 @@ def web_check(root, port, index_sha, assets):
         return body
 
     try:
-        require(signing.document(get("/api/v2/health/ready"))["status"] == "ready", "Not ready")
+        require(linux.document(get("/api/v2/health/ready"))["status"] == "ready", "Not ready")
         get("/api/v2/targets", 401)
-        require(signing.digest(get("/")) == index_sha, "Wrong workbench")
+        require(linux.sha(get("/")) == index_sha, "Wrong workbench")
         for path, digest in assets.items():
             require(
-                linux.FINGERPRINT.fullmatch(path) and signing.digest(get("/" + path)) == digest,
+                linux.FINGERPRINT.fullmatch(path) and linux.sha(get("/" + path)) == digest,
                 "Old asset mismatch",
             )
     finally:
@@ -169,7 +170,7 @@ def replacement(candidate, previous, manifest, inventory):
     """Only the isolated copies of the two measured executables ever run."""
     with tempfile.TemporaryDirectory(dir=linux.offline()) as tmp:
         work = Path(tmp)
-        exe = work / signing.BINARY
+        exe = work / "codex-rc"
         upgrade = work / "upgrade"
         fresh = work / "fresh"
         for path in (upgrade, fresh):
@@ -179,35 +180,78 @@ def replacement(candidate, previous, manifest, inventory):
         assets = {path: inventory["embedded"][path] for path in inventory["previousAssets"]}
 
         def stage(binary, digest, info):
-            data = signing.read(binary, signing.LIMIT)
-            require(signing.digest(data) == digest, "Executable changed")
+            data = linux.read(binary, 160 << 20)
+            require(linux.sha(data) == digest, "Executable changed")
             next_exe = work / "next"
             with next_exe.open("xb") as output:
                 output.write(data)
             next_exe.chmod(0o500)
             next_exe.replace(exe)
-            require(signing.digest(linux.package_info(exe)) == info, "Predecessor or replacement mismatch")
+            require(linux.sha(linux.package_info(exe)) == info, "Predecessor or replacement mismatch")
 
-        def restore():
-            stage(previous, manifest["previousBinary"], manifest["previousPackageInfoSha256"])
+        def exercise(root, *, old, bootstrap):
+            if old:
+                digest = manifest["previousBinary"]
+                stage(previous, digest, manifest["previousPackageInfoSha256"])
+            else:
+                digest = manifest["binary"]
+                stage(candidate / "codex-rc", digest, manifest["packageInfoSha256"])
+            startup(exe, root, (prior if old else current)["indexSha256"], assets, fresh=bootstrap)
+            observed = linux.digest(exe)
+            require(observed == digest, "Executed binary changed during smoke")
+            return observed
 
-        def install():
-            stage(candidate / signing.BINARY, manifest["binary"], manifest["packageInfoSha256"])
+        exercise(upgrade, old=True, bootstrap=True)
+        cert = linux.read(upgrade / "state/tls.crt", 65536)
+        updated = exercise(upgrade, old=False, bootstrap=False)
+        require(linux.read(upgrade / "state/tls.crt", 65536) == cert, "Replaced TLS state")
+        restored = exercise(upgrade, old=True, bootstrap=False)
+        require(linux.read(upgrade / "state/tls.crt", 65536) == cert, "Rollback changed TLS state")
+        installed = exercise(fresh, old=False, bootstrap=True)
+        return dict(fresh=installed, upgrade=updated, rollback=restored)
 
-        restore()
-        startup(exe, upgrade, prior["indexSha256"], assets, fresh=True)
-        cert = signing.read(upgrade / "state/tls.crt", 65536)
-        install()
-        startup(exe, upgrade, current["indexSha256"], assets, fresh=False)
-        require(signing.read(upgrade / "state/tls.crt", 65536) == cert, "Replaced TLS state")
-        restore()
-        startup(exe, upgrade, prior["indexSha256"], assets, fresh=False)
-        require(signing.read(upgrade / "state/tls.crt", 65536) == cert, "Rollback changed TLS state")
-        install()
-        startup(exe, fresh, current["indexSha256"], assets, fresh=True)
+
+def smoke(source, candidate, previous, archive_dir, manifest):
+    """Check a finished update without a retained build tree or signing dependencies.
+
+    The caller mounts only read-only inputs and passes a measured manifest.
+    Export the embedded files from an isolated copy of that exact binary.
+    """
+    with tempfile.TemporaryDirectory(dir=linux.offline()) as tmp:
+        root = Path(tmp)
+        binary = root / "codex-rc"
+        binary.write_bytes(linux.read(candidate / binary.name, 160 << 20))
+        binary.chmod(0o500)
+        require(
+            linux.digest(binary) == manifest["binary"]
+            and linux.digest(archive_dir / linux.ARCHIVE) == manifest["sha256"]
+            and linux.digest(previous) == manifest["previousBinary"],
+            "Unmeasured update input",
+        )
+        env = {key: tmp for key in ("HOME", "TMPDIR", "TMP", "TEMP", "SQLITE_TMPDIR", "XDG_CACHE_HOME")}
+        dist = root / "dist"
+        result = subprocess.run(
+            [binary, "--export-public-assets", dist],
+            cwd=root,
+            env=env,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            timeout=70,
+            umask=0o077,
+        )
+        require(result.returncode == 0 and not result.stderr, "Asset export failed")
+        linux.assemble(candidate, archive_dir, manifest["commit"], dist, root=source, verify_only=True)
+        inventory = linux.document(linux.read(candidate / "component-inventory.json"))
+        require(inventory["previousCommit"] == manifest["previous"], "Unexpected previous frontend")
+        tested = replacement(candidate, previous, manifest, inventory)
+        measured = linux.digest(archive_dir / linux.ARCHIVE)
+        require(measured == manifest["sha256"], "Archive changed during replacement")
+        return {**tested, "archive": measured}
 
 
 def validate(route, candidate, previous, archive_dir):
+    import rust_release_sign as signing
+
     archive = signing.read(archive_dir / linux.ARCHIVE, signing.LIMIT)
     require(
         signing.read(archive_dir / linux.OUTER) == signing.checksum(linux.ARCHIVE, signing.digest(archive)),
@@ -227,18 +271,25 @@ def validate(route, candidate, previous, archive_dir):
 
 
 def tested_digest(route, manifest):
+    import rust_release_sign as signing
+
     # Hash the event and exact manifest, not just the executable. A dispatch
     # receipt can never be used as the approval for a separate push event.
     return signing.digest(signing.encoded({"format": 1, "route": route, "manifest": manifest}))
 
 
-def check(*, source, event, ref, commit, baseline, candidate, previous, archive_dir, dist):
+def check(*, source, event, ref, commit, baseline, candidate, previous, archive_dir, dist=None):
+    import rust_release_sign as signing
+
     linux.offline()
     route = plan(source, event, ref, commit, baseline)
     manifest, archive = validate(route, candidate, previous, archive_dir)
-    linux.assemble(candidate, archive_dir, commit, dist, root=source, verify_only=True)
-    inventory = signing.document(signing.unpack(archive)[0][signing.INVENTORY])
-    replacement(candidate, previous, manifest, inventory)
+    if dist is None:
+        smoke(source, candidate, previous, archive_dir, manifest)
+    else:
+        linux.assemble(candidate, archive_dir, commit, dist, root=source, verify_only=True)
+        inventory = signing.document(signing.unpack(archive)[0][signing.INVENTORY])
+        replacement(candidate, previous, manifest, inventory)
     require(
         plan(source, event, ref, commit, baseline) == route
         and validate(route, candidate, previous, archive_dir) == (manifest, archive),
@@ -250,6 +301,8 @@ def check(*, source, event, ref, commit, baseline, candidate, previous, archive_
 def sign(
     *, source, event, ref, commit, baseline, candidate, previous, archive_dir, tested_sha256, key, output
 ):
+    import rust_release_sign as signing
+
     require(event == "push" and ref.startswith("refs/tags/"), "Dispatch cannot sign")
     scratch = linux.offline()
     directory(scratch)
@@ -298,6 +351,8 @@ def sign(
 
 
 def main():
+    import rust_release_sign as signing
+
     os.umask(0o077)
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     actions = parser.add_subparsers(dest="action", required=True)
@@ -313,7 +368,7 @@ def main():
             sub.add_argument("--previous", type=Path, required=True)
             sub.add_argument("--archive-dir", type=Path)
         if action == "check":
-            sub.add_argument("--dist", type=Path, required=True)
+            sub.add_argument("--dist", type=Path, help="If omitted, export from the measured candidate")
         if action == "sign":
             sub.add_argument("--tested-sha256", required=True)
             sub.add_argument("--key", type=Path, required=True)

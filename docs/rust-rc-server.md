@@ -118,6 +118,31 @@
 
 此命令持有旧版实例锁，在源目录建立可独立验证的备份，必要时首次建立恢复密钥。它另行复制个人库，读取已提交的 WAL，升级暂存主库至 25，撤销副本设备和一次性材料并核对授权。失败时保留已通过验证的回退备份。正常启动只接受已核验的 Rust 状态。新目录仍保留旧版格式及隔离检查点，未完成后续显式导入和授权放行前不能用它启动服务。返回 2 表示用法不符，业务检查失败返回 1，均无成功报告。
 
+### 显式导入 Python 合成副本
+
+只在隔离环境操作已停服的测试副本。正常启动始终只接受 Rust 专属状态目录。导入命令不启动 Python，也不改变配置中的运行目录。与 `prepare-upgrade` 分开演练，直接以已核验的 Python 原始副本为来源。不要把尚未放行的暂存目录用作来源。
+
+下列命令的 `$SOURCE` 是结构 21～25 的独立 Python 副本，`$NEW` 是原目录之外尚不存在的私有目标。两个路径均须为绝对路径。先备妥原版程序、完整来源及独立恢复材料，确认没有其他进程使用这些目录。
+
+```bash
+./codex-rc import-python --data-dir "$SOURCE" --restore-dir "$NEW"
+./codex-rc inspect-restore --restore-dir "$NEW"
+./codex-rc reconcile-restore --data-dir "$SOURCE" --restore-dir "$NEW"
+```
+
+检查返回的 `sourceSchema`、`schema`、`personalCopied`、`backup` 和 `authorization`。结构 21～24 有提交中或待确认的操作时拒绝升级。结构 25 按直接恢复规则保留操作号，将仍未确定的结果标为未知。个人库独立转换，保留已提交的 WAL 内容。来源没有个人库时创建空的 Rust 个人库，`personalCopied` 为假。旧设备、旧登录和一次性授权在新目录失效。
+
+导入产生的旧版中央快照位于 `$NEW/python-rollback/backups/` 下，子目录名见 `backup`，配套密钥是 `$NEW/python-rollback/backup-key`。该快照只包含旧版中央库。保留原始副本及个人库，分别私密保管回退材料和密钥。未经复核不要修改新目录内的数据库、密钥、`rust-preview-v1` 或 `rust-import-v1`。导入校验记录将本次目标的两份库和密钥绑定到原身份。
+
+预览只读对账。出现冲突时退出 1，保留隔离与报告。确认来源仍为最新授权依据，核对 `changes` 和空的 `conflicts` 后，才可在两边都停服的条件下明确放行。
+
+```bash
+./codex-rc reconcile-restore --data-dir "$SOURCE" --restore-dir "$NEW" --apply
+./codex-rc inspect-restore --restore-dir "$NEW"
+```
+
+应用时重新比较两库，在同一事务中合入撤权和账本变化，复核无剩余差异后才将检查点改成 `released`。放行不会自动启动服务、改写来源或切换路径。先核验独立的 TLS、配置和授权，再用 Rust 程序指向已放行的新目录并重新登录。回退时先停止新实例，核对两个目录在切换后的写入及撤权，保留原始副本，用原版程序在独立位置验证对应的旧版备份，避免重放未确定操作。
+
 ### 登记托管更新
 
 在独立 Linux x64 试验安装中，`$ROOT` 应包含已核验的 `codex-rc`、`config` 和已初始化的 `state/central`。安装目录与用户单元暂存目录 `$UNITS` 应由当前用户独占。以下命令写入仅限当前用户的更新单元和计时器，默认不激活。可多次传入 `--admin`，每个账号必须仍是有效平台管理员。
@@ -501,7 +526,7 @@ bash scripts/test-rust-native.sh "$RC"
 
 - `--browser` 从真实 HTTPS 页面登录，打开会话、人工处理请求并发送消息。`--native` 使用独立的 Codex 配置和前台 App Server 验证创建与断开。`--proxies` 在 Docker 内部网络验证双地址 HTTPS、主机指纹确认、两种代理命令、缺失探测、多账号隔离及目录选择。Windows 和 macOS 目标由 Linux 测试程序模拟。
 - `test-rust-native.sh` 在禁用外部网络的容器内运行官方 Linux CLI、两个客户端和本地合成模型，检查运行中会话接入、问答和审批重放、原终端联动、追加消息与手动恢复。需要时用 `CODEX_BIN` 指定 Linux x64 原生可执行文件。测试不挂载个人 Codex 目录，不使用真实模型账号。
-- Rust 的中央库沿用 schema 25。`rust/src/schema.sql` 从 Python 空库迁移生成，`export-rust-schema.py --check` 校验一致性。试用目录以独立标记隔离，仅对新库验证，不支持旧数据接管、跨版本回滚迁移或两套服务共用目录。
+- Rust 的中央库沿用 schema 25。`rust/src/schema.sql` 从 Python 空库迁移生成，`export-rust-schema.py --check` 校验一致性。正常运行和显式离线导入分开。合成副本按[导入流程](#显式导入-python-合成副本)独立验证，不共用状态目录，也不自动回写旧版数据库。
 - [接口检查](../scripts/rust_stubs.py)按主线 OpenAPI 枚举 HTTP 方法与路径，在隔离服务核对路由、占位标记、设备与对象权限及写操作未派发。真实成功样本和占位样本分别校验计数。Rust 独有的 `enroll-macos-ssh` 和 `macos` 枚举扩展仅在 [Rust 验证脚本](../scripts/rust_contract.py) 中声明。浏览器测试位于 [scripts/rust-browser.mjs](../scripts/rust-browser.mjs)。
 
 ### 原生设备验收清单

@@ -51,8 +51,39 @@ async fn shutdown() -> std::io::Result<()> {
 }
 
 #[tokio::main(worker_threads = 4)]
-async fn main() -> Result<()> {
-    let mut argv: Vec<_> = std::env::args_os().collect();
+async fn main() -> Result<std::process::ExitCode> {
+    use std::process::ExitCode;
+    let argv: Vec<_> = std::env::args_os().collect();
+    if argv.get(1).is_some_and(|arg| arg == "reconcile-restore") {
+        let request = config::Reconcile::parse_from(argv.into_iter().skip(1));
+        platform::require_user()?;
+        let result = store::reconciliation::apply::run(
+            &request.data_dir,
+            &request.restore_dir,
+            request.apply,
+        )
+        .await?;
+        println!("{result}");
+        return Ok(
+            if result["conflicts"].as_array().is_some_and(Vec::is_empty) {
+                ExitCode::SUCCESS
+            } else {
+                ExitCode::FAILURE
+            },
+        );
+    }
+    run(argv).await?;
+    Ok(ExitCode::SUCCESS)
+}
+
+async fn run(mut argv: Vec<std::ffi::OsString>) -> Result<()> {
+    if argv.get(1).is_some_and(|arg| arg == "import-python") {
+        let request = config::Import::parse_from(argv.into_iter().skip(1));
+        platform::require_user()?;
+        let result = store::upgrade::import_python(&request.data_dir, &request.restore_dir).await?;
+        println!("{result}");
+        return Ok(());
+    }
     if argv.get(1).is_some_and(|arg| arg == "prepare-upgrade") {
         let request = config::Upgrade::parse_from(argv.into_iter().skip(1));
         platform::require_user()?;

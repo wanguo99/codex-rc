@@ -334,6 +334,32 @@ impl Stage {
         Ok(final_path)
     }
 
+    /// Keep the verified Python rollback material next to (but never
+    /// inside) the incoming image until restoration into an empty path
+    /// succeeds. Only the private sibling stages of one import may merge.
+    pub(super) fn nest_rollback(mut self, profile: &Self) -> Result<PathBuf> {
+        self.check()?;
+        profile.check()?;
+        ensure!(
+            self.original != profile.original && self.path.parent() == profile.path.parent(),
+            "Invalid rollback stage"
+        );
+        let destination = profile.path.join("python-rollback");
+        platform::validate_state_path(&destination)?;
+        #[cfg(unix)]
+        File::open(&self.path)?.sync_all()?;
+        rename_new(&self.path, &destination)?;
+        self.owned = false;
+        profile.check()?;
+        ensure!(
+            identity(&destination)? == self.original,
+            "Changed rollback directory"
+        );
+        #[cfg(unix)]
+        File::open(&profile.path)?.sync_all()?;
+        Ok(destination)
+    }
+
     pub(super) fn publish_to(mut self, destination: &Path) -> Result<()> {
         self.check()?;
         let parent = self.path.parent().context("Missing stage parent")?;

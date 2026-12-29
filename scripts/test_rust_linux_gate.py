@@ -77,6 +77,15 @@ with HTTPServer(("127.0.0.1", port), Handler) as http:
 
 def binary(path, info, index):
     server = f"INDEX={index!r}\n" + SERVER
+    export = f"""
+import pathlib, sys
+root = pathlib.Path(sys.argv[1])
+root.mkdir(mode=0o700)
+(root / "assets").mkdir(mode=0o700)
+(root / "index.html").write_bytes({index!r})
+(root / "sw.js").write_bytes(b"service worker")
+(root / "{ASSET}").write_bytes(b"app")
+"""
     program = f"""
     #include <stdio.h>
     #include <stdlib.h>
@@ -87,9 +96,10 @@ def binary(path, info, index):
             fputs({json.dumps(info.decode())}, stdout);
             return 0;
         }}
-        if (argc == 3 && !strcmp(argv[1], "-c")) {{
+        if (argc == 3 && (!strcmp(argv[1], "-c") || !strcmp(argv[1], "--export-public-assets"))) {{
             setenv("LD_LIBRARY_PATH", {json.dumps(str(Path(sys.executable).parent.parent / "lib"))}, 1);
-            execl({json.dumps(sys.executable)}, {json.dumps(sys.executable)}, "-I", "-B", "-c", {json.dumps(server)}, argv[2], NULL);
+            const char *script = !strcmp(argv[1], "-c") ? {json.dumps(server)} : {json.dumps(export)};
+            execl({json.dumps(sys.executable)}, {json.dumps(sys.executable)}, "-I", "-B", "-c", script, argv[2], NULL);
         }}
         return 1;
     }}
@@ -107,13 +117,17 @@ def save(root, name, data):
 
 
 class Gate(unittest.TestCase):
-    def setUp(self):
+    def setUp(self, *, tag=TAG, web_version=None, tagged=True):
         linux.offline()
         self.tmp = fixture(self)
         self.repo = self.tmp / "source"
         self.repo.mkdir(mode=0o700)
         git(self.repo, "init", "-q", "-b", "main")
         self.first = commit(self.repo, "first")
+        self.web_version = web_version
+        self.tagged = tagged
+        save(self.repo, "frontend/package.json", {"version": web_version or tag[1:]})
+        save(self.repo, "frontend/package-lock.json", b"web")
         self.previous = commit(self.repo, "previous")
         self.secret = Ed25519PrivateKey.generate()
         self.public = self.secret.public_key().public_bytes(
@@ -126,13 +140,13 @@ class Gate(unittest.TestCase):
         self.archive = self.tmp / "archive"
         self.dist = self.tmp / "dist"
         self.options = {}
-        self.version(TAG)
+        self.version(tag)
 
     def version(self, tag, *, change=None):
-        version = tag[1:]
+        self.rust_version = version = tag[1:]
         files = {
             "rust/Cargo.toml": f'[package]\nversion="{version}"\n'.encode(),
-            "frontend/package.json": {"version": version},
+            "frontend/package.json": {"version": self.web_version or version},
             "backend/codex_rc/__init__.py": f'__version__ = "{version}"\n'.encode(),
             "docs/api-v2.json": {"info": {"version": version}},
             f"docs/releases/{tag}.md": b"Fixture release notes",
@@ -148,15 +162,21 @@ class Gate(unittest.TestCase):
         for name, data in (files | (change or {})).items():
             save(self.repo, name, data)
         self.sha = commit(self.repo, tag)
-        self.ref = "refs/tags/" + tag
-        git(self.repo, "update-ref", self.ref, self.sha)
+        self.ref = "refs/heads/main"
+        if self.tagged:
+            self.ref = "refs/tags/" + tag
+            git(self.repo, "update-ref", self.ref, self.sha)
         self.options = dict(
-            source=self.repo, event="push", ref=self.ref, commit=self.sha, baseline=self.previous
+            source=self.repo,
+            event="push" if self.tagged else "workflow_dispatch",
+            ref=self.ref,
+            commit=self.sha,
+            baseline=self.previous,
         )
 
     def build(self):
-        version = self.ref.split("/v")[-1]
-        old_index = b"previous"
+        version = self.rust_version
+        old_index = b'previous<script src="/assets/app-abcd1234.js"></script>'
         index = b'<script src="/assets/app-abcd1234.js"></script>'
         files = {"index.html": index, "sw.js": b"service worker", ASSET: b"app"}
         for name, data in files.items():
@@ -173,7 +193,7 @@ class Gate(unittest.TestCase):
                 webCommit=sha,
                 buildProfile=mode,
                 version=version,
-                webVersion=version,
+                webVersion=self.web_version or version,
                 arch="x86_64",
                 os="linux",
                 schemaVersion=25,
@@ -181,14 +201,20 @@ class Gate(unittest.TestCase):
                 coreSessionsOnly=True,
                 updateKeySha256=linux.sha(self.public),
                 exampleSha256=linux.sha(TEMPLATE),
-                frontendSha256=linux.web_digest(hashes),
+                frontendSha256=linux.web_digest(
+                    hashes if mode == "update" else hashes | {"index.html": linux.sha(old_index)}
+                ),
                 frontendFiles=len(hashes),
                 sqliteVersion="3.54.1",
             )
             raw = save(where, signing.INFO, info).read_bytes()
             digest = binary(where / "codex-rc", raw, old_index if mode == "build" else index)
             evidence = dict(
-                sourceCommit=sha, profile=mode, binarySha256=digest, packageInfoSha256=linux.sha(raw)
+                sourceCommit=sha,
+                profile=mode,
+                binarySha256=digest,
+                packageInfoSha256=linux.sha(raw),
+                release=False,
             )
             if old_hash is None:
                 old_hash = digest
@@ -201,7 +227,7 @@ class Gate(unittest.TestCase):
         web = {
             label: dict(
                 packages={label + "/node_modules/vue": {}},
-                version=version,
+                version=self.web_version or version,
                 lockSha256=linux.sha(b"web"),
                 indexSha256=linux.sha(page),
             )
@@ -249,6 +275,11 @@ class Gate(unittest.TestCase):
                 textsBySha256={checksum: text},
             ),
         )
+        evidence.update(
+            componentInventorySha256=linux.digest(self.candidate / signing.INVENTORY),
+            noticeReviewSha256=linux.digest(self.candidate / signing.REVIEW),
+        )
+        save(self.candidate, signing.EVIDENCE, evidence)
         save(
             self.candidate,
             signing.SUMS,
@@ -296,7 +327,7 @@ class Gate(unittest.TestCase):
     def test_dispatch_on_a_tag_never_signs_or_authorizes_a_push(self):
         self.build()
         self.options["event"] = "workflow_dispatch"
-        receipt = gate.check(**self.options, dist=self.dist)
+        receipt = gate.check(**self.options)
         self.assertFalse(receipt["signing"] or receipt["publish"])
         with patch.object(signing, "sign", side_effect=AssertionError("Manual signing")):
             with self.assertRaisesRegex(ValueError, "Dispatch"):
@@ -390,6 +421,26 @@ class Gate(unittest.TestCase):
         with patch.object(gate, "replacement", side_effect=change), self.assertRaises(ValueError):
             gate.check(**self.options, dist=self.dist)
         self.assertFalse(self.output.exists())
+
+    def test_post_shutdown_change_or_failed_rollback_never_returns_a_receipt(self):
+        self.build()
+        original = gate.startup
+        for broken, message in ((2, "binary changed"), (3, "Rollback changed TLS")):
+            count = 0
+
+            def alter(exe, root, *args, **kwargs):
+                nonlocal count
+                original(exe, root, *args, **kwargs)
+                count += 1
+                if count == broken:
+                    changed = exe if broken == 2 else root / "state/tls.crt"
+                    changed.chmod(0o600)
+                    changed.write_bytes(b"changed")
+
+            with self.subTest(broken=broken), patch.object(gate, "startup", side_effect=alter):
+                with self.assertRaisesRegex(ValueError, message):
+                    gate.check(**self.options)
+                self.assertEqual(count, broken)
 
     def test_manual_branch_and_invalid_event_ref_or_version(self):
         branch = dict(event="workflow_dispatch", ref="refs/heads/main")

@@ -1,4 +1,4 @@
-"""F24-080/081. Owner-side local source authorization and Linux publish lock.
+"""F24-080/081/082. Owner-side source authorization, Linux publish lock and baseline.
 
 The fixed launcher supplies an authenticated caller to with_source(). Its only
 source binding is config/source-publishers/<caller>.source, a private file
@@ -8,6 +8,7 @@ The standalone --check is for the direct owner and never invokes a build.
 
 import argparse
 from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 import fcntl
 import json
@@ -22,6 +23,34 @@ import sys
 SHA = re.compile("[0-9a-f]{40}")
 CALLER = re.compile("[a-zA-Z_][a-zA-Z0-9_-]{0,63}")
 RESIDUE = ("codex-rc.new", "codex-rc.old", "publish-transaction.json")
+SCRATCH = ContextVar("publish_scratch", default=None)
+# Keep the service, Web and generated contracts together. The native builder
+# consumes these Rust-specific inputs in place of the Python packaging recipe.
+RUNTIME_PATHS = (
+    "rust",
+    "backend",
+    "frontend",
+    "docs/api-v2.json",
+    "docs/events-v2.json",
+    "examples/central.toml",
+    "examples/rust-rc.toml",
+    "examples/rust-rc.service",
+    "scripts/github-release.pub",
+    "scripts/container-build-rust.sh",
+    "scripts/rust-builder-image.sh",
+    "scripts/rust_scratch.sh",
+    "scripts/rust_build_source.py",
+    "scripts/rust_candidate_assets.mjs",
+    "scripts/rust_candidate_assets.py",
+    "scripts/rust_candidate_inventory.py",
+    "scripts/rust_linux_candidate.py",
+    "scripts/rust_retain_assets.py",
+    # Limit exclusions to top-level notes. Files under frontend/public are
+    # embedded even when their extension is also used for documentation.
+    ":(exclude,glob)rust/*.md",
+    ":(exclude,glob)backend/*.md",
+    ":(exclude,glob)frontend/*.md",
+)
 
 
 def require(condition, message):
@@ -110,15 +139,26 @@ def release_lock(root):
         os.close(fd)
 
 
+@contextmanager
+def scratch_directory(path):
+    """The fixed launcher deliberately supplies no HOME or TMPDIR."""
+    directory(path)
+    token = SCRATCH.set(path)
+    try:
+        yield
+    finally:
+        SCRATCH.reset(token)
+
+
 def scratch_path():
-    path = Path(os.environ["TMPDIR"])
+    path = SCRATCH.get() or Path(os.environ["TMPDIR"])
     directory(path)
     return path
 
 
-def git(source, *args, raw=False):
+def git(source, *args, raw=False, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, timeout=60):
     # Never inherit Git overrides, ask for input, refresh the real index, run
-    # hooks, or fetch missing objects. Only read the explicitly bound checkout.
+    # hooks, or fetch missing objects. Writes are confined to new build snapshots.
     scratch = scratch_path()
     env = {
         "PATH": "/usr/bin:/bin",
@@ -154,12 +194,46 @@ def git(source, *args, raw=False):
         ],
         cwd=source,
         env=env,
-        stdin=subprocess.DEVNULL,
-        capture_output=True,
-        timeout=60,
+        stdin=stdin,
+        stdout=stdout,
+        stderr=subprocess.PIPE,
+        timeout=timeout,
     )
     require(result.returncode == 0 and not result.stderr, "Local Git verification failed")
-    return result.stdout if raw else result.stdout.removesuffix(b"\n")
+    data = result.stdout or b""
+    return data if raw else data.removesuffix(b"\n")
+
+
+def ancestor(source, previous, commit):
+    """Require actual commit objects, even for equal IDs or a documentation-only diff."""
+    for revision in (previous, commit):
+        require(
+            isinstance(revision, str)
+            and SHA.fullmatch(revision)
+            and git(source, "cat-file", "-t", revision) == b"commit",
+            "Expected a full local commit identity",
+        )
+    git(source, "merge-base", "--is-ancestor", previous, commit)
+
+
+def changed(source, previous, commit):
+    """Compare the two trees, including both sides of renames across the runtime boundary."""
+    ancestor(source, previous, commit)
+    paths = git(
+        source,
+        "diff",
+        "--no-ext-diff",
+        "--no-textconv",
+        "--no-renames",
+        "--name-only",
+        "-z",
+        previous,
+        commit,
+        "--",
+        *RUNTIME_PATHS,
+        raw=True,
+    )
+    return bool(paths)
 
 
 def checkout(source):
