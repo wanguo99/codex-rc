@@ -1,10 +1,11 @@
 import { touchDrag } from '../../frontend/tests/workspace/touch.mjs'
 import { narrow, button, check, pair, fixture } from './registry_fixture.mjs'
 import { reader, signal, rust as rustService, exact, selectActive } from './plan_fixture.mjs'
-import { setTimeout as wait } from 'node:timers/promises'
+import { releasedParent } from './plan_parent_catalog.mjs'
 async function run(page, writes, activate, requireCurrent = false) {
   const rust = rustService && !requireCurrent
-  const { plan, goal, header, read, h088, requests, path, base, raw } = await selectActive(page, activate)
+  const selection = await selectActive(page, activate)
+  const { plan, goal, header, read, h088, requests, path, raw } = selection
   const count = () => requests.filter((q) => q.url().startsWith(h088)).length
   const safe = () => !writes.some((u) => u.startsWith(path + '/') && !u.startsWith(path + '/reading?'))
   const first = await read('plan', () => activate(header))
@@ -20,20 +21,8 @@ async function run(page, writes, activate, requireCurrent = false) {
       safe(),
     '任务目标来自明确打开的工作计划，起始接入有效且未写入',
   )
-  const seen = Promise.withResolvers()
-  await page.route(
-    (u) => u.href.startsWith(base + '/threads?'),
-    async (route) => {
-      if (route.request().method() !== 'GET') return route.abort()
-      await signal('release')
-      await wait(450)
-      const response = await route.fetch({ maxRedirects: 0 })
-      seen.resolve((await response.json()).threads.find((t) => t.id === raw))
-      await route.fulfill({ response })
-    },
-    { times: 1 },
-  )
-  const row = await Promise.race([seen.promise, wait(34000, null, { ref: false })])
+  const { row, failure } = await releasedParent(page, selection, () => signal('release'))
+  if (failure) check('FE8.parent.catalog.' + failure, false, '父会话目录读取或交付未完成')
   const resume = button(page, '恢复会话')
   await resume.waitFor({ timeout: 16000 })
   const note = goal.locator('.progress-body p[role=status]').first()

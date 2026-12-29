@@ -539,3 +539,45 @@ for (const mode of ['draft', 'empty draft', 'empty directory'])
       assert.deepEqual(ctx.commandWrites, [])
     }),
   )
+
+for (const project of [false, true]) {
+  test(`W16-007/165: a late ${project ? 'project' : 'attachment'} picker cannot consume the new thread's choice`, () =>
+    withWorkspaceFixture(async (ctx) => {
+      const { page, sessionRow, commandWrites } = ctx
+      page.setDefaultTimeout(5000)
+      const uploads = []
+      await page.route('**/project-files?*', (route) => {
+        const name = decodeURIComponent(route.request().headers()['x-rc-file-name'])
+        uploads.push(name)
+        return route.fulfill({ status: 201, json: { name, size: 3 } })
+      })
+      const pick = async () => {
+        if (project) return choose(page)
+        const [result] = await Promise.all([
+          page.waitForEvent('filechooser'),
+          page.getByRole('button', { name: '添加附件', exact: true }).click(),
+        ])
+        return result
+      }
+      await open(ctx)
+      const old = await pick()
+      await sessionRow('项目 B').locator('.thread-row').click()
+      await page.getByText('项目 B 最近消息', { exact: true }).waitFor()
+      const current = await pick()
+      const sample = (name) => ({ name, mimeType: 'text/plain', buffer: Buffer.from('doc') })
+      // Deliver a delayed change after the second picker opens. Dispatch on
+      // the original element even if the new editor has already replaced it.
+      await old.element().evaluate((input) => {
+        const files = new DataTransfer()
+        files.items.add(new File(['old'], 'previous.txt', { type: 'text/plain' }))
+        input.files = files.files
+        input.dispatchEvent(new Event('change', { bubbles: true }))
+      })
+      await current.setFiles(sample('current.txt'))
+      if (project) await page.getByText('已上传到工程目录 · current.txt', { exact: true }).waitFor()
+      else await page.getByRole('button', { name: '移除文件 current.txt', exact: true }).waitFor()
+      assert.equal(await page.getByText(/previous\.txt/).count(), 0)
+      assert.deepEqual(uploads, project ? ['current.txt'] : [])
+      assert.deepEqual(commandWrites, [])
+    }))
+}

@@ -37,9 +37,11 @@ export function useAttachments(
   const picking = ref<{ scope: SessionRef; replace: number | null } | null>(null)
   const attachmentReading = ref(false)
   const fileError = ref('')
-  let attachmentGeneration = 0
+  // A native picker may report its choice after the next session has
+  // already opened another picker. Give each generation its own DOM nodes.
+  const pickerGeneration = ref(0)
   function invalidateAttachmentReads() {
-    attachmentGeneration++
+    pickerGeneration.value++
     attachmentReading.value = false
     picking.value = null
     fileError.value = ''
@@ -74,8 +76,8 @@ export function useAttachments(
       project.offer.value
     )
       return
-    const generation = attachmentGeneration
-    const valid = () => generation === attachmentGeneration && sameSelection(scope) && canSend.value
+    const generation = pickerGeneration.value
+    const valid = () => generation === pickerGeneration.value && sameSelection(scope) && canSend.value
     attachmentReading.value = true
     fileError.value = ''
     try {
@@ -98,11 +100,12 @@ export function useAttachments(
     } catch {
       if (valid()) fileError.value = '附件读取失败，请重新选择。'
     } finally {
-      if (generation === attachmentGeneration) attachmentReading.value = false
+      if (generation === pickerGeneration.value) attachmentReading.value = false
     }
   }
   function addAttachments(event: Event) {
-    const input = event.target as HTMLInputElement
+    const input = event.currentTarget as HTMLInputElement
+    if (input !== picker.value) return
     const picked = [...(input.files ?? [])]
     input.value = ''
     const choice = picking.value
@@ -115,6 +118,10 @@ export function useAttachments(
 
   return {
     ...project,
+    pickerGeneration,
+    selected(event: Event) {
+      if (event.currentTarget === projectFilePicker.value) project.selected(event)
+    },
     attachmentReading,
     fileError,
     invalidateAttachmentReads,

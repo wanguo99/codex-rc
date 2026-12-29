@@ -742,6 +742,7 @@ const {
   offer: uploadOffer,
 
   attachmentReading,
+  pickerGeneration,
   fileError,
   invalidateAttachmentReads,
   chooseAttachment,
@@ -1955,8 +1956,15 @@ onBeforeUnmount(runtime.stop)
             @replace="chooseAttachment"
             @remove-file="removeAttachment($event, false)"
           />
-          <input ref="picker" type="file" hidden @change="addAttachments" />
-          <input ref="projectFilePicker" type="file" multiple hidden @change="uploadProjectFile" />
+          <input :key="pickerGeneration" ref="picker" type="file" hidden @change="addAttachments" />
+          <input
+            :key="'project-' + pickerGeneration"
+            ref="projectFilePicker"
+            type="file"
+            multiple
+            hidden
+            @change="uploadProjectFile"
+          />
           <div v-if="projectFileProgress !== null" class="project-upload-progress">
             <span :title="projectFileName">{{ projectFileName }}</span>
             <progress :value="projectFileProgress" max="100" aria-label="工程文件上传进度" />

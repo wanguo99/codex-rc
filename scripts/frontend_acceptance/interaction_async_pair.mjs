@@ -12,7 +12,7 @@ import {
   submit,
   completeIndex,
 } from './interaction_pair.mjs'
-
+import { nextLabel } from './async_question_label.mjs'
 const count = 14
 const question = (i) => 'Async prompt ' + i + '?'
 const title = (r) => one(r.questions)?.question
@@ -297,7 +297,7 @@ async function remove(a, b, panel, offset) {
       ),
     )
     const cleanPayload = b.outgoing.at(-1).data
-    const latestIsNext = rows[0].key === next.key && (await label(a).innerText()) === title(next)
+    const latestIsNext = rows[0].key === next.key && (await nextLabel(label(a), title(next))) === title(next)
     const noMessage = await Promise.all(
       [a, b].map((p) => p.page.locator('.chat .transcript').getByText(text, { exact: true }).count()),
     )
