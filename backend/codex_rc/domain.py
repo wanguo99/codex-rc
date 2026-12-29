@@ -16,7 +16,7 @@ from .message_limits import FAILURE_MESSAGE_LIMIT, MAXIMUM
 from .async_questions import AsyncQuestion, DismissedQuestions, parse_replies
 from .collaboration import Collaboration
 from .goal_usage import GoalUsage
-from .plan_proposals import PlanProposals
+from .plan_proposals import PlanProposals, checklist_issue
 
 TRANSCRIPT_PAGE_SIZE = 30
 TRANSCRIPT_MAX_PAGE_SIZE = 50
@@ -754,6 +754,9 @@ class ThreadState:
     plan_confirmed_at: int | None = field(default=None, init=False)
     last_plan_confirmed_at: int | None = field(default=None, init=False)
     plan_updates: int = field(default=0, init=False)
+    plan_report_id: str | None = field(default=None, init=False)
+    plan_report_turn: str | None = field(default=None, init=False)
+    plan_issue: str | None = field(default=None, init=False)
     proposals: PlanProposals = field(init=False, repr=False, compare=False)
     turns: dict[str, dict] = field(default_factory=dict)
     _usage: _HistoryUsage = field(default_factory=_HistoryUsage, init=False, repr=False, compare=False)
@@ -869,6 +872,7 @@ class ThreadState:
             "proposalRevision": self.proposals.revision if facts.attached else None,
             "proposalPending": facts.attached and self.proposals.pending,
             "planRevision": self.proposals.plan_revision if facts.attached else None,
+            "planReportId": self.plan_report_id if facts.attached else None,
             "status": status,
             "flags": list(facts.flags),
             "pendingCount": len(self.pending) + len(self.async_pending),
@@ -1032,6 +1036,8 @@ class ThreadState:
         return None
 
     def _advance_plan(self, turn_id: str | None) -> None:
+        if self.plan_report_turn != turn_id:
+            self.plan_report_id = self.plan_report_turn = self.plan_issue = None
         if self.task_plan and self.task_plan["turnId"] != turn_id:
             self.last_plan = self.task_plan
             self.task_plan = None
@@ -1039,32 +1045,22 @@ class ThreadState:
             self.proposals.steps_changed(None, self.last_plan)
 
     def observe_steps(self, params: dict, *, expected_turn: str | None) -> None:
-        """Each native update replaces the full checklist. An empty list clears it."""
-        steps = params.get("plan")
-        if (
-            not expected_turn
-            or params.get("turnId") != expected_turn
-            or params.get("threadId") != self.id
-            or not isinstance(steps, list)
-            or len(steps) > 100
-            or not all(
-                isinstance(row, dict)
-                and isinstance(row.get("step"), str)
-                and 0 < len(row["step"]) <= 1000
-                and row.get("status") in ("pending", "inProgress", "completed")
-                for row in steps
-            )
-        ):
+        """Keep the last confirmed checklist until a non-empty replacement arrives."""
+        if not expected_turn or params.get("turnId") != expected_turn or params.get("threadId") != self.id:
             return
-        self.task_plan = (
-            {
-                "turnId": expected_turn,
-                "steps": [{"step": row["step"], "status": row["status"]} for row in steps],
-            }
-            if steps
-            else None
-        )
-        self.plan_confirmed_at = int(time() * 1000) if steps else None
+        # The content revision can stay unchanged on a repeat, or change for
+        # an unrelated proposal. Only scoped native reports advance this ID.
+        steps = params.get("plan")
+        self.plan_report_turn = expected_turn
+        self.plan_report_id = uuid4().hex
+        self.plan_issue = checklist_issue(steps)
+        if self.plan_issue:
+            return
+        self.task_plan = {
+            "turnId": expected_turn,
+            "steps": [{"step": row["step"], "status": row["status"]} for row in steps],
+        }
+        self.plan_confirmed_at = int(time() * 1000)
         self.plan_updates += 1
         self.proposals.steps_changed(self.task_plan, self.last_plan)
 

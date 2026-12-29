@@ -12,6 +12,7 @@ const empty = emptyOrganization()
 const key = scopeKey
 const ACCOUNT_RETRY_MS = 30_000
 const INITIAL_ORDER_WAIT_MS = 250
+const PREFERENCE_READ_MS = 15_000
 
 /** Per-mounted-user, per-target/epoch CAS. No browser storage of server session IDs. */
 export function useScopedPreferences(port: PreferencePort) {
@@ -21,6 +22,11 @@ export function useScopedPreferences(port: PreferencePort) {
   const writes = new Map<string, symbol>()
   const edits = new Map<string, Promise<boolean>>()
   const reads = new Map<string, AbortController>()
+  const retries = new Map<string, ReturnType<typeof setTimeout>>()
+  function cancelRetry(k: string) {
+    clearTimeout(retries.get(k))
+    retries.delete(k)
+  }
   const ordering = shallowReactive(new Map<string, ReturnType<typeof setTimeout>>())
   const revisions = new Map<string, { revision: number; retryAt?: number }>()
   let active = true
@@ -55,6 +61,7 @@ export function useScopedPreferences(port: PreferencePort) {
     if (!force && cached?.revision === revision) {
       if (cached.retryAt === undefined || performance.now() < cached.retryAt) return
     }
+    cancelRetry(k)
     const ctl = new AbortController()
     reads.set(k, ctl)
     // Give fast responses a chance to pin rows before first paint. A slow
@@ -64,7 +71,7 @@ export function useScopedPreferences(port: PreferencePort) {
         k,
         setTimeout(() => ordering.delete(k), INITIAL_ORDER_WAIT_MS),
       )
-    const signal = AbortSignal.any([ctl.signal, AbortSignal.timeout(5000)])
+    const signal = AbortSignal.any([ctl.signal, AbortSignal.timeout(PREFERENCE_READ_MS)])
     try {
       const result = await port.readPreferences(scope, signal)
       signal.throwIfAborted()
@@ -80,8 +87,18 @@ export function useScopedPreferences(port: PreferencePort) {
       notices.value[k] = result.writable || result.temporary ? '' : '当前设备仅同步查看。'
     } catch (e) {
       if (!active || ctl.signal.aborted) return
-      if (!loaded(scope) || temporary(scope))
+      if (signal.aborted || !loaded(scope) || temporary(scope))
         revisions.set(k, { revision, retryAt: performance.now() + ACCOUNT_RETRY_MS })
+      // Retry only a catalog GET. Never replay a write or delay an explicit
+      // edit waiting for another attempt. A newer read or edit cancels it.
+      if (signal.aborted && !force) {
+        const { target, epoch } = scope
+        retries.set(
+          k,
+          setTimeout(() => void pull({ target, epoch }, revision, true), 2000),
+        )
+        return
+      }
       if (signal.aborted) notices.value[k] = '会话偏好读取超时'
       else notices.value[k] = e instanceof Error ? e.message : '偏好暂不可用'
     } finally {
@@ -109,6 +126,7 @@ export function useScopedPreferences(port: PreferencePort) {
     const keys = views.map(key)
     const write = Symbol()
     for (const k of keys) {
+      cancelRetry(k)
       reads.get(k)?.abort()
       reads.delete(k)
       writes.set(k, write)
@@ -243,10 +261,12 @@ export function useScopedPreferences(port: PreferencePort) {
     for (const k of new Set([
       ...Object.keys(records.value),
       ...reads.keys(),
+      ...retries.keys(),
       ...Object.keys(notices.value),
     ])) {
       if (valid.has(k)) continue
       preview.clear()
+      cancelRetry(k)
       reads.get(k)?.abort()
       reads.delete(k)
       reveal(k)

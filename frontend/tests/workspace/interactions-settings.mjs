@@ -273,7 +273,10 @@ export async function runInteractionsSettings(context) {
   await westWindow.waitFor()
   assert.equal(await westWindow.locator('.interaction-banner-title').innerText(), '项目 B · west')
   assert.equal(await westWindow.locator('.interaction-banner-copy small').count(), 0)
-  assert.equal(await westWindow.evaluate((node) => node === document.activeElement), true)
+  // The west card can appear before its own pending check enables the approval and moves focus.
+  const westAccept = westWindow.getByRole('button', { name: '同意本次', exact: true })
+  await westAccept.and(page.locator(':focus')).waitFor({ timeout: 3000 })
+  assert.ok(await westAccept.evaluate((node) => node === document.activeElement))
   assert.equal(windowWrites.length, 0, 'Moving a card forward must not submit an answer')
   const releaseApproval = Promise.withResolvers()
   await page.route(
@@ -288,7 +291,7 @@ export async function runInteractionsSettings(context) {
   void approvalResponse.catch(() => {})
   const remaining = page.locator('.interaction-window-stack .request-card')
   try {
-    await westWindow.getByRole('button', { name: '同意本次', exact: true }).click({ timeout: 8000 })
+    await westAccept.click({ timeout: 8000 })
     await westWindow.waitFor({ state: 'detached', timeout: 3000 })
     await openInput.waitFor({ timeout: 3000 })
     assert.equal(await remaining.count(), 0, 'Advancing to a question does not expand it')

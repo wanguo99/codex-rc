@@ -314,7 +314,7 @@ PYTHONPATH=backend .venv/bin/python -B scripts/export-openapi.py
 npm --prefix frontend run api:generate
 ```
 
-容器仅构建已提交对象，使用 [container-build.sh](../scripts/container-build.sh) 的 build 或 package 模式，分别指定不存在的 OUT 目录。候选在临时私有目录验证安装、启动、备份及回退。禁止调用生产发布入口。每阶段提交前检查差异、生成契约、依赖清单、文档链接和敏感数据。最终提交清单分列代码、测试、配置、迁移和交接证据。
+容器仅构建已提交对象，使用[当时的 container-build.sh](https://github.com/wanguo99/codex-rc/blob/b76e478baaec10684e9cfc2cd7697d656d42d85e/scripts/container-build.sh) 的 build 或 package 模式，分别指定不存在的 OUT 目录。候选在临时私有目录验证安装、启动、备份及回退。禁止调用生产发布入口。每阶段提交前检查差异、生成契约、依赖清单、文档链接和敏感数据。最终提交清单分列代码、测试、配置、迁移和交接证据。
 
 ### 9.3 阶段交接模板
 

@@ -326,6 +326,25 @@ test('chat: quota countdown fits a phone and recalculates on foreground', async 
   })
 })
 
+test('preferences: a response beyond five seconds still applies without blocking the list', () =>
+  withWorkspaceFixture(async (ctx) => {
+    const { page, preferenceWrites, preferences, a, sessionRow } = ctx
+    preferences.east.data.pins = [a.id]
+    let reads = 0
+    await page.route('**/targets/east/preferences', async (route) => {
+      reads++
+      await new Promise((resolve) => setTimeout(resolve, 5500))
+      await route.fallback()
+    })
+    await loginWorkspace(ctx)
+    const pinned = sessionRow('项目 A').getByTitle('已置顶')
+    assert.equal(await pinned.count(), 0)
+    await pinned.waitFor({ timeout: 8500 })
+    assert.equal(await page.getByText(/会话偏好读取超时/).count(), 0)
+    assert.equal(reads, 1)
+    assert.equal(preferenceWrites.length, 0)
+  }))
+
 test('preferences: transient read contention recovers without repeating a mutation', () =>
   withWorkspaceFixture(async (ctx) => {
     const { page, preferenceWrites } = ctx

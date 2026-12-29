@@ -8,7 +8,7 @@
 
 ## 尚未完成的工作
 
-1. **主分支 CI 仍未通过。** [本轮构建](https://github.com/wanguo99/codex-rc/actions/runs/51861102218)和[审查前的基线](https://github.com/wanguo99/codex-rc/actions/runs/51747991353)都停在 [pip-audit](../scripts/container-job.sh#L41)，退出码为 1。此范围内的 `requirements.lock` 未变化。公开注释未指明具体依赖，需要取得该次作业的完整日志后确认原因。保留现有检查，以下本地结果单独记录。
+1. **主分支 CI 仍未通过。** [本轮构建](https://github.com/wanguo99/codex-rc/actions/runs/51861102218)和[审查前的基线](https://github.com/wanguo99/codex-rc/actions/runs/51747991353)都停在 [pip-audit](https://github.com/wanguo99/codex-rc/blob/86c8b77cc3c1bfce8ed2f32e2dfd34dec2a3fa1b/scripts/container-job.sh#L41)，退出码为 1。此范围内的 `requirements.lock` 未变化。公开注释未指明具体依赖，需要取得该次作业的完整日志后确认原因。保留现有检查，以下本地结果单独记录。
 2. **7002 尚未部署。** 本机当前账号未通过[统一发布入口](shared-release.md)的发布者检查。仍需由获授权的发布账号核对配置、在途操作、备份及回退点，执行更新后，分别核对进程与静态资源版本，以及回环、局域网和 FRP HTTPS 的就绪状态及未登录 HTTP/WSS 行为。
 3. **正式验收仍有独立项目。** 真实 Linux 和 Windows 业务环境、真机与人工读屏、冻结候选的 24 小时基准和后续 72 小时长稳、完整第三方声明复核均未在本轮完成。详见[发布清单](release-checklist.md)。
 
@@ -118,7 +118,7 @@
 
 ### Linux x86_64 单文件
 
-以 `be917fc` 为升级演练基线，在 Linux 构建容器内使用已缓存的依赖执行 [package 流程](../scripts/container-job.sh)。[独立平台探针](../scripts/build-platform-probe.py)通过 Vue、HTTPS、WSS、SQLite 重开、SSH StreamLocal 及模拟 Windows 代理六项检查。构建环境使用 Python 3.13.5、SQLite 3.54.1 和 glibc 2.35。
+以 `be917fc` 为升级演练基线，在 Linux 构建容器内使用已缓存的依赖执行 [package 流程](https://github.com/wanguo99/codex-rc/blob/be917fc5d078ab0fe075203bfd4f12cd2f801374/scripts/container-job.sh)。[独立平台探针](../scripts/build-platform-probe.py)通过 Vue、HTTPS、WSS、SQLite 重开、SSH StreamLocal 及模拟 Windows 代理六项检查。构建环境使用 Python 3.13.5、SQLite 3.54.1 和 glibc 2.35。
 
 | 文件或资源 | 字节数 | SHA-256 |
 | --- | ---: | --- |

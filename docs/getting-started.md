@@ -74,11 +74,25 @@ systemctl --user status codex-rc.service
 
 以下源码流程供 Linux 开发与验证使用。正式部署使用上面的 Linux 单文件。Codex RC 可由普通用户运行，无需 sudo。所有目标（含本机）都通过已核验的 SSH 接入。旧版的本机直连配置会被拒绝，旧数据不会自动迁入。
 
-服务端需要 Python 3.11+、Node.js 20.19+ / 22.12+、OpenSSL 和 Git。源码构建后由同一后端托管前端，不需要额外 Node.js Web 服务。
+### 构建 Linux 单文件
+
+普通 Linux x86_64 开发账号需要 Docker、Python 3.11+、Git、Bash、curl 和 GNU coreutils。首次准备依赖需联网。先从[工具版本记录](tools/devtool.md)独立核对摘要，再执行仓库中的程序。
 
 ```bash
 git clone https://github.com/wanguo99/codex-rc.git
 cd codex-rc
+sha256sum -c devtool.sha256
+./devtool config set -b config-origin-backend-origin-frontend
+./devtool build
+```
+
+开发单文件位于 `output/config-origin-backend-origin-frontend/target/backend/codex-rc`，前端已经嵌入。运行时无需 Docker 或额外的 Node.js Web 服务。包含升级资源的包和验证方法见[构建指南](build-framework.md#生成候选和更新)。
+
+### 可选的源码调试环境
+
+仅在需要按下一节直接运行源码时，在开发检出中额外准备 Python 3.11+、Node.js 20.19+ / 22.12+、OpenSSL 和 Git。源码服务使用仓库内的 `frontend/dist`，与 Devtool 管理的单文件输出隔离。
+
+```bash
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.lock
 npm --prefix frontend ci

@@ -1,8 +1,30 @@
 # 源码覆盖与遗漏检查
 
+## a7006493 联调夹具
+
+[增量表](../exports/source-delta.csv)加入 5 份文件的对象与摘要。[F24-094](../features/F24.md#f24-094)补充联调准备和两项回归定位。[位置对照](../sources/relocations.jsonl)补充 1 处移动位置。
+
+## db5371f1 托管 CI
+
+[增量表](../exports/source-delta.csv)加入 CI 工作流、工作流回归和构建进度三份文件的对象与摘要。[F24-103](../features/F24.md#f24-103)记录宿主条件和检查位置。原测试的定位不变。
+
+## eeeaea9b 构建框架
+
+本轮登记 40 笔提交、177 条文件版本，涉及 84 个路径。另在删除提交中列出 4 个移除的路径，删除后没有新的文件对象。按[提交与文件](../sources/delta.jsonl)或[表格](../exports/source-delta.csv)回查 Git 对象、字节数、摘要、用途与直接引用。移除的 `Makefile`、`scripts/build-update.sh`、`scripts/container-build.sh`、`scripts/container-job.sh` 在[提交记录](../changes/main-commits.jsonl)中标明，旧证据仍按原提交读取。
+
+[位置对照](../sources/relocations.jsonl)为共用的浏览器与传输夹具、平台探针及单文件检查补充 188 个区间。未修改的场景保留原始提交及结论。新配置和专用脚本的使用范围见[专项核对](verification.md#build-framework)。
+
+## 6cf115d1 手机交互浮窗和偏好读取
+
+[增量文件](../sources/delta.jsonl)和[表格](../exports/source-delta.csv)补充本次 17 个文件的来源和用途。前端位置与等待策略、后端身份核对与慢读计时分别列出，[验证范围](verification.md#mobile-preferences)只覆盖实际检查的场景。
+
+## d2da14d9 及此前五次产品变更
+
+[增量文件](../sources/delta.jsonl)和[表格](../exports/source-delta.csv)按提交与路径列出本次 58 条记录，共 34 个文件。每条记录包含 Git 对象、字节数与 SHA256。直接引用说明改动所涉及的功能或交互，具体验收条件见[逐次核对](verification.md#plan-delta)。同一路径在多次提交中修改时分别保留，各版本的行号不能互换。
+
 ## ee625a36 变更文件
 
-本轮 [增量文件与摘要](../sources/delta.jsonl)（[CSV](../exports/source-delta.csv)）覆盖两次产品提交的 37 个变更文件。参见[左滑与按钮控件](../contracts/chat-controls.jsonl)、[阶段排序控件](../contracts/plan-order.jsonl)与[旧位置](../changes/prior-pointers.jsonl)。未对现版本重新生成全量控件探针或逐行扫描。以下是 `014c2f5e` 的固定全量审计。
+此前 [增量文件与摘要](../sources/delta.jsonl)（[CSV](../exports/source-delta.csv)）覆盖两次产品提交的 37 个变更文件。参见[左滑与按钮控件](../contracts/chat-controls.jsonl)、[阶段排序控件](../contracts/plan-order.jsonl)与[旧位置](../changes/prior-pointers.jsonl)。未对现版本重新生成全量控件探针或逐行扫描。以下是 `014c2f5e` 的固定全量审计。
 
 [清单首页](../README.md) · [文件索引](../exports/source-files.csv) · [事件绑定](../exports/web-bindings.csv) · [计数底稿](../sources/totals.json) · [运行结果](verification.md)
 

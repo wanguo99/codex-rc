@@ -466,7 +466,7 @@ for (const width of [320, 1280]) {
         })
         await modeAction(planDialog, '关闭 Plan').waitFor()
         assert.ok(await toggle.isChecked())
-        assert.ok(await update.isEnabled())
+        assert.ok(await button(planDialog, '更新方案').isEnabled())
         assert.equal(writes.length, 1)
         if (width === 320) await button(planDialog, '缩小工作计划').tap()
         await toggle.click()
@@ -853,7 +853,10 @@ for (const [scenario, active, mode, existingProposal = false] of [
       await attached.waitFor()
       await page.locator('button.send:enabled').waitFor()
       await button(commonSessionActions(await openSessionMenu(page)), '工作计划').tap()
-      const request = button(planDialog, active || existingProposal ? '更新计划' : '生成计划')
+      const request = button(
+        planDialog,
+        mode === 'plan' ? (existingProposal ? '更新方案' : '生成方案') : active ? '更新计划' : '生成计划',
+      )
       await request.waitFor()
       assert.ok(await request.isEnabled())
       if (active) assert.ok(await planDialog.locator('button.plan-mode').isDisabled())
@@ -903,8 +906,9 @@ for (const [scenario, active, mode, existingProposal = false] of [
             { step: '真实上报的步骤', status: 'inProgress' },
           ],
         }
-        update({ planRevision: 'c'.repeat(64) })
+        update({ planRevision: 'c'.repeat(64), planReportId: '1'.repeat(32) })
         await planDialog.getByText('已完成 1 / 2').waitFor()
+        await planDialog.getByText('已收到本轮清单。').waitFor()
       }
       await button(planDialog, '关闭工作计划').tap()
       await page
@@ -918,6 +922,98 @@ for (const [scenario, active, mode, existingProposal = false] of [
     }, viewport),
   )
 }
+
+test('Plan: checklist receipt requires a fresh report even if the proposal changes, with repeat and invalid reports', () =>
+  withWorkspaceFixture(async (ctx) => {
+    const { page, controls, commandWrites } = ctx
+    controls.controlStatusOverride = { inputVersion: 'a'.repeat(64), serialMessages: true }
+    const { plan, planDialog, update, sections } = await mount(ctx, {
+      thread: { status: 'active', activeTurnId: 'fixture-active', planReportId: 'a'.repeat(32) },
+    })
+    plan.plan = { turnId: 'fixture-active', steps: [{ step: '核对输入', status: 'inProgress' }] }
+    await button(page.locator('.chat-header'), '工作计划').tap()
+    const request = button(planDialog, '更新计划')
+    await request.tap()
+    const waiting = planDialog.getByText(/等待 Codex 上报/)
+    await waiting.waitFor()
+    const reads = sections.length
+    update({ planRevision: 'b'.repeat(64) })
+    await page.waitForResponse(base + '/details?*')
+    assert.ok(sections.length > reads)
+    assert.ok(await waiting.isVisible())
+    assert.ok(await request.isDisabled())
+    update({ planReportId: 'b'.repeat(32) })
+    await planDialog.getByText(/阶段和进度未变/).waitFor()
+    await request.tap()
+    await waiting.waitFor()
+    plan.planIssue = '阶段 7 超过 4096 个字符，请缩短说明。'
+    update({ planReportId: 'c'.repeat(32) })
+    await planDialog.getByText(/计划未更新。阶段 7/).waitFor()
+    assert.ok(await request.isEnabled())
+    await planDialog.getByText('已完成 0 / 1').waitFor()
+    await button(planDialog, '刷新').tap()
+    assert.equal(commandWrites.length, 2)
+    plan.planIssue = null
+    plan.plan.steps[0].status = 'completed'
+    update({ planReportId: 'd'.repeat(32) })
+    await planDialog.getByText('已完成 1 / 1').waitFor()
+    assert.doesNotMatch(await planDialog.innerText(), /计划未更新/)
+  }, viewport))
+
+test('Plan: regenerate keeps the previous checklist on cancellation and a reply without a report', () =>
+  withWorkspaceFixture(
+    async (ctx) => {
+      const { page, controls, commandWrites } = ctx
+      controls.controlStatusOverride = { inputVersion: 'a'.repeat(64), serialMessages: true }
+      const { plan, planDialog, update, input } = await mount(ctx)
+      plan.lastPlan = { turnId: 'previous', steps: [{ step: '保留这项', status: 'completed' }] }
+      await button(page.locator('.chat-header'), '工作计划').tap()
+      const regenerate = button(planDialog, '重新生成计划')
+      page.once('dialog', (dialog) => dialog.dismiss())
+      await regenerate.tap()
+      assert.deepEqual(commandWrites, [])
+      page.once('dialog', (dialog) => dialog.accept())
+      await regenerate.tap()
+      await planDialog.getByText(/等待 Codex 上报/).waitFor()
+      assert.ok(await regenerate.isDisabled())
+      assert.match(commandWrites[0].body.text, /重新生成计划.*update_plan.*只核对进度/)
+      update({ status: 'active', activeTurnId: 'fixture-active', planRevision: 'a'.repeat(64) })
+      await page.waitForResponse(base + '/details?*')
+      await planDialog.getByText('保留这项').waitFor()
+      update({ status: 'idle', activeTurnId: null })
+      await planDialog.getByText(/本轮已结束，未收到/).waitFor()
+      await planDialog.getByText('保留这项').waitFor()
+      assert.equal(commandWrites.length, 1)
+      assert.equal(await input.inputValue(), draft)
+      update({ collaborationMode: 'plan', modeRevision: '2'.repeat(32) })
+      await button(planDialog, '更新方案').waitFor()
+      assert.equal(await regenerate.count(), 0)
+    },
+    { ...viewport, viewport: { width: 320, height: 640 } },
+  ))
+
+test('Plan: a timeout rechecks once without another message and a late report replaces the warning', () =>
+  withWorkspaceFixture(async (ctx) => {
+    const { page, controls, commandWrites } = ctx
+    controls.controlStatusOverride = { inputVersion: 'a'.repeat(64), serialMessages: true }
+    const { plan, planDialog, update, sections } = await mount(ctx, {
+      thread: { status: 'active', activeTurnId: 'fixture-active' },
+    })
+    await button(page.locator('.chat-header'), '工作计划').tap()
+    const request = button(planDialog, '更新计划')
+    await request.waitFor()
+    await page.clock.install()
+    await request.tap()
+    await planDialog.getByText(/等待 Codex 上报/).waitFor()
+    const reads = sections.length
+    await Promise.all([page.waitForResponse(base + '/details?*'), page.clock.fastForward(61000)])
+    await planDialog.getByText(/已等待 60 秒/).waitFor()
+    assert.equal(sections.length, reads + 1)
+    plan.plan = { turnId: 'fixture-active', steps: [{ step: '迟到的进度', status: 'completed' }] }
+    update({ planReportId: 'e'.repeat(32) })
+    await planDialog.getByText('已收到本轮清单。').waitFor()
+    assert.equal(commandWrites.length, 1)
+  }, viewport))
 
 for (const [scenario, mode, { active, unverified, missingInput, preflight }] of [
   ['a running Plan discussion', 'plan', { active: true }],
@@ -946,7 +1042,7 @@ for (const [scenario, mode, { active, unverified, missingInput, preflight }] of 
         },
       })
       await button(commonSessionActions(await openSessionMenu(page)), '工作计划').tap()
-      const request = button(planDialog, '更新计划')
+      const request = button(planDialog, mode === 'plan' ? '更新方案' : '更新计划')
       await request.waitFor()
       if (!preflight) {
         if (unverified) {

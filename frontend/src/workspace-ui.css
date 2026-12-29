@@ -16,7 +16,6 @@
 .sessions,
 [data-theme='dark'] .sessions {
   background: var(--panel);
-  border-inline-end-color: var(--border);
 }
 
 .list-header h2 {
@@ -39,8 +38,18 @@
   .thread-entry:hover {
     background: var(--surface-soft);
   }
-  .thread-entry.pinned:hover {
+  .thread-entry:where(.pinned):hover {
     background: color-mix(in srgb, var(--pinned-bg) 80%, var(--chat-user-border));
+  }
+}
+
+.thread-entry.selected {
+  background: color-mix(in srgb, var(--accent) 6%, var(--accent-bg));
+  box-shadow: inset 4px 0 var(--accent);
+}
+@media (forced-colors: active) {
+  .thread-entry.selected {
+    border-color: Highlight;
   }
 }
 
@@ -57,9 +66,6 @@
   align-items: center;
   gap: 4px;
   min-width: 0;
-}
-.time {
-  color: var(--muted);
 }
 
 /* A restrained shared header; the conversation is the primary surface. */
@@ -495,6 +501,20 @@ select:focus-visible,
 .workspace.mobile-layout .thread-list {
   background: var(--browser-chrome);
   padding-bottom: calc(16px + env(safe-area-inset-bottom));
+}
+.workspace.mobile-layout {
+  /* Give the thumb room above the bottom edge. Keep short viewports and
+     active keyboards on the original composer / visual viewport anchor. */
+  --interaction-lift: clamp(0px, calc((var(--app-height, 100dvh) - 400px) / 5), 56px);
+}
+.rc-keyboard-open .workspace.mobile-layout {
+  --interaction-lift: 0px;
+}
+.workspace.mobile-layout .interaction-window-stack:not(.interaction-answer-in-workspace) {
+  margin-bottom: var(--interaction-lift);
+  --interaction-available-height: calc(
+    var(--interaction-max-height, 100dvh - 16px) - var(--interaction-lift)
+  );
 }
 .workspace.mobile-layout:not(.mobile-chat) .thread-list {
   padding-bottom: calc(16px + env(safe-area-inset-bottom) + var(--list-dock-height, 0px));

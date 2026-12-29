@@ -1,0 +1,8 @@
+include = "build-baseline.toml"
+
+parameters.backend = "origin"
+parameters.frontend = "origin"
+
+[env]
+RC_BACKEND = { select = "backend", choices = { origin = "backend", rust = "rust-backend" } }
+RC_FRONTEND = { select = "frontend", choices = { origin = "frontend", rust = "rust-frontend" } }

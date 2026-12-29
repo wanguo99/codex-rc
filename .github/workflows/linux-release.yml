@@ -12,18 +12,40 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # Public 0.0.4 still requires the explicit offline schema transition.
-  PORTABLE_BASELINE: ${{ (github.ref == 'refs/tags/v0.0.5' || github.ref == 'refs/tags/v0.0.5-rc.2') && '91a7096a5f8d24a3277621ad53b84c1f2bfaa533' || github.ref == 'refs/tags/v0.0.5-rc.1' && '0ea9d680365c88439c49e35cc67c8d64a1d4d94a' || github.ref == 'refs/tags/v0.0.4' && 'b0c3e1af0b735ddb3ab37605679c3490c3f4076c' || github.ref == 'refs/tags/v0.0.4-rc.2' && '75e3843e4dfb28e7cb22cdf7732208c7aa53f349' || github.ref == 'refs/tags/v0.0.4-rc.1' && '47a994c75ec0d1456bc063e0d9c381783cc7e3a3' || github.ref == 'refs/tags/v0.0.3' && '7be4d14fe02e481562cd72bd9f836e92c7154103' || vars.CODEX_RC_PREVIOUS_COMMIT || '7be4d14fe02e481562cd72bd9f836e92c7154103' }}
+  # Keep historical tag mappings. Only manual rehearsals may default to the old schema-24 baseline.
+  PORTABLE_BASELINE: ${{ (github.ref == 'refs/tags/v0.0.5' || github.ref == 'refs/tags/v0.0.5-rc.2') && '91a7096a5f8d24a3277621ad53b84c1f2bfaa533' || github.ref == 'refs/tags/v0.0.5-rc.1' && '0ea9d680365c88439c49e35cc67c8d64a1d4d94a' || github.ref == 'refs/tags/v0.0.4' && 'b0c3e1af0b735ddb3ab37605679c3490c3f4076c' || github.ref == 'refs/tags/v0.0.4-rc.2' && '75e3843e4dfb28e7cb22cdf7732208c7aa53f349' || github.ref == 'refs/tags/v0.0.4-rc.1' && '47a994c75ec0d1456bc063e0d9c381783cc7e3a3' || github.ref == 'refs/tags/v0.0.3' && '7be4d14fe02e481562cd72bd9f836e92c7154103' || vars.CODEX_RC_PREVIOUS_COMMIT || (github.event_name == 'workflow_dispatch' && '7be4d14fe02e481562cd72bd9f836e92c7154103') || '' }}
 
 jobs:
   build:
     runs-on: ubuntu-22.04
-    timeout-minutes: 30
+    timeout-minutes: 120
+    outputs:
+      previous_sha256: ${{ steps.package.outputs.previous_sha256 }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           fetch-depth: 0
           persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.13.5'
+      - name: Check the release predecessor
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! "${PORTABLE_BASELINE:-}" =~ ^[0-9a-f]{40}$ || "$PORTABLE_BASELINE" == "$GITHUB_SHA" ]]; then
+            echo "::error::Set CODEX_RC_PREVIOUS_COMMIT to the full, distinct previous commit before tagging."
+            exit 1
+          fi
+      - name: Verify the pinned Devtool binary
+        shell: bash
+        run: |
+          set -euo pipefail
+          expected='65a778f01c9627ab369b6325611b504f725024040dba5c978ac83b027a89b4c4  devtool'
+          [[ -x devtool && ! -L devtool && -f devtool.sha256 && ! -L devtool.sha256 ]]
+          [[ "$(sha256sum devtool)" == "$expected" ]]
+          [[ "$(<devtool.sha256)" == "$expected" ]]
+          [[ "$(./devtool --version)" == 0.35.13 ]]
       - if: github.ref_type == 'tag'
         name: Validate the release version
         run: |
@@ -38,21 +60,29 @@ jobs:
           assert (Path("docs/releases") / (tag + ".md")).is_file()
           PY
       - name: Build and verify the Linux candidate in the shared builder
+        id: package
         shell: bash
         run: |
+          set -euo pipefail
+          umask 077
           log="$RUNNER_TEMP/package.log"
-          if ! make package OUT="$GITHUB_WORKSPACE/candidate" 2>&1 | tee "$log"; then
+          OUT="$GITHUB_WORKSPACE/candidate" ./devtool build package -b config-origin-backend-origin-frontend 2>&1 | tee "$log" || {
+            code=$?
             while read -r kind name rest; do
               if [[ "$kind" =~ ^(FAIL|ERROR):$ && "$name" =~ ^test_[a-zA-Z0-9_]+$ ]]; then
                 echo "::error::Backend test failed: $name"
               fi
             done < "$log"
-            exit 1
-          fi
-      - uses: actions/upload-artifact@v4
+            exit "$code"
+          }
+          previous=$(sha256sum candidate/baseline-bin/codex-rc)
+          echo "previous_sha256=${previous%% *}" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: linux-native-build
           path: |
+            candidate/candidate.json
+            candidate/python-tests.json
             candidate/baseline-bin/codex-rc
             candidate/release-bin/codex-rc-linux-amd64
             candidate/release-bin/evidence.json
@@ -67,11 +97,13 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: '3.13.5'
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: linux-native-build
           path: candidate
@@ -80,6 +112,41 @@ jobs:
           curl -q --fail --location --proto '=https' --retry 3 --max-time 120 \
             "https://github.com/wanguo99/codex-rc/archive/$GITHUB_SHA.tar.gz" -o "$RUNNER_TEMP/source.tar.gz"
           python scripts/check-release-source.py "$RUNNER_TEMP/source.tar.gz" "$GITHUB_SHA"
+      - name: Match the candidate receipt to the downloaded artifacts
+        env:
+          PREVIOUS_BINARY_SHA256: ${{ needs.build.outputs.previous_sha256 }}
+        shell: bash
+        run: |
+          python3 -I - <<'PY'
+          import hashlib, json, os
+          from pathlib import Path
+          root = Path("candidate")
+          report = json.loads((root / "candidate.json").read_bytes())
+          evidence = json.loads((root / "release-bin/evidence.json").read_bytes())
+          assert report["profile"] == "config-origin-backend-origin-frontend"
+          assert report["mode"] == "package" and report["dirty"] is False
+          assert report["commit"] == evidence["commit"] == os.environ["GITHUB_SHA"]
+          assert evidence["trackedSourceModified"] is False
+          assert evidence["resources"]["commit"] == report["commit"]
+          assert report["previousCommit"] == evidence["resources"]["previousCommit"] == os.environ["PORTABLE_BASELINE"]
+          assert report["stagedFrontendSha256"] == evidence["resources"]["frontendSha256"]
+          assert report["binarySha256"] == evidence["packageSha256"]
+          assert 0 < report["verifiedPublicFiles"] == evidence["verifiedWebFiles"] - 1
+          for name in ("component-inventory.json", "notice-review.json"):
+              review = json.loads((root / name).read_bytes())
+              assert review["commit"] == report["commit"] and review["previousCommit"] == report["previousCommit"]
+              assert review["packageSha256"] == report["binarySha256"]
+          assert report["previousBinarySha256"] == os.environ["PREVIOUS_BINARY_SHA256"]
+          with (root / "baseline-bin/codex-rc").open("rb") as stream:
+              assert hashlib.file_digest(stream, "sha256").hexdigest() == os.environ["PREVIOUS_BINARY_SHA256"]
+          for field, path in [
+              ("packageTestsSha256", "python-tests.json"),
+              ("archiveSha256", "dist/codex-rc-linux-amd64.tar.gz"),
+              ("binarySha256", "release-bin/codex-rc-linux-amd64"),
+          ]:
+              with (root / path).open("rb") as stream:
+                  assert hashlib.file_digest(stream, "sha256").hexdigest() == report[field]
+          PY
       - run: python -m pip install -r requirements.lock
       - run: chmod +x candidate/baseline-bin/codex-rc candidate/release-bin/codex-rc-linux-amd64
       - env:
@@ -103,7 +170,7 @@ jobs:
       - env:
           PYTHONPATH: backend
         run: python -B scripts/portable-bundle-smoke.py unpacked/codex-rc --config-template unpacked/codex-rc.toml.example
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: codex-rc-linux-amd64
           path: dist
@@ -116,8 +183,10 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: codex-rc-linux-amd64
           path: dist

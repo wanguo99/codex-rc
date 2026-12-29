@@ -69,6 +69,8 @@
 
 ## 开发与验证
 
+- 构建工具例外仅适用于已核对的根目录 Linux x86_64 Devtool 二进制及其摘要。见[版本和声明](docs/tools/devtool.md)。工具升级独立审核，不提交其他构建产物，不将工具打入服务发行包。
+
 - 默认开发验证地址为 `127.0.0.1:6202`，旧 6201 不再提供服务；端口冲突时明确报错，不自动回退到其他端口。实际会话服务不得通过未加密、未认证的公网 HTTP 暴露。
 - 开发维护部署的实际地址、运行账号、目录及版本以[当前工作交接](docs/enterprise-refactor-work-plan.md)和[部署交接](docs/usr-local-deployment-handoff.md)为准，不把特定维护机的配置作为产品默认值。发布证据分别记录进程使用的后端构建和线上静态前端构建；验证已授权入口的回环、LAN、FRP HTTPS、就绪状态和未认证 HTTP/WSS 边界。
 - 涉及现有维护部署、跨阶段改造或交接时，再阅读[前端实施记录](docs/frontend-unification-progress.md)和[当前工作交接](docs/enterprise-refactor-work-plan.md)；测试、本地提交及部署结果按实际证据更新记录。
@@ -81,7 +83,16 @@
 
 ### 常用检查
 
-以下是仓库实际工具链，按任务选择相应检查；仅文档变更至少核对命令、链接、标题及差异。CI 流程见 [ci.yml](.github/workflows/ci.yml)。
+开发和 CI 使用根目录的原生 Devtool。[构建指南](docs/build-framework.md)说明配置、工作区快照、隔离、回执与候选约束。首次运行前从可信来源核对工具摘要。主线可用以下命令。
+
+```bash
+sha256sum -c devtool.sha256
+./devtool build test-framework -b config-origin-backend-origin-frontend
+./devtool build test -b config-origin-backend-origin-frontend
+./devtool build all -b config-origin-backend-origin-frontend
+```
+
+`test` 已含框架测试和整包联调。需要在已准备好宿主机开发依赖的环境中定位单项问题时，可选用下列诊断命令。纯文档变更至少核对命令、链接、标题及差异。CI 流程见 [ci.yml](.github/workflows/ci.yml)。
 
 ```bash
 # 后端
@@ -111,6 +122,8 @@ npm --prefix frontend run api:generate
 ```
 
 ## 发布与文档维护
+
+- 每次在 `main` 新增、修改或删除产品功能时，同步更新[统一功能清单](docs/product-inventory/README.md)。按[维护规范](docs/product-inventory/MAINTENANCE.md)逐项核对后端功能（F）、前端交互（W）、归属关系、接口和验收条件，更新受影响的分域 JSONL、阅读分册、表格及离线页面。保留稳定编号和历史证据，记录实际验证范围和未解决差距。需要引用产品提交号时，在同一轮工作中紧接产品提交补交清单并推送。两条特性分支同步主线定义，分别维护各自的进度记录。
 
 - 仅在用户明确要求更新版本号时修改产品版本号。日常功能更新、修复和服务部署保持当前版本号，使用 Git 提交编号和构建摘要区分部署。
 

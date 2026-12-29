@@ -410,9 +410,9 @@
 {"id":"F24-071","role":"构建、运维或专项检查","contracts":[],"rpc":[],"migrations":[],"scope":"独立核对识别中断的升级任务。持久任务存在。"}
 {"id":"F24-072","role":"构建、运维或专项检查","contracts":[],"rpc":[],"migrations":[],"scope":"独立核对有界获取签名发布文件。已确定标签和受支持产物。"}
 {"id":"F24-073","role":"构建、运维或专项检查","contracts":[],"rpc":[],"migrations":[],"scope":"独立核对按实际下载量报告进度。安装中。"}
-{"id":"F24-074","role":"构建、运维或专项检查","contracts":[],"rpc":[],"migrations":[],"scope":"独立核对制作受信任的增量发布包。Linux，干净源码、上一可信包、构建依赖及签名授权。"}
+{"id":"F24-074","role":"构建、运维或专项检查","contracts":[],"rpc":[],"migrations":[],"scope":"独立核对制作受信任的增量发布包。Linux，干净提交与可信前版程序。正式签署另需所有者授权。"}
 {"id":"F24-075","role":"构建、运维或专项检查","contracts":[],"rpc":[],"migrations":[],"scope":"独立核对校验发布签名与来源绑定。托管升级或签名包发布。"}
-{"id":"F24-076","role":"构建、运维或专项检查","contracts":[],"rpc":[],"migrations":[],"scope":"独立核对核对归档及可执行文件绑定。清单验证已通过。"}
+{"id":"F24-076","role":"构建、运维或专项检查","contracts":[],"rpc":[],"migrations":[],"scope":"独立核对核对归档及可执行文件绑定。托管升级先验证签名清单。原版候选在签名前另行复核解包兼容性。"}
 {"id":"F24-077","role":"服务、工具或自动流程","contracts":["H037","H045","P01"],"rpc":[],"migrations":[],"scope":"独立核对独立核验受管服务和资源。运行中的同构建服务，证书可信。"}
 {"id":"F24-078","role":"服务、工具或自动流程","contracts":[],"rpc":[],"migrations":[],"scope":"独立核对提取切换窗口日志摘要。打包且运行位置和状态目录匹配。"}
 {"id":"F24-079","role":"构建、运维或专项检查","contracts":[],"rpc":[],"migrations":[],"scope":"独立核对安装固定发布入口。Linux，已有受信任发布程序。"}
@@ -430,20 +430,20 @@
 {"id":"F24-091","role":"构建、运维或专项检查","contracts":[],"rpc":[],"migrations":[],"scope":"独立核对开发环境证书初始化。开发命令，指定私有目录。"}
 {"id":"F24-092","role":"构建、运维或专项检查","contracts":[],"rpc":[],"migrations":[],"scope":"独立核对本机只读检查共享后台额度。本地显式运行，依赖兼容 Node 和现有后台。"}
 {"id":"F24-093","role":"构建、运维或专项检查","contracts":[],"rpc":["account/login/start","account/login/cancel","account/login/completed"],"migrations":[],"scope":"独立核对显式启动本机共享后台登录助手。用户单独执行，非工作台自动操作。"}
-{"id":"F24-094","role":"构建、运维或专项检查","contracts":[],"rpc":[],"migrations":[],"scope":"独立核对容器只从提交构建。本地 Linux 构建器。"}
+{"id":"F24-094","role":"构建、运维或专项检查","contracts":[],"rpc":[],"migrations":[],"scope":"独立核对区分工作区构建与候选构建。Linux x86_64，先独立核验仓库内的 Devtool。主线仅启用原版 Python 后端与原版 Web。"}
 {"id":"F24-095","role":"构建、运维或专项检查","contracts":[],"rpc":[],"migrations":[],"scope":"独立核对复用经验证的 SQLite 构建源。Python 单文件构建。"}
 {"id":"F24-096","role":"构建、运维或专项检查","contracts":[],"rpc":[],"migrations":[],"scope":"独立核对核对源交付树。源码交付校验。"}
-{"id":"F24-097","role":"构建、运维或专项检查","contracts":[],"rpc":[],"migrations":[],"scope":"独立核对构建后端和 Web 单程序。Linux 主线程序与发布候选模式。"}
+{"id":"F24-097","role":"构建、运维或专项检查","contracts":[],"rpc":[],"migrations":[],"scope":"独立核对构建后端和 Web 单程序。Linux 原版前后端。先按当前配置生成前端及对应的构建回执。"}
 {"id":"F24-098","role":"构建、运维或专项检查","contracts":[],"rpc":[],"migrations":[],"scope":"独立核对静态资源预压缩与体积预算。Web 构建。"}
 {"id":"F24-099","role":"构建、运维或专项检查","contracts":[],"rpc":[],"migrations":[],"scope":"独立核对保留上版不可变资源。候选升级或恢复来源，客户端无需重载即可请求旧块。"}
 {"id":"F24-100","role":"构建、运维或专项检查","contracts":[],"rpc":[],"migrations":[],"scope":"独立核对候选第三方组件与许可清单。Linux 候选打包。"}
 {"id":"F24-101","role":"构建、运维或专项检查","contracts":[],"rpc":[],"migrations":[],"scope":"独立核对组装公开 Linux 归档。Linux x86_64 候选。"}
-{"id":"F24-102","role":"构建、运维或专项检查","contracts":[],"rpc":[],"migrations":[],"scope":"独立核对手动构建与标签发布分流。Linux 发布工作流，要求版本与说明一致。"}
-{"id":"F24-103","role":"构建、运维或专项检查","contracts":[],"rpc":[],"migrations":[],"scope":"独立核对提交前后端与协议质量检查。标准 Linux 检查环境。"}
+{"id":"F24-102","role":"构建、运维或专项检查","contracts":[],"rpc":[],"migrations":[],"scope":"独立核对手动构建与标签发布分流。Linux 发布工作流。保留已登记的历史标签映射，其他标签推送必须显式提供 CODEX_RC_PREVIOUS_COMMIT。"}
+{"id":"F24-103","role":"构建、运维或专项检查","contracts":[],"rpc":[],"migrations":[],"scope":"独立核对提交前后端与协议质量检查。Linux 原版组合。GitHub 托管 CI 在 ubuntu-24.04 上准备 Python 3.13.5。按提交固定 Action，检出不保存凭据。按需准备锁定依赖、浏览器和审计网络。"}
 {"id":"F24-104","role":"构建、运维或专项检查","contracts":["H114"],"rpc":[],"migrations":[],"scope":"独立核对生成并校验浏览器接口契约。开发与 CI。"}
 {"id":"F24-105","role":"构建、运维或专项检查","contracts":[],"rpc":["thread/compact/start","thread/fork"],"migrations":[],"scope":"独立核对检查原生协议版本。本地已有目标版本 schema。"}
 {"id":"F24-106","role":"构建、运维或专项检查","contracts":[],"rpc":[],"migrations":[],"scope":"独立核对主线只读 SSH 核验。手动隔离验证，已安装 Codex。"}
-{"id":"F24-107","role":"构建、运维或专项检查","contracts":["H114"],"rpc":[],"migrations":[],"scope":"独立核对跨浏览器回执与协同核验。本地浏览器夹具。"}
+{"id":"F24-107","role":"构建、运维或专项检查","contracts":["H114"],"rpc":[],"migrations":[],"scope":"独立核对跨浏览器回执与协同核验。隔离 HTTPS 浏览器夹具。RC_TEST_FRONTEND 默认选原版 frontend，仅另允许隔离试验目录 rust-frontend。"}
 {"id":"F24-108","role":"构建、运维或专项检查","contracts":["H029","H037"],"rpc":[],"migrations":[],"scope":"独立核对事件投递独立探针。受控多目标夹具。"}
 {"id":"F24-109","role":"构建、运维或专项检查","contracts":[],"rpc":[],"migrations":[],"scope":"独立核对多用户慢目标和故障负载验证。仅测试环境，内存模拟传输。"}
 {"id":"F24-110","role":"构建、运维或专项检查","contracts":[],"rpc":[],"migrations":[],"scope":"独立核对长稳投递链和基线核验。长稳工具验证。"}
@@ -490,9 +490,9 @@
 {"id":"F24-151","role":"服务、工具或自动流程","contracts":[],"rpc":[],"migrations":[],"scope":"独立核对发布升级目录后维持隔离至明确放行。停服期间原库继续保留，切换服务配置及 TLS 另行处理。"}
 {"id":"F24-152","role":"服务、工具或自动流程","contracts":[],"rpc":[],"migrations":[],"scope":"独立核对输出可核对的离线升级准备报告。成功准备新副本后，供维护人员判断是否继续。"}
 {"id":"F24-153","role":"构建、运维或专项检查","contracts":[],"rpc":[],"migrations":[],"scope":"独立核对按旧库版本选择候选包升级演练。Linux 单文件带替换程序的合成演练，同版本跳过结构迁移，其他较旧版本仍走 stage-restore --upgrade-schema。"}
-{"id":"F24-154","role":"构建、运维或专项检查","contracts":[],"rpc":[],"migrations":[],"scope":"独立核对为两个 0.0.5 标签固定候选前版。仅匹配指定完整标签引用，其余标签保留既有规则，未命中时才取仓库变量或默认提交。"}
+{"id":"F24-154","role":"构建、运维或专项检查","contracts":[],"rpc":[],"migrations":[],"scope":"独立核对为两个 0.0.5 标签固定候选前版。Linux 候选工作流按完整引用选择前序，历史映射优先于仓库变量。"}
 {"id":"F24-155","role":"构建、运维或专项检查","contracts":[],"rpc":[],"migrations":[],"scope":"独立核对锁定工作台打包器与压缩器版本。主线与 Rust 构建复用工作台，两个包均为开发依赖。"}
-{"id":"F24-156","role":"构建、运维或专项检查","contracts":[],"rpc":[],"migrations":[],"scope":"独立核对按当前环境解析 Python 审计范围。主线容器 test 分支针对 requirements.lock，略过空行、注释、--find-links 行和环境标记不适用的依赖。"}
+{"id":"F24-156","role":"构建、运维或专项检查","contracts":[],"rpc":[],"migrations":[],"scope":"独立核对按当前环境解析 Python 审计范围。原版 test-backend 使用当前解释器解析 requirements.lock，略过空行、注释、--find-links 行及环境标记不适用的依赖。"}
 {"id":"F24-157","role":"构建、运维或专项检查","contracts":[],"rpc":[],"migrations":[],"scope":"独立核对拒绝不完整或相互矛盾的依赖检查结果。在解释退出码和临时例外之前执行，检查器输出与锁文件须对应。"}
 {"id":"F24-158","role":"构建、运维或专项检查","contracts":[],"rpc":[],"migrations":[],"scope":"独立核对限时接受唯一已登记的 Pillow 告警。仅按仓库脚本中的固定记录与截止日判断，没有豁免整个包或整个依赖检查。"}
 {"id":"F24-159","role":"构建、运维或专项检查","contracts":[],"rpc":[],"migrations":[],"scope":"独立核对Linux 单文件打包排除未使用的图像计算模块。平台探针、服务、前版和候选程序采用同一构建脚本，仅 Linux 分支启用。"}

@@ -29,6 +29,7 @@ button:disabled {
   cursor: not-allowed;
   opacity: 0.55;
 }
+.interaction-banner-buttons .primary:focus,
 button:focus-visible,
 input:focus-visible,
 textarea:focus-visible,
@@ -1584,9 +1585,6 @@ pre {
   color: var(--danger) !important;
 }
 
-.thread-row.row-reorderable {
-  user-select: none;
-}
 @media (pointer: fine) {
   .thread-row.row-reorderable {
     cursor: grab;

@@ -216,10 +216,11 @@ class ProposalTests(unittest.TestCase):
         self.assertEqual(self.state.summary()["planRevision"], archived)
         self.state.apply(event("turn/plan/updated", turnId="b", plan=steps("pending")))
         self.assertEqual(self.state.task_plan, {"turnId": "b", "steps": steps("pending")})
+        revision = self.state.summary()["planRevision"]
         self.state.apply(event("turn/plan/updated", turnId="b", plan=[]))
-        self.assertIsNone(self.state.task_plan)
+        self.assertEqual(self.state.task_plan, {"turnId": "b", "steps": steps("pending")})
         self.assertEqual(self.state.last_plan, {"turnId": "a", "steps": steps("completed")})
-        self.assertEqual(self.state.summary()["planRevision"], archived)
+        self.assertEqual(self.state.summary()["planRevision"], revision)
 
     def test_adopted_plan_is_frozen_and_bound_to_the_observed_native_goal(self):
         self.state.hydrate({"data": [turn("a", plan("adopted"))]})
@@ -358,7 +359,7 @@ class HistoryProposalTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(self.state.task_plan)
         self.assertEqual(self.state.last_plan, {"turnId": "a", "steps": final})
 
-    async def test_buffered_clear_does_not_revive_completed_steps_or_older_turns(self):
+    async def test_buffered_empty_update_keeps_latest_valid_steps_and_rejects_older_turns(self):
         self.state.attached = False
 
         async def request(method, params):
@@ -371,9 +372,9 @@ class HistoryProposalTests(unittest.IsolatedAsyncioTestCase):
         self.manager.rpc.request.side_effect = request
         await self.manager.attach(self.state, history_seconds=0)
         self.assertTrue(self.state.attached)
-        self.assertIsNone(self.state.task_plan)
+        self.assertEqual(self.state.task_plan, {"turnId": "a", "steps": steps("completed")})
         self.assertIsNone(self.state.last_plan)
-        self.assertIsNone(self.state.summary()["planRevision"])
+        self.assertIsNotNone(self.state.summary()["planRevision"])
 
     async def test_already_finished_head_rejects_late_steps_even_before_the_snapshot(self):
         self.state.attached = False

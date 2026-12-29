@@ -186,6 +186,7 @@ class TargetDetails(BaseModel):
     lastPlan: TaskPlan | None = None
     planConfirmedAt: int | None = None
     lastPlanConfirmedAt: int | None = None
+    planIssue: str | None = None
     proposal: PlanProposal | None = None
     proposalPending: bool = False
     adoptedProposal: PlanProposal | None = None
@@ -424,6 +425,7 @@ def install_catalog_routes(
                         "proposalRevision",
                         "proposalPending",
                         "planRevision",
+                        "planReportId",
                         "serviceTier",
                         "permissionProfile",
                         "actualModel",
@@ -935,6 +937,7 @@ def install_catalog_routes(
                 "lastPlan": last,
                 "planConfirmedAt": state.plan_confirmed_at if show_plan else None,
                 "lastPlanConfirmedAt": last_at,
+                "planIssue": state.plan_issue if show_plan else None,
                 "proposal": scope.state.proposals.proposal if show_plan else None,
                 "proposalPending": bool(show_plan and scope.state.proposals.pending),
                 "adoptedProposal": scope.state.proposals.adopted

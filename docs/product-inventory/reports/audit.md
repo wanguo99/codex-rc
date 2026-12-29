@@ -1,6 +1,28 @@
 # 来源、完整性与主线变化
 
-## 本次增量 · ee625a36
+## 联调夹具 · a7006493
+
+[F24-094](../features/F24.md#f24-094) 的检查位置按 `a7006493c49558bb54a8fc8c74545192607ac4b3` 读取。保留历史批次的旧任务清单。已接入 Devtool 的后端须有 Web 测试脚本、公共任务及 A、C 配置，缺项、新旧布局混用或链接替代文件均拒绝。[本次验证](verification.md#matrix-fixtures)与原有候选、CI 记录分开。
+
+## CI 宿主环境 · db5371f1
+
+[F24-103](../features/F24.md#f24-103) 按 `db5371f17a156575b43a7178c18322c8baf95f18` 更新，[F24-102](../features/F24.md#f24-102) 仅新增检查位置。[定义与位置](../changes/definitions.jsonl)保留上版 `eeeaea9b` 的条件和引用。固定 CI 测试作业的宿主系统，保留 Python 3.13.5、原版构建配置和容器内任务。[托管作业与本地回归](verification.md#ci-runner)分开记录。
+
+## 构建框架增量 · eeeaea9b
+
+从 `9b68fa97` 起逐笔核对到 `eeeaea9b8fbbd3bd0fbc4d6df5ebfd0ab1e7fe11`。[提交清单](../changes/main-commits.jsonl)按原提交记录文档、工具、实现及验证。本轮核对 22 项功能和 1 条交互，沿用原编号。[专项验证](verification.md#build-framework)分别列出实测和未覆盖范围。F15-015 和 W18-565 只调整测试。HTTP、WebSocket、原生协议、数据迁移、交互归属、Rust 评审快照及 940 项任务的顺序保持不变。
+
+[旧位置](../changes/prior-pointers.jsonl)保留原始区间。[定义变更](../changes/definitions.jsonl)分别说明构建行为、测试修正和单纯定位调整。工作区候选限制见 [F24-094](../features/F24.md#f24-094)，当前原版任务入口与检查分组见 [F24-103](../features/F24.md#f24-103)。
+
+## 此前增量 · 6cf115d1
+
+手机交互浮窗保留摘要并按高度上移。偏好读取独立核对账号，15 秒超时，普通目录读取超时后静默补读一次。 [本轮核对](verification.md#mobile-preferences)覆盖 6 个 F 和 12 个 W，未修改协议及数据格式。
+
+## 此前增量 · d2da14d9
+
+从清单提交 `96bfb982` 开始，按[六笔产品提交](../changes/main-commits.jsonl)核对工作计划、会话高亮和审批焦点。后续纯清单提交不改变产品基线。[逐项对照](verification.md#plan-delta)覆盖 14 个 F 和 50 个 W，重复修改沿用同一编号。原始源码位置和运行证据仍按原提交查阅。
+
+## 此前增量 · ee625a36
 
 `1c5abab0` 只合入清单及导航。`259a3a1e` 调整 Linux 实例锁核对。`ee625a36` 更新产品，工作计划内可在首个阶段标题右侧切换顺序并同步。手机会话左滑默认进入工作计划，可选择会话菜单。三个聊天快捷控件可分别隐藏。 新增 [F21-140](../features/F21.md#f21-140)、[F21-141](../features/F21.md#f21-141)、[W07-428](../interactions/W07-05.md#w07-428)、[W07-429](../interactions/W07-05.md#w07-429) 和 [W24-789](../interactions/W24-08.md#w24-789) 至 [W24-794](../interactions/W24-08.md#w24-794)。完整记录见[提交表](../changes/main-commits.jsonl)、[定义变更](../changes/definitions.jsonl)与[验证边界](verification.md#preferences-delta)。
 
@@ -92,7 +114,7 @@
 | 交互 | 业务 | 待核实内容 |
 |---|---|---|
 | [W05-103](../interactions/W05-02.md#w05-103) | [F05-066](../features/F05.md#f05-066) | 派发后关闭只证实本页撤销等待，远端是否已经完成登记需独立查看设备与申请记录。 |
-| [W18-564](../interactions/W18-06.md#w18-564) | [F15-015](../features/F15.md#f15-015) | 关闭切换后的审批卡可能失焦。单次观察不保证每次都能返回原按钮。 |
+| [W18-564](../interactions/W18-06.md#w18-564) | [F15-015](../features/F15.md#f15-015) | 旧版切换卡片后可能失焦。新版已在 Chromium 验证连续按 Esc 收起两题，实体设备和原入口消失的情况仍待复核。 |
 | [W19-700](../interactions/W19-07.md#w19-700) | [F18-096](../features/F18.md#f18-096) | 静默复查恢复后仍可见旧错误，不能从提示判断新一次用量读取是否失败。 |
 | [W24-767](../interactions/W24-08.md#w24-767) | [F21-060](../features/F21.md#f21-060) | 保存后的实际焦点可能在设置窗口外，需与模态通用规则分开复核。 |
 | [W24-768](../interactions/W24-08.md#w24-768) | [F21-060](../features/F21.md#f21-060) | 移动视口保存后的焦点不保证留在窗口内，实机输入法行为仍待确认。 |

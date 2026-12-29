@@ -19,6 +19,7 @@ const known = [
   'startApp',
   'RcApp',
   'SessionWorkspace',
+  'sessionPreferences',
   'composerStatus',
   'transcriptStore',
   'terminalControls',
@@ -62,13 +63,15 @@ const html = (await stat(join(root, 'index.html'))).size
 // Allow 3 kB for the slider in each aggregate that includes it.
 const sliderAllowance = 3000
 // Per-session popup exceptions, management and notification filtering.
-const routingAllowance = 2500 + 1500 // Includes the swipe shortcut and mute indicator.
+// Swipe shortcut, mute indicator and approval focus after verification or modal changes.
+const routingAllowance = 2500 + 1500 + 500
 // Isolate the mode/clock row and the on-demand proposal/goal dialogs. Count
 // both initial chunks together against the existing compressed workspace cap.
 const composerAllowance = 8_000
 // Creation choices, receipts, dated checklist, native usage refresh, and
 // the idle-only revision editor (including original text and restore).
-const progressAllowance = 28_000 + 4_800 + 4_000
+// Resize grip, saved dimensions and stage disclosures in the lazy plan window.
+const progressAllowance = 28_000 + 4_800 + 4_000 + 1_700 + 1_200
 // The sortable editor loads only on explicit customization. Keep its budget
 // separate from the non-task workspace and the initial transfer caps.
 const menuEditor = 10_500
@@ -76,8 +79,8 @@ const menuEditor = 10_500
 // the workspace. Bound their growth separately from the task components.
 // Keep the release review lazy, outside the shared target setting and the
 // initial workspace. Only the waiting status and manual restore need both.
-// Three plan actions, including the separate discussion request and receipt state.
-const planControls = 8_700 + 350 + 1_700
+// Also account for scoped checklist receipts, timeout recovery and regeneration.
+const planControls = 8_700 + 350 + 1_700 + 2_300
 // The short-screen review dialog, cancellation feedback and unload guidance
 // are loaded only after opening the tool settings for an attached thread.
 const planRelease = 5_000 + 2_000
@@ -99,6 +102,8 @@ const terminalControls = 6_000 + terminalInventory + terminalKeyboard
 const terminalList = 6_700
 // Ordered WSS recovery, a bounded history window and reloadable page metadata.
 const recoveryWindow = 11_800
+// Mobile dock spacing and the independently bundled preference retry controller.
+const mobilePreferenceRecovery = 1_500
 const timelineAndDiagnostics = 6_000
 // On-demand delete inspection, scoped image handoff and history recovery.
 const deletionAndRecovery = 11_000
@@ -113,6 +118,7 @@ const additions =
   terminalControls +
   terminalList +
   recoveryWindow +
+  mobilePreferenceRecovery +
   timelineAndDiagnostics +
   deletionAndRecovery
 // Local allowances for the checklist, compact mode and preserving the reading
@@ -123,11 +129,11 @@ const checks = {
   deleteCheckRaw: { actual: groups.get('DeleteCheck').raw, max: 5500 },
   deleteCheck: { actual: sum(['DeleteCheck']), max: 2900 },
   taskProgressRaw: { actual: groups.get('TaskProgress').raw, max: progressAllowance + planWindow },
-  taskProgress: { actual: sum(['TaskProgress']), max: 13_100 + 400 + 1_400 },
+  taskProgress: { actual: sum(['TaskProgress']), max: 13_100 + 400 + 1_400 + 400 + 400 + 150 },
   menuEditorRaw: { actual: groups.get('SessionMenuEditor').raw, max: menuEditor },
   menuEditor: { actual: sum(['SessionMenuEditor']), max: 4_900 },
   planControlsRaw: { actual: groups.get('planControls').raw, max: planControls + 250 },
-  planControls: { actual: sum(['planControls']), max: 4_400 + 100 + 750 },
+  planControls: { actual: sum(['planControls']), max: 4_400 + 100 + 750 + 850 },
   planReleaseRaw: { actual: groups.get('PlanRelease').raw, max: planRelease },
   planRelease: { actual: sum(['PlanRelease']), max: 2_500 + 1_100 },
   composerStatusRaw: { actual: groups.get('composerStatus').raw, max: composerAllowance },
@@ -145,12 +151,20 @@ const checks = {
   replyNavigation: { actual: sum(['ReplyNavigation']), max: 2300 },
   bootstrap: { actual: html + sum(['boot', 'index', 'theme-bootstrap']), max: 10_000 },
   loginShell: { actual: html + sum(['boot', 'index', 'theme-bootstrap', 'startApp', 'RcApp']), max: 90_000 },
-  workspace: { actual: sum(['SessionWorkspace', 'composerStatus']), max: 190_000 },
-  // Both controllers load with the workspace. Keep the aggregate visible when
+  workspace: { actual: sum(['SessionWorkspace', 'sessionPreferences', 'composerStatus']), max: 190_000 },
+  sessionPreferencesRaw: { actual: groups.get('sessionPreferences').raw, max: 5_000 },
+  sessionPreferences: { actual: sum(['sessionPreferences']), max: 2_300 },
+  // These controllers load with the workspace. Keep the aggregate visible when
   // code moves between the independently budgeted chunks.
   workspaceWithControllers: {
-    actual: sum(['SessionWorkspace', 'composerStatus', 'transcriptStore', 'terminalControls']),
-    max: 200_000,
+    actual: sum([
+      'SessionWorkspace',
+      'sessionPreferences',
+      'composerStatus',
+      'transcriptStore',
+      'terminalControls',
+    ]),
+    max: 200_000 + 500,
   },
   transcriptStoreRaw: { actual: groups.get('transcriptStore').raw, max: 21_500 },
   transcriptStore: { actual: sum(['transcriptStore']), max: 8_700 },
@@ -181,6 +195,7 @@ const checks = {
       planIntegration +
       terminalList +
       recoveryWindow +
+      mobilePreferenceRecovery +
       timelineAndDiagnostics +
       deletionAndRecovery,
   },
@@ -192,6 +207,7 @@ const checks = {
       chatPreferences +
       terminalList +
       recoveryWindow +
+      mobilePreferenceRecovery +
       terminalInventory +
       terminalKeyboard +
       menuEditor,
@@ -201,7 +217,7 @@ const checks = {
   jsCssRaw: { actual: jsCssRaw, max: 1_755_000 + sliderAllowance + routingAllowance + additions },
   otherJsCssRaw: {
     actual: jsCssRaw - groups.get('ImageViewer').raw,
-    max: 1_750_000 + sliderAllowance + routingAllowance + additions,
+    max: 1_750_000 + sliderAllowance + routingAllowance + additions + 200, // Restored plan overview.
   },
 }
 async function countBytes(dir) {

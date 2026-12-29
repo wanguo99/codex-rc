@@ -29,16 +29,12 @@ def _context(key, confirmed_at):
 
 def _save(path, cipher, scope, ident, record):
     key = _key(scope, ident)
-    if record:
-        plan, confirmed_at = record
-        nonce = secrets.token_bytes(12)
-        ciphertext = cipher.encrypt(nonce, json.dumps(plan).encode(), _context(key, confirmed_at))
+    plan, confirmed_at = record
+    nonce = secrets.token_bytes(12)
+    ciphertext = cipher.encrypt(nonce, json.dumps(plan).encode(), _context(key, confirmed_at))
     with personal_db(path, timeout=0.2) as db:
         db.execute("BEGIN IMMEDIATE")
         if thread_deleted(db, scope.target, scope.account, ident):
-            return
-        if not record:
-            db.execute("DELETE FROM thread_plans WHERE target=? AND binding=? AND thread=? AND scope=?", key)
             return
         db.execute(
             "INSERT OR REPLACE INTO thread_plans VALUES(?,?,?,?,?,?,?)",
@@ -75,7 +71,7 @@ def _load(path, cipher, scope, ident):
 
 
 class PlanHistory:
-    """A single ordered writer coalesces fast replacements, including explicit clears."""
+    """A single ordered writer coalesces fast replacements, without erasing the last valid snapshot."""
 
     def __init__(self, store):
         self.store = store
@@ -92,7 +88,9 @@ class PlanHistory:
             return
         plan = state.task_plan or state.last_plan
         at = state.plan_confirmed_at if state.task_plan else state.last_plan_confirmed_at
-        record = (plan, at) if plan and at is not None else None
+        if not plan or not plan.get("steps") or at is None:
+            return
+        record = (plan, at)
         key = (scope.binding, state.id)
         memory.plans.pop(key, None)
         memory.plans[key] = (scope.account, record)

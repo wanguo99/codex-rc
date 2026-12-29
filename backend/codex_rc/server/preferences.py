@@ -6,8 +6,10 @@ import asyncio
 import hashlib
 import hmac
 import json
+import logging
 from collections import Counter
 from contextlib import asynccontextmanager
+from time import monotonic
 
 from fastapi import HTTPException, Request
 from pydantic import BaseModel, Field
@@ -81,6 +83,7 @@ class PreferenceService:
         self.registry = connections.registry
         self.repo = self.registry.repo
         self.key = key
+        self._next_slow_log = 0.0
 
     async def scope(self, owner, target, entry, epoch):
         account = await entry.usage.account_scope()
@@ -149,8 +152,26 @@ class PreferenceService:
             "manualRanks": data.manualRanks,
         }
 
-    async def read(self, owner, target, entry, epoch):
-        scope = await self.scope(owner, target, entry, epoch)
+    async def read(self, owner, target, entry, epoch, *, queued_at=None):
+        started = monotonic()
+        account_done = None
+        try:
+            scope = await self.scope(owner, target, entry, epoch)
+            account_done = monotonic()
+            return self._read_view(owner, target, entry, epoch, scope)
+        finally:
+            # Include cancelled lookups without logging account or target data.
+            now = monotonic()
+            if queued_at is not None and now - queued_at >= 2 and now >= self._next_slow_log:
+                self._next_slow_log = now + 30
+                logging.getLogger(__name__).warning(
+                    "Slow preference GET queue_ms=%.0f account_ms=%.0f total_ms=%.0f",
+                    (started - queued_at) * 1000,
+                    ((account_done or now) - started) * 1000,
+                    (now - queued_at) * 1000,
+                )
+
+    def _read_view(self, owner, target, entry, epoch, scope):
         with self.repo.db() as db:
             self.registry.require_active(db, owner)
             self.registry.owned(db, owner, target)
@@ -427,6 +448,7 @@ def install_preference_routes(app, service: PreferenceService, require):
                 raise StaleScope("运行环境连接已变化。")
         epoch = entry.manager.epoch
         readonly = body is None and (reading is None or reading[-1] is None)
+        queued_at = monotonic()
         try:
             async with asyncio.timeout(20), slots.acquire(owner.user_id, target, readonly=readonly) as waited:
                 if waited:
@@ -434,7 +456,7 @@ def install_preference_routes(app, service: PreferenceService, require):
                 if reading:
                     return await service.reading(owner, target, entry, epoch, *reading)
                 if body is None:
-                    return await service.read(owner, target, entry, epoch)
+                    return await service.read(owner, target, entry, epoch, queued_at=queued_at)
                 return await service.write(owner, target, entry, epoch, body)
         except (RpcError, ConnectionError, TimeoutError):
             raise TargetReadUnavailable() from None

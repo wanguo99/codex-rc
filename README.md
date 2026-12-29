@@ -27,14 +27,14 @@ Codex RC（Remote Control）让你继续在 Linux 或 Windows 终端使用 Codex
 - **分轮读取聊天记录**。先显示最新一轮，数据量允许时再补前两轮。发送后在原气泡更新状态。切回最近的会话时，核验权限后恢复已读内容和阅读位置，同时核对最新消息。大轮次按页读取，历史故障与实时订阅、审批分开处理。
 - **[自动重连与更新提示](docs/user-guide.md#foreground-reconnect)**。切回原标签页后，工作台按需重连并重新核验当前会话。[更新提示](docs/user-guide.md#service-notice)随主题配色，手机列表页在标题栏显示重连状态，重连后检测前端构建变化，有新资源时等待草稿处理完毕、工作台空闲后自动刷新。页面仍在时保留输入草稿，未加载的历史会话仍由你手动恢复。
 - **新建会话**可选择常用目录，或通过 SFTP [浏览和新建项目目录](docs/user-guide.md#workspace-picker)。确认工作目录后可填写会话名，再创建空白会话。
-- **手机跟进任务**。在手机聊天页左滑，或点对话顶部的清单图标打开[工作计划浮窗](docs/mobile-plan-goal-flow.md#工作计划浮窗)。顶部三个按钮并排显示，分别用于切换 Plan 模式、生成或更新计划、[创建或执行任务目标](docs/mobile-plan-goal-flow.md#手机界面)。同一会话的模式在手机和电脑间同步。可在「系统设置 → 交互」更改手机左滑的去向，单独隐藏计划按钮、终端按钮或 Plan 模式开关。可选「仅创建目标」或「创建并开始」，后者会检查 Codex 是否已开工。支持目标附件的设备可在确认后保存最多 30,000 字符的长目标。可以边看计划边发消息，手机右滑返回上一级。在「…」中也可查看[任务目标和子智能体](docs/user-guide.md#任务进度)。执行中可请 Codex [按阶段更新进度](docs/mobile-plan-goal-flow.md#按阶段跟踪进度)，已完成的阶段自动打勾。点「全部阶段」右侧的排序按钮可切换到「未完成优先」。可[开关目标账号的计划工具](docs/user-guide.md#计划工具设置)，在空闲时按引导[应用到原会话](docs/user-guide.md#应用到原会话)。连接详情还会区分 SSH、Codex 后台、实时消息和历史读取故障。
+- **手机跟进任务**。在手机聊天页左滑，或点对话顶部的清单图标打开[工作计划浮窗](docs/mobile-plan-goal-flow.md#工作计划浮窗)。顶部三个按钮并排显示，分别用于切换 Plan 模式、生成或更新计划、[创建或执行任务目标](docs/mobile-plan-goal-flow.md#手机界面)。同一会话的模式在手机和电脑间同步。可在「系统设置 → 交互」更改手机左滑的去向，单独隐藏计划按钮、终端按钮或 Plan 模式开关。可选「仅创建目标」或「创建并开始」，后者会检查 Codex 是否已开工。支持目标附件的设备可在确认后保存最多 30,000 字符的长目标。可以边看计划边发消息，手机右滑返回上一级。在「…」中也可查看[任务目标和子智能体](docs/user-guide.md#任务进度)。执行中可请 Codex [按阶段更新进度](docs/mobile-plan-goal-flow.md#按阶段跟踪进度)，已完成的阶段自动打勾。更新或重新生成计划时，浮窗会区分消息已发送和清单已收到。新清单通过检查前保留原进度。点「全部阶段」右侧的排序按钮可切换到「未完成优先」。可[开关目标账号的计划工具](docs/user-guide.md#计划工具设置)，在空闲时按引导[应用到原会话](docs/user-guide.md#应用到原会话)。连接详情还会区分 SSH、Codex 后台、实时消息和历史读取故障。
 - **[自定义会话菜单](docs/user-guide.md#自定义会话菜单)**。手机全屏列出当前会话的全部操作，常用按钮放在下方，方便单手点按。电脑端默认显示前四项，可点「展开」查看更多。两区可以分别拖动排序，常用按钮可增删，保存后在同一账号的手机和电脑间同步。从菜单打开工作计划或任务目标后，手机右滑返回原菜单，再右滑回到聊天。
 - **核对删除范围**。单个会话永久删除前可检查占用，查看有权访问的关联会话及状态。符合条件的终端侧聊需逐个选择、再次确认才能一起删除。
 - **按需打开终端**。管理员启用独立 SSH 终端后，可在会话内添加和切换终端。手机支持命令键盘和系统键盘。支持 tmux 的 Linux 目标可以跨设备接回。点「… → 常用操作」中的终端状态可[单独刷新](docs/user-guide.md#会话内-ssh-终端)，全部结束后提示消失。临时终端会提示断网风险。
 - **提交结果可核对**。发送、新建会话或批量操作遇到回包丢失时，工作台按原 ID 查询结果。多端普通消息按 RC 收到的顺序提交，当前轮次仍在执行时可追加指令。已指定的轮次被替换时保留草稿，等待核对。审批内容变更后，旧选择失效。[查看操作与草稿说明](docs/user-guide.md#receipts)
 - **SSH 统一接入**：本机和远端的 Linux、Windows 原生设备均通过授权 SSH 接入。所有 Web 账号共享单进程 128 个 SSH 环境连接名额，验证中的连接也占用名额。标准 Linux 和 Windows 默认后台缺失时支持通过已认证的 SSH 连接启动。同一账号的各页面共享目标的 SSH 连接，手动断开前会提示影响范围，断开后须手动重连。每个在线目标复用一条持久连接，支持使用已验证的保存凭据一键连接、登录后自动重连及会话自动订阅。短暂断线时默认最多尝试五次。可在连接详情[关闭自动连接或明确开启扩展恢复](docs/user-guide.md#ssh-reconnect)，后者允许有效登录期间在服务重启后继续等待设备并在确认标准后台缺失时尝试一次启动。
 - **个人部署**可启用[Linux 和 Windows 内网设备的首次 SSH 指纹确认](docs/deployment-reference.md#私有网段内首次连接-linux)。共享后台明确处于未登录或 API Key 模式时，会话操作仍可使用，由目标 Codex 配置决定模型能力。
-- **人工交互**支持审批摘要、按需查看详情、原生权限选项和键盘确认。已核验的[子代理审批](docs/user-guide.md#child-approvals)显示在所属主会话，审批始终由人确认。Codex 一次提出多个问题时，[每题都有独立卡片](docs/user-guide.md#question-cards)，异步问题可按任意顺序答复。普通聊天消息和补充指令不会关闭问题。异步提问可[收起保留或逐题关闭](docs/user-guide.md#interaction-close)。关闭本题会同步到同一账号的 RC 页面，不发送答案。[待处理列表暂时读不到时](docs/user-guide.md#pending-refresh)，保留红点和草稿，核实状态后再允许提交。
+- **人工交互**支持审批摘要、按需查看详情、原生权限选项和键盘确认。手机浮窗默认收起，按屏幕高度抬高操作区。已核验的[子代理审批](docs/user-guide.md#child-approvals)显示在所属主会话，审批始终由人确认。Codex 一次提出多个问题时，[每题都有独立卡片](docs/user-guide.md#question-cards)，异步问题可按任意顺序答复。普通聊天消息和补充指令不会关闭问题。异步提问可[收起保留或逐题关闭](docs/user-guide.md#interaction-close)。关闭本题会同步到同一账号的 RC 页面，不发送答案。[待处理列表暂时读不到时](docs/user-guide.md#pending-refresh)，保留红点和草稿，核实状态后再允许提交。
 - **聊天体验**支持[消息即时显示、失败后手动重发与跨设备输入核对](docs/user-guide.md#message-delivery)、流式 Markdown、[Mermaid 流程图预览和缩放](docs/user-guide.md#flowcharts)、表格自动折行与分块复制、消息分页、长回复开头与最新消息跳转、已加载消息查找定位、轮末开关实时查看命令、输出和 Diff、[图片粘贴、自动压缩与历史预览](docs/user-guide.md#message-attachments)、UTF-8 文本附件、[超限确认与 SFTP 批量上传](docs/user-guide.md#message-attachments)、历史输入、常用提示词、任务计时、耗时记录、24 小时制完成时间及显式停止。
 - **会话整理**使用一张列表，默认显示全部设备的会话。切换到「状态 → 活跃会话」可查看当前已加载的会话。支持搜索、置顶、重命名和受保护的批量管理。置顶会话排在普通会话之前，两组用细线分隔。[会话勿扰](docs/user-guide.md#session-mute)在同一 RC 账号的在线设备间同步，保留实时消息，关闭该会话的消息提示、交互提醒和系统推送。未开启勿扰的会话统一遵循账号的交互显示设置。不同 RC 账号共用同一 SSH 用户时，置顶和勿扰设置各自独立。已列出的活跃与历史会话可一起按[最后输入或最后消息时间排序](docs/user-guide.md#session-time-order)。
 - **运行信息**：模型、推理强度、Fast、命名权限模式及上下文、账号额度、重置时间和倒计时。上一轮因额度用完而失败时，工作台会在[核实额度恢复后重新允许发送](docs/user-guide.md#quota-recovery)。可用能力取决于目标 Codex 版本。
@@ -75,7 +75,7 @@ flowchart LR
 
 ### 环境要求
 
-- RC 服务端：Linux x86_64。单文件候选无需另装 Python、Node.js 或 npm；源码开发需要 Python 3.11+、Node.js 20.19+ / 22.12+、Git、OpenSSL。Linux 本地与 CI 共用 [Ubuntu 22.04 构建容器](docs/shared-release.md#container-builder)，发行候选在 Ubuntu 24.04 复验。运行单文件无需 Docker。
+- RC 服务端运行在 Linux x86_64。单文件候选无需另装 Python、Node.js、npm 或 Docker。开发机和 CI 通过 [Devtool 与 Docker](docs/build-framework.md) 构建，Linux 候选在 Ubuntu 22.04 打包、Ubuntu 24.04 复验。
 - 目标设备：兼容的 Codex CLI、共享 App Server 和可从服务主机访问的 SSH 服务。
 - 基础联调以已有 0.173.0 协议验证为基线；不保证所有 Codex 版本和实验性接口兼容。
 
@@ -156,17 +156,16 @@ codex resume --remote 'unix://' SESSION_ID
 
 欢迎提交问题、建议及改进。开发前请阅读 [AGENTS.md](AGENTS.md)，优先使用隔离模拟环境复现问题。
 
+Linux x86_64 开发机使用有 Docker 权限的普通账号，准备 Git、Bash、curl、GNU coreutils 和 Python 3.11+。在可信检出中核对[工具来源和摘要](docs/tools/devtool.md)，首次选择原版 Web 与 Python 后端。
+
 ```bash
-.venv/bin/pip install -r requirements-dev.txt
-PYTHONPATH=backend .venv/bin/python -B -m unittest discover -s tests -v
-.venv/bin/ruff check backend tests scripts
-npm --prefix frontend run test:domain
-npm --prefix frontend run test:assets
-npm --prefix frontend run build
-# 首次浏览器测试需要安装 Playwright Chromium
-(cd frontend && npx playwright install chromium)
-npm --prefix frontend run test:browser
+sha256sum -c devtool.sha256
+./devtool config set -b config-origin-backend-origin-frontend
+./devtool build
+./devtool build test
 ```
+
+只构建 Web 可执行 `./devtool build frontend`。默认构建按工作区实际内容生成 `output/config-origin-backend-origin-frontend/target/backend/codex-rc`。测试分组、离线缓存和候选生成方式见[构建指南](docs/build-framework.md)。
 
 维护人员可使用 `python3 scripts/inspect-build-artifacts.py --root .local` 或 `python3 scripts/inspect-build-artifacts.py --release-root /path/to/deployment` 只读预览历史依赖和发布版本保留情况；详见[维护重构计划](docs/maintenance-refactor-plan.md)。
 

@@ -745,6 +745,61 @@ test('a slow first preference read lets the list open, then restores pins and th
   )
 })
 
+for (const outcome of ['recover', 'timeout', 'prune', 'replace', 'edit']) {
+  test('preference timeout keeps pins and allows one scoped background retry: ' + outcome, async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] })
+    const deadlines = []
+    t.mock.method(AbortSignal, 'timeout', (ms) => {
+      assert.equal(ms, 15000)
+      const ctl = new AbortController()
+      deadlines.push(ctl)
+      return ctl.signal
+    })
+    let writes = 0
+    const prefs = await scopedPreferences(t, {
+      async readPreferences(scope, signal) {
+        assert.deepEqual(scope, east)
+        if (deadlines.length === 2 || (deadlines.length === 3 && outcome === 'timeout')) {
+          deadlines.at(-1).abort()
+          signal.throwIfAborted()
+        }
+        return preferenceView(scope, {
+          data: { ...emptyOrganization(), pins: [deadlines.length === 1 ? 'old' : 'new'] },
+        })
+      },
+      async writePreferences(current, data) {
+        writes++
+        return { ...current, revision: current.revision + 1, data }
+      },
+    })
+    await prefs.pull(east, 1)
+    await prefs.pull(east, 2)
+    const notice = () => prefs.notices.value[scopeKey(east)]
+    assert.deepEqual(prefs.data(east).pins, ['old'])
+    assert.equal(notice(), '')
+    await prefs.pull(east, 2)
+    t.mock.timers.tick(1999)
+    assert.equal(deadlines.length, 2)
+    if (outcome === 'prune') prefs.prune([])
+    if (outcome === 'replace') await prefs.pull(east, 3)
+    if (outcome === 'edit')
+      await prefs.change(east, (data) => {
+        data.pins = ['edited']
+      })
+    t.mock.timers.tick(1)
+    await nextTick()
+    t.mock.timers.tick(60000)
+    const skipped = outcome === 'prune' || outcome === 'edit'
+    assert.equal(deadlines.length, skipped ? 2 : 3)
+    assert.equal(writes, outcome === 'edit' ? 1 : 0)
+    assert.deepEqual(
+      prefs.data(east).pins,
+      outcome === 'prune' ? [] : [outcome === 'timeout' ? 'old' : outcome === 'edit' ? 'edited' : 'new'],
+    )
+    assert.equal(notice() ?? '', outcome === 'timeout' ? '会话偏好读取超时' : '')
+  })
+}
+
 test('temporary preferences recover server pins without a revision change or a write', async (t) => {
   let now = 0
   t.mock.method(performance, 'now', () => now)

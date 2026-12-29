@@ -195,6 +195,9 @@ export default defineConfig({
           // terminal pane. Keep xterm itself outside this small initial chunk.
           if (/\/src\/workspace\/terminal(Workspace|Status|Socket)\.ts$/.test(id)) return 'terminalControls'
           if (id.endsWith('/src/rowDrag.ts')) return 'rowDrag'
+          // Keep the preference snapshot and its retry lifecycle together.
+          if (/\/src\/(workspace\/preferencesStore|domain\/preferences)\.ts$/.test(id))
+            return 'sessionPreferences'
         },
       },
     },

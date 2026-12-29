@@ -417,7 +417,7 @@ F09-075,会话发现与目录,含临时账号时整次移动只在内存预览,�
 F09-076,会话发现与目录,筛选重排保留隐藏的临时位置,原始沿用,前端直接复用,前端直接复用,浏览器合并逻辑共享，已验证子集能否保存另见 F09-082,,,,,跨目标排序及隐藏顺序,无直接测试,P2,
 F09-077,会话发现与目录,账号切换或目标退出时清除跨账号预览,原始沿用,前端直接复用,前端直接复用,共享前端负责清理本页临时位置，不改变持久库,,,,,,无直接测试,P2,
 F09-078,会话发现与目录,不同浏览器同步手动顺序，分别选择显示方式,原始沿用,未实现,未实现,Rust 有旧偏好修订提示，但缺少新序位与写入入口，无法跨设备同步新版手动顺序,rust/src/preferences.rs:190 / rust/src/preferences.rs:213 / rust/src/preferences.rs:425 / rust/src/preferences.rs:430 / rust/src/web.rs:274 / rust/src/web.rs:278 / rust/src/events.rs:156,组合包排序入口 405。入口受阻，未由此运行到本项的内部路径。,ORDER-NOW / PAIR-ORDER,OBS-01,跨目标排序及隐藏顺序,无直接测试,P2,299
-F09-079,会话发现与目录,打开会话保留原列表行外观,原始沿用,前端直接复用,前端直接复用,共享行组件和样式直接决定当前标记与背景,,,,,,无直接测试,P2,
+F09-079,会话发现与目录,高亮当前打开的会话,原始沿用,前端直接复用,前端直接复用,共享行组件和样式直接决定当前标记与背景,,,,,,无直接测试,P2,
 F09-080,会话发现与目录,批选色与键盘焦点独立显示,原始沿用,前端直接复用,前端直接复用,焦点与批选反馈均在浏览器实现，批量动作执行另计,,,,,,无直接测试,P2,
 F09-081,会话发现与目录,紧凑列表行与长文本省略,原始沿用,前端直接复用,前端直接复用,同一工作台样式可直接使用,,,,,,无直接测试,P2,
 F09-082,会话发现与目录,按当前筛选范围保存可见次序,原始沿用,未实现,未实现,共享界面可缩小候选范围，但 Rust 不能持久保存筛选后的移动,rust/src/preferences.rs:190 / rust/src/preferences.rs:213 / rust/src/preferences.rs:425 / rust/src/preferences.rs:430 / rust/src/web.rs:274 / rust/src/web.rs:278,组合包排序入口 405。入口受阻，未由此运行到本项的内部路径。,ORDER-NOW / PAIR-ORDER,OBS-01,,无直接测试,P2,300
@@ -1373,7 +1373,7 @@ F24-090,运维与发布,盘点构建与历史发布保留范围,原始沿用,已
 F24-091,运维与发布,开发环境证书初始化,原始沿用,已实现,已实现,同一开发工具仍在，Rust 可显式配置证书路径,scripts/init-dev-config.py:12 / rust/src/config.rs:44 / rust/src/config.rs:45,,,,,无直接测试,P6,
 F24-092,运维与发布,本机只读检查共享后台额度,原始沿用,已实现,已实现,独立于服务实现的相同诊断工具可沿用,scripts/codex-daemon-limits-check.cjs:72,,,,原生登录、账户与外部依赖,无直接测试,P6,
 F24-093,运维与发布,显式启动本机共享后台登录助手,原始沿用,已实现,已实现,该独立脚本未变，未验证真实登录,scripts/codex-daemon-sign-in.cjs:8 / scripts/codex-daemon-sign-in.cjs:66,,,,原生登录、账户与外部依赖,无直接测试,P6,
-F24-094,运维与发布,容器只从提交构建,原始沿用,部分实现,部分实现,支持 prepare 和离线 build，未提供同等 package 与 update 流程,scripts/container-build-rust.sh:6 / scripts/container-build-rust.sh:22 / scripts/container-build-rust.sh:56,,,,,无直接测试,P6,829
+F24-094,运维与发布,区分工作区构建与候选构建,原始沿用,部分实现,部分实现,支持 prepare 和离线 build，未提供同等 package 与 update 流程,scripts/container-build-rust.sh:6 / scripts/container-build-rust.sh:22 / scripts/container-build-rust.sh:56,,,,,无直接测试,P6,829
 F24-095,运维与发布,复用经验证的 SQLite 构建源,原始沿用,不适用,不适用,Rust 由自身锁定依赖构建，不经过 Python 打包器的 SQLite 注入,rust/Cargo.toml:1 / scripts/container-build-rust.sh:64,,,,,无直接测试,P6,
 F24-096,运维与发布,核对源交付树,原始沿用,已实现,已实现,仓库级通用校验脚本仍在,scripts/check-release-source.py:1,,,,,无直接测试,P6,
 F24-097,运维与发布,构建后端和 Web 单程序,原始沿用,部分实现,部分实现,可离线编译并提供相同工作台，缺主线单文件发布证据和升级包装,scripts/container-build-rust.sh:60 / scripts/container-build-rust.sh:66 / rust/src/web.rs:188,,,,,无直接测试,P6,842

@@ -8,6 +8,8 @@
 
 ## 使用方式（旧源码构建模式）
 
+此节仅适用于已经绑定本地源码的私有发布器。其 `publish-central.py` 沿用服务账号核验过的宿主机工具链，在私有临时目录构建。启用签名制品投递时，发布器走[独立二进制发布](#binary-publisher)的验签路径。两种部署方式都不要求给服务账号或委托账号新增 Docker 权限。开发机及 CI 使用下方[容器构建](#container-builder)。
+
 先在服务账号指定的本地仓库完成[开发测试](testing.md)，将已通过的改动提交到本地 `main`。获授权的维护账号都可以从任意目录执行同一条命令。
 
 ```bash
@@ -38,7 +40,7 @@ Linux 单文件的 HTTPS 监听器停止接入后，Uvicorn 继续执行原有 5
 
 ## 一次性安装
 
-此入口适用于已有 `/usr/local/codex-rc` 风格的私有目录及 `codex-rc.service`、`codex-rc-frpc.service` 用户单元的维护部署。对于其他配置、目录结构或单元名，先单独核对，不自动迁移。旧源码部署由直接服务所有者在隔离验收后执行一次 `python3 -I scripts/publish-central.py --root <DEPLOYMENT_ROOT> --migrate`；该操作不对委托账号开放，保留原单元用于失败回退，仅在新版本健康通过后清理旧构建。不再提供日常源码发布兼容路径。服务仍以原服务账号运行，禁止以 root 运行发布器。
+此入口适用于已有 `/usr/local/codex-rc` 风格的私有目录及 `codex-rc.service`、`codex-rc-frpc.service` 用户单元的维护部署。对于其他配置、目录结构或单元名，先单独核对，不自动迁移。旧源码部署由直接服务所有者在隔离验收后执行一次 `python3 -I scripts/publish-central.py --root <DEPLOYMENT_ROOT> --migrate`；该操作不对委托账号开放，保留原单元用于失败回退，仅在新版本健康通过后清理旧构建。迁移后服务只运行单文件。服务仍以原服务账号运行，禁止以 root 运行发布器。
 
 **核对托管状态目录。** 固定发布器和托管更新器从部署根目录运行，服务从 TOML 所在目录解析相对路径。请在 `config/central.toml` 中将 `config_dir` 写为部署根目录下 `state/central` 的绝对路径。以[托管配置模板](../examples/usr-local/central.toml)为例，部署根目录为 `/usr/local/codex-rc` 时使用以下设置。
 
@@ -91,41 +93,59 @@ config_dir = "/usr/local/codex-rc/state/central"
 <a id="container-builder"></a>
 ### 容器构建
 
-在 Linux x86_64 上使用能访问 Docker 的普通账号。宿主机需要 Bash、Make、Git、curl 和 Python 3.11+。首次构建需要访问镜像仓库、GitHub、SQLite、Ubuntu 软件源、PyPI、npm 和 Playwright。仅在受信的完整 Git 仓库中执行。Docker 组有很高的主机权限，不为构建自动修改用户组。刚加组的终端可重新登录，或在仓库根目录执行 `sg docker -c 'make builder'`。
+开发构建和 GitHub Actions 直接调用仓库根目录的 `./devtool build`。完整的任务目录、缓存和回执说明见[构建指南](build-framework.md)。使用已有 Docker 访问权限的 Linux x86_64 普通账号，在受信的完整 Git 检出中执行。宿主机需要 Bash、Git、curl、Python 3.11+ 和 GNU coreutils。首次准备需要访问镜像仓库、GitHub、SQLite、Ubuntu 软件源、PyPI、npm 和 Playwright。服务部署无需安装 Devtool 或 Docker。
+
+首次执行前按[工具来源和声明](tools/devtool.md)独立核对二进制摘要。下列命令固定选择原版 Python 后端和原版 Vue 前端，可分别执行。任务会自动准备所需依赖。
 
 ```bash
-make builder
-make test
-make build
-make package
+sha256sum -c devtool.sha256
+./devtool build builder -b config-origin-backend-origin-frontend
+./devtool build test -b config-origin-backend-origin-frontend
+./devtool build all -b config-origin-backend-origin-frontend
+./devtool build package -b config-origin-backend-origin-frontend
 ```
 
-各命令可独立执行，Make 会先检查构建镜像。测试包含联网依赖审计、后端、契约、前端和 Chromium 回归。构建使用已提交的 HEAD 和独立检出，拒绝已跟踪文件的未提交修改。不要把开发目录或旧 dist 挂进容器。依赖准备完成后，打包容器关闭外网；浏览器夹具只用回环地址。输出默认位于 `.local/artifacts/<完整提交号>/<目标>/`，不会覆盖旧目录。用 `OUT=/path/to/new-directory` 指定新目录。
+| 任务 | 输入和用途 | 配置目录下的主要结果 |
+| --- | --- | --- |
+| `builder` | 准备基础镜像，检查工具链 | `build/builder/image.json` |
+| `test` | 对当前工作区快照做[工程、契约、浏览器、后端和服务联调验证](testing.md#devtool-checks) | `target/reports/` |
+| `all` | 用当前工作区快照组装开发单文件，不带更新清单 | `target/backend/codex-rc` |
+| `package` | 干净提交和声明的前序 Git 提交，经完整测试、旧标签页和升级回退验证 | `image/package/dist/` |
+| `update` | 干净提交和部署端已核验的前序程序，经完整测试和替换回退演练 | `image/update/dist/` |
 
-- `make build` 输出开发用的单文件和构建证据，不含更新清单。
-- `make package` 从与发行工作流相同的默认基准构建前序程序，执行跨版本浏览器、后端、单文件及回退测试，生成未签名的 `dist/`。可用 `PORTABLE_BASELINE` 指定完整的前序提交号。云端另在 Ubuntu 24.04 复验同一压缩包。
-- `make update` 使用部署端已核验的旧程序。宿主机的项目虚拟环境需装好运行依赖。旧程序可能依赖更高版本的 glibc，所以由宿主机导出旧版公开资源并完成替换回退演练。构建容器只接收导出的公开资源。更新不自动签名、投递、重启或创建 GitHub Release。
+配置目录为 `output/config-origin-backend-origin-frontend/`。开发构建纳入工作区实际改动。候选和更新构建要求干净的已提交源码。当前配置的产物可由后续任务重新生成，长期保存时用 `OUT=/path/to/new-directory` 导出到不存在的目录。核对 `candidate.json` 中的提交、前序和摘要，再使用同一目录的 `dist/`。构建不自动签名、投递、发布或重启。
+
+`package` 可设置 `PORTABLE_BASELINE` 指定完整前序提交号。未设置时本地使用 `7be4d14` 的维护版本。务必按照[发布清单](release-checklist.md)核对前序和状态库版本。本地与[发行工作流](../.github/workflows/linux-release.yml)比较时显式选择同一前序，工作流还会按标签和仓库变量选择基准。没有固定映射的标签推送必须提供 `CODEX_RC_PREVIOUS_COMMIT`。跨状态库版本的隔离迁移演练不能作为托管原地升级的依据。云端在 Ubuntu 24.04 复验归档。
+
+`update` 使用 `PREVIOUS_EXE` 指向已核验的普通可执行文件。可用 `PREVIOUS_SHA256` 提供独立核过的摘要。若同目录有 `evidence.json`，还会核对该证据。旧程序只在断网容器内运行。若旧程序依赖更高版本的 glibc，用 `RC_PREVIOUS_IMAGE` 指定已验证兼容镜像的完整 `sha256:…` ID，供旧程序检查、资源导出和升级回退演练使用。兼容镜像须能运行同一套 Python 验收环境。新单文件仍由原构建镜像生成。
 
 ```bash
-make update PREVIOUS_EXE=/path/to/verified/codex-rc OUT=/path/to/new-output
-python3 scripts/binary-release.py /path/to/new-output/dist --key /private/signing.pem --version "$(python3 -c 'import json;print(json.load(open("frontend/package.json"))["version"])')"
+PREVIOUS_EXE=/path/to/verified/codex-rc OUT=/path/to/new-output \
+  ./devtool build update -b config-origin-backend-origin-frontend
 ```
 
-Ubuntu 和 Node 基础镜像按摘要固定，Python 3.13.5、Node 22.23.5、SQLite 3.54.1 和 PyInstaller 6.22.3 与项目依赖清单一起控制版本。Ubuntu 的系统包仍会随软件源更新，不能据此承诺每次产物逐字节相同。需要本地 Ubuntu 镜像站时设置 `UBUNTU_MIRROR`，保留 APT 签名检查。下载缓存位于 `.local/builder`，仅用于本项目。预先备齐可信 wheels、npm 缓存和相应浏览器时可给打包命令传入 `OFFLINE=1`，此选项仅禁用依赖安装容器的网络，不覆盖镜像构建或测试所需的联网审计。
+Ubuntu 和 Node 基础镜像按摘要固定，Python 3.13.5、Node 22.23.5、SQLite 3.54.1 和 PyInstaller 6.22.3 由构建配置与项目依赖清单共同约束。Ubuntu 系统包仍会随软件源更新，产物可能出现字节差异。需要本地 Ubuntu 镜像站时设置 `UBUNTU_MIRROR`，保留 APT 签名检查。
 
+下载缓存位于 `.local/builder/`。依赖准备与在线审计独立运行，编译、封装和临时服务测试关闭外网。已备齐镜像、wheels、npm 和浏览器缓存时，可用 `OFFLINE=1` 禁用下载。原版完整测试及依赖它的候选、更新仍需在线审计。在此模式下须显式设置 `RC_ONLINE_AUDIT=1` 才允许审计联网，否则无法完成全套验证。
+
+<a id="binary-publisher"></a>
 ### 独立二进制发布（可选，需服务所有者启用）
 
-构建机使用已测试的干净提交、已安装锁定依赖的虚拟环境、前端 node_modules、受信上一版可执行文件及已核验的 SQLite 库。使用专用 Ed25519 签名密钥，私钥保存在构建机仓库之外。首次在仓库之外的新建私有目录执行 `umask 077`，再用 `openssl genpkey -algorithm ED25519 -out signing.pem` 创建密钥，`openssl pkey -in signing.pem -pubout -out release-public.pem` 导出公钥。
+在独立构建机按上节生成更新包，核对上一版及新包的来源、版本和校验清单。仅在获授权的签名环境使用专用 Ed25519 私钥，密钥保存在仓库之外，不交给构建容器。首次在仓库外新建私有目录，执行 `umask 077`，再用 `openssl genpkey -algorithm ED25519 -out signing.pem` 生成密钥，`openssl pkey -in signing.pem -pubout -out release-public.pem` 导出公钥。
+
+以下签名命令在与更新包对应的可信源码提交中执行。先确认前端版本和后端内嵌版本一致。
 
 ```bash
-scripts/build-update.sh /path/to/previous/codex-rc /path/to/libsqlite3.so.0 /private/signing.pem /path/to/new-output
+(cd /path/to/new-output/dist && sha256sum -c SHA256SUMS)
+python3 scripts/binary-release.py /path/to/new-output/dist --key /private/signing.pem \
+  --version "$(python3 -c 'import json;print(json.load(open("frontend/package.json"))["version"])')"
 ```
 
 构建脚本按静态资源文件集合保留最近三套不同的旧前端，纯后端更新不挤掉旧页面尚未加载的终端等组件。脚本核对上一版 portable-release.json 中的提交、首页及继承资源摘要，同名同内容只保留一份。超过保留范围或浏览器已缓存模块加载失败的页面可能需要保存草稿后刷新。
 
 若历史资源已丢失，容器更新构建可额外指定 RECOVERY_EXE 为已核对来源与摘要的旧版可执行文件，最多三个，按从新到旧的顺序用冒号分隔。每个版本须为前一提交的祖先。补齐历史时仅使用各版本原始资源，包含文件名带点的 Vue 组件和运行时依赖。仅补回带指纹的公开资源，不替换首页、服务配置或升级基准。常规构建无需此参数。
 
-脚本运行单文件首启和替换演练，输出归档、校验和与签名清单。将 codex-rc-linux-amd64.tar.gz、codex-rc-linux-amd64.json 和同名 .json.sig 投递至固定目录。不要在可写投递目录中存放信任密钥或发布脚本。
+更新构建运行单文件首启和替换演练，输出归档与校验和。签名步骤另生成清单和签名。将 codex-rc-linux-amd64.tar.gz、codex-rc-linux-amd64.json 和同名 .json.sig 投递至固定目录。不要在可写投递目录中存放信任密钥或发布脚本。
 
 服务所有者在现有托管部署中将 scripts/publish-central.py、scripts/binary-release.py 安装到私有 bin/，权限 0700。独立核对公钥后安装到 config/release-public.pem，权限 0600。最后将投递目录绝对路径写入 config/binary-source，权限 0600。沿用原固定发布命令，--check 只核对在线服务。存在 binary-source 时普通发布不再读取 release-source，也不会在验签失败后回落源码构建。首次迁移仍须按旧流程。发布机需系统 Python 3.11+、OpenSSL 3 及原有用户级服务，不需要源码、Node、Git 或构建虚拟环境。
 

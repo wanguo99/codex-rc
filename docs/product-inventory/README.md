@@ -4,9 +4,31 @@
 
 [离线阅读](exports/html/index.html) · [全部表格](exports/README.md) · [开发队列](reports/gaps.md) · [运行验证](reports/verification.md) · [维护方法](MAINTENANCE.md)
 
-本清单描述 `main` 在 [`ee625a36`](baseline.json) 的产品行为。主线维护需求、接口关系和验收条件。前端重构与 Rust 后端分别按编号更新实现进度。这里保留的[完成稿](reports/audit.md)和 [Rust 判定](exports/rust.csv)是固定版本的对照，后续进度以相应分支为准。
+**2026-12-29 联调夹具**　`a7006493` 联调准备与复验按后端固定提交选择夹具。范围与证据见 [F24-094](reports/verification.md#matrix-fixtures)。
 
-本轮更新可从[阶段顺序](features/F21.md#f21-136)、[手机左滑](features/F21.md#f21-140)和[聊天按钮](features/F21.md#f21-141)查起。新增与修订的条目按[增量核对](reports/verification.md#preferences-delta)读取，旧版全量证据见[来源审计](reports/audit.md)。
+**2026-12-29 CI 宿主环境**　`db5371f1` 将测试作业固定在 Ubuntu 24.04，保留 Python 3.13.5。范围与证据见 [F24-103](reports/verification.md#ci-runner)。
+
+**2026-12-29 构建框架核对**　`eeeaea9b` 直接使用 `./devtool build`。主线现有配置只选择原版前后端，开发构建可读取工作区修改，候选和更新要求干净提交。[22 项功能与 1 条交互](reports/verification.md#build-framework)沿用原编号。
+
+**2026-12-29 主线核对**　`6cf115d1` 手机交互浮窗保留摘要并按高度上移。偏好读取独立核对账号，15 秒超时，普通目录读取超时后静默补读一次。 [6 项功能和 12 条交互](reports/verification.md#mobile-preferences)沿用原编号。
+
+**2026-12-28 主线核对**　从 `96bfb982` 到产品提交 `d2da14d9`，6 批改动涉及 [14 项功能和 50 条交互](reports/verification.md#plan-delta)。编号和总数不变。按[提交](changes/main-commits.jsonl)查改动范围，按[专项记录](changes/verification.jsonl)查验证条件。
+
+**此前更新**　`d2da14d9` 工作计划按本轮上报确认，支持 500 个阶段。收到有效清单再替换，失败提示原因。已有清单可确认重新生成，超时只重读。
+
+**此前更新**　`f55694f5` 审批浮窗出现、前置、重开或核验完成时优先聚焦可用的「同意本次」。输入和选词时保留编辑焦点。关闭后将焦点交给下一卡或原控件。
+
+**此前更新**　`3e83892a` 会话列表用整行底色和左侧色条高亮当前会话，切换后原行恢复。手机返回列表仍能看到高亮，批量勾选和键盘焦点独立显示。
+
+**此前更新**　`40cd74db` 重启或换轮后默认展示上次确认的清单与进度，空表或非法更新保留原记录，有效非空清单整表替换。
+
+**此前更新**　`3154bc26` 桌面浮窗记住宽高。当前阶段详情默认一行，点按展开或收起。Plan 模式显示生成方案或更新方案，普通模式保留计划操作。
+
+**此前更新**　`c6741182` 更新[计划浮窗尺寸](features/F18.md#f18-011)、[当前阶段摘要及逐项折叠](features/F18.md#f18-014)。[专项验收](changes/verification.jsonl)单列，以下统计仍按原基线。
+
+本清单以 [`ee625a36`](baseline.json) 为全量核对基线，产品定义已按上述主线增量更新。主线维护需求、接口关系和验收条件。前端重构与 Rust 后端分别按编号更新实现进度。这里保留的[完成稿](reports/audit.md)和 [Rust 判定](exports/rust.csv)是固定版本的对照，后续进度以相应分支为准。
+
+此前的偏好更新可从[阶段顺序](features/F21.md#f21-136)、[手机左滑](features/F21.md#f21-140)和[聊天按钮](features/F21.md#f21-141)查起。新增与修订的条目按[增量核对](reports/verification.md#preferences-delta)读取，旧版全量证据见[来源审计](reports/audit.md)。
 
 ## 从哪里开始
 
@@ -102,7 +124,7 @@
 
 ## 开发与验证边界
 
-- **主线证据**　按[当前验收记录](reports/verification.md#preferences-delta)，7,152 条生效交互中，6,844 条已验证通过，308 条部分验证。1,442 项产品功能中，1,332 项部分验证，101 项仅静态核对，9 项受环境限制。静态定位、控件触发及整组测试通过各自只说明对应范围。
+- **主线证据**　按[构建专项增量](reports/verification.md#build-framework)核对，7,152 条生效交互中，6,844 条已验证通过，308 条部分验证。1,442 项产品功能中，1,337 项部分验证，96 项仅静态核对，9 项受环境限制。历史统计见[ee625a36 验收记录](reports/verification.md#preferences-delta)。
 - **Rust 快照**　935 项原始差距和 5 项新增差距均已排入 [P0 至 P6](reports/gaps.md)。[排序 405](reports/gaps.md#obs-01) 与[完整外观保存 422](reports/gaps.md#obs-02) 可在隔离组合包中复现。占位响应和预期拒绝仍需单独实现业务行为。
 - **条件限制**　[大目录 409](reports/gaps.md#obs-03)、[组件声明](reports/gaps.md#obs-04)、[故障重连 429](reports/gaps.md#obs-05) 各有独立复现条件。Linux 上的模拟与短时负载数据不能推断实机兼容、线上容量或 24 小时加 72 小时的长稳结果。
 
