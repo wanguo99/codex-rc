@@ -5066,3 +5066,80 @@ test('W09-097/100 forced timeout shows one target error and cools the same revis
   assert.deepEqual(calls, ['east', 'west', 'east', 'east'])
   assert.equal(prefs.notices.value[scopeKey(east)], '')
 })
+
+test('W08-064: a non-adjacent repeated cursor never publishes the returning page, even at the requested depth', async () => {
+  const first = page(east, [thread('first', 3)], { nextCursor: 'a' })
+  const published = []
+  await assert.rejects(
+    continueCatalog(
+      first,
+      3,
+      async (_, cursor) => page(east, [thread(cursor, 1)], { nextCursor: cursor === 'a' ? 'b' : 'a' }),
+      (value) => published.push(value),
+      () => true,
+    ),
+    /分页未推进/,
+  )
+  assert.deepEqual(
+    published.map((p) => p.nextCursor),
+    ['b'],
+  )
+  assert.deepEqual(published[0].rows.map((r) => r.id).sort(), ['a', 'first'])
+  assert.equal(first.nextCursor, 'a')
+})
+
+test('W08-058/064/070: timed-out continuation is visible, retry is explicit and cannot rewind through a cycle', async (t) => {
+  const s = state(t)
+  const first = page(east, [thread('first', 3)], { nextCursor: 'a' })
+  s.catalog.value = [ready(first)]
+  const errors = [],
+    requests = [],
+    deadlines = []
+  t.mock.method(AbortSignal, 'timeout', (ms) => {
+    assert.equal(ms, 12000)
+    const ctl = new AbortController()
+    deadlines.push(ctl)
+    return ctl.signal
+  })
+  const p = s.scope.run(() =>
+    useSessionPagination({
+      ...s,
+      classify: catalogFailure,
+      readCatalogPage(_, query, cursor, signal) {
+        const job = Promise.withResolvers()
+        requests.push({ ...job, cursor, signal })
+        signal.addEventListener('abort', () => job.reject(signal.reason), { once: true })
+        return job.promise
+      },
+      identityCurrent: (signal) => !signal?.aborted,
+      refreshInProgress: () => false,
+      denyTarget: assert.fail,
+      report: (error) => errors.push(error.message),
+    }),
+  )
+  const more = () => p.loadMore(p.pageable.value[0])
+  const timed = more()
+  deadlines[0].abort(new DOMException('', 'TimeoutError'))
+  await timed
+  assert.equal(p.paginating.value.size, 0)
+  assert.equal(p.completedDepth(east), 1)
+  assert.deepEqual(errors, ['会话分页读取超时，请重试。'])
+  assert.equal(requests.length, 1)
+  const retry = more()
+  requests[1].resolve(page(east, [thread('added', 2)], { nextCursor: 'b' }))
+  await retry
+  const cycle = more()
+  requests[2].resolve(page(east, [thread('invalid', 1)], { nextCursor: 'a' }))
+  await cycle
+  assert.equal(p.completedDepth(east), 2)
+  assert.deepEqual(s.refs.value.map((r) => r.threadId).sort(), ['added', 'first'])
+  assert.match(errors[1], /分页未推进/)
+  const cancel = more()
+  p.cancelPagination()
+  await cancel
+  assert.equal(errors.length, 2)
+  assert.deepEqual(
+    requests.map((r) => r.cursor),
+    ['a', 'a', 'b', 'b'],
+  )
+})

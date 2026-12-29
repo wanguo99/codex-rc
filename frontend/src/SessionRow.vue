@@ -35,6 +35,7 @@ const props = defineProps<{
   scopedKey?: string
   reorderable: boolean
   dragging: boolean
+  dragSignal: () => AbortSignal
 }>()
 const emit = defineEmits<{
   select: []
@@ -106,6 +107,7 @@ function armDrag(event: PointerEvent) {
     (e, slot) => emit('dragMove', e, slot),
     (e, cancel) => (cancel ? emit('dragCancel', e) : emit('dragEnd', e)),
     dragLifetime(),
+    props.dragSignal(),
   )
 }
 function reorderKey(event: KeyboardEvent, direction: number) {

@@ -29,6 +29,7 @@ export type CatalogPage = EnvironmentScope & {
   indexedHits?: string[]
   rows: ThreadSummary[]
   nextCursor: string | null
+  consumedCursors?: readonly string[]
   loadedIds: string[]
   loadedComplete: boolean
 }
@@ -49,15 +50,15 @@ export function mergeActiveCatalog(active: CatalogPage, history: CatalogPage): C
 
 /** Append a continuation while retaining the earlier snapshot for duplicate IDs. */
 export function mergeCatalogPage(page: CatalogPage, next: CatalogPage): CatalogPage {
-  if (
-    page.target !== next.target ||
-    page.epoch !== next.epoch ||
-    !page.nextCursor ||
-    page.nextCursor === next.nextCursor
-  )
+  if (page.target !== next.target || page.epoch !== next.epoch || !page.nextCursor)
     throw new Error('会话分页已变化')
+  // The chain belongs to this snapshot, including continuations reconstructed
+  // by refresh. Reject a cycle before publishing any rows from the bad page.
+  const consumedCursors = [...(page.consumedCursors ?? []), page.nextCursor]
+  if (next.nextCursor && consumedCursors.includes(next.nextCursor)) throw new Error('会话分页未推进。')
   return {
     ...page,
+    consumedCursors: next.nextCursor ? consumedCursors : undefined,
     ...(page.indexedHits || next.indexedHits
       ? { indexedHits: [...new Set([...(page.indexedHits ?? []), ...(next.indexedHits ?? [])])] }
       : {}),

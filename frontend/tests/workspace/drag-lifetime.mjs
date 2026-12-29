@@ -92,3 +92,41 @@ test('W15-178/186 reconnect replaces a dragged prompt without applying its text 
     assert.equal(data.revision, 2)
     assert.deepEqual(commandWrites, [])
   }))
+
+for (const phase of ['armed', 'moving']) {
+  test(`W09-251: changing sort cancels the ${phase} pointer even when its row stays mounted`, () =>
+    withWorkspaceFixture(async (ctx) => {
+      const { page, sessionRow, sessionOrderWrites } = ctx
+      page.setDefaultTimeout(6000)
+      ctx.updateAttention(false, undefined, false)
+      await loginWorkspace(ctx)
+      const sort = page.getByLabel('会话排序', { exact: true })
+      const row = sessionRow('项目 A').locator('.thread-row.row-reorderable')
+      const box = await row.boundingBox()
+      await page.mouse.move(box.x + 10, box.y + 10)
+      await page.mouse.down()
+      if (phase === 'moving') {
+        await page.mouse.move(box.x + 10, box.y + box.height)
+        await page.locator('.drag-preview').waitFor()
+      }
+      const mode = (await sort.inputValue()) === 'title-asc' ? 'title-desc' : 'title-asc'
+      await sort.selectOption(mode)
+      assert.equal(await sort.inputValue(), mode)
+      const target = await page
+        .locator('.thread-entry:not(.drag-preview) .row-reorderable')
+        .filter({ hasNotText: '项目 A' })
+        .first()
+        .boundingBox()
+      await page.mouse.move(target.x + 20, target.y + target.height / 2)
+      const previews = await page
+        .locator('.drag-preview,.sorting-rows,[data-drag-slot],[data-session-key][style*="order:"]')
+        .count()
+      await page.mouse.up()
+      await page.evaluate(
+        () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+      )
+      assert.equal(previews, 0)
+      assert.equal(await sort.inputValue(), mode)
+      assert.deepEqual(sessionOrderWrites, [])
+    }))
+}

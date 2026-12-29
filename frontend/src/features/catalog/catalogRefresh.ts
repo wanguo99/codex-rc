@@ -21,11 +21,8 @@ export async function continueCatalog(
   publish: (page: CatalogPage) => void,
   current: () => boolean,
 ) {
-  const seen = new Set<string>()
   for (let i = 1; i < count && page.nextCursor; i++) {
     const cursor: string = page.nextCursor
-    if (seen.has(cursor)) throw new Error('会话分页未推进')
-    seen.add(cursor)
     const next = await read(page, cursor)
     if (!current()) return
     page = mergeCatalogPage(page, next)

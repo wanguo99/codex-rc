@@ -28,9 +28,9 @@ export function rowDrag(
   start: (e: PointerEvent) => void,
   move: (e: PointerEvent, slot: DragSlot) => void,
   end: (e: PointerEvent, cancel: boolean) => void,
-  owner?: AbortSignal,
+  ...owners: AbortSignal[]
 ) {
-  if (!down.isPrimary || down.button !== 0 || owner?.aborted) return
+  if (!down.isPrimary || down.button !== 0 || owners.some((owner) => owner.aborted)) return
   const el = down.currentTarget as HTMLElement
   // The pointer may already be gone. Without capture we cannot rely on
   // receiving its release, so never arm the long press or leave listeners.
@@ -68,7 +68,7 @@ export function rowDrag(
       end(e, e.type !== 'pointerup')
     }
   }
-  owner?.addEventListener('abort', () => finish(down), options)
+  for (const owner of owners) owner.addEventListener('abort', () => finish(down), options)
   window.addEventListener('blur', () => finish(down), options)
   document.addEventListener('lostpointercapture', finish, options)
   document.addEventListener(

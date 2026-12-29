@@ -96,9 +96,19 @@ export function useSessionReorder(options: Options) {
     if (unchanged(row, [...state.peers.keys()])) void reorder(row, state.target)
   }
 
-  watch(options.resetOn, () => {
-    generation++
-    drag.value = null
-  })
-  return { drag, reorderable, move, startDrag, moveDrag, endDrag }
+  // A surviving row may still have pointer capture or a pending long press.
+  // Cancel the DOM gesture as well as its candidate before accepting another move.
+  let gestures: AbortController | undefined
+  const dragSignal = () => (gestures ??= new AbortController()).signal
+  watch(
+    options.resetOn,
+    () => {
+      generation++
+      drag.value = null
+      gestures?.abort()
+      gestures = undefined
+    },
+    { flush: 'sync' },
+  )
+  return { drag, dragSignal, reorderable, move, startDrag, moveDrag, endDrag }
 }

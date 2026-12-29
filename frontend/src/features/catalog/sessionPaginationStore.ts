@@ -94,19 +94,19 @@ export function useSessionPagination(options: PaginationOptions) {
     paginating.value.add(page.target)
     const signal = AbortSignal.any([ctl.signal, AbortSignal.timeout(12000)])
     const current = () =>
-      identityCurrent(signal) &&
+      !ctl.signal.aborted &&
+      identityCurrent(ctl.signal) &&
       requested.search === catalogQuery.value.search &&
       requested.archived === catalogQuery.value.archived &&
       currentRowScope(page)
     try {
       const next = await readCatalogPage(page, requested, cursor, signal)
-      if (!current()) return
+      if (!current() || signal.aborted) return
       const existing = catalog.value.find(
         (item) => item.kind === 'ready' && scopeKey(item.page) === key && item.page.nextCursor === cursor,
       )
       if (!existing || existing.kind !== 'ready' || next.target !== page.target || next.epoch !== page.epoch)
         return
-      if (next.nextCursor === cursor) throw new Error('会话分页未推进。')
       catalog.value = catalog.value.map((item) =>
         item === existing
           ? {
@@ -118,7 +118,8 @@ export function useSessionPagination(options: PaginationOptions) {
       pageCounts.set(key, (pageCounts.get(key) ?? 1) + 1)
     } catch (e) {
       if (!current()) return
-      if (options.classify(e) === 'denied') {
+      if (signal.aborted) report(new Error('会话分页读取超时，请重试。'), page)
+      else if (options.classify(e) === 'denied') {
         denyTarget(page.target)
       } else report(e, page)
     } finally {

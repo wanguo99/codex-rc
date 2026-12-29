@@ -1177,7 +1177,7 @@ function openLifecycleResult(scope: EnvironmentScope, result: LifecycleRecord, t
   void open({ target: scope.target, epoch: scope.epoch, threadId })
   schedule()
 }
-const { drag, reorderable, move, startDrag, moveDrag, endDrag } = useSessionReorder({
+const { drag, dragSignal, reorderable, move, startDrag, moveDrag, endDrag } = useSessionReorder({
   batchMode,
   archived,
   reorderPeers,
@@ -1786,6 +1786,7 @@ onBeforeUnmount(runtime.stop)
               @clock-visible="clockVisible(row, $event)"
               :actions-label="'快捷操作 ' + row.label + ' · ' + row.thread.title"
               :reorderable="reorderable(row)"
+              :drag-signal="dragSignal"
               :dragging="!!drag && rowKey(drag.source) === rowKey(row)"
               @select="open(row)"
               @batch-toggle="toggleBatch(row)"
