@@ -106,3 +106,56 @@ for path in "$root/build" "$root/rust-origin/build"; do
     "$path/codex-rc" --frontend-report "$path/frontend-embedded.json"
 done
 ```
+
+<a id="fe13-lab"></a>
+
+## FE13.3　私有验收副本和历史用例
+
+`78aa63f59dfb36dadcb3e1c11e1db3e5e777f82b` 修正基线截图引用的静态目录。新版入口从测试模块自身定位 `../dist/`，截图报告和浏览器使用同一目录。`interaction-performance` 中的旧提交路径保留，`portable-upgrade` 的前版契约仍从前版工作树读取。
+
+[新入口](../../scripts/frontend_acceptance/fe13_lab.py)只接受完整提交和仓库 `.local/` 下的新目录。从指定提交导出服务、前端、验收脚本、文档及测试。组内只保留所选 Web，映射为旧工具认识的 `frontend/`。验证前后均逐文件比较 Git 对象及执行位，拒绝丢失、链接、更换或增加的源码文件。`fe13-source.json` 保存选择、服务和前端的树、锁文件所在来源及资源摘要。
+
+独立从 `013b64c1` 重放已验证的 7,152 条历史用例目录，核验整体摘要后仅用它选择用例。运行结果来自当前装配副本。历史测试的 `--conditions`、`--cases` 和 `--original-reviews` 保留原语义，诊断运行不能算作全量通过。
+
+```bash
+sha=$(git rev-parse 78aa63f5)
+tool=scripts/frontend_acceptance/fe13_lab.py
+for web in origin rust; do
+  lab=".local/fe13-replay-$web-$sha"
+  .venv/bin/python -B "$tool" --lab "$lab" prepare --frontend "$web" --commit "$sha"
+  .venv/bin/python -B "$tool" --lab "$lab" services --suite clients --engine chromium
+  PLAYWRIGHT_BROWSER=chromium .venv/bin/python -B "$tool" --lab "$lab" browser \
+    --suite history --jobs 2 --match uploads-attachments.test.mjs,uploads-project.test.mjs
+  PLAYWRIGHT_BROWSER=chromium .venv/bin/python -B "$tool" --lab "$lab" browser \
+    --suite workspace --match session-selection.mjs
+  .venv/bin/python -B "$tool" --lab "$lab" verify
+done
+```
+
+| 核验 | A 原版 | B 新版 |
+| --- | --- | --- |
+| FE12 口径的公开原件摘要 | `d69bf4ab4847112776fe89bbef42e2e9cdf04b597ce737ebdea512d8f0c54ac2` | `287a39b13cf325a9ed674729b8fc8daadd496a880d141e7bce461e68ec2a409f` |
+| 合成环境、真实 Python 双客户端 | 默认和窄屏各 15 个观察结果 | 默认和窄屏各 15 个观察结果 |
+| 历史附件和工程上传用例 | 21/21 | 21/21 |
+| 工作台会话选择 | 12/12 | 17/17 |
+
+两次 `services` 检查均核验清单和事件结果。`observed` 保留原观察语义。上表没有把结果数换算成 W 通过数。文件、权限、额外源码、历史摘要及提交格式等负例另见[验收工具测试](../../scripts/frontend_acceptance/test_fe13_lab.py)。
+
+开发目录内遗留 Vite 7.3.7 且缺 `@gfx/zopfli` 的缓存曾导致压缩步骤报错。保留原失败并按两个锁文件重新 `npm ci`，Vite 7.3.8 下构建通过。另有 Chromium 在 `TMPDIR` 含未规整的 `..` 时取消下载，空白页 Blob 最小复现与正常绝对路径对照已核实。验收副本使用已解析的临时路径。均未改动产品逻辑或放宽验收。
+
+### 前置 P0 整改
+
+`621fb575ac032f2be1de966874a033bc235b73e2` 提前处理 FE13.7 的按键误提交。初始 5 个浏览器用例在三个内核各失败 5 次，异常按键触发一次点击、一次合成 POST。原始触发条件包括同意本次的键码 229 回车、组字空格、重复按键拒绝、组字关闭异步提问和组字提交答案。仅在写入按钮防止浏览器默认激活，保留编辑区和选项导航原行为。
+
+新增[按键防护专项](../../rust-frontend/tests/fe13/interaction-focus.test.mjs)另含 2 项已受保护的长按回车。三个内核各 7/7，异常输入 0 次点击和请求，正常按键各提交一次且核对正文或选项。Chromium 原焦点、审批与编辑器用例 60/60，交互状态 92/92，架构和构建预算通过。使用真实浏览器按键配合注入的组字和重复标志，未测设备输入法。`npm --prefix rust-frontend run test:fe13` 在 B 组 CI 运行。
+
+```bash
+cd rust-frontend
+for engine in chromium firefox webkit; do
+  PLAYWRIGHT_BROWSER="$engine" node --test tests/fe13/interaction-focus.test.mjs
+done
+```
+
+### 打包复验
+
+`a83652a8` 的两组容器各运行 1,015 个 Python 测试（1,005 通过、10 跳过）。两组均通过候选资源和旧资源保留、隔离状态升级、首次启动、HTTPS/WSS、升级与回退、服务更新通知、重启和包内校验。A、B 枚举的 HTTP 响应分别为 320、378 个。首次宿主进程均在保存输出前报脚本末尾引号不匹配。运行过程中工作树的容器入口新增了 `fe13` 失败标记，脚本长度变化。容器使用的提交没有变化。整条命令按失败保留，改用固定版本的宿主脚本复验。

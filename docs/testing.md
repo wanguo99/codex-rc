@@ -140,16 +140,18 @@ PYTHONPATH=backend:tests .venv/bin/python -B -W error -m unittest -b -v \
 
 ## 前端
 
-[工作台架构与代码入口](progress/frontend-architecture.md)列出当前模块及旧引用的迁移位置。按[交互矩阵](progress/frontend-matrix.md)核对功能条件、异常和后端范围。以下 npm 命令在 `frontend/` 目录执行。双服务版本、分支结果和逐号反查命令见[统一验收与交接](progress/frontend-fe10.md#fe107-统一验收与交接)。
+FE13 在本开发分支将 `frontend/` 固定为原版，将新版 Vue 和它的测试放在 `rust-frontend/`。本节列新版入口。先用两套各自的 `npm ci` 安装锁定依赖，避免将旧版缓存移作新版依赖。分别构建 A/B、按历史提交重放及在同版 Python 上运行两套 UI 的步骤见[迁移和验证记录](progress/frontend-fe13-baseline.md)。正式构建默认使用原版，选项不切换工作树。其他章节中的原版命令保留原路径。
 
-在 `frontend` 构建后运行 `node --test --test-name-pattern='^chat: mobile attachment removal' tests/workspace/interaction-delivery.mjs`。用 `PLAYWRIGHT_BROWSER` 分别选择 chromium、webkit、firefox。测试混选图片和文本文件，模拟 375 像素宽、键盘弹出后可见高度 320、402 和 667 像素，以及 320 × 320 下的双图和五行草稿。双图场景先上滑让「跳到最新消息」出现，缩小可见区后确认悬浮导航没有覆盖第二张图片。先检查按钮中心和上下边缘的命中元素，再按屏幕坐标触摸，避免自动滚动掩盖遮挡。检查文字草稿保留且未发送消息。上滑后仅允许这条会话的阅读位置保存请求，其他会话写入均判失败。
+[工作台架构与代码入口](progress/frontend-architecture.md)列出当前模块及旧引用的迁移位置。按[交互矩阵](progress/frontend-matrix.md)核对功能条件、异常和后端范围。以下 npm 命令在 `rust-frontend/` 目录执行。双服务版本、分支结果和逐号反查命令见[统一验收与交接](progress/frontend-fe10.md#fe107-统一验收与交接)。
 
-[分题卡片测试](../frontend/tests/workspace/question-cards.mjs)覆盖浮窗、会话内卡片、逐题答复、修改与重新打开、题目更新及四题轮换。构建后在 `frontend` 目录运行 `node --test --test-name-pattern='separate question cards' tests/workspace-domains.mjs` 可单独复测。
+在 `rust-frontend` 构建后运行 `node --test --test-name-pattern='^chat: mobile attachment removal' tests/workspace/interaction-delivery.mjs`。用 `PLAYWRIGHT_BROWSER` 分别选择 chromium、webkit、firefox。测试混选图片和文本文件，模拟 375 像素宽、键盘弹出后可见高度 320、402 和 667 像素，以及 320 × 320 下的双图和五行草稿。双图场景先上滑让「跳到最新消息」出现，缩小可见区后确认悬浮导航没有覆盖第二张图片。先检查按钮中心和上下边缘的命中元素，再按屏幕坐标触摸，避免自动滚动掩盖遮挡。检查文字草稿保留且未发送消息。上滑后仅允许这条会话的阅读位置保存请求，其他会话写入均判失败。
 
-从仓库根目录安装锁定依赖、准备 Chromium 并构建。需要三内核复验时，再在 `frontend/` 执行 `npx playwright install --with-deps webkit firefox`。
+[分题卡片测试](../rust-frontend/tests/workspace/question-cards.mjs)覆盖浮窗、会话内卡片、逐题答复、修改与重新打开、题目更新及四题轮换。构建后在 `rust-frontend` 目录运行 `node --test --test-name-pattern='separate question cards' tests/workspace-domains.mjs` 可单独复测。
+
+从仓库根目录安装锁定依赖、准备 Chromium 并构建。需要三内核复验时，再在 `rust-frontend/` 执行 `npx playwright install --with-deps webkit firefox`。
 
 ```bash
-cd frontend
+cd rust-frontend
 npm ci
 npx playwright install --with-deps chromium
 npm run build
@@ -159,8 +161,9 @@ npm run build
 | --- | --- |
 | `npm run quality:architecture` | 核对退役入口、依赖方向、运行时循环、传输调用及生成类型引用 |
 | `npm run test:domain` | 领域逻辑及启动流程 |
-| `npm run test:runtime` | 调度与恢复、[退出与失效清理](../frontend/tests/workspace-cleanup.mjs)、[查询与迟到响应隔离](../frontend/tests/workspace-queries.mjs) |
+| `npm run test:runtime` | 调度与恢复、[退出与失效清理](../rust-frontend/tests/workspace-cleanup.mjs)、[查询与迟到响应隔离](../rust-frontend/tests/workspace-queries.mjs) |
 | `npm run test:http` / `npm run test:recovery` | HTTP 传输与工作台请求、断线后重订和目标失权 |
+| `npm run test:fe13` | 已构建的新版上执行 FE13 浏览器专项，按 `PLAYWRIGHT_BROWSER` 分别运行。 |
 | `npm run test:matrix` | 核对交互矩阵和验收工具的编号、断言与异步结果处理 |
 | `npm run test:baseline-ui` | 生成当前构建的合成页面截图与指标。与[原视觉基线](progress/frontend-performance.md)按内核和视口分别对照 |
 | `npm run test:session-list` | 会话控制模块、分页、排序、批量、交互状态及跨设备阅读冲突 |
@@ -180,7 +183,7 @@ npm run build
 | `npm run test:workspace-stability` | 合成工作台切换与断线恢复。默认 60 秒，用 `RC_WORKSPACE_SOAK_SECONDS` 指定时长，传入 `-- --touch` 选择触控视口。Chromium 堆样本用于诊断，持续时间以实际输出为准 |
 | `npm run test:auth-baseline` / `test:interaction-performance` / `test:interaction-latency` | 固定网络、读取、几何与交互延迟基准 |
 
-要复核[单一服务工作台的界面变化](single-service-implementation.md#界面复验)，先在 `frontend/` 构建，再运行以下命令。测试使用合成会话，只有显式设置目录时才写截图。每次使用新建的临时目录，避免覆盖以前的证据。
+要复核[单一服务工作台的界面变化](single-service-implementation.md#界面复验)，先在 `rust-frontend/` 构建，再运行以下命令。测试使用合成会话，只有显式设置目录时才写截图。每次使用新建的临时目录，避免覆盖以前的证据。
 
 ```bash
 screenshots=$(mktemp -d)
@@ -200,7 +203,7 @@ PLAYWRIGHT_BROWSER=webkit npm run test:workspace:domains
 
 GitHub CI 中 `test:operations` 或 `test:workspace:domains` 失败时，先看运行摘要里的失败用例名和栈位置。需要完整上下文时下载本次运行的 `operations-<重试序号>` 或 `workspace-domains-<重试序号>` 附件，搜索 `not ok `。这两组 TAP 报告保留七天。
 
-用例清单见 [workspace-domains.mjs](../frontend/tests/workspace-domains.mjs)。入口按顺序导入测试模块，可直接运行单个文件，例如 `node --test tests/workspace/personal-sync.mjs`。覆盖会话目录与分页、消息与流式显示、设备与连接、偏好、审批、会话管理、目录浏览、账号、布局及无障碍等。每个用例通过 `withWorkspaceFixture` 创建独立回环静态服务、浏览器上下文和合成 HTTP/WSS 状态，退出释放资源。`loginWorkspace` 核对强制改密前不读取私有目录。独立短测试不替代完整回归。
+用例清单见 [workspace-domains.mjs](../rust-frontend/tests/workspace-domains.mjs)。入口按顺序导入测试模块，可直接运行单个文件，例如 `node --test tests/workspace/personal-sync.mjs`。覆盖会话目录与分页、消息与流式显示、设备与连接、偏好、审批、会话管理、目录浏览、账号、布局及无障碍等。每个用例通过 `withWorkspaceFixture` 创建独立回环静态服务、浏览器上下文和合成 HTTP/WSS 状态，退出释放资源。`loginWorkspace` 核对强制改密前不读取私有目录。独立短测试不替代完整回归。
 
 完整工作台有状态流程拆为 `tests/workspace/` 下的九个阶段：`session-list` → `shell` → `catalog-chat` → `preferences-commands` → `interactions-settings` → `lifecycle` → `recovery-markers` → `account-devices` → `registration`。各场景接收显式公共上下文；模拟状态通过同一夹具管理。原完整流程、操作次数、安全及未知结果核对断言继续按原顺序执行；如需定位阶段，可通过以下命令运行指定阶段及必要的前序阶段：
 
