@@ -159,12 +159,15 @@ export function useDockLayout(
     observer.observe(document.documentElement)
     // Anchor the first hit target before paint. Later changes stay frame-coalesced.
     updateBounds()
-    // Only the mobile list needs space below a variable-height stack.
-    const list = node.closest('.workspace')?.querySelector<HTMLElement>('.thread-list')
+    // A collapsed mobile banner can cover the last message controls as well as the list.
+    const workspace = node.closest<HTMLElement>('.workspace')
+    const list = workspace?.querySelector<HTMLElement>('.thread-list')
     const size =
-      list &&
+      workspace &&
       new ResizeObserver(([entry]) => {
-        list.style.setProperty('--list-dock-height', Math.ceil(entry.contentRect.height) + 'px')
+        const height = Math.ceil(entry.contentRect.height) + 'px'
+        list?.style.setProperty('--list-dock-height', height)
+        workspace.style.setProperty('--dock-height', height)
       })
     size?.observe(node)
     const binding = new AbortController()
@@ -186,6 +189,7 @@ export function useDockLayout(
       boundsFrame.cancel()
       size?.disconnect()
       list?.style.removeProperty('--list-dock-height')
+      workspace?.style.removeProperty('--dock-height')
       binding.abort()
       stop()
     })

@@ -526,6 +526,13 @@ select:focus-visible,
 .workspace.mobile-layout:not(.mobile-chat) .interaction-window-stack:not(.interaction-answer-in-workspace) {
   bottom: max(var(--interaction-bottom, 8px), env(safe-area-inset-bottom));
 }
+/* Let the existing reader follow the end of the content without resizing
+   the transcript viewport or jumping away from an older reading position. */
+.mobile-layout.mobile-chat:has(> .interaction-window-stack .interaction-banner) .transcript-content::after {
+  display: block;
+  content: '';
+  height: calc(var(--dock-height) + var(--interaction-lift));
+}
 .workspace.mobile-layout .chat :is(.status-strip, .composer:last-child) {
   position: sticky;
   bottom: 0;
