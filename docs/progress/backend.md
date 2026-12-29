@@ -1,6 +1,41 @@
 # Rust 后端进度与专项验证
 
-[第 84 阶段最终交接](backend-handoff.md)和 [P6 总报告](backend-p6.md)列出当前进度、证据边界和剩余风险。
+[当前交接](backend-handoff.md)和 [P6 首次盘点](backend-p6.md)列出进度、证据边界和剩余风险。
+
+<a id="main-9b68fa97"></a>
+## 2026-12-29 · 主线计划上报与偏好读取增量
+
+实现 `5fb81176125b6ceb046cccdc731202c104da8071`。共同祖先 `96bfb982` 至 `origin/main` 的 `9b68fa976d734ff71ae3ac42d74d9a41b14510c9` 有 15 个新提交，7 个涉及产品代码。核对了 3 个后端提交及相关前端变化。保留产品 `ee625a36` 和统一清单 `96bfb982`，未合并主线。测试时通过 git archive 单独导出参考，原版前端、Python、主线测试、生成类型和契约未动。Rust 仅在内存里记录原生报告号及错误原因。
+
+| 主线 | 功能 | Rust 行为和验证范围 |
+| --- | --- | --- |
+| `40cd74db` | F18-012、013、014、016 | 只有合法非空清单能替换当前进度和加密记录。换轮、关闭重接、同名其他账号、删除标记和写入积压分别验证。 |
+| `d2da14d9` | F18-012、015、060、061、113 | 500 项、单项 4096 字符、总计 200000 字符。每次匹配本轮的原生上报分配独立的 `planReportId`，`planIssue` 仅限计划详情。重复内容可确认，非法上报保持修订及确认时间。方案变更不代替阶段回报。 |
+| `6cf115d1` | F21-018、021、022 | 普通身份读沿用独立互斥，额度查询阻塞时两个设备共享一次核对。含排队达到 2 秒的 GET 仅记三项耗时，取消路径覆盖，进程内 30 秒限记一次。客户端 15 秒超时及 2 秒后补读一次仍属主线 Web。 |
+| `c6741182`、`3154bc26`、`3e83892a`、`f55694f5` 及上述提交的界面部分 | F09-079、080，F15-015、016，F18-011、109、112，F21-032，F22-037 | 尺寸、折叠、会话高亮、焦点、提问布局及重试在独立主线 Web 核对。F18-112 另核方案与清单分离。冻结版页面仍按原行为运行。 |
+
+**差异和原始失败**。修复前同输入下 Rust 清空空表、丢弃 101 项及 1001 字符、接受纯空白。主线 Python 保留旧进度并给出原因。修复后两套参考各自保留原断言。新浏览器专项最初在两端的 `waiting for report` 失败。重新生成消息收到 confirmed 后，刷新控制快照期间回落到普通目录，缺失活动轮次使页面提前显示“本轮已结束”。Rust 仅在目录实时核验及已接入根会话均为活动、身份相同且未释放时补入轮次和起始时间，保留目录原有发送限制。主线 Python 同一断言仍失败，未修改参考或放宽测试。
+
+**隔离实测**。Linux x64 断网构建，Rust 0.0.4，Web 0.0.5。原版开发构建、格式、严格 Clippy、354 个 Rust 测试和中央库 schema 通过。主线 Python 50 项、主线 Web 类型和构建、会话列表 74 项、Chromium 工作台前五段通过。Python 和 Rust 各用临时状态、证书、合成账户、独立回环端口、SSH 和原生协议夹具。两套参考的计划、历史及偏好读专项通过。临时嵌入主线 Web 的 Rust 进程以首页 SHA-256 核对静态资源，两个 Chromium 上下文实测取消、一次确认、重复报告、无效保留、101 项和换轮通过。此临时构建不供安装或部署。
+
+```bash
+ref=9b68fa976d734ff71ae3ac42d74d9a41b14510c9
+bash scripts/container-build-rust.sh dev
+bash scripts/verify-rust-container.sh schema
+bash scripts/verify-rust-container.sh task_progress plan_history preference_latency
+bash scripts/verify-rust-container.sh --reference "$ref" task_progress plan_history preference_latency
+bash scripts/verify-rust-container.sh --reference "$ref" usage preferences plan_review plan_release plan_tool adoption
+bash scripts/verify-rust-container.sh --reference "$ref" unit test_plan_history test_plan_proposals test_plan_workflow test_preference_slots test_management.UsageTests.test_preference_account_does_not_wait_for_quota_and_coalesces_reads
+bash scripts/verify-rust-plan-browser.sh "$ref" --case rust
+# 以下为保留的主线参考失败
+bash scripts/verify-rust-plan-browser.sh "$ref" --case python
+```
+
+主线参考的 `collaboration first_mode serial_messages preference_wait`、冻结参考的 `active_catalog attachment_order` 通过。容器内 `catalog_pages` 的浏览器子例找不到 node。保留该失败，改用本机隔离命名空间及 Playwright 缓存重跑同一脚本，Python 和 Rust 的 10 对场景全部通过。首次编译期间历史模块修改尚未完成，出现 Rust 类型错误和格式差异，整合后完整开发构建通过。浏览器入口的首次隔离挂载缺少只读目标目录，修正后完整脚本重新构建并通过 Rust 场景。
+
+主线独立前端副本执行 `node --test --test-concurrency=3 tests/workspace/{plan-mode,task-progress,session-preferences,session-actions,session-selection,mobile-interactions}.mjs`，模拟接口 155/156 通过。保留 `session-selection.mjs:210` 长按置顶排序等待 5000 毫秒超时。单例重跑 1/1，通过整文件重跑再次观察到相同超时（11/12）。未调整断言。后续需在真实服务的跨目标排序场景独立核对。
+
+12 个 F 号追加证据，含队列外 F21-018。11 个队列内功能沿用原状态，累计仍为 776/942。P4 审计 670 项通过，至 P5-07 的 788 项有 873 条记录及 2033 处源码定位。P6 全量审计依然在 F21-001 缺记录处失败。回退可在隔离副本按 `7f405113` 重建，数据库版本未改变。旧代码无法显示超过旧限制的清单，回退前需保留新版私有状态副本。H054 历史差异、Windows x64 和 Apple Silicon 实机、24 小时基准与 72 小时长稳继续单列。
 
 <a id="p5-08"></a>
 ## 2026-12-29 · P5-08 完整设置与新增聊天偏好

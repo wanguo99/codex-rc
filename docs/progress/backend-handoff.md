@@ -1,6 +1,8 @@
-# Rust 后端开发交接 · 第 84 阶段 P6 总验收完成
+# Rust 后端开发交接 · 主线增量与逐项核销
 
-2026-12-29，`codex-rc` 的 `feature/rust-rc-backend` 分支。**P5/P6 已完成阶段验收，第 84 阶段总报告见 [backend-p6.md](backend-p6.md)；Rust 安装安全边界已验证，但离线导入、签名安装、原子换包和回退仍明确未实现。** 通用构建容器见[离线使用说明](../rust-rc-server.md#共用离线构建镜像)。本次交接只涉及开发分支，不含生产切换或正式发行。
+2026-12-29，`codex-rc` 的 `feature/rust-rc-backend` 分支。第 84 阶段的[首次盘点](backend-p6.md)保留了未通过的全量审计。第 70～84 阶段的文字记录不能代替逐项实施和测试。通用构建容器见[离线使用说明](../rust-rc-server.md#共用离线构建镜像)。本次交接只涉及开发分支，不含生产切换或正式发行。
+
+最新已核对主线 `9b68fa97`。Rust 端实现 `5fb81176` 补入计划报告、有效清单保留、活动轮次和偏好慢读统计。详情和双端复现见[主线增量](backend.md#main-9b68fa97)。冻结的 Web 未更新。主线 Python 在真实浏览器重新生成计划后提前提示轮次结束，须保留参考失败。后续先补 P5-08 起逐项证据、未通过场景和大阶段回归。
 
 ## Goal 与交接位置
 
@@ -298,7 +300,7 @@ batch = {
 assert len(batch) == 788
 report = audit.audit_through(batch, "P5")
 assert report["statuses"] == {'已实现': 776, '部分实现': 12}
-assert (report["updates"], report["locations"]) == (862, 1995)
+assert (report["updates"], report["locations"]) == (873, 2033)
 print(report["statuses"], report["updates"], report["locations"])
 PY
 .venv/bin/python -B scripts/rust_inventory.py --tasks | .venv/bin/python -B -c '
