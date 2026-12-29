@@ -598,3 +598,22 @@ run_matrix_probe current-reread-BD --groups D B --cases creation-receipts catalo
 ```
 
 后面的独立初版测试应切回各自的固定版本和路径。
+
+## 各组按编号的证据索引
+
+四组独立生成。须在本批的场景回执和对应组的完整归档输出已经核对之后执行。例中先输出到新的私有目录。
+
+```bash
+pins=integration/batches/001.json
+for g in A B C D
+do
+  python3 -EsB integration/observations.py "$pins" docs/acceptance/001 docs/comparison/001 "$space/observations-$g" "$g"
+done
+```
+
+- `results.json` 记录提交、构建、所有输入和表格摘要。不同批次另行登记。正式轮读取相应组的 `archive-组名/summary.json` 和 `jobs.jsonl`，检查首轮齐全、重放来自前一次失败、逐次记录及最终未通过清单一致。
+- `interactions.tsv` 的“联调观察”“联调中止标签”指同目录 `scenarios.tsv` 的物理行，表头为第一行。后者只能定位，脚本可能停在上一条已通过的检查标签处。`scenarios.tsv` 再指向联调回执文件和原行号。只有通过该整场检查且有对应标识时才列入联调观察。
+- “归档检查”“条件或负例”“归档间接”“归档首轮失败关联”“归档末轮失败关联”指对应组 `jobs.jsonl` 的物理行。按任务取末次观测。末次完成后重查真实断言、原生检查或 Python 检查标签，另列含受控条件、触发或负面文字的同类标签。派生、调度和仅负例标题等只作间接关联。两列失败只列历史预期涉及的编号，停止时未必执行到该步骤。原始失败即使复验完成仍单列。
+- `features.tsv` 保留全部 F，包括没有直接 W 的项目。按唯一生效 W 统计，跨域不能相加。“Python参考”“Python跳过”“历史标识”指 [Python 用例表](../docs/comparison/001/units/python.tsv)的物理行。C/D 仍须独立核对 Rust 证据。
+- “浏览器依据”仅描述索引内是否有局部观测。“部分验证”表示现行场景或归档断言提供了一部分可追查证据。“未测试”表示这些字段内没有这样的证据，可能已有间接标签、独立服务用例或未走完的失败输入。另查问题单和分组结果判断实际差距。没有自动判为产品已通过的规则。
+- `--partial --archive` 只用于私有目录的小样本验证，不能在仓库内生成正式结果。
