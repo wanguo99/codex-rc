@@ -180,3 +180,5 @@ B、D 各核对 275 个 HTTPS 响应，Web 均为 `b4a551bc8459…`。核对持�
 [001 四组自动发现](../acceptance/001/discovery.jsonl)在 Chromium 两种视口共验证 16 个业务场景，另 8 个先导均通过。核对订阅退出、再订阅、退避与手动并发，使用[现行断言](../../integration/README.md#目标编辑与目录发现复查)。[006 的独立批次](../acceptance/006/README.md)另复现 INT-006 及 INT-016，并已保留旧脚本的差异和各自记录。
 
 [007 同批复核](../acceptance/007/README.md)固定了后端 BASE-08 交接版。后端仅更新五份文档，维护相同的实现和脚本。本批重新装配 A/B/C/D，不改 001 至 006 的来源或结论。
+
+[应用到原会话](../acceptance/001/plan-apply.md)在四组各验证 5 个业务场景，确认主动恢复与计划工具设置的写入边界。另对 [006 D 批量归档](../acceptance/006/catalog-touch.md)独立观察按钮名称与服务回执，六次未再超时，保留 INT-032 待复验。
