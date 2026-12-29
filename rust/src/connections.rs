@@ -597,7 +597,7 @@ async fn establish(
     proof: &Proof,
     mode: Mode,
     slot: &admission::Slot,
-) -> Api<Live> {
+) -> Api<(Live, Arc<initial::InitialAccount>)> {
     let epoch = slot.epoch.clone();
     let alerts = app.alerts.clone();
     let notification_epoch = epoch.clone();
@@ -795,10 +795,8 @@ async fn establish(
         changes: app.hub.changes.clone(),
     };
     authorize(app, user, t, mode).await?;
-    if !l.usable() {
-        return Err(rpc::CATALOG_LOST);
-    }
-    Ok(l)
+    proof_window.check_publication(l.usable(), rpc::CATALOG_LOST)?;
+    Ok((l, proof_window))
 }
 
 /// A verified connection replaces all previous identity-bound state atomically.
@@ -895,7 +893,7 @@ async fn publish(app: &App, user: &User, attempt: attempts::Pending) -> Api<Arc<
     } else {
         STALE
     };
-    let mut l = tokio::select! {
+    let (mut l, proof_window) = tokio::select! {
         biased;
         _ = stopped.cancelled() => return Err(cancelled),
         _ = app.draining.cancelled() => return Err(cancelled),
@@ -917,9 +915,7 @@ async fn publish(app: &App, user: &User, attempt: attempts::Pending) -> Api<Arc<
         }
         t.recovery = current.recovery;
     }
-    if !l.usable() {
-        return Err(STALE);
-    }
+    proof_window.check_publication(l.usable(), STALE)?;
     let verified = vault::save(app, &mut tx, &t, &proof).await?;
     attempts::verified(&mut tx, &t, &proof.op, mode).await?;
     if mode == Mode::Enroll {
@@ -988,9 +984,10 @@ async fn publish(app: &App, user: &User, attempt: attempts::Pending) -> Api<Arc<
         }
     }
     l.target = targets::lookup(&mut tx, user, &t.id).await?;
-    if stopped.is_cancelled() || app.draining.is_cancelled() || !l.usable() {
+    if stopped.is_cancelled() || app.draining.is_cancelled() {
         return Err(cancelled);
     }
+    proof_window.check_publication(l.usable(), cancelled)?;
     tx.commit().await?;
     app.hub.errors.lock().map_err(|_| INTERNAL)?.remove(&t.id);
     let live = {

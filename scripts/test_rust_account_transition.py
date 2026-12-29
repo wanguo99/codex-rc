@@ -1,4 +1,4 @@
-"""F08-027/028/030/033. No publication across a moving native identity."""
+"""F07-013/041, F08-027/028/030/033. No publication across a moving native identity."""
 
 import argparse
 import asyncio
@@ -173,6 +173,122 @@ async def run(root, binary, dist):
     )
 
 
+class PublicationHost(WorkspaceHost):
+    blocker = None
+
+    @property
+    def sockets(self):
+        return self.clients
+
+    async def rpc(self, ws, method, params):
+        value = await super().rpc(ws, method, params)
+        if method == "account/read" and self.blocker is not None:
+            self.blocker.execute("BEGIN IMMEDIATE")
+            self.blocker = None
+            self.locked.set()
+        return value
+
+
+async def publication(host, client, db, expected):
+    changed = expected is not None
+    revoked = expected == "authorization_changed"
+    host.loaded.clear()
+    first = success(await client.post(ENROLL, json=host.enrollment(False)))
+    target = first["targetId"]
+    base = "targets/" + target
+    success(await client.post(base + "/disconnect", json={"connectionEpoch": first["connectionEpoch"]}))
+    await closed(host)
+
+    host.frames.clear()
+    credential = host.enrollment(True)["credential"]
+    operation = credential["operationId"]
+    host.locked = asyncio.Event()
+    host.blocker = db
+    try:
+        response = await client.post(base + "/connect", json=credential)
+        check(response.status_code == 202, ("explicit reconnect", response.status_code))
+        pending = success(response)
+        epoch = pending["connectionEpoch"]
+        check(pending["state"] == "connecting" and pending["operationId"] == operation, "admitted operation")
+        check(epoch and epoch != first["connectionEpoch"], "fresh admission epoch")
+        await asyncio.wait_for(host.locked.wait(), 5)
+        (ws,) = host.clients
+        # Ping orders frames on the native stream. Allow the verifier to seal
+        # the reply and reach the blocked publication transaction.
+        async with asyncio.timeout(2):
+            pong = await ws.ping()
+            await pong
+            await asyncio.sleep(0.18)
+            if changed:
+                host.workspace = "second"
+                await host.broadcast({"method": "account/updated", "params": {}})
+            else:
+                await ws.send(notification("chatgpt"))
+            pong = await ws.ping()
+            await pong
+        if revoked:
+            # The same writer commits a real grant change before publication.
+            cursor = db.execute("UPDATE target_grants SET role='read' WHERE target_id=?", (target,))
+            check(cursor.rowcount == 1, "synthetic grant")
+            db.commit()
+    finally:
+        host.blocker = None
+        db.rollback()
+
+    async def settled():
+        view = success(await client.get(base + "/status"))
+        check(view["operationId"] == operation, "reconnect operation replaced")
+        return view if view["state"] != "connecting" else None
+
+    def attempts():
+        return db.execute(
+            """SELECT verified_at IS NOT NULL,error_code FROM connection_attempts
+               WHERE target_id=? AND operation_id=?""",
+            (target, operation),
+        ).fetchall()
+
+    if revoked:
+
+        async def recorded():
+            (row,) = attempts()
+            return row[1]
+
+        code = await eventually(recorded)
+        check((await client.get(base + "/status")).status_code == 404, "revoked target visible")
+    else:
+        result = await eventually(settled)
+        code = result["errorCode"]
+        if changed:
+            check(result["state"] == "failed" and result["connectionEpoch"] is None, "stale proof published")
+        else:
+            check(result["state"] == "online" and result["connectionEpoch"] == epoch, "routing ready epoch")
+    if changed:
+        await closed(host)
+        check(len(host.calls("account/read")) == 1, "retired proof must not restart verification")
+    audit = db.execute(
+        "SELECT operation_id,outcome FROM audit WHERE action='target.connect' AND object_id=?", (target,)
+    ).fetchall()
+    check(attempts() == [(not changed, code)], "reconnect verification record")
+    check(audit == ([(operation, code)] if changed else []), "reconnect failure audit")
+    saved = db.execute("SELECT COUNT(*) FROM target_passwords WHERE target_id=?", (target,)).fetchone()
+    check(saved == (int(not changed),), "password publication")
+    check(len(host.auth) == 2 and not host.responses, "no replay")
+    check(not host.calls("thread/resume") and not host.calls("turn/start"), "no resume or turns")
+    safe = code if code in (None, "authorization_changed", "codex_account_changed") else "other"
+    check(code == expected, ("publication error", expected, safe))
+
+
+async def run_publication(root, binary, expected):
+    port = free_port()
+    check(port not in (7002, 8001), "reserved port")
+    async with PublicationHost(root).listen() as host:
+        with start_rust(root, port, binary) as (initial, cert, path), closing(sqlite3.connect(path)) as db:
+            async with login(f"https://127.0.0.1:{port}", cert.parent, initial) as client:
+                await rotate(client, initial, secrets.token_urlsafe(24))
+                await publication(host, client, db, expected)
+    print("PASS Rust reconnect publication", expected or "routing ready", flush=True)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary", type=Path, nargs="?")
@@ -181,4 +297,8 @@ if __name__ == "__main__":
     for binary in [None, args.binary.resolve(strict=True)] if args.binary else [None]:
         with tempfile.TemporaryDirectory() as tmp, private_environment(Path(tmp)):
             asyncio.run(run(Path(tmp), binary, args.dist.resolve(strict=True)))
+    if args.binary:
+        for expected in (None, "authorization_changed", "codex_account_changed"):
+            with tempfile.TemporaryDirectory() as tmp, private_environment(Path(tmp)):
+                asyncio.run(run_publication(Path(tmp), args.binary.resolve(strict=True), expected))
     finish()
