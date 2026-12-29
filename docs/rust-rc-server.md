@@ -455,10 +455,25 @@ cargo build --manifest-path rust/Cargo.toml --release --locked
 
 本机构建结果位于 `rust/target/release/codex-rc` 或 `rust/target/release/codex-rc.exe`。内嵌前端之后可单独复制可执行文件。
 
-Linux x64 也可复用[仓库构建容器](shared-release.md#container-builder)。第一步准备镜像，`prepare` 联网准备锁定的依赖。`build` 只使用已提交源码，断网执行前端构建、Rust 格式检查、Clippy、测试和发布优化构建。不会发布或部署服务。
+### 原版 Web 与两种后端
+
+Linux x64 使用[主线 Devtool](build-framework.md)的 A、C 两套配置。A 选择 Python，C 选择本分支的 `rust/`，均选择 `frontend/`。准备好镜像与依赖缓存后，可在普通 Docker 用户下运行[断网入口](../scripts/rust_devtool_offline.py)。该入口核对 Devtool 摘要，限制每次构建使用独立临时目录，只对断网、只读、固定镜像 ID 的框架容器把固定临时路径映射到本次目录。容器结束后删除映射目录。主线的任务图、测试退出状态和审计要求均保留。
 
 ```bash
-make builder
+export TMPDIR=/builder/RAN TMP=/builder/RAN TEMP=/builder/RAN RUST_TMPDIR=/builder/RAN
+python3 -IB scripts/rust_devtool_offline.py A test-integration
+python3 -IB scripts/rust_devtool_offline.py C test-integration
+python3 -IB scripts/rust_devtool_offline.py C test
+```
+
+任务目录分别在 `output/config-origin-backend-origin-frontend` 和 `output/config-rust-backend-origin-frontend`。需要固定候选时先核对构建证据中的提交、工作树状态与摘要，保存本次产物后再启动同配置任务。断网 A 不执行实时审计，C 需独立可信的 Python 和 npm 回执。缺证时质量验收仍未通过，不能以专项通过代替。
+
+### 独立 Rust 容器
+
+独立工具使用另一套镜像和缓存。首次准备基础镜像及依赖需要网络，已有完整离线镜像时从 `build` 开始。`build` 只使用已提交源码，断网执行前端构建、Rust 格式检查、Clippy、测试和发布优化构建。不会发布或部署服务。
+
+```bash
+bash scripts/build-image.sh
 bash scripts/container-build-rust.sh prepare
 bash scripts/container-build-rust.sh build
 cd ".local/artifacts/$(git rev-parse HEAD)/rust"
@@ -469,13 +484,13 @@ sha256sum -c SHA256SUMS
 
 ### 固定前版 Web 的私有验收
 
-离线构建 `package` 时可用 `RUST_WEB_REF` 传入完整工作流引用。传入 `refs/tags/v0.0.5` 或 `refs/tags/v0.0.5-rc.2` 都将前版 Web 固定为 `91a7096a5f8d24a3277621ad53b84c1f2bfaa533`（0.0.5-rc.1）。即使传入另一 `CODEX_RC_PREVIOUS_COMMIT` 也使用该固定值。历史标签保留各自的映射，普通分支使用指定的后备提交，缺省沿用工作流默认值。本地无工作流引用时可设置 `PORTABLE_BASELINE` 指定前版源码。普通新装构建无需这些变量。
+离线构建 `package` 时可用 `RUST_WEB_REF` 传入完整工作流引用，`RUST_WEB_EVENT` 指定 `push` 或 `workflow_dispatch`。传入 `refs/tags/v0.0.5` 或 `refs/tags/v0.0.5-rc.2` 都将前版 Web 固定为 `91a7096a5f8d24a3277621ad53b84c1f2bfaa533`（0.0.5-rc.1）。即使传入另一 `CODEX_RC_PREVIOUS_COMMIT` 也使用该固定值。七个历史标签保留各自的映射。其他标签推送必须显式提供 `CODEX_RC_PREVIOUS_COMMIT`。仅手动工作流或无引用的本地选择允许使用历史默认值。本地可设置 `PORTABLE_BASELINE` 指定前版源码。普通新装构建无需这些变量。
 
 使用 [Web 前版选择](../scripts/rust_previous_commit.py)和[受检导出](../scripts/rust_web_baseline.sh)核对来源、祖先关系、归档、锁文件及逐文件内容，再在断网环境独立构建原版资源。0.0.5-rc.1 的 `git archive` 前端子树 SHA-256 为 `5e712c90e397bd0a00dac3aec88c0390a35d6cdf641d07b2c78e8d69e2c027df`。优先复用 `codex-rc-rust-builder:1.101.0-rc1`，本机首次验证镜像为 `sha256:86ef7e46f7ede4d7a86c6ce33e30519acf3cd050de65d41ca82d881d4adfa2a7`。若缺少该镜像，向 `bash scripts/rust_baseline_image.sh "$RC1_FRONTEND" "$TARBALLS"` 提供前版前端目录和仅含 Vite 7.3.7、Terser 5.44.1 的公开 npm 压缩包目录。仅在 SHA-512 与锁文件一致时加入两份缓存，复核 Linux 依赖和断网安装。
 
 ```bash
 image=$(docker image inspect --format '{{.Id}}' codex-rc-rust-builder:1.101.0-rc1)
-RUST_BUILDER_IMAGE="$image" RUST_WEB_REF=refs/tags/v0.0.5 \
+RUST_BUILDER_IMAGE="$image" RUST_WEB_EVENT=push RUST_WEB_REF=refs/tags/v0.0.5 \
   OUT="$NEW_PACKAGE" bash scripts/container-build-rust.sh package
 (cd "$NEW_PACKAGE" && sha256sum -c SHA256SUMS && sha256sum -c codex-rc-rust-candidate.tar.gz.sha256)
 ```
@@ -486,7 +501,7 @@ RUST_BUILDER_IMAGE="$image" RUST_WEB_REF=refs/tags/v0.0.5 \
 
 小批开发可用 `bash scripts/verify-rust-container.sh --dist "$DIST" cargo fmt clippy preference build` 复用 `rust/target`。其中 `DIST` 是按当前基线构建的原版 `frontend/dist`。Linux x64 配齐 `.venv` 的 Python 3.13 依赖后，再用 `bash scripts/verify-rust-container.sh --dist "$DIST" preferences order terminal_transport` 在断网容器批量比较两个后端。`push` 子命令独立创建一次性本地 TLS 服务。指定 `--binary` 可改用已构建的候选，默认使用当前调试构建。测试只挂载源码、工具依赖和合成夹具所需文件，容器内无 Docker 套接字。
 
-同一台 Linux x64 主机的开发者可以共用 Docker 镜像 `codex-rc-rust-builder:1.101.0`。拿到镜像后直接运行下列命令，跳过 `make builder` 和 `prepare`。宿主机需要 Bash、Git、Docker 和常用文件工具。使用具有 Docker 权限的普通用户。
+同一台 Linux x64 主机的开发者可以共用 Docker 镜像 `codex-rc-rust-builder:1.101.0`。拿到镜像后直接运行下列命令，跳过基础镜像构建和 `prepare`。宿主机需要 Bash、Git、Docker 和常用文件工具。使用具有 Docker 权限的普通用户。
 
 在本开发机用 `export TMPDIR=/builder/RAN TMP=/builder/RAN TEMP=/builder/RAN`。脚本用 `mktemp -d` 建独立目录，结束清理。另一个可写父目录可用 `RUST_TMPDIR` 指定。保留开发缓存和明确指定的验收输出。原生 Unix 入口仅在断网容器内把 CLI 的固定 Socket 目录映射到此次专用目录。`bash scripts/test-rust-native-clients.sh "$RC" --loopback` 使用同一官方代理和回环 WebSocket 监听。
 

@@ -32,3 +32,22 @@ python3 -IB scripts/test_rust_devtool_profile.py
 两组在 `61d83585` 的干净检出运行 `test-contract`。C 编译原版 Web，A 复用时重新核对摘要，均为 `a60ffc8017a1ad46748dd5a148aaeb5f1fc199f2a018f75721d8fc52cf693b3a`。OpenAPI、事件、生成类型和兼容检查通过，C 另验 Rust schema。两组使用断网容器和本批私有目录。此处没有执行正式候选构建。
 
 **适配前的实测失败**　旧质量套件 22 项中 1 项读取已删除的 `container-job.sh` 出错。前版选择 7 项中 1 项期望旧工作流的默认值，后续还会读取已删除的 `container-build.sh`。保留原结果，分开记录适配复验。
+
+## BASE-03 构建与容器适配
+
+实现 `f0cba27e`。旧入口已删除。改为按 Devtool 的实际任务依赖、主线 Web 测试入口和服务产物核对。构建输入按 A、C 独立导出。前版 Web、源码导出和 Linux 私有演练共用七条固定映射和事件规则。使用 `push` 加未固定的 `refs/tags/v0.0.6` 作合成输入，未给前版时明确失败，未生成包、标签或引用。
+
+- 普通用户通过本机 Docker 套接字执行。新入口只允许框架只读断网作业使用独立映射。SSH 夹具固定路径挂载到本次私有目录，原生 CLI 单独挂载其固定 Socket 子目录。宿主临时目录在 `/builder/RAN` 下。
+- 全部 654 份 Python 源的 Ruff 与格式、六个修改脚本的 Bash 语法、容器 schema 和合并输入检查通过。断网质量、前版选择、受检导出、配置共 74 项通过（含 31 项质量测试）。另跑离线适配器 4 项、SSH 11 项和带 Rust 预检的签名链 8 项。含 Linux 门禁和构建闭环的中间组合 112 项通过，与以上用例有重合。
+- 开发快照先跑 Rust 格式、Clippy、调试构建，496 项通过、4 项忽略。另跑发布向量 16、日志 5、个人库转换和签名链。原始两项工具失败见 BASE-02。
+- 两组开发快照的 `test-integration` 各通过 221 个 HTTPS 资源检查。A 验证双客户端待交互重放、Windows 代理模拟、首次启动及改密重启。C 验证主机密钥拒绝、双 WSS、活跃线程、增量及审批解决。完整验收另用干净提交。此处的构建、容器和单测不产生依赖审计结论。
+
+复查方法见[构建与隔离说明](../rust-rc-server.md#原版-web-与两种后端)。在预演目录执行下列专项。
+
+```bash
+.venv/bin/python -B scripts/test_rust_devtool_offline.py
+bash scripts/verify-rust-container.sh unit test_rust_quality test_rust_previous_commit test_rust_baseline_source test_rust_devtool_profile
+bash scripts/verify-rust-container.sh unit test_ssh_access test_rust_linux_gate test_rust_publish_build
+bash scripts/verify-rust-container.sh cargo fmt clippy build all release-vectors release-journal personal-import release-chain
+bash scripts/verify-rust-container.sh schema
+```
