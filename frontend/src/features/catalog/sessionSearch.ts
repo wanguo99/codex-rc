@@ -34,8 +34,11 @@ export function useSessionSearch(
     controllers?.get(target)?.abort()
     for (const key of scans.keys()) if (scopeTarget(key) === target) scans.delete(key)
   }
-  function reset() {
+  function cancelReads() {
     controllers?.forEach((controller) => controller.abort())
+  }
+  function reset() {
+    cancelReads()
     controllers = undefined
     scans.clear()
     busy.value = false
@@ -111,6 +114,9 @@ export function useSessionSearch(
           if (!source.current(row, ctl.signal)) break
           const failure = source.classify(e)
           if (failure === 'expired') {
+            // Identity expiry applies to the entire batch. Retire its signals
+            // before the owner exits, even if disposal happens after finally.
+            cancelReads()
             source.expired()
             break
           }

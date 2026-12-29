@@ -4839,3 +4839,25 @@ test('W09-035/043 H090 ignores queued work for a retired target until a fresh ex
   assert.deepEqual(calls, ['west', 'east'])
   assert.equal(excerpt(east), 'current east')
 })
+
+test('W09-039 H090 expiry aborts all targets in this scan and requests identity recovery once', async (t) => {
+  const reads = []
+  const { store, publish, events } = scopedLookups(t, {
+    search: async (row, _query, signal) => {
+      reads.push({ target: row.target, signal })
+      if (row.target === west.target) throw new ApiError('expired', 401)
+      return { matches: [] }
+    },
+  })
+  publish(east)
+  publish(west)
+  await store.searchMessages()
+  assert.deepEqual(events, ['expired'])
+  assert.deepEqual(
+    reads.map(({ target, signal }) => [target, signal.aborted]),
+    [
+      ['east', true],
+      ['west', true],
+    ],
+  )
+})

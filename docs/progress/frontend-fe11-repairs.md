@@ -297,3 +297,20 @@ for engine in chromium firefox webkit; do
   node --test --test-concurrency=2 frontend/tests/tasks/{goal-reentry,goals,plan-tools}.test.mjs
 done
 ```
+
+## FE11.7 第六轮补修
+
+### R47 P1 正文扫描身份过期后的信号清理
+
+W09-039、040，H090。第五轮与第六轮三核均在历史第 630 题的 `aborted: true` 处失败。R39 的[搜索模块](../../frontend/src/features/catalog/sessionSearch.ts)改用每目标的控制器。身份失效时已停止后续扫描并通知上层，但 finally 在组件释放前丢弃了这些控制器，前几个读取信号仍显示有效。未观察到越权读取或额外写入。
+
+身份过期现在撤销整批信号后交给身份恢复。保留单一目标解绑只取消该目标，以及 403、404 处理失权行的逻辑。新增[双目标反例](../../frontend/tests/session-list-store.mjs)在第六轮源码上两个信号均为 false，整套 218/219。修复后目录组 219/219，三个内核分别通过历史偏好 12/12 和工作台搜索与偏好 14/14。另通过类型、规范、架构、身份调用、矩阵和完整构建预算。HTML SHA-256 `58620132142244a45dd3fe2daddd75d6c1562206c1f1131b80c222d0a06402c6`。
+
+```bash
+npm --prefix frontend run test:session-list
+for engine in chromium firefox webkit; do
+  export PLAYWRIGHT_BROWSER=$engine
+  .venv/bin/python -B scripts/frontend_acceptance/run_browser.py --suite history --conditions --cases --jobs 1 --match preferences.test.mjs
+  node --test frontend/tests/workspace/{catalog-search,session-preferences}.mjs
+done
+```
