@@ -168,10 +168,39 @@ async function snapshot(response, device) {
   return response.json()
 }
 
+// Changing the filter or unloading the page can cancel a row's first
+// message-time read while the server is still opening its SSH history
+// channel. Check one complete clock per target before leaving each view.
+function firstClocks(page, current = () => true) {
+  return Promise.all(
+    views.map((view) => {
+      const prefix = origin + '/api/v2/targets/' + view.targetId + '/threads/'
+      return page.waitForResponse(
+        (r) =>
+          r.url().startsWith(prefix) &&
+          r.url().endsWith('/message-time?archived=false') &&
+          current(r.request()),
+      )
+    }),
+  )
+}
+
+async function checkClocks(responses, device) {
+  for (const [i, response] of responses.entries()) {
+    const value = await snapshot(response, device)
+    assert.equal(response.request().method(), 'GET')
+    assert.equal(value.targetId, views[i].targetId)
+    assert.equal(value.epoch, views[i].epoch)
+    assert.ok(threads.includes(value.threadId))
+    assert.ok(response.url().endsWith('/threads/' + value.threadId + '/message-time?archived=false'))
+  }
+}
+
 async function reloadPreferences(page, device) {
   // A GET from the outgoing document can finish during reload. Bind each
   // response to the first matching request issued by the new document.
   const urls = views.map(preferences)
+  const current = new WeakSet()
   const requests = new Map()
   let navigation
   let committed
@@ -180,6 +209,7 @@ async function reloadPreferences(page, device) {
     if (request.isNavigationRequest()) {
       navigation = request
     } else if (committed && committed === navigation && request.method() === 'GET') {
+      current.add(request)
       const url = request.url()
       if (urls.includes(url) && !requests.has(url)) requests.set(url, request)
     }
@@ -194,7 +224,12 @@ async function reloadPreferences(page, device) {
       const response = await page.waitForResponse((r) => r.request() === requests.get(url))
       return snapshot(response, device)
     })
-    const [results, document] = await Promise.all([Promise.all(reads), page.reload()])
+    const [results, clocks, document] = await Promise.all([
+      Promise.all(reads),
+      firstClocks(page, (request) => current.has(request)),
+      page.reload(),
+    ])
+    await checkClocks(clocks, device)
     assert.ok(document && document.request() === committed && committed === navigation, 'main frame reload')
     return results
   } finally {
@@ -239,14 +274,16 @@ try {
   await page.goto(origin)
   await page.getByLabel('用户名', { exact: true }).fill(user)
   await page.getByLabel('密码', { exact: true }).fill(password)
-  const [initial] = await Promise.all([
+  const [initial, clocks] = await Promise.all([
     Promise.all(views.map((view) => page.waitForResponse(preferences(view)))),
+    firstClocks(page),
     page.waitForEvent('websocket'),
     page.getByRole('button', { name: '登录', exact: true }).click(),
   ])
   const device = initial[0].request().headers()['x-rc-device']
   assert.ok(device)
   assert.deepEqual(await Promise.all(initial.map((r) => snapshot(r, device))), views)
+  await checkClocks(clocks, device)
   const sort = page.getByLabel('会话排序', { exact: true })
   const filter = page.getByLabel('筛选值', { exact: true })
   await sort.selectOption('manual')
