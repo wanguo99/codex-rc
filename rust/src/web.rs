@@ -18,7 +18,7 @@ use tokio_util::{sync::CancellationToken, task::TaskTracker};
 
 use crate::{auth, config::Config, store::Store};
 mod assets;
-pub(crate) use assets::{built as frontend_built, package_info};
+pub(crate) use assets::{built as frontend_built, export_assets, package_info, probe_service};
 
 pub type Api<T = Json<Value>> = Result<T, Fault>;
 
@@ -210,6 +210,7 @@ pub struct Core {
     pub kdf: Arc<Semaphore>,
     pub dummy_password: String,
     pub update: crate::update_notice::UpdateNotice,
+    pub(crate) notices: crate::updates::notices::Notices,
     pub workbenches: TaskTracker,
     pub tasks: crate::runtime::Tasks,
     pub draining: CancellationToken,
@@ -233,6 +234,7 @@ impl App {
             store,
             plans: Default::default(),
             alerts: Default::default(),
+            notices: Default::default(),
             cleanup: Default::default(),
             appearance_slots: Semaphore::new(4),
             push_key: Default::default(),

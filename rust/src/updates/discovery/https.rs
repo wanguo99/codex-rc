@@ -1,13 +1,14 @@
 //! Direct HTTPS only. The caller chooses an operation, never an authority,
 //! URL, proxy, TLS policy or arbitrary HTTP fields. Redirects are never followed.
 use super::{Failure, MAX_PAGES, PER_PAGE};
+use crate::http_wire::{line, read_body};
 use rustls::{
     ClientConfig, RootCertStore,
     pki_types::{CertificateDer, ServerName, pem::PemObject},
 };
 use std::{sync::Arc, time::Duration};
 use tokio::{
-    io::{AsyncBufRead, AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWriteExt, BufReader},
+    io::{AsyncRead, AsyncWriteExt, BufReader},
     net::TcpStream,
     time::timeout,
 };
@@ -100,8 +101,12 @@ fn system_tls() -> Result<TlsConnector, Failure> {
 }
 
 impl From<std::io::Error> for Failure {
-    fn from(_: std::io::Error) -> Self {
-        Self::Unavailable
+    fn from(error: std::io::Error) -> Self {
+        if error.kind() == std::io::ErrorKind::InvalidData {
+            Self::Invalid
+        } else {
+            Self::Unavailable
+        }
     }
 }
 
@@ -129,22 +134,6 @@ pub(in crate::updates) async fn fetch(
     timeout(Duration::from_secs(8), exchange)
         .await
         .map_err(|_| Failure::Unavailable)?
-}
-
-// Limit each read before buffering. A peer need not ever send a newline.
-async fn line(
-    input: &mut (impl AsyncBufRead + Unpin),
-    dst: &mut Vec<u8>,
-    limit: usize,
-) -> Result<(), Failure> {
-    let count = input
-        .take((limit - dst.len()) as u64)
-        .read_until(b'\n', dst)
-        .await?;
-    if count < 2 || !dst.ends_with(b"\r\n") {
-        return Err(Failure::Invalid);
-    }
-    Ok(())
 }
 
 fn decimal(value: &str) -> Option<u64> {
@@ -215,55 +204,6 @@ async fn response(
         .transpose()?;
     let body = read_body(&mut input, len, field("Transfer-Encoding")?, MAX_BODY).await?;
     Ok(Reply::Data { body, etag })
-}
-
-async fn read_body(
-    input: &mut (impl AsyncBufRead + Unpin),
-    len: Option<u64>,
-    transfer: Option<&str>,
-    limit: usize,
-) -> Result<Vec<u8>, Failure> {
-    let mut body = Vec::new();
-    match (len, transfer) {
-        (Some(n), None) if n <= limit as u64 => {
-            body.resize(n as usize, 0);
-            input.read_exact(&mut body).await?;
-        }
-        (None, Some(enc)) if enc.eq_ignore_ascii_case("chunked") => {
-            let mut size = Vec::new();
-            let mut overhead = 0;
-            loop {
-                size.clear();
-                line(input, &mut size, 256).await?;
-                overhead += size.len() + 2;
-                let Ok(httparse::Status::Complete((end, n))) = httparse::parse_chunk_size(&size)
-                else {
-                    return Err(Failure::Invalid);
-                };
-                let start = body.len();
-                if end != size.len() || n > (limit - start) as u64 || overhead > 256 * 1024 {
-                    return Err(Failure::Invalid);
-                }
-                body.resize(start + n as usize, 0);
-                input.read_exact(&mut body[start..]).await?;
-                let mut crlf = [0; 2];
-                input.read_exact(&mut crlf).await?;
-                if crlf != *b"\r\n" {
-                    return Err(Failure::Invalid);
-                }
-                if n == 0 {
-                    break;
-                }
-            }
-        }
-        (None, None) => {
-            if input.take(limit as u64 + 1).read_to_end(&mut body).await? > limit {
-                return Err(Failure::Invalid);
-            }
-        }
-        _ => return Err(Failure::Invalid),
-    }
-    Ok(body)
 }
 
 #[cfg(test)]

@@ -72,6 +72,9 @@ async fn serve(
     app.tasks
         .observers
         .spawn(crate::monitor::observe(app.clone()));
+    app.tasks
+        .observers
+        .spawn(crate::updates::notices::Notices::maintain(app.clone()));
     let router = web::routes(app.clone());
     let acceptor = RustlsAcceptor::new(tls).acceptor(listener::Capacity::new());
     for listener in listeners {

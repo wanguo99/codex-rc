@@ -289,6 +289,44 @@ impl Store {
         Ok((tx, schema))
     }
 
+    /// Pin a read-only health sample to a single Rust ledger. The caller closes
+    /// this connection before releasing the last writer in a running installation.
+    pub(crate) async fn monitor_ledger(dir: &Path) -> Result<SqliteConnection> {
+        Self::require_stamp(dir)?;
+        let mut db = snapshot::observe(&dir.join(DB_FILE)).await?;
+        sqlx::query("BEGIN").execute(&mut db).await?;
+        let checked = Self::check_schema(&mut db, SCHEMA).await;
+        if let Err(error) = checked {
+            sqlx::Connection::close(db).await?;
+            return Err(error);
+        }
+        Ok(db)
+    }
+
+    /// A binary-only switch must not migrate either database. Recheck both
+    /// before and after stopping RC, and again before removing the old binary.
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    pub(crate) async fn release_state(dir: &Path, require_idle: bool) -> Result<()> {
+        use sqlx::Connection;
+        let mut db = Self::monitor_ledger(dir).await?;
+        check_integrity(&mut db).await?;
+        if require_idle {
+            let pending:bool=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM central_operations WHERE state IN ('submitting','awaiting_confirmation'))")
+                .fetch_one(&mut db).await?;
+            ensure!(!pending, "An RC operation is pending");
+        }
+        db.close().await?;
+        let mut personal = snapshot::observe(&dir.join(PERSONAL)).await?;
+        sqlx::query("BEGIN").execute(&mut personal).await?;
+        ensure!(
+            personal_version(&mut personal).await? == PERSONAL_VERSION,
+            "Personal migration required"
+        );
+        check_integrity(&mut personal).await?;
+        personal.close().await?;
+        Ok(())
+    }
+
     pub async fn open(config: &Config, check: bool) -> Result<Self> {
         let interactive = std::io::stdin().is_terminal() && std::io::stdout().is_terminal();
         Self::start(config, check, interactive, |initial| {

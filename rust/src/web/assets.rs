@@ -5,6 +5,9 @@ use axum::{
 };
 use rust_embed::RustEmbed;
 
+mod probe;
+pub(crate) use probe::probe_service;
+
 use super::{INTERNAL, METHOD, MISSING};
 
 #[derive(RustEmbed)]
@@ -72,6 +75,34 @@ pub(crate) async fn package_info() -> anyhow::Result<serde_json::Value> {
         "frontendSha256":assets,"frontendFiles":count,"exampleSha256":sha256(example),
         "updateKeySha256":sha256(key),"sqliteVersion":sqlite}),
     )
+}
+
+pub(crate) async fn export_assets(destination: &std::path::Path) -> anyhow::Result<()> {
+    use crate::{platform, store::snapshot};
+    use anyhow::{Context, ensure};
+    use std::path::Component;
+    package_info().await?;
+    snapshot::publish_tree(destination, |stage| {
+        for name in Frontend::iter() {
+            let path = std::path::Path::new(name.as_ref());
+            ensure!(
+                path.components()
+                    .all(|part| matches!(part, Component::Normal(_))),
+                "Unexpected bundled path"
+            );
+            let mut folder = stage.to_owned();
+            for child in path.parent().context("Missing asset name")?.components() {
+                folder.push(child);
+                if !folder.try_exists()? {
+                    platform::create_dir(&folder)?;
+                }
+                platform::check_private(&folder, true)?;
+            }
+            let file = Frontend::get(&name).context("Missing bundled asset")?;
+            platform::write_new(&stage.join(path), &file.data)?;
+        }
+        Ok(())
+    })
 }
 
 /// Mark only successful fingerprinted file responses, never a matching URL alone.

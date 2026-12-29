@@ -9,6 +9,7 @@ mod crypto;
 mod directories;
 mod doctor;
 mod events;
+mod http_wire;
 mod interaction;
 mod listener;
 mod monitor;
@@ -70,6 +71,15 @@ async fn main() -> Result<()> {
         println!("{}", stubs::inventory());
         return Ok(());
     }
+    if let Some(destination) = &args.export_public_assets {
+        anyhow::ensure!(
+            args.command.is_none(),
+            "Asset export takes no other commands"
+        );
+        let dest = config::resolve(&std::env::current_dir()?, destination.clone())?;
+        web::export_assets(&dest).await?;
+        return Ok(());
+    }
     if args.package_info {
         anyhow::ensure!(
             args.command.is_none(),
@@ -79,6 +89,32 @@ async fn main() -> Result<()> {
         return Ok(());
     }
     platform::require_user()?;
+    if args.probe_service {
+        anyhow::ensure!(
+            args.command.is_none(),
+            "--probe-service is a standalone operation"
+        );
+        println!("{}", web::probe_service(&Config::load(&args)?).await?);
+        return Ok(());
+    }
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    if let Some(config::Command::VerifyUpdate(request)) = args.command {
+        anyhow::ensure!(
+            args.data_dir.is_none() && args.config.is_none() && !args.check,
+            "Specify only the installed root and optional GitHub inbox"
+        );
+        println!("{}", request.run().await?);
+        return Ok(());
+    }
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    if let Some(config::Command::PublishLocal(request)) = args.command {
+        anyhow::ensure!(
+            args.data_dir.is_none() && args.config.is_none() && !args.check,
+            "The publisher uses only the installed root"
+        );
+        println!("{}", request.run().await?);
+        return Ok(());
+    }
     if let Some(config::Command::UpdateWorker { root }) = &args.command {
         anyhow::ensure!(
             args.data_dir.is_none() && args.config.is_none() && !args.check,
@@ -107,9 +143,17 @@ async fn main() -> Result<()> {
         );
         let base = std::env::current_dir()?;
         let result = match command {
-            config::Command::Backup { database } => {
+            config::Command::Backup { dry_run: true, .. } => {
+                println!("Would create an encrypted private backup. No changes made.");
+                return Ok(());
+            }
+            config::Command::Backup {
+                database,
+                dry_run: false,
+            } => {
+                let path = database.as_ref().context("Missing --database")?;
                 let dir =
-                    store::snapshot::create(&config::resolve(&base, database.to_owned())?).await?;
+                    store::snapshot::create(&config::resolve(&base, path.to_owned())?).await?;
                 serde_json::json!({"backup":dir.file_name().and_then(|s|s.to_str()), "restoreVerified":true})
             }
             config::Command::VerifyBackup {
@@ -169,6 +213,18 @@ async fn main() -> Result<()> {
     }
     if matches!(args.command, Some(config::Command::Doctor)) {
         return doctor::run(&args).await;
+    }
+    if let Some(config::Command::Monitor(options)) = &args.command {
+        anyhow::ensure!(!args.check, "monitor does not support --check");
+        match Config::load(&args) {
+            Ok(cfg) if monitor::report::run(&cfg, options.clone()).await? => return Ok(()),
+            Ok(_) => (),
+            Err(_) => println!(
+                "{}",
+                serde_json::json!({"alerts":["configuration_unavailable"]})
+            ),
+        }
+        std::process::exit(1);
     }
     let mut cfg = Config::load(&args)?;
     if let Some(config::Command::InitVault) = args.command {

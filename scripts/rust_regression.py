@@ -46,9 +46,20 @@ preference_latency preference_wait preferences proposal_pages session_menus term
 terminal_input terminal_observations terminal_poll terminal_slots terminal_transport order_receipts
 fleet_diagnostics update_access update_browser browser_receipts doctor service_exit key_status backup_keys
 update_jobs runtime_metrics online_backup web_rotation prepare_upgrade upgrade_cli reconciliation managed_updates package_info
+v2_contract public_assets portable_updates monitor_report update_flows platform_package soak
 """.split()
-SELF_ISOLATED = {"windows_fixture", "macos_fixture", "first_use", "push_delivery", "self_socket"}
+SELF_ISOLATED = {
+    "windows_fixture",
+    "macos_fixture",
+    "first_use",
+    "push_delivery",
+    "self_socket",
+    "update_flows",
+    "platform_package",
+    "soak",
+}
 OPTIONS = {
+    "platform_package": ["--browser"],
     "target_requests": ["--handoff"],
     "target_policy": ["--claim"],
     "rotation": ["--promote"],

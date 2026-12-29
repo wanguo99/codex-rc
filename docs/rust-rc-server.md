@@ -106,6 +106,33 @@
 
 可选通道为 `stable` 和 `preview`。指定 `--local-publisher` 时要有相应 `config/binary-publishers/<名称>.source` 和 `.pem` 文件，分别保存私有候选目录的规范绝对路径和 Ed25519 验证公钥。登记将来源、名称和公钥绑定。重新登记须明确管理员，旧候选与自动授权会清空。活动任务和未完成的程序切换都会阻止登记。工作台投递以操作号核对原用户、动作和目标。状态为排队时仍须查看后续回执。单独运行 `update-worker --root "$ROOT"` 会按策略尝试访问固定发布源。验收只在断网命名空间进行，不激活实际用户单元。
 
+### 只读巡检和恢复预演
+
+在合成实例运行期间使用私有配置。巡检以 JSON 输出可用性、实例锁、运行指标、扫描和事件流停滞、失败连接、未核对的未知写入、证书余期及最近完整备份的时间。出现告警或观测不完整时退出 1。报告不包含目标、正文和凭据。只有 Linux 支持读取进程锁的持有者。
+
+```bash
+"$RC" -c "$CONFIG" monitor --cert-days 30 --backup-hours 24
+"$RC" backup --dry-run
+"$RC" verify-backup --backup-dir "$SNAPSHOT" --recovery-key "$KEY"
+```
+
+预演备份只显示计划。独立恢复验证在私有位置解封并检查数据库，不放行恢复副本。备份仍须私有保管，密钥封套不加密库内所有数据。
+
+### 核对运行版本和更新来源
+
+`--export-public-assets "$NEW_DIR"` 将本程序的公开资源导出到全新目录，不打开用户状态。`-c "$CONFIG" --probe-service` 逐个访问配置的 HTTPS 来源，使用配置证书核验资源、就绪和匿名接口边界，不读取 Web 凭据。只在全部来源均为隔离测试地址时演练。构建与校验方法见 [Linux 候选](rust-rc-linux.md) 和[私有核验](rust-rc-linux-verify.md)。
+
+Linux 便携版只检查发布和显示提醒。可用 `CODEX_RC_UPDATE_CHECKS=0` 关掉后台查新。托管版另需绑定发布者、签名公钥和管理员。手动安装前会重新核对请求者的会话、设备、权限和目标。以下只验本地发布者的候选，不执行切换。
+
+```bash
+"$ROOT/codex-rc" verify-update --root "$ROOT"
+(cd "$ROOT" && ./codex-rc publish-local --publisher "$PUBLISHER" --check-only)
+```
+
+第一条验证清单、签名、归档、内嵌资源、前版及目标程序。第二条还要有对应的受管用户服务和空闲实例。私有候选必须经过独立的签名程序，见 [签名与独立复验](../scripts/rust_release_sign.py)。[固定入口模板](../examples/rust-publish) 接受安装器确认的调用者和固定动作。可用 [入口安装工具](../scripts/rust_shared_release.py) 的 `rehearse` 在空目录检查模板与策略，本次验收不安装系统入口。正式授予系统权限前需另行审查。
+
+切换要求 `config/central.toml`、`codex-rc-rust.service` 和已核对的服务进程。停服后持实例锁再次检查授权与在途操作，建立并验证恢复备份，原子换包。若新程序无法通过探测，工作器核对并尝试恢复旧程序。留下进行中的事务时，先核对程序、状态与备份，不直接重试或删除记录。
+
 ### 离线管理 Web 管理员
 
 在运行 Rust 服务的普通系统账号下操作。先停止对应的 RC 实例，核对 Rust 专属目录。以下命令分别用于三种场景，不需要依次执行。

@@ -98,8 +98,31 @@ fn check_live(path: &Path) -> Result<()> {
     Ok(())
 }
 
+/// Even mode=ro may update read marks in a live WAL index. The Unix and
+/// Windows VFS both honor readonly_shm. Encode every byte so a private
+/// directory name cannot supply URI options. Do not use immutable here,
+/// which would hide commits present only in the WAL.
+pub(super) async fn observe(path: &Path) -> Result<SqliteConnection> {
+    use std::fmt::Write as _;
+    check_live(path)?;
+    let mut uri = String::from("file:");
+    for byte in path
+        .to_str()
+        .context("Expected a UTF-8 state path")?
+        .bytes()
+    {
+        write!(uri, "%{byte:02X}")?;
+    }
+    uri.push_str("?readonly_shm=1");
+    open_reader(Path::new(&uri)).await
+}
+
 pub(super) async fn reader(path: &Path) -> Result<SqliteConnection> {
     check_live(path)?;
+    open_reader(path).await
+}
+
+async fn open_reader(path: &Path) -> Result<SqliteConnection> {
     let options = SqliteConnectOptions::new()
         .filename(path)
         .create_if_missing(false)
@@ -248,6 +271,19 @@ pub(super) fn identity(path: &Path) -> Result<(u64, u64)> {
         info.dwVolumeSerialNumber.into(),
         (u64::from(info.nFileIndexHigh) << 32) | u64::from(info.nFileIndexLow),
     ))
+}
+
+/// Publish a newly populated private directory on the destination filesystem.
+/// The population callback never receives the final name or an existing tree.
+pub(crate) fn publish_tree(
+    destination: &Path,
+    populate: impl FnOnce(&Path) -> Result<()>,
+) -> Result<()> {
+    platform::validate_state_path(destination)?;
+    ensure!(!destination.try_exists()?, "Directory already exists");
+    let stage = Stage::new(destination.parent().context("Missing parent")?, "export")?;
+    populate(&stage.path)?;
+    stage.publish_to(destination)
 }
 
 pub(super) struct Stage {

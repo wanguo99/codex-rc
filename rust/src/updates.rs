@@ -1,11 +1,13 @@
 //! Administrator-scoped update control state.
 //!
-//! The Web process owns only a private mailbox.  A separate, explicitly
-//! installed updater may consume the queue; this module never starts a
-//! process, contacts GitHub, SSH, or Codex, and never reports an install as
-//! completed merely because it was accepted.
+//! A portable server may check release metadata. A managed server enqueues
+//! one durable request and can signal its fixed user unit. Only the separate
+//! installed worker can verify an archive and switch an executable.
 mod discovery;
 pub(crate) mod managed;
+pub(crate) mod notices;
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+mod release;
 pub(crate) mod worker;
 use crate::{
     auth::User,
@@ -261,7 +263,7 @@ fn portable(policy: &Value) -> bool {
 
 fn enabled(dir: &Path, user: &User) -> Api<Value> {
     admin(user)?;
-    let policy = read_named(dir, POLICY).map_err(|_| DENIED)?.ok_or(DENIED)?;
+    let policy = notices::policy(dir).map_err(|_| DENIED)?.ok_or(DENIED)?;
     if policy
         .get("channel")
         .is_some_and(|v| v != "stable" && v != "preview")
@@ -285,11 +287,19 @@ pub(crate) fn can_manage(dir: &Path, user: &User) -> bool {
     enabled(dir, user).is_ok()
 }
 
+fn current_view(app: &App, policy: &Value) -> Api<Value> {
+    if portable(policy) {
+        app.notices.view(policy)
+    } else {
+        status(&app.cfg.dir)
+    }
+}
+
 async fn read(State(app): State<App>, user: User) -> Api {
     admin(&user)?;
     user.recheck(&app).await?;
     let policy = enabled(&app.cfg.dir, &user)?;
-    let view = status(&app.cfg.dir)?;
+    let view = current_view(&app, &policy)?;
     user.recheck(&app).await?;
     if enabled(&app.cfg.dir, &user)? != policy {
         return Err(DENIED);
@@ -318,7 +328,8 @@ async fn submit(
     let _guard = lock(&app.cfg.dir)?;
     let mut policy = enabled(&app.cfg.dir, &user)?;
     let managed = !portable(&policy);
-    let current = status(&app.cfg.dir)?;
+    let current = current_view(&app, &policy)?;
+    let mut pending = false;
     match request.action {
         Action::Configure => {
             let Some(settings) = request.settings else {
@@ -345,7 +356,11 @@ async fn submit(
                 }
             } else {
                 let prior = settings.revision.map(|id| id.to_string());
-                let job = read_named(&app.cfg.dir, JOB)?.unwrap_or(Value::Null);
+                let job = if managed {
+                    read_named(&app.cfg.dir, JOB)?.unwrap_or(Value::Null)
+                } else {
+                    Value::Null
+                };
                 if prior.as_deref() != old || active(&job) || job["id"] == operation {
                     return Err(conflict("更新设置已变更或有任务正在处理，请重新读取。"));
                 }
@@ -354,7 +369,15 @@ async fn submit(
                 policy["channel"] = json!(settings.channel.text());
                 policy["revision"] = json!(operation);
                 policy["owner"] = json!(user.id);
-                atomic_write(&app.cfg.dir, POLICY, &policy)?;
+                let name = if managed || read_named(&app.cfg.dir, POLICY)?.is_some() {
+                    POLICY
+                } else {
+                    notices::PREFERENCES
+                };
+                atomic_write(&app.cfg.dir, name, &policy)?;
+                if !managed {
+                    app.notices.changed(&policy)?;
+                }
             }
         }
         Action::Check | Action::Install => {
@@ -364,11 +387,24 @@ async fn submit(
             if !managed && (request.action != Action::Check || request.target.is_some()) {
                 return Err(DENIED);
             }
-            enqueue(&app.cfg.dir, &user.update_actor(), &policy, &request)?;
+            pending = !managed || enqueue(&app.cfg.dir, &user.update_actor(), &policy, &request)?;
         }
     }
-    let response = status(&app.cfg.dir)?;
+    let mut response = current_view(&app, &policy)?;
     tx.commit().await?;
+    drop(_guard);
+    #[cfg(target_os = "linux")]
+    if pending && managed && policy["timerEnabled"] == true && policy["policyVersion"] == 2 {
+        let dir = app.cfg.dir.clone();
+        app.tasks.requests.spawn(async move {
+            let _ = tokio::task::spawn_blocking(move || managed::wake(&dir)).await;
+        });
+    }
+    if pending && !managed {
+        notices::Notices::manual(app.clone(), policy.clone(), request.operation_id).await?;
+        user.recheck(&app).await?;
+        response = current_view(&app, &enabled(&app.cfg.dir, &user)?)?;
+    }
     Ok((StatusCode::ACCEPTED, Json(response)))
 }
 
@@ -425,12 +461,20 @@ fn enqueue(dir: &Path, actor: &Value, policy: &Value, request: &Request) -> Api<
     {
         return Err(conflict("候选版本已变化，请重新检查。"));
     }
+    let offer = if install {
+        let saved =
+            read_named(dir, CACHE)?.ok_or_else(|| conflict("候选版本已变化，请重新检查。"))?;
+        json!({"manifestHash":saved["manifestHash"],"currentCommit":saved["currentCommit"],
+            "publisherBinding":saved["publisherBinding"],"latest":saved["latest"],"localCommit":saved["localCommit"]})
+    } else {
+        Value::Null
+    };
     atomic_write(
         dir,
         JOB,
         &json!({
             "id":operation, "action":request.action, "target":target,"channel":channel,
-            "identity":actor,"submitted":submitted,"state":"queued","source":current["source"],
+            "identity":actor,"submitted":submitted,"state":"queued","source":current["source"],"offer":offer,
             "revision":policy["revision"],"enrollment":policy["enrollment"]
         }),
     )?;

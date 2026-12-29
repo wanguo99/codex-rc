@@ -36,6 +36,48 @@ pub(crate) struct Install {
     enable: bool,
 }
 
+// No caller-supplied command, argument, environment or output ever reaches
+// this fixed unit. Losing the bus preserves the original durable request.
+#[cfg(target_os = "linux")]
+pub(super) fn wake(state: &Path) -> Result<()> {
+    use std::{
+        process::Stdio,
+        time::{Duration, Instant},
+    };
+    let root = state
+        .parent()
+        .and_then(Path::parent)
+        .context("Missing installation")?;
+    ensure!(validate_root(root)? == state, "Different update directory");
+    // SAFETY: geteuid has no arguments and does not retain references.
+    let runtime = format!("/run/user/{}", unsafe { libc::geteuid() });
+    let deadline = Instant::now() + Duration::from_secs(1);
+    let mut child = std::process::Command::new("/usr/bin/systemctl")
+        .env_clear()
+        .env("XDG_RUNTIME_DIR", &runtime)
+        .env(
+            "DBUS_SESSION_BUS_ADDRESS",
+            format!("unix:path={runtime}/bus"),
+        )
+        .args(["--user", "--no-block", "start", SERVICE])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()?;
+    loop {
+        if let Some(status) = child.try_wait()? {
+            ensure!(status.success(), "Timer will process the update");
+            return Ok(());
+        }
+        if Instant::now() >= deadline {
+            let _ = child.kill();
+            child.wait()?;
+            bail!("Timer will process the update");
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
 fn valid_publisher(name: &str) -> bool {
     name.len() <= 64
         && name

@@ -121,6 +121,9 @@ docker run "${opts[@]}" --network none -e CARGO_NET_OFFLINE=true -e npm_config_o
   if [[ $MODE == update ]]; then
     npm --prefix /work/previous/frontend ci --no-audit --no-fund --offline
     npm --prefix /work/previous/frontend run build
+    retain=(--previous-commit "$PREVIOUS_COMMIT" --commit "$CODEX_RC_RUST_COMMIT")
+    python -IB scripts/rust_retain_assets.py "${retain[@]}"
+    python -IB scripts/rust_retain_assets.py "${retain[@]}" --verify
     review+=(--previous-frontend /work/previous/frontend --previous-commit "$PREVIOUS_COMMIT")
   fi
   cd rust
@@ -144,14 +147,12 @@ docker run "${opts[@]}" --network none -e CARGO_NET_OFFLINE=true -e npm_config_o
   files=(codex-rc package-info.json build-evidence.json component-inventory.json notice-review.json)
   sha256sum "${files[@]}" > SHA256SUMS
   sha256sum -c SHA256SUMS
+  cd /work/src
+  python -IB scripts/test_rust_release_probe.py /work/out/codex-rc --dist frontend/dist --commit "$CODEX_RC_RUST_COMMIT"
   if [[ $MODE == package || $MODE == update ]]; then
-    archive=codex-rc-rust-candidate.tar.gz
-    tar --sort=name --format=ustar --owner=0 --group=0 --mtime=@0 -czf "$archive" \
-      "${files[@]}" SHA256SUMS
-    mkdir /work/verify
-    tar -xzf "$archive" -C /work/verify
-    (cd /work/verify && sha256sum -c SHA256SUMS && ./codex-rc --package-info | cmp package-info.json -)
-    sha256sum "$archive" > "$archive.sha256"
+    archive=(/work/out --commit "$CODEX_RC_RUST_COMMIT" --dist frontend/dist)
+    python -IB scripts/rust_linux_candidate.py "${archive[@]}"
+    python -IB scripts/rust_linux_candidate.py "${archive[@]}" --verify
   fi
 '
 if [[ $mode == test ]]; then exit "$quality"; fi

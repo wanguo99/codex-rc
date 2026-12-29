@@ -276,6 +276,19 @@ impl Schedule {
         true
     }
 
+    pub(in crate::updates) fn portable_view(&self) -> Option<Value> {
+        let mut view = self.view()?;
+        view["operationId"] = json!(self.operation);
+        view["state"] = json!(if self.running.is_some() {
+            "checking"
+        } else if self.failed {
+            "failed"
+        } else {
+            "idle"
+        });
+        Some(view)
+    }
+
     /// Fields suitable for the private update-cache.json. The caller owns
     /// job state and must independently verify any installable offer.
     pub(in crate::updates) fn view(&self) -> Option<Value> {

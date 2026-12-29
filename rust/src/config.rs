@@ -22,6 +22,12 @@ pub struct Cli {
     pub check: bool,
     #[arg(long, conflicts_with_all = ["config","data_dir"])]
     pub package_info: bool,
+    /// Verify each configured HTTPS origin against this executable without logging in.
+    #[arg(long, conflicts_with_all=["check","package_info","export_public_assets","list_stubs"])]
+    pub probe_service: bool,
+    /// Export only the embedded public Web tree into a new directory.
+    #[arg(long, conflicts_with_all=["config","data_dir","check","package_info","list_stubs"])]
+    pub export_public_assets: Option<PathBuf>,
     /// Print the outstanding v2 HTTP routes as JSON without opening a data directory.
     #[arg(long, conflicts_with_all = ["check", "package_info"])]
     pub list_stubs: bool,
@@ -65,8 +71,16 @@ fn absolute(path: &str) -> Result<PathBuf, &'static str> {
 pub enum Command {
     /// Verify private state, SSH policy and local TLS readiness.
     Doctor,
+    /// Output aggregate alerts without opening the application for writes.
+    Monitor(crate::monitor::report::Options),
     /// Stage a managed updater policy and service for an installed Rust binary.
     InstallUpdater(crate::updates::managed::Install),
+    /// Verify signed attachments without changing the installed executable.
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    VerifyUpdate(crate::updates::worker::install::Verify),
+    /// Validate or publish a signed update from an enrolled local publisher.
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    PublishLocal(crate::updates::worker::install::Publisher),
     /// Consume at most one update request or scheduled check for this installation.
     UpdateWorker {
         #[arg(long)]
@@ -74,8 +88,11 @@ pub enum Command {
     },
     /// Back up a running Rust instance and verify the staged images before publication.
     Backup {
+        #[arg(long, required_unless_present = "dry_run")]
+        database: Option<PathBuf>,
+        /// Print the intent without opening any source or allocating a destination.
         #[arg(long)]
-        database: PathBuf,
+        dry_run: bool,
     },
     /// Rehearse an isolated restore with a separate recovery key.
     VerifyBackup {

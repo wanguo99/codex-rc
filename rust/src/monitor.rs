@@ -1,4 +1,5 @@
 //! Small, process-local operational snapshots. Never serialize a book, target, or user.
+pub(crate) mod report;
 use crate::{platform, store::now, web::App};
 use serde::Serialize;
 use std::{

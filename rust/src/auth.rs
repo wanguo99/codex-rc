@@ -87,7 +87,8 @@ pub struct User {
 }
 impl User {
     pub(crate) fn update_actor(&self) -> serde_json::Value {
-        json!({"user_id":self.id,"workspace_id":self.workspace,"device_id":self.device,"issued_at":self.issued_at})
+        json!({"user_id":self.id,"workspace_id":self.workspace,"device_id":self.device,"issued_at":self.issued_at,
+            "session_binding":crate::crypto::sha256(self.digest.as_bytes())})
     }
 
     pub fn limit(&self, app: &App) -> Api<()> {

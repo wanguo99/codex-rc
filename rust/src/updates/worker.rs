@@ -1,5 +1,8 @@
-//! Consume a durable check request. A worker owns a separate advisory lock
+//! Consume a durable request. A worker owns a separate advisory lock
 //! through discovery. Never hold the Web mailbox or a database across HTTPS.
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+pub(crate) mod install;
+
 use super::{
     CACHE, JOB, LOCK, POLICY, active, channel,
     discovery::schedule::{Check, Policy, Schedule, Skip},
@@ -8,7 +11,7 @@ use super::{
 use crate::{crypto, platform, store::Store, web};
 use anyhow::{Context, Result, anyhow, ensure};
 use serde_json::{Value, json};
-use sqlx::{Connection, SqliteConnection, sqlite::SqliteConnectOptions};
+use sqlx::Connection;
 use std::path::Path;
 use uuid::Uuid;
 
@@ -61,13 +64,9 @@ async fn authorized(state: &Path, policy: &Value, job: &Value) -> Result<bool> {
     {
         return Ok(false);
     }
-    let options = SqliteConnectOptions::new()
-        .filename(state.join("central.sqlite3"))
-        .read_only(true)
-        .create_if_missing(false);
-    let mut db = SqliteConnection::connect_with(&options).await?;
-    let found = sqlx::query(
-        "SELECT 1 FROM web_sessions s JOIN devices d ON d.id=s.device_id AND d.user_id=s.user_id
+    let mut db = Store::monitor_ledger(state).await?;
+    let found:Vec<String> = sqlx::query_scalar(
+        "SELECT s.digest FROM web_sessions s JOIN devices d ON d.id=s.device_id AND d.user_id=s.user_id
          JOIN users u ON u.id=s.user_id JOIN memberships m ON m.user_id=u.id
          JOIN workspaces w ON w.id=m.workspace_id AND w.owner_id=u.id
          WHERE u.id=? AND m.workspace_id=? AND d.id=? AND u.platform_role='admin'
@@ -79,11 +78,12 @@ async fn authorized(state: &Path, policy: &Value, job: &Value) -> Result<bool> {
     .bind(actor["device_id"].as_str())
     .bind(number())
     .bind(actor["issued_at"].as_f64())
-    .fetch_optional(&mut db)
-    .await?
-    .is_some();
+    .fetch_all(&mut db)
+    .await?;
     db.close().await?;
-    Ok(found)
+    Ok(found
+        .iter()
+        .any(|digest| actor["session_binding"] == crypto::sha256(digest.as_bytes())))
 }
 
 struct Reservation {
@@ -97,19 +97,15 @@ struct Reservation {
 enum Decision {
     Return(Value),
     Run(Box<Reservation>),
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    Install(Box<install::Task>),
 }
 
-async fn reserve(state: &Path, root: Option<&Path>, commit: &str) -> Result<Decision> {
+async fn reserve(state: &Path, root: &Path, commit: &str) -> Result<Decision> {
     let _mailbox = platform::named_lock(state, LOCK)?;
     let policy = read(state, POLICY)?;
-    let checked = if let Some(root) = root {
-        ensure!(trusted(root, &policy)?, "Update trust changed");
-        Policy::managed(commit, &policy)
-    } else {
-        let checks = std::env::var("CODEX_RC_UPDATE_CHECKS").ok();
-        Policy::portable(Some(commit), checks.as_deref(), Some(&policy))
-    }
-    .context("Inactive update policy")?;
+    ensure!(trusted(root, &policy)?, "Update trust changed");
+    let checked = Policy::managed(commit, &policy).context("Inactive update policy")?;
     let mut job = read(state, JOB)?;
     let manual = job["state"] == "queued";
     let done = |job: &Value| Ok(Decision::Return(public(job)));
@@ -125,7 +121,18 @@ async fn reserve(state: &Path, root: Option<&Path>, commit: &str) -> Result<Deci
         // An install and a check have different consumers. A check must never
         // replace the signed offer referenced by a pending installation.
         if job["action"] == "install" {
-            return done(&job);
+            #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+            {
+                let cache = read(state, CACHE)?;
+                mark(state, &mut job, "downloading", None)?;
+                return Ok(Decision::Install(Box::new(install::Task {
+                    job,
+                    policy,
+                    cache,
+                })));
+            }
+            #[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
+            anyhow::bail!("Managed installations require Linux amd64");
         }
         ensure!(
             job["action"] == "check" && job["target"].is_null(),
@@ -169,11 +176,16 @@ async fn reserve(state: &Path, root: Option<&Path>, commit: &str) -> Result<Deci
     })))
 }
 
-async fn check(state: &Path, root: Option<&Path>, commit: &str) -> Result<Value> {
+async fn check(state: &Path, root: &Path, manifest: &Value) -> Result<Value> {
+    let commit = manifest["commit"]
+        .as_str()
+        .context("Missing release provenance")?;
     let _owner = platform::named_lock(state, "update-worker.lock")?;
     let reserved = match reserve(state, root, commit).await? {
         Decision::Return(view) => return Ok(view),
         Decision::Run(value) => value,
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        Decision::Install(value) => return value.install(root, state, manifest).await,
     };
     let Reservation {
         policy,
@@ -182,6 +194,12 @@ async fn check(state: &Path, root: Option<&Path>, commit: &str) -> Result<Value>
         mut schedule,
         check,
     } = *reserved;
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    let (result, local) = tokio::join!(
+        check.run(),
+        install::inspect_local(root, state, &policy, manifest)
+    );
+    #[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
     let result = check.run().await;
     let failed = result.is_err();
     let _mailbox = platform::named_lock(state, LOCK)?;
@@ -191,7 +209,7 @@ async fn check(state: &Path, root: Option<&Path>, commit: &str) -> Result<Value>
         return Ok(public(&current));
     }
     if read(state, POLICY)? != policy
-        || (root.is_some_and(|root| !trusted(root, &policy).unwrap_or(false)))
+        || !trusted(root, &policy).unwrap_or(false)
         || (manual && !authorized(state, &policy, &job).await?)
     {
         schedule.cancel(check);
@@ -205,13 +223,14 @@ async fn check(state: &Path, root: Option<&Path>, commit: &str) -> Result<Value>
         "Check reservation changed"
     );
     let mut cache = schedule.view().context("Disabled check policy")?;
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    let failed = install::select(state, &policy, &mut cache, failed, local);
     cache["schedule"] = serde_json::to_value(schedule)?;
     save(state, CACHE, &cache)?;
     if manual && failed {
         mark(state, &mut job, "failed", Some(FAILED))?;
     } else if !failed && (manual || (job["action"] == "check" && job["state"] == "failed")) {
-        let phase = if root.is_some() { "completed" } else { "idle" };
-        mark(state, &mut job, phase, None)?;
+        mark(state, &mut job, "completed", None)?;
     }
     Ok(public(&job))
 }
@@ -220,8 +239,5 @@ pub(crate) async fn run(root: &Path) -> Result<Value> {
     let state = managed::validate_root(root)?;
     Store::require_stamp(&state)?;
     let manifest = web::package_info().await?;
-    let commit = manifest["commit"]
-        .as_str()
-        .context("Missing release provenance")?;
-    check(&state, Some(root), commit).await
+    check(&state, root, &manifest).await
 }

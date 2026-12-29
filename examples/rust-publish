@@ -1,0 +1,10 @@
+#!/bin/sh
+# Run only through the fixed owner entry in the verified installation directory.
+set -eu
+umask 077
+[ "$#" -eq 2 ] || exit 2
+case "$2" in
+  check) exec ./codex-rc publish-local --publisher "$1" --check-only ;;
+  publish) exec ./codex-rc publish-local --publisher "$1" ;;
+  *) exit 2 ;;
+esac

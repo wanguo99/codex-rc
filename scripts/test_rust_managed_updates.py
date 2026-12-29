@@ -1,4 +1,4 @@
-"""F24-005/016/062/063. Enroll a disposable Linux release and run the real owner worker offline."""
+"""F24-005/016/062/063/070/071. Enroll a disposable Linux release and run the real owner worker offline."""
 
 import argparse
 import asyncio
@@ -206,6 +206,34 @@ async def exercise(binary, tmp):
                 check(
                     tick(exe, root)["state"] == "interrupted" and not read(cache),
                     "interrupted request replayed",
+                )
+                original = exe.stat()
+                for phase in ("downloading", "verifying", "switching"):
+                    operation = str(uuid4())
+                    incoming = before | dict(id=operation, action="install", target="0.0.5", state=phase)
+                    write_private_json(job, incoming)
+                    report = tick(exe, root)
+                    check(report == dict(operationId=operation, state="interrupted"), ("resume", phase))
+                    status = success(await second.get(UPDATES))
+                    check(
+                        status["state"] == "interrupted"
+                        and status["operationId"] == operation
+                        and status["error"]
+                        and status["installPhase"] is None,
+                        ("interrupted receipt", phase),
+                    )
+                    check(
+                        not read(cache) and exe.stat().st_ino == original.st_ino and not journal.exists(),
+                        "unexpected switch",
+                    )
+                submitted = request()
+                await post(second, submitted, 202)
+                swapped = read(job)
+                swapped["identity"]["session_binding"] = "0" * 64
+                write_private_json(job, swapped)
+                check(
+                    tick(exe, root)["state"] == "failed" and "授权" in read(job)["error"] and not read(cache),
+                    "different session binding",
                 )
                 pending = request()
                 await post(second, pending, 202)

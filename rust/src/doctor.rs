@@ -19,10 +19,9 @@ use tokio_rustls::TlsConnector;
 const DEADLINE: Duration = Duration::from_secs(3);
 const MAX_RESPONSE: usize = 8192;
 
-fn connector(cfg: &Config) -> Result<TlsConnector> {
-    let pem = std::fs::read(&cfg.cert)?;
+pub(crate) fn connector(pem: &[u8]) -> Result<TlsConnector> {
     let mut roots = RootCertStore::empty();
-    for certificate in CertificateDer::pem_slice_iter(&pem) {
+    for certificate in CertificateDer::pem_slice_iter(pem) {
         roots.add(certificate?)?;
     }
     #[expect(
@@ -85,6 +84,14 @@ async fn probe(
     response(&bytes, expected)
 }
 
+pub(crate) async fn health(client: &TlsConnector, port: u16, fingerprint: &str) -> (bool, bool) {
+    let (live, ready) = tokio::join!(
+        timeout(DEADLINE, probe(client, port, fingerprint, "live", "ok")),
+        timeout(DEADLINE, probe(client, port, fingerprint, "ready", "ready"))
+    );
+    (matches!(live, Ok(Ok(()))), matches!(ready, Ok(Ok(()))))
+}
+
 pub(crate) async fn run(args: &Cli) -> Result<()> {
     // Keep SQL, parser, certificate and path diagnostics out of console output.
     let mut cfg =
@@ -97,7 +104,9 @@ pub(crate) async fn run(args: &Cli) -> Result<()> {
         .map_err(|_| anyhow!("Configuration requires attention: database or vault"))?;
     let (_, fingerprint) =
         tls::load(&cfg).map_err(|_| anyhow!("Configuration requires attention: TLS"))?;
-    let client = connector(&cfg).map_err(|_| anyhow!("Configuration requires attention: TLS"))?;
+    let pem =
+        std::fs::read(&cfg.cert).map_err(|_| anyhow!("Configuration requires attention: TLS"))?;
+    let client = connector(&pem).map_err(|_| anyhow!("Configuration requires attention: TLS"))?;
     println!("Private configuration and TLS: valid");
     println!("HTTPS certificate SHA-256: {fingerprint}");
     println!("Database: schema {}", store::SCHEMA);
@@ -121,31 +130,11 @@ pub(crate) async fn run(args: &Cli) -> Result<()> {
         "Server OS: {}. Configured targets: {targets}. SSH connections were not opened.",
         std::env::consts::OS
     );
-    let (live, ready) = tokio::join!(
-        timeout(
-            DEADLINE,
-            probe(&client, cfg.port, &fingerprint, "live", "ok")
-        ),
-        timeout(
-            DEADLINE,
-            probe(&client, cfg.port, &fingerprint, "ready", "ready")
-        )
-    );
-    println!(
-        "Web service: {}",
-        if matches!(live, Ok(Ok(()))) {
-            "live"
-        } else {
-            "unavailable"
-        }
-    );
+    let (live, ready) = health(&client, cfg.port, &fingerprint).await;
+    println!("Web service: {}", if live { "live" } else { "unavailable" });
     println!(
         "Service readiness: {}",
-        if matches!(ready, Ok(Ok(()))) {
-            "ready"
-        } else {
-            "not ready"
-        }
+        if ready { "ready" } else { "not ready" }
     );
     Ok(())
 }

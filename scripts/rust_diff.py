@@ -19,6 +19,7 @@ from uuid import uuid4
 
 import httpx
 
+import rust_contract
 from rust_cli import free_port, start
 from rust_diff_python import start_python
 from rust_fixture import ACTIVE, SAVED, ENROLL, PIN_SETTING, Fixture, workbench
@@ -42,7 +43,9 @@ def check(condition, label):
 @contextmanager
 def private_environment(root):
     # Start children without inherited RC configuration, SSH agent, proxies or browser profile.
-    env = {"PATH": os.defpath, "PLAYWRIGHT_BROWSERS_PATH": BROWSERS}
+    # The ordinary matrix exercises the unmanaged development profile. Portable
+    # notice tests opt into public metadata in their own offline namespace.
+    env = {"PATH": os.defpath, "PLAYWRIGHT_BROWSERS_PATH": BROWSERS, "CODEX_RC_UPDATE_CHECKS": "0"}
     for name in ("HOME", "CODEX_HOME", "TMPDIR", "XDG_CONFIG_HOME", "XDG_CACHE_HOME"):
         path = root / name
         path.mkdir(mode=0o700)
@@ -99,6 +102,8 @@ async def anonymous(client, *, reference):
     contract = json.loads((ROOT / "docs/api-v2.json").read_text())
     differences = {}
     validation = []
+    statuses = {}
+    stubs = []
     count = 0
     for path, ops in contract["paths"].items():
         for method in ops:
@@ -141,13 +146,22 @@ async def anonymous(client, *, reference):
             try:
                 response = await client.request(method, sample, json=body)
                 actual = response.status_code
+                if response.headers.get("x-rc-stub") == "true":
+                    stubs.append(route)
             except httpx.HTTPError as error:
                 actual = type(error).__name__
+            statuses[route] = actual
             if actual != expected:
                 differences[route] = actual
             count += 1
     client.cookies.clear()
-    return {"count": count, "validationFirst": validation, "deviations": differences}
+    return {
+        "count": count,
+        "validationFirst": validation,
+        "deviations": differences,
+        "statuses": statuses,
+        "placeholders": stubs,
+    }
 
 
 async def login(client, password):
@@ -241,7 +255,8 @@ async def order(client, hosts):
     results = {}
     for name, rows in (("single", [{ACTIVE: 1, SAVED: 0}]), ("cross", [{SAVED: 1}, {SAVED: 0}])):
         body = {"pinned": False, "targets": [dict(t, positions=p) for t, p in zip(targets, rows)]}
-        SessionOrderWrite.model_validate(body)
+        encoded = SessionOrderWrite.model_validate(body).model_dump_json(by_alias=True)
+        check(json.loads(encoded) == body, "non-empty rank wire format")
         reply = await client.patch(API + "session-order", json=body)
         revisions = []
         ranks = []
@@ -253,13 +268,16 @@ async def order(client, hosts):
             if reply.is_success:
                 check(
                     after["data"]["manualOrder"] == sorted(item["positions"], key=item["positions"].get)
-                    or name == "cross",
+                    or (name == "cross" and set(item["positions"]) <= set(after["data"]["manualOrder"])),
                     "order readback",
                 )
                 ranks.extend((after["manualRanks"][k], i) for k, i in item["positions"].items())
         if reply.is_success:
             check(
-                [i for _, i in sorted(ranks)] == [0, 1] and len(set(x for x, _ in ranks)) == 2, "rank order"
+                all(type(rank) is int for rank, _ in ranks)
+                and [i for _, i in sorted(ranks)] == [0, 1]
+                and len(set(x for x, _ in ranks)) == 2,
+                "rank order",
             )
         for t, delta in zip(targets, revisions):
             t["revision"] += delta
@@ -308,6 +326,7 @@ async def probe(root, port, binary, dist, report):
                     headers={"Origin": url, "Accept-Encoding": "identity"},
                     verify=ssl.create_default_context(cafile=str(cert)),
                     trust_env=False,
+                    event_hooks={"response": [rust_contract.async_response]},
                     timeout=20,
                 ) as client:
                     if restart:
@@ -351,6 +370,8 @@ def verify(report, candidate):
         gaps.append("H114.anonymous")
     elif deviations:
         failures.append("anonymous.status")
+    if routes.get("placeholders"):
+        failures.append("anonymous.placeholders")
     if routes.get("count") != 114:
         failures.append("anonymous.count")
     if report.get("auth") != {"rotated": True, "stale": 401} or "E02" not in report:
@@ -411,7 +432,7 @@ async def compare(binary, dist):
     with tempfile.TemporaryDirectory(prefix="rcdiff-") as tmp:
         for name, program in (("python", None), ("rust", binary)):
             port = free_port()
-            while port in ports or port in (6201, 6202, 7002):
+            while port in ports or port in (6201, 6202, 7002, 8001):
                 port = free_port()
             ports.add(port)
             root = Path(tmp) / name

@@ -51,6 +51,10 @@ if [[ $1 == cargo ]]; then
   opts+=(-e CARGO_NET_OFFLINE=true -e CARGO_BUILD_JOBS=8
     --mount "type=bind,src=$PWD/rust,dst=/work/src/rust,readonly"
     --mount "type=bind,src=$PWD/rust/target,dst=/work/src/rust/target")
+  if [[ " $* " == *" release-vectors "* ]]; then
+    opts+=(--mount "type=bind,src=$(realpath .venv/lib/python3.13/site-packages),dst=/deps,readonly"
+      --mount "type=bind,src=$PWD/scripts,dst=/work/src/scripts,readonly" -e PYTHONPATH=/work/src/scripts:/deps)
+  fi
   for f in examples/rust-rc.toml scripts/github-release.pub; do
     opts+=(--mount "type=bind,src=$PWD/$f,dst=/work/src/$f,readonly")
   done
@@ -67,6 +71,19 @@ if [[ $1 == cargo ]]; then
         clippy) cargo clippy --locked --all-targets -- -D warnings ;;
         build) cargo build --locked ;;
         all) cargo test --locked ;;
+        release-vectors)
+          cargo test --locked --no-run --message-format=json-render-diagnostics > /r/cargo-tests.jsonl
+          python -IB -c "
+import json,shutil
+from pathlib import Path
+out=Path(\"/r/codex-rc-release-test\")
+(binary,)=[row[\"executable\"] for row in map(json.loads, Path(\"/r/cargo-tests.jsonl\").read_bytes().splitlines())
+            if row.get(\"executable\") and row[\"profile\"][\"test\"] and row[\"target\"][\"name\"]==\"codex-rc\"]
+shutil.copyfile(binary,out)
+out.chmod(0o700)
+"
+          RUST_RELEASE_TEST_BIN=/r/codex-rc-release-test python -B -m unittest test_rust_release_verify
+          ;;
         *) cargo test --locked "$t" ;;
       esac
     done' bash "$@"
