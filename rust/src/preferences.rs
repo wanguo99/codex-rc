@@ -49,13 +49,18 @@ fn menu_valid(actions: &[String], all: bool) -> bool {
         && actions.iter().all(|s| ORDER.contains(&s.as_str()))
         && actions.iter().collect::<HashSet<_>>().len() == actions.len()
 }
+const INVALID_MENU: Fault = Fault(
+    StatusCode::SERVICE_UNAVAILABLE,
+    "HTTP_503",
+    "个人设置暂时不可用。",
+);
 fn menu(raw: Option<String>, all: bool) -> Api<Value> {
     match raw {
         None => Ok(if all { json!(ORDER) } else { json!(SHORTCUTS) }),
         Some(raw) => {
-            let list: Vec<String> = serde_json::from_str(&raw).map_err(|_| INTERNAL)?;
+            let list: Vec<String> = serde_json::from_str(&raw).map_err(|_| INVALID_MENU)?;
             if !menu_valid(&list, all) {
-                return Err(INTERNAL);
+                return Err(INVALID_MENU);
             }
             Ok(json!(list))
         }
@@ -901,6 +906,7 @@ async fn stage_prefs(
     }
     let d = &mut form.data;
     l.private_identity(false).await?;
+    l.recheck(app, user).await?;
     let view = preferences(&mut *app.store.db.acquire().await?, user, &l).await?;
     if view["revision"] != form.revision {
         return Err(CONFLICT);

@@ -19,6 +19,7 @@ use axum::{
 };
 use serde_json::json;
 use std::{collections::HashSet, sync::Mutex};
+use tokio::time::Instant;
 use uuid::Uuid;
 
 const PROTO: &str = "codex-rc-terminal-v1";
@@ -75,18 +76,27 @@ pub async fn upgrade(State(a): State<App>, h: HeaderMap, ws: WebSocketUpgrade) -
         .max_frame_size(131072)
         .on_upgrade(move |mut w| async move {
             let _token = token;
+            let mut closing = None;
             let result = tokio::select! {
                 biased;
                 _ = a.draining.cancelled() => Ok(()),
                 _ = a.update.notified() => Ok(()),
-                r = serve(&a, &u, &mut w) => r,
+                r = serve(&a, &u, &mut w, &mut closing) => r,
             };
-            let _ = timeout(Duration::from_secs(2), async {
+            let finish = async {
                 if let Err(code) = result {
                     let error = json!({"type":"error","code":code});
                     let _ = w.send(Message::Text(error.to_string().into())).await;
                 }
                 let _ = w.send(Message::Close(None)).await;
+            };
+            let record = async {
+                if let Some((target, action)) = closing {
+                    let _ = audit(&a, &u, &target, action, result.err().unwrap_or("closed")).await;
+                }
+            };
+            let _ = timeout(Duration::from_secs(2), async {
+                tokio::join!(finish, record)
             })
             .await;
         }))
@@ -123,8 +133,60 @@ async fn io<T, E>(f: impl Future<Output = Result<T, E>>) -> R<T> {
         .map_err(|_| "connection")
 }
 
-async fn serve(a: &App, u: &User, w: &mut WebSocket) -> R<()> {
-    use tokio::time::{Instant, timeout_at};
+async fn audit(
+    a: &App,
+    u: &User,
+    target: &str,
+    action: &'static str,
+    outcome: &'static str,
+) -> R<()> {
+    sqlx::query("INSERT INTO audit(user_id,device_id,action,object_id,outcome,created_at) VALUES(?,?,?,?,?,?)")
+        .bind(&u.id).bind(&u.device).bind(action).bind(target).bind(outcome).bind(crate::store::now())
+        .execute(&a.store.db).await.map_err(|_|"connection")?;
+    Ok(())
+}
+
+#[derive(serde::Deserialize)]
+#[serde(tag = "type", rename_all = "lowercase", deny_unknown_fields)]
+enum Control {
+    Close {},
+    Resize { cols: u32, rows: u32 },
+}
+
+struct Idle {
+    last: Instant,
+    warned: bool,
+}
+impl Idle {
+    fn new(now: Instant) -> Self {
+        Self {
+            last: now,
+            warned: false,
+        }
+    }
+    fn deadline(&self) -> Instant {
+        self.last + Duration::from_secs(if self.warned { 1800 } else { 1740 })
+    }
+    fn check(&self, now: Instant) -> R<()> {
+        if now >= self.last + Duration::from_secs(1800) {
+            return Err("idle");
+        }
+        Ok(())
+    }
+    fn warn(&mut self, now: Instant) -> R<()> {
+        self.check(now)?;
+        self.warned = true;
+        Ok(())
+    }
+}
+
+async fn serve(
+    a: &App,
+    u: &User,
+    w: &mut WebSocket,
+    closing: &mut Option<(String, &'static str)>,
+) -> R<()> {
+    use tokio::time::timeout_at;
     let d = Instant::now() + Duration::from_secs(15);
     u.limit(a).map_err(|_| "capacity")?;
     let Some(Ok(Message::Text(raw))) = timeout_at(d, w.recv()).await.map_err(|_| "connection")?
@@ -185,6 +247,14 @@ async fn serve(a: &App, u: &User, w: &mut WebSocket) -> R<()> {
     .await
     .map_err(|_| "connection")?
     .map_err(|_| "changed")?;
+    *closing = Some((
+        t.id.clone(),
+        if inspect {
+            "terminal.inspect"
+        } else {
+            "terminal.close"
+        },
+    ));
     if inspect && t.binding.pin.os == Os::Windows {
         return Err("platform");
     }
@@ -320,6 +390,18 @@ async fn serve(a: &App, u: &User, w: &mut WebSocket) -> R<()> {
             }
         }
         drop(opening);
+        check().await?;
+        audit(a, u, &t.id, "terminal.open", "success").await?;
+        check().await?;
+        // A delayed writer or admission check must not queue pre-ready keystrokes.
+        tokio::select! {
+            biased;
+            msg=w.recv()=>return match msg {
+                None|Some(Ok(Message::Close(_)))=>Ok(None),
+                _=>Err("frame"),
+            },
+            _=std::future::ready(())=>{}
+        }
         io(w.send(Message::Text(ready.to_string().into()))).await?;
         if let Some(m) = &managed {
             let rows = inventory::scan(&ssh, &space, slots, at).await;
@@ -341,12 +423,6 @@ async fn serve(a: &App, u: &User, w: &mut WebSocket) -> R<()> {
     else {
         return Ok(());
     };
-    #[derive(serde::Deserialize)]
-    #[serde(tag = "type", rename_all = "lowercase", deny_unknown_fields)]
-    enum Control {
-        Close {},
-        Resize { cols: u32, rows: u32 },
-    }
     let watch = async {
         loop {
             tokio::time::sleep(Duration::from_secs(1)).await;
@@ -354,18 +430,24 @@ async fn serve(a: &App, u: &User, w: &mut WebSocket) -> R<()> {
         }
     };
     let relay = async {
+        let mut idle = Idle::new(Instant::now());
         output(w, &started_output, &check).await?;
-        let mut idle = Instant::now() + Duration::from_secs(1800);
         loop {
             tokio::select! {
-                _ = tokio::time::sleep_until(idle) => return Err("idle"),
+                biased;
+                _ = tokio::time::sleep_until(idle.deadline()) => {
+                    check().await?;
+                    idle.warn(Instant::now())?;
+                    io(w.send(Message::Text(r#"{"type":"idle"}"#.into()))).await?;
+                },
                 msg = w.recv() => {
                     check().await?;
                     match msg {
                         None | Some(Ok(Message::Close(_))) => return Ok(()),
                         Some(Ok(Message::Binary(v))) if (1..=65536).contains(&v.len()) => {
+                            idle.check(Instant::now())?;
                             io(ch.data_bytes(v)).await?;
-                            idle = Instant::now() + Duration::from_secs(1800);
+                            idle = Idle::new(Instant::now());
                         }
                         Some(Ok(Message::Text(t))) if t.len() <= 4096 => {
                             match serde_json::from_str::<Control>(&t) {
@@ -398,6 +480,35 @@ async fn serve(a: &App, u: &User, w: &mut WebSocket) -> R<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn only_input_restarts_the_warning_clock() {
+        let start = Instant::now();
+        let at = |n| start + Duration::from_secs(n);
+        let mut timer = Idle::new(start);
+        assert_eq!(timer.deadline(), at(1740));
+        timer.warn(at(1740)).unwrap();
+        assert_eq!(timer.deadline(), at(1800));
+        assert_eq!(timer.check(at(1799)), Ok(()));
+        assert_eq!(timer.check(at(1800)), Err("idle"));
+        timer = Idle::new(at(1799));
+        assert_eq!(timer.deadline(), at(3539));
+        timer.warn(at(3539)).unwrap();
+        assert_eq!(timer.deadline(), at(3599));
+        assert_eq!(timer.warn(at(3600)), Err("idle"));
+    }
+    #[test]
+    fn control_messages_are_closed_shapes() {
+        for frame in [
+            r#"{"type":"close","targetId":"x"}"#,
+            r#"{"type":"inspect","targetId":"x"}"#,
+            r#"{"type":"end","instance":"wrong"}"#,
+            r#"{"type":"resize","cols":80,"rows":24,"extra":true}"#,
+            r#"{"type":"resize","cols":2.1,"rows":1}"#,
+        ] {
+            assert!(serde_json::from_str::<Control>(frame).is_err());
+        }
+    }
+
     use std::sync::atomic::{AtomicUsize, Ordering};
     #[tokio::test]
     async fn stalled_output_never_prefetches_a_second_chunk() {

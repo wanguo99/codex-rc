@@ -380,6 +380,9 @@ pub(super) async fn history_page(
             .await?;
         let token = crate::tokens::issue(app, user, l, &scope, next)?;
         view["nextCursor"] = json!(token);
+        if !archived {
+            crate::ssh::terminal::persistence::project(app, l, &mut view, false).await;
+        }
         Ok(Json(view))
     })
     .await

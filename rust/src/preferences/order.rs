@@ -105,6 +105,8 @@ impl Checked<'_> {
         l.recheck(app, user).await?;
         self.check()?;
         l.private_identity(false).await?;
+        l.recheck(app, user).await?;
+        self.check()?;
         self.read(&mut *app.store.db.acquire().await?, user, pinned)
             .await?;
         let mut ids: Vec<_> = {

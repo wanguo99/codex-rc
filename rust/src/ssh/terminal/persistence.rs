@@ -1,6 +1,8 @@
 //! Store identities and foreground observations only. A full scan is ordered
 //! by its start time, never by when its last pane finished responding.
+mod catalog;
 use super::{App, R, connections::Live};
+pub(crate) use catalog::project;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sqlx::SqlitePool;

@@ -83,6 +83,33 @@ async def menus(root, binary, dist, port):
         winner["settings"]["chatWidth"] = 85
         check(success(await owner.get("appearance")) == winner, "legacy writer preserves both personal menus")
 
+        with closing(sqlite3.connect(personal.as_uri() + "?mode=rw", uri=True)) as db:
+
+            def snapshot():
+                return db.execute(
+                    "SELECT data,shortcuts,action_order FROM appearance JOIN session_menus USING(workspace,user)"
+                ).fetchall()
+
+            [(raw, short, full)] = snapshot()
+            for a, b in [
+                ("{", full),
+                (short, "{"),
+                (short, json.dumps(order[:-1] + order[:1])),
+                (json.dumps(["plan", "plan"]), full),
+            ]:
+                with db:
+                    db.execute("UPDATE session_menus SET shortcuts=?,action_order=?", (a, b))
+                for r in [
+                    await peer.get("appearance"),
+                    await owner.put("appearance", json=appearance(winner["revision"], "dark")),
+                ]:
+                    check(
+                        (r.status_code, r.json()["code"], r.json()["detail"])
+                        == (503, "HTTP_503", "个人设置暂时不可用。"),
+                        "corrupt menu",
+                    )
+                check(snapshot() == [(raw, a, b)], "no repair or revision bump")
+
 
 async def isolation(root, binary, dist, port):
     async with (

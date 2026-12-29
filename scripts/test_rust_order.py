@@ -7,6 +7,7 @@ import sqlite3
 
 from rust_diff import check
 from rust_fixture import ENROLL, login, success
+from test_rust_admission import Target
 from test_rust_preferences import Directory
 from test_rust_workspace_frames import main, profile
 
@@ -120,6 +121,46 @@ async def exercise(c, peer, left, right, central):
             h.calls(method) for h in hosts for method in ("thread/resume", "turn/start", "thread/delete")
         ),
         "no native side effects",
+    )
+
+    def item(view, positions):
+        return dict(targetId=view["targetId"], **version(view), positions=positions)
+
+    def reorder(*items):
+        return c.patch("session-order", json=dict(pinned=False, targets=list(items)))
+
+    x, y = success(await reorder(item(cleared, {a: 0, b: 1}), item(y, {a: 2, b: 3})))
+    check(
+        x["manualRanks"] == {a: 1, b: 3, keep: 4} and y["manualRanks"] == {a: 6, b: 7, keep: 5},
+        "reuse before allocation",
+    )
+    x, y = success(await reorder(item(x, {a: 1}), item(y, {a: 0})))
+    check(
+        x["manualRanks"] == {a: 6, b: 3, keep: 4} and y["manualRanks"] == {a: 1, b: 7, keep: 5},
+        "filtered exchange",
+    )
+    (x,) = success(await reorder(item(x, {a: 0, b: 1})))
+    check(x["manualRanks"] == {a: 3, b: 6, keep: 4} and await views() == [x, y], "single target subset")
+    one, two = item(x, {a: 0}), item(y, {a: 1})
+    check(
+        (await reorder(one | dict(scope=y["scope"]), two | dict(scope=x["scope"]))).status_code == 409
+        and await views() == [x, y],
+        "swapped scopes",
+    )
+    right.account = "changed-account"
+    check(
+        (await reorder(one, two)).status_code == 409 and success(await peer.get(paths[0])) == x,
+        "cached scope cannot authorize second target",
+    )
+    t = Target(c, left, None, one)
+    await t.switch("other-account")
+    fresh = success(await peer.get(paths[0]))
+    check(
+        fresh["scope"] != x["scope"]
+        and fresh["revision"] == 0
+        and not fresh.get("manualRanks")
+        and not fresh["data"]["manualOrder"],
+        "new account isolation",
     )
 
 

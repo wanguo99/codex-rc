@@ -220,6 +220,24 @@ async def exercise(root, binary):
             check(provider.calls.empty(), "extra fallback")
         await provider.subscribe(owner, "phone")
 
+        async def replace():
+            await provider.subscribe(owner, "replacement")
+
+        # Replace a subscription while its old endpoint's response is pending.
+        # A late permanent failure must not retire the new device configuration.
+        for expired in (404, 410):
+            provider.code, provider.before_reply = expired, replace
+            result = success(await owner.post("notifications/test"))
+            await provider.expect("web", "phone", TEST)
+            check(result == {"channel": "failed"} and provider.calls.empty(), "late expiry ignored")
+            provider.before_reply = None
+            check(success(await owner.post("notifications/test")) == {"channel": "bark"}, "current expiry")
+            await provider.expect("web", "replacement", TEST)
+            await provider.expect("bark", "replacement", TEST)
+            state_after = success(await owner.get("notifications"))
+            check(not state_after["enabled"] and state_after["bark"], "only expired web removed")
+            await provider.subscribe(owner, "phone")
+
         async def notify(sequence):
             host.pending = dict(approval(), id=sequence)
             host.pending["params"]["itemId"] = f"shell-{sequence}"

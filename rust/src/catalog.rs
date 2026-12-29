@@ -410,7 +410,9 @@ async fn active(State(app): State<App>, user: User, Path(target): Path<String>) 
     let l = live(&app, &user, &target, None).await?;
     reads::run(&app, &user, &l, Kind::Snapshot, async {
         l.first_snapshot().await?;
-        Ok(Json(active_page(&l)?))
+        let mut page = active_page(&l)?;
+        crate::ssh::terminal::persistence::project(&app, &l, &mut page, true).await;
+        Ok(Json(page))
     })
     .await
 }
