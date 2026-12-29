@@ -158,8 +158,9 @@ class CandidateLocations(unittest.TestCase):
         tree.return_value = {}
         self.assertEqual(locate("candidate", ref), ("removed", None))
 
+    @patch("fe13_mapping_candidate.tree", return_value={})
     @patch("fe13_mapping_candidate.contents")
-    def test_reviewed_anchor_must_remain_unique(self, contents):
+    def test_reviewed_anchor_must_remain_unique(self, contents, tree):
         ref = "rust-frontend/src/old.ts:1"
         with patch.dict("fe13_mapping_candidate.REPLACEMENTS", {ref: ("rust-frontend/src/new.ts", "token")}):
             contents.return_value = ["foo", "new token"]
@@ -168,6 +169,8 @@ class CandidateLocations(unittest.TestCase):
                 contents.return_value = body
                 with self.assertRaises(ValueError):
                     locate("candidate", ref)
+            tree.return_value = {"rust-frontend/src/old.ts": "before", "frontend/src/old.ts": "before"}
+            self.assertEqual(locate("earlier", ref), ("same", ref))
 
 
 class HistoryEvidence(unittest.TestCase):

@@ -10,7 +10,14 @@ from fe13_mapping_sources import PRODUCT, contents, parts
 
 # Reviewed replacements use a unique code fragment, never a best-effort line
 # number. A changed or duplicated fragment must be reviewed again.
-REPLACEMENTS = {}
+REQUEST = "rust-frontend/src/application/commands/usePlanRequest.ts"
+REPLACEMENTS = {
+    f"{REQUEST}:58-95": (
+        REQUEST,
+        "before: [data.planReportId, thread.value.planReportId, props.thread.planReportId]",
+    ),
+    f"{REQUEST}:126-142": (REQUEST, "watch([observedTurn, busy, pendingReport]"),
+}
 
 
 def compare_spans(before, after):
@@ -32,19 +39,18 @@ def positions(commit, path):
 def locate(commit, ref):
     path, start, end = parts(ref)
     old = path.removeprefix("rust-")
+    if path in tree(commit):
+        if tree(commit)[path] == tree(PRODUCT)[old]:
+            return "same", ref
+        index = positions(commit, path)
+        if start in index and all(index.get(i) == index[start] + i - start for i in range(start, end + 1)):
+            return "aligned", span(path, index[start], index[end])
     if ref in REPLACEMENTS:
         new, fragment = REPLACEMENTS[ref]
         matches = [i for i, value in enumerate(contents(commit, new), 1) if fragment in value]
         require(len(matches) == 1, f"Review replacement for {ref}")
         return "reviewed", span(new, matches[0], matches[0])
-    if path not in tree(commit):
-        return "removed", None
-    if tree(commit)[path] == tree(PRODUCT)[old]:
-        return "same", ref
-    index = positions(commit, path)
-    if start in index and all(index.get(i) == index[start] + i - start for i in range(start, end + 1)):
-        return "aligned", span(path, index[start], index[end])
-    return "edited", None
+    return ("edited" if path in tree(commit) else "removed"), None
 
 
 def reconcile(rows, commit):
