@@ -159,3 +159,5 @@
 ## 001 · 另外两种浏览器的扩展场景
 
 [Firefox 和 WebKit 的 1,024 行观察](../acceptance/001/browser-gaps.md#firefox-与-webkit-扩展场景)复现 INT-028、034。W18-490 的 `pending-dismissal` 在 A 的两种内核、两个视口均失败，C 均通过，按独立路径交主线复核，勿与 INT-002 的 `coalesced` 合并计数。INT-032 增加 D 的 Firefox 模拟触摸超时和独立通过复测，仍需定位控件更新时序。
+
+INT-044 已补查恢复同一目标后的两个入口。[001 的 A/B/C/D](../acceptance/001/goal-reentry.md)和[006 的 D](../acceptance/006/goal-reentry.md)在桌面 Chromium 都未从重开预览或普通详情找回上次编辑。A/C 只有手动关窗后才出现该结果，B/D 由页面撤下窗口。每次两次原生目标读取、一次恢复，五类写入为零。保留 P1 的适用条件判定，未确认永久丢失。

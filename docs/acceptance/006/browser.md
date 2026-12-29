@@ -26,3 +26,5 @@
 - **INT-044。** 合成 H045 把仍在线的目标标记为不可管理，C 六次观察到预览内提示，D 六次在等待提示时超时。按[撤下观察](goals-dismiss.jsonl)单列 D 的实际表现。Firefox 和 WebKit 四次都确认目标窗口、输入框已经不可见，且无额外读取或写入。Chromium 桌面没有形成浏览器报告，触摸未能在所选 H045 应答确认在线且不可管理，未到关闭检查。随后[两种视口原样重测](goals-dismiss-recheck.jsonl)均完成关闭检查。定义冲突和适用条件参见[001 的对照](../001/goals.md)。
 - **INT-045。** 两组恢复或替换预检各 5/6。C 的 Firefox 触摸和 D 的 Chromium 桌面停在匹配 H086 应答的第 46 行，不能视为后续条件通过。[单独观察 Chromium](goals-transport.jsonl)的 C、D 桌面都能观察到相应读取被取消、退出 Plan 提示可见、零写意图，触摸通过。[C 的 Firefox 触摸再测](goals-transport-firefox.jsonl)完成预检，不能回推首次取消的原因。
 - **重放参数。** `routes` 使用 `creation-paths activity-earlier activity-history history-spec receipts uploads ranks-session`，`settings` 使用 `current-order-settings current-appearance-settings current-archives-copy current-archives-pins`。目标原条件为 `goalcheck-manual goalcheck-proposal goalcheck-preflight goalcheck-permission`。只观察关闭及传输时分别使用 `goalcheck-dismissed`、`goalcheck-transport`，分次运行，不替换旧行。
+
+[INT-044 另开服务复入](goal-reentry.md)确认 D 恢复同一管理范围后再次打开预览只见原方案，直接打开普通详情也没有上次草稿入口。出现管理范围变化时，约定应保留的内容仍需主线与前端明确。
