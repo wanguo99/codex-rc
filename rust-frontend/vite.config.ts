@@ -382,42 +382,6 @@ function inlineLabels(filename: string) {
 function sharePropertyKeys(): Plugin {
   const prefix = '__rcPropertyKey'
   const threshold = 24
-  const members = new Set([
-    'value',
-    'target',
-    'threadId',
-    'request',
-    'scope',
-    'epoch',
-    'thread',
-    'signal',
-    'aborted',
-    'status',
-    'disabled',
-    'content',
-    'state',
-    'length',
-    'charCodeAt',
-    'filter',
-    'delete',
-    'source',
-    'includes',
-    'options',
-    'sCount',
-    'tokens',
-    'reader',
-    'replace',
-    'blkIndent',
-    'prototype',
-    'revision',
-    'pending',
-    'message',
-    'snapshot',
-    'addEventListener',
-    'removeEventListener',
-    'quickActions',
-    'fromCharCode',
-  ])
   return {
     name: 'codex-rc-share-property-keys',
     apply: 'build',
@@ -436,15 +400,20 @@ function sharePropertyKeys(): Plugin {
           return
         const key = node.name.text
         const start = node.name.end - key.length - 1
-        if (!members.has(key) || code.slice(start, node.name.end) !== '.' + key) return
+        if (key.length < 5 || code.slice(start, node.name.end) !== '.' + key) return
         offsets.push([start, key])
         counts.set(key, (counts.get(key) ?? 0) + 1)
       }
       visit(source)
       if ((counts.get('value') ?? 0) < threshold) return
-      // Share a binding only when the expected savings justify its cost.
+      // A minified [ab] saves at least two bytes over a five-letter access
+      // and five over an eight-letter one. Longer names break even earlier.
+      // Count exact accesses per chunk so a new component does not require
+      // adding its API field names to a hand-maintained list.
       const keys = new Map<string, string>()
-      for (const [key, count] of counts) if (count >= threshold) keys.set(key, prefix + keys.size)
+      for (const [key, count] of counts)
+        if (count >= threshold || (count >= threshold / 2 && key.length >= 8))
+          keys.set(key, prefix + keys.size)
       const names = [...keys].map(([key, name]) => name + '=' + JSON.stringify(key))
       const parts = ['const ' + names.join(',') + ';']
       let cursor = 0

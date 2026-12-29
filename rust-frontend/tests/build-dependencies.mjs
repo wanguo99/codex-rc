@@ -183,6 +183,36 @@ test('large application chunks share frequent keys without changing member acces
   assert.deepEqual(reference.run(), [64 * 65, 64, '行'.charCodeAt(0), 4, 4])
   assert.deepEqual(optimized.run(), reference.run())
   assert.ok(optimized.size < reference.size)
+  // Names outside the original list must behave identically for a proxy,
+  // method call, inherited setter, post-increment and destructuring assignment.
+  const updates = `
+    export default function run() {
+      const access = []
+      class Parent {
+        get orderedPreference() { return this.n }
+        set orderedPreference(next) { this.n = next }
+        updatePreference(step) { this.orderedPreference += step }
+      }
+      const obj = new Parent()
+      obj.n = 0
+      const view = new Proxy(obj, {
+        get(target, key, receiver) {
+          access.push(String(key))
+          return Reflect.get(target, key, receiver)
+        }
+      })
+      const counter = { value: 1 }
+      ${'view.updatePreference(counter.value); view.orderedPreference += counter.value - 1; view.orderedPreference++;'.repeat(12)}
+      ;({ next: view.orderedPreference } = { next: view.orderedPreference + 1 })
+      return [view.orderedPreference, obj.n, counter.value, access]
+    }
+  `
+  const shared = await render(updates)
+  assert.ok(shared.includes('"orderedPreference"') && shared.includes('"updatePreference"'))
+  const unshared = await compile(updates)
+  const compacted = await compile(shared)
+  assert.deepEqual(unshared.run().slice(0, 3), [25, 25, 1])
+  assert.deepEqual(compacted.run(), unshared.run())
   assert.equal(await render('const local = ref.value'), undefined)
   assert.equal(await render('ref?.value;'.repeat(300)), undefined)
   assert.equal(await plugin.renderChunk(source, { moduleIds: ['third-party'] }, {}), undefined)
