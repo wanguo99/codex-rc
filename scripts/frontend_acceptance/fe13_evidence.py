@@ -1,0 +1,273 @@
+"""Recheck an FE13 A/B manifest and export a per-W observation index, never a release verdict.
+
+Each group supplies a private lab path relative to the repository, the ordered lists of
+browser, replay and services run directory names (under lab/.local) and browser retry pairs.
+Input order is significant for the last recorded attempt of each Python scenario.
+"""
+
+import argparse
+from collections import Counter, defaultdict
+from hashlib import sha256
+import json
+from pathlib import Path
+import sys
+
+from fe11_snapshot import encoded
+import fe13_coverage as web
+from fe13_lab import verify
+import fe13_replay_audit as history
+import fe13_services_audit as services
+from matrix import BOOK, ROOT, index, require
+
+CORES = {"chromium": "C", "firefox": "F", "webkit": "W", "node": "N"}
+GROUPS = ("A", "B")
+LEVELS = ("直接", "间接", "触发", "未测")
+
+
+def inventory(retired):
+    features = index(
+        json.loads(line)
+        for p in sorted((BOOK / "features").glob("*.jsonl"))
+        for line in p.read_bytes().splitlines()
+    )
+    mapping = index(map(json.loads, (BOOK / "mappings/interaction-feature.jsonl").read_bytes().splitlines()))
+    live = sorted(mapping.keys() - retired.keys())
+    require(len(features) == 1442 and len(live) == 7152 and len(retired) == 6, "Review inventory scope")
+    reverse = {key: set() for key in features}
+    for key in live:
+        for feature in mapping[key]["features"]:
+            require(feature in reverse, "Unknown feature")
+            reverse[feature].add(key)
+    return live, reverse
+
+
+def observed(live):
+    return {key: {g: defaultdict(lambda: defaultdict(set)) for g in GROUPS} for key in live}
+
+
+def browser(rows, group, evidence):
+    require(evidence.keys() == CORES.keys(), "Incomplete browser audit")
+    for engine, items in evidence.items():
+        require(index(items).keys() == rows.keys(), "Active W mismatch")
+        for item in items:
+            kind = item["level"]
+            require(kind in LEVELS, "Unknown evidence level")
+            rows[item["id"]][group]["web"][kind].add(engine)
+
+
+def service(rows, details, channel):
+    """Keep failure contexts separate and never credit a superseded attempt."""
+    replay = channel == "replay"
+    key, kind = ("job", "check") if replay else ("case", "W")
+    latest = {}
+    for item in details:
+        if item["record"] != "pair":
+            continue
+        for group in GROUPS:
+            sequence = item[group]["attempts"]
+            require(sequence, "Unpaired service run")
+            latest[group, item[key], item["engine"]] = sequence
+    for item in details:
+        if item["record"] != kind:
+            continue
+        wid = item.get("w" if replay else "id")
+        if not wid:
+            continue
+        group, engine = item["group"], item["engine"]
+        require(wid in rows and engine in CORES and engine != "node", "Unknown service anchor")
+        sequence = latest[group, item[key], engine]
+        run, line, status = sequence[-1]
+        if (run, line) != (item["run"], item["line"]) or status in {"failed", "absent"}:
+            continue
+        target = rows[wid][group][channel]
+        flags = set(item.get("flags", ()))
+        category = item["kind"]
+        if category == "assertion" and flags:
+            category = "qualified"
+        if not replay and status != "assertions":
+            flags.add(status)
+        if any(attempt[-1] == "failed" for attempt in sequence[:-1]):
+            flags.add("retried")
+        for label in {category, *flags}:
+            target[label].add(engine)
+
+
+def compact(rows):
+    for key, groups in rows.items():
+        row = {"id": key}
+        for group, values in groups.items():
+            row[group] = {
+                channel: {
+                    label: "".join(code for engine, code in CORES.items() if engine in engines)
+                    for label, engines in sorted(evidence.items())
+                }
+                for channel, evidence in values.items()
+            }
+        yield row
+
+
+def feature_counts(features, ids):
+    counts = Counter()
+    for members in features.values():
+        if not members:
+            counts["withoutW"] += 1
+        elif members <= ids:
+            counts["all"] += 1
+        elif members & ids:
+            counts["some"] += 1
+        else:
+            counts["none"] += 1
+    return counts
+
+
+def describe(rows, features):
+    """All metrics count distinct IDs. Only 'web' measures browser-assertion eligibility."""
+    result = {}
+    browsers = CORES.keys() - {"node"}
+    for group in GROUPS:
+        metrics = defaultdict(set)
+        for wid, groups in rows.items():
+            entry = groups[group]
+            direct = entry["web"].get("直接", set())
+            if direct & browsers:
+                metrics["webDirect"].add(wid)
+            if browsers <= direct:
+                metrics["webThree"].add(wid)
+            if "node" in direct:
+                metrics["nodeDirect"].add(wid)
+            for level in LEVELS:
+                if entry["web"].get(level):
+                    metrics["bestIncludingNode/" + level].add(wid)
+                    break
+            for channel in ("replay", "services"):
+                if entry.get(channel):
+                    metrics["anyPythonLabel"].add(wid)
+                    for label in entry[channel]:
+                        metrics[channel + "/" + label].add(wid)
+        metrics["both"] = metrics["webDirect"] & metrics["anyPythonLabel"]
+        metrics["noAnchor"] = metrics["bestIncludingNode/未测"] - metrics["anyPythonLabel"]
+        metrics["anyAnchor"] = rows.keys() - metrics["noAnchor"]
+        result[group] = {
+            name: dict(interactions=len(ids), features=feature_counts(features, ids))
+            for name, ids in sorted(metrics.items())
+        }
+    return result
+
+
+def directory(lab, name):
+    require(isinstance(name, str) and Path(name).name == name and name not in {"", ".", ".."}, "Bad run name")
+    return lab / ".local" / name
+
+
+def coverage(lab, runs):
+    """Verify all history files were selected, independently of their outcome."""
+    files = set((lab / "docs/web-feature-inventory/tests").rglob("*.test.mjs"))
+    require(len(files) == 215, "Review history registry")
+    totals = {}
+    for engine in sorted(CORES.keys() - {"node"}):
+        chosen = set()
+        workspace = False
+        for run in runs.values():
+            if run["engine"] != engine:
+                continue
+            args = run["args"]
+            if run["suite"] == "workspace" and not run["filtered"] and "--conditions" in args:
+                workspace = True
+            if run["suite"] != "history" or not {"--conditions", "--cases"} <= set(args):
+                continue
+            if "--owner" in args or "--priority" in args:
+                continue
+            tokens = args[args.index("--match") + 1].split(",") if "--match" in args else [""]
+            chosen.update(p for p in files if any(t in p.name for t in tokens))
+        require(chosen == files and workspace, f"Incomplete {engine} history or workspace selection")
+        totals[engine] = len(chosen)
+    return totals
+
+
+def collect(commit, manifest):
+    require(set(manifest) == set(GROUPS), "Expected both groups")
+    batches = {"services": {}, "replay": {}}
+    summary = dict(checkout=commit, engines=CORES, groups={})
+    rows = None
+    for group in GROUPS:
+        request = manifest[group]
+        lab = ROOT / request["lab"]
+        report, links = web.reconcile(lab, request.get("retry", ()), names=request["browser"])
+        source = report["source"]
+        require(source["group"] == group and source["checkout"] == commit, "Candidate mismatch")
+        retired = report["retired"]
+        require(summary.setdefault("retired", retired) == retired, "Successor mismatch")
+        if rows is None:
+            live, features = inventory(retired)
+            rows = observed(live)
+        browser(rows, group, links)
+        runs = report["runs"]
+        summary["groups"][group] = dict(
+            source=source,
+            historyFiles=coverage(lab, runs),
+            browser=report["summary"],
+            runStates=Counter(item["state"] for item in runs.values()),
+            manifestDigest=sha256(encoded(sorted(item["sha256"] for item in runs.values()))).hexdigest(),
+        )
+        for channel, batch in batches.items():
+            batch[group] = [directory(lab, name) for name in request[channel]]
+        require(verify(lab) == source, "Lab changed")
+    for channel, batch in batches.items():
+        if channel == "replay":
+            audit, details, _ = history.audit(commit, batch, require_all=True)
+        else:
+            audit, details = services.audit(commit, batch, required=services.SETS)
+        require(audit["exit"] != 2, f"Incomplete {channel} input")
+        for group in GROUPS:
+            source = summary["groups"][group]["source"]
+            candidate = audit["groups"][group]
+            candidate = candidate.get("source", candidate)
+            for key in (
+                "backend",
+                "backendTree",
+                "matrix",
+                "matrixSha256",
+                "frontend",
+                "tree",
+                "manifestSha256",
+                "compressedSha256",
+            ):
+                require(candidate.get(key, audit.get(key)) == source[key], "Mixed A/B build evidence")
+        summary[channel] = audit
+        service(rows, details, channel)
+    summary["distinct"] = describe(rows, features)
+    summary["exit"] = int(
+        any(summary[name]["exit"] for name in batches)
+        or any(set(group["runStates"]) != {"complete"} for group in summary["groups"].values())
+    )
+    data = b"".join(encoded(row) for row in compact(rows))
+    summary["indexSha256"] = sha256(data).hexdigest()
+    return summary, data
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--manifest", type=Path, required=True)
+    parser.add_argument("--commit", required=True)
+    parser.add_argument("--out", type=Path, required=True)
+    args = parser.parse_args(argv)
+    out = args.out.resolve()
+    try:
+        require(out.is_relative_to(ROOT / ".local") and not out.exists(), "Use a new private output")
+        summary, data = collect(args.commit, json.loads(args.manifest.read_bytes()))
+        out.mkdir(parents=True, mode=0o700)
+        (out / "observations.jsonl").write_bytes(data)
+        (out / "summary.json").write_text(
+            json.dumps(summary, ensure_ascii=False, sort_keys=True, indent=2) + "\n"
+        )
+        print(
+            "Observation index only. Review all failures and limitations separately.", summary["indexSha256"]
+        )
+    except (ValueError, KeyError, TypeError, IndexError, OSError) as exc:
+        print(f"Evidence rejected ({type(exc).__name__})", file=sys.stderr)
+        return 2
+    return summary["exit"]
+
+
+if __name__ == "__main__":
+    sys.exit(main())
