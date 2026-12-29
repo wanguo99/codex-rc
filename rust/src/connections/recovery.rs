@@ -1,8 +1,8 @@
 //! A default round follows absolute deadlines, including across short-lived
 //! successful reconnects. Only the extended policy may keep a durable plan.
 use super::{
-    Api, App, BAD, Duration, Fault, Instant, Json, Path, State, StatusCode, User, now, status,
-    targets, wake,
+    Api, App, BAD, Duration, Fault, Instant, Json, Path, STALE, State, StatusCode, User, now, rpc,
+    status, targets, wake,
 };
 use serde::Deserialize;
 
@@ -13,6 +13,23 @@ pub(super) const EXHAUSTED: Fault = Fault(
     "codex_recovery_exhausted",
     "本轮自动重连次数已用完，请手动重连。",
 );
+
+/// Return a terminal failure only when discovery itself ended the connection.
+pub(super) fn discovery_failure(
+    error: Fault,
+    rpc_closed: bool,
+    invalidated: bool,
+) -> Option<Fault> {
+    // account/updated can retire this epoch while the initial scan is
+    // completing. Its stale result must not replace the account-change cause.
+    if invalidated {
+        return None;
+    }
+    // An abrupt transport loss may first surface as a failed catalog check.
+    let transport_lost =
+        rpc_closed && matches!(error, STALE | rpc::LOST | rpc::NATIVE | rpc::ACCOUNT);
+    (!transport_lost && error.1 != rpc::LOST.1).then_some(error)
+}
 
 #[derive(Clone, Copy)]
 pub(super) struct Round {
@@ -172,6 +189,28 @@ pub(super) async fn configure(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn invalidated_epoch_keeps_its_cause_when_discovery_finishes() {
+        for closed in [false, true] {
+            for error in [STALE, rpc::NATIVE, rpc::ACCOUNT, rpc::LOST, rpc::TIMEOUT] {
+                assert_eq!(discovery_failure(error, closed, true), None);
+            }
+        }
+        assert_eq!(discovery_failure(STALE, false, false), Some(STALE));
+        assert_eq!(
+            discovery_failure(rpc::ACCOUNT, false, false),
+            Some(rpc::ACCOUNT)
+        );
+        for error in [STALE, rpc::NATIVE, rpc::ACCOUNT, rpc::LOST] {
+            assert_eq!(discovery_failure(error, true, false), None);
+        }
+        assert_eq!(discovery_failure(rpc::TIMEOUT, false, false), None);
+        assert_eq!(
+            discovery_failure(crate::web::AUTH, true, false),
+            Some(crate::web::AUTH)
+        );
+    }
 
     #[test]
     fn elapsed_verification_and_flapping_share_the_initial_deadline() {

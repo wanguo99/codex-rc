@@ -1,10 +1,12 @@
-"""F08-029/043. Workspace isolation and ordered control/text cursors on real local SSH."""
+"""F08-029/035/043. Workspace isolation, retirement and ordered cursors on isolated SSH."""
 
 import argparse
 import asyncio
+from contextlib import closing
 import json
 from pathlib import Path
 import secrets
+import sqlite3
 import tempfile
 from uuid import uuid4
 
@@ -14,6 +16,8 @@ from rust_diff import check, private_environment, start_python, start_rust
 from rust_fixture import ACTIVE, ENROLL, TURN, eventually, login, success, workbench
 from test_rust_accounts import rotate
 from test_rust_intent import IntentHost, hidden
+
+CHANGED = "codex_account_changed"
 
 
 class WorkspaceHost(IntentHost):
@@ -53,7 +57,33 @@ async def event(ws, kind):
     raise AssertionError("lost workspace")
 
 
-async def exercise(host, client, url, root):
+def check_retirements(path, target, operations, *, rust):
+    first, second, restored = operations
+    check(len(set(operations)) == 3, "distinct connection operations")
+    with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as db:
+        attempts = db.execute(
+            """SELECT operation_id,error_code,verified_at IS NOT NULL
+               FROM connection_attempts WHERE target_id=? ORDER BY rowid""",
+            (target,),
+        ).fetchall()
+        audit = db.execute(
+            """SELECT operation_id,outcome FROM audit
+               WHERE action='target.connect' AND object_id=? ORDER BY seq""",
+            (target,),
+        ).fetchall()
+    check(
+        attempts == [(first, CHANGED, 1), (second, CHANGED, 1), (restored, None, 1)],
+        "only the two retired workspace operations failed",
+    )
+    if rust:
+        check(audit == [(first, CHANGED), (second, CHANGED)], "one retirement audit per old operation")
+    else:
+        # Python omits operation_id here. Each failure must fall between two verified connections.
+        online, failed = (None, "success"), (None, CHANGED)
+        check(audit == [online, failed, online, failed, online], "one retirement per workspace switch")
+
+
+async def exercise(host, client, url, root, path, *, rust):
     # Create the receipt by explicitly attaching an unloaded test thread.
     host.loaded.clear()
     target = success(await client.post(ENROLL, json=host.enrollment(False)))
@@ -120,24 +150,39 @@ async def exercise(host, client, url, root):
             check(view["epoch"] == epoch and view["revision"] == control, "unchanged control revision")
         check(success(await client.get(receipt))["state"] == "confirmed", "same workspace")
     check(not host.calls("accountSession/list"), "direct account preferred")
+    operations = [target["operationId"]]
 
     async def switch(workspace):
+        direction = f"{host.workspace} -> {workspace}"
         host.workspace = workspace
         await host.broadcast({"method": "account/updated", "params": {}})
 
+        async def read_status():
+            response = await client.get(status)
+            check(response.status_code == 200, (direction, "connection status", response.status_code))
+            return success(response)
+
         async def retired():
-            value = success(await client.get(status))
+            value = await read_status()
             return value["state"] == "failed" and value["connectionEpoch"] is None and value
 
-        check((await eventually(retired))["errorCode"] == "codex_account_changed", "old account invalidated")
-        result = await client.post(base + "/connect", json=host.enrollment(False)["credential"])
-        check(result.status_code == 202, "explicit reconnect")
+        old = await eventually(retired)
+        code = old["errorCode"]
+        safe_code = code if code in (CHANGED, "authorization_changed", "codex_connection_lost") else "other"
+        check(code == CHANGED, (direction, "old account invalidated", safe_code))
+        check(old["operationId"] == operations[-1], (direction, "retired operation"))
+        credential = host.enrollment(False)["credential"]
+        result = await client.post(base + "/connect", json=credential)
+        check(result.status_code == 202, (direction, "explicit reconnect", result.status_code))
 
         async def ready():
-            value = success(await client.get(status))
-            return value["state"] == "online" and value["connectionEpoch"]
+            value = await read_status()
+            return value["state"] == "online" and value["connectionEpoch"] and value
 
-        return await eventually(ready)
+        online = await eventually(ready)
+        check(online["operationId"] == credential["operationId"], (direction, "reconnected operation"))
+        operations.append(online["operationId"])
+        return online["connectionEpoch"]
 
     host.managed = True
     replacement = await switch("second")
@@ -148,17 +193,19 @@ async def exercise(host, client, url, root):
     check(restored not in (epoch, replacement), "third epoch")
     check(success(await client.get(receipt))["state"] == "confirmed", "same verified account across epochs")
     check(not host.calls("turn/start") and not host.responses and not host.unexpected, "read-only changes")
+    check_retirements(path, ident, operations, rust=rust)
 
 
 async def run(root, binary, dist):
     port = free_port()
+    check(port not in (7002, 8001), "reserved port")
     url = f"https://127.0.0.1:{port}"
     async with WorkspaceHost(root).listen() as host:
         server = start_rust(root, port, binary) if binary else start_python(root, port, dist)
-        with server as (initial, cert, _):
+        with server as (initial, cert, path):
             async with login(url, cert.parent, initial) as admin:
                 await rotate(admin, initial, secrets.token_urlsafe(24))
-                await exercise(host, admin, url, cert.parent)
+                await exercise(host, admin, url, cert.parent, path, rust=binary is not None)
     print(
         "PASS",
         "Rust" if binary else "Python",

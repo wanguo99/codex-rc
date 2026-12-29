@@ -1217,13 +1217,11 @@ fn monitor(
                     continue;
                 }
                 if let Err(error) = result {
-                    // An abrupt peer close may first surface as a stale live
-                    // check during catalog synchronization. Respect a proven
-                    // account change and any explicit revocation separately.
-                    let transport_lost = live.rpc.closed.is_cancelled()
-                        && !live.invalid.load(Ordering::Acquire)
-                        && matches!(error, STALE | rpc::LOST | rpc::NATIVE | rpc::ACCOUNT);
-                    if !transport_lost && error.1 != rpc::LOST.1 {
+                    if let Some(error) = recovery::discovery_failure(
+                        error,
+                        live.rpc.closed.is_cancelled(),
+                        live.invalid.load(Ordering::Acquire),
+                    ) {
                         failure = error;
                         retryable = false;
                         live.invalidate();
