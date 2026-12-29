@@ -151,7 +151,28 @@ def _schedule_callback(lines):
     )
 
 
-def add_cases(tests, *, legacy_schedule=False):
+def _pending_read(lines):
+    # The original workspace receives refreshScope itself in compileFunction.
+    # Bind an abortable read to that same object. Keep the recorder, and let
+    # resetSelection decide whether and when to cancel it.
+    require(len(lines) > 168, "Review W22-090 test")
+    if lines[168] == "  const { event, holdRead, context: c, flush } = await fixture(t)":
+        return
+    require(
+        lines[72] == "    refreshScope: { abort: callback('abort') },"
+        and lines[168] == "  const { event, context: c, flush } = fixture()",
+        "Review W22-090 fixture binding",
+    )
+    lines[168] += (
+        "; const holdRead = () => { const task = new AbortController();"
+        " const record = c.refreshScope.abort;"
+        " task.signal.addEventListener('abort', () => record(), { once: true });"
+        " c.refreshScope.abort = () => { if (task.signal.aborted) throw Error('Repeated abort'); task.abort() } }"
+    )
+
+
+def add_cases(tests, *, archived=None):
+    require(archived in (None, "sync", "missing-read"), "Unknown case generator")
     lab = tests.parent
     tools = lab / "tools"
     require(tests.name == "tests" and (tools / "observe.mjs").is_file(), "Missing private lab")
@@ -167,7 +188,9 @@ def add_cases(tests, *, legacy_schedule=False):
             require(re.fullmatch(r"[\w/-]+", name) and not name.startswith("/"), "Invalid case path")
             path = tests / f"{name}.test.mjs"
             lines = path.read_text().splitlines()
-            if group == "early_proof" and name == "proof-late-sync" and not legacy_schedule:
+            if group == "early_dispatch" and name == "proof-late-sync" and not archived:
+                _pending_read(lines)
+            if group == "early_proof" and name == "proof-late-sync" and archived != "sync":
                 _schedule_callback(lines)
             for number, site in sites.items():
                 guard = site[0]

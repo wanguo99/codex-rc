@@ -181,12 +181,46 @@ class RefreshSchedule(TestCase):
                 cases._schedule_callback(lines)
 
     def test_frozen_old_recipe_reproduces_the_module_failure(self):
-        cases.add_cases(self.tests, legacy_schedule=True)
+        cases.add_cases(self.tests, archived="sync")
         self.assertEqual(self.path.read_text().splitlines()[273], self.original.splitlines()[273])
         result = subprocess.run(["node", "--check", self.path], capture_output=True, text=True)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("proof-late-sync.test.mjs:321", result.stderr)
         self.assertIn("SyntaxError", result.stderr)
+
+    def test_original_read_really_waits_for_abort_and_rejects_duplicate_cancellation(self):
+        lines = self.original.splitlines()
+        cases._pending_read(lines)
+        script = (
+            """
+        const assert = require('node:assert/strict')
+        const calls = []
+        const scope = { abort: (...args) => calls.push(['abort', ...args]) }
+        function fixture() { return { context: { refreshScope: scope } } }
+        """
+            + lines[168]
+            + """
+        holdRead()
+        assert.deepEqual(calls, [])
+        scope.abort()
+        assert.deepEqual(calls, [['abort']])
+        assert.throws(() => scope.abort(), /Repeated abort/)
+        """
+        )
+        subprocess.run(["node", "-e", script], check=True, capture_output=True)
+
+    def test_only_the_original_scope_can_be_adapted(self):
+        runtime = recovery_callbacks(self.original, True, True, True).splitlines()
+        before = runtime.copy()
+        cases._pending_read(runtime)
+        self.assertEqual(runtime, before)
+        for index in (72, 168):
+            lines = self.original.splitlines()
+            lines[index] = ""
+            with self.subTest(line=index + 1), self.assertRaisesRegex(ValueError, "W22-090"):
+                cases._pending_read(lines)
+        with self.assertRaisesRegex(ValueError, "Unknown case generator"):
+            cases.add_cases(self.tests, archived="unknown")
 
 
 class RegistryTests(TestCase):

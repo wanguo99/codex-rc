@@ -88,17 +88,21 @@ def verify_commit(frontend, commit):
     require(expected == actual, "Frontend differs from commit")
 
 
-def legacy_schedule(frontend):
-    """Reconstruct only a frozen FE13 copy with the known synchronous A callback."""
+def archived_cases(frontend):
+    """Select a historical recipe only for a verified FE13 input with that exact generator."""
     lab = frontend.parent
     if not (lab / "fe13-source.json").is_file():
-        return False
+        return None
     generator = lab / "scripts/frontend_acceptance/case_assertions.py"
     content = generator.read_bytes()
-    if sha256(content).hexdigest() == "ad023169e41882cff17ff26f4a0996aefd9a428eefb97cf6a80064f5517bbdb0":
-        return True
+    revision = {
+        "ad023169e41882cff17ff26f4a0996aefd9a428eefb97cf6a80064f5517bbdb0": "sync",
+        "bf46861e43520e46fe9b8a7abb5a8a9d6ee6122c225a6643663c49f2c687abb9": "missing-read",
+    }.get(sha256(content).hexdigest())
+    if revision:
+        return revision
     require(content == (HERE / "case_assertions.py").read_bytes(), "Review historical case generator")
-    return False
+    return None
 
 
 @cache
@@ -116,7 +120,7 @@ def recipe(frontend, conditions, cases, engine):
             else:
                 os.environ["PLAYWRIGHT_BROWSER"] = previous
         probes = apply_conditions(root / "tests") if conditions else {}
-        details = add_cases(root / "tests", legacy_schedule=legacy_schedule(frontend)) if cases else {}
+        details = add_cases(root / "tests", archived=archived_cases(frontend)) if cases else {}
         observer = root / "tools/observe.mjs"
         observer.write_text(
             observer.read_text().replace("process.env.NODE_V8_COVERAGE", "process.env.RC_ASSERT_DIR")
