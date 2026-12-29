@@ -165,7 +165,7 @@ npm run build
 | `npm run test:http` / `npm run test:recovery` | HTTP 传输与工作台请求、断线后重订和目标失权 |
 | `npm run test:fe13` | 已构建的新版上执行 FE13 浏览器专项，按 `PLAYWRIGHT_BROWSER` 分别运行。 |
 | `npm run test:matrix` | 核对交互矩阵和验收工具的编号、断言与异步结果处理 |
-| `npm run test:baseline-ui` | 生成当前构建的合成页面截图与指标。与[原视觉基线](progress/frontend-performance.md)按内核和视口分别对照 |
+| `npm run test:baseline-ui` | 生成合成页面截图及指标，与[原视觉基线](progress/frontend-performance.md)对照。FE13.11 在 760×840 等待固定 8 像素间距时超时，报告不完整。保留此门禁，另用 [baseline-dock.test.mjs](../rust-frontend/tests/fe13/baseline-dock.test.mjs) 核对手机额外上移及键盘边界 |
 | `npm run test:session-list` | 会话控制模块、分页、排序、批量、交互状态及跨设备阅读冲突 |
 | `npm run test:operations` | 操作记录、人工核对、消息投递与审批异常 |
 | `npm run test:accessibility` | axe 自动检查和聚焦、遮挡、搜索、窄屏交互专项 |

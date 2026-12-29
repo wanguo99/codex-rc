@@ -40,7 +40,8 @@ sha256sum package-lock.json
 两套前端各执行 `npm run test:session-list`、`node tests/workspace-read.mjs`、`node tests/logout.mjs` 和下列 Chromium 专项。原版没有独立的 W18 焦点用例，保留两边各自的测试集合。迁移前后两次均有 74/238 项会话检查、95/134 项专项通过。工作台合成旅程覆盖列表、登录、切换、聊天、个人设置、审批、生命周期、恢复、设备和登记。
 
 ```bash
-node --test --test-concurrency=1 tests/workspace/{session-selection,session-scope,plan-mode,interaction-focus}.mjs
+(cd frontend && node --test --test-concurrency=1 tests/workspace/{session-selection,session-scope,plan-mode}.mjs)
+(cd rust-frontend && node --test --test-concurrency=1 tests/workspace/{session-selection,session-scope,plan-mode,interaction-focus}.mjs)
 ```
 
 ### 验证入口
