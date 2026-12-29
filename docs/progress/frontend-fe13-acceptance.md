@@ -232,3 +232,56 @@ done
 ~~~
 
 生效 W 和旧编号后继按顺序列出，F 展开对应的生效交互。`summary.exit` 仍保留执行失败或跳过。该检查验证索引内部一致性，业务结论还需复查原始断言。此次 98 项 FE13 离线测试通过，静态引用未定位数为 0。完整批次汇总另记。
+
+<a id="matrix16-addendum"></a>
+
+## FE13.14d · 独立功能和发送预检
+
+2026-12-29。产品资源仍取 `0a2e3791`。以下两次提交只改新版测试。受控时钟与真实服务对照分开记录。
+
+| 问题 | 修前与修后 |
+| --- | --- |
+| FE13-I051 · P2 · W09-096、097、100 | Node 22.23.5 单跑偏好二次超时，用例结束后报 Vite 已关闭。筛选 7 项，预期三次读取实际两次，同时有 Vite 的 60 秒计时器超时。原有 22 项分组通过。`a3739df1` 将[三个顶层加载](../../rust-frontend/tests/session-list-store.mjs)移到注册测试之前，保留所有非空代码行。修后单项、7 项、22 项和 `test:session-list` 264 项全部通过。 |
+| FE13-I052 · P2 · W17-046、052、157 | B 容器首跑 [sendRace](../../rust-frontend/tests/browser-receipts.mjs) 在读取控制响应体时失败，Python 随后读到空行。相同冻结脚本独立运行 Chromium 三次未复现。另做受控对照，在发送前挂起一个相同地址的 GET，观测开始后才放行旧版本，原探针误取旧响应。`9ba4aed5` 绑定新发起的 GET，核实完成、状态、目标与会话。原场景和迟到对照各三核完成。单独把送检输入版本改错，Chromium 仍拒绝。原容器未保留请求先后，不能确定其首次失败原因。 |
+
+第二项的[隔离 Python 检查](../../scripts/probe-browser-receipts.py)还核对了两端操作号、原生开始次数、失败重发和另存草稿。旧消息被拒后只有明确重发才开始新任务。使用 `9ba4aed5` 测试代码与 `0a2e3791` 静态资源的组合单列。原失败未撤销。B 容器另跑 `test-backend`，1,015 项中跳过 10，其他通过。
+
+以下命令在 `9ba4aed5` 上运行。回执检查需要新版构建产物，按当前脚本默认使用隔离回环 HTTPS。
+
+~~~sh
+(
+  cd rust-frontend
+  node --test --test-concurrency=1 --test-name-pattern='^preference timeout keeps pins and allows one scoped background retry: timeout$' tests/session-list-store.mjs
+  node --test --test-concurrency=1 --test-name-pattern='^(preference timeout keeps pins|W09-096/097|W09-097/100)' tests/session-list-store.mjs
+  npm run test:session-list
+  npm run build
+)
+for engine in chromium firefox webkit; do
+  PLAYWRIGHT_BROWSER="$engine" RC_TEST_FRONTEND=rust-frontend PYTHONPATH=backend:tests \
+    .venv/bin/python -B -W error scripts/probe-browser-receipts.py \
+    BrowserProbe.test_peer_finishes_turn_after_preflight_before_dispatch
+done
+~~~
+
+### 合成接口下的身份与当前行
+
+分别在 `0a2e3791` 的 origin、rust 前端隔离目录运行，每组 3 核 × 7 项。原版 18 项成功，3 项失败。新版 21 项成功。无跳过，运行前后核验实验目录和资源摘要。
+
+- [身份专项](../../scripts/frontend_acceptance/fe11_identity_features.mjs)分别验证 F02-002 并发登录版本、F02-003 三组匿名入口、F02-032 历史设备绑定和 F03-007 初始密码策略。两版均完成。F02-032 在连续两次刷新后保持旧设备锁页，撤下工作台并清理主题。用户选择进入后才绑定新设备。未测真实手机后退缓存。
+- FE13-I053 · P1 · F02-003、F03-037、W02-019。复查 [FE11 R43](frontend-fe11-repairs.md) 的[八种组合](../../scripts/frontend_acceptance/fe11_registration_matrix.mjs)。原版 `frontend/src/app/RcApp.vue` 第 571 行仍用票据开关控制所有自助表单。票据关闭且注册或找回开启时，每核有 6 次标题和表单不匹配，其中 4 次手动提交沿用原登录字段。所有写入被拦截并返回 422。新版 `e6015c02` 的分流程检查在三核均有效。全开、全关或仅票据的三项抽查无法发现这组差异。F03-037 与 W03-001、012 至 020 的开关前置描述仍交主线核订。
+- [强制配色](../../scripts/frontend_acceptance/fe11_forced_colors.mjs)核验 F09-079 对应 W08-130 至 133。桌面和模拟 390×820 触摸均在两个同号目标间往返，当前行唯一、边框可辨，恢复默认配色后重现内阴影。置顶未改且无业务写入。未使用真实辅助设备。
+
+在各自已准备的实验目录根部执行，每个文件独立运行并保留退出码。
+
+~~~sh
+for engine in chromium firefox webkit; do
+  for suite in identity_features registration_matrix forced_colors; do
+    code=0
+    PLAYWRIGHT_BROWSER="$engine" node --test --test-reporter=tap --test-concurrency=1 \
+      "scripts/frontend_acceptance/fe11_${suite}.mjs" || code=$?
+    printf '%s %s exit %s\n' "$engine" "$suite" "$code"
+  done
+done
+~~~
+
+执行环境为模拟接口。登记到账本的原版和新版组别分别为 `origin-mock`、`rust-mock`。这些检查没有创建账号或验证后端签发策略。
