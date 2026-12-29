@@ -2,6 +2,7 @@
 
 import asyncio
 from functools import partial
+import hashlib
 import json
 from pathlib import Path
 import re
@@ -16,6 +17,25 @@ from test_rust_control import ControlFixture
 from test_rust_history_pages import ITEMS, TURNS, item, page, turn
 from test_rust_order import read_views, revisions, version
 from test_rust_workspace_frames import main, profile
+
+
+def seen_asset(dist):
+    """Bind coverage to the coordinator shipped in this clean workbench."""
+    assets = dist / "assets"
+    workspace = list(assets.glob("SessionWorkspace-*.js"))
+    preferences = list(assets.glob("sessionPreferences-*.js"))
+    check(len(workspace) == 1 and len(preferences) <= 1, "ambiguous preference assets")
+    # Earlier builds bundled the preference store in SessionWorkspace.
+    script = (preferences or workspace)[0]
+    check(
+        re.fullmatch(r"(?:sessionPreferences|SessionWorkspace)-[\w-]+\.js", script.name)
+        and script.is_file()
+        and not script.is_symlink(),
+        "invalid preference asset",
+    )
+    data = script.read_bytes()
+    check(b"markSeen" in data, "missing read coordinator")
+    return dict(path="/assets/" + script.name, sha256=hashlib.sha256(data).hexdigest())
 
 
 class ReplyHost(ControlFixture):
@@ -81,6 +101,7 @@ class ReplyHost(ControlFixture):
 
 
 async def browser(dist, url, password, owner, hosts, views, versions, outcome):
+    coordinator = seen_asset(dist)
     script = Path(__file__).with_name("rust_order_seen.mjs").resolve()
     proc = await asyncio.create_subprocess_exec(
         "node", str(script), cwd=dist.parent, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE
@@ -97,6 +118,7 @@ async def browser(dist, url, password, owner, hosts, views, versions, outcome):
         async with asyncio.timeout(60):
             await send(
                 origin=url,
+                coordinator=coordinator,
                 password=password,
                 views=views,
                 thread=ACTIVE,

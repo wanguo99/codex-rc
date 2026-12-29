@@ -7,6 +7,8 @@ Use only a trusted, successful container-build-rust.sh update output. The builde
 checks the clean checkout, Git ancestry, previous executable, tests and package
 probe. This post-build step never executes either binary or rebuilds the tarball.
 PREVIOUS_EXE needs its adjacent package-info.json and build-evidence.json.
+For a private rehearsal only, a clean in-tree Devtool C build can also be
+the previous service. Verify its separate integration receipts before handoff.
 Use --archive-dir DIR when rust_linux_candidate.py put the archive and its
 checksum outside CANDIDATE. The original tested files must remain in CANDIDATE.
 
@@ -209,13 +211,53 @@ def unpack(archive):
     return members, hashes, binary_size
 
 
-def validate_package(info, evidence, binary_hash, info_hash):
+def devtool_profile(info, evidence, previous_size):
+    # Keep the signer independent of builder code and the supplied source tree.
+    # Devtool's profile names a configuration, not the binary's build mode.
+    commit = info["rustCommit"]
+    sources = evidence.get("sources")
+    require(
+        previous_size is not None
+        and evidence.get("profile") == "config-rust-backend-origin-frontend"
+        and evidence.get("buildProfile") == "build"
+        and evidence.get("dirty") is False
+        and evidence.get("release", False) is False
+        and evidence.get("commit") == evidence.get("webCommit") == info.get("commit") == commit
+        and type(evidence.get("binaryBytes")) is int
+        and evidence["binaryBytes"] == previous_size
+        and evidence.get("frontendSha256") == info.get("frontendSha256")
+        and isinstance(evidence.get("frontendSha256"), str)
+        and DIGEST.fullmatch(evidence["frontendSha256"])
+        and isinstance(evidence.get("snapshot"), str)
+        and DIGEST.fullmatch(evidence["snapshot"])
+        and re.fullmatch("sha256:[0-9a-f]{64}", str(evidence.get("image")))
+        and re.fullmatch("[0-9]{8}T[0-9]{6}Z-[0-9a-f]{32}", str(evidence.get("run")))
+        and sources == {"frontend": evidence.get("frontend"), "rust-backend": evidence.get("backend")},
+        "Expected a clean in-tree Devtool C predecessor for a private update",
+    )
+    for key, path in (("frontend", "frontend"), ("rust-backend", "rust")):
+        source = sources[key]
+        require(
+            isinstance(source, dict)
+            and source.get("commit") == commit
+            and source.get("path") == path
+            and isinstance(source.get("digest"), str)
+            and DIGEST.fullmatch(source["digest"]),
+            "Incorrect Devtool predecessor source",
+        )
+    return evidence["buildProfile"]
+
+
+def validate_package(info, evidence, binary_hash, info_hash, *, private_previous_size=None):
     commit = info["rustCommit"]
     version_key(info["version"])
+    profile = evidence["profile"]
+    if any(key in evidence for key in ("buildProfile", "sources", "dirty", "webCommit")):
+        profile = devtool_profile(info, evidence, private_previous_size)
     require(
         SHA.fullmatch(commit)
         and info.get("commit", commit) == info["webCommit"] == evidence["sourceCommit"] == commit
-        and info["buildProfile"] == evidence["profile"]
+        and info["buildProfile"] == profile
         and info["buildProfile"] in ("build", "package", "update")
         and info["os"] == "linux"
         and info["arch"] == "x86_64"
@@ -231,19 +273,25 @@ def validate_package(info, evidence, binary_hash, info_hash):
     )
 
 
-def _predecessor(previous):
+def _predecessor(previous, *, private):
     require(previous.name == BINARY, "Expected previous codex-rc")
     raw = read(previous.with_name(INFO), MEMBERS[INFO])
     old = document(raw)
     receipt = read(previous.with_name(EVIDENCE), MEMBERS[EVIDENCE])
     evidence = document(receipt)
     binary_hash = read(previous, LIMIT, hash_only=True)
-    validate_package(old, evidence, binary_hash, digest(raw))
+    validate_package(
+        old,
+        evidence,
+        binary_hash,
+        digest(raw),
+        private_previous_size=previous.stat().st_size if private else None,
+    )
     return old, binary_hash, digest(raw), digest(receipt)
 
 
 def predecessor(previous):
-    return _predecessor(previous)[:3]
+    return _predecessor(previous, private=True)[:3]
 
 
 def audit_reports(members, info, previous, binary_hash, binary_size):
@@ -288,7 +336,7 @@ def manifest(archive, previous, commit, version, tag, key_hash, candidate=None):
     """Derive every signed field from the actual inputs and explicit expectations."""
     rank = version_key(version)
     require(SHA.fullmatch(commit) and tag in (None, "v" + version), "Unexpected commit or tag")
-    old, prior_binary, prior_info, prior_evidence = _predecessor(previous)
+    old, prior_binary, prior_info, prior_evidence = _predecessor(previous, private=tag is None)
     prior = old["rustCommit"]
     old_rank = version_key(old["version"])
     require(prior != commit and rank >= old_rank, "Wrong predecessor or downgrade")

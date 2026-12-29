@@ -52,7 +52,13 @@ async def declared(port, tls, path, length, headers=""):
             )
             writer.write(payload.encode())
             await writer.drain()
-            return int((await reader.readline()).split()[1])
+            status = int((await reader.readline()).split()[1])
+            # Connection: close lets us consume the whole response without
+            # sending a request body. Closing after the status line alone can
+            # race a separate TLS record carrying the response body.
+            while await reader.read(8192):
+                pass
+            return status
         finally:
             writer.close()
             await writer.wait_closed()

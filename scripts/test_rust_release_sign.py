@@ -195,6 +195,83 @@ class SigningTests(unittest.TestCase):
             self.sign(**kwargs)
         self.assertFalse(os.path.lexists(self.out))
 
+    def devtool_previous(self):
+        self.prior(buildProfile="build")
+        path = self.previous.with_name("build-evidence.json")
+
+        def source(name):
+            return dict(path=name, commit=OLD, digest=sha(name.encode()))
+
+        web, backend = source("frontend"), source("rust")
+        info = json.loads(self.previous.with_name("package-info.json").read_bytes())
+        proof = json.loads(path.read_bytes()) | dict(
+            profile="config-rust-backend-origin-frontend",
+            buildProfile="build",
+            dirty=False,
+            commit=OLD,
+            webCommit=OLD,
+            frontend=web,
+            backend=backend,
+            sources={"frontend": web, "rust-backend": backend},
+            frontendSha256=info["frontendSha256"],
+            binaryBytes=self.previous.stat().st_size,
+            image="sha256:" + sha(b"builder"),
+            snapshot=sha(b"snapshot"),
+            run="20261229T090000Z-" + "1" * 32,
+        )
+        path.write_bytes(raw(proof))
+        self.build(evidence=dict(previousPackageInfoSha256=proof["packageInfoSha256"]))
+        return path, proof
+
+    def test_clean_in_tree_c_build_can_precede_a_private_update(self):
+        path, proof = self.devtool_previous()
+        result = self.sign()
+        self.assertEqual(self.verify(), result)
+        self.assertEqual(result["mode"], "private")
+        self.assertFalse(result["publish"] or result["latest"] or result["prerelease"])
+        path.write_bytes(raw(proof | dict(dirty=True)))
+        with self.assertRaises(ValueError):
+            self.verify()
+
+    def test_devtool_is_not_a_tagged_predecessor_or_an_update_receipt(self):
+        _, proof = self.devtool_previous()
+        with self.assertRaisesRegex(release.ReleaseError, "private update"):
+            self.sign(**self.source_export())
+        self.assertFalse(self.out.exists())
+        self.build(evidence=dict(buildProfile="update", sources=proof["sources"]))
+        with self.assertRaisesRegex(release.ReleaseError, "private update"):
+            self.sign()
+        self.assertFalse(self.out.exists())
+
+    def test_refuse_mixed_predecessor_sources_and_damaged_receipts(self):
+        path, proof = self.devtool_previous()
+        for change in (
+            dict(profile="build"),
+            dict(buildProfile="package"),
+            dict(dirty=True),
+            dict(trackedSourceModified=True),
+            dict(release=True),
+            dict(commit=NEW),
+            dict(webCommit=NEW),
+            dict(frontendSha256=sha(b"unrelated")),
+            dict(sources={}),
+            dict(backend=proof["frontend"]),
+            dict(binaryBytes=1),
+            dict(snapshot="missing"),
+            dict(snapshot=int("7" * 64)),
+            dict(image="floating"),
+            dict(run="other"),
+        ):
+            with self.subTest(change=change):
+                path.write_bytes(raw(proof | change))
+                self.refuse()
+        for field, key in (("backend", "rust-backend"), ("frontend", "frontend")):
+            for change in (dict(path="elsewhere"), dict(commit=NEW), dict(digest="short")):
+                with self.subTest(source=key, change=change):
+                    entry = proof[field] | change
+                    path.write_bytes(raw(proof | {field: entry, "sources": proof["sources"] | {key: entry}}))
+                    self.refuse()
+
     def test_private_same_version_distinct_key_and_openssl_interop(self):
         self.prior(VERSION)
         self.build(info={"webVersion": "1.2.4"})

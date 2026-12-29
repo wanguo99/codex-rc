@@ -1,13 +1,16 @@
 // F21-116. Hold the server's actual H114 response while the mobile workbench reads beta twice.
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { createInterface } from 'node:readline'
 import { engine, launchFixtureBrowser } from '../frontend/tests/fixture-browser.mjs'
 
 const input = createInterface({ input: process.stdin })
 const lines = input[Symbol.asyncIterator]()
 const receive = async () => JSON.parse((await lines.next()).value)
-const { origin, password, views, thread, replies, versions, outcome } = await receive()
+const { origin, coordinator, password, views, thread, replies, versions, outcome } = await receive()
 assert.match(origin, /^https:\/\/127\.0\.0\.1:\d+$/)
+assert.match(coordinator.path, /^\/assets\/(?:sessionPreferences|SessionWorkspace)-[\w-]+\.js$/)
+const coordinatorUrl = origin + coordinator.path
 const { host, port } = new URL(origin)
 assert.ok(Number(port) > 1023 && !['7002', '8001'].includes(port))
 assert.equal(engine, 'chromium')
@@ -73,11 +76,11 @@ async function readTwice(page, row) {
       for (;;) {
         const { result } = await cdp.send('Profiler.takePreciseCoverage')
         const marks = result
-          .filter((script) => script.url.startsWith(origin + '/assets/SessionWorkspace-'))
+          .filter((script) => script.url === coordinatorUrl)
           .flatMap((script) => script.functions)
           .filter((fn) => fn.functionName === 'markSeen' && fn.ranges[0].count > 0)
         if (marks.length) break
-        assert.ok(Date.now() < deadline, 'visible reply did not reach the frozen markSeen coordinator')
+        assert.ok(Date.now() < deadline, 'visible reply did not reach markSeen in ' + coordinator.path)
         await page.evaluate(() => new Promise(requestAnimationFrame))
       }
       await page.getByRole('button', { name: '返回会话列表', exact: true }).tap()
@@ -143,6 +146,7 @@ async function run(browser) {
     blocked.push(method)
     return route.abort()
   })
+  const scriptResponse = page.waitForResponse(coordinatorUrl)
   await page.goto(origin + '/login')
   await page.fill('#login-name', 'admin')
   await page.fill('#login-password', password)
@@ -156,6 +160,15 @@ async function run(browser) {
   assert.ok(device)
   assert.deepEqual(await initial.json(), beta)
   await list(page, views, 'recent')
+  const script = await scriptResponse
+  assert.equal(script.status(), 200)
+  assert.notEqual(script.headers()['x-rc-stub'], 'true')
+  assert.equal(
+    createHash('sha256')
+      .update(await script.body())
+      .digest('hex'),
+    coordinator.sha256,
+  )
   const rows = page.locator('.thread-list .thread-entry')
   const [left, right] = replies.map((text) => rows.filter({ hasText: text }).locator('.thread-row'))
   await left.dragTo(right)
