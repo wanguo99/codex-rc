@@ -4,9 +4,15 @@
 
 ## 当前交接
 
-基线固定到主线 `e31dde2249a107a20e47bc8c76e585458bb7c596`，后端原始回退点 `dc3b2d55a05ae1e7d5e245beead5f465daf20618`。预演合并 `767bfc8a` 保留两个父提交。原版 Web、Python、主线测试、构建框架、统一清单、两份 v2 契约与生成类型按主线核对。配置 A 用 Python，C 明确选择本分支的 `rust/`。两组都用原版 Web。不要改变其他工作树或将本分支合入主线。
+开发基线固定到主线 `315a1e8b986f4692015035fe19a591ed0c86f46a`，后端升级前回退点 `dc3b2d55a05ae1e7d5e245beead5f465daf20618`。单向合并 `767bfc8a` 和 `ee2ec121` 分别接入 `e31dde22` 和 `315a1e8b`，均保留两个父提交。原版 Web、Python、主线测试、构建框架、统一清单、两份 v2 契约与生成类型按主线核对。配置 A 用 Python，C 明确选择本分支的 `rust/`。两组都用原版 Web。不要改变其他工作树或将本分支合入主线。
 
-[BASE-06](backend-baseline.md#base-06-双后端验收) 采用 `1db7ead5` 的干净原版 Web 及 Linux x64 开发程序，核对脚本更新到 `a7ac0644`。原 942 项全部复核，937 项已实现，5 项部分实现。受升级影响的 31 项已复核，另 3 项补充直接运行依据。现有 1,109 条更新、3,093 处定位。实机缺证、依赖审计、许可核对及暂缓的长稳单列。
+[BASE-06](backend-baseline.md#主线增量) 首次复验 `315a1e8b` 时使用 `2b235c16` 的程序和 `59de606a` 的采集器。[87275764](backend-baseline.md#账号切换与目录扫描) 修正上线后目录扫描覆盖账号变化原因。[c654bc63](backend-baseline.md#重连上线前的账号变化) 补齐上线前等待写锁的处理。`e99790ce` 单独复验[筛选排序](backend-baseline.md#筛选排序和历史通道)，首轮四组失败和补测记录见[独立采集](backend-baseline.md#筛选专项修订后的独立采集)。
+
+当前开发候选来自 `2f7e0e27c9f20f70e75ae8a517ddab3515091eb5`。采集提交 [`2afa50f65eba649504190da6f341022fed2df6d5`](backend-baseline.md#筛选重载时的行时间请求) 只改筛选排序专项。之后的 [`3621ea5eaf2f89f20773aa37b50ae3152fcb34fe`](backend-baseline.md#恢复授权夹具的独立端口) 只改重试授权专项的端口选择和校验。`6268b7ad7d64d3f13b54911329631e297ddeed69` 用主线运行器[按模块核对](backend-baseline.md#质量入口按模块运行原版后端测试)。采集版 `bf49fd6a3d18759f3e81a48555b949dfe5027095` 复验[外观首读](backend-baseline.md#登录首读与外观面板)。`1c646a0f` 修正[无浏览器订阅时的目标撤权](backend-baseline.md#授权变化与回执可见性)，`e7e7d467` 把[后续发现](backend-baseline.md#订阅设备与自动附着)绑定到订阅页面和有效设备。`2f7e0e27` 分开核对短暂撤权和连接退役后的操作回执，另核对[更新页面重载](backend-baseline.md#更新页面首个状态请求)。独立 Linux x64 构建程序 SHA-256 `7a2a845b20d987f7bc502237d778f4c76a17a327a17655fe5eae0ae04ff085d3`，与原版 Web 的 C 构建一致。原版 Web 的[二次阅读时序](backend-baseline.md#二次阅读与排序回执)单独保留。
+
+`bf49fd6a` 的全新矩阵 235/235 一次通过，严格汇总退出 0。双端覆盖 114/114 个 HTTP 操作，48 个状态码集合存在差异，H029 旧待办计数和 H054 损坏批次继续按场景单列。详见[逐轮汇总](backend-baseline.md#固定程序的完整矩阵)。新版独立质量检查首轮触屏排序超时，复跑工作台 406/406、34 组离线检查全部通过。Rust 499 项通过、4 项默认忽略。总入口因 Python 和生产 npm 可信审计缺证而退出 2。
+
+原 942 项全部复核，937 项已实现，5 项部分实现。第一版复核 31 项增量并给另 3 项补证，冻结于 `61ff1bda`。第二版清单只变更 F24-094，另根据实际程序和专项的修改补证。[台账提交](backend-baseline.md#本轮台账核销) `867baa71` 核对 BASE-06 在 1,442 行追加的 65 条，涉及 58 个编号、375 处定位。原队列内 63 条、56 个编号、363 处，严格审计累计 1,138 条更新、3,276 处定位。队列外 F07-014 和 F21-005 各 1 条、6 处单验。实机缺证、依赖审计、许可核对及暂缓的长稳单列。
 
 历史 [9b68fa97 增量](backend.md#main-9b68fa97) 对应 Rust `5fb81176`。最新原版 Web 重新验证了计划报告、有效清单保留、活动轮次和偏好慢读。保留 Python 在真实浏览器重新生成计划后提前提示轮次结束的参考失败。
 
@@ -66,17 +72,18 @@
 
 ### 本机验证入口
 
-保留现有 `.venv`、`rust/target`、原版静态资源及浏览器缓存。先检查权限与镜像，切勿在同一目录并行运行两个负责写入的会话。开发机的 `.local/verify/`、项目级本地信任规则与镜像均未提交。执行本地脚本前核对内容和路径。若本机入口不存在，按文末隔离环境及对应批次的可移植命令复现。
+保留现有 `.venv`、`rust/target`、原版静态资源及浏览器缓存。先检查权限与镜像，切勿在同一目录并行运行两个负责写入的会话。开发机的 `.local/verify/`、项目级本地信任规则与镜像均未提交。执行本地脚本前核对内容和路径。按[当前版本复现](backend-baseline.md#当前版本复现)从受测提交生成 `DIST`。旧缓存的首页可能与新程序不符，显式传入新目录，保留原缓存。
 
 ```bash
 docker image inspect --format '{{.Id}}' codex-rc-rust-builder:1.101.0
-bash scripts/verify-rust-container.sh cargo fmt clippy personal preference ssh::terminal notifications build
-bash scripts/verify-rust-container.sh schema
-bash scripts/verify-rust-container.sh session_menus order terminal_poll
-bash scripts/verify-rust-container.sh push
+test -f "$DIST/index.html"
+bash scripts/verify-rust-container.sh --dist "$DIST" cargo fmt clippy personal preference ssh::terminal notifications build
+bash scripts/verify-rust-container.sh --dist "$DIST" schema
+bash scripts/verify-rust-container.sh --dist "$DIST" session_menus order terminal_poll
+bash scripts/verify-rust-container.sh --dist "$DIST" push
 ```
 
-最后一条只运行隔离 TLS 推送夹具。浏览器使用 [P5 独立命名空间与复现命令](backend-p5.md#复现)，不再使用旧的本地临时脚本。保留 `.local/verify/src/frontend/dist`、`.venv`、`rust/target` 和 Playwright 缓存。固定候选须核验二进制、来源、版本与构建凭据。
+最后一条只运行隔离 TLS 推送夹具。浏览器使用[本次隔离命令](backend-baseline.md#当前版本复现)和对应的原版 Web。保留 `.local/verify/src/frontend/dist`、`.venv`、`rust/target` 和 Playwright 缓存。固定候选须核验二进制、来源、版本与构建凭据。
 
 以下为原预览机交接记录，本批没有访问该实例。预览由独立用户服务 `codex-rc-rust-preview-8001.service` 维护。2026-12-29 只读复查仍为 P3-01 `b57cbc66`，二进制 SHA-256 为 `19ac8f0015e2f0d441054819ab02692d9c34effdc547e08fcdeb16927a0253ef`。服务已启用，自动重启计数为 0，回环与局域网的登录页和就绪均 200，匿名目标列表 401。该实例与当前开发候选分开，勿用作测试或直接升级其状态。
 
@@ -275,13 +282,21 @@ P3-01 开始时共 28 个不同的直接前置编号，其中五项为部分实�
 
 ### 1. 核对分支和当前批次
 
-使用带完整历史的独立工作副本和 Bash，先核对远端功能分支。浅克隆缺少原始提交时，台账审计无法验证历史位置。准备 Python 3.13 虚拟环境，命令从仓库根目录执行。优先复用已有开发环境。以下初始化只适用于空目录，`WHEELS` 指向预先核验的离线依赖目录。
+使用带完整历史的独立工作副本和 Bash，先核对远端功能分支。浅克隆缺少原始提交时，台账审计无法验证历史位置。准备 Python 3.13 虚拟环境，命令从仓库根目录执行。优先复用已有开发环境。以下初始化只适用于尚无虚拟环境的副本，`WHEELS` 指向预先核验的本地 wheel 目录。比照[框架安装代码](../../scripts/build/dependencies.py)只在临时副本去掉远程 `--find-links`。
 
 ```bash
 umask 077
 export TMPDIR=/builder/RAN TMP=/builder/RAN TEMP=/builder/RAN RUST_TMPDIR=/builder/RAN
 python3.13 -m venv .venv
-.venv/bin/python -m pip install --no-index --find-links "$WHEELS" -r requirements.lock -r requirements-dev.txt
+(
+  set -euo pipefail
+  lock=$(mktemp "$TMPDIR/rc-offline.XXXXXXXX")
+  trap 'rm -- "$lock"' EXIT
+  sed '/^--find-links /d' requirements.lock > "$lock"
+  .venv/bin/python -m pip --isolated install --no-index --no-cache-dir \
+    --disable-pip-version-check --find-links "$WHEELS" -r "$lock" -r requirements-dev.txt
+  .venv/bin/python -m pip check
+)
 ```
 
 接手时先运行 `git status --short --branch`、`git remote -v`、`git branch -vv`、`git fetch origin`，确认工作树安全且为独立后端目录后再切换到 `feature/rust-rc-backend` 并执行 `git pull --ff-only origin feature/rust-rc-backend`。若远端已有新进展，按最新台账校准结果和剩余数量。不要强制同步、合入 main 或修改前端工作树。
@@ -290,6 +305,8 @@ python3.13 -m venv .venv
 
 ```bash
 set -euo pipefail
+umask 077
+export TMPDIR=/builder/RAN TMP=/builder/RAN TEMP=/builder/RAN RUST_TMPDIR=/builder/RAN
 git status --short --branch
 git remote -v
 git branch -vv
@@ -299,16 +316,61 @@ git merge-base --is-ancestor f0491a6f HEAD
 git merge-base --is-ancestor 6d4db7b0 HEAD
 git merge-base --is-ancestor dc3b2d55 HEAD
 git merge-base --is-ancestor e31dde22 HEAD
-git diff --exit-code e31dde22 HEAD -- frontend backend tests scripts/build docs/api-v2.json docs/events-v2.json docs/product-inventory
+git merge-base --is-ancestor 315a1e8b HEAD
+git merge-base --is-ancestor ee2ec121 HEAD
+git merge-base --is-ancestor 87275764 HEAD
+git merge-base --is-ancestor c654bc63 HEAD
+git merge-base --is-ancestor e99790ce HEAD
+test "$(git diff --name-only c654bc63 e99790ce)" = scripts/rust_order_filter.mjs
+app=2f7e0e27c9f20f70e75ae8a517ddab3515091eb5
+git merge-base --is-ancestor "$app" HEAD
+test "$(git rev-parse "$app^")" = e7e7d467a54ac14b438d84865fb950c6d5143762
+test "$(git rev-parse "$app^^")" = 1c646a0f9bf1b9bebd83090a898b0cfbe17679e4
+test "$(git rev-parse "$app^^^")" = e99790ce782f326829f01cb03dbe19d8a6e094b9
+verifier=2afa50f65eba649504190da6f341022fed2df6d5
+git merge-base --is-ancestor "$verifier" HEAD
+test "$(git rev-parse "$verifier^")" = "$app"
+test "$(git diff --name-only "$app" "$verifier")" = scripts/rust_order_filter.mjs
+test "$(sha256sum scripts/rust_order_filter.mjs | cut -d ' ' -f1)" = \
+  3719f65cc03dea9026aa1ae5c37d9c731a15a16e201c5fa447bcb4588bfc25e0
+last_verifier=3621ea5eaf2f89f20773aa37b50ae3152fcb34fe
+git merge-base --is-ancestor "$last_verifier" HEAD
+test "$(git rev-parse "$last_verifier^")" = "$verifier"
+test "$(git diff --name-only "$verifier" "$last_verifier")" = scripts/test_rust_retry_authority.py
+test "$(sha256sum scripts/test_rust_retry_authority.py | cut -d ' ' -f1)" = \
+  a970437675b98a475776c52eb0130252c9014710a1399b23b297ad062b70a7d9
+quality=6268b7ad7d64d3f13b54911329631e297ddeed69
+browser=bf49fd6a3d18759f3e81a48555b949dfe5027095
+proof=867baa712d94c385ff129d08f5027f4b952386f4
+test "$(git rev-parse "$quality^")" = "$last_verifier"
+test "$(git diff --name-only "$last_verifier" "$quality")" = \
+  $'scripts/rust_quality.py\nscripts/test_rust_quality.py\nscripts/verify-rust-quality.sh'
+test "$(git rev-parse "$browser^")" = "$quality"
+test "$(git diff --name-only "$quality" "$browser")" = scripts/rust_diff_browser.mjs
+test "$(sha256sum scripts/rust_diff_browser.mjs | cut -d ' ' -f1)" = \
+  a3aa9db07bccefdcd27350ad6bb6772c3661befe3c52ec8861e7d6cdc222cc16
+test "$(git rev-parse "$proof^")" = "$browser"
+test "$(git diff --name-only "$browser" "$proof")" = \
+  $'docs/progress/backend.jsonl\nscripts/test_rust_inventory.py'
+git merge-base --is-ancestor "$proof" HEAD
+git diff --exit-code "$proof" HEAD -- rust scripts configs/build
+git diff --exit-code 315a1e8b HEAD -- frontend backend tests scripts/build docs/api-v2.json docs/events-v2.json docs/product-inventory .github/workflows devtool devtool.sha256
 .venv/bin/python -IB scripts/rust_baseline.py --merge \
   767bfc8a187102256857da8024b1d94e0085a838 454b23adcb4c1746d7da67f17fe7fc5c3026b6c3
 .venv/bin/python -B scripts/rust_inventory.py --baseline p6-10 --audit-through P6
+.venv/bin/python -B scripts/rust_inventory.py --baseline e31dde22 --audit-through P6 --require-reviewed
+.venv/bin/python -B scripts/rust_inventory.py --baseline e31dde22 --delta
 .venv/bin/python -B scripts/rust_inventory.py --delta
 .venv/bin/python -B scripts/rust_inventory.py --audit-through P4
 PYTHONPATH=scripts .venv/bin/python -B - <<'PY'
 import rust_inventory as audit
 queue, _, _, changes = audit.reconcile()
-assert len(changes["affected"]) == 31 and not changes["pending"]
+assert changes["affected"] == ["F24-094"] and not changes["pending"]
+first, _, _, earlier = audit.reconcile(baseline="e31dde22")
+assert len(earlier["affected"]) == 31 and not earlier["pending"]
+previous = audit.audit_through(first, "P6", baseline="e31dde22")
+assert (previous["updates"], previous["locations"]) == (1109, 3093)
+assert previous["batches"]["BASE-06"] == 34
 batch = {
     k: v for k, v in queue.items()
     if v["priority"] < "P6" or (v["priority"] == "P6" and v["wave"] <= 10)
@@ -316,8 +378,51 @@ batch = {
 assert len(batch) == 942
 report = audit.audit_through(batch, "P6")
 assert report["statuses"] == {"已实现":937,"部分实现":5}
-assert (report["updates"], report["locations"]) == (1109, 3093)
-assert report["batches"]["BASE-06"] == 34
+assert (report["updates"], report["locations"]) == (1138, 3276)
+assert report["batches"]["BASE-06"] == 63
+assert first["F24-103"]["commit"] == "551983a6b36f648fab630f6f0069473f1133e864"
+assert queue["F24-103"]["commit"] == "6268b7ad7d64d3f13b54911329631e297ddeed69"
+assert queue["F21-001"]["commit"] == "bf49fd6a3d18759f3e81a48555b949dfe5027095"
+for key in ("F07-029", "F07-030"):
+    assert queue[key]["commit"] == "3621ea5eaf2f89f20773aa37b50ae3152fcb34fe"
+for key in ("F09-069", "F09-082", "F21-030"):
+    assert queue[key]["commit"] == "2afa50f65eba649504190da6f341022fed2df6d5"
+for key in ("F07-013", "F08-027"):
+    assert queue[key]["commit"] == "c654bc63a396483e6f77bb567a4f81ef8817ca62"
+for key in ("F08-029", "F08-035"):
+    assert queue[key]["commit"] == "87275764fb1d790ced3e35e6f9769a87f13fe9df"
+for key in ("F04-010", "F07-041"):
+    assert queue[key]["commit"] == "1c646a0f9bf1b9bebd83090a898b0cfbe17679e4"
+for key in ("F09-006", "F09-009", "F14-004", "F14-006"):
+    assert queue[key]["commit"] == "e7e7d467a54ac14b438d84865fb950c6d5143762"
+for key in ("F23-017", "F23-028", "F23-057", "F24-010", "F24-012", "F24-019"):
+    assert queue[key]["commit"] == "2f7e0e27c9f20f70e75ae8a517ddab3515091eb5"
+assert queue["F24-094"]["commit"] == "2b235c16e569cb2c369621557ffc0817b2124ce2"
+old = audit.progress_at(audit.BACKEND)
+_, current = audit.ledger()
+added = {k: row["updates"][len(old[k]["updates"]):] for k, row in current.items() if row != old[k]}
+assert len(added) == 58 and sum(map(len, added.values())) == 65
+assert sum(len(u["locations"]) for group in added.values() for u in group) == 375
+assert sum(len(u["locations"]) for k, group in added.items() if k in queue for u in group) == 363
+assert [len(u["locations"]) for u in added["F24-103"]] == [6, 10]
+for key in ("F09-069", "F09-082", "F21-030"):
+    assert [u["commit"] for u in added[key][-2:]] == [
+        "e99790ce782f326829f01cb03dbe19d8a6e094b9", "2afa50f65eba649504190da6f341022fed2df6d5"
+    ]
+assert [k for k in added if k not in queue] == ["F07-014", "F21-005"]
+for key, partner, priority in (("F07-014", "F07-041", "P1"), ("F21-005", "F21-001", "P5")):
+    extra, = added[key]
+    assert extra["commit"] == queue[partner]["commit"] and extra["plan"]["batch"] == "BASE-06"
+    assert extra["plan"]["priority"] == priority and extra["plan"]["wave"] is None
+    assert current[key]["queue"] is None and extra["status"] == "已实现"
+    assert extra["inventoryCommit"] == "315a1e8b986f4692015035fe19a591ed0c86f46a"
+    assert extra["evidence"]["source"] == "backend.md#base-06" and all(extra["evidence"].values())
+    assert len(extra["locations"]) == len(set(extra["locations"])) == 6
+    for loc in extra["locations"]:
+        path, span = loc.rsplit(":", 1)
+        start, end = map(int, span.split("-"))
+        lines = audit.git("show", extra["commit"] + ":" + path).splitlines()
+        assert 0 < start <= end <= len(lines) and lines[start-1].strip() and lines[end-1].strip()
 print(report["statuses"], report["updates"], report["locations"])
 PY
 .venv/bin/python -B scripts/rust_inventory.py --audit-through P5
@@ -341,12 +446,18 @@ print("checked", len(items))
 
 当前共用镜像对应 P5-02 的 Cargo 锁文件。早期镜像同名但清单不同，跨机器移交请核对[归档摘要](../rust-rc-server.md#共用离线构建镜像)。需要完整构建时执行 `bash scripts/container-build-rust.sh dev`。该命令复用镜像中的 Rust 和 npm 依赖，断网构建原版工作台并执行 Rust 检查。正式隔离候选使用 `bash scripts/container-build-rust.sh build`。跨主机使用 [Docker 归档说明](../rust-rc-server.md#共用离线构建镜像)。以下是宿主机专项验证环境，Python 测试依赖和浏览器需单独准备。
 
-准备 Node.js 22、Rust 1.101.0（rustfmt 和 Clippy）、Playwright Chromium、Bubblewrap、Docker 和系统编译工具。独立 Rust 镜像和 Devtool 镜像使用各自的依赖及构建记录。按[原版 Web 与两种后端](../rust-rc-server.md#原版-web-与两种后端)配置。下列命令从干净副本按需分别执行。这里是对当前提交重新构建。复查 BASE-05 的留存产物时按[配对说明](../rust-rc-server.md#原版-web-与两种后端)显式给出原始提交和三份目录。独立质量检查在离线组均通过、审计缺证时返回 2，检查失败返回 1，须保留实际退出状态。
+准备 Node.js 22、Rust 1.101.0（rustfmt 和 Clippy）、Playwright 1.65.0 对应的 Chromium、Bubblewrap、Docker 和系统编译工具。Devtool 在 `.local/builder/downloads/` 下分别读取 `wheels`、`npm`、`browsers`。需覆盖测试及打包清单。宿主环境另需 `.venv`、`.local/verify/browser` 及 `.local/verify/src/frontend/node_modules` 中锁定版本的 Playwright。独立 Rust 镜像和 Devtool 镜像使用各自的依赖及构建记录。按[原版 Web 与两种后端](../rust-rc-server.md#原版-web-与两种后端)配置。下列命令从干净副本按需分别执行。两种框架镜像 ID 固定为本轮输入，在异机须先核验并导入相同镜像或复核独立构建记录。这里是对当前提交重新构建。复查 BASE-05 的留存产物时按[配对说明](../rust-rc-server.md#原版-web-与两种后端)显式给出原始提交和三份目录。独立质量检查在离线组均通过、审计缺证时返回 2，检查失败返回 1，须保留实际退出状态。
 
 ```bash
 export TMPDIR=/builder/RAN TMP=/builder/RAN TEMP=/builder/RAN RUST_TMPDIR=/builder/RAN
-.venv/bin/python -IB scripts/rust_devtool_offline.py A test-integration
-.venv/bin/python -IB scripts/rust_devtool_offline.py C test-integration
+devtool_isolated() (
+  export RC_BUILDER_IMAGE=sha256:73d4dbfbeb93e5ddac3dfc0d0e3eebb5c961f9a1c02000da265c019569884b42
+  export RUST_BUILDER_IMAGE=sha256:990c389a2b730d53a54132f6466fedbe46bdc77c034bc60d5c0afe5a51af6f44
+  .venv/bin/python -IB scripts/rust_devtool_offline.py "$@"
+)
+.venv/bin/python -IB scripts/test_rust_devtool_interrupt.py
+devtool_isolated A test-integration
+devtool_isolated C test-integration
 .venv/bin/python -IB scripts/rust_devtool_pair.py "$(git rev-parse HEAD)"
 bash scripts/container-build-rust.sh dev
 PYTHONPATH=backend:tests:scripts .venv/bin/python -B -m unittest \
@@ -357,10 +468,10 @@ bash scripts/container-build-rust.sh test
 
 ### 3. 保留差异并更新验收记录
 
-- 每批按关联 F 号运行原版 Python 基准、Rust 专项、双端差异、拒绝、并发、撤权、故障和回退场景。按[当前基线](backend-baseline.md#base-06-双后端验收)选择 `RC` 和 `DIST`。只复用 [P6 复现步骤](backend-p6.md#复现)的隔离函数和汇总方式，旧提交和摘要仅用于历史复验。不要把已有库、配置、SSH 凭据、端口或真实会话当测试对象。
+- 每批按关联 F 号运行原版 Python 基准、Rust 专项、双端差异、拒绝、并发、撤权、故障和回退场景。按[当前版本复现](backend-baseline.md#当前版本复现)选择 `RC` 和 `DIST`。`rust_regression.py` 的首轮和补测都要指定同一 `--frontend` 和 `--browsers`。旧采集使用配套历史脚本复查。不要把已有库、配置、SSH 凭据、端口或真实会话当测试对象。
 - 大阶段末从已提交源码按[试用指南](../rust-rc-server.md#开发与构建)准备 Linux 单文件并校验摘要。运行原版前端、三套身份检查、Python 全套、同候选矩阵、独立差异及原生双客户端。按 [P6 严格汇总](backend-p6.md#严格汇总和补测)保留整个运行日志、每组退出状态和同候选重跑结果，单独记录 `rust_diff.py` 退出状态。原生检查使用本地 `codex-rc-builder:local` 和 Linux x64 原生 CLI，隔离容器不联网。摘要不同不能合并。分列模拟、交叉构建、实机及长稳。
 - 先提交实现和新增专项，再把该实现提交的准确行号和结果追加至 [backend.jsonl](backend.jsonl) 相应 F 号的 `updates`。保留原字段和全部历史，复用 `plan.priority`、`wave`、`depends`、`joint`。本轮新记录的 `inventoryCommit`、`evidence.reference` 和 `evidence.web` 均指向主线固定提交。批次使用 `BASE-` 加两位数字，在 [backend.md](backend.md) 增加唯一的小写锚点及证据。记下日期、环境、选择理由、源码定位、命令、差异、剩余工作和回退提交。仅能拒绝、只有静态检查或只有正向状态码时不要标为完成。
-- 每批检查 `scripts/rust_inventory.py` 汇总和 Git 差异。第 84 阶段后使用 `--audit-through P6` 核对整队列。发现跨主体泄露、错误结算、重复投递、意外写入、误操作原生会话、原版文件变化或已验能力回归时，先暂停集成并定位原因。
+- 每批检查 `scripts/rust_inventory.py` 汇总和 Git 差异。第 84 阶段后使用 `--audit-through P6 --require-reviewed` 核对整队列。发现跨主体泄露、错误结算、重复投递、意外写入、误操作原生会话、原版文件变化或已验能力回归时，先暂停集成并定位原因。
 
 ### 4. 后期验收边界
 

@@ -2,14 +2,16 @@
 
 ## 统一清单与当前分工
 
-本轮[后端开发基线](progress/backend-baseline.md)从 `dc3b2d55` 出发，按主线 `e31dde22` 核对原版 Web、Python、测试、v2 契约和[统一清单](product-inventory/README.md)。只在后端隔离副本验证[原版 Web 的 A/C 组合](rust-rc-server.md#原版-web-与两种后端)，A 使用 Python，C 使用 Rust。只向后端开发分支提交，未向主线写入或发布，产品版本不变。
+本轮[后端开发基线](progress/backend-baseline.md)从 `dc3b2d55` 出发，先引入 `e31dde22`，再按已确认的 `315a1e8b` 核对原版 Web、Python、测试、v2 契约和[统一清单](product-inventory/README.md)。只在后端隔离副本验证[原版 Web 的 A/C 组合](rust-rc-server.md#原版-web-与两种后端)，A 使用 Python，C 使用 Rust。只向后端开发分支提交，未向主线写入或发布，产品版本不变。
 
 | 分支 | 后续负责内容 |
 | --- | --- |
 | `feature/rust-rc-backend` | 在 `docs/progress/backend.md` 记录 Rust 实现、差距变化、源码位置、技术选型与评审、迁移计划和专项验证。 |
 | `feature/rust-rc-frontend` | 在 `docs/progress/frontend.md` 记录前端重构、组件方案、交互差距与浏览器、移动端和多客户端专项验证。 |
 
-按[维护规范](product-inventory/MAINTENANCE.md)和稳定功能编号核对增量。本轮 31 项受影响任务按新基线复核，记录完整提交、运行批次、程序与 Web 摘要。出现差异时，在[后端进度](progress/backend.md)注明触发条件、预期、实测和证据。重构 Web 由前端分支独立验证。
+按[维护规范](product-inventory/MAINTENANCE.md)和稳定功能编号核对增量。第一版复核 31 项受影响任务，另补 3 项运行依据。后续主线增量只改 F24-094 的失败边界和修订来源，追加一次复核。另因实测发现账号变化与目录扫描竞态，后端 `87275764` 修正终止原因记录，追加 F07-041、F08-029、F08-035。`c654bc63` 另修正[上线前等待写锁的情况](progress/backend-baseline.md#重连上线前的账号变化)，追加 F07-013、F07-041、F08-027。`e99790ce` 仅改[原版工作台的筛选排序专项](progress/backend-baseline.md#筛选排序和历史通道)，追加 F09-069、F09-082、F21-030。
+
+`1c646a0f` 与 `e7e7d467` 分别复核[目标撤权](progress/backend-baseline.md#授权变化与回执可见性)和[订阅设备](progress/backend-baseline.md#订阅设备与自动附着)。`2f7e0e27` 固定程序，后续采集提交 [`2afa50f6`](progress/backend-baseline.md#筛选重载时的行时间请求) 只调整筛选重载时的读取时序与页面核验。[`3621ea5e`](progress/backend-baseline.md#恢复授权夹具的独立端口) 另核对合成 SSH 与 HTTPS 端口独立。`6268b7ad` 对 Python 全套[按模块核对](progress/backend-baseline.md#质量入口按模块运行原版后端测试)，`bf49fd6a` 在进入面板前核对[外观首读](progress/backend-baseline.md#登录首读与外观面板)。两端各验证 221 个原版 Web 文件，Rust 独立单文件与配置 C 的程序和包信息逐字节相同。[二次阅读回执](progress/backend-baseline.md#二次阅读与排序回执)的时序问题留给原版 Web 复核。三代清单与证据按[分版入口](progress/backend-handoff.md#1-核对分支和当前批次)重放。出现差异时，在[后端进度](progress/backend.md)注明触发条件、预期、实测和证据。重构 Web 由前端分支独立验证。
 
 旧产品 `ee625a36`、旧清单 `96bfb982` 和[上次功能参考 `9b68fa97`](progress/backend.md#main-9b68fa97)仅供历史复查。[原始盘点](feature-inventory/README.md)、[84 阶段交接](progress/backend-handoff.md)及 [P6 总验收](progress/backend-p6.md)保留各自的来源与缺证。下文的 405、422 属早期结果，后续 H114 排序和 H016 完整设置保存返回 200 的证据见 [P5 固定候选](progress/backend-p5.md)。
 

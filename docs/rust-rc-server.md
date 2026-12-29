@@ -431,7 +431,7 @@ Rust 在 [`rust/src`](../rust/src/) 独立实现 HTTP、WSS、SSH 和会话逻�
 
 固定候选的 `SHA256SUMS` 覆盖 `codex-rc`、`package-info.json`、`build-evidence.json`、`component-inventory.json` 和 `notice-review.json` 五份文件。构建脚本用程序只读报告核对 Rust 与 Web 的提交和模式，再记录程序、资源树和报告摘要。来源不符时构建失败。
 
-本分支使用 `git diff --exit-code e31dde22 HEAD -- frontend backend tests scripts/build docs/product-inventory docs/api-v2.json docs/events-v2.json` 核对当前开发基线。旧版 `ee625a36` 的对照见[增量复现](progress/backend.md#main-9b68fa97)。[路由清单](../rust/src/stubs.rs)不代替授权、成功、失败和操作回执测试。
+本分支使用 `git diff --exit-code 315a1e8b HEAD -- frontend backend tests scripts/build devtool devtool.sha256 .github/workflows docs/product-inventory docs/api-v2.json docs/events-v2.json` 核对当前开发基线。旧版 `ee625a36` 的对照见[增量复现](progress/backend.md#main-9b68fa97)。[路由清单](../rust/src/stubs.rs)不代替授权、成功、失败和操作回执测试。
 
 使用本次提交的干净独立副本，在仓库根目录下使用 Node.js 22、Rust 1.101.0（含 rustfmt、Clippy）及相应系统的 C 编译工具链。Windows 原生构建推荐安装 MSVC C++ 构建工具和 Windows SDK，Mac 使用 Xcode Command Line Tools。先生成工作台，再编译带静态文件的 CLI。不要将运行目录或私有的主机文件放进 `frontend/dist`。
 
@@ -457,30 +457,41 @@ cargo build --manifest-path rust/Cargo.toml --release --locked
 
 ### 原版 Web 与两种后端
 
-本轮[开发基线](progress/backend-baseline.md)以主线 `e31dde22` 为准。Linux x64 在同一干净提交上分别运行[主线 Devtool](build-framework.md)的 A（Python `backend/`）和 C（Rust `rust/`），共用原版 `frontend/`。预备好镜像和依赖缓存后，以普通 Docker 用户运行[断网入口](../scripts/rust_devtool_offline.py)。入口核对工具摘要，给断网、只读且固定镜像 ID 的框架容器单独映射临时目录，结束后清理。
+本轮[开发基线](progress/backend-baseline.md#主线增量)固定到主线 `315a1e8b`，内置 Devtool 0.35.14。Linux x64 在同一干净提交上分别运行[主线 Devtool](build-framework.md)的 A（Python `backend/`）和 C（Rust `rust/`），共用原版 `frontend/`。预备好镜像和依赖缓存后，以普通 Docker 用户运行[断网入口](../scripts/rust_devtool_offline.py)。入口核对工具摘要，给断网、只读且固定镜像 ID 的框架容器单独映射临时目录。按[当前版本复现](progress/backend-baseline.md#当前版本复现)准备相应的原版 Web。
 
 ```bash
 set -euo pipefail
 umask 077
 export TMPDIR=/builder/RAN TMP=/builder/RAN TEMP=/builder/RAN RUST_TMPDIR=/builder/RAN
 app=$(git rev-parse --verify HEAD)
+sha256sum -c --strict devtool.sha256
+test "$(./devtool --version)" = 0.35.14
+devtool_isolated() (
+  export RC_BUILDER_IMAGE=sha256:73d4dbfbeb93e5ddac3dfc0d0e3eebb5c961f9a1c02000da265c019569884b42
+  export RUST_BUILDER_IMAGE=sha256:990c389a2b730d53a54132f6466fedbe46bdc77c034bc60d5c0afe5a51af6f44
+  .venv/bin/python -IB scripts/rust_devtool_offline.py "$@"
+)
 for profile in A C
 do
-  python3 -IB scripts/rust_devtool_offline.py "$profile" check-package
-  python3 -IB scripts/rust_devtool_offline.py "$profile" test-integration --jobs 3
+  devtool_isolated "$profile" check-package
+  devtool_isolated "$profile" test-integration --jobs 3
 done
 python3 -IB scripts/rust_devtool_pair.py "$app"
 ```
 
-[配对脚本](../scripts/rust_devtool_pair.py)接受从 `e31dde22` 到当前 `HEAD` 的完整提交号，按 Git 归档复算快照，核对 `inputs.json` 中的工具、来源、契约和依赖锁。两端 Web 摘要须相同，运行编号和程序摘要须各不相同。含 `versions.json` 的多来源试验另验。
+中断时只向本轮离线入口发一次信号。该入口把信号转交 Devtool，等待独立控制进程退出，按本轮随机标签确认容器已消失才清理目录。SIGINT 和 SIGTERM 分别返回 130 和 143。回收检查上限 20 秒，未确认时保留本轮目录并报告原工具状态。遇到该提示，使用另一个干净独立副本重试。不要根据上次任务的文件删除容器。回收未确认会把原 0 或 2 转为 1。并发时的 `output busy` 也返回 2，缺证须从对应审计回执或明确日志判定。
+
+[配对脚本](../scripts/rust_devtool_pair.py)使用完整的后端提交号。由 `767bfc8a` 至 `61ff1bda` 的历史构建使用 Devtool 0.35.13，从 `ee2ec121` 起使用 0.35.14。脚本在当前历史中定位提交，按 Git 归档复算快照，核对执行位、工具及校验文件，并检查 `inputs.json` 中的版本、摘要、来源、契约和依赖锁。两端 Web 摘要须相同，运行编号和程序摘要须各不相同。含 `versions.json` 的多来源试验另验。
 
 每端同一批次的 `builder`、`builder-backend`、`frontend`、`backend`、`test-integration` 五份回执须均为 `verified`。配对时两端共用基础镜像，C 的 Rust 编译层另验。脚本复算镜像输入，检查 A 的帮助及维护命令探针、`target/reports/integration/report.json` 的批次、基础镜像和 Web 摘要，并要求 `test-integration/integration.json` 与后端 `build-evidence.json` 一致。
 
 同配置的后续任务可能替换输出，先配对并留存两端产物和回执。复核副本时，`--origin`、`--rust` 分别指向 `output/config-origin-backend-origin-frontend/target` 和 `output/config-rust-backend-origin-frontend/target` 的完整副本，`--reports` 指向保留 `<run>/<配置名>/` 层级的 `.local/acceptance` 副本。三者均用无符号链接的绝对路径。
 
-[BASE-05](progress/backend-baseline.md#来源与受测程序) 在 `1db7ead5` 两端各核验 221 份 HTTPS 资源，即使 Web 相同也拒绝跨提交配对。该批 C 与独立 `build` 的程序和包信息逐字节相同，组件与许可记录仍有差异，各自保留原件。
+[BASE-05](progress/backend-baseline.md#来源与受测程序) 在 `1db7ead5` 两端各核验 221 份 HTTPS 资源，即使 Web 相同也拒绝跨提交配对。该批 C 与独立 `build` 的程序和包信息逐字节相同，组件与许可记录仍有差异，分别按各自来源核验。[增量复验](progress/backend-baseline.md#主线增量)先用 `2b235c16`，修正[账号切换时的终止原因](progress/backend-baseline.md#账号切换与目录扫描)后另用 `87275764`。`c654bc63` 继续核对[重连上线前的账号变化](progress/backend-baseline.md#重连上线前的账号变化)。独立采集提交 `e99790ce` 只加强[筛选顺序核对](progress/backend-baseline.md#筛选排序和历史通道)，继续使用 `c654bc63` 原始受测程序。
 
-`check-package` 仅做预检，配对不授予发布许可。完整 C 测试另跑 `python3 -IB scripts/rust_devtool_offline.py C test`。断网 A 不做实时审计，C 缺少独立可信的 Python 或 npm 审计回执时，质量验收仍未通过。
+当前[复现程序](progress/backend-baseline.md#当前版本复现)取 `2f7e0e27`，独立采集取 `bf49fd6a`。两者之间仅调整 Rust 验证入口。`2afa50f6` 核对[筛选重载](progress/backend-baseline.md#筛选重载时的行时间请求)，`3621ea5e` 核对[重试授权](progress/backend-baseline.md#恢复授权夹具的独立端口)，`6268b7ad` 对 Python 测试[按模块核对](progress/backend-baseline.md#质量入口按模块运行原版后端测试)，`bf49fd6a` 要求[外观首读](progress/backend-baseline.md#登录首读与外观面板)和面板复读分别完成。SSH 连接独立检查合法登录、目标授权、绑定与专用密钥版本，空闲密码连接也会在撤权后退役。已开始的目录读取可继续到下一次核验或扫描上限。后续自动附着须有正在订阅的有效工作台，接替页重新核验线程。独立普通构建与配置 C 程序和包信息逐字节相同。Rust 0.0.4、原版 Web 0.0.5。
+
+`check-package` 仅做预检，配对不授予发布许可。完整 C 测试在同一 Bash 进程另跑 `devtool_isolated C test`。断网 A 不做实时审计，C 缺少独立可信的 Python 或 npm 审计回执时，质量验收仍未通过。
 
 ### 独立 Rust 容器
 
@@ -524,7 +535,7 @@ bash scripts/container-build-rust.sh dev
 rust/target/debug/codex-rc --package-info
 ```
 
-常规 `test`、`dev`、`build`、`package` 和 `update` 只读取当前提交。已暂存或未暂存的受控文件有变更时会停止，未追踪文件不进归档。编辑中的 Rust 源码可以先用上面的专项入口检查。只有 `dev` 挂载本工作副本的 `rust/target` 编译缓存。候选输出须使用新的空位置，独立选择 `OUT` 时指定尚不存在的目录。更新演练要求 `PREVIOUS_EXE` 指向与当前提交不同的已验前版，程序旁须保留原包信息和构建证据。先对照可信摘要再运行，所有候选检查均在断网环境完成。
+常规 `test`、`dev`、`build`、`package` 和 `update` 只读取当前提交。已暂存或未暂存的受控文件有变更时会停止，未追踪文件不进归档。编辑中的 Rust 源码可以先用上面的专项入口检查。只有 `dev` 挂载本工作副本的 `rust/target` 编译缓存。候选输出须使用新的空位置，独立选择 `OUT` 时指定尚不存在的目录。更新演练要求 `PREVIOUS_EXE` 指向与当前提交不同的已验前版，程序旁须保留原包信息和构建证据。先对照可信摘要再运行，所有候选检查均在断网环境完成。下方简写只适用于前版资源来自干净 Web 的情形。带构建标记或保留资源的前版（如 `9dd9113e`）须按[连续更新与首页核对](#连续更新与首页核对)提供可信历史摘要和配套清单。
 
 ```bash
 bash scripts/container-build-rust.sh test
@@ -533,7 +544,9 @@ bash scripts/container-build-rust.sh package
 PREVIOUS_EXE="$PREVIOUS" bash scripts/container-build-rust.sh update
 ```
 
-`test` 从当前提交独立导出契约、Web 和 Python，重跑格式、类型、授权、浏览器、预算及 Rust 检查。依赖审计回执由 `RUST_QUALITY_AUDIT` 和独立可信的 `RUST_QUALITY_AUDIT_SHA256` 指定，格式见[断网质量检查](../scripts/rust_quality.py)。回执报告依赖检查失败时停止。缺少可信回执且其他检查通过时返回 2。可将 `RUST_QUALITY_OUT` 设为源码外尚不存在的私有报告目录，保留分组结果。
+`test` 从当前提交独立导出契约、Web 和 Python，重跑格式、类型、授权、浏览器、预算及 Rust 检查。独立检查与 Devtool 使用同一个[Python 全量运行器](../scripts/build/python_tests.py)。独立检查开两路进程，按模块运行，核对完整发现的用例 ID 和出现次数。保留报告时，`python-tests.json` 记录各模块的执行、跳过数量及相应 ID 摘要。跳过的子用例单独计数。即使进程成功退出，[模块回执](../scripts/rust_quality.py#L177-L215)缺失或计数不一致也会使检查失败。
+
+依赖审计回执由 `RUST_QUALITY_AUDIT` 和独立可信的 `RUST_QUALITY_AUDIT_SHA256` 指定，格式见[断网质量检查](../scripts/rust_quality.py)。回执报告依赖检查失败时停止。缺少可信回执且其他检查通过时返回 2。可将 `RUST_QUALITY_OUT` 设为源码外尚不存在的私有报告目录，保留分组结果。
 
 `package` 和 `update` 生成内部验收包并重新解包验证，不执行部署。候选目录的 `component-inventory.json` 和 `notice-review.json` 记录 ELF 依赖、锁定版本、编译产物、内嵌文件和许可文本。使用标准文本替代的项目还须人工核对。版本、安装路径和回退数据仍需按实际候选单独验收。
 
@@ -591,7 +604,7 @@ docker image inspect --format '{{.Id}}' codex-rc-rust-builder:1.101.0
 ```bash
 bash scripts/container-build-rust.sh prepare
 bash scripts/container-build-rust.sh image
-docker run --rm --network none codex-rc-rust-builder:1.101.0
+docker run --rm --pull never --network none --read-only codex-rc-rust-builder:1.101.0
 ```
 
 只有 `prepare` 需要联网。[制作脚本](../scripts/rust-builder-image.sh)将 Linux x64 工具链、Cargo 锁定的依赖源码和按 SHA-512 筛选的 npm 包写入临时构建目录。构建上下文不复制项目源码、个人 HOME、注册表配置或登录材料。镜像带 Rust 1.101.0、rustfmt、Clippy、Node.js 和基础镜像的 Python，范围为 Rust 和内嵌 Web 构建。双后端测试仍需单独准备 Python 测试依赖和浏览器。要保留多组依赖，在制作和使用时均设置独立的 `RUST_BUILDER_IMAGE` 标签。
