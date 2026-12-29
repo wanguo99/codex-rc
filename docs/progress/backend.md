@@ -567,6 +567,76 @@ bash scripts/verify-rust-python-upgrade.sh verify "$RC"
 <a id="p6-09"></a>
 ## 2026-12-29 · P6-09 安装运行与升级回退最终盘点
 
+### 2026-12-29 第 83/84 阶段逐项复核
+
+实现 `9dd9113e2f51748cf96c20acf0741a46efd29a2d`。原序号 939，F24-154，P6 累计 121/122。本轮复核 **941/942**，已实现 **936**，部分实现 5，未进入本轮 1，待收尾 6。
+
+- 完整工作流引用 `refs/tags/v0.0.5` 与 `refs/tags/v0.0.5-rc.2` 各用不同后备值，均取 0.0.5-rc.1 的 `91a7096a5f8d24a3277621ad53b84c1f2bfaa533`。核对祖先关系、Git 子树、原始归档和 326 个文件，历史标签仍按原工作流选择，普通分支才使用变量或缺省值。引用只作输入，未建标签。普通私有更新继续使用独立核实的前版程序。
+- 原版参考实际结构为 25，前版 Web 锁文件 `a6cd4424da26c72d92ed1c5eaf3c813a0ae6f959623735d5932f497c989e096b`。以原锁 SHA-512 核验补齐 Vite 7.3.7 和 Terser 5.44.1 的独立缓存。前版断网构建 211 个文件，首页摘要 `16a1f8a651e9dd29036153cb6b06d4f5625b295396eb08df43664237aa1fd9f5`。用合成签名与维护构建 `b4df5dc8` 的前版关系交叉验收，拒绝混用。公开旧库升级仍参见 [P6-08](#p6-08) 的离线演练。
+- 两个私有验收包分别组装、解包复核，内嵌 348 个文件，45 项保留和 47 项共享。两个来源的每个 HTTPS 地址分别检查 147 个静态资源、198 个压缩表示，匿名 API 和 WSS 返回 401、403。两包程序 `63e095ecdeb01e81842151ec7f23d46a103580b51d0d6c79930c512fae949f42`、包信息、389 个组件和许可报告逐字节相同。许可文本 253 份，5 处标准文本待人工复核。构建记录仅 `webBaseline.ref` 不同。按上列引用顺序，记录摘要为 `2c33b608767e8de8199a577305342225bc5dab6d0f449fe072df4ba54ab7e177`、`63faf1b2f4d2a448b34afe1619cf847fde5eddc0a113773a7ff9fd85cce1a5d8`，对应归档为 `7c44fe26be54a56934a04812d1011bc41c403ee8970a339bec84028cfb75c3ed`、`ff8bde533b4a5765e58bf247a1df979ccf0d232f70f4cdb8638ecfe6857f58a3`。
+- 冻结 Web 0.0.5 和 Rust 0.0.4，独立普通安装候选 `ba751691885e613ec53bb502ebf08b06c99b3d2045a57ec9581a4759ecd74917`。格式、Clippy、schema、开发及离线单文件构建、494 项 Rust 测试和 4 个单独驱动（16、5、个人库、8）通过。首次 61 项有 1 项需显式程序，扩到 91 项出现 2 处并发失败提示不符、7 处缺少服务模板。恢复原错误判定，补齐只读挂载，91 项复跑通过。固定程序显式传入后，147 项无跳过，20 组专项全部通过。回退保留前版程序及同批报告，隔离打包不改现有状态。Windows x64 与 Apple Silicon 实机仍缺证，24/72 小时未执行。
+
+**复现**　按 [P5 隔离环境](backend-p5.md#复现)准备干净的实现提交与原版 Web。另见[固定前版 Web](../rust-rc-server.md#固定前版-web-的私有验收)。
+
+```bash
+set -euo pipefail
+umask 077
+scratch=$(mktemp -d /builder/RAN/rc83.XXXXXXXX)
+trap 'rm -r -- "$scratch"' EXIT
+export TMPDIR="$scratch" TEMP="$scratch" TMP="$scratch"
+bash scripts/verify-rust-container.sh cargo fmt clippy build all release-vectors release-journal personal-import release-chain
+bash scripts/verify-rust-container.sh schema
+bash scripts/container-build-rust.sh dev
+OUT="$scratch/new" bash scripts/container-build-rust.sh build
+RC="$scratch/new/codex-rc"
+args=()
+for suite in package_info platform_package installed public_assets portable_updates release_check release_scan assets v2_contract deployment update_binding managed_updates update_browser update_jobs update_flows update_access update_polling diagnostics transfer upgrade_rehearsal; do
+  args+=(--suite "$suite")
+done
+.venv/bin/python -B scripts/rust_regression.py "$RC" --output "$scratch/fixed" --jobs 7 "${args[@]}"
+.venv/bin/python -B scripts/rust_matrix.py report --phase P6 "$scratch"/fixed/*.json
+bash scripts/verify-rust-container.sh --binary "$RC" unit test_rust_previous_commit test_rust_baseline_source test_rust_baseline_cache test_rust_retain_assets test_rust_linux_gate test_rust_publish_build test_rust_linux_candidate test_rust_candidate_inventory test_rust_candidate_assets test_rust_release_sign test_linux_release test_binary_release
+image=$(docker image inspect --format '{{.Id}}' codex-rc-rust-builder:1.101.0-rc1)
+test "$image" = sha256:86ef7e46f7ede4d7a86c6ce33e30519acf3cd050de65d41ca82d881d4adfa2a7
+for tag in v0.0.5 v0.0.5-rc.2; do
+  fallback=5a624319c55a7330c0704cef433befa7baac27e0
+  if [[ $tag == v0.0.5-rc.2 ]]; then fallback=61f67aaaf6dab3e904270f8f1535a3c697906e22; fi
+  RUST_WEB_REF="refs/tags/$tag" CODEX_RC_PREVIOUS_COMMIT="$fallback" RUST_BUILDER_IMAGE="$image" \
+    OUT="$scratch/$tag" bash scripts/container-build-rust.sh package
+  (cd "$scratch/$tag" && sha256sum -c SHA256SUMS && sha256sum -c codex-rc-rust-candidate.tar.gz.sha256)
+done
+for file in codex-rc package-info.json component-inventory.json notice-review.json; do
+  cmp "$scratch/v0.0.5/$file" "$scratch/v0.0.5-rc.2/$file"
+done
+.venv/bin/python -IB - "$scratch" <<'PY'
+import json, sys
+from pathlib import Path
+reports = []
+for ref in ("v0.0.5", "v0.0.5-rc.2"):
+    evidence = json.loads((Path(sys.argv[1]) / ref / "build-evidence.json").read_bytes())
+    web = evidence["webBaseline"]
+    assert web.pop("ref") == "refs/tags/" + ref
+    assert web["previousWebCommit"] == "91a7096a5f8d24a3277621ad53b84c1f2bfaa533"
+    assert web["archiveSha256"] == "5e712c90e397bd0a00dac3aec88c0390a35d6cdf641d07b2c78e8d69e2c027df"
+    reports.append(evidence)
+assert reports[0] == reports[1]
+PY
+(
+private=$(mktemp -d)
+trap 'rm -r -- "$private"' EXIT
+mkdir -m700 "$private/ref" "$private/job"
+git archive 91a7096a5f8d24a3277621ad53b84c1f2bfaa533 |tar -xf - -C "$private/ref"
+docker run --rm --network none --pull never --cap-drop=ALL --security-opt=no-new-privileges --read-only --user "$(id -u):$(id -g)" \
+ --mount "type=bind,src=$private/job,dst=/r" --mount "type=bind,src=$private/ref,dst=/ref,readonly" \
+ --mount "type=bind,src=$PWD/scripts,dst=/work/src/scripts,readonly" \
+ --mount "type=bind,src=$PWD/.venv/lib/python3.13/site-packages,dst=/deps,readonly" \
+ -w /work/src -e HOME=/r -e TMPDIR=/r -e TEMP=/r -e TMP=/r -e PYTHONPATH=/deps:/work/src/scripts \
+ sha256:86ef7e46f7ede4d7a86c6ce33e30519acf3cd050de65d41ca82d881d4adfa2a7 python -B scripts/test_rust_baseline_reference.py --reference /ref --npm-cache /opt/rc-npm
+)
+```
+
+### 初次记录（保留原结果）
+
 P6-09 实际批次只有 F24-154：要求两个发行标签选择同一固定前版并禁止仓库变量覆盖。Rust 当前构建固定检出提交并输出来源摘要，但没有标签解析、共同前版选择或标签级回归，因此 F24-154 继续为未实现。
 
 最终隔离盘点：Rust 已有首次安装、显式私有状态目录、HTTPS/TLS/SAN、端口冲突拒绝、单实例锁、非交互重启、schema/权限/损坏检查，以及 `installed`、`maintenance`、`release_check`、`release_scan` 入口；更新控制面只写受保护邮箱。没有 Rust 侧签名下载、Python schema 21–24 导入、升级前备份、授权对账、原子替换、健康验收或故障回退。平台实机和 24 小时/72 小时长稳均缺证，未以短测替代。
