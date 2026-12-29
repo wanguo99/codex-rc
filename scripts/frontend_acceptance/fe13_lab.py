@@ -31,6 +31,7 @@ PAIRS = {
     "detached": "fe13_detached_pair.py",
     "blank": "fe13_blank_pair.py",
     "peer-settings": "fe13_peer_settings.py",
+    "preferences": "fe13_preference_pair.py",
 }
 
 

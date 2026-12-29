@@ -68,6 +68,7 @@ class LabPairs(unittest.TestCase):
         for suite, script, extra in (
             ("blank", "fe13_blank_pair.py", ["--case", "rendered", "--narrow"]),
             ("peer-settings", "fe13_peer_settings.py", ["--narrow"]),
+            ("preferences", "fe13_preference_pair.py", ["--narrow"]),
         ):
             with self.subTest(suite=suite):
                 self.launch.reset_mock()
@@ -84,7 +85,7 @@ class LabPairs(unittest.TestCase):
                 self.assertEqual(self.verify.call_count, 2)
 
     def test_pairs_cannot_change_backend(self):
-        for suite in ("blank", "peer-settings"):
+        for suite in ("blank", "peer-settings", "preferences"):
             with self.subTest(suite=suite), self.assertRaisesRegex(ValueError, "Python only"):
                 run(self.lab, suite, ["--rust=other"])
         self.launch.assert_not_called()
