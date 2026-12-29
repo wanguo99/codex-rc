@@ -24,7 +24,7 @@ FIXTURES = (
     "workspace/login",
 )
 # Initial read, explicit check / save / install, and subsequent reads in order.
-CALLS = {
+BASE_CASES = {
     "reader": "",
     "offers": "RCR",
     "checks": "RCCRRCRR",
@@ -36,6 +36,15 @@ CALLS = {
     "update": "RIR",
     "restart": "RIR",
 }
+BOUNDARIES = {
+    "blocked-save": "R",
+    "blocked-actions": "R",
+    "late-check": "RCR",
+    "late-install": "RIR",
+    "late-save": "RS",
+    "late-read": "RIRR",
+}
+CALLS = BASE_CASES | BOUNDARIES
 
 
 def parse(group, case, code, output):
@@ -196,5 +205,5 @@ if __name__ == "__main__":
     for name in ("history", "browsers", "output"):
         parser.add_argument(name, type=Path)
     parser.add_argument("--groups", choices=("A", "B"), nargs="+", default=["A", "B"])
-    parser.add_argument("--cases", choices=tuple(CALLS), nargs="+", default=list(CALLS))
+    parser.add_argument("--cases", choices=tuple(CALLS), nargs="+", default=list(BASE_CASES))
     sys.exit(run(parser.parse_args()))

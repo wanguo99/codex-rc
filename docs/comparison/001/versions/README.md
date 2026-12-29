@@ -54,3 +54,5 @@ python3 -EsB integration/version_index.py --captures-c "$CAPTURES_C" --captures-
 ```
 
 另见[两版页面隔离补查](extra/README.md)，保留未实测的服务行为与原先 26 项证据缺口。浏览器模拟单列，不计入服务端已观测次数。
+
+[写入资格与超时补查](extra/limits.md)补齐 W24-662 并复核 25 秒边界。查看[26 条原缺口的对应证据](extra/gap-links.tsv)时，仍须核对每一行给出的未验条件。

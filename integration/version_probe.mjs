@@ -322,7 +322,124 @@ async function notice(d) {
   assert.equal(await banner.count(), 0)
 }
 
+// W24-662. Disconnect only the simulated event source. No update POST is
+// accepted by this fixture, even after the workbench receives a new stream.
+async function blockedWrite(d) {
+  const panel = await open(d)
+  const save = button(panel, '保存更新策略')
+  const check = button(panel, '立即检查')
+  const error = panel.getByRole('alert').filter({ hasText: '连接状态待核对' })
+  const socket = d.controls.eventSocket
+  await socket.close({ code: 1012 })
+  await visible(d.page.locator('.service-notice[data-state="restart"]'))
+  if (d.name === 'blocked-save') {
+    await panel.getByLabel('版本检测周期').selectOption('weekly')
+    await save.click()
+    await visible(error)
+    assert.equal(await panel.getByLabel('版本检测周期').inputValue(), 'weekly')
+    assert.equal(await at(panel, '更新策略已保存').count(), 0)
+  } else {
+    await start(panel).click()
+    await d.message('升级失败')
+    assert.equal(await d.meter.count(), 0)
+    assert.equal(await d.receipt(), null)
+    await check.click()
+    await visible(error)
+    await absent(d.floating)
+  }
+  assert.equal(d.calls, 'R')
+  await d.page.clock.fastForward(2000)
+  await visible(d.page.locator('.service-notice[data-state="restored"]'))
+  assert.notEqual(d.controls.eventSocket, socket)
+  await d.page.clock.fastForward(2500)
+  assert.equal(d.calls, 'R')
+  assert.equal(await d.receipt(), null)
+}
+
+// Hold one intercepted request open. Release it only AFTER observing the UI
+// deadline, so an aborted route cannot be mistaken for a client-side timeout.
+async function delayedWrite(d) {
+  const panel = await open(d)
+  const check = d.name === 'late-check'
+  const save = d.name === 'late-save'
+  const sent = Promise.withResolvers()
+  const control = button(panel, save ? '保存更新策略' : check ? '立即检查' : '开始更新')
+  if (save) await panel.getByLabel('版本检测周期').selectOption('weekly')
+  d.post = () => (route) => sent.resolve(route)
+  await control.click()
+  const route = await sent.promise
+  const { operationId, settings } = d.last()
+  try {
+    await d.page.clock.fastForward(24999)
+    if (save) {
+      await d.page.clock.fastForward(2)
+      assert.ok(await control.isDisabled())
+      assert.equal(await panel.getByRole('alert').count(), 0)
+      assert.equal(await at(panel, '更新策略已保存').count(), 0)
+      await route.fulfill(snapshot({ ...settings, revision: operationId }, 202))
+      await visible(at(panel, '更新策略已保存'))
+      assert.ok(await control.isEnabled())
+      return
+    }
+    if (check) {
+      await visible(at(panel, '正在检查更新…'))
+      assert.ok(await control.isDisabled())
+    } else {
+      await d.message('正在提交更新…')
+      assert.equal(await d.receipt(), operationId)
+    }
+    await d.page.clock.fastForward(1)
+    if (check) {
+      await visible(at(panel, '正在核对检查结果…'))
+      assert.ok(await control.isDisabled())
+    } else {
+      await d.message('正在重新连接，核对更新进度…')
+      assert.equal(await d.receipt(), operationId)
+    }
+  } finally {
+    if (!save) await route.abort().catch(() => {})
+  }
+  await d.read(500, snapshot({ operationId, state: 'completed', latest: '0.2.0' }))
+  if (check) {
+    await visible(panel.getByText(/发现新版 v0\.2\.0/))
+    assert.ok(await control.isEnabled())
+    assert.equal(await d.floating.count(), 0)
+  } else await d.message('升级成功')
+  assert.equal(await d.receipt(), null)
+}
+
+async function delayedRead(d) {
+  const panel = await open(d)
+  d.post = queued
+  await start(panel).click()
+  await d.message('正在准备更新…')
+  const operationId = d.last().operationId
+  const sent = Promise.withResolvers()
+  await d.read(500, (route) => sent.resolve(route))
+  const route = await sent.promise
+  try {
+    await d.page.clock.fastForward(24999)
+    await d.message('正在准备更新…')
+    assert.equal(d.calls, 'RIR')
+    await d.page.clock.fastForward(1)
+    await d.message('正在重新连接，核对更新进度…')
+    assert.equal(await d.receipt(), operationId)
+    assert.equal(d.calls, 'RIR')
+  } finally {
+    await route.abort().catch(() => {})
+  }
+  await d.read(500, snapshot({ operationId, state: 'completed' }))
+  await d.message('升级成功')
+  assert.equal(await d.receipt(), null)
+}
+
 const scenarios = {
+  'blocked-save': blockedWrite,
+  'blocked-actions': blockedWrite,
+  'late-check': delayedWrite,
+  'late-install': delayedWrite,
+  'late-save': delayedWrite,
+  'late-read': delayedRead,
   reader,
   offers,
   checks,
@@ -360,6 +477,7 @@ async function setup(d, ctx) {
   const read = async (ms, response) => {
     assert.equal(next, null)
     next = response
+    if (typeof response === 'function') return page.clock.fastForward(ms)
     const [result] = await Promise.all([
       page.waitForResponse((r) => r.url() === url && r.request().method() === 'GET'),
       page.clock.fastForward(ms),
@@ -397,6 +515,7 @@ async function setup(d, ctx) {
         assert.ok(next)
         const response = next
         next = null
+        if (typeof response === 'function') return response(route)
         return await route.fulfill(response)
       }
       assert.equal(req.method(), 'POST')
@@ -411,6 +530,7 @@ async function setup(d, ctx) {
       posts.push(cmd)
       const response = d.post(cmd)
       d.post = undefined
+      if (typeof response === 'function') return response(route)
       return await route.fulfill(response)
     } catch {
       blocked = true
