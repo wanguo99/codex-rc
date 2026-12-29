@@ -133,3 +133,14 @@ done
 三核专项依次为 Chromium 16/16、Firefox 15/15、WebKit 15/15，含三次双路径实际时限。Chromium 原操作组 108/108，编辑器、阅读、重试、目录和上传等八文件另跑 69/69。B 隔离副本工作台生命周期、会话选择与作用域、历史、搜索、中断和阅读压力七文件 46/46，272 个断言行号。类型、格式、分层 11 项、身份预算 18 处引用和 16 个位置、生产构建和体积通过。描述的是各组的执行次数，跨组可重复。
 
 A/B 分别以同一提交单独装配，Chromium 桌面和窄屏各 3 项都通过。`services --supplement --case creation-paths-default --case creation-paths-narrow` 每项 17 个观察，`services --case activity-history-default --case activity-history-narrow` 每项 55 个，`services --retention --suite selection` 每项 6 个。统一附 `--engine chromium --jobs 2`。W08-130～133 对照双端同号不同目标、额外设备关闭与刷新后的选中、订阅、消息和高亮。Python 实际运行，目标为隔离夹具，真实业务及 C/D 未验。新增专项在 `rust-frontend` 下按引擎设置 `PLAYWRIGHT_BROWSER` 后运行 `node --test --test-concurrency=2 tests/fe13/reliability-*.test.mjs`。
+
+## FE13.7 人工交互与回执
+
+2026-12-29 · `7e606e8d00d2e7e9c7d711201d7a42f9515dc1c9`，Python 与 A 固定 `9b68fa97`。
+
+- FE13-I010、I011。[同键修订与轮询](../../rust-frontend/tests/fe13/interaction-revision.test.mjs)覆盖回执先到、索引先到、内联、仅页面关闭。修前能复现同号新题被旧回复隐藏、内联旧按钮滞留及每三秒继续读。现在自动退场按作答和关闭各自的版本判断，内联在同版完整详情核对一次后等索引、重新可见或连接变化。用户只在本页收起时保留主动重开规则。两版题干和选择分别对应自己的版本与操作号。
+- [权限和作用域](../../rust-frontend/tests/fe13/interaction-scope.test.mjs)、[审批与结构化问题](../../rust-frontend/tests/fe13/interaction-requests.test.mjs)、[竞答](../../rust-frontend/tests/fe13/interaction-races.test.mjs)验证了焦点和零自动写入、另一端作答、终端抢先、预检期间过期和撤权。单题多候选、逐题选择和自定义答案按既有契约发送，每题选定一项，未自行扩展为同题任意多值。[人工核对](../../rust-frontend/tests/fe13/interaction-receipts.test.mjs)实际延迟 12,282、12,319、12,287 ms，迟到后保留未知，按原编号刷新，不重提。
+- `rust-frontend` 内分别设置 `PLAYWRIGHT_BROWSER` 后执行 `node --test --test-concurrency=2 tests/fe13/interaction-*.test.mjs`。三核各 27/27，含提前修复的组字用例。`test:interactions` 92/92，类型、格式、架构、构建及原预算均过。独立 `PYTHONPATH=backend:tests .venv/bin/python -B -m unittest test_commercial_writes_interactions test_commercial_writes_receipts` 38/38，含同意与拒绝分别先到、先由原终端处理。
+- A/B 用 `fe13_lab.py` 各运行三组 `services --engine chromium --jobs 2`。`--suite clients` 2/2，每项 15 个观察，订阅、重连、未决重播、已读、唯一原生操作、409 和两端清空均核对。`--case interaction-popup-default --case interaction-popup-narrow --case interaction-inline-default --case interaction-inline-narrow` 的四个单独参数组合各组 4/4，每项 11 个观察。`--supplement` 的 `pending-revision-default`、`pending-revision-narrow`、`pending-coalesced-default`、`pending-delivery-default` 各指定一次 `--case`，A 3/4，B 4/4。
+- FE13-I012。A 延迟交付空索引并先收同键新修订，[前三处检查](../../scripts/frontend_acceptance/interaction_coalesced_pair.mjs)成功，W18-490 要求两端新题出现、关闭可用且无旧题回闪与自动重放，原版没有通过这个组合。B 完成显式关闭并在两端退场。这与只有本页隐藏、无签名关闭的场景分别核对。仅使用真实 Python、合成原生端和浏览器设备。
+- 后端 `ec08ffa07bb5af805e29f325111d9cc553e369dd` 只读核对共 942 项，实现 911，部分 6，未实现 22，占位 3。31 项待完成中 3 项关联 6 条 W，状态不等同于 C/D 验收。

@@ -12,6 +12,14 @@ from fe13_mapping_sources import PRODUCT, contents, parts
 # number. A changed or duplicated fragment must be reviewed again.
 REQUEST = "rust-frontend/src/application/commands/usePlanRequest.ts"
 REPLACEMENTS = {
+    "rust-frontend/src/features/interactions/useDock.ts:107": (
+        "rust-frontend/src/features/interactions/useDock.ts",
+        "function hide(key: string, group?: Group, item?: Pending)",
+    ),
+    "rust-frontend/src/features/interactions/useInlineInteractions.ts:150": (
+        "rust-frontend/src/features/interactions/useInlineInteractions.ts",
+        "props.pendingKeys.every((key) => props.responseState(props.scope, key) === 'confirmed')",
+    ),
     "rust-frontend/src/features/composer/ComposerInput.vue:159": (
         "rust-frontend/src/features/composer/ComposerInput.vue",
         'class="composer-editor" @dragover="blockFileDrop"',
