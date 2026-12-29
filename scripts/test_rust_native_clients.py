@@ -6,6 +6,7 @@ Run only via test-rust-native-clients.sh. The historical runner is kept unchange
 import asyncio
 from contextlib import asynccontextmanager
 import json
+import os
 from pathlib import Path
 import socket
 import tempfile
@@ -30,7 +31,9 @@ async def server(host, phase, channels):
     )
     async with (
         offline_provider() as (flags, model),
-        private_codex(host, flags=flags, standard_socket=True, loopback=True) as native,
+        private_codex(
+            host, flags=flags, standard_socket=True, loopback=os.getenv("RC_FIXTURE_WS") == "1"
+        ) as native,
         unix_connect(str(host.path), uri="ws://localhost/", proxy=None) as ws,
         proxy_bridge(host, native, channels),
         host.listen(native=True),

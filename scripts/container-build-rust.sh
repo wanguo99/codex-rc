@@ -104,11 +104,22 @@ docker run "${opts[@]}" --network none -e CARGO_NET_OFFLINE=true -e npm_config_o
   cargo build --release --frozen
   install -m 755 target/release/codex-rc /work/out/codex-rc
   /work/out/codex-rc --package-info > /work/out/package-info.json
-  binary_sha=$(sha256sum /work/out/codex-rc | awk '{print $1}')
-  info_sha=$(sha256sum /work/out/package-info.json | awk '{print $1}')
-  printf '{"sourceCommit":"%s","binarySha256":"%s","packageInfoSha256":"%s","profile":"%s"}\n' \
-    "$CODEX_RC_RUST_COMMIT" "$binary_sha" "$info_sha" "$CODEX_RC_BUILD_PROFILE" > /work/out/build-evidence.json
   cd /work/out
+  python - << "PY"
+import hashlib, json, os, pathlib
+
+def digest(name):
+    with open(name, "rb") as source:
+        return hashlib.file_digest(source, "sha256").hexdigest()
+
+info = json.loads(pathlib.Path("package-info.json").read_text(encoding="utf-8"))
+commit, profile = os.environ["CODEX_RC_RUST_COMMIT"], os.environ["CODEX_RC_BUILD_PROFILE"]
+if info.get("rustCommit") != commit or info.get("webCommit") != commit or info.get("buildProfile") != profile:
+    raise SystemExit("Packaged executable does not identify the selected source")
+evidence = dict(sourceCommit=commit, binarySha256=digest("codex-rc"),
+                packageInfoSha256=digest("package-info.json"), profile=profile)
+pathlib.Path("build-evidence.json").write_text(json.dumps(evidence, separators=(",", ":")) + "\n", encoding="utf-8")
+PY
   sha256sum codex-rc package-info.json build-evidence.json > SHA256SUMS
 '
 if [[ $mode == dev ]]; then echo "Output: rust/target/debug/codex-rc"; exit 0; fi

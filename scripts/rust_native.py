@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import os
 from contextlib import asynccontextmanager, suppress
 from uuid import uuid4
 
@@ -213,7 +214,9 @@ async def exercise(root):
     cwd.mkdir()
     async with (
         offline_provider() as (flags, model),
-        private_codex(host, flags=flags, standard_socket=True, loopback=True) as server,
+        private_codex(
+            host, flags=flags, standard_socket=True, loopback=os.getenv("RC_FIXTURE_WS") == "1"
+        ) as server,
     ):
         async with unix_connect(str(host.path), uri="ws://localhost/", proxy=None) as ws:
             peer = Peer(ws)
@@ -389,7 +392,9 @@ async def exercise(root):
     # a new one. RC never restarts or stops a daemon.
     async with (
         offline_provider() as (flags, model),
-        private_codex(host, flags=flags, standard_socket=True, loopback=True) as server,
+        private_codex(
+            host, flags=flags, standard_socket=True, loopback=os.getenv("RC_FIXTURE_WS") == "1"
+        ) as server,
     ):
         async with (
             unix_connect(str(host.path), uri="ws://localhost/", proxy=None) as ws,

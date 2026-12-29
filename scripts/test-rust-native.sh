@@ -18,7 +18,16 @@ for module in rust_native rust_fixture rust_cli rust_contract; do
 done
 scratch=$(mktemp -d)
 trap 'rm -r -- "$scratch"' EXIT
-docker run --rm --network none --security-opt=no-new-privileges --cap-drop=ALL --read-only \
+case ${2:-} in
+  "")
+    # The CLI uses a fixed Linux path regardless of TMPDIR. Mount only this
+    # user's ephemeral socket directory. Never bind the host runtime path.
+    mkdir -m 700 "$scratch/control"
+    listener=(--mount "type=bind,src=$scratch/control,dst=/tmp/codex-daemon-$(id -u)") ;;
+  --loopback) listener=(-e RC_FIXTURE_WS=1) ;;
+  *) echo "Expected BINARY [--loopback]." >&2; exit 2 ;;
+esac
+docker run --rm --network none "${listener[@]}" --security-opt=no-new-privileges --cap-drop=ALL --read-only \
   --user "$(id -u):$(id -g)" --mount "type=bind,src=$scratch,dst=/r" \
   "${files[@]}" -v "$PWD/backend/codex_rc:/backend/codex_rc:ro" -v "$deps:/deps:ro" \
   -v "$cli:/usr/local/bin/codex:ro" -v "$rc:/usr/local/bin/codex-rc:ro" \
