@@ -61,6 +61,26 @@ class WorkflowTests(unittest.TestCase):
                 self.shell(script, ok=False)
                 self.assertFalse((self.root / "ran").exists())
 
+    def test_workflows_use_pinned_actions_and_leave_no_git_credentials(self):
+        actions = set()
+        for workflow in (CI, RELEASE):
+            for step in workflow.split("      - uses: ")[1:]:
+                action = step.splitlines()[0].split()[0]
+                name, _, revision = action.partition("@")
+                actions.add(name)
+                self.assertRegex(revision, r"^[0-9a-f]{40}$")
+                if name == "actions/checkout":
+                    self.assertIn("persist-credentials: false", step.split("\n      - ", 1)[0])
+        self.assertEqual(
+            actions,
+            {
+                "actions/checkout",
+                "actions/setup-python",
+                "actions/upload-artifact",
+                "actions/download-artifact",
+            },
+        )
+
     def test_only_manual_rehearsals_default_to_the_historical_baseline(self):
         fallback = "7be4d14fe02e481562cd72bd9f836e92c7154103"
         baseline = RELEASE.split("  PORTABLE_BASELINE: ", 1)[1].splitlines()[0]

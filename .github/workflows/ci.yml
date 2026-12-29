@@ -10,11 +10,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: '3.13.5'
       - name: Verify the pinned Devtool binary
@@ -48,7 +48,7 @@ jobs:
               failed=""
             fi
           done < "$RUNNER_TEMP/$SUITE.tap"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: failure() && (steps.checks.outputs.failed == 'workspace-domains' || steps.checks.outputs.failed == 'operations')
         with:
           name: ${{ steps.checks.outputs.failed }}-${{ github.run_attempt }}
@@ -66,7 +66,7 @@ jobs:
               break
             fi
           done < "$RUNNER_TEMP/browser.log"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: failure() && steps.checks.outputs.failed == 'browser'
         with:
           name: browser-${{ github.run_attempt }}
