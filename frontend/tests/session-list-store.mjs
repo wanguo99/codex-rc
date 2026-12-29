@@ -5143,3 +5143,71 @@ test('W08-058/064/070: timed-out continuation is visible, retry is explicit and 
     ['a', 'a', 'b', 'b'],
   )
 })
+
+const { useOperationPanel } = await vite.ssrLoadModule('/src/features/operations/operationPanel.ts')
+
+function operationEntry() {
+  const scope = effectScope()
+  const calls = []
+  const a = { target: 'east', threadId: 'same', epoch: 'a' }
+  const b = { target: 'west', threadId: 'same', epoch: 'b' }
+  const gate = Promise.withResolvers()
+  const state = {
+    environments: ref([a, b].map(({ target }) => ({ target, manageable: true }))),
+    selected: ref(a),
+    archived: ref(false),
+    active: () => true,
+    management: ref({ scope: b }),
+    managementPending: ref([{}]),
+    checkManagement: () => gate.promise,
+    refreshCommands: () => calls.push('refresh'),
+    closeCreation: () => calls.push('closeCreation'),
+    closeManagement: (restoreFocus) => calls.push(['closeManagement', restoreFocus]),
+  }
+  return { scope, calls, state, a, b, gate, ...scope.run(() => useOperationPanel(state)) }
+}
+
+test('operation records use verified selection and distinct creation and management scopes', async () => {
+  const panel = operationEntry()
+  const { state, b, recordContext, calls } = panel
+  panel.openCommandRecords()
+  assert.deepEqual(recordContext.value, { target: 'east', threadId: 'same' })
+  state.selected.value = b
+  await nextTick()
+  assert.equal(recordContext.value, null)
+  state.environments.value[1].manageable = false
+  panel.openCommandRecords()
+  panel.openCreationRecords('west')
+  panel.openManagementRecords()
+  assert.equal(recordContext.value, null)
+  assert.deepEqual(calls, ['refresh'])
+  panel.openCreationRecords('east')
+  assert.deepEqual(recordContext.value, { target: 'east' })
+  state.archived.value = true
+  await nextTick()
+  assert.equal(recordContext.value, null)
+  state.environments.value[1].manageable = true
+  const check = panel.checkPendingManagement()
+  panel.gate.resolve()
+  await check
+  assert.deepEqual(recordContext.value, { target: 'west', threadId: 'same' })
+  assert.deepEqual(calls, ['refresh', 'closeCreation', ['closeManagement', false]])
+  panel.scope.stop()
+  assert.equal(recordContext.value, null)
+})
+
+for (const change of ['replace', 'resolve', 'revoke', 'stop'])
+  test('operation records cannot reopen after a pending check and ' + change, async () => {
+    const panel = operationEntry()
+    const { state, b, scope, gate } = panel
+    const pending = panel.checkPendingManagement()
+    if (change === 'replace') state.management.value = { scope: { ...b } }
+    if (change === 'resolve') state.managementPending.value = []
+    if (change === 'revoke') state.environments.value[1].manageable = false
+    if (change === 'stop') scope.stop()
+    gate.resolve()
+    await pending
+    assert.equal(panel.recordContext.value, null)
+    assert.deepEqual(panel.calls, [])
+    scope.stop()
+  })

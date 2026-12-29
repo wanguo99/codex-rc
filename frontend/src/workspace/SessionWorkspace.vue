@@ -41,6 +41,7 @@ import type { PromptLibrary } from '../application/queries/promptLibrary'
 import { useCommands } from '../application/commands'
 import {
   useOperationHistory,
+  useOperationPanel,
   loadOperationHistoryPanel,
   useOutgoingMessages,
   useDelivery,
@@ -718,7 +719,7 @@ const {
 const projectUploadReady = computed(
   () => !!selected.value && !archived.value && !!commands.control.value?.permitted && writeReady(),
 )
-const recordContext = ref<{ target: string; threadId?: string } | null>(null)
+
 const attachments = useAttachments(
   drafts,
   props.adapter,
@@ -764,24 +765,6 @@ async function applySettings(command: SettingsCommand) {
   if (!scope || !sameSelection(scope) || !(await commands.submit(command)))
     throw new Error(commandError.value || '设置操作未确认，请核对。')
 }
-function closeRecords() {
-  recordContext.value = null
-}
-watch([activeSelection, archived], closeRecords)
-function openCommandRecords() {
-  const scope = selected.value
-  if (!scope) return
-  recordContext.value = { target: scope.target, threadId: scope.threadId }
-  void commands.refresh(true)
-}
-function openCreationRecords(target?: string) {
-  if (!target || !authorizedOperationTarget(target)) return
-  creationOpen.value = false
-  recordContext.value = { target }
-}
-const operationTargets = computed(() => environments.value.filter((env) => env.manageable))
-const authorizedOperationTarget = (id: string) =>
-  runtime.active && operationTargets.value.some((env) => env.target === id)
 const {
   composerInput,
   messageInput,
@@ -851,16 +834,6 @@ const lifecycle = useLifecycle(
     return current?.kind === 'ready' ? { target, epoch: current.page.epoch } : undefined
   },
 )
-const { knownOperations, loadOperationHistory, reviewHistoryOperation } = useOperationHistory({
-  adapter: props.adapter,
-  commands,
-  lifecycle,
-  selected: activeSelection,
-  authorizedOperationTarget,
-  identityCurrent,
-  writeReady,
-  schedule,
-})
 const { busy: lifecycleBusy } = lifecycle
 const createTargets = computed(() =>
   catalog.value.flatMap((item) => {
@@ -967,6 +940,39 @@ const {
   refreshCommandControl: async (force) => {
     await commands.refresh(force)
   },
+  schedule,
+})
+const {
+  recordContext,
+  operationTargets,
+  authorizedOperationTarget,
+  closeRecords,
+  openCommandRecords,
+  openCreationRecords,
+  openManagementRecords,
+  checkPendingManagement,
+} = useOperationPanel({
+  environments,
+  active: () => runtime.active,
+  selected: activeSelection,
+  archived,
+  refreshCommands: () => void commands.refresh(true),
+  closeCreation: () => {
+    creationOpen.value = false
+  },
+  management,
+  closeManagement,
+  checkManagement,
+  managementPending,
+})
+const { knownOperations, loadOperationHistory, reviewHistoryOperation } = useOperationHistory({
+  adapter: props.adapter,
+  commands,
+  lifecycle,
+  selected: activeSelection,
+  authorizedOperationTarget,
+  identityCurrent,
+  writeReady,
   schedule,
 })
 const SettingsDialog = useDialogLoader(
@@ -1141,11 +1147,6 @@ function pinManagedSession() {
   void togglePin(row)
   closeManagement()
 }
-async function checkPendingManagement() {
-  const entry = management.value
-  await checkManagement()
-  if (entry && entry === management.value && managementPending.value.length) openManagementRecords()
-}
 const { clearLocator, ...catalogSelection } = bindCatalog({
   versions,
   current,
@@ -1159,13 +1160,6 @@ const { clearLocator, ...catalogSelection } = bindCatalog({
     pullUsage()
   },
 })
-function openManagementRecords() {
-  const entry = management.value
-  if (!entry || !authorizedOperationTarget(entry.scope.target)) return
-  const { target, threadId } = entry.scope
-  closeManagement(false)
-  recordContext.value = { target, threadId }
-}
 function openLifecycleResult(scope: EnvironmentScope, result: LifecycleRecord, threadId = result.resourceId) {
   if (!threadId || !lifecycleCurrent(scope)) return
   creationOpen.value = false

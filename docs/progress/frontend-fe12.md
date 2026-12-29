@@ -39,3 +39,9 @@ W16-007、165。会话 A 打开文件选择器，切到 B 并打开同类选择�
 - W18-471。B 端确认后 A 端可能先收到请求列表再更新卡片。实际观察两者相差约 39ms。[探针](../../scripts/frontend_acceptance/async_question_label.mjs)在原定位器时限内等可见首卡的精确标题，仍检查列表、写次数和卡片。B 组 Chromium 两视口各完成 33 检查。
 - W19-628。WebKit 下父目录一次性路由注销与操作记录请求重叠可导致同一请求被二次放行。用两个回环 GET 复现。[目录拦截](../../scripts/frontend_acceptance/plan_parent_catalog.mjs)只处理首个匹配请求，核对设备、目标、代次、原始行和交付，再放行后续读取。失败只报告步骤。B 组原产物 WebKit 桌面连续三次完成各 4 浏览器和 1 原生检查。[专项](../../scripts/frontend_acceptance/test_fe12_pair_waits.mjs)三核各 3/3，覆盖过期标题、交错请求及错误。保留 FE11 旧脚本指纹，旧证据在对应提交复核。
 - W10-157、165、166。C 组 Firefox 桌面在 Rust `bc1da31e` 重跑 catalog-recovery-default 完成 8 检查，包括双项未知、刷新和未重发。未稳定复现旧超时，不以单次成功作根因判断。
+
+## FE12.3 操作记录入口与回执
+
+R55 P2，W21-008、045 至 049。工作台原来分三处决定进入历史的目标。命令入口直接使用 selected，其余先检查管理权，管理核对还有等待期间原窗口被替换的风险。[入口协调](../../frontend/src/features/operations/operationPanel.ts)统一使用已核验选择和实时可管理目标。核对返回后重查原入口对象、待办和授权，卸载后拒绝继续打开。新建只传目标，管理只传原目标与会话。网络、服务回执、受限记录归属仍由 operationHistory 负责，面板保留目标切换与取消读取。
+
+[状态测试](../../frontend/tests/session-list-store.mjs)新增 5 例，含同编号跨目标、替换、已解决、撤权和卸载，总计 237/237。operation-history、operation-receipts、session-menu 三核各 32/32。领域、格式、身份预算、架构、严格类型、构建和体积预算通过。工作台仍是大型装配组件，本次仅拆分可以独立测试的入口职责。
