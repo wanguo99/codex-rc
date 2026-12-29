@@ -322,6 +322,7 @@ const backdropEvents = backdropDismiss(closeAccount)
     :identity-write-ready="authSession.canWrite"
     :revalidate-recovery="authSession.revalidateRecovery"
     @degraded="authSession.degrade"
+    @cancel-notice="clearNotice"
     :manage-threads="auth.manageThreads"
     :delete-threads="auth.deleteThreads"
     :prompt-library="auth.promptLibraryAccess ? promptLibrary : undefined"

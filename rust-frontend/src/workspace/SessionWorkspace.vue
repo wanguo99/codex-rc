@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
 import { useWorkspaceNotifications } from '../application/runtime/useWorkspaceNotifications'
 import { useWorkspaceRuntime } from '../application/runtime/useWorkspaceRuntime'
 import { useEnvironmentRuntime } from '../application/runtime/useEnvironmentRuntime'
@@ -42,7 +42,6 @@ import { useCommands } from '../application/commands'
 import {
   useOperationHistory,
   useOperationPanel,
-  loadOperationHistoryPanel,
   useOutgoingMessages,
   useDelivery,
   useInterrupt,
@@ -55,8 +54,7 @@ import SessionRow from '../SessionRow.vue'
 import type { EnvironmentScope } from '../domain/scope'
 import type { LifecycleRecord } from '../domain/lifecycle'
 import { useLifecycle } from './lifecycleStore'
-import { loadTaskProgress } from '../features/tasks'
-import { useDialogLoader } from '../shared/ui/dialogLoader'
+import { useWorkspacePanels } from './workspacePanels'
 import { restoreLostFocus } from '../shared/accessibility/dialogFocus'
 import { useSessionDialogs } from './sessionDialogs'
 import { useWorkspaceInvalidation } from './runtime/workspaceInvalidation'
@@ -76,12 +74,7 @@ import {
   listGestures,
   useListSearch,
 } from '../features/navigation'
-import {
-  loadSettingsDialog,
-  useWorkspaceAppearance,
-  useServiceUpdates,
-  UpdateProgress,
-} from '../features/settings'
+import { useWorkspaceAppearance, useServiceUpdates, UpdateProgress } from '../features/settings'
 import { initials, statusText } from './sessionPresentation'
 import { sessionStatusTone } from '../domain/sessionStatus'
 import WorkspaceFrame from './WorkspaceFrame.vue'
@@ -100,13 +93,7 @@ import {
   useSessionCatalog,
   rowKey,
 } from '../features/catalog'
-import {
-  loadBatchPanel,
-  useSessionBatch,
-  useSessionManagement,
-  loadWorkspaceDialog,
-  loadLifecycleDialog,
-} from '../features/lifecycle'
+import { useSessionBatch, useSessionManagement } from '../features/lifecycle'
 import { matchesSession } from '../appearance'
 import { InteractionCenter, InteractionDock, useSessionInteractions } from '../features/interactions'
 import { catalogFailure, messageTimeRetryDelay, workspaceReadReason } from '../shared/readFailure'
@@ -135,6 +122,7 @@ const serviceUpdates = useServiceUpdates(props.adapter.updates, () => props.mana
 const emit = defineEmits<{
   expired: []
   degraded: []
+  cancelNotice: []
   connections: []
   users: []
   tutorial: []
@@ -208,7 +196,11 @@ const {
   backToList,
 } = useWorkspaceNavigation({
   restoreFocus: () => restoreAccountFocus(),
-  leavePage: () => reader.leavePage(),
+  leavePage() {
+    // A notice may reset the archive selection itself before opening its target.
+    if (selected.value) cancelNotice()
+    reader.leavePage()
+  },
   clearLocator: dismissOpenSession,
 })
 const pinned = computed({
@@ -245,6 +237,7 @@ const {
   },
   closeManagement: () => emit('closeConnections'),
   sessions() {
+    cancelNotice()
     if (mobile.value || pendingSession()) dismissOpenSession()
     sessionFilters.showDevices()
     showList()
@@ -314,6 +307,7 @@ const runtime = useWorkspaceRuntime({
 const { refresh, schedule, loading, refreshing } = runtime
 
 function showEnvironment(target: string, create = false) {
+  cancelNotice()
   dismissOpenSession()
   sessionFilters.showDevices(target)
   search.value = query.value = ''
@@ -340,6 +334,16 @@ const notifications = useWorkspaceNotifications({
   filter: (target) => (targetFilter.value = target),
   open: (row) => open(row),
 })
+// Only explicit navigation supersedes a pending ticket. Automatic restoration
+// and a verified notice use the ordinary open path without cancelling each other.
+function cancelNotice() {
+  notifications.cancel()
+  emit('cancelNotice')
+}
+function selectSession(row: SessionRef) {
+  cancelNotice()
+  return open(row)
+}
 defineExpose({
   refresh,
   showToast,
@@ -975,33 +979,6 @@ const { knownOperations, loadOperationHistory, reviewHistoryOperation } = useOpe
   writeReady,
   schedule,
 })
-const SettingsDialog = useDialogLoader(
-  () => !!settingsPanel.value,
-  loadSettingsDialog,
-  closeSettings,
-  () => showToast('设置面板加载失败，请刷新页面后重试。'),
-)
-const OperationHistoryPanel = useDialogLoader(
-  () => !!recordContext.value,
-  loadOperationHistoryPanel,
-  closeRecords,
-  showToast,
-)
-const SessionBatchPanel = useDialogLoader(
-  () => batchMode.value,
-  loadBatchPanel,
-  () => {
-    batchMode.value = false
-  },
-  showToast,
-)
-const WorkspaceDialog = useDialogLoader(() => creationOpen.value, loadWorkspaceDialog, closeCreate, showToast)
-const LifecycleDialog = useDialogLoader(
-  () => !!(managedRow.value && managementAction.value),
-  loadLifecycleDialog,
-  closeManagementAction,
-  showToast,
-)
 // A new authorized map or a completed scan can arrive while history (or an
 // older read-only control response) is still in flight. Recheck just this
 // selection once per version instead of waiting for the next catalogue poll.
@@ -1049,43 +1026,38 @@ const {
   busy: () => lifecycleBusy.value || managementCopying.value,
   anchor: () => chatHeader.value?.menuButton() ?? null,
 })
-// Fetch both views concurrently on direct entry. A cached menu must not
-// bypass error handling when a task is first requested from that menu.
-const menuOpen = () => !!menuRow.value && !managementAction.value
 const menuSection = computed(() => (swipePreview.value && swipePlan.value ? 'plan' : taskSection.value))
-function cancelMenuLoad() {
-  const anchor = managementAnchor.value
-  previewForward(false)
-  closeManagement(false)
-  void nextTick(() => restoreLostFocus(anchor))
-}
 type SearchPanel = typeof import('../MessageSearchPanel.vue').default
-const MessageSearchPanel = shallowRef<SearchPanel>()
-const SessionDetailsDialog = shallowRef<typeof import('./SessionDetailsDialog.vue').default>()
-const SessionManagement = useDialogLoader(
-  menuOpen,
-  async () => {
-    const menu = await import('./SessionManagement.vue')
-    MessageSearchPanel.value = menu.MessageSearchPanel
-    SessionDetailsDialog.value = menu.SessionDetailsDialog
-    return menu
-  },
-  cancelMenuLoad,
+const {
+  SettingsDialog,
+  OperationHistoryPanel,
+  SessionBatchPanel,
+  WorkspaceDialog,
+  LifecycleDialog,
+  SessionManagement,
+  MessageSearchPanel,
+  SessionDetailsDialog,
+  taskView,
+  pendingLabel,
+  cancelDialogLoad,
+} = useWorkspacePanels({
+  settingsPanel,
+  closeSettings,
+  recordContext,
+  closeRecords,
+  batchMode,
+  creationOpen,
+  closeCreate,
+  managedRow,
+  managementAction,
+  closeManagementAction,
+  menuRow,
+  menuSection,
+  managementAnchor,
+  closeManagement,
+  previewForward,
   showToast,
-)
-const taskView = useDialogLoader(
-  () => menuOpen() && !!menuSection.value,
-  loadTaskProgress,
-  cancelMenuLoad,
-  showToast,
-)
-function cancelDialogLoad() {
-  if (settingsPanel.value) closeSettings()
-  else if (recordContext.value) closeRecords()
-  else if (creationOpen.value) closeCreate()
-  else if (managementAction.value) closeManagementAction()
-  else closeManagement()
-}
+})
 function tapWorkspace(event: MouseEvent) {
   const target = event.target
   if (event.defaultPrevented || !(target instanceof Element)) return
@@ -1131,8 +1103,12 @@ function openMessageSearch() {
   void nextTick(() => messageSearchPanel.value?.focusInput())
 }
 function dismissMessageSearch() {
+  const anchor = chatHeader.value?.menuButton()
+  const scope = selected.value
   closeMessageSearch()
-  void nextTick(() => chatHeader.value?.menuButton()?.focus({ preventScroll: true }))
+  void nextTick(() => {
+    if (scope && sameSelection(scope) && !messageSearchOpen.value) restoreLostFocus(anchor)
+  })
 }
 function inspectManagedSession(kind: 'search' | 'details') {
   if (!current.value || !managedRow.value || rowKey(current.value) !== rowKey(managedRow.value)) return
@@ -1315,7 +1291,7 @@ const {
   expire,
   forgetForbidden,
   denyTarget: denyLiveTarget,
-  openSession: open,
+  openSession: selectSession,
   schedule,
 })
 const outsideAlerts = computed(() =>
@@ -1783,7 +1759,7 @@ onBeforeUnmount(runtime.stop)
               :reorderable="reorderable(row)"
               :drag-signal="dragSignal"
               :dragging="!!drag && rowKey(drag.source) === rowKey(row)"
-              @select="open(row)"
+              @select="selectSession(row)"
               @batch-toggle="toggleBatch(row)"
               @quick="openRowInteraction(row, $event)"
               @drag-start="startDrag(row, $event)"
@@ -2230,19 +2206,8 @@ onBeforeUnmount(runtime.stop)
         <button type="button" class="primary interrupt-confirm" @click="confirmInterrupt">确认停止</button>
       </footer>
     </WorkspaceModal>
-    <WorkspaceModal
-      v-if="
-        (settingsPanel && !SettingsDialog) ||
-        (recordContext && !OperationHistoryPanel) ||
-        (creationOpen && !WorkspaceDialog) ||
-        (managedRow &&
-          !floatingPlan &&
-          (managementAction ? !LifecycleDialog : !SessionManagement || (taskSection && !taskView)))
-      "
-      :label="settingsPanel ? '正在打开面板' : '正在加载会话操作'"
-      @close="cancelDialogLoad"
-    >
-      <div class="dialog-body" role="status">{{ settingsPanel ? '正在打开面板…' : '正在加载会话操作…' }}</div>
+    <WorkspaceModal v-if="pendingLabel" :label="pendingLabel" @close="cancelDialogLoad">
+      <div class="dialog-body" role="status">{{ pendingLabel }}…</div>
       <footer class="dialog-footer">
         <button class="outline" @click="cancelDialogLoad">取消</button>
       </footer>

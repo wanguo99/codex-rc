@@ -2,7 +2,10 @@ import { shallowRef, watch, type Ref } from 'vue'
 import { notificationLink, type SessionLink } from '../../domain/scope'
 import type { NotificationPort } from '../../ports/notifications'
 
-type Pane = { openNotification(link: SessionLink): void }
+// A verified notice can still be waiting for the workspace or a fresh directory.
+// Keep its lifetime until the last navigation decision. Legacy links have no ticket.
+export type NoticeLink = SessionLink & { signal?: AbortSignal }
+type Pane = { openNotification(link: NoticeLink): void }
 
 export function useNoticeNavigation(
   port: NotificationPort,
@@ -10,7 +13,7 @@ export function useNoticeNavigation(
   workspace: Ref<Pane | null>,
   currentIdentity: () => string,
 ) {
-  const pending = shallowRef<SessionLink | null>(null)
+  const pending = shallowRef<NoticeLink | null>(null)
   let lookup: AbortController | undefined
 
   function clear() {
@@ -30,7 +33,7 @@ export function useNoticeNavigation(
     try {
       signal.throwIfAborted()
       const dest = await port.open(ticket, signal)
-      if (!signal.aborted && identity === currentIdentity()) pending.value = dest
+      if (!signal.aborted && identity === currentIdentity()) pending.value = { ...dest, signal }
     } catch {
       // Expired, revoked or superseded tickets must leave the current session intact.
     }
@@ -38,7 +41,7 @@ export function useNoticeNavigation(
   watch([workspace, pending], ([pane, link]) => {
     if (!pane?.openNotification || !link || app.aborted || !currentIdentity()) return
     pending.value = null
-    pane.openNotification(link)
+    if (!link.signal?.aborted) pane.openNotification(link)
   })
   return { clear, restoreLink, resolveNotice }
 }

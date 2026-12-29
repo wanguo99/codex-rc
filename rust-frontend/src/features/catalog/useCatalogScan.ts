@@ -62,8 +62,12 @@ export function useCatalogScan(options: Options) {
         }),
       )
       if (!identityCurrent()) return
-      scanResult.value = results.some((result) => result.status === 'rejected') ? 'incomplete' : 'complete'
-      if (scanResult.value === 'complete') {
+      // A device may disconnect or rotate while a slower peer finishes.
+      // Check the original batch, regardless of the current display filter.
+      const complete =
+        results.every((result) => result.status === 'fulfilled') && scopes.every(currentRowScope)
+      scanResult.value = complete ? 'complete' : 'incomplete'
+      if (complete) {
         scanTimer = window.setTimeout(() => {
           scanResult.value = null
         }, 3000)
