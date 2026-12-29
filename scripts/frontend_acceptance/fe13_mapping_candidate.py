@@ -12,6 +12,10 @@ from fe13_mapping_sources import PRODUCT, contents, parts
 # number. A changed or duplicated fragment must be reviewed again.
 REQUEST = "rust-frontend/src/application/commands/usePlanRequest.ts"
 REPLACEMENTS = {
+    "rust-frontend/src/features/navigation/desktopRail.ts:10": (
+        "rust-frontend/src/features/navigation/desktopRail.ts",
+        "function cancelPending()",
+    ),
     "rust-frontend/src/workspace/useSessionSelection.ts:112": (
         "rust-frontend/src/workspace/useSessionSelection.ts",
         "function locateSaved(",

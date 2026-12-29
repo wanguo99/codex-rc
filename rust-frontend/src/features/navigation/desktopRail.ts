@@ -6,17 +6,67 @@ export function useDesktopRail(pinned: Ref<boolean>, mobile: Readonly<Ref<boolea
   let pointerInside = false
   let menuOpen = false
   let timer: number | undefined
+  let leaving: AbortController | undefined
 
-  function cancelTimer() {
+  const pressed = new Set<number>()
+
+  function cancelPending() {
     window.clearTimeout(timer)
     timer = undefined
+    leaving?.abort()
+    leaving = undefined
+    pressed.clear()
+  }
+
+  function collapse() {
+    timer = undefined
+    if (!pressed.size) dismissPreview()
+  }
+
+  function release(event?: PointerEvent) {
+    if (!pressed.size) return
+    if (event) pressed.delete(event.pointerId)
+    else pressed.clear()
+    // If the 220 ms deadline passed, let the native click finish before moving the row.
+    if (!pressed.size && !menuOpen && timer === undefined) timer = window.setTimeout(collapse, 0)
+  }
+
+  function watchPress() {
+    // Capture before an outside press closes the account menu and restarts the timer.
+    if (leaving) return
+    leaving = new AbortController()
+    const { signal } = leaving
+    const capture = { capture: true, passive: true, signal }
+    window.addEventListener(
+      'pointerdown',
+      (event) => {
+        if (event.isPrimary && event.button === 0) pressed.add(event.pointerId)
+      },
+      capture,
+    )
+    window.addEventListener('pointerup', release, capture)
+    window.addEventListener('pointercancel', release, capture)
+    window.addEventListener(
+      'pointermove',
+      (event) => {
+        if (!(event.buttons & 1)) release(event)
+      },
+      capture,
+    )
+    window.addEventListener('blur', () => release(), { signal })
   }
 
   function schedulePreview() {
-    cancelTimer()
-    if (mobile.value || pinned.value || menuOpen || preview.value === pointerInside) return
-    const show = pointerInside
-    timer = window.setTimeout(() => (preview.value = show), show ? 150 : 220)
+    if (mobile.value || pinned.value || preview.value === pointerInside) {
+      cancelPending()
+    } else if (pointerInside) {
+      cancelPending()
+      if (!menuOpen) timer = window.setTimeout(() => (preview.value = true), 150)
+    } else {
+      watchPress()
+      window.clearTimeout(timer)
+      timer = menuOpen ? undefined : window.setTimeout(collapse, 220)
+    }
   }
 
   function enter(event: PointerEvent) {
@@ -37,13 +87,13 @@ export function useDesktopRail(pinned: Ref<boolean>, mobile: Readonly<Ref<boolea
   }
 
   function togglePin() {
-    cancelTimer()
+    cancelPending()
     preview.value = pinned.value && pointerInside
     pinned.value = !pinned.value
   }
 
   function dismissPreview() {
-    cancelTimer()
+    cancelPending()
     preview.value = false
   }
 
@@ -52,7 +102,7 @@ export function useDesktopRail(pinned: Ref<boolean>, mobile: Readonly<Ref<boolea
     menuOpen = false
     dismissPreview()
   })
-  onBeforeUnmount(cancelTimer)
+  onBeforeUnmount(cancelPending)
 
   return { expanded, enter, leave, accountMenuChanged, togglePin, dismissPreview }
 }

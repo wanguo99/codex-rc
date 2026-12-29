@@ -419,3 +419,64 @@ test('W07-069/070/071 only the selected locator reacquires account scope after a
       gate.resolve()
     }
   }))
+
+for (const menu of ['row', 'account']) {
+  test(
+    'W07-004/005 W09-061/068/071 a delayed rail collapse must not move the pressed row action · ' + menu,
+    () =>
+      workspace(async (ctx) => {
+        const { page } = ctx
+        await open(ctx)
+        const first = ctx.sessionRow('项目 A')
+        const second = ctx.sessionRow('项目 B')
+        const more = second.locator('.row-more')
+        const rail = page.getByRole('complementary', { name: '工作台工具', exact: true })
+        const expanded = page.locator('.workspace.rail-expanded')
+        const prior =
+          menu === 'row'
+            ? first.locator('.row-quick-actions')
+            : page.getByRole('menu', { name: '用户账户菜单' })
+        if (menu === 'row') {
+          await first.locator('.row-more').click()
+          await prior.waitFor()
+        }
+        await rail.hover({ position: { x: 25, y: 180 } })
+        await expanded.waitFor()
+        if (menu === 'account') {
+          await rail.locator('.account-trigger').click()
+          await prior.waitFor()
+        }
+        const box = await more.boundingBox()
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+        await page.mouse.down()
+        try {
+          await gone(prior)
+          // Hold the same mouse button across the normal 220 ms collapse deadline.
+          await page.waitForTimeout(300)
+          assert.equal((await more.boundingBox()).x, box.x)
+          assert.equal(await page.locator('.row-quick-actions').count(), 0)
+        } finally {
+          await page.mouse.up()
+        }
+        await second.locator('.row-quick-actions').waitFor()
+        await gone(expanded)
+        assert.equal(await page.locator('.row-quick-actions').count(), 1)
+        assert.equal(await more.getAttribute('aria-expanded'), 'true')
+        assert.equal(await row(ctx).getAttribute('aria-current'), 'true')
+        assert.equal(await page.locator('.thread-row[aria-current=true]').count(), 1)
+        const actions = second.getByRole('group', { name: '会话快捷功能', exact: true })
+        const controls = await more.getAttribute('aria-controls')
+        assert.ok(controls)
+        assert.equal(controls, await actions.getAttribute('id'))
+        const action = actions.locator('button:enabled').first()
+        await action.focus()
+        assert.ok(await focused(action))
+        await page.keyboard.press('Escape')
+        await gone(actions)
+        assert.equal(await more.getAttribute('aria-expanded'), 'false')
+        assert.equal(await more.getAttribute('aria-controls'), null)
+        assert.ok(await focused(more))
+        assert.deepEqual(ctx.sessionOrderWrites, [])
+      }),
+  )
+}

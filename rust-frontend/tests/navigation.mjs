@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { getEventListeners } from 'node:events'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { createRenderer, nextTick, reactive, ref } from 'vue'
@@ -39,7 +40,7 @@ function mount(t, setup) {
 const mouse = { pointerType: 'mouse' }
 function panels(t) {
   t.mock.timers.enable({ apis: ['setTimeout'] })
-  globalThis.window = { setTimeout, clearTimeout }
+  globalThis.window = Object.assign(new EventTarget(), { setTimeout, clearTimeout })
   const props = reactive({})
   const calls = []
   const requests = []
@@ -940,3 +941,98 @@ for (const change of ['verified', 'account', 'revision', 'cancel']) {
     },
   )
 }
+
+function railPointer(type, pointerId = 7) {
+  const event = Object.assign(new Event(type, { cancelable: true }), {
+    pointerType: 'mouse',
+    pointerId,
+    buttons: type === 'pointerdown' ? 1 : 0,
+    button: 0,
+    isPrimary: true,
+  })
+  assert.ok(window.dispatchEvent(event))
+}
+function noRailListeners(target) {
+  for (const type of ['pointerdown', 'pointerup', 'pointercancel', 'pointermove', 'blur'])
+    assert.equal(getEventListeners(target, type).length, 0, type)
+}
+
+test('W07-004 收起等待本次按压结束，取消和窗口失焦也能释放', (t) => {
+  const { desktopRail: rail, railOpen } = panels(t)
+  const tick = (ms) => t.mock.timers.tick(ms)
+  for (const end of ['pointerup', 'pointercancel', 'pointermove', 'blur']) {
+    rail.enter(mouse)
+    tick(150)
+    rail.leave(mouse)
+    tick(219)
+    railPointer('pointerdown')
+    tick(1)
+    assert.equal(railOpen.value, true)
+    railPointer('pointerup', 8)
+    tick(100)
+    assert.equal(railOpen.value, true)
+    railPointer(end)
+    if (end === 'pointerup') assert.equal(railOpen.value, true, '保留原生点击的目标')
+    tick(1)
+    assert.equal(railOpen.value, false)
+    noRailListeners(window)
+  }
+})
+
+test('W07-004 短按不延长收起，重新进入、切换断点与卸载清理等待', async (t) => {
+  const { desktopRail: rail, railOpen, mobile } = panels(t)
+  const tick = (ms) => t.mock.timers.tick(ms)
+  rail.enter(mouse)
+  tick(150)
+  rail.leave(mouse)
+  railPointer('pointerdown')
+  tick(80)
+  railPointer('pointerup')
+  tick(139)
+  assert.equal(railOpen.value, true)
+  tick(1)
+  assert.equal(railOpen.value, false)
+  noRailListeners(window)
+  const hold = () => {
+    rail.enter(mouse)
+    tick(150)
+    rail.leave(mouse)
+    railPointer('pointerdown')
+    tick(220)
+    assert.equal(railOpen.value, true)
+  }
+  hold()
+  rail.enter(mouse)
+  railPointer('pointerup')
+  tick(220)
+  assert.equal(railOpen.value, true)
+  noRailListeners(window)
+  hold()
+  mobile.value = true
+  await nextTick()
+  noRailListeners(window)
+  mobile.value = false
+  await nextTick()
+  hold()
+  const target = window
+  t.after(() => noRailListeners(target))
+})
+
+test('W07-005 关闭账户菜单的按压仍在继续时不移走目标', (t) => {
+  const { desktopRail: rail, railOpen } = panels(t)
+  const tick = (ms) => t.mock.timers.tick(ms)
+  rail.enter(mouse)
+  tick(150)
+  rail.accountMenuChanged(true)
+  rail.leave(mouse)
+  tick(300)
+  railPointer('pointerdown')
+  // The account menu closes from document capture, after window capture.
+  rail.accountMenuChanged(false)
+  tick(220)
+  assert.equal(railOpen.value, true)
+  railPointer('pointerup')
+  tick(1)
+  assert.equal(railOpen.value, false)
+  noRailListeners(window)
+})
