@@ -16,7 +16,7 @@ export interface PanelProps {
 }
 
 export interface InlineProps extends PanelProps {
-  scope: SessionRef
+  scope: SessionRef & { hints?: readonly string[] }
   title: string
   environment: string
   revision: number
@@ -24,4 +24,5 @@ export interface InlineProps extends PanelProps {
   hiddenKeys: readonly string[]
   complete: boolean
   connected: boolean
+  preview?: boolean
 }

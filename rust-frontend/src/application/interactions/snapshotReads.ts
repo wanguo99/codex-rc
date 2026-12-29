@@ -1,6 +1,8 @@
 import { sessionRefKey, type EnvironmentScope, type SessionRef } from '../../domain/scope'
 import type { RequestWindowSnapshot } from '../../domain/interactionWindows'
 
+export const staleInteraction = () => new Error('待处理请求已变化，请重新核对。')
+
 type ReadSnapshot<S, T> = (scope: S, signal: AbortSignal, current: () => boolean) => Promise<T>
 type SharedRead<S, T> = {
   scope: S
@@ -38,7 +40,7 @@ export function createSharedSnapshotReads<S extends EnvironmentScope, T>(
   async function read(scope: S, signal: AbortSignal, current: () => boolean) {
     signal.throwIfAborted()
     const version = versionFor(scope)
-    if (version === null || !current()) throw new Error('待处理请求已变化，请重新核对。')
+    if (version === null || !current()) throw staleInteraction()
     const key = keyFor(scope)
     let shared = reads.get(key)
     if (!shared || shared.version !== version) {
@@ -69,12 +71,12 @@ export function createSharedSnapshotReads<S extends EnvironmentScope, T>(
       const snapshot = await Promise.race([entry.result, cancelled])
       signal.throwIfAborted()
       if (entry.controller.signal.aborted || versionFor(scope) !== version || !current())
-        throw new Error('待处理请求已变化，请重新核对。')
+        throw staleInteraction()
       return snapshot
     } catch (error) {
       signal.throwIfAborted()
       if (entry.controller.signal.aborted || versionFor(scope) !== version || !current())
-        throw new Error('待处理请求已变化，请重新核对。')
+        throw staleInteraction()
       throw error
     } finally {
       signal.removeEventListener('abort', cancel)

@@ -35,6 +35,7 @@ import { readChildTranscript, readSessionDetails } from './tasks'
 import {
   changeGoal,
   readCollaboration,
+  readInteractionPreview,
   readInteractions,
   submitInteraction,
   uploadProjectFile,
@@ -110,6 +111,7 @@ export class ApiV2Adapter implements WorkspaceAdapter {
   readSessionDetails = readSessionDetails
   changeGoal = changeGoal
   readCollaboration = readCollaboration
+  readInteractionPreview = readInteractionPreview
   readInteractions = readInteractions
   submitInteraction = submitInteraction
   uploadProjectFile = uploadProjectFile

@@ -61,6 +61,7 @@ export function useDock(
       if (!showWindow(group.source)) return []
       const requests = group.snapshot?.pending
       if (!requests?.length) {
+        if (group.lastStatus === 'preview') return []
         const key = keyOf(group.source.scope)
         // Automatic banners appear as a complete card, not a temporary header
         // followed by another mounted panel when the verified snapshot arrives.
@@ -171,6 +172,10 @@ export function useDock(
       ({ key }) => !hidden.has(interactionKey(source.scope, key)),
     )
   }
+  function readable(scope: SessionRef) {
+    const status = props.status(scope)
+    return status === 'ready' || status === 'preview'
+  }
   function pump() {
     clearTimeout(refreshTimer)
     refreshTimer = 0
@@ -179,7 +184,7 @@ export function useDock(
     const now = Date.now()
     for (const [key, group] of groups) {
       if (reads.size >= 4) break
-      if (!group.refresh || reads.has(key) || props.status(group.source.scope) !== 'ready') continue
+      if (!group.refresh || reads.has(key) || !readable(group.source.scope)) continue
       const due = group.urgent ? now : group.lastReadAt + INTERACTION_REFRESH_MS
       if (due > now) {
         next = Math.min(next, due)
@@ -207,8 +212,9 @@ export function useDock(
     group.urgent = false
     group.lastReadAt = Date.now()
     group.loading = true
+    const initialStatus = props.status(scope)
     const current = () =>
-      !stopped && !signal.aborted && groups.get(key) === group && props.status(scope) === 'ready'
+      !stopped && !signal.aborted && groups.get(key) === group && props.status(scope) === initialStatus
     try {
       const snapshot = await props.read(scope, signal, current)
       if (!current()) return
@@ -220,6 +226,11 @@ export function useDock(
         return
       }
       group.error = ''
+      if (initialStatus === 'preview') {
+        // No retirement, draft, delivery or resolved callbacks on a hint.
+        updateSnapshot(group, snapshot)
+        return
+      }
       if (
         !snapshot.complete ||
         (snapshot.needsAttention && !snapshot.pending.length && group.snapshot?.pending.length)
@@ -328,8 +339,13 @@ export function useDock(
       const status = props.status(group.source.scope)
       // Changing presentation must not cancel an explicitly queued or submitting answer.
       if (status === 'gone' || status === 'done' || (!showWindow(group.source) && !hasDelivery(group))) {
-        remove(group, status === 'done')
+        remove(group, status === 'done' && group.lastStatus !== 'preview')
         continue
+      }
+      if (group.lastStatus !== status && (group.lastStatus === 'preview' || status === 'preview')) {
+        reads.get(key)?.abort()
+        group.snapshot = null
+        group.refresh = group.urgent = group.mustVerify = true
       }
       if (status === 'waiting') {
         reads.get(key)?.abort()
@@ -356,6 +372,17 @@ export function useDock(
           continue
         }
         const keysChanged = !sameRequestKeys(source.keys, group.source.keys)
+        if (
+          (status === 'preview' && keysChanged) ||
+          !sameRequestKeys(source.hints ?? [], group.source.hints ?? [])
+        ) {
+          // A delivery can still be authoritative for the original question
+          // when a sibling hint is withdrawn. Cancel only the detail read.
+          reads.get(key)?.abort()
+          if (status === 'preview') group.snapshot = null
+          group.source.hints = source.hints
+          group.refresh = group.urgent = true
+        }
         if (keysChanged && status === 'ready' && !source.uncertain) {
           // An authoritative complete pending index can retire an individual
           // request even while other requests in the same thread remain.
@@ -429,8 +456,9 @@ export function useDock(
         (source) =>
           showWindow(source) &&
           !groups.has(keyOf(source.scope)) &&
-          props.status(source.scope) === 'ready' &&
+          readable(source.scope) &&
           (recheck.has(keyOf(source.scope)) ||
+            source.hints?.some((key) => !hidden.has(interactionKey(source.scope, key))) ||
             source.keys.some((key) => !hidden.has(interactionKey(source.scope, key)))),
       )
       // A modal layout query is necessary only before opening a new window,

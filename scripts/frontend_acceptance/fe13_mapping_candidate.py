@@ -13,7 +13,15 @@ from fe13_mapping_sources import PRODUCT, contents, parts
 REQUEST = "rust-frontend/src/application/commands/usePlanRequest.ts"
 DETAILS = "rust-frontend/src/application/queries/taskDetails.ts"
 CATALOG = "rust-frontend/src/features/catalog/useCatalogCoordinator.ts"
+WORKSPACE = "rust-frontend/src/workspace/SessionWorkspace.vue"
+PREFERENCES = "rust-frontend/src/features/settings/usePersonalPreferences.ts"
 REPLACEMENTS = {
+    # A hint may request disabled details. The authoritative index, badge and
+    # response ports remain separate. The conflict message is now shared.
+    f"{WORKSPACE}:2348-2351": (WORKSPACE, ':ref="bindInteractionDock"'),
+    f"{WORKSPACE}:2351": (WORKSPACE, ':sources="presentationSources"'),
+    f"{WORKSPACE}:2366-2374": (WORKSPACE, ':status="presentationStatus"'),
+    f"{PREFERENCES}:172": (PREFERENCES, "syncError.value = conflict ? REVISION_CONFLICT"),
     # FE13.14 keeps these publications inside readTarget, under the session
     # guard. The outer read still checks target refusals after a row is gone.
     f"{CATALOG}:114": (CATALOG, "async function guardTarget(target: string)"),

@@ -31,7 +31,7 @@ const {
 </script>
 <template>
   <InteractionPanel
-    v-if="!settled"
+    v-if="!settled && (!preview || cards.length)"
     :dock="false"
     title="待处理交互"
     :subtitle="[environment, title].filter(Boolean).join(' · ')"
@@ -43,7 +43,7 @@ const {
     <p v-if="loading && !view" class="muted">正在核对请求…</p>
     <p v-if="answering" class="muted small" role="status">正在提交…</p>
     <p v-if="!connected || !complete" class="muted">请求状态待核对。</p>
-    <p v-if="blocked" class="muted">存在待核对操作，请先核对原操作结果。</p>
+    <p v-if="blocked && !preview" class="muted">存在待核对操作，请先核对原操作结果。</p>
     <template v-if="view">
       <PendingCard
         v-for="(card, index) in cards"

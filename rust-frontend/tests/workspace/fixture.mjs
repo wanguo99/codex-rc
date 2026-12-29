@@ -1558,6 +1558,7 @@ export async function withWorkspaceFixture(run, options = {}) {
         await route.fulfill({ status: 404, json: { detail: 'Fixture endpoint unavailable' } })
         return
       }
+      if (path.endsWith('/pending')) await options.beforePendingResponse?.(json)
       await route.fulfill({ json })
     }
     if (options.serviceWorkers) server.serveApi(handleApi)

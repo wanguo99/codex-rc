@@ -1,16 +1,23 @@
 import { computed, reactive, ref, type Ref } from 'vue'
 import { onlineManagedTarget, type EnvironmentSummary } from '../../domain/environment'
-import type { EnvironmentScope, EnvironmentVersions, SessionRef } from '../../domain/scope'
+import {
+  sessionRefKey,
+  type EnvironmentScope,
+  type EnvironmentVersions,
+  type SessionRef,
+} from '../../domain/scope'
 import type { RequestScopeStatus } from '../../domain/interactionWindows'
 import type { PendingIndexSnapshot, PendingIndexPort } from '../../ports/interactions'
 import { ApiError } from '../../shared/requestFailure'
 import { workspaceReadReason } from '../../shared/readFailure'
+import { usePendingDiscovery } from './discovery'
 import { createSharedSnapshotReads } from './snapshotReads'
 
 const LIVE_PENDING_REFRESH_MS = 900
 type PendingRead = {
   scope: EnvironmentScope
   sequence: number
+  startedAt?: number
   generation: number
   authorization: number
   signal: AbortSignal
@@ -90,6 +97,27 @@ export function usePendingIndex(
   const pendingAuthorization = new Map<string, number>()
   let pendingGeneration = 0
 
+  const discovery = usePendingDiscovery(
+    pending,
+    (scope) =>
+      !pendingDeniedTargets.value.has(scope.target) &&
+      !!versions.value &&
+      isActive() &&
+      writeReady() &&
+      interactionConnected(scope),
+  )
+  function previewRevision(scope: SessionRef) {
+    const hint = discovery.preview(scope)
+    return hint
+      ? JSON.stringify([
+          pendingGeneration,
+          pendingAuthorization.get(scope.target),
+          retired.get(scope.target),
+          hint.pendingKeys,
+        ])
+      : null
+  }
+
   function detailRevision(scope: SessionRef) {
     if (interactionStatus(scope) !== 'ready') return null
     const index = pending.value.find(({ target, epoch }) => target === scope.target && epoch === scope.epoch)
@@ -100,6 +128,7 @@ export function usePendingIndex(
           pendingAuthorization.get(scope.target) ?? 0,
           row.pendingKeys,
           row.pendingUncertain,
+          discovery.hints.value.get(sessionRefKey(scope))?.pendingKeys,
         ])
       : null
   }
@@ -121,6 +150,7 @@ export function usePendingIndex(
     const failures = retrying || error ? (prior?.failures ?? 0) + 1 : 0
     let notice = ''
     if (failures) {
+      discovery.forget(scope.target)
       // A failed read does not resolve any request. Preserve its red dot and
       // draft but close the submission gate until a complete index arrives.
       const last = pending.value.findIndex(
@@ -137,6 +167,7 @@ export function usePendingIndex(
       scope,
       signal,
       sequence,
+      startedAt: versions.value?.[scope.target]?.revision,
       generation: pendingGeneration,
       authorization: pendingAuthorization.get(scope.target) ?? 0,
       index: null,
@@ -268,15 +299,19 @@ export function usePendingIndex(
       // with the live list. A newer event does not make that read a failure
       // or cancel a queued answer. Submission still checks the live request.
       if (version && index.revision < version.revision) {
-        if (full && !pendingDeniedTargets.value.has(target)) queuePendingRefresh(read.scope)
+        if (!pendingDeniedTargets.value.has(target)) {
+          discovery.observe(index, read.startedAt)
+          if (full) queuePendingRefresh(read.scope)
+        }
         return
       }
+      discovery.forget(target)
       if (full) pendingDeniedTargets.value.delete(target)
       accepted = previous && previous.revision > index.revision ? previous : index
-    } else if (previous?.complete && (full || (index && index.revision >= previous.revision))) {
-      accepted = hold(previous)
     } else {
-      return
+      discovery.forget(target)
+      if (!previous?.complete || (!full && (!index || index.revision < previous.revision))) return
+      accepted = hold(previous)
     }
     if (accepted === previous) return
     pending.value = [...pending.value.filter((item) => item.target !== target), accepted]
@@ -285,10 +320,12 @@ export function usePendingIndex(
   // A session refusal cannot establish target access. Do not commit or share
   // an older success, but still handle a refusal from the in-flight index.
   function retireIndexReads(target: string) {
+    discovery.forget(target)
     retired.set(target, readSequence)
     queuedPending.delete(target)
   }
   function cancelIndexReads(target: string) {
+    discovery.forget(target)
     indices.invalidate(target)
     pendingReads.get(target)?.controller.abort()
     pendingReads.delete(target)
@@ -307,6 +344,7 @@ export function usePendingIndex(
     pending.value = pending.value.filter((item) => item.target !== target)
   }
   function cancelPendingReads(keepResponses = false) {
+    discovery.clear()
     pendingGeneration++
     indices.invalidate()
     checks.clear()
@@ -343,6 +381,8 @@ export function usePendingIndex(
     interactionConnected,
     interactionStatus,
     detailRevision,
+    discovery,
+    previewRevision,
     refreshChangedPending,
     queuePendingRefresh,
     readIndex,

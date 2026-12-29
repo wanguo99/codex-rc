@@ -848,3 +848,48 @@ for (const before of ['local hide', 'cancel loading', 'stale detail']) {
     },
   )
 }
+
+check(
+  'W18-643/821 ordered preview keys can cycle without returning a stale detail',
+  async ({ dock, props, status, keys, reads, writes, resolved }) => {
+    status.value = 'done'
+    props.sources = []
+    await flush()
+    const initial = resolved.length
+    const show = async (key, revision) => {
+      status.value = 'preview'
+      props.sources = [source([key], revision)]
+      await flush()
+      return reads.at(-1)
+    }
+    const first = await show('a', 3)
+    assert.equal(await show('a', 4), first)
+    assert.ok(first.current())
+    await show('b', 5)
+    assert.equal(first.current(), false)
+    first.resolve(view(['a']))
+    await flush()
+    const other = reads.at(-1)
+    assert.notEqual(other, first)
+    await show('a', 6)
+    assert.equal(other.current(), false)
+    other.resolve(view(['b']))
+    await flush()
+    const current = reads.at(-1)
+    assert.notEqual(current, other)
+    const next = view(['a'])
+    next.pending[0].title = '新审批'
+    current.resolve(next)
+    await flush()
+    assert.deepEqual(keys(), ['a'])
+    assert.equal(dock.front.value.request.title, '新审批')
+    dock.answer(dock.front.value.group, 'a', { choice: 'decline' })
+    assert.deepEqual(writes, [])
+    await show('c', 7)
+    assert.deepEqual(keys(), [])
+    status.value = 'done'
+    props.sources = []
+    await flush()
+    assert.equal(resolved.length, initial)
+  },
+)

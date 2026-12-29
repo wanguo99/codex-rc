@@ -1089,3 +1089,132 @@ test('W18-755/771/829 a short same-account outage retains the unknown lock until
   assert.match(draft.receiptNotice, /未执行/)
   assert.equal(writes, 1)
 })
+
+const extra = { ...east, threadId: 'new-session' }
+function streamPage(revision = 2) {
+  return { ...wire(extra), target: east.target, revision }
+}
+
+test('F15-005 W18-660/792/820–822 lagging keys can only request a read-only preview', async (t) => {
+  const details = []
+  const { store, versions, pending, read } = setup(t, {
+    readPendingIndex: async () => streamPage(),
+    readInteractionPreview: async (scope) => {
+      details.push(scope)
+      return snapshot(['shared', 'unrelated'])
+    },
+  })
+  const draft = (await read(east)).drafts.get('one')
+  draft.values.q = '保留草稿'
+  const original = pending.value
+  const lag = await store.readIndex(east, new AbortController().signal)
+  versions.value.east.revision = 3
+  store.publishIndex(lag, false)
+  assert.equal(store.presentationStatus(extra), 'preview')
+  assert.equal(store.interactionStatus(extra), 'done')
+  assert.equal(pending.value, original)
+  assert.equal(store.pendingSources.value.length, 2)
+  assert.equal(store.visiblePending.value.length, 2)
+  assert.equal(store.rowAttention({ ...extra, thread: { needsAttention: false, pendingKeys: [] } }), false)
+  await assert.rejects(read(extra), /已变化/)
+  const view = await store.readPresentation(extra, new AbortController().signal, () => true)
+  assert.deepEqual(details, [extra])
+  assert.deepEqual(
+    view.pending.map((request) => request.key),
+    ['shared'],
+  )
+  assert.equal(view.drafts, undefined)
+  assert.equal(view.permitted, false)
+  assert.equal(view.blocked, true)
+  await assert.rejects(
+    store.respondInteraction(extra, view.pending[0], { choice: 'accept' }, () => true),
+    /核对/,
+  )
+  assert.equal((await read(east)).drafts.get('one'), draft)
+  assert.equal(draft.values.q, '保留草稿')
+  assert.equal(store.interactionStatus(west), 'ready')
+})
+
+for (const reason of [
+  'older at dispatch',
+  'unattached',
+  'uncertain',
+  'incomplete',
+  'denied',
+  'wrong epoch',
+]) {
+  test('W18-795/820–825 ignore ineligible lagging keys · ' + reason, async (t) => {
+    const data = streamPage()
+    if (reason === 'unattached') data.items[0].attached = false
+    if (reason === 'uncertain') data.items[0].pendingUncertain = true
+    if (reason === 'incomplete') data.complete = false
+    if (reason === 'wrong epoch') data.epoch = 'stale'
+    const { store, versions } = setup(t, {
+      readPendingIndex: async () => data,
+      readInteractionPreview: async () => assert.fail('previewed an untrusted row'),
+    })
+    if (reason === 'older at dispatch') versions.value.east.revision = 3
+    if (reason === 'denied') store.denyPendingTarget('east')
+    const lag = await store.readIndex(east, new AbortController().signal)
+    versions.value.east.revision = 4
+    store.publishIndex(lag, false)
+    assert.notEqual(store.presentationStatus(extra), 'preview')
+    await assert.rejects(
+      store.readPresentation(extra, new AbortController().signal, () => true),
+      /已变化/,
+    )
+    assert.equal(store.interactionStatus(west), 'ready')
+  })
+}
+
+for (const reason of [
+  'next revision',
+  'accepted',
+  'session withdrawn',
+  'epoch change',
+  'access revoked',
+  'disconnect',
+]) {
+  test('W18-779/786/821/827 retain only the same live preview scope · ' + reason, async (t) => {
+    let data = streamPage()
+    const detail = Promise.withResolvers()
+    let requests = 0
+    const { store, versions } = setup(t, {
+      readPendingIndex: async () => data,
+      readInteractionPreview: async () => {
+        requests++
+        return detail.promise
+      },
+    })
+    const read = () => store.readIndex(east, new AbortController().signal)
+    const lag = await read()
+    versions.value.east.revision = 3
+    store.publishIndex(lag, false)
+    const preview = () => store.readPresentation(extra, new AbortController().signal, () => true)
+    const first = preview()
+    const second = preview()
+    const accepted = reason === 'next revision'
+    const done = accepted
+      ? Promise.all([first, second])
+      : Promise.all([assert.rejects(first, /已变化/), assert.rejects(second, /已变化/)])
+    assert.equal(requests, 1)
+    if (reason === 'epoch change') {
+      const previous = versions.value
+      versions.value = { ...previous, east: { epoch: 'next', revision: 1 } }
+      store.applyPendingVersions(versions.value, previous)
+    } else if (reason === 'access revoked') store.denyPendingTarget('east')
+    else if (reason === 'session withdrawn') store.retireIndexReads('east')
+    else if (reason === 'disconnect') store.disconnectPending()
+    else {
+      data = streamPage(3)
+      const next = await read()
+      if (accepted) versions.value.east.revision = 4
+      store.publishIndex(next, false)
+    }
+    detail.resolve(snapshot(['shared']))
+    const [result] = await done
+    assert.equal(store.presentationStatus(extra) === 'preview', accepted)
+    if (accepted) assert.equal(result.permitted, false)
+    if (reason === 'accepted') assert.equal(store.interactionStatus(extra), 'ready')
+  })
+}

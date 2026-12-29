@@ -1,7 +1,7 @@
 import type { SessionRef } from './scope'
 import type { Pending, Question } from './session'
 
-export type RequestScopeStatus = 'ready' | 'waiting' | 'done' | 'gone'
+export type RequestScopeStatus = 'preview' | 'ready' | 'waiting' | 'done' | 'gone'
 
 export type RequestSource = {
   scope: SessionRef
@@ -10,6 +10,7 @@ export type RequestSource = {
   keys: readonly string[]
   revision: number
   uncertain?: boolean
+  hints?: readonly string[]
 }
 
 export type RequestWindowSnapshot = {

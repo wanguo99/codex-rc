@@ -7,16 +7,19 @@ import type { PendingIndexSnapshot } from '../../ports/interactions'
 import { createInteractionResponses, type InteractionCommands } from './responses'
 import type { usePendingIndex } from './pendingIndex'
 import { createInteractionDrafts } from './drafts'
-import { createInteractionSnapshotReads } from './snapshotReads'
+import { createInteractionSnapshotReads, staleInteraction } from './snapshotReads'
 
-export type InteractionDetailOptions = Pick<CommandReadPort, 'readInteractions'> & {
+export type InteractionDetailOptions = Pick<
+  CommandReadPort,
+  'readInteractions' | 'readInteractionPreview'
+> & {
   pending: Ref<PendingIndexSnapshot[]>
   commands: InteractionCommands
 }
 
 /** One verified snapshot and answer lifecycle shared by inline and global presentations. */
 export function useInteractionDetails(
-  { pending, commands, readInteractions }: InteractionDetailOptions,
+  { pending, commands, readInteractions, readInteractionPreview }: InteractionDetailOptions,
   index: ReturnType<typeof usePendingIndex>,
 ) {
   const drafts = createInteractionDrafts()
@@ -32,9 +35,9 @@ export function useInteractionDetails(
     current: () => boolean,
   ): Promise<RequestWindowSnapshot> {
     const view = await readInteractions(scope, signal)
-    if (!current()) throw new Error('待处理请求已变化，请重新核对。')
+    if (!current()) throw staleInteraction()
     const unsettled = await commands.inspectInteractions(scope, view.operations, signal, current)
-    if (!current()) throw new Error('待处理请求已变化，请重新核对。')
+    if (!current()) throw staleInteraction()
     return {
       ...view,
       drafts: view.pendingUncertain
@@ -46,11 +49,31 @@ export function useInteractionDetails(
     }
   }
   const snapshots = createInteractionSnapshotReads(index.detailRevision, verifyInteraction)
+  // H091 alone can verify the existence of a possible approval. It cannot
+  // authorize an answer. Do not inspect or reconcile any operation or draft.
+  const previews = createInteractionSnapshotReads(index.previewRevision, async (scope, signal, current) => {
+    const result = await readInteractionPreview(scope, signal)
+    const hint = index.discovery.preview(scope)
+    if (!current() || !hint) throw staleInteraction()
+    const items =
+      result.attached && result.needsAttention && !result.pendingUncertain
+        ? result.pending.filter((item) => !item.submitted && hint.pendingKeys.includes(item.key))
+        : []
+    return {
+      pending: items,
+      needsAttention: !!items.length,
+      permitted: false,
+      messagePermitted: false,
+      blocked: true,
+      complete: true,
+    }
+  })
   watch(pending, (indices) => {
     drafts.prune(indices)
     responses.prune(indices)
   })
   function invalidate(target?: string, keepResponses = false) {
+    previews.invalidate(target)
     snapshots.invalidate(target)
     if (target !== undefined) drafts.invalidate(target)
     responses.invalidate(target, keepResponses)
@@ -61,6 +84,8 @@ export function useInteractionDetails(
     reopen: drafts.reopen,
     invalidate,
     readInteraction: snapshots.read,
+    readPresentation: (scope: SessionRef, signal: AbortSignal, current: () => boolean) =>
+      (index.discovery.preview(scope) ? previews : snapshots).read(scope, signal, current),
     respondInteraction: responses.respondInteraction,
     resolveInteraction: responses.resolveInteraction,
     responseState: responses.responseState,

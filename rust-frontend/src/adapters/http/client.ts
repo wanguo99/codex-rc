@@ -3,6 +3,8 @@ import { reserveRead } from './readSlots'
 import { ApiError, beforeDispatch, decodeReply, sessionPath, unverified } from './reply'
 export { ApiError, definitelyNotSent, isStubResponse } from './reply'
 
+const LOGIN_CHANGED = '登录会话已变化。'
+const loginChanged = () => new ApiError(LOGIN_CHANGED, 409)
 let scopeGeneration = 0
 // Detached views may still have mutations in flight. Block an automatic
 // asset reload until all writes in this device generation have settled.
@@ -31,7 +33,7 @@ export function bindSessionDevice(id: string | null, invalidate = false) {
     pendingWrites = 0
     const previous = readLifetime
     readLifetime = new AbortController()
-    previous.abort(new ApiError('登录会话已变化。', 409))
+    previous.abort(loginChanged())
   }
 }
 export const AUTH_EXPIRED = 'codex-rc:auth-expired'
@@ -82,7 +84,7 @@ export async function getWhenAvailable<T>(
   const generation = scopeGeneration
   signal = AbortSignal.any([signal, readLifetime.signal])
   for (let attempt = 0; ; attempt++) {
-    if (generation !== scopeGeneration) throw new ApiError('登录会话已变化。', 409)
+    if (generation !== scopeGeneration) throw loginChanged()
     try {
       return await request<T>(path, undefined, 'GET', signal)
     } catch (error) {
@@ -135,12 +137,12 @@ export async function request<T>(
     method === 'GET' ||
     (method === 'POST' &&
       /^\/api\/v2\/targets\/[^/]+\/(?:directory-tree|threads\/[^/]+\/history-search)$/.test(path))
-  if (!publicRequest && !expectedDevice) throw beforeDispatch('登录会话已变化。', operationId, 409)
+  if (!publicRequest && !expectedDevice) throw beforeDispatch(LOGIN_CHANGED, operationId, 409)
   // Losing the device after dispatch invalidates the result, not the write.
   function checkReplyScope() {
     if (started === scopeGeneration) return
-    if (readOnly) throw new ApiError('登录会话已变化。', 409)
-    throw unverified('登录会话已变化。', 409, operationId)
+    if (readOnly) throw loginChanged()
+    throw unverified(LOGIN_CHANGED, 409, operationId)
   }
   const owned = !!signal
   if (readOnly) signal = signal ? AbortSignal.any([signal, readLifetime.signal]) : readLifetime.signal
@@ -156,7 +158,7 @@ export async function request<T>(
   let retryDelay = 350
   let reported = false
   async function attempt(): Promise<T> {
-    if (started !== scopeGeneration) throw new ApiError('登录会话已变化。', 409)
+    if (started !== scopeGeneration) throw loginChanged()
     if (!readOnly && !publicRequest && path !== '/api/v2/auth/password' && !mutationReady?.())
       throw beforeDispatch('连接状态待核对，请恢复后重新操作。', operationId)
     if (signal?.aborted) {
@@ -275,7 +277,7 @@ export async function uploadFile<T>(
 ): Promise<T> {
   const started = scopeGeneration
   const expectedDevice = sessionDevice
-  if (!expectedDevice || !path.startsWith('/api/v2/')) throw new ApiError('登录会话已变化。', 409)
+  if (!expectedDevice || !path.startsWith('/api/v2/')) throw loginChanged()
   if (!mutationReady?.()) throw new ApiError('连接状态待核对，请恢复后重新操作。', 403)
   if (signal.aborted) throw signal.reason
   pendingWrites++
@@ -294,7 +296,7 @@ export async function uploadFile<T>(
     xhr.onload = () => {
       cleanup()
       if (started !== scopeGeneration) {
-        reject(new ApiError('登录会话已变化。', 409))
+        reject(loginChanged())
         return
       }
       if (xhr.status === 401) window.dispatchEvent(new Event(AUTH_EXPIRED))

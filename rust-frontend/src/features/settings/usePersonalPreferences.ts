@@ -13,6 +13,7 @@ import {
 import type { SessionRef } from '../../domain/scope'
 import type { AppearancePort, PersonalSnapshot } from '../../ports/appearance'
 
+const REVISION_CONFLICT = '其他设备已修改设置，请重新打开设置。'
 type PersonalPatch = Partial<PersonalSettings>
 type PersonalEdit = PersonalPatch | ((current: Appearance) => PersonalPatch | 'unchanged' | undefined)
 const sessionId = ({ target, threadId }: SessionScope) => JSON.stringify([target, threadId])
@@ -140,7 +141,7 @@ export function usePersonalPreferences(
       // A remote mute updates the workspace immediately, but an already open
       // settings editor must never save its old list against the new revision.
       if (revision < muteRevision || (expected !== undefined && expected !== revision)) {
-        syncError.value = '其他设备已修改设置，请重新打开设置。'
+        syncError.value = REVISION_CONFLICT
         return false
       }
       // Derive collection edits from the same snapshot as the revision in the PUT.
@@ -159,7 +160,7 @@ export function usePersonalPreferences(
       if (lifetime.aborted) return false
       if (view.revision < muteRevision) {
         await readPersonal(true)
-        if (!lifetime.aborted) syncError.value = '其他设备已修改设置，请重新打开设置。'
+        if (!lifetime.aborted) syncError.value = REVISION_CONFLICT
         return false
       }
       apply(view)
@@ -175,9 +176,7 @@ export function usePersonalPreferences(
         if (confirm) return !lifetime.aborted && !syncError.value && confirm()
       }
       if (!lifetime.aborted)
-        syncError.value = conflict
-          ? '其他设备已修改设置，请重新打开设置。'
-          : '个人设置未确认保存，请重新打开设置核对。'
+        syncError.value = conflict ? REVISION_CONFLICT : '个人设置未确认保存，请重新打开设置核对。'
       return false
     } finally {
       writing = undefined

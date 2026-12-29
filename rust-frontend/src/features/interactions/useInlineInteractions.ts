@@ -45,6 +45,7 @@ export function useInlineInteractions(
   // Keep the reader mounted so it can verify a new version of the same key.
   const settled = computed(
     () =>
+      !props.scope.hints?.length &&
       props.pendingKeys.length > 0 &&
       props.pendingKeys.every((key) => props.responseState(props.scope, key) === 'confirmed'),
   )
@@ -56,11 +57,12 @@ export function useInlineInteractions(
     if (!dismissQuestion(card, view.value?.drafts?.get(key))) close(key)
   }
   function current() {
-    return active && props.connected && props.complete
+    return active && props.connected && (props.complete || !!props.preview)
   }
   const canAnswer = computed(
     () =>
       current() &&
+      !props.preview &&
       !!verifiedKeys.value &&
       sameRequestKeys(verifiedKeys.value, props.pendingKeys) &&
       !!view.value?.permitted &&
@@ -187,7 +189,7 @@ export function useInlineInteractions(
       () => sessionRefKey(props.scope),
       () => props.connected,
       () => props.complete,
-      () => JSON.stringify(props.pendingKeys),
+      () => JSON.stringify([props.pendingKeys, props.scope.hints]),
     ],
     ([scope], [previous]) => {
       if (scope !== previous) {

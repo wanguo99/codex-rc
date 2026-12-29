@@ -60,7 +60,7 @@ export function useSessionInteractions(options: Options) {
   // Index invalidation also releases detail consumers scoped to the retired authorization.
   const index = usePendingIndex(options, (target, keep): void => invalidate(target, keep))
   const { invalidate, reopen, clearDrafts, ...requests } = useInteractionDetails(options, index)
-  const { detailRevision, canShowBadges, ...indices } = index
+  const { detailRevision, previewRevision, discovery, canShowBadges, ...indices } = index
   const allPending = computed(() =>
     pending.value.flatMap((index) =>
       index.items.map((item) => ({
@@ -120,15 +120,22 @@ export function useSessionInteractions(options: Options) {
     () => appearance.value.autoInteractionPopup,
     () => inlinePresented.clear(),
   )
+  function presentationStatus(scope: SessionRef) {
+    return discovery.preview(scope) ? 'preview' : index.interactionStatus(scope)
+  }
   const activeInteraction = computed(() => {
     if (dockInteractions.value || archived.value || !selected.value) return undefined
-    const row = selectedPending.value
+    const scope = selected.value
+    const hint = discovery.preview(scope)
+    const row = hint && canNotify(scope) ? { ...hint, complete: false } : selectedPending.value
     if (!row) return undefined
-    const hiddenKeys = row.pendingKeys.filter((key) => {
+    const hints = hint ? undefined : discovery.hints.value.get(rowKey(row))?.pendingKeys
+    const keys = hints ? row.pendingKeys.concat(hints) : row.pendingKeys
+    const hiddenKeys = keys.filter((key) => {
       const id = interactionKey(row, key)
       return inlinePresented.has(id) || interactionDock.value?.isDelivering(id)
     })
-    if (hiddenKeys.length < row.pendingKeys.length) return { ...row, hiddenKeys }
+    if (hiddenKeys.length < keys.length) return { ...row, hiddenKeys, preview: !!hint, hints }
   })
   function pendingSource(row: PendingRow): RequestSource {
     return {
@@ -142,6 +149,18 @@ export function useSessionInteractions(options: Options) {
   }
   // The dock also tracks revisions for answers queued before a session was muted.
   const pendingSources = computed(() => allPending.value.map(pendingSource))
+  // Keep the actual pending list, badge counters and submission keys unchanged.
+  // On an existing card a hint can only request a new detail read.
+  const presentationSources = computed(() => {
+    if (!discovery.hints.value.size) return pendingSources.value
+    const views = new Map(pendingSources.value.map((source) => [rowKey(source.scope), source]))
+    for (const [key, hint] of discovery.hints.value) {
+      const known = views.get(key)
+      if (known?.keys.length) views.set(key, { ...known, hints: hint.pendingKeys })
+      else views.set(key, pendingSource({ ...hint, complete: false }))
+    }
+    return [...views.values()]
+  })
   function chooseInteraction(row: PendingRow, event?: MouseEvent) {
     if (!canNotify(row)) return
     reopen(row, row.pendingKeys)
@@ -159,15 +178,19 @@ export function useSessionInteractions(options: Options) {
       inlinePresented.add(interactionKey(row, key))
       return
     }
-    for (const id of row.pendingKeys) inlinePresented.add(interactionKey(row, id))
+    for (const id of row.pendingKeys.concat(row.hints ?? [])) inlinePresented.add(interactionKey(row, id))
     schedule()
   }
   function interactionDenied(scope: SessionRef, error: ApiError) {
     if (error.status === 401) expire()
     else forgetForbidden(scope)
   }
-  watch(allPending, (rows) => {
-    const live = new Set(rows.flatMap((row) => row.pendingKeys.map((key) => interactionKey(row, key))))
+  watch(presentationSources, (sources) => {
+    const live = new Set(
+      sources.flatMap((source) =>
+        [...source.keys, ...(source.hints ?? [])].map((key) => interactionKey(source.scope, key)),
+      ),
+    )
     for (const key of inlinePresented) if (!live.has(key)) inlinePresented.delete(key)
   })
   function clearInteractionPresentation() {
@@ -187,6 +210,8 @@ export function useSessionInteractions(options: Options) {
     dockInteractions,
     activeInteraction,
     pendingSources,
+    presentationSources,
+    presentationStatus,
     chooseInteraction,
     closeInlineInteraction,
     interactionDenied,

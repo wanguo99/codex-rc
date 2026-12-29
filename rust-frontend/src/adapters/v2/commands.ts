@@ -32,6 +32,9 @@ export async function readCollaboration(ref: SessionRef, signal: AbortSignal) {
   return result
 }
 
+export const readInteractionPreview = (ref: SessionRef, signal: AbortSignal) =>
+  readInteractionRequests(threadPath(ref), ref, signal)
+
 export async function readInteractions(
   this: EnvironmentPort,
   ref: SessionRef,

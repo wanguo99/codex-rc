@@ -41,6 +41,10 @@ export interface CommandReadPort {
     revision: string | null
     supported: boolean
   }>
+  readInteractionPreview(
+    ref: SessionRef,
+    signal: AbortSignal,
+  ): Promise<Pick<InteractionSnapshot, 'attached' | 'needsAttention' | 'pendingUncertain' | 'pending'>>
   readInteractions(ref: SessionRef, signal: AbortSignal): Promise<InteractionSnapshot>
 }
 export interface CommandPort extends ProjectFilePort, CommandReadPort {

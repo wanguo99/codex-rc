@@ -1255,12 +1255,12 @@ const {
   globalPopup,
   dockInteractions,
   activeInteraction,
-  pendingSources,
+  presentationSources,
   chooseInteraction,
   closeInlineInteraction,
   interactionConnected,
-  interactionStatus,
-  readInteraction,
+  presentationStatus,
+  readPresentation,
   respondInteraction,
   resolveInteraction,
   responseState,
@@ -1287,6 +1287,7 @@ const {
   versions,
   label,
   commands,
+  readInteractionPreview: source.readInteractionPreview.bind(source),
   readInteractions: source.readInteractions.bind(source),
   readPendingIndex: source.readPendingIndex.bind(source),
   isActive: () => runtime.active,
@@ -2317,7 +2318,7 @@ onBeforeUnmount(runtime.stop)
     <InteractionDock
       :ref="bindInteractionDock"
       :inert="drawerOpen || workspaceModalOpen || !!activePanel"
-      :sources="pendingSources"
+      :sources="presentationSources"
       :layout-key="
         [
           selected ? rowKey(selected) : '',
@@ -2332,9 +2333,9 @@ onBeforeUnmount(runtime.stop)
           !!sessionEntry || sessionSyncing,
         ].join(':')
       "
-      :status="interactionStatus"
+      :status="presentationStatus"
       :can-notify="canNotify"
-      :read="readInteraction"
+      :read="readPresentation"
       :respond="respondInteraction"
       :response-state="responseState"
       :preview-queued="previewQueued"
@@ -2344,7 +2345,7 @@ onBeforeUnmount(runtime.stop)
     />
     <Teleport v-if="activeInteraction && inlineTarget" :to="inlineTarget">
       <InteractionCenter
-        :key="rowKey(activeInteraction)"
+        :key="JSON.stringify([rowKey(activeInteraction), activeInteraction.preview])"
         :scope="activeInteraction"
         :title="activeInteraction.title"
         :environment="label(activeInteraction.target)"
@@ -2352,9 +2353,10 @@ onBeforeUnmount(runtime.stop)
         :pending-keys="activeInteraction.pendingKeys"
         :hidden-keys="activeInteraction.hiddenKeys"
         :complete="activeInteraction.complete"
-        :connected="interactionStatus(activeInteraction) === 'ready'"
+        :preview="activeInteraction.preview"
+        :connected="activeInteraction.preview || presentationStatus(activeInteraction) === 'ready'"
         :busy="commandBusy"
-        :read="readInteraction"
+        :read="readPresentation"
         :response-state="responseState"
         :respond="respondInteraction"
         @denied="interactionDenied"

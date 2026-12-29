@@ -86,7 +86,7 @@ defineExpose({ open, clear, dismissFront, isDelivering })
         (entry.request && interactionIssue(entry.request)) ||
         (entry.response
           ? '已提交，等待确认'
-          : entry.group.lastStatus === 'waiting'
+          : entry.group.lastStatus !== 'ready'
             ? '请求状态待核对，暂时无法提交。'
             : entry.group.snapshot?.blocked
               ? '请求或操作结果待核对。'
@@ -103,8 +103,8 @@ defineExpose({ open, clear, dismissFront, isDelivering })
       <template #default="{ openDetails }">
         <p v-if="entry.group.error" class="error" role="alert">{{ entry.group.error }}</p>
         <p v-if="!entry.group.snapshot && entry.group.loading" class="muted">正在核对请求…</p>
-        <p v-if="entry.group.lastStatus === 'waiting'" class="muted">请求状态待核对，暂时无法提交。</p>
-        <p v-if="entry.group.snapshot?.blocked" class="muted">请求或操作结果待核对。</p>
+        <p v-if="entry.group.lastStatus !== 'ready'" class="muted">请求状态待核对，暂时无法提交。</p>
+        <p v-else-if="entry.group.snapshot?.blocked" class="muted">请求或操作结果待核对。</p>
         <template v-if="entry.request">
           <p v-if="requestError(entry)" class="error" role="alert">{{ requestError(entry) }}</p>
           <p v-else-if="entry.group.notices.get(entry.request.key)" class="muted" role="status">
