@@ -317,3 +317,41 @@ done
 W19-357 在消息已确认后收到空表，没有制造发送失败。W15-131 只有已有新输入时的冲突读回。W24-788 仅比较省略字段后的三个布局值，作为间接观察单列。W24-789、790、792 核验重开设置的选项，未执行实际左滑或核验聊天区按钮。W08-121 保留主线定义争议。FE13.paging 中的旧编号没有作为原行为通过的依据。
 
 在本节冻结提交制备的两个实验目录，逐一执行上表入口。以 [fe13_lab.py](../../scripts/frontend_acceptance/fe13_lab.py) 的 `--lab` 选目录，设置 `PLAYWRIGHT_BROWSER` 选择内核，模拟触摸再加 `--narrow`。对照核验名称、候选、资源、视口、浏览器版本、脚本位置及成败记录，首次与复测分列。全部 103 份正常或失败的报告均可复算。
+
+## 2026-12-30 · 无生效交互编号的前端功能
+
+[可筛选的 166 项复核表](frontend-fe13-independent.tsv)对应产品 `0a2e3791`、清单 `e31dde22`，补充探针截至 `d4113f43`。表中每行按功能列出现行验收、实现、历史断言、本轮来源及边界。验收字段逐字核对主线 `features/F*.jsonl`，包含相对 FE13.4 静态索引已更新的 F24-097、098、099、103。原索引作为历史记录保留。
+
+- 500 项没有生效 W，其中 166 项含前端责任。按历史审查分工，服务 108、协同 43、浏览器 2、工程 13。只有 F02-032 仅含前端责任。这些项目与 7,152 个生效 W 分开统计。
+- 初查新版实现位置 233 处，前端断言引用 414 次，去重 358 处。通用 Python 运行中 206 个不同方法关联 144 项。另有 `fe11_independent_services.py` 6 个合成方法关联 7 项，其中 F11-002 与 F11-006 共用方法，断言不同。合计 151 项有服务记录，不能推定浏览器或实际目标达标。
+- 初查 49 项有前端命名用例、脚本标志、跨端对照或构建子项，116 项只有服务记录，F24-134 尚待查。补充下表后，**这个截面**有前端或工程来源的 52 项中 37 项也有服务记录，另有 114 项仅查到服务记录。表内 `backend-build` 表示 Python 任务中的对应方法，`B-build` 表示独立构建五项。仅记录有成功子项的来源，完整命令失败及历史差异另列。不得据此将某项整体标为通过。
+
+| 功能与测试提交 | 冻结产品实测 | 观察与边界 |
+| --- | --- | --- |
+| F04-007 · `d4113f43` | A、B 各 6/6 | 未配置、停用和只读目标只有离线摘要。管理项仅发一次重连，409 提示含本次操作号。转只读后旧核验时间、警告和按钮同时撤下。初稿两次超时源于预期漏了操作号，现核对整条提示和请求编号。 |
+| F10-007 · `93b44f38` | A、B 各 12/12 | W10-042/044/045/046/048 部分条件。预览不恢复，已派发结果未知时用原编号核对，不再写入。拒绝后他端未决记录、权限撤回分别阻断操作。重新核验 H045、H070、H067 后新操作号 H105 才恢复原 ID，可编辑且未发消息。初稿 B WebKit 触摸误把后台目录刷新当成点击核验，修订后按点击绑定下一次请求并核对设备头，保持 6 秒。U0819 及临时登记清理由服务另验。 |
+| F11-008 · `93b44f38` | A、B 各 18/18 | W11-016/019/021/094 部分条件。受限、缺 SFTP 和目录创建失败后父级重读失败均可返回常用目录。旧选择未复用，两版合计 24 次显式会话创建、12 次目录创建冲突、零重放、零消息。未给 W11-104 另选子目录后是否保留警告记直接命中。 |
+| F19-016 · `37fa4547` | A、B 各 6/6 | 私有 Python、HTTPS/WSS，两页分别打开不同目标下同一原始 threadId，桌面和触摸对调。独立客户端两次 PATCH 后投递合成原生变化、无关会话及不完整事件。仅目标摘要随有效回复变化，每轮四次对应控制重读，另一目标和两份草稿保持，无新轮次。 |
+| F24-134 | A、B 各 3/3 | 流式 Markdown 两次核对显式链接和自动链接的目标、打开方式与关系属性。裸网址和邮箱保留为文本，图片未渲染，未写消息。 |
+| F24-098/135/137/138/155 | B 构建专项 5/5 | 正常预算，隔离副本中超限文件和错配 gzip 被拒绝。另核对语法共享与漂移、生产作用域碰撞、终端与首屏的依赖隔离及精确工具版本。 |
+
+前四组均覆盖 Chromium、Firefox、WebKit，桌面 1360×840（目录 1280×800）及模拟触摸 390×844。前三组使用模拟接口，合计 72 例。B 再从分支运行这三份脚本共 36 例通过，重复运行不重复计数。F19-016 的 12 例使用真实 Python 进程内服务及合成目标。均未接入真实 SSH 或 Codex。逐项边界见[结果记录](frontend-fe13-results.jsonl)第 740～772 行，包括 9 个 W 的双版观测。
+
+在私有副本使用相应前端的锁文件、测试夹具、生产构建和本地浏览器。A 仅在临时 `frontend/tests/fe13/` 放入 B 的三份新增用例，保留 A 原始依赖及运行代码。在仓库根目录用 Bash 执行以下检查。用例追加后重新组装时，保留上表的测试提交和候选的生产资源摘要。
+
+```bash
+for web in frontend rust-frontend; do
+  for engine in chromium firefox webkit; do
+    export PLAYWRIGHT_BROWSER="$engine"
+    (cd "$web" && node --test --test-concurrency=1 --test-reporter=tap \
+      tests/fe13/{target-summaries,history-resume,directory-fallback}.test.mjs)
+    (cd "$web" && node --test --test-concurrency=1 --test-reporter=tap \
+      --test-name-pattern='^chat: streaming Markdown' tests/workspace/chat-refresh.mjs)
+    for direction in '' '--narrow'; do
+      RC_TEST_FRONTEND="$web" PYTHONPATH=backend:tests:scripts:scripts/frontend_acceptance \
+        .venv/bin/python -B -W error scripts/frontend_acceptance/fe13_peer_settings.py $direction
+    done
+  done
+done
+node --experimental-strip-types --test --test-reporter=tap scripts/frontend_acceptance/fe11_build_features.mjs
+```
