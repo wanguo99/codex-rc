@@ -23,6 +23,10 @@ const prompt = computed(() => composerText(templateDraft.value, 'prompt'))
 const promptComposing = ref(false)
 const templateDialog = ref<HTMLElement | null>(null)
 const templateEditor = ref<HTMLTextAreaElement | null>(null)
+// A pending save locks the library, but the editor remains usable. Even an
+// edit back to the submitted text or an unfinished IME session is newer.
+let editVersion = 0
+watch([addingTemplate, templateDraft, promptComposing], () => editVersion++, { flush: 'sync' })
 // Measure actual wrapping and the space left by the header and editor.
 watch(
   [templateDialog, templates],
@@ -106,7 +110,9 @@ async function save() {
   }
   if (templates.value.includes(text)) note.value = '该提示词已存在。'
   else {
+    const submitted = editVersion
     if (!(await commitTemplates([...templates.value, text]))) return
+    if (submitted !== editVersion || !templateEditor.value) return
     note.value = '已添加。'
   }
   addingTemplate.value = false

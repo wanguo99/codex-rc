@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import vue from '@vitejs/plugin-vue'
 import { createServer } from 'vite'
+import { createRenderer, ref as reactiveRef, watch } from 'vue'
 
 const server = await createServer({
   configFile: false,
@@ -466,4 +467,112 @@ test('a target denied during refresh cannot reset a new selection with the same 
   assert.deepEqual(f.events('reset'), [])
   assert.deepEqual(f.events('outgoing')[0][1], [b])
   assert.deepEqual(f.events('preferences')[0][1], [])
+})
+
+// The prompt library needs a real Vue scope and synchronous identity invalidation.
+async function promptFixture(t) {
+  const { usePromptLibrary } = await server.ssrLoadModule('/src/application/queries/promptLibrary.ts')
+  const scope = reactiveRef('one')
+  const events = new EventTarget()
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'window')
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: events })
+  const reads = [],
+    writes = []
+  let library
+  function wait(items, data) {
+    const gate = Promise.withResolvers()
+    items.push({ ...gate, ...data })
+    return gate.promise
+  }
+  const app = createRenderer({ insert() {}, remove() {}, createComment: () => ({}) }).createApp({
+    setup() {
+      library = usePromptLibrary(
+        {
+          read: (signal) => wait(reads, { signal }),
+          save: (body) => wait(writes, { body }),
+          restoredEvent: 'test-reconnect',
+        },
+        scope,
+      )
+      return () => null
+    },
+  })
+  t.after(() => {
+    app.unmount()
+    if (previous) Object.defineProperty(globalThis, 'window', previous)
+    else delete globalThis.window
+  })
+  app.mount({})
+  await new Promise(setImmediate)
+  reads[0].resolve({ revision: 2, items: ['a', 'b'] })
+  await new Promise(setImmediate)
+  return { library, scope, reads, writes, events }
+}
+
+for (const [name, reply] of [
+  ['wrong order', { revision: 3, items: ['a', 'c', 'b'] }],
+  ['missing item', { revision: 3, items: ['a', 'b'] }],
+  ['stale', { revision: 2, items: ['a', 'b', 'c'] }],
+  ['jump', { revision: 4, items: ['a', 'b', 'c'] }],
+]) {
+  test('W15-128/130/132 prompt save reads back an unexpected success once · ' + name, async (t) => {
+    const { library, reads, writes } = await promptFixture(t)
+    const pending = library.save(['a', 'b', 'c'])
+    writes[0].resolve(reply)
+    await new Promise(setImmediate)
+    assert.equal(reads.length, 2)
+    assert.equal(library.busy.value, true)
+    assert.deepEqual(library.items.value, ['a', 'b'])
+    reads[1].resolve({ revision: 4, items: ['b', 'a'] })
+    assert.equal(await pending, false)
+    assert.deepEqual(library.items.value, ['b', 'a'])
+    assert.ok(library.error.value)
+    assert.equal(writes.length, 1)
+  })
+}
+
+test('W15-129/131 prompt verification owns the write lock until its caller settles', async (t) => {
+  const { library, reads, writes, events } = await promptFixture(t)
+  const pending = library.save(['a', 'b', 'c'])
+  writes[0].reject(new Error('no receipt'))
+  await new Promise(setImmediate)
+  let competing
+  const stop = watch(library.ready, (ready) => {
+    if (ready) competing = library.save(['a', 'b', 'c', 'd'])
+  })
+  t.after(stop)
+  events.dispatchEvent(new Event('test-reconnect'))
+  assert.equal(reads.length, 2)
+  reads[1].resolve({ revision: 3, items: ['a', 'b', 'c'] })
+  assert.equal(await pending, true)
+  assert.equal(writes.length, 1)
+  assert.equal(await competing, false)
+  assert.equal(library.busy.value, false)
+  const same = library.save([...library.items.value])
+  assert.equal(writes[1].body.revision, 3)
+  writes[1].resolve(writes[1].body)
+  assert.equal(await same, true)
+  assert.equal(reads.length, 2)
+})
+
+test('W15-133/134 a pending prompt verification cannot unlock the replacement identity', async (t) => {
+  const { library, reads, writes, scope } = await promptFixture(t)
+  const old = library.save(['old'])
+  writes[0].reject(new Error('lost'))
+  await new Promise(setImmediate)
+  scope.value = null
+  scope.value = 'two'
+  assert.ok(reads[1].signal.aborted)
+  assert.deepEqual(library.items.value, [])
+  await new Promise(setImmediate)
+  reads[2].resolve({ revision: 0, items: [] })
+  await new Promise(setImmediate)
+  const latest = library.save(['new'])
+  reads[1].resolve({ revision: 3, items: ['old'] })
+  assert.equal(await old, false)
+  assert.equal(library.busy.value, true)
+  assert.deepEqual(writes[1].body, { revision: 0, items: ['new'] })
+  writes[1].resolve({ revision: 1, items: ['new'] })
+  assert.equal(await latest, true)
+  assert.deepEqual(library.items.value, ['new'])
 })

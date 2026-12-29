@@ -13,8 +13,8 @@ export function usePromptLibrary(port: PromptPort, scope: Readonly<Ref<string | 
 
   function apply(value: PromptSnapshot) {
     if (
-      !Number.isInteger(value.revision) ||
-      value.revision < 0 ||
+      !Number.isSafeInteger(value.revision) ||
+      value.revision < revision ||
       !Array.isArray(value.items) ||
       value.items.some((text) => typeof text !== 'string')
     )
@@ -25,7 +25,10 @@ export function usePromptLibrary(port: PromptPort, scope: Readonly<Ref<string | 
     error.value = ''
   }
   async function refresh() {
-    if (!active || !scope.value || busy.value || reader) return
+    if (!busy.value) await read()
+  }
+  async function read() {
+    if (!active || !scope.value || reader) return
     const started = generation
     const ctl = (reader = new AbortController())
     try {
@@ -43,23 +46,29 @@ export function usePromptLibrary(port: PromptPort, scope: Readonly<Ref<string | 
   async function save(next: string[]) {
     if (!active || !scope.value || busy.value || !ready.value) return false
     const started = generation
+    const expected = JSON.stringify(next)
+    const expectedRevision = revision + Number(expected !== JSON.stringify(items.value))
     reader?.abort()
     reader = null
     busy.value = true
     error.value = ''
     try {
-      const value = await port.save({ revision, items: next })
+      const value = await port.save({ revision, items: [...next] })
       if (started !== generation) return false
+      if (value.revision !== expectedRevision || JSON.stringify(value.items) !== expected)
+        throw new Error('提示词保存回执不匹配。')
       apply(value)
       return true
     } catch {
       if (started !== generation) return false
       ready.value = false
       error.value = '保存结果待核对，请重新读取后再修改。'
-      busy.value = false
-      await refresh()
+      // Keep ownership through readback. A ready watcher must not start a
+      // second save before this one's finally releases the lock.
+      await read()
       if (started !== generation) return false
-      const confirmed = ready.value && JSON.stringify(items.value) === JSON.stringify(next)
+      const confirmed =
+        ready.value && revision >= expectedRevision && JSON.stringify(items.value) === expected
       if (!confirmed && ready.value) error.value = '提示词已更新，请核对列表后重新保存。'
       return confirmed
     } finally {
