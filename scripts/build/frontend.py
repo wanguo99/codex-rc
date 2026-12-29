@@ -71,18 +71,24 @@ node frontend/scripts/check-build-budget.mjs > /work/result/budget.txt""",
         )
 
 
-def cache_files(folder):
-    return {
-        file.name: digest(file)
-        for file in folder.iterdir()
-        if file.name != "dist" and file.is_file() and not file.is_symlink()
-    }
+def cache_files(folder, adaptive):
+    expected = {"assets-manifest.json", "budget-report.json", "dependency-report.json"}
+    if adaptive:
+        expected.add("budget-graph.json")
+    require({p.name for p in folder.iterdir()} == expected | {"dist"}, "Unexpected frontend cache member")
+    hashes = {}
+    for name in expected:
+        path = folder / name
+        require(not path.is_symlink() and path.is_file(), "Non-regular frontend receipt")
+        hashes[name] = digest(path)
+    return hashes
 
 
 def build():
     task = Task().load()
     builder = image(task)
     cache_id = web_key(task, builder)
+    adaptive = task.frontend == "rust-frontend"
     with receipt(task) as details, locked(task.cache / "web" / cache_id) as cache:
         artifact = cache / "complete"
         hit = artifact.exists()
@@ -93,19 +99,23 @@ def build():
                 bundle.mkdir()
                 generate(task, bundle)
                 verify_web(bundle)
-                write(stage / "proof.json", {"key": cache_id, "files": cache_files(bundle)})
+                write(stage / "proof.json", {"key": cache_id, "files": cache_files(bundle, adaptive)})
                 stage.rename(artifact)
         bundle = artifact / "bundle"
         require(
             artifact.resolve() == artifact
             and bundle.resolve() == bundle
-            and read(artifact / "proof.json") == {"key": cache_id, "files": cache_files(bundle)},
+            and read(artifact / "proof.json") == {"key": cache_id, "files": cache_files(bundle, adaptive)},
             "Invalid frontend cache evidence",
         )
         assets = verify_web(bundle)
         fresh(task.result)
-        shutil.copytree(bundle, task.result, dirs_exist_ok=True)
-        verify_web(task.result)
+        shutil.copytree(bundle, task.result, dirs_exist_ok=True, symlinks=True)
+        require(
+            verify_web(task.result) == assets
+            and cache_files(task.result, adaptive) == read(artifact / "proof.json")["files"],
+            "Frontend cache changed during publication",
+        )
         details.update(
             frontend=task.data["sources"][task.frontend],
             frontendSha256=assets["sha256"],

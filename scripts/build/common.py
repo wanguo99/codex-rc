@@ -118,9 +118,20 @@ class Task:
         require(Path.cwd() == self.src == self.src.resolve(), "Use the frozen checkout")
         self.data = read(self.check / "inputs.json")
         require(self.data["profile"] == self.profile, "Wrong snapshot profile")
+        require(
+            re.fullmatch(r"[0-9]{8}T[0-9]{6}Z-[0-9a-f]{32}", self.data["run"])
+            and re.fullmatch("[a-f0-9]{40}", self.data["commit"])
+            and re.fullmatch("[a-f0-9]{64}", self.data["snapshot"])
+            and type(self.data["dirty"]) is bool,
+            "Invalid snapshot identity",
+        )
         self.run = self.data["run"]
         self.commit = self.data["commit"]
         self.reports = self.root / ".local/acceptance" / self.run / self.profile
+        require(
+            self.reports == self.reports.resolve() and read(self.reports / "inputs.json") == self.data,
+            "Snapshot receipt mismatch",
+        )
         return self
 
     def record(self, **fields):

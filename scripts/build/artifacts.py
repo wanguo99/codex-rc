@@ -52,7 +52,7 @@ def copy_assets(task, root):
 
 def output_path(task):
     if not os.environ.get("OUT"):
-        return
+        return None
     path = Path(os.environ["OUT"])
     if not path.is_absolute():
         path = task.root / path
@@ -94,6 +94,7 @@ def receipt(task):
                 task=task.name,
                 status="failed",
                 error=type(exc).__name__,
+                exitCode=getattr(exc, "returncode", getattr(exc, "code", 1)),
                 seconds=round(time.monotonic() - start, 3),
             ),
         )
@@ -112,7 +113,6 @@ def web_key(task, builder):
     return key(
         task.frontend,
         web,
-        task.data["dirty"],
         builder,
         {p: v for p, v in task.data["locks"].items() if p.startswith(task.frontend + "/")},
         {

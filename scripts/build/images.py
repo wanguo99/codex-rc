@@ -6,6 +6,7 @@ import re
 import subprocess
 import sys
 
+from .artifacts import receipt
 from .common import Task, digest, key, locked, main, require, write
 from .containers import image, run, workspace
 
@@ -98,9 +99,11 @@ cargo metadata --frozen --manifest-path rust/Cargo.toml --format-version 1 >/dev
 
 def prepare():
     task = Task().load()
-    selected, inputs = {"base": prepare_base, "backend": prepare_backend}[sys.argv[1]](task)
-    write(task.build / "image.json", task.record(image=selected, inputs=inputs))
-    print(f"{task.name}: {selected}")
+    with receipt(task) as details:
+        selected, inputs = {"base": prepare_base, "backend": prepare_backend}[sys.argv[1]](task)
+        details.update(image=selected, inputs=inputs)
+        write(task.build / "image.json", task.record(**details))
+        print(f"{task.name}: {selected}")
 
 
 if __name__ == "__main__":

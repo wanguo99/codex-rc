@@ -9,7 +9,7 @@ import shutil
 import stat
 import uuid
 
-from .common import Task, digest, fresh, git, key, main, read, require, write
+from .common import Task, digest, fresh, git, key, main, private, read, require, write
 
 
 INPUTS = {
@@ -82,7 +82,7 @@ def entries(root):
 def freeze(root, src, commit):
     """Give build tools Git objects for historical checks, never publisher config or credentials."""
     before = dict(entries(root))
-    git(root, "init", "-q", str(src))
+    git(root, "init", "-q", "--template=", str(src))
     git(src, "fetch", "--quiet", "--no-tags", "--no-write-fetch-head", str(root), commit)
     git(src, "update-ref", "--no-deref", "HEAD", commit)
     git(src, "read-tree", commit)
@@ -184,7 +184,8 @@ def capture():
         devtool={"version": "0.35.13", "sha256": tool},
     )
     write(task.check / "inputs.json", record)
-    write(task.root / ".local/acceptance" / record["run"] / task.profile / "inputs.json", record)
+    reports = private(task.root / ".local/acceptance" / record["run"] / task.profile)
+    write(reports / "inputs.json", record)
     print(task.profile, commit, "dirty" if dirty else "clean", record["run"])
 
 
