@@ -28,3 +28,25 @@
 - **重放参数。** `routes` 使用 `creation-paths activity-earlier activity-history history-spec receipts uploads ranks-session`，`settings` 使用 `current-order-settings current-appearance-settings current-archives-copy current-archives-pins`。目标原条件为 `goalcheck-manual goalcheck-proposal goalcheck-preflight goalcheck-permission`。只观察关闭及传输时分别使用 `goalcheck-dismissed`、`goalcheck-transport`，分次运行，不替换旧行。
 
 [INT-044 另开服务复入](goal-reentry.md)确认 D 恢复同一管理范围后再次打开预览只见原方案，直接打开普通详情也没有上次草稿入口。出现管理范围变化时，约定应保留的内容仍需主线与前端明确。
+
+## 连续交互与排序
+
+[二十个输入](core.jsonl)各在 C、D 上逐个核对三核双视口。每组 120 个业务场景加 6 个双端先导。C 完成 76/120，D 完成 113/120，先导 12/12。缺失条件按下表分别核查。
+
+| 输入及问题 | C | D | 停止条件 |
+| --- | ---: | ---: | --- |
+| `coalesced` · INT-002 | 0/6 | 6/6 | W18-490，同题号新版问题的合并索引检查 |
+| `history` · INT-003 | 0/6 | 6/6 | FE13.R52.notice 需要提示。与上文 `history-spec` 静默超时预期有别 |
+| `detached` · INT-004 | 0/6 | 6/6 | FE13.detached.W17-086，接入状态变化后的失败入口 |
+| `prompts-current` · INT-006 | 0/6 | 6/6 | W15-158 直接保存。另见[客户端与服务端计数](prompts.jsonl) |
+| `goal-usage` · INT-028 | 0/6 | 6/6 | W19-700，目标静默刷新错误在显式读取后未按预期清除 |
+| `task-views-start` · INT-034 | 0/6 | 6/6 | W19-777.start，轮次提前结束后的等待状态 |
+| `ranks-temporary` · INT-037 | 0/6 | 0/6 | 通过 W09-098 后，未能按 W09-212 在原代次继续 |
+| `ranks-receipt` · INT-040 | 4/6 | 6/6 | C 的 Chromium 桌面 W09-227，Firefox 桌面 W09-226 |
+| `catalog-round` · INT-032 | 6/6 | 5/6 | D 的 Chromium 模拟触摸止于 FE4.batch.cold 之后。按原时限[另开服务复验](catalog-retry.jsonl)通过 |
+
+余下 11 个输入是 `events competition draft preference-timeout ranks-seen catalog-recovery creation-receipts task-views-steer goal-switch goal-launch goal-unbound`。两组各 66/66。本节两个列表合在一起即为 `--cases`。每组单独运行，最后在同一批次用 `rollup.py` 汇合。
+
+1. [临时账号](ranks-retired.jsonl)另观察 C、D 各六次，均看到原连接失效、另一侧原顺序保持且没有补传临时选择。验证的是实际退场，不能据此判定同代次接替可用。INT-037 仍待确认首次识别时的约定。
+2. [回执读取](ranks-reads.jsonl)分别记录两个目标的 H073。C 的 Chromium 在 W09-227 各读两次，Firefox 在 W09-226 依次读一次、两次，均多于预期。两者最终回读值正确，本次 H114 和总写入均为一次。D 两次诊断达到全部断言。未证明额外读的触发源。
+3. [触摸手势](ranks-confirm.jsonl)在 Chromium 用更新后的位置、按发出时点匹配的回读比对。C、D 各完成一次，提交和保存后的相对顺序均与预期相同。保留原版 C 的两次 W09-241 失败。

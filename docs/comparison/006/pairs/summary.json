@@ -1,0 +1,110 @@
+{
+  "batch": "1cf36f52bf2f440c9a70d48c02799bd7",
+  "digest": "14f31fee5766a73d92d93d913832553aeaf175b249c7ef2de8ba8d459f833936",
+  "groups": {
+    "C": {
+      "baseImage": "sha256:73d4dbfbeb93e5ddac3dfc0d0e3eebb5c961f9a1c02000da265c019569884b42",
+      "binaryBytes": 30866552,
+      "binarySha256": "6ab4af55359ec3c7465cf2c78cc1255ebf415d61ef66291e5cd5063cd56c00d9",
+      "cacheHit": false,
+      "cacheKey": "37316b95e2e13ca33e5ad28ba39909f1679721b8439b4cc69ba287f3a3926dcf",
+      "frontendFiles": 221,
+      "frontendSha256": "a60ffc8017a1ad46748dd5a148aaeb5f1fc199f2a018f75721d8fc52cf693b3a",
+      "image": "sha256:990c389a2b730d53a54132f6466fedbe46bdc77c034bc60d5c0afe5a51af6f44",
+      "profile": "config-rust-backend-origin-frontend",
+      "run": "20261229T224844Z-eda1edf754304149b5e0933c8421d016",
+      "seconds": {
+        "backend": 248.506,
+        "frontend": 40.906,
+        "test-integration": 21.378
+      }
+    },
+    "D": {
+      "baseImage": "sha256:73d4dbfbeb93e5ddac3dfc0d0e3eebb5c961f9a1c02000da265c019569884b42",
+      "binaryBytes": 30880632,
+      "binarySha256": "625c511402faa2d9230d479dc97e13b8ce97cfe07e28de9a784043fb076b38cc",
+      "cacheHit": false,
+      "cacheKey": "dbd08ffff15bbfc0f7e61bd448c63c13c3579e2d634ab378f9747a8475dc9ce9",
+      "frontendFiles": 275,
+      "frontendSha256": "490142d2404cbef966462898a0967eadeb7ff0ea57dfafecde2cac5e6e68cf35",
+      "image": "sha256:990c389a2b730d53a54132f6466fedbe46bdc77c034bc60d5c0afe5a51af6f44",
+      "profile": "config-rust-backend-rust-frontend",
+      "run": "20261229T225412Z-be81891a01bb45de9a06f46e929d372b",
+      "seconds": {
+        "backend": 168.061,
+        "frontend": 48.773,
+        "test-integration": 21.604
+      }
+    }
+  },
+  "inputs": {
+    "catalog-retry.jsonl": "880e3f26384ae7a51d9e4455b1ed65249c6ec57223878fa05c5dbfdcc2cddc7a",
+    "clients-recheck.jsonl": "0c7737010964dea8e76e0374a984202915378f4bfda5f1b5d5c2109a2622e0b4",
+    "core.jsonl": "45984017d5bd4421c340e0f70c0a5bea894d97233f59d22eb1b86d47ad06a008",
+    "cycles.jsonl": "bf2e37d4a9aa5ab2322ecc158496e6dbbba01c97ac82e6a3ecc2ffc99a2518c6",
+    "discovery-legacy.jsonl": "331448e44efb89109aeb297d55347bee1a275eaff5dbb277f2cf06b53719cb4b",
+    "discovery-other.jsonl": "f7a965d69e55e93c07a56e7156e9acbbff67d73fb5f9dad9d0ea83256670fa09",
+    "discovery.jsonl": "be9224a0c3c729a158eefb40d15ea67ef7c24e3392f604709769a0b7b3220b5c",
+    "goals-dismiss-recheck.jsonl": "c54e4d5ba6c8a04e417361b8a39bb3479917d5f25b9b4290acacdc24b12ddb0e",
+    "goals-dismiss.jsonl": "d218c3d512c50bc4926d49e57f3d44ff7ea8ab1691451c9934c1dbf42898de1b",
+    "goals-transport-firefox.jsonl": "33ed8328b19f32b38767dbbebd6f9b31198613899dc6f8591c6ff54cfea961e1",
+    "goals-transport.jsonl": "32356a301929228c230fdc0ed153e3cf6203f1ae40252d44e0dd82b27fd0d525",
+    "goals.jsonl": "306ffcc71db50b4e38dcca8be626cdc3e077d7eac25a480db2ac2b8eae861ae3",
+    "increment.json": "9321ec565d0370760510af333bbe30a813a7af1cb7f1ddcc5d2ed573400e7bdd",
+    "prompts.jsonl": "779a067c84f0cff2909e22af6dd57f162e2402c2025f6868ea17cc978678ce91",
+    "ranks-confirm.jsonl": "450de7be8f4a6c22ce5a53566d2299a50d2db565cbc647500e521dcdab531a1d",
+    "ranks-reads.jsonl": "1213391e0ad0018e397aec0700f6e2a2a715a8dd07308ae43957193f2db7e269",
+    "ranks-recheck.jsonl": "f33e1db5ffb3a7f7ff2af0efabe8e3ff9e3f694790ff3e5f3231961e64120ecc",
+    "ranks-retired.jsonl": "870cdc4cf9e4055f61c1e4009f6a262e87967a9ae1418cc3c5a06b65bd85aad7",
+    "routes.jsonl": "e658064bea67360cde58c9e5108696ec1180f1f10eb572aa10ed6b40bffc5344",
+    "settings.jsonl": "d7886643af424db1bc5c16d4476acd3941c8128ea8c8eabfa33790410335d1d2",
+    "uploads-recheck.jsonl": "f9991f2af33aa9190504400a0f67d98c05569c3f3afec49542906e4b45f5b8a2"
+  },
+  "kind": "incremental",
+  "pins": {
+    "feature/rust-rc-backend": "c8e2930646b3843bef6442ae21f1761d38f58888",
+    "feature/rust-rc-frontend": "b302558d2a668e7209625077e6f33e460dc6140b",
+    "feature/rust-rc-integration": "339b9676386198d522acbab4985120d489947ff9",
+    "main": "315a1e8b986f4692015035fe19a591ed0c86f46a"
+  },
+  "profiles": {
+    "先导": {
+      "C": 2,
+      "全过": 52,
+      "缺组": 13
+    },
+    "场景": {
+      "C": 55,
+      "CD": 45,
+      "D": 8,
+      "全过": 145,
+      "缺组": 12
+    }
+  },
+  "results": {
+    "C": {
+      "先导": {
+        "夹具或报告": 2,
+        "通过": 56
+      },
+      "场景": {
+        "夹具或报告": 8,
+        "断言": 85,
+        "超时": 8,
+        "通过": 155
+      }
+    },
+    "D": {
+      "先导": {
+        "通过": 63
+      },
+      "场景": {
+        "夹具或报告": 9,
+        "断言": 31,
+        "超时": 15,
+        "通过": 207
+      }
+    }
+  },
+  "rows": 332
+}

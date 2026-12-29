@@ -44,3 +44,5 @@ C 首次运行的 `first`、`socket`、`containers` 共 13 个专项都在读取
 ## 两台设备维护已有连接
 
 [改名、忘记密码和有效设备接替](connection-edits.md)覆盖 F07-014、F07-019 的普通操作。两组 Rust 和两组参考 Python 各执行 10 步，均通过。手动断开和忘记密码后的目标在短窗内未误连。此前 INT-016 涉及从 Python 导入后应否自动连接的不同输入。
+
+[按浏览器输入横向比较 C/D](../../comparison/006/pairs/profiles.tsv)可直接定位同一场景、内核和视口的原始行号。[汇总](../../comparison/006/pairs/summary.json)只涵盖本批 `rollup.py` 产出的顶层 JSONL。先导、缺组、诊断和复测分别留存，夹具分类也包含服务未满足预期而被原脚本中断的例外，详见[逐项对照](browser.md)。
