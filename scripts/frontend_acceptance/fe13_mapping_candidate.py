@@ -12,6 +12,14 @@ from fe13_mapping_sources import PRODUCT, contents, parts
 # number. A changed or duplicated fragment must be reviewed again.
 REQUEST = "rust-frontend/src/application/commands/usePlanRequest.ts"
 REPLACEMENTS = {
+    "rust-frontend/src/workspace/useSessionSelection.ts:112": (
+        "rust-frontend/src/workspace/useSessionSelection.ts",
+        "function locateSaved(",
+    ),
+    "rust-frontend/src/workspace/useSessionSelection.ts:151": (
+        "rust-frontend/src/workspace/useSessionSelection.ts",
+        "() => current() && !!matches(),",
+    ),
     "rust-frontend/src/application/queries/promptLibrary.ts:16": (
         "rust-frontend/src/application/queries/promptLibrary.ts",
         "!Number.isSafeInteger(value.revision)",
