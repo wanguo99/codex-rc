@@ -747,6 +747,7 @@ const {
   offer: uploadOffer,
 
   attachmentReading,
+  canAttach,
   pickerGeneration,
   fileError,
   invalidateAttachmentReads,
@@ -1995,7 +1996,7 @@ onBeforeUnmount(runtime.stop)
                   class="outline attach-button"
                   aria-label="添加附件"
                   title="添加图片或 UTF-8 文本文件"
-                  :disabled="!canSend || attachmentReading || projectFileProgress !== null"
+                  :disabled="!canAttach || attachmentReading || projectFileProgress !== null"
                   @click="chooseAttachment()"
                 >
                   <span class="composer-mark" aria-hidden="true">+</span> 附件

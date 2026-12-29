@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { computed, createSSRApp, effectScope, nextTick, ref } from 'vue'
+import { computed, createRenderer, createSSRApp, effectScope, h, markRaw, nextTick, ref } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import { createServer } from 'vite'
 
@@ -56,6 +56,7 @@ const { createTerminalChannel } = await vite.ssrLoadModule('/src/application/rea
 const { terminalResumeCommand } = await vite.ssrLoadModule('/src/domain/terminalResume.ts')
 const { directoryPath, directoryName } = await vite.ssrLoadModule('/src/domain/sessionGroups.ts')
 const { useProjectFileUpload } = await vite.ssrLoadModule('/src/features/composer/projectFileUpload.ts')
+const { useAttachments } = await vite.ssrLoadModule('/src/features/composer/useAttachments.ts')
 const { useSessionDrafts } = await vite.ssrLoadModule('/src/features/composer/draftsStore.ts')
 const { useDraftRecovery } = await vite.ssrLoadModule('/src/features/composer/useDraftRecovery.ts')
 
@@ -3313,6 +3314,47 @@ test('settings: a lower revision or malformed layout cannot replace a confirmed 
   }
 })
 
+for (const source of ['settings read', 'save receipt', 'save recovery']) {
+  test(`settings: reconnect during ${source} waits for a new mute snapshot`, async (t) => {
+    const { store, calls } = await appearanceFixture(t)
+    const scope = { ...east, threadId: 'same' }
+    const open = store.preparePanel()
+    calls[0].answer(1, [])
+    await open
+    const reading = source === 'settings read'
+    const recovery = source === 'save recovery'
+    const pending = reading
+      ? store.preparePanel()
+      : store.savePanel({ ...store.appearance.value, theme: 'light' })
+    await new Promise(setImmediate)
+    if (recovery) {
+      calls[1].fail('lost')
+      await new Promise(setImmediate)
+    }
+
+    // The other device muted the session while this device was disconnected.
+    // Even a successful reply dispatched before reconnect cannot attest to it.
+    const stale = calls.at(-1)
+    const reconnect = store.refreshMutes()
+    assert.equal(store.canNotify(scope), false)
+    stale.answer(reading ? 1 : 2, [], calls[1].body?.settings)
+    await new Promise(setImmediate)
+    assert.equal(store.canNotify(scope), false)
+    const methods = reading ? ['GET', 'GET'] : recovery ? ['GET', 'PUT', 'GET'] : ['GET', 'PUT']
+    assert.deepEqual(
+      calls.map((c) => c.method),
+      [...methods, 'GET'],
+    )
+    calls.at(-1).answer(3, [{ target: scope.target, threadId: scope.threadId }])
+    await Promise.all([pending, reconnect])
+    store.retryMutes()
+    assert.equal(store.isMuted(scope), true)
+    assert.equal(store.canNotify(scope), false)
+    assert.equal(store.canNotify({ ...west, threadId: scope.threadId }), true)
+    assert.equal(calls.length, methods.length + 1)
+  })
+}
+
 test('settings: a rejected save and a concurrent E08 share the same readback', async (t) => {
   const { store, calls } = await appearanceFixture(t)
   const initial = store.preparePanel()
@@ -4040,6 +4082,65 @@ test('W15-105,106: draft recovery failures belong only to the current empty edit
   } finally {
     effects.stop()
   }
+})
+
+test('W15-095/101 W16-002/009: a delayed preference read cannot erase retained attachments', async (t) => {
+  const row = { ...east, threadId: 'shared' }
+  const selected = ref(row)
+  const pending = Promise.withResolvers()
+  const view = { ...east, scope: 'same-account', revision: 2, writable: true, data: emptyOrganization() }
+  let reads = 0
+  let clicks = 0
+  const input = markRaw({ click: () => clicks++ })
+  const renderer = createRenderer({ createElement: () => input, insert() {}, remove() {} })
+  let prefs, drafts, editor
+  const app = renderer.createApp({
+    setup() {
+      prefs = useScopedPreferences(
+        { readPreferences: () => (++reads === 1 ? view : pending.promise) },
+        catalogFailure,
+      )
+      drafts = useSessionDrafts(prefs.accountScope)
+      editor = useAttachments(
+        drafts,
+        {},
+        selected,
+        ref(false),
+        { canSend: ref(true), busy: ref(false), checking: ref(false) },
+        ref(false),
+        (scope) => scope === selected.value,
+        () => undefined,
+      )
+      return () => h('input', { ref: 'picker' })
+    },
+  })
+  app.mount({})
+  t.after(() => app.unmount())
+  await prefs.pull(row)
+  const files = [{ name: 'saved.txt', content: 'saved' }]
+  drafts.updateAttachments(row, ['saved-image'], files)
+  drafts.updateDraft(row, 'unsent')
+
+  // The connection is still manageable. Control recovers before account preferences.
+  selected.value = null
+  prefs.prune([])
+  drafts.prune({}, new Set([east.target]))
+  const recheck = prefs.pull(row)
+  selected.value = { ...row }
+  assert.equal(drafts.hiddenInput(row), true)
+  editor.chooseAttachment()
+  assert.equal(clicks, 0)
+  editor.pasteFiles([new File(['next'], 'next.txt')])
+  assert.equal(editor.attachmentReading.value, false)
+  editor.removeAttachment(0, false)
+  pending.resolve(view)
+  await recheck
+  drafts.observeAccount(row, view.scope)
+  assert.equal(drafts.draft(row), 'unsent')
+  assert.deepEqual(drafts.attachments(row), ['saved-image'])
+  assert.deepEqual(drafts.fileAttachments(row), files)
+  editor.chooseAttachment()
+  assert.equal(clicks, 1)
 })
 
 test('W16-184,189,191,195: late upload progress and receipts cannot report success after cancellation', async () => {

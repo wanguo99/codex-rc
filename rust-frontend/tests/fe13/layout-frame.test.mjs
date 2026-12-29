@@ -16,6 +16,7 @@ test('W16-073 a pending attachment frame belongs to its selection, permission an
       setup() {
         editor = useAttachments(
           {
+            hiddenInput: () => false,
             attachments: () => [],
             fileAttachments: () => [],
             updateAttachments: (scope) => applied.push(scope.threadId),

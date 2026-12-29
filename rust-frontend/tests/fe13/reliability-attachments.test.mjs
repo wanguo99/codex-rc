@@ -117,3 +117,65 @@ for (const change of ['session', 'account', 'clear device']) {
     }),
   )
 }
+
+test('W15-101 W16-002: a restored target keeps the saved draft until preferences verify its owner', () =>
+  withWorkspaceFixture(async (ctx) => {
+    const { page, versions, preferences, targets, sessionRow } = ctx
+    const { editor, openSession } = await open(ctx)
+    const target = targets.find((entry) => entry.id === 'east')
+    const add = action(page, '添加附件')
+    const kept = action(page, '移除文件 saved.txt')
+    await page.waitForFunction(
+      (scope) => history.state?.codexRcOpenSession?.account === scope,
+      preferences.east.scope,
+    )
+    await paste(editor, ['saved.txt'])
+    await kept.waitFor()
+    await openSession('项目 B')
+    const row = sessionRow('项目 A').locator('.thread-row')
+    // An offline but still manageable target drops out of the live index.
+    // A reconnect can restore it with the exact same generation.
+    const current = versions.east
+    const release = Promise.withResolvers()
+    target.connectionState = 'offline'
+    delete versions.east
+    ctx.publish()
+    await row.waitFor({ state: 'detached' })
+    await page.route('**/targets/east/preferences*', async (route) => {
+      await release.promise
+      await route.fallback()
+    })
+    try {
+      const preferencesRead = page.waitForRequest('**/targets/east/preferences*')
+      target.connectionState = 'online'
+      versions.east = { ...current, revision: current.revision + 1 }
+      ctx.publish()
+      await preferencesRead
+      await row.click()
+      await page.locator('.chat-heading').getByText('项目 A', { exact: true }).waitFor()
+      // Control is already permitted for this target. The independent project
+      // upload entry can open, while the composer must protect retained input.
+      await page.locator('.attachment-upload-toggle:enabled').waitFor()
+      assert.equal(await editor.isDisabled(), true)
+      assert.equal(await editor.inputValue(), '')
+      assert.equal(await kept.count(), 0)
+      assert.equal(await add.isDisabled(), true)
+    } finally {
+      release.resolve()
+    }
+    await kept.waitFor()
+    assert.equal(await editor.inputValue(), '草稿甲')
+    const picking = page.waitForEvent('filechooser')
+    await add.click()
+    await (
+      await picking
+    ).setFiles({
+      name: 'new.txt',
+      mimeType: 'text/plain',
+      buffer: Buffer.from('new file'),
+    })
+    await action(page, '移除文件 new.txt').waitFor()
+    assert.ok(await kept.isVisible())
+    assert.equal(await editor.inputValue(), '草稿甲')
+    assert.equal(ctx.commandWrites.length, 0)
+  }))

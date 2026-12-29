@@ -41,11 +41,14 @@ export function usePersonalPreferences(
   let pending: Promise<void> | undefined
   let writing: Promise<boolean> | undefined
   let reconciliations = 0
+  // Reconnect has no revision. Only a read started after that reconnect can
+  // confirm the list, even when a pending write or its recovery succeeds.
+  let reconnect: symbol | undefined
   function apply(view: PersonalSnapshot) {
     if (lifetime.aborted || view.revision < muteRevision) return
     revision = view.revision
     if (view.settings) appearance.value = { ...appearance.value, ...view.settings }
-    unchanged.value = undefined
+    if (!reconnect) unchanged.value = undefined
     retryAt = 0
     syncError.value = ''
   }
@@ -53,10 +56,13 @@ export function usePersonalPreferences(
     try {
       while (!lifetime.aborted) {
         const requested = muteRevision
+        const connection = reconnect
         const view = await port.read(lifetime, once)
+        if (connection !== reconnect) continue
         // Do not publish an old list, even for a single render on first load.
         // Coalesce all mute changes received during this read into one retry.
         if (view.revision >= Math.max(muteRevision, revision)) {
+          reconnect = undefined
           apply(view)
           return
         }
@@ -93,6 +99,7 @@ export function usePersonalPreferences(
     // have missed the event entirely, so verify before allowing new alerts.
     if (lifetime.aborted || (next !== undefined && next <= revision)) return
     if (next !== undefined) muteRevision = Math.max(muteRevision, next)
+    else reconnect = Symbol()
     unchanged.value ??= captureAlerts()
     if (writing) {
       const before = reconciliations

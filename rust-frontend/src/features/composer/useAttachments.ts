@@ -1,4 +1,4 @@
-import { onScopeDispose, ref, useTemplateRef, watch, type Ref } from 'vue'
+import { computed, onScopeDispose, ref, useTemplateRef, watch, type Ref } from 'vue'
 import { sessionRefKey as rowKey, type SessionRef } from '../../domain/scope'
 import type { ProjectFilePort } from '../../ports/projectFiles'
 import { loadAttachmentPreview } from '../../shared/ui/attachmentViewer'
@@ -33,6 +33,9 @@ export function useAttachments(
     () => checking.value || commandBusy.value,
   )
 
+  // Control may recover while the same account's saved input is still hidden.
+  // Never merge a new pick into that temporarily empty view of the draft.
+  const canAttach = computed(() => !!selected.value && canSend.value && !drafts.hiddenInput(selected.value))
   const picker = useTemplateRef<HTMLInputElement>('picker')
   const picking = ref<{ scope: SessionRef; replace: number | null } | null>(null)
   const attachmentReading = ref(false)
@@ -71,7 +74,7 @@ export function useAttachments(
     flush: 'sync',
   })
   function chooseAttachment(replace: number | null = null) {
-    if (!selected.value || attachmentReading.value || !canSend.value) return
+    if (!selected.value || attachmentReading.value || !canAttach.value) return
     picking.value = { scope: selected.value, replace }
     if (picker.value) {
       picker.value.multiple = replace === null
@@ -81,7 +84,7 @@ export function useAttachments(
   }
   function removeAttachment(index: number, image: boolean) {
     const scope = selected.value
-    if (!scope || commandBusy.value || attachmentReading.value) return
+    if (!scope || commandBusy.value || attachmentReading.value || drafts.hiddenInput(scope)) return
     fileError.value = ''
     drafts.removeAttachment(scope, index, image)
   }
@@ -92,12 +95,12 @@ export function useAttachments(
       !sameSelection(scope) ||
       attachmentReading.value ||
       commandBusy.value ||
-      !canSend.value ||
+      !canAttach.value ||
       project.offer.value
     )
       return
     const generation = pickerGeneration.value
-    const valid = () => generation === pickerGeneration.value && sameSelection(scope) && canSend.value
+    const valid = () => generation === pickerGeneration.value && sameSelection(scope) && canAttach.value
     attachmentReading.value = true
     fileError.value = ''
     try {
@@ -140,6 +143,7 @@ export function useAttachments(
 
   return {
     ...project,
+    canAttach,
     pickerGeneration,
     selected(event: Event) {
       if (event.currentTarget === projectFilePicker.value) project.selected(event)
