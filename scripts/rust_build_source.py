@@ -9,6 +9,7 @@ import re
 import shutil
 import stat
 import subprocess
+import sys
 
 
 def check(value, message):
@@ -113,6 +114,16 @@ def attest(root):
         noticeReviewSha256=digest(root / "notice-review.json"),
         release=False,
     )
+    if receipt := os.environ.get("WEB_SOURCE_SHA256"):
+        check(mode == "package", "Unexpected Web source receipt")
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        from rust_baseline_source import check_handoff
+        from rust_linux_candidate import workbench
+
+        prior = root.parent / "previous"
+        evidence["webBaseline"] = check_handoff(
+            prior, receipt, commit, os.environ["PREVIOUS_COMMIT"], workbench(prior / "frontend/dist")
+        )
     if mode == "update":
         previous = root.parent / "previous"
         old = load(previous / "package-info.json")

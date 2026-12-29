@@ -30,7 +30,7 @@ import rust_release_sign as signing
 LOCKS = ("rust/Cargo.toml", "rust/Cargo.lock", "frontend/package.json", "frontend/package-lock.json")
 IMAGE = re.compile("sha256:[a-f0-9]{64}")
 OUTPUTS = (*signing.TESTED, signing.SUMS, linux.ARCHIVE, linux.OUTER)
-TOOLS = ("rust_linux_gate.py", "rust_publish_source.py", "rust_linux_candidate.py")
+TOOLS = ("rust_linux_gate.py", "rust_publish_source.py", "rust_linux_candidate.py", "rust_previous_commit.py")
 # Match the preflight in rust-builder-image.sh, including dependency resolution
 # with an empty home. The predecessor may have a different frontend lock.
 CACHE = """

@@ -26,6 +26,15 @@ if [[ $mode == test ]]; then
   [[ $(git rev-parse --verify HEAD) == "$sha" ]] || { echo 'Test source changed.' >&2; exit 1; }
 fi
 base=""
+web_receipt=""
+web_only=0
+if [[ ${RUST_WEB_REF+x} || ${PORTABLE_BASELINE+x} ]]; then
+  [[ $mode == package && -z ${PREVIOUS_EXE:-} ]] || {
+    echo 'A Web source predecessor is only valid for a standalone package.' >&2
+    exit 2
+  }
+  web_only=1
+fi
 suffix=rust
 if [[ $mode == package || $mode == update ]]; then suffix=rust-$mode; fi
 out=${OUT:-$PWD/.local/artifacts/$sha/$suffix}
@@ -56,7 +65,16 @@ if [[ $mode == prepare ]]; then
 else
   git archive "$sha" | tar -x -C "$work/src"
   if [[ $mode == dev ]]; then mkdir -p "$PWD/rust/target"; fi
-  if [[ $mode == update ]]; then
+  if [[ $web_only == 1 ]]; then
+    ref=${RUST_WEB_REF:-}
+    fallback=${CODEX_RC_PREVIOUS_COMMIT:-}
+    if [[ -z $ref ]]; then fallback=${PORTABLE_BASELINE:-}; fi
+    base=$(python3 -IB "$work/src/scripts/rust_previous_commit.py" \
+      --commit "$sha" --ref "$ref" --baseline "$fallback")
+    TMPDIR="$work" RUST_TMPDIR="$work" bash "$work/src/scripts/rust_web_baseline.sh" \
+      "$sha" "$ref" "$fallback" "$base" "$work/previous"
+    web_receipt=$(sha256sum "$work/previous/baseline-source.json" | cut -d " " -f 1)
+  elif [[ $mode == update ]]; then
     python3 -IB "$work/src/scripts/rust_build_source.py" stage "${PREVIOUS_EXE:?Provide the previous candidate}" "$work/previous" "$sha"
     docker run --rm --read-only --network none --pull never --user "$(id -u):$(id -g)" \
       --security-opt=no-new-privileges --cap-drop=ALL \
@@ -103,7 +121,7 @@ if [[ $mode == prepare ]]; then
 fi
 echo "Building $sha with $image"
 docker run "${opts[@]}" --network none -e CARGO_NET_OFFLINE=true -e npm_config_offline=true \
-  -e MODE="$mode" -e PREVIOUS_COMMIT="$base" -e BUNDLED="$bundled" -e CODEX_RC_RUST_COMMIT="$sha" \
+  -e MODE="$mode" -e PREVIOUS_COMMIT="$base" -e WEB_SOURCE_SHA256="$web_receipt" -e BUNDLED="$bundled" -e CODEX_RC_RUST_COMMIT="$sha" \
   -e CODEX_RC_WEB_COMMIT="$sha" -e CODEX_RC_BUILD_PROFILE="$mode" "$image" bash -ec '
   set -euo pipefail
   if [[ $BUNDLED == 1 ]]; then
@@ -118,10 +136,17 @@ docker run "${opts[@]}" --network none -e CARGO_NET_OFFLINE=true -e npm_config_o
   npm --prefix frontend run build
   node scripts/rust_candidate_assets.mjs frontend > /work/t/asset-budgets.json
   review=()
-  if [[ $MODE == update ]]; then
-    npm --prefix /work/previous/frontend ci --no-audit --no-fund --offline
-    npm --prefix /work/previous/frontend run build
+  if [[ $MODE == update || -n $WEB_SOURCE_SHA256 ]]; then
+    prior=/work/previous/frontend
     retain=(--previous-commit "$PREVIOUS_COMMIT" --commit "$CODEX_RC_RUST_COMMIT")
+    if [[ -n $WEB_SOURCE_SHA256 ]]; then
+      retain+=(--web-receipt "$WEB_SOURCE_SHA256")
+      npm --prefix "$prior" ci --offline --ignore-scripts --no-audit --no-fund
+      VITE_CODEX_RC_BUILD="$PREVIOUS_COMMIT" npm --prefix "$prior" run build
+    else
+      npm --prefix "$prior" ci --no-audit --no-fund --offline
+      npm --prefix "$prior" run build
+    fi
     python -IB scripts/rust_retain_assets.py "${retain[@]}"
     python -IB scripts/rust_retain_assets.py "${retain[@]}" --verify
     review+=(--previous-frontend /work/previous/frontend --previous-commit "$PREVIOUS_COMMIT")

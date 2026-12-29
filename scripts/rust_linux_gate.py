@@ -28,20 +28,12 @@ import tomllib
 import zlib
 
 import rust_linux_candidate as linux
+from rust_previous_commit import BASELINES as WORKFLOW_REFS, DEFAULT
 from rust_publish_source import SHA, ancestor, checkout, clean, directory, git, require
 
 # Keep the explicit historical decisions of linux-release.yml. A Python-only
 # baseline cannot pass the independent Rust predecessor checks below.
-DEFAULT = "7be4d14fe02e481562cd72bd9f836e92c7154103"
-BASELINES = {
-    "v0.0.5": "91a7096a5f8d24a3277621ad53b84c1f2bfaa533",
-    "v0.0.5-rc.2": "91a7096a5f8d24a3277621ad53b84c1f2bfaa533",
-    "v0.0.5-rc.1": "0ea9d680365c88439c49e35cc67c8d64a1d4d94a",
-    "v0.0.4": "b0c3e1af0b735ddb3ab37605679c3490c3f4076c",
-    "v0.0.4-rc.2": "75e3843e4dfb28e7cb22cdf7732208c7aa53f349",
-    "v0.0.4-rc.1": "47a994c75ec0d1456bc063e0d9c381783cc7e3a3",
-    "v0.0.3": DEFAULT,
-}
+BASELINES = {ref.removeprefix("refs/tags/"): value for ref, value in WORKFLOW_REFS.items()}
 PUBLIC_KEY = "scripts/github-release.pub"
 
 

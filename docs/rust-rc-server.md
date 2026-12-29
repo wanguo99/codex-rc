@@ -467,6 +467,21 @@ sha256sum -c SHA256SUMS
 
 构建使用指定提交的 `git archive`，依赖缓存存放于 `.local/rust-builder`。已有输出目录会阻止覆盖，可用 `OUT` 指定新的空输出位置。目标系统上的原生编译与运行测试仍需对应平台的工具链和机器。
 
+### 固定前版 Web 的私有验收
+
+离线构建 `package` 时可用 `RUST_WEB_REF` 传入完整工作流引用。传入 `refs/tags/v0.0.5` 或 `refs/tags/v0.0.5-rc.2` 都将前版 Web 固定为 `91a7096a5f8d24a3277621ad53b84c1f2bfaa533`（0.0.5-rc.1）。即使传入另一 `CODEX_RC_PREVIOUS_COMMIT` 也使用该固定值。历史标签保留各自的映射，普通分支使用指定的后备提交，缺省沿用工作流默认值。本地无工作流引用时可设置 `PORTABLE_BASELINE` 指定前版源码。普通新装构建无需这些变量。
+
+使用 [Web 前版选择](../scripts/rust_previous_commit.py)和[受检导出](../scripts/rust_web_baseline.sh)核对来源、祖先关系、归档、锁文件及逐文件内容，再在断网环境独立构建原版资源。0.0.5-rc.1 的 `git archive` 前端子树 SHA-256 为 `5e712c90e397bd0a00dac3aec88c0390a35d6cdf641d07b2c78e8d69e2c027df`。优先复用 `codex-rc-rust-builder:1.101.0-rc1`，本机首次验证镜像为 `sha256:86ef7e46f7ede4d7a86c6ce33e30519acf3cd050de65d41ca82d881d4adfa2a7`。若缺少该镜像，向 `bash scripts/rust_baseline_image.sh "$RC1_FRONTEND" "$TARBALLS"` 提供前版前端目录和仅含 Vite 7.3.7、Terser 5.44.1 的公开 npm 压缩包目录。仅在 SHA-512 与锁文件一致时加入两份缓存，复核 Linux 依赖和断网安装。
+
+```bash
+image=$(docker image inspect --format '{{.Id}}' codex-rc-rust-builder:1.101.0-rc1)
+RUST_BUILDER_IMAGE="$image" RUST_WEB_REF=refs/tags/v0.0.5 \
+  OUT="$NEW_PACKAGE" bash scripts/container-build-rust.sh package
+(cd "$NEW_PACKAGE" && sha256sum -c SHA256SUMS && sha256sum -c codex-rc-rust-candidate.tar.gz.sha256)
+```
+
+`NEW_PACKAGE` 指向未占用的私有目录。用另一目录和第二个引用复验。检查 `build-evidence.json` 中的 `webBaseline`、组件与许可报告和程序实际内嵌文件。两个引用仅作为输入，不创建标签。Web 前版不授予安装权限。实际 `update` 仍须独立提供可信的 Rust 前版程序、包信息和构建回执，不能混入 Web 前版参数。
+
 ### 共用离线构建镜像
 
 小批开发可用 `bash scripts/verify-rust-container.sh --dist "$DIST" cargo fmt clippy preference build` 复用 `rust/target`。其中 `DIST` 是按当前基线构建的原版 `frontend/dist`。Linux x64 配齐 `.venv` 的 Python 3.13 依赖后，再用 `bash scripts/verify-rust-container.sh --dist "$DIST" preferences order terminal_transport` 在断网容器批量比较两个后端。`push` 子命令独立创建一次性本地 TLS 服务。指定 `--binary` 可改用已构建的候选，默认使用当前调试构建。测试只挂载源码、工具依赖和合成夹具所需文件，容器内无 Docker 套接字。

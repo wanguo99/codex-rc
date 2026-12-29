@@ -207,7 +207,7 @@ def publish(dist, clean, staged):
             raise
 
 
-def retain(work, previous_commit, commit, *, verify=False):
+def retain(work, previous_commit, commit, *, verify=False, web_receipt=None):
     scratch = offline()
     work = directory(work)
     require(work == Path("/work") or work.is_relative_to(scratch), "Expected private build job")
@@ -223,7 +223,24 @@ def retain(work, previous_commit, commit, *, verify=False):
     )
     require(not os.path.lexists(dist.parent / ".static-asset-retention.json"), "Stale retention state")
     previous = workbench(old)
-    package = predecessor(work, previous_commit, previous)
+
+    def check_previous():
+        if web_receipt is None:
+            return predecessor(work, previous_commit, previous)
+        # This path supplies only a frontend baseline. It cannot replace
+        # the independently pinned old executable in an update job.
+        from rust_baseline_source import check_handoff
+
+        require(
+            not any(
+                os.path.lexists(work / item)
+                for item in ("previous/package-info.json", "previous/codex-rc", "observed.json")
+            ),
+            "Mixed Web baseline and executable predecessor",
+        )
+        return check_handoff(work / "previous", web_receipt, commit, previous_commit, previous)
+
+    package = check_previous()
     original = read(work / "t/asset-budgets.json")
     receipt = document(original)
     before = workbench(dist)
@@ -234,9 +251,15 @@ def retain(work, previous_commit, commit, *, verify=False):
     staged_hashes = hashes(staged)
     recorded = provenance(staged_hashes, manifest, commit, hashes(previous), previous_commit)
     require(manifest is None or recorded == origins, "Inconsistent previous asset provenance")
+    if web_receipt is None:
+        unchanged = (
+            read(work / "previous/package-info.json", 65536) == package
+            and read(work / "observed.json", 65536) == package
+        )
+    else:
+        unchanged = check_previous() == package
     require(
-        read(work / "previous/package-info.json", 65536) == package
-        and read(work / "observed.json", 65536) == package
+        unchanged
         and read(work / "t/asset-budgets.json") == original
         and workbench(old) == previous
         and workbench(dist) == before,
@@ -266,18 +289,22 @@ def main():
     parser.add_argument(
         "--verify", action="store_true", help="Require the exact staged result without publishing"
     )
+    parser.add_argument("--web-receipt", help="Independently measured Web source receipt for package only")
     args = parser.parse_args()
     try:
         require(ROOT == Path("/work/src") and Path.cwd() == ROOT, "Expected the builder source export")
+        mode = "package" if args.web_receipt is not None else "update"
         for key, expected in (
-            ("MODE", "update"),
-            ("CODEX_RC_BUILD_PROFILE", "update"),
+            ("MODE", mode),
+            ("CODEX_RC_BUILD_PROFILE", mode),
             ("PREVIOUS_COMMIT", args.previous_commit),
             ("CODEX_RC_RUST_COMMIT", args.commit),
             ("CODEX_RC_WEB_COMMIT", args.commit),
         ):
             require(os.environ.get(key, expected) == expected, "Update job identity mismatch")
-        report = retain(Path("/work"), args.previous_commit, args.commit, verify=args.verify)
+        report = retain(
+            Path("/work"), args.previous_commit, args.commit, verify=args.verify, web_receipt=args.web_receipt
+        )
     except Rejected as exc:
         parser.exit(1, f"Rust retention rejected. {exc}\n")
     except (OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.SubprocessError) as exc:

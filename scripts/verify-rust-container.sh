@@ -11,12 +11,13 @@ id=$(docker image inspect --format '{{.Id}}' "$image")
 dist=frontend/dist
 if [[ -f .local/verify/src/frontend/dist/index.html ]]; then dist=.local/verify/src/frontend/dist; fi
 binary=rust/target/debug/codex-rc
+selected_binary=0
 reference=
 while [[ ${1:-} == --dist || ${1:-} == --binary || ${1:-} == --reference ]]; do
   [[ $# -ge 3 && -n $2 ]] || exit 2
   case $1 in
     --dist) dist=$2 ;;
-    --binary) binary=$2 ;;
+    --binary) binary=$2; selected_binary=1 ;;
     --reference) reference=$2 ;;
   esac
   shift 2
@@ -115,9 +116,11 @@ if [[ $1 == push ]]; then
   exit
 fi
 if [[ $1 == unit ]]; then
+  # Only explicitly selected candidates can supply the embedded-asset test.
+  if [[ $selected_binary == 1 ]]; then opts+=(-e RUST_CANDIDATE_BINARY=/work/candidate); fi
   # Offline cache and provenance tests read committed project inputs without
   # exposing the host checkout, its Git metadata or its mutable build cache.
-  for file in rust/Cargo.toml rust/Cargo.lock frontend/package.json frontend/package-lock.json; do
+  for file in rust/Cargo.toml rust/Cargo.lock frontend/package.json frontend/package-lock.json frontend/scripts .github/workflows/linux-release.yml examples/rust-rc.service; do
     opts+=(--mount "type=bind,src=$PWD/$file,dst=/work/src/$file,readonly")
   done
 fi

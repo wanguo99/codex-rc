@@ -352,6 +352,24 @@ def check_reports(data, info, binary_sha, size, hashes, origins, previous, root)
         )
     else:
         require(inventory["frontend"].keys() == {"current"}, "Unidentified prior source")
+    if evidence["profile"] == "package" and previous_commit is not None:
+        prior = inventory["frontend"]["previous"]
+        proof = evidence["webBaseline"]
+        require(
+            "previousBinarySha256" not in evidence
+            and "previousCommit" not in evidence
+            and proof["currentCommit"] == commit
+            and proof["previousWebCommit"] == previous_commit
+            and proof["indexSha256"] == prior["indexSha256"]
+            and proof["lockSha256"] == prior["lockSha256"]
+            and proof["webVersion"] == prior["version"]
+            and SHA256.fullmatch(proof["webSourceSha256"])
+            and SHA256.fullmatch(proof["archiveSha256"])
+            and SHA256.fullmatch(proof["frontendSha256"]),
+            "Web baseline evidence mismatch",
+        )
+    else:
+        require("webBaseline" not in evidence, "Unexpected Web baseline evidence")
     if previous is not None:
         require(
             previous["previousCommit"] == previous_commit
