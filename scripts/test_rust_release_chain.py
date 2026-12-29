@@ -320,9 +320,18 @@ class ReleaseChain(unittest.TestCase):
                 calls = []
                 real_startup = gate.startup
 
-                def observe(binary, root, index_sha, assets, *, fresh):
-                    calls.append((linux.digest(binary), root.name, fresh))
-                    return real_startup(binary, root, index_sha, assets, fresh=fresh)
+                def observe(binary, root, index_sha, assets, *, fresh, predecessor):
+                    digest = linux.digest(binary)
+                    calls.append((digest, root.name, fresh))
+                    if digest == prior[1]:
+                        measured, manifest, inventory = predecessor
+                        self.assertEqual(measured, binary)
+                        self.assertEqual(manifest["previous"], f.previous)
+                        self.assertEqual(manifest["previousPackageInfoSha256"], prior[2])
+                        self.assertEqual(inventory["frontend"]["previous"]["indexSha256"], index_sha)
+                    else:
+                        self.assertIsNone(predecessor)
+                    return real_startup(binary, root, index_sha, assets, fresh=fresh, predecessor=predecessor)
 
                 with patch.dict(gate.BASELINES, dict.fromkeys(HISTORICAL, f.previous)):
                     with patch.object(gate, "startup", observe):

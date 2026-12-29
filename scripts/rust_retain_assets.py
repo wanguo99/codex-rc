@@ -93,8 +93,13 @@ def predecessor(work, previous_commit, previous):
     return raw
 
 
-def clean_files(files, commit, receipt):
-    origins, manifest = retained(files, commit)
+def clean_files(files, commit, receipt, *, inherited=False):
+    history = None
+    if inherited and MANIFEST in files:
+        from rust_retained_history import generations
+
+        history = [list(g) for g in generations(files, commit)]
+    origins, manifest = retained(files, commit, history=history)
     clean = dict(files)
     if manifest is not None:
         del clean[MANIFEST]
@@ -132,10 +137,12 @@ def node(root, args, payload=None):
     return document(result.stdout)
 
 
-def prepare(root, previous, clean, previous_commit, commit, receipt):
+def prepare(root, previous, clean, previous_commit, commit, receipt, *, inherited=False):
     # Node writes .static-asset-retention.json next to its dist. Neither the
     # private helper file nor the previous service worker belongs in the build.
     prior = {INDEX: previous[INDEX]}
+    if inherited:
+        prior[MANIFEST] = previous[MANIFEST]
     for name, body in previous.items():
         if not FINGERPRINT.fullmatch(name):
             continue
@@ -160,6 +167,7 @@ def prepare(root, previous, clean, previous_commit, commit, receipt):
         type(receipt["encoded"]) is int and checked["encoded"] == receipt["encoded"],
         "Unexpected clean encoding count",
     )
+    require(not inherited or not checked["skipped"], "Corrupt signed historical encoding")
     for name in checked["skipped"]:
         require(name in variants, "Unknown previous encoding")
         (old / name).unlink()
@@ -169,6 +177,15 @@ def prepare(root, previous, clean, previous_commit, commit, receipt):
         return clean, 0
     summary = node(root, [PREPARE, old, target, previous_commit, commit])
     staged = workbench(target)
+    if inherited:
+        from rust_retained_history import verify_staged
+
+        plan = verify_staged(previous, clean, staged, previous_commit, commit)
+        require(
+            summary == {"previousCommit": previous_commit, "commit": commit, "retained": len(plan.retained)},
+            "Unexpected portable history summary",
+        )
+        return staged, 0
     require(clean_files(staged, commit, receipt) == clean, "Unexpected current workbench change")
     additions = prior.keys() - clean.keys()
     require(
@@ -207,7 +224,7 @@ def publish(dist, clean, staged):
             raise
 
 
-def retain(work, previous_commit, commit, *, verify=False, web_receipt=None):
+def retain(work, previous_commit, commit, *, verify=False, web_receipt=None, history_sha=None):
     scratch = offline()
     work = directory(work)
     require(work == Path("/work") or work.is_relative_to(scratch), "Expected private build job")
@@ -222,11 +239,17 @@ def retain(work, previous_commit, commit, *, verify=False, web_receipt=None):
         "Aliased workbenches",
     )
     require(not os.path.lexists(dist.parent / ".static-asset-retention.json"), "Stale retention state")
-    previous = workbench(old)
+    rebuilt = workbench(old)
+    inherited = history_sha is not None
 
     def check_previous():
+        if inherited:
+            from rust_previous_export import load_previous
+
+            require(web_receipt is None, "Cannot combine source and signed predecessors")
+            return load_previous(work, previous_commit, history_sha)
         if web_receipt is None:
-            return predecessor(work, previous_commit, previous)
+            return predecessor(work, previous_commit, rebuilt)
         # This path supplies only a frontend baseline. It cannot replace
         # the independently pinned old executable in an update job.
         from rust_baseline_source import check_handoff
@@ -238,20 +261,27 @@ def retain(work, previous_commit, commit, *, verify=False, web_receipt=None):
             ),
             "Mixed Web baseline and executable predecessor",
         )
-        return check_handoff(work / "previous", web_receipt, commit, previous_commit, previous)
+        return check_handoff(work / "previous", web_receipt, commit, previous_commit, rebuilt)
 
     package = check_previous()
+    previous = package.files if inherited else rebuilt
     original = read(work / "t/asset-budgets.json")
     receipt = document(original)
     before = workbench(dist)
-    clean = clean_files(before, commit, receipt)
+    clean = clean_files(before, commit, receipt, inherited=inherited)
     with tempfile.TemporaryDirectory(dir=scratch, prefix="retain-") as tmp:
-        staged, skipped = prepare(Path(tmp), previous, clean, previous_commit, commit, receipt)
-    origins, manifest = retained(staged, commit)
+        inputs = (Path(tmp), previous, clean, previous_commit, commit, receipt)
+        staged, skipped = prepare(*inputs, inherited=True) if inherited else prepare(*inputs)
     staged_hashes = hashes(staged)
-    recorded = provenance(staged_hashes, manifest, commit, hashes(previous), previous_commit)
-    require(manifest is None or recorded == origins, "Inconsistent previous asset provenance")
-    if web_receipt is None:
+    if inherited:
+        from rust_retained_history import plan_history
+
+        recorded = plan_history(previous, clean, previous_commit, commit).origins
+    else:
+        origins, manifest = retained(staged, commit)
+        recorded = provenance(staged_hashes, manifest, commit, hashes(previous), previous_commit)
+        require(manifest is None or recorded == origins, "Inconsistent previous asset provenance")
+    if web_receipt is None and not inherited:
         unchanged = (
             read(work / "previous/package-info.json", 65536) == package
             and read(work / "observed.json", 65536) == package
@@ -261,7 +291,7 @@ def retain(work, previous_commit, commit, *, verify=False, web_receipt=None):
     require(
         unchanged
         and read(work / "t/asset-budgets.json") == original
-        and workbench(old) == previous
+        and workbench(old) == rebuilt
         and workbench(dist) == before,
         "Input changed during retention",
     )
@@ -290,6 +320,7 @@ def main():
         "--verify", action="store_true", help="Require the exact staged result without publishing"
     )
     parser.add_argument("--web-receipt", help="Independently measured Web source receipt for package only")
+    parser.add_argument("--history-sha256")
     args = parser.parse_args()
     try:
         require(ROOT == Path("/work/src") and Path.cwd() == ROOT, "Expected the builder source export")
@@ -303,7 +334,12 @@ def main():
         ):
             require(os.environ.get(key, expected) == expected, "Update job identity mismatch")
         report = retain(
-            Path("/work"), args.previous_commit, args.commit, verify=args.verify, web_receipt=args.web_receipt
+            Path("/work"),
+            args.previous_commit,
+            args.commit,
+            verify=args.verify,
+            web_receipt=args.web_receipt,
+            history_sha=args.history_sha256,
         )
     except Rejected as exc:
         parser.exit(1, f"Rust retention rejected. {exc}\n")

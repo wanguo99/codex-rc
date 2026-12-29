@@ -21,6 +21,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from rust_linux_candidate import (
     FINGERPRINT,
     ROOT,
+    REPORTS,
+    checked_history,
     Rejected,
     check_package,
     check_template,
@@ -276,7 +278,18 @@ def exercise(binary, dist, *, development=False, expected_commit=None):
         packaged = binary.with_name("package-info.json")
         if os.path.lexists(packaged):
             require(read(packaged, 65536) == raw, "Packaged report differs from executable")
-    prior, _ = retained(files, commit)
+    evidence = binary.with_name("build-evidence.json")
+    history = None
+    if os.path.lexists(evidence):
+        raw_evidence = read(evidence)
+        if "previousEvidenceSha256" in document(raw_evidence):
+            history = checked_history(
+                {
+                    evidence.name: raw_evidence,
+                    **{name: read(binary.with_name(name)) for name in REPORTS},
+                }
+            )
+    prior, _ = retained(files, commit, history=history)
     with tempfile.TemporaryDirectory(dir=parent) as tmp:
         with service(binary, Path(tmp), template) as (origins, port, cert, native):
             results = verify_service(origins, port, cert, files)

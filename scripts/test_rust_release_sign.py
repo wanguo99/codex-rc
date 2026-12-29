@@ -383,6 +383,22 @@ class SigningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.verify()
 
+    def test_bound_previous_build_evidence_rechecked_on_sign_and_verify(self):
+        path = self.previous.with_name(release.EVIDENCE)
+        proof = dict(
+            previousPackageInfoSha256=sha(self.previous.with_name(release.INFO).read_bytes()),
+            previousEvidenceSha256=sha(path.read_bytes()),
+        )
+        for changes in ({"previousEvidenceSha256": "1" * 64}, {"previousPackageInfoSha256": None}):
+            self.build(evidence=proof | changes)
+            self.refuse()
+        self.build(evidence=proof)
+        self.sign()
+        self.verify()
+        path.write_bytes(path.read_bytes() + b"\n")
+        with self.assertRaisesRegex(ValueError, "Previous build evidence mismatch"):
+            self.verify()
+
     def test_wrong_candidate_evidence_and_review(self):
         for options in [
             dict(info=dict(os="windows")),

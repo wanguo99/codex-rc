@@ -1,6 +1,7 @@
 //! Personal UI data is separate from session contents. Mutations are CAS
 //! protected and account settings are never returned for a different target.
 mod order;
+mod prompts;
 use crate::reads::{self, Kind, Read as ReadResponse};
 use crate::{
     auth::User,
@@ -632,59 +633,6 @@ async fn save_ui(State(app): State<App>, user: User, Json(mut change): Json<Appe
     }
     authority.rollback().await?;
     Ok(Json(result))
-}
-
-async fn prompts(db: &mut SqliteConnection, scope: &str) -> Api<Value> {
-    let row: Option<(i64, String)> =
-        sqlx::query_as("SELECT revision,items FROM prompt_library WHERE scope=?")
-            .bind(scope)
-            .fetch_optional(db)
-            .await?;
-    let (revision, s) = row.unwrap_or_else(|| (0, "[]".into()));
-    Ok(json!({"revision":revision,"items":parse(&s)?}))
-}
-fn prompt_scope(user: &User) -> String {
-    format!("{}:{}", user.workspace, user.id)
-}
-async fn read_prompts(State(app): State<App>, user: User) -> Api {
-    Ok(Json(
-        prompts(&mut *app.store.db.acquire().await?, &prompt_scope(&user)).await?,
-    ))
-}
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Prompts {
-    revision: i64,
-    items: Vec<String>,
-}
-async fn save_prompts(State(app): State<App>, user: User, Json(input): Json<Prompts>) -> Api {
-    let scope = prompt_scope(&user);
-    let items = input.items.iter().map(|v| v.trim()).collect::<Vec<_>>();
-    if items.len() > 20
-        || items.iter().collect::<HashSet<_>>().len() != items.len()
-        || items
-            .iter()
-            .any(|s| s.is_empty() || s.chars().count() > 2000)
-    {
-        return Err(BAD);
-    }
-    let mut db = app.store.db.begin_with("BEGIN IMMEDIATE").await?;
-    user.validate(&mut db, false).await?;
-    let current = prompts(&mut db, &scope).await?;
-    if current["revision"] != input.revision {
-        return Err(STALE);
-    }
-    if current["items"] == json!(items) {
-        return Ok(Json(current));
-    }
-    sqlx::query("INSERT OR REPLACE INTO prompt_library(scope,revision,items) VALUES(?,?,?)")
-        .bind(&scope)
-        .bind(input.revision + 1)
-        .bind(json!(items).to_string())
-        .execute(&mut *db)
-        .await?;
-    db.commit().await?;
-    Ok(Json(json!({"revision":input.revision+1,"items":items})))
 }
 
 #[derive(Default, Deserialize, Serialize)]
@@ -1447,7 +1395,7 @@ pub fn routes() -> Router<App> {
     Router::new()
         .route("/appearance", get(read_ui).put(save_ui))
         .route("/session-order", axum::routing::patch(order::save))
-        .route("/prompts", get(read_prompts).put(save_prompts))
+        .route("/prompts", get(prompts::read).put(prompts::save))
         .route(
             "/targets/{target}/preferences",
             get(read_prefs)

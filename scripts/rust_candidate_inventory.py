@@ -274,7 +274,45 @@ def native_inventory(elf, rust, notices):
     return {"rustc": compiler, "needed": needed, "builderPackages": system, "sqlite": identifiers}
 
 
-def inspect(binary, commit, sha256, current, prior=None, previous_commit=None, cargo_messages=None):
+def inherited_inventory(
+    current, prior, previous_commit, commit, history_sha, files, manifest, sources, notices
+):
+    """Repeat the pinned export comparison against the bytes actually embedded in the ELF."""
+    import rust_linux_candidate as linux
+    from rust_history_notices import inherit
+    from rust_previous_export import load_previous
+    from rust_retain_assets import clean_files
+    from rust_retained_history import verify_staged
+
+    work = prior.resolve().parents[1]
+    require(prior.resolve() == work / "previous/frontend", "Wrong historical frontend path")
+    previous = load_previous(work, previous_commit, history_sha)
+    staged = linux.workbench(current / "dist")
+    require({path: digest(raw) for path, raw in staged.items()} == files, "Staged release changed")
+    receipt = linux.document(linux.read(work / "t/asset-budgets.json"))
+    clean = clean_files(staged, commit, receipt, inherited=True)
+    plan = verify_staged(previous.files, clean, staged, previous_commit, commit)
+    require(manifest and not plan.reusable, "Missing marked update")
+    return plan.origins, {
+        "historySources": inherit(
+            previous.inventory, previous.review, previous.manifest, plan, sources, notices
+        ),
+        "assetHistory": [list(group) for group in plan.history],
+        "previousIndexSha256": manifest["previousIndexSha256"],
+    }
+
+
+def inspect(
+    binary,
+    commit,
+    sha256,
+    current,
+    prior=None,
+    previous_commit=None,
+    cargo_messages=None,
+    *,
+    history_sha=None,
+):
     require(re.fullmatch("[0-9a-f]{40}", commit), "Invalid source commit")
     require((prior is None) == (previous_commit is None), "Expected previous frontend and commit together")
     data = read(binary)
@@ -290,7 +328,13 @@ def inspect(binary, commit, sha256, current, prior=None, previous_commit=None, c
             cargo_messages, rust, target / "release/codex-rc", sha256
         )
     native = native_inventory(elf, rust, notices)
-    web, current_files, manifest = frontend(current, "current", notices)
+    require(
+        history_sha is None or (prior is not None and re.fullmatch("[0-9a-f]{64}", history_sha)),
+        "Invalid history input",
+    )
+    web, current_files, manifest = frontend(
+        current, "current", notices, verified_history=history_sha is not None
+    )
     require(files == current_files, "Embedded files differ from the staged frontend")
     sources = {"current": web}
     previous = None
@@ -298,7 +342,13 @@ def inspect(binary, commit, sha256, current, prior=None, previous_commit=None, c
         require(prior.resolve() != current.resolve(), "Expected an independent previous frontend")
         sources["previous"], previous, older = frontend(prior, "previous", notices)
         require(not older or not older["retained"], "Previous build includes unverified inherited sources")
-    origins = provenance(files, manifest, commit, previous, previous_commit)
+    history = {}
+    if history_sha is not None:
+        origins, history = inherited_inventory(
+            current, prior, previous_commit, commit, history_sha, files, manifest, sources, notices
+        )
+    else:
+        origins = provenance(files, manifest, commit, previous, previous_commit)
     identity = {"commit": commit, "previousCommit": previous_commit, "packageSha256": sha256}
     report = {
         **identity,
@@ -308,6 +358,7 @@ def inspect(binary, commit, sha256, current, prior=None, previous_commit=None, c
         "rust": rust,
         "frontend": sources,
         "previousAssets": origins,
+        **history,
         "embedded": files,
         "webCode": {k: v for k, v in files.items() if k.endswith((".js", ".css"))},
         "fonts": {k: v for k, v in files.items() if k.endswith(".woff2")},
@@ -326,6 +377,7 @@ def main():
     parser.add_argument("--frontend", type=Path, default=Path("frontend"))
     parser.add_argument("--previous-frontend", type=Path)
     parser.add_argument("--previous-commit")
+    parser.add_argument("--history-sha256")
     args = parser.parse_args()
     inventory = args.output / "component-inventory.json"
     review = args.output / "notice-review.json"
@@ -338,6 +390,7 @@ def main():
         args.previous_frontend,
         args.previous_commit,
         args.cargo_messages,
+        history_sha=args.history_sha256,
     )
     for path, result in ((review, notices), (inventory, report)):
         with path.open("x", encoding="utf-8") as stream:

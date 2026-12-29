@@ -30,7 +30,14 @@ import rust_release_sign as signing
 LOCKS = ("rust/Cargo.toml", "rust/Cargo.lock", "frontend/package.json", "frontend/package-lock.json")
 IMAGE = re.compile("sha256:[a-f0-9]{64}")
 OUTPUTS = (*signing.TESTED, signing.SUMS, linux.ARCHIVE, linux.OUTER)
-TOOLS = ("rust_linux_gate.py", "rust_publish_source.py", "rust_linux_candidate.py", "rust_previous_commit.py")
+TOOLS = (
+    "rust_linux_gate.py",
+    "rust_publish_source.py",
+    "rust_linux_candidate.py",
+    "rust_previous_commit.py",
+    "rust_previous_index.py",
+    "rust_retained_history.py",
+)
 # Match the preflight in rust-builder-image.sh, including dependency resolution
 # with an empty home. The predecessor may have a different frontend lock.
 CACHE = """
@@ -210,12 +217,17 @@ def receipt(manifest, image):
     }
 
 
-def measured(candidate, previous, commit, version):
+def measured(candidate, previous, commit, version, *, expected_history=...):
     require(set(os.listdir(candidate)) == set(OUTPUTS), "Unexpected candidate directory")
     route = dict(commit=commit, version=version, tag=None, publicKeySha256=None, **baseline(previous))
     manifest, archive = gate.validate(route, candidate, previous, candidate)
     members, hashes, _ = signing.unpack(archive)
     evidence = signing.document(members[signing.EVIDENCE])
+    if expected_history is not ...:
+        require(
+            evidence.get("previousEvidenceSha256") == expected_history,
+            "Candidate omitted or changed the previous evidence digest",
+        )
     require(
         evidence["release"] is False
         and evidence["componentInventorySha256"] == hashes[signing.INVENTORY]
@@ -225,12 +237,31 @@ def measured(candidate, previous, commit, version):
     return manifest
 
 
-def prepare_update(root, previous, request, work, image):
+def stage_history(previous, prior, expected):
+    """The digest comes from the trusted build job, independently of the supplied files."""
+    receipt = signing.read(prior / signing.EVIDENCE, signing.MEMBERS[signing.EVIDENCE])
+    require(signing.digest(receipt) == expected, "Unexpected previous build evidence")
+    evidence = signing.document(receipt)
+    for name, field in (
+        (signing.INVENTORY, "componentInventorySha256"),
+        (signing.REVIEW, "noticeReviewSha256"),
+    ):
+        data = signing.read(previous.with_name(name), signing.MEMBERS[name])
+        require(signing.digest(data) == evidence.get(field), "Previous report mismatch")
+        with (prior / name).open("xb") as stream:
+            stream.write(data)
+
+
+def prepare_update(root, previous, request, work, image, previous_evidence_sha256=None):
     """Run the existing update recipe only in the independent committed checkout."""
     prior = work / "prior"
     prior.mkdir(mode=0o700)
     for name in linux.INPUTS:
         (prior / name).write_bytes(signing.read(previous.with_name(name), signing.MEMBERS[name]))
+    extra = {}
+    if previous_evidence_sha256 is not None:
+        stage_history(previous, prior, previous_evidence_sha256)
+        extra["PREVIOUS_EVIDENCE_SHA256"] = previous_evidence_sha256
     exe = prior / signing.BINARY
     exe.chmod(0o500)
     require({"commit": request["commit"], **baseline(exe)} == request, "Previous build changed")
@@ -248,7 +279,7 @@ def prepare_update(root, previous, request, work, image):
         ["/bin/bash", "scripts/container-build-rust.sh", "update"],
         work,
         cwd=root,
-        extra=dict(OUT=str(candidate), PREVIOUS_EXE=str(exe), RUST_BUILDER_IMAGE=image),
+        extra=dict(OUT=str(candidate), PREVIOUS_EXE=str(exe), RUST_BUILDER_IMAGE=image, **extra),
     )
     require(
         git(root, "rev-parse", "--verify", "HEAD") == request["commit"].encode("ascii")
@@ -257,7 +288,7 @@ def prepare_update(root, previous, request, work, image):
     )
     source.clean(root)
     version = tomllib.loads(linux.read(root / "rust/Cargo.toml").decode())["package"]["version"]
-    manifest = measured(candidate, exe, request["commit"], version)
+    manifest = measured(candidate, exe, request["commit"], version, expected_history=previous_evidence_sha256)
     require(request.items() <= manifest.items(), "Unexpected build baseline")
     prior_web = signing.document(linux.read(candidate / signing.INVENTORY))["frontend"]["previous"]
     require(
@@ -312,12 +343,23 @@ def export_candidate(candidate, output, previous, manifest):
         raise
 
 
-def build_candidate(*, repository, previous, commit, previous_binary, previous_info, output, image):
+def build_candidate(
+    *,
+    repository,
+    previous,
+    commit,
+    previous_binary,
+    previous_info,
+    output,
+    image,
+    previous_evidence_sha256=None,
+):
     directory(output.parent)
     scratch = source.scratch_path()
     require(
         source.SHA.fullmatch(commit)
         and IMAGE.fullmatch(image)
+        and (previous_evidence_sha256 is None or signing.DIGEST.fullmatch(previous_evidence_sha256))
         and not os.path.lexists(output)
         and not output.resolve().is_relative_to(repository)
         and not scratch.is_relative_to(repository)
@@ -343,7 +385,7 @@ def build_candidate(*, repository, previous, commit, previous_binary, previous_i
     with tempfile.TemporaryDirectory(dir=scratch) as tmp, source.scratch_directory(Path(tmp)):
         work = Path(tmp)
         root = snapshot(repository, commit, work)
-        candidate, manifest = prepare_update(root, previous, request, work, image)
+        candidate, manifest = prepare_update(root, previous, request, work, image, previous_evidence_sha256)
         recheck()
         export_candidate(candidate, output, previous, manifest)
     return receipt(manifest, image)
@@ -531,6 +573,7 @@ def main():
             sub.add_argument("--repository", type=Path, required=True)
             sub.add_argument("--previous-binary", required=True)
             sub.add_argument("--previous-info", required=True)
+            sub.add_argument("--previous-evidence-sha256", help="Trusted digest for a marked predecessor")
         else:
             sub.add_argument("--candidate", type=Path, required=True)
             sub.add_argument("--tested-sha256", required=True)

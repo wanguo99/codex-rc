@@ -44,7 +44,7 @@ def validate(info, commit, mode):
     )
 
 
-def stage(previous, root, current):
+def stage(previous, root, current, history_sha=None):
     # Never run a supplied path on the host. First check the private copy,
     # then run --package-info in a separate read-only, offline container.
     check(previous.name == "codex-rc" and stat.S_ISREG(previous.lstat().st_mode), "Invalid predecessor")
@@ -65,6 +65,21 @@ def stage(previous, root, current):
             shutil.copyfileobj(file, staged)
         check(digest(target) == evidence.get(expected), "Predecessor digest mismatch")
     check(load(root / metadata.name) == report, "Predecessor report changed")
+    if history_sha is not None:
+        check(re.fullmatch("[0-9a-f]{64}", history_sha), "Missing trusted history digest")
+        for name, expected in (
+            ("build-evidence.json", history_sha),
+            ("component-inventory.json", evidence["componentInventorySha256"]),
+            ("notice-review.json", evidence["noticeReviewSha256"]),
+        ):
+            source = previous.with_name(name)
+            meta = source.lstat()
+            check(stat.S_ISREG(meta.st_mode) and meta.st_size <= 64 << 20, "Invalid report")
+            with source.open("rb") as stream, (root / name).open("xb") as out:
+                check(os.path.samestat(meta, os.fstat(stream.fileno())), "Previous report replaced")
+                shutil.copyfileobj(stream, out)
+            check(digest(root / name) == expected, "Previous report changed")
+        check(load(root / "build-evidence.json") == evidence, "Wrong previous build evidence")
     (root / previous.name).chmod(0o500)
 
 
@@ -130,6 +145,10 @@ def attest(root):
         check(old["rustCommit"] != commit, "Unchanged update source")
         evidence["previousCommit"] = old["rustCommit"]
         evidence["previousBinarySha256"] = digest(previous / "codex-rc")
+        evidence["previousPackageInfoSha256"] = digest(previous / "package-info.json")
+        if history := os.environ.get("PREVIOUS_EVIDENCE_SHA256"):
+            check(digest(previous / "build-evidence.json") == history, "Previous evidence changed")
+            evidence["previousEvidenceSha256"] = history
     with (root / "build-evidence.json").open("x", encoding="utf-8") as stream:
         print(json.dumps(evidence, separators=(",", ":")), file=stream)
 
@@ -141,11 +160,12 @@ def main():
     prev.add_argument("binary", type=Path)
     prev.add_argument("root", type=Path)
     prev.add_argument("commit")
+    prev.add_argument("--history-sha256", help="Trusted evidence digest for an already marked release")
     target = commands.add_parser("attest")
     target.add_argument("root", type=Path)
     args = parser.parse_args()
     if args.action == "stage":
-        stage(args.binary, args.root, args.commit)
+        stage(args.binary, args.root, args.commit, args.history_sha256)
     else:
         attest(args.root)
 

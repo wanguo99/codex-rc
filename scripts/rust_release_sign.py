@@ -231,14 +231,19 @@ def validate_package(info, evidence, binary_hash, info_hash):
     )
 
 
-def predecessor(previous):
+def _predecessor(previous):
     require(previous.name == BINARY, "Expected previous codex-rc")
     raw = read(previous.with_name(INFO), MEMBERS[INFO])
     old = document(raw)
-    evidence = document(read(previous.with_name(EVIDENCE), MEMBERS[EVIDENCE]))
+    receipt = read(previous.with_name(EVIDENCE), MEMBERS[EVIDENCE])
+    evidence = document(receipt)
     binary_hash = read(previous, LIMIT, hash_only=True)
     validate_package(old, evidence, binary_hash, digest(raw))
-    return old, binary_hash, digest(raw)
+    return old, binary_hash, digest(raw), digest(receipt)
+
+
+def predecessor(previous):
+    return _predecessor(previous)[:3]
 
 
 def audit_reports(members, info, previous, binary_hash, binary_size):
@@ -283,7 +288,7 @@ def manifest(archive, previous, commit, version, tag, key_hash, candidate=None):
     """Derive every signed field from the actual inputs and explicit expectations."""
     rank = version_key(version)
     require(SHA.fullmatch(commit) and tag in (None, "v" + version), "Unexpected commit or tag")
-    old, prior_binary, prior_info = predecessor(previous)
+    old, prior_binary, prior_info, prior_evidence = _predecessor(previous)
     prior = old["rustCommit"]
     old_rank = version_key(old["version"])
     require(prior != commit and rank >= old_rank, "Wrong predecessor or downgrade")
@@ -307,6 +312,12 @@ def manifest(archive, previous, commit, version, tag, key_hash, candidate=None):
     info = document(members[INFO])
     evidence = document(members[EVIDENCE])
     validate_package(info, evidence, hashes[BINARY], hashes[INFO])
+    if "previousEvidenceSha256" in evidence:
+        require(
+            evidence["previousEvidenceSha256"] == prior_evidence
+            and evidence.get("previousPackageInfoSha256") == prior_info,
+            "Previous build evidence mismatch",
+        )
     require(
         info["buildProfile"] == "update"
         and info["commit"] == commit

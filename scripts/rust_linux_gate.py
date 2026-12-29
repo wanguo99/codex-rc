@@ -93,7 +93,7 @@ def plan(source, event, ref, commit, baseline=None):
     return result
 
 
-def web_check(root, port, index_sha, assets):
+def web_check(root, port, index_sha, assets, *, predecessor=None):
     tls = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
     tls.load_verify_locations(cadata=linux.read(root / "state/tls.crt", 65536).decode("ascii"))
     client = http.client.HTTPSConnection("127.0.0.1", port, context=tls, timeout=5)
@@ -108,7 +108,20 @@ def web_check(root, port, index_sha, assets):
     try:
         require(linux.document(get("/api/v2/health/ready"))["status"] == "ready", "Not ready")
         get("/api/v2/targets", 401)
-        require(linux.sha(get("/")) == index_sha, "Wrong workbench")
+        if predecessor is None:
+            require(linux.sha(get("/")) == index_sha, "Wrong workbench")
+        else:
+            from rust_previous_index import probe_rust
+
+            binary, manifest, inventory = predecessor
+            receipt = probe_rust(
+                binary, manifest, inventory, fixture_port=port, tls_cert=root / "state/tls.crt"
+            )
+            require(
+                receipt["previousIndexSha256"] == index_sha
+                and receipt["firstSha256"] == inventory.get("previousIndexSha256", index_sha),
+                "Unverified previous index",
+            )
         for path, digest in assets.items():
             require(
                 linux.FINGERPRINT.fullmatch(path) and linux.sha(get("/" + path)) == digest,
@@ -118,7 +131,7 @@ def web_check(root, port, index_sha, assets):
         client.close()
 
 
-def startup(binary, root, index_sha, assets, *, fresh):
+def startup(binary, root, index_sha, assets, *, fresh, predecessor=None):
     """Bootstrap via a private PTY and reuse only this disposable profile on replacement."""
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))
@@ -148,7 +161,7 @@ def startup(binary, root, index_sha, assets, *, fresh):
                         startup_log.extend(os.read(master, 4096))
                         require(len(startup_log) <= 65536, "Excessive startup output")
                 require(startup_log.count(b"Initial admin password") == int(fresh), "Unexpected bootstrap")
-                web_check(root, port, index_sha, assets)
+                web_check(root, port, index_sha, assets, predecessor=predecessor)
                 child.send_signal(signal.SIGINT)
                 require(child.wait(timeout=15) == 0, "Shutdown failed")
             finally:
@@ -190,7 +203,14 @@ def replacement(candidate, previous, manifest, inventory):
             else:
                 digest = manifest["binary"]
                 stage(candidate / "codex-rc", digest, manifest["packageInfoSha256"])
-            startup(exe, root, (prior if old else current)["indexSha256"], assets, fresh=bootstrap)
+            startup(
+                exe,
+                root,
+                (prior if old else current)["indexSha256"],
+                assets,
+                fresh=bootstrap,
+                predecessor=(exe, manifest, inventory) if old else None,
+            )
             observed = linux.digest(exe)
             require(observed == digest, "Executed binary changed during smoke")
             return observed

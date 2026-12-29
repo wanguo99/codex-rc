@@ -13,6 +13,7 @@ import re
 import shutil
 import stat
 import struct
+import sys
 import subprocess
 import tarfile
 import tempfile
@@ -158,7 +159,7 @@ def clean_index(index, commit):
     return index.replace(marker, b"</head>")
 
 
-def retained(files, commit):
+def retained(files, commit, *, history=None):
     """Bind both retained and shared names to the source manifest and actual bytes."""
     if "portable-release.json" not in files:
         require(b"codex-rc-build" not in files["index.html"].lower(), "Build marker without manifest")
@@ -195,7 +196,14 @@ def retained(files, commit):
             origins[name] = group
     require(origins, "Missing previous assets")
     current = {name for name in files if FINGERPRINT.fullmatch(name) and origins.get(name) != "retained"}
-    history = [] if current == origins.keys() else [sorted(name.removeprefix("assets/") for name in origins)]
+    if history is None:
+        history = (
+            [] if current == origins.keys() else [sorted(name.removeprefix("assets/") for name in origins)]
+        )
+    else:
+        from rust_retained_history import generations
+
+        require([list(g) for g in generations(files, commit)] == history, "Wrong historical sources")
     require(manifest["assetHistory"] == history, "Unexpected retained history")
     return origins, manifest
 
@@ -315,6 +323,71 @@ def check_notices(inventory, review):
     require(expected == components.keys(), "Inventory and notice components disagree")
 
 
+def history_from_reports(evidence, inventory, review):
+    """History is optional only for the original two-source package layout."""
+    if "previousEvidenceSha256" not in evidence:
+        require(
+            all(k not in inventory for k in ("historySources", "assetHistory", "previousIndexSha256")),
+            "Unexpected historical sources",
+        )
+        return None
+    require(
+        evidence["profile"] == "update"
+        and SHA256.fullmatch(evidence["previousEvidenceSha256"])
+        and SHA256.fullmatch(evidence["previousPackageInfoSha256"])
+        and SHA256.fullmatch(inventory["previousIndexSha256"]),
+        "Missing authenticated predecessor evidence",
+    )
+    # Both reports are part of the same signed archive. Each historical
+    # generation retained by the stock packager needs a real audited source.
+    generations = inventory["assetHistory"]
+    origins = inventory["historySources"]
+    require(
+        isinstance(generations, list) and isinstance(origins, list) and len(generations) == len(origins) <= 3,
+        "Missing history identities",
+    )
+    expected = {"current", "previous"}
+    commits = {inventory["commit"]}
+    for index, item in enumerate(origins):
+        tag, source = item["tag"], item["commit"]
+        require(
+            set(item) == {"tag", "commit"}
+            and COMMIT.fullmatch(source)
+            and source not in commits
+            and (
+                (tag == "previous" and index == 0 and source == inventory["previousCommit"])
+                or (tag == f"history{len(expected) - 1}" and source != inventory["previousCommit"])
+            ),
+            "Unidentified historical frontend",
+        )
+        expected.add(tag)
+        commits.add(source)
+    require(inventory["frontend"].keys() == expected, "Unaudited frontend source")
+    require(review["previousCommit"] == inventory["previousCommit"], "Unexpected prior review")
+    # The packager elides the immediate generation only when the old and
+    # current immutable file sets coincide. In that case all active files
+    # are shared, even if older, different generations remain.
+    declared = inventory["previousAssets"]
+    active = {
+        name.removeprefix("assets/")
+        for name in inventory["embedded"]
+        if FINGERPRINT.fullmatch(name) and declared.get(name) != "retained"
+    }
+    previous = set(generations[0]) if origins and origins[0]["tag"] == "previous" else active
+    shared = {name.removeprefix("assets/") for name, group in declared.items() if group == "shared"}
+    require(shared == active.intersection(previous), "Shared set differs from immediate predecessor")
+    return generations
+
+
+def checked_history(data):
+    evidence = document(data["build-evidence.json"])
+    inventory, review = (document(data[name]) for name in REPORTS)
+    for field, name in zip(("componentInventorySha256", "noticeReviewSha256"), REPORTS, strict=True):
+        if "previousEvidenceSha256" in evidence or field in evidence:
+            require(evidence.get(field) == sha(data[name]), "Unbound history reports")
+    return history_from_reports(evidence, inventory, review)
+
+
 def check_reports(data, info, binary_sha, size, hashes, origins, previous, root):
     evidence, inventory, review = (document(data[name]) for name in ("build-evidence.json", *REPORTS))
     commit = info["commit"]
@@ -341,13 +414,14 @@ def check_reports(data, info, binary_sha, size, hashes, origins, previous, root)
             and report["requiresManualReview"] is True,
             "Report identity mismatch",
         )
+    history = checked_history(data)
     previous_commit = inventory["previousCommit"]
     if previous_commit is not None:
         require(
             COMMIT.fullmatch(previous_commit)
             and previous_commit != commit
             and evidence.get("previousCommit", previous_commit) == previous_commit
-            and inventory["frontend"].keys() == {"current", "previous"},
+            and (history is not None or inventory["frontend"].keys() == {"current", "previous"}),
             "Missing prior source evidence",
         )
     else:
@@ -373,11 +447,17 @@ def check_reports(data, info, binary_sha, size, hashes, origins, previous, root)
     if previous is not None:
         require(
             previous["previousCommit"] == previous_commit
-            and previous["previousIndexSha256"] == inventory["frontend"]["previous"]["indexSha256"]
+            and previous["previousIndexSha256"]
+            == (
+                inventory["previousIndexSha256"]
+                if history is not None
+                else inventory["frontend"]["previous"]["indexSha256"]
+            )
             and inventory["previousAssets"] == origins,
             "Stale retention",
         )
     else:
+        require(history is None, "Historical sources without a release manifest")
         shared = {key: "shared" for key in hashes if previous_commit and FINGERPRINT.fullmatch(key)}
         require(
             inventory["previousAssets"] == shared,
@@ -447,7 +527,7 @@ def inputs(candidate, stage, root, commit, dist):
     hashes = {name: sha(body) for name, body in files.items()}
     check_package(info, commit, hashes)
     check_sources(info, root)
-    origins, previous = retained(files, commit)
+    origins, previous = retained(files, commit, history=checked_history(data))
     check_reports(data, info, binary_sha, binary.stat().st_size, hashes, origins, previous, root)
     template = read(root / "examples/rust-rc.toml")
     require(sha(template) == info["exampleSha256"], "Configuration differs from embedded example")
@@ -590,4 +670,5 @@ def main():
 
 
 if __name__ == "__main__":
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
     main()

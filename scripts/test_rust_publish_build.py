@@ -35,6 +35,7 @@ set -euo pipefail
 [[ $# == 1 && $1 == update && $PWD == "$HOME/source" && $(umask) == 0077 ]]
 [[ $TMPDIR == "$HOME" && $TEMP == "$HOME" && $TMP == "$HOME" && $RUST_TMPDIR == "$HOME" ]]
 [[ $XDG_CACHE_HOME == "$HOME" && $GIT_ALLOW_PROTOCOL == "" && $GIT_CONFIG_NOSYSTEM == 1 ]]
+[[ -z ${PREVIOUS_EVIDENCE_SHA256+x} ]]
 [[ -z ${DOCKER_HOST+x} && -z ${GIT_DIR+x} && -z ${npm_config_cache+x} && -z ${CARGO_HOME+x} ]]
 [[ $PREVIOUS_EXE == "$HOME/prior/codex-rc" && $OUT == "$HOME/output" ]]
 printf "%s" "$RUST_BUILDER_IMAGE"
@@ -43,7 +44,13 @@ printf "%s" "$RUST_BUILDER_IMAGE"
             extra = dict(
                 OUT=str(work / "output"), PREVIOUS_EXE=str(work / "prior/codex-rc"), RUST_BUILDER_IMAGE=IMAGE
             )
-            with patch.dict(os.environ, DOCKER_HOST="disabled", GIT_DIR="ignored", OUT="ignored"):
+            with patch.dict(
+                os.environ,
+                DOCKER_HOST="disabled",
+                GIT_DIR="ignored",
+                OUT="ignored",
+                PREVIOUS_EVIDENCE_SHA256="ignored",
+            ):
                 output = build.run(
                     ["/bin/bash", "scripts/container-build-rust.sh", "update"],
                     work,
@@ -297,6 +304,8 @@ class Publish(unittest.TestCase):
         for change in (
             {"previous_binary": "1" * 64},
             {"previous_info": "1" * 64},
+            {"previous_evidence_sha256": ""},
+            {"previous_evidence_sha256": "1" * 64},
             {"commit": self.f.previous},
             {"image": "latest"},
             {"output": self.f.repo / "out"},
@@ -308,6 +317,38 @@ class Publish(unittest.TestCase):
         with self.assertRaises(ValueError):
             build.build_candidate(**self.build_options)
         self.assertFalse(self.order)
+
+    def test_pinned_reports_copied_and_required_in_archive(self):
+        f = self.f
+        path = f.old.with_name(signing.EVIDENCE)
+        old = signing.document(path.read_bytes())
+        for name, field in (
+            (signing.INVENTORY, "componentInventorySha256"),
+            (signing.REVIEW, "noticeReviewSha256"),
+        ):
+            old[field] = linux.digest(fixtures.save(f.old.parent, name, {"source": name}))
+        fixtures.save(f.old.parent, signing.EVIDENCE, old)
+        pin = linux.digest(path)
+
+        def inspect(args, work, **kwargs):
+            if args[0] == "/bin/bash":
+                self.assertEqual(kwargs["extra"]["PREVIOUS_EVIDENCE_SHA256"], pin)
+                for name in linux.REPORTS:
+                    self.assertEqual((work / "prior" / name).read_bytes(), f.old.with_name(name).read_bytes())
+            return self.job(args, work, **kwargs)
+
+        # The job returns a plain update that omitted the explicitly requested
+        # history. Its remaining hashes are consistent and must not suffice.
+        with patch.object(build, "run", side_effect=inspect), self.assertRaisesRegex(ValueError, "omitted"):
+            build.build_candidate(**self.build_options, previous_evidence_sha256=pin)
+        self.assertEqual(self.order, ["cache", "update"])
+        self.assertFalse(self.candidate.exists())
+        self.order.clear()
+        fixtures.save(f.old.parent, signing.REVIEW, {"source": "drift"})
+        with self.assertRaisesRegex(ValueError, "Previous report mismatch"):
+            build.build_candidate(**self.build_options, previous_evidence_sha256=pin)
+        self.assertFalse(self.order)
+        self.assertFalse(self.candidate.exists())
 
     def test_missing_cache_wrong_receipt_and_failed_smoke_never_export(self):
         for step in ("cache", "smoke", "tamper"):
@@ -376,7 +417,17 @@ class Publish(unittest.TestCase):
             signing.SUMS,
             b"".join(signing.checksum(name, linux.digest(f.candidate / name)) for name in signing.TESTED),
         )
-        linux.assemble(f.candidate, f.candidate, f.sha, f.dist, root=f.repo)
+        # Assembly now refuses this metadata itself. Still test the independent
+        # publication check on a well-formed archive with both checksums rebuilt.
+        with self.assertRaisesRegex(ValueError, "Unbound history reports"):
+            linux.assemble(f.candidate, f.candidate, f.sha, f.dist, root=f.repo)
+        self.assertFalse((f.candidate / linux.ARCHIVE).exists())
+        members, hashes, _ = signing.unpack((f.archive / linux.ARCHIVE).read_bytes())
+        members[signing.EVIDENCE] = (f.candidate / signing.EVIDENCE).read_bytes()
+        hashes[signing.EVIDENCE] = linux.sha(members[signing.EVIDENCE])
+        members[signing.SUMS] = b"".join(signing.checksum(name, hashes[name]) for name in linux.MEMBERS[:-1])
+        linux.write_archive(f.candidate, f.candidate / "codex-rc", members)
+        signing.unpack((f.candidate / linux.ARCHIVE).read_bytes())
         with self.assertRaisesRegex(ValueError, "build evidence"):
             build.measured(f.candidate, f.old, f.sha, "0.0.4")
 

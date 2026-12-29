@@ -508,6 +508,28 @@ PREVIOUS_EXE="$PREVIOUS" bash scripts/container-build-rust.sh update
 
 `package` 和 `update` 生成内部验收包并重新解包验证，不执行部署。候选目录的 `component-inventory.json` 和 `notice-review.json` 记录 ELF 依赖、锁定版本、编译产物、内嵌文件和许可文本。使用标准文本替代的项目还须人工核对。版本、安装路径和回退数据仍需按实际候选单独验收。
 
+#### 连续更新与首页核对
+
+前版是已打标的 Rust 私有候选时，先从独立可信的构建记录取得前版 `build-evidence.json` 的 SHA-256。将前版的 `codex-rc`、`package-info.json`、`build-evidence.json`、`component-inventory.json` 和 `notice-review.json` 放在同一私有目录。构建、切换和签名均应使用隔离环境。只对本机已核验的候选做演练。
+
+```bash
+PREVIOUS_EXE="$PREVIOUS" PREVIOUS_EVIDENCE_SHA256="$TRUSTED_SHA256" \
+  OUT="$NEW_CANDIDATE" bash scripts/container-build-rust.sh update
+```
+
+[私有构建入口](../scripts/rust_publish_build.py)的 `build` 子命令对应参数为 `--previous-evidence-sha256`。该摘要不能从收到的待验证目录自行推定。构建器在断网只读容器内核对包信息、导出公开资源，再与前版提交干净重建的 Web 比对。最多保留三代资源，纯后端更新不额外占用一代。保留文件的原始字节、压缩副本、来源和许可文本需能追溯。历史组件缺少许可文本或摘要不一致时停止。
+
+取得[私有验签](../scripts/rust_release_sign.py)所需的测试公钥和同批签名目录后，使用[前版首页专项](../scripts/verify-rust-previous-index.sh)。`OLD_DIST`、`NEXT_DIST` 分别指前后两版的干净 Web 构建目录，最后一个目录用于再验证本次更新程序日后作为前版的行为。
+
+```bash
+bash scripts/verify-rust-previous-index.sh "$PREVIOUS" "$OLD_DIST" \
+  "$NEW_CANDIDATE" "$SIGNED" "$TEST_PUBLIC_KEY" "$NEW_COMMIT" "$NEXT_DIST"
+```
+
+升级和回退均对独立 HTTPS 服务读取两次首页，校验证书、程序、原始包信息及前版提交。旧包信息缺少首页摘要时，使用包内完整资源树摘要核对同一程序导出的清单。只有位置、数量和内容都符合的构建标记才可在内存中去除，再比对打包前摘要。读取不一致、标记异常、候选过期或多余字节都会停止演练。验证不改动发行文件，不使用共享服务或实际设备。
+
+#### 共用镜像的离线移交
+
 本轮已导出 `codex-rc-rust-builder-1.101.0-p5.tar.gz`，镜像 ID 为 `sha256:9972c2f76f80ba852e2500af519e2095a92c3c384acb5606a237b852cc31fff4`。归档与同名 `.sha256` 文件由开发者线下移交，原构建机存放在忽略目录 `.local/containers/`。P5-02 改动了 Cargo 依赖声明，旧版归档与当前锁文件不匹配。接收方可在归档目录执行以下命令。
 
 ```bash

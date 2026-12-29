@@ -189,10 +189,19 @@ def verify_public(root, files, installed):
     return found
 
 
-def frontend(root, tag, notices):
+def frontend(root, tag, notices, *, verified_history=False):
     info, installed = npm_inventory(root, tag, notices)
     report = json.loads(
-        subprocess.check_output(["node", Path(__file__).with_suffix(".mjs"), root, "--modules"], timeout=240)
+        subprocess.check_output(
+            [
+                "node",
+                Path(__file__).with_suffix(".mjs"),
+                root,
+                "--modules",
+                *(["--verified-history"] if verified_history else []),
+            ],
+            timeout=240,
+        )
     )
     files = report["files"]
     manifest = None

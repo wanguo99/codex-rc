@@ -27,6 +27,13 @@ if [[ $mode == test ]]; then
 fi
 base=""
 web_receipt=""
+history=${PREVIOUS_EVIDENCE_SHA256:-}
+if [[ -n $history ]]; then
+  [[ $mode == update && $history =~ ^[0-9a-f]{64}$ ]] || {
+    echo 'Use a trusted preceding build evidence SHA-256 for update only.' >&2
+    exit 2
+  }
+fi
 web_only=0
 if [[ ${RUST_WEB_REF+x} || ${PORTABLE_BASELINE+x} ]]; then
   [[ $mode == package && -z ${PREVIOUS_EXE:-} ]] || {
@@ -75,12 +82,24 @@ else
       "$sha" "$ref" "$fallback" "$base" "$work/previous"
     web_receipt=$(sha256sum "$work/previous/baseline-source.json" | cut -d " " -f 1)
   elif [[ $mode == update ]]; then
-    python3 -IB "$work/src/scripts/rust_build_source.py" stage "${PREVIOUS_EXE:?Provide the previous candidate}" "$work/previous" "$sha"
+    inherited=()
+    if [[ -n $history ]]; then inherited+=(--history-sha256 "$history"); fi
+    python3 -IB "$work/src/scripts/rust_build_source.py" stage "${PREVIOUS_EXE:?Provide the previous candidate}" "$work/previous" "$sha" "${inherited[@]}"
     docker run --rm --read-only --network none --pull never --user "$(id -u):$(id -g)" \
       --security-opt=no-new-privileges --cap-drop=ALL \
       --mount "type=bind,src=$work/previous/codex-rc,dst=/previous,readonly" \
       "$image" /previous --package-info > "$work/observed.json"
     cmp "$work/previous/package-info.json" "$work/observed.json"
+    if [[ -n $history ]]; then
+      # A separate mount contains only this job's public export. Never pass
+      # it through a checked-out web tree or expose the build job to it.
+      mkdir -m700 "$work/export"
+      docker run --rm --read-only --network none --pull never --user "$(id -u):$(id -g)" \
+        --security-opt=no-new-privileges --cap-drop=ALL -e HOME=/r -e TMPDIR=/r -e TEMP=/r -e TMP=/r \
+        --mount "type=bind,src=$work/previous/codex-rc,dst=/previous,readonly" \
+        --mount "type=bind,src=$work/export,dst=/r" "$image" /previous --export-public-assets /r/files
+      mv -T "$work/export/files" "$work/exported"
+    fi
     base=$(python3 -IB -c 'import json,sys;print(json.load(open(sys.argv[1]))["rustCommit"])' "$work/observed.json")
     git archive "$base" frontend | tar -xf - -C "$work/previous"
   fi
@@ -121,7 +140,7 @@ if [[ $mode == prepare ]]; then
 fi
 echo "Building $sha with $image"
 docker run "${opts[@]}" --network none -e CARGO_NET_OFFLINE=true -e npm_config_offline=true \
-  -e MODE="$mode" -e PREVIOUS_COMMIT="$base" -e WEB_SOURCE_SHA256="$web_receipt" -e BUNDLED="$bundled" -e CODEX_RC_RUST_COMMIT="$sha" \
+  -e PREVIOUS_EVIDENCE_SHA256="$history" -e MODE="$mode" -e PREVIOUS_COMMIT="$base" -e WEB_SOURCE_SHA256="$web_receipt" -e BUNDLED="$bundled" -e CODEX_RC_RUST_COMMIT="$sha" \
   -e CODEX_RC_WEB_COMMIT="$sha" -e CODEX_RC_BUILD_PROFILE="$mode" "$image" bash -ec '
   set -euo pipefail
   if [[ $BUNDLED == 1 ]]; then
@@ -146,6 +165,10 @@ docker run "${opts[@]}" --network none -e CARGO_NET_OFFLINE=true -e npm_config_o
     else
       npm --prefix "$prior" ci --no-audit --no-fund --offline
       npm --prefix "$prior" run build
+    fi
+    if [[ -n $PREVIOUS_EVIDENCE_SHA256 ]]; then
+      retain+=(--history-sha256 "$PREVIOUS_EVIDENCE_SHA256")
+      review+=(--history-sha256 "$PREVIOUS_EVIDENCE_SHA256")
     fi
     python -IB scripts/rust_retain_assets.py "${retain[@]}"
     python -IB scripts/rust_retain_assets.py "${retain[@]}" --verify
