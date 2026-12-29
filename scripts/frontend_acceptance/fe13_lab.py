@@ -22,6 +22,7 @@ ORIGIN = "9b68fa976d734ff71ae3ac42d74d9a41b14510c9"
 MATRIX = "83c6b6f00db62c3a27a66f4dfde7117f82c5dd0f600fbfa18c152cfbd88606d9"
 FOLDERS = ("backend", "tests", "scripts", "docs")
 WEBS = {"origin": "frontend", "rust": "rust-frontend"}
+PAIRS = {"plans": "fe13_plan_pair.py", "menus": "fe13_menus_pair.py", "layout": "fe12_appearance_pair.py"}
 
 
 def check(ok, message):
@@ -160,8 +161,8 @@ def run(lab, suite, args):
         check(not any(s.startswith("--frontend") for s in args), "Frontend is fixed when preparing the lab")
         script = "run_browser.py"
         flags = ["--fe13", "--frontend", str(lab / "frontend")]
-    elif suite == "plans":
-        script = "fe13_plan_pair.py"
+    elif suite in PAIRS:
+        script = PAIRS[suite]
         flags = []
         check(not any(s.startswith("--rust") for s in args), "A/B labs are Python only")
     else:
@@ -191,7 +192,7 @@ def main():
     create = actions.add_parser("prepare")
     create.add_argument("--frontend", choices=WEBS, required=True)
     create.add_argument("--commit", required=True)
-    for name in ("verify", "browser", "services", "plans"):
+    for name in ("verify", "browser", "services", *PAIRS):
         actions.add_parser(name, add_help=False)
     args, extra = parser.parse_known_args()
     lab = args.lab.resolve()

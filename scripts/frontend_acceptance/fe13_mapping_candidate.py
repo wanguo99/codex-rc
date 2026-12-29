@@ -12,6 +12,10 @@ from fe13_mapping_sources import PRODUCT, contents, parts
 # number. A changed or duplicated fragment must be reviewed again.
 REQUEST = "rust-frontend/src/application/commands/usePlanRequest.ts"
 REPLACEMENTS = {
+    "rust-frontend/src/domain/sessionOrder.ts:58": (
+        "rust-frontend/src/domain/sessionOrder.ts",
+        "const positions = new Map(previous)",
+    ),
     "rust-frontend/src/features/interactions/useDock.ts:107": (
         "rust-frontend/src/features/interactions/useDock.ts",
         "function hide(key: string, group?: Group, item?: Pending)",
