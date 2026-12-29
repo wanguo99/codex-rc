@@ -282,3 +282,37 @@ python3 -EsB integration/native_results.py "$pins" "$space/verified.json" "$spac
   --lab "$space/extra/lab" --filtered-log "$space/filtered.log" --markers "$space/markers" \
   --cargo-log "$logC" "$logBackendC" "$logD" --engineering "$space/engineering-C.json" "$space/engineering-D.json"
 ```
+
+## 固定负载与页面检查
+
+使用 001，先准备同一套 Playwright 和虚拟环境。两种页面取 A/B 构建的 dist，使用同一个固定前端提交提供的测试脚本。无外部网络。用各组独立工程日志验证已完成的类型、格式和资源预算。出现失败时逐条执行，保留原始日志和返回码。
+
+```bash
+python -EsB integration/load_lab.py "$pins" "$matrix" "$space/pressure" --jobs catalog timeline --samples 3
+python -EsB integration/load_lab.py "$pins" "$matrix" "$space/other" --jobs timeline --engines firefox webkit
+python -EsB integration/load_lab.py "$pins" "$matrix" "$space/startup" --jobs startup --engines chromium firefox webkit
+python -EsB integration/load_lab.py "$pins" "$matrix" "$space/viewport" \
+  --jobs breakpoints landscape rail panel motion accessible --engines chromium firefox webkit
+python -EsB integration/load_lab.py "$pins" "$matrix" "$space/recheck-focus" --groups A --jobs accessible rail
+python3 -EsB integration/load_results.py "$pins" "$space/verified.json" "$space/load.json" \
+  --first "$space/pressure" "$space/other" "$space/viewport" --retest "$space/recheck-focus" --startup "$space/startup"
+python3 -EsB integration/quality_results.py "$pins" "$space/verified.json" "$space/quality.json" \
+  --logs "$logA" "$logB" "$logC" "$logD"
+```
+
+`quality_results.py` 需要上述四份 `engineering-组名.json` 与复建的 `verified.json` 在同一目录。原始脚本使用现有的时限和阈值。聚合检查重算中位数、P95、请求上限、读写次数和资源变化，保留各阶段失败，不能替代工程总状态。
+
+## 004 增量
+
+独立装配 004 的 B、D。按 FE13 专项步骤在干净检出保留 Python 原始日志。从联调检出执行下列检查，变量分别为当批清单、新矩阵和增量报告目录。
+
+```bash
+python3 -EsB integration/frontend_checks.py "$p4" "$fe4" "$space/python4.log" "$inc4/python.json"
+python -EsB integration/web_lab.py "$p4" "$matrix4" "$space/catalog-tests" B \
+  --jobs catalog-current stream pending preview session-list --engines chromium firefox webkit
+python3 -EsB integration/engineering.py "$p4" "$inc4/increment.json" B "$inc4/catalog-tests.json" --web "$space/catalog-tests"
+changed='delivery competition focus revision coalesced queue denied interaction-popup interaction-inline pending-stack pending-dismissal detached receipts catalog-round catalog-recovery catalog-inspection creation-receipts delivery-scope-epoch delivery-scope-permission'
+python -EsB integration/paired.py "$p4" "$matrix4" "$space/catalog" --groups B D --views desktop touch --cases $changed
+python3 -EsB integration/rollup.py "$p4" "$matrix4" "$inc4/catalog.jsonl" "$space/catalog" \
+  --groups B D --cases $changed --engines chromium --views desktop touch
+```

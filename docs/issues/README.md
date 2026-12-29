@@ -67,3 +67,8 @@
 
 - **INT-017 · P2 · Python 参考用例与执行环境**　F09-006/008/010、W08-126。C 工程内主线 Python 用例 `test_commercial_runtime_events.RuntimeEvents.test_timeout_and_rpc_error_are_distinct_from_ssh_loss` 在模拟超时、RPC 出错后等待恢复订阅，`tests/test_commercial_runtime_events.py:873` 调用的等待于第 293 行超时。无真实连接或用户操作。A 全套、B 独立 Python 以及 D 的 Python 通过。原模块另测 [23/23](../acceptance/001/runtime-events-retest.json)，[C 全套复测](../acceptance/001/engineering-C.json)的 104 个模块、用例和跳过编号一致，无失败。首轮保留，复查资源竞争和调度，不调大时限。无产品修复提交。
 - **INT-018 · P1 · 候选审核材料缺失**　F24-103、F24-157，构建环节无原生作答。A 全流程通过，B 首次止于前端，独立 Python 工程成功。C 的独立后端和 D 的完整构建运行到可信审计均退出 2，`IncompleteAudit`。已匹配锁文件，无法证明审计通过。按[构建约定](../build-framework.md)提供对应 Rust 提交和各自锁文件的有效审计回执及独立摘要后，在新目录重跑两组。不得用现场生成的自证记录或单测结果填补。[C](../acceptance/001/engineering-C.json) · [D](../acceptance/001/engineering-D.json)
+
+## 页面关闭和键盘焦点
+
+- **INT-019 · P2 · 原版触发器恢复**　F21-054，另涉 F03-001、F03-003、F05-001、F05-054、F21-058、F24-028。在宽、窄视口与键盘和触摸输入间切换，关闭资料、设置、用户管理、连接管理、版本及教程。要求触发器能接收焦点、可见且可操作。A 三个内核均有 15/25 场景未满足组合断言，B 均为 0/25。完整 W 和变体见[运行计数](../acceptance/001/load.json)的 `rail` 项。A 的 Chromium 复验仍在 `workspace-rail-return.mjs:168` 失败。合成接口，未发起命令、交互、生命周期、环境或登记写入。C/D 未另做该模拟用例。请主线逐项确认触发器被折叠或替换时的预期。
+- **INT-020 · P2 · 原版保存后的焦点**　F21-060、W24-768，H016 合成响应。在 Chromium 移动视口下放大至 2 倍，按 Enter 保存后出现已保存，再等待焦点回到按钮。A 两次均在 `workspace-accessibility.mjs:103` 超过 30 秒。B 通过。其余内核未执行 Chromium 的缩放步骤，未涉及原生交互，C/D 未独立执行。[原定义](../product-inventory/interactions/W24.md#w24-768)记录的是焦点已在面板外时的 Esc 行为。当前改进断言与该前置条件须分列，不能从超时推断保存失败。两项尚无本轮修复提交。
