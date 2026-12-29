@@ -59,7 +59,47 @@ class ReleaseTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "digest"):
             stage_executable(self.task, binary, 0)
 
-    def archive(self, extra=False):
+    def test_rust_build_accepts_independent_revisions_and_rejects_dirty_or_mismatched_sidecars(self):
+        self.task.rust = True
+        file = self.root / "previous"
+        file.write_text("fixture")
+        file.chmod(0o700)
+        info = dict(
+            os="linux",
+            arch="x86_64",
+            apiVersion=2,
+            commit="a" * 40,
+            rustCommit="a" * 40,
+            webCommit="b" * 40,
+            buildProfile="build",
+        )
+        write(self.root / "package-info.json", info)
+        evidence = dict(
+            profile="config-rust-backend-origin-frontend",
+            buildProfile="build",
+            sourceCommit="a" * 40,
+            webCommit="b" * 40,
+            dirty=False,
+            binarySha256=digest(file),
+            packageInfoSha256=digest(self.root / "package-info.json"),
+        )
+        write(self.root / "build-evidence.json", evidence)
+        self.assertEqual(stage_executable(self.task, file, 0), digest(file))
+        for index, change in enumerate(
+            (
+                {"dirty": True},
+                {"webCommit": "a" * 40},
+                {"buildProfile": "package"},
+                {"trackedSourceModified": True},
+                {"packageInfoSha256": "0" * 64},
+            ),
+            1,
+        ):
+            write(self.root / "build-evidence.json", evidence | change)
+            with self.subTest(change=change), self.assertRaisesRegex(ValueError, "predecessor"):
+                stage_executable(self.task, file, index)
+
+    def archive(self, extra=False, mode=0o755):
         dist = self.root / "dist"
         dist.mkdir(exist_ok=True)
         archive = dist / "codex-rc-linux-amd64.tar.gz"
@@ -72,6 +112,7 @@ class ReleaseTests(unittest.TestCase):
         with tarfile.open(archive, "w:gz") as output:
             for path, body in data.items():
                 record = tarfile.TarInfo(path)
+                record.mode = mode if path == "codex-rc" else 0o644
                 record.size = len(body)
                 output.addfile(record, BytesIO(body))
         (dist / "SHA256SUMS").write_text(f"{digest(archive)}  {archive.name}\n")
@@ -87,6 +128,10 @@ class ReleaseTests(unittest.TestCase):
         (self.root / "release-bin/codex-rc-linux-amd64").write_bytes(b"altered")
         with self.assertRaisesRegex(ValueError, "after assembly"):
             verify_archive(self.root)
+        for invalid in (0o644, 0o4755):
+            self.archive(mode=invalid)
+            with self.assertRaisesRegex(ValueError, "members"):
+                verify_archive(self.root)
         self.archive(extra=True)
         with self.assertRaisesRegex(ValueError, "members"):
             verify_archive(self.root)

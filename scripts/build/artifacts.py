@@ -77,6 +77,13 @@ def export(task, folder):
     print(f"Output: {path}")
 
 
+class IncompleteAudit(SystemExit):
+    """An explicit audit prerequisite was unavailable. The run must not pass."""
+
+    def __init__(self):
+        super().__init__(2)
+
+
 @contextmanager
 def receipt(task):
     """Write fresh records outside Devtool's cleanable latest-task output."""
@@ -92,7 +99,7 @@ def receipt(task):
             record,
             task.record(
                 task=task.name,
-                status="failed",
+                status="incomplete" if isinstance(exc, IncompleteAudit) else "failed",
                 error=type(exc).__name__,
                 exitCode=getattr(exc, "returncode", getattr(exc, "code", 1)),
                 seconds=round(time.monotonic() - start, 3),

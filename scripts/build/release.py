@@ -64,7 +64,10 @@ def stage_executable(task, path, number):
             and info["arch"] == "x86_64"
             and info["apiVersion"] == 2
             and info["buildProfile"] in ("build", "package", "update")
-            and info["rustCommit"] == evidence["sourceCommit"]
+            and info["buildProfile"] == evidence.get("buildProfile", evidence.get("profile"))
+            and evidence.get("dirty", False) is False
+            and evidence.get("trackedSourceModified", False) is False
+            and info["commit"] == info["rustCommit"] == evidence["sourceCommit"]
             and info["webCommit"] == evidence.get("webCommit", evidence["sourceCommit"]),
             "Unsupported Rust predecessor",
         )
@@ -158,7 +161,13 @@ def verify_archive(root):
         require(
             len(members) == len(MEMBERS)
             and {m.name for m in members} == MEMBERS
-            and all(m.isfile() and m.size < 256 * 1024 * 1024 for m in members),
+            and all(
+                m.isfile()
+                and m.size < 256 * 1024 * 1024
+                and m.mode == (0o755 if m.name == "codex-rc" else 0o644)
+                and m.uid == m.gid == 0
+                for m in members
+            ),
             "Invalid Linux archive members",
         )
         expected = {}
@@ -289,7 +298,11 @@ git archive "$OLD_WEB:$OLD_PATH" | tar -xf - -C /work/previous/frontend""",
         locks=task.data["locks"],
     )
     if mode == "update":
-        evidence.update(previousCommit=old["rustCommit"], previousWebCommit=old["webCommit"])
+        evidence.update(
+            previousCommit=old["rustCommit"],
+            previousWebCommit=old["webCommit"],
+            previousBinarySha256=control["previous"][0],
+        )
     write(out / "build-evidence.json", evidence)
     run(
         task,

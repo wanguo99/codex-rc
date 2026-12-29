@@ -2,12 +2,13 @@
 
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
 
 from . import dependencies, rust
-from .artifacts import frontend, receipt
+from .artifacts import IncompleteAudit, frontend, receipt
 from .common import Task, digest, fresh, git, main, private, read, require, write
 from .containers import image, run, workspace
 
@@ -35,12 +36,37 @@ npm --prefix frontend run api:generate""",
 def online(task, work, command):
     if task.offline and os.getenv("RC_ONLINE_AUDIT") != "1":
         print("Live audit required. Allow audit network access with RC_ONLINE_AUDIT=1.", file=sys.stderr)
-        raise SystemExit(2)
+        raise IncompleteAudit()
     run(task, work, command, network=True, label="audit")
+
+
+def accessibility_fixture(task, work):
+    """Use the reviewed focus assertion when replaying the exact pre-fix Web tree."""
+    versions = work / "src/versions.json"
+    if task.frontend != "frontend" or not versions.is_file():
+        return
+    relative = "frontend/tests/workspace/accessible-controls.mjs"
+    fixture = work / "src" / relative
+    legacy = "c9fe944a4dd92ebae364eb4c8e91951a22ab8f190b5340f62ddaaa7ef3909fa9"
+    if not fixture.exists() or digest(fixture) != legacy:
+        return
+    revision = read(versions)["framework"]["commit"]
+    require(re.fullmatch("[a-f0-9]{40}", revision), "Invalid test fixture revision")
+    fixture.write_bytes(git(task.src, "show", revision + ":" + relative))
+    fixed = digest(fixture)
+    require(
+        fixed == "fe692c2d1191c3db064b91c10f9f589858c6d96dc8d41e827bacc0bd7e5b16f8",
+        "Unexpected accessibility test fixture",
+    )
+    write(
+        work / "result/accessibility-fixture.json",
+        dict(commit=revision, path=relative, originalSha256=legacy, testSha256=fixed),
+    )
 
 
 def web(task, work):
     root = work / "src"
+    accessibility_fixture(task, work)
     current = read(root / "frontend/package.json")["scripts"]
     web = "frontend"
     if task.frontend == "rust-frontend" and "test:fe13" in current:
@@ -101,7 +127,14 @@ python -B -W error -m unittest discover -b -s tests -v""",
             if source.is_file() and source.resolve() == source:
                 shutil.copyfile(source, work / "audit.json")
         env["RUST_QUALITY_AUDIT_SHA256"] = os.getenv("RUST_QUALITY_AUDIT_SHA256", "")
-        run(task, work, "python -B scripts/build/audit_receipt.py", label="trusted-audit", env=env)
+        try:
+            run(task, work, "python -B scripts/build/audit_receipt.py", label="trusted-audit", env=env)
+        except subprocess.CalledProcessError as error:
+            if error.returncode == 2 and (work / "result/audit.json").is_file():
+                audit = read(work / "result/audit.json")["audit"]
+                if "incomplete" in {audit["npm"], audit["python"]}:
+                    raise IncompleteAudit() from error
+            raise
 
 
 def integration(task, work):

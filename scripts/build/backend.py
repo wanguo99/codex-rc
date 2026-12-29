@@ -43,6 +43,12 @@ def assemble():
             from .rust import build
 
             sha = build(task, assets)
+            details.update(
+                sourceCommit=task.data["sources"][task.backend]["commit"],
+                webCommit=task.data["sources"][task.frontend]["commit"],
+                buildProfile="build",
+                packageInfoSha256=digest(task.result / "package-info.json"),
+            )
         else:
             sha = python_service(task, assets)
         binary = task.result / "codex-rc"
