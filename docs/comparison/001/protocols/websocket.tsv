@@ -1,0 +1,67 @@
+序号	操作	通道	消息	归属F	证据键	实测范围和缺口	A	B	C	D
+1	E00	events	握手	F14-001	workspace_frames.valid+events.E00	新通道路径、目标首帧和正常订阅	部分验证	部分验证	部分验证	部分验证
+2	E00	events	并发准入	F14-002	workspace_frames.capacity	设备、用户和全局准入，记录升级前的 HTTP 拒绝	部分验证	部分验证	部分验证	部分验证
+3	E00	events	接入恢复	F14-004|F14-005|F14-006	workspace_frames.restore	首个客户端业务帧前恢复已验证目标	部分验证	部分验证	部分验证	部分验证
+4	E00	events	投递前授权复核	F14-007	workspace_frames.lifetime+live_scope.scope	会话失效、访问范围变化和清理	部分验证	部分验证	部分验证	部分验证
+5	E00	events	客户端帧校验	F14-003	workspace_frames.valid+workspace_frames.invalid	合成客户端帧的接受、拒绝及关闭	部分验证	部分验证	部分验证	部分验证
+6	E04	events	targets.changed	F14-008|F14-009|F14-025|F21-133	workspace_frames.valid+events.E04	当前目标版本、连接代次、目录与偏好修订	部分验证	部分验证	部分验证	部分验证
+7	E04	events	目标版本兼容读取	F14-008|F14-025|F14-030	—	未单独重放缺少附加版本号时的旧页面行为	未测试	未测试	未测试	未测试
+8	E02	events	workbench.ping	F14-011	workspace_frames.valid+events.E02	联网时单次心跳复用原连接	部分验证	部分验证	部分验证	部分验证
+9	E06	events	workbench.pong	F14-011|F14-033	workspace_frames.valid+events.E02	服务响应匹配心跳序号	部分验证	部分验证	部分验证	部分验证
+10	E03	events	workbench.visibility	F14-013	workspace_presence.visibility+events.E03	可见性切换和重连时的首次上报	部分验证	部分验证	部分验证	部分验证
+11	E08	events	mutes.changed	F14-014|F21-091|F21-092|F21-093|F21-139|F21-140|F21-141|F22-025	workspace_presence.mutes	静音修订与观察端	部分验证	部分验证	部分验证	部分验证
+12	E07	events	service.updating	F14-015|F14-031	workspace_events.lifecycle	隔离预备切换的通知与普通重启，未执行实际更新	部分验证	部分验证	部分验证	部分验证
+13	E01	events	transcript.subscribe	F14-016|F14-017	workspace_events.feed+events.E01	初始选择和带代次的作用域	部分验证	部分验证	部分验证	部分验证
+14	E01	events	取消或替换订阅	F14-016|F14-018	live_negotiation.cleared+live_scope.scope	取消选择和替换后订阅	部分验证	部分验证	部分验证	部分验证
+15	E01	events	transcriptRecoveryV1	F14-025|F14-026	live_negotiation.simultaneous+live_negotiation.renewed	两端不同的恢复协商和续订	部分验证	部分验证	部分验证	部分验证
+16	E05	events	transcript.live	F14-017|F14-018|F14-019	workspace_frames.valid+events.E05	同一订阅的序号及作用域	部分验证	部分验证	部分验证	部分验证
+17	E05	events	正文窗口	F14-019|F14-022	live_predecessors.windows+live_projection.bounds	截断窗口、投影边界	部分验证	部分验证	部分验证	部分验证
+18	E05	events	正文差量与替换	F14-020|F14-021	live_delta.append+live_delta.rewrite+live_delta.snapshots	增量、覆盖和快照	部分验证	部分验证	部分验证	部分验证
+19	E05	events	activity	F14-023|F17-022	live_projection.activity+live_projection.redaction	执行记录投影和隐藏字段	部分验证	部分验证	部分验证	部分验证
+20	E05	events	collaboration	F14-024|F18-080	live_projection.collaboration	协作投影	部分验证	部分验证	部分验证	部分验证
+21	E05	events	streamId、seq 和 baseSeq	F14-025|F14-026	live_predecessors.progress+events.E05	首次重置、后继及基础序号	部分验证	部分验证	部分验证	部分验证
+22	E05	events	resetReason	F14-027	live_predecessors.missing+live_predecessors.pressure+events.E05	缺少前驱、压力和初始重置	部分验证	部分验证	部分验证	部分验证
+23	E05	events	无效服务端帧处理	F14-028	—	未在实际服务配对中单独证明页面收到损坏帧的处理	未测试	未测试	未测试	未测试
+24	E05	events	事件合并与投递超时	F14-005|F14-010|F14-029	live_delta.burst	连续变化结果，未单测全部服务投递超时	部分验证	部分验证	部分验证	部分验证
+25	E09	events	1008	F14-001|F14-003|F14-007	workspace_frames.lifetime	失效后收到 1008	部分验证	部分验证	部分验证	部分验证
+26	E07	events	1012	F14-012|F14-015	workspace_events.lifecycle+live_shutdown.shutdown	普通重启和预备切换的 1012	部分验证	部分验证	部分验证	部分验证
+27	E09	events	1013	F14-002|F14-003|F14-012	workspace_frames.limits	设备预算用尽后收到 1013	部分验证	部分验证	部分验证	部分验证
+28	E09	events	断线与恢复	F14-012|F14-025|F14-031|F14-032	live_reconnect.reconnect+live_predecessors.reattach+events.E00	浏览器中断、再接入及新通道	部分验证	部分验证	部分验证	部分验证
+29	E09	events	主动关闭和断开清理	F14-029	live_scope.abrupt+workspace_frames.churn	断开清理与连接回收	部分验证	部分验证	部分验证	部分验证
+30	T00	terminal	握手	F20-001|F20-002|F20-003	terminal.enabled+terminal.disabled	开关和正常建连	部分验证	部分验证	部分验证	部分验证
+31	T00	terminal	1008	F20-001|F20-003	terminal.enabled+terminal.disabled	握手拒绝为 HTTP 403，未将其记为浏览器收到 1008	部分验证	部分验证	部分验证	部分验证
+32	T00	terminal	首帧与页面容量	F20-004	terminal.enabled+terminal_input.managed	首帧、同一实例并发打开，未测满全局容量	部分验证	部分验证	部分验证	部分验证
+33	T00	terminal	作用域与 SSH 认证	F20-005|F20-006|F20-015	terminal.enabled+terminal_input.retire	同一目标下独立连接与凭据变更	部分验证	部分验证	部分验证	部分验证
+34	T01	terminal	open	F20-004|F20-007|F20-008|F20-010|F20-013	terminal.enabled+terminal_input.managed	临时和受管理终端的初次打开	部分验证	部分验证	部分验证	部分验证
+35	T01	terminal	槽位选择和实例接回	F20-017|F20-018|F20-019|F20-020|F20-021	terminal_slots.multi+terminal_slots.replacement	多槽位及原实例替换	部分验证	部分验证	部分验证	部分验证
+36	T01	terminal	持久能力与降级	F20-008|F20-017|F20-018|F20-021	terminal_transport.transport	临时终端与持久能力不可用时的明确结果	部分验证	部分验证	部分验证	部分验证
+37	T06	terminal	ready	F20-007|F20-008|F20-009|F20-011|F20-019	terminal.enabled+terminal_input.input_frames	实际就绪、尺寸和工作目录	部分验证	部分验证	部分验证	部分验证
+38	T06	terminal	默认目录和目录错误说明	F20-007|F20-008|F20-009|F20-010	terminal_input.input_frames	目录无法使用时的就绪信息与目录说明	部分验证	部分验证	部分验证	部分验证
+39	T05	terminal	inspect	F20-026|F20-027	terminal_poll.one_shot+terminal_browser.inspect	单次检查、面板只读检查	部分验证	部分验证	部分验证	部分验证
+40	T09	terminal	inventory	F20-025|F20-026|F20-027|F20-041	terminal_poll.one_shot+terminal_browser.replacement	清单刷新和旧实例替换后的再查	部分验证	部分验证	部分验证	部分验证
+41	T09	terminal	槽位记录	F20-025|F20-027|F20-028|F20-042	terminal_observations.overlapping+terminal_slots.replacement	实例变化、观测时刻与失败保留	部分验证	部分验证	部分验证	部分验证
+42	T10	terminal	status	F20-025|F20-028|F20-042	terminal_poll.observe	活跃、空闲和不确定状态	部分验证	部分验证	部分验证	部分验证
+43	T12	terminal	二进制输入	F20-012|F20-015	terminal_input.input_frames+terminal_browser.paste	合成字节和粘贴确认，未用真实剪贴板	部分验证	部分验证	部分验证	部分验证
+44	T13	terminal	二进制输出	F20-012|F20-015	terminal_input.input_frames+terminal_transport.transport	回显与临时终端数据	部分验证	部分验证	部分验证	部分验证
+45	T02	terminal	resize	F20-013	terminal_input.input_frames	核对原 PTY 的调整后尺寸	部分验证	部分验证	部分验证	部分验证
+46	T08	terminal	idle	F20-014	—	未执行 29 分钟空闲告警，状态中的 idle 不能代替此消息	未测试	未测试	未测试	未测试
+47	T03	terminal	close	F20-016|F20-022	terminal.enabled+terminal_browser.replacement	显式关闭和旧桥接断开	部分验证	部分验证	未通过	部分验证
+48	T04	terminal	end	F20-023	terminal_slots.multi+terminal_browser.panes	仅结束选定实例	部分验证	部分验证	部分验证	部分验证
+49	T11	terminal	ended	F20-022|F20-023|F20-025	terminal_slots.multi+terminal_slots.eof	主动结束和输出结束后的确认	部分验证	部分验证	部分验证	部分验证
+50	T07	terminal	error	F20-004|F20-016|F20-040	terminal_input.input_frames+terminal_input.retire	服务拒绝帧及凭据变化的错误类型	部分验证	部分验证	部分验证	部分验证
+51	T07	terminal	capacity	F20-004|F20-012|F20-016	—	未独立观察终端容量错误	未测试	未测试	未测试	未测试
+52	T07	terminal	restricted	F20-005|F20-016	—	未在本对照中独立观察仅控制连接限制	未测试	未测试	未测试	未测试
+53	T07	terminal	platform	F20-008|F20-026	—	未在该配对中观察 Windows 目标检查限制	未测试	未测试	未测试	未测试
+54	T07	terminal	changed	F20-005|F20-015|F20-038	terminal_input.retire+terminal_input.input_frames	授权或代次变化后的服务拒绝	部分验证	部分验证	部分验证	部分验证
+55	T07	terminal	credentials	F20-006|F20-016	terminal_input.retire	已撤销凭据不再用于新终端	部分验证	部分验证	部分验证	部分验证
+56	T07	terminal	host	F20-006|F20-016	—	未独立观察终端主机核验错误	未测试	未测试	未测试	未测试
+57	T07	terminal	directory	F20-009|F20-010	terminal_transport.transport	目录标记异常	部分验证	部分验证	部分验证	部分验证
+58	T07	terminal	unsupported	F20-018|F20-021	terminal_transport.transport	指定实例的持久能力不可用	部分验证	部分验证	部分验证	部分验证
+59	T07	terminal	slot	F20-019|F20-020|F20-021	terminal_slots.multi+terminal_input.managed	旧实例不匹配、尝试重复打开	部分验证	部分验证	部分验证	部分验证
+60	T07	terminal	probe	F20-018|F20-026|F20-027	terminal_transport.transport+terminal_browser.replacement	无法确认持久实例、失败状态和再次检查	部分验证	部分验证	部分验证	部分验证
+61	T07	terminal	unknown	F20-023	terminal_slots.multi	明确结束后的结果未知	部分验证	部分验证	部分验证	部分验证
+62	T07	terminal	空闲超时错误	F20-014|F20-016	—	未执行 30 分钟空闲断开	未测试	未测试	未测试	未测试
+63	T07	terminal	connection	F20-012|F20-016	—	未以浏览器连接错误代替该服务端业务错误码	未测试	未测试	未测试	未测试
+64	T07	terminal	frame	F20-004|F20-012|F20-016|F20-039	terminal_input.input_frames+terminal.enabled	终端控制与输入的错误类型	部分验证	部分验证	部分验证	部分验证
+65	T07	terminal	无效服务端数据	F20-012|F20-016|F20-027|F20-040|F20-042	—	未单独输入无效服务端数据	未测试	未测试	未测试	未测试
+66	T03	terminal	正常关闭与断线清理	F20-016|F20-022|F20-038	terminal.enabled+terminal_browser.replacement	关闭和实例变化后的旧桥接释放	部分验证	部分验证	未通过	部分验证

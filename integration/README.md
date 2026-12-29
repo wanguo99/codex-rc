@@ -186,7 +186,7 @@ done
 
 ## 服务对照
 
-001 只接受复核过的后端脚本与 C 程序。使用同一套 Python 3.13 虚拟环境、Node 和 Playwright 缓存。需要 Linux 非特权账号、Bubblewrap、隔离容器构建条件和位于 `/tmp` 外的新私有目录。入口无实际账号、服务地址或外部状态路径选项。短程套件在独立环境执行，禁用长时 `soak`。Windows、macOS 为夹具。先确认隔离环境具备该批次构建所需的本地镜像。每次尝试均使用新目录，失败后可继续独立组，最后一起核对结果。
+001 使用复核过的后端脚本。以下以 C 为例，D 的独立重放见后文。使用同一套 Python 3.13 虚拟环境、Node 和 Playwright 缓存。需要 Linux 非特权账号、Bubblewrap、隔离容器构建条件和位于 `/tmp` 外的新私有目录。入口无实际账号、服务地址或外部状态路径选项。短程套件在独立环境执行，禁用长时 `soak`。Windows、macOS 为夹具。先确认隔离环境具备该批次构建所需的本地镜像。每次尝试均使用新目录，失败后可继续独立组，最后一起核对结果。
 
 ```bash
 service_lab() {
@@ -691,3 +691,44 @@ run_isolated_pair upload-serial "${pairs[@]}" --cases writes-serial-button write
 - `current_order.py` 只在临时副本选取成功提交、相同回读、未重放和原生读取断言。临时目标切换分为同连接代次获得正式偏好、旧代次失效两次独立试验。后者额外核对目标错误码及未消失的另一目标顺序。旧断言、诊断、核对当前坐标及按请求配对的回读均独立存证。
 - `--explain` 只为现有布尔表达式标记首个未满足条件。`ranks-gesture` 记录预期、发出和保存的相对排列。`ranks-point` 在长按后量取行框，仍用旧落点。`ranks-live` 使用新行框中的同一比例。`ranks-sync` 增加各目标的请求数、响应数和修订号。`ranks-confirm` 只接受实际排序提交之后发起的请求对应的响应，原相等检查和时限不变。该观测使用自己的标签。`ranks-reads` 记录页面收到异常副本后各目标的偏好请求数和比较结果。
 - `current_receipts.py` 保留 H053 后的五笔原生归档及六次 H054 检查，另校验 H101 成功上传后的字节、浏览器错误回执和消息发送。串行变体先要求 H086 正常附加、可串行发送并提供输入版本，再检查 H096。服务端身份、原生调用和文件检查沿用同一套夹具。
+
+## 新版服务及协议复核
+
+沿用[服务对照](#服务对照)的环境及 `service_lab` 函数，切换到独立的 D 组产物。按实测决定是否需要复验，不能人为制造本轮的失败。每轮使用新目录。以下 Bash 命令复述首轮和本次实际复验的组合。
+
+```bash
+for part in first socket containers remaining
+do
+  service_lab "d-$part" --pair D --group "$part" --jobs 1 || echo "核对 D $part 逐项记录"
+done
+service_lab D-late-recheck --pair D --suite late --jobs 1
+service_lab D-appearance-recheck --pair D --suite appearance_browser --jobs 1 || echo '保留选择器失败'
+service_lab D-appearance-adapt --pair D --suite appearance_browser --jobs 1 --adapt
+service_lab D-info-adapt --pair D --suite package_info --jobs 1 --adapt
+service_lab d-package-demo --pair D --suite platform_package --jobs 1 --adapt
+python3 -EsB integration/service_results.py integration/batches/001.json "$matrix" "$space/service-D.json" --pair D \
+  --initial "$space/d-first/captures" "$space/d-first/result.log" \
+  --initial "$space/d-socket/captures" "$space/d-socket/result.log" \
+  --initial "$space/d-containers/captures" "$space/d-containers/result.log" \
+  --initial "$space/d-remaining/captures" "$space/d-remaining/result.log" \
+  --repeat "$space/D-late-recheck/captures" "$space/D-late-recheck/result.log" \
+  --repeat "$space/D-appearance-recheck/captures" "$space/D-appearance-recheck/result.log" \
+  --adapted "$space/d-package-demo/captures" "$space/d-package-demo/result.log" \
+  --adapted "$space/D-appearance-adapt/captures" "$space/D-appearance-adapt/result.log" \
+  --adapted "$space/D-info-adapt/captures" "$space/D-info-adapt/result.log"
+for engine in firefox webkit
+do
+  service_lab "D-$engine" --pair D --engine "$engine" --jobs 1 --suite terminal_browser \
+    --suite workspace_presence || echo '保留首次失败'
+done
+service_lab D-paste --pair D --engine firefox --synthetic-paste --suite terminal_browser --jobs 1
+python3 -EsB integration/channel_results.py "$pins" "$matrix" "$space/service-D.json" "$space/channels-D.json" \
+  --group D --logs "$space/d-remaining/captures" "$space/d-first/captures" \
+  --firefox "$space/D-firefox" --webkit "$space/D-webkit" --paste "$space/D-paste"
+```
+
+下列命令只读本次已经公开的 001 结果，输出到新目录。重放产生的新构建号须另做全套同批核验，不能混入 001 的文件。
+
+```bash
+python3 -EsB integration/protocols.py "$pins" docs/acceptance/001 docs/comparison/001 "$space/protocols"
+```
