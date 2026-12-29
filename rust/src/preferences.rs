@@ -49,39 +49,52 @@ fn menu_valid(actions: &[String], all: bool) -> bool {
         && actions.iter().all(|s| ORDER.contains(&s.as_str()))
         && actions.iter().collect::<HashSet<_>>().len() == actions.len()
 }
-const INVALID_MENU: Fault = Fault(
+const INVALID_LAYOUT: Fault = Fault(
     StatusCode::SERVICE_UNAVAILABLE,
     "HTTP_503",
     "个人设置暂时不可用。",
 );
-fn menu(raw: Option<String>, all: bool) -> Api<Value> {
-    match raw {
-        None => Ok(if all { json!(ORDER) } else { json!(SHORTCUTS) }),
-        Some(raw) => {
-            let list: Vec<String> = serde_json::from_str(&raw).map_err(|_| INVALID_MENU)?;
-            if !menu_valid(&list, all) {
-                return Err(INVALID_MENU);
-            }
-            Ok(json!(list))
-        }
-    }
-}
+// Read the base document and the optional layout rows in one snapshot.
+// A side table overrides an old inline value only when that row exists.
+type LayoutRow = (String, Option<String>, Option<String>, Option<String>);
 
 pub(crate) async fn appearance(db: &mut SqliteConnection, user: &User) -> Api<Value> {
-    let row:Option<(String,Option<String>,Option<String>)>=sqlx::query_as("SELECT a.data,m.shortcuts,m.action_order FROM appearance a LEFT JOIN session_menus m USING(workspace,user) WHERE a.workspace=? AND a.user=?")
-      .bind(&user.workspace).bind(&user.id).fetch_optional(db).await?;
-    let Some((raw, shortcuts, order)) = row else {
-        return Ok(json!({"revision":0,"settings":null}));
-    };
-    let mut view = stored_appearance(&raw)?;
-    view["settings"]["sessionMenuActions"] = menu(shortcuts, false)?;
-    view["settings"]["sessionMenuOrder"] = menu(order, true)?;
-    Ok(view)
+    appearance_for(db, &user.workspace, &user.id).await
 }
 
-async fn save_menu(
+async fn appearance_for(db: &mut SqliteConnection, workspace: &str, user: &str) -> Api<Value> {
+    let row: Option<LayoutRow> = sqlx::query_as(
+        "SELECT a.data,m.shortcuts,m.action_order,p.stage_order FROM appearance a
+         LEFT JOIN session_menus m USING(workspace,user)
+         LEFT JOIN plan_preferences p USING(workspace,user)
+         WHERE a.workspace=? AND a.user=?",
+    )
+    .bind(workspace)
+    .bind(user)
+    .fetch_optional(db)
+    .await?;
+    let Some((raw, shortcuts, order, stage)) = row else {
+        return Ok(json!({"revision":0,"settings":null}));
+    };
+    let mut data = parse(&raw).map_err(|_| INVALID_LAYOUT)?;
+    let settings = data["settings"].as_object_mut().ok_or(INVALID_LAYOUT)?;
+    for (field, raw) in [
+        ("sessionMenuActions", shortcuts),
+        ("sessionMenuOrder", order),
+    ] {
+        if let Some(raw) = raw {
+            settings.insert(field.to_owned(), parse(&raw).map_err(|_| INVALID_LAYOUT)?);
+        }
+    }
+    if let Some(stage) = stage {
+        settings.insert("planStageOrder".to_owned(), json!(stage));
+    }
+    decode_appearance(data).map_err(|_| INVALID_LAYOUT)
+}
+
+async fn save_layout(
     db: &mut SqliteConnection,
-    user: &User,
+    (workspace, user): (&str, &str),
     s: &Settings,
     view: &Value,
 ) -> Api<bool> {
@@ -99,12 +112,25 @@ async fn save_menu(
     let a = next.as_ref().unwrap_or(&before);
     let b = sorted.as_ref().unwrap_or(&order);
     sqlx::query("INSERT OR REPLACE INTO session_menus(workspace,user,shortcuts,action_order) VALUES(?,?,?,?)")
-        .bind(&user.workspace).bind(&user.id).bind(a.to_string()).bind(b.to_string()).execute(db).await?;
-    Ok(a != &before || b != &order)
+        .bind(workspace).bind(user).bind(a.to_string()).bind(b.to_string()).execute(&mut *db).await?;
+    let previous = old["planStageOrder"].as_str().unwrap_or("reverse");
+    let stage = s.plan_stage_order.as_deref().unwrap_or(previous);
+    sqlx::query(
+        "INSERT OR REPLACE INTO plan_preferences(workspace,user,stage_order) VALUES(?,?,?)",
+    )
+    .bind(workspace)
+    .bind(user)
+    .bind(stage)
+    .execute(db)
+    .await?;
+    Ok(a != &before || b != &order || stage != previous)
 }
 
 fn stored_appearance(raw: &str) -> Api<Value> {
-    let mut data = parse(raw)?;
+    decode_appearance(parse(raw)?)
+}
+
+fn decode_appearance(mut data: Value) -> Api<Value> {
     let version = data
         .as_object_mut()
         .ok_or(INTERNAL)?
@@ -138,12 +164,16 @@ fn stored_appearance(raw: &str) -> Api<Value> {
         }
     }
     let mut result = json!({"revision":view.revision,"settings":s});
-    if let Some(actions) = &s.session_menu_actions {
-        result["settings"]["sessionMenuActions"] = json!(actions);
-    }
-    if let Some(order) = &s.session_menu_order {
-        result["settings"]["sessionMenuOrder"] = json!(order);
-    }
+    result["settings"]["sessionMenuActions"] = s
+        .session_menu_actions
+        .as_ref()
+        .map_or_else(|| json!(SHORTCUTS), |actions| json!(actions));
+    result["settings"]["sessionMenuOrder"] = s
+        .session_menu_order
+        .as_ref()
+        .map_or_else(|| json!(ORDER), |order| json!(order));
+    result["settings"]["planStageOrder"] =
+        json!(s.plan_stage_order.as_deref().unwrap_or("reverse"));
     Ok(result)
 }
 
@@ -189,7 +219,7 @@ async fn import_legacy(app: &App, u: &User) -> Api<()> {
         .execute(&mut *db)
         .await?;
     if result.rows_affected() > 0 {
-        save_menu(&mut db, u, &value.settings, &view).await?;
+        save_layout(&mut db, (&u.workspace, &u.id), &value.settings, &view).await?;
     }
     db.commit().await?;
     authority.rollback().await?;
@@ -219,6 +249,8 @@ struct Settings {
     session_menu_actions: Option<Vec<String>>,
     #[serde(default, skip_serializing, deserialize_with = "submitted")]
     session_menu_order: Option<Vec<String>>,
+    #[serde(default, skip_serializing, deserialize_with = "submitted")]
+    plan_stage_order: Option<String>,
     theme: String,
     chat_width: u8,
     status_fields: Vec<String>,
@@ -282,6 +314,9 @@ fn validate_settings(s: &Settings) -> Api<()> {
         || s.session_menu_order
             .as_ref()
             .is_some_and(|a| !menu_valid(a, true))
+        || s.plan_stage_order
+            .as_deref()
+            .is_some_and(|order| !matches!(order, "reverse" | "forward" | "unfinished"))
         || !(50..=100).contains(&s.chat_width)
         || s.status_fields.iter().collect::<HashSet<_>>().len() != s.status_fields.len()
         || s.status_fields.iter().any(|v| {
@@ -409,16 +444,10 @@ pub(crate) async fn clear_deleted_mute(
 ) -> Api<Option<i64>> {
     if sqlx::query("DELETE FROM thread_mute_owners WHERE workspace=? AND user=? AND target=? AND thread=? AND scope=?")
        .bind(workspace).bind(user).bind(target).bind(id).bind(scope).execute(&mut *db).await?.rows_affected()==0{return Ok(None);}
-    let Some(raw): Option<String> =
-        sqlx::query_scalar("SELECT data FROM appearance WHERE workspace=? AND user=?")
-            .bind(workspace)
-            .bind(user)
-            .fetch_optional(&mut *db)
-            .await?
-    else {
+    let mut data = appearance_for(db, workspace, user).await?;
+    if data["settings"].is_null() {
         return Ok(None);
-    };
-    let mut data = stored_appearance(&raw)?;
+    }
     let entries = data["settings"]["mutedSessions"]
         .as_array_mut()
         .ok_or(INTERNAL)?;
@@ -431,8 +460,10 @@ pub(crate) async fn clear_deleted_mute(
         .as_i64()
         .and_then(|n| n.checked_add(1))
         .ok_or(INTERNAL)?;
-    data["revision"] = json!(next);
-    data["statusFieldsVersion"] = json!(2);
+    // Keep legacy JSON readable even when cleanup is the first writer.
+    let current = Appearance::deserialize(&data).map_err(|_| INVALID_LAYOUT)?;
+    save_layout(db, (workspace, user), &current.settings, &data).await?;
+    let data = json!({"revision":next,"settings":current.settings,"statusFieldsVersion":2});
     sqlx::query("UPDATE appearance SET data=? WHERE workspace=? AND user=?")
         .bind(data.to_string())
         .bind(workspace)
@@ -464,7 +495,7 @@ async fn save_ui(State(app): State<App>, user: User, Json(mut change): Json<Appe
         return Err(STALE);
     }
     let muted = merge_mutes(s, &view)?;
-    let layout = save_menu(&mut db, &user, s, &view).await?;
+    let layout = save_layout(&mut db, (&user.workspace, &user.id), s, &view).await?;
     let changed = muted || layout;
     let revision = change.revision.checked_add(1).ok_or(INTERNAL)?;
     let data = json!({"revision":revision,"settings":change.settings,"statusFieldsVersion":2});

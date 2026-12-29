@@ -150,7 +150,34 @@ async fn audit(
 #[serde(tag = "type", rename_all = "lowercase", deny_unknown_fields)]
 enum Control {
     Close {},
-    Resize { cols: u32, rows: u32 },
+    End {
+        #[serde(deserialize_with = "instance")]
+        instance: String,
+    },
+    Resize {
+        cols: u32,
+        rows: u32,
+    },
+}
+
+fn instance<'de, D: serde::Deserializer<'de>>(d: D) -> Result<String, D::Error> {
+    let id: String = serde::Deserialize::deserialize(d)?;
+    if !valid_instance(&id) {
+        return Err(serde::de::Error::custom("invalid terminal instance"));
+    }
+    Ok(id)
+}
+fn valid_instance(id: &str) -> bool {
+    id.len() == 32
+        && id
+            .bytes()
+            .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
+}
+
+enum Exit {
+    Detach,
+    Eof,
+    End,
 }
 
 struct Idle {
@@ -222,13 +249,10 @@ async fn serve(
     {
         return Err("frame");
     }
-    if b.instance.as_ref().is_some_and(|instance| {
-        b.slot.unwrap_or_default() == 0
-            || instance.len() != 32
-            || !instance
-                .bytes()
-                .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
-    }) {
+    if b.instance
+        .as_ref()
+        .is_some_and(|instance| b.slot.unwrap_or_default() == 0 || !valid_instance(instance))
+    {
         return Err("frame");
     }
     let _page = {
@@ -410,18 +434,42 @@ async fn serve(
             check().await?;
             let state = rows
                 .iter()
-                .find(|s| s["instance"] == m.instance && s["state"] != "ended")
+                .find(|s| {
+                    s["slot"] == m.slot && s["instance"] == m.instance && s["state"] != "ended"
+                })
                 .ok_or("slot")?["state"]
                 .clone();
             let initial = json!({"type":"status","state":state,"slots":rows});
             io(w.send(Message::Text(initial.to_string().into()))).await?;
         }
-        Ok::<_, &'static str>(Some((ssh, c, started.output)))
+        Ok::<_, &'static str>(Some((ssh, c, started.output, managed, space)))
     };
-    let Some((_ssh, mut ch, started_output)) =
+    let Some((ssh, mut ch, started_output, managed, space)) =
         timeout_at(d, connect).await.map_err(|_| "connection")??
     else {
         return Ok(());
+    };
+    let refresh = || async {
+        let read = async {
+            check().await?;
+            if l.identity().await.is_err() {
+                check().await?;
+                return Ok(None);
+            }
+            check().await?;
+            let at = (crate::store::now() * 1000.0) as i64;
+            let Ok(Some(found)) = inventory::discover(&ssh, &space).await else {
+                return Ok(None);
+            };
+            let rows = inventory::scan(&ssh, &space, found, at).await;
+            check().await?;
+            persistence::reconcile(a, &l, t.revision, &b.thread_id, at, rows)
+                .await
+                .map(Some)
+        };
+        timeout(Duration::from_secs(12), read)
+            .await
+            .unwrap_or(Ok(None))
     };
     let watch = async {
         loop {
@@ -443,7 +491,7 @@ async fn serve(
                 msg = w.recv() => {
                     check().await?;
                     match msg {
-                        None | Some(Ok(Message::Close(_))) => return Ok(()),
+                        None | Some(Ok(Message::Close(_))) => return Ok(Exit::Detach),
                         Some(Ok(Message::Binary(v))) if (1..=65536).contains(&v.len()) => {
                             idle.check(Instant::now())?;
                             io(ch.data_bytes(v)).await?;
@@ -451,7 +499,8 @@ async fn serve(
                         }
                         Some(Ok(Message::Text(t))) if t.len() <= 4096 => {
                             match serde_json::from_str::<Control>(&t) {
-                                Ok(Control::Close {}) => return Ok(()),
+                                Ok(Control::Close {}) => return Ok(Exit::Detach),
+                                Ok(Control::End { instance }) if managed.as_ref().is_some_and(|m|m.instance == instance) => return Ok(Exit::End),
                                 Ok(Control::Resize { cols, rows }) if (2..=500).contains(&cols)
                                     && (1..=300).contains(&rows) => io(ch.window_change(cols, rows, 0, 0)).await?,
                                 _ => return Err("frame"),
@@ -465,7 +514,7 @@ async fn serve(
                     Some(ChannelMsg::Data{data} | ChannelMsg::ExtendedData{data,..}) => {
                         output(w,&data,&check).await?;
                     }
-                    None | Some(ChannelMsg::Eof | ChannelMsg::Close) => return Ok(()),
+                    None | Some(ChannelMsg::Eof | ChannelMsg::Close) => return Ok(Exit::Eof),
                     Some(ChannelMsg::Failure) => return Err("connection"),
                     _ => {}
                 }
@@ -474,7 +523,45 @@ async fn serve(
     };
     let r = tokio::select! {biased;_=l.closed.cancelled()=>Err("changed"),r=watch=>r,r=relay=>r};
     let _ = timeout(Duration::from_secs(2), ch.close()).await;
-    r
+    let exit = r?;
+    let Some(pane) = &managed else { return Ok(()) };
+    let at = match exit {
+        Exit::Detach => return Ok(()),
+        Exit::End => {
+            check().await?;
+            l.identity().await.map_err(|_| "changed")?;
+            check().await?;
+            pane.end(&ssh, check()).await?;
+            audit(a, u, &t.id, "terminal.end", "success").await?;
+            let at = (crate::store::now() * 1000.0) as i64;
+            check().await?;
+            // A concurrent replacement retains its own state. The receipt
+            // acknowledges only the exact instance whose exit we confirmed.
+            persistence::record(a, &l, t.revision, &b.thread_id, pane, "ended", at).await?;
+            at
+        }
+        Exit::Eof => {
+            // PTY EOF can be a detached client or a broken transport.
+            let Some(slots) = refresh().await? else {
+                return Ok(());
+            };
+            let Some(at) = slots
+                .iter()
+                .find(|s| {
+                    s["slot"] == pane.slot
+                        && s["instance"] == pane.instance
+                        && s["state"] == "ended"
+                })
+                .and_then(|s| s["confirmedAt"].as_i64())
+            else {
+                return Ok(());
+            };
+            at
+        }
+    };
+    check().await?;
+    let ended = json!({"type":"ended","confirmedAt":at});
+    io(w.send(Message::Text(ended.to_string().into()))).await
 }
 
 #[cfg(test)]

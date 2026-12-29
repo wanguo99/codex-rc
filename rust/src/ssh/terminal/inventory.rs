@@ -1,15 +1,20 @@
-//! Read-only tmux inventory. No caller-supplied commands or session names.
+//! tmux discovery and exact instance control. No caller-supplied commands or session names.
 use super::*;
 use serde_json::Value;
 use std::collections::BTreeMap;
 
 async fn control(ssh: &Ssh, script: &str) -> R<String> {
+    control_checked(ssh, script, std::future::ready(Ok(()))).await
+}
+
+async fn control_checked(ssh: &Ssh, script: &str, guard: impl Future<Output = R<()>>) -> R<String> {
     timeout(Duration::from_secs(4), async {
         let mut ch = ssh
             .handle
             .channel_open_session()
             .await
             .map_err(|_| "probe")?;
+        guard.await?;
         ch.exec(true, format!("exec /bin/{}", sh(script)))
             .await
             .map_err(|_| "probe")?;
@@ -51,10 +56,7 @@ fn parse(rows: &str) -> R<Option<BTreeMap<u8, String>>> {
         let raw = name.strip_prefix(&format!("rc{slot}-")).ok_or("probe")?;
         if num.len() != 1
             || !(1..=4).contains(&slot)
-            || raw.len() != 32
-            || !raw
-                .bytes()
-                .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
+            || !valid_instance(raw)
             || slots.insert(slot, raw.to_owned()).is_some()
         {
             return Err("probe");
@@ -143,6 +145,18 @@ impl Managed {
             instance,
             existing,
         })
+    }
+    pub(super) async fn end(&self, ssh: &Ssh, guard: impl Future<Output = R<()>>) -> R<()> {
+        // The name comes only from validated discovery or server allocation.
+        let script = format!(
+            "exec tmux -L {} kill-session -t =rc{}-{}",
+            self.space, self.slot, self.instance
+        );
+        match control_checked(ssh, &script, guard).await {
+            Ok(output) if output.is_empty() => Ok(()),
+            Err(error @ ("changed" | "restricted")) => Err(error),
+            _ => Err("unknown"),
+        }
     }
     pub(super) fn startup(&self, body: &Open) -> (String, String) {
         let command = format!("tmux -L {} -f /dev/null", self.space);

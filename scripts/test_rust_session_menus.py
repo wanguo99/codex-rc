@@ -1,4 +1,4 @@
-"""P5-01. Ordered shortcuts and complete menu permutations."""
+"""P5-01/06. Ordered shortcuts and complete menu permutations."""
 
 import asyncio
 from contextlib import closing
@@ -57,6 +57,17 @@ async def menus(root, binary, dist, port):
         await save(syncReading=False)
         check(view["settings"]["sessionMenuActions"] == [], "explicit clear")
         check(view["settings"]["sessionMenuOrder"] == reverse, "legacy preservation")
+        check(view["settings"]["planStageOrder"] == "reverse", "stage default")
+        await save(notify=True, planStageOrder="forward")
+        await save(syncReading=True)
+        check(view["settings"]["planStageOrder"] == "forward", "old client keeps stage order")
+        await save(planStageOrder="forward")
+        await save(409, revision=1, planStageOrder="reverse")
+        for bad in [None, 1, False, {}, [], "", "outstanding"]:
+            await save(422, planStageOrder=bad)
+        for value in ("unfinished", "reverse", "forward"):
+            await save(notify=True, planStageOrder=value)
+            check(view["settings"]["planStageOrder"] == value, "stage round trip")
         rev = view["revision"]
         a, b = await asyncio.gather(
             owner.put("appearance", json=appearance(rev, "dark")),
@@ -73,8 +84,12 @@ async def menus(root, binary, dist, port):
             (raw,) = db.execute("SELECT data FROM appearance").fetchone()
             data = json.loads(raw)
             check(
-                {"sessionMenuActions", "sessionMenuOrder"}.isdisjoint(data["settings"]),
+                {"sessionMenuActions", "sessionMenuOrder", "planStageOrder"}.isdisjoint(data["settings"]),
                 "old-reader compatibility",
+            )
+            check(
+                db.execute("SELECT stage_order FROM plan_preferences").fetchall() == [("forward",)],
+                "dedicated stage storage",
             )
             data["revision"] += 1
             data["settings"]["chatWidth"] = 85
@@ -84,6 +99,36 @@ async def menus(root, binary, dist, port):
         check(success(await owner.get("appearance")) == winner, "legacy writer preserves both personal menus")
 
         with closing(sqlite3.connect(personal.as_uri() + "?mode=rw", uri=True)) as db:
+            data["settings"]["planStageOrder"] = "unfinished"
+            with db:
+                db.execute("UPDATE appearance SET data=?", (json.dumps(data),))
+            check(success(await peer.get("appearance")) == winner, "side table has priority")
+            with db:
+                db.execute("DELETE FROM plan_preferences")
+            check(
+                success(await peer.get("appearance"))["settings"]["planStageOrder"] == "unfinished",
+                "legacy inline",
+            )
+            view = winner
+            await save(notify=True, planStageOrder="reverse")
+            winner = view
+            with db:
+                db.execute("UPDATE plan_preferences SET stage_order='broken'")
+            for reply in [
+                await peer.get("appearance"),
+                await owner.put("appearance", json=appearance(winner["revision"], "dark")),
+            ]:
+                check(
+                    reply.status_code == 503 and reply.json()["code"] == "HTTP_503",
+                    "invalid stage is not overwritten",
+                )
+            check(
+                db.execute("SELECT stage_order FROM plan_preferences").fetchall() == [("broken",)],
+                "no repair",
+            )
+            with db:
+                db.execute("UPDATE plan_preferences SET stage_order='reverse'")
+            check(success(await peer.get("appearance")) == winner, "old revision unchanged")
 
             def snapshot():
                 return db.execute(
@@ -122,7 +167,11 @@ async def isolation(root, binary, dist, port):
         alternate = str(uuid4())
         empty = dict(revision=0, settings=None)
         body = appearance(0, "dark")
-        body["settings"].update(sessionMenuActions=["goal"], sessionMenuOrder=list(DEFAULT_MENU_ORDER)[::-1])
+        body["settings"].update(
+            planStageOrder="forward",
+            sessionMenuActions=["goal"],
+            sessionMenuOrder=list(DEFAULT_MENU_ORDER)[::-1],
+        )
         saved = success(await owner.put("appearance", json=body))
         check(success(await peer.get("appearance")) == saved, "same principal")
         _, secret = await create(owner, url, state, "menu-reader")

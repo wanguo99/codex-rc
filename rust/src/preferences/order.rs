@@ -2,6 +2,12 @@
 use super::*;
 use std::{collections::BTreeSet, sync::Arc};
 
+const fn conflict(detail: &'static str) -> Fault {
+    Fault(StatusCode::CONFLICT, "HTTP_409", detail)
+}
+const RESTRICTED: Fault = conflict("受限会话范围内不覆盖账户共享偏好。");
+const CAPACITY: Fault = conflict("已超出会话手动排序上限。");
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(super) struct Order {
@@ -62,7 +68,7 @@ struct Record {
 impl Checked<'_> {
     fn check(&self) -> Api<()> {
         if self.live.thread_scope.restricted() {
-            return Err(CONFLICT);
+            return Err(RESTRICTED);
         }
         if self.live.scope.as_ref() != Some(&self.item.scope) {
             return Err(STALE);
@@ -72,7 +78,7 @@ impl Checked<'_> {
     async fn read(&self, db: &mut SqliteConnection, user: &User, pinned: bool) -> Api<Record> {
         let v = preferences(db, user, &self.live).await?;
         if v["revision"] != self.item.revision {
-            return Err(CONFLICT);
+            return Err(conflict("其他设备已更新偏好，请刷新后重试。"));
         }
         let data: Prefs = serde_json::from_value(v["data"].clone()).map_err(|_| INTERNAL)?;
         let ranks: HashMap<String, i64> = v
@@ -82,8 +88,10 @@ impl Checked<'_> {
             .transpose()
             .map_err(|_| INTERNAL)?
             .unwrap_or_default();
-        if self.ids.iter().any(|id| data.pins.contains(id) != pinned)
-            || ranks.keys().chain(&self.ids).collect::<HashSet<_>>().len() > 2000
+        if self.ids.iter().any(|id| data.pins.contains(id) != pinned) {
+            return Err(conflict("会话置顶状态已变化，请刷新。"));
+        }
+        if ranks.keys().chain(&self.ids).collect::<HashSet<_>>().len() > 2000
             || data
                 .manual_order
                 .iter()
@@ -92,7 +100,7 @@ impl Checked<'_> {
                 .len()
                 > 2000
         {
-            return Err(CONFLICT);
+            return Err(CAPACITY);
         }
         Ok(Record { data, ranks })
     }
@@ -119,6 +127,7 @@ impl Checked<'_> {
         };
         ids.sort_unstable();
         for batch in ids.chunks(100) {
+            self.check()?;
             let mut p = catalog::listing(100, None);
             p["useStateDbOnly"] = json!(true);
             p["includedThreadIds"] = json!(batch);
@@ -131,7 +140,7 @@ impl Checked<'_> {
                     .iter()
                     .any(|r| r["id"] == *id && crate::sessions::root(r))
             }) {
-                return Err(CONFLICT);
+                return Err(conflict("部分会话不在当前账户的授权目录中。"));
             }
         }
         Ok(())
@@ -198,7 +207,7 @@ async fn stage(
         let end = max
             .checked_add((count - slots.len()) as i64)
             .filter(|v| *v <= 9007199254740991)
-            .ok_or(CONFLICT)?;
+            .ok_or(CAPACITY)?;
         slots.extend(max + 1..=end);
     }
     let mut result = Vec::new();
@@ -229,7 +238,7 @@ async fn execute(app: &App, user: &User, form: &Order) -> Api<PendingWrite> {
     for item in &form.targets {
         let l = live(app, user, &item.target_id, Some(&item.connection_epoch)).await?;
         if l.thread_scope.restricted() {
-            return Err(CONFLICT);
+            return Err(RESTRICTED);
         }
         let before = l.book()?.removals;
         checks.push(Checked {

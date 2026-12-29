@@ -107,6 +107,36 @@ fn merge(saved: &mut Slots, seen: &Slots, at: i64) -> Vec<Value> {
     view
 }
 
+#[derive(Clone, Copy)]
+enum Update {
+    Discovery,
+    Instance,
+}
+
+impl Update {
+    fn apply(self, saved: &mut Slots, seen: &Slots, at: i64) -> Vec<Value> {
+        if matches!(self, Self::Discovery) {
+            return merge(saved, seen, at);
+        }
+        // A single PTY can fill a missing row after a busy scan, but never
+        // replace another instance or end an unobserved sibling.
+        let Some(next) = seen.values().next() else {
+            return Vec::new();
+        };
+        if next.state == "unknown"
+            || saved.get(&next.slot).is_some_and(|old| {
+                old.instance != next.instance
+                    || old.confirmed_at > at
+                    || (old.state == "ended" && next.state != "ended")
+            })
+        {
+            return Vec::new();
+        }
+        saved.insert(next.slot, next.clone());
+        vec![json!(next)]
+    }
+}
+
 struct Scope<'a> {
     target: &'a str,
     binding: &'a str,
@@ -120,6 +150,7 @@ impl Scope<'_> {
         pool: &SqlitePool,
         seen: &Slots,
         at: i64,
+        update: Update,
         mut current: impl FnMut() -> bool,
     ) -> Result<Option<Vec<Value>>, sqlx::Error> {
         // Serialize only the local read, comparison and replacement. All
@@ -160,7 +191,7 @@ impl Scope<'_> {
             prior.insert(slot, item);
         }
         let mut saved = prior.clone();
-        let view = merge(&mut saved, seen, at);
+        let view = update.apply(&mut saved, seen, at);
         for item in saved.values() {
             if prior.get(&item.slot) == Some(item) {
                 continue;
@@ -188,6 +219,35 @@ pub(super) async fn reconcile(
     at: i64,
     slots: Vec<Value>,
 ) -> R<Vec<Value>> {
+    update(a, live, revision, thread, at, slots, Update::Discovery).await
+}
+
+pub(super) async fn record(
+    a: &App,
+    live: &Live,
+    revision: i64,
+    thread: &str,
+    pane: &super::inventory::Managed,
+    state: &str,
+    at: i64,
+) -> R<bool> {
+    let row = json!({"slot":pane.slot,"instance":pane.instance,"state":state,"confirmedAt":at});
+    Ok(
+        !update(a, live, revision, thread, at, vec![row], Update::Instance)
+            .await?
+            .is_empty(),
+    )
+}
+
+async fn update(
+    a: &App,
+    live: &Live,
+    revision: i64,
+    thread: &str,
+    at: i64,
+    slots: Vec<Value>,
+    mode: Update,
+) -> R<Vec<Value>> {
     let seen = parse(slots, at)?;
     let current = || {
         live.usable()
@@ -207,7 +267,7 @@ pub(super) async fn reconcile(
             thread,
             account,
         };
-        match key.save(&a.store.personal, &seen, at, current).await {
+        match key.save(&a.store.personal, &seen, at, mode, current).await {
             Ok(Some(view)) => view,
             Ok(None) => return Err("changed"),
             // A busy auxiliary DB must not disconnect an otherwise healthy
@@ -222,7 +282,7 @@ pub(super) async fn reconcile(
         if book.deleted.iter().any(|id| id == thread) {
             return Err("changed");
         }
-        merge(book.terminals.entry(revision, thread), &seen, at)
+        mode.apply(book.terminals.entry(revision, thread), &seen, at)
     };
     current().then_some(view).ok_or("changed")
 }
@@ -273,8 +333,12 @@ mod tests {
             thread: "thread",
             account: "a",
         };
-        let save =
-            async |seen: Slots, at| key.save(&db, &seen, at, || true).await.unwrap().unwrap();
+        let save = async |seen: Slots, at| {
+            key.save(&db, &seen, at, Update::Discovery, || true)
+                .await
+                .unwrap()
+                .unwrap()
+        };
         save(slots("a", "active", 100), 100).await;
         let replaced = save(slots("b", "idle", 130), 130).await;
         for at in [120, 130] {
@@ -288,13 +352,23 @@ mod tests {
         let ended = save(Slots::new(), 150).await;
         assert_eq!(ended[0]["state"], "ended");
         assert_eq!(save(slots("b", "active", 170), 170).await, ended);
+        for (id, state) in [("a", "ended"), ("a", "active"), ("b", "active")] {
+            assert!(
+                key.save(&db, &slots(id, state, 175), 175, Update::Instance, || true)
+                    .await
+                    .unwrap()
+                    .unwrap()
+                    .is_empty()
+            );
+        }
+        assert_eq!(save(Slots::new(), 175).await, ended);
         let mut checks = 0;
         let check = || {
             checks += 1;
             checks < 2
         };
         assert!(
-            key.save(&db, &slots("c", "idle", 180), 180, check)
+            key.save(&db, &slots("c", "idle", 180), 180, Update::Discovery, check)
                 .await
                 .unwrap()
                 .is_none()
@@ -316,7 +390,7 @@ mod tests {
         ] {
             assert!(
                 other
-                    .save(&db, &Slots::new(), 200, || true)
+                    .save(&db, &Slots::new(), 200, Update::Discovery, || true)
                     .await
                     .unwrap()
                     .unwrap()
@@ -328,10 +402,16 @@ mod tests {
             .await
             .unwrap();
         assert!(
-            key.save(&db, &slots("c", "idle", 210), 210, || true)
-                .await
-                .unwrap()
-                .is_none()
+            key.save(
+                &db,
+                &slots("c", "idle", 210),
+                210,
+                Update::Discovery,
+                || true
+            )
+            .await
+            .unwrap()
+            .is_none()
         );
     }
 }
