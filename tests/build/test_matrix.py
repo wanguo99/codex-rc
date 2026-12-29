@@ -10,13 +10,38 @@ import unittest
 from unittest.mock import patch
 
 import prepare_matrix as prepare
-from verify_matrix import compare, expect
+from verify_matrix import compare, expect, verify_cache
 
 from scripts.build import testing
 from scripts.build.common import read, write
 
 
 class MatrixTests(unittest.TestCase):
+    def test_cache_evidence_distinguishes_web_variants_and_includes_budget_graph(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            bundle = root / "bundle"
+            web = root / "web"
+            (bundle / "dist").mkdir(parents=True)
+            web.mkdir()
+            files = {}
+            for variant in ("frontend", "rust-frontend"):
+                names = ["assets-manifest.json", "budget-report.json", "dependency-report.json"]
+                if variant == "rust-frontend":
+                    names.append("budget-graph.json")
+                for name in names:
+                    for directory in (bundle, web):
+                        write(directory / name, {})
+                    files[name] = prepare.digest(bundle / name)
+                write(root / "proof.json", {"key": "key", "files": files})
+                verify_cache(root, web, variant, "key")
+                wrong = "frontend" if variant == "rust-frontend" else "rust-frontend"
+                with self.assertRaisesRegex(ValueError, "member"):
+                    verify_cache(root, web, wrong, "key")
+            write(web / "budget-graph.json", {"altered": True})
+            with self.assertRaisesRegex(ValueError, "report changed"):
+                verify_cache(root, web, "rust-frontend", "key")
+
     def test_revision_and_directory_move_together(self):
         initial, before = prepare.mapping(True)
         current, after = prepare.mapping(False)

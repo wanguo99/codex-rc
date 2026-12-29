@@ -60,6 +60,14 @@ def server_evidence(folder, data, backend, frontend, assets, binary):
             expect(report, embedded=assets["files"], requiresManualReview=True)
 
 
+def verify_cache(complete, web, frontend, cache):
+    bundle = complete / "bundle"
+    files = cache_files(bundle, frontend == "rust-frontend")
+    require(checked(complete / "proof.json") == dict(key=cache, files=files), "Invalid cache metadata")
+    for name, sha in files.items():
+        require((web / name).resolve() == web / name and digest(web / name) == sha, "Web report changed")
+
+
 def verify_profile(root, version, selected, freeze, group):
     profile = PROFILES[group]
     frontend = "frontend" if group in "AC" else "rust-frontend"
@@ -112,10 +120,7 @@ def verify_profile(root, version, selected, freeze, group):
     bundle = complete / "bundle"
     actual = verify_web(web)
     require(verify_web(bundle) == actual, "Published frontend differs from the Web cache")
-    files = cache_files(bundle)
-    require(checked(complete / "proof.json") == dict(key=cache, files=files), "Invalid cache metadata")
-    for name, sha in files.items():
-        require((web / name).resolve() == web / name and digest(web / name) == sha, "Web report changed")
+    verify_cache(complete, web, frontend, cache)
     expect(
         checked(web / "dependency-report.json"),
         lockSha256=locks[frontend + "/package-lock.json"],
