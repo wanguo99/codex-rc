@@ -20,6 +20,13 @@ export function restoreControl(origin: HTMLElement | null | undefined, fallback?
   )
 }
 
+// A tall option fits if its top and the portion the panel can hold are visible.
+export function optionInBounds(option: DOMRect, top: number, bottom: number) {
+  return (
+    bottom > top && option.top >= top - 1 && option.top + Math.min(option.height, bottom - top) <= bottom + 1
+  )
+}
+
 // Keep the decision inside its own scrolling area. Scrolling the page can
 // move the composer or the transcript behind the interaction.
 export function revealInteractionOption(button: HTMLElement) {
@@ -33,7 +40,7 @@ export function revealInteractionOption(button: HTMLElement) {
   const top = Math.max(bounds.top, visual.top)
   const bottom = Math.min(bounds.bottom, visual.top + visual.height)
   if (bottom <= top) return false
-  if (option.top >= top - 1 && option.top + Math.min(option.height, bottom - top) <= bottom + 1) return true
+  if (optionInBounds(option, top, bottom)) return true
   if (option.top < top || option.height > bottom - top) viewport.scrollTop += option.top - top
   else viewport.scrollTop += option.bottom - bottom
   // If an option was scrolled away manually, reveal it before accepting a keyboard confirmation.

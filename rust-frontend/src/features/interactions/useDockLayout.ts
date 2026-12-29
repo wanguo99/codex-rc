@@ -1,6 +1,14 @@
 import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 import { createFrameScheduler, observeViewport, viewportBounds } from '../../shared/browser/viewport'
-import { revealInteractionOption } from './interactionFocus'
+import { optionInBounds, revealInteractionOption } from './interactionFocus'
+
+// A viewport notification can arrive after the user scrolled the selected
+// option away. Reflow may keep a visible option in view, but must not undo
+// that scroll and turn the next Space or Enter into an immediate submission.
+function visibleInPanel(option: Element) {
+  const panel = option.closest('.dialog-body')?.getBoundingClientRect()
+  return panel && optionInBounds(option.getBoundingClientRect(), panel.top, panel.bottom)
+}
 
 export function useDockLayout(
   windowCount: () => number,
@@ -48,9 +56,9 @@ export function useDockLayout(
     }
     const answering = answerInputOpen.value
     const reviewing = panelMode.value === 'approval'
+    const active = document.activeElement
     const choosing =
-      document.activeElement?.matches('button.option:focus-visible') &&
-      stack.value?.contains(document.activeElement)
+      active !== null && active.matches('button.option:focus-visible') && stack.value.contains(active)
     const viewport = viewportBounds(panelMode.value || choosing ? 'visual' : 'layout-scale')
     const frame = answering ? workspace?.getBoundingClientRect() : undefined
     const fitted = frame && document.documentElement.classList.contains('rc-mobile-viewport')
@@ -102,6 +110,7 @@ export function useDockLayout(
       overlayStyle.value = next
     answerInWorkspace.value = !!frame
     shortPanel.value = answering ? viewportBottom - top < 320 : height < 300
+    if (choosing && !visibleInPanel(active)) return
     if (answering || choosing) void nextTick(keepAnswerVisible)
   }
   function keepAnswerVisible() {
