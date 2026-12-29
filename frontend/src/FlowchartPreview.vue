@@ -1,17 +1,93 @@
 <script setup lang="ts">
-import { useTemplateRef, type ObjectDirective } from 'vue'
-import type { Flowchart } from './flowchart'
-import { useFlowchartReader } from './flowchartReader'
-import WorkspaceModal from './shared/ui/WorkspaceModal.vue'
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  shallowRef,
+  watch,
+  type ObjectDirective,
+} from 'vue'
+import { renderFlowchart, type Flowchart } from './flowchart'
+import { observeVisibility } from './observeVisibility'
+import WorkspaceModal from './workspace/WorkspaceModal.vue'
 
 const props = defineProps<{ target: HTMLElement }>()
-const { chart, sourceView, error, expanded, trigger, fit, scale, zoom, percent, open, changeZoom } =
-  useFlowchartReader(props, useTemplateRef<HTMLElement>('viewport'))
+const chart = shallowRef<Flowchart>()
+const sourceView = ref(false)
+const error = ref('')
+const controller = new AbortController()
+let observer: IntersectionObserver | undefined
+
+async function prepare(block: HTMLElement) {
+  const code = block.querySelector('pre code')?.textContent
+  if (!code) return
+  const prefix = props.target.dataset.flowchart
+  const result = await renderFlowchart(prefix ? prefix + '\n' + code : code, controller.signal)
+  if (controller.signal.aborted || !props.target.isConnected) return
+  if (result && typeof result !== 'string') chart.value = result
+  else if (result === 'limit') error.value = '流程图过大，已保留源码'
+  else if (result === 'syntax') error.value = '无法解析流程图，已保留源码'
+  else error.value = '流程图暂不可用，已保留源码'
+}
+
+onMounted(() => {
+  const block = props.target.parentElement
+  if (!block) return
+  observer = observeVisibility(
+    block,
+    (visible) => {
+      if (!visible || controller.signal.aborted) return
+      observer?.disconnect()
+      void prepare(block)
+    },
+    { rootMargin: '360px' },
+  )
+})
+onBeforeUnmount(() => {
+  observer?.disconnect()
+  controller.abort()
+})
+
 // Clone only the sanitized SVG. Neither the chat nor the reader parses raw SVG as HTML.
 const vChart: ObjectDirective<HTMLElement, Flowchart> = {
   mounted(element, { value }) {
     element.append(value.svg.cloneNode(true))
   },
+}
+
+const expanded = ref(false)
+const trigger = shallowRef<HTMLElement | null>(null)
+const viewport = ref<HTMLElement | null>(null)
+const fit = ref(1)
+const scale = ref<number | null>(null)
+const zoom = computed(() => scale.value ?? fit.value)
+const percent = computed(() => Math.round(zoom.value * 100) + '%')
+watch(viewport, (element, _prior, cleanup) => {
+  const image = chart.value
+  if (!element || !image) return
+  const resize = new ResizeObserver(() => {
+    if (element.clientWidth && element.clientHeight)
+      fit.value = Math.min(2, element.clientWidth / image.width, element.clientHeight / image.height)
+  })
+  resize.observe(element)
+  cleanup(() => resize.disconnect())
+})
+function open(event: MouseEvent) {
+  trigger.value = event.currentTarget as HTMLElement
+  scale.value = null
+  expanded.value = true
+}
+async function changeZoom(factor: number) {
+  const view = viewport.value
+  if (!view) return
+  const centerX = (view.scrollLeft + view.clientWidth / 2) / view.scrollWidth
+  const centerY = (view.scrollTop + view.clientHeight / 2) / view.scrollHeight
+  scale.value = Math.min(4, Math.max(Math.min(fit.value, 0.25), zoom.value * factor))
+  await nextTick()
+  view.scrollLeft = centerX * view.scrollWidth - view.clientWidth / 2
+  view.scrollTop = centerY * view.scrollHeight - view.clientHeight / 2
 }
 </script>
 

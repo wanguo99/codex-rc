@@ -1,35 +1,35 @@
 import { onBeforeUnmount, ref, watch } from 'vue'
-import type { LifecyclePort } from '../ports/lifecycle'
-import { ApiError, definitelyNotSent } from '../shared/requestFailure'
-import { opaqueId } from '../shared/browser/opaqueId'
+import type { LifecyclePort } from '../adapters/ports'
+import { ApiError, definitelyNotSent, opaqueId } from '../api'
 import { connectionText } from '../connectionText'
 import { operationBlocked, operationKey, sameOperationId } from '../domain/operation'
 import {
-  PriorLifecycleOperationError,
   batchItemSettled,
   lifecyclePermission,
   lifecycleSubject,
   type BatchLifecycleAction,
   type LifecycleBatch,
-  type BatchReceipt,
   type LifecycleBatchResult,
   type LifecycleCommand,
   type LifecycleRecord,
   type LifecycleSubject,
 } from '../domain/lifecycle'
 import { scopeKey, type EnvironmentScope, type IdentityContext, type SessionRef } from '../domain/scope'
-import {
-  receiptKey,
-  useOperationJournal,
-  useReceiptChecks,
-  type WaitingOperation,
-} from '../application/commands'
+import { useOperationJournal, type WaitingOperation } from './operationJournal'
+import { useReceiptChecks } from './receiptChecks'
 
-// Batch IDs are native identifiers. Keep the connection that issued them
-// even when an explicit check later uses a newly authorised connection.
-const batchKey = (scope: { target: string; epoch?: string }, batchId: string) =>
-  JSON.stringify([scope.target, scope.epoch, batchId])
+export class PriorLifecycleOperationError extends Error {
+  constructor() {
+    super('请先核对上次会话操作。')
+  }
+}
 
+type BatchReceipt = {
+  batch: LifecycleBatch
+  results: LifecycleBatchResult[]
+  checking: boolean
+  error: string
+}
 const unresolved = '操作结果待核对，请勿重复提交。'
 class WaitingReceipt extends Error {}
 const provisional = (
@@ -71,16 +71,14 @@ export function useLifecycle(
     if (entry?.action && result.action && entry.action !== result.action) return false
     const settled = record(origin, result)
     if (settled && entry?.batchId) {
-      const receipt = batches.value.get(batchKey(entry, entry.batchId))
-      const item = receipt?.results.find(
-        (item) => item.threadId === entry.threadId && sameOperationId(item.id, result.id),
-      )
+      const receipt = batches.value.get(entry.batchId)
+      const item = receipt?.results.find((item) => sameOperationId(item.id, result.id))
       if (item && !batchItemSettled(item)) {
         item.state = result.state
         item.reviewed = result.reviewed
       }
     }
-    if (settled && entry) checks.cancel(receiptKey(entry))
+    if (settled) checks.cancel(operationKey(result.id))
     return settled
   }
   function checkLater(
@@ -92,7 +90,7 @@ export function useLifecycle(
     if (!epoch) return
     const eligible = () => available({ target, epoch }) && !!pendingEntry(entry, id)
     checks.start(
-      receiptKey(entry),
+      operationKey(id),
       eligible,
       async (signal) => {
         const result = await adapter.readLifecycleOperation(entry, id, signal)
@@ -106,25 +104,15 @@ export function useLifecycle(
     )
   }
   async function reconcile(subject: LifecycleSubject, signal: AbortSignal, current: () => boolean) {
-    // Permission, summary and exact receipt reads are separate awaits.
-    // Stop before the next request when identity or target changed meanwhile.
-    function verify() {
-      if (!identityCurrent(signal) || !current()) throw new Error('连接或登录身份已变化。')
-    }
-    verify()
     const records = await adapter.readLifecycleOperations(subject, signal)
-    verify()
     const known = new Map(records.map((record) => [operationKey(record.id), record]))
     const pending = await Promise.all(
       pendingFor(subject).map(async (entry): Promise<LifecycleRecord> => {
         const { id, action, batchId } = entry
         if (batchId) {
-          const key = batchKey(entry, batchId)
-          const batch = batches.value.get(key)
-          if (batch) await checkBatch(key)
-          const member = batch?.results.find(
-            (item) => item.threadId === entry.threadId && sameOperationId(item.id, id),
-          )
+          const batch = batches.value.get(batchId)
+          if (batch) await checkBatch(batchId)
+          const member = batch?.results.find((item) => item.id === id)
           if (
             !member ||
             !batchItemSettled(member) ||
@@ -145,7 +133,7 @@ export function useLifecycle(
         }
       }),
     )
-    verify()
+    if (!identityCurrent(signal) || !current()) throw new Error('连接或登录身份已变化。')
     for (const result of pending) reviewKnown(subject, result)
     return { records, pending }
   }
@@ -154,6 +142,7 @@ export function useLifecycle(
     busy.value = true
     const signal = AbortSignal.any([lifetime.signal, AbortSignal.timeout(12000)])
     try {
+      if (!current() || !identityCurrent(signal)) throw new Error('连接或登录身份已变化。')
       const result = await reconcile(subject, signal, current)
       if (!current() || !identityCurrent(signal)) throw new Error('连接或登录身份已变化。')
       return result.pending
@@ -222,14 +211,13 @@ export function useLifecycle(
   }
 
   function registerBatch(batch: LifecycleBatch, state: 'unknown' | 'submitting') {
-    const key = batchKey(batch, batch.batchId)
-    batches.value.set(key, {
+    batches.value.set(batch.batchId, {
       batch,
       results: provisional(batch, state),
       checking: false,
       error: '',
     })
-    return batches.value.get(key)!
+    return batches.value.get(batch.batchId)!
   }
   function applyBatch(receipt: BatchReceipt, items: LifecycleBatchResult[]) {
     const { batch } = receipt
@@ -254,7 +242,7 @@ export function useLifecycle(
         )
       return item
     })
-    if (receipt.results.every(batchItemSettled)) checks.cancel(batchKey(batch, batch.batchId))
+    if (receipt.results.every(batchItemSettled)) checks.cancel(batch.batchId)
   }
   async function readBatch(
     receipt: BatchReceipt,
@@ -281,14 +269,14 @@ export function useLifecycle(
     const { batch } = receipt
     if (receipt.results.every(batchItemSettled)) return
     checks.start(
-      batchKey(batch, batch.batchId),
+      batch.batchId,
       () => available(batch) && !receipt.results.every(batchItemSettled),
       (signal) => readBatch(receipt, signal),
       failure,
     )
   }
-  async function checkBatch(key: string) {
-    const receipt = batches.value.get(key)
+  async function checkBatch(batchId: string) {
+    const receipt = batches.value.get(batchId)
     const signal = AbortSignal.any([lifetime.signal, AbortSignal.timeout(12000)])
     if (!receipt || !identityCurrent(signal)) return
     try {
@@ -389,11 +377,10 @@ export function useLifecycle(
     if (!batchId) {
       onceAvailable({ target, epoch }, () => checkLater(entry))
     } else if (threadId && (action === 'archive' || action === 'delete' || action === 'unarchive')) {
-      const key = batchKey(entry, batchId)
-      let batch = restored.get(key)
+      let batch = restored.get(batchId)
       if (!batch) {
         batch = { target, epoch, action, batchId, items: [] }
-        restored.set(key, batch)
+        restored.set(batchId, batch)
       }
       batch.items.push({ threadId, operationId: id })
     }

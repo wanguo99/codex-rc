@@ -63,11 +63,9 @@ export type OperationHistoryItem = CommandRecord & {
 export type OperationHistoryPage = { items: OperationHistoryItem[]; nextCursor: string | null }
 export type CommandControl = {
   targetRevision?: number
-  /** A directory denial retires saved inputs. A temporary outage only hides them. */
-  targetDenied?: boolean
   serialMessages?: boolean
   inputVersion?: string | null
-  quotaRecovery?: import('./usage').QuotaRecovery
+  quotaRecovery?: 'waiting' | 'ready' | 'unavailable' | null
   thread: import('./session').ThreadSummary
   attachmentPending: boolean
   permitted: boolean

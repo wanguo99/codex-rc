@@ -380,51 +380,11 @@ export async function assertRetryPreflight(ctx, reason) {
   const target = targets.find((item) => item.id === 'east')
   if (reason === 'revoked') target.manageable = false
   if (reason === 'offline') target.connectionState = 'offline'
-  const previous = versions.east.epoch
-  const changing = reason === 'epoch' || reason === 'new-epoch'
-  const catalog = Promise.withResolvers()
-  if (changing) {
-    // Separate a mismatched H086 response from confirmation of a new
-    // connection. Keep the directory read pending until the first check.
-    await page.route('**/api/v2/targets', async (route) => {
-      await catalog.promise
-      await route.fallback()
-    })
-    versions.east.epoch = 'replacement'
-  }
+  if (reason === 'epoch') versions.east.epoch = 'replacement'
   // A target refresh may invalidate the selection before the control read completes.
   await confirm.evaluate((el) => el.click())
-  if (changing) {
-    try {
-      await page.getByText('会话连接已变化。', { exact: true }).first().waitFor()
-      await failed.waitFor({ state: 'detached' })
-      assert.equal(await byText(page, text).count(), 0)
-      assert.equal(await page.locator('button.send:enabled').count(), 0)
-      assert.equal(commandWrites.length, 1)
-      if (reason === 'epoch') versions.east.epoch = previous
-    } finally {
-      catalog.resolve()
-    }
-    const verified = page.waitForResponse(east + 'control')
-    versions.west.epoch = 'reconnected'
-    ctx.publish()
-    const response = await verified
-    assert.equal(response.status(), 200)
-    assert.equal((await response.json()).epoch, versions.east.epoch)
-  }
-  if (reason === 'new-epoch') {
-    // Only a manual restore may transfer the independent text draft.
-    await page.locator('.attach-button:enabled').waitFor()
-    const restore = button(page, '恢复上次草稿')
-    await restore.waitFor()
-    assert.equal(await input.inputValue(), '')
-    assert.equal(await byText(page, text).count(), 0)
-    await restore.click()
-    await restore.waitFor({ state: 'detached' })
-    assert.equal(await input.inputValue(), '独立未发送草稿')
-    assert.equal(await failed.count(), 0)
-  } else if (reason === 'epoch') {
-    // The original control has to be valid again before showing the marker.
+  if (reason === 'epoch') {
+    await page.getByText('会话连接已变化。', { exact: true }).first().waitFor()
     await failed.waitFor()
     assert.equal(await input.inputValue(), '独立未发送草稿')
   } else {

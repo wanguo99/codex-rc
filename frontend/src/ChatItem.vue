@@ -1,12 +1,14 @@
 <script setup lang="ts">
-import type { ContentField, Item, ItemContentPage } from './domain/session'
-import { computed, useTemplateRef } from 'vue'
-import type { OutgoingMessage } from './features/operations'
-import AttachmentPreview from './shared/ui/attachmentViewer'
+import type { ContentField } from './domain/session'
+import { computed, ref, onBeforeUnmount, watch } from 'vue'
+import type { Item, ItemContentPage } from './types'
+import type { OutgoingMessage } from './workspace/outgoingMessages'
+import AttachmentPreview from './attachmentViewer'
 import MessageContent from './MessageContent.vue'
 import MessageTimestamp from './MessageTimestamp.vue'
 import OutputReview from './OutputReview.vue'
-import { useMessageBody } from './features/conversation'
+import { copyText } from './clipboard'
+import { observeVisibility } from './observeVisibility'
 const props = defineProps<{
   item: Item
   delivery?: OutgoingMessage
@@ -25,6 +27,9 @@ const emit = defineEmits<{
   deliveryAction: [id: string, origin: HTMLElement]
   expandedText: [key: string, text?: string]
 }>()
+type CopyField = 'text' | 'output'
+const copyFeedback = ref<{ field: CopyField; copied: boolean } | null>(null)
+let copyTimer: number | undefined
 const labels: Record<string, string> = {
   commandExecution: '命令执行',
   fileChange: '文件修改',
@@ -49,21 +54,62 @@ const deliveryLabel = computed(() => {
   if (delivery.state === 'unknown') return delivery.reviewed ? '已核对，发送结果仍未知' : '发送结果待核对'
   return delivery.state === 'awaiting_confirmation' ? '已提交，等待确认' : '发送中'
 })
-const {
-  shownText,
-  shownOutput,
-  canLoadText,
-  contentError,
-  loading,
-  moreText,
-  copy,
-  copyLabel,
-  local,
-  userText,
-  previews,
-  failed,
-  readImages,
-} = useMessageBody(props, useTemplateRef<HTMLElement>('imageBox'), (...args) => emit('expandedText', ...args))
+const extra = ref<{ text: string; nextOffset: number | null }>(),
+  contentError = ref(''),
+  loading = ref(false)
+const shownText = computed(() => extra.value?.text ?? props.item.text ?? '')
+const imageBox = ref<HTMLElement>()
+const previews = ref<string[]>([])
+const failed = ref(false)
+const local = computed(() => props.delivery?.images)
+const userText = computed(() => {
+  const text = shownText.value
+  const lines = props.item.imageLines
+  if (lines?.length)
+    return text
+      .split('\n')
+      .filter((s, i) => s !== '[image]' || !lines.includes(i))
+      .join('\n')
+  return local.value?.length ? text.split('\n').slice(0, -local.value.length).join('\n') : text
+})
+let imageRead: AbortController | undefined
+async function readImages() {
+  if (!props.loadContent) return
+  failed.value = false
+  imageRead?.abort()
+  const request = (imageRead = new AbortController())
+  try {
+    const result = await props.loadContent('images', 0, request.signal)
+    if (request.signal.aborted) return
+    previews.value = (result.images ?? []).filter(
+      (img): img is string => !!img?.startsWith('data:image/jpeg;base64,'),
+    )
+    failed.value = previews.value.length !== props.item.imageLines?.length
+    if (!failed.value) props.delivery?.releaseImages?.()
+  } catch {
+    if (!request.signal.aborted) failed.value = true
+  }
+}
+if (props.item.type === 'userMessage')
+  watch(
+    [imageBox, () => props.item.clientId, () => props.item.imageLines?.join(',')],
+    ([box], _, cleanup) => {
+      failed.value = false
+      previews.value = []
+      if (!box || !props.item.imageLines?.length) return
+      const observer = observeVisibility(box, (visible) => {
+        if (visible) {
+          observer.disconnect()
+          void readImages()
+        }
+      })
+      cleanup(() => {
+        observer.disconnect()
+        imageRead?.abort()
+      })
+    },
+  )
+const shownOutput = computed(() => props.item.output ?? '')
 const diffLines = computed(() => shownOutput.value.split('\n'))
 const diffStats = computed(() => {
   if (
@@ -81,6 +127,48 @@ const diffStats = computed(() => {
   }
   return added || removed ? { added, removed } : null
 })
+let contentRequest: AbortController | undefined
+onBeforeUnmount(() => {
+  if (extra.value && props.messageAnchor) emit('expandedText', props.messageAnchor)
+  imageRead?.abort()
+  contentRequest?.abort()
+  clearTimeout(copyTimer)
+})
+async function moreText() {
+  if (!props.loadContent || loading.value) return
+  loading.value = true
+  const ctl = (contentRequest = new AbortController())
+  contentError.value = ''
+  try {
+    const prior = extra.value
+    const offset = prior?.nextOffset ?? 0
+    const r = await props.loadContent('text', offset, ctl.signal)
+    if (ctl.signal.aborted) return
+    extra.value = { text: (prior?.text ?? '') + r.text, nextOffset: r.nextOffset }
+    if (props.messageAnchor) emit('expandedText', props.messageAnchor, extra.value.text)
+  } catch (e) {
+    if (!ctl.signal.aborted) contentError.value = (e as Error).message
+  } finally {
+    loading.value = false
+  }
+}
+const canLoadText = computed(
+  () =>
+    props.item.status !== 'inProgress' &&
+    !!props.loadContent &&
+    props.item.truncatedText &&
+    extra.value?.nextOffset !== null,
+)
+async function copy(field: CopyField) {
+  const copied = await copyText(field === 'output' ? shownOutput.value : shownText.value)
+  copyFeedback.value = { field, copied }
+  clearTimeout(copyTimer)
+  copyTimer = window.setTimeout(() => (copyFeedback.value = null), 1500)
+}
+function copyLabel(field: CopyField, label: string) {
+  if (copyFeedback.value?.field !== field) return label
+  return copyFeedback.value.copied ? '已' + label : '复制失败'
+}
 </script>
 <template>
   <div

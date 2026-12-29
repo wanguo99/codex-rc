@@ -75,10 +75,8 @@ export function createTimelineBudget(limit = ACTIVE_BYTES) {
     return result
   }
 
-  const continuations = (pages: HistoryPage[]) => new Set(pages.map((page) => page.nextCursor))
-
   function restoreBoundaries(pages: HistoryPage[], tuples: PageBoundary[] = []) {
-    const used = continuations(pages)
+    const used = new Set(pages.map((page) => page.nextCursor))
     let previous = -1
     let end = 0
     for (const [segment, start, count, cursor] of tuples) {
@@ -106,15 +104,16 @@ export function createTimelineBudget(limit = ACTIVE_BYTES) {
     let excess = measure(pages) - limit
     if (excess <= 0) return pages
     const candidates: Candidate[] = []
-    const cursors = continuations(pages)
+    const cursors = new Set(pages.map((page) => page.nextCursor))
+    const total = pages.reduce((count, page) => count + page.turns.length, 0)
     // Distance is measured in turns. The current native rolling window and
     // its decoder are never candidates, even when the user is far above it.
     const pins: number[] = []
-    let total = 0
+    let index = 0
     for (const { turns } of pages) {
       for (const turn of turns) {
-        if (turn.items.some((item) => protectedKeys.has(JSON.stringify([turn.id, item.id])))) pins.push(total)
-        total++
+        if (turn.items.some((item) => protectedKeys.has(JSON.stringify([turn.id, item.id])))) pins.push(index)
+        index++
       }
     }
     if (!pins.length) pins.push(total - 1)

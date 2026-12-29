@@ -53,10 +53,6 @@ const fields = [
   'truncatedText',
 ]
 
-export function sameBinding(left: TimelineBinding, right?: TimelineBinding) {
-  return right?.account === left.account && right.revision === left.revision
-}
-
 function encode(snapshot: Snapshot) {
   // Skip oversized histories before allocating an additional serialized copy.
   let length = 0
@@ -83,7 +79,9 @@ export function createTimelineCache() {
   let size = 0
   const key = (ref: SessionRef) => JSON.stringify([ref.target, ref.threadId])
   const matches = (entry: Entry, ref: SessionRef, binding?: TimelineBinding) =>
-    entry.ref.epoch === ref.epoch && sameBinding(entry.binding, binding)
+    entry.ref.epoch === ref.epoch &&
+    binding?.account === entry.binding.account &&
+    binding.revision === entry.binding.revision
   function remove(id: string) {
     const entry = entries.get(id)
     if (entry) {

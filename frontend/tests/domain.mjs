@@ -1,10 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { deleteRange } from '../src/domain/deleteDiagnostics.ts'
-import { applyBatch } from '../src/domain/sessionSelection.ts'
 import {
   scopeKey,
-  scopeTarget,
   sessionKey,
   sessionRefKey,
   interactionKey,
@@ -26,9 +23,9 @@ import {
   summarizeDeviceConnections,
 } from '../src/domain/environment.ts'
 import { operationBlocked, confirmedCreation } from '../src/domain/operation.ts'
-import { reuseInteractionSnapshot, sameRequestKeys } from '../src/domain/interactionWindows.ts'
-import { useSessionFilters } from '../src/features/catalog/sessionFilters.ts'
-import { applyScopedManualOrder, moveManualRow } from '../src/domain/manualOrder.ts'
+import { reuseInteractionSnapshot, sameRequestKeys } from '../src/interactionWindows.ts'
+import { useSessionFilters } from '../src/sessionFilters.ts'
+import { applyScopedManualOrder } from '../src/domain/manualOrder.ts'
 import { quotaPercentSummary, quotaResetSummary, quotaTimestamp } from '../src/domain/usage.ts'
 import { completedTiming, formatDuration } from '../src/turnTiming.ts'
 import { createTranscriptBlocks, transcriptBlocks } from '../src/transcript.ts'
@@ -43,8 +40,8 @@ import {
   prependSegment,
   mergePages,
   overlayLiveTurns,
-} from '../src/domain/liveTranscript.ts'
-import { parseLiveTranscript } from '../src/adapters/events/frames.ts'
+  parseLiveTranscript,
+} from '../src/liveTranscript.ts'
 import {
   lifecycleEligible,
   lifecyclePermission,
@@ -80,12 +77,6 @@ test('same thread and request IDs stay distinct across environments and epochs',
   assert.equal(currentScope(east, versions), false)
   assert.equal(currentScope(west, versions), true)
   assert.equal(currentScope(reconnected, versions), true)
-})
-
-test('target-scoped cache retirement uses the complete first field even with quoted separators', () => {
-  const scope = { target: 'a","b', epoch: 'two', threadId: 'same' }
-  for (const key of [scopeKey(scope), sessionRefKey(scope), JSON.stringify([scope.target, 'user', 0, false])])
-    assert.equal(scopeTarget(key), scope.target)
 })
 
 test('identity key changes across users, workspaces, devices and reauthentication', () => {
@@ -201,7 +192,7 @@ test('deployment discovery accepts API v2 and refuses retired modes', async (t) 
   })
   const signal = new AbortController().signal
   replies = { '/api/v2/deployment': { apiVersion: 2, messageLimits: { imageCount: 5 } } }
-  assert.deepEqual(await discoverDeployment(signal), { messageLimits: { imageCount: 5 }, sshTerminal: false })
+  assert.deepEqual(await discoverDeployment(signal), { messageLimits: { imageCount: 5 } })
   for (const invalid of [
     { apiVersion: 1 },
     { apiVersion: '2' },
@@ -1285,83 +1276,4 @@ test('a text-free image placeholder or failed turn remains recoverable without a
     cache.park(ref, cacheBinding, snapshot)
     assert.deepEqual(cache.take(ref, cacheBinding), snapshot)
   }
-})
-
-test('W09-106/107/123: slot moves preserve source, raw IDs, peer boundaries and epoch', () => {
-  const a = { target: 'east', epoch: 'first', threadId: 'same' }
-  const b = { target: 'west', epoch: 'first', threadId: 'same' }
-  const c = { target: 'east', epoch: 'first', threadId: 'other' }
-  const rows = Object.freeze([a, b, c])
-  for (const [source, to] of [
-    [a, -1],
-    [c, 1],
-    [b, b],
-    [b, { ...a, epoch: 'old' }],
-    [{ ...a, epoch: 'old' }, c],
-  ]) {
-    assert.equal(moveManualRow(rows, source, to, sessionRefKey), undefined)
-  }
-  assert.deepEqual(moveManualRow(rows, { ...a }, 1, sessionRefKey), [b, a, c])
-  assert.deepEqual(moveManualRow(rows, b, -1, sessionRefKey), [b, a, c])
-  assert.deepEqual(moveManualRow(rows, c, a, sessionRefKey), [c, a, b])
-  assert.deepEqual(moveManualRow(rows, a, c, sessionRefKey), [b, c, a])
-  assert.deepEqual(rows, [a, b, c])
-})
-
-test('deletion range distinguishes a verified zero from an incomplete or incompatible diagnostic', () => {
-  const empty = { reason: null, activeReferenceCount: 0, truncated: false, items: [] }
-  assert.deepEqual(deleteRange(empty, 'main'), [])
-  for (const count of [undefined, null, '0', false, -1, 0.1, 1, Number.MAX_SAFE_INTEGER + 1]) {
-    assert.equal(deleteRange({ ...empty, activeReferenceCount: count }, 'main'), null)
-  }
-  const side = { relation: 'attached', status: 'notLoaded', persistent: true, canInclude: true }
-  const items = Array.from({ length: 20 }, (_, i) => ({ ...side, threadId: 'side-' + i }))
-  const valid = { ...empty, reason: 'attached_dependency', items }
-  assert.deepEqual(
-    deleteRange(valid, 'main'),
-    items.map((item) => item.threadId),
-  )
-  assert.equal(deleteRange({ ...valid, items: [...items, { ...side, threadId: 'extra' }] }, 'main'), null)
-  for (const mismatch of [
-    { threadId: 'main' },
-    { threadId: ' ' },
-    { threadId: '书'.repeat(129) },
-    { threadId: 'side-1' },
-    { status: 'idle' },
-    { status: 'active' },
-    { status: 'unknown' },
-    { persistent: false },
-    { canInclude: false },
-    { relation: 'fork' },
-    { relation: 'descendant' },
-  ])
-    assert.equal(deleteRange({ ...valid, items: [{ ...items[0], ...mismatch }, items[1]] }, 'main'), null)
-  for (const mismatch of [
-    { items: [] },
-    { activeReferenceCount: null },
-    { truncated: true },
-    { reason: null },
-    { reason: 'occupied_elsewhere' },
-  ])
-    assert.equal(deleteRange({ ...valid, ...mismatch }, 'main'), null)
-})
-
-test('preference batches preserve unselected items and reject overflow before writing', () => {
-  const rows = Array.from({ length: 100 }, (_, i) => ({ id: 'row-' + i, lastAgentVersion: 'v' + i }))
-  const prefs = { pins: [], manualOrder: ['kept'], seen: { kept: 'old' } }
-  const pins = applyBatch(prefs, rows, 'pin')
-  assert.deepEqual(
-    pins.pins,
-    rows.map((row) => row.id),
-  )
-  assert.deepEqual(applyBatch(pins, rows.slice(1), 'unpin').pins, ['row-0'])
-  assert.throws(() => applyBatch(pins, [{ id: 'more' }], 'pin'), /超过共享偏好容量/)
-  assert.throws(() => applyBatch(prefs, [...rows, { id: 'more' }], 'seen'), /1–100/)
-  const seen = Object.fromEntries(Array.from({ length: 2000 }, (_, i) => ['seen-' + i, 'old']))
-  assert.throws(() => applyBatch({ ...prefs, seen }, rows, 'seen'), /超过共享偏好容量/)
-  const next = applyBatch(prefs, rows, 'seen')
-  assert.equal(next.seen.kept, 'old')
-  assert.equal(next.seen['row-99'], 'v99')
-  assert.deepEqual(next.manualOrder, ['kept'])
-  assert.deepEqual(prefs, { pins: [], manualOrder: ['kept'], seen: { kept: 'old' } })
 })

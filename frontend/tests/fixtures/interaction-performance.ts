@@ -1,10 +1,11 @@
 import { createApp, h, ref } from 'vue'
-import { InteractionDock, InteractionCenter } from '../../src/features/interactions'
+import InteractionDock from '../../src/InteractionDock.vue'
+import InteractionCenter from '../../src/workspace/InteractionCenter.vue'
 import type { Pending } from '../../src/domain/session'
 import type { SessionRef } from '../../src/domain/scope'
-import type { RequestSource, RequestWindowSnapshot } from '../../src/domain/interactionWindows'
+import type { RequestSource, RequestWindowSnapshot } from '../../src/interactionWindows'
 import '../../src/style.css'
-import '../../src/shared/styles/theme.css'
+import '../../src/theme.css'
 import '../../src/workspace-ui.css'
 
 const payload = ('fixture long synthetic approval text '.repeat(55) + '\n').repeat(110)

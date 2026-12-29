@@ -1,10 +1,8 @@
-export async function copyText(text: string, current?: () => boolean): Promise<boolean> {
+export async function copyText(text: string): Promise<boolean> {
   try {
     await navigator.clipboard.writeText(text)
     return true
   } catch {
-    // Do not let a delayed rejection overwrite a more recent copy.
-    if (current && !current()) return false
     // Older browsers or untrusted development certificates may block the Clipboard API.
     const focused = document.activeElement as HTMLElement | null
     const selection = document.getSelection()

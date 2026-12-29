@@ -1,4 +1,4 @@
-import type { Turn } from './domain/session'
+import type { Turn } from './types'
 
 export interface MessageMatch {
   turnId: string

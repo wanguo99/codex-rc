@@ -1,117 +1,130 @@
 <script setup lang="ts">
-import { backdropDismiss } from '../shared/browser/backdropDismiss'
-import { computed, defineAsyncComponent, onMounted, provide, ref, shallowRef, watch } from 'vue'
-import { useNoticeNavigation } from '../application/runtime/useNoticeNavigation'
+import { backdropDismiss } from '../backdropDismiss'
+import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import type { SessionLink } from '../domain/scope'
 import { identityKey } from '../domain/scope'
-import { ApiV2Adapter } from '../adapters/v2/workspace'
-import { standaloneCatalogs } from '../adapters/v2/modelCatalogs'
-import { standaloneCatalogKey } from '../ports/models'
-import { planToolsPort } from '../adapters/v2/planTools'
-import { planToolsKey } from '../ports/planTools'
-import {
-  AccountTicketForm,
-  RecoverySettings,
-  PasswordChangeForm,
-  AccountMenu,
-  AccountProfile,
-} from '../features/account'
-import { accountPort } from '../adapters/v2/account'
-import type { AccountSeed } from '../ports/account'
+import { ApiV2Adapter } from '../adapters/apiV2'
+import AccountTicketForm from './AccountTicketForm.vue'
 import StartupShell from './StartupShell.vue'
 import ServiceNotice from './ServiceNotice.vue'
+import RecoverySettings from './RecoverySettings.vue'
+import type { AccountSeed } from './accountRecovery'
 
 import LogoutPending from '../LogoutPending.vue'
-import type { TerminalPort } from '../ports/terminal'
+import { useLogout } from '../useLogout'
+import PasswordChangeForm from '../PasswordChangeForm.vue'
+import AccountMenu from '../AccountMenu.vue'
+import AccountProfile from '../AccountProfile.vue'
 import type WorkspaceComponent from '../workspace/SessionWorkspace.vue'
-import { clearOpenSession } from '../shared/browser/openSessionHistory'
-import { clearReadingPositions } from '../browserStorage'
-import { usePromptLibrary } from '../application/queries/promptLibrary'
-import { promptPort } from '../adapters/v2/prompts'
-import { useDialogFocus } from '../shared/accessibility/dialogFocus'
-import { useDialogLoader } from '../shared/ui/dialogLoader'
-import WorkspaceModal from '../shared/ui/WorkspaceModal.vue'
+import { clearOpenSession } from '../workspace/openSessionHistory'
+import { clearReadingPositions } from '../workspace/readingPositions'
+import { usePromptLibrary } from '../promptLibrary'
+import { useDialogFocus } from '../dialogFocus'
 import type { ManagementTab } from './ManagementPanel.vue'
-import { identityPort } from '../adapters/v2/identity'
-import { loadTutorialPanel } from '../features/tutorial'
-import { useWebSession } from '../auth/useWebSession'
+import {
+  request,
+  type ApiSchema,
+  AUTH_EXPIRED,
+  bindSessionDevice,
+  bindMutationReadiness,
+  resetReadConnection,
+} from '../api'
+import { watchLoginChange, notifyLoginChange, rememberDevice, replacedEvent } from '../browserLogin'
+import { createSessionCoordinator } from '../auth/sessionCoordinator'
+import { resetDocumentTheme } from '../documentTheme'
 
 const adapter = new ApiV2Adapter()
-provide(planToolsKey, planToolsPort)
-provide(standaloneCatalogKey, standaloneCatalogs)
-const {
-  signal,
-  authSession,
-  auth,
-  busy,
-  error,
-  username,
-  password,
-  passwordVisible,
-  expired,
-  syncCredentials,
-  togglePassword,
-  keepLogin,
-  offlineCheck,
-  nameField,
-  replaced,
-  enterCurrent,
-  recheck,
-  loadIdentity,
-  login,
-  logoutPending,
-  logoutPhase,
-  logoutBusy,
-  retry,
-  check,
-  acceptNewIdentity,
-  logout,
-  passwordChanged,
-} = useWebSession(identityPort, { clearScope, clearNavigation })
+const authSession = createSessionCoordinator(adapter, bindSessionDevice, clearScope)
+const auth = authSession.state
+// Keep the login and workspace URLs in the same entry scope. Replacing the
+// history entry preserves session anchors without leaving a stale login page.
+watch(auth, (state) => {
+  if (!state) return
+  const url = new URL(location.href)
+  const path = state.authenticated ? '/' : '/login'
+  if (url.pathname === path) return
+  url.pathname = path
+  history.replaceState(history.state, '', url)
+})
+bindMutationReadiness(() => !!auth.value?.identity && authSession.canWrite(auth.value.identity))
+const busy = ref(false)
+const error = ref('')
+const username = ref('')
+const password = ref('')
+const passwordVisible = ref(false)
+const passwordField = ref<HTMLInputElement>()
+watch(passwordField, (field) => {
+  if (!field) {
+    password.value = ''
+    passwordVisible.value = false
+  }
+})
+function togglePassword() {
+  syncCredentials()
+  passwordVisible.value = !passwordVisible.value
+}
+function syncCredentials() {
+  // Autofill can update DOM values without firing input events.
+  if (nameField.value) username.value = nameField.value.value
+  if (passwordField.value) password.value = passwordField.value.value
+}
+const keepLogin = ref(false)
+const offlineCheck = ref(false)
+const nameField = ref<HTMLInputElement>()
 const ticketForm = ref<AccountSeed | null>(null)
 const ticketFormVersion = ref(0)
 const ticketAccepted = ref(false)
 const accountPanel = ref<'profile' | 'password' | 'recovery' | null>(null)
 const managementPanel = ref<ManagementTab | 'tutorial' | null>(null)
 const managementLocked = ref(false)
-// Keep the independent socket adapter in the authenticated workspace chunk.
-const terminalPort = shallowRef<TerminalPort>()
 const SessionWorkspace = defineAsyncComponent({
-  loader: async () => {
-    const { default: view, transport } = await import('./SessionWorkspace')
-    terminalPort.value = transport
-    return view
-  },
+  loader: () => import('../workspace/SessionWorkspace.vue'),
   loadingComponent: StartupShell,
   errorComponent: StartupShell,
   delay: 0,
 })
-// A hidden slot must not fetch the management views. Reuse the loaded
-// component within this workspace and cancel a pending open when it closes.
-function panelFailed() {
-  workspace.value?.showToast('管理面板加载失败，请刷新页面后重试。')
-}
-const ManagementPanel = useDialogLoader(
-  () => managementPanel.value === 'targets' || managementPanel.value === 'users',
-  () => import('./ManagementPanel.vue'),
-  closeManagementPanel,
-  panelFailed,
-)
-const TutorialPanel = useDialogLoader(
-  () => managementPanel.value === 'tutorial',
-  loadTutorialPanel,
-  closeManagementPanel,
-  panelFailed,
-)
-// Vue forwards the async component ref to its loading and error shells too.
-// Neither shell owns a prompt library or can receive notification navigation.
-const workspaceView = ref<InstanceType<typeof WorkspaceComponent | typeof StartupShell> | null>(null)
-const workspace = computed(() => {
-  const view = workspaceView.value
-  return view && 'refresh' in view ? view : null
-})
+const ManagementPanel = defineAsyncComponent(() => import('./ManagementPanel.vue'))
+const TutorialPanel = defineAsyncComponent(() => import('./TutorialPanel.vue'))
+const workspace = ref<InstanceType<typeof WorkspaceComponent> | null>(null)
+const notification = ref<SessionLink | null>(null)
 const { dialog: passwordDialog, trap: trapPassword } = useDialogFocus('passwordDialog')
 const { trap: trapRecovery } = useDialogFocus('recoveryDialog')
 watch(passwordDialog, (dialog) => dialog?.querySelector('input')?.focus({ preventScroll: true }))
+const lifetime = new AbortController()
+const replaced = ref(false)
+function lockPage() {
+  authSession.invalidate()
+  replaced.value = true
+  resetDocumentTheme()
+}
+function enterCurrent() {
+  rememberDevice(null)
+  location.reload()
+}
+function cover(hidden: boolean) {
+  const root = document.getElementById('app')
+  if (root) {
+    root.inert = hidden
+    root.style.visibility = hidden ? 'hidden' : ''
+  }
+}
+async function recheck(cross = false) {
+  if (logoutPending.value || replaced.value) return
+  const previous = auth.value?.identity
+  if (!previous) return
+  if (cross) authSession.invalidate(previous)
+  cover(true)
+  try {
+    await authSession.restore(lifetime.signal)
+    offlineCheck.value = false
+  } catch {
+    // A failed transport says nothing about the cookie. Keep private UI covered until verified.
+    offlineCheck.value = !!auth.value?.identity
+    if (!offlineCheck.value) error.value = '暂时无法核验登录'
+  } finally {
+    cover(offlineCheck.value)
+  }
+}
 const account = computed(() => auth.value?.account)
 watch(
   account,
@@ -127,19 +140,51 @@ const promptScope = computed(() =>
     ? identityKey(auth.value.identity)
     : null,
 )
-const promptLibrary = usePromptLibrary(promptPort, promptScope)
+const promptLibrary = usePromptLibrary(adapter.promptEndpoint, promptScope)
 const workspaceKey = computed(() => (auth.value?.identity ? identityKey(auth.value.identity) : ''))
-// Invitations and administrator recovery consume tickets. Self-service flows have their own flags.
-watch([auth, ticketForm], ([session, ticket]) => {
-  if (!ticket) return
-  const capability =
-    ticket.flow === 'register'
-      ? 'publicRegistration'
-      : ticket.flow === 'recover'
-        ? 'accountRecovery'
-        : 'accountTickets'
-  if (!session?.[capability] || session.authenticated) ticketForm.value = null
-})
+async function readIdentity() {
+  const state = await authSession.restore(lifetime.signal)
+  if (state && (!state.identity || state.mustChangePassword)) {
+    clearOpenSession()
+    clearReadingPositions()
+  }
+}
+async function runAuth(action: () => Promise<void>) {
+  if (busy.value) return
+  busy.value = true
+  error.value = ''
+  try {
+    await action()
+  } catch (e) {
+    if (!lifetime.signal.aborted) error.value = (e as Error).message
+  } finally {
+    busy.value = false
+  }
+}
+const loadIdentity = () => runAuth(readIdentity)
+async function login(event?: SubmitEvent) {
+  if (busy.value) return
+  const form = event?.currentTarget
+  // Password managers and browser form restoration can change live DOM fields
+  // without dispatching input events. Submit the displayed values, never stale refs.
+  if (!(form instanceof HTMLFormElement)) return
+  const fields = new FormData(form)
+  const name = String(fields.get('username') ?? '').trim()
+  const value = String(fields.get('password') ?? '')
+  username.value = name
+  password.value = value
+  passwordVisible.value = false
+  resetDocumentTheme()
+  await runAuth(async () => {
+    const remember = !!auth.value?.rememberDays && keepLogin.value
+    await authSession.login({
+      username: name,
+      password: value,
+      remember,
+    })
+    if (!auth.value?.mustChangePassword) keepLogin.value = false
+  })
+}
 function openTicket(seed: AccountSeed) {
   ticketFormVersion.value++
   ticketForm.value = seed
@@ -194,28 +239,97 @@ function viewEnvironment(target: string, create = false) {
   closeManagementPanel()
   workspace.value?.showEnvironment(target, create)
 }
-const {
-  clear: clearNotice,
-  restoreLink,
-  resolveNotice,
-} = useNoticeNavigation(adapter.notifications, signal, workspace, () =>
-  logoutPending.value || replaced.value ? '' : workspaceKey.value,
-)
+let noticeSequence = 0
+async function resolveNotice(ticket: unknown) {
+  const identity = workspaceKey.value
+  if (
+    !identity ||
+    logoutPending.value ||
+    replaced.value ||
+    typeof ticket !== 'string' ||
+    !/^[\w-]{32}$/.test(ticket)
+  )
+    return
+  const sequence = ++noticeSequence
+  try {
+    const dest = await request<ApiSchema<'NotificationLink'>>('/api/v2/notifications/open/' + ticket)
+    if (sequence === noticeSequence && identity === workspaceKey.value && !lifetime.signal.aborted)
+      notification.value = notificationLink(dest.target, dest.thread)
+  } catch {
+    // Leave the current session intact for expired or revoked links.
+  }
+}
+function notificationLink(target: unknown, thread: unknown): SessionLink | null {
+  const threadId = typeof thread === 'string' && thread.length > 0 && thread.length <= 128 ? thread : null
+  return typeof target === 'string' && target.length > 0 && target.length <= 128 ? { target, threadId } : null
+}
+watch([workspace, notification], ([pane, link]) => {
+  if (!pane?.openNotification || !link) return
+  notification.value = null
+  pane.openNotification(link)
+})
 watch(account, (value) => {
   if (!value?.platformAdmin && managementPanel.value === 'users') managementPanel.value = null
 })
-function clearNavigation() {
+function clearScope() {
+  if (offlineCheck.value) {
+    offlineCheck.value = false
+    cover(false)
+  }
+  noticeSequence++
   clearOpenSession()
   clearReadingPositions()
-}
-function clearScope() {
-  clearNotice()
-  clearNavigation()
   closeAccount()
   managementPanel.value = null
   managementLocked.value = false
-  ManagementPanel.value = undefined
-  TutorialPanel.value = undefined
+  notification.value = null
+  resetReadConnection()
+}
+const {
+  pending: logoutPending,
+  phase: logoutPhase,
+  busy: logoutBusy,
+  begin: beginLogout,
+  retry,
+  check,
+  acceptNewIdentity,
+} = useLogout(
+  () => {
+    authSession.invalidate()
+    notifyLoginChange()
+  },
+  (changed) => {
+    if (changed) rememberDevice(null)
+    notifyLoginChange()
+    void loadIdentity()
+  },
+)
+watch(
+  [authSession.phase, logoutPending],
+  ([phase, pending]) => {
+    if (pending || phase === 'signed-out' || phase === 'restricted') resetDocumentTheme()
+  },
+  { immediate: true, flush: 'sync' },
+)
+
+function logout() {
+  const device = auth.value?.identity?.deviceId
+  if (device && !busy.value) beginLogout(device)
+}
+async function passwordChanged() {
+  keepLogin.value = false
+  rememberDevice(null)
+  notifyLoginChange()
+  closeAccount()
+  authSession.invalidate()
+  await nextTick()
+  await loadIdentity()
+}
+function expired() {
+  if (!auth.value?.authenticated) return
+  void authSession.recover().catch((e) => {
+    if (!lifetime.signal.aborted) error.value = (e as Error).message
+  })
 }
 // A copied invitation may change only the fragment of an already open login
 // page. Handle that navigation as well as a fresh page load, without retaining
@@ -242,7 +356,7 @@ function openInvitationFromHash() {
   }
 }
 onMounted(async () => {
-  const opts = { signal }
+  const opts = { signal: lifetime.signal }
   navigator.serviceWorker?.addEventListener?.(
     'message',
     (event) => {
@@ -250,7 +364,39 @@ onMounted(async () => {
     },
     opts,
   )
-  window.addEventListener('hashchange', openInvitationFromHash, opts)
+  window.addEventListener(replacedEvent, lockPage, opts)
+  watchLoginChange(() => void recheck(true), lifetime.signal)
+  window.addEventListener(
+    'pagehide',
+    (e) => {
+      if (e.persisted && auth.value?.identity) cover(true)
+    },
+    opts,
+  )
+  window.addEventListener(
+    'pageshow',
+    (e) => {
+      if (e.persisted) void recheck()
+    },
+    opts,
+  )
+  document.addEventListener(
+    'visibilitychange',
+    () => {
+      if (document.visibilityState === 'visible') void recheck()
+    },
+    opts,
+  )
+  window.addEventListener(
+    'online',
+    () => {
+      if (offlineCheck.value) void recheck()
+      else if (!auth.value && !logoutPending.value && !replaced.value) void loadIdentity()
+    },
+    opts,
+  )
+  window.addEventListener(AUTH_EXPIRED, expired)
+  window.addEventListener('hashchange', openInvitationFromHash)
   const hash = new URLSearchParams(location.hash.slice(1))
   const inviteName = hash.get('username') ?? ''
   const inviteCode = hash.get('code') ?? ''
@@ -259,12 +405,13 @@ onMounted(async () => {
   if (inviteLink) history.replaceState(history.state, '', location.pathname + location.search)
   const ticket = hash.get('notice')
   if (ticket) history.replaceState(history.state, '', location.pathname + location.search)
-  if (!inviteLink && restoreLink(hash)) {
+  const link = notificationLink(hash.get('target'), hash.get('thread'))
+  if (link && !inviteLink) {
     history.replaceState(history.state, '', location.pathname + location.search)
+    notification.value = link
   }
   if (logoutPending.value) return
   await loadIdentity()
-  if (signal.aborted) return
   if (!inviteLink) await resolveNotice(ticket)
   if (
     inviteLink &&
@@ -286,6 +433,14 @@ onMounted(async () => {
     openTicket({ flow: 'register' })
   }
 })
+onBeforeUnmount(() => {
+  lifetime.abort()
+  authSession.dispose()
+  bindMutationReadiness(null)
+  window.removeEventListener(AUTH_EXPIRED, expired)
+  window.removeEventListener('hashchange', openInvitationFromHash)
+})
+
 const backdropEvents = backdropDismiss(closeAccount)
 </script>
 
@@ -313,10 +468,9 @@ const backdropEvents = backdropDismiss(closeAccount)
   <SessionWorkspace
     v-else-if="auth?.identity && !auth.mustChangePassword"
     :key="workspaceKey"
-    ref="workspaceView"
+    ref="workspace"
     :identity="auth.identity"
     :adapter="adapter"
-    :terminal-port="terminalPort!"
     :verify-sensitive="authSession.verifySensitive"
     :identity-current="authSession.isCurrent"
     :identity-write-ready="authSession.canWrite"
@@ -357,14 +511,10 @@ const backdropEvents = backdropDismiss(closeAccount)
       />
     </template>
     <template #connections="{ mobile, enroll }">
-      <TutorialPanel
-        v-if="managementPanel === 'tutorial' && TutorialPanel"
-        :mobile="mobile"
-        @close="closeManagementPanel"
-      />
+      <TutorialPanel v-if="managementPanel === 'tutorial'" :mobile="mobile" @close="closeManagementPanel" />
       <ManagementPanel
         :enroll="enroll"
-        v-else-if="managementPanel !== 'tutorial' && ManagementPanel && auth?.identity && account"
+        v-else-if="auth?.identity && account"
         :panel="managementPanel"
         :mobile="mobile"
         :identity="auth.identity"
@@ -383,9 +533,6 @@ const backdropEvents = backdropDismiss(closeAccount)
         @changed="workspace?.refresh()"
         @expired="expired"
       />
-      <WorkspaceModal v-else-if="managementPanel" label="正在打开管理面板" @close="closeManagementPanel">
-        <button type="button" @click="closeManagementPanel">取消打开管理面板</button>
-      </WorkspaceModal>
     </template>
   </SessionWorkspace>
   <StartupShell v-else-if="!auth && !error" />
@@ -413,8 +560,7 @@ const backdropEvents = backdropDismiss(closeAccount)
       <p v-if="ticketAccepted && !ticketForm" role="status">密码已设置，请登录。</p>
       <PasswordChangeForm
         v-if="auth?.mustChangePassword"
-        :key="workspaceKey"
-        :port="accountPort"
+        :endpoint="adapter.passwordEndpoint"
         :initial="true"
         :remember="keepLogin && !!auth.rememberDays"
         @changed="passwordChanged"
@@ -422,11 +568,9 @@ const backdropEvents = backdropDismiss(closeAccount)
         @expired="expired"
       />
       <AccountTicketForm
-        v-else-if="ticketForm && auth && !auth.authenticated"
+        v-else-if="ticketForm && auth?.accountTickets && !auth.authenticated"
         :key="ticketFormVersion"
-        :port="accountPort"
         :seed="ticketForm"
-        :account-tickets="!!auth.accountTickets"
         @cancel="ticketForm = null"
         @admin-recovery="openTicket({ flow: 'admin-recovery', username: $event })"
         @accepted="acceptedTicket"
@@ -545,14 +689,7 @@ const backdropEvents = backdropDismiss(closeAccount)
         <h2>找回设置</h2>
         <button class="dialog-close icon-btn" aria-label="关闭找回设置" @click="closeAccount">×</button>
       </header>
-      <div class="dialog-body">
-        <RecoverySettings
-          :key="workspaceKey"
-          :port="accountPort"
-          :admin="!!account?.platformAdmin"
-          @expired="expired"
-        />
-      </div>
+      <div class="dialog-body"><RecoverySettings :admin="!!account?.platformAdmin" /></div>
     </section>
   </div>
   <div v-if="accountPanel === 'password' && canChangePassword" class="modal-scrim" v-on="backdropEvents">
@@ -571,8 +708,7 @@ const backdropEvents = backdropDismiss(closeAccount)
       </header>
       <div class="dialog-body">
         <PasswordChangeForm
-          :key="workspaceKey"
-          :port="accountPort"
+          :endpoint="adapter.passwordEndpoint"
           :initial="false"
           @changed="passwordChanged"
           @cancel="closeAccount"

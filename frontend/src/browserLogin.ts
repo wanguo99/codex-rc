@@ -29,7 +29,6 @@ export function watchLoginChange(check: () => void, signal: AbortSignal) {
     )
 }
 export function rememberDevice(device: string | null) {
-  if (device && history.state?.rcDevice === device) return
   const state = { ...history.state }
   if (device) state.rcDevice = device
   else delete state.rcDevice

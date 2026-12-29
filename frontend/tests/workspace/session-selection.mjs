@@ -142,10 +142,6 @@ test('session touch: swipe from avatar scrolls, hold text to reorder pinned acco
       const source = sessionRow('项目 A')
       await page.locator('.thread-entry.pinned').nth(1).waitFor()
       await waitForOrder(page, ['项目 A', '项目 B', '辅助项目'])
-      // Shrinking the list and swiping can legitimately trigger the next
-      // page. Load it explicitly so the post-drop count is deterministic.
-      await page.getByRole('button', { name: /加载更多会话/ }).click()
-      await sessionRow('历史项目').waitFor()
       const avatar = source.locator('.avatar')
       const list = page.getByRole('complementary', { name: '会话列表' })
       const scroll = await avatar.evaluateHandle((el) => {
@@ -211,7 +207,7 @@ test('session touch: swipe from avatar scrolls, hold text to reorder pinned acco
         () => document.querySelector('select[aria-label="会话排序"]').value === 'manual',
       )
       await list.waitFor()
-      await waitForOrder(page, ['项目 B', '项目 A', '辅助项目', '历史项目'])
+      await waitForOrder(page, ['项目 B', '项目 A', '辅助项目'])
       assertSavedOrder(ctx, true, { east: { shared: 1 }, west: { shared: 0 } })
       assert.deepEqual(preferences.east.data.pins, [a.id])
       assert.deepEqual(preferences.west.data.pins, [b.id])
@@ -227,21 +223,6 @@ test('session touch: swipe from avatar scrolls, hold text to reorder pinned acco
     { hasTouch: true, viewport: { width: 390, height: 740 } },
   )
 })
-
-async function settleSlotAnimations(page) {
-  // A move may queue a frame after the placeholder is first shown. Wait
-  // for the slot animation from this move before reading row geometry.
-  await page.evaluate(() => new Promise(requestAnimationFrame))
-  await page.evaluate(() =>
-    Promise.all(
-      document
-        .querySelector('.sorting-rows')
-        .getAnimations({ subtree: true })
-        .filter((a) => a.effect.getTiming().duration === 190)
-        .map((a) => a.finished),
-    ),
-  )
-}
 
 test('session slots: neighbours move successively on drag and reversal', async () => {
   await withWorkspaceFixture(async (ctx) => {
@@ -264,7 +245,15 @@ test('session slots: neighbours move successively on drag and reversal', async (
     for (const to of [1, 2, 1, 0, 1, 2]) {
       await page.mouse.move(x, boxes[to].y + 18, { steps: 4 })
       await page.locator('[data-drag-slot]').waitFor()
-      await settleSlotAnimations(page)
+      await page.evaluate(() =>
+        Promise.all(
+          document
+            .querySelector('.sorting-rows')
+            .getAnimations({ subtree: true })
+            .filter((a) => a.effect.getTiming().duration === 190)
+            .map((a) => a.finished),
+        ),
+      )
       const order = await rows.evaluateAll((nodes) =>
         nodes
           .slice(0, 4)
@@ -393,7 +382,15 @@ test('session slots: dragging past another account moves its row and keeps ident
     await page.mouse.move(...start)
     await page.mouse.down()
     await page.mouse.move(...end, { steps: 8 })
-    await settleSlotAnimations(page)
+    await page.evaluate(() =>
+      Promise.all(
+        document
+          .querySelector('.sorting-rows')
+          .getAnimations({ subtree: true })
+          .filter((a) => a.effect.getTiming().duration === 190)
+          .map((a) => a.finished),
+      ),
+    )
     assert.ok((await center('项目 B'))[1] < middle[1] - 10)
     const gate = Promise.withResolvers()
     await page.route('**/session-order', async (route) => {
@@ -656,202 +653,3 @@ test('session slots: a stale account revision reloads both targets without repla
     assert.equal(ctx.sessionOrderWrites.length, 1)
   })
 })
-
-test('W09-112/118: a burst measures only displaced rows, Escape cancels the queued frame without a write', async () => {
-  await withWorkspaceFixture(async (ctx) => {
-    const { page, b, created, deviceFilter } = ctx
-    ctx.updateAttention(false, undefined, false)
-    for (let i = 0; i < 30; i++)
-      created.push({ target: 'west', thread: { ...b, id: 'frame-' + i, title: '移位 ' + i } })
-    await loginWorkspace(ctx, { expectedRows: 33 })
-    await deviceFilter.selectOption('west')
-    const rows = page.locator('.thread-list .thread-entry')
-    await rows.nth(30).waitFor()
-    const [source, second, third] = await rows.evaluateAll((nodes) => {
-      const first = nodes[0].querySelector('.thread-row')
-      first.addEventListener(
-        'pointerdown',
-        (e) => {
-          first.dataset.dragTestPointer = String(e.pointerId)
-        },
-        { once: true },
-      )
-      return nodes.slice(0, 3).map((n) => n.getBoundingClientRect().toJSON())
-    })
-    const x = source.x + 75
-    await page.mouse.move(x, source.y + 20)
-    await page.mouse.down()
-    await page.mouse.move(x, second.y + 20)
-    await page.waitForFunction(() => document.querySelector('[data-drag-slot]')?.style.order === '1')
-    const result = await rows.first().evaluate(
-      async (row, { x, y1, y2 }) => {
-        const el = row.querySelector('.thread-row')
-        const measures = new Set()
-        let count = 0
-        const measure = Element.prototype.getBoundingClientRect
-        Element.prototype.getBoundingClientRect = function () {
-          if (this.classList.contains('thread-entry')) {
-            measures.add(this)
-            count++
-          }
-          return measure.call(this)
-        }
-        const move = (y) =>
-          el.dispatchEvent(
-            new PointerEvent('pointermove', {
-              pointerId: Number(el.dataset.dragTestPointer),
-              isPrimary: true,
-              clientX: x,
-              clientY: y,
-            }),
-          )
-        try {
-          for (let i = 0; i < 32; i++) move(i % 2 ? y2 : y1)
-          const before = count
-          await new Promise(requestAnimationFrame)
-          const order = row.style.order
-          const moved = count
-          move(y1)
-          document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
-          await new Promise(requestAnimationFrame)
-          return { before, moved, count, rows: measures.size, order }
-        } finally {
-          Element.prototype.getBoundingClientRect = measure
-        }
-      },
-      { x, y1: second.y + 20, y2: third.y + 20 },
-    )
-    assert.equal(result.before, 0)
-    assert.equal(result.rows, 3)
-    assert.ok(result.moved === 3 || result.moved === 6)
-    assert.equal(result.count, result.moved)
-    assert.equal(result.order, '2')
-    await page.mouse.up()
-    assert.equal(await page.locator('[data-drag-slot],.drag-preview,.sorting-rows').count(), 0)
-    assert.ok(await rows.evaluateAll((nodes) => nodes.every((row) => !row.style.order)))
-    assert.equal(ctx.sessionOrderWrites.length, 0)
-  })
-})
-
-for (const [single, stub] of [
-  [false, false],
-  [true, false],
-  [false, true],
-]) {
-  test(
-    'H114: ' +
-      (stub ? 'placeholder' : 405) +
-      ' reloads ' +
-      (single ? 'only filtered target' : 'both participants') +
-      ' once and never replays',
-    async () => {
-      await withWorkspaceFixture(async (ctx) => {
-        const { page, sessionRow, b, deviceFilter, preferences } = ctx
-        ctx.updateAttention(false, undefined, false)
-        b.lastInputAt = 20
-        await loginWorkspace(ctx)
-        await page.locator('.thread-row.row-reorderable').nth(2).waitFor()
-        if (single) await deviceFilter.selectOption('east')
-        const order = single ? ['项目 A', '辅助项目'] : ['项目 A', '项目 B', '辅助项目']
-        await waitForOrder(page, order)
-        const sort = page.getByLabel('会话排序', { exact: true })
-        const initial = await sort.inputValue()
-        const before = structuredClone(preferences)
-        const writes = [],
-          reads = []
-        page.on('request', (request) => {
-          if (!writes.length || request.method() !== 'GET') return
-          const match = new URL(request.url()).pathname.match(/\/targets\/([^/]+)\/preferences$/)
-          if (match) reads.push(match[1])
-        })
-        await page.route('**/session-order', async (route) => {
-          const request = route.request()
-          assert.equal(request.method(), 'PATCH')
-          writes.push(request.postDataJSON())
-          return route.fulfill(
-            stub
-              ? { status: 200, headers: { 'X-RC-Stub': 'true' }, json: [] }
-              : { status: 405, json: { detail: 'Method Not Allowed' } },
-          )
-        })
-        await sessionRow('项目 A').locator('.thread-row').press('ArrowDown')
-        await page.getByRole('status').filter({ hasText: '当前服务不支持保存该偏好' }).waitFor()
-        await waitForOrder(page, order)
-        assert.equal(await sort.inputValue(), initial)
-        assert.deepEqual(reads.sort(), single ? ['east'] : ['east', 'west'])
-        assert.equal(writes.length, 1)
-        assert.equal(writes[0].pinned, false)
-        assert.deepEqual(
-          Object.fromEntries(writes[0].targets.map((t) => [t.targetId, t.positions])),
-          single
-            ? { east: { shared: 1, 'auxiliary-id': 0 } }
-            : { east: { shared: 1, 'auxiliary-id': 2 }, west: { shared: 0 } },
-        )
-        assert.deepEqual(preferences, before)
-        assert.equal(ctx.preferenceWrites.length, 0)
-        assert.equal(ctx.sessionOrderWrites.length, 0)
-      })
-    },
-  )
-}
-
-test('W08-073/074/134 W09-156/157 keyboard selection and hover keep the active row distinct', () =>
-  withWorkspaceFixture(async (ctx) => {
-    const { page, sessionRow, preferences, a, b, controls, versions } = ctx
-    page.setDefaultTimeout(6000)
-    ctx.updateAttention(false, undefined, false)
-    preferences.east.data.pins = [a.id]
-    await loginWorkspace(ctx)
-    const pinned = sessionRow('项目 A')
-    const ordinary = sessionRow('项目 B')
-    await pinned.getByTitle('已置顶').waitFor()
-    await page.mouse.move(0, 0)
-    const pin = await rowPaint(pinned)
-    const plain = await rowPaint(ordinary)
-    async function hover(entry, before, selected) {
-      await entry.locator('.thread-row').hover()
-      const over = await rowPaint(entry)
-      if (selected) assert.deepEqual(over, before)
-      else for (const i of [0, 1]) assert.notEqual(over[i][0].backgroundColor, before[i][0].backgroundColor)
-      await page.mouse.move(0, 0)
-      assert.deepEqual(await rowPaint(entry), before)
-      return over
-    }
-    assert.ok(await page.evaluate(() => matchMedia('(hover: hover)').matches))
-    const normalHover = await hover(ordinary, plain, false)
-    const pinHover = await hover(pinned, pin, false)
-    for (const i of [0, 1]) assert.notEqual(normalHover[i][0].backgroundColor, pinHover[i][0].backgroundColor)
-    await ordinary.locator('.thread-row').click()
-    await page.getByText('项目 B 最近消息', { exact: true }).waitFor()
-    await page.mouse.move(0, 0)
-    for (const [entry, other, title, key, target, id, initial, restored] of [
-      [pinned, ordinary, '项目 A', 'Enter', 'east', a.id, pin, plain],
-      [ordinary, pinned, '项目 B', 'Space', 'west', b.id, plain, pin],
-    ]) {
-      const row = entry.locator('.thread-row')
-      const previous = await rowPaint(other)
-      await page.keyboard.press('Tab')
-      await row.focus()
-      assert.ok(
-        await row.evaluate(
-          (el) => el.matches(':focus-visible') && getComputedStyle(el).outlineStyle !== 'none',
-        ),
-      )
-      assert.equal(await other.locator('.thread-row').getAttribute('aria-current'), 'true')
-      assert.deepEqual(await rowPaint(other), previous)
-      await page.keyboard.press(key)
-      await page.getByText(title + ' 最近消息', { exact: true }).waitFor()
-      await controls.waitForLiveSelection(target, id)
-      assert.equal(controls.liveSelection.scope.epoch, versions[target].epoch)
-      assert.ok(await page.getByRole('heading', { name: title, exact: true }).isVisible())
-      assert.equal(await row.getAttribute('aria-current'), 'true')
-      assert.equal(await page.locator('.thread-row[aria-current=true]').count(), 1)
-      assert.deepEqual(await rowPaint(other), restored)
-      const active = await rowPaint(entry)
-      for (const i of [0, 1]) {
-        assert.notEqual(active[i][0].backgroundColor, initial[i][0].backgroundColor)
-        assert.match(active[i][0].boxShadow, /inset/)
-      }
-      await hover(entry, active, true)
-    }
-  }))

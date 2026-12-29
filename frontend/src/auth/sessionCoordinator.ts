@@ -1,5 +1,5 @@
 import { readonly, shallowRef } from 'vue'
-import type { AuthState, IdentityPort, LoginInput } from '../ports/identity'
+import type { AuthState, IdentityPort, LoginInput } from '../adapters/ports'
 import type { IdentityContext } from '../domain/scope'
 
 type Phase = 'restoring' | 'ready' | 'restricted' | 'signed-out' | 'degraded'
@@ -30,13 +30,10 @@ export function createSessionCoordinator(
   let generation = 0
   let flight: Flight | null = null
   let expected: IdentityContext | null = null
-  let loginController: AbortController | null = null
   let disposed = false
 
   function invalidate(retain: IdentityContext | null = null) {
     generation++
-    loginController?.abort()
-    loginController = null
     const old = flight
     flight = null
     expected = retain
@@ -92,10 +89,8 @@ export function createSessionCoordinator(
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(12000)])
     const result = Promise.resolve().then(async () => {
       try {
-        signal.throwIfAborted()
         const value = await port.identity(signal)
-        if (disposed || started !== generation) return null
-        signal.throwIfAborted()
+        if (disposed || started !== generation || signal.aborted) return null
         return publish(value)
       } catch (error) {
         if (disposed || started !== generation) return null
@@ -146,21 +141,16 @@ export function createSessionCoordinator(
   }
 
   async function login(input: LoginInput) {
-    if (disposed || loginController) return
     const previous = state.value?.authenticated === false ? state.value : null
     invalidate()
     // Keep the anonymous form mounted while the browser waits for the login result.
     if (previous) state.value = previous
     const started = generation
-    const controller = (loginController = new AbortController())
     try {
-      await port.login(input, controller.signal)
+      await port.login(input)
     } catch (error) {
-      if (disposed || generation !== started) return
-      if (previous) publish(previous)
+      if (!disposed && generation === started && previous) publish(previous)
       throw error
-    } finally {
-      if (loginController === controller) loginController = null
     }
     if (!disposed && generation === started) {
       state.value = null

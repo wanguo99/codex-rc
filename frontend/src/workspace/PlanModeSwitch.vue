@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { ThreadSummary } from '../domain/session'
-import type { ModeSwitch } from '../application/commands/usePlanMode'
+import type { ModeSwitch } from './planMode'
 
 const props = defineProps<{ thread: ThreadSummary; control: ModeSwitch; disabled?: boolean }>()
 const locked = computed(() => props.disabled || !props.control.enabled)

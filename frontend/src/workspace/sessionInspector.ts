@@ -1,20 +1,81 @@
 import type { ContentField } from '../domain/session'
-import type { Ref } from 'vue'
-import type { InspectionPort } from '../ports/transcript'
+import { computed, nextTick, reactive, ref, shallowRef, watch, type Ref } from 'vue'
+import type { WorkspaceReadPort } from '../adapters/ports'
 import type { SessionRef } from '../domain/scope'
-import { useLoadedSearch } from '../features/conversation'
+import { findMessages, messageKey, type MessageMatch } from '../messageSearch'
 import type { useSessionDialogs } from './sessionDialogs'
 import type { useTranscriptReader } from './transcriptStore'
 
 // Message inspection uses the workbench's single reader and scopedRead guard.
 // Do not create a second session selection, history cache or transport.
 export function useSessionInspector(
-  adapter: InspectionPort,
+  adapter: WorkspaceReadPort,
   reader: ReturnType<typeof useTranscriptReader>,
   archived: Readonly<Ref<boolean>>,
   { detailRef, historySearchRef, closeSessionDialog }: ReturnType<typeof useSessionDialogs>,
 ) {
-  const search = useLoadedSearch(reader, archived, closeSessionDialog)
+  const { selected, transcript, chat } = reader
+  const messageSearchOpen = ref(false)
+  const query = ref('')
+  const messageMatch = shallowRef<MessageMatch | null>(null)
+  // Only chat expansions participate. The history dialog reads its own independent preview.
+  const expanded = reactive(new Map<string, string>())
+  function updateExpandedText(key: string, text?: string) {
+    if (text === undefined) expanded.delete(key)
+    else expanded.set(key, text)
+  }
+  const findLoaded = (text: string) => findMessages(transcript.value?.turns ?? [], text, expanded)
+  const messageMatches = computed(() => findLoaded(query.value))
+  const messageQuery = computed({
+    get: () => query.value,
+    set(text: string) {
+      query.value = text
+      messageMatch.value = null
+      const latest = messageMatches.value.at(-1)
+      if (latest) void jumpToMessage(latest)
+    },
+  })
+  const messageIndex = computed(() =>
+    messageMatches.value.findIndex((match) => match.key === messageMatch.value?.key),
+  )
+  watch([selected, archived], () => {
+    expanded.clear()
+    closeMessageSearch()
+  })
+  function closeMessageSearch() {
+    messageSearchOpen.value = false
+    messageMatch.value = null
+    query.value = ''
+  }
+  async function jumpToMessage(match: MessageMatch) {
+    const scope = selected.value
+    if (!scope) return
+    reader.following.value = false
+    messageMatch.value = match
+    await nextTick()
+    const viewport = chat.value
+    if (!viewport || selected.value !== scope || messageMatch.value !== match) return
+    const node = [...viewport.querySelectorAll<HTMLElement>('[data-message-key]')].find(
+      (el) => el.dataset.messageKey === match.key,
+    )
+    if (!node) return
+    reader.positionNode(node)
+  }
+  function stepMessage(direction: number) {
+    const matches = messageMatches.value
+    if (!matches.length) return
+    const current = messageIndex.value < 0 && direction < 0 ? 0 : messageIndex.value
+    void jumpToMessage(matches[(current + direction + matches.length) % matches.length])
+  }
+  function locateHistoryMessage(turnId: string, itemId: string, searched: string) {
+    const key = messageKey(turnId, itemId)
+    const match = findLoaded(searched).find((item) => item.key === key)
+    if (!match) return
+    closeSessionDialog()
+    // Keep the explicitly chosen result even when a later message also matches.
+    query.value = searched
+    void jumpToMessage(match)
+  }
   function searchHistoryPage(text: string, cursor: string | null, signal: AbortSignal) {
     const scope = historySearchRef.value
     if (!scope) throw new Error('会话已切换。')
@@ -56,7 +117,16 @@ export function useSessionInspector(
     return (field: ContentField, offset: number, signal: AbortSignal) => load(item, field, offset, signal)
   }
   return {
-    ...search,
+    messageSearchOpen,
+    messageQuery,
+    messageMatch,
+    messageMatches,
+    messageIndex,
+    closeMessageSearch,
+    stepMessage,
+    findLoaded,
+    updateExpandedText,
+    locateHistoryMessage,
     searchHistoryPage,
     historyItem,
     loadDetails,

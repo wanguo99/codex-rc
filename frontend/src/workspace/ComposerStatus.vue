@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import PlanModeSwitch from './PlanModeSwitch.vue'
-import type { ModeSwitch } from '../application/commands/usePlanMode'
+import type { ModeSwitch } from './planMode'
 import WorkingIndicator from '../WorkingIndicator.vue'
 import type { ThreadSummary } from '../domain/session'
 import type { Appearance } from '../appearance'
@@ -49,7 +49,7 @@ const emit = defineEmits<{ plan: [event: MouseEvent]; dismiss: [] }>()
     </button>
     <PlanModeSwitch
       v-if="thread.attached && buttons.includes('planMode')"
-      :thread="control.display ?? thread"
+      :thread="thread"
       :control="control"
     />
   </div>

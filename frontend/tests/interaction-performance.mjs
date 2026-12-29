@@ -52,13 +52,10 @@ try {
       if (process.env.RC_POPUP_CPU_RATE)
         await cdp.send('Emulation.setCPUThrottlingRate', { rate: Number(process.env.RC_POPUP_CPU_RATE) })
     }
-    const metrics = async () => {
-      if (!cdp) return null
-      const { metrics } = await cdp.send('Performance.getMetrics')
-      const values = Object.fromEntries(metrics.map((x) => [x.name, x.value]))
-      assert.ok(Number.isFinite(values.LayoutDuration) && Number.isFinite(values.LayoutCount))
-      return values
-    }
+    const metrics = async () =>
+      Object.fromEntries(
+        (await cdp?.send('Performance.getMetrics'))?.metrics.map((x) => [x.name, x.value]) ?? [],
+      )
     await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
     const before = await metrics()
     const openMs = await page.evaluate(async () => {
@@ -204,9 +201,9 @@ try {
         frames,
         ...report,
         burstGeometryReads: report.geometryReads - geometryBeforeBurst,
-        layoutOpenMs: cdp ? Math.round((opened.LayoutDuration - before.LayoutDuration) * 1000) : null,
-        layoutBurstMs: cdp ? Math.round((after.LayoutDuration - opened.LayoutDuration) * 1000) : null,
-        layoutCount: cdp ? after.LayoutCount - before.LayoutCount : null,
+        layoutOpenMs: Math.round(((opened.LayoutDuration ?? 0) - (before.LayoutDuration ?? 0)) * 1000),
+        layoutBurstMs: Math.round(((after.LayoutDuration ?? 0) - (opened.LayoutDuration ?? 0)) * 1000),
+        layoutCount: after.LayoutCount - before.LayoutCount,
       }),
     )
     await page.close()

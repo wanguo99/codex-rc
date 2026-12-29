@@ -11,11 +11,7 @@ export function attachmentSize(file: FileAttachment) {
   return encoder.encode(file.content).length + encoder.encode(file.name).length
 }
 
-export async function readTextAttachment(file: {
-  name: string
-  size: number
-  arrayBuffer(): Promise<ArrayBuffer>
-}): Promise<FileAttachment> {
+export async function readTextAttachment(file: File): Promise<FileAttachment> {
   if (file.size > limits.textFileBytes) throw new RangeError('文件超过附件大小限制。')
   const name = file.name.trim()
   if (!name || Array.from(name).length > 120 || invalidName.test(name)) throw new Error('文件名无效。')

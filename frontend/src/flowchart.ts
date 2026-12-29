@@ -12,12 +12,6 @@ type Result = Layout | { error: 'syntax' | 'limit' | 'unavailable' }
 // Keep the Markdown whitelist unchanged. Only passive SVG geometry and text
 // can leave this separate sanitizer. Do not import chart CSS, classes or IDs.
 function cleanChart({ svg, width, height }: Layout): Flowchart | null {
-  if (
-    typeof svg !== 'string' ||
-    svg.length > 320_000 ||
-    ![width, height].every((value) => Number.isFinite(value) && value > 0 && value <= 12000)
-  )
-    return null
   const fragment = DOMPurify.sanitize(svg, {
     RETURN_DOM_FRAGMENT: true,
     ALLOWED_TAGS: [
@@ -94,14 +88,10 @@ let pending = Promise.resolve()
 function layout(source: string, signal: AbortSignal) {
   return new Promise<Result>((resolve) => {
     const worker = new Worker(new URL('./flowchartWorker.ts', import.meta.url), { type: 'module' })
-    let settled = false
     const cancel = () => finish({ error: 'unavailable' })
     const timer = window.setTimeout(cancel, 5000)
     function finish(result: Result) {
-      if (settled) return
-      settled = true
       clearTimeout(timer)
-      worker.onmessage = worker.onerror = worker.onmessageerror = null
       signal.removeEventListener('abort', cancel)
       worker.terminate()
       resolve(result)
@@ -110,11 +100,7 @@ function layout(source: string, signal: AbortSignal) {
     worker.onerror = cancel
     worker.onmessageerror = cancel
     signal.addEventListener('abort', cancel, { once: true })
-    try {
-      worker.postMessage(source)
-    } catch {
-      cancel()
-    }
+    worker.postMessage(source)
   })
 }
 

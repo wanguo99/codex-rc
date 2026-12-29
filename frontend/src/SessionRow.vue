@@ -1,14 +1,13 @@
 <script setup lang="ts">
-import { rowDrag, useDragLifetime, type DragSlot } from './shared/browser/rowDrag'
+import { rowDrag, type DragSlot } from './rowDrag'
 import { computed, nextTick, ref, useId } from 'vue'
-import type { ThreadSummary } from './domain/session'
+import type { ThreadSummary } from './types'
 import type { SessionStatusTone } from './domain/sessionStatus'
 import SessionStatusDot from './SessionStatusDot.vue'
 import SessionClock from './SessionClock.vue'
 import MoreDots from './MoreDots.vue'
 import type { QuickLifecycleAction } from './domain/lifecycle'
 type QuickAction = { disabled: boolean }
-const dragLifetime = useDragLifetime()
 const props = defineProps<{
   searchExcerpt?: string
   thread: ThreadSummary
@@ -35,7 +34,6 @@ const props = defineProps<{
   scopedKey?: string
   reorderable: boolean
   dragging: boolean
-  dragSignal: () => AbortSignal
 }>()
 const emit = defineEmits<{
   select: []
@@ -106,8 +104,6 @@ function armDrag(event: PointerEvent) {
     (e) => emit('dragStart', e),
     (e, slot) => emit('dragMove', e, slot),
     (e, cancel) => (cancel ? emit('dragCancel', e) : emit('dragEnd', e)),
-    dragLifetime(),
-    props.dragSignal(),
   )
 }
 function reorderKey(event: KeyboardEvent, direction: number) {
@@ -132,7 +128,6 @@ function escapeActions(event: KeyboardEvent) {
     class="thread-entry"
     :data-thread-id="thread.id"
     :data-session-key="scopedKey"
-    :style="quickActions?.open ? { '--quick-action-count': actionCount } : undefined"
     @keydown.esc="escapeActions"
     :class="{
       selected,
@@ -272,6 +267,7 @@ function escapeActions(event: KeyboardEvent) {
 .quick-actions-open {
   overflow: hidden;
   container-type: inline-size;
+  --quick-action-count: v-bind(actionCount);
   --quick-panel-width: min(calc(58px * var(--quick-action-count)), calc(100cqw - 40px));
 }
 .quick-actions-open .thread-row {

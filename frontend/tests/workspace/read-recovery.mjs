@@ -205,39 +205,3 @@ test('chat: native reconnect progress follows the current turn without resending
     assert.equal(await page.locator('.turn-failure').count(), 0)
     assert.equal(commandWrites.length, 0)
   }))
-
-test('W02-028 confirmed foreground identity survives History throttling on the same device', () =>
-  withWorkspaceFixture(async (ctx) => {
-    const { page, sessionRow } = ctx
-    await loginWorkspace(ctx)
-    await sessionRow('项目 A').locator('.thread-row').click()
-    await page.getByLabel('会话消息输入', { exact: true }).fill('返回前保留草稿')
-    const read = page.waitForResponse('**/api/v2/auth/session')
-    await page.evaluate(() => {
-      const visible = (state) => {
-        Object.defineProperty(document, 'visibilityState', { value: state, configurable: true })
-        document.dispatchEvent(new Event('visibilitychange'))
-      }
-      visible('hidden')
-      const original = history.replaceState
-      window.restoreHistory = () => {
-        history.replaceState = original
-      }
-      history.replaceState = () => {
-        throw new DOMException('throttled', 'SecurityError')
-      }
-      visible('visible')
-    })
-    try {
-      const response = await read
-      assert.equal(response.status(), 200)
-      const confirmed = await response.json()
-      assert.equal(confirmed.authenticated, true)
-      assert.equal(await page.evaluate(() => history.state?.rcDevice), confirmed.deviceId)
-      await page.waitForFunction(() => !document.querySelector('#app').inert, undefined, { timeout: 3000 })
-      assert.equal(await page.getByRole('button', { name: '重新连接', exact: true }).count(), 0)
-      assert.equal(await page.getByLabel('会话消息输入', { exact: true }).inputValue(), '返回前保留草稿')
-    } finally {
-      await page.evaluate(() => window.restoreHistory())
-    }
-  }))

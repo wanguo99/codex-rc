@@ -1,8 +1,8 @@
 import { computed, provide, watch, type Ref } from 'vue'
-import type { ConnectionIssue } from '../ports/realtime'
-import { conversationHealth, conversationStages } from '../connectionHealth'
+import type { ConnectionIssue } from '../adapters/ports'
+import { conversationHealth } from '../connectionHealth'
 import type { EnvironmentVersions, SessionRef } from '../domain/scope'
-import type { OutgoingMessage } from '../features/operations'
+import type { OutgoingMessage } from './outgoingMessages'
 import type { useTranscriptReader } from './transcriptStore'
 
 type SyncOptions = {
@@ -22,14 +22,22 @@ export function useTranscriptSync(options: SyncOptions) {
   provide(conversationHealth, (target, epoch) => {
     const scope = liveHistoryScope.value
     if (!scope || scope.target !== target || scope.epoch !== epoch) return
-    return conversationStages({
-      interrupted: !!streamIssue.value,
-      probing: probing.value,
-      liveReady: reader.liveReady.value,
-      failed: !!reader.historyIssue.value,
-      reading: reader.busy.value,
-      historyRead: reader.historyRead.value,
-    })
+    return {
+      live: streamIssue.value
+        ? '已中断，等待重连'
+        : probing.value
+          ? '核验中'
+          : reader.liveReady.value
+            ? '已收到实时快照'
+            : '等待快照',
+      history: reader.historyIssue.value
+        ? '读取失败，请返回对话重试'
+        : reader.busy.value
+          ? '读取中'
+          : reader.historyRead.value
+            ? '最近读取成功'
+            : '未读取',
+    }
   })
   const awaitingMessageId = computed(() => {
     if (!liveHistoryScope.value) return
@@ -39,19 +47,20 @@ export function useTranscriptSync(options: SyncOptions) {
   // The live stream usually reconciles the bubble before the first read. When
   // storage lags, retry only the selected history, then use the regular refresh.
   const historyRetryDelays = [700, 1800, 4500, 8000]
-  let scheduled: number | undefined
-  watch([awaitingMessageId, liveHistoryScope], ([id, selection], _previous, cleanup) => {
-    if (!id || !selection) return
-    const scope = selection
+  let scheduled = false
+  watch(awaitingMessageId, (id, _previous, cleanup) => {
+    if (!id) return
+    let timer: number
     let attempt = 0
     let cancelled = false
-    const current = () => !cancelled && scope === liveHistoryScope.value && awaitingMessageId.value === id
     function queue() {
-      if (!current() || attempt >= historyRetryDelays.length) return
-      scheduled = window.setTimeout(
+      if (cancelled || awaitingMessageId.value !== id || attempt >= historyRetryDelays.length) return
+      scheduled = true
+      timer = window.setTimeout(
         async () => {
-          if (!current()) return
-          scheduled = undefined
+          scheduled = false
+          const scope = liveHistoryScope.value
+          if (!scope || cancelled || awaitingMessageId.value !== id) return
           if (document.visibilityState === 'visible') await reader.load(scope, 'sync')
           if (!reader.liveReady.value) queue()
         },
@@ -59,9 +68,9 @@ export function useTranscriptSync(options: SyncOptions) {
       )
     }
     cleanup(() => {
+      scheduled = false
       cancelled = true
-      clearTimeout(scheduled)
-      scheduled = undefined
+      clearTimeout(timer)
     })
     queue()
   })
@@ -87,7 +96,7 @@ export function useTranscriptSync(options: SyncOptions) {
   }
   function poll() {
     const scope = liveHistoryScope.value
-    if (scope && scheduled === undefined && (!reader.liveReady.value || awaitingMessageId.value))
+    if (scope && !scheduled && (!reader.liveReady.value || awaitingMessageId.value))
       void reader.load(scope, 'sync')
   }
   return { connected, disconnected, poll }

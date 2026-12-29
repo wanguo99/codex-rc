@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { backdropDismiss } from './shared/browser/backdropDismiss'
+import { backdropDismiss } from './backdropDismiss'
 import { onMounted, ref } from 'vue'
 import { copyText } from './clipboard'
 import { tableTsv } from './tableClipboard'

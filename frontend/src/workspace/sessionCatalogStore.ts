@@ -1,0 +1,147 @@
+import { computed, ref, type Ref } from 'vue'
+import type { PendingIndexSnapshot } from '../adapters/ports'
+import type { EnvironmentCatalogResult, CatalogPage } from '../domain/environment'
+import {
+  scopeKey,
+  sessionKey,
+  sessionRefKey as rowKey,
+  type EnvironmentScope,
+  type SessionRef,
+} from '../domain/scope'
+import type { ThreadSummary } from '../domain/session'
+import { isKnownTime } from '../sessionSorting'
+
+export type SessionRowRef = SessionRef & {
+  muted?: boolean
+  indexedHit?: boolean
+  thread: ThreadSummary
+  label: string
+  loaded: boolean | null
+}
+export { rowKey }
+
+// A mute event carries no session IDs. While its settings read is in flight,
+// allow existing, unchanged alerts to stay open without surfacing new ones.
+export function captureSessionAlerts(
+  rows: Readonly<Ref<SessionRowRef[]>>,
+  pending: Readonly<Ref<PendingIndexSnapshot[]>>,
+) {
+  const alerts = computed(() => {
+    const signatures = new Map<string, string>()
+    for (const row of rows.value) {
+      const { lastAgentVersion, lastMessage, needsAttention, pendingKeys, pendingUncertain } = row.thread
+      signatures.set(
+        rowKey(row),
+        JSON.stringify([lastAgentVersion, lastMessage, needsAttention, pendingKeys, pendingUncertain]),
+      )
+    }
+    for (const index of pending.value)
+      for (const item of index.items) {
+        const key = sessionKey(index.target, index.epoch, item.threadId)
+        const keys = JSON.stringify([item.pendingKeys, item.pendingUncertain])
+        signatures.set(key, (signatures.get(key) ?? '') + keys)
+      }
+    return signatures
+  })
+  const before = alerts.value
+  return (scope: SessionRef) => {
+    const key = rowKey(scope)
+    return before.has(key) && before.get(key) === alerts.value.get(key)
+  }
+}
+
+export const resultTarget = (result: EnvironmentCatalogResult) =>
+  result.kind === 'ready' ? result.page.target : result.target
+export const loadedState = (page: CatalogPage, id: string) =>
+  page.loadedIds.includes(id) ? true : page.loadedComplete ? false : null
+
+/** One catalog projection and recency cache per mounted, verified workspace. */
+export function useSessionCatalog(label: (target: string) => string) {
+  const catalog = ref<EnvironmentCatalogResult[]>([])
+  const inputTimes = new Map<string, number>()
+  const refs = computed<SessionRowRef[]>(() =>
+    catalog.value.flatMap((result) =>
+      result.kind === 'ready'
+        ? result.page.rows.map((thread) => ({
+            target: result.page.target,
+            epoch: result.page.epoch,
+            threadId: thread.id,
+            indexedHit: result.page.indexedHits?.includes(thread.id),
+            thread,
+            label: label(result.page.target),
+            loaded: loadedState(result.page, thread.id),
+          }))
+        : [],
+    ),
+  )
+  const restoredRow = ref<SessionRowRef | null>(null)
+  function currentRowScope(scope: EnvironmentScope) {
+    return catalog.value.some((r) => r.kind === 'ready' && scopeKey(r.page) === scopeKey(scope))
+  }
+  function currentRow(ref: SessionRef) {
+    const fallback = restoredRow.value
+    return (
+      refs.value.find((row) => rowKey(row) === rowKey(ref)) ??
+      (fallback && rowKey(fallback) === rowKey(ref) && currentRowScope(ref) ? fallback : undefined)
+    )
+  }
+  /** A missing row is conclusive only in a response for the still-current
+   * selection. A cancelled lookup must leave the user's new selection alone. */
+  async function restoreRow(
+    scope: SessionRef,
+    read: () => Promise<CatalogPage>,
+    current: () => boolean,
+  ): Promise<SessionRowRef | null | undefined> {
+    const valid = () => current() && currentRowScope(scope)
+    if (!valid()) return
+    const existing = currentRow(scope)
+    if (existing) return existing
+    const page = await read()
+    if (!valid() || scopeKey(page) !== scopeKey(scope)) return
+    // A foreground refresh can have published a more recent row during I/O.
+    const refreshed = currentRow(scope)
+    if (refreshed) return refreshed
+    const thread = page.rows.find((item) => item.id === scope.threadId)
+    if (!thread) return null
+    return (restoredRow.value = {
+      ...scope,
+      thread,
+      label: label(scope.target),
+      loaded: loadedState(page, scope.threadId),
+    })
+  }
+  function inputTime(row: SessionRowRef) {
+    const { lastInputAt, recencyAt, status } = row.thread
+    if (isKnownTime(lastInputAt)) return lastInputAt
+    // A passive catalog entry may have changed since this thread was attached.
+    // Only bridge missing live snapshots, never freeze a fallback or a zero.
+    const remembered = status === 'notLoaded' ? undefined : inputTimes.get(rowKey(row))
+    return remembered ?? recencyAt ?? 0
+  }
+
+  function rememberInputTimes(live: ReadonlySet<string>) {
+    for (const row of refs.value) {
+      const { lastInputAt, status } = row.thread
+      if (status === 'notLoaded') inputTimes.delete(rowKey(row))
+      else if (isKnownTime(lastInputAt)) inputTimes.set(rowKey(row), lastInputAt)
+    }
+    for (const key of inputTimes.keys()) {
+      const [target, epoch] = JSON.parse(key) as [string, string, string]
+      if (!live.has(scopeKey({ target, epoch }))) inputTimes.delete(key)
+    }
+  }
+  function replaceCatalog(target: string, result: EnvironmentCatalogResult) {
+    catalog.value = [...catalog.value.filter((item) => resultTarget(item) !== target), result]
+  }
+  return {
+    catalog,
+    replaceCatalog,
+    refs,
+    restoredRow,
+    currentRowScope,
+    currentRow,
+    restoreRow,
+    inputTime,
+    rememberInputTimes,
+  }
+}

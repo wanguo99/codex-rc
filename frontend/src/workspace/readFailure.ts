@@ -1,0 +1,11 @@
+import { ApiError } from '../api'
+
+export function workspaceReadReason(error: unknown) {
+  if (error instanceof ApiError) {
+    if (error.status === 429) return error.retryAfterMs ? '设备读取繁忙，正在重试' : '请求频率过高，稍后重试'
+    if (error.status === 409) return '设备连接已变化'
+    if (error.status >= 500) return '设备暂时无响应'
+  }
+  if (error instanceof DOMException && error.name === 'TimeoutError') return '读取超时，正在重试'
+  return '读取失败，正在重试'
+}

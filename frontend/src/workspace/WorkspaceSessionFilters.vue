@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import type { SessionFilterGroup, SessionFilterKind, SessionFilterSelection } from '../features/catalog'
+import type { SessionFilterGroup, SessionFilterKind, SessionFilterSelection } from '../sessionFilters'
 const props = defineProps<{
   groups: readonly SessionFilterGroup[]
   selection: SessionFilterSelection

@@ -1,6 +1,4 @@
 import { computed, shallowRef, watch, type Ref } from 'vue'
-import { loadQuotaDetails } from '../features/usage'
-import { loadModelSettings } from '../features/models'
 import type { SessionRef } from '../domain/scope'
 
 type SessionDialog = {
@@ -15,8 +13,8 @@ export function useSessionDialogs(
   showToast: (message: string) => void,
 ) {
   const sessionDialog = shallowRef<SessionDialog | null>(null)
-  const ModelPermissionsDialog = shallowRef<Awaited<ReturnType<typeof loadModelSettings>>['default']>()
-  const QuotaDetailsDialog = shallowRef<Awaited<ReturnType<typeof loadQuotaDetails>>['default']>()
+  const ModelPermissionsDialog = shallowRef<typeof import('../ModelPermissionsDialog.vue').default>()
+  const QuotaDetailsDialog = shallowRef<typeof import('../QuotaDetailsDialog.vue').default>()
   const HistorySearchPanel = shallowRef<typeof import('../HistorySearchPanel.vue').default>()
   let request = 0
 
@@ -46,8 +44,10 @@ export function useSessionDialogs(
         !returnTo.closest('[inert]') &&
         document.activeElement === focus
       try {
-        if (kind === 'settings') ModelPermissionsDialog.value ??= (await loadModelSettings()).default
-        else if (kind === 'quota') QuotaDetailsDialog.value ??= (await loadQuotaDetails()).default
+        if (kind === 'settings')
+          ModelPermissionsDialog.value ??= (await import('../ModelPermissionsDialog.vue')).default
+        else if (kind === 'quota')
+          QuotaDetailsDialog.value ??= (await import('../QuotaDetailsDialog.vue')).default
         else HistorySearchPanel.value ??= (await import('../HistorySearchPanel.vue')).default
       } catch {
         const label = { settings: '模型与权限设置', quota: '账户额度', history: '历史搜索' }[kind]

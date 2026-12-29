@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
-import type { ConnectionIssue } from '../ports/realtime'
+import type { ConnectionIssue } from '../adapters/ports'
 
 const props = defineProps<{ issue: ConnectionIssue | null }>()
 const messages = {

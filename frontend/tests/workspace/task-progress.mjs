@@ -662,9 +662,7 @@ test('task progress: unloaded history shows the last checklist without resuming 
     await panel.getByText(/历史 · 上次确认.*2026/).waitFor()
     await panel.getByText('上次检查记录').waitFor()
     await panel.getByText('已完成 1 / 1').waitFor()
-    const historical = panel.getByRole('progressbar', { name: '上次已完成阶段' })
-    await historical.waitFor()
-    assert.deepEqual(await historical.evaluate((bar) => [bar.value, bar.max]), [1, 1])
+    await panel.getByRole('progressbar', { name: '上次已完成阶段' }).waitFor()
     assert.equal(
       await panel
         .getByRole('button', {

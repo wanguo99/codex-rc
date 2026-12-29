@@ -1,19 +1,18 @@
 import { createApp, h, ref } from 'vue'
-import { identityPort } from '../../src/adapters/v2/identity'
-import { ApiV2Adapter } from '../../src/adapters/v2/workspace'
+import { ApiV2Adapter } from '../../src/adapters/apiV2'
 import { type SessionRef } from '../../src/domain/scope'
 import type { OperationState } from '../../src/domain/operation'
-import { InteractionDock } from '../../src/features/interactions'
-import { useCommands } from '../../src/application/commands'
-import type { RequestSource } from '../../src/domain/interactionWindows'
+import InteractionDock from '../../src/InteractionDock.vue'
+import { useCommands } from '../../src/workspace/commandStore'
+import type { RequestSource } from '../../src/interactionWindows'
 import '../../src/style.css'
-import '../../src/shared/styles/theme.css'
+import '../../src/theme.css'
 import '../../src/workspace-ui.css'
 import { createSessionCoordinator } from '../../src/auth/sessionCoordinator'
-import { ApiError, bindSessionDevice, bindMutationReadiness, request } from '../../src/adapters/http/client'
+import { ApiError, bindSessionDevice, bindMutationReadiness, request } from '../../src/api'
 
 const adapter = new ApiV2Adapter()
-const auth = createSessionCoordinator(identityPort, bindSessionDevice)
+const auth = createSessionCoordinator(adapter, bindSessionDevice)
 const identity = (await auth.restore(AbortSignal.timeout(10000)))!.identity!
 const scope = { target: 'fixture', epoch: 'epoch', threadId: 'thread' }
 const sources = ref<RequestSource[]>([])

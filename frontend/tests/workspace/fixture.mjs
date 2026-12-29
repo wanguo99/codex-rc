@@ -460,7 +460,7 @@ export async function withWorkspaceFixture(run, options = {}) {
           manageable: true,
           connectionState: 'online',
         }
-        json = { ...enrolled(body, enrolledTarget.id), epoch: 'initial-epoch' }
+        json = { targetId: enrolledTarget.id, state: 'online', epoch: 'initial-epoch' }
       } else if (secondAccount && path === api + '/enroll-windows-ssh') {
         const body = req.postDataJSON()
         assert.deepEqual(Object.keys(body).sort(), ['address', 'credential', 'label', 'port', 'windowsUser'])
@@ -478,7 +478,7 @@ export async function withWorkspaceFixture(run, options = {}) {
           manageable: true,
           connectionState: 'online',
         }
-        json = enrolled(body, enrolledWindows.id)
+        json = { targetId: enrolledWindows.id, state: 'online' }
       } else if (secondAccount && path === api + '/targets/windows-fixture/status') {
         json = {
           targetId: enrolledWindows.id,
@@ -1854,25 +1854,5 @@ export async function withWorkspaceFixture(run, options = {}) {
     } finally {
       await server.close()
     }
-  }
-}
-
-export function enrolled(body, targetId, catalogEmpty = false, hostFingerprint = 'synthetic-pin') {
-  return {
-    state: 'online',
-    targetId,
-    catalogEmpty,
-    operationId: body.credential.operationId,
-    binding: {
-      id: 'test-binding',
-      label: body.label,
-      targetId,
-      address: body.address,
-      port: body.port,
-      linuxUser: body.windowsUser ?? body.linuxUser,
-      sshPlatform: body.windowsUser ? 'windows' : 'linux',
-      socketPath: '/synthetic/control.sock',
-      hostFingerprint,
-    },
   }
 }
