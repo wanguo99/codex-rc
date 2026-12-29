@@ -1388,3 +1388,36 @@ print(hashlib.sha256(json.dumps(sample, separators=(",", ":")).encode()).hexdige
 PY
 exit "$audit_status"
 ```
+
+## BASE-07 单向合入后端开发分支
+
+2026-12-30。正式后端工作副本的 `feature/rust-rc-backend` 从 `dc3b2d55a05ae1e7d5e245beead5f465daf20618` 快进到第 6 阶段验收提交 `10e4be5a920892291d126003623dd4ed29235d94`，树对象 `925d7ea63fdd0a713d844573b33d4768e24fdd6d`。这次快进引入 93 次提交，第一父链为 31 次，含两个单向合并和 29 个本分支提交。下列检查针对该验收点，后面的记录提交不计入 93 次。
+
+- 合入前查状态、远端、分支及已绑定的跟踪分支。抓取后原后端与远端一致，`git pull --ff-only` 没有新增提交。主线仍为 `315a1e8b`。核对独立副本干净，从其同名分支获取通过验收的提交。共同祖先、两次合并的父提交、不可改目录、台账历史和新旧批次均已核对。没有未提交、已暂存或隐藏的跟踪文件变更，75 个新路径均无本地文件或软链接冲突。使用 `git merge --no-autostash --no-overwrite-ignore --ff-only` 快进，没有再生成合并提交。
+- 两次单向合并分别为 `767bfc8a`（`454b23ad`、`e31dde22`）和 `ee2ec121`（`61ff1bda`、`315a1e8b`）。旧后端和两版来源记录均保留。29 个自有提交涉及 67 个路径，其中 Rust 源码 6 个、Rust 专属脚本 52 个、开发文档及台账 8 个、配置 C 1 个。核对全部 106 份不同的 Git 文件内容及各提交的空白字符。快进前后 `.venv`、`rust/target`、`.local/verify` 和 `.local/artifacts` 保持原目录，浏览器缓存保留。旧 Web 缓存只用于对应旧程序，当前验收使用按固定源码重建的 221 份原版文件。
+- 主线保护范围与 `315a1e8b` 逐字节相同。额外把根 README 和文档索引一并要求等同主线时产生差异。逐文件对比共同祖先至两侧的新增和删除行，均为双方原有改动，首次合并后的两文件未再修改。根 README 的排序 405、设置 422 是旧试用记录，文档索引的第 65 阶段同样已过时。当前程序的单目标及跨目标排序、完整设置保存均已实测成功，见[复核索引](backend.md#base-06)。保留主线和分支原有导航。
+- 接收副本重读 7 份矩阵汇总和 5 份独立质量回执，逐份与本报告核对状态和 SHA-256。四份覆盖完整的结果都有 114 个 HTTP 操作且两端的集合分别一致。三份曾有失败，只有最后的 `bf49fd6a` 首轮 235/235。可信依赖审计仍缺证。合入不会改变平台证据和发布资格。
+- 按交接命令重放 P6-10、`e31dde22`、`315a1e8b` 三版，均无待复核项。当前队列 942 项，937 已实现、5 部分实现。最新证据分别指向历史清单 `96bfb982` 的 886 项、`e31dde22` 的 32 项、`315a1e8b` 的 24 项。新复核覆盖原队列 56 项，另有 2 项在队列外。其余 886 项沿用原有逐项证据，完整回归不会自动改写它们的来源。
+- 回退点为 `dc3b2d55`。如需复验旧基线，在隔离副本取该提交及对应程序、Web、配置和升级前备份。原分支保留完整历史。数据库回退使用对应快照，不能用前版程序直接打开升级后的库。此步只合入后端开发分支，无部署、标签、正式发行、共享服务或真实数据变动。
+
+在当前后端检出可重新核对以下不变量，另按[交接命令](backend-handoff.md#1-核对分支和当前批次)重放三代清单。
+
+```bash
+set -euo pipefail
+export TMPDIR=/builder/RAN TMP=/builder/RAN TEMP=/builder/RAN RUST_TMPDIR=/builder/RAN
+before=dc3b2d55a05ae1e7d5e245beead5f465daf20618
+accepted=10e4be5a920892291d126003623dd4ed29235d94
+test "$(git branch --show-current)" = feature/rust-rc-backend
+git merge-base --is-ancestor "$before" "$accepted"
+git merge-base --is-ancestor "$accepted" HEAD
+test "$(git rev-parse "$accepted^{tree}")" = 925d7ea63fdd0a713d844573b33d4768e24fdd6d
+test "$(git rev-list --count "$before..$accepted")" = 93
+test "$(git rev-list --count --first-parent "$before..$accepted")" = 31
+test "$(git rev-list --count --first-parent --merges "$before..$accepted")" = 2
+git diff --exit-code 315a1e8b "$accepted" -- frontend backend tests scripts/build .github \
+  docs/product-inventory docs/api-v2.json docs/events-v2.json devtool devtool.sha256 AGENTS.md
+git diff --exit-code 767bfc8a "$accepted" -- README.md docs/index.md
+git diff --exit-code 2f7e0e27 "$accepted" -- rust configs/build
+git diff --exit-code 867baa71 "$accepted" -- scripts docs/progress/backend.jsonl
+sha256sum -c --strict devtool.sha256
+```
