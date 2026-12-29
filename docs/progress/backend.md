@@ -1,6 +1,31 @@
 # Rust 后端进度与专项验证
 
-[第 68 阶段开发交接](backend-handoff.md)列出当前进度、剩余 16 个子阶段和分批复核步骤。
+[第 69 阶段开发交接](backend-handoff.md)列出当前进度、剩余 15 个子阶段和分批复核步骤。
+
+<a id="p5-07"></a>
+## 2026-12-29 · P5-07 设置原子提交与排序复核
+
+实现 `f0491a6f`。复核 781–788。本批新增或复验 8 条记录。累计复核 788/942，已实现 776 项，部分实现 12 项，未进入批次 154 项，待收尾 166 项。
+
+修正首次保存先行导入旧文件的问题。GET 仍按需导入，PUT 取个人库写锁前只预读旧文件。进入事务后优先取最新存档，核验用户与修订后再原子写全部表。两端分别注入首次保存冲突、菜单、外观、计划顺序写入失败及提交失败。Python 以共享读锁阻止最终提交，Rust 使用延后外键。原 JSON、修订、菜单和阅读同步均保持，未发通知。重试成功只推进一版并通知一次。排序检查分别计入隐藏行和历史序位。合并后 2,000 行通过，2,001 行冲突。两种删除标记和第二目标读目录时第一目标换账号均整组拒绝。
+
+新增独立终端观察任务。每个持久窗格串行探测，检查信号合并，回执送达后一秒冷却。探测未返回期间 PTY 仍能输入和回显。活动、空闲四秒轮询，未知八秒重试。仅状态变化或已知状态心跳更新，失败不推进确认时间。双端实测四秒和八秒，60 秒边界为单测。原版移动浏览器打开管理菜单不探测，点击后只发五字段检查并刷新原菜单，没有加载终端模拟器或新建 PTY。已接入窗格通过同一 WebSocket 刷新。
+
+Linux x64 断网调试构建 SHA-256 为 `3a262c4473850702532a660f8d0373f06cb2c31ac6e47f422da5865ce00b5695`。Rust 格式、全目标 Clippy、偏好 10 项、终端 11 项、Python 基准 51 项、四个脚本 Ruff、浏览器脚本语法和 Prettier 通过。两组断网双后端脚本共 23 个场景，另用隔离 Chromium 在两个后端分别跑会话管理检查和已接入窗格刷新，两组均通过。该批未跑全量回归或新的完整差异矩阵。保留 P5-04 的 H016 已知 422 和已登记非零结果，P5-08 必须复测完整保存。
+
+```bash
+set -eu
+export PYTHONPATH=backend:tests:scripts
+RC="$PWD/rust/target/debug/codex-rc"
+run=(bash scripts/verify-rust-container.sh --dist "$DIST")
+"${run[@]}" cargo fmt clippy preference ssh::terminal build
+"${run[@]}" session_menus order terminal_poll
+"${run[@]}" preference_wait preferences terminal_slots terminal_input terminal_observations terminal_transport terminal
+.venv/bin/python -B -m unittest test_session_order test_personal_sync test_terminal_mux test_terminal_status test_terminal
+.venv/bin/python -B scripts/test_rust_terminal_browser.py "$RC" --dist "$DIST" --case inspect --case panes
+```
+
+`DIST` 指向原版前端构建目录。宿主专项使用临时 HOME、只读工作副本、原版模块和 Playwright 缓存。未验真实手机、Windows x64 与 Apple Silicon，按要求暂缓 24 小时基准、72 小时长稳。未改变库结构，回退使用 `225e0802` 程序和该批配套的完整隔离状态备份。
 
 <a id="p5-06"></a>
 ## 2026-12-29 · P5-06 阶段顺序与多终端
