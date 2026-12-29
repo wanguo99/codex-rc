@@ -73,6 +73,8 @@ def verify(row, raw, expected, batch, proof):
     if not row["passed"]:
         reason = report.get("kind")
         clean["reason"] = reason if reason in ("assertion", "timeout") else "fixture-or-report"
+        if row["failure"].endswith(".gap") and row["exit"] == 0 and row["assets"]:
+            clean["reason"] = "gap-reproduced"
         if type(report.get("line")) is int:
             clean["line"] = report["line"]
     return clean

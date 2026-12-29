@@ -1,0 +1,90 @@
+{
+  "batch": "63cde8b86d7549ce813de4e4bc4c3d4b",
+  "branches": {
+    "feature/rust-rc-backend": {
+      "commit": "dc3b2d55a05ae1e7d5e245beead5f465daf20618",
+      "rootTree": "4c3b61a6d6fcf06a7a74549806823e553ca1faee"
+    },
+    "feature/rust-rc-frontend": {
+      "commit": "cdc82e28f9d611fccb25862293e52eca90477bd4",
+      "rootTree": "3ae5ac3e68da46c6616af8397f61ea3b989b60d3"
+    },
+    "feature/rust-rc-integration": {
+      "commit": "7d876586f812d217df530cd4993b5b178d23b61e",
+      "rootTree": "615718d806830c2289ae81f64a59095a102c9d86"
+    },
+    "main": {
+      "commit": "315a1e8b986f4692015035fe19a591ed0c86f46a",
+      "rootTree": "ddf1d66e0e5de9fb1dd985a735b16c25a7d3b292"
+    }
+  },
+  "framework": {
+    "commit": "7d876586f812d217df530cd4993b5b178d23b61e",
+    "rootTree": "615718d806830c2289ae81f64a59095a102c9d86"
+  },
+  "groups": {
+    "B": {
+      "baseImage": "sha256:73d4dbfbeb93e5ddac3dfc0d0e3eebb5c961f9a1c02000da265c019569884b42",
+      "binaryBytes": 48939896,
+      "binarySha256": "22efc393264621c9ef2ba2205514b91cd1bd91d6f010106329eb5cee60ace1c6",
+      "cacheHit": false,
+      "cacheKey": "3cd88243fa7f05ba92f9104ab2c5bcffa0a563a45dd67602e0d0c5ea7b3833b2",
+      "frontendFiles": 275,
+      "frontendSha256": "c5241fa382289dba9d5e4aa1dd40d5f4249feb3ceb83991d2a731b9272f47785",
+      "image": "sha256:73d4dbfbeb93e5ddac3dfc0d0e3eebb5c961f9a1c02000da265c019569884b42",
+      "profile": "config-origin-backend-rust-frontend",
+      "run": "20261229T182644Z-7482a891c20746898844ebe50b86da92",
+      "seconds": {
+        "backend": 62.526,
+        "frontend": 48.335,
+        "test-integration": 41.339
+      }
+    },
+    "D": {
+      "baseImage": "sha256:73d4dbfbeb93e5ddac3dfc0d0e3eebb5c961f9a1c02000da265c019569884b42",
+      "binaryBytes": 30831992,
+      "binarySha256": "ec92d92b2bc209d36a1507f65e9430a88c02c807c9ceb7774621cbcd900f1189",
+      "cacheHit": true,
+      "cacheKey": "3cd88243fa7f05ba92f9104ab2c5bcffa0a563a45dd67602e0d0c5ea7b3833b2",
+      "frontendFiles": 275,
+      "frontendSha256": "c5241fa382289dba9d5e4aa1dd40d5f4249feb3ceb83991d2a731b9272f47785",
+      "image": "sha256:990c389a2b730d53a54132f6466fedbe46bdc77c034bc60d5c0afe5a51af6f44",
+      "profile": "config-rust-backend-rust-frontend",
+      "run": "20261229T182930Z-2b9887314fd44cc1ba8347e20ae1ccf2",
+      "seconds": {
+        "backend": 283.097,
+        "frontend": 0.055,
+        "test-integration": 23.997
+      }
+    }
+  },
+  "kind": "incremental",
+  "snapshot": "24e22dceaba2d44c655efcaf2708d91f5c26999641c873bc327964859e56f22d",
+  "sources": {
+    "backend": {
+      "commit": "315a1e8b986f4692015035fe19a591ed0c86f46a",
+      "digest": "0e53003f2b27eb40f471317e3f6433ea04bce5dc04793e455d7cba5e38838582",
+      "path": "backend",
+      "tree": "9d6cf600fe3771035e6b68b950d2ee3e986f7b24"
+    },
+    "frontend": {
+      "commit": "315a1e8b986f4692015035fe19a591ed0c86f46a",
+      "digest": "5b5cc3c1e2fe31b5afc2ea92edf0401eabd3325f16bdc7396f6c08a5b2f069d6",
+      "path": "frontend",
+      "tree": "bfec755c8dba71eabd574978cdaf31286dd026a9"
+    },
+    "rust-backend": {
+      "commit": "dc3b2d55a05ae1e7d5e245beead5f465daf20618",
+      "digest": "85e25d8061709a8e9aa3db6a53bcf94a59b8ae8e8d13d78a6e7b538e06cd013c",
+      "path": "rust",
+      "tree": "ba1a43f5ff3ddf4ba480c6acb8c97eb14b205a25"
+    },
+    "rust-frontend": {
+      "commit": "cdc82e28f9d611fccb25862293e52eca90477bd4",
+      "digest": "b7f334754c1c1894bd6bd047dd3c5fd0e1dd21ec6abaed6f362b60a1695e33e4",
+      "path": "rust-frontend",
+      "tree": "65da7c7f1bf8f07dd2c4d0a6860914375a721a7d"
+    }
+  },
+  "versions": "51a68af1ba3d563f8d55ce93c8941780d9289ac2f3388c5e37f6f5be20b38356"
+}

@@ -21,7 +21,28 @@ JOBS = {
     "browser": ["npm", "--prefix", "frontend", "run", "test:browser"],
     "workspace": ["npm", "--prefix", "frontend", "run", "test:workspace:domains"],
     "receipts": [sys.executable, "-B", "-W", "error", "scripts/probe-browser-receipts.py", "-v"],
+    "terminal": [sys.executable, "-B", "-W", "error", "-m", "unittest", "-v", "test_terminal_mux"],
     "events": [sys.executable, "-B", "-W", "error", "scripts/probe-event-delivery.py"],
+    "attachments": [
+        "node",
+        "--test",
+        "--test-name-pattern=mobile attachment removal stays",
+        "frontend/tests/workspace/interaction-delivery.mjs",
+    ],
+    "preview": [
+        "node",
+        "--test",
+        "--test-concurrency=1",
+        "frontend/tests/workspace/delivery-boundaries.mjs",
+    ],
+    "stream": [
+        "node",
+        "--test",
+        "--test-concurrency=1",
+        "frontend/tests/fe13/interaction-stream.test.mjs",
+        "frontend/tests/fe13/interaction-stream-sibling.test.mjs",
+        "frontend/tests/interaction-state.mjs",
+    ],
     "pending": [
         "node",
         "--test",
@@ -43,7 +64,14 @@ def run(a):
         "Use a new private folder outside the repository",
     )
     require(len(set(a.jobs)) == len(a.jobs) and len(set(a.engines)) == len(a.engines), "Duplicate input")
-    require(all((k == "pending") == (a.group == "B") for k in a.jobs), "Unsupported Web and test suite")
+    require(
+        all(
+            k in ("browser", "workspace", "operations", "attachments")
+            or (k in ("pending", "stream", "preview")) == (a.group == "B")
+            for k in a.jobs
+        ),
+        "Unsupported Web and test suite",
+    )
     pins = read_pins(a.pins)
     src = context(matrix, pins)
     target, proof = checked_group(matrix, src, a.group)

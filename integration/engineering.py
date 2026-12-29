@@ -1,0 +1,183 @@
+"""Verify Devtool engineering results separately from strictly single-attempt integration builds."""
+
+import argparse
+from hashlib import sha256
+import json
+from pathlib import Path
+import re
+
+from batch import read_pins
+from evidence import checked_group, context
+from scripts.build.common import digest, require
+from verify_matrix import checked, expect
+
+SUITES = ("framework", "contract", "integration", "frontend", "backend")
+
+
+def tap(text):
+    """Admit a single complete Node test suite. Keep skips and TODOs visible."""
+    fields = ("tests", "pass", "fail", "cancelled", "skipped", "todo")
+    result = {}
+    for name in fields:
+        match = re.findall(rf"^# {name} (\d+)$", text, re.M)
+        require(len(match) == 1, "Missing or duplicate TAP footer")
+        result[name] = int(match[0])
+    require(result["tests"] > 0 and sum(result[k] for k in fields[1:]) == result["tests"], "TAP counts")
+    require(not (result["fail"] or result["cancelled"] or re.search("^not ok ", text, re.M)), "Failed suite")
+    return result
+
+
+def unit(report):
+    """Keep module counts and test-ID digests. No user-controlled output or skip text."""
+    modules = report["modules"]
+    require(not report["failed"] and report["discovered"] == report["tests"] > 0, "Python incomplete")
+    require(len({m["module"] for m in modules}) == len(modules), "Repeated Python module")
+    require(sum(m["tests"] for m in modules) == report["tests"], "Missing Python module")
+    require(sum(m["skipped"] for m in modules) == report["skipped"], "Skip count mismatch")
+    coverage = {}
+    for m in modules:
+        require(m["status"] is True and m["exitCode"] == 0 and 0 <= m["skipped"] <= m["tests"], "Module exit")
+        require(re.fullmatch(r"[a-zA-Z0-9_.]+", m["module"]), "Unexpected module name")
+        for key in ("idsSha256", "skippedIdsSha256"):
+            require(re.fullmatch(r"[0-9a-f]{64}", m[key]), "Bad test digest")
+        coverage[m["module"]] = {k: m[k] for k in ("tests", "skipped", "idsSha256", "skippedIdsSha256")}
+    return dict(tests=report["tests"], skipped=report["skipped"], modules=coverage)
+
+
+def result(root, pins, group, baseline, versions):
+    src = context(root, pins)
+    dest, proof = checked_group(root, src, group)
+    require(src[0]["batch"] != baseline["batch"], "Keep the strict build separate")
+    require(
+        src[1] == baseline["sources"]
+        and (src[0] | {k: versions[k] for k in ("batch", "preparedAt")}) == versions,
+        "Mismatched candidate",
+    )
+    group_proof = baseline["groups"][group]
+    for key in ("profile", "frontendSha256", "frontendFiles"):
+        require(proof[key] == group_proof[key], "Different Web inputs")
+    archive = root / ".local/acceptance" / proof["run"] / proof["profile"]
+    require([p.name for p in archive.parent.parent.iterdir()] == [proof["run"]], "Extra attempts")
+    data = checked(archive / "inputs.json")
+    stamp = {n: data[n] for n in ("commit", "run", "profile", "snapshot", "dirty")}
+    results = {}
+    for name in SUITES:
+        suite = "test-" + name
+        current = dest / "reports" / name
+        check = expect(checked(current / "report.json"), **stamp, status="verified", suite=name)
+        record = expect(
+            checked(archive / (suite + ".json")),
+            task=suite,
+            **{k: v for k, v in check.items() if k != "suite"},
+        )
+        if name != "framework":
+            expect(check, frontendSha256=proof["frontendSha256"])
+        item = dict(status="verified", seconds=record["seconds"], reports={})
+        results[name] = item
+        for file in sorted((archive / suite).glob("*")):
+            require(file.is_file() and file.suffix in (".tap", ".json", ".log"), "Unexpected test output")
+            require(digest(file) == digest(current / file.name), "Archived report differs")
+            require(re.fullmatch(r"[A-Za-z0-9_.-]+", file.name), "Unexpected report name")
+            item["reports"][file.name] = digest(file)
+            if file.suffix == ".tap":
+                item.setdefault("tap", {})[file.stem] = tap(file.read_text())
+            if file.name == "python-tests.json":
+                item["python"] = unit(checked(file))
+            if file.name == "audit.json":
+                audit = checked(file)
+                if "status" in audit:
+                    expect(audit, status="verified")
+    require({"operations", "workspace-domains"} <= results["frontend"]["tap"].keys(), "Incomplete Web")
+    require("browser.log" in results["frontend"]["reports"], "Missing workbench")
+    if group in "AB":
+        require("python" in results["backend"], "Missing Python")
+    return dict(
+        batch=src[0]["batch"],
+        snapshot=src[2]["snapshot"],
+        group=group,
+        matrix=baseline["batch"],
+        **proof,
+        sameBinary=proof["binarySha256"] == group_proof["binarySha256"],
+        suites=results,
+    )
+
+
+def web(folder, group, baseline):
+    rows = {}
+    for line in (folder / "results.jsonl").read_text().splitlines():
+        row = json.loads(line)
+        require(
+            row["group"] == group
+            and row["run"] == baseline["groups"][group]["run"]
+            and row["batch"] == baseline["batch"],
+            "Different Web run",
+        )
+        name, engine = row["suite"], row["engine"]
+        require(
+            name
+            in (
+                "pending",
+                "stream",
+                "preview",
+                "attachments",
+                "events",
+                "operations",
+                "browser",
+                "workspace",
+                "receipts",
+                "terminal",
+            )
+            and engine in ("chromium", "firefox", "webkit"),
+            "Unknown probe",
+        )
+        key = f"{name}-{engine}"
+        require(key not in rows, "Repeated probe")
+        log = (folder / (key + ".log")).read_bytes()
+        text = log.decode()
+        item = dict(exit=row["exit"], sha256=sha256(log).hexdigest())
+        if row["exit"] == 0:
+            if name in ("attachments", "pending", "stream", "preview", "operations", "workspace"):
+                item["tap"] = tap(text)
+            if name in ("receipts", "terminal"):
+                match = re.search(r"^Ran (\d+) tests in [\d.]+s\s+OK\s*\Z", text, re.M)
+                require(match and " ... skipped " not in text, "Not all fixtures executed")
+                item["tests"] = int(match[1])
+            if name in ("events", "browser"):
+                item["checks"] = len(re.findall(r"^PASS[: ]", text, re.M))
+                require(item["checks"], "No checks")
+        rows[key] = item
+    require(rows, "Empty log")
+    return rows
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("pins", type=Path)
+    p.add_argument("baseline", type=Path)
+    p.add_argument("group", choices=list("ABCD"))
+    p.add_argument("output", type=Path)
+    p.add_argument("--engineering", type=Path)
+    p.add_argument("--web", type=Path, nargs="+")
+    a = p.parse_args()
+    pins = read_pins(a.pins)
+    baseline = checked(a.baseline.absolute())
+    require(pins == {key: v["commit"] for key, v in baseline["branches"].items()}, "Unexpected pins")
+    info = dict(matrix=baseline["batch"], group=a.group)
+    require(a.web or a.engineering, "Select results")
+    if a.engineering:
+        version_path = a.baseline.with_name("versions.json").absolute()
+        require(digest(version_path) == baseline["versions"], "Wrong matrix versions")
+        info = result(a.engineering.absolute(), pins, a.group, baseline, checked(version_path))
+    if a.web:
+        info["web"] = {}
+        for folder in a.web:
+            observations = web(folder, a.group, baseline)
+            require(not info["web"].keys() & observations.keys(), "Keep reruns separate")
+            info["web"].update(observations)
+    with a.output.open("x") as file:
+        print(json.dumps(info, ensure_ascii=False, sort_keys=True, indent=2), file=file)
+    print("Validated", a.group, info["matrix"], list(info.get("web", {})))
+
+
+if __name__ == "__main__":
+    main()

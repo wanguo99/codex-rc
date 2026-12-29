@@ -12,6 +12,7 @@ from tempfile import TemporaryDirectory
 
 from batch import FE, ROOT, read_pins
 from evidence import checked_group, context
+from explain import CLAUSES, instrument
 from prepare_matrix import extract
 from scripts.build.artifacts import manifest
 from scripts.build.common import digest, private, require
@@ -25,6 +26,7 @@ CASES = {
     "delivery": "fe11_pending_pair --case delivery",
     "coalesced": "fe11_pending_pair --case coalesced",
     "history": "fe13_paging_pair",
+    "history-spec": "catalog_spec",
     "menus": "fe13_menus_pair",
     "prompts": "fe13_prompt_pair",
     "prompts-current": "fe13_prompt_pair",
@@ -40,9 +42,28 @@ CASES = {
     "receipts": "fe11_capability_pair --case receipts-same",
     "stages": "fe13_plan_pair --case stages",
     "report": "fe13_plan_pair --case report",
+    "early-end": "fe11_report_pair --observe-main-gap",
     "limits": "fe13_plan_pair --case limits",
     "timeout": "fe13_plan_pair --case timeout",
 }
+VARIANTS = {
+    "creation": "paths targets receipts followup directories",
+    "activity": "history earlier outputs",
+    "catalog": "round recovery manage review inspection",
+    "panels": "context forms",
+    "goal": "mode lifecycle receipt quiet usage launch switch adopt-default adopt-paused adopt-start attachment unbound",
+    "tool": "workspace connection",
+    "task_views": "entries navigation parent child follow start steer",
+    "interaction": "mcp writeStdin topics popup inline",
+    "pending": "stack dismissal",
+    "capability": "activity children receipts-distinct",
+    "registry": "account links invitations administration members recovery deadline invite-delivery recovery-delivery link-entry",
+    "delivery": "shortcuts-enter shortcuts-control shortcuts-meta shortcuts-alt echo-before echo-after echo-lost echo-text echo-many echo-other echo-unknown retry-pointer retry-enter retry-replaced retry-updated scope-revision scope-binding scope-permission scope-session scope-epoch",
+}
+CASES["preflight"] = "fe11_preflight_pair"
+for suite, names in VARIANTS.items():
+    for choice in names.split():
+        CASES[suite.replace("_", "-") + "-" + choice] = f"fe11_{suite}_pair --case {choice}"
 ENGINES = ("chromium", "firefox", "webkit")
 CLIENTS = {"W18-272", "W18-631", "W18-647", "W18-660", "W18-764", "W18-765", "W18-768"}
 ID = re.compile(r"[A-Za-z0-9_.:-]{1,120}")
@@ -97,8 +118,11 @@ def summarize(report, code, engine, group, scenario, count):
         and report.get("backend") == ("python" if group in "AB" else "rust")
         and report.get("publicFiles", 0) + encoded.get("br", 0) + encoded.get("gzip", 0) == count
     )
+    gap = next((k for k in ids if k.endswith(".gap")), None)
     ok = (
-        code == 0
+        scenario != "early-end"
+        and not gap
+        and code == 0
         and correct
         and bool(checks)
         and not report.get("failed")
@@ -119,7 +143,7 @@ def summarize(report, code, engine, group, scenario, count):
     if re.fullmatch(r"[\d.]+", str(report.get("browserVersion", ""))):
         result["browser"] = report["browserVersion"]
     if not ok:
-        tag = str(report.get("failed", ""))
+        tag = str(gap or report.get("failed", ""))
         result["failure"] = tag if ID.fullmatch(tag) else "unverified"
     return result
 
@@ -127,6 +151,8 @@ def summarize(report, code, engine, group, scenario, count):
 def probe(src, env, binary, folder, group, scenario, engine, view, count):
     script, *args = CASES[scenario].split()
     entry = f"scripts/frontend_acceptance/{script}.py"
+    if scenario == "history-spec":
+        entry = str(Path(__file__).with_name("catalog_spec.py"))
     if group in "CD" and scenario in ("history", "detached", "prompts-current"):
         entry = str(Path(__file__).with_name("current_pairs.py"))
         args.insert(0, scenario)
@@ -168,6 +194,11 @@ def run(args):
     output.mkdir(mode=0o700)
     raw = private(output / "private")
     scenarios = list(dict.fromkeys(["clients", *args.cases]))
+    require("early-end" not in scenarios or args.groups == ["A"], "The original behavior probe is A only")
+    require(
+        "touch" not in args.views or not any(s.startswith("registry-") for s in scenarios),
+        "Registry pairs choose their own devices",
+    )
     failed = 0
     with (output / "results.jsonl").open("x") as ledger:
         for group in args.groups:
@@ -175,6 +206,9 @@ def run(args):
             binary = target / "backend/codex-rc"
             with TemporaryDirectory(prefix="int-") as tmp:
                 src, env = prepare(Path(tmp).resolve(), target, source[0], group, root, args.browsers)
+                if args.explain:
+                    instrument(src, [name for name in scenarios if name != "clients"])
+                    env["RC_INT_DETAIL"] = "1"
                 web = src / "frontend/dist"
                 for scenario in scenarios:
                     for engine in args.engines:
@@ -196,6 +230,7 @@ def cli():
     p.add_argument("pins", type=Path)
     p.add_argument("matrix", type=Path)
     p.add_argument("output", type=Path)
+    p.add_argument("--explain", action="store_true", help="Run a separate diagnostic copy")
     p.add_argument("--groups", nargs="+", choices=list("ABCD"), required=True)
     p.add_argument("--cases", nargs="+", choices=list(CASES), default=["clients"])
     p.add_argument("--engines", nargs="+", choices=ENGINES, default=["chromium"])
@@ -205,6 +240,8 @@ def cli():
     for key in ("groups", "cases", "engines", "views"):
         if len(set(getattr(args, key))) != len(getattr(args, key)):
             p.error("Duplicate selection: " + key)
+    if args.explain and not set(args.cases) <= CLAUSES.keys():
+        p.error("Unknown diagnostic case")
     return run(args)
 
 

@@ -127,3 +127,59 @@ done
 ```
 
 保留 `fe13-replay-*` 各次输出顺序，按该检出的 `scripts/frontend_acceptance/fe13_replay_audit.py --require-all` 复核。对不上历史预期要逐项检查。旧版的缺口、限权断言、浏览器模拟和条件未到不能换算成现行产品通过率。
+
+## 归档工程回执和增量
+
+工程测试与严格的四组矩阵在不同目录运行，各自有独立的批次号、运行号和包含时间戳的快照。归档时逐一核对各自的冻结记录，要求两个版本清单除批次号和生成时间外完全一致。另核对源码、实际资源摘要、工程各阶段回执、当前与归档文件，保留实际程序摘要及其是否与基准一致。测试退出成功时仍单列跳过项。每个公开输出路径只能创建一次。
+
+```bash
+python -EsB integration/web_lab.py "$pins" "$matrix" "$space/mux" A --jobs terminal --engines chromium
+cp -n "$matrix/versions.json" "$space/versions.json"
+python3 -EsB integration/engineering.py "$pins" "$space/verified.json" A "$space/engineering-A.json" \
+  --engineering "$engineeringA" --web "$space/a-events" "$space/mux"
+```
+
+这里 `engineeringA` 是按相同版本清单单独装配、跑过完整 `build test` 的目录。`verified.json` 须与原矩阵 `versions.json` 同目录，将 `$matrix/versions.json` 复制到 `$space/versions.json` 后再核验。仅运行独立浏览器时可省略 `--engineering`。套件名中的 `events`、`terminal` 只使用 Python，不把环境中的引擎参数计入浏览器覆盖。
+
+前端增量只重建 B、D。使用同一批次的两个独立服务、同一 Web 和一次缓存复用。后端增量只重建 C、D，两套 Web 各自编译。两种情况均检查是否另有重试。下面以 002 为例，`matrix002` 是完成 B 和 D 两次 `test-integration` 的新目录。
+
+```bash
+p2=integration/batches/002.json
+python3 -EsB integration/increment.py "$p2" "$matrix002" "$space/002" BD
+python3 -EsB integration/engineering.py "$p2" "$space/002/increment.json" B \
+  "$space/002/interaction-tests.json" --web "$space/interaction"
+python -EsB integration/paired.py "$p2" "$matrix002" "$space/pending" --groups B D \
+  --cases focus revision coalesced queue delivery denied --views desktop touch
+python3 -EsB integration/rollup.py "$p2" "$matrix002" "$space/002/pending.jsonl" "$space/pending" \
+  --groups B D --cases focus revision coalesced queue delivery denied --engines chromium
+python -EsB integration/paired.py "$p2" "$matrix002" "$space/delivery" --groups B D \
+  --cases delivery --engines chromium firefox webkit --views touch
+```
+
+重放与导出使用同样的 `--groups`、`--cases`、`--engines` 和 `--views`。重放默认 Chromium 桌面，导出默认四组三内核双视口。重放返回非零时先留存原记录，输出齐全仍可导出。另批次已补充 `web_lab.py --jobs stream pending preview`，用于连续更新、滞后索引、交互资格和未发送消息的展示边界。
+
+## 拆分失败
+
+```bash
+python -EsB integration/paired.py "$pins" "$matrix" "$space/gap" --groups A --cases early-end --views desktop touch
+python -EsB integration/paired.py "$pins" "$matrix" "$space/spec" --groups A C B D --cases history-spec
+python -EsB integration/paired.py "$pins" "$matrix" "$space/detail" --groups A C \
+  --cases prompts-current detached history-spec coalesced --explain
+```
+
+`early-end` 只观察原版在同一活跃轮提前解锁的错误。观察脚本成功且证实错误时，业务状态保持失败。`history` 按 FE13 R52 检查显示超时提示，`history-spec` 按正式 W08-121 检查无额外提示。两次各自保留原有时间限制、游标、503、重试和原生核对，按步比较。`--explain` 仅在脚本摘要一致的隔离副本给每个布尔表达式加上失败标签，保留求值和短路顺序，不增加页面操作。诊断与原始结果分开保存。
+
+```bash
+python -EsB integration/paired.py "$pins" "$matrix" "$space/control" --groups B D \
+  --cases delivery uploads denied --views touch desktop
+python -EsB integration/paired.py "$pins" "$matrix" "$space/prompt-detail" --groups A \
+  --cases prompts-current --explain --views desktop touch
+python -EsB integration/web_lab.py "$pins" "$matrix" "$space/preview" B --jobs preview --engines chromium firefox webkit
+for g in A B
+do
+  python -EsB integration/web_lab.py "$pins" "$matrix" "$space/attachments-$g" "$g" \
+    --jobs attachments --engines firefox webkit chromium
+done
+```
+
+`paired.py` 的 `VARIANTS` 列出 76 个附加组合，另有只检查取消的 `preflight`。账号场景自选设备，只接受默认视口。至少保留一次独立的 `clients` 先导结果。切勿把缺少实际运行的条目按同类推断为通过。
