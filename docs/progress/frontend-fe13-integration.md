@@ -1,8 +1,8 @@
 # Codex RC 独立联调与全量验收方案
 
-2026-12-29 · `feature/rust-rc-integration` · **工作计划，联调 01～10 待实施**
+2026-12-30 · `feature/rust-rc-integration` · [执行进度](integration.md) · [批次与重放](../../integration/README.md)
 
-联调分支已从 `main` 的 `9b68fa97` 创建。本次只接收[前端分支交接稿](https://github.com/wanguo99/codex-rc/blob/013b64c14359afa1ff67cc3f2345e66a95a7ade4/docs/progress/frontend-fe13-integration.md)，目录迁移、组合构建及四组实测均待开展。前端开发按 [FE13 计划](https://github.com/wanguo99/codex-rc/blob/013b64c14359afa1ff67cc3f2345e66a95a7ade4/docs/progress/frontend-fe13.md)进行。收录主线和正式发布另行授权。
+已合入主线 `315a1e8b`。在联调仓库提交固定版本清单和独立验收工具，每批在私有目录还原四套源码。前后端继续独立开发，产品修复取对应分支已推送的提交。原始[交接稿](https://github.com/wanguo99/codex-rc/blob/7453d099/docs/progress/frontend-fe13-integration.md)保留最初方案和历史数字。收录主线和正式发布另行授权。
 
 [01 源码](#source-layout) · [02 构建](#build-selection) · [03 矩阵](#coverage) · [04～07 四组实测](#four-pairs) · [08 整改](#issue-loop) · [09 升级回退](#migration) · [10 收录评估](#final-review)
 
@@ -32,27 +32,18 @@
 
 ## 联调 01　建立四目录工作区
 
-由项目所有者在独立工作区检出已有的 `origin/feature/rust-rc-integration`。先核对分支来源、工作区状态与既有记录，保留本计划及后续提交。再按下表固定各目录的来源和版本。以下为目标布局。
+联调分支只维护批次清单、工具、夹具、对照和去敏结果。四目录工作区按每批独立装配。读取完整历史中的已提交对象，不在联调分支反复提交产品代码副本。
 
 ```text
-rust-rc-integration/
-├── frontend/           原版 Web，取 main
-├── backend/            Python，取 main
-├── rust-frontend/      新版 Web，取前端分支
-├── rust-backend/       Rust，取后端分支
-├── versions.json       本轮来源清单
-├── integration/
-│   ├── sources/        分来源补充的测试、构建工具和交接材料
-│   ├── scripts/        同步、组合构建与校验入口
-│   ├── contracts/      契约对照结果
-│   ├── fixtures/       合成夹具
-│   └── tests/          跨组合断言
-├── docs/
-│   ├── progress/
-│   ├── comparison/
-│   ├── issues/
-│   └── acceptance/
-└── .local/             私有构建、依赖、运行状态和原始报告
+独立试验目录/
+├── frontend/             原版 Web
+├── backend/              Python
+├── rust-frontend/        新版 Web
+├── rust-backend/         Rust
+├── versions.json         本轮来源、工具、契约和依赖
+├── integration/sources/  按来源隔离的专项工具与夹具
+├── output/               分配置的开发产物
+└── .local/               回执、依赖、缓存和私有报告
 ```
 
 ### 迁移前后如何选源码
@@ -64,12 +55,12 @@ rust-rc-integration/
 | `rust-frontend/` | 前端分支 | `frontend/` | `rust-frontend/` |
 | `rust-backend/` | 后端分支 | `rust/` | `rust-backend/` |
 
-- 四个目录都导入完整的受控源码子树，保留文件模式、锁文件、组件和测试。主线公共工具和正式定义继续取 main。两条开发分支的专用脚本、测试、示例、构建配置及进度资料按来源分别保留在 `integration/sources/frontend/` 和 `integration/sources/backend/`，维持来源内相对路径。共享文件有差异时保留双方版本并登记用途。
+- 四个目录都导入完整的受控源码子树，保留文件模式、锁文件、组件和测试。主线公共工具和正式定义继续取 main。联调矩阵所需的专用测试、脚本和示例按显式路径清单分别保留在 `integration/sources/frontend/` 和 `integration/sources/backend/`，维持来源内相对路径。共享文件有差异时保留双方版本并登记用途。
 - 保存三个原始完整提交和根树编号，按子树映射组合四套源码。需要复验历史或完整仓库上下文时按原 SHA 独立导出。禁止用三个分支的顶层目录依次覆盖或把整份仓库递归复制进自身。
 - **迁移前只允许显式记录来源路径的历史组合。** FE13.1 后前端分支的 `frontend/` 已恢复原版，不能再拿它作为 B/D。旧路径只用于带来源 SHA 和映射的已确认批次。源码缺失、树不符、映射不明时停止相应组合，不自动找同名替代目录。
 - 在快照之外装配测试所需的相对路径和依赖。根目录构建、CI 与发布入口的修改单独审查，不把开发分支的发布操作或工作流直接带入联调。
 
-**验收**　逐一对照 `git rev-parse <来源提交>:<来源路径>` 和 `git rev-parse <联调提交>:<目标路径>`。所有业务子树一致，工具差异有清单，从干净检出可恢复四套源码。
+**验收**　按完整提交和源路径，逐文件比较 Git 对象、路径和执行位。核验框架、清单、契约、锁文件、附加夹具及其相对位置。从不同的干净目录重放，版本描述除批次号和时间外必须一致。
 
 <a id="build-selection"></a>
 
@@ -79,48 +70,16 @@ rust-rc-integration/
 
 1. 只读查询 main、前端及 Rust 三个远端分支的最新提交，比较上次固定版本。识别产品、协议、依赖、构建及测试差异。同步中远端再次变化时，另开批次处理。
 2. `versions.json` 逐来源记录分支名、完整提交、根树、取用目录及目录树 ID。另记清单提交、OpenAPI 和事件摘要、依赖锁文件摘要、测试工具来源、同步时间和批次号。
-3. 仅替换发生变化的来源快照，检查不相关目录无变化。快照和来源清单同批提交。构建报告另记联调提交、脚本版本、构建器、浏览器、输入和输出摘要，避免提交文件自引用本次提交号。
+3. 只变更来源清单中发生变化的提交，在全新目录按完整清单还原，复核不相关子树。版本清单与来源记录同批提交。构建报告另记联调提交、脚本版本、构建器、浏览器、输入和输出摘要，避免提交文件自引用本次提交号。
 4. 保留每轮结果。上游发生变更时先重跑受影响组合和共用场景。最终验收冻结同批版本重跑四组，不拼接不同批次的通过记录。
 
-### 拟实现的命令行接口
+### 使用主线 Devtool
 
-**以下是目标接口示例。** 编制时旧脚本未实现两个选择参数。先完成参数解析、拒绝负例和来源校验，再使用这些命令。不得根据旧脚本的退出码推断它已识别参数。
+- [四组构建与重放命令](../../integration/README.md)显式传入同一份 `--pins`，通过 `./devtool build test-integration -b <配置>` 逐组构建与实测。组别从配置选取，主线正式入口保持 A。构建框架与清单内联调提交一致。
+- 以主线 [prepare_matrix.py](../../tests/build/prepare_matrix.py) 和 [verify_matrix.py](../../tests/build/verify_matrix.py) 为准。每批分开保存版本、源码摘要、每组回执和归档。A/C 共用原版资源，B/D 共用新版资源，每对只编译一次。验证原件、压缩件、嵌入资源和实际服务。A/B 后端同源，C/D 后端同源。
+- 完整工程、三内核浏览器、专项夹具及回退演练另开隔离目录。仅生成单文件、存在导出目录或预检通过均不足以判定业务或候选验收通过。正式候选必须从干净提交按原发布约束独立验证。
 
-```bash
-# A　原版前端 + Python
-bash scripts/container-build.sh build --frontend=origin --backend=origin
-# B　重构前端 + Python
-bash scripts/container-build.sh build --frontend=rust --backend=origin
-# C　原版前端 + Rust
-bash scripts/container-build.sh build --frontend=origin --backend=rust
-# D　重构前端 + Rust
-bash scripts/container-build.sh build --frontend=rust --backend=rust
-
-# Makefile 对应写法
-make build
-make build FRONTEND=rust BACKEND=rust
-```
-
-| 规则 | 预期行为 |
-| --- | --- |
-| 取值 | 每项只接受 `origin` 或 `rust`，分别表示原版和新版。新版 Web 仍是 Vue 3 + TypeScript。 |
-| 默认 | 两项独立默认 `origin`。给定动作后省略两个选择参数选 A，单选 `--frontend=rust` 选 B，单选 `--backend=rust` 选 C。 |
-| 适用模式 | `test`、`build`、`package`、`update` 共享选择规则。指定操作尚无实现时报告不支持，保留原有基线程序、备份、签名等检查。 |
-| 错误处理 | 无效值、空值、重复参数、未知参数、来源不全、锁文件或摘要不符、输出冲突均以非零退出，不能自动选别的组合。 |
-| 组合可用性 | 主线当前仅 A。迁移后的前端分支支持 A/B，后端分支支持 A/C，联调分支支持 A/B/C/D。正式版始终固定 A。 |
-| 输出 | 显式组合默认按 `.local/artifacts/<联调提交>/<前端>-<后端>/<动作>/` 隔离。保留旧版不带选择参数的调用、既有 `OUT` 约定和拒绝覆盖行为。显式输出目录也须彼此隔离。 |
-
-### 资源装配与核验
-
-- 每批用两套前端各自的锁文件和同一固定环境各构建一次。A/C 共用原版资源，B/D 共用新版资源。独立记录两份 `dist` 的首页、全部原件、Brotli、gzip 和资源清单摘要。
-- 共用的两份原始产物保持只读。每组使用私有副本装配到组内 `frontend/dist`。A/B 用主线 Python，检查源码运行及单文件内的资源。C/D 用同一 Rust 来源和 Cargo 锁文件分别编译，避免复用错误的嵌入缓存。
-- `OUT` 只指定产物目录。工程测试另外按批次、组合和任务隔离 `RUNNER_TEMP`、报告及失败标记，CI 读取对应组文件，避免并行覆盖。
-- Python 源码默认读取 `frontend/dist`，打包器也从此取资源。Rust 当前通过 `../frontend/dist/` 编译时嵌入。分别注入 `CODEX_RC_WEB_COMMIT` 与 `CODEX_RC_RUST_COMMIT`，Web 构建标识追溯到实际前端来源。不可把联调提交号同时冒充两份产品源码提交。
-- Python 候选打包须保留干净的已提交 Git 工作副本和版本一致性检查。只装配未跟踪的 `dist`。发布清单中的提交必须与候选检出提交相同，原始 Web 来源在独立证据中记录。普通临时导出没有完整 Git 信息时只作开发验证，不能冒充候选打包通过。
-- `prepare-portable-release.mjs` 会修改首页、保留旧资源并生成 `portable-release.json`。单独记录前版来源和封装前后摘要。A/C、B/D 各自的原始资源必须一致，封装产物按同一加工阶段和基线比较。逐组核验嵌入文件和服务下载内容，区分公开资源与内部发布清单。A/B 和 C/D 各自的后端源码来源必须一致，两份 Rust 程序可能因嵌入资源不同而有不同的程序摘要。
-- 复用前端分支 `scripts/frontend_acceptance/fe12_rust/build.py` 的来源及资源核验思路，新增参数化入口。保留 FE12 的历史指纹及原有判定，不直接替换历史常量。
-
-**验收**　测试默认、单选、双选、缺失源码、非法参数和并行输出。故意把 B 或 D 的 Web 资源换成 A 的隔离副本时，来源校验必须拒绝。只有对应资源已实际加载，才能进入业务验收。
+**验收**　版本清单必须完整且不覆盖旧文件。来源缺失、路径歧义、错误配置、回执混用或调换 Web 资源必须被拒绝。四组回执和同源关系均可复核后再引用本批产物。
 
 <a id="coverage"></a>
 
@@ -135,7 +94,9 @@ make build FRONTEND=rust BACKEND=rust
 | 协议 | HTTP 方法、路径、字段、权限、错误码、响应和持久化效果。WebSocket 握手、认证、订阅、事件顺序、作用域、断线重建和关闭。关键写操作核对实际原生调用。 |
 | 证据 | 批次、组合、来源 SHA、产物摘要、引擎版本、视口、夹具类型、可复现命令、失败步骤、证据位置和复验提交。 |
 
-### 本批参考数与优先项
+### 编制时的历史统计与优先项
+
+以下数据保留在交接基线。每个新批次按固定的正式清单和两条开发台账重新计算，不将历史结果计入本批通过数。
 
 - 24 个功能域共 1,442 F，24 个交互域共 7,152 个生效 W，6 个替换号另记终点。500 个 F 没有直接生效 W。核对 114 个 HTTP 操作和两条 WebSocket 通道。跨域 W 按唯一编号计数。
 - [前端历史记录](https://github.com/wanguo99/codex-rc/blob/013b64c14359afa1ff67cc3f2345e66a95a7ade4/docs/progress/frontend.jsonl)按生效 W 末次更新计，通过 4,444、部分 2,699、差距 9。原四组抽样有 199 场完成观察、17 场失败，详见[逐场记录](https://github.com/wanguo99/codex-rc/blob/013b64c14359afa1ff67cc3f2345e66a95a7ade4/docs/progress/frontend-fe12-pairs.jsonl)。一次完整观察也可能证明能力缺失。
@@ -240,4 +201,4 @@ make build FRONTEND=rust BACKEND=rust
 | `docs/issues/` | 问题清单、前后端责任、共同契约判断及复验历史 |
 | `docs/acceptance/` | A/B/C/D 四份报告，数据迁移、性能和最终收录评估 |
 
-本计划中的前端交接材料固定到 `013b64c1`，历史统计沿用表中的编制基线。首次同步时在本分支登记实际来源和证据，后续批次保留各自版本。
+原计划中的前端交接材料固定到 `013b64c1`，历史统计沿用表中的编制基线。首次同步时在本分支登记实际来源和证据，后续批次保留各自版本。
