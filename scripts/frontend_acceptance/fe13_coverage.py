@@ -13,6 +13,7 @@ from hashlib import sha256
 import json
 from pathlib import Path
 import shlex
+from typing import NamedTuple
 
 from condition_assertions import strip_probe
 from fe11_browser import bases, reviewed_sites, validated_calls
@@ -44,20 +45,63 @@ NODE_FILES = {
     "frontend/tests/conversation/reading.test.mjs",
     "frontend/tests/conversation/streaming.test.mjs",
     "frontend/tests/conversation/reader.mjs",
+    HISTORY + "proof-late-sync.test.mjs",
+    HISTORY + "recovery-fixture.mjs",
+    HISTORY + "system-pwa-notices.test.mjs",
+    HISTORY + "workspace-statements.mjs",
+    "scripts/frontend_acceptance/case_groups/early_worker.mjs",
 }
+# The archive and probe helper digests are checked in reviewed_sites(). These
+# ranges run a VM, fake clocks or Vue callbacks in Node, even in a browser batch.
+# Keep the injected result checks with the callback that actually executed them.
+NODE_LINES = {
+    HISTORY + "system-assets.test.mjs": range(154, 216),
+    HISTORY + "system-pwa-cache.test.mjs": range(1, 257),
+    HISTORY + "shared.test.mjs": range(93, 166),
+    HISTORY + "refresh-visibility.test.mjs": range(7, 70),
+    HISTORY + "paths/paths-late-remark.test.mjs": range(285, 327),
+    "scripts/frontend_acceptance/case-probes.mjs": range(73, 121),
+    "scripts/frontend_acceptance/condition-probes.mjs": range(935, 946),
+    "scripts/frontend_acceptance/case_groups/early_assets.mjs": range(47, 72),
+    "scripts/frontend_acceptance/case_groups/early_dispatch.mjs": range(56, 125),
+    "scripts/frontend_acceptance/case_groups/early_overlays.mjs": range(38, 42),
+    "scripts/frontend_acceptance/case_groups/early_proof.mjs": range(59, 205),
+    "scripts/frontend_acceptance/case_groups/early_pwa_cache.mjs": range(3, 155),
+}
+
+
+class Sample(NamedTuple):
+    meta: dict
+    counts: Counter
+    cases: dict
+    extra: dict
+
+
+def scope(meta, site):
+    path, line = site.rsplit(":", 1)
+    if meta["suite"] in NODE_SUITES or path in NODE_FILES or int(line) in NODE_LINES.get(path, ()):
+        return "node"
+    return meta["engine"]
 
 
 def by_scope(samples, runs):
     # A Node process can inherit PLAYWRIGHT_BROWSER without ever launching a browser.
     grouped = {key: {} for key in SCOPES}
     for run, (meta, hits) in samples.items():
-        parts = defaultdict(Counter)
+        parts = defaultdict(lambda: Sample(meta, Counter(), defaultdict(set), defaultdict(set)))
         for site, amount in hits.items():
-            node = meta["suite"] in NODE_SUITES or site.rsplit(":", 1)[0] in NODE_FILES
-            parts["node" if node else meta["engine"]][site] = amount
-        for key, counts in parts.items():
-            grouped[key][run] = (meta, counts)
-        runs[run.name]["observedLines"] = {key: len(v) for key, v in parts.items()}
+            parts[scope(meta, site)].counts[site] = amount
+        cases, extra = {}, {}
+        read_cases(run, meta, cases)
+        additional_hits(run, meta, hits, {}, extra)
+        for kind, checks in (("cases", cases), ("extra", extra)):
+            for key, locations in checks.items():
+                for name, site in locations:
+                    sample = parts[scope(meta, site)]
+                    getattr(sample, kind)[key].add((name, site))
+        for key, sample in parts.items():
+            grouped[key][run] = sample
+        runs[run.name]["observedLines"] = {key: len(v.counts) for key, v in parts.items()}
     return grouped
 
 
@@ -150,15 +194,17 @@ def matches(run, meta, counts, reference, same, found, replacements):
 
 def proof(rows, samples, same, reference, delta, sites, changed):
     # run/frontend in each lab, never this checkout's frontend, is authoritative for the delta.
-    found, cases, extra = defaultdict(set), {}, {}
+    found, cases, extra = defaultdict(set), defaultdict(set), defaultdict(set)
     replacements = set(CURRENT)
-    for run, (meta, counts) in samples.items():
-        read_cases(run, meta, cases)
-        additional_hits(run, meta, counts, {}, extra)
+    for run, (meta, counts, run_cases, run_extra) in samples.items():
+        for key, locations in run_cases.items():
+            cases[key].update(locations)
+        for key, locations in run_extra.items():
+            extra[key].update(locations)
         for key, record in delta.items():
             for location in record["checks"]:
                 if counts[location]:
-                    extra.setdefault(key, set()).add((run.name, location))
+                    extra[key].add((run.name, location))
         matches(run, meta, counts, reference, same, found, replacements)
     require((cases.keys() | extra.keys()) <= {row["id"] for row in rows}, "Inactive observed interaction")
     return index(bases(rows, found, replacements, cases, extra, delta, sites, changed))

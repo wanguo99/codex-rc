@@ -117,6 +117,7 @@ class History(unittest.TestCase):
         raw = [dict(r, engine=task.engine, browserVersion="80.0") for r in task.groups[0][1]]
         result, checks = replay.inspect(task, raw, {}, replay.ROOT)
         self.assertEqual((result["matched"], checks), ([0], []))
+        self.assertEqual(sum(review.checks_by_origin(review.anchors(task, checks, raw)).values()), 0)
         self.assertEqual(
             Counter(link["kind"] for link in review.anchors(task, checks, raw)), {"order-trace": 7}
         )
@@ -129,6 +130,45 @@ class History(unittest.TestCase):
             {(r["w"], r["kind"]) for r in review.anchors(parallel, checks, reports) if "w" in r},
             {("W21-102", "derived"), ("W21-159", "derived")},
         )
+
+    def test_python_checks_inside_the_historical_browser_column(self):
+        counts = Counter()
+        origins = Counter()
+        enrollment = set()
+        for task in self.tasks.values():
+            reports = task.groups[0][1]
+            if task.case.entry not in ("enrollment_pair", "runtime_pair_targets"):
+                continue
+            checks = [
+                dict(row=row, index=index, column=column, **check)
+                for row, report in enumerate(reports, 1)
+                for column in ("checks", "serviceChecks")
+                for index, check in enumerate(report.get(column, ()), 1)
+            ]
+            links = list(review.anchors(task, checks, reports))
+            counts.update(review.checks_by_origin(links))
+            for item in links:
+                if item["kind"] == "python-check":
+                    enrollment.add(item["label"])
+                    self.assertEqual(item["column"], "checks")
+                    self.assertTrue(
+                        item["source"].startswith("scripts/frontend_acceptance/enrollment_pair.py:")
+                    )
+                if item["kind"] == "native":
+                    self.assertEqual(item["column"], "serviceChecks")
+                    self.assertNotIn("w", item)
+                origins[item["kind"]] += 1
+        self.assertEqual(
+            enrollment,
+            {
+                f"W05-{key}.{suffix}"
+                for key in ("051", "103", "104", "105")
+                for suffix in ("directory", "binding", "online", "ssh")
+            },
+        )
+        self.assertEqual((origins["python-check"], counts["pythonChecks"]), (96, 96))
+        self.assertEqual((origins["native"], counts["serviceChecks"]), (36, 36))
+        self.assertEqual(sum(counts.values()), sum(origins.values()))
 
     def test_negative_triggers_and_controlled_text_are_flags_only(self):
         for label, kind in (
@@ -250,6 +290,46 @@ class ReplayFiles(unittest.TestCase):
         self.assertEqual((summary["exit"], retry), (1, {"A": [self.task.name]}))
         self.assertFalse(only(rows, "check"))
 
+    def test_ignored_gestures_are_diagnosed_without_promoting_a_partial_report(self):
+        self.case = Scenario("enrollment_pair", "python", ("--gesture", "all"))
+        self.task = replay.Task(self.case, "chromium", self.task.groups)
+        self.tasks.clear()
+        self.tasks[self.task.name] = self.task
+        folder = self.record(output="timeout")
+        path = folder / (self.task.name + ".jsonl")
+        report = json.loads(path.read_bytes())
+        report.pop("kind")
+        report.pop("failed")
+        reports = [dict(report, case="W05-" + key) for key in ("051", "103", "104", "105")]
+        reports[1].update(failed="W05-103.local", kind="assertion")
+        reports[2].update(failed="W05-104.local", kind="timeout")
+        result = json.loads((folder / "results.jsonl").read_bytes())
+
+        def write_reports():
+            path.write_text("".join(json.dumps(r) + "\n" for r in reports))
+            self.finish(folder, dict(result, rawSha256=replay.file_hash(path)))
+            return review.audit(SHA, {"A": [folder]})
+
+        summary, rows, retry = write_reports()
+        self.assertEqual((summary["exit"], retry), (1, {"A": [self.task.name]}))
+        (attempt,) = only(rows, "attempt")
+        self.assertEqual(attempt["stage"], "W05-104.local")
+        self.assertEqual(attempt["discarded"], {"checks": 12})
+        self.assertEqual(
+            attempt["failedReports"],
+            [
+                dict(row=2, failure="assertion", stage="W05-103.local"),
+                dict(row=3, failure="timeout", stage="W05-104.local"),
+            ],
+        )
+        self.assertFalse(only(rows, "check"))
+        reports[1] = dict(case="W05-103", failed="service", error=PRIVATE)
+        summary, rows, _ = write_reports()
+        self.assertEqual(summary["exit"], 2)
+        self.assertEqual(only(rows, "run")[0]["invalid"], "attempt-1/unverified-enrollment")
+        self.assertFalse(only(rows, "attempt"))
+        self.assertNotIn(PRIVATE, replay.encode(rows))
+
     def test_history_recovered_and_late_failure_have_distinct_states(self):
         batches = {
             "A": [self.record(output="timeout"), self.record()],
@@ -257,6 +337,11 @@ class ReplayFiles(unittest.TestCase):
         }
         summary, rows, retry = review.audit(SHA, batches)
         self.assertEqual(summary["pairs"], {"observed/failed": 1})
+        self.assertEqual(summary["groups"]["A"]["latest"]["counts"]["browserChecks"], 3)
+        self.assertEqual(summary["groups"]["B"]["counts"]["browserChecks"], 3)
+        self.assertEqual(summary["groups"]["B"]["latest"]["counts"]["browserChecks"], 0)
+        self.assertEqual(summary["groups"]["B"]["latest"]["distinctW"], {})
+        self.assertEqual(summary["groups"]["B"]["latest"]["failureKinds"], {"earlier-oracle": 1})
         self.assertEqual(summary["exit"], 1)
         self.assertEqual(summary["groups"]["A"]["counts"]["rerunAfterFailure"], 1)
         self.assertEqual(retry, {"A": [], "B": [self.task.name]})

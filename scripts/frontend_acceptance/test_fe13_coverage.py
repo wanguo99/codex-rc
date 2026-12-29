@@ -15,6 +15,7 @@ from fe13_coverage import (
     delta_sites,
     exclusive_routes,
     observed_http,
+    proof,
     run_directories,
 )
 from fe13_coverage_runs import fingerprint, inspect_run, link_replays, selection
@@ -212,6 +213,72 @@ class Attribution(unittest.TestCase):
         self.assertEqual(result["webkit"][Path("mixed")][1], {page: 2})
         self.assertEqual(result["node"][Path("mixed")][1], {node: 1})
         self.assertIn(Path("pure"), result["node"])
+
+    def test_history_vm_ranges_and_neighboring_browser_calls_stay_separate(self):
+        # The same frozen file may drive both a real page and a vm context.
+        paths = {
+            "system-pwa-notices.test.mjs": (132, None),
+            "workspace-statements.mjs": (10, None),
+            "proof-late-sync.test.mjs": (181, None),
+            "system-pwa-cache.test.mjs": (84, 322),
+            "system-assets.test.mjs": (213, 83),
+            "refresh-visibility.test.mjs": (10, 100),
+            "shared.test.mjs": (132, 29),
+            "paths/paths-late-remark.test.mjs": (325, 35),
+        }
+        node = {f"docs/web-feature-inventory/tests/{name}:{n}" for name, (n, _) in paths.items()}
+        page = {f"docs/web-feature-inventory/tests/{name}:{n}" for name, (_, n) in paths.items() if n}
+        run = Path(self.enterContext(TemporaryDirectory()))
+        result = by_scope(
+            {run: (dict(suite="history", engine="firefox"), Counter(node | page))}, {run.name: {}}
+        )
+        self.assertEqual(set(result["firefox"][run][1]), page)
+        self.assertEqual(set(result["node"][run][1]), node)
+
+    def test_history_injections_follow_their_host_even_when_repeated_under_three_engines(self):
+        helpers = Path(__file__).parent
+        samples, runs = {}, {}
+        cases = [
+            ("W24-350", "early_pwa_cache", 7),
+            ("W24-344", "early_pwa_cache", 157),
+            # Two independent checks for the same W, one page and one Node.
+            ("W22-098", "early_dispatch", 25),
+            ("W22-098", "early_dispatch", 80),
+        ]
+        conditions = [("W24-357", 936), ("W24-348", 947)]
+        sites = {}
+        for key, group, line in cases:
+            sites.setdefault(key, set()).add(f"scripts/frontend_acceptance/case_groups/{group}.mjs:{line}")
+        for key, line in conditions:
+            sites[key] = {f"scripts/frontend_acceptance/condition-probes.mjs:{line}"}
+        rows = [dict(id=key, baseline=dict(references={})) for key in sites]
+        for engine in ("chromium", "firefox", "webkit"):
+            run = Path(self.enterContext(TemporaryDirectory()))
+            (run / "tools/case_groups").mkdir(parents=True)
+            for name in (
+                "case-probes.mjs",
+                "condition-probes.mjs",
+                "case_groups/check.mjs",
+                "case_groups/early_dispatch.mjs",
+                "case_groups/early_pwa_cache.mjs",
+            ):
+                (run / "tools" / name).write_bytes((helpers / name).read_bytes())
+            (run / "cases.jsonl").write_text(
+                "".join(json.dumps(dict(id=k, group=g, line=n)) + "\n" for k, g, n in cases)
+            )
+            (run / "conditions.jsonl").write_text(
+                "".join(json.dumps(dict(id=k, line=n)) + "\n" for k, n in conditions)
+            )
+            cache = "docs/web-feature-inventory/tests/system-pwa-cache.test.mjs"
+            meta = dict(engine=engine, suite="history", cases=True, probes=True)
+            samples[run] = (meta, Counter({cache + ":84": 1, cache + ":322": 1}))
+            runs[run.name] = {}
+        for engine, selected in by_scope(samples, runs).items():
+            result = proof(rows, selected, None, (None, {}), {}, sites, set())
+            direct = {key for key, entry in result.items() if entry["direct"]}
+            self.assertEqual(direct, {"W24-350", "W24-357"} if engine == "node" else {"W24-344", "W24-348"})
+            self.assertEqual(result["W22-098"]["review"], ["incomplete"])
+            self.assertEqual(len(result["W22-098"]["hits"]["case"]), 3 if engine == "node" else 1)
 
     def test_shared_routes_and_generic_websockets_cannot_define_a_trigger(self):
         def row(key):

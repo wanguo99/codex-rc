@@ -6,6 +6,7 @@ in execution order within each lab. Later attempts never erase earlier ones.
 three-engine coverage. Otherwise only the listed batches are required.
 --summary and --details save path-free JSON and source-linked JSONL. Neither
 writes the W ledger. Named checks are review anchors, never product verdicts.
+counts and distinctW include every validated attempt. latest counts one attempt per job.
 """
 
 import argparse
@@ -22,6 +23,7 @@ import sys
 from fe11_comparison import encode
 from fe11_replay_review import NEGATIVE
 from fe11_service_review import classify_failure, inputs, successful
+from fe13_attempts import failure_context, latest_summary
 from fe13_lab import verify
 from pair_evidence import ASSETS, read_reports
 
@@ -178,12 +180,9 @@ def attempt(root, folder, row, probe, mode, assets, refs):
             boundary = raw[0].get("boundary", {})
             if "resize" in boundary.get("categories", []):
                 detail["resizeErrors"] = boundary["categories"].count("resize")
-        failure = classify_failure(raw)
-        if not re.fullmatch(
-            r"(?:W[0-9]{2}-[0-9]{3}|FE[0-9]+)[a-zA-Z0-9._-]*|start|login", failure.get("stage", "")
-        ):
-            failure.pop("stage", None)
-        return dict(detail, **failure), []
+        detail["failure"] = classify_failure(raw)["failure"]
+        detail.update(failure_context(raw))
+        return detail, []
     need(status == "observed" and set(row) == COMMON | {"version", "limits", "checks"}, "wrong-status")
     need(not re.search(rb"Traceback|handler failed|AssertionError|unhandled", log), "fixture-error")
     raw = lines(data)
@@ -326,6 +325,7 @@ def audit(commit, batches, required=()):
         assets = {key: info[key] for key in ASSETS}
         counts = Counter()
         labels = defaultdict(set)
+        latest_jobs = {}
         coverage = {mode: dict(expected=len(catalog(group, mode)), present=0) for mode in SETS}
         summary["groups"][group] = dict(
             frontend=info["frontend"],
@@ -358,8 +358,10 @@ def audit(commit, batches, required=()):
                     counts[item["condition"]] += 1
                 for link in links:
                     labels[link["kind"]].add(link["id"])
+                latest_jobs[item["case"], item["engine"]] = item, links
                 histories[(item["case"], item["engine"], group)].append(item)
                 details.extend((item, *links))
+        summary["groups"][group]["latest"] = latest_summary(latest_jobs.values())
         summary["groups"][group]["distinctW"] = {k: len(v) for k, v in labels.items()}
     paired = Counter()
     for case, engine in sorted({(name, e) for name, e, _ in histories}):

@@ -3,6 +3,8 @@
 Use --a DIR1 DIR2 ... and/or --b DIR1 DIR2 ... . Keep the first attempt and
 all retries. --require-all checks for missing inputs in each supplied group.
 --retry-dir saves only missing required jobs and latest failures by group.
+counts and distinctW include every validated attempt. latest counts one attempt per job.
+The original checks column includes second-device Python assertions in enrollment_pair.py.
 """
 
 import argparse
@@ -15,7 +17,7 @@ import sys
 
 from fe11_comparison import encode
 from fe11_replay_review import NEGATIVE, diagnose, oracle_differences
-from fe11_service_review import classify_failure
+from fe13_attempts import checks_by_origin, failure_context, latest_summary
 from fe13_lab import verify
 from fe13_replay import ARCHIVES, ERRORS, archives, catalog, digest, inspect, sha, snapshot
 from matrix import require
@@ -35,6 +37,10 @@ TRIGGER_SCOPE = re.compile(
     r"(?:仅|只)(?:触发|验证入口|检查入口|检查请求|记录请求)|未(?:覆盖|核对)(?:结果|成功|写入)"
 )
 JOBS = {"name", "status", "reason", "elapsed", "rawSha256", "logSha256"}
+
+
+class UnverifiedEnrollment(ValueError):
+    """The enrollment fixture emitted its service failure marker without build identity."""
 
 
 def read(path):
@@ -74,6 +80,10 @@ def classification(check):
     label, text = check["id"], check["scope"]
     if check["column"] == "serviceChecks":
         kind = "native"
+    elif check.get("check", "").rsplit(":", 1)[0].endswith(".py"):
+        # enrollment_pair.py records its second-device and fixture checks
+        # in the same historical column as browser checks.
+        kind = "python-check"
     elif NEGATIVE.search(label) or ALERT.search(label):
         kind = "negative-label"
     elif DISPATCH.search(label):
@@ -92,11 +102,11 @@ def classification(check):
 
 
 def anchors(task, checks, raw):
-    browser = []
+    named_checks = []
     for c in checks:
         require(re.fullmatch(r"[A-Za-z0-9._-]+", c["id"]), "Unexpected label")
         if c["column"] == "checks":
-            browser.append(c)
+            named_checks.append(c)
         kind, flags = classification(c)
         link = dict(
             label=c["id"],
@@ -117,7 +127,7 @@ def anchors(task, checks, raw):
     # order_checks() checks moves, write counts, status and rereads including
     # a simulated rejection control. Its trace has no named W assertions.
     current = w_ids(task.case, task.engine, raw)
-    for key in sorted(current - identities(browser)):
+    for key in sorted(current - identities(named_checks)):
         require(task.case.entry in ("pair_probe", "receipt_parallel_pair"), "Unexpected indirect label")
         kind = "order-trace" if task.case.entry == "pair_probe" else "derived"
         yield dict(w=key, kind=kind)
@@ -136,6 +146,15 @@ def attempt(root, folder, task, row, assets):
     version = {}
     if raw:
         for report in raw:
+            if (
+                task.case.entry == "enrollment_pair"
+                and row["status"] == "failed"
+                and set(report) == {"case", "failed", "error"}
+                and report["failed"] == "service"
+            ):
+                # enrollment_pair.py cannot attest the build or engine here.
+                # Preserve quarantine, even if another gesture has valid metadata.
+                raise UnverifiedEnrollment
             value = report["browserVersion"]
             require(
                 report["engine"] == task.engine
@@ -154,10 +173,7 @@ def attempt(root, folder, task, row, assets):
             "Unknown failure",
         )
         detail = diagnose(raw, task.groups, task.case, task.engine, assets)
-        detail["rawRows"] = len(raw)
-        stage = classify_failure(raw).get("stage", "")
-        if re.fullmatch(r"(?:W[0-9]{2}-[0-9]{3}|FE[0-9]+)[a-zA-Z0-9._-]*|start|login", stage):
-            detail["stage"] = stage
+        detail.update(failure_context(raw))
         if task.case.entry == "pair_probe":
             # Only a diagnostic for partial traces. Missing modes never become W anchors.
             detail["traceRows"] = [
@@ -238,8 +254,8 @@ def batch(root, folder, info, tasks, serial):
                 )
             )
         return record, results
-    except ERRORS:
-        record["invalid"] = step
+    except ERRORS as exc:
+        record["invalid"] = step + "/unverified-enrollment" if isinstance(exc, UnverifiedEnrollment) else step
         return record, []
 
 
@@ -291,7 +307,7 @@ def audit(commit, batches, require_all=False):
         )
         counts = group_summary["counts"]
         labels = defaultdict(set)
-        named = set()
+        latest_jobs = {}
         for serial, folder in enumerate(folders, 1):
             record, results = batch(root, folder, info, tasks, serial)
             details.append(record)
@@ -308,7 +324,7 @@ def audit(commit, batches, require_all=False):
                 continue
             for item, checks in results:
                 name = item["job"]
-                named.add(name)
+                latest_jobs[name] = item, checks
                 history[group, name].append(item)
                 counts[item["status"]] += 1
                 if "version" in item:
@@ -316,6 +332,7 @@ def audit(commit, batches, require_all=False):
                         summary["versions"].setdefault(item["engine"], item["version"]) == item["version"],
                         "Mixed browser versions",
                     )
+                counts.update(checks_by_origin(checks))
                 for check in checks:
                     counts[check["kind"]] += 1
                     for flag in check.get("flags", []):
@@ -324,7 +341,8 @@ def audit(commit, batches, require_all=False):
                         labels[check["kind"]].add(check["w"])
                 details.extend((item, *checks))
         group_summary["distinctW"] = {kind: len(keys) for kind, keys in labels.items()}
-        group_summary.update(present=len(named), missing=len(tasks) - len(named))
+        group_summary["latest"] = latest_summary(latest_jobs.values())
+        group_summary.update(present=len(latest_jobs), missing=len(tasks) - len(latest_jobs))
         retry[group] = []
     selected = set(tasks) if require_all else {name for _, name in history}
     for name in sorted(selected):

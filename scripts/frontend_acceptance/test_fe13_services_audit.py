@@ -158,6 +158,11 @@ class Audit(unittest.TestCase):
         summary, details = review.audit(SHA, batches)
         self.assertEqual(summary["exit"], 1)
         self.assertEqual(summary["pairs"], {"assertions/failed": 1})
+        self.assertEqual(summary["groups"]["A"]["latest"]["counts"]["browserChecks"], 1)
+        self.assertEqual(summary["groups"]["B"]["counts"]["browserChecks"], 1)
+        self.assertEqual(summary["groups"]["B"]["latest"]["counts"]["browserChecks"], 0)
+        self.assertEqual(summary["groups"]["B"]["latest"]["distinctW"], {})
+        self.assertEqual(summary["groups"]["B"]["latest"]["failureKinds"], {"assertion": 1})
         self.assertEqual(summary["groups"]["A"]["counts"]["rerunAfterFailure"], 1)
         self.assertEqual(summary["groups"]["B"]["counts"]["failedLatest"], 1)
         self.assertEqual(
@@ -206,6 +211,29 @@ class Audit(unittest.TestCase):
         self.assertEqual(summary["groups"]["A"]["counts"]["invalidRuns"], 1)
         self.assertEqual(records(rows, "attempt"), [])
         self.assertEqual(records(rows, "W"), [])
+
+    def test_native_or_worker_failures_never_promote_browser_checks(self):
+        folder = self.run_dir(name="uploads-default", mode="supplement", failed=True)
+        path = folder / "uploads-default-chromium.jsonl"
+        report = json.loads(path.read_bytes())
+        report.pop("boundary")
+        report.pop("kind")
+        report["failed"] = "native"
+        write(path, report)
+        summary, rows = review.audit(SHA, {"A": [folder]})
+        self.assertEqual(summary["exit"], 1)
+        (attempt,) = records(rows, "attempt")
+        self.assertEqual(attempt["failedReports"], [dict(row=1, failure="fixture", stage="native")])
+        self.assertEqual(attempt["discarded"], {"checks": 1})
+        self.assertEqual(summary["groups"]["A"]["latest"]["counts"]["browserChecks"], 0)
+        self.assertFalse(records(rows, "W"))
+        report.pop("failed")
+        write(path, report)
+        _, rows = review.audit(SHA, {"A": [folder]})
+        (attempt,) = records(rows, "attempt")
+        self.assertNotIn("stage", attempt)
+        self.assertEqual(attempt["discarded"], {"checks": 1})
+        self.assertFalse(records(rows, "W"))
 
     def test_incomplete_run_preserves_failures_and_continues_later_batches(self):
         broken = self.run_dir(failed=True)
