@@ -28,6 +28,7 @@ PAIRS = {
     "layout": "fe12_appearance_pair.py",
     "paging": "fe13_paging_pair.py",
     "prompts": "fe13_prompt_pair.py",
+    "detached": "fe13_detached_pair.py",
 }
 
 
