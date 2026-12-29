@@ -2,7 +2,8 @@
 import { readdir, readFile, writeFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
-import { brotliCompressSync, gzipSync } from 'node:zlib'
+import { brotliCompressSync, gzipSync, gunzipSync } from 'node:zlib'
+import { gzipAsync } from '@gfx/zopfli'
 
 const directory = fileURLToPath(new URL('../dist/assets/', import.meta.url))
 for (const name of await readdir(directory)) {
@@ -19,6 +20,13 @@ for (const name of await readdir(directory)) {
       const encoded = gzipSync(bytes, { level: 8, memLevel })
       if (encoded.length < gzip.length) gzip = encoded
     }
+  }
+  // Spend extra build time only on the largest static bundles. This is
+  // standard gzip, with no additional code or decoder on the client.
+  if (bytes.length >= 128 * 1024) {
+    const packed = await gzipAsync(bytes, { numiterations: 3 })
+    if (!gunzipSync(packed).equals(bytes)) throw new Error('Invalid compressed asset: ' + name)
+    if (packed.length < gzip.length) gzip = packed
   }
   if (bytes.length - gzip.length < 96) continue
   const brotli = brotliCompressSync(bytes)

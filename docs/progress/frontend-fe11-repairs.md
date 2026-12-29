@@ -314,3 +314,13 @@ for engine in chromium firefox webkit; do
   node --test frontend/tests/workspace/{catalog-search,session-preferences}.mjs
 done
 ```
+
+## FE11.8 联验补修
+
+### R48 P1 首次打开提问时焦点丢失
+
+`b0d28770` 的 [PendingCard](../../frontend/src/features/interactions/PendingCard.vue) 用异步导入加载问题。原先的加载专项只检查了出现后的内容和撤回，未检查展开动作本身能否立即获得焦点。手机首次点击输入、摘要或查看时，[InteractionPanel.expand](../../frontend/src/features/interactions/InteractionPanel.vue) 在 nextTick 之后查找焦点目标，此时只有加载提示。W18-288 至 290 失去焦点，历史 decisions-cards 还暴露草稿切回和过期读展示时序问题。与同意本次的审批聚焦是两条独立路径。
+
+恢复静态导入，沿用既有审批和输入保护，避免迟到聚焦。保留第七候选的 [加载实验](../../scripts/frontend_acceptance/fe11_editor_loading.mjs)，仅在该提交复验延迟模块。新增[同步打开专项](../../scripts/frontend_acceptance/fe11_editor_sync.mjs)拦截任何独立问题模块请求，要求首次触摸即有焦点、选项完整、收起面板后保留草稿、Esc 隐藏本地卡片后请求仍待处理且无写入。最早的新增探针把 Esc 当成保留横幅的收起按钮，三核无法再次点击。按 [useDock.close](../../frontend/src/features/interactions/useDock.ts) 分别操作收起和 Esc 后重新核对，原有测试保持不变。
+
+为维持同步交互和原预算，构建期使用固定的 `@gfx/zopfli` 1.0.15 对不小于 128 KiB 的静态 JS/CSS 额外尝试三轮 gzip 压缩，验证解压后逐字节还原并保留短者。新增开发依赖不进入页面或服务运行时，代价为额外构建时间。工作台含控制器 193,805 / 200,000，非终端非任务原始体积 1,445,701 / 1,449,521，cleanDist 3,343,599 / 3,400,000。HTML SHA-256 为 `05d224d5da98c34713e43c52f9257ae0fe7b0e779a10e05a752d22ef74de17be`。16 个工程入口通过。三核分别重跑历史 decisions-cards 28/28、工作台 approval-panels、question-editor、mobile-interactions、interaction-focus 合计 55/55、同步打开 2/2。所有用例均为合成输入。

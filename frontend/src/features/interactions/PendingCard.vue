@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { computed, ref, shallowRef, watch } from 'vue'
+import { computed, ref } from 'vue'
 import ApprovalSection from './approvals/ApprovalSection.vue'
+import QuestionEditor from './questions/QuestionEditor.vue'
 import { isApprovalRequest } from './approvals/approvalPresentation'
 import type { Answer, Pending, Question } from '../../domain/session'
 import { interactionIssue, type PendingDraft } from '../../domain/interactionWindows'
-
 const props = defineProps<{
   request: Pending
   batch?: Question[]
@@ -19,28 +19,6 @@ const props = defineProps<{
   sourceThreadId?: string
 }>()
 const emit = defineEmits<{ answer: [Answer] }>()
-// Publish a question card only once its controls are ready. An approval
-// must never wait for the editor or lose its focus to a late import.
-const QuestionEditor = shallowRef<typeof import('./questions/QuestionEditor.vue').default>()
-const loadFailed = ref(false)
-watch(
-  () => !!props.request.questions?.length,
-  async (needed, _, cleanup) => {
-    if (!needed || QuestionEditor.value) return
-    let current = true
-    cleanup(() => {
-      current = false
-    })
-    loadFailed.value = false
-    try {
-      const editor = await import('./questions/QuestionEditor.vue')
-      if (current) QuestionEditor.value = editor.default
-    } catch {
-      if (current) loadFailed.value = true
-    }
-  },
-  { immediate: true },
-)
 const collapsed = ref(false)
 const ready = computed(
   () =>
@@ -55,15 +33,7 @@ function toggleCollapsed() {
 }
 </script>
 <template>
-  <template v-if="request.questions?.length && !QuestionEditor">
-    <p v-if="loadFailed" class="error" role="alert">问题加载失败，请刷新页面后重试。</p>
-    <p v-else role="status">正在加载问题…</p>
-  </template>
-  <section
-    v-else
-    class="request-card"
-    :class="{ 'request-approval': approval, submitted: request.submitted }"
-  >
+  <section class="request-card" :class="{ 'request-approval': approval, submitted: request.submitted }">
     <div class="request-heading">
       <span class="red-dot"></span><strong>{{ request.title }}</strong
       ><span class="request-caption">{{ request.submitted ? '已提交，等待确认' : '等待你的处理' }}</span>
@@ -116,7 +86,7 @@ function toggleCollapsed() {
         @answer="emit('answer', $event)"
       />
       <QuestionEditor
-        v-if="QuestionEditor && request.questions?.length"
+        v-if="request.questions?.length"
         :questions="request.questions"
         :batch="batch"
         :draft="draft"
