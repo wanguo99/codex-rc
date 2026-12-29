@@ -50,7 +50,7 @@ def copy_assets(task, root):
     )
 
 
-def export(task, folder):
+def output_path(task):
     if not os.environ.get("OUT"):
         return
     path = Path(os.environ["OUT"])
@@ -61,6 +61,13 @@ def export(task, folder):
         not path.is_relative_to(task.root / "output") and not path.is_relative_to(task.root / ".git"),
         "OUT conflicts with Devtool or Git",
     )
+    return path
+
+
+def export(task, folder):
+    path = output_path(task)
+    if path is None:
+        return
     path.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=path.parent) as tmp:
         stage = Path(tmp) / "result"

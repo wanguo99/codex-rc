@@ -56,6 +56,7 @@ def main():
         "--candidate", action="store_true", help="Build Codex RC with the staged portable release assets"
     )
     parser.add_argument("--desktop", action="store_true", help="Build the windowed Windows controller.")
+    parser.add_argument("--frontend", choices=("frontend", "rust-frontend"), default="frontend")
     parser.add_argument("--source", type=Path, help="Use the declared predecessor checkout.")
     parser.add_argument("--sqlite-library", type=Path, help="Embed a verified Linux libsqlite3.so.0.")
     args = parser.parse_args()
@@ -63,7 +64,7 @@ def main():
         parser.error("--desktop requires a native Windows build from the current source")
     root = args.source.resolve(strict=True) if args.source else Path(__file__).resolve().parents[1]
     output = args.output.resolve()
-    assets = root / "frontend" / "dist"
+    assets = root / args.frontend / "dist"
     if not (assets / "index.html").is_file():
         parser.error("Build frontend/dist before packaging")
     service = args.service or args.candidate

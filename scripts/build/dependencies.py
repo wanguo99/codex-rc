@@ -57,14 +57,18 @@ export PIP_NO_INDEX=1 PIP_FIND_LINKS=/cache/wheels
     )
 
 
-def browsers(task, work):
+def browsers(task, work, web="frontend"):
     cache = private(task.downloads / "browsers")
     with locked(cache):
         run(
             task,
             work,
-            "frontend/node_modules/.bin/playwright install --only-shell chromium",
-            env={"PLAYWRIGHT_BROWSERS_PATH": "/cache/browsers", "PLAYWRIGHT_SKIP_BROWSER_GC": "1"},
+            '"$WEB/node_modules/.bin/playwright" install --only-shell chromium',
+            env={
+                "WEB": web,
+                "PLAYWRIGHT_BROWSERS_PATH": "/cache/browsers",
+                "PLAYWRIGHT_SKIP_BROWSER_GC": "1",
+            },
             mounts=[(cache, "/cache/browsers", True)],
             network=not task.offline,
             label="install",
