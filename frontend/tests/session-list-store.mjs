@@ -5211,3 +5211,35 @@ for (const change of ['replace', 'resolve', 'revoke', 'stop'])
     assert.deepEqual(panel.calls, [])
     scope.stop()
   })
+
+test('W09-130/134 two thousand closed rows reuse button props without retaining rows or old rights', (t) => {
+  const scope = effectScope()
+  t.after(() => scope.stop())
+  let manage = true
+  const history = ref(false)
+  const busy = ref({})
+  const actions = scope.run(() =>
+    useSessionQuickActions(
+      [history],
+      history,
+      { canManage: () => manage, canDelete: () => true },
+      { editable: () => true, busy },
+    ),
+  )
+  const read = (row) => actions.forRow(row, () => assert.fail('closed row queried lifecycle'))
+  const row = { ...east, threadId: 'same' }
+  const closed = read(row)
+  const variants = new Set(Array.from({ length: 2000 }, (_, i) => read({ ...row, threadId: String(i) })))
+  assert.equal(variants.size, 1)
+  assert.ok(variants.has(closed))
+  busy.value[scopeKey(row)] = true
+  assert.equal(read(row).pin.disabled, true)
+  assert.equal(closed.pin.disabled, false)
+  manage = false
+  assert.equal(read(row).rename, undefined)
+  history.value = true
+  assert.equal(read(row), undefined)
+  manage = true
+  assert.equal(read(row).pin, undefined)
+  assert.equal(read(row).delete, undefined)
+})
