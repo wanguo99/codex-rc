@@ -19,10 +19,16 @@ ORIGIN = frozen.CURRENT
 BUILD16 = "5bfac26db9f1c9834ce4deb49451468372cf7fe8"
 BUILD16_LIVE = "abfa8ef38269f61cee1da00fc4ee071bd465a5050e6735045e1efe1ae997310a"
 BUILD16_TABLES = "1d8a47bb6b7ba134b1b8974ab577a4ab4fa730d9aab4536073c587adc3f686ba"
+MATRIX = "e31dde2249a107a20e47bc8c76e585458bb7c596"
+MATRIX_PRODUCT = "a7006493c49558bb54a8fc8c74545192607ac4b3"
+MATRIX_LIVE = "0548fdfbdc0d05b8c9e29dea5e1df5678d586b0149830ce3caf949b86f28e992"
+MATRIX_TABLES = "3cf7bda41adf3790d9b85b64f1618a003b169010680d23508289e128073f07eb"
 BASELINES = {
     "d73e40869623939a7471bf6794d63bc7ce0b801a": ORIGIN,
     "1378274c79be16a20d3456afa83244b7e8a544a0": BUILD16,
+    "d50dab5d1868baece4c38c791106b32256c03dd8": MATRIX,
 }
+INVENTORIES = {frozen.LIVE: ORIGIN, BUILD16_LIVE: BUILD16, MATRIX_LIVE: MATRIX}
 DEFINITION_COUNT = 310
 MAIN_INPUTS = ("docs/product-inventory", "frontend", "backend", "docs/api-v2.json", "docs/events-v2.json")
 
@@ -49,15 +55,30 @@ def checkout_inventory(commit):
 
 
 def inventory_commit(book):
-    signature = frozen.inventory_digest(book)
-    require(signature in {frozen.LIVE, BUILD16_LIVE}, "Review inventory changes")
-    return BUILD16 if signature == BUILD16_LIVE else ORIGIN
+    baseline = INVENTORIES.get(frozen.inventory_digest(book))
+    require(baseline, "Review inventory changes")
+    return baseline
 
 
-def build16_definitions(data):
+def build16_definitions(data, commit):
     records = list(map(json.loads, data.splitlines()[DEFINITION_COUNT:]))
-    require(len(records) == 25 and len({r["id"] for r in records}) == 23, "Unexpected BUILD-16 changes")
+    expected = {BUILD16: 25, MATRIX: 26}.get(commit)
+    require(len(records) == expected and len({r["id"] for r in records}) == 23, "Unexpected BUILD-16 changes")
     return records
+
+
+def _matrix_inverse(inputs):
+    """Restore the exact BUILD-16 evidence before reversing its two earlier updates."""
+    require(frozen.digest(inputs.items()) == MATRIX_TABLES, "Different matrix tables")
+    change = build16_definitions(inputs["changes/definitions.jsonl"], MATRIX)[-1]
+    require(change["id"] == "F24-094" and change["commit"] == MATRIX_PRODUCT, "Review matrix change")
+    changes = [
+        {"table": "changes/definitions.jsonl", "keep": 335},
+        {"table": "changes/main-commits.jsonl", "keep": 62},
+        {"table": "changes/verification.jsonl", "keep": 38},
+        {"table": "features/F24.jsonl", "line": 94, "id": change["id"], "previous": change["prior"]},
+    ]
+    return frozen.previous_inputs(inputs, changes, BUILD16_TABLES, "5bfac26d")
 
 
 def _build16_inverse(inputs):
@@ -67,7 +88,7 @@ def _build16_inverse(inputs):
     baseline = json.loads(inputs["baseline.json"])
     del baseline["revieweeeaea9b"]
     result["baseline.json"] = (json.dumps(baseline, ensure_ascii=False, indent=2) + "\n").encode()
-    definitions = build16_definitions(inputs["changes/definitions.jsonl"])
+    definitions = build16_definitions(inputs["changes/definitions.jsonl"], BUILD16)
     for name, count in (("definitions", DEFINITION_COUNT), ("main-commits", 21), ("verification", 9)):
         path = f"changes/{name}.jsonl"
         lines = inputs[path].splitlines(keepends=True)
@@ -131,9 +152,11 @@ def _restore_scope(result):
 
 @cache
 def previous_tables(book):
-    if inventory_commit(book) == ORIGIN:
+    commit = inventory_commit(book)
+    if commit == ORIGIN:
         return frozen.live_tables(book)
-    return _build16_inverse({name: (book / name).read_bytes() for name in frozen.names(book)})
+    inputs = {name: (book / name).read_bytes() for name in frozen.names(book)}
+    return _build16_inverse(_matrix_inverse(inputs) if commit == MATRIX else inputs)
 
 
 @cache
@@ -153,12 +176,13 @@ def history_tables(book):
 def coverage_changes(book):
     from fe11_current import batch_changes, changes
 
-    if inventory_commit(book) == ORIGIN:
+    commit = inventory_commit(book)
+    if commit == ORIGIN:
         return set(changes(book, history_tables(book)))
     early = batch_changes(history_tables(book), _first(book), frozen.FIRST_PRODUCT, 6, 74, {"F": 14, "W": 50})
     late = batch_changes(_first(book), previous_tables(book), frozen.PRODUCT, 1, 18, {"F": 6, "W": 12})
     require(not early.keys() & late.keys(), "Unexpected overlapping changes")
     changed = early.keys() | late.keys()
-    records = build16_definitions((book / "changes/definitions.jsonl").read_bytes())
+    records = build16_definitions((book / "changes/definitions.jsonl").read_bytes(), commit)
     changed.update(r["id"] for r in records)
     return changed

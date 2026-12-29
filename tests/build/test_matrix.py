@@ -243,3 +243,44 @@ class MatrixTests(unittest.TestCase):
             fields = dict(snapshot="x", profile="A", status="verified", dirty=True)
             with self.assertRaisesRegex(ValueError, "mismatch"):
                 expect(fields | stale, **fields)
+
+    def test_synced_backend_uses_framework_tasks_without_importing_a_legacy_job(self):
+        legacy = "scripts/container-job.sh"
+        layouts = (
+            "scripts/build/web-tests.sh",
+            "configs/build/build-baseline.toml",
+            "configs/build/config-origin-backend-origin-frontend.toml",
+            "configs/build/config-rust-backend-origin-frontend.toml",
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            prepare.git(root, "init", "--quiet", "--template=")
+            (root / "scripts").mkdir()
+            (root / legacy).write_text("old")
+            prepare.git(root, "add", legacy)
+            old = prepare.git(root, "write-tree").decode().strip()
+            (root / legacy).unlink()
+            for name in layouts:
+                (root / name).parent.mkdir(exist_ok=True, parents=True)
+                (root / name).write_text(name)
+            prepare.git(root, "add", "-A")
+            new = prepare.git(root, "write-tree").decode().strip()
+            before = prepare.PINS | {"feature/rust-rc-backend": old}
+            after = prepare.PINS | {"feature/rust-rc-backend": new}
+            synced = prepare.matrix_fixtures(root, after, False)
+            fixture = prepare.matrix_fixtures(root, before, False)
+            self.assertEqual(fixture, prepare.fixture_paths(False))
+            self.assertEqual(synced["frontend"], fixture["frontend"])
+            self.assertEqual(set(synced["backend"]), set(fixture["backend"]) - {legacy})
+            self.assertIn(legacy, prepare.matrix_fixtures(root, prepare.INITIAL, True)["backend"])
+
+    def test_missing_partial_mixed_and_linked_backend_layouts_are_rejected(self):
+        valid = b"".join(f"100644 blob {'a' * 40}\t{name}\0".encode() for name in prepare.DEVTOOL_LAYOUT)
+        legacy = f"100755 blob {'b' * 40}\tscripts/container-job.sh\0".encode()
+        for data in (b"", valid.split(b"\0", 1)[1], valid + legacy, valid.replace(b"100644", b"120000", 1)):
+            with (
+                self.subTest(data=data),
+                patch.object(prepare, "git", return_value=data),
+                self.assertRaises(ValueError),
+            ):
+                prepare.matrix_fixtures(Path("batch"), prepare.PINS, False)

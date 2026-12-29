@@ -26,7 +26,7 @@ class FrozenInventory(unittest.TestCase):
             self.assertEqual(verdict["verdict"], "仅静态核对")
             changed = review.coverage_changes(BOOK)
             self.assertIn("W18-565", changed)
-            if current == review.BUILD16:
+            if current in (review.BUILD16, review.MATRIX):
                 self.assertEqual(len(changed), 103)
                 source = (BOOK / "acceptance/feature.jsonl").read_bytes().splitlines()
                 self.assertEqual(
@@ -36,6 +36,44 @@ class FrozenInventory(unittest.TestCase):
             else:
                 self.assertEqual(current, frozen.CURRENT)
                 self.assertEqual(len(changed), 82)
+
+    def test_matrix_recovers_exact_build16_evidence_and_rejects_changed_tables(self):
+        tables = {name: (BOOK / name).read_bytes() for name in frozen.names(BOOK)}
+        if review.inventory_commit(BOOK) == review.MATRIX:
+            previous = review._matrix_inverse(tables)
+            self.assertEqual(frozen.digest(previous.items()), review.BUILD16_TABLES)
+            path = "features/F24.jsonl"
+            row = json.loads(previous[path].splitlines()[93])
+            self.assertEqual(row["id"], "F24-094")
+            self.assertIn("tests/build/prepare_matrix.py:235", row["checks"])
+            self.assertNotIn("tests/build/prepare_matrix.py:257", row["checks"])
+            with self.assertRaisesRegex(ValueError, "matrix tables"):
+                review._matrix_inverse(tables | {path: previous[path]})
+            with self.assertRaisesRegex(ValueError, "BUILD-16 tables"):
+                review._build16_inverse(previous | {path: tables[path]})
+            with self.assertRaisesRegex(ValueError, "Unexpected BUILD-16"):
+                review.build16_definitions(tables["changes/definitions.jsonl"], review.BUILD16)
+            with self.assertRaisesRegex(ValueError, "Unexpected BUILD-16"):
+                review.build16_definitions(previous["changes/definitions.jsonl"], review.MATRIX)
+
+    def test_all_reviewed_inventory_digests_and_untracked_changes(self):
+        self.assertEqual(set(review.INVENTORIES.values()), set(review.BASELINES.values()))
+        for signature, commit in review.INVENTORIES.items():
+            with (
+                self.subTest(commit=commit),
+                patch.object(frozen, "inventory_digest", return_value=signature),
+            ):
+                self.assertEqual(review.inventory_commit(BOOK), commit)
+        original = Path.read_bytes
+
+        def modified(path):
+            return original(path) + (b" " if path == BOOK / "sources/relocations.jsonl" else b"")
+
+        with (
+            patch.object(Path, "read_bytes", modified),
+            self.assertRaisesRegex(ValueError, "inventory changes"),
+        ):
+            review.inventory_commit(BOOK)
 
     def test_changed_tables_and_incomplete_exports_fail_closed(self):
         with TemporaryDirectory() as folder:
@@ -50,7 +88,6 @@ class FrozenInventory(unittest.TestCase):
 
 class CandidateSelection(unittest.TestCase):
     def setUp(self):
-        self.old, self.new = review.ORIGIN, review.BUILD16
         self.commit = "e" * 40
         self.projections = {}
         for digest, origin in review.BASELINES.items():
@@ -64,7 +101,7 @@ class CandidateSelection(unittest.TestCase):
         self.enterContext(patch.object(review, "_trees", side_effect=self.projections.__getitem__))
 
     def test_both_variants_are_bound_to_the_reviewed_checkout_not_head(self):
-        for origin in (self.old, self.new):
+        for origin in review.BASELINES.values():
             self.projections[self.commit] = self.projections[origin].copy()
             with patch("fe13_lab.revision", return_value=self.commit):
                 a = inputs(self.commit, "origin")
@@ -74,15 +111,21 @@ class CandidateSelection(unittest.TestCase):
             self.assertEqual(a["matrix"], "013b64c14359afa1ff67cc3f2345e66a95a7ade4")
 
     def test_mixed_frontend_and_inventory_or_changed_contracts_are_not_a_baseline(self):
-        for path in review.MAIN_INPUTS:
-            bad = self.projections[self.new].copy()
-            bad[path] = (
-                self.projections[self.old][path]
-                if path in {"frontend", "docs/product-inventory"}
-                else "changed"
-            )
-            self.projections[self.commit] = bad
-            with self.subTest(path=path), self.assertRaisesRegex(ValueError, "Review main source"):
+        for origin in review.BASELINES.values():
+            for path in review.MAIN_INPUTS:
+                bad = self.projections[origin].copy()
+                bad[path] = "changed"
+                self.projections[self.commit] = bad
+                with (
+                    self.subTest(origin=origin, path=path),
+                    self.assertRaisesRegex(ValueError, "Review main source"),
+                ):
+                    review.checkout_inventory(self.commit)
+            other = review.ORIGIN if origin != review.ORIGIN else review.MATRIX
+            self.projections[self.commit] = self.projections[origin] | {
+                "frontend": self.projections[other]["frontend"]
+            }
+            with self.subTest(origin=origin), self.assertRaisesRegex(ValueError, "Review main source"):
                 review.checkout_inventory(self.commit)
         self.projections[self.commit] = bad | {"docs/product-inventory": "unknown"}
         with self.assertRaises(ValueError):

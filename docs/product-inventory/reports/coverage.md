@@ -1,5 +1,9 @@
 # 源码覆盖与遗漏检查
 
+## a7006493 联调夹具
+
+[增量表](../exports/source-delta.csv)加入 5 份文件的对象与摘要。[F24-094](../features/F24.md#f24-094)补充联调准备和两项回归定位。[位置对照](../sources/relocations.jsonl)补充 1 处移动位置。
+
 ## db5371f1 托管 CI
 
 [增量表](../exports/source-delta.csv)加入 CI 工作流、工作流回归和构建进度三份文件的对象与摘要。[F24-103](../features/F24.md#f24-103)记录宿主条件和检查位置。原测试的定位不变。
