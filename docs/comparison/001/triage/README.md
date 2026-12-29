@@ -57,3 +57,5 @@ python3 -EsB integration/archive_triage.py "$pins" "$book" \
 - **旧能力断言**要求确认为断言失败、行号命中[公共检查函数](https://github.com/wanguo99/codex-rc/blob/05ab68e4d84c279560b83102500e9aedc8f54a3a/scripts/frontend_acceptance/registry_fixture.mjs#L32)、历史标签与模块一致，并已逐项核对固定脚本中的旧条件。复合断言可能在其他子条件上失败。例如旧 [W09-034](https://github.com/wanguo99/codex-rc/blob/05ab68e4d84c279560b83102500e9aedc8f54a3a/scripts/frontend_acceptance/catalog_search_pair.mjs#L408) 要求占位响应，需同时看新版 `search` 场景对真实搜索和原生回执的检查。
 - **候选旧分支**仅表示脚本内存在与报告行号相符的旧条件。异步等待失败时，最近标签可能仍是登录或上一条成功检查。行号也可能来自共用函数。**负例标签待核**只表示命中历史拒绝等文字线索，两类都要复查实际失败位置。
 - **历史记录差异**包括更早的期望吻合或已知期望均不吻合。**执行或夹具异常**及**证据不足**需要独立恢复可验证的报告。等待超时、断言待查、执行异常继续保留为待调查项。分组差异和复跑抽样只用于排查顺序，不替代产品判定、修复提交与原输入复验。
+
+[原版和新版 Web 的归档复核](web.md)另按同一 Python 后端和同内核对照 A/B。历史脚本的最后标签、实际报错行、不同手势、要求变化和多次复现独立保留。
