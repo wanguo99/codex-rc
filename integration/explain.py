@@ -171,3 +171,183 @@ def observe_cycles(src, scenarios):
         if sha256(raw).hexdigest() != expected or raw.decode().count(marker) != 1:
             raise ValueError("Review cycle fixture")
         path.write_text(raw.decode().replace(marker, observation + marker))
+
+
+NOTICE_429 = "registry-links-unavailable"
+NOTICE_HASH = "43f4188d1baf31f0bc4fe0ebd6546e7639b99bf14fbef4f02929f3269233fa3a"
+NOTICE_IDS = {"W03-181", "W03-182", "W03-183", "W03-184", "W03-185", "W03-186"}
+PROMPT = "prompt-reopen"
+PROMPT_CASES = (PROMPT, "prompt-review", "prompt-both", "prompt-initial", "prompt-server")
+PROMPT_IDS = {
+    "INT.prompt.replies",
+    "W15-158.direct",
+    "W15-131.recheck",
+    "W15-165.followup1",
+    "W15-165.followup2",
+}
+
+
+def additional_observation(src, scenarios):
+    """Probe a separate failure condition or a lost editor. Keep the original UI verdict."""
+    cases = set(scenarios) & {NOTICE_429, *PROMPT_CASES}
+    if not cases:
+        return
+    if len(cases) != 1 or set(scenarios) - cases != {"clients"}:
+        raise ValueError("Separate observation needed")
+    if NOTICE_429 in cases:
+        name, expected = "account_links_pair", NOTICE_HASH
+        changes = [
+            (
+                "const { authenticated, ...incomplete } = await response.json()",
+                "const { authenticated } = await response.json()",
+            ),
+            (
+                "await route.fulfill({ response, json: incomplete })",
+                "await route.fulfill({status: 429, json: { detail: '稍后重新读取' }})",
+            ),
+        ]
+    else:
+        name, expected, *_ = CLAUSES["prompts-current"]
+        changes = [
+            (
+                "await editor.fill(library[index])",
+                """await editor.fill(library[index])
+        assert.equal(await editor.inputValue(), library[index])""",
+            ),
+            (
+                "await panel.locator('.template-remove:enabled').waitFor()",
+                """await panel.locator('.template-remove:enabled').waitFor()
+        if (!(await editor.count())) {
+          await activate(panel.locator('.template-add'))
+          await editor.waitFor()
+          check('INT.prompt.reopened.' + index,
+            (await editor.inputValue()) === '保留消息草稿' &&
+            (await draft.inputValue()) === '保留消息草稿' &&
+            same(await choices.allTextContents(), [library[0]]) &&
+            !writes.some((url) => url.endsWith('/messages')) &&
+            same(traffic, index === 1 ? ['GET','GET','PUT'] : ['GET','GET','PUT','GET']),
+            '重新打开带入聊天草稿，后来输入的提示词未保留，未发消息或自动重复提交')
+          return false
+        }""",
+            ),
+            (
+                "check('W15-158.direct', direct,",
+                """check('INT.prompt.replies',
+        directResponse.ok() && recoveredResponse.ok() &&
+        directResponse.request().method() === 'PUT' && recoveredResponse.request().method() === 'GET',
+        '两端均确认同一首条修订')
+      check('W15-158.direct', direct,""",
+            ),
+        ]
+    if cases.intersection({"prompt-review", "prompt-both", "prompt-initial", "prompt-server"}):
+        # Evaluate each postcondition before the combined check. Do not omit it.
+        anchor = "check('INT.prompt.reopened.' + index,"
+        changes.append(
+            (
+                anchor,
+                """check('INT.prompt.lost.' + index,
+            (await editor.inputValue()) !== library[index] &&
+            same(await choices.allTextContents(), [library[0]]) &&
+            traffic.filter((m) => m === 'PUT').length === 1 &&
+            !writes.some((url) => url.endsWith('/messages')),
+            '确认后新输入消失，库中仅有原条目，单次提交且没有会话消息写入')
+          check('INT.prompt.chat.' + index, (await draft.inputValue()) === '保留消息草稿',
+            '聊天输入仍保留')
+          check('INT.prompt.seed.' + index, (await editor.inputValue()) === (await draft.inputValue()),
+            '重开后的编辑器带入聊天输入')
+          check('INT.prompt.reopened.' + index,""",
+            )
+        )
+    if cases.intersection({"prompt-both", "prompt-initial", "prompt-server"}):
+        # Record both editors before evaluating the expected read sequence. Keep all assertions.
+        changes.extend(
+            [
+                (
+                    "async function device(index, visit)",
+                    "const reviewed = []\nasync function device(index, visit)",
+                ),
+                (
+                    anchor,
+                    """const reads = traffic.filter((m) => m === 'GET').length
+          check('INT.prompt.reads.' + index + '.' + reads,
+            reads >= 2 && reads + 1 === traffic.length && traffic.filter((m) => m === 'PUT').length === 1,
+            '仅有提示词读取和一次提交')
+          reviewed.push(['INT.prompt.reopened.' + index,""",
+                ),
+                (
+                    "'重新打开带入聊天草稿，后来输入的提示词未保留，未发消息或自动重复提交')",
+                    "'重新打开带入聊天草稿，后来输入的提示词未保留，未发消息或自动重复提交'])",
+                ),
+                (
+                    "check('W15-158.direct', direct,",
+                    """for (const [id, ok, label] of reviewed) check(id, ok, label)
+      check('W15-158.direct', direct,""",
+                ),
+            ]
+        )
+    if "prompt-initial" in cases:
+        # Read the very first response body on arrival. No intercept, substitute,
+        # delayed retry, or fallback to a later response.
+        changes.extend(
+            [
+                (
+                    "response('GET'),\n        login(page,",
+                    """response('GET').then(async (r) => {
+          check('INT.prompt.first.' + index, r.ok(), '首个提示词响应成功')
+          const body = await r.json()
+          assert.deepEqual(body, { revision: 0, items: [] })
+          return body
+        }),
+        login(page,""",
+                ),
+                (
+                    "assert.deepEqual(await initial.json(), { revision: 0, items: [] })",
+                    "assert.deepEqual(initial, { revision: 0, items: [] })",
+                ),
+            ]
+        )
+    if "prompt-server" in cases:
+        # Separate timing experiment. Capture only the first real GET before delivery to
+        # the page. Validate the unmodified reply. Never route a write or replay a GET.
+        changes.extend(
+            [
+                (
+                    "await page.goto(origin)",
+                    """await page.goto(origin)
+      const first = Promise.withResolvers()
+      await page.route(endpoint, async (route) => {
+        if (route.request().method() !== 'GET') {
+          first.reject(new Error('First read expected'))
+          return route.abort()
+        }
+        try {
+          const reply = await route.fetch({ maxRetries: 0, maxRedirects: 0, timeout: 9000 })
+          assert.equal(reply.status(), 200)
+          const body = await reply.json()
+          assert.deepEqual(body, {revision: 0, items: []})
+          await route.fulfill({response: reply})
+          check('INT.prompt.first.' + index, true, '第一份实际回包为空库且原样交付')
+          first.resolve(body)
+        } catch (error) {
+          first.reject(error)
+          await route.abort().catch(() => {})
+        }
+      }, {times: 1})""",
+                ),
+                ("response('GET'),\n        login(page,", "first.promise,\n        login(page,"),
+                (
+                    "assert.deepEqual(await initial.json(), { revision: 0, items: [] })",
+                    "assert.deepEqual(initial, { revision: 0, items: [] })",
+                ),
+            ]
+        )
+    path = src / "scripts/frontend_acceptance" / (name + ".mjs")
+    raw = path.read_bytes()
+    if sha256(raw).hexdigest() != expected:
+        raise ValueError("Review observed input")
+    text = raw.decode()
+    for old, new in changes:
+        if text.count(old) != 1:
+            raise ValueError("Ambiguous observation")
+        text = text.replace(old, new)
+    path.write_text(text)

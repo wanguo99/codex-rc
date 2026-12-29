@@ -531,3 +531,21 @@ python -EsB integration/rust_archive_results.py "$pins" "$matrix" "$repo" "$spac
 完整首轮须含 2,283 个唯一任务。另行复验可以将首轮未通过的明确任务名逐行列在私有目录，向 `rust_archive.py` 传入 `--jobs-file`，核对时在首轮目录后按时间追加新目录，并另选输出和待复查目录。D 组同理。仅限私有试验的 `--partial` 不得输出到联调仓库。初次试跑可用重复的 `--pilot` 单独保存在摘要，不能覆盖或补足全量首轮。
 
 旧脚本有些断言服务不具备某项能力。吻合最新历史断言仅记为观察完成。历史上的拒绝、占位和模拟成功不能用来证明新版业务通过。失败用例保留关联范围，未执行到的断言不计入覆盖。
+
+## 提示词及匿名状态补查
+
+沿用前述 `run_matrix_probe`。每条命令各建一个私有目录。仅在摘要匹配的临时验收脚本内添加观察，保持原页面与服务。每次只带一种观察和自动添加的双端接入检查。
+
+```bash
+run_matrix_probe prompt-reopen --groups A B C D --cases prompt-reopen --engines chromium --views desktop touch
+for scenario in prompt-review prompt-both
+do
+  run_matrix_probe "$scenario" --groups A C --cases "$scenario" --engines chromium --views desktop touch
+done
+run_matrix_probe prompt-again --groups A --cases prompt-both --engines chromium --views touch
+run_matrix_probe prompt-initial --groups A --cases prompt-initial --engines chromium firefox webkit --views desktop touch
+run_matrix_probe prompt-server --groups A B C D --cases prompt-server --engines chromium --views touch
+run_matrix_probe auth-unavailable --groups A B C D --cases registry-links-unavailable --engines chromium --views desktop
+```
+
+`prompt-initial` 于首个 GET 响应出现时立刻读取并核对正文。`prompt-server` 在首次 GET 原样递交之前记录实际服务回复，检查修订 0 和空库，不重试、不跟随重定向，不修改 PUT 或冲突后的读取。两种时序分开记录。`registry-links-unavailable` 先核对真实匿名响应，再给页面首读返回 429。原先的必需字段省略场景仍单独运行。

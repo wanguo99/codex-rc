@@ -122,3 +122,7 @@ B、D 各核对 275 个 HTTPS 响应，Web 均为 `b4a551bc8459…`。核对持�
 ## 001 · 新版页面跨内核工程与 Rust 历史任务
 
 [B 独立检查](../acceptance/001/other-B.json)新增 Firefox 和 WebKit 各 108 项操作、693 项工作台检查，每个内核 3 项跳过。C、D 分别按历史 Rust 输入[隔离重放](../../integration/README.md#rust-历史任务)。每组先用五个任务验证归档，C、D 各自有 1、2 个吻合历史断言。正式轮次各 2,283 项单独执行和核验。
+
+## 001 · 提示词与身份状态
+
+[提示词复现](../acceptance/001/prompts.md)在 A 的 5 次、C 的 3 次运行中证实两端新输入都丢失。将 INT-006 提高到 P0。B、D 各 3 次完整通过。另将缺少必需字段的身份回包与[首次 429](../acceptance/001/auth-unavailable.jsonl)分开记录，后者四组均可重新读取，见 INT-031。

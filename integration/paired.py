@@ -14,6 +14,7 @@ from batch import FE, ROOT, read_pins
 from current_contract import CURRENT, select_current
 from evidence import checked_group, context
 from explain import ACCOUNT_NOTICE, CLAUSES, instrument, observe_cycles, reference_notice
+from explain import NOTICE_429, NOTICE_IDS, PROMPT_CASES, PROMPT_IDS, additional_observation
 from prepare_matrix import extract
 from scripts.build.artifacts import manifest
 from scripts.build.common import digest, private, require
@@ -82,6 +83,9 @@ for base_case in CURRENT:
     CASES["current-" + base_case] = CASES[base_case.replace("release-", "return-")]
 for ref_case in ACCOUNT_NOTICE:
     CASES[ref_case] = CASES[ref_case.replace("-reference-", "-")]
+for prompt_case in PROMPT_CASES:
+    CASES[prompt_case] = CASES["prompts-current"]
+CASES[NOTICE_429] = CASES["registry-links"]
 ENGINES = ("chromium", "firefox", "webkit")
 CLIENTS = {"W18-272", "W18-631", "W18-647", "W18-660", "W18-764", "W18-765", "W18-768"}
 EVENTS = {
@@ -183,6 +187,19 @@ def summarize(report, code, engine, group, scenario, count):
         and (scenario != "clients" or CLIENTS.issubset(ids))
         and (scenario != "events" or (CLIENTS | EVENTS).issubset(ids))
         and (
+            scenario not in PROMPT_CASES
+            or (
+                PROMPT_IDS.issubset(ids)
+                and ids.count("FE3.account.scope") == 2
+                and not any(k.startswith("INT.prompt.lost.") for k in ids)
+            )
+        )
+        and (
+            scenario not in ("prompt-initial", "prompt-server")
+            or {"INT.prompt.first.1", "INT.prompt.first.2"}.issubset(ids)
+        )
+        and (scenario != NOTICE_429 or NOTICE_IDS.issubset(ids))
+        and (
             scenario not in ACCOUNT_NOTICE
             or (group in ("A", "C") and ACCOUNT_NOTICE[scenario][2].issubset(ids))
         )
@@ -212,9 +229,15 @@ def probe(src, env, binary, folder, group, scenario, engine, view, count):
     entry = f"scripts/frontend_acceptance/{script}.py"
     if scenario == "history-spec":
         entry = str(Path(__file__).with_name("catalog_spec.py"))
-    if group in "CD" and scenario in ("history", "detached", "prompts-current", "preference-timeout"):
+    if group in "CD" and scenario in (
+        "history",
+        "detached",
+        "prompts-current",
+        "preference-timeout",
+        *PROMPT_CASES,
+    ):
         entry = str(Path(__file__).with_name("current_pairs.py"))
-        args.insert(0, scenario)
+        args.insert(0, "prompts-current" if scenario in PROMPT_CASES else scenario)
     if group in "CD":
         args.extend(["--rust-binary", str(binary)])
     if view == "touch":
@@ -272,6 +295,7 @@ def run(args):
                 select_current(src, scenarios, group)
                 observe_cycles(src, scenarios)
                 reference_notice(src, scenarios, group)
+                additional_observation(src, scenarios)
                 if args.explain:
                     instrument(src, [name for name in scenarios if name != "clients"])
                     env["RC_INT_DETAIL"] = "1"
