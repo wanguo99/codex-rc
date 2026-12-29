@@ -22,6 +22,7 @@ from rust_previous_commit import BASELINES, DEFAULT, RC1
 CURRENT = "a" * 40
 VARIABLE = "b" * 40
 REF = "refs/tags/v0.0.5"
+UNKNOWN = "refs/tags/v0.0.6"
 HEAD = ("rev-parse", "--verify", "HEAD^{commit}")
 OBJECTS = ("rev-parse", "--path-format=absolute", "--git-path", "objects")
 PACKAGE = "frontend/package.json"
@@ -100,8 +101,11 @@ class WebBaseline(unittest.TestCase):
                 GIT_ALTERNATE_OBJECT_DIRECTORIES="untrusted",
                 CODEX_RC_PREVIOUS_COMMIT=CURRENT,
                 PREVIOUS_EXE="never-run",
+                PREVIOUS_EVIDENCE_SHA256="e" * 64,
                 PORTABLE_BASELINE=CURRENT,
                 GITHUB_REF=REF,
+                GITHUB_EVENT_NAME="workflow_dispatch",
+                RUST_WEB_EVENT="workflow_dispatch",
             )
         )
         self.enterContext(patch("subprocess.Popen", side_effect=AssertionError("Unexpected process")))
@@ -120,6 +124,7 @@ class WebBaseline(unittest.TestCase):
             ("rev-parse", "--absolute-git-dir"): os.fsencode(self.source / ".git") + b"\n",
             OBJECTS: os.fsencode(self.objects) + b"\n",
             HEAD: CURRENT.encode() + b"\n",
+            ("cat-file", "-t", CURRENT): b"commit\n",
             ("cat-file", "-t", previous): b"commit\n",
             self.ancestor: b"",
             self.tree: listing(self.files),
@@ -132,9 +137,14 @@ class WebBaseline(unittest.TestCase):
         self.assertEqual(env["GIT_ALLOW_PROTOCOL"], "")
         self.assertEqual(env["GIT_NO_LAZY_FETCH"], "1")
         self.assertEqual(env["GIT_NO_REPLACE_OBJECTS"], "1")
+        self.assertEqual(env["GIT_OPTIONAL_LOCKS"], "0")
+        self.assertEqual(env["GIT_CONFIG_GLOBAL"], os.devnull)
+        self.assertEqual(env["GIT_CONFIG_NOSYSTEM"], "1")
         self.assertEqual(env["HOME"], str(self.work))
         self.assertNotIn("untrusted", env.values())
         self.assertNotIn("PREVIOUS_EXE", env)
+        self.assertNotIn("PREVIOUS_EVIDENCE_SHA256", env)
+        self.assertNotIn("RUST_WEB_EVENT", env)
         self.assertEqual(kwargs["stdin"], subprocess.DEVNULL)
         args = command[1:]
         while args[0] == "-c":
@@ -213,9 +223,20 @@ class WebBaseline(unittest.TestCase):
                 webVersion="0.0.5-rc.1",
             ),
         )
-        self.assertLess(self.calls.index(self.ancestor), self.calls.index(self.tree))
-        self.assertLess(self.calls.index(self.tree), self.calls.index(self.archive))
+        self.assertEqual(
+            self.calls[self.calls.index(HEAD) : self.calls.index(self.archive) + 1],
+            [
+                HEAD,
+                ("check-ref-format", REF),
+                ("cat-file", "-t", RC1),
+                ("cat-file", "-t", CURRENT),
+                self.ancestor,
+                self.tree,
+                self.archive,
+            ],
+        )
         self.assertEqual(self.calls.count(HEAD), 2)
+        self.assertEqual(self.calls[-1], HEAD)
         self.assertEqual(list(self.work.iterdir()), [self.output])
 
     def test_all_literal_pins_and_explicit_variable_or_default(self):
@@ -224,9 +245,8 @@ class WebBaseline(unittest.TestCase):
             ("--branch", "v0.0.5", VARIABLE, VARIABLE, "variable"),
             ("--ref", "refs/heads/v0.0.5-rc.2", VARIABLE, VARIABLE, "variable"),
             ("--ref", REF + "0", VARIABLE, VARIABLE, "variable"),
-            ("--ref", "refs/tags/v0.0.5-rc.20", "", DEFAULT, "default"),
-            ("--branch", "feature/task", None, DEFAULT, "default"),
             ("--ref", "", None, DEFAULT, "default"),
+            ("--ref", "", "", DEFAULT, "default"),
         ]
         for index, (key, value, variable, previous, policy) in enumerate(cases):
             with self.subTest(value=value):
@@ -239,6 +259,67 @@ class WebBaseline(unittest.TestCase):
                 self.assertEqual(result["selection"], policy)
                 self.assertFalse(result["archivePinned"])
                 self.assertEqual(self.calls.count(self.archive), 1)
+
+    def test_explicit_event_survives_export_and_handoff(self):
+        cases = (
+            ("--branch", "feature/task", "workflow_dispatch", None, DEFAULT, "default"),
+            ("--ref", "refs/tags/v0.0.5-rc.20", "workflow_dispatch", "", DEFAULT, "default"),
+            ("--ref", UNKNOWN, "push", VARIABLE, VARIABLE, "variable"),
+            ("--ref", UNKNOWN, "push", DEFAULT, DEFAULT, "variable"),
+            ("--ref", "refs/tags/v0.0.3", "push", VARIABLE, DEFAULT, "pin"),
+        )
+        for index, (route, ref, event, variable, previous, policy) in enumerate(cases):
+            with self.subTest(ref=ref, event=event, variable=variable):
+                self.output = self.work / f"out-{index}"
+                self.setup_replies(previous)
+                extra = [] if variable is None else ["--baseline", variable]
+                report = self.cli(
+                    route, ref, "--event", event, "--commit", CURRENT, "--previous-commit", previous, *extra
+                )
+                self.assertEqual(report["event"], event)
+                self.assertEqual(report["selection"], policy)
+                self.assertEqual(report["previousWebCommit"], previous)
+                self.assertEqual(self.calls.count(self.ancestor), 1)
+                self.assertLess(self.calls.index(self.ancestor), self.calls.index(self.archive))
+                receipt = web.digest(self.output / web.REPORT)
+                proof = web.check_handoff(self.output, receipt, CURRENT, previous, {"index.html": b"old"})
+                self.assertEqual(proof["event"], event)
+                self.assertEqual(proof["selection"], policy)
+
+    def test_default_cannot_be_replayed_as_an_unpinned_tag_push(self):
+        self.setup_replies(DEFAULT)
+        report = self.export(ref=UNKNOWN, previous_commit=DEFAULT, event="workflow_dispatch")
+        path = self.output / web.REPORT
+        for event in (None, "push", "WORKFLOW_DISPATCH"):
+            with self.subTest(event=event):
+                changed = dict(report)
+                if event is None:
+                    del changed["event"]
+                else:
+                    changed["event"] = event
+                path.write_text(json.dumps(changed))
+                with self.assertRaises(ValueError):
+                    web.check_handoff(self.output, web.digest(path), CURRENT, DEFAULT, {"index.html": b"old"})
+
+    def test_unpinned_ref_needs_explicit_selection_before_any_git_query(self):
+        for extra in (
+            [],
+            ["--event", "push"],
+            ["--event", "push", "--baseline", ""],
+            ["--event", "push", "--baseline", VARIABLE.upper()],
+            ["--event", "push", "--baseline", CURRENT],
+            ["--event", "workflow_dispatch", "--baseline", VARIABLE],
+            ["--event", "workflow_dispatch", "--event", "push"],
+            ["--event", "workflow_dispatch", "--previous-evidence-sha256", "e" * 64],
+        ):
+            with self.subTest(extra=extra):
+                self.assertIsNone(
+                    self.cli("--ref", UNKNOWN, "--commit", CURRENT, "--previous-commit", DEFAULT, *extra)
+                )
+        self.rejected(ref=None, branch="main", previous_commit=DEFAULT)
+        self.rejected(ref=UNKNOWN, baseline=VARIABLE, previous_commit=VARIABLE.upper(), event="push")
+        self.rejected(ref=UNKNOWN, baseline=CURRENT, previous_commit=CURRENT, event="push")
+        self.assertEqual(self.calls, [])
 
     def test_web_only_build_rechecks_content_and_independent_export_digest(self):
         self.setup_replies(VARIABLE)
@@ -328,6 +409,8 @@ class WebBaseline(unittest.TestCase):
             (("rev-parse", "--show-toplevel"), b"/other"),
             (("rev-parse", "--absolute-git-dir"), b"/elsewhere"),
             (OBJECTS, b"/other/objects"),
+            (("cat-file", "-t", CURRENT), None),
+            (("cat-file", "-t", CURRENT), b"tag\n"),
             (("cat-file", "-t", RC1), None),
             (("cat-file", "-t", RC1), b"tag\n"),
             (self.ancestor, None),
@@ -335,13 +418,25 @@ class WebBaseline(unittest.TestCase):
             with self.subTest(query=key), patch.dict(self.replies, {key: value}):
                 self.rejected()
         self.rejected(ref="refs/heads/bad..branch", baseline=RC1)
+        self.assertNotIn(self.tree, self.calls)
+        self.assertNotIn(self.archive, self.calls)
+
+    def test_selected_variable_is_not_proof_of_ancestry(self):
+        self.setup_replies(VARIABLE)
+        self.replies[self.ancestor] = None
+        self.rejected(ref=UNKNOWN, baseline=VARIABLE, previous_commit=VARIABLE, event="push")
+        self.assertEqual(self.calls[-1], self.ancestor)
+        self.assertNotIn(self.tree, self.calls)
         self.assertNotIn(self.archive, self.calls)
 
     def test_alternate_object_sources_and_redirected_object_directory(self):
-        alternate = self.objects / "info/alternates"
-        alternate.write_bytes(b"fixture")
-        self.rejected()
-        alternate.unlink()
+        for name in ("objects/info/alternates", "commondir", "info/grafts"):
+            with self.subTest(name=name):
+                alternate = self.source / ".git" / name
+                alternate.parent.mkdir(mode=0o700, exist_ok=True)
+                alternate.write_bytes(b"fixture")
+                self.rejected()
+                alternate.unlink()
         other = self.objects.with_name("other")
         self.objects.rename(other)
         self.objects.symlink_to(other)

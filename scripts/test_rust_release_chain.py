@@ -17,6 +17,7 @@ from cryptography.exceptions import InvalidSignature
 
 import rust_linux_candidate as linux
 import rust_linux_gate as gate
+import rust_previous_commit as selection
 import rust_release_sign as signing
 import test_rust_linux_gate as fixtures
 
@@ -270,20 +271,27 @@ class ReleaseChain(unittest.TestCase):
     def test_only_exact_tag_refs_select_a_pin_before_the_fallback_and_default(self):
         f = self.repository("0.0.4")
         older = "v0.0.5-rc.1"
-        self.assertEqual(gate.BASELINES[older], "0ea9d680365c88439c49e35cc67c8d64a1d4d94a")
+        older_ref = "refs/tags/" + older
+        self.assertEqual(selection.BASELINES[older_ref], "0ea9d680365c88439c49e35cc67c8d64a1d4d94a")
         f.version(older)
-        with patch.dict(gate.BASELINES, {older: f.first}):
+        with patch.dict(selection.BASELINES, {older_ref: f.first}):
             self.assertEqual(gate.plan(**f.options)["previous"], f.first)
 
         f.version("v0.0.5-rc.20")
         branch = "refs/heads/v0.0.5"
         fixtures.git(f.repo, "update-ref", branch, f.sha)
         dispatch = f.options | {"event": "workflow_dispatch", "ref": branch}
-        with patch.object(gate, "DEFAULT", f.first):
+        with patch.object(selection, "DEFAULT", f.first):
             for route in (f.options, dispatch):
                 with self.subTest(ref=route["ref"]):
                     self.assertEqual(gate.plan(**route)["previous"], f.previous)
-                    self.assertEqual(gate.plan(**(route | {"baseline": None}))["previous"], f.first)
+                    for missing in (None, ""):
+                        request = route | {"baseline": missing}
+                        if route["event"] == "push":
+                            with self.assertRaisesRegex(ValueError, "CODEX_RC_PREVIOUS_COMMIT"):
+                                gate.plan(**request)
+                        else:
+                            self.assertEqual(gate.plan(**request)["previous"], f.first)
 
     def test_both_historical_refs_use_one_predecessor_and_rehearse_real_rollback(self):
         f = self.repository("0.0.5-rc.1")
@@ -291,7 +299,8 @@ class ReleaseChain(unittest.TestCase):
         prior_identity = None
         # No original commit is imported. First verify both exact configured
         # pins, then substitute only their object ids inside this test process.
-        self.assertEqual({tag: gate.BASELINES[tag] for tag in HISTORICAL}, dict.fromkeys(HISTORICAL, PIN))
+        refs = ["refs/tags/" + tag for tag in HISTORICAL]
+        self.assertEqual({ref: selection.BASELINES[ref] for ref in refs}, dict.fromkeys(refs, PIN))
         self.assertNotEqual(PIN, f.previous)
         for i, tag in enumerate(HISTORICAL):
             with self.subTest(tag=tag):
@@ -333,7 +342,7 @@ class ReleaseChain(unittest.TestCase):
                         self.assertIsNone(predecessor)
                     return real_startup(binary, root, index_sha, assets, fresh=fresh, predecessor=predecessor)
 
-                with patch.dict(gate.BASELINES, dict.fromkeys(HISTORICAL, f.previous)):
+                with patch.dict(selection.BASELINES, dict.fromkeys(refs, f.previous)):
                     with patch.object(gate, "startup", observe):
                         receipt = self.check(f)
                     self.assertEqual(receipt["tag"], tag)
@@ -352,7 +361,7 @@ class ReleaseChain(unittest.TestCase):
                     self.assertEqual(
                         (manifest["previousBinary"], manifest["previousPackageInfoSha256"]), prior[1:]
                     )
-                self.assertEqual(gate.BASELINES[tag], PIN)
+                self.assertEqual(selection.BASELINES[f.ref], PIN)
                 fallback = f.sha  # Even rc.2 must not replace rc.1 for the stable tag.
 
 

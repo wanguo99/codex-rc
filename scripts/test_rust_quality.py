@@ -7,17 +7,188 @@ import json
 import os
 from pathlib import Path
 import runpy
+import shlex
+import shutil
 import subprocess
 import sys
 import tempfile
+import tomllib
 import unittest
-from unittest.mock import patch
+from unittest.mock import call, patch
 
-import rust_quality as quality
+# Devtool runs this file directly with only backend/ on PYTHONPATH.
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from scripts import rust_quality as quality
+from scripts.build import frontend, testing
 
 COMMIT = "9" * 40
 NOW = datetime(2026, 12, 29, tzinfo=UTC)
 POLICY = runpy.run_path(str(quality.ROOT / "scripts/audit-dependencies.py"))
+CONFIGS = quality.ROOT / "configs/build"
+A = "config-origin-backend-origin-frontend"
+C = "config-rust-backend-origin-frontend"
+WEB_TESTS = quality.ROOT / "scripts/build/web-tests.sh"
+
+# The stock Web suites are common to A and C. Build and generation run in
+# separate Devtool jobs. Only C adds both type checks and precompression.
+COMMON_WEB = (
+    "format:check test:domain test:session-list test:auth-coordinator test:auth-inventory "
+    "test:assets test:fixture-assets quality:budget test:auth-baseline test:interaction-performance "
+    "test:interaction-latency test:accessibility"
+).split()
+RUST_WEB = ["typecheck", "quality:types"]
+SUITES = ("test:operations", "test:workspace:domains", "test:browser")
+NPM_TASKS = ("api:generate", "build", *COMMON_WEB, *RUST_WEB, *SUITES)
+LOGIN = ("-W", "error", "scripts/test-shared-login.py", "--terminal")
+RECEIPTS = ("-W", "error", "scripts/probe-browser-receipts.py")
+
+
+def config(name):
+    with (CONFIGS / (name + ".toml")).open("rb") as stream:
+        return tomllib.load(stream)
+
+
+def stock_task(root, profile, suite):
+    """Resolve A/C settings, then use Devtool's directory-to-variant mapping."""
+    base = config(A)
+    quality.require(
+        base["include"] == "build-baseline.toml"
+        and base["parameters"] == {"frontend": "origin", "backend": "origin"}
+        and set(base) == {"include", "env", "parameters"},
+        "Wrong A selection",
+    )
+    params, settings = base["parameters"], base["env"]
+    pinned = (quality.ROOT / "versions.json").is_file()
+    if profile == C:
+        overlay = config(C)
+        expected = {"include": A + ".toml", "parameters": {"backend": "rust"}}
+        if not pinned:
+            expected["env"] = {"RC_BACKEND": {"choices": {"rust": "rust"}}}
+        quality.require(overlay == expected, "Wrong C selection")
+        params.update(overlay["parameters"])
+        if "env" in overlay:
+            settings["RC_BACKEND"]["choices"].update(overlay["env"]["RC_BACKEND"]["choices"])
+    selected = {}
+    for key, parameter in (("RC_BACKEND", "backend"), ("RC_FRONTEND", "frontend")):
+        quality.require(settings[key]["select"] == parameter, "Wrong profile selector: " + key)
+        selected[key] = settings[key]["choices"][params[parameter]]
+    backend = "backend" if profile == A else "rust-backend" if pinned else "rust"
+    quality.require(selected == {"RC_FRONTEND": "frontend", "RC_BACKEND": backend}, "Wrong A/C inputs")
+    output = root / "output" / profile
+    with patch.dict(
+        os.environ,
+        selected,
+        clear=True,
+        SOURCE_DIR=str(root),
+        DEVTOOL_OUTPUT_ROOT=str(output),
+        DEVTOOL_CONFIG=str(root / "configs/build" / (profile + ".toml")),
+        BUILD_DIR=str(output / "build" / ("test-" + suite)),
+        OFFLINE="1",
+    ):
+        task = testing.Task()
+    task.commit, task.run = COMMIT, "fixture"
+    task.data = {
+        "dirty": False,
+        "snapshot": "0" * 64,
+        "sources": {key: {"commit": COMMIT} for key in (task.frontend, task.backend)},
+    }
+    return task
+
+
+def check_graph(tasks):
+    """Require the five reviewed suites and their actual frozen inputs."""
+    inputs = ["frontend", "builder-backend"]
+    suites = {
+        "framework": ["check"],
+        "contract": inputs,
+        "integration": ["backend"],
+        "frontend": ["frontend"],
+        "backend": inputs,
+    }
+    jobs = {
+        "check": ([], "snapshot"),
+        "builder": (["check"], "images base"),
+        "builder-backend": (["builder"], "images backend"),
+        "frontend": (["builder"], "frontend"),
+        "backend": (inputs, "backend"),
+        **{"test-" + name: (deps, "testing " + name) for name, deps in suites.items()},
+    }
+    release = {"check-package", "check-update", "package", "update"}
+    quality.require(set(tasks) == jobs.keys() | {"test", "all"} | release, "Unreviewed Devtool task set")
+    for group, deps in (("all", ["backend"]), ("test", ["test-" + name for name in suites])):
+        quality.require(tasks[group] == {"dependencies": deps}, "Wrong aggregate: " + group)
+    for name, (deps, entry) in jobs.items():
+        job = tasks[name]
+        prefix = "" if name == "check" else 'cd "$DEVTOOL_OUTPUT_ROOT/build/check/src" && '
+        quality.require(job.get("dependencies", []) == deps, "Wrong dependencies: " + name)
+        quality.require(
+            job.get("source_dir") == "."
+            and job.get("build_dir") == name
+            and job.get("build") == prefix + "python3 -EsB -m scripts.build." + entry,
+            "Wrong Devtool entry: " + name,
+        )
+
+
+def stock_scripts(root):
+    # rust.put_web moves the original tree aside when staging a matrix job
+    # with the other Web. Never validate that replacement against A/C names.
+    web = root / "frontend"
+    if (
+        root.name == "src"
+        and (root / "versions.json").is_file()
+        and (root.parent / "unused-frontend").is_dir()
+    ):
+        web = root.parent / "unused-frontend"
+    data = (web / "package.json").read_bytes()
+    scripts = json.loads(data, object_pairs_hook=quality.unique_object)["scripts"]
+    for name in NPM_TASKS:
+        command = scripts.get(name)
+        args = shlex.split(command, comments=True) if isinstance(command, str) else []
+        if name.startswith("test:"):
+            valid = args[:1] == ["node"] and any(p.startswith("tests/") and p.endswith(".mjs") for p in args)
+        else:
+            valid = len(args) > 1 and args[0] in {"node", "vue-tsc", "prettier", "openapi-typescript"}
+        quality.require(valid, "Missing npm script: " + name)
+    return scripts
+
+
+def trace_web(folder, env, source, fail=""):
+    """Execute the real Bash branches. Only shell builtins and recording functions are available."""
+    quality.require(source.count("\nout=/work/result\n") == 1, "Unknown Web report location")
+    # Keep fd 3 independent of the suite pipes and the precompression redirect.
+    record = r"""
+exec 3>&1 1>&2
+trace() { printf '%q ' "$@" >&3; printf '\n' >&3; }
+npm() { trace npm "$@"; [[ "$4" != "$FAIL" ]]; }
+node() { trace node "$@"; }
+python() { trace "browser=$PLAYWRIGHT_BROWSER" "path=$PYTHONPATH" python "$@"; }
+tee() { : > "$1"; }
+touch() { : > "$1"; }
+"""
+    command = record + source.replace("\nout=/work/result\n", "\nout=.\n")
+    result = subprocess.run(
+        [shutil.which("bash"), "--noprofile", "--norc", "-c", command],
+        cwd=folder,
+        env=dict(
+            env,
+            PATH="",
+            HOME=str(folder),
+            TMPDIR=str(folder),
+            TMP=str(folder),
+            TEMP=str(folder),
+            PYTHONPATH="backend",
+            PLAYWRIGHT_BROWSER="",
+            FAIL=fail,
+        ),
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    if result.returncode != int(bool(fail)):
+        raise AssertionError(f"Unexpected web-tests exit {result.returncode}: {result.stderr}")
+    return [tuple(shlex.split(line)) for line in result.stdout.splitlines()]
 
 
 class PrivateTest(unittest.TestCase):
@@ -31,6 +202,309 @@ class PrivateTest(unittest.TestCase):
         self.out.mkdir()
         self.job = quality.Quality(self.root, self.out, COMMIT)
         self.stdout = self.enterContext(redirect_stdout(io.StringIO()))
+        self.enterContext(
+            patch.dict(
+                os.environ,
+                PYTHONPATH="backend",
+                npm_config_cache=str(self.root / "npm"),
+                npm_config_offline="true",
+                npm_config_update_notifier="false",
+                NODE_DISABLE_COMPILE_CACHE="1",
+                RUST_QUALITY_AUDIT="",
+                RUST_QUALITY_AUDIT_SHA256="",
+            )
+        )
+
+    def web_env(self, profile):
+        task = stock_task(self.root, profile, "frontend")
+        work = self.root / profile
+        testing.write(work / "src/frontend/package.json", {"scripts": stock_scripts(quality.ROOT)})
+        with (
+            patch.object(testing, "dependencies") as deps,
+            patch.object(testing, "online") as audit,
+            patch.object(testing, "run") as run,
+        ):
+            testing.web(task, work)
+        expected = [call.python(task, work, tests=True), call.npm(task, work, "/work/src/frontend")]
+        self.assertEqual(deps.mock_calls, [*expected, call.browsers(task, work, "frontend")])
+        if profile == A:
+            audit.assert_called_once_with(task, work, "npm --prefix frontend audit --omit=dev")
+        else:
+            audit.assert_not_called()
+        env = run.call_args.kwargs["env"]
+        run.assert_called_once_with(task, work, "bash scripts/build/web-tests.sh", label="browser", env=env)
+        backend = "backend" if profile == A else "rust-backend"
+        self.assertEqual(
+            env, dict(WEB_VARIANT="frontend", RC_TEST_FRONTEND="frontend", BACKEND_VARIANT=backend)
+        )
+        return env
+
+    def checked_web(self, profile, source):
+        reports = self.out / profile
+        reports.mkdir()
+        commands = trace_web(reports, self.web_env(profile), source)
+        names = COMMON_WEB + (RUST_WEB if profile == C else [])
+        expected = [(*quality.NPM, name) for name in names]
+        files = set(quality.ATTACHMENTS.values())
+        if profile == C:
+            expected.insert(0, ("node", "scripts/build/rust_candidate_assets.mjs", "frontend"))
+            files.add("precompression.json")
+        expected += [
+            (*quality.NPM, "test:operations"),
+            ("browser=chromium", "path=backend", "python", "-B", *LOGIN),
+            ("browser=", "path=backend:tests", "python", "-B", *RECEIPTS),
+            (*quality.NPM, "test:workspace:domains"),
+            (*quality.NPM, "test:browser"),
+        ]
+        self.assertEqual(commands, expected, "Unreviewed Web commands for " + profile)
+        self.assertEqual({path.name for path in reports.iterdir()}, files)
+        return [args for args in commands if args[: len(quality.NPM)] == quality.NPM]
+
+
+class DevtoolTests(PrivateTest):
+    def test_framework_dispatch_uses_build_tests(self):
+        task = stock_task(self.root, A, "framework")
+        task.reports = self.out
+        with (
+            patch.object(sys, "argv", ["testing", "framework"]),
+            patch.object(testing, "Task") as constructor,
+            patch.object(subprocess, "run") as run,
+        ):
+            constructor.return_value.load.return_value = task
+            testing.verify()
+        argv = "python3 -EsB -m unittest discover -s tests/build -v".split()
+        run.assert_called_once_with(argv, check=True)
+
+    def test_missing_extra_or_misdirected_tasks_are_rejected(self):
+        tasks = config("build-baseline")["tasks"]
+        for job, change, reason in (
+            (tasks["test"], {"dependencies": tasks["test"]["dependencies"][1:]}, "aggregate"),
+            (tasks, {"test-extra": {"dependencies": ["check"]}}, "task set"),
+            (tasks["test-integration"], {"dependencies": ["frontend"]}, "dependencies"),
+            (tasks["test-backend"], {"dependencies": ["frontend"]}, "dependencies"),
+            (tasks["test-frontend"], {"build": tasks["test-backend"]["build"]}, "entry"),
+        ):
+            with (
+                self.subTest(change=change),
+                patch.dict(job, change),
+                self.assertRaisesRegex(ValueError, reason),
+            ):
+                check_graph(tasks)
+
+    def test_missing_or_empty_npm_entry_is_rejected(self):
+        path = self.root / "frontend/package.json"
+        path.parent.mkdir()
+        scripts = stock_scripts(quality.ROOT)
+        for name, value in (
+            ("quality:budget", ""),
+            ("test:browser", None),
+            ("test:operations", "# removed"),
+            ("test:workspace:domains", "node -e '0'"),
+            ("build", "true"),
+        ):
+            with self.subTest(name=name), patch.dict(scripts, {name: value}):
+                path.write_text(json.dumps({"scripts": scripts}))
+                with self.assertRaisesRegex(ValueError, name):
+                    stock_scripts(self.root)
+
+    def test_matrix_staging_uses_the_original_web_manifest(self):
+        src = self.root / "src"
+        testing.write(src / "versions.json", {})
+        testing.write(src / "frontend/package.json", {"scripts": {}})
+        scripts = stock_scripts(quality.ROOT)
+        testing.write(self.root / "unused-frontend/package.json", {"scripts": scripts})
+        self.assertEqual(stock_scripts(src), scripts)
+
+    def test_unreviewed_web_invocations_are_rejected(self):
+        source = WEB_TESTS.read_text()
+        for profile, changed in (
+            (A, source + '\nnpm --prefix "$web" run test:extra\n'),
+            (
+                C,
+                source.replace(
+                    "run_suite test:operations operations", "# run_suite test:operations operations"
+                ),
+            ),
+        ):
+            with (
+                self.subTest(profile=profile),
+                self.assertRaisesRegex(AssertionError, "Unreviewed Web commands"),
+            ):
+                self.checked_web(profile, changed)
+
+    def test_web_failure_stops_at_failed_task_and_retains_attachments(self):
+        env = self.web_env(C)
+        for name in ("quality:budget", *SUITES):
+            with self.subTest(name=name):
+                reports = self.out / name
+                reports.mkdir()
+                commands = trace_web(reports, env, WEB_TESTS.read_text(), fail=name)
+                self.assertEqual(commands[-1], (*quality.NPM, name))
+                if name in SUITES:
+                    group = name.removeprefix("test:").replace(":", "-")
+                    self.assertTrue((reports / quality.ATTACHMENTS[group]).is_file())
+                    self.assertEqual(list(reports.glob("*.failed")), [reports / (group + ".failed")])
+
+    def test_build_budget_and_independent_service_inputs(self):
+        def compile_web(task, work, command, *, env, label):
+            self.assertEqual(label, "compile")
+            self.assertEqual(env["VITE_CODEX_RC_BUILD"], COMMIT)
+            build, budget = map(shlex.split, command.splitlines())
+            self.assertEqual(build, [*quality.NPM, "build"])
+            tool, path = shlex.split(stock_scripts(quality.ROOT)["quality:budget"])
+            self.assertEqual(budget, [tool, "frontend/" + path, ">", "/work/result/budget.txt"])
+            dist = work / "src/frontend/dist"
+            dist.mkdir()
+            for name in ("index.html", "sw.js"):
+                (dist / name).write_bytes(b"x")
+            checks = {name: {"actual": 2, "max": 3} for name in ("cleanDist", "workspaceWithControllers")}
+            (work / "result/budget.txt").write_text(
+                json.dumps(checks) + "\nPASS local clean-build size budgets"
+            )
+
+        for profile in (A, C):
+            with self.subTest(profile=profile):
+                task = stock_task(self.root, profile, "integration")
+                src, web, backend = task.src / "frontend", task.target / "frontend", task.target / "backend"
+                testing.write(src / "package.json", {"version": "1", "scripts": stock_scripts(quality.ROOT)})
+                testing.write(src / "package-lock.json", {"packages": {"": {}}})
+                with (
+                    patch.object(frontend.dependencies, "npm") as install,
+                    patch.object(frontend, "run", compile_web),
+                ):
+                    frontend.generate(task, web)
+                    install.assert_called_once()
+                assets = frontend.verify_web(web)
+                self.assertEqual(testing.read(web / "budget-report.json")["checks"]["cleanDist"]["actual"], 2)
+                record = task.record(
+                    frontendSha256=assets["sha256"], frontend=task.data["sources"]["frontend"]
+                )
+                testing.write(web / "build-evidence.json", record)
+                binary = b"synthetic service"
+                record.update(backend=task.data["sources"][task.backend], binarySha256=quality.sha(binary))
+                testing.write(backend / "build-evidence.json", record)
+                (backend / "codex-rc").write_bytes(binary)
+                work = self.out / profile
+                work.mkdir()
+                with patch.object(testing.dependencies, "python"), patch.object(testing, "run") as run:
+                    testing.integration(task, work)
+                    self.assertEqual((work / "service").read_bytes(), binary)
+                    self.assertEqual(testing.read(work / "assets-manifest.json"), assets)
+                    command = run.call_args.args[2]
+                    run.assert_called_once_with(task, work, command, label="service")
+                    if profile == C:
+                        expected = "PYTHONPATH=$PYTHONPATH:scripts python -B scripts/build/http_assets.py"
+                    else:
+                        expected = (
+                            "PYTHONPATH=$PYTHONPATH:tests python -B -W error -m unittest -v "
+                            "test_transport.TransportTests.test_dual_client_pending_replay_resolved_and_disconnect "
+                            "test_transport.TransportTests.test_windows_proxy_fixed_exec_and_dual_client_pending_replay\n"
+                            "python -B scripts/portable-bundle-smoke.py /work/service "
+                            "--assets-manifest /work/assets-manifest.json"
+                        )
+                    self.assertEqual(
+                        list(map(shlex.split, command.splitlines())),
+                        list(map(shlex.split, expected.splitlines())),
+                    )
+                    (backend / "codex-rc").write_bytes(b"changed")
+                    with (
+                        testing.workspace(task) as retry,
+                        self.assertRaisesRegex(ValueError, "Server changed"),
+                    ):
+                        testing.integration(task, retry)
+                    self.assertEqual(run.call_count, 1)
+
+    def test_contract_jobs_generate_types_and_check_rust_schema(self):
+        for profile in (A, C):
+            task = stock_task(self.root, profile, "contract")
+            with (
+                self.subTest(profile=profile),
+                patch.object(testing, "dependencies") as deps,
+                patch.object(testing, "run") as run,
+            ):
+                for name in quality.CONTRACTS:
+                    path = task.src / name
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_bytes(b"reference")
+                with testing.workspace(task) as work:
+                    testing.contract(task, work)
+                    self.assertEqual(deps.mock_calls, [call.python(task, work), call.npm(task, work)])
+                    self.assertEqual(
+                        [c.kwargs["label"] for c in run.call_args_list],
+                        ["contract", "schema"] if profile == C else ["contract"],
+                    )
+                    self.assertEqual(
+                        [shlex.split(line) for line in run.call_args_list[0].args[2].splitlines()],
+                        [
+                            ["python", "-B", "scripts/export-openapi.py"],
+                            ["python", "scripts/check-api-compat.py"],
+                            [*quality.NPM, "api:generate"],
+                        ],
+                    )
+                    if profile == C:
+                        self.assertEqual(
+                            run.call_args.args[2], "python -B scripts/export-rust-schema.py --check"
+                        )
+
+    def test_backend_jobs_keep_live_and_offline_audits_separate(self):
+        def record(task, work, command, *, label, **options):
+            self.assertFalse(options.get("network"))
+            self.assertNotIn(label, commands)
+            commands[label] = command.splitlines()
+            if label == "trusted-audit":
+                testing.write(
+                    work / "result/audit.json", {"audit": {"python": "incomplete", "npm": "incomplete"}}
+                )
+                raise subprocess.CalledProcessError(2, command)
+
+        for profile in (A, C):
+            commands = {}
+            task = stock_task(self.root, profile, "backend")
+            work = self.out / profile
+            with (
+                self.subTest(profile=profile),
+                patch.object(testing.dependencies, "python"),
+                patch.object(testing, "online") as audit,
+                patch.object(testing, "run", record),
+            ):
+                if profile == A:
+                    testing.server(task, work)
+                    audit.assert_called_once_with(task, work, "python -B scripts/audit-dependencies.py")
+                    self.assertEqual(list(commands), ["python-test"])
+                else:
+                    task.data["locks"] = {
+                        "rust-backend/Cargo.lock": "lock",
+                        "rust-backend/Cargo.toml": "manifest",
+                    }
+                    testing.write(
+                        task.output / "build/builder-backend/image.json", task.record(image="fixture")
+                    )
+                    with self.assertRaises(testing.IncompleteAudit) as result:
+                        testing.server(task, work)
+                    self.assertEqual(result.exception.code, 2)
+                    audit.assert_not_called()
+                    self.assertEqual(
+                        list(commands), ["cargo-test", "quality", "python-test", "trusted-audit"]
+                    )
+                    self.assertEqual(commands["quality"], ["python -B scripts/test_rust_quality.py"])
+                    self.assertEqual(
+                        commands["cargo-test"],
+                        [
+                            "cd rust",
+                            "cargo fmt --check",
+                            "cargo clippy --frozen --all-targets -- -D warnings",
+                            "cargo test --frozen",
+                        ],
+                    )
+                    self.assertEqual(commands["trusted-audit"], ["python -B scripts/build/audit_receipt.py"])
+                self.assertEqual(
+                    commands["python-test"],
+                    [
+                        "ruff check backend tests scripts",
+                        "ruff format --check backend tests scripts",
+                        "python -B -W error -m scripts.build.python_tests",
+                    ],
+                )
 
 
 class ReceiptTests(PrivateTest):
@@ -264,6 +738,7 @@ class PipelineTests(PrivateTest):
         commands = {}
 
         def run(name, args, **kwargs):
+            self.assertNotIn(name, commands)
             commands[name] = args
             self.job.steps[name] = {"exitCode": int(name == fail)}
             return name != fail
@@ -290,14 +765,20 @@ class PipelineTests(PrivateTest):
         self.assertIn("--frozen", commands["cargo-lock"])
         self.assertIn("--terminal", commands["shared-login"])
         self.assertIn("discover", commands["python"])
-        web = {args[-1] for args in commands.values() if args[: len(quality.NPM)] == quality.NPM}
-        job = (quality.ROOT / "scripts/container-job.sh").read_text()
-        main = job.split("for task in ", 1)[1].split("; do", 1)[0].split()
-        self.assertTrue(
-            set(main)
-            | {"typecheck", "quality:types", "test:operations", "test:workspace:domains", "test:browser"}
-            <= web
+        web = [args for args in commands.values() if args[: len(quality.NPM)] == quality.NPM]
+        check_graph(config("build-baseline")["tasks"])
+        source = WEB_TESTS.read_text()
+        original = self.checked_web(A, source)
+        rust = self.checked_web(C, source)
+        self.assertCountEqual(rust, original + [(*quality.NPM, name) for name in RUST_WEB])
+        self.assertCountEqual(web, [commands["api-generate"], commands["build"], *rust])
+        self.assertEqual(commands["build"], (*quality.NPM, "build"))
+        self.assertEqual(commands["budget"], (*quality.NPM, "quality:budget"))
+        self.assertEqual(
+            commands["precompression"], ("node", "scripts/rust_candidate_assets.mjs", "frontend")
         )
+        self.assertEqual(commands["shared-login"], (*quality.PYTHON, *LOGIN))
+        self.assertEqual(commands["browser-receipts"], (*quality.PYTHON, *RECEIPTS))
         for args in commands.values():
             self.assertNotIn("audit", args)
             self.assertNotIn("pip_audit", args)

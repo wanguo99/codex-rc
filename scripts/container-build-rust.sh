@@ -35,7 +35,7 @@ if [[ -n $history ]]; then
   }
 fi
 web_only=0
-if [[ ${RUST_WEB_REF+x} || ${PORTABLE_BASELINE+x} ]]; then
+if [[ ${RUST_WEB_REF+x} || ${PORTABLE_BASELINE+x} || ${RUST_WEB_EVENT+x} ]]; then
   [[ $mode == package && -z ${PREVIOUS_EXE:-} ]] || {
     echo 'A Web source predecessor is only valid for a standalone package.' >&2
     exit 2
@@ -76,10 +76,16 @@ else
     ref=${RUST_WEB_REF:-}
     fallback=${CODEX_RC_PREVIOUS_COMMIT:-}
     if [[ -z $ref ]]; then fallback=${PORTABLE_BASELINE:-}; fi
+    event=()
+    origin=()
+    if [[ ${RUST_WEB_EVENT+x} ]]; then
+      event=(--event "$RUST_WEB_EVENT")
+      origin=("$RUST_WEB_EVENT")
+    fi
     base=$(python3 -IB "$work/src/scripts/rust_previous_commit.py" \
-      --commit "$sha" --ref "$ref" --baseline "$fallback")
+      --commit "$sha" --ref "$ref" --baseline "$fallback" "${event[@]}")
     TMPDIR="$work" RUST_TMPDIR="$work" bash "$work/src/scripts/rust_web_baseline.sh" \
-      "$sha" "$ref" "$fallback" "$base" "$work/previous"
+      "$sha" "$ref" "$fallback" "$base" "$work/previous" "${origin[@]}"
     web_receipt=$(sha256sum "$work/previous/baseline-source.json" | cut -d " " -f 1)
   elif [[ $mode == update ]]; then
     inherited=()

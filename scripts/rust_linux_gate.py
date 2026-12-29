@@ -28,12 +28,9 @@ import tomllib
 import zlib
 
 import rust_linux_candidate as linux
-from rust_previous_commit import BASELINES as WORKFLOW_REFS, DEFAULT
+from rust_previous_commit import select_previous_commit
 from rust_publish_source import SHA, ancestor, checkout, clean, directory, git, require
 
-# Keep the explicit historical decisions of linux-release.yml. A Python-only
-# baseline cannot pass the independent Rust predecessor checks below.
-BASELINES = {ref.removeprefix("refs/tags/"): value for ref, value in WORKFLOW_REFS.items()}
 PUBLIC_KEY = "scripts/github-release.pub"
 
 
@@ -49,8 +46,9 @@ def plan(source, event, ref, commit, baseline=None):
     )
     if tag:
         require(tag.startswith("v") and signing.VERSION.fullmatch(tag[1:]), "Invalid Linux version tag")
-    previous = BASELINES.get(tag, baseline or DEFAULT)
-    require(SHA.fullmatch(previous) and previous != commit, "Invalid baseline")
+    # Web and Linux use the same event policy. A source pin alone cannot
+    # satisfy the independent Rust predecessor evidence checks below.
+    previous = select_previous_commit(ref, commit, baseline, event=event)
     checkout(source)
     git(source, "check-ref-format", ref)
     clean(source)

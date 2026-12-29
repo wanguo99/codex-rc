@@ -35,7 +35,15 @@ if [[ -n $reference ]]; then
   [[ $1 != cargo && $1 != push && $reference =~ ^[0-9a-f]{40}$ ]] || exit 2
   git merge-base --is-ancestor "$reference" refs/remotes/origin/main
   mkdir "$private/reference"
-  git archive "$reference" -- backend tests docs/api-v2.json docs/events-v2.json |
+  paths=(backend tests docs/api-v2.json docs/events-v2.json)
+  if [[ $1 == unit ]]; then
+    for name in "${@:2}"; do
+      case ${name#scripts.} in
+        test_rust_previous_commit|test_rust_previous_commit.*) paths+=(docs/releases/v0.0.5.md); break ;;
+      esac
+    done
+  fi
+  git archive "$reference" -- "${paths[@]}" |
     tar -xf - -C "$private/reference"
   printf 'Python reference %s\n' "$reference"
 fi
@@ -120,9 +128,29 @@ if [[ $1 == unit ]]; then
   if [[ $selected_binary == 1 ]]; then opts+=(-e RUST_CANDIDATE_BINARY=/work/candidate); fi
   # Offline cache and provenance tests read committed project inputs without
   # exposing the host checkout, its Git metadata or its mutable build cache.
-  for file in rust/Cargo.toml rust/Cargo.lock frontend/package.json frontend/package-lock.json frontend/scripts .github/workflows/linux-release.yml examples/rust-rc.service; do
+  # scripts/build/release.py and the release notes use the scripts and docs mounts below.
+  inputs=(configs/build requirements.lock requirements.txt requirements-dev.txt requirements-test.txt
+    requirements-package-probe.txt rust/Cargo.toml rust/Cargo.lock frontend/package.json
+    frontend/package-lock.json frontend/scripts .github/workflows/linux-release.yml examples/rust-rc.service)
+  for file in "${inputs[@]}"; do
     opts+=(--mount "type=bind,src=$PWD/$file,dst=/work/src/$file,readonly")
   done
+  # Only the SSH fixture fixes its AF_UNIX scratch path under /tmp. Keep normal
+  # temporary files on /r and leave the container root read-only for other units.
+  ssh_access=0
+  if [[ ${2:-} == discover ]]; then
+    if [[ ${3:-} == tests && ${4:-test_ssh_access.py} == test_ssh_access.py ]]; then ssh_access=1; fi
+  else
+    for name in "${@:2}"; do
+      case ${name#tests.} in
+        test_ssh_access|test_ssh_access.*) ssh_access=1; break ;;
+      esac
+    done
+  fi
+  if ((ssh_access)); then
+    mkdir -m 700 "$private/ssh-tmp"
+    opts+=(--mount "type=bind,src=$private/ssh-tmp,dst=/tmp")
+  fi
 fi
 for d in backend scripts tests docs rust/src; do
   src=$PWD/$d

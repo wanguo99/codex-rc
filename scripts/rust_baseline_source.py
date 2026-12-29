@@ -2,8 +2,8 @@
 
 Supply the trusted HEAD, the selector's result and the same explicit selection
 inputs. A workflow ref selects a policy only. It is never resolved as a revision.
-Use --branch for a short branch name or --ref '' for a local build. The only
-fallback input is --baseline (vars.CODEX_RC_PREVIOUS_COMMIT or PORTABLE_BASELINE).
+Use --branch for a short branch name or --ref '' for a local build. Pass the
+same --event and --baseline to both the selector and this exporter.
 No Rust executable, update authorization, release tag or npm command is involved.
 """
 
@@ -25,14 +25,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import rust_publish_source as repo
 from rust_candidate_assets import NPM_PATH
 from rust_linux_candidate import SHA256, Rejected, digest, document, require, sha, web_digest
-from rust_previous_commit import BASELINES, RC1, SHA, Once, select_previous_commit
+from rust_previous_commit import BASELINES, EVENTS, RC1, SHA, Once, select_previous_commit
 
 REPORT = "baseline-source.json"
 MAX_FILES = 20_000
 MAX_BYTES = 128 << 20
 
 
-def selection(commit, previous_commit, ref, branch, baseline):
+def selection(commit, previous_commit, ref, branch, baseline, *, event=None):
     require((branch is None) != (ref is None), "Specify one branch or workflow ref")
     if branch is not None:
         require(
@@ -41,7 +41,7 @@ def selection(commit, previous_commit, ref, branch, baseline):
         )
         ref = "refs/heads/" + branch
     require(isinstance(ref, str) and (ref == "" or ref.startswith("refs/")), "Expected a full workflow ref")
-    selected = select_previous_commit(ref, commit, baseline)
+    selected = select_previous_commit(ref, commit, baseline, event=event)
     require(previous_commit == selected, "Previous Web commit differs from the selector")
     policy = "pin" if ref in BASELINES else "variable" if baseline else "default"
     return ref, policy
@@ -252,17 +252,16 @@ def destination(output, source):
 
 
 def export_frontend(
-    *, commit, previous_commit, output, ref=None, branch=None, baseline=None, archive_sha256=None
+    *, commit, previous_commit, output, ref=None, branch=None, baseline=None, archive_sha256=None, event=None
 ):
-    ref, policy = selection(commit, previous_commit, ref, branch, baseline)
+    ref, policy = selection(commit, previous_commit, ref, branch, baseline, event=event)
     require(archive_sha256 is None or SHA256.fullmatch(archive_sha256), "Invalid expected archive SHA-256")
     source = Path.cwd()
     target = destination(output, source)
     identity = check_checkout(source, commit)
     if ref:
         repo.git(source, "check-ref-format", ref)
-    require(repo.git(source, "cat-file", "-t", previous_commit) == b"commit", "Expected a prior commit")
-    repo.git(source, "merge-base", "--is-ancestor", previous_commit, commit)
+    repo.ancestor(source, previous_commit, commit)
     tree = tree_files(source, previous_commit)
     raw = repo.git(source, "archive", previous_commit, "frontend", raw=True)
     require(len(raw) <= 2 * MAX_BYTES, "Oversized frontend archive")
@@ -286,6 +285,8 @@ def export_frontend(
             lockSha256=hashes["package-lock.json"],
             webVersion=check_packages(stage / "frontend", previous_commit),
         )
+        if event is not None:
+            report["event"] = event
         record = (json.dumps(report, sort_keys=True) + "\n").encode()
         write_new(stage / REPORT, record)
         require(check_checkout(source, commit) == identity, "Checkout changed during export")
@@ -305,7 +306,7 @@ def check_handoff(stage, receipt, commit, previous, built):
     require(not path.is_symlink() and sha(raw) == receipt, "Web source receipt changed")
     record = document(raw)
     fallback = previous if record["selection"] == "variable" else None
-    _, policy = selection(commit, previous, record["ref"], None, fallback)
+    _, policy = selection(commit, previous, record["ref"], None, fallback, event=record.get("event"))
     require(
         record["selection"] == policy
         and record["format"] == "codex-rc-web-baseline-v1"
@@ -359,6 +360,7 @@ def raise_error(error):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.register("action", None, Once)
+    parser.add_argument("--event", choices=EVENTS, help="Use the same explicit event as the selector")
     route = parser.add_mutually_exclusive_group(required=True)
     route.add_argument("--ref", help="Full workflow ref or an empty local ref")
     route.add_argument("--branch", help="Short branch name, even if it resembles a tag")

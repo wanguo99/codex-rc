@@ -27,7 +27,7 @@ case ${2:-} in
   --loopback) listener=(-e RC_FIXTURE_WS=1) ;;
   *) echo "Expected BINARY [--loopback]." >&2; exit 2 ;;
 esac
-docker run --rm --network none "${listener[@]}" --security-opt=no-new-privileges --cap-drop=ALL --read-only \
+docker run --rm --pull never --network none "${listener[@]}" --security-opt=no-new-privileges --cap-drop=ALL --read-only \
   --user "$(id -u):$(id -g)" --mount "type=bind,src=$scratch,dst=/r" \
   "${files[@]}" -v "$PWD/backend/codex_rc:/backend/codex_rc:ro" -v "$deps:/deps:ro" \
   -v "$cli:/usr/local/bin/codex:ro" -v "$rc:/usr/local/bin/codex-rc:ro" \
