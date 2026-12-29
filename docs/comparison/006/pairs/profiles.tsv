@@ -167,6 +167,12 @@ discovery.jsonl	catalog-watch	chromium	desktop	CD	—	—	—	—	—	—	—	3	
 discovery.jsonl	catalog-watch	chromium	touch	CD	—	—	—	—	—	—	—	4	通过	—	10	通过	—
 discovery.jsonl	clients	chromium	desktop	CD	—	—	—	—	—	—	—	5	通过	—	11	通过	—
 discovery.jsonl	clients	chromium	touch	CD	—	—	—	—	—	—	—	6	通过	—	12	通过	—
+goal-retention.jsonl	clients	chromium	desktop	CD	—	—	—	—	—	—	—	1	通过	—	4	通过	—
+goal-retention.jsonl	goalretain-early	chromium	desktop	CD	C	—	—	—	—	—	—	2	已复现差距	INT.goal.draft.gap	5	通过	—
+goal-retention.jsonl	goalretain-synced	chromium	desktop	CD	—	—	—	—	—	—	—	3	通过	—	6	通过	—
+goal-traces.jsonl	clients	chromium	desktop	CD	—	—	—	—	—	—	—	1	通过	—	4	通过	—
+goal-traces.jsonl	goalinspect-early	chromium	desktop	CD	C	—	—	—	—	—	—	2	断言	W19-282.reentry	5	通过	—
+goal-traces.jsonl	goalinspect-synced	chromium	desktop	CD	—	—	—	—	—	—	—	3	通过	—	6	通过	—
 goals-dismiss-recheck.jsonl	clients	chromium	desktop	D	—	—	—	—	—	—	—	—	—	—	1	通过	—
 goals-dismiss-recheck.jsonl	clients	chromium	touch	D	—	—	—	—	—	—	—	—	—	—	2	通过	—
 goals-dismiss-recheck.jsonl	goalcheck-dismissed	chromium	desktop	D	—	—	—	—	—	—	—	—	—	—	3	通过	—

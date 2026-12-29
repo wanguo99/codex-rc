@@ -1,6 +1,6 @@
 {
   "batch": "1cf36f52bf2f440c9a70d48c02799bd7",
-  "digest": "14f31fee5766a73d92d93d913832553aeaf175b249c7ef2de8ba8d459f833936",
+  "digest": "88208d9e56f2e7a52566afc5f05b8e919ea8543d63516e2887981245f85e7ae7",
   "groups": {
     "C": {
       "baseImage": "sha256:73d4dbfbeb93e5ddac3dfc0d0e3eebb5c961f9a1c02000da265c019569884b42",
@@ -45,6 +45,8 @@
     "discovery-legacy.jsonl": "331448e44efb89109aeb297d55347bee1a275eaff5dbb277f2cf06b53719cb4b",
     "discovery-other.jsonl": "f7a965d69e55e93c07a56e7156e9acbbff67d73fb5f9dad9d0ea83256670fa09",
     "discovery.jsonl": "be9224a0c3c729a158eefb40d15ea67ef7c24e3392f604709769a0b7b3220b5c",
+    "goal-retention.jsonl": "c0dab97d5cd3a133684e57f445bdad36b67f76dbd1ace2fe1f7e0db6b065db50",
+    "goal-traces.jsonl": "71fd648313e06ad588c72c61f52d87daf111023d78cac7203cc1b8ecd02fffa4",
     "goals-dismiss-recheck.jsonl": "c54e4d5ba6c8a04e417361b8a39bb3479917d5f25b9b4290acacdc24b12ddb0e",
     "goals-dismiss.jsonl": "d218c3d512c50bc4926d49e57f3d44ff7ea8ab1691451c9934c1dbf42898de1b",
     "goals-transport-firefox.jsonl": "33ed8328b19f32b38767dbbebd6f9b31198613899dc6f8591c6ff54cfea961e1",
@@ -70,14 +72,14 @@
   "profiles": {
     "先导": {
       "C": 2,
-      "全过": 52,
+      "全过": 54,
       "缺组": 13
     },
     "场景": {
-      "C": 55,
+      "C": 57,
       "CD": 45,
       "D": 8,
-      "全过": 145,
+      "全过": 147,
       "缺组": 12
     }
   },
@@ -85,26 +87,27 @@
     "C": {
       "先导": {
         "夹具或报告": 2,
-        "通过": 56
+        "通过": 58
       },
       "场景": {
         "夹具或报告": 8,
-        "断言": 85,
+        "已复现差距": 1,
+        "断言": 86,
         "超时": 8,
-        "通过": 155
+        "通过": 157
       }
     },
     "D": {
       "先导": {
-        "通过": 63
+        "通过": 65
       },
       "场景": {
         "夹具或报告": 9,
         "断言": 31,
         "超时": 15,
-        "通过": 207
+        "通过": 211
       }
     }
   },
-  "rows": 332
+  "rows": 338
 }
