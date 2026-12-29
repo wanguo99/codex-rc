@@ -352,3 +352,11 @@ python -EsB integration/paired.py "$pins" "$matrix" "$space/current-settings" \
 python3 -EsB integration/rollup.py "$pins" "$matrix" "$space/settings-current.jsonl" "$space/current-settings" \
   --groups C D --views desktop touch --cases $current --engines chromium firefox webkit
 ```
+
+## 个人状态、失败保护与中断复验
+
+按 001 固定版本分别运行 C 和 D。传入的根目录必须是新的私有目录。程序无网络，仅对自己创建的临时导入进程模拟中断，原始输出留在临时区。全套共 14 个独立实例，任何退出异常均保留编号与退出码。禁止转用实际用户的数据库。
+
+```bash
+python -EsB integration/personal_lab.py "$pins" "$matrix" "$space/personal" "$space/personal.json"
+```
