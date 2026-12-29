@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { briefTime, sessionTime } from './conversationTime'
 import { isKnownTime } from './domain/sessionSorting'
 import { observeVisibility } from './observeVisibility'
 const props = defineProps<{ time?: number | null; kind: string }>()
@@ -12,19 +13,8 @@ const date = computed(() => {
   return Number.isNaN(result.getTime()) ? null : result
 })
 const description = computed(
-  () =>
-    props.kind +
-    '时间' +
-    (date.value ? '：' + date.value.toLocaleString('zh-CN', { hour12: false }) : '未知'),
+  () => props.kind + '时间' + (date.value ? '：' + sessionTime(date.value) : '未知'),
 )
-const label = computed(() => {
-  const d = date.value
-  if (!d) return '—'
-  const clock = d.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false })
-  return d.toDateString() === new Date().toDateString()
-    ? clock
-    : d.toLocaleDateString('zh-CN', { month: '2-digit', day: '2-digit' }) + ' ' + clock
-})
 onMounted(() => {
   if (!root.value) return
   observer = observeVisibility(root.value, (visible) => emit('visible', visible))
@@ -36,6 +26,6 @@ onBeforeUnmount(() => {
 </script>
 <template>
   <span ref="root" class="time" :title="description" :aria-label="description" role="group">
-    <time v-if="date" :datetime="date.toISOString()">{{ label }}</time><template v-else>—</template>
+    <time v-if="date" :datetime="date.toISOString()">{{ briefTime(date) }}</time><template v-else>—</template>
   </span>
 </template>
