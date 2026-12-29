@@ -624,3 +624,16 @@ done
 - `features.tsv` 保留全部 F，包括没有直接 W 的项目。按唯一生效 W 统计，跨域不能相加。“Python参考”“Python跳过”“历史标识”指 [Python 用例表](../docs/comparison/001/units/python.tsv)的物理行。C/D 仍须独立核对 Rust 证据。
 - “浏览器依据”仅描述索引内是否有局部观测。“部分验证”表示现行场景或归档断言提供了一部分可追查证据。“未测试”表示这些字段内没有这样的证据，可能已有间接标签、独立服务用例或未走完的失败输入。另查问题单和分组结果判断实际差距。没有自动判为产品已通过的规则。
 - `--partial --archive` 只用于私有目录的小样本验证，不能在仓库内生成正式结果。
+
+## 服务方法与模型目录
+
+在锁定的 Python 3.13 隔离环境中运行。保留两个输出及退出状态。每个程序分别输出同一批次的结构化计数。测试条件未达到时返回非零，夹具不完整时拒绝发布完整报告。
+
+```bash
+pins=integration/batches/001.json
+matrix="$space/build"
+python -EsB integration/reference_lab.py "$pins" "$matrix" "$space/direct" "$space/direct.json" || echo "核对 17 项主线结果"
+python -EsB integration/models_lab.py "$pins" "$matrix" "$space/models" "$space/models.json" || echo "核对四组模型目录"
+```
+
+主线方法和 ASGI 检查从固定提交提取 backend 与 tests。模型目录检查从已核对的四组各取一个单文件，每个输入独立使用只读程序、临时目录、回环服务与合成目标。两类检查均在隔离进程和网络空间运行。原始回执不得对外提交。
