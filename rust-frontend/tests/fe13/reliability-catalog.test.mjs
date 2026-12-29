@@ -1,0 +1,63 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { withWorkspaceFixture } from '../workspace/fixture.mjs'
+import { loginWorkspace } from '../workspace/login.mjs'
+
+test('W08-058/120/121 FE12 R52 keeps the page on timeout, reports it and clears it on explicit retry', (t) =>
+  withWorkspaceFixture(
+    async (ctx) => {
+      const { page, sessionRow, commandWrites, lifecycleWrites } = ctx
+      await loginWorkspace(ctx)
+      const more = page.getByRole('button', { name: /加载更多会话/ })
+      const alert = page.locator('.thread-list [role=alert]')
+      const history = sessionRow('历史项目')
+      await more.waitFor()
+      await page.evaluate(() => {
+        // Isolate the real 12 s continuation timer from the foreground workspace refresh.
+        Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' })
+        const send = window.fetch.bind(window)
+        const reads = (window.pageReads = [])
+        window.fetch = async (url, init) => {
+          const target = new URL(url, location.href)
+          if (!target.pathname.endsWith('/west/threads') || !target.searchParams.has('cursor')) {
+            return send(url, init)
+          }
+          reads.push([init.method, target.searchParams.get('cursor')])
+          if (reads.length > 1) return send(url, init)
+          const start = performance.now()
+          const deadline = new Promise((resolve) => {
+            init.signal.addEventListener('abort', () => resolve(performance.now() - start), { once: true })
+          })
+          // The page has arrived successfully. Hand the body to the client *after* cancellation.
+          const response = await send(url, init)
+          const data = await response.json()
+          window.delayedPage = [response.status, data.threads.length, await deadline]
+          return Response.json(data, { status: response.status })
+        }
+      })
+      await more.click()
+      await page.locator('.thread-list [aria-busy=true]').waitFor()
+      assert.ok(await more.isDisabled())
+      assert.equal(await history.count(), 0)
+      await alert.filter({ hasText: '会话分页读取超时，请重试。' }).waitFor({ timeout: 16800 })
+      const [status, rows, elapsed] = await page.evaluate(() => window.delayedPage)
+      t.diagnostic('received response withheld for a ' + Math.round(elapsed) + ' ms deadline')
+      assert.deepEqual([status, rows], [200, 1])
+      assert.ok(elapsed >= 11600 && elapsed < 16500)
+      assert.equal(await more.getAttribute('aria-busy'), 'false')
+      assert.ok((await more.isEnabled()) && (await sessionRow('项目 B').isVisible()))
+      assert.equal(await history.count(), 0)
+      assert.deepEqual(await page.evaluate(() => window.pageReads), [['GET', 'older']])
+      await more.click()
+      await history.waitFor()
+      assert.equal(await alert.count(), 0)
+      assert.equal(await more.count(), 0)
+      assert.equal(await history.count(), 1)
+      assert.deepEqual(await page.evaluate(() => window.pageReads), [
+        ['GET', 'older'],
+        ['GET', 'older'],
+      ])
+      assert.deepEqual([commandWrites, lifecycleWrites], [[], []])
+    },
+    { holdVersions: () => true },
+  ))

@@ -175,3 +175,104 @@ test('FE13.7 W18-649/754 one complete read after inline confirmation, then wait 
     },
     { personal: { revision: 1, settings: { autoInteractionPopup: false } } },
   ))
+
+// Keep the complete index unchanged until after a real receipt has retired the panel.
+// A user hide and a confirmed response have different effects on a future revision.
+for (const state of ['confirmed', 'awaiting_confirmation', 'submitting']) {
+  test('FE13.14 W18-715 an inline asynchronous answer waits for its own receipt · ' + state, () =>
+    withWorkspaceFixture(
+      async (ctx) => {
+        const { page, controls, sessionRow, commandRecords } = ctx
+        page.setDefaultTimeout(11000)
+        const asyncQuestion = (text, version) => ({
+          ...question(text, version),
+          method: 'agentMessage/asyncQuestion',
+          blocking: false,
+          dismissVersion: (version === 'a' ? 'c' : 'd').repeat(64),
+          questions: [{ id: 'q', header: '范围', question: text, options: [], isOther: true }],
+        })
+        const first = asyncQuestion('核对目录', 'a')
+        const second = asyncQuestion('核对文件', 'b')
+        controls.windowFixtures = { east: [], west: [first] }
+        await loginWorkspace(ctx)
+        const thread = sessionRow('项目 B')
+        await thread.locator('.thread-row').click()
+        const panel = page.locator('.reader-inline-interaction .inline-interaction')
+        const card = panel.locator('.request-card')
+        const answer = card.getByPlaceholder('输入其他操作或答案')
+        const dismiss = button(card, '关闭异步提问')
+        await card.getByText(first.questions[0].question, { exact: true }).waitFor()
+        const writes = []
+        const send = Promise.withResolvers()
+        const complete = Promise.withResolvers()
+        const post = path + '/' + key + '/responses'
+        const lookup = '**/west/operations/*'
+        const receipt = {
+          targetId: 'west',
+          threadId: 'shared',
+          action: 'interaction',
+          state,
+          reviewed: false,
+          updatedAt: 1,
+        }
+        await page.route(post, async (route) => {
+          const body = route.request().postDataJSON()
+          writes.push(body)
+          await send.promise
+          receipt.operationId = body.operationId
+          commandRecords.push(receipt)
+          await route.fulfill({ json: receipt })
+        })
+        await page.route(lookup, async (route) => {
+          await complete.promise
+          await route.fallback()
+        })
+        try {
+          await answer.fill('合成回答')
+          await Promise.all([page.waitForRequest(post), answer.press('Enter')])
+          await panel.getByText('正在提交…', { exact: true }).waitFor()
+          assert.ok((await answer.isDisabled()) && (await dismiss.isDisabled()))
+          assert.deepEqual(
+            writes.map((body) => [body.contextVersion, body.answers]),
+            [[first.contextVersion, { q: ['合成回答'] }]],
+          )
+          const updated = page.waitForResponse('**/west/pending')
+          const submitted = page.waitForResponse(post)
+          const lookupNeeded = state !== 'confirmed' ? page.waitForRequest(lookup) : null
+          send.resolve()
+          const [result, index, request] = await Promise.all([submitted, updated, lookupNeeded])
+          assert.equal((await result.json()).state, state)
+          assert.ok(index.ok())
+          if (state !== 'confirmed') {
+            await panel.getByText('正在提交…', { exact: true }).waitFor({ state: 'hidden' })
+            assert.equal(await card.count(), 1)
+            assert.equal(await answer.inputValue(), '合成回答')
+            assert.ok((await answer.isDisabled()) && (await dismiss.isDisabled()))
+            assert.ok(await thread.locator('.red-dot.big').isVisible())
+            assert.equal(request.method(), 'GET')
+            assert.equal(request.url().split('/').at(-1), writes[0].operationId)
+            const done = page.waitForResponse(request.url())
+            receipt.state = 'confirmed'
+            complete.resolve()
+            const acknowledgement = await done
+            assert.equal((await acknowledgement.json()).state, 'confirmed')
+          }
+          await panel.waitFor({ state: 'detached' })
+          assert.equal(await card.count(), 0)
+          assert.equal(await page.getByText('核对目录', { exact: true }).count(), 0)
+          assert.equal(await page.locator('.interaction-window-stack .request-card').count(), 0)
+          await publish(ctx, second)
+          await card.getByText(second.questions[0].question, { exact: true }).waitFor()
+          await card.locator('input:enabled').waitFor()
+          assert.ok((await answer.isEditable()) && (await dismiss.isEnabled()))
+          assert.equal(await answer.inputValue(), '')
+          assert.equal(writes.length, 1)
+        } finally {
+          send.resolve()
+          complete.resolve()
+        }
+      },
+      { personal: { revision: 1, settings: { autoInteractionPopup: false } } },
+    ),
+  )
+}
