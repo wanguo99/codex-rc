@@ -60,41 +60,91 @@ async function visible(page, { single = false, search = false, moved = false, mo
 
 async function drag(page, from, to, across) {
   const row = (id) => page.locator('.thread-list .thread-entry[data-thread-id="' + id + '"]')
-  const source = await row(from).boundingBox()
-  const target = await row(to).boundingBox()
-  const outside = across && (await row(across).boundingBox())
+  const key = JSON.stringify([targetId, epoch, from])
   const text = await row(from).locator('.thread-text').boundingBox()
   const x = text.x + 15
   const start = text.y + 10
   const cdp = touch && (await page.context().newCDPSession(page))
   const dispatch = (type, y) =>
     cdp.send('Input.dispatchTouchEvent', { type, touchPoints: y === undefined ? [] : [{ x, y }] })
-  const move = (box) => {
+  const move = async (box, destination = box) => {
     const y = box.y + box.height / 2
-    return touch ? dispatch('touchMove', y) : page.mouse.move(x, y, { steps: 5 })
+    if (touch) await dispatch('touchMove', y)
+    else await page.mouse.move(x, y, { steps: 5 })
+    await page.waitForFunction(
+      ([key, destination, dy]) => {
+        const slot = document.querySelector('.thread-list .session-dragging[data-drag-slot]')
+        const ghost = document.querySelector('.drag-preview')
+        if (slot?.dataset.sessionKey !== key || !ghost) return false
+        const parent = slot.parentElement
+        const top = parent.getBoundingClientRect().top - parent.scrollTop + destination.offset
+        return (
+          slot.style.order === String(destination.order) &&
+          Math.abs(slot.getBoundingClientRect().top - top) < 2 &&
+          Math.abs(ghost.getBoundingClientRect().top - parseFloat(ghost.style.top) - dy) < 2
+        )
+      },
+      [key, destination, y - start],
+    )
   }
-  const slotAt = (box) =>
-    page.waitForFunction((top) => {
-      const slot = document.querySelector('.thread-list .session-dragging[data-drag-slot]')
-      return slot && Math.abs(slot.getBoundingClientRect().top - top) < 2
-    }, box.y)
   try {
     if (touch) {
       await dispatch('touchStart', start)
-      await page.locator('.session-dragging').waitFor()
+      // Keep the polling predicate synchronous. An unresolved Promise is
+      // truthy in the polling loop and can release the drag before long press.
+      const sample = await page.evaluateHandle(() => ({}))
+      try {
+        await page.waitForFunction(
+          ([key, sample]) => {
+            const slots = document.querySelectorAll('.session-dragging')
+            const slot = slots[0]
+            if (slots.length !== 1 || slot.dataset.sessionKey !== key) return false
+            const ghost = document.querySelector('.drag-preview')
+            if (!slot.matches('.thread-list [data-drag-slot]') || !ghost) return false
+            const { width, height } = slot.getBoundingClientRect()
+            if (!width || !height || getComputedStyle(slot).visibility !== 'visible') return false
+            const parent = slot.parentElement
+            const top = parent.getBoundingClientRect().top
+            const scroll = parent.scrollTop
+            const stable =
+              sample.slot === slot && sample.ghost === ghost && sample.top === top && sample.scroll === scroll
+            Object.assign(sample, { slot, ghost, top, scroll })
+            return stable
+          },
+          [key, sample],
+          { polling: 'raf' },
+        )
+      } finally {
+        await sample.dispose()
+      }
     } else {
       await page.mouse.move(x, start)
       await page.mouse.down()
     }
+    // Match rowDrag's resting slots before neighbours animate. The group can
+    // move with its outer scroller while the preview stays fixed to the viewport.
+    const { source, target } = await row(from).evaluate((el, to) => {
+      const parent = el.parentElement
+      const rows = [...parent.querySelectorAll(':scope > .thread-entry')]
+      const origin = parent.getBoundingClientRect().top - parent.scrollTop
+      const box = (row) => {
+        const { y, height } = row.getBoundingClientRect()
+        return { y, height, offset: y - origin, order: rows.indexOf(row) }
+      }
+      const matches = rows.filter((row) => row.dataset.threadId === to)
+      if (matches.length !== 1) throw new Error('Expected one same-tier drag target')
+      return { source: box(el), target: box(matches[0]) }
+    }, to)
     await move(target)
-    await slotAt(target)
-    if (outside) {
+    const outside = across && (await row(across).boundingBox())
+    if (across) {
       // Leave a valid preview before crossing. Releasing outside must discard
       // that destination even though the original row still owns the pointer.
-      await move(outside)
-      await slotAt(source)
-      const ghost = await page.locator('.drag-preview').boundingBox()
-      const y = ghost.y + start - source.y
+      assert.ok(outside, 'opposite tier is visible')
+      await move(outside, source)
+      const y = await page
+        .locator('.drag-preview')
+        .evaluate((el, start) => el.getBoundingClientRect().top + start - parseFloat(el.style.top), start)
       assert.ok(y > outside.y && y < outside.y + outside.height, 'pointer over opposite tier')
       const hit = await page.evaluate(
         ([x, y]) => document.elementFromPoint(x, y)?.closest('.thread-entry')?.dataset.threadId,
@@ -116,6 +166,41 @@ async function snapshot(response, device) {
   assert.notEqual(response.headers()['x-rc-stub'], 'true')
   assert.equal(response.request().headers()['x-rc-device'], device)
   return response.json()
+}
+
+async function reloadPreferences(page, device) {
+  // A GET from the outgoing document can finish during reload. Bind each
+  // response to the first matching request issued by the new document.
+  const urls = views.map(preferences)
+  const requests = new Map()
+  let navigation
+  let committed
+  const onRequest = (request) => {
+    if (request.frame() !== page.mainFrame()) return
+    if (request.isNavigationRequest()) {
+      navigation = request
+    } else if (committed && committed === navigation && request.method() === 'GET') {
+      const url = request.url()
+      if (urls.includes(url) && !requests.has(url)) requests.set(url, request)
+    }
+  }
+  const onNavigation = (frame) => {
+    if (frame === page.mainFrame()) committed ??= navigation
+  }
+  page.on('request', onRequest)
+  page.on('framenavigated', onNavigation)
+  try {
+    const reads = urls.map(async (url) => {
+      const response = await page.waitForResponse((r) => r.request() === requests.get(url))
+      return snapshot(response, device)
+    })
+    const [results, document] = await Promise.all([Promise.all(reads), page.reload()])
+    assert.ok(document && document.request() === committed && committed === navigation, 'main frame reload')
+    return results
+  } finally {
+    page.off('request', onRequest)
+    page.off('framenavigated', onNavigation)
+  }
 }
 
 const browser = await launchFixtureBrowser()
@@ -154,9 +239,8 @@ try {
   await page.goto(origin)
   await page.getByLabel('用户名', { exact: true }).fill(user)
   await page.getByLabel('密码', { exact: true }).fill(password)
-  const reads = () => Promise.all(views.map((view) => page.waitForResponse(preferences(view))))
   const [initial] = await Promise.all([
-    reads(),
+    Promise.all(views.map((view) => page.waitForResponse(preferences(view)))),
     page.waitForEvent('websocket'),
     page.getByRole('button', { name: '登录', exact: true }).click(),
   ])
@@ -220,9 +304,8 @@ try {
   await visible(page, { single: true, moved: true })
   await filter.selectOption('')
   await visible(page, { moved: true })
-  const [reloaded] = await Promise.all([reads(), page.reload()])
   assert.deepEqual(
-    await Promise.all(reloaded.map((r) => snapshot(r, device))),
+    await reloadPreferences(page, device),
     views.map((view) => (view === selected ? saved[0] : view)),
   )
   await visible(page, { moved: true })

@@ -101,7 +101,8 @@ async def exercise(t, peer, outsider):
         before = len(h.calls(method))
         a, b = map(success, await asyncio.gather(c.get(path), peer.get(path)))
         check(a == b and PRIVATE not in str(a), ("device mismatch", method))
-        check(len(h.calls(method)) - before == count, ("unexpected RPC count", method, count))
+        actual = len(h.calls(method)) - before
+        check(actual == count, ("unexpected RPC count", method, "expected", count, "actual", actual))
         return a
 
     check((await pair(account, "account/read"))["plan"] == "team", "initial plan")
@@ -156,7 +157,19 @@ async def exercise(t, peer, outsider):
         h.loaded.clear()
         await t.switch(h.account)
 
-    await reconnect()
+    async def scanned():
+        page = success(await c.get(t.base + "/active-threads"))
+        check(page["targetId"] == t.id and page["epoch"] == t.epoch, "plan snapshot scope")
+        return page["loadedComplete"] is True
+
+    # Only Rust starts discovery without a workbench subscriber. Let its
+    # account/read finish before counting the paired GETs on a cold plan cache.
+    if h.is_rust:
+        async with asyncio.timeout(8):
+            await reconnect()
+            await eventually(scanned)
+    else:
+        await reconnect()
     check((await pair(account, "account/read"))["plan"] == "enterprise", "plan epoch")
     legacy = await pair(limits, LIMITS)
     check(

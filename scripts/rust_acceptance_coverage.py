@@ -207,6 +207,48 @@ def check_v2(summary, rows, keys):
         )
 
 
+def check_upgrade(summary, digest):
+    # This suite runs the Python reference directly. The separately packaged
+    # predecessor has its own receipt and cannot stand in for this matrix.
+    require(
+        isinstance(summary, dict)
+        and set(summary) == {"candidate", "candidateSha256", "backupProvider", "previousSha256", "cases"}
+        and summary["candidate"] == "replacement"
+        and summary["candidateSha256"] == digest
+        and summary["backupProvider"] == "python-reference"
+        and summary["previousSha256"] is None,
+        "wrong_rehearsal_inputs",
+    )
+    cases = summary["cases"]
+    require(isinstance(cases, list) and len(cases) == 5, "incomplete_rehearsal")
+    for version, row in zip(range(25, 20, -1), cases, strict=True):
+        common = {"sourceSchema", "schema", "sourceUnchanged", "route", "backups"}
+        fields = common if version == 25 else common | {"personalCopied", "preview", "authorization"}
+        require(
+            isinstance(row, dict)
+            and set(row) == fields
+            and type(row["sourceSchema"]) is int
+            and row["sourceSchema"] == version
+            and type(row["schema"]) is int
+            and row["schema"] == 25
+            and row["sourceUnchanged"] is True
+            and type(row["backups"]) is int,
+            "invalid_rehearsal_case",
+        )
+        if version == 25:
+            require(row["route"] == "same" and row["backups"] == 0, "unexpected_migration")
+        else:
+            personal = version == 24
+            require(
+                row["route"] == ("prepare-upgrade" if personal else "stage-restore")
+                and row["backups"] == (2 if personal else 1)
+                and row["personalCopied"] is personal
+                and row["preview"] == "isolated"
+                and row["authorization"] == "released",
+                "incomplete_upgrade",
+            )
+
+
 def check_log(raw, name, rows, digest, size, keys):
     lines = raw.strip().splitlines()
     require(lines and raw.endswith(b"\n"), "missing_log_terminal", name)
@@ -216,6 +258,17 @@ def check_log(raw, name, rows, digest, size, keys):
         "failure_in_success_log",
         name,
     )
+    if name == "transfer":
+        require(
+            lines == [b"F24-112 isolated Rust transfer passed (explicit same-OS rehearsal)"],
+            "invalid_transfer_terminal",
+            name,
+        )
+        return None
+    if name == "upgrade_rehearsal":
+        require(len(lines) == 1, "invalid_upgrade_terminal", name)
+        check_upgrade(decode(last), digest)
+        return None
     if name in {"soak", "platform_package", "v2_contract"}:
         summary = decode(last)
         if name == "v2_contract":

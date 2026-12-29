@@ -179,7 +179,11 @@ async def backoff(h):
             await asyncio.sleep(0.35)
             await h.health("invalid_response", index + 1, degraded=index == len(DELAYS))
             if h.diagnostics:
-                report = success(await h.client.get("diagnostics"))
+                # The third interval equals both Uvicorn's and HTTPX's
+                # five-second idle boundary. Finish each pair of reads on
+                # the wire before waiting. Keep the workbench WSS connected.
+                response = await h.client.get("diagnostics", headers={"Connection": "close"})
+                report = success(response)
                 scan = next(t for t in report["targets"] if h.base == "targets/" + t["targetId"])["scan"]
                 check(bool(scan["nextRetryAt"]) == (index < len(DELAYS)), "pending retry visibility")
             await h.notification(FIRST)

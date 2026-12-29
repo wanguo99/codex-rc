@@ -1,6 +1,6 @@
 """Deterministic publication boundaries for the disposable Linux switch fixture."""
 
-from contextlib import closing, contextmanager
+from contextlib import closing, contextmanager, nullcontext
 import fcntl
 import json
 import os
@@ -407,13 +407,12 @@ class Publication:
             self.report["retainedDuringProbe"] = True
 
     @contextmanager
-    def observe(self):
+    def observe(self, live, admin):
         fx.isolated()
         clean()
         check(not backups(), "unexpected initial backup")
-        if self.case in BUSY:
-            admit(BUSY[self.case])
-        elif self.case == "personal-migration":
+        check((self.case in BUSY) == (live is not None), "missing or unexpected active executor")
+        if self.case == "personal-migration":
             with database(PERSONAL, "rw") as db:
                 version = db.execute("PRAGMA user_version").fetchone()[0]
                 check(version > 1, "missing prior personal schema")
@@ -440,7 +439,8 @@ class Publication:
                 rejected(self.controller, PUBLISH)
             self.controller.publication = self
             try:
-                yield
+                with live.submitting(admin, self.report) if live else nullcontext():
+                    yield
             finally:
                 self.controller.publication = None
             check(os.path.samestat(LOCK.stat(), os.fstat(lock.fileno())), "worker replaced publication lock")
@@ -455,9 +455,17 @@ class Publication:
             with database(PERSONAL, "ro") as db:
                 version = db.execute("PRAGMA user_version").fetchone()[0]
                 check(version == report["maintenanceVersion"], "worker migrated personal state")
-        if case in BUSY or case == "after-stop":
+        if case in BUSY:
+            check(
+                report["pendingBeforeWorker"] == report["pendingAfterWorker"] == BUSY[case]
+                and report["receiptChecks"] == 3
+                and report["settled"] == "confirmed"
+                and report["nativeSubmissions"] == 1,
+                "lost pending operation",
+            )
+        if case == "after-stop":
             state = pending()
-            check(state == BUSY.get(case, "unknown"), "lost pending operation")
+            check(state == "unknown", "lost pending operation")
             report["pendingAfterWorker"] = state
         if case == "config-changed":
             check(report.get("configChanged"), "configuration drift was not injected")

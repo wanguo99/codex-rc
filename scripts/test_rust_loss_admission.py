@@ -11,14 +11,32 @@ import tempfile
 from rust_cli import free_port
 from rust_contract import finish
 from rust_diff import check, private_environment, start_rust
-from rust_fixture import ENROLL, Fixture, eventually, login, success
+from rust_fixture import ENROLL, eventually, login, success
 from test_rust_accounts import rotate
+from test_rust_intent import IntentHost
 
 
 async def exercise(root, binary):
     port = free_port()
     url = f"https://127.0.0.1:{port}"
-    async with Fixture(root).listen() as host:
+    async with IntentHost(root).listen() as host:
+        # A read-only history connection never advertises approval rights.
+        # Wait for both handshakes so a failed history setup cannot look like
+        # the intentional transport loss exercised below.
+        async def connected(generation):
+            async def complete():
+                return len(host.clients) == 2 and len(host.calls("initialized")) == 2 * generation
+
+            await eventually(complete)
+            roles = [p["capabilities"] for p in host.calls("initialize")]
+            check(
+                roles
+                == [{"experimentalApi": True, "requiredHumanApproval": True}, {"experimentalApi": True}]
+                * generation
+                and host.paths == [host.expected_path] * (2 * generation),
+                "wrong native channel roles",
+            )
+
         with start_rust(root, port, binary) as (password, cert, path), closing(sqlite3.connect(path)) as db:
             async with login(url, cert.parent, password) as actor:
                 await rotate(actor, password, secrets.token_urlsafe(24))
@@ -26,6 +44,7 @@ async def exercise(root, binary):
                 ident = original["targetId"]
                 base = "targets/" + ident
                 check(original["state"] == "online", "initial verified link")
+                await connected(1)
                 for ws in list(host.clients):
                     await ws.close()
 
@@ -91,6 +110,7 @@ async def exercise(root, binary):
                     return view if view["state"] == "online" else None
 
                 current = await eventually(online)
+                await connected(2)
                 check(
                     current["connectionEpoch"] == started["connectionEpoch"] != original["connectionEpoch"],
                     "one replacement epoch",

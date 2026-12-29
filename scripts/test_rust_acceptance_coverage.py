@@ -85,6 +85,39 @@ class AcceptanceTests(unittest.TestCase):
                         for side in SIDES
                     },
                 )
+            elif name == "transfer":
+                log.write_text("F24-112 isolated Rust transfer passed (explicit same-OS rehearsal)\n")
+            elif name == "upgrade_rehearsal":
+                migrations = []
+                for version, route, count in [
+                    (24, "prepare-upgrade", 2),
+                    (23, "stage-restore", 1),
+                    (22, "stage-restore", 1),
+                    (21, "stage-restore", 1),
+                ]:
+                    migrations.append(
+                        dict(
+                            sourceSchema=version,
+                            schema=25,
+                            sourceUnchanged=True,
+                            route=route,
+                            backups=count,
+                            personalCopied=version == 24,
+                            preview="isolated",
+                            authorization="released",
+                        )
+                    )
+                same = dict(sourceSchema=25, schema=25, sourceUnchanged=True, route="same", backups=0)
+                write_json(
+                    log,
+                    dict(
+                        candidate="replacement",
+                        backupProvider="python-reference",
+                        candidateSha256=self.digest,
+                        previousSha256=None,
+                        cases=[same, *migrations],
+                    ),
+                )
             elif name == "soak":
                 write_json(
                     log,
@@ -419,6 +452,44 @@ class AcceptanceTests(unittest.TestCase):
         write_json(path, good)
         pkg = folder / "platform_package.log"
         write_json(pkg, json.loads(pkg.read_bytes()) | {"executableBytes": 0})
+        self.check_cli("invalid", folder, record)
+
+    def test_transfer_and_upgrade_require_their_own_complete_evidence(self):
+        folder, record = self.batch(["upgrade_rehearsal", "transfer"])
+        self.check_cli("incomplete", folder, record)
+        log = folder / "upgrade_rehearsal.log"
+        good = json.loads(log.read_bytes())
+        rows = good["cases"]
+        for patch in (
+            {"candidateSha256": "0" * 64},
+            {"backupProvider": "previous"},
+            {"previousSha256": self.digest},
+            {"cases": rows[:-1]},
+            {"cases": rows[::-1]},
+            {"cases": [rows[0] | {"backups": False}, *rows[1:]]},
+            {"cases": [rows[0] | {"route": "stage-restore"}, *rows[1:]]},
+        ):
+            write_json(log, good | patch)
+            self.check_cli("invalid", folder, record)
+        for change in (
+            {"backups": 1},
+            {"route": "stage-restore"},
+            {"sourceUnchanged": 1},
+            {"schema": 25.0},
+            {"personalCopied": False},
+            {"preview": "released"},
+            {"authorization": "isolated"},
+        ):
+            write_json(log, good | {"cases": [rows[0], rows[1] | change, *rows[2:]]})
+            self.check_cli("invalid", folder, record)
+        write_json(log, good)
+        transfer = folder / "transfer.log"
+        line = transfer.read_text()
+        for data in ("PASS\n", line.replace("same-OS", "cross-OS"), line + line):
+            transfer.write_text(data)
+            self.check_cli("invalid", folder, record)
+        transfer.write_text(line)
+        log.write_text("PASS\n" + json.dumps(good) + "\n")
         self.check_cli("invalid", folder, record)
 
     def test_truncated_or_failed_log_cannot_pass(self):

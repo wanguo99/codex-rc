@@ -1,7 +1,7 @@
 """P5-11 F21-133. Hold a two-target COMMIT while a second device watches the workbench."""
 
 import asyncio
-from contextlib import closing
+from contextlib import AsyncExitStack, closing
 import json
 import os
 import sqlite3
@@ -47,13 +47,14 @@ async def pending(uri):
     return status == sqlite3.SQLITE_BUSY
 
 
-async def hold_commit(job, reader, uri, kind, released):
+async def hold_commit(job, reader, uri, kind, released, check_proofs):
     # RESERVED still admits readers. With our SHARED lock, PENDING
     # excludes new readers but cannot yet become EXCLUSIVE.
     async with asyncio.timeout(5):
         while not await pending(uri):
             check(not job.done(), "PATCH finished without reaching PENDING")
     check(not job.done(), "COMMIT must be in flight")
+    check_proofs()
     if kind == "exhaust":
         response = await asyncio.wait_for(job, 8)
         check(response.status_code == 503, ("central COMMIT failure", response.status_code))
@@ -81,20 +82,57 @@ async def hold_commit(job, reader, uri, kind, released):
     released.set()
 
 
-async def write(c, hosts, central, body, kind, released):
+async def write(c, hosts, central, body, kind, released, scans):
     uri = central.as_uri() + "?mode=ro"
-    thread = hosts[0].threads[0]
+    left, right = hosts
+    thread = left.threads[0]
     with closing(sqlite3.connect(uri, uri=True, timeout=0)) as reader:
         check(reader.execute("PRAGMA journal_mode").fetchone() == ("delete",), "rollback journal")
-        async with asyncio.TaskGroup() as tasks:
-            # The request is reversed. Take the read lock just before the
-            # second fresh identity reply, after both catalog lookups.
-            async with hosts[0].hold("account/read", [c.patch("session-order", json=body)]) as (job,):
+        async with asyncio.TaskGroup() as tasks, AsyncExitStack() as gate:
+            async with asyncio.timeout(8):
+                # The initial workbench frame can precede discovery. With no
+                # loaded threads this is the last native read of each scan.
+                check(not left.loaded and not right.loaded, "empty discovery fixtures")
+                while any(len(h.calls("thread/loaded/list")) <= n for h, n in zip(hosts, scans, strict=True)):
+                    await asyncio.sleep(0.01)
+
+                # Order is right, left. A cache miss can read the account
+                # before the lookup, so first stop the last directory reply.
+                starts = [len(h.frames) for h in hosts]
+                request = c.patch("session-order", json=body)
+                (job,) = await gate.enter_async_context(left.hold("thread/list", [request]))
                 check(all(h.lookups == [(False, [thread])] for h in hosts), "both catalogs checked")
-                reader.execute("BEGIN")
-                check(not reader.execute("SELECT * FROM central_preferences").fetchall(), "fresh pair")
-                check(not await pending(uri), "second reader admitted before COMMIT")
-                tasks.create_task(hold_commit(job, reader, uri, kind, released))
+                check(len(left.held) == 1 and not job.done(), "one outstanding directory reply")
+                for index, (host, start) in enumerate(zip(hosts, starts, strict=True)):
+                    methods = [frame.get("method") for frame in host.frames[start:]]
+                    check(
+                        methods in (["thread/list"], ["account/read", "thread/list"]),
+                        ("order directory reads", index, methods),
+                    )
+                offsets = [len(h.frames) for h in hosts]
+                left.pause = "account/read"
+                wire, reply = left.held.pop()
+                await wire.send(reply)
+                while not left.held:
+                    check(not job.done(), "PATCH finished before final account proof")
+                    await asyncio.sleep(0.01)
+
+            def check_proofs():
+                # Keep the full trace. A competing scan or another proof must
+                # not pass as the two fresh reads that admitted this COMMIT.
+                for index, (host, start) in enumerate(zip(hosts, offsets, strict=True)):
+                    methods = [frame.get("method") for frame in host.frames[start:]]
+                    check(methods == ["account/read"], ("final account proof", index, methods))
+
+            check_proofs()
+            reader.execute("BEGIN")
+            check(not reader.execute("SELECT * FROM central_preferences").fetchall(), "fresh pair")
+            check(not await pending(uri), "second reader admitted before COMMIT")
+            check(len(left.held) == 1 and not job.done(), "one outstanding final account reply")
+            check_proofs()
+            # Exit the gate before joining the task group so only the final
+            # left reply is released while the SQLite reader is still active.
+            tasks.create_task(hold_commit(job, reader, uri, kind, released, check_proofs))
     return None if kind == "cancel" else job.result()
 
 
@@ -161,13 +199,17 @@ def publication(kind):
             failed = kind == "exhaust"
             expected = [0, 0] if failed else [1, 1]
             released, published = asyncio.Event(), asyncio.Event()
+            hosts = (left, right)
+            # Rust also scans on enrollment. Its first-snapshot wait is bounded,
+            # so even a late enrollment scan cannot count as the workbench scan.
+            scans = [max(len(h.calls("thread/loaded/list")), int(binary is not None)) for h in hosts]
             async with stream(peer, state) as ws, asyncio.TaskGroup() as tasks:
                 events = [("initial", counters(await first(ws), views))]
                 check(events[0][1] == [0, 0], "fresh peer counters")
                 listener = tasks.create_task(
                     record(ws, views, events, released, published, expected, central)
                 )
-                response = await write(c, (left, right), central, body, kind, released)
+                response = await write(c, hosts, central, body, kind, released, scans)
                 if kind == "release":
                     check(response.status_code == 200, ("order after unlock", response.status_code))
                     check(success(response) == saved, "complete reversed receipt")

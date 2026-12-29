@@ -8,6 +8,7 @@ The enrollment case needs no signed package. It revokes both checks before the e
 The full run includes lifecycle, enrollment and all signed cases, including revoke-running.
 Use --case faults for the additional publication checks or --case baseline for the original eight.
 Use --case replacements to run only new-replaced and old-replaced with the signed inputs.
+The in-flight and waiting cases require the offline Python 3.13 .venv for a synthetic SSH peer.
 Use --dist .local/verify/src/frontend/dist to mount a separate build read-only without copying it.
 """
 
@@ -74,6 +75,18 @@ printf 'root:x:0:0:root:/root:/bin/bash\nfixture:x:%s:%s:fixture:/r/home:/bin/ba
     "$(id -u)" "$(id -g)" > "$scratch/passwd"
 img=$(docker image inspect --format '{{.Id}}' codex-rc-rust-builder:1.101.0)
 mounts=()
+if [[ $case_name == in-flight || $case_name == waiting ]]; then
+    # A synthetic SSH user distinct from the unprivileged service owner.
+    [[ -d .venv/lib/python3.13/site-packages ]] || { echo "Missing Python 3.13 fixture dependencies." >&2; exit 2; }
+    target_uid=65534
+    if [[ $(id -u) == "$target_uid" ]]; then target_uid=65533; fi
+    printf 'nobody:x:%s:%s:target:/home/nobody:/bin/false\n' "$target_uid" "$target_uid" >> "$scratch/passwd"
+    mounts+=(
+      --mount "type=bind,src=$PWD/scripts/rust_switch_live.py,dst=/work/rust_switch_live.py,readonly"
+      --mount "type=bind,src=$PWD/scripts/rust_fixture.py,dst=/work/rust_fixture.py,readonly"
+      --mount "type=bind,src=$(realpath .venv/lib/python3.13/site-packages),dst=/deps,readonly"
+    )
+fi
 if [[ -n $dist ]]; then
     mounts+=(--mount "type=bind,src=$dist,dst=/work/src/frontend/dist,readonly" -e SWITCH_HAS_DIST=1)
 fi
@@ -462,7 +475,7 @@ def check_replacement_report(case, report):
     )
 
 
-def managed(case, controller, admin, password, old, report):
+def managed(case, controller, admin, password, old, report, live):
     signed = publisher(old)
     controller.allowed_binaries.add(signed["binary"])
     report.update(oldCommit=signed["previous"], targetCommit=signed["commit"], targetBinary=signed["binary"])
@@ -508,7 +521,7 @@ def managed(case, controller, admin, password, old, report):
     fault(case, controller, admin, operation, signed, report)
     reads = controller.shows.copy()
     try:
-        with publication.observe():
+        with publication.observe(live, admin):
             worker(controller, operation, expected, report, "install")
     finally:
         controller.on_service_show = None
@@ -580,8 +593,10 @@ def lifecycle(controller, password, old, report):
     report.update(restarted=True, relogin=True)
 
 
-def inside(case):
+def inside(case, live=None):
     port = fx.install()
+    if live is not None:
+        live.configure()
     old = fx.digest(fx.EXE)
     report = {"case": case, "passed": False, "oldBinary": old}
     if os.environ.get("SWITCH_HAS_DIST") == "1":
@@ -608,7 +623,9 @@ def inside(case):
                 enrollment_case(controller, admin, password, old, report)
             else:
                 controller.record = case == "journal"
-                managed("install" if controller.record else case, controller, admin, password, old, report)
+                managed(
+                    "install" if controller.record else case, controller, admin, password, old, report, live
+                )
             if case != "lifecycle":
                 check((controller.reloads, controller.enables) == (1, 1), "extra timer changes")
             controller.control(fx.STOP)
@@ -633,6 +650,12 @@ def inside(case):
 def main():
     if len(sys.argv) == 3 and sys.argv[1] == "--inside":
         check(sys.argv[2] in CASES, "unknown container case")
+        if sys.argv[2] in faults.BUSY:
+            fx.isolated()
+            sys.path.append("/deps")
+            import rust_switch_live
+
+            return rust_switch_live.exercise(sys.argv[2], inside)
         return inside(sys.argv[2])
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("previous", metavar="PREVIOUS_EXE", type=Path)
