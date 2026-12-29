@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Cross-link only. No target image or hardware is run by this check.
 set -euo pipefail
+source "$(dirname "$0")/rust_scratch.sh"
 umask 077
 cd "$(dirname "$0")/.."
 [[ $(id -u) != 0 && $# -le 1 ]] || exit 2
@@ -8,21 +9,23 @@ sha=${1:-$(git rev-parse HEAD)}
 [[ $sha =~ ^[0-9a-f]{40}$ ]]
 git merge-base --is-ancestor "$sha" HEAD
 image=$(docker image inspect --format '{{.Id}}' codex-rc-rust-builder:1.101.0-cross)
-cache=${RUST_CROSS_CACHE:-$PWD/.local/rust-cross}
 work=$(mktemp -d)
-trap 'rm -rf -- "$work"' EXIT
-mkdir -p "$cache" "$work/home" "$work/src"
+trap 'rm -r -- "$work"' EXIT
+cache=${RUST_CROSS_CACHE:-$work/cache}
+mkdir -p "$cache" "$work/home" "$work/t" "$work/src"
 cache=$(realpath -e "$cache")
 git archive "$sha" frontend rust/Cargo.toml rust/Cargo.lock rust/src | tar -xf - -C "$work/src"
 printf 'Cross-check %s %s\n' "$sha" "$image"
-docker run --rm --pull never --network none --user "$(id -u):$(id -g)" \
+docker run --rm --read-only -e CARGO_HOME=/work/t/cargo -e TMPDIR=/work/t -e TMP=/work/t -e TEMP=/work/t \
+  --pull never --network none --user "$(id -u):$(id -g)" \
   --security-opt=no-new-privileges --cap-drop=ALL -e HOME=/work/home \
   --mount "type=bind,src=$work,dst=/work" --mount "type=bind,src=$cache,dst=/work/target" \
+  -e ZIG_GLOBAL_CACHE_DIR=/work/t/global -e ZIG_LOCAL_CACHE_DIR=/work/t/local \
   --workdir /work/src -e CODEX_RC_RUST_COMMIT="$sha" -e CODEX_RC_WEB_COMMIT="$sha" \
   -e CODEX_RC_BUILD_PROFILE=cross -e CARGO_NET_OFFLINE=true -e CARGO_BUILD_JOBS=8 \
-  -e npm_config_offline=true -e npm_config_cache=/tmp/npm "$image" bash -euc '
+  -e npm_config_offline=true -e npm_config_cache=/work/t/npm "$image" bash -euc '
     sha256sum -c /opt/rc-locks
-    cp -r /opt/rc-npm /tmp/npm
+    cp -r /opt/rc-npm /work/t/npm
     npm --prefix frontend ci --offline --no-audit --no-fund
     npm --prefix frontend run build
     cd rust

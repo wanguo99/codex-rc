@@ -277,7 +277,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary", type=Path)
     binary = parser.parse_args().binary.resolve(strict=True)
-    with tempfile.TemporaryDirectory(prefix="rc-reads-", dir="/tmp") as directory:
+    with tempfile.TemporaryDirectory(prefix="rc-reads-") as directory:
         root = Path(directory)
         with private_environment(root):
             asyncio.run(check(binary, root))

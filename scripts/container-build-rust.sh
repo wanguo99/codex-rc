@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Reuse the pinned Linux image. Only dependency downloads have network access.
 set -euo pipefail
+source "$(dirname "$0")/rust_scratch.sh"
 umask 077
 cd "$(dirname "$0")/.."
 mode=${1:-build}
@@ -24,8 +25,8 @@ sha=$(git rev-parse HEAD)
 cache="$PWD/.local/rust-builder"
 out=${OUT:-$PWD/.local/artifacts/$sha/rust}
 work=$(mktemp -d)
-trap 'rm -rf -- "$work"' EXIT
-mkdir -p "$work/home" "$work/src" "$work/out"
+trap 'rm -r -- "$work"' EXIT
+mkdir -p "$work/t" "$work/home" "$work/src" "$work/out"
 if [[ $bundled == 0 ]]; then mkdir -p "$cache"; fi
 if [[ $mode == prepare ]]; then
   # Warm only dependency caches, including when editing lockfiles locally.
@@ -44,7 +45,8 @@ else
   git archive "$sha" | tar -x -C "$work/src"
 fi
 printf 'root:x:0:0:root:/root:/bin/bash\nbuilder:x:%s:%s:builder:/work/home:/bin/bash\n' "$(id -u)" "$(id -g)" > "$work/passwd"
-opts=(--rm --platform linux/amd64 --user "$(id -u):$(id -g)" --cap-drop=ALL --security-opt=no-new-privileges
+opts=(--rm --read-only -e CARGO_HOME=/work/t/cargo -e TMPDIR=/work/t -e TEMP=/work/t -e TMP=/work/t
+  --platform linux/amd64 --user "$(id -u):$(id -g)" --cap-drop=ALL --security-opt=no-new-privileges
   --mount "type=bind,src=$work,dst=/work" --mount "type=bind,src=$work/passwd,dst=/etc/passwd,readonly"
   --workdir /work/src -e HOME=/work/home -e CARGO_BUILD_JOBS=8 -e CARGO_NET_RETRY=5 -e CARGO_HTTP_MULTIPLEXING=false)
 if [[ $bundled == 0 ]]; then
@@ -83,7 +85,8 @@ docker run "${opts[@]}" --network none -e CARGO_NET_OFFLINE=true -e npm_config_o
   set -euo pipefail
   if [[ $BUNDLED == 1 ]]; then
     sha256sum -c /opt/rc-locks
-    cp -r /opt/rc-npm /tmp/npm
+    export npm_config_cache=/work/t/npm
+    cp -r /opt/rc-npm "$npm_config_cache"
   else
     export PATH="/cache/cargo/bin:$PATH"
   fi

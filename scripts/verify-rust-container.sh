@@ -2,6 +2,7 @@
 # Batch small Rust development checks on a private loopback network.
 # All inputs are read-only except Cargo's build cache. No host home or Docker socket.
 set -euo pipefail
+source "$(dirname "$0")/rust_scratch.sh"
 umask 077
 cd "$(dirname "$0")/.."
 [[ $(id -u) != 0 && $# -gt 0 ]] || { echo 'Use a non-root account and pass test names.' >&2; exit 2; }
@@ -25,7 +26,8 @@ for token in "$@"; do
   [[ $token =~ ^[a-zA-Z0-9_.:-]+$ && $token != -* && $token != *..* ]] || exit 2
 done
 private=$(mktemp -d)
-trap 'rm -rf -- "$private"' EXIT
+trap 'rm -r -- "$private"' EXIT
+mkdir "$private/scratch"
 if [[ -n $reference ]]; then
   # Compare a pinned main snapshot with the local Rust implementation without
   # checking out another branch or replacing the frozen reference files.
@@ -36,10 +38,11 @@ if [[ -n $reference ]]; then
     tar -xf - -C "$private/reference"
   printf 'Python reference %s\n' "$reference"
 fi
-printf 'root:x:0:0:root:/root:/bin/bash\nfixture:x:%s:%s:fixture:/tmp/home:/bin/bash\nnobody:x:65534:65534::/:/bin/false\n' \
+printf 'root:x:0:0:root:/root:/bin/bash\nfixture:x:%s:%s:fixture:/r/home:/bin/bash\nnobody:x:65534:65534::/:/bin/false\n' \
     "$(id -u)" "$(id -g)" > "$private/passwd"
-opts=(--rm --pull never --network none --user "$(id -u):$(id -g)" --cap-drop=ALL
-  --security-opt=no-new-privileges -e HOME=/tmp/home -w /work/src
+opts=(--rm --read-only -e CARGO_HOME=/r/cargo -e TMPDIR=/r -e TMP=/r -e TEMP=/r --mount "type=bind,src=$private/scratch,dst=/r"
+  --pull never --network none --user "$(id -u):$(id -g)" --cap-drop=ALL
+  --security-opt=no-new-privileges -e HOME=/r/home -w /work/src
   --mount "type=bind,src=$private/passwd,dst=/etc/passwd,readonly"
   --mount "type=bind,src=$(realpath "$dist"),dst=/work/src/frontend/dist,readonly")
 if [[ $1 == cargo ]]; then
@@ -52,7 +55,7 @@ if [[ $1 == cargo ]]; then
     opts+=(--mount "type=bind,src=$PWD/frontend/$f,dst=/work/src/frontend/$f,readonly")
   done
   docker run "${opts[@]}" "$id" bash -euc '
-    mkdir -m 700 /tmp/home
+    mkdir -m 700 /r/home
     sha256sum -c /opt/rc-locks
     cd rust
     for t in "$@"; do
@@ -83,7 +86,7 @@ opts+=(-e PYTHONPATH=/work/src/backend:/work/src/scripts:/work/src/tests -e PYTH
   --mount "type=bind,src=$(realpath "$binary"),dst=/work/candidate,readonly"
   --mount "type=bind,src=$PWD/.venv/lib/python3.13/site-packages,dst=/opt/python/lib/python3.13/site-packages,readonly")
 docker run "${opts[@]}" "$id" bash -euc '
-  mkdir -m 700 /tmp/home
+  mkdir -m 700 /r/home
   case "$1" in
     schema) python -B scripts/export-rust-schema.py --check ;;
     unit) shift; python -B -m unittest "$@" ;;

@@ -591,6 +591,9 @@ async def private_codex(host, *, flags=(), standard_socket=False):
     data = home / ".codex"
     data.mkdir(parents=True, mode=0o700, exist_ok=True)
     env = {"HOME": str(home), "CODEX_HOME": str(data), "PATH": os.environ["PATH"], "LANG": "C.UTF-8"}
+    runtime = home / "run"
+    runtime.mkdir(mode=0o700, exist_ok=True)
+    env.update(TMPDIR=str(runtime), XDG_RUNTIME_DIR=str(runtime))
     if standard_socket:
         host.path = data / "app-server-control" / "app-server-control.sock"
         host.path.parent.mkdir(mode=0o700, exist_ok=True)

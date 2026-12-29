@@ -80,14 +80,21 @@ def isolate():
     with tempfile.TemporaryDirectory() as private:
         root = Path(private)
         tls(root)
+        scratch = root / "scratch"
+        scratch.mkdir(mode=0o700)
         user = f"{os.geteuid()}:{os.getegid()}"
-        (root / "passwd").write_text(
-            f"fixture:x:{user}::/tmp:/bin/false\nnobody:x:65534:65534::/:/bin/false\n"
-        )
+        (root / "passwd").write_text(f"fixture:x:{user}::/r:/bin/false\nnobody:x:65534:65534::/:/bin/false\n")
         cmd = [
             "docker",
             "run",
             "--rm",
+            "--read-only",
+            "--mount",
+            f"type=bind,src={scratch},dst=/r",
+            "-e",
+            "TMPDIR=/r",
+            "-e",
+            "HOME=/r",
             "--network",
             "none",
             "--user",

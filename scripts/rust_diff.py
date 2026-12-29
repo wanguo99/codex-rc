@@ -408,7 +408,7 @@ def verify(report, candidate):
 async def compare(binary, dist):
     reports = {}
     ports = set()
-    with tempfile.TemporaryDirectory(prefix="rcdiff-", dir="/tmp") as tmp:
+    with tempfile.TemporaryDirectory(prefix="rcdiff-") as tmp:
         for name, program in (("python", None), ("rust", binary)):
             port = free_port()
             while port in ports or port in (6201, 6202, 7002):

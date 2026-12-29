@@ -2,6 +2,7 @@
 # Only the selected compiler, verified dependency packages and lock digests
 # may enter the Docker context. Never copy a checkout, HOME or registry config.
 set -euo pipefail
+source "$(dirname "$0")/rust_scratch.sh"
 umask 077
 cd "$(dirname "$0")/.."
 cache="$PWD/.local/rust-builder"
@@ -14,9 +15,9 @@ base=$(docker image inspect --format '{{.Id}}' codex-rc-builder:local)
   exit 1
 }
 work=$(mktemp -d)
-trap 'rm -rf -- "$work"' EXIT
+trap 'rm -r -- "$work"' EXIT
 ctx="$work/context"
-mkdir -p "$ctx/npm" "$work/rust/src" "$work/frontend"
+mkdir -p "$work/t" "$ctx/npm" "$work/rust/src" "$work/frontend"
 cp rust/builder/Dockerfile "$ctx/"
 cp rust/Cargo.{toml,lock} "$work/rust/"
 cp frontend/package{,-lock}.json "$work/frontend/"
@@ -24,7 +25,8 @@ touch "$work/rust/src/main.rs"
 sha256sum rust/Cargo.{toml,lock} frontend/package{,-lock}.json > "$ctx/SHA256SUMS"
 locks=$(sha256sum "$ctx/SHA256SUMS" | cut -d' ' -f1)
 opts=(--rm --platform linux/amd64 --network none --user "$(id -u):$(id -g)"
-  --cap-drop=ALL --security-opt=no-new-privileges --mount "type=bind,src=$work,dst=/work" -e HOME=/tmp)
+  --cap-drop=ALL --security-opt=no-new-privileges --mount "type=bind,src=$work,dst=/work" -e HOME=/work/t
+  -e TMPDIR=/work/t -e TMP=/work/t -e TEMP=/work/t -e CARGO_HOME=/work/t/cargo -e npm_config_cache=/work/t/npm)
 docker run "${opts[@]}" --mount "type=bind,src=$cache,dst=/cache" -e CARGO_HOME=/cache/cargo \
   -e PATH="/cache/rustup/toolchains/$toolchain/bin:/opt/python/bin:/usr/local/bin:/usr/bin:/bin" \
   "$base" bash -euc '
@@ -67,7 +69,7 @@ id=$(cat "$work/id")
 docker run "${opts[@]}" -w /work "$id" bash -euc '
   sha256sum -c /opt/rc-locks
   cargo metadata --manifest-path rust/Cargo.toml --format-version 1 --frozen >/dev/null
-  cp -r /opt/rc-npm /tmp/npm
+  cp -r /opt/rc-npm /work/t/npm
   npm --prefix frontend ci --offline --no-audit --no-fund
 '
 docker tag "$id" "$tag"

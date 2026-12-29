@@ -1,7 +1,7 @@
 """P1-04. Compare service-account SSH StreamLocal paths in a private Linux namespace.
 
 The outer process only creates a synthetic passwd file. The inner process
-gets loopback, private /tmp, masked system host keys and disposable state.
+gets loopback, a read-only runtime alias, masked system host keys and disposable state.
 No shell or real account is used. Both SSH channels end at an in-memory RC
 protocol fixture listening on its own temporary Unix socket.
 """
@@ -29,26 +29,37 @@ def isolate():
         raise RuntimeError("A non-root Linux user and bubblewrap are required")
     source = Path(__file__).resolve().parent.parent
     with tempfile.TemporaryDirectory() as private:
+        scratch = Path(private) / "scratch"
+        scratch.mkdir(mode=0o700)
+        runtime = scratch / "runtime"
+        runtime.mkdir(mode=0o700)
         passwd = Path(private) / "passwd"
-        passwd.write_text(f"nobody:x:{os.geteuid()}:{os.getegid()}:synthetic-rc:/tmp:/bin/false\n")
+        passwd.write_text(f"nobody:x:{os.geteuid()}:{os.getegid()}:synthetic-rc:/r:/bin/false\n")
+        inputs = ["/bin", "/usr", "/lib", "/lib64", "/etc", source, args.dist.resolve(strict=True)]
+        if args.binary:
+            inputs.append(args.binary.resolve(strict=True))
         command = [
             "bwrap",
             "--die-with-parent",
             "--unshare-net",
-            "--ro-bind",
-            "/",
-            "/",
+            *(part for path in inputs for part in ("--ro-bind", str(path), str(path))),
             "--ro-bind",
             str(passwd),
             "/etc/passwd",
             "--tmpfs",
             "/etc/ssh",
-            "--tmpfs",
+            "--bind",
+            str(scratch),
+            "/r",
+            "--ro-bind",
+            str(runtime),
             "/tmp",
             "--dev",
             "/dev",
             "--proc",
             "/proc",
+            "--chdir",
+            str(source),
             "--",
             sys.executable,
             "-B",
@@ -64,8 +75,8 @@ def isolate():
             check=True,
             env=dict(
                 PATH=os.defpath,
-                HOME="/tmp",
-                TMPDIR="/tmp",
+                HOME="/r",
+                TMPDIR="/r",
                 PYTHONPATH=os.pathsep.join(str(source / p) for p in ("backend", "tests", "scripts")),
             ),
         )
@@ -132,9 +143,12 @@ async def exercise(root, binary, dist, late):
     alias = root / "app-server-control" / "app-server-control.sock" if late else root / "alias"
     host = Host(root)
     if late:
-        directory = Path("/tmp") / f"codex-daemon-{os.geteuid()}"
+        # Both products resolve the platform's fixed name. The test endpoint
+        # creates its socket via the writable backing directory only.
+        directory = Path("/r/runtime") / f"codex-daemon-{os.geteuid()}"
         directory.mkdir(mode=0o700, exist_ok=True)
         host.path = directory / sha256(os.fsencode(alias)).hexdigest()
+    canonical = Path("/tmp") / host.path.relative_to("/r/runtime") if late else host.path
     async with host.listen():
         host.path.chmod(0o600)
         if not late:
@@ -144,7 +158,7 @@ async def exercise(root, binary, dist, late):
             with db:
                 db.execute("PRAGMA foreign_keys=ON")
                 base = authorize(db, view, host)
-            host.expected_path = str(host.path)
+            host.expected_path = str(canonical)
             async with client(root, binary, dist, host, alias, view["user"]["id"], password) as owner:
 
                 async def denied():
@@ -157,17 +171,17 @@ async def exercise(root, binary, dist, late):
                 if late:
                     await denied()
                     alias.parent.mkdir(mode=0o700)
-                    alias.symlink_to(host.path)
+                    alias.symlink_to(canonical)
                     host.path.chmod(0o640)
                     await denied()
                     host.path.chmod(0o600)
                 epoch = await connect(owner, base, host)
-                check(host.paths == [str(host.path)], "primary did not use the canonical physical socket")
+                check(host.paths == [str(canonical)], "primary did not use the canonical physical socket")
                 async with blocked(host, "thread/items/list", 1) as read:
                     task = read(owner, f"{base}/threads/{ACTIVE}/transcript")
                     await host.wait(1)
                     check(
-                        host.paths == [str(host.path)] * 2 and len(host.auth) == 1, "history SSH stream scope"
+                        host.paths == [str(canonical)] * 2 and len(host.auth) == 1, "history SSH stream scope"
                     )
                     await host.release()
                     page = success(await asyncio.wait_for(task, 5))

@@ -482,6 +482,12 @@ def run(
         ):
             shutil.copy(ROOT / "scripts" / f"{module}.py", scripts)
         shutil.copy(ROOT / "rust/src/probes/windows.ps1", work)
+
+        def scratch(label):
+            directory = base / f"scratch-{label}"
+            directory.mkdir(mode=0o700)
+            return ["--mount", f"type=bind,src={directory},dst=/r"]
+
         common = [
             "--pull=never",
             "--network",
@@ -491,8 +497,8 @@ def run(
             "--security-opt=no-new-privileges",
             "--user",
             f"{os.getuid()}:{os.getgid()}",
-            "--tmpfs",
-            "/tmp:size=128m,mode=1777",
+            "-e",
+            "TMPDIR=/r",
             "--log-driver=none",
             "-v",
             f"{deps}:/deps:ro",
@@ -501,7 +507,7 @@ def run(
             "-e",
             "PYTHONPATH=/app/scripts:/app/backend:/deps",
             "-e",
-            "HOME=/tmp",
+            "HOME=/r",
             "-e",
             f"RC_FIXTURE_DIAGNOSE={int(diagnose or probe or startup)}",
             "-e",
@@ -526,6 +532,7 @@ def run(
                     "run",
                     "-d",
                     *common,
+                    *scratch(index),
                     "-v",
                     f"{folder}:/work",
                     *python,
@@ -553,6 +560,7 @@ def run(
                 runner = docker(
                     "create",
                     *common,
+                    *scratch("runner"),
                     *metadata,
                     "-v",
                     f"{binary}:/bin/codex-rc:ro",

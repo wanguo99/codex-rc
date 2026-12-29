@@ -2,6 +2,7 @@
 # Build a dependency-only extension. Downloads are opt-in. Docker sees only
 # the checked toolchains and wrappers, never a source checkout or a home.
 set -euo pipefail
+source "$(dirname "$0")/rust_scratch.sh"
 umask 077
 [[ $(id -u) != 0 ]] || exit 1
 fetch=0
@@ -12,7 +13,7 @@ base=codex-rc-rust-builder:1.101.0
 mkdir -p "$1"
 cache=$(realpath -e "$1")
 work=$(mktemp -d)
-trap 'rm -rf -- "$work"' EXIT
+trap 'rm -r -- "$work"' EXIT
 mkdir -p "$cache/deb"
 cd "$work"
 # The outer temporary directory remains private. Compiler files inside
@@ -82,7 +83,7 @@ ENV MACOSX_DEPLOYMENT_TARGET=13.0 \
     CARGO_TARGET_AARCH64_APPLE_DARWIN_LINKER=mac-cc \
     CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER=x86_64-w64-mingw32-gcc \
     CFLAGS_x86_64_pc_windows_gnu="-D_WIN32_WINNT=0x0A00" \
-    ZIG_GLOBAL_CACHE_DIR=/tmp/zig-global ZIG_LOCAL_CACHE_DIR=/tmp/zig-local
+    ZIG_GLOBAL_CACHE_DIR=/work/t/zig-global ZIG_LOCAL_CACHE_DIR=/work/t/zig-local
 DOCKER
 docker build --pull=false --network none -t codex-rc-rust-builder:1.101.0-cross .
 docker image inspect --format '{{.Id}}' codex-rc-rust-builder:1.101.0-cross

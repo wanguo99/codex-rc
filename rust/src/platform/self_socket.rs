@@ -162,7 +162,7 @@ mod tests {
     #[test]
     fn late_native_alias_requires_exact_absolute_target_private_directory_and_socket() -> Result<()>
     {
-        let root = tempfile::Builder::new().prefix("rc").tempdir_in("/tmp")?;
+        let root = tempfile::Builder::new().prefix("rc").tempdir()?;
         let uid = root.path().metadata()?.uid();
         let directory = root.path().join("app-server-control");
         let alias = directory.join("app-server-control.sock");

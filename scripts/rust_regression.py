@@ -71,11 +71,17 @@ def run(name, binary, frontend, browsers, output):
             PYTHONPATH=os.pathsep.join(str(ROOT / p) for p in ("backend", "tests", "scripts")),
             PLAYWRIGHT_BROWSERS_PATH=str(browsers),
         )
+        scratch_tmp = scratch / "scratch"
+        scratch_tmp.mkdir(mode=0o700)
+        empty = scratch / "empty"
+        empty.mkdir(mode=0o700)
+        temp = str(scratch_tmp) if name in SELF_ISOLATED else "/r"
+        env.update(TMPDIR=temp, TMP=temp, TEMP=temp)
         capture = scratch / "result.json"
         prefix = []
         if name not in SELF_ISOLATED:
             # The source and browser cache stay read-only. Each child has
-            # its own network namespace, /tmp, SQLite stores, home and ports.
+            # its own network namespace, scratch, SQLite stores, home and ports.
             prefix = ["bwrap", "--die-with-parent", "--unshare-net"]
             for path in ("/bin", "/usr", "/lib", "/lib64", "/etc", ROOT):
                 prefix.extend(["--ro-bind", path, path])
@@ -87,8 +93,12 @@ def run(name, binary, frontend, browsers, output):
                     "/dev",
                     "--proc",
                     "/proc",
-                    "--tmpfs",
+                    "--ro-bind",
+                    empty,
                     "/tmp",
+                    "--bind",
+                    scratch_tmp,
+                    "/r",
                     "--ro-bind",
                     binary,
                     binary,
@@ -148,6 +158,11 @@ def main():
     if len(set(names)) != len(names) or not 1 <= args.jobs <= 16:
         parser.error("choose unique suites and 1 to 16 workers")
     os.umask(0o077)
+    scratch = os.environ.get("RUST_TMPDIR") or os.environ.get("TMPDIR") or "/builder/RAN"
+    parent = Path(scratch).resolve(strict=True)
+    if parent.is_relative_to("/tmp") or not os.access(parent, os.W_OK | os.X_OK):
+        parser.error("set RUST_TMPDIR to a writable scratch directory outside /tmp")
+    tempfile.tempdir = str(parent)
     binary = args.binary.resolve(strict=True)
     frontend = args.frontend.resolve(strict=True)
     browsers = args.browsers.resolve(strict=True)
