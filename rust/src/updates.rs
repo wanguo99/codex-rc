@@ -446,16 +446,7 @@ mod tests {
     use super::*;
 
     fn private() -> (tempfile::TempDir, std::path::PathBuf) {
-        #[cfg(windows)]
-        let root = tempfile::tempdir_in(crate::platform::user_local_appdata().unwrap()).unwrap();
-        #[cfg(not(windows))]
-        let root = tempfile::tempdir().unwrap();
-        #[cfg(unix)]
-        let directory = root.path().canonicalize().unwrap().join("state");
-        #[cfg(not(unix))]
-        let directory = root.path().join("state");
-        crate::platform::create_dir(&directory).unwrap();
-        (root, directory)
+        crate::platform::test_directory().unwrap()
     }
 
     #[test]

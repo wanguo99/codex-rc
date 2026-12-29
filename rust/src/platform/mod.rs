@@ -127,23 +127,25 @@ pub(crate) fn named_lock(directory: &Path, name: &'static str) -> Result<Instanc
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use std::{io, path::PathBuf};
+pub(crate) fn test_directory() -> Result<(tempfile::TempDir, std::path::PathBuf)> {
+    #[cfg(unix)]
+    let tmp = tempfile::tempdir()?;
+    #[cfg(windows)]
+    let tmp = tempfile::tempdir_in(windows::user_local_appdata()?)?;
+    #[cfg(unix)]
+    let dir = tmp.path().canonicalize()?.join("state");
+    #[cfg(windows)]
+    let dir = tmp.path().join("state");
+    validate_state_path(&dir)?;
+    create_dir(&dir)?;
+    Ok((tmp, dir))
+}
 
-    fn private() -> Result<(tempfile::TempDir, PathBuf)> {
-        #[cfg(unix)]
-        let tmp = tempfile::tempdir()?;
-        #[cfg(windows)]
-        let tmp = tempfile::tempdir_in(windows::user_local_appdata()?)?;
-        #[cfg(unix)]
-        let dir = tmp.path().canonicalize()?.join("state");
-        #[cfg(windows)]
-        let dir = tmp.path().join("state");
-        validate_state_path(&dir)?;
-        create_dir(&dir)?;
-        Ok((tmp, dir))
-    }
+#[cfg(test)]
+mod tests {
+    use super::test_directory as private;
+    use super::*;
+    use std::io;
 
     #[test]
     fn instance_lock_contends_across_processes_and_releases() -> Result<()> {
