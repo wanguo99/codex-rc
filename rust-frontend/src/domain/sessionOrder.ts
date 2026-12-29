@@ -52,13 +52,26 @@ export function sessionRank(
   return Number.isSafeInteger(n) ? n : undefined
 }
 
-export function previewSessionOrder(visible: Set<string>, previous?: ReadonlyMap<string, number>) {
-  // A filtered move only permutes visible slots. In a mixed list, keep
-  // hidden temporary rows in memory, never in the server request.
-  const positions = new Map<string, number>()
-  const moved = visible.values()
-  for (const id of previous ? new Set([...previous.keys(), ...visible]) : visible) {
-    positions.set(visible.has(id) ? moved.next().value! : id, positions.size)
+// Request positions are dense. Actual ranks can have gaps for rows excluded
+// by a filter, search or pin tier. Keep those gaps if the view changes before
+// the receipt. Only genuinely new positions belong after all known ranks.
+export function previewSessionOrder(
+  visible: ReadonlySet<string>,
+  previous: ReadonlyMap<string, number> | undefined,
+  ranks: (number | undefined)[],
+  records: Readonly<Record<string, PreferenceSnapshot>>,
+) {
+  const positions = new Map(previous)
+  const slots = [...new Set(ranks.filter((n) => n !== undefined))].sort((a, b) => a - b)
+  let last = -1
+  if (slots.length < visible.size) {
+    const include = (n: number) => {
+      if (Number.isSafeInteger(n) && n > last) last = n
+    }
+    positions.forEach(include)
+    for (const view of Object.values(records)) Object.values(view.manualRanks ?? {}).forEach(include)
   }
+  let i = 0
+  for (const id of visible) positions.set(id, slots[i++] ?? ++last)
   return positions
 }

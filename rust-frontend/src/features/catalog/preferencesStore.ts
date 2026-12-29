@@ -234,7 +234,7 @@ export function useScopedPreferences(port: PreferencePort, classify: CatalogFail
       return false
     }
     const previous = preview.get(pinned)
-    const positions = previewSessionOrder(visible, previous)
+    const positions = previewSessionOrder(visible, previous, rows.map(manualRank), records.value)
     preview.set(pinned, positions)
     // Unverified accounts must never be sent for persistence, including
     // when one gesture also moves rows belonging to verified accounts.
