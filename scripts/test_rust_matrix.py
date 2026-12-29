@@ -4,8 +4,10 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import rust_matrix
+from rust_baseline import LEGACY, LEGACY_PRODUCT, MAIN
 
 
 class MatrixTests(unittest.TestCase):
@@ -29,9 +31,13 @@ class MatrixTests(unittest.TestCase):
         )
         return path
 
+    def test_reviewed_v2_operations_match_capture_catalog(self):
+        from test_rust_v2_contract import catalog
+
+        self.assertEqual(dict(rust_matrix.http_contract().values()), catalog())
+
     def test_only_in_process_reference_responses_are_recognized(self):
         import asyncio
-        from unittest.mock import patch
 
         import httpx
         from codex_rc.server import web
@@ -86,6 +92,44 @@ class MatrixTests(unittest.TestCase):
             self.assertEqual(len(result["staticOnly"]["features"]), rust_matrix.PHASES[phase][0])
         with self.assertRaises(ValueError):
             rust_matrix.report([first], "unknown")
+
+    def test_capture_and_queue_must_belong_to_the_current_baseline(self):
+        first = self.put("first", ("H023", "rust", "checked", 200))
+        second = self.put("second", ("H023", "python", "checked", 200))
+        # Use the raw P0 tasks to exercise the reader independently of Git history.
+        queue = {
+            key: task | dict(productCommit=MAIN, inventoryCommit=MAIN)
+            for key, task in rust_matrix.read("gaps/tasks.jsonl").items()
+        }
+        with patch.object(rust_matrix, "scenarios", return_value=(queue, {}, {})):
+            result = rust_matrix.report([first, second])
+            self.assertEqual(result["inventory"], MAIN)
+            self.assertEqual(result["http"]["checkedOnBoth"], ["H023"])
+            for key, old in (("productCommit", LEGACY_PRODUCT), ("inventoryCommit", LEGACY)):
+                with patch.dict(next(iter(queue.values())), {key: old}):
+                    with self.assertRaisesRegex(rust_matrix.Invalid, "wrong_catalog"):
+                        rust_matrix.report([first, second])
+            raw = second.read_bytes()
+            current = json.loads(raw)
+            for change, reason in (
+                ({"inventory": LEGACY}, "wrong_catalog"),
+                ({"inventory": LEGACY_PRODUCT}, "wrong_catalog"),
+                ({"source": LEGACY}, "invalid_capture"),
+                ({"observations": current["observations"] * 2}, "duplicate_observation"),
+                ({"observations": [["H023", "python", "checked", 201]]}, "invalid_observation"),
+            ):
+                with self.subTest(change=change), self.assertRaisesRegex(rust_matrix.Invalid, reason):
+                    second.write_text(json.dumps(current | change))
+                    rust_matrix.report([first, second])
+            second.write_bytes(b'{"inventory":"' + LEGACY.encode() + b'",' + raw[1:])
+            with self.assertRaisesRegex(rust_matrix.Invalid, "duplicate_json_key"):
+                rust_matrix.report([first, second])
+            second.unlink()
+            second.symlink_to(first)
+            with self.assertRaisesRegex(rust_matrix.Invalid, "not_regular_file"):
+                rust_matrix.report([second])
+            with self.assertRaisesRegex(rust_matrix.Invalid, "missing_captures"):
+                rust_matrix.report([])
 
     def test_duplicate_scripts_and_mixed_builds_fail(self):
         first = self.put("first")

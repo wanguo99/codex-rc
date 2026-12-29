@@ -14,8 +14,68 @@ else:
 class InventoryTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.queue, states, features = inventory.scenarios()
+        cls.queue, states, features, cls.changes = inventory.reconcile()
         cls.summary = inventory.summarize(cls.queue, states, features)
+
+    def test_separate_immutable_p6_10_snapshot(self):
+        old, states, features = inventory.scenarios(legacy=True)
+        before = inventory.summarize(old, states, features)
+        self.assertEqual(list(old), list(self.queue))
+        self.assertEqual(before["inventoryCommit"], inventory.LEGACY)
+        self.assertEqual(before["productCommit"], inventory.LEGACY_PRODUCT)
+        self.assertEqual(before["status"], {"已实现": 937, "部分实现": 5})
+        self.assertEqual(before["pendingReview"], 0)
+        self.assertEqual(self.summary["inventoryCommit"], inventory.MAIN)
+        self.assertEqual(self.summary["productCommit"], inventory.MAIN)
+        for key in ("F24-094", "F24-102", "F24-103", "F24-154"):
+            self.assertFalse(old[key]["directChecks"])
+            self.assertTrue(self.queue[key]["directChecks"])
+        for key in ("F24-094", "F24-102", "F24-154"):
+            self.assertNotEqual(old[key]["mainAcceptance"], self.queue[key]["mainAcceptance"])
+        self.assertEqual(old["F24-103"]["mainAcceptance"], self.queue["F24-103"]["mainAcceptance"])
+        with self.assertRaisesRegex(ValueError, "混用清单"):
+            inventory.audit_through(old, "P0")
+
+    def test_only_pinned_evidence_clears_pending(self):
+        affected = self.changes["affected"]
+        self.assertEqual(len(affected), 31)
+        self.assertCountEqual(
+            [key for key in affected if key not in self.changes["changedFeatures"]],
+            ["F12-021", "F18-018", "F18-019", "F18-081"],
+        )
+        expected = [key for key in affected if self.queue[key]["evidenceInventory"] == inventory.LEGACY]
+        self.assertEqual(expected, self.changes["pending"])
+        self.assertEqual(len(expected), self.summary["pendingReview"])
+        self.assertEqual([k for k, r in self.queue.items() if r["status"] == inventory.PENDING], expected)
+        self.assertEqual(self.summary["remaining"], 5 + len(expected))
+
+    def test_review_rejects_cross_version_and_historical_overwrite(self):
+        frozen = {"F": {"updates": [{"commit": inventory.BACKEND}]}}
+        proof = {"web": inventory.PRODUCT, "reference": inventory.CATALOG}
+        update = dict(commit="a" * 40, evidence=proof, plan={"batch": "BASE-06"})
+        current = deepcopy(frozen)
+        updates = current["F"]["updates"]
+        revisions = {update["commit"]}
+        updates.append(update)
+        inventory.check_reviews(frozen, current, revisions)
+        for change in (
+            {"commit": inventory.MAIN},
+            {"commit": inventory.BACKEND},
+            {"plan": {"batch": "P6-10"}},
+            {"evidence": proof | {"web": inventory.LEGACY_PRODUCT}},
+            {"evidence": {"web": inventory.PRODUCT}},
+            {"evidence": proof | {"reference": inventory.LEGACY}},
+            {"supplement": {"web": inventory.PRODUCT}},
+        ):
+            with self.subTest(change=change), self.assertRaisesRegex(ValueError, "主线依据"):
+                updates[-1] = update | change
+                inventory.check_reviews(frozen, current, revisions)
+        updates[1:] = [update, update]
+        with self.assertRaisesRegex(ValueError, "预演后实现"):
+            inventory.check_reviews(frozen, current, revisions)
+        updates[0]["commit"] = inventory.MAIN
+        with self.assertRaisesRegex(ValueError, "修改了导入"):
+            inventory.check_history(frozen, current)
 
     def test_scope_and_order(self):
         report = self.summary
@@ -71,7 +131,7 @@ class InventoryTests(unittest.TestCase):
         item = {
             "date": "2026-12-27",
             "commit": inventory.START,
-            "inventoryCommit": inventory.CATALOG,
+            "inventoryCommit": inventory.LEGACY,
             "status": "部分实现",
             "locations": ["rust/src/preferences.rs"],
             "difference": "模拟",
@@ -81,10 +141,13 @@ class InventoryTests(unittest.TestCase):
         }
         original = {"F21-140": {"updates": [item]}}
         current = deepcopy(original)
-        next_update = {**item, "status": "已实现"}
+        next_update = {**item, "status": "已实现", "inventoryCommit": inventory.CATALOG}
         del next_update["plan"]
         current["F21-140"]["updates"].append(next_update)
         inventory.check_history(original, current)
+        with patch.dict(next_update, inventoryCommit=inventory.LEGACY):
+            with self.assertRaisesRegex(ValueError, "清单版本不匹配"):
+                inventory.check_history(original, current)
         next_update["status"] = "无此状态"
         with self.assertRaisesRegex(ValueError, "未知实施状态"):
             inventory.check_history(original, current)
@@ -96,7 +159,7 @@ class InventoryTests(unittest.TestCase):
         earlier = "a" * 40
         old = {"commit": earlier, "plan": {"wave": 2}, "evidence": {"result": "historical"}}
         original = deepcopy(old)
-        correction = {"commit": earlier, "web": inventory.PRODUCT}
+        correction = {"commit": earlier, "web": inventory.LEGACY_PRODUCT}
 
         def resolve(value):
             new = {"commit": "later", "supplement": value}
@@ -104,18 +167,18 @@ class InventoryTests(unittest.TestCase):
 
         with patch.object(inventory, "git", side_effect=[b"tree", b"tree"]) as git:
             revised = resolve(correction)
-            self.assertEqual(revised["evidence"], {"result": "historical", "web": inventory.PRODUCT})
+            self.assertEqual(revised["evidence"], {"result": "historical", "web": inventory.LEGACY_PRODUCT})
             self.assertEqual(old, original)
             self.assertEqual(
                 [call.args for call in git.call_args_list],
-                [("rev-parse", earlier + ":frontend"), ("rev-parse", inventory.PRODUCT + ":frontend")],
+                [("rev-parse", earlier + ":frontend"), ("rev-parse", inventory.LEGACY_PRODUCT + ":frontend")],
             )
         with patch.object(inventory, "git", side_effect=[b"other", b"tree"]), self.assertRaises(ValueError):
             resolve(correction)
-        for change in ({"web": "b" * 40}, {"evidence": {"result": "new"}}):
+        for change in ({"web": "b" * 40}, {"web": inventory.PRODUCT}, {"evidence": {"result": "new"}}):
             with self.subTest(change=change), self.assertRaises(ValueError):
                 resolve(correction | change)
-        old["evidence"]["web"] = original["evidence"]["web"] = inventory.PRODUCT
+        old["evidence"]["web"] = original["evidence"]["web"] = inventory.LEGACY_PRODUCT
         with self.assertRaises(ValueError):
             resolve(correction)
 

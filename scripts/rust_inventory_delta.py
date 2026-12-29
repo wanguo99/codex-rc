@@ -1,0 +1,210 @@
+"""Compare the two BASE-04 product inventories without reading Git or the ledger."""
+
+from collections import Counter, defaultdict
+
+
+def _require(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+
+def _refs(key, values, known):
+    _require(
+        isinstance(values, list)
+        and all(isinstance(v, str) and v in known for v in values)
+        and len(set(values)) == len(values),
+        f"{key} 未知或重复关联",
+    )
+    return values
+
+
+def _reverse(records, field, features):
+    result = defaultdict(list)
+    for key, row in records.items():
+        for owner in _refs(key, row[field], features):
+            result[owner].append(key)
+    return {key: sorted(ids) for key, ids in result.items()}
+
+
+def _changes(before, after):
+    missing = object()
+    result = {}
+    for key in sorted(before):
+        a, b = before[key], after[key]
+        if a != b:
+            result[key] = sorted(k for k in a.keys() | b.keys() if a.get(k, missing) != b.get(k, missing))
+    return result
+
+
+def _active(before, after, links, acceptance, operations, features):
+    _require(before.keys() == links.keys() == acceptance.keys(), "交互编号与映射或验收不符")
+    active = {k: row for k, row in links.items() if not before[k].get("life")}
+    _require(len(active) == 7152, "活动交互数量不符")
+    counts = defaultdict(Counter)
+    for key, row in before.items():
+        mapping = links[key]
+        _refs(key, mapping["features"], features)
+        _require(
+            mapping["features"] and len(mapping["features"]) == len(mapping["corroboration"]),
+            f"{key} 交互归属不完整",
+        )
+        for field in ("life", "successors", "transport", "requires", "examples"):
+            _require(row.get(field) == after[key].get(field), f"{key} {field} 关系变化")
+        follow = _refs(key, row.get("successors", []), active)
+        _require(
+            follow == acceptance[key].get("follow", []) and bool(follow) == (key not in active),
+            f"{key} 后继不符",
+        )
+        for field in ("transport", "requires", "examples"):
+            counts[field].update(_refs(key, row[field], operations))
+    for key, row in operations.items():
+        for field, total in (("transport", "calls"), ("requires", "requires"), ("examples", "examples")):
+            _require(counts[field][key] == row[total], f"{key} {field} 引用数不符")
+    return active
+
+
+def _schedule(queue, before, after, snapshot, stages, attached):
+    gaps = {k for k, r in snapshot.items() if r["status"] in {"部分实现", "未实现", "占位实现"}}
+    extra = {k for k, r in snapshot.items() if r["status"] == "待核对"}
+    _require(before.keys() == gaps and len(extra) == 2 and queue.keys() == gaps | extra, "迁移队列集合变化")
+    for stage, row in stages.items():
+        if row["requires"] != "-":
+            _refs(stage, row["requires"].split(","), stages)
+    _require(list(before) == list(after), "主线队列顺序变化")
+    # Either complete migration snapshot has the same schedule. A mixture of
+    # old and new direct-check flags does not describe either generation.
+    _require(
+        any(
+            all(queue[k].get("directChecks") is t["directChecks"] for k, t in rows.items())
+            for rows in (before, after)
+        ),
+        "迁移队列 directChecks 不符",
+    )
+    for number, (key, row) in enumerate(before.items(), 1):
+        current = after[key]
+        _require(
+            type(row["order"]) is type(current["order"]) is int and row["order"] == number,
+            f"{key} 主线顺序不符",
+        )
+        _require(row | {"directChecks": current["directChecks"]} == current, f"{key} 主线排期变化")
+        for field, refs in attached.items():
+            _require(sorted(current[field]) == refs.get(key, []), f"{key} {field} 不符")
+    for key, task in queue.items():
+        _require(task["id"] == key and task["priority"] in stages, f"{key} 队列身份或阶段不符")
+        for field in ("depends", "joint"):
+            _refs(key, task[field], snapshot)
+        if key in extra:
+            _require(
+                (task["order"], task["priority"], task["wave"], task["origin"])
+                == (None, "P5", 8, "分支补充"),
+                f"{key} 补充排期变化",
+            )
+        else:
+            _require(
+                all(task[k] == v for k, v in after[key].items() if k != "directChecks"), f"{key} 迁移排期变化"
+            )
+
+    def rank(key):
+        t = queue[key]
+        return t["priority"], t["wave"], t["order"] or len(before) + 1, key
+
+    _require(list(queue) == sorted(queue, key=rank), "迁移队列顺序变化")
+
+
+def compare(old, new, queue):
+    """Return changed IDs for the whole catalog and reasons in migration order for queued tasks."""
+
+    def pair(pattern, count):
+        a, b = old(pattern), new(pattern)
+        _require(len(a) == count and a.keys() == b.keys(), f"{pattern} 编号集合变化")
+        _require(all(k == a[k]["id"] == b[k]["id"] for k in a), f"{pattern} 索引不符")
+        return a, b
+
+    def frozen(pattern, count):
+        a, b = pair(pattern, count)
+        _require(a == b, f"{pattern} 关系变化")
+        return a
+
+    features, current = pair("features/F*.jsonl", 1442)
+    interactions, latest = pair("interactions/W*.jsonl", 7158)
+    acceptance, verdicts = pair("acceptance/feature.jsonl", 1442)
+    tasks, scheduled = pair("gaps/tasks.jsonl", 940)
+    independent, roles = pair("mappings/independent.jsonl", 500)
+    mapping = frozen("mappings/interaction-feature.jsonl", 7158)
+    operations = frozen("mappings/operations.jsonl", 140)
+    web = frozen("contracts/web.jsonl", 140)
+    snapshot = frozen("gaps/rust-snapshot.jsonl", 1442)
+    _require(features.keys() == acceptance.keys() == snapshot.keys(), "功能与验收、快照编号不符")
+    _require(
+        web.keys() == operations.keys() and all(row["owners"] for row in operations.values()), "操作归属不符"
+    )
+    http = {k: v["transport"] for k, v in web.items() if k.startswith("H")}
+    _require(
+        http.keys() == {f"H{i:03}" for i in range(1, 115)}
+        and all(len(v) == 1 for v in http.values())
+        and len({v[0] for v in http.values()}) == 114,
+        "HTTP 映射不符",
+    )
+
+    active = _active(
+        interactions, latest, mapping, frozen("acceptance/interaction.jsonl", 7158), operations, features
+    )
+    links = _reverse(active, "features", features)
+    _require(features.keys() - links.keys() == independent.keys(), "独立功能归属不符")
+    for key, row in independent.items():
+        _refs(key, row["contracts"], operations)
+        _require(row | {"scope": roles[key]["scope"]} == roles[key], f"{key} 独立职责关联变化")
+    attached = {
+        "interactions": links,
+        "operations": _reverse(operations, "owners", features),
+        "alsoDeclared": _reverse(operations, "alsoDeclaredBy", features),
+        "review": _reverse(frozen("gaps/focus.jsonl", 28), "features", features),
+    }
+    _schedule(queue, tasks, scheduled, snapshot, frozen("gaps/priorities.jsonl", 7), attached)
+    for rows, source in ((tasks, features), (scheduled, current)):
+        for key, row in rows.items():
+            _require(row["directChecks"] is bool(source[key]["checks"]), f"{key} directChecks 与用例不符")
+
+    changed = _changes(features, current)
+    actions = {k: fields for k, fields in _changes(interactions, latest).items() if k in active}
+    decisions = _changes(acceptance, verdicts)
+    flags = _changes(tasks, scheduled)
+    _require(all(scheduled[k]["directChecks"] for k in flags), "主线直接检查减少")
+    for key in decisions:
+        previous = verdicts[key].get("previous", {})
+        _require(
+            {k: v for k, v in previous.items() if k != "origin"} == acceptance[key], f"{key} 验收历史不符"
+        )
+    reasons = defaultdict(list)
+    for group, changes in (
+        ("feature", changed),
+        ("acceptance", decisions),
+        ("task", flags),
+        ("independent", _changes(independent, roles)),
+    ):
+        for key, fields in changes.items():
+            reasons[key].extend(f"{group}.{field}" for field in fields)
+    via_web = set()
+    for action, fields in actions.items():
+        for owner in active[action]["features"]:
+            reasons[owner].extend(f"{action}.{field}" for field in fields)
+            via_web.add(owner)
+    affected = [key for key in queue if key in reasons]
+    counts = (
+        len(changed),
+        len(actions),
+        len(decisions),
+        len(flags),
+        len(changed.keys() & queue.keys()),
+        len((via_web - changed.keys()) & queue.keys()),
+        len(affected),
+    )
+    _require(counts == (41, 62, 5, 4, 27, 4, 31), f"基线增量不符 {counts}")
+    return {
+        "affected": affected,
+        "changedFeatures": list(changed),
+        "changedInteractions": list(actions),
+        "changedAcceptance": list(decisions),
+        "directChecks": list(flags),
+        "reasons": {key: reasons[key] for key in affected},
+    }

@@ -14,92 +14,24 @@ Exit 0 means clean first pass, 1 incomplete or failed, 2 invalid evidence,
 
 import argparse
 from collections import Counter
-import hashlib
 import json
-import os
 from pathlib import Path
 import re
 import stat
 import sys
 
 import rust_matrix as matrix
+from rust_matrix import Invalid, decode, read_file, require, stamp
 from rust_regression import SUITES
 
 FORMAT = "rust-acceptance-v1"
 EXIT = {"passed": 0, "failed": 1, "incomplete": 1, "invalid": 2, "passed_after_rerun": 3}
 RESULT = re.compile(rb"([1-9][0-9]*)/([1-9][0-9]*) ([a-z0-9_]+) exit=(0|-?[1-9][0-9]*) seconds=[0-9]+\.[0-9]")
-FIELDS = {"format", "inventory", "script", "binarySha256", "observations"}
-
-
-class Invalid(ValueError):
-    """Only constant codes and known suite names may reach the report."""
-
-    def __init__(self, code, suite=None):
-        super().__init__(code)
-        self.code, self.suite = code, suite
-
-
-def require(condition, code, suite=None):
-    if not condition:
-        raise Invalid(code, suite)
-
-
-def unique(pairs):
-    obj = dict(pairs)
-    require(len(obj) == len(pairs), "duplicate_json_key")
-    return obj
-
-
-def decode(raw):
-    try:
-        return json.loads(raw.decode("utf-8"), object_pairs_hook=unique, parse_constant=reject_constant)
-    except (json.JSONDecodeError, UnicodeError, RecursionError):
-        raise Invalid("invalid_json") from None
-
-
-def reject_constant(_):
-    raise Invalid("invalid_json_number")
-
-
-def stamp(path):
-    info = path.lstat()
-    return (info.st_dev, info.st_ino, info.st_mode, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
-
-
-def read_file(path, *, candidate=False):
-    before = stamp(path)
-    require(stat.S_ISREG(before[2]), "not_regular_file")
-    with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as stream:
-        info = os.fstat(stream.fileno())
-        require((info.st_dev, info.st_ino) == before[:2], "changed_input")
-        if candidate:
-            require(info.st_size > 0, "empty_candidate")
-            result = hashlib.file_digest(stream, "sha256").hexdigest()
-        else:
-            require(info.st_nlink == 1 and info.st_size <= 16 * 1024 * 1024, "invalid_evidence_file")
-            result = stream.read(info.st_size + 1)
-            require(len(result) == info.st_size, "changed_input")
-    require(stamp(path) == before, "changed_input")
-    return result
 
 
 def catalog():
     # Reuse the frozen mappings only. matrix.report() also audits Git history.
-    keys = set(matrix.transports())
-    tasks = matrix.read("gaps/tasks.jsonl")
-    require(len(keys) == 114 and all(re.fullmatch(r"H[0-9]{3}", k) for k in keys), "invalid_http_catalog")
-    phases = {}
-    for phase, (_, count, _, _) in matrix.PHASES.items():
-        selected = {
-            key
-            for task in tasks.values()
-            if task["priority"] == phase
-            for key in task["operations"]
-            if key.startswith("H")
-        }
-        require(len(selected) == count and selected <= keys, "phase_mapping_changed")
-        phases[phase] = selected
-    return keys, phases
+    return matrix.http_contract(), matrix.phase_operations(matrix.read("gaps/tasks.jsonl"))
 
 
 def transcript(path, digest, expected):
@@ -147,33 +79,6 @@ def transcript(path, digest, expected):
             failed.append(name)
     complete = total == len(exits) and pending is None and not failed
     return exits, total, "passed" if complete else "incomplete"
-
-
-def capture(path, name, digest, keys):
-    obj = decode(read_file(path))
-    require(isinstance(obj, dict) and set(obj) == FIELDS, "invalid_capture", name)
-    require(obj["format"] == matrix.FORMAT and obj["inventory"] == matrix.CATALOG, "wrong_catalog", name)
-    require(obj["binarySha256"] == digest, "wrong_candidate", name)
-    require(obj["script"] == f"test_rust_{name}.py", "wrong_script", name)
-    rows = obj["observations"]
-    require(isinstance(rows, list), "invalid_observations", name)
-    seen = set()
-    for row in rows:
-        require(isinstance(row, list) and len(row) == 4, "invalid_observation", name)
-        key, side, kind, code = row
-        require(
-            isinstance(key, str)
-            and key in keys
-            and side in matrix.SIDES
-            and type(code) is int
-            and 100 <= code <= 599
-            and kind == matrix.category(code, kind == "placeholder"),
-            "invalid_observation",
-            name,
-        )
-        require(tuple(row) not in seen, "duplicate_observation", name)
-        seen.add(tuple(row))
-    return seen
 
 
 def check_v2(summary, rows, keys):
@@ -328,7 +233,7 @@ def check_log(raw, name, rows, digest, size, keys):
     return None
 
 
-def batch(directory, record, expected, digest, size, keys, builds):
+def batch(directory, record, expected, digest, size, contract, builds):
     require(stat.S_ISDIR(directory.lstat().st_mode), "not_a_directory")
     contents = {p.name: stamp(p) for p in directory.iterdir()}
     allowed = {f"{s}.{ext}" for s in expected for ext in ("log", "json")}
@@ -350,9 +255,9 @@ def batch(directory, record, expected, digest, size, keys, builds):
         try:
             raw = read_file(directory / f"{name}.log") if name in logs else None
             if name in files:
-                rows = capture(directory / f"{name}.json", name, digest, keys)
+                _, _, rows = matrix.read_capture(directory / f"{name}.json", contract, name, digest)
                 if raw is not None:
-                    build = check_log(raw, name, rows, digest, size, keys)
+                    build = check_log(raw, name, rows, digest, size, contract.keys())
                     if build is not None:
                         builds.append(build)
                     observations[name] = rows
@@ -410,11 +315,12 @@ def coverage(samples, keys, phases):
 def report(directory, binary, record=None, reruns=()):
     expected = set(SUITES)
     require(expected and len(expected) == len(SUITES), "invalid_suite_list")
-    keys, phases = catalog()
+    contract, phases = catalog()
+    keys = contract.keys()
     candidate = stamp(binary)
     digest = read_file(binary, candidate=True)
     builds = []
-    original, samples = batch(directory, record, expected, digest, candidate[3], keys, builds)
+    original, samples = batch(directory, record, expected, digest, candidate[3], contract, builds)
     failures = set(original["failed"])
     missing = expected - samples.keys() - failures
     remaining = failures.copy()
@@ -423,7 +329,7 @@ def report(directory, binary, record=None, reruns=()):
     attempted = set()
     for retry_dir, retry_record in reruns:
         require(original["terminal"] == "failed" and not original["missingEvidence"], "no_failed_batch")
-        retry, replacements = batch(retry_dir, retry_record, expected, digest, candidate[3], keys, builds)
+        retry, replacements = batch(retry_dir, retry_record, expected, digest, candidate[3], contract, builds)
         targets = set(retry["exits"])
         require(
             retry["terminal"] in {"passed", "failed"}

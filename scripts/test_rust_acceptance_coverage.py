@@ -10,9 +10,11 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 import rust_acceptance_coverage as audit
 import rust_matrix as matrix
+from rust_baseline import BACKEND, LEGACY, LEGACY_PRODUCT, MAIN
 from rust_regression import SUITES
 
 PRIVATE = "private-fixture"
@@ -34,7 +36,10 @@ class AcceptanceTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.keys = sorted(matrix.transports())
-        cls.pairs = [[key, side, "checked", 200] for key in cls.keys for side in SIDES]
+        created = {"H002", "H005", "H009", "H010", "H026", "H030", "H031", "H057", "H061", "H101"}
+        accepted = {"H007", "H055", "H075"}
+        codes = {**dict.fromkeys(created, 201), **dict.fromkeys(accepted, 202)}
+        cls.pairs = [[key, side, "checked", codes.get(key, 200)] for key in cls.keys for side in SIDES]
 
     def setUp(self):
         parent = Path(os.environ["TMPDIR"]).resolve(strict=True)
@@ -172,6 +177,8 @@ class AcceptanceTests(unittest.TestCase):
         result = self.check_cli("passed", *original)
         self.assertEqual(snapshot(self.root), before)
         self.assertEqual(result["binarySha256"], self.digest)
+        self.assertEqual(result["inventory"], MAIN)
+        self.assertEqual(self.keys, [f"H{n:03d}" for n in range(1, 115)])
         self.assertEqual(result["expectedCount"], len(SUITES))
         self.assertEqual(result["original"]["passed"], sorted(SUITES))
         self.assertIn("backup_keys", result["original"]["withoutObservations"])
@@ -244,6 +251,52 @@ class AcceptanceTests(unittest.TestCase):
         self.assertEqual(result["rerunPassed"], ["auth", "backup_keys"])
         self.assertFalse(result["unresolvedFailures"])
         self.assertFalse(result["http"]["missingOnEither"])
+
+    def test_old_captures_rejected_in_original_and_retry_with_same_binary(self):
+        original = self.batch(failures={"backup_keys": 1})
+        retry = self.batch(["backup_keys"], label="retry")
+        self.check_cli("passed_after_rerun", *original, retry)
+        for folder, name in ((original[0], "auth"), (retry[0], "backup_keys")):
+            path = folder / f"{name}.json"
+            raw = path.read_bytes()
+            for old in (LEGACY, LEGACY_PRODUCT, BACKEND):
+                with self.subTest(name=name, old=old):
+                    write_json(path, json.loads(raw) | {"inventory": old})
+                    result = self.check_cli("invalid", *original, retry)
+                    self.assertEqual((result["reason"], result["suite"]), ("wrong_catalog", name))
+            path.write_bytes(b'{"inventory":"' + LEGACY.encode() + b'",' + raw[1:])
+            self.assertEqual(self.check_cli("invalid", *original, retry)["reason"], "duplicate_json_key")
+            path.write_bytes(raw)
+
+    def test_stale_api_and_count_preserving_catalog_changes_are_rejected(self):
+        original = self.batch(["auth"])
+        proof = json.loads(matrix.PROOF.read_bytes())
+        proof["sources"][MAIN] = proof["sources"][BACKEND]
+        stale = self.root / "old-lock.json"
+        write_json(stale, proof)
+        with mock.patch.object(matrix, "PROOF", stale):
+            self.assertEqual(self.check_cli("invalid", *original)["reason"], "wrong_contract_source")
+        for field, old in (("PRODUCT", LEGACY_PRODUCT), ("CATALOG", LEGACY)):
+            with mock.patch.object(matrix, field, old):
+                self.assertEqual(self.check_cli("invalid", *original)["reason"], "wrong_catalog")
+        web = matrix.read("contracts/web.jsonl")
+        tasks = matrix.read("gaps/tasks.jsonl")
+        sources = {"contracts/web.jsonl": web, "gaps/tasks.jsonl": tasks}
+        with mock.patch.object(matrix, "read", side_effect=sources.__getitem__):
+            web["H042"], web["H043"] = web["H043"], web["H042"]
+            self.assertEqual(self.check_cli("invalid", *original)["reason"], "invalid_http_catalog")
+            web["H042"], web["H043"] = web["H043"], web["H042"]
+            # The previous 940-row schedule has exactly the same HTTP mappings.
+            changed = ("F24-094", "F24-102", "F24-103", "F24-154")
+            for key in changed:
+                self.assertIs(tasks[key]["directChecks"], True)
+                tasks[key]["directChecks"] = False
+            self.assertEqual(self.check_cli("invalid", *original)["reason"], "phase_mapping_changed")
+            for key in changed:
+                tasks[key]["directChecks"] = True
+            for task in tasks.values():
+                task["operations"] = ["H042" if k == "H006" else k for k in task["operations"]]
+            self.assertEqual(self.check_cli("invalid", *original)["reason"], "phase_mapping_changed")
 
     def test_cannot_pool_batches_or_overwrite_a_failure(self):
         original = self.batch(["auth", "backup_keys"], failures={"auth": 1})
@@ -345,6 +398,9 @@ class AcceptanceTests(unittest.TestCase):
         good = ["H006", "rust", "checked", 200]
         for rows in (
             [good, good],
+            [["H026", "rust", "checked", 200]],
+            [["H007", "python", "checked", 201]],
+            [["H006", "python", "checked", 202]],
             [["H006", "rust", "checked", 403]],
             [["H006", "rust", "checked", True]],
             [["H006", "rust", "checked", 200.0]],
