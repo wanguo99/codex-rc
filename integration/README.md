@@ -598,6 +598,11 @@ python3 -EsB integration/queue_lab.py "$pins" "$matrix" "$space/queue-lab" "$spa
 ```bash
 more_cases=$(printf '%s\n' $expanded | grep -Ev '^(creation-paths|activity-history|activity-earlier|interaction-popup|registry-.*)$')
 run_matrix_probe ext-touch --groups C B D A --cases $more_cases --engines chromium --views touch
+for engine in firefox webkit
+do
+  run_matrix_probe "ext-$engine" --groups A B C D --cases $more_cases --engines "$engine" --views desktop touch
+done
+run_matrix_probe ext-firefox-recheck --groups D --cases catalog-round --engines firefox --views touch
 run_matrix_probe touch-reread-D --groups D --cases creation-receipts catalog-round --engines chromium firefox webkit --views touch
 pins=integration/batches/005.json
 matrix="$space/matrix-005"
