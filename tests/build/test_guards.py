@@ -103,10 +103,13 @@ class GuardTests(unittest.TestCase):
                 self.assertNotEqual(record["status"], "verified")
 
     def test_replaced_snapshot_receipt_is_rejected(self):
-        task = SimpleNamespace(src=Path.cwd(), check=self.root / "check", root=self.root, profile="test")
+        task = SimpleNamespace(
+            src=Path.cwd(), check=self.root / "check", root=self.root, profile="test", backend_dir="backend"
+        )
         inputs = dict(
             run="20261229T000000Z-" + "0" * 32,
             profile="test",
+            backendDirectory="backend",
             commit="a" * 40,
             dirty=False,
             snapshot="f" * 64,
@@ -120,6 +123,10 @@ class GuardTests(unittest.TestCase):
         with patch("scripts.build.snapshot.verify_frozen") as verify:
             self.assertIs(Task.load(task), task)
             verify.assert_called_once_with(task.src, inputs["commit"], inputs["snapshot"])
+        for value in ("rust", "rust-backend"):
+            write(task.check / "inputs.json", inputs | {"backendDirectory": value})
+            with self.assertRaisesRegex(ValueError, "Wrong backend directory"):
+                Task.load(task)
         write(task.check / "inputs.json", inputs | {"run": "../bad"})
         with self.assertRaisesRegex(ValueError, "identity"):
             Task.load(task)

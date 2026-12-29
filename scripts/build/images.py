@@ -90,7 +90,7 @@ for file in Cargo.toml Cargo.lock; do
     grep -F "  rust/$file" /opt/rc-locks | sha256sum -c -
 done
 cargo metadata --frozen --manifest-path rust/Cargo.toml --format-version 1 >/dev/null""",
-            mounts=[(task.src / task.backend, "/work/src/rust", False)],
+            mounts=[(task.src / task.backend_dir, "/work/src/rust", False)],
             builder=identifier,
             label="cargo-locks",
         )

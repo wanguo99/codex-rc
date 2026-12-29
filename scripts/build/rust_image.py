@@ -27,7 +27,7 @@ def rust_builder(task, tag, inputs, resolve):
         ctx = private(work / "context")
         checks = []
         for name in ("Cargo.lock", "Cargo.toml"):
-            shutil.copyfile(task.src / task.backend / name, root / name)
+            shutil.copyfile(task.src / task.backend_dir / name, root / name)
             checks.append(f"{digest(root / name)}  rust/{name}\n")
         (ctx / "SHA256SUMS").write_text("".join(checks))
         cache = private(task.downloads / "rust")

@@ -24,7 +24,8 @@ def put_web(task, work):
 
 def stage(task, work):
     root = work / "src"
-    (root / task.backend).rename(root / "rust")
+    if task.backend_dir != "rust":
+        (root / task.backend_dir).rename(root / "rust")
     auxiliary = root / "integration/sources/backend"
     if auxiliary.exists():
         for folder in ("scripts", "examples", "docs"):

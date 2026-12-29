@@ -2,6 +2,7 @@
 
 from pathlib import Path
 import hashlib
+import json
 import os
 import shutil
 import subprocess
@@ -10,6 +11,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 A = "config-origin-backend-origin-frontend"
+C = "config-rust-backend-origin-frontend"
 D = "config-rust-backend-rust-frontend"
 
 
@@ -60,3 +62,64 @@ class ProfileTests(unittest.TestCase):
             self.cli("build", *args, ok=False)
         self.cli("config", "clear", "-b")
         self.assertFalse((self.root / "output/build.toml").is_symlink())
+
+    def test_rust_branch_can_explicitly_keep_its_directory_without_fallback(self):
+        profile = self.directory / (C + ".toml")
+        shutil.copyfile(ROOT / "tests/build/profiles" / profile.name, profile)
+        (self.root / ".gitignore").write_text("output/\n.local/\n")
+        for name in (
+            "devtool",
+            "devtool.sha256",
+            "scripts/build/__init__.py",
+            "scripts/build/snapshot.py",
+            "scripts/build/common.py",
+        ):
+            dest = self.root / name
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(ROOT / name, dest)
+        for name in (
+            "requirements.lock",
+            "requirements-dev.txt",
+            "requirements-test.txt",
+            "requirements-package-probe.txt",
+            "frontend/package.json",
+            "frontend/package-lock.json",
+            "rust/Cargo.toml",
+            "rust/Cargo.lock",
+            "docs/api-v2.json",
+            "docs/events-v2.json",
+        ):
+            dest = self.root / name
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_text(name)
+        for args in (
+            ("init", "-q", "--template="),
+            ("add", "."),
+            ("-c", "user.name=Fixture", "-c", "user.email=test@example.invalid", "commit", "-qm", "base"),
+        ):
+            subprocess.run(["git", *args], cwd=self.root, check=True)
+        self.assertIn("Missing selected source: rust-backend", self.cli("build", "check", "-b", C, ok=False))
+        profile.write_text(profile.read_text() + '\nenv.RC_BACKEND.choices.rust = "rust"\n')
+        self.cli("build", "check", "-b", C)
+        folder = self.root / "output" / C / "build/check"
+        info = json.loads((folder / "inputs.json").read_bytes())
+        self.assertEqual(info["backendDirectory"], "rust")
+        self.assertEqual(set(info["sources"]), {"frontend", "rust-backend"})
+        self.assertEqual(info["sources"]["rust-backend"]["path"], "rust")
+        self.assertEqual(
+            info["locks"]["rust-backend/Cargo.lock"], hashlib.sha256(b"rust/Cargo.lock").hexdigest()
+        )
+        (self.root / "rust/new.rs").write_text("fn main() {}")
+        self.cli("build", "check", "-b", C)
+        changed = json.loads((folder / "inputs.json").read_bytes())
+        self.assertNotEqual(
+            info["sources"]["rust-backend"]["digest"], changed["sources"]["rust-backend"]["digest"]
+        )
+        self.assertTrue(changed["dirty"])
+        self.assertTrue((folder / "src/rust/new.rs").is_file())
+        self.assertFalse((self.root / "rust-backend").exists())
+        (self.root / "versions.json").write_text("{}")
+        self.assertIn("Pinned trials require", self.cli("build", "check", "-b", C, ok=False))
+        (self.root / "rust-backend").mkdir()
+        (self.root / "rust-backend/main.rs").touch()
+        self.assertIn("Ambiguous Rust sources", self.cli("build", "check", "-b", C, ok=False))

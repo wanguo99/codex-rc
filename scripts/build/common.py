@@ -80,7 +80,10 @@ class Task:
     def __init__(self):
         self.root = Path(os.environ["SOURCE_DIR"])
         self.frontend = os.environ["RC_FRONTEND"]
-        self.backend = os.environ["RC_BACKEND"]
+        # A backend branch can explicitly keep its native rust/ checkout. Use one
+        # logical name for profiles, evidence and locks across both directory layouts.
+        self.backend_dir = os.environ["RC_BACKEND"]
+        self.backend = "rust-backend" if self.backend_dir == "rust" else self.backend_dir
         require(
             self.frontend in ("frontend", "rust-frontend") and self.backend in ("backend", "rust-backend"),
             "Unsupported RC implementation",
@@ -120,6 +123,7 @@ class Task:
         require(Path.cwd() == self.src == self.src.resolve(), "Use the frozen checkout")
         self.data = read(self.check / "inputs.json")
         require(self.data["profile"] == self.profile, "Wrong snapshot profile")
+        require(self.data.get("backendDirectory") == self.backend_dir, "Wrong backend directory for snapshot")
         require(
             re.fullmatch(r"[0-9]{8}T[0-9]{6}Z-[0-9a-f]{32}", self.data["run"])
             and re.fullmatch("[a-f0-9]{40}", self.data["commit"])

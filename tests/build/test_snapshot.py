@@ -61,9 +61,12 @@ class WorkspaceTests(unittest.TestCase):
 
     def test_task_rechecks_bytes_mode_and_members_without_trusting_gitignore(self):
         files, _ = self.snapshot()
-        task = SimpleNamespace(src=self.src, check=self.src.parent, root=self.root, profile="test")
+        task = SimpleNamespace(
+            src=self.src, check=self.src.parent, root=self.root, profile="test", backend_dir="rust"
+        )
         data = dict(
             profile="test",
+            backendDirectory="rust",
             run="20261229T000000Z-" + "0" * 32,
             commit=self.commit,
             snapshot=key(files),
@@ -74,6 +77,10 @@ class WorkspaceTests(unittest.TestCase):
         source = self.src / "frontend/file one"
         with chdir(self.src):
             self.assertIs(Task.load(task), task)
+            task.backend_dir = "rust-backend"
+            with self.assertRaisesRegex(ValueError, "Wrong backend directory"):
+                Task.load(task)
+            task.backend_dir = "rust"
             source.write_text("INITIAL")
             with self.assertRaisesRegex(ValueError, "snapshot mismatch"):
                 Task.load(task)

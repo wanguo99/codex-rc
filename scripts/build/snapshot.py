@@ -16,6 +16,7 @@ INPUTS = {
     "backend",
     "frontend",
     "rust-backend",
+    "rust",
     "rust-frontend",
     "tests",
     "scripts",
@@ -190,7 +191,18 @@ def capture():
     fresh(task.check)
     commit = revision(task.root)
     files, dirty = freeze(task.root, task.src, commit)
-    selected = sources(task.root, task.src, commit, [task.frontend, task.backend], files)
+    if task.rust:
+        require(
+            not ((task.src / "rust").exists() and (task.src / "rust-backend").exists()),
+            "Ambiguous Rust sources: keep only the configured backend directory",
+        )
+        require(
+            task.backend_dir != "rust" or not (task.src / "versions.json").exists(),
+            "Pinned trials require the rust-backend directory",
+        )
+    selected = sources(task.root, task.src, commit, [task.frontend, task.backend_dir], files)
+    if task.backend_dir != task.backend:
+        selected[task.backend] = selected.pop(task.backend_dir)
     # The selected implementations may have independent history. Make exactly
     # their committed ancestry available to offline contract and update checks.
     history = sorted({v["commit"] for v in selected.values()} - {commit})
@@ -204,8 +216,10 @@ def capture():
         task.frontend + "/package.json",
         task.frontend + "/package-lock.json",
     ]
+    lock_digests = {p: files[p][0] for p in locks}
     if task.rust:
-        locks += [task.backend + "/Cargo.toml", task.backend + "/Cargo.lock"]
+        for name in ("Cargo.toml", "Cargo.lock"):
+            lock_digests[f"{task.backend}/{name}"] = files[f"{task.backend_dir}/{name}"][0]
     tool = digest(task.src / "devtool")
     require(
         (task.src / "devtool.sha256").read_text().split() == [tool, "devtool"], "Devtool checksum mismatch"
@@ -213,12 +227,13 @@ def capture():
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     record = dict(
         profile=task.profile,
+        backendDirectory=task.backend_dir,
         run=stamp + "-" + uuid.uuid4().hex,
         commit=commit,
         dirty=dirty,
         snapshot=key(files),
         sources=selected,
-        locks={p: files[p][0] for p in locks},
+        locks=lock_digests,
         contracts={p: files["docs/" + p][0] for p in ["api-v2.json", "events-v2.json"]},
         devtool={"version": "0.35.13", "sha256": tool},
     )
