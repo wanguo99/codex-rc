@@ -1,0 +1,44 @@
+{
+  "commit": "a739f6876b80bd2afe03dad3f58fd4d906fbc999",
+  "tooling": "1e062973230575974f957127084ce5d73a667227",
+  "dist": "b231fe292361419088e0359631b4b5b29ec41bb18239b8f15d933eb1ab1ffb71",
+  "unchangedThresholdMs": 5000,
+  "attempts": [
+    {
+      "begin": "2026-12-29T02:21:14.359459+00:00",
+      "state": "failed",
+      "completeGroupsChecks": 57,
+      "failed": "filechooser",
+      "limitMs": 5000,
+      "failedProbeSha256": "0d89ed9800fff351dd8a67b9b4139b83c3acee7a494bd9d7c98ab49dd088c80f"
+    },
+    {
+      "begin": "2026-12-29T02:24:34.062466+00:00",
+      "state": "failed",
+      "completeGroupsChecks": 57,
+      "failed": "filechooser",
+      "limitMs": 5000,
+      "failedProbeSha256": "968e891120d5567fe84cfab2a4778494f1a08df85cab0205413f353c218158f9"
+    },
+    {
+      "begin": "2026-12-29T02:33:34.591642+00:00",
+      "state": "complete",
+      "totals": {
+        "primary": 73,
+        "service": 15,
+        "store": 22,
+        "ui": 24,
+        "probes": 12,
+        "firstFocus": 6,
+        "clock": 1,
+        "negative": 3
+      },
+      "nativeSha256": "4d88c022d85df796e6fb216e3835f8e2141086353830730eb0c96fa9314729cf",
+      "reviewSha256": "12f162d81012a6ddb47f16ed5fa2c890f35ce4407dbf6d3ca431549f1bb07700"
+    }
+  ],
+  "twoEarlierFailuresPreserved": true,
+  "priorEvidence": "470205c7dae4e1f55948d11f0060627d4fa9438d676b8db905316078653a7356",
+  "isolatedResultsIncluded": false,
+  "note": "Attempts are independent. A successful retry cannot determine the cause of the two earlier missing chooser events."
+}
