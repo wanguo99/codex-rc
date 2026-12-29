@@ -395,7 +395,7 @@ async fn send(metrics: &crate::monitor::Counters, socket: &mut WebSocket, value:
 async fn serve(app: &App, mut user: User, socket: &mut WebSocket, lease: &StreamLease) -> Api<End> {
     user.refresh_stream(app).await?;
     connections::restore(app.clone(), user.clone());
-    let (mut updates, mut appearance) = lease.subscribe(app, &user.workspace)?;
+    let (mut updates, mut appearance) = lease.subscribe(app, &user)?;
     updates.changed().await.map_err(|_| INTERNAL)?;
     let mut stream = Stream {
         metrics: app.hub.metrics.clone(),

@@ -10,18 +10,15 @@ const SCAN_TIMEOUT: Duration = Duration::from_secs(20);
 pub enum ScanSource {
     Initial,
     Manual,
-    Workbench,
+    Workbench(uuid::Uuid),
 }
 
 impl ScanSource {
     pub(super) fn check(self, app: &App, l: &Live) -> Api<()> {
         if !l.usable()
             || app.draining.is_cancelled()
-            || (self == Self::Workbench
-                && !app
-                    .hub
-                    .watchers
-                    .subscribed(&l.target.owner, &l.target.workspace))
+            || matches!(self, Self::Workbench(page)
+                if !app.hub.watchers.watching(page, &l.target.owner, &l.target.workspace))
         {
             return Err(STALE);
         }

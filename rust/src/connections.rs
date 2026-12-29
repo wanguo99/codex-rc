@@ -1103,10 +1103,8 @@ fn monitor(
             let mut first = true;
             let mut observing = false;
             loop {
-                let source = if first {
-                    first = false;
-                    catalog::ScanSource::Initial
-                } else {
+                let initial = std::mem::take(&mut first);
+                if !initial {
                     // The initial snapshot belongs to the connection. After
                     // that, only a subscribed owner may drive discovery.
                     let mut due = Instant::now() + Duration::from_secs(5);
@@ -1140,19 +1138,18 @@ fn monitor(
                         observing = false;
                         continue;
                     }
-                    catalog::ScanSource::Workbench
-                };
+                }
                 let _guard = tokio::select! {
                     _ = live.rpc.closed.cancelled() => break,
                     serial = live.serial.write() => serial,
                 };
-                if source == catalog::ScanSource::Workbench && !subscribed() {
+                if !initial && !subscribed() {
                     observing = false;
                     continue;
                 }
                 // A manual scan could have changed health while we waited
                 // for the same lock. Never dispatch early in that case.
-                if source == catalog::ScanSource::Workbench {
+                if !initial {
                     let Ok(book) = live.book() else { break };
                     if book.scan.degraded()
                         || book.scan.retry().is_some_and(|at| at > Instant::now())
@@ -1160,12 +1157,37 @@ fn monitor(
                         continue;
                     }
                 }
-                let user = match active_owner(&app, t, &device).await {
-                    Ok(user) => user,
-                    Err(error) => {
-                        failure = error;
-                        retryable = false;
-                        break;
+                let (source, user) = if initial {
+                    match active_owner(&app, t, &device).await {
+                        Ok(user) => (catalog::ScanSource::Initial, user),
+                        Err(error) => {
+                            failure = error;
+                            retryable = false;
+                            break;
+                        }
+                    }
+                } else {
+                    match watches.scanner(&app, &t.owner, &t.workspace).await {
+                        Ok(Some((page, user))) => (catalog::ScanSource::Workbench(page), user),
+                        Ok(None) => {
+                            // An expired stream can outlive its login until the
+                            // next feed wake. Do not spin on an overdue retry
+                            // or block a manual scan while the lease retires.
+                            drop(_guard);
+                            observing = false;
+                            tokio::select! {
+                                _ = live.closed.cancelled() => return,
+                                _ = live.rpc.closed.cancelled() => return,
+                                result = changes.changed() => if result.is_err() {return},
+                                _ = tokio::time::sleep(Duration::from_secs(1)) => {}
+                            }
+                            continue;
+                        }
+                        Err(error) => {
+                            failure = error;
+                            retryable = false;
+                            break;
+                        }
                     }
                 };
                 if let Err(error) = live.check(&app, &user).await {
@@ -1202,7 +1224,7 @@ fn monitor(
                         // Invalid directory pages hide the projection. They do
                         // not prove that the authenticated transport was lost.
                         Err(rpc::NATIVE | rpc::LOST | BUSY) if live.usable() => continue,
-                        Err(STALE) if source == catalog::ScanSource::Workbench && live.usable() => {
+                        Err(STALE) if !initial && live.usable() => {
                             continue;
                         }
                         Err(error) => Err(error),
