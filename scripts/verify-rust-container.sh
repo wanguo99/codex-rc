@@ -129,7 +129,8 @@ if [[ $1 == unit ]]; then
   # Offline cache and provenance tests read committed project inputs without
   # exposing the host checkout, its Git metadata or its mutable build cache.
   # scripts/build/release.py and the release notes use the scripts and docs mounts below.
-  inputs=(configs/build requirements.lock requirements.txt requirements-dev.txt requirements-test.txt
+  # The offline adapter checks the actual Devtool digest before the mocked run.
+  inputs=(devtool configs/build requirements.lock requirements.txt requirements-dev.txt requirements-test.txt
     requirements-package-probe.txt rust/Cargo.toml rust/Cargo.lock frontend/package.json
     frontend/package-lock.json frontend/scripts .github/workflows/linux-release.yml examples/rust-rc.service)
   for file in "${inputs[@]}"; do
