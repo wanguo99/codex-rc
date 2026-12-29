@@ -215,3 +215,14 @@ class WorkflowTests(unittest.TestCase):
                 path.write_bytes(b"altered")
                 self.shell(script, ok=False, **env)
                 path.write_bytes(contents)
+
+    def test_python_setup_uses_a_supported_runner(self):
+        # The Python 3.13.5 x64 manifest has no Ubuntu 26.04 build.
+        for workflow, count in ((CI, 1), (RELEASE, 2)):
+            sections = workflow.split("      - uses: actions/setup-python@")
+            self.assertEqual(len(sections) - 1, count)
+            for before, setup in zip(sections, sections[1:]):
+                runner = before.rsplit("    runs-on: ", 1)[1].splitlines()[0]
+                with self.subTest(runner=runner):
+                    self.assertIn(runner, ("ubuntu-22.04", "ubuntu-24.04"))
+                    self.assertIn("python-version: '3.13.5'", setup.split("\n      - ", 1)[0])

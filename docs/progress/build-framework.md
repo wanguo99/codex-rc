@@ -162,6 +162,7 @@
 - 原主线 `9b68fa97` 的[远端 CI](https://github.com/wanguo99/codex-rc/actions/runs/52421133886)在 `test:accessibility` 失败。该次公开注释还提示旧 Action 运行时即将停用。构建分支 `36d9b14d` 改为按提交固定使用 Node 24 的 [checkout v6](https://github.com/actions/checkout/blob/d23441a48e516b6c34aea4fa41551a30e30af803/action.yml)、[setup-python v6](https://github.com/actions/setup-python/blob/ece7cb06caefa5fff74198d8649806c4678c61a1/action.yml)、[upload-artifact v6](https://github.com/actions/upload-artifact/blob/b7c566a772e6b6bfb58ed0dc250532a479d7789f/action.yml)、[download-artifact v7](https://github.com/actions/download-artifact/blob/37930b1c2abaa49bbe596cd826c3c89aef350131/action.yml)。按官方描述核对 13 处调用的输入，17 个 Shell 步骤语法通过。检出不持久化凭据，触发器和各任务权限未变。产品构建镜像内的 Node 版本未改。
 - `36d9b14d` 的工作流和来源清单改动通过 68 项框架测试。使用已提交清单再次复核 FE13.11 与 P6-08 的四组结果，输出与首验完全一致。
 - `6ea7de7f` 在独立干净检出、项目下载和编译缓存为空、不指定镜像或并发数的环境运行默认 `./devtool build test`，2,238 秒通过。使用本机已准备的基础镜像。61 项框架测试、221 个文件的 HTTPS 验证、406 项领域测试和完整浏览器套件通过。后端 1,011 项中跳过 10 项，耗时 248.799 秒。npm 与 Python 审计均首次取到完整结果。早先另一次绕开已有代理时 PyPI 索引读取超时，恢复继承的网络环境后通过，未修改依赖锁或 TLS 检查。
+- `25b01830` 首次[托管 CI](https://github.com/wanguo99/codex-rc/actions/runs/52531478767/job/162525781046)分配到 Ubuntu 26.04，在 `setup-python` 阶段找不到指定的 Python 3.13.5，尚未运行 Devtool。[上游清单](https://raw.githubusercontent.com/actions/python-versions/main/versions-manifest.json)提供 Linux x64 的 22.04 和 24.04 构建。将 `ci.yml` 固定为 `ubuntu-24.04`，与 Linux 归档任务一致。Linux 候选构建保留 `ubuntu-22.04`，容器、工具版本和触发条件不变。回归检查覆盖三处 `setup-python` 的运行器与解释器组合。
 
 ### 目录选择与断网复验
 
