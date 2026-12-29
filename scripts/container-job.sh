@@ -7,6 +7,8 @@ export PLAYWRIGHT_BROWSERS_PATH=/work/browsers
 out=/work/result
 sha=$(git rev-parse HEAD)
 base=$PORTABLE_BASELINE
+web=${RC_TEST_FRONTEND:-frontend}
+case "$web" in frontend|rust-frontend) ;; *) exit 2 ;; esac
 sqlite=/opt/sqlite/libsqlite3.so.0
 if [[ $1 == install ]]; then
   unset PYTHONPATH
@@ -25,13 +27,13 @@ if [[ $1 == install ]]; then
     python -m pip install --disable-pip-version-check --no-deps --target /work/test-client -r requirements-test.txt
   fi
   python -m pip check
-  npm --prefix frontend ci --no-audit --no-fund
+  npm --prefix "$web" ci --no-audit --no-fund
   if [[ $MODE == package ]]; then
     git worktree add --detach /work/previous "$base"
     npm --prefix /work/previous/frontend ci --no-audit --no-fund
   fi
   if [[ $MODE == package || $MODE == test ]]; then
-    PLAYWRIGHT_BROWSERS_PATH=/cache/browsers frontend/node_modules/.bin/playwright install --only-shell chromium
+    PLAYWRIGHT_BROWSERS_PATH=/cache/browsers "$web/node_modules/.bin/playwright" install --only-shell chromium
     cp -a /cache/browsers /work/browsers
   fi
   exit 0
@@ -42,41 +44,52 @@ if [[ $1 == test ]]; then
   ruff check backend tests scripts
   ruff format --check backend tests scripts
   python -B -W error -m unittest discover -b -s tests -v
-  PYTHONPATH="$PYTHONPATH:tests:scripts" python -B -W error -m unittest discover -b \
-    -s scripts/frontend_acceptance -p 'test_obs03*.py'
+  if [[ $web == rust-frontend ]]; then
+    PYTHONPATH="$PYTHONPATH:tests:scripts" python -B -W error -m unittest discover -b \
+      -s scripts/frontend_acceptance -p 'test_obs03*.py'
+  fi
   python -B scripts/export-openapi.py
   python scripts/check-api-compat.py
   git diff --exit-code docs/api-v2.json docs/events-v2.json
-  npm --prefix frontend run api:generate
-  git diff --exit-code frontend/src/generated-api-v2.ts
-  npm --prefix frontend audit --omit=dev
-  # quality:performance runs the auth baseline with three samples per scenario.
-  # The pinned browser is Chromium. Include the timeline's three-pass heap check.
-  export RC_TIMELINE_HEAP=1
-  for task in format:check quality:architecture test:matrix test:build-dependencies \
-    test:domain test:session-list test:interactions test:auth-coordinator test:auth-inventory test:assets \
-    test:fixture-assets build quality:budget test:performance-limits quality:performance test:timeline \
-    test:interaction-performance test:interaction-latency test:accessibility test:breakpoints \
-    test:rail-focus test:settings-accessibility test:workspace-resources test:workspace-boundaries; do
-    npm --prefix frontend run "$task" || { echo "::error file=frontend/package.json::Failed npm task: $task"; exit 1; }
+  npm --prefix "$web" run api:generate
+  git diff --exit-code "$web/src/generated-api-v2.ts"
+  npm --prefix "$web" audit --omit=dev
+  tasks=(format:check test:domain test:session-list test:auth-coordinator test:auth-inventory test:assets
+    test:fixture-assets build quality:budget)
+  if [[ $web == rust-frontend ]]; then
+    # quality:performance includes the three-sample auth baseline.
+    export RC_TIMELINE_HEAP=1
+    tasks+=(quality:types quality:architecture test:matrix test:build-dependencies test:interactions
+      test:http test:recovery test:runtime test:performance-limits quality:performance test:timeline
+      test:breakpoints test:rail-focus test:settings-accessibility test:workspace-resources test:workspace-boundaries)
+  else
+    tasks+=(test:auth-baseline)
+  fi
+  tasks+=(test:interaction-performance test:interaction-latency test:accessibility)
+  for task in "${tasks[@]}"; do
+    npm --prefix "$web" run "$task" || { echo "::error file=$web/package.json::Failed npm task: $task"; exit 1; }
   done
   run_tap_suite() {
     local task=$1 report=$2
-    npm --prefix frontend run "$task" 2>&1 | tee "$out/$report.tap" || { touch "$out/$report.failed"; exit 1; }
+    npm --prefix "$web" run "$task" 2>&1 | tee "$out/$report.tap" || { touch "$out/$report.failed"; exit 1; }
   }
   run_tap_suite test:operations operations
-  run_tap_suite test:conversation conversation
-  run_tap_suite test:tasks tasks
-  run_tap_suite test:task-review task-review
-  run_tap_suite test:usage usage
-  run_tap_suite test:delta delta
-  run_tap_suite test:review review
-  PYTHONPATH="$PYTHONPATH:tests" python -B -W error scripts/frontend_acceptance/pair_legacy.py
+  if [[ $web == rust-frontend ]]; then
+    run_tap_suite test:conversation conversation
+    run_tap_suite test:tasks tasks
+    run_tap_suite test:task-review task-review
+    run_tap_suite test:usage usage
+    run_tap_suite test:delta delta
+    run_tap_suite test:review review
+    PYTHONPATH="$PYTHONPATH:tests" python -B -W error scripts/frontend_acceptance/pair_legacy.py
+  fi
   PLAYWRIGHT_BROWSER=chromium python -B -W error scripts/test-shared-login.py --terminal
   PYTHONPATH="$PYTHONPATH:tests" python -B -W error scripts/probe-browser-receipts.py
-  PYTHONPATH="$PYTHONPATH:tests:scripts" python -B -W error scripts/frontend_acceptance/pair_probe.py
+  if [[ $web == rust-frontend ]]; then
+    PYTHONPATH="$PYTHONPATH:tests:scripts" python -B -W error scripts/frontend_acceptance/pair_probe.py --frontend "$web"
+  fi
   run_tap_suite test:workspace:domains workspace-domains
-  npm --prefix frontend run test:browser 2>&1 | tee "$out/browser.log" || { touch "$out/browser.failed"; exit 1; }
+  npm --prefix "$web" run test:browser 2>&1 | tee "$out/browser.log" || { touch "$out/browser.failed"; exit 1; }
   exit 0
 fi
 VITE_CODEX_RC_BUILD="$sha" npm --prefix frontend run build

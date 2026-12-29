@@ -27,7 +27,7 @@ class TerminalBrowser(fixture.TransportTests):
         await super().run_proxy(process)
 
 
-async def verify(engine, serve, cert, key):
+async def verify(engine, serve, cert, key, web=Path("frontend")):
     lab = TerminalBrowser()
     async with AsyncExitStack() as stack:
         await lab.asyncSetUp()
@@ -37,7 +37,7 @@ async def verify(engine, serve, cert, key):
             sock.bind(("127.0.0.1", 0))
             port = sock.getsockname()[1]
             client, connections, owner, _, target = await lab.ssh_environment(
-                terminal=True, browser_origin=f"https://127.0.0.1:{port}"
+                terminal=True, browser_origin=f"https://127.0.0.1:{port}", web=web
             )
             fixture.initialize_vault_key(connections.registry, Path(lab.tmp.name))
             response = await client.post(
@@ -52,7 +52,7 @@ async def verify(engine, serve, cert, key):
             async with serve(client._transport.app, sock, cert, key):
                 await asyncio.to_thread(
                     subprocess.run,
-                    ["node", "frontend/tests/terminal-https.mjs", str(port)],
+                    ["node", web / "tests/terminal-https.mjs", str(port)],
                     env=os.environ | {"PLAYWRIGHT_BROWSER": engine},
                     check=True,
                     timeout=60,

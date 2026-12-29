@@ -6,6 +6,16 @@ umask 077
 cd "$(dirname "$0")/.."
 mode=${1:?expected test, build, package or update}
 case "$mode" in test|build|package|update) ;; *) exit 2 ;; esac
+shift
+web=frontend
+if (( $# )); then
+  [[ $mode == test && $# == 1 ]] || { echo 'Unexpected build options' >&2; exit 2; }
+  case "$1" in
+    --frontend=origin) web=frontend ;;
+    --frontend=rust) web=rust-frontend ;;
+    *) echo 'Expected --frontend=origin or --frontend=rust' >&2; exit 2 ;;
+  esac
+fi
 [[ $(id -u) != 0 ]] || { echo 'Run as an ordinary user.' >&2; exit 1; }
 sha=$(git rev-parse HEAD)
 git diff --quiet HEAD -- || { echo 'Commit tracked changes before building.' >&2; exit 1; }
@@ -43,7 +53,7 @@ fi
 printf 'root:x:0:0:root:/root:/bin/bash\nbuilder:x:%s:%s:builder:/work/home:/bin/bash\n' "$(id -u)" "$(id -g)" > "$tmp/passwd"
 args=(--rm --platform linux/amd64 --user "$(id -u):$(id -g)" --cap-drop=ALL --security-opt=no-new-privileges
   --mount "type=bind,src=$tmp,dst=/work" --mount "type=bind,src=$tmp/passwd,dst=/etc/passwd,readonly"
-  --shm-size=1g -w /work/src -e HOME=/work/home -e PORTABLE_BASELINE="$base" -e MODE="$mode")
+  --shm-size=1g -w /work/src -e HOME=/work/home -e PORTABLE_BASELINE="$base" -e MODE="$mode" -e RC_TEST_FRONTEND="$web")
 image=$(docker image inspect --format '{{.Id}}' codex-rc-builder:local)
 echo "Building $sha with $image"
 cache="$PWD/.local/builder/downloads"
@@ -56,11 +66,11 @@ if [[ $mode == test ]]; then
   mkdir -p "$logs"
   status=0
   docker run "${args[@]}" "$image" bash scripts/container-job.sh test || status=$?
-  for log in operations.tap workspace-domains.tap browser.log; do
-    if [[ -f $tmp/result/$log ]]; then cp "$tmp/result/$log" "$logs/"; fi
+  for log in "$tmp"/result/*.{tap,log,failed}; do
+    if [[ -f $log ]]; then cp "$log" "$logs/"; fi
   done
   if [[ -n ${GITHUB_OUTPUT:-} ]]; then
-    for step in operations workspace-domains browser; do
+    for step in operations conversation tasks task-review usage delta review workspace-domains browser; do
       if [[ -f $tmp/result/$step.failed ]]; then echo "failed=$step" >> "$GITHUB_OUTPUT"; fi
     done
   fi

@@ -29,6 +29,7 @@ async def observe(origin, password, username, mode, titles, initial):
     process = await asyncio.create_subprocess_exec(
         "node",
         HERE / "pair_probe.mjs",
+        receipts.FRONTEND,
         stdin=asyncio.subprocess.PIPE,
         stdout=asyncio.subprocess.PIPE,
     )

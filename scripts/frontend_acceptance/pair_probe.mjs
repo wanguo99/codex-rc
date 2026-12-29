@@ -1,7 +1,12 @@
 // Called only by pair_probe.py with an isolated server and ephemeral credentials.
 import assert from 'node:assert/strict'
 import { json } from 'node:stream/consumers'
-import { engine, launchFixtureBrowser } from '../../frontend/tests/fixture-browser.mjs'
+import { pathToFileURL } from 'node:url'
+import { resolve } from 'node:path'
+
+const { engine, launchFixtureBrowser } = await import(
+  pathToFileURL(resolve(process.argv[2], 'tests/fixture-browser.mjs'))
+)
 
 const { origin, password, username, mode, count } = await json(process.stdin)
 assert.match(origin, /^https:\/\/127\.0\.0\.1:\d+$/)
