@@ -42,6 +42,8 @@ FIELDS = {"format", "inventory", "script", "binarySha256", "observations"}
 # renumbering or a previous schedule with the same phase totals.
 HTTP_SHA256 = "6ef150f0b55a8221c5b0f87f4792ad1c4053553565a6cd2f2766761f749ae359"
 PHASE_SHA256 = "3295dad25d54b326d863c1e81f3ac51531d3d4c836cf9ca964940338fd08b55c"
+F24_SHA256 = "f931c9776a8a5caa3b82dd4f289d22eff8b735caaeba6cd50bc03998837fc7bd"
+API_SHA256 = "7f48ec10250320ca53f8f1c77cd700175e44ebfd4232645693f5909d13cacc22"
 
 
 class Invalid(ValueError):
@@ -150,10 +152,13 @@ def http_contract():
     locks = proof["sources"][MAIN]["sha256"]
     # The refresh changed F24-094 without changing any of the 114 routes.
     definition = "docs/product-inventory/features/F24.jsonl"
-    require(hashlib.sha256(read_file(ROOT / definition)).hexdigest() == locks[definition], "wrong_catalog")
+    require(
+        locks[definition] == F24_SHA256 == hashlib.sha256(read_file(ROOT / definition)).hexdigest(),
+        "wrong_catalog",
+    )
     api = "docs/api-v2.json"
     raw = read_file(ROOT / api)
-    require(hashlib.sha256(raw).hexdigest() == locks[api], "wrong_contract_source")
+    require(locks[api] == API_SHA256 == hashlib.sha256(raw).hexdigest(), "wrong_contract_source")
     successes = {}
     for path, methods in decode(raw)["paths"].items():
         for method, operation in methods.items():

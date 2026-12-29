@@ -268,22 +268,49 @@ class AcceptanceTests(unittest.TestCase):
             self.assertEqual(self.check_cli("invalid", *original, retry)["reason"], "duplicate_json_key")
             path.write_bytes(raw)
 
+    def test_capture_sources_cannot_move_with_their_proof_while_routes_stay_unchanged(self):
+        original = self.batch(["auth"])
+        definition = "docs/product-inventory/features/F24.jsonl"
+        api = "docs/api-v2.json"
+        folder = self.root / "capture-source"
+        (folder / definition).parent.mkdir(parents=True)
+        sources = {path: (matrix.ROOT / path).read_bytes() for path in (definition, api)}
+        lines = sources[definition].splitlines()
+        row = json.loads(lines[93])
+        self.assertEqual(row["id"], "F24-094")
+        lines[93] = json.dumps(row | {"failure": "obsolete"}).encode()
+        altered = {definition: b"\n".join(lines) + b"\n", api: sources[api] + b"\n"}
+        valid = matrix.PROOF.read_bytes()
+        stale = self.root / "altered-lock.json"
+        with mock.patch.object(matrix, "ROOT", folder), mock.patch.object(matrix, "PROOF", stale):
+            for path, reason in ((definition, "wrong_catalog"), (api, "wrong_contract_source")):
+                for name, content in sources.items():
+                    (folder / name).write_bytes(altered[name] if name == path else content)
+                for paired in (False, True):
+                    with self.subTest(path=path, paired=paired):
+                        proof = json.loads(valid)
+                        if paired:
+                            proof["sources"][MAIN]["sha256"][path] = sha256(altered[path]).hexdigest()
+                        write_json(stale, proof)
+                        self.assertEqual(self.check_cli("invalid", *original)["reason"], reason)
+
     def test_stale_api_and_count_preserving_catalog_changes_are_rejected(self):
         original = self.batch(["auth"])
-        proof = json.loads(matrix.PROOF.read_bytes())
-        proof["sources"][MAIN]["sha256"]["docs/api-v2.json"] = json.loads(INITIAL_PROOF.read_bytes())[
-            "sources"
-        ][BACKEND]["sha256"]["docs/api-v2.json"]
+        valid = matrix.PROOF.read_bytes()
+        api = "docs/api-v2.json"
+        old_api = json.loads(INITIAL_PROOF.read_bytes())["sources"][BACKEND]["sha256"][api]
+        proof = json.loads(valid)
+        proof["sources"][MAIN]["sha256"][api] = old_api
         stale = self.root / "old-lock.json"
         write_json(stale, proof)
         with mock.patch.object(matrix, "PROOF", stale):
             self.assertEqual(self.check_cli("invalid", *original)["reason"], "wrong_contract_source")
             for field in ("devtoolSha256", "mergeBase"):
-                previous = proof[field]
-                proof[field] = "0" * len(previous)
+                proof = json.loads(valid)
+                proof[field] = "0" * len(proof[field])
                 write_json(stale, proof)
                 self.assertEqual(self.check_cli("invalid", *original)["reason"], "wrong_catalog")
-                proof[field] = previous
+            proof = json.loads(valid)
             proof["sources"][MAIN]["sha256"]["docs/product-inventory/features/F24.jsonl"] = "0" * 64
             write_json(stale, proof)
             self.assertEqual(self.check_cli("invalid", *original)["reason"], "wrong_catalog")
