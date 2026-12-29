@@ -17,3 +17,18 @@ python3 -B scripts/test_rust_baseline.py
 - 框架基础镜像为 `sha256:73d4dbfbeb93e5ddac3dfc0d0e3eebb5c961f9a1c02000da265c019569884b42`，匹配的 Rust 层为 `sha256:990c389a2b730d53a54132f6466fedbe46bdc77c034bc60d5c0afe5a51af6f44`。Rust 独立工具仍使用 `sha256:9972c2f76f80ba852e2500af519e2095a92c3c384acb5606a237b852cc31fff4`。
 - 在私有预演副本复用 npm、Chromium、五个打包 wheel。仅准备公共依赖时将四份 Python 清单交给单独的下载容器，未挂源码或状态。60 个 wheel 在基础镜像断网安装，pip check 和 Ruff 0.17.6 通过。依赖安装结果不代替可信审计回执。
 - 预演副本无推送远端。第 7 阶段前只在预演副本中提交主线和适配结果，保留原开发工作树及其构建缓存。
+
+## BASE-02 单向合并预演
+
+预演提交 `767bfc8a`。第一父提交 `454b23ad` 在原始回退点之上只增加 BASE-01 的四个文件。第二父提交为主线 `e31dde22`。共同编辑的五个文件均自动合并。Rust 子树仍为 `ba1a43f5ff3ddf4ba480c6acb8c97eb14b205a25`，原 1,442 条台账相同。Python、Web、测试、主线工具、清单和 v2 契约逐项比对主线。使用以下命令复查 Git 对象。
+
+```bash
+python3 -IB scripts/rust_baseline.py --merge 767bfc8a187102256857da8024b1d94e0085a838 454b23adcb4c1746d7da67f17fe7fc5c3026b6c3
+python3 -IB scripts/test_rust_devtool_profile.py
+```
+
+`61d83585` 引入分支 C 配置，选择现有 `rust/` 和主线 `frontend/`，保持 A 的参数。固定多来源试验的配置模板和目录独立。Devtool 0.35.13 文件摘要、C 的构建工具镜像、Cargo 清单、锁和离线依赖校验通过。新配置独立单测 4/4，开发快照的 `test-framework` 在 A 和 C 各 73/73，显式运行 A 后本地默认仍为 C。
+
+两组在 `61d83585` 的干净检出运行 `test-contract`。C 编译原版 Web，A 复用时重新核对摘要，均为 `a60ffc8017a1ad46748dd5a148aaeb5f1fc199f2a018f75721d8fc52cf693b3a`。OpenAPI、事件、生成类型和兼容检查通过，C 另验 Rust schema。两组使用断网容器和本批私有目录。此处没有执行正式候选构建。
+
+**适配前的实测失败**　旧质量套件 22 项中 1 项读取已删除的 `container-job.sh` 出错。前版选择 7 项中 1 项期望旧工作流的默认值，后续还会读取已删除的 `container-build.sh`。保留原结果，分开记录适配复验。
