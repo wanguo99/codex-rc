@@ -27,6 +27,7 @@ mod tls;
 mod tokens;
 mod trust;
 mod update_notice;
+mod updates;
 mod vault;
 mod web;
 

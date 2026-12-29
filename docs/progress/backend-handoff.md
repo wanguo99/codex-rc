@@ -1,6 +1,6 @@
-# Rust 后端开发交接 · 第 74 阶段复核完成
+# Rust 后端开发交接 · 第 75 阶段复核完成
 
-2026-12-29，`codex-rc` 的 `feature/rust-rc-backend` 分支。**P5-07 已复核。第 70 阶段 P5-08 完整设置与新增聊天偏好，清单 789–808，另含F21-140、F21-141，共 22 项。** 通用构建容器见[离线使用说明](../rust-rc-server.md#共用离线构建镜像)。本次交接只涉及开发分支，不含生产切换或正式发行。
+2026-12-29，`codex-rc` 的 `feature/rust-rc-backend` 分支。**P5 已总验收，第 75 阶段 P6-01 已完成更新控制面首轮实现，替换管理员更新 GET/POST 占位。** 通用构建容器见[离线使用说明](../rust-rc-server.md#共用离线构建镜像)。本次交接只涉及开发分支，不含生产切换或正式发行。
 
 ## Goal 与交接位置
 
@@ -49,6 +49,10 @@ P0 的 F23-045 已在 [P2-03](backend.md#p2-03) 补齐，旧报告里的阶段�
 - F20-036、F20-041 与 F21-140、F21-141 可扩展 [移动浏览器驱动](../../scripts/rust_terminal_browser.mjs) 和 [SSH 夹具](../../scripts/test_rust_terminal_browser.py)。分别测试粘贴取消、确认和独立开关，探测失败保留状态、成功发现同槽替换后不自动接入。用两个浏览器上下文验证保存、隐藏全部快捷键、恢复默认、左滑、取消及归档回退。手机视口与实机分列。
 - 继续核对 F01-029 服务关停和 F09-069、F09-078、F09-082 的真实排序交互。P6 仍需替换 [管理员更新占位](../../rust/src/stubs.rs) 中的 GET、POST，严格执行下方第 75～84 阶段与离线导入边界。
 
+### 第 75 阶段的实现入口
+
+`rust/src/updates.rs` 提供管理员更新控制面。只有 Rust 私有 `update-policy.json` 的 `managed:true` 且 `admins` 包含当前用户时才开放；状态来自 `update-cache.json`/`update-job.json`，配置和任务均使用私有原子文件。`check` 和候选一致的 `install` 进入持久邮箱，重复操作号幂等，活动任务返回 409。当前阶段不启动独立 updater，也不执行网络检查、下载、签名、换包或回退。直接复现可运行 `bash scripts/verify-rust-container.sh --dist .local/verify/src/frontend/dist cargo fmt clippy` 和 `bash scripts/verify-rust-container.sh --dist .local/verify/src/frontend/dist cargo all`。
+
 ### 本机验证入口
 
 保留现有 `.venv`、`rust/target`、原版静态资源及浏览器缓存。先检查权限与镜像，切勿在同一目录并行运行两个负责写入的会话。开发机的 `.local/verify/`、项目级本地信任规则与镜像均未提交。执行本地脚本前核对内容和路径。若本机入口不存在，按文末隔离环境及对应批次的可移植命令复现。
@@ -93,7 +97,7 @@ P3-01 开始时共 28 个不同的直接前置编号，其中五项为部分实�
 | P3 文件与消息 | [directories.rs](../../rust/src/directories.rs)、[limits.rs](../../rust/src/operations/limits.rs)、[messages.rs](../../rust/src/operations/messages.rs)、[interaction.rs](../../rust/src/interaction.rs) | 目录选择签名、SFTP 与原生元数据复查。只接受明确用户动作。不要用普通消息代替审批、问答或运行中补充 |
 | 写入与结算 | [operations.rs](../../rust/src/operations.rs)、[准入](../../rust/src/operations/admission.rs)、[写入队列](../../rust/src/operations/writer.rs)、[回执](../../rust/src/operations/receipts.rs)、[恢复](../../rust/src/operations/recovery.rs) | 登记、限额和操作 ID 去重在同一短事务。发送前复核身份与对象，事务内不等待原生网络。结果未知只可核对，不能重放 |
 
-截至 P5-07，[占位清单](../../rust/src/stubs.rs)列出 2 条路由，其中 1 条明确拒绝、1 条按类型占位，另列 0 个部分实现的操作。独立终端 WSS 默认关闭。H114 已有路由，整组竞争仍须复验。候选 `--package-info` 可核对 Rust 包信息，内嵌前端另记源码与摘要。
+截至 P6-01，[占位清单](../../rust/src/stubs.rs)不再列出管理员更新 GET/POST；更新控制面已移至 `rust/src/updates.rs`。独立终端 WSS 默认关闭。H114 已有路由，整组竞争仍须复验。候选 `--package-info` 可核对 Rust 包信息，内嵌前端另记源码与摘要。
 
 ## 交接时的验收边界
 

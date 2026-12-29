@@ -488,6 +488,7 @@ pub fn routes(app: App) -> Router {
         .merge(crate::directories::routes())
         .merge(crate::preferences::routes())
         .merge(crate::notifications::routes())
+        .merge(crate::updates::routes())
         .route("/terminal", get(crate::ssh::terminal::upgrade))
         .merge(crate::stubs::routes());
     Router::new()

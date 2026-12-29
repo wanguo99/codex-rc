@@ -1,0 +1,386 @@
+//! Administrator-scoped update control state.
+//!
+//! The Web process owns only a private mailbox.  A separate, explicitly
+//! installed updater may consume the queue; this module never starts a
+//! process, contacts GitHub, SSH, or Codex, and never reports an install as
+//! completed merely because it was accepted.
+use crate::{
+    auth::User,
+    web::{Api, App, BAD, DENIED, INTERNAL, INVALID_BODY},
+};
+use axum::{
+    Json, Router,
+    extract::{State, rejection::JsonRejection},
+    http::StatusCode,
+    routing::get,
+};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    time::{SystemTime, UNIX_EPOCH},
+};
+use uuid::Uuid;
+
+const POLICY: &str = "update-policy.json";
+const CACHE: &str = "update-cache.json";
+const JOB: &str = "update-job.json";
+const LOCK: &str = "update.lock";
+const ACTIVE: [&str; 5] = [
+    "queued",
+    "checking",
+    "downloading",
+    "verifying",
+    "switching",
+];
+
+#[derive(Clone, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct Preferences {
+    period: Period,
+    strategy: Strategy,
+    channel: Channel,
+    revision: Option<String>,
+    #[serde(default)]
+    confirm_automatic: bool,
+}
+
+#[derive(Clone, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct Request {
+    operation_id: Uuid,
+    action: Action,
+    #[serde(default)]
+    settings: Option<Preferences>,
+    #[serde(default)]
+    target: Option<String>,
+}
+
+#[derive(Clone, Copy, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+enum Action {
+    Check,
+    Install,
+    Configure,
+}
+#[derive(Clone, Copy, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+enum Period {
+    Daily,
+    Weekly,
+    Monthly,
+    Off,
+}
+#[derive(Clone, Copy, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+enum Strategy {
+    Notify,
+    Ignore,
+    Auto,
+}
+#[derive(Clone, Copy, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+enum Channel {
+    Stable,
+    Preview,
+}
+
+impl Period {
+    fn text(self) -> &'static str {
+        match self {
+            Self::Daily => "daily",
+            Self::Weekly => "weekly",
+            Self::Monthly => "monthly",
+            Self::Off => "off",
+        }
+    }
+}
+impl Strategy {
+    fn text(self) -> &'static str {
+        match self {
+            Self::Notify => "notify",
+            Self::Ignore => "ignore",
+            Self::Auto => "auto",
+        }
+    }
+}
+impl Channel {
+    fn text(self) -> &'static str {
+        match self {
+            Self::Stable => "stable",
+            Self::Preview => "preview",
+        }
+    }
+}
+
+fn invalid() -> crate::web::Fault {
+    BAD
+}
+fn conflict(message: &'static str) -> crate::web::Fault {
+    crate::web::Fault(StatusCode::CONFLICT, "HTTP_409", message)
+}
+
+fn private_file(path: &Path) -> Api<Option<Value>> {
+    let metadata = match fs::symlink_metadata(path) {
+        Ok(value) => value,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(_) => return Err(INTERNAL),
+    };
+    if !metadata.is_file() || metadata.file_type().is_symlink() {
+        return Err(INTERNAL);
+    }
+    let data = fs::read(path).map_err(|_| INTERNAL)?;
+    serde_json::from_slice(&data)
+        .map(Some)
+        .map_err(|_| INTERNAL)
+}
+
+fn read_named(dir: &Path, name: &str) -> Api<Option<Value>> {
+    private_file(&dir.join(name))
+}
+
+fn atomic_write(dir: &Path, name: &str, value: &Value) -> Api<()> {
+    let tmp = dir.join(format!(".{name}.{}.tmp", Uuid::new_v4()));
+    let bytes = serde_json::to_vec(value).map_err(|_| INTERNAL)?;
+    let result = (|| {
+        fs::write(&tmp, bytes).map_err(|_| INTERNAL)?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(&tmp, fs::Permissions::from_mode(0o600)).map_err(|_| INTERNAL)?;
+        }
+        fs::rename(&tmp, dir.join(name)).map_err(|_| INTERNAL)
+    })();
+    if result.is_err() {
+        let _ = fs::remove_file(tmp);
+    }
+    result
+}
+
+struct MailboxLock(PathBuf);
+impl Drop for MailboxLock {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.0);
+    }
+}
+fn lock(dir: &Path) -> Api<MailboxLock> {
+    let path = dir.join(LOCK);
+    match fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&path)
+    {
+        Ok(file) => {
+            drop(file);
+            Ok(MailboxLock(path))
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+            Err(conflict("已有更新任务正在处理，请稍后再试。"))
+        }
+        Err(_) => Err(INTERNAL),
+    }
+}
+
+fn number() -> f64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs_f64()
+}
+
+fn status(dir: &Path) -> Api<Value> {
+    let policy = read_named(dir, POLICY)?.unwrap_or_else(|| json!({}));
+    let cache = read_named(dir, CACHE)?.unwrap_or_else(|| json!({}));
+    let job = read_named(dir, JOB)?.unwrap_or_else(|| json!({}));
+    let managed = policy
+        .get("managed")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    let channel = policy
+        .get("channel")
+        .and_then(Value::as_str)
+        .unwrap_or("stable");
+    let state = job.get("state").and_then(Value::as_str).unwrap_or("idle");
+    let install_phase = match (job.get("action").and_then(Value::as_str), state) {
+        (Some("install"), "switching") => Some(
+            if job
+                .get("restarting")
+                .and_then(Value::as_bool)
+                .unwrap_or(false)
+            {
+                "restarting"
+            } else {
+                "installing"
+            },
+        ),
+        (Some("install"), value) if ["queued", "downloading", "verifying"].contains(&value) => {
+            Some(value)
+        }
+        _ => None,
+    };
+    Ok(json!({
+        "source": cache.get("source").and_then(Value::as_str).unwrap_or("github"),
+        "localAvailable": false, "localCommit": null,
+        "period": policy.get("period").and_then(Value::as_str).unwrap_or("off"),
+        "strategy": policy.get("strategy").and_then(Value::as_str).unwrap_or("ignore"),
+        "revision": policy.get("revision").and_then(Value::as_str),
+        "managed": managed, "configurable": managed, "latest": cache.get("latest").and_then(Value::as_str),
+        "currentCommit": cache.get("currentCommit").and_then(Value::as_str), "channel": channel,
+        "checkedAt": cache.get("checkedAt"), "installable": cache.get("installable").and_then(Value::as_bool).unwrap_or(false),
+        "state": state, "installPhase": install_phase, "downloadedBytes": cache.get("downloadedBytes"),
+        "totalBytes": cache.get("totalBytes"), "operationId": job.get("id"),
+        "error": job.get("error").or_else(|| cache.get("error"))
+    }))
+}
+
+fn admin(user: &User) -> Api<()> {
+    user.admin.then_some(()).ok_or(DENIED)
+}
+
+fn enabled(dir: &Path, user: &User) -> Api<()> {
+    let policy = read_named(dir, POLICY)?.ok_or(DENIED)?;
+    let allowed = policy
+        .get("managed")
+        .and_then(Value::as_bool)
+        .unwrap_or(false)
+        && policy
+            .get("admins")
+            .and_then(Value::as_array)
+            .is_some_and(|admins| admins.iter().any(|id| id.as_str() == Some(&user.id)));
+    allowed.then_some(()).ok_or(DENIED)
+}
+
+async fn read(State(app): State<App>, user: User) -> Api {
+    admin(&user)?;
+    user.recheck(&app).await?;
+    enabled(&app.cfg.dir, &user)?;
+    Ok(Json(status(&app.cfg.dir)?))
+}
+
+async fn submit(
+    State(app): State<App>,
+    user: User,
+    input: Result<Json<Request>, JsonRejection>,
+) -> Api<(StatusCode, Json<Value>)> {
+    admin(&user)?;
+    user.recheck(&app).await?;
+    enabled(&app.cfg.dir, &user)?;
+    let Json(request) = input.map_err(|_| INVALID_BODY)?;
+    if request
+        .target
+        .as_ref()
+        .is_some_and(|value| value.len() > 48)
+    {
+        return Err(invalid());
+    }
+    let _guard = lock(&app.cfg.dir)?;
+    let current = status(&app.cfg.dir)?;
+    match request.action {
+        Action::Configure => {
+            let Some(settings) = request.settings else {
+                return Err(invalid());
+            };
+            if request.target.is_some()
+                || matches!(settings.strategy, Strategy::Auto)
+                    && (!settings.confirm_automatic || matches!(settings.period, Period::Off))
+            {
+                return Err(conflict("此安装不支持所选策略，或缺少自动升级确认。"));
+            }
+            let old = current.get("revision").and_then(Value::as_str);
+            if settings.revision.as_deref() != old && settings.revision.is_some() {
+                return Err(conflict("更新设置已变更，请重新读取。"));
+            }
+            let admins = read_named(&app.cfg.dir, POLICY)?
+                .and_then(|value| value.get("admins").cloned())
+                .unwrap_or_else(|| json!([user.id]));
+            atomic_write(
+                &app.cfg.dir,
+                POLICY,
+                &json!({"managed":true,"admins":admins,"period":settings.period.text(),"strategy":settings.strategy.text(),"channel":settings.channel.text(),"revision":request.operation_id.to_string(),"owner":user.id}),
+            )?;
+        }
+        Action::Check => {
+            if request.settings.is_some() || request.target.is_some() {
+                return Err(invalid());
+            }
+            enqueue(&app.cfg.dir, &user.id, &request, false)?;
+        }
+        Action::Install => {
+            if request.settings.is_some() || request.target.is_none() {
+                return Err(invalid());
+            }
+            let expected = current.get("latest").and_then(Value::as_str);
+            if !current
+                .get("installable")
+                .and_then(Value::as_bool)
+                .unwrap_or(false)
+                || expected != request.target.as_deref()
+            {
+                return Err(conflict("候选版本已变化，请重新检查。"));
+            }
+            enqueue(&app.cfg.dir, &user.id, &request, true)?;
+        }
+    }
+    Ok((StatusCode::ACCEPTED, Json(status(&app.cfg.dir)?)))
+}
+
+fn enqueue(dir: &Path, user_id: &str, request: &Request, install: bool) -> Api<()> {
+    let existing = read_named(dir, JOB)?.unwrap_or_else(|| json!({}));
+    if existing.get("id").and_then(Value::as_str) == Some(&request.operation_id.to_string()) {
+        if existing.get("action").and_then(Value::as_str)
+            == Some(if install { "install" } else { "check" })
+        {
+            return Ok(());
+        }
+        return Err(conflict("操作编号已被其他更新任务使用。"));
+    }
+    if existing
+        .get("state")
+        .and_then(Value::as_str)
+        .is_some_and(|value| ACTIVE.contains(&value))
+    {
+        return Err(conflict("已有更新任务正在处理，请稍后再试。"));
+    }
+    atomic_write(
+        dir,
+        JOB,
+        &json!({"id":request.operation_id.to_string(),"action":if install { "install" } else { "check" },"target":request.target,"identity":{"user_id":user_id},"submitted":number(),"state":"queued"}),
+    )
+}
+
+pub fn routes() -> Router<App> {
+    Router::new().route("/admin/updates", get(read).post(submit))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn status_defaults_are_not_a_fake_success() {
+        let dir = tempfile::tempdir().unwrap();
+        let value = status(dir.path()).unwrap();
+        assert_eq!(value["state"], "idle");
+        assert_eq!(value["managed"], false);
+        assert_eq!(value["installable"], false);
+        assert!(value["operationId"].is_null());
+    }
+
+    #[test]
+    fn queue_is_durable_and_same_operation_is_idempotent() {
+        let dir = tempfile::tempdir().unwrap();
+        let operation = Uuid::new_v4();
+        let request = Request {
+            operation_id: operation,
+            action: Action::Check,
+            settings: None,
+            target: None,
+        };
+        enqueue(dir.path(), "admin-id", &request, false).unwrap();
+        enqueue(dir.path(), "admin-id", &request, false).unwrap();
+        let value = status(dir.path()).unwrap();
+        assert_eq!(value["state"], "queued");
+        assert_eq!(value["operationId"], operation.to_string());
+        assert_eq!(value["error"], Value::Null);
+    }
+}
