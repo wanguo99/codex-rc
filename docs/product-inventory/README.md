@@ -4,6 +4,8 @@
 
 [离线阅读](exports/html/index.html) · [全部表格](exports/README.md) · [开发队列](reports/gaps.md) · [运行验证](reports/verification.md) · [维护方法](MAINTENANCE.md)
 
+**2026-12-30 构建工具**　`d8721926` RC 内置 Devtool 升级至 0.35.14。中断和重试验证见 [F24-094](reports/verification.md#devtool-03514)。
+
 **2026-12-29 联调夹具**　`a7006493` 联调准备与复验按后端固定提交选择夹具。范围与证据见 [F24-094](reports/verification.md#matrix-fixtures)。
 
 **2026-12-29 CI 宿主环境**　`db5371f1` 将测试作业固定在 Ubuntu 24.04，保留 Python 3.13.5。范围与证据见 [F24-103](reports/verification.md#ci-runner)。

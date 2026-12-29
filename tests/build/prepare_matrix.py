@@ -17,7 +17,7 @@ import uuid
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from scripts.build.common import digest, git, key, main, private, require, write
-from scripts.build.snapshot import BASE, PRIVATE, SKIP, entries, revision, sources
+from scripts.build.snapshot import BASE, DEVTOOL_VERSION, PRIVATE, SKIP, entries, revision, sources
 
 # The versioned paths are part of the freeze. Never fall back to another directory.
 INITIAL = {
@@ -249,7 +249,7 @@ def describe(root, original=False, pins=None):
         integrationPlan=oid(
             root, pins["feature/rust-rc-integration"] + ":docs/progress/frontend-fe13-integration.md"
         ),
-        devtool=dict(version="0.35.13", sha256=tool),
+        devtool=dict(version=DEVTOOL_VERSION, sha256=tool),
         profiles=PROFILES,
     )
 

@@ -37,7 +37,7 @@ class ProfileTests(unittest.TestCase):
         return proc.stdout + proc.stderr
 
     def test_selections(self):
-        self.assertEqual(self.cli("--version").strip(), "0.35.13")
+        self.assertEqual(self.cli("--version").strip(), "0.35.14")
         self.cli("build", ok=False)
         self.cli("list", "build", "-b", D, ok=False)
         self.cli("config", "set", "-b", A)
@@ -103,6 +103,7 @@ class ProfileTests(unittest.TestCase):
         self.cli("build", "check", "-b", C)
         folder = self.root / "output" / C / "build/check"
         info = json.loads((folder / "inputs.json").read_bytes())
+        self.assertEqual(info["devtool"]["version"], self.cli("--version").strip())
         self.assertEqual(info["backendDirectory"], "rust")
         self.assertEqual(set(info["sources"]), {"frontend", "rust-backend"})
         self.assertEqual(info["sources"]["rust-backend"]["path"], "rust")

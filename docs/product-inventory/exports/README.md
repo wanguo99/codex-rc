@@ -2,7 +2,7 @@
 
 [清单首页](../README.md) · [离线阅读](html/index.html) · [维护规范](../MAINTENANCE.md)
 
-最新增量为 [`a7006493`](../reports/verification.md#matrix-fixtures)，仅更新 F24-094 的联调检查。[此前的 CI 修正](../reports/verification.md#ci-runner) `db5371f1` 调整 F24-103 的条件，补充 F24-102 的检查位置。此前的[构建专项](../reports/verification.md#build-framework)核对 22 项功能和 1 条交互。功能表和交互表的「变更提交」按时间追加。「主线提交」与同序检查版本键共同指明位置，历史验收按原批次查阅。
+最新增量 [`d8721926`](../reports/verification.md#devtool-03514) 更新 F24-094 的中断与重试说明。前次增量 [`a7006493`](../reports/verification.md#matrix-fixtures)，仅更新 F24-094 的联调检查。[此前的 CI 修正](../reports/verification.md#ci-runner) `db5371f1` 调整 F24-103 的条件，补充 F24-102 的检查位置。此前的[构建专项](../reports/verification.md#build-framework)核对 22 项功能和 1 条交互。功能表和交互表的「变更提交」按时间追加。「主线提交」与同序检查版本键共同指明位置，历史验收按原批次查阅。
 
 ## 按用途选表
 
@@ -20,7 +20,7 @@ CSV 使用 UTF-8 和字节顺序标记，首行是中文表头。导入时选择
 | [native.csv](native.csv) | 76 | 查原生 RPC 请求、通知与结果处理 | 按类别及原生名称 |
 | [migrations.csv](migrations.csv) | 25 | 查数据库变更、关联表及历史边界 | 按迁移版本 |
 | [source-files.csv](source-files.csv) | 746 | 逐个核对受控文件、归属及排除 | 按合入前路径 |
-| [source-delta.csv](source-delta.csv) | 297 | 历次产品变更的文件摘要和直接引用 | 按产品提交与路径 |
+| [source-delta.csv](source-delta.csv) | 307 | 历次产品变更的文件摘要和直接引用 | 按产品提交与路径 |
 | [web-bindings.csv](web-bindings.csv) | 836 | 查控件、事件绑定、交互归属和静态入口 | 按提取的绑定记录 |
 | [acceptance.csv](acceptance.csv) | 8,600 | 筛选条件、操作、预期、拒绝方式与各类证据编号 | 按 F 或 W，包含 6 条已替换 |
 | [assertions.csv](assertions.csv) | 7,899 | 把 V 号对应到 JS 位置、套件、条件和断言 | 按登记位置，含 29 条没有直接命中的记录 |

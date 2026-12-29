@@ -11,7 +11,7 @@ import uuid
 
 from .common import Task, digest, fresh, git, key, main, private, read, require, write
 
-
+DEVTOOL_VERSION = "0.35.14"
 INPUTS = {
     "backend",
     "frontend",
@@ -235,7 +235,7 @@ def capture():
         sources=selected,
         locks=lock_digests,
         contracts={p: files["docs/" + p][0] for p in ["api-v2.json", "events-v2.json"]},
-        devtool={"version": "0.35.13", "sha256": tool},
+        devtool={"version": DEVTOOL_VERSION, "sha256": tool},
     )
     write(task.check / "inputs.json", record)
     reports = private(task.root / ".local/acceptance" / record["run"] / task.profile)

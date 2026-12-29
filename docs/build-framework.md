@@ -25,7 +25,7 @@ sha256sum -c devtool.sha256
 ./devtool build test -b config-origin-backend-origin-frontend
 ```
 
-`--jobs` 覆盖本次任务的 `BUILD_JOBS`，默认 8。Cargo 使用这个作业数。后端 unittest 根据作业数和可用 CPU 并发执行，最多同时运行 4 个独立模块。Devtool 0.35.13 仍按依赖顺序逐个执行任务。同一配置的构建和清理互斥，遇到 `output busy` 先确认当前任务已结束。不同配置可并行，写入同一下载缓存、Web 缓存或 Cargo 目标时仍需排队。
+`--jobs` 覆盖本次任务的 `BUILD_JOBS`，默认 8。Cargo 使用这个作业数。后端 unittest 根据作业数和可用 CPU 并发执行，最多同时运行 4 个独立模块。Devtool 按依赖顺序逐个执行任务。同一配置的构建和清理互斥，遇到 `output busy` 先确认当前任务已结束。不同配置可并行，写入同一下载缓存、Web 缓存或 Cargo 目标时仍需排队。
 
 ## 选择任务
 
@@ -57,7 +57,7 @@ sha256sum -c devtool.sha256
 2. 用 `.local/acceptance/<run>/<配置名>/` 的独立副本核对输入、每个任务的 JSON 回执及失败附件。带独立回执的任务启动先写 `incomplete`，完成后改为 `verified` 或 `failed`。审计缺证或进程被强制结束时可能保留 `incomplete`。还须检查 Devtool 整体退出码与本次发布的产物，历史成功目录可能仍在。
 3. 核对 Web 与单文件的 `frontendSha256`、运行编号和来源。升级候选保留旧资源后另记 `stagedFrontendSha256`，应与最终内嵌资源一致。导出时用 `OUT` 指向全新、无链接的目录。导出支持单文件任务和候选任务，目标已存在则拒绝。
 
-**中断后重试。** Devtool 0.35.13 的宿主任务可能在旧子进程退出前释放输出锁。RC 会跟踪本轮启动的任务容器。中断后先确认本次进程及容器均已退出，再在同一配置重试。如果无法确认，请另用独立检出。不要仅凭锁可用判断旧任务已停止。见[中断复验](progress/build-framework.md#devtool-interrupt)。
+**中断后重试。** Devtool 0.35.14 收到 `SIGINT` 或 `SIGTERM` 后，会在持有输出锁期间停止当前宿主任务进程组，分别返回 130 或 143。RC 单独跟踪并回收本轮容器。等入口退出，确认本轮容器已结束，再用原配置重试。自行脱离进程组的任务或入口被强制杀死时，还需核对残留进程。无法确认时请用独立检出。见[中断复验](progress/build-framework.md#devtool-interrupt)。
 
 ## 镜像、断网与清理
 
@@ -66,7 +66,7 @@ sha256sum -c devtool.sha256
 - Python 依赖按实际基础镜像 ID 和任务所需的各份依赖锁分组，保存在 `.local/builder/downloads/wheels/<键>/` 下。开发检查、普通装配和纯打包分别准备。只有 pip 成功完成的目录才进入缓存，后续逐文件核对摘要和成员。每次仍离线创建独立虚拟环境并运行 `pip check`。遇到损坏时，待使用该缓存的任务结束后把对应目录移出留证，再联网准备。
 - `OFFLINE=1` 禁止下载安装依赖。事先准备对应镜像、npm、wheels、浏览器以及前序依赖。可将同一平台、镜像和锁文件对应的缓存完整拷贝到各自目录。离线机器也可以由维护者直接在 `.local/builder/downloads/wheels/` 放置可信的 `*.whl` 集合，需自行验证来源和完整性。原版 Python 组合的全套测试需要实时 npm 和 Python 审计，只有在允许审计联网时再指定 `RC_ONLINE_AUDIT=1`。Rust 组合使用 `RUST_QUALITY_AUDIT` 和独立取得的 `RUST_QUALITY_AUDIT_SHA256`。按[回执检查](../scripts/build/audit_receipt.py)绑定 Rust 提交、当前 npm 与 Python 锁、审计时间及原始结果。外部回执覆盖 npm 和 Python 生产依赖。另行记录 `Cargo.lock` 摘要并用冻结依赖编译，未执行 Cargo 漏洞扫描。证据不全返回 2，已确认不合格返回 1。
 - `.local/build-cache/web/` 按所选 Web 来源、工具脚本、任务配置、镜像和 npm 锁隔离。复用前复算资源与元数据摘要，错误时停止。按 `cacheKey` 将损坏的那一项移至单独目录留证，在无并发任务时重试。Cargo 复用依赖目标，每次清理并重新编译服务主包，避免遗漏内嵌资源增删。
-- `./devtool clean frontend` 清该任务的工作目录和已登记产物。无参数 `clean` 沿默认任务依赖清理。0.35.13 中 `all` 与 `test` 是任务组，按名清理请选具体任务。需要清整个配置时使用 `./devtool distclean -b config-origin-backend-origin-frontend`，会移除该配置的 `build`、`target` 和 `image`。请事先导出要保留的结果。其余配置、`.local` 缓存和独立验收记录不在清理范围内。
+- `./devtool clean frontend` 清该任务的工作目录和已登记产物。无参数 `clean` 沿默认任务依赖清理。`all` 与 `test` 是任务组，按名清理请选具体任务。需要清整个配置时使用 `./devtool distclean -b config-origin-backend-origin-frontend`，会移除该配置的 `build`、`target` 和 `image`。请事先导出要保留的结果。其余配置、`.local` 缓存和独立验收记录不在清理范围内。
 
 ## 生成候选和更新
 
@@ -110,11 +110,11 @@ env.RC_BACKEND.choices.rust = "rust"
 
 ## 给 Devtool 维护者的建议
 
-本专项沿用 0.35.13。以下是适用于其他工程的改进建议，尚未作为上游功能交付。
+下表保留 0.35.13 的评审记录。RC 已采用 0.35.14 的[宿主任务中断修复](https://github.com/wanguo99/devtool/blob/aa35e25b9ca6aecbe2afc0be329bb572837ceea3/src/devtool_core/execution/host.py)。其余建议仅供参考，容器策略、候选校验和清理范围继续由 RC 定义。
 
-| 优先级与位置 | 现有行为与改进建议 | 建议的上游回归用例 |
+| 优先级与位置 | 0.35.13 的行为与改进建议 | 建议的上游回归用例 |
 | --- | --- | --- |
-| P0 · [宿主任务执行](https://github.com/wanguo99/devtool/blob/24ff36442b738ecfe59117ee76cec668e3426483/src/devtool_core/execution/component_build.py#L50-L105) | 内置容器已有中断处理，宿主任务直接等待 Shell。建议统一回收进程组和子任务，确认退出后才释放输出锁。 | 宿主任务启动孙进程，在启动、执行和发布前分别送出中断。验证退出码、无残留和重试互斥。 |
+| P0（已修复） · [宿主任务执行](https://github.com/wanguo99/devtool/blob/24ff36442b738ecfe59117ee76cec668e3426483/src/devtool_core/execution/component_build.py#L50-L105) | 内置容器已有中断处理，宿主任务直接等待 Shell。建议统一回收进程组和子任务，确认退出后才释放输出锁。 | 宿主任务启动孙进程，在启动、执行和发布前分别送出中断。验证退出码、无残留和重试互斥。 |
 | P1 · [任务执行与发布](https://github.com/wanguo99/devtool/blob/24ff36442b738ecfe59117ee76cec668e3426483/src/devtool_core/execution/runner.py#L9-L31) | 仅逐任务发布。RC 需要用候选预检文件判断是否导出中间程序。建议传入只读的顶层目标、当前任务名、调用编号和计划，结束时提供整轮状态。 | 同一个后端任务作为直接目标或候选依赖时可以区分。最后一步发布失败时整轮不报告成功，前次成功产物仍可识别。 |
 | P1 · [内置容器](https://github.com/wanguo99/devtool/blob/24ff36442b738ecfe59117ee76cec668e3426483/src/devtool_core/execution/component_build.py#L88-L98) | 固定断网、源码与工作目录挂载适合普通编译。建议支持显式的只读依赖、缓存读写范围、单任务网络策略和镜像 ID 校验。 | 依赖准备可以按配置联网，编译保持断网，只读缓存目录不可写，镜像不符时任务不启动。 |
 | P2 · [依赖次序与清理](https://github.com/wanguo99/devtool/blob/24ff36442b738ecfe59117ee76cec668e3426483/src/devtool_core/planning/graph.py#L28-L39) | 无参数清理按默认目标逆序遍历，指定任务名时要求任务有构建命令。建议为聚合目标提供明确的清理范围和预览。 | 依赖图含共享节点时，清理顺序稳定、节点只执行一次，其他配置不受影响。 |
