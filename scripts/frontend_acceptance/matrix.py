@@ -8,7 +8,8 @@ from pathlib import Path
 import re
 import sys
 
-from fe11_snapshot import progress_views, tables
+from fe11_snapshot import progress_views
+from fe13_inventory import history_tables as tables
 from owners import OWNERS, owner
 
 ROOT = Path(__file__).resolve().parents[2]

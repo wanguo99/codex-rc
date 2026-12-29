@@ -42,13 +42,13 @@ B_ONLY = {
 }
 
 
-def inventory(retired):
+def inventory(retired, book=BOOK):
     features = index(
         json.loads(line)
-        for p in sorted((BOOK / "features").glob("*.jsonl"))
+        for p in sorted((book / "features").glob("*.jsonl"))
         for line in p.read_bytes().splitlines()
     )
-    mapping = index(map(json.loads, (BOOK / "mappings/interaction-feature.jsonl").read_bytes().splitlines()))
+    mapping = index(map(json.loads, (book / "mappings/interaction-feature.jsonl").read_bytes().splitlines()))
     live = sorted(mapping.keys() - retired.keys())
     require(len(features) == 1442 and len(live) == 7152 and len(retired) == 6, "Review inventory scope")
     reverse = {key: set() for key in features}
@@ -326,9 +326,11 @@ def collect(commit, manifest):
         require(source["group"] == group and source["checkout"] == commit, "Candidate mismatch")
         retired = report["retired"]
         require(summary.setdefault("retired", retired) == retired, "Successor mismatch")
+        live, linked = inventory(retired, lab / "docs/product-inventory")
         if rows is None:
-            live, features = inventory(retired)
+            features = linked
             rows = observed(live)
+        require(live == list(rows) and linked == features, "Different A/B inventories")
         browser(rows, group, links)
         runs = report["runs"]
         nodes[group] = {r.get("node") for r in runs.values() if "diagnostic" not in r}

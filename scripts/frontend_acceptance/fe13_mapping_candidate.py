@@ -5,7 +5,7 @@ from difflib import SequenceMatcher
 from functools import cache
 
 from fe11_baseline import require, tree
-from fe11_snapshot import CURRENT
+from fe13_inventory import checkout_inventory
 from fe13_mapping_sources import PRODUCT, contents, parts
 
 # Reviewed replacements use a unique code fragment, never a best-effort line
@@ -179,15 +179,7 @@ def locate(commit, ref):
 
 
 def reconcile(rows, commit):
-    base = tree(CURRENT)
-    candidate = tree(commit)
-    prefix = ("frontend/", "backend/", "docs/product-inventory/")
-    files = lambda t: {
-        name: blob
-        for name, blob in t.items()
-        if name.startswith(prefix) or name in ("docs/api-v2.json", "docs/events-v2.json")
-    }
-    require(files(candidate) == files(base), "Review main source changes")
+    inventory = checkout_inventory(commit)
     targets = defaultdict(dict)
     unresolved = defaultdict(list)
     counts = Counter()
@@ -203,5 +195,11 @@ def reconcile(rows, commit):
             targets[key][ref] = {"kind": status, "target": target}
             if not target:
                 unresolved[ref].append(key)
-    summary = dict(commit=commit, states=dict(counts), changedIds=len(changed), unresolved=dict(unresolved))
+    summary = dict(
+        commit=commit,
+        inventory=inventory,
+        states=dict(counts),
+        changedIds=len(changed),
+        unresolved=dict(unresolved),
+    )
     return targets, summary

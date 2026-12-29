@@ -7,7 +7,8 @@ permissions:
   contents: read
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
@@ -19,21 +20,37 @@ jobs:
     env:
       WEB: ${{ matrix.web }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Prepare the pinned build image
-        run: make builder
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.13.5'
+      - name: Verify the pinned Devtool binary
+        shell: bash
+        run: |
+          set -euo pipefail
+          expected='65a778f01c9627ab369b6325611b504f725024040dba5c978ac83b027a89b4c4  devtool'
+          [[ -x devtool && ! -L devtool && -f devtool.sha256 && ! -L devtool.sha256 ]]
+          [[ "$(sha256sum devtool)" == "$expected" ]]
+          [[ "$(<devtool.sha256)" == "$expected" ]]
+          [[ "$(./devtool --version)" == 0.35.13 ]]
       - name: Run checks in the Linux builder
         id: checks
-        run: bash scripts/container-build.sh test --frontend=${{ matrix.frontend }} --backend=origin
+        shell: bash
+        run: |
+          umask 077
+          case "$WEB" in
+            frontend) ./devtool build test -b config-origin-backend-origin-frontend ;;
+            rust-frontend) ./devtool build test -b config-origin-backend-rust-frontend ;;
+            *) echo "Unknown Web directory" >&2; exit 2 ;;
+          esac
       - name: Record failed frontend tests
         if: failure() && steps.checks.outputs.failed != '' && steps.checks.outputs.failed != 'browser'
         shell: bash
         env:
           SUITE: ${{ steps.checks.outputs.failed }}
-          LOGS: ${{ steps.checks.outputs.logs }}
         run: |
           failed=""
           while IFS= read -r line; do
@@ -44,19 +61,17 @@ jobs:
               echo "::error file=$WEB/tests/${BASH_REMATCH[1]},line=${BASH_REMATCH[2]},col=${BASH_REMATCH[3]}::$failed"
               failed=""
             fi
-          done < "$LOGS/$SUITE.tap"
-      - uses: actions/upload-artifact@v4
+          done < "$RUNNER_TEMP/$SUITE.tap"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: failure() && steps.checks.outputs.failed != '' && steps.checks.outputs.failed != 'browser'
         with:
           name: ${{ matrix.frontend }}-${{ steps.checks.outputs.failed }}-${{ github.run_attempt }}
-          path: ${{ steps.checks.outputs.logs }}/${{ steps.checks.outputs.failed }}.tap
+          path: ${{ runner.temp }}/${{ steps.checks.outputs.failed }}.tap
           retention-days: 7
           if-no-files-found: error
       - name: Locate browser failure
         if: failure() && steps.checks.outputs.failed == 'browser'
         shell: bash
-        env:
-          LOGS: ${{ steps.checks.outputs.logs }}
         run: |
           # Publish only the fixture location, never arbitrary browser output.
           while IFS= read -r line; do
@@ -64,11 +79,11 @@ jobs:
               echo "::error file=$WEB/tests/${BASH_REMATCH[1]},line=${BASH_REMATCH[2]},col=${BASH_REMATCH[4]:-1}::Browser regression"
               break
             fi
-          done < "$LOGS/browser.log"
-      - uses: actions/upload-artifact@v4
+          done < "$RUNNER_TEMP/browser.log"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: failure() && steps.checks.outputs.failed == 'browser'
         with:
           name: ${{ matrix.frontend }}-browser-${{ github.run_attempt }}
-          path: ${{ steps.checks.outputs.logs }}/browser.log
+          path: ${{ runner.temp }}/browser.log
           retention-days: 7
           if-no-files-found: error

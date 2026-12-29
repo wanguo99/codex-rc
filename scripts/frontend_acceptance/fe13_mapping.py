@@ -13,9 +13,9 @@ from pathlib import Path
 import sys
 
 from fe11_baseline import index, require, tree
-from fe11_features import records
-from fe11_snapshot import CURRENT, LIVE, encoded, inventory_digest
+from fe11_snapshot import CURRENT, encoded
 from fe13_mapping_history import History, numbered
+from fe13_mapping_inventory import records, review
 from fe13_mapping_repairs import repair_scopes
 from fe13_mapping_review import BOOTSTRAP, GAPS, SCOPE
 from fe13_mapping_sources import HISTORY, PRODUCT, Locations, check_checkout, contents, excerpt, unit_sites
@@ -186,7 +186,7 @@ def follow_up(key, item, history):
 
 class Mapping:
     def __init__(self, rust=RUST):
-        require(inventory_digest(BOOK) == LIVE, f"Review inventory changes after {CURRENT}")
+        self.inventory, self.updated = review(BOOK)
         require(
             {p: b for p, b in tree(PRODUCT).items() if p.startswith("frontend/")}
             == {p: b for p, b in tree(HISTORY).items() if p.startswith("frontend/")},
@@ -348,6 +348,8 @@ class Mapping:
             if key in self.active and accepted.get(k)
         }
         details = {}
+        if key in self.updated:
+            details["workingInventory"] = {"commit": self.inventory["commit"], **self.updated[key]}
         if web:
             details["inventoryWeb"] = dict(snapshot=self.web_commit, **web)
         if key in self.active:
@@ -413,6 +415,7 @@ def main():
             sys.stdout.buffer.write(data)
             return
     summary = statistics(rows, args.rust_commit)
+    summary["workingInventory"] = audit.inventory
     if args.rust_commit in RUST_SNAPSHOTS:
         require(
             tuple(summary[k] for k in ("pendingFeatures", "pendingWithW", "pendingW"))
@@ -435,7 +438,11 @@ def main():
             require(key in rows or key in audit.operations, f"Unknown ID {key}")
             detail = audit.detail(rows[key]) if key in rows else audit.operations[key]
             if args.candidate:
-                detail["candidate"] = {"commit": args.candidate, "web": targets.get(key, {})}
+                detail["candidate"] = {
+                    "commit": args.candidate,
+                    "inventory": summary["candidate"]["inventory"],
+                    "web": targets.get(key, {}),
+                }
             if results:
                 detail["observations"] = results.get(key, [])
             print(json.dumps(detail, ensure_ascii=False, indent=2))

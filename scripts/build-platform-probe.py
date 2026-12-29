@@ -32,6 +32,20 @@ def reject_image_math(archive):
             raise RuntimeError("Unexpected Pillow ImageMath in the Linux executable")
 
 
+def verify_web(archive, assets):
+    """Check the bytes PyInstaller will extract, including compressed representations."""
+    expected = {
+        "web/" + path.relative_to(assets).as_posix(): path for path in assets.rglob("*") if path.is_file()
+    }
+    actual = {name for name in archive.toc if name.startswith("web/")}
+    if actual != expected.keys():
+        raise RuntimeError("The embedded Web file list does not match the staged assets")
+    for name, path in expected.items():
+        if archive.extract(name) != path.read_bytes():
+            raise RuntimeError(f"Incorrect embedded Web file: {name}")
+    return len(expected)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
@@ -42,6 +56,7 @@ def main():
         "--candidate", action="store_true", help="Build Codex RC with the staged portable release assets"
     )
     parser.add_argument("--desktop", action="store_true", help="Build the windowed Windows controller.")
+    parser.add_argument("--frontend", choices=("frontend", "rust-frontend"), default="frontend")
     parser.add_argument("--source", type=Path, help="Use the declared predecessor checkout.")
     parser.add_argument("--sqlite-library", type=Path, help="Embed a verified Linux libsqlite3.so.0.")
     args = parser.parse_args()
@@ -49,7 +64,7 @@ def main():
         parser.error("--desktop requires a native Windows build from the current source")
     root = args.source.resolve(strict=True) if args.source else Path(__file__).resolve().parents[1]
     output = args.output.resolve()
-    assets = root / "frontend" / "dist"
+    assets = root / args.frontend / "dist"
     if not (assets / "index.html").is_file():
         parser.error("Build frontend/dist before packaging")
     service = args.service or args.candidate
@@ -97,7 +112,9 @@ def main():
         for file in ("web_identity.py", "update_state.py"):
             extras += ["--add-data", f"{root / 'backend/codex_rc/server' / file}:updater"]
     # PyInstaller logs its startup banner before parsing command-line flags.
-    build_environment = os.environ | {"PYI_LOG_LEVEL": "WARN"}
+    # PyInstaller traverses a set when ordering base_library.zip. Stabilize
+    # that order only in the bundler, leaving the service and tests unchanged.
+    build_environment = os.environ | {"PYI_LOG_LEVEL": "WARN", "PYTHONHASHSEED": "1"}
     sqlite_version = None
     if args.sqlite_library:
         sqlite_path = args.sqlite_library.resolve(strict=True)
@@ -142,7 +159,9 @@ def main():
     if sys.platform == "linux":
         from PyInstaller.archive.readers import CArchiveReader
 
-        reject_image_math(CArchiveReader(str(executable)))
+        archive = CArchiveReader(str(executable))
+        reject_image_math(archive)
+        embedded = verify_web(archive, assets)
     if args.desktop:
         if not executable.is_file() or not executable.stat().st_size:
             raise RuntimeError("The Windows desktop package was not created.")
@@ -194,6 +213,8 @@ def main():
                     raise RuntimeError("The candidate did not load the selected bundled SQLite runtime.")
         else:
             evidence = json.loads(result.stdout)
+        if sys.platform == "linux":
+            evidence["verifiedWebFiles"] = embedded
         evidence["coldRunSeconds"] = round(perf_counter() - start, 3)
     with executable.open("rb") as stream:
         evidence["packageSha256"] = hashlib.file_digest(stream, "sha256").hexdigest()

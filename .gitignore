@@ -21,3 +21,12 @@ rust/target/
 *.sqlite3-*
 *.db
 *.db-*
+
+# Devtool local selections, published task files and private build state
+/output/
+/rust-frontend/node_modules/
+/rust-frontend/dist/
+/rust-frontend/.static-asset-retention.json
+/rust-frontend/.vite/
+/rust-backend/target/
+.ruff_cache/

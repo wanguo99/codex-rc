@@ -7,7 +7,8 @@ import json
 
 from fe11_baseline import lines, require, tree
 from fe11_features import Sources, compare, span, unique_lines
-from fe11_snapshot import CURRENT, tables
+from fe11_snapshot import CURRENT
+from fe13_inventory import history_tables
 from fe13_mapping_review import ORIGIN, SITES
 from matrix import BOOK, ROOT
 
@@ -141,7 +142,7 @@ class Locations:
         # of the same F/W to the commit which happened to change its wording.
         self.initial = {
             row["id"]: row
-            for name, data in tables(BOOK).items()
+            for name, data in history_tables(BOOK).items()
             if name.startswith(("features/F", "interactions/W"))
             for row in map(json.loads, data.splitlines())
         }

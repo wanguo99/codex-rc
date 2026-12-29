@@ -1,5 +1,15 @@
 # 源码覆盖与遗漏检查
 
+## db5371f1 托管 CI
+
+[增量表](../exports/source-delta.csv)加入 CI 工作流、工作流回归和构建进度三份文件的对象与摘要。[F24-103](../features/F24.md#f24-103)记录宿主条件和检查位置。原测试的定位不变。
+
+## eeeaea9b 构建框架
+
+本轮登记 40 笔提交、177 条文件版本，涉及 84 个路径。另在删除提交中列出 4 个移除的路径，删除后没有新的文件对象。按[提交与文件](../sources/delta.jsonl)或[表格](../exports/source-delta.csv)回查 Git 对象、字节数、摘要、用途与直接引用。移除的 `Makefile`、`scripts/build-update.sh`、`scripts/container-build.sh`、`scripts/container-job.sh` 在[提交记录](../changes/main-commits.jsonl)中标明，旧证据仍按原提交读取。
+
+[位置对照](../sources/relocations.jsonl)为共用的浏览器与传输夹具、平台探针及单文件检查补充 188 个区间。未修改的场景保留原始提交及结论。新配置和专用脚本的使用范围见[专项核对](verification.md#build-framework)。
+
 ## 6cf115d1 手机交互浮窗和偏好读取
 
 [增量文件](../sources/delta.jsonl)和[表格](../exports/source-delta.csv)补充本次 17 个文件的来源和用途。前端位置与等待策略、后端身份核对与慢读计时分别列出，[验证范围](verification.md#mobile-preferences)只覆盖实际检查的场景。

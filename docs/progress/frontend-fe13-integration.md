@@ -6,6 +6,8 @@
 
 [01 源码](#source-layout) · [02 构建](#build-selection) · [03 矩阵](#coverage) · [04～07 四组实测](#four-pairs) · [08 整改](#issue-loop) · [09 升级回退](#migration) · [10 收录评估](#final-review)
 
+> 2026-12-29 前端交接补充。联调分支原稿保留在 `7453d099`。本页更新了联调 02 的构建入口。请先核对并同步主线 BUILD-16 及后续变更，再按实际来源准备独立副本。本轮未改联调分支。
+
 ## 给联调负责人的交接
 
 目标是回答两个问题。原版 Vue + Python 支持的每项产品能力，新版 Vue + Rust 能否完整支持？观察到的差异由前端、后端、共同契约还是验证条件引起？
@@ -82,33 +84,26 @@ rust-rc-integration/
 3. 仅替换发生变化的来源快照，检查不相关目录无变化。快照和来源清单同批提交。构建报告另记联调提交、脚本版本、构建器、浏览器、输入和输出摘要，避免提交文件自引用本次提交号。
 4. 保留每轮结果。上游发生变更时先重跑受影响组合和共用场景。最终验收冻结同批版本重跑四组，不拼接不同批次的通过记录。
 
-### 拟实现的命令行接口
+### 采用主线 Devtool
 
-**以下是目标接口示例。** 编制时旧脚本未实现两个选择参数。先完成参数解析、拒绝负例和来源校验，再使用这些命令。不得根据旧脚本的退出码推断它已识别参数。
+主线 `5bfac26d` 已交付[构建框架](../build-framework.md)和[固定来源四组演练](build-matrix.md)。先核验 Devtool，再按组合准备源码、专项夹具和 `configs/build/` 配置。演练回执只能说明当次版本的构建与已执行场景。联调 01～10 仍须对本批版本执行。
 
 ```bash
-# A　原版前端 + Python
-bash scripts/container-build.sh build --frontend=origin --backend=origin
-# B　重构前端 + Python
-bash scripts/container-build.sh build --frontend=rust --backend=origin
-# C　原版前端 + Rust
-bash scripts/container-build.sh build --frontend=origin --backend=rust
-# D　重构前端 + Rust
-bash scripts/container-build.sh build --frontend=rust --backend=rust
-
-# Makefile 对应写法
-make build
-make build FRONTEND=rust BACKEND=rust
+# 按 A、B、C、D 逐组运行。只在对应配置和源码均已就绪的隔离检出执行。
+./devtool build test -b config-origin-backend-origin-frontend
+./devtool build test -b config-origin-backend-rust-frontend
+./devtool build test -b config-rust-backend-origin-frontend
+./devtool build test -b config-rust-backend-rust-frontend
 ```
 
 | 规则 | 预期行为 |
 | --- | --- |
-| 取值 | 每项只接受 `origin` 或 `rust`，分别表示原版和新版。新版 Web 仍是 Vue 3 + TypeScript。 |
-| 默认 | 两项独立默认 `origin`。给定动作后省略两个选择参数选 A，单选 `--frontend=rust` 选 B，单选 `--backend=rust` 选 C。 |
-| 适用模式 | `test`、`build`、`package`、`update` 共享选择规则。指定操作尚无实现时报告不支持，保留原有基线程序、备份、签名等检查。 |
-| 错误处理 | 无效值、空值、重复参数、未知参数、来源不全、锁文件或摘要不符、输出冲突均以非零退出，不能自动选别的组合。 |
-| 组合可用性 | 主线当前仅 A。迁移后的前端分支支持 A/B，后端分支支持 A/C，联调分支支持 A/B/C/D。正式版始终固定 A。 |
-| 输出 | 显式组合默认按 `.local/artifacts/<联调提交>/<前端>-<后端>/<动作>/` 隔离。保留旧版不带选择参数的调用、既有 `OUT` 约定和拒绝覆盖行为。显式输出目录也须彼此隔离。 |
+| 选择 | 一次一个完整配置。临时指定 `-b` 不改本地偏好，省略时用本检出已保存的配置。正式发行固定 A。 |
+| 双参数 | 前端分支可用[只输出配置名的脚本](../../scripts/build-selection.sh)，每项只接受 `origin` 或 `rust`，独立缺省为 `origin`。参数不直接传给 Devtool。联调时优先显式选择上表对应配置。 |
+| 任务 | 默认 `all` 生成单文件，`test` 执行工程测试，`package` 和 `update` 要求干净提交与有效前序。保留各组实际打包能力和发布限制。 |
+| 错误处理 | 无效值、空值、重复参数、未知参数、来源不全、锁文件或摘要不符、导出冲突均以非零退出，不切换组合。 |
+| 组合 | 主线仅 A，前端分支 A/B。后端分支另核对 C 的实际目录和配置，联调固定来源须将后端原 `rust/` 显式映射到 `rust-backend/`。只在具备完整输入时启用 C/D。 |
+| 输出 | `output/<配置>/` 为任务工作区。以 `.local/acceptance/<本轮编号>/<配置>/` 和独立的 `OUT` 导出目录保留各批证据。 |
 
 ### 资源装配与核验
 
@@ -118,7 +113,7 @@ make build FRONTEND=rust BACKEND=rust
 - Python 源码默认读取 `frontend/dist`，打包器也从此取资源。Rust 当前通过 `../frontend/dist/` 编译时嵌入。分别注入 `CODEX_RC_WEB_COMMIT` 与 `CODEX_RC_RUST_COMMIT`，Web 构建标识追溯到实际前端来源。不可把联调提交号同时冒充两份产品源码提交。
 - Python 候选打包须保留干净的已提交 Git 工作副本和版本一致性检查。只装配未跟踪的 `dist`。发布清单中的提交必须与候选检出提交相同，原始 Web 来源在独立证据中记录。普通临时导出没有完整 Git 信息时只作开发验证，不能冒充候选打包通过。
 - `prepare-portable-release.mjs` 会修改首页、保留旧资源并生成 `portable-release.json`。单独记录前版来源和封装前后摘要。A/C、B/D 各自的原始资源必须一致，封装产物按同一加工阶段和基线比较。逐组核验嵌入文件和服务下载内容，区分公开资源与内部发布清单。A/B 和 C/D 各自的后端源码来源必须一致，两份 Rust 程序可能因嵌入资源不同而有不同的程序摘要。
-- 复用前端分支 `scripts/frontend_acceptance/fe12_rust/build.py` 的来源及资源核验思路，新增参数化入口。保留 FE12 的历史指纹及原有判定，不直接替换历史常量。
+- 用主线 `tests/build/prepare_matrix.py` 和 `tests/build/verify_matrix.py` 复核固定来源与资源，补齐本批专项夹具。保留 FE12 的历史指纹及原有判定，不直接替换历史常量。
 
 **验收**　测试默认、单选、双选、缺失源码、非法参数和并行输出。故意把 B 或 D 的 Web 资源换成 A 的隔离副本时，来源校验必须拒绝。只有对应资源已实际加载，才能进入业务验收。
 

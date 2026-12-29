@@ -16,10 +16,10 @@ import shlex
 
 from condition_assertions import strip_probe
 from fe11_browser import bases, reviewed_sites, validated_calls
-from fe11_current import changes
 from fe11_delta import PLAN, REVISED, SITES, SITES_SHA256, signatures
-from fe11_snapshot import LIVE, encoded, inventory_digest, tables
+from fe11_snapshot import encoded
 from fe13_coverage_runs import ENGINES, inspect_run, link_replays
+from fe13_inventory import coverage_changes, inventory_commit
 from fe13_lab import ledger, verify
 from hits import (
     CURRENT,
@@ -30,7 +30,7 @@ from hits import (
     relocation,
     source_line,
 )
-from matrix import BOOK, HISTORY, ROOT, index, read, require, validate
+from matrix import HISTORY, ROOT, index, read, require, validate
 from run_browser import log_digests
 
 
@@ -246,10 +246,11 @@ def reconcile(lab, replay=(), names=None, manifest=None):
     source = verify(lab)
     rows = ledger(lab)
     validate(rows)
-    require(inventory_digest(BOOK) == LIVE, "Review current inventory")
+    book = lab / "docs/product-inventory"
+    require(inventory_commit(book) == source["backend"], "Wrong lab inventory")
     live = index(
         row
-        for p in sorted((BOOK / "interactions").glob("*.jsonl"))
+        for p in sorted((book / "interactions").glob("*.jsonl"))
         for row in map(json.loads, p.read_bytes().splitlines())
     )
     retired = {k: r["successors"] for k, r in live.items() if r.get("life") == "已替换"}
@@ -261,12 +262,12 @@ def reconcile(lab, replay=(), names=None, manifest=None):
         "Review active W list",
     )
     sites = reviewed_sites()
-    changed = changes(BOOK, tables(BOOK))
+    changed = coverage_changes(book)
     delta = delta_sites(lab / "frontend")
     reference = references(rows)
     contracts = {
         o["id"]: o["transport"]
-        for o in map(json.loads, (BOOK / "contracts/web.jsonl").read_bytes().splitlines())
+        for o in map(json.loads, (book / "contracts/web.jsonl").read_bytes().splitlines())
     }
     exclusive = exclusive_routes((live[k] for k in active), contracts)
     runs, samples = {}, {}

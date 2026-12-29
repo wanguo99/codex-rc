@@ -24,7 +24,7 @@
 
 ## 架构与接口
 
-- [FE13 前端开发计划](progress/frontend-fe13.md)列出新旧目录隔离、构建参数和功能验收的 16 个阶段。[独立联调方案](progress/frontend-fe13-integration.md)供另一个会话接手四组对照和收录评估。目录与构建的实际状态见[FE13 迁移记录](progress/frontend-fe13-baseline.md)。
+- [FE13 前端开发计划](progress/frontend-fe13.md)列出新旧目录隔离、构建参数和功能验收的 16 个阶段。[独立联调方案](progress/frontend-fe13-integration.md)供另一个会话接手四组对照和收录评估。[FE13 迁移记录](progress/frontend-fe13-baseline.md)保留初版做法，当前按 [Devtool 双前端构建](progress/frontend-fe13-build16.md)执行。
 - [前端工作台架构与代码入口](progress/frontend-architecture.md)说明启动装配、会话选择、失效清理及 v2 适配器迁移。复测命令见[前端测试](testing.md#前端)。
 - [手机会话管理七阶段开发与验收](mobile-session-development.md)记录消息恢复、大历史窗口、跨设备终端、计划和目标的开发进度及验证范围。
 - [手机远程会话管理需求确认](mobile-session-decisions.md)涵盖对话、持久终端、子智能体、任务目标、工作计划和连接诊断。
@@ -51,6 +51,8 @@
 
 ## 开发与验收
 
+- [Devtool 构建指南](build-framework.md)涵盖首次构建、任务与产物、断网缓存、候选和特性分支同步。固定来源和验证步骤见[四组联调](progress/build-matrix.md)。
+- [构建框架专项](progress/build-framework.md)记录原生 Devtool 入口的实施顺序、固定来源和分阶段验收。
 - [统一产品功能清单](product-inventory/README.md)按业务、页面、接口和验收条件检索，附[开发队列](product-inventory/reports/gaps.md)、[验证证据](product-inventory/reports/verification.md)与[维护规范](product-inventory/MAINTENANCE.md)。
 - [单一服务实施与验证](single-service-implementation.md)记录当前改动、接口调整、保留的存储格式和发布状态。
 - [单一服务代码审查与清理清单](single-service-code-review.md)（2026-12-26）列出 Local 退役残留、Central 去名边界、前后端一致性、架构及工作台体验问题，附复现步骤和验收建议。

@@ -10,7 +10,7 @@ Codex RC（Remote Control）让你继续在 Linux 或 Windows 终端使用 Codex
 
 正式版服务部署使用 Linux x64 单文件，源码用于开发和构建。旧版 Windows 服务端构建已停用，Linux 服务仍可通过 SSH 接入 [Windows 目标](docs/getting-started.md#windows-原生目标)。[当前交接](docs/enterprise-refactor-work-plan.md#当前接手点) · [旧版桌面控制台记录](docs/windows-desktop.md)
 
-本开发分支保留主线的 `frontend/` 和 `backend/`。新版 Vue 工作台在 [rust-frontend/](rust-frontend/)，沿用 TypeScript 和 v2 接口。默认构建仍使用原版 Vue 和 Python。开发及验证入口见[前端进度](docs/progress/frontend.md)和[迁移记录](docs/progress/frontend-fe13-baseline.md)。Rust 服务由独立后端分支维护。
+本开发分支保留主线的 `frontend/` 和 `backend/`。新版 Vue 工作台在 [rust-frontend/](rust-frontend/)，沿用 TypeScript 和 v2 接口。正式发行固定使用原版 Vue 和 Python。开发时用 [Devtool 选择 A 或 B](docs/progress/frontend-fe13-build16.md)。开发及验证入口见[前端进度](docs/progress/frontend.md)和[迁移记录](docs/progress/frontend-fe13-baseline.md)。Rust 服务由独立后端分支维护。
 
 > 从旧版本升级前请先检查数据库版本。当前源码使用 schema 25，已有 schema 21 至 24 的部署（包括公开 v0.0.4）需先[在隔离副本上升级并核对授权](docs/central-m7-operations.md#offline-schema-23)。含 `prepare-upgrade` 的新版单文件可一次完成停服后的备份、副本迁移和授权预检，保留原库供回退。
 
@@ -73,7 +73,7 @@ flowchart LR
 
 ### 环境要求
 
-- RC 服务端：Linux x86_64。单文件候选无需另装 Python、Node.js 或 npm；源码开发需要 Python 3.11+、Node.js 20.19+ / 22.12+、Git、OpenSSL。Linux 本地与 CI 共用 [Ubuntu 22.04 构建容器](docs/shared-release.md#container-builder)，发行候选在 Ubuntu 24.04 复验。运行单文件无需 Docker。
+- RC 服务端运行在 Linux x86_64。单文件候选无需另装 Python、Node.js、npm 或 Docker。开发机和 CI 通过 [Devtool 与 Docker](docs/build-framework.md) 构建，Linux 候选在 Ubuntu 22.04 打包、Ubuntu 24.04 复验。
 - 目标设备：兼容的 Codex CLI、共享 App Server 和可从服务主机访问的 SSH 服务。
 - 基础联调以已有 0.173.0 协议验证为基线；不保证所有 Codex 版本和实验性接口兼容。
 
@@ -155,17 +155,16 @@ codex resume --remote 'unix://' SESSION_ID
 
 欢迎提交问题、建议及改进。开发前请阅读 [AGENTS.md](AGENTS.md)，优先使用隔离模拟环境复现问题。
 
+Linux x86_64 开发机使用有 Docker 权限的普通账号，准备 Git、Bash、curl、GNU coreutils 和 Python 3.11+。在可信检出中核对[工具来源和摘要](docs/tools/devtool.md)，首次选择原版 Web 与 Python 后端。
+
 ```bash
-.venv/bin/pip install -r requirements-dev.txt
-PYTHONPATH=backend .venv/bin/python -B -m unittest discover -s tests -v
-.venv/bin/ruff check backend tests scripts
-npm --prefix frontend run test:domain
-npm --prefix frontend run test:assets
-npm --prefix frontend run build
-# 首次浏览器测试需要安装 Playwright Chromium
-(cd frontend && npx playwright install chromium)
-npm --prefix frontend run test:browser
+sha256sum -c devtool.sha256
+./devtool config set -b config-origin-backend-origin-frontend
+./devtool build
+./devtool build test
 ```
+
+只构建 Web 可执行 `./devtool build frontend`。默认构建按工作区实际内容生成 `output/config-origin-backend-origin-frontend/target/backend/codex-rc`。测试分组、离线缓存和候选生成方式见[构建指南](docs/build-framework.md)。
 
 维护人员可使用 `python3 scripts/inspect-build-artifacts.py --root .local` 或 `python3 scripts/inspect-build-artifacts.py --release-root /path/to/deployment` 只读预览历史依赖和发布版本保留情况；详见[维护重构计划](docs/maintenance-refactor-plan.md)。
 

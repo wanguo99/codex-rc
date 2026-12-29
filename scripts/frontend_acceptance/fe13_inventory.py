@@ -1,0 +1,164 @@
+"""Bind each FE13 checkout to one reviewed main baseline and recover the frozen FE11 tables.
+
+The inventory directory can be an exported source tree without Git. Source provenance
+for a named candidate always requires its Git objects and never falls back to HEAD.
+"""
+
+from functools import cache
+import json
+from pathlib import Path
+import re
+import subprocess
+
+from fe11_baseline import require
+import fe11_snapshot as frozen
+
+
+ROOT = Path(__file__).resolve().parents[2]
+ORIGIN = frozen.CURRENT
+BUILD16 = "5bfac26db9f1c9834ce4deb49451468372cf7fe8"
+BUILD16_LIVE = "abfa8ef38269f61cee1da00fc4ee071bd465a5050e6735045e1efe1ae997310a"
+BUILD16_TABLES = "1d8a47bb6b7ba134b1b8974ab577a4ab4fa730d9aab4536073c587adc3f686ba"
+BASELINES = {
+    "d73e40869623939a7471bf6794d63bc7ce0b801a": ORIGIN,
+    "1378274c79be16a20d3456afa83244b7e8a544a0": BUILD16,
+}
+DEFINITION_COUNT = 310
+MAIN_INPUTS = ("docs/product-inventory", "frontend", "backend", "docs/api-v2.json", "docs/events-v2.json")
+
+
+@cache
+def _trees(commit):
+    require(re.fullmatch(r"[0-9a-f]{40}", commit), "Expected full commit ID")
+    data = subprocess.check_output(
+        ["git", "ls-tree", "-z", "--full-tree", f"{commit}^{{commit}}", "--", *MAIN_INPUTS], cwd=ROOT
+    )
+    result = {}
+    for line in data.rstrip(b"\0").decode().split("\0"):
+        info, path = line.split("\t", 1)
+        result[path] = info
+    require(result.keys() == set(MAIN_INPUTS), "Incomplete main projection")
+    return result
+
+
+def checkout_inventory(commit):
+    trees = _trees(commit)
+    baseline = BASELINES.get(trees["docs/product-inventory"].split()[-1])
+    require(baseline and trees == _trees(baseline), "Review main source changes")
+    return baseline
+
+
+def inventory_commit(book):
+    signature = frozen.inventory_digest(book)
+    require(signature in {frozen.LIVE, BUILD16_LIVE}, "Review inventory changes")
+    return BUILD16 if signature == BUILD16_LIVE else ORIGIN
+
+
+def build16_definitions(data):
+    records = list(map(json.loads, data.splitlines()[DEFINITION_COUNT:]))
+    require(len(records) == 25 and len({r["id"] for r in records}) == 23, "Unexpected BUILD-16 changes")
+    return records
+
+
+def _build16_inverse(inputs):
+    """Reverse both rounds, including the second updates to F24-102 and F24-103."""
+    require(frozen.digest(inputs.items()) == BUILD16_TABLES, "Different BUILD-16 tables")
+    result = inputs.copy()
+    baseline = json.loads(inputs["baseline.json"])
+    del baseline["revieweeeaea9b"]
+    result["baseline.json"] = (json.dumps(baseline, ensure_ascii=False, indent=2) + "\n").encode()
+    definitions = build16_definitions(inputs["changes/definitions.jsonl"])
+    for name, count in (("definitions", DEFINITION_COUNT), ("main-commits", 21), ("verification", 9)):
+        path = f"changes/{name}.jsonl"
+        lines = inputs[path].splitlines(keepends=True)
+        result[path] = b"".join(lines[:count])
+    changed = {}
+    for change in reversed(definitions):
+        key = change["id"]
+        folder = "features" if key.startswith("F") else "interactions"
+        path = f"{folder}/{key[:3]}.jsonl"
+        if path not in changed:
+            changed[path] = result[path].splitlines(keepends=True)
+        lines = changed[path]
+        n = int(key[4:]) - 1
+        row = json.loads(lines[n])
+        require(row["id"] == key and row["revision"] == change["commit"], f"Wrong prior version {key}")
+        del row["revision"]
+        lines[n] = frozen.encoded(row | change["prior"])
+    for path, lines in changed.items():
+        result[path] = b"".join(lines)
+    _restore_scope(result)
+    require(frozen.digest(result.items()) == frozen.LIVE_TABLES, "Different 9b68fa97 tables")
+    return result
+
+
+def _restore_scope(result):
+    """Five feature reviews kept their prior records. Nine scopes use the original F24 wording."""
+    features = {r["id"]: r for r in map(json.loads, result["features/F24.jsonl"].splitlines())}
+    for path in ("acceptance/feature.jsonl", "mappings/independent.jsonl"):
+        lines = result[path].splitlines(keepends=True)
+        for i, line in enumerate(lines):
+            row = json.loads(line)
+            key = row["id"]
+            if key not in features:
+                continue
+            if path.startswith("acceptance") and key in {
+                "F24-094",
+                "F24-102",
+                "F24-154",
+                "F24-155",
+                "F24-156",
+            }:
+                previous = row["previous"]
+                del previous["origin"]
+                lines[i] = frozen.encoded(previous)
+            if path.startswith("mappings") and key in {
+                "F24-074",
+                "F24-076",
+                "F24-094",
+                "F24-097",
+                "F24-102",
+                "F24-103",
+                "F24-107",
+                "F24-154",
+                "F24-156",
+            }:
+                feature = features[key]
+                row["scope"] = f"独立核对{feature['name']}。{feature['when']}。"
+                lines[i] = frozen.encoded(row)
+        result[path] = b"".join(lines)
+
+
+@cache
+def previous_tables(book):
+    if inventory_commit(book) == ORIGIN:
+        return frozen.live_tables(book)
+    return _build16_inverse({name: (book / name).read_bytes() for name in frozen.names(book)})
+
+
+@cache
+def _first(book):
+    initial = previous_tables(book)
+    return frozen.previous_inputs(initial, frozen.first_inverse(initial), frozen.FIRST_TABLES, "da458a80")
+
+
+@cache
+def history_tables(book):
+    if inventory_commit(book) == ORIGIN:
+        return frozen.tables(book)
+    changes = map(json.loads, frozen.PREVIOUS.read_bytes().splitlines())
+    return frozen.previous_inputs(_first(book), changes, frozen.TABLES, "FE0–10")
+
+
+def coverage_changes(book):
+    from fe11_current import batch_changes, changes
+
+    if inventory_commit(book) == ORIGIN:
+        return set(changes(book, history_tables(book)))
+    early = batch_changes(history_tables(book), _first(book), frozen.FIRST_PRODUCT, 6, 74, {"F": 14, "W": 50})
+    late = batch_changes(_first(book), previous_tables(book), frozen.PRODUCT, 1, 18, {"F": 6, "W": 12})
+    require(not early.keys() & late.keys(), "Unexpected overlapping changes")
+    changed = early.keys() | late.keys()
+    records = build16_definitions((book / "changes/definitions.jsonl").read_bytes())
+    changed.update(r["id"] for r in records)
+    return changed

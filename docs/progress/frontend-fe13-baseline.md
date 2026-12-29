@@ -2,6 +2,8 @@
 
 [开发计划](frontend-fe13.md) · [进度](frontend.md) · [前端架构](frontend-architecture.md) · [联调交接](frontend-fe13-integration.md)
 
+> 本文记录 FE13.1～3 的原始做法。下文旧脚本及 Makefile 命令仅限相应历史提交。FE13.14b 起使用 [Devtool 双前端配置](frontend-fe13-build16.md)。
+
 ## FE13.1　2026-12-29 分离目录
 
 开始时 `feature/rust-rc-frontend` 与远端同为 `013b64c14359afa1ff67cc3f2345e66a95a7ade4`，受控与未跟踪改动为空。旧工作台目录仅另有已忽略的依赖与构建缓存。主线 `9b68fa976d734ff71ae3ac42d74d9a41b14510c9`，Rust 只读参照 `881b641535ea74a2ae56984523a57f6215a8bd6a`，已比计划基线增加 P6-02。联调分支的计划提交为 `7453d099`。
@@ -69,7 +71,7 @@ npm --prefix rust-frontend run test:matrix
 
 ## FE13.2　选择两套实现
 
-`fc91ed0576c5c55c6499d51dbf1553bfcb6055f4` 接入[参数校验](../../scripts/build-selection.sh)、[容器入口](../../scripts/container-build.sh)、[构建任务](../../scripts/container-job.sh)和[直接核验嵌入资源](../../scripts/frontend_artifacts.py)。`a83652a8f29ea1e3ab79ad5f0ad86cf42b0e8a86` 增加[隔离 HTTPS 读取](../../scripts/portable-bundle-smoke.py)。原版对应 `origin`，新版对应 `rust`。参数值不表示 Git 远端。
+`fc91ed0576c5c55c6499d51dbf1553bfcb6055f4` 接入[参数校验](https://github.com/wanguo99/codex-rc/blob/fc91ed0576c5c55c6499d51dbf1553bfcb6055f4/scripts/build-selection.sh)、[容器入口](https://github.com/wanguo99/codex-rc/blob/fc91ed0576c5c55c6499d51dbf1553bfcb6055f4/scripts/container-build.sh)、[构建任务](https://github.com/wanguo99/codex-rc/blob/fc91ed0576c5c55c6499d51dbf1553bfcb6055f4/scripts/container-job.sh)和[直接核验嵌入资源](https://github.com/wanguo99/codex-rc/blob/fc91ed0576c5c55c6499d51dbf1553bfcb6055f4/scripts/frontend_artifacts.py)。`a83652a8f29ea1e3ab79ad5f0ad86cf42b0e8a86` 增加[隔离 HTTPS 读取](../../scripts/portable-bundle-smoke.py)。原版对应 `origin`，新版对应 `rust`。参数值不表示 Git 远端。
 
 ```bash
 # 当前工作树需要干净，直接调用要求本机已有约定的 Linux 构建镜像

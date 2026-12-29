@@ -1,6 +1,6 @@
 # Codex RC 新版前端开发计划 FE13
 
-2026-12-29 · `feature/rust-rc-frontend` · **实施中** · [进度](frontend.md) · [目录和构建](frontend-fe13-baseline.md)
+2026-12-29 · `feature/rust-rc-frontend` · **实施中** · [进度](frontend.md) · [目录迁移](frontend-fe13-baseline.md) · [当前构建](frontend-fe13-build16.md)
 
 [前端进度](frontend.md) · [历史验收](frontend-fe12.md) · [统一功能清单](../product-inventory/README.md) · [独立联调交接](frontend-fe13-integration.md)
 
@@ -58,32 +58,25 @@
 2. 在前端分支同一可审查变更中完成新版迁移和原版恢复。迁移先保持文件内容与权限不变，再单独审查新增路径适配。仓库外的缓存、依赖目录、构建产物、私有配置均不迁入 Git。
 3. 用 `git rev-parse <迁移提交>:rust-frontend` 对比 `<迁移前提交>:frontend`。用相同方法比对原版 `frontend`、`backend` 及 `docs/product-inventory` 与固定主线。当前两个 Web 树分别有 649 和 333 个受控文件，验收以实际树 ID 为准。
 4. 排查前端分支遗留的 `rust/`、专用构建脚本、示例及文档引用。先区分已退役程序和配对测试仍依赖的 `rust_fixture`、`rust_cli` 等夹具。移出当前构建选择，解除依赖并通过回归后再单独清理过时代码，保留历史提交。禁止把早期试用版改名当作最新后端。
-5. 同阶段完成最小 CI 路径调整。`scripts/container-job.sh` 当前在 `frontend/` 运行新版专有的 `quality:architecture`、`test:matrix` 等任务。迁移后让这些任务及其依赖安装、资源读取和报告路径指向新版，原版仍执行主线任务。目录和脚本分别审查、同批验证后推送，不留下只完成目录切换的不可用版本。
+5. 同阶段完成最小 CI 路径调整。迁移前的 `scripts/container-job.sh` 在 `frontend/` 运行新版专有的 `quality:architecture`、`test:matrix` 等任务。迁移后让这些任务及其依赖安装、资源读取和报告路径指向新版，原版仍执行主线任务。目录和脚本分别审查、同批验证后推送，不留下只完成目录切换的不可用版本。
 6. 补齐新版目录的忽略规则及开发说明。保留原版默认入口。后续对新版的修改仅进入新版目录和前端专用工具。
 
 **验收**　提交目录对照和树 ID 记录。新旧源码可独立检出，原版来源一致，重构成果无漏迁。迁移失败时从固定提交在隔离副本复核，不回写其他工作树。
 
 ### FE13.2 统一构建选择
 
-本分支已扩展 `scripts/container-build.sh` 和 Makefile，见[选择和验证](frontend-fe13-baseline.md)。具体四组、来源核验及负例按[联调构建约定](frontend-fe13-integration.md#build-selection)执行。
+FE13.2 的[原始选择器和验证记录](frontend-fe13-baseline.md)按历史提交复查。FE13.14b 同步后使用[主线 Devtool](frontend-fe13-build16.md)。四组、来源和负例见[联调构建约定](frontend-fe13-integration.md#build-selection)。
 
-| 选项 | `origin` | `rust` |
-| --- | --- | --- |
-| `--frontend` / `FRONTEND` | `frontend/` | `rust-frontend/` |
-| `--backend` / `BACKEND` | `backend/` | `rust-backend/` |
-
-- 两个选择相互独立，未指定的一项取 `origin`。这里的 `origin` 是原版实现。脚本仍须给出动作，`make build` 或 `bash scripts/container-build.sh build` 省略两个选择参数时继续选择 A。四种模式 `test`、`build`、`package`、`update` 采用相同语义。联调可用性取决于已到位的源码与构建能力。
-- 使用 `bash scripts/container-build.sh build --frontend=rust --backend=origin` 或 `make build FRONTEND=rust BACKEND=origin` 构建 B。先识别并校验参数，再选择实际依赖、锁文件、构建器及测试，拒绝未知值、重复参数、缺失目录和不支持的操作。不得忽略选项、静默改用原版或临时拉取其他分支。
-- 前端分支负责 A/B 和通用选择规则。C/D 在本分支缺少新版后端时明确报错，由后端和联调会话完成对应构建。正式发布仍限定 A，显式构建候选不会发布或部署。
-- Python 和 Rust 均按既有规则读取 `frontend/dist`。在每组独立的临时装配目录将所选产物放到该位置，校验静态资源及压缩文件摘要。禁止通过覆盖仓库内原版 `dist`、切分支或软链接切换实现。
-- Python 候选打包从干净的 Git 检出构建，只装配未跟踪的静态产物。保留候选清单与检出提交一致的检查，另记 Web 和服务源码来源。按提交、组合和动作分开保存输出及 A/B 测试报告，保留旧命令的外部输出约定及显式 `OUT` 语义，拒绝输出冲突。
-- 打包时每组复制自己的静态目录，禁止修改共用资源。现有 `test` 入口把日志写进 `RUNNER_TEMP` 或 `.local/test-reports`。除 `OUT` 外，还要单独隔离各组日志、失败标记和临时状态，同步核对 CI 读取报告的路径。
+- 开发时显式选择 `-b config-origin-backend-origin-frontend`（A）或 `-b config-origin-backend-rust-frontend`（B）。未指定 `-b` 时读取这个检出保存的配置。正式发行固定 A。
+- 需要独立参数时先用 `bash scripts/build-selection.sh --frontend=rust --backend=origin` 得到配置名，再交给 Devtool。解析器缺省项为 `origin`，不编译、不改配置、不切分支。未知、重复、目录或锁文件缺失、配置未启用均报错。C/D 交由后端和联调会话启用。
+- 每组在临时目录装配 Web，锁文件、生成类型、实际构建源码和静态资源逐项核验，禁止覆盖工作树中的原版 `dist`。普通任务使用显式记录的工作区快照，正式候选必须使用干净提交。
+- 输出分 `output/<配置>/`，另以 `.local/acceptance/<本轮编号>/<配置>/` 留存回执。`OUT` 仅用于导出，已有路径或链接拒绝覆盖。CI 每组单独运行，按组合区分失败日志与注记。
 
 **验收**　覆盖默认、单选、双选、非法值和缺源码。分别访问 A/B 实例，核实加载的 HTML、脚本及样式与所选前端相符，互换资源的负例必须失败。
 
 ### FE13.3 迁移测试和构建验证
 
-- 逐类检查 CI、`scripts/container-job.sh`、`scripts/frontend_acceptance/`、浏览器驱动、API 生成、资源预算和打包脚本。区分历史路径、主线路径、开发源码路径、临时装配路径，禁止全仓字符串替换。
+- 逐类检查 CI、`scripts/build/web-tests.sh`、`scripts/frontend_acceptance/`、浏览器驱动、API 生成、资源预算和打包脚本。区分历史路径、主线路径、开发源码路径、临时装配路径，禁止全仓字符串替换。
 - 新版独立安装依赖，核查生成类型、源码映射、测试入口及打包路径。原版始终读取自己的锁文件。CI 显式执行 A 和 B，防止目录恢复后只运行原版测试。
 - 复用 `run_browser.py` 的前端目录参数，为固定使用历史提交和摘要的 FE11/FE12 工具增加独立的当前版本入口。旧断言、失败和指纹继续按历史提交复验。
 - 对照迁移前后同一输入下的资源清单、启动、登录、会话切换、草稿、计划和审批。构建标识引起的摘要差异逐项说明。禁止以编译成功替代页面核验。

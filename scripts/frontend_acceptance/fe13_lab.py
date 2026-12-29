@@ -15,10 +15,10 @@ import sys
 from tempfile import TemporaryDirectory
 
 from fe13_history import BASE
+from fe13_inventory import checkout_inventory
 from pair_evidence import resources
 
 ROOT = Path(__file__).resolve().parents[2]
-ORIGIN = "9b68fa976d734ff71ae3ac42d74d9a41b14510c9"
 MATRIX = "83c6b6f00db62c3a27a66f4dfde7117f82c5dd0f600fbfa18c152cfbd88606d9"
 FOLDERS = ("backend", "tests", "scripts", "docs")
 WEBS = {"origin": "frontend", "rust": "rust-frontend"}
@@ -64,12 +64,11 @@ def inputs(commit, web):
         "Expected full commit",
     )
     source = WEBS[web]
-    for name in ("backend", "frontend", "docs/product-inventory", "docs/api-v2.json", "docs/events-v2.json"):
-        check(revision(f"{commit}:{name}") == revision(f"{ORIGIN}:{name}"), f"Changed main source: {name}")
+    origin = checkout_inventory(commit)
     return dict(
         checkout=commit,
-        backend=ORIGIN,
-        frontend=ORIGIN if web == "origin" else commit,
+        backend=origin,
+        frontend=origin if web == "origin" else commit,
         group="AB"[web == "rust"],
         source=source,
         tree=revision(f"{commit}:{source}"),

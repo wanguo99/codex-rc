@@ -76,10 +76,10 @@ class Review:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
-    parser.add_argument("--web", choices=("frontend", "rust-frontend"), default="frontend")
+    parser.add_argument("--frontend", choices=("frontend", "rust-frontend"), default="frontend")
     args = parser.parse_args()
     review = Review()
-    review.frontend(Path(args.web), "current")
+    review.frontend(Path(args.frontend), "current")
     review.frontend(Path("/work/previous/frontend"), "previous")
     review.python()
     for name in (

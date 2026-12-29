@@ -7,7 +7,8 @@ import json
 import re
 
 from fe11_baseline import git, index, require, tree
-from fe11_snapshot import CURRENT, encoded
+from fe11_snapshot import encoded
+from fe13_inventory import checkout_inventory
 from fe13_mapping import EXPORT
 from fe13_mapping_results import results_by_id
 from fe13_mapping_sources import HISTORY
@@ -34,7 +35,7 @@ def observation(n, row, item):
     require(bool(row["device"].strip()), "Specify viewport or test scope")
     return dict(
         date=date.fromisoformat(row["date"]).isoformat(),
-        inventoryCommit=CURRENT,
+        inventoryCommit=checkout_inventory(row["commit"]),
         commit=row["commit"],
         status=row["status"],
         locations=paths,

@@ -1,5 +1,15 @@
 # Codex RC 优化重构开发工作计划
 
+## 2026-12-29 前端开发分支同步 BUILD-16
+
+前端分支同步主线 `5bfac26d`，启用 Python 搭配 `frontend/` 或 `rust-frontend/` 的两个配置。开发入口、证据路径和选择器负例见[双前端构建](progress/frontend-fe13-build16.md)。发布工作流仍固定原版，未改部署或其他分支。
+
+## 2026-12-29 构建框架专项
+
+统一构建入口为 `./devtool build`。主线配置保留原版 Vue 和 Python。重构 Web、Rust 和联调在独立检出验证，按分支选择配置。开发任务读取工作区，候选要求干净提交。详细输入、耗时、失败与复验范围见[构建框架记录](progress/build-framework.md)和[特性分支同步预演](progress/build-matrix.md#branch-sync)。
+
+本轮仅涉及开发工具、脚本、测试和文档。没有改变产品版本、维护服务或实际会话。维护部署继续以[部署交接](usr-local-deployment-handoff.md)为准。
+
 ## 2026-12-29 手机交互浮窗与会话偏好读取
 
 `6cf115d16b79` 已部署到 7002。手机交互按钮随可用高度上移，默认保留摘要。普通偏好身份核对不再排在额度和模型查询之后。浏览器读取限时 15 秒，普通读取超时后只补读一次。写入前仍重新核验身份。
@@ -305,7 +315,7 @@ Linux 断网容器使用官方 Codex CLI 0.180.0、独立临时配置、本地�
 
 > 2026-12-26 发送消息后历史短暂消失的修复已推送（`896f2a8`，测试补充 `246f975`）。见[前端验证记录](frontend-unification-progress.md)。离线单文件构建（`896f2a8`）通过，从 `d3a47be` 升级及回退、HTTPS/WSS 和归档校验通过，后端 678 项中跳过 9 项，其余通过。声明复核仍缺 `http_ece==1.2.1` 文本。当前账号未通过 7002 发布权限预检，本次未操作线上服务。
 
-- [ ] **待办 · Pillow 安全更新（2026-12-26）**。CI 的 `pip-audit` 报告 Pillow 13.0.0 命中 [CVE-2026-137940](https://github.com/python-pillow/Pillow/security/advisories/GHSA-rr9w-vmjp-9cg9)。待官方修复版 13.1.0 或更高兼容版本可用后，同步更新 [requirements.txt](../requirements.txt) 和 [requirements.lock](../requirements.lock)，核对 CPython 3.13 Linux x86-64 wheel 链接与 SHA-256。保留完整审计，确认 [CI 依赖检查](../scripts/container-job.sh#L41)、图片上传与历史预览回归、Linux 单文件构建通过后再勾选。
+- [ ] **待办 · Pillow 安全更新（2026-12-26）**。CI 的 `pip-audit` 报告 Pillow 13.0.0 命中 [CVE-2026-137940](https://github.com/python-pillow/Pillow/security/advisories/GHSA-rr9w-vmjp-9cg9)。待官方修复版 13.1.0 或更高兼容版本可用后，同步更新 [requirements.txt](../requirements.txt) 和 [requirements.lock](../requirements.lock)，核对 CPython 3.13 Linux x86-64 wheel 链接与 SHA-256。保留完整审计，确认 [CI 依赖检查](../scripts/audit-dependencies.py)、图片上传与历史预览回归、Linux 单文件构建通过后再勾选。
 
 > 2026-12-26 7002 已切换到 `d3a47be`，包含下述单一服务和历史分轮读取改动。见[上线验证](usr-local-deployment-handoff.md#release-d3a47be)。
 

@@ -11,7 +11,7 @@ import subprocess
 from case_assertions import read_cases
 from condition_assertions import strip_probe
 from fe11_delta import assertion, live_checks
-from fe11_snapshot import tables
+from fe13_inventory import history_tables as tables
 from matrix import BOOK, ROOT, HISTORY, matrix, validate, read, require, index
 from run_browser import digest, log_digests
 from revisions import replacements as branch_replacements

@@ -1,4 +1,7 @@
-"""Record and verify the frontend selected for a clean Python build."""
+"""Replay the FE13.2 assembly checks on the 9b68fa97 baseline.
+
+Native Devtool builds use scripts/build/artifacts.py and the HTTPS assets manifest.
+"""
 
 import argparse
 import hashlib
