@@ -52,5 +52,9 @@ export function workspaceAccess(
     if (!current(scope, signal)) throw new Error('身份或连接已变化。')
     return result
   }
-  return { preferences, current, readLimits }
+  function preferenceRevision({ target, epoch }: EnvironmentScope) {
+    const version = versions.value?.[target]
+    if (version?.epoch === epoch) return version.preferencesRevision
+  }
+  return { preferences, preferenceRevision, current, readLimits }
 }

@@ -31,6 +31,7 @@ const { useTranscriptSubscription } = await vite.ssrLoadModule(
 )
 const { createWorkspaceEventHandler } = await vite.ssrLoadModule('/src/application/realtime/workspaceSync.ts')
 const { mergeActiveCatalog } = await vite.ssrLoadModule('/src/domain/environment.ts')
+const { workspaceAccess } = await vite.ssrLoadModule('/src/application/queries/workspaceAccess.ts')
 const { useSessionList } = await vite.ssrLoadModule('/src/features/catalog/sessionListStore.ts')
 const { catalogFailure, messageTimeRetryDelay } = await vite.ssrLoadModule('/src/shared/readFailure.ts')
 const { useSessionPagination } = await vite.ssrLoadModule('/src/features/catalog/sessionPaginationStore.ts')
@@ -887,12 +888,13 @@ test('switching from live to history preserves the device selection, pins and ch
   )
 })
 
-async function scopedPreferences(t, port) {
+async function scopedPreferences(t, port, versions) {
   let prefs
+  const { preferenceRevision } = workspaceAccess(port, { versions: versions ?? ref(null) })
   await renderToString(
     createSSRApp({
       setup() {
-        prefs = useScopedPreferences(port, catalogFailure)
+        prefs = useScopedPreferences(port, catalogFailure, preferenceRevision)
         return () => null
       },
     }),
@@ -3627,6 +3629,79 @@ test('W09-226–238: invalid H114 receipts publish no partial ranks and refresh 
   }
 })
 
+for (const timing of ['known', 'before read', 'during read', 'after read', 'other epoch', 'no marker']) {
+  test(
+    'W09-097/226 H114 recovery remembers only the marker observed at H073 dispatch · ' + timing,
+    async (t) => {
+      const marker = ref({
+        west: { epoch: west.epoch, preferencesRevision: 7, revision: 21 },
+        east: { epoch: east.epoch, preferencesRevision: 19, revision: 33 },
+      })
+      if (timing === 'other epoch') marker.value.west.epoch = 'other'
+      if (timing === 'no marker') delete marker.value.west.preferencesRevision
+      const reads = []
+      const sent = Promise.withResolvers()
+      const release = Promise.withResolvers()
+      let writes = 0
+      const prefs = await scopedPreferences(
+        t,
+        {
+          async readPreferences(scope) {
+            reads.push(scope.target)
+            if (!writes) return preferenceView(scope)
+            sent.resolve()
+            await release.promise
+            return preferenceView(scope, {
+              revision: 2,
+              manualRanks: { pin: scope.target === 'west' ? 0 : 1 },
+            })
+          },
+          async writeSessionOrder() {
+            writes++
+            if (timing === 'before read') marker.value.west.preferencesRevision++
+            return [
+              preferenceView(west, { revision: 2, manualRanks: { pin: 0 } }),
+              preferenceView(east, { revision: 2, manualRanks: {} }),
+            ]
+          },
+        },
+        marker,
+      )
+      const row = (scope) => ({ ...scope, threadId: 'pin' })
+      const order = [row(west), row(east)]
+      const westRevision = () =>
+        marker.value.west.epoch === west.epoch ? (marker.value.west.preferencesRevision ?? 0) : 0
+      const refresh = () => Promise.all([prefs.pull(west, westRevision()), prefs.pull(east, 19)])
+      await refresh()
+      reads.length = 0
+      const changed = prefs.reorder(order)
+      await sent.promise
+      await refresh()
+      assert.deepEqual(reads, ['west', 'east'])
+      if (timing === 'during read') marker.value.west.preferencesRevision++
+      release.resolve()
+      assert.equal(await changed, false)
+      const message = () => prefs.notices.value[scopeKey(west)]
+      assert.equal(message(), '会话排序结果不完整，请刷新。')
+      assert.deepEqual(order.map(prefs.manualRank), [0, 1])
+      if (timing === 'after read') marker.value.west.preferencesRevision++
+      await refresh()
+      await refresh()
+      if (['during read', 'after read'].includes(timing)) assert.deepEqual(reads, ['west', 'east', 'west'])
+      else {
+        assert.deepEqual(reads, ['west', 'east'])
+        assert.equal(message(), '会话排序结果不完整，请刷新。')
+      }
+      if (timing === 'no marker') {
+        await prefs.pull(west, 0, true)
+        assert.deepEqual(reads, ['west', 'east', 'west'])
+      }
+      assert.equal(writes, 1)
+      assert.deepEqual(prefs.busy.value, {})
+    },
+  )
+}
+
 test('W09-239/241: rejected order keeps a newer sort and never reports a failed refresh as confirmed', async (t) => {
   for (const failure of ['read', 'account', 'unsupported']) {
     const gate = Promise.withResolvers()
@@ -4717,7 +4792,6 @@ async function preferenceBinding(t, overrides = {}) {
   const { useEnvironmentRuntime } = await vite.ssrLoadModule(
     '/src/application/runtime/useEnvironmentRuntime.ts',
   )
-  const { workspaceAccess } = await vite.ssrLoadModule('/src/application/queries/workspaceAccess.ts')
   const projection = useSessionCatalog((target) => target)
   const publish = (scope) => projection.replaceCatalog(scope.target, ready(page(scope, [thread('same', 1)])))
   publish(east)

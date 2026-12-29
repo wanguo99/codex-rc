@@ -20,7 +20,11 @@ const INITIAL_ORDER_WAIT_MS = 250
 const PREFERENCE_READ_MS = 15_000
 
 /** Per-mounted-user, per-target/epoch CAS. No browser storage of server session IDs. */
-export function useScopedPreferences(port: PreferencePort, classify: CatalogFailure) {
+export function useScopedPreferences(
+  port: PreferencePort,
+  classify: CatalogFailure,
+  revisionFor?: (scope: Scope) => number | undefined,
+) {
   const records = ref<Record<string, View>>({})
   const notices = ref<Record<string, string>>({})
   const busy = ref<Record<string, boolean>>({})
@@ -31,6 +35,11 @@ export function useScopedPreferences(port: PreferencePort, classify: CatalogFail
   function cancelRetry(k: string) {
     clearTimeout(retries.get(k))
     retries.delete(k)
+  }
+  function cancelRead(k: string) {
+    cancelRetry(k)
+    reads.get(k)?.abort()
+    reads.delete(k)
   }
   const ordering = shallowReactive(new Map<string, ReturnType<typeof setTimeout>>())
   const revisions = new Map<string, { revision: number; retryAt?: number }>()
@@ -59,6 +68,10 @@ export function useScopedPreferences(port: PreferencePort, classify: CatalogFail
   async function pull(scope: Scope, revision = 0, force = false) {
     const k = key(scope)
     if (!active || busy.value[k] || reads.has(k)) return
+    // Forced reconciliation also satisfies a catalog read for the event
+    // marker known at dispatch. Never consume an update arriving during the
+    // GET or substitute the account's independent CAS revision.
+    if (force) revision = revisionFor?.(scope) ?? revision
     const cached = revisions.get(k)
     if (!force && cached?.revision === revision) {
       if (cached.retryAt === undefined || performance.now() < cached.retryAt) return
@@ -130,9 +143,7 @@ export function useScopedPreferences(port: PreferencePort, classify: CatalogFail
     const keys = views.map(key)
     const write = Symbol()
     for (const k of keys) {
-      cancelRetry(k)
-      reads.get(k)?.abort()
-      reads.delete(k)
+      cancelRead(k)
       writes.set(k, write)
       busy.value[k] = true
     }
@@ -266,9 +277,7 @@ export function useScopedPreferences(port: PreferencePort, classify: CatalogFail
     ])) {
       if (!retired(k)) continue
       preview.clear()
-      cancelRetry(k)
-      reads.get(k)?.abort()
-      reads.delete(k)
+      cancelRead(k)
       reveal(k)
       revisions.delete(k)
       writes.delete(k)

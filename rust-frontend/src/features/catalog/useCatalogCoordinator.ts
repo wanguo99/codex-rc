@@ -111,7 +111,9 @@ export function useCatalogCoordinator<P extends PendingRead>(options: Options<P>
     const requested = options.catalogQuery.value
     const completedDepths = new Map<string, number>()
     const failures = new Map<string, string[]>()
-    async function readTarget(target: string) {
+    // Own the cancellation scopes for this attempt. The two existing
+    // recovery checks stay with readTarget's live and history publications.
+    async function guardTarget(target: string) {
       // A recheck supersedes only this target's errors, even when two
       // environments share a display label.
       const pageFailures: string[] = []
@@ -174,14 +176,14 @@ export function useCatalogCoordinator<P extends PendingRead>(options: Options<P>
           retainedHistory = true
         }
       }
-      await readPages()
+      await readTarget()
       // A row may be refused while the target's independently authorized
       // GETs are still in flight. Keep their failures, never their old rows.
       if (selection.signal.aborted && currentAccess() && indexRead) {
         const read = await indexRead
         if (currentIndexRead(read, true) && indexScope && scopeValid(indexScope)) stopAfterFailure(read.error)
       }
-      async function readPages() {
+      async function readTarget() {
         // The loaded projection is independent of the native historical catalog.
         // Empty/search/archive views retain the authoritative native pagination.
         if (!requested.archived && !requested.search) {
@@ -306,14 +308,14 @@ export function useCatalogCoordinator<P extends PendingRead>(options: Options<P>
       }
     }
     try {
-      await runCatalogRefresh(allowed, priority, currentWorkspace, readTarget)
+      await runCatalogRefresh(allowed, priority, currentWorkspace, guardTarget)
       // Preferences and history may complete in either order. Read the
       // affected targets once under the new binding, within this refresh.
       if (changedAccounts.size && currentWorkspace()) {
         const targets = new Set(changedAccounts)
         changedAccounts.clear()
         for (const target of targets) interrupted.delete(target)
-        await runCatalogRefresh(targets, priority, currentWorkspace, readTarget)
+        await runCatalogRefresh(targets, priority, currentWorkspace, guardTarget)
         if (changedAccounts.size) schedule()
       }
     } finally {

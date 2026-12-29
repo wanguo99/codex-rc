@@ -381,7 +381,7 @@ const access = workspaceAccess(source, {
   versions,
   observeInputAccount,
 })
-const prefs = useScopedPreferences(access.preferences, catalogFailure)
+const prefs = useScopedPreferences(access.preferences, catalogFailure, access.preferenceRevision)
 // Publish live data immediately, but wait for this account's first ordering
 // before showing a new connection in the list. Failed reads fall back to the catalog.
 const preparingTargets = computed(
