@@ -65,7 +65,7 @@
 
 ### FE13.2 统一构建选择
 
-拟扩展 `scripts/container-build.sh` 和 Makefile。具体四组、来源核验及负例按[联调构建约定](frontend-fe13-integration.md#build-selection)执行。
+本分支已扩展 `scripts/container-build.sh` 和 Makefile，见[选择和验证](frontend-fe13-baseline.md)。具体四组、来源核验及负例按[联调构建约定](frontend-fe13-integration.md#build-selection)执行。
 
 | 选项 | `origin` | `rust` |
 | --- | --- | --- |
@@ -73,7 +73,7 @@
 | `--backend` / `BACKEND` | `backend/` | `rust-backend/` |
 
 - 两个选择相互独立，未指定的一项取 `origin`。这里的 `origin` 是原版实现。脚本仍须给出动作，`make build` 或 `bash scripts/container-build.sh build` 省略两个选择参数时继续选择 A。四种模式 `test`、`build`、`package`、`update` 采用相同语义。联调可用性取决于已到位的源码与构建能力。
-- 拟用 `bash scripts/container-build.sh build --frontend=rust --backend=origin` 或 `make build FRONTEND=rust BACKEND=origin` 构建 B。先识别并校验参数，再选择实际依赖、锁文件、构建器及测试，拒绝未知值、重复参数、缺失目录和不支持的操作。不得忽略选项、静默改用原版或临时拉取其他分支。
+- 使用 `bash scripts/container-build.sh build --frontend=rust --backend=origin` 或 `make build FRONTEND=rust BACKEND=origin` 构建 B。先识别并校验参数，再选择实际依赖、锁文件、构建器及测试，拒绝未知值、重复参数、缺失目录和不支持的操作。不得忽略选项、静默改用原版或临时拉取其他分支。
 - 前端分支负责 A/B 和通用选择规则。C/D 在本分支缺少新版后端时明确报错，由后端和联调会话完成对应构建。正式发布仍限定 A，显式构建候选不会发布或部署。
 - Python 和 Rust 均按既有规则读取 `frontend/dist`。在每组独立的临时装配目录将所选产物放到该位置，校验静态资源及压缩文件摘要。禁止通过覆盖仓库内原版 `dist`、切分支或软链接切换实现。
 - Python 候选打包从干净的 Git 检出构建，只装配未跟踪的静态产物。保留候选清单与检出提交一致的检查，另记 Web 和服务源码来源。按提交、组合和动作分开保存输出及 A/B 测试报告，保留旧命令的外部输出约定及显式 `OUT` 语义，拒绝输出冲突。

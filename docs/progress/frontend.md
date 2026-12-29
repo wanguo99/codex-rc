@@ -1,5 +1,9 @@
 # 前端重构进度与专项验证
 
+## 2026-12-29 · FE13.2 构建选择与来源校验
+
+默认 A，`make build FRONTEND=rust BACKEND=origin` 选择 B。C/D 在前端分支明确拒绝。[选择规则和复验](frontend-fe13-baseline.md#linux-普通单文件)记录两份单文件的实际嵌入内容、221/275 条 HTTPS 响应和互换资源负例。未部署。
+
 ## 2026-12-29 · FE13.1 隔离两套工作台
 
 [迁移记录](frontend-fe13-baseline.md)列出主线 `9b68fa97`、前端 `013b64c1`、迁移树 `539f609e` 和分组检查 `16ca740b`。新版开发使用 `rust-frontend/`。原版 `frontend/` 和 Python `backend/` 继续跟随主线。历史证据使用当时的目录重放。独立联调分支已交付计划，C/D 由联调会话负责。
