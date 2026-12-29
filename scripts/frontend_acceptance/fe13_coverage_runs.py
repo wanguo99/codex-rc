@@ -113,16 +113,107 @@ def npm_prefix(run, meta):
     return [f"> {pkg['name']}@{pkg['version']} {task}", "> " + pkg["scripts"][task]]
 
 
-def outcomes(run, meta, files):
+# A frozen A-side history transformation injected await into a synchronous
+# callback. Node 22 reports this as one failed file using its argv ordinal,
+# not the global test number. Never infer results for its unregistered tests.
+MODULE = "proof-late-sync.test.mjs"
+MODULE_SOURCE = "925e2b11c7352c871ca92e57977bdf00a0b0d5b908237775c3d34e67d21da68f"
+COMPILER_STACK = "8a58ad40ca92ecfdaa22bed23940c8f9d93b3965ec8032957aef33a33ac8858c"
+
+
+def module_failure(run, meta, files, text):
+    if meta["suite"] != "history" or MODULE not in files:
+        return text, None
+    source = run / "tests" / MODULE
+    title = f"# Subtest: {source}"
+    known = sha256(source.read_bytes()).hexdigest() == MODULE_SOURCE
+    if not known and title not in text:
+        return text, None
+    require(
+        known
+        and source.resolve() == source
+        and files.count(MODULE) == 1
+        and meta["node"] == "v22.23.5"
+        and meta["exitCode"] == 1
+        and meta["cases"]
+        and meta["probes"],
+        "Unexpected history compiler failure",
+    )
+    lines = text.splitlines()
+    head = f"# {source.as_uri()}:321"
+    require(lines.count(title) == lines.count(head) == 1, "Missing or repeated module failure")
+    at = lines.index(title)
+    start = lines.index(head)
+    ordinal = files.index(MODULE) + 1
+    require(
+        at == start + 14
+        and at + 12 <= len(lines)
+        and lines[start + 1 : start + 4]
+        == [
+            "#   ]); await detail_early_proof.newTask(event,fire,flush,poll,due)",
+            "#       ^^^^^",
+            "# SyntaxError: Unexpected reserved word",
+        ]
+        and sha256("\n".join(lines[start + 4 : at - 1]).encode()).hexdigest() == COMPILER_STACK
+        and lines[at - 1] == "# Node.js " + meta["node"]
+        and lines[at + 1 : at + 3] == [f"not ok {ordinal} - {source}", "  ---"]
+        and re.fullmatch(r"  duration_ms: \d+(?:\.\d+)?", lines[at + 3])
+        and lines[at + 4 : at + 12]
+        == [
+            "  type: 'test'",
+            f"  location: '{source}:1:1'",
+            "  failureType: 'testCodeFailure'",
+            "  exitCode: 1",
+            "  signal: ~",
+            "  error: 'test failed'",
+            "  code: 'ERR_TEST_FAILURE'",
+            "  ...",
+        ],
+        "Different module failure trace",
+    )
+    # Project this one validated pair to a stable, path-free TAP title.
+    # Keep both ordinals and every result, plan and original output line.
+    number = sum(line.startswith("# Subtest: ") for line in lines[: at + 1])
+    lines[at] = "# Subtest: " + HISTORY + MODULE
+    lines[at + 1] = f"not ok {number} - " + HISTORY + MODULE
+    return "\n".join(lines), (number, ordinal)
+
+
+def result_sites(run, files, titles, module):
+    if not module:
+        return registrations(run, titles, files) if files else [None] * len(titles)
+    number, ordinal = module
+    # Verify all ordinary TAP registrations, including every other entry.
+    other = files[: ordinal - 1] + files[ordinal:]
+    sites = registrations(run, titles[: number - 1] + titles[number:], other)
+    require(
+        [s["entry"] for s in sites] == sorted((s["entry"] for s in sites), key=files.index)
+        and set(s["entry"] for s in sites[: number - 1]) == set(files[: ordinal - 1])
+        and set(s["entry"] for s in sites[number - 1 :]) == set(files[ordinal:]),
+        "Misplaced module failure",
+    )
+    location = HISTORY + MODULE + ":321:7"
+    sites.insert(
+        number - 1, dict(entry=MODULE, source=location, stop=location, error="SyntaxError", moduleNo=ordinal)
+    )
+    return sites
+
+
+def outcomes(run, meta, files, counts=()):
     text = (run / "output.log").read_text()
-    if "TAP version 13" not in text:
+    projected, module = module_failure(run, meta, files, text)
+    if module:
+        require(
+            not any(k.startswith(HISTORY + MODULE + ":") for k in counts), "Unregistered module assertion"
+        )
+    elif "TAP version 13" not in text:
         if meta["exitCode"]:
             return {"state": "failed"}
         return {"state": "complete", **completed(meta, run)}
-    tests, totals = tap(text, npm_prefix(run, meta))
+    tests, totals = tap(projected, npm_prefix(run, meta))
     require(meta["exitCode"] == int(bool(totals["fail"])), "Exit status differs from TAP")
     titles = [row["title"] for row in tests]
-    sites = registrations(run, titles, files) if files else [None] * len(tests)
+    sites = result_sites(run, files, titles, module)
     exceptions = []
     for test, site in zip(tests, sites, strict=True):
         if test["status"] == "pass":
@@ -130,7 +221,9 @@ def outcomes(run, meta, files):
         result = {k: test[k] for k in ("no", "title", "status", "outputLine")}
         if site:
             result.update(site)
-            if test["status"] == "fail":
+            if "moduleNo" in site:
+                require(test["status"] == "fail", "Unfailed module")
+            elif test["status"] == "fail":
                 result.update(failure(test["block"], site["registration"]))
         exceptions.append(result)
     state = "failed" if totals["fail"] else "skipped" if totals["skipped"] else "complete"
@@ -219,7 +312,7 @@ def inspect_run(lab, run, rows, source):
     )
     if suite in {"login", "receipts"}:
         info["driver"] = driver_source(run, source["checkout"], suite)
-    info.update(outcomes(run, meta, files))
+    info.update(outcomes(run, meta, files, counts))
     if diagnostic:
         info["diagnostic"] = "history requires --cases and --conditions"
     # An aggregate counter cannot attribute a passing assertion to a particular failing or skipped test.

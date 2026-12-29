@@ -134,7 +134,24 @@ def strip_case(path, number, line):
     return line
 
 
-def add_cases(tests):
+def _schedule_callback(lines):
+    # W22-124 waits for the preceding timer before observing the next poll.
+    # A uses a synchronous fixture. Only this callback needs to await the probe.
+    title = "test('目录刷新采用每目标间隔并合并较晚的任务，十秒轮询仅在有效前台运行', "
+    require(
+        len(lines) > 321 and lines[320:322] == ["  ])", "})"],
+        "Review W22-124 final assertion",
+    )
+    if lines[273] == title + "() => {" and lines[274].endswith(" = fixture()"):
+        lines[273] = title + "async () => {"
+        return
+    require(
+        lines[273] == title + "async (t) => {" and lines[274].endswith(" = await fixture(t)"),
+        "Review W22-124 fixture callback",
+    )
+
+
+def add_cases(tests, *, legacy_schedule=False):
     lab = tests.parent
     tools = lab / "tools"
     require(tests.name == "tests" and (tools / "observe.mjs").is_file(), "Missing private lab")
@@ -150,6 +167,8 @@ def add_cases(tests):
             require(re.fullmatch(r"[\w/-]+", name) and not name.startswith("/"), "Invalid case path")
             path = tests / f"{name}.test.mjs"
             lines = path.read_text().splitlines()
+            if group == "early_proof" and name == "proof-late-sync" and not legacy_schedule:
+                _schedule_callback(lines)
             for number, site in sites.items():
                 guard = site[0]
                 require(type(number) is int and 0 < number <= len(lines), f"Invalid site {name}:{number}")

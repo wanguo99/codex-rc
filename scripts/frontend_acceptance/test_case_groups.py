@@ -11,7 +11,8 @@ from unittest import TestCase, main
 from unittest.mock import patch
 
 import case_assertions as cases
-from matrix import HISTORY
+from fixtures import recovery_callbacks
+from matrix import HISTORY, ROOT
 
 
 class GroupTests(TestCase):
@@ -125,6 +126,67 @@ class GroupTests(TestCase):
         self.site.write_text("one\ntwo\nother\n")
         with self.assertRaisesRegex(ValueError, "Review fixture:3"):
             cases.add_cases(self.tests)
+
+
+class RefreshSchedule(TestCase):
+    def setUp(self):
+        self.lab = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.tests = self.lab / "tests"
+        self.tests.mkdir()
+        (self.lab / "tools").mkdir()
+        (self.lab / "tools/observe.mjs").touch()
+        self.name = "proof-late-sync"
+        self.path = self.tests / (self.name + ".test.mjs")
+        self.original = (ROOT / HISTORY / self.path.name).read_text()
+        self.path.write_text(self.original)
+        group = "early_proof"
+        sites, keys = cases.groups()[group]
+        self.enterContext(
+            patch.object(
+                cases, "groups", return_value={"": ({}, set()), group: ({self.name: sites[self.name]}, keys)}
+            )
+        )
+
+    def test_original_schedule_awaits_the_extra_poll_and_preserves_every_assertion(self):
+        cases.add_cases(self.tests)
+        after = self.path.read_text().splitlines()
+        result = subprocess.run(["node", "--check", self.path], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(after[273].endswith("', async () => {"))
+        self.assertIn("await detail_early_proof.newTask(event,fire,flush,poll,due)", after[320])
+        before = self.original.splitlines()
+        self.assertEqual(len(after), len(before) + 1)
+        after[273] = after[273].replace("async ()", "()")
+        self.assertEqual(
+            [cases.strip_case(HISTORY + self.path.name, n, line) for n, line in enumerate(after[:-1], 1)],
+            before,
+        )
+
+    def test_extracted_runtime_keeps_its_async_fixture_intact(self):
+        runtime = recovery_callbacks(self.original, True, True, True)
+        self.path.write_text(runtime)
+        cases.add_cases(self.tests)
+        after = self.path.read_text().splitlines()
+        self.assertEqual(after[273:275], runtime.splitlines()[273:275])
+        self.assertTrue(after[273].endswith("async (t) => {"))
+        self.assertTrue(after[274].endswith("await fixture(t)"))
+        self.assertIn("await detail_early_proof.newTask", after[320])
+        subprocess.run(["node", "--check", self.path], check=True, capture_output=True)
+
+    def test_only_the_two_reviewed_callbacks_can_receive_the_async_probe(self):
+        for index in (273, 274, 320, 321):
+            lines = self.original.splitlines()
+            lines[index] += " // changed"
+            with self.subTest(line=index + 1), self.assertRaisesRegex(ValueError, "W22-124"):
+                cases._schedule_callback(lines)
+
+    def test_frozen_old_recipe_reproduces_the_module_failure(self):
+        cases.add_cases(self.tests, legacy_schedule=True)
+        self.assertEqual(self.path.read_text().splitlines()[273], self.original.splitlines()[273])
+        result = subprocess.run(["node", "--check", self.path], capture_output=True, text=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("proof-late-sync.test.mjs:321", result.stderr)
+        self.assertIn("SyntaxError", result.stderr)
 
 
 class RegistryTests(TestCase):

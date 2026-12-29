@@ -11,6 +11,7 @@ from fe11_browser import (
     compact,
     completed,
     green_tap,
+    legacy_schedule,
     observe,
     parsed,
     reviewed_sites,
@@ -41,6 +42,19 @@ class BrowserEvidenceTests(TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.lab = Path(folder.name)
+
+    def test_unknown_case_generator_cannot_choose_an_older_recipe(self):
+        frontend = self.lab / "frontend"
+        self.assertFalse(legacy_schedule(frontend))
+        (self.lab / "fe13-source.json").write_text("{}")
+        relative = "scripts/frontend_acceptance/case_assertions.py"
+        generator = self.lab / relative
+        generator.parent.mkdir(parents=True)
+        generator.write_bytes((ROOT / relative).read_bytes())
+        self.assertFalse(legacy_schedule(frontend))
+        generator.write_bytes(generator.read_bytes() + b"\n")
+        with self.assertRaisesRegex(ValueError, "case generator"):
+            legacy_schedule(frontend)
 
     def test_strict_tap_requires_real_complete_success(self):
         self.assertEqual(green_tap(TAP), 1)
