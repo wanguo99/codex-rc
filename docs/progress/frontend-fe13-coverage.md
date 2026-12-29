@@ -118,3 +118,18 @@ done
 ### 目标复查定义差异
 
 另起 Chromium 的目标全组，W19-700 的场景先读到真实目标，再把第一次复查改为受控 403，后续请求由 Python 处理。[新版复查断言](../../scripts/frontend_acceptance/goal_usage_pair.mjs)在 A 两种视口都失败，B 两种视口均通过。新设计在复查成功后清除读取错误，旧清单要求保留上次错误。属定义冲突，未将 A 归为缺陷或把 B 记为符合旧行为。另见[历史记录](frontend-fe11-coverage.md)。目标全组的其余结果归入补充验收。
+
+## FE13.6 会话、读取和附件
+
+2026-12-29 · `9515c24a59822de27bdc8f0d549fbcd66fd72522`，补充时间测试 `b8b590b0a5f35772098eb5888481ffd32c1bd786`。两者产品源码相同。沿用 `9b68fa97` 的 Python 与原版 Web。上阶段 `3816d217` 的目标全组已收集完毕，Chromium 桌面加窄屏 A 为 22/24，只有前述 W19-700 两例失败，B 为 24/24。
+
+| 复核 | 结果与边界 |
+| --- | --- |
+| [操作记录 W21-025、026、029](../../rust-frontend/tests/fe13/reliability-operations.test.mjs) | FE13-I008，修复前第 3 页返回已用的游标，且被拒页中同号的“已确认”可提前结算未知写入。现由面板先校验已接受的游标与加载位置，应用层重查身份、目标和取消后结算。取消页与循环页不能结算，刷新后有效页结算，写入一次。 |
+| [拖放](../../rust-frontend/tests/fe13/reliability-drop.test.mjs) | FE13-I009，原版和修复前新版在 Chromium 可信拖入时都会新开本地页。仅在编辑区阻止文件的浏览器默认动作，保留文本拖动。三核校验事件、草稿、预览与零写入，可信文件拖入仅 Chromium。没有对应的明确产品 W，不扩展为拖放上传。 |
+| [分页](../../rust-frontend/tests/fe13/reliability-pagination.test.mjs)和[超时重试](../../rust-frontend/tests/fe13/reliability-timeout.test.mjs) | W11-044、W14-049 检查相邻重复、历次回环、末页、503。首轮路径匹配未拦住目录读，纠正夹具后客户端实际等待 25,351～25,360 ms 自动重读。仍失败时显示错误，原页与选择保留，显式重试沿用同一游标，无写入。若原生位置重复而公开游标一直变化，仍需后端识别。 |
+| [粘贴](../../rust-frontend/tests/fe13/reliability-attachments.test.mjs)和[工程上传](../../rust-frontend/tests/fe13/reliability-uploads.test.mjs) | 读文件与传输中换会话、目标、连接代次和账号，另测清除本地、退出及关闭。检查旧批次终止、下一件未发送、文本和附件恢复范围。使用合成数据。 |
+
+三核专项依次为 Chromium 16/16、Firefox 15/15、WebKit 15/15，含三次双路径实际时限。Chromium 原操作组 108/108，编辑器、阅读、重试、目录和上传等八文件另跑 69/69。B 隔离副本工作台生命周期、会话选择与作用域、历史、搜索、中断和阅读压力七文件 46/46，272 个断言行号。类型、格式、分层 11 项、身份预算 18 处引用和 16 个位置、生产构建和体积通过。描述的是各组的执行次数，跨组可重复。
+
+A/B 分别以同一提交单独装配，Chromium 桌面和窄屏各 3 项都通过。`services --supplement --case creation-paths-default --case creation-paths-narrow` 每项 17 个观察，`services --case activity-history-default --case activity-history-narrow` 每项 55 个，`services --retention --suite selection` 每项 6 个。统一附 `--engine chromium --jobs 2`。W08-130～133 对照双端同号不同目标、额外设备关闭与刷新后的选中、订阅、消息和高亮。Python 实际运行，目标为隔离夹具，真实业务及 C/D 未验。新增专项在 `rust-frontend` 下按引擎设置 `PLAYWRIGHT_BROWSER` 后运行 `node --test --test-concurrency=2 tests/fe13/reliability-*.test.mjs`。
