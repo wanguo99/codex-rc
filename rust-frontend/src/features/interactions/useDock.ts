@@ -1,4 +1,5 @@
 import { computed, onBeforeUnmount, onMounted, reactive, watch, markRaw, shallowReactive } from 'vue'
+import type { Pending } from '../../domain/session'
 import { ApiError } from '../../shared/requestFailure'
 import { interactionKey, type SessionRef } from '../../domain/scope'
 import {
@@ -8,6 +9,7 @@ import {
   reuseInteractionSnapshot,
   sameRequestKeys,
   sameDraftContext,
+  validContextVersion,
   type RequestSource,
   type RequestWindowSnapshot,
 } from '../../domain/interactionWindows'
@@ -23,10 +25,13 @@ export function useDock(
 ) {
   const groups = reactive(new Map<string, Group>())
   const hidden = reactive(new Set<string>())
-  // A completed async item can reappear with a new dismissal version under
-  // the same key. Track only automatic retirement, never local user hides.
+  // An answer and a dismissal use different signed versions. Neither
+  // can hide another request that reuses a short key.
   const retiring = shallowReactive(
-    new Map<string, { scope: SessionRef; key: string; revision: number; version?: string | null }>(),
+    new Map<
+      string,
+      { scope: SessionRef; key: string; revision?: number; version?: string | null; answer?: boolean }
+    >(),
   )
   const reads = new Map<string, AbortController>()
   let stopped = false
@@ -104,9 +109,18 @@ export function useDock(
     if (front.value?.key === key) panelMode.value = mode
   }
 
-  function hide(key: string) {
+  function hide(key: string, group?: Group, item?: Pending) {
     retiring.delete(key)
     hidden.add(key)
+    // A replacement index can arrive before the HTTP receipt. Recheck
+    // once on the usual timer even if the revision did not change again.
+    if (group && item)
+      retiring.set(key, {
+        scope: group.source.scope,
+        key: item.key,
+        version: item.contextVersion,
+        answer: true,
+      })
     if (hidden.size > 8192) {
       const oldest = hidden.values().next().value
       if (oldest !== undefined) {
@@ -231,7 +245,8 @@ export function useDock(
         for (const item of snapshot.pending) {
           const id = interactionKey(scope, item.key)
           const held = retiring.get(id)
-          if (held && item.dismissVersion && item.dismissVersion !== held.version) {
+          const version = held?.answer ? item.contextVersion : item.dismissVersion
+          if (held && validContextVersion(version) && version !== held.version) {
             retiring.delete(id)
             hidden.delete(id)
           }
@@ -364,7 +379,13 @@ export function useDock(
         }
         hidden.delete(id)
         retiring.delete(id)
-      } else if (poll && status === 'ready' && source && !source.uncertain && source.revision > revision) {
+      } else if (
+        poll &&
+        status === 'ready' &&
+        source &&
+        !source.uncertain &&
+        (revision === undefined || source.revision > revision)
+      ) {
         // A later revision can supersede the empty index. Check once on the
         // normal timer and keep the old version hidden throughout that read.
         const group = groups.get(keyOf(scope))

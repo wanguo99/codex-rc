@@ -41,6 +41,13 @@ export function useInlineInteractions(
   const cards = computed(() =>
     pending.value.flatMap((item) => interactionCards(item, view.value?.drafts?.get(item.key))),
   )
+  // Until the pending index catches up, hide only confirmed versions.
+  // Keep the reader mounted so it can verify a new version of the same key.
+  const settled = computed(
+    () =>
+      props.pendingKeys.length > 0 &&
+      props.pendingKeys.every((key) => props.responseState(props.scope, key) === 'confirmed'),
+  )
   const unknown = computed(() =>
     pending.value.some((item) => props.responseState(props.scope, item.key) === 'unknown'),
   )
@@ -87,6 +94,8 @@ export function useInlineInteractions(
     const ctl = (request = new AbortController())
     const signal = AbortSignal.any([ctl.signal, AbortSignal.timeout(15000)])
     const startedKeys = [...props.pendingKeys]
+    const revision = props.revision
+    let rechecked = false
     lastReadAt = Date.now()
     loading.value = true
     const valid = () =>
@@ -94,6 +103,13 @@ export function useInlineInteractions(
     try {
       const next = await props.read(props.scope, signal, valid)
       if (!valid()) return
+      // One complete recheck is enough while the confirmed index is
+      // unchanged. A new revision or reconnect will trigger another read.
+      if (next.complete && settled.value) {
+        view.value = null
+        rechecked = true
+        return
+      }
       view.value = reuseInteractionSnapshot(
         view.value,
         next.complete
@@ -120,7 +136,7 @@ export function useInlineInteractions(
       if (request === ctl) {
         request = undefined
         loading.value = false
-        schedule()
+        if (!rechecked || props.revision !== revision) schedule()
       }
     }
   }
@@ -139,19 +155,12 @@ export function useInlineInteractions(
     request?.abort()
     request = undefined
     loading.value = false
-    let closed = false
     const startedKeys = [...props.pendingKeys]
     const source = sessionRefKey(props.scope)
     const valid = () =>
       current() && sessionRefKey(props.scope) === source && sameRequestKeys(startedKeys, props.pendingKeys)
     try {
-      const result = await props.respond(props.scope, item, value, valid)
-      if (valid() && !value.dismiss && result.state === 'confirmed') {
-        if (props.pendingKeys.every((item) => props.responseState(props.scope, item) === 'confirmed')) {
-          closed = true
-          close()
-        }
-      }
+      await props.respond(props.scope, item, value, valid)
     } catch (e) {
       if (valid()) {
         if (e instanceof InteractionChanged) notice.value = e.message
@@ -161,7 +170,12 @@ export function useInlineInteractions(
       if (active) {
         answering.value = false
         verifiedKeys.value = null
-        if (!closed) void load(true)
+        if (settled.value) {
+          // Removing a confirmed key can drop its receipt before the
+          // next detail arrives. Do not flash the old disabled buttons.
+          view.value = null
+          schedule()
+        } else void load(true)
       }
     }
   }
@@ -215,5 +229,18 @@ export function useInlineInteractions(
     request?.abort()
     clearTimeout(timer)
   })
-  return { view, error, notice, loading, answering, blocked, cards, unknown, allowed, answer, closeCard }
+  return {
+    view,
+    error,
+    notice,
+    loading,
+    answering,
+    blocked,
+    cards,
+    unknown,
+    settled,
+    allowed,
+    answer,
+    closeCard,
+  }
 }

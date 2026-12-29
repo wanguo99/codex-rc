@@ -10,15 +10,28 @@ import PendingCard from './PendingCard.vue'
 
 const props = defineProps<InlineProps>()
 const emit = defineEmits<{ close: [key?: string]; denied: [scope: SessionRef, error: ApiError] }>()
-const { view, error, notice, loading, answering, blocked, cards, unknown, allowed, answer, closeCard } =
-  useInlineInteractions(
-    props,
-    (key) => emit('close', key),
-    (scope, error) => emit('denied', scope, error),
-  )
+const {
+  view,
+  error,
+  notice,
+  loading,
+  answering,
+  blocked,
+  cards,
+  unknown,
+  settled,
+  allowed,
+  answer,
+  closeCard,
+} = useInlineInteractions(
+  props,
+  (key) => emit('close', key),
+  (scope, error) => emit('denied', scope, error),
+)
 </script>
 <template>
   <InteractionPanel
+    v-if="!settled"
     :dock="false"
     title="待处理交互"
     :subtitle="[environment, title].filter(Boolean).join(' · ')"

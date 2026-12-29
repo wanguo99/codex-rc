@@ -16,7 +16,7 @@ type PendingWindows = {
   front: () => Entry | undefined
   activeRequests: (group: Group) => boolean
   restoreFocus: (id: string) => void
-  hide: (id: string) => void
+  hide: (id: string, group: Group, request: Pending) => void
   pump: () => void
   resolved: () => void
 }
@@ -40,15 +40,16 @@ export function useDockDelivery(
       [...groups.values()].flatMap((group) =>
         (group.snapshot?.pending ?? []).flatMap((item) =>
           !item.dismissVersion && props.responseState(group.source.scope, item.key) === 'confirmed'
-            ? [interactionKey(group.source.scope, item.key)]
+            ? [{ group, item }]
             : [],
         ),
       ),
-    (keys) => {
-      for (const key of keys) {
+    (confirmed) => {
+      for (const { group, item } of confirmed) {
+        const key = interactionKey(group.source.scope, item.key)
         if (hidden.has(key)) continue
         restoreFocus(key)
-        hide(key)
+        hide(key, group, item)
       }
     },
   )
@@ -183,11 +184,11 @@ export function useDockDelivery(
         if (result.state === 'confirmed') {
           confirmed = true
           // The signed receipt hides only this revision. An edit can reuse the ID.
-          if (!value.dismiss) hide(id)
+          if (!value.dismiss) hide(id, group, request)
           resolved()
         } else if (result.state === 'awaiting_confirmation' || result.state === 'submitting') {
           // The pending index still shows the request until upstream resolves it.
-          if (!value.dismiss) hide(id)
+          if (!value.dismiss) hide(id, group, request)
         }
       }
     } catch (error) {
