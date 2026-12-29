@@ -523,6 +523,43 @@ done
 <a id="p6-08"></a>
 ## 2026-12-29 · P6-08 跨环境移交与准备报告边界复核
 
+### 2026-12-29 第 82/84 阶段逐项复核
+
+实现 `5a624319c55a7330c0704cef433befa7baac27e0`。原序号 935～938 共 4 项，P6 累计 120/122。本轮复核 **940/942**，已实现 **935**，部分实现 5，未进入本轮 2，待收尾 7。
+
+- F24-112。源端用 Rust 命令建合成账号、续跑凭据轮换并备份两次。第二个断网容器只读接收移交包，单独校验发送回执的摘要及两个程序的完整提交，复核先后顺序、在线已提交内容、结构 25、个人库 8。源端 6 项、目标端 16 项检查通过，覆盖缺权威来源、活动写锁、冲突操作、旧登录与两代设备撤权、禁用目标、密钥可读、未决写入不重放和回退后二次对账。明确开启同系统演练，两个平台字段均为 Linux x64。
+- F24-151、152。最后一次身份和摘要复核后以排他改名发布。准备报告一行 JSON 只包含前后结构、备份名、复制标记和对账结果。逐项检查字段类型、备份目录和独立检查点。重复准备拒绝覆盖，预览不变更授权。冲突、第二份备份损坏、原库改变、提前放行和假成功均有负例。
+- F24-153。分别用原版维护 CLI 和原版 Python 单文件创建旧备份。原版参考 `ee625a36`，本批实际受测旧程序 `9df31ad3385f8f891f6720d9eabcad3d2ff15dad1ec49720711a100c0c5f4180`。25 只确认相同版本，24 先验证旧快照、预演，再准备并核验第二份独立备份及个人库。21～23 仅用无个人库的合成数据，从单份备份暂存升级。跨结构路径全部先预览隔离，再明确应用至放行。原主库版本和字节未变，TLS 文件用独立哨兵验证拷贝边界。
+
+**验证和回退**　固定 Linux x64 单文件 `cd6c32cd454bb3f7c7b4e697cb27e4c88a04aac402249c5712d55a3bf6fcf13d`。格式、Clippy、schema、开发和单文件构建、Rust 494 项、4 个单独测试驱动（16、5、个人库、8）、Python 及构建参考 79 项均通过。固定程序 37 组矩阵全部通过。初次在导出树运行时解释器链接不可见，另一次在最小网络命名空间缺少 `/sys`，改用私有解释器目录与接口枚举验证仅有回环，重跑通过。PyPI 首次下载连接失败，重试后 5 个锁定 wheel 逐一核验公开摘要并在断网层复核，镜像 `sha256:a75a40c4d6db9136de276a0210133914fe32741e7d4c78a927b840131fe0b799`。两个验证容器的工作目录自动删除。回退使用保留的原程序、原库和配套密钥。没有切换服务。Windows x64 与 Apple Silicon 仍缺实机，24/72 小时未执行。
+
+**复现**　按 [P5 隔离环境](backend-p5.md#复现)准备干净的实现提交与原版 Web。另按[旧程序与合成移交说明](../rust-rc-server.md#离线准备旧版副本)准备只含构建 wheel 的附加离线层。
+
+```bash
+set -euo pipefail
+umask 077
+scratch=$(mktemp -d /builder/RAN/rc82.XXXXXXXX)
+trap 'rm -r -- "$scratch"' EXIT
+export TMPDIR="$scratch" TEMP="$scratch" TMP="$scratch"
+bash scripts/verify-rust-container.sh cargo fmt clippy build all release-vectors release-journal personal-import release-chain
+bash scripts/verify-rust-container.sh schema
+bash scripts/verify-rust-container.sh unit test_rust_upgrade_rehearsal test_service_operations test_offline_upgrade test_commercial_writes_storage test_commercial_runtime_recovery test_commercial_writes_recovery test_registry_vault
+bash scripts/container-build-rust.sh dev
+OUT="$scratch/new" bash scripts/container-build-rust.sh build
+RC="$scratch/new/codex-rc"
+args=()
+for suite in transfer upgrade_rehearsal restore_race restore_reconciliation stage_restore restore_cleanup legacy_auth python_import prepare_upgrade upgrade_cli reconciliation online_backup backup_keys key_status web_rotation vault_rotation vault_restart vault dedicated credential_setup shutdown service_exit platform_package package_info v2_contract auth audit startup accounts recovery_proofs tickets reset_races restore_triggers diagnostics target_policy bindings revocation; do
+  args+=(--suite "$suite")
+done
+.venv/bin/python -B scripts/rust_regression.py "$RC" --output "$scratch/fixed" --jobs 7 "${args[@]}"
+.venv/bin/python -B scripts/rust_matrix.py report --phase P6 "$scratch"/fixed/*.json
+bash scripts/verify-rust-container.sh --binary "$RC" transfer upgrade_rehearsal
+bash scripts/verify-rust-transfer.sh "$RC" "$(git rev-parse HEAD)"
+bash scripts/verify-rust-python-upgrade.sh verify "$RC"
+```
+
+### 初次记录（保留原结果）
+
 复核 F24-112、F24-151、F24-152、F24-153。固定候选构建已经输出 `package-info.json`、`build-evidence.json` 和 `SHA256SUMS`，`--package-info` 可返回 Rust/Web 提交、schema、平台和构建模式；Rust 启动仍只接受自己的私有状态目录及已释放的恢复检查点。上述信息能支持来源和隔离边界核对，不能替代跨环境快照接收、授权撤销对账、离线升级准备报告、显式放行或按旧库版本选择候选包。
 
 验证：隔离候选 `codex-rc --package-info` 输出 `version=0.0.4`、`schemaVersion=25`、Linux x86_64 和合成来源提交；构建脚本语法通过，前述 `installed`/`release_scan` 通过。未执行 Windows x64、Apple Silicon 实机、真实跨环境移交、真实快照导入或发布切换；P6-08 四项继续保留为未实现或部分实现，24 小时基准和 72 小时长稳仍未执行。

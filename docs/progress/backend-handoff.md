@@ -15,7 +15,7 @@
 
 ### 数量与证据
 
-第 81/84 阶段 [P6-07](backend.md#p6-07) 已核对。本轮复核 **936/942**，已实现 **931**，部分实现 5，未进入本轮 6，待收尾 11。
+第 82/84 阶段 [P6-08](backend.md#p6-08) 已核对。本轮复核 **940/942**，已实现 **935**，部分实现 5，未进入本轮 2，待收尾 7。
 
 | 范围 | 批次复核 | 已实现 | 部分实现 | 阶段候选与证据 |
 | --- | ---: | ---: | ---: | --- |
@@ -25,16 +25,16 @@
 | P3 会话操作、文件、消息与人工响应 | 123 | 123 | 0 | [e9fd10f3](backend-p3.md) |
 | P4 内容、计划、目标、模型与账号 | 147 | 147 | 0 | [ef5b9f3b](backend-p4.md) |
 | P5 个人偏好、多端协同、移动端与终端 | 150 | 150 | 0 | [4fe6e774](backend.md#p5-12) |
-| P6 运维、安装、备份、恢复与发布 | 116 | 116 | 0 | [61f67aaa](backend.md#p6-07) |
-| 累计 | **936** | **931** | **5** | 1053 条增量记录，2779 处源码定位 |
+| P6 运维、安装、备份、恢复与发布 | 120 | 120 | 0 | [5a624319](backend.md#p6-08) |
+| 累计 | **940** | **935** | **5** | 1057 条增量记录，2804 处源码定位 |
 
-全队列含未进入本轮的原始状态。已实现 931、部分实现 5、未实现 6、占位实现 0。原始 940 项加 [F21-140](backend.md#f21-140) 和 [F21-141](backend.md#f21-141)，保留原序号。F23-045 在 [P2-03](backend.md#p2-03) 补齐，历史报告维持当时统计。
+全队列含未进入本轮的原始状态。已实现 935、部分实现 5、未实现 2、占位实现 0。原始 940 项加 [F21-140](backend.md#f21-140) 和 [F21-141](backend.md#f21-141)，保留原序号。F23-045 在 [P2-03](backend.md#p2-03) 补齐，历史报告维持当时统计。
 
 ## 当前交接
 
-最近实现 `61f67aaa`。所见候选与排队的签名清单取自同一快照。零差异升级预检、双库对账与四进程竞争通过。安装全程持有两个程序的原文件句柄，完整私有换包和回退 26/26，含同内容换文件的两项故障。保留此前撤销时间差异和平台缺证。
+最近实现 `5a624319`。两端隔离执行移交与个人库复核，旧登录和已撤目标不恢复。冻结原版 Python 单文件与 Rust 候选完成结构 21～25 的备份、试恢复和升级分流，已准备的副本仍须明确放行。仅为同机双容器，跨系统实机仍缺证。
 
-下一批为第 82 阶段 [P6-08](../product-inventory/gaps/P6.md#wave-8)，含 F24-112、F24-151、F24-152、F24-153。分开演练跨环境移交与结构 21～25 的升级。仅操作合成库，重验备份、授权报告和原库不变，显式放行与正常启动分开。
+下一批为第 83 阶段 [P6-09](../product-inventory/gaps/P6.md#wave-9)，含 F24-154。按工作流完整引用选择前版，核验共同的 0.0.5-rc.1 来源、归档和原锁依赖。独立区分 Web 基线和实际可回退的 Rust 程序。
 
 已复核且仍需补证的功能为 F01-010、F01-049、F01-050、F01-051、F05-033。
 
@@ -296,20 +296,20 @@ import rust_inventory as audit
 queue, _, _ = audit.scenarios()
 batch = {
     k: v for k, v in queue.items()
-    if v["priority"] < "P6" or (v["priority"] == "P6" and v["wave"] <= 7)
+    if v["priority"] < "P6" or (v["priority"] == "P6" and v["wave"] <= 8)
 }
-assert len(batch) == 936
+assert len(batch) == 940
 report = audit.audit_through(batch, "P6")
-assert report["statuses"] == {"已实现":931,"部分实现":5}
-assert (report["updates"], report["locations"]) == (1053, 2779)
+assert report["statuses"] == {"已实现":935,"部分实现":5}
+assert (report["updates"], report["locations"]) == (1057, 2804)
 print(report["statuses"], report["updates"], report["locations"])
 PY
 .venv/bin/python -B scripts/rust_inventory.py --audit-through P5
 .venv/bin/python -B scripts/rust_inventory.py --tasks | .venv/bin/python -B -c '
 import json, sys
 items = [json.loads(line) for line in sys.stdin]
-wave = [t for t in items if (t["priority"], t["wave"]) == ("P6", 8)]
-assert len(items) == 942 and [t["id"] for t in wave] == ["F24-112","F24-151","F24-152","F24-153"]
+wave = [t for t in items if (t["priority"], t["wave"]) == ("P6", 9)]
+assert len(items) == 942 and [t["id"] for t in wave] == ["F24-154"]
 for t in wave:
     print(t["order"], t["id"], t["name"], t["status"], t["depends"], t["joint"])
 '
