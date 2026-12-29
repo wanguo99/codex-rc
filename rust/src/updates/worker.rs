@@ -1,6 +1,9 @@
 //! Consume a durable request. A worker owns a separate advisory lock
 //! through discovery. Never hold the Web mailbox or a database across HTTPS.
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+mod automatic;
+
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 pub(crate) mod install;
 
 use super::{
@@ -53,6 +56,10 @@ fn trusted(root: &Path, policy: &Value) -> Result<bool> {
 }
 
 async fn authorized(state: &Path, policy: &Value, job: &Value) -> Result<bool> {
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    if job["automatic"] == true {
+        return automatic::valid(state, policy, job).await;
+    }
     let actor = &job["identity"];
     if job["channel"] != channel(policy)
         || job["revision"] != policy["revision"]
@@ -196,9 +203,11 @@ async fn check(state: &Path, root: &Path, manifest: &Value) -> Result<Value> {
     } = *reserved;
     #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
     let (result, local) = tokio::join!(
-        check.run(),
+        install::discover_remote(root, &policy, manifest, &check),
         install::inspect_local(root, state, &policy, manifest)
     );
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    let (result, remote) = result;
     #[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
     let result = check.run().await;
     let failed = result.is_err();
@@ -224,9 +233,18 @@ async fn check(state: &Path, root: &Path, manifest: &Value) -> Result<Value> {
     );
     let mut cache = schedule.view().context("Disabled check policy")?;
     #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-    let failed = install::select(state, &policy, &mut cache, failed, local);
+    let failed = install::select(state, &policy, &mut cache, failed, remote, local);
     cache["schedule"] = serde_json::to_value(schedule)?;
     save(state, CACHE, &cache)?;
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    if !manual && !failed && automatic::reserve(state, &policy, &cache, &mut job)? {
+        drop(_mailbox);
+        // Persist first, then revalidate the current administrator. The worker
+        // lock remains held across download, verification and restart.
+        return install::Task { job, policy, cache }
+            .install(root, state, manifest)
+            .await;
+    }
     if manual && failed {
         mark(state, &mut job, "failed", Some(FAILED))?;
     } else if !failed && (manual || (job["action"] == "check" && job["state"] == "failed")) {

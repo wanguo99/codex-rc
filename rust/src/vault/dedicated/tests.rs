@@ -6,7 +6,20 @@ use crate::{
 };
 use clap::Parser;
 
+// The restart fixtures exercise the Linux owner-approved loopback binding.
+#[cfg(target_os = "linux")]
+mod restart;
+
 async fn fixture(app: &App, user: &User, port: u16) -> anyhow::Result<(String, String)> {
+    registered(app, user, port, None).await
+}
+
+async fn registered(
+    app: &App,
+    user: &User,
+    port: u16,
+    public: Option<&str>,
+) -> anyhow::Result<(String, String)> {
     let binding = Binding::approved(
         id(),
         ([127, 0, 0, 1], port).into(),
@@ -14,14 +27,14 @@ async fn fixture(app: &App, user: &User, port: u16) -> anyhow::Result<(String, S
             os: Os::Linux,
             key: new_key().public_key().to_openssh()?,
         },
-        "fixture".into(),
-        Os::Linux.socket("fixture"),
+        "nobody".into(),
+        Os::Linux.socket("nobody"),
     );
     let mut t = Target::new(user, binding, format!("test-{port}")).unwrap();
     let mut tx = app.store.db.begin().await?;
     t.prepare(&mut tx, user).await.unwrap();
     t.insert(&mut tx, user).await.unwrap();
-    let key = create(app, &mut tx, &t, user, None).await.unwrap();
+    let key = create(app, &mut tx, &t, user, public).await.unwrap();
     tx.commit().await?;
     Ok((t.id, key["publicKey"].as_str().unwrap().to_owned()))
 }
@@ -113,6 +126,7 @@ async fn reopen_and_authenticate_only_the_current_binding_and_keypair() -> anyho
     // signer that actually authenticated the transport.
     let proof = Proof {
         op: id(),
+        vault_version: app.store.vault_version,
         credential: Credential::Key(std::sync::Arc::new(read)),
         storage: Storage::Dedicated {
             revision: 2,

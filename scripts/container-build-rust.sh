@@ -67,7 +67,7 @@ else
     git archive "$base" frontend | tar -xf - -C "$work/previous"
   fi
 fi
-printf 'root:x:0:0:root:/root:/bin/bash\nbuilder:x:%s:%s:builder:/work/home:/bin/bash\n' "$(id -u)" "$(id -g)" > "$work/passwd"
+printf 'root:x:0:0:root:/root:/bin/bash\nbuilder:x:%s:%s:builder:/work/home:/bin/bash\nnobody:x:65534:65534::/:/usr/sbin/nologin\n' "$(id -u)" "$(id -g)" > "$work/passwd"
 opts=(--rm --pull never --read-only -e CARGO_HOME=/work/t/cargo -e TMPDIR=/work/t -e TEMP=/work/t -e TMP=/work/t
   --platform linux/amd64 --user "$(id -u):$(id -g)" --cap-drop=ALL --security-opt=no-new-privileges
   --mount "type=bind,src=$work,dst=/work" --mount "type=bind,src=$work/passwd,dst=/etc/passwd,readonly"

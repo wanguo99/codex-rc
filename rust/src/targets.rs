@@ -24,6 +24,7 @@ macro_rules! granted_targets {
                 b.id AS binding_id,b.label AS approval_label,b.address,b.port,b.linux_user,b.socket_path,b.host_key,
                 c.socket_id,a.operation_id,a.error_code,a.verified_at AS attempt_verified,
                 k.revision AS dedicated_revision,k.public_key AS dedicated_public,k.updated_at AS dedicated_updated,
+                k.key_version AS dedicated_version,
                 CASE WHEN b.id IS NOT NULL THEN
                   (SELECT max(verified_at) FROM connection_attempts WHERE target_id=t.id)
                 END AS last_verified
@@ -36,7 +37,10 @@ macro_rules! granted_targets {
               LEFT JOIN socket_claims c ON c.binding_id=b.id
               LEFT JOIN target_credentials k ON k.target_id=t.id AND k.binding_id=b.id
                 AND k.workspace_id=g.workspace_id AND k.user_id=g.user_id
-                AND k.kind='dedicated' AND k.key_version=1
+                AND k.kind='dedicated' AND k.key_version=(
+                  SELECT active FROM vault_manifest WHERE id=1 AND typeof(active)='integer'
+                    AND active BETWEEN 1 AND 2147483648 AND (SELECT count(*) FROM vault_manifest)=1
+                    AND pending IS NULL AND decrypt_until IS NULL AND pending_nonce IS NULL AND pending_check IS NULL)
               LEFT JOIN connection_attempts a ON b.id IS NOT NULL AND a.rowid=(
                 SELECT rowid FROM connection_attempts WHERE target_id=t.id
                 ORDER BY created_at DESC,rowid DESC LIMIT 1)
@@ -50,7 +54,7 @@ macro_rules! granted_targets {
 const VISIBLE: &str = granted_targets!("SELECT * FROM granted ORDER BY label,id LIMIT 128");
 const OWNED: &str = granted_targets!(
     "SELECT g.*,
-      p.revision AS password_revision,p.updated_at AS password_updated,
+      p.revision AS password_revision,p.updated_at AS password_updated,p.key_version AS password_version,
       coalesce(r.policy,'legacy') AS policy,coalesce(r.revision,0) AS recovery_revision,
       r.start_claimed,r.generation,r.step,r.next_at,r.binding_digest,r.password_revision AS recovery_password,r.key_revision AS recovery_key,r.operation_id AS recovery_operation
       FROM granted g
@@ -65,6 +69,7 @@ const OWNED: &str = granted_targets!(
 #[derive(Clone, PartialEq)]
 pub(crate) struct Dedicated {
     pub revision: i64,
+    vault_version: i64,
     public: String,
     updated: f64,
 }
@@ -76,6 +81,7 @@ impl Dedicated {
         };
         Ok(Some(Self {
             revision,
+            vault_version: row.try_get("dedicated_version")?,
             public: row.try_get("dedicated_public")?,
             updated: row.try_get("dedicated_updated")?,
         }))
@@ -137,6 +143,7 @@ pub struct Target {
     pub verified: Option<f64>,
     pub error: Option<String>,
     pub password: Option<String>,
+    password_version: Option<i64>,
     pub updated: Option<f64>,
     pub recovery: Recovery,
     attempt_verified: Option<f64>,
@@ -217,6 +224,7 @@ impl Target {
             verified: None,
             error: None,
             password: None,
+            password_version: None,
             updated: None,
             recovery: Recovery {
                 policy: "legacy".to_owned(),
@@ -279,6 +287,7 @@ impl Target {
             verified: row.try_get("last_verified")?,
             error: row.try_get("error_code")?,
             password: row.try_get("password_revision")?,
+            password_version: row.try_get("password_version")?,
             updated: row.try_get("password_updated")?,
             recovery,
         })
@@ -384,6 +393,7 @@ impl Target {
     pub(crate) fn same_recovery_grant(&self, other: &Self) -> bool {
         self.matches(other)
             && self.password == other.password
+            && self.password_version == other.password_version
             && self.updated == other.updated
             && self.recovery.revision == other.recovery.revision
             && self.recovery.policy == other.recovery.policy

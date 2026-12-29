@@ -101,6 +101,15 @@ pub enum Command {
         #[arg(long)]
         recovery_key: Option<PathBuf>,
     },
+    /// Authenticate a backup and recover into a new isolated directory.
+    StageRestore(crate::store::restore::StageRestore),
+    /// Check the restore checkpoint without opening the Web application.
+    InspectRestore {
+        #[arg(long)]
+        restore_dir: PathBuf,
+    },
+    /// Migrate SSH credential encryption in a stopped Rust installation.
+    RotateVault(crate::store::vault_rotation::Rotate),
     /// Rotate the Web authentication key in a stopped instance.
     RotateWebSessions {
         #[arg(long)]

@@ -455,8 +455,7 @@ pub(super) fn publish_new(staged: &Path, path: &Path) -> Result<()> {
 
 // Bind disposable native verification to the process account's known folder.
 // Production state still requires an explicit path. No legacy store is opened.
-#[cfg(test)]
-pub(super) fn user_local_appdata() -> Result<std::path::PathBuf> {
+pub(crate) fn user_local_appdata() -> Result<std::path::PathBuf> {
     known_folder(&windows_sys::Win32::UI::Shell::FOLDERID_LocalAppData)
 }
 

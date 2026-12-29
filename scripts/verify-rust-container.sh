@@ -55,6 +55,13 @@ if [[ $1 == cargo ]]; then
     opts+=(--mount "type=bind,src=$(realpath .venv/lib/python3.13/site-packages),dst=/deps,readonly"
       --mount "type=bind,src=$PWD/scripts,dst=/work/src/scripts,readonly" -e PYTHONPATH=/work/src/scripts:/deps)
   fi
+  if [[ " $* " == *" release-journal "* ]]; then
+    # Synthetic journald/systemd are only mounted into the private test namespace.
+    install -m 700 scripts/test_rust_release_journal.sh "$private/synthetic.sh"
+    for path in /work/synthetic.sh /usr/bin/systemctl /usr/bin/journalctl; do
+      opts+=(--mount "type=bind,src=$private/synthetic.sh,dst=$path,readonly")
+    done
+  fi
   for f in examples/rust-rc.toml scripts/github-release.pub; do
     opts+=(--mount "type=bind,src=$PWD/$f,dst=/work/src/$f,readonly")
   done
@@ -71,7 +78,7 @@ if [[ $1 == cargo ]]; then
         clippy) cargo clippy --locked --all-targets -- -D warnings ;;
         build) cargo build --locked ;;
         all) cargo test --locked ;;
-        release-vectors)
+        release-vectors|release-journal)
           cargo test --locked --no-run --message-format=json-render-diagnostics > /r/cargo-tests.jsonl
           python -IB -c "
 import json,shutil
@@ -82,7 +89,12 @@ out=Path(\"/r/codex-rc-release-test\")
 shutil.copyfile(binary,out)
 out.chmod(0o700)
 "
-          RUST_RELEASE_TEST_BIN=/r/codex-rc-release-test python -B -m unittest test_rust_release_verify
+          export RUST_RELEASE_TEST_BIN=/r/codex-rc-release-test
+          if [[ "$t" == release-journal ]]; then
+            /work/synthetic.sh
+          else
+            python -B -m unittest test_rust_release_verify test_rust_release_download
+          fi
           ;;
         *) cargo test --locked "$t" ;;
       esac

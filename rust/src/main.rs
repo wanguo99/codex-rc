@@ -94,7 +94,16 @@ async fn main() -> Result<()> {
             args.command.is_none(),
             "--probe-service is a standalone operation"
         );
-        println!("{}", web::probe_service(&Config::load(&args)?).await?);
+        let config = Config::load(&args)?;
+        let mut status = web::probe_service(&config).await?;
+        if option_env!("CODEX_RC_BUILD_PROFILE").is_some()
+            && let Some(report) =
+                updates::journal::report(&config.dir, &web::package_info().await?).await
+        {
+            eprintln!("RC_SWITCH_LOG {report}");
+            status["switchLog"] = report;
+        }
+        println!("{status}");
         return Ok(());
     }
     #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
@@ -132,10 +141,13 @@ async fn main() -> Result<()> {
         return Ok(());
     }
     if let Some(
-        command @ (config::Command::Backup { .. }
+        command @ (config::Command::StageRestore(_)
+        | config::Command::InspectRestore { .. }
+        | config::Command::RotateVault(_)
+        | config::Command::Backup { .. }
         | config::Command::VerifyBackup { .. }
         | config::Command::RotateWebSessions { .. }),
-    ) = &args.command
+    ) = args.command
     {
         anyhow::ensure!(
             !args.check && args.config.is_none() && args.data_dir.is_none(),
@@ -143,6 +155,11 @@ async fn main() -> Result<()> {
         );
         let base = std::env::current_dir()?;
         let result = match command {
+            config::Command::StageRestore(form) => form.run().await?,
+            config::Command::InspectRestore { restore_dir } => {
+                store::restore::inspect(&restore_dir).await?
+            }
+            config::Command::RotateVault(form) => form.run().await?,
             config::Command::Backup { dry_run: true, .. } => {
                 println!("Would create an encrypted private backup. No changes made.");
                 return Ok(());
@@ -151,18 +168,17 @@ async fn main() -> Result<()> {
                 database,
                 dry_run: false,
             } => {
-                let path = database.as_ref().context("Missing --database")?;
-                let dir =
-                    store::snapshot::create(&config::resolve(&base, path.to_owned())?).await?;
+                let path = database.context("Missing --database")?;
+                let dir = store::snapshot::create(&config::resolve(&base, path)?).await?;
                 serde_json::json!({"backup":dir.file_name().and_then(|s|s.to_str()), "restoreVerified":true})
             }
             config::Command::VerifyBackup {
                 backup_dir,
                 recovery_key,
             } => {
-                let dir = config::resolve(&base, backup_dir.to_owned())?;
+                let dir = config::resolve(&base, backup_dir)?;
                 let key = if let Some(path) = recovery_key {
-                    config::resolve(&base, path.to_owned())?
+                    config::resolve(&base, path)?
                 } else {
                     let parent = dir
                         .parent()
@@ -177,11 +193,8 @@ async fn main() -> Result<()> {
                 database,
                 from_version,
             } => {
-                store::web_rotation::rotate(
-                    &config::resolve(&base, database.to_owned())?,
-                    *from_version,
-                )
-                .await?
+                store::web_rotation::rotate(&config::resolve(&base, database)?, from_version)
+                    .await?
             }
             _ => unreachable!(),
         };

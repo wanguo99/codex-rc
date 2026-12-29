@@ -4,6 +4,9 @@
 //! one durable request and can signal its fixed user unit. Only the separate
 //! installed worker can verify an archive and switch an executable.
 mod discovery;
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+mod download;
+pub(crate) mod journal;
 pub(crate) mod managed;
 pub(crate) mod notices;
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
@@ -422,6 +425,11 @@ fn active(state: &Value) -> bool {
         .is_some_and(|value| ACTIVE.contains(&value))
 }
 
+fn offer(saved: &Value) -> Value {
+    json!({"manifestHash":saved["manifestHash"],"currentCommit":saved["currentCommit"],
+        "publisherBinding":saved["publisherBinding"],"latest":saved["latest"],"localCommit":saved["localCommit"]})
+}
+
 fn enqueue(dir: &Path, actor: &Value, policy: &Value, request: &Request) -> Api<bool> {
     let existing = read_named(dir, JOB)?.unwrap_or_else(|| json!({}));
     let operation = request.operation_id.to_string();
@@ -464,8 +472,7 @@ fn enqueue(dir: &Path, actor: &Value, policy: &Value, request: &Request) -> Api<
     let offer = if install {
         let saved =
             read_named(dir, CACHE)?.ok_or_else(|| conflict("候选版本已变化，请重新检查。"))?;
-        json!({"manifestHash":saved["manifestHash"],"currentCommit":saved["currentCommit"],
-            "publisherBinding":saved["publisherBinding"],"latest":saved["latest"],"localCommit":saved["localCommit"]})
+        offer(&saved)
     } else {
         Value::Null
     };

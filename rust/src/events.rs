@@ -62,9 +62,19 @@ pub async fn upgrade(
             )
             .await;
             if let Some(result) = finished {
+                if matches!(result, Ok(End::PeerClosed)) {
+                    // Tungstenite queued the exact close reply when recv returned
+                    // Close. A second send would fail before flushing that reply.
+                    let _ = timeout(
+                        Duration::from_secs(1),
+                        futures_util::SinkExt::flush(&mut socket),
+                    )
+                    .await;
+                    return;
+                }
                 let close = match result {
                     // A bare restart close carries no release/update claim.
-                    Ok(()) if app.draining.is_cancelled() => Some(1012),
+                    Ok(End::Stopped) if app.draining.is_cancelled() => Some(1012),
                     Err(auth::SESSION_CHANGED | AUTH | DENIED | BAD) => Some(1008),
                     Err(fault) if fault.0 == axum::http::StatusCode::TOO_MANY_REQUESTS => {
                         Some(1013)
@@ -93,17 +103,22 @@ pub async fn upgrade(
         .into_response())
 }
 
+enum End {
+    Stopped,
+    PeerClosed,
+}
+
 // Keep the work future lazy: an upgrade arriving after the update signal
 // must never start restoration or send an ordinary version snapshot.
 async fn while_running(
     updating: impl Future<Output = ()>,
     draining: impl Future<Output = ()>,
-    workbench: impl Future<Output = Api<()>>,
-) -> Option<Api<()>> {
+    workbench: impl Future<Output = Api<End>>,
+) -> Option<Api<End>> {
     tokio::select! {
         biased;
         _ = updating => None,
-        _ = draining => Some(Ok(())),
+        _ = draining => Some(Ok(End::Stopped)),
         result = workbench => Some(result),
     }
 }
@@ -377,7 +392,7 @@ async fn send(metrics: &crate::monitor::Counters, socket: &mut WebSocket, value:
     .inspect_err(|_| metrics.event_send_failures.inc())
 }
 
-async fn serve(app: &App, mut user: User, socket: &mut WebSocket, lease: &StreamLease) -> Api<()> {
+async fn serve(app: &App, mut user: User, socket: &mut WebSocket, lease: &StreamLease) -> Api<End> {
     user.refresh_stream(app).await?;
     connections::restore(app.clone(), user.clone());
     let (mut updates, mut appearance) = lease.subscribe(app, &user.workspace)?;
@@ -400,7 +415,7 @@ async fn serve(app: &App, mut user: User, socket: &mut WebSocket, lease: &Stream
         }
         lease.progress()?;
         tokio::select! {
-            _ = app.stop.cancelled() => return Ok(()),
+            _ = app.stop.cancelled() => return Ok(End::Stopped),
             changed = appearance.changed() => {
                 changed.map_err(|_| INTERNAL)?;
                 dirty = true;
@@ -418,7 +433,8 @@ async fn serve(app: &App, mut user: User, socket: &mut WebSocket, lease: &Stream
                     dirty = stream.receive(socket, frame, lease).await?;
                 }
                 Some(Ok(Message::Binary(_))) => return Err(BAD),
-                _ => return Ok(()),
+                Some(Ok(Message::Close(_))) => return Ok(End::PeerClosed),
+                _ => return Ok(End::Stopped),
             }
         }
     }

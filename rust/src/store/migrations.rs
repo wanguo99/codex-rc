@@ -5,7 +5,7 @@ use anyhow::{Context, Result, ensure};
 use sqlx::Connection;
 
 const STEPS: &str = include_str!("../migrations.sql");
-const BASE: i64 = 18;
+pub(super) const BASE: i64 = 18;
 
 async fn advance(db: &mut SqliteConnection, first: i64, last: i64) -> Result<()> {
     let mut reached = first - 1;
@@ -61,15 +61,55 @@ async fn definitions(db: &mut SqliteConnection) -> Result<Vec<(String, String)>>
 /// recovered copy. The optional recovery checkpoint is checked separately.
 pub(super) async fn verify_legacy(db: &mut SqliteConnection, version: i64) -> Result<()> {
     ensure!(
-        (21..=24).contains(&version),
+        (1..=SCHEMA).contains(&version),
         "Expected a supported legacy schema"
     );
     let mut reference = SqliteConnection::connect("sqlite::memory:").await?;
     advance(&mut reference, 1, version).await?;
+    let mut expected = definitions(&mut reference).await?.into_iter().peekable();
+    for item in definitions(db).await? {
+        if Some(&item) == expected.peek() {
+            expected.next();
+            continue;
+        }
+        // Current online snapshots may include extra data tables. They must
+        // neither execute triggers nor participate in cascading cleanup.
+        ensure!(
+            version == SCHEMA
+                && item.1.starts_with("CREATE TABLE ")
+                && sqlx::query("SELECT 1 FROM pragma_foreign_key_list(?) LIMIT 1")
+                    .bind(item.0)
+                    .fetch_optional(&mut *db)
+                    .await?
+                    .is_none(),
+            "Unexpected recovery database definitions"
+        );
+    }
     ensure!(
-        definitions(db).await? == definitions(&mut reference).await?,
-        "Unexpected legacy database definitions"
+        expected.next().is_none(),
+        "Incomplete recovery database definitions"
     );
+    Ok(())
+}
+
+/// Direct recovery brings pre-ledger images only to the baseline. An explicit
+/// upgrade requires the source revocation ledger, even in a rehearsal.
+pub(super) async fn restore_copy(
+    db: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+    version: i64,
+    target: i64,
+) -> Result<()> {
+    ensure!(
+        (target == version.max(BASE) || (version >= BASE && target == SCHEMA))
+            && super::Store::check_schema(db, 1).await? == version,
+        "Invalid recovery migration"
+    );
+    if target > version {
+        advance(db, version + 1, target).await?;
+    }
+    if target == SCHEMA {
+        super::Store::verify_layout(db, true).await?;
+    }
     Ok(())
 }
 
@@ -79,11 +119,10 @@ pub(super) async fn upgrade_copy(
     version: i64,
 ) -> Result<()> {
     ensure!(
-        (21..=24).contains(&version) && super::Store::check_schema(db, 21).await? == version,
+        (21..=24).contains(&version),
         "Unexpected offline upgrade version"
     );
-    advance(db, version + 1, SCHEMA).await?;
-    super::Store::verify_layout(db, true).await
+    restore_copy(db, version, SCHEMA).await
 }
 
 #[cfg(test)]

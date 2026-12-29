@@ -11,14 +11,14 @@ use ring::signature;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-pub(super) const LIMIT: u64 = 160 * 1024 * 1024;
-pub(super) const SMALL: u64 = 16384;
-pub(super) const REPORT: u64 = 65536;
+pub(in crate::updates) const LIMIT: u64 = 160 * 1024 * 1024;
+pub(in crate::updates) const SMALL: u64 = 16384;
+pub(in crate::updates) const REPORT: u64 = 65536;
 
 // Keep wire keys in lexical order for the canonical re-encoding check.
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
-pub(super) struct Manifest {
+pub(in crate::updates) struct Manifest {
     pub binary: String,
     channel: String,
     pub commit: String,
@@ -36,13 +36,13 @@ pub(super) struct Manifest {
     pub version: String,
 }
 
-pub(super) fn line(data: &impl Serialize) -> Result<Vec<u8>> {
+pub(in crate::updates) fn line(data: &impl Serialize) -> Result<Vec<u8>> {
     let mut bytes = serde_json::to_vec(data)?;
     bytes.push(b'\n');
     Ok(bytes)
 }
 
-pub(super) fn is_hex(value: &str, length: usize) -> bool {
+pub(in crate::updates) fn is_hex(value: &str, length: usize) -> bool {
     value.len() == length
         && value
             .bytes()
@@ -51,7 +51,7 @@ pub(super) fn is_hex(value: &str, length: usize) -> bool {
 
 // The enrolled key is raw Ed25519. The embedded web report fingerprints the
 // canonical SubjectPublicKeyInfo PEM, including its final newline.
-pub(super) fn pem_hash(key: &[u8; 32]) -> String {
+pub(in crate::updates) fn pem_hash(key: &[u8; 32]) -> String {
     let mut der = vec![48, 42, 48, 5, 6, 3, 43, 101, 112, 3, 33, 0];
     der.extend_from_slice(key);
     sha256(
@@ -98,7 +98,11 @@ fn package(info: &Value, commit: &str, schema: u64) -> Result<Version> {
 }
 
 impl Manifest {
-    pub(super) fn verify(raw: &[u8], sig: &[u8], expected: &Expected<'_>) -> Result<Self> {
+    pub(in crate::updates) fn verify(
+        raw: &[u8],
+        sig: &[u8],
+        expected: &Expected<'_>,
+    ) -> Result<Self> {
         ensure!(
             raw.len() <= SMALL as usize
                 && sig.len() == 64
@@ -162,7 +166,11 @@ impl Manifest {
         Ok(m)
     }
 
-    pub(super) fn candidate(&self, raw: &[u8], expected: &Expected<'_>) -> Result<Value> {
+    pub(in crate::updates) fn candidate(
+        &self,
+        raw: &[u8],
+        expected: &Expected<'_>,
+    ) -> Result<Value> {
         ensure!(
             sha256(raw) == self.package_info_sha256,
             "Different package report"
@@ -186,7 +194,7 @@ impl Manifest {
         Ok(info)
     }
 
-    pub(super) fn offer(&self, raw: &[u8]) -> Offer {
+    pub(in crate::updates) fn offer(&self, raw: &[u8]) -> Offer {
         Offer {
             commit: self.commit.clone(),
             version: self.version.clone(),

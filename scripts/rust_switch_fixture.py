@@ -40,6 +40,8 @@ USER_UNITS = RUN / "home/.config/systemd/user"
 INPUTS = Path("/inputs")
 CONTROL = RUN / "systemctl.sock"
 SYSTEMCTL = Path("/usr/bin/systemctl")
+JOURNALCTL = Path("/usr/bin/journalctl")
+RECORDS = RUN / "fixture-records.jsonl"
 SERVICE = "codex-rc-rust.service"
 FRPC = "codex-rc-frpc.service"
 UPDATER = "codex-rc-rust-update.service"
@@ -54,7 +56,8 @@ SHOW = {
     for unit in (SERVICE, FRPC)
     for field in ("MainPID", "ActiveState")
 }
-ALLOWED = {START, STOP, WAKE, RELOAD, ENABLE, *SHOW}
+PROBE = ("--user", "--no-pager", "show", SERVICE, "--property=ActiveState,MainPID")
+ALLOWED = {START, STOP, WAKE, RELOAD, ENABLE, PROBE, *SHOW}
 ENV = {
     "PATH": "/opt/python/bin:/usr/bin:/bin",
     "HOME": "/r/home",
@@ -89,6 +92,73 @@ def isolated():
         and stat.S_IMODE(RUN.stat().st_mode) == 0o700,
         "isolated switch container required",
     )
+
+
+def journal(args):
+    """Return only the recorded service lifecycle from this disposable namespace."""
+    isolated()
+    check(Path(__file__) == JOURNALCTL and len(args) == 10, "unexpected journal query")
+    check(
+        args[:3] == ("--quiet", "--no-pager", "--boot")
+        and re.fullmatch(r"--since=@[0-9]+", args[3])
+        and re.fullmatch(r"--until=@[0-9]+", args[4])
+        and args[5:]
+        == (
+            "--lines=501",
+            "--output=json",
+            "--output-fields=MESSAGE,PRIORITY,_PID,_UID,_SYSTEMD_USER_UNIT",
+            f"_UID={os.geteuid()}",
+            f"_SYSTEMD_USER_UNIT={SERVICE}",
+        ),
+        "unsupported journal query",
+    )
+    private(RECORDS, 0o600)
+    sys.stdout.buffer.write(RECORDS.read_bytes())
+    return 0
+
+
+def record_lifecycle(pid, fd, *, stopping=False):
+    """Consume only the expected readiness and shutdown messages, never credentials."""
+    expected = (
+        [rb"Application shutdown complete\."]
+        if stopping
+        else [
+            rb"HTTPS certificate SHA-256: [a-f0-9]{64}",
+            rb"Codex RC is available at https://127\.0\.0\.1:[0-9]+/login",
+        ]
+    )
+    raw = b""
+    deadline = time.monotonic() + 3
+    while expected and time.monotonic() < deadline and len(raw) < 16384:
+        if b"\n" not in raw:
+            if not select.select([fd], [], [], 0.2)[0]:
+                continue
+            buf = os.read(fd, 4096)
+            check(buf, "no lifecycle record")
+            raw += buf
+            continue
+        line, raw = raw.split(b"\n", 1)
+        line = line.rstrip(b"\r")
+        if not re.fullmatch(expected[0], line):
+            continue
+        expected.pop(0)
+        stamp = str(time.time_ns() // 1000)
+        with RECORDS.open("a") as stream:
+            print(
+                json.dumps(
+                    dict(
+                        MESSAGE=line.decode("ascii"),
+                        PRIORITY="6",
+                        _PID=str(pid),
+                        _UID=str(os.geteuid()),
+                        _SYSTEMD_USER_UNIT=SERVICE,
+                        __CURSOR=str(pid) + "-" + stamp,
+                        __REALTIME_TIMESTAMP=stamp,
+                    )
+                ),
+                file=stream,
+            )
+    check(not expected, "missing live lifecycle confirmation")
 
 
 def shim(args):
@@ -308,6 +378,7 @@ class Controller:
         self.on_service_show = None
         self.publication = None
         self.failure = None
+        self.record = False
         self.shows = {SERVICE: 0, FRPC: 0}
 
     def pid(self):
@@ -367,7 +438,7 @@ class Controller:
                 cwd=ROOT,
                 env=ENV,
                 stdin=slave,
-                stdout=slave,
+                stdout=subprocess.PIPE if self.record and not first else slave,
                 stderr=subprocess.DEVNULL,
                 start_new_session=True,
                 umask=0o077,
@@ -379,6 +450,8 @@ class Controller:
             self.bootstrap()
         self.ready()
         self.assert_live(binary)
+        if self.record and not first:
+            record_lifecycle(self.pid(), self.child.stdout.fileno())
         self.starts.append(binary)
         return 0
 
@@ -404,6 +477,10 @@ class Controller:
                     self.child.wait()
                     raise Failure("isolated child required forced shutdown") from None
                 check(status == 0, "isolated child did not stop normally")
+                if self.record and self.master is not None:
+                    record_lifecycle(self.child.pid, self.master, stopping=True)
+                if self.child.stdout is not None:
+                    self.child.stdout.close()
         finally:
             if self.master is not None:
                 os.close(self.master)
@@ -411,6 +488,13 @@ class Controller:
 
     def dispatch(self, args):
         check(args in ALLOWED, "unsupported mock request")
+        if args == PROBE:
+            return (
+                0,
+                f"ActiveState=active\nMainPID={self.pid()}"
+                if self.pid()
+                else "ActiveState=inactive\nMainPID=0",
+            )
         if args in SHOW:
             unit, field = SHOW[args]
             self.shows[unit] += 1
@@ -507,6 +591,8 @@ def supervisor(port):
 
 if __name__ == "__main__":
     try:
+        if Path(__file__) == JOURNALCTL:
+            sys.exit(journal(tuple(sys.argv[1:])))
         sys.exit(shim(tuple(sys.argv[1:])))
     except Exception:
         sys.exit(2)

@@ -86,6 +86,28 @@
 
 首次成功会撤销原设备和登录。旧版本号仅可重试紧邻的一次轮换，返回零次新增撤销。原安装根密钥和已加密的 SSH 材料不随 Web 轮换更换。正常运行时 `operational-central.json` 每 15 秒更新，只有进程、时间和汇总计数。日志提示观测写入失败时检查私有目录权限与空间。
 
+### 分批轮换 SSH 凭据密钥
+
+仅对停服的 Rust 合成实例执行。先核验独立备份和恢复密钥，从 `key-status` 取得 SSH 凭据库的当前版本 `$VAULT_VERSION`。每批可选 1～1000 项，默认 100。
+
+```bash
+./codex-rc rotate-vault --database "$STATE/central.sqlite3" --from-version "$VAULT_VERSION" --batch-size 100 --one-batch
+```
+
+`remaining` 非零时仍处于轮换中。用相同起始版本续跑，去掉 `--one-batch` 可以继续到完成。旧密钥迁移窗口为 24 小时，到期暂停。核对原密钥和待生效密钥后，可追加 `--renew-window` 明确续期。全部密文复查成功才切换主密钥。保留现场，不手动删除待生效文件。确认 `complete` 且版本已递增，再核对登录与保存的连接。
+
+### 暂存恢复目录
+
+先预演，再选取备份目录之外尚不存在的私有路径 `$NEW`。下面使用 Rust 快照，不启动服务。
+
+```bash
+./codex-rc stage-restore --backup-dir "$SNAPSHOT" --recovery-key "$KEY" --dry-run
+./codex-rc stage-restore --backup-dir "$SNAPSHOT" --recovery-key "$KEY" --restore-dir "$NEW"
+./codex-rc inspect-restore --restore-dir "$NEW"
+```
+
+如需在独立副本预演结构升级，给暂存命令增加 `--upgrade-schema`，来源必须已有结构 18 的撤权记录。原版 Python 的结构 25 中央快照需要显式 `--python-backup`，只对已确认来源的独立合成快照使用。不能用该参数忽略 Rust 个人库缺失。正式暂存会撤销旧登录、设备、推送和一次性材料，并将未确认的写入隔离为未知状态。`authorization` 为 `isolated` 时禁止启动，配置和 TLS 需另行核验。
+
 ### 离线准备旧版副本
 
 仅对停服的合成副本使用。首个参数须为 `prepare-upgrade`，两个目录都是绝对路径。来源限主库结构 21～24，目标必须是来源之外、父目录已存在的新位置。
@@ -105,6 +127,8 @@
 ```
 
 可选通道为 `stable` 和 `preview`。指定 `--local-publisher` 时要有相应 `config/binary-publishers/<名称>.source` 和 `.pem` 文件，分别保存私有候选目录的规范绝对路径和 Ed25519 验证公钥。登记将来源、名称和公钥绑定。重新登记须明确管理员，旧候选与自动授权会清空。活动任务和未完成的程序切换都会阻止登记。工作台投递以操作号核对原用户、动作和目标。状态为排队时仍须查看后续回执。单独运行 `update-worker --root "$ROOT"` 会按策略尝试访问固定发布源。验收只在断网命名空间进行，不激活实际用户单元。
+
+定时检查同时核验本地与 GitHub 候选，只比较已验签且匹配当前安装的版本。同版本优先 GitHub。自动安装须有管理员显式委托，每次尝试先写入策略修订和清单摘要，再核验管理员状态。注销浏览器不会撤销该委托，撤销管理员权限、变更策略或登记将阻止沿用旧授权。手动查新不会连带执行自动安装。下载只允许固定发行源及受限跳转，按实际接收字节报告进度。这里的远端交互由断网合成响应验证。
 
 ### 只读巡检和恢复预演
 
@@ -132,6 +156,8 @@ Linux 便携版只检查发布和显示提醒。可用 `CODEX_RC_UPDATE_CHECKS=0
 第一条验证清单、签名、归档、内嵌资源、前版及目标程序。第二条还要有对应的受管用户服务和空闲实例。私有候选必须经过独立的签名程序，见 [签名与独立复验](../scripts/rust_release_sign.py)。[固定入口模板](../examples/rust-publish) 接受安装器确认的调用者和固定动作。可用 [入口安装工具](../scripts/rust_shared_release.py) 的 `rehearse` 在空目录检查模板与策略，本次验收不安装系统入口。正式授予系统权限前需另行审查。
 
 切换要求 `config/central.toml`、`codex-rc-rust.service` 和已核对的服务进程。停服后持实例锁再次检查授权与在途操作，建立并验证恢复备份，原子换包。若新程序无法通过探测，工作器核对并尝试恢复旧程序。留下进行中的事务时，先核对程序、状态与备份，不直接重试或删除记录。
+
+在受管目录内以已安装程序执行 `--probe-service` 时，另看 `switchLog` 和标准错误中的 `RC_SWITCH_LOG` 摘要。程序只核对最近一次匹配的切换记录和用户服务日志，最多 500 条，不返回日志正文。摘要为 `clean` 表示这个窗口未见告警，`diagnostics` 给出分类计数，`unverified` 表示证据不足。服务探测通过不代表日志核对通过。普通便携程序没有该字段。
 
 ### 离线管理 Web 管理员
 
@@ -364,16 +390,25 @@ Rust 在 [`rust/src`](../rust/src/) 独立实现 HTTP、WSS、SSH 和会话逻�
 
 本分支使用 `git diff --exit-code ee625a36 HEAD -- frontend backend tests docs/api-v2.json docs/events-v2.json` 核对冻结基线。后续主线变化单独比较，命令见[增量复现](progress/backend.md#main-9b68fa97)。[路由清单](../rust/src/stubs.rs)不代替授权、成功、失败和操作回执测试。
 
-仓库根目录下使用 Node.js 22、Rust 1.101.0（含 rustfmt、Clippy）及相应系统的 C 编译工具链。Windows 原生构建推荐安装 MSVC C++ 构建工具和 Windows SDK，Mac 使用 Xcode Command Line Tools。先生成工作台，再编译带静态文件的 CLI。不要将运行目录或私有的主机文件放进 `frontend/dist`。
+使用本次提交的干净独立副本，在仓库根目录下使用 Node.js 22、Rust 1.101.0（含 rustfmt、Clippy）及相应系统的 C 编译工具链。Windows 原生构建推荐安装 MSVC C++ 构建工具和 Windows SDK，Mac 使用 Xcode Command Line Tools。先生成工作台，再编译带静态文件的 CLI。不要将运行目录或私有的主机文件放进 `frontend/dist`。
+
+下面的 Bash 命令需要已核验的工具链和依赖。固定候选演练继续使用离线容器。原生包信息要求编译期提供两端实际提交和构建模式。
 
 ```bash
+set -euo pipefail
+test -z "$(git status --porcelain --untracked-files=all)"
+revision=$(git rev-parse HEAD)
+export CODEX_RC_RUST_COMMIT="$revision" CODEX_RC_WEB_COMMIT="$revision" CODEX_RC_BUILD_PROFILE=native
 npm --prefix frontend ci
 npm --prefix frontend run build
 cargo fmt --manifest-path rust/Cargo.toml --check
 cargo clippy --manifest-path rust/Cargo.toml --locked --all-targets -- -D warnings
 cargo test --manifest-path rust/Cargo.toml --locked
 cargo build --manifest-path rust/Cargo.toml --release --locked
+./rust/target/release/codex-rc --package-info
 ```
+
+在 Windows PowerShell 中先检查 `git status --porcelain` 为空，将 `git rev-parse HEAD` 结果同时赋给 `$env:CODEX_RC_RUST_COMMIT` 和 `$env:CODEX_RC_WEB_COMMIT`，将 `$env:CODEX_RC_BUILD_PROFILE` 设为 `native`，再逐条执行上面的 npm 和 Cargo 命令，检查每条命令的退出状态。包信息不能代替实机认证、启动和恢复检查。Windows 的临时恢复检查由进程令牌查询 LocalAppData，并继续校验本地卷、目录和访问权限。
 
 本机构建结果位于 `rust/target/release/codex-rc` 或 `rust/target/release/codex-rc.exe`。内嵌前端之后可单独复制可执行文件。
 

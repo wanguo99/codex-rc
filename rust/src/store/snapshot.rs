@@ -400,7 +400,7 @@ fn rename_new(from: &Path, to: &Path) -> Result<()> {
 // Compare the actual wrapped values as well as the versions. Normal updates
 // to users, targets, sessions, operations and audit rows need not stop.
 #[derive(PartialEq)]
-struct KeyState {
+pub(super) struct KeyState {
     stream: String,
     vault: (i64, Vec<u8>, Vec<u8>),
     web: Option<(i64, Vec<u8>, Vec<u8>)>,
@@ -475,7 +475,7 @@ async fn restored_central(root: &Path, db: &mut SqliteConnection) -> Result<KeyS
     KeyState::read(db, &backup::Keys::load(root)?).await
 }
 
-async fn check_restored(root: &Path) -> Result<KeyState> {
+pub(super) async fn check_restored(root: &Path) -> Result<KeyState> {
     let mut db = key_status::open(&root.join(DB_FILE)).await?;
     let state = restored_central(root, &mut db).await;
     db.close().await?;
@@ -507,12 +507,19 @@ pub(super) fn restore_scratch(directory: &Path) -> Result<Stage> {
     #[cfg(unix)]
     let parent = std::env::temp_dir().canonicalize()?;
     #[cfg(windows)]
-    let parent = std::env::temp_dir();
-    ensure!(
-        !parent.starts_with(directory),
-        "Restore scratch must be separate"
-    );
-    Stage::new(&parent, "codex-rc-restore-check")
+    let parent = platform::user_local_appdata()?;
+    scratch_in(directory, &parent)
+}
+
+fn scratch_in(directory: &Path, parent: &Path) -> Result<Stage> {
+    let archive = identity(directory)?;
+    for ancestor in parent.ancestors() {
+        ensure!(
+            identity(ancestor)? != archive,
+            "Restore scratch must be separate"
+        );
+    }
+    Stage::new(parent, "codex-rc-restore-check")
 }
 
 async fn rehearse(directory: &Path, verified: &backup::Verified) -> Result<KeyState> {
@@ -649,6 +656,31 @@ mod tests {
     use crate::config::{Cli, Config};
     use clap::Parser;
     use sqlx::SqlitePool;
+
+    #[test]
+    fn recovery_never_stages_inside_the_snapshot() -> Result<()> {
+        let (_tmp, dir) = crate::platform::test_directory()?;
+        let archive = dir.join("archive");
+        let nested = archive.join("nested");
+        platform::create_dir(&archive)?;
+        platform::create_dir(&nested)?;
+        assert!(scratch_in(&archive, &archive).is_err());
+        assert!(scratch_in(&archive, &nested).is_err());
+        assert_eq!(fs::read_dir(&nested)?.count(), 0);
+        let mut scratch = restore_scratch(&archive)?;
+        #[cfg(windows)]
+        assert_eq!(
+            scratch.path.parent(),
+            Some(platform::user_local_appdata()?.as_path())
+        );
+        #[cfg(unix)]
+        assert_eq!(
+            scratch.path.parent(),
+            Some(std::env::temp_dir().canonicalize()?.as_path())
+        );
+        scratch.discard()?;
+        Ok(())
+    }
 
     async fn profile() -> Result<(tempfile::TempDir, PathBuf, Store)> {
         let tmp = tempfile::tempdir()?;

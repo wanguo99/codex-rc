@@ -1,5 +1,6 @@
 //! Switch only the installed RC. The publication lock covers both publishers.
 //! An unverified rollback leaves the transaction in place for manual recovery.
+mod window;
 use super::{
     Access, Prepared, managed, platform,
     service::{Service, verify_file},
@@ -32,7 +33,7 @@ struct Transaction<'a> {
     linked: bool,
     staged: bool,
     recorded: bool,
-    stopping: bool,
+    window: Option<window::Window>,
     switched: bool,
 }
 
@@ -132,7 +133,7 @@ impl Transaction<'_> {
         service.unchanged(true)?;
         self.pair()?;
         access.boundary(Some("restarting")).await?;
-        self.stopping = true;
+        self.window = Some(window::Window::start(self.root, &prepared.offer().commit)?);
         service.stop()?;
         {
             let _stopped = platform::lock(access.state)?;
@@ -184,7 +185,14 @@ impl Transaction<'_> {
         }
         service.start(self.previous).await?;
         Store::release_state(state, false).await?;
-        self.clear()
+        Ok(())
+    }
+
+    fn finish(&mut self, result: &str) -> Result<()> {
+        self.window
+            .take()
+            .context("Missing publication window")?
+            .finish(result)
     }
 }
 
@@ -222,16 +230,22 @@ pub(super) async fn run(
         linked: false,
         staged: false,
         recorded: false,
-        stopping: false,
+        window: None,
         switched: false,
     };
     match tx.switch(access, &service, prepared).await {
         Ok(()) => {
+            tx.finish("published")?;
             tx.clear()?;
             Ok(Outcome::Published)
         }
-        Err(_) if tx.stopping => {
-            tx.rollback(access.state, &service).await?;
+        Err(_) if tx.window.is_some() => {
+            if let Err(error) = tx.rollback(access.state, &service).await {
+                tx.finish("failed")?;
+                return Err(error);
+            }
+            tx.finish("rolledBack")?;
+            tx.clear()?;
             Ok(Outcome::RolledBack)
         }
         Err(error) => {

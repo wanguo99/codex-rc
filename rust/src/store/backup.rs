@@ -192,7 +192,7 @@ impl Keys {
         Ok(keys)
     }
 
-    /// Only the explicit offline upgrade uses an unmarked Python installation.
+    /// Only explicit offline preparation or recovery accepts unmarked Python state.
     pub(super) fn legacy(state: &Path) -> Result<Self> {
         platform::check_private(state, true)?;
         for marker in [MARKER, ".rust-init-v1", ".rust-ready-v1", ".portable-init"] {
@@ -693,6 +693,10 @@ pub(super) struct Verified {
 }
 
 impl Verified {
+    pub(super) fn is_native(&self) -> bool {
+        self.personal.is_some()
+    }
+
     pub(super) fn schema(&self) -> i64 {
         self.manifest.schema
     }
@@ -762,7 +766,7 @@ impl Verified {
 
     pub(super) fn restore_legacy(&self, directory: &Path, root: &Path) -> Result<Keys> {
         ensure!(
-            self.personal.is_none() && (21..=24).contains(&self.schema()),
+            self.personal.is_none() && (1..=SCHEMA).contains(&self.schema()),
             "Expected a legacy backup"
         );
         self.restore_central(directory, root)?;
@@ -771,8 +775,18 @@ impl Verified {
         Ok(keys)
     }
 
+    pub(super) fn restored_keys(&self, root: &Path) -> Result<Keys> {
+        let keys = if self.is_native() {
+            Keys::load(root)?
+        } else {
+            Keys::legacy(root)?
+        };
+        ensure!(keys == self.keys, INVALID);
+        Ok(keys)
+    }
+
     pub(super) fn restore_recovery_key(&self, root: &Path) -> Result<()> {
-        ensure!(Keys::legacy(root)? == self.keys, INVALID);
+        self.restored_keys(root)?;
         let path = root.join(RECOVERY);
         platform::write_new(&path, &self.recovery)?;
         ensure!(key(&path)? == self.recovery, INVALID);

@@ -6,6 +6,10 @@ use super::{
     CACHE, JOB, LOCK, POLICY, REVOKED, authorized, channel, managed, mark, number, platform,
     public, read, save, trusted,
 };
+use crate::updates::{
+    discovery::{Discovery, Failure, release_version},
+    download,
+};
 use crate::{
     store::Store,
     updates::release::{self, Expected, Offer, Prepared, Source},
@@ -25,6 +29,9 @@ struct Input {
     policy: Value,
     publisher: managed::Local,
 }
+
+#[cfg(test)]
+mod tests;
 
 /// Validate a private directory of signed attachments without enqueueing a
 /// job or stopping RC. A local source is always read from the enrolled path.
@@ -133,21 +140,89 @@ pub(super) async fn inspect_local(
         .ok()
 }
 
+fn github<'a>(root: &Path, policy: &Value, current: &'a Value) -> Result<Expected<'a>> {
+    let key = managed::public_key(&platform::read(&root.join("config/github-public.pem"))?)?;
+    ensure!(
+        policy["releaseKey"] == crate::crypto::sha256(&key),
+        "Changed verification key"
+    );
+    Ok(Expected {
+        source: Source::Github,
+        current,
+        key,
+        channel: if policy["channel"] == "preview" {
+            "preview"
+        } else {
+            "stable"
+        },
+        commit: current["commit"]
+            .as_str()
+            .context("Missing previous commit")?,
+    })
+}
+
+/// Never treat metadata as a signed offer. Missing attachments may be skipped,
+/// but allow no alternate transport or version on a signature failure.
+pub(super) async fn discover_remote(
+    root: &Path,
+    policy: &Value,
+    current: &Value,
+    check: &super::Check,
+) -> (Result<Discovery, Failure>, Option<Offer>) {
+    let found = match check.run().await {
+        Ok(found) => found,
+        Err(failure) => return (Err(failure), None),
+    };
+    let Some(candidate) = found.candidates.iter().find(|c| c.assets != Some(false)) else {
+        return (Ok(found), None);
+    };
+    let preflight = async {
+        let expected = github(root, policy, current)?;
+        let offer = download::check(&candidate.version, &expected).await?;
+        let path = root.join("codex-rc");
+        tokio::task::spawn_blocking(move || {
+            service::verify_file(&path, &offer.previous_binary, 1)?;
+            Ok::<_, anyhow::Error>(offer)
+        })
+        .await?
+    };
+    match preflight.await {
+        Ok(offer) => (Ok(found), Some(offer)),
+        Err(_) => (Err(Failure::Unavailable), None),
+    }
+}
+
+fn choose(remote: Option<Offer>, local: Option<Offer>) -> Option<(Source, Offer)> {
+    match (remote, local) {
+        (Some(git), Some(local))
+            if release_version(&local.version) > release_version(&git.version) =>
+        {
+            Some((Source::Local, local))
+        }
+        (Some(git), _) => Some((Source::Github, git)),
+        (_, Some(local)) => Some((Source::Local, local)),
+        _ => None,
+    }
+}
+
 pub(super) fn select(
     state: &Path,
     policy: &Value,
     cache: &mut Value,
     failed: bool,
+    remote: Option<Offer>,
     local: Option<Offer>,
 ) -> bool {
-    if let Some(offer) = local
-        && managed::local_binding(state, policy).is_some()
-    {
-        cache["source"] = json!("local");
-        cache["localPublisher"] = policy["localPublisher"].clone();
-        cache["publisherBinding"] = policy["publisherBinding"].clone();
+    let local = local.filter(|_| managed::local_binding(state, policy).is_some());
+    if let Some((source, offer)) = choose(remote, local) {
+        if source == Source::Local {
+            cache["source"] = json!("local");
+            cache["localPublisher"] = policy["localPublisher"].clone();
+            cache["publisherBinding"] = policy["publisherBinding"].clone();
+            cache["localCommit"] = json!(offer.commit);
+        }
+        cache["releaseCommit"] = json!(offer.commit);
         cache["latest"] = json!(offer.version);
-        cache["localCommit"] = json!(offer.commit);
         cache["manifestHash"] = json!(offer.manifest_hash);
         cache["archiveBytes"] = json!(offer.size);
         cache["checkedAt"] = json!(number());
@@ -168,35 +243,68 @@ pub(super) struct Task {
 }
 
 impl Task {
-    fn selected(&self, current: &Value) -> Result<(&str, &str)> {
-        let offer = &self.job["offer"];
+    fn selected(&self, current: &Value) -> Result<(String, String)> {
         let target = self.job["target"].as_str().context("Missing target")?;
+        let offer = &self.cache;
+        let age = number()
+            - offer["checkedAt"]
+                .as_f64()
+                .context("Unverified offer age")?;
         ensure!(
-            self.job["source"] == "local"
-                && self.cache["source"] == "local"
-                && self.cache["installable"] == true
-                && self.cache["channel"] == channel(&self.policy)
-                && self.cache["currentCommit"] == current["commit"]
-                && self.cache["localCommit"] == target
-                && self.cache["localPublisher"] == self.policy["localPublisher"]
-                && self.cache["publisherBinding"] == self.policy["publisherBinding"]
-                && [
-                    "manifestHash",
-                    "currentCommit",
-                    "publisherBinding",
-                    "latest",
-                    "localCommit"
-                ]
-                .iter()
-                .all(|k| self.cache[*k] == offer[*k]),
+            (0.0..86400.0).contains(&age)
+                && self.job["source"] == offer["source"]
+                && offer["installable"] == true
+                && offer["channel"] == channel(&self.policy)
+                && offer["currentCommit"] == current["commit"]
+                && crate::updates::offer(offer) == self.job["offer"]
+                && match self.job["source"].as_str() {
+                    Some("local") =>
+                        offer["localCommit"] == target
+                            && offer["localPublisher"] == self.policy["localPublisher"]
+                            && offer["publisherBinding"] == self.policy["publisherBinding"],
+                    Some("github") =>
+                        offer["latest"] == target
+                            && offer["localCommit"].is_null()
+                            && offer["publisherBinding"].is_null(),
+                    _ => false,
+                },
             "Selected update changed"
         );
         Ok((
-            target,
+            target.to_owned(),
             offer["manifestHash"]
                 .as_str()
-                .context("Missing signed offer")?,
+                .context("Missing signed offer")?
+                .to_owned(),
         ))
+    }
+
+    fn progress(&mut self, state: &Path, progress: download::Progress) -> Result<()> {
+        let _mailbox = platform::named_lock(state, LOCK)?;
+        ensure!(
+            read(state, JOB)? == self.job
+                && read(state, POLICY)? == self.policy
+                && read(state, CACHE)? == self.cache
+                && self.job["state"] == "downloading"
+                && self.cache["archiveBytes"] == progress.total_bytes
+                && progress.downloaded_bytes > self.job["downloadedBytes"].as_u64().unwrap_or(0)
+                && progress.downloaded_bytes <= progress.total_bytes,
+            "Download progress changed"
+        );
+        self.job["downloadedBytes"] = json!(progress.downloaded_bytes);
+        self.job["totalBytes"] = json!(progress.total_bytes);
+        save(state, JOB, &self.job)
+    }
+
+    async fn validate(&mut self, root: &Path, state: &Path, phase: Option<&str>) -> Result<()> {
+        Access {
+            root,
+            state,
+            policy: self.policy.clone(),
+            task: Some(self),
+        }
+        .boundary(phase)
+        .await
     }
 
     async fn execute(
@@ -205,21 +313,35 @@ impl Task {
         state: &Path,
         current: &Value,
     ) -> Result<publish::Outcome> {
-        let input = Input::new(root, state, &self.policy, current)?;
         let (target, hash) = self.selected(current)?;
-        let target = target.to_owned();
-        let hash = hash.to_owned();
-        let mut access = Access {
-            root,
-            state,
-            policy: self.policy.clone(),
-            task: Some(self),
+        self.validate(root, state, None).await?;
+        let prepared = if self.job["source"] == "github" {
+            let expected = github(root, &self.policy, current)?;
+            let inbox =
+                download::fetch(root, &target, &hash, &expected, |p| self.progress(state, p))
+                    .await?;
+            self.validate(root, state, Some("verifying")).await?;
+            ensure!(
+                inbox.offer().manifest_hash == hash,
+                "Downloaded offer changed"
+            );
+            let root = root.to_path_buf();
+            let policy = self.policy.clone();
+            let current = current.clone();
+            tokio::task::spawn_blocking(move || {
+                let expected = github(&root, &policy, &current)?;
+                release::prepare(&root, inbox.path(), &expected, &target, &hash)
+            })
+            .await??
+        } else {
+            let input = Input::new(root, state, &self.policy, current)?;
+            self.validate(root, state, Some("verifying")).await?;
+            tokio::task::spawn_blocking(move || input.prepare(&target, &hash)).await??
         };
-        access.boundary(Some("verifying")).await?;
-        let prepared = tokio::task::spawn_blocking(move || input.prepare(&target, &hash)).await??;
         ensure!(
             self.cache["latest"] == prepared.offer().version
-                && self.cache["archiveBytes"] == prepared.offer().size,
+                && self.cache["archiveBytes"] == prepared.offer().size
+                && self.cache["releaseCommit"] == prepared.offer().commit,
             "Offer no longer matches release"
         );
         let mut access = Access {
@@ -249,7 +371,7 @@ impl Task {
                     save(
                         state,
                         CACHE,
-                        &json!({"source":"github","currentCommit":self.cache["localCommit"],
+                        &json!({"source":"github","currentCommit":self.cache["releaseCommit"],
                         "channel":channel(&self.policy),"nextCheck":number()+60.0}),
                     )?;
                 }
@@ -297,7 +419,11 @@ impl Access<'_> {
         ensure!(
             read(self.state, POLICY)? == self.policy
                 && trusted(self.root, &self.policy)?
-                && managed::local_binding(self.state, &self.policy).is_some(),
+                && (self
+                    .task
+                    .as_ref()
+                    .is_some_and(|t| t.job["source"] == "github")
+                    || managed::local_binding(self.state, &self.policy).is_some()),
             "Publisher or enrollment changed"
         );
         if let Some(task) = &mut self.task {

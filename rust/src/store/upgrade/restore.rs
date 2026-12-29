@@ -8,7 +8,7 @@ use sqlx::{
 };
 use std::path::Path;
 
-pub(super) async fn check_original(
+pub(in crate::store) async fn check_original(
     db: &mut SqliteConnection,
     schema: i64,
     keys: &backup::Keys,
@@ -27,7 +27,7 @@ pub(super) async fn check_original(
     // foreign keys, vault rotation and authenticated browser-session material.
     backup::inspect_connection(db, schema, keys, None).await?;
     ensure!(
-        sqlx::query("SELECT 1 FROM vault_manifest WHERE pending_nonce IS NOT NULL OR pending_check IS NOT NULL")
+        schema < 16 || sqlx::query("SELECT 1 FROM vault_manifest WHERE pending_nonce IS NOT NULL OR pending_check IS NOT NULL")
             .fetch_optional(db).await?.is_none(),
         "Incomplete vault key rotation"
     );
@@ -46,36 +46,60 @@ async fn migrate(
     if let Some(checkpoint) = checkpoint {
         idle(&mut tx).await?;
         migrations::upgrade_copy(&mut tx, schema).await?;
-        sqlx::query("UPDATE devices SET revoked_at=? WHERE revoked_at IS NULL")
-            .bind(now())
-            .execute(&mut *tx)
-            .await?;
-        // Revocation also fires the original push and revocation-ledger triggers.
-        sqlx::raw_sql(
-            "DELETE FROM web_sessions;
-             DELETE FROM candidate_credentials;
-             DELETE FROM account_tickets;
-             DELETE FROM account_recovery;
-             CREATE TABLE IF NOT EXISTS restore_checkpoint (
-                id INTEGER PRIMARY KEY CHECK(id=1),checkpoint TEXT NOT NULL,state TEXT NOT NULL
-                CHECK(state IN ('isolated','released')));",
-        )
-        .execute(&mut *tx)
-        .await?;
-        sqlx::query(
-            "INSERT OR REPLACE INTO restore_checkpoint(id,checkpoint,state) VALUES(1,?,'isolated')",
-        )
-        .bind(checkpoint)
-        .execute(&mut *tx)
-        .await?;
-        validate_isolated(&mut tx, checkpoint, keys).await?;
+        quarantine(&mut tx, SCHEMA, checkpoint, keys).await?;
     }
     tx.commit().await?;
     Ok(())
 }
 
-async fn validate_isolated(
+/// Both prepare-upgrade and direct recovery invalidate the same local
+/// authority. Only the former refuses unresolved operations before backup.
+pub(in crate::store) async fn quarantine(
+    tx: &mut SqliteConnection,
+    schema: i64,
+    checkpoint: &str,
+    keys: &backup::Keys,
+) -> Result<()> {
+    sqlx::query("UPDATE devices SET revoked_at=? WHERE revoked_at IS NULL")
+        .bind(now())
+        .execute(&mut *tx)
+        .await?;
+    // Revocation also fires the original push and revocation-ledger triggers.
+    if schema >= 20 {
+        sqlx::query("DELETE FROM account_recovery")
+            .execute(&mut *tx)
+            .await?;
+    }
+    sqlx::raw_sql(
+        "DELETE FROM web_sessions;
+         DELETE FROM central_push_subscriptions;
+         DELETE FROM candidate_credentials;
+         DELETE FROM account_tickets;
+         CREATE TABLE IF NOT EXISTS restore_checkpoint (
+            id INTEGER PRIMARY KEY CHECK(id=1),checkpoint TEXT NOT NULL,state TEXT NOT NULL
+            CHECK(state IN ('isolated','released')));",
+    )
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query(
+        "INSERT OR REPLACE INTO restore_checkpoint(id,checkpoint,state) VALUES(1,?,'isolated')",
+    )
+    .bind(checkpoint)
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query(
+        "UPDATE central_operations SET state='unknown',updated_at=?
+         WHERE state IN ('submitting','awaiting_confirmation')",
+    )
+    .bind(now())
+    .execute(&mut *tx)
+    .await?;
+    validate_isolated(tx, schema, checkpoint, keys).await
+}
+
+pub(in crate::store) async fn validate_isolated(
     db: &mut SqliteConnection,
+    schema: i64,
     checkpoint: &str,
     keys: &backup::Keys,
 ) -> Result<()> {
@@ -91,10 +115,17 @@ async fn validate_isolated(
          AND NOT EXISTS(SELECT 1 FROM web_sessions)
          AND NOT EXISTS(SELECT 1 FROM central_push_subscriptions)
          AND NOT EXISTS(SELECT 1 FROM candidate_credentials)
-         AND NOT EXISTS(SELECT 1 FROM account_tickets)
-         AND NOT EXISTS(SELECT 1 FROM account_recovery)",
-    ).bind(SCHEMA).bind(checkpoint).fetch_one(&mut *db).await?;
-    ensure!(isolated, "Invalid isolated upgrade database");
+         AND NOT EXISTS(SELECT 1 FROM account_tickets)",
+    ).bind(schema).bind(checkpoint).fetch_one(&mut *db).await?;
+    ensure!(
+        isolated
+            && (schema < 20
+                || sqlx::query("SELECT 1 FROM account_recovery LIMIT 1")
+                    .fetch_optional(&mut *db)
+                    .await?
+                    .is_none()),
+        "Invalid isolated recovery database"
+    );
     idle(db).await?;
     check_integrity(db).await?;
     ensure!(
@@ -104,14 +135,14 @@ async fn validate_isolated(
             .is_none(),
         "Invalid restored database references"
     );
-    let status = key_status::inspect(db, SCHEMA).await?;
+    let status = key_status::inspect(db, schema).await?;
     ensure!(
         status.pending_version.is_none(),
         "Pending vault key rotation"
     );
     keys.authenticate_session(db, status.web_session_version)
         .await?;
-    keys.authenticate_vault(db, SCHEMA).await
+    keys.authenticate_vault(db, schema).await
 }
 
 pub(super) async fn copy(
@@ -138,7 +169,7 @@ pub(super) async fn copy(
 
     let mut db = key_status::open(&path).await?;
     let result = if let Some(token) = &checkpoint {
-        validate_isolated(&mut db, token, &keys).await
+        validate_isolated(&mut db, SCHEMA, token, &keys).await
     } else {
         backup::inspect_connection(&mut db, verified.schema(), &keys, None).await
     };

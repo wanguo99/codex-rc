@@ -141,7 +141,14 @@ async fn shared_release_vectors() {
                 steps.push((
                     Endpoint::Page(1),
                     None,
-                    data(vectors["api"].to_string(), "api"),
+                    // Python and Rust share versions, but each binary uses its own
+                    // attachment namespace. Check the unmodified vector below too.
+                    data(
+                        vectors["api"]
+                            .to_string()
+                            .replace("codex-rc-linux-amd64", "codex-rc-rust-linux-amd64"),
+                        "api",
+                    ),
                 ));
             }
             let source = Fixture::new(steps);
@@ -157,6 +164,35 @@ async fn shared_release_vectors() {
             source.done();
         }
     }
+}
+
+#[test]
+fn require_the_exact_rust_asset_set() {
+    let api = cases()["api"].to_string();
+    let valid = api.replace("codex-rc-linux-amd64", "codex-rc-rust-linux-amd64");
+    assert!(
+        api_rows(api.as_bytes())
+            .unwrap()
+            .0
+            .iter()
+            .all(|r| r.assets == Some(false))
+    );
+    let mut rows: Value = serde_json::from_str(&valid).unwrap();
+    let release = rows
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|r| r["tag_name"] == "v0.0.4")
+        .unwrap();
+    let assets = release["assets"].as_array_mut().unwrap();
+    assets.push(assets[0].clone());
+    assert!(
+        api_rows(rows.to_string().as_bytes())
+            .unwrap()
+            .0
+            .iter()
+            .all(|r| r.assets == Some(false))
+    );
 }
 
 #[test]

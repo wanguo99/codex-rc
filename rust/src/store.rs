@@ -30,10 +30,12 @@ pub(crate) async fn create_personal_for_test(db: &mut sqlx::SqliteConnection) {
     }
 }
 pub(crate) mod reconciliation;
+pub(crate) mod restore;
 mod revocation;
 pub(crate) mod snapshot;
 pub(crate) mod upgrade;
 mod vault_init;
+pub(crate) mod vault_rotation;
 pub(crate) mod web_rotation;
 use bootstrap::{Setup, installed, present};
 type Initial = (String, Zeroizing<String>);
@@ -62,6 +64,7 @@ pub struct Store {
     pub db: SqlitePool,
     pub personal: SqlitePool,
     pub keys: Secrets,
+    pub(crate) vault_version: i64,
     _lock: Option<platform::InstanceLock>,
 }
 
@@ -235,8 +238,8 @@ async fn prepare_personal(db: &SqlitePool, fresh: bool) -> Result<()> {
 }
 
 impl Store {
-    pub(crate) async fn vault_ready(db: &mut SqliteConnection) -> Result<bool> {
-        vault_init::ready(db).await
+    pub(crate) async fn vault_ready(db: &mut SqliteConnection, expected: i64) -> Result<bool> {
+        Ok(vault_init::version(db).await? == expected)
     }
 
     async fn check_schema(db: &mut SqliteConnection, minimum: i64) -> Result<i64> {
@@ -365,16 +368,16 @@ impl Store {
         Ok((store, initial))
     }
 
-    async fn verify_installed(db: &SqlitePool, keys: &Secrets) -> Result<()> {
+    async fn verify_installed(db: &SqlitePool, keys: &Secrets) -> Result<i64> {
         Self::verify_database(db, keys, true).await
     }
 
-    async fn verify_database(db: &SqlitePool, keys: &Secrets, require_admin: bool) -> Result<()> {
+    async fn verify_database(db: &SqlitePool, keys: &Secrets, require_admin: bool) -> Result<i64> {
         let mut tx = db.begin().await?;
         Self::verify_layout(&mut tx, require_admin).await?;
-        Self::verify_vault(&mut tx, keys, None).await?;
+        let version = Self::verify_vault(&mut tx, keys, None).await?;
         tx.commit().await?;
-        Ok(())
+        Ok(version)
     }
 
     async fn verify_layout(db: &mut SqliteConnection, require_admin: bool) -> Result<()> {
@@ -430,14 +433,15 @@ impl Store {
         db: &mut SqliteConnection,
         keys: &Secrets,
         live: Option<&Secrets>,
-    ) -> Result<()> {
-        let row = sqlx::query(
-            "SELECT nonce,key_check FROM vault_metadata WHERE id=1 AND EXISTS(
-                SELECT 1 FROM vault_manifest WHERE id=1 AND active=1 AND pending IS NULL)",
-        )
-        .fetch_optional(db)
-        .await?
-        .context("Invalid key metadata")?;
+    ) -> Result<i64> {
+        let version = vault_init::version(db).await?;
+        if live.is_none() {
+            vault_init::verify_versions(db, version).await?;
+        }
+        let row = sqlx::query("SELECT nonce,key_check FROM vault_metadata WHERE id=1")
+            .fetch_optional(db)
+            .await?
+            .context("Invalid key metadata")?;
         for material in std::iter::once(keys).chain(live) {
             let marker = material.open(
                 VAULT_CONTEXT,
@@ -449,7 +453,7 @@ impl Store {
                 "Failed to verify vault key"
             );
         }
-        Ok(())
+        Ok(version)
     }
 
     async fn start(
@@ -501,7 +505,7 @@ impl Store {
         // schema, release, vault and administrator checks complete read-only.
         let path = dir.join(DB_FILE);
         let inspected = pool(&path, false, true).await?;
-        Self::verify_installed(&inspected, &keys).await?;
+        let vault_version = Self::verify_installed(&inspected, &keys).await?;
         web_rotation::load(&mut *inspected.acquire().await?, dir, &mut keys).await?;
         if let Some((setup, initial)) = pending {
             setup.verify_owner(&inspected).await?;
@@ -547,6 +551,7 @@ impl Store {
             db,
             personal,
             keys,
+            vault_version,
             _lock: lock,
         })
     }

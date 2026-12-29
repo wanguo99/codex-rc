@@ -17,7 +17,7 @@ use std::{
 };
 
 mod image;
-mod restore;
+pub(super) mod restore;
 #[cfg(test)]
 mod tests;
 

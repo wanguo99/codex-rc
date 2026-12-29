@@ -1,4 +1,4 @@
-"""P6-03 F24-034..039. Disposable Rust monitor, private flock and loopback WSS only."""
+"""P6-03/04 F24-034..041. Disposable Rust monitor, private flock and loopback WSS only."""
 
 import argparse
 import asyncio
@@ -177,6 +177,38 @@ def backup_shape(parent, stamp):
     return directory
 
 
+def freshness(binary, root, state):
+    directory = root / "private-backups"
+    directory.mkdir(mode=0o700)
+    now = time.time_ns()
+    stale = backup_shape(directory, now - 90 * 3600_000_000_000)
+    backup_shape(directory, now + 86400_000_000_000)
+    backup_shape(directory, now).rename(directory / ".backup-pending")
+    backup_shape(directory, now - 1).chmod(0o755)
+    (backup_shape(directory, now - 2) / "manifest.json").chmod(0o644)
+    (backup_shape(directory, now - 3) / "key-envelope").unlink()
+    (backup_shape(directory, now - 4) / (DB + ".personal.sqlite3")).unlink()
+    (directory / f"central-{now - 5}").symlink_to(stale)
+    unsafe = backup_shape(directory, now - 6) / DB
+    unsafe.unlink()
+    unsafe.symlink_to(stale / DB)
+    flags = ("--backup-dir", directory)
+    alert = ["backup_missing_or_stale"]
+    before = inventory(directory)
+    row = monitor(binary, state, alert, *flags, running=True)
+    check(90 * 3600 <= row["backupAgeSeconds"] < 91 * 3600, "only the old snapshot is eligible")
+    monitor(binary, state, [], *flags, "--backup-hours", "100", running=True)
+    check(inventory(directory) == before, "backup files changed")
+    stale.rename(directory / "central-123")
+    check(monitor(binary, state, alert, *flags, running=True)["backupAgeSeconds"] is None, "empty set")
+    backup_shape(directory, now - 300_000_000_000)
+    check(300 <= monitor(binary, state, [], *flags, running=True)["backupAgeSeconds"] < 600, "recent")
+    directory.chmod(0o755)
+    monitor(binary, state, [*alert, "backup_unavailable"], *flags, running=True)
+    directory.chmod(0o700)
+    print("PASS F24-040/041 private set, thresholds, future, incomplete snapshots and exit status")
+
+
 def live_service(binary, root, state):
     port = free_port()
     state.mkdir(mode=0o700)
@@ -188,6 +220,7 @@ def live_service(binary, root, state):
     backup_shape(directory, time.time_ns())
     with start(binary, config):
         asyncio.run(observation(state, lambda s: s["eventStreams"] == 0))
+        freshness(binary, root, state)
         flags = ("--backup-dir", directory)
         row = monitor(binary, state, [], *flags, running=True)
         check(row["live"] and row["ready"] and row["instanceLock"] == "held", "live service")

@@ -182,7 +182,13 @@ fn sealed_pair(app: &App, t: &Target, revision: i64) -> Api<(String, Vec<u8>, Ve
     let (nonce, ciphertext) = app
         .store
         .keys
-        .seal(aad(t, revision, &public).as_bytes(), private.as_bytes())
+        .seal(
+            &versioned_aad(
+                app.store.vault_version,
+                aad(t, revision, &public).as_bytes(),
+            ),
+            private.as_bytes(),
+        )
         .map_err(|_| VAULT)?;
     Ok((public, nonce.to_vec(), ciphertext))
 }
@@ -222,7 +228,7 @@ async fn create(
     sqlx::query(
         "INSERT INTO target_credentials(target_id,binding_id,workspace_id,user_id,revision,
             kind,public_key,nonce,ciphertext,updated_at,key_version)
-         VALUES(?,?,?,?,1,?,?,?,?,?,1)",
+         VALUES(?,?,?,?,1,?,?,?,?,?,?)",
     )
     .bind(&t.id)
     .bind(&t.binding.id)
@@ -233,6 +239,7 @@ async fn create(
     .bind(nonce)
     .bind(ciphertext)
     .bind(now())
+    .bind(app.store.vault_version)
     .execute(&mut *db)
     .await?;
     if kind == "dedicated" {
@@ -269,16 +276,18 @@ pub(crate) async fn prepare_rotation(
     t.binding.check(&app.cfg, &user.id)?;
     let current = i64::try_from(form.expected_revision.get()).map_err(|_| STALE_KEY)?;
     let next = current.checked_add(1).ok_or(STALE_KEY)?;
-    let pending: Option<String> = sqlx::query_scalar(
+    let pending: Option<String> = sqlx::query_scalar(concat!(
         "SELECT c.id FROM target_credentials a LEFT JOIN candidate_credentials c ON c.target_id=a.target_id
          WHERE a.target_id=? AND a.binding_id=? AND a.workspace_id=? AND a.user_id=?
-           AND a.revision=? AND a.key_version=1 AND a.kind IN ('dedicated','public_only')",
-    )
+           AND a.revision=?",
+        rotation_source!("?6")
+    ))
     .bind(&target)
     .bind(&t.binding.id)
     .bind(&t.workspace)
     .bind(&t.owner)
     .bind(current)
+    .bind(app.store.vault_version)
     .fetch_optional(&mut *tx)
     .await?
     .ok_or(STALE_KEY)?;
@@ -293,7 +302,7 @@ pub(crate) async fn prepare_rotation(
         let (public, nonce, ciphertext) = sealed_pair(&app, &t, next).map_err(|_| UNAVAILABLE)?;
         sqlx::query(
             "INSERT INTO candidate_credentials(target_id,id,revision,public_key,nonce,ciphertext,key_version)
-             VALUES(?,?,?,?,?,?,1)",
+             VALUES(?,?,?,?,?,?,?)",
         )
         .bind(&target)
         .bind(&candidate)
@@ -301,6 +310,7 @@ pub(crate) async fn prepare_rotation(
         .bind(public)
         .bind(nonce)
         .bind(ciphertext)
+        .bind(app.store.vault_version)
         .execute(&mut *tx)
         .await?;
         candidate
@@ -357,14 +367,17 @@ pub(super) async fn load(
         .await
         .map_err(|_| CHANGED)?;
     let query = if candidate.is_some() {
-        "SELECT c.public_key,c.nonce,c.ciphertext FROM target_credentials a
+        concat!(
+            "SELECT c.public_key,c.nonce,c.ciphertext FROM target_credentials a
          JOIN candidate_credentials c ON c.target_id=a.target_id AND c.revision=a.revision+1
          WHERE a.target_id=? AND a.binding_id=? AND a.workspace_id=? AND a.user_id=?
-         AND c.revision=? AND c.id=? AND c.key_version=1 AND a.key_version=1"
+         AND c.revision=? AND c.id=? AND c.key_version=?",
+            rotation_source!("c.key_version")
+        )
     } else {
         "SELECT public_key,nonce,ciphertext FROM target_credentials
          WHERE target_id=? AND binding_id=? AND workspace_id=? AND user_id=?
-         AND revision=? AND kind='dedicated' AND key_version=1"
+         AND revision=? AND kind='dedicated' AND key_version=?"
     };
     let mut read = sqlx::query(query)
         .bind(&t.id)
@@ -375,13 +388,17 @@ pub(super) async fn load(
     if let Some(candidate) = candidate {
         read = read.bind(candidate);
     }
-    let row = read.fetch_optional(db).await?.ok_or(CHANGED)?;
+    let row = read
+        .bind(app.store.vault_version)
+        .fetch_optional(db)
+        .await?
+        .ok_or(CHANGED)?;
     let public: &str = row.try_get("public_key").map_err(|_| CHANGED)?;
     let bytes = app
         .store
         .keys
         .open(
-            aad(t, revision, public).as_bytes(),
+            &versioned_aad(app.store.vault_version, aad(t, revision, public).as_bytes()),
             row.try_get("nonce").map_err(|_| CHANGED)?,
             row.try_get("ciphertext").map_err(|_| CHANGED)?,
         )
@@ -403,16 +420,18 @@ pub(super) async fn promote(
     t: &Target,
     candidate: &str,
     revision: i64,
+    version: i64,
 ) -> Api<()> {
-    let updated = sqlx::query(
+    let updated = sqlx::query(concat!(
         "UPDATE target_credentials AS a SET kind='dedicated',revision=c.revision,
             public_key=c.public_key,nonce=c.nonce,ciphertext=c.ciphertext,
             updated_at=?,key_version=c.key_version
          FROM candidate_credentials AS c
          WHERE a.target_id=? AND a.binding_id=? AND a.workspace_id=? AND a.user_id=?
            AND c.target_id=a.target_id AND c.id=? AND c.revision=? AND c.revision=a.revision+1
-           AND c.key_version=1 AND a.key_version=1",
-    )
+           AND c.key_version=?",
+        rotation_source!("c.key_version")
+    ))
     .bind(now())
     .bind(&t.id)
     .bind(&t.binding.id)
@@ -420,6 +439,7 @@ pub(super) async fn promote(
     .bind(&t.owner)
     .bind(candidate)
     .bind(revision)
+    .bind(version)
     .execute(&mut *db)
     .await?;
     if updated.rows_affected() != 1 {

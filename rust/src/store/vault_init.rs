@@ -1,24 +1,46 @@
-//! Offline initialization of an empty vault in an installed Rust profile.
+//! Bind the live service to the verified, fully published vault version.
 use super::*;
 
-pub(super) async fn ready(db: &mut SqliteConnection) -> Result<bool> {
-    Ok(sqlx::query_scalar(
-        "SELECT count(*)=1 AND count(CASE WHEN id=1 AND active=1 AND pending IS NULL THEN 1 END)=1
-         FROM vault_manifest",
+pub(super) async fn version(db: &mut SqliteConnection) -> Result<i64> {
+    sqlx::query_scalar(
+        "SELECT active FROM vault_manifest WHERE id=1 AND typeof(active)='integer'
+         AND active BETWEEN 1 AND 2147483648 AND pending IS NULL AND decrypt_until IS NULL
+         AND pending_nonce IS NULL AND pending_check IS NULL
+         AND (SELECT count(*) FROM vault_manifest)=1",
     )
+    .fetch_optional(db)
+    .await?
+    .context("Unsupported or pending vault key rotation")
+}
+
+// Check the complete inventory on open and snapshot. Live transactions
+// authenticate just the selected credential against the pinned version.
+pub(super) async fn verify_versions(db: &mut SqliteConnection, active: i64) -> Result<()> {
+    let valid: bool = sqlx::query_scalar(
+        "SELECT NOT EXISTS(
+           SELECT 1 FROM target_credentials
+           WHERE typeof(key_version)!='integer' OR key_version NOT BETWEEN 1 AND ?1
+              OR (key_version!=?1 AND (kind!='public_only' OR nonce IS NOT NULL OR ciphertext IS NOT NULL))
+           UNION ALL SELECT 1 FROM candidate_credentials
+           WHERE typeof(key_version)!='integer' OR key_version!=?1
+           UNION ALL SELECT 1 FROM target_passwords
+           WHERE typeof(key_version)!='integer' OR key_version!=?1
+         )",
+    )
+    .bind(active)
     .fetch_one(db)
-    .await?)
+    .await?;
+    ensure!(valid, "Unexpected SSH credential version");
+    Ok(())
 }
 
 async fn empty_vault(db: &mut SqliteConnection) -> Result<bool> {
-    ensure!(
-        ready(db).await?,
-        "Unsupported or pending vault key rotation"
-    );
+    let active = version(db).await?;
     let empty: bool = sqlx::query_scalar("SELECT NOT EXISTS(SELECT 1 FROM vault_metadata)")
         .fetch_one(&mut *db)
         .await?;
     if empty {
+        ensure!(active == 1, "Missing original vault metadata");
         let safe: bool = sqlx::query_scalar(
             "SELECT NOT EXISTS(SELECT 1 FROM target_credentials WHERE ciphertext IS NOT NULL)
               AND NOT EXISTS(SELECT 1 FROM target_passwords)
@@ -98,7 +120,9 @@ impl Store {
         ensure!(installed(dir)?, "Incomplete Rust state directory");
         // Both the current key file and the live service must authenticate
         // the same marker from the caller's credential transaction.
-        Self::verify_vault(db, &installed_keys(dir)?, Some(&self.keys)).await
+        let active = Self::verify_vault(db, &installed_keys(dir)?, Some(&self.keys)).await?;
+        ensure!(active == self.vault_version, "Vault version changed");
+        Ok(())
     }
 
     pub async fn init_vault(config: &Config) -> Result<()> {
@@ -167,15 +191,49 @@ mod tests {
     use sqlx::Connection;
 
     #[tokio::test]
-    async fn unmarked_data_and_pending_rotation_never_allow_a_new_key() -> Result<()> {
+    async fn only_a_complete_manifest_can_select_a_runtime_key() -> Result<()> {
         let mut db = SqliteConnection::connect("sqlite::memory:").await?;
         sqlx::raw_sql(
-            "CREATE TABLE vault_manifest(id,active,pending);
+            "CREATE TABLE vault_manifest(id,active,pending,decrypt_until,pending_nonce,pending_check);
              CREATE TABLE vault_metadata(id);
              CREATE TABLE target_credentials(ciphertext);
              CREATE TABLE target_passwords(ciphertext);
              CREATE TABLE candidate_credentials(ciphertext);
-             INSERT INTO vault_manifest VALUES (1,1,2)",
+             INSERT INTO vault_manifest(id,active) VALUES(1,2147483648)",
+        )
+        .execute(&mut db)
+        .await?;
+        assert_eq!(version(&mut db).await?, 1_i64 << 31);
+        assert!(empty_vault(&mut db).await.is_err());
+        for change in [
+            "UPDATE vault_manifest SET active=0",
+            "UPDATE vault_manifest SET active=2.5",
+            "UPDATE vault_manifest SET active=2147483649",
+            "UPDATE vault_manifest SET pending=2",
+            "UPDATE vault_manifest SET decrypt_until=0",
+            "UPDATE vault_manifest SET pending_nonce=X'00'",
+            "UPDATE vault_manifest SET pending_check=X'00'",
+            "INSERT INTO vault_manifest(id,active) VALUES(2,1)",
+            "DELETE FROM vault_manifest",
+        ] {
+            let mut tx = db.begin().await?;
+            sqlx::query(change).execute(&mut *tx).await?;
+            assert!(version(&mut tx).await.is_err());
+            tx.rollback().await?;
+        }
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn unmarked_data_and_pending_rotation_never_allow_a_new_key() -> Result<()> {
+        let mut db = SqliteConnection::connect("sqlite::memory:").await?;
+        sqlx::raw_sql(
+            "CREATE TABLE vault_manifest(id,active,pending,decrypt_until,pending_nonce,pending_check);
+             CREATE TABLE vault_metadata(id);
+             CREATE TABLE target_credentials(ciphertext);
+             CREATE TABLE target_passwords(ciphertext);
+             CREATE TABLE candidate_credentials(ciphertext);
+             INSERT INTO vault_manifest(id,active,pending) VALUES (1,1,2)",
         )
         .execute(&mut db)
         .await?;

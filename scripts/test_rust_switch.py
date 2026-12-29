@@ -36,8 +36,9 @@ MATERIALS = (ARCHIVE, "SHA256SUMS", MANIFEST, SIGNATURE)
 UPDATES = "admin/updates"
 UNSIGNED = ("lifecycle", "enrollment")
 BASELINE = (*UNSIGNED, "check", "revoked", "revoke-running", "tampered", "rollback", "install")
-CASES = (*BASELINE, *faults.CASES)
-SUITES = {"all": CASES, "baseline": BASELINE, "faults": faults.CASES}
+SCHEDULED = ("automatic", "automatic-revoked")
+CASES = (*BASELINE, *faults.CASES, *SCHEDULED, "journal")
+SUITES = {"all": CASES, "schedule": SCHEDULED, "baseline": BASELINE, "faults": faults.CASES}
 
 # Only the launcher runs on the host. All data, units, service processes and
 # control requests live in the disposable container. Mount only the selected inputs.
@@ -80,8 +81,10 @@ docker run --rm --pull never --network none --read-only --name "$name" --hostnam
     --cidfile "$scratch/cid" --user "$(id -u):$(id -g)" --security-opt=no-new-privileges --cap-drop=ALL \
     --mount "type=bind,src=$scratch/run,dst=/r" --mount "type=bind,src=$scratch/passwd,dst=/etc/passwd,readonly" \
     --mount "type=bind,src=$scratch/systemctl,dst=/usr/bin/systemctl,readonly" \
+    --mount "type=bind,src=$scratch/systemctl,dst=/usr/bin/journalctl,readonly" \
     --mount "type=bind,src=$PWD/scripts/rust_switch_fixture.py,dst=/work/rust_switch_fixture.py,readonly" \
     --mount "type=bind,src=$PWD/scripts/rust_switch_faults.py,dst=/work/rust_switch_faults.py,readonly" \
+    --mount "type=bind,src=$PWD/scripts/rust_switch_schedule.py,dst=/work/rust_switch_schedule.py,readonly" \
     --mount "type=bind,src=$PWD/scripts/test_rust_switch.py,dst=/work/test_rust_switch.py,readonly" \
     --mount "type=bind,src=$previous,dst=/inputs/previous,readonly" "${mounts[@]}" \
     -e HOME=/r/home -e TMPDIR=/r/tmp -e TMP=/r/tmp -e TEMP=/r/tmp -e SQLITE_TMPDIR=/r/tmp \
@@ -388,6 +391,48 @@ def probe(report, name):
         and view["anonymousEvents"] == 403,
         "unexpected service probe evidence",
     )
+    if report["case"] == "journal":
+        summary = view.get("switchLog")
+        check(
+            result.stderr.splitlines()
+            == [b"RC_SWITCH_LOG " + json.dumps(summary, separators=(",", ":"), ensure_ascii=False).encode()],
+            "unexpected switch diagnostic output",
+        )
+        if name == "beforeProbe":
+            check(summary == {"result": "unverified", "stage": "publication"}, "missing window certified")
+        else:
+            check(
+                summary == {"result": "clean", "lines": 3, "diagnostics": {}}, "switch window did not verify"
+            )
+            events = fx.ROOT / "state/publish-events.log"
+            fx.private(events, 0o600)
+            rows = [json.loads(line) for line in events.read_bytes().splitlines()]
+            check(
+                len(rows) == 2
+                and [row["result"] for row in rows] == ["started", "published"]
+                and all(
+                    set(row) == {"time", "kind", "result", "commit"}
+                    and row["commit"] == report["targetCommit"]
+                    and row["kind"] == "artifact"
+                    for row in rows
+                ),
+                "wrong switch event pair",
+            )
+            # A true workload warning and a repeated cursor must stay distinct.
+            row = json.loads(fx.RECORDS.read_bytes().splitlines()[-1])
+            row.update(__CURSOR="pressure", MESSAGE="Workspace read failed status=429 limit=target")
+            line = json.dumps(row).encode() + b"\n"
+            with fx.RECORDS.open("ab") as stream:
+                stream.write(line * 2)
+            repeated = fx.command([fx.EXE, "-c", fx.CONFIG, "--probe-service"], timeout=60)
+            check(
+                repeated.returncode == 0
+                and json.loads(repeated.stdout)["switchLog"]
+                == {"result": "diagnostics", "lines": 4, "diagnostics": {"workspace_limit_target": 1}}
+                and b"Workspace read" not in repeated.stdout + repeated.stderr,
+                "switch log aggregation or redaction failed",
+            )
+            report["windowVerified"] = True
     report[name] = {
         field: view[field] for field in ("origins", "assetsPerOrigin", "anonymousTargets", "anonymousEvents")
     }
@@ -406,6 +451,12 @@ def managed(case, controller, admin, password, old, report):
     enroll(admin, controller, enable=True)
     if case == "predecessor":
         mismatches(controller, report)
+    if case in SCHEDULED:
+        import rust_switch_schedule
+
+        return rust_switch_schedule.exercise(
+            case, controller, admin, old, signed, report, private_json, queue, worker
+        )
     check_only(controller, signed, old, report)
     operation = queue(admin, controller)
     worker(controller, operation, "completed", report, "check")
@@ -530,7 +581,8 @@ def inside(case):
             elif case == "enrollment":
                 enrollment_case(controller, admin, password, old, report)
             else:
-                managed(case, controller, admin, password, old, report)
+                controller.record = case == "journal"
+                managed("install" if controller.record else case, controller, admin, password, old, report)
             if case != "lifecycle":
                 check((controller.reloads, controller.enables) == (1, 1), "extra timer changes")
             controller.control(fx.STOP)

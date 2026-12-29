@@ -9,10 +9,10 @@ use std::path::Path;
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct Status {
-    vault_version: i64,
+    pub(super) vault_version: i64,
     pub(super) pending_version: Option<i64>,
-    decrypt_until: Option<f64>,
-    remaining: i64,
+    pub(super) decrypt_until: Option<f64>,
+    pub(super) remaining: i64,
     pub(super) web_session_version: i64,
 }
 

@@ -18,9 +18,9 @@ const MAX_PAGES: u8 = 5;
 const PER_PAGE: usize = 30;
 const MAX_TAGS: usize = 256;
 const ASSETS: [&str; 3] = [
-    "codex-rc-linux-amd64.json",
-    "codex-rc-linux-amd64.json.sig",
-    "codex-rc-linux-amd64.tar.gz",
+    "codex-rc-rust-linux-amd64.json",
+    "codex-rc-rust-linux-amd64.json.sig",
+    "codex-rc-rust-linux-amd64.tar.gz",
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -152,9 +152,10 @@ fn api_rows(body: &[u8]) -> Result<(Vec<Candidate>, bool), Failure> {
                 version: tag.to_owned(),
                 preview: row.prerelease || !stable,
                 assets: Some(
-                    ASSETS
-                        .iter()
-                        .all(|name| row.assets.iter().any(|asset| asset.name == *name)),
+                    row.assets.len() == ASSETS.len()
+                        && ASSETS
+                            .iter()
+                            .all(|name| row.assets.iter().any(|asset| asset.name == *name)),
                 ),
             })
         })

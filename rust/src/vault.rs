@@ -2,7 +2,7 @@
 use crate::{
     auth::User,
     ssh::Credential,
-    store::{id, now},
+    store::{Store, id, now, vault_rotation::versioned_aad},
     targets::{self, Target},
     web::{Api, App, BAD, Fault, INTERNAL, STALE},
 };
@@ -12,6 +12,22 @@ use serde_json::json;
 use sqlx::{Row, SqliteConnection};
 use std::sync::OnceLock;
 use zeroize::Zeroizing;
+
+// A public-only registration survives master key rotation unchanged. Only
+// the candidate in that case has ciphertext under the current vault key.
+macro_rules! rotation_source {
+    ($version:literal) => {
+        concat!(
+            " AND typeof(a.key_version)='integer' AND ((a.kind='dedicated' AND a.key_version=",
+            $version,
+            ")
+             OR (a.kind='public_only' AND a.nonce IS NULL AND a.ciphertext IS NULL
+                 AND a.key_version BETWEEN 1 AND ",
+            $version,
+            "))"
+        )
+    };
+}
 
 mod dedicated;
 mod key_inputs;
@@ -152,8 +168,9 @@ fn aad(t: &Target, revision: impl serde::Serialize, public: &str) -> String {
     crate::crypto::ascii_json(&fields.to_string())
 }
 
-fn password_aad(t: &Target, revision: &str) -> Vec<u8> {
-    format!("codex-rc:ssh-password:v1:{}", aad(t, revision, "")).into_bytes()
+fn password_aad(version: i64, t: &Target, revision: &str) -> Vec<u8> {
+    let context = format!("codex-rc:ssh-password:v1:{}", aad(t, revision, ""));
+    versioned_aad(version, context.as_bytes())
 }
 
 // Prepare the encrypted value before dialing. Only a verified attempt can
@@ -178,6 +195,7 @@ pub struct Proof {
     pub op: String,
     pub credential: Credential,
     pub storage: Storage,
+    vault_version: i64,
 }
 
 impl Proof {
@@ -191,6 +209,13 @@ impl Proof {
     /// Before admission or while awaiting the peer, verify the staged public
     /// identity without decrypting the key again. Publication checks the pair.
     pub(crate) async fn check_candidate(&self, db: &mut SqliteConnection, t: &Target) -> Api<()> {
+        if !matches!(self.storage, Storage::Temporary)
+            && !Store::vault_ready(db, self.vault_version)
+                .await
+                .unwrap_or(false)
+        {
+            return Err(STALE);
+        }
         let Storage::Dedicated {
             revision,
             candidate: Some(candidate),
@@ -201,17 +226,19 @@ impl Proof {
         let Credential::Key(signer) = &self.credential else {
             return Err(BAD);
         };
-        let valid: bool = sqlx::query_scalar(
+        let valid: bool = sqlx::query_scalar(concat!(
             "SELECT EXISTS(SELECT 1 FROM target_credentials a
              JOIN candidate_credentials c ON c.target_id=a.target_id AND c.revision=a.revision+1
              WHERE a.target_id=? AND a.binding_id=? AND a.workspace_id=? AND a.user_id=?
-             AND a.key_version=1 AND c.key_version=1 AND c.revision=? AND c.id=? AND c.public_key=?
-             AND EXISTS(SELECT 1 FROM vault_manifest WHERE id=1 AND active=1 AND pending IS NULL))",
-        )
+             AND c.key_version=? AND c.revision=? AND c.id=? AND c.public_key=?",
+            rotation_source!("c.key_version"),
+            ")"
+        ))
         .bind(&t.id)
         .bind(&t.binding.id)
         .bind(&t.workspace)
         .bind(&t.owner)
+        .bind(self.vault_version)
         .bind(revision)
         .bind(candidate)
         .bind(signer.public_key().to_openssh().map_err(|_| STALE)?)
@@ -313,6 +340,7 @@ impl Input {
             op,
             credential,
             storage,
+            vault_version: app.store.vault_version,
         })
     }
 }
@@ -329,7 +357,9 @@ async fn available_in(app: &App, db: &mut SqliteConnection) -> bool {
     let dir = &app.cfg.dir;
     crate::platform::check_private(dir, true).is_ok()
         && crate::platform::read(&dir.join("vault-key")).is_ok_and(|key| key.len() == 32)
-        && crate::store::Store::vault_ready(db).await.unwrap_or(false)
+        && Store::vault_ready(db, app.store.vault_version)
+            .await
+            .unwrap_or(false)
 }
 
 async fn prepare(app: &App, user: &User, t: &Target, password: &str) -> Api<PreparedPassword> {
@@ -344,7 +374,10 @@ async fn prepare(app: &App, user: &User, t: &Target, password: &str) -> Api<Prep
     let (nonce, ciphertext) = app
         .store
         .keys
-        .seal(&password_aad(t, &revision), password.as_bytes())
+        .seal(
+            &password_aad(app.store.vault_version, t, &revision),
+            password.as_bytes(),
+        )
         .map_err(|_| INTERNAL)?;
     tx.commit().await?;
     Ok(PreparedPassword {
@@ -362,13 +395,14 @@ async fn writable(app: &App, db: &mut SqliteConnection, t: &Target) -> Api<()> {
         .await
         .map_err(|_| CANNOT_SAVE)?;
     let matching: Option<bool> = sqlx::query_scalar(
-        "SELECT binding_id=? AND workspace_id=? AND user_id=? AND revision IS ? AND key_version=1
+        "SELECT binding_id=? AND workspace_id=? AND user_id=? AND revision IS ? AND key_version=?
          FROM target_passwords WHERE target_id=?",
     )
     .bind(&t.binding.id)
     .bind(&t.workspace)
     .bind(&t.owner)
     .bind(t.password.as_deref())
+    .bind(app.store.vault_version)
     .bind(&t.id)
     .fetch_optional(&mut *db)
     .await?;
@@ -397,20 +431,21 @@ async fn saved_bytes(app: &App, db: &mut SqliteConnection, t: &Target) -> Api<Ze
         .map_err(|_| CANNOT_LOAD)?;
     let row = sqlx::query(
         "SELECT nonce,ciphertext FROM target_passwords
-         WHERE target_id=? AND binding_id=? AND workspace_id=? AND user_id=? AND revision=? AND key_version=1",
+         WHERE target_id=? AND binding_id=? AND workspace_id=? AND user_id=? AND revision=? AND key_version=?",
     )
     .bind(&t.id)
     .bind(&t.binding.id)
     .bind(&t.workspace)
     .bind(&t.owner)
     .bind(revision)
+    .bind(app.store.vault_version)
     .fetch_optional(db)
     .await?
     .ok_or(CANNOT_LOAD)?;
     app.store
         .keys
         .open(
-            &password_aad(t, revision),
+            &password_aad(app.store.vault_version, t, revision),
             row.try_get("nonce").map_err(|_| CANNOT_LOAD)?,
             row.try_get("ciphertext").map_err(|_| CANNOT_LOAD)?,
         )
@@ -438,6 +473,7 @@ pub async fn save(
 ) -> Api<Option<String>> {
     let prepared = match &proof.storage {
         Storage::Temporary => return Ok(None),
+        _ if proof.vault_version != app.store.vault_version => return Err(STALE),
         Storage::Dedicated {
             revision,
             candidate,
@@ -460,7 +496,7 @@ pub async fn save(
                 return Err(STALE);
             }
             if let Some(id) = candidate {
-                dedicated::promote(db, t, id, *revision).await?;
+                dedicated::promote(db, t, id, *revision, proof.vault_version).await?;
             }
             return Ok(None);
         }
@@ -488,7 +524,7 @@ pub async fn save(
         .store
         .keys
         .open(
-            &password_aad(t, &prepared.revision),
+            &password_aad(proof.vault_version, t, &prepared.revision),
             &prepared.nonce,
             &prepared.ciphertext,
         )
@@ -497,10 +533,11 @@ pub async fn save(
         return Err(CANNOT_SAVE);
     }
     sqlx::query("INSERT INTO target_passwords(target_id,binding_id,workspace_id,user_id,revision,nonce,ciphertext,updated_at,key_version)
-        VALUES(?,?,?,?,?,?,?,?,1) ON CONFLICT(target_id) DO UPDATE SET revision=excluded.revision,nonce=excluded.nonce,
-        ciphertext=excluded.ciphertext,updated_at=excluded.updated_at,key_version=1")
+        VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(target_id) DO UPDATE SET revision=excluded.revision,nonce=excluded.nonce,
+        ciphertext=excluded.ciphertext,updated_at=excluded.updated_at,key_version=excluded.key_version")
         .bind(&t.id).bind(&t.binding.id).bind(&t.workspace).bind(&t.owner).bind(&prepared.revision)
-        .bind(prepared.nonce.as_slice()).bind(prepared.ciphertext.as_slice()).bind(now()).execute(db).await?;
+        .bind(prepared.nonce.as_slice()).bind(prepared.ciphertext.as_slice()).bind(now())
+        .bind(proof.vault_version).execute(db).await?;
     Ok(Some(prepared.revision.clone()))
 }
 
