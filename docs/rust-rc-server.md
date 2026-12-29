@@ -1,5 +1,7 @@
 # Rust 命令行服务试用指南
 
+> **历史快照**　下文记录早期试用程序，命令和相对路径以 [013b64c1 的源码](https://github.com/wanguo99/codex-rc/tree/013b64c14359afa1ff67cc3f2345e66a95a7ade4)为准。FE13.1 已从前端分支移除该程序。现行分工见[前端计划](progress/frontend-fe13.md)。
+
 本分支在 `rust/` 中提供独立的 `codex-rc` 程序。可用现有 Web 工作台监控 Codex，从浏览器发送文字、给运行中的任务追加指令、处理人工审批和结构化提问、手动恢复历史及创建会话。请在独立测试账号和新目录试用。正式版的安装、升级和服务管理仍见[部署指南](getting-started.md)。
 
 | 运行 RC 的系统 | 构建目标 | 本机 SSH 账号 |
@@ -26,7 +28,7 @@
 .\codex-rc.exe --data-dir "$HOME\.codex-rc-rust-test"
 ```
 
-也可以从第一次启动就用 `-c` 读取[示例配置](../examples/rust-rc.toml)。尤其需要手机访问时，先配置下文的 `lan_host`。相对路径按 TOML 文件所在目录解析，`--data-dir` 按当前工作目录解析。两者同时出现时必须指向同一目录。
+也可以从第一次启动就用 `-c` 读取[示例配置](https://github.com/wanguo99/codex-rc/blob/013b64c14359afa1ff67cc3f2345e66a95a7ade4/examples/rust-rc.toml)。尤其需要手机访问时，先配置下文的 `lan_host`。相对路径按 TOML 文件所在目录解析，`--data-dir` 按当前工作目录解析。两者同时出现时必须指向同一目录。
 
 1. 让程序创建一个全新目录。已有目录必须是当前用户独占的空目录或本程序已初始化的目录。程序检查目录权限、标记、数据库版本和密钥，拒绝打开 Python 服务的数据。
 2. 首次启动会显示 Web 所有者 UUID、仅显示一次的 `admin` 初始密码和 HTTPS 证书的 SHA-256 指纹。请私下保管这些信息。在浏览器中核对证书后访问 `https://127.0.0.1:6202/login`，登录后按提示更改密码。端口占用时启动失败，不自动换端口。
@@ -121,9 +123,9 @@ self_ssh_socket = "windows-default"
 
 ## 开发与构建
 
-Rust 在 [`rust/src`](../rust/src/) 独立实现 HTTP、WSS、SSH 和会话逻辑，运行时不启动 Python 服务。构建时直接内嵌主线 [Vue 工作台](../frontend/src/) 的 `frontend/dist`。本阶段保留主线完整的 `frontend/`、Python 服务和 [v2 源契约](api-v2.json)。工作台版本跟随主线，Rust 程序的包版本可用 `--package-info` 核对。
+Rust 在 [`rust/src`](https://github.com/wanguo99/codex-rc/tree/013b64c14359afa1ff67cc3f2345e66a95a7ade4/rust/src/) 独立实现 HTTP、WSS、SSH 和会话逻辑，运行时不启动 Python 服务。构建时直接内嵌主线 [Vue 工作台](../frontend/src/) 的 `frontend/dist`。本阶段保留主线完整的 `frontend/`、Python 服务和 [v2 源契约](api-v2.json)。工作台版本跟随主线，Rust 程序的包版本可用 `--package-info` 核对。
 
-同步主线时用 `git diff --exit-code main HEAD -- frontend/` 核对已提交的前端目录。按 [Rust 占位清单](../rust/src/stubs.rs) 逐项实现后，移除对应的占位登记，补充授权、成功、失败和操作核对测试。缺少的接口必须逐项处理，不为未知路径统一返回空数据。
+同步主线时用 `git diff --exit-code main HEAD -- frontend/` 核对已提交的前端目录。按 [Rust 占位清单](https://github.com/wanguo99/codex-rc/blob/013b64c14359afa1ff67cc3f2345e66a95a7ade4/rust/src/stubs.rs) 逐项实现后，移除对应的占位登记，补充授权、成功、失败和操作核对测试。缺少的接口必须逐项处理，不为未知路径统一返回空数据。
 
 仓库根目录下使用 Node.js 22、Rust 1.101.0（含 rustfmt、Clippy）及相应系统的 C 编译工具链。Windows 原生构建推荐安装 MSVC C++ 构建工具和 Windows SDK，Mac 使用 Xcode Command Line Tools。先生成工作台，再编译带静态文件的 CLI。不要将运行目录或私有的主机文件放进 `frontend/dist`。
 

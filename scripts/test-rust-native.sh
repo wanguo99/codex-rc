@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 [[ $(id -u) != 0 ]] || { echo 'Run as an ordinary user.' >&2; exit 1; }
-rc=$(realpath -e "${1:-rust/target/debug/codex-rc}")
+rc=$(realpath -e "${1:?provide an isolated Rust executable}")
 cli=$(realpath -e "${CODEX_BIN:-$(command -v codex)}")
 if [[ $cli == */bin/codex.js ]]; then
   cli=$(realpath -e "$(dirname "$cli")/../node_modules/@openai/codex-linux-x64/vendor/x86_64-unknown-linux-musl/bin/codex")

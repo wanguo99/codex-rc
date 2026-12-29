@@ -188,7 +188,7 @@ def remote_fixture(work, executable):
         "scripts/rust_fixture.py",
         "scripts/rust_cli.py",
         "scripts/rust_contract.py",
-        "rust/src/probes/windows.ps1",
+        "scripts/fixtures/windows.ps1",
     ]:
         shutil.copy(ROOT / path, work)
     docker("network", "create", "--internal", name)
