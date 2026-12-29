@@ -572,6 +572,13 @@ python -EsB integration/maintenance.py "$pins" "$matrix" "$space/local-cli" "$sp
 ```bash
 run_matrix_probe blank-001 --groups A D B C --cases blank-immediate blank-rendered --engines chromium --views desktop touch
 run_matrix_probe blank-other-001 --groups C B D A --cases blank-immediate blank-rendered --engines firefox webkit --views desktop touch
+run_matrix_probe blank-B-original --groups B --cases blank-immediate blank-rendered --engines webkit --views desktop touch
+run_matrix_probe blank-ACD-repeat --groups A C D --cases blank-immediate blank-rendered --engines webkit --views desktop touch
+(
+  pins=integration/batches/005.json
+  matrix="$space/matrix-005"
+  run_matrix_probe blank-current --groups B D --cases blank-immediate blank-rendered --engines webkit --views desktop touch
+)
 ```
 
 页面分别在确认首条写入或另外确认首条消息已显示后刷新。前端原始脚本仅提供 Python 启动。C、D 只在锁定摘要的测试副本中要求指定 Rust 单文件并核实服务身份，保留原生观察顺序、数量、内容、前端行为和失败条件。回执按页面与原生检查分别核对，禁止用任一半替代另一半。
