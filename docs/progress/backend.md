@@ -12,9 +12,16 @@
 <a id="p5-09"></a>
 ## 2026-12-29 · P5-09 跨目标事务与跨端同步复核
 
-复核 F21-093、F21-128、F21-139、F22-025、F22-026。现有 Rust 实现已覆盖同主体外观修订通知、菜单和阶段顺序 side table 回读、排序整组事务、并发冲突回滚、勿扰归属登记及删除清理；本阶段未新增代码。
+复核 F21-093、F21-128、F21-139、F22-025、F22-026。现有 Rust 实现已覆盖同主体外观修订通知、菜单和阶段顺序 side table 回读、排序整组事务、并发冲突回滚、勿扰归属登记及删除清理；本阶段未新增代码。服务端核心路径通过，真实 Rust 服务驱动两个浏览器保持菜单/计划浮窗的端到端自动刷新仍未验，不将其记为完全闭环。
 
 隔离双端专项通过：`test_rust_session_menus.py --case menus --case isolation --case atomic`、`test_rust_order.py --case order`、`test_rust_push_delivery.py`、`test_rust_preference_cleanup.py` 及 `test_rust_terminal_poll.py --case one_shot --case observe`。Rust 菜单、排序和观察分别通过 5、10、4 个 v2 HTTP 操作模型校验。未执行真实设备、Windows/Apple Silicon 实机和长稳测试，原有 H054 损坏批次等历史差异保持。
+
+<a id="p5-10"></a>
+## 2026-12-29 · P5-10 个人库忙时整组复核
+
+复核 F21-132。排序和偏好写入在个人库明确忙时退出主库事务，按有界等待重新核验；现有专项确认目录不重复唤醒、忙失败不写入、撤权/账号变化不补写。`test_rust_preferences.py` 的 Directory、marker、logout、account、revision、order 场景及 `test_rust_order.py --case order` 均通过，容器构建无需新增依赖。
+
+本阶段仍保留 F21-128 第二个持久化 INSERT 失败后的通知计数专项、F21-126 第二目标账号观测竞态和真实浏览器端到端排序证据为后续 P5-11/P5-12 风险，不将 Python 主线测试折算为 Rust 证据。
 
 <a id="p5-07"></a>
 ## 2026-12-29 · P5-07 设置原子提交与排序复核

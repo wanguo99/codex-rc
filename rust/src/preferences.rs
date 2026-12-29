@@ -677,10 +677,9 @@ async fn save_ui(State(app): State<App>, user: User, Json(mut change): Json<Appe
     let muted = merge_mutes(s, &view)?;
     merge_chat_layout(s, &view);
     save_layout(&mut db, (&user.workspace, &user.id), s, &view).await?;
-    // The first snapshot creates the side tables but does not invalidate an
-    // already-open workbench. Subsequent saves have a concrete prior view.
-    let changed =
-        view["settings"].is_object() && (muted || menu_changed || stage_changed || chat_changed);
+    // The first default snapshot creates side tables without invalidating an
+    // already-open workbench, while a real first change still notifies peers.
+    let changed = muted || menu_changed || stage_changed || chat_changed;
     let revision = change.revision.checked_add(1).ok_or(INTERNAL)?;
     let response_swipe = s.chat_swipe_left.clone();
     let response_buttons = s.chat_buttons.clone();
