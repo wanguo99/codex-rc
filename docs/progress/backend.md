@@ -478,6 +478,44 @@ done
 <a id="p6-07"></a>
 ## 2026-12-29 · P6-07 零差异预检与换包边界复核
 
+### 2026-12-29 第 81/84 阶段逐项复核
+
+实现 `61f67aaaf6dab3e904270f8f1535a3c697906e22`。原序号 929～934 共 6 项，P6 累计 116/122。本轮复核 **936/942**，已实现 **931**，部分实现 5，未进入本轮 6，待收尾 11。
+
+- F24-014、015。更新状态校验与任务入队共用一份候选快照。按来源绑定发行版本或完整本地提交，同时固化所见签名清单。同操作号重试不覆盖原目标。原版 Web 分别接入两端，每端 6 例，覆盖过期、便携和两个客户端竞争。
+- F24-055、150。准备升级和显式导入共用隔离及零差异预检。真实合成数据库分别验证已解除隔离、存在冲突、无冲突但尚有一项授权变更和全部为零。仅最后一种发布，发布后仍然隔离。结构 24 升级和 Rust 结构 25 恢复共 12 例，四进程竞争仅一方放行，授权变更在应用时重读。保留用户水位差异，Rust 保留既有最大值 100.125，Python 停用触发器将它推进至本次操作时间。设备水位分别为 150.25 和 200.5。两端撤权结果一致。
+- F24-087、088。原始和候选程序在换包期间均持有只读句柄。准备态更换候选、回退前更换旧文件，即使字节相同也停止并留下事务，不把未知结果标为成功。正常路径只在验收后清理程序，备份继续保留。新程序失败时仅在备份与结构安全且旧程序身份相同时回退并再次验收。真实系统服务和发布目标未动用。
+
+**验证和回退**　Linux x64 固定程序 `52e8b9543528ee3413028ea147e589ccce8145c53c89cfbe80a0b0427aa116cb`。离线副本上模拟下一版，私有更新程序 `f9a8d3aa38e02d1d82900bf0cd2ee25e89e0879182fbd1f7e32bec0e3dbe78ee`，归档 `d8ba57179ac5fca8515f9285e9b604f018a6f5f980a999eb2d7daf5f12b09583`，同档签名换包 26/26。首次 Clippy 指出多余借用，改后格式、Clippy、schema、开发和单文件构建通过。Rust 494 项通过，默认忽略的 4 个驱动另跑，签名与下载 16 项、日志 5 项、个人库转换和签名链 8 项均通过。Python 参考及工具 116 项中 115 通过，另一个签名链入口已单跑。固定程序 44 组全部通过。Windows x64 与 Apple Silicon 主程序和测试程序交叉构建通过，缺 xcrun 的提示保留。实机及 24/72 小时测试仍待补证。恢复验收使用互不覆盖的目录，回退保留原库、原程序和配套密钥。
+
+**复现**　按 [P5 隔离环境](backend-p5.md#复现)准备干净的实现提交与原版 Web。在无远端的独立测试副本内用本批新装程序作为 `OLD`，只给副本的 `examples/rust-rc.toml` 追加一行注释并本地提交，模拟下一次更新。按[私有候选独立签名步骤](../rust-rc-linux-verify.md#私有候选的构建与独立签名)以 `PREVIOUS_EXE="$OLD"` 生成和校验更新归档。`SIGNED` 与 `PUB` 分别为签名目录和一次性公钥，使用本批分支脚本执行下列换包用例。
+
+```bash
+set -euo pipefail
+umask 077
+scratch=$(mktemp -d /builder/RAN/rc81.XXXXXXXX)
+trap 'rm -r -- "$scratch"' EXIT
+export TMPDIR="$scratch" TEMP="$scratch" TMP="$scratch"
+bash scripts/verify-rust-container.sh cargo fmt clippy build all release-vectors release-journal personal-import release-chain
+bash scripts/verify-rust-container.sh schema
+bash scripts/verify-rust-container.sh unit test_rust_linux_gate test_rust_publish_build test_rust_release_sign test_offline_upgrade test_service_operations test_web_accounts test_release_publisher test_rust_release_chain
+bash scripts/container-build-rust.sh dev
+OUT="$scratch/new" bash scripts/container-build-rust.sh build
+RC="$scratch/new/codex-rc"
+args=()
+for suite in stage_restore restore_cleanup restore_reconciliation python_import prepare_upgrade upgrade_cli reconciliation online_backup backup_keys key_status web_rotation vault_rotation vault_restart vault dedicated credential_setup managed_updates update_jobs update_flows update_polling update_access update_browser package_info platform_package v2_contract auth audit monitor_report startup service_exit shutdown accounts recovery_proofs tickets reset_races restore_triggers legacy_auth update_binding diagnostics order_receipts target_policy bindings revocation restore_race; do
+  args+=(--suite "$suite")
+done
+.venv/bin/python -B scripts/rust_regression.py "$RC" --output "$scratch/fixed" --jobs 7 "${args[@]}"
+.venv/bin/python -B scripts/rust_matrix.py report --phase P6 "$scratch"/fixed/*.json
+bash scripts/verify-rust-cross.sh "$(git rev-parse HEAD)"
+for scenario in lifecycle enrollment check revoked revoke-running tampered rollback install in-flight config-changed predecessor publish-lock unfinished after-stop backup-failed backup-changed rollback-failed unsafe-schema unsafe-central automatic automatic-revoked journal waiting personal-migration new-replaced old-replaced; do
+  .venv/bin/python -IB scripts/test_rust_switch.py "$OLD" "$SIGNED" "$PUB" --dist .local/verify/src/frontend/dist --case "$scenario"
+done
+```
+
+### 初次记录（保留原结果）
+
 复核 F24-014、F24-015、F24-055、F24-087、F24-088、F24-150。Rust `update_notice` 能识别当前可执行文件、`.old` 硬链接和有限的 `publish-transaction.json` 是否组成已准备切换；实例锁能阻止同一状态目录并发运行，容器构建能生成固定提交来源和 SHA-256 完整性证据。它们不组成零差异授权预检，也不执行签名归档验证、原子换包、健康验收、数据库备份或自动回退。
 
 验证：断网、非 root、只读源码挂载容器中 `installed`、`release_check`、`release_scan` 通过；`update_notice` 直接测试 5 项、平台锁测试 5 项通过。Python 发布器 52 项参考测试不折算为 Rust 证据。P6-07 六项仍保留为未实现或部分实现，Windows/Apple Silicon 实机、24 小时基准和 72 小时长稳仍未执行。
