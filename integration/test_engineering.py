@@ -1,14 +1,63 @@
 """Negative controls for partial builds and independent engineering suites."""
 
 import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
 
-from engineering import tap, unit
+from engineering import missing_audit, tap, unit
 from increment import validate
 from paired import summarize
 
 
 class Engineering(unittest.TestCase):
+    def test_incomplete_audit_is_bound_to_inputs(self):
+        locks = {
+            "requirements.lock": "1" * 64,
+            "frontend/package-lock.json": "2" * 64,
+            "rust-frontend/package-lock.json": "3" * 64,
+            "rust-backend/Cargo.lock": "4" * 64,
+        }
+        module = dict(
+            module="only",
+            status=True,
+            exitCode=0,
+            tests=1,
+            skipped=0,
+            idsSha256="a" * 64,
+            skippedIdsSha256="b" * 64,
+        )
+        report = dict(discovered=1, tests=1, skipped=0, failed=[], modules=[module])
+        receipt = dict(
+            run="one",
+            status="incomplete",
+            task="test-backend",
+            error="IncompleteAudit",
+            exitCode=2,
+            seconds=1,
+        )
+        audit = dict(
+            locks=dict(python="1" * 64, npm="2" * 64, rust="4" * 64),
+            audit=dict(python="incomplete", npm="incomplete"),
+        )
+        with TemporaryDirectory() as work:
+            archive = Path(work)
+            folder = archive / "test-backend"
+            folder.mkdir()
+            (archive / "test-backend.json").write_text(json.dumps(receipt))
+            (folder / "python-tests.json").write_text(json.dumps(report))
+            (folder / "audit.json").write_text(json.dumps(audit))
+            stamp = dict(run="one")
+            self.assertEqual(missing_audit(archive, stamp, locks, "C")["status"], "incomplete")
+            for group in ("A", "B", "D"):
+                with self.assertRaises(ValueError):
+                    missing_audit(archive, stamp, locks, group)
+            with self.assertRaises(ValueError):
+                missing_audit(archive, dict(run="other"), locks, "C")
+            (folder / "audit.json").write_text(json.dumps(audit | dict(status="verified")))
+            with self.assertRaises(ValueError):
+                missing_audit(archive, stamp, locks, "C")
+
     def test_counters_and_retained_skips(self):
         footer = "# tests 8\n# pass 7\n# fail 0\n# cancelled 0\n# skipped 1\n# todo 0\n"
         self.assertEqual(tap(footer)["skipped"], 1)
@@ -43,6 +92,12 @@ class Engineering(unittest.TestCase):
         )
         data = dict(discovered=7, tests=7, skipped=1, failed=[], modules=[case])
         self.assertEqual(unit(data)["skipped"], 1)
+        broken = data | dict(modules=[case | dict(status=False, exitCode=1)], failed=["synthetic"])
+        self.assertEqual(unit(broken, failed=True)["failed"], ["synthetic"])
+        with self.assertRaises(ValueError):
+            unit(broken)
+        with self.assertRaises(ValueError):
+            unit(data, failed=True)
         for wrong in (
             dict(failed=["synthetic"]),
             dict(modules=[case, case]),

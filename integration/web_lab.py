@@ -17,6 +17,24 @@ from scripts.build.artifacts import manifest
 from scripts.build.common import require
 
 JOBS = {
+    "runtime-events": [
+        sys.executable,
+        "-B",
+        "-W",
+        "error",
+        "-m",
+        "unittest",
+        "-v",
+        "test_commercial_runtime_events",
+    ],
+    "session-list": ["npm", "--prefix", "frontend", "run", "test:session-list"],
+    "catalog-current": [
+        "node",
+        "--test",
+        "--test-concurrency=1",
+        "frontend/tests/fe13/catalog-revocation.test.mjs",
+        "frontend/tests/fe13/catalog-startup.test.mjs",
+    ],
     "operations": ["npm", "--prefix", "frontend", "run", "test:operations"],
     "browser": ["npm", "--prefix", "frontend", "run", "test:browser"],
     "workspace": ["npm", "--prefix", "frontend", "run", "test:workspace:domains"],
@@ -53,6 +71,11 @@ JOBS = {
     ],
 }
 
+SHARED = {"browser", "workspace", "operations", "attachments", "session-list"}
+CURRENT = {"pending", "stream", "preview", "catalog-current"}
+TAP = {"operations", "attachments", "session-list", "workspace", *CURRENT}
+PYTHON = {"runtime-events", "receipts", "terminal"}
+
 
 def run(a):
     os.umask(0o077)
@@ -65,11 +88,7 @@ def run(a):
     )
     require(len(set(a.jobs)) == len(a.jobs) and len(set(a.engines)) == len(a.engines), "Duplicate input")
     require(
-        all(
-            k in ("browser", "workspace", "operations", "attachments")
-            or (k in ("pending", "stream", "preview")) == (a.group == "B")
-            for k in a.jobs
-        ),
+        all(k in SHARED or (k in CURRENT) == (a.group == "B") for k in a.jobs),
         "Unsupported Web and test suite",
     )
     pins = read_pins(a.pins)

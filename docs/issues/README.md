@@ -58,3 +58,12 @@
 - **INT-013 · P1 · Rust 服务**　F24-127。C 的 `test_rust_service_exit.py:61` 在首次启动显示可用后立即发 SIGINT，5 秒内未得到零退出码。原记录未细分返回值。无用户写入，尚未进入第二次启动。上游 `rust/src/runtime.rs` 打印可用地址后才轮询 `crate::shutdown()`，`main.rs` 在此函数中等待中断或终止信号，存在时序疑点。原脚本重跑通过，另加 C/D 各 20 轮立即中断及重启终止，退出码均为零，未证明问题消失。A/B 不用该 Rust 测试。[逐次退出码](../acceptance/001/exit-samples.jsonl)
 - **INT-014 · P2 · Python 服务和联调环境**　停服和历史预热。C 服务对照夹具的 Python 参考进程在 `shutdown` 空闲 TLS 关闭和 `history_warm` 清理阶段分别超时，原脚本单独重放通过。停服重放中空闲连接退出耗时 Python 4.44 秒、Rust 0.01 秒，双方在途设置写入完成，原生写各确认一次。不能据此给 B/D 推定结果。保留服务时限和资源竞争调查。[服务证据](../acceptance/001/service-C.json)
 - **INT-015 · P2 · 后端验收脚本**　F24-058、F21 设置和排序。五个上游测试受单源构建、旧页面选择器、旧资源分块及 TLS 响应读取方式影响。A/B 未使用该 Rust 夹具，C 的原版预期未直接通过，D 未计入。只对隔离副本作有摘要保护的调整，主张在后端新基线检查脚本更新。调整细节、首次状态和重放入口见[服务说明](../acceptance/001/service.md)。无产品调用次数推断。
+
+## 导入和恢复
+
+- **INT-016 · P1 · 后端与主线确认升级行为**　F07-020、W06-174、H020，相关 F07-021、W06-177、E00。A 用默认策略验证目标，保存后停止，以完整副本导入并放行，登录打开工作台。期望符合自动恢复条件的目标在线。A/B 回退副本各 6/6，C/D 导入各 0/6。每次失败的新增 SSH 认证、待办重放和原生作答均为 0，等待位置为 `interaction_pair.mjs:133`。单次 H075 后两组各 6/6，重启再登录各 6/6，每次双端用例有两次原生回应。详见[状态和代码位置](../acceptance/001/migration.md)。尚无修复提交。需保留身份、撤权、人工断连和凭据变更限制，补齐可信的默认恢复或明确再次确认的产品约定后重测。
+
+## 工程验证
+
+- **INT-017 · P2 · Python 参考用例与执行环境**　F09-006/008/010、W08-126。C 工程内主线 Python 用例 `test_commercial_runtime_events.RuntimeEvents.test_timeout_and_rpc_error_are_distinct_from_ssh_loss` 在模拟超时、RPC 出错后等待恢复订阅，`tests/test_commercial_runtime_events.py:873` 调用的等待于第 293 行超时。无真实连接或用户操作。A 全套、B 独立 Python 以及 D 的 Python 通过。原模块另测 [23/23](../acceptance/001/runtime-events-retest.json)，[C 全套复测](../acceptance/001/engineering-C.json)的 104 个模块、用例和跳过编号一致，无失败。首轮保留，复查资源竞争和调度，不调大时限。无产品修复提交。
+- **INT-018 · P1 · 候选审核材料缺失**　F24-103、F24-157，构建环节无原生作答。A 全流程通过，B 首次止于前端，独立 Python 工程成功。C 的独立后端和 D 的完整构建运行到可信审计均退出 2，`IncompleteAudit`。已匹配锁文件，无法证明审计通过。按[构建约定](../build-framework.md)提供对应 Rust 提交和各自锁文件的有效审计回执及独立摘要后，在新目录重跑两组。不得用现场生成的自证记录或单测结果填补。[C](../acceptance/001/engineering-C.json) · [D](../acceptance/001/engineering-D.json)

@@ -13,6 +13,7 @@ import sys
 from batch import BE, ROOT, read_pins
 from evidence import checked_group, context
 from prepare_matrix import extract, git
+from legacy_markers import extend
 from scripts.build.artifacts import manifest
 from scripts.build.common import digest, require
 
@@ -159,6 +160,9 @@ def run(a):
     lab = output / "lab"
     extract(ROOT, pins[BE], lab, BACKEND_INPUTS)
     extract(ROOT, pins["main"], lab, ORIGINAL_INPUTS)
+    if a.legacy_markers:
+        require(list(names) == ["target_requests"] and not a.adapt, "Use only target_requests")
+        extend(lab / "scripts/test_rust_target_requests.py")
     for name in names if a.adapt else ():
         file = lab / "scripts" / ADAPTERS[name][0]
         file.write_bytes(adapter(name, file.read_bytes(), info))
@@ -224,6 +228,7 @@ if __name__ == "__main__":
     parser.add_argument("--suite", action="append", default=[])
     parser.add_argument("--adapt", action="store_true")
     parser.add_argument("--stage-only", action="store_true")
+    parser.add_argument("--legacy-markers", action="store_true")
     parser.add_argument("--jobs", type=int, choices=range(1, 5), default=2)
     parser.add_argument("--browsers", type=Path, default=Path.home() / ".cache/ms-playwright")
     sys.exit(run(parser.parse_args()))

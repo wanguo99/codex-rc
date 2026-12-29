@@ -229,3 +229,56 @@ python3 -EsB integration/engineering.py "$pins" "$space/verified.json" B "$space
 ```
 
 任一浏览器失败会导致非零退出，归档前检查完整性。003 在对应独立矩阵增加 `--groups B D --views touch desktop --cases delivery competition focus revision coalesced queue denied appearance uploads interaction-popup interaction-inline pending-stack pending-dismissal`。按前文 `rollup.py` 的入口核对各自完整组合。
+
+## 离线适用性复查
+
+`service_lab markers --suite target_requests --legacy-markers --jobs 1` 增加 F01-002 缺路径检查和 F05-062 历史字段检查。原始清单用例仍执行，附加输入只存在于临时副本。生成原版 Web 的 Rust 独立测试目录后，借助本地已核验且无网络的上游测试容器，补跑需要专门入口的 Cargo 测试。该入口使用测试二进制，日志与服务管理均为模拟，不签名或安装发行包。
+
+```bash
+service_lab extra --suite python_import --stage-only
+(
+  cd "$space/extra/lab"
+  bash scripts/verify-rust-container.sh cargo personal-import release-journal release-vectors release-chain
+) >"$space/filtered.log" 2>&1
+```
+
+按 `native_results.py` 的命令行说明提供独立的 Cargo 日志。工具核对脚本、主线参考资料、Rust 源码和用例名称集合。结论见[历史适用范围](../docs/comparison/001/legacy.md)。
+
+## 独立迁移与回退
+
+用 001 的完整四组构建，在私有虚拟环境和新的临时目录运行。每轮建库，使用独立网络、端口和合成目标。不得指定现有服务或状态目录。原始材料只留在私有区。自动恢复在 001 的 C/D 返回 1，保留并核实失败记录，再分别运行主动确认和重启对照。
+
+```bash
+recovery_check() {
+  python -EsB integration/rollback_lab.py "$pins" "$matrix" "$space/$1" \
+    --engines chromium firefox webkit --views desktop touch "${@:2}"
+}
+recovery_check auto-ac --groups A C
+recovery_check auto-bd --groups B D
+recovery_check manual-c --groups C --manual
+recovery_check manual-d --groups D --manual
+recovery_check restart-c --groups C --restart
+recovery_check restart-d --groups D --restart
+python3 -EsB integration/rollback_results.py "$pins" "$space/verified.json" "$space/recovery-AC.json" AC \
+  "$space/auto-ac" "$space/manual-c" "$space/restart-c"
+python3 -EsB integration/rollback_results.py "$pins" "$space/verified.json" "$space/recovery-BD.json" BD \
+  "$space/auto-bd" "$space/manual-d" "$space/restart-d"
+```
+
+请逐条执行并保留退出码。结果核对器只接受完整组合、准确的操作数量、已知失败位置和原始状态。若新的失败位置或版本出现，先单独调查。
+
+## Rust 工程和非成功回执
+
+每次从同一批次清单另建干净目录。C 完整命令为 `./devtool build test -b config-rust-backend-origin-frontend --jobs 3`，独立 C 为 `./devtool build test-backend -b config-rust-backend-origin-frontend --jobs 3`，D 完整命令使用 `config-rust-backend-rust-frontend`。每轮的标准输出和错误输出合并保存到单独私有文件。审计条件见[构建约定](../docs/build-framework.md)。以下参数用于核对 001 已出现的失败。它们要求对应的状态、任务、退出码、锁文件和用例集合。运行结果变化时先审查执行证据。
+
+```bash
+python -EsB integration/web_lab.py "$pins" "$matrix" "$space/recheck" A --jobs runtime-events
+python3 -EsB integration/engineering.py "$pins" "$space/verified.json" A "$space/module.json" --web "$space/recheck"
+python3 -EsB integration/engineering.py "$pins" "$space/verified.json" C "$space/engineering-C.json" \
+  --engineering "$engineeringC" --failed-python --backend-only "$backendC" --incomplete-audit
+python3 -EsB integration/engineering.py "$pins" "$space/verified.json" D "$space/engineering-D.json" \
+  --engineering "$engineeringD" --incomplete-audit
+python3 -EsB integration/native_results.py "$pins" "$space/verified.json" "$space/native.json" \
+  --lab "$space/extra/lab" --filtered-log "$space/filtered.log" --markers "$space/markers" \
+  --cargo-log "$logC" "$logBackendC" "$logD" --engineering "$space/engineering-C.json" "$space/engineering-D.json"
+```

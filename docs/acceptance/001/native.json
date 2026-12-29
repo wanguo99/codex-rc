@@ -1,0 +1,63 @@
+{
+  "batch": "82df2e9cf94b42e9a5402b0995879a91",
+  "cargo": [
+    {
+      "ignored": [
+        "store::import_personal::tests::python_reference",
+        "updates::download::tests::signer_download_interop",
+        "updates::journal::tests::installed_probe",
+        "updates::release::tests::signer_interop"
+      ],
+      "log": "b88768c43f8c45081d65752c07ff76b9d60df1a95aeec44b094f7f69fa2cfff7",
+      "passed": 496,
+      "passedNamesSha256": "dd87960d6b8ec1828fc466ceea99795b0e2e05592333a6a1704bbafbb9b96407",
+      "run": "20261229T183718Z-375fa23a1be34b5ea087b7c46182a57b",
+      "seconds": 21.15
+    },
+    {
+      "ignored": [
+        "store::import_personal::tests::python_reference",
+        "updates::download::tests::signer_download_interop",
+        "updates::journal::tests::installed_probe",
+        "updates::release::tests::signer_interop"
+      ],
+      "log": "8a7e56faeef65e94cf4ad9aba85c7a3efe6381e70c1712a6836c7310aa821680",
+      "passed": 496,
+      "passedNamesSha256": "dd87960d6b8ec1828fc466ceea99795b0e2e05592333a6a1704bbafbb9b96407",
+      "run": "20261229T192435Z-ef953df03ddc42ac9533bd2048dda49f",
+      "seconds": 21.71
+    },
+    {
+      "ignored": [
+        "store::import_personal::tests::python_reference",
+        "updates::download::tests::signer_download_interop",
+        "updates::journal::tests::installed_probe",
+        "updates::release::tests::signer_interop"
+      ],
+      "log": "0c77e5e5d7b3b106baa9555eaa67dcaacc962d1a3104b297e84be69b1ec4a137",
+      "passed": 496,
+      "passedNamesSha256": "dd87960d6b8ec1828fc466ceea99795b0e2e05592333a6a1704bbafbb9b96407",
+      "run": "20261229T182956Z-718404b386814b4698f296a58f47e617",
+      "seconds": 21.29
+    }
+  ],
+  "filtered": {
+    "log": "caa6d3c46ca276a03b4626dc56a06be71689f87ded7a813eac6ac368e1d4e0df",
+    "managedProbe": 5,
+    "personalImport": true,
+    "releaseChain": 8,
+    "releaseVectors": 16,
+    "runner": "3d6e226ee21e8c3a79cfbaa0c3196647c240d40416df9c9d41677dc080cd0792"
+  },
+  "legacy": {
+    "capture": "7d47ffdafd2e87fe5640cafa7dc715bd364df61f6a7f7547c709c5bf0c516a7a",
+    "exit": 0,
+    "explicitRustState": true,
+    "fixture": "be8bb93b175f4af256b581479259e1ac57dbebd4b4be0a6833ad7738a5583038",
+    "log": "17a6142bdce74751a74126fa4d3e3526c7e0a2fbf5fcb59c7f2f35b7ecf9a594",
+    "markerChecksPerSide": 5,
+    "run": "20261229T181531Z-89a02b78da6a49639a31097d26c44629",
+    "samples": 34,
+    "seconds": 14.0
+  }
+}
