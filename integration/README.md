@@ -661,3 +661,33 @@ done
 - `first` 运行全部文件。对非零退出组，`repeat` 按相同输入完整重跑，`units` 再拆到独立文件或互相包含的小组，包含首轮组内的所有文件。首轮完整后按其退出码固定后两轮的范围。启动或回执错误应先核实原因再运行下一轮。不可把重跑、分拆的断言加到首轮的通过数中。
 - `history_results.py` 调用固定检出的 FE13 核验工具重读整套证据，复核测试来源、选中文件、TAP 计数、断言落点、重放配对和最终资源。正式输出必须包含已生成的所有轮次。单独审核在途记录加 `--partial`，只允许输出至仓库外。
 - `attempts.jsonl` 的物理行号是测试组引用，`parent` 指首轮。仅提交计数、来源摘要、受限的断言位置与结果，保留跳过及失败。仅整组完成且有可用计数的回执进入有效组。`interactions.tsv` 按 7,152 条生效 W 及三内核和 Node 分列。直接组是有效组的子集。间接命中、只有失败或跳过组的命中、只有接口触发都不能代替直接证据。浏览器中运行的模拟场景与真实后端运行分开判读。
+
+## 计划等待、排序与写入回执
+
+沿用 001 虚拟环境、四组产物和全新私有目录。下列每个命令单独保存结果，原脚本遇到旧预期或报错时仍保留。按[回执校验](#校验实测回执)传同一批组别、场景、内核及视口给 `rollup.py`，分内核启动时把目录一并传入。客户端先导由驱动自动加入。
+
+```bash
+run_isolated_pair() {
+  local output="$1"
+  shift
+  python -EsB integration/paired.py "$pins" "$matrix" "$space/$output" "$@"
+}
+pairs=(--groups A B C D --engines chromium firefox webkit --views desktop touch)
+run_isolated_pair initial-wait "${pairs[@]}" --cases initial-wait
+run_isolated_pair ranks "${pairs[@]}" --cases ranks-slots ranks-session ranks-receipt ranks-seen ranks-temporary
+run_isolated_pair ranks-c-recheck --groups C --engines chromium firefox webkit --views desktop touch --cases ranks-session ranks-receipt
+run_isolated_pair ranks-explain "${pairs[@]}" --explain --cases ranks-session ranks-receipt
+run_isolated_pair ranks-retired --groups C D --engines chromium firefox webkit --views desktop touch --cases ranks-retired
+for probe in ranks-gesture ranks-point ranks-live ranks-sync ranks-confirm
+do
+  run_isolated_pair "$probe" --groups A B C D --engines chromium --views touch --cases "$probe"
+done
+run_isolated_pair ranks-reads --groups A B C D --engines chromium firefox --views desktop --cases ranks-reads
+run_isolated_pair writes "${pairs[@]}" --cases writes-button writes-enter writes-malformed writes-batch
+run_isolated_pair upload-serial "${pairs[@]}" --cases writes-serial-button writes-serial-enter
+```
+
+- `initial-wait` 使用同版的方案生成、修订与转普通模式请求，在尚未返回首次阶段清单时真实等待 60 秒。核实同一轮设备 GET、计划标识、三次原生发送和迟到清单。原有追加、结束和乱序场景分别保留。
+- `current_order.py` 只在临时副本选取成功提交、相同回读、未重放和原生读取断言。临时目标切换分为同连接代次获得正式偏好、旧代次失效两次独立试验。后者额外核对目标错误码及未消失的另一目标顺序。旧断言、诊断、核对当前坐标及按请求配对的回读均独立存证。
+- `--explain` 只为现有布尔表达式标记首个未满足条件。`ranks-gesture` 记录预期、发出和保存的相对排列。`ranks-point` 在长按后量取行框，仍用旧落点。`ranks-live` 使用新行框中的同一比例。`ranks-sync` 增加各目标的请求数、响应数和修订号。`ranks-confirm` 只接受实际排序提交之后发起的请求对应的响应，原相等检查和时限不变。该观测使用自己的标签。`ranks-reads` 记录页面收到异常副本后各目标的偏好请求数和比较结果。
+- `current_receipts.py` 保留 H053 后的五笔原生归档及六次 H054 检查，另校验 H101 成功上传后的字节、浏览器错误回执和消息发送。串行变体先要求 H086 正常附加、可串行发送并提供输入版本，再检查 H096。服务端身份、原生调用和文件检查沿用同一套夹具。

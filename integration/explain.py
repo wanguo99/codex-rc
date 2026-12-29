@@ -2,6 +2,8 @@
 
 from hashlib import sha256
 
+from current_order import FILES as ORDER_FILES, JS_BRANCH
+
 # Reference UI uses a different, exact string for the same "verify before retry"
 # instruction. Never change an existing transcript or use these cases on the new UI.
 ACCOUNT_NOTICE = {
@@ -42,6 +44,18 @@ def reference_notice(src, scenarios, group):
 
 # Only wrap existing Boolean expressions. Do not call the DOM again, wait again or change an expectation.
 CLAUSES = {
+    "ranks-session": (
+        "session_order_pair",
+        ORDER_FILES["ranks-session"][2],
+        "'W09-241',",
+        ("once", "readback", "selected", "rows", "stored"),
+    ),
+    "ranks-receipt": (
+        "catalog_receipts_pair",
+        ORDER_FILES["ranks-receipt"][2],
+        "\n      id,",
+        ("readback", "reads", "once", "writes", "visible", "pins"),
+    ),
     "goal-usage": (
         "goal_usage_pair",
         "1c497dfdfd96627eb9405d0dc355ace4c00f34e363759d91f3cf0045b0090485",
@@ -102,7 +116,10 @@ CLAUSES = {
 def explain(raw, name):
     _, expected, marker, labels = CLAUSES[name]
     text = raw.decode()
-    if sha256(raw).hexdigest() != expected or text.count(marker) != 1:
+    original = raw
+    if name in ORDER_FILES and text.count("const rust = false") == 1:
+        original = text.replace("const rust = false", JS_BRANCH).encode()
+    if sha256(original).hexdigest() != expected or text.count(marker) != 1:
         raise ValueError("Review changed assertion " + name)
     start = text.index(marker) + len(marker)
     stop = text.index("\n        )" if name == "prompts-current" else ",\n", start)

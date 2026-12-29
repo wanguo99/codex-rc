@@ -12,6 +12,9 @@ from tempfile import TemporaryDirectory
 
 from batch import FE, ROOT, read_pins
 from current_contract import CURRENT, select_current
+from current_order import FILES as ORDER_FILES, install_order, order_result
+from current_order import GEOMETRY, TRACE
+from current_receipts import WRITES, check_writes, select_writes
 from evidence import checked_group, context
 from explain import ACCOUNT_NOTICE, CLAUSES, instrument, observe_cycles, reference_notice
 from explain import NOTICE_429, NOTICE_IDS, PROMPT_CASES, PROMPT_IDS, additional_observation
@@ -58,6 +61,9 @@ CASES = {
     "early-end": "fe11_report_pair --observe-main-gap",
     "limits": "fe13_plan_pair --case limits",
     "timeout": "fe13_plan_pair --case timeout",
+    "initial-wait": "initial_wait_pair",
+    "ranks-retired": "temporary_order_pair",
+    **WRITES,
 }
 VARIANTS = {
     "archives": "pins copy",
@@ -89,6 +95,12 @@ for prompt_case in PROMPT_CASES:
 CASES[NOTICE_429] = CASES["registry-links"]
 for variant in BLANK:
     CASES["blank-" + variant] = "fe13_blank_pair --case " + variant
+for key, (entry, _, _) in ORDER_FILES.items():
+    CASES[key] = entry
+for key, (base, _, _) in TRACE.items():
+    CASES[key] = CASES[base]
+for key in GEOMETRY:
+    CASES[key] = CASES["ranks-session"]
 ENGINES = ("chromium", "firefox", "webkit")
 CLIENTS = {"W18-272", "W18-631", "W18-647", "W18-660", "W18-764", "W18-765", "W18-768"}
 EVENTS = {
@@ -203,6 +215,19 @@ def summarize(report, code, engine, group, scenario, count):
         )
         and (scenario != NOTICE_429 or NOTICE_IDS.issubset(ids))
         and (not scenario.startswith("blank-") or blank_result(scenario, report))
+        and order_result(scenario, ids)
+        and check_writes(scenario, ids, checks)
+        and (
+            scenario != "initial-wait"
+            or ids
+            == [
+                "W19-772.proposal",
+                "W19-773.revision",
+                "W19-358.timeout",
+                "W19-105.afterTimeout",
+                "FE3.account.scope",
+            ]
+        )
         and (
             scenario not in ACCOUNT_NOTICE
             or (group in ("A", "C") and ACCOUNT_NOTICE[scenario][2].issubset(ids))
@@ -289,6 +314,11 @@ def run(args):
         "touch" not in args.views or not any(s.startswith("registry-") for s in scenarios),
         "Registry pairs choose their own devices",
     )
+    require(
+        not set(scenarios).intersection(GEOMETRY)
+        or (args.engines == ["chromium"] and args.views == ["touch"]),
+        "Use the Chromium touch gesture",
+    )
     failed = 0
     with (output / "results.jsonl").open("x") as ledger:
         for group in args.groups:
@@ -296,7 +326,16 @@ def run(args):
             binary = target / "backend/codex-rc"
             with TemporaryDirectory(prefix="int-") as tmp:
                 src, env = prepare(Path(tmp).resolve(), target, source[0], group, root, args.browsers)
+                if "initial-wait" in scenarios:
+                    script = Path(__file__).with_name("initial_wait_pair.py")
+                    dest = src / "scripts/frontend_acceptance" / script.name
+                    require(
+                        not dest.exists() and not dest.with_suffix(".mjs").exists(), "Fixture name collision"
+                    )
+                    shutil.copyfile(script, dest)
                 select_current(src, scenarios, group)
+                install_order(src, scenarios, group)
+                select_writes(src, scenarios, group)
                 observe_cycles(src, scenarios)
                 reference_notice(src, scenarios, group)
                 additional_observation(src, scenarios)
