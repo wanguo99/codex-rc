@@ -118,6 +118,7 @@ class WorkflowTests(unittest.TestCase):
             previousBinarySha256=env["PREVIOUS_BINARY_SHA256"],
             packageTestsSha256=hashlib.sha256(tests.read_bytes()).hexdigest(),
             stagedFrontendSha256="c" * 64,
+            verifiedPublicFiles=23,
             binarySha256=hashlib.sha256(binary.read_bytes()).hexdigest(),
             archiveSha256=hashlib.sha256(archive.read_bytes()).hexdigest(),
         )
@@ -125,6 +126,7 @@ class WorkflowTests(unittest.TestCase):
             commit=report["commit"],
             packageSha256=report["binarySha256"],
             trackedSourceModified=False,
+            verifiedWebFiles=24,
             resources=dict(
                 commit=report["commit"],
                 previousCommit=report["previousCommit"],
@@ -148,6 +150,7 @@ class WorkflowTests(unittest.TestCase):
             "previousBinarySha256",
             "packageTestsSha256",
             "stagedFrontendSha256",
+            "verifiedPublicFiles",
             "binarySha256",
             "archiveSha256",
             "dirty",

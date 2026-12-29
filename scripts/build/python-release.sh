@@ -18,6 +18,7 @@ cp "$WEB/dist/portable-release.json" "$out/frontend/dist/"
 binary=$out/release-bin/codex-rc-linux-amd64
 python scripts/inventory-linux-candidate.py "$out/release-bin" "$out/component-inventory.json" --frontend "$WEB"
 if [[ $MODE == package ]]; then python scripts/collect-release-notices.py "$out" --frontend "$WEB"; fi
-python -B scripts/portable-bundle-smoke.py "$binary" --config-template examples/central.toml
+python -B scripts/portable-bundle-smoke.py "$binary" --config-template examples/central.toml \
+  --assets-manifest /work/staged-assets.json
 python scripts/assemble-linux-release.py "$out/release-bin" "$out/dist"
 (cd "$out/dist" && sha256sum -c SHA256SUMS)

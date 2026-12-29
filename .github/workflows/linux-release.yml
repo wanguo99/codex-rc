@@ -121,6 +121,7 @@ jobs:
           assert report["previousCommit"] == evidence["resources"]["previousCommit"] == os.environ["PORTABLE_BASELINE"]
           assert report["stagedFrontendSha256"] == evidence["resources"]["frontendSha256"]
           assert report["binarySha256"] == evidence["packageSha256"]
+          assert 0 < report["verifiedPublicFiles"] == evidence["verifiedWebFiles"] - 1
           for name in ("component-inventory.json", "notice-review.json"):
               review = json.loads((root / name).read_bytes())
               assert review["commit"] == report["commit"] and review["previousCommit"] == report["previousCommit"]

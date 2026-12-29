@@ -8,7 +8,13 @@ def verify_public(client, receipt):
     """Hash actual response bytes without letting HTTPX decompress the body."""
     import re
 
-    files = json.loads(receipt.read_bytes())["files"]
+    report = json.loads(receipt.read_bytes())
+    files = report["files"]
+    tree = hashlib.sha256()
+    for name, expected in sorted(files.items()):
+        tree.update(name.encode() + b"\0" + bytes.fromhex(expected))
+    if tree.hexdigest() != report["sha256"]:
+        raise RuntimeError("Web manifest digest mismatch")
     if not {"index.html", "sw.js"} <= files.keys() or not all(
         any(name.startswith("assets/") and name.endswith(suffix) for name in files)
         for suffix in (".js", ".css")

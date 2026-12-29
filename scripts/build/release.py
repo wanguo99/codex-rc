@@ -245,6 +245,11 @@ def python_release(task, work, control):
 fi
 node "$WEB/scripts/prepare-portable-release.mjs" "$PRIOR" "$WEB/dist" "$PREVIOUS" "$REVISION" """
     run(task, work, command + " ".join(args), env=env, label="retain")
+    # The final directory also contains prior lazy chunks and a private release stamp.
+    staged = work / "staged-assets.json"
+    assets = manifest(work / "src" / web / "dist")
+    require("portable-release.json" in assets["files"], "Missing candidate release stamp")
+    write(staged, assets)
     run(task, work, "bash scripts/build/python-release.sh", env=env, label="candidate")
     if mode == "package":
         provenance["packageTestsSha256"] = package_tests(task, work / "result/python-tests.json")
@@ -261,7 +266,10 @@ node "$WEB/scripts/prepare-portable-release.mjs" "$PRIOR" "$WEB/dist" "$PREVIOUS
         builder=control.get("previousImage"),
         label="upgrade-rollback",
     )
-    assets = manifest(work / "src" / web / "dist")
+    require(
+        read(staged) == assets == manifest(work / "src" / web / "dist"),
+        "Candidate assets changed during verification",
+    )
     evidence = read(work / "result/release-bin/evidence.json")
     require(
         evidence["commit"] == task.commit
@@ -273,6 +281,7 @@ node "$WEB/scripts/prepare-portable-release.mjs" "$PRIOR" "$WEB/dist" "$PREVIOUS
     return dict(
         binarySha256=evidence["packageSha256"],
         stagedFrontendSha256=assets["sha256"],
+        verifiedPublicFiles=len(assets["files"]) - 1,
         previousCommit=env["PREVIOUS"],
         previousImage=control.get("previousImage") or image(task),
         archiveSha256=verify_archive(work / "result"),
