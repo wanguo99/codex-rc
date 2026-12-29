@@ -1,5 +1,11 @@
 # 运行验证与证据范围
 
+<a id="ci-runner"></a>
+
+## CI 宿主环境 · db5371f1
+
+[F24-103](../features/F24.md#f24-103)、[F24-102](../features/F24.md#f24-102) · 部分验证。25b01830 的托管 CI 作业 162525781046 使用 ubuntu-latest，实际运行在 Ubuntu 26.04。setup-python 未找到 Python 3.13.5，作业在校验 Devtool 和运行构建测试前停止。固定 CI 测试作业的宿主系统，保留 Python 3.13.5、原版构建配置和容器内任务。独立副本校验 devtool.sha256，运行 71 项框架用例通过。回归检查覆盖 CI 及 Linux 候选构建、归档三处 setup-python，其中候选构建仍用 Ubuntu 22.04，归档仍用 24.04。将修正前的工作流交给同一条新增回归用例时失败，改用 ubuntu-24.04 后通过。原有 70 项通过记录保留在 eeeaea9b 批次。本地检查只验证工作流配置及框架，托管作业结果另行核对。见[构建进度](../../progress/build-framework.md)。
+
 <a id="build-framework"></a>
 
 ## 构建框架 · eeeaea9b

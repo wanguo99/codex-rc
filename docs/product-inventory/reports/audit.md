@@ -1,5 +1,9 @@
 # 来源、完整性与主线变化
 
+## CI 宿主环境 · db5371f1
+
+[F24-103](../features/F24.md#f24-103) 按 `db5371f17a156575b43a7178c18322c8baf95f18` 更新，[F24-102](../features/F24.md#f24-102) 仅新增检查位置。[定义与位置](../changes/definitions.jsonl)保留上版 `eeeaea9b` 的条件和引用。固定 CI 测试作业的宿主系统，保留 Python 3.13.5、原版构建配置和容器内任务。[托管作业与本地回归](verification.md#ci-runner)分开记录。
+
 ## 构建框架增量 · eeeaea9b
 
 从 `9b68fa97` 起逐笔核对到 `eeeaea9b8fbbd3bd0fbc4d6df5ebfd0ab1e7fe11`。[提交清单](../changes/main-commits.jsonl)按原提交记录文档、工具、实现及验证。本轮核对 22 项功能和 1 条交互，沿用原编号。[专项验证](verification.md#build-framework)分别列出实测和未覆盖范围。F15-015 和 W18-565 只调整测试。HTTP、WebSocket、原生协议、数据迁移、交互归属、Rust 评审快照及 940 项任务的顺序保持不变。

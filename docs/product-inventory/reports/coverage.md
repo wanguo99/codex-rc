@@ -1,5 +1,9 @@
 # 源码覆盖与遗漏检查
 
+## db5371f1 托管 CI
+
+[增量表](../exports/source-delta.csv)加入 CI 工作流、工作流回归和构建进度三份文件的对象与摘要。[F24-103](../features/F24.md#f24-103)记录宿主条件和检查位置。原测试的定位不变。
+
 ## eeeaea9b 构建框架
 
 本轮登记 40 笔提交、177 条文件版本，涉及 84 个路径。另在删除提交中列出 4 个移除的路径，删除后没有新的文件对象。按[提交与文件](../sources/delta.jsonl)或[表格](../exports/source-delta.csv)回查 Git 对象、字节数、摘要、用途与直接引用。移除的 `Makefile`、`scripts/build-update.sh`、`scripts/container-build.sh`、`scripts/container-job.sh` 在[提交记录](../changes/main-commits.jsonl)中标明，旧证据仍按原提交读取。

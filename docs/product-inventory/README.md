@@ -4,6 +4,8 @@
 
 [离线阅读](exports/html/index.html) · [全部表格](exports/README.md) · [开发队列](reports/gaps.md) · [运行验证](reports/verification.md) · [维护方法](MAINTENANCE.md)
 
+**2026-12-29 CI 宿主环境**　`db5371f1` 将测试作业固定在 Ubuntu 24.04，保留 Python 3.13.5。范围与证据见 [F24-103](reports/verification.md#ci-runner)。
+
 **2026-12-29 构建框架核对**　`eeeaea9b` 直接使用 `./devtool build`。主线现有配置只选择原版前后端，开发构建可读取工作区修改，候选和更新要求干净提交。[22 项功能与 1 条交互](reports/verification.md#build-framework)沿用原编号。
 
 **2026-12-29 主线核对**　`6cf115d1` 手机交互浮窗保留摘要并按高度上移。偏好读取独立核对账号，15 秒超时，普通目录读取超时后静默补读一次。 [6 项功能和 12 条交互](reports/verification.md#mobile-preferences)沿用原编号。

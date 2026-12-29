@@ -439,7 +439,7 @@
 {"id":"F24-100","role":"构建、运维或专项检查","contracts":[],"rpc":[],"migrations":[],"scope":"独立核对候选第三方组件与许可清单。Linux 候选打包。"}
 {"id":"F24-101","role":"构建、运维或专项检查","contracts":[],"rpc":[],"migrations":[],"scope":"独立核对组装公开 Linux 归档。Linux x86_64 候选。"}
 {"id":"F24-102","role":"构建、运维或专项检查","contracts":[],"rpc":[],"migrations":[],"scope":"独立核对手动构建与标签发布分流。Linux 发布工作流。保留已登记的历史标签映射，其他标签推送必须显式提供 CODEX_RC_PREVIOUS_COMMIT。"}
-{"id":"F24-103","role":"构建、运维或专项检查","contracts":[],"rpc":[],"migrations":[],"scope":"独立核对提交前后端与协议质量检查。Linux 原版组合。CI 按提交固定 Action，检出不保存凭据。按需准备锁定依赖、浏览器和审计网络。"}
+{"id":"F24-103","role":"构建、运维或专项检查","contracts":[],"rpc":[],"migrations":[],"scope":"独立核对提交前后端与协议质量检查。Linux 原版组合。GitHub 托管 CI 在 ubuntu-24.04 上准备 Python 3.13.5。按提交固定 Action，检出不保存凭据。按需准备锁定依赖、浏览器和审计网络。"}
 {"id":"F24-104","role":"构建、运维或专项检查","contracts":["H114"],"rpc":[],"migrations":[],"scope":"独立核对生成并校验浏览器接口契约。开发与 CI。"}
 {"id":"F24-105","role":"构建、运维或专项检查","contracts":[],"rpc":["thread/compact/start","thread/fork"],"migrations":[],"scope":"独立核对检查原生协议版本。本地已有目标版本 schema。"}
 {"id":"F24-106","role":"构建、运维或专项检查","contracts":[],"rpc":[],"migrations":[],"scope":"独立核对主线只读 SSH 核验。手动隔离验证，已安装 Codex。"}
