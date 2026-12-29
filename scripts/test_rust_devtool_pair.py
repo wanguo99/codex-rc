@@ -12,6 +12,8 @@ import rust_devtool_pair as pair
 
 COMMIT = "a" * 40
 WEB = "b" * 64
+BASE = "sha256:" + "c" * 64
+RUST = "sha256:" + "d" * 64
 
 
 class PredecessorTests(unittest.TestCase):
@@ -81,11 +83,17 @@ class ReceiptTests(unittest.TestCase):
         self.run = dict(commit=COMMIT, profile=pair.PROFILES["A"], dirty=False, snapshot="1" * 64, run="run")
         self.folder = self.reports / self.run["run"] / self.run["profile"]
         (self.folder / "test-integration").mkdir(parents=True)
-        self.frontend = self.run | {"frontendSha256": WEB}
+        files = ("packaging/builder/Dockerfile", "scripts/build-portable-sqlite.py", "scripts/build-image.sh")
+        self.entries = {p: [WEB, False] for p in (*files, "requirements.lock")}
+        self.frontend = self.run | {"frontendSha256": WEB, "image": BASE}
         self.backend = self.frontend | {"binarySha256": "2" * 64}
         self.write("inputs", self.run)
         self.write("test-integration/integration", self.backend)
+        (self.folder / "reports/integration").mkdir(parents=True)
+        self.write("reports/integration/report", self.frontend | dict(suite="integration", status="verified"))
         for task, record in (
+            ("builder", self.run | dict(image=BASE, inputs=pair.key({p: WEB for p in files}))),
+            ("builder-backend", self.run | dict(image=BASE, inputs=WEB)),
             ("frontend", self.frontend),
             ("backend", self.backend),
             ("test-integration", self.frontend),
@@ -96,25 +104,65 @@ class ReceiptTests(unittest.TestCase):
         (self.folder / (name + ".json")).write_text(json.dumps(data))
 
     def verify(self):
-        return pair.receipts(self.reports, self.run, self.frontend, self.backend)
+        return pair.receipts(self.reports, self.run, self.frontend, self.backend, self.entries, self.folder)
+
+    def test_builder_inputs_bind_the_rust_layer_to_its_parent_and_locks(self):
+        files = (
+            "packaging/builder/rust.Dockerfile",
+            "scripts/build/rust_image.py",
+            "rust/Cargo.toml",
+            "rust/Cargo.lock",
+        )
+        self.entries.update({name: [str(i) * 64, False] for i, name in enumerate(files)})
+        result = pair.builders(pair.PROFILES["C"], self.entries, BASE, RUST)
+        expected = pair.key(BASE, "0" * 64, "1" * 64, "2" * 64, "3" * 64)
+        self.assertEqual(result["builder-backend"], dict(image=RUST, inputs=expected))
+        for base, server in ((BASE, RUST), (BASE, "latest"), (None, BASE)):
+            with self.subTest(base=base, server=server), self.assertRaises(ValueError):
+                pair.builders(pair.PROFILES["A"], self.entries, base, server)
 
     def test_different_run_or_tested_service(self):
         self.assertEqual(self.verify(), self.run)
         for task, key, value in (
             ("inputs", "snapshot", "3" * 64),
+            ("inputs", "dirty", 0),
+            ("builder", "status", "incomplete"),
+            ("builder", "image", RUST),
+            ("builder-backend", "inputs", "3" * 64),
+            ("builder-backend", "commit", "9" * 40),
             ("backend", "binarySha256", "4" * 64),
             ("frontend", "run", "previous"),
             ("frontend", "profile", pair.PROFILES["C"]),
             ("test-integration", "status", "incomplete"),
             ("test-integration", "dirty", True),
+            ("test-integration", "image", RUST),
             ("test-integration", "frontendSha256", "5" * 64),
+            ("test-integration/integration", "dirty", 0),
             ("test-integration/integration", "binarySha256", "6" * 64),
+            ("reports/integration/report", "status", "incomplete"),
+            ("reports/integration/report", "suite", "backend"),
+            ("reports/integration/report", "image", RUST),
         ):
             saved = pair.read(self.folder / (task + ".json"))
             self.write(task, saved | {key: value})
             with self.subTest(task=task, key=key), self.assertRaises(ValueError):
                 self.verify()
             self.write(task, saved)
+
+    def test_missing_indirect_or_malformed_integration_report(self):
+        report = self.folder / "reports/integration/report.json"
+        saved = report.read_bytes()
+        report.write_text("[]")
+        with self.assertRaisesRegex(ValueError, "Expected an object"):
+            self.verify()
+        report.write_bytes(saved)
+        elsewhere = self.reports / "other"
+        report.parent.rename(elsewhere)
+        with self.assertRaises(OSError):
+            self.verify()
+        report.parent.symlink_to(elsewhere, target_is_directory=True)
+        with self.assertRaisesRegex(ValueError, "Indirect evidence"):
+            self.verify()
 
     def test_mixed_or_repeated_services(self):
         origin = dict(run="first", sha256="1" * 64, web=WEB)

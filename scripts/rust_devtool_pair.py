@@ -17,10 +17,17 @@ import tarfile
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from scripts.build.artifacts import verify_web
-from scripts.build.common import digest, key, read, require
+from scripts.build.common import digest, key, read as read_json, require
 from scripts.rust_baseline import MAIN, TOOL, git
 from scripts.rust_build_source import validate_predecessor
 from scripts.rust_devtool_offline import PROFILES
+
+
+def read(path):
+    require(path.resolve(strict=True) == path, "Indirect evidence: " + path.name)
+    record = read_json(path)
+    require(isinstance(record, dict), "Expected an object: " + path.name)
+    return record
 
 
 def snapshot(commit):
@@ -55,17 +62,57 @@ def source(entries, folder, commit):
     return dict(path=folder, commit=commit, digest=key(files))
 
 
-def receipts(reports, identity, frontend, backend):
+def builders(profile, entries, base, server):
+    """Recompute the two Devtool image input keys from the archived checkout."""
+    for image in (base, server):
+        require(isinstance(image, str) and re.fullmatch("sha256:[0-9a-f]{64}", image), "Invalid builder ID")
+    files = ("packaging/builder/Dockerfile", "scripts/build-portable-sqlite.py", "scripts/build-image.sh")
+    inputs = key({name: entries[name][0] for name in files})
+    if profile == PROFILES["A"]:
+        require(server == base, "The original service must use the base image")
+        service = entries["requirements.lock"][0]
+    else:
+        require(profile == PROFILES["C"], "Unexpected service profile")
+        service = key(
+            base,
+            entries["packaging/builder/rust.Dockerfile"][0],
+            entries["scripts/build/rust_image.py"][0],
+            entries["rust/Cargo.toml"][0],
+            entries["rust/Cargo.lock"][0],
+        )
+    return {
+        "builder": dict(image=base, inputs=inputs),
+        "builder-backend": dict(image=server, inputs=service),
+    }
+
+
+def receipts(reports, identity, frontend, backend, entries, target):
     root = reports / identity["run"] / identity["profile"]
     require(root == root.resolve(strict=True), "Indirect receipts")
     inputs = read(root / "inputs.json")
-    require(all(inputs.get(k) == v for k, v in identity.items()), "Different input snapshot")
-    for task, evidence in (("frontend", frontend), ("backend", backend), ("test-integration", identity)):
+    require(
+        inputs.get("dirty") is False and all(inputs.get(k) == v for k, v in identity.items()),
+        "Different input snapshot",
+    )
+    base = frontend["image"]
+    expected_tasks = builders(identity["profile"], entries, base, backend["image"])
+    test = dict(image=base, frontendSha256=backend["frontendSha256"])
+    expected_tasks.update({"frontend": frontend, "backend": backend, "test-integration": test})
+    for task, evidence in expected_tasks.items():
         row = read(root / (task + ".json"))
         expected = {**identity, **evidence, "task": task, "status": "verified"}
-        require(all(row.get(k) == v for k, v in expected.items()), "Missing or mismatched receipt: " + task)
-        require(row["dirty"] is False and row["frontendSha256"] == backend["frontendSha256"], "Changed Web")
-    require(read(root / "test-integration/integration.json") == backend, "Service differs from tested binary")
+        require(
+            row.get("dirty") is False and all(row.get(k) == v for k, v in expected.items()),
+            "Missing or mismatched receipt: " + task,
+        )
+    report = read(target / "reports/integration/report.json")
+    require(
+        report.get("dirty") is False
+        and report == dict(identity, **test, suite="integration", status="verified"),
+        "Mismatched integration report",
+    )
+    tested = read(root / "test-integration/integration.json")
+    require(tested.get("dirty") is False and tested == backend, "Service differs from tested binary")
     return inputs
 
 
@@ -84,7 +131,8 @@ def verify(label, folder, reports, commit, entries):
             "Mixed or dirty builds",
         )
         require(job["frontendSha256"] == assets["sha256"], "Different embedded Web")
-    inputs = receipts(reports, identity, fe, be)
+    require(fe["frontendFiles"] == len(assets["files"]), "Wrong Web file count")
+    inputs = receipts(reports, identity, fe, be, entries, folder)
     backend, directory = ("backend", "backend") if label == "A" else ("rust-backend", "rust")
     web_source = source(entries, "frontend", commit)
     server_source = source(entries, directory, commit)
