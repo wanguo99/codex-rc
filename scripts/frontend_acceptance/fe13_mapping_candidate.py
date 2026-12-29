@@ -91,7 +91,7 @@ REPLACEMENTS = {
     ),
     "rust-frontend/src/workspace/SessionWorkspace.vue:1133-1136": (
         "rust-frontend/src/workspace/SessionWorkspace.vue",
-        "if (scope && sameSelection(scope) && !messageSearchOpen.value) restoreLostFocus(anchor)",
+        "!messageSearchOpen.value) restoreLostFocus(anchor)",
     ),
     "rust-frontend/src/workspace/sessionDialogs.ts:23-27": (
         "rust-frontend/src/workspace/sessionDialogs.ts",

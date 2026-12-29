@@ -1105,10 +1105,13 @@ function openMessageSearch() {
 }
 function dismissMessageSearch() {
   const anchor = chatHeader.value?.menuButton()
-  const scope = selected.value
+  // Local search belongs to the current view, including a read-only archive.
+  const scope = activeSelection.value
+  const wasArchived = archived.value
   closeMessageSearch()
   void nextTick(() => {
-    if (scope && sameSelection(scope) && !messageSearchOpen.value) restoreLostFocus(anchor)
+    if (!scope || activeSelection.value !== scope || archived.value !== wasArchived) return
+    if (identityCurrent() && !messageSearchOpen.value) restoreLostFocus(anchor)
   })
 }
 function inspectManagedSession(kind: 'search' | 'details') {

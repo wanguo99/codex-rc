@@ -33,3 +33,49 @@ test('FE13.12 closing search restores lost focus without overriding another cont
       assert.deepEqual(ctx.commandWrites, [])
     }
   }))
+
+for (const archived of [false, true]) {
+  test('W12-278 mobile local search restores menu focus · ' + (archived ? 'archive' : 'current'), () =>
+    withWorkspaceFixture(
+      async (ctx) => {
+        const { page, menu } = ctx
+        page.setDefaultTimeout(5000)
+        ctx.updateAttention(false, undefined, false)
+        const title = archived ? '归档样例' : '项目 A'
+        if (archived)
+          ctx.created.push({ target: 'west', archived: true, thread: ctx.row('created-1', title) })
+        await loginWorkspace(ctx)
+        if (archived) await ctx.statusFilter.selectOption('archived')
+        await ctx.sessionRow(title).locator('.thread-row').tap()
+        await page.locator('.chat-heading').getByText(title, { exact: true }).waitFor()
+        const requests = []
+        page.on('request', (request) => {
+          if (/\/(details|history-search)$/.test(new URL(request.url()).pathname))
+            requests.push(request.method())
+        })
+        const trigger = button(page, '当前会话更多操作')
+        await trigger.tap()
+        await button(menu.getByRole('region', { name: '全部操作', exact: true }), '查找消息').tap()
+        const query = page.getByLabel('查找已加载消息', { exact: true })
+        await query.waitFor()
+        assert.equal(await focused(query), true)
+        await button(page, '关闭消息查找').tap()
+        await query.waitFor({ state: 'detached' })
+        await page.evaluate(
+          () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+        )
+        assert.deepEqual(
+          [requests, ctx.commandWrites, ctx.lifecycleWrites, ctx.interactionWrites],
+          [[], [], [], []],
+        )
+        assert.equal(await focused(trigger), true)
+      },
+      {
+        viewport: { width: 390, height: 820 },
+        hasTouch: true,
+        holdVersions: () => true,
+        personal: { revision: 3, settings: { sessionMenuActions: ['search', 'details'] } },
+      },
+    ),
+  )
+}
