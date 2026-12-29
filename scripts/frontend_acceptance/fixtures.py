@@ -300,7 +300,24 @@ def source_modules(source: Path, text: str) -> str:
     return text
 
 
-def adapt(tests: Path, *, original_reviews=False):
+def session_row_setup(source: Path) -> str:
+    """A standalone row has no enclosing list to supply the drag lifetime."""
+    row = (source / "SessionRow.vue").read_text()
+    if "dragSignal" not in row:
+        return ""
+    if row.count("dragSignal: () => AbortSignal") != 1 or row.count("props.dragSignal()") != 1:
+        raise ValueError("Review the SessionRow drag lifetime")
+    # Keep explicit callbacks and the component's own unmount signal. Do not
+    # synthesize pointer events or substitute any drag implementation.
+    return """
+        if (path === "SessionRow.vue" && !("dragSignal" in props)) {
+            const drag = new AbortController();
+            props.dragSignal = () => drag.signal;
+        }
+    """
+
+
+def adapt(tests: Path, *, original_reviews=False, fe13=False):
     changes = {}
     # Older isolated mounts lack the stage order supplied by the workspace.
     harness = tests / "harness.mjs"
@@ -353,6 +370,8 @@ def adapt(tests: Path, *, original_reviews=False):
             'props.port ??= (await import("/src/adapters/v2/notifications.ts")).notificationPort;'
         )
     source = tests.parent / "run/frontend/src"
+    if fe13:
+        setup += session_row_setup(source)
     if (source / "adapters/v2/workspace.ts").is_file():
         # Older cache probes inject a partial adapter. SFC setup now binds
         # methods even when the fixture deliberately has no online targets.

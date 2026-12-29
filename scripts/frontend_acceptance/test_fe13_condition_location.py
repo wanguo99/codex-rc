@@ -1,7 +1,10 @@
 """FE13 A and B share the exact touch-cancel sequence at two reviewed coordinates."""
 
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
 from condition_assertions import condition_sites, strip_probe
+from fixtures import session_row_setup
 
 NAME = "workspace/mobile-interactions"
 PATH = f"frontend/tests/{NAME}.mjs"
@@ -13,6 +16,20 @@ BLOCK = [
 
 
 class MobileConditionLocation(unittest.TestCase):
+    def test_only_the_reviewed_row_contract_gets_a_missing_parent_signal(self):
+        with TemporaryDirectory() as folder:
+            source = Path(folder)
+            row = source / "SessionRow.vue"
+            row.write_text("type Row = { dragging: boolean }")
+            self.assertEqual(session_row_setup(source), "")
+            row.write_text("type Row = { dragSignal: () => AbortSignal }\nprops.dragSignal()")
+            setup = session_row_setup(source)
+            self.assertIn('path === "SessionRow.vue" && !("dragSignal" in props)', setup)
+            self.assertIn("props.dragSignal = () => drag.signal", setup)
+            row.write_text("type Row = { dragSignal: (id: number) => AbortSignal }\nprops.dragSignal(1)")
+            with self.assertRaisesRegex(ValueError, "SessionRow"):
+                session_row_setup(source)
+
     def test_only_exact_calls_at_either_known_start_are_removed(self):
         for start in (287, 288):
             with self.subTest(start=start):

@@ -12,6 +12,14 @@ from fe13_mapping_sources import PRODUCT, contents, parts
 # number. A changed or duplicated fragment must be reviewed again.
 REQUEST = "rust-frontend/src/application/commands/usePlanRequest.ts"
 REPLACEMENTS = {
+    "rust-frontend/src/workspace/SessionWorkspace.vue:2017-2024": (
+        "rust-frontend/src/workspace/SessionWorkspace.vue",
+        'aria-label="添加附件"',
+    ),
+    "rust-frontend/src/workspace/SessionWorkspace.vue:2022": (
+        "rust-frontend/src/workspace/SessionWorkspace.vue",
+        "!canAttach || attachmentReading",
+    ),
     "rust-frontend/src/MessageTimestamp.vue:28-47": (
         "rust-frontend/src/MessageTimestamp.vue",
         "const full = computed",

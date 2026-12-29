@@ -93,7 +93,11 @@ def prepare(lab, frontend, *, original_reviews=False):
     default_cache = "process.env.RC_INVENTORY_CACHE ?? 'default'"
     require(code.count(default_cache) == 1, "Review Vite worker cache")
     harness.write_text(code.replace(default_cache, "String(process.pid)"))
-    return stamp, adapt(lab / "tests", original_reviews=original_reviews)
+    return stamp, adapt(
+        lab / "tests",
+        original_reviews=original_reviews,
+        fe13=(frontend.parent / "fe13-source.json").is_file(),
+    )
 
 
 def filter_cases(rows, owner, priority):
