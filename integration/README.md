@@ -799,3 +799,15 @@ python3 -EsB integration/quality_results.py "$pins" "$pair/increment.json" "$pai
 ```
 
 `--logs` 按 C、D 各提供一份完整工程日志。`--rust-pair` 按同一顺序提供包含 Cargo 结果的日志，每个独立后端续测日志紧随对应完整工程日志。校验构建号、产物、预算、测试名集合与显式忽略项。报告保留 `incremental`，仅覆盖已到达的步骤。默认四组命令仍要求 A/B/C/D 齐全。
+
+## 按浏览器输入对照各组
+
+在已有逐场结果的基础上，将一个批次的每个来源文件分别按场景、内核和视口排列。输出目录应尚未存在。每批只读自己的矩阵和回执。四组和增量的列定义一致。在联调仓库根目录执行以下命令。
+
+```bash
+batch=001
+python3 -EsB integration/browser_matrix.py "integration/batches/$batch.json" \
+  "docs/acceptance/$batch" "$space/pairs-$batch"
+```
+
+[001 读表示例](../docs/comparison/001/pairs/README.md)。只读目录顶层已导出的浏览器 JSONL，排除非浏览器信号样本。每个来源的组、场景、内核和视口不允许重复。按真实运行号核对，缺组单列。保留先导、诊断、复验和首测的来源。旧预期可能与正式清单不一致，不将通过次数作为完整功能的验收结论。

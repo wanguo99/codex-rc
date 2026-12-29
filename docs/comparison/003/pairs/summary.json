@@ -1,0 +1,78 @@
+{
+  "batch": "5e881460542647168de43c9437e9b118",
+  "digest": "030d5f2f2cf8eb9f3324fc84bf78341f42925673fa3a08fc4ac2055fc44b063c",
+  "groups": {
+    "B": {
+      "baseImage": "sha256:73d4dbfbeb93e5ddac3dfc0d0e3eebb5c961f9a1c02000da265c019569884b42",
+      "binaryBytes": 48942464,
+      "binarySha256": "dc5c0159c4ca627020722452f6dc80229a8ffb60ac29c23bc0c0ce8a659b11d2",
+      "cacheHit": false,
+      "cacheKey": "d89a6cfcbd7f760347ee2e757d9f5ea181c6d59ebfd237bd354b4715e285e54c",
+      "frontendFiles": 275,
+      "frontendSha256": "b4a551bc8459bf673eb22a83f4c176064651e69e51995652fd428587a6b6eca0",
+      "image": "sha256:73d4dbfbeb93e5ddac3dfc0d0e3eebb5c961f9a1c02000da265c019569884b42",
+      "profile": "config-origin-backend-rust-frontend",
+      "run": "20261229T184649Z-7dd9d47ddb8942d9b5e9f066ee76d996",
+      "seconds": {
+        "backend": 68.396,
+        "frontend": 54.591,
+        "test-integration": 43.386
+      }
+    },
+    "D": {
+      "baseImage": "sha256:73d4dbfbeb93e5ddac3dfc0d0e3eebb5c961f9a1c02000da265c019569884b42",
+      "binaryBytes": 30836088,
+      "binarySha256": "1ca90b8bee3a01d420743891bafb0e282684bb23c47fc76e2d886b2309f3900b",
+      "cacheHit": true,
+      "cacheKey": "d89a6cfcbd7f760347ee2e757d9f5ea181c6d59ebfd237bd354b4715e285e54c",
+      "frontendFiles": 275,
+      "frontendSha256": "b4a551bc8459bf673eb22a83f4c176064651e69e51995652fd428587a6b6eca0",
+      "image": "sha256:990c389a2b730d53a54132f6466fedbe46bdc77c034bc60d5c0afe5a51af6f44",
+      "profile": "config-rust-backend-rust-frontend",
+      "run": "20261229T184950Z-2db1ab22e8bb48e3be494b6a800c32e2",
+      "seconds": {
+        "backend": 289.041,
+        "frontend": 0.085,
+        "test-integration": 26.036
+      }
+    }
+  },
+  "inputs": {
+    "increment.json": "d557f2ca3728b594548507bd1e9faca92f864c52a28f1951632d9b7137173bdd",
+    "pending.jsonl": "63d33cd07fb23b1c4f3faeff079d5055a9796ed8f390fbb55d5db0d1885e4e62"
+  },
+  "kind": "incremental",
+  "pins": {
+    "feature/rust-rc-backend": "dc3b2d55a05ae1e7d5e245beead5f465daf20618",
+    "feature/rust-rc-frontend": "062f54ec584947a5f16c52b4d5482fa636439d75",
+    "feature/rust-rc-integration": "5f196afca3ee6b91511559c26503b85310de6ce8",
+    "main": "315a1e8b986f4692015035fe19a591ed0c86f46a"
+  },
+  "profiles": {
+    "先导": {
+      "全过": 2
+    },
+    "场景": {
+      "全过": 26
+    }
+  },
+  "results": {
+    "B": {
+      "先导": {
+        "通过": 2
+      },
+      "场景": {
+        "通过": 26
+      }
+    },
+    "D": {
+      "先导": {
+        "通过": 2
+      },
+      "场景": {
+        "通过": 26
+      }
+    }
+  },
+  "rows": 28
+}
