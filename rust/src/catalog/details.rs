@@ -43,7 +43,7 @@ async fn view(
         history::authorized_row(l, id, history::Purpose::Transcript, archived).await?;
     let mut result = json!({"targetId":l.target.id,"threadId":id,"epoch":l.epoch,
         "children":null,"goal":null,"plan":null,"lastPlan":null,
-        "planConfirmedAt":null,"lastPlanConfirmedAt":null,
+        "planConfirmedAt":null,"lastPlanConfirmedAt":null,"planIssue":null,
         "proposal":null,"proposalPending":false,"adoptedProposal":null});
     let requested = section.is_none_or(|s| s == "plan");
     let mut goal = None;

@@ -7,7 +7,7 @@ use crate::{
     sessions::Book,
     web::{Api, App, Core, STALE},
 };
-use anyhow::{Result, anyhow};
+use anyhow::{Result, anyhow, ensure};
 use ring::aead;
 use serde_json::{Value, json};
 use std::{
@@ -18,7 +18,11 @@ use std::{
 use tokio::time::timeout;
 use zeroize::Zeroizing;
 
-type Record = Option<Arc<Plan>>;
+// A v1 JSON writer can escape a non-BMP character as two six-byte surrogates.
+// Allow for the step/status objects, the 128-character turn ID and the GCM tag.
+const MAX_CIPHERTEXT_BYTES: usize = 12 * super::MAX_PLAN_LENGTH + 64 * super::MAX_STEPS + 2048;
+
+type Record = Arc<Plan>;
 type Pending = VecDeque<(Key, Record)>;
 
 #[derive(PartialEq, Eq, Clone)]
@@ -94,7 +98,7 @@ impl Writer {
                         break;
                     }
                 }
-                if save(&app.store.personal, &cipher, &key, record.as_deref())
+                if save(&app.store.personal, &cipher, &key, &record)
                     .await
                     .is_ok()
                 {
@@ -110,45 +114,33 @@ async fn save(
     pool: &sqlx::SqlitePool,
     cipher: &aead::LessSafeKey,
     k: &Key,
-    r: Option<&Plan>,
+    plan: &Plan,
 ) -> Result<()> {
-    let encoded = if let Some(p) = r {
-        let at = i64::try_from(p.confirmed)?;
-        let nonce = crypto::random::<12>();
-        let mut buf = serde_json::to_vec(p)?;
-        cipher
-            .seal_in_place_append_tag(
-                aead::Nonce::assume_unique_for_key(nonce),
-                aead::Aad::from(k.aad(at).as_bytes()),
-                &mut buf,
-            )
-            .map_err(|_| anyhow!("Plan encryption failed"))?;
-        Some((at, nonce, buf))
-    } else {
-        None
-    };
+    let at = i64::try_from(plan.confirmed)?;
+    ensure!(at > 0 && !plan.steps.is_empty(), "Unconfirmed plan");
+    let nonce = crypto::random::<12>();
+    let mut buf = serde_json::to_vec(plan)?;
+    ensure!(
+        buf.len() <= MAX_CIPHERTEXT_BYTES - cipher.algorithm().tag_len(),
+        "Plan history too large"
+    );
+    cipher
+        .seal_in_place_append_tag(
+            aead::Nonce::assume_unique_for_key(nonce),
+            aead::Aad::from(k.aad(at).as_bytes()),
+            &mut buf,
+        )
+        .map_err(|_| anyhow!("Plan encryption failed"))?;
     let mut tx = timeout(
         Duration::from_millis(200),
         pool.begin_with("BEGIN IMMEDIATE"),
     )
     .await??;
-    if let Some((at, nonce, buf)) = encoded {
-        sqlx::query("INSERT OR REPLACE INTO thread_plans(target,binding,thread,scope,confirmed_at,nonce,ciphertext)
-            SELECT ?1,?2,?3,?4,?5,?6,?7 WHERE NOT EXISTS(
-                SELECT 1 FROM thread_deletions WHERE target=?1 AND thread=?3 AND scope=?4)")
-            .bind(&k.target).bind(&k.binding).bind(&k.thread).bind(&k.scope)
-            .bind(at).bind(nonce.to_vec()).bind(buf).execute(&mut *tx).await?;
-    } else {
-        sqlx::query(
-            "DELETE FROM thread_plans WHERE target=? AND binding=? AND thread=? AND scope=?",
-        )
-        .bind(&k.target)
-        .bind(&k.binding)
-        .bind(&k.thread)
-        .bind(&k.scope)
-        .execute(&mut *tx)
-        .await?;
-    }
+    sqlx::query("INSERT OR REPLACE INTO thread_plans(target,binding,thread,scope,confirmed_at,nonce,ciphertext)
+        SELECT ?1,?2,?3,?4,?5,?6,?7 WHERE NOT EXISTS(
+            SELECT 1 FROM thread_deletions WHERE target=?1 AND thread=?3 AND scope=?4)")
+        .bind(&k.target).bind(&k.binding).bind(&k.thread).bind(&k.scope)
+        .bind(at).bind(nonce.to_vec()).bind(buf).execute(&mut *tx).await?;
     tx.commit().await?;
     Ok(())
 }
@@ -172,14 +164,32 @@ impl Memory {
         }
     }
 
-    fn cached(&self, binding: &str, id: &str) -> Option<Record> {
+    fn remember(&mut self, binding: &str, id: &str, record: Option<Record>) -> Option<Record> {
+        // Checklist has already validated the entire native report. A missing
+        // snapshot must leave both the cache and any queued replacement alone.
+        let plan = record
+            .filter(|p| !p.steps.is_empty() && (1..=i64::MAX as u64).contains(&p.confirmed))?;
+        if self.deleted.iter().any(|s| s == id) {
+            return None;
+        }
+        self.rows.retain(|(b, s, _)| b != binding || s != id);
+        self.rows
+            .push_back((binding.into(), id.into(), plan.clone()));
+        if self.rows.len() > 32 {
+            self.rows.pop_front();
+        }
+        Some(plan)
+    }
+
+    // Only a deletion tombstone (Some(None)) may suppress a disk lookup.
+    fn cached(&self, binding: &str, id: &str) -> Option<Option<Record>> {
         if self.deleted.iter().any(|s| s == id) {
             return Some(None);
         }
         self.rows
             .iter()
             .find(|(b, s, _)| b == binding && s == id)
-            .map(|(_, _, v)| v.clone())
+            .map(|(_, _, v)| Some(v.clone()))
     }
 }
 
@@ -199,19 +209,15 @@ impl Book {
         ) else {
             return;
         };
-        if !l.usable() || !l.thread_scope.allows(id) || self.plans.deleted.iter().any(|s| s == id) {
+        if !l.usable() || !l.thread_scope.allows(id) {
             return;
         }
         let c = &t.checklist;
         let record = c.current.as_ref().or(c.last.as_ref()).cloned();
         let binding = app.store.keys.plan_binding(&l.target, l.revision());
-        self.plans.rows.retain(|(_, s, _)| s != id);
-        self.plans
-            .rows
-            .push_back((binding.clone(), id.to_owned(), record.clone()));
-        if self.plans.rows.len() > 32 {
-            self.plans.rows.pop_front();
-        }
+        let Some(record) = self.plans.remember(&binding, id, record) else {
+            return;
+        };
         if let Some(scope) = l.scope.clone() {
             Writer::push(
                 app,
@@ -228,15 +234,24 @@ impl Book {
     }
 }
 
-async fn load(pool: &sqlx::SqlitePool, cipher: &aead::LessSafeKey, k: &Key) -> Record {
-    let (at,nonce,buf)=timeout(Duration::from_millis(200),
-        sqlx::query_as::<_,(i64,Vec<u8>,Vec<u8>)>(
-            "SELECT confirmed_at,nonce,ciphertext FROM thread_plans
-             WHERE target=?1 AND binding=?2 AND thread=?3 AND scope=?4
-             AND confirmed_at>0 AND length(nonce)=12 AND length(ciphertext) BETWEEN 16 AND 2097152
-             AND NOT EXISTS(SELECT 1 FROM thread_deletions WHERE target=?1 AND thread=?3 AND scope=?4)")
-            .bind(&k.target).bind(&k.binding).bind(&k.thread).bind(&k.scope).fetch_optional(pool)
-    ).await.ok()?.ok()??;
+async fn load(pool: &sqlx::SqlitePool, cipher: &aead::LessSafeKey, k: &Key) -> Option<Record> {
+    let query = sqlx::query_as::<_, (i64, Vec<u8>, Vec<u8>)>(
+        "SELECT confirmed_at,nonce,ciphertext FROM thread_plans
+         WHERE target=?1 AND binding=?2 AND thread=?3 AND scope=?4
+         AND confirmed_at>0 AND length(nonce)=12 AND length(ciphertext) BETWEEN ?5 AND ?6
+         AND NOT EXISTS(SELECT 1 FROM thread_deletions WHERE target=?1 AND thread=?3 AND scope=?4)",
+    )
+    .bind(&k.target)
+    .bind(&k.binding)
+    .bind(&k.thread)
+    .bind(&k.scope)
+    .bind(cipher.algorithm().tag_len() as i64)
+    .bind(MAX_CIPHERTEXT_BYTES as i64)
+    .fetch_optional(pool);
+    let (at, nonce, buf) = timeout(Duration::from_millis(200), query)
+        .await
+        .ok()?
+        .ok()??;
     let mut bytes = Zeroizing::new(buf);
     let plain = cipher
         .open_in_place(
@@ -247,35 +262,37 @@ async fn load(pool: &sqlx::SqlitePool, cipher: &aead::LessSafeKey, k: &Key) -> R
         .ok()?;
     let v: Value = serde_json::from_slice(plain).ok()?;
     let id = crate::sessions::thread_id(&v["turnId"]).ok()?;
-    let mut plan = super::Plan::parse(id, &v["steps"])?;
+    let mut plan = Plan::parse(id, &v["steps"])?;
     plan.confirmed = at as u64;
     Some(Arc::new(plan))
 }
 
-// Explicit clears in the live cache always outrank an older encrypted row.
 pub(crate) async fn lookup(app: &App, l: &Live, id: &str) -> Api<Option<(Value, u64)>> {
     let revision = l.revision();
     let binding = app.store.keys.plan_binding(&l.target, revision);
-    let cached = || -> Api<Option<Record>> {
+    let cached = || -> Api<Option<Option<Record>>> {
         let b = l.book()?;
         if !l.usable() || l.revision() != revision {
             return Err(STALE);
         }
         Ok(b.plans.cached(&binding, id))
     };
-    let mut result = cached()?;
-    if result.is_none() && l.scope.is_some() {
-        let key = Key {
-            target: l.target.id.clone(),
-            binding: binding.clone(),
-            thread: id.into(),
-            scope: l.scope.clone().ok_or(STALE)?,
-        };
-        result = load(&app.store.personal, &app.store.keys.plan_key(), &key)
-            .await
-            .map(Some);
-    }
-    if result.as_ref().is_none_or(Option::is_none) {
+    let result = match cached()? {
+        Some(record) => record,
+        None => {
+            let Some(scope) = l.scope.clone() else {
+                return Ok(None);
+            };
+            let key = Key {
+                target: l.target.id.clone(),
+                binding: binding.clone(),
+                thread: id.into(),
+                scope,
+            };
+            load(&app.store.personal, &app.store.keys.plan_key(), &key).await
+        }
+    };
+    if result.is_none() {
         return Ok(None);
     }
     // An account can change during a disk read. Do not expose even an old
@@ -287,16 +304,16 @@ pub(crate) async fn lookup(app: &App, l: &Live, id: &str) -> Api<Option<(Value, 
         return if l.usable() { Ok(None) } else { Err(STALE) };
     }
     Ok(cached()?
-        .or(result)
-        .flatten()
+        .unwrap_or(result)
         .map(|plan| (json!(&*plan), plan.confirmed)))
 }
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::crypto::Secrets;
-    #[tokio::test]
-    async fn authenticated_history_rejects_corruption_and_late_writes() -> Result<()> {
+
+    async fn fixture() -> Result<(sqlx::SqlitePool, aead::LessSafeKey, Key)> {
         let pool = sqlx::sqlite::SqlitePoolOptions::new()
             .max_connections(1)
             .connect("sqlite::memory:")
@@ -305,29 +322,201 @@ mod tests {
         crate::store::create_personal_for_test(&mut db).await;
         drop(db);
         let cipher = Secrets::new(&[3; 32], &[7; 32])?.plan_key();
-        let mut k = Key {
+        let k = Key {
             target: "t".into(),
             binding: "b".into(),
             thread: "thread".into(),
             scope: "scope".into(),
         };
+        Ok((pool, cipher, k))
+    }
+
+    // Construct v1 rows independently of the current serializer and AAD helper.
+    async fn insert_v1(
+        pool: &sqlx::SqlitePool,
+        cipher: &aead::LessSafeKey,
+        mut bytes: Vec<u8>,
+    ) -> Result<()> {
+        let nonce = crypto::random::<12>();
+        let context = br#"["thread-plan-v1", "t", "b", "thread", "scope", 1234]"#;
+        cipher
+            .seal_in_place_append_tag(
+                aead::Nonce::assume_unique_for_key(nonce),
+                aead::Aad::from(context),
+                &mut bytes,
+            )
+            .unwrap();
+        sqlx::query(
+            "INSERT OR REPLACE INTO thread_plans VALUES('t','b','thread','scope',1234,?,?)",
+        )
+        .bind(nonce.to_vec())
+        .bind(bytes)
+        .execute(pool)
+        .await?;
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn full_checklist_round_trips_in_utf8_and_escaped_v1_json() -> Result<()> {
+        let (pool, cipher, k) = fixture().await?;
+        let turn = "🙂".repeat(128);
+        let mut remaining = 200_000;
+        let mut rows = Vec::new();
+        for left in (0..500).rev() {
+            let length = (remaining - left).min(4096);
+            rows.push(json!({"step":"🙂".repeat(length),"status":"inProgress"}));
+            remaining -= length;
+        }
+        assert_eq!(remaining, 0);
+        let p = Plan::parse(&turn, &Value::Array(rows)).unwrap();
+        let escaped = crypto::ascii_json(&serde_json::to_string(&p)?);
+        assert!(escaped.len() > 2 * 1024 * 1024);
+        insert_v1(&pool, &cipher, escaped.into_bytes()).await?;
+        let old = load(&pool, &cipher, &k).await.unwrap();
+        assert_eq!(old.confirmed, 1234);
+        assert!(json!(*old) == json!(p));
+        save(&pool, &cipher, &k, &p).await?;
+        let new = load(&pool, &cipher, &k).await.unwrap();
+        assert_eq!(new.confirmed, p.confirmed);
+        assert!(json!(*new) == json!(p));
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn unreadable_or_oversized_history_is_optional() -> Result<()> {
+        let (pool, cipher, k) = fixture().await?;
+        for invalid in [
+            b"{".to_vec(),
+            serde_json::to_vec(&json!({"turnId":"a","steps":[]}))?,
+            serde_json::to_vec(&json!({"turnId":"a","steps":[{"step":"x","status":"unknown"}]}))?,
+            serde_json::to_vec(
+                &json!({"turnId":"a","steps":[{"step":"x".repeat(4097),"status":"pending"}]}),
+            )?,
+        ] {
+            insert_v1(&pool, &cipher, invalid).await?;
+            assert!(load(&pool, &cipher, &k).await.is_none());
+        }
+        // JSON whitespace leaves an otherwise valid, authenticated row intact.
+        let mut bytes = br#"{"turnId":"a","steps":[{"step":"x","status":"pending"}]}"#.to_vec();
+        bytes.resize(MAX_CIPHERTEXT_BYTES - cipher.algorithm().tag_len(), b' ');
+        insert_v1(&pool, &cipher, bytes.clone()).await?;
+        assert!(load(&pool, &cipher, &k).await.is_some());
+        bytes.push(b' ');
+        insert_v1(&pool, &cipher, bytes).await?;
+        assert!(load(&pool, &cipher, &k).await.is_none());
+        pool.close().await;
+        assert!(load(&pool, &cipher, &k).await.is_none());
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn only_a_confirmed_replacement_supersedes_v1_history() -> Result<()> {
+        let (pool, cipher, k) = fixture().await?;
+        let legacy =
+            br#"{"turnId": "old", "steps": [{"step": "\u6838\u5bf9", "status": "pending"}]}"#;
+        insert_v1(&pool, &cipher, legacy.to_vec()).await?;
+        let mut memory = Memory::default();
+        let replacement =
+            || Plan::parse("new", &json!([{"step":"next","status":"completed"}])).unwrap();
+        for bad in [
+            Plan {
+                steps: vec![],
+                ..replacement()
+            },
+            Plan {
+                confirmed: 0,
+                ..replacement()
+            },
+            Plan {
+                confirmed: u64::MAX,
+                ..replacement()
+            },
+        ] {
+            assert!(save(&pool, &cipher, &k, &bad).await.is_err());
+            assert!(
+                memory
+                    .remember("b", "thread", Some(Arc::new(bad)))
+                    .is_none()
+            );
+        }
+        assert!(memory.remember("b", "thread", None).is_none());
+        assert!(memory.cached("b", "thread").is_none());
+        let old = load(&pool, &cipher, &k).await.unwrap();
+        assert_eq!(old.steps[0].step, "核对");
+        assert_eq!(old.confirmed, 1234);
+        let next = replacement();
+        let record = memory
+            .remember("b", "thread", Some(Arc::new(next)))
+            .unwrap();
+        save(&pool, &cipher, &k, &record).await?;
+        assert!(memory.remember("b", "thread", None).is_none());
+        assert!(memory.cached("other", "thread").is_none());
+        assert!(memory.cached("b", "other").is_none());
+        let current = memory.cached("b", "thread").flatten().unwrap();
+        assert!(Arc::ptr_eq(&current, &record));
+        let restored = load(&pool, &cipher, &k).await.unwrap();
+        assert_eq!(restored.turn_id, "new");
+        assert_eq!(restored.confirmed, record.confirmed);
+        memory.delete("thread");
+        assert!(memory.remember("b", "thread", Some(record)).is_none());
+        assert!(matches!(memory.cached("b", "thread"), Some(None)));
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn authenticated_history_rejects_corruption_and_late_writes() -> Result<()> {
+        let (pool, cipher, k) = fixture().await?;
         let p = Plan::parse("a", &json!([{"step":"private","status":"pending"}])).unwrap();
-        save(&pool, &cipher, &k, Some(&p)).await?;
+        save(&pool, &cipher, &k, &p).await?;
         let decoded = load(&pool, &cipher, &k).await.unwrap();
         assert_eq!(json!(*decoded), json!(p));
         assert_eq!(decoded.confirmed, p.confirmed);
-        k.binding = "different".into();
-        assert!(load(&pool, &cipher, &k).await.is_none());
-        k.binding = "b".into();
+        for other in [
+            Key {
+                target: "other".into(),
+                ..k.clone()
+            },
+            Key {
+                binding: "other".into(),
+                ..k.clone()
+            },
+            Key {
+                thread: "other".into(),
+                ..k.clone()
+            },
+            Key {
+                scope: "other".into(),
+                ..k.clone()
+            },
+        ] {
+            assert!(load(&pool, &cipher, &other).await.is_none());
+            // A copied ciphertext must fail authentication under its new key.
+            sqlx::query("UPDATE thread_plans SET target=?,binding=?,thread=?,scope=?")
+                .bind(&other.target)
+                .bind(&other.binding)
+                .bind(&other.thread)
+                .bind(&other.scope)
+                .execute(&pool)
+                .await?;
+            assert!(load(&pool, &cipher, &other).await.is_none());
+            sqlx::query("DELETE FROM thread_plans")
+                .execute(&pool)
+                .await?;
+            save(&pool, &cipher, &k, &p).await?;
+        }
         sqlx::query("UPDATE thread_plans SET confirmed_at=confirmed_at+1")
             .execute(&pool)
             .await?;
         assert!(load(&pool, &cipher, &k).await.is_none());
-        save(&pool, &cipher, &k, None).await?;
+        save(&pool, &cipher, &k, &p).await?;
         sqlx::query("INSERT INTO thread_deletions VALUES('t','scope','thread','w','u','e',1)")
             .execute(&pool)
             .await?;
-        save(&pool, &cipher, &k, Some(&p)).await?;
+        assert!(load(&pool, &cipher, &k).await.is_none());
+        sqlx::query("DELETE FROM thread_plans")
+            .execute(&pool)
+            .await?;
+        save(&pool, &cipher, &k, &p).await?;
         let count: i64 = sqlx::query_scalar("SELECT count(*) FROM thread_plans")
             .fetch_one(&pool)
             .await?;

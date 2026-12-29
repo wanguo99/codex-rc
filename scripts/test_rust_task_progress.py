@@ -1,15 +1,15 @@
 """P4-01. Scope, lifetime and concurrency of goals, native steps and descendant pages."""
 
 import asyncio
-import hashlib
 import json
 
 from codex_rc.goal_usage import goal_revision
 from rust_diff import check
-from rust_fixture import eventually, success
+from rust_fixture import success
 from test_rust_capabilities import Catalog, HOME, PRIVATE, main
 from test_rust_history_pages import TURNS, ITEMS, item, page, turn
 from test_rust_intent import conflict, hidden
+from test_rust_plan_history import EMPTY_ISSUE, PlanViews, limit_steps
 
 
 class Progress(Catalog):
@@ -81,6 +81,7 @@ class Progress(Catalog):
 
 async def checklist(t, peer, outsider):
     h, tid = t.host, t.host.threads[0]
+    plans = PlanViews(t, peer)
     path = t.thread(0) + "/details"
     query = dict(section="plan")
     hidden(await outsider.get(path, params=query))
@@ -89,28 +90,6 @@ async def checklist(t, peer, outsider):
     async def emit(steps, turn="a", thread=tid):
         await h.emit("turn/plan/updated", threadId=thread, turnId=turn, plan=steps)
 
-    async def verify(name, current, last=None):
-        # Use a later native event as a barrier even for ignored updates.
-        await h.emit("thread/name/updated", threadId=tid, threadName=name)
-
-        async def ready():
-            d = success(await t.client.get(path, params=query))
-            return d if d["thread"]["title"] == name else None
-
-        a = await eventually(ready)
-        b = success(await peer.get(path, params=query))
-        wire = json.dumps([current, last], separators=(",", ":")).encode()
-        rev = hashlib.sha256(wire).hexdigest() if current or last else None
-        for d in (a, b):
-            check((d["threadId"], d["targetId"], d["epoch"]) == (tid, t.id, t.epoch), "scope")
-            check(d["thread"].get("planRevision") == rev and PRIVATE not in str(d), ("plan revision", name))
-            check(d["children"] is None and d["goal"] is None, "plan only")
-            for key, expected in [("plan", current), ("lastPlan", last)]:
-                at = key + "ConfirmedAt"
-                check(d[key] == expected and d[at] == a[at], "two device snapshot")
-                check(d[at] > 0 if expected else d[at] is None, "confirmation")
-        return a
-
     async def change(key, done=False):
         await h.emit(
             "turn/completed" if done else "turn/started",
@@ -118,35 +97,124 @@ async def checklist(t, peer, outsider):
             turn=dict(id=key, status="completed" if done else "inProgress", items=[]),
         )
 
+    async def catalog(details):
+        for suffix in ("/threads", "/active-threads"):
+            page = success(await peer.get(t.base + suffix))
+            (row,) = [r for r in page["threads"] if r["id"] == tid]
+            check(
+                row["attached"]
+                and row["planReportId"] == details["thread"]["planReportId"]
+                and row["planRevision"] == details["thread"]["planRevision"]
+                and "planIssue" not in row,
+                ("catalog report", suffix),
+            )
+
     await change("a")
+    await plans.verify("no-report", None, report=None)
     rows = [dict(step="核对🙂", status="pending"), dict(step="b", status="inProgress")]
     await emit(rows)
-    await verify("first", dict(turnId="a", steps=rows))
+    await plans.verify("first", dict(turnId="a", steps=rows))
     final = [dict(step="完成🙂", status="completed")]
     plan = dict(turnId="a", steps=final)
     await emit([dict(final[0], private=PRIVATE)])
-    await verify("next", plan)
+    previous = await plans.verify("next", plan)
     await emit(final)
-    at = (await verify("duplicate", plan))["planConfirmedAt"]
-    for invalid in [
-        rows + [dict(step="bad", status="done")],
-        rows * 51,
-        [dict(step="x" * 1001, status="pending")],
-        None,
-    ]:
-        await emit(invalid)
+    duplicate = await plans.verify("duplicate", plan)
+    at = duplicate["planConfirmedAt"]
+    if plans.latest:
+        check(at > previous["planConfirmedAt"], "duplicate did not reconfirm")
+        await catalog(duplicate)
+        for label, invalid, issue in (
+            ("empty", [], EMPTY_ISSUE),
+            ("missing", None, EMPTY_ISSUE),
+            ("shape", [None], "阶段 1 缺少有效内容。"),
+            ("blank", [dict(step=" \t\u3000\x1f", status="pending")], "阶段 1 缺少有效内容。"),
+            ("nul", rows + [dict(step=PRIVATE + "\0", status="pending")], "阶段 3 缺少有效内容。"),
+            ("status", rows + [dict(step="bad", status="done")], "阶段 3 的状态无效。"),
+        ):
+            await emit(invalid)
+            rejected = await plans.verify(label, plan, issue=issue)
+            check(rejected["planConfirmedAt"] == at, ("invalid mutation", label))
+        await catalog(rejected)
+        report = rejected["thread"]["planReportId"]
+        children = success(await peer.get(path, params=dict(section="children")))
+        check(
+            children["thread"]["planReportId"] == report
+            and children["planIssue"] is None
+            and children["plan"] is None
+            and children["lastPlan"] is None,
+            "plan data outside requested section",
+        )
+    else:
+        for invalid in [
+            rows + [dict(step="bad", status="done")],
+            rows * 51,
+            [dict(step="x" * 1001, status="pending")],
+            None,
+        ]:
+            await emit(invalid)
+        report = issue = None
     await emit([], turn="older")
     await emit([], thread=h.threads[1])
-    check((await verify("invalid", plan))["planConfirmedAt"] == at, "invalid mutation")
+    ignored = await plans.verify("invalid", plan, report=report, issue=issue)
+    check(ignored["planConfirmedAt"] == at, "invalid mutation")
     await change("a", True)
     await emit([])
-    await verify("late", plan)
+    await emit(rows)
+    late = await plans.verify("late", plan, report=report, issue=issue)
+    check(late["planConfirmedAt"] == at, "late mutation")
     await change("b")
-    check((await verify("roll", None, plan))["lastPlanConfirmedAt"] == at, "rollover")
+    roll = await plans.verify("roll", None, plan, report=None)
+    check(roll["lastPlanConfirmedAt"] == at, "rollover")
     await emit(rows, "b")
-    await verify("both", dict(turnId="b", steps=rows), plan)
+    current = dict(turnId="b", steps=rows)
+    both = await plans.verify("both", current, plan)
+    check(both["lastPlanConfirmedAt"] == at, "previous confirmation changed")
     await emit([], "b")
-    await verify("clear", None, plan)
+    if plans.latest:
+        empty = await plans.verify("keep", current, plan, issue=EMPTY_ISSUE)
+        await emit(final, "a")
+        stale = await plans.verify(
+            "stale", current, plan, report=empty["thread"]["planReportId"], issue=EMPTY_ISSUE
+        )
+        for d in (empty, stale):
+            check(
+                d["planConfirmedAt"] == both["planConfirmedAt"] and d["lastPlanConfirmedAt"] == at,
+                "empty or stale update changed confirmation",
+            )
+        steps = limit_steps()
+        boundary = dict(turnId="b", steps=steps)
+        await emit(steps, "b")
+        accepted = await plans.verify("limits", boundary, plan)
+        check(accepted["lastPlanConfirmedAt"] == at, "boundary rollover")
+        await emit(steps, "b")
+        repeated = await plans.verify("repeat-limits", boundary, plan)
+        confirmed = repeated["planConfirmedAt"]
+        check(confirmed > accepted["planConfirmedAt"] and repeated["lastPlanConfirmedAt"] == at, "repeat")
+        for label, invalid, issue in (
+            ("count", [rows[0]] * 501, "清单超过 500 个阶段，请合并相近阶段。"),
+            (
+                "length",
+                [rows[0], dict(steps[0], step=steps[0]["step"] + "🙂")],
+                "阶段 2 超过 4096 个字符，请缩短说明。",
+            ),
+            (
+                "total",
+                steps[:-1] + [dict(steps[-1], step=steps[-1]["step"] + "🙂")],
+                "阶段说明合计超过 200000 个字符，请精简清单。",
+            ),
+        ):
+            await emit(invalid, "b")
+            d = await plans.verify(label, boundary, plan, issue=issue)
+            check(
+                d["planConfirmedAt"] == confirmed and d["lastPlanConfirmedAt"] == at,
+                ("limit changed confirmation", label),
+            )
+        await emit(rows, "b")
+        restored = await plans.verify("valid-replacement", current, plan)
+        check(restored["lastPlanConfirmedAt"] == at, "replacement lost prior confirmation")
+    else:
+        await plans.verify("clear", None, plan)
     await change("b", True)
     check(not h.calls("thread/goal/get") and not h.calls("config/read"), "implicit fetch")
 

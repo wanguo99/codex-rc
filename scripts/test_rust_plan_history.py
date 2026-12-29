@@ -6,16 +6,19 @@ from contextlib import closing
 import hashlib
 import hmac
 import json
+import re
 import sqlite3
 
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
+from codex_rc import plan_proposals
 from rust_diff import check
 from rust_fixture import eventually, success
-from test_rust_capabilities import Catalog, main
+from test_rust_capabilities import Catalog, PRIVATE, main
 from test_rust_intent import hidden
 
 TURN = "phase"
+EMPTY_ISSUE = "没有收到有效的阶段列表。"
 
 
 class Fixture(Catalog):
@@ -43,10 +46,74 @@ def digest(*parts):
     return hashlib.sha256(json.dumps(parts, separators=(",", ":")).encode()).hexdigest()
 
 
+def limit_steps():
+    # Exercise character counting, including a non-BMP character, at all three limits.
+    rows = [dict(step="核" * 4095 + "🙂", status="completed")]
+    rows.extend(dict(step=f"fixture-step-{i}".ljust(392, "x"), status="pending") for i in range(498))
+    remaining = 200_000 - sum(len(row["step"]) for row in rows)
+    return rows + [dict(step="测" * remaining, status="inProgress")]
+
+
+class PlanViews:
+    """Check both devices after the native reader has processed even an ignored event."""
+
+    def __init__(self, t, peer):
+        self.t, self.peer = t, peer
+        self.tid = t.host.threads[0]
+        self.path = t.thread(0) + "/details?section=plan"
+        # The frozen Python reference predates native report metadata. Rust always
+        # follows the new contract, even when paired with that reference.
+        self.latest = t.host.is_rust or hasattr(plan_proposals, "checklist_issue")
+        self.seen = set()
+
+    async def view(self, client):
+        d = success(await client.get(self.path))
+        check((d["threadId"], d["targetId"], d["epoch"]) == (self.tid, self.t.id, self.t.epoch), "scope")
+        check(d["children"] is None and d["goal"] is None and PRIVATE not in str(d), "plan only")
+        return d
+
+    async def verify(self, name, current, last=None, *, report="new", issue=None, saved=False, proposal=None):
+        await self.t.host.emit("thread/name/updated", threadId=self.tid, threadName=name)
+
+        async def ready():
+            d = await self.view(self.t.client)
+            return d if d["thread"]["title"] == name else None
+
+        a = await eventually(ready)
+        b = await self.view(self.peer)
+        if self.latest and report == "new":
+            report = a["thread"]["planReportId"]
+            check(
+                isinstance(report, str)
+                and re.fullmatch(r"[0-9a-f]{12}4[0-9a-f]{3}[89ab][0-9a-f]{15}", report)
+                and report not in self.seen,
+                ("fresh native report", name),
+            )
+            self.seen.add(report)
+        # A restored encrypted row is historical only, outside the live revision.
+        revision = digest(current, last) if (current or last) and not saved else None
+        if proposal:
+            revision = digest(revision, proposal, None)
+        for d in (a, b):
+            thread = d["thread"]
+            check(thread["attached"] and thread["planRevision"] == revision, ("plan revision", name))
+            check(d["proposal"] == proposal and not d["proposalPending"], ("proposal", name))
+            if self.latest:
+                check(thread["planReportId"] == report and d["planIssue"] == issue, ("report", name))
+            else:
+                check("planReportId" not in thread and "planIssue" not in d, ("frozen reference", name))
+            for key, expected in (("plan", current), ("lastPlan", last)):
+                at = key + "ConfirmedAt"
+                check(d[key] == expected and d[at] == a[at], ("two device snapshot", name, key))
+                check(d[at] > 0 if expected else d[at] is None, ("confirmation", name, key))
+        return a
+
+
 async def exercise(t, peer, outsider):
     h, c = t.host, t.client
     tid, owner = h.threads[0], h.account
-    path = t.thread(0) + "/details?section=plan"
+    plans = PlanViews(t, peer)
+    path = plans.path
     hidden(await outsider.get(path))
     (central,) = h.root.glob("*/central.sqlite3")
     db = central.with_name(central.name + ".personal.sqlite3")
@@ -80,26 +147,13 @@ async def exercise(t, peer, outsider):
     async def emit(plan, turn=TURN):
         await h.emit("turn/plan/updated", threadId=tid, turnId=turn, plan=plan["steps"] if plan else [])
 
-    async def view(client=c):
-        d = success(await client.get(path))
-        check((d["threadId"], d["targetId"], d["epoch"]) == (tid, t.id, t.epoch), "details scope")
-        return d
-
-    async def current(plan):
-        async def ready():
-            d = await view()
-            return d if d["plan"] == plan and d["lastPlan"] is None else None
-
-        d = await eventually(ready)
-        other = await view(peer)
-        check(other["plan"] == plan and other["planConfirmedAt"] == d["planConfirmedAt"], "devices")
-        return d["planConfirmedAt"]
-
     async def historical(plan, at=None):
         before = len(h.calls("thread/resume"))
         for client in (c, peer):
-            d = await view(client)
+            d = await plans.view(client)
             check(not d["thread"]["attached"] and not d["thread"].get("planRevision"), "woke history")
+            if plans.latest:
+                check(d["thread"]["planReportId"] is None and d["planIssue"] is None, "historical report")
             check(d["plan"] is None and d["planConfirmedAt"] is None, "restored as live")
             check((d["lastPlan"], d["lastPlanConfirmedAt"]) == (plan, at), "history isolation")
         check(len(h.calls("thread/resume")) == before, "implicit resume")
@@ -112,11 +166,17 @@ async def exercise(t, peer, outsider):
         return dict(turnId=TURN, steps=[dict(step="fixture-step-" + label, status="inProgress")])
 
     first, latest = steps("buffered"), steps("latest-核验🙂")
+    empty_issue = EMPTY_ISSUE if plans.latest else None
+    if plans.latest:
+        latest = dict(turnId=TURN, steps=limit_steps())
     async with h.hold("thread/resume", [t.resume(0, t.body())]) as tasks:
         await emit(first)
+        if plans.latest:
+            await emit(None)
         await emit(latest, "wrong-turn")
     check(success(tasks[0].result())["state"] == "confirmed", "initial resume")
-    nonce = await persisted(first, await current(first))
+    buffered = await plans.verify("buffered", first, issue=empty_issue)
+    nonce = await persisted(first, buffered["planConfirmedAt"])
     # A busy personal database must not block native delivery or the live view.
     with closing(sqlite3.connect(db)) as locked:
         locked.execute("BEGIN IMMEDIATE")
@@ -124,7 +184,12 @@ async def exercise(t, peer, outsider):
             await emit(steps("intermediate-" + str(i)))
         await emit(latest)
         await emit(None, "wrong-turn")
-        stamp = await current(latest)
+        live = await plans.verify("queued", latest)
+        stamp = live["planConfirmedAt"]
+        if plans.latest:
+            await emit(None)
+            live = await plans.verify("queued-empty", latest, issue=EMPTY_ISSUE)
+            check(live["planConfirmedAt"] == stamp, "empty update replaced queued confirmation")
         draining = isinstance(h, Drain)
         if draining:
             child = h.service_child
@@ -151,7 +216,8 @@ async def exercise(t, peer, outsider):
         async with asyncio.timeout(3):
             while h.clients or h.channels:
                 await asyncio.sleep(0.01)
-    check(stamp > 0 and await persisted(latest, stamp) != nonce, "nonce reuse")
+    latest_nonce = await persisted(latest, stamp)
+    check(stamp > 0 and latest_nonce != nonce, "nonce reuse")
     if draining:
         return
 
@@ -166,7 +232,7 @@ async def exercise(t, peer, outsider):
     )
 
     async def routed():
-        v = (await view(peer))["thread"]
+        v = (await plans.view(peer))["thread"]
         return v if v.get("actualModel") == "rerouted" and v["contextRemainingPercent"] == 50 else None
 
     check((await eventually(routed))["model"] == "fixture", "configured vs rerouted model")
@@ -175,22 +241,16 @@ async def exercise(t, peer, outsider):
     await h.emit("item/plan/delta", threadId=tid, turnId=TURN, itemId=item, delta="partial")
 
     async def pending():
-        v = await view(peer)
+        v = await plans.view(peer)
         return v["proposalPending"] and v["proposal"] is None
 
     await eventually(pending)
     await h.emit("item/completed", threadId=tid, turnId=TURN, item=dict(type="plan", id=item, text=text))
     expected = dict(turnId=TURN, itemId=item, text=text, truncated=False, revision=digest(tid, text))
 
-    async def final():
-        v = await view()
-        return v["proposal"] == expected and not v["proposalPending"]
-
-    await eventually(final)
-    check(
-        (await view(peer))["thread"]["planRevision"] == digest(digest(latest, None), expected, None),
-        "combined plan revision",
-    )
+    report = live["thread"]["planReportId"] if plans.latest else None
+    combined = await plans.verify("proposal", latest, report=report, issue=empty_issue, proposal=expected)
+    check(combined["planConfirmedAt"] == stamp, "proposal changed native confirmation")
 
     control = t.thread(0) + "/control"
     version = success(await c.get(control))["inputVersion"]
@@ -204,10 +264,8 @@ async def exercise(t, peer, outsider):
     await h.emit("turn/completed", threadId=tid, turn=dict(id=TURN, status="completed", items=[]))
     await h.emit("turn/started", threadId=tid, turn=dict(id="next", status="inProgress", items=[]))
 
-    async def advanced():
-        return (await view())["thread"]["activeTurnId"] == "next"
-
-    await eventually(advanced)
+    rolled = await plans.verify("proposal-roll", None, latest, report=None, proposal=expected)
+    check(rolled["thread"]["activeTurnId"] == "next" and rolled["lastPlanConfirmedAt"] == stamp, "rollover")
     check(success(await t.message(0, stale))["state"] == "rejected", "stale steer")
     (sent,) = h.calls("turn/steer")
     check(
@@ -223,11 +281,33 @@ async def exercise(t, peer, outsider):
     await historical(latest, stamp)
     hidden(await outsider.get(path))
     check(success(await t.resume(0, t.body()))["state"] == "confirmed", "second resume")
-    await emit(first)
-    await persisted(first, await current(first))
-    await emit(None)
-    check(await current(None) is None, "clear confirmation")
-    await persisted(None)
+    replacement = first
+    if plans.latest:
+        replacement = dict(steps("replacement"), turnId="restored")
+        await h.emit("turn/started", threadId=tid, turn=dict(id="restored", status="inProgress", items=[]))
+        for label, update, issue in (
+            ("restored-empty", None, EMPTY_ISSUE),
+            ("restored-invalid", dict(steps=[dict(step="", status="pending")]), "阶段 1 缺少有效内容。"),
+        ):
+            await emit(update, "restored")
+            d = await plans.verify(label, None, latest, issue=issue, saved=True)
+            check(d["lastPlanConfirmedAt"] == stamp, "lost saved confirmation")
+            check(await persisted(latest, stamp) == latest_nonce, "rewrote saved plan")
+    turn = replacement["turnId"]
+    await emit(replacement, turn)
+    at = (await plans.verify("replacement", replacement))["planConfirmedAt"]
+    replacement_nonce = await persisted(replacement, at)
+    await emit(None, turn)
+    if plans.latest:
+        d = await plans.verify("empty", replacement, issue=EMPTY_ISSUE)
+        check(d["planConfirmedAt"] == at, "empty update replaced current confirmation")
+        await emit(dict(steps=[dict(step=PRIVATE, status=PRIVATE)]), turn)
+        d = await plans.verify("invalid", replacement, issue="阶段 1 的状态无效。")
+        check(d["planConfirmedAt"] == at, "invalid update replaced current confirmation")
+        check(await persisted(replacement, at) == replacement_nonce, "rewrote confirmed plan")
+    else:
+        check((await plans.verify("clear", None))["planConfirmedAt"] is None, "clear confirmation")
+        await persisted(None)
 
     async def close():
         h.loaded.discard(tid)
@@ -239,10 +319,14 @@ async def exercise(t, peer, outsider):
         await eventually(gone)
 
     await close()
-    await historical(None)
+    if plans.latest:
+        await historical(replacement, at)
+        check(await persisted(replacement, at) == replacement_nonce, "closed with a different plan")
+    else:
+        await historical(None)
     check(success(await t.resume(0, t.body()))["state"] == "confirmed", "deletion fixture")
     await emit(first)
-    await persisted(first, await current(first))
+    await persisted(first, (await plans.verify("before-deletion", first))["planConfirmedAt"])
     # A delayed plan write must never resurrect a removed thread.
     await emit(latest)
     h.loaded.discard(tid)
@@ -256,7 +340,11 @@ async def exercise(t, peer, outsider):
     check(success(await t.resume(0, t.body()))["state"] == "confirmed", "accountless resume")
     transient = steps("memory-only")
     await emit(transient)
-    at = await current(transient)
+    at = (await plans.verify("memory-only", transient))["planConfirmedAt"]
+    if plans.latest:
+        await emit(None)
+        d = await plans.verify("memory-empty", transient, issue=EMPTY_ISSUE)
+        check(d["planConfirmedAt"] == at, "lost memory-only confirmation")
     await close()
     await historical(transient, at)
     await persisted(None)

@@ -163,6 +163,18 @@ fn overlay(row: &mut Value, meta: &Value, live: Option<&Thread>) {
             row["title"] = json!(name);
         }
         let summary = t.summary();
+        // During command refresh the workbench briefly uses the catalog as
+        // its only summary. Do not signal completion of a still-active turn.
+        // The passive index itself is never evidence of a live turn.
+        if row["status"] == "active"
+            && summary["status"] == "active"
+            && !t.releasing
+            && t.active.is_some()
+            && row["id"].as_str().is_some_and(|id| t.attached_as(id))
+        {
+            row["activeTurnId"] = summary["activeTurnId"].clone();
+            row["activeTurnStartedAt"] = summary["activeTurnStartedAt"].clone();
+        }
         if t.releasing {
             row["canSend"] = json!(false);
             row["blockingAttention"] = json!(
@@ -187,6 +199,7 @@ fn overlay(row: &mut Value, meta: &Value, live: Option<&Thread>) {
             "proposalRevision",
             "proposalPending",
             "planRevision",
+            "planReportId",
             "goalRevision",
             "tokenUsage",
             "contextRemainingPercent",
@@ -391,6 +404,33 @@ pub(super) async fn history_page(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn active_turn_survives_control_refresh_only_on_verified_live_root() {
+        let meta = json!({"id":"t","source":"cli","status":{"type":"active"}});
+        let mut t = Thread::new(&meta);
+        t.active = Some("live-turn".into());
+        t.started = Some(123);
+        let view = |meta: &Value, t: &Thread| {
+            let mut row = passive(meta);
+            overlay(&mut row, meta, Some(t));
+            row
+        };
+        assert!(view(&meta, &t)["activeTurnId"].is_null());
+        t.attached = true;
+        let row = view(&meta, &t);
+        assert_eq!(row["activeTurnId"], "live-turn");
+        assert_eq!(row["activeTurnStartedAt"], 123);
+        assert_eq!(row["canSend"], false);
+        let mut other = meta.clone();
+        other["id"] = json!("another");
+        assert!(view(&other, &t)["activeTurnId"].is_null());
+        other["id"] = meta["id"].clone();
+        other["status"]["type"] = json!("idle");
+        assert!(view(&other, &t)["activeTurnId"].is_null());
+        t.releasing = true;
+        assert!(view(&meta, &t)["activeTurnId"].is_null());
+    }
 
     #[test]
     fn stale_index_flags_and_fresh_metadata_do_not_enable_direct_input() {

@@ -10,10 +10,13 @@ id=$(docker image inspect --format '{{.Id}}' "$image")
 dist=frontend/dist
 if [[ -f .local/verify/src/frontend/dist/index.html ]]; then dist=.local/verify/src/frontend/dist; fi
 binary=rust/target/debug/codex-rc
-while [[ $1 == --dist || $1 == --binary ]]; do
+reference=
+while [[ ${1:-} == --dist || ${1:-} == --binary || ${1:-} == --reference ]]; do
+  [[ $# -ge 3 && -n $2 ]] || exit 2
   case $1 in
     --dist) dist=$2 ;;
     --binary) binary=$2 ;;
+    --reference) reference=$2 ;;
   esac
   shift 2
 done
@@ -22,7 +25,17 @@ for token in "$@"; do
   [[ $token =~ ^[a-zA-Z0-9_.:-]+$ && $token != -* && $token != *..* ]] || exit 2
 done
 private=$(mktemp -d)
-trap 'rm -f -- "$private/passwd"; rmdir -- "$private"' EXIT
+trap 'rm -rf -- "$private"' EXIT
+if [[ -n $reference ]]; then
+  # Compare a pinned main snapshot with the local Rust implementation without
+  # checking out another branch or replacing the frozen reference files.
+  [[ $1 != cargo && $1 != push && $reference =~ ^[0-9a-f]{40}$ ]] || exit 2
+  git merge-base --is-ancestor "$reference" refs/remotes/origin/main
+  mkdir "$private/reference"
+  git archive "$reference" -- backend tests docs/api-v2.json docs/events-v2.json |
+    tar -xf - -C "$private/reference"
+  printf 'Python reference %s\n' "$reference"
+fi
 printf 'root:x:0:0:root:/root:/bin/bash\nfixture:x:%s:%s:fixture:/tmp/home:/bin/bash\nnobody:x:65534:65534::/:/bin/false\n' \
     "$(id -u)" "$(id -g)" > "$private/passwd"
 opts=(--rm --pull never --network none --user "$(id -u):$(id -g)" --cap-drop=ALL
@@ -60,7 +73,11 @@ if [[ $1 == push ]]; then
   exit
 fi
 for d in backend scripts tests docs rust/src; do
-  opts+=(--mount "type=bind,src=$PWD/$d,dst=/work/src/$d,readonly")
+  src=$PWD/$d
+  if [[ -n $reference && ( $d == backend || $d == tests || $d == docs ) ]]; then
+    src=$private/reference/$d
+  fi
+  opts+=(--mount "type=bind,src=$src,dst=/work/src/$d,readonly")
 done
 opts+=(-e PYTHONPATH=/work/src/backend:/work/src/scripts:/work/src/tests -e PYTHONUNBUFFERED=1
   --mount "type=bind,src=$(realpath "$binary"),dst=/work/candidate,readonly"

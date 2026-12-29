@@ -426,6 +426,7 @@ impl Thread {
             "proposalRevision":if self.attached{self.checklist.proposals.revision()}else{None},
             "proposalPending":self.attached&&self.checklist.proposals.pending(),
             "planRevision":if self.attached {self.checklist.revision.as_deref()}else{None},
+            "planReportId":if self.attached {self.checklist.report_id()}else{None},
             "tokenUsage":self.token_usage,"contextRemainingPercent":usage::remaining(&self.token_usage),
             "goalRevision":if self.attached {self.goal_seq}else{0},
             "modeRevision":if self.attached {self.mode_revision.as_deref()} else {None},
@@ -895,6 +896,7 @@ impl Book {
             return false;
         } else {
             let pending = t.checklist.proposals.pending();
+            let confirmed = t.plan_updates();
             if !t.apply(method, p) {
                 return false;
             }
@@ -903,7 +905,7 @@ impl Book {
                 self.changed();
                 return true;
             }
-            if method == "turn/plan/updated" {
+            if method == "turn/plan/updated" && t.plan_updates() != confirmed {
                 self.remember_plan(id);
             }
             if matches!(

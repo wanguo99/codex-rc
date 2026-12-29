@@ -10,7 +10,7 @@ use crate::{
     web::{Api, App, BAD, Fault, INTERNAL, STALE},
 };
 use axum::{
-    Json, Router,
+    Extension, Json, Router,
     extract::{Path, Query, State},
     http::StatusCode,
     routing::get,
@@ -18,7 +18,11 @@ use axum::{
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sqlx::SqliteConnection;
-use std::collections::{HashMap, HashSet};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::{Arc, Mutex},
+    time::{Duration, Instant},
+};
 
 fn parse(data: &str) -> Api<Value> {
     serde_json::from_str(data).map_err(|_| INTERNAL)
@@ -863,14 +867,71 @@ pub(crate) async fn catalog_pins(app: &App, user: &User, l: &Live) -> Api<Vec<St
         .collect())
 }
 
+// One window for the whole service. Neither the clock nor the message needs
+// an account, a target, a device or the result of the read.
+#[derive(Clone, Default)]
+struct SlowReadLog {
+    next: Arc<Mutex<Option<Instant>>>,
+}
+
+struct PreferenceRead<'a> {
+    log: &'a SlowReadLog,
+    queued_at: Instant,
+    started: Instant,
+    account_done: Option<Instant>,
+}
+
+impl PreferenceRead<'_> {
+    fn sample(&self, now: Instant) -> Option<String> {
+        let total = now.duration_since(self.queued_at);
+        if total < Duration::from_secs(2) {
+            return None;
+        }
+        let mut next = self.log.next.lock().ok()?;
+        if next.is_some_and(|deadline| now < deadline) {
+            return None;
+        }
+        *next = Some(now + Duration::from_secs(30));
+        drop(next);
+
+        let account_done = self.account_done.unwrap_or(now);
+        let millis = |d: Duration| d.as_secs_f64() * 1000.0;
+        Some(format!(
+            "Slow preference GET queue_ms={:.0} account_ms={:.0} total_ms={:.0}",
+            millis(self.started.duration_since(self.queued_at)),
+            millis(account_done.duration_since(self.started)),
+            millis(total),
+        ))
+    }
+}
+
+impl Drop for PreferenceRead<'_> {
+    fn drop(&mut self) {
+        // reads::run can drop the lookup on timeout, disconnect or shutdown.
+        use std::io::Write as _;
+        if let Some(line) = self.sample(Instant::now()) {
+            let _ = writeln!(std::io::stderr(), "{line}");
+        }
+    }
+}
+
 async fn read_prefs(
     State(app): State<App>,
     user: User,
     Path(target): Path<String>,
+    Extension(log): Extension<SlowReadLog>,
 ) -> ReadResponse {
     let l = crate::connections::startup::for_preferences(&app, &user, &target).await?;
+    let queued_at = Instant::now();
     reads::run(&app, &user, &l, Kind::Preference, async {
+        let mut timing = PreferenceRead {
+            log: &log,
+            queued_at,
+            started: Instant::now(),
+            account_done: None,
+        };
         l.private_identity(false).await?;
+        timing.account_done = Some(Instant::now());
         Ok(Json(
             preferences(&mut *app.store.db.acquire().await?, &user, &l).await?,
         ))
@@ -1411,7 +1472,9 @@ pub fn routes() -> Router<App> {
         .route("/prompts", get(read_prompts).put(save_prompts))
         .route(
             "/targets/{target}/preferences",
-            get(read_prefs).patch(save_prefs),
+            get(read_prefs)
+                .layer(Extension(SlowReadLog::default()))
+                .patch(save_prefs),
         )
         .route(
             "/targets/{target}/threads/{id}/reading",
@@ -1423,6 +1486,54 @@ pub fn routes() -> Router<App> {
 #[cfg(test)]
 mod reading_tests {
     use super::*;
+
+    #[test]
+    fn cancelling_a_slow_preference_get_records_the_unfinished_lookup() {
+        use futures_util::FutureExt;
+        let log = SlowReadLog::default();
+        let started = Instant::now() - Duration::from_secs(2);
+        let lookup = async {
+            let _timing = PreferenceRead {
+                log: &log,
+                queued_at: started,
+                started,
+                account_done: None,
+            };
+            std::future::pending::<()>().await;
+        };
+        assert!(lookup.now_or_never().is_none());
+        assert!(log.next.lock().unwrap().is_some());
+    }
+
+    #[test]
+    fn slow_preference_get_includes_queue_and_throttles_from_completion() {
+        let log = SlowReadLog::default();
+        let queued_at = Instant::now();
+        let at = |ms| queued_at + Duration::from_millis(ms);
+        let read = PreferenceRead {
+            log: &log,
+            queued_at,
+            started: at(250),
+            account_done: Some(at(1750)),
+        };
+        assert!(read.sample(at(1999)).is_none());
+        assert_eq!(
+            read.sample(at(2000)).as_deref(),
+            Some("Slow preference GET queue_ms=250 account_ms=1500 total_ms=2000")
+        );
+        let peer = log.clone();
+        let cancelled = PreferenceRead {
+            log: &peer,
+            queued_at: at(29500),
+            started: at(29750),
+            account_done: None,
+        };
+        assert!(cancelled.sample(at(31999)).is_none());
+        assert_eq!(
+            cancelled.sample(at(32000)).as_deref(),
+            Some("Slow preference GET queue_ms=250 account_ms=2250 total_ms=2500")
+        );
+    }
 
     #[test]
     fn legacy_width_status_and_mutes() {
