@@ -275,6 +275,26 @@ async function foreground(browser, config) {
     release = resolve
   })
   let hiddenReads = 0
+  const reads = []
+  async function verify(route, target, isPending) {
+    const response = await route.fetch({ maxRedirects: 0 })
+    assert.equal(response.status(), 200)
+    const data = await response.json()
+    if (target === path) {
+      await record('GET', target, response)
+      assert.equal(data.epoch, selected.epoch)
+      assert.equal(data.thread.id, config.active)
+      assert.equal(data.thread.attached, true)
+      assert.equal(data.thread.canSend, true)
+      control = true
+      await gate
+    } else if (isPending) {
+      assert.ok(config.prefs.some((p) => p.targetId === data.targetId && p.epoch === data.epoch))
+      await record('GET', target, response)
+      pending.add(data.targetId)
+    } else catalog = true
+    await route.fulfill({ response })
+  }
   const { page, clean } = await login(
     browser,
     config,
@@ -284,23 +304,16 @@ async function foreground(browser, config) {
       if (target !== path && !isPending && !isCatalog) return false
       if (phase === 'hidden') hiddenReads++
       if (phase !== 'foreground') return false
-      const response = await route.fetch({ maxRedirects: 0 })
-      assert.equal(response.status(), 200)
-      const data = await response.json()
-      if (target === path) {
-        await record('GET', target, response)
-        assert.equal(data.epoch, selected.epoch)
-        assert.equal(data.thread.id, config.active)
-        assert.equal(data.thread.attached, true)
-        assert.equal(data.thread.canSend, true)
-        control = true
-        await gate
-      } else if (isPending) {
-        assert.ok(config.prefs.some((p) => p.targetId === data.targetId && p.epoch === data.epoch))
-        await record('GET', target, response)
-        pending.add(data.targetId)
-      } else catalog = true
-      await route.fulfill({ response }).catch(() => {})
+      // Playwright runs callbacks independently of the page's assertions.
+      // Save the original promises, including failures, for the final check.
+      const read = verify(route, target, isPending)
+      reads.push(read)
+      try {
+        await read
+      } catch {
+        // Do not let Playwright print request headers from a failed fetch.
+        await route.abort().catch(() => {})
+      }
       return true
     },
     false,
@@ -371,19 +384,24 @@ async function foreground(browser, config) {
     release()
     await enabled.waitFor()
     assert.equal(await input.inputValue(), draft)
-    stage = 'no unexpected writes'
-    clean()
   } finally {
+    // A second control read may already be on the wire when the first one
+    // enables the composer. Stop interception before draining the whole set.
+    phase = 'closing'
     release()
+    const results = await Promise.allSettled(reads)
     await page.context().close()
+    assert.ok(results.every((result) => result.status === 'fulfilled'))
   }
+  stage = 'no unexpected writes'
+  clean()
 }
 
 async function probe() {
   const config = await json(process.stdin)
   assert.match(config.url, /^https:\/\/127\.0\.0\.1:[1-9]\d{0,4}$/)
   const { port } = new URL(config.url)
-  assert.ok(Number(port) >= 1024 && port !== '7002')
+  assert.ok(Number(port) >= 1024 && !['7002', '8001'].includes(port))
   const { chromium } = createRequire(new URL('../frontend/package.json', import.meta.url))('playwright')
   const browser = await chromium.launch({
     args: ['--no-proxy-server', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1'],
