@@ -297,3 +297,89 @@ test('F15-005 W18-629/821 one confirmed inline answer cannot hide a later approv
     },
   )
 })
+
+for (const inline of [true, false]) {
+  test(
+    'W18-643/644/660/821 replacing one unconfirmed preview withdraws its cards before new details · ' +
+      (inline ? 'inline' : 'dock'),
+    async () => {
+      let workspace
+      let lag = false
+      await withWorkspaceFixture(
+        async (ctx) => {
+          workspace = ctx
+          const { page, controls, versions, publish } = ctx
+          page.setDefaultTimeout(8000)
+          ctx.updateAttention(false, undefined, false)
+          controls.windowFixtures = { east: [], west: [] }
+          await loginWorkspace(ctx)
+          if (inline) await ctx.sessionRow('项目 B').locator('.thread-row').click()
+          await page.waitForLoadState('networkidle')
+          const panel = page.locator(inline ? '.reader-inline-interaction' : '.interaction-dock')
+          const deny = button(panel, '拒绝')
+          const label = (title) =>
+            inline
+              ? panel.getByText(title, { exact: true })
+              : panel.locator('.interaction-banner-main[aria-label*="' + title + '"]')
+          const change = (request) => {
+            controls.windowFixtures.west = [request]
+            versions.west.revision++
+            publish()
+          }
+          const following = {
+            ...added,
+            key: 'replacement',
+            title: '后续审批',
+            contextVersion: 'd'.repeat(64),
+          }
+          const release = Promise.withResolvers()
+          const writes = []
+          page.on('request', (r) => {
+            if (r.method() === 'POST') writes.push(r.method())
+          })
+          lag = true
+          change(added)
+          await label(added.title).waitFor()
+          assert.ok(await deny.isDisabled())
+          await page.route('**' + path, async (route) => {
+            await release.promise
+            await route.fallback()
+          })
+          try {
+            const sent = page.waitForRequest('**' + path)
+            change(following)
+            await sent
+            await label(added.title).waitFor({ state: 'detached', timeout: 1800 })
+            assert.equal(await label(following.title).count(), 0)
+            assert.equal(await ctx.sessionRow('项目 B').locator('.red-dot.big').count(), 0)
+            assert.deepEqual(writes, [])
+          } finally {
+            release.resolve()
+          }
+          await label(following.title).waitFor()
+          assert.ok(await deny.isDisabled())
+          change({ ...added, title: '重现审批', contextVersion: 'f'.repeat(64) })
+          await label('重现审批').waitFor()
+          assert.ok(await deny.isDisabled())
+          assert.equal(await label(added.title).count(), 0)
+          assert.equal(await label(following.title).count(), 0)
+          lag = false
+          versions.west.revision++
+          publish()
+          await deny.and(page.locator(':enabled')).waitFor()
+          assert.deepEqual(writes, [])
+          assert.deepEqual(ctx.windowWrites, [])
+        },
+        {
+          ...(inline ? { personal: { revision: 1, settings: { autoInteractionPopup: false } } } : {}),
+          async beforePendingResponse(index) {
+            if (!lag || index.targetId !== 'west') return
+            workspace.versions.west.revision++
+            workspace.publish()
+            await delay(180)
+          },
+        },
+      )
+    },
+  )
+}

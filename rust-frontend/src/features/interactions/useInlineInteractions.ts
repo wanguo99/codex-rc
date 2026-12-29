@@ -192,7 +192,7 @@ export function useInlineInteractions(
       () => JSON.stringify([props.pendingKeys, props.scope.hints]),
     ],
     ([scope], [previous]) => {
-      if (scope !== previous) {
+      if (scope !== previous || props.preview) {
         view.value = null
         error.value = notice.value = ''
         blocked.value = false

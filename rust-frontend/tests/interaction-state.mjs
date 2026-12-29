@@ -1218,3 +1218,138 @@ for (const reason of [
     if (reason === 'accepted') assert.equal(store.interactionStatus(extra), 'ready')
   })
 }
+for (const action of ['replacement', 'revocation', 'disconnect']) {
+  test(
+    'W18-783/784/786/819 obsolete waiters settle even if the old transport ignores abort · ' + action,
+    async (t) => {
+      const a = Promise.withResolvers()
+      const b = Promise.withResolvers()
+      const gate = Promise.withResolvers()
+      const { store, versions, read } = setup(t, {
+        readPendingIndex: () => gate.promise,
+        readInteractions: (scope) => (scope.target === east.target ? a.promise : b.promise),
+      })
+      const indexWait = store.readIndex(east, new AbortController().signal)
+      const old = read(east)
+      const twin = read(east)
+      const peer = read(west)
+      const stopping = action === 'disconnect'
+      let pendingDone = false,
+        detailDone = false
+      const reads = Promise.all([assert.rejects(old, /已变化/), assert.rejects(twin, /已变化/)]).then(() => {
+        detailDone = true
+      })
+      const checked = indexWait.then((result) => {
+        assert.equal(store.currentIndexRead(result, true), false)
+        pendingDone = true
+      })
+      const other = stopping ? assert.rejects(peer, /已变化/) : peer
+      if (stopping) store.disconnectPending()
+      else if (action === 'replacement') {
+        const previous = versions.value
+        versions.value = { ...previous, east: { epoch: 'next', revision: 1 } }
+        store.applyPendingVersions(versions.value, previous)
+      } else store.denyPendingTarget('east')
+      await new Promise((resolve) => setImmediate(resolve))
+      const beforeReturn = [pendingDone, detailDone]
+      gate.reject(new ApiError('late', 401))
+      a.resolve(snapshot())
+      b.resolve(snapshot())
+      await Promise.all([checked, reads])
+      if (stopping) await other
+      else assert.equal((await other).complete, true)
+      assert.deepEqual(beforeReturn, [true, true])
+    },
+  )
+}
+
+for (const status of [200, 401, 403, 404]) {
+  test('W18-779/786/816–819 detach old H070 before delivering its late ' + status, async (t) => {
+    const held = Promise.withResolvers()
+    const next = { ...east, epoch: 'next' }
+    const alerts = []
+    let oldSignal
+    const denied = () => Response.json({ detail: 'retired' }, { status })
+    const calls = http(t, (_path, { signal }) => {
+      if (!oldSignal) {
+        oldSignal = signal
+        return held.promise
+      }
+      return calls.length === 2 ? Response.json(wire(next)) : denied()
+    })
+    window.dispatchEvent = () => alerts.push('event')
+    const adapter = new ApiV2Adapter()
+    const { store, pending, versions } = setup(t, {
+      readPendingIndex: adapter.readPendingIndex.bind(adapter),
+      expire: () => alerts.push('expire'),
+      denyTarget: (target) => alerts.push(target),
+    })
+    const outside = new AbortController()
+    const catalog = store.readIndex(east, outside.signal)
+    const live = store.refreshChangedPending(east)
+    let finished = false
+    const both = Promise.all([catalog, live]).then(([read]) => {
+      finished = true
+      return read
+    })
+    assert.equal(calls.length, 1)
+    const previous = versions.value
+    versions.value = { ...previous, east: { epoch: next.epoch, revision: 2 } }
+    store.applyPendingVersions(versions.value, previous)
+    assert.equal(oldSignal.aborted, true)
+    assert.equal(outside.signal.aborted, false)
+    await store.refreshChangedPending(next)
+    assert.equal(calls.length, 2)
+    const summary = () => pending.value.map((p) => [p.target, p.epoch, p.complete, p.items[0].pendingKeys])
+    const expected = [
+      [west.target, west.epoch, true, ['one', 'two']],
+      [next.target, next.epoch, true, ['shared']],
+    ]
+    assert.deepEqual(summary(), expected)
+    await new Promise((resolve) => setImmediate(resolve))
+    const detached = finished
+    held.resolve(status === 200 ? Response.json({ ...wire(east), items: [] }) : denied())
+    const stale = await both
+    await new Promise((resolve) => setImmediate(resolve))
+    assert.equal(store.currentIndexRead(stale, true), false)
+    store.publishIndex(stale)
+    assert.deepEqual(summary(), expected)
+    assert.deepEqual(alerts, [])
+    assert.equal(store.pendingNotice.value, '')
+    if (status !== 200) {
+      await store.refreshChangedPending(next)
+      assert.deepEqual(alerts, status === 401 ? ['event', 'expire'] : ['east'])
+    }
+    assert.deepEqual(calls, Array(status === 200 ? 2 : 3).fill(['/api/v2/targets/east/pending', 'GET']))
+    assert.equal(detached, true)
+  })
+}
+
+test('W18-777/781/782 only the last observer aborts the shared GET', async (t) => {
+  const gates = []
+  const { store } = setup(t, {
+    readInteractions: (_scope, signal) => {
+      const gate = Promise.withResolvers()
+      gates.push({ ...gate, signal })
+      return gate.promise
+    },
+  })
+  const a = new AbortController()
+  const b = new AbortController()
+  const waiting = (ctl) => store.readInteraction(east, ctl.signal, () => true)
+  const first = waiting(a)
+  const second = waiting(b)
+  assert.equal(gates.length, 1)
+  const own = new Error('caller left')
+  a.abort(own)
+  await assert.rejects(first, (e) => e === own)
+  assert.equal(gates[0].signal.aborted, false)
+  gates[0].resolve(snapshot())
+  assert.equal((await second).complete, true)
+  const next = waiting(b)
+  assert.equal(gates.length, 2)
+  b.abort()
+  await assert.rejects(next, { name: 'AbortError' })
+  assert.equal(gates[1].signal.aborted, true)
+  gates[1].reject(new ApiError('late', 403))
+})

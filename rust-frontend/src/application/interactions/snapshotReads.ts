@@ -62,10 +62,14 @@ export function createSharedSnapshotReads<S extends EnvironmentScope, T>(
     }
     const entry = shared
     entry.consumers++
+    // The transport may finish long after invalidation. Release each waiter
+    // immediately so that it cannot block the replacement scope.
+    const stop = AbortSignal.any([signal, entry.controller.signal])
     let cancel: () => void = () => {}
     const cancelled = new Promise<never>((_, reject) => {
-      cancel = () => reject(signal.reason)
-      signal.addEventListener('abort', cancel, { once: true })
+      cancel = () => reject(stop.reason)
+      if (stop.aborted) cancel()
+      else stop.addEventListener('abort', cancel, { once: true })
     })
     try {
       const snapshot = await Promise.race([entry.result, cancelled])
@@ -79,7 +83,7 @@ export function createSharedSnapshotReads<S extends EnvironmentScope, T>(
         throw staleInteraction()
       throw error
     } finally {
-      signal.removeEventListener('abort', cancel)
+      stop.removeEventListener('abort', cancel)
       if (--entry.consumers === 0 && reads.get(key) === entry) {
         reads.delete(key)
         entry.controller.abort()
