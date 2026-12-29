@@ -87,8 +87,8 @@ async function run(page, writes, activate) {
     await file.waitFor()
   }
   const transcript = page.waitForResponse((r) => r.url().startsWith(paths[0] + '/transcript?') && r.ok())
-  await select(0)
-  const opened = await (await transcript).json()
+  const [reply] = await Promise.all([transcript, select(0)])
+  const opened = await reply.json()
   const matched = (value, epoch) => !!value.scope && value.epoch === epoch && value.targetId === target.id
   check(
     'FE6.2.scope',

@@ -62,4 +62,4 @@ class Return(Config):
 
 
 if __name__ == "__main__":
-    run_cases(Return, "plan_return_pair.mjs", __doc__, ("immediate", "retry"))
+    run_cases(Return, "plan_return_pair.mjs", __doc__, ("immediate", "retry"), active_catalog=True)

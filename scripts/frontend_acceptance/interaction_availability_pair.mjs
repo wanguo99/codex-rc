@@ -22,19 +22,43 @@ async function marker(p, label) {
   await stage(label)
   return until(() => version(p) > before && version(p))
 }
+// Page load can be idle before login. Observe a fresh live-read interval
+// without catalog activity, including requests started before this step.
+async function pendingQuiet(page, call) {
+  const pending = new Set()
+  const relevant = (r) => r.method() === 'GET' && [api + 'targets', call].includes(r.url())
+  let last = performance.now()
+  function started(r) {
+    if (relevant(r) && !r.existingResponse() && !r.failure()) pending.add(r)
+  }
+  function settled(r) {
+    if (relevant(r)) last = performance.now()
+    pending.delete(r)
+  }
+  page.on('request', started).on('requestfinished', settled).on('requestfailed', settled)
+  try {
+    for (const req of await page.requests()) started(req)
+    await until(() => !pending.size && performance.now() - last >= 900)
+  } finally {
+    page.off('request', started).off('requestfinished', settled).off('requestfailed', settled)
+  }
+}
 async function run(p) {
   const { page, dock, dot, row } = p
   // Let the initial WSS snapshot's scheduled catalog refresh drain before
   // reserving the first H070 response for the explicit version change.
   if (denied) await page.waitForLoadState('networkidle')
-  const prior = await completeIndex(p, (i) => same(p, i))
   const call = p.base + '/pending'
+  await pendingQuiet(page, call)
+  const prior = await completeIndex(p, (i) => same(p, i))
   const session = api + 'auth/session'
   const deny = button(dock, '拒绝')
   await until(() => deny.isEnabled())
   const release = Promise.withResolvers()
   const reads = [],
     seen = []
+  let baseline = Infinity
+  let attempts = 0
   let block = status === 401,
     firstError,
     earlyCatalog = false,
@@ -56,7 +80,12 @@ async function run(p) {
   await page.route(call, async (route) => {
     const req = route.request()
     if (req.method() !== 'GET' || req.headers()['x-rc-device'] !== p.device) return route.abort()
-    const note = { revision: version(p) }
+    // A catalog request may already be in flight when the version is advanced.
+    // Never consume or rewrite it as the triggered read. Still count every
+    // attempt for the hidden-page check.
+    attempts++
+    const note = { revision: version(p), request: req }
+    if (!reads.length && !(note.revision > baseline)) return route.fallback()
     reads.push(note)
     if (status === 401 || variant === 'hidden' || reads.length !== 1) {
       if (variant === 'partial' && block) await release.promise
@@ -69,29 +98,36 @@ async function run(p) {
     if (denied) await route.fulfill({ status, json: { detail: 'fixture pending access denied' } })
     else await route.fulfill({ json: { ...data, complete: false, items: [] } })
   })
-  try {
-    const anonymous = status === 401 ? page.waitForResponse(session) : null
+  async function advance() {
     if (status === 401) await page.context().clearCookies({ name: '__Host-rc-login-' + new URL(api).port })
     if (variant === 'hidden')
       await page.evaluate(() => {
         Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' })
         document.dispatchEvent(new Event('visibilitychange'))
       })
-    const original = page.waitForResponse(call)
+    baseline = version(p)
     const changed = await marker(p, 'advance')
     if (variant === 'hidden') {
       await wait(1100)
-      assert.ok(!reads.length)
+      assert.ok(!attempts && !reads.length)
       await page.evaluate(() => {
         delete document.visibilityState
         document.dispatchEvent(new Event('visibilitychange'))
       })
     }
-    const result = await original
+    return changed
+  }
+  try {
+    // The page can close before the stream advances. A response timeout
+    // must reach the fixture even when its version marker is still waiting.
+    const [result, auth, changed] = await Promise.all([
+      page.waitForResponse((r) => r.request() === reads[0]?.request),
+      status === 401 ? page.waitForResponse(session) : null,
+      advance(),
+    ])
     if (denied) assert.ok(!earlyCatalog, 'Catalog refresh preceded the expected live pending read')
     assert.ok(reads[0].revision >= changed && result.status() === (status || 200))
     if (status === 401) {
-      const auth = await anonymous
       await page.getByRole('heading', { name: '登录工作台' }).waitFor()
       check(
         'W18-816',
@@ -137,6 +173,9 @@ async function run(p) {
         '仅模拟页面隐藏与恢复，隐藏时版本前进逾一秒零拉取，前台按原设备读当前索引。仅一目标',
       )
     }
+    // An outstanding read can cover 'again' without a duplicate (W18-811).
+    // Isolate the next change by one quiet live-read interval.
+    if (variant === 'hidden') await pendingQuiet(page, call)
     const before = reads.length
     const more = await marker(p, 'again')
     if (denied) {

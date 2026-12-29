@@ -107,7 +107,7 @@ def update(**values):
     return ("thread/goal/set" if values else "thread/goal/clear", {**THREAD, "origin": "user", **values})
 
 
-def run_cases(factory, script, description, cases):
+def run_cases(factory, script, description, cases, *, active_catalog=False):
     """One isolated target per invocation. Only a fixed case name reaches Node."""
     import argparse
     import asyncio
@@ -130,4 +130,13 @@ def run_cases(factory, script, description, cases):
         tempfile.TemporaryDirectory(prefix="fe8-") as home,
         patch.dict(os.environ, {"RC_TASK_SCENARIO": args.case}),
     ):
-        asyncio.run(run(Path(home), binary, args.narrow, lambda root: factory(root, args.case), script))
+        asyncio.run(
+            run(
+                Path(home),
+                binary,
+                args.narrow,
+                lambda root: factory(root, args.case),
+                script,
+                active_catalog=active_catalog,
+            )
+        )
