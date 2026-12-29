@@ -314,3 +314,108 @@ test('W07-426 desktop transcript whitespace preserves the normal chat and draft'
     assert.equal(await input.inputValue(), draft)
     assert.deepEqual(await position(page), coordinates(ctx))
   }))
+
+for (const scenario of [200, 403, 404, 'new epoch']) {
+  test('W07-075/077/098/099 first preference and exact history search · ' + scenario, () =>
+    workspace(async (ctx) => {
+      const { page } = ctx
+      const renewed = scenario === 'new epoch'
+      const result = renewed ? 200 : scenario
+      const heading = page.getByRole('heading', { name: '历史项目', exact: true })
+      await button(page, '加载更多会话 · west').click()
+      await ctx.sessionRow('历史项目').locator('.thread-row').click()
+      await heading.waitFor()
+      const saved = coordinates(ctx, 'west', 'older-id')
+      await page.waitForFunction((key) => history.state?.codexRcOpenSession?.account === key, saved.account)
+      if (renewed) ctx.versions.west.epoch = 'west-restored'
+      const lookup = (url) =>
+        url.pathname === '/api/v2/targets/west/threads' && url.searchParams.get('search') === saved.threadId
+      const prefs = '**/targets/west/preferences*'
+      const releasePrefs = Promise.withResolvers()
+      const releaseRow = Promise.withResolvers()
+      let searches = 0
+      await page.route(prefs, async (route) => {
+        await releasePrefs.promise
+        await route.fallback()
+      })
+      await page.route(lookup, async (route) => {
+        searches++
+        await releaseRow.promise
+        if (result === 200) await route.fallback()
+        else await route.fulfill({ status: result, json: { detail: 'fixture denied' } })
+      })
+      try {
+        const requested = page.waitForRequest((req) => lookup(new URL(req.url())))
+        const first = page.waitForResponse((res) => {
+          const url = new URL(res.url())
+          return url.pathname === '/api/v2/targets/west/threads' && !url.searchParams.get('search')
+        })
+        await page.reload()
+        assert.equal((await first).status(), 200)
+        if (renewed) {
+          await frames(page)
+          assert.equal(searches, 0)
+        } else assert.equal((await requested).method(), 'GET')
+        const verified = page.waitForResponse(prefs)
+        releasePrefs.resolve()
+        const snapshot = await verified
+        assert.equal((await snapshot.json()).scope, saved.account)
+        if (renewed) assert.equal((await requested).method(), 'GET')
+        await frames(page)
+        assert.deepEqual(await position(page), saved)
+        const response = page.waitForResponse((r) => lookup(new URL(r.url())))
+        releaseRow.resolve()
+        assert.equal((await response).status(), result)
+        if (result === 200) {
+          await heading.waitFor()
+          assert.deepEqual(await position(page), coordinates(ctx, 'west', 'older-id'))
+        } else {
+          await page.waitForFunction(() => !history.state?.codexRcOpenSession)
+          assert.equal(await heading.count(), 0)
+        }
+        assert.equal(searches, 1)
+      } finally {
+        releasePrefs.resolve()
+        releaseRow.resolve()
+      }
+    }),
+  )
+}
+
+test('W07-069/070/071 only the selected locator reacquires account scope after a target revision', () =>
+  workspace(async (ctx) => {
+    const { page } = ctx
+    await open(ctx)
+    const prior = coordinates(ctx)
+    await page.waitForFunction((key) => history.state?.codexRcOpenSession?.account === key, prior.account)
+    assert.deepEqual(await position(page), prior)
+    const path = '**/targets/east/preferences*'
+    const gate = Promise.withResolvers()
+    await page.route(path, async (route) => {
+      await gate.promise
+      await route.fallback()
+    })
+    try {
+      ctx.targets.find((target) => target.id === prior.target).configRevision++
+      const next = coordinates(ctx)
+      const requested = page.waitForRequest(path)
+      await button(page, '扫描会话').click()
+      await requested
+      await page.waitForFunction((v) => history.state?.codexRcOpenSession?.revision === v, next.revision)
+      assert.deepEqual(await position(page), { ...next, account: null })
+      gate.resolve()
+      await page.waitForFunction((key) => history.state?.codexRcOpenSession?.account === key, next.account)
+      assert.deepEqual(await position(page), next)
+      const other = { ...next, threadId: 'unrelated' }
+      await page.evaluate(
+        (value) => history.replaceState({ ...history.state, codexRcOpenSession: value }, ''),
+        other,
+      )
+      await button(page, '窗口内全屏').click()
+      await page.locator('.workspace.chat-fullscreen').waitFor()
+      await frames(page)
+      assert.deepEqual(await position(page), other)
+    } finally {
+      gate.resolve()
+    }
+  }))

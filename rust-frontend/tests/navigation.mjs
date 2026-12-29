@@ -432,7 +432,7 @@ test('计划预览只显示当前项，直达与菜单进入保留各自返回�
   assert.equal(management.value, null)
 })
 
-async function selectionFixture(t) {
+async function selectionFixture(t, preferencesStore) {
   const { useSessionSelection } = await vite.ssrLoadModule('/src/workspace/useSessionSelection.ts')
   const { useSessionCatalog } = await vite.ssrLoadModule('/src/features/catalog/index.ts')
   const { saveOpenSession } = await vite.ssrLoadModule('/src/shared/browser/openSessionHistory.ts')
@@ -482,7 +482,7 @@ async function selectionFixture(t) {
         },
       },
       projection,
-      prefs: {
+      prefs: preferencesStore ?? {
         loaded: () => access.loaded,
         accountScope: () => access.account,
         pull(scope, revision) {
@@ -612,8 +612,8 @@ for (const status of [403, 404, 503]) {
   })
 }
 
-async function catalogSelection(t) {
-  const ctx = await selectionFixture(t)
+async function catalogSelection(t, preferencesStore) {
+  const ctx = await selectionFixture(t, preferencesStore)
   const { checks, page, request } = ctx
   const selected = { target: page.target, epoch: page.epoch, threadId: 'shared' }
   const current = ref()
@@ -821,4 +821,122 @@ for (const sameEpoch of [false, true]) {
       },
     )
   }
+}
+
+for (const status of [200, 'empty', 403, 404, 503]) {
+  test(
+    'W07-075/082/098/099 same-epoch lookup outlives first matching preference read · ' + status,
+    async (t) => {
+      const { ApiError } = await vite.ssrLoadModule('/src/shared/requestFailure.ts')
+      const c = await selectionFixture(t)
+      c.page.epoch = 'prior'
+      c.access.loaded = false
+      c.access.account = null
+      const stored = c.pendingSession()
+      const done = c.restore()
+      assert.equal(c.reads.length, 1)
+      c.access.loaded = true
+      c.access.account = stored.account
+      if (status === 200) c.reply()
+      else if (status === 'empty') c.gate.resolve({ ...c.page, rows: [{ id: 'other' }] })
+      else c.gate.reject(new ApiError('fixture', status))
+      await done
+      await nextTick()
+      assert.equal(history.state.keep, true)
+      assert.equal(c.reads.length, 1)
+      assert.equal(c.selected.value?.threadId, status === 200 ? 'shared' : undefined)
+      assert.equal(c.fullscreen.value, status === 200)
+      assert.deepEqual(
+        c.checks.map(([action]) => action),
+        [403, 404].includes(status) ? ['forbidden'] : [],
+      )
+      assert.deepEqual(
+        c.errors.map((e) => e.status),
+        status === 503 ? [503] : [],
+      )
+      assert.equal(c.pendingSession(), status === 503 ? stored : null)
+      if (status === 200 || status === 503) assert.equal(history.state.codexRcOpenSession.account, 'account')
+      else assert.equal(history.state.codexRcOpenSession, null)
+    },
+  )
+}
+
+for (const reason of ['account', 'revision', 'abort', 'closed', 'temporary']) {
+  for (const result of [200, 403]) {
+    test(
+      'W08-034 initial preference transition cannot reinstate stale lookup · ' + reason + ' ' + result,
+      async (t) => {
+        const { ApiError } = await vite.ssrLoadModule('/src/shared/requestFailure.ts')
+        const c = await selectionFixture(t)
+        c.page.epoch = 'prior'
+        c.access.account = null
+        c.access.loaded = reason === 'temporary'
+        const lookup = c.restore()
+        assert.equal(c.reads.length, 1)
+        c.access.loaded = true
+        c.access.account = reason === 'account' ? 'different' : 'account'
+        if (reason === 'revision') c.access.revision++
+        if (reason === 'abort') c.request.abort()
+        if (reason === 'closed') c.dismissOpenSession()
+        const before = structuredClone(history.state)
+        if (result === 200) c.reply()
+        else c.gate.reject(new ApiError('stale', result))
+        await lookup
+        assert.deepEqual(history.state, before)
+        assert.deepEqual([c.checks, c.events, c.errors], [[], [], []])
+        assert.equal(c.projection.restoredRow.value, null)
+      },
+    )
+  }
+}
+
+for (const change of ['verified', 'account', 'revision', 'cancel']) {
+  test(
+    'W07-077/079/080 history joins active preference verification across epochs · ' + change,
+    async (t) => {
+      const { useScopedPreferences } = await vite.ssrLoadModule('/src/features/catalog/index.ts')
+      const pending = Promise.withResolvers()
+      let calls = 0
+      const prefs = mount(t, () =>
+        useScopedPreferences(
+          {
+            readPreferences() {
+              calls++
+              return pending.promise
+            },
+          },
+          () => false,
+        ),
+      )
+      const c = await catalogSelection(t, prefs)
+      const before = structuredClone(history.state)
+      const active = { ...c.page, rows: [{ id: 'other' }], loadedIds: ['other'] }
+      assert.equal(await c.onActive(active, c.request.signal), null)
+      const ready = c.ready()
+      await new Promise(setImmediate)
+      assert.equal(calls, 1)
+      assert.deepEqual(c.reads, [])
+      if (change === 'revision') c.access.revision++
+      if (change === 'cancel') c.request.abort()
+      pending.resolve({
+        target: c.page.target,
+        epoch: c.page.epoch,
+        scope: change === 'account' ? 'new' : 'account',
+        writable: true,
+        temporary: false,
+        data: {},
+      })
+      c.reply()
+      await ready
+      await nextTick()
+      assert.equal(calls, 1)
+      assert.equal(c.reads.length, change === 'verified' ? 1 : 0)
+      assert.equal(c.selected.value?.threadId, change === 'verified' ? 'shared' : undefined)
+      if (change === 'verified') {
+        assert.equal(history.state.codexRcOpenSession.epoch, c.page.epoch)
+        assert.equal(c.fullscreen.value, true)
+      } else if (change === 'cancel') assert.deepEqual(history.state, before)
+      else assert.equal(history.state.codexRcOpenSession, null)
+    },
+  )
 }

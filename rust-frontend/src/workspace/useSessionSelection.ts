@@ -109,16 +109,26 @@ export function useSessionSelection(identity: Parameters<typeof readOpenSession>
         else showList()
       }
     })
-    function locateSaved(ref: SessionRef, archived: boolean, signal: AbortSignal, current: () => boolean) {
+    function locateSaved(
+      ref: SessionRef,
+      archived: boolean,
+      signal: AbortSignal,
+      current: () => boolean,
+      savedAccount?: string | null,
+    ) {
       // A locator reads the same target directory as ordinary paging. Only
       // its still-current account and configuration may withdraw access.
       const account = prefs.accountScope(ref)
       const revision = targetRevision(ref)
+      // The first preference GET and the exact history search can race. A
+      // verified match of the saved account is not a change of binding.
+      // A previously loaded temporary account must still invalidate the search.
+      const initial = !prefs.loaded(ref) && savedAccount
       const valid = () =>
         current() &&
         identityCurrent(signal) &&
         currentRowScope(ref) &&
-        account === prefs.accountScope(ref) &&
+        (account === prefs.accountScope(ref) || (!!initial && initial === prefs.accountScope(ref))) &&
         revision === targetRevision(ref)
       return restoreRow(
         ref,
@@ -148,7 +158,13 @@ export function useSessionSelection(identity: Parameters<typeof readOpenSession>
       if (!matches()) return dismissOpenSession()
       const saved = { ...locator, epoch: scope.epoch }
       try {
-        const row = await locateSaved(saved, saved.archived, signal, () => current() && !!matches())
+        const row = await locateSaved(
+          saved,
+          saved.archived,
+          signal,
+          () => current() && !!matches(),
+          locator.revision === targetRevision(scope) ? locator.account : null,
+        )
         if (!current() || !matches()) return
         if (row === null) return dismissOpenSession()
         if (row) {
@@ -178,6 +194,9 @@ export function useSessionSelection(identity: Parameters<typeof readOpenSession>
     }: CatalogBinding) {
       const pull = (page: CatalogPage) =>
         prefs.pull(page, versions.value?.[page.target]?.preferencesRevision ?? 0)
+      // Active and history pages share a per-target refresh signal. A duplicate
+      // pull returns immediately, so retain the original read for cross-epoch restoration.
+      const activeReads = new WeakMap<AbortSignal, ReturnType<typeof pull>>()
       // The live page may drop the selected row before its saved page arrives.
       // Keep only a locator during this gap, never the detached thread's authority.
       let waitingKey = ''
@@ -217,6 +236,7 @@ export function useSessionSelection(identity: Parameters<typeof readOpenSession>
         async onActive(activePage: CatalogPage, signal: AbortSignal) {
           const { target } = activePage
           const activePrefs = pull(activePage)
+          activeReads.set(signal, activePrefs)
           if (
             rememberedSession?.target === target &&
             activePage.loadedIds.includes(rememberedSession.threadId)
@@ -243,7 +263,8 @@ export function useSessionSelection(identity: Parameters<typeof readOpenSession>
           // Only the selected target's own authorized page/index is needed to
           // restore its history. A slow peer cannot hold this operation open.
           if (rememberedSession?.target === target) {
-            if (rememberedSession.epoch !== page.epoch) await pagePrefs
+            if (rememberedSession.epoch !== page.epoch)
+              await Promise.all([activeReads.get(signal), pagePrefs])
             await restoreOpenSession(page, signal)
           }
           if (
