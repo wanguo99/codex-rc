@@ -50,6 +50,8 @@ async function run(page, writes, activate, requireCurrent = false) {
     const q = route.request()
     if (!base || rust) return route.fallback()
     if (!batch && permit(q)) {
+      // Hide only after the foreground permission checks allow this exact POST.
+      await page.evaluate(background)
       batch = q.postDataJSON()
       endpoint = base + '/batches/' + encodeURIComponent(batch.batchId)
     } else if (!(
@@ -84,10 +86,8 @@ async function run(page, writes, activate, requireCurrent = false) {
   await confirm.waitFor()
   const background = () =>
     Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' })
-  if (!rust) {
-    await page.evaluate(background)
-    await page.addInitScript(background)
-  }
+  // The reload must stay hidden until both explicit receipt checks finish.
+  if (!rust) await page.addInitScript(background)
   const result = rust
     ? page.waitForResponse(base + '/batch')
     : page.waitForEvent('requestfailed', (q) => q.url() === base + '/batch')

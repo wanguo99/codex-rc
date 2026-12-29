@@ -9,6 +9,7 @@ import argparse
 from collections import defaultdict
 from functools import cache
 from hashlib import sha256
+from io import BytesIO
 import json
 from pathlib import Path
 import re
@@ -145,10 +146,12 @@ def tables(book):
 
 def progress_views(path):
     """Keep the original row intact, returning only the appended FE11 updates separately."""
+    from fe12_progress import fe11_bytes
+
     frozen = []
     appended = {}
     checksum = sha256()
-    with path.open("rb") as stream:
+    with BytesIO(fe11_bytes(path)) as stream:
         for line in stream:
             item = json.loads(line)
             key = item["id"]

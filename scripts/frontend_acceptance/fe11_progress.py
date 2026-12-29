@@ -25,6 +25,7 @@ from fe11_mobile_preferences import check_probes
 from fe11_snapshot import CURRENT, FIRST, LIVE, PRODUCT, encoded, inventory_digest, progress_views, tables
 from fe11_tail_services import BINARIES as FOLLOWUP_BINARIES
 from fe11_tail_services import TEN, TENTH_MANIFEST
+from fe12_progress import fe11_bytes
 from matrix import BOOK, PROGRESS, ROOT, index, require
 
 ENGINES = ("chromium", "firefox", "webkit")
@@ -543,7 +544,9 @@ def main():
         if args.output:
             (args.output / name).write_bytes(data)
         else:
-            require((PROGRESS.parent / name).read_bytes() == data, "Export differs: " + name)
+            path = PROGRESS.parent / name
+            original = fe11_bytes(path) if path == PROGRESS else path.read_bytes()
+            require(original == data, "Export differs: " + name)
     if args.output:
         progress_views(args.output / PROGRESS.name)
     print(json.dumps(counts, ensure_ascii=False))
