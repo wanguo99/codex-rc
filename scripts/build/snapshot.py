@@ -106,6 +106,40 @@ def freeze(root, src, commit):
     return files, dirty
 
 
+def verify_frozen(src, commit, expected):
+    """Check the entire tree copied by workspace(), including new ignored paths."""
+
+    def fail(error):
+        raise error
+
+    files = {}
+    # The synthetic repository holds history, not source. Check its identity and
+    # reject links there too: shutil.copytree would otherwise follow them.
+    for folder, directories, names, parent in os.fwalk(src, onerror=fail):
+        relative = Path(folder).relative_to(src)
+        metadata = relative.parts[:1] == (".git",)
+        if not relative.parts:
+            require(".git" in directories, "Missing frozen repository")
+        if relative.parts == (".git",):
+            require("HEAD" in names, "Missing frozen HEAD")
+        require(metadata or directories or names, f"Unexpected empty frozen directory: {relative}")
+        for name in directories:
+            mode = os.stat(name, dir_fd=parent, follow_symlinks=False).st_mode
+            require(stat.S_ISDIR(mode), f"Linked frozen directory: {relative / name}")
+        for name in names:
+            info = os.stat(name, dir_fd=parent, follow_symlinks=False)
+            require(stat.S_ISREG(info.st_mode), f"Non-regular frozen file: {relative / name}")
+            if metadata:
+                continue
+            fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=parent)
+            with os.fdopen(fd, "rb") as source:
+                require(os.path.samestat(info, os.fstat(fd)), "Source replaced during verification")
+                checksum = hashlib.file_digest(source, "sha256").hexdigest()
+            files[(relative / name).as_posix()] = [checksum, bool(info.st_mode & stat.S_IXUSR)]
+    require(key(files) == expected, "Frozen source snapshot mismatch")
+    require(revision(src) == commit, "Frozen HEAD mismatch")
+
+
 def sources(root, src, commit, selected, files):
     versions = src / "versions.json"
     records = read(versions)["sources"] if versions.exists() else {}

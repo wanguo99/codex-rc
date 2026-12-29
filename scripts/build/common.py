@@ -115,6 +115,8 @@ class Task:
         self.offline = os.environ.get("OFFLINE", "0") == "1"
 
     def load(self):
+        from .snapshot import verify_frozen
+
         require(Path.cwd() == self.src == self.src.resolve(), "Use the frozen checkout")
         self.data = read(self.check / "inputs.json")
         require(self.data["profile"] == self.profile, "Wrong snapshot profile")
@@ -132,6 +134,7 @@ class Task:
             self.reports == self.reports.resolve() and read(self.reports / "inputs.json") == self.data,
             "Snapshot receipt mismatch",
         )
+        verify_frozen(self.src, self.commit, self.data["snapshot"])
         return self
 
     def record(self, **fields):

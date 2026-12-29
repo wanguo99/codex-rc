@@ -116,7 +116,9 @@ class GuardTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Snapshot receipt"):
             Task.load(task)
         write(path, inputs)
-        self.assertIs(Task.load(task), task)
+        with patch("scripts.build.snapshot.verify_frozen") as verify:
+            self.assertIs(Task.load(task), task)
+            verify.assert_called_once_with(task.src, inputs["commit"], inputs["snapshot"])
         write(task.check / "inputs.json", inputs | {"run": "../bad"})
         with self.assertRaisesRegex(ValueError, "identity"):
             Task.load(task)
