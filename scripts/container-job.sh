@@ -4,11 +4,12 @@ trap 'echo "::error file=scripts/container-job.sh,line=$LINENO::Failed at line $
 umask 077
 export PATH=/work/venv/bin:$PATH PYTHONPATH=/work/src/backend
 export PLAYWRIGHT_BROWSERS_PATH=/work/browsers
-out=/work/result
-sha=$(git rev-parse HEAD)
 base=$PORTABLE_BASELINE
-web=${RC_TEST_FRONTEND:-frontend}
-case "$web" in frontend|rust-frontend) ;; *) exit 2 ;; esac
+source scripts/build-selection.sh
+select_implementation "$MODE" "--frontend=${RC_FRONTEND:?}" "--backend=${RC_BACKEND:?}"
+[[ $1 == install || $1 == "$MODE" ]] && [[ $web == "$RC_TEST_FRONTEND" ]] || exit 2
+out=/work/result
+report=$out/frontend-source.json
 sqlite=/opt/sqlite/libsqlite3.so.0
 if [[ $1 == install ]]; then
   unset PYTHONPATH
@@ -47,6 +48,7 @@ if [[ $1 == test ]]; then
   if [[ $web == rust-frontend ]]; then
     PYTHONPATH="$PYTHONPATH:tests:scripts" python -B -W error -m unittest discover -b \
       -s scripts/frontend_acceptance -p 'test_obs03*.py'
+    PYTHONPATH="$PYTHONPATH:tests:scripts" python -B -W error -m unittest discover -b -s scripts/frontend_acceptance -p 'test_fe13_*.py'
   fi
   python -B scripts/export-openapi.py
   python scripts/check-api-compat.py
@@ -69,6 +71,7 @@ if [[ $1 == test ]]; then
   for task in "${tasks[@]}"; do
     npm --prefix "$web" run "$task" || { echo "::error file=$web/package.json::Failed npm task: $task"; exit 1; }
   done
+  python -B scripts/frontend_artifacts.py "$frontend" "$MODE" "$report"
   run_tap_suite() {
     local task=$1 report=$2
     npm --prefix "$web" run "$task" 2>&1 | tee "$out/$report.tap" || { touch "$out/$report.failed"; exit 1; }
@@ -92,11 +95,13 @@ if [[ $1 == test ]]; then
   npm --prefix "$web" run test:browser 2>&1 | tee "$out/browser.log" || { touch "$out/browser.failed"; exit 1; }
   exit 0
 fi
-VITE_CODEX_RC_BUILD="$sha" npm --prefix frontend run build
-npm --prefix frontend run quality:budget
+VITE_CODEX_RC_BUILD="$sha" npm --prefix "$web" run build
+npm --prefix "$web" run quality:budget
+python -B scripts/frontend_artifacts.py "$frontend" "$MODE" "$report"
 python scripts/check-api-compat.py
 if [[ $1 == build ]]; then
   python scripts/build-platform-probe.py /work/native --service --sqlite-library "$sqlite"
+  python -B scripts/frontend_artifacts.py "$frontend" "$MODE" "$report" --binary /work/native/codex-rc
   cp /work/native/{codex-rc,evidence.json} "$out/"
   exit 0
 fi
@@ -112,9 +117,9 @@ if [[ $1 == update ]]; then
     recovery+=("${file%.commit}" "$(cat "$file")")
   done
 fi
-node frontend/scripts/prepare-portable-release.mjs "$prior" frontend/dist "$base" "$sha" "${recovery[@]}"
+node "$web/scripts/prepare-portable-release.mjs" "$prior" frontend/dist "$base" "$sha" "${recovery[@]}"
 if [[ $1 == package ]]; then
-  node frontend/tests/portable-upgrade.mjs "$prior" frontend/dist
+  node "$web/tests/portable-upgrade.mjs" "$prior" frontend/dist
   PYTHONPATH="/work/test-client:$PYTHONPATH" python -B -W error -m unittest discover -b -s tests -q
   PYTHONPATH=/work/previous/backend python scripts/build-platform-probe.py /work/baseline --source /work/previous --service --sqlite-library "$sqlite"
   mkdir "$out/baseline-bin"
@@ -125,8 +130,9 @@ mkdir -p "$out/release-bin" "$out/frontend/dist"
 cp /work/native/{codex-rc-linux-amd64,evidence.json} "$out/release-bin/"
 cp frontend/dist/portable-release.json "$out/frontend/dist/"
 binary=$out/release-bin/codex-rc-linux-amd64
-python scripts/inventory-linux-candidate.py "$out/release-bin" "$out/component-inventory.json"
-if [[ $1 == package ]]; then python scripts/collect-release-notices.py "$out"; fi
+python -B scripts/frontend_artifacts.py "$frontend" "$MODE" "$report" --binary "$binary"
+python scripts/inventory-linux-candidate.py "$out/release-bin" "$out/component-inventory.json" --web "$web"
+if [[ $1 == package ]]; then python scripts/collect-release-notices.py "$out" --web "$web"; fi
 if [[ $1 == package ]]; then
   python -B scripts/portable-bundle-smoke.py "$out/baseline-bin/codex-rc" --replacement "$binary" --manifest frontend/dist/portable-release.json
 fi

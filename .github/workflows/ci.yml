@@ -27,12 +27,13 @@ jobs:
         run: make builder
       - name: Run checks in the Linux builder
         id: checks
-        run: bash scripts/container-build.sh test --frontend=${{ matrix.frontend }}
+        run: bash scripts/container-build.sh test --frontend=${{ matrix.frontend }} --backend=origin
       - name: Record failed frontend tests
         if: failure() && steps.checks.outputs.failed != '' && steps.checks.outputs.failed != 'browser'
         shell: bash
         env:
           SUITE: ${{ steps.checks.outputs.failed }}
+          LOGS: ${{ steps.checks.outputs.logs }}
         run: |
           failed=""
           while IFS= read -r line; do
@@ -43,17 +44,19 @@ jobs:
               echo "::error file=$WEB/tests/${BASH_REMATCH[1]},line=${BASH_REMATCH[2]},col=${BASH_REMATCH[3]}::$failed"
               failed=""
             fi
-          done < "$RUNNER_TEMP/$SUITE.tap"
+          done < "$LOGS/$SUITE.tap"
       - uses: actions/upload-artifact@v4
         if: failure() && steps.checks.outputs.failed != '' && steps.checks.outputs.failed != 'browser'
         with:
           name: ${{ matrix.frontend }}-${{ steps.checks.outputs.failed }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/${{ steps.checks.outputs.failed }}.tap
+          path: ${{ steps.checks.outputs.logs }}/${{ steps.checks.outputs.failed }}.tap
           retention-days: 7
           if-no-files-found: error
       - name: Locate browser failure
         if: failure() && steps.checks.outputs.failed == 'browser'
         shell: bash
+        env:
+          LOGS: ${{ steps.checks.outputs.logs }}
         run: |
           # Publish only the fixture location, never arbitrary browser output.
           while IFS= read -r line; do
@@ -61,11 +64,11 @@ jobs:
               echo "::error file=$WEB/tests/${BASH_REMATCH[1]},line=${BASH_REMATCH[2]},col=${BASH_REMATCH[4]:-1}::Browser regression"
               break
             fi
-          done < "$RUNNER_TEMP/browser.log"
+          done < "$LOGS/browser.log"
       - uses: actions/upload-artifact@v4
         if: failure() && steps.checks.outputs.failed == 'browser'
         with:
           name: ${{ matrix.frontend }}-browser-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/browser.log
+          path: ${{ steps.checks.outputs.logs }}/browser.log
           retention-days: 7
           if-no-files-found: error

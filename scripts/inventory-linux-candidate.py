@@ -56,9 +56,10 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("candidate", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--web", choices=("frontend", "rust-frontend"), default="frontend")
     args = parser.parse_args()
     report = inspect(
-        args.candidate, Path(__file__).resolve().parents[1] / "frontend/public/assets/pele-license.txt"
+        args.candidate, Path(__file__).resolve().parents[1] / args.web / "public/assets/pele-license.txt"
     )
     with args.output.open("x", encoding="utf-8") as stream:
         json.dump(report, stream, ensure_ascii=False, indent=2, sort_keys=True)
