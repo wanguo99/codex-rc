@@ -353,5 +353,37 @@ for web in frontend rust-frontend; do
     done
   done
 done
-node --experimental-strip-types --test --test-reporter=tap scripts/frontend_acceptance/fe11_build_features.mjs
+# 最后一条在 fe13_lab.py 准备的 B 目录运行。B_LAB 指向含 frontend 的私有副本。
+(cd "$B_LAB" && node --experimental-strip-types --test --test-reporter=tap scripts/frontend_acceptance/fe11_build_features.mjs)
 ```
+
+## 2026-12-30 · FE13.14d 冷启动弹窗与异步恢复
+
+### FE13-I054 · P2 · 一次打开触发两次脚本请求
+
+1. 原候选 `0a2e3791` 的产品资源未变。验收脚本修订至 `9ba4aed5`，原脚本 `test:workspace:domains` 为 692/693，唯一失败是 [会话菜单首次加载](../../rust-frontend/tests/workspace/session-menu-loading.mjs#L87)实际请求两次。前面已完成的任务和本次 Devtool 总退出码 1 分开记录。
+2. [同一组测试](../../rust-frontend/tests/fe13/menu-assets.test.mjs)在 CSS 未返回时让首笔同名脚本失败，只允许后续请求成功。键盘依次覆盖会话菜单、批量管理、计划、新建、重命名、编辑常用操作、核对上次操作、系统设置、连接管理、教程，每题用新页面。三核共 30 次均有 JS 预加载，样式到达后又请求同名脚本。单独观测会话菜单时第二次成功直接打开了菜单。没有证据显示因此重放了业务操作。
+3. [`dc633a97`](../../rust-frontend/vite.config.ts#L35)保留共享依赖和样式的预加载，十个入口脚本仅交给动态导入，沿用计划子模块已有的单次加载方式。更新动态导入宿主的哈希标记，防止旧静态文件名指向新内容。成功路径中对应 JS 可能在 CSS 之后才开始请求，慢链路影响需单测。
+4. 修订产物各核 10 个同题反例、17 个菜单、批量、管理面板及子代理既有用例全部通过，合计 **81/81**。每题第一次仅请求一次并显示错误，零命令、生命周期、交互、连接和偏好写入。会话菜单另核对草稿、焦点及人工刷新后的成功打开。类型、严格类型、格式、架构 11/11、构建契约 6/6、领域 67/67、身份预算、构建及预算通过。独立构建反例在新版单前端副本 5/5。曾在双前端根目录运行旧 `fe11_build_features.mjs`，因原版无新版 `build-contracts.mjs` 退出，已将上节命令修正为在 B 副本运行并复核两份产物。
+
+```bash
+cd rust-frontend
+for engine in chromium firefox webkit; do
+  PLAYWRIGHT_BROWSER="$engine" node --test --test-concurrency=1 --test-reporter=tap \
+    tests/fe13/menu-assets.test.mjs tests/workspace/session-menu-loading.mjs \
+    tests/tasks/agent-assets.test.mjs tests/workspace/batch-loading.mjs tests/workspace/management-loading.mjs
+  PLAYWRIGHT_BROWSER="$engine" node --test --test-concurrency=1 --test-reporter=tap \
+    tests/fe13/{creation-ready,attention-delivery,history-limit}.test.mjs
+done
+```
+
+### 旧断言对照与补充功能
+
+- FE13-I055 · P2 · W10-003。历史题在[点击新建后立即取选项](../web-feature-inventory/tests/proof-early-lifecycle.test.mjs#L59)，候选 B 的 Chromium 一次取到空数组。普通单题复测 3/3。单独让 `WorkspaceDialog` 脚本延迟 450 毫秒，三核均在第 61 行取得空数组。仅在私有对照等待真实下拉框，维持 5 秒和第 61、67 行原断言，均各执行一次并通过。未改历史题。新增[受控加载](../../rust-frontend/tests/fe13/creation-ready.test.mjs)核对实际脚本、两次目录拒绝、取消按钮、加载中不可创建及加载后仅有 east 可选。`0a2e3791` 和 `026708b9` 各 6/6。不能据此推断原轮的精确时序。
+- FE13-I039 · W17-072、086。B 原预检六个组合都曾在最后一步立即要求第三条失败气泡。Chromium 窄屏原样复现，并只读记录后一次 H086 尚未返回时的气泡数为 0。受控暂停核对期间气泡和重试入口都隐藏，放行同作用域控制回复后三条消息及重试入口恢复，原五条与独立边界合计 8/8，零消息及回执查询。保留 [旧失败](../../scripts/frontend_acceptance/delivery_preflight_pair.mjs#L235)和[分阶段验证](../../scripts/frontend_acceptance/fe13_detached_pair.mjs)。
+- `026708b9` 补充 [F15-002、F15-063](../../rust-frontend/tests/fe13/attention-delivery.test.mjs) 和 [F16-032](../../rust-frontend/tests/fe13/history-limit.test.mjs)。原候选 A/B 三核双视口 36/36，修复后 B 再跑 18/18。等待标志本身不产生审批，子代理仅有提醒时关闭面板仍保留红点，他端处理后异步问题与明确发送的普通消息独立。历史搜索改词禁止续查，重复游标未并入，人工重试遇扫描上限时保留两页命中、提示不完整且停查，重查清空旧项。仅覆盖模拟接口，未做真实百页扫描或原生重接计数。F15 初稿在不完整索引上期待详情、第二稿漏算夹具另一会话的既有回执，正式断言明确区分两类索引并核对所有前后回执。
+- [结果账本](frontend-fe13-results.jsonl)第 773～803 行分别保留修复前后的独立记录，前端交互进度仅追加 B。旧题、受控对照、同题复测使用不同分母。
+
+### FE13.14e 第二份独立候选
+
+重新从 `026708b9234f3d7eca061e12c78e9348358e2b7d` 组装两套隔离目录，原版和 Python 均来自 `e31dde22`。A 的 105 个公共文件和压缩摘要与上轮一致。B 的 113 个公共文件清单摘要为 `f8eafca1bb98fbe19c0f1a1e9ab27b997cc2e17b891721abe2731441f15e27bd`，各 81 个 Brotli、gzip 文件合并摘要为 `6eebe8c95dd5267a14274654bca205aa33d0b890ba253e3887404646522aa02c`。两套独立重建与对应本地静态文件逐文件相同。首批双客户端 `services --suite clients` 两组分别为 6/6、90 条浏览器观察。全量记录另计。
