@@ -198,3 +198,37 @@ done
 ```
 
 本轮全量复验以 `0a2e379196df58ea29440fa6e5d02c4a42011f5a` 为首次冻结点，两组后端均固定 `e31dde2249a107a20e47bc8c76e585458bb7c596`。A 的 105 个公开文件、B 的 113 个公开文件清单摘要分别为 `d69bf4ab4847112776fe89bbef42e2e9cdf04b597ce737ebdea512d8f0c54ac2`、`c73d8c953d5f918ef0f513d970150d7f4c407e554d3171a6099d30863ad8bee7`。压缩资源摘要分别为 `aab0223265b174bab01565b0f6a4a8ec8abec70d67dd9875e4204fe99904f6b1`、`55fcb12ad2494d374a78fa312af6f94685c80228e9522184ef83b1509ab7038e`。B 净目录 3,309,267 / 3,400,000 字节，`transcriptStore` 和 `sessionPreferences` 距传输预算仅余 16 和 23 字节。
+
+<a id="matrix16-clients"></a>
+
+## FE13.14d · 冻结候选与双客户端
+
+2026-12-29。A 使用 `frontend/`，B 使用 `rust-frontend/`，取自 `0a2e379196df58ea29440fa6e5d02c4a42011f5a`，A 的前端、两组的 Python 和清单均对应主线 `e31dde22`。优先运行[双客户端场景](../../scripts/frontend_acceptance/interaction_pair.mjs)。每组运行 Chromium、Firefox、WebKit 的 1360×840 鼠标和 390×844 模拟触摸两档，各 6/6 次完成，共各 90 个浏览器检查点，其中 42 个带 W 标记。两端分别登录，服务路由与权限校验经过隔离 Python，SSH 与原生 App Server 为合成夹具。
+
+- W18-660、272 核验同一代次的待办、红点和浮窗播报属性。W18-764、631 核验第二端拒绝且只派发一次，首端提示消失且没有代答。
+- W18-765、647 核验首端提交第二选项，另一端撤下提示且没有重复答复。W18-768 在同一请求键替换题干后确认旧答复收到 HTTP 409，未派发。
+- [专项记录](frontend-fe13-results.jsonl)按 A、B 和编号分别追加。只把 B 的 7 条结果追加到[新版进度](frontend.jsonl)。测试未使用真实手机、真实 SSH 账号、业务会话或 Rust 服务。其他交互和完整授权边界仍需各自的证据。
+
+### 旧版报告的归属复算
+
+[问题明细](frontend-fe13-issues.jsonl)增加两项 P2，修复提交 `d1044a17`。以下数字均针对 `c2a0663e` 及 `9b68fa97` 的指定样本，用来复核统计程序。保留原始失败和跳过，后续候选另算。
+
+| 问题 | 复算方法和结果 |
+| --- | --- |
+| FE13-I049 | B 的 12 份历史报告中有 6 份完整、6 份失败。按[实际回调](../../scripts/frontend_acceptance/fe13_coverage.py)拆分 Node 和浏览器的断言与注入。三核各自直接观察由 603 调整为 532，64 条归 Node。W22-092、093、095、098、125、126、127 同时需要两层，各层均只算间接。至少有一个有效观察的 W 仍为 968。 |
+| FE13-I050 | [检查来源](../../scripts/frontend_acceptance/fe13_attempts.py)按实际脚本分列。W05-051、103、104、105 注册回放把目录、绑定、在线、SSH 各项核对写在同一列，B 有 96 项由 Python 执行。取每组率先完成的 745 个任务和一次单任务复跑，A 末次观察 688、失败 57、浏览器检查 6,746，B 末次观察 726、失败 19、浏览器检查 7,339。两边都观察到的任务 669。 |
+
+上述窄屏 WebKit 的 `goal_reentry_pair` 在 A、B 首次均未输出完整报告，隔离重试各完成 8 个浏览器检查。另一次诊断在路由继续时遇到异常，无法追认首次失败原因。未产生结果目录的启动记录、未通过任务已经打印的检查、失败批次的独占命中均不授予通过。没有独立生效 W 的 500 个 F 仍单列，其中 166 项有前端职责。主线定义里的原验证记录为部分验证 457、仅静态 34、环境受限 9，不能据此推算新版本的运行通过率。
+
+### 逐号查询与校验
+
+`23c2a918` 提供[逐号查询](../../scripts/frontend_acceptance/fe13_mapping.py)，[观察文件校验](../../scripts/frontend_acceptance/fe13_observations.py)要求候选、资源、批次、编号和汇总一致。用同版 [fe13_evidence.py](../../scripts/frontend_acceptance/fe13_evidence.py) 生成含 `observations.jsonl` 和 `summary.json` 的完整目录后，令 `EVIDENCE_DIR` 指向该目录，再执行以下命令。
+
+~~~sh
+.venv/bin/python -B scripts/frontend_acceptance/fe13_mapping.py \
+  --check --candidate "$(git rev-parse 0a2e3791)" \
+  --results docs/progress/frontend-fe13-results.jsonl \
+  --evidence-dir "${EVIDENCE_DIR:?}" --id W18-768 --id F02-032
+~~~
+
+生效 W 和旧编号后继按顺序列出，F 展开对应的生效交互。`summary.exit` 仍保留执行失败或跳过。该检查验证索引内部一致性，业务结论还需复查原始断言。此次 98 项 FE13 离线测试通过，静态引用未定位数为 0。完整批次汇总另记。
