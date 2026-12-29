@@ -16,6 +16,7 @@ PROGRESS = "docs/progress/backend.jsonl"
 PRODUCT = "ee625a36f66970bac240df47b4d9909e194d5e2a"
 CATALOG = "96bfb9827022a14cb3f346e90b5b1b418ddf2cd9"
 START = "e568f091a83bd7744edd09370b0be072faf288f8"
+HANDOFF = "7f405113e5cddbf356ef4c842f0776856b3dd5c5"
 EXTRA = {"F21-140", "F21-141"}
 GAPS = {"部分实现", "占位实现", "未实现"}
 STATES = GAPS | {"已实现", "前端直接复用", "不适用"}
@@ -85,6 +86,46 @@ def check_history(original, current):
             require("locations" in update and "remaining" in update, f"{key} 进度缺少定位或剩余项")
 
 
+def supplemented(key, records, archived):
+    """Resolve line omissions and schedule transcription errors without rewriting the old proof.
+
+    Only a subsequent record can supply a correction. It must refer to the
+    original, unchanged handoff record. The operation, status, evidence,
+    actual delivery batch and file list remain bound to the recorded revision.
+    All resulting references go through the ordinary dependency and Git checks.
+    """
+    entries = {}
+    fixed = set()
+    for item in records:
+        if "supplement" in item:
+            patch = item["supplement"]
+            target = patch["commit"]
+            old = entries.get(target)
+            require(old and target not in fixed and old in archived, f"{key} 未找到原始交接记录或重复补证")
+            fields = set(patch) - {"commit"}
+            require(fields and fields <= {"wave", "depends", "locations"}, f"{key} 非法补证字段")
+            merged = {**old, "plan": dict(old["plan"])}
+            if "locations" in patch:
+                paths = old["locations"]
+                lines = patch["locations"]
+                require(
+                    paths
+                    and all(":" not in name for name in paths)
+                    and [loc.rsplit(":", 1)[0] for loc in lines] == paths
+                    and all(re.fullmatch(r"[^:]+:[1-9][0-9]*(?:-[1-9][0-9]*)?", loc) for loc in lines),
+                    f"{key} 只能按原顺序补齐缺失行号",
+                )
+                merged["locations"] = lines
+            for field in fields - {"locations"}:
+                require(patch[field] != old["plan"][field], f"{key} 重复排期")
+                merged["plan"][field] = patch[field]
+            entries[target] = merged
+            fixed.add(target)
+        require(item["commit"] not in entries, f"{key} 实现提交重复")
+        entries[item["commit"]] = item
+    return entries.values()
+
+
 def audit_through(queue, phase):
     """Check evidence references at their recorded revisions. No tests run here."""
     with (ROOT / PROGRESS).open(encoding="utf-8") as source:
@@ -92,6 +133,7 @@ def audit_through(queue, phase):
     original = index(map(json.loads, git("show", f"{START}:{PROGRESS}").splitlines()), START)
     document = (ROOT / PROGRESS).with_suffix(".md").read_text(encoding="utf-8")
     anchors = Counter(re.findall(r'<a id="([^"]+)"></a>', document))
+    handoff = None
     revisions = set(git("rev-list", f"{START}..HEAD").decode().splitlines())
     lengths = {}
     checks = Counter()
@@ -103,6 +145,11 @@ def audit_through(queue, phase):
         updates = progress[key]["updates"][len(original[key]["updates"]) :]
         require(updates, f"{key} 尚无实施记录")
         statuses[updates[-1]["status"]] += 1
+        if any("supplement" in update for update in updates):
+            if handoff is None:
+                require(HANDOFF in revisions, "缺少原始交接版本")
+                handoff = index(map(json.loads, git("show", f"{HANDOFF}:{PROGRESS}").splitlines()), HANDOFF)
+            updates = supplemented(key, updates, handoff[key]["updates"])
         seen = set()
         for row in updates:
             plan, proof = row["plan"], row["evidence"]
@@ -123,6 +170,7 @@ def audit_through(queue, phase):
             )
             require(row["decision"] and row["remaining"] and row["locations"], f"{key} 缺少实施依据")
             for location in row["locations"]:
+                require(":" in location, f"{key} 位置缺少行号")
                 path, line = location.rsplit(":", 1)
                 require(not Path(path).is_absolute() and ".." not in Path(path).parts, f"{key} 位置无效")
                 reference = f"{commit}:{path}"

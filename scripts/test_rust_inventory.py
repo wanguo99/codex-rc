@@ -92,6 +92,41 @@ class InventoryTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "修改了导入字段"):
             inventory.check_history(original, current)
 
+    def test_supplement_preserves_history_and_actual_batch(self):
+        old = {
+            "commit": "earlier",
+            "plan": {"wave": 3, "batch": "P6-03", "depends": ["B"]},
+            "locations": ["file.rs"],
+        }
+        original = deepcopy(old)
+        patch = {"commit": "earlier", "wave": 2, "depends": ["A", "B"], "locations": ["file.rs:101-104"]}
+        later = {"commit": "later", "supplement": patch}
+        revised, latest = inventory.supplemented("F", [old, later], [original])
+        self.assertEqual(revised["plan"], {"wave": 2, "batch": "P6-03", "depends": ["A", "B"]})
+        self.assertEqual(revised["locations"], ["file.rs:101-104"])
+        self.assertEqual(latest, later)
+        self.assertEqual(old, original)
+        for changes in (
+            {"commit": "later"},
+            {"status": "已实现"},
+            {"locations": ["other.rs:4"]},
+            {"locations": []},
+            {"locations": ["file.rs"]},
+            {"locations": ["file.rs:0"]},
+        ):
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                inventory.supplemented("F", [old, {**later, "supplement": {**patch, **changes}}], [original])
+        for inputs in (
+            [later, old],
+            [old, later, {**later, "commit": "again"}],
+            [{**old, "extra": 1}, later],
+        ):
+            with self.assertRaises(ValueError):
+                inventory.supplemented("F", inputs, [original])
+        stated = {**old, "locations": ["file.rs:4"]}
+        with self.assertRaises(ValueError):
+            inventory.supplemented("F", [stated, later], [stated])
+
     def test_p0_evidence_at_recorded_revisions(self):
         report = inventory.audit_through(self.queue, "P0")
         self.assertEqual(report["features"], 154)
