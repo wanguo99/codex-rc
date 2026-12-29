@@ -335,3 +335,20 @@ fi
 ```
 
 复验归档时换新输出目录和 `--retry-dir`，在首轮目录后顺序追加明确的复验目录。对 B 分别运行。历史程序有过一次失败即保留非零状态，最新仍失败的任务单独列出。失败任务的 `affected` 仅供排查，成功任务的 `labels` 保留原生校验、浏览器断言、模拟条件、间接标签等分类，均不自动判定功能通过。归档排除现场路径、请求、异常、文本和原始日志。
+
+## 历史拒绝与当前设置
+
+保留未变的历史用例，另开目录检查当前服务。后者对每份输入测试脚本校验固定摘要，只在私有夹具选择已经存在的提交成功及重读断言。业务脚本、响应、服务身份和等待时限均保留。以下输出引用各自目录，重放须使用空目录，预计首次有失败。各批次示例均可用相同批次、矩阵和选择参数调用 `rollup.py` 导出。仅首次与复验可分别比较，不相互覆盖。
+
+```bash
+old='order-settings appearance-settings'
+current='current-archives-pins current-archives-copy current-order-settings current-appearance-settings'
+python -EsB integration/paired.py "$pins" "$matrix" "$space/legacy-settings" \
+  --groups A B C D --views desktop touch --cases $old || echo '核对旧预期'
+python3 -EsB integration/rollup.py "$pins" "$matrix" "$space/settings-legacy.jsonl" "$space/legacy-settings" \
+  --groups A B C D --views desktop touch --cases $old --engines chromium
+python -EsB integration/paired.py "$pins" "$matrix" "$space/current-settings" \
+  --groups C D --views desktop touch --cases $current --engines chromium firefox webkit
+python3 -EsB integration/rollup.py "$pins" "$matrix" "$space/settings-current.jsonl" "$space/current-settings" \
+  --groups C D --views desktop touch --cases $current --engines chromium firefox webkit
+```

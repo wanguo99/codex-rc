@@ -11,6 +11,7 @@ import sys
 from tempfile import TemporaryDirectory
 
 from batch import FE, ROOT, read_pins
+from current_contract import CURRENT, select_current
 from evidence import checked_group, context
 from explain import CLAUSES, instrument
 from prepare_matrix import extract
@@ -31,6 +32,13 @@ CASES = {
     "prompts": "fe13_prompt_pair",
     "prompts-current": "fe13_prompt_pair",
     "denied": "catalog_denied_pair",
+    "preference-timeout": "fe13_preference_pair",
+    "draft": "draft_pair",
+    "retention": "fe11_retention_pair",
+    "order-settings": "fe11_preferences_pair --section order",
+    "appearance-settings": "fe11_preferences_pair --section appearance",
+    "return-now": "plan_return_pair --case immediate",
+    "return-retry": "plan_return_pair --case retry",
     "detached": "fe13_detached_pair",
     "appearance": "fe12_appearance_pair",
     "order": "fe11_order_commit_pair",
@@ -47,6 +55,7 @@ CASES = {
     "timeout": "fe13_plan_pair --case timeout",
 }
 VARIANTS = {
+    "archives": "pins copy",
     "creation": "paths targets receipts followup directories",
     "activity": "history earlier outputs",
     "catalog": "round recovery manage review inspection",
@@ -61,11 +70,26 @@ VARIANTS = {
     "delivery": "shortcuts-enter shortcuts-control shortcuts-meta shortcuts-alt echo-before echo-after echo-lost echo-text echo-many echo-other echo-unknown retry-pointer retry-enter retry-replaced retry-updated scope-revision scope-binding scope-permission scope-session scope-epoch",
 }
 CASES["preflight"] = "fe11_preflight_pair"
+for reason in ("expired", "forbidden", "missing", "partial", "hidden"):
+    CASES["availability-" + reason] = f"interaction_availability_pair --case {reason}"
 for suite, names in VARIANTS.items():
     for choice in names.split():
         CASES[suite.replace("_", "-") + "-" + choice] = f"fe11_{suite}_pair --case {choice}"
+for base_case in CURRENT:
+    CASES["current-" + base_case] = CASES[base_case.replace("release-", "return-")]
 ENGINES = ("chromium", "firefox", "webkit")
 CLIENTS = {"W18-272", "W18-631", "W18-647", "W18-660", "W18-764", "W18-765", "W18-768"}
+PREFERENCES = {
+    "W09-096.pending",
+    "W09-097.loading",
+    "W09-096.grace",
+    "W09-096.late",
+    "W09-097.ready",
+    "W09-097.retry",
+    "W09-100.second",
+    "W09-097.cooldown",
+    "W09-097.resumed",
+}
 ID = re.compile(r"[A-Za-z0-9_.:-]{1,120}")
 
 
@@ -108,6 +132,7 @@ def prepare(folder, target, version, group, matrix, browsers):
 
 def summarize(report, code, engine, group, scenario, count):
     """Keep only stable assertion IDs. Never export exceptions, free text, requests or credentials."""
+    scenario = scenario.replace("current-release-", "current-return-")
     checks = report.get("checks", [])
     service = report.get("serviceChecks", [])
     ids = [item.get("id") for item in checks + service]
@@ -127,7 +152,22 @@ def summarize(report, code, engine, group, scenario, count):
         and bool(checks)
         and not report.get("failed")
         and not any(i.startswith(("BLOCKED", "FE7-RUST-BLOCKED")) for i in ids)
+        and (
+            not scenario.startswith("current-")
+            or not any(i.endswith((".blocked", ".different", ".unsupported")) for i in ids)
+        )
+        and (not scenario.startswith("current-archives-") or "FE11.archives.native" in ids)
+        and (scenario != "current-order-settings" or "FE11.H114.saved" in ids)
+        and (scenario != "current-appearance-settings" or "FE11.H016.saved" in ids)
+        and (
+            not scenario.startswith("current-return-")
+            or {"FE8.return.ready", "FE8.return.confirmed", "W19-465", "FE8.intents"}.issubset(ids)
+        )
+        and (scenario != "current-return-now" or "W19-463" in ids)
+        and (scenario != "current-return-retry" or {"FE8.return.retry", "W19-464"}.issubset(ids))
+        and (not scenario.startswith("current-") or "FE3.account.scope" in ids)
         and (scenario != "clients" or CLIENTS.issubset(ids))
+        and (scenario != "preference-timeout" or PREFERENCES.issubset(ids))
         and (
             scenario != "competition"
             or (
@@ -153,7 +193,7 @@ def probe(src, env, binary, folder, group, scenario, engine, view, count):
     entry = f"scripts/frontend_acceptance/{script}.py"
     if scenario == "history-spec":
         entry = str(Path(__file__).with_name("catalog_spec.py"))
-    if group in "CD" and scenario in ("history", "detached", "prompts-current"):
+    if group in "CD" and scenario in ("history", "detached", "prompts-current", "preference-timeout"):
         entry = str(Path(__file__).with_name("current_pairs.py"))
         args.insert(0, scenario)
     if group in "CD":
@@ -196,6 +236,10 @@ def run(args):
     scenarios = list(dict.fromkeys(["clients", *args.cases]))
     require("early-end" not in scenarios or args.groups == ["A"], "The original behavior probe is A only")
     require(
+        not set(scenarios).intersection({"return-now", "return-retry"}) or set(args.groups) <= {"A", "B"},
+        "The historical return probe assumes a Rust stub",
+    )
+    require(
         "touch" not in args.views or not any(s.startswith("registry-") for s in scenarios),
         "Registry pairs choose their own devices",
     )
@@ -206,6 +250,7 @@ def run(args):
             binary = target / "backend/codex-rc"
             with TemporaryDirectory(prefix="int-") as tmp:
                 src, env = prepare(Path(tmp).resolve(), target, source[0], group, root, args.browsers)
+                select_current(src, scenarios, group)
                 if args.explain:
                     instrument(src, [name for name in scenarios if name != "clients"])
                     env["RC_INT_DETAIL"] = "1"

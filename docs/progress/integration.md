@@ -92,3 +92,7 @@ B、D 各核对 275 个 HTTPS 响应，Web 均为 `b4a551bc8459…`。核对持�
 ## 001 · 性能与可用性
 
 [固定负载](../acceptance/001/performance.md)包括 2,000 行目录、12 个内核与页面及视口组合的长消息、切换和发送、90 个启动样本、36 次视口与焦点脚本和 2 次独立复查。四组工程预算均在原限额内。A 的跨浏览器工程保留 Firefox 工作台第 97 项失败。A 弹层关闭和缩放保存的复查仍未通过，另见 [INT-019、020](../issues/README.md)。
+
+## 001 · 当前设置与历史断言
+
+键盘排序和交互设置在 A、B 正常读回。C、D 原有失败分支各 4 次中断，新版成功分支通过。对照[首次记录](../acceptance/001/settings-legacy.jsonl)及[独立复验](../acceptance/001/settings-current.jsonl)。详见 [INT-021](../issues/README.md)。A、B 的全量历史重放仍在运行。
