@@ -1083,16 +1083,16 @@ fn monitor(
                     Ok(user) => user,
                     Err(error) => break error,
                 };
-                if live.key_revision.is_some() {
-                    // A blocked catalog read must not delay revocation. Device
-                    // changes can select a different active device next pass.
-                    match targets::get(&app, &user, &t.id).await {
-                        Ok(current)
-                            if t.same_binding(&current)
-                                && live.authorized_key(current.dedicated.as_ref()) => {}
-                        Err(auth::SESSION_CHANGED) => continue,
-                        _ => break STALE,
-                    }
+                // Even an idle password connection must lose its transport
+                // when the owner grant or binding is revoked. A new label or
+                // forgetting a password alone does not change that binding.
+                match targets::get(&app, &user, &t.id).await {
+                    Ok(current)
+                        if t.same_binding(&current)
+                            && live.authorized_key(current.dedicated.as_ref()) => {}
+                    // Re-select a device if the checked session just changed.
+                    Err(auth::SESSION_CHANGED) => continue,
+                    _ => break STALE,
                 }
             }
         };
