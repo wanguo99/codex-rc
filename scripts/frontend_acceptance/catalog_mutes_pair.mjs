@@ -127,17 +127,18 @@ async function run(a, b) {
   )
   let delayed
   const release = Promise.withResolvers()
-  await b.page.route(
-    appearance,
-    async (route) => {
-      const req = route.request()
-      if (req.method() !== 'GET' || req.headers()['x-rc-device'] !== b.deviceId) return route.fallback()
-      delayed = await route.fetch({ maxRedirects: 0 })
-      await release.promise
-      await route.fulfill({ response: delayed })
-    },
-    { times: 1 },
-  )
+  // Keep interception installed until context teardown. The observer may
+  // issue its next read before Playwright finishes removing a one-shot route.
+  let used = false
+  await b.page.route(appearance, async (route) => {
+    if (used) return route.fallback()
+    used = true
+    const req = route.request()
+    if (req.method() !== 'GET' || req.headers()['x-rc-device'] !== b.deviceId) return route.fallback()
+    delayed = await route.fetch({ maxRedirects: 0 })
+    await release.promise
+    await route.fulfill({ response: delayed })
+  })
   const two = await a.mute('current', one, [a.saved, a.live])
   await observe(() => revisions().some((f) => f.revision === two.revision))
   await observe(() => delayed)
