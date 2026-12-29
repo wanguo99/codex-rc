@@ -47,6 +47,17 @@ class VerifiedRows(unittest.TestCase):
                     self.check(self.row, self.raw | wrong)
                 (self.folder / "dist" / name).write_text(name)
 
+    def test_only_page_error_counters_may_leave_the_private_run(self):
+        row = self.keys | summarize(self.raw, 1, "chromium", "A", "clients", 4)
+        limits = dict(blocked=0, errors=2, categories=["resize", "resize"], message="local")
+        out = self.check(row, self.raw | {"boundary": limits})
+        self.assertEqual(out["boundary"], dict(blocked=0, errors={"resize": 2}))
+        for value in (dict(blocked=True), dict(errors=3), dict(categories=["resize", "local"])):
+            with self.assertRaisesRegex(ValueError, "boundary"):
+                self.check(row, self.raw | {"boundary": limits | value})
+        with self.assertRaisesRegex(ValueError, "successful"):
+            self.check(self.row, self.raw | {"boundary": limits})
+
     def test_view_and_ledger(self):
         with self.assertRaisesRegex(ValueError, "device"):
             self.check(self.row | {"view": "touch"}, self.raw)

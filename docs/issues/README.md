@@ -91,3 +91,11 @@
 - **INT-025 · P1 · Rust 执行记录**　F17-034、[W14-049](../product-inventory/interactions/W14.md#w14-049) 和 W14-160，H109。见 `activity_history_pair.py:43–48`，在可继续读取的页返回更早已用过的游标。A、B 拒绝回环，C、D 在 `activity_history_pair.mjs:461` 和 `activity_earlier_pair.mjs:247` 的同游标检查失败。[独立追加观察](../acceptance/001/cycles-ui.jsonl)保留原断言，桌面与触摸均看到服务返回 200 和新的公开后继。历史页从 60 增至 90 行，实时页从 59 增至 89 行，续取仍可用，没有错误和重试。这里只读，没有发送任务，失败后不推断后续原生总次数。后端复验须保留已确认行，拒绝异常页，可手动恢复，并核对同一游标停滞、旧页回环及正常新页。
 - **INT-026 · P2 · WebKit 替换终端实例**　F20-041、W23-097，T09、T03、T07。原版 Web 接主线 Python 通过。接 C 时在 `rust_terminal_browser.mjs:280` 等待旧连接关闭两次遇到 Socket error。[另两次观察](../acceptance/001/channels-C.json)中，一次正常、一次先错误再关闭。两次都验证原桥接关闭、断开界面、没有输入或结束请求，原生计数见[说明](../acceptance/001/channels.md)。由 Rust 和联调核对关闭时序，固定旧实例被替换的步骤复验。仍须区分协议关闭、浏览器异常和业务后果。
 - **INT-027 · P2 · Firefox 合成粘贴**　F20-034、W23-223、T12。原版 Web 的 Python 侧 mobile 在构造粘贴事件后等不到确认，Rust 侧首轮未执行。Chromium 同流程通过。复验只补足 Firefox 未携带的合成文本并先检查构造结果，完成 5 组双侧场景及原定输入计数检查。见[首轮与复验](../acceptance/001/channels-C.json)。交联调与终端测试维护者核对夹具，真实剪贴板仍需实际设备确认。
+
+## 001 · 跨内核复验
+
+[分组结果和复查](../acceptance/001/browser-gaps.md)同时补充 INT-001～008、021、024 和 025。以下三项无上游修复确认。
+
+- **INT-028 · P2 · 主线与前端核对目标错误提示**　F18-096、[W19-700](../product-inventory/interactions/W19-07.md#w19-700)、H088。一次静默读取错误后再前台补读。[首次条件](../acceptance/001/goal-clauses.jsonl)证明 A、C 的目标更新和用量展示成功，在“无旧错误”条件失败。B、D 验证用户操作错误另行保留且未产生目标写入。原定义记录了旧提示仍在的问题，需明确产品是否采纳新版行为。复验同时核对真实操作错误和手动刷新。
+- **INT-029 · P2 · 主线附件页和联调复核**　F13-020、W16-092，H086、H096。[A WebKit](../acceptance/001/other.jsonl)桌面、触摸各一次 ResizeObserver 循环类错误。在 `registry_fixture.mjs:75` 未通过最后检查，未继续核实末尾原生计数。B、C、D 通过。[A 复验](../acceptance/001/recheck-resize.jsonl)通过，但仍须检查切换附件和选择器时的布局更新。与 B 的 H101 首次失败分开追踪。
+- **INT-030 · P2 · 验证脚本核对账号提示语**　F03-034～036、038、046，W03-148～154，H018、023、026。A、C 首次分别在 `invitation_pair.mjs:64`、`issued_recovery_pair.mjs:50`、`recovery_deadline_pair.mjs:35` 等待新版文案超时。B、D 通过。独立[原版测试](../acceptance/001/auth-reference.jsonl)的 15 秒信号及单次提交检查完成，无原生会话作答。建议按页面版本明确文案，维持禁止自动重发的要求。

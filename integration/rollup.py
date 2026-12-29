@@ -13,6 +13,22 @@ from evidence import checked_group, context
 from paired import CASES, ENGINES, summarize
 from scripts.build.common import require
 
+PAGE_ERRORS = {"resize", "load", "other", "TypeError", "AbortError", "ReferenceError", "SyntaxError"}
+
+
+def boundary(data):
+    """Expose fixed categories only. Discard error objects, messages, URLs, and request details."""
+    counts = data["errors"], data["blocked"]
+    labels = data["categories"]
+    require(
+        all(type(n) is int and n >= 0 for n in counts)
+        and isinstance(labels, list)
+        and len(labels) == counts[0]
+        and set(labels) <= PAGE_ERRORS,
+        "Unexpected browser boundary report",
+    )
+    return {"blocked": counts[1], "errors": dict(sorted(Counter(labels).items()))}
+
 
 def tls_files(dist):
     """Recompute FE's runtime_pair raw-file and content-encoding digests from Devtool output."""
@@ -70,6 +86,9 @@ def verify(row, raw, expected, batch, proof):
             views.add((390, 844, "touch"))
         require(views == actual, "Wrong device evidence")
     clean = dict(row)
+    if "boundary" in report:
+        require(not row["passed"], "Unexpected successful page with captured error")
+        clean["boundary"] = boundary(report["boundary"])
     if not row["passed"]:
         reason = report.get("kind")
         clean["reason"] = reason if reason in ("assertion", "timeout") else "fixture-or-report"

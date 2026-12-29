@@ -453,3 +453,33 @@ run_matrix_probe cycles-ui --groups A B C D --cases trace-activity-history trace
 ```
 
 回环诊断只在固定摘要的测试副本中为旧断言增加可见行数、按钮和错误提示观察，不改游标或服务响应。不能与原用例在同一测试目录混合运行。
+
+### 同批专项与复验
+
+在运行目录外保存每次结果。下列命令复用 `run_matrix_probe`，按各自新目录调用。原版文字检查锁定三个用例的源摘要，只在 A、C 的单独目录启用。Chrome 内核的条件诊断对原有布尔表达式逐项定位，不改变等待时间。
+
+```bash
+core_others='focus order appearance menus stages report
+limits revision queue delivery coalesced history
+search batch selection detached uploads receipts
+prompts-current plan-order timeout competition denied'
+run_matrix_probe other --groups A B C D --cases $core_others --engines firefox webkit --views desktop touch
+run_matrix_probe cycles --groups C B D A --cases creation-paths activity-history activity-earlier interaction-popup \
+  --engines chromium firefox webkit --views desktop touch
+run_matrix_probe retention --groups A B C D --cases retention archives-pins archives-copy \
+  --engines chromium firefox webkit --views desktop touch
+run_matrix_probe registry-other --groups A B C D --cases registry-account registry-links registry-invitations registry-administration registry-members registry-recovery registry-deadline registry-invite-delivery registry-recovery-delivery registry-link-entry \
+  --engines firefox webkit --views desktop
+run_matrix_probe auth-reference --groups A C --cases registry-reference-invitations registry-reference-recovery registry-reference-deadline \
+  --engines chromium firefox webkit --views desktop
+detail='goal-usage task-views-start pending-dismissal'
+python -EsB integration/paired.py "$pins" "$matrix" "$space/goal-clauses" --groups A C B D --cases $detail \
+  --engines chromium --views desktop --explain || echo '保留首次未满足条件'
+python3 -EsB integration/rollup.py "$pins" "$matrix" "$space/goal-clauses.jsonl" "$space/goal-clauses" \
+  --groups A C B D --cases $detail --engines chromium --views desktop
+run_matrix_probe recheck-resize --groups A --cases uploads --engines webkit --views desktop touch
+run_matrix_probe recheck-retention --groups A --cases retention --engines webkit --views touch
+run_matrix_probe recheck-pins --groups B --cases archives-pins --engines firefox webkit --views touch
+run_matrix_probe recheck-forms --groups C --cases panels-forms --engines chromium --views desktop
+run_matrix_probe recheck-catalog --groups D --cases catalog-round --engines firefox --views touch
+```
