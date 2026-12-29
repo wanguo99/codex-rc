@@ -293,6 +293,9 @@ async fn submit(
             {
                 return Err(conflict("此安装不支持所选策略，或缺少自动升级确认。"));
             }
+            if active(&current) {
+                return Err(conflict("已有更新任务正在处理，请稍后再试。"));
+            }
             let old = current.get("revision").and_then(Value::as_str);
             if settings.revision.as_deref() != old && settings.revision.is_some() {
                 return Err(conflict("更新设置已变更，请重新读取。"));
@@ -336,6 +339,13 @@ fn channel(status: &Value) -> &str {
         .get("channel")
         .and_then(Value::as_str)
         .unwrap_or("stable")
+}
+
+fn active(state: &Value) -> bool {
+    state
+        .get("state")
+        .and_then(Value::as_str)
+        .is_some_and(|value| ACTIVE.contains(&value))
 }
 
 fn enqueue(dir: &Path, user_id: &str, channel: &str, request: &Request, install: bool) -> Api<()> {
@@ -439,5 +449,25 @@ mod tests {
             enqueue(dir.path(), "second-admin", "stable", &request, false),
             Err(conflict("操作编号已被其他更新任务使用。"))
         );
+    }
+
+    #[test]
+    fn queued_job_from_another_channel_is_not_published_or_replayed() {
+        let dir = tempfile::tempdir().unwrap();
+        atomic_write(
+            dir.path(),
+            POLICY,
+            &json!({"managed":true,"channel":"stable","period":"daily","strategy":"notify"}),
+        )
+        .unwrap();
+        atomic_write(
+            dir.path(),
+            JOB,
+            &json!({"id":Uuid::new_v4().to_string(),"action":"check","channel":"preview","state":"queued"}),
+        )
+        .unwrap();
+        let value = status(dir.path()).unwrap();
+        assert_eq!(value["state"], "idle");
+        assert!(value["operationId"].is_null());
     }
 }
