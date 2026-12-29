@@ -61,6 +61,27 @@ class WorkflowTests(unittest.TestCase):
                 self.shell(script, ok=False)
                 self.assertFalse((self.root / "ran").exists())
 
+    def test_only_manual_rehearsals_default_to_the_historical_baseline(self):
+        fallback = "7be4d14fe02e481562cd72bd9f836e92c7154103"
+        baseline = RELEASE.split("  PORTABLE_BASELINE: ", 1)[1].splitlines()[0]
+        self.assertIn("github.ref == 'refs/tags/v0.0.3' && '" + fallback + "'", baseline)
+        self.assertTrue(
+            baseline.endswith(
+                "|| vars.CODEX_RC_PREVIOUS_COMMIT || (github.event_name == 'workflow_dispatch' && '"
+                + fallback
+                + "') || '' }}"
+            )
+        )
+        step = "Check the release predecessor"
+        self.assertLess(RELEASE.index(step), RELEASE.index("./devtool build package"))
+        script = shell_step(RELEASE, step)
+        for previous in ("", "false", "abc123", "g" * 40, "a" * 40, "b" * 40 + "\n"):
+            with self.subTest(previous=previous):
+                log = self.shell(script, ok=False, PORTABLE_BASELINE=previous, GITHUB_SHA="a" * 40)
+                self.assertIn("CODEX_RC_PREVIOUS_COMMIT", log)
+        for previous in (fallback, "b" * 40):
+            self.shell(script, PORTABLE_BASELINE=previous, GITHUB_SHA="a" * 40)
+
     def test_failure_evidence_reaches_the_runner(self):
         class Job:
             reports = self.root / "private"

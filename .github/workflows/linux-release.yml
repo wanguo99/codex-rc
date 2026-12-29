@@ -12,8 +12,8 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # Public 0.0.4 still requires the explicit offline schema transition.
-  PORTABLE_BASELINE: ${{ (github.ref == 'refs/tags/v0.0.5' || github.ref == 'refs/tags/v0.0.5-rc.2') && '91a7096a5f8d24a3277621ad53b84c1f2bfaa533' || github.ref == 'refs/tags/v0.0.5-rc.1' && '0ea9d680365c88439c49e35cc67c8d64a1d4d94a' || github.ref == 'refs/tags/v0.0.4' && 'b0c3e1af0b735ddb3ab37605679c3490c3f4076c' || github.ref == 'refs/tags/v0.0.4-rc.2' && '75e3843e4dfb28e7cb22cdf7732208c7aa53f349' || github.ref == 'refs/tags/v0.0.4-rc.1' && '47a994c75ec0d1456bc063e0d9c381783cc7e3a3' || github.ref == 'refs/tags/v0.0.3' && '7be4d14fe02e481562cd72bd9f836e92c7154103' || vars.CODEX_RC_PREVIOUS_COMMIT || '7be4d14fe02e481562cd72bd9f836e92c7154103' }}
+  # Keep historical tag mappings. Only manual rehearsals may default to the old schema-24 baseline.
+  PORTABLE_BASELINE: ${{ (github.ref == 'refs/tags/v0.0.5' || github.ref == 'refs/tags/v0.0.5-rc.2') && '91a7096a5f8d24a3277621ad53b84c1f2bfaa533' || github.ref == 'refs/tags/v0.0.5-rc.1' && '0ea9d680365c88439c49e35cc67c8d64a1d4d94a' || github.ref == 'refs/tags/v0.0.4' && 'b0c3e1af0b735ddb3ab37605679c3490c3f4076c' || github.ref == 'refs/tags/v0.0.4-rc.2' && '75e3843e4dfb28e7cb22cdf7732208c7aa53f349' || github.ref == 'refs/tags/v0.0.4-rc.1' && '47a994c75ec0d1456bc063e0d9c381783cc7e3a3' || github.ref == 'refs/tags/v0.0.3' && '7be4d14fe02e481562cd72bd9f836e92c7154103' || vars.CODEX_RC_PREVIOUS_COMMIT || (github.event_name == 'workflow_dispatch' && '7be4d14fe02e481562cd72bd9f836e92c7154103') || '' }}
 
 jobs:
   build:
@@ -29,6 +29,14 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13.5'
+      - name: Check the release predecessor
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! "${PORTABLE_BASELINE:-}" =~ ^[0-9a-f]{40}$ || "$PORTABLE_BASELINE" == "$GITHUB_SHA" ]]; then
+            echo "::error::Set CODEX_RC_PREVIOUS_COMMIT to the full, distinct previous commit before tagging."
+            exit 1
+          fi
       - name: Verify the pinned Devtool binary
         shell: bash
         run: |
