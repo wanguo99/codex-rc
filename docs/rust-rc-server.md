@@ -10,7 +10,7 @@
 
 三个构建目标共用 Linux、Windows 和 macOS 的 SSH 连接代码。本轮在 Linux 上构建和运行隔离测试。Windows 与 Apple Silicon 已用 0.0.5 工作台进行交叉编译，Apple 使用 Zig 补充链接，仍待官方 SDK 构建及两平台原生实机验收。此前 Mac 试用包的最低系统标记为 macOS 13.0。两端试用包均未做开发者签名或公证。此阶段没有桌面窗口、安装器、Intel Mac 构建和旧库接管。不要拿试用程序替换生产服务。
 
-**已知兼容性问题**　配合主线 `ee625a36` 的 0.0.5 工作台使用时，Rust 试用程序仍标记为 0.0.4。[P5-03](progress/backend.md#p5-03) 的单目标和跨目标排序接口均返回 200，整组并发与浏览器回归仍待联验。设置面板保存返回 HTTP 422，即使只改主题也无法保存。参阅[P0 账号与操作](progress/backend-p0.md)、[P1 SSH 连接与恢复](progress/backend-p1.md)、[P2 会话与阅读](progress/backend-p2.md)和[早期主线增量](feature-inventory/updates/d2af81d9.md)。
+**与 0.0.5 工作台的兼容性**　Rust 试用程序版本仍为 0.0.4。原版 `ee625a36` 的完整设置保存已从 HTTP 422 恢复为 200。单目标及跨目标排序、触摸和键盘操作、冲突回滚、跨设备通知见 [P5 验收](progress/backend-p5.md)。已知差异包括损坏的操作批次在 Rust 返回 404，Python 仍可能返回成员。原始记录见 [P0](progress/backend-p0.md)、[P1](progress/backend-p1.md)、[P2](progress/backend-p2.md) 和[主线增量](progress/backend.md#main-9b68fa97)。
 
 ## 首次启动
 
@@ -39,7 +39,7 @@
 
 若首次启动中断，请保留原目录和文件，在交互终端使用相同配置重新运行。程序用 `.rust-init-v1` 和 `.rust-ready-v1` 核对初始化阶段、密钥及已提交的数据库镜像。已写入的密钥和已创建的管理员会保留。管理员创建后若初始密码尚未显示就中断，下次不会重印或重设密码。待初始化完成后停止 RC，再按下文创建应急管理员。请勿删除标记或借用 Python 工具打开该目录。
 
-从较早的 Rust 构建试用新版前，先停止对应的测试实例，在私有位置备份程序和完整专属状态目录。P2-03 增加会话删除标记，P3-05 增加异步问题关闭标记，P4-02 增加加密的阶段记录。P5-01、P5-03、P5-04、P5-06 分别增加菜单、勿扰归属、终端状态和计划阶段顺序。新版在核验主库和个人库结构后，在启动事务中将原有 Rust 个人库从版本 0～6 升至 7，保留外观、阅读位置、计划、关闭与删除记录。`--check` 只核验，不升级。旧程序拒绝新版个人库。需要回退时，保留新版目录，改用旧程序和升级前成套备份。
+从较早的 Rust 构建试用新版前，先停止对应的测试实例，在私有位置备份程序和完整专属状态目录。P2-03 增加会话删除标记，P3-05 增加异步问题关闭标记，P4-02 增加加密的阶段记录。P5 陆续增加菜单、勿扰归属、终端状态、计划阶段顺序、手机左滑目标与聊天按钮。新版在核验主库和个人库结构后，在启动事务中将原有 Rust 个人库从版本 0～7 升至 8，保留外观、阅读位置、计划、关闭与删除记录。`--check` 只核验，不升级。旧程序拒绝新版个人库。需要回退时，保留新版目录，改用旧程序和升级前成套备份。
 
 假设将示例复制为当前目录的 `rust-rc.toml`，可以用以下命令检查和启动。Windows 将程序名换为 `.\codex-rc.exe`。
 
@@ -210,7 +210,7 @@ self_ssh_socket = "windows-default"
 
 搜索历史消息需主动发起。在会话列表中每批最多检查 6 个候选会话。单会话每次最多检查 20 个条目，可能没有命中但仍能继续搜索。搜索位置有效期为 15 分钟，每次查询最多翻到第 100 页。达到上限后请缩小搜索范围。
 
-跨设备阅读位置限定在本人的目标、原生账号和会话范围内，归档与普通视图分别保存。回到最新会清除当前位置。关闭同步后原有位置保留。当前原版工作台保存完整设置仍受文首所列的 HTTP 422 问题影响。
+跨设备阅读位置限定在本人的目标、原生账号和会话范围内，归档与普通视图分别保存。回到最新会清除当前位置。关闭同步后原有位置保留。本人的另一设备关闭同步后，旧页面不能继续覆盖阅读位置。重新开启后可读回原进度。
 
 极长的原生分页位置会在加密后超过接口长度限制。此时服务向浏览器返回短引用，每个连接最多保留 64 个此类密文，合计不超过 1 MiB。连接更换或超出容量时，旧引用可能失效，请重新打开对应目录或会话。
 
@@ -246,7 +246,7 @@ self_ssh_socket = "windows-default"
 | `partial` | 已有实现中仍待补齐的部分，如有尚未接通的参数会列出名称。 |
 | `websocket` | 仍未接通的 WebSocket 路径。独立终端入口已接通，默认关闭。 |
 
-主线的 94 条 HTTP v2 路径、114 个操作均已注册。P5-03 的清单含 1 个类型化占位、1 个明确拒绝、0 个登记为部分实现的操作。`PATCH /api/v2/session-order` 已通过单目标和跨目标隔离保存，原 405 记录见[排序专项](feature-inventory/crosscheck.md#会话排序与原版接口回归)。
+冻结契约的 94 条 HTTP v2 路径、114 个操作均已注册。`--list-stubs` 中的路由、部分实现操作和 WebSocket 三个清单为空。完整功能还需逐项核对，尤需区分管理员更新控制面与实际安装和回退。`PATCH /api/v2/session-order` 的原 405 记录见[排序专项](feature-inventory/crosscheck.md#会话排序与原版接口回归)。
 
 工作区与成员查询仅返回当前用户的个人工作区和唯一所有者。平台管理员也不能列出其他工作区成员。写入前会在事务内复核角色、设备、工作区及登录签发时间。
 
@@ -260,9 +260,9 @@ Rust 可核验状态库内已激活的 Linux Socket 归属清单。登记时核�
 
 管理员可签发、查询和撤销自己的定向票据与开放邀请。邀请默认有效一天，可在 5 分钟至 30 天内指定有效期。给已启用普通账号签发的恢复码固定有效 15 分钟。凭据只在签发时显示一次，领取成功后失效。管理员签发的一次性恢复码和用户自行保存的恢复码使用不同入口。
 
-通过身份与对象检查后的占位响应带有 `X-RC-Stub: true`。账号、额度窗口、最近 90 个有效日桶和模型目录按当前连接读取。模型可按提供方选择，设置支持模型、推理强度和服务档位。权限和协作模式按原生能力及当前会话核验。删除诊断按账号核对派生和关联会话。无法证明归属或读取完整列表时隐藏标题，引用数显示未知。已登记为拒绝的写操作及无法安全给出空结果的查询返回 HTTP 422 和 `NOT_IMPLEMENTED`，并标记 `before_dispatch`，不会生成操作回执或调用原生写接口。工作台对 5xx 读取会按网络故障重试，因此这里使用明确的 4xx 响应。
+账号、额度窗口、最近 90 个有效日桶和模型目录按当前连接读取。模型可按提供方选择，设置支持模型、推理强度和服务档位。权限和协作模式按原生能力及当前会话核验。删除诊断按账号核对派生和关联会话。无法证明归属或读取完整列表时隐藏标题，引用数显示未知。
 
-P5-01 支持通过 `PUT /api/v2/appearance` 保存 `sessionMenuActions` 和 `sessionMenuOrder`，省略时保留原值。完整面板的其他新增字段暂未支持。P5-03 将个人库升到 5，补记已验证会话的勿扰归属。回退需要升级前完整状态。P5-02 可按设备投递 Web Push 和 Bark，固定 HTTPS 直连，不读取环境代理。已在断网容器通过模拟服务验证加密投递、前台抑制和失败后备用投递，未向实际设备发送。
+通过 `PUT /api/v2/appearance` 可同时保存 `sessionMenuActions`、`sessionMenuOrder`、`planStageOrder`、`chatSwipeLeft` 和 `chatButtons`。旧客户端省略字段时保留原值。明确提交空的聊天按钮数组会隐藏全部快捷控件。P5-02 可按设备投递 Web Push 和 Bark，固定 HTTPS 直连，不读取环境代理。已在断网容器通过模拟服务验证加密投递、前台抑制和失败后备用投递，未向实际设备发送。
 
 `ssh_terminal_enabled` 默认关闭。开启后，明确请求可以保存的 SSH 凭据单独认证，在会话目录或账号默认目录打开终端。权限由目标系统账号决定。Windows 使用临时终端并提示核对 UTF-8。Linux 可探测 tmux 槽位，未安装时新开请求可回退到临时终端，指定旧实例的请求不会静默替换。独立终端与 Codex 通道隔离。持久状态只保存槽位、实例和状态时间等元数据。
 
@@ -280,9 +280,9 @@ P4-03 可分别读取已接入会话的子智能体、目标及阶段。子智�
 
 Rust 在 [`rust/src`](../rust/src/) 独立实现 HTTP、WSS、SSH 和会话逻辑，运行时不启动 Python 服务。构建时直接内嵌主线 [Vue 工作台](../frontend/src/) 的 `frontend/dist`。本阶段保留主线完整的 `frontend/`、Python 服务和 [v2 源契约](api-v2.json)。本轮 Web 版本为 `0.0.5`，Rust 程序包为 `0.0.4`。`--package-info` 可核对 CLI 包信息；固定候选构建还会输出 `rustCommit`、`webCommit` 和 `buildProfile`。开发者直接运行未注入来源变量的构建会将这些字段置为 `null`，不得把空值当作来源证明。复现时请同时记录程序和前端构建来源。
 
-固定候选输出目录同时包含 `package-info.json`、`build-evidence.json` 和 `SHA256SUMS`。前者是二进制只读报告，后者记录构建提交、二进制摘要、报告摘要和构建模式；这些文件只描述候选，不构成正式发行或部署授权。
+固定候选输出目录同时包含 `package-info.json`、`build-evidence.json` 和 `SHA256SUMS`。构建脚本先用二进制只读报告核对 Rust 与 Web 的提交和模式，再记录提交、模式、程序与报告摘要，最后写入三份文件的校验和。来源不符时构建失败。
 
-同步主线时用 `git diff --exit-code main HEAD -- frontend/` 核对已提交的前端目录。按 [Rust 占位清单](../rust/src/stubs.rs) 逐项实现后，移除对应的占位登记，补充授权、成功、失败和操作核对测试。缺少的接口必须逐项处理，不为未知路径统一返回空数据。
+本分支使用 `git diff --exit-code ee625a36 HEAD -- frontend backend tests docs/api-v2.json docs/events-v2.json` 核对冻结基线。后续主线变化单独比较，命令见[增量复现](progress/backend.md#main-9b68fa97)。[路由清单](../rust/src/stubs.rs)不代替授权、成功、失败和操作回执测试。
 
 仓库根目录下使用 Node.js 22、Rust 1.101.0（含 rustfmt、Clippy）及相应系统的 C 编译工具链。Windows 原生构建推荐安装 MSVC C++ 构建工具和 Windows SDK，Mac 使用 Xcode Command Line Tools。先生成工作台，再编译带静态文件的 CLI。不要将运行目录或私有的主机文件放进 `frontend/dist`。
 
@@ -314,6 +314,8 @@ sha256sum -c SHA256SUMS
 小批开发可用 `bash scripts/verify-rust-container.sh --dist "$DIST" cargo fmt clippy preference build` 复用 `rust/target`。其中 `DIST` 是按当前基线构建的原版 `frontend/dist`。Linux x64 配齐 `.venv` 的 Python 3.13 依赖后，再用 `bash scripts/verify-rust-container.sh --dist "$DIST" preferences order terminal_transport` 在断网容器批量比较两个后端。`push` 子命令独立创建一次性本地 TLS 服务。指定 `--binary` 可改用已构建的候选，默认使用当前调试构建。测试只挂载源码、工具依赖和合成夹具所需文件，容器内无 Docker 套接字。
 
 同一台 Linux x64 主机的开发者可以共用 Docker 镜像 `codex-rc-rust-builder:1.101.0`。拿到镜像后直接运行下列命令，跳过 `make builder` 和 `prepare`。宿主机需要 Bash、Git、Docker 和常用文件工具。使用具有 Docker 权限的普通用户。
+
+在本开发机用 `export TMPDIR=/builder/RAN TMP=/builder/RAN TEMP=/builder/RAN`。脚本用 `mktemp -d` 建独立目录，结束清理。另一个可写父目录可用 `RUST_TMPDIR` 指定。保留开发缓存和明确指定的验收输出。原生 Unix 入口仅在断网容器内把 CLI 的固定 Socket 目录映射到此次专用目录。`bash scripts/test-rust-native-clients.sh "$RC" --loopback` 使用同一官方代理和回环 WebSocket 监听。
 
 ```bash
 bash scripts/container-build-rust.sh dev
