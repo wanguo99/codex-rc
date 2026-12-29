@@ -558,3 +558,20 @@ python -EsB integration/reference_cases.py "$pins" "$matrix" "$space/reference-Y
 ```
 
 第一步核对 104 个模块各自的执行和跳过列表摘要，独立索引历史 U、Y 和主线变更。第二步在隔离依赖环境取锁定的前端独立脚本，逐条点名 Y001～019，分别搭配 A、B 两组已验证的网页。输出保留每条状态、日志摘要和构建编号，正文只在私有目录。
+
+## 独立维护与队列
+
+```bash
+python -EsB integration/maintenance.py "$pins" "$matrix" "$space/local-cli" "$space/maintenance.json"
+```
+
+使用同一锁定环境。复核四组程序和输出参数，逐组使用全新的空目录。另以独立进程重放主线 `PlanHistory`、`Notifications` 的短队列检查，禁止外部网络，受控替换写入和通知投递。日志留在私有区。
+
+## 空白会话
+
+```bash
+run_matrix_probe blank-001 --groups A D B C --cases blank-immediate blank-rendered --engines chromium --views desktop touch
+run_matrix_probe blank-other-001 --groups C B D A --cases blank-immediate blank-rendered --engines firefox webkit --views desktop touch
+```
+
+页面分别在确认首条写入或另外确认首条消息已显示后刷新。前端原始脚本仅提供 Python 启动。C、D 只在锁定摘要的测试副本中要求指定 Rust 单文件并核实服务身份，保留原生观察顺序、数量、内容、前端行为和失败条件。回执按页面与原生检查分别核对，禁止用任一半替代另一半。

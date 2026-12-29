@@ -351,3 +351,61 @@ def additional_observation(src, scenarios):
             raise ValueError("Ambiguous observation")
         text = text.replace(old, new)
     path.write_text(text)
+
+
+BLANK = ("immediate", "rendered")
+BLANK_PAGE = {
+    "F11-018.selection",
+    "F11-018.link",
+    "F16-011.empty",
+    "F11-002.first",
+    "F11-002.tail",
+    "F11-018.file",
+    "F11-006.reuse",
+    "F11-006.deleted",
+    "F16-011.ordinary",
+    "F16-011.retry",
+    "F16-011.send",
+    "F16-011.read",
+    "FE3.account.scope",
+}
+BLANK_NATIVE = {"F11-002.native", "F11-018.native", "F11-006.native", "F16-011.native"}
+BLANK_SHA = "8aeb54e0f89649839f1d227dbf923333f378ac148f2e1564517cd008f7a0d2bd"
+
+
+def blank_result(scenario, report):
+    variant = report.get("case")
+    page = [v["id"] for v in report.get("checks", [])]
+    native = [v["id"] for v in report.get("serviceChecks", [])]
+    events = report.get("events", {})
+    expected = BLANK_PAGE | ({"F16-011.rendered"} if variant == "rendered" else set())
+    return (
+        variant in BLANK
+        and scenario == "blank-" + variant
+        and sorted(page) == sorted(expected)
+        and sorted(native) == sorted(BLANK_NATIVE)
+        and all(type(val) is int and val >= 0 for val in events.values())
+        and events.get("installed", 0) >= 2
+        and events.get("unhandledRejection") == events.get("scriptError") == 0
+    )
+
+
+def blank_target(src):
+    # The original probe has no binary argument. No changes to observed frames, counts, or UI.
+    path = src / "scripts/frontend_acceptance/fe13_blank_pair.py"
+    raw = path.read_bytes()
+    if sha256(raw).hexdigest() != BLANK_SHA:
+        raise ValueError("Review blank scenario")
+    code = raw.decode()
+    for old, new in (
+        ('assert mode == "python" and', 'assert mode == "rust" and'),
+        (
+            "args = parser.parse_args()",
+            'parser.add_argument("--rust-binary", type=Path, required=True)\n    args = parser.parse_args()',
+        ),
+        ("run(home, None, args.narrow", "run(home, args.rust_binary.resolve(strict=True), args.narrow"),
+    ):
+        if code.count(old) != 1:
+            raise ValueError("Ambiguous service binding")
+        code = code.replace(old, new)
+    path.write_text(code)

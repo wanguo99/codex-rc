@@ -15,6 +15,7 @@ from current_contract import CURRENT, select_current
 from evidence import checked_group, context
 from explain import ACCOUNT_NOTICE, CLAUSES, instrument, observe_cycles, reference_notice
 from explain import NOTICE_429, NOTICE_IDS, PROMPT_CASES, PROMPT_IDS, additional_observation
+from explain import BLANK, blank_target, blank_result
 from prepare_matrix import extract
 from scripts.build.artifacts import manifest
 from scripts.build.common import digest, private, require
@@ -86,6 +87,8 @@ for ref_case in ACCOUNT_NOTICE:
 for prompt_case in PROMPT_CASES:
     CASES[prompt_case] = CASES["prompts-current"]
 CASES[NOTICE_429] = CASES["registry-links"]
+for variant in BLANK:
+    CASES["blank-" + variant] = "fe13_blank_pair --case " + variant
 ENGINES = ("chromium", "firefox", "webkit")
 CLIENTS = {"W18-272", "W18-631", "W18-647", "W18-660", "W18-764", "W18-765", "W18-768"}
 EVENTS = {
@@ -199,6 +202,7 @@ def summarize(report, code, engine, group, scenario, count):
             or {"INT.prompt.first.1", "INT.prompt.first.2"}.issubset(ids)
         )
         and (scenario != NOTICE_429 or NOTICE_IDS.issubset(ids))
+        and (not scenario.startswith("blank-") or blank_result(scenario, report))
         and (
             scenario not in ACCOUNT_NOTICE
             or (group in ("A", "C") and ACCOUNT_NOTICE[scenario][2].issubset(ids))
@@ -296,6 +300,8 @@ def run(args):
                 observe_cycles(src, scenarios)
                 reference_notice(src, scenarios, group)
                 additional_observation(src, scenarios)
+                if group in "CD" and any(s.startswith("blank-") for s in scenarios):
+                    blank_target(src)
                 if args.explain:
                     instrument(src, [name for name in scenarios if name != "clients"])
                     env["RC_INT_DETAIL"] = "1"
