@@ -6,6 +6,27 @@
 
 在 `db33abcca7e3` 上复现的[模拟传输初始化与 WebKit 上传失败](commercial-readiness-assessment.md)已修复。见[当前命令与隔离验证结果](commercial-p0-verification.md)。长稳、真机与实际部署验收仍独立记录。
 
+<a id="devtool-checks"></a>
+## 容器测试
+
+在仓库根目录按[容器构建说明](shared-release.md#container-builder)核对工具来源，使用与主线 CI 一致的原版配置。
+
+```bash
+./devtool build test -b config-origin-backend-origin-frontend
+```
+
+此命令冻结一次源码，依次执行[任务图](../configs/build/build-baseline.toml)中的五组测试。排查故障时可将 `test` 换为表中任务名。单组通过只说明该组覆盖的范围。
+
+| 任务 | 主要检查 |
+| --- | --- |
+| `test-framework` | 宿主机运行 Devtool 配置、快照、缓存、产物和工作流的隔离测试 |
+| `test-contract` | 重生成 HTTP、事件和前端类型，与本轮快照比对，检查 API 兼容性 |
+| `test-frontend` | npm 生产依赖审计、领域、体积、性能、可访问性、Chromium 和共享登录夹具 |
+| `test-backend` | Python 依赖审计、Ruff 和后端全量用例 |
+| `test-integration` | 启动本轮单文件，核对 HTTPS 资源、双客户端交互、改密和重启 |
+
+查看 `output/config-origin-backend-origin-frontend/build/check/inputs.json` 中的 `run`，按同一编号在 `.local/acceptance/<run>/config-origin-backend-origin-frontend/` 查找任务回执和失败附件。每次调用生成新的编号。确认测试通过时核对该次退出码和回执，避免混入其他批次的结果。
+
 ## 离线协议核验
 
 使用目标版本 CLI 在临时目录导出，不连接共享后台。记录 CLI 版本，按[协议证据表](architecture-overview.md#protocol-evidence)区分静态声明和运行验证。
@@ -232,7 +253,7 @@ Linux 单文件冒烟还会核对新候选首次运行和重启的服务日志�
 
 ## 本地工程质量检查（M6.3）
 
-本地质量检查可在 `frontend` 目录运行。容器验证入口见 [container-job.sh](../scripts/container-job.sh)。交互性能和延迟夹具与产品组件共用 TypeScript 检查。
+本地质量检查可在 `frontend` 目录运行。完整验证见[容器测试](#devtool-checks)。交互性能和延迟夹具与产品组件共用 TypeScript 检查。
 
 ```bash
 cd frontend

@@ -18,12 +18,26 @@ env:
 jobs:
   build:
     runs-on: ubuntu-22.04
-    timeout-minutes: 30
+    timeout-minutes: 120
+    outputs:
+      previous_sha256: ${{ steps.package.outputs.previous_sha256 }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
           persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13.5'
+      - name: Verify the pinned Devtool binary
+        shell: bash
+        run: |
+          set -euo pipefail
+          expected='65a778f01c9627ab369b6325611b504f725024040dba5c978ac83b027a89b4c4  devtool'
+          [[ -x devtool && ! -L devtool && -f devtool.sha256 && ! -L devtool.sha256 ]]
+          [[ "$(sha256sum devtool)" == "$expected" ]]
+          [[ "$(<devtool.sha256)" == "$expected" ]]
+          [[ "$(./devtool --version)" == 0.35.13 ]]
       - if: github.ref_type == 'tag'
         name: Validate the release version
         run: |
@@ -38,10 +52,13 @@ jobs:
           assert (Path("docs/releases") / (tag + ".md")).is_file()
           PY
       - name: Build and verify the Linux candidate in the shared builder
+        id: package
         shell: bash
         run: |
+          set -euo pipefail
+          umask 077
           log="$RUNNER_TEMP/package.log"
-          if ! make package OUT="$GITHUB_WORKSPACE/candidate" 2>&1 | tee "$log"; then
+          if ! OUT="$GITHUB_WORKSPACE/candidate" ./devtool build package -b config-origin-backend-origin-frontend 2>&1 | tee "$log"; then
             while read -r kind name rest; do
               if [[ "$kind" =~ ^(FAIL|ERROR):$ && "$name" =~ ^test_[a-zA-Z0-9_]+$ ]]; then
                 echo "::error::Backend test failed: $name"
@@ -49,10 +66,13 @@ jobs:
             done < "$log"
             exit 1
           fi
+          previous=$(sha256sum candidate/baseline-bin/codex-rc)
+          echo "previous_sha256=${previous%% *}" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         with:
           name: linux-native-build
           path: |
+            candidate/candidate.json
             candidate/baseline-bin/codex-rc
             candidate/release-bin/codex-rc-linux-amd64
             candidate/release-bin/evidence.json
@@ -80,6 +100,38 @@ jobs:
           curl -q --fail --location --proto '=https' --retry 3 --max-time 120 \
             "https://github.com/wanguo99/codex-rc/archive/$GITHUB_SHA.tar.gz" -o "$RUNNER_TEMP/source.tar.gz"
           python scripts/check-release-source.py "$RUNNER_TEMP/source.tar.gz" "$GITHUB_SHA"
+      - name: Match the candidate receipt to the downloaded artifacts
+        env:
+          PREVIOUS_BINARY_SHA256: ${{ needs.build.outputs.previous_sha256 }}
+        shell: bash
+        run: |
+          python3 -I - <<'PY'
+          import hashlib, json, os
+          from pathlib import Path
+          root = Path("candidate")
+          report = json.loads((root / "candidate.json").read_bytes())
+          evidence = json.loads((root / "release-bin/evidence.json").read_bytes())
+          assert report["profile"] == "config-origin-backend-origin-frontend"
+          assert report["mode"] == "package" and report["dirty"] is False
+          assert report["commit"] == evidence["commit"] == os.environ["GITHUB_SHA"]
+          assert evidence["trackedSourceModified"] is False
+          assert evidence["resources"]["commit"] == report["commit"]
+          assert report["previousCommit"] == evidence["resources"]["previousCommit"] == os.environ["PORTABLE_BASELINE"]
+          assert report["stagedFrontendSha256"] == evidence["resources"]["frontendSha256"]
+          assert report["binarySha256"] == evidence["packageSha256"]
+          for name in ("component-inventory.json", "notice-review.json"):
+              review = json.loads((root / name).read_bytes())
+              assert review["commit"] == report["commit"] and review["previousCommit"] == report["previousCommit"]
+              assert review["packageSha256"] == report["binarySha256"]
+          with (root / "baseline-bin/codex-rc").open("rb") as stream:
+              assert hashlib.file_digest(stream, "sha256").hexdigest() == os.environ["PREVIOUS_BINARY_SHA256"]
+          for field, path in [
+              ("archiveSha256", "dist/codex-rc-linux-amd64.tar.gz"),
+              ("binarySha256", "release-bin/codex-rc-linux-amd64"),
+          ]:
+              with (root / path).open("rb") as stream:
+                  assert hashlib.file_digest(stream, "sha256").hexdigest() == report[field]
+          PY
       - run: python -m pip install -r requirements.lock
       - run: chmod +x candidate/baseline-bin/codex-rc candidate/release-bin/codex-rc-linux-amd64
       - env:

@@ -15,6 +15,8 @@
 
 ## Linux 单文件发行候选
 
+在干净的完整检出中按[容器构建说明](shared-release.md#container-builder)核对工具来源、选择前序并运行 `./devtool build package -b config-origin-backend-origin-frontend`。对照本轮 `candidate.json` 与 `release-bin/evidence.json` 中的提交、前序、资源和程序摘要，核对归档摘要。GitHub 工作流在构建前独立校验 Devtool 的固定摘要和版本，Ubuntu 24.04 复验作业在执行下载的程序前，核对前序程序的独立作业输出摘要、候选证据及两份复核清单。内部报告只随 `linux-native-build` 交接，公开归档仍为六个成员。
+
 2026-12-20 手动候选 [#50510236969](https://github.com/wanguo99/codex-rc/actions/runs/50510236969) 在 `40b7ec60dc77dff7a686ed6d855a2bb593885ceb` 成功。Ubuntu 22.04 构建和 Ubuntu 24.04 归档复验通过，含公开源码核对、升级回退、解包比对及启动。另从 GitHub 匿名下载该提交源码核对 537 个文件通过。publish 按设计跳过，未创建发行。
 
 登录 GitHub 后可在保留期内下载[候选包](https://github.com/wanguo99/codex-rc/actions/runs/50510236969/artifacts/17318454782)和[内部构建与复核材料](https://github.com/wanguo99/codex-rc/actions/runs/50510236969/artifacts/17319077252)。GitHub 报告的候选制品外层 ZIP SHA-256 为 `ca221287fd45daacac6145cdcf3460e0f3aaa2ed4e1934d68e78c1f025f54a8e`。匿名下载制品返回 HTTP 401，云端包内校验依据工作流结果，未在本机独立下载复算。解压 ZIP 后使用附带的 SHA256SUMS 核对 tar.gz。
@@ -23,11 +25,11 @@
 
 2026-12-19 手动候选 [#50505136699](https://github.com/wanguo99/codex-rc/actions/runs/50505136699) 在 `78c941c` 通过容器构建、Ubuntu 24.04 升级回退及解包实测。仅上传内部制品，未签名或发布。该次运行早于公开源码校验和两份清单的引入。
 
-`make package` 另生成内部复核材料 `notice-review.json`，含构建虚拟环境、CPython、指定 Ubuntu 包及两版前端非开发依赖中的声明。以 `packageSha256` 对齐组件清单，在 `components` 按组件查找原文摘要，在 `textsBySha256` 取原文。先核对 `missingTexts`，再对照成品补查内联、静态链接和未识别组件。构建工具可能未进入成品。此材料不能直接用作最终对外 NOTICE。
+`./devtool build package` 另生成内部复核材料 `notice-review.json`，含构建虚拟环境、CPython、指定 Ubuntu 包及两版前端非开发依赖中的声明。以 `packageSha256` 对齐组件清单，在 `components` 按组件查找原文摘要，在 `textsBySha256` 取原文。先核对 `missingTexts`，再对照成品补查内联、静态链接和未识别组件。构建工具可能未进入成品。此材料不能直接用作最终对外 NOTICE。
 
 在 `78c941c` 与前序 `5e51d8f` 的隔离容器复核中，130 个复核条目对应 88 份不同文本。http_ece 1.2.1 的安装包未包含许可文本。仅在该版本模块与[上游固定提交](https://github.com/martinthomson/encrypted-content-encoding/tree/676b0096206abc8b7689ea714c920a3c9a1d32dc/python/http_ece)字节摘要一致时，采用[上游许可原文](https://github.com/martinthomson/encrypted-content-encoding/blob/676b0096206abc8b7689ea714c920a3c9a1d32dc/LICENSE)的[仓库副本](../packaging/notices/http_ece-1.2.1.LICENSE)。实际发行时仍需复核对应源码和第三方声明的交付。
 
-本地 `make package` 和 `make update` 生成的 `component-inventory.json` 位于 `dist/` 同级，在 CI 中随内部制品 `linux-native-build` 留存。用 [清单脚本](../scripts/inventory-linux-candidate.py) 读取可信构建的单文件前先核对 evidence 中的大小和 SHA-256。清单列出 PYZ 模块、PyInstaller 二进制条目、字体、声明及前端脚本样式，对后四组记录解包字节摘要，并核对 Pele/Lucide 声明与仓库原件相同。公开升级包仍保留六个成员。
+选定配置后，本地 `./devtool build package` 和 `./devtool build update` 生成的 `component-inventory.json` 位于 `dist/` 同级，在 CI 中随内部制品 `linux-native-build` 留存。用 [清单脚本](../scripts/inventory-linux-candidate.py) 读取可信构建的单文件前先核对 evidence 中的大小和 SHA-256。清单列出 PYZ 模块、PyInstaller 二进制条目、字体、声明及前端脚本样式，对后四组记录解包字节摘要，并核对 Pele/Lucide 声明与仓库原件相同。公开升级包仍保留六个成员。
 
 在本地 `78c941c` 样本上识别到 1,257 个 PYZ 模块、103 个二进制条目、59 个字体文件、9 个声明文件和 65 个 JS/CSS 文件。条目数不是独立依赖数。复核时需对照本版和前序保留资源，核对 Python 运行时、SQLite、OpenSSL、Pillow 随包库、KaTeX 字体及打包进脚本的第三方代码。内联、静态链接和改名组件可能不在声明分组，清单不替代 NOTICE 或独立许可审查。
 
