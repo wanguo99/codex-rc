@@ -55,6 +55,7 @@ function check(title, run) {
     const browser = {
       window: Object.assign(new EventTarget(), { setInterval, setTimeout }),
       document: Object.assign(new EventTarget(), { visibilityState: 'visible', querySelectorAll: () => [] }),
+      HTMLElement: class {},
       requestAnimationFrame: () => 1,
       cancelAnimationFrame() {},
       ResizeObserver: class {
@@ -350,6 +351,123 @@ check(
     assert.equal(writes.length, 1)
   },
 )
+check(
+  'W18-629 a submitted detail can change its signature before the count-only index arrives',
+  async ({ props, choose, reads, writes, keys, advance, resolved }) => {
+    choose()
+    writes[0].resolve({ state: 'awaiting_confirmation' })
+    await flush()
+    const waiting = view(['a', 'b'])
+    Object.assign(waiting.pending[0], { submitted: true, contextVersion: 'b'.repeat(64) })
+    reads.at(-1).resolve(waiting)
+    await flush()
+    assert.deepEqual(keys(), ['b'])
+    await advance()
+    const newer = view(['a', 'b'])
+    newer.pending[0].contextVersion = 'c'.repeat(64)
+    reads.at(-1).resolve(newer)
+    await flush()
+    assert.deepEqual(keys(), ['a', 'b'])
+    assert.deepEqual(resolved, [])
+    assert.equal(writes.length, 1)
+    props.sources = [source(['b'], 2)]
+    await flush()
+    assert.deepEqual(keys(), ['b'])
+  },
+)
+
+check(
+  'W18-629/646 a count-only answer stays retired when its sibling refreshes with submitted details',
+  async ({ props, choose, reads, writes, keys, resolved }) => {
+    choose()
+    writes[0].resolve({ state: 'awaiting_confirmation' })
+    await flush()
+    const delayed = reads.at(-1)
+    props.sources = [source(['b'], 2)]
+    await flush()
+    delayed.resolve(view(['a', 'b']))
+    await flush()
+    const waiting = view(['a', 'b'])
+    Object.assign(waiting.pending[0], { submitted: true, contextVersion: 'b'.repeat(64) })
+    assert.notEqual(reads.at(-1), delayed)
+    reads.at(-1).resolve(waiting)
+    await flush()
+    assert.deepEqual(keys(), ['b'])
+    props.sources = [source(['a', 'b'], 3)]
+    await flush()
+    assert.deepEqual(keys(), ['b'])
+    const replacement = view(['a', 'b'])
+    replacement.pending[0].contextVersion = 'c'.repeat(64)
+    reads.at(-1).resolve(replacement)
+    await flush()
+    assert.deepEqual(keys(), ['a', 'b'])
+    assert.equal(writes.length, 1)
+    assert.deepEqual(resolved, [])
+  },
+)
+
+for (const ordering of ['receipt first', 'index first', 'other device', 'uncertain first']) {
+  check(
+    'W18-625/629/643 the last answer key leaves a count-only index · ' + ordering,
+    async ({ dock, props, advance, choose, reads, writes, keys, resolved, status }) => {
+      props.sources = [source(['a'], 2)]
+      await flush()
+      reads.at(-1).resolve(view(['a']))
+      await flush()
+      assert.deepEqual(keys(), ['a'])
+      const local = ordering !== 'other device'
+      if (local) {
+        choose()
+        assert.equal(writes.length, 1)
+        if (ordering !== 'index first') writes[0].resolve({ state: 'awaiting_confirmation' })
+        await flush()
+        assert.deepEqual(keys(), [])
+      } else await advance()
+      if (ordering === 'uncertain first') {
+        props.sources = [{ ...source([], 3), uncertain: true }]
+        await flush()
+      }
+      const inFlight = reads.at(-1)
+      props.sources = [source([], 4)]
+      await flush()
+      if (ordering === 'index first') {
+        assert.equal(writes[0].current(), false)
+        writes[0].resolve({ state: 'awaiting_confirmation' })
+      } else {
+        assert.equal(inFlight.signal.aborted, true)
+        inFlight.resolve(view(['a']))
+      }
+      await flush()
+      // An empty heading counts as a window too. No background read may
+      // automatically re-open submitted details or settle the badge.
+      assert.deepEqual(keys(), [])
+      const count = reads.length
+      await advance(interval * 2)
+      assert.equal(reads.length, count)
+      assert.deepEqual(keys(), [])
+      assert.deepEqual(resolved, [])
+      dock.open(props.sources[0])
+      await flush()
+      assert.equal(reads.length, count + 1)
+      const submitted = view(['a'])
+      submitted.pending[0].submitted = true
+      reads.at(-1).resolve(submitted)
+      await flush()
+      assert.deepEqual(keys(), ['a'])
+      const entry = dock.front.value
+      assert.equal(entry.request.submitted, true)
+      assert.equal(dock.canUseRequest(entry.group, entry.request), false)
+      dock.answer(entry.group, 'a', { choice: 'decline' })
+      assert.equal(writes.length, Number(local))
+      status.value = 'done'
+      props.sources = []
+      await flush()
+      assert.deepEqual(keys(), [])
+      assert.deepEqual(resolved, [true])
+    },
+  )
+}
+
 check(
   'W18-637/638 four independent groups can read at once, hidden requests stop polling',
   async ({ dock, props, reads, advance }) => {

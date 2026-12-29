@@ -246,7 +246,14 @@ export function useDock(
           const id = interactionKey(scope, item.key)
           const held = retiring.get(id)
           const version = held?.answer ? item.contextVersion : item.dismissVersion
-          if (held && validContextVersion(version) && version !== held.version) {
+          // Delivery itself can change the signed detail. A submitted copy
+          // of our answer is not a new question to pop up.
+          if (
+            held &&
+            !(held.answer && (item.submitted || !startedKeys.includes(item.key))) &&
+            validContextVersion(version) &&
+            version !== held.version
+          ) {
             retiring.delete(id)
             hidden.delete(id)
           }
@@ -327,6 +334,18 @@ export function useDock(
       group.lastStatus = status
       const source = byKey.get(key)
       if (source) {
+        // Python can retain the pending count after the last answer key is
+        // delivered. Retire the old cards and their reads without resolving
+        // the badge. An explicit open of the count may still show its receipt.
+        if (
+          status === 'ready' &&
+          !source.uncertain &&
+          !source.keys.length &&
+          (group.automatic || group.source.keys.length)
+        ) {
+          remove(group)
+          continue
+        }
         const keysChanged = !sameRequestKeys(source.keys, group.source.keys)
         if (keysChanged && status === 'ready' && !source.uncertain) {
           // An authoritative complete pending index can retire an individual
@@ -359,7 +378,7 @@ export function useDock(
       }
     }
     const recheck = new Set<string>()
-    for (const [id, { scope, key, revision }] of retiring) {
+    for (const [id, { scope, key, revision, answer }] of retiring) {
       const status = props.status(scope)
       const source = byKey.get(keyOf(scope))
       if (!hidden.has(id) || status === 'gone') retiring.delete(id)
@@ -372,6 +391,9 @@ export function useDock(
         const group = groups.get(keyOf(scope))
         const snapshot = group?.snapshot
         if (group && snapshot?.pending.some((item) => item.key === key)) {
+          // A sibling refresh can still include the submitted answer. Keep
+          // its dismissal until that detail clears or a new version arrives.
+          if (answer && source?.keys.length) continue
           group.notices.delete(key)
           group.windowErrors.delete(key)
           group.drafts.delete(key)
