@@ -382,6 +382,49 @@ bash scripts/verify-rust-cross.sh "$(git rev-parse HEAD)"
 <a id="p6-05"></a>
 ## 2026-12-29 · P6-05 合成 Python 副本导入边界核对
 
+### 2026-12-29 第 79/84 阶段逐项复核
+
+实现 `045bbc01aab009a57c2334f5a11b32d596e4965b`。复核原序号 901～914 的 14 项，P6 累计 96/122。本轮复核 **916/942**，已实现 **911**，部分实现 5，未进入本轮 26，待收尾 31。 F24-049 增补产品源码树一致的 Web 锚点。原始记录保留。
+
+- F24-047～049、051、052、147。[显式导入](../rust-rc-server.md#显式导入-python-合成副本)只处理已停服的合成 Python 副本。原始结构 21～25 逐份核对档案、设备、原库凭据和操作号。Python 逐份验证旧版中央快照并恢复。新 Rust 目录转换个人库和已提交的 WAL，缺少个人库时建立独立空库。隔离期间拒绝启动。源库仍可登录，副本旧登录、一次性授权和推送失效。结构 25 的未决操作转未知，21～24 的升级在提交中或待确认时中止。显式应用前两边持锁，重新计算撤权与账本差异。结构合法但排序或显示名称发生改变的副本无法放行。重新登录后核对 HTTPS、六个 v2 操作及原库没有被修改。
+- 原有 `prepare-upgrade` 保持旧版格式，返回经验证的独立备份，升级只作用于新目录。另用后续 P6-08 演练夹具预验当前单文件，结构 25 不迁移、24 两份备份、21～23 各一份。跨版本均经隔离、再次预览与明确放行，源库不变。该夹具的固定入口和详证见 [P6-08](#p6-08)。
+- F24-073、075、076、082～084、132。归档按写入量递增，末块在落盘及签名复查成功后报告。验证清单、归档、平台、来源、完整前驱和受测文件。仅文档变更不调用发布，Web 与运行源码变化才重建。合成用户计时器初次 10 秒、空闲 15 秒、精度 2 秒，工作器启停超时 15/5 分钟。限流中连续两次唤醒均未引起检查或安装，正常到期后按委托继续。真实计时器没有启用。
+- F24-118。三类凭据按批续跑，单批后剩两条，替换候选密钥被拒。模拟持久化中断、Python 与 Rust 交替续跑、重新登录和三代备份。审计与密钥版本一致。
+
+**固定程序和更新**　新装程序 SHA-256 `07eacd6d844bc8d4870c4fa201046220d8e2bd099c2ec1909d48327d12348b3d`。以第 78 阶段 `510d25b8` 新装单文件为前驱，在无远端、临时主线副本构建更新程序 `826ee8ca817be6572e8e02ba2b04406e89c8a1d3f0ca23c471ce48cd09ab4798`。归档 `ac2d48b6eab5862445c035034d100b571d13c0d8e2826d37b697f8e85d552d6b`，受测回执 `586949702c8dd9bb5283eedca39d96a6f88e6853087f4b7198d3bcab727f6511`。独立断网签名后逐字段比对回执，再用同档实测工作器 17 项全部通过。进程与配置漂移、签名故障、撤权、在途操作、待确认和个人库待迁移阻止换包。可恢复时复查旧程序，意外结构导致自动回退不安全时保持事务和两份文件并报告人工处理。前置演练另用第 77 至 78 阶段的固定程序复核了同一流程。
+
+**验证及原始失败**　Rust 格式、Clippy、484 项单测、schema、开发构建和 Linux x64 单文件通过。4 个默认忽略入口分别运行签名及下载 16 项、日志 5 项和个人库导入驱动。Windows x64、Apple Silicon 的主程序及测试程序交叉构建通过，Apple 保留无 xcrun 提示。Python 参考与工具 204 项通过。第一次批量运行缺少只读锁文件且容器目录掩码不符，19 项失败、13 项错误，修正验证容器后原断言通过。导入原型把回退材料提前放入空目标导致恢复拒绝，改为独立暂存、验后移入。调试程序没有发布信息，换包脚本在 `--package-info` 处停止，已用固定候选复验。同一固定候选 36 组通过，另增 8 组通过。双端均覆盖 P6 的 H006、007、027、029、036、037、045、114。
+
+**回退和限制**　保留 Python 原始副本与个人库，单独核验回退快照及密钥。明确放行不会自动切换路径。停用 Rust 后先核查离线期间新增操作和撤权，不将旧程序直接指向 Rust 状态。仅在合成环境演练，未使用真实配置、会话、推送设备或发布凭据。平台实机、依赖回执、许可文本及长稳缺项沿用上一批。
+
+**复现**　按 [P5 隔离环境](backend-p5.md#复现)准备干净的实现提交与原版 Web。按[独立签名作业](../rust-rc-linux-verify.md#私有候选的构建与独立签名)在临时无远端仓库复现私有更新。`OLD` 是第 78 阶段新装程序，`SIGNED` 和 `PUB` 是绑定该程序的本批签名目录与一次性测试公钥。
+
+```bash
+set -euo pipefail
+umask 077
+scratch=$(mktemp -d /builder/RAN/rc79.XXXXXXXX)
+trap 'rm -r -- "$scratch"' EXIT
+export TMPDIR="$scratch" TEMP="$scratch" TMP="$scratch"
+bash scripts/verify-rust-container.sh cargo fmt clippy build all release-vectors release-journal personal-import
+bash scripts/verify-rust-container.sh schema
+bash scripts/verify-rust-container.sh unit test_rust_publish_build test_rust_linux_gate test_rust_publish_source test_rust_publish_window test_rust_release_sign test_github_update test_portable_updates test_offline_upgrade test_monitor test_service_operations test_web_accounts test_registry_vault test_socket_ownership test_release_publisher test_release_source test_release_journal test_binary_release test_linux_release
+bash scripts/container-build-rust.sh dev
+OUT="$scratch/new" bash scripts/container-build-rust.sh build
+RC="$scratch/new/codex-rc"
+args=()
+for suite in stage_restore restore_cleanup restore_reconciliation python_import prepare_upgrade upgrade_cli reconciliation online_backup backup_keys key_status web_rotation vault_rotation vault_restart vault dedicated credential_setup managed_updates update_jobs update_flows update_polling update_access update_browser package_info platform_package v2_contract auth audit monitor_report startup service_exit shutdown accounts recovery_proofs tickets reset_races restore_triggers order_receipts order target_policy bindings revocation active_catalog scan_supervision diagnostics; do
+  args+=(--suite "$suite")
+done
+.venv/bin/python -B scripts/rust_regression.py "$RC" --output "$scratch/fixed" --jobs 7 "${args[@]}"
+.venv/bin/python -B scripts/rust_matrix.py report --phase P6 "$scratch"/fixed/*.json
+bash scripts/verify-rust-cross.sh "$(git rev-parse HEAD)"
+for scenario in install rollback in-flight waiting personal-migration after-stop unsafe-schema unsafe-central revoke-running automatic automatic-revoked predecessor config-changed tampered check publish-lock unfinished; do
+  .venv/bin/python -IB scripts/test_rust_switch.py "$OLD" "$SIGNED" "$PUB" --dist .local/verify/src/frontend/dist --case "$scenario"
+done
+```
+
+### 初次记录（保留原结果）
+
 核对 F24-047、F24-048、F24-049、F24-051、F24-052、F24-073、F24-075、F24-076、F24-082、F24-083、F24-084、F24-118、F24-132、F24-147。Rust 当前只接受自身标记的 schema 25 私有库；主库启动会检查 application id、结构版本、完整性、Vault 和恢复检查点，个人库严格校验 Rust DDL。Python schema 21–24、Python backup/key-envelope、授权对账、SSH 凭据分批迁移和正式发布包没有 Rust 导入器，不能把拒绝外来库或 Python 参考测试折算成迁移完成。
 
 验证：隔离运行 Python 参考更新/发布/来源测试 52 项通过；其结果仅作为参考实现证据。Rust 容器全量 346 项通过，未新增跨实现导入能力。源库不写入、目标目录不创建的安全拒绝边界继续保留；P6-05 全部 14 项仍为未完成或部分实现。Windows/Apple Silicon 实机、24 小时基准和 72 小时长稳仍未执行。
