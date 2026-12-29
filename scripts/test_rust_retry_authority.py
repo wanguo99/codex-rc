@@ -334,10 +334,17 @@ async def extended_attempts(owner, hosts, db):
 
 
 async def run(root, binary, dist, extended):
-    port = free_port()
-    url = f"https://127.0.0.1:{port}"
     async with AsyncExitStack() as stack:
         hosts, listener = await fixtures(stack, root, extended)
+        # free_port releases its socket. Bind every synthetic SSH server first
+        # so none can claim the HTTPS port before the service starts.
+        port = free_port()
+        ports = {port, *(host.port for host in hosts.values())}
+        check(
+            len(ports) == len(hosts) + 1 and all(p > 1023 and p not in (7002, 8001) for p in ports),
+            "independent HTTPS and SSH fixture ports",
+        )
+        url = f"https://127.0.0.1:{port}"
         service = start_rust(root, port, binary) if binary else start_python(root, port, dist)
         initial, cert, path = stack.enter_context(service)
         db = stack.enter_context(closing(sqlite3.connect(path, isolation_level=None)))
