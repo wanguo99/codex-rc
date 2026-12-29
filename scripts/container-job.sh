@@ -136,6 +136,7 @@ if [[ $1 == package ]]; then python scripts/collect-release-notices.py "$out" --
 if [[ $1 == package ]]; then
   python -B scripts/portable-bundle-smoke.py "$out/baseline-bin/codex-rc" --replacement "$binary" --manifest frontend/dist/portable-release.json
 fi
-python -B scripts/portable-bundle-smoke.py "$binary" --config-template examples/central.toml
+python -B scripts/portable-bundle-smoke.py "$binary" --config-template examples/central.toml \
+  --frontend-report "$out/frontend-embedded.json"
 python scripts/assemble-linux-release.py "$out/release-bin" "$out/dist"
 (cd "$out/dist" && sha256sum -c SHA256SUMS)

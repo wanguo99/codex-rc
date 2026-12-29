@@ -338,7 +338,17 @@ def staged_upgrade(executable, replacement, root, state, env):
     return staged
 
 
-def verify(executable, root, read, keyboard, display, replacement=None, manifest=None, config_template=None):
+def verify(
+    executable,
+    root,
+    read,
+    keyboard,
+    display,
+    replacement=None,
+    manifest=None,
+    config_template=None,
+    frontend_report=None,
+):
     with closing(socket.socket()) as port_reservation:
         port_reservation.bind(("127.0.0.1", 0))
         port = port_reservation.getsockname()[1]
@@ -396,6 +406,10 @@ def verify(executable, root, read, keyboard, display, replacement=None, manifest
             assert client.get(API + "/targets").status_code == 401
             page = client.get("/")
             assert page.is_success and "Codex RC" in page.text
+            if frontend_report:
+                from frontend_artifacts import verify_served
+
+                verify_served(client, frontend_report)
             script = re.search(r'/assets/[^" ]+\.js', page.text)
             assert script and client.get(script[0]).is_success
             login = fixture_login(client, password)
@@ -569,6 +583,7 @@ def main():
     parser.add_argument("executable", type=Path)
     parser.add_argument("--replacement", type=Path)
     parser.add_argument("--manifest", type=Path)
+    parser.add_argument("--frontend-report", type=Path, help="Check public files from frontend-embedded.json")
     parser.add_argument(
         "--config-template", type=Path, help="Exercise -c and --check with the public template."
     )
@@ -591,6 +606,7 @@ def main():
                 *console,
                 replacement=replacement,
                 manifest=json.loads(args.manifest.read_text(encoding="utf-8")) if args.manifest else None,
+                frontend_report=args.frontend_report,
                 config_template=args.config_template.read_text(encoding="utf-8")
                 if args.config_template
                 else None,

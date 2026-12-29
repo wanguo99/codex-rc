@@ -189,6 +189,42 @@ def verify_binary(web, mode, report, binary):
     )
 
 
+def verify_served(client, report):
+    """Compare the actual loopback HTTPS response bytes, including negotiated sidecars."""
+    data = json.loads(report.read_bytes())
+    expected = data["files"]
+    require(fingerprint(expected) == data["embeddedManifestSha256"], "Damaged embedded manifest")
+    require(
+        "index.html" in expected
+        and any(name.endswith(".css") for name in expected)
+        and any(name.endswith(".js") for name in expected),
+        "Missing Web entry points",
+    )
+    count = 0
+    for name, value in sorted(expected.items()):
+        if name == "portable-release.json":
+            require(client.get("/" + name).status_code == 404, "Internal release metadata is public")
+            continue
+        require(
+            name in {"index.html", "sw.js", "manifest.webmanifest"}
+            or re.fullmatch(r"(?:assets|icons)/[\w.-]+", name),
+            f"Unknown public asset: {name}",
+        )
+        encoding = {".gz": "gzip", ".br": "br"}.get(Path(name).suffix)
+        path = "" if name == "index.html" else name
+        if encoding:
+            path = name[:-3]
+            require(path in expected, "Missing original for an encoded resource")
+        with client.stream(
+            "GET", "/" + path, headers={"Accept-Encoding": encoding or "identity"}
+        ) as response:
+            require(response.status_code == 200, f"Missing served asset: {name}")
+            require(response.headers.get("content-encoding") == encoding, f"Encoding mismatch: {name}")
+            require(digest(b"".join(response.iter_raw())) == value, f"Served asset mismatch: {name}")
+        count += 1
+    print(f"PASS {data['group']} {count} public responses at {data['checkout']}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("web", choices=WEB)
