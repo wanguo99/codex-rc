@@ -64,7 +64,16 @@ def service(rows, details, channel):
         if item["record"] != "pair":
             continue
         for group in GROUPS:
-            sequence = item[group]["attempts"]
+            if not replay and item[group] == {"latest": "absent"}:
+                # The early-end counterexample has no B probe. An omitted
+                # common case, even on a single engine, is still incomplete.
+                case = (item[key], item["engine"])
+                owners = {
+                    g for g in GROUPS if any(case in services.catalog(g, mode) for mode in services.SETS)
+                }
+                require(owners == set(GROUPS) - {group}, "Required or unknown service case missing")
+                continue
+            sequence = item[group].get("attempts")
             require(sequence, "Unpaired service run")
             latest[group, item[key], item["engine"]] = sequence
     for item in details:
@@ -75,7 +84,8 @@ def service(rows, details, channel):
             continue
         group, engine = item["group"], item["engine"]
         require(wid in rows and engine in CORES and engine != "node", "Unknown service anchor")
-        sequence = latest[group, item[key], engine]
+        sequence = latest.get((group, item[key], engine))
+        require(sequence, "Service anchor has no attempt in this group")
         run, line, status = sequence[-1]
         if (run, line) != (item["run"], item["line"]) or status in {"failed", "absent"}:
             continue

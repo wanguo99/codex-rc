@@ -22,7 +22,12 @@ ORIGIN = "9b68fa976d734ff71ae3ac42d74d9a41b14510c9"
 MATRIX = "83c6b6f00db62c3a27a66f4dfde7117f82c5dd0f600fbfa18c152cfbd88606d9"
 FOLDERS = ("backend", "tests", "scripts", "docs")
 WEBS = {"origin": "frontend", "rust": "rust-frontend"}
-PAIRS = {"plans": "fe13_plan_pair.py", "menus": "fe13_menus_pair.py", "layout": "fe12_appearance_pair.py"}
+PAIRS = {
+    "plans": "fe13_plan_pair.py",
+    "menus": "fe13_menus_pair.py",
+    "layout": "fe12_appearance_pair.py",
+    "paging": "fe13_paging_pair.py",
+}
 
 
 def check(ok, message):

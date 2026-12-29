@@ -90,6 +90,38 @@ class EvidenceTests(unittest.TestCase):
         self.assertEqual(info["A"]["services"], {"counterexample": "W"})
         self.assertNotIn("services", info["B"])
 
+    def test_original_only_service_counterexamples_never_become_candidate_attempts(self):
+        for engine in ("chromium", "firefox", "webkit"):
+            for viewport in ("default", "narrow"):
+                case = "report-early-end-" + viewport
+                record = dict(
+                    record="W",
+                    case=case,
+                    engine=engine,
+                    id=THREE,
+                    group="A",
+                    kind="counterexample",
+                    run=1,
+                    line=1,
+                )
+                results = dict(
+                    record="pair",
+                    case=case,
+                    engine=engine,
+                    A={"latest": "counterexample", "attempts": [[1, 1, "counterexample"]]},
+                    B={"latest": "absent"},
+                )
+                review.service(self.rows, [record, results], "services")
+                with self.assertRaises(ValueError):
+                    review.service(self.rows, [record | {"group": "B"}, results], "services")
+        info = list(review.compact(self.rows))[2]
+        self.assertEqual(info["A"]["services"], {"counterexample": "CFW"})
+        self.assertNotIn("services", info["B"])
+        with self.assertRaises(ValueError):
+            review.service(self.rows, [results | {"case": "clients-default"}], "services")
+        with self.assertRaises(ValueError):
+            review.service(self.rows, [results | {"case": "unknown"}], "services")
+
     def test_unknown_ids_engines_duplicate_and_missing_interactions_are_rejected(self):
         for key in ("other", "duplicate", "short", "missing"):
             with self.subTest(key=key), self.assertRaises(ValueError):
