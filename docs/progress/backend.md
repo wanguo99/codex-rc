@@ -432,6 +432,45 @@ done
 <a id="p6-06"></a>
 ## 2026-12-29 · P6-06 授权撤权与回退准备复核
 
+### 2026-12-29 第 80/84 阶段逐项复核
+
+实现 `c68a4d41a568fc9bb9024e36be662e855a9d9889`。原序号 915～928 共 14 项，P6 累计 110/122。本轮复核 **930/942**，已实现 **925**，部分实现 5，未进入本轮 12，待收尾 17。
+
+- F24-013、133。原版 Web 连接隔离的两端，分别在版本信息与系统设置验证可安装候选、错误提示、过期候选、便携模式与两个客户端竞争。每端 6 个场景。本地构建仅展示八位摘要，提交使用完整身份。签名交接仅写出验证时读取的清单、签名、归档和外部校验文件。交接文件逐一改动、另签一份未受测归档、替换暂存文件、错版及跨作业审批均做了反例。用一次性密钥与合成版本验证正式版、预览版、手动和分支路径，无远端发布或真实标签。保留原 Rust 0.0.4 和 Web 0.0.5 的独立版本。
+- F24-053、054、121～124。跨旧结构升级时在保存点内核对冲突 SSH 端点和公钥、停用的目标、浏览器失效及所有者索引。结构 3 先到基线，结构 24 前的旧设备失效，结构 25 唯一性包含工作区和所有者。不完整的迁移整体撤销。恢复副本保留禁用与撤权。设备撤销时间早晚两组核对为 150.25 和 200.5。另见 [Python 对账](../../backend/codex_rc/recovery.py#L256)，先停用用户再合并时本地触发器可能推进时间。Rust 先取得两库的最大水位，再应用撤销和复核。实测既有用户水位 100.125 与较晚目标水位 9000000000.5 均保留。两端均未重新授予权限。
+- F24-119、120、148、149。密钥过期后拒绝续跑，明确核对并延长后从剩余记录继续。文件切换后注入审计中断，重试不重复写，Python 和 Rust 交替续跑至第 4 版。个人库单独只读复制，已提交 WAL 可见，权限 0600。个人库缺失跳过，链接、损坏或配对不完整则拒绝且不发布。
+- F24-085、086。第 79 阶段程序为前驱。独立更新程序 `a25e7956d352a264166edd9374750060f08a9847c611492b262f46da3979c317`，归档 `8905976ae7aca2307e3b9bd2556fafcf05b8159060edbad3a17531849275ad37`，受测回执 `d0315f5ab185b6b7df3be345642ec01d08f90717a6251016f7bbfba1aa72ac0f`。新装、升级及旧程序回退核对通过。独立签名后同档 24/24 项通过，含准备记录与旧程序硬链接、停服后新增操作、备份失败和验证后损坏、恢复验证、人工分流。真实系统服务和定时器未启用。
+
+**验证和回退**　固定新装程序 `051aa5a1659e62055f3580bf97ea4f40f0efa78b4150431934c8416be23ff90a`。格式、Clippy、schema、开发与单文件构建通过。Rust 491 项通过。4 个默认忽略驱动另跑，签名与下载 16 项、日志 5 项、个人库转换及签名链 8 项均通过。参考和构建工具 159 项中 158 通过，1 个需要原生程序的入口已在上述签名链单独执行。43 组矩阵通过，两端分别覆盖 H006、007、027、029、036、037、045、114。Windows x64 及 Apple Silicon 主程序和测试程序交叉构建通过，Apple 缺 xcrun 的提示保留。平台实机与 24/72 小时测试仍无新证据。离线恢复继续使用未改动的源库及其原版程序，回退不可混配密钥版本。自动换包仅在结构兼容且旧程序与备份均通过复核时回退。
+
+**复现**　按 [P5 隔离环境](backend-p5.md#复现)准备干净的实现提交与原版 Web。按[独立签名作业](../rust-rc-linux-verify.md#私有候选的构建与独立签名)在临时无远端仓库复现私有更新。`OLD` 是第 79 阶段的新装程序，`SIGNED` 和 `PUB` 是本批签名目录与一次性测试公钥。
+
+```bash
+set -euo pipefail
+umask 077
+scratch=$(mktemp -d /builder/RAN/rc80.XXXXXXXX)
+trap 'rm -r -- "$scratch"' EXIT
+export TMPDIR="$scratch" TEMP="$scratch" TMP="$scratch"
+bash scripts/verify-rust-container.sh cargo fmt clippy build all release-vectors release-journal personal-import release-chain
+bash scripts/verify-rust-container.sh schema
+bash scripts/verify-rust-container.sh unit test_rust_publish_build test_rust_publish_source test_rust_linux_gate test_rust_release_sign test_linux_release test_binary_release test_release_publisher test_offline_upgrade test_web_accounts test_registry_vault test_service_operations test_rust_release_chain
+bash scripts/container-build-rust.sh dev
+OUT="$scratch/new" bash scripts/container-build-rust.sh build
+RC="$scratch/new/codex-rc"
+args=()
+for suite in stage_restore restore_cleanup restore_reconciliation python_import prepare_upgrade upgrade_cli reconciliation online_backup backup_keys key_status web_rotation vault_rotation vault_restart vault dedicated credential_setup managed_updates update_jobs update_flows update_polling update_access update_browser package_info platform_package v2_contract auth audit monitor_report startup service_exit shutdown accounts recovery_proofs tickets reset_races restore_triggers legacy_auth update_binding diagnostics order_receipts target_policy bindings revocation; do
+  args+=(--suite "$suite")
+done
+.venv/bin/python -B scripts/rust_regression.py "$RC" --output "$scratch/fixed" --jobs 7 "${args[@]}"
+.venv/bin/python -B scripts/rust_matrix.py report --phase P6 "$scratch"/fixed/*.json
+bash scripts/verify-rust-cross.sh "$(git rev-parse HEAD)"
+for scenario in lifecycle enrollment check revoked revoke-running tampered rollback install in-flight config-changed predecessor publish-lock unfinished after-stop backup-failed backup-changed rollback-failed unsafe-schema unsafe-central automatic automatic-revoked journal waiting personal-migration; do
+  .venv/bin/python -IB scripts/test_rust_switch.py "$OLD" "$SIGNED" "$PUB" --dist .local/verify/src/frontend/dist --case "$scenario"
+done
+```
+
+### 初次记录（保留原结果）
+
 复核 F24-013、F24-053、F24-054、F24-085、F24-086、F24-087、F24-088、F24-119、F24-120、F24-121、F24-122、F24-123、F24-124、F24-148。Rust 现有数据库触发器、设备/目标撤权、实例锁、WAL 完整性检查和启动时未决操作转 `unknown` 提供了安全底座；这些能力没有被扩展成离线授权对账、独立备份、原子换包或自动回退。
 
 验证：Rust 断网容器全量 346 项单测通过；Python 参考的签名、授权撤销、备份和失败回退场景只作为参考，未折算为 Rust 证据。没有创建或修改真实状态、没有删除旧程序、没有执行发布切换。P6-06 的授权差异报告、独立回退点、个人库/WAL 复制和跨版本回退继续保留为未实现；Windows/Apple Silicon 实机、24 小时基准和 72 小时长稳仍未执行。
