@@ -2,7 +2,7 @@
 
 ## 2026-12-29 前端开发分支同步 BUILD-16
 
-前端分支同步主线 `5bfac26d`，启用 Python 搭配 `frontend/` 或 `rust-frontend/` 的两个配置。开发入口、证据路径和选择器负例见[双前端构建](progress/frontend-fe13-build16.md)。发布工作流仍固定原版，未改部署或其他分支。
+前端分支已从 `5bfac26d` 同步到 `e31dde22`，启用 Python 搭配 `frontend/` 或 `rust-frontend/` 的两个配置。开发入口、证据路径和选择器负例见[双前端构建](progress/frontend-fe13-build16.md)。[独立验收](progress/frontend-fe13-acceptance.md#matrix16-recheck)从 `0a2e3791` 开始复核。发布工作流仍固定原版，未改部署或其他分支。
 
 ## 2026-12-29 构建框架专项
 

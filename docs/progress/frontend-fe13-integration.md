@@ -86,7 +86,7 @@ rust-rc-integration/
 
 ### 采用主线 Devtool
 
-主线 `5bfac26d` 已交付[构建框架](../build-framework.md)和[固定来源四组演练](build-matrix.md)。先核验 Devtool，再按组合准备源码、专项夹具和 `configs/build/` 配置。演练回执只能说明当次版本的构建与已执行场景。联调 01～10 仍须对本批版本执行。
+主线 `5bfac26d` 已交付[构建框架](../build-framework.md)。`e31dde22` 补充[固定来源四组演练](build-matrix.md#fe1314a-p610)和同步后的后端夹具选择。先核验 Devtool，再按组合准备源码、专项夹具和 `configs/build/` 配置。根据固定的后端提交选择整套构建布局，拒绝混用。演练中的 `f4371eb3` 和临时合并版本都早于[本轮前端候选](frontend-fe13-acceptance.md#matrix16-recheck)。演练回执只能说明当次版本的构建与已执行场景。联调 01～10 仍须对本批版本执行。
 
 ```bash
 # 按 A、B、C、D 逐组运行。只在对应配置和源码均已就绪的隔离检出执行。
