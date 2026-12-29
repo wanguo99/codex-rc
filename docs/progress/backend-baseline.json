@@ -1,0 +1,47 @@
+{
+  "devtoolSha256": "65a778f01c9627ab369b6325611b504f725024040dba5c978ac83b027a89b4c4",
+  "mergeBase": "96bfb9827022a14cb3f346e90b5b1b418ddf2cd9",
+  "oldProduct": "ee625a36f66970bac240df47b4d9909e194d5e2a",
+  "sources": {
+    "dc3b2d55a05ae1e7d5e245beead5f465daf20618": {
+      "directories": {
+        "docs/product-inventory": "e219a5e2609b75097794d6c25c35ab8b09852e76",
+        "rust": "ba1a43f5ff3ddf4ba480c6acb8c97eb14b205a25"
+      },
+      "sha256": {
+        "docs/api-v2.json": "de6f1cbb4c8cc58ae8f8bb84334d9897125b304637de52e54bf4996cda61a308",
+        "docs/events-v2.json": "d4f70dcd71c69973cb245af91813dbbb071297e5b7260bec5b2b76cd2bb62470",
+        "docs/progress/backend.jsonl": "2af129aefe84e1436a5d02bb99046cee0231314e9e57b049c1b93ec54c30d3a6",
+        "frontend/package-lock.json": "4ef7392044e768613e687427022c658b3706a6d12358720e3fc9c1341c38a42d",
+        "frontend/package.json": "4395dc25c0edd2fbe10cf6a4ef7c23400f8c8225bab0273c14b8376d2c6d7f83",
+        "requirements-dev.txt": "ab2d18234d55b73caec08aafe1070ee19ccbb18b66a6c534e2f829a356064439",
+        "requirements-package-probe.txt": "6563a4c9072388d280deea48cd2762b9a0ad4e1c8d5e4b3667c635aee8d05d7c",
+        "requirements-test.txt": "2a621d1129c098a051f7eb558af7fe4cbda7d0dd7fb0ccab6d39067f9eceaa19",
+        "requirements.lock": "ffcef309b365a3502fe9c91bd72bb2128ee026e2ea08caf4a211d6bc5e8f87ea",
+        "rust/Cargo.lock": "fd6dd270f6de1d8e53fe6f6ca615a104621f5a7e8fa9c2b97a4c0370866ad185",
+        "rust/Cargo.toml": "f83a629a057e09b768c1c2e6eab5ab0f29efa5feca549466a0b1a9f3427652d8"
+      },
+      "tree": "4c3b61a6d6fcf06a7a74549806823e553ca1faee"
+    },
+    "e31dde2249a107a20e47bc8c76e585458bb7c596": {
+      "directories": {
+        "backend": "9d6cf600fe3771035e6b68b950d2ee3e986f7b24",
+        "docs/product-inventory": "d50dab5d1868baece4c38c791106b32256c03dd8",
+        "frontend": "bfec755c8dba71eabd574978cdaf31286dd026a9",
+        "scripts/build": "0e141dd1c6616c37c718f712a3be9e29ce516487",
+        "tests": "8fae801fd67927a530711c1a1352df8371ae4631"
+      },
+      "sha256": {
+        "docs/api-v2.json": "7f48ec10250320ca53f8f1c77cd700175e44ebfd4232645693f5909d13cacc22",
+        "docs/events-v2.json": "d4f70dcd71c69973cb245af91813dbbb071297e5b7260bec5b2b76cd2bb62470",
+        "frontend/package-lock.json": "4ef7392044e768613e687427022c658b3706a6d12358720e3fc9c1341c38a42d",
+        "frontend/package.json": "4395dc25c0edd2fbe10cf6a4ef7c23400f8c8225bab0273c14b8376d2c6d7f83",
+        "requirements-dev.txt": "ab2d18234d55b73caec08aafe1070ee19ccbb18b66a6c534e2f829a356064439",
+        "requirements-package-probe.txt": "6563a4c9072388d280deea48cd2762b9a0ad4e1c8d5e4b3667c635aee8d05d7c",
+        "requirements-test.txt": "2a621d1129c098a051f7eb558af7fe4cbda7d0dd7fb0ccab6d39067f9eceaa19",
+        "requirements.lock": "ffcef309b365a3502fe9c91bd72bb2128ee026e2ea08caf4a211d6bc5e8f87ea"
+      },
+      "tree": "d3df4d969ddf5d89fd8ab77f884b59c0669a8b64"
+    }
+  }
+}
