@@ -27,8 +27,8 @@ SITES = {
         136: ("not([open])", "diagnostics(box, key, false)"),
     },
     "workspace/mobile-interactions": {
-        259: ("else assert.ok", "captureCancel(page)"),
-        261: ("await settled()", "cancelled(page, input, menu)"),
+        288: ("else assert.ok", "captureCancel(page)"),
+        290: ("await settled()", "cancelled(page, input, menu)"),
     },
     "workspace/appearance": {240: ("})", "viewport(page)")},
     "early-navigation": {103: ("connections.waitFor()", "switched(settings, connections)")},

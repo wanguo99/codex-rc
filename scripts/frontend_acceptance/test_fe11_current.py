@@ -1,16 +1,28 @@
 """Historical input, current inventory, append-only evidence and assertion movement controls."""
 
 from hashlib import sha256
+import json
 from pathlib import Path
 import tempfile
 from unittest import TestCase, main
 from unittest.mock import patch
 
-from fe11_current import compare, summary, verify_update
+from fe11_current import batch_changes, compare, link_features, summary, verify_update
 from fe11_delta import locate, signatures
 from fe11_locations import interaction_locations
-from fe11_snapshot import CURRENT, encoded, progress_views
-from matrix import matrix
+from fe11_snapshot import (
+    CURRENT,
+    FIRST,
+    FIRST_TABLES,
+    PRODUCT,
+    encoded,
+    first_inverse,
+    first_tables,
+    live_tables,
+    previous_inputs,
+    progress_views,
+)
+from matrix import BOOK, PROGRESS, index, matrix
 
 
 class MatrixHistory(TestCase):
@@ -31,19 +43,72 @@ class MatrixHistory(TestCase):
         original = "83c6b6f00db62c3a27a66f4dfde7117f82c5dd0f600fbfa18c152cfbd88606d9"
         self.assertEqual(sha256(b"".join(map(encoded, matrix()))).hexdigest(), original)
 
-    def test_current_numbers_and_boundaries(self):
-        rows = compare()
-        counts = summary(rows)
+    def test_first_sync_numbers_and_boundaries(self):
+        # Byte-for-byte output of 0d716125 fe11_current.py --delta --jsonl.
+        rows = compare(inventory=FIRST)
+        delta = "".join(
+            json.dumps(row, ensure_ascii=False) + "\n" for row in rows.values() if row["products"]
+        )
+        self.assertEqual(
+            sha256(delta.encode()).hexdigest(),
+            "b7058ace46c5777fc3d948c4eb68b76ba624e41e1bcf4ca8a5aa57b235d9cb7e",
+        )
+        counts = summary(rows, inventory=FIRST)
+        self.assertEqual(counts["inventory"], FIRST)
+        self.assertEqual(counts["unreviewed"], 7152)
         self.assertEqual((counts["features"], counts["active"], counts["retired"]), (1442, 7152, 6))
         self.assertEqual(counts["changed"], {"F": 14, "W": 50})
         self.assertEqual(rows["W19-521"]["successors"], ["W19-517", "W19-785"])
         self.assertEqual(rows["F18-016"]["interactions"], [])
         self.assertIn("重新生成计划", rows["W19-517"]["changes"]["result"]["after"])
         self.assertNotIn("重新生成计划", rows["W19-517"]["changes"]["result"]["before"])
+        self.assertNotIn("changes", rows["W09-096"])
+
+    def test_current_numbers_and_boundaries(self):
+        rows = compare()
+        counts = summary(rows)
+        self.assertEqual((counts["features"], counts["active"], counts["retired"]), (1442, 7152, 6))
+        self.assertEqual(counts["changed"], {"F": 20, "W": 62})
+        self.assertEqual(rows["W19-521"]["successors"], ["W19-517", "W19-785"])
+        self.assertIn("重新生成计划", rows["W19-517"]["changes"]["result"]["after"])
         self.assertEqual(counts["unreviewed"] + sum(counts["recordedFE11"].values()), 7152)
         for item in rows.values():
             if item.get("current"):
                 self.assertEqual(item["current"]["inventoryCommit"], CURRENT)
+
+    def test_only_seventh_batch(self):
+        rows = compare(since=FIRST)
+        self.assertEqual(summary(rows)["changed"], {"F": 6, "W": 12})
+        self.assertEqual(rows["W09-096"]["products"], [PRODUCT])
+        self.assertIn("五秒", rows["W09-096"]["changes"]["result"]["before"])
+        self.assertIn("15 秒", rows["W09-096"]["changes"]["result"]["after"])
+        self.assertIn("安全区", rows["W18-605"]["changes"]["result"]["after"])
+        self.assertIn("补读", rows["F21-021"]["changes"]["failure"]["after"])
+        self.assertNotIn("changes", rows["W19-517"])
+        self.assertEqual(rows["W19-517"]["products"], [])
+        # The old ledger and active successor IDs are insufficient if the
+        # acceptance table points to a different subset.
+        inputs = live_tables(BOOK)
+        name = "acceptance/interaction.jsonl"
+        wrong = inputs[name].replace(b'["W19-517","W19-785"]', b'["W19-517"]')
+        with self.assertRaisesRegex(ValueError, "Invalid successors W19-521"):
+            link_features(rows, index(progress_views(PROGRESS)[0]), inputs | {name: wrong})
+
+    def test_inverse_and_logs_reject_drift(self):
+        inputs = live_tables(BOOK)
+        reverse = list(first_inverse(inputs))
+        wrong = reverse[-1] | {"previous": {"result": "invalid"}}
+        with self.assertRaisesRegex(ValueError, "da458a80 table content differs"):
+            previous_inputs(inputs, [*reverse[:-1], wrong], FIRST_TABLES, "da458a80")
+        name = "changes/definitions.jsonl"
+        definitions = inputs[name].splitlines(keepends=True)
+        for i in (0, -1):
+            bad = definitions.copy()
+            bad[i] = bad[i - 1]
+            with self.subTest(i=i), self.assertRaises(ValueError):
+                batch_changes(
+                    first_tables(BOOK), inputs | {name: b"".join(bad)}, PRODUCT, 1, 18, {"F": 6, "W": 12}
+                )
 
 
 class AppendTests(TestCase):
@@ -100,6 +165,7 @@ class AppendTests(TestCase):
             (self.update, first),
             (first, self.update, self.update),
             (first, self.update | {"inventoryCommit": "b" * 40}),
+            (first, self.update | {"inventoryCommit": FIRST}),
         ]:
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 self.split(*bad)

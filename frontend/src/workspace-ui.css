@@ -500,11 +500,28 @@ select:focus-visible,
 }
 .workspace.mobile-layout .thread-list {
   background: var(--browser-chrome);
-  padding-bottom: calc(16px + env(safe-area-inset-bottom));
+  padding-bottom: calc(16px + env(safe-area-inset-bottom) + var(--dock-space, 0px));
+}
+.workspace.mobile-layout {
+  /* Give the thumb room above the bottom edge. Keep short viewports and
+     active keyboards on the original composer / visual viewport anchor. */
+  --interaction-lift: clamp(0px, calc((var(--app-height, 100dvh) - 400px) / 5), 56px);
+}
+.rc-keyboard-open .workspace.mobile-layout,
+.mobile-layout:not(.mobile-chat):has(> .interaction-answer-in-workspace) {
+  --interaction-lift: 0px;
+}
+.workspace.mobile-layout .interaction-window-stack:not(.interaction-answer-in-workspace) {
+  margin-bottom: var(--interaction-lift);
+  --interaction-available-height: calc(
+    var(--interaction-max-height, 100dvh - 16px) - var(--interaction-lift)
+  );
 }
 .workspace.mobile-layout:not(.mobile-chat) .thread-list {
-  padding-bottom: calc(16px + env(safe-area-inset-bottom) + var(--list-dock-height, 0px));
-  scroll-padding-bottom: calc(8px + env(safe-area-inset-bottom) + var(--list-dock-height, 0px));
+  /* Keep the observed height in pixels. Without a dock this sum is invalid,
+     so both paddings fall back to zero extra space, including the lift. */
+  --dock-space: calc(var(--list-dock-height) + var(--interaction-lift));
+  scroll-padding-bottom: calc(8px + env(safe-area-inset-bottom) + var(--dock-space, 0px));
 }
 .workspace.mobile-layout:not(.mobile-chat) .interaction-window-stack:not(.interaction-answer-in-workspace) {
   bottom: max(var(--interaction-bottom, 8px), env(safe-area-inset-bottom));

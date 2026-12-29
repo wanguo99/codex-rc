@@ -41,3 +41,24 @@ export function confirmSessionOrder(rows: readonly SessionRef[], result: readonl
     last = n
   }
 }
+
+export function sessionRank(
+  view: PreferenceSnapshot,
+  row: SessionRef,
+  preview: ReadonlyMap<boolean, ReadonlyMap<string, number>>,
+) {
+  const overlay = preview.size ? preview.get(view.data.pins.includes(row.threadId)) : undefined
+  const n = overlay?.get(sessionRefKey(row)) ?? view.manualRanks?.[row.threadId]
+  return Number.isSafeInteger(n) ? n : undefined
+}
+
+export function previewSessionOrder(visible: Set<string>, previous?: ReadonlyMap<string, number>) {
+  // A filtered move only permutes visible slots. In a mixed list, keep
+  // hidden temporary rows in memory, never in the server request.
+  const positions = new Map<string, number>()
+  const moved = visible.values()
+  for (const id of previous ? new Set([...previous.keys(), ...visible]) : visible) {
+    positions.set(visible.has(id) ? moved.next().value! : id, positions.size)
+  }
+  return positions
+}

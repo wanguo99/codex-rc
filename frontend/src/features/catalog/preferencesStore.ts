@@ -1,14 +1,12 @@
-import { prepareSessionOrder, confirmSessionOrder } from '../../domain/sessionOrder'
+import {
+  prepareSessionOrder,
+  confirmSessionOrder,
+  previewSessionOrder,
+  sessionRank,
+} from '../../domain/sessionOrder'
 import { onBeforeUnmount, ref, shallowReactive } from 'vue'
 import type { CatalogFailure } from '../../ports/catalog'
-import type { SessionRowRef as Row } from './sessionCatalogStore'
-import {
-  scopeKey,
-  scopeTarget,
-  sessionRefKey,
-  type SessionRef,
-  type EnvironmentScope as Scope,
-} from '../../domain/scope'
+import { scopeKey, scopeTarget, type SessionRef, type EnvironmentScope as Scope } from '../../domain/scope'
 import {
   emptyOrganization,
   type Organization,
@@ -19,6 +17,7 @@ const empty = emptyOrganization()
 const key = scopeKey
 const ACCOUNT_RETRY_MS = 30_000
 const INITIAL_ORDER_WAIT_MS = 250
+const PREFERENCE_READ_MS = 15_000
 
 /** Per-mounted-user, per-target/epoch CAS. No browser storage of server session IDs. */
 export function useScopedPreferences(port: PreferencePort, classify: CatalogFailure) {
@@ -28,6 +27,11 @@ export function useScopedPreferences(port: PreferencePort, classify: CatalogFail
   const writes = new Map<string, symbol>()
   const edits = new Map<string, Promise<boolean>>()
   const reads = new Map<string, AbortController>()
+  const retries = new Map<string, ReturnType<typeof setTimeout>>()
+  function cancelRetry(k: string) {
+    clearTimeout(retries.get(k))
+    retries.delete(k)
+  }
   const ordering = shallowReactive(new Map<string, ReturnType<typeof setTimeout>>())
   const revisions = new Map<string, { revision: number; retryAt?: number }>()
   let active = true
@@ -50,9 +54,7 @@ export function useScopedPreferences(port: PreferencePort, classify: CatalogFail
   function manualRank(row: SessionRef) {
     const view = records.value[key(row)]
     if (!view) return
-    const overlay = preview.size ? preview.get(view.data.pins.includes(row.threadId)) : undefined
-    const n = overlay?.get(sessionRefKey(row)) ?? view.manualRanks?.[row.threadId]
-    return Number.isSafeInteger(n) ? n : undefined
+    return sessionRank(view, row, preview)
   }
   async function pull(scope: Scope, revision = 0, force = false) {
     const k = key(scope)
@@ -61,16 +63,18 @@ export function useScopedPreferences(port: PreferencePort, classify: CatalogFail
     if (!force && cached?.revision === revision) {
       if (cached.retryAt === undefined || performance.now() < cached.retryAt) return
     }
+    cancelRetry(k)
     const ctl = new AbortController()
     reads.set(k, ctl)
     // Give fast responses a chance to pin rows before first paint. A slow
     // account lookup must not block opening history or lose a late reading mark.
-    if (!loaded(scope) && !notices.value[k])
+    // Rows already revealed after an initial timeout must stay visible during the retry.
+    if (!cached && !loaded(scope) && !notices.value[k])
       ordering.set(
         k,
         setTimeout(() => ordering.delete(k), INITIAL_ORDER_WAIT_MS),
       )
-    const signal = AbortSignal.any([ctl.signal, AbortSignal.timeout(5000)])
+    const signal = AbortSignal.any([ctl.signal, AbortSignal.timeout(PREFERENCE_READ_MS)])
     try {
       const result = await port.readPreferences(scope, signal)
       signal.throwIfAborted()
@@ -87,8 +91,18 @@ export function useScopedPreferences(port: PreferencePort, classify: CatalogFail
       return true
     } catch (e) {
       if (!active || ctl.signal.aborted) return
-      if (!loaded(scope) || temporary(scope))
+      if (signal.aborted || !loaded(scope) || temporary(scope))
         revisions.set(k, { revision, retryAt: performance.now() + ACCOUNT_RETRY_MS })
+      // Retry only a catalog GET. Never replay a write or delay an explicit
+      // edit waiting for another attempt. A newer read or edit cancels it.
+      if (signal.aborted && !force) {
+        const { target, epoch } = scope
+        retries.set(
+          k,
+          setTimeout(() => void pull({ target, epoch }, revision, true), 2000),
+        )
+        return
+      }
       if (signal.aborted) notices.value[k] = '会话偏好读取超时'
       else notices.value[k] = e instanceof Error ? e.message : '偏好暂不可用'
     } finally {
@@ -116,6 +130,7 @@ export function useScopedPreferences(port: PreferencePort, classify: CatalogFail
     const keys = views.map(key)
     const write = Symbol()
     for (const k of keys) {
+      cancelRetry(k)
       reads.get(k)?.abort()
       reads.delete(k)
       writes.set(k, write)
@@ -182,6 +197,7 @@ export function useScopedPreferences(port: PreferencePort, classify: CatalogFail
     apply(next)
     if (JSON.stringify(next) === JSON.stringify(previous)) return true
     if (current.temporary) {
+      cancelRetry(k)
       records.value[k] = { ...current, data: next }
       return true
     }
@@ -218,17 +234,14 @@ export function useScopedPreferences(port: PreferencePort, classify: CatalogFail
       return false
     }
     const previous = preview.get(pinned)
-    // A filtered move only permutes visible slots. In a mixed list, keep
-    // hidden temporary rows in memory, never in the server request.
-    const positions = new Map<string, number>()
-    const moved = visible.values()
-    for (const id of previous ? new Set([...previous.keys(), ...visible]) : visible) {
-      positions.set(visible.has(id) ? moved.next().value! : id, positions.size)
-    }
+    const positions = previewSessionOrder(visible, previous)
     preview.set(pinned, positions)
     // Unverified accounts must never be sent for persistence, including
     // when one gesture also moves rows belonging to verified accounts.
-    if (temporary) return 'temporary'
+    if (temporary) {
+      for (const view of views) cancelRetry(key(view))
+      return 'temporary'
+    }
     const saved = await commit(views, async () => {
       const result = await port.writeSessionOrder(pinned, order)
       confirmSessionOrder(rows, result)
@@ -248,10 +261,12 @@ export function useScopedPreferences(port: PreferencePort, classify: CatalogFail
     for (const k of new Set([
       ...Object.keys(records.value),
       ...reads.keys(),
+      ...retries.keys(),
       ...Object.keys(notices.value),
     ])) {
       if (!retired(k)) continue
       preview.clear()
+      cancelRetry(k)
       reads.get(k)?.abort()
       reads.delete(k)
       reveal(k)
@@ -286,46 +301,4 @@ export function useScopedPreferences(port: PreferencePort, classify: CatalogFail
     forgetTarget: (target: string) => removeWhere((k) => scopeTarget(k) === target),
     key,
   }
-}
-
-// Only the latest visible reply can be marked read. Pending approvals have an
-// independent lifecycle and are never acknowledged by a preference edit.
-export function useCatalogActions(
-  prefs: ReturnType<typeof useScopedPreferences>,
-  currentRow: (ref: SessionRef) => Row | undefined,
-  active: () => boolean,
-) {
-  const preferenceError = ref('')
-  async function changePreference(row: SessionRef, apply: (data: Organization) => void) {
-    preferenceError.value = ''
-    if (!currentRow(row) || !prefs.editable(row) || !active()) return false
-    try {
-      return await prefs.change(row, apply)
-    } catch (e) {
-      preferenceError.value = (e as Error).message
-      return false
-    }
-  }
-  function togglePin(row: Row) {
-    void changePreference(row, (data) => {
-      data.pins = data.pins.includes(row.threadId)
-        ? data.pins.filter((id) => id !== row.threadId)
-        : [...data.pins, row.threadId]
-    })
-  }
-  function markSeen(ref: SessionRef) {
-    const row = currentRow(ref)
-    if (
-      active() &&
-      row &&
-      document.visibilityState === 'visible' &&
-      prefs.loaded(row) &&
-      row.thread.lastAgentVersion &&
-      prefs.data(row).seen[row.threadId] !== row.thread.lastAgentVersion
-    ) {
-      void prefs.markSeen(ref, row.thread.lastAgentVersion, () => currentRow(ref)?.thread.lastAgentVersion)
-    }
-  }
-
-  return { preferenceError, changePreference, togglePin, markSeen }
 }

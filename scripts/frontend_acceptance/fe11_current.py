@@ -1,4 +1,4 @@
-"""Compare FE0–10 with da458a80 by ID. Historical statuses never count as FE11 runs."""
+"""Compare FE0–10, da458a80 and the current inventory by ID. Historical statuses never count as FE11 runs."""
 
 import argparse
 from collections import Counter, defaultdict
@@ -11,10 +11,15 @@ import re
 from fe11_snapshot import (
     ARCHIVES,
     CURRENT,
+    FIRST,
+    FIRST_PRODUCT,
+    INVENTORY,
     LIVE,
     PRODUCT,
     archive_digest,
+    first_tables,
     inventory_digest,
+    live_tables,
     progress_views,
     tables,
 )
@@ -23,12 +28,12 @@ from owners import owner
 from review_ledger import STATUSES
 
 
-def changes(book, previous):
+def batch_changes(previous, current_tables, product, batches, total, counts):
     """Cross-check all three current change logs, including repeated changes to one ID."""
 
     def additions(name):
         path = "changes/" + name + ".jsonl"
-        current = (book / path).read_bytes()
+        current = current_tables[path]
         require(current.startswith(previous[path]), f"Changed historical log {path}")
         return list(map(json.loads, current[len(previous[path]) :].splitlines()))
 
@@ -36,13 +41,17 @@ def changes(book, previous):
     verification = additions("verification")
     definitions = additions("definitions")
     require(
-        len(commits) == len(verification) == 6 and commits[-1]["commit"] == PRODUCT, "Wrong product batches"
+        len(commits) == len(verification) == len({r["commit"] for r in commits}) == batches
+        and commits[-1]["commit"] == product
+        and [(r["commit"], r["changes"]) for r in commits]
+        == [(r["commit"], r["items"]) for r in verification],
+        "Wrong product batches",
     )
     expected = [(r["commit"], k) for r in commits for k in r["changes"]]
     pairs = {(r["commit"], r["id"]) for r in definitions}
     checked = [(r["commit"], k) for r in verification for k in r["items"]]
     require(
-        len(pairs) == len(expected) == len(checked) == len(definitions) == 74
+        len(pairs) == len(expected) == len(checked) == len(definitions) == total
         and pairs == set(expected) == set(checked)
         and all(r["kind"] == "修改" and r["reason"] for r in definitions)
         and all(r["verification"] and r["boundary"] for r in verification),
@@ -51,8 +60,23 @@ def changes(book, previous):
     by_id = defaultdict(list)
     for commit, key in expected:
         by_id[key].append(commit)
-    require(Counter(key[0] for key in by_id) == {"F": 14, "W": 50}, "Wrong delta IDs")
+    require(Counter(key[0] for key in by_id) == counts, "Wrong delta IDs")
     return dict(by_id)
+
+
+def changes(book, previous, *, inventory=CURRENT, since=INVENTORY):
+    """Validate each sync separately, including the original six-batch limits."""
+    require(
+        inventory in {FIRST, CURRENT} and since in {INVENTORY, FIRST} and since != inventory,
+        "Invalid inventory range",
+    )
+    first = first_tables(book)
+    earlier = batch_changes(previous, first, FIRST_PRODUCT, 6, 74, {"F": 14, "W": 50})
+    if inventory == FIRST:
+        return earlier
+    latest = batch_changes(first, live_tables(book), PRODUCT, 1, 18, {"F": 6, "W": 12})
+    require(not earlier.keys() & latest.keys(), "Unexpected overlapping changes")
+    return latest if since == FIRST else earlier | latest
 
 
 def location(root, ref):
@@ -140,12 +164,16 @@ def interaction(item, progress, updates):
     }
 
 
-def compare(required=False):
-    require(inventory_digest(BOOK) == LIVE, "Expected da458a80 inventory")
+def compare(required=False, *, inventory=CURRENT, since=INVENTORY):
+    require(inventory_digest(BOOK) == LIVE, f"Expected {CURRENT[:8]} inventory")
     require(archive_digest(ROOT / "docs") == ARCHIVES, "FE0–10 archive changed")
-    previous = tables(BOOK)
-    delta = changes(BOOK, previous)
+    delta = changes(BOOK, tables(BOOK), inventory=inventory, since=since)
+    previous = first_tables(BOOK) if since == FIRST else tables(BOOK)
+    current = first_tables(BOOK) if inventory == FIRST else live_tables(BOOK)
     historical, appended = progress_views(PROGRESS)
+    if inventory == FIRST:
+        # A current FE11 result cannot be carried back to the earlier definitions.
+        appended = {}
     progress = index(historical)
     results = {}
     changed = set()
@@ -153,7 +181,7 @@ def compare(required=False):
         if not name.startswith(("features/", "interactions/")):
             continue
         before = index(map(json.loads, old.splitlines()))
-        after = index(map(json.loads, (BOOK / name).read_bytes().splitlines()))
+        after = index(map(json.loads, current[name].splitlines()))
         require(before.keys() == after.keys(), f"Review new or deleted IDs in {name}")
         for key, item in after.items():
             require(key not in results, f"Duplicate ID {key}")
@@ -173,25 +201,25 @@ def compare(required=False):
             results[key] = row
     require(changed == delta.keys(), "Mismatch between actual changes and change log")
 
-    active = link_features(results, progress)
+    active = link_features(results, progress, current)
     missing = (active & changed) - appended.keys()
     require(not required or not missing, f"Missing FE11 delta progress: {sorted(missing)}")
     return results
 
 
-def link_features(results, progress):
+def link_features(results, progress, current):
     def ids(prefix):
         return {key for key in results if key.startswith(prefix)}
 
     def records(name):
-        return index(map(json.loads, (BOOK / name).read_bytes().splitlines()))
+        return index(map(json.loads, current[name].splitlines()))
 
     links = records("mappings/interaction-feature.jsonl")
     independent = records("mappings/independent.jsonl")
+    acceptance = records("acceptance/interaction.jsonl")
     require(ids("F") == records("acceptance/feature.jsonl").keys() and len(ids("F")) == 1442, "Wrong F set")
     require(
-        ids("W") == links.keys() == progress.keys() == records("acceptance/interaction.jsonl").keys()
-        and len(links) == 7158,
+        ids("W") == links.keys() == progress.keys() == acceptance.keys() and len(links) == 7158,
         "Wrong W set",
     )
     active = {key for key in links if "current" in results[key]}
@@ -203,12 +231,16 @@ def link_features(results, progress):
             f"Wrong F links {key}",
         )
         if key in active:
+            require(not acceptance[key].get("follow"), f"Active W has successors {key}")
             for target in targets:
                 results[target]["interactions"].append(key)
         else:
             follow = results[key]["successors"]
             require(
-                follow == progress[key]["acceptance"]["follow"] and set(follow) <= active,
+                follow
+                and len(set(follow)) == len(follow)
+                and follow == progress[key]["acceptance"]["follow"] == acceptance[key].get("follow")
+                and set(follow) <= active,
                 f"Invalid successors {key}",
             )
     require(
@@ -218,13 +250,13 @@ def link_features(results, progress):
     return active
 
 
-def summary(results):
+def summary(results, *, inventory=CURRENT):
     rows = list(results.values())
     active = [r for r in rows if "current" in r]
     latest = [r["current"] for r in active if r["current"]]
     return {
-        "inventory": CURRENT,
-        "product": PRODUCT,
+        "inventory": inventory,
+        "product": FIRST_PRODUCT if inventory == FIRST else PRODUCT,
         "features": sum("interactions" in r for r in rows),
         "active": len(active),
         "retired": sum("successors" in r for r in rows),
@@ -240,14 +272,24 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--id", help="One F or W, with successor IDs for replaced W")
     parser.add_argument("--delta", action="store_true", help="Only changed definitions")
+    versions = {v[:8]: v for v in (FIRST, CURRENT)} | {v: v for v in (FIRST, CURRENT)}
+    parser.add_argument(
+        "--inventory", choices=versions, default=CURRENT, help="Target inventory (default latest)"
+    )
+    parser.add_argument("--since-da458a80", action="store_true", help="Show only the seventh product batch")
     parser.add_argument(
         "--require-delta", action="store_true", help="Fail for any changed W without FE11 progress"
     )
     parser.add_argument("--jsonl", action="store_true", help="Emit per-ID comparisons and evidence")
     args = parser.parse_args()
-    results = compare(args.require_delta)
+    inventory = versions[args.inventory]
+    if args.since_da458a80 and inventory == FIRST:
+        parser.error("--since-da458a80 requires the current inventory")
+    since = FIRST if args.since_da458a80 else INVENTORY
+    results = compare(args.require_delta, inventory=inventory, since=since)
+    delta = args.delta or args.since_da458a80
     selected = [
-        r for k, r in results.items() if (not args.id or args.id == k) and (not args.delta or r["products"])
+        r for k, r in results.items() if (not args.id or args.id == k) and (not delta or r["products"])
     ]
     if not selected:
         parser.error("No matching F/W entry")
@@ -255,7 +297,11 @@ def main():
         for item in selected:
             print(json.dumps(item, ensure_ascii=False))
     else:
-        print(json.dumps(summary({r["id"]: r for r in selected}), ensure_ascii=False, indent=2))
+        print(
+            json.dumps(
+                summary({r["id"]: r for r in selected}, inventory=inventory), ensure_ascii=False, indent=2
+            )
+        )
 
 
 if __name__ == "__main__":

@@ -1,5 +1,22 @@
 # 运行验证与证据范围
 
+<a id="mobile-preferences"></a>
+
+## 手机交互浮窗和偏好读取 · 6cf115d1
+
+手机交互浮窗保留摘要并按高度上移。偏好读取独立核对账号，15 秒超时，普通目录读取超时后静默补读一次。本次沿用 6 个功能编号和 12 个交互编号，按[专项记录](../changes/verification.jsonl)登记为部分验证。
+
+| 范围 | 功能 | 交互 |
+|---|---|---|
+| 浮窗位置与末行操作 | [F15-016](../features/F15.md#f15-016)、[F22-037](../features/F22.md#f22-037) | [W18-584](../interactions/W18-06.md#w18-584)、[W18-585](../interactions/W18-06.md#w18-585)、[W18-586](../interactions/W18-06.md#w18-586)、[W18-587](../interactions/W18-06.md#w18-587)、[W18-603](../interactions/W18-07.md#w18-603)、[W18-604](../interactions/W18-07.md#w18-604)、[W18-605](../interactions/W18-07.md#w18-605) |
+| 偏好核对与慢读恢复 | [F21-018](../features/F21.md#f21-018)、[F21-021](../features/F21.md#f21-021)、[F21-022](../features/F21.md#f21-022)、[F21-032](../features/F21.md#f21-032) | [W09-096](../interactions/W09.md#w09-096)、[W09-097](../interactions/W09.md#w09-097)、[W09-100](../interactions/W09.md#w09-100)、[W09-104](../interactions/W09-02.md#w09-104)、[W22-094](../interactions/W22.md#w22-094) |
+
+主线隔离测试通过 161 项后端、74 项会话列表与阅读位置、57 项前端领域和 8 项资源检查。Chromium 75 项，Firefox 与 WebKit 各 8 项。另用 Chromium 模拟超时，约第 17 秒恢复置顶，未发起写请求。模拟接口、触屏和键盘视口。未操作真实用户会话，未验证实体手机或 Rust 服务。
+
+- 手机端保留收起状态。在 390×844 和 320×844 视口，列表中的浮窗距底部 64 像素。另核对短屏、底部安全区、末行点击、横屏、长审批和输入框。见[移动交互测试](../../../frontend/tests/workspace/mobile-interactions.mjs)。
+- [偏好读取测试](../../../frontend/tests/workspace/session-preferences.mjs)延迟返回 5.5 秒，先显示列表，再恢复置顶。[状态测试](../../../frontend/tests/session-list-store.mjs)覆盖二次超时、读写竞争、移除目标和取消补读。
+- [账号核对测试](../../../tests/test_management.py)挂起额度查询，核对普通身份请求可合并且独立完成。[名额与日志测试](../../../tests/test_preference_slots.py)核对慢读只记录耗时并限制重复日志。
+
 <a id="plan-delta"></a>
 
 ## 工作计划、会话高亮和审批焦点 · d2da14d9

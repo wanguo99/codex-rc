@@ -59,6 +59,8 @@ export function loadGroups(chunks, sizes) {
   )
   const controllers = collect(['transcriptStore', 'terminalControls'])
   const protectedFiles = controllers.union(collect(['SessionWorkspace', 'composerStatus']))
+  if (byGroup.has('sessionPreferences'))
+    for (const file of group('sessionPreferences')) protectedFiles.add(file)
   for (const path of protectedFiles) {
     assert.ok(workspace.has(path), 'Missing workspace dependency ' + path)
     assert.ok(!login.has(path), 'Login eagerly imports private workspace asset ' + path)

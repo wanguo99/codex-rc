@@ -937,6 +937,61 @@ test('a slow first preference read lets the list open, then restores pins and th
   )
 })
 
+for (const outcome of ['recover', 'timeout', 'prune', 'replace', 'edit']) {
+  test('preference timeout keeps pins and allows one scoped background retry: ' + outcome, async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] })
+    const deadlines = []
+    t.mock.method(AbortSignal, 'timeout', (ms) => {
+      assert.equal(ms, 15000)
+      const ctl = new AbortController()
+      deadlines.push(ctl)
+      return ctl.signal
+    })
+    let writes = 0
+    const prefs = await scopedPreferences(t, {
+      async readPreferences(scope, signal) {
+        assert.deepEqual(scope, east)
+        if (deadlines.length === 2 || (deadlines.length === 3 && outcome === 'timeout')) {
+          deadlines.at(-1).abort()
+          signal.throwIfAborted()
+        }
+        return preferenceView(scope, {
+          data: { ...emptyOrganization(), pins: [deadlines.length === 1 ? 'old' : 'new'] },
+        })
+      },
+      async writePreferences(current, data) {
+        writes++
+        return { ...current, revision: current.revision + 1, data }
+      },
+    })
+    await prefs.pull(east, 1)
+    await prefs.pull(east, 2)
+    const notice = () => prefs.notices.value[scopeKey(east)]
+    assert.deepEqual(prefs.data(east).pins, ['old'])
+    assert.equal(notice(), '')
+    await prefs.pull(east, 2)
+    t.mock.timers.tick(1999)
+    assert.equal(deadlines.length, 2)
+    if (outcome === 'prune') prefs.prune([])
+    if (outcome === 'replace') await prefs.pull(east, 3)
+    if (outcome === 'edit')
+      await prefs.change(east, (data) => {
+        data.pins = ['edited']
+      })
+    t.mock.timers.tick(1)
+    await nextTick()
+    t.mock.timers.tick(60000)
+    const skipped = outcome === 'prune' || outcome === 'edit'
+    assert.equal(deadlines.length, skipped ? 2 : 3)
+    assert.equal(writes, outcome === 'edit' ? 1 : 0)
+    assert.deepEqual(
+      prefs.data(east).pins,
+      outcome === 'prune' ? [] : [outcome === 'timeout' ? 'old' : outcome === 'edit' ? 'edited' : 'new'],
+    )
+    assert.equal(notice() ?? '', outcome === 'timeout' ? '会话偏好读取超时' : '')
+  })
+}
+
 test('temporary preferences recover server pins without a revision change or a write', async (t) => {
   let now = 0
   t.mock.method(performance, 'now', () => now)
@@ -4860,4 +4915,154 @@ test('W09-039 H090 expiry aborts all targets in this scan and requests identity 
       ['west', true],
     ],
   )
+})
+
+function preferenceClock(t) {
+  let now = 0
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  t.mock.method(performance, 'now', () => now)
+  t.mock.method(AbortSignal, 'timeout', (ms) => {
+    assert.equal(ms, 15_000)
+    const clock = new AbortController()
+    setTimeout(() => clock.abort(new DOMException('', 'TimeoutError')), ms)
+    return clock.signal
+  })
+  return (ms) => {
+    now += ms
+    t.mock.timers.tick(ms)
+  }
+}
+
+const stalledPreference = (signal) =>
+  new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason), { once: true }))
+
+test('W09-096/097 first H073 timeout never hides the visible rows again on retry', async (t) => {
+  const tick = preferenceClock(t)
+  const recovered = Promise.withResolvers()
+  const calls = []
+  const prefs = await scopedPreferences(t, {
+    readPreferences(scope, signal) {
+      calls.push(scope.target)
+      return calls.length === 1 ? stalledPreference(signal) : recovered.promise
+    },
+    writePreferences: assert.fail,
+  })
+  const list = state(t, quietTimes, prefs)
+  list.catalog.value = [ready(page(west, [thread('other', 2)])), ready(page(east, [thread('pin', 1)]))]
+  const rows = () => list.visibleRows.value.map((row) => row.threadId)
+  const first = prefs.pull(east, 1)
+  tick(249)
+  assert.deepEqual(rows(), ['other'])
+  tick(1)
+  assert.deepEqual(rows(), ['other', 'pin'])
+  tick(14_750)
+  await first
+  await prefs.pull(east, 1)
+  tick(1999)
+  assert.deepEqual(calls, ['east'])
+  tick(1)
+  assert.deepEqual(calls, ['east', 'east'])
+  assert.equal(prefs.notices.value[scopeKey(east)], undefined)
+  assert.deepEqual(rows(), ['other', 'pin'])
+  recovered.resolve(preferenceView(east))
+  await nextTick()
+  assert.deepEqual(rows(), ['pin', 'other'])
+})
+
+for (const action of ['pin', 'reorder']) {
+  test('W09-098/104 local ' + action + ' cancels retries only for affected targets', async (t) => {
+    const tick = preferenceClock(t)
+    const calls = []
+    const writes = []
+    const prefs = await scopedPreferences(t, {
+      readPreferences(scope, signal) {
+        calls.push(scope.target)
+        if (calls.length === 3 || calls.length === 4) return stalledPreference(signal)
+        const local = scope.target === 'east' && calls.length === 1
+        return preferenceView(scope, local ? { temporary: true, writable: false, scope: null } : {})
+      },
+      writePreferences: (...args) => writes.push(args),
+      writeSessionOrder: (...args) => writes.push(args),
+    })
+    await prefs.pull(east, 1)
+    await prefs.pull(west, 1)
+    const slow = Promise.all([prefs.pull(east, 2), prefs.pull(west, 2)])
+    tick(15_000)
+    await slow
+    const row = { ...east, threadId: 'same' }
+    if (action === 'pin') assert.ok(await prefs.change(east, (data) => data.pins.push('same')))
+    else assert.equal(await prefs.reorder([row, { ...west, threadId: 'same' }]), 'temporary')
+    tick(2_000)
+    await nextTick()
+    assert.deepEqual(calls, ['east', 'west', 'east', 'west', ...(action === 'pin' ? ['west'] : [])])
+    assert.ok(prefs.temporary(east))
+    if (action === 'pin') assert.deepEqual(prefs.data(east).pins, ['pin', 'same'])
+    else assert.equal(prefs.manualRank(row), 0)
+    assert.deepEqual(writes, [])
+  })
+}
+
+for (const started of [false, true]) {
+  test(
+    'W09-104 retiring a target cancels its ' + (started ? 'active' : 'scheduled') + ' retry',
+    async (t) => {
+      const tick = preferenceClock(t)
+      const old = Promise.withResolvers()
+      let attempts = 0
+      const { prefs, reads, environment, publish } = await preferenceBinding(t, {
+        read(view, signal) {
+          if (view.target !== east.target) return view
+          if (++attempts === 1) return stalledPreference(signal)
+          if (started && attempts === 2) return old.promise
+          return view
+        },
+      })
+      const first = prefs.pull(east, 1)
+      tick(15_000)
+      await first
+      tick(started ? 2000 : 1999)
+      environment.forget(east.target)
+      tick(1)
+      assert.equal(attempts, started ? 2 : 1)
+      if (started) assert.equal(reads.at(-1).signal.aborted, true)
+      publish(east)
+      await prefs.pull(east, 1)
+      old.resolve(preferenceView(east))
+      await new Promise(setImmediate)
+      tick(60_000)
+      assert.equal(attempts, started ? 3 : 2)
+      assert.equal(prefs.accountScope(east), 'fresh')
+      assert.deepEqual(prefs.data(east).pins, [])
+      assert.equal(prefs.notices.value[scopeKey(east)], '')
+      assert.deepEqual(prefs.data(west).pins, ['same'])
+      assert.equal(reads.filter((r) => r.target === west.target).length, 1)
+    },
+  )
+}
+
+test('W09-097/100 forced timeout shows one target error and cools the same revision for 30s', async (t) => {
+  const tick = preferenceClock(t)
+  const calls = []
+  const prefs = await scopedPreferences(t, {
+    readPreferences(scope, signal) {
+      calls.push(scope.target)
+      return calls.length === 3 ? stalledPreference(signal) : preferenceView(scope)
+    },
+    writePreferences: assert.fail,
+  })
+  await prefs.pull(east, 1)
+  await prefs.pull(west, 1)
+  const forced = prefs.pull(east, 2, true)
+  tick(15_000)
+  await forced
+  tick(29_999)
+  await prefs.pull(east, 2)
+  assert.deepEqual(calls, ['east', 'west', 'east'])
+  assert.equal(prefs.notices.value[scopeKey(east)], '会话偏好读取超时')
+  assert.equal(prefs.notices.value[scopeKey(west)], '')
+  assert.deepEqual(prefs.data(east).pins, ['pin'])
+  tick(1)
+  await prefs.pull(east, 2)
+  assert.deepEqual(calls, ['east', 'west', 'east', 'east'])
+  assert.equal(prefs.notices.value[scopeKey(east)], '')
 })

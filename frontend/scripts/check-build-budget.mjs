@@ -140,11 +140,19 @@ const checks = {
   replyNavigation: { actual: sum(['ReplyNavigation']), max: 2300 },
   bootstrap: { actual: html + measure(startup), max: 10_000 },
   loginShell: { actual: html + measure(login), max: 90_000 },
-  workspace: { actual: sum(['SessionWorkspace', 'composerStatus']), max: 190_000 },
-  // Both controllers load with the workspace. Keep the aggregate visible when
+  workspace: { actual: sum(['SessionWorkspace', 'sessionPreferences', 'composerStatus']), max: 190_000 },
+  sessionPreferencesRaw: { actual: groups.get('sessionPreferences').raw, max: 5_000 },
+  sessionPreferences: { actual: sum(['sessionPreferences']), max: 2_300 },
+  // These controllers load with the workspace. Keep the aggregate visible when
   // code moves between the independently budgeted chunks.
   workspaceWithControllers: {
-    actual: sum(['SessionWorkspace', 'composerStatus', 'transcriptStore', 'terminalControls']),
+    actual: sum([
+      'SessionWorkspace',
+      'sessionPreferences',
+      'composerStatus',
+      'transcriptStore',
+      'terminalControls',
+    ]),
     max: 200_000,
   },
   transcriptStoreRaw: { actual: groups.get('transcriptStore').raw, max: 21_500 },

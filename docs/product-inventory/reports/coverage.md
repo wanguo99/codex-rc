@@ -1,5 +1,9 @@
 # 源码覆盖与遗漏检查
 
+## 6cf115d1 手机交互浮窗和偏好读取
+
+[增量文件](../sources/delta.jsonl)和[表格](../exports/source-delta.csv)补充本次 17 个文件的来源和用途。前端位置与等待策略、后端身份核对与慢读计时分别列出，[验证范围](verification.md#mobile-preferences)只覆盖实际检查的场景。
+
 ## d2da14d9 及此前五次产品变更
 
 [增量文件](../sources/delta.jsonl)和[表格](../exports/source-delta.csv)按提交与路径列出本次 58 条记录，共 34 个文件。每条记录包含 Git 对象、字节数与 SHA256。直接引用说明改动所涉及的功能或交互，具体验收条件见[逐次核对](verification.md#plan-delta)。同一路径在多次提交中修改时分别保留，各版本的行号不能互换。

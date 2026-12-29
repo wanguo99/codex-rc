@@ -112,6 +112,39 @@ class UsageTests(unittest.IsolatedAsyncioTestCase):
         self.m.rpc.call.side_effect = call
         self.service = Usage(self.m)
 
+    async def test_preference_account_does_not_wait_for_quota_and_coalesces_reads(self):
+        quota_started, release = asyncio.Event(), asyncio.Event()
+        identity_reads = 0
+
+        async def call(method, params):
+            nonlocal identity_reads
+            if method == "account/rateLimits/read":
+                quota_started.set()
+                await release.wait()
+                return {}
+            self.assertEqual(method, "account/read")
+            identity_reads += 1
+            await asyncio.sleep(0)
+            return {
+                "account": {"type": "chatgpt"},
+                "userId": "u",
+                "workspaceRouting": {"chatgptAccountId": "w"},
+            }
+
+        self.m.rpc.call.side_effect = call
+        quota = asyncio.create_task(self.service.limits())
+        try:
+            async with asyncio.timeout(2):
+                await quota_started.wait()
+                read = self.service.account_scope
+                self.assertEqual(await asyncio.gather(read(), read()), ["u:w", "u:w"])
+                self.assertEqual(await read(), "u:w")
+                self.assertEqual(identity_reads, 1)
+                self.assertFalse(quota.done())
+        finally:
+            release.set()
+            await quota
+
     async def test_workspace_identity_reads_the_active_managed_session(self):
         selected = {
             "sessionId": "active",

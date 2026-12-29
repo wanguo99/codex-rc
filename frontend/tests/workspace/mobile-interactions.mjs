@@ -6,6 +6,7 @@ import { lastSessionTap, withWorkspaceFixture } from './fixture.mjs'
 import { loginWorkspace } from './login.mjs'
 import { swipe, touchDrag } from './touch.mjs'
 import { loggedIn } from './logged-in.mjs'
+import { presentQuestions } from './question-cards.mjs'
 
 test('layout: pending approvals leave mobile filters, last session and composer usable', async () => {
   await loggedIn(
@@ -15,6 +16,21 @@ test('layout: pending approvals leave mobile filters, last session and composer 
       for (const width of [390, 320]) {
         await page.setViewportSize({ width, height: 844 })
         await stack.locator('.interaction-banner-title').getByText('项目 B · west', { exact: true }).waitFor()
+        await page.waitForFunction(
+          () => {
+            const stack = document.querySelector('.interaction-window-stack')
+            const accept = stack.querySelector('.interaction-banner-buttons .primary')
+            if (!accept || stack.querySelector('.interaction-expanded')) return false
+            const rect = accept.getBoundingClientRect()
+            return (
+              Math.abs(innerHeight - stack.getBoundingClientRect().bottom - 64) < 2 &&
+              rect.bottom <= innerHeight - 64 &&
+              accept.contains(document.elementFromPoint(rect.left + rect.width / 2, rect.bottom - 4))
+            )
+          },
+          null,
+          { timeout: 5000 },
+        )
         await statusFilter.selectOption('loaded')
         assert.equal(await statusFilter.inputValue(), 'loaded')
         await deviceFilter.selectOption('')
@@ -26,7 +42,7 @@ test('layout: pending approvals leave mobile filters, last session and composer 
       const inset = cdp ? 34 : 0
       await cdp?.send('Emulation.setSafeAreaInsetsOverride', { insets: { bottom: inset } })
       await page.setViewportSize({ width: 320, height: 490 })
-      await lastSessionTap(page, inset)
+      await lastSessionTap(page, inset, 18)
       await stack.getByRole('button', { name: '同意本次', exact: true }).click({ trial: true })
       await cdp?.detach()
       await page.setViewportSize({ width: 844, height: 390 })
@@ -147,6 +163,19 @@ test('layout: long approval details scroll independently of every decision butto
         [844, 300],
       ]
       const stack = page.locator('.interaction-window-stack')
+      await page.setViewportSize({ width: 390, height: 844 })
+      await page.waitForFunction(
+        () => {
+          const panel = document.querySelector('.interaction-window-stack')
+          const input = document.querySelector('.composer textarea')
+          return (
+            panel.querySelector('.interaction-banner') &&
+            input.getBoundingClientRect().top - panel.getBoundingClientRect().bottom >= 63
+          )
+        },
+        null,
+        { timeout: 5000 },
+      )
       await stack.getByRole('button', { name: '查看详情', exact: true }).click()
       assert.equal(await details.getByLabel('Diff完整内容').textContent(), approval.diff)
       for (const [width, height] of sizes) await verifyLayout(width, height)
@@ -517,3 +546,96 @@ test('W18-068: a short desktop with a visible rail keeps approval decisions clea
     }
     assert.deepEqual([windowWrites, commandWrites], [[], []])
   }))
+
+test('W18-587/590/594/596/603-605: mobile dock lift, list clearance and keyboard anchor', () =>
+  withWorkspaceFixture(
+    async (ctx) => {
+      const { page, interactionWrites, windowWrites, commandWrites } = ctx
+      ctx.updateAttention(false, undefined, false)
+      await loginWorkspace(ctx)
+      const stack = page.locator('.interaction-window-stack')
+      const verify = (lift, keyboard = false, answering = false) =>
+        page.waitForFunction(
+          ({ lift, keyboard, answering }) => {
+            const list = document.querySelector('.workspace.mobile-layout:not(.mobile-chat) .thread-list')
+            if (!list || document.documentElement.classList.contains('rc-keyboard-open') !== keyboard)
+              return false
+            const dock = document.querySelector('.interaction-window-stack')
+            const height = list.style.getPropertyValue('--list-dock-height')
+            const style = getComputedStyle(list)
+            const close = (a, b) => Math.abs(a - b) < 1
+            const pixels = dock ? Math.ceil(dock.getBoundingClientRect().height) : 0
+            const extra = pixels + (lift ?? 0)
+            if (
+              !close(parseFloat(style.paddingBottom), 16 + extra) ||
+              !close(parseFloat(style.scrollPaddingBottom), 8 + extra)
+            )
+              return false
+            if (lift === null) return !dock && height === ''
+            if (!dock || !pixels || height !== pixels + 'px') return false
+            const rect = dock.getBoundingClientRect()
+            return (
+              dock.classList.contains('interaction-answer-in-workspace') === answering &&
+              (!answering || close(dock.parentElement.getBoundingClientRect().bottom - rect.bottom, 8)) &&
+              close(window.visualViewport.height - rect.bottom, 8 + lift) &&
+              close(
+                parseFloat(getComputedStyle(dock).maxHeight),
+                parseFloat(dock.style.getPropertyValue('--interaction-max-height')) - lift,
+              )
+            )
+          },
+          { lift, keyboard, answering },
+          { timeout: 5000 },
+        )
+      const keyboard = (open) =>
+        page.evaluate((open) => {
+          const viewport = window.visualViewport
+          if (open) Object.defineProperty(viewport, 'height', { value: 560, configurable: true })
+          else delete viewport.height
+          viewport.dispatchEvent(new Event('resize'))
+        }, open)
+      await verify(null)
+      ctx.updateAttention(true, 'lift-approval')
+      await stack.locator('.interaction-banner-buttons .primary:enabled').waitFor()
+      await verify(56)
+      for (const [width, height, lift] of [
+        [390, 560, 32],
+        [667, 320, 0],
+        [390, 400, 0],
+        [390, 844, 56],
+      ]) {
+        await page.setViewportSize({ width, height })
+        await verify(lift)
+      }
+      // The same dock remains mounted. A 560px keyboard viewport must not
+      // get the 32px lift that applied to a normal 560px window above.
+      await keyboard(true)
+      await verify(0, true)
+      await keyboard(false)
+      await verify(56)
+      await stack.getByRole('button', { name: '关闭待处理交互', exact: true }).tap()
+      await verify(null)
+
+      // Opening a text answer uses the workspace edge even before a keyboard appears.
+      ctx.updateAttention(false, undefined, false)
+      presentQuestions(
+        ctx,
+        [{ id: 'scope', header: '范围', question: '核对范围', isOther: true, options: [] }],
+        true,
+      )
+      const enter = stack.getByRole('button', { name: '输入', exact: true })
+      await enter.waitFor()
+      await verify(56)
+      await enter.tap()
+      const answer = stack.getByPlaceholder('输入其他操作或答案')
+      await answer.fill('作答草稿')
+      await verify(0, false, true)
+      await keyboard(true)
+      await verify(0, true, true)
+      await keyboard(false)
+      await verify(0, false, true)
+      assert.equal(await answer.inputValue(), '作答草稿')
+      assert.deepEqual([interactionWrites, windowWrites, commandWrites], [[], [], []])
+    },
+    { hasTouch: true, viewport: { width: 390, height: 844 } },
+  ))

@@ -381,7 +381,7 @@ function inlineLabels(filename: string) {
 // accesses and all source-map builds to the standard bundler.
 function sharePropertyKeys(): Plugin {
   const prefix = '__rcPropertyKey'
-  const threshold = 48
+  const threshold = 24
   const members = new Set([
     'value',
     'target',
@@ -398,6 +398,25 @@ function sharePropertyKeys(): Plugin {
     'state',
     'length',
     'charCodeAt',
+    'filter',
+    'delete',
+    'source',
+    'includes',
+    'options',
+    'sCount',
+    'tokens',
+    'reader',
+    'replace',
+    'blkIndent',
+    'prototype',
+    'revision',
+    'pending',
+    'message',
+    'snapshot',
+    'addEventListener',
+    'removeEventListener',
+    'quickActions',
+    'fromCharCode',
   ])
   return {
     name: 'codex-rc-share-property-keys',
@@ -547,6 +566,9 @@ export default defineConfig({
             )
           )
             return 'workspaceShared'
+          // Keep the preference snapshot and its retry lifecycle together.
+          if (/\/src\/(features\/catalog\/preferencesStore|domain\/preferences)\.ts$/.test(id))
+            return 'sessionPreferences'
         },
       },
     },
