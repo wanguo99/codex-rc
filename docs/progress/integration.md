@@ -118,3 +118,7 @@ B、D 各核对 275 个 HTTPS 响应，Web 均为 `b4a551bc8459…`。核对持�
 ## 001 · 主线原版独立构建
 
 [干净主线 package](../acceptance/001/original-package.md)使用原版 Vue 和 Python，服务及网页与 A 的原始构建一致。独立验过本地源码包、Linux 归档、前版资源、升级和回退流程。依赖声明仍须人工复核。没有发布或切换服务。
+
+## 001 · 新版页面跨内核工程与 Rust 历史任务
+
+[B 独立检查](../acceptance/001/other-B.json)新增 Firefox 和 WebKit 各 108 项操作、693 项工作台检查，每个内核 3 项跳过。C、D 分别按历史 Rust 输入[隔离重放](../../integration/README.md#rust-历史任务)。每组先用五个任务验证归档，C、D 各自有 1、2 个吻合历史断言。正式轮次各 2,283 项单独执行和核验。

@@ -504,3 +504,30 @@ git clone --no-hardlinks --no-checkout . "$original"
 python3 -EsB integration/original_release.py "$pins" "$original" "$original/.local/exports/candidate-01" \
   "$previous" "$space/original.tar.gz" "$space/original-package.json"
 ```
+
+## Rust 历史任务
+
+沿用 001 的独立、干净、分离 HEAD 的前端副本 `repo` 和锁定 Python 环境。浏览器独立工程与四组真实应用测试分开记录。
+
+```bash
+python -EsB integration/web_lab.py "$pins" "$matrix" "$space/b-other" B --jobs operations workspace --engines firefox webkit
+python3 -EsB integration/engineering.py "$pins" "$space/verified.json" B "$space/other-B.json" --web "$space/b-other"
+for g in C D
+do
+  python -EsB integration/rust_archive.py "$pins" "$matrix" "$repo" "$g" --prepare
+  python -EsB integration/rust_archive.py "$pins" "$matrix" "$repo" "$g" --jobs 2 || echo "保留 $g 全部原始结果"
+done
+```
+
+固定的 302 个测试入口合计 761 种 Rust 输入，分别运行三个内核。Rust 单文件与相应 Web 构建绑定。工具内部按 A、B 选择网页源码，实际服务均为固定 Rust 单文件，运行身份由 C、D 回执确定。任务列表取历史归档，不能传入额外脚本、服务或运行地址。服务、临时用户和模拟目标在隔离的回环环境运行。仅在独立临时目录保存原始输出。
+
+```bash
+g=C
+first="${first:?选择本次输出的 rust-replay-C- 目录，内有 finished.json}"
+python -EsB integration/rust_archive_results.py "$pins" "$matrix" "$repo" "$space/initial-$g" "$g" \
+  "$first" --retry-dir "$space/pending"
+```
+
+完整首轮须含 2,283 个唯一任务。另行复验可以将首轮未通过的明确任务名逐行列在私有目录，向 `rust_archive.py` 传入 `--jobs-file`，核对时在首轮目录后按时间追加新目录，并另选输出和待复查目录。D 组同理。仅限私有试验的 `--partial` 不得输出到联调仓库。初次试跑可用重复的 `--pilot` 单独保存在摘要，不能覆盖或补足全量首轮。
+
+旧脚本有些断言服务不具备某项能力。吻合最新历史断言仅记为观察完成。历史上的拒绝、占位和模拟成功不能用来证明新版业务通过。失败用例保留关联范围，未执行到的断言不计入覆盖。

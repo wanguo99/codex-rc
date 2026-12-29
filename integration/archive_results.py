@@ -268,9 +268,10 @@ def compact(path, summary, group):
 
 
 def publish(dst, group, binding, summary, runs, jobs, history, retry, partial):
+    expected = {"A": 2556, "B": 2556, "C": 2283, "D": 2283}[group]
     require(
         partial is not summary["requireAll"]
-        and (partial or (len(history) == 2556 and runs[0]["received"] == 2556)),
+        and (partial or (len(history) == expected and runs[0]["received"] == expected)),
         "Full first attempt required",
     )
     distinct = defaultdict(set)
@@ -287,7 +288,7 @@ def publish(dst, group, binding, summary, runs, jobs, history, retry, partial):
     public = dict(
         **binding,
         partial=partial,
-        expected=2556,
+        expected=expected,
         present=len(history),
         first=first,
         latest=latest,
