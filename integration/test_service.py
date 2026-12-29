@@ -6,12 +6,12 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from service_results import CATALOG, attempt, service_catalog, summarize
-from service_lab import BASE07, BE, FE, REFRESH_MAIN, REVIEWED, adapter, package_info, selection
+from service_lab import BASE07, BASE08, BE, FE, REFRESH_MAIN, REVIEWED, adapter, package_info, selection
 
 
 class Service(unittest.TestCase):
     def test_only_reviewed_short_suites(self):
-        for commit in (REVIEWED, BASE07):
+        for commit in (REVIEWED, BASE07, BASE08):
             pins = {BE: commit, "main": REFRESH_MAIN}
             selected = [
                 name
@@ -26,6 +26,20 @@ class Service(unittest.TestCase):
             selection({BE: "f" * 40}, "first", [], False)
         with self.assertRaisesRegex(ValueError, "reference inventory"):
             selection({BE: BASE07, "main": "b" * 40}, "first", [], False)
+
+    def test_base08_uses_the_same_reference_and_native_assertions(self):
+        pins = {BE: BASE08, "main": REFRESH_MAIN}
+        self.assertEqual(service_catalog(pins), REFRESH_MAIN)
+        self.assertEqual(
+            selection(pins, "remaining", [], False), selection({**pins, BE: BASE07}, "remaining", [], False)
+        )
+        with self.assertRaisesRegex(ValueError, "reference inventory"):
+            selection({**pins, "main": "b" * 40}, "first", [], False)
+        with self.assertRaisesRegex(ValueError, "Review changed"):
+            service_catalog({**pins, "main": "b" * 40})
+        for name in ("appearance_browser", "order_seen", "http"):
+            with self.assertRaisesRegex(ValueError, "native fixture"):
+                adapter(name, b"", {"rustCommit": BASE08})
 
     def test_base07_uses_native_appearance_order_and_http_checks(self):
         for name in ("appearance_browser", "order_seen", "http"):

@@ -10,7 +10,7 @@ from batch import ROOT, read_pins
 from evidence import checked_group, context
 from prepare_matrix import git
 from scripts.build.common import digest, require
-from service_lab import ADAPTERS, BASE07, BE, REFRESH_MAIN, REVIEWED, suite_names
+from service_lab import ADAPTERS, BE, REFRESHED, REFRESH_MAIN, REVIEWED, suite_names
 
 CATALOG = "96bfb9827022a14cb3f346e90b5b1b418ddf2cd9"
 CONTRACT = "docs/product-inventory/contracts/web.jsonl"
@@ -37,7 +37,7 @@ def category(code):
 
 
 def service_catalog(pins):
-    if pins[BE] == BASE07:
+    if pins[BE] in REFRESHED:
         require(pins["main"] == REFRESH_MAIN, "Review changed Rust inventory")
         return REFRESH_MAIN
     require(pins[BE] == REVIEWED, "Review changed Rust harness")

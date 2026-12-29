@@ -20,7 +20,9 @@ from scripts.build.common import digest, require
 REVIEWED = "dc3b2d55a05ae1e7d5e245beead5f465daf20618"
 BASE07 = "c8e2930646b3843bef6442ae21f1761d38f58888"
 # Review of the service suites does not approve any other lab that imports REVIEWED.
-SERVICE_REVISIONS = (REVIEWED, BASE07)
+BASE08 = "cae2643a52434faa51f41bb3566dc2fc7e86dab3"
+REFRESHED = (BASE07, BASE08)
+SERVICE_REVISIONS = (REVIEWED, *REFRESHED)
 REFRESH_MAIN = "315a1e8b986f4692015035fe19a591ed0c86f46a"
 REFRESH_PROOF = "docs/progress/backend-baseline-refresh.json"
 REFRESH_DIGEST = "2f8ce5f2d51e7f56ad3f259464b389eee131c9dd85673cbacf480127aaafef37"
@@ -135,7 +137,7 @@ ADAPTERS = {
 
 def suite_names(pins):
     require(pins[BE] in SERVICE_REVISIONS, "Review changed Rust harness first")
-    if pins[BE] == BASE07:
+    if pins[BE] in REFRESHED:
         require(pins.get("main") == REFRESH_MAIN, "Review changed Rust reference inventory")
     source = git(ROOT, "show", pins[BE] + ":scripts/rust_regression.py")
     require(sha256(source).hexdigest() == REGRESSION, "Unreviewed Rust runner")
@@ -161,7 +163,7 @@ def selection(pins, group, suites, adapted):
 
 def adapter(name, raw, info):
     expected = ADAPTERS[name][1]
-    if info.get("rustCommit") == BASE07:
+    if info.get("rustCommit") in REFRESHED:
         require(name in ("package_info", "platform_package"), "Use the updated native fixture")
         if name == "platform_package":
             expected = "448fa9dcf16689f476e70d2b475200882c474506baf9ac73bf1746388c5cef84"
@@ -246,10 +248,10 @@ def run(a):
     output.mkdir(mode=0o700)
     lab = output / "lab"
     inputs = BACKEND_INPUTS
-    if pins[BE] == BASE07:
+    if pins[BE] in REFRESHED:
         inputs = (*inputs, REFRESH_PROOF)
     extract(ROOT, pins[BE], lab, inputs)
-    if pins[BE] == BASE07:
+    if pins[BE] in REFRESHED:
         require(digest(lab / REFRESH_PROOF) == REFRESH_DIGEST, "Unexpected service inventory proof")
     if a.pair == "C":
         extract(ROOT, pins["main"], lab, ORIGINAL_INPUTS)
