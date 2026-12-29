@@ -36,6 +36,9 @@ export function useTerminalWorkspace(options: Options) {
     return sshTerminalEnabled && row && !archived.value && row.loaded !== false ? row : undefined
   })
   const terminalReports = useTerminalReports(versions, transport.inspect)
+  const restricted = computed(
+    () => new Set(environments.value.filter((env) => env.terminalRestricted).map((env) => env.target)),
+  )
   watch(() => options.inspection.value && rowKey(options.inspection.value), terminalReports.cancel)
   const SshTerminal = defineAsyncComponent({
     loader: () => import('./SshTerminal.vue'),
@@ -78,7 +81,7 @@ export function useTerminalWorkspace(options: Options) {
   })
   const states = shallowReactive(new Map<string, { scope: SessionRef; label: string }>())
   function reportTerminal(scope: SessionRef, label: string) {
-    if (versions.value && !currentScope(scope, versions.value)) return
+    if (restricted.value.has(scope.target) || (versions.value && !currentScope(scope, versions.value))) return
     if (!label || label === '已结束') states.delete(rowKey(scope))
     else
       states.set(rowKey(scope), {
@@ -101,8 +104,17 @@ export function useTerminalWorkspace(options: Options) {
     for (const [key, item] of states) if (item.scope.target === target) states.delete(key)
     terminalReports.forgetTarget(target)
   }
+  // The terminal grant can be withdrawn while Codex stays on the same
+  // connection. Retire that target's panes and unopened handshake immediately.
+  watch(
+    restricted,
+    (next, previous) => {
+      for (const target of next) if (!previous.has(target)) forgetTerminalTarget(target)
+    },
+    { flush: 'sync' },
+  )
   function terminalLabel(row: Row) {
-    if (!sshTerminalEnabled || archived.value) return
+    if (!sshTerminalEnabled || archived.value || restricted.value.has(row.target)) return
     const local = terminalReports.failed(row) ? '状态未知' : states.get(rowKey(row))?.label
     const slots = terminalReports.read(row)
     const summary = describeTerminals(slots, local)
@@ -172,6 +184,8 @@ export function useTerminalWorkspace(options: Options) {
     forgetTerminal,
     forgetTerminalTarget,
     reportTerminal,
-    rememberTerminal: terminalReports.remember,
+    rememberTerminal(scope: SessionRef, slots: TerminalSlot[]) {
+      if (!restricted.value.has(scope.target)) terminalReports.remember(scope, slots)
+    },
   }
 }
