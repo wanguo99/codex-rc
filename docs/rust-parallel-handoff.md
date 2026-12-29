@@ -4,6 +4,8 @@
 
 本轮[后端开发基线](progress/backend-baseline.md)从 `dc3b2d55` 出发，先引入 `e31dde22`，再按已确认的 `315a1e8b` 核对原版 Web、Python、测试、v2 契约和[统一清单](product-inventory/README.md)。只在后端隔离副本验证[原版 Web 的 A/C 组合](rust-rc-server.md#原版-web-与两种后端)，A 使用 Python，C 使用 Rust。只向后端开发分支提交，未向主线写入或发布，产品版本不变。
 
+8 个阶段已完成。[接收端最终回归](progress/backend-baseline.md#base-08-接收端最终回归)固定 `c8e29306` 重建两端，程序、采集和质量检查都使用该提交。复查第 6 阶段时保留原有应用与采集版本，分开核对回执。
+
 | 分支 | 后续负责内容 |
 | --- | --- |
 | `feature/rust-rc-backend` | 在 `docs/progress/backend.md` 记录 Rust 实现、差距变化、源码位置、技术选型与评审、迁移计划和专项验证。 |

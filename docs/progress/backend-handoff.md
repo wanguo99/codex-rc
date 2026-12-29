@@ -1,8 +1,12 @@
 # Rust 后端开发交接 · 主线增量与逐项核销
 
-2026-12-30，`codex-rc` 的 `feature/rust-rc-backend` 分支。本次只升级开发基线，未部署或正式发行。先查[基线验收](backend-baseline.md)、[本轮复核](backend.md#base-06)和[逐项台账](backend.jsonl)。原 [P6 总验收](backend-p6.md)保留[初次盘点](backend-p6.md#initial-review)中未通过的全量审计和全部后续补证。
+2026-12-30，`codex-rc` 的 `feature/rust-rc-backend` 分支。本次只升级开发基线，未部署或正式发行。先查[基线验收](backend-baseline.md)、[最终回归](backend.md#base-08)和[逐项台账](backend.jsonl)。原 [P6 总验收](backend-p6.md)保留[初次盘点](backend-p6.md#initial-review)中未通过的全量审计和全部后续补证。
 
 ## 当前交接
+
+[BASE-08](backend-baseline.md#base-08-接收端最终回归) 已完成，开发基线升级 8/8。以接收提交 `c8e2930646b3843bef6442ae21f1761d38f58888` 同版重建、采集和检查。Linux x64 的普通 Rust 程序 SHA-256 为 `a15dcc9f29276905c1e5f6f41066b6a9528406e8ac265d77acd5248827b95da3`，与配置 C 的程序逐字节一致。最终交接只改文档。请按[接收端复现](backend-baseline.md#接收端复现)使用固定提交，分开保存每次构建和运行证据。
+
+完整矩阵 235/235 首轮通过，双端覆盖 114/114 个 HTTP 操作，仍有 48 个操作的状态码集合不同。离线质量检查 34/34 通过，工作台 406/406。私有升级与回退 26/26。5 项部分实现仍缺 Windows x64 和 Apple Silicon 实机证据。可信依赖审计和许可复核未完成，24 小时基准及 72 小时长稳暂缓。
 
 [BASE-07](backend-baseline.md#base-07-单向合入后端开发分支) 已将独立副本中验收的 `10e4be5a920892291d126003623dd4ed29235d94` 快进到后端开发分支。根 README 和文档索引保留旧版文字。原第 65 阶段已由 P5、P6 及本轮验收接续，现有有效输入的手动排序和完整设置保存均已通过。查[当前兼容性](backend.md#base-07)。沿用原队列的 886 项历史证据，56 项有本次增量复核，队列外 2 项单列。
 
@@ -10,7 +14,7 @@
 
 [BASE-06](backend-baseline.md#主线增量) 首次复验 `315a1e8b` 时使用 `2b235c16` 的程序和 `59de606a` 的采集器。[87275764](backend-baseline.md#账号切换与目录扫描) 修正上线后目录扫描覆盖账号变化原因。[c654bc63](backend-baseline.md#重连上线前的账号变化) 补齐上线前等待写锁的处理。`e99790ce` 单独复验[筛选排序](backend-baseline.md#筛选排序和历史通道)，首轮四组失败和补测记录见[独立采集](backend-baseline.md#筛选专项修订后的独立采集)。
 
-当前开发候选来自 `2f7e0e27c9f20f70e75ae8a517ddab3515091eb5`。采集提交 [`2afa50f65eba649504190da6f341022fed2df6d5`](backend-baseline.md#筛选重载时的行时间请求) 只改筛选排序专项。之后的 [`3621ea5eaf2f89f20773aa37b50ae3152fcb34fe`](backend-baseline.md#恢复授权夹具的独立端口) 只改重试授权专项的端口选择和校验。`6268b7ad7d64d3f13b54911329631e297ddeed69` 用主线运行器[按模块核对](backend-baseline.md#质量入口按模块运行原版后端测试)。采集版 `bf49fd6a3d18759f3e81a48555b949dfe5027095` 复验[外观首读](backend-baseline.md#登录首读与外观面板)。`1c646a0f` 修正[无浏览器订阅时的目标撤权](backend-baseline.md#授权变化与回执可见性)，`e7e7d467` 把[后续发现](backend-baseline.md#订阅设备与自动附着)绑定到订阅页面和有效设备。`2f7e0e27` 分开核对短暂撤权和连接退役后的操作回执，另核对[更新页面重载](backend-baseline.md#更新页面首个状态请求)。独立 Linux x64 构建程序 SHA-256 `7a2a845b20d987f7bc502237d778f4c76a17a327a17655fe5eae0ae04ff085d3`，与原版 Web 的 C 构建一致。原版 Web 的[二次阅读时序](backend-baseline.md#二次阅读与排序回执)单独保留。
+第 6 阶段固定程序来自 `2f7e0e27c9f20f70e75ae8a517ddab3515091eb5`。采集提交 [`2afa50f65eba649504190da6f341022fed2df6d5`](backend-baseline.md#筛选重载时的行时间请求) 只改筛选排序专项。之后的 [`3621ea5eaf2f89f20773aa37b50ae3152fcb34fe`](backend-baseline.md#恢复授权夹具的独立端口) 只改重试授权专项的端口选择和校验。`6268b7ad7d64d3f13b54911329631e297ddeed69` 用主线运行器[按模块核对](backend-baseline.md#质量入口按模块运行原版后端测试)。采集版 `bf49fd6a3d18759f3e81a48555b949dfe5027095` 复验[外观首读](backend-baseline.md#登录首读与外观面板)。`1c646a0f` 修正[无浏览器订阅时的目标撤权](backend-baseline.md#授权变化与回执可见性)，`e7e7d467` 把[后续发现](backend-baseline.md#订阅设备与自动附着)绑定到订阅页面和有效设备。`2f7e0e27` 分开核对短暂撤权和连接退役后的操作回执，另核对[更新页面重载](backend-baseline.md#更新页面首个状态请求)。独立 Linux x64 构建程序 SHA-256 `7a2a845b20d987f7bc502237d778f4c76a17a327a17655fe5eae0ae04ff085d3`，与原版 Web 的 C 构建一致。原版 Web 的[二次阅读时序](backend-baseline.md#二次阅读与排序回执)单独保留。
 
 `bf49fd6a` 的全新矩阵 235/235 一次通过，严格汇总退出 0。双端覆盖 114/114 个 HTTP 操作，48 个状态码集合存在差异，H029 旧待办计数和 H054 损坏批次继续按场景单列。详见[逐轮汇总](backend-baseline.md#固定程序的完整矩阵)。新版独立质量检查首轮触屏排序超时，复跑工作台 406/406、34 组离线检查全部通过。Rust 499 项通过、4 项默认忽略。总入口因 Python 和生产 npm 可信审计缺证而退出 2。
 

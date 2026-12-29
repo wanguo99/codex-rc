@@ -489,7 +489,9 @@ python3 -IB scripts/rust_devtool_pair.py "$app"
 
 [BASE-05](progress/backend-baseline.md#来源与受测程序) 在 `1db7ead5` 两端各核验 221 份 HTTPS 资源，即使 Web 相同也拒绝跨提交配对。该批 C 与独立 `build` 的程序和包信息逐字节相同，组件与许可记录仍有差异，分别按各自来源核验。[增量复验](progress/backend-baseline.md#主线增量)先用 `2b235c16`，修正[账号切换时的终止原因](progress/backend-baseline.md#账号切换与目录扫描)后另用 `87275764`。`c654bc63` 继续核对[重连上线前的账号变化](progress/backend-baseline.md#重连上线前的账号变化)。独立采集提交 `e99790ce` 只加强[筛选顺序核对](progress/backend-baseline.md#筛选排序和历史通道)，继续使用 `c654bc63` 原始受测程序。
 
-当前[复现程序](progress/backend-baseline.md#当前版本复现)取 `2f7e0e27`，独立采集取 `bf49fd6a`。两者之间仅调整 Rust 验证入口。`2afa50f6` 核对[筛选重载](progress/backend-baseline.md#筛选重载时的行时间请求)，`3621ea5e` 核对[重试授权](progress/backend-baseline.md#恢复授权夹具的独立端口)，`6268b7ad` 对 Python 测试[按模块核对](progress/backend-baseline.md#质量入口按模块运行原版后端测试)，`bf49fd6a` 要求[外观首读](progress/backend-baseline.md#登录首读与外观面板)和面板复读分别完成。SSH 连接独立检查合法登录、目标授权、绑定与专用密钥版本，空闲密码连接也会在撤权后退役。已开始的目录读取可继续到下一次核验或扫描上限。后续自动附着须有正在订阅的有效工作台，接替页重新核验线程。独立普通构建与配置 C 程序和包信息逐字节相同。Rust 0.0.4、原版 Web 0.0.5。
+[接收端复验](progress/backend-baseline.md#接收端复现)使用 `c8e29306` 同版构建和采集。请按受测提交核对程序、包信息和测试报告。跨提交时即使前端资源或 A 程序相同也须分开配对。
+
+第 6 阶段的[复现程序](progress/backend-baseline.md#当前版本复现)取 `2f7e0e27`，独立采集取 `bf49fd6a`。两者之间仅调整 Rust 验证入口。`2afa50f6` 核对[筛选重载](progress/backend-baseline.md#筛选重载时的行时间请求)，`3621ea5e` 核对[重试授权](progress/backend-baseline.md#恢复授权夹具的独立端口)，`6268b7ad` 对 Python 测试[按模块核对](progress/backend-baseline.md#质量入口按模块运行原版后端测试)，`bf49fd6a` 要求[外观首读](progress/backend-baseline.md#登录首读与外观面板)和面板复读分别完成。SSH 连接独立检查合法登录、目标授权、绑定与专用密钥版本，空闲密码连接也会在撤权后退役。已开始的目录读取可继续到下一次核验或扫描上限。后续自动附着须有正在订阅的有效工作台，接替页重新核验线程。独立普通构建与配置 C 程序和包信息逐字节相同。Rust 0.0.4、原版 Web 0.0.5。
 
 `check-package` 仅做预检，配对不授予发布许可。完整 C 测试在同一 Bash 进程另跑 `devtool_isolated C test`。断网 A 不做实时审计，C 缺少独立可信的 Python 或 npm 审计回执时，质量验收仍未通过。
 

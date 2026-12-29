@@ -1421,3 +1421,252 @@ git diff --exit-code 2f7e0e27 "$accepted" -- rust configs/build
 git diff --exit-code 867baa71 "$accepted" -- scripts docs/progress/backend.jsonl
 sha256sum -c --strict devtool.sha256
 ```
+
+## BASE-08 接收端最终回归
+
+2026-12-30。开发基线升级 8 个阶段完成。第 7 阶段推送后，后端分支的本地与远端均为 `c8e2930646b3843bef6442ae21f1761d38f58888`。以下称为接收提交。本轮使用该提交的干净副本重新构建、采集并核对。最终记录只更新开发文档。主线输入保持 `315a1e8b986f4692015035fe19a591ed0c86f46a`。
+
+### 接收提交与两次构建
+
+- 逐项比对 Git 对象。接收提交与 `2f7e0e27` 的 Rust 全部 248 个文件、构建配置及原版两端源码一致。相对 `bf49fd6a`，`scripts/` 只调整了台账测试 `test_rust_inventory.py`。所有脚本及台账均与 `867baa71` 一致。原版 Web、Python、主线测试、主线构建脚本、统一清单、两份 v2 契约及生成类型仍与主线相同。
+- 先用接收提交的脚本复查[第 6 阶段固定程序](#固定程序的完整矩阵) `7a2a845b20d987f7bc502237d778f4c76a17a327a17655fe5eae0ae04ff085d3`。原有 235 组严格汇总重算退出 0，报告与当次逐字节一致。另跑 13 组断网容器专项，涉及账号切换、原生身份、连接验证与退役、恢复授权、设备、凭据、目标及上线前核验，13/13 通过。再单独跑 11 组工作区、排序、更新、恢复、外观与契约等专项，11/11 通过，实际观察到双端 31 个 HTTP 操作。后者单独汇总缺 224 组，退出 1，未并入完整矩阵。
+- 接收提交另起普通构建及 A、C 两组 Devtool 任务。[构建环境](../../scripts/build/rust.py#L38-L44)写入后端与 Web 提交号。新旧两份 C 普通构建的包信息只差 `commit`、`rustCommit` 和 `webCommit`，二进制摘要不同。本次同一接收提交下的独立离线构建与 Devtool C 程序、包信息均用 `cmp` 核对相同。全量矩阵只使用新程序。
+- A 为原版 Python，C 为独立 Rust 0.0.4，均用原版 Web 0.0.5。普通 Linux x64 单文件为 `build`，未继承旧资源，`release=false`。C 记录 348 个组件、5 项标准许可来源，未缺文本，仍需人工复核。从接收提交另用普通构建镜像重建 Web，类型检查和体积预算通过，221 个文件合计 3,334,716 字节。与两份 Devtool 输出及第 6 阶段独立构建的 Web 逐文件核对，路径与内容完全一致。两端各核验 221 个 HTTPS 资源及 gzip、br 协商。A 验证初始设置、改密和重启，C 验证 SSH 主机身份不符时提前拒绝、两个 WSS 客户端的同线程增量与远端审批解决同步。
+
+| 接收提交的输入或产物 | SHA-256 |
+| --- | --- |
+| Devtool 0.35.14 干净源码快照 | `a68ff0dc943181b02af5d588ada812908ca44ee5460449f90dd4b17f6ab9ca0b` |
+| A 程序 | `31c3f32dd639d819c1503aab195a193341b2b0136f08587d4882b24c5f94d2ba` |
+| C 普通构建程序 | `a15dcc9f29276905c1e5f6f41066b6a9528406e8ac265d77acd5248827b95da3` |
+| C 普通构建包信息 | `60c487210c22b2a9bd9be42f4bf9b02d1b5272b9b42204ee00223a09c152dc36` |
+| C 普通构建证据 | `5c2add6f09305f33126dad6f03e655001d3e681745ef6716535e9e77b71f7a37` |
+| 原版 Web 清单 | `a60ffc8017a1ad46748dd5a148aaeb5f1fc199f2a018f75721d8fc52cf693b3a` |
+
+两端各 4 项任务通过，框架测试各 73 项通过。使用[集成作业回执](../../scripts/rust_devtool_pair.py#L98-L129)及其构建证据[完成配对](../../scripts/rust_devtool_pair.py#L228-L239)。另核对 6 组旧配对，拒绝 10 次跨版本混配及 6 次工具版本或摘要变更。第 6、8 阶段的 A 程序逐字节相同，分别互换 A 或 C 的构建来源时，4 次均因来源不匹配被拒绝。下表记录本次运行号，临时目录不随提交保留。
+
+| 任务 | A | C |
+| --- | --- | --- |
+| `check-package` | `20261229T223118Z-4bafc211aacd40b4877177592b36a256` | `20261229T223118Z-54113d0cf17e435987c4a3c8202e5ca3` |
+| `test-framework` | `20261229T223124Z-d96bf67a61b9466eaa7ec2b93e808105` | `20261229T223125Z-5a4dd7e3aa6546c2ac3824055c063b90` |
+| `test-contract` | `20261229T223148Z-901e9d0e90ec4e62bfc91aa3e4ae4e3b` | `20261229T223148Z-e81e067cfbb2462db9998a0d9e7e4369` |
+| `test-integration` | `20261229T223251Z-248f980eade34ad1a5a6d5c49731d738` | `20261229T223255Z-aa07b0324653465aa4012bc7aa27ca9c` |
+
+### 接收程序完整矩阵
+
+`rust_regression.py` 用 4 个并发任务运行，235/235 **首轮通过**。`rust_acceptance_coverage.py` 核对同一程序的 235 份观测及逐组退出状态，严格汇总退出 0。没有缺项、补测或未解决的失败。报告 SHA-256 为 `a1bc8067a163be1c5abfc5571329d295bd274238709403a9e6af6845e029cbdf`。其中 `soak` 只运行 29.1 秒。
+
+- 重新生成 P0～P6 七张分阶段观察表，各读入 235 组。双端分别覆盖 45、25、16、26、24、14、8 个 HTTP 操作，跨阶段去重为 112 个，加 H042 和 H043 后共 114/114。33 组没有 HTTP 观测行。对比第 6 阶段 `bf49fd6a` 的全量报告和七张表，各份 JSON 均仅 `binarySha256` 不同。另按脚本核对去重后的观测集合，235 组均相同。
+- 双端有 48 个操作的状态码集合不同。37 个操作的不同状态仅由 `v2_contract` 观察到，另 11 个仍为[第 6 阶段所列操作](#固定程序的完整矩阵)。H016 的 Rust 观测多出 401，完整面板写入两端均为 200。原始失败和各次重测按受测提交保留。
+- H029 的三组交叠请求中，Python 仍会返回旧待办计数，Rust 隐藏。H054 的健康批次都返回 200，损坏指纹的输入仍为 Python 200、Rust 404。两端 H029 各自的状态码集合相同，H054 也相同。仅比较集合无法反映这两项输入差异。
+
+### 原版客户端和独立质量检查
+
+- `dev`、`build` 分别完成格式检查、Clippy、Rust 单测和构建，均为 499 项通过、4 项默认忽略。接收端另跑 91 项清单及证据检查、401 项脚本测试，均通过，两组按入口分别计数。401 项中的故障夹具仍打印 4 次 `Update failed: RuntimeError`，单元测试结论为 OK。另核对 Ruff 与 660 份文件格式、Bash 和 Node 脚本、Prettier 及 schema。
+- 原版授权协调器 8/8，预算 19 次引用、17 处调用点，固定 Chromium 基线 5 种场景各 3 次。交互版本专项 11/11。Devtool 中断专项 8/8，A 和 C 各自验证只中断入口或中断进程组，INT 返回 130、TERM 返回 143，确认容器和临时挂载回收、无延迟写入、重试成功。
+- 接收程序与前一固定程序分别跑双端差异、原生客户端和旧库专项。新一轮双端差异与第 6 阶段按字段对账，匿名检查各 114 项，无预设占位或意外状态，先做参数校验的数量分别为 Python 55、Rust 8。H016 完整面板仅写一次，返回 200，修订从 0 到 1，重启读回 1。H114 单目标与跨目标都返回 200，修订增量分别为 `[1]`、`[1,1]`。旧身份 401，E02 收到目标变化及心跳响应。另验前台切换、[提示词编辑冲突和切换账号后的迟到响应](../../scripts/test_rust_prompt_races.py#L165-L216)、按钮与请求两条审批认领路径和断开详情。
+- 在接收程序重跑上面 13 组容器专项，13/13 通过，84 行通过记录与第 6 阶段固定程序本轮结果一致。另用独立临时目录复测连接上线前的正常、授权变化、账号变化三类结果，各 10 轮，30/30 通过。原生身份及工作区切换 50/50，核验操作标识、代次和每次退役仅一条审计。
+- Linux x64 隔离 CLI 0.180.0 的三种入口通过。双客户端连接同一线程，覆盖问题重放、取消、原生解决同步、单轮启动和补充指令、WSS 文本增量。释放 SSH 后原客户端仍能读取，历史显式恢复不创建新轮次，只读入口无新操作。审批同步另由 C 集成的合成目标验证。
+- 独立质量入口与 C 的 `test-backend` 均以 2 个任务按模块执行原版 Python 测试，104 个模块发现并核对 1,011 项，其中 10 项跳过。两份原始报告 SHA-256 分别为 `f0f0ea86176af0d9126e75a6e6b55cb59924cf23cd19ad435dfaee74afa16bd2`、`d2aa027f8a3895ce36090677a8a5141015b292a7c71557c1230f0d03a4f6dea6`。按模块名、用例数、用例标识摘要、跳过数及跳过标识摘要排序，和第 6 阶段的 C 回执逐项一致，摘要 `6f616a3056761ef2003f48ead2fb7fd4838e6a0c9196b55ce66ebf514f4903bf`。保留先前单进程的写锁失败和原始浏览器超时。
+
+以下独立任务仍与上表对应同一干净快照。缺少可信依赖审计的任务按 `IncompleteAudit` 记录，退出 2。
+
+| 配置和任务 | 运行号 | 结果 |
+| --- | --- | --- |
+| C `check-update` | `20261229T223750Z-eec094e41bea446197a75941147bef05` | 用前版 `73ec75f6` 通过预检 |
+| A `test-backend` | `20261229T223751Z-49659f8a60634d6d98866475d44b13eb` | 缺少审计回执 |
+| A `test-frontend` | `20261229T224054Z-294d4e5aa5df4923a1cb723302919f9c` | 缺少审计回执 |
+| C `test-backend` | `20261229T223802Z-b1404154e4dd4e508ce3ce1c9f9a7eee` | 缺少审计回执 |
+
+独立流程副本中的 A `test`（`20261229T224327Z-9468ddce488f4e48a942edb80dc20dc1`）已核对 7 份通过回执，在 `test-frontend` 因缺少实时审计退出 2。同一快照的 C `update`（`20261229T224327Z-3e7425bf136f4f0f89dddd3abdeef2aa`）核对 9 份通过回执，其中更新预检、框架、契约、集成和前端均为 `verified`。后端完成 Rust 499 项、质量脚本 36 项和 Python 全套后在可信审计处返回 `IncompleteAudit`，退出 2。该次 Python 报告 SHA-256 为 `f0d51e5b3461161a04033864a99d0bc425ef69b0828c05e0608b1ba210099919`，与独立质量入口和单独 C 后端检查按上述五个字段逐模块核对一致。未执行后续发行。
+
+独立 `bash scripts/container-build-rust.sh test` 的 34 组离线检查全部通过，无阻塞和失败，报告 SHA-256 为 `bb8d40af0e2c8a2c277ce83d99b3d788b2c3b775b068d8c45228eaffbbc27cba`。该入口另跑 Rust 499 项通过、4 项默认忽略。Python 和生产 npm 的可信审计均为 `incomplete`，整个入口退出 2。
+
+逐项对比第 6 阶段 C 更新复跑、独立质量复跑、本次独立质量检查和本次 C 更新流程。工作台 406/406、商业界面 58/58，四次同组的名称和顺序完全一致，无跳过、取消或待办。按 TAP 编号顺序把用例标题写成 UTF-8 紧凑 JSON 数组，保留非 ASCII 字符，两组 SHA-256 分别为 `ffb09cf3afbd10232828de2a9d6262753d106a53d60767a54bed09d9d7a33305`、`2a885eb4717c7f4bf8bf14208a9f93b39391c94ca242e62c836a3308acbfd266`。包括先前单次超时的工作台第 282 项和排队回答用例。
+
+### 离线升级与回退
+
+- 普通构建从个人库 3、7 分别升级到 8，旧版直接打开被拒绝，恢复配套旧快照后 HTTPS 和页面校验通过。Linux 同机移交的来源端 6 项、接收端 16 项通过，摘要、中央库 25 和个人库 8 一致。
+- 两份合成 Python 来源分别为上表的 A 和按 `ee625a36` 重新构建的 `2dbc0b79a3ab196996cf5c8ebefad65fd05ab364c0bdb8f3347368012392b0cf`。后者与第 6 阶段独立记录，未修改原版跟踪源码。仅在显式离线导入时读取副本，正常运行使用 Rust 自有目录。每份均核对 5 种输入。中央库 25 同版无额外备份，24 做两次备份并复制个人库，21～23 分别经暂存恢复并各做一次备份。升级到 25 后源副本不变，升级授权已释放。
+- 独立私有更新使用 `9dd9113e` 的程序和已核对的前版构建证据，`91a7096a` 只作为历史 Web 来源。更新程序 SHA-256 为 `1d0e162dadcd7a994e99d5621610bbdf9dca27c9a62bdf9fa76e0bcdee521725`，九成员归档为 `a930b27bff2ce4611a305ec045a30470a702437ac54c27911407ef33155064c8`，构建记录为 `9bcbf0041d42d6cb3937bf3f387ea612e7f9cd8056ff217849c7d74184c2b86e`。前版与更新版各导出 348、469 个文件，入口页与各自输入一致，导出前后两个程序摘要均未改变。
+- 临时签名和验签清单相符，私有模式，禁用发布和设为最新。26/26 个场景通过，名称和顺序与此前四组结果一致。覆盖在途操作、升级时撤权、程序替换、个人库迁移、配置变化、备份失败、回退失败、手动与自动安装、日志恢复等。演练使用隔离进程控制夹具。Devtool 的 `73ec75f6` 预检与这里的更新输入分开记录。
+
+### 跨平台与剩余工作
+
+| 交叉目标 | 主程序 SHA-256 | 测试程序 SHA-256 |
+| --- | --- | --- |
+| `x86_64-pc-windows-gnu` | `065bf413656005acbdd654a014550b783a6eda60652873a762c83c92c541bace` | `3c8e4e0da6b0dddd6ca9a17ec353f0049db05e6cca2b3b85f4078be0bce1d859` |
+| `aarch64-apple-darwin` | `a2f9042b32702720782588f45a0abe2e3c4b9c18c4571e0602cf83b9f6911296` | `0ab7ee4a6461a1bf07d725919072f6479e8c8a7cdeeb6c5165a6175116ce3aeb` |
+
+两端均完成交叉构建和格式检查，Apple 目标保留找不到 `xcrun` 的警告。Windows x64 与 Apple Silicon 缺实机证据。Apple Silicon 本机启动、Windows 提升令牌、NTFS 权限、重解析点、锁、排他监听、所有者与本机 SSH 身份等检查仍需按[原 P6 报告](backend-p6.md)补证。24 小时基准、72 小时长稳按要求暂缓。保留历史失败及补测记录，包括 Python 计划重报等待、停机期间的 HTTPS 重试、浏览器二次阅读、旧回执 404、旧公钥探针期望 403 实测 409、旧原生探针 `409 TARGET_OFFLINE` 及[完整矩阵](#固定程序的完整矩阵)各轮首测。依赖可信审计、许可人工复核仍未结案。
+
+按[交接中的分批审计](backend-handoff.md#1-核对分支和当前批次)重放，表中各行均为对应来源的累计值。
+
+| 来源 | 审计至 | 已实现 | 部分实现 | 待复核 | 更新条数 | 源码定位 |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| `96bfb982` | P6 | 937 | 5 | 0 | 1,075 | 2,913 |
+| `e31dde22` | P6 | 937 | 5 | 0 | 1,109 | 3,093 |
+| `315a1e8b` | P4 | 665 | 5 | 0 | 807 | 1,984 |
+| `315a1e8b` | P5 | 815 | 5 | 0 | 973 | 2,510 |
+| `315a1e8b` | P6 | 937 | 5 | 0 | 1,138 | 3,276 |
+
+P0 的 [`noDirectChecks`](../../scripts/rust_inventory.py#L551) 统计清单中未关联直接检查的编号。台账中 [F01-052](backend.md#p0-01a)、[F02-009](backend.md#p0-05b)、[F23-022](backend.md#p0-04c) 均有历史隔离实测记录，按原提交解释。
+
+三版清单的 942 项均核对为已实现 937、部分实现 5、待复核 0。原队列内 886 项沿用旧证据，56 项有本次增量，严格审计 1,138 条更新和 3,276 处定位。队列外 F07-014、F21-005 的 12 处定位另计。核对[已追加的逐项证据](#本轮台账核销)，没有新的实现或判定变化，未重复追加。1,442 行台账 SHA-256 为 `718bde35ea469045bac898a0cd81b78df965e34402d36725961d2ce49b6e903e`。F01-010、F01-049、F01-050、F01-051、F05-033 继续列为部分实现。
+
+源码回退点为 `dc3b2d55`，可在独立干净副本按该版本重建。状态回退须配套旧版快照和原 Web 资源，在隔离副本核验后使用。未操作维护部署、共享 Daemon、实际用户库或其他工作树，未发行、打标签或推送主线。
+
+### 接收端复现
+
+使用[隔离环境和第 6 阶段复现步骤](#当前版本复现)的工具、依赖及镜像。应用、采集、独立 Devtool 检查和完整流程使用四个干净副本，均取下面的接收提交。临时文件放在 `/builder/RAN` 本轮私有目录，只有断网容器的固定路径映射到本轮子目录。保留原缓存，结束后清理本轮目录。先在应用副本执行以下检查。
+
+```bash
+set -euo pipefail
+umask 077
+export TMPDIR=/builder/RAN TMP=/builder/RAN TEMP=/builder/RAN RUST_TMPDIR=/builder/RAN
+receiver=c8e2930646b3843bef6442ae21f1761d38f58888
+test "$(git rev-parse HEAD)" = "$receiver"
+test -z "$(git status --porcelain --untracked-files=all)"
+git merge-base --is-ancestor 315a1e8b "$receiver"
+git diff --exit-code 315a1e8b "$receiver" -- frontend backend tests scripts/build .github \
+  docs/product-inventory docs/api-v2.json docs/events-v2.json devtool devtool.sha256 AGENTS.md
+git diff --exit-code 2f7e0e27 "$receiver" -- rust configs/build
+git diff --exit-code 867baa71 "$receiver" -- scripts docs/progress/backend.jsonl
+sha256sum -c --strict devtool.sha256
+test "$(./devtool --version)" = 0.35.14
+```
+
+第 1 步把两行版本赋值分别换成 `app=$receiver`、`verifier=$receiver`，设置 `VERIFY_SOURCE` 指向采集副本。按顺序用第 1～4 步做配对、普通构建、独立 Web、私有更新和全量矩阵。第 4 步同版采集走默认分支，在进入采集副本后补查以下摘要和格式。
+
+```bash
+test "$(git rev-parse HEAD)" = "$receiver"
+test "$(git diff --name-only bf49fd6a HEAD -- scripts)" = scripts/test_rust_inventory.py
+sha256sum -c --strict - <<'DIGESTS'
+a3aa9db07bccefdcd27350ad6bb6772c3661befe3c52ec8861e7d6cdc222cc16  scripts/rust_diff_browser.mjs
+3719f65cc03dea9026aa1ae5c37d9c731a15a16e201c5fa447bcb4588bfc25e0  scripts/rust_order_filter.mjs
+9eab1720ef96f9b5af64d89b730d91c09de43b95775b8525f7b6ca373f1986f8  scripts/test_rust_order_filter.py
+a970437675b98a475776c52eb0130252c9014710a1399b23b297ad062b70a7d9  scripts/test_rust_retry_authority.py
+DIGESTS
+for script in scripts/rust_diff_browser.mjs scripts/rust_order_filter.mjs; do
+  node --check "$script"
+  "$fresh/frontend/node_modules/.bin/prettier" --config frontend/.prettierrc.json --check "$script"
+done
+```
+
+第 5 步运行第一段双端及原生客户端检查和独立旧库恢复、移交、交叉构建段。重复账号专项使用该步的“当前版本的发布前核验”，将程序和采集的版本断言都指向 `$receiver`，普通构建摘要使用下段的值。针对历史提交的偏差调查仍按原版本分别复查。
+
+以下用于接收提交的断网复验，替代第 6 步。仍在同一个 Bash 进程，保留第 1 步的 `devtool_isolated` 及清理函数。`QUALITY_SOURCE`、`FLOW_SOURCE` 分别指向已备离线缓存的独立 Devtool 检查副本和完整流程副本。`PRIOR_P6` 取前述 `73ec75f6` 普通构建目录的绝对路径。先核对各任务的缺证回执，再核对 C 更新流程的前置回执、独立质量报告和三份 Python 测试清单，保留退出码。在断网且缺可信审计的环境，退出 2 表示仍未完成审计。遇到其他失败保留原始结果并单独排查。
+
+```bash
+test "$app" = "$receiver"
+test "$verifier" = "$receiver"
+test "$(sha256sum "$RC" | cut -d ' ' -f1)" = a15dcc9f29276905c1e5f6f41066b6a9528406e8ac265d77acd5248827b95da3
+prior_sha=74829cb31f9a8d85f8e2bc6d37d86d540aeedf976afbd405a12bdd26b0795731
+[[ "$PRIOR_P6" == /* ]]
+test "$(sha256sum "$PRIOR_P6/codex-rc" | cut -d ' ' -f1)" = "$prior_sha"
+for repo in "$QUALITY_SOURCE" "$FLOW_SOURCE"; do
+  [[ "$repo" == /* && -d "$repo" ]]
+  test "$(git -C "$repo" rev-parse HEAD)" = "$receiver"
+  test -z "$(git -C "$repo" status --porcelain --untracked-files=all)"
+  (cd "$repo" && sha256sum -c --strict devtool.sha256)
+done
+cd "$QUALITY_SOURCE"
+PREVIOUS_EXE="$PRIOR_P6/codex-rc" PREVIOUS_SHA256="$prior_sha" \
+  devtool_isolated C check-update --jobs 2
+for job in A:test-backend A:test-frontend C:test-backend A:test C:update; do
+  case "$job" in
+    A:test|C:update) cd "$FLOW_SOURCE" ;;
+    *) cd "$QUALITY_SOURCE" ;;
+  esac
+  log="$scratch/${job/:/-}.log"
+  test ! -e "$log"
+  rc=0
+  (
+    if [[ "$job" == C:update ]]; then
+      export PREVIOUS_EXE="$PRIOR_P6/codex-rc" PREVIOUS_SHA256="$prior_sha"
+    fi
+    devtool_isolated "${job%:*}" "${job#*:}" --jobs 2
+  ) >"$log" 2>&1 || rc=$?
+  printf '%s exit=%s\n' "$job" "$rc"
+  tail -n 4 "$log"
+  if [[ $rc != 2 ]]; then
+    if [[ $rc == 0 ]]; then echo '未复现断网缺证，须单独核对回执' >&2; exit 1; fi
+    exit "$rc"
+  fi
+  .venv/bin/python -IB - "$log" "$receiver" "$job" <<'PY'
+from pathlib import Path
+import json, re, sys
+log, commit, job = sys.argv[1:]
+side, task = job.split(":")
+profile = f"config-{'origin' if side == 'A' else 'rust'}-backend-origin-frontend"
+task = {"test": "test-frontend", "update": "test-backend"}.get(task, task)
+run, = re.findall(rf"^{profile} {commit} clean ([0-9TZ]+-[0-9a-f]{{32}})$", Path(log).read_text(), re.M)
+p = Path(".local/acceptance") / run / profile / (task + ".json")
+assert p.is_file() and not p.is_symlink()
+proof = json.loads(p.read_bytes())
+assert (proof["commit"], proof["run"], proof["profile"], proof["task"]) == (commit, run, profile, task)
+assert proof["dirty"] is False
+assert proof["snapshot"] == "a68ff0dc943181b02af5d588ada812908ca44ee5460449f90dd4b17f6ab9ca0b"
+assert (proof["status"], proof["error"], proof["exitCode"]) == ("incomplete", "IncompleteAudit", 2)
+stages = ["test-framework", "test-contract", "test-integration"] if job in ("C:update", "A:test") else []
+if job == "C:update":
+    stages += ["check-update", "test-frontend"]
+for stage in stages:
+    q = p.with_name(stage + ".json")
+    assert q.is_file() and not q.is_symlink()
+    v = json.loads(q.read_bytes())
+    assert (v["commit"], v["run"], v["profile"], v["task"]) == (commit, run, profile, stage)
+    assert v["dirty"] is False and v["status"] == "verified" and v["snapshot"] == proof["snapshot"]
+print(run, task, proof["error"])
+PY
+done
+cd "$app_source"
+gate=0
+PLAYWRIGHT_BROWSERS_PATH="$PWD/.local/verify/browser" RUST_QUALITY_OUT="$scratch/quality" \
+  bash scripts/container-build-rust.sh test || gate=$?
+printf 'quality exit=%s\n' "$gate"
+if [[ $gate != 2 ]]; then
+  if [[ $gate == 0 ]]; then echo '请复核实际审计来源' >&2; exit 1; fi
+  exit "$gate"
+fi
+.venv/bin/python -IB - "$scratch/quality/quality.json" "$receiver" <<'PY'
+from pathlib import Path
+import json, sys
+import hashlib
+raw = Path(sys.argv[1]).read_bytes()
+r = json.loads(raw)
+print("quality.json", hashlib.sha256(raw).hexdigest())
+assert r["commit"] == sys.argv[2] and len(r["steps"]) == 34
+assert all(step["exitCode"] == 0 for step in r["steps"].values())
+assert r["offline"] == "passed" and r["status"] == "incomplete"
+assert not r["failed"] and not r["blocked"] and not r["error"]
+assert r["audits"] == {"npm": "incomplete", "python": "incomplete"}
+PY
+.venv/bin/python -IB - "$scratch" "$FLOW_SOURCE" "$receiver" "$QUALITY_SOURCE" "$receiver" <<'PY'
+from pathlib import Path
+import hashlib, json, re, sys
+scratch, app_dir, app, qa_dir, qa = sys.argv[1:]
+sys.path.insert(0, qa_dir)
+from scripts.rust_quality import check_python_report
+
+def rows(path):
+    check_python_report(path)
+    r = json.loads(path.read_bytes())
+    print(len(r["modules"]), r["tests"], r["skipped"], hashlib.sha256(path.read_bytes()).hexdigest())
+    return sorted(
+        (m["module"], m["tests"], m["idsSha256"], m["skipped"], m["skippedIdsSha256"])
+        for m in r["modules"]
+    )
+
+profile = "config-rust-backend-origin-frontend"
+sample = rows(Path(scratch) / "quality/python-tests.json")
+for name, folder, commit in [("C-update", app_dir, app), ("C-test-backend", qa_dir, qa)]:
+    log = (Path(scratch) / (name + ".log")).read_text()
+    run, = re.findall(rf"^{profile} {commit} clean ([0-9TZ]+-[0-9a-f]{{32}})$", log, re.M)
+    result = Path(folder) / ".local/acceptance" / run / profile / "test-backend/python-tests.json"
+    assert rows(result) == sample
+digest = hashlib.sha256(json.dumps(sample, separators=(",", ":")).encode()).hexdigest()
+assert digest == "6f616a3056761ef2003f48ead2fb7fd4838e6a0c9196b55ce66ebf514f4903bf"
+print(digest)
+PY
+exit "$gate"
+```
