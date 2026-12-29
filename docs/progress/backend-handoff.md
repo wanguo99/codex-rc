@@ -15,28 +15,28 @@
 
 ### 数量与证据
 
-第 72/84 阶段 [P5-10](backend.md#p5-10) 已核对。本轮复核 **816/942**，已实现 **807**，部分实现 9，未进入本轮 126，待收尾 135。
+第 73/84 阶段 [P5-11](backend.md#p5-11) 已核对。本轮复核 **817/942**，已实现 **809**，部分实现 8，未进入本轮 125，待收尾 133。
 
 | 范围 | 批次复核 | 已实现 | 部分实现 | 阶段候选与证据 |
 | --- | ---: | ---: | ---: | --- |
 | P0 启动、账号、授权和操作可靠性 | 154 | 149 | 5 | [7a58831](backend-p0.md) |
 | P1 SSH、身份与恢复 | 136 | 135 | 1 | [56f4fb5](backend-p1.md) |
-| P2 会话发现、阅读和订阅 | 110 | 107 | 3 | [b8bea54](backend-p2.md) |
+| P2 会话发现、阅读和订阅 | 110 | 108 | 2 | [b8bea54](backend-p2.md) |
 | P3 会话操作、文件、消息与人工响应 | 123 | 123 | 0 | [e9fd10f3](backend-p3.md) |
 | P4 内容、计划、目标、模型与账号 | 147 | 147 | 0 | [ef5b9f3b](backend-p4.md) |
-| P5 个人偏好、多端协同、移动端与终端 | 146 | 146 | 0 | [67474263](backend.md#p5-10) |
+| P5 个人偏好、多端协同、移动端与终端 | 147 | 147 | 0 | [7946b5e9](backend.md#p5-11) |
 | P6 运维、安装、备份、恢复与发布 | 0 | 0 | 0 | [backend-p6.md](backend-p6.md)，82 项未实现、15 项占位 |
-| 累计 | **816** | **807** | **9** | 904 条增量记录，2154 处源码定位 |
+| 累计 | **817** | **809** | **8** | 906 条增量记录，2166 处源码定位 |
 
-全队列含未进入本轮的原始状态。已实现 807、部分实现 35、未实现 85、占位实现 15。原始 940 项加 [F21-140](backend.md#f21-140) 和 [F21-141](backend.md#f21-141)，保留原序号。F23-045 在 [P2-03](backend.md#p2-03) 补齐，历史报告维持当时统计。
+全队列含未进入本轮的原始状态。已实现 809、部分实现 34、未实现 84、占位实现 15。原始 940 项加 [F21-140](backend.md#f21-140) 和 [F21-141](backend.md#f21-141)，保留原序号。F23-045 在 [P2-03](backend.md#p2-03) 补齐，历史报告维持当时统计。
 
 ## 当前交接
 
-最近实现 `67474263`。跨目标排序仅在个人库忙时释放中央事务再整组核对，持续锁 503 响应与参考一致。等待中撤权、换号、并发修订和删除均未误写。
+最近实现 `7946b5e9`。服务跟踪进行中的偏好提交。断开 HTTP 后两行提交对应完整通知，三目标回执、旧修订及双 Chromium 独立排序模式实测通过。
 
-下一批为第 73 阶段 [P5-11](../product-inventory/gaps/P5.md#wave-11)，含 F21-133。检查反向目标回执、提交完成前后的通知边界与另一页面主动重读。
+下一批为第 74 阶段 [P5-12](../product-inventory/gaps/P5.md#wave-12)，含 F21-030、F21-031、F21-116。完成拖动、键盘和自动已读等待，复核历史部分项，形成 P5 联验报告后直接继续 P6。
 
-已复核且仍需补证的功能为 F01-010、F01-049、F01-050、F01-051、F01-029、F05-033、F09-069、F09-078、F09-082。
+已复核且仍需补证的功能为 F01-010、F01-049、F01-050、F01-051、F01-029、F05-033、F09-069、F09-082。
 
 每阶段三名子智能体分工并行。小批只验改动及直接依赖，P5-12 与 P6-10 执行大阶段回归。
 
@@ -294,19 +294,19 @@ import rust_inventory as audit
 queue, _, _ = audit.scenarios()
 batch = {
     k: v for k, v in queue.items()
-    if v["priority"] < "P5" or (v["priority"] == "P5" and v["wave"] <= 10)
+    if v["priority"] < "P5" or (v["priority"] == "P5" and v["wave"] <= 11)
 }
-assert len(batch) == 816
+assert len(batch) == 817
 report = audit.audit_through(batch, "P5")
-assert report["statuses"] == {"已实现":807,"部分实现":9}
-assert (report["updates"], report["locations"]) == (904, 2154)
+assert report["statuses"] == {"已实现":809,"部分实现":8}
+assert (report["updates"], report["locations"]) == (906, 2166)
 print(report["statuses"], report["updates"], report["locations"])
 PY
 .venv/bin/python -B scripts/rust_inventory.py --tasks | .venv/bin/python -B -c '
 import json, sys
 items = [json.loads(line) for line in sys.stdin]
-wave = [t for t in items if (t["priority"], t["wave"]) == ("P5", 11)]
-assert len(items) == 942 and [t["id"] for t in wave] == ["F21-133"]
+wave = [t for t in items if (t["priority"], t["wave"]) == ("P5", 12)]
+assert len(items) == 942 and [t["id"] for t in wave] == ["F21-030","F21-031","F21-116"]
 for t in wave:
     print(t["order"], t["id"], t["name"], t["status"], t["depends"], t["joint"])
 '

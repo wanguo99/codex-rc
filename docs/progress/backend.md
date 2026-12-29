@@ -135,6 +135,30 @@ Rust 9、Python 39、schema 以及冻结与主线双端专项通过，新增三�
 <a id="p5-11"></a>
 ## 2026-12-29 · P5-11 排序回执与通知隔离复核
 
+### 2026-12-29 第 73/84 阶段复核
+
+实现 `7946b5e9e2013e4363458c8ba9142c4f59b5b6ea`。原序 815 F21-133 及历史部分项 F09-078。P5 已复核并实现 147/150，累计复核 817/942，已实现 809、部分实现 8、未进入 125、待收尾 133。Rust 0.0.4、Web 0.0.5。
+
+- 写入前仍可取消。提交开始后，由服务跟踪至 SQLite 给出结论并发布变化。工作台版本快照与整组偏好计数更新互斥，计数更新后才唤醒。只保护同步内存操作，等待 SQLite 和原生读取时不占此锁。
+- 原调试程序 `b2bcb9a0` 在中央库读锁阻塞 COMMIT 且 HTTP 取消后，解锁已写两行，另一页计数仍为 0/0。新程序 `eeb579b8aaa7f757d177f9b2e13b4e61e2966d5d08d319b045b4a5fa53c22ac4` 与 Python 都在解锁后收到完整 1/1，首次通知即可读到两笔提交，未收到半组。耗尽中央锁返回 503、零行、无通知。独立进程零等待只读确定 SQLite PENDING 时点，避免同进程读锁共享。Rust 另测断联取消未提交工作、到期不丢弃在途提交。
+- 三目标同名线程按请求顺序返回完整快照，隐藏项、已读和置顶保留，最后持久修订 4/4/6，当前连接通知计数 4/4/3。末项旧修订 409，计数和数据不变。夹具初测将接入与重连的目录探测计入写入，已分段核对完整请求。初版同进程锁探针会复用读锁，已独立探测。
+- 原版 `order-sync` 与 Chromium 长按触摸均通过两端。触屏与桌面各自保留显示方式，另一页在 WSS 后按目标读回，桌面切回手动即同序，键盘回移后重载一致。两次 PATCH、各两次修订，无原生写或恢复。触摸由 Chromium 注入，实体设备未验。
+
+```bash
+bash scripts/verify-rust-container.sh cargo fmt clippy build preferences events::feed runtime::tests reads::budget
+bash scripts/verify-rust-container.sh unit test_session_order test_personal_sync test_preference_slots
+bash scripts/verify-rust-container.sh schema
+bash scripts/verify-rust-container.sh order preferences preference_wait order_wait order_conflicts order_revocation preference_cleanup workspace_frames
+bash scripts/verify-rust-container.sh order_receipts order_publication
+bash scripts/verify-rust-container.sh --reference 9b68fa976d734ff71ae3ac42d74d9a41b14510c9 order_receipts order_publication
+bwrap --unshare-net --ro-bind / / --tmpfs /tmp --dev /dev --proc /proc -- bash .local/verify/check order_sync
+bwrap --unshare-net --ro-bind / / --tmpfs /tmp --dev /dev --proc /proc -- bash .local/verify/check node --test-concurrency=2 tests/workspace/session-selection.mjs tests/workspace/preferences-commands.mjs tests/session-list-store.mjs
+```
+
+Rust 10 + 6 + 2 + 8、Python 39、前端领域 66、schema 及依赖专项通过。三目标、阻塞提交和浏览器各校验 11、7、8 种 v2 操作。原始 `scripts/probe-browser-receipts.py -k test_session_order_between_mobile_and_desktop` 断网通过。格式、Ruff、Node 语法、Prettier、Git 差异核对通过。无库变动，回退点 `ffc6e33c`，回退后应主动重读偏好。实机和长稳未补证。
+
+### 初次记录（保留原结果）
+
 复核 F21-133。`test_rust_order.py --case order` 已验证多目标响应保持请求顺序、成功提交后各目标修订推进、并发失败不写入以及无原生副作用；Rust 通过 10 个 v2 HTTP 操作模型校验。`test_rust_workspace_presence.py --case layouts` 继续通过跨设备外观修订帧和回读。
 
 限制：尚无精确注入第二个 `central_preferences` INSERT 失败并同时核对第一目标回滚、通知计数不增加的 Rust 专项；F21-126 的第二目标原生账号观测竞态及真实浏览器端到端排序 UI 仍待补。该阶段不把这些未执行场景记为通过。
