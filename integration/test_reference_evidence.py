@@ -6,9 +6,42 @@ import unittest
 
 from explain import BLANK_NATIVE, BLANK_PAGE, blank_result, blank_target
 from maintenance import EXPECTED, queue_cases
+from rollup import BLANK_FIELDS, blank_events
+from queue_lab import TEST_NAMES, results, fragments
 
 
 class Validation(unittest.TestCase):
+    def test_reload_events_are_named_counters_only(self):
+        complete = dict.fromkeys(BLANK_FIELDS, 0)
+        self.assertEqual(blank_events(complete), complete)
+        for invalid in (
+            None,
+            {},
+            dict(complete, extra=0),
+            dict(complete, requestFailed=True),
+            dict(complete, pageOther=-1),
+            dict(complete, scriptError="raw"),
+        ):
+            with self.assertRaisesRegex(ValueError, "page diagnostics"):
+                blank_events(invalid)
+
+    def test_rust_capacity_requires_exact_cases_and_locked_input(self):
+        output = "".join(f"test rc_integration_queue_{k} ... ok\n" for k in TEST_NAMES)
+        footer = (
+            "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.0s\n"
+        )
+        self.assertEqual(results(output + footer), sorted(TEST_NAMES))
+        for text in (
+            output,
+            footer,
+            output + output + footer,
+            output + footer.replace("5 passed", "4 passed"),
+        ):
+            with self.assertRaisesRegex(ValueError, "Incomplete"):
+                results(text)
+        with self.assertRaisesRegex(ValueError, "Review"):
+            fragments(b"not the original source")
+
     def test_queue_result_requires_individual_and_joint_success(self):
         log = "".join(f"{name} (__main__.Fixture.{name}) ... ok\n" for name in EXPECTED)
         footer = "Ran 5 tests in 1.1s\n\nOK\n"

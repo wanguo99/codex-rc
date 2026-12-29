@@ -575,3 +575,11 @@ run_matrix_probe blank-other-001 --groups C B D A --cases blank-immediate blank-
 ```
 
 页面分别在确认首条写入或另外确认首条消息已显示后刷新。前端原始脚本仅提供 Python 启动。C、D 只在锁定摘要的测试副本中要求指定 Rust 单文件并核实服务身份，保留原生观察顺序、数量、内容、前端行为和失败条件。回执按页面与原生检查分别核对，禁止用任一半替代另一半。
+
+## 计划写入器的 Rust 方法测试
+
+```bash
+python3 -EsB integration/queue_lab.py "$pins" "$matrix" "$space/queue-lab" "$space/queue-lab.json"
+```
+
+要求本机已有指定摘要的禁网 Rust 构建镜像。独立测试目录从固定提交读取三段连续源码，生成一个单独的 Cargo 测试目标，使用原分支的容器验证入口。锁定原始文件、容器脚本及镜像，记录测试夹具、源码片段及本次日志摘要。原产品目录、工作树和四组单文件不参与写入。

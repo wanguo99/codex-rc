@@ -14,6 +14,32 @@ from paired import CASES, ENGINES, summarize
 from scripts.build.common import require
 
 PAGE_ERRORS = {"resize", "load", "other", "TypeError", "AbortError", "ReferenceError", "SyntaxError"}
+BLANK_FIELDS = {
+    "installed",
+    "pagehide",
+    "scriptError",
+    "resourceError",
+    "unhandledRejection",
+    "pagePendingAccess",
+    "pageOther",
+    "consolePendingAccess",
+    "consoleCancelled",
+    "console503",
+    "consoleOther",
+    "requestCancelled",
+    "requestFailed",
+    "duringReloadPendingAccess",
+}
+
+
+def blank_events(counts):
+    require(
+        isinstance(counts, dict)
+        and counts.keys() == BLANK_FIELDS
+        and all(type(v) is int and v >= 0 for v in counts.values()),
+        "Unexpected blank page diagnostics",
+    )
+    return dict(sorted(counts.items()))
 
 
 def boundary(data):
@@ -86,6 +112,8 @@ def verify(row, raw, expected, batch, proof):
             views.add((390, 844, "touch"))
         require(views == actual, "Wrong device evidence")
     clean = dict(row)
+    if case.startswith("blank-") and (row["passed"] or report.get("events")):
+        clean["events"] = blank_events(report.get("events"))
     if "boundary" in report:
         require(not row["passed"], "Unexpected successful page with captured error")
         clean["boundary"] = boundary(report["boundary"])
