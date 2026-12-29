@@ -17,7 +17,13 @@ import {
   type LifecycleRecord,
   type LifecycleSubject,
 } from '../domain/lifecycle'
-import { scopeKey, type EnvironmentScope, type IdentityContext, type SessionRef } from '../domain/scope'
+import {
+  operationScopeChanged,
+  scopeKey,
+  type EnvironmentScope,
+  type IdentityContext,
+  type SessionRef,
+} from '../domain/scope'
 import {
   receiptKey,
   useOperationJournal,
@@ -109,7 +115,7 @@ export function useLifecycle(
     // Permission, summary and exact receipt reads are separate awaits.
     // Stop before the next request when identity or target changed meanwhile.
     function verify() {
-      if (!identityCurrent(signal) || !current()) throw new Error('连接或登录身份已变化。')
+      if (!identityCurrent(signal) || !current()) throw operationScopeChanged()
     }
     verify()
     const records = await adapter.readLifecycleOperations(subject, signal)
@@ -155,7 +161,7 @@ export function useLifecycle(
     const signal = AbortSignal.any([lifetime.signal, AbortSignal.timeout(12000)])
     try {
       const result = await reconcile(subject, signal, current)
-      if (!current() || !identityCurrent(signal)) throw new Error('连接或登录身份已变化。')
+      if (!current() || !identityCurrent(signal)) throw operationScopeChanged()
       return result.pending
     } finally {
       busy.value = false
@@ -332,7 +338,7 @@ export function useLifecycle(
     const signal = AbortSignal.any([lifetime.signal, AbortSignal.timeout(12000)])
     try {
       if (journal.exceedsLimit(rows.length)) throw new Error('待核对操作过多。')
-      if (!writeReady(signal) || !current()) throw new Error('连接或登录身份已变化。')
+      if (!writeReady(signal) || !current()) throw operationScopeChanged()
       const allowed = await adapter.readLifecyclePermissions(first, signal)
       if (
         !allowed[lifecyclePermission(action)] ||

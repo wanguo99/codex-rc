@@ -1,7 +1,11 @@
 import { computed, shallowRef, nextTick, onBeforeUnmount, ref, watch, watchEffect, type Ref } from 'vue'
 import type { TranscriptPort } from '../ports/transcript'
-import type { SessionRef } from '../domain/scope'
-import { sessionRefKey as key } from '../domain/scope'
+import {
+  sessionChanged,
+  sessionConnectionChanged,
+  sessionRefKey as key,
+  type SessionRef,
+} from '../domain/scope'
 import type { HistoryPage } from '../domain/session'
 import {
   reconcileTail,
@@ -792,7 +796,7 @@ export function useTranscriptReader(
     read: (signal: AbortSignal) => Promise<T>,
   ) {
     const scopedSignal = AbortSignal.any([signal, lifetime.signal])
-    if (!current(ref, scopedSignal)) throw new Error('会话已切换。')
+    if (!current(ref, scopedSignal)) throw sessionChanged()
     let result: T
     try {
       result = await read(scopedSignal)
@@ -800,7 +804,7 @@ export function useTranscriptReader(
       if (current(ref, scopedSignal)) handleDenial(error, ref)
       throw error
     }
-    if (!current(ref, scopedSignal)) throw new Error('会话连接已变化。')
+    if (!current(ref, scopedSignal)) throw sessionConnectionChanged()
     return result
   }
   onBeforeUnmount(() => {

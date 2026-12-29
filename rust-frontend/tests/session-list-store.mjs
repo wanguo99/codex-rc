@@ -2614,6 +2614,7 @@ function coordinated(t, source, options = {}) {
     useCatalogCoordinator({
       ...projection,
       projection,
+      pending: ref([]),
       source,
       loading,
       identityCurrent,
@@ -2625,7 +2626,7 @@ function coordinated(t, source, options = {}) {
       label: (target) => target,
       readIndex: async (row) => {
         events.push('index')
-        return { index: row }
+        return { index: { ...row, items: [] } }
       },
       publishIndex: () => events.push('publish'),
       currentIndexRead: () => true,
@@ -2797,6 +2798,143 @@ for (const replaced of [true, false]) {
       assert.ok(s.currentRow({ ...west, threadId: 'second' }))
     },
   )
+}
+
+for (const end of [
+  'history',
+  'denied',
+  'expired',
+  'active',
+  'epoch',
+  'cancelled',
+  'replaced',
+  'ineligible',
+]) {
+  test(
+    'W08-010/033 W18-793/794 only a verified second projection can preempt history · ' + end,
+    async (t) => {
+      const pending = ref([])
+      const history = Promise.withResolvers()
+      const retry = Promise.withResolvers()
+      let attempts = 0,
+        historyReads = 0,
+        signal
+      const live = page(east, [thread('verified', 21)])
+      const stored = page(east, [thread('native', 12)])
+      const s = coordinated(
+        t,
+        {
+          readActiveCatalog(target, request) {
+            assert.equal(target, east.target)
+            if (++attempts === 1) return page(east, [])
+            signal = request
+            return retry.promise
+          },
+          readTargetCatalog() {
+            historyReads++
+            return history.promise
+          },
+        },
+        { pending },
+      )
+      const tip = { ...east, complete: true, items: [{ threadId: 'never-a-row' }] }
+      const job = s.read()
+      const done = job.then(
+        () => true,
+        (e) => e,
+      )
+      await settled()
+      assert.equal(historyReads, 1)
+      pending.value = [
+        { ...tip, epoch: 'stale' },
+        { ...tip, target: west.target },
+        { ...tip, complete: false },
+      ]
+      await settled()
+      assert.equal(attempts, 1)
+      if (end === 'cancelled') s.coordinator.cancelDirectory(east)
+      else if (end === 'ineligible') history.resolve(stored)
+      await settled()
+      pending.value = [tip]
+      await settled()
+      const skipped = end === 'ineligible' || end === 'cancelled'
+      assert.equal(attempts, skipped ? 1 : 2)
+      if (end === 'active') {
+        retry.resolve(live)
+        await settled()
+        assert.deepEqual(s.ids(), ['verified'])
+        assert.equal(s.events.filter((e) => e === 'active').length, 1)
+      } else if (end === 'epoch') {
+        retry.resolve({ ...live, epoch: 'replacement' })
+        await settled()
+        assert.ok(s.events.includes('schedule'))
+      } else if (end === 'replaced') {
+        s.coordinator.cancelDirectory(east)
+        s.replaceCatalog('east', ready(page({ ...east, epoch: 'replacement' }, [thread('kept', 8)])))
+      }
+      const status = end === 'denied' ? 403 : end === 'expired' ? 401 : 0
+      const error = new ApiError('fixture', status)
+      if (status) history.reject(error)
+      else history.resolve(stored)
+      await settled()
+      assert.ok(!signal || signal.aborted)
+      const cameFirst = await Promise.race([done, Promise.resolve(false)])
+      retry.resolve(live)
+      await settled()
+      assert.equal(cameFirst, status === 401 ? error : true)
+      if (status === 403) assert.deepEqual([...s.access.allowed], [])
+      const expected =
+        status || end === 'cancelled' || end === 'epoch'
+          ? []
+          : end === 'replaced'
+            ? ['kept']
+            : end === 'active'
+              ? ['verified', 'native']
+              : ['native']
+      assert.deepEqual(s.ids(), expected)
+      pending.value = [tip]
+      await settled()
+      assert.equal(attempts, skipped ? 1 : 2)
+      assert.equal(historyReads, 1)
+      assert.equal(s.events.includes('active'), end === 'active')
+    },
+  )
+}
+for (const response of ['empty', 'invalidated', 'unauthorized', 'denied', 'current']) {
+  test('W08-010/033/112 first incomplete H070 triggers at most one H052 recheck · ' + response, async (t) => {
+    const requests = []
+    let valid = true
+    const s = coordinated(
+      t,
+      {
+        async readActiveCatalog() {
+          requests.push('active')
+          if (requests.length === 1 || response === 'empty') return page(east, [])
+          if (response === 'denied') throw new ApiError('again', 404)
+          if (response === 'invalidated') valid = false
+          return page(east, [thread('verified', 24)])
+        },
+        async readTargetCatalog() {
+          requests.push('history')
+          return page(east, [thread('native', 12)])
+        },
+      },
+      {
+        auth: { revalidateRecovery: async () => response !== 'unauthorized' },
+        currentIndexRead: () => valid,
+        readIndex: async () => ({
+          index: { ...east, complete: false, items: [{ attached: false, threadId: 'unverified' }] },
+        }),
+      },
+    )
+    await s.read()
+    const ready = response === 'current' || response === 'empty'
+    assert.deepEqual(requests, ready ? ['active', 'active', 'history'] : ['active', 'active'])
+    assert.deepEqual(s.ids(), !ready ? [] : response === 'current' ? ['verified', 'native'] : ['native'])
+    assert.equal(s.events.includes('active'), response === 'current')
+    assert.equal(s.events.includes('denied'), response === 'denied')
+    assert.equal(s.events.includes('schedule'), response === 'invalidated')
+  })
 }
 
 test('W08-009/010/015/020: publish verified live rows with passive history before the bounded page', async (t) => {

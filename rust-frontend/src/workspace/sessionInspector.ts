@@ -1,7 +1,7 @@
 import type { ContentField } from '../domain/session'
 import type { Ref } from 'vue'
 import type { InspectionPort } from '../ports/transcript'
-import type { SessionRef } from '../domain/scope'
+import { sessionChanged, type SessionRef } from '../domain/scope'
 import { useLoadedSearch } from '../features/conversation'
 import type { useSessionDialogs } from './sessionDialogs'
 import type { useTranscriptReader } from './transcriptStore'
@@ -17,24 +17,24 @@ export function useSessionInspector(
   const search = useLoadedSearch(reader, archived, closeSessionDialog)
   function searchHistoryPage(text: string, cursor: string | null, signal: AbortSignal) {
     const scope = historySearchRef.value
-    if (!scope) throw new Error('会话已切换。')
+    if (!scope) throw sessionChanged()
     return reader.scopedRead(scope, signal, (current) =>
       adapter.searchHistory(scope, { text, cursor, archived: archived.value }, current),
     )
   }
   function historyItem(turnId: string, itemId: string, offset: number, signal: AbortSignal) {
     const scope = historySearchRef.value
-    if (!scope) throw new Error('会话已切换。')
+    if (!scope) throw sessionChanged()
     return itemLoader(scope, turnId, itemId)('text', offset, signal)
   }
   function loadDetails(signal: AbortSignal) {
     const scope = detailRef.value
-    if (!scope) throw new Error('会话已切换。')
+    if (!scope) throw sessionChanged()
     return reader.scopedRead(scope, signal, (current) => adapter.readSessionDetails(scope, current))
   }
   function detailActivity(turnId: string, cursor: string | null, signal: AbortSignal) {
     const scope = detailRef.value
-    if (!scope) throw new Error('会话已切换。')
+    if (!scope) throw sessionChanged()
     return activityLoader(scope, turnId)(cursor, signal)
   }
   function activityLoader(ref: SessionRef, turn: string) {

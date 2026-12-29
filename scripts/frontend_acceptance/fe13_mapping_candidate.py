@@ -15,7 +15,24 @@ DETAILS = "rust-frontend/src/application/queries/taskDetails.ts"
 CATALOG = "rust-frontend/src/features/catalog/useCatalogCoordinator.ts"
 WORKSPACE = "rust-frontend/src/workspace/SessionWorkspace.vue"
 PREFERENCES = "rust-frontend/src/features/settings/usePersonalPreferences.ts"
+LIFECYCLE = "rust-frontend/src/workspace/lifecycleStore.ts"
+INSPECTOR = "rust-frontend/src/workspace/sessionInspector.ts"
+TRANSCRIPT = "rust-frontend/src/workspace/transcriptStore.ts"
 REPLACEMENTS = {
+    # Scope checks still precede these calls. The same messages and fresh
+    # errors now come from the shared scope module.
+    f"{LIFECYCLE}:313-364": (LIFECYCLE, "async function submitBatch("),
+    f"{LIFECYCLE}:320-344": (LIFECYCLE, "await adapter.readLifecyclePermissions(first, signal)"),
+    f"{INSPECTOR}:18-24": (INSPECTOR, "adapter.searchHistory(scope,"),
+    f"{INSPECTOR}:18-53": (INSPECTOR, "function searchHistoryPage("),
+    f"{INSPECTOR}:25-29": (INSPECTOR, "function historyItem("),
+    f"{INSPECTOR}:30-34": (INSPECTOR, "adapter.readSessionDetails(scope,"),
+    f"{INSPECTOR}:35-46": (INSPECTOR, "adapter.readActivity(ref,"),
+    f"{TRANSCRIPT}:789-804": (
+        TRANSCRIPT,
+        "if (!current(ref, scopedSignal)) throw sessionConnectionChanged()",
+    ),
+    f"{TRANSCRIPT}:789-805": (TRANSCRIPT, "async function scopedRead<T>("),
     # A hint may request disabled details. The authoritative index, badge and
     # response ports remain separate. The conflict message is now shared.
     f"{WORKSPACE}:2348-2351": (WORKSPACE, ':ref="bindInteractionDock"'),

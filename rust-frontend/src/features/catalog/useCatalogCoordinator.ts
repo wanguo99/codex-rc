@@ -7,23 +7,25 @@ import {
   type IdentityContext,
   type SessionRef,
 } from '../../domain/scope'
-import { runCatalogRefresh, continueCatalog } from './catalogRefresh'
+import { runCatalogRefresh, continueCatalog, waitForInitialPending } from './catalogRefresh'
 import { loadedState, resultTarget, type useSessionCatalog, type SessionRowRef } from './sessionCatalogStore'
 import { useSessionPagination, type PaginationOptions } from './sessionPaginationStore'
 import type { CatalogSource } from '../../ports/catalog'
+import type { PendingIndexSnapshot } from '../../ports/interactions'
 
 type Access = {
   allowed: Set<string>
   manageable: Set<string>
   scopeValid(scope: EnvironmentScope): boolean
 }
-type PendingRead = { index: unknown; error: unknown }
+type PendingRead = { index: PendingIndexSnapshot | null; error: unknown }
 type Options<P extends PendingRead> = Omit<
   PaginationOptions,
   'catalog' | 'currentRowScope' | 'readCatalogPage'
 > & {
   projection: ReturnType<typeof useSessionCatalog>
   source: CatalogSource
+  pending: Readonly<Ref<PendingIndexSnapshot[]>>
   versions: Readonly<Ref<EnvironmentVersions | null>>
   loading: Ref<boolean>
   current: Readonly<Ref<SessionRowRef | null | undefined>>
@@ -184,6 +186,7 @@ export function useCatalogCoordinator<P extends PendingRead>(options: Options<P>
         if (currentIndexRead(read, true) && indexScope && scopeValid(indexScope)) stopAfterFailure(read.error)
       }
       async function readTarget() {
+        let history: Promise<CatalogPage> | undefined
         // The loaded projection is independent of the native historical catalog.
         // Empty/search/archive views retain the authoritative native pagination.
         if (!requested.archived && !requested.search) {
@@ -201,6 +204,32 @@ export function useCatalogCoordinator<P extends PendingRead>(options: Options<P>
               return
             }
             if (isDeniedOrExpired(activity?.error)) throw activity?.error
+            // Only on first load. An index item can prompt one further
+            // authorized read, never supply a row or grant access itself.
+            let early = selectionSignal
+            if (activity?.index && !activePage.rows.length && !currentRowScope(activePage)) {
+              if (!activity.index.items.length) {
+                history = source.readTargetCatalog(target, requested, signal)
+                early = await waitForInitialPending(activePage, options.pending, history, selectionSignal)
+              }
+              if (
+                !early.aborted &&
+                currentRefresh() &&
+                scopeValid(activePage) &&
+                currentIndexRead(activity, false)
+              ) {
+                const read = source.readActiveCatalog(target, early)
+                const next = await (history ? Promise.race([read, history.then(() => null)]) : read)
+                if (!currentRefresh() || !scopeValid(activePage)) return
+                if (next && !early.aborted) {
+                  if (next.epoch !== activePage.epoch || !currentIndexRead(activity, false)) {
+                    schedule()
+                    return
+                  }
+                  activePage = next
+                }
+              }
+            }
             if (activity?.index && (activePage.rows.length || currentRowScope(activePage))) {
               // Recovery can finish after logout or a target epoch change. A
               // rejected check must stop the history request as well as the paint.
@@ -210,30 +239,34 @@ export function useCatalogCoordinator<P extends PendingRead>(options: Options<P>
                 !scopeValid(activePage)
               )
                 return
-              publishIndex(activity)
-              const prior = current.value
-              if (
-                prior?.loaded &&
-                scopeKey(prior) === scopeKey(activePage) &&
-                loadedState(activePage, prior.threadId) === false
-              )
-                options.unloaded(prior)
-              // Retain only prior passive history for this still-authorized epoch
-              // until the new bounded native page arrives; do not keep stale live state.
-              const old = catalog.value.find((item) => item.kind === 'ready' && resultTarget(item) === target)
-              const liveIds = new Set(activePage.loadedIds)
-              const oldLive = old?.kind === 'ready' ? new Set(old.page.loadedIds) : null
-              const passive =
-                old?.kind === 'ready' && old.page.epoch === activePage.epoch
-                  ? old.page.rows.filter(
-                      (row) => row.status === 'notLoaded' && !oldLive?.has(row.id) && !liveIds.has(row.id),
-                    )
-                  : []
-              lastProjection = { ...activePage, rows: [...activePage.rows, ...passive] }
-              replaceCatalog(target, { kind: 'ready', page: lastProjection })
-              loading.value = false
-              earlySelection = await options.onActive(activePage, selectionSignal)
-              if (!currentRefresh() || !scopeValid(activePage)) return
+              if (!early.aborted) {
+                publishIndex(activity)
+                const prior = current.value
+                if (
+                  prior?.loaded &&
+                  scopeKey(prior) === scopeKey(activePage) &&
+                  loadedState(activePage, prior.threadId) === false
+                )
+                  options.unloaded(prior)
+                // Retain only prior passive history for this still-authorized epoch
+                // until the new bounded native page arrives; do not keep stale live state.
+                const old = catalog.value.find(
+                  (item) => item.kind === 'ready' && resultTarget(item) === target,
+                )
+                const liveIds = new Set(activePage.loadedIds)
+                const oldLive = old?.kind === 'ready' ? new Set(old.page.loadedIds) : null
+                const passive =
+                  old?.kind === 'ready' && old.page.epoch === activePage.epoch
+                    ? old.page.rows.filter(
+                        (row) => row.status === 'notLoaded' && !oldLive?.has(row.id) && !liveIds.has(row.id),
+                      )
+                    : []
+                lastProjection = { ...activePage, rows: [...activePage.rows, ...passive] }
+                replaceCatalog(target, { kind: 'ready', page: lastProjection })
+                loading.value = false
+                earlySelection = await options.onActive(activePage, selectionSignal)
+                if (!currentRefresh() || !scopeValid(activePage)) return
+              }
             }
           } catch (error) {
             if (stopAfterFailure(error)) return
@@ -241,7 +274,7 @@ export function useCatalogCoordinator<P extends PendingRead>(options: Options<P>
           }
         }
         try {
-          page = await source.readTargetCatalog(target, requested, signal)
+          page = await (history ?? source.readTargetCatalog(target, requested, signal))
           if (!currentRefresh()) return
           if (!scopeValid(page)) {
             schedule()

@@ -36,3 +36,9 @@ export function notificationLink(target: unknown, thread: unknown): SessionLink 
   const threadId = typeof thread === 'string' && thread.length > 0 && thread.length <= 128 ? thread : null
   return { target, threadId }
 }
+
+// Keep failures from retired reads and operations distinct. Each throw
+// gets a fresh stack and carries no session, device or target information.
+export const operationScopeChanged = () => new Error('连接或登录身份已变化。')
+export const sessionChanged = () => new Error('会话已切换。')
+export const sessionConnectionChanged = () => new Error('会话连接已变化。')

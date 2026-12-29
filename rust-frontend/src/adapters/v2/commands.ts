@@ -6,7 +6,7 @@ import { normalizeThread } from './sessions'
 import { readInteractionRequests } from './interactions'
 import { operationRecord } from '../operationReceipts'
 import type { InteractionSnapshot } from '../../ports/commands'
-import type { SessionRef } from '../../domain/scope'
+import { sessionConnectionChanged, type SessionRef } from '../../domain/scope'
 import type { CommandControl, CommandRecord, SessionCommand } from '../../domain/operation'
 import type { Answer } from '../../domain/session'
 import { get, getWorkspace, targetPath, threadPath, checkThread } from './requests'
@@ -75,7 +75,7 @@ export async function submitInteraction(
 async function readThreadControl(ref: SessionRef, signal: AbortSignal) {
   const value = await getWorkspace<Schema<'ControlView'>>(threadPath(ref) + '/control', signal)
   if (value.targetId !== ref.target || value.epoch !== ref.epoch || value.thread.id !== ref.threadId)
-    throw new Error('会话连接已变化。')
+    throw sessionConnectionChanged()
   return {
     thread: normalizeThread(value.thread),
     inputVersion: value.inputVersion,

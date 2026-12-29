@@ -11,6 +11,8 @@ type Access = {
   observeInputAccount(scope: EnvironmentScope, account: string | null): void
 }
 
+const accessChanged = () => new Error('身份或连接已变化。')
+
 // Reads return within the lifetime of the identity that requested them.
 // A multi-target order is a single operation. Check every participant both
 // before dispatch and after completion, without replaying a late write.
@@ -22,9 +24,9 @@ export function workspaceAccess(
     identityCurrent(signal) && currentRowScope(scope)
 
   async function writeForTargets<T>(targets: EnvironmentScope[], send: () => Promise<T>) {
-    if (!writeReady() || !targets.every(currentRowScope)) throw new Error('身份或连接已变化。')
+    if (!writeReady() || !targets.every(currentRowScope)) throw accessChanged()
     const result = await send()
-    if (!identityCurrent() || !targets.every(currentRowScope)) throw new Error('身份或连接已变化。')
+    if (!identityCurrent() || !targets.every(currentRowScope)) throw accessChanged()
     return result
   }
 
@@ -49,7 +51,7 @@ export function workspaceAccess(
   const readLimits: UsageReadPort['readLimits'] = async (scope, signal) => {
     if (!identityCurrent(signal)) throw new Error('身份已变化。')
     const result = await source.readLimits(scope, signal)
-    if (!current(scope, signal)) throw new Error('身份或连接已变化。')
+    if (!current(scope, signal)) throw accessChanged()
     return result
   }
   function preferenceRevision({ target, epoch }: EnvironmentScope) {

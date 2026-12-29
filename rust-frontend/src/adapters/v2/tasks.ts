@@ -1,7 +1,7 @@
 import type { TaskSection } from '../../domain/session'
 import type { ApiSchema as Schema } from './schema'
 import { normalizeHistoryPage } from './sessions'
-import type { SessionRef } from '../../domain/scope'
+import { sessionConnectionChanged, type SessionRef } from '../../domain/scope'
 import { get, threadPath, checkThread } from './requests'
 
 export async function readChildTranscript(
@@ -24,7 +24,7 @@ export async function readSessionDetails(ref: SessionRef, signal: AbortSignal, s
     signal,
   )
   checkThread(ref, result)
-  if (result.thread.id !== ref.threadId) throw new Error('会话连接已变化。')
+  if (result.thread.id !== ref.threadId) throw sessionConnectionChanged()
   return {
     children: result.children?.items ?? [],
     moreChildren: result.children?.more,

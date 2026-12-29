@@ -1,5 +1,5 @@
 import { computed, nextTick, type Ref } from 'vue'
-import type { EnvironmentScope } from '../../domain/scope'
+import { operationScopeChanged, type EnvironmentScope } from '../../domain/scope'
 import type { DirectorySelection } from '../../domain/lifecycle'
 import type { ModelChoice } from '../../domain/usage'
 import { confirmedCreation } from '../../domain/operation'
@@ -22,8 +22,7 @@ export function useSessionCreation(options: SessionManagementOptions, lifecycleE
     schedule,
   } = options
   function verify(scope: EnvironmentScope, signal: AbortSignal) {
-    if (signal.aborted || !lifecycleCurrent(scope) || !identityCurrent(signal))
-      throw new Error('连接或登录身份已变化。')
+    if (signal.aborted || !lifecycleCurrent(scope) || !identityCurrent(signal)) throw operationScopeChanged()
   }
   function guardedDirectoryRequest<Query, Page>(
     read: (scope: EnvironmentScope, query: Query, signal: AbortSignal) => Promise<Page>,

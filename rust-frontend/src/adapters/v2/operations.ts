@@ -2,7 +2,7 @@ import { request } from '../http/client'
 import { opaqueId } from '../../shared/browser/opaqueId'
 import type { ApiSchema as Schema } from './schema'
 import { lifecycleRecord, type OperationView } from '../operationReceipts'
-import type { EnvironmentScope } from '../../domain/scope'
+import { operationScopeChanged, type EnvironmentScope } from '../../domain/scope'
 import {
   operationSettled,
   sameOperationId,
@@ -28,7 +28,7 @@ export async function reviewOperation(
   if (!ref.action || current.action !== ref.action) throw new Error('操作记录范围不匹配。')
   if (operationSettled(current)) return current
   if (current.state !== 'unknown') throw new Error('操作仍在提交或等待确认。')
-  if (ready && !ready()) throw new Error('连接或登录身份已变化。')
+  if (ready && !ready()) throw operationScopeChanged()
   const result = await request<OperationView>('/api/v2' + operationPath(ref.target, id) + '/review', {})
   const reviewed = lifecycleRecord(result, id, ref)
   if (reviewed.state !== 'unknown' || !reviewed.reviewed || reviewed.action !== ref.action)

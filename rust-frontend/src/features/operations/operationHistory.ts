@@ -1,6 +1,6 @@
 import type { Ref } from 'vue'
 import type { OperationHistoryPort } from '../../ports/commands'
-import type { SessionRef } from '../../domain/scope'
+import { operationScopeChanged, type SessionRef } from '../../domain/scope'
 import {
   operationSettled,
   type CommandRecord,
@@ -62,7 +62,7 @@ export function useOperationHistory({
   async function loadOperationHistory(target: string, query: OperationHistoryQuery, signal: AbortSignal) {
     function ensureCurrent() {
       if (signal.aborted || !identityCurrent(signal) || !authorizedOperationTarget(target))
-        throw new Error('连接或登录身份已变化。')
+        throw operationScopeChanged()
     }
     ensureCurrent()
     const page = await adapter.readOperationHistory(target, query, signal)
@@ -82,10 +82,10 @@ export function useOperationHistory({
   }
   async function reviewHistoryOperation(item: OperationHistoryItem, signal: AbortSignal) {
     const ready = () => !signal.aborted && authorizedOperationTarget(item.target) && writeReady(signal)
-    if (!ready()) throw new Error('连接或登录身份已变化。')
+    if (!ready()) throw operationScopeChanged()
     const result = await adapter.reviewOperation(item, signal, ready)
     if (signal.aborted || !identityCurrent(signal) || !authorizedOperationTarget(item.target))
-      throw new Error('连接或登录身份已变化。')
+      throw operationScopeChanged()
     applyReceipt(item, result)
     void commands.refresh(true)
     schedule()

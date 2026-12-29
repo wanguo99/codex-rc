@@ -2,7 +2,7 @@ import { request } from '../http/client'
 import type { ApiSchema as Schema } from './schema'
 import { normalizeThread } from './sessions'
 import { mergeActiveCatalog, type CatalogQuery, type CatalogPage } from '../../domain/environment'
-import type { EnvironmentScope, SessionRef } from '../../domain/scope'
+import { sessionConnectionChanged, type EnvironmentScope, type SessionRef } from '../../domain/scope'
 import type { SessionTimes } from '../../domain/session'
 import { get, getWorkspace, targetPath, threadPath, checkThread, matchesEnvironment } from './requests'
 
@@ -21,7 +21,7 @@ async function targetPage(target: string, query: CatalogQuery, cursor: string | 
   })
   if (cursor !== null) params.set('cursor', cursor)
   const page = await getWorkspace<Schema<'TargetPage'>>(targetPath(target) + '/threads?' + params, signal)
-  if (page.targetId !== target || !page.epoch) throw new Error('会话连接已变化。')
+  if (page.targetId !== target || !page.epoch) throw sessionConnectionChanged()
   return {
     target,
     epoch: page.epoch,
@@ -90,7 +90,7 @@ export async function readCatalogPage(
     cursor && query.search
       ? await searchPage(scope.target, query, cursor, signal)
       : await targetPage(scope.target, query, cursor, signal)
-  if (page.epoch !== scope.epoch) throw new Error('会话连接已变化。')
+  if (page.epoch !== scope.epoch) throw sessionConnectionChanged()
   return page
 }
 

@@ -1,5 +1,5 @@
 import type { Ref } from 'vue'
-import { sessionRefKey, type SessionRef, type EnvironmentScope } from '../../domain/scope'
+import { sessionChanged, sessionRefKey, type SessionRef, type EnvironmentScope } from '../../domain/scope'
 import { extendInputs } from '../../features/composer'
 import type { LifecyclePort } from '../../ports/lifecycle'
 import type { ModelCatalogPort } from '../../ports/models'
@@ -29,7 +29,7 @@ export function sessionQueries(source: Source, options: SessionQueries) {
   function settings<T>(read: (scope: SessionRef, signal: AbortSignal) => Promise<T>) {
     return (signal: AbortSignal) => {
       const scope = options.settingsRef.value
-      if (!scope || !options.sameSelection(scope)) throw new Error('会话已切换。')
+      if (!scope || !options.sameSelection(scope)) throw sessionChanged()
       return reader.scopedRead(scope, signal, (scoped) => read(scope, scoped))
     }
   }
@@ -63,7 +63,7 @@ export function sessionQueries(source: Source, options: SessionQueries) {
   return {
     async readTerminalEndpoint(signal: AbortSignal) {
       const scope = options.terminal.value
-      if (!scope || signal.aborted) throw new Error('会话已切换。')
+      if (!scope || signal.aborted) throw sessionChanged()
       return source.readResumeEndpoint(scope, signal)
     },
     readModels: settings(source.readModels.bind(source)),

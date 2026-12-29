@@ -1397,6 +1397,7 @@ const {
   readCatalog,
 } = useCatalogCoordinator({
   projection,
+  pending,
   catalogQuery,
   filter,
   targetFilter,

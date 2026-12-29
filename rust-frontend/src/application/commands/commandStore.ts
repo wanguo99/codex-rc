@@ -18,7 +18,12 @@ import {
   type CommandRecord,
   type SessionCommand,
 } from '../../domain/operation'
-import { sessionRefKey as key, type IdentityContext, type SessionRef } from '../../domain/scope'
+import {
+  operationScopeChanged,
+  sessionRefKey as key,
+  type IdentityContext,
+  type SessionRef,
+} from '../../domain/scope'
 import { useCommandReceipts, type CommandSubject } from './useCommandReceipts'
 import type { PlanRequest } from '../../domain/planRequest'
 import {
@@ -312,7 +317,7 @@ export function useCommands(
     let fresh: CommandControl | undefined
     let confirmed = false
     try {
-      if (signal.aborted || !writeReady(signal)) throw new Error('连接或登录身份已变化。')
+      if (signal.aborted || !writeReady(signal)) throw operationScopeChanged()
       fresh = await adapter.readCommandControl(scope, signal)
       // Reopening the same ID starts a new editor. Discarded local inputs
       // must not survive a slow read, even when the connection is unchanged.

@@ -64,6 +64,10 @@ async function race(ctx, endpoint, status) {
     versions.west.epoch += '-next'
     ctx.publish()
     await page.waitForFunction(() => window.catalogRace.ready)
+    // Rotating west retires its old row. Verify the replacement is present
+    // before refusing east, so that absence cannot precede the tested event.
+    const key = JSON.stringify(['west', versions.west.epoch, 'shared'])
+    await peer.and(page.locator(`[data-session-key='${key}']`)).waitFor()
     await open(row)
     await row.waitFor({ state: 'detached' })
     assert.equal(await sibling.count(), 1)
