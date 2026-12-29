@@ -19,6 +19,7 @@ const known = [
   'startApp',
   'RcApp',
   'SessionWorkspace',
+  'sessionPreferences',
   'composerStatus',
   'transcriptStore',
   'terminalControls',
@@ -101,6 +102,8 @@ const terminalControls = 6_000 + terminalInventory + terminalKeyboard
 const terminalList = 6_700
 // Ordered WSS recovery, a bounded history window and reloadable page metadata.
 const recoveryWindow = 11_800
+// Mobile dock spacing and the independently bundled preference retry controller.
+const mobilePreferenceRecovery = 1_500
 const timelineAndDiagnostics = 6_000
 // On-demand delete inspection, scoped image handoff and history recovery.
 const deletionAndRecovery = 11_000
@@ -115,6 +118,7 @@ const additions =
   terminalControls +
   terminalList +
   recoveryWindow +
+  mobilePreferenceRecovery +
   timelineAndDiagnostics +
   deletionAndRecovery
 // Local allowances for the checklist, compact mode and preserving the reading
@@ -147,12 +151,20 @@ const checks = {
   replyNavigation: { actual: sum(['ReplyNavigation']), max: 2300 },
   bootstrap: { actual: html + sum(['boot', 'index', 'theme-bootstrap']), max: 10_000 },
   loginShell: { actual: html + sum(['boot', 'index', 'theme-bootstrap', 'startApp', 'RcApp']), max: 90_000 },
-  workspace: { actual: sum(['SessionWorkspace', 'composerStatus']), max: 190_000 },
-  // Both controllers load with the workspace. Keep the aggregate visible when
+  workspace: { actual: sum(['SessionWorkspace', 'sessionPreferences', 'composerStatus']), max: 190_000 },
+  sessionPreferencesRaw: { actual: groups.get('sessionPreferences').raw, max: 5_000 },
+  sessionPreferences: { actual: sum(['sessionPreferences']), max: 2_300 },
+  // These controllers load with the workspace. Keep the aggregate visible when
   // code moves between the independently budgeted chunks.
   workspaceWithControllers: {
-    actual: sum(['SessionWorkspace', 'composerStatus', 'transcriptStore', 'terminalControls']),
-    max: 200_000,
+    actual: sum([
+      'SessionWorkspace',
+      'sessionPreferences',
+      'composerStatus',
+      'transcriptStore',
+      'terminalControls',
+    ]),
+    max: 200_000 + 500,
   },
   transcriptStoreRaw: { actual: groups.get('transcriptStore').raw, max: 21_500 },
   transcriptStore: { actual: sum(['transcriptStore']), max: 8_700 },
@@ -183,6 +195,7 @@ const checks = {
       planIntegration +
       terminalList +
       recoveryWindow +
+      mobilePreferenceRecovery +
       timelineAndDiagnostics +
       deletionAndRecovery,
   },
@@ -194,6 +207,7 @@ const checks = {
       chatPreferences +
       terminalList +
       recoveryWindow +
+      mobilePreferenceRecovery +
       terminalInventory +
       terminalKeyboard +
       menuEditor,

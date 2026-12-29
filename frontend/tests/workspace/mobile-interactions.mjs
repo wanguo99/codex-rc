@@ -15,6 +15,21 @@ test('layout: pending approvals leave mobile filters, last session and composer 
       for (const width of [390, 320]) {
         await page.setViewportSize({ width, height: 844 })
         await stack.locator('.interaction-banner-title').getByText('项目 B · west', { exact: true }).waitFor()
+        await page.waitForFunction(
+          () => {
+            const stack = document.querySelector('.interaction-window-stack')
+            const accept = stack.querySelector('.interaction-banner-buttons .primary')
+            if (!accept || stack.querySelector('.interaction-expanded')) return false
+            const rect = accept.getBoundingClientRect()
+            return (
+              Math.abs(innerHeight - stack.getBoundingClientRect().bottom - 64) < 2 &&
+              rect.bottom <= innerHeight - 64 &&
+              accept.contains(document.elementFromPoint(rect.left + rect.width / 2, rect.bottom - 4))
+            )
+          },
+          null,
+          { timeout: 5000 },
+        )
         await statusFilter.selectOption('loaded')
         assert.equal(await statusFilter.inputValue(), 'loaded')
         await deviceFilter.selectOption('')
@@ -26,7 +41,7 @@ test('layout: pending approvals leave mobile filters, last session and composer 
       const inset = cdp ? 34 : 0
       await cdp?.send('Emulation.setSafeAreaInsetsOverride', { insets: { bottom: inset } })
       await page.setViewportSize({ width: 320, height: 490 })
-      await lastSessionTap(page, inset)
+      await lastSessionTap(page, inset, 18)
       await stack.getByRole('button', { name: '同意本次', exact: true }).click({ trial: true })
       await cdp?.detach()
       await page.setViewportSize({ width: 844, height: 390 })
@@ -147,6 +162,19 @@ test('layout: long approval details scroll independently of every decision butto
         [844, 300],
       ]
       const stack = page.locator('.interaction-window-stack')
+      await page.setViewportSize({ width: 390, height: 844 })
+      await page.waitForFunction(
+        () => {
+          const panel = document.querySelector('.interaction-window-stack')
+          const input = document.querySelector('.composer textarea')
+          return (
+            panel.querySelector('.interaction-banner') &&
+            input.getBoundingClientRect().top - panel.getBoundingClientRect().bottom >= 63
+          )
+        },
+        null,
+        { timeout: 5000 },
+      )
       await stack.getByRole('button', { name: '查看详情', exact: true }).click()
       assert.equal(await details.getByLabel('Diff完整内容').textContent(), approval.diff)
       for (const [width, height] of sizes) await verifyLayout(width, height)

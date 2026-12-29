@@ -68,16 +68,20 @@ function applySessionOrder({ targets, pinned }, preferences, versions) {
 
 // Scroll only the actual list. A locator click can move the last row out from
 // under a fixed notification, masking a broken touch target on mobile.
-export async function lastSessionTap(page, inset = 0) {
-  await page.waitForFunction((inset) => {
-    const list = document.querySelector('.thread-list')
-    const dock = document.querySelector('.interaction-window-stack').getBoundingClientRect()
-    return (
-      list.scrollHeight > list.clientHeight &&
-      Math.abs(innerHeight - dock.bottom - Math.max(inset, 8)) < 2 &&
-      parseFloat(getComputedStyle(list).paddingBottom) >= dock.height + inset
-    )
-  }, inset)
+export async function lastSessionTap(page, inset = 0, lift = 0) {
+  await page.waitForFunction(
+    ({ inset, lift }) => {
+      const list = document.querySelector('.thread-list')
+      const dock = document.querySelector('.interaction-window-stack').getBoundingClientRect()
+      return (
+        list.scrollHeight > list.clientHeight &&
+        Math.abs(innerHeight - dock.bottom - Math.max(inset, 8) - lift) < 2 &&
+        parseFloat(getComputedStyle(list).paddingBottom) >= dock.height + inset + lift
+      )
+    },
+    { inset, lift },
+    { timeout: 5000 },
+  )
   await page.locator('.thread-list').evaluate((list) => (list.scrollTop = list.scrollHeight))
   const target = await page
     .locator('.thread-entry .thread-row')

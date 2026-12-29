@@ -162,6 +162,19 @@ class PreferenceBurstTests(CatalogFixture):
         self.assertFalse(self.slots.active)
         self.assertFalse(self.slots.waiting)
 
+    async def test_slow_read_logs_only_timings_and_limits_repeats(self):
+        module = "codex_rc.server.preferences"
+        with (
+            patch(module + ".monotonic", side_effect=[1, 1.25, 3.5, 3.5, 4, 4, 8, 8]),
+            self.assertLogs(module, level="WARNING") as logs,
+        ):
+            for _ in range(2):
+                self.assertEqual((await self.a.get(self.path)).status_code, 200)
+        self.assertEqual(
+            [record.getMessage() for record in logs.records],
+            ["Slow preference GET queue_ms=250 account_ms=2250 total_ms=2500"],
+        )
+
     async def test_timeout_and_stale_connection(self):
         manager = self.runtime.active[self.target].manager
         old = manager.epoch

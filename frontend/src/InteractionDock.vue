@@ -840,7 +840,10 @@ watch(stack, (node, _, onCleanup) => {
   const list = node?.closest('.workspace')?.querySelector<HTMLElement>('.thread-list')
   if (!node || !list) return
   const size = new ResizeObserver(([entry]) => {
-    list.style.setProperty('--list-dock-height', Math.ceil(entry.contentRect.height) + 'px')
+    list.style.setProperty(
+      '--list-dock-height',
+      `calc(${Math.ceil(entry.contentRect.height)}px + var(--interaction-lift, 0px))`,
+    )
   })
   size.observe(node)
   onCleanup(() => {

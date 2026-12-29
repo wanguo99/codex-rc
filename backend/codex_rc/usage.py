@@ -23,6 +23,9 @@ class Usage:
         self.manager = manager
         self.cache: dict[str, tuple[str, float, dict | NativeIdentity | None]] = {}
         self.lock = asyncio.Lock()
+        # Keep ordinary identity reads single-flight, even when a quota or
+        # model lookup is blocked. Fresh authorization checks still bypass it.
+        self._identity_lock = asyncio.Lock()
         # The interaction card and its operation receipts each need a new
         # native probe. Neither should queue behind unrelated model/quota I/O.
         self._identity_slots = asyncio.Semaphore(4)
@@ -413,7 +416,7 @@ class Usage:
         # Regular readers may use the per-connection cache as before.
         key = "operation-account-identity" if allow_accountless else "private-account-identity"
         epoch = self.manager.epoch
-        async with self._identity_slots if fresh else self.lock:
+        async with self._identity_slots if fresh else self._identity_lock:
             if epoch != self.manager.epoch:
                 raise Conflict("账户或连接已变化。")
             started = monotonic()
