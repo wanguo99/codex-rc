@@ -292,13 +292,23 @@ async function sendRace(first, second) {
   })
   await editor.fill(originalText)
   try {
-    const [preflight, held] = await Promise.all([
-      first.waitForResponse(endpoint + '/control'),
+    // A refresh started before the click may finish (or be cancelled) during
+    // submission. Bind the snapshot to a new GET, not the next response URL.
+    const [control, held] = await Promise.all([
+      first.waitForRequest(
+        (request) => request.method() === 'GET' && request.url() === endpoint + '/control',
+      ),
       first.waitForRequest(path),
       button(first, '发送').click(),
     ])
+    const preflight = await control.response()
+    assert.ok(preflight)
+    assert.equal(await preflight.finished(), null)
+    assert.equal(preflight.status(), 200)
     const snapshot = await preflight.json()
     const stale = held.postDataJSON()
+    assert.equal(snapshot.targetId, target)
+    assert.equal(snapshot.thread.id, thread)
     assert.equal(snapshot.thread.activeTurnId, null)
     assert.equal(stale.expectedTurnId, null)
     assert.equal(stale.text, originalText)
