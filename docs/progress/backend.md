@@ -108,6 +108,26 @@ Rust 专项 9 + 10 + 2、Python 59、前端领域 54 项通过。原版 `scripts
 <a id="p5-10"></a>
 ## 2026-12-29 · P5-10 个人库忙时整组复核
 
+### 2026-12-29 第 72/84 阶段复核
+
+实现 `674742631585d94ad66504a05551ccda771b1717`，原序 814 F21-132。P5 复核并实现 146/150，累计复核 816/942，已实现 807、部分实现 9、未进入 126、待收尾 135。保持 Rust 0.0.4 和 Web 0.0.5。
+
+- 只读删除核查每次重新检查文件权限，各目标共用同一快照。仅个人库返回精确 SQLITE_BUSY 时回滚中央事务，在锁外等待 50、200 毫秒。每轮复核全组身份、连接、授权和修订，目录只在最初查一次。个人库持续忙原 Rust 503 为 `SERVICE_UNAVAILABLE`，Python 503 为 `HTTP_503`。排序和偏好现均返回后者、个人数据不可用提示及请求号，非私有文件同样拒绝写入。
+- 双端通过文件开关事件确定检查时点。第二轮延迟期间仍可零等待取得中央写锁，持锁越过旧 75 毫秒预算，在第三轮前释放锁。每个目标的修订和通知计数各增加一次。耗尽三轮无补写。第二目标撤权 404，换号 409，前者两端均移除该目标，后者 Python 保留连接并更换作用域，Rust 退役原连接。只检查仍在场目标的最终计数，逐帧检查被移除前也没有增长。
+- 第二目标并发存已读或出现持久删除标记均 409，保留先完成的有效写入。修订冲突时 Python 已重开个人库，Rust 在中央修订检查失败时即返回。最初夹具在原生请求计数中间新建工作台导致读数 3/3 而预期 2/2，改为重试期间直接核对中央行，前后另查 WSS 计数，保留精确原生请求次数。
+
+```bash
+bash scripts/verify-rust-container.sh cargo fmt clippy build preferences
+bash scripts/verify-rust-container.sh unit test_session_order test_preference_slots test_personal_sync
+bash scripts/verify-rust-container.sh schema
+bash scripts/verify-rust-container.sh preferences preference_wait order order_wait order_revocation order_conflicts
+bash scripts/verify-rust-container.sh --reference 9b68fa976d734ff71ae3ac42d74d9a41b14510c9 preferences preference_wait order order_wait order_revocation order_conflicts
+```
+
+Rust 9、Python 39、schema 以及冻结与主线双端专项通过，新增三组各校验 7、7、8 种 v2 操作。调试程序 SHA-256 `b2bcb9a02fc78657edc003663ed4c652e7f0b8295a20e549ebd484770d3592dd`。Ruff、格式、Git 差异核对通过。无新迁移，隔离回退用 `537a088c` 与原备份。未操作真实目标、预览或生产。Windows x64 和 Apple Silicon 实机仍缺，长稳暂缓。
+
+### 初次记录（保留原结果）
+
 复核 F21-132。排序和偏好写入在个人库明确忙时退出主库事务，按有界等待重新核验；现有专项确认目录不重复唤醒、忙失败不写入、撤权/账号变化不补写。`test_rust_preferences.py` 的 Directory、marker、logout、account、revision、order 场景及 `test_rust_order.py --case order` 均通过，容器构建无需新增依赖。
 
 本阶段仍保留 F21-128 第二个持久化 INSERT 失败后的通知计数专项、F21-126 第二目标账号观测竞态和真实浏览器端到端排序证据为后续 P5-11/P5-12 风险，不将 Python 主线测试折算为 Rust 证据。
