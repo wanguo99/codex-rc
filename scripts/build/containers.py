@@ -1,12 +1,14 @@
 """Start isolated jobs from frozen inputs. No Docker socket in project containers."""
 
 from contextlib import contextmanager
+import json
 import os
 from pathlib import Path
 import re
 import shutil
 import signal
 import subprocess
+import sys
 import tempfile
 import time
 
@@ -45,6 +47,40 @@ def mount(path, destination, writable):
     return ["--mount", f"type=bind,src={path},dst={destination}" + ("" if writable else ",readonly")]
 
 
+def _supervise(args, build):
+    # Devtool may kill its host task before Python can run a finally block.
+    # The separate session outlives that signal. Its only writer is this task.
+    cancelled = None
+
+    def interrupt(number, _frame):
+        nonlocal cancelled
+        cancelled = cancelled or number
+
+    old = {s: signal.signal(s, interrupt) for s in (signal.SIGINT, signal.SIGTERM)}
+    try:
+        worker = Path(__file__).with_name("_container.py")
+        with subprocess.Popen(
+            [sys.executable, "-IB", worker, build], stdin=subprocess.PIPE, start_new_session=True
+        ) as child:
+            child.stdin.write(json.dumps(args).encode() + b"\n")
+            child.stdin.flush()
+            while not cancelled:
+                try:
+                    child.wait(timeout=0.2)
+                    break
+                except subprocess.TimeoutExpired:
+                    pass
+            # Closing stdin signals cancellation, including when the task was killed.
+            child.stdin.close()
+    finally:
+        for sig, handler in old.items():
+            signal.signal(sig, handler)
+    if cancelled:
+        raise SystemExit(128 + cancelled)
+    if child.returncode:
+        raise subprocess.CalledProcessError(child.returncode, ["docker"])
+
+
 def run(task, work, command, *, builder=None, network=False, env=None, mounts=(), label="job"):
     """Only dependency preparation and explicit audits may request networking."""
     selected = builder or image(task)
@@ -54,8 +90,6 @@ def run(task, work, command, *, builder=None, network=False, env=None, mounts=()
         not (task.offline and network and label == "install"), "Offline dependency installation requested"
     )
     args = [
-        "docker",
-        "run",
         "--init",
         "--rm",
         "--pull=never",
@@ -98,33 +132,18 @@ def run(task, work, command, *, builder=None, network=False, env=None, mounts=()
     }
     for name, value in (variables | (env or {})).items():
         args.extend(["--env", f"{name}={value}"])
-    with tempfile.TemporaryDirectory(dir=task.build) as controller:
-        cid = Path(controller) / "id"
-        args.extend(
-            [
-                "--cidfile",
-                str(cid),
-                selected,
-                "bash",
-                "-euo",
-                "pipefail",
-                "-c",
-                "umask 077\nexport PATH=/work/venv/bin:$PATH\n" + command,
-            ]
-        )
-        started = time.monotonic()
-
-        def interrupt(number, _frame):
-            raise SystemExit(128 + number)
-
-        old = {s: signal.signal(s, interrupt) for s in (signal.SIGINT, signal.SIGTERM)}
-        try:
-            subprocess.run(args, check=True)
-        finally:
-            for sig, handler in old.items():
-                signal.signal(sig, handler)
-            if cid.is_file():
-                identifier = cid.read_text().strip()
-                if re.fullmatch("[a-f0-9]{64}", identifier):
-                    subprocess.run(["docker", "rm", "--force", identifier], capture_output=True, timeout=20)
-            print(f"{task.name}/{label} {time.monotonic() - started:.1f}s", flush=True)
+    args.extend(
+        [
+            selected,
+            "bash",
+            "-euo",
+            "pipefail",
+            "-c",
+            "umask 077\nexport PATH=/work/venv/bin:$PATH\n" + command,
+        ]
+    )
+    started = time.monotonic()
+    try:
+        _supervise(args, task.build)
+    finally:
+        print(f"{task.name}/{label} {time.monotonic() - started:.1f}s", flush=True)

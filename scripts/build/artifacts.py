@@ -128,7 +128,8 @@ def web_key(task, builder):
         {
             p.name: digest(p)
             for p in sorted((task.src / "scripts/build").glob("*.py"))
-            if p.stem in {"artifacts", "containers", "frontend", "dependencies", "common", "snapshot"}
+            if p.stem
+            in {"artifacts", "_container", "containers", "frontend", "dependencies", "common", "snapshot"}
         },
         digest(task.src / "configs/build/build-baseline.toml"),
     )

@@ -71,7 +71,7 @@ class GuardTests(unittest.TestCase):
         builder = "sha256:" + "1" * 64
         with (
             patch.dict(os.environ, {"BUILD_JOBS": "3", "GITHUB_TOKEN": "synthetic", "HOME": "/private"}),
-            patch("scripts.build.containers.subprocess.run") as docker,
+            patch("scripts.build.containers._supervise") as docker,
         ):
             run(task, self.root, "true", builder=builder)
             args = docker.call_args.args[0]
