@@ -57,6 +57,8 @@ sha256sum -c devtool.sha256
 2. 用 `.local/acceptance/<run>/<配置名>/` 的独立副本核对输入、每个任务的 JSON 回执及失败附件。带独立回执的任务启动先写 `incomplete`，完成后改为 `verified` 或 `failed`。审计缺证或进程被强制结束时可能保留 `incomplete`。还须检查 Devtool 整体退出码与本次发布的产物，历史成功目录可能仍在。
 3. 核对 Web 与单文件的 `frontendSha256`、运行编号和来源。升级候选保留旧资源后另记 `stagedFrontendSha256`，应与最终内嵌资源一致。导出时用 `OUT` 指向全新、无链接的目录。导出支持单文件任务和候选任务，目标已存在则拒绝。
 
+**中断后重试。** Devtool 0.35.13 的宿主任务可能在旧子进程退出前释放输出锁。RC 会跟踪本轮启动的任务容器。中断后先确认本次进程及容器均已退出，再在同一配置重试。如果无法确认，请另用独立检出。不要仅凭锁可用判断旧任务已停止。见[中断复验](progress/build-framework.md#devtool-interrupt)。
+
 ## 镜像、断网与清理
 
 - 基础镜像由 [Dockerfile](../packaging/builder/Dockerfile) 和受校验的下载输入生成。Rust 在此基础上按工具链、`Cargo.toml` 和 `Cargo.lock` 固定离线依赖，见 [Rust Dockerfile](../packaging/builder/rust.Dockerfile)。Web 锁文件改变不要求重建 Rust 镜像。基础镜像、Rust Dockerfile、镜像准备脚本或 Cargo 清单变化会生成新的镜像缓存键。离线切换框架版本时，先确认新镜像存在，或预先带齐 `.local/builder/downloads/rust/` 内的 `rustup/` 与 `cargo/`，在对应 Rust 配置下执行 `OFFLINE=1 ./devtool build builder-backend` 复查。可用 `RC_BUILDER_IMAGE`、`RUST_BUILDER_IMAGE` 选用预先核验的本地镜像，建议提供完整镜像 ID。任务统一使用解析后的实际 ID。
