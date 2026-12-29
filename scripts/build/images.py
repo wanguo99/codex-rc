@@ -64,9 +64,21 @@ npm --version""",
 def prepare_backend(task):
     if not task.rust:
         return image(task), task.data["locks"]["requirements.lock"]
-    selected = os.environ.get("RUST_BUILDER_IMAGE", "codex-rc-rust-builder:1.101.0")
-    identifier = resolve(selected)
-    require(identifier, "Load the pinned Rust builder or prepare it from the Cargo lockfiles")
+    from .rust_image import rust_builder
+
+    inputs = key(
+        image(task),
+        digest(task.src / "packaging/builder/rust.Dockerfile"),
+        digest(task.src / "scripts/build/rust_image.py"),
+        *(task.data["locks"][task.backend + "/" + name] for name in ("Cargo.toml", "Cargo.lock")),
+    )
+    selected = os.environ.get("RUST_BUILDER_IMAGE")
+    tag = selected or "codex-rc-rust-builder:build-" + inputs[:24]
+    with locked(task.cache / "images"):
+        identifier = resolve(tag)
+        if not identifier and not selected:
+            identifier = rust_builder(task, tag, inputs, resolve)
+    require(identifier, "Missing selected Rust builder")
     # Only Cargo belongs to this builder. The selected Web is checked separately.
     with workspace(task, source=False) as work:
         run(
@@ -81,9 +93,7 @@ cargo metadata --frozen --manifest-path rust/Cargo.toml --format-version 1 >/dev
             builder=identifier,
             label="cargo-locks",
         )
-    return identifier, key(
-        *(task.data["locks"][task.backend + "/" + name] for name in ("Cargo.toml", "Cargo.lock"))
-    )
+    return identifier, inputs
 
 
 def prepare():
