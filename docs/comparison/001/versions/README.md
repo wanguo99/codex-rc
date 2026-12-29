@@ -52,3 +52,5 @@ python3 -EsB -m unittest discover -s integration -p test_version_index.py
 ```bash
 python3 -EsB integration/version_index.py --captures-c "$CAPTURES_C" --captures-d "$CAPTURES_D"
 ```
+
+另见[两版页面隔离补查](extra/README.md)，保留未实测的服务行为与原先 26 项证据缺口。浏览器模拟单列，不计入服务端已观测次数。
