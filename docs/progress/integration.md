@@ -166,3 +166,7 @@ B、D 各核对 275 个 HTTPS 响应，Web 均为 `b4a551bc8459…`。核对持�
 ## 006 · BASE-07 的 C、D 增量
 
 [新批次](../acceptance/006/README.md)已独立装配后端 `c8e29306`，核实两个 Web 摘要及接入条件。[影响分析](../comparison/006/backend.md)列出实际产品变更、11 个直接关注的功能和旧脚本口径。后续证据独立登记。
+
+## 001 · 迁移复核与离线补充
+
+[核查报告](../acceptance/001/migration-audit.md)复核首次接入、个人资料和回退。F24-050 与 F24-149 增加[停服旧库、显式导入与个人库损坏](../acceptance/001/migration-offline.md)的成对验证。没有启动或替换正式程序，INT-016 维持未解决。
