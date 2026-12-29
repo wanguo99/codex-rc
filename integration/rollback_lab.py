@@ -1,6 +1,7 @@
 """Verify a complete pre-import state copy using the original and replacement single-file programs."""
 
 import argparse
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
@@ -14,8 +15,54 @@ from evidence import checked_group, context
 from paired import ENGINES, summarize
 from prepare_matrix import extract
 from scripts.build.artifacts import manifest
-from scripts.build.common import require, digest
-from service_lab import REVIEWED
+from scripts.build.common import digest, read, require
+
+# Each frozen versions.json binds the batch, all four branches and their input trees.
+VERSIONS = {
+    # 001
+    "dc3b2d55a05ae1e7d5e245beead5f465daf20618": "370120c63fb961f0f02b0ad159c4bf64fd0b1af43ea4765de411a61df2d24a51",
+    # 007
+    "cae2643a52434faa51f41bb3566dc2fc7e86dab3": "7602e70a7dd2149618a197e5f8a2790a9405abb5701885386b9ea8c0ec209e10",
+}
+# Identical in both batches. Include the two-device driver and the local orchestration probe.
+HELPERS = (
+    "fixture_tls rust_cli rust_contract rust_diff rust_diff_python rust_fixture rust_stubs soak_fixture "
+    "test_rust_accounts test_rust_admin_cli test_rust_backup_keys test_rust_doctor test_rust_import_personal "
+    "test_rust_installed test_rust_key_status test_rust_online_backup test_rust_prepare_upgrade "
+    "test_rust_python_import test_rust_restore_reconciliation test_rust_stage_restore test_rust_web_rotation"
+).split()
+CLIENTS = (
+    "fe11_clients_pair.mjs interaction_pair.mjs interaction_pair.py obs03_page.py registry_fixture.mjs "
+    "runtime_pair.py runtime_pair_targets.py single_target.py"
+).split()
+FIXTURES = (
+    "probe.py",
+    "tests/test_registry_vault.py",
+    "fe/frontend/tests/fixture-browser.mjs",
+    *("scripts/" + name + ".py" for name in HELPERS),
+    *("fe/scripts/frontend_acceptance/" + name for name in CLIENTS),
+)
+FIXTURE_SHA = "80b885062fc8fce398d9c85c70e842ef1e7e18f273ca62ed6846d44ffb40060c"
+
+
+def review(matrix, pins):
+    path = matrix / "versions.json"
+    require(digest(path) == VERSIONS.get(pins[BE]), "Review import and reconciliation first")
+    expected = {name: row["commit"] for name, row in read(path)["branches"].items()}
+    require(pins == expected, "Recovery pins differ from frozen batch")
+
+
+def check_fixtures(source):
+    rows = "".join(name + " " + digest(source / name) + "\n" for name in sorted(FIXTURES))
+    require(sha256(rows.encode()).hexdigest() == FIXTURE_SHA, "Review changed recovery fixtures")
+
+
+def select_pair(groups, manual, restart):
+    pair = "AC" if groups[0] in "AC" else "BD"
+    require(set(groups) <= set(pair), "Separate Web builds")
+    require(not (manual and restart), "Separate manual and restart trials")
+    require(not (manual or restart) or list(groups) == [pair[1]], "Reconnect only the imported service")
+    return pair
 
 
 def run(a):
@@ -30,13 +77,12 @@ def run(a):
         "Use fresh scratch",
     )
     pins = read_pins(a.pins)
-    require(pins[BE] == REVIEWED, "Review import and reconciliation first")
+    pair = select_pair(a.groups, a.manual, a.restart)
+    review(matrix, pins)
     src = context(matrix, pins)
     programs, proofs = {}, {}
     for values in (a.groups, a.views, a.engines):
         require(len(values) == len(set(values)), "Repeated recovery case")
-    pair = "AC" if a.groups[0] in "AC" else "BD"
-    require(set(a.groups) <= set(pair), "Separate Web builds")
     for group in dict.fromkeys("A" + pair):
         target, proofs[group] = checked_group(matrix, src, group)
         programs[group] = target / "backend/codex-rc"
@@ -59,6 +105,7 @@ def run(a):
         stdout=subprocess.DEVNULL,
     )
     shutil.copyfile(Path(__file__).with_name("rollback_probe.py"), source / "probe.py")
+    check_fixtures(source)
     fixed = ["bwrap", "--die-with-parent", "--unshare-net", "--unshare-pid"]
     for p in ("/bin", "/usr", "/lib", "/lib64", "/etc", sys.prefix, browsers):
         fixed += ["--ro-bind", p, p]
@@ -77,10 +124,6 @@ def run(a):
         "--proc",
         "/proc",
     ]
-    require(
-        not (a.manual or a.restart) or list(a.groups) == [pair[1]],
-        "Manual trial is only for the imported service",
-    )
     results = []
     for group in a.groups:
         for engine in a.engines:
@@ -128,10 +171,10 @@ def run(a):
                 ]
                 require(len(envelopes) == 1, "Missing restore proof")
                 record = envelopes[0]
-                pair = record.pop("pair")
+                report = record.pop("pair")
                 job = summarize(
-                    pair,
-                    int(bool(pair.get("failed"))),
+                    report,
+                    int(bool(report.get("failed"))),
                     engine,
                     group,
                     "clients",
@@ -140,7 +183,9 @@ def run(a):
                 require(
                     job["assets"]
                     and record["restored"] == group
-                    and job["passed"] == (not pair.get("failed")),
+                    and record["connection"]["manual"] is a.manual
+                    and record["connection"]["afterManualRestart"] is a.restart
+                    and job["passed"] == (not report.get("failed")),
                     "Pair or restore proof failed",
                 )
                 for g, binary in programs.items():

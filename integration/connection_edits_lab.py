@@ -16,7 +16,7 @@ from scripts.build.common import digest, require
 
 PROBE = "connection_edits_probe.py"
 FIXTURE = "c211897b826e72d9ace89880890f1a5b618907917715e8d98adaccadf443ef1f"
-POLICY = "79370cc1863884347657b0fb62c917502278e984e2226e8b5e9a620a19033128"
+POLICY = "32ed7c558dc24a6f8b811952040e601204a64883e0fbfd040d26b7562d239362"
 MODES = ("python", "native")
 # (phase, logged-in observers, active targets, workbench pongs, minimum wait in milliseconds)
 STEPS = (

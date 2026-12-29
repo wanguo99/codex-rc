@@ -1,4 +1,4 @@
-"""Bind H020/E00 measurements to the independently verified 001 or 006 Rust programs."""
+"""Bind H020/E00 measurements to verified 001, 006 or 007 programs. No manual H075."""
 
 import argparse
 from hashlib import sha256
@@ -10,7 +10,7 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
-from batch import BE, ROOT, read_pins
+from batch import BE, FE, INT, ROOT, read_pins
 from evidence import checked_group, context
 from prepare_matrix import extract
 from scripts.build.artifacts import manifest
@@ -20,10 +20,22 @@ MAIN = "315a1e8b986f4692015035fe19a591ed0c86f46a"
 INPUTS = {
     "001": ("matrix", "82df2e9cf94b42e9a5402b0995879a91", "dc3b2d55a05ae1e7d5e245beead5f465daf20618"),
     "006": ("increment", "1cf36f52bf2f440c9a70d48c02799bd7", "c8e2930646b3843bef6442ae21f1761d38f58888"),
+    "007": ("matrix", "0758f07e88b04e8ab9c79280b0d73ac0", "cae2643a52434faa51f41bb3566dc2fc7e86dab3"),
+}
+PINS_007 = {
+    "main": MAIN,
+    BE: INPUTS["007"][2],
+    FE: "b302558d2a668e7209625077e6f33e460dc6140b",
+    INT: "cae67a44a2238d12250091ce47b6742708e9ff64",
+}
+FREEZE_007 = {
+    "batch": INPUTS["007"][1],
+    "snapshot": "a421974bb5f37304f836661b8d7a49ba94544394fbeb73d06e7d1e6a3cdda887",
+    "versions": "7602e70a7dd2149618a197e5f8a2790a9405abb5701885386b9ea8c0ec209e10",
 }
 REFRESH = "docs/progress/backend-baseline-refresh.json"
 REFRESH_SHA = "2f8ce5f2d51e7f56ad3f259464b389eee131c9dd85673cbacf480127aaafef37"
-# Both commits have byte-identical helpers. Keep this approval local to these cases.
+# All three commits have byte-identical helpers. Keep this approval local to these cases.
 SCRIPTS = (
     "fixture_tls",
     "rust_cli",
@@ -42,6 +54,7 @@ SCRIPTS = (
 REVIEWED = "7cec469e34f47ca20e814d712b128c1e9dc721f2f4db5ac21596c1235612f7bb"
 CASES = ("python", "native", "imported")
 PROBE = "restore_triggers_probe.py"
+PROBE_SHA = "c211897b826e72d9ace89880890f1a5b618907917715e8d98adaccadf443ef1f"
 TABLES = {"connection_attempts", "target_recovery", "target_passwords", "target_grants", "web_sessions"}
 
 
@@ -118,6 +131,32 @@ def parse(case, code, raw):
     return data
 
 
+def check_007(pins, source, public):
+    """Require the fixed full batch, even though 006 and 007 use the same Rust source tree."""
+    version, selected, freeze = source
+    require(
+        pins == PINS_007
+        and freeze == FREEZE_007
+        and version["batch"] == freeze["batch"]
+        and {name: branch["commit"] for name, branch in version["branches"].items()} == pins
+        and version["framework"] == version["branches"][INT],
+        "Review changed 007 freeze or sources",
+    )
+    require(
+        type(public.get("groups")) is dict
+        and set(public["groups"]) == set("ABCD")
+        and public
+        == dict(
+            **freeze,
+            branches=version["branches"],
+            framework=version["framework"],
+            sources=selected,
+            groups=public["groups"],
+        ),
+        "Expected the matching full 007 matrix",
+    )
+
+
 def prepare(batch, matrix, output):
     record, ident, reviewed = INPUTS[batch]
     pins = read_pins(ROOT / f"integration/batches/{batch}.json")
@@ -125,15 +164,19 @@ def prepare(batch, matrix, output):
     require(pins["main"] == MAIN and pins[BE] == reviewed, "Review changed sources")
     src = context(matrix, pins)
     require(src[0]["batch"] == public["batch"] == ident, "Unexpected batch")
+    if batch == "007":
+        check_007(pins, src, public)
     output.mkdir(mode=0o700)
     lab = output / "lab"
     extract(ROOT, MAIN, lab, ("backend", "tests", "docs/product-inventory"))
-    extract(ROOT, reviewed, lab, ("scripts", REFRESH) if batch == "006" else ("scripts",))
-    if batch == "006":
+    refreshed = batch in ("006", "007")
+    extract(ROOT, reviewed, lab, ("scripts", REFRESH) if refreshed else ("scripts",))
+    if refreshed:
         require(digest(lab / REFRESH) == REFRESH_SHA, "Check refreshed inventory")
     helpers = "".join(k + " " + digest(lab / "scripts" / (k + ".py")) + "\n" for k in SCRIPTS)
     require(sha256(helpers.encode()).hexdigest() == REVIEWED, "Trigger fixture changed")
     shutil.copyfile(Path(__file__).with_name(PROBE), lab / PROBE)
+    require(digest(lab / PROBE) == PROBE_SHA, "Trigger probe changed")
     programs = {}
     builds = {}
     for group in "CD":

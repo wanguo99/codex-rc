@@ -6,6 +6,7 @@ from pathlib import Path
 import unittest
 
 import connection_edits_lab as lab
+from prepare_matrix import git
 from scripts.build.common import digest
 
 
@@ -110,7 +111,14 @@ class Published(unittest.TestCase):
         self.assertEqual(evidence["probe"], digest(root / "integration" / lab.PROBE))
         self.assertEqual(evidence["fixture"], lab.FIXTURE)
         self.assertEqual(lab.FIXTURE, digest(root / "integration" / lab.triggers.PROBE))
-        self.assertEqual(evidence["policy"], lab.POLICY)
+        # Published 006 predates the extra probe digest and the separate 007 freeze.
+        previous = git(
+            root, "show", "93f80fb958dd0e46bbc8b1af81884b30b8231287:integration/restore_triggers_lab.py"
+        )
+        self.assertEqual(evidence["policy"], sha256(previous).hexdigest())
+        self.assertEqual(
+            evidence["policy"], "79370cc1863884347657b0fb62c917502278e984e2226e8b5e9a620a19033128"
+        )
         self.assertEqual(lab.POLICY, digest(Path(lab.triggers.__file__)))
         self.assertEqual(evidence["limitsMs"], dict(idle=2250, manual=3400, pong=6000))
         self.assertEqual(

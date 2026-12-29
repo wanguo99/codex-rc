@@ -5,9 +5,11 @@ from hashlib import sha256
 import json
 from pathlib import Path
 import unittest
+from unittest.mock import patch
 
 import restore_triggers_lab as lab
 from scripts.build.common import digest
+from verify_matrix import compare
 
 
 def encoded(record):
@@ -118,10 +120,90 @@ class Receipts(unittest.TestCase):
             lab.parse("imported", 0, encoded(bad))
 
 
+class Frozen007(unittest.TestCase):
+    """Check 007 before any product run. These inputs contain no measured trigger results."""
+
+    def setUp(self):
+        directory = lab.ROOT / "docs/acceptance/007"
+        self.pins = lab.read_pins(lab.ROOT / "integration/batches/007.json")
+        self.version = json.loads((directory / "versions.json").read_bytes())
+        self.freeze = json.loads((directory / "freeze.json").read_bytes())
+        self.directory = directory
+        # Model only the source boundary. Real build records must pass checked_group separately.
+        self.source = (self.version, self.version["sources"], self.freeze)
+        self.header = dict(
+            **self.freeze,
+            branches=self.version["branches"],
+            framework=self.version["framework"],
+            sources=self.source[1],
+            groups=self.version["profiles"],
+        )
+
+    def test_fixed_inputs_and_unchanged_probe(self):
+        self.assertEqual(lab.INPUTS["007"][0], "matrix")
+        self.assertEqual(self.pins, lab.PINS_007)
+        self.assertEqual(self.freeze, lab.FREEZE_007)
+        self.assertEqual(digest(self.directory / "versions.json"), self.freeze["versions"])
+        self.assertEqual(digest(lab.ROOT / "integration" / lab.PROBE), lab.PROBE_SHA)
+        self.assertEqual(lab.CASES, ("python", "native", "imported"))
+        lab.check_007(self.pins, self.source, self.header)
+        matrix_path = self.directory / "matrix.json"
+        if matrix_path.is_file():
+            matrix = json.loads(matrix_path.read_bytes())
+            lab.check_007(self.pins, (self.version, matrix["sources"], self.freeze), matrix)
+            compare(matrix["groups"])
+            self.assertEqual(set(matrix["sources"]), set(self.version["sources"]))
+            for key, entry in self.version["sources"].items():
+                for field in ("commit", "tree", "path"):
+                    self.assertEqual(matrix["sources"][key][field], entry[field])
+            for group, profile in self.version["profiles"].items():
+                self.assertEqual(matrix["groups"][group]["profile"], profile)
+
+    def test_reject_relabelled_builds_and_any_changed_branch(self):
+        old = lab.ROOT / "docs/acceptance/006/increment.json"
+        prior = json.loads(old.read_bytes())
+        for branch in self.pins:
+            with self.subTest(branch=branch), self.assertRaises(ValueError):
+                lab.check_007(self.pins | {branch: "0" * 40}, self.source, self.header)
+        for field in self.freeze:
+            source = (self.version, self.source[1], self.freeze | {field: prior[field]})
+            with self.subTest(freeze=field), self.assertRaises(ValueError):
+                lab.check_007(self.pins, source, self.header)
+        for field in ("batch", "versions", "snapshot", "branches", "sources", "framework", "groups"):
+            with self.subTest(matrix=field), self.assertRaises(ValueError):
+                lab.check_007(self.pins, self.source, self.header | {field: prior[field]})
+        with self.assertRaises(ValueError):
+            lab.check_007(self.pins, self.source, prior | self.freeze)
+        with self.assertRaises(ValueError):
+            lab.check_007(self.pins, self.source, self.header | {"kind": "incremental"})
+
+    def test_refreshed_inputs_mandatory_before_any_probe(self):
+        # Stop at the baseline receipt, without extracting files or starting a service.
+        output = Path("unwritten")
+        with (
+            patch.object(lab, "read", return_value=self.header),
+            patch.object(lab, "context", return_value=self.source),
+            patch.object(Path, "mkdir"),
+            patch.object(lab, "extract") as extract,
+            patch.object(lab, "digest", return_value="changed") as check,
+            patch.object(lab, "checked_group") as group,
+            self.assertRaisesRegex(ValueError, "refreshed inventory"),
+        ):
+            lab.prepare("007", Path("synthetic"), output)
+        extract.assert_called_with(lab.ROOT, self.pins[lab.BE], output / "lab", ("scripts", lab.REFRESH))
+        check.assert_called_once_with(output / "lab" / lab.REFRESH)
+        group.assert_not_called()
+
+
 class Published(unittest.TestCase):
     def test_verified_inputs_and_separate_controls(self):
         root = Path(__file__).resolve().parents[1]
-        for batch, (name, ident, backend) in lab.INPUTS.items():
+        # The two prior measured batches are mandatory. A freeze alone supplies no 007 observations.
+        batches = ["001", "006"]
+        if (root / "docs/acceptance/007/restore-triggers.json").exists():
+            batches.append("007")
+        for batch in batches:
+            name, ident, backend = lab.INPUTS[batch]
             directory = root / "docs/acceptance" / batch
             matrix = json.loads((directory / (name + ".json")).read_text())
             evidence = json.loads((directory / "restore-triggers.json").read_text())

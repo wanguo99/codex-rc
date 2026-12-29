@@ -1,9 +1,71 @@
 """Negative controls for the offline transfer and browser recovery reports."""
 
+from itertools import product
+import json
 import unittest
+from unittest.mock import patch
 
-from paired import CLIENTS
+from paired import CLIENTS, ENGINES
+import rollback_lab as lab
 from rollback_results import COUNTS, STATUSES, observations, review
+
+
+class RecoverySources(unittest.TestCase):
+    def test_reviewed_batches_and_no_crossed_inputs(self):
+        for number in ("001", "007"):
+            matrix = lab.ROOT / "docs/acceptance" / number
+            pins = lab.read_pins(lab.ROOT / f"integration/batches/{number}.json")
+            freeze = lab.read(matrix / "freeze.json")
+            lab.review(matrix, pins)
+            self.assertEqual(freeze["versions"], lab.VERSIONS[pins[lab.BE]])
+            for branch in pins:
+                with self.subTest(batch=number, branch=branch), self.assertRaises(ValueError):
+                    lab.review(matrix, pins | {branch: "0" * 40})
+            for other in ("001", "006", "007"):
+                if other != number:
+                    with self.assertRaises(ValueError):
+                        lab.review(matrix, lab.read_pins(lab.ROOT / f"integration/batches/{other}.json"))
+            with patch.object(lab, "digest", return_value="0" * 64), self.assertRaises(ValueError):
+                lab.review(matrix, pins)
+
+    def test_changed_helpers_and_wrong_recovery_modes(self):
+        with patch.object(lab, "digest", return_value="0" * 64), self.assertRaises(ValueError):
+            lab.check_fixtures(lab.ROOT)
+        for pair in ("AC", "BD"):
+            self.assertEqual(lab.select_pair(list(pair), False, False), pair)
+            for manual, restart in ((True, False), (False, True)):
+                self.assertEqual(lab.select_pair([pair[1]], manual, restart), pair)
+                for groups in (list(pair), [pair[0]], ["C", "D"]):
+                    with self.assertRaises(ValueError):
+                        lab.select_pair(groups, manual, restart)
+            with self.assertRaises(ValueError):
+                lab.select_pair([pair[1]], True, True)
+        with self.assertRaises(ValueError):
+            lab.select_pair(["A", "D"], False, False)
+
+    def test_original_failures_stay_separate_from_manual_and_restart(self):
+        base = lab.ROOT / "docs/acceptance/001"
+        matrix = lab.read(base / "matrix.json")
+        for pair in ("AC", "BD"):
+            evidence = json.loads((base / f"recovery-{pair}.json").read_bytes())
+            self.assertEqual(evidence["batch"], matrix["batch"])
+            cases = {(g, "auto") for g in pair} | {(pair[1], "manual"), (pair[1], "restart")}
+            expected = set(product(cases, ENGINES, ("desktop", "touch")))
+            runs = {g: matrix["groups"][g]["run"] for g in "A" + pair}
+            for row in evidence["results"]:
+                case = (row["group"], row["mode"])
+                expected.remove((case, row["engine"], row["view"]))
+                self.assertEqual(row["runs"], runs)
+                passed = case != (pair[1], "auto")
+                self.assertIs(row["passed"], passed)
+                if passed:
+                    self.assertTrue(CLIENTS <= set(row["checks"]))
+                    self.assertEqual(row["responses"], 2)
+                else:
+                    self.assertEqual(row["state"], "offline")
+                    self.assertEqual(row["browserLine"], 133)
+                    self.assertEqual([row[k] for k in ("authAttempts", "replays", "responses")], [0] * 3)
+            self.assertFalse(expected)
 
 
 class Recovery(unittest.TestCase):
