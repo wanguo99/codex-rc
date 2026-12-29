@@ -40,6 +40,35 @@ bash scripts/verify-rust-plan-browser.sh "$ref" --case python
 <a id="p5-08"></a>
 ## 2026-12-29 · P5-08 完整设置与新增聊天偏好
 
+### 逐项复验与补正
+
+实现 `de5857f7c51deaf00f934152900e9787031c4be4`。原序号 789–808 加 F21-140、F21-141 共 22 项，另补 F14-014、F16-040 与 F21-062。累计复核 810/942，801 已实现，9 部分实现，132 未进入本轮，待收尾 141。保留初次记录，以下为本次验收依据。
+
+- **同代次身份**　挂起第二个目标最后一次身份核对，在第一个目标的另一读取中观察到无法确认的账号。首次 Python 409、Rust 200。Rust 现在按同一连接的探测开始时间合并两类最新证据，只用于拒绝过时授权，写前和提交前均核对。两端重试均返回 409 STALE_SCOPE，两库写入前后未新增偏好，代次和通知计数保持。后续新请求才可提交。探测计数首测为 3、2，定位到读通知时新建 WSS 另触发各一次核对，现先严格核验请求期间为 2、1 再单独读取计数。
+- **外观与个人库**　修正重复索引 settings。五个布局字段统一在独立表解析、比较和回读，省略继承、空集合清空、提交失败整组回滚。返回持久化结果。原版 H016 两端一次 PUT 均 200，1 版重启仍在，H114 单目标与双目标均 200。三处旧项补证包括同主体布局帧、原版同步开关与旧页读写拒绝、恢复同步后滚动、私有库建表和真实 v7 回退。终端失败与同槽替换均不推进旧确认，不自动接入。
+- **通知与浏览器**　排队、在途撤回、票据和延后删除都绑定原用户、工作区、目标和会话。独立 TLS 回环验证同名离线静音、四类事件与备用渠道。原版浏览器验证主题、状态顺序、正文 68% 宽度与居中、完整渲染不越过预取页、全局提问转会话内回答、离线静音、跨端菜单与丢回执、三个阶段顺序、左滑、八种按钮集合及粘贴偏好。丢回执分为相同与另一设备覆盖两种，均仅一次 PUT，后者保留草稿。编辑不增加管理回执或原生写入。首轮历史计划断言使用了新主线提示，在冻结版超时。改为检查其“上次阶段”结构、三行原始序号和无本轮清单。首次全屏沿用普通视图 padding 断言超时，按原版 reading.mjs 测实际气泡宽度和中心坐标后通过。
+
+Linux x64 隔离调试构建 SHA-256 `e47da20a659b7cef01abc83be152107aab542324cc2add542682d805b72cf4a8`。并行整合期间通知调用参数未齐导致编译失败，接入三处调用后格式、Clippy、356 个 Rust 单测、开发编译、schema、64 个 Python 参考用例和变更脚本 Ruff、Node 语法、Prettier 通过。双端均使用临时状态、证书、合成 SSH、独立账号和回环端口。按 [P4 复现](backend-p4.md#复现) 设置隔离 runner 和 RC、DIST。
+
+```bash
+bash scripts/verify-rust-container.sh cargo fmt clippy all build
+bash scripts/verify-rust-container.sh schema
+bash scripts/verify-rust-container.sh unit test_personal_sync test_session_order test_notifications test_preference_slots test_thread_cleanup
+bash scripts/verify-rust-container.sh appearance_panel session_menus order preference_cleanup
+bash scripts/verify-rust-container.sh push
+for test in appearance_browser chat_controls terminal_browser terminal_poll terminal_slots; do
+  "${runner[@]}" .venv/bin/python -B "scripts/test_rust_$test.py" "$RC" --dist "$DIST"
+done
+"${runner[@]}" .venv/bin/python -B scripts/test_rust_workspace_presence.py "$RC" --dist "$DIST" --case layouts --case mutes
+"${runner[@]}" .venv/bin/python -B scripts/test_rust_reading_position.py "$RC" --dist "$DIST" --case disabled
+"${runner[@]}" .venv/bin/python -B scripts/rust_diff.py "$RC" --dist "$DIST"
+"${runner[@]}" .venv/bin/python -B scripts/test_rust_personal_rollback.py "$RC" --dist "$DIST" --previous "$PREVIOUS"
+```
+
+`PREVIOUS` 是在隔离目录从 `225e08021ab950b3e31ae97158478b52a2b13f9a` 导出的 Rust 源码与原版 Web，用相同断网镜像构建并只读映入验证命名空间的旧程序。首次挂载被根和临时目录覆盖，下一次目标为只读目录。改在临时文件系统建立后单独映入，旧程序生成私有 v7 库，新程序只读检查不改库，升级至 v8 后旧程序拒绝打开。恢复到独立目录的停服前整套副本后旧程序可读原修订、顺序及静音。保留新状态，不用旧程序写新库。本批代码回退点 `f63cc46b` 已支持 v8。手机为 Chromium 视口，SSH 与通知渠道使用夹具。P5 总验收留第 74 阶段。H054 原始差异与 Windows x64、Apple Silicon 实机缺证保留。24 小时基准与 72 小时长稳暂缓。
+
+### 初次记录（保留原结果）
+
 修复 Rust H016 完整设置保存的合法请求 422。`chatSwipeLeft` 与 `chatButtons` 使用严格校验并通过个人库 `chat_controls` side table 持久化；个人库追加到版本 8，旧客户端省略字段时沿用既有值，显式空数组仍可清空。旧 `appearance.data` 不写入布局字段，读取时在同一查询快照中合并菜单、计划顺序和聊天控件。首个设置快照只建立 side table，不向已打开工作台发送额外失效事件；后续菜单、阶段、聊天控件和勿扰变化按当前主体/工作区发送修订通知。
 
 验证：断网容器 `cargo fmt`、全目标 Clippy、开发构建通过；偏好单测 7 项通过；隔离 `test_rust_session_menus.py --case menus` 与 `test_rust_workspace_presence.py --case layouts` 的 Python/Rust 场景均通过，Rust layouts 通过 10 个 v2 HTTP 操作模型校验。未触及前端、Python 后端、主线契约或真实状态。Windows/Apple Silicon 实机、完整 P5 回归、24 小时基准和 72 小时长稳仍未执行。
@@ -1849,6 +1878,8 @@ PYTHONPATH=backend:tests .venv/bin/python -B scripts/rust_diff.py rust/target/re
 <a id="new-tasks"></a>
 
 ## 两项新增偏好如何排期
+
+以下保留初次复核，当前实现和浏览器验收见 [P5-08](#p5-08)。
 
 [主线 Rust 快照](../product-inventory/gaps/rust-snapshot.jsonl)保留两项“待核对”。本次联验确认两项均**部分实现**。共享工作台已有控件，Rust 缺少字段解析、持久化与修订同步。`implementation` 保留历史值，当前结论在 `updates` 末项。原有 940 个任务保留序号，分支补充两项，按功能编号统计共 **942 项待补齐**，其中部分实现 376 项、占位实现 223 项、未实现 343 项。
 
