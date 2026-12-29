@@ -338,6 +338,29 @@ class SigningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.verify(**self.source_export())
 
+    def test_tag_requires_strictly_newer_version_including_equivalent_rc_numbers(self):
+        for prior, version in ((VERSION, VERSION), ("1.2.3-rc", "1.2.3-rc.0"), ("1.2.3-rc.1", "1.2.3-rc.01")):
+            with self.subTest(prior=prior, version=version):
+                self.prior(prior)
+                self.build(version)
+                with self.assertRaisesRegex(ValueError, "increase"):
+                    self.sign(**self.source_export(version))
+                self.assertFalse(self.out.exists())
+
+    def test_preapproval_is_bound_before_private_key_access(self):
+        args = self.source_export()
+        self.key.unlink()
+        with self.assertRaisesRegex(ValueError, "Tested manifest changed"):
+            self.sign(**args, approved_manifest={"commit": NEW})
+        self.assertFalse(self.out.exists())
+
+    def test_channel_must_follow_tag_even_for_a_direct_plan(self):
+        args = self.source_export()
+        data = self.sign(**args)["manifest"]
+        for change in ({"tag": "v1.2.4"}, {"channel": "private"}, {"channel": "preview"}):
+            with self.subTest(change=change), self.assertRaisesRegex(ValueError, "channel"):
+                release.release_plan(data | change, self.source, sha(self.public.read_bytes()))
+
     def test_predecessor_must_match_even_if_files_remain_well_formed(self):
         self.refuse(commit="c" * 40)
         self.refuse(commit=OLD)

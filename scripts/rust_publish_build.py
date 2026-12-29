@@ -368,20 +368,16 @@ def sign_private(*, candidate, previous, commit, image, tested_sha256, key, publ
         (stage / linux.ARCHIVE).write_bytes(archive)
         (stage / linux.OUTER).write_bytes(signing.checksum(linux.ARCHIVE, manifest["sha256"]))
         bundle = stage / "signed"
-        signed = signing.sign(candidate, bundle, archive_dir=stage, key=key, **options)
+        signed = signing.sign(
+            candidate, bundle, archive_dir=stage, key=key, approved_manifest=manifest, **options
+        )
+        verified, files = signing.verified_bundle(bundle, **options)
         require(
-            signed == signing.verify(bundle, **options) and signed["manifest"] == manifest,
+            signed == verified and signed["manifest"] == manifest and files[signing.ARCHIVE] == archive,
             "Signed candidate mismatch",
         )
-        signing.write_bundle(
-            output,
-            {
-                signing.ARCHIVE: archive,
-                signing.SUMS: signing.read(bundle / signing.SUMS),
-                signing.MANIFEST: signing.read(bundle / signing.MANIFEST),
-                signing.SIGNATURE: signing.read(bundle / signing.SIGNATURE, 64),
-            },
-        )
+        # Export exactly the verified bytes. Do not re-open any bundle member.
+        signing.write_bundle(output, files)
     return proof
 
 

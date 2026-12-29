@@ -4,6 +4,10 @@ use super::{SCHEMA, SqliteConnection};
 use anyhow::{Context, Result, ensure};
 use sqlx::Connection;
 
+mod authorization;
+#[cfg(test)]
+mod legacy_auth;
+
 const STEPS: &str = include_str!("../migrations.sql");
 pub(super) const BASE: i64 = 18;
 
@@ -105,9 +109,18 @@ pub(super) async fn restore_copy(
         "Invalid recovery migration"
     );
     if target > version {
-        advance(db, version + 1, target).await?;
-    }
-    if target == SCHEMA {
+        // A failed postcondition must also undo earlier revisions, including
+        // their trigger effects, even if the caller keeps its transaction.
+        let mut copy = db.as_mut().begin().await?;
+        authorization::migrate(&mut copy, version, target).await?;
+        // Recheck the resulting DDL, including the exact partial indexes,
+        // their expression keys and the immutable approval triggers.
+        verify_legacy(&mut copy, target).await?;
+        if target == SCHEMA {
+            super::Store::verify_layout(&mut copy, true).await?;
+        }
+        copy.commit().await?;
+    } else if target == SCHEMA {
         super::Store::verify_layout(db, true).await?;
     }
     Ok(())

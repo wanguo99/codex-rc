@@ -1,11 +1,13 @@
-"""F24-102. Offline Linux candidate and tag rehearsal. Never publish or create refs.
+"""F24-102/133. Offline Linux candidate and tag rehearsal. Never publish or create refs.
 
 Run plan on the trusted checkout before container-build-rust.sh update. Use the
 selected predecessor as PREVIOUS_EXE. Run check on its verified build outputs
 in a non-root, network-none builder with NO signing material. Deliver only
 check's testedSha256 over a trusted job channel to a separate sign invocation.
-sign never executes candidate code. Event and ref must come from the workflow,
-not from the artifact. Manual dispatch is always candidate-only.
+sign never executes candidate code. Independently run verify on the delivered
+four files with the same trusted check digest and inputs, without a signing key.
+The workflow must supply event, ref and approval independently of the artifact.
+Manual dispatch is always candidate-only.
 """
 
 import argparse
@@ -298,23 +300,17 @@ def check(*, source, event, ref, commit, baseline, candidate, previous, archive_
     return {**route, "archiveSha256": manifest["sha256"], "testedSha256": tested_digest(route, manifest)}
 
 
-def sign(
-    *, source, event, ref, commit, baseline, candidate, previous, archive_dir, tested_sha256, key, output
+def _handoff(
+    output, key, /, *, source, event, ref, commit, baseline, candidate, previous, archive_dir, tested_sha256
 ):
     import rust_release_sign as signing
 
-    require(event == "push" and ref.startswith("refs/tags/"), "Dispatch cannot sign")
+    require(event == "push" and ref.startswith("refs/tags/"), "Dispatch cannot sign or approve a release")
     scratch = linux.offline()
     directory(scratch)
     route = plan(source, event, ref, commit, baseline)
     manifest, archive = validate(route, candidate, previous, archive_dir)
     require(tested_digest(route, manifest) == tested_sha256, "Missing or wrong tested archive approval")
-    require(
-        not os.path.lexists(output)
-        and not output.resolve().is_relative_to(source)
-        and not output.resolve().is_relative_to("/tmp"),
-        "Expected unused private signing output outside the checkout",
-    )
     options = dict(
         previous=previous,
         public_key=source / PUBLIC_KEY,
@@ -323,6 +319,27 @@ def sign(
         tag=route["tag"],
         source_root=source,
     )
+
+    def inspect(bundle):
+        verified, files = signing.verified_bundle(bundle, **options)
+        require(
+            verified["manifest"] == manifest
+            and files[signing.ARCHIVE] == archive
+            and plan(source, event, ref, commit, baseline) == route,
+            "Signed handoff changed",
+        )
+        return verified, files
+
+    if key is None:
+        verified, _ = inspect(output)
+        return verified
+
+    require(
+        not os.path.lexists(output)
+        and not output.resolve().is_relative_to(source)
+        and not output.resolve().is_relative_to("/tmp"),
+        "Expected unused private signing output outside the checkout",
+    )
     # The signing process gets the immutable bytes already checked above. No
     # rebuild, tar extraction, tag action or execution of candidate programs.
     with tempfile.TemporaryDirectory(dir=scratch) as tmp:
@@ -330,24 +347,23 @@ def sign(
         (stage / linux.ARCHIVE).write_bytes(archive)
         (stage / linux.OUTER).write_bytes(signing.checksum(linux.ARCHIVE, manifest["sha256"]))
         bundle = stage / "signed"
-        signed = signing.sign(candidate, bundle, key=key, archive_dir=stage, **options)
-        verified = signing.verify(bundle, **options)
-        require(
-            signed == verified
-            and verified["manifest"] == manifest
-            and plan(source, event, ref, commit, baseline) == route,
-            "Signed handoff changed",
+        signed = signing.sign(
+            candidate, bundle, key=key, archive_dir=stage, approved_manifest=manifest, **options
         )
-        signing.write_bundle(
-            output,
-            {
-                signing.ARCHIVE: archive,
-                signing.SUMS: signing.read(bundle / signing.SUMS),
-                signing.MANIFEST: signing.read(bundle / signing.MANIFEST),
-                signing.SIGNATURE: signing.read(bundle / signing.SIGNATURE, 64),
-            },
-        )
+        verified, files = inspect(bundle)
+        require(signed == verified, "Signed release plan changed")
+        signing.write_bundle(output, files)
     return verified
+
+
+def sign(*, output, key, **inputs):
+    require(key is not None, "Missing signing key")
+    return _handoff(output, key, **inputs)
+
+
+def verify(*, output, **inputs):
+    """Recheck a delivered bundle against the separately approved, tested candidate."""
+    return _handoff(output, None, **inputs)
 
 
 def main():
@@ -356,7 +372,7 @@ def main():
     os.umask(0o077)
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     actions = parser.add_subparsers(dest="action", required=True)
-    for action in ("plan", "check", "sign"):
+    for action in ("plan", "check", "sign", "verify"):
         sub = actions.add_parser(action, allow_abbrev=False)
         sub.add_argument("--source", type=Path, required=True)
         sub.add_argument("--event", choices=("workflow_dispatch", "push"), required=True)
@@ -369,12 +385,13 @@ def main():
             sub.add_argument("--archive-dir", type=Path)
         if action == "check":
             sub.add_argument("--dist", type=Path, help="If omitted, export from the measured candidate")
-        if action == "sign":
+        if action in ("sign", "verify"):
             sub.add_argument("--tested-sha256", required=True)
-            sub.add_argument("--key", type=Path, required=True)
             sub.add_argument("--output", type=Path, required=True)
+        if action == "sign":
+            sub.add_argument("--key", type=Path, required=True)
     args = vars(parser.parse_args())
-    operation = {"plan": plan, "check": check, "sign": sign}[args.pop("action")]
+    operation = {"plan": plan, "check": check, "sign": sign, "verify": verify}[args.pop("action")]
     if operation != plan and not args["archive_dir"]:
         args["archive_dir"] = args["candidate"]
     try:

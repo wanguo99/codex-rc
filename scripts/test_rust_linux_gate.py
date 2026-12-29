@@ -118,6 +118,9 @@ def save(root, name, data):
 
 class Gate(unittest.TestCase):
     def setUp(self, *, tag=TAG, web_version=None, tagged=True):
+        self.create(tag, web_version=web_version, tagged=tagged)
+
+    def create(self, tag, *, web_version=None, tagged=True):
         linux.offline()
         self.tmp = fixture(self)
         self.repo = self.tmp / "source"
@@ -174,7 +177,9 @@ class Gate(unittest.TestCase):
             baseline=self.previous,
         )
 
-    def build(self):
+    def build(self, *, previous_version=None, previous_schema=25, reuse_previous=False):
+        if previous_version is None:
+            previous_version = "1.2.2" if self.tagged else self.rust_version
         version = self.rust_version
         old_index = b'previous<script src="/assets/app-abcd1234.js"></script>'
         index = b'<script src="/assets/app-abcd1234.js"></script>'
@@ -182,6 +187,7 @@ class Gate(unittest.TestCase):
         for name, data in files.items():
             save(self.dist, name, data)
         hashes = {name: linux.sha(value) for name, value in files.items()}
+        prior_hashes = hashes | {"index.html": linux.sha(old_index)}
         old_hash = None
         for where, sha, mode in (
             (self.old.parent, self.previous, "build"),
@@ -192,21 +198,23 @@ class Gate(unittest.TestCase):
                 rustCommit=sha,
                 webCommit=sha,
                 buildProfile=mode,
-                version=version,
-                webVersion=self.web_version or version,
+                version=previous_version if mode == "build" else version,
+                webVersion=self.web_version or (previous_version if mode == "build" else version),
                 arch="x86_64",
                 os="linux",
-                schemaVersion=25,
+                schemaVersion=previous_schema if mode == "build" else 25,
                 apiVersion=2,
                 coreSessionsOnly=True,
                 updateKeySha256=linux.sha(self.public),
                 exampleSha256=linux.sha(TEMPLATE),
-                frontendSha256=linux.web_digest(
-                    hashes if mode == "update" else hashes | {"index.html": linux.sha(old_index)}
-                ),
+                frontendSha256=linux.web_digest(prior_hashes if mode == "build" else hashes),
                 frontendFiles=len(hashes),
                 sqliteVersion="3.54.1",
             )
+            if mode == "build" and reuse_previous:
+                old_info, old_hash, _ = signing.predecessor(self.old)
+                self.assertEqual(old_info, info)
+                continue
             raw = save(where, signing.INFO, info).read_bytes()
             digest = binary(where / "codex-rc", raw, old_index if mode == "build" else index)
             evidence = dict(
@@ -227,7 +235,7 @@ class Gate(unittest.TestCase):
         web = {
             label: dict(
                 packages={label + "/node_modules/vue": {}},
-                version=self.web_version or version,
+                version=self.web_version or (previous_version if label == "previous" else version),
                 lockSha256=linux.sha(b"web"),
                 indexSha256=linux.sha(page),
             )
@@ -368,13 +376,16 @@ class Gate(unittest.TestCase):
         signed = cli("sign", key=self.key, output=self.output, tested_sha256=receipt["testedSha256"])
         self.assertEqual(signed["manifest"]["sha256"], receipt["archiveSha256"])
         self.assertFalse(signed["publish"])
+        self.key.unlink()
+        self.assertEqual(cli("verify", output=self.output, tested_sha256=receipt["testedSha256"]), signed)
+        cli("verify", fail=True, output=self.output, tested_sha256="0" * 64)
 
     def test_failed_final_verification_leaves_no_handoff(self):
         self.build()
         receipt = gate.check(**self.options, dist=self.dist)
         self.make_key()
         with (
-            patch.object(signing, "verify", side_effect=ValueError("fixture")),
+            patch.object(signing, "verified_bundle", side_effect=ValueError("fixture")),
             self.assertRaises(ValueError),
         ):
             self.sign(receipt)

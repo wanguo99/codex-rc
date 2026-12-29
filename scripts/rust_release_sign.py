@@ -13,6 +13,8 @@ checksum outside CANDIDATE. The original tested files must remain in CANDIDATE.
 Default mode signs a private update. Add --tag vV --source-root ROOT to both
 commands to rehearse tag checks against a trusted source export. Neither mode
 creates a tag, grants publication authority, contacts GitHub or installs files.
+For a tested tag handoff use rust_linux_gate.py check, sign and verify with
+the approval digest supplied by the trusted check job.
 """
 
 import argparse
@@ -283,7 +285,11 @@ def manifest(archive, previous, commit, version, tag, key_hash, candidate=None):
     require(SHA.fullmatch(commit) and tag in (None, "v" + version), "Unexpected commit or tag")
     old, prior_binary, prior_info = predecessor(previous)
     prior = old["rustCommit"]
-    require(prior != commit and rank >= version_key(old["version"]), "Wrong predecessor or downgrade")
+    old_rank = version_key(old["version"])
+    require(prior != commit and rank >= old_rank, "Wrong predecessor or downgrade")
+    # Match the Rust installer's Source::Github policy. A private rebuild
+    # can keep the version when its commit changes.
+    require(tag is None or rank > old_rank, "A tagged update must increase the version")
     members, hashes, binary_size = unpack(archive)
     if candidate is not None:
         for name in TESTED:
@@ -348,6 +354,11 @@ def release_plan(data, source_root, key_hash):
     """These are offline channel decisions, never a GitHub publish action."""
     tag = data["tag"]
     require((tag is None) == (source_root is None), "Supply --tag and --source-root together")
+    channel = "private" if tag is None else ("preview" if "-rc" in data["version"] else "stable")
+    require(
+        tag in (None, "v" + data["version"]) and data["channel"] == channel,
+        "Release channel disagrees with version or tag",
+    )
     plan = {
         "manifest": data,
         "mode": "private" if tag is None else "hypothetical-tag",
@@ -415,6 +426,7 @@ def sign(
     tag=None,
     source_root=None,
     archive_dir=None,
+    approved_manifest=None,
 ):
     require(not os.path.lexists(output), "Output already exists")
     require(not output.resolve().is_relative_to("/tmp"), "Expected private output directory")
@@ -426,6 +438,8 @@ def sign(
         "Candidate digest mismatch",
     )
     data = manifest(archive, previous, commit, version, tag, key_hash, candidate)
+    if approved_manifest is not None:
+        require(encoded(data) == encoded(approved_manifest), "Tested manifest changed before signing")
     plan = release_plan(data, source_root, key_hash)
     private = serialization.load_pem_private_key(read(key, key="private"), password=None)
     require(
@@ -447,7 +461,8 @@ def sign(
     return plan
 
 
-def verify(output, *, previous, public_key, commit, version, tag=None, source_root=None):
+def verified_bundle(output, *, previous, public_key, commit, version, tag=None, source_root=None):
+    """Return the exact four verified byte strings for a no-reopen handoff."""
     directory(output)
     require(set(os.listdir(output)) == OUTPUTS, "Expected exactly four release files")
     trusted, key_hash = load_public_key(public_key)
@@ -459,15 +474,20 @@ def verify(output, *, previous, public_key, commit, version, tag=None, source_ro
     require(type(data["size"]) is int and 0 < data["size"] <= LIMIT, "Invalid signed size")
     archive = read(output / ARCHIVE, data["size"])
     sha = digest(archive)
+    sums = read(output / SUMS)
     require(
-        len(archive) == data["size"]
-        and sha == data["sha256"]
-        and read(output / SUMS) == checksum(ARCHIVE, sha),
+        len(archive) == data["size"] and sha == data["sha256"] and sums == checksum(ARCHIVE, sha),
         "Signed archive mismatch",
     )
     expected = manifest(archive, previous, commit, version, tag, key_hash)
     require(raw == encoded(expected), "Unexpected signed fields or release identity")
-    return release_plan(expected, source_root, key_hash)
+    files = {ARCHIVE: archive, SUMS: sums, MANIFEST: raw, SIGNATURE: signature}
+    return release_plan(expected, source_root, key_hash), files
+
+
+def verify(output, **options):
+    plan, _ = verified_bundle(output, **options)
+    return plan
 
 
 def main():

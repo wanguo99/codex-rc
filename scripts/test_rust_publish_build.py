@@ -380,6 +380,28 @@ class Publish(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "build evidence"):
             build.measured(f.candidate, f.old, f.sha, "0.0.4")
 
+    def test_export_uses_the_four_measured_bytes_even_if_the_signing_stage_is_replaced(self):
+        f = self.f
+        proof = build.build_candidate(**self.build_options)
+        f.make_key()
+        read_verified = signing.verified_bundle
+        delivered = {}
+
+        def replace_stage(bundle, **options):
+            plan, files = read_verified(bundle, **options)
+            self.assertNotEqual(bundle, f.output)
+            for name, original in files.items():
+                delivered[name] = original
+                (bundle / name).unlink()
+                (bundle / name).write_bytes(b"other-job")
+            return plan, files
+
+        with patch.object(signing, "verified_bundle", side_effect=replace_stage):
+            self.assertEqual(self.sign(proof["testedSha256"]), proof)
+        self.assertEqual(len(delivered), 4)
+        self.assertEqual({p.name: p.read_bytes() for p in f.output.iterdir()}, delivered)
+        signing.verify(f.output, previous=f.old, public_key=self.pub, commit=f.sha, version="0.0.4")
+
     def test_cli_signs_the_same_bytes_and_redacts_rejections(self):
         f = self.f
         proof = build.build_candidate(**self.build_options)

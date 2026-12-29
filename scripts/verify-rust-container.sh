@@ -51,8 +51,10 @@ if [[ $1 == cargo ]]; then
   opts+=(-e CARGO_NET_OFFLINE=true -e CARGO_BUILD_JOBS=8
     --mount "type=bind,src=$PWD/rust,dst=/work/src/rust,readonly"
     --mount "type=bind,src=$PWD/rust/target,dst=/work/src/rust/target")
-  if [[ " $* " == *" release-vectors "* || " $* " == *" personal-import "* ]]; then
-    opts+=(--mount "type=bind,src=$(realpath .venv/lib/python3.13/site-packages),dst=/deps,readonly"
+  if [[ " $* " == *" release-vectors "* || " $* " == *" release-chain "* || " $* " == *" personal-import "* ]]; then
+    opts+=(--mount "type=bind,src=$PWD/LICENSE,dst=/work/src/LICENSE,readonly"
+      --mount "type=bind,src=$PWD/examples/linux/codex-rc.service,dst=/work/src/examples/linux/codex-rc.service,readonly"
+      --mount "type=bind,src=$(realpath .venv/lib/python3.13/site-packages),dst=/deps,readonly"
       --mount "type=bind,src=$PWD/scripts,dst=/work/src/scripts,readonly" --mount "type=bind,src=$PWD/backend,dst=/work/src/backend,readonly" \
       --mount "type=bind,src=$PWD/tests,dst=/work/src/tests,readonly" -e PYTHONPATH=/work/src/scripts:/work/src/backend:/work/src/tests:/deps)
   fi
@@ -79,7 +81,7 @@ if [[ $1 == cargo ]]; then
         clippy) cargo clippy --locked --all-targets -- -D warnings ;;
         build) cargo build --locked ;;
         all) cargo test --locked ;;
-        release-vectors|release-journal|personal-import)
+        release-vectors|release-journal|release-chain|personal-import)
           cargo test --locked --no-run --message-format=json-render-diagnostics > /r/cargo-tests.jsonl
           python -IB -c "
 import json,shutil
@@ -93,6 +95,8 @@ out.chmod(0o700)
           export RUST_RELEASE_TEST_BIN=/r/codex-rc-release-test
           if [[ "$t" == release-journal ]]; then
             /work/synthetic.sh
+          elif [[ "$t" == release-chain ]]; then
+            python -B -m unittest test_rust_release_chain
           elif [[ "$t" == personal-import ]]; then
             python -B ../scripts/test_rust_import_personal.py --rust-tests "$RUST_RELEASE_TEST_BIN"
           else
