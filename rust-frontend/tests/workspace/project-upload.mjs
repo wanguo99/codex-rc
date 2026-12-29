@@ -36,7 +36,19 @@ test('W16-160,162,179: direct file selection cannot cross a work-directory updat
     const editor = await open(ctx)
     const picker = await choose(page)
     controls.controlStatusOverride = { cwd: '/fixture/changed' }
-    const check = page.waitForResponse('**/targets/east/threads/shared/control')
+    const control = new URL(ctx.api + '/targets/east/threads/shared/control', ctx.origin).href
+    const epoch = versions.east.epoch
+    // A control read for the original directory may already be in flight.
+    const check = page.waitForResponse(async (response) => {
+      if (response.url() !== control || response.request().method() !== 'GET' || !response.ok()) return false
+      const data = await response.json()
+      return (
+        data.targetId === 'east' &&
+        data.epoch === epoch &&
+        data.thread?.id === 'shared' &&
+        data.thread.cwd === '/fixture/changed'
+      )
+    })
     versions.east.revision++
     publish()
     await check

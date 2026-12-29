@@ -294,8 +294,10 @@ async function scenario(ctx, plan, personal) {
       // Same native IDs and epoch, different owner. Keep the fixture's
       // catalog to exercise collisions instead of an empty second account.
       device = 'other-device'
-      await page.route('**/api/v2/auth/session', (route) =>
-        route.fulfill({
+      await page.route('**/api/v2/auth/session', (route) => {
+        // A delayed check after the 401 still belongs to the signed-out page.
+        if (writes.filter((path) => path === api + '/auth/login').length < 2) return route.fallback()
+        return route.fulfill({
           json: {
             authenticated: true,
             deviceId: device,
@@ -303,8 +305,8 @@ async function scenario(ctx, plan, personal) {
             user: { id: 'other-user', username: 'fixture', platformRole: 'user' },
             workspace: { id: 'other-workspace', label: 'Fixture' },
           },
-        }),
-      )
+        })
+      })
       await page.getByLabel('用户名', { exact: true }).fill('fixture')
       await page.getByLabel('密码', { exact: true }).fill('synthetic-fixture')
       await page.getByRole('button', { name: '登录', exact: true }).click()

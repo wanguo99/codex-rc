@@ -273,14 +273,15 @@ export async function runInteractionsSettings(context) {
   await westWindow.waitFor()
   assert.equal(await westWindow.locator('.interaction-banner-title').innerText(), '项目 B · west')
   assert.equal(await westWindow.locator('.interaction-banner-copy small').count(), 0)
-  // The other target may still be verifying its request. Require the
-  // enabled action first and check focus immediately, without polling it.
-  await westWindow.getByRole('button', { name: '同意本次', exact: true, disabled: false }).waitFor()
-  assert.ok(
-    await westWindow
-      .getByRole('button', { name: '同意本次', exact: true })
-      .evaluate((node) => node === document.activeElement),
-  )
+  // Check focus immediately on enablement and enforce the same three-second deadline as the main UI.
+  const westAccept = westWindow.getByRole('button', { name: '同意本次', exact: true, disabled: false })
+  const assertWestFocus = async () =>
+    assert.ok(await westAccept.evaluate((node) => node === document.activeElement))
+  await Promise.all([
+    westAccept.waitFor().then(assertWestFocus),
+    westAccept.and(page.locator(':focus')).waitFor({ timeout: 3000 }),
+  ])
+  await assertWestFocus()
   assert.equal(windowWrites.length, 0, 'Moving a card forward must not submit an answer')
   const releaseApproval = Promise.withResolvers()
   await page.route(
@@ -295,7 +296,7 @@ export async function runInteractionsSettings(context) {
   void approvalResponse.catch(() => {})
   const remaining = page.locator('.interaction-window-stack .request-card')
   try {
-    await westWindow.getByRole('button', { name: '同意本次', exact: true }).click({ timeout: 8000 })
+    await westAccept.click({ timeout: 8000 })
     await westWindow.waitFor({ state: 'detached', timeout: 3000 })
     await openInput.waitFor({ timeout: 3000 })
     assert.equal(await remaining.count(), 0, 'Advancing to a question does not expand it')
