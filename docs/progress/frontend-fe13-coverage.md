@@ -144,3 +144,20 @@ A/B 分别以同一提交单独装配，Chromium 桌面和窄屏各 3 项都通�
 - A/B 用 `fe13_lab.py` 各运行三组 `services --engine chromium --jobs 2`。`--suite clients` 2/2，每项 15 个观察，订阅、重连、未决重播、已读、唯一原生操作、409 和两端清空均核对。`--case interaction-popup-default --case interaction-popup-narrow --case interaction-inline-default --case interaction-inline-narrow` 的四个单独参数组合各组 4/4，每项 11 个观察。`--supplement` 的 `pending-revision-default`、`pending-revision-narrow`、`pending-coalesced-default`、`pending-delivery-default` 各指定一次 `--case`，A 3/4，B 4/4。
 - FE13-I012。A 延迟交付空索引并先收同键新修订，[前三处检查](../../scripts/frontend_acceptance/interaction_coalesced_pair.mjs)成功，W18-490 要求两端新题出现、关闭可用且无旧题回闪与自动重放，原版没有通过这个组合。B 完成显式关闭并在两端退场。这与只有本页隐藏、无签名关闭的场景分别核对。仅使用真实 Python、合成原生端和浏览器设备。
 - 后端 `ec08ffa07bb5af805e29f325111d9cc553e369dd` 只读核对共 942 项，实现 911，部分 6，未实现 22，占位 3。31 项待完成中 3 项关联 6 条 W，状态不等同于 C/D 验收。
+
+## FE13.8 排序和个人设置
+
+2026-12-29 · 逻辑 `6843f868e1ab930a99f79c763613a1d7e8588126`，Python 对照和新增入口 `def5a64bd32a981ca221385013990a8380f93b43`。
+
+[筛选后键盘排序](../../rust-frontend/tests/fe13/preferences-order.test.mjs)发现 FE13-I013。五行筛出同一设备的两行，用向下键换位。响应未返回时清除搜索及筛选，隐藏的第三行原先落到第四。H114 请求仍只包含两个可见位置。现在预览占用原排名，新增行排在已知排名之后。回执前后和重载后完整顺序一致。[偏好仓库](../../rust-frontend/tests/fe13/preferences-state.test.mjs)另测同号跨目标、两次自动已读、移除、重绑、只读、冲突、丢回执、部分结果和整组回退。成功后用新修订仅标记一次，不能标记新回复。
+
+[菜单和事件](../../rust-frontend/tests/fe13/preferences-menu.test.mjs)检查普通设置、显式空快捷按钮、恢复默认、未提交编辑、丢失首个回执、E08、前台可见及重连。真实 H015/H016/E08 使用[独立菜单对照](../../scripts/frontend_acceptance/fe13_menus_pair.mjs)再次核对。桌面与窄屏采用不同的两张非默认有序列表。完整值与适用于当前会话的可见项分别比对。设备一初始化，设备二改宽度及左滑并保存，设备一自动读回，设备二刷新，设备三独立登录；每项保留一笔初始化、一次普通保存和零额外提交。开发中窄屏刷新后按第一行选会话曾在菜单检查失败，正式用例精确定位合成活跃行，并等待对应正文后检查原有顺序。个人设置契约没有独立字体字段，字体变化的布局核验归 FE13.11。
+
+| 环境 | 复验与实际结果 |
+| --- | --- |
+| B 三核模拟 | `node --test --test-concurrency=1 tests/fe13/preferences-{menu,order}.test.mjs` 各 4/4，另跑 `preferences-state.test.mjs` 9/9、`test:session-list` 238/238，类型、格式、分层、构建与预算通过。 |
+| 新增菜单对照 | A、B 各设 `PLAYWRIGHT_BROWSER`，在单独装配的 `fe13_lab.py --lab "$lab" menus` 再加或不加 `--narrow`，三核双视口共 12/12，每项八个观察，均复核合成目标只读范围。 |
+| 原服务场景 | A、B 在 Chromium 分别执行 `services --suite preferences --engine chromium --jobs 2` 各 4/4，`layout` 及 `layout --narrow` 各 2/2，每项十个浏览器和七个服务检查，含合法省略、空值、非法重复及修订冲突。 |
+| 既有排序场景 | 从各 lab 根目录用同一虚拟环境，`PYTHONPATH=backend:tests:scripts`，`run_pairs.py --backend python --engine chromium --entry "$entry" --jobs 2`。`temporary_order_pair`、`preference_timing_pair`、`session_order_pair`、`list_preferences_pair` 各两项，A、B 各 8/8。另有 `test_preference_slots`、`test_session_order`、`test_personal_sync` 共 40/40。 |
+
+后端 `8b153297f8a6a9c7f414059043c5ed07f076c570` 只读记录中 925 已实现，5 部分、10 未实现、2 占位。剩余 17 项中 2 项关联 4 条 W，C/D 保持待联调。
