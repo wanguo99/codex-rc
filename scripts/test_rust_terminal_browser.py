@@ -1,14 +1,18 @@
-"""P5-05/06/07. Mobile terminal on the stock workbench against an echo-only PTY."""
+"""P5-05 through P5-08. Stock workbench with an echo-only SSH terminal."""
 
 import asyncio
+from contextlib import closing
 import json
 import os
+import sqlite3
 from functools import partial
 from pathlib import Path
 from uuid import uuid4
 
+from codex_rc.server.appearance import DEFAULT_MENU_ORDER
 from rust_diff import check
 from rust_fixture import SAVED, SOCKET, success
+from test_rust_scopes import appearance
 from test_rust_terminal import terminal
 from test_rust_terminal_input import Pane, service, start
 from test_rust_terminal_slots import Multi
@@ -35,22 +39,70 @@ class Persistent(History, Multi):
     pass
 
 
-async def mobile(root, binary, dist, port, *, persistent=False, inspect=False):
-    host = Persistent(root) if persistent or inspect else Temporary(root)
-    if persistent:
+class Replacement(Persistent):
+    """Advance only on inventory probes, independently of foreground polling."""
+
+    def __init__(self, root):
+        super().__init__(root)
+        self.instances[1] = "a" * 32
+        self.snapshots = []
+
+    def snapshot(self):
+        with closing(sqlite3.connect(self.personal.as_uri() + "?mode=ro", uri=True)) as db:
+            (row,) = db.execute("SELECT slot,instance,state,confirmed_at FROM thread_terminals").fetchall()
+            return row
+
+    async def control(self, p, script):
+        if "list-sessions -F" in script and self.probes:
+            # Capture the previous result before the next probe can overwrite it.
+            self.snapshots.append(self.snapshot())
+            if self.probes == 1:
+                # Leave the attached scan unanswered until the SSH probe times out.
+                self.probes += 1
+                await p.wait_closed()
+                return
+            self.probe_failed = self.probes == 3  # First detached inspection.
+            if self.probes == 2:
+                self.instances[1] = "b" * 32
+                self.active = True
+        return await super().control(p, script)
+
+
+async def mobile(root, binary, dist, port, *, case):
+    fixture = {"panes": Persistent, "inspect": Persistent, "replacement": Replacement}.get(case, Temporary)
+    host = fixture(root)
+    if case == "panes":
         host.instances = {1: "a" * 32, 3: "b" * 32}
     host.saved = {SAVED}
     host.prompt = b"\x1b[?2004hpaste-ready"
-    async with service(host, root, binary, dist, port) as (owner, _, body, cert, _, password):
+    async with service(host, root, binary, dist, port) as (owner, peer, body, cert, central, password):
         # A cold history item has no terminal button. Attach this synthetic
         # thread once, before the browser is allowed onto the workbench.
         path = f"targets/{body['targetId']}/threads/{SAVED}/resume"
         change = dict(connectionEpoch=body["epoch"], operationId=str(uuid4()))
         check(success(await owner.post(path, json=change))["state"] == "confirmed", "fixture ready")
         check(len(host.calls("thread/resume")) == 1, "one explicit attachment")
-        requested = None
-        if inspect:
-            requested = {k: body[k] for k in ("targetId", "threadId", "epoch")}
+        requested = {k: body[k] for k in ("targetId", "threadId", "epoch")}
+        saved = None
+        if case == "paste":
+            seed = appearance(success(await owner.get("appearance"))["revision"], "dark")
+            seed["settings"].update(
+                terminalPasteEnter=True,
+                sessionMenuActions=["rename", "pin"],
+                sessionMenuOrder=list(reversed(DEFAULT_MENU_ORDER)),
+                planStageOrder="forward",
+                chatSwipeLeft="menu",
+                chatButtons=["terminal"],
+            )
+            saved = success(await owner.put("appearance", json=seed))
+            check(
+                saved["revision"] == seed["revision"] + 1
+                and seed["settings"].items() <= saved["settings"].items(),
+                "seed non-default menus and chat layout",
+            )
+        if case == "replacement":
+            host.personal = central.with_name(central.name + ".personal.sqlite3")
+        if case == "inspect":
             host.instances[2] = "b" * 32
             host.active = True
             async with terminal(owner, cert) as ws:
@@ -68,8 +120,9 @@ async def mobile(root, binary, dist, port, *, persistent=False, inspect=False):
                 dict(
                     url=f"https://127.0.0.1:{port}",
                     password=password,
-                    persistent=persistent,
-                    inspect=requested,
+                    scenario=case,
+                    scope=requested,
+                    saved=saved,
                 )
             )
             await asyncio.wait_for(proc.communicate(data.encode()), 90)
@@ -78,18 +131,37 @@ async def mobile(root, binary, dist, port, *, persistent=False, inspect=False):
             if proc.returncode is None:
                 proc.kill()
                 await proc.wait()
-        if inspect:
+        check(
+            not host.unexpected and len(host.calls("thread/resume")) == 1 and not host.calls("turn/start"),
+            "no unexpected SSH or native operation",
+        )
+        if case == "replacement":
+            before, failed, replaced, offline_failed = host.snapshots
+            check(before[:3] == (1, "a" * 32, "idle") and before[3] > 0 and failed == before, "retain idle")
             check(
-                host.probes == 2
-                and not host.ptys
+                replaced[:3] == (1, "b" * 32, "active")
+                and replaced[3] > before[3]
+                and offline_failed == replaced,
+                "retain replacement and exact confirmation time",
+            )
+            current = host.snapshot()
+            check(current[:3] == replaced[:3] and current[3] >= replaced[3], "read-only recheck")
+            check(
+                host.probes == 5
+                and len(host.ptys) == 1
+                and not host.created
                 and not host.received
-                and not host.kills
-                and not host.unexpected,
+                and not host.kills,
+                "no input, creation, end or reattachment",
+            )
+            return
+        if case == "inspect":
+            check(
+                host.probes == 2 and not host.ptys and not host.received and not host.kills,
                 "one explicit menu probe",
             )
-            check(len(host.calls("thread/resume")) == 1 and not host.calls("turn/start"), "no commands")
             return
-        if persistent:
+        if case == "panes":
             check(
                 len(host.ptys) == 2
                 and host.created == 1
@@ -98,12 +170,26 @@ async def mobile(root, binary, dist, port, *, persistent=False, inspect=False):
                 and host.instances[3] == "b" * 32,
                 "switch does not reattach or start a passive pane",
             )
+            check(not host.received, "no remote input")
+            return
+        if case == "paste":
             check(
-                not host.unexpected
-                and not host.received
-                and len(host.calls("thread/resume")) == 1
-                and not host.calls("turn/start"),
-                "no remote input",
+                success(await peer.get("appearance"))
+                == dict(
+                    revision=saved["revision"] + 5, settings=saved["settings"] | {"confirmSystemPaste": False}
+                ),
+                "five independent edits, stale skip cannot overwrite newer preferences",
+            )
+            check(
+                len(host.ptys) == 3
+                and b"".join(host.received)
+                == (
+                    b"\x1b[200~send\ronce\x1b[201~\x1b[200~enter\x1b[201~\r"
+                    b"\x1b[200~direct\rpaste\x1b[201~\x1b[200~plain\x1b[201~"
+                    b"\x1b[200~ask\ragain\x1b[201~\x1b[200~literal\x1b[201~"
+                    b"\x1b[200~stale\ronce\x1b[201~"
+                ),
+                "only confirmed or direct pastes, one button Enter, no replay on reload",
             )
             return
         expected = (
@@ -114,14 +200,10 @@ async def mobile(root, binary, dist, port, *, persistent=False, inspect=False):
             expected += "\x1b[200~" + value + "\x1b[201~" + end
         expected += f"codex resume --remote unix://{SOCKET} {SAVED}\r"
         check(b"".join(host.received) == expected.encode() and len(host.ptys) == 1, "exact terminal input")
-        check(
-            not host.unexpected and len(host.calls("thread/resume")) == 1 and not host.calls("turn/start"),
-            "echo only",
-        )
 
 
 if __name__ == "__main__":
     main(
         __doc__,
-        dict(mobile=mobile, panes=partial(mobile, persistent=True), inspect=partial(mobile, inspect=True)),
+        {case: partial(mobile, case=case) for case in ("mobile", "panes", "inspect", "paste", "replacement")},
     )

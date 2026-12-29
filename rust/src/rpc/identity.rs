@@ -55,6 +55,20 @@ impl Default for Identities {
 }
 
 impl Identities {
+    /// A negative fence after fresh authorization, never a substitute for it.
+    /// Both caches describe the same immutable principal on this connection.
+    /// Order by probe start so a late reply cannot displace newer evidence.
+    pub(crate) fn latest_matches(&self) -> bool {
+        let Ok(evidence) = self.evidence.lock() else {
+            return false;
+        };
+        let mut observed = evidence.iter().filter_map(|proof| proof.latest);
+        let Some(latest) = observed.clone().map(|(at, _)| at).max() else {
+            return false;
+        };
+        observed.all(|(at, result)| at < latest || result == Ok(true))
+    }
+
     /// Only Ok(false) proves a change. Missing fields, an unavailable RPC
     /// and superseded evidence must deny this check without closing the link.
     pub(crate) async fn verify(
@@ -112,6 +126,30 @@ impl Identities {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn newer_unknown_observation_vetoes_a_previous_private_check() {
+        let identities = Identities::default();
+        assert!(!identities.latest_matches());
+        let start = Instant::now();
+        let record = |purpose: Purpose, offset, value| {
+            identities.evidence.lock().unwrap()[purpose as usize].record(
+                start + Duration::from_millis(offset),
+                value,
+                true,
+            )
+        };
+        assert_eq!(record(Purpose::Private, 2, Ok(true)), Ok(true));
+        assert!(identities.latest_matches());
+        assert_eq!(record(Purpose::Operation, 3, Err(ACCOUNT)), Err(ACCOUNT));
+        assert!(!identities.latest_matches());
+        assert_eq!(record(Purpose::Private, 3, Ok(true)), Ok(true));
+        assert!(!identities.latest_matches());
+        assert_eq!(record(Purpose::Private, 4, Ok(true)), Ok(true));
+        assert!(identities.latest_matches());
+        assert_eq!(record(Purpose::Operation, 5, Ok(false)), Ok(false));
+        assert!(!identities.latest_matches());
+    }
 
     #[test]
     fn only_positive_evidence_is_reused_for_under_thirty_seconds() {

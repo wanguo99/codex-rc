@@ -74,6 +74,14 @@ struct Record {
     ranks: HashMap<String, i64>,
 }
 impl Checked<'_> {
+    fn check_before_commit(&self) -> Api<()> {
+        self.check()?;
+        if !self.live.latest_private_scope_matches() {
+            return Err(SCOPE_CHANGED);
+        }
+        Ok(())
+    }
+
     fn check(&self) -> Api<()> {
         if self.live.thread_scope.restricted() {
             return Err(RESTRICTED);
@@ -179,6 +187,11 @@ async fn stage(
     pinned: bool,
     checks: &[Checked<'_>],
 ) -> Api<Option<PendingWrite>> {
+    // Checking the second target can yield while another request observes
+    // a different or unverifiable identity on the first connection.
+    for c in checks {
+        c.check_before_commit()?;
+    }
     let mut db = app.store.db.begin_with("BEGIN IMMEDIATE").await?;
     let mut records = Vec::new();
     let mut slots = BTreeSet::new();
@@ -230,7 +243,7 @@ async fn stage(
         result.push(preferences(&mut db, user, &c.live).await?);
     }
     for c in checks {
-        c.check()?;
+        c.check_before_commit()?;
     }
     if app.draining.is_cancelled() {
         return Err(STALE);

@@ -9,6 +9,77 @@ fn channels() -> Value {
 }
 
 #[tokio::test]
+async fn mute_retires_only_the_owners_matching_queue_in_flight_and_links() {
+    let (_db, user, peer) = devices().await;
+    let mut other_user = user.clone();
+    other_user.id = "other".into();
+    let mut other_workspace = user.clone();
+    other_workspace.workspace = "other".into();
+    let alerts = Alerts::default();
+    let enqueue = |u: &User, target, thread, ident| {
+        alerts.enqueue(
+            (&u.id, &u.workspace),
+            target,
+            "epoch",
+            thread,
+            "complete",
+            ident,
+        );
+    };
+    enqueue(&user, "t", "r", "sending");
+    let sending = alerts.pending.lock().unwrap().queue.pop_front().unwrap().1;
+    let first = alerts.issue(&user, &sending).unwrap();
+    let second = alerts.issue(&peer, &sending).unwrap();
+    enqueue(&user, "t", "r", "queued");
+    for other in [&other_user, &other_workspace] {
+        assert!(alerts.issue(other, &sending).is_err());
+        assert!(alerts.link(other, &first).is_err());
+        alerts.mute_changed(other, "t", "r");
+        assert!(alerts.link(&user, &first).is_ok());
+        assert!(alerts.issue(&peer, &sending).is_ok());
+        assert_eq!(alerts.pending.lock().unwrap().queue.len(), 1);
+    }
+
+    let mut unaffected = Vec::new();
+    for (u, target, thread) in [
+        (&other_user, "t", "r"),
+        (&other_workspace, "t", "r"),
+        (&user, "other", "r"),
+        (&user, "t", "other"),
+    ] {
+        enqueue(u, target, thread, "queued");
+        let notice = {
+            let pending = alerts.pending.lock().unwrap();
+            pending.queue.back().unwrap().1.clone()
+        };
+        let ticket = alerts.issue(u, &notice).unwrap();
+        unaffected.push((u, notice, ticket));
+    }
+    alerts.mute_changed(&peer, "t", "r");
+    assert!(alerts.link(&user, &first).is_err());
+    assert!(alerts.link(&peer, &second).is_err());
+    assert!(alerts.issue(&user, &sending).is_err());
+    assert_eq!(alerts.pending.lock().unwrap().queue.len(), unaffected.len());
+    for (u, notice, ticket) in unaffected {
+        let queued = alerts.pending.lock().unwrap().queue.pop_front().unwrap().1;
+        assert_eq!(queued, notice);
+        assert!(alerts.link(u, &ticket).is_ok());
+        assert!(alerts.issue(u, &queued).is_ok());
+    }
+
+    // An event received while muted must not be delivered after unmuting.
+    enqueue(&user, "t", "r", "muted");
+    alerts.mute_changed_for(&user.id, &user.workspace, "t", "r");
+    for ident in ["sending", "queued", "muted"] {
+        enqueue(&user, "t", "r", ident);
+    }
+    assert!(alerts.pending.lock().unwrap().queue.is_empty());
+    assert!(alerts.link(&user, &first).is_err());
+    enqueue(&user, "t", "r", "fresh");
+    assert_eq!(alerts.pending.lock().unwrap().queue.len(), 1);
+}
+
+#[tokio::test]
 async fn web_first_and_gone_only_removes_the_original_subscription() {
     for (status, same, channel, expected) in [
         (200, true, "web", (1, 0, 0)),
@@ -80,7 +151,7 @@ async fn backup_rechecks_device_login_foreground_mute_and_subscription() {
         save(&mut db.acquire().await.unwrap(), &keys, u, &data)
             .await
             .unwrap();
-        alerts.enqueue("t", "epoch", "r", "complete", event);
+        alerts.enqueue((&u.id, &u.workspace), "t", "epoch", "r", "complete", event);
         let n = alerts.pending.lock().unwrap().queue.pop_front().unwrap().1;
         let ticket = alerts.issue(u, &n).unwrap();
         visible.set(false);
@@ -97,7 +168,7 @@ async fn backup_rechecks_device_login_foreground_mute_and_subscription() {
             async |_| {
                 match event {
                     "foreground" | "peer" => visible.set(true),
-                    "mute" => alerts.mute_changed("t", "r"),
+                    "mute" => alerts.mute_changed(u, "t", "r"),
                     "revoked" => {
                         sqlx::query("UPDATE devices SET revoked_at=unixepoch() WHERE id='d'")
                             .execute(&db)

@@ -176,6 +176,9 @@ impl Live {
     pub(crate) async fn private_identity(&self, fresh: bool) -> Api<()> {
         self.verify_identity(rpc::Purpose::Private, fresh).await
     }
+    pub(crate) fn latest_private_scope_matches(&self) -> bool {
+        self.scope.is_some() && self.usable() && self.identities.latest_matches()
+    }
     async fn verify_identity(&self, purpose: rpc::Purpose, fresh: bool) -> Api<()> {
         if !self.usable() {
             return Err(STALE);
@@ -556,6 +559,7 @@ async fn establish(
     let epoch = slot.epoch.clone();
     let alerts = app.alerts.clone();
     let notification_epoch = epoch.clone();
+    let notification_owner = (t.owner.clone(), t.workspace.clone());
     authorize(app, user, t, mode).await?;
     let data = Arc::new(Mutex::new(Book::default()));
     let closed = app.stop.child_token();
@@ -651,7 +655,13 @@ async fn establish(
                 let notice = crate::notifications::Event::capture(&frame);
                 if book.event(frame) {
                     if let Some(event) = notice {
-                        alerts.record(&target, &notification_epoch, &book, event);
+                        alerts.record(
+                            (&notification_owner.0, &notification_owner.1),
+                            &target,
+                            &notification_epoch,
+                            &book,
+                            event,
+                        );
                     }
                     if released
                         .as_ref()

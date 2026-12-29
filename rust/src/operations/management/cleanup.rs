@@ -258,7 +258,8 @@ impl Owner {
      .bind(&self.target).bind(&self.scope).bind(id).bind(&self.epoch).execute(&mut *local).await?;
         local.commit().await?;
         if let Some(rev) = revision {
-            app.alerts.mute_changed(&self.target, id);
+            app.alerts
+                .mute_changed_for(&self.user, &self.workspace, &self.target, id);
             app.hub
                 .watchers
                 .appearance_changed(&self.user, &self.workspace, rev);

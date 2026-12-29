@@ -175,12 +175,19 @@ async def account(w):
 async def disabled(w):
     await w.start()
     for revision, enabled in enumerate((False, True)):
-        settings = SETTINGS | {"syncReading": enabled}
-        success(await w.owner.put("appearance", json=dict(revision=revision, settings=settings)))
+        settings = SETTINGS | dict(
+            syncReading=enabled, chatSwipeLeft="menu", chatButtons=[], planStageOrder="forward"
+        )
+        saved = success(await w.owner.put("appearance", json=dict(revision=revision, settings=settings)))
+        check(saved["revision"] == revision + 1, "settings CAS")
         if not enabled:
             refused(await w.read(), 409, "READING_SYNC_DISABLED")
             refused(await w.write(1, None, actor=w.peer), 409, "READING_SYNC_DISABLED")
+            refused(await w.write(1, MARK | {"offset": 10}, actor=w.peer), 409, "READING_SYNC_DISABLED")
     check(success(await w.read()) == FIRST, "opt-out preserved previous mark")
+    advanced = dict(revision=2, mark=MARK | {"offset": 26, "fraction": 0.6})
+    check(success(await w.write(1, advanced["mark"], actor=w.peer)) == advanced, "new scroll")
+    check(success(await w.read(actor=w.owner)) == advanced, "reenabled across devices")
 
 
 async def archived(w):

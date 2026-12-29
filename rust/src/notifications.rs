@@ -322,6 +322,8 @@ mod tests {
 use std::{collections::VecDeque, sync::Mutex};
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct Notice {
+    user: String,
+    workspace: String,
     target: String,
     epoch: String,
     thread: String,
@@ -341,7 +343,15 @@ pub(crate) struct Alerts {
     ready: tokio::sync::Notify,
 }
 impl Alerts {
-    fn enqueue(&self, target: &str, epoch: &str, thread: &str, kind: &'static str, ident: &str) {
+    fn enqueue(
+        &self,
+        (user, workspace): (&str, &str),
+        target: &str,
+        epoch: &str,
+        thread: &str,
+        kind: &'static str,
+        ident: &str,
+    ) {
         if ident.is_empty() || ident.chars().count() > 256 {
             return;
         }
@@ -359,7 +369,11 @@ impl Alerts {
         if pending.queue.len() >= 128 {
             return;
         }
+        // Capture the authorized connection owner before queuing. A different
+        // account may save the same target and thread as an offline mute.
         let key = Notice {
+            user: user.into(),
+            workspace: workspace.into(),
             target: target.into(),
             epoch: epoch.into(),
             thread: thread.into(),
@@ -380,6 +394,7 @@ impl Alerts {
     }
     pub(crate) fn record(
         &self,
+        owner: (&str, &str),
         target: &str,
         epoch: &str,
         book: &crate::sessions::Book,
@@ -395,7 +410,7 @@ impl Alerts {
         let Some(t) = book.threads.get(root) else {
             return;
         };
-        let send = |kind, ident: &str| self.enqueue(target, epoch, root, kind, ident);
+        let send = |kind, ident: &str| self.enqueue(owner, target, epoch, root, kind, ident);
         if let Some(raw) = event.request {
             if let Some(req) = t
                 .pending
@@ -462,9 +477,10 @@ mod queue_tests {
     #[test]
     fn admission_is_bounded_by_native_identity() {
         let a = Alerts::default();
+        let owner = ("u", "w");
         for _ in 0..2 {
             for kind in ["approval", "question", "complete", "failure"] {
-                a.enqueue("t", "epoch", "thread", kind, "same");
+                a.enqueue(owner, "t", "epoch", "thread", kind, "same");
             }
         }
         for (t, e, r, i) in [
@@ -473,13 +489,13 @@ mod queue_tests {
             ("t", "epoch", "thread2", "same"),
             ("t", "epoch", "thread", "other"),
         ] {
-            a.enqueue(t, e, r, "complete", i);
+            a.enqueue(owner, t, e, r, "complete", i);
         }
-        a.enqueue("t", "e", "r", "failure", "");
-        a.enqueue("t", "e", "r", "failure", &"a".repeat(257));
+        a.enqueue(owner, "t", "e", "r", "failure", "");
+        a.enqueue(owner, "t", "e", "r", "failure", &"a".repeat(257));
         assert_eq!(a.pending.lock().unwrap().queue.len(), 8);
         for i in 0..150 {
-            a.enqueue("t", "e", "r", "failure", &i.to_string());
+            a.enqueue(owner, "t", "e", "r", "failure", &i.to_string());
         }
         let q = a.pending.lock().unwrap();
         assert_eq!(q.queue.len(), 128);

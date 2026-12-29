@@ -1,7 +1,7 @@
 """P5-04/06/07. Reverse target admission, rank ownership and bounded personal contention."""
 
 import asyncio
-from contextlib import closing
+from contextlib import asynccontextmanager, closing
 import json
 import sqlite3
 
@@ -9,7 +9,7 @@ from rust_diff import check
 from rust_fixture import ENROLL, login, success
 from test_rust_admission import Target
 from test_rust_preferences import Directory
-from test_rust_workspace_frames import main, profile
+from test_rust_workspace_frames import first, main, profile, stream
 
 
 def version(view):
@@ -291,8 +291,21 @@ async def exercise(c, peer, left, right, central):
     )
 
 
-async def order(root, binary, dist, port):
-    async with Directory(root / "a").listen() as left, Directory(root / "b").listen() as right:
+class OrderHost(Directory):
+    unknown = False
+
+    async def rpc(self, ws, method, p):
+        if self.unknown:
+            if method == "account/read":
+                return {"account": {"type": "chatgpt"}}
+            if method == "accountSession/list":
+                return {"sessions": []}
+        return await super().rpc(ws, method, p)
+
+
+@asynccontextmanager
+async def pair(root, binary, dist, port):
+    async with OrderHost(root / "a").listen() as left, OrderHost(root / "b").listen() as right:
         (root / "known_hosts").write_bytes(
             b"".join((h.root / "known_hosts").read_bytes() for h in (left, right))
         )
@@ -301,8 +314,82 @@ async def order(root, binary, dist, port):
             profile(root, binary, dist, port) as (c, password, url, state, central),
             login(url, state, password) as peer,
         ):
-            await exercise(c, peer, left, right, central)
+            yield c, peer, left, right, central, state
+
+
+async def order(root, binary, dist, port):
+    async with pair(root, binary, dist, port) as (c, peer, left, right, central, _):
+        await exercise(c, peer, left, right, central)
+
+
+def rows(central):
+    with closing(sqlite3.connect(central.as_uri() + "?mode=ro", uri=True)) as db:
+        return db.execute("SELECT * FROM central_preferences ORDER BY target_id,account_scope").fetchall()
+
+
+async def revisions(peer, state, views):
+    async with stream(peer, state) as ws:
+        targets = await first(ws)
+    check(set(targets) == {v["targetId"] for v in views}, "same two connections")
+    result = []
+    for view in views:
+        row = targets[view["targetId"]]
+        check(row["epoch"] == view["epoch"], "unchanged generation")
+        result.append(row["preferencesRevision"])
+    return result
+
+
+async def prepare(c, peer, left, right):
+    views = []
+    for host in (left, right):
+        target = success(await c.post(ENROLL, json=host.enrollment(False)))["targetId"]
+        views.append(success(await peer.get(f"targets/{target}/preferences")))
+        host.lookups.clear()
+    items = [
+        dict(**version(view), targetId=view["targetId"], positions={left.threads[0]: i})
+        for i, view in enumerate(views)
+    ]
+    return views, dict(targets=items, pinned=False)
+
+
+async def observation(root, binary, dist, port):
+    async with pair(root, binary, dist, port) as (c, peer, left, right, central, state):
+        views, body = await prepare(c, peer, left, right)
+        before = rows(central)
+        baseline = await revisions(peer, state, views)
+        counts = [len(h.calls("account/read")) for h in (left, right)]
+        async with right.hold("account/read", [c.patch("session-order", json=body)]) as jobs:
+            check([len(h.lookups) for h in (left, right)] == [1, 1], "both directories verified")
+            check(len(left.calls("account/read")) == counts[0] + 1, "first fresh proof")
+            # A separate operation read observes incomplete identity on this same
+            # transport, after the first target's final private-scope check.
+            left.unknown = True
+            path = f"targets/{views[0]['targetId']}/operations"
+            try:
+                check(success(await peer.get(path)) == {"items": []}, "no foreign receipts")
+            finally:
+                left.unknown = False
+            check(len(left.calls("accountSession/list")) == 1, "unverifiable account was observed")
+            check(rows(central) == before, "no speculative insert")
+        response = jobs[0].result()
+        check(
+            response.status_code == 409 and response.json()["code"] == "STALE_SCOPE",
+            ("newer identity denied the entire order", response.status_code),
+        )
+        check(rows(central) == before, "no partial commit")
+        probes = [len(h.calls("account/read")) - n for h, n in zip((left, right), counts, strict=True)]
+        check(probes == [2, 1], ("no recovery probe or replay", probes))
+        check(await revisions(peer, state, views) == baseline, "no preference change notifications")
+        # A separate deliberate request revalidates both targets. Neither the
+        # unknown identity nor this later success can change the prior receipt.
+        saved = success(await c.patch("session-order", json=body))
+        check([r["revision"] for r in saved] == [1, 1], "next fresh order committed")
+        check(await revisions(peer, state, views) == [n + 1 for n in baseline], "one notice per target")
+        check(
+            all(not h.calls("turn/start") and not h.calls("thread/resume") for h in (left, right)),
+            "no writes",
+        )
 
 
 if __name__ == "__main__":
-    main(__doc__, dict(order=order))
+    main(__doc__, dict(order=order, observation=observation))

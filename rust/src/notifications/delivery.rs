@@ -13,16 +13,13 @@ use tokio::time::Instant;
 #[derive(Clone)]
 pub(super) struct Link {
     value: String,
-    user: String,
-    workspace: String,
     device: String,
     notice: Notice,
     expires: Instant,
 }
 impl Link {
     fn valid(&self, u: &User) -> bool {
-        self.user == u.id
-            && self.workspace == u.workspace
+        self.notice.belongs_to(&u.id, &u.workspace)
             && self.device == u.device
             && Instant::now() < self.expires
     }
@@ -41,7 +38,10 @@ impl Alerts {
     }
     fn issue(&self, u: &User, n: &Notice) -> Api<String> {
         let mut pending = self.pending.lock().map_err(|_| MISSING)?;
-        if !pending.seen.contains(n) || pending.invalidated.contains(n) {
+        if !n.belongs_to(&u.id, &u.workspace)
+            || !pending.seen.contains(n)
+            || pending.invalidated.contains(n)
+        {
             return Err(MISSING);
         }
         let value = B64.encode(crypto::random::<24>());
@@ -50,29 +50,37 @@ impl Alerts {
         }
         pending.links.push_back(Link {
             value: value.clone(),
-            user: u.id.clone(),
-            workspace: u.workspace.clone(),
             device: u.device.clone(),
             notice: n.clone(),
             expires: Instant::now() + Duration::from_secs(86400),
         });
         Ok(value)
     }
-    pub(crate) fn mute_changed(&self, target: &str, thread: &str) {
+    pub(crate) fn mute_changed(&self, u: &User, target: &str, thread: &str) {
+        self.mute_changed_for(&u.id, &u.workspace, target, thread);
+    }
+    // Deferred deletion has the original owner but no logged-in device.
+    pub(crate) fn mute_changed_for(&self, user: &str, workspace: &str, target: &str, thread: &str) {
         if let Ok(mut p) = self.pending.lock() {
-            let matches = |n: &Notice| n.target == target && n.thread == thread;
+            let matches = |n: &Notice| {
+                n.belongs_to(user, workspace) && n.target == target && n.thread == thread
+            };
             p.links.retain(|v| !matches(&v.notice));
             p.queue.retain(|(_, n)| !matches(n));
-            // Keep the original deduplication key after either mute edge.
-            let affected: Vec<_> = p.seen.iter().filter(|n| matches(n)).cloned().collect();
-            for key in affected {
-                p.invalidated.insert(key);
-            }
+            // A worker may already have dequeued the notice. Keep the original
+            // deduplication key but never issue a ticket after either mute edge.
+            let Pending {
+                seen, invalidated, ..
+            } = &mut *p;
+            invalidated.extend(seen.iter().filter(|n| matches(n)).cloned());
         }
     }
 }
 
 impl Notice {
+    fn belongs_to(&self, user: &str, workspace: &str) -> bool {
+        self.user == user && self.workspace == workspace
+    }
     fn message(&self) -> &'static str {
         match self.kind {
             "approval" => "有工具或操作等待审批",
@@ -83,7 +91,12 @@ impl Notice {
         }
     }
     fn current(&self, l: &Live, display: bool) -> bool {
-        if !l.usable() || self.epoch != l.epoch || !l.thread_scope.allows(&self.thread) {
+        if !l.usable()
+            || !self.belongs_to(&l.target.owner, &l.target.workspace)
+            || self.target != l.target.id
+            || self.epoch != l.epoch
+            || !l.thread_scope.allows(&self.thread)
+        {
             return false;
         }
         let Ok(b) = l.book() else {
@@ -379,6 +392,8 @@ fn completed_request_allows_navigation_but_not_display() {
     let ask = |id| json!({"id":id,"method":"item/commandExecution/requestApproval","params":{"threadId":"root","turnId":"turn","itemId":"shell","command":"pwd"}});
     assert!(b.event(ask(1)));
     let n = Notice {
+        user: "u".into(),
+        workspace: "w".into(),
         target: "t".into(),
         epoch: "e".into(),
         thread: "root".into(),
@@ -425,7 +440,8 @@ async fn devices() -> (sqlx::SqlitePool, User, User) {
 async fn ticket_scope_mute_and_revocation() {
     let (db, u, peer) = devices().await;
     let alerts = Alerts::default();
-    alerts.enqueue("t", "e", "r", "approval", "first");
+    let owner = (u.id.as_str(), u.workspace.as_str());
+    alerts.enqueue(owner, "t", "e", "r", "approval", "first");
     let n = alerts.pending.lock().unwrap().queue[0].1.clone();
     let ticket = alerts.issue(&u, &n).unwrap();
     assert_eq!(ticket.len(), 32);
@@ -436,9 +452,9 @@ async fn ticket_scope_mute_and_revocation() {
     }
     assert!(alerts.link(&u, &ticket).is_err());
     let ticket = alerts.issue(&u, &n).unwrap();
-    alerts.mute_changed("t", "r");
+    alerts.mute_changed(&u, "t", "r");
     assert!(alerts.link(&u, &ticket).is_err() && alerts.issue(&u, &n).is_err());
-    alerts.enqueue("t", "e", "r", "approval", "second");
+    alerts.enqueue(owner, "t", "e", "r", "approval", "second");
     let n = alerts.pending.lock().unwrap().queue[0].1.clone();
     let ticket = alerts.issue(&u, &n).unwrap();
     let mut c = db.acquire().await.unwrap();
