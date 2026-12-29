@@ -1,6 +1,35 @@
 # Rust 后端进度与专项验证
 
-[第 66 阶段开发交接](backend-handoff.md)列出当前进度、剩余 18 个子阶段和分批复核步骤。
+[第 67 阶段开发交接](backend-handoff.md)列出当前进度、剩余 17 个子阶段和分批复核步骤。
+
+<a id="p5-05"></a>
+## 2026-12-29 · P5-05 等待后复核与终端输入
+
+实现 `8497d502`。复核 742–768。本批新增或复验 27 条记录。累计复核 768/942，已实现 756 项，部分实现 12 项，未进入批次 174 项，待收尾 186 项。
+
+偏好和排序在等待原生身份复核后再次检查登录、连接及授权。两端复现删除标记、注销、账号切换和修订变化，旧请求不补写。损坏的菜单记录返回 503，拒绝用缺省菜单覆盖。并发替换推送订阅后，旧响应 404、410 不清除新订阅。使用容器回环 TLS 端点，不向真实设备发送。
+
+活动和未归档目录按当前账号带出已知终端状态，临时身份只使用本连接的观察。个人库忙时目录仍可读，读取状态不发起原生恢复或 SSH 探测。按两百行分组重验存在性和删除标记。终端控制帧、首包、窗口尺寸、退化协议、审计和已保存认证的撤销用合成 SSH 双端核验，撤销后旧通道未送达输入。原版移动工作台通过临时 HTTPS 登录，逐字节比对输入法、组合键、粘贴取消与确认、手动恢复。只回显合成输入，未运行真实 Codex。空闲边界通过可控时钟核对 1,740、1,800 秒，没有等待半小时。
+
+Linux x64 断网调试构建 SHA-256 为 `7d054e3de1ed4003c6e973508bf020b26886ba6c62abce92c654aac434126ae1`。格式、全目标 Clippy、六个 Python 脚本的 Ruff、浏览器脚本语法和 Prettier 通过。Rust 的偏好、终端、目录和通知筛选分别通过 10、10、1、9 项。下列双后端脚本及原版前端终端领域回归 22 项通过。Python 基准运行 69 项，容器缺少 tmux 等系统程序跳过 1 项，宿主隔离补验终端 19 项均通过。
+
+初测的个人库关闭事件含 Python 权限检查额外打开的文件，改为核对打开次数及打开时序。活动页种子被原夹具清空，补齐原生扫描并逐次核对调用数。移动端首测在未接入会话上找不到终端且缺少 turnId，改为显式接入合成线程后核对恢复恰为一次。最后一次编译拒绝动态拼接 SQL，改为固定查询并复测目录与输入。未放宽主线断言。
+
+```bash
+set -eu
+export PYTHONPATH=backend:tests:scripts
+RC="$PWD/rust/target/debug/codex-rc"
+run=(bash scripts/verify-rust-container.sh --dist "$DIST")
+"${run[@]}" cargo fmt clippy preference ssh::terminal catalog::index notifications build
+"${run[@]}" push
+"${run[@]}" terminal_input terminal_transport terminal_observations terminal session_menus order preference_wait preferences
+"${run[@]}" unit test_thread_store test_preference_slots test_session_order test_personal_sync test_notifications test_terminal test_terminal_mux test_terminal_status
+.venv/bin/python -B -m unittest test_terminal_mux test_terminal_status test_terminal
+(cd frontend && node --test tests/workspace/terminal.mjs tests/workspace/terminal-keyboard.mjs)
+.venv/bin/python -B scripts/test_rust_terminal_browser.py "$RC" --dist "$DIST"
+```
+
+`DIST` 指向原版前端构建目录，浏览器需原版依赖和 Playwright 缓存，等待竞争夹具使用 Linux 文件监测。Windows x64 与 Apple Silicon 实机未验，24 小时基准和 72 小时长稳暂缓。本批未改库结构，可以回到 `ae19af4a` 程序及配套隔离状态备份。
 
 <a id="p5-04"></a>
 ## 2026-12-29 · P5-04 排序分区与终端传输
