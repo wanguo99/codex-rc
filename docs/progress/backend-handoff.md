@@ -1,8 +1,8 @@
 # Rust 后端开发交接 · 主线增量与逐项核销
 
-2026-12-29，`codex-rc` 的 `feature/rust-rc-backend` 分支。第 84 阶段的[首次盘点](backend-p6.md)保留了未通过的全量审计。第 70～84 阶段的文字记录不能代替逐项实施和测试。通用构建容器见[离线使用说明](../rust-rc-server.md#共用离线构建镜像)。本次交接只涉及开发分支，不含生产切换或正式发行。
+2026-12-29，`codex-rc` 的 `feature/rust-rc-backend` 分支。[P6 总验收](backend-p6.md)保留[初次盘点](backend-p6.md#initial-review)中未通过的全量审计。第 70～84 阶段的逐项核对已补入[台账](backend.jsonl)。通用构建容器见[离线使用说明](../rust-rc-server.md#共用离线构建镜像)。本次交接只涉及开发分支，不含生产切换或正式发行。
 
-最新已核对主线 `9b68fa97`。Rust 端实现 `5fb81176` 补入计划报告、有效清单保留、活动轮次和偏好慢读统计。详情和双端复现见[主线增量](backend.md#main-9b68fa97)。冻结的 Web 未更新。主线 Python 在真实浏览器重新生成计划后提前提示轮次结束，须保留参考失败。后续按当前批次补齐未验场景并复核远端变化。
+最新已核对主线 `9b68fa97`。Rust 端实现 `5fb81176` 补入计划报告、有效清单保留、活动轮次和偏好慢读统计。详情和双端复现见[主线增量](backend.md#main-9b68fa97)。冻结的 Web 未更新。主线 Python 在真实浏览器重新生成计划后提前提示轮次结束，须保留参考失败。主线工作台的焦点失败和复测与冻结版分开记录。后续按原始 F 号补实机证据，并复核主线增量。
 
 ## Goal 与交接位置
 
@@ -15,7 +15,7 @@
 
 ### 数量与证据
 
-第 83/84 阶段 [P6-09](backend.md#p6-09) 已核对。本轮复核 **941/942**，已实现 **936**，部分实现 5，未进入本轮 1，待收尾 6。
+第 84/84 阶段 [P6-10](backend.md#p6-10) 已核对。本轮复核 **942/942**，已实现 **937**，部分实现 5，未进入本轮 0，待收尾 5。
 
 | 范围 | 批次复核 | 已实现 | 部分实现 | 阶段候选与证据 |
 | --- | ---: | ---: | ---: | --- |
@@ -25,20 +25,20 @@
 | P3 会话操作、文件、消息与人工响应 | 123 | 123 | 0 | [e9fd10f3](backend-p3.md) |
 | P4 内容、计划、目标、模型与账号 | 147 | 147 | 0 | [ef5b9f3b](backend-p4.md) |
 | P5 个人偏好、多端协同、移动端与终端 | 150 | 150 | 0 | [4fe6e774](backend.md#p5-12) |
-| P6 运维、安装、备份、恢复与发布 | 121 | 121 | 0 | [9dd9113e](backend.md#p6-09) |
-| 累计 | **941** | **936** | **5** | 1058 条增量记录，2817 处源码定位 |
+| P6 运维、安装、备份、恢复与发布 | 122 | 122 | 0 | [73ec75f6](backend.md#p6-10) |
+| 累计 | **942** | **937** | **5** | 1075 条增量记录，2913 处源码定位 |
 
-全队列含未进入本轮的原始状态。已实现 936、部分实现 5、未实现 1、占位实现 0。原始 940 项加 [F21-140](backend.md#f21-140) 和 [F21-141](backend.md#f21-141)，保留原序号。F23-045 在 [P2-03](backend.md#p2-03) 补齐，历史报告维持当时统计。
+全部 942 项均有本轮实施记录。已实现 937、部分实现 5、未实现 0、占位实现 0。原始 940 项加 [F21-140](backend.md#f21-140) 和 [F21-141](backend.md#f21-141)，保留原序号。F23-045 在 [P2-03](backend.md#p2-03) 补齐，历史报告维持当时统计。
 
 ## 当前交接
 
-最近实现 `9dd9113e`。两个完整标签引用均选择 0.0.5-rc.1 的 `91a7096a`。两包内嵌的 348 个文件相同，45 项仅见于前版，47 项共享。程序摘要相同，构建记录与归档各自保留实际引用。独立的普通安装候选通过 20 组专项。
+最近实现 `73ec75f6`。补测脚本 `2453054d`、`6e4e4fa4`。最后一项 F24-161 使用 `9dd9113e` 的已标记前版做双读、验签更新、新装及回退，26/26 个切换场景通过。单文件 `74829cb3…` 的 235 组回归中 234 组首次通过，目录浏览器组同摘要单独复测通过。原版工作台 397/397，双端 HTTP 成功模型 114/114。详见 [P6 总验收](backend-p6.md)。
 
-下一批为第 84 阶段 [P6-10](../product-inventory/gaps/P6.md#wave-10)，含 F24-161。使用经核对的前版程序和构建证据，在隔离 HTTPS 中实测首页、升级及回退，随后执行 P6 全部审计和同候选回归。保留首次失败及全部平台缺证。
+全部阶段的分批复核到此结束。后续按[原生设备清单](../rust-rc-server.md#原生设备验收清单)补实机记录，另行核对审计回执和许可文本。保留 H029、H054、关停差异、两个旧冒烟失败及主线参考失败。24 小时基准与 72 小时长稳暂缓。未部署或创建正式发行。
 
 已复核且仍需补证的功能为 F01-010、F01-049、F01-050、F01-051、F05-033。
 
-每阶段三名子智能体分工并行。小批只验改动及直接依赖，P5-12 与 P6-10 执行大阶段回归。
+各小批验证变更和直接依赖，P5-12 与 P6-10 分别完成大阶段回归。原始失败和复测独立记录。
 
 ### 第 70 阶段的实现入口
 
@@ -48,7 +48,7 @@
 - F21-126 区分已验证的账号变化与同代次下较新的未知身份。检查 [原生身份证明](../../rust/src/rpc/identity.rs) 内两类证据的时间、[连接](../../rust/src/connections.rs) 与[排序提交](../../rust/src/preferences/order.rs)。建议在 [双目标脚本](../../scripts/test_rust_order.py) 独立场景中挂起第二个目标的最终账号复核，用第一目标另一次读取产生较新的空身份观测。释放后应整组拒绝，数据库、连接代次及通知计数不变。P5-07 已验证第二目标查目录时第一目标实际切换账号。
 - F21-092、F22-025 复核 [通知撤回](../../rust/src/notifications/delivery.rs) 的主体隔离。现有 `mute_changed` 接收目标和会话，需实测另一用户保存同名离线勿扰是否影响原所有者的待发项或跳转票据。菜单顺序变化不得撤销提醒。复用[断网推送夹具](../../scripts/test_rust_push_delivery.py)，在容器回环测试四类事件、前台、静音、订阅撤销和备用渠道。F14-014、F16-040 分别补布局修订和关闭阅读同步后的旧页保护。
 - F20-036、F20-041 与 F21-140、F21-141 可扩展 [移动浏览器驱动](../../scripts/rust_terminal_browser.mjs) 和 [SSH 夹具](../../scripts/test_rust_terminal_browser.py)。分别测试粘贴取消、确认和独立开关，探测失败保留状态、成功发现同槽替换后不自动接入。用两个浏览器上下文验证保存、隐藏全部快捷键、恢复默认、左滑、取消及归档回退。手机视口与实机分列。
-- F01-029 已在 [P6-02](backend.md#p6-02) 完成关停和指标回执，F09-069、F09-078、F09-082 的排序交互见 [P5-11](backend.md#p5-11) 与 [P5-12](backend.md#p5-12)。P6 管理员更新入口已接入[更新控制面](../../rust/src/updates.rs)，还需核验实际更新、回退与离线导入。
+- F01-029 已在 [P6-02](backend.md#p6-02) 完成关停和指标回执，F09-069、F09-078、F09-082 的排序交互见 [P5-11](backend.md#p5-11) 与 [P5-12](backend.md#p5-12)。P6 管理员更新入口已接入[更新控制面](../../rust/src/updates.rs)。签名程序切换、回退与显式离线导入见 [P6 安装和恢复](backend-p6.md#安装迁移和回退)。
 
 ### 第 75 阶段的实现入口
 
@@ -56,7 +56,7 @@
 
 ### 第 76 阶段的实现入口
 
-固定候选用 `bash scripts/container-build-rust.sh build` 生成。`--package-info` 已按内嵌资源逐项计算并复验。线上快照按库独立一致，`--prepare-upgrade` 只处理合成旧 Python 副本。服务启动始终使用 Rust 专属目录，后续单独核验显式离线导入。
+固定候选用 `bash scripts/container-build-rust.sh build` 生成。`--package-info` 已按内嵌资源逐项计算并复验。线上快照按库独立一致，`prepare-upgrade` 只处理合成旧 Python 副本。正常启动只使用 Rust 专属目录。独立的 `import-python` 检查和放行步骤见 [P6-05](backend.md#p6-05)、[P6-07](backend.md#p6-07)。
 
 ### 本机验证入口
 
@@ -102,10 +102,11 @@ P3-01 开始时共 28 个不同的直接前置编号，其中五项为部分实�
 | P3 文件与消息 | [directories.rs](../../rust/src/directories.rs)、[limits.rs](../../rust/src/operations/limits.rs)、[messages.rs](../../rust/src/operations/messages.rs)、[interaction.rs](../../rust/src/interaction.rs) | 目录选择签名、SFTP 与原生元数据复查。只接受明确用户动作。不要用普通消息代替审批、问答或运行中补充 |
 | 写入与结算 | [operations.rs](../../rust/src/operations.rs)、[准入](../../rust/src/operations/admission.rs)、[写入队列](../../rust/src/operations/writer.rs)、[回执](../../rust/src/operations/receipts.rs)、[恢复](../../rust/src/operations/recovery.rs) | 登记、限额和操作 ID 去重在同一短事务。发送前复核身份与对象，事务内不等待原生网络。结果未知只可核对，不能重放 |
 
-截至 P6-01，[占位清单](../../rust/src/stubs.rs)不再列出管理员更新 GET/POST；更新控制面已移至 `rust/src/updates.rs`。独立终端 WSS 默认关闭。H114 已有路由，整组竞争仍须复验。候选 `--package-info` 可核对 Rust 包信息，内嵌前端另记源码与摘要。
+[占位清单](../../rust/src/stubs.rs)的三组列表均为空，管理员更新 GET/POST 由 `rust/src/updates.rs` 处理。独立终端 WSS 默认关闭。H114 已验证双目标整组提交、竞争和通知。`--package-info` 与程序及 Web 的构建摘要分别核对。
 
 ## 交接时的验收边界
 
+- [P6 同候选报告](backend-p6.md)列出 114 个 HTTP 操作的成功模型、升级与回退、双客户端实测、主线参考差异及原始失败。缺独立 Python 和 npm 依赖审计回执，质量门禁退出 2。另有 5 处标准许可文本替代需人工核对。
 - [P5 同候选报告](backend-p5.md)记录完整面板、H114 整组排序、回执、异步已读、双客户端、个人库 3 和 7 分别升 8 以及回退。
 
 - [P4 同候选报告](backend-p4.md)包含 147 项复核、原生双客户端、个人库 2 升 3 和恢复。按最新要求暂缓长稳测试，未作通过结论。
@@ -114,7 +115,7 @@ P3-01 开始时共 28 个不同的直接前置编号，其中五项为部分实�
 - 合成双设备在原版 Chromium 阅读同一线程，分别验证重合窗口零补页、有缺口时自动两次后停止、手动补齐、保留草稿及锚点、切换不串流。断网 CLI 0.180.0 的原生双客户端另测问题、审批、撤销和恢复，不能替代实际平台或长稳。
 - 原版前端在两段合并且同一条目被整体改写时可能暂留旧文字，下一个增量使用新快照内容。保留[触发条件和观察结果](backend-p2.md#重连与有限补读)，未改前端。
 - Linux x64 先验收。Windows x64 与 Apple Silicon 通过交叉构建与合成目标专项。缺 Windows、Apple Silicon 实机和官方 Apple SDK 验证。接手时依[平台清单](../rust-rc-server.md#原生设备验收清单)分列证据。
-- [P3 回退演练](backend-p3.md#隔离回退)验证中央库仍为 25，**个人库从 1 升到 2**。旧程序拒绝新版个人库。配套使用升级前整套状态副本与旧程序。此演练只用合成 Rust 状态，P6 另验离线 Python 副本导入。
+- [P3 回退演练](backend-p3.md#隔离回退)验证中央库仍为 25，**个人库从 1 升到 2**。旧程序拒绝新版个人库。配套使用升级前整套状态副本与旧程序。此演练只用合成 Rust 状态，P6 已另验离线 Python 合成副本的显式导入。
 
 | 仍需保留的差异 | 复核要求 |
 | --- | --- |
@@ -128,9 +129,9 @@ P3-01 开始时共 28 个不同的直接前置编号，其中五项为部分实�
 
 ## 历史部分实现项
 
-以下按现有台账的最新记录归组。建议联验批次便于安排复核，原始 `depends` 和 `joint` 保持不变。同项在后续批次完成时向原 F 号追加证据，不重复增加任务数。
+以下列出第 69 阶段遗留的 12 项及后续结果。5 项待实机补证，另外 7 项已有专项结论。原始 `depends` 和 `joint` 保持不变。同项在后续批次完成时向原 F 号追加证据，不重复增加任务数。
 
-| 原阶段 | 功能编号 | 仍缺的结果 | 建议联验 |
+| 原阶段 | 功能编号 | 补证结果与缺口 | 联验批次 |
 | --- | --- | --- | --- |
 | P0 | [F01-010](../product-inventory/gaps/P0.md#task-f01-010)、[F01-049](../product-inventory/gaps/P0.md#task-f01-049)、[F01-050](../product-inventory/gaps/P0.md#task-f01-050)、[F01-051](../product-inventory/gaps/P0.md#task-f01-051) | Windows 普通账号的有效令牌、系统卷、目录权限、NTFS 别名、重解析点和 Winsock 排他性。Apple Silicon 实机启动 | 各平台专项，P6 汇总 |
 | P0 | [F01-029](../product-inventory/gaps/P0.md#task-f01-029) | 已补启动、关停故障与指标任务的生命周期和持久回执 | [P5-12](backend.md#p5-12)、[P6-02](backend.md#p6-02) |
@@ -196,7 +197,7 @@ P3-01 开始时共 28 个不同的直接前置编号，其中五项为部分实�
 
 ### 第 47～84 阶段
 
-以下沿用已确认的顺序。当前批次见[数量与证据](#数量与证据)。点击批次编号可查看主线条目、依赖和验收条件。
+以下保留第 47～84 阶段的原始任务与检查要求。最终数量见[数量与证据](#数量与证据)。点击批次编号可查看主线条目、依赖和验收条件。
 
 ### P3 会话操作、文件、消息与人工响应（123 项）
 
@@ -275,9 +276,9 @@ python3.13 -m venv .venv
 .venv/bin/python -m pip install -r requirements.lock -r requirements-dev.txt
 ```
 
-接手时先运行 `git status --short --branch`、`git remote -v`、`git branch -vv`、`git fetch origin`，确认工作树安全且为独立后端目录后再切换到 `feature/rust-rc-backend` 并执行 `git pull --ff-only origin feature/rust-rc-backend`。若远端已有新进展，按最新台账校准下一批和数量。不要强制同步、合入 main 或修改前端工作树。
+接手时先运行 `git status --short --branch`、`git remote -v`、`git branch -vv`、`git fetch origin`，确认工作树安全且为独立后端目录后再切换到 `feature/rust-rc-backend` 并执行 `git pull --ff-only origin feature/rust-rc-backend`。若远端已有新进展，按最新台账校准结果和剩余数量。不要强制同步、合入 main 或修改前端工作树。
 
-以下核对不会启动服务或修改台账。最初全量审计在 F21-001 停止，已保留原始结果。分批审计只检查引用，实际测试见[专项记录](backend.md)。
+以下核对不会启动服务或修改台账。最初全量审计在 F21-001 停止，已保留原始结果。审计只检查台账和引用，实际测试见[专项记录](backend.md)。
 
 ```bash
 set -euo pipefail
@@ -296,23 +297,29 @@ import rust_inventory as audit
 queue, _, _ = audit.scenarios()
 batch = {
     k: v for k, v in queue.items()
-    if v["priority"] < "P6" or (v["priority"] == "P6" and v["wave"] <= 9)
+    if v["priority"] < "P6" or (v["priority"] == "P6" and v["wave"] <= 10)
 }
-assert len(batch) == 941
+assert len(batch) == 942
 report = audit.audit_through(batch, "P6")
-assert report["statuses"] == {"已实现":936,"部分实现":5}
-assert (report["updates"], report["locations"]) == (1058, 2817)
+assert report["statuses"] == {"已实现":937,"部分实现":5}
+assert (report["updates"], report["locations"]) == (1075, 2913)
 print(report["statuses"], report["updates"], report["locations"])
 PY
 .venv/bin/python -B scripts/rust_inventory.py --audit-through P5
+.venv/bin/python -B scripts/rust_inventory.py --audit-through P6
 .venv/bin/python -B scripts/rust_inventory.py --tasks | .venv/bin/python -B -c '
 import json, sys
 items = [json.loads(line) for line in sys.stdin]
-wave = [t for t in items if (t["priority"], t["wave"]) == ("P6", 10)]
-assert len(items) == 942 and [t["id"] for t in wave] == ["F24-161"]
-for t in wave:
-    print(t["order"], t["id"], t["name"], t["status"], t["depends"], t["joint"])
+assert len(items) == len({t["id"] for t in items}) == 942
+assert sum(t["status"] == "已实现" for t in items) == 937
+assert sorted(t["id"] for t in items if t["status"] == "部分实现") == [
+    "F01-010", "F01-049", "F01-050", "F01-051", "F05-033"
+]
+assert sum(t["priority"] == "P6" for t in items) == 122
+assert [t["id"] for t in items if t["priority"] == "P6" and t["wave"] == 10] == ["F24-161"]
+print("checked", len(items))
 '
+.venv/bin/python -B scripts/rust_inventory.py
 ```
 
 ### 2. 在独立 Linux 副本建立验证环境
@@ -340,10 +347,10 @@ npm --prefix frontend run test:auth-baseline
 
 ### 3. 保留差异并更新验收记录
 
-- 每批按关联 F 号运行原版 Python 基准、Rust 专项、双端差异、拒绝、并发、撤权、故障和回退场景。用 [P5 复现步骤](backend-p5.md#复现)建立 `RC`、`DIST` 和隔离 `runner`。开发时 `RC` 可指向本次 `cargo build` 的绝对路径。不要把已有库、配置、SSH 凭据、端口或真实会话当测试对象。
-- 大阶段末从已提交源码按[试用指南](../rust-rc-server.md#开发与构建)准备 Linux 单文件并校验摘要。运行原版前端八项、Python 全套、同候选矩阵、独立差异及原生双客户端。使用本轮 RC 和原版 DIST，按 P4 的 `rust_matrix.py` 采集、汇总步骤补入 [P5-03](backend.md#p5-03) 至 [P5-07](backend.md#p5-07) 和后续专项，单独记录 `rust_diff.py` 退出状态。原生检查使用本地 `codex-rc-builder:local` 和 Linux x64 原生 CLI，隔离容器不联网。摘要不同不能合并。分列模拟、交叉构建、实机及长稳。
+- 每批按关联 F 号运行原版 Python 基准、Rust 专项、双端差异、拒绝、并发、撤权、故障和回退场景。用 [P6 复现步骤](backend-p6.md#复现)建立 `RC`、`DIST` 和隔离函数 `run_rust_fixture`。开发时 `RC` 可指向本次 `cargo build` 的绝对路径。不要把已有库、配置、SSH 凭据、端口或真实会话当测试对象。
+- 大阶段末从已提交源码按[试用指南](../rust-rc-server.md#开发与构建)准备 Linux 单文件并校验摘要。运行原版前端、三套身份检查、Python 全套、同候选矩阵、独立差异及原生双客户端。按 [P6 严格汇总](backend-p6.md#严格汇总和补测)保留整个运行日志、每组退出状态和同候选重跑结果，单独记录 `rust_diff.py` 退出状态。原生检查使用本地 `codex-rc-builder:local` 和 Linux x64 原生 CLI，隔离容器不联网。摘要不同不能合并。分列模拟、交叉构建、实机及长稳。
 - 先提交实现和新增专项，再把该实现提交的准确行号和结果追加至 [backend.jsonl](backend.jsonl) 相应 F 号的 `updates`。每个 F 号保留原行及历史。复用 `plan.priority`、`wave`、`depends`、`joint`，批次如 `P3-01`。同步在 [backend.md](backend.md) 增加唯一的 `<a id="p3-01"></a>` 及证据。记下日期、环境、选择理由、源码定位、命令、差异、剩余工作和回退提交。仅能拒绝、只有静态检查或只有正向状态码时不要标为完成。
-- 每批检查 `scripts/rust_inventory.py` 汇总和 Git 差异。到整个 P5 都有证据时才使用 `--audit-through P5`，其余阶段类推。发现跨主体泄露、错误结算、重复投递、意外写入、误操作原生会话、原版文件变化或已验能力回归时，先暂停集成并定位原因。
+- 每批检查 `scripts/rust_inventory.py` 汇总和 Git 差异。第 84 阶段后使用 `--audit-through P6` 核对整队列。发现跨主体泄露、错误结算、重复投递、意外写入、误操作原生会话、原版文件变化或已验能力回归时，先暂停集成并定位原因。
 
 ### 4. 后期验收边界
 

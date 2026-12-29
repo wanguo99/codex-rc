@@ -385,9 +385,9 @@ self_ssh_socket = "windows-default"
 
 <a id="pending-api"></a>
 
-## 主线工作台与待实现功能
+## 主线工作台与接口验证范围
 
-工作台保持主线原样，菜单中可以看到尚未实现的功能。执行 `./codex-rc --list-stubs` 可直接输出 JSON，无需登录或初始化状态目录。Windows 使用 `.\codex-rc.exe --list-stubs`。
+工作台保留冻结的原版资源，功能入口取决于当前身份、环境、设备和部署策略。执行 `./codex-rc --list-stubs` 可直接输出 JSON，无需登录或初始化状态目录。Windows 使用 `.\codex-rc.exe --list-stubs`。
 
 | 清单字段 | 如何理解 |
 | --- | --- |
@@ -395,7 +395,7 @@ self_ssh_socket = "windows-default"
 | `partial` | 已有实现中仍待补齐的部分，如有尚未接通的参数会列出名称。 |
 | `websocket` | 仍未接通的 WebSocket 路径。独立终端入口已接通，默认关闭。 |
 
-冻结契约的 94 条 HTTP v2 路径、114 个操作均已注册。`--list-stubs` 中的路由、部分实现操作和 WebSocket 三个清单为空。完整功能还需逐项核对，尤需区分管理员更新控制面与实际安装和回退。`PATCH /api/v2/session-order` 的原 405 记录见[排序专项](feature-inventory/crosscheck.md#会话排序与原版接口回归)。
+冻结契约的 94 条 HTTP v2 路径、114 个操作均已注册。`--list-stubs` 中的路由、部分实现操作和 WebSocket 三个清单为空。[逐项核对及 P6 总验收](progress/backend-p6.md)分别说明管理员更新控制面、签名安装和失败回退。5 项实机验证仍未完成，清单为空不能证明平台验证通过。`PATCH /api/v2/session-order` 的原 405 记录见[排序专项](feature-inventory/crosscheck.md#会话排序与原版接口回归)。
 
 工作区与成员查询仅返回当前用户的个人工作区和唯一所有者。平台管理员也不能列出其他工作区成员。写入前会在事务内复核角色、设备、工作区及登录签发时间。
 
@@ -429,7 +429,7 @@ P4-03 可分别读取已接入会话的子智能体、目标及阶段。子智�
 
 Rust 在 [`rust/src`](../rust/src/) 独立实现 HTTP、WSS、SSH 和会话逻辑，运行时不启动 Python 服务。构建时直接内嵌主线 [Vue 工作台](../frontend/src/) 的 `frontend/dist`。本阶段保留主线完整的 `frontend/`、Python 服务和 [v2 源契约](api-v2.json)。本轮 Web 版本为 `0.0.5`，Rust 程序包为 `0.0.4`。`--package-info` 可核对 CLI 包信息；固定候选构建还会输出 `rustCommit`、`webCommit` 和 `buildProfile`。包内还包含 Web 版本与完整资源树摘要、示例配置和更新公钥摘要，以及 SQLite 和数据库版本。未注入来源的本地调试程序会拒绝包信息请求。复现时请同时记录程序和前端构建来源。
 
-固定候选输出目录同时包含 `package-info.json`、`build-evidence.json` 和 `SHA256SUMS`。构建脚本先用二进制只读报告核对 Rust 与 Web 的提交和模式，再记录提交、模式、程序与报告摘要，最后写入三份文件的校验和。来源不符时构建失败。
+固定候选的 `SHA256SUMS` 覆盖 `codex-rc`、`package-info.json`、`build-evidence.json`、`component-inventory.json` 和 `notice-review.json` 五份文件。构建脚本用程序只读报告核对 Rust 与 Web 的提交和模式，再记录程序、资源树和报告摘要。来源不符时构建失败。
 
 本分支使用 `git diff --exit-code ee625a36 HEAD -- frontend backend tests docs/api-v2.json docs/events-v2.json` 核对冻结基线。后续主线变化单独比较，命令见[增量复现](progress/backend.md#main-9b68fa97)。[路由清单](../rust/src/stubs.rs)不代替授权、成功、失败和操作回执测试。
 
@@ -577,7 +577,7 @@ PYTHONPATH=backend:tests .venv/bin/python -B scripts/test-rust-server.py "$RC" -
 bash scripts/test-rust-native.sh "$RC"
 ```
 
-**已记录的冒烟差异**　[P4 同候选验收](progress/backend-p4.md)保留了原探针期望 403 实得 409、旧原生探针紧接 202 读取时实得 409 `TARGET_OFFLINE` 的结果。等待就绪后的双客户端测试另记。早期空票据验证见 [P0 报告](progress/backend-p0.md)。旧基线在排序接口中止的记录见[历史验证](feature-inventory/crosscheck.md#验证批次)。
+**已记录的冒烟差异**　[P6 同候选验收](progress/backend-p6.md#参考端和原始失败)保留了原探针期望 403 实得 409、旧原生探针紧接 202 读取时实得 409 `TARGET_OFFLINE` 的结果。等原操作的代次在线后，双客户端验证见 `bash scripts/test-rust-native-clients.sh "$RC"`。两份旧探针仍照原断言记录失败。早期空票据验证见 [P0 报告](progress/backend-p0.md)。旧基线在排序接口中止的记录见[历史验证](feature-inventory/crosscheck.md#验证批次)。
 
 - `--browser` 从真实 HTTPS 页面登录，打开会话、人工处理请求并发送消息。`--native` 使用独立的 Codex 配置和前台 App Server 验证创建与断开。`--proxies` 在 Docker 内部网络验证双地址 HTTPS、主机指纹确认、两种代理命令、缺失探测、多账号隔离及目录选择。Windows 和 macOS 目标由 Linux 测试程序模拟。
 - `test-rust-native.sh` 在禁用外部网络的容器内运行官方 Linux CLI、两个客户端和本地合成模型，检查运行中会话接入、问答和审批重放、原终端联动、追加消息与手动恢复。需要时用 `CODEX_BIN` 指定 Linux x64 原生可执行文件。测试不挂载个人 Codex 目录，不使用真实模型账号。
