@@ -20,7 +20,7 @@ from codex_rc.server.operation_journal import OperationJournal
 from rust_cli import free_port
 from rust_contract import finish
 from rust_diff import check, private_environment, start_python, start_rust
-from rust_fixture import ENROLL, login, success
+from rust_fixture import ENROLL, eventually, login, success
 from test_rust_accounts import rotate
 from test_rust_admission import Host, Target, refused
 from test_rust_intent import conflict, hidden, verify
@@ -108,11 +108,69 @@ async def revocations(target, peer, key):
 
     body = target.body(cwd=host.cwd)
     async with host.gate(target, body):
+        since = asyncio.get_running_loop().time()
         db.execute("UPDATE target_grants SET role='read' WHERE target_id=?", (target.id,))
     db.execute("UPDATE target_grants SET role='owner' WHERE target_id=?", (target.id,))
-    check(success(await target.create(body))["state"] == "rejected", "restored grant cannot replay")
+    elapsed = asyncio.get_running_loop().time() - since
+    retry = await target.create(body)
+    current = success(await peer.get(target.base + "/status"))
+    if retry.status_code != 200:
+        print(
+            "Short grant change",
+            round(elapsed, 3),
+            "seconds",
+            current["state"],
+            retry.status_code,
+            flush=True,
+        )
+    check(success(retry)["state"] == "rejected", "restored grant cannot replay")
+    check(current["state"] == "online" and current["connectionEpoch"] == target.epoch, "same live epoch")
     check(not host.calls("thread/start"), "no unauthorized write")
     print("PASS concurrent devices on one transport and last-moment revocations", flush=True)
+
+
+async def retired_grant(target, operation):
+    # Hold the downgrade until the independent owner monitor has both
+    # closed the transport and recorded why. Do not poll an unauthorized API.
+    host, db = target.host, target.db
+    body = target.body(cwd=host.cwd)
+    async with host.gate(target, body):
+        changed = db.execute(
+            "UPDATE target_grants SET role='read' WHERE target_id=? AND role='owner'", (target.id,)
+        )
+        check(changed.rowcount == 1, "one owner grant suspended")
+
+    async def retired():
+        return (
+            not host.channels
+            and db.execute(
+                "SELECT 1 FROM connection_attempts WHERE target_id=? AND operation_id=? AND error_code='authorization_changed'",
+                (target.id, operation),
+            ).fetchone()
+        )
+
+    await eventually(retired)
+    restored = db.execute(
+        "UPDATE target_grants SET role='owner' WHERE target_id=? AND role='read'", (target.id,)
+    )
+    check(restored.rowcount == 1, "one owner grant restored")
+    status = success(await target.client.get(target.base + "/status"))
+    check(
+        status["state"] == "failed"
+        and status["operationId"] == operation
+        and status["errorCode"] == "authorization_changed"
+        and status["connectionEpoch"] is None,
+        "retired epoch stays closed",
+    )
+    hidden(await target.create(body))
+    hidden(await target.client.get(target.record(body)))
+    check(not host.channels and len(host.auth) == 1, "no reconnect from receipt checks")
+    check(target.row(body)["state"] == "rejected", "retired operation stays rejected")
+    target.epoch = (await online(target.client, host, target.id))["connectionEpoch"]
+    check(target.epoch and target.epoch != body["connectionEpoch"], "explicitly reconnected")
+    check(success(await target.create(body))["state"] == "rejected", "reconnect cannot replay")
+    check(not host.calls("thread/start"), "no creation after grant retirement")
+    print("PASS retired grant hides receipts until explicit reconnection", flush=True)
 
 
 async def unavailable_guard(target):
@@ -273,7 +331,7 @@ async def histories(target, peer, key, source):
     print("PASS Python receipt fingerprints for attachments, queueing, dismissals and answers", flush=True)
 
 
-async def run(root, binary, dist):
+async def run(root, binary, dist, *, retire=False):
     port = free_port()
     url = f"https://127.0.0.1:{port}"
     async with GuardHost(root).listen() as host:
@@ -292,13 +350,23 @@ async def run(root, binary, dist):
                     # Preload B's thread so its send tests RPC task isolation.
                     resume = target.body()
                     check(success(await target.resume(0, resume))["state"] == "confirmed", "preloaded")
-                    await histories(target, peer, key, target.row(resume))
-                    await revocations(target, peer, key)
-                    await unavailable_guard(target)
-                    await changes(target)
-                    await signed(target, key)
+                    if retire:
+                        await histories(target, peer, key, target.row(resume))
+                        await retired_grant(target, link["operationId"])
+                    else:
+                        # Start the short in-flight change on a fresh connection.
+                        # Prior receipt probes can otherwise fill a monitor interval.
+                        await revocations(target, peer, key)
+                        await unavailable_guard(target)
+                        await changes(target)
+                        await signed(target, key)
             check(not db.execute("PRAGMA foreign_key_check").fetchall(), "foreign keys")
-    print("PASS", "Rust" if binary else "Python", "final guard and receipt compatibility", flush=True)
+    print(
+        "PASS",
+        "Rust" if binary else "Python",
+        "historical receipts and retired grant" if retire else "final guard",
+        flush=True,
+    )
 
 
 if __name__ == "__main__":
@@ -307,6 +375,7 @@ if __name__ == "__main__":
     parser.add_argument("--dist", type=Path, required=True)
     args = parser.parse_args()
     for binary in (None, args.binary.resolve(strict=True)):
-        with tempfile.TemporaryDirectory() as tmp, private_environment(Path(tmp)):
-            asyncio.run(run(Path(tmp), binary, args.dist))
+        for retire in (True, False):
+            with tempfile.TemporaryDirectory() as tmp, private_environment(Path(tmp)):
+                asyncio.run(run(Path(tmp), binary, args.dist, retire=retire))
     finish()

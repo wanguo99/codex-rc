@@ -38,8 +38,7 @@ const browser = await chromium.launch({
 })
 let stage = 'start'
 let permit
-let onReload
-let dropRead = false
+const transitions = new Map()
 let blocked = false
 const posts = []
 const assets = []
@@ -65,11 +64,6 @@ async function session() {
     const target = new URL(req.url())
     if (target.origin === origin) {
       if (req.method() === 'GET') {
-        if (onReload && req.isNavigationRequest() && req.frame() === page.mainFrame()) {
-          const transition = onReload
-          onReload = undefined
-          await transition()
-        }
         // Hold each real asset response until it has been compared. Chromium
         // discards response bodies from a previous document on immediate reload.
         if (/^\/assets\/[\w./-]+\.(js|css)$/.test(target.pathname)) {
@@ -91,9 +85,11 @@ async function session() {
           }
           return
         }
-        if (dropRead && target.href === endpoint) {
-          dropRead = false
-          return route.abort('failed')
+        if (transitions.has(req)) {
+          const step = transitions.get(req)
+          transitions.delete(req)
+          if (step === 'offline') return route.abort('failed')
+          await notify({ step })
         }
         return route.continue()
       }
@@ -133,18 +129,74 @@ async function session() {
   return page
 }
 
+async function statusBody(response) {
+  assert.equal(response.status(), 200)
+  assert.ok(!('x-rc-stub' in response.headers()))
+  return response.json()
+}
+
 async function readAfter(page, expected, action) {
   const [response] = await Promise.all([
     page.waitForResponse(async (r) => {
       if (r.url() !== endpoint || r.request().method() !== 'GET') return false
-      assert.equal(r.status(), 200)
-      assert.ok(!('x-rc-stub' in r.headers()))
-      const body = await r.json()
+      const body = await statusBody(r)
       return Object.entries(expected).every(([key, value]) => body[key] === value)
     }),
     action?.(),
   ])
   return response.json()
+}
+
+async function reloadStatus(page, expected, step) {
+  // A progress poll from the departing document can finish during reload.
+  // Chromium may discard its body. Only the first GET issued by the new
+  // document can prove that this tab restored the pending receipt.
+  let navigation
+  let committed = false
+  let first
+  const document = (res) => {
+    const req = res.request()
+    if (req.isNavigationRequest() && req.frame() === page.mainFrame()) navigation = req
+  }
+  const commit = (frame) => {
+    if (navigation && frame === page.mainFrame()) committed = true
+  }
+  const request = (req) => {
+    if (
+      !committed ||
+      first ||
+      req.url() !== endpoint ||
+      req.method() !== 'GET' ||
+      req.frame() !== page.mainFrame()
+    )
+      return
+    first = req
+    // Neither an old poll nor another tab may consume a simulated failure
+    // or trigger the terminal transition before this request is forwarded.
+    if (step) transitions.set(first, step)
+  }
+  page.on('response', document)
+  page.on('framenavigated', commit)
+  page.on('request', request)
+  try {
+    const status =
+      step === 'offline'
+        ? page.waitForEvent('requestfailed', (req) => req === first)
+        : page.waitForResponse((res) => res.request() === first)
+    const [response, loaded] = await Promise.all([status, page.reload()])
+    assert.ok(loaded && loaded.request() === navigation)
+    assert.ok(first && !transitions.has(first))
+    if (step === 'offline') {
+      assert.ok(first.failure())
+      return
+    }
+    const body = await statusBody(response)
+    for (const [key, value] of Object.entries(expected)) assert.equal(body[key], value)
+  } finally {
+    page.off('response', document)
+    page.off('framenavigated', commit)
+    page.off('request', request)
+  }
 }
 
 async function login(page, expected) {
@@ -311,7 +363,7 @@ async function conflict(page) {
     await save(stale, revision, { conflict: true })
     assert.notEqual(devices.get(page), devices.get(second))
     stage = 'conflict retains winner on reload'
-    await readAfter(second, { ...initial, period, revision: winner }, () => second.reload())
+    await reloadStatus(second, { ...initial, period, revision: winner })
     stale = await settings(second)
     assert.equal(await stale.period.inputValue(), period)
     revision = winner
@@ -402,10 +454,7 @@ async function install(ui, target, outcome, lost = false) {
   if (lost) {
     // A failed GET on the new document leaves the same receipt pending.
     stage = 'reload offline'
-    onReload = () => {
-      dropRead = true
-    }
-    await page.reload()
+    await reloadStatus(page, null, 'offline')
     await message(/正在重新连接/)
     assert.equal(await receipt(page), id)
     await message(/重启服务/)
@@ -414,8 +463,7 @@ async function install(ui, target, outcome, lost = false) {
     // The first status in the reloaded document is already terminal. Only
     // sessionStorage can associate it with this tab's earlier POST.
     stage = 'terminal receipt on reload'
-    onReload = () => notify({ step: outcome })
-    await readAfter(page, { operationId: id, state: outcome, installPhase: null }, () => page.reload())
+    await reloadStatus(page, { operationId: id, state: outcome, installPhase: null }, outcome)
   }
   stage = 'outcome ' + outcome
   await message({ completed: /^升级成功$/, rolledBack: /^升级失败$/, interrupted: /^更新中断/ }[outcome])
@@ -431,7 +479,7 @@ async function install(ui, target, outcome, lost = false) {
   )
   stage = 'reload after receipt cleared'
   await page.setViewportSize({ width: 1360, height: 850 })
-  await readAfter(page, { operationId: id, state: outcome }, () => page.reload())
+  await reloadStatus(page, { operationId: id, state: outcome })
   await settings(page)
   assert.equal(await floating.count(), 0)
   assert.equal(await receipt(page), null)
@@ -478,7 +526,7 @@ async function replaced(page) {
     if (action === 'check') {
       await ui.panel.getByText(/未核对到本次检查/).waitFor()
       assert.equal(await ui.start.count(), 0)
-      await readAfter(page, { operationId: peer.operationId }, () => page.reload())
+      await reloadStatus(page, { operationId: peer.operationId })
     } else {
       assert.equal(body.target, newer)
       await page
@@ -512,7 +560,7 @@ try {
   await login(page, initial)
   await flows[name](page)
   stage = 'no unexpected or repeated requests'
-  assert.ok(!blocked && !permit && !onReload && !dropRead)
+  assert.ok(!blocked && !permit && transitions.size === 0)
   stage = 'unmodified frontend assets'
   assert.ok(assets.length > 0 && (await Promise.all(assets)).every(Boolean))
 } catch (error) {
