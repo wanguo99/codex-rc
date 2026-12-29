@@ -164,14 +164,41 @@ class ReceiptTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Indirect evidence"):
             self.verify()
 
+    def test_python_probe_requires_the_two_service_checks(self):
+        record = dict(
+            commit=COMMIT,
+            packageSha256="1" * 64,
+            entry="service",
+            verifiedWebFiles=221,
+            help=True,
+            maintenanceExitStatus=True,
+            trackedSourceModified=False,
+        )
+        pair.python_probe(record, COMMIT, "1" * 64, 221)
+        for name in ("help", "maintenanceExitStatus"):
+            for value in (False, 1, None):
+                with (
+                    self.subTest(name=name, value=value),
+                    self.assertRaisesRegex(ValueError, "service probe"),
+                ):
+                    pair.python_probe(record | {name: value}, COMMIT, "1" * 64, 221)
+            with self.assertRaisesRegex(ValueError, "service probe"):
+                pair.python_probe({k: v for k, v in record.items() if k != name}, COMMIT, "1" * 64, 221)
+
     def test_mixed_or_repeated_services(self):
-        origin = dict(run="first", sha256="1" * 64, web=WEB)
-        rust = dict(run="second", sha256="2" * 64, web=WEB)
+        origin = dict(run="first", sha256="1" * 64, web=WEB, base=BASE)
+        rust = dict(run="second", sha256="2" * 64, web=WEB, base=BASE)
+        with (
+            patch.object(pair, "snapshot", return_value={}),
+            patch.object(pair, "verify", side_effect=[origin.copy(), rust | {"base": RUST}]),
+            self.assertRaisesRegex(ValueError, "Different base images"),
+        ):
+            pair.pair(COMMIT, None, None, None)
         for change in ({"run": "first"}, {"sha256": origin["sha256"]}, {"web": "7" * 64}):
             with (
                 self.subTest(change=change),
                 patch.object(pair, "snapshot", return_value={}),
-                patch.object(pair, "verify", side_effect=[origin, rust | change]),
+                patch.object(pair, "verify", side_effect=[origin.copy(), rust | change]),
                 self.assertRaisesRegex(ValueError, "distinct services"),
             ):
                 pair.pair(COMMIT, None, None, None)

@@ -116,6 +116,20 @@ def receipts(reports, identity, frontend, backend, entries, target):
     return inputs
 
 
+def python_probe(probe, commit, sha, count):
+    require(
+        probe["packageSha256"] == sha
+        and probe["commit"] == commit
+        and probe["entry"] == "service"
+        and probe.get("help") is True
+        and probe.get("maintenanceExitStatus") is True
+        and type(probe["verifiedWebFiles"]) is int
+        and probe["verifiedWebFiles"] == count
+        and probe["trackedSourceModified"] is False,
+        "Wrong Python service probe",
+    )
+
+
 def verify(label, folder, reports, commit, entries):
     require(folder.resolve(strict=True) == folder, "Use an absolute, unlinked Devtool target")
     web, server = folder / "frontend", folder / "backend"
@@ -194,22 +208,17 @@ def verify(label, folder, reports, commit, entries):
             "Wrong Rust inventory",
         )
     else:
-        probe = read(server / "evidence.json")
-        require(
-            probe["packageSha256"] == sha
-            and probe["commit"] == commit
-            and probe["entry"] == "service"
-            and probe["verifiedWebFiles"] == len(assets["files"])
-            and probe["trackedSourceModified"] is False,
-            "Wrong Python service probe",
-        )
-    return dict(run=run, sha256=sha, web=assets["sha256"], files=len(assets["files"]))
+        python_probe(read(server / "evidence.json"), commit, sha, len(assets["files"]))
+    return dict(run=run, sha256=sha, web=assets["sha256"], files=len(assets["files"]), base=fe["image"])
 
 
 def pair(commit, origin, rust, reports):
     entries = snapshot(commit)
     a = verify("A", origin, reports, commit, entries)
     c = verify("C", rust, reports, commit, entries)
+    # Compare the shared Web/integration environment, not the Rust build layer.
+    base_a, base_c = a.pop("base"), c.pop("base")
+    require(base_a == base_c, "Different base images for paired tests")
     require(
         a["web"] == c["web"] and a["sha256"] != c["sha256"] and a["run"] != c["run"],
         "Expected distinct services with the same Web",
