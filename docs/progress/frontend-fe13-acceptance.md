@@ -62,3 +62,39 @@ PLAYWRIGHT_BROWSER=chromium .venv/bin/python -B "$probe" --lab .local/check-B pl
 - 每个内核分别指定 `PLAYWRIGHT_BROWSER=chromium`、`firefox`、`webkit`。工作计划场景为 `stages`、`limits`、`report`、`timeout`，另有 `menus`、`layout`，均分别运行桌面和 `--narrow`。浏览器历史使用 `browser --suite history --conditions --cases --jobs 1`，本轮按完整文件名使用 `--match` 分批。复验子集单列，首批次仍参与失败统计。
 - [浏览器核验](../../scripts/frontend_acceptance/fe13_coverage.py)、[历史归档核验](../../scripts/frontend_acceptance/fe13_replay_audit.py)和[服务核验](../../scripts/frontend_acceptance/fe13_services_audit.py)按提交、来源、运行环境、断言与输出比对。[汇总脚本](../../scripts/frontend_acceptance/fe13_evidence.py)只生成观察索引，服务端反例、触发、派生证据和成功观察不互换。原始运行目录含临时环境细节，保留在私有目录。
 - C、D 由独立联调会话按[联调方案](frontend-fe13-integration.md)执行。Rust 自报完成的条目不能计入本轮实测。
+
+<a id="prompt-followup"></a>
+
+## 双端编辑与控制重核
+
+冻结 `8e7cf0ae7e8955437d7072395cfc7e6ebbdd407f`。A 仍取 `9b68fa97` 的前端，Python 和 A 的两项资源摘要同首轮。B 的 `rust-frontend` 树为 `ddf8741dd25e3e806093c7b2a0cf07e760fdcc8b`。113 个公开资源，Brotli 和 gzip 各 81 个，文件清单 SHA-256 为 `ade142d1c4fe3e9665cc5107662e2e682ecbf3ffd4f2921432535515ad784f2b`，压缩资源为 `aeb5840bc3b8247bfa0ea3e87e795b20d4ece990618da88c5219addefc692dc3`。`c834c2ca` 只增失配测试和入口，独立导出后两组树、资源清单、压缩摘要和矩阵均与本次冻结相同。
+
+| 编号 | 原因和影响 | 修复与证据 |
+| --- | --- | --- |
+| FE13-I037 · P0 · W15-128、131、158、160、164、165 | 保存第一条提示词后，用户可在等待回执时输入第二条。成功回执或冲突读回确认第一条时，会把第二条一并清掉。 | `1f1b7e2a` 以当前表单和编辑代次判断可否清空与移焦。保留后续编辑、同文重输、输入法合成和取消后的焦点。[表单回归](../../rust-frontend/tests/fe13/prompt-save.test.mjs)在修复前 Chromium 仅 1/7，通过修复和关联回归后三核每核 17/17，其中 7 条直接针对本问题。 |
+| FE13-I038 · P2 · W15-128～132 | 写入回执的顺序和修订未核对，自动读回时就绪监听器能启动另一写入。错误 200 和同步监听器均为模拟条件。 | `1f1b7e2a` 校验预期修订和有序全文，异常时只重读一次，核对结束才解锁，不静默重发。[状态测试](../../rust-frontend/tests/workspace-queries.mjs)连同原运行时套件由 55/60 到 60/60。未看到正常服务返回该类错误 200。 |
+| FE13-I039 · P2 · W17-072、086 | [历史预检](../../scripts/frontend_acceptance/delivery_preflight_pair.mjs)在控制显示未接入时立即要求三条失败气泡。W17-086 要求核验前隐藏本地内容。 | 保留原失败和新版产品行为。`c834c2ca` [独立专项](../../scripts/frontend_acceptance/fe13_detached_pair.mjs)把暂停、恢复、用户查看及取消重试分开验证。A 在 W17-086 六次失败，B 六次通过，每次 8 个观察。 |
+
+均先运行同会话双端接入，`8e7cf0ae` 的 A、B 各 6/6，分别 90 个检查，含 7 个不同直接 W 号。下列联机验证使用隔离 Python、合成目标、三核桌面与模拟窄屏。旧版出现的差异交主线维护。
+
+- [提示词双设备](../../scripts/frontend_acceptance/fe13_prompt_pair.mjs)使用两个独立设备和原始 Python 响应。两端按修订 0 提交，首端 200，另端 409 后 GET。两端在消费响应前继续输入。A 六次均在首端 W15-158.direct 中止，未据此推断另一端后续结果。B 六次均保留各自新稿和焦点，两次手动追加后修订为 3，顺序和请求数符合预期，消息草稿未改，无消息写入。测试初稿在放行前等待正文造成超时，调整为放行后解析原正文，保留服务状态、响应顺序和断言。
+- [分页故障](../../scripts/frontend_acceptance/fe13_paging_pair.mjs)在 B 六次均通过。首个成功响应延迟到 12 秒超时后交付，原行未丢，迟到行未显示。第二次 503，第三次明确重试，相同游标和作用域，清除提示且只多一行。W08-119、120 有结果断言，W08-121 仍保留 I035 冲突。
+- 失配专项仅在浏览器中改变本次控制响应的一个字段。前两次发送资格和待办检查各留下一个失败气泡。第三次未接入，B 显示变化提示，暂时隐藏三条，在收到原始、有效、同代次的控制后恢复三条。重发确认取消后独立草稿保留，无消息提交或回执查询。A 暂停期间仍展示。未实际修改用户连接或权限。
+
+该候选两组类型、格式、身份预算、干净构建、构建预算及 Chromium 的 `quality:performance`、`test:interaction-performance`、`test:interaction-latency` 通过。B 架构 11/11、构建依赖 6/6、性能阈值测试 8/8。工作台 180,175 字节，含控制器 191,901，干净目录 3,307,531，非终端不含任务原始 1,446,012，后者仅余 3,509 字节。`test:baseline-ui` 原时限三核仍失败，沿用 I023。容器依赖审计初始 A 两次、B 三次因 PyPI 超时中断，不能用过往版本的 CI 成绩替代。
+
+`4b953433` 汇总时要求 A/B 有效浏览器批次使用同一 Node 版本，两套 Python 夹具的三核版本逐一一致。普通浏览器批次记录的是 Node 版本，不能将 Python 夹具的浏览器版本填作其自身实测。生成索引成功只说明材料可核对，仍须检查每批的真实退出码、失败和跳过。
+
+### 补充复验
+
+在脚本已包含相应专项的前端分支，按上文准备全新 A、B 目录。将 `candidate` 分别设为 `8e7cf0ae7e8955437d7072395cfc7e6ebbdd407f`（`prompts` 两组、`paging` 仅 B）和 `c834c2ca3e2bf639c7566fd4500ed2686ffc2339`（`detached` 两组）。每次只给目标组指定一个 `suite`，用新建目录替换 `lab`。逐项记录非零结果。
+
+```bash
+probe=scripts/frontend_acceptance/fe13_lab.py
+for engine in chromium firefox webkit
+do
+  PLAYWRIGHT_BROWSER="$engine" .venv/bin/python -B "$probe" --lab "$lab" "$suite"
+  PLAYWRIGHT_BROWSER="$engine" .venv/bin/python -B "$probe" --lab "$lab" "$suite" --narrow
+done
+.venv/bin/python -B "$probe" --lab "$lab" verify
+```
