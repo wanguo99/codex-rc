@@ -13,6 +13,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 SEVEN = "b0d28770005b7a04d531484ca880cb068217c9d2"
 EIGHT = "0f7d36abaeb9396d601aa7a9a6b046bb763d4f23"
+NINE = "9a6b3eb9054b0a53fbc4e7b03a20eef9bd8d80c4"
+TEN = "a739f6876b80bd2afe03dad3f58fd4d906fbc999"
 CHANGE = "6cf115d16b79ff296255dbec5bf97348ab746141"
 ITEMS = """F15-016 F21-018 F21-021 F21-022 F21-032 F22-037
 W09-096 W09-097 W09-100 W09-104 W18-584 W18-585 W18-586 W18-587 W18-603 W18-604 W18-605 W22-094""".split()
@@ -215,7 +217,7 @@ def execute(front, out, name, command, engine=None):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--frontend", required=True, type=Path)
-    parser.add_argument("--revision", choices=(SEVEN, EIGHT), required=True)
+    parser.add_argument("--revision", choices=(SEVEN, EIGHT, NINE, TEN), required=True)
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--expect-dist", help="Require the supplied SHA256 of the sorted asset manifest")
     args = parser.parse_args()
