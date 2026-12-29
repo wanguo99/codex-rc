@@ -88,6 +88,13 @@ P6-02 其余快照、恢复密钥、离线升级准备、资源预算和许可�
 
 验证：断网、非 root、只读源码挂载容器中 `installed`、`release_check`、`release_scan` 通过；`update_notice` 直接测试 5 项、平台锁测试 5 项通过。Python 发布器 52 项参考测试不折算为 Rust 证据。P6-07 六项仍保留为未实现或部分实现，Windows/Apple Silicon 实机、24 小时基准和 72 小时长稳仍未执行。
 
+<a id="p6-08"></a>
+## 2026-12-29 · P6-08 跨环境移交与准备报告边界复核
+
+复核 F24-112、F24-151、F24-152、F24-153。固定候选构建已经输出 `package-info.json`、`build-evidence.json` 和 `SHA256SUMS`，`--package-info` 可返回 Rust/Web 提交、schema、平台和构建模式；Rust 启动仍只接受自己的私有状态目录及已释放的恢复检查点。上述信息能支持来源和隔离边界核对，不能替代跨环境快照接收、授权撤销对账、离线升级准备报告、显式放行或按旧库版本选择候选包。
+
+验证：隔离候选 `codex-rc --package-info` 输出 `version=0.0.4`、`schemaVersion=25`、Linux x86_64 和合成来源提交；构建脚本语法通过，前述 `installed`/`release_scan` 通过。未执行 Windows x64、Apple Silicon 实机、真实跨环境移交、真实快照导入或发布切换；P6-08 四项继续保留为未实现或部分实现，24 小时基准和 72 小时长稳仍未执行。
+
 <a id="p5-07"></a>
 ## 2026-12-29 · P5-07 设置原子提交与排序复核
 
