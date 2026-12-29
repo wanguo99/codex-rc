@@ -1,0 +1,948 @@
+{
+  "batch": "1cf36f52bf2f440c9a70d48c02799bd7",
+  "fixture": "c211897b826e72d9ace89880890f1a5b618907917715e8d98adaccadf443ef1f",
+  "helpers": "7cec469e34f47ca20e814d712b128c1e9dc721f2f4db5ac21596c1235612f7bb",
+  "limitsMs": {
+    "idle": 2250,
+    "manual": 3400,
+    "pong": 6000
+  },
+  "main": "315a1e8b986f4692015035fe19a591ed0c86f46a",
+  "policy": "79370cc1863884347657b0fb62c917502278e984e2226e8b5e9a620a19033128",
+  "probe": "c5770507e4f5de37ce1cb9949350574f907470c825a13c0b756060a409da8c34",
+  "programs": {
+    "C": {
+      "binarySha256": "6ab4af55359ec3c7465cf2c78cc1255ebf415d61ef66291e5cd5063cd56c00d9",
+      "frontendSha256": "a60ffc8017a1ad46748dd5a148aaeb5f1fc199f2a018f75721d8fc52cf693b3a",
+      "run": "20261229T224844Z-eda1edf754304149b5e0933c8421d016"
+    },
+    "D": {
+      "binarySha256": "625c511402faa2d9230d479dc97e13b8ce97cfe07e28de9a784043fb076b38cc",
+      "frontendSha256": "490142d2404cbef966462898a0967eadeb7ff0ea57dfafecde2cac5e6e68cf35",
+      "run": "20261229T225412Z-be81891a01bb45de9a06f46e929d372b"
+    }
+  },
+  "results": [
+    {
+      "exit": 0,
+      "group": "C",
+      "line": 0,
+      "log": "1b5f2e709bd2ee2ebcb1f18e218a85aef36db05906a1f4465315ee4f88f527e9",
+      "mode": "python",
+      "passed": true,
+      "results": [
+        {
+          "auth": [
+            1,
+            1
+          ],
+          "devices": 2,
+          "directoryReads": 4,
+          "extraDials": 0,
+          "idleMs": 0,
+          "manual": false,
+          "online": 2,
+          "pongs": 0,
+          "revisions": [
+            1,
+            1
+          ],
+          "saved": [
+            true,
+            true
+          ],
+          "stage": "baseline"
+        },
+        {
+          "auth": [
+            1,
+            1
+          ],
+          "devices": 2,
+          "directoryReads": 4,
+          "extraDials": 0,
+          "idleMs": 2252,
+          "manual": false,
+          "online": 2,
+          "pongs": 0,
+          "revisions": [
+            2,
+            1
+          ],
+          "saved": [
+            true,
+            true
+          ],
+          "stage": "rename"
+        },
+        {
+          "auth": [
+            1,
+            1
+          ],
+          "devices": 2,
+          "directoryReads": 4,
+          "extraDials": 0,
+          "idleMs": 2251,
+          "manual": false,
+          "online": 2,
+          "pongs": 0,
+          "revisions": [
+            2,
+            1
+          ],
+          "saved": [
+            true,
+            false
+          ],
+          "stage": "forget"
+        },
+        {
+          "auth": [
+            1,
+            1
+          ],
+          "devices": 2,
+          "directoryReads": 4,
+          "extraDials": 0,
+          "idleMs": 2253,
+          "manual": false,
+          "online": 2,
+          "pongs": 2,
+          "revisions": [
+            2,
+            1
+          ],
+          "saved": [
+            true,
+            false
+          ],
+          "stage": "twoPages"
+        },
+        {
+          "auth": [
+            1,
+            1
+          ],
+          "devices": 1,
+          "directoryReads": 2,
+          "extraDials": 0,
+          "idleMs": 2253,
+          "manual": false,
+          "online": 2,
+          "pongs": 0,
+          "revisions": [
+            2,
+            1
+          ],
+          "saved": [
+            true,
+            false
+          ],
+          "stage": "ownerLogout"
+        },
+        {
+          "auth": [
+            1,
+            1
+          ],
+          "devices": 1,
+          "directoryReads": 1,
+          "extraDials": 0,
+          "idleMs": 3402,
+          "manual": true,
+          "online": 1,
+          "pongs": 0,
+          "revisions": [
+            2,
+            1
+          ],
+          "saved": [
+            true,
+            false
+          ],
+          "stage": "manual"
+        },
+        {
+          "auth": [
+            1,
+            1
+          ],
+          "devices": 1,
+          "directoryReads": 1,
+          "extraDials": 0,
+          "idleMs": 2251,
+          "manual": true,
+          "online": 1,
+          "pongs": 1,
+          "revisions": [
+            2,
+            1
+          ],
+          "saved": [
+            true,
+            false
+          ],
+          "stage": "peerPage"
+        },
+        {
+          "auth": [
+            1,
+            1
+          ],
+          "devices": 1,
+          "directoryReads": 0,
+          "extraDials": 0,
+          "idleMs": 2251,
+          "manual": true,
+          "online": 0,
+          "pongs": 0,
+          "revisions": [
+            2,
+            1
+          ],
+          "saved": [
+            true,
+            false
+          ],
+          "stage": "restart"
+        },
+        {
+          "auth": [
+            1,
+            1
+          ],
+          "devices": 1,
+          "directoryReads": 0,
+          "extraDials": 0,
+          "idleMs": 2252,
+          "manual": true,
+          "online": 0,
+          "pongs": 1,
+          "revisions": [
+            2,
+            1
+          ],
+          "saved": [
+            true,
+            false
+          ],
+          "stage": "restartPage"
+        },
+        {
+          "auth": [
+            1,
+            1
+          ],
+          "devices": 2,
+          "directoryReads": 0,
+          "extraDials": 0,
+          "idleMs": 2251,
+          "manual": true,
+          "online": 0,
+          "pongs": 0,
+          "revisions": [
+            2,
+            1
+          ],
+          "saved": [
+            true,
+            false
+          ],
+          "stage": "newLogin"
+        }
+      ]
+    },
+    {
+      "exit": 0,
+      "group": "C",
+      "line": 0,
+      "log": "2e1bd3f21d44447a5dc11294d00bd87f47bcc2c22cfa1b6fbeb24a4400ec5486",
+      "mode": "native",
+      "passed": true,
+      "results": [
+        {
+          "auth": [
+            1,
+            1
+          ],
+          "devices": 2,
+          "directoryReads": 4,
+          "extraDials": 0,
+          "idleMs": 0,
+          "manual": false,
+          "online": 2,
+          "pongs": 0,
+          "revisions": [
+            1,
+            1
+          ],
+          "saved": [
+            true,
+            true
+          ],
+          "stage": "baseline"
+        },
+        {
+          "auth": [
+            1,
+            1
+          ],
+          "devices": 2,
+          "directoryReads": 4,
+          "extraDials": 0,
+          "idleMs": 2252,
+          "manual": false,
+          "online": 2,
+          "pongs": 0,
+          "revisions": [
+            2,
+            1
+          ],
+          "saved": [
+            true,
+            true
+          ],
+          "stage": "rename"
+        },
+        {
+          "auth": [
+            1,
+            1
+          ],
+          "devices": 2,
+          "directoryReads": 4,
+          "extraDials": 0,
+          "idleMs": 2252,
+          "manual": false,
+          "online": 2,
+          "pongs": 0,
+          "revisions": [
+            2,
+            1
+          ],
+          "saved": [
+            true,
+            false
+          ],
+          "stage": "forget"
+        },
+        {
+          "auth": [
+            1,
+            1
+          ],
+          "devices": 2,
+          "directoryReads": 4,
+          "extraDials": 0,
+          "idleMs": 2252,
+          "manual": false,
+          "online": 2,
+          "pongs": 2,
+          "revisions": [
+            2,
+            1
+          ],
+          "saved": [
+            true,
+            false
+          ],
+          "stage": "twoPages"
+        },
+        {
+          "auth": [
+            1,
+            1
+          ],
+          "devices": 1,
+          "directoryReads": 2,
+          "extraDials": 0,
+          "idleMs": 2252,
+          "manual": false,
+          "online": 2,
+          "pongs": 0,
+          "revisions": [
+            2,
+            1
+          ],
+          "saved": [
+            true,
+            false
+          ],
+          "stage": "ownerLogout"
+        },
+        {
+          "auth": [
+            1,
+            1
+          ],
+          "devices": 1,
+          "directoryReads": 1,
+          "extraDials": 0,
+          "idleMs": 3402,
+          "manual": true,
+          "online": 1,
+          "pongs": 0,
+          "revisions": [
+            2,
+            1
+          ],
+          "saved": [
+            true,
+            false
+          ],
+          "stage": "manual"
+        },
+        {
+          "auth": [
+            1,
+            1
+          ],
+          "devices": 1,
+          "directoryReads": 1,
+          "extraDials": 0,
+          "idleMs": 2251,
+          "manual": true,
+          "online": 1,
+          "pongs": 1,
+          "revisions": [
+            2,
+            1
+          ],
+          "saved": [
+            true,
+            false
+          ],
+          "stage": "peerPage"
+        },
+        {
+          "auth": [
+            1,
+            1
+          ],
+          "devices": 1,
+          "directoryReads": 0,
+          "extraDials": 0,
+          "idleMs": 2252,
+          "manual": true,
+          "online": 0,
+          "pongs": 0,
+          "revisions": [
+            2,
+            1
+          ],
+          "saved": [
+            true,
+            false
+          ],
+          "stage": "restart"
+        },
+        {
+          "auth": [
+            1,
+            1
+          ],
+          "devices": 1,
+          "directoryReads": 0,
+          "extraDials": 0,
+          "idleMs": 2252,
+          "manual": true,
+          "online": 0,
+          "pongs": 1,
+          "revisions": [
+            2,
+            1
+          ],
+          "saved": [
+            true,
+            false
+          ],
+          "stage": "restartPage"
+        },
+        {
+          "auth": [
+            1,
+            1
+          ],
+          "devices": 2,
+          "directoryReads": 0,
+          "extraDials": 0,
+          "idleMs": 2252,
+          "manual": true,
+          "online": 0,
+          "pongs": 0,
+          "revisions": [
+            2,
+            1
+          ],
+          "saved": [
+            true,
+            false
+          ],
+          "stage": "newLogin"
+        }
+      ]
+    },
+    {
+      "exit": 0,
+      "group": "D",
+      "line": 0,
+      "log": "894cdae58c4bf2acd89aad78d67250a8a4189a3f64eb3a2ca918480941899a91",
+      "mode": "python",
+      "passed": true,
+      "results": [
+        {
+          "auth": [
+            1,
+            1
+          ],
+          "devices": 2,
+          "directoryReads": 4,
+          "extraDials": 0,
+          "idleMs": 0,
+          "manual": false,
+          "online": 2,
+          "pongs": 0,
+          "revisions": [
+            1,
+            1
+          ],
+          "saved": [
+            true,
+            true
+          ],
+          "stage": "baseline"
+        },
+        {
+          "auth": [
+            1,
+            1
+          ],
+          "devices": 2,
+          "directoryReads": 4,
+          "extraDials": 0,
+          "idleMs": 2250,
+          "manual": false,
+          "online": 2,
+          "pongs": 0,
+          "revisions": [
+            2,
+            1
+          ],
+          "saved": [
+            true,
+            true
+          ],
+          "stage": "rename"
+        },
+        {
+          "auth": [
+            1,
+            1
+          ],
+          "devices": 2,
+          "directoryReads": 4,
+          "extraDials": 0,
+          "idleMs": 2251,
+          "manual": false,
+          "online": 2,
+          "pongs": 0,
+          "revisions": [
+            2,
+            1
+          ],
+          "saved": [
+            true,
+            false
+          ],
+          "stage": "forget"
+        },
+        {
+          "auth": [
+            1,
+            1
+          ],
+          "devices": 2,
+          "directoryReads": 4,
+          "extraDials": 0,
+          "idleMs": 2253,
+          "manual": false,
+          "online": 2,
+          "pongs": 2,
+          "revisions": [
+            2,
+            1
+          ],
+          "saved": [
+            true,
+            false
+          ],
+          "stage": "twoPages"
+        },
+        {
+          "auth": [
+            1,
+            1
+          ],
+          "devices": 1,
+          "directoryReads": 2,
+          "extraDials": 0,
+          "idleMs": 2251,
+          "manual": false,
+          "online": 2,
+          "pongs": 0,
+          "revisions": [
+            2,
+            1
+          ],
+          "saved": [
+            true,
+            false
+          ],
+          "stage": "ownerLogout"
+        },
+        {
+          "auth": [
+            1,
+            1
+          ],
+          "devices": 1,
+          "directoryReads": 1,
+          "extraDials": 0,
+          "idleMs": 3402,
+          "manual": true,
+          "online": 1,
+          "pongs": 0,
+          "revisions": [
+            2,
+            1
+          ],
+          "saved": [
+            true,
+            false
+          ],
+          "stage": "manual"
+        },
+        {
+          "auth": [
+            1,
+            1
+          ],
+          "devices": 1,
+          "directoryReads": 1,
+          "extraDials": 0,
+          "idleMs": 2251,
+          "manual": true,
+          "online": 1,
+          "pongs": 1,
+          "revisions": [
+            2,
+            1
+          ],
+          "saved": [
+            true,
+            false
+          ],
+          "stage": "peerPage"
+        },
+        {
+          "auth": [
+            1,
+            1
+          ],
+          "devices": 1,
+          "directoryReads": 0,
+          "extraDials": 0,
+          "idleMs": 2251,
+          "manual": true,
+          "online": 0,
+          "pongs": 0,
+          "revisions": [
+            2,
+            1
+          ],
+          "saved": [
+            true,
+            false
+          ],
+          "stage": "restart"
+        },
+        {
+          "auth": [
+            1,
+            1
+          ],
+          "devices": 1,
+          "directoryReads": 0,
+          "extraDials": 0,
+          "idleMs": 2252,
+          "manual": true,
+          "online": 0,
+          "pongs": 1,
+          "revisions": [
+            2,
+            1
+          ],
+          "saved": [
+            true,
+            false
+          ],
+          "stage": "restartPage"
+        },
+        {
+          "auth": [
+            1,
+            1
+          ],
+          "devices": 2,
+          "directoryReads": 0,
+          "extraDials": 0,
+          "idleMs": 2251,
+          "manual": true,
+          "online": 0,
+          "pongs": 0,
+          "revisions": [
+            2,
+            1
+          ],
+          "saved": [
+            true,
+            false
+          ],
+          "stage": "newLogin"
+        }
+      ]
+    },
+    {
+      "exit": 0,
+      "group": "D",
+      "line": 0,
+      "log": "628abcdb4a6e90ee08f1ff71f230b9b0a8367cdd2250466d55fb88101d2d4a5e",
+      "mode": "native",
+      "passed": true,
+      "results": [
+        {
+          "auth": [
+            1,
+            1
+          ],
+          "devices": 2,
+          "directoryReads": 4,
+          "extraDials": 0,
+          "idleMs": 0,
+          "manual": false,
+          "online": 2,
+          "pongs": 0,
+          "revisions": [
+            1,
+            1
+          ],
+          "saved": [
+            true,
+            true
+          ],
+          "stage": "baseline"
+        },
+        {
+          "auth": [
+            1,
+            1
+          ],
+          "devices": 2,
+          "directoryReads": 4,
+          "extraDials": 0,
+          "idleMs": 2252,
+          "manual": false,
+          "online": 2,
+          "pongs": 0,
+          "revisions": [
+            2,
+            1
+          ],
+          "saved": [
+            true,
+            true
+          ],
+          "stage": "rename"
+        },
+        {
+          "auth": [
+            1,
+            1
+          ],
+          "devices": 2,
+          "directoryReads": 4,
+          "extraDials": 0,
+          "idleMs": 2250,
+          "manual": false,
+          "online": 2,
+          "pongs": 0,
+          "revisions": [
+            2,
+            1
+          ],
+          "saved": [
+            true,
+            false
+          ],
+          "stage": "forget"
+        },
+        {
+          "auth": [
+            1,
+            1
+          ],
+          "devices": 2,
+          "directoryReads": 4,
+          "extraDials": 0,
+          "idleMs": 2252,
+          "manual": false,
+          "online": 2,
+          "pongs": 2,
+          "revisions": [
+            2,
+            1
+          ],
+          "saved": [
+            true,
+            false
+          ],
+          "stage": "twoPages"
+        },
+        {
+          "auth": [
+            1,
+            1
+          ],
+          "devices": 1,
+          "directoryReads": 2,
+          "extraDials": 0,
+          "idleMs": 2252,
+          "manual": false,
+          "online": 2,
+          "pongs": 0,
+          "revisions": [
+            2,
+            1
+          ],
+          "saved": [
+            true,
+            false
+          ],
+          "stage": "ownerLogout"
+        },
+        {
+          "auth": [
+            1,
+            1
+          ],
+          "devices": 1,
+          "directoryReads": 1,
+          "extraDials": 0,
+          "idleMs": 3401,
+          "manual": true,
+          "online": 1,
+          "pongs": 0,
+          "revisions": [
+            2,
+            1
+          ],
+          "saved": [
+            true,
+            false
+          ],
+          "stage": "manual"
+        },
+        {
+          "auth": [
+            1,
+            1
+          ],
+          "devices": 1,
+          "directoryReads": 1,
+          "extraDials": 0,
+          "idleMs": 2251,
+          "manual": true,
+          "online": 1,
+          "pongs": 1,
+          "revisions": [
+            2,
+            1
+          ],
+          "saved": [
+            true,
+            false
+          ],
+          "stage": "peerPage"
+        },
+        {
+          "auth": [
+            1,
+            1
+          ],
+          "devices": 1,
+          "directoryReads": 0,
+          "extraDials": 0,
+          "idleMs": 2252,
+          "manual": true,
+          "online": 0,
+          "pongs": 0,
+          "revisions": [
+            2,
+            1
+          ],
+          "saved": [
+            true,
+            false
+          ],
+          "stage": "restart"
+        },
+        {
+          "auth": [
+            1,
+            1
+          ],
+          "devices": 1,
+          "directoryReads": 0,
+          "extraDials": 0,
+          "idleMs": 2252,
+          "manual": true,
+          "online": 0,
+          "pongs": 1,
+          "revisions": [
+            2,
+            1
+          ],
+          "saved": [
+            true,
+            false
+          ],
+          "stage": "restartPage"
+        },
+        {
+          "auth": [
+            1,
+            1
+          ],
+          "devices": 2,
+          "directoryReads": 0,
+          "extraDials": 0,
+          "idleMs": 2251,
+          "manual": true,
+          "online": 0,
+          "pongs": 0,
+          "revisions": [
+            2,
+            1
+          ],
+          "saved": [
+            true,
+            false
+          ],
+          "stage": "newLogin"
+        }
+      ]
+    }
+  ],
+  "rust": "c8e2930646b3843bef6442ae21f1761d38f58888"
+}

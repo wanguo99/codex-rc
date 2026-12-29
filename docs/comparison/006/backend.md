@@ -49,3 +49,7 @@
 2. `catalog_backoff_pair.py:95–110` 和 `catalog_backoff_pair.mjs:85–106` 预期 Rust 首次目录异常即离线，提前结束，无法核对后续 W08-126、W08-127。按 F09-010、F09-011 在连接仍可用时核对同代次 1、2、5、10、20 秒退避、降级、H078 手动恢复与串行访问。后端 `test_rust_scan_supervision.py:66–125,166–208` 可作专项入口。
 
 同一 Web 分别对照 A/C、B/D，再以 C/D 核对两套页面。保留原驱动的首次结果和独立观察，按事件顺序、操作号、代次及副作用判读。原驱动提前结束、只跑服务、缺少某组或未命中时序时，分别标明未覆盖条件。
+
+## 运行记录入口
+
+以上保留同步时的静态分析。第 3 组已有[正常操作及设备接替](../../acceptance/006/connection-edits.md)，[登录与订阅](../../acceptance/006/restore-triggers.md)另列。第 4 组的[目录启停与退避](../../acceptance/006/README.md)和[三核对照](../../acceptance/006/browser.md)分别保留原先失败与现行正验。
