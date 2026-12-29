@@ -26,6 +26,7 @@ RUST_SNAPSHOTS = {
     "6b5b15e3eadf78f50d22db33193b9fa8803dc87f": (113, 16, 113),
     "881b641535ea74a2ae56984523a57f6215a8bd6a": (99, 14, 90),
     RUST: (61, 5, 18),
+    "dc3b2d55a05ae1e7d5e245beead5f465daf20618": (5, 0, 0),
 }
 EXPORT = PROGRESS.with_name("frontend-fe13-features.jsonl")
 STAGES = {

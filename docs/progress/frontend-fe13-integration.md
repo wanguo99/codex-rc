@@ -20,7 +20,7 @@
 | `feature/rust-rc-frontend` | `1f3b95e9e0f14f0dd475e1ad3ab1ebabafbf6dbe` | 重构 Web、[前端进度](frontend.md)、测试和[历史验收](frontend-fe12.md)。产品代码 `2a6e7260`。 |
 | `feature/rust-rc-backend` | `6b5b15e3eadf78f50d22db33193b9fa8803dc87f` | Rust 服务、脚本、[后端交接](https://github.com/wanguo99/codex-rc/blob/6b5b15e3eadf78f50d22db33193b9fa8803dc87f/docs/progress/backend-handoff.md)和逐号记录。仅从此来源取新版后端。 |
 
-每批以已推送的固定提交为准，三个分支可以有不同开发基线。Rust 分支内保留较早的原版 Web 和 Python，前端分支内仍有历史 Rust 程序。任一分支单独检出，都不能代替四组来源核验。联调前核对各来源的 `AGENTS.md`、`README.md`、文档索引、[清单维护规范](../product-inventory/MAINTENANCE.md)、测试说明和交接记录。
+每批以已推送的固定提交为准，三个分支可以有不同开发基线。原始计划基线中的 Rust 分支带有较早的原版 Web 和 Python。FE13.1 已在前端分支移出历史 Rust 程序，C/D 须核实后端分支的最新目录和锁文件。任一分支单独检出，都不能代替四组来源核验。联调前核对各来源的 `AGENTS.md`、`README.md`、文档索引、[清单维护规范](../product-inventory/MAINTENANCE.md)、测试说明和交接记录。
 
 ### 分工与边界
 
