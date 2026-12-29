@@ -3,6 +3,7 @@
 From the repository root, use --jsonl for the frozen 8,600-row index, --check
 to verify it, or --id W03-174 (also accepts F and operation IDs) for detail.
 --results FILE validates and joins later runs without modifying any ledger.
+--evidence-dir DIR joins one audited A/B observation index to --candidate.
 """
 
 import argparse
@@ -398,7 +399,10 @@ def main():
     parser.add_argument("--candidate", help="Check the frozen Web spans against a later full frontend commit")
     parser.add_argument("--jsonl", action="store_true", help="Emit the static index")
     parser.add_argument("--results", type=Path, help="Validate an additional FE13 JSONL evidence file")
+    parser.add_argument("--evidence-dir", type=Path, help="Validate and join a candidate's A/B index")
     args = parser.parse_args()
+    if args.evidence_dir and not args.candidate:
+        parser.error("--evidence-dir requires --candidate")
     if args.jsonl and (args.id or args.results or args.candidate):
         parser.error("The static export cannot include filtered IDs or candidate observations")
     audit = Mapping(args.rust_commit)
@@ -434,6 +438,11 @@ def main():
 
         results = results_by_id(args.results, rows)
         summary["observations"] = result_summary(results)
+    if args.evidence_dir:
+        import fe13_observations
+
+        metadata, counts, observed = fe13_observations.load(args.evidence_dir, args.candidate, rows)
+        summary["candidate"]["evidence"] = dict(metadata, distinct=counts)
     if args.id:
         for key in args.id:
             require(key in rows or key in audit.operations, f"Unknown ID {key}")
@@ -444,6 +453,10 @@ def main():
                     "inventory": summary["candidate"]["inventory"],
                     "web": targets.get(key, {}),
                 }
+                if args.evidence_dir and key in rows:
+                    detail["candidate"]["evidence"] = dict(
+                        metadata, interactions=fe13_observations.related(rows[key], observed)
+                    )
             if results:
                 detail["observations"] = results.get(key, [])
             print(json.dumps(detail, ensure_ascii=False, indent=2))

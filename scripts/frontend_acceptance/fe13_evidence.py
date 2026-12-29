@@ -249,12 +249,18 @@ def validate_manifest(manifest):
                 )
 
 
-def group_selection(group, runs):
+def expected_suites(group):
     """A pure Node suite needs one run. Mixed suites still need each browser."""
     require(group in GROUPS, "Unknown group")
     required = SUITES.difference(BROWSER)
     if group == "A":
         required -= B_ONLY
+    browsers = "".join(CORES[name] for name in ENGINES)
+    return {suite: CORES["node"] if suite in web.NODE_SUITES else browsers for suite in sorted(required)}
+
+
+def group_selection(group, runs):
+    required = expected_suites(group)
     selected = defaultdict(set)
     for run in runs.values():
         suite = run["suite"]
@@ -263,13 +269,10 @@ def group_selection(group, runs):
         require(suite in required and run["engine"] in ENGINES, "Unexpected suite or engine")
         if not run["filtered"] and "diagnostic" not in run:
             selected[suite].add("node" if suite in web.NODE_SUITES else run["engine"])
-    for suite in sorted(required):
-        expected = {"node"} if suite in web.NODE_SUITES else set(ENGINES)
-        require(selected[suite] == expected, f"Incomplete {group} {suite} selection")
-    return {
-        suite: "".join(code for engine, code in CORES.items() if engine in selected[suite])
-        for suite in sorted(required)
-    }
+    for suite, expected in required.items():
+        actual = "".join(code for engine, code in CORES.items() if engine in selected[suite])
+        require(actual == expected, f"Incomplete {group} {suite} selection")
+    return required
 
 
 def coverage(lab, runs, group):
@@ -312,6 +315,40 @@ def runtime_versions(nodes, services_versions, replay_versions):
     return dict(webNode=next(iter(nodes["A"])), pythonBrowsers=services_versions)
 
 
+def check_sources(summary, channel):
+    """Apply the same source checks to a fresh audit and its published projection."""
+    audit = summary[channel]
+    require(audit["exit"] in (0, 1), "Incomplete Python audit")
+    require(audit["checkout"] == summary["checkout"], "Different Python candidate")
+    require(audit["groups"].keys() == set(GROUPS), "Expected both Python audit groups")
+    for group in GROUPS:
+        source = summary["groups"][group]["source"]
+        candidate = audit["groups"][group]
+        if channel == "replay":
+            require(candidate["source"] == source, "Mixed A/B replay evidence")
+            continue
+        for key in (
+            "backend",
+            "backendTree",
+            "matrix",
+            "matrixSha256",
+            "frontend",
+            "tree",
+            "publicFiles",
+            "compressedFiles",
+            "manifestSha256",
+            "compressedSha256",
+        ):
+            require(candidate.get(key, audit.get(key)) == source[key], "Mixed A/B build evidence")
+
+
+def audit_exit(summary):
+    return int(
+        any(summary[name]["exit"] for name in ("replay", "services"))
+        or any(set(group["runStates"]) != {"complete"} for group in summary["groups"].values())
+    )
+
+
 def collect(commit, manifest):
     validate_manifest(manifest)
     batches = {"services": {}, "replay": {}}
@@ -351,32 +388,14 @@ def collect(commit, manifest):
             audit, details, _ = history.audit(commit, batch, require_all=True)
         else:
             audit, details = services.audit(commit, batch, required=services.SETS)
-        require(audit["exit"] != 2, f"Incomplete {channel} input")
-        for group in GROUPS:
-            source = summary["groups"][group]["source"]
-            candidate = audit["groups"][group]
-            candidate = candidate.get("source", candidate)
-            for key in (
-                "backend",
-                "backendTree",
-                "matrix",
-                "matrixSha256",
-                "frontend",
-                "tree",
-                "manifestSha256",
-                "compressedSha256",
-            ):
-                require(candidate.get(key, audit.get(key)) == source[key], "Mixed A/B build evidence")
         summary[channel] = audit
+        check_sources(summary, channel)
         service(rows, details, channel)
     summary["runtimeVersions"] = runtime_versions(
         nodes, summary["services"]["versions"], summary["replay"]["versions"]
     )
     summary["distinct"] = describe(rows, features)
-    summary["exit"] = int(
-        any(summary[name]["exit"] for name in batches)
-        or any(set(group["runStates"]) != {"complete"} for group in summary["groups"].values())
-    )
+    summary["exit"] = audit_exit(summary)
     data = b"".join(encoded(row) for row in compact(rows))
     summary["indexSha256"] = sha256(data).hexdigest()
     return summary, data
