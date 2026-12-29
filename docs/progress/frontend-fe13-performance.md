@@ -84,3 +84,128 @@ done
 ## 回归
 
 构建预算、身份读取预算（16 处 18 个引用）、类型、格式、架构、构建依赖、领域、会话列表和性能阈值检查均通过。三种浏览器环境各跑 18 项，其中含一次格式化器计数，覆盖排序期间拖动取消、撤权、行焦点、长消息跳转、未读和阅读锚点。分别用 `fe13_lab.py --lab <后版本目录> browser --suite history --jobs 1 --match catalog-status.test.mjs,render-messages.test.mjs,mid-render.test.mjs`，设置 `PLAYWRIGHT_BROWSER` 为 `chromium`、`firefox`、`webkit`。匹配含 `proof-mid-render.test.mjs` 在内的四份历史脚本，每核 24 项通过，0 跳过。W08-095～097、W13-007～020、W13-189 的新增断言范围见[本轮观测](frontend-fe13-results.jsonl)。前后两份 lab 终检均通过。
+
+<a id="fe13-ab-production"></a>
+
+## 2026-12-30 · FE13.14 两代候选与原版对照
+
+原版 A 和 Python 固定为 `e31dde22`。第一轮的新版 B 为 `0a2e3791`，修订版为 `026708b9`，区别见[弹窗加载修复](frontend-fe13-acceptance.md)。两个版本各从干净提交准备 A 和 B，分别安装各自的锁。后续 `f9fc042b` 同步了 `315a1e8b`，再建 A 和 B，两组各自公开资源及压缩文件摘要均与修订轮一致。下面按实际受测提交记录，工具链带提交标记的正式构建摘要见[构建复查](frontend-fe13-build16.md)。
+
+### 首屏与工作台
+
+[生产预算](../../rust-frontend/scripts/check-build-budget.mjs)按字节统计。两轮四个构建均通过各自的门限。A 的登录统计按指定块取数，B 还计算同步依赖，不能把两列直接相减来判断登录变慢。
+
+| 项目 | A | 首轮 B | 修订 B | B 上限 |
+| --- | ---: | ---: | ---: | ---: |
+| 启动 | 5125 | 4949 | 4952 | 10000 |
+| 登录 | 48062 | 88924 | 88906 | 90000 |
+| 工作台指定块 | 188981 | 180443 | 180321 | 190000 |
+| 指定块加控制器 | 200322 | 192169 | 192046 | 200000 |
+| 工作台完整增量 | 未单列 | 184392 | 184270 | 190000 |
+| 完整增量加控制器 | 未单列 | 196118 | 195995 | 200000 |
+| 非终端排除任务原始量 | 1448858 | 1446763 | 1446358 | 1449521 |
+| 干净构建目录 | 3334716 | 3309267 | 3308753 | 3400000 |
+
+A 加控制器的上限为 200500。B 修订版登录剩 1094 字节，非终端排除任务剩 3163 字节。间接依赖 `workspaceShared` 与 `sessionOrder` 合计 3949 字节，距离单列门限 3974 仅 25 字节。新增同步依赖前须复查。
+
+[浏览器读取](../../rust-frontend/tests/startup-assets.mjs)按同一路径实测。每轮两组、三内核、桌面与触摸模拟各三次，共 36 次。每次新建上下文，禁用服务工作线程，打开后完成登录、改密，进入首个会话直到正文和附件按钮可用。以登录 POST 为分界，用夹具实际响应的编码和对应文件长度计首页、JS、CSS。排除 API、网络头与协议开销。两种视口与三次重复得到相同字节数。没有加载终端或任务面板，未出现静态资源失败或命令写入。
+
+| 浏览器 | A 登录前 + 后 | 首轮 B 登录前 + 后 | 修订 B 登录前 + 后 | 修订 B 总量相对 A |
+| --- | ---: | ---: | ---: | ---: |
+| Chromium、Firefox，Brotli 与未压缩 | 125585 + 192573 | 78369 + 173173 | 78442 + 173096 | 318158 → 251538，减少 20.9% |
+| WebKit，gzip 与未压缩 | 133061 + 227593 | 88924 + 196118 | 88906 + 195995 | 360654 → 284901，减少 21.0% |
+
+请求数从 A 的 17 + 18 减至两版 B 的 14 + 9。此处只统计上述静态文件。共享主机上字节减少没有稳定换来更短的消息可见时间。`quality:performance` 每种场景三次，按快速、120 ms、150 ms、慢目标并行、活跃优先列出中位数，单位 ms。首轮 A 为 209、889、1093、1110、1217，B 为 210、1137、1090、1154、1227。修订轮 A 为 426、1132、1110、1200、1078，B 为 404、989、1146、1124、1122。各组自身交互性能、延迟与身份请求基线均通过。
+
+### 冷开弹窗的代价
+
+[成功路径](../../rust-frontend/tests/menu-latency.mjs)只比较两版 B 的会话菜单。每核每版在 0 和 120 ms 各三次，交替先后顺序。延迟施加到各个脚本和样式响应，API 无额外延迟。键盘打开，等菜单可见，关闭再开，保留未发送草稿，累计恰好一份样式和一份脚本，未写入命令、生命周期或交互。
+
+| 引擎 | 无延迟首次，前 → 后 | 120 ms 首次，前 → 后 | 120 ms 同页再开，前 → 后 | 120 ms 脚本与样式起始差，前 → 后 |
+| --- | ---: | ---: | ---: | ---: |
+| Chromium | 40 → 38 | 207 → 310 | 29 → 21 | 0 → 126 |
+| Firefox | 79 → 53 | 245 → 346 | 38 → 34 | 0 → 128 |
+| WebKit | 78 → 95 | 238 → 342 | 23 → 20 | 0 → 126 |
+
+中位数单位 ms。修复 FE13-I054 后，入口脚本在样式完成后加载，模拟慢链路第一次多 101～104 ms。保留一次失败只请求一次、明确提示并由用户刷新恢复的行为。该时差只在本菜单测量，其他九个入口有失败请求专项，未逐个测时。
+
+### 大目录、阅读与释放
+
+[目录夹具](../../rust-frontend/tests/catalog-pressure.mjs)使用四目标各 500 行，交替三次。下表为中位数。首批、全量与拖动帧 P95 单位为 ms。回收仅在测量点主动触发。
+
+| 轮次与组别 | 主动回收 | 首批 | 全量 | 拖动帧 P95 | 拖动长任务 | 布局读取 |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 首轮 A | 否 | 526 | 8358 | 1783 | 20 | 212000 |
+| 首轮 B | 否 | 334 | 1840 | 64.8 | 0 | 80 |
+| 首轮 A | 是 | 663 | 10054 | 1787.8 | 20 | 212000 |
+| 首轮 B | 是 | 309 | 1905 | 44.4 | 1 | 80 |
+| 修订轮 A | 否 | 452 | 8162 | 1831.7 | 17 | 212000 |
+| 修订轮 B | 否 | 278 | 1475 | 94.8 | 0 | 80 |
+| 修订轮 A | 是 | 429 | 8427 | 2522.9 | 20 | 212000 |
+| 修订轮 B | 是 | 282 | 1660 | 98.4 | 2 | 80 |
+
+修订轮主动回收后的堆分别为 66712728 和 49736944 字节。DOM 中位数仍有 36158 和 36146 个节点。B 的布局读取大幅减少，密集目录拖动仍会掉帧。这里同时存在产品、构建和锁文件差异，单独考察时间格式复用看前一节的同锁对照。
+
+[时间线夹具](../../rust-frontend/tests/timeline-performance.mjs)两轮均从各自 B 的同一套脚本读取相应 A、B 产物。八组每组切换 60 次，观察到 60 次订阅、1 个连接、计时器增长 0，三个采样点各组自身的 DOM 节点和监听数不变。阅读锚点漂移 0.375 px，三次读取含游标，顺序正常，无缺口、重复或意外跳转。各组 100 次发送另加一次结果未知，101 次写入，无丢失、重复或空白。
+
+| 修订轮 | 节点 / 监听 | 首末堆差，字节 | 显示 / 回显 P95 ms | 发送长任务 |
+| --- | ---: | ---: | ---: | ---: |
+| A 桌面 | 1824 / 341 | +442756 | 38.4 / 99.3 | 7 |
+| B 桌面 | 1746 / 315 | +433228 | 21.0 / 86.7 | 0 |
+| A 模拟手机 | 1713 / 321 | +510032 | 37.6 / 118.4 | 7 |
+| B 模拟手机 | 1661 / 300 | +489540 | 36.1 / 74.6 | 7 |
+
+首轮模拟手机的回显 P95 为 A 71.5、B 96.7 ms，长任务 1 和 6 个，修订轮顺序变化。保留两轮结果，不推断明确的移动端速度优势。堆有小幅增长，有限次数的切换只能说明采样时连接及监听数量稳定。未做真机、真实业务或长稳测试。
+
+### 重跑两轮对照
+
+在前端分支完整检出，安装项目 Python 依赖、Node 22 和相应 Playwright 浏览器。`startup-assets.mjs` 首轮补测脚本来自 `f50d35ea`，`menu-latency.mjs` 来自 `fd67b722`。下列命令把后加的两个探针置于独立目录，与原候选的锁和夹具共用依赖。原候选实验目录不增删受控文件。
+
+```bash
+set -euo pipefail
+umask 077
+root=$PWD
+mkdir -p "$root/.local"
+work=$(mktemp -d "$root/.local/fe13-perf-XXXXXXXX")
+unset RC_TIMELINE_BASELINE RC_TIMELINE_ASSETS PLAYWRIGHT_BROWSER_EXECUTABLE PLAYWRIGHT_CHROMIUM_EXECUTABLE
+export NO_PROXY=127.0.0.1,localhost,::1 no_proxy=127.0.0.1,localhost,::1
+for rev in 0a2e3791 026708b9; do
+  for web in origin rust; do
+    .venv/bin/python -B scripts/frontend_acceptance/fe13_lab.py \
+      --lab "$work/$rev-$web" prepare --frontend "$web" --commit "$(git rev-parse "$rev")"
+  done
+  a="$work/$rev-origin/frontend"
+  b="$work/$rev-rust/frontend"
+  probes="$work/$rev-probes"
+  mkdir "$probes"
+  git archive fd67b722 rust-frontend | tar -x -C "$probes"
+  ln -s "$b/node_modules" "$probes/rust-frontend/node_modules"
+  ln -s "$b/dist" "$probes/rust-frontend/dist"
+  (
+    cd "$probes/rust-frontend"
+    for engine in chromium firefox webkit; do
+      for sample in 1 2 3; do
+        PLAYWRIGHT_BROWSER="$engine" node tests/startup-assets.mjs "$a/dist"
+      done
+      if [[ $rev == 026708b9 ]]; then
+        PLAYWRIGHT_BROWSER="$engine" node tests/menu-latency.mjs "$work/0a2e3791-rust/frontend/dist"
+      fi
+    done
+  )
+  (
+    cd "$b"
+    export PLAYWRIGHT_BROWSER=chromium
+    for gc in 0 1; do
+      RC_CATALOG_SAMPLES=3 RC_CATALOG_GC=$gc nice -n 10 node tests/catalog-pressure.mjs "$a/dist"
+    done
+    for path in "$a" "$b"; do
+      RC_TIMELINE_ASSETS="$path/dist" RC_TIMELINE_HEAP=1 RC_TIMELINE_SENDS=100 nice -n 10 npm run test:timeline
+    done
+    for path in "$a" "$b"; do
+      for suite in quality:performance test:interaction-performance test:interaction-latency test:auth-baseline; do
+        nice -n 10 npm --prefix "$path" run "$suite"
+      done
+    done
+  )
+done
+```

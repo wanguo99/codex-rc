@@ -70,3 +70,31 @@ profile=$(bash scripts/build-selection.sh --frontend=rust --backend=origin) &&
 | B | 275 | `a42ddd19ef4d1b9adeb29d788bdf2cf8ad4b26983a9413d9f2870efb608c6ba1` | `1657b010c33325bbf736cb91817cf597fc6497cb99feaa6d8cdf8cfb55a6c0a0` |
 
 这批框架验证没有触及正式服务、共享后台、真实账号及真实业务。后续功能、三内核和逐号证据按[独立验收](frontend-fe13-acceptance.md)的具体提交判断。
+
+<a id="fe13-devtool-3514"></a>
+
+## 2026-12-30 · FE13.14d 主线工具与中断复验
+
+从 `fd67b722` 在前端分支合并 `315a1e8b986f4692015035fe19a591ed0c86f46a`，合并提交 `bbf26e9a7817e8f1f9c740f37ec6978b34c26356`。主线自 `e31dde22` 增加 `d8721926` 及清单提交，仅修改已有定义 [F24-094](../product-inventory/features/F24.md)，无增删交互。主线工具为 0.35.14，`sha256sum -c devtool.sha256` 通过，SHA-256 为 `ae5d17509367544061f9fee72266a2ba66e41a46b4a45afe963d9c92f6027595`。上节 0.35.13 结果只对应合并预演。
+
+- 合并预演无冲突。保留两项 Web 工作流、原版发行项和新版专用配置。以合并提交对照第二父提交，`frontend`、`backend`、两份 v2 契约及全部产品清单目录差异为空。新清单 Git 树为 `fb2be9e61fe90ee7ecae5caa1908bdd90560d9e4`。
+- 新表初次运行旧清单锁，6 项有 3 项报错。为[清单来源验证](../../scripts/frontend_acceptance/fe13_inventory.py)登记实际完整摘要，逐层还原最新两次 F24-094 变更及之前的 BUILD-16 定义与位置变化。6/6 [清单测试](../../scripts/frontend_acceptance/test_fe13_inventory.py)复验通过，包含混用新旧输入、篡改、缺少文件和无 Git 导出。FE13 工具测试 98/98。映射为 1442 F、7152 个生效 W，另追溯 6 项替代。提交位置核对 17257 项相同、4511 项对齐、122 项经复核，无未解位置。此计数只反映引用。
+- 本地构建框架 79/79。另用两个独立干净检出、离线依赖和上节同一镜像，`OFFLINE=1`，各配置逐次执行 `test-framework`、`test-contract`、`test-integration`，每次使用 `./devtool build <任务> -b <完整配置> --jobs 4`。每组框架 79/79，契约和生成类型校验通过，隔离服务 2/2，实际单文件校验协商编码、首次运行、改密及重启。各组实际值如下。
+
+| 配置 | HTTPS 响应数 | Web 资源 SHA-256 | Linux 单文件 SHA-256 |
+| --- | ---: | --- | --- |
+| A | 221 | `a60ffc8017a1ad46748dd5a148aaeb5f1fc199f2a018f75721d8fc52cf693b3a` | `31c3f32dd639d819c1503aab195a193341b2b0136f08587d4882b24c5f94d2ba` |
+| B | 275 | `cf044df4a40f10aa80c4f1aeaa29019f52864a64a680c29413d78a3659f0a034` | `be2df198275d1d2ea22959be01d39d3f2a5d80702d7605af35a1634a16e45148` |
+
+### 中断与同配置重试
+
+`f9fc042b` 每组另用一份专属干净检出，无既有输出、无远端，只有私有离线依赖。以 `OFFLINE=1 ./devtool build frontend -b "$profile" --jobs 4` 创建单独进程会话。仅在当前检出 `build/frontend` 下读取[本轮控制器](../../scripts/build/_container.py)登记的完整容器 ID。核对 ID、运行状态、禁网、工作目录挂载与编译命令。确认[回执](../../scripts/build/artifacts.py)为 `incomplete`，此时相同配置并发调用必须以 `output busy` 退出 2。再次确认本轮任务仍在运行，第一次只对自己启动的入口发送 SIGINT，第二次向自己创建的入口进程组发送 SIGTERM。每次等入口退出、精确对应的容器消失、回执仍未完成且没有发布 Web 成功证据后才继续。
+
+| 配置 | 信号 | 入口退出码 | 入口退出秒数 | 确认容器移除秒数 | 原回执 |
+| --- | --- | ---: | ---: | ---: | --- |
+| A | SIGINT | 130 | 0.515 | 0.952 | incomplete |
+| A | SIGTERM | 143 | 0.464 | 1.011 | incomplete |
+| B | SIGINT | 130 | 0.464 | 1.166 | incomplete |
+| B | SIGTERM | 143 | 0.464 | 0.910 | incomplete |
+
+两组第三次调用的运行编号分别为 `20261229T170515Z-26c04cea9b3b4e789cab6989237fb24e` 和 `20261229T170405Z-2bd153d7c3634defb3cdbfa3867da3ea`。均重新编译，未命中 Web 缓存。逐组核对本轮来源、清单文件数及摘要与上表一致，最终回执 `verified`。两份中断回执在重试前后字节摘要相同。中断时长从发送信号起算，含 Docker 状态读取开销。该专项只覆盖 Web 编译、锁冲突、回执与容器退出，未独立重做[主线的 32 种宿主任务时序](build-framework.md#devtool-interrupt)。没有连接实际业务或部署。
