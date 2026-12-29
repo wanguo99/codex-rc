@@ -483,3 +483,24 @@ run_matrix_probe recheck-pins --groups B --cases archives-pins --engines firefox
 run_matrix_probe recheck-forms --groups C --cases panels-forms --engines chromium --views desktop
 run_matrix_probe recheck-catalog --groups D --cases catalog-round --engines firefox --views touch
 ```
+
+## 主线原版独立构建
+
+在具备构建依赖的环境中，仅使用单独干净的主线检出。此处输出只留本地。原版测试前版使用主线文档中已知可打包的祖先提交。首次下载构建依赖和依赖审计需要可用的普通构建环境，服务演练在隔离环境执行。
+
+```bash
+original="$space/original"
+revision=$(python3 -EsB -c 'import json,sys;print(json.load(open(sys.argv[1]))["main"])' "$pins")
+previous=91a7096a5f8d24a3277621ad53b84c1f2bfaa533
+git clone --no-hardlinks --no-checkout . "$original"
+(
+  cd "$original"
+  git checkout --detach "$revision"
+  sha256sum -c devtool.sha256
+  ./devtool config set -b config-origin-backend-origin-frontend
+  OUT=.local/exports/candidate-01 PORTABLE_BASELINE="$previous" RC_ONLINE_AUDIT=1 ./devtool build package --jobs 3
+  git archive --format=tar.gz --prefix="codex-rc-$revision/" -o "$space/original.tar.gz" "$revision"
+)
+python3 -EsB integration/original_release.py "$pins" "$original" "$original/.local/exports/candidate-01" \
+  "$previous" "$space/original.tar.gz" "$space/original-package.json"
+```
