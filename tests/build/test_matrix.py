@@ -1,14 +1,19 @@
 """Synthetic negative cases for the frozen matrix and cross-profile evidence rules."""
 
+import hashlib
 import io
 from pathlib import Path
 import tarfile
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
 import prepare_matrix as prepare
 from verify_matrix import compare, expect
+
+from scripts.build import testing
+from scripts.build.common import read, write
 
 
 class MatrixTests(unittest.TestCase):
@@ -57,6 +62,43 @@ class MatrixTests(unittest.TestCase):
                 }
             )
         )
+
+    def test_reviewed_browser_fixtures_only_apply_to_pinned_original_inputs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            task = SimpleNamespace(src=work / "src", frontend="frontend", data={"sources": {}})
+            task.data["sources"]["frontend"] = {"commit": testing.LEGACY_WEB}
+            tests = task.src / "frontend/tests/workspace"
+            tests.mkdir(parents=True)
+            support = work / "result/accessibility-fixture.json"
+            originals = {name: name.encode() for name in testing.FOCUS_ASSERTIONS}
+            new = b"reviewed test"
+            expected = hashlib.sha256(new).hexdigest()
+            fixes = {k: (hashlib.sha256(v).hexdigest(), expected) for k, v in originals.items()}
+            for name, body in originals.items():
+                (tests / name).write_bytes(body)
+            with patch.object(testing, "FOCUS_ASSERTIONS", fixes), patch.object(testing, "git") as show:
+                testing.accessibility_fixture(task, work)
+                write(task.src / "versions.json", {"framework": {"commit": "b" * 40}})
+                task.frontend = "rust-frontend"
+                testing.accessibility_fixture(task, work)
+                task.frontend = "frontend"
+                task.data["sources"]["frontend"]["commit"] = "c" * 40
+                testing.accessibility_fixture(task, work)
+                show.assert_not_called()
+                task.data["sources"]["frontend"]["commit"] = testing.LEGACY_WEB
+                show.return_value = b"unreviewed"
+                with self.assertRaisesRegex(ValueError, "Unexpected accessibility"):
+                    testing.accessibility_fixture(task, work)
+                self.assertFalse(support.exists())
+                self.assertTrue(all((tests / k).read_bytes() == v for k, v in originals.items()))
+                show.return_value = new
+                testing.accessibility_fixture(task, work)
+                self.assertEqual(len(read(support)["files"]), 2)
+                self.assertTrue(all((tests / name).read_bytes() == new for name in originals))
+                show.reset_mock()
+                testing.accessibility_fixture(task, work)
+                show.assert_not_called()
 
     def test_new_directory_and_safe_git_members(self):
         with tempfile.TemporaryDirectory() as tmp:

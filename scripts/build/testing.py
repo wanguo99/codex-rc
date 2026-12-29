@@ -1,5 +1,6 @@
 """Independent verification jobs. Published inputs are read-only between tasks."""
 
+import hashlib
 import os
 from pathlib import Path
 import re
@@ -76,28 +77,41 @@ def online(task, work, command):
             return
 
 
+# Only replay these two reviewed test fixes for the original frozen Web checkout.
+LEGACY_WEB = "9b68fa976d734ff71ae3ac42d74d9a41b14510c9"
+FOCUS_ASSERTIONS = {
+    "accessible-controls.mjs": (
+        "c9fe944a4dd92ebae364eb4c8e91951a22ab8f190b5340f62ddaaa7ef3909fa9",
+        "fe692c2d1191c3db064b91c10f9f589858c6d96dc8d41e827bacc0bd7e5b16f8",
+    ),
+    "interactions-settings.mjs": (
+        "f681028bb9f2b913cba5c36a9eee4b8e37b20f0a82c289f8c4466fc23c9f1227",
+        "1663838632d5e2d2b866930f490c0f625fb4351c7ce8de8a73b248e412fae87e",
+    ),
+}
+
+
 def accessibility_fixture(task, work):
-    """Use the reviewed focus assertion when replaying the exact pre-fix Web tree."""
+    """Replay the reviewed assertions in the temporary test copy, never in the Web build."""
     versions = work / "src/versions.json"
     if task.frontend != "frontend" or not versions.is_file():
         return
-    relative = "frontend/tests/workspace/accessible-controls.mjs"
-    fixture = work / "src" / relative
-    legacy = "c9fe944a4dd92ebae364eb4c8e91951a22ab8f190b5340f62ddaaa7ef3909fa9"
-    if not fixture.exists() or digest(fixture) != legacy:
+    if task.data["sources"][task.frontend]["commit"] != LEGACY_WEB:
         return
     revision = read(versions)["framework"]["commit"]
     require(re.fullmatch("[a-f0-9]{40}", revision), "Invalid test fixture revision")
-    fixture.write_bytes(git(task.src, "show", revision + ":" + relative))
-    fixed = digest(fixture)
-    require(
-        fixed == "fe692c2d1191c3db064b91c10f9f589858c6d96dc8d41e827bacc0bd7e5b16f8",
-        "Unexpected accessibility test fixture",
-    )
-    write(
-        work / "result/accessibility-fixture.json",
-        dict(commit=revision, path=relative, originalSha256=legacy, testSha256=fixed),
-    )
+    changed = []
+    for name, (legacy, fixed) in FOCUS_ASSERTIONS.items():
+        relative = "frontend/tests/workspace/" + name
+        fixture = work / "src" / relative
+        if not fixture.is_file() or digest(fixture) != legacy:
+            continue
+        body = git(task.src, "show", revision + ":" + relative)
+        require(hashlib.sha256(body).hexdigest() == fixed, "Unexpected accessibility test fixture")
+        fixture.write_bytes(body)
+        changed.append(dict(path=relative, originalSha256=legacy, testSha256=fixed))
+    if changed:
+        write(work / "result/accessibility-fixture.json", dict(commit=revision, files=changed))
 
 
 def web(task, work):
