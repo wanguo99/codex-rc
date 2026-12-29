@@ -14,7 +14,7 @@ trap 'rm -r -- "$work"' EXIT
 cache=${RUST_CROSS_CACHE:-$work/cache}
 mkdir -p "$cache" "$work/home" "$work/t" "$work/src"
 cache=$(realpath -e "$cache")
-git archive "$sha" frontend rust/Cargo.toml rust/Cargo.lock rust/src | tar -xf - -C "$work/src"
+git archive "$sha" frontend examples/rust-rc.toml scripts/github-release.pub rust/Cargo.toml rust/Cargo.lock rust/src | tar -xf - -C "$work/src"
 printf 'Cross-check %s %s\n' "$sha" "$image"
 docker run --rm --read-only -e CARGO_HOME=/work/t/cargo -e TMPDIR=/work/t -e TMP=/work/t -e TEMP=/work/t \
   --pull never --network none --user "$(id -u):$(id -g)" \

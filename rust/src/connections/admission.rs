@@ -191,6 +191,17 @@ impl Drop for Slot {
 }
 
 impl Admission {
+    pub(super) fn connecting(&self) -> Api<usize> {
+        Ok(self
+            .0
+            .lock()
+            .map_err(|_| INTERNAL)?
+            .entries
+            .values()
+            .filter(|entry| !entry.published && !entry.view.stopped.is_cancelled())
+            .count())
+    }
+
     // Only a hint for stopping the owner restore pass. register still checks
     // the limit under the same lock as the pending-slot insertion.
     pub(super) fn at_capacity(&self) -> bool {

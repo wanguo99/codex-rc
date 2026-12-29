@@ -51,6 +51,7 @@ struct Failure {
 
 #[derive(Default)]
 pub struct Hub {
+    pub(crate) metrics: Arc<crate::monitor::Counters>,
     pub(crate) watchers: crate::events::Watchers,
     admission: admission::Admission,
     startup: startup::Reads,
@@ -242,6 +243,31 @@ impl Drop for Lease {
 }
 
 impl Hub {
+    pub(crate) fn observations(&self) -> Api<crate::monitor::Targets> {
+        let entries: Vec<_> = self
+            .live
+            .lock()
+            .map_err(|_| INTERNAL)?
+            .values()
+            .cloned()
+            .collect();
+        let mut counts = crate::monitor::Targets {
+            connecting_targets: self.admission.connecting()?,
+            ..Default::default()
+        };
+        for live in entries {
+            if live.usable() {
+                let book = live.book()?;
+                counts.online_targets += 1;
+                counts.stale_scans += usize::from(book.scan.stale());
+                counts.degraded_scans += usize::from(book.scan.degraded());
+            } else {
+                counts.degraded_targets += 1;
+            }
+        }
+        Ok(counts)
+    }
+
     // Exercise the real poisoned-registry shutdown path without a live SSH
     // target. Only the synthetic service owns this lock.
     #[cfg(test)]
@@ -577,7 +603,10 @@ async fn establish(
     let notification_epoch = epoch.clone();
     let notification_owner = (t.owner.clone(), t.workspace.clone());
     authorize(app, user, t, mode).await?;
-    let data = Arc::new(Mutex::new(Book::default()));
+    let data = Arc::new(Mutex::new(Book {
+        metrics: app.hub.metrics.clone(),
+        ..Book::default()
+    }));
     let closed = app.stop.child_token();
     let invalid = Arc::new(AtomicBool::new(false));
     let events = data.clone();
@@ -653,6 +682,7 @@ async fn establish(
                         // verification. Discard any early state but keep the
                         // transport fence across the account transition.
                         *book = Book {
+                            metrics: book.metrics.clone(),
                             last_seq: sequence,
                             last_control_seq: sequence,
                             ..Book::default()

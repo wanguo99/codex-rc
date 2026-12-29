@@ -45,6 +45,7 @@ menu_sync mute_sync notifications order order_conflicts order_revocation order_w
 preference_latency preference_wait preferences proposal_pages session_menus terminal terminal_browser
 terminal_input terminal_observations terminal_poll terminal_slots terminal_transport order_receipts
 fleet_diagnostics update_access update_browser browser_receipts doctor service_exit key_status backup_keys
+update_jobs runtime_metrics online_backup web_rotation prepare_upgrade upgrade_cli reconciliation managed_updates package_info
 """.split()
 SELF_ISOLATED = {"windows_fixture", "macos_fixture", "first_use", "push_delivery", "self_socket"}
 OPTIONS = {

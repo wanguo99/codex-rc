@@ -11,6 +11,7 @@ mod doctor;
 mod events;
 mod interaction;
 mod listener;
+mod monitor;
 mod notifications;
 mod operations;
 mod platform;
@@ -50,23 +51,99 @@ async fn shutdown() -> std::io::Result<()> {
 
 #[tokio::main(worker_threads = 4)]
 async fn main() -> Result<()> {
-    let args = Cli::parse();
+    let mut argv: Vec<_> = std::env::args_os().collect();
+    if argv.get(1).is_some_and(|arg| arg == "prepare-upgrade") {
+        let request = config::Upgrade::parse_from(argv.into_iter().skip(1));
+        platform::require_user()?;
+        let result = store::upgrade::prepare(&request.data_dir, &request.restore_dir).await?;
+        println!("{result}");
+        return Ok(());
+    }
+    if argv
+        .get(1)
+        .is_some_and(|arg| arg == "--install-github-update")
+    {
+        argv[1] = "install-updater".into();
+    }
+    let args = Cli::parse_from(argv);
     if args.list_stubs {
         println!("{}", stubs::inventory());
         return Ok(());
     }
     if args.package_info {
-        println!(
-            "{}",
-            serde_json::json!({"version":env!("CARGO_PKG_VERSION"),"schemaVersion":store::SCHEMA,
-            "os":std::env::consts::OS,"arch":std::env::consts::ARCH,"apiVersion":2,"coreSessionsOnly":true,
-            "rustCommit":option_env!("CODEX_RC_RUST_COMMIT"),
-            "webCommit":option_env!("CODEX_RC_WEB_COMMIT"),
-            "buildProfile":option_env!("CODEX_RC_BUILD_PROFILE")})
+        anyhow::ensure!(
+            args.command.is_none(),
+            "--package-info takes no service or maintenance options"
         );
+        println!("{}", web::package_info().await?);
         return Ok(());
     }
     platform::require_user()?;
+    if let Some(config::Command::UpdateWorker { root }) = &args.command {
+        anyhow::ensure!(
+            args.data_dir.is_none() && args.config.is_none() && !args.check,
+            "Specify only the installed update root"
+        );
+        println!("{}", updates::worker::run(root).await?);
+        return Ok(());
+    }
+    if let Some(config::Command::InstallUpdater(form)) = args.command {
+        anyhow::ensure!(
+            args.data_dir.is_none() && args.config.is_none() && !args.check,
+            "Specify only update installation options"
+        );
+        println!("{}", form.run().await?);
+        return Ok(());
+    }
+    if let Some(
+        command @ (config::Command::Backup { .. }
+        | config::Command::VerifyBackup { .. }
+        | config::Command::RotateWebSessions { .. }),
+    ) = &args.command
+    {
+        anyhow::ensure!(
+            !args.check && args.config.is_none() && args.data_dir.is_none(),
+            "Only explicit offline paths are allowed"
+        );
+        let base = std::env::current_dir()?;
+        let result = match command {
+            config::Command::Backup { database } => {
+                let dir =
+                    store::snapshot::create(&config::resolve(&base, database.to_owned())?).await?;
+                serde_json::json!({"backup":dir.file_name().and_then(|s|s.to_str()), "restoreVerified":true})
+            }
+            config::Command::VerifyBackup {
+                backup_dir,
+                recovery_key,
+            } => {
+                let dir = config::resolve(&base, backup_dir.to_owned())?;
+                let key = if let Some(path) = recovery_key {
+                    config::resolve(&base, path.to_owned())?
+                } else {
+                    let parent = dir
+                        .parent()
+                        .filter(|p| p.file_name().and_then(|s| s.to_str()) == Some("backups"))
+                        .and_then(|p| p.parent())
+                        .ok_or_else(|| anyhow::anyhow!("Explicit recovery key required"))?;
+                    parent.join("backup-key")
+                };
+                store::snapshot::verify(&dir, &key).await?
+            }
+            config::Command::RotateWebSessions {
+                database,
+                from_version,
+            } => {
+                store::web_rotation::rotate(
+                    &config::resolve(&base, database.to_owned())?,
+                    *from_version,
+                )
+                .await?
+            }
+            _ => unreachable!(),
+        };
+        println!("{result}");
+        return Ok(());
+    }
     if let Some(config::Command::ExportAudit(export)) = args.command {
         anyhow::ensure!(
             !args.check && args.config.is_none() && args.data_dir.is_none(),

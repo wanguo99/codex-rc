@@ -348,6 +348,7 @@ async fn attach_inner(
     if t.plan_updates() != before {
         book.remember_plan(id);
     }
+    book.metrics.native_attachments.inc();
     book.changed();
     Ok(())
 }

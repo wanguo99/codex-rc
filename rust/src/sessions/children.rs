@@ -144,6 +144,7 @@ impl Book {
                 }
                 return had_hint;
             };
+            self.metrics.resolved_requests.inc();
             if let Some(entry) = t.pending.remove(&key)
                 && let Some(op) = entry.operation
             {

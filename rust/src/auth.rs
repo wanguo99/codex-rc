@@ -86,6 +86,10 @@ pub struct User {
     issued_at: f64,
 }
 impl User {
+    pub(crate) fn update_actor(&self) -> serde_json::Value {
+        json!({"user_id":self.id,"workspace_id":self.workspace,"device_id":self.device,"issued_at":self.issued_at})
+    }
+
     pub fn limit(&self, app: &App) -> Api<()> {
         app.limits
             .take_group(

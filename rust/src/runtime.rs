@@ -27,6 +27,7 @@ const CLEANUP: Duration = Duration::from_secs(1);
 #[derive(Default)]
 pub(crate) struct Tasks {
     // HTTP can go away while a COMMIT or an admitted operation is in flight.
+    observers: TaskTracker,
     pub(crate) requests: TaskTracker,
     pub(crate) settlements: TaskTracker,
     pub(crate) plans: TaskTracker,
@@ -68,6 +69,9 @@ async fn serve(
     connections::restart(app)
         .await
         .map_err(|_| anyhow!("Cannot read recovery policy"))?;
+    app.tasks
+        .observers
+        .spawn(crate::monitor::observe(app.clone()));
     let router = web::routes(app.clone());
     let acceptor = RustlsAcceptor::new(tls).acceptor(listener::Capacity::new());
     for listener in listeners {
@@ -128,6 +132,7 @@ async fn close(app: &App, control: &Control, servers: &mut Servers) -> Result<()
     // After the grace period a pending native write is ambiguous. Closing
     // only RC's side of the connection releases its waiter for settlement.
     app.stop.cancel();
+    let observations = timeout_at(Instant::now() + CLEANUP, drain(&app.tasks.observers)).await;
     let closed = app.hub.close();
     let workers = timeout_at(Instant::now() + CLEANUP, async {
         tokio::join!(drain(&app.tasks.connections), drain(&app.tasks.requests));
@@ -149,6 +154,7 @@ async fn close(app: &App, control: &Control, servers: &mut Servers) -> Result<()
     anyhow::ensure!(closed, "Unable to finish connection cleanup");
     anyhow::ensure!(!matches!(drained, Ok(false)), "HTTPS shutdown failed");
     persisted.map_err(|_| anyhow!("Unable to journal preference cleanup"))?;
+    observations.context("Metrics publisher did not finish")?;
     workers.context("Service workers did not finish")?;
     plans.context("Plan history writer did not finish")?;
     receipts.map_err(|_| anyhow!("Unable to settle pending operations"))?;
@@ -181,6 +187,7 @@ mod tests {
         assert!(app.draining.is_cancelled() && app.stop.is_cancelled());
         for tasks in [
             &app.workbenches,
+            &app.tasks.observers,
             &app.tasks.requests,
             &app.tasks.connections,
             &app.tasks.settlements,
@@ -215,6 +222,7 @@ mod tests {
         assert!(error.to_string().contains("recovery policy"));
         waiter.await?;
         assert_closed(&app).await;
+        assert!(!app.cfg.dir.join("operational-central.json").exists());
         let _new = listener::bind_all(None, address.port())?;
         Ok(())
     }
@@ -251,6 +259,16 @@ mod tests {
             .execute(&running.store.db)
             .await
         });
+        app.tasks
+            .observers
+            .spawn(crate::monitor::observe(app.clone()));
+        let path = app.cfg.dir.join("operational-central.json");
+        tokio::time::timeout(Duration::from_secs(2), async {
+            while !path.exists() {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await?;
         app.hub.poison_owner_registry();
         let err = close(&app, &Control::new(), &mut Servers::new())
             .await
@@ -273,6 +291,11 @@ mod tests {
         let (_tmp, app) = fixture().await?;
         let mut servers = Servers::new();
         servers.spawn(async { Err(std::io::Error::other("synthetic listener")) });
+        let observer = app.clone();
+        app.tasks.observers.spawn(async move {
+            observer.draining.cancelled().await;
+            assert!(!observer.store.db.is_closed());
+        });
         let ongoing = app.clone();
         let response = app.tasks.requests.spawn(async move {
             ongoing.draining.cancelled().await;

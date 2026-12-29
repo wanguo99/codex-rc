@@ -32,6 +32,7 @@ struct Feed {
     latest: Listener,
     appearance: watch::Sender<i64>,
     wake: Arc<Notify>,
+    tick: Arc<Mutex<Instant>>,
 }
 
 struct Page {
@@ -39,6 +40,7 @@ struct Page {
     device: String,
     feed: Option<Feed>,
     visible_until: Option<Instant>,
+    tick: Instant,
 }
 
 #[derive(Clone, Default)]
@@ -62,6 +64,23 @@ pub(super) struct StreamLease {
 }
 
 impl Watchers {
+    pub(crate) fn observations(&self, now: Instant) -> Api<crate::monitor::Streams> {
+        let stale = |tick| now.saturating_duration_since(tick) > Duration::from_secs(10);
+        let pages = self.pages.lock().map_err(|_| INTERNAL)?;
+        let mut stalled_feeds = std::collections::HashSet::new();
+        for feed in pages.values().filter_map(|p| p.feed.as_ref()) {
+            if feed.latest.has_changed().is_err() || stale(*feed.tick.lock().map_err(|_| INTERNAL)?)
+            {
+                stalled_feeds.insert(Arc::as_ptr(&feed.tick));
+            }
+        }
+        Ok(crate::monitor::Streams {
+            event_streams: pages.len(),
+            stalled_streams: pages.values().filter(|p| stale(p.tick)).count(),
+            stalled_feeds: stalled_feeds.len(),
+        })
+    }
+
     // A feed may also wake up on a timer or an unrelated native event.
     // Never let that snapshot split one committed multi-target order.
     pub(crate) fn preferences_committed(&self, lives: &[Arc<crate::connections::Live>]) {
@@ -154,6 +173,7 @@ impl Watchers {
                 device: device.to_owned(),
                 feed: None,
                 visible_until: None,
+                tick: Instant::now(),
             },
         );
         Ok(StreamLease {
@@ -183,6 +203,17 @@ impl Drop for StreamLease {
 }
 
 impl StreamLease {
+    pub(super) fn progress(&self) -> Api<()> {
+        self.watchers
+            .pages
+            .lock()
+            .map_err(|_| INTERNAL)?
+            .get_mut(&self.page)
+            .ok_or(INTERNAL)?
+            .tick = Instant::now();
+        Ok(())
+    }
+
     pub(super) fn visibility(&self, visible: bool, now: Instant) -> Api<()> {
         let mut pages = self.watchers.pages.lock().map_err(|_| INTERNAL)?;
         let page = pages.get_mut(&self.page).ok_or(INTERNAL)?;
@@ -230,6 +261,7 @@ impl Feed {
         let feed = Self {
             workspace: workspace.to_owned(),
             latest,
+            tick: Arc::new(Mutex::new(Instant::now())),
             wake: Arc::new(Notify::new()),
             appearance: watch::channel(0).0,
         };
@@ -238,11 +270,16 @@ impl Feed {
         let group = workspace.to_owned();
         let changes = app.hub.changes.subscribe();
         let wake = feed.wake.clone();
+        let tick = feed.tick.clone();
         app.workbenches.spawn(async move {
             tokio::select! {
                 _ = hub.draining.cancelled() => {},
                 _ = sender.closed() => {},
-                _ = collect(&sender, &wake, changes, || snapshot(&hub, &owner, &group)) => {},
+                _ = collect(&sender, &wake, changes, || {
+                    let data=snapshot(&hub,&owner,&group)?;
+                    *tick.lock().map_err(|_|INTERNAL)?=Instant::now();
+                    Ok(data)
+                }) => {},
             }
         });
         feed
@@ -312,6 +349,7 @@ mod tests {
             Feed {
                 workspace: workspace.to_owned(),
                 latest,
+                tick: Arc::new(Mutex::new(Instant::now())),
                 wake: Arc::new(Notify::new()),
                 appearance: watch::channel(0).0,
             },

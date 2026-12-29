@@ -1,7 +1,8 @@
-//! Versioned bootstrap of a *new* central image. Installed directories must
-//! pass the read-only serving checks. This is not an in-place upgrade path.
+//! Frozen schema steps for new central images and explicit offline copies.
+//! Serving an installed database never calls the offline migration path.
 use super::{SCHEMA, SqliteConnection};
 use anyhow::{Context, Result, ensure};
+use sqlx::Connection;
 
 const STEPS: &str = include_str!("../migrations.sql");
 const BASE: i64 = 18;
@@ -46,15 +47,53 @@ pub(super) async fn initialize(db: &mut SqliteConnection) -> Result<()> {
     advance(db, BASE + 1, SCHEMA).await
 }
 
+async fn definitions(db: &mut SqliteConnection) -> Result<Vec<(String, String)>> {
+    Ok(sqlx::query_as(
+        "SELECT name,sql FROM sqlite_schema WHERE sql IS NOT NULL
+         AND name NOT GLOB 'sqlite_*'
+         AND NOT (type='table' AND name='restore_checkpoint') ORDER BY name",
+    )
+    .fetch_all(db)
+    .await?)
+}
+
+/// Verify the archived revision before allowing any trigger to execute on a
+/// recovered copy. The optional recovery checkpoint is checked separately.
+pub(super) async fn verify_legacy(db: &mut SqliteConnection, version: i64) -> Result<()> {
+    ensure!(
+        (21..=24).contains(&version),
+        "Expected a supported legacy schema"
+    );
+    let mut reference = SqliteConnection::connect("sqlite::memory:").await?;
+    advance(&mut reference, 1, version).await?;
+    ensure!(
+        definitions(db).await? == definitions(&mut reference).await?,
+        "Unexpected legacy database definitions"
+    );
+    Ok(())
+}
+
+/// Only the migration transaction of a verified, disposable copy calls this.
+pub(super) async fn upgrade_copy(
+    db: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+    version: i64,
+) -> Result<()> {
+    ensure!(
+        (21..=24).contains(&version) && super::Store::check_schema(db, 21).await? == version,
+        "Unexpected offline upgrade version"
+    );
+    advance(db, version + 1, SCHEMA).await?;
+    super::Store::verify_layout(db, true).await
+}
+
+#[cfg(test)]
+pub(super) async fn legacy_fixture(db: &mut SqliteConnection, version: i64) -> Result<()> {
+    advance(db, 1, version).await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sqlx::Connection;
-
-    async fn definitions(db: &mut SqliteConnection) -> Result<Vec<(String, String)>> {
-        Ok(sqlx::query_as("SELECT name,sql FROM sqlite_schema WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' ORDER BY name")
-            .fetch_all(db).await?)
-    }
 
     #[tokio::test]
     async fn new_image_matches_frozen_schema_without_adopting_any_existing_store() -> Result<()> {

@@ -62,6 +62,10 @@ impl Reads {
         counts
     }
 
+    pub(crate) fn total(&self) -> usize {
+        self.native.active_len() + self.snapshots.active_len()
+    }
+
     pub fn validate(&self) -> anyhow::Result<()> {
         anyhow::ensure!(
             !Arc::ptr_eq(&self.native, &self.snapshots),

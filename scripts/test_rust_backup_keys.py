@@ -25,6 +25,8 @@ DB = "central.sqlite3"
 ENVELOPE = "key-envelope"
 MANIFEST = "manifest.json"
 RECOVERY = "backup-key"
+PERSONAL = DB + ".personal.sqlite3"
+COMPANION = "rust-snapshot.json"
 
 
 def seal(binary, state, stage, *, ok=True):
@@ -153,6 +155,17 @@ def python_to_rust(binary, root):
             (first / MANIFEST).write_bytes(value)
             verify(binary, first, key, ok=False)
         (first / MANIFEST).write_bytes(manifest)
+        verify(binary, first, key)
+        # Python's three files remain sufficient for envelope verification.
+        # A partial Rust sidecar, or a forged pair, must never be silently ignored.
+        for extra in (COMPANION, PERSONAL):
+            file = first / extra
+            file.write_bytes(b"{}")
+            file.chmod(0o600)
+            verify(binary, first, key, ok=False)
+        (first / COMPANION).unlink()
+        verify(binary, first, key, ok=False)
+        (first / PERSONAL).unlink()
         verify(binary, first, key)
 
 

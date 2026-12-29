@@ -51,6 +51,9 @@ if [[ $1 == cargo ]]; then
   opts+=(-e CARGO_NET_OFFLINE=true -e CARGO_BUILD_JOBS=8
     --mount "type=bind,src=$PWD/rust,dst=/work/src/rust,readonly"
     --mount "type=bind,src=$PWD/rust/target,dst=/work/src/rust/target")
+  for f in examples/rust-rc.toml scripts/github-release.pub; do
+    opts+=(--mount "type=bind,src=$PWD/$f,dst=/work/src/$f,readonly")
+  done
   for f in package.json package-lock.json; do
     opts+=(--mount "type=bind,src=$PWD/frontend/$f,dst=/work/src/frontend/$f,readonly")
   done
@@ -82,7 +85,8 @@ for d in backend scripts tests docs rust/src; do
   fi
   opts+=(--mount "type=bind,src=$src,dst=/work/src/$d,readonly")
 done
-opts+=(-e PYTHONPATH=/work/src/backend:/work/src/scripts:/work/src/tests -e PYTHONUNBUFFERED=1
+opts+=(--mount "type=bind,src=$PWD/examples/rust-rc.toml,dst=/work/src/examples/rust-rc.toml,readonly"
+  -e PYTHONPATH=/work/src/backend:/work/src/scripts:/work/src/tests -e PYTHONUNBUFFERED=1
   --mount "type=bind,src=$(realpath "$binary"),dst=/work/candidate,readonly"
   --mount "type=bind,src=$PWD/.venv/lib/python3.13/site-packages,dst=/opt/python/lib/python3.13/site-packages,readonly")
 docker run "${opts[@]}" "$id" bash -euc '

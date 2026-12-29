@@ -18,7 +18,7 @@ use tokio_util::{sync::CancellationToken, task::TaskTracker};
 
 use crate::{auth, config::Config, store::Store};
 mod assets;
-pub(crate) use assets::built as frontend_built;
+pub(crate) use assets::{built as frontend_built, package_info};
 
 pub type Api<T = Json<Value>> = Result<T, Fault>;
 

@@ -20,7 +20,7 @@ pub struct Cli {
     /// Check existing configuration, schema and certificate without starting.
     #[arg(long, conflicts_with = "package_info")]
     pub check: bool,
-    #[arg(long)]
+    #[arg(long, conflicts_with_all = ["config","data_dir"])]
     pub package_info: bool,
     /// Print the outstanding v2 HTTP routes as JSON without opening a data directory.
     #[arg(long, conflicts_with_all = ["check", "package_info"])]
@@ -42,10 +42,55 @@ impl Cli {
     }
 }
 
+#[derive(Parser)]
+#[command(
+    name = "codex-rc prepare-upgrade",
+    about = "Prepare a quarantined copy of a stopped legacy installation"
+)]
+pub(crate) struct Upgrade {
+    #[arg(long, value_parser=absolute)]
+    pub data_dir: PathBuf,
+    #[arg(long, value_parser=absolute)]
+    pub restore_dir: PathBuf,
+}
+
+fn absolute(path: &str) -> Result<PathBuf, &'static str> {
+    let path = PathBuf::from(path);
+    path.is_absolute()
+        .then_some(path)
+        .ok_or("Expected an absolute directory")
+}
+
 #[derive(Subcommand)]
 pub enum Command {
     /// Verify private state, SSH policy and local TLS readiness.
     Doctor,
+    /// Stage a managed updater policy and service for an installed Rust binary.
+    InstallUpdater(crate::updates::managed::Install),
+    /// Consume at most one update request or scheduled check for this installation.
+    UpdateWorker {
+        #[arg(long)]
+        root: PathBuf,
+    },
+    /// Back up a running Rust instance and verify the staged images before publication.
+    Backup {
+        #[arg(long)]
+        database: PathBuf,
+    },
+    /// Rehearse an isolated restore with a separate recovery key.
+    VerifyBackup {
+        #[arg(long)]
+        backup_dir: PathBuf,
+        #[arg(long)]
+        recovery_key: Option<PathBuf>,
+    },
+    /// Rotate the Web authentication key in a stopped instance.
+    RotateWebSessions {
+        #[arg(long)]
+        database: PathBuf,
+        #[arg(long)]
+        from_version: i64,
+    },
     /// Show credential and Web session key versions in an explicit offline database.
     KeyStatus {
         #[arg(long)]

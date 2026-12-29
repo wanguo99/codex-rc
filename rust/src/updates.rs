@@ -4,9 +4,12 @@
 //! installed updater may consume the queue; this module never starts a
 //! process, contacts GitHub, SSH, or Codex, and never reports an install as
 //! completed merely because it was accepted.
+mod discovery;
+pub(crate) mod managed;
+pub(crate) mod worker;
 use crate::{
     auth::User,
-    web::{Api, App, BAD, DENIED, INTERNAL, INVALID_BODY},
+    web::{Api, App, DENIED, INTERNAL, INVALID_BODY},
 };
 use axum::{
     Json, Router,
@@ -18,7 +21,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
     fs,
-    path::{Path, PathBuf},
+    path::Path,
     time::{SystemTime, UNIX_EPOCH},
 };
 use uuid::Uuid;
@@ -41,7 +44,8 @@ struct Preferences {
     period: Period,
     strategy: Strategy,
     channel: Channel,
-    revision: Option<String>,
+    #[serde(deserialize_with = "Option::deserialize")]
+    revision: Option<Uuid>,
     #[serde(default)]
     confirm_automatic: bool,
 }
@@ -57,14 +61,14 @@ struct Request {
     target: Option<String>,
 }
 
-#[derive(Clone, Copy, Deserialize, Serialize)]
+#[derive(Clone, Copy, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 enum Action {
     Check,
     Install,
     Configure,
 }
-#[derive(Clone, Copy, Deserialize, Serialize)]
+#[derive(Clone, Copy, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 enum Period {
     Daily,
@@ -72,14 +76,14 @@ enum Period {
     Monthly,
     Off,
 }
-#[derive(Clone, Copy, Deserialize, Serialize)]
+#[derive(Clone, Copy, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 enum Strategy {
     Notify,
     Ignore,
     Auto,
 }
-#[derive(Clone, Copy, Deserialize, Serialize)]
+#[derive(Clone, Copy, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 enum Channel {
     Stable,
@@ -115,7 +119,7 @@ impl Channel {
 }
 
 fn invalid() -> crate::web::Fault {
-    BAD
+    INVALID_BODY
 }
 fn conflict(message: &'static str) -> crate::web::Fault {
     crate::web::Fault(StatusCode::CONFLICT, "HTTP_409", message)
@@ -141,45 +145,13 @@ fn read_named(dir: &Path, name: &str) -> Api<Option<Value>> {
 }
 
 fn atomic_write(dir: &Path, name: &str, value: &Value) -> Api<()> {
-    let tmp = dir.join(format!(".{name}.{}.tmp", Uuid::new_v4()));
     let bytes = serde_json::to_vec(value).map_err(|_| INTERNAL)?;
-    let result = (|| {
-        fs::write(&tmp, bytes).map_err(|_| INTERNAL)?;
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            fs::set_permissions(&tmp, fs::Permissions::from_mode(0o600)).map_err(|_| INTERNAL)?;
-        }
-        fs::rename(&tmp, dir.join(name)).map_err(|_| INTERNAL)
-    })();
-    if result.is_err() {
-        let _ = fs::remove_file(tmp);
-    }
-    result
+    crate::platform::replace_private(&dir.join(name), &bytes).map_err(|_| INTERNAL)
 }
 
-struct MailboxLock(PathBuf);
-impl Drop for MailboxLock {
-    fn drop(&mut self) {
-        let _ = fs::remove_file(&self.0);
-    }
-}
-fn lock(dir: &Path) -> Api<MailboxLock> {
-    let path = dir.join(LOCK);
-    match fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&path)
-    {
-        Ok(file) => {
-            drop(file);
-            Ok(MailboxLock(path))
-        }
-        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
-            Err(conflict("已有更新任务正在处理，请稍后再试。"))
-        }
-        Err(_) => Err(INTERNAL),
-    }
+fn lock(dir: &Path) -> Api<crate::platform::InstanceLock> {
+    crate::platform::named_lock(dir, LOCK)
+        .map_err(|_| conflict("已有更新任务正在处理，请稍后再试。"))
 }
 
 fn number() -> f64 {
@@ -189,54 +161,92 @@ fn number() -> f64 {
         .as_secs_f64()
 }
 
+fn commit_id(text: &str) -> bool {
+    text.len() == 40
+        && text
+            .bytes()
+            .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
+}
+
 fn status(dir: &Path) -> Api<Value> {
     let policy = read_named(dir, POLICY)?.unwrap_or_else(|| json!({}));
     let mut cache = read_named(dir, CACHE)?.unwrap_or_else(|| json!({}));
     let mut job = read_named(dir, JOB)?.unwrap_or_else(|| json!({}));
-    let managed = policy
-        .get("managed")
-        .and_then(Value::as_bool)
-        .unwrap_or(false);
-    let channel = policy
-        .get("channel")
-        .and_then(Value::as_str)
-        .unwrap_or("stable");
-    if cache.get("channel").and_then(Value::as_str) != Some(channel) {
+    let managed = policy["managed"] == true;
+    let channel = channel(&policy);
+    let publisher = managed::local_binding(dir, &policy);
+    let local_commit = cache["localCommit"]
+        .as_str()
+        .filter(|v| commit_id(v))
+        .map(str::to_owned);
+    let local = cache["source"] == "local";
+    if cache.get("channel").is_some_and(|c| c != channel)
+        || cache
+            .get("source")
+            .is_some_and(|s| s != "local" && s != "github")
+        || local
+            && (publisher.is_none()
+                || local_commit.is_none()
+                || cache["localPublisher"] != policy["localPublisher"]
+                || cache["publisherBinding"] != policy["publisherBinding"])
+    {
         cache = json!({});
     }
-    if job.get("channel").and_then(Value::as_str) != Some(channel) {
+    if job.get("channel").is_some_and(|c| c != channel) {
         job = json!({});
     }
-    let state = job.get("state").and_then(Value::as_str).unwrap_or("idle");
-    let install_phase = match (job.get("action").and_then(Value::as_str), state) {
-        (Some("install"), "switching") => Some(
-            if job
-                .get("restarting")
-                .and_then(Value::as_bool)
-                .unwrap_or(false)
-            {
-                "restarting"
-            } else {
-                "installing"
-            },
-        ),
-        (Some("install"), value) if ["queued", "downloading", "verifying"].contains(&value) => {
-            Some(value)
-        }
+    let state = job["state"].as_str().unwrap_or("idle");
+    if !ACTIVE.contains(&state)
+        && !matches!(
+            state,
+            "idle" | "completed" | "failed" | "rolledBack" | "interrupted"
+        )
+    {
+        return Err(INTERNAL);
+    }
+    let phase = match (job["action"].as_str(), state) {
+        (Some("install"), "switching") => Some(if job["restarting"] == true {
+            "restarting"
+        } else {
+            "installing"
+        }),
+        (Some("install"), "queued" | "downloading" | "verifying") => Some(state),
         _ => None,
     };
+    let progress = |key: &str| {
+        if phase == Some("downloading") {
+            job[key].as_u64()
+        } else {
+            None
+        }
+    };
+    let period = policy["period"].as_str().unwrap_or("daily");
+    let strategy = policy["strategy"].as_str().unwrap_or("notify");
+    if !matches!(period, "daily" | "weekly" | "monthly" | "off")
+        || !matches!(strategy, "notify" | "ignore" | "auto")
+        || !matches!(channel, "stable" | "preview")
+    {
+        return Err(INTERNAL);
+    }
+    let github = cache["source"] != "local";
+    let latest = cache["latest"].as_str();
+    let installable = managed
+        && cache["installable"] == true
+        && if github {
+            latest.is_some_and(|v| !v.is_empty())
+        } else {
+            local_commit.is_some()
+        };
     Ok(json!({
-        "source": cache.get("source").and_then(Value::as_str).unwrap_or("github"),
-        "localAvailable": false, "localCommit": null,
-        "period": policy.get("period").and_then(Value::as_str).unwrap_or("off"),
-        "strategy": policy.get("strategy").and_then(Value::as_str).unwrap_or("ignore"),
-        "revision": policy.get("revision").and_then(Value::as_str),
-        "managed": managed, "configurable": managed || portable(&policy), "latest": cache.get("latest").and_then(Value::as_str),
-        "currentCommit": cache.get("currentCommit").and_then(Value::as_str), "channel": channel,
-        "checkedAt": cache.get("checkedAt"), "installable": managed && cache.get("installable").and_then(Value::as_bool).unwrap_or(false),
-        "state": state, "installPhase": install_phase, "downloadedBytes": cache.get("downloadedBytes"),
-        "totalBytes": cache.get("totalBytes"), "operationId": job.get("id"),
-        "error": job.get("error").or_else(|| cache.get("error"))
+        "source": if github {"github"} else {"local"},
+        "localAvailable": publisher.is_some(), "localCommit": if github {None} else {local_commit},
+        "period":period,"strategy":strategy,"revision":policy["revision"].as_str(),
+        "managed": managed, "configurable": (managed && policy["policyVersion"] == 2) || portable(&policy),
+        "latest": latest, "currentCommit":cache["currentCommit"].as_str(), "channel": channel,
+        "checkedAt": cache["checkedAt"].as_f64(), "installable": installable,
+        "state":state,"installPhase":phase,"downloadedBytes":progress("downloadedBytes"),
+        "totalBytes":progress("totalBytes"),"operationId":job["id"].as_str(),
+        "error":job["error"].as_str().filter(|s|!s.is_empty()).or_else(||cache["error"].as_str())
     }))
 }
 
@@ -252,6 +262,12 @@ fn portable(policy: &Value) -> bool {
 fn enabled(dir: &Path, user: &User) -> Api<Value> {
     admin(user)?;
     let policy = read_named(dir, POLICY).map_err(|_| DENIED)?.ok_or(DENIED)?;
+    if policy
+        .get("channel")
+        .is_some_and(|v| v != "stable" && v != "preview")
+    {
+        return Err(DENIED);
+    }
     let allowed = portable(&policy)
         || (policy.get("managed") == Some(&Value::Bool(true))
             && policy.get("portable").is_none_or(|v| v == false)
@@ -274,6 +290,7 @@ async fn read(State(app): State<App>, user: User) -> Api {
     user.recheck(&app).await?;
     let policy = enabled(&app.cfg.dir, &user)?;
     let view = status(&app.cfg.dir)?;
+    user.recheck(&app).await?;
     if enabled(&app.cfg.dir, &user)? != policy {
         return Err(DENIED);
     }
@@ -307,51 +324,47 @@ async fn submit(
             let Some(settings) = request.settings else {
                 return Err(invalid());
             };
-            if request.target.is_some()
-                || matches!(settings.strategy, Strategy::Auto)
-                    && (!managed
-                        || !settings.confirm_automatic
-                        || matches!(settings.period, Period::Off))
+            if request.target.is_some() {
+                return Err(invalid());
+            }
+            if !current["configurable"].as_bool().unwrap_or(false)
+                || settings.strategy == Strategy::Auto
+                    && (!managed || !settings.confirm_automatic || settings.period == Period::Off)
             {
                 return Err(conflict("此安装不支持所选策略，或缺少自动升级确认。"));
             }
-            if active(&current) {
-                return Err(conflict("已有更新任务正在处理，请稍后再试。"));
+            let operation = request.operation_id.to_string();
+            let old = current["revision"].as_str();
+            if old == Some(&operation) {
+                if policy["owner"] != user.id
+                    || current["period"] != settings.period.text()
+                    || current["strategy"] != settings.strategy.text()
+                    || current["channel"] != settings.channel.text()
+                {
+                    return Err(conflict("操作编号已被其他设置使用。"));
+                }
+            } else {
+                let prior = settings.revision.map(|id| id.to_string());
+                let job = read_named(&app.cfg.dir, JOB)?.unwrap_or(Value::Null);
+                if prior.as_deref() != old || active(&job) || job["id"] == operation {
+                    return Err(conflict("更新设置已变更或有任务正在处理，请重新读取。"));
+                }
+                policy["period"] = json!(settings.period.text());
+                policy["strategy"] = json!(settings.strategy.text());
+                policy["channel"] = json!(settings.channel.text());
+                policy["revision"] = json!(operation);
+                policy["owner"] = json!(user.id);
+                atomic_write(&app.cfg.dir, POLICY, &policy)?;
             }
-            let old = current.get("revision").and_then(Value::as_str);
-            if settings.revision.as_deref() != old && settings.revision.is_some() {
-                return Err(conflict("更新设置已变更，请重新读取。"));
-            }
-            policy["period"] = json!(settings.period.text());
-            policy["strategy"] = json!(settings.strategy.text());
-            policy["channel"] = json!(settings.channel.text());
-            policy["revision"] = json!(request.operation_id.to_string());
-            policy["owner"] = json!(user.id);
-            atomic_write(&app.cfg.dir, POLICY, &policy)?;
         }
-        Action::Check => {
-            if request.settings.is_some() || request.target.is_some() {
+        Action::Check | Action::Install => {
+            if request.settings.is_some() {
                 return Err(invalid());
             }
-            enqueue(&app.cfg.dir, &user.id, channel(&current), &request, false)?;
-        }
-        Action::Install => {
-            if !managed {
+            if !managed && (request.action != Action::Check || request.target.is_some()) {
                 return Err(DENIED);
             }
-            if request.settings.is_some() || request.target.is_none() {
-                return Err(invalid());
-            }
-            let expected = current.get("latest").and_then(Value::as_str);
-            if !current
-                .get("installable")
-                .and_then(Value::as_bool)
-                .unwrap_or(false)
-                || expected != request.target.as_deref()
-            {
-                return Err(conflict("候选版本已变化，请重新检查。"));
-            }
-            enqueue(&app.cfg.dir, &user.id, channel(&current), &request, true)?;
+            enqueue(&app.cfg.dir, &user.update_actor(), &policy, &request)?;
         }
     }
     let response = status(&app.cfg.dir)?;
@@ -373,35 +386,55 @@ fn active(state: &Value) -> bool {
         .is_some_and(|value| ACTIVE.contains(&value))
 }
 
-fn enqueue(dir: &Path, user_id: &str, channel: &str, request: &Request, install: bool) -> Api<()> {
+fn enqueue(dir: &Path, actor: &Value, policy: &Value, request: &Request) -> Api<bool> {
     let existing = read_named(dir, JOB)?.unwrap_or_else(|| json!({}));
-    if existing.get("id").and_then(Value::as_str) == Some(&request.operation_id.to_string()) {
-        let same_action = existing.get("action").and_then(Value::as_str)
-            == Some(if install { "install" } else { "check" });
-        let same_target =
-            existing.get("target").and_then(Value::as_str) == request.target.as_deref();
-        let same_actor = existing
-            .pointer("/identity/user_id")
-            .and_then(Value::as_str)
-            == Some(user_id);
-        let same_channel = existing.get("channel").and_then(Value::as_str) == Some(channel);
-        if same_action && same_target && same_actor && same_channel {
-            return Ok(());
+    let operation = request.operation_id.to_string();
+    let install = request.action == Action::Install;
+    let channel = channel(policy);
+    let target = json!(request.target);
+    if existing["id"] == operation {
+        if existing["action"] == json!(request.action)
+            && existing["target"] == target
+            && existing["identity"]["user_id"] == actor["user_id"]
+            && existing["channel"] == channel
+        {
+            return Ok(false);
         }
         return Err(conflict("操作编号已被其他更新任务使用。"));
     }
-    if existing
-        .get("state")
-        .and_then(Value::as_str)
-        .is_some_and(|value| ACTIVE.contains(&value))
+    let submitted = number();
+    if active(&existing)
+        || policy["revision"] == operation
+        || (install
+            && existing["action"] == "install"
+            && submitted - existing["submitted"].as_f64().unwrap_or(0.0) < 15.0)
     {
         return Err(conflict("已有更新任务正在处理，请稍后再试。"));
+    }
+    let current = status(dir)?;
+    let expected = if current["source"] == "local" {
+        &current["localCommit"]
+    } else {
+        &current["latest"]
+    };
+    if (install
+        && (target.as_str().is_none_or(str::is_empty)
+            || current["installable"] != true
+            || expected != &target))
+        || (!install && request.target.is_some())
+    {
+        return Err(conflict("候选版本已变化，请重新检查。"));
     }
     atomic_write(
         dir,
         JOB,
-        &json!({"id":request.operation_id.to_string(),"action":if install { "install" } else { "check" },"target":request.target,"channel":channel,"identity":{"user_id":user_id},"submitted":number(),"state":"queued"}),
-    )
+        &json!({
+            "id":operation, "action":request.action, "target":target,"channel":channel,
+            "identity":actor,"submitted":submitted,"state":"queued","source":current["source"],
+            "revision":policy["revision"],"enrollment":policy["enrollment"]
+        }),
+    )?;
+    Ok(true)
 }
 
 pub fn routes() -> Router<App> {
@@ -411,10 +444,34 @@ pub fn routes() -> Router<App> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn private() -> (tempfile::TempDir, std::path::PathBuf) {
+        #[cfg(windows)]
+        let root = tempfile::tempdir_in(crate::platform::user_local_appdata().unwrap()).unwrap();
+        #[cfg(not(windows))]
+        let root = tempfile::tempdir().unwrap();
+        #[cfg(unix)]
+        let directory = root.path().canonicalize().unwrap().join("state");
+        #[cfg(not(unix))]
+        let directory = root.path().join("state");
+        crate::platform::create_dir(&directory).unwrap();
+        (root, directory)
+    }
+
+    #[test]
+    fn process_lock_is_reusable_and_cannot_be_bypassed_by_a_second_writer() {
+        let (_root, dir) = private();
+        let lease = lock(&dir).unwrap();
+        assert!(matches!(lock(&dir),Err(e) if e.0==StatusCode::CONFLICT));
+        drop(lease);
+        assert!(dir.join(LOCK).is_file());
+        lock(&dir).unwrap();
+    }
+
     #[test]
     fn status_defaults_are_not_a_fake_success() {
-        let dir = tempfile::tempdir().unwrap();
-        let value = status(dir.path()).unwrap();
+        let (_root, dir) = private();
+        let value = status(&dir).unwrap();
         assert_eq!(value["state"], "idle");
         assert_eq!(value["managed"], false);
         assert_eq!(value["installable"], false);
@@ -423,7 +480,7 @@ mod tests {
 
     #[test]
     fn queue_is_durable_and_same_operation_is_idempotent() {
-        let dir = tempfile::tempdir().unwrap();
+        let (_root, dir) = private();
         let operation = Uuid::new_v4();
         let request = Request {
             operation_id: operation,
@@ -431,9 +488,21 @@ mod tests {
             settings: None,
             target: None,
         };
-        enqueue(dir.path(), "admin-id", "stable", &request, false).unwrap();
-        enqueue(dir.path(), "admin-id", "stable", &request, false).unwrap();
-        let value = status(dir.path()).unwrap();
+        enqueue(
+            &dir,
+            &json!({"user_id":"admin-id"}),
+            &json!({"channel":"stable"}),
+            &request,
+        )
+        .unwrap();
+        enqueue(
+            &dir,
+            &json!({"user_id":"admin-id"}),
+            &json!({"channel":"stable"}),
+            &request,
+        )
+        .unwrap();
+        let value = status(&dir).unwrap();
         assert_eq!(value["state"], "queued");
         assert_eq!(value["operationId"], operation.to_string());
         assert_eq!(value["error"], Value::Null);
@@ -441,27 +510,27 @@ mod tests {
 
     #[test]
     fn cache_from_another_channel_is_not_published() {
-        let dir = tempfile::tempdir().unwrap();
+        let (_root, dir) = private();
         atomic_write(
-            dir.path(),
+            &dir,
             POLICY,
             &json!({"managed":true,"channel":"stable","period":"daily","strategy":"notify"}),
         )
         .unwrap();
         atomic_write(
-            dir.path(),
+            &dir,
             CACHE,
             &json!({"channel":"preview","latest":"9.9.9","installable":true}),
         )
         .unwrap();
-        let value = status(dir.path()).unwrap();
+        let value = status(&dir).unwrap();
         assert!(value["latest"].is_null());
         assert_eq!(value["installable"], false);
     }
 
     #[test]
     fn operation_id_cannot_be_replayed_by_another_actor() {
-        let dir = tempfile::tempdir().unwrap();
+        let (_root, dir) = private();
         let operation = Uuid::new_v4();
         let request = Request {
             operation_id: operation,
@@ -469,29 +538,40 @@ mod tests {
             settings: None,
             target: None,
         };
-        enqueue(dir.path(), "first-admin", "stable", &request, false).unwrap();
+        enqueue(
+            &dir,
+            &json!({"user_id":"first-admin"}),
+            &json!({"channel":"stable"}),
+            &request,
+        )
+        .unwrap();
         assert_eq!(
-            enqueue(dir.path(), "second-admin", "stable", &request, false),
+            enqueue(
+                &dir,
+                &json!({"user_id":"second-admin"}),
+                &json!({"channel":"stable"}),
+                &request
+            ),
             Err(conflict("操作编号已被其他更新任务使用。"))
         );
     }
 
     #[test]
     fn queued_job_from_another_channel_is_not_published_or_replayed() {
-        let dir = tempfile::tempdir().unwrap();
+        let (_root, dir) = private();
         atomic_write(
-            dir.path(),
+            &dir,
             POLICY,
             &json!({"managed":true,"channel":"stable","period":"daily","strategy":"notify"}),
         )
         .unwrap();
         atomic_write(
-            dir.path(),
+            &dir,
             JOB,
             &json!({"id":Uuid::new_v4().to_string(),"action":"check","channel":"preview","state":"queued"}),
         )
         .unwrap();
-        let value = status(dir.path()).unwrap();
+        let value = status(&dir).unwrap();
         assert_eq!(value["state"], "idle");
         assert!(value["operationId"].is_null());
     }

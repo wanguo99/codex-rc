@@ -17,6 +17,15 @@ if [[ $mode != prepare ]]; then
   git diff --quiet "$sha" -- && git diff --cached --quiet "$sha" -- ||
     { echo 'Commit tracked changes before building.' >&2; exit 1; }
 fi
+# Stop immediately on any verified audit failure. Incomplete receipts leave a
+# distinct exit code even if every independent offline test subsequently passes.
+quality=0
+if [[ $mode == test ]]; then
+  bash scripts/verify-rust-quality.sh "$sha" || quality=$?
+  if [[ $quality != 0 && $quality != 2 ]]; then exit "$quality"; fi
+  [[ $(git rev-parse --verify HEAD) == "$sha" ]] || { echo 'Test source changed.' >&2; exit 1; }
+fi
+base=""
 suffix=rust
 if [[ $mode == package || $mode == update ]]; then suffix=rust-$mode; fi
 out=${OUT:-$PWD/.local/artifacts/$sha/$suffix}
@@ -54,6 +63,8 @@ else
       --mount "type=bind,src=$work/previous/codex-rc,dst=/previous,readonly" \
       "$image" /previous --package-info > "$work/observed.json"
     cmp "$work/previous/package-info.json" "$work/observed.json"
+    base=$(python3 -IB -c 'import json,sys;print(json.load(open(sys.argv[1]))["rustCommit"])' "$work/observed.json")
+    git archive "$base" frontend | tar -xf - -C "$work/previous"
   fi
 fi
 printf 'root:x:0:0:root:/root:/bin/bash\nbuilder:x:%s:%s:builder:/work/home:/bin/bash\n' "$(id -u)" "$(id -g)" > "$work/passwd"
@@ -92,7 +103,7 @@ if [[ $mode == prepare ]]; then
 fi
 echo "Building $sha with $image"
 docker run "${opts[@]}" --network none -e CARGO_NET_OFFLINE=true -e npm_config_offline=true \
-  -e MODE="$mode" -e BUNDLED="$bundled" -e CODEX_RC_RUST_COMMIT="$sha" \
+  -e MODE="$mode" -e PREVIOUS_COMMIT="$base" -e BUNDLED="$bundled" -e CODEX_RC_RUST_COMMIT="$sha" \
   -e CODEX_RC_WEB_COMMIT="$sha" -e CODEX_RC_BUILD_PROFILE="$mode" "$image" bash -ec '
   set -euo pipefail
   if [[ $BUNDLED == 1 ]]; then
@@ -105,6 +116,13 @@ docker run "${opts[@]}" --network none -e CARGO_NET_OFFLINE=true -e npm_config_o
   rustc --version
   npm --prefix frontend ci --no-audit --no-fund --offline
   npm --prefix frontend run build
+  node scripts/rust_candidate_assets.mjs frontend > /work/t/asset-budgets.json
+  review=()
+  if [[ $MODE == update ]]; then
+    npm --prefix /work/previous/frontend ci --no-audit --no-fund --offline
+    npm --prefix /work/previous/frontend run build
+    review+=(--previous-frontend /work/previous/frontend --previous-commit "$PREVIOUS_COMMIT")
+  fi
   cd rust
   cargo fmt --check
   cargo clippy --frozen --all-targets -- -D warnings
@@ -114,24 +132,29 @@ docker run "${opts[@]}" --network none -e CARGO_NET_OFFLINE=true -e npm_config_o
     cargo build --frozen
     exit 0
   fi
-  cargo build --release --frozen
+  cargo build --release --frozen --message-format=json-render-diagnostics > /work/t/cargo.jsonl
   install -m 755 target/release/codex-rc /work/out/codex-rc
   /work/out/codex-rc --package-info > /work/out/package-info.json
+  cd /work/src
+  binary_sha256=$(sha256sum /work/out/codex-rc | cut -d " " -f 1)
+  python -B scripts/rust_candidate_inventory.py /work/out/codex-rc /work/out \
+    --commit "$CODEX_RC_RUST_COMMIT" --sha256 "$binary_sha256" --cargo-messages /work/t/cargo.jsonl "${review[@]}"
+  python -IB scripts/rust_build_source.py attest /work/out
   cd /work/out
-  python -IB /work/src/scripts/rust_build_source.py attest /work/out
-  sha256sum codex-rc package-info.json build-evidence.json > SHA256SUMS
+  files=(codex-rc package-info.json build-evidence.json component-inventory.json notice-review.json)
+  sha256sum "${files[@]}" > SHA256SUMS
   sha256sum -c SHA256SUMS
   if [[ $MODE == package || $MODE == update ]]; then
     archive=codex-rc-rust-candidate.tar.gz
     tar --sort=name --format=ustar --owner=0 --group=0 --mtime=@0 -czf "$archive" \
-      codex-rc package-info.json build-evidence.json SHA256SUMS
+      "${files[@]}" SHA256SUMS
     mkdir /work/verify
     tar -xzf "$archive" -C /work/verify
     (cd /work/verify && sha256sum -c SHA256SUMS && ./codex-rc --package-info | cmp package-info.json -)
     sha256sum "$archive" > "$archive.sha256"
   fi
 '
-if [[ $mode == test ]]; then exit 0; fi
+if [[ $mode == test ]]; then exit "$quality"; fi
 if [[ $mode == dev ]]; then echo "Output: rust/target/debug/codex-rc"; exit 0; fi
 mkdir -p "$(dirname "$out")"
 mv -T --no-clobber -- "$work/out" "$out"

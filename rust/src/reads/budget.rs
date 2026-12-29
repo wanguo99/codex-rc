@@ -103,6 +103,10 @@ impl Budget {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
+    pub(super) fn active_len(&self) -> usize {
+        self.state().active.len()
+    }
+
     pub(super) fn count_active(&self, owner: &str, counts: &mut HashMap<String, usize>) {
         for scope in &self.state().active {
             if scope.owner == owner {

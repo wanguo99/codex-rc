@@ -29,8 +29,12 @@ pub(crate) async fn create_personal_for_test(db: &mut sqlx::SqliteConnection) {
         sqlx::raw_sql(migration).execute(&mut *db).await.unwrap();
     }
 }
+pub(crate) mod reconciliation;
 mod revocation;
+pub(crate) mod snapshot;
+pub(crate) mod upgrade;
 mod vault_init;
+pub(crate) mod web_rotation;
 use bootstrap::{Setup, installed, present};
 type Initial = (String, Zeroizing<String>);
 
@@ -437,7 +441,7 @@ impl Store {
         } else {
             Some(platform::lock(dir)?)
         };
-        let (keys, pending) = if installed(dir)? {
+        let (mut keys, pending) = if installed(dir)? {
             let keys = installed_keys(dir)?;
             if config.generate_tls {
                 platform::check_private(&config.cert, false)?;
@@ -460,6 +464,7 @@ impl Store {
         let path = dir.join(DB_FILE);
         let inspected = pool(&path, false, true).await?;
         Self::verify_installed(&inspected, &keys).await?;
+        web_rotation::load(&mut *inspected.acquire().await?, dir, &mut keys).await?;
         if let Some((setup, initial)) = pending {
             setup.verify_owner(&inspected).await?;
             // An interrupted display must never replace the committed account

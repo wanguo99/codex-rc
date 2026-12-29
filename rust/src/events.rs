@@ -151,6 +151,7 @@ impl From<&crate::sessions::Thread> for PublicationKey {
 
 #[derive(Default)]
 struct Stream {
+    metrics: std::sync::Arc<crate::monitor::Counters>,
     selected: Option<Selection>,
     activity: bool,
     subscription: u64,
@@ -197,7 +198,11 @@ impl Stream {
             Duration::from_secs(5),
             socket.send(Message::Text(text.into())),
         )
-        .await?;
+        .await
+        .inspect_err(|_| self.metrics.event_send_failures.inc())?;
+        if previous.is_some() && frame["reset"] == true {
+            self.metrics.transcript_resets.inc();
+        }
         Ok(next)
     }
 
@@ -232,6 +237,7 @@ impl Stream {
         match frame {
             Frame::Ping { sequence } => {
                 send(
+                    &self.metrics,
                     socket,
                     json!({"type":"workbench.pong","schemaVersion":2,"sequence":sequence}),
                 )
@@ -292,6 +298,7 @@ impl Stream {
         if versions != self.versions {
             user.recheck(app).await?;
             send(
+                &self.metrics,
                 socket,
                 json!({"type":"targets.changed","schemaVersion":2,"targets":versions,"transcriptRecoveryV1":true}),
             )
@@ -301,6 +308,7 @@ impl Stream {
         if revision > self.appearance_revision {
             user.recheck(app).await?;
             send(
+                &self.metrics,
                 socket,
                 json!({"type":"mutes.changed","schemaVersion":2,"revision":revision}),
             )
@@ -360,12 +368,13 @@ async fn bounded_send<E>(
         .map_err(|_| STALE)
 }
 
-async fn send(socket: &mut WebSocket, value: Value) -> Api<()> {
+async fn send(metrics: &crate::monitor::Counters, socket: &mut WebSocket, value: Value) -> Api<()> {
     bounded_send(
         Duration::from_secs(5),
         socket.send(Message::Text(value.to_string().into())),
     )
     .await
+    .inspect_err(|_| metrics.event_send_failures.inc())
 }
 
 async fn serve(app: &App, mut user: User, socket: &mut WebSocket, lease: &StreamLease) -> Api<()> {
@@ -373,7 +382,10 @@ async fn serve(app: &App, mut user: User, socket: &mut WebSocket, lease: &Stream
     connections::restore(app.clone(), user.clone());
     let (mut updates, mut appearance) = lease.subscribe(app, &user.workspace)?;
     updates.changed().await.map_err(|_| INTERNAL)?;
-    let mut stream = Stream::default();
+    let mut stream = Stream {
+        metrics: app.hub.metrics.clone(),
+        ..Stream::default()
+    };
     let mut dirty = true;
     loop {
         if dirty {
@@ -386,6 +398,7 @@ async fn serve(app: &App, mut user: User, socket: &mut WebSocket, lease: &Stream
                 .await?;
             dirty = false;
         }
+        lease.progress()?;
         tokio::select! {
             _ = app.stop.cancelled() => return Ok(()),
             changed = appearance.changed() => {

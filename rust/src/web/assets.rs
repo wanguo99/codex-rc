@@ -15,6 +15,65 @@ pub(crate) fn built() -> bool {
     Frontend::get("index.html").is_some_and(|index| !index.data.is_empty())
 }
 
+/// Compute exactly the sorted path, NUL, content-digest stream used by the
+/// stock Web builder. All inputs are embedded in this executable.
+fn asset_digest() -> anyhow::Result<(String, usize)> {
+    use ring::digest::{Context, SHA256, digest};
+    let mut result = Context::new(&SHA256);
+    let mut files = Frontend::iter().collect::<Vec<_>>();
+    files.sort_unstable();
+    anyhow::ensure!(
+        built() && files.iter().any(|f| f == "sw.js"),
+        "Missing bundled Web application"
+    );
+    for file in &files {
+        let bytes = Frontend::get(file).ok_or_else(|| anyhow::anyhow!("Missing embedded asset"))?;
+        result.update(file.as_bytes());
+        result.update(&[0]);
+        result.update(digest(&SHA256, &bytes.data).as_ref());
+    }
+    Ok((crate::crypto::hex(result.finish().as_ref()), files.len()))
+}
+
+pub(crate) async fn package_info() -> anyhow::Result<serde_json::Value> {
+    use crate::{crypto::sha256, store};
+    use sqlx::Connection;
+    let source = option_env!("CODEX_RC_RUST_COMMIT");
+    let web = option_env!("CODEX_RC_WEB_COMMIT");
+    let profile = option_env!("CODEX_RC_BUILD_PROFILE");
+    let is_sha = |s: &str| {
+        s.len() == 40
+            && s.bytes()
+                .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
+    };
+    anyhow::ensure!(
+        source.is_some_and(is_sha)
+            && web.is_some_and(is_sha)
+            && profile.is_some_and(|s| !s.is_empty()),
+        "No embedded release manifest"
+    );
+    let (assets, count) = asset_digest()?;
+    let manifest: serde_json::Value =
+        serde_json::from_slice(include_bytes!("../../../frontend/package.json"))?;
+    let web_version = manifest["version"]
+        .as_str()
+        .ok_or_else(|| anyhow::anyhow!("Missing Web version"))?;
+    let example = include_bytes!("../../../examples/rust-rc.toml");
+    let key = include_bytes!("../../../scripts/github-release.pub");
+    let mut db = sqlx::SqliteConnection::connect("sqlite::memory:").await?;
+    let sqlite: String = sqlx::query_scalar("SELECT sqlite_version()")
+        .fetch_one(&mut db)
+        .await?;
+    db.close().await?;
+    Ok(
+        serde_json::json!({"version":env!("CARGO_PKG_VERSION"),"webVersion":web_version,"schemaVersion":store::SCHEMA,
+        "os":std::env::consts::OS,"arch":std::env::consts::ARCH,"apiVersion":2,"coreSessionsOnly":true,
+        "commit":source,"rustCommit":source,"webCommit":web,"buildProfile":profile,
+        "frontendSha256":assets,"frontendFiles":count,"exampleSha256":sha256(example),
+        "updateKeySha256":sha256(key),"sqliteVersion":sqlite}),
+    )
+}
+
 /// Mark only successful fingerprinted file responses, never a matching URL alone.
 #[derive(Clone)]
 pub(super) struct Immutable;

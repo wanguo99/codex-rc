@@ -1,7 +1,7 @@
 """Bind a private Linux Rust build to its committed Web and service inputs."""
 
 import argparse
-from hashlib import file_digest
+from hashlib import file_digest, sha256
 import json
 import os
 from pathlib import Path
@@ -67,6 +67,35 @@ def stage(previous, root, current):
     (root / previous.name).chmod(0o500)
 
 
+def embedded(report, source):
+    """Recompute the public payload independently from the isolated build tree."""
+    assets = source / "frontend/dist"
+    files = sorted(
+        (p for p in assets.rglob("*") if p.is_file()), key=lambda p: p.relative_to(assets).as_posix()
+    )
+    tree = sha256()
+    for file in files:
+        check(not file.is_symlink(), "Unexpected public asset link")
+        tree.update(file.relative_to(assets).as_posix().encode() + b"\0" + bytes.fromhex(digest(file)))
+    check(
+        files
+        and report.get("frontendFiles") == len(files)
+        and report.get("frontendSha256") == tree.hexdigest(),
+        "Embedded assets do not match",
+    )
+    check(report.get("exampleSha256") == digest(source / "examples/rust-rc.toml"), "Wrong embedded example")
+    check(
+        report.get("updateKeySha256") == digest(source / "scripts/github-release.pub"),
+        "Wrong embedded public key",
+    )
+    check(report.get("webVersion") == load(source / "frontend/package.json")["version"], "Wrong Web version")
+    check(
+        report.get("commit") == report["rustCommit"]
+        and re.fullmatch(r"\d+\.\d+\.\d+(\.\d+)?", report.get("sqliteVersion", "")),
+        "Wrong release metadata",
+    )
+
+
 def attest(root):
     report = root / "package-info.json"
     info = load(report)
@@ -74,11 +103,15 @@ def attest(root):
     mode = os.environ["CODEX_RC_BUILD_PROFILE"]
     check(os.environ["CODEX_RC_WEB_COMMIT"] == commit, "Web source mismatch")
     validate(info, commit, mode)
+    embedded(info, Path(__file__).resolve().parents[1])
     evidence = dict(
         sourceCommit=commit,
         binarySha256=digest(root / "codex-rc"),
         packageInfoSha256=digest(report),
         profile=mode,
+        componentInventorySha256=digest(root / "component-inventory.json"),
+        noticeReviewSha256=digest(root / "notice-review.json"),
+        release=False,
     )
     if mode == "update":
         previous = root.parent / "previous"

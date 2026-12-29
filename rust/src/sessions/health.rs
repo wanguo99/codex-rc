@@ -58,6 +58,9 @@ impl Book {
         if let Some(code) = partial {
             self.scan.failed(code);
         } else {
+            if self.scan.failures != 0 {
+                self.metrics.scan_recoveries.inc();
+            }
             self.scan.last_success = Some(now());
             self.scan.stale_since = None;
             self.scan.error = None;

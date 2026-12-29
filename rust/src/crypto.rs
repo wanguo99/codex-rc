@@ -102,7 +102,9 @@ pub(crate) fn upgrade_verified(encoded: &str, password: &str) -> Result<Option<S
 }
 
 pub struct Secrets {
+    // The installation root never changes during a Web session rotation.
     session: hmac::Key,
+    web_auth: Option<hmac::Key>,
     vault: aead::LessSafeKey,
     terminal: hmac::Key,
 }
@@ -190,13 +192,27 @@ impl Secrets {
             .map_err(|_| anyhow!("Invalid vault key"))?;
         Ok(Self {
             session: hmac::Key::new(hmac::HMAC_SHA256, session),
+            web_auth: None,
             vault: aead::LessSafeKey::new(key),
             terminal: hmac::Key::new(hmac::HMAC_SHA256, vault),
         })
     }
 
+    pub(crate) fn set_web_auth_key(&mut self, key: Option<&[u8; 32]>) {
+        self.web_auth = key.map(|bytes| hmac::Key::new(hmac::HMAC_SHA256, bytes));
+    }
+
     pub fn digest(&self, purpose: &str, value: &str) -> String {
-        Self::session_digest(&self.session, purpose, value)
+        // Only Python WebAuth.digest domains follow web_auth_key. Version 1
+        // uses the root directly. Durable bindings always use that same root.
+        let key = match purpose {
+            "session" | "browser" | "login-name" | "login-source" | "register-source"
+            | "recovery-name" | "recovery-source" => {
+                self.web_auth.as_ref().unwrap_or(&self.session)
+            }
+            _ => &self.session,
+        };
+        Self::session_digest(key, purpose, value)
     }
 
     /// Account tickets and self-recovery codes have a separate wire domain.

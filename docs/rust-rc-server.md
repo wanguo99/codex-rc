@@ -67,6 +67,45 @@
 
 管理员能否看到更新控制项取决于当前身份和 Rust 专属策略。托管模式须明确列出管理员 ID。仅开启便携检查时不能执行安装。公共就绪探针需要可用管理员，详情和负例见 [P6-01](progress/backend.md#p6-01)。
 
+### 在线快照和离线轮换
+
+用服务所有者账号在私有目录内执行。以下 `$STATE` 和 `$SNAPSHOT` 都是绝对路径，后者是成功结果中 `backup` 对应的 `$STATE/backups/` 子目录。运行中的 RC 可以继续处理请求。
+
+```bash
+./codex-rc backup --database "$STATE/central.sqlite3"
+./codex-rc verify-backup --backup-dir "$SNAPSHOT" --recovery-key "$STATE/backup-key"
+```
+
+程序分库使用 SQLite 在线备份接口，每批 128 页，每库最多 60 秒。Rust 主库和个人库各自一致，两者的快照时刻可能不同。主库沿用格式 1 封套，Rust 另外核对个人库。发布前重新比对原始密钥和暂存文件，在独立目录验证恢复，然后以新名称发布。验证或轮换检查失败时保留旧快照。备份、恢复密钥和旧程序分开保管，另行保存原配置与证书。发现存储损坏时不要替换现场文件。
+
+轮换 Web 会话密钥前停止该测试实例，先运行 `key-status`。将查询到的当前版本赋给 `$VERSION`。
+
+```bash
+./codex-rc rotate-web-sessions --database "$STATE/central.sqlite3" --from-version "$VERSION"
+```
+
+首次成功会撤销原设备和登录。旧版本号仅可重试紧邻的一次轮换，返回零次新增撤销。原安装根密钥和已加密的 SSH 材料不随 Web 轮换更换。正常运行时 `operational-central.json` 每 15 秒更新，只有进程、时间和汇总计数。日志提示观测写入失败时检查私有目录权限与空间。
+
+### 离线准备旧版副本
+
+仅对停服的合成副本使用。首个参数须为 `prepare-upgrade`，两个目录都是绝对路径。来源限主库结构 21～24，目标必须是来源之外、父目录已存在的新位置。
+
+```bash
+./codex-rc prepare-upgrade --data-dir "$SOURCE" --restore-dir "$NEW"
+```
+
+此命令持有旧版实例锁，在源目录建立可独立验证的备份，必要时首次建立恢复密钥。它另行复制个人库，读取已提交的 WAL，升级暂存主库至 25，撤销副本设备和一次性材料并核对授权。失败时保留已通过验证的回退备份。正常启动只接受已核验的 Rust 状态。新目录仍保留旧版格式及隔离检查点，未完成后续显式导入和授权放行前不能用它启动服务。返回 2 表示用法不符，业务检查失败返回 1，均无成功报告。
+
+### 登记托管更新
+
+在独立 Linux x64 试验安装中，`$ROOT` 应包含已核验的 `codex-rc`、`config` 和已初始化的 `state/central`。安装目录与用户单元暂存目录 `$UNITS` 应由当前用户独占。以下命令写入仅限当前用户的更新单元和计时器，默认不激活。可多次传入 `--admin`，每个账号必须仍是有效平台管理员。
+
+```bash
+"$ROOT/codex-rc" --install-github-update --root "$ROOT" --unit-dir "$UNITS" --admin "$ADMIN" --channel stable
+```
+
+可选通道为 `stable` 和 `preview`。指定 `--local-publisher` 时要有相应 `config/binary-publishers/<名称>.source` 和 `.pem` 文件，分别保存私有候选目录的规范绝对路径和 Ed25519 验证公钥。登记将来源、名称和公钥绑定。重新登记须明确管理员，旧候选与自动授权会清空。活动任务和未完成的程序切换都会阻止登记。工作台投递以操作号核对原用户、动作和目标。状态为排队时仍须查看后续回执。单独运行 `update-worker --root "$ROOT"` 会按策略尝试访问固定发布源。验收只在断网命名空间进行，不激活实际用户单元。
+
 ### 离线管理 Web 管理员
 
 在运行 Rust 服务的普通系统账号下操作。先停止对应的 RC 实例，核对 Rust 专属目录。以下命令分别用于三种场景，不需要依次执行。
@@ -292,7 +331,7 @@ P4-03 可分别读取已接入会话的子智能体、目标及阶段。子智�
 
 ## 开发与构建
 
-Rust 在 [`rust/src`](../rust/src/) 独立实现 HTTP、WSS、SSH 和会话逻辑，运行时不启动 Python 服务。构建时直接内嵌主线 [Vue 工作台](../frontend/src/) 的 `frontend/dist`。本阶段保留主线完整的 `frontend/`、Python 服务和 [v2 源契约](api-v2.json)。本轮 Web 版本为 `0.0.5`，Rust 程序包为 `0.0.4`。`--package-info` 可核对 CLI 包信息；固定候选构建还会输出 `rustCommit`、`webCommit` 和 `buildProfile`。开发者直接运行未注入来源变量的构建会将这些字段置为 `null`，不得把空值当作来源证明。复现时请同时记录程序和前端构建来源。
+Rust 在 [`rust/src`](../rust/src/) 独立实现 HTTP、WSS、SSH 和会话逻辑，运行时不启动 Python 服务。构建时直接内嵌主线 [Vue 工作台](../frontend/src/) 的 `frontend/dist`。本阶段保留主线完整的 `frontend/`、Python 服务和 [v2 源契约](api-v2.json)。本轮 Web 版本为 `0.0.5`，Rust 程序包为 `0.0.4`。`--package-info` 可核对 CLI 包信息；固定候选构建还会输出 `rustCommit`、`webCommit` 和 `buildProfile`。包内还包含 Web 版本与完整资源树摘要、示例配置和更新公钥摘要，以及 SQLite 和数据库版本。未注入来源的本地调试程序会拒绝包信息请求。复现时请同时记录程序和前端构建来源。
 
 固定候选输出目录同时包含 `package-info.json`、`build-evidence.json` 和 `SHA256SUMS`。构建脚本先用二进制只读报告核对 Rust 与 Web 的提交和模式，再记录提交、模式、程序与报告摘要，最后写入三份文件的校验和。来源不符时构建失败。
 
@@ -345,7 +384,9 @@ bash scripts/container-build-rust.sh package
 PREVIOUS_EXE="$PREVIOUS" bash scripts/container-build-rust.sh update
 ```
 
-`package` 和 `update` 生成内部验收包并重新解包验证，不执行部署。版本、安装路径和回退数据仍需按实际候选单独验收。
+`test` 从当前提交独立导出契约、Web 和 Python，重跑格式、类型、授权、浏览器、预算及 Rust 检查。依赖审计回执由 `RUST_QUALITY_AUDIT` 和独立可信的 `RUST_QUALITY_AUDIT_SHA256` 指定，格式见[断网质量检查](../scripts/rust_quality.py)。回执报告依赖检查失败时停止。缺少可信回执且其他检查通过时返回 2。可将 `RUST_QUALITY_OUT` 设为源码外尚不存在的私有报告目录，保留分组结果。
+
+`package` 和 `update` 生成内部验收包并重新解包验证，不执行部署。候选目录的 `component-inventory.json` 和 `notice-review.json` 记录 ELF 依赖、锁定版本、编译产物、内嵌文件和许可文本。使用标准文本替代的项目还须人工核对。版本、安装路径和回退数据仍需按实际候选单独验收。
 
 本轮已导出 `codex-rc-rust-builder-1.101.0-p5.tar.gz`，镜像 ID 为 `sha256:9972c2f76f80ba852e2500af519e2095a92c3c384acb5606a237b852cc31fff4`。归档与同名 `.sha256` 文件由开发者线下移交，原构建机存放在忽略目录 `.local/containers/`。P5-02 改动了 Cargo 依赖声明，旧版归档与当前锁文件不匹配。接收方可在归档目录执行以下命令。
 

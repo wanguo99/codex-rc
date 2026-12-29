@@ -35,9 +35,8 @@ async fn empty_vault(db: &mut SqliteConnection) -> Result<bool> {
 }
 
 impl Store {
-    /// Read both stores without a bootstrap, migration or credential repair.
-    /// A missing marker is acceptable only for an empty, uninitialized vault.
-    pub(crate) async fn inspect_offline(dir: &Path) -> Result<(bool, i64)> {
+    /// Authenticate the Rust state marker without scanning databases on every timer tick.
+    pub(crate) fn require_stamp(dir: &Path) -> Result<()> {
         platform::check_private(dir, true)?;
         ensure!(installed(dir)?, "Missing Rust profile");
         let session = platform::read(&dir.join("session-key"))?;
@@ -46,6 +45,13 @@ impl Store {
             platform::read(&dir.join(MARKER))?.as_slice() == stamp.as_bytes(),
             "State identity mismatch"
         );
+        Ok(())
+    }
+
+    /// Read both stores without a bootstrap, migration or credential repair.
+    /// A missing marker is acceptable only for an empty, uninitialized vault.
+    pub(crate) async fn inspect_offline(dir: &Path) -> Result<(bool, i64)> {
+        Self::require_stamp(dir)?;
         verify_personal(&dir.join(PERSONAL)).await?;
         let db = pool(&dir.join(DB_FILE), false, true).await?;
         let mut tx = db.begin().await?;
@@ -59,15 +65,24 @@ impl Store {
             .await?;
         let initialized = !empty_vault(&mut tx).await?;
         if initialized {
-            Self::verify_vault(&mut tx, &installed_keys(dir)?, None).await?;
+            let mut keys = installed_keys(dir)?;
+            Self::verify_vault(&mut tx, &keys, None).await?;
+            web_rotation::load(&mut tx, dir, &mut keys).await?;
         } else if present(&dir.join("vault-key"))? {
             // Interrupted initialization can leave a key without a marker.
             // It still must be private, distinct from the session key and well formed.
             installed_keys(dir)?;
             ensure!(
-                session != platform::read(&dir.join("vault-key"))?,
+                platform::read(&dir.join("session-key"))?
+                    != platform::read(&dir.join("vault-key"))?,
                 "Duplicate key material"
             );
+        }
+        if !initialized {
+            let rotated: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM web_auth_key)")
+                .fetch_one(&mut *tx)
+                .await?;
+            ensure!(!rotated, "A rotated profile requires its vault");
         }
         tx.commit().await?;
         db.close().await;

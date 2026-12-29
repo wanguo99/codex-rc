@@ -152,6 +152,7 @@ impl Cleanup {
                     }
                     if delay > 0 {
                         tokio::time::sleep(std::time::Duration::from_millis(delay)).await;
+                        app.hub.metrics.thread_cleanup_retries.inc();
                     }
                     match owner.clean(app, id).await {
                         Ok(changed) => {
@@ -168,7 +169,10 @@ impl Cleanup {
                             }
                             break;
                         }
-                        Err(_) if delay == 500 => eprintln!("Preference cleanup deferred"),
+                        Err(_) if delay == 500 => {
+                            app.hub.metrics.thread_cleanup_failed.inc();
+                            eprintln!("Preference cleanup deferred");
+                        }
                         Err(_) => {}
                     }
                 }
@@ -238,7 +242,10 @@ impl Owner {
                     changed = true;
                 }
                 Ok(None) => {}
-                Err(_) => eprintln!("Skipping invalid session preferences during cleanup"),
+                Err(_) => {
+                    app.hub.metrics.thread_cleanup_failed.inc();
+                    eprintln!("Skipping invalid session preferences during cleanup");
+                }
             }
         }
         changed |=sqlx::query("DELETE FROM central_push_mutes WHERE target_id=? AND workspace_id=? AND user_id=? AND account_scope=? AND thread_id=?")

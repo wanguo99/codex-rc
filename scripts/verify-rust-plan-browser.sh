@@ -20,6 +20,9 @@ git archive "$reference" -- frontend backend tests docs/api-v2.json docs/events-
   tar -xf - -C "$private"
 mkdir "$private/scratch" "$private/empty" "$private/rust" "$private/scripts" "$private/.venv"
 cp -r rust/Cargo.{toml,lock} rust/src "$private/rust/"
+mkdir "$private/examples"
+cp examples/rust-rc.toml "$private/examples/"
+cp scripts/github-release.pub "$private/scripts/"
 printf 'root:x:0:0:root:/root:/bin/bash\nfixture:x:%s:%s:fixture:/r/home:/bin/bash\n' \
   "$(id -u)" "$(id -g)" > "$private/passwd"
 docker run --rm --read-only --mount "type=bind,src=$private/scratch,dst=/r" \
@@ -27,7 +30,7 @@ docker run --rm --read-only --mount "type=bind,src=$private/scratch,dst=/r" \
   --security-opt=no-new-privileges --mount "type=bind,src=$private,dst=/work/src" \
   --mount "type=bind,src=$private/passwd,dst=/etc/passwd,readonly" \
   -e CARGO_NET_OFFLINE=true -e CARGO_BUILD_JOBS=8 -e npm_config_offline=true \
-  -e HOME=/r/home -e CODEX_RC_WEB_COMMIT="$reference" -e CODEX_RC_BUILD_PROFILE=dev \
+  -e HOME=/r/home -e CODEX_RC_RUST_COMMIT="$(git rev-parse HEAD)" -e CODEX_RC_WEB_COMMIT="$reference" -e CODEX_RC_BUILD_PROFILE=dev \
   -w /work/src "$image" bash -euc '
     mkdir -m 700 /r/home
     sha256sum -c /opt/rc-locks

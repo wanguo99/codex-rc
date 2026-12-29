@@ -1,7 +1,8 @@
 //! Format 1 protects the keys, not the SQLite file. Only seal a private,
 //! already staged database. Snapshot creation and publication are separate.
 use super::{
-    DB_FILE, MARKER, SCHEMA, Store, VAULT_CONTEXT, VAULT_MARK, installed, key_status, present,
+    DB_FILE, MARKER, PERSONAL, SCHEMA, Store, VAULT_CONTEXT, VAULT_MARK, installed, key_status,
+    present,
 };
 use crate::{config, crypto, platform};
 use anyhow::{Context, Result, anyhow, ensure};
@@ -11,14 +12,15 @@ use serde::{Deserialize, Serialize};
 use sqlx::{Connection, Row, SqliteConnection};
 use std::{
     fs,
-    io::{self, Read},
+    io::{self, Read, Write},
     path::{Path, PathBuf},
 };
 use zeroize::Zeroizing;
 
 const MANIFEST: &str = "manifest.json";
 const ENVELOPE: &str = "key-envelope";
-const RECOVERY: &str = "backup-key";
+const COMPANION: &str = "rust-snapshot.json";
+pub(super) const RECOVERY: &str = "backup-key";
 const ENVELOPE_LIMIT: usize = 4096;
 const INVALID: &str = "Invalid backup key or envelope";
 type Secret = Zeroizing<Vec<u8>>;
@@ -62,7 +64,7 @@ fn limited(path: &Path, max: usize) -> Result<Secret> {
     Ok(bytes)
 }
 
-fn key(path: &Path) -> Result<Secret> {
+pub(super) fn key(path: &Path) -> Result<Secret> {
     let bytes = limited(path, 32)?;
     ensure!(bytes.len() == 32, INVALID);
     Ok(bytes)
@@ -74,7 +76,10 @@ fn history(backups: &Path) -> Result<bool> {
         let path = entry.path();
         if entry.file_type()?.is_dir() {
             platform::check_private(&path, true)?;
-            if present(&path.join(MANIFEST))? || present(&path.join(ENVELOPE))? {
+            if present(&path.join(MANIFEST))?
+                || present(&path.join(ENVELOPE))?
+                || present(&path.join(COMPANION))?
+            {
                 return Ok(true);
             }
         } else {
@@ -85,7 +90,7 @@ fn history(backups: &Path) -> Result<bool> {
     Ok(false)
 }
 
-fn recovery_key(state: &Path) -> Result<Secret> {
+pub(super) fn recovery_key(state: &Path) -> Result<Secret> {
     platform::check_private(state, true)?;
     let backups = state.join("backups");
     platform::check_private(&backups, true)?;
@@ -131,7 +136,7 @@ struct Files {
 }
 
 #[derive(PartialEq)]
-struct Keys {
+pub(super) struct Keys {
     session: Secret,
     vault: Option<Secret>,
 }
@@ -175,23 +180,45 @@ fn aad(schema: i64, database: &str) -> String {
 }
 
 impl Keys {
-    fn load(state: &Path) -> Result<Self> {
+    pub(super) fn load(state: &Path) -> Result<Self> {
         platform::check_private(state, true)?;
         ensure!(installed(state)?, "Expected an installed Rust profile");
-        let session = key(&state.join("session-key"))?;
-        let stamp = crypto::Secrets::state_stamp(&session, MARKER)?;
+        let keys = Self::read_files(state)?;
+        let stamp = crypto::Secrets::state_stamp(&keys.session, MARKER)?;
         ensure!(
             platform::read(&state.join(MARKER))?.as_slice() == stamp.as_bytes(),
             "State identity mismatch"
         );
+        Ok(keys)
+    }
+
+    /// Only the explicit offline upgrade uses an unmarked Python installation.
+    pub(super) fn legacy(state: &Path) -> Result<Self> {
+        platform::check_private(state, true)?;
+        for marker in [MARKER, ".rust-init-v1", ".rust-ready-v1", ".portable-init"] {
+            ensure!(
+                !present(&state.join(marker))?,
+                "Expected a completed legacy installation"
+            );
+        }
+        Self::read_files(state)
+    }
+
+    fn read_files(state: &Path) -> Result<Self> {
         let vault = state.join("vault-key");
         Ok(Self {
-            session,
+            session: key(&state.join("session-key"))?,
             vault: present(&vault)?.then(|| key(&vault)).transpose()?,
         })
     }
 
-    fn independent(&self, recovery: &[u8]) -> Result<()> {
+    pub(super) fn rust_keys(&self) -> Result<crypto::Secrets> {
+        let vault = self.vault.as_deref().context("Missing Rust vault key")?;
+        ensure!(vault != &*self.session, "Duplicate key material");
+        crypto::Secrets::new(&self.session, vault)
+    }
+
+    pub(super) fn independent(&self, recovery: &[u8]) -> Result<()> {
         ensure!(
             self.session.as_slice() != recovery
                 && self.vault.as_ref().is_none_or(|k| k.as_slice() != recovery),
@@ -247,7 +274,11 @@ impl Keys {
         Ok(keys)
     }
 
-    async fn authenticate_vault(&self, db: &mut SqliteConnection, schema: i64) -> Result<()> {
+    pub(super) async fn authenticate_vault(
+        &self,
+        db: &mut SqliteConnection,
+        schema: i64,
+    ) -> Result<()> {
         if schema < 3 {
             return Ok(());
         }
@@ -296,7 +327,38 @@ impl Keys {
         Ok(())
     }
 
-    async fn authenticate_session(&self, db: &mut SqliteConnection, version: i64) -> Result<()> {
+    /// Python may have provisioned the vault file without opening its empty
+    /// credential store. Initialize that marker only on the restored image.
+    pub(super) async fn restore_vault(&self, db: &mut SqliteConnection, schema: i64) -> Result<()> {
+        self.authenticate_vault(db, schema).await?;
+        if let Some(vault) = &self.vault
+            && sqlx::query("SELECT id FROM vault_metadata LIMIT 1")
+                .fetch_optional(&mut *db)
+                .await?
+                .is_none()
+        {
+            let secrets = crypto::Secrets::new(&self.session, vault)?;
+            let (nonce, check) = secrets.seal(VAULT_CONTEXT, VAULT_MARK)?;
+            let inserted =
+                sqlx::query("INSERT INTO vault_metadata(id,nonce,key_check) VALUES(1,?,?)")
+                    .bind(nonce.as_slice())
+                    .bind(check)
+                    .execute(&mut *db)
+                    .await?;
+            ensure!(
+                inserted.rows_affected() == 1,
+                "Cannot initialize restored vault"
+            );
+            self.authenticate_vault(db, schema).await?;
+        }
+        Ok(())
+    }
+
+    pub(super) async fn authenticate_session(
+        &self,
+        db: &mut SqliteConnection,
+        version: i64,
+    ) -> Result<()> {
         let Some(row) = sqlx::query("SELECT nonce,wrapped FROM web_auth_key WHERE id=1")
             .fetch_optional(db)
             .await?
@@ -323,7 +385,11 @@ impl Keys {
 
 // The platform's key-file reader is capped at 1 MiB. Hash larger SQLite
 // images in bounded chunks, checking the private file before and after.
-fn database_digest(path: &Path) -> Result<String> {
+pub(super) fn database_digest(path: &Path) -> Result<String> {
+    stream_database(path, None)
+}
+
+fn stream_database(path: &Path, mut copy: Option<&mut fs::File>) -> Result<String> {
     key_status::standalone(path)?;
     let mut options = fs::OpenOptions::new();
     options.read(true);
@@ -356,6 +422,9 @@ fn database_digest(path: &Path) -> Result<String> {
         size += len as u64;
         ensure!(size <= original.len(), "Backup database grew");
         hash.update(&buf[..len]);
+        if let Some(out) = &mut copy {
+            out.write_all(&buf[..len])?;
+        }
     }
     key_status::standalone(path)?;
     let current = path.symlink_metadata()?;
@@ -382,7 +451,12 @@ fn check_directory(directory: &Path, sealed: bool) -> Result<()> {
         let entry = entry?;
         let name = entry.file_name();
         ensure!(
-            name == DB_FILE || sealed && (name == MANIFEST || name == ENVELOPE),
+            name == DB_FILE
+                || sealed
+                    && (name == MANIFEST
+                        || name == ENVELOPE
+                        || name == PERSONAL
+                        || name == COMPANION),
             "Unexpected snapshot contents"
         );
         platform::check_private(&entry.path(), false)?;
@@ -390,7 +464,7 @@ fn check_directory(directory: &Path, sealed: bool) -> Result<()> {
     Ok(())
 }
 
-async fn stream(db: &mut SqliteConnection) -> Result<String> {
+pub(super) async fn stream(db: &mut SqliteConnection) -> Result<String> {
     let id: String = sqlx::query_scalar("SELECT stream FROM audit_stream WHERE id=1")
         .fetch_one(db)
         .await?;
@@ -413,6 +487,17 @@ async fn source_stream(state: &Path) -> Result<String> {
 
 async fn inspect(path: &Path, schema: i64, keys: &Keys, source: Option<&str>) -> Result<()> {
     let mut db = key_status::open(path).await?;
+    let result = inspect_connection(&mut db, schema, keys, source).await;
+    db.close().await?;
+    result
+}
+
+pub(super) async fn inspect_connection(
+    db: &mut SqliteConnection,
+    schema: i64,
+    keys: &Keys,
+    source: Option<&str>,
+) -> Result<()> {
     let mut tx = db.begin().await?;
     ensure!(
         Store::check_schema(&mut tx, 1).await? == schema,
@@ -456,6 +541,28 @@ async fn inspect(path: &Path, schema: i64, keys: &Keys, source: Option<&str>) ->
     Ok(())
 }
 
+fn write_manifest(
+    stage: &Path,
+    keys: &Keys,
+    recovery: &[u8],
+    schema: i64,
+    database: String,
+) -> Result<String> {
+    let envelope = keys.wrap(recovery, schema, &database)?;
+    platform::write_new(&stage.join(ENVELOPE), &envelope)?;
+    let manifest = Manifest {
+        format: 1,
+        schema,
+        files: Files {
+            database,
+            envelope: crypto::sha256(&envelope),
+        },
+    };
+    let data = serde_json::to_vec(&manifest)?;
+    platform::write_new(&stage.join(MANIFEST), &data)?;
+    Ok(crypto::sha256(&data))
+}
+
 /// Finish a caller-owned private stage under state/backups. The caller
 /// retains responsibility for discarding failed stages and publishing one.
 pub(crate) async fn seal(state: &Path, stage: &Path) -> Result<i64> {
@@ -476,32 +583,278 @@ pub(crate) async fn seal(state: &Path, stage: &Path) -> Result<i64> {
         .await
         .map_err(|_| anyhow!("Cannot authenticate staged database and keys"))?;
     let recovery = recovery_key(state)?;
-    let envelope = keys.wrap(&recovery, SCHEMA, &database)?;
-    let file = stage.join(ENVELOPE);
-    platform::write_new(&file, &envelope)?;
-    let stored = limited(&file, ENVELOPE_LIMIT)?;
+    let manifest = write_manifest(stage, &keys, &recovery, SCHEMA, database)?;
+    let sealed = unpack(stage, &state.join(RECOVERY)).await?;
     ensure!(
-        stored.as_slice() == envelope
-            && Keys::unpack(&key(&state.join(RECOVERY))?, SCHEMA, &database, &stored)? == keys
-            && Keys::load(state)? == keys
-            && database_digest(&path)? == database,
+        sealed.manifest_digest == manifest
+            && sealed.personal.is_none()
+            && sealed.keys == keys
+            && sealed.recovery == recovery
+            && Keys::load(state)? == keys,
         "Backup inputs changed"
     );
-    let manifest = Manifest {
-        format: 1,
-        schema: SCHEMA,
-        files: Files {
-            database,
-            envelope: crypto::sha256(&stored),
-        },
-    };
-    platform::write_new(&stage.join(MANIFEST), &serde_json::to_vec(&manifest)?)?;
-    verify(stage, &state.join(RECOVERY)).await
+    Ok(sealed.manifest.schema)
 }
 
-/// Verify format 1 and authenticate its key material without extracting it
-/// to disk or opening a live service. This does not perform a staged restore.
+struct Personal {
+    schema: i64,
+    digest: String,
+}
+
+impl Personal {
+    async fn schema(path: &Path) -> Result<i64> {
+        let mut db = key_status::open(path).await?;
+        let result = async {
+            let schema = super::personal_version(&mut db).await?;
+            super::check_integrity(&mut db).await?;
+            Ok(schema)
+        }
+        .await;
+        db.close().await?;
+        result
+    }
+
+    async fn authenticate(directory: &Path, keys: &Keys, manifest: &str) -> Result<Self> {
+        let data = limited(&directory.join(COMPANION), 4096)?;
+        let schema = serde_json::from_slice::<serde_json::Value>(&data)?["personalSchema"]
+            .as_i64()
+            .context("Missing personal schema")?;
+        let path = directory.join(PERSONAL);
+        let image = Self {
+            schema,
+            digest: database_digest(&path)?,
+        };
+        // Authenticate the complete canonical record against the actual bytes
+        // before giving a possibly substituted personal file to SQLite.
+        ensure!(data.as_slice() == image.companion(keys, manifest)?, INVALID);
+        ensure!(
+            Self::schema(&path).await? == schema,
+            "Personal schema mismatch"
+        );
+        Ok(image)
+    }
+
+    // Keep Python format 1 byte-compatible. A separate, canonical Rust record
+    // binds the personal image and installation stamp to the *specific* sealed
+    // manifest, including its random envelope. Never trust file names from JSON.
+    fn companion(&self, keys: &Keys, manifest: &str) -> Result<Vec<u8>> {
+        let secrets = keys.rust_keys()?;
+        let marker = secrets.digest("isolation", MARKER);
+        let tag = secrets.digest(
+            "rust-snapshot-v1",
+            &format!("{manifest}:{}:{}:{marker}", self.schema, self.digest),
+        );
+        Ok(serde_json::to_vec(&serde_json::json!({
+            "format": 1,
+            "manifestSha256": manifest,
+            "personalSchema": self.schema,
+            "personalSha256": self.digest,
+            "marker": marker,
+            "tag": tag,
+        }))?)
+    }
+}
+
+pub(super) async fn seal_snapshot(stage: &Path, keys: &Keys, recovery: &[u8]) -> Result<String> {
+    let path = stage.join(PERSONAL);
+    let personal = Personal {
+        schema: Personal::schema(&path).await?,
+        digest: database_digest(&path)?,
+    };
+    let database = database_digest(&stage.join(DB_FILE))?;
+    let manifest = write_manifest(stage, keys, recovery, SCHEMA, database)?;
+    platform::write_new(
+        &stage.join(COMPANION),
+        &personal.companion(keys, &manifest)?,
+    )?;
+    Ok(manifest)
+}
+
+pub(super) async fn seal_legacy(
+    stage: &Path,
+    keys: &Keys,
+    recovery: &[u8],
+    schema: i64,
+    stream_id: &str,
+) -> Result<String> {
+    ensure!((21..=24).contains(&schema), "Unsupported source schema");
+    check_directory(stage, false)?;
+    let path = stage.join(DB_FILE);
+    inspect(&path, schema, keys, Some(stream_id)).await?;
+    write_manifest(stage, keys, recovery, schema, database_digest(&path)?)
+}
+
+pub(super) struct Verified {
+    manifest: Manifest,
+    manifest_digest: String,
+    keys: Keys,
+    recovery: Secret,
+    personal: Option<Personal>,
+}
+
+impl Verified {
+    pub(super) fn schema(&self) -> i64 {
+        self.manifest.schema
+    }
+
+    pub(super) fn personal_schema(&self) -> Result<i64> {
+        ensure!(self.manifest.schema == SCHEMA, "Unsupported Rust schema");
+        Ok(self
+            .personal
+            .as_ref()
+            .context("Missing Rust companion")?
+            .schema)
+    }
+
+    pub(super) fn matches(&self, keys: &Keys, recovery: &[u8], manifest: &str) -> bool {
+        self.keys == *keys
+            && self.recovery.as_slice() == recovery
+            && self.manifest_digest == manifest
+    }
+
+    pub(super) fn recheck(&self, directory: &Path, recovery: &Path) -> Result<()> {
+        check_directory(directory, true)?;
+        ensure!(
+            crypto::sha256(&limited(&directory.join(MANIFEST), 65536)?) == self.manifest_digest
+                && crypto::sha256(&limited(&directory.join(ENVELOPE), ENVELOPE_LIMIT)?)
+                    == self.manifest.files.envelope
+                && database_digest(&directory.join(DB_FILE))? == self.manifest.files.database,
+            "Backup changed"
+        );
+        let sidecar = directory.join(COMPANION);
+        let path = directory.join(PERSONAL);
+        if let Some(personal) = &self.personal {
+            ensure!(
+                database_digest(&path)? == personal.digest
+                    && limited(&sidecar, 4096)?.as_slice()
+                        == personal.companion(&self.keys, &self.manifest_digest)?,
+                "Rust backup changed"
+            );
+        } else {
+            ensure!(
+                !present(&path)? && !present(&sidecar)?,
+                "Unexpected Rust companion"
+            );
+        }
+        platform::check_private(
+            recovery
+                .parent()
+                .context("Missing recovery key directory")?,
+            true,
+        )?;
+        ensure!(key(recovery)? == self.recovery, INVALID);
+        Ok(())
+    }
+
+    fn restore_central(&self, directory: &Path, root: &Path) -> Result<()> {
+        platform::check_private(root, true)?;
+        ensure!(
+            fs::read_dir(root)?.next().is_none(),
+            "Expected empty restore directory"
+        );
+        copy_verified(directory, root, DB_FILE, &self.manifest.files.database)?;
+        platform::write_new(&root.join("session-key"), &self.keys.session)?;
+        if let Some(vault) = &self.keys.vault {
+            platform::write_new(&root.join("vault-key"), vault)?;
+        }
+        Ok(())
+    }
+
+    pub(super) fn restore_legacy(&self, directory: &Path, root: &Path) -> Result<Keys> {
+        ensure!(
+            self.personal.is_none() && (21..=24).contains(&self.schema()),
+            "Expected a legacy backup"
+        );
+        self.restore_central(directory, root)?;
+        let keys = Keys::legacy(root)?;
+        ensure!(keys == self.keys, INVALID);
+        Ok(keys)
+    }
+
+    pub(super) fn restore_recovery_key(&self, root: &Path) -> Result<()> {
+        ensure!(Keys::legacy(root)? == self.keys, INVALID);
+        let path = root.join(RECOVERY);
+        platform::write_new(&path, &self.recovery)?;
+        ensure!(key(&path)? == self.recovery, INVALID);
+        Ok(())
+    }
+
+    /// Materialize only authenticated Rust images in the caller's new private
+    /// directory. Never copy the recovery key into the published archive.
+    pub(super) fn restore(&self, directory: &Path, root: &Path) -> Result<()> {
+        self.personal_schema()?;
+        let personal = self.personal.as_ref().context("Missing Rust companion")?;
+        let secrets = self.keys.rust_keys()?;
+        self.restore_central(directory, root)?;
+        copy_verified(directory, root, PERSONAL, &personal.digest)?;
+        platform::write_new(
+            &root.join(MARKER),
+            secrets.digest("isolation", MARKER).as_bytes(),
+        )?;
+        ensure!(Keys::load(root)? == self.keys, INVALID);
+        Ok(())
+    }
+}
+
+fn copy_verified(directory: &Path, root: &Path, name: &str, digest: &str) -> Result<()> {
+    let dest = root.join(name);
+    platform::write_new(&dest, &[])?;
+    let mut file = private_writer(&dest)?;
+    ensure!(
+        stream_database(&directory.join(name), Some(&mut file))? == digest,
+        "Backup changed during restore"
+    );
+    file.sync_all()?;
+    drop(file);
+    ensure!(database_digest(&dest)? == digest, "Invalid restored image");
+    Ok(())
+}
+
+fn private_writer(path: &Path) -> Result<fs::File> {
+    key_status::standalone(path)?;
+    let mut options = fs::OpenOptions::new();
+    options.write(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        use windows_sys::Win32::Storage::FileSystem::FILE_FLAG_OPEN_REPARSE_POINT;
+        options
+            .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
+            .share_mode(0);
+    }
+    let file = options.open(path)?;
+    let metadata = file.metadata()?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let current = path.symlink_metadata()?;
+        ensure!(
+            (metadata.dev(), metadata.ino()) == (current.dev(), current.ino())
+                && metadata.nlink() == 1
+                && metadata.mode() & 0o077 == 0,
+            "Restore destination changed"
+        );
+        platform::check_private(path, false)?;
+    }
+    ensure!(
+        metadata.is_file() && metadata.len() == 0,
+        "Invalid restore destination"
+    );
+    Ok(file)
+}
+
+/// Authenticate both directions of format 1. Only Rust snapshots have a
+/// companion. A keys-only verification never implies a successful rehearsal.
 pub(crate) async fn verify(directory: &Path, recovery_key: &Path) -> Result<i64> {
+    Ok(unpack(directory, recovery_key).await?.manifest.schema)
+}
+
+pub(super) async fn unpack(directory: &Path, recovery_key: &Path) -> Result<Verified> {
     check_directory(directory, true)?;
     let parent = recovery_key
         .parent()
@@ -529,15 +882,30 @@ pub(crate) async fn verify(directory: &Path, recovery_key: &Path) -> Result<i64>
         manifest.files.database == database && manifest.files.envelope == crypto::sha256(&envelope),
         "Backup checksum mismatch"
     );
-    let keys = Keys::unpack(&key(recovery_key)?, schema, &database, &envelope)?;
+    let recovery = key(recovery_key)?;
+    let keys = Keys::unpack(&recovery, schema, &database, &envelope)?;
     inspect(&path, schema, &keys, None)
         .await
         .map_err(|_| anyhow!("Cannot authenticate backup database and keys"))?;
-    ensure!(
-        database_digest(&path)? == database,
-        "Backup database changed"
-    );
-    Ok(schema)
+    let manifest_digest = crypto::sha256(&data);
+    let personal = if present(&directory.join(COMPANION))? {
+        ensure!(schema == SCHEMA, "Unsupported Rust schema");
+        let personal = Personal::authenticate(directory, &keys, &manifest_digest)
+            .await
+            .map_err(|_| anyhow!("Invalid Rust personal database"))?;
+        Some(personal)
+    } else {
+        None
+    };
+    let verified = Verified {
+        manifest,
+        manifest_digest,
+        keys,
+        recovery,
+        personal,
+    };
+    verified.recheck(directory, recovery_key)?;
+    Ok(verified)
 }
 
 #[cfg(test)]

@@ -729,6 +729,7 @@ type ApprovalContext = (String, String, String, std::sync::Arc<Value>);
 
 #[derive(Default)]
 pub struct Book {
+    pub(crate) metrics: std::sync::Arc<crate::monitor::Counters>,
     // A catalog gap must not drop the hold or retain unverified thread data.
     pub(crate) releases: HashMap<String, (uuid::Uuid, tokio::time::Instant)>,
     pub(crate) dismissed: VecDeque<(String, dismissals::Markers)>,
@@ -872,6 +873,9 @@ impl Book {
             if !t.record_request(&frame, &[]) {
                 return false;
             }
+            if t.attachment_pending() {
+                self.metrics.pending_during_attach.inc();
+            }
             t.version += 1;
         } else if method == "serverRequest/resolved" {
             if p["threadId"] != id {
@@ -885,6 +889,7 @@ impl Book {
             else {
                 return false;
             };
+            self.metrics.resolved_requests.inc();
             if let Some(r) = t.pending.remove(&key)
                 && let Some(op) = r.operation
             {

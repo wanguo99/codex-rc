@@ -27,6 +27,29 @@ pub fn write_new(path: &Path, bytes: &[u8]) -> Result<()> {
 }
 
 fn write_staged(path: &Path, write: impl FnOnce(&mut File) -> Result<()>) -> Result<()> {
+    stage(path, write, publish_new)
+}
+
+/// Publish complete snapshots only. The destination name is a fixed basename
+/// chosen by the service and the private parent is held throughout staging.
+pub(crate) fn replace_private(path: &Path, bytes: &[u8]) -> Result<()> {
+    stage(
+        path,
+        |f| Ok(f.write_all(bytes)?),
+        |src, dest| {
+            fs::rename(src, dest)?;
+            #[cfg(unix)]
+            File::open(dest.parent().context("Missing parent")?)?.sync_all()?;
+            Ok(())
+        },
+    )
+}
+
+fn stage(
+    path: &Path,
+    write: impl FnOnce(&mut File) -> Result<()>,
+    publish: impl FnOnce(&Path, &Path) -> Result<()>,
+) -> Result<()> {
     ensure!(path.file_name().is_some(), "Invalid private file name");
     let parent = path.parent().context("Missing private file parent")?;
     check_private(parent, true)?;
@@ -40,7 +63,7 @@ fn write_staged(path: &Path, write: impl FnOnce(&mut File) -> Result<()>) -> Res
         file.sync_all()?;
         check_open(&staged, &file)?;
         drop(file);
-        publish_new(&staged, path)
+        publish(&staged, path)
     })();
     if let Err(error) = result {
         // Publication may already have succeeded before a directory sync failed.
@@ -76,10 +99,14 @@ pub struct InstanceLock {
 }
 
 pub fn lock(directory: &Path) -> Result<InstanceLock> {
+    named_lock(directory, "rust-server.lock")
+}
+
+pub(crate) fn named_lock(directory: &Path, name: &'static str) -> Result<InstanceLock> {
     check_private(directory, true)?;
     // One directory per Rust instance. The OS locks the file object, so the
     // same directory reached via a case alias still contends on the same lock.
-    let path = directory.join("rust-server.lock");
+    let path = directory.join(name);
     #[cfg(windows)]
     let parents = windows::pin_parents(&path, true)?;
     let file = if path.try_exists()? {

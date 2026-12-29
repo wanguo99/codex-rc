@@ -17,7 +17,11 @@ image=$(docker image inspect --format '{{.Id}}' codex-rc-rust-builder:1.101.0)
 work=$(mktemp -d)
 trap 'rm -r -- "$work"' EXIT
 mkdir -p "$work/src" "$work/home" "$work/t" "$work/out"
-git archive "$previous" frontend rust/src rust/Cargo.toml rust/Cargo.lock | tar -xf - -C "$work/src"
+inputs=(frontend rust/src rust/Cargo.toml rust/Cargo.lock)
+for file in examples/rust-rc.toml scripts/github-release.pub; do
+  if git cat-file -e "$previous:$file" 2>/dev/null; then inputs+=("$file"); fi
+done
+git archive "$previous" "${inputs[@]}" | tar -xf - -C "$work/src"
 for file in frontend/package.json frontend/package-lock.json rust/Cargo.toml rust/Cargo.lock; do
   hash=$(git show "$previous:$file" | sha256sum | cut -d' ' -f1)
   printf '%s  %s\n' "$hash" "$file" >> "$work/previous.sha256"
