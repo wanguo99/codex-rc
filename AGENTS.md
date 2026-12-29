@@ -69,6 +69,8 @@
 
 ## 开发与验证
 
+- 构建工具例外仅适用于已核对的根目录 Linux x86_64 Devtool 二进制及其摘要。见[版本和声明](docs/tools/devtool.md)。工具升级独立审核，不提交其他构建产物，不将工具打入服务发行包。
+
 - 默认开发验证地址为 `127.0.0.1:6202`，旧 6201 不再提供服务；端口冲突时明确报错，不自动回退到其他端口。实际会话服务不得通过未加密、未认证的公网 HTTP 暴露。
 - 开发维护部署的实际地址、运行账号、目录及版本以[当前工作交接](docs/enterprise-refactor-work-plan.md)和[部署交接](docs/usr-local-deployment-handoff.md)为准，不把特定维护机的配置作为产品默认值。发布证据分别记录进程使用的后端构建和线上静态前端构建；验证已授权入口的回环、LAN、FRP HTTPS、就绪状态和未认证 HTTP/WSS 边界。
 - 涉及现有维护部署、跨阶段改造或交接时，再阅读[前端实施记录](docs/frontend-unification-progress.md)和[当前工作交接](docs/enterprise-refactor-work-plan.md)；测试、本地提交及部署结果按实际证据更新记录。
