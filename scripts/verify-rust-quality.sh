@@ -23,7 +23,7 @@ sha=$(git rev-parse --verify 'HEAD^{commit}')
 work=$(mktemp -d "$TMPDIR/quality.XXXXXXXX")
 trap 'rm -r -- "$work"' EXIT
 # Full unittest discovery includes test_ssh_access, whose Unix sockets need a short path.
-mkdir -m 700 "$work"/{home,input,run,ssh-tmp}
+mkdir -m 700 "$work"/{home,input,run,run/result,ssh-tmp}
 export HOME="$work/home" XDG_CACHE_HOME="$work/home/cache" TMPDIR="$work/run" TEMP="$work/run" TMP="$work/run"
 image=$(docker image inspect --format '{{.Id}}' "${RUST_BUILDER_IMAGE:-codex-rc-rust-builder:1.101.0}")
 deps=$(realpath -e .venv/lib/python3.13/site-packages)
@@ -68,7 +68,7 @@ docker run --rm --pull never --network none --read-only --platform linux/amd64 \
   --mount "type=bind,src=$work/input/passwd,dst=/etc/passwd,readonly" \
   --mount "type=bind,src=$work/ssh-tmp,dst=/tmp" \
   --mount "type=bind,src=$work/run,dst=/work" \
-  --mount "type=bind,src=$out,dst=/result" \
+  --mount "type=bind,src=$out,dst=/work/result" \
   --mount "type=bind,src=$deps,dst=/deps,readonly" \
   --mount "type=bind,src=$ruff,dst=/usr/local/bin/ruff,readonly" \
   --mount "type=bind,src=$browsers,dst=/browsers,readonly" \

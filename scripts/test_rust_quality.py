@@ -622,6 +622,163 @@ class ReceiptTests(PrivateTest):
                 self.assertEqual(self.receipt()["npm"], "failed")
 
 
+class PythonRunnerTests(PrivateTest):
+    def setUp(self):
+        super().setUp()
+        self.report = self.out / "python-tests.json"
+        # Keep the real verification callback, without launching the other offline jobs.
+        with patch.object(self.job, "run") as commands, patch.object(self.job, "contracts"):
+            self.job.offline()
+        (step,) = (item for item in commands.call_args_list if item.args[0] == "python")
+        self.verify = step.kwargs["verify"]
+        self.env = step.kwargs["env"]
+
+    def run_modules(self, mode="pass"):
+        tests = self.root / "tests"
+        tests.mkdir()
+        common = """\
+import os
+from pathlib import Path
+import unittest
+
+class Probe(unittest.TestCase):
+    def test_process(self):
+        Path(__name__ + ".pid").write_text(str(os.getpid()))
+"""
+        (tests / "test_first.py").write_text(
+            common
+            + """
+    @unittest.skip("synthetic skip")
+    def test_skip(self):
+        self.fail("skipped test ran")
+"""
+        )
+        (tests / "test_second.py").write_text(
+            common
+            + """
+    def test_check(self):
+        self.assertNotEqual(os.environ["MODE"], "fail", "synthetic assertion")
+        if os.environ["MODE"] == "subtests":
+            for index in range(4):
+                with self.subTest(index=index):
+                    self.skipTest("synthetic subtest")
+
+def load_tests(loader, suite, pattern):
+    # Only discovery supplies a filename pattern. Let a successful worker omit one test.
+    if pattern is None and os.environ["MODE"] == "omit":
+        return unittest.TestSuite([Probe("test_process")])
+    return suite
+"""
+        )
+        # Call the stock parent with a private report path to keep /work/result untouched.
+        launcher = """\
+from pathlib import Path
+import os
+from scripts.build.python_tests import run
+Path("parent.pid").write_text(str(os.getpid()))
+raise SystemExit(run(Path("out/python-tests.json")))
+"""
+        private = str(self.root)
+        env = dict(
+            self.env,
+            MODE=mode,
+            PYTHONPATH=str(quality.ROOT),
+            HOME=private,
+            TMPDIR=private,
+            TMP=private,
+            TEMP=private,
+            RUST_TMPDIR=private,
+        )
+        with patch.object(quality, "check_python_report", wraps=quality.check_python_report) as check:
+            passed = self.job.run(
+                "python",
+                (*quality.PYTHON, "-W", "error", "-c", launcher),
+                env=env,
+                timeout=30,
+                verify=self.verify,
+            )
+        log = (self.out / "python.log").read_text()
+        success = mode in ("pass", "subtests")
+        self.assertEqual(passed, success, log)
+        self.assertEqual(self.job.steps["python"]["exitCode"], int(not success), log)
+        if success:
+            check.assert_called_once_with(self.report)
+        else:
+            # The runner must fail on its own before the quality gate checks the receipt.
+            check.assert_not_called()
+        report = json.loads(self.report.read_bytes())
+        modules = {row["module"]: row for row in report["modules"]}
+        self.assertCountEqual([row["module"] for row in report["modules"]], ["test_first", "test_second"])
+        pids = {int((self.root / (name + ".pid")).read_text()) for name in ("parent", *modules)}
+        self.assertEqual(len(pids), 3)
+        self.assertEqual((report["discovered"], report["skipped"]), (4, 5 if mode == "subtests" else 1))
+        self.assertEqual(report["failed"], [] if success else ["test_second"])
+        self.assertEqual((modules["test_first"]["tests"], modules["test_first"]["skipped"]), (2, 1))
+        self.assertEqual(
+            modules["test_first"]["skippedIdsSha256"], quality.sha(b'["test_first.Probe.test_skip"]')
+        )
+        return report, modules, log
+
+    def test_check_python_report_accepts_real_workers_and_rejects_inconsistent_receipts(self):
+        report, modules, _ = self.run_modules()
+        quality.check_python_report(self.report)
+        self.assertEqual(report["tests"], 4)
+        first = modules["test_first"]
+        for row, change in (
+            (report, {"discovered": 5}),
+            (report, {"skipped": 0}),
+            (report, {"failed": ["test_first"]}),
+            (first, {"tests": 1}),
+            (first, {"module": "test_second"}),
+            (first, {"status": False}),
+            (first, {"exitCode": 1}),
+            (first, {"idsSha256": None}),
+            (first, {"skippedIdsSha256": "g" * 64}),
+        ):
+            with self.subTest(change=change), patch.dict(row, change):
+                self.report.write_text(json.dumps(report))
+                with self.assertRaises(ValueError):
+                    quality.check_python_report(self.report)
+
+        alias = self.out / "alias.json"
+        alias.symlink_to(self.report)
+        self.report.write_text(json.dumps(report))
+        with self.assertRaises(ValueError):
+            quality.check_python_report(alias)
+        self.report.write_text('{"failed": [], ' + json.dumps(report)[1:])
+        with self.assertRaises(ValueError):
+            quality.check_python_report(self.report)
+
+    def test_skipped_subtest_ids_are_separate_from_test_starts(self):
+        report, modules, _ = self.run_modules("subtests")
+        self.assertEqual((report["tests"], report["skipped"]), (4, 5))
+        ids = [f"test_second.Probe.test_check (index={i})" for i in range(4)]
+        self.assertEqual(modules["test_second"]["skippedIdsSha256"], quality.sha(json.dumps(ids).encode()))
+
+    def test_missing_python_report_rejects_even_a_clean_exit(self):
+        with self.assertRaises(ValueError):
+            quality.check_python_report(self.report)
+        self.assertFalse(self.job.run("python", (*quality.PYTHON, "-c", "pass"), verify=self.verify))
+        self.assertEqual(self.job.steps["python"]["exitCode"], 1)
+
+    def test_assertion_failure_propagates_with_all_tests_accounted_for(self):
+        report, modules, log = self.run_modules("fail")
+        self.assertEqual(report["tests"], 4)
+        self.assertEqual(modules["test_second"]["exitCode"], 1)
+        self.assertIn("synthetic assertion", log)
+        with self.assertRaises(ValueError):
+            quality.check_python_report(self.report)
+
+    def test_successful_worker_cannot_omit_a_discovered_test(self):
+        report, modules, log = self.run_modules("omit")
+        self.assertEqual(report["tests"], 3)
+        self.assertEqual(modules["test_second"]["exitCode"], 0)
+        self.assertIs(modules["test_second"]["status"], False)
+        self.assertIn("test_second: executed tests differ from discovery", log)
+        with self.assertRaises(ValueError):
+            quality.check_python_report(self.report)
+
+
 class PipelineTests(PrivateTest):
     def setUp(self):
         super().setUp()
@@ -739,6 +896,9 @@ class PipelineTests(PrivateTest):
 
         def run(name, args, **kwargs):
             self.assertNotIn(name, commands)
+            if name == "python":
+                self.assertTrue(callable(kwargs.pop("verify")))
+                self.assertEqual(kwargs, {"timeout": 3600, "env": {"BUILD_JOBS": "2"}})
             commands[name] = args
             self.job.steps[name] = {"exitCode": int(name == fail)}
             return name != fail
@@ -764,7 +924,9 @@ class PipelineTests(PrivateTest):
         self.assertIn("--offline", commands["npm-ci"])
         self.assertIn("--frozen", commands["cargo-lock"])
         self.assertIn("--terminal", commands["shared-login"])
-        self.assertIn("discover", commands["python"])
+        self.assertEqual(
+            commands["python"], (*quality.PYTHON, "-W", "error", "-m", "scripts.build.python_tests")
+        )
         web = [args for args in commands.values() if args[: len(quality.NPM)] == quality.NPM]
         check_graph(config("build-baseline")["tasks"])
         source = WEB_TESTS.read_text()

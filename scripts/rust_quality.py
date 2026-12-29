@@ -170,8 +170,49 @@ def verify_npm(entry, packages):
 
 def unique_object(pairs):
     item = dict(pairs)
-    require(len(item) == len(pairs), "Ambiguous audit receipt")
+    require(len(item) == len(pairs), "Ambiguous receipt")
     return item
+
+
+def check_python_report(path):
+    """Check the module receipt emitted by the stock discovery and ID reconciliation runner."""
+    require(path.is_file() and not path.is_symlink(), "Missing Python module report")
+    report = json.loads(path.read_bytes(), object_pairs_hook=unique_object)
+    require(isinstance(report, dict) and report.get("failed") == [], "Failed Python modules")
+    modules = report.get("modules")
+    require(isinstance(modules, list) and modules, "Empty Python module report")
+    seen = set()
+    tests = skipped = 0
+    for row in modules:
+        require(isinstance(row, dict), "Invalid Python module record")
+        name = row.get("module")
+        require(
+            isinstance(name, str) and name.strip() and name not in seen, "Invalid or repeated Python module"
+        )
+        seen.add(name)
+        require(
+            row.get("status") is True
+            and type(row.get("exitCode")) is int
+            and row["exitCode"] == 0
+            and type(row.get("tests")) is int
+            and row["tests"] > 0
+            and type(row.get("skipped")) is int
+            and row["skipped"] >= 0
+            and all(
+                isinstance(row.get(key), str) and re.fullmatch("[0-9a-f]{64}", row[key])
+                for key in ("idsSha256", "skippedIdsSha256")
+            ),
+            "Incomplete Python module",
+        )
+        tests += row["tests"]
+        # A skipped subtest has its own ID but does not increase the test count.
+        skipped += row["skipped"]
+    require(
+        all(type(report.get(key)) is int for key in ("tests", "discovered", "skipped"))
+        and report["tests"] == report["discovered"] == tests
+        and report["skipped"] == skipped,
+        "Python discovery totals do not match module results",
+    )
 
 
 def audit_receipt(path, trusted, commit, locks, policy, runtime, packages, now):
@@ -338,8 +379,10 @@ class Quality:
         self.run("quality-tests", (*PYTHON, "scripts/test_rust_quality.py"))
         self.run(
             "python",
-            (*PYTHON, "-W", "error", "-m", "unittest", "discover", "-b", "-s", "tests", "-v"),
+            (*PYTHON, "-W", "error", "-m", "scripts.build.python_tests"),
+            env={"BUILD_JOBS": "2"},
             timeout=3600,
+            verify=lambda: check_python_report(self.out / "python-tests.json"),
         )
         self.run("rust-schema", (*PYTHON, "scripts/export-rust-schema.py", "--check"))
         self.contracts()
@@ -452,7 +495,7 @@ def main():
         and Path("/work/api.git").is_dir(),
         "Use verify-rust-quality.sh in a private offline archive",
     )
-    quality = Quality(ROOT, Path("/result"), sys.argv[1])
+    quality = Quality(ROOT, Path("/work/result"), sys.argv[1])
     try:
         quality.execute()
     except (ImportError, KeyError, TypeError, ValueError, OSError, metadata.PackageNotFoundError) as exc:
