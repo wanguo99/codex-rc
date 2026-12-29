@@ -2,6 +2,8 @@ import { onBeforeUnmount, ref, shallowRef, watch, type Ref } from 'vue'
 import type { ManagedTarget, ConnectionPort, ConnectionStatus } from '../../ports/connections'
 import { useCredentialEditor } from './useCredentialEditor'
 
+export const connectionChanged = '连接已变化，请刷新后重新确认。'
+
 type ConnectionContext = { target: ManagedTarget; port: ConnectionPort; open: boolean; locked: boolean }
 
 export function useConnectionStatus(
@@ -127,19 +129,26 @@ export function useConnectionStatus(
     }
   }
   onBeforeUnmount(() => reset())
+  // A card can keep its target ID while the server replaces its configuration.
+  // Retire the old reads and actions before any late result reaches the new card.
+  const scope = [() => props.target.id, () => props.target.configRevision] as const
   watch(
-    () => props.target.id,
-    () => reset(),
+    scope,
+    ([id], [previous]) => {
+      const interrupted = id === previous && busy.value
+      reset()
+      if (interrupted) error.value = connectionChanged
+    },
     { flush: 'sync' },
   )
-  watch(
-    () => props.open,
-    (open) => {
-      if (!open) return reset(true)
-      const signal = begin()
-      void refreshKeys(signal)
-      void refreshStatus(signal)
-    },
-  )
+  watch([() => props.open, ...scope] as const, ([open], [wasOpen]) => {
+    if (!open) {
+      if (wasOpen) reset(true)
+      return
+    }
+    const signal = begin()
+    void refreshKeys(signal)
+    void refreshStatus(signal)
+  })
   return { status, editor, busy, readError, credentialError, error, publishStatus, operate }
 }
