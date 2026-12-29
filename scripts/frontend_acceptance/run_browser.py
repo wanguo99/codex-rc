@@ -170,6 +170,7 @@ def main():
         action="store_true",
         help="diagnose historical expectations before branch revisions",
     )
+    parser.add_argument("--fe13", action="store_true", help="Use the validated FE13 lab case index")
     parser.add_argument("--frontend", type=Path, default=ROOT / "frontend")
     parser.add_argument("--match", help="comma separated filename substrings")
     parser.add_argument("--owner", help="filter historical test files by FE2 or FE2.1")
@@ -180,7 +181,13 @@ def main():
         parser.error("jobs must be positive")
     if args.suite not in ("history", "workspace") and (args.priority or args.match or args.owner):
         parser.error("file filters apply only to history and workspace")
-    rows = matrix()
+    if args.fe13:
+        from fe13_lab import ledger
+
+        require(args.frontend.resolve() == ROOT / "frontend", "Wrong FE13 projection")
+        rows = ledger(ROOT)
+    else:
+        rows = matrix()
     validate(rows)
     local = ROOT / ".local"
     local.mkdir(mode=0o700, exist_ok=True)

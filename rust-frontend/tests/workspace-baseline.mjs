@@ -10,7 +10,7 @@ import { withWorkspaceFixture } from './workspace/fixture.mjs'
 import { loginWorkspace } from './workspace/login.mjs'
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
-const dist = join(root, 'frontend/dist')
+const dist = fileURLToPath(new URL('../dist/', import.meta.url))
 const local = join(root, '.local')
 await mkdir(local, { recursive: true, mode: 0o700 })
 const directory = await mkdtemp(join(local, 'frontend-baseline-' + engine + '-'))
@@ -182,7 +182,7 @@ for (const [name, hasTouch, dimensions] of profiles) {
       assert.equal(fixture.commandWrites.length, 0)
       if (cdp) await cdp.detach()
     },
-    { viewport: { width, height }, hasTouch },
+    { assets: dist, viewport: { width, height }, hasTouch },
   )
 }
 assert.equal(await entry(), report.html, 'Build changed during capture')

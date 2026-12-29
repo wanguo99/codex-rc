@@ -1,4 +1,4 @@
-// Synthetic D0 benchmark. Run after build with node frontend/tests/timeline-performance.mjs.
+// Synthetic D0 benchmark. Run npm run test:timeline in this package after building.
 // RC_TIMELINE_SENDS controls the normal sends per viewport. RC_TIMELINE_BASELINE=1
 // reports budget misses on older builds; protocol/fixture failures are always fatal.
 // RC_TIMELINE_HEAP=1 samples Chromium after three passes over the same 20 sessions.

@@ -22,6 +22,7 @@ from pathlib import Path
 import re
 import signal
 import subprocess
+import sys
 import tempfile
 
 from matrix import ROOT, require
@@ -85,7 +86,8 @@ def command(case, engine, binary):
     }
     env.update(PYTHONPATH="backend:tests:scripts", PLAYWRIGHT_BROWSER=engine)
     env.update(case.env)
-    args = [".venv/bin/python", "-B", str(case.script), *case.args]
+    interpreter = ROOT / ".venv/bin/python"
+    args = [str(interpreter) if interpreter.is_file() else sys.executable, "-B", str(case.script), *case.args]
     if case.backend == "rust":
         require(binary is not None and binary.is_file(), "Specify an isolated Rust executable")
         args.extend(["--rust-binary", str(binary)])
