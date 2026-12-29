@@ -5,7 +5,17 @@ import sys
 
 from catalog_paging_pair import PagedTarget
 from delivery_preflight_pair import Qualification
+from prompts_pair import PromptTarget
 from single_target import run_single
+
+
+class RustPrompts(PromptTarget):
+    # Reject the old single-turn fallback. Current services fetch at most four items.
+    require_item_clock = True
+
+    def verify(self, mode):
+        assert mode == "rust"
+        super().verify(mode)
 
 
 class RustHistory(PagedTarget):
@@ -29,6 +39,7 @@ if __name__ == "__main__":
         raise SystemExit("Requires an isolated Rust binary and Python assertions")
     case = sys.argv.pop(1)
     target, page = {
+        "prompts-current": (RustPrompts, "fe13_prompt_pair.mjs"),
         "history": (RustHistory, "fe13_paging_pair.mjs"),
         "detached": (RustDetached, "fe13_detached_pair.mjs"),
     }[case]

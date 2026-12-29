@@ -80,3 +80,50 @@ python -EsB integration/paired.py "$pins" "$matrix" "$space/business" \
 每组从双端接入开始。浏览器测试加载该组已核验的 dist。A/B 使用固定的主线 Python 源码，C/D 运行核验过的对应 Rust 单文件。前端提交提供专项脚本与测试夹具，不导入它的旧后端。浏览器真实加载并复核静态资源，Python 源码测试和单文件测试分开记。三内核桌面与模拟触摸使用各自的全新状态。当前双端契约采用 `fe11_clients_pair.py`，要求同键修订后拒绝旧答案。历史 FE13 的续页与发送预检仅允许 Python，`current_pairs.py` 为 Rust 独立选择相同的浏览器断言、原生检查和次数要求，不改上游脚本。
 
 每个选择组合只能出现一次。非零退出、缺少有效报告、服务或资源不符均不会通过。每次失败保留独立的检查列表，报告中的失败标签有时指向最后一次检查，需要结合原始脚本定位。重跑请换新目录。
+
+## 校验实测回执
+
+`rollup.py` 从私有目录重新读取原始运行结果，重算开发工具输出目录中原始文件和压缩件的路径、字节摘要。检查组别、服务、浏览器、双客户端视口、检查项、退出状态、批次和运行号。缺项、重复、被改写的观察或混用其他构建一律拒绝。导出成功只表示记录齐全。业务结果读每条记录的 `passed`，同名复验另存新文件。
+
+```bash
+python -EsB integration/rollup.py "$pins" "$matrix" "$space/clients.jsonl" "$space/clients"
+python -EsB integration/paired.py "$pins" "$matrix" "$space/competition" \
+  --groups D A B C --cases competition prompts-current --views desktop touch
+python -EsB integration/rollup.py "$pins" "$matrix" "$space/competition.jsonl" "$space/competition" \
+  --cases competition prompts-current --engines chromium
+```
+
+`competition` 复用固定前端提供的两个独立登录和合成原生端。两端对同一审批各点一次拒绝。先分别核对上下文版本、代次和操作号，拦住两个真实 POST 后同时放行。要求一个有效回执、另一个明确拒绝或冲突，两端撤卡，原生端在屏障及结束时均恰好一次拒绝。无自动选择或模拟 HTTP 回执。`prompts-current` 对 Rust 采用现行四项消息时间查询，保留禁止写入、预览与会话归属检查。旧 `prompts` 的结果保留。
+
+## 原版基准与前端增量
+
+`web_lab.py` 使用独立源码和只读资源，每个套件都在仅回环的网络命名空间内运行。启用 Python 3.13 的锁定开发虚拟环境，用安装了 Playwright 引擎的普通账号执行。脚本依赖 Linux、Bubblewrap、可用的用户命名空间和可离线安装的构建缓存。各命令分开执行并保留退出状态。
+
+```bash
+python -EsB integration/web_lab.py "$pins" "$matrix" "$space/a-events" A --jobs events receipts --engines chromium
+python -EsB integration/web_lab.py "$pins" "$matrix" "$space/a-other" A \
+  --jobs receipts operations browser workspace --engines firefox webkit
+python -EsB integration/web_lab.py integration/batches/002.json "$matrix002" "$space/interaction" B \
+  --jobs pending --engines chromium firefox webkit
+```
+
+完整工程测试需在每组独立的 `batch.py prepare` 目录中对相应的构建配置执行 `./devtool build test -b 配置名 --jobs 3`。保留构建工具独立的阶段回执和第一次失败，不往严格矩阵目录添加运行记录。浏览器工程测试含本地模拟和 Python 探针，不能独自证明 Rust 行为。
+
+## A/B 历史任务
+
+另外准备一份完整、分离 HEAD 的前端私有检出。前端版本必须能核对主线基线，前端工具的历史索引和归档均须通过固定版本的校验。下例使用本地 Git 对象，不需要向源分支写入。每组只有一种 Web，Python 与正式定义来自校验过的主线。FE13 工具检查完整投影，直接装入对应批次的已构建 Web，在独立网络中启动合成服务。A、B 各 2,556 个任务，结果与失败日志均在各自的私有目录。
+
+```bash
+commit=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["feature/rust-rc-frontend"])' "$pins")
+repo="$space/fe"
+git clone --no-hardlinks --no-checkout . "$repo"
+git -C "$repo" fetch --no-tags "$PWD" "$commit"
+git -C "$repo" checkout -q --detach "$commit"
+for g in A B
+do
+  python -EsB integration/archive_lab.py "$pins" "$matrix" "$repo" "$g" --prepare
+  python -EsB integration/archive_lab.py "$pins" "$matrix" "$repo" "$g" --jobs 2 || echo "核对 $g 退出原因和失败记录"
+done
+```
+
+保留 `fe13-replay-*` 各次输出顺序，按该检出的 `scripts/frontend_acceptance/fe13_replay_audit.py --require-all` 复核。对不上历史预期要逐项检查。旧版的缺口、限权断言、浏览器模拟和条件未到不能换算成现行产品通过率。

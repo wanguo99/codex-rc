@@ -18,6 +18,7 @@ from scripts.build.common import digest, private, require
 
 CASES = {
     "clients": "fe11_clients_pair",
+    "competition": "competing_pair",
     "focus": "fe11_pending_pair --case expand",
     "revision": "fe11_pending_pair --case revision",
     "queue": "fe11_pending_pair --case queue",
@@ -26,6 +27,8 @@ CASES = {
     "history": "fe13_paging_pair",
     "menus": "fe13_menus_pair",
     "prompts": "fe13_prompt_pair",
+    "prompts-current": "fe13_prompt_pair",
+    "denied": "catalog_denied_pair",
     "detached": "fe13_detached_pair",
     "appearance": "fe12_appearance_pair",
     "order": "fe11_order_commit_pair",
@@ -51,6 +54,11 @@ def prepare(folder, target, version, group, matrix, browsers):
     web = "frontend" if group in "AC" else "rust-frontend"
     sources = version["sources"]
     extract(ROOT, version["branches"][FE]["commit"], src, ("scripts", "tests"))
+    for suffix in (".py", ".mjs"):
+        fixture = Path(__file__).with_name("competing_pair" + suffix)
+        dest = src / "scripts/frontend_acceptance" / fixture.name
+        require(not dest.exists(), "Fixture name collision")
+        shutil.copyfile(fixture, dest)
     extract(ROOT, sources["backend"]["commit"], src, ("backend",))
     extract(ROOT, sources[web]["tree"], src / "frontend")
     shutil.copytree(target / "frontend/dist", src / "frontend/dist")
@@ -96,8 +104,18 @@ def summarize(report, code, engine, group, scenario, count):
         and not report.get("failed")
         and not any(i.startswith(("BLOCKED", "FE7-RUST-BLOCKED")) for i in ids)
         and (scenario != "clients" or CLIENTS.issubset(ids))
+        and (
+            scenario != "competition"
+            or (
+                ids[:2] == ["INT.competition.scope", "INT.competition.receipts"]
+                and len(ids) >= 3
+                and re.fullmatch(
+                    r"INT[.]competition[.](?:confirmed|awaiting_confirmation)[.](?:conflict|rejected)", ids[2]
+                )
+            )
+        )
     )
-    result = dict(passed=ok, exit=code, checks=ids, assets=correct)
+    result = dict(passed=bool(ok), exit=code, checks=ids, assets=correct)
     if re.fullmatch(r"[\d.]+", str(report.get("browserVersion", ""))):
         result["browser"] = report["browserVersion"]
     if not ok:
@@ -109,7 +127,7 @@ def summarize(report, code, engine, group, scenario, count):
 def probe(src, env, binary, folder, group, scenario, engine, view, count):
     script, *args = CASES[scenario].split()
     entry = f"scripts/frontend_acceptance/{script}.py"
-    if group in "CD" and scenario in ("history", "detached"):
+    if group in "CD" and scenario in ("history", "detached", "prompts-current"):
         entry = str(Path(__file__).with_name("current_pairs.py"))
         args.insert(0, scenario)
     if group in "CD":

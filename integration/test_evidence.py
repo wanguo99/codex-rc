@@ -52,6 +52,23 @@ class Receipts(unittest.TestCase):
             with self.subTest(wrong=wrong):
                 self.assertFalse(test(report | wrong))
 
+    def test_competing_receipts_require_two_distinct_results_and_a_boolean_verdict(self):
+        ids = ["INT.competition.scope", "INT.competition.receipts"]
+        for suffix, passed in (
+            ("confirmed.conflict", True),
+            ("awaiting_confirmation.rejected", True),
+            ("confirmed.confirmed", False),
+            ("confirmed", False),
+        ):
+            report = dict(
+                engine="chromium",
+                backend="rust",
+                publicFiles=3,
+                checks=[{"id": k} for k in ids + ["INT.competition." + suffix]],
+            )
+            row = summarize(report, 0, "chromium", "C", "competition", 3)
+            self.assertIs(json.loads(json.dumps(row))["passed"], passed)
+
     def test_no_unstructured_logs_in_export(self):
         report = dict(failed="raw exception: private text", browserVersion="another message", extra="discard")
         row = summarize(report, 1, "chromium", "B", "focus", 221)
