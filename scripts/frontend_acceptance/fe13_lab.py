@@ -29,6 +29,8 @@ PAIRS = {
     "paging": "fe13_paging_pair.py",
     "prompts": "fe13_prompt_pair.py",
     "detached": "fe13_detached_pair.py",
+    "blank": "fe13_blank_pair.py",
+    "peer-settings": "fe13_peer_settings.py",
 }
 
 

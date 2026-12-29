@@ -1,0 +1,247 @@
+"""Create blank threads on one disposable Python target. Use --narrow for touch.
+
+The default --case immediate reloads after the accepted receipt. --case rendered
+also requires the original item to have reached the screen before reloading.
+"""
+
+import argparse
+import asyncio
+from contextlib import redirect_stdout
+from io import StringIO
+import json
+import os
+from pathlib import Path
+import sys
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+from uuid import UUID, uuid4
+
+from plan_target import PlanTarget, READS
+from rust_fixture import ACTIVE, SAVED
+from single_target import run
+
+EXAMPLE = "/workspace/example"
+TEXT = "first saved fixture message"
+TURN = "blank-first-turn"
+
+
+class BlankTarget(PlanTarget):
+    sequence = ("first", "file", "reuse", "gone", "ordinary", "ready")
+
+    def __init__(self, home):
+        super().__init__(home)
+        self.created = []
+        self.operations = []
+        self.errors = []
+        self.pages = []
+        self.items = []
+        self.checks = []
+
+    @property
+    def stage(self):
+        return self.observed[-1] if self.observed else "link"
+
+    async def advance(self, step):
+        if step == "gone":
+            assert len(self.created) == 2 and not self.items
+            assert self.saved == {ACTIVE, SAVED} and self.loaded == {ACTIVE, *self.created}
+            for ident in self.created:
+                self.loaded.remove(ident)
+                await self.emit("thread/deleted", threadId=ident)
+
+    def meta(self, thread):
+        meta = super().meta(thread)
+        if thread in self.created:
+            n = self.created.index(thread) + 1
+            meta.update(name=f"Blank fixture {n}", cwd=EXAMPLE if n < 3 else self.cwd)
+        return meta
+
+    async def handle(self, ws):
+        class Native:
+            send = staticmethod(ws.send)
+
+            async def __aiter__(stream):
+                async for raw in ws:
+                    frame = json.loads(raw)
+                    method = frame.get("method")
+                    params = frame.get("params", {})
+                    ident = params.get("threadId")
+                    if method == "thread/turns/list" and ident in self.created and ident not in self.saved:
+                        # Same error code, but only a precise unmaterialized history can be an empty page.
+                        ordinary = self.stage == "ordinary"
+                        message = (
+                            "synthetic ordinary read failure"
+                            if ordinary
+                            else f"thread {ident} is not materialized yet; "
+                            "thread/turns/list is unavailable before first user message"
+                        )
+                        self.frames.append(frame)
+                        self.errors.append((ident, self.stage, ordinary))
+                        error = {"code": -32600, "message": message}
+                        await ws.send(json.dumps({"id": frame["id"], "error": error}))
+                        continue
+                    yield raw
+
+        await super().handle(Native())
+
+    async def rpc(self, ws, method, params):
+        stage = self.stage
+        ident = params.get("threadId")
+        if method == "model/list":
+            return {"data": []}
+        if method == "thread/list":
+            if cwd := params.get("cwd"):
+                assert params["useStateDbOnly"]
+                self.operations.append((stage, "lookup", cwd))
+                return {"data": [self.meta(i) for i in self.saved if self.meta(i)["cwd"] == cwd]}
+            if "includedThreadIds" not in params:
+                self.pages.append((stage, params.get("cursor")))
+                # No recently created thread is in the saved catalog until the first message.
+                if params.get("cursor"):
+                    assert params["cursor"] == "tail"
+                    return {"data": [self.meta(SAVED)]}
+                return {"data": [self.meta(i) for i in sorted(self.saved - {SAVED})], "nextCursor": "tail"}
+        if method == "thread/read" and ident in self.created:
+            assert params == {"threadId": ident, "includeTurns": False}
+            self.operations.append((stage, "read", ident))
+        if method == "fs/getMetadata":
+            self.operations.append((stage, "metadata", params["path"]))
+            return {"isDirectory": stage != "file", "isFile": stage == "file", "isSymlink": stage == "link"}
+        if method == "thread/start":
+            self.operations.append((stage, "create", params["cwd"]))
+            tid = str(uuid4())
+            self.loaded.add(tid)
+            self.created.append(tid)
+            return {"thread": self.meta(tid)}
+        if method == "turn/start":
+            assert stage == "ready" and ident == self.created[2] and not self.items
+            item = {
+                "id": "first-item",
+                "type": "userMessage",
+                "content": params["input"],
+                "clientId": params["clientUserMessageId"],
+            }
+            self.items.append(item)
+            self.saved.add(ident)
+            turn = {"id": TURN, "status": "inProgress", "items": []}
+            await self.emit("turn/started", threadId=ident, turn=turn)
+            await self.emit("item/completed", threadId=ident, turnId=TURN, item=item)
+            await self.emit("turn/completed", threadId=ident, turn=dict(turn, status="completed"))
+            return {"turn": turn}
+        if method == "thread/turns/list" and ident in self.created:
+            assert self.items and ident == self.created[2]
+            return {"data": [{"id": TURN, "items": [], "itemsView": "notLoaded", "status": "completed"}]}
+        if method == "thread/items/list" and ident in self.created:
+            items = self.items if ident in self.saved else []
+            return {"data": [{"turnId": TURN, "item": i} for i in items]}
+        return await super().rpc(ws, method, params)
+
+    def check(self, name, scope):
+        line = sys._getframe(1).f_lineno
+        path = f"scripts/frontend_acceptance/fe13_blank_pair.py:{line}"
+        self.checks.append({"id": name, "scope": scope, "check": path})
+
+    def verify(self, mode):
+        assert mode == "python" and tuple(self.observed) == self.sequence
+        first, second, last = self.created
+        assert self.auth and self.paths and set(self.paths) == {self.expected_path}
+        assert not self.responses and not self.unexpected
+        assert all(c == "/usr/bin/id -u" for c in self.commands)
+        assert self.loaded == {ACTIVE, last} and self.saved == {ACTIVE, SAVED, last}
+        assert all(p["threadId"] == ACTIVE for p in self.calls("thread/resume"))
+        assert all(p["currentAccountOnly"] and not p["archived"] for p in self.calls("thread/list"))
+        assert {f.get("method") for f in self.frames} <= READS | {
+            "model/list",
+            "fs/getMetadata",
+            "thread/start",
+            "turn/start",
+        }
+        assert ("first", None) in self.pages and ("first", "tail") in self.pages
+        self.check("F11-002.native", "前两个空会话只在已加载集合，未加入原生已保存目录，读取包含下一页")
+        assert self.calls("fs/getMetadata") == [{"path": EXAMPLE}] * 4 + [{"path": self.cwd}]
+        assert self.calls("thread/start") == [{"cwd": EXAMPLE}] * 2 + [{"cwd": self.cwd}]
+        assert [step for step in self.operations if step[1] != "read"] == [
+            ("link", "metadata", EXAMPLE),
+            ("first", "metadata", EXAMPLE),
+            ("first", "create", EXAMPLE),
+            ("file", "lookup", EXAMPLE),
+            ("file", "metadata", EXAMPLE),
+            ("reuse", "lookup", EXAMPLE),
+            ("reuse", "metadata", EXAMPLE),
+            ("reuse", "create", EXAMPLE),
+            ("gone", "lookup", EXAMPLE),
+            ("ordinary", "lookup", self.cwd),
+            ("ordinary", "metadata", self.cwd),
+            ("ordinary", "create", self.cwd),
+        ]
+        self.check(
+            "F11-018.native", "两路创建均按原路径核验，链接、文件各拒一次，三次合法创建均仅提交工作目录"
+        )
+        for step in ("file", "reuse"):
+            start = self.operations.index((step, "lookup", EXAMPLE))
+            stop = self.operations.index((step, "metadata", EXAMPLE))
+            assert (step, "read", first) in self.operations[start + 1 : stop]
+        gone = self.operations.index(("gone", "lookup", EXAMPLE))
+        assert first != second and not any(s == "gone" and k == "read" for s, k, _ in self.operations[gone:])
+        self.check(
+            "F11-006.native",
+            "两次常用目录查无记录后轻量重读第一条空会话。两条均被合成删除后，旧目录不再核验或创建",
+        )
+        assert {
+            (first, "first", False),
+            (second, "reuse", False),
+            (last, "ordinary", True),
+            (last, "ready", False),
+        } <= set(self.errors)
+        [write] = self.calls("turn/start")
+        operation = write["clientUserMessageId"]
+        assert write == {
+            "threadId": last,
+            "clientUserMessageId": str(UUID(operation)),
+            "input": [{"type": "text", "text": TEXT}],
+        }
+        assert any(
+            p.get("threadId") == last and p.get("turnId") == TURN for p in self.calls("thread/items/list")
+        )
+        self.check(
+            "F16-011.native",
+            "空会话未落盘与普通错误均返回 -32600，用户明确发送后仅第三条收到一次原生输入，随后按轮读取正文",
+        )
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--narrow", action="store_true")
+    parser.add_argument("--case", choices=("immediate", "rendered"), default="immediate")
+    args = parser.parse_args()
+    if not __debug__:
+        parser.error("Run with assertions enabled")
+    with TemporaryDirectory(prefix="blank-") as folder:
+        home = Path(folder)
+        host = BlankTarget(home / "alpha")
+        # Keep per-attempt observations separate from fixed browser and native checks.
+        events = home / "blank-events.json"
+        env = {"RC_FE13_BLANK_CASE": args.case, "RC_FE13_BLANK_EVENTS": str(events)}
+        report = StringIO()
+        passed = False
+        try:
+            with patch.dict(os.environ, env), redirect_stdout(report):
+                asyncio.run(run(home, None, args.narrow, lambda _: host, "fe13_blank_pair.mjs"))
+            passed = True
+        finally:
+            if report.getvalue():
+                result = json.loads(report.getvalue())
+                counts = json.loads(events.read_text()) if events.is_file() else {}
+                assert all(type(v) is int and v >= 0 for v in counts.values())
+                if not passed:
+                    result.setdefault("failed", "native")
+                print(
+                    json.dumps(
+                        dict(result, case=args.case, events=counts, serviceChecks=host.checks),
+                        ensure_ascii=False,
+                    )
+                )
+
+
+if __name__ == "__main__":
+    main()

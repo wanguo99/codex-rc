@@ -2,11 +2,12 @@
 
 import hashlib
 from pathlib import Path
+import sys
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from fe13_lab import inputs, ledger, verify_projection
+from fe13_lab import inputs, ledger, run, verify_projection
 
 
 class LabSources(unittest.TestCase):
@@ -54,6 +55,39 @@ class LabSources(unittest.TestCase):
             ledger(self.lab)
         with self.assertRaisesRegex(ValueError, "Expected full commit"):
             inputs("HEAD", "origin")
+
+
+class LabPairs(unittest.TestCase):
+    def setUp(self):
+        self.lab = Path(self.enterContext(TemporaryDirectory()))
+        (self.lab / ".local").mkdir()
+        self.verify = self.enterContext(patch("fe13_lab.verify", return_value={"group": "B"}))
+        self.launch = self.enterContext(patch("fe13_lab.subprocess.run"))
+
+    def test_isolated_blank_and_peer_settings(self):
+        for suite, script, extra in (
+            ("blank", "fe13_blank_pair.py", ["--case", "rendered", "--narrow"]),
+            ("peer-settings", "fe13_peer_settings.py", ["--narrow"]),
+        ):
+            with self.subTest(suite=suite):
+                self.launch.reset_mock()
+                self.verify.reset_mock()
+                self.assertEqual(run(self.lab, suite, extra), {"group": "B"})
+                self.launch.assert_called_once()
+                args, kwargs = self.launch.call_args
+                self.assertEqual(
+                    args[0], [sys.executable, "-B", "scripts/frontend_acceptance/" + script, *extra]
+                )
+                self.assertEqual(kwargs["cwd"], self.lab)
+                self.assertTrue(kwargs["check"])
+                self.assertEqual(kwargs["env"]["TMPDIR"], str(self.lab / ".local/tmp"))
+                self.assertEqual(self.verify.call_count, 2)
+
+    def test_pairs_cannot_change_backend(self):
+        for suite in ("blank", "peer-settings"):
+            with self.subTest(suite=suite), self.assertRaisesRegex(ValueError, "Python only"):
+                run(self.lab, suite, ["--rust=other"])
+        self.launch.assert_not_called()
 
 
 if __name__ == "__main__":
