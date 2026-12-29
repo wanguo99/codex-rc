@@ -41,6 +41,11 @@ async function run(page, writes, activate) {
         if (state.readyPaths.includes(url) && res.ok) state.ready.push(url)
         return res
       }
+      // Alpha is the selected, highest-priority catalog. A refresh already
+      // in progress can still issue beta history or gamma pending after the
+      // gates are enabled. Finish those reads before holding the next refresh.
+      if (!state.held.length && k > 0) return transport(path, options)
+      if (!state.held.length) state.ready.length = 0
       state.held.push(k)
       await state.whenRevoked
       const res = await transport(path, options)
