@@ -55,10 +55,24 @@ class ObservationTests(unittest.TestCase):
                 publicFiles=3,
                 compressedFiles={"br": 2, "gzip": 2},
             )
+            selected = evidence.expected_suites(group)
+            web = {engine: dict.fromkeys(evidence.LEVELS, 0) for engine in evidence.CORES}
+            for engine in evidence.CORES:
+                if group == "A":
+                    web[engine]["直接" if engine == "node" else "未测"] = 1
+                    web[engine]["未测"] += 1
+                else:
+                    web[engine]["间接" if engine == "node" else "直接"] = 1
+                    web[engine]["间接" if engine == "webkit" else "未测"] += 1
             groups[group] = dict(
                 source=material,
-                runStates={"complete": 1},
-                suiteSelections=evidence.expected_suites(group),
+                browser=web,
+                manifestDigest="3" * 64,
+                runStates={
+                    "complete": 6 + sum(map(len, selected.values())),
+                    **({"skipped": 1} if group == "B" else {}),
+                },
+                suiteSelections=selected,
                 historyFiles=dict.fromkeys(evidence.ENGINES, 215),
             )
         service_groups = {}
@@ -67,17 +81,61 @@ class ObservationTests(unittest.TestCase):
             for mode in review.SETS:
                 n = len(review.catalog(group, mode))
                 coverage[mode] = dict(expected=n, present=n, missing=0)
-            service_groups[group] = dict(entry["source"], coverage=coverage)
+            total = sum(c["present"] for c in coverage.values())
+            retries = int(group == "B")
+            labels = {"browser": 1} if retries else {}
+            service_groups[group] = dict(
+                entry["source"],
+                coverage=coverage,
+                counts=dict(
+                    observed=total,
+                    failed=retries,
+                    failedLatest=0,
+                    repeatedJobs=retries,
+                    rerunAfterFailure=retries,
+                ),
+                latest=dict(counts=dict(observed=total, failed=0), failureKinds={}, distinctW=labels),
+            )
+        totals = {g: v["latest"]["counts"]["observed"] for g, v in service_groups.items()}
+        versions = dict(chromium="158.0.8127.18", firefox="159.0", webkit="27.2")
         self.summary = dict(
             checkout=COMMIT,
             groups=groups,
             engines=evidence.CORES,
             retired={OLD: [W2, W1]},
-            services=dict(checkout=COMMIT, groups=service_groups, required=list(review.SETS), exit=1),
+            runtimeVersions=dict(webNode="v22.23.5", pythonBrowsers=versions),
+            services=dict(
+                checkout=COMMIT,
+                versions=versions.copy(),
+                groups=service_groups,
+                pairs={
+                    "assertions/assertions": totals["B"],
+                    "counterexample/absent": totals["A"] - totals["B"],
+                },
+                required=list(review.SETS),
+                exit=1,
+            ),
             replay=dict(
                 checkout=COMMIT,
                 requireAll=True,
-                groups={k: dict(g, expected=2556, present=2556, missing=0) for k, g in groups.items()},
+                pairs={"observed/observed": 2556},
+                versions=versions.copy(),
+                groups={
+                    k: dict(
+                        source=g["source"],
+                        expected=2556,
+                        present=2556,
+                        missing=0,
+                        retryJobs=0,
+                        counts=dict(observed=2556, failedLatest=0),
+                        latest=dict(
+                            counts=dict(observed=2556, failed=0),
+                            failureKinds={},
+                            distinctW={"negative-label": 1} if k == "A" else {},
+                        ),
+                    )
+                    for k, g in groups.items()
+                },
                 exit=0,
             ),
             distinct=review.projection(ROWS, self.records),
@@ -179,6 +237,95 @@ class ObservationTests(unittest.TestCase):
             file.write(b"\n")
         with self.assertRaisesRegex(ValueError, "index"):
             self.load()
+
+    def test_retry_and_text_or_case_context_need_labels_on_the_same_runtime(self):
+        for channel, labels in (
+            ("services", {"retried": "F"}),
+            ("services", {"browser": "C", "case/gap": "F"}),
+            ("replay", {"retried": "C", "assertion": "F"}),
+            ("replay", {"controlled-text": "C", "qualified": "W"}),
+            ("replay", {"qualified": "CF", "negative-text": "C"}),
+        ):
+            with self.subTest(labels=labels), self.assertRaises(ValueError):
+                review.decode(labels, channel)
+        review.decode({"negative-label": "CW", "trigger-text": "C", "retried": "W"}, "replay")
+        review.decode({"native": "C", "case/gap": "C"}, "services")
+
+    def test_full_green_and_nonzero_skipped_or_failed_runs_still_load(self):
+        # Change the fixture to a clean first observation, using the same selection.
+        del self.records[0]["B"]["services"]["retried"]
+        self.records[1]["B"]["web"] = {"未测": "CFWN"}
+        group = self.summary["groups"]["B"]
+        del group["runStates"]["skipped"]
+        group["browser"]["webkit"].update({"间接": 0, "未测": 1})
+        data = b"".join(map(encoded, self.records))
+        (self.folder / "observations.jsonl").write_bytes(data)
+        self.summary.update(
+            indexSha256=sha256(data).hexdigest(), distinct=review.projection(ROWS, self.records), exit=0
+        )
+        services = self.summary["services"]
+        services["groups"]["B"]["counts"].update(failed=0, repeatedJobs=0, rerunAfterFailure=0)
+        services["exit"] = 0
+        self.assertEqual(self.load()[0]["exit"], 0)
+        self.summary["exit"] = 1
+        for state in ("skipped", "failed"):
+            with self.subTest(state=state), patch.dict(self.summary["groups"]["B"]["runStates"], {state: 1}):
+                self.assertEqual(self.load()[0]["exit"], 1)
+        replay = self.summary["replay"]
+        batch = replay["groups"]["B"]
+        batch["counts"].update(observed=2555, failed=1, failedLatest=1)
+        batch["latest"]["counts"].update(observed=2555, failed=1)
+        batch["latest"]["failureKinds"] = {"no-report": 1}
+        replay["pairs"] = {"observed/observed": 2555, "observed/failed": 1}
+        batch["retryJobs"] = replay["exit"] = 1
+        self.assertEqual(self.load()[0]["exit"], 1)
+        self.summary["exit"] = replay["exit"] = 0
+        with self.assertRaisesRegex(ValueError, "Python run exit"):
+            self.load()
+
+    def test_source_counts_and_versions_are_checked_beyond_the_inner_index(self):
+        group = self.summary["groups"]["A"]
+        audit = self.summary["replay"]["groups"]["A"]
+        for target, key, value in (
+            (group, "runStates", {"complete": 0}),
+            (group, "runStates", {"complete": 1}),
+            (group, "runStates", {"complete": True}),
+            (group, "runStates", {"complete": 64, "skipped": -1}),
+            (group, "runStates", {"complete": 64, "unknown": 1}),
+            (group, "manifestDigest", "not-a-digest"),
+            (group["browser"]["node"], "直接", 0),
+            (audit["counts"], "failed", 1),
+            (audit["counts"], "failedLatest", 1),
+            (audit["counts"], "invalidRuns", 1),
+            (audit["latest"], "distinctW", {}),
+            (audit["latest"], "failureKinds", {"timeout": 1}),
+            (self.summary["replay"], "pairs", {"observed/failed": 2556}),
+            (self.summary["replay"], "pairs", {"observed/unknown": 2556}),
+            (self.summary["services"], "exit", 0),
+            (self.summary["groups"]["B"], "runStates", {"complete": 70}),
+            (audit["latest"]["counts"], "observed", 2555),
+            (self.summary["replay"]["versions"], "firefox", "160.0"),
+            (self.summary["runtimeVersions"], "webNode", "unknown"),
+            (self.summary["runtimeVersions"], "pythonBrowsers", {}),
+            (self.summary["services"]["groups"]["B"]["counts"], "rerunAfterFailure", 0),
+        ):
+            with (
+                self.subTest(key=key, value=value),
+                patch.dict(target, {key: value}),
+                self.assertRaises(ValueError),
+            ):
+                self.load()
+
+    def test_replay_qualified_and_plain_observations_share_one_original_label(self):
+        flags = {"qualified": "CF", "assertion": "F", "negative-text": "CF"}
+        self.records[0]["A"]["replay"] = flags
+        data = b"".join(map(encoded, self.records))
+        (self.folder / "observations.jsonl").write_bytes(data)
+        self.summary.update(
+            indexSha256=sha256(data).hexdigest(), distinct=review.projection(ROWS, self.records)
+        )
+        self.summary["replay"]["groups"]["A"]["latest"]["distinctW"] = {"assertion": 1}
+        self.assertEqual(self.load()[0]["exit"], 1)
 
     def test_order_and_derived_traces_cannot_supply_direct_browser_observations(self):
         self.records[1]["B"]["replay"] = {"order-trace": "CF", "derived": "W", "python-check": "C"}
