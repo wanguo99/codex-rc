@@ -237,10 +237,7 @@ async fn stage(
         assign(&mut record, i, &slots);
         let mut data = json!(record.data);
         data["manualRanks"] = json!(record.ranks);
-        sqlx::query("INSERT OR REPLACE INTO central_preferences(target_id,workspace_id,user_id,account_scope,revision,data) VALUES(?,?,?,?,?,?)")
-        .bind(&i.target_id).bind(&user.workspace).bind(&user.id).bind(&i.scope).bind(i.revision.checked_add(1).ok_or(INTERNAL)?)
-        .bind(data.to_string()).execute(&mut *db).await?;
-        result.push(preferences(&mut db, user, &c.live).await?);
+        result.push(store_preferences(&mut db, user, &c.live, i.revision, data).await?);
     }
     for c in checks {
         c.check_before_commit()?;

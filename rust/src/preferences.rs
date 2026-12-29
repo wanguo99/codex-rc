@@ -762,6 +762,43 @@ async fn preferences(db: &mut SqliteConnection, user: &User, l: &Live) -> Api<Va
     }
     Ok(view)
 }
+// Both preference APIs hold the central writer and have already authorized
+// the account. An existing row must be updated in place, never deleted and
+// reinserted: update constraints and the original row identity must survive.
+async fn store_preferences(
+    db: &mut SqliteConnection,
+    user: &User,
+    live: &Live,
+    revision: i64,
+    data: Value,
+) -> Api<Value> {
+    let scope = live.scope.as_deref().ok_or(STALE)?;
+    let next = revision.checked_add(1).ok_or(INTERNAL)?;
+    let write = sqlx::query(
+        "INSERT INTO central_preferences(target_id,workspace_id,user_id,account_scope,revision,data)
+         VALUES(?,?,?,?,?,?)
+         ON CONFLICT(target_id,workspace_id,user_id,account_scope) DO UPDATE SET
+         revision=excluded.revision,data=excluded.data WHERE central_preferences.revision=?",
+    )
+    .bind(&live.target.id)
+    .bind(&user.workspace)
+    .bind(&user.id)
+    .bind(scope)
+    .bind(next)
+    .bind(data.to_string())
+    .bind(revision)
+    .execute(&mut *db)
+    .await?;
+    if write.rows_affected() != 1 {
+        return Err(INTERNAL);
+    }
+    let view = preferences(db, user, live).await?;
+    if view["revision"] != next {
+        return Err(INTERNAL);
+    }
+    Ok(view)
+}
+
 /// Called only after the requesting reader has proved the live account.
 /// Preferences are scoped by the validated target, workspace and identity.
 pub(crate) async fn catalog_pins(app: &App, user: &User, l: &Live) -> Api<Vec<String>> {
@@ -1155,12 +1192,9 @@ async fn stage_prefs(
             continue;
         }
         check_refs(&l, &refs, before)?;
-        sqlx::query("INSERT OR REPLACE INTO central_preferences(target_id,workspace_id,user_id,account_scope,revision,data) VALUES(?,?,?,?,?,?)")
-        .bind(target).bind(&user.workspace).bind(&user.id).bind(&form.scope).bind(form.revision.checked_add(1).ok_or(INTERNAL)?)
-        .bind(payload.to_string()).execute(&mut *db).await?;
-        let result = preferences(&mut db, user, &l).await?;
+        let result = store_preferences(&mut db, user, &l, form.revision, payload).await?;
         check_refs(&l, &refs, before)?;
-        if app.draining.is_cancelled() {
+        if app.draining.is_cancelled() || !l.latest_private_scope_matches() {
             return Err(STALE);
         }
         return Ok(PendingWrite {

@@ -311,7 +311,14 @@ async def offline_mutes(provider, host, owner, peer, outsider, state, central, b
         await notice(page, layout["revision"])
         await barrier(page)
         await check_link(owner, queued, target)
-        stale = appearance(layout["revision"] - 1, "light")
+        # A plan-only revision uses the shared invalidation frame, but does
+        # not revoke a live device ticket for an unrelated pending question.
+        stage = await save(peer, planStageOrder="forward")
+        check(stage["settings"] == layout["settings"] | {"planStageOrder": "forward"}, "plan only")
+        await notice(page, stage["revision"])
+        await barrier(page)
+        await check_link(owner, queued, target)
+        stale = appearance(stage["revision"] - 1, "light")
         stale["settings"]["mutedSessions"] = [same]
         check((await owner.put("appearance", json=stale)).status_code == 409, "rejected mute")
         await barrier(page)

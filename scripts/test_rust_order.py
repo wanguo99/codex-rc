@@ -1,4 +1,4 @@
-"""P5-04/06/07. Reverse target admission, rank ownership and bounded personal contention."""
+"""P5 session ordering. Reverse admission, rank ownership, contention and atomic publication."""
 
 import asyncio
 from contextlib import asynccontextmanager, closing
@@ -391,5 +391,111 @@ async def observation(root, binary, dist, port):
         )
 
 
+def rearrange(views, thread, reverse=False):
+    selected = views[::-1] if reverse else views
+    items = [
+        dict(**version(view), targetId=view["targetId"], positions={thread: index})
+        for index, view in enumerate(selected)
+    ]
+    return dict(pinned=False, targets=items)
+
+
+async def read_views(client, views):
+    return [success(await client.get(f"targets/{v['targetId']}/preferences")) for v in views]
+
+
+async def atomic(root, binary, dist, port):
+    async with pair(root, binary, dist, port) as (c, peer, left, right, central, state):
+        views, body = await prepare(c, peer, left, right)
+        thread = left.threads[0]
+        baseline = await revisions(peer, state, views)
+
+        async def failed(action, body, expected):
+            before = rows(central)
+            for host in (left, right):
+                host.lookups.clear()
+            with closing(sqlite3.connect(central.as_uri() + "?mode=rw", uri=True)) as db:
+                # All rows have to reach the new revision for this fault to
+                # trip. The first row has already been staged in SQLite.
+                db.execute(f"""CREATE TRIGGER fail_second AFTER {action} ON central_preferences
+                    WHEN (SELECT COUNT(*) FROM central_preferences WHERE revision=NEW.revision)=2
+                    BEGIN SELECT RAISE(ABORT, 'fixture-private-error'); END""")
+                try:
+                    response = await c.patch("session-order", json=body)
+                finally:
+                    db.execute("DROP TRIGGER fail_second")
+            check(response.status_code == 503, (action, "second statement", response.status_code))
+            check("fixture-private-error" not in response.text, "database detail exposed")
+            check(rows(central) == before, "both rows rolled back")
+            check(await read_views(peer, views) == expected, "no partial state through another device")
+            check(await revisions(peer, state, views) == baseline, "no publication on failure")
+            check(all(h.lookups == [(False, [thread])] for h in (left, right)), "no directory retry")
+
+        await failed("INSERT", body, views)
+        check(not rows(central), "no speculative row")
+        opposite = rearrange(views, thread, True)
+        async with left.hold(
+            "thread/list",
+            [c.patch("session-order", json=body), peer.patch("session-order", json=opposite)],
+        ) as jobs:
+            check(not rows(central), "both requests racing from revision zero")
+        replies = [job.result() for job in jobs]
+        check(sorted(r.status_code for r in replies) == [200, 409], "one whole winner")
+        index = next(i for i, r in enumerate(replies) if r.status_code == 200)
+        committed = success(replies[index])
+        check(len(rows(central)) == 2 and len(committed) == 2, "exactly two ranks")
+        for item, view in zip((body, opposite)[index]["targets"], committed, strict=True):
+            check(view["targetId"] == item["targetId"] and view["revision"] == 1, "one version")
+            check(view["manualRanks"] == item["positions"], "opposite orders never interleave")
+        stored = committed[::-1] if index else committed
+        check(await read_views(peer, views) == stored, "winner visible")
+        baseline = [n + 1 for n in baseline]
+        check(await revisions(peer, state, views) == baseline, "one notice per target")
+        reverse = rearrange(stored, thread, not index)
+        await failed("UPDATE", reverse, stored)
+        # Force a deferred error, after all statement-level checks succeeded.
+        with closing(sqlite3.connect(central.as_uri() + "?mode=rw", uri=True)) as db:
+            keys = "SELECT rowid,target_id FROM central_preferences ORDER BY target_id"
+            ids = db.execute(keys).fetchall()
+            before = rows(central)
+            db.executescript("""
+                CREATE TABLE fixture_parent(id INTEGER PRIMARY KEY);
+                CREATE TABLE fixture_child(id INTEGER REFERENCES fixture_parent DEFERRABLE INITIALLY DEFERRED);
+                CREATE TRIGGER fail_commit AFTER UPDATE ON central_preferences
+                BEGIN INSERT INTO fixture_child VALUES(1); END;
+            """)
+            try:
+                r = await c.patch("session-order", json=reverse)
+                check(r.status_code == 503, ("deferred commit", r.status_code))
+                check(db.execute("SELECT count(*) FROM fixture_child").fetchone() == (0,), "deferred rows")
+                check(rows(central) == before, "failed commit rolled back")
+                check(await revisions(peer, state, views) == baseline, "failed commit never published")
+            finally:
+                db.executescript(
+                    "DROP TRIGGER fail_commit; DROP TABLE fixture_child; DROP TABLE fixture_parent;"
+                )
+            if binary:
+                # Even a silent cancellation of a row by SQLite must not be
+                # announced as a completed write by either Rust endpoint.
+                db.execute("""CREATE TRIGGER ignore_update BEFORE UPDATE ON central_preferences
+                              BEGIN SELECT RAISE(IGNORE); END""")
+                try:
+                    patch = dict(**version(stored[0]), data=stored[0]["data"])
+                    path = f"targets/{views[0]['targetId']}/preferences"
+                    for route, request in [(path, patch), ("session-order", reverse)]:
+                        ignored = await c.patch(route, json=request)
+                        check(ignored.status_code == 503, ("ignored statement", ignored.status_code))
+                        check(rows(central) == before, "ignored mutation leaves all originals")
+                        check(await revisions(peer, state, views) == baseline, "no ignored publication")
+                finally:
+                    db.execute("DROP TRIGGER ignore_update")
+        retry = success(await c.patch("session-order", json=reverse))
+        check([r["revision"] for r in retry] == [2, 2], "explicit retry advances both")
+        check(await revisions(peer, state, views) == [n + 1 for n in baseline], "one retry notice each")
+        with closing(sqlite3.connect(central.as_uri() + "?mode=ro", uri=True)) as db:
+            check(db.execute(keys).fetchall() == ids, "existing preference row identities retained")
+        check(not any(h.calls("thread/resume") or h.calls("turn/start") for h in (left, right)), "no writes")
+
+
 if __name__ == "__main__":
-    main(__doc__, dict(order=order, observation=observation))
+    main(__doc__, dict(order=order, observation=observation, atomic=atomic))
