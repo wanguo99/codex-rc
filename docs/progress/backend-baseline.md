@@ -77,3 +77,61 @@ PYTHONPATH=backend:tests:scripts .venv/bin/python -B -m unittest test_rust_inven
 以上四个套件共 54 项通过，覆盖汇总在断网容器另跑 23 项。主线计划与偏好 50 项通过，调试程序对照两端计划进度、历史、偏好并发、额度、方案审阅、取消、工具和采用通过。双 Chromium 上下文验证 Rust 的上报、重复确认、无效清单和换轮通过。Python 在 `waiting for report` 处失败，保留 `repeat` 断言和历史结果。
 
 另用 `f0cba27e` 干净提交跑 C 的 `test-backend`。Rust 496 通过、4 忽略，质量专项 31 通过，Python 1,011 项含 10 跳过。Python 和 npm 回执均为 `incomplete`，任务返回 2。旧版资源检查 6 项中 1 项失败，首次断言 `15850 != 14900`。该差异交 BASE-05 对应主线预算处理。
+
+## BASE-05 候选、升级与回退
+
+实现 `1db7ead5a9a0f446aca6c9978cb9ad3fdaec82d8`。A、C 各自使用同一提交的原版 0.0.5 Web。Rust 0.0.4 的版本、源代码和数据库版本不变。开发候选仅供断网演练，没有生成正式发布。
+
+### 来源与受测程序
+
+| 位置 | SHA-256 | 验证 |
+| --- | --- | --- |
+| Devtool 输入 | `81f3773d5fb2de0883f2d8f9de9ab1adad9e60a7827be9cf037a374aa8522478` | 两个独立作业分别核对 Git 归档、来源树、A 的 6 份及 C 的 8 份依赖输入和各自测试回执 |
+| 干净 Web | `a60ffc8017a1ad46748dd5a148aaeb5f1fc199f2a018f75721d8fc52cf693b3a` | 两端各验证 221 份静态文件及压缩协商 |
+| A | `31c3f32dd639d819c1503aab195a193341b2b0136f08587d4882b24c5f94d2ba` | 作业 `20261229T160851Z-cfefbd19e6274a62bf071ab8e8f07d94`。原生双客户端待交互重放、Windows 代理模拟、首次运行、改密重启 |
+| C 与独立 build | `0c201a01c739cc6da7227170e7f2c2647391c97d8783d097923cdec347d184e8` | C 作业 `20261229T160851Z-0654fe0d4263498db30a9181bc535a7c`。错误主机公钥拒绝、双 WSS、活跃线程、实时增量、审批解决。独立构建与 C 程序及包信息逐字节一致 |
+| 独立 update | `f23af8b159d53903a161f75ba200f0027d493caaebef7d05ed76dfb4298347e0` | 绑定已标记旧程序 `9dd9113e` 及可信旧构建记录。新归档 `14abf905aa259224230fd6decda86a729debf4ee62152e46cd27d600d07a132f` |
+| 两条固定引用的独立 package | `70cc434c68cfca88dc50b5ffe39ad96c2fdda17b647c77d3277748c0d1deb487` | `push` 配合 `refs/tags/v0.0.5` 和 `refs/tags/v0.0.5-rc.2` 作本地输入。未创建 Git 标签。两次指定不同兜底，均固定选择 `91a7096a` |
+
+A 与 C 必须来自同一个干净快照。单独将任一端换成 `8f9af837` 产物时，尽管原版 Web 完全相同、A 程序也相同，配对均拒绝。当前两端重新核对通过。脏工作树被打包预检拒绝，干净 A、C 预检通过。独立和 Devtool 前版的覆盖输出、已暂存及未暂存改动、错误元数据与不同程序拒绝测试通过。
+
+普通候选有 348 个组件。两个构建环境分别使用 libc6 `2.35-0ubuntu3.19`（独立）和 `2.35-0ubuntu3.20`（Devtool），后者另记 `webCommit`。逐字段比对确认组件及声明清单差异限于上述字段。各自核验原始回执，不交换清单。更新候选有 430 个组件、469 个资源文件，保留 87 项、共用 53 项、缺失编码 0。两类清单均保留人工复核标志及 5 份标准许可文本，未作许可结论。
+
+### 隔离演练
+
+- 使用 A 作备份提供方，C 作替换程序。合成库 25 同版不生成备份，24 走 `prepare-upgrade` 和个人库双备份，23、22、21 用 `stage-restore`，验证放行和原始副本字节未变。C 独立移交的发送端 6 项、接收端 16 项通过。
+- 用每版自己的原始 Web 重建 P4 v3（`ef5b9f3b`）和 P5 v7（`225e0802`）。程序摘要分别为 `1c7d08e865ddf5d3560e5cf590804090378e463785463a24949c79fbcf2cab35` 和 `c3fcf18ec464edee1f7da314c9d20748e0315a4991be5051f4b58ad8d137f606`。旧程序没有提交自证，由 Git 输入及独立构建记录核对。用 `8f9af837` 的 C 分别升至 v8，拒绝直接降级，恢复旧快照后重新校验相应首页、登录页和身份。故意传入新版页面时两次均被拒绝。v3 的 H114 单端及跨端排序均复现真实 405 与界面回滚。
+- 主程序前版 `9dd9113e` 的二进制摘要 `63e095ecdeb01e81842151ec7f23d46a103580b51d0d6c79930c512fae949f42`，独立可信构建记录摘要 `2c33b608767e8de8199a577305342225bc5dab6d0f449fe072df4ba54ab7e177`。一次性合成密钥签署、验签，实际旧版运行、升级、回退、全新安装通过。前后首页都读两次且按对应构建标记核对。打包前首页分别为 `5d6993ae740a407c48076cff3ea2b5f6be11377cf6a01c8b0a2d293928370a79` 和 `504dd87d263f3f2e2a4a2d075f94aed8a68a634f721f0032c20a1ac31576087f`。
+- rc.1 的 Vite 7.3.7、Terser 5.44.1 与原锁一致，211 项资源摘要 `2d382e6e641937feb67503248862616576234c709f9d0dab502754798ef1a685`。公开与维护前版交叉输入被拒。rc.1 → `9dd9113e` → 新 update 的 Chromium 冷加载分别验证真实 Rust HTTPS/WSS 和原版 portable 夹具。旧设置菜单、压缩响应、Service Worker、重连、原草稿及新版本页面通过。两次固定引用程序、包信息、组件及声明清单相同。两个九成员归档逐项比对，仅 `build-evidence.json` 和 `SHA256SUMS` 不同，构建记录中仅引用不同。
+- 原资源预算首次 `15850 != 14900` 见 BASE-04。主线现在有独立偏好分包，新旧版按各自锁定检查脚本核对 38 和 36 项。多代 Node 夹具首次缺少 `sessionPreferences` 分包，补齐后 7/7。第一次旧版预算任务少挂主线打包脚本，使用配套归档后 7/7。容器专项 81 项通过。固定程序另跑 schema 和候选、升级、回执、构建、来源及门禁 359 项，含重复用例。
+- 断网容器 `test_rust_switch.py --case all` 26/26。使用隔离进程控制夹具，涵盖撤权、在途请求、候选替换、备份异常、回退失败、手动恢复、自动安装与日志。未触碰宿主服务。私钥仅在签名和复核流程中存在，随后删除。
+
+### 复现
+
+在上述实现提交的干净副本执行。预先按[构建说明](../rust-rc-server.md#原版-web-与两种后端)准备离线缓存及私有临时目录。先完成配对再执行其他任务，同一配置的后续运行可能替换当前输出。各次任务都以实际退出状态为准。
+
+```bash
+app=1db7ead5a9a0f446aca6c9978cb9ad3fdaec82d8
+test "$(git rev-parse HEAD)" = "$app"
+for profile in A C; do
+  .venv/bin/python -IB scripts/rust_devtool_offline.py "$profile" check-package
+  .venv/bin/python -IB scripts/rust_devtool_offline.py "$profile" test-integration --jobs 3
+done
+.venv/bin/python -IB scripts/rust_devtool_pair.py "$app"
+a="$PWD/output/config-origin-backend-origin-frontend/target/backend/codex-rc"
+c="$PWD/output/config-rust-backend-origin-frontend/target/backend/codex-rc"
+OUT="$scratch/candidate" bash scripts/container-build-rust.sh build
+cmp "$c" "$scratch/candidate/codex-rc"
+cmp "$(dirname "$c")/package-info.json" "$scratch/candidate/package-info.json"
+run_rust_fixture scripts/rust_upgrade_rehearsal.py --replacement "$c" --previous "$a"
+bash scripts/verify-rust-transfer.sh "$c" "$app"
+```
+
+`run_rust_fixture` 和 `scratch` 见 [P6 复现](backend-p6.md#复现)。沿用该报告的签名、切换及 rc.1 冷加载命令，用当前 app 和对应干净源码目录。旧程序及其 Web 均从前版构建输出取用。以下变量分别指向可信旧程序、该程序打包前的干净 dist、本轮 update 目录和本轮干净 dist。
+
+```bash
+bash scripts/verify-rust-previous-index.sh "$PREVIOUS_EXE" "$PREVIOUS_DIST" "$out" \
+  "$scratch/signed" "$scratch/local.pub" "$app" "$DIST"
+```
+
+重建 P4、v7 后，两个回退命令均另传 `--previous-dist` 指向相应历史输出的 `dist/`。P6-09 两次 package 循环显式传 `RUST_WEB_EVENT=push`，清除程序前版变量，只使用本地输入。开发构建和签名演练不替代正式门禁。
