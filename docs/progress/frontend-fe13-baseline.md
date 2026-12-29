@@ -159,3 +159,30 @@ done
 ### 打包复验
 
 `a83652a8` 的两组容器各运行 1,015 个 Python 测试（1,005 通过、10 跳过）。两组均通过候选资源和旧资源保留、隔离状态升级、首次启动、HTTPS/WSS、升级与回退、服务更新通知、重启和包内校验。A、B 枚举的 HTTP 响应分别为 320、378 个。首次宿主进程均在保存输出前报脚本末尾引号不匹配。运行过程中工作树的容器入口新增了 `fe13` 失败标记，脚本长度变化。容器使用的提交没有变化。整条命令按失败保留，改用固定版本的宿主脚本复验。
+
+固定宿主入口和容器检出为 `d2502aa184005535ac44f1953d2b685b39609155`，镜像 `sha256:08da7a7dbc1d23dc71e03e50d3e77ac94c5eeca4c2b924dd5af8ec3178c95466`，两条 `package` 完整命令均退出 0。A 保留旧版资源 39 个，B 保留 41 个。逐项 HTTP 验证仍为 320/378。Python 各 1,005 通过，10 跳过。压缩包在容器内和输出目录分别运行 `sha256sum -c SHA256SUMS` 通过。
+
+| 组合 | 压缩包字节 | 压缩包 SHA-256 | 单文件 SHA-256 |
+| --- | ---: | --- | --- |
+| A | 50,163,880 | `2e827f379217a74758bcdca99b4bbc9549c18c4a5487ae72956658a1805b1c0e` | `f4f42125fe36a038264ef1e24908ee7e696c4460dc9cd1382ed99fa5e0db6de8` |
+| B | 50,235,534 | `78dbad93a57c5060f58fca0613ed02d1e346c437e85293717f0476153af52987` | `1c702d9cce72794d4ada42ede53b946c15ca191cba1b87981420778b04bf42bd` |
+
+`notice-review.json` 两组均列 122 个组件，`python/http_ece==1.2.1` 缺少许可正文，保留人工审阅要求。上述产物仅为私有隔离验证，未对外发行或部署。
+
+```bash
+# 在该次提交的干净副本，已具备离线缓存和构建镜像
+for web in origin rust; do
+  OFFLINE=1 bash scripts/container-build.sh package --frontend="$web" --backend=origin
+  (cd ".local/artifacts/$(git rev-parse HEAD)/$web-origin/package/dist" && sha256sum -c SHA256SUMS)
+done
+```
+
+另在 `99fd38f2f90c1b44c221c111d4226b2396a065aa` 对两组分别传入上表同组程序进行 `update`。每组独立核验旧资源、包内资源、首次启动与改密、重启、升级、回退和归档 SHA-256。A 保留 39 个旧资源，320 次 HTTP 核对，压缩包 `00792bba10ad3838de8cb223ecc748788957c52c78681c6a03bb5be44cc3f2ec`。B 保留 73 个旧资源，472 次 HTTP 核对，压缩包 `97af788c0525f74c091223f1552f3c07f315692ad23bd59cc421b83f7360f045`。
+
+```bash
+prior=d2502aa184005535ac44f1953d2b685b39609155
+for web in origin rust; do
+  PREVIOUS_EXE="$PWD/.local/artifacts/$prior/$web-origin/package/release-bin/codex-rc-linux-amd64" \
+    OFFLINE=1 bash scripts/container-build.sh update --frontend="$web" --backend=origin
+done
+```
