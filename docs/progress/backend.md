@@ -1,6 +1,37 @@
 # Rust 后端进度与专项验证
 
-[第 65 阶段开发交接](backend-handoff.md)列出当前进度、剩余 19 个子阶段和下一批的复核步骤。
+[第 66 阶段开发交接](backend-handoff.md)列出当前进度、剩余 18 个子阶段和分批复核步骤。
+
+<a id="p5-04"></a>
+## 2026-12-29 · P5-04 排序分区与终端传输
+
+实现 `ae19af4a`。复核 727–741。本批新增或复验 17 条记录。累计复核 741/942，已实现 729 项，部分实现 12 项，未进入批次 201 项，待收尾 213 项。
+
+排序写入先完成可回滚的核验与暂存，20 秒总预算耗尽则退出。已派发的 SQLite 提交等待确切结果，成功后才推进计数并通知。两端验证百行置顶和取消、同名跨目标行、隐藏序位、旧格式更改以及只剩排序引用时的删除。两个目标各占用一个读名额再反向并发，恰有一个请求成功。个人库锁保持 150 毫秒时按 50、200 毫秒退避，复核三次账号但目录只读一组，释放后只提交一次。持续锁定返回 503，释放后不补写。菜单按用户与工作区隔离。
+
+终端请求使用独立 SSH。会话目录以数据形式传递，等待随机标记后才转发输入，分片确认后保留同一包内的提示符。输入上限 65,536 字节，输出分片不超过 32,768 字节。区分未安装 tmux、无实例、探测失败。开启持久槽位前先核对现有实例。个人库从 5 升为 6，仅保存绑定、账号、槽位、实例、状态与时间等元数据。旧观察回包不得覆盖新实例，失败不推进确认时间。无稳定账号的观察保留在本次连接内。目录附带状态、精确结束及手动刷新留在后续批次。
+
+F14-013 使用无外网的独立 Docker 网络，证书和服务名仅映射到容器回环。合成服务实际解密两端负载，确认 201 只发 Web Push，503 和 410 才尝试 Bark。展示与点击分开鉴权，前台页面仅抑制本设备，同一目标另一个后台设备仍可收到。中途静音撤销跳转并阻止备用发送。未向真实设备外发。F07-043 在删除清理被个人库锁阻塞时关闭自有进程，释放后重启只清理一次，原生删除、重连均为零。保留旧夹具 `--case keepalive` 退出 1，Python 空闲 HTTPS 关停约 4.44 秒且多认证一次，Rust 约 0.01 秒且无额外认证。
+
+Linux x64 断网调试构建 SHA-256 为 `e8548dfc91d8e05172e41be26bf90f96f119746661ef75d3358ef6cae495764e`。格式、全目标 Clippy、中央库结构、8 个脚本 Ruff 均通过。Rust 六个筛选分别通过 10、4、9、5、7、2 个测试，筛选间可能重复。Python 原版 96 项、前端领域 17 项及下列双后端专项通过。初次编译修正异步回调 Send 与测试格式。新机首轮浏览器未找到隔离副本中的 Playwright，两端均失败。将原版前端依赖只读映射到测试命名空间后，`rust_diff.py` 退出 2，双方 `failures` 均空，唯一已知差距为 H016 完整设置 422。推送夹具首次运行缺少重定位的 Python 和 SQLite 动态库路径，后续修正测试证书扩展才通过，未关闭证书校验。
+
+已有 Linux 构建镜像、仓库依赖虚拟环境与原版静态资源时，从仓库根目录复现。下列命令中 `DIST` 指向原版构建目录。浏览器使用带有原前端依赖和 Playwright 缓存的隔离工作副本。
+
+```bash
+set -eu
+export PYTHONPATH=backend:tests:scripts
+RC="$PWD/rust/target/debug/codex-rc"
+run=(bash scripts/verify-rust-container.sh --dist "$DIST")
+"${run[@]}" cargo fmt clippy preference personal notifications cleanup ssh::terminal runtime:: build
+"${run[@]}" schema
+"${run[@]}" push
+"${run[@]}" terminal terminal_transport terminal_observations cleanup_shutdown session_menus preferences preference_cleanup order connection_stop
+.venv/bin/python -B -m unittest test_thread_store test_thread_cleanup test_catalog_controls test_notifications test_session_order test_preference_slots test_personal_sync test_terminal_status test_terminal_mux test_terminal
+(cd frontend && node --test tests/notification-worker.mjs tests/workspace/session-menu.mjs tests/workspace/session-preferences.mjs)
+.venv/bin/python -B scripts/rust_diff.py "$RC" --dist "$DIST"
+```
+
+Windows 盘符、UNC、设备路径和 PowerShell 编码为 Linux 合成核验。Windows x64 和 Apple Silicon 均无实机结论。暂缓 24 小时基准和 72 小时长稳。回退时保留新版状态，使用 `fc100dc1` 程序及升级前完整专属状态备份。禁止只改个人库版本号或覆盖原库。
 
 <a id="p5-03"></a>
 ## 2026-12-29 · P5-03 跨端冲突与终端认证

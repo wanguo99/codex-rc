@@ -1,47 +1,43 @@
-# Rust 后端开发交接 · 第 65 阶段完成
+# Rust 后端开发交接 · 第 66 阶段复核完成
 
-2026-12-29，`codex-rc` 的 `feature/rust-rc-backend` 分支。**已按要求在 P5-03 交接后暂停。接手人从第 66 阶段 P5-04 继续清单 727–741，共 15 项。** 通用构建容器见[离线使用说明](../rust-rc-server.md#共用离线构建镜像)。本次交接只涉及开发分支，不含生产切换或正式发行。
+2026-12-29，`codex-rc` 的 `feature/rust-rc-backend` 分支。**P5-04 已复核。第 67 阶段 P5-05 等待后复核与终端输入，清单 742–768，共 27 项。** 通用构建容器见[离线使用说明](../rust-rc-server.md#共用离线构建镜像)。本次交接只涉及开发分支，不含生产切换或正式发行。
 
 ## Goal 与交接位置
 
 按[主线统一清单](../product-inventory/README.md)和[后端进度](backend.md)逐项迁移 942 项差距，保留原版前端、Python 后端、主线测试、[OpenAPI](../api-v2.json)、[事件契约](../events-v2.json)及生成类型。Rust 单独服务原版工作台，不能把缺失功能委托给 Python。两端使用各自独立的测试数据，在同一契约下比较结果。
 
-- 接手时从 `origin/feature/rust-rc-backend` 获取完整历史。P5-03 实现为 `fc100dc1`。P5-02 实现为 `a773959a`。P5-01 实现为 `ce9f0ca2`。P4-10 实现为 `ef5b9f3b`。P4-09 实现为 `24848e10`。P4-08 实现为 `c1b78977`。P4-07 实现为 `e671629d`。P4-06 实现为 `1846fcc3`。P4-05 实现为 `4ae79890`。P4-04 实现为 `1fe404be`。P4-03 实现为 `b1a1e7ae`。P4-02 实现为 `d3feafed`。P4-01 实现为 `91c73be4`，匿名认证修正与复测候选为 `19759d98`。P3-06 实现为 `e9fd10f3`，夹具修订为 `bf63be1c`。P3-05 实现为 `66205fee`，P3-04 实现为 `5385d29f`，P3-03 实现为 `7d0ec74f`，P3-02 实现为 `7f5b22e6`，P3-01 实现为 `b57cbc66`，容器脚本为 `dd305b08`。P2 阶段记录提交为 `e2b54c3`，Linux 候选源码为 `b8bea54`，详情测试的时序修正为 `19695e0`。三个提交均需保留。切勿从未含本轮实现的起点重新开发。
-- 产品基线 `ee625a36`，统一清单 `96bfb982`，Rust 分支起点 `e568f091`。程序版本 0.0.4，内嵌原版 Web 0.0.5，中央库 schema 25，Rust 个人库版本 5。主线后续变化按 F 号逐项复核，保留既有评审与验证记录。
-- 先读 [README](../../README.md)、[文档索引](../index.md)和[并行开发边界](../rust-parallel-handoff.md)，再查[逐项台账](backend.jsonl)和[批次记录](backend.md#p5-03)。历史方案可解释当时的选择，当前契约以以上固定基线为准。
+- 接手时从 `origin/feature/rust-rc-backend` 获取完整历史。P5-04 实现为 `ae19af4a`。P5-03 实现为 `fc100dc1`。P5-02 实现为 `a773959a`。P5-01 实现为 `ce9f0ca2`。P4-10 实现为 `ef5b9f3b`。P4-09 实现为 `24848e10`。P4-08 实现为 `c1b78977`。P4-07 实现为 `e671629d`。P4-06 实现为 `1846fcc3`。P4-05 实现为 `4ae79890`。P4-04 实现为 `1fe404be`。P4-03 实现为 `b1a1e7ae`。P4-02 实现为 `d3feafed`。P4-01 实现为 `91c73be4`，匿名认证修正与复测候选为 `19759d98`。P3-06 实现为 `e9fd10f3`，夹具修订为 `bf63be1c`。P3-05 实现为 `66205fee`，P3-04 实现为 `5385d29f`，P3-03 实现为 `7d0ec74f`，P3-02 实现为 `7f5b22e6`，P3-01 实现为 `b57cbc66`，容器脚本为 `dd305b08`。P2 阶段记录提交为 `e2b54c3`，Linux 候选源码为 `b8bea54`，详情测试的时序修正为 `19695e0`。三个提交均需保留。切勿从未含本轮实现的起点重新开发。
+- 产品基线 `ee625a36`，统一清单 `96bfb982`，Rust 分支起点 `e568f091`。程序版本 0.0.4，内嵌原版 Web 0.0.5，中央库 schema 25，Rust 个人库版本 6。主线后续变化按 F 号逐项复核，保留既有评审与验证记录。
+- 先读 [README](../../README.md)、[文档索引](../index.md)和[并行开发边界](../rust-parallel-handoff.md)，再查[逐项台账](backend.jsonl)和[批次记录](backend.md#p5-04)。历史方案可解释当时的选择，当前契约以以上固定基线为准。
 - 只在独立开发副本中构建、测试和回退。不得访问实际用户库或真实会话，不连接维护服务 7002，不操作另一前端工作树，不重启共享 Daemon。代码仅推送至该功能分支。已另行授权的 P3-01 局域网预览独立常驻，不作为测试环境。
 
 ### 数量与证据
 
-84 个阶段含前期分析、基线和拆分开发批次。第 1～65 阶段完成，第 66～84 阶段待接手。阶段数、任务数和验收结论各自统计。
+84 个阶段含前期分析、基线和拆分开发批次。第 1～66 阶段已复核。第 67～84 阶段待接手。阶段数、任务数和验收结论各自统计。
 
 | 范围 | 批次复核 | 已实现 | 部分实现 | 阶段候选与证据 |
 | --- | ---: | ---: | ---: | --- |
 | P0 启动、账号、授权和操作可靠性 | 154 | 149 | 5 | [7a58831](backend-p0.md) |
-| P1 SSH、身份与恢复 | 136 | 134 | 2 | [56f4fb5](backend-p1.md) |
-| P2 会话发现、阅读和订阅 | 110 | 104 | 6 | [b8bea54](backend-p2.md) |
+| P1 SSH、身份与恢复 | 136 | 135 | 1 | [56f4fb5](backend-p1.md) |
+| P2 会话发现、阅读和订阅 | 110 | 105 | 5 | [b8bea54](backend-p2.md) |
 | P3 会话操作、文件、消息与人工响应 | 123 | 123 | 0 | [e9fd10f3](backend-p3.md) |
 | P4 内容、计划、目标、模型与账号 | 147 | 147 | 0 | [ef5b9f3b](backend-p4.md) |
-| P5 个人偏好、多端协同、移动端与终端 | 56 | 55 | 1 | [fc100dc1](backend.md#p5-03) |
-| 累计 | **726** | **712** | **14** | 含后续批次补证，按 F 号去重 |
+| P5 个人偏好、多端协同、移动端与终端 | 71 | 70 | 1 | [ae19af4a](backend.md#p5-04) |
+| 累计 | **741** | **729** | **12** | 含后续批次补证，按 F 号去重 |
 
-726/942 表示已复核 77.07% 的迁移队列。**尚需收尾 230 项**，其中 14 项已有本轮实现记录，另外 216 项尚未进入本轮实施。未入批的 216 项包括 P5 剩余 94 项和 P6 全部 122 项。若计入未入批项目的分支初始状态，剩余 230 项中有 55 项部分实现、18 项占位、157 项未实现。其余未排入迁移的 500 项仍在 1,442 项原始台账中。前端复用、接口可访问、模型符合和业务验收分别记证。
+741/942 表示已复核 78.66% 的迁移队列。**尚需收尾 213 项**，其中 12 项有部分实现记录，201 项尚未进入本轮实施。其余未排入迁移的 500 项仍在 1,442 项原始台账中。前端复用、接口可访问、模型符合和业务验收分别记证。
 
 P0 的 F23-045 已在 [P2-03](backend.md#p2-03) 补齐，旧报告里的阶段数字可能不同。部分 P5 和 P6 条目在分支起点已有复核记录。按本轮批次和提交核对进度，不能只看 `updates` 是否非空。原始队列为 940 项，另两项 [F21-140](backend.md#f21-140) 和 [F21-141](backend.md#f21-141) 归入 P5 第 8 轮，原序号保持不变。
 
-## 先接 P5-04
+## 先接 P5-05
 
-按[P5-04 清单](../product-inventory/gaps/P5.md#wave-4)核对 727–741。每个子阶段用子智能体并行核对和开发，仅验证改动与直接依赖。P5、P6 分别在大阶段末做完整回归。
+按[P5-05 清单](../product-inventory/gaps/P5.md#wave-5)核对 742–768。个人库锁等待后复核登录、目标、同一连接、原生账号和修订。补齐失效订阅并发、目录终端记录、空闲告警、审计与原版手机输入。
 
-第 66 阶段的 15 项尚未开始。先从本次实现和[专项记录](backend.md#p5-03)核对已有代码，避免重新实现已接通的 H114 路由或删除检查。
+本批编号为 F21-088、F21-099、F21-100、F21-101、F21-102、F21-108、F21-121、F21-129、F22-017、F20-009、F20-010、F20-011、F20-013、F20-014、F20-015、F20-016、F20-019、F20-024、F20-031、F20-032、F20-033、F20-034、F20-035、F20-038、F20-039、F20-043、F20-044。每阶段分配子智能体并行核验。小批只验改动及直接依赖，P5-12 与 P6-10 做大阶段回归。
 
-| 可并行工作 | 代码及验证入口 | 第 66 阶段应补的证据 |
-| --- | --- | --- |
-| F21-028、090、098、104、111～113、120、134 | [偏好](../../rust/src/preferences.rs)、[排序](../../rust/src/preferences/order.rs)、[跨端夹具](../../scripts/test_rust_preferences.py) | 批量置顶、同名跨目标、菜单主体隔离。短锁释放只提交一次，持续锁定不补写。反序并发不互锁，整组 20 秒时限不能将提交误报失败。 |
-| F22-016 | [投递](../../rust/src/notifications/delivery.rs)、[渠道](../../rust/src/notifications/provider.rs) | 模拟主渠道成功和失败，备用 Bark 只在失败且再次核验通过时发送。禁止对真实设备外发。 |
-| F20-007、008、012、018、025 | [独立终端](../../rust/src/ssh/terminal.rs)、[探测](../../rust/src/ssh/terminal/inventory.rs)、[双端夹具](../../scripts/test_rust_terminal.py) | 目录作为数据传入，确认前不接受输入。区分未安装、无实例和探测失败，处理慢客户端背压、Windows 临时终端与旧探测覆盖新实例的竞争。 |
+上批见[P5-04 专项记录](backend.md#p5-04)。个人库升到 6，中央库仍为 25。F07-043 和 F14-013 已复验核销，空闲 HTTPS 的 Python 原差异仍保留。F21-062 待阶段顺序、聊天控件与全表联验，P5-08 含 F21-140、F21-141。断网批量验证可运行 `bash scripts/verify-rust-container.sh` 并指定专项。
 
-P5 已复核项目中，只有 [F21-062](../product-inventory/gaps/P5.md#task-f21-062) 仍为部分实现。个人库 5 已含菜单、勿扰归属及删除标记，仍需持久终端、阶段顺序、聊天控制表及全表复验。P5-08 还要纳入 F21-140、F21-141。P5-12 和 P6-10 各做一次完整回归，补独立报告。长稳按用户要求暂缓，24 小时及 72 小时均未获证。
+已复核但待补证的编号为 F01-010、F01-049、F01-050、F01-051、F01-029、F05-033、F09-069、F09-078、F09-082、F14-014、F16-040、F21-062。
 
 本机预览由独立用户服务 `codex-rc-rust-preview-8001.service` 维护。2026-12-29 只读复查仍为 P3-01 `b57cbc66`，二进制 SHA-256 为 `19ac8f0015e2f0d441054819ab02692d9c34effdc547e08fcdeb16927a0253ef`。服务已启用，自动重启计数为 0，回环与局域网的登录页和就绪均 200，匿名目标列表 401。该实例与当前开发候选分开，勿用作测试或直接升级其状态。
 
@@ -73,7 +69,7 @@ P3-01 开始时共 28 个不同的直接前置编号，其中五项为部分实�
 | P3 文件与消息 | [directories.rs](../../rust/src/directories.rs)、[limits.rs](../../rust/src/operations/limits.rs)、[messages.rs](../../rust/src/operations/messages.rs)、[interaction.rs](../../rust/src/interaction.rs) | 目录选择签名、SFTP 与原生元数据复查。只接受明确用户动作。不要用普通消息代替审批、问答或运行中补充 |
 | 写入与结算 | [operations.rs](../../rust/src/operations.rs)、[准入](../../rust/src/operations/admission.rs)、[写入队列](../../rust/src/operations/writer.rs)、[回执](../../rust/src/operations/receipts.rs)、[恢复](../../rust/src/operations/recovery.rs) | 登记、限额和操作 ID 去重在同一短事务。发送前复核身份与对象，事务内不等待原生网络。结果未知只可核对，不能重放 |
 
-P5-03 的 `--list-stubs` 列出 2 条路由，其中 1 条明确拒绝、1 条按类型占位，另列 0 个部分实现的操作。独立终端 WSS 默认关闭。H114 已有路由，整组竞争仍须复验。候选 `--package-info` 可核对 Rust 包信息，内嵌前端另记源码与摘要。
+截至 P5-03 的 `--list-stubs` 列出 2 条路由，其中 1 条明确拒绝、1 条按类型占位，另列 0 个部分实现的操作。独立终端 WSS 默认关闭。H114 已有路由，整组竞争仍须复验。候选 `--package-info` 可核对 Rust 包信息，内嵌前端另记源码与摘要。
 
 ## 交接时的验收边界
 
@@ -95,7 +91,7 @@ P5-03 的 `--list-stubs` 列出 2 条路由，其中 1 条明确拒绝、1 条�
 
 详情夹具曾在移出当前账号目录后仍断言可读，复扫与读取存在竞争。使用 `19695e0` 及以后版本的 [H094 夹具](../../scripts/test_rust_item_detail.py)分开验证持有实时授权和撤出后拒绝。[首轮记录](backend-p2.md#首轮异常与复核)还列出了隔离进程启动和两个浏览器时序失败。遇到异常保留日志，先用同一个二进制和原断言单独复现。
 
-## P0～P2 的 13 项收尾
+## P0～P2 的 11 项收尾
 
 以下按现有台账的最新记录归组。建议联验批次便于安排复核，原始 `depends` 和 `joint` 保持不变。同项在后续批次完成时向原 F 号追加证据，不重复增加任务数。
 
@@ -104,9 +100,7 @@ P5-03 的 `--list-stubs` 列出 2 条路由，其中 1 条明确拒绝、1 条�
 | P0 | [F01-010](../product-inventory/gaps/P0.md#task-f01-010)、[F01-049](../product-inventory/gaps/P0.md#task-f01-049)、[F01-050](../product-inventory/gaps/P0.md#task-f01-050)、[F01-051](../product-inventory/gaps/P0.md#task-f01-051) | Windows 普通账号的有效令牌、系统卷、目录权限、NTFS 别名、重解析点和 Winsock 排他性。Apple Silicon 实机启动 | 各平台专项，P6 汇总 |
 | P0 | [F01-029](../product-inventory/gaps/P0.md#task-f01-029) | 检查通知、指标及业务清理任务的关停和资源释放 | P5、P6 |
 | P1 | [F05-033](../product-inventory/gaps/P1.md#task-f05-033) | Windows 实机核对 ACL、主机公钥、启动账号和 SID | Windows 专项，P6 汇总 |
-| P1 | [F07-043](../product-inventory/gaps/P1.md#task-f07-043) | 历史与加密计划排空已验。P5-03 已验待清理登记与重启，待补服务关停竞争及空闲 HTTPS 差异复查 | P4、P5 |
 | P2 | [F09-069](../product-inventory/gaps/P2.md#task-f09-069)、[F09-078](../product-inventory/gaps/P2.md#task-f09-078)、[F09-082](../product-inventory/gaps/P2.md#task-f09-082) | H114 多目标授权、旧序位、跨端持久化、冲突回滚、筛选及未参与账号修订 | P5-02、P5-09 至 P5-12 |
-| P2 | [F14-013](../product-inventory/gaps/P2.md#task-f14-013) | 仅抑制相应可见设备的通知，其他设备仍需通知 | P5-02 至 P5-05 |
 | P2 | [F14-014](../product-inventory/gaps/P2.md#task-f14-014)、[F16-040](../product-inventory/gaps/P2.md#task-f16-040) | H016 完整面板和布局修订，多端保存和回读 | P5-08、P5-09 |
 
 ## 84 阶段执行顺序
@@ -220,7 +214,7 @@ P5-03 的 `--list-stubs` 列出 2 条路由，其中 1 条明确拒绝、1 条�
 
 ### P6 运维、安装、备份、恢复与发布验收（122 项）
 
-依赖 P4、P5。只接收合成 Python 数据的显式离线副本。运行时只打开 Rust 专属状态目录。预留同一候选先 24 小时基准再 72 小时长稳的实际时间。
+依赖 P4、P5。只接收合成 Python 数据的显式离线副本。运行时只打开 Rust 专属状态目录。24 小时基准和 72 小时长稳暂缓，不列为通过。
 
 | 阶段 | 批次 | 清单序号 | 项数 | 完成条件 |
 | ---: | --- | --- | ---: | --- |
@@ -248,7 +242,7 @@ python3.13 -m venv .venv
 
 接手时先运行 `git status --short --branch`、`git remote -v`、`git branch -vv`、`git fetch origin`，确认工作树安全且为独立后端目录后再切换到 `feature/rust-rc-backend` 并执行 `git pull --ff-only origin feature/rust-rc-backend`。若远端已有新进展，按最新台账校准下一批和数量。不要强制同步、合入 main 或修改前端工作树。
 
-以下核对不会启动服务或修改台账。截至 P4 的审计应为 670 项、740 条本轮更新、1,665 个源码位置。下方同时核验 P5 前三批，合计 726 项、798 条更新、1,779 个源码位置。审计只检查证据引用。最后一条命令按阶段和轮次提取下一批，可调整筛选条件查看后续任务。P5-08 要按阶段和轮次筛选，才能包含两项无原始序号的补充任务。
+以下核对不会启动服务或修改台账。截至 P4 的审计应为 670 项、742 条本轮更新、1,672 个源码位置。计入 P5-04 后合计 741 项、815 条更新、1,832 个源码位置。审计只检查证据引用，实际业务测试见[专项记录](backend.md#p5-04)。
 
 ```bash
 set -euo pipefail
@@ -257,7 +251,7 @@ git remote -v
 git branch -vv
 git log -3 --oneline
 test "$(git branch --show-current)" = feature/rust-rc-backend
-git merge-base --is-ancestor fc100dc1 HEAD
+git merge-base --is-ancestor ae19af4a HEAD
 git diff --exit-code ee625a36 HEAD -- frontend backend tests docs/api-v2.json docs/events-v2.json
 git diff --exit-code 96bfb982 HEAD -- docs/product-inventory
 .venv/bin/python -B scripts/rust_inventory.py --audit-through P4
@@ -266,18 +260,19 @@ import rust_inventory as audit
 queue, _, _ = audit.scenarios()
 batch = {
     k: v for k, v in queue.items()
-    if v["priority"] < "P5" or (v["priority"] == "P5" and v["wave"] <= 3)
+    if v["priority"] < "P5" or (v["priority"] == "P5" and v["wave"] <= 4)
 }
-assert len(batch) == 726
+assert len(batch) == 741
 report = audit.audit_through(batch, "P5")
-assert report["statuses"] == {"已实现": 712, "部分实现": 14}
+assert report["statuses"] == {'已实现': 729, '部分实现': 12}
+assert (report["updates"], report["locations"]) == (815, 1832)
 print(report["statuses"], report["updates"], report["locations"])
 PY
 .venv/bin/python -B scripts/rust_inventory.py --tasks | .venv/bin/python -B -c '
 import json, sys
 items = [json.loads(line) for line in sys.stdin]
-wave = [t for t in items if (t["priority"], t["wave"]) == ("P5", 4)]
-assert len(items) == 942 and [t["order"] for t in wave] == list(range(727, 742))
+wave = [t for t in items if (t["priority"], t["wave"]) == ("P5", 5)]
+assert len(items) == 942 and [t["id"] for t in wave] == ["F21-088", "F21-099", "F21-100", "F21-101", "F21-102", "F21-108", "F21-121", "F21-129", "F22-017", "F20-009", "F20-010", "F20-011", "F20-013", "F20-014", "F20-015", "F20-016", "F20-019", "F20-024", "F20-031", "F20-032", "F20-033", "F20-034", "F20-035", "F20-038", "F20-039", "F20-043", "F20-044"]
 for t in wave:
     print(t["order"], t["id"], t["name"], t["status"], t["depends"], t["joint"])
 '
