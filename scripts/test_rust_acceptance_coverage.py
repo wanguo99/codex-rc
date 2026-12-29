@@ -14,7 +14,7 @@ from unittest import mock
 
 import rust_acceptance_coverage as audit
 import rust_matrix as matrix
-from rust_baseline import BACKEND, LEGACY, LEGACY_PRODUCT, MAIN
+from rust_baseline import BACKEND, INITIAL, INITIAL_PROOF, LEGACY, LEGACY_PRODUCT, MAIN
 from rust_regression import SUITES
 
 PRIVATE = "private-fixture"
@@ -259,7 +259,7 @@ class AcceptanceTests(unittest.TestCase):
         for folder, name in ((original[0], "auth"), (retry[0], "backup_keys")):
             path = folder / f"{name}.json"
             raw = path.read_bytes()
-            for old in (LEGACY, LEGACY_PRODUCT, BACKEND):
+            for old in (LEGACY, LEGACY_PRODUCT, BACKEND, INITIAL):
                 with self.subTest(name=name, old=old):
                     write_json(path, json.loads(raw) | {"inventory": old})
                     result = self.check_cli("invalid", *original, retry)
@@ -271,11 +271,22 @@ class AcceptanceTests(unittest.TestCase):
     def test_stale_api_and_count_preserving_catalog_changes_are_rejected(self):
         original = self.batch(["auth"])
         proof = json.loads(matrix.PROOF.read_bytes())
-        proof["sources"][MAIN] = proof["sources"][BACKEND]
+        proof["sources"][MAIN]["sha256"]["docs/api-v2.json"] = json.loads(INITIAL_PROOF.read_bytes())[
+            "sources"
+        ][BACKEND]["sha256"]["docs/api-v2.json"]
         stale = self.root / "old-lock.json"
         write_json(stale, proof)
         with mock.patch.object(matrix, "PROOF", stale):
             self.assertEqual(self.check_cli("invalid", *original)["reason"], "wrong_contract_source")
+            for field in ("devtoolSha256", "mergeBase"):
+                previous = proof[field]
+                proof[field] = "0" * len(previous)
+                write_json(stale, proof)
+                self.assertEqual(self.check_cli("invalid", *original)["reason"], "wrong_catalog")
+                proof[field] = previous
+            proof["sources"][MAIN]["sha256"]["docs/product-inventory/features/F24.jsonl"] = "0" * 64
+            write_json(stale, proof)
+            self.assertEqual(self.check_cli("invalid", *original)["reason"], "wrong_catalog")
         for field, old in (("PRODUCT", LEGACY_PRODUCT), ("CATALOG", LEGACY)):
             with mock.patch.object(matrix, field, old):
                 self.assertEqual(self.check_cli("invalid", *original)["reason"], "wrong_catalog")

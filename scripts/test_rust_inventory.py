@@ -36,18 +36,80 @@ class InventoryTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "混用清单"):
             inventory.audit_through(old, "P0")
 
-    def test_only_pinned_evidence_clears_pending(self):
-        affected = self.changes["affected"]
+    def test_frozen_initial_review_and_delta(self):
+        queue, states, features, changes = inventory.reconcile(baseline="e31dde22")
+        self.assertEqual(list(queue), list(self.queue))
+        self.assertEqual(inventory.summarize(queue, states, features)["inventoryCommit"], inventory.INITIAL)
+        affected = changes["affected"]
         self.assertEqual(len(affected), 31)
         self.assertCountEqual(
-            [key for key in affected if key not in self.changes["changedFeatures"]],
+            [key for key in affected if key not in changes["changedFeatures"]],
             ["F12-021", "F18-018", "F18-019", "F18-081"],
         )
-        expected = [key for key in affected if self.queue[key]["evidenceInventory"] == inventory.LEGACY]
+        self.assertEqual(changes["pending"], [])
+        self.assertTrue(all(queue[k]["evidenceInventory"] == inventory.INITIAL for k in affected))
+        report = inventory.audit_through(queue, "P6", baseline="e31dde22")
+        self.assertEqual(report["statuses"], {"已实现": 937, "部分实现": 5})
+        self.assertEqual((report["updates"], report["locations"]), (1109, 3093))
+        self.assertEqual(report["batches"]["BASE-06"], 34)
+        with self.assertRaisesRegex(ValueError, "混用清单"):
+            inventory.audit_through(queue, "P0")
+
+    def test_only_pinned_evidence_clears_pending(self):
+        key = "F24-094"
+        self.assertEqual(self.changes["affected"], [key])
+        self.assertEqual(self.changes["changedFeatures"], [key])
+        self.assertEqual(self.changes["reasons"][key], ["feature.failure", "feature.revision"])
+        for field in ("changedInteractions", "changedAcceptance", "directChecks"):
+            self.assertEqual(self.changes[field], [])
+        task = self.queue[key]
+        self.assertIn(task["evidenceInventory"], (inventory.INITIAL, inventory.MAIN))
+        expected = [key] if task["evidenceInventory"] == inventory.INITIAL else []
         self.assertEqual(expected, self.changes["pending"])
         self.assertEqual(len(expected), self.summary["pendingReview"])
         self.assertEqual([k for k, r in self.queue.items() if r["status"] == inventory.PENDING], expected)
         self.assertEqual(self.summary["remaining"], 5 + len(expected))
+        self.assertEqual(self.queue["F24-103"]["evidenceInventory"], inventory.INITIAL)
+
+    def test_refresh_cannot_reuse_the_merge_or_an_initial_implementation(self):
+        initial = inventory.implementation_commits(inventory.INITIAL_MERGE, inventory.INITIAL_REVIEW)
+        following = inventory.implementation_commits(inventory.REFRESH_MERGE, "HEAD")
+        self.assertTrue(initial)
+        self.assertTrue(initial.isdisjoint(following))
+        self.assertNotIn(inventory.REFRESH_MERGE, following)
+        self.assertEqual(
+            inventory.implementation_commits(inventory.INITIAL_MERGE, inventory.REFRESH_MERGE), initial
+        )
+        key = "F24-094"
+        frozen = {key: inventory.progress_at(inventory.INITIAL_REVIEW)[key]}
+        current = deepcopy(frozen)
+        updates = current[key]["updates"]
+        original = updates[-1]
+        self.assertIn(original["commit"], initial)
+        proof = original["evidence"] | dict(web=inventory.MAIN, reference=inventory.MAIN, result="合成复核")
+        review = original | dict(commit="a" * 40, inventoryCommit=inventory.MAIN, evidence=proof)
+        updates.append(review)
+        revisions = {review["commit"]}
+        inventory.check_history(frozen, current)
+        inventory.check_reviews(frozen, current, revisions)
+        self.assertEqual(inventory.review_status(original, inventory.MAIN, True), inventory.PENDING)
+        self.assertEqual(inventory.review_status(review, inventory.MAIN, True), "已实现")
+        for field in ("commit", "evidence"):
+            with self.subTest(field=field), patch.dict(original, {field: review[field]}):
+                with self.assertRaisesRegex(ValueError, "历史记录"):
+                    inventory.check_history(frozen, current)
+        for change in (
+            {"commit": inventory.REFRESH_MERGE},
+            {"commit": original["commit"]},
+            {"evidence": proof | {"web": inventory.INITIAL}},
+            {"evidence": proof | {"reference": inventory.INITIAL}},
+        ):
+            with self.subTest(change=change), patch.dict(review, change):
+                with self.assertRaisesRegex(ValueError, "主线依据"):
+                    inventory.check_reviews(frozen, current, revisions)
+        with patch.dict(review, inventoryCommit=inventory.INITIAL):
+            with self.assertRaisesRegex(ValueError, "清单版本不匹配"):
+                inventory.check_history(frozen, current)
 
     def test_review_rejects_cross_version_and_historical_overwrite(self):
         frozen = {"F": {"updates": [{"commit": inventory.BACKEND}]}}

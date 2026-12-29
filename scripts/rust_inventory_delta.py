@@ -1,4 +1,4 @@
-"""Compare the two BASE-04 product inventories without reading Git or the ledger."""
+"""Compare adjacent product inventories without reading Git or the ledger."""
 
 from collections import Counter, defaultdict
 
@@ -111,8 +111,8 @@ def _schedule(queue, before, after, snapshot, stages, attached):
     _require(list(queue) == sorted(queue, key=rank), "迁移队列顺序变化")
 
 
-def compare(old, new, queue):
-    """Return changed IDs for the whole catalog and reasons in migration order for queued tasks."""
+def compare(old, new, queue, *, refresh=None):
+    """Validate BASE-04 or the single subsequent revision from changes/definitions.jsonl."""
 
     def pair(pattern, count):
         a, b = old(pattern), new(pattern)
@@ -199,7 +199,25 @@ def compare(old, new, queue):
         len((via_web - changed.keys()) & queue.keys()),
         len(affected),
     )
-    _require(counts == (41, 62, 5, 4, 27, 4, 31), f"基线增量不符 {counts}")
+    if refresh is None:
+        _require(counts == (41, 62, 5, 4, 27, 4, 31), f"基线增量不符 {counts}")
+    else:
+        # The same feature changed in BASE-04. Comparing only the two endpoints
+        # would hide this second revision behind the original set of 31 reviews.
+        key = refresh["id"]
+        _require(
+            counts == (1, 0, 0, 0, 1, 0, 1)
+            and interactions == latest
+            and independent == roles
+            and changed == {key: ["failure", "revision"]},
+            f"相邻清单增量不符 {counts}",
+        )
+        _require(
+            refresh["kind"] == "修订"
+            and refresh["prior"] == {field: features[key][field] for field in changed[key]}
+            and refresh["commit"] == current[key]["revision"],
+            f"{key} 修订历史不符",
+        )
     return {
         "affected": affected,
         "changedFeatures": list(changed),

@@ -1,8 +1,8 @@
-"""Reconcile the Rust queue with the pinned upstream or replay P6-10 from Git."""
+"""Reconcile the Rust queue or replay the P6-10 and initial BASE-06 audits from Git."""
 
 import argparse
 from collections import Counter, defaultdict
-from functools import cache
+from functools import cache, partial
 from graphlib import TopologicalSorter
 import json
 from pathlib import Path
@@ -11,16 +11,19 @@ import subprocess
 import sys
 
 if __package__:
-    from .rust_baseline import BACKEND, LEGACY, LEGACY_PRODUCT, MAIN
+    from .rust_baseline import BACKEND, INITIAL, INITIAL_REVIEW, LEGACY, LEGACY_PRODUCT, MAIN
+    from .rust_baseline import INITIAL_MERGE, REFRESH_MERGE
 else:
-    from rust_baseline import BACKEND, LEGACY, LEGACY_PRODUCT, MAIN
+    from rust_baseline import BACKEND, INITIAL, INITIAL_REVIEW, LEGACY, LEGACY_PRODUCT, MAIN
+    from rust_baseline import INITIAL_MERGE, REFRESH_MERGE
 
 
 ROOT = Path(__file__).resolve().parents[1]
 INVENTORY = ROOT / "docs/product-inventory"
 PROGRESS = "docs/progress/backend.jsonl"
 PRODUCT = CATALOG = MAIN
-MERGE = "767bfc8a187102256857da8024b1d94e0085a838"
+BASELINES = {"current": MAIN, INITIAL[:8]: INITIAL, "p6-10": LEGACY}
+FROZEN = {LEGACY: BACKEND, INITIAL: INITIAL_REVIEW}
 PENDING = "待复核"
 START = "e568f091a83bd7744edd09370b0be072faf288f8"
 HANDOFF = "7f405113e5cddbf356ef4c842f0776856b3dd5c5"
@@ -38,6 +41,15 @@ def git(*args):
     return subprocess.check_output(["git", "--no-replace-objects", *args], cwd=ROOT)
 
 
+def catalog_for(legacy, baseline):
+    require(not legacy or baseline == "current", "不能同时选择两个历史版本")
+    return BASELINES["p6-10" if legacy else baseline]
+
+
+def product_for(catalog):
+    return LEGACY_PRODUCT if catalog == LEGACY else catalog
+
+
 def check_baseline():
     # baseline.json.main remains the original full census. Upstream explicitly
     # layers subsequent changes onto it without replacing that field.
@@ -47,6 +59,9 @@ def check_baseline():
         "backend",
         "tests",
         "scripts/build",
+        "devtool",
+        "devtool.sha256",
+        ".github/workflows",
         "docs/api-v2.json",
         "docs/events-v2.json",
         "docs/product-inventory",
@@ -58,7 +73,7 @@ def check_baseline():
     staged = git("diff", "--cached", "--name-only", MAIN, "--", *paths)
     extra = git("ls-files", "--others", "--exclude-standard", "--", *paths)
     require(not (changed or staged or extra), f"{MAIN} 基线变化，检查 {', '.join(paths)}")
-    git("merge-base", "--is-ancestor", MERGE, "HEAD")
+    git("merge-base", "--is-ancestor", REFRESH_MERGE, "HEAD")
 
 
 def index(rows, source):
@@ -80,16 +95,31 @@ def read(pattern):
 
 
 @cache
-def archived(pattern):
-    """Resolve the old catalog without swapping checkout files or running old code."""
+def archived(pattern, catalog=LEGACY):
+    """Read a pinned catalog without swapping checkout files or running old code."""
     directory = INVENTORY.relative_to(ROOT)
-    sources = git("ls-tree", "-r", "--name-only", LEGACY, "--", str(directory)).decode().splitlines()
+    sources = git("ls-tree", "-r", "--name-only", catalog, "--", str(directory)).decode().splitlines()
     paths = [p for p in sources if Path(p).relative_to(directory).match(pattern)]
     require(paths, f"旧清单缺少 {pattern}")
     return index(
-        (json.loads(line) for path in paths for line in git("show", f"{LEGACY}:{path}").splitlines()),
+        (json.loads(line) for path in paths for line in git("show", f"{catalog}:{path}").splitlines()),
         pattern,
     )
+
+
+def reader_for(catalog):
+    return read if catalog == CATALOG else partial(archived, catalog=catalog)
+
+
+@cache
+def refresh_definition():
+    # This log can contain several revisions of the same ID. Do not index by ID.
+    path = "docs/product-inventory/changes/definitions.jsonl"
+    before = git("show", f"{INITIAL}:{path}")
+    after = git("show", f"{MAIN}:{path}")
+    added = after[len(before) :].splitlines()
+    require(after.startswith(before) and len(added) == 1, "增量修订历史不符")
+    return json.loads(added[0])
 
 
 def reverse_links(records, field, features):
@@ -110,9 +140,10 @@ def check_history(original, current, catalog=CATALOG):
         updates = row["updates"]
         count = len(previous["updates"])
         require({**row, "updates": updates[:count]} == previous, f"{key} 修改了导入字段或历史记录")
-        for position, update in enumerate(updates):
-            expected = LEGACY if position < count else catalog
-            require(update["inventoryCommit"] == expected, f"{key} 清单版本不匹配")
+        # The frozen prefix has already been checked against its own predecessor.
+        # At the first boundary also check the 28 records imported at START.
+        for update in updates[0 if catalog == LEGACY else count :]:
+            require(update["inventoryCommit"] == catalog, f"{key} 清单版本不匹配")
             require(re.fullmatch("[0-9a-f]{40}", update["commit"]), f"{key} 实现提交格式错误")
             require(update["status"] in STATES, f"{key} 未知实施状态")
             require(update["date"] and update["evidence"] and update["difference"], f"{key} 进度缺少依据")
@@ -123,35 +154,42 @@ def progress_at(revision):
     return index(map(json.loads, git("show", f"{revision}:{PROGRESS}").splitlines()), revision)
 
 
-def ledger(legacy):
+def implementation_commits(start, end):
+    paths = ("rust", "scripts", "configs/build")
+    revisions = git("rev-list", "--first-parent", "--no-merges", f"{start}..{end}", "--", *paths)
+    return set(revisions.decode().splitlines())
+
+
+def ledger(legacy=False, *, baseline="current"):
+    catalog = catalog_for(legacy, baseline)
     original = progress_at(START)
     frozen = progress_at(BACKEND)
     check_history(original, frozen, LEGACY)
-    if legacy:
+    if catalog == LEGACY:
         return original, frozen
+    initial = progress_at(INITIAL_REVIEW)
+    check_history(frozen, initial, INITIAL)
+    check_reviews(frozen, initial, implementation_commits(INITIAL_MERGE, INITIAL_REVIEW), INITIAL)
+    if catalog == INITIAL:
+        return original, initial
     with (ROOT / PROGRESS).open(encoding="utf-8") as source:
         current = index(map(json.loads, source), PROGRESS)
-    check_history(frozen, current)
-    revisions = set(
-        git("rev-list", "--first-parent", f"{MERGE}..HEAD", "--", "rust", "scripts", "configs/build")
-        .decode()
-        .splitlines()
-    )
-    check_reviews(frozen, current, revisions)
+    check_history(initial, current)
+    check_reviews(initial, current, implementation_commits(REFRESH_MERGE, "HEAD"))
     return original, current
 
 
-def check_reviews(frozen, current, revisions):
+def check_reviews(frozen, current, revisions, catalog=CATALOG):
     """An upstream revision or a documentation-only commit cannot implement a review."""
     for key, row in current.items():
-        seen = set()
+        seen = {entry["commit"] for entry in frozen[key]["updates"]}
         for update in row["updates"][len(frozen[key]["updates"]) :]:
             require(
                 update["commit"] in revisions
                 and update["commit"] not in seen
                 and "supplement" not in update
-                and update["evidence"].get("web") == PRODUCT
-                and update["evidence"].get("reference") == CATALOG
+                and update["evidence"].get("web") == catalog
+                and update["evidence"].get("reference") == catalog
                 and re.fullmatch("BASE-[0-9]{2}", update["plan"]["batch"]),
                 f"{key} 新记录缺少预演后实现提交、批次或主线依据",
             )
@@ -210,12 +248,21 @@ def supplemented(key, records, archived):
     return entries.values()
 
 
-def audit_through(queue, phase, *, legacy=False):
+def review_status(latest, catalog, changed):
+    if changed and latest.get("inventoryCommit") != catalog:
+        return PENDING
+    return latest["status"]
+
+
+def audit_through(queue, phase, *, legacy=False, baseline="current"):
     """Check evidence references at their recorded revisions. No tests run here."""
-    original, progress = ledger(legacy)
+    catalog = catalog_for(legacy, baseline)
+    original, progress = ledger(legacy, baseline=baseline)
     path = Path(PROGRESS).with_suffix(".md")
     document = (
-        git("show", f"{BACKEND}:{path}").decode() if legacy else (ROOT / path).read_text(encoding="utf-8")
+        git("show", f"{FROZEN[catalog]}:{path}").decode()
+        if catalog in FROZEN
+        else (ROOT / path).read_text(encoding="utf-8")
     )
     anchors = Counter(re.findall(r'<a id="([^"]+)"></a>', document))
     handoff = None
@@ -229,10 +276,19 @@ def audit_through(queue, phase, *, legacy=False):
             continue
         updates = progress[key]["updates"][len(original[key]["updates"]) :]
         require(updates, f"{key} 尚无实施记录")
-        require(task["inventoryCommit"] == (LEGACY if legacy else CATALOG), f"{key} 混用清单版本")
+        require(
+            task["inventoryCommit"] == catalog and task["productCommit"] == product_for(catalog),
+            f"{key} 混用清单版本",
+        )
         latest = updates[-1]
-        require(task["commit"] == latest["commit"], f"{key} 实施记录已变化")
-        status = PENDING if task["status"] == PENDING else latest["status"]
+        require(
+            task["commit"] == latest["commit"]
+            and task["evidenceInventory"] == latest["inventoryCommit"]
+            and task["branchEvidence"] == latest["evidence"],
+            f"{key} 实施记录已变化",
+        )
+        changed = catalog == CATALOG and key == refresh_definition()["id"]
+        status = review_status(latest, catalog, changed)
         require(status == task["status"], f"{key} 实施状态不匹配")
         statuses[status] += 1
         if any("supplement" in update for update in updates):
@@ -255,7 +311,7 @@ def audit_through(queue, phase, *, legacy=False):
                 f"{key} 批次证据锚点不符",
             )
             require(
-                proof.get("web") == (LEGACY_PRODUCT if old else PRODUCT)
+                proof.get("web") == product_for(row["inventoryCommit"])
                 and all(proof[field] for field in ("method", "environment", "command", "result")),
                 f"{key} 证据不完整",
             )
@@ -278,7 +334,7 @@ def audit_through(queue, phase, *, legacy=False):
         statuses=statuses,
         batches=batches,
         pendingReview=statuses[PENDING],
-        inventoryCommit=LEGACY if legacy else CATALOG,
+        inventoryCommit=catalog,
         **checks,
     )
 
@@ -346,12 +402,12 @@ def dependencies(queue, features, reader=read):
     }
 
 
-def check_tests(features, acceptance, *, legacy=False):
-    reader = archived if legacy else read
+def check_tests(features, acceptance, *, legacy=False, baseline="current"):
+    catalog = catalog_for(legacy, baseline)
+    reader = reader_for(catalog)
     unit = reader("evidence/runtime/python.jsonl")
     rust = reader("evidence/runtime/rust.jsonl")
     # Archived browser tests live only in the accepted frontend manifest.
-    catalog = LEGACY if legacy else CATALOG
     manifest = git("show", f"{catalog}:docs/product-inventory/sources/accepted-manifest.jsonl")
     browser = {row["path"] for row in map(json.loads, manifest.splitlines())}
     limits = {}
@@ -368,9 +424,9 @@ def check_tests(features, acceptance, *, legacy=False):
             if path not in limits:
                 # Only the imported Rust tests use the archived branch line
                 # numbers. Devtool paths in the new catalog belong to upstream.
-                source = LEGACY_PRODUCT if legacy else PRODUCT
+                source = product_for(catalog)
                 if path.startswith(("rust/", "scripts/rust", "scripts/test-rust-")) or (
-                    legacy and path.startswith("scripts/")
+                    catalog == LEGACY and path.startswith("scripts/")
                 ):
                     source = START
                 content = git("show", f"{source}:{path}")
@@ -378,30 +434,35 @@ def check_tests(features, acceptance, *, legacy=False):
             require(int(last or first) <= limits[path], f"{key} 测试定位越界 {ref}")
 
 
-def delta(queue):
+def delta(queue, catalog=CATALOG):
     if __package__:
         from .rust_inventory_delta import compare
     else:
         from rust_inventory_delta import compare
 
-    return compare(archived, read, queue)
+    initial = reader_for(INITIAL)
+    first = compare(archived, initial, queue)
+    if catalog == INITIAL:
+        return first
+    return compare(initial, read, queue, refresh=refresh_definition())
 
 
-def reconcile(legacy=False):
-    if not legacy:
+def reconcile(legacy=False, *, baseline="current"):
+    catalog = catalog_for(legacy, baseline)
+    if catalog == CATALOG:
         check_baseline()
-    reader = archived if legacy else read
-    _, progress = ledger(legacy)
+    reader = reader_for(catalog)
+    _, progress = ledger(legacy, baseline=baseline)
     features = reader("features/F*.jsonl")
     acceptance = reader("acceptance/feature.jsonl")
     imported = archived("acceptance/feature.jsonl")
     require(
         len(features) == 1442 and features.keys() == progress.keys() == acceptance.keys(), "功能集合不一致"
     )
-    check_tests(features, acceptance, legacy=legacy)
+    check_tests(features, acceptance, legacy=legacy, baseline=baseline)
     tasks = reader("gaps/tasks.jsonl")
     queue = migration_queue(progress, tasks)
-    changes = {"affected": []} if legacy else delta(queue)
+    changes = {"affected": []} if catalog == LEGACY else delta(queue, catalog)
     operations = reader("mappings/operations.jsonl")
     owners = reverse_links(operations, "owners", features)
     declared = reverse_links(operations, "alsoDeclaredBy", features)
@@ -417,10 +478,8 @@ def reconcile(legacy=False):
         require(row["inventoryCommit"] == LEGACY, f"{key} 导入版本不符")
         require({"id": key, **row["acceptance"]} == imported[key], f"{key} 验收快照不符")
         latest = (row["updates"] or [row["implementation"]])[-1]
-        status = latest["status"]
-        require(status in STATES, f"{key} 未知实施状态")
-        if key in changes["affected"] and latest.get("inventoryCommit") != CATALOG:
-            status = PENDING
+        require(latest["status"] in STATES, f"{key} 未知实施状态")
+        status = review_status(latest, catalog, key in changes["affected"])
         statuses[status] += 1
         if key not in queue:
             require(not row["queue"] and status not in GAPS, f"{key} 未排期的差距")
@@ -438,8 +497,8 @@ def reconcile(legacy=False):
             **feature,
             **task,
             **{k: sorted(v) for k, v in attached.items()},
-            "productCommit": LEGACY_PRODUCT if legacy else PRODUCT,
-            "inventoryCommit": LEGACY if legacy else CATALOG,
+            "productCommit": product_for(catalog),
+            "inventoryCommit": catalog,
             "evidenceInventory": latest.get("inventoryCommit", LEGACY),
             "definition": row["definition"],
             "directChecks": bool(feature["checks"]),
@@ -455,14 +514,14 @@ def reconcile(legacy=False):
     return {key: result[key] for key in queue}, statuses, features, changes
 
 
-def scenarios(legacy=False):
-    return reconcile(legacy)[:3]
+def scenarios(legacy=False, *, baseline="current"):
+    return reconcile(legacy, baseline=baseline)[:3]
 
 
 def summarize(queue, statuses, features):
     p0 = {k: t for k, t in queue.items() if t["priority"] == "P0"}
     source = next(iter(queue.values()))
-    reader = archived if source["inventoryCommit"] == LEGACY else read
+    reader = reader_for(source["inventoryCommit"])
 
     def coverage(rows):
         return {
@@ -496,10 +555,10 @@ def summarize(queue, statuses, features):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
-    parser.add_argument("--baseline", choices=("current", "p6-10"), default="current")
+    parser.add_argument("--baseline", choices=BASELINES, default="current")
     parser.add_argument("--require-reviewed", action="store_true", help="fail on pending changed tasks")
     output = parser.add_mutually_exclusive_group()
-    output.add_argument("--delta", action="store_true", help="emit current changes relative to P6-10")
+    output.add_argument("--delta", action="store_true", help="compare with the immediately preceding catalog")
     output.add_argument("--p0", action="store_true", help="emit P0 scenarios as JSON Lines")
     output.add_argument("--tasks", action="store_true", help="emit all migration tasks as JSON Lines")
     output.add_argument(
@@ -508,20 +567,20 @@ def main():
         help="verify recorded batch evidence through this phase",
     )
     args = parser.parse_args()
-    legacy = args.baseline == "p6-10"
-    if args.delta and legacy:
-        parser.error("--delta requires the current baseline")
+    catalog = BASELINES[args.baseline]
+    if args.delta and catalog == LEGACY:
+        parser.error("P6-10 has no preceding catalog")
     if args.require_reviewed and not args.audit_through:
         parser.error("--require-reviewed needs --audit-through")
     try:
-        queue, statuses, features, changes = reconcile(legacy)
+        queue, statuses, features, changes = reconcile(baseline=args.baseline)
         summary = summarize(queue, statuses, features)
         if args.audit_through:
-            summary = audit_through(queue, args.audit_through, legacy=legacy)
+            summary = audit_through(queue, args.audit_through, baseline=args.baseline)
             if args.require_reviewed:
                 require(not summary["pendingReview"], f"{summary['pendingReview']} 项变更待复核")
         elif args.delta:
-            summary = {"from": LEGACY, "to": CATALOG, **changes}
+            summary = {"from": LEGACY if catalog == INITIAL else INITIAL, "to": catalog, **changes}
     except (OSError, KeyError, ValueError, TypeError, IndexError, subprocess.CalledProcessError) as exc:
         parser.error(str(exc))
     if args.p0 or args.tasks:

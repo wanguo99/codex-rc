@@ -1,4 +1,4 @@
-"""Synthetic two-generation inventories. No checkout, ledger or Git reader required."""
+"""Synthetic adjacent inventories. No checkout, ledger or Git reader required."""
 
 from copy import deepcopy
 import json
@@ -178,6 +178,35 @@ class DeltaTests(unittest.TestCase):
         rows[self.ids[-1]]["flow"] = "new"
         with self.assertRaisesRegex(ValueError, "增量"):
             self.compare()
+
+    def test_refresh_checks_the_previous_definition_and_only_its_declared_fields(self):
+        key = self.ids[0]
+        prior = dict(failure="old", revision="a" * 40)
+        self.new["features/F*.jsonl"][key].update(prior)
+        latest = deepcopy(self.new)
+        row = latest["features/F*.jsonl"][key]
+        row.update(failure="new", revision="b" * 40)
+        revision = dict(id=key, kind="修订", commit=row["revision"], prior=prior)
+
+        def refresh(**patch):
+            return compare(self.new.__getitem__, latest.__getitem__, self.queue, refresh=revision | patch)
+
+        result = refresh()
+        self.assertEqual(result["affected"], [key])
+        self.assertEqual(result["reasons"], {key: ["feature.failure", "feature.revision"]})
+        for change in ({"id": self.ids[1]}, {"prior": prior | {"failure": "wrong"}}, {"commit": "c" * 40}):
+            with self.subTest(change=change), self.assertRaisesRegex(ValueError, "增量|修订历史"):
+                refresh(**change)
+        for target, field in (
+            (row, "flow"),
+            (latest["interactions/W*.jsonl"][self.actions[-1]], "result"),
+            (latest["mappings/independent.jsonl"][self.ids[-1]], "scope"),
+        ):
+            saved = target[field]
+            target[field] = "unexpected"
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, "增量"):
+                refresh()
+            target[field] = saved
 
 
 if __name__ == "__main__":

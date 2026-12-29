@@ -7,7 +7,7 @@ import unittest
 from unittest.mock import patch
 
 import rust_matrix
-from rust_baseline import LEGACY, LEGACY_PRODUCT, MAIN
+from rust_baseline import INITIAL, LEGACY, LEGACY_PRODUCT, MAIN
 
 
 class MatrixTests(unittest.TestCase):
@@ -112,6 +112,7 @@ class MatrixTests(unittest.TestCase):
             raw = second.read_bytes()
             current = json.loads(raw)
             for change, reason in (
+                ({"inventory": INITIAL}, "wrong_catalog"),
                 ({"inventory": LEGACY}, "wrong_catalog"),
                 ({"inventory": LEGACY_PRODUCT}, "wrong_catalog"),
                 ({"source": LEGACY}, "invalid_capture"),

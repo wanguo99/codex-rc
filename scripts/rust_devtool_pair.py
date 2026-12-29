@@ -18,9 +18,11 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from scripts.build.artifacts import verify_web
 from scripts.build.common import digest, key, read as read_json, require
-from scripts.rust_baseline import MAIN, TOOL, git
+from scripts.rust_baseline import INITIAL_TOOL, TOOL, git, tool_for
 from scripts.rust_build_source import validate_predecessor
 from scripts.rust_devtool_offline import PROFILES
+
+DEVTOOL_VERSIONS = {INITIAL_TOOL: "0.35.13", TOOL: "0.35.14"}
 
 
 def read(path):
@@ -30,11 +32,8 @@ def read(path):
     return record
 
 
-def snapshot(commit):
+def archive_entries(commit):
     """Rebuild Devtool's file digest from a trusted commit, without exporting to disk."""
-    require(re.fullmatch("[0-9a-f]{40}", commit), "Expected a full revision")
-    git("merge-base", "--is-ancestor", MAIN, commit)
-    git("merge-base", "--is-ancestor", commit, "HEAD")
     entries = {}
     cmd = ["git", "--no-replace-objects", "archive", "--format=tar", commit]
     with subprocess.Popen(cmd, cwd=ROOT, stdout=subprocess.PIPE) as process:
@@ -49,7 +48,17 @@ def snapshot(commit):
         # Drain Git's final block padding before waiting on a small pipe.
         process.stdout.read()
         require(process.wait() == 0, "Failed to read source")
-    require(entries["devtool"] == [TOOL, True], "Unexpected Devtool")
+    return entries
+
+
+def snapshot(commit):
+    require(re.fullmatch("[0-9a-f]{40}", commit), "Expected a full revision")
+    tool = tool_for(commit)
+    git("merge-base", "--is-ancestor", commit, "HEAD")
+    entries = archive_entries(commit)
+    require(entries.get("devtool") == [tool, True], "Unexpected Devtool binary")
+    checksum = hashlib.sha256(f"{tool}  devtool\n".encode("ascii")).hexdigest()
+    require(entries.get("devtool.sha256") == [checksum, False], "Unexpected Devtool checksum file")
     require("versions.json" not in entries, "Use the separate pinned matrix verifier")
     return entries
 
@@ -93,6 +102,11 @@ def receipts(reports, identity, frontend, backend, entries, target):
     require(
         inputs.get("dirty") is False and all(inputs.get(k) == v for k, v in identity.items()),
         "Different input snapshot",
+    )
+    tool = entries["devtool"][0]
+    require(
+        inputs.get("devtool") == {"sha256": tool, "version": DEVTOOL_VERSIONS[tool]},
+        "Unexpected Devtool receipt",
     )
     base = frontend["image"]
     expected_tasks = builders(identity["profile"], entries, base, backend["image"])
@@ -159,9 +173,8 @@ def verify(label, folder, reports, commit, entries):
     )
     require(
         inputs["contracts"]
-        == {name: entries["docs/" + name][0] for name in ("api-v2.json", "events-v2.json")}
-        and inputs["devtool"]["sha256"] == TOOL,
-        "Unexpected contract or Devtool revision",
+        == {name: entries["docs/" + name][0] for name in ("api-v2.json", "events-v2.json")},
+        "Unexpected contract revision",
     )
     locks = [
         "requirements.lock",

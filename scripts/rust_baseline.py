@@ -1,4 +1,4 @@
-"""Reproduce BASE-01 from committed Git objects and verify the one-way merge."""
+"""Reproduce both Rust baseline snapshots from Git and verify their one-way merges."""
 
 import argparse
 import hashlib
@@ -10,12 +10,18 @@ import sys
 
 
 ROOT = Path(__file__).resolve().parents[1]
-PROOF = ROOT / "docs/progress/backend-baseline.json"
+INITIAL_PROOF = ROOT / "docs/progress/backend-baseline.json"
+PROOF = ROOT / "docs/progress/backend-baseline-refresh.json"
 BACKEND = "dc3b2d55a05ae1e7d5e245beead5f465daf20618"
-MAIN = "e31dde2249a107a20e47bc8c76e585458bb7c596"
+INITIAL = "e31dde2249a107a20e47bc8c76e585458bb7c596"
+INITIAL_MERGE = "767bfc8a187102256857da8024b1d94e0085a838"
+INITIAL_REVIEW = "61ff1bda8dcb97b4fb0ab5f3fad53145daebbb3f"
+REFRESH_MERGE = "ee2ec1213ee0b5d19d8e3239b5df1cf6db442c47"
+MAIN = "315a1e8b986f4692015035fe19a591ed0c86f46a"
 LEGACY = "96bfb9827022a14cb3f346e90b5b1b418ddf2cd9"
 LEGACY_PRODUCT = "ee625a36f66970bac240df47b4d9909e194d5e2a"
-TOOL = "65a778f01c9627ab369b6325611b504f725024040dba5c978ac83b027a89b4c4"
+INITIAL_TOOL = "65a778f01c9627ab369b6325611b504f725024040dba5c978ac83b027a89b4c4"
+TOOL = "ae5d17509367544061f9fee72266a2ba66e41a46b4a45afe963d9c92f6027595"
 SHARED = (
     "frontend",
     "backend",
@@ -70,29 +76,61 @@ def unchanged(source, revision, paths):
     require(not diff, f"Changed input from {source[:8]}: {', '.join(diff[:5])}")
 
 
-def record():
-    require(git("merge-base", BACKEND, MAIN).decode().strip() == LEGACY, "Unexpected merge base")
+def tool_for(commit):
+    """A retry on an old checkout must keep its original tool and receipts."""
+    require(re.fullmatch("[0-9a-f]{40}", commit), "Expected a full commit ID")
+    git("merge-base", "--is-ancestor", INITIAL_MERGE, commit)
+    if git("merge-base", REFRESH_MERGE, commit).decode().strip() == REFRESH_MERGE:
+        return TOOL
+    git("merge-base", "--is-ancestor", commit, INITIAL_REVIEW)
+    return INITIAL_TOOL
+
+
+def inputs(rev, paths, files):
+    return {
+        "tree": git("rev-parse", rev + "^{tree}").decode().strip(),
+        "directories": {p: tree(rev, p) for p in paths},
+        "sha256": {p: sha(rev, p) for p in files},
+    }
+
+
+def upstream(rev, tool, extra=()):
+    require(sha(rev, "devtool") == tool, "Unexpected Devtool digest")
+    require(git("ls-tree", rev, "devtool").startswith(b"100755 blob "), "Bad Devtool mode")
+    require(git("show", rev + ":devtool.sha256").decode().strip() == tool + "  devtool", "Bad digest file")
+    return inputs(
+        rev, ("frontend", "backend", "tests", "scripts/build", "docs/product-inventory"), LOCKS + extra
+    )
+
+
+def initial_record():
+    require(git("merge-base", BACKEND, INITIAL).decode().strip() == LEGACY, "Unexpected merge base")
     unchanged(
         LEGACY_PRODUCT, BACKEND, ("frontend", "backend", "tests", "docs/api-v2.json", "docs/events-v2.json")
     )
     unchanged(LEGACY, BACKEND, ("docs/product-inventory",))
-    require(sha(MAIN, "devtool") == TOOL, "Unexpected Devtool digest")
-    require(git("ls-tree", MAIN, "devtool").startswith(b"100755 blob "), "Bad Devtool mode")
-    require(git("show", MAIN + ":devtool.sha256").decode().strip() == TOOL + "  devtool", "Bad digest file")
     return {
         "mergeBase": LEGACY,
         "oldProduct": LEGACY_PRODUCT,
+        "devtoolSha256": INITIAL_TOOL,
+        "sources": {
+            BACKEND: inputs(BACKEND, ("rust", "docs/product-inventory"), BRANCH + LOCKS),
+            INITIAL: upstream(INITIAL, INITIAL_TOOL),
+        },
+    }
+
+
+def record():
+    require(git("merge-base", INITIAL_REVIEW, MAIN).decode().strip() == INITIAL, "Unexpected refresh base")
+    unchanged(INITIAL, MAIN, ("frontend", "backend", *LOCKS))
+    return {
+        "mergeBase": INITIAL,
         "devtoolSha256": TOOL,
         "sources": {
-            rev: {
-                "tree": git("rev-parse", rev + "^{tree}").decode().strip(),
-                "directories": {p: tree(rev, p) for p in paths},
-                "sha256": {p: sha(rev, p) for p in files},
-            }
-            for rev, paths, files in (
-                (BACKEND, ("rust", "docs/product-inventory"), BRANCH + LOCKS),
-                (MAIN, ("frontend", "backend", "tests", "scripts/build", "docs/product-inventory"), LOCKS),
-            )
+            INITIAL_REVIEW: inputs(
+                INITIAL_REVIEW, ("rust",), BRANCH + ("docs/progress/backend-baseline.json",)
+            ),
+            MAIN: upstream(MAIN, TOOL, ("docs/product-inventory/features/F24.jsonl",)),
         },
     }
 
@@ -101,12 +139,22 @@ def validate_merge(merge, first_parent):
     for rev in (merge, first_parent):
         require(re.fullmatch("[0-9a-f]{40}", rev), "Expected full commit IDs")
     parents = git("show", "-s", "--format=%P", merge).decode().split()
-    require(parents == [first_parent, MAIN], "Expected backend then main parents")
+    require(parents == [first_parent, INITIAL], "Expected backend then main parents")
     git("merge-base", "--is-ancestor", BACKEND, first_parent)
     git("merge-base", "--is-ancestor", merge, "HEAD")
     unchanged(BACKEND, first_parent, ("rust", *BRANCH))
     unchanged(first_parent, merge, ("rust", *BRANCH))
-    unchanged(MAIN, merge, SHARED)
+    unchanged(INITIAL, merge, SHARED)
+    unchanged(INITIAL, INITIAL_REVIEW, SHARED)
+
+
+def validate_refresh():
+    parents = git("show", "-s", "--format=%P", REFRESH_MERGE).decode().split()
+    require(parents == [INITIAL_REVIEW, MAIN], "Unexpected refresh parents")
+    git("merge-base", "--is-ancestor", INITIAL_MERGE, INITIAL_REVIEW)
+    git("merge-base", "--is-ancestor", REFRESH_MERGE, "HEAD")
+    unchanged(INITIAL_REVIEW, REFRESH_MERGE, ("rust", *BRANCH))
+    unchanged(MAIN, REFRESH_MERGE, SHARED)
     unchanged(MAIN, "HEAD", SHARED)
 
 
@@ -117,6 +165,7 @@ def main():
     options.add_argument("--merge", nargs=2, metavar=("MERGE", "BACKEND_PARENT"))
     args = parser.parse_args()
     try:
+        require(initial_record() == json.loads(INITIAL_PROOF.read_bytes()), "Initial baseline mismatch")
         evidence = record()
         if args.print_inputs:
             print(json.dumps(evidence, indent=2, sort_keys=True))
@@ -124,7 +173,9 @@ def main():
         require(evidence == json.loads(PROOF.read_bytes()), "Frozen baseline mismatch")
         if args.merge:
             validate_merge(*args.merge)
-        print("Verified baseline inputs" + (" and one-way merge" if args.merge else ""))
+            require(args.merge[0] == INITIAL_MERGE, "Expected original merge commit")
+            validate_refresh()
+        print("Verified both baseline inputs" + (" and one-way merges" if args.merge else ""))
     except (ValueError, OSError, subprocess.CalledProcessError) as exc:
         sys.exit(str(exc))
 

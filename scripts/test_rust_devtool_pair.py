@@ -1,6 +1,7 @@
 """Private checks for mixed Devtool runs and stale source declarations."""
 
 from copy import deepcopy
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -14,6 +15,40 @@ COMMIT = "a" * 40
 WEB = "b" * 64
 BASE = "sha256:" + "c" * 64
 RUST = "sha256:" + "d" * 64
+INITIAL = dict(sha256=pair.INITIAL_TOOL, version="0.35.13")
+REFRESH = dict(sha256=pair.TOOL, version="0.35.14")
+
+
+class SnapshotTests(unittest.TestCase):
+    def test_tool_and_checksum_follow_the_source_commit(self):
+        def entries(tool):
+            sha = tool["sha256"]
+            checksum = hashlib.sha256((sha + "  devtool\n").encode()).hexdigest()
+            return {"devtool": [sha, True], "devtool.sha256": [checksum, False]}
+
+        for commit, expected, other in ((COMMIT, INITIAL, REFRESH), ("b" * 40, REFRESH, INITIAL)):
+            valid, wrong = entries(expected), entries(other)
+            with (
+                self.subTest(commit=commit),
+                patch.object(pair, "tool_for", return_value=expected["sha256"]) as select,
+                patch.object(pair, "git") as git,
+                patch.object(pair, "archive_entries", return_value=valid) as archive,
+            ):
+                self.assertEqual(pair.snapshot(commit), valid)
+                select.assert_called_once_with(commit)
+                git.assert_called_once_with("merge-base", "--is-ancestor", commit, "HEAD")
+                archive.assert_called_once_with(commit)
+                for invalid in (
+                    wrong,
+                    valid | {"devtool": wrong["devtool"]},
+                    valid | {"devtool": [expected["sha256"], False]},
+                    valid | {"devtool.sha256": wrong["devtool.sha256"]},
+                    valid | {"devtool.sha256": [valid["devtool.sha256"][0], True]},
+                    {"devtool": valid["devtool"]},
+                ):
+                    archive.return_value = invalid
+                    with self.subTest(invalid=invalid), self.assertRaisesRegex(ValueError, "Devtool"):
+                        pair.snapshot(commit)
 
 
 class PredecessorTests(unittest.TestCase):
@@ -85,9 +120,11 @@ class ReceiptTests(unittest.TestCase):
         (self.folder / "test-integration").mkdir(parents=True)
         files = ("packaging/builder/Dockerfile", "scripts/build-portable-sqlite.py", "scripts/build-image.sh")
         self.entries = {p: [WEB, False] for p in (*files, "requirements.lock")}
+        self.entries["devtool"] = [pair.TOOL, True]
         self.frontend = self.run | {"frontendSha256": WEB, "image": BASE}
         self.backend = self.frontend | {"binarySha256": "2" * 64}
-        self.write("inputs", self.run)
+        self.inputs = self.run | {"devtool": REFRESH}
+        self.write("inputs", self.inputs)
         self.write("test-integration/integration", self.backend)
         (self.folder / "reports/integration").mkdir(parents=True)
         self.write("reports/integration/report", self.frontend | dict(suite="integration", status="verified"))
@@ -121,8 +158,25 @@ class ReceiptTests(unittest.TestCase):
             with self.subTest(base=base, server=server), self.assertRaises(ValueError):
                 pair.builders(pair.PROFILES["A"], self.entries, base, server)
 
+    def test_devtool_receipt_requires_both_version_and_digest(self):
+        for expected, other in ((INITIAL, REFRESH), (REFRESH, INITIAL)):
+            self.entries["devtool"] = [expected["sha256"], True]
+            inputs = self.run | {"devtool": expected}
+            self.write("inputs", inputs)
+            self.assertEqual(self.verify(), inputs)
+            for invalid in (
+                other,
+                expected | {"version": other["version"]},
+                expected | {"sha256": other["sha256"]},
+                {"sha256": expected["sha256"]},
+                {"version": expected["version"]},
+            ):
+                self.write("inputs", self.run | {"devtool": invalid})
+                with self.subTest(invalid=invalid), self.assertRaisesRegex(ValueError, "Devtool receipt"):
+                    self.verify()
+
     def test_different_run_or_tested_service(self):
-        self.assertEqual(self.verify(), self.run)
+        self.assertEqual(self.verify(), self.inputs)
         for task, key, value in (
             ("inputs", "snapshot", "3" * 64),
             ("inputs", "dirty", 0),

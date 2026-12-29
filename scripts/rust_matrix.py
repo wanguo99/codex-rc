@@ -20,7 +20,7 @@ import stat
 import sys
 from unittest.mock import patch
 
-from rust_baseline import MAIN, PROOF
+from rust_baseline import INITIAL, MAIN, PROOF, TOOL
 from rust_inventory import CATALOG, PRODUCT, ROOT, read, scenarios
 
 SIDES = ("rust", "python", "mixed")
@@ -145,7 +145,12 @@ def fingerprint(value):
 def http_contract():
     """Check the active source inputs even in the Git-free capture namespace."""
     require(CATALOG == PRODUCT == MAIN, "wrong_catalog")
-    locks = decode(read_file(PROOF))["sources"][MAIN]["sha256"]
+    proof = decode(read_file(PROOF))
+    require(proof["mergeBase"] == INITIAL and proof["devtoolSha256"] == TOOL, "wrong_catalog")
+    locks = proof["sources"][MAIN]["sha256"]
+    # The refresh changed F24-094 without changing any of the 114 routes.
+    definition = "docs/product-inventory/features/F24.jsonl"
+    require(hashlib.sha256(read_file(ROOT / definition)).hexdigest() == locks[definition], "wrong_catalog")
     api = "docs/api-v2.json"
     raw = read_file(ROOT / api)
     require(hashlib.sha256(raw).hexdigest() == locks[api], "wrong_contract_source")

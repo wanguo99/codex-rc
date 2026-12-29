@@ -1,0 +1,39 @@
+{
+  "devtoolSha256": "ae5d17509367544061f9fee72266a2ba66e41a46b4a45afe963d9c92f6027595",
+  "mergeBase": "e31dde2249a107a20e47bc8c76e585458bb7c596",
+  "sources": {
+    "315a1e8b986f4692015035fe19a591ed0c86f46a": {
+      "directories": {
+        "backend": "9d6cf600fe3771035e6b68b950d2ee3e986f7b24",
+        "docs/product-inventory": "fb2be9e61fe90ee7ecae5caa1908bdd90560d9e4",
+        "frontend": "bfec755c8dba71eabd574978cdaf31286dd026a9",
+        "scripts/build": "82d72780d6cf098c79db4899d28255a62c68396a",
+        "tests": "f0a96c8d1baa321131c74505ec333ba7f6e995c8"
+      },
+      "sha256": {
+        "docs/api-v2.json": "7f48ec10250320ca53f8f1c77cd700175e44ebfd4232645693f5909d13cacc22",
+        "docs/events-v2.json": "d4f70dcd71c69973cb245af91813dbbb071297e5b7260bec5b2b76cd2bb62470",
+        "docs/product-inventory/features/F24.jsonl": "f931c9776a8a5caa3b82dd4f289d22eff8b735caaeba6cd50bc03998837fc7bd",
+        "frontend/package-lock.json": "4ef7392044e768613e687427022c658b3706a6d12358720e3fc9c1341c38a42d",
+        "frontend/package.json": "4395dc25c0edd2fbe10cf6a4ef7c23400f8c8225bab0273c14b8376d2c6d7f83",
+        "requirements-dev.txt": "ab2d18234d55b73caec08aafe1070ee19ccbb18b66a6c534e2f829a356064439",
+        "requirements-package-probe.txt": "6563a4c9072388d280deea48cd2762b9a0ad4e1c8d5e4b3667c635aee8d05d7c",
+        "requirements-test.txt": "2a621d1129c098a051f7eb558af7fe4cbda7d0dd7fb0ccab6d39067f9eceaa19",
+        "requirements.lock": "ffcef309b365a3502fe9c91bd72bb2128ee026e2ea08caf4a211d6bc5e8f87ea"
+      },
+      "tree": "ddf1d66e0e5de9fb1dd985a735b16c25a7d3b292"
+    },
+    "61ff1bda8dcb97b4fb0ab5f3fad53145daebbb3f": {
+      "directories": {
+        "rust": "ba1a43f5ff3ddf4ba480c6acb8c97eb14b205a25"
+      },
+      "sha256": {
+        "docs/progress/backend-baseline.json": "d79454b6bf19dd540f7a8f3445bb466ccea96f46e4e40d342e5eec9560dabf88",
+        "docs/progress/backend.jsonl": "414223ce75db72fb03f76be25c23c1d61978fbac4d706cb77ed3aebc40a0502f",
+        "rust/Cargo.lock": "fd6dd270f6de1d8e53fe6f6ca615a104621f5a7e8fa9c2b97a4c0370866ad185",
+        "rust/Cargo.toml": "f83a629a057e09b768c1c2e6eab5ab0f29efa5feca549466a0b1a9f3427652d8"
+      },
+      "tree": "ff8ad13b5594dce1104f6e096ea35686a00dfde2"
+    }
+  }
+}
