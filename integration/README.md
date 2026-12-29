@@ -752,3 +752,27 @@ python3 -EsB integration/increment.py "$pins" "$matrix" "$space/increment-006" C
 ```
 
 服务短测沿用[独立服务流程](#服务对照)并传入此处的两个变量。分别传入 `--pair C`、`--pair D`，各组依次选择 `--group first`、`socket`、`containers`、`remaining`，每次新目录，`--jobs 1`。常规重放直接携带同版基线证明，不人为复现首轮缺失。BASE-07 新增采集输入的审核仅供本服务短测，其他工具仍各自锁定原始版本。原生使用更新后的设置、排序及 HTTP 断言。只有两种明确限定的包来源检查允许在独立重试中验证分离的 Web 和后端提交，不能放宽发布单源约束。
+
+## 目标编辑与目录发现复查
+
+用[成对重放命令](#计划等待排序与写入回执)定义的 `run_isolated_pair`，每次独立输出目录。与[回执校验](#校验实测回执)使用同批次的固定来源、同组别、同内核和同视口。传给 `rollup.py` 的分片合计必须恰好覆盖所指定的输入，每个分片都自动带双端先导。以下 Bash 命令为 001 的组合。006 只使用 C、D 及明确标注的复验子集。
+
+```bash
+views=(--views desktop touch)
+engines=(--engines chromium firefox webkit)
+all_pairs=(--groups A B C D)
+run_isolated_pair goals "${all_pairs[@]}" "${engines[@]}" "${views[@]}" \
+  --cases goalcheck-manual goalcheck-proposal goalcheck-preflight goalcheck-permission
+run_isolated_pair goals-recheck --groups D --engines chromium "${views[@]}" --cases goalcheck-preflight
+run_isolated_pair goals-trace "${all_pairs[@]}" --engines chromium --views desktop --cases goalcheck-trace
+run_isolated_pair goals-transport --groups C D --engines chromium "${views[@]}" --cases goalcheck-transport
+run_isolated_pair goals-dismiss --groups B D "${engines[@]}" "${views[@]}" --cases goalcheck-dismissed
+run_isolated_pair discovery "${all_pairs[@]}" --engines chromium "${views[@]}" --cases catalog-watch catalog-backoff
+```
+
+- [目标限制](current_goals.py)核对真实的 H088、控制、操作和设备响应，以及原生调用和事件顺序。编辑与预检各自只允许一次、三次原生目标读取。管理资格在浏览器中变化与模式修订缺失分开。新版关闭观察仅验证自身标签，不替换 W19-274。预检诊断只在原等待报错后记数，继续抛出原错误。前八个计数按路由选中、服务响应码、完成交付调用、控制响应、同一请求响应、操作响应、设备响应和按钮操作排列。传输诊断另列控制失败数、匹配请求失败数、其中取消数、退出 Plan 提示是否可见及目标意图编号数。
+- [目录发现](current_catalog.py)把当前断言写入独立的临时入口。保留旧副本、真实等待和原生调用核对。旧入口在 006 用 `--groups C D --engines chromium --views desktop --cases legacy-discovery-watch legacy-discovery-backoff`。新入口 006 各内核两种视口，目录退避场景有六次受控异常和两次手动刷新。新入口不把连接还在、首次离线或缩短原生序列算作通过。
+
+```bash
+python3 -EsB -m unittest discover -s integration -p 'test_current_*.py'
+```

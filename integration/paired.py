@@ -12,6 +12,9 @@ from tempfile import TemporaryDirectory
 
 from batch import FE, ROOT, read_pins
 from current_contract import CURRENT, select_current
+from current_catalog import CATALOG, check_catalog, select_catalog
+from current_goals import DISMISSED, GOALS, TRANSPORT, check_goals, select_goals
+from current_goals import TRACE as GOAL_TRACE
 from current_order import FILES as ORDER_FILES, install_order, order_result
 from current_order import GEOMETRY, TRACE
 from current_receipts import WRITES, check_writes, select_writes
@@ -63,7 +66,14 @@ CASES = {
     "timeout": "fe13_plan_pair --case timeout",
     "initial-wait": "initial_wait_pair",
     "ranks-retired": "temporary_order_pair",
+    "legacy-discovery-watch": "catalog_watch_pair",
+    "legacy-discovery-backoff": "catalog_backoff_pair",
+    **CATALOG,
     **WRITES,
+    **GOALS,
+    DISMISSED: GOALS["goalcheck-permission"],
+    GOAL_TRACE: GOALS["goalcheck-preflight"],
+    TRANSPORT: GOALS["goalcheck-preflight"],
 }
 VARIANTS = {
     "archives": "pins copy",
@@ -217,6 +227,8 @@ def summarize(report, code, engine, group, scenario, count):
         and (not scenario.startswith("blank-") or blank_result(scenario, report))
         and order_result(scenario, ids)
         and check_writes(scenario, ids, checks)
+        and check_goals(scenario, ids)
+        and check_catalog(scenario, ids)
         and (
             scenario != "initial-wait"
             or ids
@@ -336,6 +348,8 @@ def run(args):
                 select_current(src, scenarios, group)
                 install_order(src, scenarios, group)
                 select_writes(src, scenarios, group)
+                select_goals(src, scenarios, group)
+                select_catalog(src, scenarios, group)
                 observe_cycles(src, scenarios)
                 reference_notice(src, scenarios, group)
                 additional_observation(src, scenarios)
