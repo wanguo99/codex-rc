@@ -2,20 +2,16 @@
 
 ## 统一清单与当前分工
 
-[主线产品功能清单](product-inventory/README.md)统一维护产品定义、交互和验收要求。按[维护规范](product-inventory/MAINTENANCE.md)核对主线增量。本分支的实际进度、历史版本和复验方法见[后端进度](progress/backend.md)。下方旧盘点资料沿用原始提交，旧版编写流程、工具和运行证据只用于历史复验。
+本轮[后端开发基线](progress/backend-baseline.md)从 `dc3b2d55` 出发，按主线 `e31dde22` 核对原版 Web、Python、测试、v2 契约和[统一清单](product-inventory/README.md)。只在后端隔离副本验证[原版 Web 的 A/C 组合](rust-rc-server.md#原版-web-与两种后端)，A 使用 Python，C 使用 Rust。只向后端开发分支提交，未向主线写入或发布，产品版本不变。
 
 | 分支 | 后续负责内容 |
 | --- | --- |
 | `feature/rust-rc-backend` | 在 `docs/progress/backend.md` 记录 Rust 实现、差距变化、源码位置、技术选型与评审、迁移计划和专项验证。 |
 | `feature/rust-rc-frontend` | 在 `docs/progress/frontend.md` 记录前端重构、组件方案、交互差距与浏览器、移动端和多客户端专项验证。 |
 
-按稳定功能编号查阅主线定义。联调前分别记录主线、前端和 Rust 的完整提交号，在独立副本复现。若实际行为与清单不符，注明触发条件、期望、实际结果和证据，再区分需求调整与实现差距。本次核对产品 `ee625a36`，同步清单 `96bfb982`。前后端、测试、HTTP 与事件契约按相同产品提交比对。
+按[维护规范](product-inventory/MAINTENANCE.md)和稳定功能编号核对增量。本轮 31 项受影响任务按新基线复核，记录完整提交、运行批次、程序与 Web 摘要。出现差异时，在[后端进度](progress/backend.md)注明触发条件、预期、实测和证据。重构 Web 由前端分支独立验证。
 
-本次同步前的分支版本为 `afe94fd9`。[原始盘点](feature-inventory/README.md)只作历史复验，保留工具与证据，不再新增产品定义。原有 940 项任务保持顺序，[两项新增偏好](progress/backend.md#new-tasks) F21-140、F21-141 已在 [P5-08](progress/backend.md#p5-08) 实现并验证。
-
-[早期组合验证](progress/backend.md#paired)中，会话列表排序收到 405，设置完整写入收到 422。计划详情没有原生阶段时，工作台无法显示排序选择器。补入合成阶段后，排序写入也返回 422。
-
-[当前后端交接](progress/backend-handoff.md)列出全部 84 个阶段和逐项证据。[P6 总验收](progress/backend-p6.md)记录 942 项复核结果、保留差异和 5 项实机缺证。原工作台接 [P5 固定候选](progress/backend-p5.md) 时，H114 单目标和跨目标保存、H016 完整设置保存均返回 200。原始 405、422 保留在下方历史记录。主线 `9b68fa97` 中计划上报、有效清单保留和偏好读取已按[增量记录](progress/backend.md#main-9b68fa97)同步到 Rust，前端仍使用冻结版本。
+旧产品 `ee625a36`、旧清单 `96bfb982` 和[上次功能参考 `9b68fa97`](progress/backend.md#main-9b68fa97)仅供历史复查。[原始盘点](feature-inventory/README.md)、[84 阶段交接](progress/backend-handoff.md)及 [P6 总验收](progress/backend-p6.md)保留各自的来源与缺证。下文的 405、422 属早期结果，后续 H114 排序和 H016 完整设置保存返回 200 的证据见 [P5 固定候选](progress/backend-p5.md)。
 
 ## 并行开发历史
 
