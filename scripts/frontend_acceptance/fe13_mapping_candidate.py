@@ -11,7 +11,11 @@ from fe13_mapping_sources import PRODUCT, contents, parts
 # Reviewed replacements use a unique code fragment, never a best-effort line
 # number. A changed or duplicated fragment must be reviewed again.
 REQUEST = "rust-frontend/src/application/commands/usePlanRequest.ts"
+DETAILS = "rust-frontend/src/application/queries/taskDetails.ts"
 REPLACEMENTS = {
+    f"{DETAILS}:110-117": (DETAILS, "if (quiet && actionError.value)"),
+    f"{DETAILS}:161-169": (DETAILS, "if (!attached && was) invalidate()"),
+    f"{DETAILS}:173": (DETAILS, "if (!writing.value) busy.value = false"),
     "rust-frontend/src/features/navigation/desktopRail.ts:10": (
         "rust-frontend/src/features/navigation/desktopRail.ts",
         "function cancelPending()",

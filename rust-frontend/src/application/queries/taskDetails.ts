@@ -1,6 +1,6 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch, type Ref } from 'vue'
 import type { TaskPanelPort } from '../../ports/tasks'
-import type { SessionRef } from '../../domain/scope'
+import { sessionRefKey, type SessionRef } from '../../domain/scope'
 import type {
   GoalChange,
   PlanProposal,
@@ -29,6 +29,13 @@ interface Options {
   reset: () => void
 }
 
+// A missing goal can be verified too. Never keep its text across a denied read.
+function goalVersion(goal: SessionDetails['goal'] | undefined) {
+  if (goal === null) return null
+  if (goal?.revision && goal.updatedAt != null)
+    return JSON.stringify([goal.revision, goal.updatedAt, goal.status, goal.attachment])
+}
+
 export function useTaskDetails(props: Reader, section: Ref<TaskSection>, options: Options) {
   const { change, draft, review, writing } = options
   const readable = computed(() => props.thread.attached || section.value === 'plan')
@@ -36,13 +43,15 @@ export function useTaskDetails(props: Reader, section: Ref<TaskSection>, options
   const child = ref<Agent>()
   const { history, clear, accept } = useAgentHistory()
   const busy = ref(false)
-  // Read and action failures can have identical messages. Only a successful
-  // read can retire its own alert without acknowledging a separate action.
-  const failure = ref<{ text: string; read?: boolean }>()
+  // A quiet read can temporarily cover an action error. A later usage
+  // update clears only the read error if the same goal is still current.
+  const readError = ref('')
+  const actionError = ref<{ text: string; version?: string | null }>()
   const error = computed({
-    get: () => failure.value?.text ?? '',
+    get: () => readError.value || actionError.value?.text || '',
     set: (text: string) => {
-      failure.value = { text }
+      readError.value = ''
+      actionError.value = text ? { text, version: goalVersion(data.value?.goal) } : undefined
     },
   })
   const goalRevision = ref(0)
@@ -89,7 +98,23 @@ export function useTaskDetails(props: Reader, section: Ref<TaskSection>, options
       usagePending.value = true
     }
   })
+  function invalidate() {
+    request?.abort()
+    data.value = child.value = undefined
+    clear()
+    error.value = ''
+    options.reset()
+    if (!writing.value) busy.value = false
+  }
+  watch(
+    [() => sessionRefKey(props.scope), () => valid()],
+    ([key, current], [prior]) => {
+      if (!current || key !== prior) invalidate()
+    },
+    { flush: 'sync' },
+  )
   onBeforeUnmount(() => {
+    error.value = ''
     request?.abort()
     lifetime.abort()
   })
@@ -119,7 +144,11 @@ export function useTaskDetails(props: Reader, section: Ref<TaskSection>, options
         const result = await props.adapter.readSessionDetails(props.scope, signal, section.value)
         if (!valid(signal)) return
         if (quiet && (!canRefresh.value || goalStale.value || !result.hasGoals)) return
-        if (failure.value?.read) failure.value = undefined
+        if (quiet && actionError.value) {
+          const { version } = actionError.value
+          if (version === undefined || version !== goalVersion(result.goal)) actionError.value = undefined
+        }
+        readError.value = ''
         const prior = data.value?.goal
         data.value = result
         options.accepted(result, prior)
@@ -140,7 +169,7 @@ export function useTaskDetails(props: Reader, section: Ref<TaskSection>, options
           clear()
         }
         if (!temporary) options.reset()
-        failure.value = { read: true, text: (e as Error).message }
+        readError.value = (e as Error).message
       }
     } finally {
       if (request?.signal === signal) request = undefined
@@ -173,14 +202,7 @@ export function useTaskDetails(props: Reader, section: Ref<TaskSection>, options
       () => props.thread.proposalPending,
     ],
     ([next, attached], [prior, was]) => {
-      if (!attached && was) {
-        request?.abort()
-        data.value = child.value = undefined
-        clear()
-        error.value = ''
-        options.reset()
-        if (!writing.value) busy.value = false
-      }
+      if (!attached && was) invalidate()
       // Both parent and local navigation must retire the previous section
       // before the trail reads a replacement, including while it is pending.
       if (next !== prior) {
