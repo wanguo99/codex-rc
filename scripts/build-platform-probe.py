@@ -112,7 +112,9 @@ def main():
         for file in ("web_identity.py", "update_state.py"):
             extras += ["--add-data", f"{root / 'backend/codex_rc/server' / file}:updater"]
     # PyInstaller logs its startup banner before parsing command-line flags.
-    build_environment = os.environ | {"PYI_LOG_LEVEL": "WARN"}
+    # PyInstaller traverses a set when ordering base_library.zip. Stabilize
+    # that order only in the bundler, leaving the service and tests unchanged.
+    build_environment = os.environ | {"PYI_LOG_LEVEL": "WARN", "PYTHONHASHSEED": "1"}
     sqlite_version = None
     if args.sqlite_library:
         sqlite_path = args.sqlite_library.resolve(strict=True)

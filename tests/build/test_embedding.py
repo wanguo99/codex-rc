@@ -4,6 +4,7 @@ from pathlib import Path
 from types import SimpleNamespace
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from scripts.build.artifacts import manifest
 from scripts.build.common import write
@@ -19,6 +20,26 @@ def probe():
 
 
 class EmbeddingTests(unittest.TestCase):
+    def test_packing_order_is_stable_without_changing_the_parent_seed(self):
+        module = probe()
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            web = root / "frontend/dist"
+            web.mkdir(parents=True)
+            (web / "index.html").write_text("fixture")
+            argv = ["probe", str(root / "out"), "--source", str(root), "--service"]
+            with (
+                patch.object(module.sys, "argv", argv),
+                patch.dict(module.os.environ, PYTHONHASHSEED="745"),
+                patch.object(module.subprocess, "run", side_effect=OSError("probe stopped")) as run,
+            ):
+                with self.assertRaisesRegex(OSError, "probe stopped"):
+                    module.main()
+                run.assert_called_once()
+                self.assertEqual(run.call_args.args[0][1:3], ["-m", "PyInstaller"])
+                self.assertEqual(run.call_args.kwargs["env"]["PYTHONHASHSEED"], "1")
+                self.assertEqual(module.os.environ["PYTHONHASHSEED"], "745")
+
     def test_file_list_and_contents(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
