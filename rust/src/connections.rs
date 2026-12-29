@@ -1665,11 +1665,11 @@ async fn begin_target(
         }
         return Ok((StatusCode::ACCEPTED, Json(app.hub.show(&current)?)));
     }
-    if current != t {
+    if !current.same_manual_admission(&t) {
         return Err(STALE);
     }
     let lease = app.hub.lease(&target)?;
-    let attempt = attempts::admit(&app, &user, t, proof, Mode::Explicit, None).await?;
+    let attempt = attempts::admit(&app, &user, current, proof, Mode::Explicit, None).await?;
     let snapshot = app.hub.show(&attempt.target)?;
     drop(_serial);
     let tasks = app.tasks.connections.clone();

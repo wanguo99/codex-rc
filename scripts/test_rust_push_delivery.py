@@ -20,6 +20,8 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import NameOID
 import http_ece
 
+import rust_matrix_container
+
 from codex_rc.server.appearance import DEFAULT_MENU_ORDER
 from codex_rc.server.notifications import MESSAGES, encode, public
 from rust_cli import free_port
@@ -123,18 +125,19 @@ def isolate():
             *((source / d, "/work/" + d) for d in ("backend", "tests", "scripts")),
         ]:
             cmd.extend(["--mount", f"type=bind,src={path.resolve(strict=True)},dst={dest},readonly"])
-        subprocess.run(
-            cmd
-            + [
-                "codex-rc-rust-builder:1.101.0",
-                "python",
-                "-B",
-                "-P",
-                "-c",
-                "from test_rust_push_delivery import run; run()",
-            ],
-            check=True,
-        )
+        with rust_matrix_container.mount(root, cmd):
+            subprocess.run(
+                cmd
+                + [
+                    "codex-rc-rust-builder:1.101.0",
+                    "python",
+                    "-B",
+                    "-P",
+                    "-c",
+                    "from test_rust_push_delivery import run; run()",
+                ],
+                check=True,
+            )
 
 
 class Provider:
@@ -583,7 +586,11 @@ def run():
     for host in HOSTS:
         check({s[4][0] for s in socket.getaddrinfo(host, 443)} == {"127.0.0.1"}, "local fixture DNS")
     for binary in [None, Path("/work/candidate")]:
-        with tempfile.TemporaryDirectory() as tmp, private_environment(Path(tmp)):
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            private_environment(Path(tmp)),
+            rust_matrix_container.service(binary is not None),
+        ):
             asyncio.run(exercise(Path(tmp), binary))
             print(
                 "PASS",

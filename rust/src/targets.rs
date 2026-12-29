@@ -283,6 +283,24 @@ impl Target {
             recovery,
         })
     }
+    /// A verified transport may finish recording its loss after a manual
+    /// request read the target. Only that operation's one-way NULL -> lost
+    /// transition is independent of the credentials submitted by its owner.
+    pub(crate) fn same_manual_admission(&self, earlier: &Self) -> bool {
+        if self == earlier {
+            return true;
+        }
+        if self.attempt_verified.is_none()
+            || self.operation.is_none()
+            || earlier.error.is_some()
+            || self.error.as_deref() != Some("codex_connection_lost")
+        {
+            return false;
+        }
+        let mut previous = self.clone();
+        previous.error = None;
+        previous == *earlier
+    }
     pub fn manually_offline(&self) -> bool {
         self.error.as_deref() == Some("manual_disconnect")
     }

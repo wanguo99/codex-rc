@@ -135,7 +135,16 @@ pub(super) async fn admit(
     } else {
         None
     };
-    authorize(app, user, &target, mode).await?;
+    if mode == Mode::Explicit {
+        let current = targets::get(app, user, &target.id).await?;
+        if !current.same_manual_admission(&target) {
+            return Err(STALE);
+        }
+        current.binding.check(&app.cfg, &user.id)?;
+        target = current;
+    } else {
+        authorize(app, user, &target, mode).await?;
+    }
     if app.hub.raw(&target.id)?.is_some_and(|l| l.usable()) {
         return Err(STALE);
     }
@@ -150,8 +159,12 @@ pub(super) async fn admit(
     if mode == Mode::Enroll {
         target.check_enrollment(&mut tx, user).await?;
     } else {
-        if targets::lookup(&mut tx, user, &target.id).await? != target {
-            return Err(STALE);
+        let current = targets::lookup(&mut tx, user, &target.id).await?;
+        if current != target {
+            if mode != Mode::Explicit || !current.same_manual_admission(&target) {
+                return Err(STALE);
+            }
+            target = current;
         }
         if matches!(mode, Mode::Login | Mode::Retry)
             && !permits_automatic_connection(&mut tx, &target.id).await?
