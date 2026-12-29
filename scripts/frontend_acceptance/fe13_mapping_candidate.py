@@ -12,6 +12,46 @@ from fe13_mapping_sources import PRODUCT, contents, parts
 # number. A changed or duplicated fragment must be reviewed again.
 REQUEST = "rust-frontend/src/application/commands/usePlanRequest.ts"
 REPLACEMENTS = {
+    "rust-frontend/src/application/runtime/useNoticeNavigation.ts:41": (
+        "rust-frontend/src/application/runtime/useNoticeNavigation.ts",
+        "if (!link.signal?.aborted) pane.openNotification(link)",
+    ),
+    "rust-frontend/src/application/runtime/useWorkspaceNotifications.ts:21": (
+        "rust-frontend/src/application/runtime/useWorkspaceNotifications.ts",
+        "function openNotification(link: NoticeLink)",
+    ),
+    "rust-frontend/src/application/runtime/useWorkspaceNotifications.ts:38-47": (
+        "rust-frontend/src/application/runtime/useWorkspaceNotifications.ts",
+        "function consume(target: string, query: CatalogQuery, rows: readonly Candidate[])",
+    ),
+    "rust-frontend/src/application/runtime/useWorkspaceNotifications.ts:54-55": (
+        "rust-frontend/src/application/runtime/useWorkspaceNotifications.ts",
+        "prune(manageable: ReadonlySet<string>)",
+    ),
+    "rust-frontend/src/features/catalog/useCatalogScan.ts:65": (
+        "rust-frontend/src/features/catalog/useCatalogScan.ts",
+        "scanResult.value = complete ?",
+    ),
+    "rust-frontend/src/workspace/SessionWorkspace.vue:1129-1142": (
+        "rust-frontend/src/workspace/SessionWorkspace.vue",
+        "function openMessageSearch()",
+    ),
+    "rust-frontend/src/workspace/SessionWorkspace.vue:1133-1136": (
+        "rust-frontend/src/workspace/SessionWorkspace.vue",
+        "if (scope && sameSelection(scope) && !messageSearchOpen.value) restoreLostFocus(anchor)",
+    ),
+    "rust-frontend/src/workspace/sessionDialogs.ts:23-27": (
+        "rust-frontend/src/workspace/sessionDialogs.ts",
+        "function closeSessionDialog()",
+    ),
+    "rust-frontend/src/workspace/sessionDialogs.ts:27": (
+        "rust-frontend/src/workspace/sessionDialogs.ts",
+        "watch([selected, archived], closeSessionDialog,",
+    ),
+    "rust-frontend/src/workspace/sessionDialogs.ts:51": (
+        "rust-frontend/src/workspace/sessionDialogs.ts",
+        "if (current()) HistorySearchPanel.value = history.default",
+    ),
     "rust-frontend/src/features/connections/useConnectionRecovery.ts:18-30": (
         "rust-frontend/src/features/connections/useConnectionRecovery.ts",
         "const canReconnect = computed(",

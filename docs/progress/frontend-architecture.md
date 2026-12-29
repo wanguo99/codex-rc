@@ -25,6 +25,20 @@ FE11 对应清单 `da458a80`、产品 `d2da14d9`。FE0 至 FE10 的[历史记录
 | 输入与附件 | [工作台](../../rust-frontend/src/workspace/SessionWorkspace.vue)、[草稿](../../rust-frontend/src/features/composer/draftsStore.ts)、[失效处理](../../rust-frontend/src/workspace/runtime/workspaceInvalidation.ts) | 目录和控制返回的配置版本不同时暂停编辑、撤销控制并复核。即使会话键相同，变更账号或配置也会使旧剪贴板和附件读取失效。区分暂不可见的草稿和空稿。 |
 | 退出与失权 | [运行资源](../../rust-frontend/src/workspace/runtime/workspaceLifetime.ts)、[失效处理](../../rust-frontend/src/workspace/runtime/workspaceInvalidation.ts) | 停止调度时释放待办读取、分页、正文与实时订阅。区分身份过期、目标失权、单会话拒绝和本地清理，按对应范围撤下私有状态。 |
 
+## FE13.12 面板与定位
+
+下表对应 `1c34001d`。每次加载只服务于发起它的打开操作，关闭、更换对象或卸载后，旧返回既不能打开面板也不能关闭后继面板。
+
+| 模块 | 输入、持有状态与清理 |
+| --- | --- |
+| [workspacePanels.ts](../../rust-frontend/src/workspace/workspacePanels.ts) | 设置、操作记录、批量、创建、生命周期、菜单、任务各有独立模块引用。业务模块继续管理打开意图、权限及写入。待加载遮罩和取消使用同一项选择，批量沿用列表内状态，浮动计划保留输入。菜单失败只在工作台仍挂载且无新菜单时尝试恢复丢失的焦点。 |
+| [dialogLoader.ts](../../rust-frontend/src/shared/ui/dialogLoader.ts) | 同步监听初始及后续意图，下一微任务才发起导入。Vue 清理回调使旧加载失效。仍有效时才发布默认组件和同批具名子组件。浏览器动态导入本身可以继续，不重放操作。 |
+| [sessionDialogs.ts](../../rust-frontend/src/workspace/sessionDialogs.ts) | 详情同步打开，模型、额度与历史按需导入。选择、归档及作用域销毁都作废未决序号并清空来源。发布前复核当前对象、连接性、背景隔离和焦点。关闭查找时尊重已经移入其他控件的焦点。 |
+| [通知查询](../../rust-frontend/src/application/runtime/useNoticeNavigation.ts)与[工作台消费](../../rust-frontend/src/application/runtime/useWorkspaceNotifications.ts) | 页面、设备、票据三个信号贯穿目录返回。用户选行、行内操作、明确返回或从连接查看设备会取消旧票据。自动恢复不会抢先作废有效通知。消费前核对目标、原始会话号、活动状态和授权代次。 |
+| [useCatalogScan.ts](../../rust-frontend/src/features/catalog/useCatalogScan.ts) | 本轮记录发起时的设备集合，所有请求结束后重查每个连接代次。失效显示未确认，继续刷新。筛选变化不替换已派发集合，作用域退出清理提示定时器。 |
+
+以 `80297ec4` 为前值，工作台由 2,608 行变为 2,573 行。按同一 Vue 编译器的 `compileScript().bindings` 计，包含导入的绑定从 568 降到 562，TypeScript 语法树内显式 `watch` 调用仍为 8。该口径与旧的顶层绑定统计不同。工作台仍集中装配目录、编辑器、阅读和命令，是后续维护风险。当前改动重点隔离异步生命周期，未引入新的全局状态。类型与运行时依赖检查覆盖 416 个源码文件，`node scripts/check-architecture.mjs --inventory` 输出空对象。组件失效与实际分包检查见[阶段复验](frontend-fe13-coverage.md#fe1312-工作台职责与失效处理)。
+
 ## 接口与依赖
 
 [按需面板](../../rust-frontend/src/shared/ui/dialogLoader.ts)将组件代码缓存和打开意图分开。工作台同时启动管理菜单和直达任务的加载，预览本身不读取任务数据。已加载菜单中的任务入口也必须经过同一个加载器。用户取消、切换选择或失去原入口后，不允许过期结果启动详情请求。设置、操作记录、教程和菜单编辑同样保留等待时的关闭途径。加载错误、失焦和主动再次打开分别验证，见 [R26](frontend-fe11-repairs.md#fe117-第二轮回归后补修)。
@@ -37,7 +51,7 @@ FE11 对应清单 `da458a80`、产品 `d2da14d9`。FE0 至 FE10 的[历史记录
 
 [工作台端口](../../rust-frontend/src/ports/workspace.ts)组合目录、生命周期、正文等能力。[ApiV2Adapter](../../rust-frontend/src/adapters/v2/workspace.ts)绑定实现。功能模块按需接收端口，页面通过适配层访问同一套 v2 契约。Python 与 Rust 的能力、前置条件和拒绝结果仍须分别验证。
 
-下表路径相对 `frontend/src/`。旧路径仅用于查找迁移前的引用。
+下表当前入口相对 `rust-frontend/src/`。旧路径仅用于查找迁移前的引用。
 
 | 旧入口 | 当前入口 |
 | --- | --- |
