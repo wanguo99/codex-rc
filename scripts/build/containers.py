@@ -23,7 +23,7 @@ def workspace(task, *, source=True):
         (work / "passwd").write_text(
             "root:x:0:0:root:/root:/bin/bash\n"
             f"builder:x:{os.getuid()}:{os.getgid()}:builder:/work/home:/bin/bash\n"
-            "nobody:x:65534:65534::/:/nonexistent:/usr/sbin/nologin\n"
+            "nobody:x:65534:65534::/:/bin/false\n"
         )
         if source:
             shutil.copytree(task.src, work / "src")

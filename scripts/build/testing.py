@@ -1,0 +1,189 @@
+"""Independent verification jobs. Published inputs are read-only between tasks."""
+
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+
+from . import dependencies, rust
+from .artifacts import frontend, receipt
+from .common import Task, digest, fresh, main, private, require, write
+from .containers import image, run, workspace
+
+
+def contract(task, work):
+    files = ("docs/api-v2.json", "docs/events-v2.json", "frontend/src/generated-api-v2.ts")
+    before = {p: digest(work / "src" / p) for p in files}
+    dependencies.python(task, work)
+    dependencies.npm(task, work)
+    run(
+        task,
+        work,
+        """python -B scripts/export-openapi.py
+python scripts/check-api-compat.py
+npm --prefix frontend run api:generate""",
+        label="contract",
+    )
+    for name, expected in before.items():
+        require(digest(work / "src" / name) == expected, "Stale contract: " + name)
+    if task.rust:
+        run(task, work, "python -B scripts/export-rust-schema.py --check", label="schema")
+    write(work / "result/contracts.json", before)
+
+
+def online(task, work, command):
+    if task.offline and os.getenv("RC_ONLINE_AUDIT") != "1":
+        print("Live audit required. Allow audit network access with RC_ONLINE_AUDIT=1.", file=sys.stderr)
+        raise SystemExit(2)
+    run(task, work, command, network=True, label="audit")
+
+
+def web(task, work):
+    dependencies.python(task, work, tests=True)
+    dependencies.npm(task, work)
+    dependencies.browsers(task, work)
+    if not task.rust:
+        online(task, work, "npm --prefix frontend audit --omit=dev")
+    run(
+        task,
+        work,
+        "bash scripts/build/web-tests.sh",
+        label="browser",
+        env={"WEB_VARIANT": task.frontend, "BACKEND_VARIANT": task.backend},
+    )
+
+
+def server(task, work):
+    dependencies.python(task, work, tests=True)
+    if not task.rust:
+        online(task, work, "python -B scripts/audit-dependencies.py")
+    else:
+        env = rust.environment(task, "test")
+        with rust.target(task) as mounts:
+            run(
+                task,
+                work,
+                """cd rust
+cargo fmt --check
+cargo clippy --frozen --all-targets -- -D warnings
+cargo test --frozen""",
+                builder=image(task, True),
+                mounts=mounts,
+                label="cargo-test",
+                env=env,
+            )
+        run(task, work, "python -B scripts/test_rust_quality.py", label="quality")
+    run(
+        task,
+        work,
+        """ruff check backend tests scripts
+ruff format --check backend tests scripts
+python -B -W error -m unittest discover -b -s tests -v""",
+        label="python-test",
+    )
+    if task.rust:
+        if path := os.environ.get("RUST_QUALITY_AUDIT"):
+            source = Path(path)
+            if not source.is_absolute():
+                source = task.root / source
+            if source.is_file() and source.resolve() == source:
+                shutil.copyfile(source, work / "audit.json")
+        env["RUST_QUALITY_AUDIT_SHA256"] = os.getenv("RUST_QUALITY_AUDIT_SHA256", "")
+        run(task, work, "python -B scripts/build/audit_receipt.py", label="trusted-audit", env=env)
+
+
+def integration(task, work):
+    folder = task.target / "backend"
+    info = task.current(folder / "build-evidence.json")
+    web = frontend(task)
+    require(
+        info["frontendSha256"] == task.current(web / "build-evidence.json")["frontendSha256"]
+        and info["backend"] == task.data["sources"][task.backend],
+        "Incorrect integration inputs",
+    )
+    require(not (folder / "codex-rc").is_symlink(), "Linked binary")
+    shutil.copyfile(folder / "codex-rc", work / "service")
+    (work / "service").chmod(0o500)
+    require(digest(work / "service") == info["binarySha256"], "Server changed before integration")
+    shutil.copyfile(web / "assets-manifest.json", work / "assets-manifest.json")
+    dependencies.python(task, work, tests=True)
+    if task.rust:
+        command = """PYTHONPATH="$PYTHONPATH:scripts" python -B scripts/build/http_assets.py"""
+    else:
+        command = """PYTHONPATH="$PYTHONPATH:tests" python -B -W error -m unittest -v \
+test_transport.TransportTests.test_dual_client_pending_replay_resolved_and_disconnect \
+test_transport.TransportTests.test_windows_proxy_fixed_exec_and_dual_client_pending_replay
+python -B scripts/portable-bundle-smoke.py /work/service --assets-manifest /work/assets-manifest.json"""
+    run(task, work, command, label="service")
+    write(work / "result/integration.json", info)
+
+
+def save_reports(task, folder):
+    directory = private(task.reports / task.name)
+    for item in folder.iterdir():
+        require(item.is_file() and not item.is_symlink(), "Unexpected test report")
+        shutil.copyfile(item, directory / item.name)
+        shutil.copyfile(item, task.result / item.name)
+        if item.suffix == ".failed" and os.getenv("GITHUB_OUTPUT"):
+            require(
+                item.stem
+                in {
+                    "operations",
+                    "workspace-domains",
+                    "browser",
+                    "conversation",
+                    "tasks",
+                    "task-review",
+                    "usage",
+                    "delta",
+                    "review",
+                },
+                "Unknown CI report",
+            )
+            with Path(os.environ["GITHUB_OUTPUT"]).open("a") as stream:
+                print("failed=" + item.stem, file=stream)
+        if item.suffix in {".tap", ".log"} and os.getenv("GITHUB_ACTIONS") == "true":
+            require(
+                item.name in {"operations.tap", "workspace-domains.tap", "browser.log"}
+                or item.suffix == ".tap",
+                "Unknown CI attachment",
+            )
+            shutil.copyfile(item, Path(os.environ["RUNNER_TEMP"]) / item.name)
+
+
+def verify():
+    task = Task().load()
+    suite = sys.argv[1]
+    require(task.name == "test-" + suite, "Unexpected test task")
+    fresh(task.result)
+    with receipt(task) as details:
+        if suite == "framework":
+            subprocess.run(
+                ["python3", "-EsB", "-m", "unittest", "discover", "-s", "tests/build", "-v"], check=True
+            )
+        else:
+            with workspace(task) as work:
+                if task.rust:
+                    rust.stage(task, work)
+                else:
+                    rust.put_web(task, work)
+                if task.frontend == "rust-frontend":
+                    auxiliary = work / "src/integration/sources/frontend/scripts"
+                    if auxiliary.exists():
+                        shutil.copytree(auxiliary, work / "src/scripts", dirs_exist_ok=True)
+                try:
+                    {"contract": contract, "frontend": web, "backend": server, "integration": integration}[
+                        suite
+                    ](task, work)
+                finally:
+                    save_reports(task, work / "result")
+            details.update(
+                image=image(task),
+                frontendSha256=task.current(frontend(task) / "build-evidence.json")["frontendSha256"],
+            )
+        write(task.result / "report.json", task.record(suite=suite, status="verified", **details))
+
+
+if __name__ == "__main__":
+    main(verify)
