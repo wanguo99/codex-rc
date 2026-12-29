@@ -387,3 +387,42 @@ done
 ### FE13.14e 第二份独立候选
 
 重新从 `026708b9234f3d7eca061e12c78e9348358e2b7d` 组装两套隔离目录，原版和 Python 均来自 `e31dde22`。A 的 105 个公共文件和压缩摘要与上轮一致。B 的 113 个公共文件清单摘要为 `f8eafca1bb98fbe19c0f1a1e9ab27b997cc2e17b891721abe2731441f15e27bd`，各 81 个 Brotli、gzip 文件合并摘要为 `6eebe8c95dd5267a14274654bca205aa33d0b890ba253e3887404646522aa02c`。两套独立重建与对应本地静态文件逐文件相同。首批双客户端 `services --suite clients` 两组分别为 6/6、90 条浏览器观察。全量记录另计。
+
+## 2026-12-30 · FE13.14e 空会话、同步与历史回放
+
+### 分组与核验边界
+
+`f9fc042b` 的 A、B 分别加载原版与重构版。Python 为 `315a1e8b`，后端树 `9d6cf600`。这组与 `026708b9` 的同组公开资源和压缩资产分别一致。以下是新执行，未合并计数。隔离 HTTPS 和 WSS，临时 SSH 与合成 App Server，Chromium 158.0.8127.18、Firefox 159.0、WebKit 27.2，桌面 1360×840、模拟触摸 390×844。两组均先过双端接入 6/6，每组 90 条观察。未接真实设备、账号和业务会话。
+
+| 场景 | A | B | 核对结果 |
+| --- | --- | --- | --- |
+| 空会话，收到回执即刷新 | 4/6 | 5/6 | A 两个 WebKit 和 B 窄屏 WebKit 止于 FE3.account.scope，各先记录 12 项，未跑完原生端收尾 |
+| 空会话，等正文回显和输入清空后刷新 | 6/6 | 6/6 | 各次 14 项页面核对与 4 项原生夹具核对，保留上行失败 |
+| 其他客户端改变设置，交换桌面与触摸 | 6/6 | 6/6 | 每次四步各新增一次目标控制读取，两次显式写入来自对端，观察页无写入 |
+
+- [F11-002、F11-006、F11-018 与 F16-011](../../scripts/frontend_acceptance/fe13_blank_pair.mjs) 实际覆盖目录首屏与续页、未落盘的两条空会话、常用目录补查与合成删除后的旧入口。两条创建路径都需重新取得原生元数据，链接与文件各拒一次。相同错误号的普通读取失败须手工重试，首条消息只启动一次。刷新后逐项匹配轮次、消息和客户端编号。[服务核对](../../scripts/frontend_acceptance/fe13_blank_pair.py) 同时检查调用内容和顺序。未把账号更换的服务端测试写成浏览器结果。
+- [F19-016 两个目标](../../scripts/frontend_acceptance/fe13_peer_settings.mjs) 在相同原始会话号下，核对模型、推理、权限配置、原生更新与部分状态。目标行和两个草稿保留，另一台的设置未被覆盖。写入来源及次数另由[服务夹具](../../scripts/frontend_acceptance/fe13_peer_settings.py)核实。
+- FE13-I056。三次未通过均记录刷新期间的 `pageerror`，未见未捕获 Promise、资源或脚本错误。另版 `026708b9` 的 B 窄屏 WebKit 原题为 1/4，试验性 `pagehide` 取消为 2/4，未引入该改动。三份跟踪中旧页在 `pagehide` 前 21、30、53 毫秒尝试 GET，服务端未收到该请求，消息只有一次回显。这是故障定位线索，不能单独认定本应用无问题。
+- [去除 RC 的复现脚本](../../rust-frontend/scripts/probe-reload-fetch.mjs) 仅运行回环 HTTPS、页面刷新与 BroadcastChannel。两种视口、启用及停用浏览器路由、三种发起时机，每核 12 次。WebKit 的四次导航期间发起均出现一次 `pageerror`，即便应用捕获 fetch 拒绝且服务端 GET 为零。其余八次与 Chromium 十二次未见该现象。WebKit 诊断退出 1，保留原失败，未用延迟刷新替代立即刷新。
+
+### 复验命令
+
+在带提交对象的独立副本执行。`prepare` 使用不存在的新目录，各模式、各内核和宽窄视口分别留档。以下展示 B 的 WebKit 窄屏，A 改用 `--frontend origin`、独立目录，桌面移除 `--narrow`。带预期异常的命令应分别保留退出码。
+
+```bash
+tool=scripts/frontend_acceptance/fe13_lab.py
+candidate=$(git rev-parse f9fc042b)
+lab=.local/fe13-blank-example-B
+.venv/bin/python -B "$tool" --lab "$lab" prepare --frontend rust --commit "$candidate"
+PLAYWRIGHT_BROWSER=webkit .venv/bin/python -B "$tool" --lab "$lab" blank --case immediate --narrow
+PLAYWRIGHT_BROWSER=webkit .venv/bin/python -B "$tool" --lab "$lab" blank --case rendered --narrow
+PLAYWRIGHT_BROWSER=webkit .venv/bin/python -B "$tool" --lab "$lab" peer-settings --narrow
+node rust-frontend/scripts/probe-reload-fetch.mjs --narrow
+node rust-frontend/scripts/probe-reload-fetch.mjs --narrow --chromium
+```
+
+### FE13-I057、I058 · 原版测试生成与历史结论
+
+- 对 `026708b9` 每组 215 份生成模块执行 Node 语法核对。A 的 `proof-late-sync.test.mjs` 原回调同步，附加 W22-124 后引入了未包在异步函数内的 `await`，旧报告第 2 个文件、第 7 个结果为模块加载失败。文件里的 5 项都没有执行。B 原回调为异步。`35913aa3` 按[原文锚点](../../scripts/frontend_acceptance/case_assertions.py)适配回调，并在[历史复算](../../scripts/frontend_acceptance/fe13_coverage_runs.py)核对模块、行号和源摘要。`c2a0663e` 与 `8e7cf0ae` 第 17 批共 12 份原始记录可复算，A 整模块仍不计为有效观察。
+- 生成恢复后 A 的附加场景还引用了不存在的 `holdRead`。`4477d2dd` 将可取消读取绑定到原夹具的 `refreshScope`，取消仍由原工作台决定。关掉附加条件与检查，A/B 各 5/5。启用两项附加检查后，B 为 5/5，原断言 39、附加 44。A 为 3/5，W22-099 的额度失联与待办断线顺序不同，W22-128 原版 4 个监听器，附加要求 5 个且包含 `online`。两处差异一并保留，未改原断言。归档脚本按对应历史版本重新生成。
+- 复验使用 `4477d2dd` 的独立 A/B 副本，`browser --suite history --jobs 1 --match proof-late-sync.test.mjs` 分别带与不带 `--conditions --cases`。三种浏览器配置各得相同结果，**实际执行体是 Node 22.23.5 的虚拟机与模拟时钟**。这项验证不代表三个真实浏览器已跑过断网、重连或后台计时。
