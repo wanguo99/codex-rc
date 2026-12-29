@@ -206,3 +206,7 @@ for engine in chromium firefox webkit; do
   PLAYWRIGHT_BROWSER=$engine node --test scripts/frontend_acceptance/fe11_{temporary_menu,approval_transition,reopen}.mjs
 done
 ```
+
+## 第六轮与复查
+
+2026-12-29，候选 `0d716125309aa5292112d7447230da03100a826d`。从提交检出，重新核对锁文件和生产构建。与 R46 末次专项构建逐文件相同。HTML SHA-256 `8ced19b7f8ac15937a337010e2cc59a5851f28b363e416885e6e2131b84f880f`，dist 摘要 `5a3146ffeef72b44ecaa8dad571c72e2871124a5b1716fb32ab03cd86a5e860e`。16 个工程入口都通过。架构 11 题，矩阵 33、FE11 工具 64，领域 64、目录 218、交互 92、身份协调 11、构建依赖 6、资源 12、夹具 3、HTTP 16、恢复 17、运行时 54、性能限制 8。类型、未使用符号、格式、身份调用预算和全量体积预算通过。cleanDist 3,362,760 / 3,400,000，jsCssRaw 1,888,083 / 1,897,000，工作台含控制器 199,913 / 200,000 字节。
