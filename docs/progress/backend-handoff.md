@@ -15,7 +15,7 @@
 
 ### 数量与证据
 
-第 77/84 阶段 [P6-03](backend.md#p6-03) 已核对。本轮复核 **886/942**，已实现 **881**，部分实现 5，未进入本轮 56，待收尾 61。
+第 78/84 阶段 [P6-04](backend.md#p6-04) 已核对。本轮复核 **902/942**，已实现 **897**，部分实现 5，未进入本轮 40，待收尾 45。
 
 | 范围 | 批次复核 | 已实现 | 部分实现 | 阶段候选与证据 |
 | --- | ---: | ---: | ---: | --- |
@@ -25,16 +25,16 @@
 | P3 会话操作、文件、消息与人工响应 | 123 | 123 | 0 | [e9fd10f3](backend-p3.md) |
 | P4 内容、计划、目标、模型与账号 | 147 | 147 | 0 | [ef5b9f3b](backend-p4.md) |
 | P5 个人偏好、多端协同、移动端与终端 | 150 | 150 | 0 | [4fe6e774](backend.md#p5-12) |
-| P6 运维、安装、备份、恢复与发布 | 66 | 66 | 0 | [846aeb10](backend.md#p6-03) |
-| 累计 | **886** | **881** | **5** | 1000 条增量记录，2531 处源码定位 |
+| P6 运维、安装、备份、恢复与发布 | 82 | 82 | 0 | [510d25b8](backend.md#p6-04) |
+| 累计 | **902** | **897** | **5** | 1018 条增量记录，2599 处源码定位 |
 
-全队列含未进入本轮的原始状态。已实现 881、部分实现 9、未实现 48、占位实现 4。原始 940 项加 [F21-140](backend.md#f21-140) 和 [F21-141](backend.md#f21-141)，保留原序号。F23-045 在 [P2-03](backend.md#p2-03) 补齐，历史报告维持当时统计。
+全队列含未进入本轮的原始状态。已实现 897、部分实现 7、未实现 35、占位实现 3。原始 940 项加 [F21-140](backend.md#f21-140) 和 [F21-141](backend.md#f21-141)，保留原序号。F23-045 在 [P2-03](backend.md#p2-03) 补齐，历史报告维持当时统计。
 
 ## 当前交接
 
-最近实现 `846aeb10`。追加修正 `6b7462a5` 锁定备份材料并在主库无法读取时保留失败回执。35 组固定候选回归、修正后 16 组关联回归和 19 项受管切换演练通过。原始故障与现场保留规则见 [P6-03](backend.md#p6-03)。仅在断网临时容器切换 Rust 程序，未接触真实服务。
+最近实现 `510d25b8`。固定单文件 34 组专项、22 个前后版本切换场景通过。托管更新核对自动委托、撤权和同一清单去重，恢复暂存和凭据轮换保持实例互斥。Windows 恢复临时目录用进程令牌定位，实机仍缺。原始失败、命令及回退见 [P6-04](backend.md#p6-04)。
 
-下一批为第 78 阶段 [P6-04](../product-inventory/gaps/P6.md#wave-4)，含 F24-020、F24-021、F24-040、F24-041、F24-046、F24-066、F24-067、F24-068、F24-069、F24-072、F24-078、F24-080、F24-081、F24-102、F24-117、F24-146。核验两来源查新、定时任务授权、限流与签名下载，隔离恢复和密钥轮换。在途操作不得进入升级。
+下一批为第 79 阶段 [P6-05](../product-inventory/gaps/P6.md#wave-5)，含 F24-047、F24-048、F24-049、F24-051、F24-052、F24-073、F24-075、F24-076、F24-082、F24-083、F24-084、F24-118、F24-132、F24-147。用合成 Python 结构 21～25 副本核对显式离线导入、独立旧版备份、对账与重新登录。另测只读预检、排队、下载进度和本地签名交接，保持正常启动只认 Rust 专属状态。
 
 已复核且仍需补证的功能为 F01-010、F01-049、F01-050、F01-051、F05-033。
 
@@ -296,20 +296,20 @@ import rust_inventory as audit
 queue, _, _ = audit.scenarios()
 batch = {
     k: v for k, v in queue.items()
-    if v["priority"] < "P6" or (v["priority"] == "P6" and v["wave"] <= 3)
+    if v["priority"] < "P6" or (v["priority"] == "P6" and v["wave"] <= 4)
 }
-assert len(batch) == 886
+assert len(batch) == 902
 report = audit.audit_through(batch, "P6")
-assert report["statuses"] == {"已实现":881,"部分实现":5}
-assert (report["updates"], report["locations"]) == (1000, 2531)
+assert report["statuses"] == {"已实现":897,"部分实现":5}
+assert (report["updates"], report["locations"]) == (1018, 2599)
 print(report["statuses"], report["updates"], report["locations"])
 PY
 .venv/bin/python -B scripts/rust_inventory.py --audit-through P5
 .venv/bin/python -B scripts/rust_inventory.py --tasks | .venv/bin/python -B -c '
 import json, sys
 items = [json.loads(line) for line in sys.stdin]
-wave = [t for t in items if (t["priority"], t["wave"]) == ("P6", 4)]
-assert len(items) == 942 and [t["id"] for t in wave] == ["F24-020","F24-021","F24-040","F24-041","F24-046","F24-066","F24-067","F24-068","F24-069","F24-072","F24-078","F24-080","F24-081","F24-102","F24-117","F24-146"]
+wave = [t for t in items if (t["priority"], t["wave"]) == ("P6", 5)]
+assert len(items) == 942 and [t["id"] for t in wave] == ["F24-047","F24-048","F24-049","F24-051","F24-052","F24-073","F24-075","F24-076","F24-082","F24-083","F24-084","F24-118","F24-132","F24-147"]
 for t in wave:
     print(t["order"], t["id"], t["name"], t["status"], t["depends"], t["joint"])
 '

@@ -334,6 +334,47 @@ done
 <a id="p6-04"></a>
 ## 2026-12-29 · P6-04 更新互斥与通道任务隔离
 
+### 2026-12-29 第 78/84 阶段逐项复核
+
+实现 `510d25b8254bc8c6b72a4ebc5a7010515a288a8d`。复核原序号 885～900 的 16 项，P6 累计 82/122。本轮复核 **902/942**，已实现 **897**，部分实现 5，未进入本轮 40，待收尾 45。 F24-081 补录可追溯的同树 Web 基线。F01-049 增补 Windows 临时目录修复，保留部分实现。
+
+- F24-020、021。原版工作台在 Python 与 Rust 各跑 8 种计时及事件场景。检查、活动、等待及空闲阶段记录到 500、1200、3000 与 300000 毫秒，读失败后 30000 毫秒再试。轮询无额外写入。4001、1012、1008 分别验证网络、重启与撤权表现，计划更新恢复只提示一次。
+- F24-040、041、046、117、146。只读报告跳过未来、权限不符、链接和缺件快照。健康退出 0，有告警或配置不可读退出 1，后者有独立类别。隔离目录只在完整复核后发布，预演和异常均不覆盖既有目标。凭据轮换验证离线锁、待生效批次、SSH 身份和三代备份。结构升级前拒绝提交中和待确认操作。Windows 恢复核验改用进程令牌定位本地应用数据目录，逐级核对归档和临时目录的文件身份。
+- F24-066～069、072。托管调度保留后台限流时点，限流外的失败至少退避五分钟。并行发现签名候选，择高版本，同版本优先 GitHub。手动检查不自动安装。自动委托按策略与清单摘要去重，注销后仍能执行，撤销管理员则阻止执行。离线响应验证固定来源、身份和有界下载，受限回退只允许相同发行物。
+- F24-078、080、081、102。只在无远端临时仓库核对受信调用者和本地源码提交。发布前和切换中复核互斥、遗留事务及权限，手动事件不发布。日志按旧新实例、窗口和读取预算聚合，读压力与其他告警分开。模拟用户单元、日志和 FRP 服务，实际文件、程序、SQLite、HTTPS 与 WSS 均位于断网容器。
+
+**固定候选**　Linux x64 新装单文件 SHA-256 `dafe0ef0fe55ff9a209d175f63ccc16bb4ea1534e71abc0eff27ade0625fe7bc`。独立临时后继的程序摘要 `1d839ea0815c3ba15226e4cf96a15b865dfcfb2b0494fbb3b252047e35814405`，归档摘要 `b6fead50a1f8752d6bbc9663b3f5f8a935df065ed74cbfb71f3fcf76d2151947`。两套程序均验证两个隔离来源，每个来源 102 个资源、114 个压缩表示，匿名 HTTP 401、WSS 403。归档 9 个成员和离线签名四件套通过独立校验。
+
+**实测与原始失败**　Rust 格式、Clippy 和固定源码开发构建的 470 项单测通过。三个默认忽略入口另跑签名、下载 16 项及日志 5 项。恢复和密钥检查增跑 21 项单测、5 组 CLI。Python 参考及发布工具 71 项、schema、14 组调试程序和 34 组固定候选专项通过。早期容器缺少合成 nobody 身份导致两项凭据重启失败，补齐隔离用户表后恢复。简化命名空间缺少 /sys/class/net 导致 11 个工具异常，改用只读断网容器。发布窗口缺少临时目录助手、Clippy 和 WSS 关闭队列问题均修复后重跑。两套交叉目标的主程序和测试程序均构建通过，Apple 工具链仍报告缺少 xcrun。
+
+**切换与回退**　22/22 个场景通过。核对登记、手动及自动切换、登录与角色撤销、签名变更、在途写入、前驱身份、发布锁与未完成事务。停服后、备份失败或已验证备份又被改动时，确认旧版重新可用。无法验证旧服务或库结构已变化时，三种情形保留原始程序、事务及人工处理状态，未报告回退成功。实际系统单元、托管主线、真实发布均未触及。仍缺两份可信依赖审计回执、五项标准许可文本复核和原生平台证据，24 小时与 72 小时测试暂缓。
+
+**复现**　按 [P5 隔离环境](backend-p5.md#复现)准备干净的实现提交与原版 Web。`SIGNED` 与 `PUB` 指向用一次性测试公钥、私钥和相同 `RC` 制作的离线更新四件套与公钥。临时后继提交只给配置示例增加隔离演练注释，不推送，不创建版本标签。
+
+```bash
+set -euo pipefail
+umask 077
+scratch=$(mktemp -d /builder/RAN/rc78.XXXXXXXX)
+trap 'rm -r -- "$scratch"' EXIT
+export TMPDIR="$scratch" TEMP="$scratch" TMP="$scratch"
+bash scripts/verify-rust-container.sh cargo fmt clippy build all release-vectors release-journal
+bash scripts/verify-rust-container.sh schema
+bash scripts/verify-rust-container.sh unit test_rust_linux_gate test_rust_publish_source test_rust_publish_window test_github_update test_portable_updates test_monitor test_offline_upgrade
+bash scripts/container-build-rust.sh dev
+OUT="$scratch/new" bash scripts/container-build-rust.sh build
+RC="$scratch/new/codex-rc"
+args=()
+for suite in stage_restore restore_cleanup online_backup backup_keys vault_rotation vault_restart web_rotation key_status prepare_upgrade upgrade_cli reconciliation service_exit monitor_report doctor update_polling managed_updates update_jobs update_flows update_browser update_access runtime_metrics shutdown package_info portable_updates v2_contract notice public_assets platform_package auth order_receipts soak vault dedicated credential_setup; do
+  args+=(--suite "$suite")
+done
+.venv/bin/python -B scripts/rust_regression.py "$RC" --output "$scratch/fixed" --jobs 7 "${args[@]}"
+.venv/bin/python -B scripts/rust_matrix.py report --phase P6 "$scratch"/fixed/*.json
+bash scripts/verify-rust-cross.sh "$(git rev-parse HEAD)"
+.venv/bin/python -IB scripts/test_rust_switch.py "$RC" "$SIGNED" "$PUB" --dist .local/verify/src/frontend/dist --case all
+```
+
+### 初次记录（保留原结果）
+
 在更新策略写入前再次检查当前持久任务状态；`queued`、`checking`、`downloading`、`verifying`、`switching` 任一状态存在时，配置变更返回 409，不能在安装或检查途中改变策略。任务记录保存 channel，状态读取和幂等重放均拒绝旧通道任务，避免切换通道后继续展示或借用旧任务。
 
 验证：断网容器 Rust 全量 346 项单测通过，更新模块直接单测 5 项通过，Clippy 通过。此次只补 Rust Web 更新邮箱的互斥和旧通道隔离；没有实现备份新鲜度、健康报告、恢复暂存目录、候选选择、签名下载、发布器、密钥轮换或离线操作拦截，P6-04 其余 15 项继续保留为未实现。Python 参考更新测试的通过结果不折算为 Rust 证据，Windows/Apple Silicon 实机、24 小时基准和 72 小时长稳仍未执行。
