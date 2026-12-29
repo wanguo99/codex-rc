@@ -2,38 +2,40 @@
 
 [统一功能清单](../product-inventory/README.md) · [交互矩阵](frontend-matrix.md) · [分支进度](frontend.md) · [前端测试](../testing.md#前端)
 
+FE13.1 已将新版工作台移至 `rust-frontend/`，源码导航已随之调整。原版 `frontend/` 继续跟随主线。下文的 FE11 指标及历史记录仍以各自的提交为准。
+
 FE11 对应清单 `da458a80`、产品 `d2da14d9`。FE0 至 FE10 的[历史记录](frontend-fe10.md)对应清单 `96bfb982`、产品 `ee625a36`。[视觉与性能基线](frontend-performance.md)取自前端分支起点 `bfc1b09c`。本文说明当前源码的职责分配。按 W 号复核时，保留原条件、异常分支和设备要求，另查[本轮版本和验证边界](frontend-fe11.md)。
 
 ## 从启动到会话
 
-1. [main.ts](../../frontend/src/main.ts) 加载 [startApp.ts](../../frontend/src/startApp.ts)。启动层检查部署能力，设置输入限制，再加载应用外壳。
-2. [RcApp.vue](../../frontend/src/app/RcApp.vue) 使用 [useWebSession](../../frontend/src/auth/useWebSession.ts) 管理 Web 身份，创建工作台适配器。认证后按需加载[工作台入口](../../frontend/src/app/SessionWorkspace.ts)，以身份键挂载工作台，单独注入终端端口。
-3. [SessionWorkspace.vue](../../frontend/src/workspace/SessionWorkspace.vue) 组合各功能和状态，向 [WorkspaceFrame.vue](../../frontend/src/workspace/WorkspaceFrame.vue) 提供列表、聊天与面板。桌面和窄屏共用会话选择与正文读取。手机主动返回列表后，刷新留在列表。
+1. [main.ts](../../rust-frontend/src/main.ts) 加载 [startApp.ts](../../rust-frontend/src/startApp.ts)。启动层检查部署能力，设置输入限制，再加载应用外壳。
+2. [RcApp.vue](../../rust-frontend/src/app/RcApp.vue) 使用 [useWebSession](../../rust-frontend/src/auth/useWebSession.ts) 管理 Web 身份，创建工作台适配器。认证后按需加载[工作台入口](../../rust-frontend/src/app/SessionWorkspace.ts)，以身份键挂载工作台，单独注入终端端口。
+3. [SessionWorkspace.vue](../../rust-frontend/src/workspace/SessionWorkspace.vue) 组合各功能和状态，向 [WorkspaceFrame.vue](../../rust-frontend/src/workspace/WorkspaceFrame.vue) 提供列表、聊天与面板。桌面和窄屏共用会话选择与正文读取。手机主动返回列表后，刷新留在列表。
 
 ## 状态与失效边界
 
 | 场景 | 从哪里查 | 职责 |
 | --- | --- | --- |
-| 目录刷新 | [运行调度](../../frontend/src/application/runtime/useWorkspaceRuntime.ts)、[刷新流程](../../frontend/src/application/queries/workspaceRefresh.ts)、[目录协调](../../frontend/src/features/catalog/useCatalogCoordinator.ts) | 核对授权环境，按目标读取目录，处理部分失败，按仍有效的作用域裁剪状态。 |
-| 行操作 | [会话行菜单](../../frontend/src/features/catalog/useSessionQuickActions.ts) | 只允许一个行菜单展开。会话筛选、目标筛选或移动布局改变时收起。旧行的关闭事件不能关闭新行。根据偏好忙碌状态和管理权限给出可用操作，执行时由生命周期模块重新检查当前行。 |
-| 选择与恢复 | [会话选择](../../frontend/src/workspace/useSessionSelection.ts)、[页面历史](../../frontend/src/shared/browser/openSessionHistory.ts) | 按设备、用户和工作区核对定位信息。用目标、连接代次和原生会话 ID 区分会话，恢复时复核账号范围及目标配置版本。 |
-| 实时与正文 | [工作台订阅](../../frontend/src/application/realtime/useWorkspaceRealtime.ts)、[事件适配](../../frontend/src/adapters/events.ts)、[正文读取器](../../frontend/src/workspace/transcriptStore.ts) | 工作台事件连接按当前身份建立，正文订阅只指向一个明确选择。历史分页与实时增量分别处理。独立终端使用自己的连接。 |
-| 偏好与弹窗 | [偏好及额度](../../frontend/src/application/queries/workspaceAccess.ts)、[会话查询](../../frontend/src/workspace/runtime/sessionQueries.ts) | 多目标排序提交前和返回后逐一核对目标。模型、输入历史、删除诊断和终端入口读取受各自的选择及取消信号约束。[弹窗焦点](../../frontend/src/shared/accessibility/dialogFocus.ts)仅在没有其他控件接管时回到可见、可用且仍在键盘顺序中的入口。 |
-| 消息与待处理 | [命令与回执](../../frontend/src/application/commands/)、[待处理请求](../../frontend/src/application/interactions/) | 消息投递、操作核对与请求处理分别维护。进入聊天不清除待处理状态，断线不自动重放写入。复核失败后，[行提示](../../frontend/src/features/interactions/useSessionInteractions.ts)保留同目标、同代次且修订未落后的已核验请求。[待办索引](../../frontend/src/application/interactions/pendingIndex.ts)在重新取得完整结果前继续阻止响应。 |
-| 输入与附件 | [工作台](../../frontend/src/workspace/SessionWorkspace.vue)、[草稿](../../frontend/src/features/composer/draftsStore.ts)、[失效处理](../../frontend/src/workspace/runtime/workspaceInvalidation.ts) | 目录和控制返回的配置版本不同时暂停编辑、撤销控制并复核。即使会话键相同，变更账号或配置也会使旧剪贴板和附件读取失效。区分暂不可见的草稿和空稿。 |
-| 退出与失权 | [运行资源](../../frontend/src/workspace/runtime/workspaceLifetime.ts)、[失效处理](../../frontend/src/workspace/runtime/workspaceInvalidation.ts) | 停止调度时释放待办读取、分页、正文与实时订阅。区分身份过期、目标失权、单会话拒绝和本地清理，按对应范围撤下私有状态。 |
+| 目录刷新 | [运行调度](../../rust-frontend/src/application/runtime/useWorkspaceRuntime.ts)、[刷新流程](../../rust-frontend/src/application/queries/workspaceRefresh.ts)、[目录协调](../../rust-frontend/src/features/catalog/useCatalogCoordinator.ts) | 核对授权环境，按目标读取目录，处理部分失败，按仍有效的作用域裁剪状态。 |
+| 行操作 | [会话行菜单](../../rust-frontend/src/features/catalog/useSessionQuickActions.ts) | 只允许一个行菜单展开。会话筛选、目标筛选或移动布局改变时收起。旧行的关闭事件不能关闭新行。根据偏好忙碌状态和管理权限给出可用操作，执行时由生命周期模块重新检查当前行。 |
+| 选择与恢复 | [会话选择](../../rust-frontend/src/workspace/useSessionSelection.ts)、[页面历史](../../rust-frontend/src/shared/browser/openSessionHistory.ts) | 按设备、用户和工作区核对定位信息。用目标、连接代次和原生会话 ID 区分会话，恢复时复核账号范围及目标配置版本。 |
+| 实时与正文 | [工作台订阅](../../rust-frontend/src/application/realtime/useWorkspaceRealtime.ts)、[事件适配](../../rust-frontend/src/adapters/events.ts)、[正文读取器](../../rust-frontend/src/workspace/transcriptStore.ts) | 工作台事件连接按当前身份建立，正文订阅只指向一个明确选择。历史分页与实时增量分别处理。独立终端使用自己的连接。 |
+| 偏好与弹窗 | [偏好及额度](../../rust-frontend/src/application/queries/workspaceAccess.ts)、[会话查询](../../rust-frontend/src/workspace/runtime/sessionQueries.ts) | 多目标排序提交前和返回后逐一核对目标。模型、输入历史、删除诊断和终端入口读取受各自的选择及取消信号约束。[弹窗焦点](../../rust-frontend/src/shared/accessibility/dialogFocus.ts)仅在没有其他控件接管时回到可见、可用且仍在键盘顺序中的入口。 |
+| 消息与待处理 | [命令与回执](../../rust-frontend/src/application/commands/)、[待处理请求](../../rust-frontend/src/application/interactions/) | 消息投递、操作核对与请求处理分别维护。进入聊天不清除待处理状态，断线不自动重放写入。复核失败后，[行提示](../../rust-frontend/src/features/interactions/useSessionInteractions.ts)保留同目标、同代次且修订未落后的已核验请求。[待办索引](../../rust-frontend/src/application/interactions/pendingIndex.ts)在重新取得完整结果前继续阻止响应。 |
+| 输入与附件 | [工作台](../../rust-frontend/src/workspace/SessionWorkspace.vue)、[草稿](../../rust-frontend/src/features/composer/draftsStore.ts)、[失效处理](../../rust-frontend/src/workspace/runtime/workspaceInvalidation.ts) | 目录和控制返回的配置版本不同时暂停编辑、撤销控制并复核。即使会话键相同，变更账号或配置也会使旧剪贴板和附件读取失效。区分暂不可见的草稿和空稿。 |
+| 退出与失权 | [运行资源](../../rust-frontend/src/workspace/runtime/workspaceLifetime.ts)、[失效处理](../../rust-frontend/src/workspace/runtime/workspaceInvalidation.ts) | 停止调度时释放待办读取、分页、正文与实时订阅。区分身份过期、目标失权、单会话拒绝和本地清理，按对应范围撤下私有状态。 |
 
 ## 接口与依赖
 
-[按需面板](../../frontend/src/shared/ui/dialogLoader.ts)将组件代码缓存和打开意图分开。工作台同时启动管理菜单和直达任务的加载，预览本身不读取任务数据。已加载菜单中的任务入口也必须经过同一个加载器。用户取消、切换选择或失去原入口后，不允许过期结果启动详情请求。设置、操作记录、教程和菜单编辑同样保留等待时的关闭途径。加载错误、失焦和主动再次打开分别验证，见 [R26](frontend-fe11-repairs.md#fe117-第二轮回归后补修)。
+[按需面板](../../rust-frontend/src/shared/ui/dialogLoader.ts)将组件代码缓存和打开意图分开。工作台同时启动管理菜单和直达任务的加载，预览本身不读取任务数据。已加载菜单中的任务入口也必须经过同一个加载器。用户取消、切换选择或失去原入口后，不允许过期结果启动详情请求。设置、操作记录、教程和菜单编辑同样保留等待时的关闭途径。加载错误、失焦和主动再次打开分别验证，见 [R26](frontend-fe11-repairs.md#fe117-第二轮回归后补修)。
 
 第三轮冻结前，工作台单文件仍有 2,611 行，顶层 409 个绑定、31 个函数、9 个 watch，直接运行依赖 56 个。它承担多类视图的装配，也还负责协调失效顺序。Vue 和 TypeScript 共 412 个本地脚本文件，运行依赖 763 条，计入类型共 1,322 条，均无循环。静态图不能反映回调的先后约束，后续应优先按状态所有者维护，避免仅移动代码。
 
-工作计划的[数据适配](../../frontend/src/adapters/v2/tasks.ts)保留上报编号和失败说明，[详情读取](../../frontend/src/application/queries/taskDetails.ts)负责作用域、取消和临时故障，[本轮请求](../../frontend/src/application/commands/usePlanRequest.ts)区分消息回执、方案回复与清单上报。[阶段规则](../../frontend/src/domain/planStages.ts)核对轮次、内容和进度。[浮窗](../../frontend/src/features/tasks/PlanWindow.vue)管理拖动和键盘调整，[尺寸存储](../../frontend/src/shared/browser/planSize.ts)只记宽高。[视图加载](../../frontend/src/features/tasks/useTaskView.ts)与详情读取并行，计划工具、目标与子智能体按当前区域分别加载。
+工作计划的[数据适配](../../rust-frontend/src/adapters/v2/tasks.ts)保留上报编号和失败说明，[详情读取](../../rust-frontend/src/application/queries/taskDetails.ts)负责作用域、取消和临时故障，[本轮请求](../../rust-frontend/src/application/commands/usePlanRequest.ts)区分消息回执、方案回复与清单上报。[阶段规则](../../rust-frontend/src/domain/planStages.ts)核对轮次、内容和进度。[浮窗](../../rust-frontend/src/features/tasks/PlanWindow.vue)管理拖动和键盘调整，[尺寸存储](../../rust-frontend/src/shared/browser/planSize.ts)只记宽高。[视图加载](../../rust-frontend/src/features/tasks/useTaskView.ts)与详情读取并行，计划工具、目标与子智能体按当前区域分别加载。
 
-[审批卡片](../../frontend/src/features/interactions/InteractionPanel.vue)只接收可用的快捷同意按钮，交给[焦点工具](../../frontend/src/features/interactions/interactionFocus.ts)核验可见性、编辑和遮挡状态。[卡片切换](../../frontend/src/features/interactions/useDockFocus.ts)传递来源，[目录列表](../../frontend/src/features/catalog/sessionListStore.ts)在待处理行提到前面后核对原按钮是否仍存在。焦点操作不提交答案。
+[审批卡片](../../rust-frontend/src/features/interactions/InteractionPanel.vue)只接收可用的快捷同意按钮，交给[焦点工具](../../rust-frontend/src/features/interactions/interactionFocus.ts)核验可见性、编辑和遮挡状态。[卡片切换](../../rust-frontend/src/features/interactions/useDockFocus.ts)传递来源，[目录列表](../../rust-frontend/src/features/catalog/sessionListStore.ts)在待处理行提到前面后核对原按钮是否仍存在。焦点操作不提交答案。
 
-[工作台端口](../../frontend/src/ports/workspace.ts)组合目录、生命周期、正文等能力。[ApiV2Adapter](../../frontend/src/adapters/v2/workspace.ts)绑定实现。功能模块按需接收端口，页面通过适配层访问同一套 v2 契约。Python 与 Rust 的能力、前置条件和拒绝结果仍须分别验证。
+[工作台端口](../../rust-frontend/src/ports/workspace.ts)组合目录、生命周期、正文等能力。[ApiV2Adapter](../../rust-frontend/src/adapters/v2/workspace.ts)绑定实现。功能模块按需接收端口，页面通过适配层访问同一套 v2 契约。Python 与 Rust 的能力、前置条件和拒绝结果仍须分别验证。
 
 下表路径相对 `frontend/src/`。旧路径仅用于查找迁移前的引用。
 
@@ -45,6 +47,6 @@ FE11 对应清单 `da458a80`、产品 `d2da14d9`。FE0 至 FE10 的[历史记录
 | `types.ts` | 会话领域类型在 `domain/session.ts`，响应转换在 `adapters/v2/sessions.ts` 和 `adapters/v2/interactions.ts`。通过 `adapters/v2/schema.ts` 引用生成的 v2 类型。 |
 | `workspace/readFailure.ts` | 读取错误提示与重试分类在 `shared/readFailure.ts`。 |
 
-[架构检查](../../frontend/scripts/check-architecture.mjs)先查运行时依赖环，再加入类型边，检查纯类型环和混合环。继续限制退役入口、跨层依赖、网络调用和生成类型引用。[例外清单](../../frontend/tests/fixtures/architecture-budget.json)为空。[反例测试](../../frontend/tests/architecture.mjs)含 Vue 单文件组件、类型再导出和内联类型引用。检查器只能看到可静态解析的依赖，工作台传入的回调和初始化时序仍需运行验证。
+[架构检查](../../rust-frontend/scripts/check-architecture.mjs)先查运行时依赖环，再加入类型边，检查纯类型环和混合环。继续限制退役入口、跨层依赖、网络调用和生成类型引用。[例外清单](../../rust-frontend/tests/fixtures/architecture-budget.json)为空。[反例测试](../../rust-frontend/tests/architecture.mjs)含 Vue 单文件组件、类型再导出和内联类型引用。检查器只能看到可静态解析的依赖，工作台传入的回调和初始化时序仍需运行验证。
 
 历史测试的路径适配由[隔离回放工具](../../scripts/frontend_acceptance/fixtures.py)在临时副本中执行。[历史证据检查](../../scripts/frontend_acceptance/ledger_sources.py)分别定位原产品提交、测试提交与实际归档。当前源码的[路径映射](../../scripts/frontend_acceptance/fe11_locations.py)只作定位。静态检查、合成浏览器、同包服务配对和真机的证据分别记录。

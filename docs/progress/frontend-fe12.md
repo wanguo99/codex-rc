@@ -17,22 +17,22 @@
 
 ### R51 P1 切换排序没有撤销原手势
 
-W09-251、122 至 125，F09-065。鼠标按住会话行，在越过拖动阈值前或出现浮层后用键盘切换排序，原行保留。旧版仅清空候选，移动时仍出现拖影、内联排序与占位，两个条件各测得 5 个残留节点，Chromium 0/2。[重排状态](../../frontend/src/features/catalog/sessionReorderStore.ts)现在用单个惰性取消信号同步撤销同一列表内的等待、动画及预览，保留各行卸载和提示词的独立清理。[回归](../../frontend/tests/workspace/drag-lifetime.mjs)在松开前检查零残留，松开后核对新排序不变、零移动写入。三核各 2/2。连同拖动步长和行选择，Chromium 26 项通过，Firefox、WebKit 各 25 项通过和 1 项原有跳过。
+W09-251、122 至 125，F09-065。鼠标按住会话行，在越过拖动阈值前或出现浮层后用键盘切换排序，原行保留。旧版仅清空候选，移动时仍出现拖影、内联排序与占位，两个条件各测得 5 个残留节点，Chromium 0/2。[重排状态](../../rust-frontend/src/features/catalog/sessionReorderStore.ts)现在用单个惰性取消信号同步撤销同一列表内的等待、动画及预览，保留各行卸载和提示词的独立清理。[回归](../../rust-frontend/tests/workspace/drag-lifetime.mjs)在松开前检查零残留，松开后核对新排序不变、零移动写入。三核各 2/2。连同拖动步长和行选择，Chromium 26 项通过，Firefox、WebKit 各 25 项通过和 1 项原有跳过。
 
 ### R52 P1 目录续页回环与超时反馈
 
-W08-058、059、064、069、070。A → B → A 回环若正好出现在要求的最后一页，旧刷新逻辑会先发布错误页，手动续页也只比较相邻游标。另一个反例中，读取达到 12 秒时错误被当成主动取消，页面没有提示。[合并逻辑](../../frontend/src/domain/environment.ts)随当前目录快照记住已消费游标，刷新和手动继续共用发布前检查，末页释放。[分页状态](../../frontend/src/features/catalog/sessionPaginationStore.ts)区分截止时间和主动取消，保持已读页，等待用户重试。这只覆盖 H080 相同公开游标，无法识别后端对相同原生位置生成的不同值。
+W08-058、059、064、069、070。A → B → A 回环若正好出现在要求的最后一页，旧刷新逻辑会先发布错误页，手动续页也只比较相邻游标。另一个反例中，读取达到 12 秒时错误被当成主动取消，页面没有提示。[合并逻辑](../../rust-frontend/src/domain/environment.ts)随当前目录快照记住已消费游标，刷新和手动继续共用发布前检查，末页释放。[分页状态](../../rust-frontend/src/features/catalog/sessionPaginationStore.ts)区分截止时间和主动取消，保持已读页，等待用户重试。这只覆盖 H080 相同公开游标，无法识别后端对相同原生位置生成的不同值。
 
-- [目录测试](../../frontend/tests/session-list-store.mjs)在原实现 230 通过、2 失败，修复后 232/232。覆盖主动取消无提示、失败不写入、显式重试、深度与既有行。第一次仅按标题过滤时 Vite 提前结束，改用完整套件取反例。
+- [目录测试](../../rust-frontend/tests/session-list-store.mjs)在原实现 230 通过、2 失败，修复后 232/232。覆盖主动取消无提示、失败不写入、显式重试、深度与既有行。第一次仅按标题过滤时 Vite 提前结束，改用完整套件取反例。
 - 两项修复合并后，三核各跑 drag-lifetime、catalog-paging、catalog-availability、catalog-search，均 24/24。领域、类型、格式、架构、身份预算、生产构建和全量体积预算通过。命令在隔离锁文件安装副本执行，浏览器取生产 dist。
 
 ## FE12.2 上传隔离与联验可靠性
 
 ### R53 P0 文件选择结果进入另一个会话
 
-W16-007、165。会话 A 打开文件选择器，切到 B 并打开同类选择器，随后向旧节点投递合成的 A 文件。旧产物的普通草稿收到错误文件，工程入口向 B 提交了 A 的文件，且真正的 B 选择不再生效。[选择器](../../frontend/src/features/composer/useAttachments.ts)失效时更换两个输入节点，接收事件时同时核对当前节点。保留目录、权限和代次复核。没有向实际工程上传文件。
+W16-007、165。会话 A 打开文件选择器，切到 B 并打开同类选择器，随后向旧节点投递合成的 A 文件。旧产物的普通草稿收到错误文件，工程入口向 B 提交了 A 的文件，且真正的 B 选择不再生效。[选择器](../../rust-frontend/src/features/composer/useAttachments.ts)失效时更换两个输入节点，接收事件时同时核对当前节点。保留目录、权限和代次复核。没有向实际工程上传文件。
 
-[新增回归](../../frontend/tests/workspace/project-upload.mjs)分别核对草稿内容、工程请求和当前选择仍可用。原实现 Chromium 两例失败。修改后 project-upload、interaction-delivery 三核各 37/37。run_browser.py 重放 uploads-attachments、uploads-project、proof-mid-attachment-scope 各 25/25。原 fe11_mobile_preferences.mjs 三核各完成四组检查，未重现 Firefox 选择超时，不能由此断言旧超时根因。领域、架构、身份、格式、严格类型、生产构建和原预算通过。
+[新增回归](../../rust-frontend/tests/workspace/project-upload.mjs)分别核对草稿内容、工程请求和当前选择仍可用。原实现 Chromium 两例失败。修改后 project-upload、interaction-delivery 三核各 37/37。run_browser.py 重放 uploads-attachments、uploads-project、proof-mid-attachment-scope 各 25/25。原 fe11_mobile_preferences.mjs 三核各完成四组检查，未重现 Firefox 选择超时，不能由此断言旧超时根因。领域、架构、身份、格式、严格类型、生产构建和原预算通过。
 
 ### R54 P2 双设备与父窗口的验收时序
 
@@ -42,9 +42,9 @@ W16-007、165。会话 A 打开文件选择器，切到 B 并打开同类选择�
 
 ## FE12.3 操作记录入口与回执
 
-R55 P2，W21-008、045 至 049。工作台原来分三处决定进入历史的目标。命令入口直接使用 selected，其余先检查管理权，管理核对还有等待期间原窗口被替换的风险。[入口协调](../../frontend/src/features/operations/operationPanel.ts)统一使用已核验选择和实时可管理目标。核对返回后重查原入口对象、待办和授权，卸载后拒绝继续打开。新建只传目标，管理只传原目标与会话。网络、服务回执、受限记录归属仍由 operationHistory 负责，面板保留目标切换与取消读取。
+R55 P2，W21-008、045 至 049。工作台原来分三处决定进入历史的目标。命令入口直接使用 selected，其余先检查管理权，管理核对还有等待期间原窗口被替换的风险。[入口协调](../../rust-frontend/src/features/operations/operationPanel.ts)统一使用已核验选择和实时可管理目标。核对返回后重查原入口对象、待办和授权，卸载后拒绝继续打开。新建只传目标，管理只传原目标与会话。网络、服务回执、受限记录归属仍由 operationHistory 负责，面板保留目标切换与取消读取。
 
-[状态测试](../../frontend/tests/session-list-store.mjs)新增 5 例，含同编号跨目标、替换、已解决、撤权和卸载，总计 237/237。operation-history、operation-receipts、session-menu 三核各 32/32。领域、格式、身份预算、架构、严格类型、构建和体积预算通过。工作台仍是大型装配组件，本次仅拆分可以独立测试的入口职责。
+[状态测试](../../rust-frontend/tests/session-list-store.mjs)新增 5 例，含同编号跨目标、替换、已解决、撤权和卸载，总计 237/237。operation-history、operation-receipts、session-menu 三核各 32/32。领域、格式、身份预算、架构、严格类型、构建和体积预算通过。工作台仍是大型装配组件，本次仅拆分可以独立测试的入口职责。
 
 ## FE12.4 Rust 差异复核
 
@@ -54,7 +54,7 @@ R55 P2，W21-008、045 至 049。工作台原来分三处决定进入历史的�
 
 ## FE12.5 大目录重复渲染
 
-R56 P2，W09-130、134。原来工作台每次更新都为每个关闭的[快捷菜单](../../frontend/src/features/catalog/useSessionQuickActions.ts)生成新对象。现在只共享有限个不可变的按钮状态，每次仍检查当前权限、归档、可编辑和忙碌。无打开行时省去行标识计算。没有缓存任何会话、权限或回调。新增 2,000 行用例修改前 237 通过、1 失败，修改后 238/238。session-actions、drag-lifetime、drag-steps 三核各 26/26。
+R56 P2，W09-130、134。原来工作台每次更新都为每个关闭的[快捷菜单](../../rust-frontend/src/features/catalog/useSessionQuickActions.ts)生成新对象。现在只共享有限个不可变的按钮状态，每次仍检查当前权限、归档、可编辑和忙碌。无打开行时省去行标识计算。没有缓存任何会话、权限或回调。新增 2,000 行用例修改前 237 通过、1 失败，修改后 238/238。session-actions、drag-lifetime、drag-steps 三核各 26/26。
 
 对照 `15928c4b`，用 Chromium 交替顺序三轮运行 `RC_CATALOG_SAMPLES=3 npm run test:catalog-pressure -- ../before`。每组 4 目标 × 500 行、36,146 个 DOM 节点，80 次矩形读取，零续页、排序、生命周期或命令写入。首 500 行中位 501 → 479 ms，全部行 2,287 → 1,959 ms，加载长任务 23 → 19。拖动帧 p95 为 27.7 → 28.8 ms，未测得拖动改善。未强制 GC 的堆数据不作泄漏判断。
 
@@ -64,8 +64,8 @@ R56 P2，W09-130、134。原来工作台每次更新都为每个关闭的[快捷
 
 `8090faaf` 资源清单 `4e0e7849`。三核工作台九文件 Chromium、Firefox 各 93/93，WebKit 92/93。历史上传各 25/25。固定堆检查桌面和模拟手机各切换 60 次、发送 100 次，监听数增量均 0，堆增量分别 390,948 和 478,696 字节。原预算通过。四组首轮双设备均完成，不能替代下述独立反例。
 
-- R57 P1。R51 已消除残留排序，但按住还没移动时，变更筛选、设备、排序或进入批量管理，浏览器仍能在松手时向原行投递点击。Chromium 原产物四例失败，批量管理下错误勾选一行。现在[取消手势](../../frontend/src/shared/browser/rowDrag.ts)时也拦截尚未越过阈值的旧点击，保留键盘和下一次真实指针操作。独立[十例回归](../../scripts/frontend_acceptance/fe12_drag_scope.mjs)覆盖 W09-122 至 125、251 各两个时点，三核各 10/10。搜索样本中原行确已卸载，仅覆盖该分支。未真实执行批量操作。
-- R58 P2。W16-154、162、180 WebKit 初跑等待 control 超时。预置目录二次刷新时，旧夹具拦截了 control 并等待放行，晚装的监听看不到该请求，后续刷新又复用了它。合成交错重现同类超时。将[请求监听](../../frontend/tests/workspace/project-upload.mjs)前移到安装路由之前，保留 7 秒时限和所有结果断言。固定交错 2/2，常规两轮 4/4。首跑未记网络次序，无法断言唯一原因。
+- R57 P1。R51 已消除残留排序，但按住还没移动时，变更筛选、设备、排序或进入批量管理，浏览器仍能在松手时向原行投递点击。Chromium 原产物四例失败，批量管理下错误勾选一行。现在[取消手势](../../rust-frontend/src/shared/browser/rowDrag.ts)时也拦截尚未越过阈值的旧点击，保留键盘和下一次真实指针操作。独立[十例回归](../../scripts/frontend_acceptance/fe12_drag_scope.mjs)覆盖 W09-122 至 125、251 各两个时点，三核各 10/10。搜索样本中原行确已卸载，仅覆盖该分支。未真实执行批量操作。
+- R58 P2。W16-154、162、180 WebKit 初跑等待 control 超时。预置目录二次刷新时，旧夹具拦截了 control 并等待放行，晚装的监听看不到该请求，后续刷新又复用了它。合成交错重现同类超时。将[请求监听](../../rust-frontend/tests/workspace/project-upload.mjs)前移到安装路由之前，保留 7 秒时限和所有结果断言。固定交错 2/2，常规两轮 4/4。首跑未记网络次序，无法断言唯一原因。
 
 ## FE12.6 最终前端候选
 

@@ -8,7 +8,7 @@
 |---|---:|---|
 | [模拟共享后台与 SSH](../../tests/test_transport.py) | 2/2，1.108 秒 | 模拟 CLI 与 RC 同时接入一个已加载 Thread。Linux 使用 StreamLocal，Windows 模拟固定代理命令。后台在恢复响应前重放审批，RC 收到解决事件后清空待办。中断测试 SSH 后模拟 CLI 仍可读取已加载列表，未发审批答案或启动新轮次。 |
 | [工作台事件](../../tests/test_commercial_runtime_events.py)、[响应竞争](../../tests/test_commercial_writes_interactions.py)及[订阅隔离](../../tests/test_catalog_events.py) | 4/4，2.895 秒 | 两设备订阅同一会话，均收到首份快照，每目标仅一次原生恢复。重复审批和解决通知不重复计数，同名会话按目标隔离。错用另一设备的版本在派发前返回 409，两端同时拒绝时只产生一次原生回复。另核对正文增量、来源和所有者隔离。 |
-| [回环 HTTPS 服务](../../scripts/probe-browser-receipts.py)与[两份浏览器上下文](../../frontend/tests/browser-receipts.mjs) | 6/6，92.003 秒 | 会话菜单、跨目标排序、Plan 模式、目标用量与编辑、轮次竞争、双设备交互与创建回执丢失。两端均可见主会话审批及子代理重放的待办，解决后同步关闭。收起问题仍保留提醒，另一端草稿保持，丢失创建回包后按原 ID 核对且只创建一次。 |
+| [回环 HTTPS 服务](../../scripts/probe-browser-receipts.py)与[两份浏览器上下文](../../rust-frontend/tests/browser-receipts.mjs) | 6/6，92.003 秒 | 会话菜单、跨目标排序、Plan 模式、目标用量与编辑、轮次竞争、双设备交互与创建回执丢失。两端均可见主会话审批及子代理重放的待办，解决后同步关闭。收起问题仍保留提醒，另一端草稿保持，丢失创建回包后按原 ID 核对且只创建一次。 |
 
 ## 复验
 
@@ -57,7 +57,7 @@ PYTHONPATH=backend:tests:scripts .venv/bin/python -B scripts/frontend_acceptance
 
 ### H016 失败后的读取时机
 
-设置编辑器收到 422 后，保存到关闭面板的请求序列为 `[PUT]`，手动重新打开后才为 `[PUT, GET]`。这两次拒绝均未自动重读，**尚未满足失败后自动回读一次的目标**。另用[计划阶段顺序专项](../../frontend/tests/interaction-delta.mjs)对三个选项分别注入 409，确认写入中控件禁用，拒绝后自动请求序列为 `[PUT, GET]`，还原之前选项。仅在用户再次选择后才出现第二次 PUT。两个入口的失败处理需分别验收。
+设置编辑器收到 422 后，保存到关闭面板的请求序列为 `[PUT]`，手动重新打开后才为 `[PUT, GET]`。这两次拒绝均未自动重读，**尚未满足失败后自动回读一次的目标**。另用[计划阶段顺序专项](../../rust-frontend/tests/interaction-delta.mjs)对三个选项分别注入 409，确认写入中控件禁用，拒绝后自动请求序列为 `[PUT, GET]`，还原之前选项。仅在用户再次选择后才出现第二次 PUT。两个入口的失败处理需分别验收。
 
 ### W24-788 与 W24-794 旧客户端
 

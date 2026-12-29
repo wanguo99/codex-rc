@@ -46,7 +46,7 @@ H016 同步复验每端 6 组。Python 保存并通知，Rust 422 后读取原�
 
 ## 同一目录夹具的构建对照
 
-使用 [catalog-pressure.mjs](../../frontend/tests/catalog-pressure.mjs) 在 Chromium 交替测量 `6d94577b` 和 `56bed485`，顺序为 AB、BA、AB、BA。4 个合成目标各有 500 行，跨目标复用原始编号，核对 2,000 个不同范围的键。4 个目标各有 30 条历史，自动续页和排序写入均为零。慢读场景另由工作台 `read-recovery.mjs` 验证，等待审批的慢目标不占满读取名额。
+使用 [catalog-pressure.mjs](../../rust-frontend/tests/catalog-pressure.mjs) 在 Chromium 交替测量 `6d94577b` 和 `56bed485`，顺序为 AB、BA、AB、BA。4 个合成目标各有 500 行，跨目标复用原始编号，核对 2,000 个不同范围的键。4 个目标各有 30 条历史，自动续页和排序写入均为零。慢读场景另由工作台 `read-recovery.mjs` 验证，等待审批的慢目标不占满读取名额。
 
 | 指标 | FE4.1 | FE4.7 |
 | --- | ---: | ---: |

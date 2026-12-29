@@ -110,16 +110,16 @@ git rev-parse da458a80:frontend da458a80:backend da458a80:docs/api-v2.json da458
 
 | 行为 | 实现和验收边界 |
 | --- | --- |
-| 尺寸、摘要、折叠 | [尺寸](../../frontend/src/shared/browser/planSize.ts)仅保存手动选择，自动受限不改偏好。边缘拖动、失去捕获、键盘、复位、窄屏、外层当前阶段与八个独立展开状态见[组件测试](../../frontend/tests/tasks/stages.test.mjs)和[工作台](../../frontend/tests/workspace/task-progress.mjs)。 |
-| 方案和计划 | [模式](../../frontend/tests/tasks/modes.test.mjs)按新契约检查四种按钮文字、轮次、提前通知、过期或空列表无法确认、结束重读不多发。保留 FE10 关于讨论回复早于写回执的处理。只在主动确认后重新生成。临时详情失败保留原记录，拒绝访问清空。新旧阶段编号与状态、重复上报、500 阶段和 60 秒重读另在[计划工作流](../../frontend/tests/workspace/plan-mode.mjs)与后端断言检查。 |
-| 选中与审批 | [列表](../../frontend/tests/workspace/session-selection.mjs)和[快捷操作](../../frontend/tests/workspace/session-actions.mjs)覆盖置顶、批量、高对比、编辑、组字、长按和卡片移交。新增 R11 见下。 |
-| 加载和体积 | 首次访问计划工具、目标、子智能体各自计算相对启动及工作台的传递依赖增量，禁止连带加载同级页面和释放弹窗。首次激活各自保留原组合 52,500 原始字节、20,150 传输字节上限。保留各原分块和总量上限。在大块中复用高频属性名，构建测试检查访问器、方法接收者、可选链及同名绑定。[失败用例](../../frontend/tests/tasks/agent-assets.test.mjs)发现立即失败的 modulepreload 会与 import 重复请求，共享设置端口在 WebKit 也会重复预载。任务区域脚本由 import 发起，保留样式和其他依赖，三内核各 5/5。 |
+| 尺寸、摘要、折叠 | [尺寸](../../rust-frontend/src/shared/browser/planSize.ts)仅保存手动选择，自动受限不改偏好。边缘拖动、失去捕获、键盘、复位、窄屏、外层当前阶段与八个独立展开状态见[组件测试](../../rust-frontend/tests/tasks/stages.test.mjs)和[工作台](../../rust-frontend/tests/workspace/task-progress.mjs)。 |
+| 方案和计划 | [模式](../../rust-frontend/tests/tasks/modes.test.mjs)按新契约检查四种按钮文字、轮次、提前通知、过期或空列表无法确认、结束重读不多发。保留 FE10 关于讨论回复早于写回执的处理。只在主动确认后重新生成。临时详情失败保留原记录，拒绝访问清空。新旧阶段编号与状态、重复上报、500 阶段和 60 秒重读另在[计划工作流](../../rust-frontend/tests/workspace/plan-mode.mjs)与后端断言检查。 |
+| 选中与审批 | [列表](../../rust-frontend/tests/workspace/session-selection.mjs)和[快捷操作](../../rust-frontend/tests/workspace/session-actions.mjs)覆盖置顶、批量、高对比、编辑、组字、长按和卡片移交。新增 R11 见下。 |
+| 加载和体积 | 首次访问计划工具、目标、子智能体各自计算相对启动及工作台的传递依赖增量，禁止连带加载同级页面和释放弹窗。首次激活各自保留原组合 52,500 原始字节、20,150 传输字节上限。保留各原分块和总量上限。在大块中复用高频属性名，构建测试检查访问器、方法接收者、可选链及同名绑定。[失败用例](../../rust-frontend/tests/tasks/agent-assets.test.mjs)发现立即失败的 modulepreload 会与 import 重复请求，共享设置端口在 WebKit 也会重复预载。任务区域脚本由 import 发起，保留样式和其他依赖，三内核各 5/5。 |
 
-**R11 P1，W18-561、563、565、567。** 待处理索引先到，关闭审批后用快捷按钮再次打开再按 Esc。H052/H080 晚到时，排序把待办行移至首位，Vue 移动 DOM 节点，快捷按钮失焦。Chromium 主线和合并版各重复 64 次，在 1 次、2 次观察到问题。挂起西侧目录后，两个版本均稳定复现。保留待办优先排序。在 [sessionListStore](../../frontend/src/features/catalog/sessionListStore.ts) 仅当原按钮仍在同一列表且焦点已落到 body 时尝试复位。[定序回归](../../frontend/tests/workspace/interaction-focus.mjs)同时核对已转入搜索框时焦点不动、无交互写入。
+**R11 P1，W18-561、563、565、567。** 待处理索引先到，关闭审批后用快捷按钮再次打开再按 Esc。H052/H080 晚到时，排序把待办行移至首位，Vue 移动 DOM 节点，快捷按钮失焦。Chromium 主线和合并版各重复 64 次，在 1 次、2 次观察到问题。挂起西侧目录后，两个版本均稳定复现。保留待办优先排序。在 [sessionListStore](../../rust-frontend/src/features/catalog/sessionListStore.ts) 仅当原按钮仍在同一列表且焦点已落到 body 时尝试复位。[定序回归](../../rust-frontend/tests/workspace/interaction-focus.mjs)同时核对已转入搜索框时焦点不动、无交互写入。
 
 ### 需由主线处理的清单冲突
 
-`da458a80` 的 [W19 定义](../product-inventory/interactions/W19.jsonl)中，W19-027、028 要求 Shift 加方向键调节尺寸。同一桌面条件下 W19-491、495、499、503（F18-011）仍要求按 24 像素移动。主线与本分支的 [PlanWindow](../../frontend/src/features/tasks/PlanWindow.vue) 均以普通方向键移动，Shift 组合调整尺寸。归档 paths-mid-remark.test.mjs 的 Shift+↑ 断言实际 top 为 60，原预期 36。保留原检查和当前主线交互，按冲突单列四个编号。建议主线同步细化四向键盘的结果、是否记忆尺寸和约束边界。
+`da458a80` 的 [W19 定义](../product-inventory/interactions/W19.jsonl)中，W19-027、028 要求 Shift 加方向键调节尺寸。同一桌面条件下 W19-491、495、499、503（F18-011）仍要求按 24 像素移动。主线与本分支的 [PlanWindow](../../rust-frontend/src/features/tasks/PlanWindow.vue) 均以普通方向键移动，Shift 组合调整尺寸。归档 paths-mid-remark.test.mjs 的 Shift+↑ 断言实际 top 为 60，原预期 36。保留原检查和当前主线交互，按冲突单列四个编号。建议主线同步细化四向键盘的结果、是否记忆尺寸和约束边界。
 
 ### 阶段证据
 
@@ -167,17 +167,17 @@ done
 2026-12-29 用户确认按新版设计执行。以 `da458a80` 的变更定义和 `d2da14d9` 产品树为依据。旧版断言按原提交复跑，保留差异。当前功能判断使用独立的新版结果检查。
 
 - 审批详情尚未到达时先显示核对条。可用的前台审批优先聚焦同意本次，用户主动移动、输入或组字时保留原操作。W18-566 旧版的展开按钮焦点可经 Shift+Tab 返回。W18-567 仍检查用户主动移开后不被抢回。只聚焦，不产生决定或写入。
-- 浮窗普通方向键移动，Shift 加四个方向键改变宽高，步长 24 像素。按 [四向断言](../../frontend/tests/tasks/stages.test.mjs#L257)核对尺寸、右边界、顶部和逐次存储，Home 恢复。W19-491、495、499、503 与新版冲突，单列为清单待主线核订。
+- 浮窗普通方向键移动，Shift 加四个方向键改变宽高，步长 24 像素。按 [四向断言](../../rust-frontend/tests/tasks/stages.test.mjs#L257)核对尺寸、右边界、顶部和逐次存储，Home 恢复。W19-491、495、499、503 与新版冲突，单列为清单待主线核订。
 - Plan 模式生成或更新方案，普通模式生成或更新计划，按本轮有效上报核对。打开的普通行和置顶行保持高亮，批量选择单独呈现。
 
 ## FE11.7a 手机浮窗及偏好恢复
 
 2026-12-29 再次获取主线，新增产品 `6cf115d1` 与清单 `9b68fa97`。本次覆盖 6 F、12 W，累计 7 批 20 F、62 W。以 `670307ed` 为第一父提交正式合并。产品清单、Python 服务和 v2 契约逐树对齐主线。同步带入的主线交接描述只适用于主线，前端分支没有部署。
 
-- 预演出现三处冲突。旧 InteractionDock 已由 features/interactions 接替。保留 ResizeObserver 上报的纯像素高度，在 [workspace-ui.css](../../frontend/src/workspace-ui.css) 合并实测高度和上移距离。W18-584 至 587、603 至 605 和 F22-037 覆盖键盘、窄屏和列表。作答展开时卡片已回到底边，初版仍按高屏多留 56 像素，新版同时取消这部分留白。没有卡片时不加上移量。
-- W09-096、097、100、104 和 W22-094 涉及的偏好读取由 [preferencesStore](../../frontend/src/features/catalog/preferencesStore.ts) 管理。首读只短暂等待排序，15 秒超时后等 2 秒补读一次。预演复现三个异常，补读期间重隐藏已展示行，临时置顶、混合重排后仍排队补读。现使用已记录的修订避免重复隐藏，只取消此次操作触及目标尚未触发的计时器。保留主线身份核验、写入和失败边界。旧 preferences.test.mjs 在 5.3 秒主动断开并在 8 秒内找超时提示，三核仍红，不作为新版超时通过证据。
+- 预演出现三处冲突。旧 InteractionDock 已由 features/interactions 接替。保留 ResizeObserver 上报的纯像素高度，在 [workspace-ui.css](../../rust-frontend/src/workspace-ui.css) 合并实测高度和上移距离。W18-584 至 587、603 至 605 和 F22-037 覆盖键盘、窄屏和列表。作答展开时卡片已回到底边，初版仍按高屏多留 56 像素，新版同时取消这部分留白。没有卡片时不加上移量。
+- W09-096、097、100、104 和 W22-094 涉及的偏好读取由 [preferencesStore](../../rust-frontend/src/features/catalog/preferencesStore.ts) 管理。首读只短暂等待排序，15 秒超时后等 2 秒补读一次。预演复现三个异常，补读期间重隐藏已展示行，临时置顶、混合重排后仍排队补读。现使用已记录的修订避免重复隐藏，只取消此次操作触及目标尚未触发的计时器。保留主线身份核验、写入和失败边界。旧 preferences.test.mjs 在 5.3 秒主动断开并在 8 秒内找超时提示，三核仍红，不作为新版超时通过证据。
 - Vite 与预算脚本合并时保留分支依赖图和原上限，增加主线偏好分包的双限。目录操作移到 useCatalogActions，纯排序计算留在 sessionOrder。分包首版测得原始体积 1,450,562 / 1,449,521，工作台完整依赖 201,001 / 200,000。复用属性名并按需加载问题控件后分别为 1,446,596 和 199,867，偏好包 4,602 / 5,000 原始字节、2,267 / 2,300 gzip 字节，cleanDist 3,363,527 / 3,400,000。
-- 按需加载的第一版 Chromium W18-356 至 369 曾在题卡出现时读到 0 个选项。修订 [PendingCard](../../frontend/src/features/interactions/PendingCard.vue) 后，先给出等待或失败提示，题卡与选项一起出现，撤回后忽略迟到结果，审批独立显示。三个内核分别执行 mobile-interactions、session-preferences、question-editor 及 [模块加载专项](../../scripts/frontend_acceptance/fe11_editor_loading.mjs)，各 36/36。16 个工程入口通过，包括目录 230、交互 92、架构 11、矩阵 33 和工具 68。HTML SHA-256 为 `7e050bd3f92e8f7e354f507aeaaba3b518142a75f640faff18f1d9dae90779cb`。完整联验另计。
+- 按需加载的第一版 Chromium W18-356 至 369 曾在题卡出现时读到 0 个选项。修订 [PendingCard](../../rust-frontend/src/features/interactions/PendingCard.vue) 后，先给出等待或失败提示，题卡与选项一起出现，撤回后忽略迟到结果，审批独立显示。三个内核分别执行 mobile-interactions、session-preferences、question-editor 及 [模块加载专项](../../scripts/frontend_acceptance/fe11_editor_loading.mjs)，各 36/36。16 个工程入口通过，包括目录 230、交互 92、架构 11、矩阵 33 和工具 68。HTML SHA-256 为 `7e050bd3f92e8f7e354f507aeaaba3b518142a75f640faff18f1d9dae90779cb`。完整联验另计。
 
 ## FE11.8 四组联验与三核原始结果
 

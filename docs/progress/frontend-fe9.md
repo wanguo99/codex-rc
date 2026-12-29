@@ -39,7 +39,7 @@ Python 终端 23 项，清单关联服务测试 8 项。Rust 隔离构建检查 
 
 [场景入口](../../scripts/frontend_acceptance/terminal_scenarios.py)列出 44 种变体。每个组合独立核对初始视口、输入、内核、公开资源、压缩清单、断言位置及退出状态。另计 315 次账户隔离、无探测、握手拒绝和复制次数等辅助检查。默认关闭时既无面板也不触发状态探测。持合成设备身份尝试终端握手被关闭，未发送终端帧，工作台事件流正常。
 
-[双端接回](../../frontend/tests/workspace/terminal-handoff.mjs)用两个不同设备的浏览器上下文和受控通道核对同一已确认实例、状态更新与撤权。只检查输入量、动作类型和槽位元数据。另有 [Python 桥接](../../scripts/frontend_acceptance/terminal_pair.py)、[受控终端](../../scripts/frontend_acceptance/terminal_probe.py)与隔离 SSH 回显用例。没有访问真实会话、用户命令行、保存的凭据或系统剪贴板。未用模拟结果推断所有 SSH、tmux、Windows 或手机设备可用。
+[双端接回](../../rust-frontend/tests/workspace/terminal-handoff.mjs)用两个不同设备的浏览器上下文和受控通道核对同一已确认实例、状态更新与撤权。只检查输入量、动作类型和槽位元数据。另有 [Python 桥接](../../scripts/frontend_acceptance/terminal_pair.py)、[受控终端](../../scripts/frontend_acceptance/terminal_probe.py)与隔离 SSH 回显用例。没有访问真实会话、用户命令行、保存的凭据或系统剪贴板。未用模拟结果推断所有 SSH、tmux、Windows 或手机设备可用。
 
 ## 证据与复验
 

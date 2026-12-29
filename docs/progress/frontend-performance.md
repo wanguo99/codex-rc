@@ -1,6 +1,6 @@
 # FE0 前端视觉与性能基线
 
-[前端进度](frontend.md) · [交互矩阵](frontend-matrix.md) · [视觉夹具](../../frontend/tests/workspace-baseline.mjs) · [构建预算](../../frontend/scripts/check-build-budget.mjs)
+[前端进度](frontend.md) · [交互矩阵](frontend-matrix.md) · [视觉夹具](../../rust-frontend/tests/workspace-baseline.mjs) · [构建预算](../../rust-frontend/scripts/check-build-budget.mjs)
 
 2026-12-28，Linux x86_64，Node 22.23.5，Playwright 1.65.0。产品源码取自前端分支 `bfc1b09c`，使用本阶段测试工具。重新构建的 `dist` 与同一版独立构建逐文件一致，入口 HTML 的 SHA-256 为 `5d6993ae740a407c48076cff3ea2b5f6be11377cf6a01c8b0a2d293928370a79`。下列数据来自回环地址、合成身份和模拟 HTTP/WSS。未接入真实账号、手机或生产服务，不能替代 Python、Rust 配对和逐项 W 验收。
 

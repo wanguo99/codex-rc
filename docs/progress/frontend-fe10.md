@@ -102,7 +102,7 @@ bash scripts/test-rust-native.sh "$RUST_BINARY"
 
 两端有 460 个共同编号。部分脚本还会检查环境前置、受控响应、明确拒绝或后续恢复，不能把场次、检查数和通过的 W 数混用。
 
-- [目标状态期限](../../scripts/frontend_acceptance/status_deadline_pair.mjs)只延迟首次实际 H079 成功响应的浏览器交付。调用方设置 12,000 ms，实测 12,000 至 12,001 ms 取消。主动重开详情时同代次仍在线，无连接写入。与基线相同，[共享 HTTP](../../frontend/src/adapters/http/client.ts)对真实 `/status` 单次计时仍为 25,000 ms。使用 `FE_H079_STRICT_ATTEMPT=1` 追加的内层 12 秒断言双端各三次均失败。W22-149 区分用户可见期限与内部计时，不将旧 `/state` 的模拟结果外推。
+- [目标状态期限](../../scripts/frontend_acceptance/status_deadline_pair.mjs)只延迟首次实际 H079 成功响应的浏览器交付。调用方设置 12,000 ms，实测 12,000 至 12,001 ms 取消。主动重开详情时同代次仍在线，无连接写入。与基线相同，[共享 HTTP](../../rust-frontend/src/adapters/http/client.ts)对真实 `/status` 单次计时仍为 25,000 ms。使用 `FE_H079_STRICT_ATTEMPT=1` 追加的内层 12 秒断言双端各三次均失败。W22-149 区分用户可见期限与内部计时，不将旧 `/state` 的模拟结果外推。
 - [设备清除](../../scripts/frontend_acceptance/profile_device_pair.mjs)曾在正文出现、控制权限仍未到达时粘贴合成文件。暂缓控制响应可见禁止粘贴提示。现在等待附件可用并确认草稿还在，两端三内核共 6 次通过。
 - [恢复命令](../../scripts/frontend_acceptance/copy_observer.mjs)用同一调用的取消信号区分 H070 和并发轮询。未区分时出现第二个无关的 H070，内存复制仍然一次。修订后 Linux 双端 12 次和 Python 合成 Windows 6 次通过，逐次核对目标、代次、身份和内存复制次数。未执行命令或访问系统剪贴板。Rust 在该回环夹具无法提供等价的 Windows 预配入口。
 - 初轮 WebKit 连接详情和 Firefox 偏好等待失败，独立复验保留原断言通过。三内核分别通过隔离 HTTPS 登录及终端验证，Chromium 另通过 6 项回执与跨设备浏览器测试。
@@ -125,7 +125,7 @@ bash scripts/test-rust-native.sh "$RUST_BINARY"
 - W09-246、247、249、250 在合成个人状态库施加排他锁。Python 的 H114、H074 均命中竞争，分别核对提交一次、延迟期间换号后整笔拒绝及持久记录。Rust 的 H114 返回 405，H074 在个人库仍占用时已提交，第二目标写前换号返回 409，不能证明延迟期间的复查。窄屏 Chromium 的 Rust 第二目标初次等待超时，原脚本独立复验通过。
 - W12-095 首读真实 404，错误行和选择同时撤下，仍可打开另一会话。W12-093 的初版翻页夹具曾移除全部请求头，Rust Chromium 一次未通过。[修订后](../../scripts/frontend_acceptance/expired_session_fixture.mjs)保留设备及其他原头，仅清空游标 GET 的临时登录 Cookie，收到真实 401 后在 H027 复查时撤销浏览器临时登录。双端 12 场均回到登录且只发一次游标请求。该操作故意控制浏览器身份，不代表生产会话自然过期。
 - 另补[重开](../../scripts/frontend_acceptance/reopen_pair.mjs)、[菜单修订](../../scripts/frontend_acceptance/menu_revision_pair.mjs)、[通知](../../scripts/frontend_acceptance/notification_retry_pair.mjs)与[搜索重试](../../scripts/frontend_acceptance/search_retry_pair.mjs)双端各 21 场，Python 156 条检查涉 26 个 W，Rust 114 条涉 19 个 W。H090 首次交付中断后只重试相同的只读查询一次。Rust 占位保留查询，未伪造命中。窄屏 WebKit 的 Python 独立复测有 2/4 次在打开搜索时报告页面尺寸错误，4 次业务断言都到达。已在主线与本次构建复现，留给 FE10.3 单独复验。
-- WebKit 历史拖动用例曾在移出落点后、切只读前读到旧占位序号。后续位移由 [rowDrag](../../frontend/src/shared/browser/rowDrag.ts) 合并到动画帧。[运行副本](../../scripts/frontend_acceptance/fixtures.py)按原 tick 等待渲染，再验证序号、只读切换提示和两个写入数为零。Chromium、Firefox 各 1 次，WebKit 连续 3 次，每次 7 项、68 个断言位置均通过。
+- WebKit 历史拖动用例曾在移出落点后、切只读前读到旧占位序号。后续位移由 [rowDrag](../../rust-frontend/src/shared/browser/rowDrag.ts) 合并到动画帧。[运行副本](../../scripts/frontend_acceptance/fixtures.py)按原 tick 等待渲染，再验证序号、只读切换提示和两个写入数为零。Chromium、Firefox 各 1 次，WebKit 连续 3 次，每次 7 项、68 个断言位置均通过。
 
 ### 同号操作和批次隔离
 
@@ -144,9 +144,9 @@ bash scripts/test-rust-native.sh "$RUST_BINARY"
 
 旧版在检查自动次数时失败，取消状态取自此前的独立观察。所有场次均保留第一目标未决记录和第二目标新草稿，各目标各发送一次，只有一次人工核对。
 
-[操作日志](../../frontend/src/application/commands/operationJournal.ts)及[会话管理](../../frontend/src/workspace/lifecycleStore.ts)用原目标、连接代次、会话和规范化操作号定位单笔核对。批次按原目标、连接代次和原批次号恢复，再按会话定位成员。[界面](../../frontend/src/features/lifecycle/useSessionBatch.ts)仅在同一作用域使用本地标题。HTTP 原始编号、存储字段和新代次授权复查不变。
+[操作日志](../../rust-frontend/src/application/commands/operationJournal.ts)及[会话管理](../../rust-frontend/src/workspace/lifecycleStore.ts)用原目标、连接代次、会话和规范化操作号定位单笔核对。批次按原目标、连接代次和原批次号恢复，再按会话定位成员。[界面](../../rust-frontend/src/features/lifecycle/useSessionBatch.ts)仅在同一作用域使用本地标题。HTTP 原始编号、存储字段和新代次授权复查不变。
 
-- [领域测试](../../frontend/tests/commercial-ui/domain.test.mjs)新增 6 项。旧版 6 项均失败，修复后含原有 14 项共 20 项通过。涵盖重载后自动读取、手动取消、同号批次重建、按成员保留和释放、同号单笔与批次分别调度。另核对跨目标批次标题。历史测试仅在其单一批次的上下文解析原始批次号，仍检查成员顺序和权限。
+- [领域测试](../../rust-frontend/tests/commercial-ui/domain.test.mjs)新增 6 项。旧版 6 项均失败，修复后含原有 14 项共 20 项通过。涵盖重载后自动读取、手动取消、同号批次重建、按成员保留和释放、同号单笔与批次分别调度。另核对跨目标批次标题。历史测试仅在其单一批次的上下文解析原始批次号，仍检查成员顺序和权限。
 - 三内核各通过 79 项操作测试、15 项回执相关历史用例和 30 项工作台用例。类型、格式、构建、架构、资源预算、领域、会话列表、运行时、会话、交互、身份协调和静态入口检查通过。Chromium 另通过身份基线和交互性能。
 - 用 `28491b416216c146552cc6ae17bc95fee5014705` 分别构建两个 Linux 单文件，Python 48,915,008 字节，SHA-256 `2390a434b1d536cdf92afb6dfb052a4cdc5b5556c8bd98d753d5cfb53cb49da8`。Rust 16,998,264 字节，SHA-256 `931a0341437251ee8f2a3b5338ef80e24edec0197e890a60ccb5fc9709b7ea5d`，构建时 18 项单测通过。只用于隔离验收。
 - 两个单文件与 Python ASGI 在每种内核分别通过相同 46 条入口检查。111 份公开文件的清单摘要为 `bfdfe6c1f87a1a5242a8ca073c068ba6e9319df2a6747c9d3b321781c2611510`，79 份 Brotli 和 79 份 gzip 的合并摘要为 `af2795ce3426c4cc24fd9d7329d65839539972a9ed9a110eae155b7f2480035a`。
@@ -170,7 +170,7 @@ bash scripts/test-rust-native.sh "$RUST_BINARY"
 
 [W15-106 配对](../../scripts/frontend_acceptance/draft_notice_pair.mjs)在 `28491b41` 用可恢复的旧代次文本、同号独立目标和受控失败复现。桌面与窄屏各 12 个重试或换会话组合失败。桌面警报只在列表显示，窄屏没有可访问的警报。24 次内有 22 次重试后仍残留。另 24 个旧成功或旧错误迟到的对照通过。
 
-[草稿恢复](../../frontend/src/features/composer/useDraftRecovery.ts)将错误交给当前编辑区的警报。进入重试、换会话或不再可恢复时清除。只有本次选中与原恢复源都匹配才交付，权限失效由带作用域的读取先撤下。[附件](../../frontend/src/features/composer/draftsStore.ts)改用同一会话引用，一次更新同一批图片和文件。最初的入口包 200,053 字节超过 200,000 字节门槛，调整后 199,986 字节，未上调预算。
+[草稿恢复](../../rust-frontend/src/features/composer/useDraftRecovery.ts)将错误交给当前编辑区的警报。进入重试、换会话或不再可恢复时清除。只有本次选中与原恢复源都匹配才交付，权限失效由带作用域的读取先撤下。[附件](../../rust-frontend/src/features/composer/draftsStore.ts)改用同一会话引用，一次更新同一批图片和文件。最初的入口包 200,053 字节超过 200,000 字节门槛，调整后 199,986 字节，未上调预算。
 
 - `4efae1788345443f3317d5083d17847ba20ee7ea` 的 48 个组合全部通过。两端各 309 场相关输入与消息配对均完成。回执修复版 `28491b41` 的相关配对另有两端各 219 场。不同构建和重复触发按档案分开。
 - 会话列表 134 项、会话 50 项通过。类型、格式、架构、身份预算、构建、静态资源、交互性能和无障碍均通过。工作台与平台每核 41 项。首轮历史挂载仍调用旧的分步附件更新方法，三个内核各失败一次。更新隔离挂载后相关 14 份历史测试分别完成 109、109、108 项。保留原验证条件。
@@ -195,7 +195,7 @@ bash scripts/test-rust-native.sh "$RUST_BINARY"
 
 ### H079 目标状态读取期限修正
 
-首轮严格模式在两个后端各三个内核失败。新增[HTTP 用例](../../frontend/tests/http-transport.mjs)先在旧实现复现，普通目标和编码后的目标 ID 都将 H079 计为 25 秒。[共享 HTTP](../../frontend/src/adapters/http/client.ts)现根据正式 GET 路径和已有会话常量设置 12 秒。普通读取与更新仍为 25 秒，正文仍为 30 秒。旧版测试副本通过[适配脚本](../../scripts/frontend_acceptance/fixtures.py)使用正式路径，保留原始文件、行号、断言和历史结论。
+首轮严格模式在两个后端各三个内核失败。新增[HTTP 用例](../../rust-frontend/tests/http-transport.mjs)先在旧实现复现，普通目标和编码后的目标 ID 都将 H079 计为 25 秒。[共享 HTTP](../../rust-frontend/src/adapters/http/client.ts)现根据正式 GET 路径和已有会话常量设置 12 秒。普通读取与更新仍为 25 秒，正文仍为 30 秒。旧版测试副本通过[适配脚本](../../scripts/frontend_acceptance/fixtures.py)使用正式路径，保留原始文件、行号、断言和历史结论。
 
 - 代码 `a20a6e228b503fa9e15aad2ce809c6f322f74ffa`。Python 单文件 48,914,408 B，SHA-256 `56cab366d349967b148a01e5aba375a4dbfeb4a4873bf22bdd71031fcf8ba55b`。Rust 单文件 16,998,264 B，SHA-256 `ade704d16cb825c3a6ab08ccd1164d9bb546d5976131418ced699e0215737376`，18 项单测通过。静态清单 SHA-256 `cd84146f95cc55f6ea8667d5a0e0faae8106c7e3fabab9c2b68d9fef98b2d2cd`。各内核 Python 单文件、ASGI 和 Rust 单文件分别核对同一批 111 个公开文件、Brotli 和 gzip 各 79 个文件，46 条入口结果逐条相符。
 - 初稿重复引用会话路径，身份审计拒绝。复用已有常量后保持 16 处、18 次预算。Node 夹具分设浏览器对象和全局函数，首次误观察了浏览器对象上的清理方法。改查实际使用的全局清理后，六次计时器各自释放。类型、格式、构建、架构、资源预算、领域、身份协调和清单测试通过。Chromium 身份、交互性能与无障碍通过。三内核分别通过 HTTP 12 项、历史同步 16 项和相关工作台 85 项。
@@ -317,8 +317,8 @@ python3 -B scripts/frontend_acceptance/run_pairs.py --short --id W24-596 --list
 
 2026-12-28（北京时间）。`dd3e3083`。保留 Vue 3、现有 HTTP v2 和设备绑定 WebSocket。此次未修改 Python、Rust、OpenAPI 或产品版本。
 
-- 移除 `api.ts`、`types.ts`、`adapters/apiV2.ts`、`adapters/ports.ts`、目录局部端口和工作台读错误转发入口。生成类型只由 [schema 适配器](../../frontend/src/adapters/v2/schema.ts) 引用。[v2 组装](../../frontend/src/adapters/v2/workspace.ts) 组合各域实现，HTTP 请求由传输适配层统一发出。旧证据保持在原提交，反查时解析现有实现位置。
-- [工作台](../../frontend/src/workspace/SessionWorkspace.vue) 由 2,873 行降到 2,575 行。拆出选择与会话定位、授权读取、目录刷新、对话框查询、撤权清理和卸载。403/404 清理仍撤销该作用域的待写阅读位置，已失效定位的迟到结果不能重开会话。只读刷新与明确扫描分开。
+- 移除 `api.ts`、`types.ts`、`adapters/apiV2.ts`、`adapters/ports.ts`、目录局部端口和工作台读错误转发入口。生成类型只由 [schema 适配器](../../rust-frontend/src/adapters/v2/schema.ts) 引用。[v2 组装](../../rust-frontend/src/adapters/v2/workspace.ts) 组合各域实现，HTTP 请求由传输适配层统一发出。旧证据保持在原提交，反查时解析现有实现位置。
+- [工作台](../../rust-frontend/src/workspace/SessionWorkspace.vue) 由 2,873 行降到 2,575 行。拆出选择与会话定位、授权读取、目录刷新、对话框查询、撤权清理和卸载。403/404 清理仍撤销该作用域的待写阅读位置，已失效定位的迟到结果不能重开会话。只读刷新与明确扫描分开。
 - 首次打开会话菜单或滑动预览时新增一次菜单模块请求。直接打开计划时并行取两个模块，取消、失败和撤权时不触发会话操作。保留字号、字形和选择器优先级。原预算不变，初始工作台完整依赖从中间构建的 200,167 降至 196,418 B，登录 89,805 B，其他 JS/CSS 原始体积 1,890,471 B。
 - 仅回归受影响功能。410 个源文件的架构检查通过，适配器外直接请求导入为 0，身份预算保持 16 处 18 次。运行时 46、导航 37、HTTP 15、列表 158、交互 80、恢复 17、资源 12 项通过，另核对 7 份历史测试的 226 条断言行。三内核各 16 项菜单、加载与撤权测试通过。类型、格式和构建预算通过。上述套件可能重叠，不叠加为独立交互计数。
 
@@ -378,10 +378,10 @@ done
 
 ### 两处修复与复现条件
 
-1. [弹窗恢复焦点](../../frontend/src/shared/accessibility/dialogFocus.ts)在 `dd3e3083` 上遇到仍挂载的负 `tabindex` 设置入口，关闭后会错误聚焦一次。三内核受控页面复现，`66593d8e` 修复。可用入口返回一次，禁用、隐藏、负值及 inert 入口均不返回。用户已转移焦点时五种状态都不抢回。负值由测试设置，未声称常规设置入口天然处于该状态。
-2. [待办提示](../../frontend/src/features/interactions/useSessionInteractions.ts)在目录仍显示无待办、较新的 H070 已核验原题时，又收到其他代次的空索引。旧版本会保留问题和草稿、锁住提交，却丢失列表红点。[隔离的目录迟交测试](../../scripts/frontend_acceptance/interaction_index_lag_pair.mjs)在 `66593d8e` 的 Python Chromium 重现。`60692e61` 只保留当前目标、当前代次且修订未落后的已核验提示。复核失败仍禁止提交，后续完整索引恢复资格，原生端解决后才撤下提示。两服务、三内核、桌面和触控模拟 12 场各 5 项通过，无响应写入。交互测试 81 项、会话列表 159 项及三内核各 38 项工作台相关用例通过。
+1. [弹窗恢复焦点](../../rust-frontend/src/shared/accessibility/dialogFocus.ts)在 `dd3e3083` 上遇到仍挂载的负 `tabindex` 设置入口，关闭后会错误聚焦一次。三内核受控页面复现，`66593d8e` 修复。可用入口返回一次，禁用、隐藏、负值及 inert 入口均不返回。用户已转移焦点时五种状态都不抢回。负值由测试设置，未声称常规设置入口天然处于该状态。
+2. [待办提示](../../rust-frontend/src/features/interactions/useSessionInteractions.ts)在目录仍显示无待办、较新的 H070 已核验原题时，又收到其他代次的空索引。旧版本会保留问题和草稿、锁住提交，却丢失列表红点。[隔离的目录迟交测试](../../scripts/frontend_acceptance/interaction_index_lag_pair.mjs)在 `66593d8e` 的 Python Chromium 重现。`60692e61` 只保留当前目标、当前代次且修订未落后的已核验提示。复核失败仍禁止提交，后续完整索引恢复资格，原生端解决后才撤下提示。两服务、三内核、桌面和触控模拟 12 场各 5 项通过，无响应写入。交互测试 81 项、会话列表 159 项及三内核各 38 项工作台相关用例通过。
 
-[面板测试](../../frontend/tests/workspace-panel-guards.mjs)和[手势测试](../../frontend/tests/swipe-boundaries.mjs)每个内核分别验证 20 个面板分支与 13 个滑动分支。菜单详情读取 0 次，计划只在提交后读 1 次，滑动过程无业务写入。Chromium 用 CDP 触控，另两核为模拟 DOM 事件。
+[面板测试](../../rust-frontend/tests/workspace-panel-guards.mjs)和[手势测试](../../rust-frontend/tests/swipe-boundaries.mjs)每个内核分别验证 20 个面板分支与 13 个滑动分支。菜单详情读取 0 次，计划只在提交后读 1 次，滑动过程无业务写入。Chromium 用 CDP 触控，另两核为模拟 DOM 事件。
 
 ### 夹具与初次异常
 

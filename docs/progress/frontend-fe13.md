@@ -1,6 +1,6 @@
 # Codex RC 新版前端开发计划 FE13
 
-2026-12-29 · `feature/rust-rc-frontend` · **计划稿，FE13.1～FE13.16 均待实施**
+2026-12-29 · `feature/rust-rc-frontend` · **实施中** · [进度](frontend.md) · [目录和构建](frontend-fe13-baseline.md)
 
 [前端进度](frontend.md) · [历史验收](frontend-fe12.md) · [统一功能清单](../product-inventory/README.md) · [独立联调交接](frontend-fe13-integration.md)
 
@@ -13,9 +13,9 @@
 | `main` | 维护原版 Vue、Python、HTTP v2、事件契约和正式产品清单。正式构建继续使用原版组合。 |
 | `feature/rust-rc-frontend` | 当前会话只在此分支开发、测试、提交和推送。交付新版前端源码、构建选择、两套前端的对照证据及问题修复。 |
 | `feature/rust-rc-backend` | 后端会话负责 Rust 服务、目录迁移、独立构建和服务端差距。前端按已推送的提交只读核对。 |
-| `feature/rust-rc-integration` | 由项目所有者另开会话建立和维护，按“联调 01～10”执行四组对照。前端会话提供交接，不创建或维护该分支。 |
+| `feature/rust-rc-integration` | 已按所有者要求从主线创建并交付计划。由独立会话维护，按“联调 01～10”执行四组对照。 |
 
-**本次仅编制计划。** 下文的目录、选择参数和新验收入口描述目标行为。当前实现尚未支持这套选择参数，不能用带参数的旧脚本证明已经选中新版。FE0～FE12 原始记录、失败和测试条件全部保留。
+下文描述各阶段的目标行为，当前可用入口和实测结果以各阶段记录为准。FE0～FE12 原始记录、失败和测试条件全部保留。
 
 | 周期 | 阶段 | 交付判断 |
 | --- | --- | --- |
