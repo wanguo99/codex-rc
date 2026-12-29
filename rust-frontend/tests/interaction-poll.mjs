@@ -809,3 +809,42 @@ check(
     assert.deepEqual(writes, [])
   },
 )
+for (const before of ['local hide', 'cancel loading', 'stale detail']) {
+  check(
+    'W18-490/625/643 explicit opening after a peer answers · ' + before,
+    async ({ dock, props, reads, keys, writes, resolved }) => {
+      props.sources = [source(['a'], 2)]
+      await flush()
+      reads.at(-1).resolve(view(['a']))
+      await flush()
+      if (before === 'local hide') dock.close(dock.front.value)
+      props.sources = [source([], 3)]
+      await flush()
+      assert.deepEqual(keys(), [])
+      dock.open(props.sources[0])
+      await flush()
+      assert.deepEqual(keys(), [undefined])
+      const submitted = view(['a'])
+      submitted.pending[0].submitted = true
+      if (before === 'cancel loading') {
+        const late = reads.at(-1)
+        dock.close(dock.front.value)
+        await flush()
+        late.resolve(submitted)
+        await flush()
+        assert.deepEqual(keys(), [])
+        dock.open(props.sources[0])
+        await flush()
+        assert.notEqual(reads.at(-1), late)
+      }
+      reads.at(-1).resolve(before === 'stale detail' ? view(['a']) : submitted)
+      await flush()
+      assert.deepEqual(keys(), ['a'])
+      const entry = dock.front.value
+      assert.equal(dock.canUseRequest(entry.group, entry.request), false)
+      dock.answer(entry.group, 'a', { choice: 'decline' })
+      assert.deepEqual(writes, [])
+      assert.deepEqual(resolved, [])
+    },
+  )
+}

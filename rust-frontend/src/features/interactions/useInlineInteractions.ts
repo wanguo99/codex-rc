@@ -72,6 +72,7 @@ export function useInlineInteractions(
   function allowed(item: Pending) {
     return (
       canAnswer.value &&
+      props.pendingKeys.includes(item.key) &&
       !props.responseState(props.scope, item.key) &&
       (item.method !== 'agentMessage/asyncQuestion' || !!view.value?.messagePermitted)
     )

@@ -145,6 +145,12 @@ export function useDock(
     cancelManual(keyOf(entry.group.source.scope))
     restoreFocus(entry.key)
     if (entry.request && dismissQuestion(entry, entry.group.drafts.get(entry.request.key))) return
+    if (!entry.request && !entry.group.source.keys.length) {
+      // A count-only header has no keys to dismiss. Retire the manual
+      // read itself so its late response cannot reopen a closed window.
+      remove(entry.group)
+      return
+    }
     hide(id)
     if (!entry.request) {
       for (const key of entry.group.source.keys) hide(interactionKey(entry.group.source.scope, key))
@@ -244,6 +250,9 @@ export function useDock(
       } else {
         for (const item of snapshot.pending) {
           const id = interactionKey(scope, item.key)
+          // With only a count, an explicit open cannot clear a prior local
+          // dismissal until its first verified detail identifies the keys.
+          if (!group.automatic && !group.snapshot && !startedKeys.length) hidden.delete(id)
           const held = retiring.get(id)
           const version = held?.answer ? item.contextVersion : item.dismissVersion
           // Delivery itself can change the signed detail. A submitted copy

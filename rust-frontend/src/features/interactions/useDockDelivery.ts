@@ -78,6 +78,7 @@ export function useDockDelivery(
       status === 'ready' &&
       !!group.snapshot?.permitted &&
       !group.snapshot.blocked &&
+      group.source.keys.includes(request.key) &&
       !request.submitted &&
       !props.responseState(group.source.scope, request.key) &&
       (request.method !== 'agentMessage/asyncQuestion' || group.snapshot.messagePermitted)
