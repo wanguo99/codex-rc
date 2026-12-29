@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, useTemplateRef, useAttrs } from 'vue'
+import { nextTick, onBeforeUnmount, onMounted, useTemplateRef, useAttrs } from 'vue'
 import { remember } from '../../shared/browser/planSize'
 
 const props = defineProps<{ label: string; returnTo?: HTMLElement | null }>()
@@ -41,6 +41,20 @@ function containWheel(event: WheelEvent) {
     event.deltaY < 0 ? body.scrollTop <= 0 : body.scrollHeight - body.clientHeight - body.scrollTop < 1
   if (edge) event.preventDefault()
 }
+let gesture: number | undefined
+let sizeRevision = 0
+function cancelGesture() {
+  // A reset takes precedence over both lostpointercapture and a pending
+  // keyboard resize. Neither may repopulate storage after Home.
+  sizeRevision++
+  const el = panel.value
+  if (el && gesture !== undefined) {
+    el.onpointermove = el.onlostpointercapture = el.ondragstart = null
+    if (el.hasPointerCapture(gesture)) el.releasePointerCapture(gesture)
+  }
+  gesture = undefined
+}
+onBeforeUnmount(cancelGesture)
 function drag(event: PointerEvent) {
   const sizing = (event.target as Element).matches('.plan-grip')
   if (!event.isPrimary || event.button !== 0 || (!sizing && !dragHandle(event))) return
@@ -52,7 +66,9 @@ function drag(event: PointerEvent) {
   const right = el.offsetLeft + el.offsetWidth
   const top = el.offsetTop
   const height = el.offsetHeight
+  if (gesture !== undefined) return
   el.setPointerCapture(event.pointerId)
+  gesture = event.pointerId
   // Firefox can start a native drag for a selection that crosses the title.
   // Suppress it only while this handle owns the pointer, not in the body.
   el.ondragstart = () => false
@@ -64,13 +80,14 @@ function drag(event: PointerEvent) {
   el.onlostpointercapture = (end) => {
     if (end.pointerId !== event.pointerId) return
     if (sizing) remember(el.offsetWidth, el.offsetHeight)
-    el.onpointermove = el.onlostpointercapture = el.ondragstart = null
+    cancelGesture()
   }
 }
 function moveByKey(event: KeyboardEvent) {
   const el = event.currentTarget as HTMLElement
   const { key } = event
   if (key === 'Home') {
+    cancelGesture()
     remember()
     emit('position')
   } else if (key.startsWith('Arrow')) {
@@ -82,7 +99,10 @@ function moveByKey(event: KeyboardEvent) {
         el.offsetLeft + el.offsetWidth,
         el.offsetTop,
       )
-      queueMicrotask(() => remember(el.offsetWidth, el.offsetHeight))
+      const revision = ++sizeRevision
+      void nextTick(() => {
+        if (revision === sizeRevision) remember(el.offsetWidth, el.offsetHeight)
+      })
     } else
       move(
         el.offsetLeft + (key === 'ArrowLeft' ? -24 : key === 'ArrowRight' ? 24 : 0),

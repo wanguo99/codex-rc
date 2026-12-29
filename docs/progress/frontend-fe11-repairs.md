@@ -267,3 +267,17 @@ F02-003、F03-037、W02-019、W03-001 至 005、012 至 044、159、160、162、
 - [工作台](../../frontend/src/workspace/SessionWorkspace.vue)区分目录定位和可编辑选择。重验期间后者为空，命令、编辑、附件、详情、设置、停止确认、搜索、历史和待办按同一选择退场。[命令模块](../../frontend/src/application/commands/commandStore.ts)同步取消提交前读取，已发起的操作归原流水管理。普通旧 GET 即使完成也不能重新授权。预检失败后的通用提示只随同一行恢复，切换目标、代次或放弃恢复时清除。曾在 Firefox 复现该提示提前消失，模块反例为 0/3。随后新增放弃恢复一例，又检出 1 次旧提示残留。
 - [14 个浏览器反例](../../scripts/frontend_acceptance/fe11_binding_commands.mjs)对账号、配置分别核对 7 种状态。按实际点击或按键捕获提交前请求，原生读取已完成才暂停响应。检查浏览器调用、网络请求、合成服务写入、已取消信号、新订阅和重授后输入。操作历史、停止确认、旧订阅更新和跨代次帧分别验证。早期夹具误拦普通后台 GET，或同时挂住旧 H080 令替换 H052 无法发出。改为分开控制确实已发出的请求，保留写入与界面断言。
 - 配置修订包含[重命名环境](../../backend/codex_rc/server/connections.py)的 `config_revision` 递增。按现行 W08-032 边界，即使仅改名也会停止原输入并清理该配置下的未发送内容。若产品希望仅重命名可以跨修订保留，需要可核实的绑定连续性定义。没有以名称或同号推断可以继承。
+
+## FE11.7 第五轮补修
+
+### R45 P1 工作计划复位被在途手势覆盖
+
+- W19-035，另查 W19-023、027、028。候选 `e6015c02` 和主线共享的拖动结束回调在丢失指针捕获时记住当前尺寸。按住左下角时按 Home 后移动并抬起，旧手势仍可重新缩放并写回。按住标题时也可移走已复位的窗口。同一轮事件里 Shift 加方向键后立即 Home，排队的尺寸写入还能重新创建 `rc.planSize`。
+- [浮窗](../../frontend/src/features/tasks/PlanWindow.vue)在复位或卸载时撤下移动、结束、原生拖动回调，释放该手势持有的指针。键盘操作等待 Vue 提交尺寸，复位前的更新不再落盘。正常移动、调整、记忆与复位均沿用原定义。
+- [三个反例](../../frontend/tests/tasks/stages.test.mjs)以同一组件环境复跑，Chromium、Firefox、WebKit 分别从 0/3 到 3/3。与原阶段和模式题合跑，每核 31/31。隔离构建 HTML SHA-256 `aca04f8a82bab3a1b9c7d638d424254c692d6e7c64ae7bd6bee2e8496fac2e5f`。类型、格式、架构、身份预算、矩阵和完整体积限制通过。
+
+```bash
+for engine in chromium firefox webkit; do
+  PLAYWRIGHT_BROWSER=$engine node --test frontend/tests/tasks/{stages,modes}.test.mjs
+done
+```

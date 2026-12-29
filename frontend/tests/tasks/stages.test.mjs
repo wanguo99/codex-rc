@@ -374,3 +374,40 @@ test('W19-109/112 the current excerpt wraps only when opened and a folded step f
   await current.locator('summary').click()
   assert.equal(await current.locator('p').innerText(), text)
 })
+
+for (const handle of ['.plan-grip', '.dialog-header h2']) {
+  test('W19-035 Home ends an active pointer gesture on ' + handle, async (t) => {
+    const page = await panel(t)
+    await page.evaluate(() => task.resolve(0, {}))
+    const dialog = page.getByRole('dialog', { name: '工作计划' })
+    const initial = await dialog.boundingBox()
+    await page.keyboard.press('Shift+ArrowDown')
+    const start = await dialog.locator(handle).boundingBox()
+    const x = start.x + start.width / 2
+    const y = start.y + start.height / 2
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.mouse.move(x - 30, y + 15)
+    assert.notEqual((await dialog.boundingBox()).x, initial.x)
+    await page.keyboard.press('Home')
+    assert.deepEqual(await dialog.boundingBox(), initial)
+    await page.mouse.move(x - 55, y + 25)
+    await page.mouse.up()
+    assert.deepEqual(await dialog.boundingBox(), initial)
+    assert.equal(await page.evaluate(() => localStorage.getItem('rc.planSize')), null)
+    assert.deepEqual(await page.evaluate(() => task.writes), [])
+  })
+}
+
+test('W19-035 Home supersedes a pending keyboard resize in the same frame', async (t) => {
+  const page = await panel(t)
+  await page.evaluate(() => task.resolve(0, {}))
+  const dialog = page.getByRole('dialog', { name: '工作计划' })
+  const initial = await dialog.boundingBox()
+  await dialog.evaluate((el) => {
+    for (const key of ['ArrowDown', 'Home'])
+      el.dispatchEvent(new KeyboardEvent('keydown', { key, shiftKey: key !== 'Home', bubbles: true }))
+  })
+  assert.deepEqual(await dialog.boundingBox(), initial)
+  assert.equal(await page.evaluate(() => localStorage.getItem('rc.planSize')), null)
+})
