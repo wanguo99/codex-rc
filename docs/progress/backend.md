@@ -76,6 +76,31 @@ done
 <a id="p5-09"></a>
 ## 2026-12-29 · P5-09 跨目标事务与跨端同步复核
 
+### 2026-12-29 第 71/84 阶段复核
+
+实现 `2824c1a0b392b4aa5ae07c819a86ae7b83405dcd`。原序 809～813 共 5 项。P5 复核并实现 145/150，累计复核 815/942，已实现 806、部分实现 9、未进入 127、待收尾 136。版本仍为 Rust 0.0.4、Web 0.0.5。
+
+- F21-128　原 Rust 的替换写绕过第二行 UPDATE 触发器，实测 Python 503、Rust 200。改为同一中央事务内带原修订条件的原位写，检查受影响行数与回读修订。单目标写回前也要核对最新原生账号观测。双端首次插入、已有行更新和延迟外键提交失败均 503，另一设备的内容与通知计数不变。反向同修订并发各有一笔 200 和一笔 409，成功写保留原行号。Rust 两个端点遇静默忽略的更新均 503。
+- F21-093、F21-139　原版 Web 两个 Chromium 上下文保持菜单和订阅，触屏视口改常用、桌面改全部，四项预览与全量相符。计划浮窗三种顺序共用修订通知，另一页重读。两端各连续两轮通过，每轮 5 次修订、2 次正文增量，第三用户无通知。合成投递检查 19 种操作，调整计划顺序保留原提醒。
+- F22-025、F22-026　跨页勿扰关闭已有弹窗与红点，旧 GET 在新修订后送达时只补读一次，期间观察 DOM 无复活，取消勿扰后原问题仅答复一次。双端各两轮通过。写锁延迟清理、原生换号同 ID、不同所有者与离线归属均通过，匹配删除仅增加一次修订，已删除项重新登记 409。菜单、勿扰、清理各核验 10、10、17 种 v2 操作。
+
+```bash
+bash scripts/verify-rust-container.sh cargo fmt clippy build preferences
+bash scripts/verify-rust-container.sh cargo notifications operations::management::cleanup
+bash scripts/verify-rust-container.sh unit test_session_order test_commercial_runtime_events.RuntimeEvents.test_shortcut_order_syncs_to_both_devices_without_invalidating_reminders test_commercial_runtime_events.RuntimeEvents.test_mute_changes_reach_only_the_owners_devices_without_revealing_sessions test_personal_sync test_notifications test_thread_cleanup
+bash scripts/verify-rust-container.sh order preferences preference_wait preference_cleanup cleanup_shutdown
+bash scripts/verify-rust-container.sh --reference 9b68fa976d734ff71ae3ac42d74d9a41b14510c9 order preferences preference_wait
+bash scripts/verify-rust-container.sh push
+bwrap --unshare-net --ro-bind / / --tmpfs /tmp --dev /dev --proc /proc -- bash .local/verify/check menu_sync mute_sync
+bwrap --unshare-net --ro-bind / / --tmpfs /tmp --dev /dev --proc /proc -- bash .local/verify/check node --test-concurrency=2 tests/workspace/session-menu.mjs tests/workspace/session-preferences.mjs tests/workspace/task-progress.mjs
+```
+
+Rust 专项 9 + 10 + 2、Python 59、前端领域 54 项通过。原版 `scripts/probe-browser-receipts.py -k test_session_menu_between_mobile_and_desktop` 在断网临时环境通过。冻结及主线 Python 排序与偏好专项通过。调试二进制 SHA-256 `48d80ad3c82954eeefe419376ed63cbda0cff86c0bcf7b987fe22ee7fc01ccb5`。Ruff、Node 语法、Prettier 与差异检查通过。
+
+保留夹具初测失败。菜单导航误判、拦截已读 PATCH、缺少默认字段和勿扰输入框等待、重复处理路由均已修正。未连接外部推送、真实目标或预览服务。无库升级，回退用 `09717ac4` 与其隔离备份。实机与长稳缺证延续至联验。
+
+### 初次记录（保留原结果）
+
 复核 F21-093、F21-128、F21-139、F22-025、F22-026。现有 Rust 实现已覆盖同主体外观修订通知、菜单和阶段顺序 side table 回读、排序整组事务、并发冲突回滚、勿扰归属登记及删除清理；本阶段未新增代码。服务端核心路径通过，真实 Rust 服务驱动两个浏览器保持菜单/计划浮窗的端到端自动刷新仍未验，不将其记为完全闭环。
 
 隔离双端专项通过：`test_rust_session_menus.py --case menus --case isolation --case atomic`、`test_rust_order.py --case order`、`test_rust_push_delivery.py`、`test_rust_preference_cleanup.py` 及 `test_rust_terminal_poll.py --case one_shot --case observe`。Rust 菜单、排序和观察分别通过 5、10、4 个 v2 HTTP 操作模型校验。未执行真实设备、Windows/Apple Silicon 实机和长稳测试，原有 H054 损坏批次等历史差异保持。
