@@ -49,6 +49,13 @@ fn menu_valid(actions: &[String], all: bool) -> bool {
         && actions.iter().all(|s| ORDER.contains(&s.as_str()))
         && actions.iter().collect::<HashSet<_>>().len() == actions.len()
 }
+fn personal_error(_: sqlx::Error) -> Fault {
+    Fault(
+        StatusCode::SERVICE_UNAVAILABLE,
+        "HTTP_503",
+        "个人数据暂时不可用。",
+    )
+}
 const INVALID_LAYOUT: Fault = Fault(
     StatusCode::SERVICE_UNAVAILABLE,
     "HTTP_503",
@@ -72,7 +79,8 @@ async fn appearance_for(db: &mut SqliteConnection, workspace: &str, user: &str) 
     .bind(workspace)
     .bind(user)
     .fetch_optional(db)
-    .await?;
+    .await
+    .map_err(personal_error)?;
     let Some((raw, shortcuts, order, stage)) = row else {
         return Ok(json!({"revision":0,"settings":null}));
     };
@@ -112,7 +120,7 @@ async fn save_layout(
     let a = next.as_ref().unwrap_or(&before);
     let b = sorted.as_ref().unwrap_or(&order);
     sqlx::query("INSERT OR REPLACE INTO session_menus(workspace,user,shortcuts,action_order) VALUES(?,?,?,?)")
-        .bind(workspace).bind(user).bind(a.to_string()).bind(b.to_string()).execute(&mut *db).await?;
+        .bind(workspace).bind(user).bind(a.to_string()).bind(b.to_string()).execute(&mut *db).await.map_err(personal_error)?;
     let previous = old["planStageOrder"].as_str().unwrap_or("reverse");
     let stage = s.plan_stage_order.as_deref().unwrap_or(previous);
     sqlx::query(
@@ -122,7 +130,8 @@ async fn save_layout(
     .bind(user)
     .bind(stage)
     .execute(db)
-    .await?;
+    .await
+    .map_err(personal_error)?;
     Ok(a != &before || b != &order || stage != previous)
 }
 
@@ -179,15 +188,16 @@ fn decode_appearance(mut data: Value) -> Api<Value> {
 
 // Only consult a private, per-user export under the configured Rust state
 // directory. Never search another installation or overwrite a concurrent save.
-async fn import_legacy(app: &App, u: &User) -> Api<()> {
+async fn legacy_if_missing(app: &App, u: &User) -> Api<Option<Value>> {
     let exists: bool =
         sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM appearance WHERE workspace=? AND user=?)")
             .bind(&u.workspace)
             .bind(&u.id)
             .fetch_one(&app.store.personal)
-            .await?;
+            .await
+            .map_err(personal_error)?;
     if exists {
-        return Ok(());
+        return Ok(None);
     }
     let key =
         crate::crypto::sha256(format!("central.sqlite3\0{}\0{}", u.workspace, u.id).as_bytes());
@@ -200,15 +210,26 @@ async fn import_legacy(app: &App, u: &User) -> Api<()> {
     .await
     .map_err(|_| INTERNAL)??;
     let Some(legacy) = legacy else {
-        return Ok(());
+        return Ok(None);
     };
     let raw = std::str::from_utf8(&legacy).map_err(|_| INTERNAL)?;
     if parse(raw)? == json!({}) {
-        return Ok(());
+        return Ok(None);
     }
-    let view = stored_appearance(raw)?;
+    stored_appearance(raw).map(Some).map_err(|_| INVALID_LAYOUT)
+}
+
+async fn import_legacy(app: &App, u: &User) -> Api<()> {
+    let Some(view) = legacy_if_missing(app, u).await? else {
+        return Ok(());
+    };
     let value = Appearance::deserialize(&view).map_err(|_| INTERNAL)?;
-    let mut db = app.store.personal.begin_with("BEGIN IMMEDIATE").await?;
+    let mut db = app
+        .store
+        .personal
+        .begin_with("BEGIN IMMEDIATE")
+        .await
+        .map_err(personal_error)?;
     let mut authority = app.store.db.begin_with("BEGIN IMMEDIATE").await?;
     u.validate(&mut authority, false).await?;
     let data = json!({"revision":value.revision,"settings":value.settings,"statusFieldsVersion":2});
@@ -217,11 +238,12 @@ async fn import_legacy(app: &App, u: &User) -> Api<()> {
         .bind(&u.id)
         .bind(data.to_string())
         .execute(&mut *db)
-        .await?;
+        .await
+        .map_err(personal_error)?;
     if result.rows_affected() > 0 {
         save_layout(&mut db, (&u.workspace, &u.id), &value.settings, &view).await?;
     }
-    db.commit().await?;
+    db.commit().await.map_err(personal_error)?;
     authority.rollback().await?;
     Ok(())
 }
@@ -233,7 +255,11 @@ async fn read_ui(State(app): State<App>, user: User) -> Api {
     import_legacy(&app, &user).await?;
     user.recheck(&app).await?;
     Ok(Json(
-        appearance(&mut *app.store.personal.acquire().await?, &user).await?,
+        appearance(
+            &mut *app.store.personal.acquire().await.map_err(personal_error)?,
+            &user,
+        )
+        .await?,
     ))
 }
 #[derive(Deserialize, Serialize, PartialEq, Eq, Hash)]
@@ -388,7 +414,8 @@ async fn track_mutes(
         .bind(target)
         .bind(id)
         .execute(&mut *db)
-        .await?;
+        .await
+        .map_err(personal_error)?;
         if !after.contains(key) {
             continue;
         }
@@ -416,7 +443,8 @@ async fn track_mutes(
         .bind(scope)
         .bind(id)
         .fetch_one(&mut *db)
-        .await?;
+        .await
+        .map_err(personal_error)?;
         if deleted {
             return Err(STALE);
         }
@@ -429,7 +457,8 @@ async fn track_mutes(
         .bind(id)
         .bind(scope)
         .execute(&mut *db)
-        .await?;
+        .await
+        .map_err(personal_error)?;
     }
     Ok(delta)
 }
@@ -469,7 +498,8 @@ pub(crate) async fn clear_deleted_mute(
         .bind(workspace)
         .bind(user)
         .execute(db)
-        .await?;
+        .await
+        .map_err(personal_error)?;
     Ok(Some(next))
 }
 
@@ -484,15 +514,31 @@ async fn save_ui(State(app): State<App>, user: User, Json(mut change): Json<Appe
         return Err(BAD);
     }
     s.popup_exceptions.clear();
-    import_legacy(&app, &user).await?;
-    let mut db = app.store.personal.begin_with("BEGIN IMMEDIATE").await?;
+    // A stale or failed first PUT must leave all personal tables untouched.
+    // Honor the file only if a concurrent request has not imported it yet.
+    let legacy = legacy_if_missing(&app, &user).await?;
+    let mut db = app
+        .store
+        .personal
+        .begin_with("BEGIN IMMEDIATE")
+        .await
+        .map_err(personal_error)?;
     // Always lock personal before central. Hold the authorization snapshot
     // against concurrent revocation until the personal write has committed.
     let mut authority = app.store.db.begin_with("BEGIN IMMEDIATE").await?;
     user.validate(&mut authority, false).await?;
-    let view = appearance(&mut db, &user).await?;
+    let mut view = appearance(&mut db, &user).await?;
+    if view["settings"].is_null()
+        && let Some(previous) = legacy
+    {
+        view = previous;
+    }
     if view["revision"] != change.revision {
-        return Err(STALE);
+        return Err(Fault(
+            StatusCode::CONFLICT,
+            "HTTP_409",
+            "其他设备已修改设置，请重新打开设置。",
+        ));
     }
     let muted = merge_mutes(s, &view)?;
     let layout = save_layout(&mut db, (&user.workspace, &user.id), s, &view).await?;
@@ -504,10 +550,11 @@ async fn save_ui(State(app): State<App>, user: User, Json(mut change): Json<Appe
         .bind(&user.id)
         .bind(data.to_string())
         .execute(&mut *db)
-        .await?;
+        .await
+        .map_err(personal_error)?;
     let result = appearance(&mut db, &user).await?;
     let delta = track_mutes(&app, &user, &mut db, &view, &result).await?;
-    db.commit().await?;
+    db.commit().await.map_err(personal_error)?;
     for (target, id) in delta {
         app.alerts.mute_changed(&target, &id);
     }
@@ -769,7 +816,7 @@ async fn deletion_check(app: &App, groups: &[(&str, &str, &HashSet<String>)]) ->
         Ok(false)
     }.await;
     match result {
-        Ok(true) => Err(STALE),
+        Ok(true) => Err(Fault(STALE.0, STALE.1, "会话已删除，请刷新。")),
         Ok(false) => Ok(true),
         Err(e) if retryable(&e) => Ok(false),
         Err(e) => Err(e.into()),

@@ -1,7 +1,8 @@
-"""P5-01/06. Ordered shortcuts and complete menu permutations."""
+"""P5-01/06/07. Ordered shortcuts and complete menu permutations."""
 
 import asyncio
 from contextlib import closing
+from hashlib import sha256
 import json
 import sqlite3
 from uuid import uuid4
@@ -204,5 +205,104 @@ async def isolation(root, binary, dist, port):
         check(success(await owner.get("appearance")) == saved, "first workspace retained")
 
 
+async def atomic(root, binary, dist, port):
+    async with (
+        profile(root, binary, dist, port) as (owner, password, url, state, central),
+        login(url, state, password) as peer,
+        stream(peer, state) as ws,
+    ):
+        await first(ws)
+        who = success(await owner.get("auth/session"))
+        key = "\0".join((central.name, who["workspace"]["id"], who["user"]["id"]))
+        path = central.with_name("appearance-" + sha256(key.encode()).hexdigest() + ".json")
+        old = appearance(7, "light")
+        old["settings"].update(syncReading=False, sessionMenuActions=["plan"], planStageOrder="forward")
+        raw = json.dumps(dict(old, statusFieldsVersion=2))
+        path.touch(mode=0o600, exist_ok=False)
+        path.write_text(raw)
+        body = appearance(0, "dark")
+        body["settings"].update(
+            syncReading=True,
+            sessionMenuActions=[],
+            planStageOrder="unfinished",
+            sessionMenuOrder=list(DEFAULT_MENU_ORDER)[::-1],
+        )
+        stale = await owner.put("appearance", json=body)
+        check(
+            (stale.status_code, stale.json()["code"], stale.json()["detail"])
+            == (409, "HTTP_409", "其他设备已修改设置，请重新打开设置。"),
+            "legacy stale",
+        )
+        await barrier(ws)
+        personal = central.with_name(central.name + ".personal.sqlite3")
+        with closing(sqlite3.connect(personal.as_uri() + "?mode=rw", uri=True)) as db:
+            tables = ["appearance", "session_menus", "plan_preferences", "thread_mute_owners"]
+            if db.execute("SELECT 1 FROM sqlite_schema WHERE name='chat_controls'").fetchone():
+                tables.append("chat_controls")
+
+            def rows():
+                return [db.execute("SELECT * FROM " + t).fetchall() for t in tables]
+
+            check(not any(rows()) and path.read_text() == raw, "no import on conflict")
+            body["revision"] = 7
+
+            async def fail():
+                r = await owner.put("appearance", json=body)
+                check(
+                    (r.status_code, r.json()["code"], r.json()["detail"])
+                    == (503, "HTTP_503", "个人数据暂时不可用。"),
+                    ("storage error", r.status_code, r.json().get("code")),
+                )
+
+            def block(table):
+                db.execute(
+                    f"CREATE TRIGGER fault AFTER INSERT ON {table} BEGIN SELECT RAISE(FAIL,'fixture'); END"
+                )
+
+            block("session_menus")
+            await fail()
+            db.execute("DROP TRIGGER fault")
+            check(not any(rows()) and path.read_text() == raw, "no import after failed first writer")
+            await barrier(ws)
+            before = success(await peer.get("appearance"))
+            check(
+                before["revision"] == 7
+                and all(before["settings"][k] == v for k, v in old["settings"].items()),
+                "legacy GET",
+            )
+            snapshot = rows()
+
+            async def unchanged():
+                check(rows() == snapshot and success(await peer.get("appearance")) == before, "rollback")
+                await barrier(ws)
+
+            for table in tables:
+                if table == "thread_mute_owners":
+                    continue
+                block(table)
+                await fail()
+                db.execute("DROP TRIGGER fault")
+                await unchanged()
+            if binary:
+                # The Rust connection enables foreign keys. Delay failure until COMMIT.
+                db.executescript("""CREATE TABLE bad(a,b,FOREIGN KEY(a,b) REFERENCES appearance(workspace,user) DEFERRABLE INITIALLY DEFERRED);
+                    CREATE TRIGGER fault AFTER INSERT ON plan_preferences BEGIN INSERT INTO bad VALUES('missing','owner'); END;""")
+                await fail()
+                check(not db.execute("SELECT * FROM bad").fetchall(), "deferred rollback")
+                db.executescript("DROP TRIGGER fault; DROP TABLE bad;")
+            else:
+                # A shared reader permits the reference's writes, then blocks COMMIT.
+                check(db.execute("PRAGMA journal_mode").fetchone()[0] != "wal", "rollback journal")
+                db.execute("BEGIN")
+                check(rows() == snapshot, "shared reader")
+                await fail()
+                db.rollback()
+            await unchanged()
+            saved = success(await owner.put("appearance", json=body))
+            check(saved["revision"] == 8 and success(await peer.get("appearance")) == saved, "retry")
+            await notice(ws, 8)
+            await barrier(ws)
+
+
 if __name__ == "__main__":
-    main(__doc__, dict(menus=menus, isolation=isolation))
+    main(__doc__, dict(menus=menus, isolation=isolation, atomic=atomic))

@@ -1,4 +1,4 @@
-"""P5-04/06. Reverse target admission, rank ownership and bounded personal contention."""
+"""P5-04/06/07. Reverse target admission, rank ownership and bounded personal contention."""
 
 import asyncio
 from contextlib import closing
@@ -187,6 +187,32 @@ async def exercise(c, peer, left, right, central):
     added = right.threads[205]
     (y,) = success(await reorder(item(y, {a: 0, added: 1})))
     check(y["manualRanks"][added] == 10 and await views() == [x, y], "other target has global maximum")
+    x = success(await save(x, manualOrder=[a, keep]))
+    x, y = success(await reorder(item(x, {b: 0, a: 2}), item(y, {a: 1})))
+    check(x["data"]["manualOrder"] == [b, keep, a] and await views() == [x, y], "legacy hidden slot")
+    doc = y["data"] | dict(manualRanks=y["manualRanks"])
+    for field in ("manualRanks", "manualOrder"):
+        for size in (2000, 1999):
+            hidden = {f"h{i}": 100 + i for i in range(size - len(doc[field]))}
+            seeded = doc[field] | hidden if field == "manualRanks" else doc[field] + list(hidden)
+            with closing(sqlite3.connect(central.as_uri() + "?mode=rw", uri=True)) as db, db:
+                db.execute(
+                    "UPDATE central_preferences SET data=? WHERE target_id=? AND account_scope=?",
+                    (json.dumps(doc | {field: seeded}), y["targetId"], y["scope"]),
+                )
+            x, y = await views()
+            positions = item(x, {a: 0}), item(y, {right.threads[207]: 1})
+            if size == 2000:
+                right.lookups.clear()
+                await refused(*positions, detail="已超出会话手动排序上限。")
+                check(not right.lookups, "capacity before directory")
+            else:
+                x, y = success(await reorder(*positions))
+                actual = y["manualRanks"] if field == "manualRanks" else y["data"][field]
+                check(
+                    len(actual) == 2000 and set(seeded) <= set(actual) and await views() == [x, y],
+                    "hidden capacity",
+                )
     with closing(sqlite3.connect(central.as_uri() + "?mode=rw", uri=True)) as db, db:
         row = db.execute(
             "SELECT data FROM central_preferences WHERE target_id=?", (y["targetId"],)
@@ -212,11 +238,47 @@ async def exercise(c, peer, left, right, central):
         and await views() == [x, y],
         "swapped scopes",
     )
-    right.account = "changed-account"
-    check(
-        (await reorder(one, two)).status_code == 409 and success(await peer.get(paths[0])) == x,
-        "cached scope cannot authorize second target",
-    )
+    owner = success(await c.get("auth/session"))
+    key = y["targetId"], y["scope"], a
+    with closing(sqlite3.connect(personal.as_uri() + "?mode=rw", uri=True, isolation_level=None)) as db:
+        for pending in (0, 1):
+            db.execute(
+                "INSERT INTO thread_deletions VALUES(?,?,?,?,?,?,?)",
+                (*key, owner["workspace"]["id"], owner["user"]["id"], y["epoch"], pending),
+            )
+            r = await reorder(one, two)
+            check(
+                r.status_code == 409
+                and r.json()["code"] == "STALE_SCOPE"
+                and r.json()["detail"] == "会话已删除，请刷新。"
+                and await views() == [x, y],
+                "ranked tombstone",
+            )
+            db.execute("DELETE FROM thread_deletions WHERE target=? AND scope=? AND thread=?", key)
+    with closing(sqlite3.connect(central.as_uri() + "?mode=ro", uri=True)) as db:
+
+        def snapshot():
+            return db.execute("SELECT * FROM central_preferences ORDER BY target_id,account_scope").fetchall()
+
+        before = snapshot()
+        async with left.hold("thread/list", [reorder(two, one)]) as jobs:
+            n = len(right.calls("account/read"))
+            right.account = "changed-account"
+        r = jobs[0].result()
+        check(
+            r.status_code == 409
+            and r.json()["code"] == "STALE_SCOPE"
+            and r.json()["detail"] == "账户作用域已变化。"
+            and len(right.calls("account/read")) > n
+            and snapshot() == before,
+            ("first account changed", r.status_code, r.json().get("detail")),
+        )
+        check(
+            (await reorder(one, two)).status_code == 409
+            and success(await peer.get(paths[0])) == x
+            and snapshot() == before,
+            "cached scope cannot authorize second target",
+        )
     t = Target(c, left, None, one)
     await t.switch("other-account")
     fresh = success(await peer.get(paths[0]))

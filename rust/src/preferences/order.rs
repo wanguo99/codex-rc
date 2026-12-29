@@ -5,6 +5,14 @@ use std::{collections::BTreeSet, sync::Arc};
 const fn conflict(detail: &'static str) -> Fault {
     Fault(StatusCode::CONFLICT, "HTTP_409", detail)
 }
+const SCOPE_CHANGED: Fault = Fault(STALE.0, STALE.1, "账户作用域已变化。");
+fn account_error(error: Fault) -> Fault {
+    if error.1 == crate::rpc::ACCOUNT.1 {
+        SCOPE_CHANGED
+    } else {
+        error
+    }
+}
 const RESTRICTED: Fault = conflict("受限会话范围内不覆盖账户共享偏好。");
 const CAPACITY: Fault = conflict("已超出会话手动排序上限。");
 
@@ -71,7 +79,7 @@ impl Checked<'_> {
             return Err(RESTRICTED);
         }
         if self.live.scope.as_ref() != Some(&self.item.scope) {
-            return Err(STALE);
+            return Err(SCOPE_CHANGED);
         }
         check_refs(&self.live, &self.ids, self.before)
     }
@@ -112,7 +120,7 @@ impl Checked<'_> {
         let l = &self.live;
         l.recheck(app, user).await?;
         self.check()?;
-        l.private_identity(false).await?;
+        l.private_identity(false).await.map_err(account_error)?;
         l.recheck(app, user).await?;
         self.check()?;
         self.read(&mut *app.store.db.acquire().await?, user, pinned)
@@ -257,7 +265,7 @@ async fn execute(app: &App, user: &User, form: &Order) -> Api<PendingWrite> {
             let _slot = app.reads.preference_slot(user, &c.item.target_id).await?;
             c.live.recheck(app, user).await?;
             c.check()?;
-            c.live.private_identity(true).await?;
+            c.live.private_identity(true).await.map_err(account_error)?;
             c.live.recheck(app, user).await?;
             c.check()?;
         }

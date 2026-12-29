@@ -1,6 +1,7 @@
 //! An interactive connection is always authenticated separately from the RPC transport.
 use super::*;
 mod inventory;
+mod observer;
 pub(crate) mod persistence;
 mod startup;
 use crate::{
@@ -150,6 +151,7 @@ async fn audit(
 #[serde(tag = "type", rename_all = "lowercase", deny_unknown_fields)]
 enum Control {
     Close {},
+    Inspect {},
     End {
         #[serde(deserialize_with = "instance")]
         instance: String,
@@ -401,6 +403,7 @@ async fn serve(
             ready["persistent"] = json!(managed.is_some());
         }
         if let Some(m) = &managed {
+            ready["inspect"] = json!(true);
             ready["slot"] = json!(m.slot);
             ready["instances"] = json!(slots);
             ready["resumed"] = json!(m.existing);
@@ -427,24 +430,9 @@ async fn serve(
             _=std::future::ready(())=>{}
         }
         io(w.send(Message::Text(ready.to_string().into()))).await?;
-        if let Some(m) = &managed {
-            let rows = inventory::scan(&ssh, &space, slots, at).await;
-            check().await?;
-            let rows = persistence::reconcile(a, &l, t.revision, &b.thread_id, at, rows).await?;
-            check().await?;
-            let state = rows
-                .iter()
-                .find(|s| {
-                    s["slot"] == m.slot && s["instance"] == m.instance && s["state"] != "ended"
-                })
-                .ok_or("slot")?["state"]
-                .clone();
-            let initial = json!({"type":"status","state":state,"slots":rows});
-            io(w.send(Message::Text(initial.to_string().into()))).await?;
-        }
-        Ok::<_, &'static str>(Some((ssh, c, started.output, managed, space)))
+        Ok::<_, &'static str>(Some((ssh, c, started.output, managed, space, (slots, at))))
     };
-    let Some((ssh, mut ch, started_output, managed, space)) =
+    let Some((ssh, mut ch, started_output, managed, space, initial)) =
         timeout_at(d, connect).await.map_err(|_| "connection")??
     else {
         return Ok(());
@@ -477,6 +465,27 @@ async fn serve(
             check().await?;
         }
     };
+    let (request, requests) = tokio::sync::mpsc::channel(1);
+    let (events, mut notices) = tokio::sync::mpsc::channel(1);
+    let observe = async {
+        let Some(pane) = managed.as_ref() else {
+            return std::future::pending().await;
+        };
+        observer::Observer {
+            app: a,
+            live: &l,
+            revision: t.revision,
+            thread: &b.thread_id,
+            ssh: &ssh,
+            space: &space,
+            pane,
+            initial,
+            requests,
+            events,
+        }
+        .run(&check, &refresh)
+        .await
+    };
     let relay = async {
         let mut idle = Idle::new(Instant::now());
         output(w, &started_output, &check).await?;
@@ -487,6 +496,11 @@ async fn serve(
                     check().await?;
                     idle.warn(Instant::now())?;
                     io(w.send(Message::Text(r#"{"type":"idle"}"#.into()))).await?;
+                },
+                Some((msg,ack))=notices.recv()=>{
+                    check().await?;
+                    io(w.send(Message::Text(msg.to_string().into()))).await?;
+                    let _=ack.send(());
                 },
                 msg = w.recv() => {
                     check().await?;
@@ -499,6 +513,7 @@ async fn serve(
                         }
                         Some(Ok(Message::Text(t))) if t.len() <= 4096 => {
                             match serde_json::from_str::<Control>(&t) {
+                                Ok(Control::Inspect {}) if managed.is_some()=>{let _=request.try_send(());},
                                 Ok(Control::Close {}) => return Ok(Exit::Detach),
                                 Ok(Control::End { instance }) if managed.as_ref().is_some_and(|m|m.instance == instance) => return Ok(Exit::End),
                                 Ok(Control::Resize { cols, rows }) if (2..=500).contains(&cols)
@@ -521,7 +536,7 @@ async fn serve(
             }
         }
     };
-    let r = tokio::select! {biased;_=l.closed.cancelled()=>Err("changed"),r=watch=>r,r=relay=>r};
+    let r = tokio::select! {biased;_=l.closed.cancelled()=>Err("changed"),r=watch=>r,r=observe=>r,r=relay=>r};
     let _ = timeout(Duration::from_secs(2), ch.close()).await;
     let exit = r?;
     let Some(pane) = &managed else { return Ok(()) };

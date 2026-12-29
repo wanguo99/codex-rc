@@ -103,17 +103,28 @@ fn status(output: &str) -> Option<&'static str> {
     }
     Some("idle")
 }
+pub(super) async fn foreground(ssh: &Ssh, namespace: &str, slot: u8, id: &str) -> &'static str {
+    let cmd = format!(
+        "exec tmux -L {namespace} list-panes -s -t =rc{slot}-{id} '-F' '#{{pane_dead}}:#{{pane_pid}}:#{{pane_current_command}}'"
+    );
+    control(ssh, &cmd)
+        .await
+        .ok()
+        .as_deref()
+        .and_then(status)
+        .unwrap_or("unknown")
+}
 pub(super) async fn scan(
     ssh: &Ssh,
     space: &str,
     list: BTreeMap<u8, String>,
     at: i64,
 ) -> Vec<Value> {
-    futures_util::future::join_all(list.into_iter().map(|(slot,id)|async move{
-        let cmd=format!("exec tmux -L {space}-{slot} list-panes -s -t =rc{slot}-{id} '-F' '#{{pane_dead}}:#{{pane_pid}}:#{{pane_current_command}}'");
-        let state=control(ssh,&cmd).await.ok().as_deref().and_then(status).unwrap_or("unknown");
+    futures_util::future::join_all(list.into_iter().map(|(slot, id)| async move {
+        let state = foreground(ssh, &format!("{space}-{slot}"), slot, &id).await;
         json!({"slot":slot,"instance":id,"state":state,"confirmedAt":at})
-    })).await
+    }))
+    .await
 }
 
 pub(super) struct Managed {
