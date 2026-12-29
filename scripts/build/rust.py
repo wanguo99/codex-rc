@@ -27,8 +27,9 @@ def stage(task, work):
     (root / task.backend).rename(root / "rust")
     auxiliary = root / "integration/sources/backend"
     if auxiliary.exists():
-        shutil.copyfile(auxiliary / "examples/rust-rc.toml", root / "examples/rust-rc.toml")
-        shutil.copytree(auxiliary / "scripts", root / "scripts", dirs_exist_ok=True)
+        for folder in ("scripts", "examples", "docs"):
+            if (auxiliary / folder).is_dir():
+                shutil.copytree(auxiliary / folder, root / folder, dirs_exist_ok=True)
     require((root / "examples/rust-rc.toml").is_file(), "Missing Rust configuration example")
     put_web(task, work)
 

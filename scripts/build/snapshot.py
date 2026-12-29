@@ -191,6 +191,11 @@ def capture():
     commit = revision(task.root)
     files, dirty = freeze(task.root, task.src, commit)
     selected = sources(task.root, task.src, commit, [task.frontend, task.backend], files)
+    # The selected implementations may have independent history. Make exactly
+    # their committed ancestry available to offline contract and update checks.
+    history = sorted({v["commit"] for v in selected.values()} - {commit})
+    if history:
+        git(task.src, "fetch", "--quiet", "--no-tags", "--no-write-fetch-head", str(task.root), *history)
     locks = [
         "requirements.lock",
         "requirements-package-probe.txt",

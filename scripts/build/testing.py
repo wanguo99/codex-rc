@@ -75,8 +75,7 @@ def web(task, work):
         (root / "frontend").rename(root / web)
         history = "013b64c14359afa1ff67cc3f2345e66a95a7ade4"
         selected = task.data["sources"][task.frontend]["commit"]
-        git(task.root, "merge-base", "--is-ancestor", history, selected)
-        git(root, "fetch", "--quiet", "--no-tags", "--no-write-fetch-head", str(task.root), history)
+        git(root, "merge-base", "--is-ancestor", history, selected)
     dependencies.python(task, work, tests=True)
     dependencies.npm(task, work, "/work/src/" + web)
     dependencies.browsers(task, work, web)

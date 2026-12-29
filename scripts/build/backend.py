@@ -47,6 +47,8 @@ def assemble():
                 sourceCommit=task.data["sources"][task.backend]["commit"],
                 webCommit=task.data["sources"][task.frontend]["commit"],
                 buildProfile="build",
+                sources=task.data["sources"],
+                locks=task.data["locks"],
                 packageInfoSha256=digest(task.result / "package-info.json"),
             )
         else:

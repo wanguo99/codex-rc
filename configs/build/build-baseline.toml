@@ -83,7 +83,7 @@ clean = 'python3 -EsB -m scripts.build.clean'
 artifacts = [{from = "publish", to = "target/reports/integration"}]
 
 [tasks.test]
-dependencies = ["test-framework", "test-contract", "test-frontend", "test-backend", "test-integration"]
+dependencies = ["test-framework", "test-contract", "test-integration", "test-frontend", "test-backend"]
 
 [tasks.check-package]
 dependencies = ["check"]

@@ -68,7 +68,9 @@ def stage_executable(task, path, number):
             and evidence.get("dirty", False) is False
             and evidence.get("trackedSourceModified", False) is False
             and info["commit"] == info["rustCommit"] == evidence["sourceCommit"]
-            and info["webCommit"] == evidence.get("webCommit", evidence["sourceCommit"]),
+            and info["webCommit"] == evidence.get("webCommit", evidence["sourceCommit"])
+            and re.fullmatch("[0-9a-f]{40}", info["webCommit"])
+            and (not evidence.get("frontendSha256") or evidence["frontendSha256"] == info["frontendSha256"]),
             "Unsupported Rust predecessor",
         )
     elif origin.with_name("evidence.json").exists():
@@ -131,7 +133,10 @@ def observe(task, control, work):
             older = ancestor(task, info["commit"], current)
             if task.rust:
                 require(
-                    read(binary.with_name("package-info.json")) == info and older == info["rustCommit"],
+                    binary.with_name("package-info.json").read_bytes()
+                    == (isolated / "info.json").read_bytes()
+                    and older == info["rustCommit"]
+                    and info["coreSessionsOnly"] is True,
                     "Previous Rust identity mismatch",
                 )
             else:
@@ -238,6 +243,80 @@ node "$WEB/scripts/prepare-portable-release.mjs" "$PRIOR" "$WEB/dist" "$PREVIOUS
     )
 
 
+def check_shared_stamp(previous, clean, revision):
+    """Only a previous update with no third-party asset generation can be replayed."""
+    from .rust_candidate_assets import FINGERPRINT
+
+    before = manifest(clean)
+    observed = manifest(previous)
+    stamp = read(previous / "portable-release.json")
+    require(
+        stamp["retained"] == [] and isinstance(stamp["shared"], list) and stamp["shared"],
+        "Previous build contains inherited assets without source review",
+    )
+    require(
+        type(stamp["format"]) is int
+        and stamp["format"] == 1
+        and stamp["commit"] == revision
+        and re.fullmatch("[a-f0-9]{40}", stamp["previousCommit"])
+        and stamp["previousCommit"] != revision
+        and re.fullmatch("[a-f0-9]{64}", stamp["previousIndexSha256"])
+        and stamp["currentIndexSha256"] == observed["files"]["index.html"],
+        "Invalid previous release stamp",
+    )
+    index = (clean / "index.html").read_bytes()
+    marker = f'<meta name="codex-rc-build" content="{revision}">\n</head>'.encode("ascii")
+    require(
+        index.count(b"</head>") == 1
+        and b"codex-rc-build" not in index.lower()
+        and (previous / "index.html").read_bytes() == index.replace(b"</head>", marker)
+        and observed["files"].keys() == before["files"].keys() | {"portable-release.json"}
+        and all(observed["files"][k] == sha for k, sha in before["files"].items() if k != "index.html"),
+        "Previous assets differ from the reviewed source",
+    )
+    seen = set()
+    for item in stamp["shared"]:
+        name = "assets/" + item["name"]
+        require(
+            FINGERPRINT.fullmatch(name)
+            and name not in seen
+            and before["files"].get(name) == item["sha256"]
+            and type(item["bytes"]) is int
+            and (clean / name).stat().st_size == item["bytes"],
+            "Unknown shared asset",
+        )
+        seen.add(name)
+    current = {p for p in before["files"] if FINGERPRINT.fullmatch(p)}
+    expected = [] if current == seen else [sorted(p.removeprefix("assets/") for p in seen)]
+    require(stamp["assetHistory"] == expected, "Unexpected retained history")
+    return observed
+
+
+def restore_shared_stamp(task, work, control, old, clean):
+    require(old["buildProfile"] == "update", "Previous Rust assets differ from their source")
+    revision = old["webCommit"]
+    binary = work / "prior-service"
+    require(digest(binary) == control["previous"][0], "Changed predecessor before export")
+    with workspace(task, source=False) as isolated:
+        run(
+            task,
+            isolated,
+            "/previous --export-public-assets /work/export",
+            mounts=[(binary, "/previous", False)],
+            builder=control.get("previousImage"),
+            label="prior-assets",
+        )
+        exported = isolated / "export"
+        dist = work / "previous/frontend/dist"
+        require(manifest(dist) == clean, "Changed predecessor source")
+        previous = check_shared_stamp(exported, dist, revision)
+        require(previous["sha256"] == old["frontendSha256"], "Previous Rust export mismatch")
+        # Keep the actual stamped index for the next generation's previousIndexSha256.
+        dist.rename(work / "previous-clean")
+        exported.rename(dist)
+        return previous
+
+
 def rust_release(task, work, control):
     """Create the private Rust review bundle, never a public Linux service archive."""
     mode = control["mode"]
@@ -250,9 +329,14 @@ def rust_release(task, work, control):
         current = task.data["sources"][task.frontend]["commit"]
         require(re.fullmatch("[a-f0-9]{40}", previous), "Invalid previous Web revision")
         # Review the exact Web source identified by the previous artifact.
-        location = "frontend"
-        if task.frontend == "rust-frontend" and git(task.src, "ls-tree", previous, "rust-frontend"):
-            location = "rust-frontend"
+        evidence = read(task.check / "prior/0/build-evidence.json")
+        selected = evidence.get("sources", {})
+        prior_web = selected.get("rust-frontend", selected.get("frontend", evidence.get("frontend", {})))
+        location = prior_web.get("path", "frontend")
+        require(
+            location in {"frontend", "rust-frontend"} and prior_web.get("commit", previous) == previous,
+            "Unsupported previous Web origin",
+        )
         git(task.src, "rev-parse", "--verify", previous + "^{commit}")
         run(
             task,
@@ -271,8 +355,20 @@ git archive "$OLD_WEB:$OLD_PATH" | tar -xf - -C /work/previous/frontend""",
             label="prior-frontend",
         )
         earlier = manifest(work / "previous/frontend/dist")
-        require(earlier["sha256"] == old["frontendSha256"], "Previous Rust assets differ from their source")
-        if previous != current:
+        rebuilt = earlier
+        if earlier["sha256"] != old["frontendSha256"]:
+            earlier = restore_shared_stamp(task, work, control, old, earlier)
+        require(
+            earlier["sha256"] == old["frontendSha256"]
+            and len(earlier["files"]) == old["frontendFiles"]
+            and old["webVersion"] == read(work / "previous/frontend/package.json")["version"],
+            "Previous Rust assets differ from their source",
+        )
+        clean = manifest(work / "src/frontend/dist")
+        if previous == current:
+            require(rebuilt == clean, "Changed frontend with same revision")
+            previous = None
+        elif earlier != clean:
             run(
                 task,
                 work,
@@ -280,15 +376,17 @@ git archive "$OLD_WEB:$OLD_PATH" | tar -xf - -C /work/previous/frontend""",
                 env={"OLD": previous, "NEW": current},
                 label="rust-retain",
             )
-        else:
-            require(earlier == manifest(work / "src/frontend/dist"), "Changed frontend with same revision")
-            previous = None
+            require(
+                manifest(work / "previous/frontend/dist") == earlier,
+                "Previous Web assets changed during staging",
+            )
     assets = manifest(work / "src/frontend/dist")
     rust.compile_service(task, work, mode, previous)
     sha = rust.verify(task, work, assets, mode)
     out = work / "result"
     evidence = dict(
         sourceCommit=task.data["sources"][task.backend]["commit"],
+        dirty=task.data["dirty"],
         webCommit=task.data["sources"][task.frontend]["commit"],
         profile=mode,
         binarySha256=sha,
@@ -304,10 +402,23 @@ git archive "$OLD_WEB:$OLD_PATH" | tar -xf - -C /work/previous/frontend""",
             previousBinarySha256=control["previous"][0],
         )
     write(out / "build-evidence.json", evidence)
-    run(
-        task,
-        work,
-        """cd /work/result
+    probe = work / "src/scripts/rust_linux_candidate.py"
+    if probe.is_file():
+        run(
+            task,
+            work,
+            """args=(--candidate /work/result --dist frontend/dist --commit "$CODEX_RC_RUST_COMMIT" --web-commit "$CODEX_RC_WEB_COMMIT")
+python -B scripts/build/rust_archive.py "${args[@]}"
+python -B scripts/build/rust_archive.py "${args[@]}" --verify > /work/result/archive-probe.json""",
+            env=rust.environment(task, mode),
+            label="private-archive",
+        )
+    else:
+        require(not (work / "src/examples/rust-rc.service").exists(), "Missing Rust archive verifier")
+        run(
+            task,
+            work,
+            """cd /work/result
 files=(codex-rc package-info.json build-evidence.json component-inventory.json notice-review.json)
 sha256sum "${files[@]}" > SHA256SUMS
 sha256sum -c SHA256SUMS
@@ -317,8 +428,8 @@ tar -xzf codex-rc-rust-candidate.tar.gz -C /work/verify
 cd /work/verify
 sha256sum -c SHA256SUMS
 ./codex-rc --package-info | cmp package-info.json -""",
-        label="private-archive",
-    )
+            label="private-archive",
+        )
     return dict(
         binarySha256=sha,
         stagedFrontendSha256=assets["sha256"],
