@@ -1,0 +1,29 @@
+{
+  "batch": "82df2e9cf94b42e9a5402b0995879a91",
+  "programs": {
+    "A": {
+      "binarySha256": "31c3f32dd639d819c1503aab195a193341b2b0136f08587d4882b24c5f94d2ba",
+      "run": "20261229T180704Z-33e3883c29ef42419afb045f50e7b782"
+    },
+    "C": {
+      "binarySha256": "86f6adb8d5d0d0f9b31f8a9d9da67ba6f63ce47a26f3f6a3e7ffc9140c581d13",
+      "run": "20261229T181531Z-89a02b78da6a49639a31097d26c44629"
+    }
+  },
+  "results": [
+    {
+      "exit": 1,
+      "group": "C",
+      "line": 133,
+      "log": "d0b3f1b311ab0617912886a4064516414132aae20c0760339c2c31897cbba6bb",
+      "passed": false,
+      "phases": [],
+      "stage": "source",
+      "step": "replace"
+    }
+  ],
+  "scripts": {
+    "inheritance_probe.py": "3531017e37d2b62772bca7a5fa888bba2d978de5435cebbf7fdf638bb010a1da",
+    "rollback_probe.py": "f71aad1626cf9f26ada189c3999b0dd579fae6cf6e7248697cb99cca23265c5e"
+  }
+}
