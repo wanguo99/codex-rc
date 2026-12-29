@@ -2,6 +2,8 @@
 
 [执行进度](../progress/integration.md) · [重放入口](../../integration/README.md) · [覆盖索引](../comparison/001/README.md)
 
+[首批 42 项交接和责任建议](initial.md) · [按编号、分支、首报及复验条件筛选](initial.tsv)。交接表保留 `18484c90` 状态，后续编号、批次和复验见本页。
+
 ## 取证范围
 
 - 001 的四方提交与产物在[同批构建回执](../acceptance/001/matrix.json)，均为 Linux x86_64。首轮使用 [Chromium 桌面 88 次](../acceptance/001/core.jsonl)，各组单独启动合成 SSH、App Server 与 HTTPS 服务。A 原版 Web 配 Python，B 新版 Web 配 Python，C 原版 Web 配 Rust，D 新版 Web 配 Rust。下表按 A、B、C、D 顺序列实际断言。通过代表所列断言成立。夹具的报错标签可能沿用最后一次成功检查，先读本行定位。
