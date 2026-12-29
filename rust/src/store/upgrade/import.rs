@@ -2,8 +2,8 @@
 //! become service paths. A cross-format release must also prove that both
 //! staged databases are exactly the images produced by this command.
 use super::{
-    DB_FILE, Image, PERSONAL, SCHEMA, Source, Store, backup, instance, paths, platform, present,
-    reconciliation, require_clean, restore, snapshot,
+    DB_FILE, Image, PERSONAL, SCHEMA, Source, Store, backup, instance, paths, platform, preflight,
+    present, restore, snapshot,
 };
 use crate::{
     crypto::{self, Secrets},
@@ -142,8 +142,7 @@ async fn convert(source: &Path, dest: &Path) -> Result<Value> {
     // after the authorization comparison or the credential checks.
     let (seal, message) = receipt(dir, source)?;
     let keys = validate(dir).await?;
-    let mut report = reconciliation::preview(&source.join(DB_FILE), &dir.join(DB_FILE)).await?;
-    require_clean(&report)?;
+    let mut report = preflight(source, dir).await?;
     stage.check()?;
     let (checked_key, checked) = receipt(dir, source)?;
     let tag = hmac::sign(&seal, &message);

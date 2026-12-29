@@ -97,7 +97,27 @@ fn pid(root: &Path, unit: &str) -> Result<u32> {
     Ok(pid)
 }
 
-pub(super) fn verify_file(path: &Path, expected: &str, links: u64) -> Result<(u64, u64)> {
+/// A digest is not an ownership token for a path. Hold the verified inode
+/// open across link/rename operations, including while RC is stopped.
+pub(super) struct Program(File);
+
+impl Program {
+    pub(super) fn same_file(&self, file: &File) -> Result<()> {
+        let a = self.0.metadata()?;
+        let b = file.metadata()?;
+        ensure!(
+            (a.dev(), a.ino()) == (b.dev(), b.ino()),
+            "Publication program replaced"
+        );
+        Ok(())
+    }
+
+    pub(super) fn check(&self, path: &Path, expected: &str, links: u64) -> Result<()> {
+        self.same_file(&verify_file(path, expected, links)?.0)
+    }
+}
+
+pub(super) fn verify_file(path: &Path, expected: &str, links: u64) -> Result<Program> {
     use ring::digest::{Context, SHA256};
     let mut hash = Context::new(&SHA256);
     let file = File::options()
@@ -128,10 +148,14 @@ pub(super) fn verify_file(path: &Path, expected: &str, links: u64) -> Result<(u6
         after.ino() == meta.ino()
             && after.dev() == meta.dev()
             && after.nlink() == links
+            && after.mode() == meta.mode()
+            && after.uid() == meta.uid()
+            && after.len() == meta.len()
+            && (after.ctime(), after.ctime_nsec()) == (meta.ctime(), meta.ctime_nsec())
             && crypto::hex(hash.finish().as_ref()) == expected,
         "Program changed"
     );
-    Ok((meta.dev(), meta.ino()))
+    Ok(Program(input.into_inner()))
 }
 
 pub(super) struct Service<'a> {
@@ -187,16 +211,17 @@ impl<'a> Service<'a> {
         Ok(())
     }
 
-    pub(super) async fn start(&self, expected: &str) -> Result<()> {
+    pub(super) async fn start(&self, program: &Program, expected: &str) -> Result<()> {
+        let binary = self.root.join("codex-rc");
+        program.check(&binary, expected, 1)?;
         let mut cmd = systemctl(self.root);
         cmd.args(["start", SERVICE]);
         run(cmd, 60, false)?;
-        let binary = self.root.join("codex-rc");
         let until = Instant::now() + Duration::from_secs(45);
         loop {
             self.unchanged(false)?;
             if let Ok(current) = pid(self.root, SERVICE) {
-                verify_file(&binary, expected, 1)?;
+                program.check(&binary, expected, 1)?;
                 let mut probe = command(&binary, self.root);
                 probe.arg("-c").arg(&self.config).arg("--probe-service");
                 if run(probe, 60, false).is_ok() {
@@ -205,12 +230,49 @@ impl<'a> Service<'a> {
                         "Service changed during verification"
                     );
                     self.unchanged(false)?;
-                    verify_file(&binary, expected, 1)?;
+                    program.check(&binary, expected, 1)?;
                     return Ok(());
                 }
             }
             ensure!(Instant::now() < until, "Service did not become ready");
             tokio::time::sleep(Duration::from_millis(300)).await;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn release_program_follows_rename_but_not_same_bytes_in_a_new_inode() -> Result<()> {
+        let tmp = tempfile::tempdir()?;
+        let original = tmp.path().join("program");
+        let next = tmp.path().join("new");
+        let saved = tmp.path().join("saved");
+        let write = |path: &Path| -> Result<()> {
+            use std::io::Write;
+            File::options()
+                .create_new(true)
+                .write(true)
+                .mode(0o700)
+                .open(path)?
+                .write_all(b"private test program")?;
+            Ok(())
+        };
+        write(&original)?;
+        let digest = crypto::sha256(b"private test program");
+        let program = verify_file(&original, &digest, 1)?;
+        fs::hard_link(&original, &saved)?;
+        program.check(&saved, &digest, 2)?;
+        fs::rename(&original, &next)?;
+        program.check(&next, &digest, 2)?;
+        fs::remove_file(&next)?;
+        program.check(&saved, &digest, 1)?;
+        write(&original)?;
+        verify_file(&original, &digest, 1)?;
+        assert!(program.check(&original, &digest, 1).is_err());
+        assert!(program.check(&saved, &digest, 2).is_err());
+        Ok(())
     }
 }

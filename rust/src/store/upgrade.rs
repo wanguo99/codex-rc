@@ -237,6 +237,15 @@ fn require_clean(report: &Value) -> Result<()> {
     Ok(())
 }
 
+// Both offline entry points require the exact same read-only authorization
+// comparison. Passing it permits publication of an isolated directory only.
+// Explicit release acquires both locks and computes its own fresh comparison.
+async fn preflight(source: &Path, staged: &Path) -> Result<Value> {
+    let report = reconciliation::preview(&source.join(DB_FILE), &staged.join(DB_FILE)).await?;
+    require_clean(&report)?;
+    Ok(report)
+}
+
 async fn run(source: &Path, destination: &Path) -> Result<Value> {
     platform::require_user()?;
     paths(source, destination)?;
@@ -259,8 +268,7 @@ async fn run(source: &Path, destination: &Path) -> Result<Value> {
     let central_digest = backup::database_digest(&db)?;
     let preferences = Image::inspect(source, PERSONAL)?;
     let personal_digest = personal(preferences.as_ref(), &stage.path).await?;
-    let mut report = reconciliation::preview(&source.join(DB_FILE), &db).await?;
-    require_clean(&report)?;
+    let mut report = preflight(source, &stage.path).await?;
     stage.check()?;
     for item in fs::read_dir(&stage.path)? {
         let name = item?.file_name();

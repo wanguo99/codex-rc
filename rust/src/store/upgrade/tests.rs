@@ -35,6 +35,78 @@ async fn fixture(root: &Path, version: i64) -> Result<(PathBuf, PathBuf)> {
 }
 
 #[tokio::test]
+async fn preflight_requires_an_unchanged_isolated_database_before_publication() -> Result<()> {
+    for case in ["released", "conflict", "one_grant", "clean"] {
+        let tmp = tempfile::tempdir()?;
+        let (src, dest) = fixture(tmp.path(), 24).await?;
+        let mut original = Source::open(&src, false).await?;
+        let (archive, verified) = original.backup(&src).await?;
+        original.db.close().await?;
+        let stage = snapshot::Stage::new(dest.parent().unwrap(), "rc-upgrade")?;
+        restore::copy(&archive, &verified, &stage.path, true).await?;
+        let staged = stage.path.join(DB_FILE);
+        let clean = json!({
+            "authorization":"isolated", "conflicts":[],
+            "changes":{"disabledUsers":0, "departedUsers":0, "disabledTargets":0,
+                       "revokedBindings":0, "removedGrants":0}
+        });
+        let mut expected = clean.clone();
+        match case {
+            "released" => {
+                edit(
+                    &stage.path,
+                    "UPDATE restore_checkpoint SET state='released'",
+                )
+                .await?;
+                expected["authorization"] = json!("released");
+            }
+            "conflict" => {
+                edit(
+                    &stage.path,
+                    "UPDATE users SET password_hash='other' WHERE id='admin'",
+                )
+                .await?;
+                expected["conflicts"] = json!(["account_credentials_or_role"]);
+            }
+            "one_grant" => {
+                edit(&src, "DELETE FROM target_grants WHERE target_id='t'").await?;
+                expected["changes"]["removedGrants"] = json!(1);
+            }
+            "clean" => {}
+            _ => unreachable!(),
+        }
+        let source = src.join(DB_FILE);
+        let before = (fs::read(&source)?, fs::read(&staged)?);
+        assert_eq!(
+            reconciliation::preview(&source, &staged).await?,
+            expected,
+            "{case}"
+        );
+        let result = preflight(&src, &stage.path).await;
+        assert_eq!((fs::read(&source)?, fs::read(&staged)?), before);
+        let private = stage.path.clone();
+        if case == "clean" {
+            assert_eq!(result?, clean);
+            stage.publish_to(&dest)?;
+            assert_eq!(preflight(&src, &dest).await?, clean);
+        } else {
+            assert!(
+                result.unwrap_err().to_string().contains("manual review"),
+                "{case}"
+            );
+            drop(stage);
+            assert!(!dest.exists());
+        }
+        assert!(!private.exists());
+        assert_eq!(
+            snapshot::verify(&archive, &src.join(backup::RECOVERY)).await?["schema"],
+            24
+        );
+    }
+    Ok(())
+}
+
+#[tokio::test]
 async fn changed_root_or_committed_revocation_stops_prior_snapshot_authority() -> Result<()> {
     let scratch = tempfile::tempdir()?;
     let (src, dest) = fixture(scratch.path(), 23).await?;

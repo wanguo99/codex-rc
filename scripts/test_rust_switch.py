@@ -7,6 +7,7 @@ One argument exercises the installed service only. Three arguments default to ma
 The enrollment case needs no signed package. It revokes both checks before the explicit worker invocation.
 The full run includes lifecycle, enrollment and all signed cases, including revoke-running.
 Use --case faults for the additional publication checks or --case baseline for the original eight.
+Use --case replacements to run only new-replaced and old-replaced with the signed inputs.
 Use --dist .local/verify/src/frontend/dist to mount a separate build read-only without copying it.
 """
 
@@ -38,7 +39,13 @@ UNSIGNED = ("lifecycle", "enrollment")
 BASELINE = (*UNSIGNED, "check", "revoked", "revoke-running", "tampered", "rollback", "install")
 SCHEDULED = ("automatic", "automatic-revoked")
 CASES = (*BASELINE, *faults.CASES, *SCHEDULED, "journal")
-SUITES = {"all": CASES, "schedule": SCHEDULED, "baseline": BASELINE, "faults": faults.CASES}
+SUITES = {
+    "all": CASES,
+    "schedule": SCHEDULED,
+    "baseline": BASELINE,
+    "faults": faults.CASES,
+    "replacements": faults.REPLACEMENTS,
+}
 
 # Only the launcher runs on the host. All data, units, service processes and
 # control requests live in the disposable container. Mount only the selected inputs.
@@ -438,6 +445,23 @@ def probe(report, name):
     }
 
 
+def check_replacement_report(case, report):
+    prepared = case == "new-replaced"
+    check(
+        report["installState"] == report["installMailboxState"] == "failed"
+        and report["pidChanged"]
+        and report["journalRetained"]
+        and report["oldRetained"]
+        and report["newRetained"] is prepared
+        and report["installedBinary"] == report["oldBinary" if prepared else "targetBinary"]
+        and report["replacedProgram"] == (faults.NEW if prepared else faults.OLD).name
+        and report["externalProgramPreserved"]
+        and report["ownerChecksRefused"]
+        and report["manualRecovery"],
+        "incomplete same-content replacement evidence",
+    )
+
+
 def managed(case, controller, admin, password, old, report):
     signed = publisher(old)
     controller.allowed_binaries.add(signed["binary"])
@@ -500,6 +524,8 @@ def managed(case, controller, admin, password, old, report):
     controller.wake_count(2)
     publication.finish()
     if case in faults.MANUAL:
+        if case in faults.REPLACEMENTS:
+            check_replacement_report(case, report)
         controller.show(fx.SERVICE, 0)
         controller.show(fx.FRPC, fx.FRPC_PID)
         return

@@ -3,7 +3,7 @@
 mod window;
 use super::{
     Access, Prepared, managed, platform,
-    service::{Service, verify_file},
+    service::{Program, Service, verify_file},
 };
 use crate::store::{SCHEMA, Store, snapshot};
 use anyhow::{Context, Result, ensure};
@@ -27,6 +27,8 @@ struct Transaction<'a> {
     old: PathBuf,
     new: PathBuf,
     journal: PathBuf,
+    original: Program,
+    incoming: Option<Program>,
     previous: &'a str,
     candidate: &'a str,
     record: Value,
@@ -54,8 +56,12 @@ impl Transaction<'_> {
         io::copy(&mut src, &mut dst)?;
         dst.set_permissions(fs::Permissions::from_mode(0o700))?;
         dst.sync_all()?;
+        let incoming = verify_file(&self.new, self.candidate, 1)?;
+        incoming.same_file(&dst)?;
+        self.incoming = Some(incoming);
+        // Close the writable handle before any exec. Only read handles
+        // remain pinned during the switch and its potential rollback.
         drop(dst);
-        verify_file(&self.new, self.candidate, 1)?;
         prepared.recheck()?;
         fs::hard_link(&self.current, &self.old)?;
         self.linked = true;
@@ -66,11 +72,26 @@ impl Transaction<'_> {
     }
 
     fn pair(&self) -> Result<()> {
-        ensure!(
-            verify_file(&self.current, self.previous, 2)?
-                == verify_file(&self.old, self.previous, 2)?,
-            "Missing rollback link"
-        );
+        self.original.check(&self.current, self.previous, 2)?;
+        self.original.check(&self.old, self.previous, 2)
+    }
+
+    fn incoming(&self) -> Result<&Program> {
+        self.incoming.as_ref().context("Unverified staged program")
+    }
+
+    fn programs(&self) -> Result<()> {
+        if self.switched {
+            self.incoming()?.check(&self.current, self.candidate, 1)?;
+            self.original.check(&self.old, self.previous, 1)?;
+        } else if self.linked {
+            self.pair()?;
+        } else {
+            self.original.check(&self.current, self.previous, 1)?;
+        }
+        if self.staged {
+            self.incoming()?.check(&self.new, self.candidate, 1)?;
+        }
         Ok(())
     }
 
@@ -100,18 +121,13 @@ impl Transaction<'_> {
         if self.recorded {
             self.matches()?;
         }
+        self.programs()?;
         if self.linked {
-            if self.switched {
-                verify_file(&self.current, self.candidate, 1)?;
-                verify_file(&self.old, self.previous, 1)?;
-            } else {
-                self.pair()?;
-            }
             fs::remove_file(&self.old)?;
             self.linked = false;
         }
         if self.staged {
-            verify_file(&self.new, self.candidate, 1)?;
+            self.incoming()?.check(&self.new, self.candidate, 1)?;
             fs::remove_file(&self.new)?;
             self.staged = false;
         }
@@ -131,7 +147,7 @@ impl Transaction<'_> {
         self.stage(prepared)?;
         Store::release_state(access.state, true).await?;
         service.unchanged(true)?;
-        self.pair()?;
+        self.programs()?;
         access.boundary(Some("restarting")).await?;
         self.window = Some(window::Window::start(self.root, &prepared.offer().commit)?);
         service.stop()?;
@@ -143,12 +159,12 @@ impl Transaction<'_> {
             let recheck_backup = snapshot::guard_switch(&backup, &key).await?;
             Store::release_state(access.state, true).await?;
             service.unchanged(false)?;
-            self.pair()?;
-            verify_file(&self.new, self.candidate, 1)?;
+            self.programs()?;
             self.write("switching", Some(&backup))?;
             // Check the still-live original login after the potentially slow
             // backup. No Web writer can run while this instance lock is held.
             access.boundary(None).await?;
+            self.programs()?;
             recheck_backup()?;
             self.matches()?;
             fs::rename(&self.new, &self.current)?;
@@ -156,9 +172,9 @@ impl Transaction<'_> {
             self.staged = false;
             self.sync()?;
         }
-        service.start(self.candidate).await?;
+        service.start(self.incoming()?, self.candidate).await?;
         Store::release_state(access.state, false).await?;
-        Ok(())
+        self.programs()
     }
 
     async fn rollback(&mut self, state: &Path, service: &Service<'_>) -> Result<()> {
@@ -167,10 +183,11 @@ impl Transaction<'_> {
             let _stopped = platform::lock(state)?;
             Store::release_state(state, false).await?;
             service.unchanged(false)?;
+            // Never replace a foreign entry or report a rollback after
+            // losing either side of the original publication.
+            self.programs()?;
             self.write("rollingBack", None)?;
             if self.switched {
-                verify_file(&self.old, self.previous, 1)?;
-                verify_file(&self.current, self.candidate, 1)?;
                 fs::hard_link(&self.current, &self.new)?;
                 self.staged = true;
                 fs::rename(&self.old, &self.current)?;
@@ -181,9 +198,9 @@ impl Transaction<'_> {
             }
             self.linked = false;
             self.sync()?;
-            verify_file(&self.current, self.previous, 1)?;
+            self.programs()?;
         }
-        service.start(self.previous).await?;
+        service.start(&self.original, self.previous).await?;
         Store::release_state(state, false).await?;
         Ok(())
     }
@@ -219,6 +236,8 @@ pub(super) async fn run(
     }
     let mut tx = Transaction {
         root,
+        original: verify_file(&root.join("codex-rc"), &offer.previous_binary, 1)?,
+        incoming: None,
         current: root.join("codex-rc"),
         old: root.join("codex-rc.old"),
         new: root.join("codex-rc.new"),

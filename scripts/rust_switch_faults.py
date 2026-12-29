@@ -4,6 +4,7 @@ from contextlib import closing, contextmanager
 import fcntl
 import json
 import os
+import shutil
 import sqlite3
 import stat
 import time
@@ -12,7 +13,8 @@ import rust_switch_fixture as fx
 from rust_switch_fixture import check, private_json
 
 EARLY_ROLLBACK = ("after-stop", "backup-failed", "backup-changed")
-MANUAL = ("rollback-failed", "unsafe-schema", "unsafe-central")
+REPLACEMENTS = ("new-replaced", "old-replaced")
+MANUAL = ("rollback-failed", "unsafe-schema", "unsafe-central", *REPLACEMENTS)
 BUSY = {"in-flight": "submitting", "waiting": "awaiting_confirmation"}
 CASES = (
     *BUSY,
@@ -27,6 +29,7 @@ CASES = (
 JOURNAL = fx.ROOT / "publish-transaction.json"
 OLD = fx.ROOT / "codex-rc.old"
 NEW = fx.ROOT / "codex-rc.new"
+PINNED = fx.RUN / "tmp/switch-original"
 LOCK = fx.ROOT / "publish.lock"
 JOB = fx.STATE / "update-job.json"
 DB = fx.STATE / "central.sqlite3"
@@ -38,14 +41,23 @@ PUBLISH = [fx.EXE, "publish-local", "--publisher", "fixture", "--check-only"]
 
 
 def rejected(controller, command):
-    before = controller.shows.copy(), controller.pid(), controller.stops, fx.digest(JOB)
+    def snapshot():
+        return (
+            controller.shows.copy(),
+            controller.pid(),
+            controller.stops,
+            tuple(controller.starts),
+            tuple(controller.rejected),
+            controller.wakes,
+            fx.digest(JOB),
+        )
+
+    before = snapshot()
     result = fx.command(command, timeout=120)
     controller.healthy()
     check(result.returncode != 0 and not result.stdout, "owner check accepted an invalid publication")
-    check(
-        (controller.shows, controller.pid(), controller.stops, fx.digest(JOB)) == before,
-        "failed owner check touched services or mailbox",
-    )
+    check(snapshot() == before, "failed owner check touched services or mailbox")
+    return result.returncode
 
 
 def bind_predecessor(manifest, signature, signed):
@@ -136,6 +148,40 @@ def program(path, digest, links):
     return info.st_dev, info.st_ino
 
 
+def replace_program(path, digest, identity):
+    """Restore identical bytes under a fresh inode while the worker waits for the shim."""
+    fx.isolated()
+    fx.private(PINNED.parent, 0o700)
+    check(path in (NEW, OLD) and program(path, digest, 1) == identity, "wrong replacement source")
+    # The private run mount outlives both owner checks. Pin the original outside
+    # the installation so that neither the worker nor inode reuse can hide a swap.
+    restored = PINNED.with_name("switch-restored")
+    with path.open("rb") as source, restored.open("xb") as target:
+        shutil.copyfileobj(source, target)
+        os.fchmod(target.fileno(), 0o700)
+    foreign = program(restored, digest, 1)
+    check(foreign[0] == identity[0] and foreign[1] != identity[1], "replacement reused original inode")
+    os.link(path, PINNED, follow_symlinks=False)
+    os.replace(restored, path)
+    check(
+        program(PINNED, digest, 1) == identity and program(path, digest, 1) == foreign,
+        "same-content replacement was not installed",
+    )
+    return foreign
+
+
+def retained_evidence():
+    """Detect writes, renames and link changes even when the bytes are restored."""
+    files = {}
+    for path in (fx.EXE, OLD, NEW, PINNED, JOURNAL):
+        if os.path.lexists(path):
+            info = path.lstat()
+            files[path] = (info.st_dev, info.st_ino, info.st_ctime_ns, info.st_nlink)
+    check(JOURNAL in files, "publication journal was removed")
+    fx.private(JOURNAL, 0o600)
+    return files, fx.digest(JOURNAL)
+
+
 def backups():
     if not BACKUPS.exists():
         return []
@@ -191,6 +237,7 @@ class Publication:
         self.staged = None
         self.backup = None
         self.invalidated = None
+        self.replacement = None
         self.phases = report["publicationPhases"] = []
         self.expected = (
             "completed"
@@ -232,7 +279,11 @@ class Publication:
 
     def stopped(self):
         check(not self.controller.pid(), "install still running after stop")
-        if self.case == "after-stop":
+        if self.case == "new-replaced":
+            self.record("prepared")
+            check(OLD.samefile(fx.EXE) and not backups(), "missed prepared replacement boundary")
+            self.replace(NEW, self.candidate, self.staged)
+        elif self.case == "after-stop":
             admit("awaiting_confirmation")
             self.report["admittedAfterStop"] = True
         elif self.case == "backup-failed":
@@ -242,6 +293,11 @@ class Publication:
             self.report["invalidRecoveryKey"] = True
 
     def before_start(self, binary):
+        # The supervisor calls this before spawning anything, even for retries.
+        check(
+            self.case != "new-replaced" and self.replacement is None,
+            "worker attempted a start after an inode substitution",
+        )
         if binary == self.candidate:
             (path,) = backups()
             self.backup = path.name
@@ -255,7 +311,9 @@ class Publication:
             self.report["candidateRenamed"] = True
             if self.case in MANUAL:
                 self.controller.refuse_once = binary
-                if self.case != "rollback-failed":
+                if self.case == "old-replaced":
+                    self.replace(OLD, self.previous, self.original)
+                elif self.case in ("unsafe-schema", "unsafe-central"):
                     self.changed = DB if self.case == "unsafe-central" else PERSONAL
                     with database(self.changed, "rw") as db:
                         version = db.execute("PRAGMA user_version").fetchone()[0]
@@ -271,6 +329,39 @@ class Publication:
             )
             if self.case == "rollback-failed":
                 self.controller.refuse_once = binary
+
+    def replace(self, path, digest, identity):
+        check(self.replacement is None and not self.controller.pid(), "unexpected replacement attempt")
+        self.replacement = replace_program(path, digest, identity)
+        self.evidence = retained_evidence()
+        self.report["replacedProgram"] = path.name
+
+    def check_replacement(self):
+        check(self.replacement is not None, "missed program replacement")
+        check(retained_evidence() == self.evidence, "program or journal changed after replacement")
+        if self.case == "new-replaced":
+            self.record("prepared")
+            check(
+                self.phases == ["prepared"]
+                and not self.controller.rejected
+                and program(fx.EXE, self.previous, 2) == self.original
+                and OLD.samefile(fx.EXE)
+                and program(OLD, self.previous, 2) == self.original
+                and program(NEW, self.candidate, 1) == self.replacement
+                and program(PINNED, self.candidate, 1) == self.staged,
+                "changed candidate allowed switching or rollback",
+            )
+        else:
+            self.record("switching")
+            check(
+                self.phases == ["prepared", "switching"]
+                and self.controller.rejected == [self.candidate]
+                and program(fx.EXE, self.candidate, 1) == self.staged
+                and program(OLD, self.previous, 1) == self.replacement
+                and program(PINNED, self.previous, 1) == self.original
+                and not os.path.lexists(NEW),
+                "changed rollback program allowed automatic recovery",
+            )
 
     def invalidate_snapshot(self):
         # The worker is blocked in its post-backup proxy query. The installed
@@ -395,7 +486,9 @@ class Publication:
                 and "人工核对" in private_json(fx.STATE / "update-job.json")["error"],
                 "unverified recovery was reported as a live installation",
             )
-            if case == "rollback-failed":
+            if case in REPLACEMENTS:
+                self.check_replacement()
+            elif case == "rollback-failed":
                 self.record("rollingBack")
                 check(
                     controller.rejected == [self.candidate, self.previous]
@@ -419,7 +512,13 @@ class Publication:
                     "unexpected schema allowed automatic rollback",
                 )
             journal = fx.digest(JOURNAL)
-            rejected(controller, VERIFY)
+            verify_exit = rejected(controller, VERIFY)
+            if case in REPLACEMENTS:
+                check(retained_evidence() == self.evidence, "verify changed the blocked installation")
+                publish_exit = rejected(controller, PUBLISH)
+                check(retained_evidence() == self.evidence, "publisher changed the blocked installation")
+                report["ownerRecheckExits"] = {"verify": verify_exit, "publish": publish_exit}
+                report["ownerChecksRefused"] = all(code > 0 for code in report["ownerRecheckExits"].values())
             check(fx.digest(JOURNAL) == journal, "owner check erased manual recovery evidence")
             report["manualRecovery"] = True
         else:
@@ -436,5 +535,16 @@ class Publication:
             report["backupRestoreVerified"] = True
         elif self.invalidated:
             check([p.name for p in backups()] == [self.invalidated], "failed backup evidence was lost")
+        elif case == "new-replaced":
+            # A stopped worker may have created a snapshot before rechecking the
+            # staged file. It must never bind it to a new journal phase.
+            snapshots = backups()
+            check(len(snapshots) <= 1, "unexpected snapshot count before switch")
+            if snapshots:
+                verify_backup(snapshots[0], self.binding["schema"])
+                report["backupRestoreVerified"] = True
         else:
             check(not backups() and case not in ("install", "rollback", *MANUAL), "unexpected backup state")
+        if case in REPLACEMENTS:
+            report["externalProgramPreserved"] = retained_evidence() == self.evidence
+            check(report["externalProgramPreserved"], "snapshot check changed the blocked installation")

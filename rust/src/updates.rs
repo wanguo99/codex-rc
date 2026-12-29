@@ -175,11 +175,15 @@ fn commit_id(text: &str) -> bool {
 
 fn status(dir: &Path) -> Api<Value> {
     let policy = read_named(dir, POLICY)?.unwrap_or_else(|| json!({}));
-    let mut cache = read_named(dir, CACHE)?.unwrap_or_else(|| json!({}));
-    let mut job = read_named(dir, JOB)?.unwrap_or_else(|| json!({}));
+    let cache = read_named(dir, CACHE)?.unwrap_or_else(|| json!({}));
+    let job = read_named(dir, JOB)?.unwrap_or_else(|| json!({}));
+    view(dir, &policy, cache, job)
+}
+
+fn view(dir: &Path, policy: &Value, mut cache: Value, mut job: Value) -> Api<Value> {
     let managed = policy["managed"] == true;
-    let channel = channel(&policy);
-    let publisher = managed::local_binding(dir, &policy);
+    let channel = channel(policy);
+    let publisher = managed::local_binding(dir, policy);
     let local_commit = cache["localCommit"]
         .as_str()
         .filter(|v| commit_id(v))
@@ -246,7 +250,7 @@ fn status(dir: &Path) -> Api<Value> {
         "source": if github {"github"} else {"local"},
         "localAvailable": publisher.is_some(), "localCommit": if github {None} else {local_commit},
         "period":period,"strategy":strategy,"revision":policy["revision"].as_str(),
-        "managed": managed, "configurable": (managed && policy["policyVersion"] == 2) || portable(&policy),
+        "managed": managed, "configurable": (managed && policy["policyVersion"] == 2) || portable(policy),
         "latest": latest, "currentCommit":cache["currentCommit"].as_str(), "channel": channel,
         "checkedAt": cache["checkedAt"].as_f64(), "installable": installable,
         "state":state,"installPhase":phase,"downloadedBytes":progress("downloadedBytes"),
@@ -455,7 +459,10 @@ fn enqueue(dir: &Path, actor: &Value, policy: &Value, request: &Request) -> Api<
     {
         return Err(conflict("已有更新任务正在处理，请稍后再试。"));
     }
-    let current = status(dir)?;
+    // Bind the queued manifest to the exact cache snapshot used to validate
+    // the displayed target. Another offer can have the same version number.
+    let saved = read_named(dir, CACHE)?.unwrap_or_else(|| json!({}));
+    let current = view(dir, policy, saved.clone(), existing)?;
     let expected = if current["source"] == "local" {
         &current["localCommit"]
     } else {
@@ -469,13 +476,7 @@ fn enqueue(dir: &Path, actor: &Value, policy: &Value, request: &Request) -> Api<
     {
         return Err(conflict("候选版本已变化，请重新检查。"));
     }
-    let offer = if install {
-        let saved =
-            read_named(dir, CACHE)?.ok_or_else(|| conflict("候选版本已变化，请重新检查。"))?;
-        offer(&saved)
-    } else {
-        Value::Null
-    };
+    let offer = if install { offer(&saved) } else { Value::Null };
     atomic_write(
         dir,
         JOB,
@@ -548,6 +549,38 @@ mod tests {
         assert_eq!(value["state"], "queued");
         assert_eq!(value["operationId"], operation.to_string());
         assert_eq!(value["error"], Value::Null);
+    }
+
+    #[test]
+    fn repeated_install_keeps_the_first_offer_even_when_its_version_is_reused() {
+        let (_root, dir) = private();
+        let actor = json!({"user_id":"owner"});
+        let policy = json!({"managed":true,"channel":"stable"});
+        let mut saved = json!({
+            "channel":"stable", "source":"github", "installable":true,
+            "latest":"1.2.3", "manifestHash":"a".repeat(64), "currentCommit":"0".repeat(40)
+        });
+        atomic_write(&dir, CACHE, &saved).unwrap();
+        let mut request = Request {
+            operation_id: Uuid::new_v4(),
+            action: Action::Install,
+            settings: None,
+            target: Some("1.2.2".to_owned()),
+        };
+        assert!(
+            matches!(enqueue(&dir, &actor, &policy, &request), Err(e) if e.0==StatusCode::CONFLICT)
+        );
+        assert!(!dir.join(JOB).exists());
+        request.target = Some("1.2.3".to_owned());
+        assert!(enqueue(&dir, &actor, &policy, &request).unwrap());
+        let first = read_named(&dir, JOB).unwrap().unwrap();
+        assert_eq!(first["target"], saved["latest"]);
+        assert_eq!(first["offer"], offer(&saved));
+        saved["manifestHash"] = json!("b".repeat(64));
+        atomic_write(&dir, CACHE, &saved).unwrap();
+        assert!(!enqueue(&dir, &actor, &policy, &request).unwrap());
+        assert_eq!(read_named(&dir, JOB).unwrap().unwrap(), first);
+        assert_ne!(first["offer"], offer(&saved));
     }
 
     #[test]
