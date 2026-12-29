@@ -76,6 +76,23 @@ def anchor(wid, run=2, group="A", kind="assertion", **extra):
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_browser_and_python_channels_cannot_mix_runtime_versions(self):
+        versions = dict(chromium="111", firefox="125", webkit="20.0")
+        nodes = {"A": {"v22.0.0"}, "B": {"v22.0.0"}}
+        self.assertEqual(
+            review.runtime_versions(nodes, versions, versions.copy()),
+            {"webNode": "v22.0.0", "pythonBrowsers": versions},
+        )
+        for invalid in [set(), {None}, {"v22.1.0"}, {"v22.0.0", "v22.1.0"}]:
+            with self.subTest(nodes=invalid), self.assertRaises(ValueError):
+                review.runtime_versions(nodes | {"B": invalid}, versions, versions)
+        for changes in [{"webkit": ""}, {"webkit": "20.1"}, {"extra": "1"}]:
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                review.runtime_versions(nodes, versions | changes, versions)
+        missing = dict(chromium="111", webkit="20.0")
+        with self.assertRaises(ValueError):
+            review.runtime_versions(nodes, missing, missing)
+
     def setUp(self):
         self.rows = review.observed([ONE, TWO, THREE])
         review.browser(self.rows, "A", browser({"chromium", "firefox", "webkit"}))

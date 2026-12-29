@@ -297,10 +297,26 @@ def coverage(lab, runs, group):
     return totals, group_selection(group, runs)
 
 
+def runtime_versions(nodes, services_versions, replay_versions):
+    """Only Python fixtures record the browser's actual version. Web runs record Node."""
+    require(
+        set(nodes) == set(GROUPS) and len(nodes["A"]) == 1 and nodes["A"] == nodes["B"] and all(nodes["A"]),
+        "Missing or mixed Node versions in browser runs",
+    )
+    require(
+        set(services_versions) == set(ENGINES)
+        and all(services_versions.values())
+        and services_versions == replay_versions,
+        "Missing or mixed Python fixture browser versions",
+    )
+    return dict(webNode=next(iter(nodes["A"])), pythonBrowsers=services_versions)
+
+
 def collect(commit, manifest):
     validate_manifest(manifest)
     batches = {"services": {}, "replay": {}}
     summary = dict(checkout=commit, engines=CORES, groups={})
+    nodes = {}
     rows = None
     for group in GROUPS:
         request = manifest[group]
@@ -315,6 +331,7 @@ def collect(commit, manifest):
             rows = observed(live)
         browser(rows, group, links)
         runs = report["runs"]
+        nodes[group] = {r.get("node") for r in runs.values() if "diagnostic" not in r}
         history_files, selections = coverage(lab, runs, group)
         summary["groups"][group] = dict(
             source=source,
@@ -350,6 +367,9 @@ def collect(commit, manifest):
                 require(candidate.get(key, audit.get(key)) == source[key], "Mixed A/B build evidence")
         summary[channel] = audit
         service(rows, details, channel)
+    summary["runtimeVersions"] = runtime_versions(
+        nodes, summary["services"]["versions"], summary["replay"]["versions"]
+    )
     summary["distinct"] = describe(rows, features)
     summary["exit"] = int(
         any(summary[name]["exit"] for name in batches)
