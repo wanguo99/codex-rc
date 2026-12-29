@@ -6,6 +6,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 
 from . import dependencies, rust
 from .artifacts import IncompleteAudit, frontend, receipt
@@ -37,7 +38,42 @@ def online(task, work, command):
     if task.offline and os.getenv("RC_ONLINE_AUDIT") != "1":
         print("Live audit required. Allow audit network access with RC_ONLINE_AUDIT=1.", file=sys.stderr)
         raise IncompleteAudit()
-    run(task, work, command, network=True, label="audit")
+    # The policy script requires a complete JSON response. A scanner that lost
+    # its connection can also fail parsing empty input. Keep this distinct from
+    # an actual policy violation and never retry a reported finding.
+    network_error = re.compile(
+        r"requests\.exceptions\.(?:SSLError|ConnectionError|ReadTimeout|ConnectTimeout):"
+        r"|(?:^|\s)(?:EAI_AGAIN|ECONNRESET|ETIMEDOUT|ENOTFOUND)(?:$|\s)",
+        re.M,
+    )
+    output = work / "audit.log"
+    scanner = "npm" if command.startswith("npm ") else "pip-audit"
+    report = work / "result/audit.json"
+    for attempt in range(1, 4):
+        output.unlink(missing_ok=True)
+        try:
+            run(task, work, command + " >/work/audit.log 2>&1", network=True, label="audit")
+        except subprocess.CalledProcessError as error:
+            if not output.is_file() or output.is_symlink():
+                raise
+            log = output.read_text(errors="replace")
+            unavailable = network_error.search(log) and (
+                "JSONDecodeError:" in log if scanner == "pip-audit" else "vulnerabilities" not in log
+            )
+            if not unavailable:
+                write(report, dict(scanner=scanner, attempts=attempt, status="failed"))
+                print(log, file=sys.stderr)
+                raise
+            print(f"{scanner} could not reach its registry (attempt {attempt}/3).", file=sys.stderr)
+            if attempt == 3:
+                write(report, dict(scanner=scanner, attempts=attempt, status="unavailable"))
+                raise IncompleteAudit() from error
+            time.sleep(attempt * 2)
+        else:
+            require(output.is_file() and not output.is_symlink(), "Missing audit output")
+            print(output.read_text(errors="replace"), flush=True)
+            write(report, dict(scanner=scanner, attempts=attempt, status="verified"))
+            return
 
 
 def accessibility_fixture(task, work):
@@ -115,7 +151,7 @@ cargo test --frozen""",
         work,
         """ruff check backend tests scripts
 ruff format --check backend tests scripts
-python -B -W error -m unittest discover -b -s tests -v""",
+python -B -W error -m scripts.build.python_tests""",
         label="python-test",
     )
     if task.rust:

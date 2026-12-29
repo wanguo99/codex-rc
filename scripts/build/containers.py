@@ -124,6 +124,7 @@ def run(task, work, command, *, builder=None, network=False, env=None, mounts=()
         "PYTHONPATH": "/work/src/backend",
         "PIP_DISABLE_PIP_VERSION_CHECK": "1",
         "PLAYWRIGHT_BROWSERS_PATH": "/work/browsers",
+        "BUILD_JOBS": os.environ["BUILD_JOBS"],
         "CARGO_BUILD_JOBS": os.environ["BUILD_JOBS"],
         "CARGO_NET_OFFLINE": "true",
         "npm_config_offline": "false" if network else "true",

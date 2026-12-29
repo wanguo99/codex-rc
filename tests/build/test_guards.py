@@ -78,6 +78,7 @@ class GuardTests(unittest.TestCase):
             self.assertEqual(args[args.index("--network") + 1], "none")
             self.assertIn("--read-only", args)
             self.assertIn("--cap-drop=ALL", args)
+            self.assertIn("BUILD_JOBS=3", args)
             self.assertIn("CARGO_BUILD_JOBS=3", args)
             self.assertNotIn("synthetic", " ".join(args))
             self.assertNotIn("/private", " ".join(args))
