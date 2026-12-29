@@ -168,10 +168,14 @@ export function useSessionCatalog(
     // previous binding. Keep only the slot until fresh rows arrive.
     replaceCatalog(target, { kind: 'loading', target })
   }
-  function removeRow(scope: SessionRef, retire = false) {
+  function removeRow(
+    scope: SessionRef,
+    retire = false,
+    interrupt: (scope: SessionRef) => void = (s) => cancelReads?.(s),
+  ) {
     // A previously started directory or continuation can still contain
     // this row, even after the service confirmed its removal.
-    cancelReads?.(scope)
+    interrupt(scope)
     if (retire) {
       inputTimes.delete(rowKey(scope))
       if (restoredRow.value && rowKey(restoredRow.value) === rowKey(scope)) restoredRow.value = null

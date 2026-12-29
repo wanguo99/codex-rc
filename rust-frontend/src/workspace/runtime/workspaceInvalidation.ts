@@ -126,12 +126,11 @@ export function useWorkspaceInvalidation(resolve: () => Owners) {
     const owners = resolve()
     // A directory response started before this denial is not evidence of
     // restored access, even when the target still has the same epoch.
-    owners.cancelDirectory(scope)
+    owners.projection.removeRow(scope, true, owners.cancelDirectory)
     owners.revokePositions(scope)
     owners.clearLocator(scope)
     owners.reader.revoke(scope)
     owners.forgetTerminal(scope)
-    owners.projection.removeRow(scope, true)
     const { pending } = owners
     const key = scopeKey(scope)
     pending.value = pending.value.map((index) =>

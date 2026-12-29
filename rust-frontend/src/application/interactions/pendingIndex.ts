@@ -70,6 +70,7 @@ export function usePendingIndex(
   // A catalog refresh and a live invalidation can overlap. Never let a late
   // failure disable a newer verified snapshot, or a late success undo a hold.
   let readSequence = 0
+  const retired = new Map<string, number>()
   const checks = reactive(
     new Map<string, { epoch: string; sequence: number; failures: number; notice: string }>(),
   )
@@ -145,7 +146,8 @@ export function usePendingIndex(
   // The periodic catalog refresh and the live invalidation can request the
   // same index. Share its retries, but let a new control revision read now.
   const indices = createSharedSnapshotReads<EnvironmentScope, PendingRead>(
-    ({ target, epoch }) => JSON.stringify([target, epoch, versions.value?.[target]?.revision]),
+    ({ target, epoch }) =>
+      JSON.stringify([target, epoch, versions.value?.[target]?.revision, retired.get(target)]),
     (scope) =>
       interactionConnected(scope)
         ? JSON.stringify([pendingGeneration, pendingAuthorization.get(scope.target)])
@@ -173,9 +175,11 @@ export function usePendingIndex(
     return read
   }
   function currentRead(read: PendingRead, allowExpired = false) {
-    const { scope } = read
+    const { scope, error } = read
     return (
       read.sequence > 0 &&
+      (read.sequence > (retired.get(scope.target) ?? 0) ||
+        (error instanceof ApiError && [401, 403, 404].includes(error.status))) &&
       read.generation === pendingGeneration &&
       read.authorization === (pendingAuthorization.get(scope.target) ?? 0) &&
       identityCurrent(allowExpired ? undefined : read.signal) &&
@@ -278,8 +282,12 @@ export function usePendingIndex(
     pending.value = [...pending.value.filter((item) => item.target !== target), accepted]
   }
 
-  // A single forbidden row retires any earlier aggregate read. Other
-  // sessions on the same target keep their verified details and responses.
+  // A session refusal cannot establish target access. Do not commit or share
+  // an older success, but still handle a refusal from the in-flight index.
+  function retireIndexReads(target: string) {
+    retired.set(target, readSequence)
+    queuedPending.delete(target)
+  }
   function cancelIndexReads(target: string) {
     indices.invalidate(target)
     pendingReads.get(target)?.controller.abort()
@@ -288,6 +296,7 @@ export function usePendingIndex(
   }
   function invalidatePendingTarget(target: string) {
     cancelIndexReads(target)
+    retired.delete(target)
     checks.delete(target)
     pendingAuthorization.set(target, (pendingAuthorization.get(target) ?? 0) + 1)
     invalidateDetails(target)
@@ -301,6 +310,7 @@ export function usePendingIndex(
     pendingGeneration++
     indices.invalidate()
     checks.clear()
+    retired.clear()
     pendingAuthorization.clear()
     for (const { controller } of pendingReads.values()) controller.abort()
     pendingReads.clear()
@@ -338,6 +348,7 @@ export function usePendingIndex(
     readIndex,
     currentIndexRead: currentRead,
     publishIndex,
+    retireIndexReads,
     cancelIndexReads,
     denyPendingTarget,
     cancelPendingReads,

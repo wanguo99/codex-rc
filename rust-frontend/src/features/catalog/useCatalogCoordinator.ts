@@ -90,11 +90,11 @@ export function useCatalogCoordinator<P extends PendingRead>(options: Options<P>
   }
   // A single refresh owns multiple independently authorized targets. Retire
   // only reads which could contain the denied row, including any locator.
-  const activeReads = new Map<string, () => void>()
+  const activeReads = new Map<string, (checkAccess: boolean) => void>()
   const changedAccounts = new Set<string>()
-  function cancelDirectory(scope: EnvironmentScope, resetDepth = false) {
-    changedAccounts.delete(scope.target)
-    activeReads.get(scope.target)?.()
+  function cancelDirectory(scope: EnvironmentScope, resetDepth = false, checkAccess = false) {
+    if (!checkAccess) changedAccounts.delete(scope.target)
+    activeReads.get(scope.target)?.(checkAccess)
     pagination.cancelPage(scope, resetDepth)
   }
   function recheckAccount({ target }: EnvironmentScope) {
@@ -117,13 +117,17 @@ export function useCatalogCoordinator<P extends PendingRead>(options: Options<P>
       const pageFailures: string[] = []
       failures.set(target, pageFailures)
       const targetCtl = new AbortController()
-      const currentRefresh = () => currentWorkspace() && !targetCtl.signal.aborted
-      activeReads.set(target, () => {
+      const selection = new AbortController()
+      const currentAccess = () => currentWorkspace() && !targetCtl.signal.aborted
+      const currentRefresh = () => currentAccess() && !selection.signal.aborted
+      activeReads.set(target, (checkAccess) => {
         if (targetCtl.signal.aborted) return
         interrupted.add(target)
-        targetCtl.abort()
+        selection.abort()
+        if (!checkAccess) targetCtl.abort()
       })
       const signal = AbortSignal.any([refreshSignal, targetCtl.signal, AbortSignal.timeout(12000)])
+      const selectionSignal = AbortSignal.any([signal, selection.signal])
       const known = versions.value?.[target]
       let indexScope = known ? { target, epoch: known.epoch } : null
       // A newer WSS epoch may already own the drafts and pending positions
@@ -136,10 +140,10 @@ export function useCatalogCoordinator<P extends PendingRead>(options: Options<P>
         loading.value = false
       }
       function stopAfterFailure(error: unknown) {
-        if (!currentRefresh()) return true
+        if (!currentAccess()) return true
         const kind = classify(error)
         if (kind === 'expired') throw error
-        if (kind !== 'denied') return false
+        if (kind !== 'denied') return !currentRefresh()
         denyTarget()
         return true
       }
@@ -170,127 +174,136 @@ export function useCatalogCoordinator<P extends PendingRead>(options: Options<P>
           retainedHistory = true
         }
       }
-      // The loaded projection is independent of the native historical catalog.
-      // Empty/search/archive views retain the authoritative native pagination.
-      if (!requested.archived && !requested.search) {
-        try {
-          activePage = await source.readActiveCatalog(target, signal)
-          if (!currentRefresh() || !scopeValid(activePage)) return
-          if (!indexScope || indexScope.epoch !== activePage.epoch) {
-            indexScope = { target, epoch: activePage.epoch }
-            indexRead = readIndex(indexScope, signal)
+      await readPages()
+      // A row may be refused while the target's independently authorized
+      // GETs are still in flight. Keep their failures, never their old rows.
+      if (selection.signal.aborted && currentAccess() && indexRead) {
+        const read = await indexRead
+        if (currentIndexRead(read, true) && indexScope && scopeValid(indexScope)) stopAfterFailure(read.error)
+      }
+      async function readPages() {
+        // The loaded projection is independent of the native historical catalog.
+        // Empty/search/archive views retain the authoritative native pagination.
+        if (!requested.archived && !requested.search) {
+          try {
+            activePage = await source.readActiveCatalog(target, signal)
+            if (!currentRefresh() || !scopeValid(activePage)) return
+            if (!indexScope || indexScope.epoch !== activePage.epoch) {
+              indexScope = { target, epoch: activePage.epoch }
+              indexRead = readIndex(indexScope, signal)
+            }
+            const activity = await indexRead
+            if (!currentRefresh() || !scopeValid(activePage)) return
+            if (activity && !currentIndexRead(activity, !activity.index)) {
+              schedule()
+              return
+            }
+            if (isDeniedOrExpired(activity?.error)) throw activity?.error
+            if (activity?.index && (activePage.rows.length || currentRowScope(activePage))) {
+              // Recovery can finish after logout or a target epoch change. A
+              // rejected check must stop the history request as well as the paint.
+              if (
+                !(await props.revalidateRecovery(props.identity, refreshSignal)) ||
+                !currentRefresh() ||
+                !scopeValid(activePage)
+              )
+                return
+              publishIndex(activity)
+              const prior = current.value
+              if (
+                prior?.loaded &&
+                scopeKey(prior) === scopeKey(activePage) &&
+                loadedState(activePage, prior.threadId) === false
+              )
+                options.unloaded(prior)
+              // Retain only prior passive history for this still-authorized epoch
+              // until the new bounded native page arrives; do not keep stale live state.
+              const old = catalog.value.find((item) => item.kind === 'ready' && resultTarget(item) === target)
+              const liveIds = new Set(activePage.loadedIds)
+              const oldLive = old?.kind === 'ready' ? new Set(old.page.loadedIds) : null
+              const passive =
+                old?.kind === 'ready' && old.page.epoch === activePage.epoch
+                  ? old.page.rows.filter(
+                      (row) => row.status === 'notLoaded' && !oldLive?.has(row.id) && !liveIds.has(row.id),
+                    )
+                  : []
+              lastProjection = { ...activePage, rows: [...activePage.rows, ...passive] }
+              replaceCatalog(target, { kind: 'ready', page: lastProjection })
+              loading.value = false
+              earlySelection = await options.onActive(activePage, selectionSignal)
+              if (!currentRefresh() || !scopeValid(activePage)) return
+            }
+          } catch (error) {
+            if (stopAfterFailure(error)) return
+            activePage = null
           }
-          const activity = await indexRead
-          if (!currentRefresh() || !scopeValid(activePage)) return
-          if (activity && !currentIndexRead(activity, !activity.index)) {
+        }
+        try {
+          page = await source.readTargetCatalog(target, requested, signal)
+          if (!currentRefresh()) return
+          if (!scopeValid(page)) {
             schedule()
             return
           }
-          if (isDeniedOrExpired(activity?.error)) throw activity?.error
-          if (activity?.index && (activePage.rows.length || currentRowScope(activePage))) {
-            // Recovery can finish after logout or a target epoch change. A
-            // rejected check must stop the history request as well as the paint.
-            if (
-              !(await props.revalidateRecovery(props.identity, refreshSignal)) ||
-              !currentRefresh() ||
-              !scopeValid(activePage)
+          if (!indexScope || indexScope.epoch !== page.epoch) {
+            indexScope = { target, epoch: page.epoch }
+            indexRead = readIndex(indexScope, signal)
+          }
+          const count = requestedDepth(page)
+          try {
+            await continueCatalog(
+              page,
+              count,
+              (scope, cursor) => source.readCatalogPage(scope, requested, cursor, signal),
+              (next) => {
+                page = next
+                depth++
+              },
+              () => currentRefresh() && !!page && scopeValid(page),
             )
-              return
-            publishIndex(activity)
-            const prior = current.value
-            if (
-              prior?.loaded &&
-              scopeKey(prior) === scopeKey(activePage) &&
-              loadedState(activePage, prior.threadId) === false
-            )
-              options.unloaded(prior)
-            // Retain only prior passive history for this still-authorized epoch
-            // until the new bounded native page arrives; do not keep stale live state.
-            const old = catalog.value.find((item) => item.kind === 'ready' && resultTarget(item) === target)
-            const liveIds = new Set(activePage.loadedIds)
-            const oldLive = old?.kind === 'ready' ? new Set(old.page.loadedIds) : null
-            const passive =
-              old?.kind === 'ready' && old.page.epoch === activePage.epoch
-                ? old.page.rows.filter(
-                    (row) => row.status === 'notLoaded' && !oldLive?.has(row.id) && !liveIds.has(row.id),
-                  )
-                : []
-            lastProjection = { ...activePage, rows: [...activePage.rows, ...passive] }
-            replaceCatalog(target, { kind: 'ready', page: lastProjection })
-            loading.value = false
-            earlySelection = await options.onActive(activePage, signal)
-            if (!currentRefresh() || !scopeValid(activePage)) return
+          } catch (error) {
+            if (isDeniedOrExpired(error)) throw error
+            failedHistory(error)
           }
         } catch (error) {
-          if (stopAfterFailure(error)) return
-          activePage = null
+          if (refreshSignal.aborted || stopAfterFailure(error)) return
+          if (activePage) failedHistory(error)
+          page ??= activePage
         }
-      }
-      try {
-        page = await source.readTargetCatalog(target, requested, signal)
+        if (activePage && page && activePage !== page && activePage.epoch === page.epoch)
+          page = mergeActiveCatalog(activePage, page)
+        const result = indexRead ? await indexRead : null
         if (!currentRefresh()) return
-        if (!scopeValid(page)) {
+        // A history timeout can expire the shared deadline after the index was
+        // verified. Keep the existing index and still check its authorization.
+        if (result && !currentIndexRead(result, !result.index || retainedHistory)) {
           schedule()
           return
         }
-        if (!indexScope || indexScope.epoch !== page.epoch) {
-          indexScope = { target, epoch: page.epoch }
-          indexRead = readIndex(indexScope, signal)
+        if (classify(result?.error) === 'expired') throw result?.error
+        if (!(await props.revalidateRecovery(props.identity, refreshSignal)) || !currentRefresh()) return
+        if (classify(result?.error) === 'denied') return denyTarget()
+        if (page && !scopeValid(page)) {
+          schedule()
+          return
         }
-        const count = requestedDepth(page)
-        try {
-          await continueCatalog(
-            page,
-            count,
-            (scope, cursor) => source.readCatalogPage(scope, requested, cursor, signal),
-            (next) => {
-              page = next
-              depth++
-            },
-            () => currentRefresh() && !!page && scopeValid(page),
-          )
-        } catch (error) {
-          if (isDeniedOrExpired(error)) throw error
-          failedHistory(error)
+        if (indexScope && !scopeValid(indexScope)) {
+          schedule()
+          return
         }
-      } catch (error) {
-        if (refreshSignal.aborted || stopAfterFailure(error)) return
-        if (activePage) failedHistory(error)
-        page ??= activePage
-      }
-      if (activePage && page && activePage !== page && activePage.epoch === page.epoch)
-        page = mergeActiveCatalog(activePage, page)
-      const result = indexRead ? await indexRead : null
-      if (!currentRefresh()) return
-      // A history timeout can expire the shared deadline after the index was
-      // verified. Keep the existing index and still check its authorization.
-      if (result && !currentIndexRead(result, !result.index || retainedHistory)) {
-        schedule()
-        return
-      }
-      if (classify(result?.error) === 'expired') throw result?.error
-      if (!(await props.revalidateRecovery(props.identity, refreshSignal)) || !currentRefresh()) return
-      if (classify(result?.error) === 'denied') return denyTarget()
-      if (page && !scopeValid(page)) {
-        schedule()
-        return
-      }
-      if (indexScope && !scopeValid(indexScope)) {
-        schedule()
-        return
-      }
-      if (result) publishIndex(result)
-      else options.forgetIndex(target)
-      if (!page) {
-        replaceCatalog(target, { kind: 'unavailable', target })
-        if (!indexScope) options.unavailable(target)
+        if (result) publishIndex(result)
+        else options.forgetIndex(target)
+        if (!page) {
+          replaceCatalog(target, { kind: 'unavailable', target })
+          if (!indexScope) options.unavailable(target)
+          loading.value = false
+          return
+        }
+        replaceCatalog(target, { kind: 'ready', page })
+        completedDepths.set(scopeKey(page), depth)
         loading.value = false
-        return
+        await options.onReady(page, selectionSignal, earlySelection, currentRefresh, reportHistory)
       }
-      replaceCatalog(target, { kind: 'ready', page })
-      completedDepths.set(scopeKey(page), depth)
-      loading.value = false
-      await options.onReady(page, signal, earlySelection, currentRefresh, reportHistory)
     }
     try {
       await runCatalogRefresh(allowed, priority, currentWorkspace, readTarget)

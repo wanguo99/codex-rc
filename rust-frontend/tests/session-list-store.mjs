@@ -2890,6 +2890,53 @@ test('W08-033/034/035: denial in the live, pending or saved request revokes only
   }
 })
 
+for (const final of ['denied', 'expired', 'transient', 'new epoch', 'new binding', 'logout']) {
+  test('W08-033/035 W18-712 a refused row cannot mask an independent index check · ' + final, async (t) => {
+    const index = Promise.withResolvers()
+    const live = Promise.withResolvers()
+    const row = { ...east, threadId: 'same' }
+    const sibling = { ...east, threadId: 'sibling' }
+    const initial = page(east, [thread('same', 10), thread('sibling', 20)])
+    let targetSignal
+    const s = coordinated(
+      t,
+      {
+        readActiveCatalog: () => live.promise,
+        readTargetCatalog: assert.fail,
+      },
+      {
+        readIndex: (_, signal) => {
+          targetSignal = signal
+          return index.promise
+        },
+      },
+    )
+    let epoch = east.epoch
+    const { scopeValid } = s.access
+    s.access.scopeValid = (scope) => scope.epoch === epoch && scopeValid(scope)
+    s.catalog.value = [ready(initial)]
+    const reading = s.read()
+    await settled()
+    s.removeRow(row, true, (scope) => s.coordinator.cancelDirectory(scope, false, true))
+    assert.equal(targetSignal.aborted, false)
+    assert.equal(s.currentRow(row), undefined)
+    assert.equal(s.currentRow(sibling).thread.lastInputAt, 20)
+    live.resolve(initial)
+    await settled()
+    if (final === 'new epoch') epoch = 'next'
+    if (final === 'new binding') s.coordinator.cancelDirectory(east, true)
+    if (final === 'logout') s.scope.abort()
+    assert.equal(targetSignal.aborted, final === 'new binding' || final === 'logout')
+    const error = new ApiError('fixture', final === 'expired' ? 401 : final === 'transient' ? 503 : 404)
+    index.resolve({ index: null, error })
+    if (final === 'expired') await assert.rejects(reading, error)
+    else await reading
+    assert.equal(s.currentRow(row), undefined)
+    assert.equal(!!s.currentRow(sibling), final !== 'denied')
+    assert.deepEqual(s.events, final === 'denied' ? ['denied'] : [])
+  })
+}
+
 for (const phase of ['live', 'history', 'continuation', 'index revalidation']) {
   test('W08-032/034: an obsolete denial cannot revoke the next epoch during ' + phase, async (t) => {
     const entered = Promise.withResolvers(),

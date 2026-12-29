@@ -274,8 +274,8 @@ const {
   forgetListState,
   revokePositions: positions.revoke,
   cancelDirectory(scope) {
-    cancelIndexReads(scope.target)
-    cancelCatalogReads(scope)
+    retireIndexReads(scope.target)
+    cancelCatalogReads(scope, false, true)
   },
   forgetTerminal,
   forgetTerminalTarget,
@@ -1269,7 +1269,7 @@ const {
   readIndex,
   currentIndexRead,
   publishIndex,
-  cancelIndexReads,
+  retireIndexReads,
   denyPendingTarget,
   cancelPendingReads,
   applyPendingVersions,

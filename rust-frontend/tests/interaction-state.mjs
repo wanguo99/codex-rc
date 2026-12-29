@@ -17,7 +17,7 @@ const { useSessionInteractions } = await vite.ssrLoadModule(
   '/src/features/interactions/useSessionInteractions.ts',
 )
 const { ApiV2Adapter } = await vite.ssrLoadModule('/src/adapters/v2/workspace.ts')
-const { bindSessionDevice } = await vite.ssrLoadModule('/src/adapters/http/client.ts')
+const { ApiError, bindSessionDevice } = await vite.ssrLoadModule('/src/adapters/http/client.ts')
 const { readInteractionRequests } = await vite.ssrLoadModule('/src/adapters/v2/interactions.ts')
 
 const { useWorkspaceInvalidation } = await vite.ssrLoadModule(
@@ -781,6 +781,61 @@ test('W18-795 a failed index refresh preserves a verified dot ahead of the catal
   assert.equal(store.rowAttention(other), false)
   assert.deepEqual(calls, Array(3).fill(['/api/v2/targets/east/pending', 'GET']))
 })
+
+for (const result of [200, 401, 403, 404, 503, 'new epoch', 'new binding', 'stop']) {
+  test('W08-035 W18-712 a session refusal keeps only current index denials · ' + result, async (t) => {
+    const calls = []
+    const gates = []
+    const { store, pending, versions, read } = setup(t, {
+      readPendingIndex(scope, signal) {
+        const gate = Promise.withResolvers()
+        gates.push({ scope, signal, ...gate })
+        return gate.promise
+      },
+      expire: () => calls.push('expire'),
+      denyTarget: (target) => calls.push(target),
+    })
+    const sibling = { ...east, threadId: 'sibling' }
+    pending.value[0].items.push(...index(sibling).items)
+    ;(await read(sibling)).drafts.get('one').values.q = '同目标的另一个答复'
+    const signal = new AbortController().signal
+    const catalog = store.readIndex(east, signal)
+    const live = store.refreshChangedPending(east)
+    assert.equal(gates.length, 1)
+    store.retireIndexReads(east.target)
+    pending.value = [index(sibling), index(west)]
+    assert.equal(gates[0].signal.aborted, false)
+    if (result === 'new epoch') {
+      const previous = versions.value
+      versions.value = { ...previous, east: { epoch: 'next', revision: 1 } }
+      store.applyPendingVersions(versions.value, previous)
+    }
+    if (result === 'new binding') store.denyPendingTarget(east.target)
+    if (result === 'stop') store.cancelPendingReads()
+    if (typeof result === 'string') assert.equal(gates[0].signal.aborted, true)
+    const fresh = result === 200 ? store.readIndex(east, signal) : null
+    if (fresh) {
+      assert.equal(gates.length, 2)
+      gates[0].resolve(index(east))
+    } else gates[0].reject(new ApiError('fixture', typeof result === 'number' ? result : 404))
+    const old = await catalog
+    await live
+    store.publishIndex(old)
+    assert.deepEqual(calls, result === 401 ? ['expire'] : [403, 404].includes(result) ? ['east'] : [])
+    assert.equal(store.currentIndexRead(old, true), [401, 403, 404].includes(result))
+    assert.equal(store.interactionStatus(west), 'ready')
+    if (fresh || result === 503) {
+      assert.equal(store.interactionStatus(east), 'done')
+      assert.equal(store.interactionStatus(sibling), 'ready')
+      assert.equal((await read(sibling)).drafts.get('one').values.q, '同目标的另一个答复')
+    }
+    if (fresh) {
+      gates[1].resolve(index(east))
+      store.publishIndex(await fresh)
+      assert.equal(store.interactionStatus(east), 'ready')
+    }
+  })
+}
 
 test('W18-712 a forbidden session retires earlier index reads without losing other answers', async (t) => {
   const requests = []

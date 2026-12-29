@@ -12,7 +12,25 @@ from fe13_mapping_sources import PRODUCT, contents, parts
 # number. A changed or duplicated fragment must be reviewed again.
 REQUEST = "rust-frontend/src/application/commands/usePlanRequest.ts"
 DETAILS = "rust-frontend/src/application/queries/taskDetails.ts"
+CATALOG = "rust-frontend/src/features/catalog/useCatalogCoordinator.ts"
 REPLACEMENTS = {
+    # FE13.14 keeps these publications inside readPages, under the session
+    # guard. The outer read still checks target refusals after a row is gone.
+    f"{CATALOG}:175": (CATALOG, "if (!requested.archived && !requested.search) {"),
+    f"{CATALOG}:199": (CATALOG, "publishIndex(activity)"),
+    f"{CATALOG}:200": (CATALOG, "const prior = current.value"),
+    f"{CATALOG}:219": (CATALOG, "replaceCatalog(target, { kind: 'ready', page: lastProjection })"),
+    f"{CATALOG}:232": (CATALOG, "if (!scopeValid(page)) {"),
+    f"{CATALOG}:240": (CATALOG, "const count = requestedDepth(page)"),
+    f"{CATALOG}:261": (
+        CATALOG,
+        "if (activePage && page && activePage !== page && activePage.epoch === page.epoch)",
+    ),
+    f"{CATALOG}:267": (
+        CATALOG,
+        "if (result && !currentIndexRead(result, !result.index || retainedHistory)) {",
+    ),
+    f"{CATALOG}:290": (CATALOG, "replaceCatalog(target, { kind: 'ready', page })"),
     f"{DETAILS}:110-117": (DETAILS, "if (quiet && actionError.value)"),
     f"{DETAILS}:161-169": (DETAILS, "if (!attached && was) invalidate()"),
     f"{DETAILS}:173": (DETAILS, "if (!writing.value) busy.value = false"),
