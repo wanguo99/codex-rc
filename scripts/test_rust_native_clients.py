@@ -30,7 +30,7 @@ async def server(host, phase, channels):
     )
     async with (
         offline_provider() as (flags, model),
-        private_codex(host, flags=flags, standard_socket=True) as native,
+        private_codex(host, flags=flags, standard_socket=True, loopback=True) as native,
         unix_connect(str(host.path), uri="ws://localhost/", proxy=None) as ws,
         proxy_bridge(host, native, channels),
         host.listen(native=True),

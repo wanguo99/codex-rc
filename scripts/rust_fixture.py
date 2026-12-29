@@ -580,7 +580,55 @@ async def session_check(host, url, root, password, path, epoch, stubs):
 
 
 @asynccontextmanager
-async def private_codex(host, *, flags=(), standard_socket=False):
+async def fixture_loopback(path, port, process):
+    """Route bytes inside the networkless CLI fixture, without parsing RPC."""
+    active = set()
+
+    async def pump(source, sink):
+        while data := await source.read(65536):
+            sink.write(data)
+            await sink.drain()
+
+    async def bridge(reader, writer):
+        task = asyncio.current_task()
+        active.add(task)
+        remote = None
+        streams = []
+        try:
+            stream, remote = await asyncio.open_connection("127.0.0.1", port)
+            streams = [asyncio.create_task(pump(reader, remote)), asyncio.create_task(pump(stream, writer))]
+            await asyncio.wait(streams, return_when=asyncio.FIRST_COMPLETED)
+        finally:
+            for stream in streams:
+                stream.cancel()
+            if remote is not None:
+                remote.close()
+            writer.close()
+            await asyncio.gather(*streams, return_exceptions=True)
+            active.discard(task)
+
+    async with asyncio.timeout(12), httpx.AsyncClient(trust_env=False) as client:
+        while True:
+            if process.returncode is not None:
+                raise AssertionError("The isolated WebSocket listener exited")
+            try:
+                if (await client.get(f"http://127.0.0.1:{port}/readyz")).status_code == 200:
+                    break
+            except httpx.ConnectError:
+                pass
+            await asyncio.sleep(0.05)
+    try:
+        async with await asyncio.start_unix_server(bridge, path=path):
+            path.chmod(0o600)
+            yield
+    finally:
+        for task in active:
+            task.cancel()
+        await asyncio.gather(*active, return_exceptions=True)
+
+
+@asynccontextmanager
+async def private_codex(host, *, flags=(), standard_socket=False, loopback=False):
     """Foreground process with no inherited login, proxy, or Codex environment."""
     import shutil
 
@@ -597,6 +645,16 @@ async def private_codex(host, *, flags=(), standard_socket=False):
     if standard_socket:
         host.path = data / "app-server-control" / "app-server-control.sock"
         host.path.parent.mkdir(mode=0o700, exist_ok=True)
+    listen = f"unix://{host.path}"
+    if loopback:
+        import socket
+        from rust_cli import free_port
+
+        if not standard_socket or {name for _, name in socket.if_nameindex()} != {"lo"}:
+            raise RuntimeError("The native listener requires a private loopback namespace")
+        port = free_port()
+        listen = f"ws://127.0.0.1:{port}"
+        print("Isolated native WebSocket listener, local fixture socket and official CLI proxy")
     version = await asyncio.create_subprocess_exec(
         cli,
         "--version",
@@ -612,7 +670,7 @@ async def private_codex(host, *, flags=(), standard_socket=False):
         "app-server",
         *flags,
         "--listen",
-        f"unix://{host.path}",
+        listen,
         cwd=home,
         env=env,
         stdin=asyncio.subprocess.DEVNULL,
@@ -620,6 +678,10 @@ async def private_codex(host, *, flags=(), standard_socket=False):
         stderr=asyncio.subprocess.DEVNULL,
     )
     try:
+        if loopback:
+            async with fixture_loopback(host.path, port, process):
+                yield cli, home, env
+            return
         async with asyncio.timeout(12):
             while not host.path.is_socket():
                 if process.returncode is not None:

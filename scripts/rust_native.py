@@ -213,7 +213,7 @@ async def exercise(root):
     cwd.mkdir()
     async with (
         offline_provider() as (flags, model),
-        private_codex(host, flags=flags, standard_socket=True) as server,
+        private_codex(host, flags=flags, standard_socket=True, loopback=True) as server,
     ):
         async with unix_connect(str(host.path), uri="ws://localhost/", proxy=None) as ws:
             peer = Peer(ws)
@@ -389,7 +389,7 @@ async def exercise(root):
     # a new one. RC never restarts or stops a daemon.
     async with (
         offline_provider() as (flags, model),
-        private_codex(host, flags=flags, standard_socket=True) as server,
+        private_codex(host, flags=flags, standard_socket=True, loopback=True) as server,
     ):
         async with (
             unix_connect(str(host.path), uri="ws://localhost/", proxy=None) as ws,
