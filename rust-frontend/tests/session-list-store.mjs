@@ -59,6 +59,12 @@ const { useProjectFileUpload } = await vite.ssrLoadModule('/src/features/compose
 const { useAttachments } = await vite.ssrLoadModule('/src/features/composer/useAttachments.ts')
 const { useSessionDrafts } = await vite.ssrLoadModule('/src/features/composer/draftsStore.ts')
 const { useDraftRecovery } = await vite.ssrLoadModule('/src/features/composer/useDraftRecovery.ts')
+// Finish top-level Vite requests before a filtered test can install mock timers or close the server.
+const { runCatalogRefresh, continueCatalog } = await vite.ssrLoadModule(
+  '/src/features/catalog/catalogRefresh.ts',
+)
+const { useCatalogCoordinator } = await vite.ssrLoadModule('/src/features/catalog/index.ts')
+const { useOperationPanel } = await vite.ssrLoadModule('/src/features/operations/operationPanel.ts')
 
 const east = { target: 'east', epoch: 'first' }
 const west = { target: 'west', epoch: 'first' }
@@ -2591,12 +2597,6 @@ test('offscreen sort changes release pending reads and an on-screen clock does n
   )
   assert.equal(s.visibleRows.value[1].thread.lastMessageAt, 30)
 })
-
-const { runCatalogRefresh, continueCatalog } = await vite.ssrLoadModule(
-  '/src/features/catalog/catalogRefresh.ts',
-)
-
-const { useCatalogCoordinator } = await vite.ssrLoadModule('/src/features/catalog/index.ts')
 
 function coordinated(t, source, options = {}) {
   const projection = state(t)
@@ -5244,8 +5244,6 @@ test('W08-058/064/070: timed-out continuation is visible, retry is explicit and 
     ['a', 'a', 'b', 'b'],
   )
 })
-
-const { useOperationPanel } = await vite.ssrLoadModule('/src/features/operations/operationPanel.ts')
 
 function operationEntry() {
   const scope = effectScope()
