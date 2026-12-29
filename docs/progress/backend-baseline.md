@@ -51,3 +51,29 @@ bash scripts/verify-rust-container.sh unit test_ssh_access test_rust_linux_gate 
 bash scripts/verify-rust-container.sh cargo fmt clippy build all release-vectors release-journal personal-import release-chain
 bash scripts/verify-rust-container.sh schema
 ```
+
+## BASE-04 新旧清单分版
+
+实现 `1b731026`。默认核对 `e31dde22` 实际提交的产品、统一清单、主线验证脚本及契约。`baseline.json.main` 指向清单最初全量调查，保留 `ee625a36`。历史入口在 Git 对象中读取 `96bfb982` 的清单、`dc3b2d55` 的进度和批次锚点。两版的分支 Rust 原始定位仍从导入版本读取。当前主线测试定位以新提交为准。旧补证只能补原有记录，新证据绑定合并后的实现提交及主线快照。
+
+| 本批核对 | 实测 |
+| --- | --- |
+| 历史复查 | 942 项，937 已实现、5 部分实现。83 批、1,075 项队列内更新、2,913 处定位与升级前相同 |
+| 统一清单 | 1,442 项定义中 41 项变化，7,152 条活动交互中 62 条变化，5 项验收和 4 项直接测试标记变化 |
+| 本次复核队列 | 27 项定义变化加仅受交互影响的 F12-021、F18-018、F18-019、F18-081。P3、P4、P5、P6 各 1、12、2、16 项 |
+| 追加新证据之前 | 906 已实现、5 部分实现、31 待复核，严格审计按预期拒绝。原 940 项顺序及两条补充任务保持不变 |
+| 矩阵 | 114 条 HTTP 映射、响应成功码及各阶段归属单独校验。混用前版目录、候选、重复或无效采集均拒绝。实测 collaboration、first_mode 两组调试程序采集及 P4 分期汇总 |
+
+```bash
+.venv/bin/python -B scripts/rust_inventory.py --baseline p6-10 --audit-through P6
+.venv/bin/python -B scripts/rust_inventory.py --delta
+.venv/bin/python -B scripts/rust_inventory.py --tasks
+.venv/bin/python -B scripts/rust_inventory.py --p0
+.venv/bin/python -B scripts/rust_inventory.py --audit-through P6
+.venv/bin/python -B scripts/rust_inventory.py --audit-through P6 --require-reviewed
+PYTHONPATH=backend:tests:scripts .venv/bin/python -B -m unittest test_rust_inventory test_rust_inventory_delta test_rust_matrix test_rust_acceptance_coverage
+```
+
+以上四个套件共 54 项通过，覆盖汇总在断网容器另跑 23 项。主线计划与偏好 50 项通过，调试程序对照两端计划进度、历史、偏好并发、额度、方案审阅、取消、工具和采用通过。双 Chromium 上下文验证 Rust 的上报、重复确认、无效清单和换轮通过。Python 在 `waiting for report` 处失败，保留 `repeat` 断言和历史结果。
+
+另用 `f0cba27e` 干净提交跑 C 的 `test-backend`。Rust 496 通过、4 忽略，质量专项 31 通过，Python 1,011 项含 10 跳过。Python 和 npm 回执均为 `incomplete`，任务返回 2。旧版资源检查 6 项中 1 项失败，首次断言 `15850 != 14900`。该差异交 BASE-05 对应主线预算处理。
