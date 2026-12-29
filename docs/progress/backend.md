@@ -285,6 +285,48 @@ P6-02 其余快照、恢复密钥、离线升级准备、资源预算和许可�
 <a id="p6-03"></a>
 ## 2026-12-29 · P6-03 更新候选基线与操作隔离
 
+### 2026-12-29 第 77/84 阶段逐项复核
+
+实现 `846aeb10a5b7f437ebbde4f0bea10c6c3c6b57e8`。复核 847～884 的 38 项，P6 累计 66/122。本轮复核 **886/942**，已实现 **881**，部分实现 5，未进入本轮 56，待收尾 61。 F24-006、064 的缺失 Web 基线按先前提交和产品源码树比对补证，保留旧记录。
+
+- F24-006～012、017～019、060、061、064、065、070、071。两端浏览器各 8 个场景，覆盖跨设备修订冲突、明确同意、通道切换、忽略、手动检查、丢失回执、进度收展和重载。定期便携检查在后台按修订重算，关闭周期后仍允许手动检查。工作器使用原会话摘要再次核实登录和设备。离线向量覆盖 Atom 与 API 分页、限流、稳定标签冲突与 304。
+- F24-034～039、044、045、059。只读告警报告核对 Linux 持锁人、快照、扫描、WSS 发送、证书、连接及未知写入。未改动数据库及伴随文件。预演不创建备份，独立恢复验证核验密钥和副本。只导出 218 个公开资源。
+- F24-074、077、079、099、101、128。独立入口安装仅用临时前缀。Linux x64 新装程序 SHA-256 `9d05dd0e48e97588594507dcfb2d73c15d6991302c1e3d476fc5991bdf068b06`，前版 `065b7eed` 的更新候选程序 SHA-256 `678416fd1008eef1a3f07452ceb3a2153ab2cfe439cc7ba8c2208cce5c4f380b`。两来源各 102 个资源与 114 个压缩表示，匿名 HTTP 401、WSS 403。归档内外摘要、签名与独立复验通过，签名只用一次性私钥，未发布。另以本批工作器逻辑的两份临时源码提交构建独立程序，模拟 systemd 和 FRPC，真实服务和文件切换 8/8，含启用前后唤醒 0/1、排队及核验中撤权、签名变更、回退与成功。第 76 阶段旧程序没有本批的安装工作器，不将两组材料混记。
+- F24-104。独立归档再生成 OpenAPI、事件和 TypeScript 类型，字节一致，兼容检查通过。94 路径、114 操作，声明成功状态 200、201、202 各 101、10、3 个。实测匿名 Python 4/54/56、Rust 4/101/9，顺序为 200/401/422，保持参数先验与鉴权顺序差异。双方均无漏路由或占位，H114 单和双目标非空序位写入回读正确。固定候选矩阵在两端均覆盖 H006、007、027、029、036、037、045、114。
+- F24-109～111、143～145。短测 18.005 秒、目录和消息各 220 次、写 21 次、慢调用 22 次、故障和运行时重启各一次，投递 60/60。时间、规模、事件与配套基线校验另测。Linux 实跑 312 项资源、Chromium、HTTPS、WSS、SQLite 重开和 SSH，Windows 与 macOS 为代理模拟。合成旧库仅在副本升级，异常输入、实例锁、隔离标记与版本检查均在备份前完成。
+
+**实测与原始失败**　Rust 格式、Clippy 与 429 项单测通过，单独调用默认忽略的签名驱动另过 14 项。`dev`、`build` 和 `update` 均通过。Python 参考 117 项、断网构建工具 67 项、发现及审计 36 项、原版资源保留 7 项、schema 和 35 组固定候选专项通过。预检中浏览器重载后提前销毁旧响应体，改为履行响应前先核对实际资源字节。SQLite 只读检查起初改变共享内存文件，改用只读映射并复查时间与摘要。缺少 `/sys/class/net` 的命名空间产生 11 个工具异常，改用固定断网容器通过。普通调试程序缺少发布标识，20 组中资源导出与托管登记失败，保留原断言并使用有构建凭据的候选复测。
+
+**追加故障复验**　修正 `6b7462a59521e865665752b7b3fd24d0e11116f9`。从原有 8 项扩大到 19 项，第一次仅 17 项通过。备份在独立验证后受损仍换包，主库由 25 变成 26 且启动失败时未写回执。现在换包前核对同一备份摘要、恢复密钥和事务，无法验证回退则保留现场并写入人工核对提示。固定新装程序 SHA-256 `2fe8450d42e0a5d8f4cac903a5969d1a80cffd20eb96f9e28d132d6a251c3fbc`，合成后继签名程序 `b88f247b0ed4753b75427a091fc0f16df36017f1b6f091dea79c7602c6d59c06`。按单个场景分六组并行，全部 19 项通过。损坏备份时恢复旧程序，保留失效备份。主库、个人库结构变化及回退启动失败时保留未完成事务，任务标记失败。另过格式、Clippy、429 项单测、14 项签名互操作、16 组直接依赖回归。参考测试因入口未挂载许可证和服务模板有 5 项报错，补只读挂载后通过 119 项。
+
+**复现**　沿用 [P5 隔离环境](backend-p5.md#复现) 和 [Linux 候选说明](../rust-rc-linux.md)。在本批实现的干净独立副本执行，`PREVIOUS` 指向第 76 阶段新装程序，保留同目录凭据。候选和旧服务都须有本批工作器才能演练切换，`BASE`、`SIGNED`、`PUB` 为另一对合成前版、绑定前版的签名目录与公钥。
+
+```bash
+set -euo pipefail
+umask 077
+scratch=$(mktemp -d /builder/RAN/rc77.XXXXXXXX)
+trap 'rm -r -- "$scratch"' EXIT
+export TMPDIR="$scratch" TEMP="$scratch" TMP="$scratch"
+bash scripts/verify-rust-container.sh cargo fmt clippy build all release-vectors
+bash scripts/verify-rust-container.sh schema
+bash scripts/verify-rust-container.sh unit test_web_accounts test_portable_updates test_github_update test_monitor test_service_operations test_offline_upgrade test_binary_release test_linux_release test_soak_harness test_benchmark_metrics test_extensions test_rust_discovery
+bash scripts/container-build-rust.sh dev
+OUT="$scratch/new" bash scripts/container-build-rust.sh build
+PREVIOUS_EXE="$PREVIOUS" OUT="$scratch/update" bash scripts/container-build-rust.sh update
+RC="$scratch/new/codex-rc"
+args=()
+for suite in v2_contract public_assets monitor_report update_flows update_jobs update_access update_browser runtime_metrics online_backup web_rotation prepare_upgrade upgrade_cli managed_updates service_exit doctor backup_keys auth audit shutdown workspace_frames portable_updates package_info platform_package soak installed assets startup deployment notice lifecycle roles browser_receipts session_menus order order_receipts; do
+  args+=(--suite "$suite")
+done
+.venv/bin/python -B scripts/rust_regression.py "$RC" --output "$scratch/fixed" --jobs 7 "${args[@]}"
+.venv/bin/python -B scripts/rust_matrix.py report --phase P6 "$scratch"/fixed/*.json
+.venv/bin/python -IB scripts/test_rust_switch.py "$BASE" "$SIGNED" "$PUB" --dist .local/verify/src/frontend/dist --case all
+```
+
+**限制与回退**　实际受管单元、系统授权和真实发布源未操作。远端签名包下载与自动切换见后续批次。切换失败保留未收尾事务，停服核对源、备用程序、数据库与恢复密钥，禁止直接将旧程序指向新格式。五项标准许可文本待复核，两份依赖审计回执缺失。实机与 24/72 小时测试均未补记。
+
+### 初次记录（保留原结果）
+
 补强 `rust/src/updates.rs` 的候选状态边界：私有缓存的 `channel` 与当前更新策略不一致时会被丢弃，不再把另一通道的 `latest` 或 `installable` 发布给当前管理员；同一 `operationId` 的幂等重放同时绑定原提交者、动作和目标，其他管理员或不同请求只能收到冲突，不会借用原任务。
 
 验证：断网容器 Rust 全量 345 项单测通过，更新模块直接单测 4 项通过，Clippy 通过。该阶段只强化候选缓存和持久更新邮箱的安全基线；没有新增网络检查、下载、签名校验、原子换包、回退或发布器，P6-03 其余差距继续保留。Windows/Apple Silicon 实机、24 小时基准和 72 小时长稳仍未执行。
