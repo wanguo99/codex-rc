@@ -1,11 +1,43 @@
 """Offline tests for combining FE13 observations. No fake browser or service is granted a pass."""
 
+import json
 from pathlib import Path
 import unittest
 
 import fe13_evidence as review
 
 ONE, TWO, THREE = "W01-001", "W01-002", "W01-003"
+ENGINES = ("chromium", "firefox", "webkit")
+
+
+def manifest():
+    return {
+        group: dict(
+            lab=f".local/lab-{group}",
+            browser=["fe-tasks-a", ".local/fe-tasks-b"],
+            retry=[["fe-tasks-a", "fe-tasks-b"]],
+            services=[f"fe11-{group}-a"],
+            replay=[f"fe13-replay-{group}-a"],
+        )
+        for group in ("A", "B")
+    }
+
+
+def batch(group):
+    node = "domain session-list auth-coordinator assets".split()
+    core = "browser operations accessibility landscape history-window login receipts auth-baseline timeline".split()
+    if group == "B":
+        node += ["interactions", "runtime"]
+        core += "recovery http review conversation tasks task-review usage delta".split()
+    runs = {}
+    for engine in ENGINES:
+        runs[engine] = dict(engine=engine, suite="workspace", args=["--conditions"], filtered=False)
+        runs["full-" + engine] = dict(
+            engine=engine, suite="history", args=["--cases", "--conditions"], filtered=False
+        )
+        for suite in core + (node if engine == "chromium" else []):
+            runs[suite + "-" + engine] = dict(engine=engine, suite=suite, args=[], filtered=False)
+    return runs
 
 
 def browser(engines):
@@ -29,7 +61,7 @@ def pair(before="failed", after="observed", field="job"):
     }
 
 
-def anchor(wid, run=2, group="A", **extra):
+def anchor(wid, run=2, group="A", kind="assertion", **extra):
     return dict(
         record="check",
         job="example",
@@ -37,7 +69,7 @@ def anchor(wid, run=2, group="A", **extra):
         group=group,
         line={1: 2, 2: 1}[run],
         engine="webkit",
-        kind="assertion",
+        kind=kind,
         w=wid,
         **extra,
     )
@@ -55,8 +87,42 @@ class EvidenceTests(unittest.TestCase):
         self.assertEqual(summary["B"]["webDirect"]["interactions"], 0)
         self.assertEqual(summary["B"]["nodeDirect"]["interactions"], 1)
         self.assertEqual(summary["A"]["webThree"]["features"], dict(all=1, some=1, none=1, withoutW=1))
-        self.assertEqual(summary["A"]["noAnchor"]["interactions"], 1)
+        self.assertEqual(summary["A"]["noObservation"]["interactions"], 1)
+        self.assertEqual(summary["B"]["webThree"]["interactions"], 0)
+        self.assertEqual(summary["A"]["nodeDirect"]["interactions"], 0)
         self.assertEqual(next(review.compact(self.rows))["B"]["web"], {"直接": "N", "未测": "CFW"})
+
+    def test_ineligible_hits_stay_distinct_from_eligible_indirect_and_transport(self):
+        rows = review.observed([ONE, TWO, THREE])
+        events = browser(set())
+        for items in events.values():
+            items[0].update(level="间接", ineligibleHits={"old": ["failed"]})
+            if items[1]["level"] == "间接":
+                items[1].update(ineligibleHits={"old": ["failed"]}, hits={"old": ["complete"]})
+        events["firefox"][2].update(level="间接", ineligibleHits={"old": ["skipped"]})
+        events["webkit"][2].update(level="触发", transportOnly={"H01": ["run"]})
+        review.browser(rows, "A", events)
+        one, two, three = review.compact(rows)
+        self.assertEqual(one["A"]["web"], {"ineligibleOnly": "CFWN"})
+        self.assertEqual(two["A"]["web"], {"间接": "CFN", "触发": "W"})
+        self.assertEqual(three["A"]["web"], {"ineligibleOnly": "F", "未测": "CN", "触发": "W"})
+        summary = review.describe(rows, self.features)["A"]
+        self.assertEqual(summary["bestIncludingNode/ineligibleOnly"]["interactions"], 1)
+        self.assertEqual(summary["anyObservation"]["interactions"], 2)
+        self.assertEqual(summary["noObservation"]["interactions"], 1)
+
+    def test_observation_intersection_keeps_negative_and_derived_labels(self):
+        review.service(
+            self.rows, [anchor(ONE, flags=["negative-text"]), anchor(THREE, kind="derived"), pair()], "replay"
+        )
+        summary = review.describe(self.rows, self.features)["A"]
+        self.assertEqual(summary["webDirectWithPythonLabel"]["interactions"], 1)
+        self.assertEqual(summary["anyObservation"]["interactions"], 3)
+        self.assertEqual(summary["replay/qualified"]["interactions"], 1)
+        self.assertEqual(summary["replay/derived"]["interactions"], 1)
+        self.assertNotIn("replay/assertion", summary)
+        self.assertNotIn("both", summary)
+        self.assertNotIn("anyAnchor", summary)
 
     def test_replay_only_uses_latest_and_preserves_controlled_labels(self):
         records = [anchor(ONE, flags=["controlled-text"]), anchor(ONE, flags=["trigger-text"]), pair()]
@@ -89,6 +155,18 @@ class EvidenceTests(unittest.TestCase):
         info = list(review.compact(self.rows))[2]
         self.assertEqual(info["A"]["services"], {"counterexample": "W"})
         self.assertNotIn("services", info["B"])
+
+    def test_negative_case_does_not_relabel_its_ordinary_browser_checks(self):
+        item = dict(record="W", case="example", run=2, group="A", line=1, engine="webkit")
+        records = [
+            dict(item, kind="browser", id=ONE),
+            dict(item, kind="negative", id=TWO),
+            pair("assertions", "negative-checks", "case"),
+        ]
+        review.service(self.rows, records, "services")
+        one, two, _ = review.compact(self.rows)
+        self.assertEqual(one["A"]["services"], {"browser": "W", "case/negative-checks": "W"})
+        self.assertEqual(two["A"]["services"], {"negative": "W", "case/negative-checks": "W"})
 
     def test_original_only_service_counterexamples_never_become_candidate_attempts(self):
         for engine in ("chromium", "firefox", "webkit"):
@@ -147,21 +225,78 @@ class EvidenceTests(unittest.TestCase):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 review.directory(lab, bad)
 
+    def test_manifest_requires_explicit_run_lists_and_retry_pairs(self):
+        original = manifest()
+        del original["B"]["retry"]
+        review.validate_manifest(original)
+        for field, value in (
+            ("lab", "/tmp/lab"),
+            ("lab", ".local/../other"),
+            ("unexpected", []),
+            ("browser", None),
+            ("browser", {"fe-a": True}),
+            ("browser", "fe-a"),
+            ("browser", ["fe-a", ".local/fe-a"]),
+            ("browser", ["fe-../other"]),
+            ("services", []),
+            ("services", "fe11-A-x"),
+            ("services", ["fe11-B-x"]),
+            ("replay", [1]),
+            ("replay", ["fe13-replay-A-x"] * 2),
+            ("retry", None),
+            ("retry", ["ab"]),
+            ("retry", [["fe-tasks-a"]]),
+            ("retry", [["fe-tasks-a", "fe-other"]]),
+        ):
+            bad = manifest()
+            bad["A"][field] = value
+            with self.subTest(field=field, value=value), self.assertRaises(ValueError):
+                review.validate_manifest(bad)
+        with self.assertRaises(ValueError):
+            json.loads('{"A":{"browser":null,"browser":[]}}', object_pairs_hook=review.unique_object)
+
+    def test_node_once_mixed_and_browser_per_engine_with_original_outcomes(self):
+        for group, count in (("A", 31), ("B", 57)):
+            runs = batch(group)
+            self.assertEqual(len(runs), count + 6)
+            runs["operations-webkit"]["state"] = "failed"
+            runs["domain-chromium"]["engine"] = "firefox"
+            totals, scopes = review.coverage(review.ROOT, runs, group)
+            self.assertEqual(sum(totals.values()), 3 * 215)
+            self.assertEqual(scopes["domain"], "N")
+            self.assertEqual(scopes["operations"], "CFW")
+            if group == "B":
+                self.assertEqual(scopes["http"], "CFW")
+                self.assertEqual(scopes["runtime"], "N")
+            for name in runs:
+                if runs[name]["suite"] in ("history", "workspace"):
+                    continue
+                with self.subTest(group=group, name=name), self.assertRaises(ValueError):
+                    review.group_selection(group, {k: v for k, v in runs.items() if k != name})
+        with self.assertRaises(ValueError):
+            review.group_selection("B", batch("A"))
+        with self.assertRaises(ValueError):
+            review.group_selection("A", batch("B"))
+
+    def test_duplicate_engine_and_diagnostic_cannot_replace_a_missing_suite(self):
+        runs = batch("B")
+        runs["second"] = runs["http-firefox"]
+        runs["http-webkit"]["diagnostic"] = "partial"
+        with self.assertRaises(ValueError):
+            review.coverage(review.ROOT, runs, "B")
+        minimal = {k: run for k, run in runs.items() if run["suite"] in ("history", "workspace")}
+        with self.assertRaises(ValueError):
+            review.coverage(review.ROOT, minimal, "B")
+
     def test_suite_selection_needs_all_files_and_an_unfiltered_workspace_per_engine(self):
-        runs = {}
-        for engine in ("chromium", "firefox", "webkit"):
-            runs[engine] = dict(engine=engine, suite="workspace", args=["--conditions"], filtered=False)
-            runs["full-" + engine] = dict(
-                engine=engine, suite="history", args=["--cases", "--conditions"], filtered=False
-            )
-        self.assertEqual(sum(review.coverage(review.ROOT, runs).values()), 3 * 215)
+        runs = batch("A")
         runs["webkit"]["filtered"] = True
         with self.assertRaises(ValueError):
-            review.coverage(review.ROOT, runs)
+            review.coverage(review.ROOT, runs, "A")
         runs["webkit"]["filtered"] = False
         runs["full-chromium"]["args"] += ["--match", "admin.test.mjs"]
         with self.assertRaises(ValueError):
-            review.coverage(review.ROOT, runs)
+            review.coverage(review.ROOT, runs, "A")
 
 
 if __name__ == "__main__":

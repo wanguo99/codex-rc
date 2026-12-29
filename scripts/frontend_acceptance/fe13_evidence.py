@@ -3,6 +3,9 @@
 Each group supplies a private lab path relative to the repository, the ordered lists of
 browser, replay and services run directory names (under lab/.local) and browser retry pairs.
 Input order is significant for the last recorded attempt of each Python scenario.
+Suite selections describe execution scope, independently of failures and eligibility.
+An observation may be an HTTP trigger or a negative, derived or counterexample label.
+An ineligible hit alone never supplies an observation. Python labels can overlap.
 """
 
 import argparse
@@ -14,6 +17,7 @@ import sys
 
 from fe11_snapshot import encoded
 import fe13_coverage as web
+from fe13_coverage_runs import BROWSER, ENGINES, SUITES
 from fe13_lab import verify
 import fe13_replay_audit as history
 import fe13_services_audit as services
@@ -22,6 +26,20 @@ from matrix import BOOK, ROOT, index, require
 CORES = {"chromium": "C", "firefox": "F", "webkit": "W", "node": "N"}
 GROUPS = ("A", "B")
 LEVELS = ("直接", "间接", "触发", "未测")
+INDEX_LEVELS = ("直接", "间接", "触发", "ineligibleOnly", "未测")
+# These run_browser suites have no corresponding runner in the original frontend.
+B_ONLY = {
+    "interactions",
+    "runtime",
+    "recovery",
+    "http",
+    "review",
+    "conversation",
+    "tasks",
+    "task-review",
+    "usage",
+    "delta",
+}
 
 
 def inventory(retired):
@@ -52,6 +70,10 @@ def browser(rows, group, evidence):
         for item in items:
             kind = item["level"]
             require(kind in LEVELS, "Unknown evidence level")
+            # The original audit keeps incomplete hits under 间接 for diagnosis.
+            # Split those from eligible hits per scope, preserving the raw audit.
+            if kind == "间接" and item.get("ineligibleHits") and not item.get("hits"):
+                kind = "ineligibleOnly"
             rows[item["id"]][group]["web"][kind].add(engine)
 
 
@@ -94,8 +116,10 @@ def service(rows, details, channel):
         category = item["kind"]
         if category == "assertion" and flags:
             category = "qualified"
-        if not replay and status != "assertions":
-            flags.add(status)
+        # A probe can contain both positive and negative checks. Its condition
+        # is context for each W, separate from the kind of that W's own check.
+        if not replay and status not in {"assertions", category}:
+            flags.add("case/" + status)
         if any(attempt[-1] == "failed" for attempt in sequence[:-1]):
             flags.add("retried")
         for label in {category, *flags}:
@@ -117,7 +141,7 @@ def compact(rows):
 
 
 def feature_counts(features, ids):
-    counts = Counter()
+    counts = Counter(all=0, some=0, none=0, withoutW=0)
     for members in features.values():
         if not members:
             counts["withoutW"] += 1
@@ -133,9 +157,13 @@ def feature_counts(features, ids):
 def describe(rows, features):
     """All metrics count distinct IDs. Only 'web' measures browser-assertion eligibility."""
     result = {}
-    browsers = CORES.keys() - {"node"}
+    browsers = set(ENGINES)
     for group in GROUPS:
         metrics = defaultdict(set)
+        for name in ("webDirect", "webThree", "nodeDirect", "anyPythonLabel"):
+            metrics[name] = set()
+        for level in INDEX_LEVELS:
+            metrics["bestIncludingNode/" + level] = set()
         for wid, groups in rows.items():
             entry = groups[group]
             direct = entry["web"].get("直接", set())
@@ -145,7 +173,7 @@ def describe(rows, features):
                 metrics["webThree"].add(wid)
             if "node" in direct:
                 metrics["nodeDirect"].add(wid)
-            for level in LEVELS:
+            for level in INDEX_LEVELS:
                 if entry["web"].get(level):
                     metrics["bestIncludingNode/" + level].add(wid)
                     break
@@ -154,9 +182,11 @@ def describe(rows, features):
                     metrics["anyPythonLabel"].add(wid)
                     for label in entry[channel]:
                         metrics[channel + "/" + label].add(wid)
-        metrics["both"] = metrics["webDirect"] & metrics["anyPythonLabel"]
-        metrics["noAnchor"] = metrics["bestIncludingNode/未测"] - metrics["anyPythonLabel"]
-        metrics["anyAnchor"] = rows.keys() - metrics["noAnchor"]
+        metrics["webDirectWithPythonLabel"] = metrics["webDirect"] & metrics["anyPythonLabel"]
+        metrics["anyObservation"] = metrics["anyPythonLabel"].union(
+            *(metrics["bestIncludingNode/" + level] for level in ("直接", "间接", "触发"))
+        )
+        metrics["noObservation"] = rows.keys() - metrics["anyObservation"]
         result[group] = {
             name: dict(interactions=len(ids), features=feature_counts(features, ids))
             for name, ids in sorted(metrics.items())
@@ -169,16 +199,89 @@ def directory(lab, name):
     return lab / ".local" / name
 
 
-def coverage(lab, runs):
-    """Verify all history files were selected, independently of their outcome."""
+def unique_object(pairs):
+    result = dict(pairs)
+    require(len(result) == len(pairs), "Duplicate manifest key")
+    return result
+
+
+def validate_manifest(manifest):
+    """Require explicit batches before web.reconcile can auto-discover any directories."""
+    require(isinstance(manifest, dict) and set(manifest) == set(GROUPS), "Expected both groups")
+    fields = {"lab", "browser", "replay", "services"}
+    for group, request in manifest.items():
+        require(
+            isinstance(request, dict) and fields <= request.keys() <= fields | {"retry"},
+            "Invalid manifest fields",
+        )
+        name = request["lab"]
+        require(
+            isinstance(name, str) and name.startswith(".local/") and ".." not in Path(name).parts,
+            "Expected repository-relative private lab",
+        )
+        lab = ROOT / name
+        browsers = set()
+        for channel, prefix in (
+            ("browser", "fe-"),
+            ("replay", f"fe13-replay-{group}-"),
+            ("services", f"fe11-{group}-"),
+        ):
+            names = request[channel]
+            require(isinstance(names, list) and names, "Expected nonempty run array")
+            selected = set()
+            for value in names:
+                require(isinstance(value, str), "Expected run name")
+                if channel == "browser":
+                    value = value.removeprefix(".local/")
+                run = directory(lab, value)
+                require(value.startswith(prefix) and run not in selected, "Invalid or repeated run")
+                selected.add(run)
+            if channel == "browser":
+                browsers = selected
+        retries = request.get("retry", [])
+        require(isinstance(retries, list), "Expected retry array")
+        for pair in retries:
+            require(isinstance(pair, list) and len(pair) == 2, "Expected retry pair")
+            for value in pair:
+                require(
+                    isinstance(value, str) and directory(lab, value.removeprefix(".local/")) in browsers,
+                    "Retry outside selected browser runs",
+                )
+
+
+def group_selection(group, runs):
+    """A pure Node suite needs one run. Mixed suites still need each browser."""
+    require(group in GROUPS, "Unknown group")
+    required = SUITES.difference(BROWSER)
+    if group == "A":
+        required -= B_ONLY
+    selected = defaultdict(set)
+    for run in runs.values():
+        suite = run["suite"]
+        if suite in BROWSER:
+            continue
+        require(suite in required and run["engine"] in ENGINES, "Unexpected suite or engine")
+        if not run["filtered"] and "diagnostic" not in run:
+            selected[suite].add("node" if suite in web.NODE_SUITES else run["engine"])
+    for suite in sorted(required):
+        expected = {"node"} if suite in web.NODE_SUITES else set(ENGINES)
+        require(selected[suite] == expected, f"Incomplete {group} {suite} selection")
+    return {
+        suite: "".join(code for engine, code in CORES.items() if engine in selected[suite])
+        for suite in sorted(required)
+    }
+
+
+def coverage(lab, runs, group):
+    """Verify all planned selections, independently of their outcome."""
     files = set((lab / "docs/web-feature-inventory/tests").rglob("*.test.mjs"))
     require(len(files) == 215, "Review history registry")
     totals = {}
-    for engine in sorted(CORES.keys() - {"node"}):
+    for engine in ENGINES:
         chosen = set()
         workspace = False
         for run in runs.values():
-            if run["engine"] != engine:
+            if run["engine"] != engine or "diagnostic" in run:
                 continue
             args = run["args"]
             if run["suite"] == "workspace" and not run["filtered"] and "--conditions" in args:
@@ -191,11 +294,11 @@ def coverage(lab, runs):
             chosen.update(p for p in files if any(t in p.name for t in tokens))
         require(chosen == files and workspace, f"Incomplete {engine} history or workspace selection")
         totals[engine] = len(chosen)
-    return totals
+    return totals, group_selection(group, runs)
 
 
 def collect(commit, manifest):
-    require(set(manifest) == set(GROUPS), "Expected both groups")
+    validate_manifest(manifest)
     batches = {"services": {}, "replay": {}}
     summary = dict(checkout=commit, engines=CORES, groups={})
     rows = None
@@ -212,9 +315,11 @@ def collect(commit, manifest):
             rows = observed(live)
         browser(rows, group, links)
         runs = report["runs"]
+        history_files, selections = coverage(lab, runs, group)
         summary["groups"][group] = dict(
             source=source,
-            historyFiles=coverage(lab, runs),
+            historyFiles=history_files,
+            suiteSelections=selections,
             browser=report["summary"],
             runStates=Counter(item["state"] for item in runs.values()),
             manifestDigest=sha256(encoded(sorted(item["sha256"] for item in runs.values()))).hexdigest(),
@@ -264,7 +369,9 @@ def main(argv=None):
     out = args.out.resolve()
     try:
         require(out.is_relative_to(ROOT / ".local") and not out.exists(), "Use a new private output")
-        summary, data = collect(args.commit, json.loads(args.manifest.read_bytes()))
+        summary, data = collect(
+            args.commit, json.loads(args.manifest.read_bytes(), object_pairs_hook=unique_object)
+        )
         out.mkdir(parents=True, mode=0o700)
         (out / "observations.jsonl").write_bytes(data)
         (out / "summary.json").write_text(
