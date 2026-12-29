@@ -39,6 +39,10 @@ def discover():
     return groups
 
 
+def ids_sha256(ids):
+    return hashlib.sha256(json.dumps(sorted(ids)).encode()).hexdigest()
+
+
 def run_module(module, report):
     sys.path.insert(0, str(Path("tests").resolve()))
     loader = unittest.TestLoader()
@@ -53,7 +57,11 @@ def run_module(module, report):
             super().startTest(test)
 
     result = unittest.TextTestRunner(buffer=True, verbosity=2, resultclass=Result).run(suite)
-    report.write_text(json.dumps({"ids": seen, "skipped": len(result.skipped)}))
+    # A skipped subtest has its own ID but no separate startTest event.
+    skipped = [test.id() for test, _ in result.skipped]
+    report.write_text(
+        json.dumps({"ids": seen, "skipped": len(skipped), "skippedIdsSha256": ids_sha256(skipped)})
+    )
     return 0 if result.wasSuccessful() else 1
 
 
@@ -71,7 +79,11 @@ def execute(group):
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
         )
-        data = json.loads(report.read_bytes()) if report.is_file() else {"ids": [], "skipped": 0}
+        data = (
+            json.loads(report.read_bytes())
+            if report.is_file()
+            else {"ids": [], "skipped": 0, "skippedIdsSha256": ids_sha256([])}
+        )
     actual = data["ids"]
     complete = Counter(actual) == Counter(expected)
     if not complete:
@@ -83,7 +95,8 @@ def execute(group):
         "seconds": round(time.monotonic() - start, 3),
         "tests": len(actual),
         "skipped": data["skipped"],
-        "idsSha256": hashlib.sha256(json.dumps(sorted(actual)).encode()).hexdigest(),
+        "idsSha256": ids_sha256(actual),
+        "skippedIdsSha256": data["skippedIdsSha256"],
     }, proc.stdout
 
 

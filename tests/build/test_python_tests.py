@@ -1,7 +1,10 @@
 """Exercise failure propagation and exact discovery reconciliation without running project tests."""
 
-from pathlib import Path
+from contextlib import chdir
+import hashlib
 import json
+import os
+from pathlib import Path
 import subprocess
 import sys
 import tempfile
@@ -42,7 +45,8 @@ class SuiteTests(unittest.TestCase):
                 output = Path(args[-1])
                 self.assertEqual(Path(kwargs["env"]["TMPDIR"]), output.parent)
                 if actual is not None:
-                    output.write_text(json.dumps({"ids": actual, "skipped": 0}))
+                    data = dict(ids=actual, skipped=0, skippedIdsSha256=hashlib.sha256(b"[]").hexdigest())
+                    output.write_text(json.dumps(data))
                 return subprocess.CompletedProcess(args, code, b"captured")
 
             with (
@@ -83,3 +87,26 @@ class SuiteTests(unittest.TestCase):
                 data = json.loads(out.read_text())
                 self.assertEqual(len(data["ids"]), 3 if fail else 2)
                 self.assertEqual(data["skipped"], 1)
+                expected = hashlib.sha256(b'["test_example.Check.test_skip"]').hexdigest()
+                self.assertEqual(data["skippedIdsSha256"], expected)
+
+    def test_real_worker_hashes_all_skipped_subtests_without_order_dependence(self):
+        root = Path(python_tests.__file__).resolve().parents[2]
+        with tempfile.TemporaryDirectory() as tmp, chdir(tmp), patch.dict(os.environ, PYTHONPATH=str(root)):
+            Path("tests").mkdir()
+            case = "test_skips.Check.test_parts"
+            for values in ((2, 1, 1), (1, 2, 1), (1, 2, 2)):
+                Path("tests/test_skips.py").write_text(
+                    "import unittest\n"
+                    "class Check(unittest.TestCase):\n"
+                    "    def test_parts(self):\n"
+                    f"        for value in {values}:\n"
+                    "            with self.subTest(value=value): self.skipTest('fixture')\n"
+                )
+                summary, log = python_tests.execute(("test_skips", [case]))
+                self.assertTrue(summary["status"], log)
+                self.assertEqual((summary["tests"], summary["skipped"]), (1, 3))
+                ids = [f"{case} (value={value})" for value in sorted(values)]
+                self.assertEqual(
+                    summary["skippedIdsSha256"], hashlib.sha256(json.dumps(ids).encode()).hexdigest()
+                )

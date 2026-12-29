@@ -1,5 +1,6 @@
 from io import BytesIO
 import hashlib
+import json
 import os
 from pathlib import Path
 import tarfile
@@ -11,6 +12,7 @@ from unittest.mock import patch
 from scripts.build.common import digest, read, write
 from scripts.build.release import (
     MEMBERS,
+    RELEASE,
     ancestor,
     package_tests,
     preflight,
@@ -92,13 +94,23 @@ class ReleaseTests(unittest.TestCase):
     def test_package_requires_same_test_ids_and_skips_without_dev_dependencies(self):
         self.task.reports = self.root / "private"
         path = self.root / "result/python-tests.json"
-        row = dict(module="example", idsSha256="a" * 64, tests=3, skipped=1, status=True, exitCode=0)
-        report = dict(discovered=3, tests=3, modules=[row], failed=[])
+        row = dict(
+            module="example",
+            idsSha256="a" * 64,
+            tests=3,
+            skipped=1,
+            skippedIdsSha256="c" * 64,
+            status=True,
+            exitCode=0,
+        )
+        report = dict(discovered=3, tests=3, skipped=1, modules=[row], failed=[])
         write(self.task.reports / "test-backend/python-tests.json", report)
         write(path, report)
         self.assertEqual(package_tests(self.task, path), digest(path))
         for change in (
             dict(idsSha256="b" * 64),
+            dict(skippedIdsSha256="d" * 64),
+            dict(skippedIdsSha256=None),
             dict(tests=2),
             dict(skipped=2),
             dict(exitCode=1),
@@ -161,11 +173,27 @@ class ReleaseTests(unittest.TestCase):
             with self.subTest(change=change), self.assertRaisesRegex(ValueError, "predecessor"):
                 stage_executable(self.task, file, index)
 
-    def archive(self, extra=False, mode=0o755):
+    def archive(self, extra=False, mode=0o755, *, padding=0, contents=None):
         dist = self.root / "dist"
         dist.mkdir(exist_ok=True)
         archive = dist / "codex-rc-linux-amd64.tar.gz"
         data = {p: p.encode() for p in MEMBERS - {"SHA256SUMS"}}
+        data["evidence.json"] = (
+            json.dumps(
+                dict(
+                    commit="a" * 40,
+                    resources={"commit": "a" * 40},
+                    trackedSourceModified=False,
+                    buildPlatform={"system": "Linux", "machine": "x86_64"},
+                    packageSha256=hashlib.sha256(data["codex-rc"]).hexdigest(),
+                    packageBytes=len(data["codex-rc"]),
+                    sqliteVersion="3.54.1",
+                )
+            ).encode()
+            + b" " * padding
+        )
+        if contents:
+            data.update(contents)
         data["SHA256SUMS"] = "".join(
             f"{hashlib.sha256(b).hexdigest()}  {n}\n" for n, b in data.items()
         ).encode()
@@ -184,6 +212,21 @@ class ReleaseTests(unittest.TestCase):
         (target / "codex-rc-linux-amd64").write_bytes(data["codex-rc"])
         return archive
 
+    def test_managed_reader_refuses_incompatible_archive_even_with_matching_checksums(self):
+        archive = self.archive()
+        with patch.dict(RELEASE, LIMIT=archive.stat().st_size - 1):
+            with self.assertRaisesRegex(ValueError, "archive size"):
+                verify_archive(self.root)
+        self.archive(padding=1024 * 1024)
+        with self.assertRaisesRegex(ValueError, "Oversized evidence"):
+            verify_archive(self.root)
+        self.archive(contents={"README.md": b""})
+        with self.assertRaisesRegex(ValueError, "member"):
+            verify_archive(self.root)
+        self.archive(contents={"codex-rc": b"mismatched binary"})
+        with self.assertRaisesRegex(ValueError, "evidence mismatch"):
+            verify_archive(self.root)
+
     def test_outer_inner_candidate_and_member_policy(self):
         archive = self.archive()
         self.assertEqual(verify_archive(self.root), digest(archive))
@@ -195,7 +238,7 @@ class ReleaseTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "members"):
                 verify_archive(self.root)
         self.archive(extra=True)
-        with self.assertRaisesRegex(ValueError, "members"):
+        with self.assertRaisesRegex(ValueError, "member"):
             verify_archive(self.root)
         archive.write_bytes(b"bad")
         with self.assertRaisesRegex(ValueError, "outer"):

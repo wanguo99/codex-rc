@@ -4,9 +4,11 @@ import hashlib
 import os
 from pathlib import Path
 import re
+import runpy
 import shutil
 import sys
 import tarfile
+import tempfile
 
 from . import dependencies, rust
 from .artifacts import copy_assets, export, frontend, manifest, output_path, receipt
@@ -14,14 +16,9 @@ from .common import Task, digest, fresh, git, main, private, read, require, writ
 from .containers import image, run, workspace
 
 DEFAULT_PREVIOUS = "7be4d14fe02e481562cd72bd9f836e92c7154103"
-MEMBERS = {
-    "codex-rc",
-    "README.md",
-    "codex-rc.toml.example",
-    "codex-rc.service",
-    "evidence.json",
-    "SHA256SUMS",
-}
+# Use the same reader as the managed updater, without invoking the signing CLI.
+RELEASE = runpy.run_path(str(Path(__file__).resolve().parents[1] / "binary-release.py"))
+MEMBERS = RELEASE["FILES"]
 
 
 def ancestor(task, previous, current):
@@ -157,22 +154,22 @@ def observe(task, control, work):
 
 
 def verify_archive(root):
-    """Read the public tar in place. Reject links, duplicates and unlisted entries."""
-    archive = root / "dist/codex-rc-linux-amd64.tar.gz"
+    """Check the managed reader's limits and identity, then RC permissions and both manifests."""
+    archive = root / "dist" / RELEASE["ARCHIVE"]
+    require(0 < archive.stat().st_size <= RELEASE["LIMIT"], "Invalid Linux archive size")
     checksum = digest(archive)
     require(
         (root / "dist/SHA256SUMS").read_text().split() == [checksum, archive.name], "Invalid outer checksum"
     )
+    with tempfile.TemporaryDirectory(prefix="rc-archive-") as tmp:
+        RELEASE["unpack"](archive, Path(tmp) / "program")
     with tarfile.open(archive, "r:gz") as tar:
         members = tar.getmembers()
         require(
             len(members) == len(MEMBERS)
             and {m.name for m in members} == MEMBERS
             and all(
-                m.isfile()
-                and m.size < 256 * 1024 * 1024
-                and m.mode == (0o755 if m.name == "codex-rc" else 0o644)
-                and m.uid == m.gid == 0
+                m.isfile() and m.mode == (0o755 if m.name == "codex-rc" else 0o644) and m.uid == m.gid == 0
                 for m in members
             ),
             "Invalid Linux archive members",
@@ -201,10 +198,19 @@ def package_tests(task, path):
         require(
             not report["failed"]
             and 0 < report["tests"] == report["discovered"] == sum(r["tests"] for r in rows)
-            and all(r["status"] is True and r["exitCode"] == 0 for r in rows),
+            and report["skipped"] == sum(r["skipped"] for r in rows)
+            and all(
+                r["status"] is True
+                and r["exitCode"] == 0
+                and isinstance(r.get("skippedIdsSha256"), str)
+                and re.fullmatch("[a-f0-9]{64}", r["skippedIdsSha256"])
+                for r in rows
+            ),
             "Incomplete Python tests",
         )
-        return sorted((r["module"], r["tests"], r["idsSha256"], r["skipped"]) for r in rows)
+        return sorted(
+            (r["module"], r["tests"], r["idsSha256"], r["skipped"], r["skippedIdsSha256"]) for r in rows
+        )
 
     require(coverage(read(path)) == coverage(reference), "Package test coverage differs")
     return digest(path)
