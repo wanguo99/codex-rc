@@ -35,3 +35,21 @@
 ### 未完成的历史对照
 
 切换候选前主动停止的探索批次按已写记录数列出。第五候选归档 B 为 910/2556，D 的两种后端分别 738/2283 和 737/2283。第五候选标准 B 为 192/228，补充 D 的两个版本分别 139/306 和 154/306。首轮第七候选标准 B、D 分别 97/228 和 163/228。这些批次以及后续旧版本的复跑均不进入第八候选统计。按用户要求取消长稳，功能批次的实际用时不折算为长稳。
+
+### 客户端重开与后端差异复现
+
+- W07-037、040、069、070、071、092。原历史题在控件刚出现时可能读到空草稿或空账号。保留原题，强化 [fe11_reopen.mjs](../../scripts/frontend_acceptance/fe11_reopen.mjs)。分别延迟重开后的 H086 和配置改变后的 H073，只允许对应 GET 一次，返回前后核对响应数量和 200 状态。多指撤销和菜单操作后返回列表，重开期间输入框禁用，验证成功后精确恢复同一草稿、会话和账号。配置切换时先清账号再绑定，其他已存行不被重写。三核各 6/6，无消息命令。该实验复现相同中间值，不能推断历史失败的全部网络时序。
+- W18-654。旧脚本 B 的空详情用例有一次未等到红点。拆分前置条件后复现两次，均只缺红点。H080 已先返回无待办，随后才挂起 H070 空索引并取得 H091 空详情。只暂停该次 H080 后原七个条件和终态均通过。两次额外诊断分别等 H080、H091 超时。保留失败并降为部分验证。未见发出审批、作答或虚构请求卡。
+- [四组诊断](frontend-fe11-diagnostics.jsonl)中的 H016 单独读回五组偏好。基础字段四组均 200。单独加入 chatSwipeLeft、chatButtons、planStageOrder 及全部加入，A、B 四次 200 且修订各加一，C、D 四次 422 且修订与原值不变。对应 W24-098、789、790、792。D 初次诊断未能启动临时 CLI，使用常规临时目录隔离复验成功。仓库脚本再跑四组与诊断逐值一致。
+- H109 的 [实时执行](../../scripts/frontend_acceptance/activity_earlier_pair.mjs)与[历史执行](../../scripts/frontend_acceptance/activity_history_pair.mjs)各自检查多页回环。A、B 分别完成 9、55 个检查点。C、D 在相同的两处 cycle 断言失败。附加诊断给合成端统计原生游标次数，原生 30 → 60 → 30 时再次返回不同公开游标。用户继续点击可重复访问，末页可达，没有自动死循环。W14-049 为 Rust 配合差距。诊断中的 checksBeforeExit 只计到退出前，包含额外观测，不把早退算成整题通过。
+
+在八号已构建的隔离前端副本使用本次联验脚本，Rust 参数指向对应临时二进制。Python 入口从空临时目录启动服务。
+
+```bash
+export PYTHONPATH=backend:tests:scripts:scripts/frontend_acceptance
+.venv/bin/python -B scripts/frontend_acceptance/fe11_appearance.py
+.venv/bin/python -B scripts/frontend_acceptance/fe11_appearance.py "$RUST_BINARY"
+for engine in chromium firefox webkit; do
+  PLAYWRIGHT_BROWSER="$engine" node --test scripts/frontend_acceptance/fe11_reopen.mjs
+done
+```
