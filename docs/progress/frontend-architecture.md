@@ -64,3 +64,13 @@ FE11 对应清单 `da458a80`、产品 `d2da14d9`。FE0 至 FE10 的[历史记录
 [架构检查](../../rust-frontend/scripts/check-architecture.mjs)先查运行时依赖环，再加入类型边，检查纯类型环和混合环。继续限制退役入口、跨层依赖、网络调用和生成类型引用。[例外清单](../../rust-frontend/tests/fixtures/architecture-budget.json)为空。[反例测试](../../rust-frontend/tests/architecture.mjs)含 Vue 单文件组件、类型再导出和内联类型引用。检查器只能看到可静态解析的依赖，工作台传入的回调和初始化时序仍需运行验证。
 
 历史测试的路径适配由[隔离回放工具](../../scripts/frontend_acceptance/fixtures.py)在临时副本中执行。[历史证据检查](../../scripts/frontend_acceptance/ledger_sources.py)分别定位原产品提交、测试提交与实际归档。当前源码的[路径映射](../../scripts/frontend_acceptance/fe11_locations.py)只作定位。静态检查、合成浏览器、同包服务配对和真机的证据分别记录。
+
+## 2026-12-30 · FE13.14f 目录与待办的生效范围
+
+- [工作台失效处理](../../rust-frontend/src/workspace/runtime/workspaceInvalidation.ts)区分行拒绝和目标拒绝。撤销单行会使已经开始的目录成功结果失效，同时保留该目标并行读取返回的有效拒绝。目标本身被拒绝或连接换代才释放整个目标范围。
+- [目录协调器](../../rust-frontend/src/features/catalog/useCatalogCoordinator.ts)在普通视图首次读取为空时，允许有待办的目标重新取一次活跃快照。首次索引也空时，[等待逻辑](../../rust-frontend/src/features/catalog/catalogRefresh.ts)复用已经发起的历史页，监听同一目标和代次的完整索引。历史页完成、拒绝或选择失效都会释放等待。展示的数据和原生活跃性仍由目录端点与现有授权决定。
+- [正式待办索引](../../rust-frontend/src/application/interactions/pendingIndex.ts)按目标、代次、读顺序和授权更新状态。[新键发现](../../rust-frontend/src/application/interactions/discovery.ts)每目标最多暂存一份完整且不早于派发修订的迟到结果。[详情读取](../../rust-frontend/src/application/interactions/details.ts)可核对这些键并投影只读预览。正式索引、红点、操作锁、答题权限和草稿裁剪各有原核验条件。
+- [共享读取](../../rust-frontend/src/application/interactions/snapshotReads.ts)区分各自等待和共同请求。离开一个位置只取消自己的等待。最后一个等待者退出、作用域被撤销或连接失效时，结束对应共享请求，后续新读独立。保留底层超时和返回后的作用域检查。
+- [偏好状态](../../rust-frontend/src/features/catalog/preferencesStore.ts)按派发时已知的目标修订去重。偏好账户的写入修订与目标刷新标记仍分别核对。
+
+上述边界的原始反例、负例与浏览器回归见[专项记录](frontend-fe13-acceptance.md#fe13-races)。Rust 端实际时序仍待独立联调。
