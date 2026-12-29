@@ -49,19 +49,27 @@ export const updatesPort: UpdatePort = {
       (view.configurable !== undefined && typeof view.configurable !== 'boolean') ||
       (view.installable !== undefined && typeof view.installable !== 'boolean') ||
       (view.source !== undefined && view.source !== 'github' && view.source !== 'local') ||
+      (view.localCommit != null && typeof view.localCommit !== 'string') ||
+      (view.currentCommit != null && typeof view.currentCommit !== 'string') ||
+      (view.latest != null && typeof view.latest !== 'string') ||
       (view.revision != null && typeof view.revision !== 'string') ||
       (view.operationId != null && typeof view.operationId !== 'string') ||
+      (command?.action === 'check' && view.operationId !== command.operationId) ||
       (sent &&
         (view.period !== sent.period ||
           view.strategy !== sent.strategy ||
           view.channel !== sent.channel ||
-          (view.revision != null && view.revision !== command.operationId)))
+          ((sent.revision != null || view.revision != null) && view.revision !== command.operationId)))
     )
       throw new Error('未核对到本次更新，请确认版本')
     return {
       ...view,
       configurable: view.configurable === true,
-      installable: view.installable === true,
+      // Local installations bind the full release-manifest commit, never its display prefix.
+      installable:
+        view.installable === true &&
+        (view.source === 'github' ||
+          (view.source === 'local' && /^[0-9a-f]{40}$/.test(view.localCommit ?? ''))),
       period: view.period ?? 'daily',
       strategy: view.strategy ?? 'notify',
     }
