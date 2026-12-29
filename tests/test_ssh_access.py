@@ -31,7 +31,9 @@ ORIGIN = "https://localhost:7002"
 
 class SSHOnlyTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        scratch = TemporaryDirectory()
+        # The physical AF_UNIX name includes the UID and a 64-byte digest.
+        # Keep it below Linux's 108-byte limit even with a nested worker TMPDIR.
+        scratch = TemporaryDirectory(dir="/tmp", prefix="rc-")
         self.addCleanup(scratch.cleanup)
         root = Path(scratch.name)
         database = root / "central.sqlite3"

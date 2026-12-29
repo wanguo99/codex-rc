@@ -7,17 +7,31 @@ permissions:
   contents: read
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Prepare the pinned build image
-        run: make builder
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.13.5'
+      - name: Verify the pinned Devtool binary
+        shell: bash
+        run: |
+          set -euo pipefail
+          expected='ae5d17509367544061f9fee72266a2ba66e41a46b4a45afe963d9c92f6027595  devtool'
+          [[ -x devtool && ! -L devtool && -f devtool.sha256 && ! -L devtool.sha256 ]]
+          [[ "$(sha256sum devtool)" == "$expected" ]]
+          [[ "$(<devtool.sha256)" == "$expected" ]]
+          [[ "$(./devtool --version)" == 0.35.14 ]]
       - name: Run checks in the Linux builder
         id: checks
-        run: bash scripts/container-build.sh test
+        shell: bash
+        run: |
+          umask 077
+          ./devtool build test -b config-origin-backend-origin-frontend
       - name: Record failed frontend tests
         if: failure() && (steps.checks.outputs.failed == 'workspace-domains' || steps.checks.outputs.failed == 'operations')
         shell: bash
@@ -34,7 +48,7 @@ jobs:
               failed=""
             fi
           done < "$RUNNER_TEMP/$SUITE.tap"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: failure() && (steps.checks.outputs.failed == 'workspace-domains' || steps.checks.outputs.failed == 'operations')
         with:
           name: ${{ steps.checks.outputs.failed }}-${{ github.run_attempt }}
@@ -52,7 +66,7 @@ jobs:
               break
             fi
           done < "$RUNNER_TEMP/browser.log"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: failure() && steps.checks.outputs.failed == 'browser'
         with:
           name: browser-${{ github.run_attempt }}

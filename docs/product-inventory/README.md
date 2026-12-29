@@ -4,6 +4,14 @@
 
 [离线阅读](exports/html/index.html) · [全部表格](exports/README.md) · [开发队列](reports/gaps.md) · [运行验证](reports/verification.md) · [维护方法](MAINTENANCE.md)
 
+**2026-12-30 构建工具**　`d8721926` RC 内置 Devtool 升级至 0.35.14。中断和重试验证见 [F24-094](reports/verification.md#devtool-03514)。
+
+**2026-12-29 联调夹具**　`a7006493` 联调准备与复验按后端固定提交选择夹具。范围与证据见 [F24-094](reports/verification.md#matrix-fixtures)。
+
+**2026-12-29 CI 宿主环境**　`db5371f1` 将测试作业固定在 Ubuntu 24.04，保留 Python 3.13.5。范围与证据见 [F24-103](reports/verification.md#ci-runner)。
+
+**2026-12-29 构建框架核对**　`eeeaea9b` 直接使用 `./devtool build`。主线现有配置只选择原版前后端，开发构建可读取工作区修改，候选和更新要求干净提交。[22 项功能与 1 条交互](reports/verification.md#build-framework)沿用原编号。
+
 **2026-12-29 主线核对**　`6cf115d1` 手机交互浮窗保留摘要并按高度上移。偏好读取独立核对账号，15 秒超时，普通目录读取超时后静默补读一次。 [6 项功能和 12 条交互](reports/verification.md#mobile-preferences)沿用原编号。
 
 **2026-12-28 主线核对**　从 `96bfb982` 到产品提交 `d2da14d9`，6 批改动涉及 [14 项功能和 50 条交互](reports/verification.md#plan-delta)。编号和总数不变。按[提交](changes/main-commits.jsonl)查改动范围，按[专项记录](changes/verification.jsonl)查验证条件。
@@ -118,7 +126,7 @@
 
 ## 开发与验证边界
 
-- **主线证据**　按[ee625a36 验收记录](reports/verification.md#preferences-delta)，7,152 条生效交互中，6,844 条已验证通过，308 条部分验证。1,442 项产品功能中，1,332 项部分验证，101 项仅静态核对，9 项受环境限制。静态定位、控件触发及整组测试通过各自只说明对应范围。
+- **主线证据**　按[构建专项增量](reports/verification.md#build-framework)核对，7,152 条生效交互中，6,844 条已验证通过，308 条部分验证。1,442 项产品功能中，1,337 项部分验证，96 项仅静态核对，9 项受环境限制。历史统计见[ee625a36 验收记录](reports/verification.md#preferences-delta)。
 - **Rust 快照**　935 项原始差距和 5 项新增差距均已排入 [P0 至 P6](reports/gaps.md)。[排序 405](reports/gaps.md#obs-01) 与[完整外观保存 422](reports/gaps.md#obs-02) 可在隔离组合包中复现。占位响应和预期拒绝仍需单独实现业务行为。
 - **条件限制**　[大目录 409](reports/gaps.md#obs-03)、[组件声明](reports/gaps.md#obs-04)、[故障重连 429](reports/gaps.md#obs-05) 各有独立复现条件。Linux 上的模拟与短时负载数据不能推断实机兼容、线上容量或 24 小时加 72 小时的长稳结果。
 

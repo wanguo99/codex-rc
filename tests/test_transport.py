@@ -304,7 +304,9 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
         finally:
             self.clients.discard(ws)
 
-    async def ssh_environment(self, binding=None, *, terminal=False, browser_origin=None):
+    async def ssh_environment(
+        self, binding=None, *, terminal=False, browser_origin=None, web=Path("frontend")
+    ):
         root = Path(self.tmp.name)
         config = ServerConfig(root / "central.db", os.urandom(32), frozenset({ORIGIN}), root, root, root)
         if binding and binding.windows:
@@ -320,7 +322,7 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
             )
         if browser_origin:
             config = replace(
-                config, origins=config.origins | {browser_origin}, frontend=Path("frontend/dist").resolve()
+                config, origins=config.origins | {browser_origin}, frontend=(web / "dist").resolve()
             )
         app = create_app(replace(config, ssh_terminal_enabled=terminal))
         connections = app.state.connections

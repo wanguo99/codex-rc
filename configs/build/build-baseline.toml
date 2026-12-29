@@ -1,0 +1,116 @@
+# Shared Linux tasks. Only the selected profile supplies RC_FRONTEND and RC_BACKEND.
+# Check freezes the inputs. Every later command, including project code, uses that tree.
+[env]
+BUILD_JOBS = "8"
+
+[tasks.check]
+source_dir = "."
+build_dir = "check"
+build = 'python3 -EsB -m scripts.build.snapshot'
+clean = 'python3 -EsB -m scripts.build.clean'
+
+[tasks.builder]
+dependencies = ["check"]
+source_dir = "."
+build_dir = "builder"
+build = 'cd "$DEVTOOL_OUTPUT_ROOT/build/check/src" && python3 -EsB -m scripts.build.images base'
+clean = 'python3 -EsB -m scripts.build.clean'
+
+[tasks.frontend]
+dependencies = ["builder"]
+source_dir = "."
+build_dir = "frontend"
+build = 'cd "$DEVTOOL_OUTPUT_ROOT/build/check/src" && python3 -EsB -m scripts.build.frontend'
+clean = 'python3 -EsB -m scripts.build.clean'
+artifacts = [{from = "publish", to = "target/frontend"}]
+
+[tasks.builder-backend]
+dependencies = ["builder"]
+source_dir = "."
+build_dir = "builder-backend"
+build = 'cd "$DEVTOOL_OUTPUT_ROOT/build/check/src" && python3 -EsB -m scripts.build.images backend'
+clean = 'python3 -EsB -m scripts.build.clean'
+
+[tasks.backend]
+dependencies = ["frontend", "builder-backend"]
+source_dir = "."
+build_dir = "backend"
+build = 'cd "$DEVTOOL_OUTPUT_ROOT/build/check/src" && python3 -EsB -m scripts.build.backend'
+clean = 'python3 -EsB -m scripts.build.clean'
+artifacts = [{from = "publish", to = "target/backend"}]
+
+[tasks.all]
+dependencies = ["backend"]
+
+[tasks.test-framework]
+dependencies = ["check"]
+source_dir = "."
+build_dir = "test-framework"
+build = 'cd "$DEVTOOL_OUTPUT_ROOT/build/check/src" && python3 -EsB -m scripts.build.testing framework'
+clean = 'python3 -EsB -m scripts.build.clean'
+artifacts = [{from = "publish", to = "target/reports/framework"}]
+
+[tasks.test-contract]
+dependencies = ["frontend", "builder-backend"]
+source_dir = "."
+build_dir = "test-contract"
+build = 'cd "$DEVTOOL_OUTPUT_ROOT/build/check/src" && python3 -EsB -m scripts.build.testing contract'
+clean = 'python3 -EsB -m scripts.build.clean'
+artifacts = [{from = "publish", to = "target/reports/contract"}]
+
+[tasks.test-frontend]
+dependencies = ["frontend"]
+source_dir = "."
+build_dir = "test-frontend"
+build = 'cd "$DEVTOOL_OUTPUT_ROOT/build/check/src" && python3 -EsB -m scripts.build.testing frontend'
+clean = 'python3 -EsB -m scripts.build.clean'
+artifacts = [{from = "publish", to = "target/reports/frontend"}]
+
+[tasks.test-backend]
+dependencies = ["frontend", "builder-backend"]
+source_dir = "."
+build_dir = "test-backend"
+build = 'cd "$DEVTOOL_OUTPUT_ROOT/build/check/src" && python3 -EsB -m scripts.build.testing backend'
+clean = 'python3 -EsB -m scripts.build.clean'
+artifacts = [{from = "publish", to = "target/reports/backend"}]
+
+[tasks.test-integration]
+dependencies = ["backend"]
+source_dir = "."
+build_dir = "test-integration"
+build = 'cd "$DEVTOOL_OUTPUT_ROOT/build/check/src" && python3 -EsB -m scripts.build.testing integration'
+clean = 'python3 -EsB -m scripts.build.clean'
+artifacts = [{from = "publish", to = "target/reports/integration"}]
+
+[tasks.test]
+dependencies = ["test-framework", "test-contract", "test-integration", "test-frontend", "test-backend"]
+
+[tasks.check-package]
+dependencies = ["check"]
+source_dir = "."
+build_dir = "check-package"
+build = 'cd "$DEVTOOL_OUTPUT_ROOT/build/check/src" && python3 -EsB -m scripts.build.release check-package'
+clean = 'python3 -EsB -m scripts.build.clean'
+
+[tasks.check-update]
+dependencies = ["check"]
+source_dir = "."
+build_dir = "check-update"
+build = 'cd "$DEVTOOL_OUTPUT_ROOT/build/check/src" && python3 -EsB -m scripts.build.release check-update'
+clean = 'python3 -EsB -m scripts.build.clean'
+
+[tasks.package]
+dependencies = ["check-package", "test"]
+source_dir = "."
+build_dir = "package"
+build = 'cd "$DEVTOOL_OUTPUT_ROOT/build/check/src" && python3 -EsB -m scripts.build.release package'
+clean = 'python3 -EsB -m scripts.build.clean'
+artifacts = [{from = "publish", to = "image/package"}]
+
+[tasks.update]
+dependencies = ["check-update", "test"]
+source_dir = "."
+build_dir = "update"
+build = 'cd "$DEVTOOL_OUTPUT_ROOT/build/check/src" && python3 -EsB -m scripts.build.release update'
+clean = 'python3 -EsB -m scripts.build.clean'
+artifacts = [{from = "publish", to = "image/update"}]

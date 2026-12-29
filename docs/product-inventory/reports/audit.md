@@ -1,6 +1,24 @@
 # 来源、完整性与主线变化
 
-## 主线增量 · 6cf115d1
+## Devtool 0.35.14 · d8721926
+
+[F24-094](../features/F24.md#f24-094) 的中断行为按 `d8721926060150c428c76cb769e4542869a39e96` 读取。修复中断后旧任务仍能写入同一输出目录的问题。宿主进程组由 Devtool 停止，容器由 RC 单独回收。两份工作流同步固定工具版本和摘要，F24-102 的发布条件与 F24-103 的测试范围不变。见[本次验证](verification.md#devtool-03514)。
+
+## 联调夹具 · a7006493
+
+[F24-094](../features/F24.md#f24-094) 的检查位置按 `a7006493c49558bb54a8fc8c74545192607ac4b3` 读取。保留历史批次的旧任务清单。已接入 Devtool 的后端须有 Web 测试脚本、公共任务及 A、C 配置，缺项、新旧布局混用或链接替代文件均拒绝。[本次验证](verification.md#matrix-fixtures)与原有候选、CI 记录分开。
+
+## CI 宿主环境 · db5371f1
+
+[F24-103](../features/F24.md#f24-103) 按 `db5371f17a156575b43a7178c18322c8baf95f18` 更新，[F24-102](../features/F24.md#f24-102) 仅新增检查位置。[定义与位置](../changes/definitions.jsonl)保留上版 `eeeaea9b` 的条件和引用。固定 CI 测试作业的宿主系统，保留 Python 3.13.5、原版构建配置和容器内任务。[托管作业与本地回归](verification.md#ci-runner)分开记录。
+
+## 构建框架增量 · eeeaea9b
+
+从 `9b68fa97` 起逐笔核对到 `eeeaea9b8fbbd3bd0fbc4d6df5ebfd0ab1e7fe11`。[提交清单](../changes/main-commits.jsonl)按原提交记录文档、工具、实现及验证。本轮核对 22 项功能和 1 条交互，沿用原编号。[专项验证](verification.md#build-framework)分别列出实测和未覆盖范围。F15-015 和 W18-565 只调整测试。HTTP、WebSocket、原生协议、数据迁移、交互归属、Rust 评审快照及 940 项任务的顺序保持不变。
+
+[旧位置](../changes/prior-pointers.jsonl)保留原始区间。[定义变更](../changes/definitions.jsonl)分别说明构建行为、测试修正和单纯定位调整。工作区候选限制见 [F24-094](../features/F24.md#f24-094)，当前原版任务入口与检查分组见 [F24-103](../features/F24.md#f24-103)。
+
+## 此前增量 · 6cf115d1
 
 手机交互浮窗保留摘要并按高度上移。偏好读取独立核对账号，15 秒超时，普通目录读取超时后静默补读一次。 [本轮核对](verification.md#mobile-preferences)覆盖 6 个 F 和 12 个 W，未修改协议及数据格式。
 

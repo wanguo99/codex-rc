@@ -826,7 +826,7 @@
 {"id":"F24-043","order":826,"priority":"P6","wave":1,"origin":"原始","depends":["F01-047","F01-048"],"joint":[],"operations":[],"alsoDeclared":[],"interactions":[],"directChecks":true,"review":[]}
 {"id":"F24-050","order":827,"priority":"P6","wave":1,"origin":"原始","depends":["F01-019"],"joint":[],"operations":[],"alsoDeclared":[],"interactions":[],"directChecks":true,"review":[]}
 {"id":"F24-056","order":828,"priority":"P6","wave":1,"origin":"原始","depends":["F06-003"],"joint":[],"operations":[],"alsoDeclared":[],"interactions":[],"directChecks":false,"review":[]}
-{"id":"F24-094","order":829,"priority":"P6","wave":1,"origin":"原始","depends":["F24-096"],"joint":[],"operations":[],"alsoDeclared":[],"interactions":[],"directChecks":false,"review":[]}
+{"id":"F24-094","order":829,"priority":"P6","wave":1,"origin":"原始","depends":["F24-096"],"joint":[],"operations":[],"alsoDeclared":[],"interactions":[],"directChecks":true,"review":[]}
 {"id":"F24-106","order":830,"priority":"P6","wave":1,"origin":"原始","depends":["F08-004","F08-005"],"joint":[],"operations":[],"alsoDeclared":[],"interactions":[],"directChecks":true,"review":["Q10"]}
 {"id":"F24-107","order":831,"priority":"P6","wave":1,"origin":"原始","depends":["F23-028","F21-133"],"joint":["F21-128"],"operations":["H114"],"alsoDeclared":[],"interactions":[],"directChecks":true,"review":["Q09"]}
 {"id":"F24-108","order":832,"priority":"P6","wave":1,"origin":"原始","depends":["F14-004","F14-010"],"joint":[],"operations":["H029","H037"],"alsoDeclared":[],"interactions":[],"directChecks":true,"review":[]}
@@ -842,7 +842,7 @@
 {"id":"F24-097","order":842,"priority":"P6","wave":2,"origin":"原始","depends":["F24-094"],"joint":[],"operations":[],"alsoDeclared":[],"interactions":[],"directChecks":true,"review":[]}
 {"id":"F24-098","order":843,"priority":"P6","wave":2,"origin":"原始","depends":["F24-094"],"joint":[],"operations":[],"alsoDeclared":[],"interactions":[],"directChecks":true,"review":[]}
 {"id":"F24-100","order":844,"priority":"P6","wave":2,"origin":"原始","depends":["F24-094"],"joint":[],"operations":[],"alsoDeclared":[],"interactions":[],"directChecks":true,"review":[]}
-{"id":"F24-103","order":845,"priority":"P6","wave":2,"origin":"原始","depends":["F24-094"],"joint":[],"operations":[],"alsoDeclared":[],"interactions":[],"directChecks":false,"review":["Q27"]}
+{"id":"F24-103","order":845,"priority":"P6","wave":2,"origin":"原始","depends":["F24-094"],"joint":[],"operations":[],"alsoDeclared":[],"interactions":[],"directChecks":true,"review":["Q27"]}
 {"id":"F24-142","order":846,"priority":"P6","wave":2,"origin":"原始","depends":["F24-050"],"joint":[],"operations":[],"alsoDeclared":[],"interactions":[],"directChecks":true,"review":[]}
 {"id":"F24-006","order":847,"priority":"P6","wave":3,"origin":"原始","depends":["F24-005"],"joint":[],"operations":["H006"],"alsoDeclared":[],"interactions":["W24-639","W24-640","W24-694","W24-695"],"directChecks":true,"review":[]}
 {"id":"F24-007","order":848,"priority":"P6","wave":3,"origin":"原始","depends":["F24-005"],"joint":[],"operations":["H007"],"alsoDeclared":[],"interactions":["W24-633","W24-634","W24-635","W24-636"],"directChecks":true,"review":[]}
@@ -895,7 +895,7 @@
 {"id":"F24-078","order":895,"priority":"P6","wave":4,"origin":"原始","depends":["F24-077"],"joint":[],"operations":[],"alsoDeclared":[],"interactions":[],"directChecks":true,"review":[]}
 {"id":"F24-080","order":896,"priority":"P6","wave":4,"origin":"原始","depends":["F24-079"],"joint":[],"operations":[],"alsoDeclared":[],"interactions":[],"directChecks":true,"review":[]}
 {"id":"F24-081","order":897,"priority":"P6","wave":4,"origin":"原始","depends":["F24-079"],"joint":[],"operations":[],"alsoDeclared":[],"interactions":[],"directChecks":true,"review":[]}
-{"id":"F24-102","order":898,"priority":"P6","wave":4,"origin":"原始","depends":["F24-101"],"joint":[],"operations":[],"alsoDeclared":[],"interactions":[],"directChecks":false,"review":[]}
+{"id":"F24-102","order":898,"priority":"P6","wave":4,"origin":"原始","depends":["F24-101"],"joint":[],"operations":[],"alsoDeclared":[],"interactions":[],"directChecks":true,"review":[]}
 {"id":"F24-117","order":899,"priority":"P6","wave":4,"origin":"原始","depends":["F24-056","F24-045"],"joint":[],"operations":[],"alsoDeclared":[],"interactions":[],"directChecks":true,"review":[]}
 {"id":"F24-146","order":900,"priority":"P6","wave":4,"origin":"原始","depends":["F24-144","F23-028"],"joint":[],"operations":[],"alsoDeclared":[],"interactions":[],"directChecks":true,"review":[]}
 {"id":"F24-047","order":901,"priority":"P6","wave":5,"origin":"原始","depends":["F24-046"],"joint":[],"operations":[],"alsoDeclared":[],"interactions":[],"directChecks":true,"review":["Q26"]}
@@ -936,5 +936,5 @@
 {"id":"F24-151","order":936,"priority":"P6","wave":8,"origin":"原始","depends":["F24-150"],"joint":[],"operations":[],"alsoDeclared":[],"interactions":[],"directChecks":true,"review":["Q28"]}
 {"id":"F24-152","order":937,"priority":"P6","wave":8,"origin":"原始","depends":["F24-150"],"joint":[],"operations":[],"alsoDeclared":[],"interactions":[],"directChecks":true,"review":[]}
 {"id":"F24-153","order":938,"priority":"P6","wave":8,"origin":"原始","depends":["F24-150"],"joint":[],"operations":[],"alsoDeclared":[],"interactions":[],"directChecks":true,"review":[]}
-{"id":"F24-154","order":939,"priority":"P6","wave":9,"origin":"原始","depends":["F24-153"],"joint":[],"operations":[],"alsoDeclared":[],"interactions":[],"directChecks":false,"review":["Q28"]}
+{"id":"F24-154","order":939,"priority":"P6","wave":9,"origin":"原始","depends":["F24-153"],"joint":[],"operations":[],"alsoDeclared":[],"interactions":[],"directChecks":true,"review":["Q28"]}
 {"id":"F24-161","order":940,"priority":"P6","wave":10,"origin":"原始","depends":["F24-099","F24-154"],"joint":[],"operations":[],"alsoDeclared":[],"interactions":[],"directChecks":true,"review":[]}

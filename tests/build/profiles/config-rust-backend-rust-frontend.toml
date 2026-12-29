@@ -1,0 +1,4 @@
+include = "config-origin-backend-origin-frontend.toml"
+
+parameters.backend = "rust"
+parameters.frontend = "rust"

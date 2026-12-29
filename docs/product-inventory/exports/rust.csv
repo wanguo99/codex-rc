@@ -1373,7 +1373,7 @@ F24-090,运维与发布,盘点构建与历史发布保留范围,原始沿用,已
 F24-091,运维与发布,开发环境证书初始化,原始沿用,已实现,已实现,同一开发工具仍在，Rust 可显式配置证书路径,scripts/init-dev-config.py:12 / rust/src/config.rs:44 / rust/src/config.rs:45,,,,,无直接测试,P6,
 F24-092,运维与发布,本机只读检查共享后台额度,原始沿用,已实现,已实现,独立于服务实现的相同诊断工具可沿用,scripts/codex-daemon-limits-check.cjs:72,,,,原生登录、账户与外部依赖,无直接测试,P6,
 F24-093,运维与发布,显式启动本机共享后台登录助手,原始沿用,已实现,已实现,该独立脚本未变，未验证真实登录,scripts/codex-daemon-sign-in.cjs:8 / scripts/codex-daemon-sign-in.cjs:66,,,,原生登录、账户与外部依赖,无直接测试,P6,
-F24-094,运维与发布,容器只从提交构建,原始沿用,部分实现,部分实现,支持 prepare 和离线 build，未提供同等 package 与 update 流程,scripts/container-build-rust.sh:6 / scripts/container-build-rust.sh:22 / scripts/container-build-rust.sh:56,,,,,无直接测试,P6,829
+F24-094,运维与发布,区分工作区构建与候选构建,原始沿用,部分实现,部分实现,支持 prepare 和离线 build，未提供同等 package 与 update 流程,scripts/container-build-rust.sh:6 / scripts/container-build-rust.sh:22 / scripts/container-build-rust.sh:56,,,,,无直接测试,P6,829
 F24-095,运维与发布,复用经验证的 SQLite 构建源,原始沿用,不适用,不适用,Rust 由自身锁定依赖构建，不经过 Python 打包器的 SQLite 注入,rust/Cargo.toml:1 / scripts/container-build-rust.sh:64,,,,,无直接测试,P6,
 F24-096,运维与发布,核对源交付树,原始沿用,已实现,已实现,仓库级通用校验脚本仍在,scripts/check-release-source.py:1,,,,,无直接测试,P6,
 F24-097,运维与发布,构建后端和 Web 单程序,原始沿用,部分实现,部分实现,可离线编译并提供相同工作台，缺主线单文件发布证据和升级包装,scripts/container-build-rust.sh:60 / scripts/container-build-rust.sh:66 / rust/src/web.rs:188,,,,,无直接测试,P6,842

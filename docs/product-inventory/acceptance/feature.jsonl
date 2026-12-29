@@ -1370,7 +1370,7 @@
 {"id":"F24-091","scope":"Python 用例","verdict":"部分验证","unit":["U0465"]}
 {"id":"F24-092","scope":"Python 用例","verdict":"部分验证","unit":["U0296","U0297"]}
 {"id":"F24-093","scope":"待补直接用例","verdict":"仅静态核对"}
-{"id":"F24-094","scope":"待补直接用例","verdict":"仅静态核对"}
+{"id":"F24-094","scope":"主线增量核对","verdict":"部分验证","revision":"eeeaea9b8fbbd3bd0fbc4d6df5ebfd0ab1e7fe11","delta":"changes/verification.jsonl","previous":{"origin":"review014c2f5e","id":"F24-094","scope":"待补直接用例","verdict":"仅静态核对"}}
 {"id":"F24-095","scope":"Python 用例","verdict":"部分验证","unit":["U0862"]}
 {"id":"F24-096","scope":"Python 用例","verdict":"部分验证","unit":["U0712"]}
 {"id":"F24-097","scope":"Python 用例","verdict":"部分验证","unit":["U0052","U0054","U0057"]}
@@ -1378,7 +1378,7 @@
 {"id":"F24-099","scope":"浏览器驱动","verdict":"部分验证","relatedRuns":["BUNDLE"],"driver":["V5153","V5154"],"unconfirmed":["frontend/tests/portable-upgrade.mjs:93"]}
 {"id":"F24-100","scope":"Python 用例","verdict":"部分验证","relatedRuns":["BUNDLE","NOTICES"],"unit":["U0687","U0688","U0697"]}
 {"id":"F24-101","scope":"Python 用例","verdict":"部分验证","relatedRuns":["BUNDLE"],"unit":["U0467","U0469","U0470"]}
-{"id":"F24-102","scope":"待补直接用例","verdict":"仅静态核对"}
+{"id":"F24-102","scope":"主线增量核对","verdict":"部分验证","revision":"eeeaea9b8fbbd3bd0fbc4d6df5ebfd0ab1e7fe11","delta":"changes/verification.jsonl","previous":{"origin":"review014c2f5e","id":"F24-102","scope":"待补直接用例","verdict":"仅静态核对"}}
 {"id":"F24-103","scope":"专项场景","verdict":"部分验证","relatedRuns":["CI-1"]}
 {"id":"F24-104","scope":"专项场景","verdict":"部分验证","relatedRuns":["CONTRACT","PAIR-HTTP","ROUTE"],"scripts":["scripts/rust_contract.py","scripts/rust_stubs.py"]}
 {"id":"F24-105","scope":"Python 用例","verdict":"部分验证","relatedRuns":["SCHEMA"],"unit":["U0648","U0650","U0652"]}
@@ -1430,9 +1430,9 @@
 {"id":"F24-151","scope":"Python 用例","verdict":"部分验证","relatedRuns":["BUNDLE","UPGRADE","UPGRADE-MAIN"],"unit":["U0511"],"scripts":["scripts/portable-bundle-smoke.py"]}
 {"id":"F24-152","scope":"Python 用例","verdict":"部分验证","relatedRuns":["BUNDLE","UPGRADE","UPGRADE-MAIN"],"unit":["U0509","U0511"],"scripts":["scripts/portable-bundle-smoke.py"],"unconfirmed":["tests/test_offline_upgrade.py:51"]}
 {"id":"F24-153","scope":"专项场景","verdict":"部分验证","relatedRuns":["BUNDLE"],"scripts":["scripts/portable-bundle-smoke.py"]}
-{"id":"F24-154","scope":"待补直接用例","verdict":"仅静态核对"}
-{"id":"F24-155","scope":"待补直接用例","verdict":"仅静态核对"}
-{"id":"F24-156","scope":"待补直接用例","verdict":"仅静态核对"}
+{"id":"F24-154","scope":"主线增量核对","verdict":"部分验证","revision":"eeeaea9b8fbbd3bd0fbc4d6df5ebfd0ab1e7fe11","delta":"changes/verification.jsonl","previous":{"origin":"review014c2f5e","id":"F24-154","scope":"待补直接用例","verdict":"仅静态核对"}}
+{"id":"F24-155","scope":"主线增量核对","verdict":"部分验证","revision":"eeeaea9b8fbbd3bd0fbc4d6df5ebfd0ab1e7fe11","delta":"changes/verification.jsonl","previous":{"origin":"review014c2f5e","id":"F24-155","scope":"待补直接用例","verdict":"仅静态核对"}}
+{"id":"F24-156","scope":"主线增量核对","verdict":"部分验证","revision":"eeeaea9b8fbbd3bd0fbc4d6df5ebfd0ab1e7fe11","delta":"changes/verification.jsonl","previous":{"origin":"review014c2f5e","id":"F24-156","scope":"待补直接用例","verdict":"仅静态核对"}}
 {"id":"F24-157","scope":"Python 用例","verdict":"部分验证","unit":["U0316","U0317"]}
 {"id":"F24-158","scope":"Python 用例","verdict":"部分验证","unit":["U0316","U0317","U0318"]}
 {"id":"F24-159","scope":"专项场景","verdict":"部分验证","relatedRuns":["BUNDLE","PLATFORM"]}
