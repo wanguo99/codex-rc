@@ -1,0 +1,192 @@
+{
+  "backend": "dc3b2d55a05ae1e7d5e245beead5f465daf20618",
+  "batch": "82df2e9cf94b42e9a5402b0995879a91",
+  "cargo": {
+    "未编入 Linux": 5,
+    "通过": 496,
+    "默认跳过": 4
+  },
+  "entry": {
+    "前端": 7,
+    "前端与服务": 159,
+    "服务或运维": 334
+  },
+  "features": 500,
+  "gapTypes": {
+    "Rust 单测定位": 1,
+    "专项场景": 12,
+    "专项脚本定位": 2,
+    "主线增量核对": 6,
+    "平台待验": 5,
+    "待补直接用例": 33,
+    "浏览器断言": 1,
+    "浏览器条件": 2,
+    "浏览器驱动": 5
+  },
+  "gaps": 67,
+  "inputs": {
+    "docs/acceptance/001/blank-ACD-repeat.jsonl": "5e1d75bbe9655e50badea56ca700d53192da25d295b6a1576cf70f2e55693c98",
+    "docs/acceptance/001/blank-B-repeat.jsonl": "bb348bd8a7987e5a4499337ee11606f6ead08b9da2ff68477386f4accde84fd7",
+    "docs/acceptance/001/blank-other.jsonl": "eef934dff2e6d48fc28c571755ad69d631d2e058d5634188c245eeda1d7f53e9",
+    "docs/acceptance/001/blank.jsonl": "782fd571a0fcdc257cc66e5d0b69315192954e84efd59010339af49f78efe632",
+    "docs/acceptance/001/direct.json": "1cb17483cf5b286a918161735abd631c896861a1a5fbcdbca39ec9762e35e3cb",
+    "docs/acceptance/001/engineering-A.json": "3d580e46f092bd425753007b70ed5d00e21135cea104c79e05724f96f91c025d",
+    "docs/acceptance/001/engineering-B.json": "5c315e4df8225d2409be5de4db1257b0368153314aae14597b3dbde5fb20762e",
+    "docs/acceptance/001/engineering-C.json": "32c0f24412150eb43a784eedc20efa5c9570a1f95396e12ef21267b8ef288034",
+    "docs/acceptance/001/engineering-D.json": "884037c5f64338b12f2511cd4a157c38e9c8c13e0b4eb7a5c91f8ce107511081",
+    "docs/acceptance/001/maintenance.json": "4fd81b21d058277bd656611f45c726df4fc33b2ff8ec86ecbbec7b1ad31c30aa",
+    "docs/acceptance/001/matrix.json": "50e85cde47bae57445075ea3f1a9763d4107434e02317da89fbd39ebadf30156",
+    "docs/acceptance/001/models.json": "99f3b2ada56a2cc1d2d7549d29de66039ae9e1979ab929057b01dcd912e052c0",
+    "docs/acceptance/001/native.json": "199dcd77f6532b2e9f54c2973cf964f31075161c87a933d3fe14843cb7ad90a4",
+    "docs/acceptance/001/original-package.json": "715cee4a34a2fa33ee9f3cf8f58ca0e8b37540ac7194d5ae4a93ca599b533c49",
+    "docs/acceptance/001/personal.json": "464222ee72693638e0dcc6ef568f59e56aca1e3c02dcfd78d8b902807f555b88",
+    "docs/acceptance/001/quality.json": "c52d72c7ffeede98252244299ed0b3bac24143e164741ab12c6f73d45950c93c",
+    "docs/acceptance/001/rust-queue.json": "b143cec9e97695abe4e5553d8b914dfa5e9ae370136578fb21272b21a8e352ab",
+    "docs/acceptance/001/service-C.json": "a8cd948ccc9fa89573e9cba7b0676ff4dd58dcccfc8b61629b538d70035b6be1",
+    "docs/acceptance/001/versions.json": "370120c63fb961f0f02b0ad159c4bf64fd0b1af43ea4765de411a61df2d24a51",
+    "docs/comparison/001/features.tsv": "fb474d73be760f6fbe29aa63259659f224175d9ca4cffc63cf320094e1f597e3",
+    "docs/comparison/001/interactions.tsv": "fe9284c9cd9ed71c2515d37d01d9d62121938efc2c2d64dd4167d460c3064ea7",
+    "docs/comparison/001/nonweb/review.tsv": "c909af7fa635edd9634df981a6a89280b110f6f537dbf5452471c183cbaba583",
+    "docs/comparison/001/units/python.tsv": "fb4f6a4fd59a62d25584f373f0011010b3415fe622f42e25f020249ca8284201",
+    "docs/comparison/001/units/summary.json": "ff9e6281b7d6faf93a05882efc7067a40bb4ae53d77332f9379c9a1d6e35b7ac"
+  },
+  "published": "faa28759460d627b536176dbc324a1b733c8c47d",
+  "python": {
+    "addedLines": {
+      "features": 2,
+      "links": 5,
+      "references": 5
+    },
+    "pass": {
+      "features": 432,
+      "links": 886,
+      "references": 595
+    },
+    "removed": {
+      "features": 1,
+      "links": 1,
+      "references": 1
+    },
+    "skip": {
+      "features": 7,
+      "links": 13,
+      "references": 9
+    },
+    "supplementFail": {
+      "features": 1,
+      "links": 1,
+      "references": 1
+    },
+    "supplementPass": {
+      "features": 14,
+      "links": 16,
+      "references": 16
+    }
+  },
+  "references": {
+    "combined": {
+      "all": {
+        "features": 194,
+        "links": 422,
+        "suites": 112
+      },
+      "short": {
+        "features": 164,
+        "links": 383,
+        "suites": 89
+      }
+    },
+    "commands": {
+      "all": {
+        "features": 81,
+        "links": 290,
+        "suites": 48
+      },
+      "short": {
+        "features": 81,
+        "links": 290,
+        "suites": 48
+      }
+    },
+    "paths": {
+      "all": {
+        "features": 113,
+        "links": 132,
+        "suites": 64
+      },
+      "short": {
+        "features": 83,
+        "links": 93,
+        "suites": 41
+      }
+    },
+    "scriptChanges": {
+      "原提交无文件": 4,
+      "有变化": 132,
+      "相同": 286
+    }
+  },
+  "reviewSources": {
+    "Cargo定位": {
+      "features": 12,
+      "links": 17,
+      "references": 17
+    },
+    "C专项": {
+      "features": 33,
+      "links": 37,
+      "references": 34
+    },
+    "其他证据": {
+      "features": 43,
+      "links": 71,
+      "references": 18
+    }
+  },
+  "reviewed": {
+    "不适用": 2,
+    "未测试": 8,
+    "未通过": 2,
+    "环境受限": 4,
+    "部分验证": 51
+  },
+  "service": {
+    "C": {
+      "adapted": [
+        "appearance_browser",
+        "http",
+        "order_seen",
+        "package_info",
+        "platform_package"
+      ],
+      "firstFailures": [
+        "appearance_browser",
+        "history_warm",
+        "http",
+        "order_seen",
+        "package_info",
+        "platform_package",
+        "service_exit",
+        "shutdown",
+        "update_binding",
+        "update_flows",
+        "update_polling"
+      ],
+      "run": "20261229T181531Z-89a02b78da6a49639a31097d26c44629",
+      "stillFailing": [],
+      "suites": 234,
+      "withoutSamples": 32
+    }
+  },
+  "upstream": {
+    "不适用": 17,
+    "前端直接复用": 7,
+    "已实现": 471,
+    "部分实现": 5
+  },
+  "webTools": {
+    "@vitejs/plugin-vue": "6.0.10",
+    "terser": "5.51.4",
+    "vite": "7.3.8"
+  }
+}

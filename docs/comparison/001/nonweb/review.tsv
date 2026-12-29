@@ -1,0 +1,68 @@
+F	名称	结论	C专项	Cargo定位	其他证据	已核对范围	缺口或适用限制
+F01-002	默认状态目录	部分验证	—	rust/src/config.rs:689	native.json|direct.json	主线在 Linux 采用用户私有目录并拒绝空覆盖值，Rust 缺少显式目录时拒绝，见 legacy.md。	需确定安装入口如何提供独立目录，禁止指向旧库。
+F01-010	普通用户运行	环境受限	—	—	direct.json	主线普通用户检查通过，模拟有效用户编号为 0 时拒绝。C 在非特权账号下运行。	U0995 在 Linux 跳过。Windows 提升令牌和 Apple Silicon 本机启动未验。
+F01-011	私有状态目录和文件	部分验证	—	rust/src/platform/mod.rs:232|rust/src/platform/mod.rs:248	direct.json	主线 Linux 临时目录和文件初始权限分别为 0700、0600，改宽时拒绝。Rust 测过宽权限、链接与文件替换。	U0992～U0994 跳过，未据此确认 Windows 文件保护。
+F01-049	历史 Windows 私有状态位置与卷限制	环境受限	—	—	—	台账记录平台实现，主线 U0993 为 Windows 条件用例。	本批未在 Windows 上核对用户目录和卷类型。
+F01-050	历史 Windows 私有权限及句柄核验	环境受限	—	—	—	主线 U0992、U0994、U0997、U0998 均因平台跳过。	Windows 句柄、目录继承和数据库旁文件待实机核对。
+F01-051	历史 Windows 实例锁与监听排他	环境受限	—	rust/src/platform/mod.rs:151|rust/src/listener.rs:137	—	Rust 在 Linux 核对多进程实例锁与部分绑定失败后释放监听。	U0990、U0996 跳过，未验证 Windows 名称归一和排他监听。
+F01-052	统一 HTTP 服务容量与代理行为	部分验证	startup	rust/src/listener/drain.rs:30|rust/src/listener/drain.rs:78	direct.json	主线检查并发、积压、代理头及停服参数。C 的 startup 第 99～189 行检查转发头、WSS 消息上限、容量与阻塞请求关停。	C 的内核积压观测依赖 ss。未在主线单文件上独立复刻拥塞与代理链。
+F02-003	登录政策发现	部分验证	registration|recovery_browser	—	direct.json	主线 ASGI 显式核对公开注册、保持天数、共享登录、账号找回和凭票能力。registration 第 121～139、179～193 行验证公开注册与服务回执。	未在四组页面分别切换每个可选能力或逐个省略。
+F02-009	登录计算并发控制	部分验证	login_guards	rust/src/auth/kdf.rs:69	—	C 的 login_guards 第 95～112 行在账户记录变化期间检查两项准入与等待，Rust 单测检查取消不提前释放工作槽。	未取得主线 Python 同一压力时序下的逐槽观测，未测持续负载。
+F02-032	历史条目绑定设备	部分验证	—	—	engineering-A.json	A 的网页套件通过。原版 frontend/tests/tab-sessions.mjs 第 378～400 行通过合成身份切换检查工作台遮盖和主动重新进入。	仅工程套件整体回执，缺本条独立事件计数和四组真实服务的同序复验。
+F04-003	查询工作区列表	部分验证	scopes	—	direct.json	ASGI 上两名用户各见一个不同的工作区。scopes 第 49～61、136～149 行对照标签、列表、成员、角色变化及登录限制。	仅对隔离账号和现有夹具成立，未逐组复核工作区变更后的列表。
+F05-016	限制当前批准和目标数量	部分验证	target_policy	—	—	target_policy 第 284～372 行执行批准和目标独立限额，核对第 128 项、重复领取和第 129 项拒绝。当前驱动显式带 --claim。	合成授权及双服务场景，未覆盖四组页面并发领取的反馈。
+F05-038	限制主机核验尝试和并发	部分验证	—	rust/src/trust/budget.rs:65|rust/src/trust/budget.rs:97	—	Rust 槽位单测核对用户和全局并发、滚动窗口、取消释放及第 300 秒恢复额度。	缺完整服务达到限额后网络调用次数不再增加的观测。
+F06-011	私钥解析并发与限速	部分验证	key_limits	rust/src/vault/key_inputs.rs:168|rust/src/vault/key_inputs.rs:195	—	key_limits 第 165～200 行对照账号与服务预算，第 203～242 行有主线队列检查。Rust 另测两个工作槽占满时排队和撤权。	队列及撤权用受控依赖，未把方法结果外推至完整服务所有时序。
+F08-023	校验原生消息及隔离异常帧	部分验证	delivery	—	—	delivery 第 39～43、167～179 行以无效操作结果检查未知回执和不重发。	上述输入是响应内容异常。缺畸形通知帧与其他正常会话并行时的独立断言。
+F09-054	自动接入失败后的有限重试	部分验证	attachment_order	—	direct.json	主线按虚拟时钟核对 5 秒边界。attachment_order 第 90～117、158～165 行核对待办保留、冷却期仅一次、后续重试及手动恢复。	仍缺四组页面的断线、重扫及跨设备恢复结果。
+F11-002	首屏补上新建空白会话的目录	部分验证	directory_admission	—	blank.jsonl|blank-other.jsonl|blank-B-repeat.jsonl|blank-ACD-repeat.jsonl	四组首屏空白会话目录和下一页分开核对。directory_admission 第 171～180 行还检查未发首条消息。	WebKit 首条回执立即刷新时 A、B 的后续待办读取异常，保留 INT-035。
+F11-006	仅空白会话可证明的常用目录补查	部分验证	directory_admission	—	blank.jsonl|blank-other.jsonl|blank-B-repeat.jsonl|blank-ACD-repeat.jsonl	四组复用和删除后失效已查。directory_admission 第 181～190 行补充临时记录、换账号后拒绝旧目录、旧游标 409 及原生次数。	换账号来自独立服务场景。浏览器跨账号换绑仍需核对，首条消息刷新另见 INT-035。
+F11-029	工程上传按目标和服务控制并发	部分验证	project_boundary	rust/src/operations/project.rs:479	direct.json	主线检查同目标第二次和全局第五次 429 及超时后重用。project_boundary 第 209～223 行含同目标占用。Rust 租约单测核对四槽上限与释放。	主线方法未打开传输，Rust 全局四槽未在五路真实上传中核验。
+F14-002	实时通道并发上限	部分验证	workspace_frames	rust/src/events.rs:498	direct.json	主线路由核对 4、12、64 三层上限以及释放。workspace_frames 第 107～150 行检查满额、争用最后一格和退出释放。	区分接入前 HTTP 403 和方法级关闭码 1013。未据此确认四组在实际业务流下的资源释放。
+F16-019	补入无消息的失败尾轮	部分验证	history_merge	—	direct.json	主线补入缺失失败尾轮。history_merge 第 160～179 行核对空条目、活动标志、失败状态和续页或已有同轮不重复。	只按合成分页与状态观察，无全组浏览器逐轮渲染结论。
+F16-045	本地与远端阅读位置择取	部分验证	reading_position	—	engineering-A.json	A 的 test:session-list 调用 reading-positions.mjs 第 162～181 行，在首次读取期间滚动仍保留本地位置。服务侧核对换代、账号切换、归档隔离及修订。	工程脚本与服务场景分开运行。四组延迟、刷新和换代的页面位置仍需逐项观察。
+F18-017	阶段缓存和异步写入限额	部分验证	plan_history	—	maintenance.json|rust-queue.json	两端方法核对内存 32、队列 128、满载合并和失败后继续。服务场景锁住个人库，核对连续更新后两端仍读最新计划。	Rust 方法使用受控依赖，完整服务未并发建立 129 个会话。
+F19-007	模型分页与能力白名单	未通过	models|capabilities	—	direct.json|models.json	H065 和 H097 在四组均通过正常分页与回环拒绝，空字符串模型在四组均保留，主线方法检查也失败。	按“无名称”包含空字符串判定。INT-036 待主线明确边界并逐组复验，未测试选中空项。
+F19-014	权限目录分页和旧版提示	部分验证	capabilities|plan_tool	—	direct.json	主线补测正常翻页、旧版本提示、重复游标及五页上限。capabilities 第 108～143 行及 plan_tool 第 58～69 行补充服务对照。	仅在受控能力集和合成原生版本观察，未按设备版本和四组入口遍历。
+F21-092	菜单排序与提醒撤回分开处理	部分验证	push_delivery	rust/src/events/feed.rs:419	direct.json	主线三次变更各送一版，仅合并变更处理一个静音项。push_delivery 第 314～345 行核对只改布局和阶段顺序、再合并静音时的通知差异。	未接真实通知供应商，未逐组证明跨设备系统弹窗状态。
+F21-108	个人库中的菜单数据异常时拒绝读取	部分验证	session_menus	—	—	session_menus 第 139～157 行注入菜单字段错误、重复全表或快捷项，读写均 503，原记录与修订未变。	限当前隔离库中的设定输入，页面端恢复和其他来源损坏另验。
+F22-044	限定推送网络出口和返回值	部分验证	notifications	rust/src/notifications/provider.rs:317	—	Rust 响应测试核对固定长度、分块响应和业务返回码。notifications 检查输入校验及无效写入未落库。	未实际连接推送网络，不从解析器结果推断所有出口行为、重定向或投递成功。
+F22-046	通知后台任务故障隔离	部分验证	—	—	maintenance.json	主线替换实际投递，首项异常精确计一次错误，队列中的后续项及新到项继续处理。	缺 Rust 同等单项异常后的排队及原生事件不中断证据。
+F23-022	限制同一目标在途操作数	部分验证	admission	—	direct.json	主线在登记事务中四个在途时拒绝第五个，完成一个即释放。admission 第 145～160 行验证原生调用、同号复查、另一目标独立且不重放。	主线登记实验结束时回滚，未把无原生转发的检查计作完整写链路。
+F24-030	打印程序版本	部分验证	doctor	—	maintenance.json	四个程序在新目录各执行一次版本检查。A、B 用 version 返回 0.0.5，C、D 用 --version 返回 codex-rc 0.0.4。标准错误为空，无目录残留。	版本号和命令格式有差异，未证明原维护脚本可替换使用。
+F24-032	诊断证书和服务可达性	部分验证	doctor	—	—	doctor 第 43～158 行覆盖停服时检查、可达与就绪分离、证书和超时。	本轮可指认 C 的离线和回环条件。Python 同条件诊断输出与其他平台未逐项对照。
+F24-056	查看密钥版本状态	部分验证	key_status	rust/src/store/key_status.rs:239	—	key_status 第 54～137 行对照 Python 离线状态、修订、轮换及错误输入，并检查只读前后不变。	未在每份程序与每个平台重复核对，不含生产密钥材料。
+F24-058	查看单文件包构建凭据	部分验证	package_info	—	matrix.json|original-package.json	A 的独立包与服务分别留存程序及资源来源。C 的 package_info 首轮因要求两个来源相同失败，改用独立提交和完整包字段复核后通过。	保留旧检查失败。未据此确认来源不同时所有旧工具都能继续使用。
+F24-059	导出内置静态资源	部分验证	public_assets	—	original-package.json	原版打包脚本调用 portable-bundle-smoke.py 第 446～454 行核对导出的入口页。C 的 public_assets 第 28～70 行验证完整资源树、冲突拒绝及不覆盖。	原版独立包只有入口页的显式导出对照，其他公开资源逐项校验属于服务响应。
+F24-077	独立核验受管服务和资源	部分验证	—	—	original-package.json|native.json	主线隔离包按 scripts/build/python-release.sh 第 21 行传入示例配置并由 portable-bundle-smoke.py 第 431～445 行调用服务探针。Rust 附加驱动检查托管身份和切换。	Rust 的 release_probe 脚本不在 C 的 234 项内。附加 5 项不能代替多来源逐资源核验。
+F24-079	安装固定发布入口	未测试	—	—	—	静态定位到 scripts/install-shared-release.sh 第 60～67 行及 Rust 分支的 test_rust_shared_release.py 第 374～521 行。	未运行固定入口安装测试。托管检查、归档校验和实际安装应分开记录。
+F24-093	显式启动本机共享后台登录助手	未测试	—	—	—	已核对 scripts/codex-daemon-sign-in.cjs 第 8、66 行的独立入口。	本轮不连接真实共享后台。网页共享登录检查不覆盖手动登录助手的进程回收。
+F24-094	区分工作区构建与候选构建	部分验证	—	—	matrix.json|original-package.json|engineering-A.json	四套 test-integration 与干净主线 package 分开构建。程序及静态资源摘要可比对，未选择配置时打包被拒绝。	历史构建用例不能替代本轮对全部异常中断、缓存及目录歧义的独立故障复验。
+F24-099	保留上版不可变资源	部分验证	—	—	original-package.json	主线独立包保留 46 个前版独有文件，46 个共用，核对 351 个公开文件，升级和回退使用合成副本。	Rust 的 retained_browser、history_binding 未列入 C 短测。跨批前端复验不并入此行。
+F24-102	手动构建与标签发布分流	部分验证	—	—	engineering-A.json|native.json|original-package.json	A 通过框架套件并核对未发布的本地归档。Rust 附加 releaseChain 8 项包含手动、分支和标签回执的区分。	流程为静态检查和合成回执，未创建正式标签、上传或发布。
+F24-103	提交前后端与协议质量检查	未通过	—	—	engineering-A.json|engineering-B.json|engineering-C.json|engineering-D.json|original-package.json	A 五套检查及独立打包复核完成。B 前端首轮失败，后端未运行。C 的 Python 参考首轮失败。C 的独立后端及 D 的后端工程均因审计未完成退出 2。	B 的独立后端成功。INT-018 仍缺可信审计回执，四组工程检查未全部通过。
+F24-104	生成并校验浏览器接口契约	部分验证	v2_contract	—	matrix.json|engineering-A.json|engineering-B.json|engineering-C.json|engineering-D.json	四组契约检查均通过。汇总 C 所有短测，114 个 HTTP 操作在参考 Python 和 Rust 上各有经模型校验的成功样本。	114 项来自多个专项。模型匹配仍缺逐字段、错误分支及持久化一致性确认。
+F24-106	主线只读 SSH 核验	未测试	—	—	—	本轮静态核对主线 scripts/verify-isolated-ssh.py 第 36 行及 Rust 的 test_rust_native_readonly.py 第 21～96 行。	native_readonly 不在 C 的 234 项内。合成链路不能作为真实原生代理的只读实测，不连接业务目标。
+F24-107	跨浏览器回执与协同核验	部分验证	browser_receipts	—	engineering-A.json	主线网页套件有浏览器回执脚本。C 的 browser_receipts 逐场验排序、菜单、目标、计划、两端竞发和回执，共六个场景。	未据单组脚本通过认定四组、三内核及实际终端的所有组合均通过。
+F24-108	事件投递独立探针	部分验证	fleet_diagnostics	—	—	fleet_diagnostics 第 324～384 行检查就绪、单目标事件投递差异及主体范围。	主线 probe-event-delivery.py 无本轮独立报告，不把全局就绪等同所有设备收到事件。
+F24-111	平台打包探测	部分验证	platform_package	—	original-package.json	主线 Linux x64 包独立核验。C 的 platform_package 先缺浏览器目录，再受来源检查阻断，适配两份来源后通过。	保留两次失败和适配记录。Windows、Apple Silicon 实机未验。
+F24-112	合成快照跨环境移交演练	部分验证	transfer	—	personal.json	transfer 第 212～232、360～363 行核对同机传递、摘要、旧设备与目标撤权。另有个人资料离线副本核对。	同一台 Linux 主机的隔离结果。没有跨系统或真实不同机器的移交结论。
+F24-115	历史窗口清除首次密码显示	不适用	—	—	—	旧桌面控制窗已退出当前 Linux 命令行发行，见 legacy.md。	只排除该图形区域。首次初始化命令的显示与退出仍需独立验证。
+F24-116	历史 Windows 安装和隔离探针	不适用	—	—	—	旧 Windows 图形安装器不在主线发行矩阵，见 legacy.md。	不排除 Windows SSH 目标或其他 Windows CLI 需求，实机结果仍未取得。
+F24-130	独立 FRP 客户端模板	未测试	—	—	—	主线保留 examples/usr-local 下的 codex-rc-frpc.service 和 frpc.toml，Rust 台账将其列为不适用。	模板属于独立运维范围，未启动外部隧道或验证服务联动。
+F24-131	开发脚本选择解释器并转发参数	未测试	—	—	—	主线脚本 scripts/codex-rc 第 3～7 行负责开发解释器选择，Rust 单文件没有此职责。	未从多个工作路径验证解释器选择与参数转发。
+F24-132	托管更新器的定时唤醒	部分验证	managed_updates|update_polling	—	—	managed_updates 检查临时单元和 15 秒定时器参数，update_polling 以虚拟页面时钟测轮询与手动检查。后者首次缺目录，重放通过。	未启用宿主定时器，页面调度不能证明服务计时器每次运行都遵守退避。
+F24-133	按版本标签签署清单并分流发布	部分验证	—	—	native.json	native.json 的 filtered.releaseChain 记录 8 项。test_rust_release_chain.py 第 102～258 行有合成回执分流和四个文件一致性核对。	该脚本由独立驱动执行，不在 C 的 234 项内。未创建正式标签，也没有发布物签发。
+F24-134	前端构建精简裸链接解析器	部分验证	—	—	engineering-A.json	A 的网页套件整体通过，live-transcript.mjs 第 268～282 行对照显式链接、自动链接和应保留的普通文本。	没有该断言的逐内核独立回执。还要核对重构前端在相同渲染输入上的分词。
+F24-135	高亮语法共享与依赖更新检查	部分验证	—	—	engineering-A.json	A 构建及网页套件完成，live-transcript.mjs 第 356～361 行等待 JavaScript 字符串与 TypeScript 关键字高亮。	未故意更换依赖使工厂前缀冲突，正常构建不能证明失败提示。
+F24-136	构建精简公式度量与字体	部分验证	—	—	engineering-A.json	A 的 test:assets 包含 katex-metrics.mjs，按第 73 行对照精简版与原渲染结果，原版打包保留字体。	限既定公式集合与工程套件回执，实际设备字体回退未验。
+F24-137	样式作用域标识冲突保护	部分验证	—	—	matrix.json	frontend/vite.config.ts 第 143～157 行在生产环境生成作用域标识并检查路径冲突，开发模式按路径处理。四份组合正常构建。	未提供主动制造重复标识的失败用例，正常构建没有触发冲突分支。
+F24-138	按工作台职责拆分浏览器资源	部分验证	—	—	matrix.json|quality.json	frontend/vite.config.ts 第 194～196 行把终端管理、状态和套接字分到 terminalControls。两套资源按实际服务核对并检查预算，原版 221 个文件，新版 275 个文件。	不能从分包数量推断使用时机，缺打开终端前后模块加载边界的单独请求清单。
+F24-139	辅助登录前检查账户状态	未测试	—	—	—	已定位 scripts/codex-daemon-sign-in.cjs 第 81 行的账户读取分支。	未启用真实登录助手，未核实已有登录时退出及原生发送次数。
+F24-140	限定原生登录链接及完成回查	未测试	—	—	—	已定位 scripts/codex-daemon-sign-in.cjs 第 92 行的完成回查入口。	未运行独立登录生命周期。缺无关完成事件和本次账户回查的合成对照。
+F24-141	取消进行中的辅助登录	未测试	—	—	—	已定位 scripts/codex-daemon-sign-in.cjs 第 55 行的取消分支。	未用隔离客户端验证超时和主动取消的回收边界。
+F24-153	按旧库版本选择候选包升级演练	部分验证	upgrade_rehearsal	—	original-package.json	Rust 离线替换程序配合 Python 参考来源，rust_upgrade_rehearsal.py 第 46、490、533 行默认遍历 25 至 21。原版另行执行历史前版升级及回退。	两项使用不同的程序和合成数据。未在一份最终候选上完整重放各版本及异常退出。
+F24-154	为两个 0.0.5 标签固定候选前版	部分验证	—	—	native.json|original-package.json	原版 package 使用前序 91a7096a。Rust 附加 releaseChain 第 270、288 行核对两个历史标签映射及合成回退。	Rust 用例在测试进程中替换了提交对象。两次真实标签构建和发布均未执行。
+F24-155	锁定工作台打包器与压缩器版本	部分验证	—	—	versions.json|matrix.json|quality.json	主线和新版声明及锁定条目分别匹配 Vite 7.3.8、Terser 5.51.4 和 Vue 插件 6.0.10。两套页面完成构建及预算核对。	核对了根声明、锁定版本、归档文件名及完整性字段存在。未独立下载、核实归档内容或模拟全部替换失败。
+F24-156	按当前环境解析 Python 审计范围	部分验证	—	—	engineering-A.json	A 的 Python 工程检查包含审计入口。主线 audit-dependencies.py 第 13～27 行有环境标记和单条固定版本解析。	U0316～U0318 仅关联 F24-157、158 的其他审计条件。缺模拟多环境和错误版本表达式的独立测试，Rust 审计另行判断。
+F24-159	Linux 单文件打包排除未使用的图像计算模块	部分验证	—	—	matrix.json|original-package.json	服务、前版及候选构建使用 build-platform-probe.py。Linux 脚本第 91～93、159～164 行同时排除目标模块，并检查内嵌与外层归档。	仅主线 Python 打包路径。支持的栅格输入还需独立验证，Rust 应另查其图像实现。
