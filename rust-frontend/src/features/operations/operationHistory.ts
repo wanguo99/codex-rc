@@ -60,15 +60,25 @@ export function useOperationHistory({
       commands.reviewKnown({ target: origin.target, threadId: origin.threadId }, result)
   }
   async function loadOperationHistory(target: string, query: OperationHistoryQuery, signal: AbortSignal) {
-    if (!authorizedOperationTarget(target) || !identityCurrent(signal))
-      throw new Error('连接或登录身份已变化。')
+    function ensureCurrent() {
+      if (signal.aborted || !identityCurrent(signal) || !authorizedOperationTarget(target))
+        throw new Error('连接或登录身份已变化。')
+    }
+    ensureCurrent()
     const page = await adapter.readOperationHistory(target, query, signal)
-    if (!identityCurrent(signal) || !authorizedOperationTarget(target))
-      throw new Error('连接或登录身份已变化。')
-    for (const item of page.items)
-      if (operationSettled(item) && (item.threadId !== null || item.action === 'create' || query.operationId))
-        applyReceipt(item, item)
-    return page
+    ensureCurrent()
+    // Only the panel can validate the cursor against earlier accepted pages.
+    // Discarded pages must never settle a pending command in either journal.
+    function applyReceipts() {
+      ensureCurrent()
+      for (const item of page.items)
+        if (
+          operationSettled(item) &&
+          (item.threadId !== null || item.action === 'create' || query.operationId)
+        )
+          applyReceipt(item, item)
+    }
+    return { ...page, applyReceipts }
   }
   async function reviewHistoryOperation(item: OperationHistoryItem, signal: AbortSignal) {
     const ready = () => !signal.aborted && authorizedOperationTarget(item.target) && writeReady(signal)

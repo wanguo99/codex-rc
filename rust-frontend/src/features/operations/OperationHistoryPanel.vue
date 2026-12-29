@@ -19,7 +19,7 @@ const props = defineProps<{
     target: string,
     query: OperationHistoryQuery,
     signal: AbortSignal,
-  ) => Promise<OperationHistoryPage>
+  ) => Promise<OperationHistoryPage & { applyReceipts?(): void }>
   known: (target: string, threadId?: string) => OperationHistoryItem[]
   review: (item: OperationHistoryItem, signal: AbortSignal) => Promise<CommandRecord>
 }>()
@@ -34,6 +34,7 @@ const state = ref<OperationState | ''>('')
 const enteredId = ref('')
 const lookupId = ref('')
 const cursor = ref<string | null>(null)
+const visited = new Set<string>()
 const rows = ref<OperationHistoryItem[]>([])
 const loading = ref(false)
 const busy = ref(false)
@@ -94,6 +95,7 @@ async function refresh(more = false) {
   if (!more) {
     rows.value = []
     cursor.value = null
+    visited.clear()
   }
   loading.value = false
   error.value = ''
@@ -112,7 +114,14 @@ async function refresh(more = false) {
   try {
     const page = await props.loadPage(requestedTarget, requested, signal)
     if (controller.signal.aborted || !allowed.value || requestedTarget !== target.value) return
-    if (requested.cursor && requested.cursor === page.nextCursor) throw new Error('操作记录分页未推进。')
+    if (
+      requested.cursor &&
+      page.nextCursor &&
+      (requested.cursor === page.nextCursor || visited.has(page.nextCursor))
+    )
+      throw new Error('操作记录分页未推进。')
+    page.applyReceipts?.()
+    if (requested.cursor) visited.add(requested.cursor)
     rows.value = more
       ? [...new Map([...rows.value, ...page.items].map((item) => [key(item), item])).values()]
       : page.items

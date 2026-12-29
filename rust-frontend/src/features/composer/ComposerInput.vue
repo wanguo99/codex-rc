@@ -145,6 +145,11 @@ function inputChanged() {
   // During IME composition the native value changes before v-model commits.
   scheduleResize()
 }
+function blockFileDrop(event: DragEvent) {
+  // During dragover the browser can expose only the type, not the files.
+  const data = event.dataTransfer
+  if (data?.types?.includes('Files') || data?.files.length) event.preventDefault()
+}
 watch(
   draft,
   () => {
@@ -156,7 +161,7 @@ watch(
 </script>
 <template>
   <div class="composer-input">
-    <div v-if="!libraryOnly" class="composer-editor">
+    <div v-if="!libraryOnly" class="composer-editor" @dragover="blockFileDrop" @drop="blockFileDrop">
       <textarea
         ref="area"
         v-model="draft"
