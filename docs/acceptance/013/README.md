@@ -13,3 +13,5 @@
 | D | Rust | 30,873,592 | `a750b9ea2bd6` | 281 | `f1866f7019f7` |
 
 两组 Devtool 构建、页面与压缩资源、登录连接和双端接入通过。结果仅用于前端增量复验，完整四组候选仍以 [010](../010/README.md) 为准。
+
+[首条消息、额度和计划手势](navigation.md)含两批原驱动、全部失败原样复验、独立截断与请求计数。D 在 [INT-044 撤下对照](dismiss.jsonl)的 Chromium 桌面首轮无有效报告，[复验](dismiss-again.jsonl)取得 5 个检查点后停在 `INT.goal.unmanageable`，其余视口与 B 未见该失败。

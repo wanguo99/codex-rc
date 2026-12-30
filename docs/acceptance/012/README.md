@@ -16,3 +16,5 @@
 [前端工具自检](frontend-checks.json) 14 个模块共 114 项通过。两组分别通过 Devtool 构建、HTTPS 页面及压缩资源核对、登录、连接与双端接入。后续业务结果按 012 的独立运行号记录。
 
 [同号目标与上传落点](scope-and-upload.md)首轮 183 场，147 场通过，34 场写到新目录。另有 1 场读取顺序未证实，1 场等待提示超时。原样复验 36 场，35 场实证错写，另 1 场正确落盘但多读一次。
+
+[首条消息、额度与计划触摸](../013/navigation.md)在 012 和 013 按各自运行号复验。另以 [B、D 相邻场景](adjacent.jsonl)核对事件、恢复、草稿、待办、目标、菜单和上传。156 条含 12 条客户端前置，143 条通过。B、D 权限撤下各 6 条未通过，[B 复验](permission-B-again.jsonl)和 [D 复验](permission-again.jsonl)同样停在旧断言。[新界面撤下对照](dismiss.jsonl)含前置 24/24，保留 INT-044。D 的 Firefox 触摸预检首次失败，[独立复验](guard-again.jsonl)通过。使用 [012 入口](../../../integration/navigation_012.py)按各行场景、内核和视口复核。
