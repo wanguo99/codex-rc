@@ -1,11 +1,18 @@
 """Classify from pinned expectations, keep archive failures and isolate the private retry list."""
 
+from contextlib import redirect_stdout
+from io import StringIO
+import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
+from archive_results import publish
+import archive_triage as tr
 from archive_triage import Oracle, classify, compare, evidence, nearby, rows_for, run, select, verify
+from batch import BE, FE, INT, ROOT, read_pins
 
 
 GROUP = "catalog_search_pair-rust-"
@@ -34,7 +41,105 @@ def observed():
     return dict(status="observed", engine="chromium")
 
 
+def pins(number):
+    return read_pins(ROOT / f"integration/batches/{number}.json")
+
+
 class ArchiveTriage(unittest.TestCase):
+    def test_whole_batch_and_matrix_must_match(self):
+        first, current = pins("001"), pins("007")
+        for number, version in (("001", first), ("007", current)):
+            self.assertEqual(tr.reviewed(version)[0], number)
+        for key in (BE, FE, INT):
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                tr.reviewed(current | {key: first[key]})
+        with self.assertRaises(ValueError):
+            tr.reviewed(pins("006"))
+        with self.assertRaises(ValueError):
+            tr.reviewed(current, ROOT / "docs/acceptance/001")
+        with self.assertRaisesRegex(ValueError, "private"):
+            tr.inputs_for(current, ROOT / "docs/acceptance/007", ROOT / "draft", True)
+        with self.assertRaisesRegex(ValueError, "private"):
+            tr.inputs_for(first, ROOT / "docs/acceptance/001", ROOT.parent, True)
+
+    def test_rust_same_fe10_expectations_distinct_controls_and_retry_export(self):
+        baseline = None
+        for number in ("001", "007"):
+            with self.subTest(number=number), TemporaryDirectory() as tmp, redirect_stdout(StringIO()):
+                path = Path(tmp).resolve()
+                args = SimpleNamespace(
+                    pins=ROOT / f"integration/batches/{number}.json",
+                    evidence=ROOT / "docs/acceptance" / number,
+                    c=path / "archive-C",
+                    d=path / "archive-D",
+                    out=path / "review",
+                    retry_dir=path / "private",
+                    partial=True,
+                    partial_controls=number == "007",
+                    with_python=False,
+                )
+                source = pins(number)
+                _, matrix = tr.reviewed(source)
+                jobs = tr.source(source)
+                self.assertEqual(len(jobs), 2283)
+                self.assertEqual(
+                    sum(bool(t.controls) for t in jobs.values()), 468 if number == "001" else 522
+                )
+                expectations = {k: (v.ref, v.expected, v.checks, v.view) for k, v in jobs.items()}
+                if baseline is None:
+                    baseline = expectations
+                self.assertEqual(expectations, baseline)
+                for group, dest in (("C", args.c), ("D", args.d)):
+                    failed = group == "C"
+                    proof = matrix["groups"][group]
+                    row = miss(affected=list(jobs[ITEM].expected)) if failed else dict(observed(), labels={})
+                    row.update(job=ITEM, version="123", run=1, line=1, rawSha256="0" * 64, logSha256="1" * 64)
+                    binding = dict(
+                        batch=matrix["batch"],
+                        commit=source[FE],
+                        main=source["main"],
+                        group=group,
+                        run=proof["run"],
+                        sha256=proof["frontendSha256"],
+                        rust=source[BE],
+                        python=matrix["sources"]["backend"]["tree"],
+                        web=matrix["sources"]["frontend" if failed else "rust-frontend"]["tree"],
+                        worker=tr.digest(tr.RUNNER),
+                        binary=proof["binarySha256"],
+                    )
+                    runs = [
+                        dict(
+                            run=1,
+                            received=1,
+                            failures=int(failed),
+                            resultsSha256="2" * 64,
+                            snapshotSha256="3" * 64,
+                        )
+                    ]
+                    publish(
+                        dest,
+                        group,
+                        binding,
+                        dict(requireAll=False, exit=int(failed)),
+                        runs,
+                        [row],
+                        {ITEM: [row]},
+                        [ITEM] if failed else [],
+                        True,
+                    )
+                with (
+                    patch.object(tr, "source", return_value=jobs),
+                    patch.object(tr, "browser", return_value=({}, [], {})) as controls,
+                ):
+                    run(args)
+                self.assertEqual(controls.call_args.kwargs, {"partial": number == "007"})
+                self.assertEqual((args.retry_dir / "retry-C.txt").read_text(), ITEM + "\n")
+                self.assertEqual((args.retry_dir / "retry-D.txt").read_text(), "")
+                meta = json.loads((args.out / "summary.json").read_text())
+                self.assertEqual(meta["batch"], matrix["batch"])
+                self.assertEqual("partialControls" in meta, number == "007")
+                self.assertEqual(meta["groups"]["C"]["retry"]["divergent"]["count"], 1)
+
     def test_variant_and_view_are_separate(self):
         self.assertEqual(nearby(dict(entry="catalog_search_pair", args=["--narrow"])), ["search"])
         self.assertEqual(

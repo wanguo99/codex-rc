@@ -857,3 +857,19 @@ python -EsB integration/joint.py "$matrix" "$raw" draft-loss goal-input --publis
 每个目录只写一次。一次命令可指定多个适用的输入组，失败的业务断言不会停止独立检查，最后返回非零。若遇到来源或程序错误，先核对缺失的回执。汇总只接受对应批次和运行编号，复核原始报告、资源、范围及完整性，拒绝缺组、重复和改写。输入对应的四组、内核及视口由 `SUITES` 指定。加测另建目录。原始输出、浏览器状态和日志仅留在私有临时区。
 
 H020 与 E00 订阅、H075 主动重连、服务退出分别使用 `restore_triggers_lab.py 007`、上文的 `rollback_lab.py` 及 `exit_lab.py`。007 的订阅检查另核对完整四组的 `docs/acceptance/007/matrix.json`。对 006 连接资料的历史回执按 `93f80fb9` 的验证器校验，新重放还绑定当前验证器和探针的摘要。
+
+## 007 归档与独立交互覆盖
+
+复用 [001 的 A/B 复核步骤](../docs/comparison/001/triage/web.md)和 [C/D 复核步骤](../docs/comparison/001/triage/README.md)。改用 `integration/batches/007.json`、`docs/acceptance/007` 和 007 私有输入。只使用同一批对应组的构建、日志、浏览器回执和原始任务。007 的交互脚本使用新断言位置。首轮缺少同类输入时，即使相邻诊断成功也保留原失败。
+
+- 在 43 套首轮浏览器结果未齐时，`archive_triage.py` 和 `web_triage.py` 可用 `--partial-controls` 将复测筛选写入私有目录。此选项不放宽归档总数核对。`--partial` 专供私有试验归档。正式输出均不带这两个选项。
+- 正式逐组核对先确认归档首轮 A/B 各 2,556 个、C/D 各 2,283 个唯一任务。复跑须能回指上一轮未通过的同名输入。三内核浏览器的 43 套首轮范围由 `joint.py` 固定，含双端先导的 A/B/C/D 输入分别为 1,069、1,045、1,072、1,064。附加回执进入 `additional.tsv`，不会补足首轮或更改统计。
+- 下列命令[复用 001 定义列](../docs/comparison/007/README.md)，逐项检查两批主线、清单提交和目录树一致。007 不读取 001 的 Python 测试结论。单独的服务、迁移和 H100 专项仍另查实测报告。归档断言、条件命中、间接关联及未通过分别保留。
+
+```bash
+for g in A B C D
+do
+  python3 -EsB integration/observations.py integration/batches/007.json \
+    docs/acceptance/007 docs/comparison/001 "$space/observations-007-$g" "$g"
+done
+```

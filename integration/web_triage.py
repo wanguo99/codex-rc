@@ -10,12 +10,23 @@ from pathlib import Path
 import re
 
 from archive_results import STAGE
-from archive_triage import HISTORY_FILES, ORDER, MISSING, Oracle, evidence, nearby, trace, verify
+from archive_triage import (
+    MISSING,
+    ORDER,
+    Oracle,
+    evidence,
+    history_records,
+    inputs_for,
+    nearby,
+    reviewed,
+    trace,
+    verify,
+)
 from batch import FE, ROOT, git, read_pins, require
 from coverage_index import table
-from observations import archive, browser, definitions
+from observations import archive, browser
 from paired import CASES, ENGINES
-from rust_archive import FRONT
+from rust_archive import FE10, REPLAY_007
 from scripts.build.common import digest
 from verify_matrix import checked, expect
 
@@ -43,6 +54,8 @@ SITES = {
     ("goal_limits_pair", "timeout", 116): ("goal_limits_pair", "暂时无法开始"),
     ("interaction_access_pair", "assertion", 107): ("interaction_access_pair", "assert.equal"),
     ("interaction_availability_pair", "exception", 28): ("interaction_pair", "condition not met"),
+}
+AVAILABILITY_001 = {
     ("interaction_availability_pair", "assertion", 84): ("interaction_availability_pair", "!reads.length"),
     ("interaction_availability_pair", "assertion", 91): ("interaction_availability_pair", "!earlyCatalog"),
     ("interaction_availability_pair", "assertion", 92): (
@@ -54,6 +67,55 @@ SITES = {
         "reads[0].revision",
     ),
 }
+# At b302558d the first pending read is matched to its own response after a quiet interval.
+# Lines 84, 91 and 92 no longer identify the hidden/read-order assertions.
+AVAILABILITY_007 = {
+    ("interaction_availability_pair", "assertion", 112): (
+        "interaction_availability_pair",
+        "!attempts && !reads.length",
+    ),
+    ("interaction_availability_pair", "timeout", 124): ("interaction_availability_pair", "reads[0]?.request"),
+    ("interaction_availability_pair", "timeout", 125): (
+        "interaction_availability_pair",
+        "page.waitForResponse(session)",
+    ),
+    ("interaction_availability_pair", "assertion", 128): ("interaction_availability_pair", "!earlyCatalog"),
+    ("interaction_availability_pair", "assertion", 129): (
+        "interaction_availability_pair",
+        "reads[0].revision",
+    ),
+    ("interaction_availability_pair", "exception", 129): (
+        "interaction_availability_pair",
+        "reads[0].revision",
+    ),
+}
+LOCATIONS = {"001": SITES | AVAILABILITY_001, "007": SITES | AVAILABILITY_007}
+VARIANTS_007 = {
+    112: {"availability-hidden"},
+    125: {"availability-expired"},
+    128: {"availability-forbidden", "availability-missing"},
+}
+# FE10 check references remain historical. Validate moved previous successes separately.
+MOVED_007 = {
+    "interaction_availability_pair": {
+        "W18-816": 132,
+        "W18-817": 151,
+        "W18-818": 151,
+        "W18-823": 163,
+        "W18-812": 170,
+        "W18-825": 183,
+        "W18-824": 196,
+        "W18-811": 202,
+        "W18-820": 213,
+    },
+    "catalog_denied_pair": {
+        "FE4.denied.initial": 105,
+        "W08-033": 159,
+        "W08-034": 164,
+        "W08-035": 170,
+        "FE4.denied.survivor": 184,
+    },
+}
 # An indication to review another contract, never a finding that the other clauses passed.
 CONFLICTS = {
     ("catalog_paging_pair", "W08-121", "assertion", 35): "分页提示差异",
@@ -62,18 +124,22 @@ CONFLICTS = {
 }
 
 
-def controls_for(row):
+def controls_for(row, number="001"):
     args = [s for s in row["args"] if s != "--narrow"]
     if row["entry"] == "delivery_preflight_pair" and args == ["--case", "controlled"]:
         return ("detached",)
     if row["entry"] == "interaction_availability_pair" and args[:1] == ["--case"]:
         return ("availability-" + args[1],)
-    return tuple(nearby(row))
+    return tuple(nearby(row, number))
 
 
 def source(pins):
-    require(pins[FE] == FRONT, "Review the A/B fixtures before changing the frontend")
-    sites = [(file, n, part) for (_, _, n), (file, part) in SITES.items()]
+    number, _ = reviewed(pins)
+    sites = [(file, n, part) for (_, _, n), (file, part) in LOCATIONS[number].items()]
+    if number == "007":
+        for entry, moved in MOVED_007.items():
+            for label, line in moved.items():
+                sites.extend([(entry, line, "check("), (entry, line + 1, f"'{label}'")])
     sites += [
         ("registry_fixture", 35, "assert.ok(valid)"),
         ("registry_fixture", 112, "match(callerLocation)"),
@@ -87,19 +153,17 @@ def source(pins):
     modules = {}
     for file, n, part in sites:
         if file not in modules:
-            modules[file] = git(ROOT, "show", f"{FRONT}:{PREFIX}{file}.mjs").decode().splitlines()
+            modules[file] = git(ROOT, "show", f"{pins[FE]}:{PREFIX}{file}.mjs").decode().splitlines()
         require(part in modules[file][n - 1], "Recheck fixture location")
     # As in FE13 catalog(), the last matching source is the newest oracle. Only the
     # checks column contributes W IDs, with explicit Python exceptions in pair_evidence.
     jobs = {}
-    for suffix in HISTORY_FILES:
-        name = f"frontend-fe10-{suffix}.jsonl"
-        rows = git(ROOT, "show", f"{FRONT}:docs/progress/{name}").splitlines()
+    for name, rows in history_records(pins[FE]):
         for line, item in enumerate(map(json.loads, rows), 1):
             if item["record"] != "pair" or item["backend"] != "python":
                 continue
             entry = item["entry"]
-            controls = controls_for(item)
+            controls = controls_for(item, number)
             require(set(controls) <= CASES.keys(), "Unknown comparison case")
             view = "touch" if "--narrow" in item["args"] else "desktop"
             for block in item["variants"]:
@@ -111,7 +175,7 @@ def source(pins):
                     if entry == "pair_probe":
                         labels = ORDER | ({"W09-117"} if engine == "chromium" else set())
                     jobs[item["id"] + "-" + engine] = Oracle(
-                        entry, f"{name}:{line}", tuple(sorted(labels)), checks, controls, view
+                        entry, f"{name}:{line}", tuple(sorted(labels)), checks, controls, view, number
                     )
     require(len(jobs) == 2556 and len({v.entry for v in jobs.values()}) == 336, "Review Python inputs")
     require(
@@ -130,10 +194,12 @@ def read_bytes(path):
     return path.read_bytes()
 
 
-def raw_runs(paths, group, runs, history):
+def raw_runs(paths, group, binding, history):
     """Bind optional private reports to the exact exported attempts, including retry order."""
     if not paths:
         return {}
+    expect(binding, group=group)
+    runs = binding["runs"]
     require(len(paths) == len(runs) == len(set(paths)), "Supply each archived run once, in order")
     expected = defaultdict(dict)
     for series in history.values():
@@ -147,7 +213,17 @@ def raw_runs(paths, group, runs, history):
         results = read_bytes(path / "results.jsonl")
         hashes = dict(snapshotSha256=sha256(encoded).hexdigest(), resultsSha256=sha256(results).hexdigest())
         expect(meta, run=index, **hashes)
-        expect(snapshot["source"], group=group, checkout=FRONT)
+        expect(snapshot, schema="fe13-replay-1", runner=REPLAY_007, archives=FE10)
+        expect(
+            snapshot["source"],
+            group=group,
+            checkout=binding["commit"],
+            backend=binding["main"],
+            frontend=binding["main"] if group == "A" else binding["commit"],
+            source="frontend" if group == "A" else "rust-frontend",
+            tree=binding["web"],
+            backendTree=binding["python"],
+        )
         finish = json.loads(read_bytes(path / "finished.json"))
         require(finish == dict(exit=int(bool(meta["failures"])), **hashes), "Unfinished archive")
         lines = results.splitlines()
@@ -220,7 +296,10 @@ def marker(task, number, report):
         ck = checks[-1]
         if isinstance(ck.get("id"), str) and ck["id"] in labels:
             previous = ck["id"]
-            for anchor in old_locations(task, previous):
+            anchors = old_locations(task, previous)
+            if task.number == "007" and previous in MOVED_007.get(task.entry, {}):
+                anchors = [f"{task.entry}.mjs:{MOVED_007[task.entry][previous]}"]
+            for anchor in anchors:
                 if ck.get("check") == PREFIX + anchor:
                     position = anchor
     line = report.get("line")
@@ -234,8 +313,11 @@ def marker(task, number, report):
         "fixture": "夹具待查",
     }[kind]
     key = task.entry, kind, line
-    if key in SITES:
-        candidate = f"{SITES[key][0]}.mjs:{line}"
+    if site := LOCATIONS[task.number].get(key):
+        # The report carries no script name. Suppress a line if the variant cannot reach it.
+        variants = VARIANTS_007.get(line) if task.number == "007" and key in AVAILABILITY_007 else None
+        if not variants or variants.intersection(task.controls):
+            candidate = f"{site[0]}.mjs:{line}"
     if kind == "assertion" and line == 35 and old_locations(task, stage):
         candidate = "registry_fixture.mjs:35"
         category = "检查断言"
@@ -355,8 +437,8 @@ def priority(name, histories, markers):
     return label, matching, repeated
 
 
-def controls(folder, group, matrix, known):
-    index, rows, files = browser(folder, group, matrix, known)
+def controls(folder, group, matrix, known, partial=False):
+    index, rows, files = browser(folder, group, matrix, known, partial=partial)
     direct = defaultdict(list)
     for code, values in index.items():
         for pointer in sorted(values["browser"] | values["stop"]):
@@ -496,13 +578,8 @@ def run(a):
         require(inputs, "Specify at least one audited pilot archive")
     require(all(not paths or g in inputs for g, paths in raw.items()), "Private report without export")
     pins = read_pins(a.pins)
-    require(pins == read_pins(ROOT / "integration/batches/001.json"), "Only the reviewed batch 001")
-    matrix = checked(folder / "matrix.json")
-    for key, commit in pins.items():
-        expect(matrix["branches"][key], commit=commit)
-    features, interactions, _ = definitions(ROOT / "docs/comparison/001")
-    ids = {r["W"] for r in interactions}
-    known = ids | {r["F"] for r in features}
+    partial_controls = getattr(a, "partial_controls", False)
+    number, matrix, ids, known = inputs_for(pins, folder, out, partial_controls)
     jobs = source(pins)
     all_labels = PRELUDE | {c["id"] for task in jobs.values() for c in task.checks}
     labels = {label for task in jobs.values() for label in task.expected}
@@ -523,6 +600,8 @@ def run(a):
         groups={},
         files={},
     )
+    if number == "007":
+        meta["partialControls"] = partial_controls
     histories = {"A": {}, "B": {}}
     markers = {}
     for group, requested in inputs.items():
@@ -536,7 +615,7 @@ def run(a):
         hist = histories[group] = archive(src, group, matrix, pins, a.partial, ids)
         verify(hist, jobs, a.partial)
         summary = checked(src / "summary.json")
-        private = raw_runs(paths, group, summary["runs"], hist)
+        private = raw_runs(paths, group, summary, hist)
         markers[group] = observations_for(hist, jobs, private)
         masked = 0
         for series in hist.values():
@@ -555,7 +634,8 @@ def run(a):
         )
     data = {key: [] for key in TABLES}
     for group in inputs:
-        results = rows_for(group, jobs, histories, markers[group], controls(folder, group, matrix, known))
+        related = controls(folder, group, matrix, known, partial_controls)
+        results = rows_for(group, jobs, histories, markers[group], related)
         meta["groups"][group] = results[-1]
         for output, block in zip(data.values(), results[:-1], strict=True):
             output.extend(block)
@@ -596,4 +676,9 @@ if __name__ == "__main__":
             help="Optional complete private runs, in recorded order",
         )
     parser.add_argument("--partial", action="store_true", help="Private pilot subsets only")
+    parser.add_argument(
+        "--partial-controls",
+        action="store_true",
+        help="Private 007 screening before all browser suites finish",
+    )
     run(parser.parse_args())

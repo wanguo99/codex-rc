@@ -10,16 +10,15 @@ from pathlib import Path
 import re
 
 from archive_results import STAGE
-from batch import BE, FE, ROOT, git, read_pins, require
+from batch import FE, ROOT, git, read_pins, require
 from coverage_index import table
 from observations import archive, browser, definitions
+from observations import inputs_for as matrix_inputs
 from paired import CASES, ENGINES
-from rust_archive import FRONT, REVIEWED, RUNNER
+from rust_archive import FE10, FE10_FILES, FRONT, REPLAY_007, RUNNER, WORKER_007
 from scripts.build.common import digest
 from verify_matrix import checked, expect
 
-# In the exact order used by fe13_replay.archives and fe11_replay_review.oracles.
-HISTORY_FILES = "2 2-receipts 2-drafts 2-deadlines 3 3-panels 3-short 7 7-focus 7-badges".split()
 ORDER = {"W09-106", "W09-107", "W09-116", "W09-199", "W09-200", "W09-225"}
 MISSING = {"no-report", "unverified-report", "unreadable-report", "invalid-report"}
 FAILURES = MISSING | {
@@ -38,7 +37,7 @@ CUE = re.compile(
     r"无(?:匿名|子项|历史|可用)|不(?:提供|支持|可用))"
 )
 NEGATIVE = re.compile(r"blocked|unavailable|unsupported|refused|gap", re.I)
-# Exact old assertions, independently reviewed at FRONT. Some are shared by many entries.
+# Exact old assertions, independently reviewed in both pinned script trees.
 # Line numbers refer to the frozen test, not the line recorded by the historic report.
 DIRECT = {
     "W01-004.blocked": ("gap_boundaries_pair", 46, "entry.status() === 404"),
@@ -128,9 +127,18 @@ for family, prefix, choices in (
         NEAR[family + "_" + key] = prefix + key
 
 
-def nearby(row):
+def nearby(row, number="001"):
     stem = row["entry"].removesuffix("_pair")
     args = [arg for arg in row["args"] if arg != "--narrow"]
+    if number == "007":
+        if stem == "interaction_availability" and args[:1] == ["--case"]:
+            return ["availability-" + args[1]]
+        if stem == "plan_return" and args[:1] == ["--case"]:
+            key = {"immediate": "now", "retry": "retry"}[args[1]]
+            prefix = "return-" if row["backend"] == "python" else "current-return-"
+            return [prefix + key, "current-release-" + key]
+        if not args and stem in ("catalog_denied", "draft"):
+            return ["denied" if stem == "catalog_denied" else "draft"]
     if stem.startswith("delivery_") and args[:1] == ["--case"]:
         name = stem.replace("_", "-") + "-" + args[1]
         return [name] if name in CASES else []
@@ -147,7 +155,10 @@ def nearby(row):
             ("interaction_approvals", "--family", "mcp"): ["interaction-mcp"],
             ("interaction_approvals", "--family", "writeStdin"): ["interaction-writeStdin"],
         }.get((stem, *args), [])
-    return NEAR.get(stem, "").split()
+    controls = NEAR.get(stem, "").split()
+    if number == "007" and stem in ("pair_probe", "menu_copy", "list_preferences"):
+        controls += ["current-" + c for c in controls]
+    return controls
 
 
 @dataclass(frozen=True)
@@ -158,10 +169,45 @@ class Oracle:
     checks: tuple
     controls: tuple
     view: str
+    number: str = "001"
+
+
+def reviewed(pins, folder=None):
+    """Bind the whole four-commit tuple to the frozen assembly, including in a private copy."""
+    number = "001" if pins.get(FE) == FRONT else "007"
+    require(pins == read_pins(ROOT / f"integration/batches/{number}.json"), "Unreviewed archive sources")
+    matrix, _ = matrix_inputs(folder or ROOT / "docs/acceptance" / number, pins)
+    return number, matrix
+
+
+def inputs_for(pins, folder, out, partial_controls):
+    number, matrix = reviewed(pins, folder)
+    require(
+        not partial_controls or (number == "007" and not out.is_relative_to(ROOT)),
+        "Incomplete 007 controls are for private screening only",
+    )
+    # Both matrices pin the same main and product definitions. Never take 001 test results for 007.
+    features, interactions, _ = definitions(ROOT / "docs/comparison/001", include_units=number == "001")
+    ids = {r["W"] for r in interactions}
+    return number, matrix, ids, ids | {r["F"] for r in features}
+
+
+def history_records(front):
+    """FE13 selects the last oracle in this order. The two commits share the frozen FE10 inputs."""
+    replay = git(ROOT, "show", f"{front}:scripts/frontend_acceptance/fe13_replay.py")
+    require(sha256(replay).hexdigest() == REPLAY_007, "Review changed replay rules")
+    checksums = []
+    for suffix in FE10_FILES:
+        name = f"frontend-fe10-{suffix}.jsonl"
+        data = git(ROOT, "show", f"{front}:docs/progress/{name}")
+        checksums.append((name, sha256(data).hexdigest()))
+        yield name, data.splitlines()
+    encoded = json.dumps(checksums, separators=(",", ":")).encode()
+    require(sha256(encoded).hexdigest() == FE10, "Review changed FE10 archive or order")
 
 
 def source(pins):
-    require(pins[FE] == FRONT and pins[BE] == REVIEWED, "Review changed fixture or backend")
+    number, _ = reviewed(pins)
     hints = list(DIRECT.values())
     hints += [(file, n, part) for (file, n), part in SITES.items()]
     hints += [
@@ -172,18 +218,16 @@ def source(pins):
     modules = {}
     for file, n, part in hints:
         if file not in modules:
-            data = git(ROOT, "show", f"{FRONT}:scripts/frontend_acceptance/{file}.mjs")
+            data = git(ROOT, "show", f"{pins[FE]}:scripts/frontend_acceptance/{file}.mjs")
             modules[file] = data.decode().splitlines()
         require(part in modules[file][n - 1], f"Review {file} line {n}")
     jobs = {}
-    for suffix in HISTORY_FILES:
-        name = "frontend-fe10-" + suffix + ".jsonl"
-        rows = git(ROOT, "show", f"{FRONT}:docs/progress/{name}").splitlines()
+    for name, rows in history_records(pins[FE]):
         for line, item in enumerate(map(json.loads, rows), 1):
             if item["record"] != "pair" or item["backend"] != "rust":
                 continue
             entry = item["entry"]
-            controls = tuple(nearby(item))
+            controls = tuple(nearby(item, number))
             require(set(controls) <= CASES.keys(), "Unknown neighboring case")
             view = "touch" if "--narrow" in item["args"] else "desktop"
             for block in item["variants"]:
@@ -195,7 +239,7 @@ def source(pins):
                     if entry == "pair_probe":
                         labels = ORDER | ({"W09-117"} if engine == "chromium" else set())
                     jobs[item["id"] + "-" + engine] = Oracle(
-                        entry, f"{name}:{line}", tuple(sorted(labels)), checks, controls, view
+                        entry, f"{name}:{line}", tuple(sorted(labels)), checks, controls, view, number
                     )
     require(len(jobs) == 2283 and len({v.entry for v in jobs.values()}) == 302, "Review FE10 inputs")
     require(
@@ -409,12 +453,8 @@ def run(a):
     require(not a.partial or not out.is_relative_to(ROOT), "Do not publish pilot data")
     require(not out.exists() and not private.exists(), "Choose two new output folders")
     pins = read_pins(a.pins)
-    require(pins == read_pins(ROOT / "integration/batches/001.json"), "Only the reviewed 001 sources")
-    matrix = checked(folder / "matrix.json")
-    for key, value in pins.items():
-        expect(matrix["branches"][key], commit=value)
-    features, interactions, _ = definitions(ROOT / "docs/comparison/001")
-    ids = {r["W"] for r in interactions}
+    partial_controls = getattr(a, "partial_controls", False)
+    number, matrix, ids, known = inputs_for(pins, folder, out, partial_controls)
     jobs = source(pins)
     links = {label for job in jobs.values() for label in job.expected}
     require(links <= ids, "Missing current definition for a historical W")
@@ -436,6 +476,9 @@ def run(a):
         groups={},
         archives={},
     )
+    if number == "007":
+        require(digest(RUNNER) == WORKER_007, "Review changed 007 worker")
+        meta["partialControls"] = partial_controls
     histories = {}
     for group, src in inputs.items():
         require(not out.is_relative_to(src) and not private.is_relative_to(src), "Preserve source evidence")
@@ -451,7 +494,7 @@ def run(a):
         }
     output, lists = [], {}
     for group in "CD":
-        _, rows, sources = browser(folder, group, matrix, ids | {r["F"] for r in features})
+        _, rows, sources = browser(folder, group, matrix, known, partial=partial_controls)
         failed, metrics, selection = rows_for(group, jobs, histories, evidence(rows))
         output.extend(failed)
         metrics.update(browser=sources, retry={})
@@ -491,4 +534,9 @@ if __name__ == "__main__":
     parser.add_argument("--retry-dir", type=Path, required=True)
     parser.add_argument("--with-python", action="store_true")
     parser.add_argument("--partial", action="store_true", help="Use audited pilot inputs privately")
+    parser.add_argument(
+        "--partial-controls",
+        action="store_true",
+        help="Private 007 screening before all browser suites finish",
+    )
     run(parser.parse_args())

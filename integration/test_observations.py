@@ -1,9 +1,17 @@
 """Do not infer a passed W from a failed invocation, an indirect link or another batch."""
 
+from argparse import Namespace
 from collections import Counter
+from contextlib import redirect_stdout
 import hashlib
+from io import StringIO
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
+import observations as obs
 from observations import (
     archived_labels,
     business_tables,
@@ -17,6 +25,9 @@ CODE = "W11-044"
 MORE = "W14-049"
 IDS = {CODE, MORE}
 NAME = "probe-rust-chromium"
+ACCEPTANCE = obs.ROOT / "docs/acceptance"
+INDEX = obs.ROOT / "docs/comparison/001"
+PINS = obs.ROOT / "integration/batches"
 
 
 def job(status="observed", run=1, **attrs):
@@ -43,6 +54,157 @@ def metadata(rows):
         retryAfterFailure=int(len(rows) > 1 and rows[-1]["status"] == "observed"),
         retrySha256=hashlib.sha256(retry.encode()).hexdigest(),
     )
+
+
+class JointBatches(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.pins = obs.read_pins(PINS / "007.json")
+        cls.folder = ACCEPTANCE / "007"
+        cls.matrix, cls.mapping = obs.inputs_for(cls.folder, cls.pins)
+        cls.features, cls.interactions, cls.units = obs.definitions(INDEX, include_units=False)
+        cls.ids = {r["W"] for r in cls.interactions} | {r["F"] for r in cls.features}
+
+    def test_only_reference_ids_cross_the_batch_boundary(self):
+        old = obs.read_pins(PINS / "001.json")
+        folder = ACCEPTANCE / "001"
+        original, mapping = obs.inputs_for(folder, old)
+        self.assertIsNone(mapping)
+        self.assertEqual(self.mapping["batch"], original["batch"])
+        self.assertEqual(self.mapping["inventory"]["commit"], old["main"])
+        self.assertFalse(self.units)
+        self.assertTrue(obs.definitions(INDEX)[2])
+        for group in "ABCD":
+            _, rows, inputs = obs.browser(folder, group, original, self.ids)
+            self.assertTrue(rows and "core.jsonl" in inputs)
+        with self.assertRaises(ValueError):
+            obs.inputs_for(self.folder, old)
+        with self.assertRaises(ValueError):
+            obs.inputs_for(folder, self.pins)
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            (root / "matrix.json").write_bytes((self.folder / "matrix.json").read_bytes())
+            (root / "versions.json").write_bytes((folder / "versions.json").read_bytes())
+            with self.assertRaisesRegex(ValueError, "version manifest"):
+                obs.inputs_for(root, self.pins)
+
+    def test_all_43_suites_require_their_exact_group_and_device_sets(self):
+        def synthetic(folder, inputs):
+            for key, suite in obs.SUITES.items():
+                name = key + ".jsonl"
+                inputs[name] = "a" * 64
+                rows = [
+                    dict(
+                        group=g,
+                        case=case,
+                        engine=engine,
+                        view=view,
+                        passed=False,
+                        exit=1,
+                        assets=False,
+                        checks=[],
+                        reason="fixture-or-report",
+                        failure="unverified",
+                        batch=obs.JOINT,
+                        run=self.matrix["groups"][g]["run"],
+                    )
+                    for g, case, engine, view in suite.scope()
+                ]
+                yield name, rows
+
+        with patch.object(obs, "browser_files", synthetic):
+            for g, count in zip("ABCD", (1069, 1045, 1072, 1064), strict=True):
+                index, rows, _, additional, detail = obs.joint_browser(self.folder, g, self.matrix, self.ids)
+                self.assertEqual(len(rows), count)
+                self.assertFalse(index or additional)
+                self.assertEqual(len(detail["primary"]), 43)
+
+    def test_foreign_rows_missing_profiles_and_repeat_substitution(self):
+        name = "draft-loss.jsonl"
+        rows = list(map(json.loads, (self.folder / name).read_bytes().splitlines()))
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+
+            def read(entries, partial=True):
+                (root / name).write_text("".join(json.dumps(r) + "\n" for r in entries))
+                return obs.browser(root, "A", self.matrix, self.ids, partial=partial)
+
+            _, initial, files = read(rows)
+            self.assertEqual(len(initial), 12)
+            self.assertEqual(set(files), {name})
+            (root / "draft-repeat.jsonl").write_bytes((root / name).read_bytes())
+            self.assertEqual(read(rows)[1], initial)
+            with self.assertRaisesRegex(ValueError, "Incomplete 007"):
+                read(rows, partial=False)
+            for entries in (
+                rows[1:],
+                rows + [rows[0]],
+                [*rows[:-1], rows[-1] | {"batch": obs.ORIGINAL}],
+                [*rows[:-1], rows[-1] | {"run": self.matrix["groups"]["A"]["run"]}],
+            ):
+                with self.assertRaises(ValueError):
+                    read(entries)
+            (root / "draft-repeat.jsonl").write_bytes((ACCEPTANCE / "001/clients.jsonl").read_bytes())
+            with self.assertRaises(ValueError):
+                read(rows)
+
+    def test_007_partial_index_uses_its_own_archive_and_no_001_verdict(self):
+        g = "C"
+        proof = self.matrix["groups"][g]
+        item = job(job="pair_probe-rust-chromium", labels={"assertion": ["W09-106"]})
+        meta = metadata([item])
+        meta["runs"][0].update(snapshotSha256="4" * 64, resultsSha256="5" * 64)
+        names = obs.archived_jobs(self.pins[obs.FE])
+        self.assertEqual((len(names["python"]), len(names["rust"])), (2556, 2283))
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            jobs = root / "jobs.jsonl"
+            jobs.write_text(json.dumps(item) + "\n")
+            meta.update(
+                group=g,
+                batch=obs.JOINT,
+                expected=obs.HISTORY[g],
+                main=self.pins["main"],
+                commit=self.pins[obs.FE],
+                run=proof["run"],
+                sha256=proof["frontendSha256"],
+                python=self.matrix["sources"]["backend"]["tree"],
+                web=self.matrix["sources"]["frontend"]["tree"],
+                jobsSha256=obs.digest(jobs),
+                binary=proof["binarySha256"],
+                rust=self.pins[obs.BE],
+                worker=obs.WORKER_007,
+            )
+            summary = root / "summary.json"
+            summary.write_text(json.dumps(meta))
+            args = Namespace(
+                group=g,
+                pins=PINS / "007.json",
+                folder=self.folder,
+                index=INDEX,
+                partial=True,
+                archive=root,
+                out=root / "index",
+            )
+            with redirect_stdout(StringIO()):
+                obs.report(args)
+            result = json.loads((args.out / "results.json").read_text())
+            self.assertEqual(result["batch"], obs.JOINT)
+            self.assertEqual(result["mapping"], self.mapping)
+            self.assertEqual(result["counts"]["active"], 7152)
+            self.assertEqual(result["counts"]["features"], 1442)
+            self.assertNotIn("python", result["counts"]["sources"])
+            self.assertNotIn("units/python.tsv", result["definitions"])
+            self.assertIn("draft-repeat.jsonl", result["joint"]["additional"])
+            self.assertNotIn("draft-repeat.jsonl", result["inputs"])
+            for field in ("batch", "run", "worker", "sha256", "binary", "commit", "rust", "jobsSha256"):
+                summary.write_text(json.dumps(meta | {field: "different"}))
+                with self.subTest(field=field), self.assertRaises(ValueError):
+                    obs.archive(root, g, self.matrix, self.pins, True, self.ids)
+            jobs.write_text(json.dumps(item | {"job": "pair_probe-python-chromium"}) + "\n")
+            summary.write_text(json.dumps(meta | {"jobsSha256": obs.digest(jobs)}))
+            with self.assertRaisesRegex(ValueError, "archive job"):
+                obs.archive(root, g, self.matrix, self.pins, True, self.ids)
 
 
 class ObservationTests(unittest.TestCase):

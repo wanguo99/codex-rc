@@ -61,7 +61,71 @@ def match(name=NAME):
     return dict(status="observed", job=name, engine=name.rsplit("-", 1)[1])
 
 
+def binding_for(number, group):
+    pins = w.read_pins(w.ROOT / f"integration/batches/{number}.json")
+    _, matrix = w.reviewed(pins)
+    return dict(
+        batch=matrix["batch"],
+        commit=pins[w.FE],
+        main=pins["main"],
+        group=group,
+        run=matrix["groups"][group]["run"],
+        sha256=matrix["groups"][group]["frontendSha256"],
+        python=matrix["sources"]["backend"]["tree"],
+        web=matrix["sources"]["rust-frontend" if group == "B" else "frontend"]["tree"],
+    )
+
+
 class WebTriage(unittest.TestCase):
+    def test_007_moved_assertions_and_checked_position_never_use_another_script(self):
+        entry = "interaction_availability_pair"
+        old = ck("W18-812", entry + ".mjs:127")
+        current = ck("W18-812", entry + ".mjs:170")
+        for version, correct, stale, line, other in (
+            ("001", old, current, 84, 112),
+            ("007", current, old, 112, 84),
+        ):
+            job = w.Oracle(entry, "f:11", ("W18-812",), (old,), ("availability-hidden",), "desktop", version)
+            report = dict(failed="W18-812", kind="assertion", line=line, checks=[correct])
+            m = w.marker(job, 1, report)
+            self.assertEqual(m.candidate, f"{entry}.mjs:{line}")
+            self.assertEqual(m.previous_at, correct["check"].removeprefix(w.PREFIX))
+            self.assertEqual(w.old_locations(job, old["id"]), [entry + ".mjs:127"])
+            stale_marker = w.marker(job, 1, dict(report, checks=[stale], line=other))
+            self.assertEqual((stale_marker.previous_at, stale_marker.candidate), ("", ""))
+
+    def test_007_read_locations_require_matching_variant(self):
+        entry = "interaction_availability_pair"
+        for kind, line, variants in (
+            ("assertion", 112, {"hidden"}),
+            ("timeout", 125, {"expired"}),
+            ("assertion", 128, {"forbidden", "missing"}),
+        ):
+            for variant in ("expired", "forbidden", "missing", "partial", "hidden"):
+                case = w.controls_for(dict(entry=entry, args=["--case", variant]), "007")
+                task = w.Oracle(entry, "ref", (), (), case, "desktop", "007")
+                marker = w.marker(task, 1, dict(kind=kind, failed="login", line=line))
+                self.assertEqual(bool(marker.candidate), variant in variants)
+
+    def test_same_input_and_failure_priority_in_both_batches(self):
+        baseline = None
+        for number in ("001", "007"):
+            jobs = w.source(w.read_pins(w.ROOT / f"integration/batches/{number}.json"))
+            self.assertEqual(len(jobs), 2556)
+            self.assertEqual(sum(bool(t.controls) for t in jobs.values()), 504 if number == "001" else 528)
+            expected = {name: (t.ref, t.expected, t.checks, t.view) for name, t in jobs.items()}
+            if baseline is None:
+                baseline = expected
+            self.assertEqual(expected, baseline)
+            names = (NAME, FF)
+            hist = {
+                g: {n: [(i, match(n) if g == "A" else failure(n))] for i, n in enumerate(names, 1)}
+                for g in "AB"
+            }
+            for line, rank in ((35, "4 核对要求差异"), (81, "1 多内核或复跑重现")):
+                marks = {i: [w.marker(jobs[n], 1, dict(REPORT, line=line))] for i, n in enumerate(names, 1)}
+                self.assertEqual(w.priority(NAME, hist, marks)[0], rank)
+
     def test_controls_require_matching_case_and_profile(self):
         row = dict(entry="delivery_preflight_pair", args=["--case", "controlled", "--narrow"])
         self.assertEqual(w.controls_for(row), ("detached",))
@@ -184,10 +248,27 @@ class WebTriage(unittest.TestCase):
             self.assertTrue(all(len(header.split()) == len(row) for row in data))
 
     def test_private_run_binding_and_modified_inputs(self):
+        for number in ("001", "007"):
+            with self.subTest(number=number):
+                self.check_private_run(number)
+
+    def check_private_run(self, number):
         with TemporaryDirectory() as tmp:
             path = Path(tmp).resolve()
+            binding = binding_for(number, "B")
+            source = dict(
+                group="B",
+                checkout=binding["commit"],
+                backend=binding["main"],
+                frontend=binding["commit"],
+                source="rust-frontend",
+                tree=binding["web"],
+                backendTree=binding["python"],
+            )
             snap = json.dumps(
-                dict(source=dict(group="B", checkout=w.FRONT), jobs=[NAME]),
+                dict(
+                    source=source, jobs=[NAME], schema="fe13-replay-1", archives=w.FE10, runner=w.REPLAY_007
+                ),
                 separators=(",", ":"),
                 sort_keys=True,
             ).encode()
@@ -208,19 +289,24 @@ class WebTriage(unittest.TestCase):
             (path / "finished.json").write_text(json.dumps(dict(exit=1, **hashes)))
             (path / (NAME + ".jsonl")).write_bytes(report)
             (path / (NAME + ".log")).write_bytes(log)
-            runs = [dict(run=1, received=1, failures=1, **hashes)]
+            binding["runs"] = [dict(run=1, received=1, failures=1, **hashes)]
             history = {NAME: [(1, row)]}
-            self.assertEqual(w.raw_runs([path], "B", runs, history), {1: [REPORT]})
+            self.assertEqual(w.raw_runs([path], "B", binding, history), {1: [REPORT]})
+            other = binding_for("001" if number == "007" else "007", "B")
+            with self.assertRaisesRegex(ValueError, "checkout"):
+                w.raw_runs([path], "B", dict(other, runs=binding["runs"]), history)
+            with self.assertRaisesRegex(ValueError, "tree"):
+                w.raw_runs([path], "B", dict(binding, web="other"), history)
             with self.assertRaises(ValueError):
-                w.raw_runs([path], "A", runs, history)
+                w.raw_runs([path], "A", binding, history)
             with self.assertRaises(ValueError):
-                w.raw_runs([path, path], "B", runs, history)
+                w.raw_runs([path, path], "B", binding, history)
             (path / (NAME + ".log")).write_bytes(b"other")
             with self.assertRaisesRegex(ValueError, "Changed failure"):
-                w.raw_runs([path], "B", runs, history)
+                w.raw_runs([path], "B", binding, history)
             (path / "results.jsonl").write_bytes(data + b"\n")
             with self.assertRaisesRegex(ValueError, "resultsSha256"):
-                w.raw_runs([path], "B", runs, history)
+                w.raw_runs([path], "B", binding, history)
 
     def test_partial_archive_cannot_be_published(self):
         args = SimpleNamespace(evidence=Path.cwd(), out=w.ROOT / "sample-web-refused", partial=True)
@@ -228,45 +314,37 @@ class WebTriage(unittest.TestCase):
             w.run(args)
 
     def test_partial_pair_exports_reconcile_and_leave_unknown_text_private(self):
+        for number in ("001", "007"):
+            with self.subTest(number=number):
+                self.check_partial_pair(number)
+
+    def check_partial_pair(self, number):
         with TemporaryDirectory() as tmp, redirect_stdout(StringIO()):
             path = Path(tmp).resolve()
             args = SimpleNamespace(
-                pins=w.ROOT / "integration/batches/001.json",
-                evidence=path,
+                pins=w.ROOT / f"integration/batches/{number}.json",
+                evidence=w.ROOT / "docs/acceptance" / number,
                 a=path / "archive-A",
                 b=path / "archive-B",
                 out=path / "reports",
                 raw_a=[],
                 raw_b=[],
                 partial=True,
+                partial_controls=number == "007",
             )
             pins = w.read_pins(args.pins)
-            matrix = dict(
-                batch="test",
-                branches={k: dict(commit=v) for k, v in pins.items()},
-                sources={key: dict(tree=key) for key in ("backend", "frontend", "rust-frontend")},
-                groups={g: dict(run=g, frontendSha256=g) for g in "AB"},
-            )
-            (path / "matrix.json").write_text(json.dumps(matrix))
+            matrix = w.checked(args.evidence / "matrix.json")
+            jobs = w.source(pins)
             for g, path_out in (("A", args.a), ("B", args.b)):
                 failed = g == "B"
                 row = (
-                    failure(stage="FE7.private")
+                    failure(stage="FE7.private", affected=list(jobs[NAME].expected))
                     if failed
                     else dict(match(), labels={}, version="123", run=1, line=1)
                 )
                 row.update(logSha256="a" * 64, rawSha256="b" * 64)
                 summary = dict(requireAll=False, exit=int(failed))
-                binding = dict(
-                    batch="test",
-                    commit=pins[w.FE],
-                    main=pins["main"],
-                    group=g,
-                    run=g,
-                    sha256=g,
-                    python="backend",
-                    web="rust-frontend" if failed else "frontend",
-                )
+                binding = binding_for(number, g)
                 runs = [
                     dict(
                         run=1,
@@ -280,12 +358,14 @@ class WebTriage(unittest.TestCase):
                     path_out, g, binding, summary, runs, [row], {NAME: [row]}, [NAME] if failed else [], True
                 )
             with (
-                patch.object(w, "source", return_value={NAME: JOB}),
-                patch.object(w, "definitions", return_value=([], [{"W": key} for key in JOB.expected], [])),
+                patch.object(w, "source", return_value=jobs),
                 patch.object(w, "controls", return_value=EMPTY),
             ):
                 w.run(args)
             meta = json.loads((args.out / "summary.json").read_text())
+            self.assertEqual(meta["batch"], matrix["batch"])
+            self.assertEqual("partialControls" in meta, number == "007")
+            self.assertEqual(meta["groups"]["B"]["priority"], {"3 补证或核对记录": 1})
             self.assertEqual(meta["archives"]["B"]["maskedStages"], 1)
             self.assertEqual(meta["groups"]["B"]["comparison"], {"仅B失败": 1})
             for name, checksum in meta["files"].items():

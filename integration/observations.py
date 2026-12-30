@@ -3,15 +3,20 @@
 import argparse
 from collections import Counter, defaultdict
 import csv
+from functools import cache
 from hashlib import sha256
 import json
 from pathlib import Path
 import re
 
 from archive_results import FLAGS, KINDS, JOB, SHA
-from batch import ROOT, BE, FE, read_pins, require
+from batch import ROOT, BE, FE, git, read_pins, require
+from browser_matrix import read as browser_files, verdict
 from coverage_index import table
+from joint import BATCH as JOINT, SUITES
 from paired import CASES, ENGINES
+from rollup import identity
+from rust_archive import FE10, FE10_FILES, MATRIX_007, WORKER_007
 from scripts.build.common import digest
 from verify_matrix import checked, expect
 
@@ -24,17 +29,29 @@ OBSERVED = {"assertion", "native", "python-check"}
 CONDITIONAL = FLAGS | {"negative-label"}
 TAG = re.compile(r"([WF][0-9]{2}-[0-9]{3})(?:[.][A-Za-z0-9_.:-]+)?")
 HISTORY = {"A": 2556, "B": 2556, "C": 2283, "D": 2283}
+ORIGINAL = "82df2e9cf94b42e9a5402b0995879a91"
+MATRICES = {
+    ORIGINAL: "50e85cde47bae57445075ea3f1a9763d4107434e02317da89fbd39ebadf30156",
+    JOINT: MATRIX_007,
+}
+JOINT_SCOPE = "3a81e9c84a54a18e88d3b47ab62e1b22150c5c311ac9a5cde90ea6623cbc9f46"
 
 
 def field(value):
     return [] if value == "—" else value.split("|")
 
 
-def definitions(folder):
+def definitions(folder, include_units=True):
     data = []
     for filename, checksum in DEFINITIONS.items():
-        path = folder / filename
-        require(digest(path) == checksum, "Update product or test index before continuing")
+        if not include_units and filename == "units/python.tsv":
+            data.append([])
+            continue
+        path = (folder / filename).absolute()
+        require(
+            path == path.resolve() and digest(path) == checksum,
+            "Update product or test index before continuing",
+        )
         with path.open() as f:
             data.append(list(csv.DictReader(f, delimiter="\t")))
     features, interactions, units = data
@@ -44,6 +61,56 @@ def definitions(folder):
     require(all(set(field(r["替换终点"])) <= current for r in interactions), "Unknown replacement")
     require(all(set(field(r["生效W"])) <= current for r in features), "Unknown W")
     return features, interactions, units
+
+
+def inputs_for(folder, pins):
+    matrix = checked(folder / "matrix.json")
+    require(
+        digest(folder / "matrix.json") == MATRICES.get(matrix["batch"])
+        and not (folder / "increment.json").exists()
+        and pins == {k: v["commit"] for k, v in matrix["branches"].items()},
+        "Wrong pinned sources or matrix",
+    )
+    if matrix["batch"] == ORIGINAL:
+        return matrix, None
+    # Reuse only the immutable ID mapping. The old development status columns
+    # and Python test verdicts are not observations of the new batch.
+    old = ROOT / "docs/acceptance/001"
+    require(digest(old / "matrix.json") == MATRICES[ORIGINAL], "Changed reference matrix")
+    reference = checked(old / "matrix.json")
+    for directory, receipt in ((old, reference), (folder, matrix)):
+        require(digest(directory / "versions.json") == receipt["versions"], "Wrong version manifest")
+    inventory = checked(folder / "versions.json")["inventory"]
+    require(
+        inventory == checked(old / "versions.json")["inventory"]
+        and inventory["commit"] == pins["main"] == reference["branches"]["main"]["commit"],
+        "The product inventory changed",
+    )
+    return matrix, dict(
+        number="001", batch=ORIGINAL, inventory=inventory, fields=["F", "生效W", "主责操作", "W", "替换终点"]
+    )
+
+
+@cache
+def archived_jobs(commit):
+    """Recover the exact allowed task identities from the unchanged FE10 selection."""
+    names = {"python": set(), "rust": set()}
+    hashes = []
+    for part in FE10_FILES:
+        path = f"frontend-fe10-{part}.jsonl"
+        raw = git(ROOT, "show", f"{commit}:docs/progress/{path}")
+        hashes.append((path, sha256(raw).hexdigest()))
+        for item in map(json.loads, raw.splitlines()):
+            if item["record"] == "pair":
+                for variant in item["variants"]:
+                    names[item["backend"]].update(item["id"] + "-" + e for e in variant["engines"])
+    require(
+        sha256(json.dumps(hashes, separators=(",", ":")).encode()).hexdigest() == FE10
+        and len(names["python"]) == HISTORY["A"]
+        and len(names["rust"]) == HISTORY["C"],
+        "Wrong FE10 source",
+    )
+    return names
 
 
 def history(entries, meta, identifiers, group):
@@ -134,6 +201,7 @@ def history(entries, meta, identifiers, group):
 def archive(folder, group, matrix, pins, partial, identifiers):
     proof = matrix["groups"][group]
     jobs = folder / "jobs.jsonl"
+    require(jobs == jobs.resolve(), "Linked archive evidence")
     meta = expect(
         checked(folder / "summary.json"),
         group=group,
@@ -151,7 +219,18 @@ def archive(folder, group, matrix, pins, partial, identifiers):
     if group in "CD":
         expect(meta, binary=proof["binarySha256"], rust=pins[BE])
     with jobs.open() as f:
-        return history(map(json.loads, f), meta, identifiers, group)
+        records = history(map(json.loads, f), meta, identifiers, group)
+    if matrix["batch"] == JOINT:
+        if group in "CD":
+            expect(meta, worker=WORKER_007)
+        for run in meta["runs"]:
+            require(
+                all(SHA.fullmatch(run.get(k, "")) for k in ("snapshotSha256", "resultsSha256")),
+                "Missing run digests",
+            )
+        selected = archived_jobs(pins[FE])["python" if group in "AB" else "rust"]
+        require(records and records.keys() <= selected, "Unreviewed 007 archive job")
+    return records
 
 
 def catalogue():
@@ -219,7 +298,47 @@ def check_labels(record, known, out, pointer):
         out[key]["browser"].add(pointer)
 
 
-def browser(folder, group, matrix, known):
+def joint_browser(folder, group, matrix, known, partial=False):
+    """Only the originally scheduled inputs can populate the 007 F/W tables."""
+    frozen = {k: sorted(v.scope()) for k, v in SUITES.items()}
+    require(
+        sha256(json.dumps(frozen, sort_keys=True).encode()).hexdigest() == JOINT_SCOPE,
+        "Review changed 007 suites",
+    )
+    scope = {name + ".jsonl": set(rows) for name, rows in frozen.items()}
+    index = catalogue()
+    rows, extras = [], []
+    sources, inputs, additional = {}, {}, {}
+    for filename, items in browser_files(folder, sources):
+        first = filename in scope
+        seen = set()
+        for n, row in enumerate(items, 1):
+            verdict(row, matrix)
+            key = identity(row)
+            require(key not in seen, "Duplicate browser profile")
+            seen.add(key)
+            g, case, engine, view = key
+            if g != group:
+                continue
+            result = [filename, str(n), case, engine, view, "通过" if row["passed"] else "未通过"]
+            if first:
+                inputs[filename] = sources[filename]
+                rows.append(result)
+                check_labels(row, known, index, len(rows) + 1)
+            else:
+                additional[filename] = sources[filename]
+                extras.append(result)
+        require(seen and (not first or seen == scope[filename]), f"Wrong 007 profile selection in {filename}")
+    require(rows and (partial or scope.keys() <= sources.keys()), "Incomplete 007 browser suites")
+    detail = dict(
+        scope=JOINT_SCOPE, primary={k: sources[k] for k in scope if k in sources}, additional=additional
+    )
+    return index, rows, inputs, extras, detail
+
+
+def browser(folder, group, matrix, known, partial=False):
+    if matrix["batch"] == JOINT:
+        return joint_browser(folder, group, matrix, known, partial)[:3]
     index = catalogue()
     rows = []
     inputs = {}
@@ -329,29 +448,29 @@ def report(args):
     else:
         require(args.archive is None, "Read the complete published group from its own folder")
     pins = read_pins(args.pins)
-    m = checked(folder / "matrix.json")
-    for k, v in pins.items():
-        expect(m["branches"][k], commit=v)
-    features, interactions, units = definitions(root)
+    m, mapping = inputs_for(folder, pins)
+    features, interactions, units = definitions(root, include_units=mapping is None)
     identifiers = {r["W"] for r in interactions}
     known = identifiers | {r["F"] for r in features}
     src = args.archive.absolute() if args.archive else folder / ("archive-" + group)
     records = archive(src, group, m, pins, args.partial, identifiers)
     a = archived_labels(records)
-    b, scenarios, inputs = browser(folder, group, m, known)
+    if mapping:
+        b, scenarios, inputs, extras, selection = joint_browser(folder, group, m, known, args.partial)
+    else:
+        b, scenarios, inputs = browser(folder, group, m, known)
     w, f = business_tables(features, interactions, units, b, a)
     out.mkdir()
     table(out / "scenarios.tsv", "来源 行号 场景 内核 设备 结果", scenarios)
-    table(
-        out / "interactions.tsv",
-        "W 后继 浏览器依据 联调观察 联调中止标签 归档检查 条件或负例 归档间接 归档首轮失败关联 归档末轮失败关联 Python参考",
-        w,
-    )
-    table(
-        out / "features.tsv",
-        "F 生效交互 有观察交互 联调观察 联调中止标签 Python参考 Python跳过 历史标识 主责操作",
-        f,
-    )
+    wh = "W 后继 浏览器依据 联调观察 联调中止标签 归档检查 条件或负例 归档间接 归档首轮失败关联 归档末轮失败关联"
+    fh = "F 生效交互 有观察交互 联调观察 联调中止标签"
+    if mapping:
+        table(out / "interactions.tsv", wh, (r[:-1] for r in w))
+        table(out / "features.tsv", fh + " 主责操作", (r[:5] + r[-1:] for r in f))
+        table(out / "additional.tsv", "来源 行号 场景 内核 设备 结果", extras)
+    else:
+        table(out / "interactions.tsv", wh + " Python参考", w)
+        table(out / "features.tsv", fh + " Python参考 Python跳过 历史标识 主责操作", f)
     counts = dict(
         active=sum(r[2] != "转查后继" for r in w),
         status=Counter(r[2] for r in w),
@@ -383,12 +502,20 @@ def report(args):
         pins=pins,
         partial=args.partial,
         counts=counts,
-        definitions=DEFINITIONS,
+        definitions={k: v for k, v in DEFINITIONS.items() if not mapping or not k.startswith("units/")},
         archive=digest(src / "summary.json"),
         jobs=digest(src / "jobs.jsonl"),
         inputs=inputs,
         tables={p.name: digest(p) for p in out.glob("*.tsv")},
     )
+    if mapping:
+        del counts["sources"]["python"]
+        data.update(
+            mapping=mapping,
+            matrix=MATRIX_007,
+            joint=selection,
+            additionalProfiles=Counter(r[-1] for r in extras),
+        )
     with (out / "results.json").open("x") as dest:
         print(json.dumps(data, ensure_ascii=False, sort_keys=True, indent=2), file=dest)
     print(group, counts)
