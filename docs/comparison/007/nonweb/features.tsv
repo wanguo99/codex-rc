@@ -1,0 +1,501 @@
+F	名称	入口	主责操作	主线证据类型	参考工程通过U	参考工程补查行	参考工程跳过U	仅历史名称U	主线补测通过	主线补测失败	Rust台账状态	台账指向短测	台账指向其他脚本	人工复核	主线验收条件	主线证据	Rust来源提交	历史97项原队列号	历史97项原状态
+F01-001	启动单一 HTTPS 服务	服务或运维	—	Python 用例	U0279|U0755	—	—	—	—	—	已实现	—	—	—	合法参数可进入服务，未知启动模式报错	unit:U0279|unit:U0755|scripts:scripts/test-rust-server.py|relatedRuns:ROUTE|relatedRuns:SMOKE	76d85e7015d7fe3f1f1fc74097223794e509abca	—	—
+F01-002	默认状态目录	服务或运维	—	Rust 单测定位	—	—	—	—	Startup.test_F01_002_default	—	不适用	—	—	部分验证	主线使用中央目录，试用版缺省拒绝打开	rust:R02	76d85e7015d7fe3f1f1fc74097223794e509abca	—	—
+F01-003	隐式读取目录内配置	服务或运维	—	Python 用例	U0288|U0628	—	—	—	—	—	已实现	startup	—	—	带默认配置启动时使用其设置，显式文件优先	unit:U0288|unit:U0628	760625d22d9f93c666cfc3dfc659e2102a2ee432	—	—
+F01-004	交叉核验状态目录	服务或运维	—	Python 用例	U0281	—	—	—	—	—	已实现	http	—	—	同一目录可复用，指定不同库时拒绝	unit:U0281	05b3a5f13b0979970f69397f0b51c8faa147b35b	—	—
+F01-005	解析相对路径与主目录	服务或运维	—	Python 用例	U0291	—	—	—	—	—	已实现	http	—	—	从其他工作目录启动时仍读取同一文件	unit:U0291|scripts:scripts/test-rust-server.py|relatedRuns:ROUTE|relatedRuns:SMOKE	05b3a5f13b0979970f69397f0b51c8faa147b35b	—	—
+F01-006	拒绝未支持的 TOML 项	服务或运维	—	Python 用例	U0286|U0292	—	—	—	—	—	已实现	http	—	—	未知字段和非法值不创建状态	rust:R02|unit:U0286|unit:U0292	05b3a5f13b0979970f69397f0b51c8faa147b35b	—	—
+F01-007	环境变量优先级	服务或运维	—	Python 用例	U0283	—	—	—	—	—	已实现	http	—	—	同名环境值优先，退出后环境恢复	unit:U0283	05b3a5f13b0979970f69397f0b51c8faa147b35b	—	—
+F01-008	拒绝旧模式与本地直连	服务或运维	—	Python 用例	U0282|U0285|U0289|U0290|U0867	—	—	—	—	—	已实现	http	—	—	旧模式不能改变服务入口或切换状态库	rust:R02|unit:U0282|unit:U0285|unit:U0289|unit:U0290|unit:U0867	05b3a5f13b0979970f69397f0b51c8faa147b35b	—	—
+F01-009	只读预检	服务或运维	—	Python 用例	U0278|U0632	—	—	—	—	—	已实现	—	—	—	检查期间无监听、无 SSH 登录、无初始账号写入	unit:U0278|unit:U0632|scripts:scripts/test-rust-server.py|relatedRuns:ROUTE|relatedRuns:SMOKE	76d85e7015d7fe3f1f1fc74097223794e509abca	—	—
+F01-010	普通用户运行	服务或运维	—	平台待验	—	—	U0995	—	Startup.test_F01_010_nonroot	—	部分实现	—	—	环境受限	特权令牌不能进入服务初始化	skipped:U0995	27d2dac66092c96de81b9d82cff206011f84faa5	2	部分实现
+F01-011	私有状态目录和文件	服务或运维	—	平台待验	—	—	U0992|U0993|U0994	—	Startup.test_F01_011_private	—	已实现	http	—	部分验证	宽权限或替换文件测试不能被接受为合法私有材料	rust:R13|skipped:U0992|skipped:U0993|skipped:U0994	05b3a5f13b0979970f69397f0b51c8faa147b35b	—	—
+F01-012	互斥持有实例锁	服务或运维	—	Python 用例	U0461	—	—	—	—	—	已实现	—	—	—	同一目录不同端口也不能并发运行	rust:R13|unit:U0461	76d85e7015d7fe3f1f1fc74097223794e509abca	—	—
+F01-013	默认回环与显式端口	服务或运维	—	Python 用例	U0463	—	—	—	—	—	已实现	—	—	—	未配置局域网时只创建回环监听	rust:R02|unit:U0463	76d85e7015d7fe3f1f1fc74097223794e509abca	—	—
+F01-014	局域网第二监听器	服务或运维	—	Python 用例	U0464	—	—	—	—	—	已实现	—	—	—	两个入口返回同一服务，私网外地址被拒绝	rust:R02|unit:U0464|scripts:scripts/rust_cli.py|relatedRuns:ROUTE|relatedRuns:SMOKE	76d85e7015d7fe3f1f1fc74097223794e509abca	—	—
+F01-015	端口冲突与回滚	服务或运维	—	Python 用例	U0466|U0631	—	—	—	—	—	已实现	—	—	—	占用任一地址时失败，其余地址可重新绑定	unit:U0466|unit:U0631|scripts:scripts/test-rust-server.py|relatedRuns:ROUTE|relatedRuns:SMOKE	76d85e7015d7fe3f1f1fc74097223794e509abca	—	—
+F01-016	交互首次启动	服务或运维	—	Python 用例	U0632	—	—	—	—	—	已实现	deployment|installed	—	—	无终端启动不能创建账号和数据库	rust:R13|unit:U0632	ecad482c39f83a4dea2c0dffe67f6a6eda8281be	—	—
+F01-017	首启中断续作	服务或运维	—	Python 用例	U0629|U0630	—	—	—	—	—	已实现	deployment|installed	—	—	分别在材料写入和账号提交后中断，续作不重置已有信息	rust:R13|unit:U0629|unit:U0630	ecad482c39f83a4dea2c0dffe67f6a6eda8281be	—	—
+F01-018	初始化会话及凭据密钥	服务或运维	—	Python 用例	U0630	—	—	—	—	—	已实现	—	—	—	重启后密钥保持稳定，损坏材料导致初始化失败	unit:U0630	76d85e7015d7fe3f1f1fc74097223794e509abca	—	—
+F01-019	创建中央库与校验版本	服务或运维	—	Python 用例	U0270|U0683|U0963|U0964|U0969	—	—	—	—	—	已实现	deployment|installed	—	—	空库可启动，旧库必须按主线受支持的升级流程处理	rust:R13|unit:U0270|unit:U0683|unit:U0963|unit:U0964|unit:U0969	ecad482c39f83a4dea2c0dffe67f6a6eda8281be	—	—
+F01-020	首个管理员与一次性口令	服务或运维	—	Python 用例	U0629|U0630	—	—	—	—	—	已实现	—	—	—	再次启动口令不变且不再打印初始值	rust:R13|unit:U0629|unit:U0630|scripts:scripts/rust_cli.py|relatedRuns:ROUTE|relatedRuns:SMOKE	76d85e7015d7fe3f1f1fc74097223794e509abca	—	—
+F01-021	回环自签证书	服务或运维	—	Python 用例	U0630	—	—	—	—	—	已实现	deployment|installed	—	—	通过受信任的临时证书访问回环，重启材料不变	unit:U0630|scripts:scripts/test-rust-server.py|relatedRuns:ROUTE|relatedRuns:SMOKE	ecad482c39f83a4dea2c0dffe67f6a6eda8281be	—	—
+F01-022	自定义 HTTPS 证书对	服务或运维	—	Python 用例	U0278	—	—	—	—	—	已实现	—	—	—	匹配证书可检查，只有一个字段应失败	unit:U0278	76d85e7015d7fe3f1f1fc74097223794e509abca	—	—
+F01-023	局域网证书 IP 核验	服务或运维	—	Python 用例	U0464	—	—	—	—	—	已实现	startup	—	—	地址变动且证书未覆盖时拒绝继续	unit:U0464|scripts:scripts/rust_cli.py|relatedRuns:ROUTE|relatedRuns:SMOKE	760625d22d9f93c666cfc3dfc659e2102a2ee432	—	—
+F01-024	可信来源与 Host	服务或运维	—	Python 用例	U0463|U0464	—	—	—	—	—	已实现	http|startup	—	—	合法来源通过，错误 Host 或跨源写入被拒绝	unit:U0463|unit:U0464|scripts:scripts/rust_cli.py|relatedRuns:ROUTE|relatedRuns:SMOKE	05b3a5f13b0979970f69397f0b51c8faa147b35b	—	—
+F01-025	浏览器响应保护	服务或运维	—	Python 用例	U0006|U0975	—	—	—	—	—	已实现	http	—	—	按成功及错误响应逐个验证保护头	unit:U0006|unit:U0975	05b3a5f13b0979970f69397f0b51c8faa147b35b	—	—
+F01-026	可配置 HSTS	服务或运维	—	Python 用例	U0286	—	—	—	—	—	已实现	http	—	—	零值不下发，开启后下发准确的有效期	unit:U0286	05b3a5f13b0979970f69397f0b51c8faa147b35b	—	—
+F01-027	请求方法与分路径体积控制	服务或运维	—	Python 用例	U0076|U0946	—	—	—	—	—	已实现	http	—	—	普通、消息、项目文件按各自边界处理，拒绝时不产生写入	unit:U0076|unit:U0946	02c1cb1d0c287c6f76bce573a70c88a89357c0b1	—	—
+F01-028	加载服务依赖与预检	服务或运维	—	Python 用例	U0755|U0756	—	—	—	—	—	已实现	assets|deployment|http|input_browser|installed|intent|limits	—	—	依赖错误在提供服务前被发现	unit:U0755|unit:U0756	f60956bf340037fd6fa7b9d078a649f579cfa7bb	—	—
+F01-029	后台任务启动与逆序释放	服务或运维	—	Python 用例	U0753|U0754	—	—	—	—	—	已实现	runtime_metrics	—	—	启动失败不泄漏清理线程，关停个别组件失败仍执行后续清理	unit:U0753|unit:U0754	065b7eed26438fc4cac8b303b1f11af802b280a6	122	部分实现
+F01-030	受控关停与连接排空	服务或运维	—	Python 用例	U0757|U0759|U0760	—	—	—	—	—	已实现	notice|shutdown	—	—	正常请求能完成，停滞对端不阻断退出	unit:U0757|unit:U0759|unit:U0760|scripts:scripts/rust_cli.py|relatedRuns:ROUTE|relatedRuns:SMOKE	241055bb1055ce34fd941999851015fcdc58433b	—	—
+F01-034	预压缩静态资源协商	前端与服务	—	Python 用例	U0875	—	—	—	—	—	已实现	assets|deployment|http|input_browser|installed|intent|limits	—	—	检查多种 q 权重、禁用编码及未压缩回退	unit:U0875	f60956bf340037fd6fa7b9d078a649f579cfa7bb	—	—
+F01-035	指纹资源缓存	前端与服务	—	Python 用例	U0006|U0874|U0975	—	—	—	—	—	已实现	assets|deployment|http|input_browser|installed|intent|limits	—	—	同一构建的静态依赖可复用，入口不被长期缓存	unit:U0006|unit:U0874|unit:U0975	f60956bf340037fd6fa7b9d078a649f579cfa7bb	—	—
+F01-046	校验已安装状态和凭据库	服务或运维	—	Python 用例	U0630	—	—	—	—	—	已实现	deployment|installed	—	—	已安装目录不重复引导，未放行、库归属错误或已有凭据的主密钥错误时停止	rust:R13|unit:U0630	ecad482c39f83a4dea2c0dffe67f6a6eda8281be	—	—
+F01-047	私有文件独占创建和原子发布	服务或运维	—	Python 用例	U0630	—	U0993	—	—	—	已实现	http	—	—	同名已有材料不被覆盖，中断发布后无可被误认作完整材料的半写目标	skipped:U0993|unit:U0630	05b3a5f13b0979970f69397f0b51c8faa147b35b	—	—
+F01-048	读取前后核对私有文件	服务或运维	—	Python 用例	U0686	—	—	—	—	—	已实现	deployment|installed	—	—	符号链接或非私有文件不能被当成有效密钥，已打开对象仍经同一权限检查	unit:U0686	ecad482c39f83a4dea2c0dffe67f6a6eda8281be	—	—
+F01-049	历史 Windows 私有状态位置与卷限制	服务或运维	—	平台待验	—	—	U0993	—	—	—	部分实现	—	—	环境受限	历史适配返回用户私有绝对位置，不合规卷或路径不能用于状态，Rust 实机结果另验	skipped:U0993	510d25b8254bc8c6b72a4ebc5a7010515a288a8d	33	部分实现
+F01-050	历史 Windows 私有权限及句柄核验	服务或运维	—	平台待验	—	—	U0992|U0994|U0997|U0998	—	—	—	部分实现	—	—	环境受限	历史 Windows 夹具应拒绝宽权限及硬链接，SQLite 辅助文件继承私有访问	skipped:U0992|skipped:U0994|skipped:U0997|skipped:U0998	27d2dac66092c96de81b9d82cff206011f84faa5	71	部分实现
+F01-051	历史 Windows 实例锁与监听排他	服务或运维	—	平台待验	—	—	U0990|U0996	—	—	—	部分实现	—	—	环境受限	历史适配同目录重名拒绝第二实例，多地址绑定失败释放先前监听	skipped:U0990|skipped:U0996	27d2dac66092c96de81b9d82cff206011f84faa5	72	部分实现
+F01-052	统一 HTTP 服务容量与代理行为	服务或运维	—	待补直接用例	—	—	—	—	Startup.test_F01_052_options	—	已实现	startup	—	部分验证	启动参数固定，代理声明不改变实际监听和地址判断，活动请求受关停时限约束	—	760625d22d9f93c666cfc3dfc659e2102a2ee432	—	—
+F01-053	限制公开路由和自动跳转	服务或运维	—	Python 用例	U0985	—	—	—	—	—	已实现	—	—	—	访问未声明在线文档和额外尾斜杠路径不能得到工作台接口响应	unit:U0985	76d85e7015d7fe3f1f1fc74097223794e509abca	—	—
+F01-054	统一输入、对象和数据库错误响应	前端与服务	—	Python 用例	U0069|U0974	—	—	—	—	—	已实现	http|limits|shutdown|storage_faults|write_phases	—	—	模拟各类错误，检查状态、无敏感详情及可关联的请求标识	unconfirmed:tests/test_commercial_writes_receipts.py:42|unit:U0069|unit:U0974	8c69f0c1a2b7080e27e3f427fa8c5db59866b6ad	—	—
+F01-055	判断停服是否属于正式更新切换	前端与服务	—	Python 用例	U0761|U0762	—	—	—	—	—	已实现	notice|shutdown	—	—	旧程序不匹配、事务异常和普通停止均不通知，符合条件时通知超时不延误关停	unit:U0761|unit:U0762	241055bb1055ce34fd941999851015fcdc58433b	—	—
+F02-002	初始化浏览器标识	前端与服务	H027	Python 用例	U0971	—	—	—	—	—	已实现	—	—	—	同浏览器并发打开后使用同一浏览器身份版本	unit:U0971|scripts:scripts/rust_cli.py|relatedRuns:ROUTE|relatedRuns:SMOKE	76d85e7015d7fe3f1f1fc74097223794e509abca	—	—
+F02-003	登录政策发现	前端与服务	H027	浏览器断言	—	—	—	—	DirectReads.test_F02_003_policy	—	已实现	login|recovery_browser|recovery_proofs|registration	—	部分验证	登录页只展示对应部署可用能力	assertions:V5420	83440cf58b3b8830dc8dccb21fd2e06b6fd878db	—	—
+F02-009	登录计算并发控制	服务或运维	—	待补直接用例	—	—	—	—	—	—	已实现	login_guards|online|registration	—	部分验证	多个登录并发时保持有限计算压力和可预期反馈	—	0c34bbf94685113bf8fa5eeb36d145118e36676d	—	—
+F02-010	登录频率限制	服务或运维	H020|H022	Python 用例	U0974	—	—	—	—	—	已实现	login_guards|online|registration	—	—	分别触发三种限流，窗口结束后允许再试	unit:U0974	0c34bbf94685113bf8fa5eeb36d145118e36676d	—	—
+F02-011	登录成功升级旧口令摘要	服务或运维	H020	Python 用例	U0004	—	—	—	—	—	已实现	login_guards|online|registration	—	—	首次有效登录原子升级且后续重复登录不重复改写	unit:U0004	0c34bbf94685113bf8fa5eeb36d145118e36676d	—	—
+F02-012	同浏览器并发登录仲裁	前端与服务	H020	Python 用例	U0971	—	—	—	—	—	已实现	—	—	—	同时登录只有一次成功，旧页面不能覆盖新身份	unit:U0971|scripts:scripts/rust_cli.py|relatedRuns:ROUTE|relatedRuns:SMOKE	76d85e7015d7fe3f1f1fc74097223794e509abca	—	—
+F02-013	登录提交时重核账号	服务或运维	H020	Python 用例	U0973|U0979	—	—	—	—	—	已实现	login_guards|online|registration	—	—	认证期间停用或改密不能绑定旧身份	unit:U0973|unit:U0979	0c34bbf94685113bf8fa5eeb36d145118e36676d	—	—
+F02-014	端口隔离的浏览器 Cookie	前端与服务	H020	Python 用例	U0978|U0986	—	—	—	—	—	已实现	—	—	—	同主机不同端口登录不串用，脚本不能读取 Cookie	unit:U0978|unit:U0986	76d85e7015d7fe3f1f1fc74097223794e509abca	—	—
+F02-022	清理过期设备和浏览器记录	服务或运维	H020	Python 用例	U0977	—	—	—	—	—	已实现	admin_cli|bindings|lifecycle|login|offboard|revocation|roles|scopes|visible	—	—	保留有效会话，按主线条件清理过期行	unit:U0977	d45431fb3d665c968523f7932002948c0ab5abd2	—	—
+F02-023	设备最近活跃时间	服务或运维	—	Python 用例	U0004	—	—	—	—	—	已实现	auth	—	—	短时间内不逐请求写入，超过间隔更新一次	unit:U0004	ff43a8d56ad55e5466aa04be38bc80b01d40b3ab	—	—
+F02-024	请求级设备身份核验	前端与服务	H027	Python 用例	U0034|U0035|U0061	—	—	—	—	—	已实现	—	—	—	设备更换后旧页面请求被拒绝	unit:U0034|unit:U0035|unit:U0061|scripts:scripts/rust_cli.py|relatedRuns:ROUTE|relatedRuns:SMOKE	76d85e7015d7fe3f1f1fc74097223794e509abca	—	—
+F02-025	设备与用户总请求频率限制	服务或运维	—	Python 用例	U0776	—	—	—	—	—	已实现	auth	—	—	同账号不同设备合计达到上限后共同受限	unit:U0776	ff43a8d56ad55e5466aa04be38bc80b01d40b3ab	—	—
+F02-032	历史条目绑定设备	前端	—	浏览器条件	—	—	—	—	—	—	前端直接复用	—	—	部分验证	切换账号后旧页先见替换提示，明确进入后才绑定新身份	conditions:V5436	76d85e7015d7fe3f1f1fc74097223794e509abca	—	—
+F02-041	登录及个人认证动作的审计	前端与服务	H019|H020|H021|H022	Python 用例	U0007	—	—	—	—	—	已实现	auth	—	—	模拟改密后重新签发失败，仍能核对原设备的改密成功记录，失败口令不进入审计文本	unit:U0007	ff43a8d56ad55e5466aa04be38bc80b01d40b3ab	—	—
+F03-007	初始密码策略	前端与服务	H009|H027	Python 用例	U0004	—	—	—	—	—	已实现	auth|lifecycle	—	—	启用随机策略后手动创建入口不可用，服务端拒绝自定初始口令	unit:U0004	7b6ad7e91a0e453df1981c389be0280cfb136731	—	—
+F03-018	单独初始化首个管理员	服务或运维	—	Python 用例	U0284	—	—	—	—	—	已实现	admin_cli|bindings|lifecycle|login|offboard|revocation|roles|scopes|visible	—	—	独立命令在指定私有目录建首个管理员，再次运行拒绝	unit:U0284	d45431fb3d665c968523f7932002948c0ab5abd2	—	—
+F03-019	离线交接平台管理权	服务或运维	—	Python 用例	U0965	—	—	—	—	—	已实现	admin_cli|bindings|lifecycle|login|offboard|revocation|roles|scopes|visible	—	—	单次事务完成交接，双方须重新登录，工作区归属不变	unit:U0965	d45431fb3d665c968523f7932002948c0ab5abd2	—	—
+F03-020	离线紧急恢复管理员	服务或运维	—	Python 用例	U0965	—	—	—	—	—	已实现	admin_cli|bindings|lifecycle|login|offboard|revocation|roles|scopes|visible	—	—	不覆盖已有账号，恢复后的新管理员须改密	unit:U0965	d45431fb3d665c968523f7932002948c0ab5abd2	—	—
+F03-021	数据库限制最后管理员和离职状态	服务或运维	—	Python 用例	U0965	—	—	—	—	—	已实现	—	—	—	直接变更不能移除最后的启用管理员或重新启用离职账号	unit:U0965	76d85e7015d7fe3f1f1fc74097223794e509abca	—	—
+F03-022	票据和自助凭据被动失效	服务或运维	—	Python 用例	U0002|U0010	—	—	—	—	—	已实现	—	—	—	密码更新后原管理员恢复票据失效，抢占用户名不会留下可用邀请	unit:U0002|unit:U0010	76d85e7015d7fe3f1f1fc74097223794e509abca	—	—
+F03-033	消费票据的有效性与并发控制	前端与服务	H018	Python 用例	U0001|U0002	—	—	—	—	—	已实现	tickets	—	—	并行领取仅一方成功，重放和错误用途均拒绝	unit:U0001|unit:U0002	74cfa84a7606c3107bd23026b311107711ddf7e1	—	—
+F03-040	自助注册和找回独立限流	服务或运维	H023|H026	Python 用例	U0009	—	—	—	—	—	已实现	account_budgets|confirmation|device_switch|history|receipt_races|shutdown|write_queue	—	—	单维度超限被拒，注册与找回不共用配额	unit:U0009	a8d646521b91ad57b9de639c46d006e8ac155408	—	—
+F04-001	随账号建立个人工作区	服务或运维	—	Python 用例	U0001	—	—	—	—	—	已实现	—	—	—	各新用户具有独立工作区且初始授权只含本人	unit:U0001|scripts:scripts/rust_cli.py|relatedRuns:ROUTE|relatedRuns:SMOKE	76d85e7015d7fe3f1f1fc74097223794e509abca	—	—
+F04-002	从登录身份确定工作区	前端与服务	H027	Python 用例	U0975	—	—	—	—	—	已实现	audit	—	—	会话工作区属于当前登录用户，跨账号请求头不能替换归属	unit:U0975	a7aa66df189f3a189617f725ed5de3b14f80f570	—	—
+F04-003	查询工作区列表	服务或运维	H112	专项脚本定位	—	—	—	—	Central.test_F04_003_workspace	—	已实现	audit|scopes	—	部分验证	有效请求仅返回本人的一个工作区	scripts:scripts/rust_stubs.py|relatedRuns:PAIR-HTTP|relatedRuns:ROUTE	0fd2e91b4ad441b76841d30755aa99e035ee872c	—	—
+F04-004	查询本人工作区成员	服务或运维	H113	Python 用例	U0975	—	—	—	—	—	已实现	audit|scopes	—	—	本人工作区返回唯一所有者，异工作区返回未找到	unit:U0975|scripts:scripts/rust_stubs.py|relatedRuns:PAIR-HTTP|relatedRuns:ROUTE	0fd2e91b4ad441b76841d30755aa99e035ee872c	—	—
+F04-005	事务内复核当前授权	服务或运维	—	Python 用例	U0063|U0067|U0725|U0989	—	—	—	—	—	已实现	audit|scopes	—	—	开始请求后撤权或改换角色，旧操作不能在新身份下继续写入	unit:U0063|unit:U0067|unit:U0725|unit:U0989	0fd2e91b4ad441b76841d30755aa99e035ee872c	—	—
+F04-006	平台管理与目标访问分离	前端与服务	H045|H048	Python 用例	U0975	—	—	—	—	—	已实现	—	—	—	管理员默认目标列表为空，两个普通账号彼此查询对象均返回未找到	unit:U0975	76d85e7015d7fe3f1f1fc74097223794e509abca	—	—
+F04-007	区分目标可见性和可管理性	前端与服务	H045|H048	Python 用例	U0607|U0868|U0975	—	—	—	—	—	已实现	revocation|roles|visible	—	—	只读或失效目标可见时仅为离线摘要且不能连接	unit:U0607|unit:U0868|unit:U0975	bb2d5400b31f61dc875411e134e0771923a4cfb8	—	—
+F04-008	目标操作核对所有者和绑定	前端与服务	H079	Python 用例	U0568|U0724	—	—	—	—	—	已实现	admin_cli|bindings|lifecycle|login|offboard|revocation|roles|scopes|visible	—	—	更换目标、降为只读或撤销绑定后旧请求不能触达 SSH	unit:U0568|unit:U0724|scripts:scripts/rust_stubs.py|relatedRuns:PAIR-HTTP|relatedRuns:ROUTE	d45431fb3d665c968523f7932002948c0ab5abd2	—	—
+F04-009	多个 Web 身份独立接入同一 SSH 账号	前端与服务	H030|H031	Python 用例	U0735|U0736|U0738	—	—	—	—	—	已实现	history_browser|p0_routes|project_boundary|storage_faults|windows_fixture	—	—	两人分别完成认证，原生共享会话可见性按账号核验，偏好和凭据互不覆盖	unit:U0735|unit:U0736|unit:U0738	7a5883186d76b87369758ba1c37310e7c9789ca9	—	—
+F04-010	在线连接与当前请求双重授权	前端与服务	—	Python 用例	U0294|U0724	—	—	—	—	—	已实现	connection_retire	—	—	同目标连接失效或身份变化时拦截旧访问，其他账号无法借用	unit:U0294|unit:U0724	1c646a0f9bf1b9bebd83090a898b0cfbe17679e4	—	—
+F04-011	在线期间切换有效设备	服务或运维	—	Python 用例	U0724|U0740	—	—	—	—	—	已实现	account_budgets|confirmation|device_switch|history|receipt_races|shutdown|write_queue	—	—	只退出一台设备不影响同账号其他设备，全部失效后禁止继续使用	unit:U0724|unit:U0740	a8d646521b91ad57b9de639c46d006e8ac155408	—	—
+F04-012	记录权限撤销事件	服务或运维	—	Python 用例	U0682|U0725	—	—	—	—	—	已实现	—	—	—	各类状态从可用变为撤销时记录正确对象，不串用户	unit:U0682|unit:U0725	76d85e7015d7fe3f1f1fc74097223794e509abca	—	—
+F04-014	目录和正文返回前复核访问权	前端与服务	H080|H108|H111	Python 用例	U0065|U0066	—	—	—	—	—	已实现	login_guards|online|registration	—	—	挂起正文读取再撤销批准或当前设备，旧请求无法取得正文，同账号未撤权设备仍能读取自己的目标	unit:U0065|unit:U0066	0c34bbf94685113bf8fa5eeb36d145118e36676d	—	—
+F04-015	账号与 SSH 授权变更和审计同事务	前端与服务	H009|H011|H047	Python 用例	U0068|U0968	—	—	—	—	—	已实现	revocation|roles|visible	—	—	让审计写入失败，原用户、有效设备、批准和在线目标保持原状，正常重试仅一条状态变化记录	unit:U0068|unit:U0968	bb2d5400b31f61dc875411e134e0771923a4cfb8	—	—
+F05-009	重复申请复用待办或已有批准	前端与服务	H034	Python 用例	U0983	—	—	—	—	—	已实现	—	—	—	重复提交返回相同申请，批准后直接得到批准标识	unit:U0983	5d9be2dfd04db16a2bab26ac0ea0082aa63061ca	—	—
+F05-012	部署者离线核准目标	服务或运维	—	Python 用例	U0680	—	—	—	—	—	已实现	—	—	—	有效参数获得批准标识，未连接 SSH，表单之后可查询批准	unit:U0680	5d9be2dfd04db16a2bab26ac0ea0082aa63061ca	—	—
+F05-013	核准与清理对应待办	前端与服务	H030	Python 用例	U0677|U0727|U0983	—	—	—	—	—	已实现	—	—	—	核准后同端点申请消失，重复核准不产生第二个绑定	unit:U0677|unit:U0727|unit:U0983	781afcfd43d8c697deea7e3458a2e20b934d8550	—	—
+F05-016	限制当前批准和目标数量	前端与服务	H030|H031|H046	待补直接用例	—	—	—	—	—	—	已实现	—	—	部分验证	主线允许达到上限，新增超出时拒绝，重复领取不新增计数	—	bde9f953ac4c20dbf39f9a7ad5977dff092145d4	—	—
+F05-017	防止篡改批准和重复绑定	服务或运维	—	Python 用例	U0676	—	—	—	—	—	已实现	—	—	—	修改关键字段或重启用旧记录会中止事务	unit:U0676	76d85e7015d7fe3f1f1fc74097223794e509abca	—	—
+F05-018	部署者撤销批准	服务或运维	—	Python 用例	U0682|U0856	—	—	—	—	—	已实现	—	—	—	撤销后旧绑定不可连接，其他目标可用	unit:U0682|unit:U0856	781afcfd43d8c697deea7e3458a2e20b934d8550	—	—
+F05-019	验证 Socket 归属清单	服务或运维	—	Python 用例	U0858|U0859	—	—	—	—	—	已实现	—	—	—	同主机别名可映射一个规范身份，冲突映射不能加载	unit:U0858|unit:U0859	8fb266e53957f6d6cd0b2f822118eadd78164698	—	—
+F05-020	只读评估现有 Socket 归属	服务或运维	—	Python 用例	U0857	—	—	—	—	—	已实现	—	—	—	评估未知主机、路径、所有者不符和重复绑定有区分，库内容不变	unit:U0857	1f0225678f9b5388b9e7ec8ce2aa7911b605a6ac	—	—
+F05-021	独占激活 Socket 归属策略	服务或运维	—	Python 用例	U0856|U0860	—	—	—	—	—	已实现	—	—	—	冲突记录不能再用，重新激活时旧绑定不被静默移给他人	unit:U0856|unit:U0860	5d9be2dfd04db16a2bab26ac0ea0082aa63061ca	—	—
+F05-022	归属策略生效后限制连接	前端与服务	H017|H032|H046	Python 用例	U0734|U0748|U0856|U0861	—	—	—	—	—	已实现	—	—	—	未核验或归属冲突不可连接，已确认别名仅能认领一次	unit:U0734|unit:U0748|unit:U0856|unit:U0861	bde9f953ac4c20dbf39f9a7ad5977dff092145d4	—	—
+F05-023	读取部署固定主机公钥	服务或运维	—	Python 用例	U0751|U0999	—	—	—	—	—	已实现	—	—	—	精确端点命中，换端口或冲突公钥均不放行	unit:U0751|unit:U0999	1f0225678f9b5388b9e7ec8ce2aa7911b605a6ac	—	—
+F05-024	可信主机文件权限及规模	服务或运维	—	Python 用例	U0751	—	—	—	—	—	已实现	—	—	—	不可信权限或过大文件不能提供主机授权	unit:U0751	8fb266e53957f6d6cd0b2f822118eadd78164698	—	—
+F05-025	加载用户已有 known_hosts	服务或运维	—	Python 用例	U0752	—	—	—	—	—	已实现	—	—	—	精确和哈希记录各可命中，通配、冲突或撤销记录不能赋权	unit:U0752	5d9be2dfd04db16a2bab26ac0ea0082aa63061ca	—	—
+F05-026	装入系统回环 SSH 公钥	服务或运维	—	Python 用例	U0864	—	—	—	—	—	已实现	—	—	—	可核验系统公钥时回环端点固定到该公钥，其他记录不自动取得同账号权限	unit:U0864	5d9be2dfd04db16a2bab26ac0ea0082aa63061ca	—	—
+F05-028	识别本机与普通系统用户	服务或运维	—	Python 用例	U0864|U0871	—	—	—	—	—	已实现	—	—	—	其他已授权本机账号可独立验证，换别名不能绕过服务账号规则	unit:U0864|unit:U0871	1f0225678f9b5388b9e7ec8ce2aa7911b605a6ac	—	—
+F05-029	显式授权服务运行账号	服务或运维	—	Python 用例	U0864|U0869	—	—	—	—	—	已实现	—	—	—	仅指定 Web 用户配合正确系统账号及端点获准发起真实 SSH 验证	rust:R02|rust:R16|unit:U0864|unit:U0869	5d9be2dfd04db16a2bab26ac0ea0082aa63061ca	—	—
+F05-030	核验同账号控制路径及所有权	服务或运维	—	Python 用例	U0863|U0864	—	—	—	—	—	已实现	—	—	—	授权别名指向核准路径时才用真实路径建连，改变目标后拒绝	unit:U0863|unit:U0864	781afcfd43d8c697deea7e3458a2e20b934d8550	—	—
+F05-031	允许启动后出现的原生同账号别名	服务或运维	—	Python 用例	U0866	—	—	—	—	—	已实现	—	—	—	延迟创建的正确别名可通过，替代链接或错误权限不能通过	unit:U0866	781afcfd43d8c697deea7e3458a2e20b934d8550	—	—
+F05-033	Windows 宿主遗留远端限制	服务或运维	—	Python 用例	U0747|U0999|U1000|U1001|U1002	—	U0991	—	—	—	部分实现	—	—	—	主线模拟宿主拒绝本机与别名，Rust 当前用户例外需独立平台验收	rust:R16|skipped:U0991|unit:U0747|unit:U0999|unit:U1000|unit:U1001|unit:U1002	27d2dac66092c96de81b9d82cff206011f84faa5	185	部分实现
+F05-034	限制首次确认私网范围	服务或运维	—	Python 用例	U0277|U0865	—	—	—	—	—	已实现	—	—	—	被允许的私网才可进入首次核验，超限或公共网段无法启用	rust:R02|unit:U0277|unit:U0865	8fb266e53957f6d6cd0b2f822118eadd78164698	—	—
+F05-035	限制可探测的首次 SSH 端点	前端与服务	H044	Python 用例	U0865	—	—	—	—	—	已实现	—	—	—	仅准入私网内远端，非标准端口和本机不进入首次信任	unit:U0865	1f0225678f9b5388b9e7ec8ce2aa7911b605a6ac	—	—
+F05-038	限制主机核验尝试和并发	服务或运维	H044	待补直接用例	—	—	—	—	—	—	已实现	—	—	部分验证	合成并发达到上限时不再出站，完成和窗口到期后释放额度	—	8fb266e53957f6d6cd0b2f822118eadd78164698	—	—
+F05-045	禁止隐式重复和别名冲突	前端与服务	H030|H031	Python 用例	U0677|U0738|U0746	—	—	—	—	—	已实现	—	—	—	别名和同主机不同 Windows 账号不能重复登记，独立所有者相同普通账号可各自核验	unit:U0677|unit:U0738|unit:U0746	bde9f953ac4c20dbf39f9a7ad5977dff092145d4	—	—
+F05-046	新登记并发占位和限流	服务或运维	H030|H031	Python 用例	U0294|U0720|U0737	—	—	—	—	—	已实现	—	—	—	同范围不并发重复验证，单用户或全局满额时阻止新认证	unit:U0294|unit:U0720|unit:U0737	4b6bc8a2b45bd8f728de5c119bdfc8519a79633f	—	—
+F05-047	核验原生目录后才发布目标	前端与服务	H030|H031	Python 用例	U0715|U0720|U0729	—	—	—	—	—	已实现	—	—	—	错误凭据或目录不可用时不留下可用目标，成功后复用验证通道	unit:U0715|unit:U0720|unit:U0729|scripts:scripts/rust_native.py|relatedRuns:NATIVE|relatedRuns:PAIR-NATIVE	5d9be2dfd04db16a2bab26ac0ea0082aa63061ca	—	—
+F05-053	禁用绑定和目标时联动清理	服务或运维	—	Python 用例	U0682|U0856	—	—	—	—	—	已实现	—	—	—	禁用后没有该目标保存密码及关联偏好，其他对象记录不变	unit:U0682|unit:U0856	76d85e7015d7fe3f1f1fc74097223794e509abca	—	—
+F05-061	连接既有环境时重查主机绑定	前端与服务	H055|H075	Python 用例	U0747|U0749	—	—	—	—	—	已实现	—	—	—	更换部署固定公钥后，旧批准的目标无法沿用旧绑定连接	unit:U0747|unit:U0749	bde9f953ac4c20dbf39f9a7ad5977dff092145d4	—	—
+F05-062	历史归属清单的本机路径标记	服务或运维	—	Python 用例	U0859	—	—	—	—	—	不适用	—	—	—	历史单一标记可通过格式检查，但不能单凭标记获取目标访问	unconfirmed:tests/test_socket_ownership.py:56|unit:U0859	76d85e7015d7fe3f1f1fc74097223794e509abca	—	—
+F05-063	重启和网络范围变化后重查已确认主机	前端与服务	H044|H075	Python 用例	U0873	—	—	—	—	—	已实现	—	—	—	模拟重载后仍识别获准 Windows 端点，缩小范围后旧记录不能单独通过	unit:U0873	4b6bc8a2b45bd8f728de5c119bdfc8519a79633f	—	—
+F06-001	单独初始化 SSH 凭据库	服务或运维	—	Python 用例	U0685|U0686	—	—	—	—	—	已实现	—	—	—	空目录可初始化，已有数据缺密钥时不会被新密钥覆盖	unit:U0685|unit:U0686	8fb266e53957f6d6cd0b2f822118eadd78164698	—	—
+F06-003	核验凭据库主密钥和版本	服务或运维	—	Python 用例	U0678|U0686	—	—	—	—	—	已实现	—	—	—	替换密钥或中断轮换后旧对象不可悄悄继续写入	unit:U0678|unit:U0686	1f0225678f9b5388b9e7ec8ce2aa7911b605a6ac	—	—
+F06-010	约束临时私钥解析成本	服务或运维	—	Python 用例	U0750	—	—	—	—	—	已实现	—	—	—	超限参数在执行昂贵解密和 SSH 认证前拒绝，标准密钥可用	unit:U0750	1f0225678f9b5388b9e7ec8ce2aa7911b605a6ac	—	—
+F06-011	私钥解析并发与限速	服务或运维	—	待补直接用例	—	—	—	—	—	—	已实现	—	—	部分验证	超过并发数排队，达到窗口限制阻断，排队期间撤权不可继续	—	1f0225678f9b5388b9e7ec8ce2aa7911b605a6ac	—	—
+F06-014	密码加密绑定目标和版本	服务或运维	—	Python 用例	U0730	—	—	—	—	—	已实现	—	—	—	密文不含明文，不同目标和修订号之间的记录不可互换	rust:R03|unit:U0730	5d9be2dfd04db16a2bab26ac0ea0082aa63061ca	—	—
+F06-019	加密保管专用私钥	服务或运维	—	Python 用例	U0685|U0686	—	—	—	—	—	已实现	—	—	—	重启后同一授权可加载，篡改或跨目标移动记录不能使用	unit:U0685|unit:U0686	5d9be2dfd04db16a2bab26ac0ea0082aa63061ca	—	—
+F06-025	恢复前选择已验证的凭据	服务或运维	H075	Python 用例	U0721|U0731|U0742	—	—	—	—	—	已实现	—	—	—	新建未验证密钥不触发恢复，符合时限的已验证凭据按顺序选择一种	unit:U0721|unit:U0731|unit:U0742	4b6bc8a2b45bd8f728de5c119bdfc8519a79633f	—	—
+F07-009	连接操作去重与健康复用	前端与服务	H055|H075	Python 用例	U0933|U0942	—	—	—	—	—	已实现	—	—	—	重复提交不增加认证次数，主线返回现有状态，候选变更不能覆盖在线连接	unit:U0933|unit:U0942	bde9f953ac4c20dbf39f9a7ad5977dff092145d4	—	—
+F07-010	独立计算普通连接与自动恢复预算	服务或运维	H055|H075	Python 用例	U0180|U0745	—	—	—	—	—	已实现	—	—	—	恢复五次后正常用户仍有自己的连接预算，超量时不拨号	rust:R18|unit:U0180|unit:U0745|relatedRuns:SOAK-LIMIT|relatedRuns:SOAK-RECHECK	8fb266e53957f6d6cd0b2f822118eadd78164698	—	—
+F07-011	共享 SSH 容量限制	服务或运维	—	Python 用例	U0294|U0737	—	—	—	—	—	已实现	—	—	—	占满后新增验证被拒，释放槽位后其他用户可连接	unit:U0294|unit:U0737	8fb266e53957f6d6cd0b2f822118eadd78164698	—	—
+F07-012	保存连接尝试与清理旧记录	服务或运维	—	Python 用例	U0723|U0728|U0743	—	—	—	—	—	已实现	—	—	—	过期普通尝试被清理，最后有效验证与手动断开仍可判定	unit:U0723|unit:U0728|unit:U0743	8fb266e53957f6d6cd0b2f822118eadd78164698	—	—
+F07-013	核验中持续检查设备和授权	服务或运维	—	Python 用例	U0729|U0943|U0944	—	—	—	—	—	已实现	account_transition|connection_verify	—	—	验证慢时撤销设备或绑定，晚到结果不产生在线连接	unit:U0729|unit:U0943|unit:U0944	c654bc63a396483e6f77bb567a4f81ef8817ca62	—	—
+F07-014	按目标保持健康连接	服务或运维	—	Python 用例	U0724|U0955	—	—	—	—	—	已实现	device_switch	—	—	长时间无页面访问或退出一台设备时其他有效设备可继续用同一环境	unit:U0724|unit:U0955	1c646a0f9bf1b9bebd83090a898b0cfbe17679e4	—	—
+F07-022	普通读取不发起 SSH	前端与服务	H027|H045|H056|H079	Python 用例	U0726|U0728	—	—	—	—	—	已实现	—	—	—	多次读取不增加 SSH 认证次数，普通登录确认不解除手动断开	unit:U0726|unit:U0728|scripts:scripts/rust_fixture.py|relatedRuns:ROUTE|relatedRuns:SMOKE	76d85e7015d7fe3f1f1fc74097223794e509abca	—	—
+F07-024	限制当前登录重复自动尝试	前端与服务	H020	Python 用例	U0726|U0728|U0744	—	—	—	—	—	已实现	—	—	—	同一设备反复订阅不会持续重试刚失败的认证，明确用户操作仍可验证	unit:U0726|unit:U0728|unit:U0744	5106f4834d7edd7a3d19c6d960f3f0ad6fade0d1	—	—
+F07-025	区分登录恢复和掉线恢复的后台启动权限	服务或运维	H020	Python 用例	U0180|U0743	—	—	—	—	—	已实现	—	—	—	用模拟缺失后台区分登录触发与实际断线触发，检查两者回调授权	unit:U0180|unit:U0743	5106f4834d7edd7a3d19c6d960f3f0ad6fade0d1	—	—
+F07-026	按断线原因决定是否自动恢复	服务或运维	—	Python 用例	U0182|U0295|U0744	—	—	—	—	—	已实现	—	—	—	已上线传输故障可调度，首次认证失败和身份失效均不创建重试链	unit:U0182|unit:U0295|unit:U0744	1bdb7b3abecf35a34bbaaca1641e414e0525dccd	—	—
+F07-027	默认五次限时恢复	服务或运维	—	Python 用例	U0293|U0743	—	—	—	—	—	已实现	—	—	—	记录每次模拟尝试起始时刻，主线以同一掉线时刻计算且最多五次	unit:U0293|unit:U0743|scripts:scripts/rust_fixture.py|relatedRuns:ROUTE|relatedRuns:SMOKE	5106f4834d7edd7a3d19c6d960f3f0ad6fade0d1	—	—
+F07-028	恢复等待不能被登录绕过	服务或运维	—	Python 用例	U0178	—	—	—	—	—	已实现	—	—	—	计时期间第二个有效登录不提前连接，原恢复只发生一次	unit:U0178|scripts:scripts/rust_fixture.py|relatedRuns:ROUTE|relatedRuns:SMOKE	76d85e7015d7fe3f1f1fc74097223794e509abca	—	—
+F07-029	每次重试重新核对原授权	服务或运维	—	Python 用例	U0177|U0742|U0943	—	—	—	—	—	已实现	recovery_schedule|retry_authority	—	—	等待期间更换凭据或主机配置后不再用旧版本发布连接	unit:U0177|unit:U0742|unit:U0943	3621ea5eaf2f89f20773aa37b50ae3152fcb34fe	—	—
+F07-030	短暂恢复再掉线沿用原预算	服务或运维	—	Python 用例	U0176|U0182|U0745	—	—	—	—	—	已实现	recovery_schedule|retry_authority	—	—	快速再断仅用剩余次数，稳定后新断线从第一步开始	unit:U0176|unit:U0182|unit:U0745	3621ea5eaf2f89f20773aa37b50ae3152fcb34fe	—	—
+F07-031	恢复完成后替换连接代次	前端与服务	—	Python 用例	U0181|U0954	—	—	—	—	—	已实现	—	—	—	重连后代次变化，旧回调和旧断开请求无效，原生写调用次数不增加	unit:U0181|unit:U0954|scripts:scripts/rust_fixture.py|relatedRuns:ROUTE|relatedRuns:SMOKE	76d85e7015d7fe3f1f1fc74097223794e509abca	—	—
+F07-036	持久保存扩展故障进度	服务或运维	—	Python 用例	U0176|U0178	—	—	—	—	—	已实现	—	—	—	计划步骤和到期时刻可跨重启读取，不重复消费过时代次	unit:U0176|unit:U0178	f43040a2359ec05f53d4413416ae8bc1ea1b6bd9	—	—
+F07-037	延长退避并尊重五分钟窗口	服务或运维	—	Python 用例	U0174|U0176	—	—	—	—	—	已实现	—	—	—	限流窗口未释放时不提前验证，持续故障后退避延长且不会并发	unit:U0174|unit:U0176	56f4fb53852bffb017ac743ac28c5cbf0acc288c	—	—
+F07-038	扩展恢复跨服务重启	服务或运维	—	Python 用例	U0175|U0178	—	—	—	—	—	已实现	—	—	—	保留合法 Web 登录后重启只恢复一次，登录失效不认证	unit:U0175|unit:U0178|scripts:scripts/rust_fixture.py|relatedRuns:ROUTE|relatedRuns:SMOKE	56f4fb53852bffb017ac743ac28c5cbf0acc288c	—	—
+F07-039	扩展故障仅一次后台启动占用	服务或运维	—	Python 用例	U0175|U0179	—	—	—	—	—	已实现	—	—	—	故障中模拟启动响应丢失并重启，启动命令最多发送一次	unit:U0175|unit:U0179	56f4fb53852bffb017ac743ac28c5cbf0acc288c	—	—
+F07-040	扩展恢复发现身份或绑定变化时终止	服务或运维	—	Python 用例	U0173|U0177	—	—	—	—	—	已实现	—	—	—	离线换号或更换公钥后不自动接入新身份，重新验证不能继承旧授权	unit:U0173|unit:U0177|scripts:scripts/rust_fixture.py|relatedRuns:ROUTE|relatedRuns:SMOKE	56f4fb53852bffb017ac743ac28c5cbf0acc288c	—	—
+F07-041	退役旧连接并记录终止原因	服务或运维	—	Python 用例	U0181|U0953	—	—	—	—	—	已实现	connection_retire	—	—	替换后旧任务退出不影响新任务，错误显示对应代次，终止性错误不自动重试	unit:U0181|unit:U0953	1c646a0f9bf1b9bebd83090a898b0cfbe17679e4	—	—
+F07-042	按用户停止在途连接和恢复	服务或运维	—	Python 用例	U0725|U0740	—	—	—	—	—	已实现	—	—	—	旧清理尚未结束时建立的新授权连接仍可用，其他用户的连接不受影响	unit:U0725|unit:U0740	5d9be2dfd04db16a2bab26ac0ea0082aa63061ca	—	—
+F07-043	关闭服务时取消登记和恢复	服务或运维	—	Python 用例	U0169|U0938	—	—	—	—	—	已实现	cleanup_shutdown|connection_stop	—	—	在恢复等待及验证中关闭 RC 后不再尝试连接，原生会话保持独立	unit:U0169|unit:U0938	ae19af4a64a6d5f213633fd493011f5423da26de	—	—
+F08-001	每个目标共用原生客户端	服务或运维	—	Python 用例	U0870|U0931	—	—	—	—	—	已实现	—	—	—	模拟原终端与 RC 同时连接同一后台，切换会话不产生额外主连接	unit:U0870|unit:U0931|scripts:scripts/rust_native.py|relatedRuns:NATIVE|relatedRuns:PAIR-NATIVE	76d85e7015d7fe3f1f1fc74097223794e509abca	—	—
+F08-002	先验证固定主机再认证	服务或运维	—	Python 用例	U0930|U0936|U0945	—	—	—	—	—	已实现	—	—	—	替换主机公钥时凭据认证次数为零，错误密码只尝试一次	unit:U0930|unit:U0936|unit:U0945	76d85e7015d7fe3f1f1fc74097223794e509abca	—	—
+F08-003	SSH 建连超时和保活	服务或运维	—	Python 用例	U0954|U0955	—	—	—	—	—	已实现	—	—	—	空闲但健康的 SSH 不因无页面读取而主动断开，丢失后能进入处理	unit:U0954|unit:U0955	76d85e7015d7fe3f1f1fc74097223794e509abca	—	—
+F08-004	Linux 固定 StreamLocal 通道	前端与服务	—	Python 用例	U0301|U0863|U0945	—	—	—	—	—	已实现	—	—	—	健康端点仅打开核准通道，无额外启动或探测	unit:U0301|unit:U0863|unit:U0945	1f0225678f9b5388b9e7ec8ce2aa7911b605a6ac	—	—
+F08-005	Windows 固定原生代理通道	前端与服务	—	Python 用例	U0960|U0961	—	—	—	—	—	已实现	—	—	—	捕获的执行命令固定，能与原有终端共享已运行会话，不创建新后台	unit:U0960|unit:U0961|scripts:scripts/rust_fixture.py|relatedRuns:ROUTE|relatedRuns:SMOKE	76d85e7015d7fe3f1f1fc74097223794e509abca	—	—
+F08-006	SSH 私有流升级原生 WebSocket	服务或运维	—	Python 用例	U0456|U0945|U0960	—	—	—	—	—	已实现	—	—	—	仅在既有 SSH 通道上握手，无新增对外端口，失败可清理	unit:U0456|unit:U0945|unit:U0960	76d85e7015d7fe3f1f1fc74097223794e509abca	—	—
+F08-007	原生链路心跳及关闭检测	服务或运维	—	Python 用例	U0938|U0953	—	—	—	—	—	已实现	—	—	—	断线后挂起调用结束，正常主动关闭不误报持续故障	unit:U0938|unit:U0953	8fb266e53957f6d6cd0b2f822118eadd78164698	—	—
+F08-008	分类 SSH 和原生传输失败	前端与服务	—	Python 用例	U0930|U0936|U0947|U0948	—	—	—	—	—	已实现	—	—	—	分别模拟主机、用户、路径和网络失败，只有允许的传输错误可进入恢复	unit:U0930|unit:U0936|unit:U0947|unit:U0948	8fb266e53957f6d6cd0b2f822118eadd78164698	—	—
+F08-009	限制后台探测与启动命令	服务或运维	—	Python 用例	U0305|U0957	—	—	—	—	—	已实现	—	—	—	请求字段不能组成命令，探测超时或输出超限不当作有效缺失证据	rust:R12|unit:U0305|unit:U0957	8fb266e53957f6d6cd0b2f822118eadd78164698	—	—
+F08-010	Linux 只在指定通道错误后探测	服务或运维	—	Python 用例	U0299|U0301|U0304	—	—	—	—	—	已实现	—	—	—	明确禁止的通道或自定义路径不触发后台探测，标准连接失败才进入判断	unit:U0299|unit:U0301|unit:U0304	5d9be2dfd04db16a2bab26ac0ea0082aa63061ca	—	—
+F08-011	证明 Linux 标准后台确实缺失	服务或运维	—	Python 用例	U0300|U0305	—	—	—	—	—	已实现	—	—	—	仅脚本成功且精确返回获准路径时可进入启动步骤	unit:U0300|unit:U0305	76d85e7015d7fe3f1f1fc74097223794e509abca	—	—
+F08-012	识别重启后的 Linux 原生悬空别名	服务或运维	—	Python 用例	U0305	—	—	—	—	—	已实现	—	—	—	正确的原生悬空链接可以作为缺失情形，任意替代链接不通过	unit:U0305	76d85e7015d7fe3f1f1fc74097223794e509abca	—	—
+F08-013	Linux 经同一 SSH 尝试一次官方启动	前端与服务	—	Python 用例	U0298|U0303|U0937	—	—	—	—	—	已实现	—	—	—	健康时零启动，确认缺失时仅一次且沿用认证，失败不尝试其他路径	unit:U0298|unit:U0303|unit:U0937	781afcfd43d8c697deea7e3458a2e20b934d8550	—	—
+F08-014	Windows 代理失败后分阶段诊断	前端与服务	—	Python 用例	U0956|U0959|U0961	—	—	—	—	—	已实现	—	—	—	各阶段失败有区别，明确后台正在运行时只报告握手问题，不调用启动	unit:U0956|unit:U0959|unit:U0961	1f0225678f9b5388b9e7ec8ce2aa7911b605a6ac	—	—
+F08-015	证明 Windows 标准后台确实缺失	服务或运维	—	Python 用例	U0956|U0958	—	—	—	—	—	已实现	—	—	—	只有标准目录路径返回可靠缺失证据才允许进入启动，模糊或异常结果停止	unit:U0956|unit:U0958	5d9be2dfd04db16a2bab26ac0ea0082aa63061ca	—	—
+F08-016	Windows 原生后台单次启动和代理复验	前端与服务	—	Python 用例	U0957|U0958	—	—	—	—	—	已实现	—	—	—	代理恢复后复验协议，整次故障只有一次登录和一次启动尝试	unit:U0957|unit:U0958|scripts:scripts/rust_fixture.py|relatedRuns:ROUTE|relatedRuns:SMOKE	781afcfd43d8c697deea7e3458a2e20b934d8550	—	—
+F08-017	后台启动前后复核对象授权	服务或运维	—	Python 用例	U0302|U0304|U0956	—	—	—	—	—	已实现	—	—	—	探测后撤权不发送启动，启动后撤权不再打开新通道	unit:U0302|unit:U0304|unit:U0956	8fb266e53957f6d6cd0b2f822118eadd78164698	—	—
+F08-018	按既有 SSH 打开项目文件子系统	服务或运维	—	Python 用例	U0946|U0949	—	—	—	—	—	已实现	—	—	—	SFTP 与主原生连接共享 SSH 认证，链路关闭后不能借用	unit:U0946|unit:U0949	76d85e7015d7fe3f1f1fc74097223794e509abca	—	—
+F08-019	关闭目标通道时释放传输资源	服务或运维	—	Python 用例	U0438|U0455|U0938|U0939	—	—	—	—	—	已实现	—	—	—	断开 RC 后原终端仍可使用原会话，待响应调用结束且不遗留新通道	unit:U0438|unit:U0455|unit:U0938|unit:U0939	1f0225678f9b5388b9e7ec8ce2aa7911b605a6ac	—	—
+F08-020	原生客户端初始化和人工审批声明	服务或运维	—	Python 用例	U0428|U0931|U0942	—	—	—	—	—	已实现	—	—	—	捕获主连接初始化顺序和能力，不会自主批准原生请求	unit:U0428|unit:U0931|unit:U0942	76d85e7015d7fe3f1f1fc74097223794e509abca	—	—
+F08-021	识别原生构建版本与 Codex 主目录	服务或运维	—	Python 用例	U0605	—	—	—	—	—	已实现	—	—	—	未知版本不能凭旧值通过版本门槛，两个通道主目录不一致时敏感读取拒绝	unconfirmed:tests/test_history_channel.py:103|unconfirmed:tests/test_plan_tool_api.py:32|unit:U0605	ef5b9f3b43a66e22c54dca319376a4c3a36aec9e	—	—
+F08-022	原生请求与响应关联	服务或运维	—	Python 用例	U0430|U0775|U0931	—	—	—	—	—	已实现	—	—	—	并发回复乱序仍送到正确请求，关闭后没有挂起等待者	unit:U0430|unit:U0775|unit:U0931	8fb266e53957f6d6cd0b2f822118eadd78164698	—	—
+F08-023	校验原生消息及隔离异常帧	服务或运维	—	待补直接用例	—	—	—	—	—	—	已实现	—	—	部分验证	合成畸形通知不能改变其他会话，错误响应不会变成成功操作	—	8fb266e53957f6d6cd0b2f822118eadd78164698	—	—
+F08-024	原生发送前异步与同步复核	服务或运维	—	Python 用例	U0273|U0275	—	—	—	—	—	已实现	—	—	—	锁等待期间撤权后不发原生帧，异步核验不阻塞其自身读取	unit:U0273|unit:U0275	1f0225678f9b5388b9e7ec8ce2aa7911b605a6ac	—	—
+F08-025	归类原生已知拒绝原因	服务或运维	—	Python 用例	U0122|U0598|U0844	—	—	—	—	—	已实现	—	—	—	受支持错误转为准确原因，相似但未识别文本不触发特定降级	unit:U0122|unit:U0598|unit:U0844	1f0225678f9b5388b9e7ec8ce2aa7911b605a6ac	—	—
+F08-026	以轻量原生目录验证接入	服务或运维	—	Python 用例	U0720|U0724|U0942	—	—	—	—	—	已实现	—	—	—	只需轻量初始化和目录核验，任何阶段拒绝均不能直接判为可用	unit:U0720|unit:U0724|unit:U0942	1f0225678f9b5388b9e7ec8ce2aa7911b605a6ac	—	—
+F08-027	处理初始化期原生账号通知	服务或运维	—	Python 用例	U0716|U0722	—	—	—	—	—	已实现	account_transition	—	—	初始一次变化后可完成验证，连续变化时不发布旧目录	unit:U0716|unit:U0722	c654bc63a396483e6f77bb567a4f81ef8817ca62	—	—
+F08-028	区分工作区路由就绪和账号切换	服务或运维	—	Python 用例	U0435|U0460|U0829|U0843	—	—	—	—	—	已实现	—	—	—	相同账号的合规就绪通知不打断读写，错误模式和真实账号切换仍作废	unit:U0435|unit:U0460|unit:U0829|unit:U0843	5d9be2dfd04db16a2bab26ac0ea0082aa63061ca	—	—
+F08-029	原生 ChatGPT 双字段身份	服务或运维	—	Python 用例	U0249|U0491	—	—	—	—	—	已实现	native_identity	—	—	只用当前后台的用户和工作区确认身份，切换工作区不能沿用原作用域	unit:U0249|unit:U0491|scripts:scripts/rust_fixture.py|relatedRuns:ROUTE|relatedRuns:SMOKE	87275764fb1d790ced3e35e6f9769a87f13fe9df	—	—
+F08-030	原生账号字段缺失时补查活动登录	服务或运维	—	Python 用例	U0426|U0436|U0491	—	—	—	—	—	已实现	—	—	—	主信息部分缺失但活动项唯一一致时可确认，有冲突时不得授权	unit:U0426|unit:U0436|unit:U0491	5d9be2dfd04db16a2bab26ac0ea0082aa63061ca	—	—
+F08-031	明确未登录模式按连接代次隔离	服务或运维	—	Python 用例	U0238|U0526	—	—	—	—	—	已实现	—	—	—	明确空账号可执行获授权操作，重连后不能取得上一代次的私人状态	unit:U0238|unit:U0526|scripts:scripts/rust_fixture.py|relatedRuns:ROUTE|relatedRuns:SMOKE	76d85e7015d7fe3f1f1fc74097223794e509abca	—	—
+F08-032	API Key 模式按连接代次隔离	服务或运维	—	Python 用例	U0240	—	—	—	—	—	已实现	—	—	—	授权目标可恢复本人可见会话，记录不与未登录或其他代次混用	rust:R08|unit:U0240	76d85e7015d7fe3f1f1fc74097223794e509abca	—	—
+F08-033	账号查询失败或信息模糊时禁止写入	服务或运维	—	Python 用例	U0210|U0245	—	—	—	—	—	已实现	—	—	—	模拟账号读取超时或字段不完整时无原生变更调用，明确空账号按单独规则处理	unit:U0210|unit:U0245	5d9be2dfd04db16a2bab26ac0ea0082aa63061ca	—	—
+F08-034	身份缓存与实时核验分离	服务或运维	—	Python 用例	U0249|U0483	—	—	—	—	—	已实现	—	—	—	普通读取可命中缓存，写操作始终要求独立证据，晚到旧值不得回写	unit:U0249|unit:U0483	5d9be2dfd04db16a2bab26ac0ea0082aa63061ca	—	—
+F08-035	收到账号变化退役已发布连接	前端与服务	—	Python 用例	U0183|U0713|U0829	—	—	—	—	—	已实现	native_identity	—	—	换号后原代次不可继续读取或操作，须由用户重新连接验证	unit:U0183|unit:U0713|unit:U0829|scripts:scripts/rust_fixture.py|relatedRuns:ROUTE|relatedRuns:SMOKE	87275764fb1d790ced3e35e6f9769a87f13fe9df	—	—
+F08-036	发现无通知的原生身份变化	服务或运维	—	Python 用例	U0143|U0260	—	—	—	—	—	已实现	—	—	—	无需账号通知也能阻止已换号后台写入，并且不会误关替换后的新连接	unit:U0143|unit:U0260|scripts:scripts/rust_fixture.py|relatedRuns:ROUTE|relatedRuns:SMOKE	76d85e7015d7fe3f1f1fc74097223794e509abca	—	—
+F08-037	按需建立独立历史只读通道	服务或运维	—	Python 用例	U0453|U0454|U0458|U0459	—	—	—	—	—	已实现	—	—	—	同一 SSH 认证可同时承载主通道和历史读取，副通道异常不触发启动命令	unit:U0453|unit:U0454|unit:U0458|unit:U0459	8fb266e53957f6d6cd0b2f822118eadd78164698	—	—
+F08-038	限制历史客户端原生方法和能力	服务或运维	—	Python 用例	U0428|U0434	—	—	—	—	—	已实现	—	—	—	副通道绝不能回复请求或执行任务，非许可调用在发送前拦截	unit:U0428|unit:U0434	5d9be2dfd04db16a2bab26ac0ea0082aa63061ca	—	—
+F08-039	核对主副通道原生账号	服务或运维	—	Python 用例	U0424|U0426|U0427|U0429	—	—	—	—	—	已实现	—	—	—	不同形态解析到相同账号可读取，错误账号或读取中变更不返回旧内容	unit:U0424|unit:U0426|unit:U0427|unit:U0429	5d9be2dfd04db16a2bab26ac0ea0082aa63061ca	—	—
+F08-040	隔离配置读取和单项队列探测	服务或运维	—	Python 用例	U0432|U0434	—	—	—	—	—	已实现	—	—	—	参数不合规或主目录不一致时不给原生发送，超大响应仅退役副通道	unit:U0432|unit:U0434	5d9be2dfd04db16a2bab26ac0ea0082aa63061ca	—	—
+F08-041	历史通道串行化与取消后释放	服务或运维	—	Python 用例	U0425|U0440|U0450|U0452|U0457	—	—	—	—	—	已实现	—	—	—	慢握手取消后下一请求不会并行抢占，关闭主连接时不再重建	unit:U0425|unit:U0440|unit:U0450|unit:U0452|unit:U0457	5d9be2dfd04db16a2bab26ac0ea0082aa63061ca	—	—
+F08-042	历史副通道超大响应独立分类	服务或运维	—	Python 用例	U0423|U0431|U0433|U0456	—	—	—	—	—	已实现	—	—	—	超大历史响应后主连接仍可用，原生普通拒绝不触发缩页重试	unit:U0423|unit:U0431|unit:U0433|unit:U0456	5d9be2dfd04db16a2bab26ac0ea0082aa63061ca	—	—
+F08-043	过滤原生事件的旧序号与重复序号	服务或运维	—	Python 用例	U0134|U0477	—	—	—	—	—	已实现	—	—	—	模拟先到序号四再到三，设置不回退。文本增量提高最近事件序号，控制序号保持原值	unit:U0134|unit:U0477	1f0225678f9b5388b9e7ec8ce2aa7911b605a6ac	—	—
+F09-003	会话允许列表裁剪	服务或运维	—	Python 用例	U0184	—	—	—	—	—	已实现	—	—	—	配置受限集合后未允许的会话既不可见也不可恢复	unit:U0184	f699b5eb5843564a26e2c2675b321976e5b13193	—	—
+F09-004	扫描期间暂存完整快照	服务或运维	—	Python 用例	U0146|U0189|U0190	—	—	—	—	—	已实现	—	—	—	中间页损坏或末个读取未返回时不提前发布完整结果	unit:U0146|unit:U0189|unit:U0190	d9ba707b0455b906e5c8463c8933eaf0fc28fab0	—	—
+F09-005	扫描与即时事件冲突处理	服务或运维	—	Python 用例	U0183|U0185	—	—	—	—	—	已实现	—	—	—	关闭者不复活，扫描中创建者不丢失，旧事件不污染新账号	unit:U0183|unit:U0185	74dbfe2a05ffb5f3df1eed061fa11a203ecabb7d	—	—
+F09-007	扫描失败的逐会话隔离	服务或运维	—	Python 用例	U0147|U0186|U0195	—	—	—	—	—	已实现	—	—	—	不可读会话无法写入，同一设备的健康会话仍可操作	unit:U0147|unit:U0186|unit:U0195	d9ba707b0455b906e5c8463c8933eaf0fc28fab0	—	—
+F09-008	扫描新鲜度超时	服务或运维	—	Python 用例	U0193	—	—	—	—	—	已实现	—	—	—	无新扫描时进入待核验且失败计数不虚增	unit:U0193	d9ba707b0455b906e5c8463c8933eaf0fc28fab0	—	—
+F09-014	历史页游标绑定	前端与服务	H080	Python 用例	U0060|U0099|U0100	—	—	—	—	—	已实现	—	—	—	更换用户、设备、代次、页长或查询后原游标失效	unit:U0060|unit:U0099|unit:U0100	74dbfe2a05ffb5f3df1eed061fa11a203ecabb7d	—	—
+F09-017	跨目标聚合目录接口	服务或运维	H111	Python 用例	U0100|U0108	—	—	—	—	—	已实现	—	—	—	同名线程保持独立，一台失效不拖掉另一台	unit:U0100|unit:U0108	74dbfe2a05ffb5f3df1eed061fa11a203ecabb7d	—	—
+F09-049	原生会话元数据准入检查	服务或运维	—	Python 用例	U0195	—	—	—	—	—	已实现	—	—	—	返回错误线程或非法父子字段时不把其认定为已验证主会话，正常同级会话可继续处理	unit:U0195	9df329fcdf2f48b048dbca93e638656a8691dfea	—	—
+F09-050	原生分页完整性与循环保护	服务或运维	—	Python 用例	U0189|U0208	—	—	—	—	—	已实现	—	—	—	模拟中间页缺字段、重复游标或混入非候选线程时扫描失败，不能据此移除原记录	unit:U0189|unit:U0208	9df329fcdf2f48b048dbca93e638656a8691dfea	—	—
+F09-051	接入期间区分回调与缓冲事件	服务或运维	—	Python 用例	U0442|U0446|U0810|U0820	—	—	—	—	—	已实现	—	—	—	模拟接入回包前出现审批及解决，再放行快照，审批不复活，后续接入的缓冲区不被旧任务清掉	unit:U0442|unit:U0446|unit:U0810|unit:U0820	74dbfe2a05ffb5f3df1eed061fa11a203ecabb7d	—	—
+F09-052	按两次原生响应序号合并接入快照	服务或运维	—	Python 用例	U0442|U0446|U0823	—	—	—	—	—	已实现	—	—	—	恢复成功后到达的状态和名称不会被稍后返回的旧历史覆盖，已包含的消息不重复	unit:U0442|unit:U0446|unit:U0823	ef5b9f3b43a66e22c54dca319376a4c3a36aec9e	—	—
+F09-053	接入时补取最新聊天与用户输入时间	服务或运维	—	Python 用例	U0448|U0822	—	—	—	—	—	已实现	—	—	—	最新回复晚于用户追加且原始项无时钟时，按真实 ID 补齐两种时间，查询失败仍保留接入	unit:U0448|unit:U0822	d66cb52ce13c8586728c8a89c0be81bddf85599b	—	—
+F09-054	自动接入失败后的有限重试	服务或运维	—	待补直接用例	—	—	—	—	DirectReads.test_F09_054_retry	—	已实现	—	—	部分验证	让自动接入收到原生错误后立即重扫，不重复发同线程恢复，冷却后重新核验才允许再试	—	74dbfe2a05ffb5f3df1eed061fa11a203ecabb7d	—	—
+F09-055	隔离提示到期清理	服务或运维	—	Python 用例	U0186|U0193|U0195	—	—	—	—	—	已实现	—	—	—	失去依据时立即不能响应请求，过期后提示消失，期间重新证实归属时恢复正常使用	unit:U0186|unit:U0193|unit:U0195	7d0ec74fad053591d91ff532cea0b98ff3876e13	—	—
+F09-056	补齐置顶时复用可信的活跃摘要	服务或运维	H080	Python 用例	U0103	—	—	—	—	—	已实现	—	—	—	另一客户端已加载页外置顶后，首页展示此项及真实接入状态，不为其额外发送 thread/read	unit:U0103	d66cb52ce13c8586728c8a89c0be81bddf85599b	—	—
+F10-007	恢复失败撤销临时登记	前端与服务	H105	Python 用例	U0819	—	—	—	—	—	已实现	—	—	—	错误响应后没有可写的虚假活动项，重复恢复须重新核验	unit:U0819	76d85e7015d7fe3f1f1fc74097223794e509abca	—	—
+F10-021	删除与归档发送前竞态保护	服务或运维	H082|H083	Python 用例	U0311|U0313	—	—	—	—	—	已实现	—	—	—	模拟排队期间增加关联引用，原请求不得继续发送	unit:U0311|unit:U0313	7f5b22e61a631320df65ee715833b4fa0d457f24	—	—
+F10-024	真实删除事件触发一次清理回调	服务或运维	—	Python 用例	U0181|U0909	—	—	—	—	—	已实现	—	—	—	模拟删除时回调可见更新后的目录，回调抛错后仍可读。单纯关闭和归档不触发删除清理	unit:U0181|unit:U0909	b57cbc66559c4189591a10aade1f97b52012692a	—	—
+F10-034	拒绝删除原因短期回读	前端与服务	H054|H068	Python 用例	U0090|U0093	—	—	—	—	—	已实现	—	—	—	单条和批量被拒时可见原因，淘汰后记录仍为已拒绝，重新删除须再次核对	unit:U0090|unit:U0093	7d0ec74fad053591d91ff532cea0b98ff3876e13	—	—
+F10-035	按批次原始成员逐个接纳	服务或运维	H053	Python 用例	U0198|U0203|U0206	—	—	—	—	—	已实现	—	—	—	首项开始后丢失连接，已登记成员保留原回执，未接纳成员只可标为跳过	unit:U0198|unit:U0203|unit:U0206	7f5b22e61a631320df65ee715833b4fa0d457f24	—	—
+F11-002	首屏补上新建空白会话的目录	前端与服务	H060	待补直接用例	—	—	—	—	—	—	已实现	—	—	部分验证	未发第一条消息的新会话工作目录也可出现在第一页	—	7f5b22e61a631320df65ee715833b4fa0d457f24	—	—
+F11-006	仅空白会话可证明的常用目录补查	前端与服务	H081	待补直接用例	—	—	—	—	—	—	已实现	—	—	部分验证	空白会话目录可复用，删除或换账号后不可沿用	—	7f5b22e61a631320df65ee715833b4fa0d457f24	—	—
+F11-008	受限环境禁止任意目录浏览	前端与服务	H061|H062	Python 用例	U0334	—	—	—	—	—	已实现	—	—	—	限制环境不扫描任意目录，缺少 SFTP 时保留常用目录入口	unit:U0334	7f5b22e61a631320df65ee715833b4fa0d457f24	—	—
+F11-018	原生文件元数据最终核验	前端与服务	H081	Python 用例	U0096|U0247	—	—	—	—	—	已实现	—	—	—	只有已确认目录可以进入 thread/start，发送前失败不创建	unit:U0096|unit:U0247	76d85e7015d7fe3f1f1fc74097223794e509abca	—	—
+F11-029	工程上传按目标和服务控制并发	前端与服务	H101	待补直接用例	—	—	—	—	Capacity.test_F11_029_uploads	—	已实现	—	—	部分验证	同目标同时第二次或全局第五次上传受限，完成后能重新申请	—	7f5b22e61a631320df65ee715833b4fa0d457f24	—	—
+F11-030	限制工程上传到已接入会话工作目录	前端与服务	H101	Python 用例	U0946	—	—	—	—	—	已实现	—	—	—	归档、断线、工作目录变化或替换为链接后不写入	unit:U0946	b57cbc66559c4189591a10aade1f97b52012692a	—	—
+F11-031	独占创建私有工程上传临时文件	前端与服务	H101	Python 用例	U0643|U0946	—	—	—	—	—	已实现	—	—	—	目的已存在不写入，模拟打开超时后不误删除已有文件	unit:U0643|unit:U0946	7f5b22e61a631320df65ee715833b4fa0d457f24	—	—
+F11-034	失败或取消后仅清理自有临时文件	前端与服务	H101	Python 用例	U0643|U0946	—	—	—	—	—	已实现	—	—	—	模拟上传取消后不留下最终文件，正常可达目录下临时文件被清理	unit:U0643|unit:U0946	5385d29f08075ac37600e5abb464d3eecf54892e	—	—
+F11-037	创建会话的跨平台路径准入	前端与服务	H081	Python 用例	U0096|U0109|U0335	—	—	—	—	—	已实现	—	—	—	切换 Unix 和 Windows 目标，使用相对路径、盘根或网络共享均不能创建任务，合法路径还须经目录和原生双重核验	rust:R04|unit:U0096|unit:U0109|unit:U0335	b57cbc66559c4189591a10aade1f97b52012692a	—	—
+F12-004	多设备并发发送	前端与服务	H096	Python 用例	U0322|U0324|U0327	—	—	—	—	—	已实现	—	—	—	两设备同时提交不产生重复启动，不同目标和会话不误接前一条指令	unit:U0322|unit:U0324|unit:U0327	7d0ec74fad053591d91ff532cea0b98ff3876e13	—	—
+F12-006	重复操作去重	前端与服务	H096	Python 用例	U0322|U0327	—	—	—	—	—	已实现	—	—	—	两台已授权设备按同 ID 提交同一无输入版本请求只写一次，再次提交拿到原回执，改正文复用原 ID 被拒绝	unit:U0322|unit:U0327|scripts:scripts/rust_fixture.py|relatedRuns:ROUTE|relatedRuns:SMOKE	b57cbc66559c4189591a10aade1f97b52012692a	—	—
+F12-030	不携带输入版本的兼容消息	前端与服务	H096	Python 用例	U0069|U0328	—	—	—	—	—	已实现	—	—	—	分别提交省略版本的空闲消息和运行中追加，陈旧轮次不得切换为新任务	unit:U0069|unit:U0328	76d85e7015d7fe3f1f1fc74097223794e509abca	—	—
+F13-021	服务器验证图片来源及真实栅格格式	前端与服务	H096	Python 用例	U0076|U0338|U0339|U0340	—	—	—	—	—	已实现	—	—	—	合法单帧图片通过，外部地址及伪造数据均被拦截且不访问外部资源	unit:U0076|unit:U0338|unit:U0339|unit:U0340	7f5b22e61a631320df65ee715833b4fa0d457f24	—	—
+F13-022	服务端图片纠正方向和重新编码	前端与服务	H096	Python 用例	U0076|U0338|U0339	—	—	—	—	—	已实现	—	—	—	送达原生的有效图片是重新编码的 JPEG，超出最终上限不发送	unit:U0076|unit:U0338|unit:U0339	7d0ec74fad053591d91ff532cea0b98ff3876e13	—	—
+F13-029	上传和历史预览只调用声明的栅格解码器	前端与服务	H094|H096	Python 用例	U0339|U0340	—	—	—	—	—	已实现	—	—	—	两种用途的三种合法输入都只调用声明格式并输出 JPEG。伪装为任一支持格式的 TIFF 上传均失败，未调用 TIFF 解码器	unit:U0339|unit:U0340	b57cbc66559c4189591a10aade1f97b52012692a	—	—
+F14-002	实时通道并发上限	前端与服务	E00|E09	待补直接用例	—	—	—	—	Capacity.test_F14_002_event_slots	—	已实现	—	—	部分验证	各层到限即拒绝，任一连接退出后释放一次名额	—	9df329fcdf2f48b048dbca93e638656a8691dfea	—	—
+F14-003	只读客户端帧校验	前端与服务	E00|E09	Python 用例	U0479	—	—	—	—	—	已实现	—	—	—	非法帧不会下发原生调用或改变选中状态	unit:U0479	9df329fcdf2f48b048dbca93e638656a8691dfea	—	—
+F14-005	所有者共享版本监听	前端与服务	E00|E05	Python 用例	U0079	—	—	—	—	—	已实现	—	—	—	两个页面都收到变更且正文不经共享版本推送	unit:U0079	f699b5eb5843564a26e2c2675b321976e5b13193	—	—
+F14-006	活动工作台调度目标发现	前端与服务	E00	Python 用例	U0151|U0159	—	—	—	—	—	已实现	workspace_selection	—	—	多设备只保留一份扫描，最后一个退出即停止订阅触发的扫描	unit:U0151|unit:U0159	e7e7d467a54ac14b438d84865fb950c6d5143762	—	—
+F14-007	逐次复核身份及目标权限	前端与服务	E00|E09	Python 用例	U0082|U0149	—	—	—	—	—	已实现	—	—	—	连接中撤权后不再读取该目标内容	unit:U0082|unit:U0149	76d85e7015d7fe3f1f1fc74097223794e509abca	—	—
+F14-010	后台事件合并与保活检查	前端与服务	E05	Python 用例	U0162	—	—	—	—	—	已实现	—	—	—	一个慢设备不会阻碍其他设备接收审批和新快照	unit:U0162	f699b5eb5843564a26e2c2675b321976e5b13193	—	—
+F14-021	原生文本与目录更新分流	前端与服务	E05	Python 用例	U0476	—	—	—	—	—	已实现	—	—	—	长回复流入期间目录修订不随每个字符增长	rust:R11|unit:U0476	76d85e7015d7fe3f1f1fc74097223794e509abca	—	—
+F15-002	区分真实阻塞、异步等待和未知状态	前端与服务	H070|H091	Python 用例	U0025|U0118|U0846	—	—	—	—	—	已实现	—	—	—	仅状态标志到达时没有可用审批操作，异步问题可以保持待处理而不阻止普通消息	unit:U0025|unit:U0118|unit:U0846	7d0ec74fad053591d91ff532cea0b98ff3876e13	—	—
+F15-009	未接入会话查看交互状态	前端与服务	H091	Python 用例	U0225	—	—	—	—	—	已实现	—	—	—	读未接入会话仅查询元数据，无 thread/resume 或人工响应	unit:U0225	7f5b22e61a631320df65ee715833b4fa0d457f24	—	—
+F15-010	原生请求入队、重放去重和内容修订	前端与服务	H091	Python 用例	U0218|U0839	—	—	—	—	—	已实现	—	—	—	完全相同重放只显示一项，修改内容后原版本不能再提交	rust:R10|unit:U0218|unit:U0839	7d0ec74fad053591d91ff532cea0b98ff3876e13	—	—
+F15-028	审批上下文缺失时有限回读	前端与服务	H091	Python 用例	U0826|U0827	—	—	—	—	—	已实现	—	—	—	模拟缺失目录后准确补回，处理中被终端解决的请求不会重新出现	unit:U0826|unit:U0827	7d0ec74fad053591d91ff532cea0b98ff3876e13	—	—
+F15-029	文件补丁变化和接入快照冲突保护	前端与服务	H091|H092	Python 用例	U0145|U0222|U0236	—	—	—	—	—	已实现	—	—	—	同一请求在点击后改变 Diff 时旧决定不会发出，冲突期间不能同意	unit:U0145|unit:U0222|unit:U0236	7d0ec74fad053591d91ff532cea0b98ff3876e13	—	—
+F15-044	传输写出前拦截已被原终端处理的响应	前端与服务	H092	Python 用例	U0120|U0168|U0229|U0236|U0828	—	—	—	—	—	已实现	—	—	—	模拟响应等待期间原终端完成，Web 不再发出第二份回答	unit:U0120|unit:U0168|unit:U0229|unit:U0236|unit:U0828	5385d29f08075ac37600e5abb464d3eecf54892e	—	—
+F15-045	多设备对同一请求只能有一个有效应答	前端与服务	H092	Python 用例	U0221|U0232|U0237	—	—	—	—	—	已实现	—	—	—	同一请求同时同意和拒绝时只有一个有效原生回包，后续刷新反映处理结果	unit:U0221|unit:U0232|unit:U0237|scripts:scripts/rust_fixture.py|relatedRuns:ROUTE|relatedRuns:SMOKE	76d85e7015d7fe3f1f1fc74097223794e509abca	—	—
+F15-049	异步问题组更新、排序与整组淘汰	前端与服务	H091	Python 用例	U0021|U0024|U0029	—	—	—	—	—	已实现	—	—	—	组内次序稳定，较新组优先，超过十六组后最旧整组退出	unit:U0021|unit:U0024|unit:U0029	5385d29f08075ac37600e5abb464d3eecf54892e	—	—
+F15-050	重连接入时从原生历史重建异步问题	前端与服务	H091	Python 用例	U0022|U0026|U0029|U0030	—	—	—	—	—	已实现	—	—	—	跨轮次、部分历史和重连后仍能找回未答问题，已答题不重新出现	unit:U0022|unit:U0026|unit:U0029|unit:U0030	5385d29f08075ac37600e5abb464d3eecf54892e	—	—
+F15-051	识别终端中已发出的标准异步答案	前端与服务	—	Python 用例	U0022|U0027|U0028|U0220|U0231	—	—	—	—	—	已实现	—	—	—	普通消息后问题仍在，原终端提交完整对应答案后仅该题消失	unit:U0022|unit:U0027|unit:U0028|unit:U0220|unit:U0231	5385d29f08075ac37600e5abb464d3eecf54892e	—	—
+F15-053	异步答案以原生接受为确认边界	前端与服务	H092	Python 用例	U0018|U0028|U0217	—	—	—	—	—	已实现	—	—	—	收到原生接受后即确认，不等任务完成，不重发未知结果	unit:U0018|unit:U0028|unit:U0217	66205fee4afb099e9cd0e933355b1ad3c5cc9249	—	—
+F15-059	已核验账号持久保存异步关闭标记	前端与服务	H092	Python 用例	U0654|U0655|U0658|U0660	—	—	—	—	—	已实现	—	—	—	连续关闭超过上限只保留最新记录，数据库提交失败题目仍可见	unit:U0654|unit:U0655|unit:U0658|unit:U0660	66205fee4afb099e9cd0e933355b1ad3c5cc9249	—	—
+F15-060	无稳定账号时关闭标记限当前代次	前端与服务	H092	Python 用例	U0653	—	—	—	—	—	已实现	—	—	—	同代次重新接入仍过滤关闭题，建立新代次后不继承	unit:U0653	66205fee4afb099e9cd0e933355b1ad3c5cc9249	—	—
+F15-061	重连接入时恢复已关闭问题	前端与服务	—	Python 用例	U0655|U0656|U0659|U0661	—	—	—	—	—	已实现	—	—	—	同账号重连不重复通知已关闭题，换绑定、改题或读库失败不会错误隐藏	unit:U0655|unit:U0656|unit:U0659|unit:U0661	e9fd10f3413db908c831565a44fc52073d9e7a6c	—	—
+F15-063	子代理待审批缺请求时有限重接	前端与服务	H070	Python 用例	U0111|U0115|U0117|U0118	—	—	—	—	—	已实现	—	—	—	原终端已解决或已卸载时不重接，等待标志本身绝不能变为可点击批准	unit:U0111|unit:U0115|unit:U0117|unit:U0118	7d0ec74fad053591d91ff532cea0b98ff3876e13	—	—
+F15-065	子代理审批真正发送前重查祖先关系	前端与服务	H092	Python 用例	U0110|U0120	—	—	—	—	—	已实现	—	—	—	点击后原终端先处理或父关系改变时不发，正常应答送往子代理真实请求	unit:U0110|unit:U0120	7d0ec74fad053591d91ff532cea0b98ff3876e13	—	—
+F15-066	子代理退出或换归属后清理投影	前端与服务	H070|H091	Python 用例	U0112|U0119	—	—	—	—	—	已实现	—	—	—	换账号或关闭一个子代理后原根不再展示其请求，其他授权来源不受影响	unit:U0112|unit:U0119	7d0ec74fad053591d91ff532cea0b98ff3876e13	—	—
+F16-003	历史游标限定可见范围	前端与服务	H108	Python 用例	U0100|U0784	—	—	—	—	—	已实现	—	—	—	跨用户、目标、会话及换代复用失败，同一合法位置可续读	unit:U0100|unit:U0784	74dbfe2a05ffb5f3df1eed061fa11a203ecabb7d	—	—
+F16-006	接入时从只读通道补足最新轮	服务或运维	—	Python 用例	U0443|U0448	—	—	—	—	—	已实现	—	—	—	初始缺页只查一次最新轮，有内联内容直接使用，空闲最新轮仍可按预算补足	unit:U0443|unit:U0448	74dbfe2a05ffb5f3df1eed061fa11a203ecabb7d	—	—
+F16-007	在已验证历史连接中恢复接入快照顺序	服务或运维	—	Python 用例	U0427|U0447|U0448	—	—	—	—	—	已实现	—	—	—	跨页时消息按原顺序且不重复，保留输入和回答时间，不将别轮条目并入当前轮	unit:U0427|unit:U0447|unit:U0448	d66cb52ce13c8586728c8a89c0be81bddf85599b	—	—
+F16-008	历史预取受限或中断时保留实时接入	服务或运维	—	Python 用例	U0442|U0443|U0444|U0445|U0446	—	—	—	—	—	已实现	—	—	—	慢历史不妨碍审批回放，旧轮读取期间新增的实时文本不被旧快照覆盖，撤权后不再翻页	unit:U0442|unit:U0443|unit:U0444|unit:U0445|unit:U0446	d66cb52ce13c8586728c8a89c0be81bddf85599b	—	—
+F16-009	历史大帧减量重读	服务或运维	—	Python 用例	U0422|U0423|U0431|U0433|U0439	—	—	—	—	—	已实现	—	—	—	超限逐次减量直至整页成功，撤权立即停止，主连接保留	unit:U0422|unit:U0423|unit:U0431|unit:U0433|unit:U0439	d66cb52ce13c8586728c8a89c0be81bddf85599b	—	—
+F16-011	新建空会话兼容未落盘历史	前端与服务	H108	Python 用例	U0779|U0781	—	—	—	—	—	已实现	—	—	—	首条消息前正常空页，发送后可读，普通异常仍报告	unit:U0779|unit:U0781	74dbfe2a05ffb5f3df1eed061fa11a203ecabb7d	—	—
+F16-013	插入新轮后找回未读完的旧轮	前端与服务	H108	Python 用例	U0784	—	—	—	—	—	已实现	—	—	—	新插入一轮仍可续读旧轮，失去原轮次不串入新轮	unit:U0784	baa345634512e18729bb445a41b462d55e720243	—	—
+F16-014	自适应条目读取预算	前端与服务	H108	Python 用例	U0447|U0783	—	—	—	—	—	已实现	—	—	—	混合巨型和隐藏项，调用数受限且可续读	unit:U0447|unit:U0783	74dbfe2a05ffb5f3df1eed061fa11a203ecabb7d	—	—
+F16-015	正文与工具活动分开读取	前端与服务	H108	Python 用例	U0785	—	—	—	—	—	已实现	—	—	—	同轮含聊天和工具时分别核对主响应、活动提示及展开响应	unit:U0785	74dbfe2a05ffb5f3df1eed061fa11a203ecabb7d	—	—
+F16-016	按轮与条目双键去重排序	前端与服务	H108	Python 用例	U0780|U0787	—	—	—	—	—	已实现	—	—	—	重复锚点一次展示，同名条目跨轮保留且正序呈现	unit:U0780|unit:U0787	baa345634512e18729bb445a41b462d55e720243	—	—
+F16-017	单条预览及整页响应限制	前端与服务	H108	Python 用例	U0786	—	—	—	—	—	已实现	—	—	—	多条超长内容逐条可定位，超限失败不跳页	unit:U0786	baa345634512e18729bb445a41b462d55e720243	—	—
+F16-018	实时状态补足落盘消息	前端与服务	H108	Python 用例	U0782|U0789	—	—	—	—	—	已实现	—	—	—	旧历史页不缩短新文本，缺失时间可由另一来源补足	unit:U0782|unit:U0789	d97f0fc0dae8833117dba928bc2679e7fe43b859	—	—
+F16-019	补入无消息的失败尾轮	前端与服务	H108	浏览器驱动	—	—	—	—	DirectReads.test_F16_019_tail	—	已实现	—	—	部分验证	无条目失败轮仍可见，后续翻页无重复	driver:V5020	d97f0fc0dae8833117dba928bc2679e7fe43b859	—	—
+F16-020	首轮读完后的预取许可	前端与服务	H108	浏览器驱动	U0788	—	—	—	—	—	已实现	—	—	—	首轮完整、部分和无更多三种回包核验请求次数	driver:V6842|unit:U0788	baa345634512e18729bb445a41b462d55e720243	—	—
+F16-029	原生历史字面及全部关键词匹配	前端与服务	H090	浏览器驱动	U0675	—	—	—	—	—	已实现	—	—	—	分别测试正则字符、组合字符、换序多词及归档会话	driver:V5738|unit:U0675	d66cb52ce13c8586728c8a89c0be81bddf85599b	—	—
+F16-032	历史搜索签名游标和页数上限	前端与服务	H090	Python 用例	U0675	—	—	—	—	—	已实现	—	—	—	改词、改模式、归档切换及到期游标失败，达到页限显示非完整结果	unit:U0675	d66cb52ce13c8586728c8a89c0be81bddf85599b	—	—
+F16-045	本地与远端阅读位置择取	前端与服务	H102	浏览器驱动	—	—	—	—	—	—	已实现	—	—	部分验证	延迟读取期间手动滚动、刷新和跨代重新核验分别验证	driver:V5145|driver:V6450	74dbfe2a05ffb5f3df1eed061fa11a203ecabb7d	—	—
+F16-066	服务端按真实 JSON 大小核算展示缓存	服务或运维	—	Python 用例	U0415|U0416|U0421	—	—	—	—	—	已实现	—	—	—	空轮、特殊字符和连续增量的计量与完整编码结果相等，内存允许时保留超过 24 个短轮次	unit:U0415|unit:U0416|unit:U0421	d97f0fc0dae8833117dba928bc2679e7fe43b859	—	—
+F16-067	优先回收旧轮与未受保护条目	服务或运维	—	Python 用例	U0413|U0417|U0419|U0420|U0421	—	—	—	—	—	已实现	—	—	—	超限时最新、活动和待交互可并存，已答异步问题不会因旧轮从展示缓存移除而重新出现	unit:U0413|unit:U0417|unit:U0419|unit:U0420|unit:U0421	7d0ec74fad053591d91ff532cea0b98ff3876e13	—	—
+F16-068	极端缓存压力下缩短受保护项预览	服务或运维	—	Python 用例	U0419|U0832	—	—	—	—	—	已实现	—	—	—	缩短预览后仍能验证原始命令和差异，不能根据展示截断改变审批决策依据	unit:U0419|unit:U0832	5e86bd950e28f6f914e4afd78f9110262ab16350	—	—
+F16-070	重建服务端展示缓存时保留已知事实	前端与服务	—	Python 用例	U0415	—	—	—	—	—	已实现	—	—	—	同一条目完成时间在快照省略时仍可见，活动轮实际模型保持，空快照不遗留旧展示轮	unit:U0415	5e86bd950e28f6f914e4afd78f9110262ab16350	—	—
+F18-005	只认可授权的原生派生关系	前端与服务	H084|H088	Python 用例	U0876	—	—	—	—	—	已实现	—	—	—	多级合法后代可见，非派生和中间节点撤权时不能读取	unit:U0876	91c73be46cbe697d71be70cd115852cbde55b956	—	—
+F18-016	阶段记录按账户加密保存	服务或运维	—	Python 用例	U0526|U0530	1029|1030	—	U0529	—	—	已实现	plan_history	—	—	重连找回合法清单，无账号及已删除会话不产生持久记录	unit:U0526|unit:U0529|unit:U0530	1db7ead5a9a0f446aca6c9978cb9ad3fdaec82d8	—	—
+F18-017	阶段缓存和异步写入限额	服务或运维	—	待补直接用例	—	—	—	—	—	—	已实现	—	—	部分验证	同一会话快速更新只保留最新结果，多会话拥塞不阻塞实时事件	—	b1a1e7aeb0016691529a432b3b5d87e7699de74f	—	—
+F18-021	从已授权历史补回缺失提案	前端与服务	H088|H108	Python 用例	U0540|U0541|U0547	—	—	—	—	—	已实现	—	—	—	先取连续页可补回，跳页或先收到新版提案时旧候选无效	unit:U0540|unit:U0541|unit:U0547	b1a1e7aeb0016691529a432b3b5d87e7699de74f	—	—
+F18-029	目标操作字段互斥和旧协议兼容	前端与服务	H089	Python 用例	U0406|U0621|U0884	—	—	—	—	—	已实现	—	—	—	每个合法动作仅发必要参数，错误组合未到达原生	unit:U0406|unit:U0621|unit:U0884	e671629d7ee9fefddc9345d7b9192ae8540bfe99	—	—
+F18-043	附件绑定授权及回执	服务或运维	—	Python 用例	U0365|U0378	—	—	—	—	—	已实现	—	—	—	同一稳定账号可从新设备核验，其他账户及非受信引用不读	unit:U0365|unit:U0378	b1a1e7aeb0016691529a432b3b5d87e7699de74f	—	—
+F18-047	文件操作后再次验证目标	前端与服务	H088|H089	Python 用例	U0363|U0369|U0372|U0377	—	—	—	—	—	已实现	—	—	—	读写文件途中静默换目标和正常通知换目标均使旧操作失效	unit:U0363|unit:U0369|unit:U0372|unit:U0377	b1a1e7aeb0016691529a432b3b5d87e7699de74f	—	—
+F18-050	启动前核验原生输入队列	前端与服务	H089	Python 用例	U0396|U0403|U0404|U0407|U0412	—	—	—	—	—	已实现	—	—	—	排队、查询失败或等待交互时不发起新轮次，目标创建不回滚	unit:U0396|unit:U0403|unit:U0404|unit:U0407|unit:U0412	4ae7989063ec03b22dad3571202fbb0d9b414aa4	—	—
+F18-063	隔离读取工具配置及用户层路径	前端与服务	H071	Python 用例	U0596|U0597|U0605|U0611	—	—	—	—	—	已实现	—	—	—	读取连接与当前账号不一致时在配置 RPC 之前失败，旧后台不能写	unit:U0596|unit:U0597|unit:U0605|unit:U0611	d3feafed0de64153ee4ceea60e8e8fe5ffd40505	—	—
+F18-091	目标清除或重建时隔离旧用量	服务或运维	—	Python 用例	U0877	—	—	—	—	—	已实现	—	—	—	清除后同秒重建同文目标，不继承旧计数，随后会话总用量变化也不影响目标	unit:U0877	1fe404be7c229adf51dfed382f759b68ed92dc21	—	—
+F18-092	接入期间保留目标更新和清除顺序	服务或运维	—	Python 用例	U0538	—	—	—	—	—	已实现	—	—	—	在接入和轮次读取之间注入更新与清除，顺序不同得到对应最终版本和用量，未追加原生写入	unit:U0538	1fe404be7c229adf51dfed382f759b68ed92dc21	—	—
+F18-101	显式重拟参数和版本必填校验	前端与服务	H089	浏览器驱动	U0394	—	—	—	—	—	已实现	—	—	—	每个非法字段组合返回 422 且原生调用为零，合法重拟只含编辑所需字段及明确标志	driver:V7583|unit:U0394	4ae7989063ec03b22dad3571202fbb0d9b414aa4	—	—
+F18-102	区分重拟重试与普通编辑的操作指纹	前端与服务	H089	Python 用例	U0370|U0395	—	—	—	—	—	已实现	—	—	—	同一包提交两次原生只写一次，删除标志重用原 ID 被拒，旧客户端参数转储不变	unit:U0370|unit:U0395	1846fcc317164d87c19bd7a47ae7cebcbcc0d8c7	—	—
+F18-104	重拟核实原生最后一轮已经结束	服务或运维	H089	Python 用例	U0370|U0393	—	—	—	—	—	已实现	—	—	—	已结束、进行中、无效标识和空页带游标分别检查。两次核验之间增加已结束轮次也不能继续	unit:U0370|unit:U0393	1846fcc317164d87c19bd7a47ae7cebcbcc0d8c7	—	—
+F18-105	重拟排除原生队列与活动状态	服务或运维	H089	Python 用例	U0371|U0393|U0395	—	—	—	—	—	已实现	—	—	—	缺模式修订但其余条件满足可编辑。队列有下一页、会话转活跃、禁直接输入或回读 Plan 时不得写入	unit:U0371|unit:U0393|unit:U0395	1846fcc317164d87c19bd7a47ae7cebcbcc0d8c7	—	—
+F18-106	发送重拟请求前复核事件及输入变化	服务或运维	H089	Python 用例	U0391	—	—	—	—	—	已实现	—	—	—	所有原生查询完成后、真正发送前注入队列通知，持锁检查拒绝执行，目标写入次数为零	unit:U0391	1846fcc317164d87c19bd7a47ae7cebcbcc0d8c7	—	—
+F19-007	模型分页与能力白名单	前端与服务	H065|H097	待补直接用例	—	—	—	—	DirectReads.test_F19_007_limits|DirectReads.test_F19_007_projection	DirectReads.test_F19_007_empty_name	已实现	—	—	未通过	混合隐藏项目、多页和异常游标分别验证	—	d3feafed0de64153ee4ceea60e8e8fe5ffd40505	—	—
+F19-008	原生查询按代次合并缓存	前端与服务	H050|H051|H097	Python 用例	U0488	—	—	—	—	—	已实现	usage	—	—	跨设备并发及变更代次后检查调用次数与迟到回包	unit:U0488	2453054dde42ea0749b603bed69be91cd1d13ad4	—	—
+F19-014	权限目录分页和旧版提示	前端与服务	H098	待补直接用例	—	—	—	—	DirectReads.test_F19_014_limits|DirectReads.test_F19_014_projection	—	已实现	—	—	部分验证	分别模拟方法缺失、循环游标、分页超限及正常结束	—	b1a1e7aeb0016691529a432b3b5d87e7699de74f	—	—
+F19-016	同步终端或其他客户端设置	前端与服务	H086	Python 用例	U0490	—	—	—	—	—	已实现	—	—	—	从独立客户端改设置，核对仅目标会话摘要变化	unit:U0490	d3feafed0de64153ee4ceea60e8e8fe5ffd40505	—	—
+F19-019	共享后台账户只读摘要	服务或运维	H050	Python 用例	U0106	—	—	—	—	—	已实现	—	—	—	分别核验账户类型和套餐，响应不含凭据或个人资料	unit:U0106	91c73be46cbe697d71be70cd115852cbde55b956	—	—
+F19-020	账户活动统计和按日用量	服务或运维	H051	Python 用例	U0106	—	—	—	—	—	已实现	—	—	—	超过 90 条和缺字段时正确筛选，跨所有者拒绝	unit:U0106	d3feafed0de64153ee4ceea60e8e8fe5ffd40505	—	—
+F20-007	Linux 会话目录启动	前端与服务	T01|T06	Python 用例	U0890	—	—	—	—	—	已实现	terminal_transport	—	—	带空格和特殊字符的合法目录能按字面值进入	unit:U0890	ae19af4a64a6d5f213633fd493011f5423da26de	—	—
+F20-017	持久终端命名空间	前端与服务	T01	浏览器驱动	U0896	—	—	—	—	—	已实现	—	—	—	同范围跨设备可定位，任一身份变更均隔离	driver:V7858|unit:U0896	fc100dc1563c75153f0d436ba0d7cb2bacd1c8ff	—	—
+F20-025	终端状态持久化与冲突保护	前端与服务	T09|T10|T11	Python 用例	U0902|U0926|U0928	—	—	—	—	—	已实现	terminal_observations	—	—	同槽替换后旧结果无权覆盖，无账号记录不跨代次	unit:U0902|unit:U0926|unit:U0928	ae19af4a64a6d5f213633fd493011f5423da26de	—	—
+F20-043	无稳定账号的终端观察只留内存	前端与服务	—	Python 用例	U0926	—	—	—	—	—	已实现	terminal_input	—	—	无稳定身份的观察在当前连接可见，断开重建不可见且不会落库，内存组数受限	unit:U0926	8497d502f4dae802da056148b04864972fd0016a	—	—
+F20-044	目录终端观察按需核验身份	前端与服务	H080	Python 用例	U0906|U0928	—	—	—	—	—	已实现	terminal_input	—	—	空记录不发额外核验请求，普通目录有记录才查，活动快照不为终端触发原生 RPC	unit:U0906|unit:U0928	8497d502f4dae802da056148b04864972fd0016a	—	—
+F21-024	首次引用会话的目录核对	前端与服务	H074	Python 用例	U0907	—	—	—	—	—	已实现	—	—	—	模拟其他账号的 ID 和重复引用，确认无越域保存	unit:U0907	ce9f0ca20f59bb1a1b853b2bfeb3fce9ec72c2c1	—	—
+F21-025	删除与首次置顶竞争	前端与服务	H074	Python 用例	U0907|U0914	—	—	—	—	—	已实现	—	—	—	过期目录返回成功也不会复活已删除会话的偏好	unit:U0907|unit:U0914	fc100dc1563c75153f0d436ba0d7cb2bacd1c8ff	—	—
+F21-033	删除后的延迟个人数据清理	服务或运维	—	Python 用例	U0802|U0921|U0922|U0924	—	—	—	—	—	已实现	—	—	—	断开重连更换账号后仍只清理原归属记录	unit:U0802|unit:U0921|unit:U0922|unit:U0924	fc100dc1563c75153f0d436ba0d7cb2bacd1c8ff	—	—
+F21-062	私有个人数据库独立存放	前端与服务	—	Python 用例	U0520|U0521|U0522|U0927	—	—	—	—	—	已实现	session_menus	personal_rollback	—	同一主库旁的个人状态独立保护，不能用主库快照承诺恢复全部偏好	unit:U0520|unit:U0521|unit:U0522|unit:U0927	de5857f7c51deaf00f934152900e9787031c4be4	—	—
+F21-063	限制外观数据库并发	前端与服务	H015|H016	Python 用例	U0515|U0519	—	—	—	—	—	已实现	—	—	—	阻塞写入不拖慢其他账号读取，等待中失去授权不能落库	unit:U0515|unit:U0519	a773959ad10b4a3a411647971640896b704d8197	—	—
+F21-064	会话删除清理的队列限额	服务或运维	—	Python 用例	U0920|U0923	—	—	—	—	—	已实现	—	—	—	重复删除只占一项，其他账号同名会话不会被合并清除	unit:U0920|unit:U0923	a773959ad10b4a3a411647971640896b704d8197	—	—
+F21-065	持久登记跨库清理意图	服务或运维	—	Python 用例	U0921|U0922	—	—	—	—	—	已实现	—	—	—	中途停止后按原归属恢复，已删除记录挡住迟到的置顶或阅读请求	unit:U0921|unit:U0922	a773959ad10b4a3a411647971640896b704d8197	—	—
+F21-066	按项隔离损坏偏好并通报变更	服务或运维	—	Python 用例	U0802|U0909|U0919|U0922	—	—	—	—	—	已实现	—	—	—	一个目标的损坏条目不阻塞其他目标，原生读取不被拖住	unit:U0802|unit:U0909|unit:U0919|unit:U0922	fc100dc1563c75153f0d436ba0d7cb2bacd1c8ff	—	—
+F21-067	退出时排空个人清理任务	服务或运维	—	Python 用例	U0910	—	—	—	—	—	已实现	—	—	—	停服等待已有清理工作结束，失败时不再次发送原生删除	unit:U0910	fc100dc1563c75153f0d436ba0d7cb2bacd1c8ff	—	—
+F21-087	校验全部操作完整排列	前端与服务	H016	Python 用例	U0524	—	—	—	—	—	已实现	—	—	—	合法倒序可单独写入，少一项或补上重复项返回 422，已保存常用区不变	unit:U0524	ce9f0ca20f59bb1a1b853b2bfeb3fce9ec72c2c1	—	—
+F21-088	旧客户端省略菜单字段时保留设置	前端与服务	H015|H016	Python 用例	U0524|U0981	—	—	—	—	—	已实现	session_menus	—	—	分别仅写两组之一，再让旧客户端修改阅读同步，原顺序和显式空常用列表均保留	unit:U0524|unit:U0981	8497d502f4dae802da056148b04864972fd0016a	—	—
+F21-089	分开存放菜单以兼容旧外观记录	前端与服务	H015|H016	Python 用例	U0520|U0521	—	—	—	—	—	已实现	—	—	—	检查原 JSON 无新字段，模拟旧程序只写聊天宽度和修订，读取后宽度变更且两组顺序仍在	unit:U0520|unit:U0521	fc100dc1563c75153f0d436ba0d7cb2bacd1c8ff	—	—
+F21-090	菜单按 Web 用户与工作区隔离	前端与服务	H015|H016	浏览器条件	U0524	—	—	—	—	—	已实现	session_menus	—	—	同用户另一工作区及另一用户都读不到自定义菜单，同主体桌面和手机读到同一份	conditions:V4687|unit:U0524	ae19af4a64a6d5f213633fd493011f5423da26de	—	—
+F21-092	菜单排序与提醒撤回分开处理	前端与服务	E08|H016	主线增量核对	—	—	—	—	Central.test_F21_092_mute_difference	—	已实现	push_delivery	—	部分验证	只改顺序时通知服务不被调用，同时换顺序和静音一条会话时只处理该会话并发一个修订	delta:changes/verification.jsonl	de5857f7c51deaf00f934152900e9787031c4be4	—	—
+F21-099	重试前再查删除序号与持久标记	前端与服务	H074	Python 用例	U0914	—	—	—	—	—	已实现	preference_wait	—	—	持锁期间另写本范围删除标记，放锁后返回 409，主库不出现会话偏好记录	unit:U0914	8497d502f4dae802da056148b04864972fd0016a	—	—
+F21-104	个人库持续占用后停止尝试	前端与服务	H074|H114	Python 用例	U0911|U0917	—	—	—	—	—	已实现	order	—	—	保持个人库独占至单目标请求结束，最多三次检查，返回 503 且修订不变。释放锁后不补写	unit:U0911|unit:U0917	ae19af4a64a6d5f213633fd493011f5423da26de	—	—
+F21-106	菜单和外观整笔提交或回滚	前端与服务	H015|H016	Python 用例	U0517|U0520|U0521|U0981	—	—	—	—	—	已实现	session_menus	—	—	故障注入令菜单插入失败，再读外观应与提交前完全相同，含阅读同步和修订	unit:U0517|unit:U0520|unit:U0521|unit:U0981	f0491a6f5962c0d95ceb9c389224a289d5950ec7	—	—
+F21-108	个人库中的菜单数据异常时拒绝读取	前端与服务	H015|H016	待补直接用例	—	—	—	—	—	—	已实现	session_menus	—	部分验证	模拟菜单中持久化无效 JSON 或重复全表标识，读写均失败且不递增修订	—	8497d502f4dae802da056148b04864972fd0016a	—	—
+F21-109	空个人库建表一次提交	服务或运维	—	Python 用例	U0514|U0520|U0521|U0981	—	—	—	—	—	已实现	—	—	—	拒绝首次建立阅读表后目录应为空。重开成功后，持有普通写保留锁时另一个零超时连接仍能读取删除表	unit:U0514|unit:U0520|unit:U0521|unit:U0981	a773959ad10b4a3a411647971640896b704d8197	—	—
+F21-110	读取跨目标序位并兼容旧偏好	前端与服务	H073|H074|H114	Python 用例	U0793|U0794|U0805	—	—	—	—	—	已实现	—	—	—	旧记录可读，排序后只在顶层出现序位。换账号后目标内顺序与序位均不可见	unit:U0793|unit:U0794|unit:U0805	fc100dc1563c75153f0d436ba0d7cb2bacd1c8ff	—	—
+F21-111	只由服务端分配排序序位	前端与服务	H074|H114	Python 用例	U0800	—	—	—	—	—	已实现	order	—	—	提交自定序位应返回 422 且无目录读取，合法排序只传本人可见行的相对位置	unit:U0800	ae19af4a64a6d5f213633fd493011f5423da26de	—	—
+F21-112	单目标偏好编辑保留跨目标序位	前端与服务	H074	浏览器断言	U0794|U0802	—	—	—	—	—	已实现	order	—	—	修改已读并清空旧顺序后，各会话的服务器序位维持原值，其他目标修订不变	assertions:V6635|unit:U0794|unit:U0802	ae19af4a64a6d5f213633fd493011f5423da26de	—	—
+F21-114	按允许列表裁剪四类会话偏好	前端与服务	H073	Python 用例	U0805	—	—	—	—	—	已实现	—	—	—	依次只允许两个不同会话，均只见本次范围的四类偏好。解除限制后数据库记录及修订与最初一致	unit:U0805	ce9f0ca20f59bb1a1b853b2bfeb3fce9ec72c2c1	—	—
+F21-115	首次偏好提交前重新核验原生身份	前端与服务	H074	Python 用例	U0799	—	—	—	—	—	已实现	—	—	—	保持旧身份缓存并切换后台账号，首次置顶在无锁竞争时仍被拒绝，原范围和修订不变	unit:U0799	76d85e7015d7fe3f1f1fc74097223794e509abca	—	—
+F21-119	排序前一次核准全部参与目标	前端与服务	H114	Python 用例	U0803	—	—	—	—	—	已实现	—	—	—	错误设备返回 401，其他所有者返回 404，旧连接或受限目标返回冲突。数据库和所有在线偏好修订不变	unit:U0803	fc100dc1563c75153f0d436ba0d7cb2bacd1c8ff	—	—
+F21-120	排序逐目标占用名额与整体超时	前端与服务	H114	Python 用例	U0809	—	—	—	—	—	已实现	order	—	—	两请求按相反目标顺序进入时不互相占住对方要用的名额。原生目录失败返回 503 且无部分写入	unit:U0809|relatedRuns:LIMIT|relatedRuns:LIMIT-MAIN|relatedRuns:TIMEOUT|relatedRuns:TIMEOUT-MAIN	ae19af4a64a6d5f213633fd493011f5423da26de	—	—
+F21-127	排序核对已有序位的持久删除标记	前端与服务	H114	Python 用例	U0795	—	—	—	—	—	已实现	order	—	—	先排序两目标，再为其中已排序的一行登记删除意图。重新排序必须整组冲突，两目标均不增修订	unit:U0795	f0491a6f5962c0d95ceb9c389224a289d5950ec7	—	—
+F21-130	在本账号最大序位后分配新位置	前端与服务	H114	Python 用例	U0801	—	—	—	—	—	已实现	order	—	—	已有另一目标占据最大序位时添加新行，应分配更大的空位。构造达到安全整数上限的记录后，新增位置的请求整笔失败	unit:U0801|relatedRuns:LIMIT|relatedRuns:LIMIT-MAIN	225e08021ab950b3e31ae97158478b52a2b13f9a	—	—
+F21-131	跨目标排序同步更新旧版目标内顺序	前端与服务	H073|H114	浏览器驱动	U0794|U0797|U0801	—	—	—	—	—	已实现	order	—	—	旧数组为 A、H，本次只调 B、A，B 在 A 前。读回 B、H、A，隐藏的 H 保留原位置，新参与的 B 可以占原来 A 的位置	driver:V7227|unit:U0794|unit:U0797|unit:U0801|relatedRuns:LIMIT|relatedRuns:LIMIT-MAIN	f0491a6f5962c0d95ceb9c389224a289d5950ec7	—	—
+F21-134	清理仅存排序序位的已删除会话	服务或运维	—	Python 用例	U0802	—	—	—	—	—	已实现	preference_cleanup	—	—	清空旧顺序后删除一条只有序位引用的会话，清理完成原目标只增一次修订，其余位置和另一目标原样保留	unit:U0802	ae19af4a64a6d5f213633fd493011f5423da26de	—	—
+F22-011	订阅持久化与归属	服务或运维	H039	Python 用例	U0500	—	—	—	—	—	已实现	—	—	—	重读只得到面向本设备的启用标记	unit:U0500	ce9f0ca20f59bb1a1b853b2bfeb3fce9ec72c2c1	—	—
+F22-017	失效推送订阅回收	服务或运维	—	Python 用例	U0500	—	—	—	—	—	已实现	push_delivery	—	—	失效的系统渠道被移除，保留现有备用设置	unit:U0500	8497d502f4dae802da056148b04864972fd0016a	—	—
+F22-026	勿扰归属与删除清理	服务或运维	H016	Python 用例	U0922	—	—	—	—	—	已实现	preference_cleanup	—	—	重连为另一原生账号后不误清同名线程的静音	unit:U0922	2824c1a0b392b4aa5ae07c819a86ae7b83405dcd	—	—
+F22-039	限制推送服务地址和公钥	服务或运维	H039	Python 用例	U0500	—	—	—	—	—	已实现	—	—	—	合法订阅进入保存流程，无效端点在外发前被拒绝	unit:U0500	ce9f0ca20f59bb1a1b853b2bfeb3fce9ec72c2c1	—	—
+F22-040	限制单次渠道变更和来源	服务或运维	H039	Python 用例	U0500	—	—	—	—	—	已实现	—	—	—	更新 Bark 后系统订阅仍有效，显式空值只取消指定渠道	unit:U0500	ce9f0ca20f59bb1a1b853b2bfeb3fce9ec72c2c1	—	—
+F22-041	订阅冲突和过期后认领	服务或运维	H039	Python 用例	U0500	—	—	—	—	—	已实现	—	—	—	另一设备不能覆盖有效订阅，原授权失效后可重新登记	unit:U0500	a773959ad10b4a3a411647971640896b704d8197	—	—
+F22-042	按需装入推送签名密钥	服务或运维	H038	Python 用例	U0500	—	—	—	—	—	已实现	—	—	—	合法配置重复读取同一公钥，密钥损坏时拒绝读取	unit:U0500	ce9f0ca20f59bb1a1b853b2bfeb3fce9ec72c2c1	—	—
+F22-043	构造受保护的系统通知	服务或运维	—	Python 用例	U0500|U0501	—	—	—	—	—	已实现	—	—	—	模拟接收端可还原测试载荷，系统通知不含会话正文	unit:U0500|unit:U0501	fc100dc1563c75153f0d436ba0d7cb2bacd1c8ff	—	—
+F22-044	限定推送网络出口和返回值	服务或运维	—	待补直接用例	—	—	—	—	—	—	已实现	—	—	部分验证	异常响应不能标记为成功，未授权地址不外发	—	a773959ad10b4a3a411647971640896b704d8197	—	—
+F22-046	通知后台任务故障隔离	服务或运维	—	待补直接用例	—	—	—	—	—	—	已实现	—	—	部分验证	模拟单条异常后可继续处理，原生事件读取不中断	—	a773959ad10b4a3a411647971640896b704d8197	—	—
+F22-053	旧客户端写入外观时保留已有勿扰	前端与服务	H016	Python 用例	U0525|U0976	—	—	—	—	—	已实现	appearance_panel	—	—	先设置静音，再用省略字段的旧客户端修改主题，重读应保留静音。显式空数组才移除，弹窗例外不留存	unit:U0525|unit:U0976	de5857f7c51deaf00f934152900e9787031c4be4	—	—
+F23-001	生成审计流、递增事件序号与独立事件标识	服务或运维	—	Python 用例	U0032	—	—	—	—	—	已实现	—	—	—	追加事件顺序递增，重复读取同一存量记录时标识不变	unit:U0032	76d85e7015d7fe3f1f1fc74097223794e509abca	—	—
+F23-002	操作状态变化与审计同事务	服务或运维	—	Python 用例	U0085|U0259	—	—	—	—	—	已实现	—	—	—	登记和状态变更都有对应审计记录，同状态更新不重复新增操作事件	unit:U0085|unit:U0259	76d85e7015d7fe3f1f1fc74097223794e509abca	—	—
+F23-003	配置审计保留天数与容量	服务或运维	—	Python 用例	U0033	—	—	—	—	—	已实现	audit	—	—	边界值可用，非法配置明确失败，合法值在服务初始化时写入审计策略	unit:U0033	a7aa66df189f3a189617f725ed5de3b14f80f570	—	—
+F23-004	按时间和数量自动裁剪审计事件	服务或运维	—	Python 用例	U0032|U0258	—	—	—	—	—	已实现	audit|scopes	—	—	超限后事件数受控且 purgedThrough 推进，未知操作仍可核对	unit:U0032|unit:U0258	0fd2e91b4ad441b76841d30755aa99e035ee872c	—	—
+F23-005	部署所有者只读导出审计	服务或运维	—	Python 用例	U0032	—	—	—	—	—	已实现	audit	—	—	在隔离私有测试库可读一页且修改时间不变，降低权限保护后拒绝导出	unit:U0032	a7aa66df189f3a189617f725ed5de3b14f80f570	—	—
+F23-006	审计顺序增量翻页	服务或运维	—	Python 用例	U0032	—	—	—	—	—	已实现	audit|scopes	—	—	连续分页能复原保留范围内的所有事件，不重复首项，末页 hasMore 为假	unit:U0032	0fd2e91b4ad441b76841d30755aa99e035ee872c	—	—
+F23-007	校验导出检查点并报告保留缺口	服务或运维	—	Python 用例	U0032	—	—	—	—	—	已实现	audit|control|intent|reads	—	—	使用错误事件键和其他流失败，超出保留期的起点明确显示数据缺口	unit:U0032	f2eb28fc6f179a3ed14776cc07d4b08c2a413b05	—	—
+F23-008	审计导出字段白名单与标识脱敏	服务或运维	—	Python 用例	U0032	—	—	—	—	—	已实现	audit|scopes	—	—	重复导出在同一类别中代称稳定，输出不含测试原始标识和未知原始字段	unit:U0032	0fd2e91b4ad441b76841d30755aa99e035ee872c	—	—
+F23-009	审计导出携带运行风险计数	服务或运维	—	Python 用例	U0031|U0032	—	—	—	—	—	已实现	audit|scopes	—	—	跨目标仅取最繁忙目标，未核对计数排除已核对项，阈值前后提示正确	unit:U0031|unit:U0032	0fd2e91b4ad441b76841d30755aa99e035ee872c	—	—
+F23-016	服务端按授权和原始意图区分重复请求	前端与服务	—	Python 用例	U0237|U0246|U0322	—	—	—	—	—	已实现	audit|control|intent|reads	—	—	相同提交只执行一次，改正文或改设置语义重用 ID 被拒，不泄露他人操作	unit:U0237|unit:U0246|unit:U0322|scripts:scripts/rust_fixture.py|relatedRuns:ROUTE|relatedRuns:SMOKE	f2eb28fc6f179a3ed14776cc07d4b08c2a413b05	—	—
+F23-017	区分旧代次新操作和已有回执复查	前端与服务	H068	Python 用例	U0248	—	—	—	—	—	已实现	final_guard	—	—	同一旧代次下，全新 ID 被拒，原已登记 ID 保留可核对的真实状态	unit:U0248	2f7e0e27c9f20f70e75ae8a517ddab3515091eb5	—	—
+F23-018	普通操作和批次 ID 相互保留	前端与服务	—	浏览器驱动	U0031|U0253	—	—	—	—	—	已实现	admission|control|intent|offboard	—	—	预留后即使批次尚未开始，任意复用批次或成员 ID 的普通写入都不执行	driver:V4925|unit:U0031|unit:U0253	c6fed11e16d14f51c86ba5f640fc504f6af9cabe	—	—
+F23-019	每目标持久操作容量和禁止按时间重用 ID	前端与服务	—	Python 用例	U0031|U0253|U0258	—	—	—	—	—	已实现	admission|control|intent|offboard	—	—	达到容量后拒绝新 ID，旧回执仍可读取，时钟回退或跨月不重新执行	unit:U0031|unit:U0253|unit:U0258	c6fed11e16d14f51c86ba5f640fc504f6af9cabe	—	—
+F23-022	限制同一目标在途操作数	前端与服务	—	待补直接用例	—	—	—	—	Central.test_F23_022_inflight	—	已实现	admission|control|intent|offboard	—	部分验证	同一目标已有四个独立提交时第五个不投递，另一目标仍可提交	—	c6fed11e16d14f51c86ba5f640fc504f6af9cabe	—	—
+F23-023	登记至完成使用执行标识保护	前端与服务	—	Python 用例	U0256|U0262|U0263|U0513	—	—	—	—	—	已实现	admission|control|intent|offboard	—	—	用旧执行器尝试完成已更换或已终结的操作，状态不发生倒退	unit:U0256|unit:U0262|unit:U0263|unit:U0513	c6fed11e16d14f51c86ba5f640fc504f6af9cabe	—	—
+F23-024	专用数据库写入队列与锁超时	服务或运维	—	Python 用例	U0272|U0273|U0274	—	—	—	—	—	已实现	admission|crash|delivery|intent|write_queue	—	—	模拟数据库忙时服务仍响应，超时请求稍后不会自动执行	unit:U0272|unit:U0273|unit:U0274	d773467e1e7295d9b5e5ecaad6cf7ea76b7da210	—	—
+F23-025	取消写事务与关停排空	服务或运维	—	Python 用例	U0271|U0274|U0276|U0512	—	—	—	—	—	已实现	account_budgets|confirmation|device_switch|history|receipt_races|shutdown|write_queue	—	—	取消过程中原事务完全结束后下一事务才可执行，关闭后没有遗留排队写入	unit:U0271|unit:U0274|unit:U0276|unit:U0512	a8d646521b91ad57b9de639c46d006e8ac155408	—	—
+F23-027	写入错误提供可核对的拒绝阶段	前端与服务	—	浏览器驱动	U0250	—	—	—	—	—	已实现	admission|history|write_phases	—	—	仅有明确 before_dispatch 和 correct 标记且非 ID 冲突时才解除未送达状态	driver:V4841|driver:V4907|driver:V4915|unit:U0250	bbd03b12f404501b9a055bb7b3fe6a0e9c386bd3	—	—
+F23-038	恢复启动时处理未完成操作	服务或运维	—	Python 用例	U0087|U0256|U0513	—	—	—	—	—	已实现	admission|crash|delivery|intent|write_queue	—	—	在登记后模拟进程退出，启动后原 ID 只显示未知，批次未投递成员被跳过	unit:U0087|unit:U0256|unit:U0513	d773467e1e7295d9b5e5ecaad6cf7ea76b7da210	—	—
+F23-039	提交后保留真实交互解决依据	服务或运维	—	Python 用例	U0086|U0254|U0261	—	—	—	—	—	已实现	admission|confirmation|diagnostics|maintenance|shutdown|storage_faults|write_queue	—	—	原生解决先于 HTTP 仍能确认，同键替换或无真实依据时不会误判	unit:U0086|unit:U0254|unit:U0261	8c69f0c1a2b7080e27e3f427fa8c5db59866b6ad	—	—
+F23-040	断线或等待确认超时转为未知	服务或运维	—	Python 用例	U0086|U0256|U0257	—	—	—	—	—	已实现	admission|confirmation|diagnostics|maintenance|shutdown|storage_faults|write_queue	—	—	活跃执行器保留在途状态，失联待确认及时变为未知，不重发原响应	unit:U0086|unit:U0256|unit:U0257	8c69f0c1a2b7080e27e3f427fa8c5db59866b6ad	—	—
+F23-041	原生迟到确认可修正未知但保留人工核对	服务或运维	—	Python 用例	U0257|U0262|U0263	—	—	—	—	—	已实现	account_budgets|confirmation|device_switch|history|receipt_races|shutdown|write_queue	—	—	先未知、人工核对、后正式确认时最终状态已确认且仍显示曾核对	unit:U0257|unit:U0262|unit:U0263	a8d646521b91ad57b9de639c46d006e8ac155408	—	—
+F23-042	后台定期结算过期未决记录	服务或运维	—	Python 用例	U0251|U0263	—	—	—	—	—	已实现	admission|confirmation|diagnostics|maintenance|shutdown|storage_faults|write_queue	—	—	超过 64 项分轮处理，原生活动不增加，旧快照不能覆盖其他执行器的记录	unit:U0251|unit:U0263	8c69f0c1a2b7080e27e3f427fa8c5db59866b6ad	—	—
+F23-043	写后存储故障阻止新的危险操作	服务或运维	—	Python 用例	U0085|U0252|U0259	—	—	—	—	—	已实现	admission|confirmation|diagnostics|maintenance|shutdown|storage_faults|write_queue	—	—	模拟已投递但审计失败，后续写入停止，恢复核对后无二次原生调用	unit:U0085|unit:U0252|unit:U0259	8c69f0c1a2b7080e27e3f427fa8c5db59866b6ad	—	—
+F23-044	按目标统计操作容量并按账号汇总未决类别	服务或运维	H029	Python 用例	U0210|U0211|U0212	—	—	—	—	—	已实现	—	—	—	按账号过滤后各状态数量及最长等待时长正确，账号未知且存在未决记录时数量不冒充零，容量仍按目标计算	unit:U0210|unit:U0211|unit:U0212	d9ba707b0455b906e5c8463c8933eaf0fc28fab0	—	—
+F23-049	后端目标、用户和全服务并发读取限额	前端与服务	—	Python 用例	U0665|U0666|U0674	—	—	—	—	—	已实现	audit|control|intent|reads	—	—	测试同一目标短时间并发和不同目标读取，预算耗尽只限制对应范围且最终释放	unit:U0665|unit:U0666|unit:U0674	f2eb28fc6f179a3ed14776cc07d4b08c2a413b05	—	—
+F23-050	读取名额短暂排队与交接取消	前端与服务	—	Python 用例	U0662|U0665|U0672	—	—	—	—	—	已实现	final_guard|intent|reads|shared_reads	—	—	等候者在交接瞬间取消后不泄漏名额，恢复的新代次拒绝原等待请求	unit:U0662|unit:U0665|unit:U0672	f95ebfbf95fe99fb4b853ec667c20a0647472de1	—	—
+F23-051	内存快照与原生读取分开限额	前端与服务	H052|H070	Python 用例	U0666|U0667	—	—	—	—	—	已实现	final_guard|intent|reads|shared_reads	—	—	慢历史占满常规读取时仍可获取已核验快照，快照过载不会无限扩张	unit:U0666|unit:U0667	f95ebfbf95fe99fb4b853ec667c20a0647472de1	—	—
+F23-053	相同目录和消息页并发合并	前端与服务	H080|H108	Python 用例	U0663|U0664|U0670|U0673	—	—	—	—	—	已实现	final_guard|intent|reads|shared_reads	—	—	两台设备读同页只共享一次上游任务，改页或切会话时独立读取	unit:U0663|unit:U0664|unit:U0670|unit:U0673	f95ebfbf95fe99fb4b853ec667c20a0647472de1	—	—
+F23-054	浏览器断开只取消当前读取	前端与服务	H086|H108	Python 用例	U0663|U0664|U0668|U0669	—	—	—	—	—	已实现	final_guard|intent|reads|shared_reads	—	—	取消其中一台设备读取后其余设备仍取到结果，取消最后一台后无原生中断	unit:U0663|unit:U0664|unit:U0668|unit:U0669	f95ebfbf95fe99fb4b853ec667c20a0647472de1	—	—
+F23-056	记录持久写入分段耗时	服务或运维	—	Python 用例	U0272	—	—	—	—	—	已实现	admission|confirmation|diagnostics|maintenance|shutdown|storage_faults|write_queue	—	—	模拟延迟获取数据库锁，可分别看到锁等待及事务实际耗时，样本数量有上限	unit:U0272	8c69f0c1a2b7080e27e3f427fa8c5db59866b6ad	—	—
+F23-057	按异步任务隔离写操作的发送前检查	服务或运维	—	Python 用例	U0214|U0241|U0242|U0243	—	—	—	—	—	已实现	final_guard	—	—	任务甲在最后核验等待时乙仍可完成，取消甲后检查被清除且甲未发送	unit:U0214|unit:U0241|unit:U0242|unit:U0243	2f7e0e27c9f20f70e75ae8a517ddab3515091eb5	—	—
+F23-058	查回执时结算遗留状态	服务或运维	H054|H066|H067|H068	Python 用例	U0085|U0259	—	—	—	—	—	已实现	—	—	—	模拟投递后回执落库失败并恢复存储，查询原 ID 可看到未知状态，无第二次投递	unit:U0085|unit:U0259	7f5b22e61a631320df65ee715833b4fa0d457f24	—	—
+F23-059	人工核对重复请求只记一次	前端与服务	H069	Python 用例	U0085	—	—	—	—	—	已实现	account_budgets|confirmation|device_switch|history|receipt_races|shutdown|write_queue	—	—	同一未知操作连续核对两次均显示已核对，数据库只产生一次 operation.review	unit:U0085	a8d646521b91ad57b9de639c46d006e8ac155408	—	—
+F23-060	兼容旧请求的操作意图指纹	前端与服务	—	Python 用例	U0077|U0246	—	—	—	—	—	已实现	—	—	—	对同 ID 重试旧式无附件消息与显式空列表，主线返回原回执，设置从省略改为显式清空则拒绝复用	unit:U0077|unit:U0246	ef5b9f3b43a66e22c54dca319376a4c3a36aec9e	—	—
+F24-017	即时唤醒更新服务	前端与服务	H007	Python 用例	U0987	—	—	—	—	—	已实现	—	switch	—	新任务唤醒一次，重复号不再启动	unit:U0987	846aeb10a5b7f437ebbde4f0bea10c6c3c6b57e8	854	占位实现
+F24-024	公开存活探针	服务或运维	H036	Python 用例	U0212|U0975	—	—	—	—	—	已实现	—	—	—	匿名可用，仅返回存活标记	unit:U0212|unit:U0975	76d85e7015d7fe3f1f1fc74097223794e509abca	—	—
+F24-025	公开就绪探针	服务或运维	H037	Python 用例	U0212|U0975	—	—	—	—	—	已实现	update_access	—	—	有管理员时 ready，未就绪 503 且满足 HealthView	unit:U0212|unit:U0975	2dd156b888c8a57d9f266e5d5617d26e3390562b	—	—
+F24-026	受限目标扫描与负载诊断	服务或运维	H029	Python 用例	U0212	—	—	—	—	—	已实现	fleet_diagnostics	—	—	用户仅见可管理目标及本账号统计	unit:U0212	2dd156b888c8a57d9f266e5d5617d26e3390562b	—	—
+F24-027	未决操作数量诊断	服务或运维	H029	Python 用例	U0210|U0211	—	—	—	—	—	已实现	fleet_diagnostics	—	—	身份变化、超时或忙均保留未知状态，不派发写操作	unit:U0210|unit:U0211	2dd156b888c8a57d9f266e5d5617d26e3390562b	—	—
+F24-030	打印程序版本	服务或运维	—	待补直接用例	—	—	—	—	—	—	已实现	doctor	—	部分验证	可从命令行读出构建版本且不初始化实例	—	2dd156b888c8a57d9f266e5d5617d26e3390562b	—	—
+F24-031	离线诊断数据库和凭据	服务或运维	—	Python 用例	U0774|U0778	—	—	—	—	—	已实现	doctor	—	—	有效状态给出版本，损坏或密钥不匹配不报健康	unit:U0774|unit:U0778	2dd156b888c8a57d9f266e5d5617d26e3390562b	—	—
+F24-032	诊断证书和服务可达性	服务或运维	H036|H037	待补直接用例	—	—	—	—	—	—	已实现	doctor	—	部分验证	服务未运行时仍可检查配置，报告服务不可达	—	2dd156b888c8a57d9f266e5d5617d26e3390562b	—	—
+F24-033	定时发布运行观测	服务或运维	—	Python 用例	U0497	—	—	—	—	—	已实现	runtime_metrics	—	—	只产生受保护的完整快照，采样不泄露会话内容	unit:U0497	065b7eed26438fc4cac8b303b1f11af802b280a6	836	未实现
+F24-034	监测工作台事件停滞	服务或运维	—	Python 用例	U0494	—	—	—	—	—	已实现	monitor_report	—	—	有原生流量但事件发送卡住仍可发现	unit:U0494	846aeb10a5b7f437ebbde4f0bea10c6c3c6b57e8	857	未实现
+F24-035	实例锁与服务一致性告警	服务或运维	—	主线增量核对	—	1024|1025|1026	—	—	—	—	已实现	monitor_report	—	—	模拟首次漏读后命中、连续四次未命中和读取失败，确认仅漏读重试，并区分不可达、未就绪和异常锁。	delta:changes/verification.jsonl	846aeb10a5b7f437ebbde4f0bea10c6c3c6b57e8	858	未实现
+F24-036	核验运行快照与会话扫描告警	服务或运维	—	Python 用例	U0495|U0498	—	—	—	—	—	已实现	monitor_report	—	—	过期不误判为正常，扫描恢复后解除告警	unit:U0495|unit:U0498	846aeb10a5b7f437ebbde4f0bea10c6c3c6b57e8	859	未实现
+F24-037	只读汇总失败的目标	服务或运维	—	Python 用例	U0492	—	—	—	—	—	已实现	monitor_report	—	—	实际连接失败与有意断开分开	unit:U0492	846aeb10a5b7f437ebbde4f0bea10c6c3c6b57e8	860	未实现
+F24-038	汇总无人核对的未知写入	服务或运维	—	Python 用例	U0496	—	—	—	—	—	已实现	monitor_report	—	—	汇总不改写记录，超过零给出告警	unit:U0496	846aeb10a5b7f437ebbde4f0bea10c6c3c6b57e8	861	未实现
+F24-039	证书到期预警	服务或运维	—	Python 用例	U0492	—	—	—	—	—	已实现	monitor_report	—	—	阈值可配置，未来生效和已过期证书均有提示	unit:U0492	846aeb10a5b7f437ebbde4f0bea10c6c3c6b57e8	862	未实现
+F24-040	备份新鲜度告警	服务或运维	—	Python 用例	U0493	—	—	—	—	—	已实现	monitor_report	—	—	只有完整私有快照参与时效比较	unit:U0493	510d25b8254bc8c6b72a4ebc5a7010515a288a8d	887	未实现
+F24-041	机器可读健康报告	服务或运维	—	Python 用例	U0492	—	—	—	—	—	已实现	monitor_report	—	—	机器可区分健康、部分告警和配置不可读	unit:U0492	510d25b8254bc8c6b72a4ebc5a7010515a288a8d	888	未实现
+F24-042	创建并验证私有在线快照	服务或运维	—	Python 用例	U0511|U0766|U0767|U0771	—	—	—	—	—	已实现	online_backup	—	—	不关闭在用服务，输出可校验的独立目录，原状态不变	unit:U0511|unit:U0766|unit:U0767|unit:U0771	065b7eed26438fc4cac8b303b1f11af802b280a6	837	未实现
+F24-043	管理单独的备份恢复密钥	服务或运维	—	Python 用例	U0765|U0774	—	—	—	—	—	已实现	backup_keys	—	—	密钥与快照分开保管，错误密钥和调换的内容无法通过验证	unit:U0765|unit:U0774	2dd156b888c8a57d9f266e5d5617d26e3390562b	—	—
+F24-044	备份只预演	服务或运维	—	Python 用例	U0764	—	—	—	—	—	已实现	public_assets	—	—	预演后目录状态不变	unit:U0764	846aeb10a5b7f437ebbde4f0bea10c6c3c6b57e8	863	未实现
+F24-045	验证备份可恢复性	服务或运维	—	Python 用例	U0511|U0765|U0771	—	—	—	—	—	已实现	—	—	—	未改动工作库即可确认恢复路径，篡改任一输入失败	unit:U0511|unit:U0765|unit:U0771|scripts:scripts/portable-bundle-smoke.py|relatedRuns:BUNDLE	6b7462a59521e865665752b7b3fd24d0e11116f9	864	未实现
+F24-046	暂存独立恢复目录	服务或运维	—	Python 用例	U0769|U0772	—	—	—	—	—	已实现	stage_restore	—	—	源库与旧目标均不修改，新目录默认处于隔离	unit:U0769|unit:U0772	510d25b8254bc8c6b72a4ebc5a7010515a288a8d	889	未实现
+F24-047	恢复时撤销登录和一次性材料	服务或运维	—	Python 用例	U0511|U0769|U0773	—	—	—	—	—	已实现	python_import|restore_cleanup	—	—	旧设备和一次性材料在副本失效。离线准备不撤销原库中的设备，切换后须重新登录	unit:U0511|unit:U0769|unit:U0773	045bbc01aab009a57c2334f5a11b32d596e4965b	901	未实现
+F24-048	恢复时隔离未知写入	服务或运维	—	Python 用例	U0511|U0770	—	—	—	—	—	已实现	python_import|restore_cleanup	—	—	直接恢复保留原操作号且未决变为未知，未放行副本不能启动。离线升级的事前拦截另见 F24-146	unit:U0511|unit:U0770	045bbc01aab009a57c2334f5a11b32d596e4965b	902	未实现
+F24-049	在隔离副本升级结构	服务或运维	—	Python 用例	U0265|U0509|U0511|U0770|U0772	—	—	—	—	—	已实现	stage_restore	—	—	预演不留新状态，正式执行只升级新目录且保留操作标识	unit:U0265|unit:U0509|unit:U0511|unit:U0770|unit:U0772|scripts:scripts/portable-bundle-smoke.py|relatedRuns:BUNDLE	045bbc01aab009a57c2334f5a11b32d596e4965b	903	未实现
+F24-050	拒绝隐式接管旧数据库	服务或运维	—	Python 用例	U0267|U0268|U0270	—	—	—	—	—	已实现	—	—	—	新实例可创建，既有低版本不能在 Web 启动时直接升级	unit:U0267|unit:U0268|unit:U0270	2dd156b888c8a57d9f266e5d5617d26e3390562b	—	—
+F24-051	查询恢复隔离状态	服务或运维	—	Python 用例	U0770	—	—	—	—	—	已实现	python_import|stage_restore	—	—	只检查副本，结果区分隔离和放行	unit:U0770	045bbc01aab009a57c2334f5a11b32d596e4965b	904	未实现
+F24-052	预览恢复授权差异	服务或运维	—	Python 用例	U0269|U0511|U0768	—	—	—	—	—	已实现	python_import|restore_reconciliation	—	—	预览列出会丢失的权限且不改变任一库，冲突返回非零	unit:U0269|unit:U0511|unit:U0768|scripts:scripts/portable-bundle-smoke.py|relatedRuns:BUNDLE	045bbc01aab009a57c2334f5a11b32d596e4965b	905	未实现
+F24-053	恢复时沿用账号撤销	服务或运维	—	Python 用例	U0768	—	—	—	—	—	已实现	restore_reconciliation	—	—	恢复后被停用用户仍不可登录	unit:U0768	c68a4d41a568fc9bb9024e36be662e855a9d9889	916	未实现
+F24-054	恢复时沿用环境撤权	服务或运维	—	Python 用例	U0768	—	—	—	—	—	已实现	restore_reconciliation	—	—	复核后已撤销连接不能靠备份重新连接	unit:U0768	c68a4d41a568fc9bb9024e36be662e855a9d9889	917	未实现
+F24-055	事务放行恢复副本	服务或运维	—	Python 用例	U0269|U0511|U0770	—	—	—	—	—	已实现	restore_race	—	—	无冲突才放行，不自动切换服务目录	unit:U0269|unit:U0511|unit:U0770|scripts:scripts/portable-bundle-smoke.py|relatedRuns:BUNDLE	61f67aaaf6dab3e904270f8f1535a3c697906e22	931	未实现
+F24-056	查看密钥版本状态	服务或运维	—	待补直接用例	—	—	—	—	—	—	已实现	key_status	—	部分验证	能识别正在轮换和剩余条数，输出不含密钥材料	—	2dd156b888c8a57d9f266e5d5617d26e3390562b	—	—
+F24-057	离线轮换 Web 会话密钥	服务或运维	—	Python 用例	U0967	—	—	—	—	—	已实现	web_rotation	—	—	旧登录失效，密钥版本只增长一次，其他受保护数据仍可读	unit:U0967	065b7eed26438fc4cac8b303b1f11af802b280a6	838	未实现
+F24-058	查看单文件包构建凭据	服务或运维	—	专项场景	—	—	—	—	—	—	已实现	package_info	—	部分验证	可核对运行后端与静态资源各自的构建来源	scripts:scripts/portable-bundle-smoke.py|relatedRuns:BUNDLE	065b7eed26438fc4cac8b303b1f11af802b280a6	839	部分实现
+F24-059	导出内置静态资源	服务或运维	—	专项场景	—	—	—	—	—	—	已实现	public_assets	—	部分验证	导出内容与包内资源一致，不读取或导出私有配置	scripts:scripts/portable-bundle-smoke.py|relatedRuns:BUNDLE	846aeb10a5b7f437ebbde4f0bea10c6c3c6b57e8	865	未实现
+F24-060	便携版定期查新	服务或运维	—	Python 用例	U0634|U0635	—	—	—	—	—	已实现	portable_updates	—	—	禁用或托管时不重复检查，定时检查不自动安装	unit:U0634|unit:U0635	846aeb10a5b7f437ebbde4f0bea10c6c3c6b57e8	866	未实现
+F24-061	便携版版本发现与退避	服务或运维	—	Python 用例	U0633	—	—	—	—	—	已实现	—	—	—	通道改变不会写回过期结果，失败不会把旧结果显示成新成功	unit:U0633	846aeb10a5b7f437ebbde4f0bea10c6c3c6b57e8	867	未实现
+F24-062	登记托管升级管理员	服务或运维	—	Python 用例	U0040	—	—	—	—	—	已实现	managed_updates	—	—	仅被登记且仍有权限的管理员可提交任务，新增登记不恢复旧委托	unit:U0040	065b7eed26438fc4cac8b303b1f11af802b280a6	840	未实现
+F24-063	授权特定本地发布者	服务或运维	—	Python 用例	U0039|U0361	—	—	—	—	—	已实现	managed_updates	—	—	其他来源的候选即使同版本也不能冒充已登记发布者	unit:U0039|unit:U0361	065b7eed26438fc4cac8b303b1f11af802b280a6	841	未实现
+F24-064	匹配发布通道与版本次序	服务或运维	—	Python 用例	U0344|U0359	—	—	—	—	—	已实现	—	—	—	正式版本优先于同号候选，通道过滤生效	unit:U0344|unit:U0359	846aeb10a5b7f437ebbde4f0bea10c6c3c6b57e8	868	部分实现
+F24-065	托管检查 Atom 并回退 API	服务或运维	—	Python 用例	U0345|U0353|U0360	—	—	—	—	—	已实现	—	—	—	稳定标签冲突不能直接成为安装依据，304 复用正确缓存	unit:U0345|unit:U0353|unit:U0360	846aeb10a5b7f437ebbde4f0bea10c6c3c6b57e8	869	未实现
+F24-066	托管检查限流与失败退避	服务或运维	—	Python 用例	U0350|U0357	—	—	—	—	—	已实现	—	—	—	限流期间不重复远程检查，到期后能再次读取	unit:U0350|unit:U0357	510d25b8254bc8c6b72a4ebc5a7010515a288a8d	890	未实现
+F24-067	本地和远端同时发现候选	服务或运维	—	Python 用例	U0043|U0356	—	—	—	—	—	已实现	—	—	—	本地源离线不误报全部已是最新，能选出最高可安装版本	unit:U0043|unit:U0356	510d25b8254bc8c6b72a4ebc5a7010515a288a8d	891	未实现
+F24-068	周期任务与手动检查分离	服务或运维	—	Python 用例	U0354|U0355	—	—	—	—	—	已实现	—	—	—	手动检查不安装，之后允许用户显式申请安装	unit:U0354|unit:U0355	510d25b8254bc8c6b72a4ebc5a7010515a288a8d	892	未实现
+F24-069	自动安装按最近一次尝试去重	服务或运维	—	Python 用例	U0043|U0049	—	—	—	—	—	已实现	—	—	—	连续轮询同一策略与清单不会重复尝试，切换前撤权可阻止安装，候选变化时独立判定	unconfirmed:tests/test_binary_release.py:268|unconfirmed:tests/test_binary_release.py:296|unit:U0043|unit:U0049	510d25b8254bc8c6b72a4ebc5a7010515a288a8d	893	未实现
+F24-070	手动安装前重验身份	服务或运维	—	Python 用例	U0043|U0049|U0362	—	—	—	—	—	已实现	—	switch	—	保持有效的长会话可以使用，撤权立即阻止切换	unit:U0043|unit:U0049|unit:U0362	6b7462a59521e865665752b7b3fd24d0e11116f9	870	未实现
+F24-071	识别中断的升级任务	服务或运维	—	Python 用例	U0352	—	—	—	—	—	已实现	—	switch	—	中断后下一次轮询报告 interrupted，不重复安装	unit:U0352	6b7462a59521e865665752b7b3fd24d0e11116f9	871	未实现
+F24-072	有界获取签名发布文件	服务或运维	—	Python 用例	U0346|U0348|U0349|U0358	—	—	—	—	—	已实现	—	—	—	回退只能取同一发行物，终态文件长度匹配	unit:U0346|unit:U0348|unit:U0349|unit:U0358	510d25b8254bc8c6b72a4ebc5a7010515a288a8d	894	未实现
+F24-073	按实际下载量报告进度	服务或运维	—	Python 用例	U0347	—	—	—	—	—	已实现	—	release_download	—	更新值不超过实际已写入量且结束时完整	unit:U0347	045bbc01aab009a57c2334f5a11b32d596e4965b	906	未实现
+F24-074	制作受信任的增量发布包	服务或运维	—	Python 用例	U0048	—	—	—	—	—	已实现	—	release_sign|switch	—	输出可追溯到新旧提交、资源、程序和归档。仅在独立签署与复核成功后用于受信任更新	unit:U0048	02c1cb1d0c287c6f76bce573a70c88a89357c0b1	872	未实现
+F24-075	校验发布签名与来源绑定	服务或运维	—	Python 用例	U0038|U0041|U0046|U0047	—	—	—	—	—	已实现	—	release_verify	—	合法签名也必须符合当前授权的发布者和平台	unit:U0038|unit:U0041|unit:U0046|unit:U0047	045bbc01aab009a57c2334f5a11b32d596e4965b	907	未实现
+F24-076	核对归档及可执行文件绑定	服务或运维	—	Python 用例	U0037|U0042|U0045|U0050|U0051	—	—	—	—	—	已实现	—	release_verify	—	即使内外校验清单一致，托管解包器不接受的归档也不能成为候选。安装端继续拒绝损坏或基线不符的程序	unit:U0037|unit:U0042|unit:U0045|unit:U0050|unit:U0051	1db7ead5a9a0f446aca6c9978cb9ad3fdaec82d8	908	未实现
+F24-077	独立核验受管服务和资源	服务或运维	H037|H045|P01	专项场景	—	—	—	—	—	—	已实现	—	release_probe|switch	部分验证	每个来源匹配同一份发布资源，未登录不可读目标或直接打开工作台流	scripts:scripts/portable-bundle-smoke.py|relatedRuns:BUNDLE	846aeb10a5b7f437ebbde4f0bea10c6c3c6b57e8	873	未实现
+F24-078	提取切换窗口日志摘要	服务或运维	—	Python 用例	U0690|U0692|U0693|U0694|U0695	—	—	—	—	—	已实现	—	switch	—	读压力和其他告警分开，取证失败不标成功	unit:U0690|unit:U0692|unit:U0693|unit:U0694|unit:U0695	510d25b8254bc8c6b72a4ebc5a7010515a288a8d	895	未实现
+F24-079	安装固定发布入口	服务或运维	—	待补直接用例	—	—	—	—	—	—	已实现	—	shared_release	仅静态	安装本身不部署、不重启、不扩大可执行命令范围	—	846aeb10a5b7f437ebbde4f0bea10c6c3c6b57e8	874	未实现
+F24-080	验证受信本地主线来源	服务或运维	—	Python 用例	U0702|U0704|U0708	—	—	—	—	—	已实现	—	publish_source	—	无远程也能核对获准本地提交，授权不同的发布者不能互借	unit:U0702|unit:U0704|unit:U0708	510d25b8254bc8c6b72a4ebc5a7010515a288a8d	896	未实现
+F24-081	发布互斥与未完成事务阻断	服务或运维	—	Python 用例	U0701|U0707	—	—	—	—	—	已实现	—	publish_source	—	同一实例不能并行切换，失败凭据不被下次覆盖	unit:U0701|unit:U0707	510d25b8254bc8c6b72a4ebc5a7010515a288a8d	897	部分实现
+F24-082	识别纯文档与运行代码变更	服务或运维	—	Python 用例	U0699	—	—	—	—	—	已实现	—	publish_build|publish_source	—	更新说明不重启服务，Web 或服务代码变化均重新打包	unit:U0699	045bbc01aab009a57c2334f5a11b32d596e4965b	909	未实现
+F24-083	复用本地依赖并验收精确候选	服务或运维	—	Python 用例	U0703	—	—	—	—	—	已实现	—	—	—	最终切换使用实际核验的同一文件	unit:U0703	73ec75f62038539a9afc2e3a19261eace15e7481	910	部分实现
+F24-084	只读核对服务在途状态	服务或运维	—	Python 用例	U0706|U0709	—	—	—	—	—	已实现	—	switch	—	持有操作时不能切换，结构变化走单独维护	unit:U0706|unit:U0709	2453054dde42ea0749b603bed69be91cd1d13ad4	911	未实现
+F24-085	准备回退程序和切换记录	服务或运维	—	Python 用例	U0700|U0710	—	—	—	—	—	已实现	—	—	—	切换前上一程序和提交关系可核实	unit:U0700|unit:U0710	c68a4d41a568fc9bb9024e36be662e855a9d9889	918	未实现
+F24-086	切换前验证独立备份	服务或运维	—	Python 用例	U0698	—	—	—	—	—	已实现	—	—	—	未确认备份不能进入替换阶段，旧服务可恢复	unit:U0698	c68a4d41a568fc9bb9024e36be662e855a9d9889	919	未实现
+F24-087	原子换包及成功后清理	服务或运维	—	Python 用例	U0351|U0710	—	—	—	—	—	已实现	—	—	—	候选完整验收后才移除回退可执行文件	unit:U0351|unit:U0710	61f67aaaf6dab3e904270f8f1535a3c697906e22	932	未实现
+F24-088	故障回退与需人工恢复分流	服务或运维	—	Python 用例	U0700|U0701|U0711	—	—	—	—	—	已实现	—	switch	—	可回退时验证旧服务成功，危险或失败状态不冒充恢复	unit:U0700|unit:U0701|unit:U0711	61f67aaaf6dab3e904270f8f1535a3c697906e22	933	未实现
+F24-089	旧源码部署一次性迁移	服务或运维	—	Python 用例	U0705	—	—	—	—	—	不适用	—	—	—	不更换配置或授权范围，迁移失败可撤回	unit:U0705	76d85e7015d7fe3f1f1fc74097223794e509abca	—	—
+F24-090	盘点构建与历史发布保留范围	服务或运维	—	Python 用例	U0011|U0013|U0014	—	—	—	—	—	已实现	—	—	—	只生成预览，未知目录与持久状态不受影响	unit:U0011|unit:U0013|unit:U0014	76d85e7015d7fe3f1f1fc74097223794e509abca	—	—
+F24-091	开发环境证书初始化	服务或运维	—	Python 用例	U0465	—	—	—	—	—	已实现	—	—	—	重复调用不改变已生成证书，额外主机经格式检查	unit:U0465	76d85e7015d7fe3f1f1fc74097223794e509abca	—	—
+F24-092	本机只读检查共享后台额度	服务或运维	—	Python 用例	U0296|U0297	—	—	—	—	—	已实现	—	—	—	正常及格式错误都只显示允许的汇总信息	unit:U0296|unit:U0297	76d85e7015d7fe3f1f1fc74097223794e509abca	—	—
+F24-093	显式启动本机共享后台登录助手	服务或运维	—	待补直接用例	—	—	—	—	—	—	已实现	—	—	未测试	仅用户主动执行后建立临时客户端，结束时回收自身代理，不更改已有会话	—	76d85e7015d7fe3f1f1fc74097223794e509abca	—	—
+F24-094	区分工作区构建与候选构建	服务或运维	—	主线增量核对	—	—	—	—	—	—	已实现	—	devtool_interrupt|devtool_offline	部分验证	候选拒绝未提交修改。核对失效回执、缓存损坏、异常中断、清理与重复导出。Rust 目录不能自动切换，两个目录共存时拒绝。使用 versions.json 的 Rust 试验须选 rust-backend/。准备和复验使用相同的 --pins 清单，拒绝缺项、重复、缩写或混用 --initial	delta:changes/verification.jsonl	2b235c16e569cb2c369621557ffc0817b2124ce2	—	—
+F24-095	复用经验证的 SQLite 构建源	服务或运维	—	Python 用例	U0862	—	—	—	—	—	不适用	—	—	—	缓存命中可脱网，内容损坏不可进入后续打包	unit:U0862	76d85e7015d7fe3f1f1fc74097223794e509abca	—	—
+F24-096	核对源交付树	服务或运维	—	Python 用例	U0712	—	—	—	—	—	已实现	—	—	—	多余、缺失或变更成员均可识别	unit:U0712	76d85e7015d7fe3f1f1fc74097223794e509abca	—	—
+F24-097	构建后端和 Web 单程序	前端与服务	—	Python 用例	U0052|U0054|U0057	—	—	—	—	—	已实现	—	devtool_pair	—	核对内嵌文件、字节和实际 HTTPS 响应。原版候选含历史资源时，公开资源和压缩编码按合并后的清单逐一核验，内部 portable-release.json 请求应返回 404。区分编译、集成和候选验证	unit:U0052|unit:U0054|unit:U0057	a7ac06447c7c076a0c034f6fbfee378277ab70df	842	部分实现
+F24-098	静态资源预压缩与体积预算	前端与服务	—	浏览器驱动	U0875	—	—	—	—	—	已实现	—	candidate_assets	—	压缩结果对应原文件，工作台和延迟分包各守预算。原版校验本地预算，隔离的重构前端还要校验完整依赖和间接依赖。相同输入复用资源，输入变化或缓存损坏后不得复用旧结果	driver:V5155|unit:U0875|relatedRuns:COST	1db7ead5a9a0f446aca6c9978cb9ad3fdaec82d8	843	部分实现
+F24-099	保留上版不可变资源	前端与服务	—	浏览器驱动	—	—	—	—	—	—	已实现	—	retained_browser	既有包复核	旧页面能继续取得延迟资源。核对合并后清单及每个公开文件的 HTTPS 字节，拒绝陈旧编码或暴露内部清单。验证前后资源树一致，重试不污染编译结果。候选还要通过浏览器跨版本检查及程序升级回退	unconfirmed:frontend/tests/portable-upgrade.mjs:93|driver:V5153|driver:V5154|relatedRuns:BUNDLE	1db7ead5a9a0f446aca6c9978cb9ad3fdaec82d8	875	未实现
+F24-100	候选第三方组件与许可清单	服务或运维	—	Python 用例	U0687|U0688|U0697	—	—	—	—	—	已实现	—	history_notices	—	复核当前及保留代码的组件来源和许可文本，逐项处理缺失正文。内部材料不扩充公开 Linux 归档成员	unit:U0687|unit:U0688|unit:U0697|relatedRuns:BUNDLE|relatedRuns:NOTICES	1db7ead5a9a0f446aca6c9978cb9ad3fdaec82d8	844	未实现
+F24-101	组装公开 Linux 归档	服务或运维	—	Python 用例	U0467|U0469|U0470	—	—	—	—	—	已实现	—	—	—	公开归档只含约定六个成员。托管解包器验证通过，权限、程序、证据及内外摘要正确。随包说明、升级模板、许可全文和按提交固定的源码链接逐字节核对。内部 candidate.json 不进入公开归档	unit:U0467|unit:U0469|unit:U0470|relatedRuns:BUNDLE	1db7ead5a9a0f446aca6c9978cb9ad3fdaec82d8	876	部分实现
+F24-102	手动构建与标签发布分流	服务或运维	—	主线增量核对	—	—	—	—	—	—	已实现	—	linux_gate|release_chain	部分验证	手动运行不发布。复核公开资源数等于内嵌资源总数减去内部清单，核对前版程序和打包环境测试报告摘要。标签发布使用已复验的同一归档，密钥与构建隔离	delta:changes/verification.jsonl	1db7ead5a9a0f446aca6c9978cb9ad3fdaec82d8	898	未实现
+F24-103	提交前后端与协议质量检查	前端与服务	—	专项场景	—	—	—	—	—	—	已实现	—	quality	未通过	支持逐组运行，核对执行用例的标识与出现次数。候选和更新核验本次预检、镜像、前后端与五组通过回执。原版 package 在打包环境重跑后端，逐模块核对用例数、标识摘要、跳过数及跳过标识摘要，包含跳过的子用例	relatedRuns:CI-1	6268b7ad7d64d3f13b54911329631e297ddeed69	845	部分实现
+F24-104	生成并校验浏览器接口契约	前端与服务	H114	专项场景	—	—	—	—	—	—	已实现	p0_routes|v2_contract	—	部分验证	对照 114 项方法、路径、鉴权、状态和实际响应。区分未注册、显式占位和已实现，并对非空序位进行往返校验	scripts:scripts/rust_contract.py|scripts:scripts/rust_stubs.py|relatedRuns:CONTRACT|relatedRuns:PAIR-HTTP|relatedRuns:ROUTE	1db7ead5a9a0f446aca6c9978cb9ad3fdaec82d8	877	部分实现
+F24-105	检查原生协议版本	服务或运维	—	Python 用例	U0648|U0650|U0652	—	—	—	—	—	已实现	—	—	—	关键入口或字段变动可被识别，结果明确针对给定版本	unit:U0648|unit:U0650|unit:U0652|relatedRuns:SCHEMA	76d85e7015d7fe3f1f1fc74097223794e509abca	—	—
+F24-106	主线只读 SSH 核验	服务或运维	—	专项场景	—	—	—	—	—	—	已实现	—	native_readonly	未测试	两种代理能握手，隔离目录为空且无写入操作	scripts:scripts/verify-isolated-ssh.py|relatedRuns:SSH	2dd156b888c8a57d9f266e5d5617d26e3390562b	—	—
+F24-107	跨浏览器回执与协同核验	前端与服务	H114	专项场景	—	—	—	—	—	—	已实现	browser_receipts|order_sync	—	部分验证	两端手动次序一致且显示方式独立，菜单与目标用量同步。编辑仅一次且不多发任务，丢回执不重复新建或追加	scripts:scripts/probe-browser-receipts.py|relatedRuns:CURRENT|relatedRuns:MULTI	1db7ead5a9a0f446aca6c9978cb9ad3fdaec82d8	—	—
+F24-108	事件投递独立探针	服务或运维	H029|H037	专项场景	—	—	—	—	—	—	已实现	fleet_diagnostics	—	部分验证	能区分全局就绪与部分目标或事件投递失败	scripts:scripts/probe-event-delivery.py|relatedRuns:EVENT	2dd156b888c8a57d9f266e5d5617d26e3390562b	—	—
+F24-109	多用户慢目标和故障负载验证	服务或运维	—	Python 用例	U0036|U0853	—	—	—	—	—	已实现	—	—	—	运行结束记录真实时长、故障和读写统计，短测与正式长稳分列	unit:U0036|unit:U0853|scripts:scripts/soak-asgi.py|relatedRuns:SOAK|relatedRuns:SOAK-500|relatedRuns:SOAK-EXT|relatedRuns:SOAK-LIMIT|relatedRuns:SOAK-NOFAULT|relatedRuns:SOAK-RECHECK|relatedRuns:SOAK-TRACE	846aeb10a5b7f437ebbde4f0bea10c6c3c6b57e8	878	未实现
+F24-110	长稳投递链和基线核验	服务或运维	—	Python 用例	U0850|U0851|U0852	—	—	—	—	—	已实现	—	soak_evidence	—	报告时长、负载和配送证据均匹配才认可候选	unit:U0850|unit:U0851|unit:U0852|relatedRuns:SOAK|relatedRuns:SOAK-EXT	846aeb10a5b7f437ebbde4f0bea10c6c3c6b57e8	879	未实现
+F24-111	平台打包探测	服务或运维	—	专项场景	—	—	—	—	—	—	已实现	platform_package	—	部分验证	按实际运行系统输出平台与校验项，不混用交叉编译结论	scripts:scripts/platform-package-probe.py|scripts:scripts/test-rust-server.py|relatedRuns:PLATFORM|relatedRuns:ROUTE|relatedRuns:SMOKE	846aeb10a5b7f437ebbde4f0bea10c6c3c6b57e8	880	部分实现
+F24-112	合成快照跨环境移交演练	服务或运维	—	专项场景	—	—	—	—	—	—	已实现	—	acceptance_coverage	部分验证	演练记录源和目标平台，旧登录和撤权目标不恢复	scripts:scripts/platform-recovery-rehearsal.py|relatedRuns:RECOVERY	2453054dde42ea0749b603bed69be91cd1d13ad4	935	未实现
+F24-113	历史 Windows 窗口配置	服务或运维	—	Python 用例	U0320	—	—	—	—	—	不适用	—	—	—	仅记录遗留源码，不将窗口设置当作当前主线交付	unit:U0320	76d85e7015d7fe3f1f1fc74097223794e509abca	—	—
+F24-114	历史 Windows 本机启停	服务或运维	—	Python 用例	U0319|U0321	—	—	—	—	—	不适用	—	—	—	同一目录可重用原账号，关闭窗口不触碰共享原生后台	unit:U0319|unit:U0321	76d85e7015d7fe3f1f1fc74097223794e509abca	—	—
+F24-115	历史窗口清除首次密码显示	服务或运维	—	待补直接用例	—	—	—	—	—	—	不适用	—	—	旧窗口	清除操作仅影响当前显示	—	76d85e7015d7fe3f1f1fc74097223794e509abca	—	—
+F24-116	历史 Windows 安装和隔离探针	服务或运维	—	专项脚本定位	—	—	—	—	—	—	不适用	—	—	旧窗口	历史入口和当前发行矩阵分别可查，原生平台仍需另行验证	scripts:scripts/test-windows-desktop-installer.ps1|scripts:scripts/test-windows-native.ps1	76d85e7015d7fe3f1f1fc74097223794e509abca	—	—
+F24-117	开启离线凭据库主密钥轮换	服务或运维	—	Python 用例	U0678	—	—	—	—	—	已实现	vault_restart|vault_rotation	—	—	启动后有可查询的待处理版本及审计，不并发运行服务	unit:U0678	510d25b8254bc8c6b72a4ebc5a7010515a288a8d	899	未实现
+F24-118	分批迁移三类 SSH 凭据	服务或运维	—	Python 用例	U0678|U0679	—	—	—	—	—	已实现	vault_restart|vault_rotation	—	—	批次可续，验证失败时不切换生效版本	unit:U0678|unit:U0679	045bbc01aab009a57c2334f5a11b32d596e4965b	912	未实现
+F24-119	到期停止与明确续期	服务或运维	—	Python 用例	U0678	—	—	—	—	—	已实现	vault_rotation	—	—	过期批次拒绝，授权续期后从剩余量继续	unit:U0678	c68a4d41a568fc9bb9024e36be662e855a9d9889	920	未实现
+F24-120	凭据全部持久化后切换主密钥	服务或运维	—	Python 用例	U0678	—	—	—	—	—	已实现	vault_rotation	—	—	中断后仍能核对并恢复一致的版本，旧版记录归零	unit:U0678	c68a4d41a568fc9bb9024e36be662e855a9d9889	921	未实现
+F24-121	升级旧库时停用歧义 SSH 批准	服务或运维	—	Python 用例	U0684	—	—	—	—	—	已实现	legacy_auth	—	—	合成旧库冲突双方均停用，不改新绑定共享规则	unit:U0684	c68a4d41a568fc9bb9024e36be662e855a9d9889	922	未实现
+F24-122	升级浏览器归属时整体失效旧设备	服务或运维	—	Python 用例	U0264	—	—	—	—	—	已实现	legacy_auth	—	—	旧身份不能继续使用，新浏览器需要重新认证	unit:U0264	c68a4d41a568fc9bb9024e36be662e855a9d9889	923	未实现
+F24-123	恢复对账时合并最新授权撤销时间	服务或运维	—	Python 用例	U0768	—	—	—	—	—	已实现	restore_reconciliation	—	—	对同一对象分别构造副本时间较早和较晚两种情况，应用后均保留两者中晚者，预览不写库	unit:U0768	c68a4d41a568fc9bb9024e36be662e855a9d9889	924	未实现
+F24-124	按 Web 所有者限定绑定唯一索引	服务或运维	—	Python 用例	U0676|U0677	—	—	—	—	—	已实现	legacy_auth	—	—	同一工作区用户不能登记冲突绑定，不同所有者分别验证	unit:U0676|unit:U0677	c68a4d41a568fc9bb9024e36be662e855a9d9889	925	部分实现
+F24-125	拒绝退役的源码部署命令	服务或运维	—	Python 用例	U0462	—	—	—	—	—	已实现	—	—	—	三个动词都在参数层退出，未启动服务或部署流程	unit:U0462	76d85e7015d7fe3f1f1fc74097223794e509abca	—	—
+F24-126	构建和候选命令诊断检查	服务或运维	—	Python 用例	U0052|U0053|U0054|U0055|U0056	—	—	—	—	—	不适用	—	—	—	通过严格封装时干净输出通过、警告或非零退出失败，不能将这项结论扩大到所有子进程	unit:U0052|unit:U0053|unit:U0054|unit:U0055|unit:U0056	76d85e7015d7fe3f1f1fc74097223794e509abca	—	—
+F24-127	停服诊断避免回显控制台内容	服务或运维	—	Python 用例	U0059	—	—	—	—	—	已实现	service_exit	—	—	带异常或缺少退出确认均判失败，错误不带原始内容	unit:U0059	2dd156b888c8a57d9f266e5d5617d26e3390562b	—	—
+F24-128	个人安装的用户级服务模板	服务或运维	—	Python 用例	U0341|U0467	—	—	—	—	—	已实现	—	linux_candidate	—	归档模板只启动固定用户程序，使用显式配置与私有文件权限	unit:U0341|unit:U0467	846aeb10a5b7f437ebbde4f0bea10c6c3c6b57e8	881	未实现
+F24-129	托管安装的运行目录和停服策略	服务或运维	—	Python 用例	U0287	—	—	—	—	—	不适用	—	—	—	服务模板、配置目录与发布程序预期的状态根一致	unit:U0287	76d85e7015d7fe3f1f1fc74097223794e509abca	—	—
+F24-130	独立 FRP 客户端模板	服务或运维	—	待补直接用例	—	—	—	—	—	—	不适用	—	—	仅静态	模板仅含示例目的端，转发服务与 RC 启停及授权区分	—	76d85e7015d7fe3f1f1fc74097223794e509abca	—	—
+F24-131	开发脚本选择解释器并转发参数	服务或运维	—	待补直接用例	—	—	—	—	—	—	不适用	—	—	部分验证	从不同工作路径调用均转到同一 CLI，并传递原参数	—	76d85e7015d7fe3f1f1fc74097223794e509abca	—	—
+F24-132	托管更新器的定时唤醒	服务或运维	—	待补直接用例	—	—	—	—	—	—	已实现	—	—	部分验证	检查队列与检查 GitHub 的频率可分别核对，计时器唤醒不会绕过退避	—	045bbc01aab009a57c2334f5a11b32d596e4965b	913	未实现
+F24-133	按版本标签签署清单并分流发布	服务或运维	—	待补直接用例	—	—	—	—	—	—	已实现	—	linux_gate|release_chain	部分验证	手动构建不发布，标签渠道正确，四件文件绑定受测构建。仅核对定义和版本，未创建标签或签名	—	02c1cb1d0c287c6f76bce573a70c88a89357c0b1	926	未实现
+F24-134	前端构建精简裸链接解析器	前端	—	浏览器驱动	—	—	—	—	—	—	前端直接复用	—	—	部分验证	显式链接、自动链接和普通文本按原有渲染规则区分	driver:V5091|driver:V5095	76d85e7015d7fe3f1f1fc74097223794e509abca	—	—
+F24-135	高亮语法共享与依赖更新检查	前端	—	浏览器条件	—	—	—	—	—	—	前端直接复用	—	—	部分验证	两种语言各自初始化，前缀不一致时报告需复核	conditions:V5111|driver:V5112	76d85e7015d7fe3f1f1fc74097223794e509abca	—	—
+F24-136	构建精简公式度量与字体	前端	—	浏览器驱动	—	—	—	—	—	—	前端直接复用	—	—	部分验证	生产生成的字形度量、HTML 与 MathML 和参考渲染一致	driver:V5062	76d85e7015d7fe3f1f1fc74097223794e509abca	—	—
+F24-137	样式作用域标识冲突保护	前端	—	待补直接用例	—	—	—	—	—	—	前端直接复用	—	—	部分验证	不同路径发生冲突时构建失败，开发环境仍按路径计算	—	76d85e7015d7fe3f1f1fc74097223794e509abca	—	—
+F24-138	按工作台职责拆分浏览器资源	前端	—	待补直接用例	—	—	—	—	—	—	前端直接复用	—	—	部分验证	同一构建的初始列表可用，打开终端才装载相应模块，资源引用完整且符合预算	—	76d85e7015d7fe3f1f1fc74097223794e509abca	—	—
+F24-139	辅助登录前检查账户状态	服务或运维	—	待补直接用例	—	—	—	—	—	—	已实现	—	—	未测试	已有登录不会被替换，不发送会话操作	—	76d85e7015d7fe3f1f1fc74097223794e509abca	—	—
+F24-140	限定原生登录链接及完成回查	服务或运维	—	待补直接用例	—	—	—	—	—	—	已实现	—	—	未测试	其他登录事件不触发成功提示，账号核对结果单独反馈	—	76d85e7015d7fe3f1f1fc74097223794e509abca	—	—
+F24-141	取消进行中的辅助登录	服务或运维	—	待补直接用例	—	—	—	—	—	—	已实现	—	—	未测试	超时或手动取消后终止本客户端，不停止共享后台	—	76d85e7015d7fe3f1f1fc74097223794e509abca	—	—
+F24-142	从维护工具和单文件进入离线升级准备	服务或运维	—	Python 用例	U0508|U0511	—	—	—	—	—	已实现	prepare_upgrade|upgrade_cli	—	—	从单文件入口调用可取得报告，业务拒绝时标准输出为空且退出码为 1。缺少必填参数只报用法并退出	unconfirmed:tests/test_offline_upgrade.py:42|unit:U0508|unit:U0511|scripts:scripts/portable-bundle-smoke.py|relatedRuns:BUNDLE|relatedRuns:UPGRADE|relatedRuns:UPGRADE-MAIN	065b7eed26438fc4cac8b303b1f11af802b280a6	846	未实现
+F24-143	限定离线升级来源和新目录	服务或运维	—	Python 用例	U0508|U0511	—	—	—	—	—	已实现	prepare_upgrade|upgrade_cli	—	—	验证相对目标、嵌套目录、已存在目录和悬空链接均被拒绝，未创建备份或覆盖目标。另核实相对来源被解析器拒绝	unit:U0508|unit:U0511|relatedRuns:UPGRADE|relatedRuns:UPGRADE-MAIN	846aeb10a5b7f437ebbde4f0bea10c6c3c6b57e8	882	未实现
+F24-144	持有停服实例锁并排除未放行来源	服务或运维	—	Python 用例	U0508	—	—	—	—	—	已实现	prepare_upgrade	—	—	已有持锁者时命令失败且没有备份。独立检查仍隔离和已放行的两种来源，只有后者可继续	unit:U0508	846aeb10a5b7f437ebbde4f0bea10c6c3c6b57e8	883	未实现
+F24-145	限定升级准备的数据库版本与完整性	服务或运维	—	Python 用例	U0506|U0509|U0511	—	—	—	—	—	已实现	prepare_upgrade	—	—	四种支持版本均只在副本达到 25，来源保持原版本。当前版本拒绝创建新目录，损坏和轮换中的库应在备份前退出	unit:U0506|unit:U0509|unit:U0511|relatedRuns:UPGRADE|relatedRuns:UPGRADE-MAIN	846aeb10a5b7f437ebbde4f0bea10c6c3c6b57e8	884	未实现
+F24-146	离线升级前拦截尚在提交或待确认的操作	服务或运维	—	Python 用例	U0510	—	—	—	—	—	已实现	prepare_upgrade	—	—	有提交中操作时无升级目录。待确认状态应同样拦截，其他状态还需后续授权和历史核对	unit:U0510	510d25b8254bc8c6b72a4ebc5a7010515a288a8d	900	未实现
+F24-147	从停服实例生成已验证备份并迁移临时副本	服务或运维	—	Python 用例	U0511	—	—	—	—	—	已实现	prepare_upgrade|python_import	—	—	备份按旧版本可独立验证，副本使用版本 25 且旧登录失效，原主库内容和登录仍保持，备份与目标目录彼此独立	unit:U0511|scripts:scripts/portable-bundle-smoke.py|relatedRuns:BUNDLE|relatedRuns:UPGRADE|relatedRuns:UPGRADE-MAIN	045bbc01aab009a57c2334f5a11b32d596e4965b	914	未实现
+F24-148	另行复制个人库和已提交的 WAL 内容	服务或运维	—	Python 用例	U0507|U0509|U0511	—	—	—	—	—	已实现	prepare_upgrade	—	—	保留未并入主文件的已提交个人记录，Linux 副本权限为 0600。没有个人库时升级仍可成功并返回 personalCopied 为假	unit:U0507|unit:U0509|unit:U0511|relatedRuns:UPGRADE|relatedRuns:UPGRADE-MAIN	c68a4d41a568fc9bb9024e36be662e855a9d9889	927	未实现
+F24-149	个人库不可信或复制失败时停止升级	服务或运维	—	Python 用例	U0507	—	—	—	—	—	已实现	prepare_upgrade	—	—	个人库为链接时拒绝且目标不存在。另用复制中断或完整性异常的合成副本确认不发布，原主库仍可回退	unit:U0507	c68a4d41a568fc9bb9024e36be662e855a9d9889	928	未实现
+F24-150	只允许授权零差异的升级副本通过预检	服务或运维	—	Python 用例	U0507|U0511	—	—	—	—	—	已实现	—	—	—	模拟冲突时升级目录不出现。单独覆盖未隔离、无冲突但有一项变更及全零三种结果，仅全零且仍隔离的副本通过	unit:U0507|unit:U0511|relatedRuns:UPGRADE|relatedRuns:UPGRADE-MAIN	61f67aaaf6dab3e904270f8f1535a3c697906e22	934	未实现
+F24-151	发布升级目录后维持隔离至明确放行	服务或运维	—	Python 用例	U0511	—	—	—	—	—	已实现	prepare_upgrade	—	—	准备后的目录仍不能作为已放行实例使用，再次准备不得覆盖。显式应用且无冲突后解除隔离，原主库保持不变	unit:U0511|scripts:scripts/portable-bundle-smoke.py|relatedRuns:BUNDLE|relatedRuns:UPGRADE|relatedRuns:UPGRADE-MAIN	5a624319c55a7330c0704cef433befa7baac27e0	936	未实现
+F24-152	输出可核对的离线升级准备报告	服务或运维	—	Python 用例	U0509|U0511	—	—	—	—	—	已实现	upgrade_rehearsal	—	—	可按报告定位旧库备份并验证，核对复制标志、原版本和目标版本。成功报告显示 isolated，操作失败不输出成功 JSON	unconfirmed:tests/test_offline_upgrade.py:51|unit:U0509|unit:U0511|scripts:scripts/portable-bundle-smoke.py|relatedRuns:BUNDLE|relatedRuns:UPGRADE|relatedRuns:UPGRADE-MAIN	5a624319c55a7330c0704cef433befa7baac27e0	937	未实现
+F24-153	按旧库版本选择候选包升级演练	服务或运维	—	专项场景	—	—	—	—	—	—	已实现	upgrade_rehearsal	—	部分验证	分别提供同版本、版本 24 和更旧的合成来源，只有 24 调用准备命令，跨版均要核对放行及原库未变	scripts:scripts/portable-bundle-smoke.py|relatedRuns:BUNDLE	1db7ead5a9a0f446aca6c9978cb9ad3fdaec82d8	938	未实现
+F24-154	为两个 0.0.5 标签固定候选前版	服务或运维	—	主线增量核对	—	—	—	—	—	—	已实现	—	release_chain	部分验证	历史映射不被变量覆盖。未登记标签推送没有前序必须失败。手动演练可使用历史默认值。前序须为完整 40 位小写十六进制提交，且是不同于当前提交的祖先	delta:changes/verification.jsonl	1db7ead5a9a0f446aca6c9978cb9ad3fdaec82d8	939	未实现
+F24-155	锁定工作台打包器与压缩器版本	前端	—	主线增量核对	—	—	—	—	—	—	前端直接复用	—	—	部分验证	核对根声明和锁定包的版本、下载标识及完整性值，固定安装后构建并核对分包预算和懒加载	delta:changes/verification.jsonl	76d85e7015d7fe3f1f1fc74097223794e509abca	—	—
+F24-156	按当前环境解析 Python 审计范围	服务或运维	—	主线增量核对	—	—	—	—	—	—	不适用	—	—	部分验证	用合成环境标记和锁文件核对命中集合，缺版本、范围约束或多条件版本均应停止，未命中平台的条目不进入集合	delta:changes/verification.jsonl	76d85e7015d7fe3f1f1fc74097223794e509abca	—	—
+F24-157	拒绝不完整或相互矛盾的依赖检查结果	服务或运维	—	Python 用例	U0316|U0317	—	—	—	—	—	不适用	—	—	—	合成报告缺项、标记跳过、带记录但退出零或退出异常均失败，完整空结果配合退出零才正常结束	unit:U0316|unit:U0317	76d85e7015d7fe3f1f1fc74097223794e509abca	—	—
+F24-158	限时接受唯一已登记的 Pillow 告警	服务或运维	—	Python 用例	U0316|U0317|U0318	—	—	—	—	—	不适用	—	—	—	固定合成报告在期限内仅给出警告，截止日、出现修复版本、增加记录、更改版本或标识均失败，干净报告仍按通常规则处理	unit:U0316|unit:U0317|unit:U0318	76d85e7015d7fe3f1f1fc74097223794e509abca	—	—
+F24-159	Linux 单文件打包排除未使用的图像计算模块	服务或运维	—	专项场景	—	—	—	—	—	—	不适用	—	—	仅静态	检查 Linux 探针、普通服务、前版及候选的构建参数均包含两项排除，另核对归档实际内容与允许的栅格输入	relatedRuns:BUNDLE|relatedRuns:PLATFORM	76d85e7015d7fe3f1f1fc74097223794e509abca	—	—
+F24-160	启动前复查 Linux 归档的图像模块与扩展	服务或运维	—	Python 用例	U0057	—	—	—	—	—	不适用	—	—	—	只含普通图像组件的模拟归档通过，内层含指定 Python 模块或外层含对应共享库时均在启动前报错	unit:U0057|relatedRuns:BUNDLE|relatedRuns:PLATFORM	76d85e7015d7fe3f1f1fc74097223794e509abca	—	—
+F24-161	核验带构建标记的前版首页	前端与服务	—	Python 用例	U0058	—	—	—	—	—	已实现	—	previous_service	—	旧首页两次读取应一致，精确构建标记通过。替换前版字段、额外空格、重复或错版标记均失败。单测只覆盖校验函数，两次 HTTP 读取需另验	unit:U0058|relatedRuns:BUNDLE|relatedRuns:STAMP	1db7ead5a9a0f446aca6c9978cb9ad3fdaec82d8	940	未实现

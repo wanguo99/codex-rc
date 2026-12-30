@@ -1,0 +1,134 @@
+{
+  "batch": "0758f07e88b04e8ab9c79280b0d73ac0",
+  "counts": {
+    "gaps": 67,
+    "historicalQueue": {
+      "alsoInReview": 18,
+      "now": {
+        "已实现": 92,
+        "部分实现": 5
+      },
+      "source": "6b5b15e3eadf78f50d22db33193b9fa8803dc87f",
+      "then": {
+        "占位实现": 1,
+        "未实现": 79,
+        "部分实现": 17
+      }
+    },
+    "legacy": {
+      "仍适用": 2,
+      "保留差异": 1,
+      "原版专用": 6,
+      "托管部署适用": 1,
+      "旧窗口": 4,
+      "有条件适用": 1,
+      "独立运维": 1,
+      "部分适用": 2
+    },
+    "linked": 204,
+    "links": 429,
+    "noWeb": 500,
+    "references": 433,
+    "review": {
+      "仅静态": 3,
+      "既有包复核": 1,
+      "旧窗口": 2,
+      "未测试": 5,
+      "未通过": 2,
+      "环境受限": 4,
+      "部分验证": 50
+    },
+    "rust": {
+      "未编入 Linux": 5,
+      "通过": 499,
+      "默认跳过": 4
+    },
+    "service": {
+      "C": {
+        "adaptedPasses": 2,
+        "initialFailures": 3,
+        "remainingFailures": 0
+      },
+      "D": {
+        "adaptedPasses": 2,
+        "initialFailures": 4,
+        "remainingFailures": 0
+      }
+    },
+    "shortLinked": 175,
+    "suites": 120
+  },
+  "groups": {
+    "A": "20261229T234418Z-58cb36753e4c4517ac38540a070f7031",
+    "B": "20261229T234648Z-52cc61914f8f46bc986d813b52c5313d",
+    "C": "20261229T234928Z-96a3b95cd9284f9bab1189fef473454b",
+    "D": "20261229T235406Z-cf15a0c5f4fe4fcca5ffb26fd86a6019"
+  },
+  "inputs": {
+    "docs/acceptance/001/matrix.json": "50e85cde47bae57445075ea3f1a9763d4107434e02317da89fbd39ebadf30156",
+    "docs/acceptance/001/original-package.json": "715cee4a34a2fa33ee9f3cf8f58ca0e8b37540ac7194d5ae4a93ca599b533c49",
+    "docs/acceptance/001/versions.json": "370120c63fb961f0f02b0ad159c4bf64fd0b1af43ea4765de411a61df2d24a51",
+    "docs/acceptance/007/blank.jsonl": "d96c863ba3fe722af0582713befe7e73587605e44f465a0f5f07e75eb1df9b5d",
+    "docs/acceptance/007/direct.json": "f9e4152cfcb5177896a3909f9b11b48457e7ebcd074ce0cfc8113621d25f81f1",
+    "docs/acceptance/007/engineering-A.json": "aedd10d1f9fd37580f84366f428ae33431ba6b07f98dcf551c7774fee4409020",
+    "docs/acceptance/007/engineering-B.json": "00f4a2036833b83e7d3cae9598004eadadedf1178122840c066b0b3f445ca81d",
+    "docs/acceptance/007/engineering-C.json": "b9331f17720523bd9a0e52075028ce865973010147dbecce103a19d0bee030c0",
+    "docs/acceptance/007/engineering-D.json": "5a5c0c1395386273cce6f118574db87a772631d5bae4cfe1c918e64516450665",
+    "docs/acceptance/007/local-helpers.json": "50070d3127653c91ed3fffd7869655414a1ab4843aaea94c2ef9e9722be826a5",
+    "docs/acceptance/007/maintenance.json": "d75d67429abb0bb1524b844b306c363e7235c706900f2cff9e8f174014286e14",
+    "docs/acceptance/007/matrix.json": "59ca50adfe042d10b999dbb90702586a1a637bbe538f25843c8865e282e9c448",
+    "docs/acceptance/007/migration-offline.json": "b82514e1a8863ff747cbcc56e3f0ff775855f989d1df5c99e1eec7e032c9d9cc",
+    "docs/acceptance/007/models.json": "80b2940c74a3a00d8739db0c6b0dd37004a61b506d5acbcd7befc036d6454a4f",
+    "docs/acceptance/007/native.json": "8f7d9bdf5062c3a9e7829aa4150dc4a0ac1bddeadc47eda8460c353d60f1f4d7",
+    "docs/acceptance/007/original-review.json": "4f1c82c363694a52f5d7db7e633a92755c5f4b8bf2bd2a3d076705f8b88ab941",
+    "docs/acceptance/007/personal.json": "f807eb5684461d9495de198cf67d85351eb04743e0798e895f8c0116b23cb0f5",
+    "docs/acceptance/007/preference-retention.json": "deb458a3f59188c4cd8f84c9d38eee2bd6d27e174d4c5cfd90f284b23005e79f",
+    "docs/acceptance/007/quality.json": "1b824ff6f8404e8970d7f61d0882d02d2ccc1c30d0deafd2a373bd180cec29d2",
+    "docs/acceptance/007/rust-queue.json": "f142763b5cc0e4aba6502cac12e92e4e2353770d1f4d28f35ad928c257266ebb",
+    "docs/acceptance/007/service-C.json": "e35b0e2c92cce30df04c65a8181d8a551ae627d30f8552f08d37e0e4e74bbebe",
+    "docs/acceptance/007/service-D.json": "74e03f13397d1d42d82d73f15433dd46d313ca0addf226583f8da3d7d5f05262",
+    "docs/acceptance/007/versions.json": "7602e70a7dd2149618a197e5f8a2790a9405abb5701885386b9ea8c0ec209e10",
+    "docs/comparison/001/units/python.tsv": "fb4f6a4fd59a62d25584f373f0011010b3415fe622f42e25f020249ca8284201",
+    "docs/comparison/007/ledger/counts.json": "9355794eadc72383bda3745fb03f8a9ff9b17efbc218c9843cf51fda372ab437",
+    "docs/comparison/007/units/summary.json": "7a28ad702046780c5f8d8e79042d3b9f6f9c2915b1ab5f278d2cda9f168dfc5c",
+    "integration/batches/007.json": "09f7899d6f03b8d8f178e48f86c925a46319b5b5eac2c0c22676af3a94c40bce",
+    "integration/nonweb_review_notes.py": "08f52c16e0ffd3386c9bf911d80f614d329cd24b4e7d1d47291dd61dfbe6f567"
+  },
+  "missing": [],
+  "pins": {
+    "feature/rust-rc-backend": "cae2643a52434faa51f41bb3566dc2fc7e86dab3",
+    "feature/rust-rc-frontend": "b302558d2a668e7209625077e6f33e460dc6140b",
+    "feature/rust-rc-integration": "cae67a44a2238d12250091ce47b6742708e9ff64",
+    "main": "315a1e8b986f4692015035fe19a591ed0c86f46a"
+  },
+  "tables": {
+    "blank.tsv": {
+      "rows": 72,
+      "sha256": "a6d14dfb45e427d4ccf32298ad0a6ed98fe056851a19fbc168987d5e132be972"
+    },
+    "features.tsv": {
+      "rows": 500,
+      "sha256": "3457b184c6edae37bbc940a292d54e01f8155b3071f19346c4526191bafa1ec7"
+    },
+    "legacy.tsv": {
+      "rows": 18,
+      "sha256": "fbd0fcfc7f1074a912f040be610e067a0c29e13e18641d6e79af25aa337fd1a1"
+    },
+    "review.tsv": {
+      "rows": 67,
+      "sha256": "d825f969ee9d21ddc2e5fe7e9772ace3f9cb21c239b7d8aa7a7463d522bef228"
+    },
+    "rust.tsv": {
+      "rows": 508,
+      "sha256": "1a92ee94cb668d823976c341425caa2fb27f4da441ae929df1dea7e5013ab96e"
+    },
+    "service.tsv": {
+      "rows": 234,
+      "sha256": "ad966cd0171d98f03ffc519830a8d918093e9bee8e50a6c7cdc6f072c55b1e7b"
+    },
+    "suites.tsv": {
+      "rows": 429,
+      "sha256": "462236dcb885f697222fc5b38701ffa80a1f99c9b1b77187672af5db8c5b8c56"
+    }
+  }
+}
