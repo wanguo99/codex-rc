@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { once } from 'node:events'
 import { withWorkspaceFixture } from './fixture.mjs'
 import { loginWorkspace } from './login.mjs'
 import { onNextMessagePreflight } from './message-preflight.mjs'
@@ -74,8 +75,36 @@ test('W17-052,083–084,117: reopening the same row never releases a delayed sen
     { holdVersions: () => true },
   ))
 
-for (const cause of ['detached', 403, 404]) {
-  test(`W17-086 local previews require a verified control even after first paint · ${cause}`, () =>
+// Finish an unrelated read of the same URL after the next observer starts.
+// This response must never stand in for the control of the next revision.
+async function earlierControl(page, status) {
+  const target = '/api/v2/targets/east/threads/shared/control'
+  const match = '**' + target
+  const gate = Promise.withResolvers()
+  const caught = new EventTarget()
+  const old = (req) => req.url().endsWith(target) && req.headers()['x-fixture-prior'] === 'yes'
+  async function delay(route) {
+    if (!old(route.request())) return route.fallback()
+    caught.dispatchEvent(new Event('captured'))
+    await gate.promise
+    return route.fulfill({ status, json: { detail: 'earlier' } })
+  }
+  await page.route(match, delay)
+  await Promise.all([
+    once(caught, 'captured', { signal: AbortSignal.timeout(8000) }),
+    page.evaluate((url) => {
+      window.priorControl = fetch(url, { headers: { 'x-fixture-prior': 'yes' } }).then((r) => r.status)
+    }, target),
+  ])
+  return async () => {
+    gate.resolve()
+    assert.equal(await page.evaluate(() => window.priorControl), status)
+    await page.unroute(match, delay)
+  }
+}
+
+for (const [cause, overlap] of [['detached'], [403], [404], [403, true], [404, true]]) {
+  test(`W17-086 local previews require a verified control even after first paint · ${cause}${overlap ? ' · stale replies' : ''}`, () =>
     withWorkspaceFixture(
       async (ctx) => {
         const { page, controls, versions } = ctx
@@ -97,12 +126,35 @@ for (const cause of ['detached', 403, 404]) {
         await page.locator('.attach-button:enabled').waitFor()
         await input.fill('可恢复的合成草稿')
         const writes = ctx.commandWrites.length
-        const path = '**/targets/east/threads/shared/control'
+        const control = '/targets/east/threads/shared/control'
+        const path = '**' + control
+        // An earlier read of the same URL can finish after the simulated
+        // transition. Check the first fresh reply regardless of status.
+        async function refresh(epoch, release) {
+          const reads = new WeakSet()
+          function started(request) {
+            if (request.method() === 'GET' && request.url().endsWith(control)) reads.add(request)
+          }
+          page.on('request', started)
+          try {
+            async function publish() {
+              if (release) await release()
+              versions.west.epoch = epoch
+              ctx.publish()
+            }
+            const [reply] = await Promise.all([
+              page.waitForResponse((response) => reads.has(response.request())),
+              publish(),
+            ])
+            return reply
+          } finally {
+            page.off('request', started)
+          }
+        }
+        const oldSuccess = overlap && (await earlierControl(page, 200))
         if (cause === 'detached') controls.controlStatusOverride = { attached: false }
         else await page.route(path, (route) => route.fulfill({ status: cause, json: { detail: 'denied' } }))
-        const check = page.waitForResponse(path)
-        versions.west.epoch = 'west-two'
-        ctx.publish()
+        const check = refresh('west-two', oldSuccess)
         assert.equal((await check).status(), cause === 'detached' ? 200 : cause)
         await rejected.waitFor({ state: 'detached' })
         assert.equal(await text.count(), 0)
@@ -110,11 +162,10 @@ for (const cause of ['detached', 403, 404]) {
         assert.equal(await history.isVisible(), true)
         // Only the control became unavailable. A newly verified control may
         // restore the preview without sending the operation a second time.
+        const oldDenial = overlap && (await earlierControl(page, cause))
         controls.controlStatusOverride = undefined
         if (cause !== 'detached') await page.unroute(path)
-        const restored = page.waitForResponse(path)
-        versions.west.epoch = 'west-three'
-        ctx.publish()
+        const restored = refresh('west-three', oldDenial)
         assert.equal((await restored).status(), 200)
         await rejected.waitFor()
         await text.waitFor()

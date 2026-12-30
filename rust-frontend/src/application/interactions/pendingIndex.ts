@@ -93,6 +93,7 @@ export function usePendingIndex(
   )
   const queuedPending = new Map<string, EnvironmentScope>()
   let pendingTimer: number | undefined
+  let pendingFrame: number | undefined
   let nextPendingRead = 0
   const pendingAuthorization = new Map<string, number>()
   let pendingGeneration = 0
@@ -254,9 +255,16 @@ export function usePendingIndex(
       return
     }
   }
-  function queuePendingRefresh(scope: EnvironmentScope) {
+  function queuePendingRefresh(scope: EnvironmentScope, timing: 'now' | 'frame' = 'now') {
     queuedPending.set(scope.target, scope)
-    pumpPendingReads()
+    if (timing === 'now' || typeof requestAnimationFrame !== 'function') return pumpPendingReads()
+    // During navigation the old page can still receive live events before
+    // pagehide. Coalesce those hints until the next paint. The pump checks
+    // the latest versions and grants. Explicit responses still run now.
+    pendingFrame ??= requestAnimationFrame(() => {
+      pendingFrame = undefined
+      pumpPendingReads()
+    })
   }
   async function refreshChangedPending(scope: EnvironmentScope) {
     if (pendingReads.has(scope.target) || pendingReads.size >= 3) return
@@ -324,12 +332,17 @@ export function usePendingIndex(
     retired.set(target, readSequence)
     queuedPending.delete(target)
   }
+  function cancelPendingFrame() {
+    if (pendingFrame !== undefined) cancelAnimationFrame(pendingFrame)
+    pendingFrame = undefined
+  }
   function cancelIndexReads(target: string) {
     discovery.forget(target)
     indices.invalidate(target)
     pendingReads.get(target)?.controller.abort()
     pendingReads.delete(target)
     queuedPending.delete(target)
+    if (!queuedPending.size) cancelPendingFrame()
   }
   function invalidatePendingTarget(target: string) {
     cancelIndexReads(target)
@@ -353,6 +366,7 @@ export function usePendingIndex(
     for (const { controller } of pendingReads.values()) controller.abort()
     pendingReads.clear()
     queuedPending.clear()
+    cancelPendingFrame()
     clearTimeout(pendingTimer)
     pendingTimer = undefined
     nextPendingRead = 0

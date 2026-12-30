@@ -403,7 +403,7 @@ const recovery = useWorkspaceRecovery(props.adapter.recovery, {
   refreshControl: () => void commands.refresh(true),
   disconnectPending: (keep) => disconnectPending(keep),
   refreshPending(scope) {
-    if (interactionConnected(scope)) queuePendingRefresh(scope)
+    if (interactionConnected(scope)) queuePendingRefresh(scope, 'frame')
   },
   interrupted(updating) {
     transcriptSync.disconnected(updating)
