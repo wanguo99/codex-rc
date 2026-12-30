@@ -6,21 +6,27 @@ import json
 from pathlib import Path
 
 from batch import BE, ROOT, read_pins
+from candidate_series import CANDIDATES, candidate_number, joint_sources
 from evidence import context, checked_group
 from prepare_matrix import git
 from scripts.build.artifacts import manifest
 from scripts.build.common import digest, require
 from service_lab import (
+    ADAPTERS,
     BASE07,
     BASE08,
     CHANNELS,
     REFRESH_DIGEST,
     REFRESH_PROOF,
+    REGRESSION,
     REVIEWED,
+    adapter,
+    package_info,
     select_engine,
+    selection,
     suite_names,
 )
-from service_results import attempt, routes, service_catalog
+from service_results import attempt, routes, service_catalog, summarize
 
 CASES = {
     "workspace_frames": "capacity churn invalid lifetime limits restore valid",
@@ -52,7 +58,22 @@ VERSIONS = {
 
 
 def review(matrix, pins):
-    if pins[BE] != REVIEWED:
+    candidate = None
+    if pins[BE] == BASE08 and pins != read_pins(ROOT / "integration/batches/007.json"):
+        # The same Rust commit also appears in two Web-only increments. Neither
+        # can prove a complete C/D comparison. Keep 007 on its original digest.
+        from observations import inputs_for
+
+        candidate = candidate_number(pins)
+        require(candidate == "010", "Review new channel sources")
+        receipt, _ = inputs_for(ROOT / "docs/acceptance" / candidate, pins)
+        require(
+            receipt["batch"] == CANDIDATES[candidate][0]
+            and set(receipt["groups"]) == set("ABCD")
+            and digest(matrix / "versions.json") == receipt["versions"],
+            "Different channel candidate",
+        )
+    elif pins[BE] != REVIEWED:
         require(digest(matrix / "versions.json") == VERSIONS.get(pins[BE]), "Review WebSocket matrix")
     files = ["test_rust_" + name + ".py" for name in CASES]
     files += ["rust_regression.py", *(file for file, _ in CHANNELS.values())]
@@ -61,6 +82,7 @@ def review(matrix, pins):
         source = git(ROOT, "show", pins[BE] + ":scripts/" + file)
         rows += file + " " + sha256(source).hexdigest() + "\n"
     require(sha256(rows.encode()).hexdigest() == DRIVERS_SHA, "Review WebSocket harness")
+    return candidate
 
 
 def reference(matrix, src, pins, group, proof):
@@ -133,6 +155,79 @@ def transcript(name, path, record):
     else:
         row["cases"] = paired_cases(name, path.read_text())
     return row
+
+
+def fresh_copies(matrix, folders):
+    """007 C and 010 C have identical executable bytes. Reject older captures, too."""
+    freeze = (matrix / ".local/matrix/freeze.json").stat().st_mtime_ns
+    require(len({p.resolve() for p in folders}) == len(folders), "Repeated candidate directory")
+    for folder in folders:
+        paths = [folder / "result.log", *(folder / "captures").iterdir()]
+        require(
+            all(
+                p.resolve() == p.absolute() and p.is_file() and p.stat().st_mtime_ns >= freeze for p in paths
+            ),
+            "Linked or pre-freeze candidate evidence",
+        )
+
+
+def candidate_inputs(folder, pins, proof, names, adapted, info):
+    """Verify the staged scripts, including the original two-source packaging exceptions."""
+    lab = folder.parent / "lab"
+    require(
+        manifest(lab / "frontend/dist")["sha256"] == proof["frontendSha256"]
+        and digest(lab / REFRESH_PROOF) == REFRESH_DIGEST,
+        "Different channel inputs",
+    )
+    files = {"rust_regression.py", *(file for file, _ in CHANNELS.values())}
+    files.update("test_rust_" + name + ".py" for name in names)
+    changes = {ADAPTERS[name][0]: name for name in set(names) & ADAPTERS.keys()}
+    for file in files | changes.keys():
+        expected = git(ROOT, "show", pins[BE] + ":scripts/" + file)
+        if adapted and file in changes:
+            expected = adapter(changes[file], expected, info)
+        require((lab / "scripts" / file).read_bytes() == expected, "Different channel driver")
+
+
+def candidate_logs(a, pins, proof, target, receipt):
+    """Reconstruct the complete ledger, including all unadapted failures, from this run."""
+    ids, suites = routes(pins), suite_names(pins)
+    info = package_info(target, pins, proof, a.group)
+    parts = {
+        frozenset(selection(pins, k, None, False)) for k in ("first", "socket", "containers", "remaining")
+    }
+    records = []
+    for mode, folders in (("initial", a.logs), ("repeat", a.repeat_logs), ("adapted", a.adapted_logs)):
+        for folder in folders:
+            require(folder.name == "captures", "Expected original capture directory")
+            rows, facts = attempt(
+                folder,
+                folder.parent / "result.log",
+                proof["binarySha256"],
+                ids,
+                suites,
+                service_catalog(pins),
+            )
+            if mode == "initial":
+                require(frozenset(rows) in parts, "Different first service set")
+                parts.remove(frozenset(rows))
+            else:
+                require(len(rows) == 1, "Repeat failed services separately")
+            if mode == "adapted":
+                require(rows.keys() <= {"package_info", "platform_package"}, "Unexpected adapter")
+            candidate_inputs(folder, pins, proof, rows, mode == "adapted", info)
+            records.append((mode, rows, facts))
+    rebuilt = summarize(ids, suites, records)
+    require(
+        not parts and receipt["excluded"] == ["soak"] and all(receipt[k] == v for k, v in rebuilt.items()),
+        "Different candidate service ledger",
+    )
+    for name in rebuilt["initialFailures"]:
+        history = rebuilt["attempts"][name]
+        require(
+            len(history) > 1 and history[1]["mode"] == "repeat" and all(row["exit"] for row in history[:-1]),
+            "Missing native service repeat or retry after success",
+        )
 
 
 def base(suite, folders, proof, group, batch):
@@ -220,17 +315,38 @@ def extra(folder, engine, synthetic, pins, proof, ids, repeat=False, trace=False
     return actual
 
 
+def check_engines(data, firefox_repeat, webkit_repeat):
+    """A diagnostic with a different input cannot replace either engine's native retry."""
+    for engine, repeated in (("firefox", firefox_repeat), ("webkit", webkit_repeat)):
+        first = data.get(engine, {})
+        require(first.keys() == CHANNELS.keys(), "Missing initial browser pair")
+        require(bool(first["terminal_browser"]["exit"]) == bool(repeated), "Wrong terminal repeat")
+
+
 def report(a):
     pins = read_pins(a.pins)
     matrix = a.matrix.resolve(strict=True)
-    review(matrix, pins)
-    src = context(matrix, pins)
-    _, p = checked_group(matrix, src, a.group)
+    candidate = review(matrix, pins)
+    src = joint_sources(candidate, matrix)[2] if candidate else context(matrix, pins)
+    target, p = checked_group(matrix, src, a.group)
     ref = reference(matrix, src, pins, a.group, p)
     receipt = json.loads(a.service.read_bytes())
     check_service(receipt, pins)
     paths = [*a.logs, *a.repeat_logs]
     require(len({d.resolve() for d in paths}) == len(paths), "Repeated service log directory")
+    if candidate:
+        browsers = [a.firefox, a.webkit, a.firefox_repeat, a.paste, a.webkit_repeat, *a.webkit_close]
+        require(
+            all(digest(d / "lab/scripts/rust_regression.py") == REGRESSION for d in browsers if d),
+            "Different browser regression runner",
+        )
+        fresh_copies(
+            matrix,
+            [d.parent for d in paths + a.adapted_logs] + [d for d in browsers if d],
+        )
+        candidate_logs(a, pins, p, target, receipt)
+    else:
+        require(not a.adapted_logs and not a.firefox_repeat, "Candidate options need an approved batch")
     original = base(receipt, a.logs, p, a.group, src[0]["batch"])
     later = repeats(receipt, a.repeat_logs)
     data = dict(
@@ -279,6 +395,12 @@ def report(a):
             a.webkit and data["extra"]["webkit"]["terminal_browser"]["exit"],
             "Repeat needs the original failure",
         )
+    if candidate:
+        check_engines(data["extra"], a.firefox_repeat, a.webkit_repeat)
+        if a.firefox_repeat:
+            data["extraRepeats"] = {
+                "firefox": extra(a.firefox_repeat, "firefox", False, pins, p, ids, repeat=True)
+            }
     with a.output.open("x") as f:
         print(json.dumps(data, indent=2, sort_keys=True), file=f)
     print(
@@ -291,6 +413,8 @@ def report(a):
     )
     for key, items in data["extra"].items():
         print(key, {k: row["exit"] for k, row in items.items()})
+    for key, items in data.get("extraRepeats", {}).items():
+        print(key + "-repeat", {k: row["exit"] for k, row in items.items()})
 
 
 if __name__ == "__main__":
@@ -302,7 +426,10 @@ if __name__ == "__main__":
     parser.add_argument(
         "--repeat-logs", type=Path, nargs="+", default=[], help="Retry captures in ledger order"
     )
+    parser.add_argument(
+        "--adapted-logs", type=Path, nargs="+", default=[], help="Candidate packaging checks only"
+    )
     parser.add_argument("--webkit-close", type=Path, action="append", default=[])
-    for k in ("firefox", "webkit", "paste", "webkit-repeat"):
+    for k in ("firefox", "webkit", "paste", "webkit-repeat", "firefox-repeat"):
         parser.add_argument("--" + k, type=Path)
     report(parser.parse_args())

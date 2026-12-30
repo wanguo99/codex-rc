@@ -2,8 +2,10 @@
 
 from hashlib import sha256
 import json
+import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -25,7 +27,7 @@ class ChannelBatches(unittest.TestCase):
         first = json.loads((original / "channels-C.json").read_bytes())
         self.assertEqual(len(lab.CASES), 17)
         self.assertEqual(sum(len(v.split()) for v in lab.CASES.values()), 58)
-        for number in ("001", "006", "007"):
+        for number in ("001", "006", "007", "010"):
             selected = pins(number)
             lab.review(lab.ROOT / f"docs/acceptance/{number}", selected)
             for name, (file, _) in lab.CHANNELS.items():
@@ -40,6 +42,137 @@ class ChannelBatches(unittest.TestCase):
             lab.review(original, pins("007"))
         with patch.object(lab, "git", return_value=b"changed"), self.assertRaises(ValueError):
             lab.review(original, pins("001"))
+
+    def test_same_backend_commit_does_not_authorize_another_candidate(self):
+        root = lab.ROOT / "docs/acceptance"
+        current = pins("010")
+        self.assertEqual(lab.review(root / "010", current), "010")
+        for number in ("007", "008", "009"):
+            wrong = pins(number)
+            self.assertEqual(current[lab.BE], wrong[lab.BE])
+            with self.subTest(other=number), self.assertRaises(ValueError):
+                lab.review(root / number, current)
+            with self.subTest(other_pins=number), self.assertRaises(ValueError):
+                lab.review(root / "010", wrong)
+
+    def test_cannot_reuse_earlier_captures_even_with_same_binary(self):
+        with TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            freeze = root / ".local/matrix/freeze.json"
+            freeze.parent.mkdir(parents=True)
+            freeze.write_text("{}")
+            run = root / "first"
+            captures = run / "captures"
+            captures.mkdir(parents=True)
+            (run / "result.log").touch()
+            original = captures / "live_scope.log"
+            original.touch()
+            lab.fresh_copies(root, [run])
+            with self.assertRaisesRegex(ValueError, "Repeated"):
+                lab.fresh_copies(root, [run, run])
+            linked = root / "alias"
+            linked.symlink_to(run)
+            with self.assertRaisesRegex(ValueError, "Linked"):
+                lab.fresh_copies(root, [linked])
+            os.utime(original, ns=(1, 1))
+            with self.assertRaisesRegex(ValueError, "pre-freeze"):
+                lab.fresh_copies(root, [run])
+
+    def test_candidate_needs_native_retry_before_any_alternative_input(self):
+        first = {"terminal_browser": {"exit": 1}, "workspace_presence": {"exit": 0}}
+        good = {k: {"exit": 0} for k in first}
+        data = {"firefox": first, "webkit": good, "firefox-synthetic-paste": good}
+        lab.check_engines(data, True, False)
+        for engines, ff, wk in (
+            (data, False, False),
+            (data, True, True),
+            ({"firefox": first}, True, False),
+            (dict(data, webkit=first), True, False),
+        ):
+            with self.assertRaises(ValueError):
+                lab.check_engines(engines, ff, wk)
+
+    def test_candidate_service_requires_original_split_and_unmodified_retries(self):
+        selected = pins("010")
+        a = SimpleNamespace(
+            group="C",
+            logs=[Path(k) / "captures" for k in ("first", "socket", "containers", "remaining")],
+            repeat_logs=[Path(k) / "captures" for k in ("late", "package_info")],
+            adapted_logs=[Path("adapted/captures")],
+        )
+        proof = dict(binarySha256="0" * 64)
+        ids = lab.routes(selected)
+        suites = lab.suite_names(selected)
+        fixtures, ledger = {}, []
+        for mode, paths in (("initial", a.logs), ("repeat", a.repeat_logs), ("adapted", a.adapted_logs)):
+            for path in paths:
+                label = path.parent.name
+                if mode == "initial":
+                    names = lab.selection(selected, label, None, False)
+                else:
+                    names = ["package_info" if mode == "adapted" else label]
+                failures = {"initial": {"late", "package_info"}, "repeat": {"package_info"}, "adapted": set()}
+                rows = {n: {"exit": int(n in failures[mode])} for n in names}
+                facts = {n: [] for n in names if not rows[n]["exit"]}
+                fixtures[path] = (rows, facts)
+                ledger.append((mode, rows, facts))
+        receipt = dict(lab.summarize(ids, suites, ledger), excluded=["soak"])
+
+        def collect():
+            lab.candidate_logs(a, selected, proof, None, receipt)
+
+        with (
+            patch.object(lab, "attempt", side_effect=lambda folder, *_: fixtures[folder]),
+            patch.object(lab, "package_info", return_value={}),
+            patch.object(lab, "candidate_inputs"),
+        ):
+            collect()
+            receipt["remainingFailures"] = ["late"]
+            with self.assertRaisesRegex(ValueError, "ledger"):
+                collect()
+            receipt["remainingFailures"] = []
+            a.repeat_logs.pop()
+            del receipt["attempts"]["package_info"][1]
+            with self.assertRaisesRegex(ValueError, "native service repeat"):
+                collect()
+            a.logs.append(a.logs[0])
+            with self.assertRaisesRegex(ValueError, "first service"):
+                collect()
+
+    def test_candidate_inputs_check_original_and_adjusted_packaging_separately(self):
+        with TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            dist = root / "lab/frontend/dist"
+            scripts = root / "lab/scripts"
+            inventory = root / "lab" / lab.REFRESH_PROOF
+            for folder in (dist, scripts, inventory.parent):
+                folder.mkdir(parents=True)
+            selected = pins("010")
+            rev = selected[lab.BE]
+            info = dict(rustCommit=rev, webCommit=selected["main"])
+            inventory.write_bytes(lab.git(lab.ROOT, "show", rev + ":" + lab.REFRESH_PROOF))
+            for name in ("index.html", "sw.js"):
+                (dist / name).write_text("input")
+            for name in (
+                "rust_regression.py",
+                *(n for n, _ in lab.CHANNELS.values()),
+                "test_rust_package_info.py",
+            ):
+                (scripts / name).write_bytes(lab.git(lab.ROOT, "show", rev + ":scripts/" + name))
+            proof = dict(frontendSha256=lab.manifest(dist)["sha256"])
+
+            def check(adapted):
+                lab.candidate_inputs(root / "captures", selected, proof, ["package_info"], adapted, info)
+
+            check(False)
+            file = scripts / "test_rust_package_info.py"
+            file.write_bytes(lab.adapter("package_info", file.read_bytes(), info))
+            check(True)
+            with self.assertRaisesRegex(ValueError, "driver"):
+                check(False)
+            (dist / "index.html").write_text("other")
+            with self.assertRaisesRegex(ValueError, "inputs"):
+                check(True)
 
     def test_incremental_reference_never_borrows_a_build(self):
         proof = dict(frontendSha256="web", run="selected")
