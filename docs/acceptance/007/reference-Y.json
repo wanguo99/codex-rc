@@ -1,0 +1,61 @@
+{
+  "batch": "0758f07e88b04e8ab9c79280b0d73ac0",
+  "groups": {
+    "A": {
+      "cases": {
+        "Y001": "ok",
+        "Y002": "ok",
+        "Y003": "ok",
+        "Y004": "ok",
+        "Y005": "ok",
+        "Y006": "ok",
+        "Y007": "ok",
+        "Y008": "ok",
+        "Y009": "ok",
+        "Y010": "ok",
+        "Y011": "ok",
+        "Y012": "ok",
+        "Y013": "ok",
+        "Y014": "ok",
+        "Y015": "ok",
+        "Y016": "ok",
+        "Y017": "ok",
+        "Y018": "ok",
+        "Y019": "ok"
+      },
+      "exit": 0,
+      "log": "450f0eea59e2fedc9370fb8a77f83720c4bc9f8e768dc8f6a5fae72abbefe6bb",
+      "run": "20261229T234418Z-58cb36753e4c4517ac38540a070f7031",
+      "web": "a60ffc8017a1ad46748dd5a148aaeb5f1fc199f2a018f75721d8fc52cf693b3a"
+    },
+    "B": {
+      "cases": {
+        "Y001": "ok",
+        "Y002": "ok",
+        "Y003": "ok",
+        "Y004": "ok",
+        "Y005": "ok",
+        "Y006": "ok",
+        "Y007": "ok",
+        "Y008": "ok",
+        "Y009": "ok",
+        "Y010": "ok",
+        "Y011": "ok",
+        "Y012": "ok",
+        "Y013": "ok",
+        "Y014": "ok",
+        "Y015": "ok",
+        "Y016": "ok",
+        "Y017": "ok",
+        "Y018": "ok",
+        "Y019": "ok"
+      },
+      "exit": 0,
+      "log": "ce0523b5144cbf6c1249b04e844f4b7dc1a2dea0e86cd6cbf68a578d270792c9",
+      "run": "20261229T234648Z-52cc61914f8f46bc986d813b52c5313d",
+      "web": "490142d2404cbef966462898a0967eadeb7ff0ea57dfafecde2cac5e6e68cf35"
+    }
+  },
+  "python": "315a1e8b986f4692015035fe19a591ed0c86f46a",
+  "scripts": "b302558d2a668e7209625077e6f33e460dc6140b"
+}

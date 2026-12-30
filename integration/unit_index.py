@@ -10,6 +10,7 @@ import tarfile
 
 from batch import ROOT, git, read_pins, require
 from coverage_index import BOOK, table
+from rust_archive import MATRIX_007
 from scripts.build.common import digest
 from scripts.build.python_tests import ids_sha256
 from verify_matrix import checked, expect
@@ -123,9 +124,32 @@ def observed(module, names, entry):
     return skipped
 
 
+def python_evidence(group, run, *, original):
+    """001 had independent B/C reruns. Never use them to fill another batch."""
+    backend = run["suites"]["backend"]
+    if not original:
+        require("separateBackend" not in run, "Review new backend attempt")
+    if group == "A" or (group == "B" and not original):
+        expect(backend, status="verified")
+    if group == "A":
+        expect(run["web"]["terminal-chromium"], exit=0, tests=4)
+    if original and group == "B":
+        expect(backend, status="not-run")
+        backend = expect(run["separateBackend"], status="verified")
+    if original and group == "C":
+        expect(backend, status="failed", exit=1)
+        expect(backend["python"], failed=["test_commercial_runtime_events"])
+        backend = run["separateBackend"]
+    if group in "CD":
+        expect(backend, status="incomplete", exit=2)
+    return backend["python"]
+
+
 def runs(folder, matrix):
     modules = None
     evidence = {}
+    original = matrix["batch"] == "82df2e9cf94b42e9a5402b0995879a91"
+    require(original or digest(folder / "matrix.json") == MATRIX_007, "Review Python build selection")
     for group in "ABCD":
         path = folder / f"engineering-{group}.json"
         proof = matrix["groups"][group]
@@ -136,20 +160,7 @@ def runs(folder, matrix):
             sameBinary=True,
             **{key: proof[key] for key in ("frontendSha256", "binarySha256", "profile", "cacheKey")},
         )
-        backend = run["suites"]["backend"]
-        if group == "A":
-            expect(backend, status="verified")
-            expect(run["web"]["terminal-chromium"], exit=0, tests=4)
-        if group == "B":
-            expect(backend, status="not-run")
-            backend = expect(run["separateBackend"], status="verified")
-        if group == "C":
-            expect(backend, status="failed", exit=1)
-            expect(backend["python"], failed=["test_commercial_runtime_events"])
-            backend = run["separateBackend"]
-        if group in "CD":
-            expect(backend, status="incomplete", exit=2)
-        report = backend["python"]
+        report = python_evidence(group, run, original=original)
         rows = report["modules"]
         require(
             not report.get("failed")

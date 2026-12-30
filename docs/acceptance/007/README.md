@@ -70,3 +70,5 @@ python3 -EsB -m unittest discover -s integration -p test_selection_observation.p
 [固定页面负载与焦点复验](performance.md)核对 2,000 个会话、1,200 条消息、90 次启动和 36 个视口脚本。A 的 4 个失败均复现，B 完成 18 个视口脚本。
 
 [重新进入目标](goal-reentry.md)保留管理标志改变后的两条入口。A 手动关窗前保留编辑，重开后显示原方案或无旧稿入口。
+
+[原版工程复验](engineering.md)按本批重新核对 Python 1,011 项、原版工作台 406 项、操作 58 项及 17 项主线直接检查。空名称模型仍入列。

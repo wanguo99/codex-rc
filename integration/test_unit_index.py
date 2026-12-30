@@ -4,10 +4,24 @@ import json
 import unittest
 
 from reference_cases import observations, selection
-from unit_index import declarations, ids_sha256, observed, reconcile
+from unit_index import declarations, ids_sha256, observed, python_evidence, reconcile
 
 
 class IndexTests(unittest.TestCase):
+    def test_batch_specific_selection_preserves_earlier_failures(self):
+        current = {"python": {"tests": 1011}, "status": "verified"}
+        archive = {"suites": {"backend": {"status": "not-run"}}, "separateBackend": current}
+        self.assertEqual(python_evidence("B", archive, original=True), current["python"])
+        with self.assertRaises(ValueError):
+            python_evidence("B", archive, original=False)
+        run = {"suites": {"backend": current}}
+        self.assertEqual(python_evidence("B", run, original=False), current["python"])
+        incomplete = {"suites": {"backend": dict(current, exit=2, status="incomplete")}}
+        for group in "CD":
+            self.assertEqual(python_evidence(group, incomplete, original=False), current["python"])
+            with self.assertRaises(ValueError):
+                python_evidence(group, run, original=False)
+
     def test_duplicate_and_wrong_class_are_rejected(self):
         head = "class TestScope:\n    def test_cached(self): pass\n"
         with self.assertRaisesRegex(ValueError, "Shadowed"):
