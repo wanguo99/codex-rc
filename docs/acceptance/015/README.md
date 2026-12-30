@@ -42,3 +42,5 @@ done
 python3 -EsB integration/selection_015.py publish integration/batches/015.json "$MATRIX" "$NEW/current.jsonl" \
   "$NEW/B" "$NEW/D" --groups B D --cases strip refusal
 ```
+
+[分支清单对照](../../comparison/015/ledger/README.md)将相对 001 和 010 的变化分开，保留 3 个已自报的功能差距。
