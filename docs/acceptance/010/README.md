@@ -80,3 +80,5 @@ python3 -EsB integration/engineering.py integration/batches/010.json docs/accept
 [与 007 逐项比对](../../comparison/010/triage/rust/changes.tsv)保留末次状态改变的 21 个输入。010 的 A、B 全量历史归档未完成，本处不作同批四组全量结论。
 
 [A、B 历史工作台](../../comparison/010/ui/README.md)已核对首轮、整组复验和拆分。每组首轮共 4,368 项，A 通过 4,162 项，B 通过 4,319 项，各跳过 1 项。预览挂载修订涉及的 16 条交互分内核列出直接与间接证据。
+
+[W16-214 上传过期复核](expired-upload.md)保留 D 在 6 个历史输入中的 12 次失败。页面模拟验证了控制读取先过期和上传先过期两种不同顺序，无法反推每次原始失败的具体触发点。已登记 [INT-067](../../issues/INT-067.md)。

@@ -1,0 +1,1961 @@
+{
+  "archives": {
+    "001C": {
+      "cases": {
+        "upload_receipt_pair-case-expired-narrow-rust-chromium": [
+          [
+            2239,
+            1,
+            2239,
+            "failed",
+            "W16-214",
+            35
+          ],
+          [
+            3922,
+            2,
+            1639,
+            "observed",
+            null,
+            null
+          ]
+        ],
+        "upload_receipt_pair-case-expired-narrow-rust-firefox": [
+          [
+            2240,
+            1,
+            2240,
+            "observed",
+            null,
+            null
+          ]
+        ],
+        "upload_receipt_pair-case-expired-narrow-rust-webkit": [
+          [
+            2241,
+            1,
+            2241,
+            "observed",
+            null,
+            null
+          ]
+        ],
+        "upload_receipt_pair-case-expired-rust-chromium": [
+          [
+            2242,
+            1,
+            2242,
+            "observed",
+            null,
+            null
+          ]
+        ],
+        "upload_receipt_pair-case-expired-rust-firefox": [
+          [
+            2243,
+            1,
+            2243,
+            "observed",
+            null,
+            null
+          ]
+        ],
+        "upload_receipt_pair-case-expired-rust-webkit": [
+          [
+            2244,
+            1,
+            2244,
+            "observed",
+            null,
+            null
+          ]
+        ]
+      },
+      "jobsSha256": "f3d52e0d880a0c61af1e932b19567d56d5e5722a64826bf323616dafa6c9a9ac"
+    },
+    "001D": {
+      "cases": {
+        "upload_receipt_pair-case-expired-narrow-rust-chromium": [
+          [
+            2239,
+            1,
+            2239,
+            "failed",
+            "W16-214",
+            35
+          ],
+          [
+            3881,
+            2,
+            1598,
+            "observed",
+            null,
+            null
+          ]
+        ],
+        "upload_receipt_pair-case-expired-narrow-rust-firefox": [
+          [
+            2240,
+            1,
+            2240,
+            "failed",
+            "W16-214",
+            35
+          ],
+          [
+            3882,
+            2,
+            1599,
+            "observed",
+            null,
+            null
+          ]
+        ],
+        "upload_receipt_pair-case-expired-narrow-rust-webkit": [
+          [
+            2241,
+            1,
+            2241,
+            "observed",
+            null,
+            null
+          ]
+        ],
+        "upload_receipt_pair-case-expired-rust-chromium": [
+          [
+            2242,
+            1,
+            2242,
+            "observed",
+            null,
+            null
+          ]
+        ],
+        "upload_receipt_pair-case-expired-rust-firefox": [
+          [
+            2243,
+            1,
+            2243,
+            "failed",
+            "W16-214",
+            35
+          ],
+          [
+            3883,
+            2,
+            1600,
+            "failed",
+            "W16-214",
+            35
+          ]
+        ],
+        "upload_receipt_pair-case-expired-rust-webkit": [
+          [
+            2244,
+            1,
+            2244,
+            "observed",
+            null,
+            null
+          ]
+        ]
+      },
+      "jobsSha256": "d47b9861289d0b355598643e7dd3fe460f1d49a00b29109a8dabd19b52542c43"
+    },
+    "007C": {
+      "cases": {
+        "upload_receipt_pair-case-expired-narrow-rust-chromium": [
+          [
+            2239,
+            1,
+            2239,
+            "failed",
+            "W16-214",
+            35
+          ],
+          [
+            3924,
+            5,
+            29,
+            "observed",
+            null,
+            null
+          ]
+        ],
+        "upload_receipt_pair-case-expired-narrow-rust-firefox": [
+          [
+            2240,
+            1,
+            2240,
+            "failed",
+            "W16-214",
+            35
+          ],
+          [
+            3925,
+            5,
+            30,
+            "failed",
+            "W16-214",
+            35
+          ]
+        ],
+        "upload_receipt_pair-case-expired-narrow-rust-webkit": [
+          [
+            2241,
+            1,
+            2241,
+            "observed",
+            null,
+            null
+          ]
+        ],
+        "upload_receipt_pair-case-expired-rust-chromium": [
+          [
+            2242,
+            1,
+            2242,
+            "observed",
+            null,
+            null
+          ]
+        ],
+        "upload_receipt_pair-case-expired-rust-firefox": [
+          [
+            2244,
+            1,
+            2244,
+            "failed",
+            "W16-214",
+            35
+          ],
+          [
+            3926,
+            5,
+            31,
+            "failed",
+            "W16-214",
+            35
+          ]
+        ],
+        "upload_receipt_pair-case-expired-rust-webkit": [
+          [
+            2243,
+            1,
+            2243,
+            "observed",
+            null,
+            null
+          ]
+        ]
+      },
+      "jobsSha256": "462b4ec5dfd03557a5f36199a904b156baf679d1319f7467fd189a2ccb128c3a"
+    },
+    "007D": {
+      "cases": {
+        "upload_receipt_pair-case-expired-narrow-rust-chromium": [
+          [
+            2239,
+            1,
+            2239,
+            "observed",
+            null,
+            null
+          ]
+        ],
+        "upload_receipt_pair-case-expired-narrow-rust-firefox": [
+          [
+            2240,
+            1,
+            2240,
+            "observed",
+            null,
+            null
+          ]
+        ],
+        "upload_receipt_pair-case-expired-narrow-rust-webkit": [
+          [
+            2241,
+            1,
+            2241,
+            "observed",
+            null,
+            null
+          ]
+        ],
+        "upload_receipt_pair-case-expired-rust-chromium": [
+          [
+            2242,
+            1,
+            2242,
+            "observed",
+            null,
+            null
+          ]
+        ],
+        "upload_receipt_pair-case-expired-rust-firefox": [
+          [
+            2243,
+            1,
+            2243,
+            "failed",
+            "W16-214",
+            35
+          ],
+          [
+            3873,
+            5,
+            40,
+            "observed",
+            null,
+            null
+          ]
+        ],
+        "upload_receipt_pair-case-expired-rust-webkit": [
+          [
+            2244,
+            1,
+            2244,
+            "observed",
+            null,
+            null
+          ]
+        ]
+      },
+      "jobsSha256": "36f5eac875374d65e3187da1d98c1f81ee0e0659da2d3e2515c1bbc39797c574"
+    },
+    "010C": {
+      "cases": {
+        "upload_receipt_pair-case-button-narrow-rust-chromium": [
+          [
+            2226,
+            1,
+            2226,
+            "failed",
+            "login",
+            152
+          ],
+          [
+            3912,
+            6,
+            190,
+            "failed",
+            "login",
+            152
+          ]
+        ],
+        "upload_receipt_pair-case-button-narrow-rust-firefox": [
+          [
+            2230,
+            1,
+            2230,
+            "failed",
+            "login",
+            152
+          ],
+          [
+            3916,
+            6,
+            194,
+            "failed",
+            "login",
+            152
+          ]
+        ],
+        "upload_receipt_pair-case-button-narrow-rust-webkit": [
+          [
+            2228,
+            1,
+            2228,
+            "failed",
+            "login",
+            152
+          ],
+          [
+            3914,
+            6,
+            192,
+            "failed",
+            "login",
+            152
+          ]
+        ],
+        "upload_receipt_pair-case-button-rust-chromium": [
+          [
+            2229,
+            1,
+            2229,
+            "failed",
+            "login",
+            152
+          ],
+          [
+            3915,
+            6,
+            193,
+            "failed",
+            "login",
+            152
+          ]
+        ],
+        "upload_receipt_pair-case-button-rust-firefox": [
+          [
+            2233,
+            1,
+            2233,
+            "failed",
+            "login",
+            152
+          ],
+          [
+            3919,
+            6,
+            197,
+            "failed",
+            "login",
+            152
+          ]
+        ],
+        "upload_receipt_pair-case-button-rust-webkit": [
+          [
+            2231,
+            1,
+            2231,
+            "failed",
+            "login",
+            152
+          ],
+          [
+            3917,
+            6,
+            195,
+            "failed",
+            "login",
+            152
+          ]
+        ],
+        "upload_receipt_pair-case-enter-narrow-rust-chromium": [
+          [
+            2232,
+            1,
+            2232,
+            "failed",
+            "login",
+            152
+          ],
+          [
+            3918,
+            6,
+            196,
+            "failed",
+            "login",
+            152
+          ]
+        ],
+        "upload_receipt_pair-case-enter-narrow-rust-firefox": [
+          [
+            2236,
+            1,
+            2236,
+            "failed",
+            "login",
+            152
+          ],
+          [
+            3922,
+            6,
+            200,
+            "failed",
+            "login",
+            152
+          ]
+        ],
+        "upload_receipt_pair-case-enter-narrow-rust-webkit": [
+          [
+            2234,
+            1,
+            2234,
+            "failed",
+            "login",
+            152
+          ],
+          [
+            3920,
+            6,
+            198,
+            "failed",
+            "login",
+            152
+          ]
+        ],
+        "upload_receipt_pair-case-enter-rust-chromium": [
+          [
+            2235,
+            1,
+            2235,
+            "failed",
+            "login",
+            152
+          ],
+          [
+            3921,
+            6,
+            199,
+            "failed",
+            "login",
+            152
+          ]
+        ],
+        "upload_receipt_pair-case-enter-rust-firefox": [
+          [
+            2239,
+            1,
+            2239,
+            "failed",
+            "login",
+            152
+          ],
+          [
+            3925,
+            6,
+            203,
+            "failed",
+            "login",
+            152
+          ]
+        ],
+        "upload_receipt_pair-case-enter-rust-webkit": [
+          [
+            2238,
+            1,
+            2238,
+            "failed",
+            "login",
+            152
+          ],
+          [
+            3923,
+            6,
+            201,
+            "failed",
+            "login",
+            152
+          ]
+        ],
+        "upload_receipt_pair-case-expired-narrow-rust-chromium": [
+          [
+            2237,
+            1,
+            2237,
+            "observed",
+            null,
+            null
+          ]
+        ],
+        "upload_receipt_pair-case-expired-narrow-rust-firefox": [
+          [
+            2242,
+            1,
+            2242,
+            "observed",
+            null,
+            null
+          ]
+        ],
+        "upload_receipt_pair-case-expired-narrow-rust-webkit": [
+          [
+            2240,
+            1,
+            2240,
+            "observed",
+            null,
+            null
+          ]
+        ],
+        "upload_receipt_pair-case-expired-rust-chromium": [
+          [
+            2241,
+            1,
+            2241,
+            "observed",
+            null,
+            null
+          ]
+        ],
+        "upload_receipt_pair-case-expired-rust-firefox": [
+          [
+            2245,
+            1,
+            2245,
+            "observed",
+            null,
+            null
+          ]
+        ],
+        "upload_receipt_pair-case-expired-rust-webkit": [
+          [
+            2243,
+            1,
+            2243,
+            "observed",
+            null,
+            null
+          ]
+        ],
+        "upload_receipt_pair-case-limits-narrow-rust-chromium": [
+          [
+            2244,
+            1,
+            2244,
+            "observed",
+            null,
+            null
+          ]
+        ],
+        "upload_receipt_pair-case-limits-narrow-rust-firefox": [
+          [
+            2248,
+            1,
+            2248,
+            "observed",
+            null,
+            null
+          ]
+        ],
+        "upload_receipt_pair-case-limits-narrow-rust-webkit": [
+          [
+            2246,
+            1,
+            2246,
+            "observed",
+            null,
+            null
+          ]
+        ],
+        "upload_receipt_pair-case-limits-rust-chromium": [
+          [
+            2247,
+            1,
+            2247,
+            "observed",
+            null,
+            null
+          ]
+        ],
+        "upload_receipt_pair-case-limits-rust-firefox": [
+          [
+            2251,
+            1,
+            2251,
+            "observed",
+            null,
+            null
+          ]
+        ],
+        "upload_receipt_pair-case-limits-rust-webkit": [
+          [
+            2249,
+            1,
+            2249,
+            "observed",
+            null,
+            null
+          ]
+        ],
+        "upload_receipt_pair-case-malformed-narrow-rust-chromium": [
+          [
+            2250,
+            1,
+            2250,
+            "failed",
+            "FE6.Rust.upload.blocked",
+            35
+          ],
+          [
+            3924,
+            6,
+            202,
+            "failed",
+            "FE6.Rust.upload.blocked",
+            35
+          ]
+        ],
+        "upload_receipt_pair-case-malformed-narrow-rust-firefox": [
+          [
+            2254,
+            1,
+            2254,
+            "failed",
+            "FE6.Rust.upload.blocked",
+            35
+          ],
+          [
+            3929,
+            6,
+            207,
+            "failed",
+            "FE6.Rust.upload.blocked",
+            35
+          ]
+        ],
+        "upload_receipt_pair-case-malformed-narrow-rust-webkit": [
+          [
+            2252,
+            1,
+            2252,
+            "failed",
+            "FE6.Rust.upload.blocked",
+            35
+          ],
+          [
+            3926,
+            6,
+            204,
+            "failed",
+            "FE6.Rust.upload.blocked",
+            35
+          ]
+        ],
+        "upload_receipt_pair-case-malformed-rust-chromium": [
+          [
+            2253,
+            1,
+            2253,
+            "failed",
+            "FE6.Rust.upload.blocked",
+            35
+          ],
+          [
+            3927,
+            6,
+            205,
+            "failed",
+            "FE6.Rust.upload.blocked",
+            35
+          ]
+        ],
+        "upload_receipt_pair-case-malformed-rust-firefox": [
+          [
+            2256,
+            1,
+            2256,
+            "failed",
+            "FE6.Rust.upload.blocked",
+            35
+          ],
+          [
+            3930,
+            6,
+            208,
+            "failed",
+            "FE6.Rust.upload.blocked",
+            35
+          ]
+        ],
+        "upload_receipt_pair-case-malformed-rust-webkit": [
+          [
+            2255,
+            1,
+            2255,
+            "failed",
+            "FE6.Rust.upload.blocked",
+            35
+          ],
+          [
+            3928,
+            6,
+            206,
+            "failed",
+            "FE6.Rust.upload.blocked",
+            35
+          ]
+        ]
+      },
+      "jobsSha256": "41514794fd533053de86129c01111389a22ebd05a6ae93340efc1a66a9c1c0ea"
+    },
+    "010D": {
+      "cases": {
+        "upload_receipt_pair-case-button-narrow-rust-chromium": [
+          [
+            2227,
+            1,
+            2227,
+            "failed",
+            "login",
+            152
+          ],
+          [
+            3858,
+            6,
+            192,
+            "failed",
+            "login",
+            152
+          ]
+        ],
+        "upload_receipt_pair-case-button-narrow-rust-firefox": [
+          [
+            2230,
+            1,
+            2230,
+            "failed",
+            "login",
+            152
+          ],
+          [
+            3861,
+            6,
+            195,
+            "failed",
+            "login",
+            152
+          ]
+        ],
+        "upload_receipt_pair-case-button-narrow-rust-webkit": [
+          [
+            2229,
+            1,
+            2229,
+            "failed",
+            "login",
+            152
+          ],
+          [
+            3860,
+            6,
+            194,
+            "failed",
+            "login",
+            152
+          ]
+        ],
+        "upload_receipt_pair-case-button-rust-chromium": [
+          [
+            2228,
+            1,
+            2228,
+            "failed",
+            "login",
+            152
+          ],
+          [
+            3859,
+            6,
+            193,
+            "failed",
+            "login",
+            152
+          ]
+        ],
+        "upload_receipt_pair-case-button-rust-firefox": [
+          [
+            2233,
+            1,
+            2233,
+            "failed",
+            "login",
+            152
+          ],
+          [
+            3864,
+            6,
+            198,
+            "failed",
+            "login",
+            152
+          ]
+        ],
+        "upload_receipt_pair-case-button-rust-webkit": [
+          [
+            2231,
+            1,
+            2231,
+            "failed",
+            "login",
+            152
+          ],
+          [
+            3862,
+            6,
+            196,
+            "failed",
+            "login",
+            152
+          ]
+        ],
+        "upload_receipt_pair-case-enter-narrow-rust-chromium": [
+          [
+            2232,
+            1,
+            2232,
+            "failed",
+            "login",
+            152
+          ],
+          [
+            3863,
+            6,
+            197,
+            "failed",
+            "login",
+            152
+          ]
+        ],
+        "upload_receipt_pair-case-enter-narrow-rust-firefox": [
+          [
+            2236,
+            1,
+            2236,
+            "failed",
+            "login",
+            152
+          ],
+          [
+            3867,
+            6,
+            201,
+            "failed",
+            "login",
+            152
+          ]
+        ],
+        "upload_receipt_pair-case-enter-narrow-rust-webkit": [
+          [
+            2235,
+            1,
+            2235,
+            "failed",
+            "login",
+            152
+          ],
+          [
+            3866,
+            6,
+            200,
+            "failed",
+            "login",
+            152
+          ]
+        ],
+        "upload_receipt_pair-case-enter-rust-chromium": [
+          [
+            2234,
+            1,
+            2234,
+            "failed",
+            "login",
+            152
+          ],
+          [
+            3865,
+            6,
+            199,
+            "failed",
+            "login",
+            152
+          ]
+        ],
+        "upload_receipt_pair-case-enter-rust-firefox": [
+          [
+            2239,
+            1,
+            2239,
+            "failed",
+            "login",
+            152
+          ],
+          [
+            3870,
+            6,
+            204,
+            "failed",
+            "login",
+            152
+          ]
+        ],
+        "upload_receipt_pair-case-enter-rust-webkit": [
+          [
+            2237,
+            1,
+            2237,
+            "failed",
+            "login",
+            152
+          ],
+          [
+            3868,
+            6,
+            202,
+            "failed",
+            "login",
+            152
+          ]
+        ],
+        "upload_receipt_pair-case-expired-narrow-rust-chromium": [
+          [
+            2238,
+            1,
+            2238,
+            "failed",
+            "W16-214",
+            35
+          ],
+          [
+            3869,
+            6,
+            203,
+            "failed",
+            "W16-214",
+            35
+          ]
+        ],
+        "upload_receipt_pair-case-expired-narrow-rust-firefox": [
+          [
+            2242,
+            1,
+            2242,
+            "failed",
+            "W16-214",
+            35
+          ],
+          [
+            3873,
+            6,
+            207,
+            "failed",
+            "W16-214",
+            35
+          ]
+        ],
+        "upload_receipt_pair-case-expired-narrow-rust-webkit": [
+          [
+            2240,
+            1,
+            2240,
+            "failed",
+            "W16-214",
+            35
+          ],
+          [
+            3871,
+            6,
+            205,
+            "failed",
+            "W16-214",
+            35
+          ]
+        ],
+        "upload_receipt_pair-case-expired-rust-chromium": [
+          [
+            2241,
+            1,
+            2241,
+            "failed",
+            "W16-214",
+            35
+          ],
+          [
+            3872,
+            6,
+            206,
+            "failed",
+            "W16-214",
+            35
+          ]
+        ],
+        "upload_receipt_pair-case-expired-rust-firefox": [
+          [
+            2245,
+            1,
+            2245,
+            "failed",
+            "W16-214",
+            35
+          ],
+          [
+            3875,
+            6,
+            209,
+            "failed",
+            "W16-214",
+            35
+          ]
+        ],
+        "upload_receipt_pair-case-expired-rust-webkit": [
+          [
+            2243,
+            1,
+            2243,
+            "failed",
+            "W16-214",
+            35
+          ],
+          [
+            3874,
+            6,
+            208,
+            "failed",
+            "W16-214",
+            35
+          ]
+        ],
+        "upload_receipt_pair-case-limits-narrow-rust-chromium": [
+          [
+            2244,
+            1,
+            2244,
+            "observed",
+            null,
+            null
+          ]
+        ],
+        "upload_receipt_pair-case-limits-narrow-rust-firefox": [
+          [
+            2248,
+            1,
+            2248,
+            "observed",
+            null,
+            null
+          ]
+        ],
+        "upload_receipt_pair-case-limits-narrow-rust-webkit": [
+          [
+            2247,
+            1,
+            2247,
+            "observed",
+            null,
+            null
+          ]
+        ],
+        "upload_receipt_pair-case-limits-rust-chromium": [
+          [
+            2246,
+            1,
+            2246,
+            "observed",
+            null,
+            null
+          ]
+        ],
+        "upload_receipt_pair-case-limits-rust-firefox": [
+          [
+            2251,
+            1,
+            2251,
+            "observed",
+            null,
+            null
+          ]
+        ],
+        "upload_receipt_pair-case-limits-rust-webkit": [
+          [
+            2249,
+            1,
+            2249,
+            "observed",
+            null,
+            null
+          ]
+        ],
+        "upload_receipt_pair-case-malformed-narrow-rust-chromium": [
+          [
+            2250,
+            1,
+            2250,
+            "failed",
+            "FE6.Rust.upload.blocked",
+            35
+          ],
+          [
+            3876,
+            6,
+            210,
+            "failed",
+            "FE6.Rust.upload.blocked",
+            35
+          ]
+        ],
+        "upload_receipt_pair-case-malformed-narrow-rust-firefox": [
+          [
+            2253,
+            1,
+            2253,
+            "failed",
+            "FE6.Rust.upload.blocked",
+            35
+          ],
+          [
+            3878,
+            6,
+            212,
+            "failed",
+            "FE6.Rust.upload.blocked",
+            35
+          ]
+        ],
+        "upload_receipt_pair-case-malformed-narrow-rust-webkit": [
+          [
+            2252,
+            1,
+            2252,
+            "failed",
+            "FE6.Rust.upload.blocked",
+            35
+          ],
+          [
+            3877,
+            6,
+            211,
+            "failed",
+            "FE6.Rust.upload.blocked",
+            35
+          ]
+        ],
+        "upload_receipt_pair-case-malformed-rust-chromium": [
+          [
+            2254,
+            1,
+            2254,
+            "failed",
+            "FE6.Rust.upload.blocked",
+            35
+          ],
+          [
+            3879,
+            6,
+            213,
+            "failed",
+            "FE6.Rust.upload.blocked",
+            35
+          ]
+        ],
+        "upload_receipt_pair-case-malformed-rust-firefox": [
+          [
+            2257,
+            1,
+            2257,
+            "failed",
+            "FE6.Rust.upload.blocked",
+            35
+          ],
+          [
+            3883,
+            6,
+            217,
+            "failed",
+            "FE6.Rust.upload.blocked",
+            35
+          ]
+        ],
+        "upload_receipt_pair-case-malformed-rust-webkit": [
+          [
+            2255,
+            1,
+            2255,
+            "failed",
+            "FE6.Rust.upload.blocked",
+            35
+          ],
+          [
+            3880,
+            6,
+            214,
+            "failed",
+            "FE6.Rust.upload.blocked",
+            35
+          ]
+        ]
+      },
+      "jobsSha256": "1ec269bb0fc9a59f45e5a6dfef9a45bac6aa57f32661487bf372cd7bc03a3df6"
+    }
+  },
+  "asyncCallers": {
+    "observations": {
+      "chromium": [
+        {
+          "anonymous": true,
+          "deny": "H086",
+          "engine": "chromium",
+          "events": 1,
+          "files": [],
+          "login": true,
+          "matched": true,
+          "other401": 0,
+          "phase": "complete",
+          "readSites": [
+            [
+              33856
+            ]
+          ],
+          "replies": [
+            [
+              "H086",
+              401
+            ],
+            [
+              "H027",
+              200
+            ]
+          ],
+          "requests": [
+            "H086",
+            "H027"
+          ],
+          "version": "158.0.8127.18",
+          "view": "desktop",
+          "workspaces": 0,
+          "writes": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "anonymous": true,
+          "deny": "H101",
+          "engine": "chromium",
+          "events": 1,
+          "files": [
+            "first"
+          ],
+          "login": true,
+          "matched": true,
+          "other401": 0,
+          "phase": "complete",
+          "readSites": [
+            [
+              33856
+            ]
+          ],
+          "replies": [
+            [
+              "H086",
+              200
+            ],
+            [
+              "H101",
+              401
+            ],
+            [
+              "H027",
+              200
+            ]
+          ],
+          "requests": [
+            "H086",
+            "H101",
+            "H027"
+          ],
+          "version": "158.0.8127.18",
+          "view": "desktop",
+          "workspaces": 0,
+          "writes": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "anonymous": true,
+          "deny": "H086",
+          "engine": "chromium",
+          "events": 1,
+          "files": [],
+          "login": true,
+          "matched": true,
+          "other401": 0,
+          "phase": "complete",
+          "readSites": [
+            [
+              33856
+            ]
+          ],
+          "replies": [
+            [
+              "H086",
+              401
+            ],
+            [
+              "H027",
+              200
+            ]
+          ],
+          "requests": [
+            "H086",
+            "H027"
+          ],
+          "version": "158.0.8127.18",
+          "view": "touch",
+          "workspaces": 0,
+          "writes": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "anonymous": true,
+          "deny": "H101",
+          "engine": "chromium",
+          "events": 1,
+          "files": [
+            "first"
+          ],
+          "login": true,
+          "matched": true,
+          "other401": 0,
+          "phase": "complete",
+          "readSites": [
+            [
+              33856
+            ]
+          ],
+          "replies": [
+            [
+              "H086",
+              200
+            ],
+            [
+              "H101",
+              401
+            ],
+            [
+              "H027",
+              200
+            ]
+          ],
+          "requests": [
+            "H086",
+            "H101",
+            "H027"
+          ],
+          "version": "158.0.8127.18",
+          "view": "touch",
+          "workspaces": 0,
+          "writes": [
+            0,
+            0,
+            0
+          ]
+        }
+      ]
+    },
+    "source": {
+      "batch": "98c1af6c168e4b39a98d1f5aa26a67f4",
+      "exit": {
+        "chromium": 0
+      },
+      "group": "D",
+      "job": "d52b2d39e1c54e5bc3dd72387cf8b66a28b8fe06087f4c23f4b607c5c6286766",
+      "logs": {
+        "chromium": "7b15eddd0a6c69cc6d54d06af68854bc2999da3e9795ed177379349eebb17e74"
+      },
+      "pins": {
+        "feature/rust-rc-backend": "cae2643a52434faa51f41bb3566dc2fc7e86dab3",
+        "feature/rust-rc-frontend": "7b73c57cfefd52cd07a0a1e485b2f6ae6a04360f",
+        "feature/rust-rc-integration": "8ec1d1c8f1942dbeb08b129007a86b12f44f91e9",
+        "main": "315a1e8b986f4692015035fe19a591ed0c86f46a"
+      },
+      "probe": "c39bb90f2fdc55cb5decf0423a20262a58f71c0058f6d7eace6ee1e672f8ad96",
+      "run": "20261230T032213Z-59c0984499ec444fbcd3ec1b3c60e946",
+      "web": "8e5be44789a1faf53ab79810cad78cab7a8e124f1109246e5b90770ed80dc02e"
+    }
+  },
+  "first": {
+    "observations": {
+      "chromium": [
+        {
+          "anonymous": true,
+          "deny": "H086",
+          "engine": "chromium",
+          "events": 1,
+          "files": [],
+          "login": true,
+          "matched": false,
+          "other401": 0,
+          "phase": "complete",
+          "readSites": [
+            []
+          ],
+          "replies": [
+            [
+              "H086",
+              401
+            ],
+            [
+              "H027",
+              200
+            ]
+          ],
+          "requests": [
+            "H086",
+            "H027"
+          ],
+          "version": "158.0.8127.18",
+          "view": "desktop",
+          "workspaces": 0,
+          "writes": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "anonymous": true,
+          "deny": "H101",
+          "engine": "chromium",
+          "events": 1,
+          "files": [
+            "first"
+          ],
+          "login": true,
+          "matched": false,
+          "other401": 0,
+          "phase": "complete",
+          "readSites": [
+            []
+          ],
+          "replies": [
+            [
+              "H086",
+              200
+            ],
+            [
+              "H101",
+              401
+            ],
+            [
+              "H027",
+              200
+            ]
+          ],
+          "requests": [
+            "H086",
+            "H101",
+            "H027"
+          ],
+          "version": "158.0.8127.18",
+          "view": "desktop",
+          "workspaces": 0,
+          "writes": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "anonymous": true,
+          "deny": "H086",
+          "engine": "chromium",
+          "events": 1,
+          "files": [],
+          "login": true,
+          "matched": false,
+          "other401": 0,
+          "phase": "complete",
+          "readSites": [
+            []
+          ],
+          "replies": [
+            [
+              "H086",
+              401
+            ],
+            [
+              "H027",
+              200
+            ]
+          ],
+          "requests": [
+            "H086",
+            "H027"
+          ],
+          "version": "158.0.8127.18",
+          "view": "touch",
+          "workspaces": 0,
+          "writes": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "anonymous": true,
+          "deny": "H101",
+          "engine": "chromium",
+          "events": 1,
+          "files": [
+            "first"
+          ],
+          "login": true,
+          "matched": false,
+          "other401": 0,
+          "phase": "complete",
+          "readSites": [
+            []
+          ],
+          "replies": [
+            [
+              "H086",
+              200
+            ],
+            [
+              "H101",
+              401
+            ],
+            [
+              "H027",
+              200
+            ]
+          ],
+          "requests": [
+            "H086",
+            "H101",
+            "H027"
+          ],
+          "version": "158.0.8127.18",
+          "view": "touch",
+          "workspaces": 0,
+          "writes": [
+            0,
+            0,
+            0
+          ]
+        }
+      ],
+      "firefox": [
+        {
+          "anonymous": true,
+          "deny": "H086",
+          "engine": "firefox",
+          "events": 1,
+          "files": [],
+          "login": true,
+          "matched": true,
+          "other401": 0,
+          "phase": "complete",
+          "readSites": [],
+          "replies": [
+            [
+              "H086",
+              401
+            ],
+            [
+              "H027",
+              200
+            ]
+          ],
+          "requests": [
+            "H086",
+            "H027"
+          ],
+          "version": "159.0",
+          "view": "desktop",
+          "workspaces": 0,
+          "writes": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "anonymous": true,
+          "deny": "H101",
+          "engine": "firefox",
+          "events": 1,
+          "files": [
+            "first"
+          ],
+          "login": true,
+          "matched": true,
+          "other401": 0,
+          "phase": "complete",
+          "readSites": [],
+          "replies": [
+            [
+              "H086",
+              200
+            ],
+            [
+              "H101",
+              401
+            ],
+            [
+              "H027",
+              200
+            ]
+          ],
+          "requests": [
+            "H086",
+            "H101",
+            "H027"
+          ],
+          "version": "159.0",
+          "view": "desktop",
+          "workspaces": 0,
+          "writes": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "anonymous": true,
+          "deny": "H086",
+          "engine": "firefox",
+          "events": 1,
+          "files": [],
+          "login": true,
+          "matched": true,
+          "other401": 0,
+          "phase": "complete",
+          "readSites": [],
+          "replies": [
+            [
+              "H086",
+              401
+            ],
+            [
+              "H027",
+              200
+            ]
+          ],
+          "requests": [
+            "H086",
+            "H027"
+          ],
+          "version": "159.0",
+          "view": "touch",
+          "workspaces": 0,
+          "writes": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "anonymous": true,
+          "deny": "H101",
+          "engine": "firefox",
+          "events": 1,
+          "files": [
+            "first"
+          ],
+          "login": true,
+          "matched": true,
+          "other401": 0,
+          "phase": "complete",
+          "readSites": [],
+          "replies": [
+            [
+              "H086",
+              200
+            ],
+            [
+              "H101",
+              401
+            ],
+            [
+              "H027",
+              200
+            ]
+          ],
+          "requests": [
+            "H086",
+            "H101",
+            "H027"
+          ],
+          "version": "159.0",
+          "view": "touch",
+          "workspaces": 0,
+          "writes": [
+            0,
+            0,
+            0
+          ]
+        }
+      ],
+      "webkit": [
+        {
+          "anonymous": true,
+          "deny": "H086",
+          "engine": "webkit",
+          "events": 1,
+          "files": [],
+          "login": true,
+          "matched": true,
+          "other401": 0,
+          "phase": "complete",
+          "readSites": [],
+          "replies": [
+            [
+              "H086",
+              401
+            ],
+            [
+              "H027",
+              200
+            ]
+          ],
+          "requests": [
+            "H086",
+            "H027"
+          ],
+          "version": "27.2",
+          "view": "desktop",
+          "workspaces": 0,
+          "writes": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "anonymous": true,
+          "deny": "H101",
+          "engine": "webkit",
+          "events": 1,
+          "files": [
+            "first"
+          ],
+          "login": true,
+          "matched": true,
+          "other401": 0,
+          "phase": "complete",
+          "readSites": [],
+          "replies": [
+            [
+              "H086",
+              200
+            ],
+            [
+              "H101",
+              401
+            ],
+            [
+              "H027",
+              200
+            ]
+          ],
+          "requests": [
+            "H086",
+            "H101",
+            "H027"
+          ],
+          "version": "27.2",
+          "view": "desktop",
+          "workspaces": 0,
+          "writes": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "anonymous": true,
+          "deny": "H086",
+          "engine": "webkit",
+          "events": 1,
+          "files": [],
+          "login": true,
+          "matched": true,
+          "other401": 0,
+          "phase": "complete",
+          "readSites": [],
+          "replies": [
+            [
+              "H086",
+              401
+            ],
+            [
+              "H027",
+              200
+            ]
+          ],
+          "requests": [
+            "H086",
+            "H027"
+          ],
+          "version": "27.2",
+          "view": "touch",
+          "workspaces": 0,
+          "writes": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "anonymous": true,
+          "deny": "H101",
+          "engine": "webkit",
+          "events": 1,
+          "files": [
+            "first"
+          ],
+          "login": true,
+          "matched": true,
+          "other401": 0,
+          "phase": "complete",
+          "readSites": [],
+          "replies": [
+            [
+              "H086",
+              200
+            ],
+            [
+              "H101",
+              401
+            ],
+            [
+              "H027",
+              200
+            ]
+          ],
+          "requests": [
+            "H086",
+            "H101",
+            "H027"
+          ],
+          "version": "27.2",
+          "view": "touch",
+          "workspaces": 0,
+          "writes": [
+            0,
+            0,
+            0
+          ]
+        }
+      ]
+    },
+    "source": {
+      "batch": "98c1af6c168e4b39a98d1f5aa26a67f4",
+      "exit": {
+        "chromium": 1,
+        "firefox": 0,
+        "webkit": 0
+      },
+      "group": "D",
+      "job": "34564dffdedb3db9935f0e757bd4203d9be03351948d87a7db180056117a4203",
+      "logs": {
+        "chromium": "67e909d71de0e9f0e0d730080832c3e7156d023743183d8cb7f96b6faad4bac1",
+        "firefox": "0a44ca891850bfe51390764cce600f69ee5175eed6d562bbe80f7e6c65cc3105",
+        "webkit": "6fa821f6ba07e5b3945d62ce41384d75d9874934b2cf927721333300e4b484c8"
+      },
+      "pins": {
+        "feature/rust-rc-backend": "cae2643a52434faa51f41bb3566dc2fc7e86dab3",
+        "feature/rust-rc-frontend": "7b73c57cfefd52cd07a0a1e485b2f6ae6a04360f",
+        "feature/rust-rc-integration": "8ec1d1c8f1942dbeb08b129007a86b12f44f91e9",
+        "main": "315a1e8b986f4692015035fe19a591ed0c86f46a"
+      },
+      "probe": "c060cb0f93837bbc5f7abaa92d15e5862e7734ca7a8465c0ad925864968ceef9",
+      "run": "20261230T032213Z-59c0984499ec444fbcd3ec1b3c60e946",
+      "web": "8e5be44789a1faf53ab79810cad78cab7a8e124f1109246e5b90770ed80dc02e"
+    }
+  },
+  "nativeCounts": null,
+  "scope": "010 D Web mock only",
+  "source": "39be40f24202725beea8f0ef4f7da905496c63fd"
+}
