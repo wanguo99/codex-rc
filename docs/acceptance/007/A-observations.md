@@ -36,3 +36,12 @@ python -EsB integration/paired.py integration/batches/007.json "$matrix" "$space
 ## 异步题核对
 
 [六次双端实测](answer-uncertain.json)均通过。第一次合成原生调用返回错误。重复同号调用、核对前新号被拒、两端重连、先取消再确认核对，均未新增原生调用。核对后手工重试，原生调用才增加到两次。见[两批逐步核对](../001/answer-uncertain.md)。
+
+## 会话生命周期等 23 类输入
+
+[lifecycle](lifecycle.jsonl) 中 A 的双端先导为 6/6，业务为 126/138。12 次未完成均涉及 INT-003、F09-024 与 H080。
+
+- `history` 六次均在 `FE13.R52.notice` 停止。旧输入期待后续页超时时额外报错。按正式 [W08-121](../../product-inventory/interactions/W08-02.md#w08-121)，此时应解除忙碌且不增加提示。保留旧断言失败，不归为当前定义的回归。
+- [history-spec](../../../integration/catalog_spec.py) 取同一脚本，单独改用 W08-121 的预期。三内核双视口都经过静默超时的检查和 W08-119，最后在 [W08-120](../../product-inventory/interactions/W08-02.md#w08-120) 失败。受控的 503 出错后，原游标重读成功时仍有先前的错误提示。该项与旧超时期望分开复验。
+
+这两套输入的首次记录均保留，不用其中一套的成功步骤替换另一套。

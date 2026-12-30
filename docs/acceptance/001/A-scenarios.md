@@ -22,7 +22,11 @@
 
 `registry-account registry-administration registry-members` 覆盖[账号操作、撤权及成员状态](extended.jsonl#L60)。[凭据更新](service-C.json#L1835)的 `test_rust_saved.py:95–130` 核对验证失败保留原记录，成功后对端读到新修订。[手动断开](service-C.json#L1091)的 `test_rust_manual_stop.py:80–139,157–160` 核对重新登录与重启保持断开，明确重连成功才恢复新代次。[身份变化](service-C.json#L21)在 `test_rust_account_transition.py:129–156` 验证旧代次退场，无自动作答或开轮。另见[断线恢复单测](../../comparison/001/units/python.tsv#L955)。
 
-[旧提示语首败](extended.jsonl#L62)按原版文案复验 `registry-reference-deadline`、`registry-reference-invitations`、`registry-reference-recovery`，[三内核 9 项通过](auth-reference.jsonl#L4)。INT-031 的 [H027 缺必需字段](extended.jsonl#L66)没有重读入口，[受控 429](auth-unavailable.jsonl#L2)可手动重读。两种输入均由夹具控制，仍需确认缺字段时的产品提示，并补同一页面换号、旧请求迟到及更新凭据后的连接次数。
+[旧提示语首败](extended.jsonl#L62)按原版文案复验 `registry-reference-deadline`、`registry-reference-invitations`、`registry-reference-recovery`，[三内核 9 项通过](auth-reference.jsonl#L4)。INT-031 的 [H027 缺必需字段](extended.jsonl#L66)没有重读入口，[受控 429](auth-unavailable.jsonl#L2)可手动重读。两种输入均由夹具控制，仍需确认缺字段时的产品提示。
+
+[跨账号迟到回执](service-C.json#L901)取 Chromium 的 Python 侧。按 `rust_late_browser.mjs:118–131,143–206,215–221`，保留原页面，用共享浏览器上下文模拟另一标签换到第二个合成账号，再交付旧邀请的真实 201。旧邀请没有挂到页面，旧面板撤下，新账号重进也没有这份邀请。另在 A 归档的 `interaction_obsolete_pair-case-logout` 和 `receipt_resume_pair-case-logout` 分别核对退出后迟到的交互与回执。上述条件没有覆盖原标签连续登录两人后再交付，或第二个工作台已显示时才交付。
+
+`test_rust_saved.py:105–145` 中更新凭据后旧修订被拒，未新增 SSH 认证。新修订显式重连成功，脚本只检查认证记录发生了变化。[同操作并发连接](service-C.json#L373)另证未变更保存凭据时只增加一次。尚未核实替换后首次显式重连的精确认证次数。
 
 ### 3. 发现与生命周期 · 未通过
 
@@ -34,7 +38,9 @@ INT-003 的 `history` 在[等待超时提示](core.jsonl#L8)时停止。按主�
 
 [服务增量与重接](channels-C.json#L185)覆盖追加、重写、快照和恢复。`uploads` 的[桌面回执](core.jsonl#L22)配合 `fe11_uploads_pair.py:40–44` 核对原始文件、解码图片和一次消息。[切换会话](extended.jsonl#L33)与[撤权](extended.jsonl#L31)保留作用域及原生次数检查。[按钮与回车](writes.jsonl#L13)和[显式串行能力](upload-serial.jsonl#L7)分开验证。
 
-INT-004 在 `detached` 中受控改变接入状态，[失败入口未清零](details.jsonl#L3)。INT-005 的 `receipts` 在[同号跨目标](core.jsonl#L15)按住首目标 H068 后，另一目标无自动读取，[不同号](extended.jsonl#L6)通过。WebKit [附件页初次异常](other.jsonl#L95)后[复测通过](recheck-resize.jsonl#L3)，[首条消息回包即刷新](blank-other.jsonl#L3)与[显示后刷新](blank-other.jsonl#L7)结果不同。还需逐项补齐发送、补充、中断和上传在换会话或撤权时的目标、次数、旧稿恢复和禁止重放。
+INT-004 在 `detached` 中受控改变接入状态，[失败入口未清零](details.jsonl#L3)。INT-005 的 `receipts` 在[同号跨目标](core.jsonl#L15)按住首目标 H068 后，另一目标无自动读取，[不同号](extended.jsonl#L6)通过。WebKit [附件页初次异常](other.jsonl#L95)后[复测通过](recheck-resize.jsonl#L3)，[首条消息回包即刷新](blank-other.jsonl#L3)与[显示后刷新](blank-other.jsonl#L7)结果不同。
+
+[工程上传中途切换](upload-switch.md)在首件已落盘、回执未交给浏览器时切换会话。首件只在原目录，未上传第二件，两会话各自保留草稿。WebKit 触摸在六项检查后出现页面尺寸错误。另见[草稿恢复提示](../../issues/INT-052.md)，窄屏在错误时看不到提示，手动重试仍能恢复文字。
 
 ### 5. 人工交互与操作核对 · 部分验证
 
