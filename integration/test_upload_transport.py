@@ -6,6 +6,7 @@ import unittest
 
 from batch import ROOT
 from scripts.build.common import read
+from transition_sources import validate
 import upload_switch as original
 import upload_transport as lab
 import upload_transport_results as audit
@@ -64,7 +65,7 @@ class Records(unittest.TestCase):
         cls.record = read(ROOT / "docs/acceptance/007/upload-transport.json")
 
     def test_full_coverage_and_separate_failures(self):
-        audit.validate(self.record)
+        validate("007", self.record)
         self.assertEqual(sum(r["passed"] for r in self.record["observed"].values()), 1)
         self.assertEqual(len(self.record["relay"]), 8)
         for key, row in self.record["relay"].items():

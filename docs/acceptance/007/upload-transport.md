@@ -33,3 +33,7 @@ python3 -EsB -m unittest discover -s integration -p 'test_upload_transport.py'
 ```
 
 [复算程序](../../../integration/upload_transport_results.py)校验固定对象、服务和页面资源摘要、原始尝试及原样复验、观察副本、浏览器内核和视口、脚本断言位置、原始日志与文件计数。相同原件可逐字节复算。独立重放会生成新的日志摘要。诊断未验证无拦截的直连上传、真实手机、真实文件或外部目标，也未修改产品、浏览器或原测试。
+
+## 历史复核
+
+`b5713e40` 扩展了 A 组报告。007 和 010 的原始上传记录使用此前的 `baseline_profiles.py`，直接取当前脚本摘要会令三项归档检查失败。[离线核对](../../../integration/transition_sources.py)从 `559ec773` 读取当时的文本，检查完整摘要和三种浏览器版本，两次运行和两批证据分别校验。原始报告、执行脚本和检查标准均保留。运行 `python3 -EsB -m unittest discover -s integration -p test_transition_sources.py` 可检查版本、脚本、批次和页面摘要变化被拒绝的情况。

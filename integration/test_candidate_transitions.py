@@ -5,7 +5,8 @@ import json
 import unittest
 
 from candidate_controls import bound
-from candidate_transport import PUBLIC, candidate, results, sources
+from candidate_transport import PUBLIC, candidate, results
+from transition_sources import sources_010 as sources
 
 
 def read(path):
