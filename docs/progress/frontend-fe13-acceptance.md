@@ -933,3 +933,44 @@ done
 - [问题账](frontend-fe13-issues.jsonl)中的每个修复均按当时输入解释。新增[未关闭清单](frontend-fe13-open.tsv)按原账行关联。I080 补列 F11-030、W16-238，I092 补列 W24-348。另列关联条件以免改写首败时的原始归属。
 
 前端交付只覆盖当前分支，Rust 能力、迁移与回退须在独立候选核对。另见[构建记录](frontend-fe13-build16.md)和[四组计划](frontend-fe13-integration.md#final-review)。
+
+<a id="fe13-directory-order"></a>
+
+## FE13.16a · 同一页面的重发与撤权时序
+
+2026-12-30。B 的 `5cc8be9c91411479e6b0c547964b2a0d14447521` 安装包与更新包都使用 `b430c72d7d5098a7f3b0fe706dc313b867c607d7fc5387da731db04f5625f0fe` 新建资源。两次 `test:workspace:domains` 在 Chromium 用合成接口，同一工作台共 695 项。安装包 695/695，更新包 693/695，进程退出 1，未生成本次更新归档。
+
+| 原编号、来源与输入 | 原更新包失败位置 | 定向判别 |
+| --- | --- | --- |
+| I117，F12-032，W17-122、125，工作台第 105 项 | `delivery-boundaries.mjs:224`，`removed=true` 等待 H086 响应 8 秒超时。`false` 同批通过 | 仅凭缺响应不能证明已经点击，也不能判定权限失效后允许发送 |
+| I118，F15-047，W18-712，工作台第 192 项 | `interaction-denial.mjs:146`，403 后东侧“项目 A”行数 0，期望 1。404 同批通过 | 未测拒绝前东侧新行是否早已出现。与 I068 分属不同测试 |
+
+复现使用同版 B 独立导出的资源、Chromium、1280×800 和仓库模拟 API。以下额外安排只在临时夹具中使用，未将固定延时加入提交。两次首败没有完整时序，受控反例证明旧测试能够出现同样的失败，无法唯一确定原批次的原因。
+
+### I117 · 预检与后台刷新
+
+- 首次提交被拒后，[命令状态](../../rust-frontend/src/application/commands/commandStore.ts#L434)可以同时触发控制重读与稍后的目录刷新。[重发](../../rust-frontend/src/features/operations/useDelivery.ts#L103)另有自己的 [H086、操作记录和 H045 并行预检](../../rust-frontend/src/adapters/v2/commands.ts#L115)。原测试在开启确认框后把遇到的第一个 H045 用作撤权。
+- 临时输入在打开重发确认后切换西侧代次并发布。观察到目录开始后 85 ms 才尝试点击。旧夹具观察到东侧撤权的 H045 于 350/360 ms 发起和返回，未观察到点击或 H086，8 秒超时。修订夹具点击前的目录读取正常，488 ms 点击，本次 H045 于 501/510 ms、H086 于 503/512 ms 发起和返回。两项都是 200，设备标识不变。两次计时从各自装入旁路记录开始，不能用来衡量产品速度。
+- [共用标记](../../rust-frontend/tests/workspace/action-reads.mjs)只在确认控件的点击捕获阶段装入。按精确路径为下一个 GET 各标记一次，保留原有头和请求取消信号，标完还原。新的[重发断言](../../rust-frontend/tests/workspace/delivery-boundaries.mjs#L207)只对带标记的 H045 改动目标，等两项带标响应。撤权后的目录仍暂停。确认旧预览、输入、重试入口、草稿消失，授权恢复后不回填，命令写入总计保持 1。
+- [恢复操作](../../rust-frontend/tests/fe13/history-resume.test.mjs#L84)沿用同一标记。桌面点击与模拟触摸都确认了设备头、不可管理结果和禁止重发。新增检查覆盖再次成功恢复之后的所有目标请求，仅拒绝时那次目录 GET 带标，见[第 266 行](../../rust-frontend/tests/fe13/history-resume.test.mjs#L266)。
+
+### I118 · 另一目标的新代次行
+
+- [工作台事件](../../rust-frontend/src/application/realtime/workspaceSync.ts#L46)会先移除东侧旧代次行。西侧旧历史读取如果属于上一轮目录，立即扣住它可能反过来阻止东侧新代次发布。
+- 临时输入先以东侧前一代触发刷新，在浏览器发送前暂停西侧历史 GET。确认前一代东侧会话可见，切换东侧代次并释放该 GET。旧测试将它当成本轮请求，403 前东侧行数已经是 0，拒绝后还是 0。另一次对照仅将东侧新目录响应延后 640 ms，首次西侧请求时东侧为 0，拒绝后已恢复为 1。两种顺序不同。
+- [修订后的用例](../../rust-frontend/tests/workspace/interaction-denial.mjs#L114)让上一轮读取结束，看到新目录请求才暂停西侧历史，等东侧目标、代次与会话三者组成的完整键可见再拒绝。保持拒绝后新目录响应未交付，释放西侧旧历史。受控 403 反例中的东侧行数变为 1/1，拒绝的西侧行与卡片不回填。重新核验后旧草稿仍为空，无命令及答复写入。
+
+### 局部复验
+
+产品资源使用 `5cc8be9c`，脚本修正为 `e6cc81e7e1628b9b43712456a4a339bddf6aef2c`。先验证上述两个反例，然后在同版页面上只选两个重发分支、403 与 404，以及共用读取标记的两种历史恢复输入，共 6/6。增加下一次恢复不携带旧标记的断言后，仅再核对受该断言影响的桌面与触摸两项，两项均通过。四个变更脚本的 Prettier 检查通过。
+
+在隔离的 `rust-frontend/` 副本中使用已构建的对应 `dist/` 和上述脚本版本，可按下列名称筛选。先核对匹配总数为六，未选用例不入统计。
+
+~~~bash
+pattern='^W17-122/125 directory refusal during retry|^W18-712 a pre-denial directory|^F10-007 W10-042/044–046/048 .* · unknown · '
+PLAYWRIGHT_BROWSER=chromium node --test --test-concurrency=1 --test-name-pattern="$pattern" \
+  tests/workspace/delivery-boundaries.mjs tests/workspace/interaction-denial.mjs \
+  tests/fe13/history-resume.test.mjs
+~~~
+
+[观察账](frontend-fe13-results.jsonl#L1360)新增七条。两个失败输入涉及三个 W，测试异常单列，四条修订后的对照仍为部分验证。累计 1,366 条记录、63 个不同 F、707 个不同 W，其中 706 个 W 有[进度账](frontend.jsonl)更新。[问题账](frontend-fe13-issues.jsonl#L117)的两项修复只针对验收夹具，未改产品逻辑。

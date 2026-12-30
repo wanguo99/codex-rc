@@ -157,3 +157,43 @@ PYTHONPATH=backend:tests:scripts .venv/bin/python -B scripts/portable-bundle-smo
   "${service:?a 或 b 的实际目录}/backend/codex-rc" \
   --assets-manifest "${manifest:?a 或 b 的实际目录}/frontend/assets-manifest.json"
 ~~~
+
+<a id="fe13-build-5cc8"></a>
+
+## FE13.16 · 交付候选的构建与升级
+
+2026-12-30 · [交付说明](frontend-fe13-delivery.md) · [指标和限制](frontend-fe13-performance.md#fe13-perf-5cc8) · [复现命令与版本输入](#fe13-build-0c923c75)
+
+两套安装包来自干净的 `5cc8be9c91411479e6b0c547964b2a0d14447521`。独立检出、临时状态、相同构建镜像 `sha256:73d4dbfbeb93e5ddac3dfc0d0e3eebb5c961f9a1c02000da265c019569884b42`，前版和选择方法沿用上节。A 使用原版前端，B 使用新版前端，两组均打包 Python。未发布、替换在用程序或操作用户数据。
+
+| 任务 | 结果 | 升级来源 | 普通 / 暂存后 HTTPS 文件 | 共享 / 保留旧资源 | 单文件字节 |
+| --- | --- | --- | --- | --- | ---: |
+| A package | 第 2 次通过 | 91a7096a | 221 / 351 | 46 / 46 | 50,430,432 |
+| B package | 首次通过 | 0a2e3791 | 283 / 464 | 23 / 73 | 50,609,440 |
+
+### 打包过程中的校验
+
+[构建基线](../../configs/build/build-baseline.toml#L86)将框架、契约、隔离服务、前端和后端校验合并为 `test`。`package`、`update` 都强制依赖它。已停止与打包重复的独立任务。不同产物单独核对各自的构建回执。
+
+- 两组安装包的完成回执中的源码、配置、快照和运行编号与各自的构建证据一致。开发环境 Python 各发现并纳入 1,015 个用例，其中各跳过 10 个。两个 package 在打包环境另核对同一份 Python 测试集合，不重复计数。
+- A 的 7 组 TAP 共 614 次，B 的 21 组共 2,160 次。每组计划数与通过数相同，失败、取消、跳过和待办均为 0。B 含 414 条 FE13 检查、695 条工作台领域检查。用例可能跨组重复。这些次数不换算为功能覆盖。类型、格式和构建检查通过，B 的架构、身份调用与资源预算未超限。
+- A 的首个 package 在[共享登录夹具](../../scripts/test-shared-login.py#L61)等待服务退出时失败。退出栈报 WebSocket 已处于 closing 状态，清理时另见 SQLite 打开失败。第二次同版完成。保留首败，不据此断定根因。
+- A 单独运行 `test` 的首次在 npm 审计遇 HTTP 400，第二次在[首次按键后等待选项可见](../../frontend/tests/workspace/accessible-controls.mjs#L83)超时 8 秒，未到达零写入断言。I005 的[直接对照](frontend-fe13-collab.md#fe13-collab-5cc8)单列。A 第三次独立任务和 B 的独立任务均按要求中止，退出 130。它们不记通过。
+
+### 产物身份与验收边界
+
+| 任务 | 单文件 SHA-256 | 归档 SHA-256 |
+| --- | --- | --- |
+| A package | `f69e4071a5626c33cc5728c83ef1108df50776aafec318f0b845a43eee60e6ac` | `feb3c6d743fc254f7a4462308ea0b393a52232d3c9e23d537bd718b6b1a8d6f1` |
+| B package | `f2f2149e29eab80cfdd1fac469fe757ed472bee1e7897f87c822eda00e5766f4` | `0d7b9869d23bbf1340530fc55b001ec50cf7b1fca084cb4faa06fe0decf9fb70` |
+
+| 任务 | 新建资源 SHA-256 | 暂存后资源 SHA-256 |
+| --- | --- | --- |
+| A package | `a60ffc8017a1ad46748dd5a148aaeb5f1fc199f2a018f75721d8fc52cf693b3a` | `53304b72d9e79be6575284fa0271bc2153478dbe78f507e8932d4930f4b01a37` |
+| B package | `b430c72d7d5098a7f3b0fe706dc313b867c607d7fc5387da731db04f5625f0fe` | `c387a389a8249e40ae840e8e6dcf8f66f2bd9d5999c3cad1942f1ce8e6fec15c` |
+
+- 离线按 Git 路径、可执行位、内容复算实际前端目录与 Python 源码摘要。对照前端资源清单逐条复算完整路径和内容，核对服务嵌入记录、二进制、归档外层和内层校验值、六个成员的类型、权限及所有者。
+- 两组均已验证临时首次启动、改密、HTTPS/WSS、重启、升级和回退，实际 HTTPS 响应包括 gzip 与 br。此处只核对同组清单。错配清单负例沿用[旧候选单独记录](#整份资源清单交叉验证)，未在此候选重复执行。
+- B 的独立跨版页面使用 `0a2e379196df58ea29440fa6e5d02c4a42011f5a` 和本候选。其 `portable-release.json` 与 B package 逐字节一致。Chromium、Firefox、WebKit 各桌面和模拟触摸共六组，换版后新标签订阅、增量显示和命令零写入成立。页面专项使用合成通道，实际服务验证另见上一条。
+- 两个 package 仍缺 `python/http_ece==1.2.1` 许可文本，需要人工复核。本次不作正式发行结论。
+- `5cc8be9c` 另尝试以既有旧单文件构建 B update。输入旧程序 SHA-256 为 `3963f428cab61f8284999f59dc0ea986942fe1b3dd39ba796ea0fdd9f0973bad`。工作台 693/695，打包前终止，未生成更新包。保留[两项失败及定向复验](frontend-fe13-acceptance.md#fe13-directory-order)。新建资源与同版 B package 一致，不能用通过的安装包替补更新包回执。
