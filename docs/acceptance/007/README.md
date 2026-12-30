@@ -84,3 +84,5 @@ python3 -EsB -m unittest discover -s integration -p test_selection_observation.p
 [A 组业务回执](A-observations.md)按原版 Web 与 Python 源码服务单列首轮和追加观察。
 
 [服务方法与模型目录](service-methods.md)分别复验四个单文件、独立命令和离线测试。两处模型目录在四组都保留空名称，INT-036 未关闭。
+
+[原版独立包复核](original-review.md)将同一主线原件与本批构建核对，单列打包前后摘要和审计限制。[数据与回退](migration.md)按服务类型、版本、失败保护及自动接入分列，新增 12 组离线检查，跨程序双端首轮仍为 35/48。
