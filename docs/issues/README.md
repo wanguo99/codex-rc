@@ -1,6 +1,6 @@
 # 独立联调问题单
 
-[执行进度](../progress/integration.md) · [重放入口](../../integration/README.md) · [覆盖索引](../comparison/001/README.md)
+[分支分工与重点问题](review.md) · [逐项复验表](review.tsv) · [执行进度](../progress/integration.md) · [重放入口](../../integration/README.md) · [覆盖索引](../comparison/001/README.md)
 
 [首批 42 项交接和责任建议](initial.md) · [按编号、分支、首报及复验条件筛选](initial.tsv)。交接表保留 `18484c90` 状态，后续编号、批次和复验见本页。
 
