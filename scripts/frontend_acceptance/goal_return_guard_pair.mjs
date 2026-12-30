@@ -1,4 +1,4 @@
-import { button, field, check } from './registry_fixture.mjs'
+import { button, field, check, escapeURL } from './registry_fixture.mjs'
 import {
   scope,
   task,
@@ -40,7 +40,7 @@ await task(async (page, activate) => {
   await editor.fill(previous)
   const seen = Promise.withResolvers()
   await page.route(
-    (u) => u.href.startsWith(history),
+    new RegExp('^' + escapeURL(history)),
     async (route) => {
       if (route.request().method() !== 'GET') return route.fallback()
       await signal('drop-preview')

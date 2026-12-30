@@ -72,6 +72,8 @@ class LabPairs(unittest.TestCase):
             ("status", "fe13_status_pair.py", ["--narrow"]),
             ("settings-focus", "fe13_settings_focus_pair.py", ["--narrow"]),
             ("binding", "fe13_binding_pair.py", ["--case", "config"]),
+            ("goal-scope", "fe13_goal_scope_pair.py", ["--case", "preview", "--narrow"]),
+            ("goal-scope", "fe13_goal_scope_pair.py", ["--case", "details", "--summary"]),
             ("upload-expiry", "fe13_upload_expiry_pair.py", ["--case", "transfer"]),
             ("upload-catalog", "fe13_upload_catalog_pair.py", ["--case", "changed", "--action", "picker"]),
         ):
@@ -90,7 +92,7 @@ class LabPairs(unittest.TestCase):
                 self.assertEqual(self.verify.call_count, 2)
 
     def test_pairs_cannot_change_backend(self):
-        for suite in ("blank", "peer-settings", "preferences"):
+        for suite in ("blank", "peer-settings", "preferences", "goal-scope"):
             with self.subTest(suite=suite), self.assertRaisesRegex(ValueError, "Python only"):
                 run(self.lab, suite, ["--rust=other"])
         self.launch.assert_not_called()

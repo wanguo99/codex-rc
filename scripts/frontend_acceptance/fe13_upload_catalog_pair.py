@@ -23,8 +23,8 @@ from single_target import run
 from status_controls_pair import READS
 
 PUBLISHED = ("changed", "stable")
-SCANNED = ("silent", "late")
-CASES = (*PUBLISHED, *SCANNED, "same", "batch", "native", "late-same")
+SCANNED = ("silent", "late", "late-batch", "transit")
+CASES = (*PUBLISHED, *SCANNED, "same", "batch", "native", "late-same", "transit-same")
 
 
 class DirectoryTarget(InteractionTarget):
@@ -91,7 +91,7 @@ class DirectoryTarget(InteractionTarget):
         assert set(self.file_root.iterdir()) == {root}
         assert root.is_dir() and other.is_dir() and not root.is_symlink() and not other.is_symlink()
         bodies = {"fixture.txt": b"A" * (2**20 + 1)}
-        if self.case == "batch":
+        if self.case in ("batch", "late-batch"):
             bodies["other.txt"] = b"B" * (2**20 + 2)
         files = set(root.rglob("*")) - {other}
         self.files = {
@@ -118,7 +118,14 @@ class DirectoryTarget(InteractionTarget):
         assert self.files == actual
         if self.case not in PUBLISHED:
             assert self.ready == (self.case != "native")
-        expected = {"stable": 1, "same": 1, "late-same": 1, "batch": 2}.get(self.case, 0)
+        expected = {
+            "stable": 1,
+            "same": 1,
+            "late-same": 1,
+            "transit-same": 1,
+            "batch": 2,
+            "late-batch": 1,
+        }.get(self.case, 0)
         assert self.files == dict(original=expected, replacement=0, extra=0, turns=0, complete=expected)
         self.checks.append(
             {
@@ -133,13 +140,17 @@ class DirectoryTarget(InteractionTarget):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--case", choices=CASES, required=True)
-    parser.add_argument("--action", choices=("overflow", "confirmed", "picker"), default="overflow")
+    parser.add_argument("--action", choices=("overflow", "confirmed", "picker", "list"), default="overflow")
     parser.add_argument("--narrow", action="store_true")
     args = parser.parse_args()
     if not __debug__:
         parser.error("Run with assertions enabled")
-    if args.case not in PUBLISHED and args.action != "overflow":
-        parser.error("confirmed and picker require changed or stable")
+    if args.action == "confirmed" and args.case not in PUBLISHED:
+        parser.error("confirmed requires changed or stable")
+    if args.action == "list" and (not args.narrow or args.case not in ("late", "late-same", "silent")):
+        parser.error("list requires a narrow viewport and a single file with a hidden catalogue")
+    if args.case == "late-batch" and args.action != "picker":
+        parser.error("late-batch requires a direct file selection")
     with TemporaryDirectory(prefix="u16-") as root:
         home = Path(root)
         host = DirectoryTarget(home / "alpha", args.case)

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mode, narrow, origin, button, fixture, pair, check } from './registry_fixture.mjs'
+import { mode, narrow, origin, button, fixture, pair, check, escapeURL } from './registry_fixture.mjs'
 import { attach, permit, settings, closeSettings } from './status_controls_pair.mjs'
 const s = {}
 const extra = {}
@@ -75,7 +75,7 @@ async function late(kind, archive) {
   const delayed = Promise.withResolvers()
   // The fixture guard is bypassed only for this exact public, same-origin GET.
   await page.route(
-    allowed,
+    new RegExp('^' + escapeURL(origin) + file.source.slice(1, -1) + '\\??(?:#.*)?$'),
     async (route) => {
       const request = route.request()
       if (request.method() !== 'GET' || !allowed(new URL(request.url()))) {

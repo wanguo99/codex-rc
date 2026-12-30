@@ -1,6 +1,6 @@
 // Degrading local mutation readiness before a scroll leaves a known revision.
 // Do not manufacture a History entry or a server response.
-import { api, check, fixture, login, narrow, origin, pair, password } from './registry_fixture.mjs'
+import { api, check, fixture, login, narrow, origin, pair, password, escapeURL } from './registry_fixture.mjs'
 import { readerAccess } from './reader_fixture.mjs'
 import { signal } from './plan_fixture.mjs'
 
@@ -247,7 +247,7 @@ async function run(page, writes, activate) {
   let observed
   const firstUrl = new URL(url)
   await page.route(
-    (u) => u.origin === origin && u.pathname === firstUrl.pathname,
+    new RegExp('^' + escapeURL(origin + firstUrl.pathname) + '(?:[?#]|$)'),
     async (route) => {
       const q = route.request()
       if (!match(q) || q.method() !== 'GET' || q.headers()['x-rc-device'] !== deviceId) return route.abort()

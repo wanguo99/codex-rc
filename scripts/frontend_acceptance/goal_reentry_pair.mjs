@@ -1,4 +1,4 @@
-import { button, field, check } from './registry_fixture.mjs'
+import { button, field, check, escapeURL } from './registry_fixture.mjs'
 import { scope, task, python, details, dialog, exact, ids, goals, reads } from './task_fixture_pair.mjs'
 import { signal } from './plan_fixture.mjs'
 await task(async (page, activate) => {
@@ -36,7 +36,7 @@ await task(async (page, activate) => {
     // authorized saved row in the same refresh as the lost subscription.
     const seen = Promise.withResolvers()
     await page.route(
-      (u) => u.href.startsWith(base + '/threads?'),
+      new RegExp('^' + escapeURL(base + '/threads?')),
       async (route) => {
         if (route.request().method() !== 'GET') return route.fallback()
         await signal('drop-' + step)

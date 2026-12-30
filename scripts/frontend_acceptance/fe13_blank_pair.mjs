@@ -26,6 +26,14 @@ const events = {
   requestCancelled: 0,
   requestFailed: 0,
   duringReloadPendingAccess: 0,
+  confirmedSend: 0,
+  reloadStarted: 0,
+  reloadHistoryRequests: 0,
+  reloadHistoryReceived: 0,
+  reloadFailedScript: 0,
+  reloadFailedStylesheet: 0,
+  reloadFailedHistory: 0,
+  reloadFailedOther: 0,
 }
 let reloading = false
 async function observe(page) {
@@ -40,7 +48,14 @@ async function observe(page) {
   })
   page.on('requestfailed', (q) => {
     if (cancelled(q.failure()?.errorText ?? '')) events.requestCancelled++
-    else events.requestFailed++
+    else {
+      events.requestFailed++
+      if (!reloading) return
+      if (q.resourceType() === 'script') events.reloadFailedScript++
+      else if (q.resourceType() === 'stylesheet') events.reloadFailedStylesheet++
+      else if (new URL(q.url()).pathname.endsWith('/transcript')) events.reloadFailedHistory++
+      else events.reloadFailedOther++
+    }
   })
   page.on('console', (msg) => {
     const value = msg.text()
@@ -325,6 +340,7 @@ async function run(page, writes, activate) {
       count(messages) === 1,
     '在第三条空会话中明确发送一次，原编号和当前目标、会话的回执一致',
   )
+  events.confirmedSend++
   if (variant === 'rendered') {
     const echo = history.locator('.message.user[data-message-key*="first-item"]').filter({ hasText: text })
     await echo.waitFor()
@@ -341,14 +357,19 @@ async function run(page, writes, activate) {
   // An in-flight sync from the previous document cannot satisfy the reload assertion.
   const afterReload = new Set()
   const collect = (q) => {
-    if (third.isHistory(q.url())) afterReload.add(q)
+    if (third.isHistory(q.url())) {
+      afterReload.add(q)
+      events.reloadHistoryRequests++
+    }
   }
   page.once('framenavigated', () => page.on('request', collect))
   reloading = true
+  events.reloadStarted++
   const loaded = await read(
     (url, q) => third.isHistory(url) && afterReload.has(q),
     () => page.reload(),
   )
+  events.reloadHistoryReceived++
   reloading = false
   page.off('request', collect)
   await third.heading.waitFor()

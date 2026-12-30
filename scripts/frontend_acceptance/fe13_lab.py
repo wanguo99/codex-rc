@@ -37,6 +37,7 @@ PAIRS = {
     "settings-focus": "fe13_settings_focus_pair.py",
     "upload-catalog": "fe13_upload_catalog_pair.py",
     "upload-expiry": "fe13_upload_expiry_pair.py",
+    "goal-scope": "fe13_goal_scope_pair.py",
 }
 
 

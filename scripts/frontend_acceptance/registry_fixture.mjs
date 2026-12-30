@@ -140,3 +140,8 @@ export {
   pair,
   check,
 }
+
+// Keep one-shot route matching in the browser driver. Removing a broad
+// predicate route can otherwise release an unrelated context interception
+// before its own guard has finished checking the request.
+export const escapeURL = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')

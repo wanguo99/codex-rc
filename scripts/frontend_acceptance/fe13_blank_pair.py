@@ -6,7 +6,7 @@ also requires the original item to have reached the screen before reloading.
 
 import argparse
 import asyncio
-from contextlib import redirect_stdout
+from contextlib import nullcontext, redirect_stdout
 from io import StringIO
 import json
 import os
@@ -16,6 +16,7 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 from uuid import UUID, uuid4
 
+import runtime_pair_targets
 from plan_target import PlanTarget, READS
 from rust_fixture import ACTIVE, SAVED
 from single_target import run
@@ -209,11 +210,53 @@ class BlankTarget(PlanTarget):
         )
 
 
+def delay_reload(host, milliseconds, hold_limits, observed):
+    """Only change timing on the isolated Python service. Keep the browser steps intact."""
+    serve = runtime_pair_targets.serve
+    reloading = asyncio.Event()
+
+    def wrap(app, listener, cert, key):
+        assert listener.getsockname()[0] == "127.0.0.1"
+
+        async def delayed(scope, receive, send):
+            if scope["type"] != "http" or scope["method"] != "GET":
+                return await app(scope, receive, send)
+            path = scope["path"]
+            if path == "/" and host.calls("turn/start"):
+                observed["reloads"] += 1
+                reloading.set()
+                await asyncio.sleep(milliseconds / 1000)
+            if not (
+                hold_limits and path.endswith("/limits") and not reloading.is_set() and not observed["held"]
+            ):
+                return await app(scope, receive, send)
+
+            async def after_reload(message):
+                if message["type"] == "http.response.start" and not observed["held"]:
+                    assert message["status"] == 200 and not reloading.is_set()
+                    observed["held"] += 1
+                    await asyncio.wait_for(reloading.wait(), timeout=9)
+                    await asyncio.sleep(0.06)
+                await send(message)
+
+            return await app(scope, receive, after_reload)
+
+        return serve(delayed, listener, cert, key)
+
+    return patch.object(runtime_pair_targets, "serve", wrap)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--narrow", action="store_true")
     parser.add_argument("--case", choices=("immediate", "rendered"), default="immediate")
+    parser.add_argument("--reload-ms", type=int, default=0, help="Delay only the document after turn/start")
+    parser.add_argument(
+        "--hold-limits", action="store_true", help="Hold the first limits response until reload"
+    )
     args = parser.parse_args()
+    if args.reload_ms < 0:
+        parser.error("Use a non-negative reload delay")
     if not __debug__:
         parser.error("Run with assertions enabled")
     with TemporaryDirectory(prefix="blank-") as folder:
@@ -224,15 +267,22 @@ def main():
         env = {"RC_FE13_BLANK_CASE": args.case, "RC_FE13_BLANK_EVENTS": str(events)}
         report = StringIO()
         passed = False
+        timing = dict(delayMs=args.reload_ms, reloads=0, held=0)
+        slow = args.reload_ms or args.hold_limits
+        timing_scope = delay_reload(host, args.reload_ms, args.hold_limits, timing) if slow else nullcontext()
         try:
-            with patch.dict(os.environ, env), redirect_stdout(report):
+            with timing_scope, patch.dict(os.environ, env), redirect_stdout(report):
                 asyncio.run(run(home, None, args.narrow, lambda _: host, "fe13_blank_pair.mjs"))
+            if slow:
+                assert timing["reloads"] == 1 and timing["held"] == int(args.hold_limits)
             passed = True
         finally:
             if report.getvalue():
                 result = json.loads(report.getvalue())
                 counts = json.loads(events.read_text()) if events.is_file() else {}
                 assert all(type(v) is int and v >= 0 for v in counts.values())
+                if slow:
+                    result["timing"] = timing
                 if not passed:
                     result.setdefault("failed", "native")
                 print(
