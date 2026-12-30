@@ -1,0 +1,5 @@
+模块	W	归属F	构建配置	实际引入	提示来源	变更测试	复验条件
+SshTerminal	W23-008	F20-002	rust-frontend/vite.config.ts:52	rust-frontend/src/features/terminal/useTerminalWorkspace.ts:46	rust-frontend/src/features/terminal/useTerminalWorkspace.ts:49	rust-frontend/tests/fe13/menu-assets.test.mjs:131	预连接释放、无首帧或输入，保留聊天草稿
+HistorySearchPanel	W12-019	F16-028	rust-frontend/vite.config.ts:53	rust-frontend/src/workspace/sessionDialogs.ts:58	rust-frontend/src/workspace/sessionDialogs.ts:62	rust-frontend/tests/fe13/menu-assets.test.mjs:148	历史搜索保留查找词、焦点及草稿
+QuotaDetailsDialog	W20-047	F19-028|F09-059	rust-frontend/vite.config.ts:54	rust-frontend/src/features/usage/index.ts:3	rust-frontend/src/workspace/sessionDialogs.ts:62	rust-frontend/tests/fe13/menu-assets.test.mjs:149	额度触发器仍可用，未打开详情或产生写入
+ModelPermissionsDialog	W20-046	F19-003|F09-059	rust-frontend/vite.config.ts:55	rust-frontend/src/features/models/index.ts:2	rust-frontend/src/workspace/sessionDialogs.ts:62	rust-frontend/tests/fe13/menu-assets.test.mjs:150	模型触发器仍可用，不提交设置或其他操作

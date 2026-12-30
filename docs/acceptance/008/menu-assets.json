@@ -1,0 +1,284 @@
+{
+  "batch": "7f234386af5246a787172b059a2b4fe1",
+  "engines": {
+    "chromium": {
+      "cases": {
+        "HistorySearchPanel": {
+          "passed": false,
+          "preloaded": true,
+          "scripts": 2
+        },
+        "LifecycleDialog": {
+          "passed": true,
+          "preloaded": false,
+          "scripts": 1
+        },
+        "ManagementPanel": {
+          "passed": true,
+          "preloaded": false,
+          "scripts": 1
+        },
+        "ModelPermissionsDialog": {
+          "passed": false,
+          "preloaded": true,
+          "scripts": 2
+        },
+        "OperationHistoryPanel": {
+          "passed": true,
+          "preloaded": false,
+          "scripts": 1
+        },
+        "QuotaDetailsDialog": {
+          "passed": false,
+          "preloaded": true,
+          "scripts": 2
+        },
+        "SessionBatchPanel": {
+          "passed": true,
+          "preloaded": false,
+          "scripts": 1
+        },
+        "SessionManagement": {
+          "passed": true,
+          "preloaded": false,
+          "scripts": 1
+        },
+        "SessionMenuEditor": {
+          "passed": true,
+          "preloaded": false,
+          "scripts": 1
+        },
+        "SettingsDialog": {
+          "passed": true,
+          "preloaded": false,
+          "scripts": 1
+        },
+        "SshTerminal": {
+          "passed": false,
+          "preloaded": true,
+          "scripts": 2
+        },
+        "TaskProgress": {
+          "passed": true,
+          "preloaded": false,
+          "scripts": 1
+        },
+        "TutorialPanel": {
+          "passed": true,
+          "preloaded": false,
+          "scripts": 1
+        },
+        "WorkspaceDialog": {
+          "passed": true,
+          "preloaded": false,
+          "scripts": 1
+        }
+      },
+      "counts": {
+        "cancelled": 0,
+        "fail": 4,
+        "failedTests": [
+          11,
+          12,
+          13,
+          14
+        ],
+        "pass": 10,
+        "skipped": 0,
+        "tests": 14,
+        "todo": 0
+      },
+      "exit": 1,
+      "log": "79b32522dd936d3cdbf180ae95a07b62557e230db46f74266dfbb2697ab2fbe3"
+    },
+    "firefox": {
+      "cases": {
+        "HistorySearchPanel": {
+          "passed": false,
+          "preloaded": true,
+          "scripts": 2
+        },
+        "LifecycleDialog": {
+          "passed": true,
+          "preloaded": false,
+          "scripts": 1
+        },
+        "ManagementPanel": {
+          "passed": true,
+          "preloaded": false,
+          "scripts": 1
+        },
+        "ModelPermissionsDialog": {
+          "passed": false,
+          "preloaded": true,
+          "scripts": 2
+        },
+        "OperationHistoryPanel": {
+          "passed": true,
+          "preloaded": false,
+          "scripts": 1
+        },
+        "QuotaDetailsDialog": {
+          "passed": false,
+          "preloaded": true,
+          "scripts": 2
+        },
+        "SessionBatchPanel": {
+          "passed": true,
+          "preloaded": false,
+          "scripts": 1
+        },
+        "SessionManagement": {
+          "passed": true,
+          "preloaded": false,
+          "scripts": 1
+        },
+        "SessionMenuEditor": {
+          "passed": true,
+          "preloaded": false,
+          "scripts": 1
+        },
+        "SettingsDialog": {
+          "passed": true,
+          "preloaded": false,
+          "scripts": 1
+        },
+        "SshTerminal": {
+          "passed": false,
+          "preloaded": true,
+          "scripts": 2
+        },
+        "TaskProgress": {
+          "passed": true,
+          "preloaded": false,
+          "scripts": 1
+        },
+        "TutorialPanel": {
+          "passed": true,
+          "preloaded": false,
+          "scripts": 1
+        },
+        "WorkspaceDialog": {
+          "passed": true,
+          "preloaded": false,
+          "scripts": 1
+        }
+      },
+      "counts": {
+        "cancelled": 0,
+        "fail": 4,
+        "failedTests": [
+          11,
+          12,
+          13,
+          14
+        ],
+        "pass": 10,
+        "skipped": 0,
+        "tests": 14,
+        "todo": 0
+      },
+      "exit": 1,
+      "log": "7ffd97f5207ece98a51b3cfe31758da00defaa88785761a1d211833acd22ae49"
+    },
+    "webkit": {
+      "cases": {
+        "HistorySearchPanel": {
+          "passed": false,
+          "preloaded": true,
+          "scripts": 2
+        },
+        "LifecycleDialog": {
+          "passed": true,
+          "preloaded": false,
+          "scripts": 1
+        },
+        "ManagementPanel": {
+          "passed": true,
+          "preloaded": false,
+          "scripts": 1
+        },
+        "ModelPermissionsDialog": {
+          "passed": false,
+          "preloaded": true,
+          "scripts": 2
+        },
+        "OperationHistoryPanel": {
+          "passed": true,
+          "preloaded": false,
+          "scripts": 1
+        },
+        "QuotaDetailsDialog": {
+          "passed": false,
+          "preloaded": true,
+          "scripts": 2
+        },
+        "SessionBatchPanel": {
+          "passed": true,
+          "preloaded": false,
+          "scripts": 1
+        },
+        "SessionManagement": {
+          "passed": true,
+          "preloaded": false,
+          "scripts": 1
+        },
+        "SessionMenuEditor": {
+          "passed": true,
+          "preloaded": false,
+          "scripts": 1
+        },
+        "SettingsDialog": {
+          "passed": true,
+          "preloaded": false,
+          "scripts": 1
+        },
+        "SshTerminal": {
+          "passed": false,
+          "preloaded": true,
+          "scripts": 2
+        },
+        "TaskProgress": {
+          "passed": true,
+          "preloaded": false,
+          "scripts": 1
+        },
+        "TutorialPanel": {
+          "passed": true,
+          "preloaded": false,
+          "scripts": 1
+        },
+        "WorkspaceDialog": {
+          "passed": true,
+          "preloaded": false,
+          "scripts": 1
+        }
+      },
+      "counts": {
+        "cancelled": 0,
+        "fail": 4,
+        "failedTests": [
+          11,
+          12,
+          13,
+          14
+        ],
+        "pass": 10,
+        "skipped": 0,
+        "tests": 14,
+        "todo": 0
+      },
+      "exit": 1,
+      "log": "41910ce2927b7f99f8e35aff9d71137e4e96b5a7993963bbfcea44034fad77f5"
+    }
+  },
+  "frontend": "bc0d0f8f1c55007b7058ba116819f177deac218f",
+  "frontendSha256": "3575d90fe41aaee8013f4c5f470b48e717116793d47b37cfacaeffd5694d34d8",
+  "original": "09328e6a1dfd767151eb4ddecda0f1f9911af3f798426100a173982408a67500",
+  "runs": {
+    "B": "20261230T022655Z-07f593b8a06845c69a9177e557a18f24",
+    "D": "20261230T022945Z-a61aa6cf0a9b4254951978d0dee40ef2"
+  },
+  "scope": "Web fixture",
+  "test": "0957237cd94ad3833c258030fc62f098f1ad096a921531924b5b476518840fbd"
+}

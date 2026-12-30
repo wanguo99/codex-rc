@@ -1,0 +1,13 @@
+路径	类型	旧对象	新对象	删除行	新增行	旧范围	新范围
+rust-frontend/src/adapters/terminal/index.ts	前端源码	a9a1e2ff761aa34a5ed4e086c4eed172722bfb43	55d293e17beab04b052554b41e7b96da29550b74	2	2	3,7	6-7
+rust-frontend/src/adapters/terminal/inspect.ts	前端源码	dba799b2f4be6bb8b00907cb189081df79a11610	d01c7c2f52544c50974a08e11b0e86480a87219f	1	8	5	5-10,13,30
+rust-frontend/src/application/queries/useTerminalReports.ts	前端源码	c16142ac17904c5313d3ba99a57ed8db438ee801	1148e44d69fe575b616609e54c45b76fcb2c9ae6	8	17	11,14,35,39,62,80,82,84	4,12,15,39,62,80,82-90,92-93
+rust-frontend/src/domain/scope.ts	前端源码	f9540f44ad0006870487937522f33d5f01b97b12	a9687e94f113eb9162ae4e7469f7304d36ceecaa	0	7	—	22-28
+rust-frontend/src/features/terminal/useTerminalInspection.ts	前端源码	9abbcd18f53fff9b01f84d54dd8ab59a895d6282	e300a1ed8fb26ccab469880c4d9a0bf14a3e2b0e	2	3	59,69	59-60,70
+rust-frontend/src/features/terminal/useTerminalWorkspace.ts	前端源码	6630e27750eb99e071f0702d7530764237a60203	0b92912b6df15b5079474e53dbc798f3f45bbb71	25	45	1-2,39-41,84,86-90,101,105,110-112,114,117,139,156-157,166-168,188	1-2,5,16-17,42-43,86,88,99,103,108-129,131,134-139,161,178-179,188,208
+rust-frontend/src/ports/terminal.ts	前端源码	051f84fbb3fc2a6ba60166bb1801fa9880e51ca6	1d8ed1f9f806602d763e7ee0de2ccb5470a580e0	1	1	7	7
+rust-frontend/tests/build-dependencies.mjs	前端测试	b3392ed1ef623199720d034ddba9dbc224ec14df	1b8a70aa4b5bba70995d2f45c9623e5de97e8e36	0	22	—	216-237
+rust-frontend/tests/fe13/access-terminal.test.mjs	前端测试	557f61dd2778ba5462ea4f68eccab54751836969	0fd13f06205ba93aa51c0749bedb098935e31d11	5	226	9,29,48-50	9,29-32,51-54,288-504
+rust-frontend/tests/workspace/login.mjs	前端测试	1f038ac3ef6b27dc34cc81f6882be4056726740f	74f4436da90be27dcf5ee36aafe37bd1975c668b	2	2	6,23	6,23
+rust-frontend/vite.config.ts	构建配置	b26f53fbd9c99b5c037de2cc02669ca8b92b928e	981e37aac612d0426b2c6cb2ef6cfdbcabb6b994	4	9	424-425,430,533	424-426,431-435,538
+scripts/frontend_acceptance/fe13_mapping_candidate.py	定位工具	8ea077421a15cb20dec440c1d4c52ca90a667996	d31a83309f8455337ee372ac9c88c9b22cf502d7	0	11	—	21-23,25-32

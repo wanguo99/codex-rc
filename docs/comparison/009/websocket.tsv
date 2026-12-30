@@ -1,0 +1,7 @@
+序号	操作	通道	消息	方向	操作范围	精确F	保守F
+6	E04	events	targets.changed	服务端	保守关联	—	—
+7	E04	events	目标版本兼容读取	服务端	保守关联	—	—
+30	T00	terminal	握手	双向	精确W前置	F20-002	—
+31	T00	terminal	1008	服务端	精确W前置	—	—
+32	T00	terminal	首帧与页面容量	双向	精确W前置	—	—
+33	T00	terminal	作用域与 SSH 认证	服务端	精确W前置	—	—

@@ -29,3 +29,5 @@ python3 -EsB integration/increment.py "$pins" "$matrix" "$space/increment-008" B
 python3 -EsB integration/evidence.py "$pins" "$matrix" B D
 python3 -EsB integration/frontend_checks.py "$pins" "$repo" "$space/frontend-python.log" "$space/frontend-checks.json"
 ```
+
+[静态变更范围](../../comparison/008/README.md)分开列出精确关联和保守复验编号。[同脚本前后对照](../009/README.md)在本批资源上复现四个入口脚本在样式迟到时被自动重复请求，保留本批[原结果](menu-assets.json)。

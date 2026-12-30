@@ -1,0 +1,153 @@
+{
+  "affectedBuilds": [
+    "B",
+    "D"
+  ],
+  "after": {
+    "feature/rust-rc-backend": "cae2643a52434faa51f41bb3566dc2fc7e86dab3",
+    "feature/rust-rc-frontend": "a0256061903a6db8ed6e66d5c29db73d3b49f4f3",
+    "feature/rust-rc-integration": "bf3c0fc36889bc28b160a6bc9555bed2411bd810",
+    "main": "315a1e8b986f4692015035fe19a591ed0c86f46a"
+  },
+  "before": {
+    "feature/rust-rc-backend": "cae2643a52434faa51f41bb3566dc2fc7e86dab3",
+    "feature/rust-rc-frontend": "bc0d0f8f1c55007b7058ba116819f177deac218f",
+    "feature/rust-rc-integration": "43bf05076b42063df40865fd1aaa6d0db490c90c",
+    "main": "315a1e8b986f4692015035fe19a591ed0c86f46a"
+  },
+  "counts": {
+    "anchorIds": {
+      "F": 8
+    },
+    "anchors": {
+      "同文件": 10
+    },
+    "changes": {
+      "前端测试": 1,
+      "构建配置": 1
+    },
+    "entries": {
+      "自身变化": 1
+    },
+    "features": {
+      "保守复验": 35,
+      "精确关联": 5
+    },
+    "frames": 6,
+    "interactions": {
+      "保守复验": 102,
+      "精确关联": 4
+    },
+    "ledger": {
+      "旧测试记录": 20
+    },
+    "operations": {
+      "保守关联": 19,
+      "精确F声明": 3,
+      "精确W前置": 4,
+      "精确W直连": 1
+    },
+    "tests": {
+      "assertions": 90,
+      "conditions": 43,
+      "delta": 3,
+      "driver": 48,
+      "handlers": 250,
+      "previous.assertions": 1,
+      "previous.conditions": 1,
+      "previous.driver": 4,
+      "relatedPython": 1,
+      "relatedRuns": 10,
+      "scripts": 6,
+      "suites": 17,
+      "unconfirmed": 3,
+      "unit": 12
+    },
+    "titleIds": 1,
+    "titles": {
+      "标题变更": 1
+    }
+  },
+  "manualRetry": {
+    "added": [
+      "HistorySearchPanel",
+      "ModelPermissionsDialog",
+      "QuotaDetailsDialog",
+      "SshTerminal"
+    ],
+    "cache": [
+      "v3",
+      "v4"
+    ],
+    "retained": [
+      "LifecycleDialog",
+      "ManagementPanel",
+      "OperationHistoryPanel",
+      "SessionBatchPanel",
+      "SessionManagement",
+      "SessionMenuEditor",
+      "SettingsDialog",
+      "TaskProgress",
+      "TutorialPanel",
+      "WorkspaceDialog"
+    ]
+  },
+  "productBase": "2a6e7260c2673fae8a4a9e525d32cc7ae3e1a659",
+  "runtime": false,
+  "sameObjects": {
+    "docs/api-v2.json": "99948230970fedf6b9cf6fed3ff30d25267ce07b",
+    "docs/product-inventory": "fb2be9e61fe90ee7ecae5caa1908bdd90560d9e4",
+    "docs/progress/frontend-fe13-features.jsonl": "d8647f20ba6a7cd10c8acff05d8dd1a09cbde4d8",
+    "docs/progress/frontend-fe13-results.jsonl": "e6154a73439f32eb4af59b65c1f8dc08d96fa2bc",
+    "docs/progress/frontend.jsonl": "034ee062cd39f6ea424d3129dcbbf4e624ae9c54",
+    "rust-frontend/package-lock.json": "775e3f163765c48c1fbd4163f9b523dc5589c653",
+    "rust-frontend/package.json": "02060a0e91bab34d7948d3d55582af254dc61033",
+    "scripts/frontend_acceptance/fe13_mapping_sources.py": "096dcafa40f67d75773122d3f0d89f91070a4a9e"
+  },
+  "tables": {
+    "anchors.tsv": {
+      "rows": 10,
+      "sha256": "2f2784c5b0b2dceda4f99c21174a536a5f78f7311997fa3e07ae7ed0139a99cf"
+    },
+    "entries.tsv": {
+      "rows": 1,
+      "sha256": "375eaafb38318c1c44626eb03ddce4db5d6f6477263a213afb765f05b2726899"
+    },
+    "features.tsv": {
+      "rows": 40,
+      "sha256": "056dd6ba7a7340af2b24889f93f3ea6e9964fdd1d1ee884f2358252d3c03a54d"
+    },
+    "files.tsv": {
+      "rows": 2,
+      "sha256": "23bba41a02671c42bfd03ea0f886da0cd498803f9f7ef370dfe56c41e5fd02a4"
+    },
+    "interactions.tsv": {
+      "rows": 106,
+      "sha256": "171513b4dec3bf7d654ae5272b3b0d98581fb9bae56a4a4c489ee39e457d8cda"
+    },
+    "lazy.tsv": {
+      "rows": 4,
+      "sha256": "95554e935f3f06a0ea8aff7545fa29660be88402f340e76511c86fb9f567d97c"
+    },
+    "ledger.tsv": {
+      "rows": 20,
+      "sha256": "cf36565bacee2e62e2325cd32075fdbdb1b6b05a0af9a7e84b7f17fa8f2eed29"
+    },
+    "operations.tsv": {
+      "rows": 27,
+      "sha256": "66616b0b673621e02660b76294660e2f5d188d4a393bea06928821abd57be481"
+    },
+    "tests.tsv": {
+      "rows": 489,
+      "sha256": "583c4a22c966285727e2c48b5b515aa77f8c6cce9c8f047d977ec864f6cc718f"
+    },
+    "titles.tsv": {
+      "rows": 1,
+      "sha256": "09e110a96cf667e7d27e6c4af1ebcef3779da87a6950bf926c498ca6746f46f2"
+    },
+    "websocket.tsv": {
+      "rows": 6,
+      "sha256": "cfc0ff5fb48f0134f0ff098a3897d55020f5632885913674809db662a9916fcf"
+    }
+  }
+}
