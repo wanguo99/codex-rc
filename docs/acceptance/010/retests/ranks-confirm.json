@@ -1,0 +1,80 @@
+{
+  "batch": "98c1af6c168e4b39a98d1f5aa26a67f4",
+  "compared": [
+    {
+      "first": 4,
+      "key": [
+        "B",
+        "ranks-confirm",
+        "chromium",
+        "touch"
+      ],
+      "line": 2,
+      "passed": false,
+      "source": "repeat"
+    }
+  ],
+  "extra": [
+    {
+      "key": [
+        "B",
+        "clients",
+        "chromium",
+        "touch"
+      ],
+      "line": 1,
+      "passed": true,
+      "source": "repeat"
+    }
+  ],
+  "repeat": [
+    {
+      "assets": true,
+      "batch": "98c1af6c168e4b39a98d1f5aa26a67f4",
+      "browser": "158.0.8127.18",
+      "case": "clients",
+      "checks": [
+        "FE7-devices",
+        "W18-660",
+        "FE7-replay",
+        "W18-272",
+        "FE7-read",
+        "FE7-reconnect",
+        "W18-764",
+        "W18-631",
+        "W18-765",
+        "W18-647",
+        "W18-768",
+        "FE7-cancel",
+        "FE7-expired",
+        "FE3.account.scope",
+        "FE3.account.scope"
+      ],
+      "engine": "chromium",
+      "exit": 0,
+      "group": "B",
+      "passed": true,
+      "run": "20261230T031505Z-3cd723676e9f4726945baf8c5933d893",
+      "view": "touch"
+    },
+    {
+      "assets": false,
+      "batch": "98c1af6c168e4b39a98d1f5aa26a67f4",
+      "case": "ranks-confirm",
+      "checks": [],
+      "engine": "chromium",
+      "exit": 1,
+      "failure": "unverified",
+      "group": "B",
+      "passed": false,
+      "reason": "fixture-or-report",
+      "run": "20261230T031505Z-3cd723676e9f4726945baf8c5933d893",
+      "view": "touch"
+    }
+  ],
+  "sources": {
+    "ranks-confirm.jsonl": "12560b8cf9ce76f1c04e065190a135fba0586b9890c1b3c423d82967851fcf67"
+  },
+  "suite": "ranks-confirm",
+  "tool": "bfd9bc5f5c48c4d73bf81713a31b77c341f654188fc37d7fe9b11b7628cc8dbd"
+}
