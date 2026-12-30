@@ -1,5 +1,11 @@
 # 来源、完整性与主线变化
 
+<a id="int-055"></a>
+
+## INT-055 · 909da767
+
+INT-055 堵住最后一次目录读取与服务收件之间换目录造成的错写。 以 `909da767878069954a27dff3ed4c753a3ab77c87` 为准。[F11-023](../features/F11.md#f11-023)、[F11-024](../features/F11.md#f11-024)、[F11-025](../features/F11.md#f11-025)、[F11-027](../features/F11.md#f11-027)、[F11-030](../features/F11.md#f11-030)、[F11-033](../features/F11.md#f11-033)、[F11-035](../features/F11.md#f11-035)、[F13-010](../features/F13.md#f13-010)、[W16-154](../interactions/W16-02.md#w16-154)、[W16-160](../interactions/W16-02.md#w16-160)、[W16-161](../interactions/W16-02.md#w16-161)、[W16-162](../interactions/W16-02.md#w16-162)、[W16-163](../interactions/W16-02.md#w16-163)、[W16-169](../interactions/W16-02.md#w16-169)、[W16-178](../interactions/W16-02.md#w16-178)、[W16-179](../interactions/W16-02.md#w16-179)、[W16-185](../interactions/W16-02.md#w16-185)、[W16-186](../interactions/W16-02.md#w16-186)、[W16-201](../interactions/W16-03.md#w16-201)、[W16-202](../interactions/W16-03.md#w16-202)、[W16-237](../interactions/W16-03.md#w16-237)、[W16-238](../interactions/W16-03.md#w16-238)。历史断言、Rust 快照及来源保留原提交，新增[验证和限制](verification.md#int-055)单独记录。
+
 ## Devtool 0.35.14 · d8721926
 
 [F24-094](../features/F24.md#f24-094) 的中断行为按 `d8721926060150c428c76cb769e4542869a39e96` 读取。修复中断后旧任务仍能写入同一输出目录的问题。宿主进程组由 Devtool 停止，容器由 RC 单独回收。两份工作流同步固定工具版本和摘要，F24-102 的发布条件与 F24-103 的测试范围不变。见[本次验证](verification.md#devtool-03514)。

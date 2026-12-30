@@ -1,5 +1,17 @@
 # 运行验证与证据范围
 
+<a id="int-055"></a>
+
+## INT-055 · 909da767
+
+工程上传使用选件时的目录版本，服务拒绝失效条件并核对发布结果。
+
+[F11-023](../features/F11.md#f11-023)、[F11-024](../features/F11.md#f11-024)、[F11-025](../features/F11.md#f11-025)、[F11-027](../features/F11.md#f11-027)、[F11-030](../features/F11.md#f11-030)、[F11-033](../features/F11.md#f11-033)、[F11-035](../features/F11.md#f11-035)、[F13-010](../features/F13.md#f13-010)、[W16-154](../interactions/W16-02.md#w16-154)、[W16-160](../interactions/W16-02.md#w16-160)、[W16-161](../interactions/W16-02.md#w16-161)、[W16-162](../interactions/W16-02.md#w16-162)、[W16-163](../interactions/W16-02.md#w16-163)、[W16-169](../interactions/W16-02.md#w16-169)、[W16-178](../interactions/W16-02.md#w16-178)、[W16-179](../interactions/W16-02.md#w16-179)、[W16-185](../interactions/W16-02.md#w16-185)、[W16-186](../interactions/W16-02.md#w16-186)、[W16-201](../interactions/W16-03.md#w16-201)、[W16-202](../interactions/W16-03.md#w16-202)、[W16-237](../interactions/W16-03.md#w16-237)、[W16-238](../interactions/W16-03.md#w16-238)。
+
+主线部分验证。Python 30 项通过，含回环 SSH/SFTP 双目录落盘、未扫描换目录、切回、在途切换、配置变更、旧客户端、同名与清理。原版 Chromium 6 项通过，含转存、多件、缺少版本和错误回执。类型检查、前端构建、Ruff 及 OpenAPI 兼容检查通过。
+
+模拟原生会话和隔离目录。浏览器使用模拟接口，未据此判定 Rust、新页面或完整联调通过。可见目录变化的页面拦截另见 INT-054。
+
 <a id="devtool-03514"></a>
 
 ## Devtool 0.35.14 · d8721926

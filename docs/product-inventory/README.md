@@ -1,5 +1,7 @@
 # Codex RC 产品功能清单
 
+**INT-055**　`909da767` 工程上传使用选件时的目录版本，服务拒绝失效条件并核对发布结果。 [专项结果与限制](reports/verification.md#int-055)
+
 **1,442 项功能 · 7,152 条生效交互 · 140 个操作编号 · 940 项 Rust 开发任务**
 
 [离线阅读](exports/html/index.html) · [全部表格](exports/README.md) · [开发队列](reports/gaps.md) · [运行验证](reports/verification.md) · [维护方法](MAINTENANCE.md)
