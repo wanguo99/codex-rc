@@ -1,0 +1,11 @@
+{
+  "batch": "98c1af6c168e4b39a98d1f5aa26a67f4",
+  "compared": [],
+  "extra": [],
+  "repeat": [],
+  "sources": {
+    "changes.jsonl": "2f996c2102423d8c1b5d2e17dcb6ce6a832480930af9155393a2f9a2692acc93"
+  },
+  "suite": "changes",
+  "tool": "bfd9bc5f5c48c4d73bf81713a31b77c341f654188fc37d7fe9b11b7628cc8dbd"
+}
