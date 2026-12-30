@@ -23,3 +23,5 @@ python3 -EsB integration/baseline_profiles.py 001 "$space/001-A-browser"
 diff -r docs/comparison/001/baseline/browser "$space/001-A-browser"
 python3 -EsB -m unittest discover -s integration -p test_baseline_profiles.py
 ```
+
+[联调 04 验收报告](../../../acceptance/001/A.md)列出[全部服务历史重放](triage/failures.tsv)、[领域统计](scope/summary.json)和[逐场输入](../runtime/A/scenarios.tsv)。首轮与原样复验分列。
