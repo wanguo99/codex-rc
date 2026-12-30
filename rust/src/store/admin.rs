@@ -14,6 +14,7 @@ fn random_password() -> Zeroizing<String> {
 }
 
 async fn prompt(label: &str, secret: bool) -> Result<Zeroizing<String>> {
+    let interrupted = crate::shutdown()?;
     if secret {
         let mut out = io::stderr().lock();
         write!(out, "{label}")?;
@@ -33,7 +34,7 @@ async fn prompt(label: &str, secret: bool) -> Result<Zeroizing<String>> {
     })?;
     let mut value = tokio::select! {
         result = receive => result??,
-        _ = crate::shutdown() => bail!("Administrator setup interrupted."),
+        _ = interrupted => bail!("Administrator setup interrupted."),
     };
     if secret {
         writeln!(io::stderr().lock())?;

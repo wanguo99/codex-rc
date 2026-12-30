@@ -77,6 +77,7 @@ async fn serve(
         .spawn(crate::updates::notices::Notices::maintain(app.clone()));
     let router = web::routes(app.clone());
     let acceptor = RustlsAcceptor::new(tls).acceptor(listener::Capacity::new());
+    let shutdown = crate::shutdown().context("Cannot register shutdown signals")?;
     for listener in listeners {
         let addr = listener.local_addr()?;
         let handle = Handle::with_control(control.clone());
@@ -95,7 +96,7 @@ async fn serve(
         println!("Codex RC is available at https://{addr}/login");
     }
     tokio::select! {
-        result = crate::shutdown() => result.context("Shutdown signal failed"),
+        _ = shutdown => Ok(()),
         result = servers.join_next() => {
             let listener = result.context("No active listeners")?;
             listener??;
@@ -173,6 +174,45 @@ mod tests {
         store::Store,
     };
     use clap::Parser;
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn shutdown_catches_a_signal_before_the_first_poll() -> Result<()> {
+        // Use a fresh process for each signal. Tokio registrations are process-wide
+        // and a previous test's handler could otherwise mask a late subscription.
+        const CHILD: &str = "RC_TEST_SHUTDOWN_BEFORE_POLL";
+        if let Ok(name) = std::env::var(CHILD) {
+            let signal = match name.as_str() {
+                "INT" => libc::SIGINT,
+                "TERM" => libc::SIGTERM,
+                _ => unreachable!(),
+            };
+            let waiting = crate::shutdown()?;
+            // SAFETY: raise targets only the calling test child with a valid signal.
+            assert_eq!(unsafe { libc::raise(signal) }, 0);
+            tokio::time::timeout(Duration::from_secs(3), waiting).await?;
+            println!("received {name}");
+            return Ok(());
+        }
+        for name in ["INT", "TERM"] {
+            let output = std::process::Command::new(std::env::current_exe()?)
+                .args([
+                    "--exact",
+                    "runtime::tests::shutdown_catches_a_signal_before_the_first_poll",
+                    "--nocapture",
+                ])
+                .env(CHILD, name)
+                .output()?;
+            assert!(
+                output.status.success()
+                    && String::from_utf8_lossy(&output.stdout)
+                        .contains(&format!("received {name}")),
+                "{name} before first poll: {}",
+                output.status
+            );
+        }
+        Ok(())
+    }
 
     async fn fixture() -> Result<(tempfile::TempDir, App)> {
         let tmp = tempfile::tempdir()?;

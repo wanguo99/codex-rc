@@ -39,15 +39,28 @@ use clap::Parser;
 use config::{Cli, Config};
 use web::App;
 
-async fn shutdown() -> std::io::Result<()> {
+// Register synchronously: the first stop can arrive between advertising
+// availability and the first poll of the shutdown future.
+fn shutdown() -> std::io::Result<impl Future<Output = ()>> {
     #[cfg(unix)]
     {
         use tokio::signal::unix::{SignalKind, signal};
+        let mut interrupt = signal(SignalKind::interrupt())?;
         let mut term = signal(SignalKind::terminate())?;
-        tokio::select! { r=tokio::signal::ctrl_c()=>r,_=term.recv()=>Ok(()) }
+        Ok(async move {
+            tokio::select! {
+                _ = interrupt.recv() => (),
+                _ = term.recv() => (),
+            }
+        })
     }
-    #[cfg(not(unix))]
-    tokio::signal::ctrl_c().await
+    #[cfg(windows)]
+    {
+        let mut interrupt = tokio::signal::windows::ctrl_c()?;
+        Ok(async move {
+            interrupt.recv().await;
+        })
+    }
 }
 
 #[tokio::main(worker_threads = 4)]
