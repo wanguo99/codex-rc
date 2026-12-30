@@ -94,3 +94,5 @@ python3 -EsB -m unittest discover -s integration -p test_selection_observation.p
 [在途切换与人工核对](transitions.md)按组核验结果未知、发送、补充、中断和上传。[WebKit 上传诊断](upload-transport.md)将转发丢失请求体与 A 模拟触摸的页面错误拆开。
 
 [同批模拟工作台 A/B](../../comparison/007/ui/README.md)三内核首轮各 4,368 项。A 通过 4,160 项，B 通过 4,311 项。两组各有一次跳过。
+
+[发送与补充](delivery.jsonl)首轮 503/504 通过，含独立双端先导。D Firefox 桌面 `delivery-scope-binding` 停在登录超时，未进入业务检查。[同输入单独重放](delivery-repeat.jsonl)先导 15 个检查和主体 4 个检查均通过。首轮仍记失败，未获得可归因的服务写入异常。
