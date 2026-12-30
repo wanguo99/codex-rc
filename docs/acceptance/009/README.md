@@ -39,3 +39,5 @@ python3 -EsB -m unittest discover -s integration -p 'test_menu_assets.py'
 [Firefox 桌面终端切换](terminal-review.md)复验上一批的页面与网络层差异。另见[后续无障碍与工作台测试调整](../../comparison/009/history-followup.md)，`0ccced6b` 只改验收脚本，用新脚本重跑时单独固定版本。
 
 [服务与手势](services.md)记录原始迟到回执和计划返回失败、分项观察及保留条件。
+
+[终端换代后关闭旧窗格的复验](pane-epoch.md)保留首轮 FE13 364/365。在切换连接代次的输入中，Chromium 未取到模拟目录回执正文，后续原断言没有执行。三内核另起工作区同项各三次全部通过。
