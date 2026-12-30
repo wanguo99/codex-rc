@@ -1,0 +1,1303 @@
+{
+  "browserRun": false,
+  "changedFiles": {
+    "scripts/frontend_acceptance/fe13_coverage_runs.py": "M",
+    "scripts/frontend_acceptance/fixtures.py": "M",
+    "scripts/frontend_acceptance/run_browser.py": "M",
+    "scripts/frontend_acceptance/test_fe13_accessibility.py": "A",
+    "scripts/frontend_acceptance/test_fe13_workspace_adapter.py": "A"
+  },
+  "commits": {
+    "001": "05ab68e4d84c279560b83102500e9aedc8f54a3a",
+    "007": "b302558d2a668e7209625077e6f33e460dc6140b",
+    "009": "a0256061903a6db8ed6e66d5c29db73d3b49f4f3",
+    "followup": "0ccced6b9ea7f49d4e9d5ffa6eedbfce181e2d9b"
+  },
+  "controlFileReferences": {
+    "W08-041": {
+      "checks": [
+        "frontend/tests/workspace/accessible-controls.mjs:440-461"
+      ],
+      "features": [
+        "F09-011",
+        "F22-050"
+      ]
+    },
+    "W08-045": {
+      "checks": [
+        "frontend/tests/workspace/accessible-controls.mjs:462-470"
+      ],
+      "features": [
+        "F09-011"
+      ]
+    },
+    "W08-054": {
+      "checks": [
+        "frontend/tests/workspace/accessible-controls.mjs:451-461"
+      ],
+      "features": [
+        "F22-034"
+      ]
+    },
+    "W12-003": {
+      "checks": [
+        "frontend/tests/workspace/accessible-controls.mjs:327-341"
+      ],
+      "features": [
+        "F16-024"
+      ]
+    },
+    "W12-006": {
+      "checks": [
+        "frontend/tests/workspace/accessible-controls.mjs:328-329"
+      ],
+      "features": [
+        "F16-024"
+      ]
+    },
+    "W12-009": {
+      "checks": [
+        "frontend/tests/workspace/accessible-controls.mjs:272-276",
+        "frontend/tests/workspace/accessible-controls.mjs:299-303"
+      ],
+      "features": [
+        "F16-025"
+      ]
+    },
+    "W12-019": {
+      "checks": [
+        "frontend/tests/workspace/accessible-controls.mjs:424-429",
+        "frontend/tests/workspace/accessible-controls.mjs:430-431"
+      ],
+      "features": [
+        "F16-028"
+      ]
+    },
+    "W12-020": {
+      "checks": [
+        "frontend/tests/workspace/accessible-controls.mjs:286-295"
+      ],
+      "features": [
+        "F16-028"
+      ]
+    },
+    "W12-029": {
+      "checks": [
+        "frontend/tests/workspace/accessible-controls.mjs:305-318"
+      ],
+      "features": [
+        "F16-035"
+      ]
+    },
+    "W12-033": {
+      "checks": [
+        "frontend/tests/workspace/accessible-controls.mjs:285-299"
+      ],
+      "features": [
+        "F16-034"
+      ]
+    },
+    "W12-034": {
+      "checks": [
+        "frontend/tests/workspace/accessible-controls.mjs:304-325"
+      ],
+      "features": [
+        "F16-034"
+      ]
+    },
+    "W12-038": {
+      "checks": [
+        "frontend/tests/workspace/accessible-controls.mjs:279-284"
+      ],
+      "features": [
+        "F16-028"
+      ]
+    },
+    "W13-031": {
+      "checks": [
+        "frontend/tests/workspace/accessible-controls.mjs:328-333",
+        "frontend/tests/workspace/accessible-controls.mjs:341"
+      ],
+      "features": [
+        "F17-024"
+      ]
+    },
+    "W13-036": {
+      "checks": [
+        "frontend/tests/workspace/accessible-controls.mjs:307-342"
+      ],
+      "features": [
+        "F17-025",
+        "F16-024"
+      ]
+    },
+    "W13-037": {
+      "checks": [
+        "frontend/tests/workspace/accessible-controls.mjs:343-357"
+      ],
+      "features": [
+        "F17-025"
+      ]
+    },
+    "W18-543": {
+      "checks": [
+        "frontend/tests/workspace/accessible-controls.mjs:108-125"
+      ],
+      "features": [
+        "F15-013"
+      ]
+    },
+    "W18-544": {
+      "checks": [
+        "frontend/tests/workspace/accessible-controls.mjs:108-125"
+      ],
+      "features": [
+        "F15-013"
+      ]
+    },
+    "W18-545": {
+      "checks": [
+        "frontend/tests/workspace/accessible-controls.mjs:108-125"
+      ],
+      "features": [
+        "F15-013"
+      ]
+    },
+    "W18-561": {
+      "checks": [
+        "frontend/tests/workspace/accessible-controls.mjs:127-134"
+      ],
+      "features": [
+        "F15-015"
+      ]
+    },
+    "W18-562": {
+      "checks": [
+        "frontend/tests/workspace/accessible-controls.mjs:127-134"
+      ],
+      "features": [
+        "F15-015"
+      ]
+    },
+    "W18-563": {
+      "checks": [
+        "frontend/tests/workspace/accessible-controls.mjs:127-134"
+      ],
+      "features": [
+        "F15-015"
+      ]
+    },
+    "W18-565": {
+      "checks": [
+        "frontend/tests/workspace/accessible-controls.mjs:127-145"
+      ],
+      "features": [
+        "F15-014"
+      ]
+    },
+    "W18-566": {
+      "checks": [
+        "frontend/tests/workspace/accessible-controls.mjs:127-134"
+      ],
+      "features": [
+        "F15-014"
+      ]
+    },
+    "W18-567": {
+      "checks": [
+        "frontend/tests/workspace/accessible-controls.mjs:127-134"
+      ],
+      "features": [
+        "F15-015"
+      ]
+    },
+    "W18-668": {
+      "checks": [
+        "frontend/tests/workspace/accessible-controls.mjs:127-134"
+      ],
+      "features": [
+        "F15-004"
+      ]
+    },
+    "W18-669": {
+      "checks": [
+        "frontend/tests/workspace/accessible-controls.mjs:127-134"
+      ],
+      "features": [
+        "F15-004"
+      ]
+    },
+    "W18-670": {
+      "checks": [
+        "frontend/tests/workspace/accessible-controls.mjs:127-134"
+      ],
+      "features": [
+        "F15-004"
+      ]
+    },
+    "W18-671": {
+      "checks": [
+        "frontend/tests/workspace/accessible-controls.mjs:127-134"
+      ],
+      "features": [
+        "F15-004"
+      ]
+    },
+    "W20-001": {
+      "checks": [
+        "frontend/tests/workspace/accessible-controls.mjs:159-169"
+      ],
+      "features": [
+        "F21-009"
+      ]
+    },
+    "W20-004": {
+      "checks": [
+        "frontend/tests/workspace/accessible-controls.mjs:159-169"
+      ],
+      "features": [
+        "F19-002"
+      ]
+    },
+    "W20-005": {
+      "checks": [
+        "frontend/tests/workspace/accessible-controls.mjs:159-169"
+      ],
+      "features": [
+        "F19-002"
+      ]
+    },
+    "W20-046": {
+      "checks": [
+        "frontend/tests/workspace/accessible-controls.mjs:414-420"
+      ],
+      "features": [
+        "F19-003",
+        "F09-059"
+      ]
+    },
+    "W20-047": {
+      "checks": [
+        "frontend/tests/workspace/accessible-controls.mjs:420-423"
+      ],
+      "features": [
+        "F19-028",
+        "F09-059"
+      ]
+    },
+    "W20-048": {
+      "checks": [
+        "frontend/tests/workspace/accessible-controls.mjs:383-405"
+      ],
+      "features": [
+        "F19-003",
+        "F09-059"
+      ]
+    },
+    "W20-101": {
+      "checks": [
+        "frontend/tests/workspace/accessible-controls.mjs:204-215"
+      ],
+      "features": [
+        "F19-028"
+      ]
+    },
+    "W20-114": {
+      "checks": [
+        "frontend/tests/workspace/accessible-controls.mjs:211-215"
+      ],
+      "features": [
+        "F19-028"
+      ]
+    },
+    "W20-120": {
+      "checks": [
+        "frontend/tests/workspace/accessible-controls.mjs:216-220"
+      ],
+      "features": [
+        "F19-028"
+      ]
+    },
+    "W20-138": {
+      "checks": [
+        "frontend/tests/workspace/accessible-controls.mjs:174-188"
+      ],
+      "features": [
+        "F19-003"
+      ]
+    },
+    "W20-213": {
+      "checks": [
+        "frontend/tests/workspace/accessible-controls.mjs:190-194"
+      ],
+      "features": [
+        "F19-003",
+        "F21-053"
+      ]
+    },
+    "W20-214": {
+      "checks": [
+        "frontend/tests/workspace/accessible-controls.mjs:190-194"
+      ],
+      "features": [
+        "F19-003",
+        "F21-053"
+      ]
+    },
+    "W20-223": {
+      "checks": [
+        "frontend/tests/workspace/accessible-controls.mjs:200-204"
+      ],
+      "features": [
+        "F19-003"
+      ]
+    },
+    "W23-080": {
+      "checks": [
+        "frontend/tests/workspace/accessible-controls.mjs:204-210"
+      ],
+      "features": [
+        "F20-047"
+      ]
+    },
+    "W23-081": {
+      "checks": [
+        "frontend/tests/workspace/accessible-controls.mjs:204-210"
+      ],
+      "features": [
+        "F20-047"
+      ]
+    },
+    "W23-082": {
+      "checks": [
+        "frontend/tests/workspace/accessible-controls.mjs:204-210"
+      ],
+      "features": [
+        "F20-047"
+      ]
+    },
+    "W23-083": {
+      "checks": [
+        "frontend/tests/workspace/accessible-controls.mjs:204-210"
+      ],
+      "features": [
+        "F20-047"
+      ]
+    },
+    "W24-466": {
+      "checks": [
+        "frontend/tests/workspace/accessible-controls.mjs:108-125"
+      ],
+      "features": [
+        "F05-054"
+      ]
+    },
+    "W24-472": {
+      "checks": [
+        "frontend/tests/workspace/accessible-controls.mjs:119-124"
+      ],
+      "features": [
+        "F05-054"
+      ]
+    },
+    "W24-476": {
+      "checks": [
+        "frontend/tests/workspace/accessible-controls.mjs:115-119"
+      ],
+      "features": [
+        "F05-054"
+      ]
+    },
+    "W24-477": {
+      "checks": [
+        "frontend/tests/workspace/accessible-controls.mjs:115-119"
+      ],
+      "features": [
+        "F05-054"
+      ]
+    }
+  },
+  "evidenceCommit": "ec2e8abbdf94bbf4391926866f3376c53db56d63",
+  "fixtureSha256": {
+    "001": "be54c66ca0e9d3d62430feb61c69ceb15beb2c2d4f8c7ee571d30276161523de",
+    "007": "be54c66ca0e9d3d62430feb61c69ceb15beb2c2d4f8c7ee571d30276161523de",
+    "009": "be54c66ca0e9d3d62430feb61c69ceb15beb2c2d4f8c7ee571d30276161523de",
+    "followup": "f4b4d4fe73e0ce7bd04f68a967b8f5d458f07609fd42b41bd477600309582796"
+  },
+  "main": "315a1e8b986f4692015035fe19a591ed0c86f46a",
+  "node": "v22.23.5",
+  "projections": {
+    "001": {
+      "A": {
+        "engines": {
+          "chromium": {
+            "generatedTests": "664bc5a2abb391219edd2e6470e0e6c1b581efb866f67f8fde92a91f13ce7e43",
+            "generatedTools": "c67d53a99eae0343a8112c5441ffd0daf6bb3817884709db292b74421e2e3a9b",
+            "harness": "1db58b5dee55c6ad015050c5d8681486eaa1e834d9c43e3c30e4d1041e73ca20",
+            "preview": false,
+            "sites": "b3cc20d1b2103d1d67157017d0779012caa179d057b7f1044a776266c0a03a37",
+            "webTests": "58bf6f79a6b891e3633013ea03bac656eeb0e82fbb3b0ecaa02c475e9515423d",
+            "withoutPreview": "1db58b5dee55c6ad015050c5d8681486eaa1e834d9c43e3c30e4d1041e73ca20"
+          },
+          "firefox": {
+            "generatedTests": "63513b59ae011d3fb8465e97455aaaaad500850c06c40a2173d4ca0863490c1e",
+            "generatedTools": "74239409ed6031fc93a776ec2b73e291948f3cf5f91e0ca508e2db83b2ad931d",
+            "harness": "1db58b5dee55c6ad015050c5d8681486eaa1e834d9c43e3c30e4d1041e73ca20",
+            "preview": false,
+            "sites": "53ec8d5671410ba9b4076fd8d6d16f5176a7a20e268440b4d6d1183744d6c469",
+            "webTests": "58bf6f79a6b891e3633013ea03bac656eeb0e82fbb3b0ecaa02c475e9515423d",
+            "withoutPreview": "1db58b5dee55c6ad015050c5d8681486eaa1e834d9c43e3c30e4d1041e73ca20"
+          },
+          "webkit": {
+            "generatedTests": "09846f6b7eadba493e249a5f128e98547e3b05372ce1b45db187c3b890064002",
+            "generatedTools": "af6ccd160f98451ab6dff5cbf6af44bfdbabe41ee7a09346e0bf77d3da81256d",
+            "harness": "1db58b5dee55c6ad015050c5d8681486eaa1e834d9c43e3c30e4d1041e73ca20",
+            "preview": false,
+            "sites": "8810ab7ffdcc54e18d6ee4ee70d64cc95b27b88bb163ae7c65f5336adacb8a7d",
+            "webTests": "58bf6f79a6b891e3633013ea03bac656eeb0e82fbb3b0ecaa02c475e9515423d",
+            "withoutPreview": "1db58b5dee55c6ad015050c5d8681486eaa1e834d9c43e3c30e4d1041e73ca20"
+          }
+        },
+        "legacyParser": {
+          "acceptsSyntheticNoSurvey": false,
+          "acceptsSyntheticWithIncomplete": false
+        },
+        "setupBindsPreview": false,
+        "syntheticParser": {
+          "acceptsSyntheticNoSurvey": false,
+          "acceptsSyntheticWithIncomplete": true,
+          "controls": "fe692c2d1191c3db064b91c10f9f589858c6d96dc8d41e827bacc0bd7e5b16f8",
+          "driver": "1d3a93fe45ebbe74e4b9931e8f6cb69be93fcba8469ab03b1fc25781445e2bef",
+          "markerNames": [
+            "keyboardChoices",
+            "spaceChoices",
+            "panelApprovalFocus",
+            "terminalAndStatus",
+            "historySearch",
+            "delayedSettings",
+            "unavailableHistorySearch",
+            "narrowScan"
+          ],
+          "surveyNames": [
+            "desktop-login",
+            "desktop-session-list",
+            "desktop-connections",
+            "desktop-session-chat",
+            "mobile-viewport-chat",
+            "mobile-chat-uncovered",
+            "desktop-chat-uncovered",
+            "desktop-chat-dark",
+            "mobile-chat-dark",
+            "mobile-async-question"
+          ]
+        },
+        "webTree": "bfec755c8dba71eabd574978cdaf31286dd026a9"
+      },
+      "B": {
+        "engines": {
+          "chromium": {
+            "generatedTests": "2498811663861302e921cd61bc9d9e3288ab8384fb5713ba0bb7b93549b43e67",
+            "generatedTools": "c67d53a99eae0343a8112c5441ffd0daf6bb3817884709db292b74421e2e3a9b",
+            "harness": "eae9630fc937e79370e8ddfc46ea24dd714a6746e833956cc1e0d8f131437947",
+            "preview": false,
+            "sites": "62c850a58220e92305b139c2783c0894e0e90ca0e119cd07905d0bd982833d0c",
+            "webTests": "ce77c4cf863b7c37074c663da784866168def5b07ab297a500cabd7f5b7fa369",
+            "withoutPreview": "eae9630fc937e79370e8ddfc46ea24dd714a6746e833956cc1e0d8f131437947"
+          },
+          "firefox": {
+            "generatedTests": "349b766c23f35e43b5685ab5942986583dfee6f31e0fe8163bbe380c6150bd1b",
+            "generatedTools": "74239409ed6031fc93a776ec2b73e291948f3cf5f91e0ca508e2db83b2ad931d",
+            "harness": "eae9630fc937e79370e8ddfc46ea24dd714a6746e833956cc1e0d8f131437947",
+            "preview": false,
+            "sites": "503e0b8e1d9d7893a700083b6e613b04720487d546998852abf57a64c0ea9504",
+            "webTests": "ce77c4cf863b7c37074c663da784866168def5b07ab297a500cabd7f5b7fa369",
+            "withoutPreview": "eae9630fc937e79370e8ddfc46ea24dd714a6746e833956cc1e0d8f131437947"
+          },
+          "webkit": {
+            "generatedTests": "9171a9a648469f2fee40df1d8673268e5806b9be9722a866c0adaf62508c368c",
+            "generatedTools": "af6ccd160f98451ab6dff5cbf6af44bfdbabe41ee7a09346e0bf77d3da81256d",
+            "harness": "eae9630fc937e79370e8ddfc46ea24dd714a6746e833956cc1e0d8f131437947",
+            "preview": false,
+            "sites": "802f59fadf25c26b64d1f2785c3618fb8d2010d412f9fdff4fe14162ddb1f739",
+            "webTests": "ce77c4cf863b7c37074c663da784866168def5b07ab297a500cabd7f5b7fa369",
+            "withoutPreview": "eae9630fc937e79370e8ddfc46ea24dd714a6746e833956cc1e0d8f131437947"
+          }
+        },
+        "legacyParser": {
+          "acceptsSyntheticNoSurvey": true,
+          "acceptsSyntheticWithIncomplete": true
+        },
+        "setupBindsPreview": false,
+        "syntheticParser": {
+          "acceptsSyntheticNoSurvey": false,
+          "acceptsSyntheticWithIncomplete": true,
+          "controls": "4fd4d396836635a066e08cd58acf142f1c5be13c54b5c48c8237b93b34e8e5ba",
+          "driver": "50761ab73ff45f846687eff353d2f0ed4c34df8e33846f67f688091be6c26bc1",
+          "markerNames": [
+            "keyboardChoices",
+            "spaceChoices",
+            "panelApprovalFocus",
+            "panelSummaryFocus",
+            "terminalAndStatus",
+            "historySearch",
+            "delayedSettings",
+            "unavailableHistorySearch",
+            "narrowScan"
+          ],
+          "surveyNames": [
+            "desktop-login",
+            "desktop-session-list",
+            "desktop-connections",
+            "desktop-session-chat",
+            "mobile-viewport-chat",
+            "mobile-chat-uncovered",
+            "desktop-chat-uncovered",
+            "desktop-chat-dark",
+            "mobile-chat-dark",
+            "mobile-async-question",
+            "mobile-navigation-drawer",
+            "mobile-settings",
+            "mobile-session-menu"
+          ]
+        },
+        "webTree": "2d21dd5bac1116819673088ce3fbc13400b90b95"
+      }
+    },
+    "007": {
+      "A": {
+        "engines": {
+          "chromium": {
+            "generatedTests": "664bc5a2abb391219edd2e6470e0e6c1b581efb866f67f8fde92a91f13ce7e43",
+            "generatedTools": "c67d53a99eae0343a8112c5441ffd0daf6bb3817884709db292b74421e2e3a9b",
+            "harness": "1db58b5dee55c6ad015050c5d8681486eaa1e834d9c43e3c30e4d1041e73ca20",
+            "preview": false,
+            "sites": "b3cc20d1b2103d1d67157017d0779012caa179d057b7f1044a776266c0a03a37",
+            "webTests": "58bf6f79a6b891e3633013ea03bac656eeb0e82fbb3b0ecaa02c475e9515423d",
+            "withoutPreview": "1db58b5dee55c6ad015050c5d8681486eaa1e834d9c43e3c30e4d1041e73ca20"
+          },
+          "firefox": {
+            "generatedTests": "63513b59ae011d3fb8465e97455aaaaad500850c06c40a2173d4ca0863490c1e",
+            "generatedTools": "74239409ed6031fc93a776ec2b73e291948f3cf5f91e0ca508e2db83b2ad931d",
+            "harness": "1db58b5dee55c6ad015050c5d8681486eaa1e834d9c43e3c30e4d1041e73ca20",
+            "preview": false,
+            "sites": "53ec8d5671410ba9b4076fd8d6d16f5176a7a20e268440b4d6d1183744d6c469",
+            "webTests": "58bf6f79a6b891e3633013ea03bac656eeb0e82fbb3b0ecaa02c475e9515423d",
+            "withoutPreview": "1db58b5dee55c6ad015050c5d8681486eaa1e834d9c43e3c30e4d1041e73ca20"
+          },
+          "webkit": {
+            "generatedTests": "09846f6b7eadba493e249a5f128e98547e3b05372ce1b45db187c3b890064002",
+            "generatedTools": "af6ccd160f98451ab6dff5cbf6af44bfdbabe41ee7a09346e0bf77d3da81256d",
+            "harness": "1db58b5dee55c6ad015050c5d8681486eaa1e834d9c43e3c30e4d1041e73ca20",
+            "preview": false,
+            "sites": "8810ab7ffdcc54e18d6ee4ee70d64cc95b27b88bb163ae7c65f5336adacb8a7d",
+            "webTests": "58bf6f79a6b891e3633013ea03bac656eeb0e82fbb3b0ecaa02c475e9515423d",
+            "withoutPreview": "1db58b5dee55c6ad015050c5d8681486eaa1e834d9c43e3c30e4d1041e73ca20"
+          }
+        },
+        "legacyParser": {
+          "acceptsSyntheticNoSurvey": false,
+          "acceptsSyntheticWithIncomplete": false
+        },
+        "setupBindsPreview": false,
+        "syntheticParser": {
+          "acceptsSyntheticNoSurvey": false,
+          "acceptsSyntheticWithIncomplete": true,
+          "controls": "fe692c2d1191c3db064b91c10f9f589858c6d96dc8d41e827bacc0bd7e5b16f8",
+          "driver": "1d3a93fe45ebbe74e4b9931e8f6cb69be93fcba8469ab03b1fc25781445e2bef",
+          "markerNames": [
+            "keyboardChoices",
+            "spaceChoices",
+            "panelApprovalFocus",
+            "terminalAndStatus",
+            "historySearch",
+            "delayedSettings",
+            "unavailableHistorySearch",
+            "narrowScan"
+          ],
+          "surveyNames": [
+            "desktop-login",
+            "desktop-session-list",
+            "desktop-connections",
+            "desktop-session-chat",
+            "mobile-viewport-chat",
+            "mobile-chat-uncovered",
+            "desktop-chat-uncovered",
+            "desktop-chat-dark",
+            "mobile-chat-dark",
+            "mobile-async-question"
+          ]
+        },
+        "webTree": "bfec755c8dba71eabd574978cdaf31286dd026a9"
+      },
+      "B": {
+        "engines": {
+          "chromium": {
+            "generatedTests": "2498811663861302e921cd61bc9d9e3288ab8384fb5713ba0bb7b93549b43e67",
+            "generatedTools": "c67d53a99eae0343a8112c5441ffd0daf6bb3817884709db292b74421e2e3a9b",
+            "harness": "eae9630fc937e79370e8ddfc46ea24dd714a6746e833956cc1e0d8f131437947",
+            "preview": false,
+            "sites": "62c850a58220e92305b139c2783c0894e0e90ca0e119cd07905d0bd982833d0c",
+            "webTests": "6ad1f6c5648698b65f4cc57fcbf48266234a3784e407bf4af9a24d4380c7b7c4",
+            "withoutPreview": "eae9630fc937e79370e8ddfc46ea24dd714a6746e833956cc1e0d8f131437947"
+          },
+          "firefox": {
+            "generatedTests": "349b766c23f35e43b5685ab5942986583dfee6f31e0fe8163bbe380c6150bd1b",
+            "generatedTools": "74239409ed6031fc93a776ec2b73e291948f3cf5f91e0ca508e2db83b2ad931d",
+            "harness": "eae9630fc937e79370e8ddfc46ea24dd714a6746e833956cc1e0d8f131437947",
+            "preview": false,
+            "sites": "503e0b8e1d9d7893a700083b6e613b04720487d546998852abf57a64c0ea9504",
+            "webTests": "6ad1f6c5648698b65f4cc57fcbf48266234a3784e407bf4af9a24d4380c7b7c4",
+            "withoutPreview": "eae9630fc937e79370e8ddfc46ea24dd714a6746e833956cc1e0d8f131437947"
+          },
+          "webkit": {
+            "generatedTests": "9171a9a648469f2fee40df1d8673268e5806b9be9722a866c0adaf62508c368c",
+            "generatedTools": "af6ccd160f98451ab6dff5cbf6af44bfdbabe41ee7a09346e0bf77d3da81256d",
+            "harness": "eae9630fc937e79370e8ddfc46ea24dd714a6746e833956cc1e0d8f131437947",
+            "preview": false,
+            "sites": "802f59fadf25c26b64d1f2785c3618fb8d2010d412f9fdff4fe14162ddb1f739",
+            "webTests": "6ad1f6c5648698b65f4cc57fcbf48266234a3784e407bf4af9a24d4380c7b7c4",
+            "withoutPreview": "eae9630fc937e79370e8ddfc46ea24dd714a6746e833956cc1e0d8f131437947"
+          }
+        },
+        "legacyParser": {
+          "acceptsSyntheticNoSurvey": true,
+          "acceptsSyntheticWithIncomplete": true
+        },
+        "setupBindsPreview": true,
+        "syntheticParser": {
+          "acceptsSyntheticNoSurvey": false,
+          "acceptsSyntheticWithIncomplete": true,
+          "controls": "4fd4d396836635a066e08cd58acf142f1c5be13c54b5c48c8237b93b34e8e5ba",
+          "driver": "50761ab73ff45f846687eff353d2f0ed4c34df8e33846f67f688091be6c26bc1",
+          "markerNames": [
+            "keyboardChoices",
+            "spaceChoices",
+            "panelApprovalFocus",
+            "panelSummaryFocus",
+            "terminalAndStatus",
+            "historySearch",
+            "delayedSettings",
+            "unavailableHistorySearch",
+            "narrowScan"
+          ],
+          "surveyNames": [
+            "desktop-login",
+            "desktop-session-list",
+            "desktop-connections",
+            "desktop-session-chat",
+            "mobile-viewport-chat",
+            "mobile-chat-uncovered",
+            "desktop-chat-uncovered",
+            "desktop-chat-dark",
+            "mobile-chat-dark",
+            "mobile-async-question",
+            "mobile-navigation-drawer",
+            "mobile-settings",
+            "mobile-session-menu"
+          ]
+        },
+        "webTree": "b08f7fc3f329b9e141ed626de999bbc7fd5d50ab"
+      }
+    },
+    "009": {
+      "A": {
+        "engines": {
+          "chromium": {
+            "generatedTests": "664bc5a2abb391219edd2e6470e0e6c1b581efb866f67f8fde92a91f13ce7e43",
+            "generatedTools": "c67d53a99eae0343a8112c5441ffd0daf6bb3817884709db292b74421e2e3a9b",
+            "harness": "1db58b5dee55c6ad015050c5d8681486eaa1e834d9c43e3c30e4d1041e73ca20",
+            "preview": false,
+            "sites": "b3cc20d1b2103d1d67157017d0779012caa179d057b7f1044a776266c0a03a37",
+            "webTests": "58bf6f79a6b891e3633013ea03bac656eeb0e82fbb3b0ecaa02c475e9515423d",
+            "withoutPreview": "1db58b5dee55c6ad015050c5d8681486eaa1e834d9c43e3c30e4d1041e73ca20"
+          },
+          "firefox": {
+            "generatedTests": "63513b59ae011d3fb8465e97455aaaaad500850c06c40a2173d4ca0863490c1e",
+            "generatedTools": "74239409ed6031fc93a776ec2b73e291948f3cf5f91e0ca508e2db83b2ad931d",
+            "harness": "1db58b5dee55c6ad015050c5d8681486eaa1e834d9c43e3c30e4d1041e73ca20",
+            "preview": false,
+            "sites": "53ec8d5671410ba9b4076fd8d6d16f5176a7a20e268440b4d6d1183744d6c469",
+            "webTests": "58bf6f79a6b891e3633013ea03bac656eeb0e82fbb3b0ecaa02c475e9515423d",
+            "withoutPreview": "1db58b5dee55c6ad015050c5d8681486eaa1e834d9c43e3c30e4d1041e73ca20"
+          },
+          "webkit": {
+            "generatedTests": "09846f6b7eadba493e249a5f128e98547e3b05372ce1b45db187c3b890064002",
+            "generatedTools": "af6ccd160f98451ab6dff5cbf6af44bfdbabe41ee7a09346e0bf77d3da81256d",
+            "harness": "1db58b5dee55c6ad015050c5d8681486eaa1e834d9c43e3c30e4d1041e73ca20",
+            "preview": false,
+            "sites": "8810ab7ffdcc54e18d6ee4ee70d64cc95b27b88bb163ae7c65f5336adacb8a7d",
+            "webTests": "58bf6f79a6b891e3633013ea03bac656eeb0e82fbb3b0ecaa02c475e9515423d",
+            "withoutPreview": "1db58b5dee55c6ad015050c5d8681486eaa1e834d9c43e3c30e4d1041e73ca20"
+          }
+        },
+        "legacyParser": {
+          "acceptsSyntheticNoSurvey": false,
+          "acceptsSyntheticWithIncomplete": false
+        },
+        "setupBindsPreview": false,
+        "syntheticParser": {
+          "acceptsSyntheticNoSurvey": false,
+          "acceptsSyntheticWithIncomplete": true,
+          "controls": "fe692c2d1191c3db064b91c10f9f589858c6d96dc8d41e827bacc0bd7e5b16f8",
+          "driver": "1d3a93fe45ebbe74e4b9931e8f6cb69be93fcba8469ab03b1fc25781445e2bef",
+          "markerNames": [
+            "keyboardChoices",
+            "spaceChoices",
+            "panelApprovalFocus",
+            "terminalAndStatus",
+            "historySearch",
+            "delayedSettings",
+            "unavailableHistorySearch",
+            "narrowScan"
+          ],
+          "surveyNames": [
+            "desktop-login",
+            "desktop-session-list",
+            "desktop-connections",
+            "desktop-session-chat",
+            "mobile-viewport-chat",
+            "mobile-chat-uncovered",
+            "desktop-chat-uncovered",
+            "desktop-chat-dark",
+            "mobile-chat-dark",
+            "mobile-async-question"
+          ]
+        },
+        "webTree": "bfec755c8dba71eabd574978cdaf31286dd026a9"
+      },
+      "B": {
+        "engines": {
+          "chromium": {
+            "generatedTests": "2498811663861302e921cd61bc9d9e3288ab8384fb5713ba0bb7b93549b43e67",
+            "generatedTools": "c67d53a99eae0343a8112c5441ffd0daf6bb3817884709db292b74421e2e3a9b",
+            "harness": "eae9630fc937e79370e8ddfc46ea24dd714a6746e833956cc1e0d8f131437947",
+            "preview": false,
+            "sites": "62c850a58220e92305b139c2783c0894e0e90ca0e119cd07905d0bd982833d0c",
+            "webTests": "afe7dccae4e6fbc9b29821f491fb7d83c2ded1168893c82b1ae786b94989fbc1",
+            "withoutPreview": "eae9630fc937e79370e8ddfc46ea24dd714a6746e833956cc1e0d8f131437947"
+          },
+          "firefox": {
+            "generatedTests": "349b766c23f35e43b5685ab5942986583dfee6f31e0fe8163bbe380c6150bd1b",
+            "generatedTools": "74239409ed6031fc93a776ec2b73e291948f3cf5f91e0ca508e2db83b2ad931d",
+            "harness": "eae9630fc937e79370e8ddfc46ea24dd714a6746e833956cc1e0d8f131437947",
+            "preview": false,
+            "sites": "503e0b8e1d9d7893a700083b6e613b04720487d546998852abf57a64c0ea9504",
+            "webTests": "afe7dccae4e6fbc9b29821f491fb7d83c2ded1168893c82b1ae786b94989fbc1",
+            "withoutPreview": "eae9630fc937e79370e8ddfc46ea24dd714a6746e833956cc1e0d8f131437947"
+          },
+          "webkit": {
+            "generatedTests": "9171a9a648469f2fee40df1d8673268e5806b9be9722a866c0adaf62508c368c",
+            "generatedTools": "af6ccd160f98451ab6dff5cbf6af44bfdbabe41ee7a09346e0bf77d3da81256d",
+            "harness": "eae9630fc937e79370e8ddfc46ea24dd714a6746e833956cc1e0d8f131437947",
+            "preview": false,
+            "sites": "802f59fadf25c26b64d1f2785c3618fb8d2010d412f9fdff4fe14162ddb1f739",
+            "webTests": "afe7dccae4e6fbc9b29821f491fb7d83c2ded1168893c82b1ae786b94989fbc1",
+            "withoutPreview": "eae9630fc937e79370e8ddfc46ea24dd714a6746e833956cc1e0d8f131437947"
+          }
+        },
+        "legacyParser": {
+          "acceptsSyntheticNoSurvey": true,
+          "acceptsSyntheticWithIncomplete": true
+        },
+        "setupBindsPreview": true,
+        "syntheticParser": {
+          "acceptsSyntheticNoSurvey": false,
+          "acceptsSyntheticWithIncomplete": true,
+          "controls": "4fd4d396836635a066e08cd58acf142f1c5be13c54b5c48c8237b93b34e8e5ba",
+          "driver": "50761ab73ff45f846687eff353d2f0ed4c34df8e33846f67f688091be6c26bc1",
+          "markerNames": [
+            "keyboardChoices",
+            "spaceChoices",
+            "panelApprovalFocus",
+            "panelSummaryFocus",
+            "terminalAndStatus",
+            "historySearch",
+            "delayedSettings",
+            "unavailableHistorySearch",
+            "narrowScan"
+          ],
+          "surveyNames": [
+            "desktop-login",
+            "desktop-session-list",
+            "desktop-connections",
+            "desktop-session-chat",
+            "mobile-viewport-chat",
+            "mobile-chat-uncovered",
+            "desktop-chat-uncovered",
+            "desktop-chat-dark",
+            "mobile-chat-dark",
+            "mobile-async-question",
+            "mobile-navigation-drawer",
+            "mobile-settings",
+            "mobile-session-menu"
+          ]
+        },
+        "webTree": "65435186894d20f9a183253259e11edb9b06ff32"
+      }
+    },
+    "followup": {
+      "A": {
+        "engines": {
+          "chromium": {
+            "generatedTests": "664bc5a2abb391219edd2e6470e0e6c1b581efb866f67f8fde92a91f13ce7e43",
+            "generatedTools": "c67d53a99eae0343a8112c5441ffd0daf6bb3817884709db292b74421e2e3a9b",
+            "harness": "1db58b5dee55c6ad015050c5d8681486eaa1e834d9c43e3c30e4d1041e73ca20",
+            "preview": false,
+            "sites": "b3cc20d1b2103d1d67157017d0779012caa179d057b7f1044a776266c0a03a37",
+            "webTests": "58bf6f79a6b891e3633013ea03bac656eeb0e82fbb3b0ecaa02c475e9515423d",
+            "withoutPreview": "1db58b5dee55c6ad015050c5d8681486eaa1e834d9c43e3c30e4d1041e73ca20"
+          },
+          "firefox": {
+            "generatedTests": "63513b59ae011d3fb8465e97455aaaaad500850c06c40a2173d4ca0863490c1e",
+            "generatedTools": "74239409ed6031fc93a776ec2b73e291948f3cf5f91e0ca508e2db83b2ad931d",
+            "harness": "1db58b5dee55c6ad015050c5d8681486eaa1e834d9c43e3c30e4d1041e73ca20",
+            "preview": false,
+            "sites": "53ec8d5671410ba9b4076fd8d6d16f5176a7a20e268440b4d6d1183744d6c469",
+            "webTests": "58bf6f79a6b891e3633013ea03bac656eeb0e82fbb3b0ecaa02c475e9515423d",
+            "withoutPreview": "1db58b5dee55c6ad015050c5d8681486eaa1e834d9c43e3c30e4d1041e73ca20"
+          },
+          "webkit": {
+            "generatedTests": "09846f6b7eadba493e249a5f128e98547e3b05372ce1b45db187c3b890064002",
+            "generatedTools": "af6ccd160f98451ab6dff5cbf6af44bfdbabe41ee7a09346e0bf77d3da81256d",
+            "harness": "1db58b5dee55c6ad015050c5d8681486eaa1e834d9c43e3c30e4d1041e73ca20",
+            "preview": false,
+            "sites": "8810ab7ffdcc54e18d6ee4ee70d64cc95b27b88bb163ae7c65f5336adacb8a7d",
+            "webTests": "58bf6f79a6b891e3633013ea03bac656eeb0e82fbb3b0ecaa02c475e9515423d",
+            "withoutPreview": "1db58b5dee55c6ad015050c5d8681486eaa1e834d9c43e3c30e4d1041e73ca20"
+          }
+        },
+        "setupBindsPreview": false,
+        "syntheticParser": {
+          "acceptsSyntheticNoSurvey": false,
+          "acceptsSyntheticWithIncomplete": true,
+          "controls": "fe692c2d1191c3db064b91c10f9f589858c6d96dc8d41e827bacc0bd7e5b16f8",
+          "driver": "1d3a93fe45ebbe74e4b9931e8f6cb69be93fcba8469ab03b1fc25781445e2bef",
+          "markerNames": [
+            "keyboardChoices",
+            "spaceChoices",
+            "panelApprovalFocus",
+            "terminalAndStatus",
+            "historySearch",
+            "delayedSettings",
+            "unavailableHistorySearch",
+            "narrowScan"
+          ],
+          "surveyNames": [
+            "desktop-login",
+            "desktop-session-list",
+            "desktop-connections",
+            "desktop-session-chat",
+            "mobile-viewport-chat",
+            "mobile-chat-uncovered",
+            "desktop-chat-uncovered",
+            "desktop-chat-dark",
+            "mobile-chat-dark",
+            "mobile-async-question"
+          ]
+        },
+        "webTree": "bfec755c8dba71eabd574978cdaf31286dd026a9"
+      },
+      "B": {
+        "engines": {
+          "chromium": {
+            "generatedTests": "2498811663861302e921cd61bc9d9e3288ab8384fb5713ba0bb7b93549b43e67",
+            "generatedTools": "c67d53a99eae0343a8112c5441ffd0daf6bb3817884709db292b74421e2e3a9b",
+            "harness": "0a9fbd03d765e3209f29ceb8f6a6d4c8d3e0c119089561ea4ccfe06854b3b7a2",
+            "preview": true,
+            "sites": "62c850a58220e92305b139c2783c0894e0e90ca0e119cd07905d0bd982833d0c",
+            "webTests": "afe7dccae4e6fbc9b29821f491fb7d83c2ded1168893c82b1ae786b94989fbc1",
+            "withoutPreview": "eae9630fc937e79370e8ddfc46ea24dd714a6746e833956cc1e0d8f131437947"
+          },
+          "firefox": {
+            "generatedTests": "349b766c23f35e43b5685ab5942986583dfee6f31e0fe8163bbe380c6150bd1b",
+            "generatedTools": "74239409ed6031fc93a776ec2b73e291948f3cf5f91e0ca508e2db83b2ad931d",
+            "harness": "0a9fbd03d765e3209f29ceb8f6a6d4c8d3e0c119089561ea4ccfe06854b3b7a2",
+            "preview": true,
+            "sites": "503e0b8e1d9d7893a700083b6e613b04720487d546998852abf57a64c0ea9504",
+            "webTests": "afe7dccae4e6fbc9b29821f491fb7d83c2ded1168893c82b1ae786b94989fbc1",
+            "withoutPreview": "eae9630fc937e79370e8ddfc46ea24dd714a6746e833956cc1e0d8f131437947"
+          },
+          "webkit": {
+            "generatedTests": "9171a9a648469f2fee40df1d8673268e5806b9be9722a866c0adaf62508c368c",
+            "generatedTools": "af6ccd160f98451ab6dff5cbf6af44bfdbabe41ee7a09346e0bf77d3da81256d",
+            "harness": "0a9fbd03d765e3209f29ceb8f6a6d4c8d3e0c119089561ea4ccfe06854b3b7a2",
+            "preview": true,
+            "sites": "802f59fadf25c26b64d1f2785c3618fb8d2010d412f9fdff4fe14162ddb1f739",
+            "webTests": "afe7dccae4e6fbc9b29821f491fb7d83c2ded1168893c82b1ae786b94989fbc1",
+            "withoutPreview": "eae9630fc937e79370e8ddfc46ea24dd714a6746e833956cc1e0d8f131437947"
+          }
+        },
+        "setupBindsPreview": true,
+        "syntheticParser": {
+          "acceptsSyntheticNoSurvey": false,
+          "acceptsSyntheticWithIncomplete": true,
+          "controls": "4fd4d396836635a066e08cd58acf142f1c5be13c54b5c48c8237b93b34e8e5ba",
+          "driver": "50761ab73ff45f846687eff353d2f0ed4c34df8e33846f67f688091be6c26bc1",
+          "markerNames": [
+            "keyboardChoices",
+            "spaceChoices",
+            "panelApprovalFocus",
+            "panelSummaryFocus",
+            "terminalAndStatus",
+            "historySearch",
+            "delayedSettings",
+            "unavailableHistorySearch",
+            "narrowScan"
+          ],
+          "surveyNames": [
+            "desktop-login",
+            "desktop-session-list",
+            "desktop-connections",
+            "desktop-session-chat",
+            "mobile-viewport-chat",
+            "mobile-chat-uncovered",
+            "desktop-chat-uncovered",
+            "desktop-chat-dark",
+            "mobile-chat-dark",
+            "mobile-async-question",
+            "mobile-navigation-drawer",
+            "mobile-settings",
+            "mobile-session-menu"
+          ]
+        },
+        "webTree": "65435186894d20f9a183253259e11edb9b06ff32"
+      }
+    }
+  },
+  "publishedCommonDriver": {
+    "001": {
+      "batch": "82df2e9cf94b42e9a5402b0995879a91",
+      "commonDriver": "50761ab73ff45f846687eff353d2f0ed4c34df8e33846f67f688091be6c26bc1",
+      "first": {
+        "A-accessible-chromium": {
+          "exit": 1,
+          "failure": "zoom-save-focus",
+          "incompleteNodes": {
+            "bypass": 1,
+            "color-contrast": 31,
+            "label-content-name-mismatch": 17
+          },
+          "surveys": 12,
+          "violations": 0
+        },
+        "A-accessible-firefox": {
+          "exit": 0,
+          "incompleteNodes": {
+            "bypass": 1,
+            "color-contrast": 31,
+            "label-content-name-mismatch": 18
+          },
+          "surveys": 13,
+          "violations": 0
+        },
+        "A-accessible-webkit": {
+          "exit": 0,
+          "incompleteNodes": {
+            "bypass": 1,
+            "color-contrast": 31,
+            "label-content-name-mismatch": 18
+          },
+          "surveys": 13,
+          "violations": 0
+        },
+        "B-accessible-chromium": {
+          "exit": 0,
+          "incompleteNodes": {
+            "bypass": 1,
+            "color-contrast": 31,
+            "label-content-name-mismatch": 18
+          },
+          "surveys": 13,
+          "violations": 0
+        },
+        "B-accessible-firefox": {
+          "exit": 0,
+          "incompleteNodes": {
+            "bypass": 1,
+            "color-contrast": 31,
+            "label-content-name-mismatch": 18
+          },
+          "surveys": 13,
+          "violations": 0
+        },
+        "B-accessible-webkit": {
+          "exit": 0,
+          "incompleteNodes": {
+            "bypass": 1,
+            "color-contrast": 32,
+            "label-content-name-mismatch": 18
+          },
+          "surveys": 13,
+          "violations": 0
+        }
+      },
+      "retest": {
+        "A-accessible-chromium": {
+          "exit": 1,
+          "failure": "zoom-save-focus",
+          "incompleteNodes": {
+            "bypass": 1,
+            "color-contrast": 31,
+            "label-content-name-mismatch": 17
+          },
+          "surveys": 12,
+          "violations": 0
+        }
+      },
+      "sha256": "3dfd163a87cd1078e3c62846d0b145d3dfbf0c76b43b9bd1327241f1d63a5457"
+    },
+    "007": {
+      "batch": "0758f07e88b04e8ab9c79280b0d73ac0",
+      "commonDriver": "50761ab73ff45f846687eff353d2f0ed4c34df8e33846f67f688091be6c26bc1",
+      "first": {
+        "A-accessible-chromium": {
+          "exit": 1,
+          "failure": "zoom-save-focus",
+          "incompleteNodes": {
+            "bypass": 1,
+            "color-contrast": 31,
+            "label-content-name-mismatch": 17
+          },
+          "surveys": 12,
+          "violations": 0
+        },
+        "A-accessible-firefox": {
+          "exit": 0,
+          "incompleteNodes": {
+            "bypass": 1,
+            "color-contrast": 31,
+            "label-content-name-mismatch": 18
+          },
+          "surveys": 13,
+          "violations": 0
+        },
+        "A-accessible-webkit": {
+          "exit": 0,
+          "incompleteNodes": {
+            "bypass": 1,
+            "color-contrast": 31,
+            "label-content-name-mismatch": 18
+          },
+          "surveys": 13,
+          "violations": 0
+        },
+        "B-accessible-chromium": {
+          "exit": 0,
+          "incompleteNodes": {
+            "bypass": 1,
+            "color-contrast": 31,
+            "label-content-name-mismatch": 18
+          },
+          "surveys": 13,
+          "violations": 0
+        },
+        "B-accessible-firefox": {
+          "exit": 0,
+          "incompleteNodes": {
+            "bypass": 1,
+            "color-contrast": 31,
+            "label-content-name-mismatch": 18
+          },
+          "surveys": 13,
+          "violations": 0
+        },
+        "B-accessible-webkit": {
+          "exit": 0,
+          "incompleteNodes": {
+            "bypass": 1,
+            "color-contrast": 32,
+            "label-content-name-mismatch": 18
+          },
+          "surveys": 13,
+          "violations": 0
+        }
+      },
+      "retest": {
+        "A-accessible-chromium": {
+          "exit": 1,
+          "failure": "zoom-save-focus",
+          "incompleteNodes": {
+            "bypass": 1,
+            "color-contrast": 31,
+            "label-content-name-mismatch": 17
+          },
+          "surveys": 12,
+          "violations": 0
+        }
+      },
+      "sha256": "5359fe75d9935054445ad6e978cd3f599f8c90c9490143dff5eab2439579f2a3"
+    }
+  },
+  "python": "3.13.5",
+  "realLogAudit": false,
+  "reconstructedIdentically": [
+    "001",
+    "007",
+    "009"
+  ],
+  "sourceOnlyReconstruction": true,
+  "testBoundsAndMount": {
+    "docs/web-feature-inventory/tests/proof-early-batch.test.mjs": [
+      420,
+      445,
+      522
+    ],
+    "docs/web-feature-inventory/tests/proof-mid-editor.test.mjs": [
+      165,
+      171,
+      250
+    ],
+    "docs/web-feature-inventory/tests/proof-mid-read-state.test.mjs": [
+      5,
+      13,
+      118
+    ]
+  },
+  "unitChecks": {
+    "test_fe13_accessibility": [
+      "AccessibilityEvidence.test_control_lists_and_surveys_are_fixed_to_each_runner"
+    ],
+    "test_fe13_workspace_adapter": [
+      "WorkspaceAdapter.test_optional_preview_is_bound_only_when_available_and_never_overwrites_a_fixture",
+      "WorkspaceAdapter.test_rebuild_only_known_generators_without_loading_candidate_code"
+    ]
+  },
+  "workspaceReferences": {
+    "W10-082": {
+      "checks": [
+        "docs/web-feature-inventory/tests/proof-early-batch.test.mjs:500"
+      ],
+      "features": [
+        "F10-012"
+      ]
+    },
+    "W10-083": {
+      "checks": [
+        "docs/web-feature-inventory/tests/proof-early-batch.test.mjs:500"
+      ],
+      "features": [
+        "F10-012"
+      ]
+    },
+    "W10-167": {
+      "checks": [
+        "docs/web-feature-inventory/tests/proof-early-batch.test.mjs:505",
+        "docs/web-feature-inventory/tests/proof-mid-read-state.test.mjs:62",
+        "docs/web-feature-inventory/tests/proof-early-batch.test.mjs:502-511"
+      ],
+      "features": [
+        "F10-023"
+      ]
+    },
+    "W10-168": {
+      "checks": [
+        "docs/web-feature-inventory/tests/proof-early-batch.test.mjs:505",
+        "docs/web-feature-inventory/tests/proof-early-batch.test.mjs:502-511"
+      ],
+      "features": [
+        "F10-023"
+      ]
+    },
+    "W10-169": {
+      "checks": [
+        "docs/web-feature-inventory/tests/proof-early-batch.test.mjs:505",
+        "docs/web-feature-inventory/tests/proof-mid-read-state.test.mjs:62",
+        "docs/web-feature-inventory/tests/proof-early-batch.test.mjs:502-511"
+      ],
+      "features": [
+        "F10-023"
+      ]
+    },
+    "W10-170": {
+      "checks": [
+        "docs/web-feature-inventory/tests/proof-early-batch.test.mjs:514",
+        "docs/web-feature-inventory/tests/proof-mid-editor.test.mjs:241",
+        "docs/web-feature-inventory/tests/proof-early-batch.test.mjs:514-520"
+      ],
+      "features": [
+        "F10-023",
+        "F21-045"
+      ]
+    },
+    "W12-200": {
+      "checks": [
+        "docs/web-feature-inventory/tests/proof-mid-read-state.test.mjs:62"
+      ],
+      "features": [
+        "F16-061"
+      ]
+    },
+    "W12-201": {
+      "checks": [
+        "docs/web-feature-inventory/tests/proof-mid-read-state.test.mjs:62"
+      ],
+      "features": [
+        "F16-061"
+      ]
+    },
+    "W12-202": {
+      "checks": [
+        "docs/web-feature-inventory/tests/proof-mid-read-state.test.mjs:70"
+      ],
+      "features": [
+        "F16-061"
+      ]
+    },
+    "W12-203": {
+      "checks": [
+        "docs/web-feature-inventory/tests/proof-mid-read-state.test.mjs:68"
+      ],
+      "features": [
+        "F16-061"
+      ]
+    },
+    "W12-204": {
+      "checks": [
+        "docs/web-feature-inventory/tests/proof-mid-read-state.test.mjs:72"
+      ],
+      "features": [
+        "F16-061"
+      ]
+    },
+    "W15-098": {
+      "checks": [
+        "docs/web-feature-inventory/tests/proof-mid-editor.test.mjs:238"
+      ],
+      "features": [
+        "F21-043"
+      ]
+    },
+    "W15-108": {
+      "checks": [
+        "docs/web-feature-inventory/tests/proof-mid-editor.test.mjs:244"
+      ],
+      "features": [
+        "F21-045"
+      ]
+    },
+    "W15-113": {
+      "checks": [
+        "docs/web-feature-inventory/tests/proof-mid-editor.test.mjs:241"
+      ],
+      "features": [
+        "F21-045"
+      ]
+    },
+    "W15-115": {
+      "checks": [
+        "docs/web-feature-inventory/tests/proof-mid-editor.test.mjs:247"
+      ],
+      "features": [
+        "F21-045"
+      ]
+    },
+    "W15-116": {
+      "checks": [
+        "docs/web-feature-inventory/tests/proof-mid-editor.test.mjs:247"
+      ],
+      "features": [
+        "F21-045"
+      ]
+    }
+  }
+}

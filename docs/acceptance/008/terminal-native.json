@@ -1,0 +1,76 @@
+{
+  "native-03": {
+    "batch": "7f234386af5246a787172b059a2b4fe1",
+    "common": "2a8778ca5e78c01dd6e4c8010eac2298806581c9e361a00c2186970f89c304cf",
+    "evidenceSha256": "4d13a821b7dcc6c424bc0b6371b2c542754edc27f5c89216ad0722fa40c9e03c",
+    "group": "B",
+    "number": "008",
+    "pairs": {"authority.mjs": "bca0fcb950710622730f4b0724ef0bc56d9589aa398abd06e08de23cb928f9ff", "authority.py": "c2a0dd37c9e1cb133e39290354e55e216e5e5f3a9793fecbad36edb756ab5796", "inspect.mjs": "3fb2798bec203bb53efdb0e888178f564e1fd1b98f0b0df75633c62aaf320445", "inspect.py": "5a164a6bc28f305908e8a391ac388c79481489c6e01a670ae1aa5baeff412991", "menu.mjs": "41b98fdf08934823df68ce72264803539b13df80e9ae93917a0ad0bb38ee68f0", "menu.py": "1674902afa09a94e544b40ea4a932a584779c21a92292c00b41e6a772ffebee2"},
+    "pins": {"feature/rust-rc-backend": "cae2643a52434faa51f41bb3566dc2fc7e86dab3", "feature/rust-rc-frontend": "bc0d0f8f1c55007b7058ba116819f177deac218f", "feature/rust-rc-integration": "43bf05076b42063df40865fd1aaa6d0db490c90c", "main": "315a1e8b986f4692015035fe19a591ed0c86f46a"},
+    "playwright": "1.65.0",
+    "run": "20261230T022655Z-07f593b8a06845c69a9177e557a18f24",
+    "runner": "6aa655a7c489361506908c8f32f0c3f322c522da614dfe47b85ea0505244846a",
+    "scope": "python-service-memory-terminal",
+    "served": {"compressedFiles": {"br": 83, "gzip": 83}, "compressedSha256": "a2c1f85c4ba4e29c17c5af14f8e9ed8dbf7b8b9013d5f780b1d35982b8af9483", "manifestSha256": "72609a22639651a4996eddc20394ab20ca25ae8112e1191f470dd67c5435b9e6", "publicFiles": 115},
+    "serviceBinaryTested": false,
+    "webSha256": "3575d90fe41aaee8013f4c5f470b48e717116793d47b37cfacaeffd5694d34d8",
+    "cases": [
+      {"checks": [{"id": "W23-358", "line": 205}, {"id": "W23-362", "line": 49}, {"id": "W23-368", "line": 85}, {"id": "W23-029", "line": 113}, {"id": "W23-030", "line": 126}, {"id": "W23-365", "line": 135}, {"id": "W23-366", "line": 146}, {"id": "W23-369", "line": 176}, {"id": "FE3.account.scope", "line": 75}], "engine": "chromium", "exit": 0, "pair": "menu", "passed": true, "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "stdout": "e11871a41bddca3e735a6a2d5aa9684afb09ccf9aadef0b6e5e12a2ca4b2a5c8", "verifiedHttps": true, "view": "desktop"},
+      {"checks": [], "engine": "chromium", "exit": 1, "kind": "exception", "line": 73, "pair": "inspect", "passed": false, "stderr": "2c5f866977b5ea9ba9d7cb42ddbb28ea6806d53f07895e8b4e5d2e1e3c420653", "stdout": "77fb519ee7c25b78afb6d04cfa0260fb1755a797d0de2c2ae545ef183b8302e9", "verifiedHttps": true, "view": "desktop"},
+      {"checks": [{"id": "W23-115", "line": 21}, {"id": "W23-116", "line": 40}, {"id": "W23-130", "line": 66}, {"id": "FE3.account.scope", "line": 75}], "engine": "chromium", "exit": 0, "pair": "authority", "passed": true, "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "stdout": "05de6c2b3834eaa604dcfccd2519e04529804f0bc0c9c0ae15a261cba2531c30", "verifiedHttps": true, "view": "desktop"},
+      {"checks": [{"id": "W23-363", "line": 27}, {"id": "W23-358", "line": 205}, {"id": "W23-362", "line": 49}, {"id": "W23-368", "line": 85}, {"id": "W23-029", "line": 113}, {"id": "W23-030", "line": 126}, {"id": "W23-364", "line": 135}, {"id": "W23-369", "line": 176}, {"id": "FE3.account.scope", "line": 75}], "engine": "chromium", "exit": 0, "pair": "menu", "passed": true, "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "stdout": "0e24e20811ef17a1018c8c74181154fadbfaa9f6cb5bb6dd1705eecd1c03aa9d", "verifiedHttps": true, "view": "touch"},
+      {"checks": [{"id": "W23-372", "line": 139}, {"id": "W23-373", "line": 139}, {"id": "W23-374", "line": 139}, {"id": "W23-329", "line": 152}, {"id": "W23-033", "line": 161}, {"id": "FE3.account.scope", "line": 75}], "engine": "chromium", "exit": 0, "pair": "inspect", "passed": true, "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "stdout": "d8ccdcc6f564810b8b48535a3cc1dc165a965878f3839ec06213b3176432f02d", "verifiedHttps": true, "view": "touch"},
+      {"checks": [], "engine": "chromium", "exit": 1, "kind": "exception", "line": 73, "pair": "authority", "passed": false, "stderr": "82c72a2d968f3ff9c8abe8b52aa1e52dd7eff092d10431e961b3aea6b7c63de5", "stdout": "77fb519ee7c25b78afb6d04cfa0260fb1755a797d0de2c2ae545ef183b8302e9", "verifiedHttps": true, "view": "touch"},
+      {"checks": [{"id": "W23-358", "line": 205}, {"id": "W23-362", "line": 49}, {"id": "W23-368", "line": 85}, {"id": "W23-029", "line": 113}, {"id": "W23-030", "line": 126}, {"id": "W23-365", "line": 135}, {"id": "W23-366", "line": 146}, {"id": "W23-369", "line": 176}, {"id": "FE3.account.scope", "line": 75}], "engine": "firefox", "exit": 0, "pair": "menu", "passed": true, "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "stdout": "2764bbb22bdbae02720cd34d4bb0d400874fe41883cc4c8f8788e87591db0bb1", "verifiedHttps": true, "view": "desktop"},
+      {"checks": [{"id": "W23-372", "line": 139}, {"id": "W23-373", "line": 139}, {"id": "W23-374", "line": 139}, {"id": "W23-329", "line": 152}, {"id": "W23-033", "line": 161}, {"id": "FE3.account.scope", "line": 75}], "engine": "firefox", "exit": 0, "pair": "inspect", "passed": true, "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "stdout": "36a10a568b75ebae655f6d61b755fd43e23da7b5d8738059675ed6a4af679bd8", "verifiedHttps": true, "view": "desktop"},
+      {"checks": [{"id": "W23-115", "line": 21}, {"id": "W23-116", "line": 40}, {"id": "W23-130", "line": 66}, {"id": "FE3.account.scope", "line": 75}], "engine": "firefox", "exit": 0, "pair": "authority", "passed": true, "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "stdout": "0c78792da8e0f33fec7b33733de31241ef47d7bc497eba96de994de24c187450", "verifiedHttps": true, "view": "desktop"},
+      {"checks": [{"id": "W23-363", "line": 27}, {"id": "W23-358", "line": 205}, {"id": "W23-362", "line": 49}, {"id": "W23-368", "line": 85}, {"id": "W23-029", "line": 113}, {"id": "W23-030", "line": 126}, {"id": "W23-364", "line": 135}, {"id": "W23-369", "line": 176}, {"id": "FE3.account.scope", "line": 75}], "engine": "firefox", "exit": 0, "pair": "menu", "passed": true, "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "stdout": "e320cd1387696342a7fb25f291b265fcf1f057e7a4a843a3dc5f00ca18dd6984", "verifiedHttps": true, "view": "touch"},
+      {"checks": [{"id": "W23-372", "line": 139}, {"id": "W23-373", "line": 139}, {"id": "W23-374", "line": 139}, {"id": "W23-329", "line": 152}, {"id": "W23-033", "line": 161}, {"id": "FE3.account.scope", "line": 75}], "engine": "firefox", "exit": 0, "pair": "inspect", "passed": true, "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "stdout": "1a1765c587fded4f5e7df9ad3c270ad047258fff37fc23cd9caae7867a09e3bf", "verifiedHttps": true, "view": "touch"},
+      {"checks": [{"id": "W23-115", "line": 21}, {"id": "W23-116", "line": 40}, {"id": "W23-130", "line": 66}, {"id": "FE3.account.scope", "line": 75}], "engine": "firefox", "exit": 0, "pair": "authority", "passed": true, "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "stdout": "95726ccb631d802209f3f942085152d817378bf1565b7655aae5e34da3da986b", "verifiedHttps": true, "view": "touch"},
+      {"checks": [{"id": "W23-358", "line": 205}, {"id": "W23-362", "line": 49}, {"id": "W23-368", "line": 85}, {"id": "W23-029", "line": 113}, {"id": "W23-030", "line": 126}, {"id": "W23-365", "line": 135}, {"id": "W23-366", "line": 146}, {"id": "W23-369", "line": 176}, {"id": "FE3.account.scope", "line": 75}], "engine": "webkit", "exit": 0, "pair": "menu", "passed": true, "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "stdout": "c164bbe79dec5f3596cc568aee2a88bc6905c77b08792e5d302718922eb9b03a", "verifiedHttps": true, "view": "desktop"},
+      {"checks": [{"id": "W23-372", "line": 139}, {"id": "W23-373", "line": 139}, {"id": "W23-374", "line": 139}, {"id": "W23-329", "line": 152}, {"id": "W23-033", "line": 161}, {"id": "FE3.account.scope", "line": 75}], "engine": "webkit", "exit": 0, "pair": "inspect", "passed": true, "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "stdout": "7d95d5f5cda348c567fcd1209bb1f57c2cd58635a64377debaf87a57c99dde4c", "verifiedHttps": true, "view": "desktop"},
+      {"checks": [{"id": "W23-115", "line": 21}, {"id": "W23-116", "line": 40}, {"id": "W23-130", "line": 66}, {"id": "FE3.account.scope", "line": 75}], "engine": "webkit", "exit": 0, "pair": "authority", "passed": true, "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "stdout": "d004b8179b2872c43bbcba93fa18952b9c9f12f104686640e33eba901f3bc02e", "verifiedHttps": true, "view": "desktop"},
+      {"checks": [{"id": "W23-363", "line": 27}, {"id": "W23-358", "line": 205}, {"id": "W23-362", "line": 49}, {"id": "W23-368", "line": 85}, {"id": "W23-029", "line": 113}, {"id": "W23-030", "line": 126}, {"id": "W23-364", "line": 135}, {"id": "W23-369", "line": 176}, {"id": "FE3.account.scope", "line": 75}], "engine": "webkit", "exit": 0, "pair": "menu", "passed": true, "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "stdout": "9b9526ad83f82024f5b14074dec1172121c7f7bf0492df5b8943d6ce40a81d51", "verifiedHttps": true, "view": "touch"},
+      {"checks": [{"id": "W23-372", "line": 139}, {"id": "W23-373", "line": 139}, {"id": "W23-374", "line": 139}, {"id": "W23-329", "line": 152}, {"id": "W23-033", "line": 161}, {"id": "FE3.account.scope", "line": 75}], "engine": "webkit", "exit": 0, "pair": "inspect", "passed": true, "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "stdout": "98651776d8da7d6547f900cf01051a36b00ffd973d8d79b251134ddb101139aa", "verifiedHttps": true, "view": "touch"},
+      {"checks": [{"id": "W23-115", "line": 21}, {"id": "W23-116", "line": 40}, {"id": "W23-130", "line": 66}, {"id": "FE3.account.scope", "line": 75}], "engine": "webkit", "exit": 0, "pair": "authority", "passed": true, "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "stdout": "167d9874533676825826d3dc141a12fab2339887774927c609b6543b6ab3c3e1", "verifiedHttps": true, "view": "touch"}
+    ]
+  },
+  "native-04": {
+    "batch": "7f234386af5246a787172b059a2b4fe1",
+    "common": "2a8778ca5e78c01dd6e4c8010eac2298806581c9e361a00c2186970f89c304cf",
+    "evidenceSha256": "4d13a821b7dcc6c424bc0b6371b2c542754edc27f5c89216ad0722fa40c9e03c",
+    "group": "B",
+    "number": "008",
+    "pairs": {"inspect.mjs": "3fb2798bec203bb53efdb0e888178f564e1fd1b98f0b0df75633c62aaf320445", "inspect.py": "5a164a6bc28f305908e8a391ac388c79481489c6e01a670ae1aa5baeff412991"},
+    "pins": {"feature/rust-rc-backend": "cae2643a52434faa51f41bb3566dc2fc7e86dab3", "feature/rust-rc-frontend": "bc0d0f8f1c55007b7058ba116819f177deac218f", "feature/rust-rc-integration": "43bf05076b42063df40865fd1aaa6d0db490c90c", "main": "315a1e8b986f4692015035fe19a591ed0c86f46a"},
+    "playwright": "1.65.0",
+    "run": "20261230T022655Z-07f593b8a06845c69a9177e557a18f24",
+    "runner": "6aa655a7c489361506908c8f32f0c3f322c522da614dfe47b85ea0505244846a",
+    "scope": "python-service-memory-terminal",
+    "served": {"compressedFiles": {"br": 83, "gzip": 83}, "compressedSha256": "a2c1f85c4ba4e29c17c5af14f8e9ed8dbf7b8b9013d5f780b1d35982b8af9483", "manifestSha256": "72609a22639651a4996eddc20394ab20ca25ae8112e1191f470dd67c5435b9e6", "publicFiles": 115},
+    "serviceBinaryTested": false,
+    "webSha256": "3575d90fe41aaee8013f4c5f470b48e717116793d47b37cfacaeffd5694d34d8",
+    "cases": [
+      {"checks": [{"id": "W23-372", "line": 139}, {"id": "W23-373", "line": 139}, {"id": "W23-374", "line": 139}, {"id": "W23-329", "line": 152}, {"id": "W23-033", "line": 161}, {"id": "FE3.account.scope", "line": 75}], "engine": "chromium", "exit": 0, "pair": "inspect", "passed": true, "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "stdout": "1e948f7fc314163557717b7ddbbfa59dddc434845a2c8826f59d9a5d8b419c00", "verifiedHttps": true, "view": "desktop"}
+    ]
+  },
+  "native-05": {
+    "batch": "7f234386af5246a787172b059a2b4fe1",
+    "common": "2a8778ca5e78c01dd6e4c8010eac2298806581c9e361a00c2186970f89c304cf",
+    "evidenceSha256": "4d13a821b7dcc6c424bc0b6371b2c542754edc27f5c89216ad0722fa40c9e03c",
+    "group": "B",
+    "number": "008",
+    "pairs": {"authority.mjs": "bca0fcb950710622730f4b0724ef0bc56d9589aa398abd06e08de23cb928f9ff", "authority.py": "c2a0dd37c9e1cb133e39290354e55e216e5e5f3a9793fecbad36edb756ab5796"},
+    "pins": {"feature/rust-rc-backend": "cae2643a52434faa51f41bb3566dc2fc7e86dab3", "feature/rust-rc-frontend": "bc0d0f8f1c55007b7058ba116819f177deac218f", "feature/rust-rc-integration": "43bf05076b42063df40865fd1aaa6d0db490c90c", "main": "315a1e8b986f4692015035fe19a591ed0c86f46a"},
+    "playwright": "1.65.0",
+    "run": "20261230T022655Z-07f593b8a06845c69a9177e557a18f24",
+    "runner": "6aa655a7c489361506908c8f32f0c3f322c522da614dfe47b85ea0505244846a",
+    "scope": "python-service-memory-terminal",
+    "served": {"compressedFiles": {"br": 83, "gzip": 83}, "compressedSha256": "a2c1f85c4ba4e29c17c5af14f8e9ed8dbf7b8b9013d5f780b1d35982b8af9483", "manifestSha256": "72609a22639651a4996eddc20394ab20ca25ae8112e1191f470dd67c5435b9e6", "publicFiles": 115},
+    "serviceBinaryTested": false,
+    "webSha256": "3575d90fe41aaee8013f4c5f470b48e717116793d47b37cfacaeffd5694d34d8",
+    "cases": [
+      {"checks": [{"id": "W23-115", "line": 21}, {"id": "W23-116", "line": 40}, {"id": "W23-130", "line": 66}, {"id": "FE3.account.scope", "line": 75}], "engine": "chromium", "exit": 0, "pair": "authority", "passed": true, "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "stdout": "75aff8c6afe6127bf6b96a794d242ace9b285d74f30ada65f9e2901ad18882b2", "verifiedHttps": true, "view": "touch"}
+    ]
+  }
+}
