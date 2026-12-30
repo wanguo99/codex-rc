@@ -1,11 +1,13 @@
 """Pure checks for synthetic argument framing and fixed, non-executed templates."""
 
 from pathlib import Path
+import json
 import subprocess
 import unittest
 from unittest.mock import patch
 
 from local_helpers import (
+    BE,
     FALLBACK,
     INSTALLER,
     ORIGINS,
@@ -18,6 +20,7 @@ from local_helpers import (
     fixture,
     installation,
     launcher,
+    reviewed_matrix,
     sandbox,
     templates,
 )
@@ -93,6 +96,15 @@ class ForwardingTests(unittest.TestCase):
 
 
 class TemplateTests(unittest.TestCase):
+    def test_published_inputs_match_only_their_own_matrix(self):
+        for number in ("001", "007"):
+            pins = json.loads((ROOT / f"integration/batches/{number}.json").read_bytes())
+            self.assertTrue(reviewed_matrix(pins)["batch"])
+            with self.assertRaisesRegex(ValueError, "Wrong pins"):
+                reviewed_matrix({**pins, "main": "0" * 40})
+            with self.assertRaisesRegex(ValueError, "Review new matrix"):
+                reviewed_matrix({**pins, BE: "0" * 40})
+
     def test_unit_and_toml_are_checked_as_local_data(self):
         unit = (ROOT / SERVICE).read_text()
         config = (ROOT / TEMPLATE).read_text()

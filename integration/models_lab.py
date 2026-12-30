@@ -13,10 +13,20 @@ from batch import BE, FE, ROOT, read_pins, require
 from evidence import checked_group, context
 from prepare_matrix import extract
 from scripts.build.common import digest
-from service_lab import REVIEWED
+from service_lab import BASE08, REFRESH_MAIN, REVIEWED
 
 MODELS = "51a53ce71ed9e69afee3d42e3b2ea8d60117dc484d5eb3392e4ced9f1ad6421e"
 VARIANTS = ("normal", "empty", "cycle")
+MODEL_WEB = "b302558d2a668e7209625077e6f33e460dc6140b"
+
+
+def reviewed_sources(pins):
+    # The two reviewed snapshots have the same model provider and target helpers.
+    # A new service catalog alone does not approve new model fixtures.
+    require(
+        pins[BE] == REVIEWED or (pins[BE], pins[FE], pins["main"]) == (BASE08, MODEL_WEB, REFRESH_MAIN),
+        "Review new fixtures",
+    )
 
 
 def validate(record, group, variant):
@@ -105,7 +115,7 @@ def run(a):
     )
     pins = read_pins(a.pins)
     context_info = context(matrix, pins)
-    require(pins[BE] == REVIEWED, "Review new fixtures")
+    reviewed_sources(pins)
     folder.mkdir(mode=0o700)
     src = folder / "source"
     extract(ROOT, pins["main"], src, ("backend", "tests", "docs/product-inventory"))

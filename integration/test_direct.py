@@ -3,11 +3,19 @@
 import json
 import unittest
 
-from models_lab import validate
+from models_lab import BASE08, BE, FE, MODEL_WEB, REFRESH_MAIN, REVIEWED, reviewed_sources, validate
 from reference_lab import CASES, parse
 
 
 class ReferenceEvidence(unittest.TestCase):
+    def test_model_inputs(self):
+        sources = {BE: BASE08, FE: MODEL_WEB, "main": REFRESH_MAIN}
+        reviewed_sources(sources)
+        reviewed_sources({BE: REVIEWED})
+        for branch in sources:
+            with self.subTest(branch=branch), self.assertRaisesRegex(ValueError, "Review new fixtures"):
+                reviewed_sources({**sources, branch: "f" * 40})
+
     def test_direct(self):
         data = {
             f"__main__.{group}.test_{name}": "ok" for group, names in CASES.items() for name in names.split()

@@ -18,6 +18,10 @@ from scripts.build.common import digest
 
 IMAGE = "sha256:9972c2f76f80ba852e2500af519e2095a92c3c384acb5606a237b852cc31fff4"
 RUNNER = "scripts/verify-rust-container.sh"
+RUNNERS = {
+    "dc3b2d55a05ae1e7d5e245beead5f465daf20618": "3d6e226ee21e8c3a79cfbaa0c3196647c240d40416df9c9d41677dc080cd0792",
+    "cae2643a52434faa51f41bb3566dc2fc7e86dab3": "0ca0e26cb89312a0ac2265e82b2ccf9dd497e5b7fffb0aa8f3a70a2a36e65a45",
+}
 SOURCE = "rust/src/sessions/checklist/history.rs"
 SOURCE_SHA = "5685e8bfbef9e86e2df96d6c409629c6b14825e5de48503849c7b35b42e38a9d"
 REGIONS = (
@@ -92,7 +96,7 @@ def run(a):
     probe = folder / "queue_capacity.rs"
     shutil.copyfile(Path(__file__).with_name(probe.name), probe)
     require(
-        digest(lab / RUNNER) == "3d6e226ee21e8c3a79cfbaa0c3196647c240d40416df9c9d41677dc080cd0792"
+        digest(lab / RUNNER) == RUNNERS.get(pins[BE])
         and digest(lab / "scripts/rust_scratch.sh")
         == "ded6ec1783f557d85731f23b0160e2e812c794407b785db623d09351936e4950",
         "Wrong isolated runner",

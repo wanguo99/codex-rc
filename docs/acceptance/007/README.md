@@ -82,3 +82,5 @@ python3 -EsB -m unittest discover -s integration -p test_selection_observation.p
 [普通模式重新生成计划](../001/regenerate.md)在本批 A 的两个子场景中均提前解除等待，取消和确认次数正确。
 
 [A 组业务回执](A-observations.md)按原版 Web 与 Python 源码服务单列首轮和追加观察。
+
+[服务方法与模型目录](service-methods.md)分别复验四个单文件、独立命令和离线测试。两处模型目录在四组都保留空名称，INT-036 未关闭。

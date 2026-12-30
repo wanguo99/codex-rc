@@ -9,9 +9,19 @@ from pathlib import Path
 import subprocess
 import tomllib
 
-from batch import ROOT, git, read_pins, require, validate
+from batch import BE, ROOT, git, read_pins, require, validate
 
 MAIN = "315a1e8b986f4692015035fe19a591ed0c86f46a"
+MATRICES = {
+    "dc3b2d55a05ae1e7d5e245beead5f465daf20618": (
+        "001",
+        "50e85cde47bae57445075ea3f1a9763d4107434e02317da89fbd39ebadf30156",
+    ),
+    "cae2643a52434faa51f41bb3566dc2fc7e86dab3": (
+        "007",
+        "59ca50adfe042d10b999dbb90702586a1a637bbe538f25843c8865e282e9c448",
+    ),
+}
 WRAPPER = "scripts/codex-rc"
 INSTALLER = "scripts/install-shared-release.sh"
 SERVICE = "examples/usr-local/codex-rc-frpc.service"
@@ -225,6 +235,16 @@ def launcher(private, wrapper):
     return dict(scope="stub", cases=rows, matched=sum(row["matched"] for row in rows))
 
 
+def reviewed_matrix(pins):
+    require(pins[BE] in MATRICES, "Review new matrix")
+    number, expected = MATRICES[pins[BE]]
+    matrix = (ROOT / "docs/acceptance" / number / "matrix.json").read_bytes()
+    require(sha256(matrix).hexdigest() == expected, "Wrong matrix")
+    record = json.loads(matrix)
+    require({k: v["commit"] for k, v in record["branches"].items()} == pins, "Wrong pins")
+    return record
+
+
 def run(pins, private):
     os.umask(0o077)
     require(__debug__ and os.geteuid() != 0, "Use an unprivileged account")
@@ -235,13 +255,7 @@ def run(pins, private):
     )
     validate(pins)
     require(pins["main"] == MAIN, "Review new main before executing")
-    matrix = (ROOT / "docs/acceptance/001/matrix.json").read_bytes()
-    require(
-        sha256(matrix).hexdigest() == "50e85cde47bae57445075ea3f1a9763d4107434e02317da89fbd39ebadf30156",
-        "Wrong matrix",
-    )
-    record = json.loads(matrix)
-    require({k: v["commit"] for k, v in record["branches"].items()} == pins, "Wrong pins")
+    record = reviewed_matrix(pins)
     src = {path: git(ROOT, "show", MAIN + ":" + path) for path in SOURCES}
     require({path: sha256(data).hexdigest() for path, data in src.items()} == SOURCES, "Changed input")
     require(git(ROOT, "ls-tree", MAIN, WRAPPER).startswith(b"100755 blob "), "Launcher mode changed")

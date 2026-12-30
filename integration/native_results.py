@@ -11,7 +11,7 @@ from batch import BE, INT, ROOT, read_pins
 from legacy_markers import extend
 from prepare_matrix import extract
 from scripts.build.common import digest, require
-from service_results import routes, attempt
+from service_results import routes, attempt, service_catalog
 from service_lab import suite_names
 from verify_matrix import checked
 
@@ -82,7 +82,12 @@ def filtered(lab, log, pins):
 
 def supplemental(folder, pins, proof):
     rows, _ = attempt(
-        folder / "captures", folder / "result.log", proof["binarySha256"], routes(pins), suite_names(pins)
+        folder / "captures",
+        folder / "result.log",
+        proof["binarySha256"],
+        routes(pins),
+        suite_names(pins),
+        service_catalog(pins),
     )
     require(
         list(rows) == ["target_requests"] and not rows["target_requests"]["exit"], "Incomplete legacy check"
