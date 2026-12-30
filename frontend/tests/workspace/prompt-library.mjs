@@ -117,3 +117,127 @@ test('registration: public registration does not provision any environment', asy
     },
   )
 })
+
+// Delay either the first acknowledgement or the read that reconciles a concurrent add.
+for (const scenario of [
+  'direct',
+  'conflict',
+  'management',
+  'changed back',
+  'composition',
+  'cancel',
+  'unchanged',
+  'same list',
+  'different list',
+]) {
+  test('prompt save applies only to the submitted edit · ' + scenario, async () => {
+    await withWorkspaceFixture(async (ctx) => {
+      const { page, promptLibraries, sessionRow, commandWrites } = ctx
+      const library = promptLibraries[0]
+      library.items = []
+      const conflict = ['conflict', 'same list', 'different list'].includes(scenario)
+      const managed = scenario === 'management'
+      ctx.updateAttention(false, undefined, false)
+      await loginWorkspace(ctx)
+      const draft = page.getByLabel('会话消息输入')
+      if (!managed) {
+        await sessionRow('项目 A').click()
+        await page.getByText('项目 A 最近消息', { exact: true }).waitFor()
+        await draft.fill('独立的聊天草稿')
+      }
+      const open = page.getByRole('button', { name: '常用提示词', exact: true })
+      await open.click()
+      const dialog = page.getByRole('dialog', { name: '常用提示词' })
+      if (managed) {
+        await dialog.getByText(/管理常用提示词/).waitFor()
+        assert.equal(await draft.count(), 0)
+      }
+      const add = dialog.getByRole('button', { name: /添加常用提示词/ })
+      await add.click()
+      const editor = dialog.getByLabel('新的常用提示词')
+      const submit = dialog.getByRole('button', { name: '添加', exact: true })
+      const close = dialog.getByRole('button', { name: '关闭常用提示词' })
+      const first = '收藏的第一条'
+      const next = '未提交的下一条'
+      await editor.fill(first)
+      const writes = []
+      let release
+      const gate = new Promise((resolve) => {
+        release = resolve
+      })
+      let reconcile = false
+      await page.route('**/api/v2/prompts', async (route) => {
+        const req = route.request()
+        if (req.method() === 'PUT') {
+          writes.push(req.postDataJSON())
+          if (writes.length > 1) return route.fallback()
+          library.revision = 1
+          library.items = [scenario === 'different list' ? '另一端收藏' : first]
+          if (conflict) {
+            reconcile = true
+            return route.fulfill({ status: 409, json: { detail: '提示词已变化。' } })
+          }
+        } else if (reconcile) reconcile = false
+        else return route.fallback()
+        await gate
+        await route.fulfill({ json: library })
+      })
+      const pending = page.waitForRequest(
+        (r) => r.url().endsWith('/prompts') && r.method() === (conflict ? 'GET' : 'PUT'),
+        { timeout: 6000 },
+      )
+      try {
+        await submit.click()
+        await pending
+        assert.ok(await submit.isDisabled())
+        assert.ok(await editor.isEditable())
+        if (scenario === 'cancel') {
+          await dialog.getByRole('button', { name: '取消', exact: true }).click()
+          await close.click()
+          await open.click()
+          await close.focus()
+        } else if (scenario === 'composition') {
+          await editor.focus()
+          await editor.dispatchEvent('compositionstart', { data: '拼' })
+        } else if (!['unchanged', 'same list'].includes(scenario)) {
+          await editor.fill(next)
+          if (scenario === 'changed back') await editor.fill(first)
+        }
+      } finally {
+        release()
+      }
+      await dialog.locator('.template-remove:enabled').waitFor()
+      assert.deepEqual(writes, [{ revision: 0, items: [first] }])
+      assert.deepEqual(await dialog.locator('.template-choice').allTextContents(), library.items)
+      if (['unchanged', 'same list'].includes(scenario)) {
+        await dialog.getByText('已添加。', { exact: true }).waitFor()
+        assert.equal(await editor.count(), 0)
+        assert.ok(await add.evaluate((el) => document.activeElement === el))
+      } else if (scenario === 'cancel') {
+        assert.equal(await editor.count(), 0)
+        assert.ok(await close.evaluate((el) => document.activeElement === el))
+        assert.equal(await dialog.getByText('已添加。', { exact: true }).count(), 0)
+      } else {
+        assert.ok(await editor.isVisible())
+        assert.ok(await editor.evaluate((el) => document.activeElement === el))
+        assert.equal(
+          await editor.inputValue(),
+          ['changed back', 'composition'].includes(scenario) ? first : next,
+        )
+        assert.equal(await dialog.getByText('已添加。', { exact: true }).count(), 0)
+        if (scenario === 'different list') await dialog.getByText(/提示词已更新/).waitFor()
+        if (scenario === 'composition') assert.ok(await submit.isDisabled())
+        if (['direct', 'conflict', 'management'].includes(scenario)) {
+          assert.ok(await submit.isEnabled())
+          await submit.click()
+          await dialog.getByText('已添加。', { exact: true }).waitFor()
+          assert.equal(writes.length, 2)
+          assert.deepEqual(writes[1], { revision: 1, items: [first, next] })
+          assert.deepEqual(library.items, [first, next])
+        }
+      }
+      if (!managed) assert.equal(await draft.inputValue(), '独立的聊天草稿')
+      assert.equal(commandWrites.length, 0)
+    })
+  })
+}
