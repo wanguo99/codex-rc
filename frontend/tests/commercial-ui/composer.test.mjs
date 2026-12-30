@@ -302,7 +302,11 @@ test('overflow offers only excess originals, respects cancel and uploads in orde
       const req = route.request()
       const name = decodeURIComponent(req.headers()['x-rc-file-name'])
       uploads.push([name, req.postDataBuffer().length])
-      await route.fulfill({ status: 201, json: { name, size: req.postDataBuffer().length } })
+      assert.equal(req.headers()['x-rc-project-directory-version'], 'a'.repeat(64))
+      await route.fulfill({
+        status: 201,
+        json: { name, size: req.postDataBuffer().length, projectDirectoryVersion: 'a'.repeat(64) },
+      })
     })
     await page.route('**/project-files?*', (route) => route.continue())
     const pick = async (files) => {
@@ -363,6 +367,58 @@ test('large raster is resized locally before preview', async () => {
   })
 })
 
+test('missing directory version blocks project uploads without disabling message attachments', async () => {
+  await chat(
+    async ({ page, editor, commandWrites }) => {
+      const button = page.getByRole('button', { name: '更多附件选项' })
+      assert.ok(await button.isDisabled())
+      assert.match(await button.getAttribute('title'), /无法核验工程目录/)
+      await editor.fill('保留草稿')
+      const picker = page.waitForEvent('filechooser')
+      await page.getByRole('button', { name: '添加附件', exact: true }).click()
+      await (await picker).setFiles({ name: 'note.txt', mimeType: 'text/plain', buffer: Buffer.from('ok') })
+      await page.locator('.attached-file').getByText('note.txt').waitFor()
+      assert.equal(await editor.inputValue(), '保留草稿')
+      assert.equal(commandWrites.length, 0)
+    },
+    ({ controls }) => {
+      controls.controlStatusOverride = { projectDirectoryVersion: null }
+    },
+  )
+})
+
+test('project upload rejects an unrelated directory receipt and stops the queue', async () => {
+  await chat(async ({ page, editor, commandWrites }) => {
+    await editor.fill('保留草稿')
+    const names = []
+    await page.route('**/project-files?*', async (route) => {
+      const headers = route.request().headers()
+      assert.equal(headers['x-rc-project-directory-version'], 'a'.repeat(64))
+      names.push(headers['x-rc-file-name'])
+      await route.fulfill({
+        status: 201,
+        json: { name: names.at(-1), size: 3, projectDirectoryVersion: 'b'.repeat(64) },
+      })
+    })
+    await page.getByRole('button', { name: '更多附件选项' }).click()
+    const picker = page.waitForEvent('filechooser')
+    await page.getByRole('button', { name: '上传到工程目录', exact: true }).click()
+    await (
+      await picker
+    ).setFiles(
+      ['one.bin', 'two.bin'].map((name) => ({
+        name,
+        mimeType: 'application/octet-stream',
+        buffer: Buffer.from('abc'),
+      })),
+    )
+    await page.getByText(/已完成 0\/2，已停止.*上传回执不匹配/).waitFor()
+    assert.deepEqual(names, ['one.bin'])
+    assert.equal(await editor.inputValue(), '保留草稿')
+    assert.equal(commandWrites.length, 0)
+  })
+})
+
 test('project multi-select stops at the first failed upload', async () => {
   await chat(async ({ page, commandWrites }) => {
     const names = []
@@ -371,8 +427,9 @@ test('project multi-select stops at the first failed upload', async () => {
       async (route) => {
         const name = route.request().headers()['x-rc-file-name']
         names.push(name)
+        assert.equal(route.request().headers()['x-rc-project-directory-version'], 'a'.repeat(64))
         if (names.length === 2) return route.fulfill({ status: 409, json: { detail: 'fixture conflict' } })
-        await route.fulfill({ status: 201, json: { name, size: 3 } })
+        await route.fulfill({ status: 201, json: { name, size: 3, projectDirectoryVersion: 'a'.repeat(64) } })
       },
     )
     await page.getByRole('button', { name: '更多附件选项' }).click()

@@ -656,6 +656,7 @@ export class ApiV2Adapter implements WorkspaceAdapter, IdentityPort {
     return {
       thread: normalizeThread(value.thread),
       inputVersion: value.inputVersion,
+      projectDirectoryVersion: value.projectDirectoryVersion,
       serialMessages: value.serialMessages && !!value.inputVersion,
       attachmentPending: value.attachmentPending,
       quotaRecovery: value.quotaRecovery,
@@ -673,6 +674,7 @@ export class ApiV2Adapter implements WorkspaceAdapter, IdentityPort {
   async uploadProjectFile(
     ref: SessionRef,
     file: File,
+    directoryVersion: string,
     signal: AbortSignal,
     progress: (sent: number) => void,
   ) {
@@ -681,10 +683,15 @@ export class ApiV2Adapter implements WorkspaceAdapter, IdentityPort {
     const receipt = await uploadFile<Schema<'ProjectFileReceipt'>>(
       base + '/project-files?' + query,
       file,
+      directoryVersion,
       signal,
       progress,
     )
-    if (receipt.name !== file.name || receipt.size !== file.size)
+    if (
+      receipt.name !== file.name ||
+      receipt.size !== file.size ||
+      receipt.projectDirectoryVersion !== directoryVersion
+    )
       throw new Error('上传回执不匹配，请核对目标目录。')
     return receipt
   }

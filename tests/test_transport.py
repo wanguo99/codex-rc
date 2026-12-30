@@ -807,7 +807,14 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
         await entry.manager.scan()
         path = target_path + f"/threads/{T}/project-files"
         epoch = {"connectionEpoch": entry.manager.epoch}
-        headers = {"Content-Type": "application/octet-stream", "X-RC-Device": owner.device_id}
+        control = target_path + f"/threads/{T}/control"
+        version = (await client.get(control)).json()["projectDirectoryVersion"]
+        self.assertRegex(version, "^[0-9a-f]{64}$")
+        headers = {
+            "Content-Type": "application/octet-stream",
+            "X-RC-Device": owner.device_id,
+            "X-RC-Project-Directory-Version": version,
+        }
 
         async def upload(name, data, **extra):
             return await client.post(
@@ -854,7 +861,9 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(incomplete.status_code, 400, incomplete.text)
         result = await upload(name, chunks(), **{"Content-Length": str(len(payload))})
         self.assertEqual(result.status_code, 201, result.text)
-        self.assertEqual(result.json(), {"name": name, "size": len(payload)})
+        self.assertEqual(
+            result.json(), {"name": name, "size": len(payload), "projectDirectoryVersion": version}
+        )
         self.assertEqual((project / name).read_bytes(), payload)
         self.assertEqual((await upload(name, b"replacement")).status_code, 409)
         self.assertEqual((project / name).read_bytes(), payload)
@@ -864,10 +873,102 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
         (self.file_root / "linked").symlink_to("outside", target_is_directory=True)
         self.project_cwd = "/linked"
         entry.manager.states[T].metadata["cwd"] = "/linked"
+        headers["X-RC-Project-Directory-Version"] = (await client.get(control)).json()[
+            "projectDirectoryVersion"
+        ]
         rejected = await upload("escaped.bin", b"fixture")
         self.assertEqual(rejected.status_code, 409, rejected.text)
         self.assertFalse((self.file_root / "outside" / "escaped.bin").exists())
         self.assertEqual(self.authentications, [("fixture", "password")])
+        self.assertNotIn("turn/start", self.requests)
+
+    async def test_project_upload_binds_selection_before_stream_and_publication(self):
+        self.project_cwd = "/first"
+        first, other = [self.file_root / name for name in ("first", "other")]
+        first.mkdir()
+        other.mkdir()
+        client, connections, owner, _, target = await self.ssh_environment()
+        entry = await self.connect_sftp_target(client, connections, owner, target)
+        await entry.manager.scan()
+        base = f"/api/v2/targets/{target}/threads/{T}"
+        header = "X-RC-Project-Directory-Version"
+
+        async def control():
+            response = await client.get(base + "/control")
+            self.assertEqual(response.status_code, 200, response.text)
+            return response.json()["projectDirectoryVersion"]
+
+        async def upload(versions, data=b"abc", name="file.bin"):
+            headers = httpx.Headers(
+                {"Content-Type": "application/octet-stream", "X-RC-File-Name": name, "Content-Length": "3"}
+            )
+            headers.update([(header, version) for version in versions])
+            return await client.post(
+                base + "/project-files",
+                params={"connectionEpoch": entry.manager.epoch},
+                headers=headers,
+                content=data,
+            )
+
+        def rejected(r):
+            self.assertEqual(r.status_code, 409, r.text)
+            self.assertEqual(r.json()["code"], "PROJECT_DIRECTORY_CHANGED")
+            self.assertNotIn("/other", r.text)
+            self.assertFalse(list(other.iterdir()))
+
+        selected = await control()
+        self.assertRegex(selected, "^[0-9a-f]{64}$")
+        self.assertEqual(await control(), selected)
+        for versions in ([], ["bad"], ["a" * 65], [selected, selected]):
+            r = await upload(versions)
+            self.assertEqual(r.status_code, 422, r.text)
+            self.assertEqual(r.json()["code"], "PROJECT_DIRECTORY_VERSION_REQUIRED")
+        rejected(await upload(["0" * 64]))
+
+        # No scan has delivered the new native directory to the control projection yet.
+        self.project_cwd = "/other"
+        with patch.object(entry.rpc.transport, "open_project_sftp") as opened:
+            rejected(await upload([selected]))
+            opened.assert_not_called()
+        self.project_cwd = "/first"
+        rejected(await upload([selected]))
+        selected = await control()
+        self.project_cwd = "/other"
+        await entry.manager.scan()
+        self.assertNotEqual(await control(), selected)
+        rejected(await upload([selected]))
+        self.project_cwd = "/first"
+        await entry.manager.scan()
+        rejected(await upload([selected]))  # Moving away and back retires the old choice.
+        self.assertFalse(list(first.iterdir()))
+        selected = await control()
+
+        async def moving_body():
+            yield b"a"
+            self.assertTrue(list(first.glob(".codex-rc-upload-*.part")))
+            self.project_cwd = "/other"
+            yield b"bc"
+
+        rejected(await upload([selected], moving_body()))
+        self.assertFalse(list(first.iterdir()))
+        self.project_cwd = "/first"
+        rejected(await upload([selected]))
+        await entry.manager.scan()
+        selected = await control()
+        saved = await upload([selected])
+        self.assertEqual(saved.status_code, 201, saved.text)
+        self.assertEqual(saved.json()["projectDirectoryVersion"], selected)
+        self.project_cwd = "/other"
+        await entry.manager.scan()
+        rejected(await upload([selected], name="next.bin"))
+        self.assertEqual(list(first.iterdir()), [first / "file.bin"])
+        self.assertEqual((first / "file.bin").read_bytes(), b"abc")
+        fresh = await control()
+        self.assertNotEqual(fresh, selected)
+        with connections.registry.repo.db(write=True) as db:
+            db.execute("UPDATE targets SET config_revision=config_revision+1 WHERE id=?", (target,))
+        self.assertNotEqual(await control(), fresh)
+        rejected(await upload([fresh]))
         self.assertNotIn("turn/start", self.requests)
 
     async def test_owner_api_connect_duplicate_disconnect_and_key(self):

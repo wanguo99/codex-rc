@@ -740,6 +740,7 @@ class ThreadState:
     event_seq: int = 0
     settings: dict = field(default_factory=dict)
     collaboration: Collaboration = field(default_factory=Collaboration, init=False)
+    directory_revision: int = field(default=0, init=False, repr=False)
     goal_seq: int = field(default=0, init=False)
     goal_usage: GoalUsage | None = field(default=None, init=False)
     turn_start_seq: int = field(default=0, init=False)
@@ -780,6 +781,9 @@ class ThreadState:
             self.prune()
 
     def update_metadata(self, meta: dict) -> None:
+        # A return to the same path must not revive a selection made before a move.
+        if self.metadata.get("cwd") != meta.get("cwd"):
+            self.directory_revision += 1
         self.metadata = meta
         for key in ("model", "modelProvider"):
             if meta.get(key) is not None:

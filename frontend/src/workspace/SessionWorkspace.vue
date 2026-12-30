@@ -109,7 +109,7 @@ import { useSessionManagement } from './sessionManagementStore'
 import { matchesSession } from '../appearance'
 import { useSessionInteractions } from './sessionInteractionStore'
 import { workspaceReadReason } from './readFailure'
-import { useProjectFileUpload } from './projectFileUpload'
+import { useProjectFileUpload, type ProjectDirectory } from './projectFileUpload'
 
 const ThreadDetails = defineAsyncComponent(() => import('../ThreadDetails.vue'))
 const OperationHistoryPanel = defineAsyncComponent(() => import('./OperationHistoryPanel.vue'))
@@ -692,8 +692,16 @@ const checkingDraft = ref(false)
 watch(selected, (scope) => (checkingDraft.value = !!drafts.draft(scope)), { flush: 'sync' })
 const images = computed(() => drafts.attachments(inputScope.value))
 const files = computed(() => drafts.fileAttachments(inputScope.value))
+const projectDirectory = computed<ProjectDirectory | null>(() => {
+  const control = commands.control.value
+  const version = control?.projectDirectoryVersion
+  const cwd = control?.thread.cwd
+  if (!cwd || !version || !/^[0-9a-f]{64}$/.test(version) || control.thread.id !== selected.value?.threadId)
+    return null
+  return { cwd, version }
+})
 const projectUploadReady = computed(
-  () => !!selected.value && !archived.value && !!commands.control.value?.permitted && writeReady(),
+  () => !!projectDirectory.value && !archived.value && !!commands.control.value?.permitted && writeReady(),
 )
 const projectFilePicker = useTemplateRef<HTMLInputElement>('projectFilePicker')
 const {
@@ -711,11 +719,13 @@ const {
   projectFilePicker,
   () => selected.value,
   () => projectUploadReady.value,
+  () => projectDirectory.value,
   (...args) => props.adapter.uploadProjectFile(...args),
 )
 
 const picker = ref<HTMLInputElement | null>(null)
-const picking = ref<{ scope: SessionRef; replace: number | null } | null>(null)
+type AttachmentChoice = { scope: SessionRef; replace: number | null; directory: ProjectDirectory | null }
+const picking = ref<AttachmentChoice | null>(null)
 const attachmentReading = ref(false)
 const recordContext = ref<{ target: string; threadId?: string } | null>(null)
 const fileError = ref('')
@@ -753,7 +763,7 @@ watch([() => selected.value && rowKey(selected.value), archived], invalidateAtta
 })
 function chooseAttachment(replace: number | null = null) {
   if (!selected.value || attachmentReading.value || !canSend.value) return
-  picking.value = { scope: selected.value, replace }
+  picking.value = { scope: selected.value, replace, directory: projectDirectory.value }
   if (picker.value) {
     picker.value.multiple = replace === null
     picker.value.accept = replace === null ? '' : 'image/png,image/jpeg,image/webp'
@@ -770,7 +780,7 @@ function removeAttachment(index: number, image: boolean) {
   drafts.removeAttachment(scope, index, image)
 }
 
-async function attach(picked: Blob[], { scope, replace }: { scope: SessionRef; replace: number | null }) {
+async function attach(picked: Blob[], { scope, replace, directory }: AttachmentChoice) {
   if (
     !picked.length ||
     !sameSelection(scope) ||
@@ -794,9 +804,8 @@ async function attach(picked: Blob[], { scope, replace }: { scope: SessionRef; r
     drafts.updateFiles(scope.target, scope.epoch, scope.threadId, nextFiles)
     fileError.value = error
     if (overflow.length) {
-      const cwd = statusThread.value?.cwd
-      if (cwd && projectUploadReady.value && projectFileProgress.value === null)
-        uploadOffer.value = { scope, items: overflow, cwd }
+      if (directory && projectUploadReady.value && projectFileProgress.value === null)
+        uploadOffer.value = { scope, items: overflow, directory }
       else fileError.value = overflow[0].reason + '，暂时无法上传到工程目录。'
     }
   } catch {
@@ -814,7 +823,8 @@ function addAttachments(event: Event) {
   if (choice) void attach(picked, choice)
 }
 function pasteFiles(files: Blob[]) {
-  if (selected.value) void attach(files, { scope: selected.value, replace: null })
+  if (selected.value)
+    void attach(files, { scope: selected.value, replace: null, directory: projectDirectory.value })
 }
 function readModels(signal: AbortSignal) {
   const scope = settingsRef.value
@@ -3111,7 +3121,7 @@ onBeforeUnmount(() => {
                 <button
                   class="outline attachment-upload-toggle"
                   aria-label="更多附件选项"
-                  title="更多附件选项"
+                  :title="projectDirectory ? '更多附件选项' : '无法核验工程目录，请更新或刷新后重试。'"
                   :aria-expanded="projectFileOptions"
                   :disabled="!projectUploadReady || attachmentReading || projectFileProgress !== null"
                   @click="projectFileOptions = !projectFileOptions"
@@ -3250,7 +3260,7 @@ onBeforeUnmount(() => {
       <header class="dialog-header"><h2>改为上传到工程目录？</h2></header>
       <div class="dialog-body" style="overflow-wrap: anywhere">
         <p>以下原文件将写入 {{ label(uploadOffer.scope.target) }} 的工作目录，同名文件不会覆盖。</p>
-        <code>{{ uploadOffer.cwd }}</code>
+        <code>{{ uploadOffer.directory.cwd }}</code>
         <ul>
           <li v-for="({ file, reason }, i) in uploadOffer.items" :key="i">{{ file.name }} · {{ reason }}</li>
         </ul>
@@ -3260,8 +3270,8 @@ onBeforeUnmount(() => {
         <button class="outline" @click="uploadOffer = null">取消</button>
         <button
           class="primary"
-          :disabled="!projectUploadReady || uploadOffer.cwd !== statusThread?.cwd"
-          @click="confirmUpload(statusThread?.cwd)"
+          :disabled="!projectUploadReady || uploadOffer.directory.version !== projectDirectory?.version"
+          @click="confirmUpload"
         >
           上传原文件
         </button>
