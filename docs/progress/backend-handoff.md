@@ -42,6 +42,16 @@
 
 补测提交 `d4f72e44848cc49521ef04d08190e39f23daa2b6` 仅针对主线 `a8653eed4bbdce85d55fce787028794b46df135b` 引入的逐件 H086 读取。该提交的父版本就是 `664b9546`，没有修改 H086/H101 契约。将该版原版 Web 嵌入同一 Rust 实现后，在匹配的独立归档运行 `scripts/test_rust_input_browser.py <binary> --dist <dist> --last-control`。超限确认后截住已经完成的控制回包，切换合成原生目录再交付，核对 H101 携带原版本并返回 409，两处均无落盘。首次误用旧内嵌页面时 Rust 没有这次读取，专项失败。现已在启动时比对实际登录页与所选构建。重新链接后两端通过，旧版本原有浏览器用例也通过。此增量仅涉及验证脚本，未引入其他主线变化。
 
+### INT-018 联网审计原始材料，待独立签发
+
+[原单](https://github.com/wanguo99/codex-rc/blob/17acf9f234c9a2191ea2b77f01a53ca8e215f31a/docs/issues/README.md#L71)仍阻塞收录。材料对应后端 `d7758a20c54020416ed3bf16f6e5904b4160449f`，主线 `315a1e8b986f4692015035fe19a591ed0c86f46a`，新版前端 `85902868ee20bcd7247733ec3ba23f9c41fdf8f4`，联调 `17acf9f234c9a2191ea2b77f01a53ca8e215f31a`。本次仅补证，未改变审核代码、受信来源或判定。后续脚本和文档提交不能替换回执绑定的产品提交。
+
+- 2026-12-30 UTC，按[现行审计策略](../../scripts/audit-dependencies.py#L31)用 pip-audit 2.10.1 对运行时锁做联网全量核查。首轮读 PyPI 超时，标准输出为空。新建缓存、延长网络超时后取得 26/26 项，零跳过。原退出码 1，唯一报告项是 Pillow 13.0.0 的 CVE-2026-137940，扫描时修复版本列表为空。复核触发现行条件例外告警，2027-01-15 UTC 起或出现修复版本后不能沿用。不能写成零发现。
+- C、D 各用对应的生产依赖运行 `npm --prefix frontend audit --omit=dev --json`，两份原始报告均退出 0、零发现。各自锁的虚拟树总数 164、166，通过[覆盖检查](../../scripts/build/audit_receipt.py#L77)。未扫描 npm 开发依赖或执行 Cargo 漏洞扫描。
+- Python、C 的 npm、D 的 npm、Cargo 锁的 SHA-256 依次为 `ffcef309b365a3502fe9c91bd72bb2128ee026e2ea08caf4a211d6bc5e8f87ea`、`4ef7392044e768613e687427022c658b3706a6d12358720e3fc9c1341c38a42d`、`b3a3a66c6fb7ebc66e94da8c53206f93501e657d2579002ac05a1eaf503488e7`、`fd6dd270f6de1d8e53fe6f6ca615a104621f5a7e8fa9c2b97a4c0370866ad185`。已与两组隔离构建输入比对。
+
+交付物在后端副本的 `.local/artifacts/d7758a20c54020416ed3bf16f6e5904b4160449f/INT-018/INT-018-raw.zip`，未入 Git。包含命令、UTC 起止、退出码、原始输出与错误、首次超时、固定来源、复核和门禁结果。传输校验清单不得作为信任摘要。两组未提供受信材料运行现有[回执核验](../../scripts/build/audit_receipt.py#L162)均退出 2，Python、npm 均为 `incomplete`。联调须由独立签发方分别取得 C、D 的可信回执与独立来源的 SHA-256，再按[构建约定](../build-framework.md#L67)用对应固定提交和锁在新目录复验两组完整流程。原失败保留。
+
 ### 基线历史
 
 [BASE-08](backend-baseline.md#base-08-接收端最终回归) 已完成，开发基线升级 8/8。以接收提交 `c8e2930646b3843bef6442ae21f1761d38f58888` 同版重建、采集和检查。Linux x64 的普通 Rust 程序 SHA-256 为 `a15dcc9f29276905c1e5f6f41066b6a9528406e8ac265d77acd5248827b95da3`，与配置 C 的程序逐字节一致。最终交接只改文档。请按[接收端复现](backend-baseline.md#接收端复现)使用固定提交，分开保存每次构建和运行证据。
