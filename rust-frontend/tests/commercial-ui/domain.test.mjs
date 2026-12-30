@@ -353,6 +353,70 @@ test('only confirmed long goals on supported targets use an attachment', () => {
   }
 })
 
+test('W10-153: recheck each selected member, write readiness and authority after batch preflight', async () => {
+  const rows = ['one', 'two'].map((threadId) => ({ target: 'east', epoch: 'first', threadId }))
+  const reads = []
+  const writes = []
+  let invalid, pending, store
+  const adapter = {
+    lifecycleBatchLimit: 20,
+    readLifecyclePermissions(scope) {
+      reads.push(scope)
+      return pending.promise
+    },
+    async submitLifecycleBatch(batch) {
+      writes.push(batch.items.map((item) => item.threadId))
+      return batch.items.map(({ operationId: id, threadId }) => ({ id, threadId, state: 'confirmed' }))
+    },
+  }
+  await renderToString(
+    createSSRApp({
+      setup() {
+        store = useLifecycle(
+          adapter,
+          { principalId: 'owner', workspaceId: 'workspace', deviceId: 'device' },
+          () => invalid !== 'identity',
+          () => true,
+          () => true,
+          () => {},
+          () => rows[0],
+        )
+        return () => null
+      },
+    }),
+  )
+  for (const change of ['permission', 'selection', 'identity', 'two', 'none']) {
+    pending = Promise.withResolvers()
+    invalid = null
+    const before = reads.length
+    const result = store.submitBatch(
+      rows,
+      'archive',
+      false,
+      () => invalid !== 'selection',
+      (row) => row.threadId !== invalid,
+    )
+    assert.equal(reads.length, before + 1)
+    assert.equal(store.busy.value, true)
+    assert.deepEqual(writes, [])
+    invalid = change
+    pending.resolve({ manage: change !== 'permission' })
+    if (change === 'none') {
+      assert.deepEqual(
+        (await result).map((item) => item.state),
+        ['confirmed', 'confirmed'],
+      )
+      assert.deepEqual(writes, [['one', 'two']])
+    } else {
+      await assert.rejects(result, { message: '权限、会话或连接已变化。' })
+      assert.equal(store.batches.value.size, 0)
+      assert.deepEqual(writes, [])
+    }
+    assert.equal(store.busy.value, false)
+    assert.equal(store.pendingOperations.value.length, 0)
+  }
+})
+
 test('after reconnection only a manual verified read may recover an old batch', async (t) => {
   const scope = { target: 'west', epoch: 'new' }
   const entry = {

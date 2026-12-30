@@ -76,9 +76,13 @@ class LabPairs(unittest.TestCase):
             ("settings-focus", "fe13_settings_focus_pair.py", ["--narrow"]),
             ("plan-refusal", "fe13_plan_refusal_pair.py", ["--narrow"]),
             ("receipt-guard", "fe13_receipt_guard_pair.py", ["--narrow"]),
+            ("lifecycle", "fe13_lifecycle_pair.py", ["--case", "round", "--narrow"]),
+            ("lifecycle", "fe13_lifecycle_pair.py", ["--case", "rejected"]),
             ("binding", "fe13_binding_pair.py", ["--case", "config"]),
+            ("binding-exit", "fe13_binding_exit.py", ["--menu", "automatic", "--narrow"]),
             ("goal-scope", "fe13_goal_scope_pair.py", ["--case", "preview", "--narrow"]),
             ("goal-scope", "fe13_goal_scope_pair.py", ["--case", "details", "--summary"]),
+            ("quota-navigation", "fe13_quota_navigation_pair.py", ["--case", "reconnect", "--narrow"]),
             ("upload-expiry", "fe13_upload_expiry_pair.py", ["--case", "transfer"]),
             ("upload-catalog", "fe13_upload_catalog_pair.py", ["--case", "changed", "--action", "picker"]),
         ):

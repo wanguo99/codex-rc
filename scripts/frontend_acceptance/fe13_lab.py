@@ -32,7 +32,9 @@ PAIRS = {
     "prompts": "fe13_prompt_pair.py",
     "detached": "fe13_detached_pair.py",
     "binding": "fe13_binding_pair.py",
+    "binding-exit": "fe13_binding_exit.py",
     "blank": "fe13_blank_pair.py",
+    "quota-navigation": "fe13_quota_navigation_pair.py",
     "peer-settings": "fe13_peer_settings.py",
     "preferences": "fe13_preference_pair.py",
     "status": "fe13_status_pair.py",
@@ -40,6 +42,7 @@ PAIRS = {
     "settings-focus": "fe13_settings_focus_pair.py",
     "upload-catalog": "fe13_upload_catalog_pair.py",
     "upload-expiry": "fe13_upload_expiry_pair.py",
+    "lifecycle": "fe13_lifecycle_pair.py",
     "goal-scope": "fe13_goal_scope_pair.py",
 }
 
