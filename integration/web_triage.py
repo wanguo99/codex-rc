@@ -261,6 +261,43 @@ def raw_runs(paths, group, binding, history):
     return failures
 
 
+NOTICE = re.compile(r"draft_notice_pair-case-(retry|switch)(-narrow)?-python-(chromium|firefox|webkit)")
+VISIBILITY = re.compile(
+    r"两次手动恢复均实读同账号新代次，首次受控 422 未填入，按钮解锁，重试后文字及空格一致。"
+    r"首个错误在列表 (true|false)，可见 (true|false)，可访问警报 (\d{1,2})，"
+    r"切换隔离 (true|false|未切换)，重试后清除 (true|false)"
+)
+
+
+def notice_rows(history, reports):
+    """Retain individual visibility checks, never a free-form description or message."""
+    rows = []
+    for task, series in history.items():
+        match = NOTICE.fullmatch(task)
+        if not match:
+            continue
+        action, narrow, engine = match.groups()
+        width, height = (390, 844) if narrow else (1360, 840)
+        for line, job in series:
+            if job.get("stage") != "W15-106" or line not in reports:
+                continue
+            (report,) = reports[line]
+            expect(report, failed="W15-106", kind="assertion", engine=engine)
+            first, second = report["checks"]
+            for check, label, loc in ((first, "W15-104.retry", 177), (second, "FE6.draft.retry", 192)):
+                expect(
+                    check,
+                    id=label,
+                    input="touch" if narrow else "mouse",
+                    viewport=dict(width=width, height=height),
+                    check=PREFIX + f"draft_notice_pair.mjs:{loc}",
+                )
+            facts = VISIBILITY.fullmatch(second["scope"])
+            require(facts and (facts[4] == "未切换") == (action == "retry"), "Unknown draft check")
+            rows.append([str(line), str(job["run"]), action, engine, str(width), *facts.groups()])
+    return sorted(rows, key=lambda row: int(row[0]))
+
+
 @dataclass(frozen=True)
 class Marker:
     row: str
@@ -613,6 +650,7 @@ def run(a):
         meta["baselineOnly"] = True
     histories = {"A": {}, "B": {}}
     markers = {}
+    notices = []
     for group, requested in inputs.items():
         src = requested.absolute() if requested else folder / ("archive-" + group)
         paths = [p.absolute() for p in raw[group]]
@@ -625,6 +663,8 @@ def run(a):
         verify(hist, jobs, a.partial)
         summary = checked(src / "summary.json")
         private = raw_runs(paths, group, summary, hist)
+        if baseline and private:
+            notices = notice_rows(hist, private)
         markers[group] = observations_for(hist, jobs, private)
         masked = 0
         for series in hist.values():
@@ -650,6 +690,10 @@ def run(a):
             output.extend(block)
     data["priority-B.tsv"].sort()
     out.mkdir(mode=0o700)
+    if notices:
+        name = "draft-notice.tsv"
+        table(out / name, "归档行 轮次 输入 内核 宽度 列表 可见 可访问警报 切换联合断言 重试后清除", notices)
+        meta["files"][name] = digest(out / name)
     for name, fields in TABLES.items():
         if baseline and name == "priority-B.tsv":
             continue

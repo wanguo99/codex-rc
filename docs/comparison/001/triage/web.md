@@ -62,3 +62,7 @@ python -EsB integration/web_triage.py "$pins" "$book" "$space/web-baseline" \
 | FE8.limits.enabled 已记录，权限场景第 116 行超时 | `goal_limits_pair.mjs:97–118` 撤去整个目标的管理权限后等待编辑器内提示。固定前端的 `rust-frontend/tests/fe13/access-boundaries.test.mjs:232–263` 区分整体撤权时移除编辑器与仅失去启动资格时保留预览。前者关联 W19-022，后者关联 W19-274。该模拟依据不能替代本批 Python 运行验证。 |
 
 上述线索均不直接关闭问题、改写归档或修改功能清单。若复跑，仍由原归档工具按时间顺序合并首轮及后续全部记录，再向新目录复算。
+
+### A 组草稿错误的可见性
+
+使用 `--baseline-only --raw-a` 且存在 W15-106 对应的失败原件时，附加 `draft-notice.tsv`。按归档行核对第几次执行、触发场景、视口宽度、列表位置、可见性、可访问警报、切换联合断言及重试清理。脚本只接受规定的两条先行断言及固定字段。不带私有原件时不生成本表，也不能将缺表视为通过。详见 [INT-052](../../../issues/INT-052.md)。

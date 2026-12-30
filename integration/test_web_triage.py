@@ -77,6 +77,36 @@ def binding_for(number, group):
 
 
 class WebTriage(unittest.TestCase):
+    def test_draft_error_projection_uses_bound_context_and_fixed_fields(self):
+        def point(label, loc):
+            return ck(label, f"draft_notice_pair.mjs:{loc}") | dict(
+                viewport=dict(width=390, height=844), input="touch"
+            )
+
+        probes = [point("W15-104.retry", 177), point("FE6.draft.retry", 192)]
+        probes[1]["scope"] = (
+            "两次手动恢复均实读同账号新代次，首次受控 422 未填入，按钮解锁，重试后文字及空格一致。"
+            "首个错误在列表 true，可见 false，可访问警报 0，切换隔离 未切换，重试后清除 false"
+        )
+        reports = {4: [dict(kind="assertion", failed="W15-106", checks=probes, engine="webkit")]}
+        job = "draft_notice_pair-case-retry-narrow-python-webkit"
+        history = {job: [(4, dict(run=2, stage="W15-106"))]}
+        self.assertEqual(
+            w.notice_rows(history, reports),
+            [["4", "2", "retry", "webkit", "390", "true", "false", "0", "未切换", "false"]],
+        )
+        self.assertEqual(w.notice_rows(history, {}), [])
+        for altered in (
+            job.replace("retry", "switch"),
+            job.replace("-narrow", ""),
+            job.replace("webkit", "firefox"),
+        ):
+            with self.assertRaises(ValueError):
+                w.notice_rows({altered: history[job]}, reports)
+        probes[1]["scope"] += " raw message"
+        with self.assertRaises(ValueError):
+            w.notice_rows(history, reports)
+
     def test_007_moved_assertions_and_checked_position_never_use_another_script(self):
         entry = "interaction_availability_pair"
         old = ck("W18-812", entry + ".mjs:127")
