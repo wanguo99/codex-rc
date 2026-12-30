@@ -1,0 +1,317 @@
+{
+  "attempts": {
+    "A-automatic": {
+      "browser": "158.0.8127.18",
+      "checks": [
+        "INT.destination.original",
+        "INT.destination.extraPicker",
+        "INT.destination.extraTiming",
+        "INT.destination.extraReceipt",
+        "INT.destination.finish",
+        "FE3.account.scope"
+      ],
+      "exit": 0,
+      "host": {
+        "answers": 0,
+        "case": "waiting",
+        "changed": 0,
+        "changedExact": 0,
+        "currentReads": 2,
+        "errors": 0,
+        "group": "A",
+        "interrupts": 0,
+        "original": 0,
+        "originalExact": 0,
+        "pendingReads": 1,
+        "previousReads": 1,
+        "resumes": 1,
+        "starts": 0,
+        "steers": 0,
+        "steps": 3,
+        "threadStarts": 0,
+        "verified": true
+      },
+      "log": "6d6eaf503adced4cd2caa55bdf01c77cfdfefab4949be1166449aed72c73d08f",
+      "page": {
+        "attempts": 0,
+        "cancelEnabled": true,
+        "cancelNotice": false,
+        "case": "waiting",
+        "changedNotice": false,
+        "confirmDisabled": true,
+        "draft": true,
+        "exactReceipts": 0,
+        "firstStored": false,
+        "group": "A",
+        "statuses": [],
+        "successNotice": false,
+        "transport": {
+          "held": 0,
+          "movedCatalog": 1,
+          "movedControl": 1,
+          "queuedEvents": 0,
+          "queuedReads": 0,
+          "released": 0,
+          "sameScope": true,
+          "sentSizes": [],
+          "sequence": [
+            "new"
+          ]
+        }
+      },
+      "result": "blocked-offer",
+      "transfer": {
+        "becameDisabled": false,
+        "cancels": 1,
+        "clicks": 0,
+        "deferred": false,
+        "held": 0,
+        "realClick": false,
+        "released": 0
+      }
+    },
+    "A-deferred": {
+      "browser": "158.0.8127.18",
+      "checks": [
+        "INT.destination.original",
+        "INT.destination.extraPicker",
+        "INT.destination.extraTiming",
+        "INT.destination.extraReceipt",
+        "INT.destination.finish",
+        "FE3.account.scope"
+      ],
+      "exit": 0,
+      "host": {
+        "answers": 0,
+        "case": "waiting",
+        "changed": 1,
+        "changedExact": 1,
+        "currentReads": 2,
+        "errors": 0,
+        "group": "A",
+        "interrupts": 0,
+        "original": 0,
+        "originalExact": 0,
+        "pendingReads": 1,
+        "previousReads": 1,
+        "resumes": 1,
+        "starts": 0,
+        "steers": 0,
+        "steps": 3,
+        "threadStarts": 0,
+        "verified": true
+      },
+      "log": "8247c51a129abac83c1870e3af11263fc2b0741884bfecbc047ccc2d03ddc0a5",
+      "page": {
+        "attempts": 1,
+        "cancelEnabled": true,
+        "cancelNotice": false,
+        "case": "waiting",
+        "changedNotice": false,
+        "confirmDisabled": false,
+        "draft": true,
+        "exactReceipts": 1,
+        "firstStored": false,
+        "group": "A",
+        "statuses": [
+          201
+        ],
+        "successNotice": true,
+        "transport": {
+          "held": 0,
+          "movedCatalog": 1,
+          "movedControl": 1,
+          "queuedEvents": 0,
+          "queuedReads": 0,
+          "released": 0,
+          "sameScope": true,
+          "sentSizes": [
+            1048577
+          ],
+          "sequence": [
+            "new",
+            "post"
+          ]
+        }
+      },
+      "result": "changed-directory",
+      "transfer": {
+        "becameDisabled": false,
+        "cancels": 0,
+        "clicks": 1,
+        "deferred": true,
+        "held": 1,
+        "realClick": true,
+        "released": 1
+      }
+    },
+    "C-automatic": {
+      "browser": "158.0.8127.18",
+      "checks": [
+        "INT.destination.original",
+        "INT.destination.extraPicker",
+        "INT.destination.extraTiming",
+        "INT.destination.extraReceipt",
+        "INT.destination.finish",
+        "FE3.account.scope"
+      ],
+      "exit": 0,
+      "host": {
+        "answers": 0,
+        "case": "waiting",
+        "changed": 0,
+        "changedExact": 0,
+        "currentReads": 2,
+        "errors": 0,
+        "group": "C",
+        "interrupts": 0,
+        "original": 0,
+        "originalExact": 0,
+        "pendingReads": 2,
+        "previousReads": 1,
+        "resumes": 1,
+        "starts": 0,
+        "steers": 0,
+        "steps": 3,
+        "threadStarts": 0,
+        "verified": true
+      },
+      "log": "f35b36ed87b71c4a0f6bc4b8af3e06c93be9739fdfcea7e978ce9db114107cb4",
+      "page": {
+        "attempts": 0,
+        "cancelEnabled": true,
+        "cancelNotice": false,
+        "case": "waiting",
+        "changedNotice": false,
+        "confirmDisabled": true,
+        "draft": true,
+        "exactReceipts": 0,
+        "firstStored": false,
+        "group": "C",
+        "statuses": [],
+        "successNotice": false,
+        "transport": {
+          "held": 0,
+          "movedCatalog": 1,
+          "movedControl": 1,
+          "queuedEvents": 0,
+          "queuedReads": 0,
+          "released": 0,
+          "sameScope": true,
+          "sentSizes": [],
+          "sequence": [
+            "old",
+            "new"
+          ]
+        }
+      },
+      "result": "blocked-offer",
+      "transfer": {
+        "becameDisabled": false,
+        "cancels": 1,
+        "clicks": 0,
+        "deferred": false,
+        "held": 0,
+        "realClick": false,
+        "released": 0
+      }
+    },
+    "C-deferred": {
+      "browser": "158.0.8127.18",
+      "checks": [
+        "INT.destination.original",
+        "INT.destination.extraPicker",
+        "INT.destination.extraTiming",
+        "INT.destination.extraReceipt",
+        "INT.destination.finish",
+        "FE3.account.scope"
+      ],
+      "exit": 0,
+      "host": {
+        "answers": 0,
+        "case": "waiting",
+        "changed": 1,
+        "changedExact": 1,
+        "currentReads": 2,
+        "errors": 0,
+        "group": "C",
+        "interrupts": 0,
+        "original": 0,
+        "originalExact": 0,
+        "pendingReads": 1,
+        "previousReads": 1,
+        "resumes": 1,
+        "starts": 0,
+        "steers": 0,
+        "steps": 3,
+        "threadStarts": 0,
+        "verified": true
+      },
+      "log": "9434825cff6f2e2f819ed1c3f748bb771a44640c578aa70b1242ef21893aaaf4",
+      "page": {
+        "attempts": 1,
+        "cancelEnabled": true,
+        "cancelNotice": false,
+        "case": "waiting",
+        "changedNotice": false,
+        "confirmDisabled": false,
+        "draft": true,
+        "exactReceipts": 1,
+        "firstStored": false,
+        "group": "C",
+        "statuses": [
+          201
+        ],
+        "successNotice": true,
+        "transport": {
+          "held": 0,
+          "movedCatalog": 1,
+          "movedControl": 1,
+          "queuedEvents": 0,
+          "queuedReads": 0,
+          "released": 0,
+          "sameScope": true,
+          "sentSizes": [
+            1048577
+          ],
+          "sequence": [
+            "old",
+            "new",
+            "post"
+          ]
+        }
+      },
+      "result": "changed-directory",
+      "transfer": {
+        "becameDisabled": false,
+        "cancels": 0,
+        "clicks": 1,
+        "deferred": true,
+        "held": 1,
+        "realClick": true,
+        "released": 1
+      }
+    }
+  },
+  "completedUtc": "2026-12-30T04:04:18.178637+00:00",
+  "ledger": "f2a7f31be919826a514732ae41e65c030abffdb0cf920afe6197c220871fdc2e",
+  "source": {
+    "first": "0407330374ec1406fa4e33352c1178b95cffef6083643d9e814669ea5b1774ad",
+    "projected": {
+      "upload_destination_offers_a_automatic_pair.mjs": "fac20853f7d1062a55dec8415fbf1fc4505a693d3d929794d5a6b1741c5ed91d",
+      "upload_destination_offers_a_automatic_pair.py": "0d86cb360afa529975935d2f7e086d701637dcbec7aebd0aa6d70c02f898b46b",
+      "upload_destination_offers_a_deferred_pair.mjs": "d066f0336b1a181054dc73b0536d0a225d0f13026ba6c2e7b3a7eb7270375213",
+      "upload_destination_offers_a_deferred_pair.py": "cdef7f144a8df76a4d836c066d3edcf8eeda76fb479c38c76ca9330827d08a02",
+      "upload_destination_offers_c_automatic_pair.mjs": "fac20853f7d1062a55dec8415fbf1fc4505a693d3d929794d5a6b1741c5ed91d",
+      "upload_destination_offers_c_automatic_pair.py": "a631fd9312de0a641492a268ab8151c78edd23934d486d8b13d54c8e7cd5ecb5",
+      "upload_destination_offers_c_deferred_pair.mjs": "d066f0336b1a181054dc73b0536d0a225d0f13026ba6c2e7b3a7eb7270375213",
+      "upload_destination_offers_c_deferred_pair.py": "5a75cabdfb74257e0b3d4b1c8688ee221d76fc2ecb90d23d41f89719fc939b2a"
+    },
+    "tools": {
+      "upload_destination_offers.mjs": "d468ca4e5fbf66c395ae3ed224e3efc8e4cf687a877f9d718a256afdaef14c04",
+      "upload_destination_offers.py": "dfe19e7f390fad4b6c41423b5a588cecaed7d1b7e4ca0e941a7b375e02134bfc",
+      "upload_destination_reads.py": "7b4a2adf22635c386aa61a40b5c4adefd13ef26c5b544be2bcf266a3d0caf239"
+    }
+  },
+  "startedUtc": "2026-12-30T04:02:57.807695+00:00"
+}

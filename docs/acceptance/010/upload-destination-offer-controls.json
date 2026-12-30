@@ -1,0 +1,157 @@
+{
+  "attempts": {
+    "B-deferred": {
+      "browser": "158.0.8127.18",
+      "checks": [
+        "INT.destination.original",
+        "INT.destination.extraPicker",
+        "INT.destination.extraTiming",
+        "INT.destination.extraReceipt",
+        "INT.destination.finish",
+        "FE3.account.scope"
+      ],
+      "exit": 0,
+      "host": {
+        "answers": 0,
+        "case": "waiting",
+        "changed": 0,
+        "changedExact": 0,
+        "currentReads": 2,
+        "errors": 0,
+        "group": "B",
+        "interrupts": 0,
+        "original": 0,
+        "originalExact": 0,
+        "pendingReads": 1,
+        "previousReads": 1,
+        "resumes": 1,
+        "starts": 0,
+        "steers": 0,
+        "steps": 3,
+        "threadStarts": 0,
+        "verified": true
+      },
+      "log": "94cf3edda14a6b4baf80d5291cb35ec89e13c136379547c59c079b724fa11b2b",
+      "page": {
+        "attempts": 0,
+        "cancelEnabled": true,
+        "cancelNotice": false,
+        "case": "waiting",
+        "changedNotice": false,
+        "confirmDisabled": true,
+        "draft": true,
+        "exactReceipts": 0,
+        "firstStored": false,
+        "group": "B",
+        "statuses": [],
+        "successNotice": false,
+        "transport": {
+          "held": 0,
+          "movedCatalog": 1,
+          "movedControl": 1,
+          "queuedEvents": 0,
+          "queuedReads": 0,
+          "released": 0,
+          "sameScope": true,
+          "sentSizes": [],
+          "sequence": [
+            "new"
+          ]
+        }
+      },
+      "result": "blocked-offer",
+      "transfer": {
+        "becameDisabled": false,
+        "cancels": 1,
+        "clicks": 0,
+        "deferred": true,
+        "held": 1,
+        "realClick": false,
+        "released": 1
+      }
+    },
+    "D-deferred": {
+      "browser": "158.0.8127.18",
+      "checks": [
+        "INT.destination.original",
+        "INT.destination.extraPicker",
+        "INT.destination.extraTiming",
+        "INT.destination.extraReceipt",
+        "INT.destination.finish",
+        "FE3.account.scope"
+      ],
+      "exit": 0,
+      "host": {
+        "answers": 0,
+        "case": "waiting",
+        "changed": 0,
+        "changedExact": 0,
+        "currentReads": 2,
+        "errors": 0,
+        "group": "D",
+        "interrupts": 0,
+        "original": 0,
+        "originalExact": 0,
+        "pendingReads": 2,
+        "previousReads": 1,
+        "resumes": 1,
+        "starts": 0,
+        "steers": 0,
+        "steps": 3,
+        "threadStarts": 0,
+        "verified": true
+      },
+      "log": "7b3028af7a9f89ffed8cf8828c19b9777df397af491d23403ea87f109351ff8f",
+      "page": {
+        "attempts": 0,
+        "cancelEnabled": true,
+        "cancelNotice": false,
+        "case": "waiting",
+        "changedNotice": false,
+        "confirmDisabled": true,
+        "draft": true,
+        "exactReceipts": 0,
+        "firstStored": false,
+        "group": "D",
+        "statuses": [],
+        "successNotice": false,
+        "transport": {
+          "held": 0,
+          "movedCatalog": 1,
+          "movedControl": 1,
+          "queuedEvents": 0,
+          "queuedReads": 0,
+          "released": 0,
+          "sameScope": true,
+          "sentSizes": [],
+          "sequence": [
+            "new"
+          ]
+        }
+      },
+      "result": "blocked-offer",
+      "transfer": {
+        "becameDisabled": false,
+        "cancels": 1,
+        "clicks": 0,
+        "deferred": true,
+        "held": 1,
+        "realClick": false,
+        "released": 1
+      }
+    }
+  },
+  "completedUtc": "2026-12-30T04:06:33.825066+00:00",
+  "ledger": "a46dfafb2ccbe65a07d9f6285dc358d1e71a76426dcccff14a1bae17c1c2ae20",
+  "source": {
+    "projected": {
+      "upload_destination_offers_b_deferred_pair.mjs": "d066f0336b1a181054dc73b0536d0a225d0f13026ba6c2e7b3a7eb7270375213",
+      "upload_destination_offers_b_deferred_pair.py": "67bad22beeb76e4b7634e99f80046bc5c76474568cca328042cde1245a095573",
+      "upload_destination_offers_d_deferred_pair.mjs": "d066f0336b1a181054dc73b0536d0a225d0f13026ba6c2e7b3a7eb7270375213",
+      "upload_destination_offers_d_deferred_pair.py": "a835cadb4f3d67af4f59bfc33ee104bb80b8e076f8d1a7ed92f0e5cb206aff3b"
+    },
+    "reference": "99b1f91b48b69bf60b560cdca7b928e8cbddff25f445e0ab7d4d36fb67036ef7",
+    "tool": "bede58aa64e39af50f53b06d5f21215f703e5473023a481fe6921637f0522a80"
+  },
+  "startedUtc": "2026-12-30T04:05:44.793606+00:00"
+}

@@ -1,0 +1,841 @@
+{
+  "attempts": [
+    {
+      "endUtc": "2026-12-30T03:59:42.398791+00:00",
+      "ledger": "fbabeb8283e380383717a0ffea32ad4876d4f12a9db2731ccae284b3d6000b03",
+      "phase": "first",
+      "results": {
+        "B-chromium-desktop-between": {
+          "browser": "158.0.8127.18",
+          "checks": [
+            "INT.destination.original",
+            "INT.destination.extraPicker",
+            "INT.destination.extraTiming",
+            "INT.destination.extraReceipt",
+            "INT.destination.finish",
+            "FE3.account.scope"
+          ],
+          "exit": 0,
+          "host": {
+            "answers": 0,
+            "case": "between",
+            "changed": 0,
+            "changedExact": 0,
+            "currentReads": 2,
+            "errors": 0,
+            "group": "B",
+            "interrupts": 0,
+            "original": 1,
+            "originalExact": 1,
+            "pendingReads": 1,
+            "previousReads": 1,
+            "resumes": 1,
+            "starts": 0,
+            "steers": 0,
+            "steps": 3,
+            "threadStarts": 0,
+            "verified": true
+          },
+          "log": "a9984f636c15dbef56fa0c5870a59a847f5ffb2f316673aa419e2b2f7d734205",
+          "page": {
+            "attempts": 1,
+            "cancelEnabled": false,
+            "cancelNotice": false,
+            "case": "between",
+            "changedNotice": true,
+            "confirmDisabled": false,
+            "draft": true,
+            "exactReceipts": 1,
+            "firstStored": true,
+            "group": "B",
+            "statuses": [
+              201
+            ],
+            "successNotice": false,
+            "transport": {
+              "held": 0,
+              "movedCatalog": 0,
+              "movedControl": 1,
+              "queuedEvents": 1,
+              "queuedReads": 0,
+              "released": 0,
+              "sameScope": true,
+              "sentSizes": [
+                15
+              ],
+              "sequence": [
+                "old",
+                "post",
+                "new"
+              ]
+            }
+          },
+          "result": "stopped-between"
+        },
+        "B-chromium-desktop-cancel": {
+          "browser": "158.0.8127.18",
+          "checks": [
+            "INT.destination.original",
+            "INT.destination.extraPicker",
+            "INT.destination.extraTiming",
+            "INT.destination.extraReceipt",
+            "INT.destination.finish",
+            "FE3.account.scope"
+          ],
+          "exit": 0,
+          "host": {
+            "answers": 0,
+            "case": "cancel",
+            "changed": 0,
+            "changedExact": 0,
+            "currentReads": 0,
+            "errors": 0,
+            "group": "B",
+            "interrupts": 0,
+            "original": 0,
+            "originalExact": 0,
+            "pendingReads": 0,
+            "previousReads": 2,
+            "resumes": 1,
+            "starts": 0,
+            "steers": 0,
+            "steps": 2,
+            "threadStarts": 0,
+            "verified": true
+          },
+          "log": "164a400db95a77dd77323fe02ed3256a6d4dab373edbfe59c3fe50bea1ac21bd",
+          "page": {
+            "attempts": 0,
+            "cancelEnabled": true,
+            "cancelNotice": true,
+            "case": "cancel",
+            "changedNotice": false,
+            "confirmDisabled": false,
+            "draft": true,
+            "exactReceipts": 0,
+            "firstStored": false,
+            "group": "B",
+            "statuses": [],
+            "successNotice": false,
+            "transport": {
+              "held": 1,
+              "movedCatalog": 0,
+              "movedControl": 0,
+              "queuedEvents": 0,
+              "queuedReads": 0,
+              "released": 1,
+              "sameScope": true,
+              "sentSizes": [],
+              "sequence": [
+                "old"
+              ]
+            }
+          },
+          "result": "cancelled"
+        },
+        "B-chromium-desktop-late": {
+          "browser": "158.0.8127.18",
+          "checks": [
+            "INT.destination.original",
+            "INT.destination.picker",
+            "INT.destination.before",
+            "INT.destination.receipt",
+            "INT.destination.finish",
+            "FE3.account.scope"
+          ],
+          "exit": 0,
+          "host": {
+            "answers": 0,
+            "case": "late",
+            "changed": 1,
+            "changedExact": 1,
+            "currentReads": 2,
+            "errors": 0,
+            "group": "B",
+            "interrupts": 0,
+            "original": 0,
+            "originalExact": 0,
+            "pendingReads": 1,
+            "previousReads": 1,
+            "resumes": 1,
+            "starts": 0,
+            "steers": 0,
+            "steps": 3,
+            "threadStarts": 0,
+            "verified": true
+          },
+          "log": "94619489792b408e2a07bfe214328f946ed77bf2302d2a21f75727d44e7eb7f2",
+          "page": {
+            "attempts": 1,
+            "case": "late",
+            "catalogBefore": 0,
+            "changedNotice": false,
+            "controlsBefore": 0,
+            "draft": true,
+            "exactReceipts": 1,
+            "group": "B",
+            "statuses": [
+              201
+            ],
+            "successNotice": true,
+            "transport": {
+              "held": 1,
+              "movedCatalog": 0,
+              "movedControl": 0,
+              "queuedEvents": 1,
+              "queuedReads": 0,
+              "released": 1,
+              "sameScope": true,
+              "sentSizes": [
+                15
+              ],
+              "sequence": [
+                "old",
+                "post"
+              ]
+            },
+            "visibleBefore": false
+          },
+          "result": "changed-directory"
+        },
+        "B-chromium-desktop-stable": {
+          "browser": "158.0.8127.18",
+          "checks": [
+            "INT.destination.original",
+            "INT.destination.picker",
+            "INT.destination.before",
+            "INT.destination.receipt",
+            "INT.destination.finish",
+            "FE3.account.scope"
+          ],
+          "exit": 0,
+          "host": {
+            "answers": 0,
+            "case": "stable",
+            "changed": 0,
+            "changedExact": 0,
+            "currentReads": 0,
+            "errors": 0,
+            "group": "B",
+            "interrupts": 0,
+            "original": 2,
+            "originalExact": 2,
+            "pendingReads": 0,
+            "previousReads": 2,
+            "resumes": 1,
+            "starts": 0,
+            "steers": 0,
+            "steps": 2,
+            "threadStarts": 0,
+            "verified": true
+          },
+          "log": "bb064c56d6a0f47b5f4925983503eb7c6e6f68cda680ec5a28ff6b3e281ef770",
+          "page": {
+            "attempts": 2,
+            "case": "stable",
+            "catalogBefore": 0,
+            "changedNotice": false,
+            "controlsBefore": 0,
+            "draft": true,
+            "exactReceipts": 2,
+            "group": "B",
+            "statuses": [
+              201,
+              201
+            ],
+            "successNotice": true,
+            "transport": {
+              "held": 0,
+              "movedCatalog": 0,
+              "movedControl": 0,
+              "queuedEvents": 0,
+              "queuedReads": 0,
+              "released": 0,
+              "sameScope": true,
+              "sentSizes": [
+                15,
+                16
+              ],
+              "sequence": [
+                "old",
+                "old",
+                "post",
+                "old",
+                "post"
+              ]
+            },
+            "visibleBefore": false
+          },
+          "result": "unconfirmed"
+        },
+        "B-chromium-desktop-visible": {
+          "browser": "158.0.8127.18",
+          "checks": [
+            "INT.destination.original",
+            "INT.destination.picker",
+            "INT.destination.before",
+            "INT.destination.receipt",
+            "INT.destination.finish",
+            "FE3.account.scope"
+          ],
+          "exit": 0,
+          "host": {
+            "answers": 0,
+            "case": "visible",
+            "changed": 0,
+            "changedExact": 0,
+            "currentReads": 2,
+            "errors": 0,
+            "group": "B",
+            "interrupts": 0,
+            "original": 0,
+            "originalExact": 0,
+            "pendingReads": 1,
+            "previousReads": 1,
+            "resumes": 1,
+            "starts": 0,
+            "steers": 0,
+            "steps": 3,
+            "threadStarts": 0,
+            "verified": true
+          },
+          "log": "3386b1a1863b198a6916d6a77db06616600c7816eea9ee6e0230d4aa8adc0ab6",
+          "page": {
+            "attempts": 0,
+            "case": "visible",
+            "catalogBefore": 1,
+            "changedNotice": true,
+            "controlsBefore": 1,
+            "draft": true,
+            "exactReceipts": 0,
+            "group": "B",
+            "statuses": [],
+            "successNotice": false,
+            "transport": {
+              "held": 1,
+              "movedCatalog": 1,
+              "movedControl": 1,
+              "queuedEvents": 0,
+              "queuedReads": 0,
+              "released": 1,
+              "sameScope": true,
+              "sentSizes": [],
+              "sequence": [
+                "old",
+                "new"
+              ]
+            },
+            "visibleBefore": true
+          },
+          "result": "reselect"
+        },
+        "B-chromium-desktop-waiting": {
+          "browser": "158.0.8127.18",
+          "checks": [
+            "INT.destination.original",
+            "INT.destination.extraPicker",
+            "INT.destination.extraTiming",
+            "INT.destination.extraReceipt",
+            "INT.destination.finish",
+            "FE3.account.scope"
+          ],
+          "exit": 0,
+          "host": {
+            "answers": 0,
+            "case": "waiting",
+            "changed": 0,
+            "changedExact": 0,
+            "currentReads": 2,
+            "errors": 0,
+            "group": "B",
+            "interrupts": 0,
+            "original": 0,
+            "originalExact": 0,
+            "pendingReads": 1,
+            "previousReads": 1,
+            "resumes": 1,
+            "starts": 0,
+            "steers": 0,
+            "steps": 3,
+            "threadStarts": 0,
+            "verified": true
+          },
+          "log": "cecab5460f78cef9647b3cd78b355b76e3efd1f6a1dec5d30b1ee7176e7fafdc",
+          "page": {
+            "attempts": 0,
+            "cancelEnabled": true,
+            "cancelNotice": false,
+            "case": "waiting",
+            "changedNotice": false,
+            "confirmDisabled": true,
+            "draft": true,
+            "exactReceipts": 0,
+            "firstStored": false,
+            "group": "B",
+            "statuses": [],
+            "successNotice": false,
+            "transport": {
+              "held": 0,
+              "movedCatalog": 1,
+              "movedControl": 1,
+              "queuedEvents": 0,
+              "queuedReads": 0,
+              "released": 0,
+              "sameScope": true,
+              "sentSizes": [],
+              "sequence": [
+                "new"
+              ]
+            }
+          },
+          "result": "blocked-offer"
+        },
+        "D-chromium-desktop-between": {
+          "browser": "158.0.8127.18",
+          "checks": [
+            "INT.destination.original",
+            "INT.destination.extraPicker",
+            "INT.destination.extraTiming",
+            "INT.destination.extraReceipt",
+            "INT.destination.finish",
+            "FE3.account.scope"
+          ],
+          "exit": 0,
+          "host": {
+            "answers": 0,
+            "case": "between",
+            "changed": 0,
+            "changedExact": 0,
+            "currentReads": 2,
+            "errors": 0,
+            "group": "D",
+            "interrupts": 0,
+            "original": 1,
+            "originalExact": 1,
+            "pendingReads": 1,
+            "previousReads": 1,
+            "resumes": 1,
+            "starts": 0,
+            "steers": 0,
+            "steps": 3,
+            "threadStarts": 0,
+            "verified": true
+          },
+          "log": "06846973cc9b9da64c8470566f509cb927461260d823984fbf6454509a1a24b1",
+          "page": {
+            "attempts": 1,
+            "cancelEnabled": false,
+            "cancelNotice": false,
+            "case": "between",
+            "changedNotice": true,
+            "confirmDisabled": false,
+            "draft": true,
+            "exactReceipts": 1,
+            "firstStored": true,
+            "group": "D",
+            "statuses": [
+              201
+            ],
+            "successNotice": false,
+            "transport": {
+              "held": 0,
+              "movedCatalog": 0,
+              "movedControl": 1,
+              "queuedEvents": 0,
+              "queuedReads": 2,
+              "released": 0,
+              "sameScope": true,
+              "sentSizes": [
+                15
+              ],
+              "sequence": [
+                "old",
+                "post",
+                "new"
+              ]
+            }
+          },
+          "result": "stopped-between"
+        },
+        "D-chromium-desktop-cancel": {
+          "browser": "158.0.8127.18",
+          "checks": [
+            "INT.destination.original",
+            "INT.destination.extraPicker",
+            "INT.destination.extraTiming",
+            "INT.destination.extraReceipt",
+            "INT.destination.finish",
+            "FE3.account.scope"
+          ],
+          "exit": 0,
+          "host": {
+            "answers": 0,
+            "case": "cancel",
+            "changed": 0,
+            "changedExact": 0,
+            "currentReads": 0,
+            "errors": 0,
+            "group": "D",
+            "interrupts": 0,
+            "original": 0,
+            "originalExact": 0,
+            "pendingReads": 0,
+            "previousReads": 2,
+            "resumes": 1,
+            "starts": 0,
+            "steers": 0,
+            "steps": 2,
+            "threadStarts": 0,
+            "verified": true
+          },
+          "log": "eba81ab98fe8165f6bf8b549a0e88b6b8b84c18bedea7a97d80c2b1e1be9b530",
+          "page": {
+            "attempts": 0,
+            "cancelEnabled": true,
+            "cancelNotice": true,
+            "case": "cancel",
+            "changedNotice": false,
+            "confirmDisabled": false,
+            "draft": true,
+            "exactReceipts": 0,
+            "firstStored": false,
+            "group": "D",
+            "statuses": [],
+            "successNotice": false,
+            "transport": {
+              "held": 1,
+              "movedCatalog": 0,
+              "movedControl": 0,
+              "queuedEvents": 0,
+              "queuedReads": 0,
+              "released": 1,
+              "sameScope": true,
+              "sentSizes": [],
+              "sequence": [
+                "old",
+                "old"
+              ]
+            }
+          },
+          "result": "cancelled"
+        },
+        "D-chromium-desktop-late": {
+          "browser": "158.0.8127.18",
+          "checks": [
+            "INT.destination.original",
+            "INT.destination.picker",
+            "INT.destination.before",
+            "INT.destination.receipt",
+            "INT.destination.finish",
+            "FE3.account.scope"
+          ],
+          "exit": 0,
+          "host": {
+            "answers": 0,
+            "case": "late",
+            "changed": 1,
+            "changedExact": 1,
+            "currentReads": 2,
+            "errors": 0,
+            "group": "D",
+            "interrupts": 0,
+            "original": 0,
+            "originalExact": 0,
+            "pendingReads": 2,
+            "previousReads": 1,
+            "resumes": 1,
+            "starts": 0,
+            "steers": 0,
+            "steps": 3,
+            "threadStarts": 0,
+            "verified": true
+          },
+          "log": "910834170fb07266da18913df419413e0efff4ed758f451b255be74950b793fd",
+          "page": {
+            "attempts": 1,
+            "case": "late",
+            "catalogBefore": 0,
+            "changedNotice": false,
+            "controlsBefore": 0,
+            "draft": true,
+            "exactReceipts": 1,
+            "group": "D",
+            "statuses": [
+              201
+            ],
+            "successNotice": true,
+            "transport": {
+              "held": 1,
+              "movedCatalog": 0,
+              "movedControl": 0,
+              "queuedEvents": 1,
+              "queuedReads": 2,
+              "released": 1,
+              "sameScope": true,
+              "sentSizes": [
+                15
+              ],
+              "sequence": [
+                "old",
+                "post"
+              ]
+            },
+            "visibleBefore": false
+          },
+          "result": "changed-directory"
+        },
+        "D-chromium-desktop-stable": {
+          "browser": "158.0.8127.18",
+          "checks": [
+            "INT.destination.original",
+            "INT.destination.picker",
+            "INT.destination.before",
+            "INT.destination.receipt",
+            "INT.destination.finish",
+            "FE3.account.scope"
+          ],
+          "exit": 0,
+          "host": {
+            "answers": 0,
+            "case": "stable",
+            "changed": 0,
+            "changedExact": 0,
+            "currentReads": 0,
+            "errors": 0,
+            "group": "D",
+            "interrupts": 0,
+            "original": 2,
+            "originalExact": 2,
+            "pendingReads": 0,
+            "previousReads": 2,
+            "resumes": 1,
+            "starts": 0,
+            "steers": 0,
+            "steps": 2,
+            "threadStarts": 0,
+            "verified": true
+          },
+          "log": "8936a8f3cc67508afc8215aed28cbef49c27ed93279a14b0ef19613db52a36b5",
+          "page": {
+            "attempts": 2,
+            "case": "stable",
+            "catalogBefore": 0,
+            "changedNotice": false,
+            "controlsBefore": 0,
+            "draft": true,
+            "exactReceipts": 2,
+            "group": "D",
+            "statuses": [
+              201,
+              201
+            ],
+            "successNotice": true,
+            "transport": {
+              "held": 0,
+              "movedCatalog": 0,
+              "movedControl": 0,
+              "queuedEvents": 0,
+              "queuedReads": 0,
+              "released": 0,
+              "sameScope": true,
+              "sentSizes": [
+                15,
+                16
+              ],
+              "sequence": [
+                "old",
+                "post",
+                "old",
+                "post"
+              ]
+            },
+            "visibleBefore": false
+          },
+          "result": "stable-original"
+        },
+        "D-chromium-desktop-visible": {
+          "browser": "158.0.8127.18",
+          "checks": [
+            "INT.destination.original",
+            "INT.destination.picker",
+            "INT.destination.before",
+            "INT.destination.receipt",
+            "INT.destination.finish",
+            "FE3.account.scope"
+          ],
+          "exit": 0,
+          "host": {
+            "answers": 0,
+            "case": "visible",
+            "changed": 0,
+            "changedExact": 0,
+            "currentReads": 2,
+            "errors": 0,
+            "group": "D",
+            "interrupts": 0,
+            "original": 0,
+            "originalExact": 0,
+            "pendingReads": 2,
+            "previousReads": 1,
+            "resumes": 1,
+            "starts": 0,
+            "steers": 0,
+            "steps": 3,
+            "threadStarts": 0,
+            "verified": true
+          },
+          "log": "c048c4f67b6bef726b18566dbd6899ec68ffe5f5af81256359e5873d315cb4a4",
+          "page": {
+            "attempts": 0,
+            "case": "visible",
+            "catalogBefore": 1,
+            "changedNotice": true,
+            "controlsBefore": 1,
+            "draft": true,
+            "exactReceipts": 0,
+            "group": "D",
+            "statuses": [],
+            "successNotice": false,
+            "transport": {
+              "held": 1,
+              "movedCatalog": 1,
+              "movedControl": 1,
+              "queuedEvents": 0,
+              "queuedReads": 0,
+              "released": 1,
+              "sameScope": true,
+              "sentSizes": [],
+              "sequence": [
+                "old",
+                "new"
+              ]
+            },
+            "visibleBefore": true
+          },
+          "result": "reselect"
+        },
+        "D-chromium-desktop-waiting": {
+          "browser": "158.0.8127.18",
+          "checks": [
+            "INT.destination.original",
+            "INT.destination.extraPicker",
+            "INT.destination.extraTiming",
+            "INT.destination.extraReceipt",
+            "INT.destination.finish",
+            "FE3.account.scope"
+          ],
+          "exit": 0,
+          "host": {
+            "answers": 0,
+            "case": "waiting",
+            "changed": 0,
+            "changedExact": 0,
+            "currentReads": 2,
+            "errors": 0,
+            "group": "D",
+            "interrupts": 0,
+            "original": 0,
+            "originalExact": 0,
+            "pendingReads": 2,
+            "previousReads": 1,
+            "resumes": 1,
+            "starts": 0,
+            "steers": 0,
+            "steps": 3,
+            "threadStarts": 0,
+            "verified": true
+          },
+          "log": "895f9287a801de506fd9670d9bdb3f8749b4727eb72ee44fe10383edcc27a0c9",
+          "page": {
+            "attempts": 0,
+            "cancelEnabled": true,
+            "cancelNotice": false,
+            "case": "waiting",
+            "changedNotice": false,
+            "confirmDisabled": true,
+            "draft": true,
+            "exactReceipts": 0,
+            "firstStored": false,
+            "group": "D",
+            "statuses": [],
+            "successNotice": false,
+            "transport": {
+              "held": 0,
+              "movedCatalog": 1,
+              "movedControl": 0,
+              "queuedEvents": 0,
+              "queuedReads": 0,
+              "released": 0,
+              "sameScope": true,
+              "sentSizes": [],
+              "sequence": [
+                "old"
+              ]
+            }
+          },
+          "result": "blocked-offer"
+        }
+      },
+      "startUtc": "2026-12-30T03:56:36.410669+00:00"
+    }
+  ],
+  "source": {
+    "extra": {
+      "upload_destination_extra_pair.mjs": "76257f0a567b260b94d6d559d0a81f7a9b2ed89dd9ff81bdca22b061743ed8e9",
+      "upload_destination_extra_probe.py": "c22d641ec7a37530d846b3f7f920127e76e6ec96a61154169a8305253a0f2988"
+    },
+    "freeze": {
+      "batch": "884acbc03ce449da9955d3d41f55c882",
+      "snapshot": "fee74790b3ff7a9344deb1815b321aa76a31a0e92f779e90f88eae2178770c90",
+      "versions": "5faaa48a96bf2cd078dad0f640d46851945f807f959b2ccb3ca759aa99dbff52"
+    },
+    "groups": {
+      "B": {
+        "run": "20261230T033510Z-73039ac0b8e04881beacd3053497cbf6",
+        "served": {
+          "compressedFiles": {
+            "br": 83,
+            "gzip": 83
+          },
+          "compressedSha256": "700155746b9442043d578995130c358730d5f60cd911f9d43a0b42b050c7c783",
+          "manifestSha256": "4aab5d90ce983e3ec9ffc44e6631404b3e6c6ce68ca49f0f4cfdb64a51179159",
+          "publicFiles": 115
+        },
+        "service": "315a1e8b986f4692015035fe19a591ed0c86f46a",
+        "web": "659b001754cfcbacbe6ed937cfc79f6545b02a7562a3117237b31ef6a28236d5"
+      },
+      "D": {
+        "run": "20261230T033744Z-3fb8b7b9ce4b4dce911b396ca40d6c05",
+        "served": {
+          "compressedFiles": {
+            "br": 83,
+            "gzip": 83
+          },
+          "compressedSha256": "700155746b9442043d578995130c358730d5f60cd911f9d43a0b42b050c7c783",
+          "manifestSha256": "4aab5d90ce983e3ec9ffc44e6631404b3e6c6ce68ca49f0f4cfdb64a51179159",
+          "publicFiles": 115
+        },
+        "service": "184c5d55635ff78141af1c0be495bc76ff2a9ef3aa499fcc8a860b60053a8419",
+        "web": "659b001754cfcbacbe6ed937cfc79f6545b02a7562a3117237b31ef6a28236d5"
+      }
+    },
+    "matrix": "de318f98be9c67a8ff65b3a8d927c38ba3dbc5e791b61b979d579f105698821a",
+    "number": "011",
+    "pins": {
+      "feature/rust-rc-backend": "cae2643a52434faa51f41bb3566dc2fc7e86dab3",
+      "feature/rust-rc-frontend": "64dd52132c04d59bf0239ffd1b07c19b9d74737a",
+      "feature/rust-rc-integration": "8ba88732afa13a52491df59fad5805d20abe4dfc",
+      "main": "315a1e8b986f4692015035fe19a591ed0c86f46a"
+    },
+    "tools": {
+      "completion_groups.py": "be36e8ab8147dab781e39e10034ab99049c4e082485369fb112466afac800a59",
+      "paired.py": "967eb7b86073328301f3bdb4101f3b7864374176bb88db7a77ac92252b094b21",
+      "upload_destination.py": "f1f6ccd4b174b0eea8328bda0d54931599b461e97c98bb5d1704a8805a820203",
+      "upload_destination_extra.mjs": "e8db65dbdef7674ce91dc0ffbb68cb812063729bd75a68aa7913422cf92923e0",
+      "upload_destination_extra.py": "b324a05b7983f6232c8412ffd1aaaa88ce7cc75bb3a7449db90004078535c4d2",
+      "upload_destination_pair.mjs": "836105f4831f14ad5e951f0d12fb1fe14d131fe17b3e31d18d976342f7a67f80",
+      "upload_destination_probe.py": "bd4b69838f91faf15c0569f83583af12344611a156e5dfbf94371dbda192b91f",
+      "web_lab.py": "91d6c06280442dbf0e9a5dee1adaa2f03663eb402dacc13f26547cb2214646f9"
+    }
+  }
+}
