@@ -2,13 +2,13 @@
 
 [联调方案](../progress/frontend-fe13-integration.md#four-pairs) · [固定定义](001/README.md) · [候选变更](007/README.md) · [汇总工具](../../integration/group_scope.py) · [输入核验](../../integration/group_scope_inputs.py)
 
-007 是当前候选，001 保留首批记录。A 为原版 Web 和 Python，B 为新版 Web 和 Python，C 为原版 Web 和 Rust，D 为新版 Web 和 Rust。每次只核算一批。以下命令只读固定 Git 对象和本批已发布的脱敏回执，不访问运行中的服务。
+[010](../acceptance/010/README.md) 冻结四组候选，007 对照上游变更，001 保留首批记录。A 为原版 Web 和 Python，B 为新版 Web 和 Python，C 为原版 Web 和 Rust，D 为新版 Web 和 Rust。每次只核算一批。以下命令只读固定 Git 对象和本批已发布的脱敏回执，不访问运行中的服务。
 
 ## 复算和查询
 
 须先按[重放说明](../../integration/README.md#各组按编号的证据索引)准备同批的 `runtime/{A,B,C,D}`、`ui/{A,B}`、`units/summary.json` 与 `pairs`。增量批次、进行中的归档及缺组的总表不用于这一步。工具重建场景配对、四组运行索引和 Python 参考，逐文件核对摘要。模拟报告须经过三内核首轮、失败重放和拆分核对，按设备与组检查有效行。缺少输入或摘要不符时不写汇总。
 
-在联调仓库根目录执行，输出目录须尚未创建。将批号换成 `001` 可独立核算首批。
+在联调仓库根目录执行，输出目录须尚未创建。将批号换成 `001` 可独立核算首批，换成 `010` 时重建同批工程证据并核对 B 独立完成的 Python 检查。007 与 010 共用正式输入表，构建、运行号和每项回执单独验证。
 
 ```bash
 python3 -EsB -m unittest discover -s integration -p 'test_group_scope*.py'

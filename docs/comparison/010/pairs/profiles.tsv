@@ -210,6 +210,9 @@ draft-loss.jsonl	prompt-server	firefox	desktop	ABCD	AC	9	断言	INT.prompt.reope
 draft-loss.jsonl	prompt-server	firefox	touch	ABCD	AC	10	断言	INT.prompt.reopened.1	22	通过	—	34	断言	INT.prompt.reopened.1	46	通过	—
 draft-loss.jsonl	prompt-server	webkit	desktop	ABCD	AC	11	断言	INT.prompt.reopened.2	23	通过	—	35	断言	INT.prompt.reopened.1	47	通过	—
 draft-loss.jsonl	prompt-server	webkit	touch	ABCD	AC	12	断言	INT.prompt.reopened.1	24	通过	—	36	断言	INT.prompt.reopened.1	48	通过	—
+former-discovery.jsonl	clients	chromium	desktop	CD	—	—	—	—	—	—	—	1	通过	—	4	通过	—
+former-discovery.jsonl	legacy-discovery-backoff	chromium	desktop	CD	CD	—	—	—	—	—	—	2	夹具或报告	FE4.backoff.initial	5	夹具或报告	FE4.backoff.initial
+former-discovery.jsonl	legacy-discovery-watch	chromium	desktop	CD	CD	—	—	—	—	—	—	3	夹具或报告	unverified	6	夹具或报告	unverified
 goal-input.jsonl	clients	chromium	desktop	ABCD	—	1	通过	—	19	通过	—	37	通过	—	55	通过	—
 goal-input.jsonl	clients	chromium	touch	ABCD	—	2	通过	—	20	通过	—	38	通过	—	56	通过	—
 goal-input.jsonl	clients	firefox	desktop	ABCD	—	3	通过	—	21	通过	—	39	通过	—	57	通过	—

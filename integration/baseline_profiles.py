@@ -8,6 +8,7 @@ from pathlib import Path
 
 from batch import ROOT, git, read_pins, require
 import browser_matrix
+from candidate_series import CANDIDATES
 from coverage_index import table
 from observations import JOINT, JOINT_SCOPE, ORIGINAL, SUITES, inputs_for, verdict
 from rollup import identity
@@ -18,6 +19,7 @@ SNAPSHOT = "bb682a92e29bf71eda6c428d91a1e51dfabe31c8"
 PAIR_REPORT = "docs/comparison/001/pairs/summary.json"
 PAIR_DIGEST = "4a92a50fcf73198809a0167953de558c20d63067eab066658cd14879432a8f3a"
 ENGINES = {"chromium": "158.0.8127.18", "webkit": "27.2", "firefox": "159.0"}
+FULL = {"001": ORIGINAL, "007": JOINT, "010": CANDIDATES["010"][0]}
 # Only explicit descriptions identify an original or a supplementary observation.
 # A Git introduction commit establishes provenance, never execution order.
 ROLES = {
@@ -82,10 +84,10 @@ def joint_scope():
 
 
 def role(number, file, case, repeated, scope):
-    if number == "007":
+    if number in ("007", "010"):
         if file in scope:
             return "正式首轮", "integration/joint.py:41-128"
-        return "附加", "未列入 007 正式输入"
+        return "附加", f"未列入 {number} 正式输入"
     if case == "clients":
         return "独立先导", "各文件单列"
     if (file == "retention.jsonl" and case != "retention") or (
@@ -101,10 +103,10 @@ def role(number, file, case, repeated, scope):
 
 def collect(number, files, matrix):
     require(
-        number in {"001", "007"} and matrix["batch"] == (ORIGINAL if number == "001" else JOINT),
+        number in FULL and matrix["batch"] == FULL[number],
         "Different batch",
     )
-    scope = joint_scope() if number == "007" else {}
+    scope = joint_scope() if number in ("007", "010") else {}
     required = {f for f, entries in scope.items() if any(key[0] == "A" for key in entries)}
     found, rows = set(), []
     for file, records in files:
@@ -125,7 +127,7 @@ def collect(number, files, matrix):
             if group == "A":
                 rows.append((file, i, (case, engine, view), version, state, row))
         require(seen and (file not in scope or seen == scope[file]), f"Wrong published scope of {file}")
-    if number == "007":
+    if number in ("007", "010"):
         require(
             len(required) == 38 and len(scope) == 43 and required <= found,
             "Missing A suites: " + " ".join(sorted(required - found)),
@@ -299,7 +301,7 @@ def run(number, output):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("number", choices=("001", "007"))
+    parser.add_argument("number", choices=tuple(FULL))
     parser.add_argument("output", type=Path)
     args = parser.parse_args()
     run(args.number, args.output)

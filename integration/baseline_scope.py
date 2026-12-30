@@ -159,10 +159,14 @@ def by_domain(labels, facts, fields):
 
 def python_links(folder, pins, source):
     # Equal source trees do not provide test results. Rebuild the links with this batch's receipts.
+    if pins.name == "010.json":
+        import candidate_units as driver
+    else:
+        driver = unit_index
     with TemporaryDirectory() as path:
         out = Path(path) / "units"
         with redirect_stdout(StringIO()):
-            unit_index.report(argparse.Namespace(pins=pins, acceptance=source, out=out))
+            driver.report(argparse.Namespace(pins=pins, acceptance=source, out=out))
         require(digest(out / "summary.json") == digest(folder / "summary.json"), "Changed Python index")
         require(
             digest(out / "python.tsv") == observations.DEFINITIONS["units/python.tsv"],
@@ -220,7 +224,7 @@ def summarize(number, output=None, lookup=None):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("number", choices=("001", "007"))
+    parser.add_argument("number", choices=("001", "007", "010"))
     action = parser.add_mutually_exclusive_group(required=True)
     action.add_argument("--out", type=Path)
     action.add_argument("--lookup")

@@ -99,6 +99,22 @@ class Joint(unittest.TestCase):
     def collect(self, files):
         return lab.collect("007", files.items(), self.matrix)
 
+    def test_candidate_requires_both_candidate_matrix_and_receipts(self):
+        matrix, _ = lab.inputs_for(
+            lab.ROOT / "docs/acceptance/010", lab.read_pins(lab.ROOT / "integration/batches/010.json")
+        )
+        with self.assertRaises(ValueError):
+            lab.collect("010", self.files.items(), self.matrix)
+        with self.assertRaises(ValueError):
+            lab.collect("010", self.files.items(), matrix)
+        files = deepcopy(self.files)
+        for source in files.values():
+            for row in source:
+                row.update(batch=matrix["batch"], run=matrix["groups"][row["group"]]["run"])
+        rows, scope = lab.collect("010", files.items(), matrix)
+        self.assertEqual(len(rows), 1069)
+        self.assertEqual(lab.role("010", "extra.jsonl", "clients", True, scope)[1], "未列入 010 正式输入")
+
     def test_exact_primary_plus_additional(self):
         self.assertEqual(len(self.files), 38)
         rows, scope = self.collect(self.files)

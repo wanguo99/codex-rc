@@ -1,6 +1,7 @@
 """No fallback from unavailable A observations to other batches or other kinds of evidence."""
 
 import unittest
+import baseline_scope as baseline
 
 from baseline_scope import SCOPES, W_FIELDS, by_domain, classify_f, classify_w, select_ui
 
@@ -32,6 +33,15 @@ def rows():
 
 
 class ScopeTests(unittest.TestCase):
+    def test_candidate_python_links_use_its_own_runner(self):
+        folder = baseline.COMPARISON / "010/units"
+        pin = baseline.ROOT / "integration/batches/010.json"
+        source = baseline.ROOT / "docs/acceptance/010"
+        refs = baseline.python_links(folder, pin, source)
+        self.assertTrue(any(row.get("通过") for row in refs.values()))
+        with self.assertRaises(ValueError):
+            baseline.python_links(folder, pin, baseline.ROOT / "docs/acceptance/007")
+
     def select(self, items, attempts):
         return select_ui(items, attempts, {"W01-001"})["W01-001"]
 

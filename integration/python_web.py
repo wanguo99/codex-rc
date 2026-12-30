@@ -10,19 +10,10 @@ from tempfile import TemporaryDirectory
 
 import baseline_scope as baseline
 from batch import ROOT, git, read_pins, require
-from candidate_controls import bound
 from coverage_index import table
 from group_scope_inputs import ui
 import observations as obs
 from scripts.build.common import digest
-
-
-def references(folder, pins, source):
-    if pins.name == "010.json":
-        import candidate_units
-
-        return bound(baseline.python_links, unit_index=candidate_units)(folder, pins, source)
-    return baseline.python_links(folder, pins, source)
 
 
 def compare(archives):
@@ -87,7 +78,7 @@ def report(number, output):
     features, interactions, _ = obs.definitions(baseline.COMPARISON / "001", include_units=False)
     keys = {x["W"] for x in interactions}
     active = {x["W"] for x in interactions if not obs.field(x["替换终点"])}
-    refs = references(index / "units", pin_file, source)
+    refs = baseline.python_links(index / "units", pin_file, source)
     summary = dict(
         batch=matrix["batch"], active=len(active), retired=len(keys - active), sources={}, groups={}
     )
