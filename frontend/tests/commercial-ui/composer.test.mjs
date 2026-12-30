@@ -459,7 +459,7 @@ test('overflow offer keeps the original directory and cancel focus even when the
 })
 
 test('overflow confirmation rechecks the original directory before an upload', async () => {
-  await chat(async ({ page, assetServer, editor, controls, commandWrites }) => {
+  await chat(async ({ page, assetServer, editor, a, versions, commandWrites }) => {
     await editor.fill('保留转存草稿')
     const uploads = await recordUploads(page, assetServer)
     const picker = page.waitForEvent('filechooser')
@@ -469,9 +469,24 @@ test('overflow confirmation rechecks the original directory before an upload', a
     ).setFiles({ name: 'overflow.txt', mimeType: 'text/plain', buffer: Buffer.alloc(1024 * 1024, 97) })
     const dialog = page.getByRole('dialog', { name: '附件超限' })
     await dialog.locator('code').filter({ hasText: '/fixture/project' }).waitFor()
-    controls.controlStatusOverride = { cwd: '/fixture/next', projectDirectoryVersion: 'b'.repeat(64) }
+    // Background refreshes use the same URL. Only change the directory once
+    // confirmation has started the per-file check, never while the dialog waits.
+    let checked = false
+    await page.route('**/targets/east/threads/shared/control', async (route) => {
+      if (!(await page.locator('.project-upload-progress').count())) return route.fallback()
+      checked = true
+      await route.fulfill({
+        json: {
+          targetId: 'east',
+          epoch: versions.east.epoch,
+          thread: { ...a, cwd: '/fixture/next' },
+          projectDirectoryVersion: 'b'.repeat(64),
+        },
+      })
+    })
     await dialog.getByRole('button', { name: '上传原文件' }).click()
     await page.getByText(/已完成 0\/1.*工作目录已变化.*重新选择/).waitFor()
+    assert.ok(checked)
     assert.deepEqual(uploads, [])
     assert.equal(await editor.inputValue(), '保留转存草稿')
     assert.equal(commandWrites.length, 0)
