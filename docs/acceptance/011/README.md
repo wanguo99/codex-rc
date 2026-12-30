@@ -19,3 +19,25 @@
 [另建环境的 12 个上传场景](upload-destination.md)分别验证 B 和 D 的目录稳定、目录变化、取消与续传。最后一次控制读取仍旧时两组都发生错写。
 
 [上传测试读次与待办帧](../../issues/INT-056.md)记录 011 原样复测与附加浏览器观察，区分目录核对与通用控制刷新。
+
+## 工程及受影响的页面
+
+[B](engineering-B.json) 和 [D](engineering-D.json) 独立构建的单文件均与本批对应程序相同。[工程指标](quality.json)按各自运行号核查。两组各 9 个 Web 套件、1,410 项均通过，含 375 个 FE13 用例。B 的五个工程阶段通过。D 的 Cargo 测试 499 通过、4 项忽略，可信审计没有完整材料，后端阶段退出 2，保留 INT-018。46 项前端限额仍按原脚本核对。
+
+[待办与相邻场景](pending.jsonl) B、D 各 78/78。每组包括 6 条双端先导以及 12 种业务条件各 6 条，覆盖三内核和桌面、模拟触摸。包括事件、待办堆叠与关闭、弹窗与内联回答、搜索、目录重读和提示词。这里的成功不能排除其他读取时序的重复请求。
+
+## 上游新增的 18 种输入
+
+[独立 B 组回执](navigation.json)首轮 101/108，失败重放 1/7。使用 Python 合成回环服务，没有为 D 计入这些新增断言。
+
+- 终端账号绑定、模型设置焦点、状态及控制和传输失效均通过。终端配置变化在 Chromium 触摸首轮没有到达第一项独立断言，报告标签 `login`、行号 73。相同输入重跑通过。仅靠标签无法定位登录。
+- 超限转存的 `upload-late-overflow` 在 3 个内核的两种视口全部失败，6 次重放仍失败。每次原目录 0、新目录 1、完整原件 1、其他 0、原生开轮 0。与 [INT-055](../../issues/INT-055.md) 一起跟踪，增加 W16-178 的直接证据。其他 11 种目录条件均通过。
+- 七个非零退出日志在 JSON 之后还带有夹具回溯。初始读取只能保留失败状态。[复验读取器](../../../integration/navigation_repeat.py)要求首行是唯一结果，尾部为指定的非零退出回溯，核对原日志与页面摘要后提取计数。保留首轮退出码和失败断言。
+
+使用指定 Python 环境和新建的私有父目录，依次执行下列命令。场景失败返回非零，重放及导出按各自独立的命令执行。
+
+```bash
+python -EsB integration/navigation_pairs.py "$matrix011" "$space/initial" run
+python -EsB integration/navigation_repeat.py "$matrix011" "$space/initial" "$space/retry"
+python -EsB integration/navigation_repeat.py "$matrix011" "$space/initial" "$space/retry" --publish "$space/navigation.json"
+```
