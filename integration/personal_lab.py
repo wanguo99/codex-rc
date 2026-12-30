@@ -12,8 +12,9 @@ from tempfile import TemporaryDirectory
 from batch import BE, ROOT, read_pins
 from evidence import checked_group, context
 from prepare_matrix import extract
+from rollback_lab import review
 from scripts.build.common import digest, require
-from service_lab import REVIEWED
+from service_lab import BASE08, REVIEWED
 
 CASES = ("copy", "missing", "corrupt", "future", "occupied", "readonly", "interrupt")
 
@@ -69,7 +70,8 @@ def run(a):
         "New private location only",
     )
     pins = read_pins(a.pins)
-    require(pins[BE] == REVIEWED, "Review importer before use")
+    require(pins[BE] in (REVIEWED, BASE08), "Review importer before use")
+    review(matrix, pins)
     src = context(matrix, pins)
     root.mkdir(mode=0o700)
     lab = root / "lab"

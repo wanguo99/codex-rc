@@ -22,3 +22,17 @@ python3 -EsB -m unittest discover -s integration -p test_inheritance.py
 ```
 
 使用[隔离实验环境](../../../../integration/README.md)和 007 的全新矩阵。输出目录须位于检出与矩阵外，原始日志留私有目录。
+
+## 个人资料和导入中断
+
+[两份实际 Rust 单文件的 14 次离线验证](../personal.json)使用 007 的固定程序和全新合成副本，C、D 各 7 项均达到预期。逐字段及存储范围见[001 的同项说明](../../001/migration.md#个人资料和导入中断)。校验程序同时检查首次与交接版各自的版本、程序、运行号、检查集完整性和结果字段。
+
+- 两份导入逐表比对 10 表共 16 行，包括外观、菜单、聊天、计划、终端槽、问题收起、静音、阅读与清理记录。排序与已读修订 6，旧登录从 2 行变为 0。回退的备份仍有 2 行。未以此推断页面与终端进程的实际状态。
+- 缺主库、个人库损坏、主库版本 99、目标已占用和父目录只读均拒绝，未覆盖既有内容。
+- 专用子进程在建立暂存目录后中断。各留两个私有暂存目录，正式目标均不存在。各自重试后形成隔离目标。此项未证明系统会自动清除中断残留。
+
+```bash
+python -EsB integration/personal_lab.py integration/batches/007.json "$matrix" \
+  "$space/personal-007" "$space/personal-007.json"
+python3 -EsB -m unittest discover -s integration -p test_personal.py
+```
