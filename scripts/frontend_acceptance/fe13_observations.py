@@ -239,6 +239,13 @@ def check_python(channel, audit, records):
             and (channel != "replay" or batch.get("retryJobs") == last["failed"]),
             "Inconsistent Python attempt counts",
         )
+        # Each nonempty run selects one mode, with at most one attempt per job.
+        modes = 1 if channel == "replay" else sum(c["present"] > 0 for c in batch["coverage"].values())
+        runs = batch.get("runs")
+        require(
+            type(runs) is int and modes <= runs <= observed + failed and extra <= repeated * (runs - modes),
+            "Invalid Python run count",
+        )
         failures += failed
         labels = Counter()
         for item in records:
@@ -285,6 +292,23 @@ def load(directory, commit, rows):
     require(
         type(summary["exit"]) is int and summary["exit"] == evidence.audit_exit(summary),
         "Inconsistent run exit",
+    )
+    common = {
+        "checkout",
+        "engines",
+        "retired",
+        "groups",
+        "services",
+        "replay",
+        "runtimeVersions",
+        "distinct",
+        "exit",
+        "indexSha256",
+    }
+    per_web = {"source", "historyFiles", "suiteSelections", "browser", "runStates", "manifestDigest"}
+    require(
+        summary.keys() == common and all(value.keys() == per_web for value in summary["groups"].values()),
+        "Unexpected public summary fields",
     )
     metadata = {key: summary[key] for key in ("checkout", "indexSha256", "engines", "exit")}
     return metadata, counts, {record["id"]: record for record in records}

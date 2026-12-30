@@ -321,17 +321,19 @@ def check_sources(summary, channel):
     require(audit["exit"] in (0, 1), "Incomplete Python audit")
     require(audit["checkout"] == summary["checkout"], "Different Python candidate")
     require(audit["groups"].keys() == set(GROUPS), "Expected both Python audit groups")
+    if channel == "replay":
+        require(audit.get("archives") == history.ARCHIVES, "Different FE10 replay archives")
+    contract = ("backend", "backendTree", "matrix", "matrixSha256")
     for group in GROUPS:
         source = summary["groups"][group]["source"]
         candidate = audit["groups"][group]
+        require(all(audit.get(k) == source[k] for k in contract), "Different Python audit contract")
         if channel == "replay":
             require(candidate["source"] == source, "Mixed A/B replay evidence")
             continue
+        for key in contract:
+            require(candidate.get(key, source[key]) == source[key], "Mixed A/B build evidence")
         for key in (
-            "backend",
-            "backendTree",
-            "matrix",
-            "matrixSha256",
             "frontend",
             "tree",
             "publicFiles",
@@ -339,7 +341,7 @@ def check_sources(summary, channel):
             "manifestSha256",
             "compressedSha256",
         ):
-            require(candidate.get(key, audit.get(key)) == source[key], "Mixed A/B build evidence")
+            require(candidate.get(key) == source[key], "Mixed A/B build evidence")
 
 
 def audit_exit(summary):

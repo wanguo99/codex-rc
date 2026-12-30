@@ -86,6 +86,7 @@ class ObservationTests(unittest.TestCase):
             labels = {"browser": 1} if retries else {}
             service_groups[group] = dict(
                 entry["source"],
+                runs=len(review.SETS) + retries,
                 coverage=coverage,
                 counts=dict(
                     observed=total,
@@ -98,6 +99,9 @@ class ObservationTests(unittest.TestCase):
             )
         totals = {g: v["latest"]["counts"]["observed"] for g, v in service_groups.items()}
         versions = dict(chromium="158.0.8127.18", firefox="159.0", webkit="27.2")
+        contract = {
+            key: groups["A"]["source"][key] for key in ("backend", "backendTree", "matrix", "matrixSha256")
+        }
         self.summary = dict(
             checkout=COMMIT,
             groups=groups,
@@ -105,6 +109,7 @@ class ObservationTests(unittest.TestCase):
             retired={OLD: [W2, W1]},
             runtimeVersions=dict(webNode="v22.23.5", pythonBrowsers=versions),
             services=dict(
+                **contract,
                 checkout=COMMIT,
                 versions=versions.copy(),
                 groups=service_groups,
@@ -116,6 +121,8 @@ class ObservationTests(unittest.TestCase):
                 exit=1,
             ),
             replay=dict(
+                **contract,
+                archives=evidence.history.ARCHIVES,
                 checkout=COMMIT,
                 requireAll=True,
                 pairs={"observed/observed": 2556},
@@ -123,6 +130,7 @@ class ObservationTests(unittest.TestCase):
                 groups={
                     k: dict(
                         source=g["source"],
+                        runs=1,
                         expected=2556,
                         present=2556,
                         missing=0,
@@ -191,6 +199,87 @@ class ObservationTests(unittest.TestCase):
         services["B"] = services["B"] | {"publicFiles": 8}
         with self.assertRaisesRegex(ValueError, "build evidence"):
             self.load()
+
+    def test_private_notes_do_not_belong_in_the_public_summary(self):
+        for value in (self.summary, self.summary["groups"]["A"], self.summary["groups"]["B"]):
+            with patch.dict(value, extra="fixture"), self.assertRaisesRegex(ValueError, "summary fields"):
+                self.load()
+
+    def test_python_summary_contract_is_required_even_when_both_groups_match(self):
+        for channel in ("services", "replay"):
+            audit = self.summary[channel]
+            for key in ("backend", "backendTree", "matrix", "matrixSha256"):
+                with self.subTest(channel=channel, key=key), patch.dict(audit):
+                    audit[key] = "0" * len(audit[key])
+                    with self.assertRaisesRegex(ValueError, "Python audit contract"):
+                        self.load()
+                    del audit[key]
+                    with self.assertRaisesRegex(ValueError, "Python audit contract"):
+                        self.load()
+
+    def test_shared_service_fields_cannot_replace_the_group_build(self):
+        audit = self.summary["services"]
+        batch = audit["groups"]["B"]
+        for key in (
+            "frontend",
+            "tree",
+            "publicFiles",
+            "compressedFiles",
+            "manifestSha256",
+            "compressedSha256",
+        ):
+            with self.subTest(key=key), patch.dict(batch), patch.dict(audit):
+                audit[key] = batch.pop(key)
+                with self.assertRaisesRegex(ValueError, "Mixed A/B build evidence"):
+                    self.load()
+        with patch.dict(batch, backend="0" * 40):
+            with self.assertRaisesRegex(ValueError, "Mixed A/B build evidence"):
+                self.load()
+
+    def test_replay_archive_must_match_the_pinned_oracle(self):
+        audit = self.summary["replay"]
+        for value in ({}, "", "0" * 64):
+            with self.subTest(archives=value), patch.dict(audit, archives=value):
+                with self.assertRaisesRegex(ValueError, "replay archives"):
+                    self.load()
+        del audit["archives"]
+        with self.assertRaisesRegex(ValueError, "replay archives"):
+            self.load()
+
+    def test_python_run_count_is_bounded_by_modes_and_nonempty_attempts(self):
+        for channel in ("services", "replay"):
+            for group, batch in self.summary[channel]["groups"].items():
+                counts = batch["counts"]
+                attempts = counts["observed"] + counts.get("failed", 0)
+                minimum = len(review.SETS) if channel == "services" else 1
+                for value in (True, float(minimum), -1, minimum - 1, attempts + 1):
+                    with (
+                        self.subTest(channel=channel, group=group, runs=value),
+                        patch.dict(batch, runs=value),
+                    ):
+                        with self.assertRaisesRegex(ValueError, "Python run count"):
+                            self.load()
+                with patch.dict(batch):
+                    del batch["runs"]
+                    with self.assertRaisesRegex(ValueError, "Python run count"):
+                        self.load()
+                with patch.dict(batch, runs=attempts):
+                    self.assertEqual(self.load()[0]["exit"], 1)
+
+    def test_repeated_jobs_require_additional_runs_even_after_recovery(self):
+        services = self.summary["services"]["groups"]["B"]
+        with patch.dict(services, runs=len(review.SETS)):
+            with self.assertRaisesRegex(ValueError, "Python run count"):
+                self.load()
+        replay = self.summary["replay"]
+        batch = replay["groups"]["B"]
+        replay["exit"] = 1
+        batch["counts"].update(failed=2, repeatedJobs=1, rerunAfterFailure=1)
+        batch["runs"] = 2
+        with self.assertRaisesRegex(ValueError, "Python run count"):
+            self.load()
+        batch["runs"] = 3
+        self.assertEqual(self.load()[0]["exit"], 1)
 
     def test_all_ids_cannot_mask_a_partial_selection(self):
         cases = [
