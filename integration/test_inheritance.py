@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 import unittest
 
-from inheritance_lab import expected, parse
+from inheritance_lab import expected, parse, review
 from scripts.build.common import digest
 
 
@@ -13,9 +13,19 @@ def receipt(row):
 
 
 class Inheritance(unittest.TestCase):
-    def test_published_001_observations_match_matrix_and_approved_probes(self):
+    def test_published_observations_match_matrix_and_approved_probes(self):
+        for number in ("001", "007"):
+            with self.subTest(batch=number):
+                self.compare_report(number)
+
+    def compare_report(self, number):
         tools = Path(__file__).resolve().parent
-        folder = tools.parent / "docs/acceptance/001"
+        folder = tools.parent / "docs/acceptance" / number
+        pins = json.loads((tools / "batches" / f"{number}.json").read_text())
+        review(folder, pins)
+        other = "007" if number == "001" else "001"
+        with self.assertRaises(ValueError):
+            review(folder, json.loads((tools / "batches" / f"{other}.json").read_text()))
         matrix = json.loads((folder / "matrix.json").read_text())
         report = json.loads((folder / "inheritance/report.json").read_text())
         self.assertEqual(report["batch"], matrix["batch"])

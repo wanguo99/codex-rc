@@ -1,4 +1,4 @@
-"""Verify paired HTTPS migration and restart using the approved 001 offline importer."""
+"""Verify paired HTTPS migration and restart on the reviewed 001 and 007 matrices."""
 
 import argparse
 import json
@@ -12,8 +12,8 @@ from tempfile import TemporaryDirectory
 from batch import BE, FE, ROOT, read_pins
 from evidence import checked_group, context
 from prepare_matrix import extract
+from rollback_lab import review
 from scripts.build.common import digest, require
-from service_lab import REVIEWED
 
 
 STAGES = ("source", "imported", "restart", "rollback", "reopened")
@@ -122,13 +122,12 @@ def run(args):
         "Use new private scratch",
     )
     pins = read_pins(args.pins)
-    require(
-        pins[BE] == REVIEWED
-        and pins["main"] == "315a1e8b986f4692015035fe19a591ed0c86f46a"
-        and pins[FE] == "05ab68e4d84c279560b83102500e9aedc8f54a3a",
-        "Review new fixtures first",
-    )
+    review(matrix, pins)
     src = context(matrix, pins)
+    require(
+        src[0]["batch"] in ("82df2e9cf94b42e9a5402b0995879a91", "0758f07e88b04e8ab9c79280b0d73ac0"),
+        "Review inheritance fixtures first",
+    )
     root.mkdir(mode=0o700)
     programs, proofs = {}, {}
     for name in ["A", *groups]:
