@@ -1,6 +1,6 @@
 {
   "batch": "98c1af6c168e4b39a98d1f5aa26a67f4",
-  "digest": "f26bc7dd7340ace079933b4b21604c3b7f8176a1475658e5a098ba8a6b6f65d7",
+  "digest": "554fc8ab1736513fe18043fb0f819b5dcf75042a6e118b1361a5843b7abe7714",
   "groups": {
     "A": {
       "baseImage": "sha256:73d4dbfbeb93e5ddac3dfc0d0e3eebb5c961f9a1c02000da265c019569884b42",
@@ -92,6 +92,7 @@
     "goal-edits.jsonl": "3440a2a03ae82057148f3e5cb161e1a916e0d4ac8d2aae42b2f66be618fc7143",
     "goal-flows.jsonl": "976a539069d0220c685a464a15588ec7557ac067100f285ea419e9242f8386a4",
     "goal-input.jsonl": "2f647fa5d70526236094d50c89b2180dbf05dbec0a3ef8c28a965fdbc63c5d15",
+    "goals.jsonl": "663d2938ee900af9f6bedc22ef9e13a9176a705ecfbde8e86339236ef3f5db6a",
     "lifecycle.jsonl": "050bc7de5ac76ed6a2b185bed699c8063801d8134aa4ab58970aaa8e68739ccc",
     "loss-sample.jsonl": "dc160783008f5e3243e76a2524742830aaffecbc313c1e215682868ca977e4f2",
     "matrix.json": "40a0e693580caab9910849825763773f13ed8796a64a36ba8ce72dc17e76d535",
@@ -112,6 +113,7 @@
     "ranks-sync.jsonl": "3c9eea92f4b4113f3c78fde4a986b4674dee3750a72fdbaaa957f0b1a0299fd2",
     "ranks.jsonl": "6645813a55a647767d7fff31f8c4158f0111dc30d721e6ef3e295dfcd7e22515",
     "serial.jsonl": "461e0f51487ccef8f15d675f24ab1dd90ca11213d7413521f81f1b148f201df6",
+    "settings.jsonl": "8b8d81ef83c2df55ddff02a56f917465b593eb2a5aa39cb2a97b8fc605e072a7",
     "strict-return.jsonl": "ca6ed40256fd9c4f045679433ba059378b2cf464454f9e8ccb44358ec1747f79",
     "unavailable.jsonl": "c22dd25e0b0a1d8c74bec15e768dad0ed9f2d69d405989f99f99382a51c7419f",
     "wait.jsonl": "28508fb69c4fdc3f8f2a8f3ae37dbe2a55623038fe918376b5628441329efa27",
@@ -128,7 +130,7 @@
     "先导": {
       "A": 1,
       "AD": 1,
-      "全过": 115,
+      "全过": 127,
       "缺组": 38
     },
     "场景": {
@@ -136,14 +138,14 @@
       "AB": 2,
       "ABCD": 6,
       "ABD": 1,
-      "AC": 77,
+      "AC": 83,
       "ACD": 1,
       "B": 2,
       "BD": 5,
       "C": 4,
       "CD": 47,
       "D": 3,
-      "全过": 604,
+      "全过": 724,
       "缺组": 49
     }
   },
@@ -151,51 +153,51 @@
     "A": {
       "先导": {
         "夹具或报告": 2,
-        "通过": 136
+        "通过": 148
       },
       "场景": {
         "夹具或报告": 9,
         "已复现差距": 8,
-        "断言": 82,
+        "断言": 88,
         "超时": 24,
-        "通过": 678
+        "通过": 798
       }
     },
     "B": {
       "先导": {
-        "通过": 127
+        "通过": 139
       },
       "场景": {
         "夹具或报告": 2,
         "断言": 10,
         "超时": 6,
-        "通过": 766
+        "通过": 892
       }
     },
     "C": {
       "先导": {
-        "通过": 135
+        "通过": 147
       },
       "场景": {
         "夹具或报告": 26,
         "已复现差距": 6,
-        "断言": 89,
+        "断言": 95,
         "超时": 24,
-        "通过": 654
+        "通过": 774
       }
     },
     "D": {
       "先导": {
         "超时": 1,
-        "通过": 135
+        "通过": 147
       },
       "场景": {
         "夹具或报告": 26,
         "断言": 25,
         "超时": 19,
-        "通过": 724
+        "通过": 850
       }
     }
   },
-  "rows": 976
+  "rows": 1114
 }
