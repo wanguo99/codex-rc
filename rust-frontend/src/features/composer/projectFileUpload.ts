@@ -18,7 +18,12 @@ export function useProjectFileUpload(
   const progress = ref<number | null>(null)
   const note = ref('')
   const error = ref(false)
-  const offer = shallowRef<{ scope: SessionRef; items: Overflow; cwd: string } | null>(null)
+  const offer = shallowRef<{
+    scope: SessionRef
+    items: Overflow
+    cwd: string
+    returnTo?: HTMLElement
+  } | null>(null)
   let chosenFor: { scope: SessionRef; cwd?: string } | null = null
   let active: AbortController | null = null
   const key = (scope: SessionRef | null) => scope && sessionRefKey(scope)

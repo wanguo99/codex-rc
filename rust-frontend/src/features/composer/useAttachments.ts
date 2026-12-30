@@ -114,6 +114,8 @@ export function useAttachments(
       return
     const generation = pickerGeneration.value
     const valid = () => generation === pickerGeneration.value && sameSelection(scope) && canAttach.value
+    // The busy state can blur the launcher before the offer mounts.
+    const launcher = document.activeElement
     attachmentReading.value = true
     fileError.value = ''
     try {
@@ -130,9 +132,12 @@ export function useAttachments(
       fileError.value = error
       if (overflow.length) {
         const cwd = directory()
-        if (cwd && projectUploadReady.value && project.progress.value === null)
-          project.offer.value = { scope, items: overflow, cwd }
-        else fileError.value = overflow[0].reason + '，暂时无法上传到工程目录。'
+        if (cwd && projectUploadReady.value && project.progress.value === null) {
+          // A later focus choice takes priority over the original launcher.
+          const returnTo =
+            document.activeElement === document.body && launcher instanceof HTMLElement ? launcher : undefined
+          project.offer.value = { scope, items: overflow, cwd, returnTo }
+        } else fileError.value = overflow[0].reason + '，暂时无法上传到工程目录。'
       }
     } catch {
       if (valid()) await nextAttachmentFrame()

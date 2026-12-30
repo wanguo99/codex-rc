@@ -22,12 +22,18 @@ TERMINAL = "rust-frontend/src/features/terminal/useTerminalWorkspace.ts"
 INSPECT = "rust-frontend/src/adapters/terminal/inspect.ts"
 REPORTS = "rust-frontend/src/application/queries/useTerminalReports.ts"
 HTTP = "rust-frontend/src/adapters/http/client.ts"
+ATTACHMENTS = "rust-frontend/src/features/composer/useAttachments.ts"
 REPLACEMENTS = {
     # A body interruption keeps its response status. The surrounding scope,
     # explicit cancellation and private 401 checks are still independent.
     f"{HTTP}:207": (HTTP, "if (readOnly && (response.ok || response.status >= 500)) {"),
     # Both upload actions require the catalog and current control to agree.
     f"{WORKSPACE}:2047": (WORKSPACE, ':disabled="!projectDirectory" @click="chooseProjectFile"'),
+    # The offer remembers a lost launcher. The dialog still dismisses it
+    # without affecting the inline attachments or uploading any file.
+    f"{WORKSPACE}:2165": (WORKSPACE, '@close="uploadOffer = null"'),
+    f"{WORKSPACE}:2165-2174": (WORKSPACE, 'v-if="uploadOffer"'),
+    f"{ATTACHMENTS}:98": (ATTACHMENTS, "else fileError.value = overflow[0].reason"),
     # The offer still lists each original file. Cancel drops only that offer.
     f"{WORKSPACE}:2165-2176": (WORKSPACE, 'v-for="({ file, reason }, i) in uploadOffer.items"'),
     f"{WORKSPACE}:2176": (WORKSPACE, '@click="uploadOffer = null"'),

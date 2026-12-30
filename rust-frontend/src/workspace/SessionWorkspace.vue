@@ -2167,7 +2167,12 @@ onBeforeUnmount(runtime.stop)
       @close="closeSessionDialog"
       @locate="locateHistoryMessage"
     />
-    <WorkspaceModal v-if="uploadOffer" label="附件超限" @close="uploadOffer = null">
+    <WorkspaceModal
+      v-if="uploadOffer"
+      label="附件超限"
+      :return-to="uploadOffer.returnTo"
+      @close="uploadOffer = null"
+    >
       <header class="dialog-header"><h2>改为上传到工程目录？</h2></header>
       <div class="dialog-body" style="overflow-wrap: anywhere">
         <p>以下原文件将写入 {{ label(uploadOffer.scope.target) }} 的工作目录，同名文件不会覆盖。</p>
