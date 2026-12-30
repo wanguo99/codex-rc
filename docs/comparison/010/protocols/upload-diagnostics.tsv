@@ -1,0 +1,13 @@
+回执	场景	组别	内核	视图	输入	退出	观察	选前H086	选后H086	确认点击	取消点击	H101次数	状态码	原目录原件	变化目录原件	已达断言
+upload-destination-pilot.json	first	B	firefox	touch	late	1	夹具异常	—	—	—	—	—	—	—	—	—
+upload-destination-pilot.json	stable	B	firefox	touch	stable	1	夹具异常	—	—	—	—	—	—	—	—	—
+upload-destination-pilot.json	standalone	B	firefox	touch	late	1	夹具异常	—	—	—	—	—	—	—	—	—
+upload-destination-reads.json	first	B	firefox	touch	late	0	changed-directory	2	1	—	—	1	201	0	1	INT.destination.original|INT.destination.picker|INT.destination.before|INT.destination.receipt|INT.destination.finish|FE3.account.scope
+upload-destination-reads.json	stable	B	firefox	touch	stable	0	stable-original	2	2	—	—	2	201|201	2	0	INT.destination.original|INT.destination.picker|INT.destination.before|INT.destination.receipt|INT.destination.finish|FE3.account.scope
+upload-destination-reads.json	standalone	B	firefox	touch	late	0	changed-directory	2	1	—	—	1	201	0	1	INT.destination.original|INT.destination.picker|INT.destination.before|INT.destination.receipt|INT.destination.finish|FE3.account.scope
+upload-destination-offers.json	A-automatic	A	chromium	desktop	waiting	0	blocked-offer	—	—	0	1	0	—	0	0	INT.destination.original|INT.destination.extraPicker|INT.destination.extraTiming|INT.destination.extraReceipt|INT.destination.finish|FE3.account.scope
+upload-destination-offers.json	A-deferred	A	chromium	desktop	waiting	0	changed-directory	—	—	1	0	1	201	0	1	INT.destination.original|INT.destination.extraPicker|INT.destination.extraTiming|INT.destination.extraReceipt|INT.destination.finish|FE3.account.scope
+upload-destination-offers.json	C-automatic	C	chromium	desktop	waiting	0	blocked-offer	—	—	0	1	0	—	0	0	INT.destination.original|INT.destination.extraPicker|INT.destination.extraTiming|INT.destination.extraReceipt|INT.destination.finish|FE3.account.scope
+upload-destination-offers.json	C-deferred	C	chromium	desktop	waiting	0	changed-directory	—	—	1	0	1	201	0	1	INT.destination.original|INT.destination.extraPicker|INT.destination.extraTiming|INT.destination.extraReceipt|INT.destination.finish|FE3.account.scope
+upload-destination-offer-controls.json	B-deferred	B	chromium	desktop	waiting	0	blocked-offer	—	—	0	1	0	—	0	0	INT.destination.original|INT.destination.extraPicker|INT.destination.extraTiming|INT.destination.extraReceipt|INT.destination.finish|FE3.account.scope
+upload-destination-offer-controls.json	D-deferred	D	chromium	desktop	waiting	0	blocked-offer	—	—	0	1	0	—	0	0	INT.destination.original|INT.destination.extraPicker|INT.destination.extraTiming|INT.destination.extraReceipt|INT.destination.finish|FE3.account.scope

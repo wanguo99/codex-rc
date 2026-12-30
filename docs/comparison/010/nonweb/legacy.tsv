@@ -1,0 +1,19 @@
+F	名称	生效W	原记录	来源提交	本次判定	其他证据	C专项	D专项	仍需处理的范围
+F01-002	默认状态目录	—	不适用	76d85e7015d7fe3f1f1fc74097223794e509abca	保留差异	direct.json|native.json	—	—	Python 默认目录与 Rust 显式目录要求不同，安装入口必须明确状态去向
+F02-016	首个默认管理员可信入口限制	W03-174	不适用	76d85e7015d7fe3f1f1fc74097223794e509abca	仍适用	—	login initial=0	login initial=0	人工初始化仍可用，随机初始化不能替代受信监听、来源和监听变更条件
+F05-062	历史归属清单的本机路径标记	—	不适用	76d85e7015d7fe3f1f1fc74097223794e509abca	仍适用	native.json	—	—	历史标记读取在两端各核 5 项，不能因当前安装流程不同排除旧库判定
+F24-089	旧源码部署一次性迁移	—	不适用	76d85e7015d7fe3f1f1fc74097223794e509abca	有条件适用	—	—	—	需要旧受管源码部署退场路径，离线导入不验证服务单元切换
+F24-095	复用经验证的 SQLite 构建源	—	不适用	76d85e7015d7fe3f1f1fc74097223794e509abca	原版专用	matrix.json	—	—	Python 预置 SQLite 校验留在原构建，Rust 的锁和实际链接来源另核
+F24-113	历史 Windows 窗口配置	—	不适用	76d85e7015d7fe3f1f1fc74097223794e509abca	旧窗口	—	—	—	旧桌面窗口的设置持久化不进入本批 CLI
+F24-114	历史 Windows 本机启停	—	不适用	76d85e7015d7fe3f1f1fc74097223794e509abca	旧窗口	—	—	—	仅退出旧窗口进程管理，服务启动、停服和可用性仍须核对
+F24-115	历史窗口清除首次密码显示	—	不适用	76d85e7015d7fe3f1f1fc74097223794e509abca	旧窗口	—	—	—	旧窗口的一次口令清除不适用于当前 CLI，首次启动显示另核
+F24-116	历史 Windows 安装和隔离探针	—	不适用	76d85e7015d7fe3f1f1fc74097223794e509abca	旧窗口	—	—	—	旧安装器及窗口配方退出发行，Windows CLI 和目标实机要求保留
+F24-126	构建和候选命令诊断检查	—	不适用	76d85e7015d7fe3f1f1fc74097223794e509abca	部分适用	—	service_exit initial=0	service_exit initial=0	原脚本封装归主线，Rust 仍须核对诊断、退出和失败反馈
+F24-129	托管安装的运行目录和停服策略	—	不适用	76d85e7015d7fe3f1f1fc74097223794e509abca	托管部署适用	—	—	—	主线 examples/usr-local 和 examples/linux 面向不同运行目录和重试策略，未启用实际托管部署
+F24-130	独立 FRP 客户端模板	—	不适用	76d85e7015d7fe3f1f1fc74097223794e509abca	独立运维	local-helpers.json	—	—	模板有静态检查，真实隧道和服务联动未验
+F24-131	开发脚本选择解释器并转发参数	—	不适用	76d85e7015d7fe3f1f1fc74097223794e509abca	原版专用	local-helpers.json	—	—	开发解释器选择和参数转发归 Python 入口，合成解释器核对 27 项
+F24-156	按当前环境解析 Python 审计范围	—	不适用	76d85e7015d7fe3f1f1fc74097223794e509abca	原版专用	engineering-A.json	—	—	Python 锁按当前解释器环境解析，Rust 依赖另核
+F24-157	拒绝不完整或相互矛盾的依赖检查结果	—	不适用	76d85e7015d7fe3f1f1fc74097223794e509abca	部分适用	engineering-A.json|engineering-C.json|engineering-D.json	—	—	Python JSON 格式归原版，证据完整性两端均需，C/D 审计缺口保留
+F24-158	限时接受唯一已登记的 Pillow 告警	—	不适用	76d85e7015d7fe3f1f1fc74097223794e509abca	原版专用	engineering-A.json	—	—	指定 Python 依赖的截止条件按实际构建时间判断
+F24-159	Linux 单文件打包排除未使用的图像计算模块	—	不适用	76d85e7015d7fe3f1f1fc74097223794e509abca	原版专用	matrix.json	—	—	PyInstaller 排除参数仅针对 Python，Rust 图片行为另核
+F24-160	启动前复查 Linux 归档的图像模块与扩展	—	不适用	76d85e7015d7fe3f1f1fc74097223794e509abca	原版专用	matrix.json	package_info initial=1 repeat=1 adapted=0	package_info initial=1 repeat=1 adapted=0	PYZ 与外层归档检查属 Python，Rust 包元数据不能代替
