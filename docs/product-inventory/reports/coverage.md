@@ -1,5 +1,11 @@
 # 源码覆盖与遗漏检查
 
+<a id="int-054-preflight"></a>
+
+## INT-054 · 610d865a
+
+[增量表](../exports/source-delta.csv)新增 1 份文件的对象和摘要。区分上传确认前的普通刷新与点击后的逐件复核，补记 H086 的直接读取和目录版本签发。 [专项核对](verification.md#int-054-preflight)仅覆盖本次修改。
+
 <a id="int-048"></a>
 
 ## INT-048 · c2b71612

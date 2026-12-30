@@ -20,9 +20,9 @@
 
 ### 如何读绑定和依赖
 
-- **业务归属**来自路由或具体消息，共 961 条操作与 F 的关联。补充声明单列，表示该功能还在自身协议字段中引用此操作，或对事件有额外关联。
-- **直接绑定**有 6,073 条，涵盖请求、响应、接收事件及条件处理。**上游依赖**有 10,807 条，表示入口还需要已有数据或状态。另有 4 条示例或保留适配器关联。
-- 同一交互可同时处理和依赖同一操作，当前有 830 个 W 出现这种情况，涉及 909 对编号。各列按关系分别计数，不能相加推算独立交互数或运行次数。正文每类给出交互样例，完整编号、调用位置、处理器与符号见操作导出表。
+- **业务归属**来自路由或具体消息，共 964 条操作与 F 的关联。补充声明单列，表示该功能还在自身协议字段中引用此操作，或对事件有额外关联。
+- **直接绑定**有 6,080 条，涵盖请求、响应、接收事件及条件处理。**上游依赖**有 10,807 条，表示入口还需要已有数据或状态。另有 4 条示例或保留适配器关联。
+- 同一交互可同时处理和依赖同一操作，当前有 837 个 W 出现这种情况，涉及 916 对编号。各列按关系分别计数，不能相加推算独立交互数或运行次数。正文每类给出交互样例，完整编号、调用位置、处理器与符号见操作导出表。
 
 [运行关联](../acceptance/operations.jsonl)在操作表中单列。浏览器观察记录请求或握手，Python 用例记录进入处理函数。同一通道的多个编号可共用一个处理函数，命中该函数无法证明每一种消息、权限条件或异常分支都通过验收。
 
@@ -952,11 +952,12 @@ Windows 登记核验已固定或用户确认的主机及本地账号，接受密
 
 按所有权和允许列表读取轮次、写入资格、待处理及上下文。仅已接入活跃会话签发输入版本，历史只读。最近轮次因额度失败且可重试时按 15 秒缓存复查 account/rateLimits/read，按 codex 或唯一额度组区分可恢复、等待或不可用，轮次变化丢弃判断。同一快照按已接入工程目录签发独立的 projectDirectoryVersion，缺失或为空时禁止工程上传。
 
-- **业务归属**　[F09-084](../features/F09.md#f09-084)、[F12-003](../features/F12.md#f12-003)、[F12-005](../features/F12.md#f12-005)、[F12-013](../features/F12.md#f12-013)、[F12-014](../features/F12.md#f12-014)、[F12-015](../features/F12.md#f12-015)、[F12-020](../features/F12.md#f12-020)、[F14-033](../features/F14.md#f14-033)、[F15-008](../features/F15.md#f15-008)、[F17-046](../features/F17.md#f17-046)、[F18-015](../features/F18.md#f18-015)、[F18-031](../features/F18.md#f18-031)、[F18-080](../features/F18.md#f18-080)、[F18-100](../features/F18.md#f18-100)、[F19-002](../features/F19.md#f19-002)、[F19-016](../features/F19.md#f19-016)、[F19-018](../features/F19.md#f19-018)、[F19-029](../features/F19.md#f19-029)、[F19-030](../features/F19.md#f19-030)、[F19-031](../features/F19.md#f19-031)、[F19-032](../features/F19.md#f19-032)、[F23-045](../features/F23.md#f23-045)、[F23-054](../features/F23.md#f23-054)
+- **业务归属**　[F09-084](../features/F09.md#f09-084)、[F11-023](../features/F11.md#f11-023)、[F11-024](../features/F11.md#f11-024)、[F11-030](../features/F11.md#f11-030)、[F12-003](../features/F12.md#f12-003)、[F12-005](../features/F12.md#f12-005)、[F12-013](../features/F12.md#f12-013)、[F12-014](../features/F12.md#f12-014)、[F12-015](../features/F12.md#f12-015)、[F12-020](../features/F12.md#f12-020)、[F14-033](../features/F14.md#f14-033)、[F15-008](../features/F15.md#f15-008)、[F17-046](../features/F17.md#f17-046)、[F18-015](../features/F18.md#f18-015)、[F18-031](../features/F18.md#f18-031)、[F18-080](../features/F18.md#f18-080)、[F18-100](../features/F18.md#f18-100)、[F19-002](../features/F19.md#f19-002)、[F19-016](../features/F19.md#f19-016)、[F19-018](../features/F19.md#f19-018)、[F19-029](../features/F19.md#f19-029)、[F19-030](../features/F19.md#f19-030)、[F19-031](../features/F19.md#f19-031)、[F19-032](../features/F19.md#f19-032)、[F23-045](../features/F23.md#f23-045)、[F23-054](../features/F23.md#f23-054)
 - **补充声明**　[F18-113](../features/F18.md#f18-113)
-- 直接绑定 581（[W08-029](../interactions/W08.md#w08-029)）　·　上游依赖 655（[W07-140](../interactions/W07-02.md#w07-140)）
+- 直接绑定 588（[W08-029](../interactions/W08.md#w08-029)）　·　上游依赖 655（[W07-140](../interactions/W07-02.md#w07-140)）
 - 已接入　·　[主线处理器](#routes-081) `install_control_routes.control`　·　Rust 显式部分，声明缺项为 `serialMessages`、`quotaRecovery`。
 - [主线增量](verification.md#int-055)　`909da767` · `frontend/src/adapters/apiV2.ts:652-665` · `backend/codex_rc/server/controls.py:579-618,434-439` · `backend/codex_rc/server/operation_execution.py:92-109` · `backend/codex_rc/sessions.py:255-315` · `backend/codex_rc/domain.py:63-76,808-901,1029-1040,783-790` · `backend/codex_rc/usage.py:30-42,493-547` · `backend/codex_rc/server/project_files.py:89-121`
+- [工程上传的读取复核](verification.md#int-054-preflight)　目录版本随控制快照签发。选件依赖已有快照，发送前另发控制读取。签发、核对和选件期间的普通刷新分开验收。Rust 栏保留原快照，当前适配要求见[主线交接](../../progress/integration-fixes.md)。
 
 <a id="h087"></a>
 

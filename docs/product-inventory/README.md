@@ -1,5 +1,7 @@
 # Codex RC 产品功能清单
 
+**INT-054**　`610d865a` 区分上传确认前的普通刷新与点击后的逐件复核，补记 H086 的直接读取和目录版本签发。 [专项结果与限制](reports/verification.md#int-054-preflight)
+
 **INT-048**　`c2b71612` 重新接入后退出 Plan 遇到目标冲突时，延迟的旧目录不能清空本次目标草稿。 [专项结果与限制](reports/verification.md#int-048)
 
 **INT-006**　`098a0445` 常用提示词的保存回执只收起仍未改变的原编辑，继续输入时保留文字和焦点。 [专项结果与限制](reports/verification.md#int-006)

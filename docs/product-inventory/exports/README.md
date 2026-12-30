@@ -1,6 +1,8 @@
 # 阅读与表格导出
 
-最新增量 [`c2b71612`](../reports/verification.md#int-048) · INT-048 重新接入后退出 Plan 遇到目标冲突时，延迟的旧目录不能清空本次目标草稿。
+最新增量 [`610d865a`](../reports/verification.md#int-054-preflight) · INT-054 区分上传确认前的普通刷新与点击后的逐件复核，补记 H086 的直接读取和目录版本签发。
+
+此前增量 [`c2b71612`](../reports/verification.md#int-048) · INT-048 重新接入后退出 Plan 遇到目标冲突时，延迟的旧目录不能清空本次目标草稿。
 
 此前增量 [`098a0445`](../reports/verification.md#int-006) · INT-006 常用提示词的保存回执只收起仍未改变的原编辑，继续输入时保留文字和焦点。
 

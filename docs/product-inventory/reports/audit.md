@@ -1,5 +1,11 @@
 # 来源、完整性与主线变化
 
+<a id="int-054-preflight"></a>
+
+## INT-054 · 610d865a
+
+INT-054 旧回归在点击前覆盖全部控制响应，普通刷新可能抢先使确认失效。按实际调用补齐读取关系，保留原始验收结论。 以 `610d865a7026540403bf17738eef4229339bfad5` 为准。[F11-023](../features/F11.md#f11-023)、[F11-024](../features/F11.md#f11-024)、[F11-025](../features/F11.md#f11-025)、[F11-030](../features/F11.md#f11-030)、[F13-010](../features/F13.md#f13-010)、[W16-160](../interactions/W16-02.md#w16-160)、[W16-161](../interactions/W16-02.md#w16-161)、[W16-162](../interactions/W16-02.md#w16-162)、[W16-163](../interactions/W16-02.md#w16-163)、[W16-178](../interactions/W16-02.md#w16-178)、[W16-179](../interactions/W16-02.md#w16-179)、[W16-186](../interactions/W16-02.md#w16-186)、[W16-189](../interactions/W16-02.md#w16-189)、[W16-192](../interactions/W16-02.md#w16-192)、[W16-238](../interactions/W16-03.md#w16-238)。历史断言、Rust 快照及来源保留原提交，新增[验证和限制](verification.md#int-054-preflight)单独记录。
+
 <a id="int-048"></a>
 
 ## INT-048 · c2b71612
