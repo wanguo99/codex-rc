@@ -671,6 +671,10 @@ export class ApiV2Adapter implements WorkspaceAdapter, IdentityPort {
       .filter((item) => item.targetId === ref.target && item.threadId === ref.threadId)
       .map((item) => operationRecord(item, item.operationId, ref))
   }
+  async readProjectDirectory(ref: SessionRef, signal: AbortSignal) {
+    const { thread, projectDirectoryVersion } = await this.readThreadControl(ref, signal)
+    return { cwd: thread.cwd, version: projectDirectoryVersion }
+  }
   async uploadProjectFile(
     ref: SessionRef,
     file: File,

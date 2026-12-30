@@ -6,6 +6,7 @@ import {
   onBeforeUnmount,
   onMounted,
   ref,
+  shallowRef,
   useId,
   useTemplateRef,
   watch,
@@ -692,17 +693,26 @@ const checkingDraft = ref(false)
 watch(selected, (scope) => (checkingDraft.value = !!drafts.draft(scope)), { flush: 'sync' })
 const images = computed(() => drafts.attachments(inputScope.value))
 const files = computed(() => drafts.fileAttachments(inputScope.value))
-const projectDirectory = computed<ProjectDirectory | null>(() => {
-  const control = commands.control.value
-  const version = control?.projectDirectoryVersion
-  const cwd = control?.thread.cwd
-  if (!cwd || !version || !/^[0-9a-f]{64}$/.test(version) || control.thread.id !== selected.value?.threadId)
-    return null
-  return { cwd, version }
-})
-const projectUploadReady = computed(
-  () => !!projectDirectory.value && !archived.value && !!commands.control.value?.permitted && writeReady(),
+// Keep one selection object until either source changes. Moving away and back
+// must not revive a picker or an overflow offer, even if a stale control arrives.
+const projectDirectory = shallowRef<ProjectDirectory | null>(null)
+watch(
+  [
+    () => selected.value && currentRow(selected.value)?.thread.cwd,
+    () => commands.control.value?.thread.cwd,
+    () => commands.control.value?.projectDirectoryVersion,
+    () => commands.control.value?.thread.id === selected.value?.threadId,
+  ],
+  ([listed, cwd, version, matches]) => {
+    projectDirectory.value =
+      matches && cwd && cwd === listed && version && /^[0-9a-f]{64}$/.test(version) ? { cwd, version } : null
+  },
+  { immediate: true, flush: 'sync' },
 )
+const projectUploadAllowed = computed(
+  () => !!selected.value && !archived.value && !!commands.control.value?.permitted && writeReady(),
+)
+const projectUploadReady = computed(() => projectUploadAllowed.value && !!projectDirectory.value)
 const projectFilePicker = useTemplateRef<HTMLInputElement>('projectFilePicker')
 const {
   options: projectFileOptions,
@@ -718,14 +728,24 @@ const {
 } = useProjectFileUpload(
   projectFilePicker,
   () => selected.value,
-  () => projectUploadReady.value,
+  () => projectUploadAllowed.value,
   () => projectDirectory.value,
+  (...args) => props.adapter.readProjectDirectory(...args),
   (...args) => props.adapter.uploadProjectFile(...args),
 )
+const offerExpired = computed(
+  () => !!uploadOffer.value && uploadOffer.value.directory !== projectDirectory.value,
+)
+const cancelOffer = useTemplateRef<HTMLButtonElement>('cancelOffer')
+const confirmOffer = useTemplateRef<HTMLButtonElement>('confirmOffer')
+watch(offerExpired, (expired) => {
+  if (expired && document.activeElement === confirmOffer.value)
+    cancelOffer.value?.focus({ preventScroll: true })
+})
 
 const picker = ref<HTMLInputElement | null>(null)
 type AttachmentChoice = { scope: SessionRef; replace: number | null; directory: ProjectDirectory | null }
-const picking = ref<AttachmentChoice | null>(null)
+const picking = shallowRef<AttachmentChoice | null>(null)
 const attachmentReading = ref(false)
 const recordContext = ref<{ target: string; threadId?: string } | null>(null)
 const fileError = ref('')
@@ -816,6 +836,7 @@ async function attach(picked: Blob[], { scope, replace, directory }: AttachmentC
 }
 function addAttachments(event: Event) {
   const input = event.target as HTMLInputElement
+  if (input !== picker.value) return
   const picked = [...(input.files ?? [])]
   input.value = ''
   const choice = picking.value
@@ -3057,8 +3078,21 @@ onBeforeUnmount(() => {
             @replace="chooseAttachment"
             @remove-file="removeAttachment($event, false)"
           />
-          <input ref="picker" type="file" hidden @change="addAttachments" />
-          <input ref="projectFilePicker" type="file" multiple hidden @change="uploadProjectFile" />
+          <input
+            :key="'message-' + rowKey(selected)"
+            ref="picker"
+            type="file"
+            hidden
+            @change="addAttachments"
+          />
+          <input
+            :key="'project-' + rowKey(selected)"
+            ref="projectFilePicker"
+            type="file"
+            multiple
+            hidden
+            @change="uploadProjectFile"
+          />
           <div v-if="projectFileProgress !== null" class="project-upload-progress">
             <span :title="projectFileName">{{ projectFileName }}</span>
             <progress :value="projectFileProgress" max="100" aria-label="工程文件上传进度" />
@@ -3137,7 +3171,8 @@ onBeforeUnmount(() => {
                     <path d="m4 6 4 4 4-4" stroke-linecap="round" stroke-linejoin="round" />
                   </svg>
                 </button>
-                <div v-if="projectFileOptions" class="attachment-upload-options">
+                <div v-if="projectFileOptions && projectDirectory" class="attachment-upload-options">
+                  <code>{{ projectDirectory.cwd }}</code>
                   <button class="outline" @click="chooseProjectFile">上传到工程目录</button>
                 </div>
               </div>
@@ -3264,13 +3299,15 @@ onBeforeUnmount(() => {
         <ul>
           <li v-for="({ file, reason }, i) in uploadOffer.items" :key="i">{{ file.name }} · {{ reason }}</li>
         </ul>
-        <p>上传后可在消息中让 Codex 按文件名读取。不会自动发送消息。</p>
+        <p v-if="offerExpired" role="alert" class="error">工作目录已变化，请取消并重新选择文件。</p>
+        <p v-else>上传后可在消息中让 Codex 按文件名读取。不会自动发送消息。</p>
       </div>
       <footer class="dialog-footer">
-        <button class="outline" @click="uploadOffer = null">取消</button>
+        <button ref="cancelOffer" class="outline" @click="uploadOffer = null">取消</button>
         <button
+          ref="confirmOffer"
           class="primary"
-          :disabled="!projectUploadReady || uploadOffer.directory.version !== projectDirectory?.version"
+          :disabled="!projectUploadReady || offerExpired"
           @click="confirmUpload"
         >
           上传原文件
@@ -3688,6 +3725,15 @@ onBeforeUnmount(() => {
   white-space: nowrap;
   background: var(--surface-soft);
   border-radius: 0.5rem;
+}
+.attachment-upload-options code {
+  display: block;
+  max-width: min(24rem, 65vw);
+  max-height: 6rem;
+  padding: 0.4rem;
+  white-space: pre-wrap;
+  overflow: auto;
+  overflow-wrap: anywhere;
 }
 .project-upload-progress {
   display: flex;
