@@ -1,4 +1,4 @@
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, shallowRef, triggerRef, watch } from 'vue'
 import { defaults, loadAppearance, saveAppearance } from '../../appearance'
 import { sharedSettings } from '../../domain/appearance'
 import type { AppearancePort } from '../../ports/appearance'
@@ -36,11 +36,12 @@ export function useWorkspaceAppearance(
     // Invalid or unavailable device storage falls back to in-memory preferences.
   }
   const appearance = ref(initial)
-  const system = window.matchMedia(SYSTEM_THEME_QUERY)
-  const systemDark = ref(system.matches)
-  const theme = computed(() => resolveTheme(appearance.value.theme, systemDark.value))
-  function systemChanged(event: MediaQueryListEvent) {
-    systemDark.value = event.matches
+  // A preference reply can arrive after the media value changed but before
+  // its event. Read the current value on both preference and system changes.
+  const system = shallowRef(window.matchMedia(SYSTEM_THEME_QUERY))
+  const theme = computed(() => resolveTheme(appearance.value.theme, system.value.matches))
+  function systemChanged() {
+    triggerRef(system)
   }
   const { hasRevision, ...preferences } = usePersonalPreferences(
     port,
@@ -49,11 +50,11 @@ export function useWorkspaceAppearance(
     captureAlerts,
     notify,
   )
-  system.addEventListener('change', systemChanged)
+  system.value.addEventListener('change', systemChanged)
   watch(theme, applyDocumentTheme, { immediate: true, flush: 'sync' })
   watch(() => appearance.value.theme, rememberDocumentTheme, { immediate: true, flush: 'sync' })
   watch(appearance, (value) => saveAppearance(value, key), { deep: true, immediate: true, flush: 'sync' })
-  onBeforeUnmount(() => system.removeEventListener('change', systemChanged))
+  onBeforeUnmount(() => system.value.removeEventListener('change', systemChanged))
   function clearDevice() {
     appearance.value = hasRevision() ? { ...defaults(), ...sharedSettings(appearance.value) } : defaults()
     try {

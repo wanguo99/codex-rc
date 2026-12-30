@@ -15,6 +15,7 @@ DETAILS = "rust-frontend/src/application/queries/taskDetails.ts"
 CATALOG = "rust-frontend/src/features/catalog/useCatalogCoordinator.ts"
 WORKSPACE = "rust-frontend/src/workspace/SessionWorkspace.vue"
 PREFERENCES = "rust-frontend/src/features/settings/usePersonalPreferences.ts"
+APPEARANCE = "rust-frontend/src/features/settings/useWorkspaceAppearance.ts"
 ORGANIZATION = "rust-frontend/src/features/catalog/preferencesStore.ts"
 REORDER = "rust-frontend/src/features/catalog/sessionReorderStore.ts"
 LIFECYCLE = "rust-frontend/src/workspace/lifecycleStore.ts"
@@ -26,6 +27,11 @@ REPORTS = "rust-frontend/src/application/queries/useTerminalReports.ts"
 HTTP = "rust-frontend/src/adapters/http/client.ts"
 ATTACHMENTS = "rust-frontend/src/features/composer/useAttachments.ts"
 REPLACEMENTS = {
+    # Media changes invalidate the computed value. A preference confirmation
+    # also reads the live media state, even before the browser delivers change.
+    f"{APPEARANCE}:39": (APPEARANCE, "const system = shallowRef(window.matchMedia(SYSTEM_THEME_QUERY))"),
+    f"{APPEARANCE}:42": (APPEARANCE, "triggerRef(system)"),
+    f"{APPEARANCE}:56": (APPEARANCE, "system.value.removeEventListener('change', systemChanged)"),
     # Account, editable and temporary indicators read the same scoped
     # snapshot. A receipt still requires the exact view used at dispatch.
     f"{ORGANIZATION}:47": (ORGANIZATION, "const accountScope = (scope: Scope) => snapshot(scope)?.scope"),

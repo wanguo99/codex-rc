@@ -2,6 +2,7 @@
 // or SSH. Vite resolves the same TypeScript modules used by the production app.
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
+import { getEventListeners } from 'node:events'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { computed, createRenderer, createSSRApp, effectScope, h, markRaw, nextTick, ref } from 'vue'
@@ -345,8 +346,8 @@ test('legacy popup exclusions migrate once, without muting the inline default or
   assert.deepEqual(loadAppearance().popupExceptions, undefined)
 })
 
-async function appearanceFixture(t) {
-  const globals = {
+async function appearanceFixture(t, browser) {
+  const globals = browser ?? {
     window: { setTimeout, matchMedia: () => ({ matches: false, addEventListener() {} }) },
     document: { documentElement: { dataset: {} }, querySelector: () => null },
     getComputedStyle: () => ({ getPropertyValue: () => '' }),
@@ -384,22 +385,99 @@ async function appearanceFixture(t) {
   const rows = ref([])
   const pending = ref([])
   const notices = []
-  await renderToString(
-    createSSRApp({
-      setup() {
-        const identity = { principalId: 'alice', workspaceId: 'site', deviceId: 'browser', generation: 1 }
-        store = useWorkspaceAppearance(
-          appearancePort,
-          identity,
-          () => true,
-          () => captureSessionAlerts(rows, pending),
-          (message) => notices.push(message),
-        )
-        return () => null
-      },
-    }),
+  const create = browser
+    ? createRenderer({ createComment: () => ({}), insert() {}, remove() {} }).createApp
+    : createSSRApp
+  const app = create({
+    setup() {
+      const identity = { principalId: 'alice', workspaceId: 'site', deviceId: 'browser', generation: 1 }
+      store = useWorkspaceAppearance(
+        appearancePort,
+        identity,
+        () => true,
+        () => captureSessionAlerts(rows, pending),
+        (message) => notices.push(message),
+      )
+      return () => null
+    },
+  })
+  if (browser) app.mount({})
+  else await renderToString(app)
+  return { store, calls, rows, pending, notices, unmount: () => app.unmount() }
+}
+
+for (const [current, previous] of [
+  ['dark', 'light'],
+  ['light', 'dark'],
+]) {
+  test(
+    'W24-006/120/121/122/123: system theme uses current media before the first event, ' + current,
+    async (t) => {
+      const media = Object.assign(new EventTarget(), { matches: previous === 'dark' })
+      const notify = (theme) =>
+        media.dispatchEvent(Object.assign(new Event('change'), { matches: theme === 'dark' }))
+      const root = { dataset: {} }
+      const meta = {}
+      const chrome = { dark: '#030a11', light: '#f5fbff' }
+      const { store, calls, unmount } = await appearanceFixture(t, {
+        window: Object.assign(new EventTarget(), { setTimeout, matchMedia: () => media }),
+        document: Object.assign(new EventTarget(), {
+          documentElement: root,
+          querySelector: (key) => ({
+            setAttribute(name, value) {
+              meta[key + '.' + name] = value
+            },
+          }),
+        }),
+        getComputedStyle: () => ({
+          getPropertyValue: (key) => (key === '--browser-chrome' ? chrome[root.dataset.theme] : ''),
+        }),
+        history: {
+          state: { keep: true },
+          replaceState(state) {
+            this.state = state
+          },
+        },
+      })
+      function check(preference, theme) {
+        assert.equal(store.appearance.value.theme, preference)
+        assert.equal(store.theme.value, theme)
+        assert.equal(root.dataset.theme, theme)
+        assert.equal(meta['meta[name="color-scheme"].content'], theme)
+        assert.equal(meta['meta[name="theme-color"].content'], chrome[theme])
+        assert.deepEqual(history.state, { keep: true, codexRcThemePreference: preference })
+      }
+      assert.equal(getEventListeners(media, 'change').length, 1)
+      calls[0].answer(1, [], { theme: current })
+      await t.waitFor(() => assert.equal(store.loaded.value, true))
+      // The media value has already changed, but change has not yet been delivered.
+      media.matches = current === 'dark'
+      store.setTheme('system')
+      await t.waitFor(() => assert.equal(calls.length, 2))
+      check(current, current)
+      assert.equal(calls[1].body.revision, 1)
+      assert.equal(calls[1].body.settings.theme, 'system')
+      calls[1].answer(2, [], calls[1].body.settings)
+      await t.waitFor(() => assert.equal(store.saving.value, false))
+      assert.equal(store.syncError.value, '')
+      check('system', current)
+      media.matches = previous === 'dark'
+      notify(previous)
+      check('system', previous)
+      // A delayed event from the first change must not undo the second.
+      notify(current)
+      check('system', previous)
+      unmount()
+      assert.equal(getEventListeners(media, 'change').length, 0)
+      media.matches = current === 'dark'
+      notify(current)
+      check('system', previous)
+      assert.deepEqual(
+        calls.map(({ method }) => method),
+        ['GET', 'PUT'],
+      )
+    },
   )
-  return { store, calls, rows, pending, notices }
 }
 
 test('stage sort previews once and reconciles a missing receipt without caching an unconfirmed value', async (t) => {

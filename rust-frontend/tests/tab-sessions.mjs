@@ -275,6 +275,37 @@ try {
   await first.reload()
   await login(first, 'fixture-alice')
   const theme = (page) => page.getByRole('combobox', { name: '界面模式', exact: true })
+  async function chooseTheme(preference) {
+    const [response] = await Promise.all([
+      first.waitForResponse(
+        (r) => r.url() === origin + '/api/v2/appearance' && r.request().method() === 'PUT',
+      ),
+      theme(first).selectOption(preference),
+    ])
+    assert.equal(response.status(), 200)
+    assert.equal(response.request().postDataJSON().settings.theme, preference)
+    assert.equal((await response.json()).settings.theme, preference)
+    // The default dark palette may already match before the save is applied.
+    await first.waitForFunction((value) => history.state?.codexRcThemePreference === value, preference)
+    assert.equal(await theme(first).inputValue(), preference)
+  }
+  async function assertPalette(preference, media, expected) {
+    await assertTheme(first, expected)
+    const snapshot = await first.evaluate(() => ({
+      preference: history.state.codexRcThemePreference,
+      media: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light',
+      root: document.documentElement.dataset.theme,
+      scheme: document.querySelector('meta[name="color-scheme"]').content,
+      tint: document.querySelector('meta[name="theme-color"]').content,
+    }))
+    assert.deepEqual(snapshot, {
+      preference,
+      media,
+      root: expected,
+      scheme: expected,
+      tint: expected === 'light' ? '#f5fbff' : '#030a11',
+    })
+  }
   const assertTheme = async (page, expected) => {
     await page.waitForFunction((value) => document.documentElement.dataset.theme === value, expected)
     assert.equal(await page.locator('meta[name="color-scheme"]').getAttribute('content'), expected)
@@ -326,19 +357,21 @@ try {
     }
   }
   await first.emulateMedia({ colorScheme: 'dark' })
-  await theme(first).selectOption('system')
-  await assertTheme(first, 'dark')
+  await chooseTheme('system')
+  await assertPalette('system', 'dark', 'dark')
   await first.emulateMedia({ colorScheme: 'light' })
-  await assertTheme(first, 'light')
+  await assertPalette('system', 'light', 'light')
   assert.equal(await first.evaluate(() => history.state.codexRcThemePreference), 'system')
   await assertStartupTheme(first, 'light')
   await theme(first).waitFor()
   await first.emulateMedia({ colorScheme: 'dark' })
-  await assertTheme(first, 'dark')
-  await theme(first).selectOption('light')
+  await assertPalette('system', 'dark', 'dark')
+  await chooseTheme('light')
+  await assertPalette('light', 'dark', 'light')
   await first.emulateMedia({ colorScheme: 'light' })
+  await assertPalette('light', 'light', 'light')
   await first.emulateMedia({ colorScheme: 'dark' })
-  await assertTheme(first, 'light')
+  await assertPalette('light', 'dark', 'light')
   const failStylesheet = (route) => route.abort('failed')
   await first.route(appStylesheet, failStylesheet)
   try {
