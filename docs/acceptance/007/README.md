@@ -76,3 +76,5 @@ python3 -EsB -m unittest discover -s integration -p test_selection_observation.p
 [A 组终端状态补测](../001/terminal-states.md)使用本批主线源码。七项受控条件均取得预期业务帧。
 
 [双端与模拟终端完成](../001/completion.md)串联两端撤卡、前台抑制和后台去重投递。本批 A 六次均未产生原生代答。
+
+[A 组消息格式变化](../001/message-states.md)以模拟接口复核本批原版 Web 的历史重订阅、草稿和终端检查提示。

@@ -1,0 +1,122 @@
+{
+  "number": "007",
+  "batch": "0758f07e88b04e8ab9c79280b0d73ac0",
+  "matrixSha256": "59ca50adfe042d10b999dbb90702586a1a637bbe538f25843c8865e282e9c448",
+  "group": "A",
+  "main": "315a1e8b986f4692015035fe19a591ed0c86f46a",
+  "run": "20261229T234418Z-58cb36753e4c4517ac38540a070f7031",
+  "frontendSha256": "a60ffc8017a1ad46748dd5a148aaeb5f1fc199f2a018f75721d8fc52cf693b3a",
+  "frontendFiles": 221,
+  "probeSha256": "1b8081f63871667528b0f6cd968cf308f56a446928a2a0c59532efa28a4ba67b",
+  "runnerSha256": "8587f61bf1be9eb85366614181709603dcd5fa21b52b942b3b3f38697e3e7d8b",
+  "mode": "workspace-fixture",
+  "serviceStarted": false,
+  "results": [
+    {
+      "engine": "chromium",
+      "exit": 0,
+      "logSha256": "c49b72ffc8e29a8a164b7cec08239769b2c785b922af0bb70e779a79733b7e71",
+      "rows": [
+        {
+          "id": "E05",
+          "engine": "chromium",
+          "version": "158.0.8127.18",
+          "checks": [
+            "negotiated-delta",
+            "legacy-resubscribe",
+            "single-reset-recovered",
+            "draft-retained",
+            "assets-no-actions"
+          ],
+          "passed": true
+        },
+        {
+          "id": "T07",
+          "engine": "chromium",
+          "version": "158.0.8127.18",
+          "checks": [
+            "last-confirmed",
+            "missing-slots-retained",
+            "retry-recovered",
+            "two-inspections-only",
+            "assets-no-actions"
+          ],
+          "passed": true
+        }
+      ],
+      "complete": true,
+      "passed": true
+    },
+    {
+      "engine": "firefox",
+      "exit": 0,
+      "logSha256": "16b2802bdb9ae77094c434ec75a65a2349a4054c84c526de0cfa38a737e012ba",
+      "rows": [
+        {
+          "id": "E05",
+          "engine": "firefox",
+          "version": "159.0",
+          "checks": [
+            "negotiated-delta",
+            "legacy-resubscribe",
+            "single-reset-recovered",
+            "draft-retained",
+            "assets-no-actions"
+          ],
+          "passed": true
+        },
+        {
+          "id": "T07",
+          "engine": "firefox",
+          "version": "159.0",
+          "checks": [
+            "last-confirmed",
+            "missing-slots-retained",
+            "retry-recovered",
+            "two-inspections-only",
+            "assets-no-actions"
+          ],
+          "passed": true
+        }
+      ],
+      "complete": true,
+      "passed": true
+    },
+    {
+      "engine": "webkit",
+      "exit": 0,
+      "logSha256": "ff71e3217417ca75f95102d390ac60667a3c522499ec02aaa5b772b9f5684c98",
+      "rows": [
+        {
+          "id": "E05",
+          "engine": "webkit",
+          "version": "27.2",
+          "checks": [
+            "negotiated-delta",
+            "legacy-resubscribe",
+            "single-reset-recovered",
+            "draft-retained",
+            "assets-no-actions"
+          ],
+          "passed": true
+        },
+        {
+          "id": "T07",
+          "engine": "webkit",
+          "version": "27.2",
+          "checks": [
+            "last-confirmed",
+            "missing-slots-retained",
+            "retry-recovered",
+            "two-inspections-only",
+            "assets-no-actions"
+          ],
+          "passed": true
+        }
+      ],
+      "complete": true,
+      "passed": true
+    }
+  ],
+  "passed": true
+}
