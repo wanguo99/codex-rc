@@ -64,11 +64,16 @@ class LabPairs(unittest.TestCase):
         self.verify = self.enterContext(patch("fe13_lab.verify", return_value={"group": "B"}))
         self.launch = self.enterContext(patch("fe13_lab.subprocess.run"))
 
-    def test_isolated_blank_and_peer_settings(self):
+    def test_isolated_supplemental_probes(self):
         for suite, script, extra in (
             ("blank", "fe13_blank_pair.py", ["--case", "rendered", "--narrow"]),
             ("peer-settings", "fe13_peer_settings.py", ["--narrow"]),
             ("preferences", "fe13_preference_pair.py", ["--narrow"]),
+            ("status", "fe13_status_pair.py", ["--narrow"]),
+            ("settings-focus", "fe13_settings_focus_pair.py", ["--narrow"]),
+            ("binding", "fe13_binding_pair.py", ["--case", "config"]),
+            ("upload-expiry", "fe13_upload_expiry_pair.py", ["--case", "transfer"]),
+            ("upload-catalog", "fe13_upload_catalog_pair.py", ["--case", "changed", "--action", "picker"]),
         ):
             with self.subTest(suite=suite):
                 self.launch.reset_mock()

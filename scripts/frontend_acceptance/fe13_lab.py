@@ -29,9 +29,14 @@ PAIRS = {
     "paging": "fe13_paging_pair.py",
     "prompts": "fe13_prompt_pair.py",
     "detached": "fe13_detached_pair.py",
+    "binding": "fe13_binding_pair.py",
     "blank": "fe13_blank_pair.py",
     "peer-settings": "fe13_peer_settings.py",
     "preferences": "fe13_preference_pair.py",
+    "status": "fe13_status_pair.py",
+    "settings-focus": "fe13_settings_focus_pair.py",
+    "upload-catalog": "fe13_upload_catalog_pair.py",
+    "upload-expiry": "fe13_upload_expiry_pair.py",
 }
 
 
