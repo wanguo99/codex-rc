@@ -3426,6 +3426,14 @@ onBeforeUnmount(() => {
               stageSort,
               requestPlan: inputReady && planMode.requestKind(menuRow) ? requestPlan : undefined,
               mode: sameSelection(menuRow) ? planMode.control.value : undefined,
+              checkingExit:
+                sameSelection(menuRow) &&
+                planMode.starting.value &&
+                !commands.control.value &&
+                commands.checking.value &&
+                !menuRow.thread.planReleasePending &&
+                identityCurrent() &&
+                writeReady(),
               back: mobile && mobileChat && !activePanel && !drawerOpen ? backFromTask : undefined,
               startPlan: planMode.startPlan,
             }
