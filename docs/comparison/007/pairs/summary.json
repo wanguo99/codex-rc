@@ -1,6 +1,6 @@
 {
   "batch": "0758f07e88b04e8ab9c79280b0d73ac0",
-  "digest": "95c99bc20ef12f67686c424b36d473e65fc2971a77bc2a800329e224a70f4370",
+  "digest": "bdd23e5ff8da0fba7277c41ceead57d43013d3124f7113bad5aabd82d554ada2",
   "groups": {
     "A": {
       "baseImage": "sha256:73d4dbfbeb93e5ddac3dfc0d0e3eebb5c961f9a1c02000da265c019569884b42",
@@ -90,6 +90,7 @@
     "matrix.json": "59ca50adfe042d10b999dbb90702586a1a637bbe538f25843c8865e282e9c448",
     "preflight-reads.jsonl": "e466f02fb09588632e2f2338b0831140dee480fd345769cd49fe0e327da4948f",
     "preflight-request.jsonl": "7376b6f87f4abb397504740807849b1a09fba3c10c800ed082c768be79b170b9",
+    "priority.jsonl": "434eddb8c12e0fe390f7eefb10b754f6180ecf88858b13e38d05a33d7ae1d404",
     "prompt-devices.jsonl": "e17f0e3217c49e93a43e519110f5a63f8a311f73ba1937398a108e3eb799dd59",
     "prompt-first.jsonl": "9d5cf843c5423465e79b38c402f3f0b3d4128310bf8ab98c3bcc6d66bf252927",
     "prompt-inspect.jsonl": "68b55196399630696e66d61bbe5697201840640dfa83f060a59e09c753f24ee4",
@@ -103,7 +104,8 @@
     "ranks-retired.jsonl": "4080ff0d7a40df68dd635c00107a173d575cc77d445842334ba68b519ef2dea9",
     "ranks-sync.jsonl": "934381cbd53f17fb3733d3d339b6e02d03e3fc8a2c979b0bf3f07616d9c9987e",
     "strict-return.jsonl": "859cf9d6650c1dfada3bb88a727b251f07e8e2e9e92599b859ce28337f2b1258",
-    "unavailable.jsonl": "aefeef1ecb17e1c82148d1fca55366e31600d00197a0c421cbaf695c99344bf9"
+    "unavailable.jsonl": "aefeef1ecb17e1c82148d1fca55366e31600d00197a0c421cbaf695c99344bf9",
+    "upload-repeat.jsonl": "611f21f2d5776c943d114186d4a9879c7d3cdab61537205e69d688defd492542"
   },
   "kind": "matrix",
   "pins": {
@@ -115,64 +117,65 @@
   "profiles": {
     "先导": {
       "D": 1,
-      "全过": 29,
-      "缺组": 40
+      "全过": 35,
+      "缺组": 42
     },
     "场景": {
-      "A": 1,
-      "AC": 18,
+      "A": 20,
+      "AC": 48,
       "ACD": 2,
       "C": 2,
-      "CD": 11,
+      "CD": 29,
       "D": 1,
-      "全过": 11,
-      "缺组": 52
+      "全过": 46,
+      "缺组": 54
     }
   },
   "results": {
     "A": {
       "先导": {
-        "通过": 48
+        "通过": 56
       },
       "场景": {
-        "夹具或报告": 7,
+        "夹具或报告": 10,
         "已复现差距": 8,
-        "断言": 19,
-        "通过": 38
+        "断言": 54,
+        "超时": 12,
+        "通过": 92
       }
     },
     "B": {
       "先导": {
-        "通过": 38
+        "通过": 44
       },
       "场景": {
-        "通过": 56
+        "通过": 158
       }
     },
     "C": {
       "先导": {
-        "通过": 51
+        "通过": 57
       },
       "场景": {
         "夹具或报告": 7,
         "已复现差距": 6,
-        "断言": 26,
-        "超时": 8,
-        "通过": 29
+        "断言": 68,
+        "超时": 14,
+        "通过": 83
       }
     },
     "D": {
       "先导": {
         "夹具或报告": 1,
-        "通过": 50
+        "通过": 56
       },
       "场景": {
         "夹具或报告": 8,
-        "断言": 10,
-        "超时": 8,
-        "通过": 45
+        "断言": 22,
+        "超时": 14,
+        "通过": 129
       }
     }
   },
-  "rows": 168
+  "rows": 280
 }

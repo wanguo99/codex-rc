@@ -1,0 +1,30 @@
+# 007 · 原版 Web 与 Python 的同批记录
+
+[构建来源](matrix.json) · [按输入查行号](../../comparison/007/pairs/profiles.tsv) · [重放方法](../../../integration/README.md) · [001 九类场景](../001/A-scenarios.md)
+
+使用本批原版 Web 资源、Python 源码、两个浏览器上下文及合成目标。各组的首轮按 [joint.py](../../../integration/joint.py) 固定，额外诊断与原样复测另存。下文仅按 `group=A` 计数，完整文件同时保留先前并行取得的其他组回执，供后续对照。
+
+## 重点交互
+
+[priority](priority.jsonl) 的 A 组先导 6/6，业务 53/102。49 条未通过含 34 个断言、12 个等待超时、3 份夹具或报告异常。17 个场景名各含三内核双视口。
+
+| 场景 | 失败次数 | 对应问题与限制 |
+| --- | ---: | --- |
+| report、timeout | 各 6 | INT-001，等待提交状态超时。另见[独立重新生成确认](../001/regenerate.md) |
+| coalesced、pending-dismissal | 6、5 | INT-002、047。后者仅 Chromium 触摸这次通过，另查[三次诊断](dismissal.md) |
+| detached、receipts | 各 6 | INT-004、005。接入改变时的失败入口和同号跨目标自动核对均未满足预期 |
+| task-views-start | 6 | INT-034，首条澄清操作结束和回执先后顺序仍需复查 |
+| prompts-current | 6 | INT-007，3 次停在直接编辑断言，3 次只保留到 login 分类，不能归结为认证失败。另见[在途编辑](drafts.md) |
+| uploads | 2 | INT-029。WebKit 桌面和触摸均完成 66 条检查，末尾记录 resize 类错误各一次，均未拦截请求 |
+
+[WebKit 上传复验](upload-repeat.jsonl)的两次先导通过。桌面 68 条完成，模拟触摸仍在前 66 条后记录一次 resize 错误。继续保留两次首败。若修复，重放附件挑选、切换和最终页面错误检查，分别核对两种视口。该错误本身未证明上传失败或数据丢失。
+
+上表相同输入的失败次数不能相加成不同缺陷数。原生游标回环拒绝、两端竞答、投递、目标补充、目录轮次及创建回执各按本文件内容检查，不扩展到全部业务条件。
+
+```bash
+python -EsB integration/joint.py "$matrix" "$raw" priority --group A
+python -EsB integration/paired.py integration/batches/007.json "$matrix" "$space/a-upload" \
+  --groups A --engines webkit --views desktop touch --cases uploads
+```
+
+`joint.py --publish` 校验同套全部适用组后导出，需使用同批已完成的原始观察。上面两个检查发现差异会以非零状态退出。

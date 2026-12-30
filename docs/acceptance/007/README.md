@@ -80,3 +80,5 @@ python3 -EsB -m unittest discover -s integration -p test_selection_observation.p
 [A 组消息格式变化](../001/message-states.md)以模拟接口复核本批原版 Web 的历史重订阅、草稿和终端检查提示。
 
 [普通模式重新生成计划](../001/regenerate.md)在本批 A 的两个子场景中均提前解除等待，取消和确认次数正确。
+
+[A 组业务回执](A-observations.md)按原版 Web 与 Python 源码服务单列首轮和追加观察。
