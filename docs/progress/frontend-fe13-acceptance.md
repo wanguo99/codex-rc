@@ -593,3 +593,62 @@ done
 [前端复验记录](frontend-fe13-feedback.md)保留 007～011 的适用版本、问题逐项分类、复现与建议。追加 I081～I089 和 79 条分版观察，其中 A 21、B 42、模拟 16。向 34 个 W 追加证据。正式清单和六条历史替换关系未改。
 
 截至本阶段 89 项中，71 项前端已修，5 项原版差异，3 项原版复现且 B 通过，5 项验收冲突，3 项待核订，环境受限与依赖后端各 1。前端已修含测试修订，不能等同于跨端验收关闭。I056 仍有取消导航后的异常，I080 等待目录绑定契约，I084 涉及整台目标不可管理后的预览保留范围。四组总体验收及放行由联调另行核对。
+
+## 2026-12-30 · FE13.15a · 独立构建和失败追溯
+
+产品固定在 `2a380d0d`，原版前端与 Python 均为 `315a1e8b`。下列验收工具修订没有改变 `rust-frontend/src`，产品树摘要为 `5d801c4dcd61e087e1987c88c1b2d8b8ac8c96ac`。实际测试入口仍按每条记录的版本确定。[问题记录](frontend-fe13-issues.jsonl)第 90～93 行和[分版结果](frontend-fe13-results.jsonl)第 1099～1110 行分别记录工具与产品的适用范围。
+
+### 独立构建 FE13-I090
+
+- `2a380d0d` 选择原版 Python 和新版前端运行 Devtool 的 `test`。第一次未显式启用在线审计，流程停止。启用 `RC_ONLINE_AUDIT=1` 后，120 项 FE13 单测有 1 项报错。该构建只检出所选 Web，原版 `frontend/package.json` 不在工作目录。
+- [无障碍验收](../../scripts/frontend_acceptance/test_fe13_accessibility.py#L23)在这种检出中按照已核对的清单版本，读取 Git 中原版的包定义、无障碍入口和控件用例三份输入。测试对象仍是选中的前端。原版对象缺失时明确失败，完整检出直接读取两套实际文件。
+- 分别按 `5612a157` 和 `34a7b3dc` 的完整 Git 树生成隔离检出，保留提交对象，工作目录排除 `frontend`。设置 `RC_TEST_FRONTEND=rust-frontend`，修复前 140 项中 1 项出错，修复后 141 项通过。`34a7b3dc` 的 Devtool 任务也通过这 141 项。此处只记录该步骤。
+
+### 关联失败和后继交互 FE13-I091
+
+[逐号汇总](../../scripts/frontend_acceptance/fe13_observations.py)保留每组退出状态。`5612a157` 新增两份可由私有原始文件复算的脱敏记录，`c7f0c646` 增加[逐号行号查询](../../scripts/frontend_acceptance/fe13_mapping_results.py#L150)。三份 JSONL 文件用途不同。
+
+| 文件 | 能回答的问题 | 判定限制 |
+| --- | --- | --- |
+| `observations.jsonl` | 每个生效 W 在 A/B 各入口和内核有何观察 | 直接命中不自动等于完整功能通过 |
+| [`python-failures.jsonl`](../../scripts/frontend_acceptance/fe13_failures.py) | 曾失败的服务或回放任务属于哪组，初次失败、丢弃和重试分别有哪些 W | `referenceW` 是预期范围，`stageW` 是阶段标记，`discardedW` 是未采信的断言。只有 `observedW` 表示对应尝试取得观察 |
+| [`web-records.jsonl`](../../scripts/frontend_acceptance/fe13_web_records.py) | 浏览器批次、测试个数、跳过与失败的 TAP 序号、无法采信的运行命中 | `ineligibleHits` 表示无效批次内的命中，无法直接归因给某个 W |
+
+- 两份补充表的首行为头部，引用的 `line` 从第 2 行开始。`attempt` 从 1 开始，按同组同任务计数。查询 F 仅展开其生效 W，历史编号只走后继关系。没有关联记录也不代表通过。
+- 22 个修改单项关系再重算摘要的反例中，补强前有 14 个未被拒绝，补强后 22 个全部拒绝。四份历史候选按原运行数据重算的 8 份补充表逐字节一致，交叉指定候选的 8 次校验全部拒绝。下表各候选的原始审计退出码均为 1，按版本分列。
+- 在 `026708b9` 上用 6 个 F、6 个历史 W 和 3 个生效 W 查到 548 处引用，按文件、行号、组别、尝试序号和字段逐一反查一致。查询有重复引用，不作覆盖数。追加后共 143 项 FE13 单测通过，1,442 个 F、7,152 个生效 W、6 个历史 W 的静态映射可复算。
+
+| 候选 | 曾失败的 Python 任务 | Web 批次 |
+| --- | ---: | ---: |
+| `c2a0663e` | 524 | 226 |
+| `8e7cf0ae` | 529 | 367 |
+| `0a2e3791` | 515 | 365 |
+| `026708b9` | 533 | 366 |
+
+公开校验限定在同版来源、摘要和内部关系。原始浏览器标题、输入和日志保留在隔离环境。独立核验实际执行需在 `fe13_failures.py --check` 加入原 `--manifest`，在 `fe13_web_records.py --check` 加入原 `--a` 与 `--b` 审计文件，重新投影后比较字节。单独校验脱敏文件无法排除同时改写所有文件并重算全部摘要的情况。
+
+### 冷启动与重发确认 FE13-I092～I093
+
+- F22-002、W24-349。Chromium 模拟 390×844，删除服务工作线程接口。[原题](../../scripts/frontend_acceptance/bootstrap_pair.mjs#L141)在真实隔离 Python 上分别核对接口、注册次数、部署和能力响应、身份读取。A 首轮 28/28，B 前两次只完成前 20 项。B 第三次原入口 28/28，报告与独立副本相同。两次原始失败无分项日志，保留环境受限。
+- 另两次冷启动观测中，浏览器对启动样式表报告 `ERR_TOO_MANY_RETRIES`，随后触发[一次资源恢复](../../rust-frontend/src/main.ts#L10)。其中一次相对于启动，199 毫秒发起 CSS 请求，255 毫秒失败，1813 毫秒重新导航，1942 毫秒 Python 首次收到该 CSS。重载后部署与能力各两次 200，身份一次，零注册、零写入。四次探测违反原题两次的要求。未放宽断言，也没有据此判定前两次同因。
+- W17-122、W17-156、W22-110。Firefox [历史题](../web-feature-inventory/tests/delivery-scope.test.mjs#L45)在重发确认框打开后模拟东侧目标离线，发布同代次修订。整组第 44 题等待 5 秒超时，未走到写入断言。原文件独立复跑 6/6。原日志没有离线目录抵达时间。
+- [固定时钟](../../scripts/frontend_acceptance/fe11_directory_clock.mjs#L103)三核共 15/15，覆盖账号、配置与三种离线时序。两目标、五目标和接近到期时，首个变更至目录读取分别为 6000、7500、250 毫秒。再次发布修订不推迟截止时间。离线目录到达后关闭确认，消息只尝试一次。[写前核对](../../rust-frontend/tests/fe13/access-boundaries.test.mjs#L158)另有 9/9，覆盖离线、撤权和确认时才发现撤权，均未发第二个 POST。这部分使用模拟接口。保留历史等待时间和[目录间隔](../../rust-frontend/src/application/runtime/useWorkspaceRuntime.ts#L44)，不以专项结果替换原组超时。
+
+复验用未使用过的隔离目录。A 独立建立 `--frontend origin`，仅运行适用于原版的任务。以下 B 命令分别记录退出状态。
+
+~~~bash
+SA=scripts/frontend_acceptance
+PY=.venv/bin/python
+C=$(git rev-parse 2a380d0d)
+LAB=.local/fe13-recheck-launch-b
+"$PY" -B "$SA/fe13_lab.py" --lab "$LAB" prepare --frontend rust --commit "$C"
+"$PY" -B "$SA/fe13_replay.py" --lab "$LAB" --commit "$C" --jobs 1 --case bootstrap_pair-python --engine chromium
+PLAYWRIGHT_BROWSER=firefox "$PY" -B "$SA/fe13_lab.py" --lab "$LAB" browser --suite history --jobs 1 --conditions --cases --match delivery-scope.test.mjs
+(
+  cd "$LAB" || exit 1
+  for engine in chromium firefox webkit; do
+    PLAYWRIGHT_BROWSER=$engine node --test --test-concurrency=1 scripts/frontend_acceptance/fe11_directory_clock.mjs
+    PLAYWRIGHT_BROWSER=$engine node --test --test-concurrency=1 --test-name-pattern=W17-122 frontend/tests/fe13/access-boundaries.test.mjs
+  done
+)
+~~~
