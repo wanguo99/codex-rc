@@ -20,3 +20,5 @@
 [FE13.15 反馈对账](feedback.md)与[26 项证据索引](feedback.json)逐条关联上游反馈与联调 `da235a10` 以前的历史结果。上述本批上传专项单独给出。
 
 [工程 B 首轮](engineering-B-first.json)的框架、契约、集成检查通过，前端 FE13 通过 381/382，退出 1。合成撤权场景第 27 项在 `access-terminal.test.mjs:93` 取得 `manageable=true`，尚未断言通道关闭和面板清退。该轮未执行后续共享检查及 Python 后端。独立复算命令为 `python3 -EsB integration/increment_prefix.py "$WORK/engineering-014-B" "$OUT"`，使用原运行目录和同名前缀的私有日志，写入新文件。
+
+[工程 D 首轮](engineering-D-first.json)通过 FE13 的 382 项及共享登录、回显检查。浏览器回执 6 项中 1 项报错。Node 的 `sendRace` 在 `browser-receipts.mjs:305` 期望取得发送前检查，实际为 `null`。Python 在 `probe-browser-receipts.py:255` 读取子进程标准输出时发生 JSON 解析异常。该轮没有执行后续工作台及 Rust 后端测试。复算加 `--group D` 并传入 D 首轮目录。B 的首轮提取工具固定于 `1a621562`，增加 D 检查后已复算 B，除工具自身摘要外全部字段一致。
