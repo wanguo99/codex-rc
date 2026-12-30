@@ -19,6 +19,8 @@
   "boundaryRepeatsPassed": 5,
   "evidence": {
     "batch-integrity": "14d6ac70ffacdfed80f9771b9a0b23da59373267b0cf831017909336ea38485a",
+    "channels-C": "777e017c5ad234545c0e29d0c0296751b2cabc9cecc8ca9231294365a3b799f4",
+    "channels-D": "0d09731cf954ecf8c7c42d525ac66a06f15c90c2597a32b0b8f68221b87e8241",
     "inheritance/report": "0aad60a71cdf8cd16fd5182e205888ea5971e85831a3c440b9ae0b3b7b300d26",
     "migration-offline": "b82514e1a8863ff747cbcc56e3f0ff775855f989d1df5c99e1eec7e032c9d9cc",
     "migration/extra": "4b2aff75dc3791166923f6d0fa2e07c7c3bc87f78e6725b4022e7fc5a3c21487",
@@ -27,7 +29,9 @@
     "reconcile-state": "6a96aefb37c855d611596ec1f2d86a071a77c97b71d3786d28ea22dbea36b88f",
     "recovery-AC": "4b6ebda8da6c8c81d9947d5f349bc65e5089ecf1753e4cf5ade3d3c7bdcc0464",
     "recovery-BD": "b1dea832fcfe5a4e0ce99ca210ea3a6f91ce4fdc0e78c07bd2dcaf609b4d4e18",
-    "restore-triggers": "d87ed3479b74b314d2211fdb6fc1d4f96064c61c96f2f298124d7545843c3caa"
+    "restore-triggers": "d87ed3479b74b314d2211fdb6fc1d4f96064c61c96f2f298124d7545843c3caa",
+    "service-C": "e35b0e2c92cce30df04c65a8181d8a551ae627d30f8552f08d37e0e4e74bbebe",
+    "service-D": "74e03f13397d1d42d82d73f15433dd46d313ca0addf226583f8da3d7d5f05262"
   },
   "first": {
     "A-auto": {
@@ -483,6 +487,70 @@
     ],
     "summary": "7a28ad702046780c5f8d8e79042d3b9f6f9c2915b1ab5f278d2cda9f168dfc5c",
     "table": "fb4f6a4fd59a62d25584f373f0011010b3415fe622f42e25f020249ca8284201"
+  },
+  "serviceDrivers": {
+    "rust_matrix": "512b69cc0d47ce12c84eca8871d0aea9ddb503900d608c6ee42a705b6152eb3b",
+    "rust_regression": "a45d552ce64b836799eb2c02a8075a9f137e215203f7593381bbb3d85f9281e9",
+    "rust_upgrade_rehearsal": "d98477abf642f9c4357396d5e3bb9d0812d25bed836e8da1676e9e5dada92bd7",
+    "test_rust_backup_keys": "d8adc27900250c2ea039eb956066759e3461d25dffc15088c99b9cfd1d8c5a85",
+    "test_rust_installed": "e8efc2d655a0d11806d03ea4690e7a43f99ead356066173adc444c5f404fe91b",
+    "test_rust_legacy_auth": "9c336263023e8ecc6ef1ea32606d2bac2d767dfa5fdaf8147b29d020ce9cafe5",
+    "test_rust_online_backup": "65b94a26cef05f7d13cc49d359ea5522267d5d93be06a2b38e3b7a85cdbd2875",
+    "test_rust_prepare_upgrade": "d9a94be33bfccf6f564c1c6e06b1324f880d0efacbe6b6f57e15927dbc502eaa",
+    "test_rust_python_import": "8a816cd55dbe031527d5ff56e7a0de85e8829ae4159d331bf2d61bcb3c044a55",
+    "test_rust_reconciliation": "2125295525993ea5f809ca47b472c1dac9d3dca9c1b2353f1f0607eb7506cf29",
+    "test_rust_restore_cleanup": "acba7965abdb044fdb732e9d9c242ab17f5d12288d54d4d8c22b34cf18944b55",
+    "test_rust_restore_race": "deef4bbd04d577e1fd7065052d1f83c35211f7d42c3a4dc80371e9119097e30c",
+    "test_rust_restore_reconciliation": "c1e0616fa5dcee37a5beb3807c02df5492af4581c4a28946dc0f8230221ca3c8",
+    "test_rust_restore_triggers": "879108f50d753287698e04ab45355aee967568b9ab1efddfe8f3c31168a6287a",
+    "test_rust_stage_restore": "7fd203f993158de51a30a3d9a40f109cb86509848fb0b8d8fd493fdd748eaeda",
+    "test_rust_transfer": "c49a09012531e93fecbc3e073b9f36d30150fd7af5182159a36641f56d6687b7",
+    "test_rust_upgrade_cli": "92d7f44f6b00d04271e473c8f1e0d14492b170d905895f624886827ff9b7e082",
+    "test_rust_upgrade_rehearsal": "c55ca22fe14695edb93598f469970bb776c2c65208ddb34f994847bcfdfda672"
+  },
+  "services": {
+    "C": {
+      "initialPassed": 15,
+      "reconstructedCaptures": 15,
+      "samples": {
+        "backup_keys": 0,
+        "installed": 0,
+        "legacy_auth": 0,
+        "online_backup": 0,
+        "prepare_upgrade": 0,
+        "python_import": 9,
+        "reconciliation": 0,
+        "restore_cleanup": 0,
+        "restore_race": 0,
+        "restore_reconciliation": 0,
+        "restore_triggers": 22,
+        "stage_restore": 0,
+        "transfer": 0,
+        "upgrade_cli": 0,
+        "upgrade_rehearsal": 0
+      }
+    },
+    "D": {
+      "initialPassed": 15,
+      "reconstructedCaptures": 15,
+      "samples": {
+        "backup_keys": 0,
+        "installed": 0,
+        "legacy_auth": 0,
+        "online_backup": 0,
+        "prepare_upgrade": 0,
+        "python_import": 9,
+        "reconciliation": 0,
+        "restore_cleanup": 0,
+        "restore_race": 0,
+        "restore_reconciliation": 0,
+        "restore_triggers": 22,
+        "stage_restore": 0,
+        "transfer": 0,
+        "upgrade_cli": 0,
+        "upgrade_rehearsal": 0
+      }
+    }
   },
   "stage": "09",
   "triggers": {

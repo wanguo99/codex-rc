@@ -1,5 +1,6 @@
 """Review public 007 evidence and the offline launch boundary without starting a service."""
 
+from copy import deepcopy
 from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
@@ -31,6 +32,48 @@ class Evidence(unittest.TestCase):
             self.assertFalse(recovery["interrupted"]["backupIncludesPersonal"])
             self.assertTrue(recovery["interrupted"]["retryIncludesPersonal"])
             self.assertEqual(data["offline"][group]["pairedImportSchema"], {"check24": 25, "check25": 25})
+
+    def test_service_captures_match_the_group_and_distinguish_http_from_offline(self):
+        self.assertEqual(len(review.service_drivers(self.pins)), 18)
+        for group in "CD":
+            file = review.FOLDER / f"service-{group}.json"
+            report = review.checked(file)
+            links = review.checked(review.FOLDER / f"channels-{group}.json")
+            data = review.service_report(self.matrix, self.pins, group, report, links, review.digest(file))
+            self.assertEqual((data["initialPassed"], data["reconstructedCaptures"]), (15, 15))
+            self.assertEqual(
+                {k: v for k, v in data["samples"].items() if v}, {"python_import": 9, "restore_triggers": 22}
+            )
+            with self.assertRaises(ValueError):
+                review.service_report(
+                    self.matrix, self.pins, group, report, links | {"service": "old"}, review.digest(file)
+                )
+
+    def test_cannot_splice_retries_or_external_samples_into_the_migration_set(self):
+        file = review.FOLDER / "service-C.json"
+        report = review.checked(file)
+        links = review.checked(review.FOLDER / "channels-C.json")
+        for case in ("repeat", "adapted", "wrong-binary", "log", "samples", "missing", "extra", "source"):
+            data = deepcopy(report)
+            row = data["attempts"]["installed"][0]
+            if case == "repeat":
+                data["attempts"]["installed"].append(dict(row, mode="repeat"))
+            elif case == "adapted":
+                row["mode"] = "adapted"
+            elif case == "wrong-binary":
+                data["binarySha256"] = self.matrix["groups"]["D"]["binarySha256"]
+            elif case == "log":
+                row["capture"] = "0" * 64
+            elif case == "samples":
+                row["samples"] = False
+            elif case == "missing":
+                data["http"]["H079"]["mixed"]["rejected"]["404"].remove("python_import")
+            elif case == "extra":
+                data["http"]["H020"]["rust"]["checked"]["200"].append("installed")
+            else:
+                data["inventory"] = self.pins[review.BE]
+            with self.subTest(case=case), self.assertRaises(ValueError):
+                review.service_report(self.matrix, self.pins, "C", data, links, review.digest(file))
 
     def test_tables_with_old_storage_paths_still_require_the_007_engineering_runs(self):
         reference = review.reference_units(self.matrix, self.pins)

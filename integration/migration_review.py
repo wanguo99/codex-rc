@@ -34,6 +34,10 @@ INPUTS = (
     "migration/extra",
     "preference-retention",
     "batch-integrity",
+    "service-C",
+    "service-D",
+    "channels-C",
+    "channels-D",
 )
 BROWSERS = {"chromium": "158.0.8127.18", "firefox": "159.0", "webkit": "27.2"}
 
@@ -368,6 +372,144 @@ def independent_states(matrix, pins, reports):
     return result
 
 
+SERVICE_CASES = (
+    "installed",
+    "online_backup",
+    "backup_keys",
+    "stage_restore",
+    "restore_cleanup",
+    "python_import",
+    "restore_reconciliation",
+    "restore_race",
+    "reconciliation",
+    "legacy_auth",
+    "transfer",
+    "prepare_upgrade",
+    "upgrade_cli",
+    "upgrade_rehearsal",
+    "restore_triggers",
+)
+SERVICE_DRIVERS = "2ba4d9f24e3eae3ab724a7731b75921c33ca978bba2552ac364b792e66f96a29"
+IMPORT_HTTP = (
+    (15, 200),
+    (20, 200),
+    (27, 200),
+    (45, 200),
+    (45, 401),
+    (68, 200),
+    (68, 403),
+    (79, 200),
+    (79, 404),
+)
+TRIGGER_HTTP = (
+    (9, 201),
+    (20, 200),
+    (22, 200),
+    (27, 200),
+    (27, 401),
+    (30, 201),
+    (45, 200),
+    (56, 200),
+    (57, 201),
+    (79, 200),
+    (111, 200),
+)
+
+
+def service_drivers(pins):
+    from batch import git
+
+    names = [
+        "rust_matrix",
+        "rust_regression",
+        "rust_upgrade_rehearsal",
+        *("test_rust_" + k for k in SERVICE_CASES),
+    ]
+    scripts = {k: sha256(git(ROOT, "show", f"{pins[BE]}:scripts/{k}.py")).hexdigest() for k in names}
+    same(sha256(encoded(scripts)).hexdigest(), SERVICE_DRIVERS)
+    return scripts
+
+
+def sample_rows(suite):
+    if suite == "python_import":
+        pairs, sides = IMPORT_HTTP, ("mixed",)
+    elif suite == "restore_triggers":
+        pairs, sides = TRIGGER_HTTP, ("python", "rust")
+    else:
+        return []
+    return sorted(
+        (f"H{op:03d}", side, "checked" if code < 400 else "rejected", code)
+        for op, code in pairs
+        for side in sides
+    )
+
+
+def service_report(matrix, pins, group, report, channels, sha):
+    """Rebuild each successful capture from the public reverse HTTP index, including empty captures."""
+    from batch import INT
+
+    build = matrix["groups"][group]
+    ref = {"C": "A", "D": "B"}[group]
+    source = dict(group=group, run=build["run"], batch=matrix["batch"])
+    link = dict(
+        **source,
+        binary=build["binarySha256"],
+        python=pins["main"],
+        rust=pins[BE],
+        web=build["frontendSha256"],
+        controller=matrix["branches"][INT],
+        service=sha,
+        reference=ref,
+        referenceWeb=matrix["groups"][ref]["run"],
+    )
+    same({k: channels.get(k) for k in link}, link)
+    header = dict(**source, binarySha256=build["binarySha256"], inventory=pins["main"], excluded=["soak"])
+    same({k: report.get(k) for k in header}, header)
+    selected = set(SERVICE_CASES)
+    require(
+        not selected.intersection(
+            report["initialFailures"] + report["remainingFailures"] + report["adaptedPasses"]
+        ),
+        "Mixed service attempts",
+    )
+    same(
+        sorted(selected.intersection(report["noHttpSamples"])),
+        sorted(k for k in selected if not sample_rows(k)),
+    )
+    observed = {k: [] for k in SERVICE_CASES}
+    for op, sides in report["http"].items():
+        for side, kinds in sides.items():
+            for kind, codes in kinds.items():
+                for status, scripts in codes.items():
+                    for name in scripts:
+                        if name in selected:
+                            observed[name].append((op, side, kind, int(status)))
+    samples = {}
+    for name in SERVICE_CASES:
+        entries = report["attempts"].get(name, [])
+        require(len(entries) == 1, "Expected a single original service attempt")
+        row = entries[0]
+        require(
+            set(row) == {"mode", "log", "exit", "seconds", "capture", "samples"}, "Unexpected service entry"
+        )
+        require(re.fullmatch("[0-9a-f]{64}", row["log"]), "Missing service log")
+        observations = sorted(observed[name])
+        same(observations, sample_rows(name))
+        raw = dict(
+            format="rust-contract-v1",
+            script=f"test_rust_{name}.py",
+            inventory=pins["main"],
+            binarySha256=build["binarySha256"],
+            observations=observations,
+        )
+        same(
+            (row["mode"], row["exit"], row["samples"], row["capture"]),
+            ("initial", 0, len(observations), sha256(encoded(raw, 2)).hexdigest()),
+        )
+        samples[name] = len(observations)
+    return dict(initialPassed=len(samples), reconstructedCaptures=len(samples), samples=samples)
+
+
 def summary():
     pins, matrix = offline_checks.reviewed("007")
     rollback_lab.review(FOLDER, pins)
@@ -386,6 +528,18 @@ def summary():
         evidence={n: digest(p) for n, p in names.items()},
         matrix=offline_checks.MATRICES["007"],
         pythonReference=reference_units(matrix, pins),
+        serviceDrivers=service_drivers(pins),
+        services={
+            g: service_report(
+                matrix,
+                pins,
+                g,
+                reports["service-" + g],
+                reports["channels-" + g],
+                digest(names["service-" + g]),
+            )
+            for g in "CD"
+        },
         independent=independent_states(matrix, pins, reports),
         first=primary,
         firstPassed=sum(r["passed"] for r in primary.values()),

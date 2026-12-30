@@ -19,14 +19,30 @@
 
 - [四组独立新状态](preference-retention.md)各有两台设备和三次启动，首次设置修订均为 0，H015 共 80 次、H016 共 28 次。旧字段省略、冲突及重启后读回均符合预期。[初始化入口](../../../integration/models_probe.py#L40-L52)中 A/B 使用主线初始化函数建立个人目录，C/D 由各自程序首启。此项没有执行系统安装器。
 - [本批工程实测](engineering.md)在四份工程回执中使用同版主线 Python。复算时按 [007 单测摘要](../../comparison/007/units/summary.json)核对四个工程文件和[内容相同的表](../../comparison/001/units/python.tsv)，只计一次。抽取的 24 条均通过。U0288、0630、0632 涵盖空目录、被中断的初始化和非交互首启。U0264、0265、0267、0684 覆盖旧库更新、设备失效和旧授权。U0506～0511、0764～0774 覆盖旧版、备份和恢复。这里没有将 Python 单测计入 Rust。
-- [主线离线准备](../../../tests/test_offline_upgrade.py#L53-L144)中 21～23 无个人资料、24 含已提交 WAL 的副本均到 25 并保持隔离，25 拒绝再次准备。未决写入、个人库复制或对账失败不产生可用目标。C/D 额外服务套件的旧版本全表需按本批服务回执另核，暂不引用 001 的通过数。
+- [主线离线准备](../../../tests/test_offline_upgrade.py#L53-L144)中 21～23 无个人资料、24 含已提交 WAL 的副本均到 25 并保持隔离，25 拒绝再次准备。未决写入、个人库复制或对账失败不产生可用目标。C、D 的旧版本资料另据本批程序核对。
+
+## 同批服务版本对照
+
+[服务 C](service-C.json)与[服务 D](service-D.json)各选下列 15 项，均为唯一一次 `initial`，退出 0，未用复测或适配结果。[C 渠道](channels-C.json)和[D 渠道](channels-D.json)只核对程序、参考页面、运行号和服务文件摘要，不增加迁移样本。按[采集格式](https://github.com/wanguo99/codex-rc/blob/cae2643a52434faa51f41bb3566dc2fc7e86dab3/scripts/rust_matrix.py#L335-L341)从公开 HTTP 表重建 30 份采集摘要，逐一吻合。每组只有 `python_import` 的 9 条混合观察和 `restore_triggers` 的 Python、Rust 各 11 条观察。其余 13 项依据固定脚本断言和退出状态判定，未计作 HTTP 覆盖。观察按接口、实现、类别和状态码去重，含预期拒绝，不能当作请求次数或功能通过数。
+
+| 固定脚本与清单 | 007 C、D 均达到的预期 | 范围限制 |
+| --- | --- | --- |
+| [installed](https://github.com/wanguo99/codex-rc/blob/cae2643a52434faa51f41bb3566dc2fc7e86dab3/scripts/test_rust_installed.py#L171-L283) · F24-050 | 新目录创建初始账号，HTTPS 登录并重启。既有 Rust 状态的版本过旧、过新、标识不符或仍隔离时拒绝 | 只运行已构建单文件 |
+| [online_backup](https://github.com/wanguo99/codex-rc/blob/cae2643a52434faa51f41bb3566dc2fc7e86dab3/scripts/test_rust_online_backup.py#L89-L188)、[backup_keys](https://github.com/wanguo99/codex-rc/blob/cae2643a52434faa51f41bb3566dc2fc7e86dab3/scripts/test_rust_backup_keys.py#L54-L171) · F24-042～045 | 有写事务时核对提交前后快照，交叉验证备份。锁占用、恢复材料缺失、错误或内容调换分别拒绝 | 合成写入，不代表真实负载 |
+| [stage_restore](https://github.com/wanguo99/codex-rc/blob/cae2643a52434faa51f41bb3566dc2fc7e86dab3/scripts/test_rust_stage_restore.py#L79-L142)、[restore_cleanup](https://github.com/wanguo99/codex-rc/blob/cae2643a52434faa51f41bb3566dc2fc7e86dab3/scripts/test_rust_restore_cleanup.py#L61-L108) · F24-044～049 | 1、17 能暂存到 18，不能直接升级到 25。18～25 各版备份可在隔离副本升至 25，Python 25 需声明来源。另核 Rust 恢复后旧登录、订阅和一次性资料清除，操作号保留 | 旧备份只含主库，暂存成功不代表完整个人状态可恢复 |
+| [python_import](https://github.com/wanguo99/codex-rc/blob/cae2643a52434faa51f41bb3566dc2fc7e86dab3/scripts/test_rust_python_import.py#L605-L737) · F24-047～055 | 显式导入 21～25 到 25，核对预览、放行和 HTTPS 重新认证。拒绝 20、26、21～24 携带新未决记录、被占用及授权矛盾等输入 | [H045、H068、H079](https://github.com/wanguo99/codex-rc/blob/cae2643a52434faa51f41bb3566dc2fc7e86dab3/scripts/test_rust_python_import.py#L436-L494)的 401、403、404 为预期拒绝。双端回退仍限 25 |
+| [restore_reconciliation](https://github.com/wanguo99/codex-rc/blob/cae2643a52434faa51f41bb3566dc2fc7e86dab3/scripts/test_rust_restore_reconciliation.py#L97-L143)、[restore_race](https://github.com/wanguo99/codex-rc/blob/cae2643a52434faa51f41bb3566dc2fc7e86dab3/scripts/test_rust_restore_race.py#L212-L286)、[reconciliation](https://github.com/wanguo99/codex-rc/blob/cae2643a52434faa51f41bb3566dc2fc7e86dab3/scripts/test_rust_reconciliation.py#L63-L96) · F24-051～055、123 | 预览保持源不变，核对停用、离职、撤销绑定、移除授权和冲突时保持隔离，复核放行边界 | 另见本批三用户读回，未将变更后旧副本重新上线 |
+| [legacy_auth](https://github.com/wanguo99/codex-rc/blob/cae2643a52434faa51f41bb3566dc2fc7e86dab3/scripts/test_rust_legacy_auth.py#L81-L226)、[transfer](https://github.com/wanguo99/codex-rc/blob/cae2643a52434faa51f41bb3566dc2fc7e86dab3/scripts/test_rust_transfer.py#L207-L240) · F24-112、121～124 | 3 的歧义批准停用，23、24 核对旧设备与用户索引。移交复核来源、目标、设备失效和撤权 | `sameHost=true`，仅同机 Linux |
+| [prepare_upgrade](https://github.com/wanguo99/codex-rc/blob/cae2643a52434faa51f41bb3566dc2fc7e86dab3/scripts/test_rust_prepare_upgrade.py#L117-L219)、[upgrade_cli](https://github.com/wanguo99/codex-rc/blob/cae2643a52434faa51f41bb3566dc2fc7e86dab3/scripts/test_rust_upgrade_cli.py#L23-L49) · F24-142～152 | 21～24 新建隔离 25，包含已提交的个人库 WAL。20、25、持锁、未放行及待确认操作等在备份前拒绝。个人库异常不发布目标 | 会产生备份，原有文件与新增材料分别核对 |
+| [upgrade_rehearsal](https://github.com/wanguo99/codex-rc/blob/cae2643a52434faa51f41bb3566dc2fc7e86dab3/scripts/test_rust_upgrade_rehearsal.py#L393-L398) · F24-153 | [候选单文件](https://github.com/wanguo99/codex-rc/blob/cae2643a52434faa51f41bb3566dc2fc7e86dab3/scripts/rust_upgrade_rehearsal.py#L447-L478)对 25 不迁移，24 走准备升级，21～23 的纯主库夹具走备份暂存升级。跨版明确放行，源不变 | 备份使用 Python 参考实现，未实际更新部署 |
+| [restore_triggers](https://github.com/wanguo99/codex-rc/blob/cae2643a52434faa51f41bb3566dc2fc7e86dab3/scripts/test_rust_restore_triggers.py#L89-L195) · F07-020、021 | 原生建库的登录、工作台、强制改密、失败及并发路径均完成 | 导入目标另测，INT-016 保持未过 |
 
 ## 离线入口及失败保护
 
 | 输入与入口 | 007 C、D 的实测 | 边界 |
 | --- | --- | --- |
 | Python 21、22、23、24、25 普通 `--check`，F24-050 | 两个程序分别检查 5 份无 Rust 标记的停服副本，全部退出 1、标准输出为空，输入文件和元数据不变 | 仅非交互检查。返回首次设置需交互终端，不能证明按版本区分，也未试交互启动旧目录 |
-| Python 24、25 显式 `import-python`，F24-047～051 | [原有成对试验](migration-offline.json)的同一输入能导入独立 25 目录，旧登录失效，保持隔离 | 24 只验离线副本。跨实现双端业务和整套回退只测 25 |
+| Python 24、25 显式 `import-python`，F24-047～051 | [原有成对试验](migration-offline.json)的同一输入能导入独立 25 目录，旧登录失效，保持隔离 | 21～24 的版本导入另有服务脚本，跨实现双端业务和整套回退只测 25 |
 | 以 Python 25 为基准，缺主库、个人库损坏、主库版本改为 99、目标占用、父目录只读及导入中断 | [个人资料专项](personal.json)两程序各 5 项预期拒绝。各自中断后无正式目录，留下 2 个私有暂存目录，同名重试得到隔离目标 | 与准备升级的中断分开。未证明产品自动删除残留 |
 | Python 24 缺失备份，F24-044～049 | [各 4 次拒绝](../../../integration/migration_review_probe.py#L56-L93)分别缺备份目录、数据库、清单或封装文件。实际调用 `stage-restore --upgrade` 均退出 1，无正式目标或其他目录变化。随后换成完整副本可向同一位置恢复 | 每份从 24 到 25，隔离。逐号核对 3 条操作，确认所属授权，旧登录清零。没有个人库 |
 | Python 24 损坏个人库，F24-149 | [截断与完好对照](migration-offline.json)中，损坏时准备失败，只保留可校验的 24 备份。完好输入准备到隔离 25 并保留个人设置 | 对照输入独立，不以失败分支证明已升级 |
@@ -69,7 +85,7 @@
 
 ## 复算与重放
 
-仓库根目录运行下列只读检查。复算核验四组程序、首次失败、独立复测、阶段顺序、三时点计数、版本、输入摘要和离线结果，不启动产品。
+仓库根目录运行下列只读检查。复算核验四组程序、首次失败、独立复测、阶段顺序、三时点计数、版本、输入摘要和离线结果，不启动产品。服务部分还核对 15 个入口、回归驱动、采集器和候选演练脚本摘要，以及两组采集摘要。重放单项可按[服务对照](../../../integration/README.md#服务对照)以 007 固定提交分别指定 `--pair C`、`--pair D` 和 `--suite`。单项复验使用新目录，不替换完整服务记录。
 
 ```bash
 python3 -EsB integration/migration_review.py
