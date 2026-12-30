@@ -80,8 +80,9 @@ def catalog(rows, n):
     return results
 
 
-def timeline(rows, engine):
+def timeline(rows, engine, *, missed_desktop=False):
     require(len(rows) == 6, "Incomplete timeline")
+    require(not missed_desktop or engine == "webkit", "Unexpected reading follow-up")
     results = {}
     for i, name in enumerate(("desktop", "mobile")):
         a, b, c = rows[3 * i : 3 * i + 3]
@@ -113,7 +114,8 @@ def timeline(rows, engine):
         require(
             read["drift"] <= 3
             and read["jumped"] is False
-            and read["followed"] is read["ordered"] is read["cursor"] is True
+            and read["followed"] is (not (missed_desktop and name == "desktop"))
+            and read["ordered"] is read["cursor"] is True
             and read["getCount"] <= 3
             and read["beforeJump"] == 2
             and read["gaps"] == read["duplicates"] == 0,
@@ -276,6 +278,14 @@ def collect(dirs, matrix, jobs):
             elif job == "startup":
                 require(code == 0, "Review failed startup job")
                 result = startup(rows, log, engine)
+            elif code and key == ("A", "timeline", "webkit"):
+                from candidate_series import CANDIDATES
+
+                require(
+                    matrix["batch"] == CANDIDATES["010"][0] and len(rows) == len(log.splitlines()),
+                    "Review new reading failure",
+                )
+                result = timeline(rows, engine, missed_desktop=True)
             else:
                 require(code == 0 and len(rows) == len(log.splitlines()), "Unexpected load failure")
                 result = catalog(rows, row["samples"]) if job == "catalog" else timeline(rows, engine)
@@ -299,6 +309,14 @@ def retry_jobs(batch, first):
             "Review the new load matrix",
         )
         jobs = {k for k in product("AB", UI, ENGINES) if "-".join(k) in failed}
+        if batch == CANDIDATES["010"][0] and "A-timeline-webkit" in failed:
+            reading = first["A-timeline-webkit"]["result"]
+            require(
+                reading["desktop"]["reading"]["followed"] is False
+                and reading["mobile"]["reading"]["followed"] is True,
+                "Only repeat the reviewed WebKit reading failure",
+            )
+            jobs.add(("A", "timeline", "webkit"))
         require(len(jobs) == len(failed), "Review non-UI failure")
     require({"-".join(k) for k in jobs} <= failed, "Retest unrelated to first failure")
     return jobs

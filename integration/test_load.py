@@ -140,6 +140,27 @@ class Load(unittest.TestCase):
             for item in (dict(switching=switching), dict(reading=reading), sent)
         ]
         self.assertEqual(timeline(rows, "chromium")["desktop"]["delivery"]["writes"], 101)
+        webkit = deepcopy(rows)
+        for i in (0, 3):
+            webkit[i]["switching"].update(switches=20, subscribed=20)
+        for row in webkit:
+            row["engine"] = "webkit"
+        webkit[1]["reading"] = reading | dict(followed=False)
+        with self.assertRaises(ValueError):
+            timeline(webkit, "webkit")
+        observed = timeline(webkit, "webkit", missed_desktop=True)
+        self.assertFalse(observed["desktop"]["reading"]["followed"])
+        from candidate_series import CANDIDATES
+
+        first = {"A-timeline-webkit": dict(exit=1, result=observed)}
+        self.assertEqual(retry_jobs(CANDIDATES["010"][0], first), {("A", "timeline", "webkit")})
+        with self.assertRaises(ValueError):
+            retry_jobs(CANDIDATES["010"][0], {"B-timeline-webkit": first["A-timeline-webkit"]})
+        for change in (dict(followed=True), dict(gaps=1), dict(duplicates=1), dict(drift=4)):
+            invalid = deepcopy(webkit)
+            invalid[1]["reading"].update(change)
+            with self.assertRaises(ValueError):
+                timeline(invalid, "webkit", missed_desktop=True)
         for key, value in (("paintP95", 100.01), ("writes", 102), ("missing", 1)):
             with self.assertRaises(ValueError):
                 timeline([*rows[:-1], rows[-1] | {key: value}], "chromium")
