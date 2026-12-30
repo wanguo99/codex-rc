@@ -75,3 +75,9 @@ python3 -EsB integration/selection_015.py publish integration/batches/015.json "
 | D Chromium 与 Firefox 触摸各 1 次发送前预检 | 通过 `FE8.H088.goal` 后等待超时 | 2 次均通过，保留 INT-045 的首次等待中断 |
 
 另做的撤下观察使用另一套断言，单独计数。使用[同批执行入口](../../../integration/paired.py)和[汇总工具](../../../integration/rollup.py)时，按各文件的 `case`、`engine`、`view` 选取输入并保留两个独立运行目录。
+
+## 工程复核
+
+[D 首轮](engineering-D-first.json)在桌面配色读取中断。随后在新目录从相同来源重新构建，原样执行，工作台 695 项全部通过，桌面配色检查越过 [INT-066](../../issues/INT-066.md) 的原断点。首轮失败仍保留，复验通过无法确定当时是否有时序问题。
+
+[B 工程记录](engineering-B.json)和 [D 工程记录](engineering-D.json)中的程序均与各自的同批构建逐字节一致。两组各有 1420 个归档的前端 TAP 检查通过，其中 FE13 有 385 个。两组 Python 各 1,011 项，跳过 10 项。[质量核对](quality.json)另列 Cargo 通过 499 项、忽略 4 项。B 退出 0，D 到达可信审计后退出 2，仍缺 [INT-018](../../issues/README.md) 所需的完整审计材料。
