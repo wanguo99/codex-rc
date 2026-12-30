@@ -1,6 +1,7 @@
 import { detectReplacement, notifyLoginChange, rememberDevice } from '../../browserLogin'
 import {
   request,
+  waitForRetryPaint,
   AUTH_EXPIRED,
   bindSessionDevice,
   bindMutationReadiness,
@@ -38,6 +39,12 @@ export const identityPort: IdentityPort = {
   expiredEvent: AUTH_EXPIRED,
   logout: exchange,
   async identity(signal: AbortSignal): Promise<AuthState> {
+    const pending = waitForRetryPaint(signal)
+    if (pending) {
+      // A device can be rebound between the frame callback and this continuation.
+      signal = await pending
+      signal.throwIfAborted()
+    }
     // Serialize the initial Set-Cookie across same-origin pages. All later
     // login decisions are independently serialized in the database.
     const read = () => request<Schema<'SessionView'>>('/api/v2/auth/session', undefined, 'GET', signal)

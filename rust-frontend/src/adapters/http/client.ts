@@ -75,6 +75,28 @@ function delay(ms: number, signal?: AbortSignal) {
   })
 }
 
+// A degraded workspace can start identity verification while its regular
+// reads are already waiting for paint. Reuse the existing wake-up without
+// starting a new timer, taking the browser login lock or approving a write.
+let waitingForPaint: { readers: number; resume: Set<() => void> } | undefined
+export function waitForRetryPaint(owner: AbortSignal) {
+  const waiting = waitingForPaint?.resume
+  if (!waiting || !sessionDevice || !readConnectionLost || document.visibilityState !== 'visible') return
+  // Keep this device generation through both the wake-up and the lock queue.
+  const signal = AbortSignal.any([owner, readLifetime.signal])
+  return new Promise<AbortSignal>((resolve, reject) => {
+    signal.throwIfAborted()
+    const ready = () => {
+      waiting.delete(ready)
+      signal.removeEventListener('abort', ready)
+      if (signal.aborted) reject(signal.reason)
+      else resolve(signal)
+    }
+    waiting.add(ready)
+    signal.addEventListener('abort', ready, { once: true })
+  })
+}
+
 // A cancelled GET can reject while the old document is still visible. Let
 // the next paint confirm it can resume. Never depend on a frame arriving.
 function retryFrame(signal: AbortSignal, maxWait: number) {
@@ -85,10 +107,18 @@ function retryFrame(signal: AbortSignal, maxWait: number) {
     return
   return new Promise<void>((resolve, reject) => {
     signal.throwIfAborted()
+    const waiting = (waitingForPaint ??= { readers: 0, resume: new Set() })
+    waiting.readers++
     const finish = () => {
       clearTimeout(timer)
       window.cancelAnimationFrame(frame)
       signal.removeEventListener('abort', finish)
+      waiting.readers--
+      // One read may be revoked while its peers still await the same paint.
+      if (waitingForPaint === waiting && (!signal.aborted || !waiting.readers)) {
+        waitingForPaint = undefined
+        for (const ready of waiting.resume) ready()
+      }
       if (signal.aborted) reject(signal.reason)
       else resolve()
     }

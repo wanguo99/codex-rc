@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { getEventListeners } from 'node:events'
 import test from 'node:test'
 import { setImmediate } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
@@ -26,6 +27,7 @@ const {
   uploadFile,
 } = await vite.ssrLoadModule('/src/adapters/http/client.ts')
 
+const { identityPort } = await vite.ssrLoadModule('/src/adapters/v2/identity.ts')
 const { readRetryDelay } = await vite.ssrLoadModule('/src/shared/requestFailure.ts')
 
 test.beforeEach((t) => {
@@ -713,4 +715,144 @@ test('an interrupted write never schedules a frame or a retry', async (t) => {
   await tick(5000)
   assert.equal(frames.size, 0)
   assert.deepEqual(attempts, [[thread + '/messages', 'POST']])
+})
+
+function navigationWithRecovery(t) {
+  const f = navigationRetry(t)
+  const locks = []
+  const identity = (signal) => identityPort.identity(signal)
+  Object.defineProperty(navigator, 'locks', {
+    configurable: true,
+    value: {
+      async request(name, { signal }, read) {
+        signal.throwIfAborted()
+        assert.equal(name, 'codex-rc.browser')
+        locks.push(Date.now())
+        return read()
+      },
+    },
+  })
+  globalThis.history = {
+    state: {},
+    replaceState(next) {
+      this.state = next
+    },
+  }
+  t.after(() => {
+    delete globalThis.history
+    delete navigator.locks
+  })
+  let interrupted = true
+  f.next.mock.mockImplementation(async (path, { method }) => {
+    f.attempts.push([path, method])
+    if (interrupted) throw new TypeError('interrupted')
+    return Response.json(path === session ? { authenticated: false } : { ready: true })
+  })
+  return {
+    ...f,
+    locks,
+    identity,
+    recover() {
+      interrupted = false
+    },
+  }
+}
+
+for (const mode of [
+  'paint',
+  'deadline',
+  'rebind',
+  'same turn invalidation',
+  'peer cancelled',
+  'last cancelled',
+  'anonymous',
+  'hidden',
+]) {
+  test('identity and a suspended GET: ' + mode, async (t) => {
+    const { url, attempts, frames, tick, locks, identity, recover } = navigationWithRecovery(t)
+    const peer = new AbortController()
+    const own = new AbortController()
+    const caller = new AbortController()
+    if (mode === 'anonymous') bindSessionDevice(null, true)
+    const first = request(mode === 'anonymous' ? session : url, undefined, 'GET', own.signal).catch((e) => e)
+    const second =
+      mode === 'peer cancelled' ? request(url, undefined, 'GET', peer.signal).catch((e) => e) : null
+    await setImmediate()
+    await tick(350)
+    assert.equal(frames.size, second ? 2 : 1)
+    recover()
+    if (mode === 'hidden') document.visibilityState = 'hidden'
+    const work = identity(caller.signal).catch((e) => e)
+    await setImmediate()
+    const early = locks.length
+    if (mode === 'anonymous' || mode === 'hidden') {
+      assert.equal((await work).authenticated, false)
+      assert.equal(early, 1)
+      own.abort()
+      assert.equal((await first).name, 'AbortError')
+      assert.equal(frames.size, 0)
+      return
+    }
+    if (mode === 'deadline') {
+      caller.abort(new DOMException('expired', 'TimeoutError'))
+    } else if (mode === 'rebind') bindSessionDevice('fixture-page', true)
+    else if (mode === 'peer cancelled') {
+      peer.abort()
+      assert.equal((await second).name, 'AbortError')
+      await setImmediate()
+      assert.equal(locks.length, 0)
+      assert.equal(frames.size, 1)
+    } else if (mode === 'last cancelled') own.abort()
+    for (const run of [...frames.values()]) run()
+    if (mode === 'same turn invalidation') bindSessionDevice('fixture-page', true)
+    const result = await work
+    const original = await first
+    assert.equal(early, 0)
+    assert.equal(frames.size, 0)
+    if (mode === 'deadline' || mode === 'rebind' || mode === 'same turn invalidation') {
+      if (mode === 'deadline') assert.equal(result.name, 'TimeoutError')
+      else {
+        assert.equal(result.status, 409)
+        assert.equal(original.status, 409)
+      }
+      assert.deepEqual(locks, [])
+      assert.equal((await identity(new AbortController().signal)).authenticated, false)
+    } else {
+      assert.equal(result.authenticated, false)
+      if (mode === 'last cancelled') assert.equal(original.name, 'AbortError')
+      else assert.equal(original.ready, true)
+    }
+    await tick(6000)
+    assert.equal(locks.length, 1)
+    assert.equal(attempts.filter(([path]) => path === session).length, 1)
+  })
+}
+
+test('rebinding the device in the login lock queue cancels the old identity read', async (t) => {
+  const { url, attempts, frames, tick, identity, recover } = navigationWithRecovery(t)
+  const active = request(url)
+  await setImmediate()
+  await tick(350)
+  recover()
+  const gate = Promise.withResolvers()
+  let queued
+  t.mock.method(navigator.locks, 'request', async (name, { signal }, read) => {
+    assert.equal(name, 'codex-rc.browser')
+    queued = signal
+    await gate.promise
+    signal.throwIfAborted()
+    return read()
+  })
+  const check = identity(new AbortController().signal)
+  await setImmediate()
+  assert.equal(queued, undefined)
+  for (const frame of [...frames.values()]) frame()
+  assert.equal((await active).ready, true)
+  assert.equal(queued.aborted, false)
+  assert.equal(getEventListeners(queued, 'abort').length, 0)
+  bindSessionDevice('fixture-page', true)
+  assert.equal(queued.aborted, true)
+  gate.resolve()
+  await assert.rejects(check, { status: 409 })
+  assert.ok(attempts.every(([path]) => path !== session))
 })

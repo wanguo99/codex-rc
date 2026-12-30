@@ -22,7 +22,7 @@
     "test:session-list": "node --test tests/session-list-store.mjs tests/reading-positions.mjs tests/navigation.mjs tests/history-plan-projection.mjs",
     "test:domain": "node --experimental-strip-types --test tests/domain.mjs tests/startup-runtime.mjs",
     "test:auth-coordinator": "node --experimental-strip-types --test tests/auth-coordinator.mjs",
-    "test:http": "node --test tests/http-transport.mjs tests/http-workspace.mjs",
+    "test:http": "node --test tests/http-transport.mjs tests/http-workspace.mjs tests/recovery-frame.mjs",
     "test:recovery": "node --test --test-concurrency=1 tests/runtime-recovery.mjs tests/runtime-bookmarks.mjs tests/runtime-boundaries.mjs",
     "test:runtime": "node --experimental-strip-types --test tests/workspace-runtime.mjs tests/workspace-recovery.mjs tests/workspace-cleanup.mjs tests/workspace-queries.mjs",
     "test:auth-inventory": "node tests/auth-call-inventory.mjs",
