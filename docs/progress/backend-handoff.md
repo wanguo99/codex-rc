@@ -12,6 +12,14 @@
 
 联调请在独立目录固定含修复的后端，重建 C、D 并跑 `clients`、`creation-paths`，三内核各桌面及触摸。核对 W11-043 手动再读、W11-044 保留末页新增路径和原选择、隐藏续读并出现提示，刷新与目标代次切换不串页。保留 001、006 原始失败，由联调另行复验和关闭。
 
+### INT-025 执行记录
+
+后端修复 `d203af0ed660a75f85fe633496571f9933af7009`，包含 INT-024。[H109](../../rust/src/catalog/history.rs#L349) 在用户、工作区、目标代次、会话、轮次及归档范围下使用[同一遍历的公开后继](../../rust/src/tokens/walk.rs#L31)。单次聚合中的停滞仍拒绝并返回 409。多页回环仍返回 200 和原先的后继，供两个 Web 在合并前拒收，原位置可手动重试。没有自动重放、恢复历史会话或改变消息页游标。
+
+旧 Rust 在[历史中间轮次](../../scripts/test_rust_history_pages.py#L323)的甲乙甲断言失败。加强跨账号检查时夹具未初始化另一账号，修正夹具后，用隔离 SSH 和主线 `315a1e8b` 分别跑 `test_rust_history_pages.py` 的 `activity_cycle`、`activity`、`sparse`，Python、Rust 共 6 例及 12 个 HTTP 操作模型通过。中间、最新、当前轮次各核对首读范围错误、停滞、回环、手动恢复到尾，位置 30、60 各读两次。同账号另一设备可继续，跨账号、目标、会话、轮次、归档视图、重连后旧位置均拒绝。Rust 格式、Clippy、历史单测 15 项、构建和专项 Ruff 通过。
+
+独立联调同批 C、D 各跑三内核两视口。先用 `integration/paired.py` 选 `creation-paths activity-history activity-earlier`，再另起目录选 `trace-activity-history trace-activity-earlier`，两次保留 `clients` 先导和 `rollup.py` 回读。检查历史中间及最新轮次、实时当前轮次的错误提示、行数与按钮。仅手动恢复后前插、去重、清错并到尾。沿用原生请求计数与零创建断言，保留 001、006 原始结果。
+
 ### 基线历史
 
 [BASE-08](backend-baseline.md#base-08-接收端最终回归) 已完成，开发基线升级 8/8。以接收提交 `c8e2930646b3843bef6442ae21f1761d38f58888` 同版重建、采集和检查。Linux x64 的普通 Rust 程序 SHA-256 为 `a15dcc9f29276905c1e5f6f41066b6a9528406e8ac265d77acd5248827b95da3`，与配置 C 的程序逐字节一致。最终交接只改文档。请按[接收端复现](backend-baseline.md#接收端复现)使用固定提交，分开保存每次构建和运行证据。
