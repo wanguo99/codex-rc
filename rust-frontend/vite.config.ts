@@ -36,8 +36,9 @@ function skipLoadedPreloads(): Plugin {
   const ready = new Map<string, Set<string>>()
   const importOnly = new Set<string>()
   // A failed modulepreload can be retried by import() when the stylesheet
-  // arrives later. These dialogs expose one failure and a manual refresh.
-  const dialogs = new Set([
+  // arrives later. These entries expose one failure and a manual refresh.
+  // A second terminal request could consume a still-live preconnection.
+  const manualRetry = new Set([
     'SessionManagement',
     'SessionMenuEditor',
     'SessionBatchPanel',
@@ -48,6 +49,10 @@ function skipLoadedPreloads(): Plugin {
     'ManagementPanel',
     'TutorialPanel',
     'TaskProgress',
+    'SshTerminal',
+    'HistorySearchPanel',
+    'QuotaDetailsDialog',
+    'ModelPermissionsDialog',
   ])
   return {
     name: 'codex-rc-skip-loaded-preloads',
@@ -70,7 +75,7 @@ function skipLoadedPreloads(): Plugin {
     // Vite writes the preload arrays after Rollup hashes the host. Keep this
     // new policy separate from previously cached versions of the same code.
     augmentChunkHash(chunk) {
-      if (chunk.dynamicImports.length) return 'static-preloads-v3'
+      if (chunk.dynamicImports.length) return 'static-preloads-v4'
     },
     generateBundle: {
       order: 'pre',
@@ -79,7 +84,7 @@ function skipLoadedPreloads(): Plugin {
         importOnly.clear()
         for (const host of Object.values(bundle)) {
           if (host.type !== 'chunk') continue
-          if (dialogs.has(host.name)) importOnly.add(host.fileName)
+          if (manualRetry.has(host.name)) importOnly.add(host.fileName)
           if (!host.dynamicImports.length) continue
           if (host.name === 'TaskProgress') host.dynamicImports.forEach((path) => importOnly.add(path))
           const loaded = new Set<string>()

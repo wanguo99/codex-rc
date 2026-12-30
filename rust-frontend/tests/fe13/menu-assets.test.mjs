@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { setTimeout as delay } from 'node:timers/promises'
 import { withWorkspaceFixture } from '../workspace/fixture.mjs'
 import { loginWorkspace } from '../workspace/login.mjs'
-import { openSessionMenu } from '../session-inspection.mjs'
+import { openSessionActions, openSessionMenu } from '../session-inspection.mjs'
 
 const button = (scope, name) => scope.getByRole('button', { name, exact: true })
 const menu = (page) => page.getByRole('dialog', { name: '会话管理', exact: true })
@@ -105,6 +106,81 @@ for (const [name, label, message = '会话操作'] of [
         ],
         [[], [], [], [], []],
       )
+    }),
+  )
+}
+
+test('W23-008 a late terminal stylesheet cannot retry the script or open a PTY after a failure', (t) =>
+  withWorkspaceFixture(
+    async (ctx) => {
+      const { page } = ctx
+      page.setDefaultTimeout(7000)
+      ctx.updateAttention(false, undefined, false)
+      const closed = Promise.withResolvers()
+      let connections = 0
+      const frames = []
+      await page.routeWebSocket('**/api/v2/terminal', (ws) => {
+        connections++
+        ws.onClose(() => closed.resolve(true))
+        ws.onMessage((data) => frames.push(typeof data === 'string' ? JSON.parse(data).type : 'input'))
+      })
+      await loginWorkspace(ctx)
+      await ctx.sessionRow('项目 A').locator('.thread-row').click()
+      const editor = page.getByLabel('会话消息输入')
+      await editor.fill('保留草稿')
+      const { observation, replay } = await failFirstScript(page, 'SshTerminal', button(page, 'SSH 终端'))
+      const error = page.getByText('终端加载失败，请刷新页面后重试。', { exact: true })
+      await Promise.race([error.waitFor(), replay])
+      t.diagnostic(JSON.stringify(observation))
+      assert.equal(observation.scripts, 1)
+      assert.ok(await error.isVisible())
+      assert.ok(await Promise.race([closed.promise, delay(5000, false, { ref: false })]))
+      await page.getByText('正在打开 SSH 终端…', { exact: true }).waitFor({ state: 'detached' })
+      assert.equal(await page.getByRole('region', { name: 'SSH 终端', includeHidden: true }).count(), 0)
+      assert.equal(await editor.inputValue(), '保留草稿')
+      assert.equal(connections, 1)
+      assert.deepEqual([frames, ctx.commandWrites, ctx.interactionWrites], [[], [], []])
+    },
+    { terminal: true },
+  ))
+
+for (const [name, message] of [
+  ['HistorySearchPanel', '历史搜索'],
+  ['QuotaDetailsDialog', '账户额度'],
+  ['ModelPermissionsDialog', '模型与权限设置'],
+]) {
+  test(name + ' keeps the original focus and input when its first script fails before CSS', (t) =>
+    withWorkspaceFixture(async (ctx) => {
+      const { page } = ctx
+      page.setDefaultTimeout(7000)
+      ctx.updateAttention(false, undefined, false)
+      await loginWorkspace(ctx)
+      await ctx.sessionRow('项目 A').locator('.thread-row').click()
+      const editor = page.getByLabel('会话消息输入')
+      await editor.fill('保留草稿')
+      const query = page.getByLabel('查找已加载消息')
+      const history = name === 'HistorySearchPanel'
+      if (history) {
+        await button(await openSessionActions(page), '查找消息').click()
+        await query.fill('最近消息')
+      }
+      const trigger = history
+        ? button(page, '搜索更早历史')
+        : name === 'QuotaDetailsDialog'
+          ? page.getByRole('button', { name: /额度 75% · 60%/ })
+          : button(page, '模型与权限：fixture-model')
+      await trigger.waitFor()
+      const { observation, replay } = await failFirstScript(page, name, trigger)
+      const error = page.getByText(message + '加载失败，请刷新页面后重试。', { exact: true })
+      await Promise.race([error.waitFor(), replay])
+      t.diagnostic(JSON.stringify(observation))
+      assert.equal(observation.scripts, 1)
+      assert.ok(await error.isVisible())
+      assert.ok(await trigger.evaluate((node) => document.activeElement === node && !node.closest('[inert]')))
+      assert.equal(await page.getByRole('dialog').count(), 0)
+      assert.equal(await editor.inputValue(), '保留草稿')
+      if (history) assert.equal(await query.inputValue(), '最近消息')
+      assert.deepEqual([ctx.commandWrites, ctx.settingsWrites, ctx.interactionWrites], [[], [], []])
     }),
   )
 }
