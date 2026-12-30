@@ -1,6 +1,32 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { checkDestination, observeUpload } from './upload-observer.mjs'
+import { checkDestination, checkExpiryOwner, observeUpload } from './upload-observer.mjs'
+
+for (const late of [false, true]) {
+  test('INT-067: attribute the actual 401 to ' + (late ? 'H101' : 'H086'), () => {
+    const scope = ['east', 'epoch', 'same']
+    const cwd = '/fixture/project'
+    const refresh = { name: 'readCommandControl', scope, cwd }
+    const directory = { name: 'readProjectDirectory', scope, start: 1, end: 2 }
+    const failure = { error: 'expired', errorStatus: 401 }
+    const calls = late
+      ? [
+          refresh,
+          { ...directory, cwd, aborted: false },
+          { name: 'uploadProjectFile', scope, start: 3, end: 4, ...failure },
+        ]
+      : [refresh, { ...directory, ...failure }]
+    const reads = [200, late ? 200 : 401]
+    const verify = (items, wire = reads) => checkExpiryOwner(items, wire, scope, cwd, late)
+    assert.equal(verify(calls), 1)
+    assert.throws(() => verify(calls, reads.slice(1)), assert.AssertionError)
+    assert.throws(() => verify(calls, [...reads, 200]), assert.AssertionError)
+    const rejected = [...calls.slice(0, -1), { ...calls.at(-1), errorStatus: 409 }]
+    assert.throws(() => verify(rejected), assert.AssertionError)
+    assert.throws(() => verify([{ ...refresh, ...failure }, ...rejected.slice(1)]), assert.AssertionError)
+    assert.throws(() => verify([{ ...refresh, cwd: undefined }, ...calls.slice(1)]), assert.AssertionError)
+  })
+}
 
 for (const wait of ['neither', 'directory', 'receipt']) {
   test(

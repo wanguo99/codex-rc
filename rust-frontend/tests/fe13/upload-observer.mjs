@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 
-// Run only inside the mock workspace. Observe the mounted ports, without
+// Run only inside isolated fixtures. Observe the mounted ports, without
 // changing the bundle or inferring a GET's purpose from its URL or timing.
 export function observeUpload(hold) {
   function mountedPort(node) {
@@ -29,7 +29,14 @@ export function observeUpload(hold) {
       bodies.push(body.arrayBuffer().then((data) => [body.name, Array.from(new Uint8Array(data))]))
     return send.call(this, body)
   }
-  window.destination = { calls, bodies, release: pending.resolve }
+  window.destination = {
+    calls,
+    bodies,
+    release: pending.resolve,
+    async refresh(scope) {
+      await port.readCommandControl(scope, new AbortController().signal)
+    },
+  }
   for (const name of ['readCommandControl', 'readProjectDirectory', 'uploadProjectFile']) {
     const invoke = port[name]
     if (typeof invoke !== 'function') throw new Error('Missing port ' + name)
@@ -51,12 +58,38 @@ export function observeUpload(hold) {
         return reply
       } catch (e) {
         call.error = e.message
+        if (Number.isInteger(e.status)) call.errorStatus = e.status
         throw e
       } finally {
         if (name !== 'readCommandControl') call.end = ++order
       }
     }
   }
+}
+
+// Expiry tests include a separate successful control read at the same URL.
+// A 401 on that read plus e.g. a rejected directory scope is not equivalent.
+export function checkExpiryOwner(calls, reads, scope, cwd, late) {
+  for (const call of calls) assert.deepEqual(call.scope, scope)
+  const refreshes = calls.filter((c) => c.name === 'readCommandControl')
+  assert.ok(refreshes.length > 0)
+  for (const c of refreshes) assert.deepEqual(c, { name: 'readCommandControl', scope, cwd })
+  const steps = calls.filter((c) => c.name !== 'readCommandControl')
+  assert.deepEqual(
+    steps.map((c) => [c.name, c.start, c.end, c.errorStatus, !!c.error]),
+    late
+      ? [
+          ['readProjectDirectory', 1, 2, undefined, false],
+          ['uploadProjectFile', 3, 4, 401, true],
+        ]
+      : [['readProjectDirectory', 1, 2, 401, true]],
+  )
+  if (late) {
+    assert.equal(steps[0].cwd, cwd)
+    assert.equal(steps[0].aborted, false)
+  }
+  assert.deepEqual(reads, [...refreshes.map(() => 200), late ? 200 : 401])
+  return refreshes.length
 }
 
 export function checkDestination(calls, wire, expected) {
