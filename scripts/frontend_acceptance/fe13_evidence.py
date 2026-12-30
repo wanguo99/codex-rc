@@ -3,6 +3,8 @@
 Each group supplies a private lab path relative to the repository, the ordered lists of
 browser, replay and services run directory names (under lab/.local) and browser retry pairs.
 Input order is significant for the last recorded attempt of each Python scenario.
+For a full audit list every run in each lab, including unsuccessful retries.
+Use the individual channel tools for subsets and a separate lab for unrelated probes.
 Suite selections describe execution scope, independently of failures and eligibility.
 An observation may be an HTTP trigger or a negative, derived or counterexample label.
 An ineligible hit alone never supplies an observation. Python labels can overlap.
@@ -249,6 +251,25 @@ def validate_manifest(manifest):
                 )
 
 
+def check_run_folders(manifest, channels=("browser", "replay", "services")):
+    """A complete task selection can still omit a whole attempt in a second folder."""
+    prefixes = {"browser": "fe-", "replay": "fe13-replay-", "services": "fe11-"}
+    for group, request in manifest.items():
+        local = ROOT / request["lab"] / ".local"
+        require(local == local.resolve() and local.is_dir(), "Expected private lab results")
+        entries = list(local.iterdir())
+        for channel in channels:
+            expected = {Path(name).name for name in request[channel]}
+            found = set()
+            for path in entries:
+                if not path.name.startswith(prefixes[channel]):
+                    continue
+                require(not path.is_symlink(), "Linked run directory")
+                if path.is_dir():
+                    found.add(path.name)
+            require(found == expected, f"Missing or unlisted {group} {channel} runs")
+
+
 def expected_suites(group):
     """A pure Node suite needs one run. Mixed suites still need each browser."""
     require(group in GROUPS, "Unknown group")
@@ -353,6 +374,7 @@ def audit_exit(summary):
 
 def collect(commit, manifest):
     validate_manifest(manifest)
+    check_run_folders(manifest)
     batches = {"services": {}, "replay": {}}
     summary = dict(checkout=commit, engines=CORES, groups={})
     nodes = {}
@@ -400,6 +422,7 @@ def collect(commit, manifest):
     summary["exit"] = audit_exit(summary)
     data = b"".join(encoded(row) for row in compact(rows))
     summary["indexSha256"] = sha256(data).hexdigest()
+    check_run_folders(manifest)
     return summary, data
 
 

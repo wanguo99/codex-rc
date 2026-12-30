@@ -376,6 +376,7 @@ def load(data, summary_bytes, observed):
 
 def collect(manifest, summary_bytes, observed):
     evidence.validate_manifest(manifest)
+    evidence.check_run_folders(manifest, CHANNELS)
     summary = decode(summary_bytes)
     jobs = []
     for channel in CHANNELS:
@@ -391,6 +392,7 @@ def collect(manifest, summary_bytes, observed):
             audit, details, _ = evidence.history.audit(summary["checkout"], batches, require_all=True)
         require(audit == summary[channel], "Different Python selection")
         jobs.extend(project(channel, audit, details, batches))
+    evidence.check_run_folders(manifest, CHANNELS)
     return encode(summary_bytes, observed, jobs)
 
 

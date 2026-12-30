@@ -2,7 +2,9 @@
 
 import json
 from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 import fe13_evidence as review
 
@@ -73,6 +75,59 @@ def anchor(wid, run=2, group="A", kind="assertion", **extra):
         w=wid,
         **extra,
     )
+
+
+class ManifestFolders(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(self.enterContext(TemporaryDirectory())).resolve()
+        self.enterContext(patch.object(review, "ROOT", self.root))
+        self.data = manifest()
+        for request in self.data.values():
+            local = self.root / request["lab"] / ".local"
+            for channel in ("browser", "services", "replay"):
+                for name in request[channel]:
+                    (local / Path(name).name).mkdir(parents=True)
+            (local / "tmp").mkdir()
+            (local / "fe13-history.jsonl").touch()
+        self.b = self.root / self.data["B"]["lab"] / ".local"
+
+    def test_complete_sets_include_all_attempts_but_not_other_private_files(self):
+        review.validate_manifest(self.data)
+        review.check_run_folders(self.data)
+        for name, channel in (
+            ("fe-history-third-run", "browser"),
+            ("fe11-B-third-run", "services"),
+            ("fe13-replay-B-third-run", "replay"),
+        ):
+            with self.subTest(channel=channel):
+                (self.b / name).mkdir()
+                with self.assertRaisesRegex(ValueError, f"unlisted B {channel}"):
+                    review.collect("a" * 40, self.data)
+                self.data["B"][channel].append(name)
+                review.check_run_folders(self.data)
+
+    def test_missing_or_linked_attempt_and_extra_attempt_from_another_group(self):
+        run = self.b / "fe11-B-a"
+        run.rmdir()
+        with self.assertRaisesRegex(ValueError, "Missing"):
+            review.check_run_folders(self.data)
+        run.symlink_to(self.b / "tmp", target_is_directory=True)
+        with self.assertRaisesRegex(ValueError, "Linked"):
+            review.check_run_folders(self.data)
+        run.unlink()
+        run.mkdir()
+        (self.b / "fe11-A-x").mkdir()
+        with self.assertRaisesRegex(ValueError, "unlisted B services"):
+            review.check_run_folders(self.data)
+
+    def test_python_only_reaudit_rejects_incomplete_python_scope(self):
+        import fe13_failures
+
+        (self.b / "fe-history-diagnostic").mkdir()
+        review.check_run_folders(self.data, fe13_failures.CHANNELS)
+        (self.b / "fe13-replay-B-extra").mkdir()
+        with self.assertRaisesRegex(ValueError, "unlisted B replay"):
+            fe13_failures.collect(self.data, b"{}", {})
 
 
 class EvidenceTests(unittest.TestCase):
