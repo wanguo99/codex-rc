@@ -21,3 +21,21 @@ do
   cmp ".local/ledger-007/$file" "docs/comparison/007/ledger/$file"
 done
 ```
+
+## 四组交集与末次观察
+
+[同一批构建](../../acceptance/007/matrix.json)的 A、B 使用 Python，C、D 使用 Rust。A、C 使用原版页面，B、D 使用新版页面。下表按历史输入计数，首败全部重放一次。每个任务可能涉及多条交互，取到观察也不代表对应需求的所有条件均已满足。
+
+| 组 | 首轮任务 | 首轮未取到观察 | 复验后取到观察 | 复验仍未取到观察 |
+| --- | ---: | ---: | ---: | ---: |
+| [A](../../acceptance/007/archive-A/summary.json) | 2,556 | 311 | 13 | 298 |
+| [B](../../acceptance/007/archive-B/summary.json) | 2,556 | 132 | 10 | 122 |
+| [C](../../acceptance/007/archive-C/summary.json) | 2,283 | 1,673 | 3 | 1,670 |
+| [D](../../acceptance/007/archive-D/summary.json) | 2,283 | 1,620 | 4 | 1,616 |
+
+- [A/B 未决输入](triage/web/failures.tsv)保留[各次断点](triage/web/details.tsv)。[B 相对 A 独有的 59 个未决输入](triage/web/priority-B.tsv)仅供安排排查次序。先区分运行异常、历史条件和断言失败，再看相邻实测。
+- [C/D 首败及复验](triage/rust/failures.tsv)提供对应页面的 Python 结果和历史条件。不能将大量旧脚本未取得观察直接归为 Rust 的产品退化。
+- [四组交集](four-way.json)只统计四组都有相同输入的记录。[浏览器业务场景](pairs/review/cases.tsv)的交集为 898 个，724 个首轮四组都通过。4 个只有 D 失败，分别发生在绑定变更、目录退避、目标预检、预检读取跟踪。保留登录超时及缺失报告，勿仅凭 D 独有失败确定原因。
+- [历史输入](groups/archive-inputs.tsv)的交集为 2,271 个，取末次观察时 583 个四组都有观察，5 个仅 D 未取得观察，涉及交互草稿退出、旧交互和任务附件面板。产品结论需检查原始条件，原始归档始终保留。
+
+[功能](groups/features.tsv)和[交互](groups/interactions.tsv)分组列出证据层级及所在行。[后继编号](groups/successors.tsv)单列，不重复计入生效范围。核对时可用 `python3 -EsB integration/four_way.py 007 "$OUT"` 输出到新文件并与本页交集对比。

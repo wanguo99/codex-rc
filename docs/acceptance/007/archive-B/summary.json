@@ -1,0 +1,87 @@
+{
+  "archiveExit": 1,
+  "batch": "0758f07e88b04e8ab9c79280b0d73ac0",
+  "commit": "b302558d2a668e7209625077e6f33e460dc6140b",
+  "distinctLatest": {
+    "assertion": 3552,
+    "controlled-text": 359,
+    "derived": 2,
+    "dispatch-label": 11,
+    "negative-label": 18,
+    "negative-text": 397,
+    "order-trace": 7,
+    "python-check": 4,
+    "trigger-text": 2
+  },
+  "expected": 2556,
+  "first": {
+    "failed": 132,
+    "observed": 2424
+  },
+  "group": "B",
+  "jobsSha256": "b6a00a1ad708cfa2d6f9e95285039ed34b931ec7a937d5a9ed06b9884628c299",
+  "latest": {
+    "failed": 122,
+    "observed": 2434
+  },
+  "main": "315a1e8b986f4692015035fe19a591ed0c86f46a",
+  "partial": false,
+  "present": 2556,
+  "python": "9d6cf600fe3771035e6b68b950d2ee3e986f7b24",
+  "retryAfterFailure": 10,
+  "retrySha256": "0fb1299df7658ffa46d2928d90df12bfaee418afe8c356f320b58ceac356d937",
+  "run": "20261229T234648Z-52cc61914f8f46bc986d813b52c5313d",
+  "runs": [
+    {
+      "failures": 132,
+      "received": 2556,
+      "resultsSha256": "55b2528c019030eb736be914b5bee5846145bc836c9c3d438b508b0ca4eac76f",
+      "run": 1,
+      "snapshotSha256": "475833ad44786ac06f0ae410efc0add5a481cfbf05f4628bf71d5c201ae8feb3"
+    },
+    {
+      "failures": 24,
+      "received": 26,
+      "resultsSha256": "2021fc2d7886b88779960e820a677d0b04148f3ece4fdfb9759911029e595421",
+      "run": 2,
+      "snapshotSha256": "cc517cdd410935484f338999417732851450c840b565a20955cb4a6980507d81"
+    },
+    {
+      "failures": 55,
+      "received": 56,
+      "resultsSha256": "8c827e1a27874408375f6c66dd769dac1aea4fb94fd0fd72c8536138919885f6",
+      "run": 3,
+      "snapshotSha256": "a7b8731efd41b5a271e3772f19d17cb551fe14e921466201c6ff2dd49e8fd4a8"
+    },
+    {
+      "failures": 8,
+      "received": 13,
+      "resultsSha256": "cb7b67147fc0344c5dec5f11416d3ef493e94128c2e0f33cfe2883cbc4bcee6e",
+      "run": 4,
+      "snapshotSha256": "b2e7513c171b9563c995417ffab783f5005247f19a8b26bed1529aafc635dbec"
+    },
+    {
+      "failures": 14,
+      "received": 14,
+      "resultsSha256": "cb2822bca18a4dddb62f1c031705a07899fb5a4564319697e6d0138024a81b3f",
+      "run": 5,
+      "snapshotSha256": "3ffc1fa4b4a18b8d1b490954b17e09cc854a6aad487798bcb702a0990d9f0cc6"
+    },
+    {
+      "failures": 15,
+      "received": 17,
+      "resultsSha256": "938193175fc184d5cec3bad36d81b76f02ba4154571378e526f50504c0a32598",
+      "run": 6,
+      "snapshotSha256": "8109a87aad836f906768e9c4e58dab2b285ef7a3b0ee44f97fedee7c19a95dce"
+    },
+    {
+      "failures": 6,
+      "received": 6,
+      "resultsSha256": "f3958e5a9d3f502cae2be69380bf089273ce68200bdccae4a19efe0a6bbf88e0",
+      "run": 7,
+      "snapshotSha256": "90a1a34490036ba515ec1999acbf4115c33494ee82d63c4eaa665cbdfc0f3021"
+    }
+  ],
+  "sha256": "490142d2404cbef966462898a0967eadeb7ff0ea57dfafecde2cac5e6e68cf35",
+  "web": "b08f7fc3f329b9e141ed626de999bbc7fd5d50ab"
+}

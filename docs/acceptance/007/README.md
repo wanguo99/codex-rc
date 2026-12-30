@@ -119,3 +119,9 @@ python3 -EsB -m unittest discover -s integration -p test_selection_observation.p
 [2,556 个原始输入](archive-A/summary.json)中有 2,245 个取得观察。对首轮其余 311 个逐个复验，13 个后续取得观察，298 个仍未取得。[609 条失败记录](../../comparison/007/baseline/triage/details.tsv)另附 24 条草稿通知的核对信息。按[任务名](../../comparison/007/baseline/triage/failures.tsv)保留两次状态。历史任务无法取得观察有多种原因，不能直接按产品问题计数。
 
 [按交互核对](../../comparison/007/runtime/A/results.json)列出部分验证 3,371 个、未测 3,781 个，另有 6 个历史编号转查后继。[分层对照](../../comparison/007/baseline/scope/summary.json)另列直接联调、归档、条件、模拟和参考依据。模拟三核、Python 参考等不增加直接通过数。
+
+## B 历史复验与四组交集
+
+[B 首轮 2,556 个输入及复验](archive-B/summary.json)中，首轮 2,424 个取得观察。132 个首败全部在独立目录重放，10 个随后取得观察，122 个仍未取得。[逐次记录](archive-B/jobs.jsonl)保留 2,688 行。[B 交互核对](../../comparison/007/runtime/B/results.json)中 3,625 个部分验证、3,527 个未测，另有 6 个历史编号转查后继。
+
+[四组对照](../../comparison/007/README.md#四组交集与末次观察)分别核对同输入的浏览器首轮和历史重放。B 相对 A 尚有 59 个独有未决输入。D 相对其余三组的独有失败中，浏览器首轮 4 个、历史重放末次 5 个。两套数据不得相加计为产品缺陷。
