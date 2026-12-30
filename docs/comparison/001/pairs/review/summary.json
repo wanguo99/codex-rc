@@ -1,0 +1,203 @@
+{
+  "batch": "82df2e9cf94b42e9a5402b0995879a91",
+  "draft": false,
+  "failedByGroup": {
+    "A": {
+      "INT-001": 14,
+      "INT-002": 7,
+      "INT-003": 8,
+      "INT-004": 7,
+      "INT-005": 6,
+      "INT-006": 25,
+      "INT-028": 7,
+      "INT-029": 2,
+      "INT-030": 9,
+      "INT-031": 3,
+      "INT-034": 7,
+      "INT-035": 4,
+      "INT-039": 6,
+      "INT-047": 7,
+      "INT-048": 8,
+      "未分派": 1
+    },
+    "B": {
+      "INT-003": 1,
+      "INT-008": 1,
+      "INT-035": 4,
+      "INT-044": 6,
+      "未分派": 2
+    },
+    "C": {
+      "INT-002": 7,
+      "INT-003": 8,
+      "INT-004": 7,
+      "INT-005": 6,
+      "INT-006": 16,
+      "INT-021": 13,
+      "INT-024": 7,
+      "INT-025": 18,
+      "INT-028": 7,
+      "INT-030": 9,
+      "INT-031": 3,
+      "INT-034": 7,
+      "INT-037": 6,
+      "INT-039": 7,
+      "INT-040": 6,
+      "INT-041": 12,
+      "INT-045": 2,
+      "INT-048": 8,
+      "未分派": 2
+    },
+    "D": {
+      "INT-003": 1,
+      "INT-007": 1,
+      "INT-012": 1,
+      "INT-021": 13,
+      "INT-024": 7,
+      "INT-025": 18,
+      "INT-032": 2,
+      "INT-033": 1,
+      "INT-037": 6,
+      "INT-040": 1,
+      "INT-041": 12,
+      "INT-044": 6,
+      "INT-045": 2,
+      "未分派": 1
+    }
+  },
+  "groups": {
+    "A": "20261229T180704Z-33e3883c29ef42419afb045f50e7b782",
+    "B": "20261229T181226Z-5e599d60c50c485bb65ba0128c33f43b",
+    "C": "20261229T181531Z-89a02b78da6a49639a31097d26c44629",
+    "D": "20261229T182048Z-9a3652dd891d40bf99f530b56678ff5f"
+  },
+  "identicalFiles": {
+    "23cb0467a841b2c63349569d8d835cb368dd191f32583c5b4bc2b727b9a81d4e": [
+      "extended-firefox-recheck.jsonl",
+      "recheck-catalog.jsonl"
+    ]
+  },
+  "inputs": {
+    "docs/acceptance/001/auth-reference.jsonl": "cbdfddf5d08e5b8e5bba410020c6cab8f416f130056fef0670a870844fe69f33",
+    "docs/acceptance/001/auth-unavailable.jsonl": "ea8388741cbe644a433e6658050949873dcacf9d33e213d65fd956528d6aaee1",
+    "docs/acceptance/001/blank-ACD-repeat.jsonl": "5e1d75bbe9655e50badea56ca700d53192da25d295b6a1576cf70f2e55693c98",
+    "docs/acceptance/001/blank-B-repeat.jsonl": "bb348bd8a7987e5a4499337ee11606f6ead08b9da2ff68477386f4accde84fd7",
+    "docs/acceptance/001/blank-other.jsonl": "eef934dff2e6d48fc28c571755ad69d631d2e058d5634188c245eeda1d7f53e9",
+    "docs/acceptance/001/blank.jsonl": "782fd571a0fcdc257cc66e5d0b69315192954e84efd59010339af49f78efe632",
+    "docs/acceptance/001/browser-gaps.md": "5ea5a1397e6c4f5dd0c519b974004c951b38b5cd1c7f8a836e68e356f39a9a16",
+    "docs/acceptance/001/catalog-spec.jsonl": "7979b21027b83ced3e7fd35dc0e9a2835581bb067bbf6e49cdaf27b6fc3ff1b3",
+    "docs/acceptance/001/clients.jsonl": "f17227068bfb87208260155542e5e7b4b7e2051c72fb8ddf81743deefedf313a",
+    "docs/acceptance/001/competition.jsonl": "427aaeab4ebb2435189272bdcdea5b900e86d0802043921a114ab669e190e513",
+    "docs/acceptance/001/control.jsonl": "08c3102e6900bd107318f1ad64a3b6dede802275036776a16bb7f4aeac3e1f87",
+    "docs/acceptance/001/core.jsonl": "df57825d972ed48013d9891fa7fdb11034a8b53c2440b80332abf0ee39a250a6",
+    "docs/acceptance/001/cycles-ui.jsonl": "53e40ccfb4292e226769b49c3baef7a56a9a83023d2919be29f8676ed46386d0",
+    "docs/acceptance/001/cycles.jsonl": "ca08b99ee68bfb23670fa530cc3cfb13fcc3969f62a7c75c6cfb2a42828cc035",
+    "docs/acceptance/001/details.jsonl": "00d77ac93bdf6e3e05a2a4c4eeb988e33fe7170ffde71f850856603212e46eeb",
+    "docs/acceptance/001/discovery.jsonl": "74903df29f83184a4e4b209c1f7feb21d22f0cfdf05125acaa4836d703a5cfdd",
+    "docs/acceptance/001/early-end.jsonl": "be02b9e203c08c94c3af7867cabba2390b790c9a02ddb566da07fc5958c081b2",
+    "docs/acceptance/001/events.jsonl": "e8d0e5d42a237adf6b306330ecfeba26117da3e3072d840a747e4a41c4db6bac",
+    "docs/acceptance/001/extended-firefox-recheck.jsonl": "23cb0467a841b2c63349569d8d835cb368dd191f32583c5b4bc2b727b9a81d4e",
+    "docs/acceptance/001/extended-other.jsonl": "858404c43face90c08806e141922e487b34401db8137ae16a6f448676749b666",
+    "docs/acceptance/001/extended-touch.jsonl": "0a3a5843c2cc22ad33c278a9894de75f26a2726be637a78783d6e9e78b0859c3",
+    "docs/acceptance/001/extended.jsonl": "bea31f9ec0f9684de332c00329d8e91012edd0816b119f38bafa50a5e0436fec",
+    "docs/acceptance/001/goal-clauses.jsonl": "f8de2c8bb76f3f2cb970c6b82ab06fc2e68b01ef6466e4c79eaeb96e288ffef0",
+    "docs/acceptance/001/goal-flows-other.jsonl": "26969fd35a5e4b176bf4f2c803ff6cfdf6fbc4fb187623778eceb50a281c6602",
+    "docs/acceptance/001/goal-flows-recheck.jsonl": "c3e3fb0db38ad3a26ff0f724809e2c3b55fa6f5a5a3f0967c42108b8547b2b75",
+    "docs/acceptance/001/goal-flows-touch.jsonl": "e29825f567ac932b7351a9dcca483a8db008968e1f6b743e71cf78b61751ff9d",
+    "docs/acceptance/001/goal-flows.jsonl": "8b55d70b3a01c86b786fcc5089397bdd1794c8b19c944e55d2afb062a59181f3",
+    "docs/acceptance/001/goal-retention.jsonl": "11b1f0d8a90f18e45fe4836c81a4a53d71f33433da02d882fcd76fb9aaa2d90a",
+    "docs/acceptance/001/goal-traces.jsonl": "aec5b36148c2701e7dff7b81ca8004eea290a783f35edd2db0e8533340c061bb",
+    "docs/acceptance/001/goals-dismiss.jsonl": "456942b0416bc30829045b72ad277f9db27303603db140cdca34484b09b4fe33",
+    "docs/acceptance/001/goals-recheck.jsonl": "82cfabd8ad18dbb561dc738fa43ee565792b63c61de6e97614dc7f355439a02c",
+    "docs/acceptance/001/goals-trace.jsonl": "a48e149902a5d002f52f407e89c037d98244e2792c14bc83d4379068da6fc301",
+    "docs/acceptance/001/goals-transport.jsonl": "9749acf4f678dccca2b066f6a981356b917ea7a8497793104a729b057b3b44b7",
+    "docs/acceptance/001/goals.jsonl": "e06408209b1ee63c3036cc4ca626ddc11b546fdb09b39d039ce4131ae37146a5",
+    "docs/acceptance/001/initial-wait.jsonl": "897911d0627c2de67d5e926d401596cac61e4fddaa0510adf0b7d4945895e163",
+    "docs/acceptance/001/matrix.json": "50e85cde47bae57445075ea3f1a9763d4107434e02317da89fbd39ebadf30156",
+    "docs/acceptance/001/mobile.jsonl": "f8b2f5f9911d77c903ad8c0797310d7bb1076326d3a77f93e1d164792e67efd7",
+    "docs/acceptance/001/other.jsonl": "3f85a65153b87f78b0ca611565e5547ec7e9f5d10b9eff6a4892b92c0f39a862",
+    "docs/acceptance/001/prompt-again.jsonl": "1cd5d244594a5345c9e66de0b34e277df905afef100d72295f0cf380816a11a0",
+    "docs/acceptance/001/prompt-both.jsonl": "a8c6988d37a5ee3bd77fc57f136025343e1cbc0340daf2f906afe77b05a783ca",
+    "docs/acceptance/001/prompt-detail.jsonl": "17dd803a43918bb3465f088c5203722798da0d848302a7dc20632c04c2a36c3f",
+    "docs/acceptance/001/prompt-initial.jsonl": "cdbfd8e366bf6435c6baa3aa4b402b409fd9f6c6edc92f35052aa87852f2048a",
+    "docs/acceptance/001/prompt-reopen.jsonl": "a7553b2e64426f215c0c0fcb3c6769c47c93ef3ced5710fb710e42f309a05928",
+    "docs/acceptance/001/prompt-review.jsonl": "249c3f7a8afe31c17917b646a42f72d91a773a884ee07a599a34278768061598",
+    "docs/acceptance/001/prompt-server.jsonl": "3df0a2090858bd2fabe9f15c54ca2f381a29c9e9a544c64d642e3eec44b6ff0c",
+    "docs/acceptance/001/ranks-c-recheck.jsonl": "1922f9fe3b600cfdf9d8cb892841129d237ed6e80c2b204010c2336929dfa22b",
+    "docs/acceptance/001/ranks-confirm.jsonl": "dc0a51e432b18f7bdb5225bbcd7ba406dabe508e88cfe52815397daf9c64d35f",
+    "docs/acceptance/001/ranks-explain.jsonl": "68fb57c44d991e9a500053a52f99492b47c92cd4658d778659040291bf5efaf0",
+    "docs/acceptance/001/ranks-gesture.jsonl": "a9a23e187c0f5d11e5345e56644e0651cf957306dd711740b6ce85a9717a9a58",
+    "docs/acceptance/001/ranks-live.jsonl": "73f347810621b673cab1dd2b10ca4798cd19fce4bd10a7dac1f770cd7db0d5ad",
+    "docs/acceptance/001/ranks-point.jsonl": "d022390fb38a18b3332747e697303f215b1146234f3597b3166801cbb43d5c72",
+    "docs/acceptance/001/ranks-reads.jsonl": "76b2bd76e485a99a454b14fd97aecc89afadd5f1b78261d9c0c388b6c41f3266",
+    "docs/acceptance/001/ranks-retired.jsonl": "8f88b14b6470b4c419c9b34994f43e9f3fe085256dbfd914d669750fd2eb6701",
+    "docs/acceptance/001/ranks-sync.jsonl": "057891fa515e6d30335f4312d1ad4103076ef30577eac559b38363dbf17a6b8b",
+    "docs/acceptance/001/ranks.jsonl": "c1d26b153c47d9084e973a9ec245cd32d602450ad7b71a9c93656ca5cd94077f",
+    "docs/acceptance/001/recheck-catalog.jsonl": "23cb0467a841b2c63349569d8d835cb368dd191f32583c5b4bc2b727b9a81d4e",
+    "docs/acceptance/001/recheck-forms.jsonl": "f901eae9219b007a3b36359a42d7d7b01de3656868285d484f97c344aab015d0",
+    "docs/acceptance/001/recheck-pins.jsonl": "2fd711af5884ca8bc7747d9c3d01d7f7e229ae2740341603bbfe6d9f894d4aaa",
+    "docs/acceptance/001/recheck-resize.jsonl": "eca0d24b2af1f4e5c166c0b8b23811e1628c9508b6efa944a8db44c175e6fc3b",
+    "docs/acceptance/001/recheck-retention.jsonl": "fd00ecff565523c0c8951180d97c980b6a080caa7533ddfa4135dba74acbc7f7",
+    "docs/acceptance/001/registry-other.jsonl": "bcd047d7b5cd8ab164ab2c9d8ae953c5be9a2c312ae32315ad5303ab5d2edc9a",
+    "docs/acceptance/001/retention.jsonl": "d16deb5516e92b01858806b8730172fea217f8ca638af8eb02bb8227919d0c49",
+    "docs/acceptance/001/search-retest.jsonl": "5b9de51b4c53a41e160b55ac97c08ba77758426367b829c14d53202668cb7097",
+    "docs/acceptance/001/settings-current.jsonl": "5fca00fa8be7238d3e2ea132e1c48b5bc56c8cb34ffafc7917a6000809b129d6",
+    "docs/acceptance/001/settings-legacy.jsonl": "ba72e27b6058f7800c1ccac469fff1739510557ecf9a2ecfcca1c7ba6a91170f",
+    "docs/acceptance/001/touch-reread-D.jsonl": "c27cb7a805732e02a58b1b9d7eeaebd7e50bc3a3a60197a687ce478b753f839d",
+    "docs/acceptance/001/upload-serial.jsonl": "083fa2c8b8a607cd4d750b171a34559a001d8a954d5f52a8e413d6970bf21d30",
+    "docs/acceptance/001/versions.json": "370120c63fb961f0f02b0ad159c4bf64fd0b1af43ea4765de411a61df2d24a51",
+    "docs/acceptance/001/writes.jsonl": "02c81ab55ab78380b2ff0c95e0cff5ec44992564100ab5f688446430250580b3",
+    "docs/comparison/001/pairs/profiles.tsv": "b2f4ac27e5e7a3384f4930af6878c2b6149a066ca777837cfe6fa138c2e79770",
+    "docs/comparison/001/pairs/summary.json": "4a92a50fcf73198809a0167953de558c20d63067eab066658cd14879432a8f3a",
+    "docs/issues/INT-048.md": "c64bf43c636da8ca081aecca73d577e3df360a5261c8d3347d8bbb9e32fb296d",
+    "docs/issues/followup.tsv": "16d7d39b9d31e761a54c179babbc5fd0c0aea633dc50433690820ce825fa4d56",
+    "docs/issues/initial.tsv": "1aaa6e320f65093503abdba686602fedbedcbc6af7918a2964e206f0a42b3bfd",
+    "integration/batches/001.json": "83932ae1eba2ccae4bb382780d5ff55cf98e5023941ce8b15d28ecef50579b65"
+  },
+  "missing": [],
+  "number": "001",
+  "profiles": 1108,
+  "relationTypes": {
+    "同名另收": 41,
+    "复测": 60,
+    "契约对照": 32,
+    "撤下观察": 12,
+    "条件对照": 12,
+    "校验调整": 52,
+    "细分复测": 2,
+    "诊断": 118
+  },
+  "sources": {
+    "feature/rust-rc-backend": "dc3b2d55a05ae1e7d5e245beead5f465daf20618",
+    "feature/rust-rc-frontend": "05ab68e4d84c279560b83102500e9aedc8f54a3a",
+    "feature/rust-rc-integration": "a14b173f17aa6afc86dbd262d41f6c1c9be13172",
+    "main": "315a1e8b986f4692015035fe19a591ed0c86f46a"
+  },
+  "tables": {
+    "cases.tsv": {
+      "rows": 930,
+      "sha256": "e43912b3f8d919d28a5ab496a151835077f8d3287ea746b6743daece3add4a33"
+    },
+    "clients.tsv": {
+      "rows": 178,
+      "sha256": "883e7d4383acd77557dcacccd473d915029ea202d19ab4d60bde1117821c7afe"
+    },
+    "exceptions.tsv": {
+      "rows": 358,
+      "sha256": "466fb889d1d80289704a2d1a1f46d6e4b35cc360179b696d7bbf4ae342861154"
+    },
+    "groups.tsv": {
+      "rows": 24,
+      "sha256": "2df1d85b238c4f99648971e7bc288a2cea18f88049f635ee127eac771951409e"
+    },
+    "links.tsv": {
+      "rows": 329,
+      "sha256": "07a0d8ab46e67fe67039be665ba572e370e39514a197d3f7afd37b515b4e111b"
+    },
+    "pairs.tsv": {
+      "rows": 36,
+      "sha256": "da330eecf182212be5cdbc4d59438c89486f3c74b3db7372cd67b44f1094e508"
+    }
+  },
+  "uniqueRawPointers": 4001
+}
