@@ -1,0 +1,691 @@
+{
+  "attempts": {
+    "first": {
+      "clients": {
+        "bytes": 4228,
+        "phase": "complete",
+        "row": {
+          "assets": true,
+          "batch": "98c1af6c168e4b39a98d1f5aa26a67f4",
+          "browser": "158.0.8127.18",
+          "case": "clients",
+          "checks": [
+            "FE7-devices",
+            "W18-660",
+            "FE7-replay",
+            "W18-272",
+            "FE7-read",
+            "FE7-reconnect",
+            "W18-764",
+            "W18-631",
+            "W18-765",
+            "W18-647",
+            "W18-768",
+            "FE7-cancel",
+            "FE7-expired",
+            "FE3.account.scope",
+            "FE3.account.scope"
+          ],
+          "engine": "chromium",
+          "exit": 0,
+          "group": "B",
+          "passed": true,
+          "run": "20261230T031505Z-3cd723676e9f4726945baf8c5933d893",
+          "view": "touch"
+        },
+        "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stdout": "aeeb0632857accb47f604932818470f5916cb84ee5d56c0f6d7177bbdf43bff5",
+        "trace": null
+      },
+      "ledger": "9e61a211b23cba1a7d9db9bea07d144033d4d047e5b554430561605278b6e2be",
+      "ranks-confirm": {
+        "bytes": 3354,
+        "phase": "held-timeout",
+        "row": {
+          "assets": true,
+          "batch": "98c1af6c168e4b39a98d1f5aa26a67f4",
+          "browser": "158.0.8127.18",
+          "case": "ranks-confirm",
+          "checks": [
+            "FE4.rank.open",
+            "FE4.rank.open",
+            "W09-243",
+            "W09-242",
+            "W09-254",
+            "W09-248",
+            "W09-245",
+            "W09-239",
+            "W09-127",
+            "INT.ranks.box.2.2.2.0"
+          ],
+          "engine": "chromium",
+          "exit": 1,
+          "failure": "INT.ranks.box.2.2.2.0",
+          "group": "B",
+          "line": 149,
+          "passed": false,
+          "reason": "fixture-or-report",
+          "run": "20261230T031505Z-3cd723676e9f4726945baf8c5933d893",
+          "view": "touch"
+        },
+        "stderr": "e6e67257290563d60938ee4fcfd89551123e1b5f511810af8f02741b74e16b05",
+        "stdout": "cc6072a18316a34a4af01dee72d1ad27da74bb5afca853a627f2faa72870b77a",
+        "trace": null
+      }
+    },
+    "isolated1": {
+      "clients": {
+        "bytes": 4228,
+        "phase": "complete",
+        "row": {
+          "assets": true,
+          "batch": "98c1af6c168e4b39a98d1f5aa26a67f4",
+          "browser": "158.0.8127.18",
+          "case": "clients",
+          "checks": [
+            "FE7-devices",
+            "W18-660",
+            "FE7-replay",
+            "W18-272",
+            "FE7-read",
+            "FE7-reconnect",
+            "W18-764",
+            "W18-631",
+            "W18-765",
+            "W18-647",
+            "W18-768",
+            "FE7-cancel",
+            "FE7-expired",
+            "FE3.account.scope",
+            "FE3.account.scope"
+          ],
+          "engine": "chromium",
+          "exit": 0,
+          "group": "B",
+          "passed": true,
+          "run": "20261230T031505Z-3cd723676e9f4726945baf8c5933d893",
+          "view": "touch"
+        },
+        "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stdout": "aeeb0632857accb47f604932818470f5916cb84ee5d56c0f6d7177bbdf43bff5",
+        "trace": null
+      },
+      "ledger": "22e29f0f033479c87dd86f7e0ab923184f2e93f414e84139c296540fdcda0962",
+      "ranks-confirm": {
+        "bytes": 4697,
+        "phase": "complete",
+        "row": {
+          "assets": true,
+          "batch": "98c1af6c168e4b39a98d1f5aa26a67f4",
+          "browser": "158.0.8127.18",
+          "case": "ranks-confirm",
+          "checks": [
+            "FE4.rank.open",
+            "FE4.rank.open",
+            "W09-243",
+            "W09-242",
+            "W09-254",
+            "W09-248",
+            "W09-245",
+            "W09-239",
+            "W09-127",
+            "INT.ranks.box.2.2.2.0",
+            "INT.ranks.revision.1-1.1-1.3-2.3-2.1",
+            "INT.ranks.last.200.0213.0213.0213",
+            "INT.ranks.confirmed",
+            "FE3.account.scope",
+            "FE3.account.scope"
+          ],
+          "engine": "chromium",
+          "exit": 0,
+          "group": "B",
+          "passed": true,
+          "run": "20261230T031505Z-3cd723676e9f4726945baf8c5933d893",
+          "view": "touch"
+        },
+        "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stdout": "5ce210db0f8ee39279d5aaa1f241d7322e5583d323d642f2f408058560f9c48c",
+        "trace": null
+      }
+    },
+    "isolated2": {
+      "clients": {
+        "bytes": 4228,
+        "phase": "complete",
+        "row": {
+          "assets": true,
+          "batch": "98c1af6c168e4b39a98d1f5aa26a67f4",
+          "browser": "158.0.8127.18",
+          "case": "clients",
+          "checks": [
+            "FE7-devices",
+            "W18-660",
+            "FE7-replay",
+            "W18-272",
+            "FE7-read",
+            "FE7-reconnect",
+            "W18-764",
+            "W18-631",
+            "W18-765",
+            "W18-647",
+            "W18-768",
+            "FE7-cancel",
+            "FE7-expired",
+            "FE3.account.scope",
+            "FE3.account.scope"
+          ],
+          "engine": "chromium",
+          "exit": 0,
+          "group": "B",
+          "passed": true,
+          "run": "20261230T031505Z-3cd723676e9f4726945baf8c5933d893",
+          "view": "touch"
+        },
+        "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stdout": "aeeb0632857accb47f604932818470f5916cb84ee5d56c0f6d7177bbdf43bff5",
+        "trace": null
+      },
+      "ledger": "22e29f0f033479c87dd86f7e0ab923184f2e93f414e84139c296540fdcda0962",
+      "ranks-confirm": {
+        "bytes": 4697,
+        "phase": "complete",
+        "row": {
+          "assets": true,
+          "batch": "98c1af6c168e4b39a98d1f5aa26a67f4",
+          "browser": "158.0.8127.18",
+          "case": "ranks-confirm",
+          "checks": [
+            "FE4.rank.open",
+            "FE4.rank.open",
+            "W09-243",
+            "W09-242",
+            "W09-254",
+            "W09-248",
+            "W09-245",
+            "W09-239",
+            "W09-127",
+            "INT.ranks.box.2.2.2.0",
+            "INT.ranks.revision.1-1.1-1.3-2.3-2.1",
+            "INT.ranks.last.200.0213.0213.0213",
+            "INT.ranks.confirmed",
+            "FE3.account.scope",
+            "FE3.account.scope"
+          ],
+          "engine": "chromium",
+          "exit": 0,
+          "group": "B",
+          "passed": true,
+          "run": "20261230T031505Z-3cd723676e9f4726945baf8c5933d893",
+          "view": "touch"
+        },
+        "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stdout": "5ce210db0f8ee39279d5aaa1f241d7322e5583d323d642f2f408058560f9c48c",
+        "trace": null
+      }
+    },
+    "observed": {
+      "clients": {
+        "bytes": 4228,
+        "phase": "complete",
+        "row": {
+          "assets": true,
+          "batch": "98c1af6c168e4b39a98d1f5aa26a67f4",
+          "browser": "158.0.8127.18",
+          "case": "clients",
+          "checks": [
+            "FE7-devices",
+            "W18-660",
+            "FE7-replay",
+            "W18-272",
+            "FE7-read",
+            "FE7-reconnect",
+            "W18-764",
+            "W18-631",
+            "W18-765",
+            "W18-647",
+            "W18-768",
+            "FE7-cancel",
+            "FE7-expired",
+            "FE3.account.scope",
+            "FE3.account.scope"
+          ],
+          "engine": "chromium",
+          "exit": 0,
+          "group": "B",
+          "passed": true,
+          "run": "20261230T031505Z-3cd723676e9f4726945baf8c5933d893",
+          "view": "touch"
+        },
+        "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stdout": "aeeb0632857accb47f604932818470f5916cb84ee5d56c0f6d7177bbdf43bff5",
+        "trace": null
+      },
+      "ledger": "22e29f0f033479c87dd86f7e0ab923184f2e93f414e84139c296540fdcda0962",
+      "ranks-confirm": {
+        "bytes": 4948,
+        "phase": "complete",
+        "row": {
+          "assets": true,
+          "batch": "98c1af6c168e4b39a98d1f5aa26a67f4",
+          "browser": "158.0.8127.18",
+          "case": "ranks-confirm",
+          "checks": [
+            "FE4.rank.open",
+            "FE4.rank.open",
+            "W09-243",
+            "W09-242",
+            "W09-254",
+            "W09-248",
+            "W09-245",
+            "W09-239",
+            "W09-127",
+            "INT.ranks.box.2.2.2.0",
+            "INT.ranks.revision.1-1.1-1.3-2.3-2.1",
+            "INT.ranks.last.200.0213.0213.0213",
+            "INT.ranks.confirmed",
+            "FE3.account.scope",
+            "FE3.account.scope"
+          ],
+          "engine": "chromium",
+          "exit": 0,
+          "group": "B",
+          "passed": true,
+          "run": "20261230T031505Z-3cd723676e9f4726945baf8c5933d893",
+          "view": "touch"
+        },
+        "stderr": "b9ad5f8859aad43d3eb18b1bedaf47b7209d1d3bc6a8b6fd27a679bb1c416853",
+        "stdout": "37969d36388087f0013cd45baa8ca07ae333fb36304f7985542689fff9161af2",
+        "trace": {
+          "child": {
+            "empty": false,
+            "exit": 0,
+            "hasStderr": false
+          },
+          "control": {
+            "aborted": true,
+            "allowed": true,
+            "fetchedStatus": 200,
+            "pointers": {
+              "lostpointercapture": 1,
+              "pointercancel": 0,
+              "pointerdown": 1,
+              "pointermove": 1,
+              "pointerup": 1
+            },
+            "released": true,
+            "requestFailed": 1,
+            "requests": 1,
+            "routed": true
+          },
+          "native": [
+            {
+              "scopedLists": 3,
+              "writes": 0
+            },
+            {
+              "scopedLists": 2,
+              "writes": 0
+            }
+          ]
+        }
+      }
+    },
+    "repeat": {
+      "clients": {
+        "bytes": 4228,
+        "phase": "complete",
+        "row": {
+          "assets": true,
+          "batch": "98c1af6c168e4b39a98d1f5aa26a67f4",
+          "browser": "158.0.8127.18",
+          "case": "clients",
+          "checks": [
+            "FE7-devices",
+            "W18-660",
+            "FE7-replay",
+            "W18-272",
+            "FE7-read",
+            "FE7-reconnect",
+            "W18-764",
+            "W18-631",
+            "W18-765",
+            "W18-647",
+            "W18-768",
+            "FE7-cancel",
+            "FE7-expired",
+            "FE3.account.scope",
+            "FE3.account.scope"
+          ],
+          "engine": "chromium",
+          "exit": 0,
+          "group": "B",
+          "passed": true,
+          "run": "20261230T031505Z-3cd723676e9f4726945baf8c5933d893",
+          "view": "touch"
+        },
+        "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stdout": "aeeb0632857accb47f604932818470f5916cb84ee5d56c0f6d7177bbdf43bff5",
+        "trace": null
+      },
+      "ledger": "d952cf98a72287862284dc17435cc366fe88c8d1aa7ecd11f6c3e5900a5ed19b",
+      "ranks-confirm": {
+        "bytes": 0,
+        "phase": "no-report",
+        "row": {
+          "assets": false,
+          "batch": "98c1af6c168e4b39a98d1f5aa26a67f4",
+          "case": "ranks-confirm",
+          "checks": [],
+          "engine": "chromium",
+          "exit": 1,
+          "failure": "unverified",
+          "group": "B",
+          "passed": false,
+          "reason": "fixture-or-report",
+          "run": "20261230T031505Z-3cd723676e9f4726945baf8c5933d893",
+          "view": "touch"
+        },
+        "stderr": "64f01aaea19e0310cdea4f41029367a1ff287702de427ea8303e699edf530a7d",
+        "stdout": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "trace": null
+      }
+    },
+    "setup": {
+      "clients": {
+        "bytes": 0,
+        "phase": "socket-path",
+        "row": {
+          "assets": false,
+          "batch": "98c1af6c168e4b39a98d1f5aa26a67f4",
+          "case": "clients",
+          "checks": [],
+          "engine": "chromium",
+          "exit": 1,
+          "failure": "unverified",
+          "group": "B",
+          "passed": false,
+          "reason": "fixture-or-report",
+          "run": "20261230T031505Z-3cd723676e9f4726945baf8c5933d893",
+          "view": "touch"
+        },
+        "stderr": "e655e14f61cf087bd18a78649e6e19dcd5175b5a43bda68cadb2b6626172ae62",
+        "stdout": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "trace": null
+      },
+      "ledger": "1cb0dcd615d5386acbeece2db02e754b021954c30e2712cbb1697a42e0037e9b",
+      "ranks-confirm": {
+        "bytes": 0,
+        "phase": "socket-path",
+        "row": {
+          "assets": false,
+          "batch": "98c1af6c168e4b39a98d1f5aa26a67f4",
+          "case": "ranks-confirm",
+          "checks": [],
+          "engine": "chromium",
+          "exit": 1,
+          "failure": "unverified",
+          "group": "B",
+          "passed": false,
+          "reason": "fixture-or-report",
+          "run": "20261230T031505Z-3cd723676e9f4726945baf8c5933d893",
+          "view": "touch"
+        },
+        "stderr": "536846becce6e0b0eab8c57ba1a979da68889bdd632d966beb538224ded4b026",
+        "stdout": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "trace": null
+      }
+    }
+  },
+  "controls": {
+    "registry_fixture.mjs": "f105663d85e91b92f92460387c92cda1473f439feeeb847882e3b03ad1279027",
+    "runtime_pair.py": "1b05f9546000da9da1dfb510f80ac44955183186770b554327972c45d6a67b4c",
+    "session_order_pair.mjs": "ceaf6594abfd4b1130d4bdf514bb8168e70614a0ea08d996de398e6420f81dd0",
+    "session_order_pair.py": "b44d81e57aaaa0d4c38e3d8ed870d69d6849830e39ce2616d50ce3f5805bd742"
+  },
+  "driverSha256": {
+    "candidate_series.py": "49e7543dd45b55b05a5e142d0dccb276f0b7c7f7cfb407e8c0745a87003d9b90",
+    "current_order.py": "7dbce3299b1eaec7ee141fb2a749faf868a494de5cc8922f1b240d6382abed5d",
+    "joint.py": "6950b18851b97f5551c2b5426f0a7e07591d726db2bfdca4e669a6961d3a8388",
+    "paired.py": "967eb7b86073328301f3bdb4101f3b7864374176bb88db7a77ac92252b094b21",
+    "rollup.py": "ac9c115035cb64a30059086e2ad86740a3cdf3f51e1d587d5516105cad8eb575"
+  },
+  "projected": "9a1e99c0f6eefc53dbbf2d47271654af0e0ff06f35686c56a832f49b2c7a44dc",
+  "reference": {
+    "001": {
+      "batch": "82df2e9cf94b42e9a5402b0995879a91",
+      "files": {
+        "ranks": "c1d26b153c47d9084e973a9ec245cd32d602450ad7b71a9c93656ca5cd94077f",
+        "ranks-confirm": "dc0a51e432b18f7bdb5225bbcd7ba406dabe508e88cfe52815397daf9c64d35f",
+        "ranks-gesture": "a9a23e187c0f5d11e5345e56644e0651cf957306dd711740b6ce85a9717a9a58",
+        "ranks-live": "73f347810621b673cab1dd2b10ca4798cd19fce4bd10a7dac1f770cd7db0d5ad",
+        "ranks-point": "d022390fb38a18b3332747e697303f215b1146234f3597b3166801cbb43d5c72",
+        "ranks-reads": "76b2bd76e485a99a454b14fd97aecc89afadd5f1b78261d9c0c388b6c41f3266",
+        "ranks-sync": "057891fa515e6d30335f4312d1ad4103076ef30577eac559b38363dbf17a6b8b"
+      },
+      "fixtures": {
+        "rust-frontend/tests/fixture-browser.mjs": "f524321a65b33f9ff3fe986e282dd23bead12f7556b4fef6eacad2e9250de518",
+        "rust-frontend/tests/session-filter.mjs": "76c1825e1ad88935de63d5ace3e0f95284fd1c785a719f5775ddf7abc52b6318",
+        "scripts/frontend_acceptance/registry_fixture.mjs": "9ba8318d6dbbf039d83254fc238b4794260fa78e3476c468fdc7b5ec92f8bb0a",
+        "scripts/frontend_acceptance/runtime_pair.py": "edc0df5314638dfe35a6ea716ec518ca48f69d3b1694712ddf3b1352795ff39e",
+        "scripts/frontend_acceptance/runtime_pair_targets.py": "bf5bdd8874e75ddc9a7bd53fbdcf721e6615cebb873802c084697ff33a36a8dc",
+        "scripts/frontend_acceptance/session_order_pair.mjs": "303613f6434962a4e688f043394e0092db12993b0725353987d5e2467a0f2262",
+        "scripts/frontend_acceptance/session_order_pair.py": "f8ae1cdbf34ff20e49eeff8384ac239c2a0d1ca7c932f25e43694fc85007cabb",
+        "scripts/rust_fixture.py": "b712db370ffb543cf4f0fc6b2787d0c22e2eaedb41d081b7612d3648a1872e73"
+      },
+      "geometry": {
+        "ranks-confirm": {
+          "checks": [
+            "INT.ranks.box.2.2.2.0",
+            "INT.ranks.revision.1-1.1-1.3-2.3-2.1",
+            "INT.ranks.last.200.0213.0213.0213",
+            "INT.ranks.confirmed"
+          ],
+          "passed": true
+        },
+        "ranks-gesture": {
+          "checks": [
+            "INT.ranks.last.200.0213.0213.0213"
+          ],
+          "passed": true
+        },
+        "ranks-live": {
+          "checks": [
+            "INT.ranks.box.2.2.2.0",
+            "INT.ranks.last.200.0213.0213.0213"
+          ],
+          "passed": true
+        },
+        "ranks-point": {
+          "checks": [
+            "INT.ranks.box.2.2.2.0",
+            "INT.ranks.last.200.0213.0213.0213"
+          ],
+          "passed": true
+        },
+        "ranks-sync": {
+          "checks": [
+            "INT.ranks.box.2.2.2.0",
+            "INT.ranks.revision.1-1.1-1.3-2.3-2.1",
+            "INT.ranks.last.200.0213.0213.0213"
+          ],
+          "passed": true
+        }
+      },
+      "ordering": {
+        "SessionRow.vue": "662ab57ee7bfd987e37cd4a0772dc72b64ab24e7247c3531e74a0ab5016e9a0b",
+        "domain/sessionOrder.ts": "8a97c31d71f371815dd95859cab0bc86928129d9e753d7dea915f444d1ed3390",
+        "features/catalog/preferencesStore.ts": "7e1e5476d15934ecacba0a28a19f6d088a82d02d84e766530d42c13cd01ca287",
+        "features/catalog/sessionReorderStore.ts": "b243e57318d4c2bc653cf3b0732189b72338579772d99032ccca04232fcdecd5",
+        "shared/browser/rowDrag.ts": "4dff4d4b7e86873ab7f4ddf27e4e7aa9e99cdaa423d85e2f26ae8013022b4ceb"
+      },
+      "pins": {
+        "feature/rust-rc-backend": "dc3b2d55a05ae1e7d5e245beead5f465daf20618",
+        "feature/rust-rc-frontend": "05ab68e4d84c279560b83102500e9aedc8f54a3a",
+        "feature/rust-rc-integration": "a14b173f17aa6afc86dbd262d41f6c1c9be13172",
+        "main": "315a1e8b986f4692015035fe19a591ed0c86f46a"
+      },
+      "run": "20261229T181226Z-5e599d60c50c485bb65ba0128c33f43b",
+      "web": "268bab3a139dab83cb5400c53cd930d67cfbbee9c0f2af35b2f373cdc9f4f693"
+    },
+    "007": {
+      "batch": "0758f07e88b04e8ab9c79280b0d73ac0",
+      "files": {
+        "ranks": "8040ba47214cc5da3e39e6c82357e76b9803b5c8599d1aa8458e0239d4136d3e",
+        "ranks-confirm": "4e493034788cac4069f394ccd38570382843be58134bbeb0f5051373de8bbf53",
+        "ranks-gesture": "41319b3aede6e6e05fd3bbc18e8aec71676553c930daf3858fce661cf0dd2738",
+        "ranks-live": "d559442b4fc0a99604a934dd8d11afde38cb9954ab3eb9b852814e4c194f4fe8",
+        "ranks-point": "d6245bfb167a9aeb554a545f78384966533787577503f1fb182bd677212aece8",
+        "ranks-reads": "a0cc82907e3dd05c5d13208c0aa7940224402879e1f7d51f494cd4d01989cc3c",
+        "ranks-sync": "934381cbd53f17fb3733d3d339b6e02d03e3fc8a2c979b0bf3f07616d9c9987e"
+      },
+      "fixtures": {
+        "rust-frontend/tests/fixture-browser.mjs": "f524321a65b33f9ff3fe986e282dd23bead12f7556b4fef6eacad2e9250de518",
+        "rust-frontend/tests/session-filter.mjs": "76c1825e1ad88935de63d5ace3e0f95284fd1c785a719f5775ddf7abc52b6318",
+        "scripts/frontend_acceptance/registry_fixture.mjs": "9ba8318d6dbbf039d83254fc238b4794260fa78e3476c468fdc7b5ec92f8bb0a",
+        "scripts/frontend_acceptance/runtime_pair.py": "edc0df5314638dfe35a6ea716ec518ca48f69d3b1694712ddf3b1352795ff39e",
+        "scripts/frontend_acceptance/runtime_pair_targets.py": "bf5bdd8874e75ddc9a7bd53fbdcf721e6615cebb873802c084697ff33a36a8dc",
+        "scripts/frontend_acceptance/session_order_pair.mjs": "303613f6434962a4e688f043394e0092db12993b0725353987d5e2467a0f2262",
+        "scripts/frontend_acceptance/session_order_pair.py": "f8ae1cdbf34ff20e49eeff8384ac239c2a0d1ca7c932f25e43694fc85007cabb",
+        "scripts/rust_fixture.py": "b712db370ffb543cf4f0fc6b2787d0c22e2eaedb41d081b7612d3648a1872e73"
+      },
+      "geometry": {
+        "ranks-confirm": {
+          "checks": [
+            "INT.ranks.box.2.2.2.0",
+            "INT.ranks.revision.1-1.1-1.3-2.3-2.1",
+            "INT.ranks.last.200.0213.0213.0213",
+            "INT.ranks.confirmed"
+          ],
+          "passed": true
+        },
+        "ranks-gesture": {
+          "checks": [
+            "INT.ranks.last.200.0213.0213.0213"
+          ],
+          "passed": true
+        },
+        "ranks-live": {
+          "checks": [
+            "INT.ranks.box.2.2.2.0",
+            "INT.ranks.last.200.0213.0213.0213"
+          ],
+          "passed": true
+        },
+        "ranks-point": {
+          "checks": [
+            "INT.ranks.box.2.2.2.0",
+            "INT.ranks.last.200.0213.0213.0213"
+          ],
+          "passed": true
+        },
+        "ranks-sync": {
+          "checks": [
+            "INT.ranks.box.2.2.2.0",
+            "INT.ranks.revision.1-1.1-1.3-2.3-2.1",
+            "INT.ranks.last.200.0213.0213.0213"
+          ],
+          "passed": true
+        }
+      },
+      "ordering": {
+        "SessionRow.vue": "662ab57ee7bfd987e37cd4a0772dc72b64ab24e7247c3531e74a0ab5016e9a0b",
+        "domain/sessionOrder.ts": "8a97c31d71f371815dd95859cab0bc86928129d9e753d7dea915f444d1ed3390",
+        "features/catalog/preferencesStore.ts": "7e1e5476d15934ecacba0a28a19f6d088a82d02d84e766530d42c13cd01ca287",
+        "features/catalog/sessionReorderStore.ts": "b243e57318d4c2bc653cf3b0732189b72338579772d99032ccca04232fcdecd5",
+        "shared/browser/rowDrag.ts": "4dff4d4b7e86873ab7f4ddf27e4e7aa9e99cdaa423d85e2f26ae8013022b4ceb"
+      },
+      "pins": {
+        "feature/rust-rc-backend": "cae2643a52434faa51f41bb3566dc2fc7e86dab3",
+        "feature/rust-rc-frontend": "b302558d2a668e7209625077e6f33e460dc6140b",
+        "feature/rust-rc-integration": "cae67a44a2238d12250091ce47b6742708e9ff64",
+        "main": "315a1e8b986f4692015035fe19a591ed0c86f46a"
+      },
+      "run": "20261229T234648Z-52cc61914f8f46bc986d813b52c5313d",
+      "web": "490142d2404cbef966462898a0967eadeb7ff0ea57dfafecde2cac5e6e68cf35"
+    },
+    "010": {
+      "batch": "98c1af6c168e4b39a98d1f5aa26a67f4",
+      "files": {
+        "ranks": "6645813a55a647767d7fff31f8c4158f0111dc30d721e6ef3e295dfcd7e22515",
+        "ranks-confirm": "12560b8cf9ce76f1c04e065190a135fba0586b9890c1b3c423d82967851fcf67",
+        "ranks-gesture": "83c84540f677076e0fced1108b15aadeb3f8b9cf08b4d7d2452f99e2bebc8c87",
+        "ranks-live": "bb3d79db2dd361a5e3e21d505373d78bca13d192ecb1f173cdf12fce5b0510ff",
+        "ranks-point": "ecf8f4fb91f40c3f1eb5e9e236194ea7526ef64f83b238b02d551958693089f4",
+        "ranks-reads": "794b41e1d5ccc831b07fd2bd361117d6035f63001dcffcf378e693634534636b",
+        "ranks-sync": "3c9eea92f4b4113f3c78fde4a986b4674dee3750a72fdbaaa957f0b1a0299fd2"
+      },
+      "fixtures": {
+        "rust-frontend/tests/fixture-browser.mjs": "f524321a65b33f9ff3fe986e282dd23bead12f7556b4fef6eacad2e9250de518",
+        "rust-frontend/tests/session-filter.mjs": "76c1825e1ad88935de63d5ace3e0f95284fd1c785a719f5775ddf7abc52b6318",
+        "scripts/frontend_acceptance/registry_fixture.mjs": "9ba8318d6dbbf039d83254fc238b4794260fa78e3476c468fdc7b5ec92f8bb0a",
+        "scripts/frontend_acceptance/runtime_pair.py": "edc0df5314638dfe35a6ea716ec518ca48f69d3b1694712ddf3b1352795ff39e",
+        "scripts/frontend_acceptance/runtime_pair_targets.py": "bf5bdd8874e75ddc9a7bd53fbdcf721e6615cebb873802c084697ff33a36a8dc",
+        "scripts/frontend_acceptance/session_order_pair.mjs": "303613f6434962a4e688f043394e0092db12993b0725353987d5e2467a0f2262",
+        "scripts/frontend_acceptance/session_order_pair.py": "f8ae1cdbf34ff20e49eeff8384ac239c2a0d1ca7c932f25e43694fc85007cabb",
+        "scripts/rust_fixture.py": "b712db370ffb543cf4f0fc6b2787d0c22e2eaedb41d081b7612d3648a1872e73"
+      },
+      "geometry": {
+        "ranks-confirm": {
+          "checks": [
+            "INT.ranks.box.2.2.2.0"
+          ],
+          "passed": false
+        },
+        "ranks-gesture": {
+          "checks": [
+            "INT.ranks.last.200.0213.0213.0213"
+          ],
+          "passed": true
+        },
+        "ranks-live": {
+          "checks": [
+            "INT.ranks.box.2.2.2.0",
+            "INT.ranks.last.200.0213.0213.0213"
+          ],
+          "passed": true
+        },
+        "ranks-point": {
+          "checks": [
+            "INT.ranks.box.2.2.2.0",
+            "INT.ranks.last.200.0213.0213.0213"
+          ],
+          "passed": true
+        },
+        "ranks-sync": {
+          "checks": [
+            "INT.ranks.box.2.2.2.0",
+            "INT.ranks.revision.1-1.1-1.3-2.3-2.1",
+            "INT.ranks.last.200.0213.0213.0213"
+          ],
+          "passed": true
+        }
+      },
+      "ordering": {
+        "SessionRow.vue": "662ab57ee7bfd987e37cd4a0772dc72b64ab24e7247c3531e74a0ab5016e9a0b",
+        "domain/sessionOrder.ts": "8a97c31d71f371815dd95859cab0bc86928129d9e753d7dea915f444d1ed3390",
+        "features/catalog/preferencesStore.ts": "7e1e5476d15934ecacba0a28a19f6d088a82d02d84e766530d42c13cd01ca287",
+        "features/catalog/sessionReorderStore.ts": "b243e57318d4c2bc653cf3b0732189b72338579772d99032ccca04232fcdecd5",
+        "shared/browser/rowDrag.ts": "4dff4d4b7e86873ab7f4ddf27e4e7aa9e99cdaa423d85e2f26ae8013022b4ceb"
+      },
+      "pins": {
+        "feature/rust-rc-backend": "cae2643a52434faa51f41bb3566dc2fc7e86dab3",
+        "feature/rust-rc-frontend": "7b73c57cfefd52cd07a0a1e485b2f6ae6a04360f",
+        "feature/rust-rc-integration": "8ec1d1c8f1942dbeb08b129007a86b12f44f91e9",
+        "main": "315a1e8b986f4692015035fe19a591ed0c86f46a"
+      },
+      "run": "20261230T031505Z-3cd723676e9f4726945baf8c5933d893",
+      "web": "8e5be44789a1faf53ab79810cad78cab7a8e124f1109246e5b90770ed80dc02e"
+    }
+  },
+  "snapshot": "6c2bde0315f1f470be146986c7d1c9eff431d9f2",
+  "tls": {
+    "compressedFiles": {
+      "br": 83,
+      "gzip": 83
+    },
+    "compressedSha256": "fe1e59ecab0e149baf02f7c2f7db848fe081ac32de8d26452938aa1743ff0bfc",
+    "manifestSha256": "9f097f6a6ad8928b665ab42db2fd28dc97032f34011412c4f4a92c66fdb1b179",
+    "publicFiles": 115
+  },
+  "tools": "63d8c612cc7a55634d9a74c7ee97e7e2c3e78a42"
+}
