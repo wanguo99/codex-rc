@@ -102,3 +102,14 @@ python3 -EsB -m unittest discover -s integration -p test_selection_observation.p
 [上传与发送](writes.jsonl)120 场中，A、B 各 30/30，C、D 各 18/30。两种 Rust 配对在上传期间点击发送或按回车均未取得报告，24 次均不能推断原生次数。[单列串行能力](serial.jsonl)后，四组各 18/18，含每组 6 次先导和 12 次主体。保留 INT-041 的两套输入。
 
 [正式浏览器全量对照](../../comparison/007/pairs/review/README.md)涵盖 43 套首轮和 75 条追加记录。另行原样复测 6 个输入，保留相应的 6 次独立客户端接入。A、B 的 [WebKit 桌面成员检查](retests/member.jsonl)各通过一次。Chromium 的 [C 触摸请求](retests/transport-C.jsonl)、[D 桌面和触摸请求](retests/transport-D.jsonl)及 [D 桌面读取](retests/trace-D.jsonl)均通过。这 12 条新增记录只用于复验，不写回首轮统计。
+
+## 原版、新版 Web 接 Rust 的归档重放
+
+两个组合各取 2,283 个历史输入。每组先导 5 条另存，首次未达到历史观察的输入各独立重放一次，按任务名核对四个分段，无重复或缺失。
+
+| 组合 | 首轮符合历史观察 | 首轮未符合 | 重放后新增符合 | 末轮仍未符合 | W 有部分直接或间接记录 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| [C](archive-C/summary.json) | 610 | 1,673 | 3 | 1,670 | [1,733](../../comparison/007/runtime/C/interactions.tsv) |
+| [D](archive-D/summary.json) | 663 | 1,620 | 4 | 1,616 | [1,772](../../comparison/007/runtime/D/interactions.tsv) |
+
+历史预期和当前业务断言分别统计。状态按[原版页面](../../comparison/007/runtime/C/results.json)与[新版页面](../../comparison/007/runtime/D/results.json)的各自来源复算。没有将读到编号、此前通过或脚本退出直接换算为整项功能等价。
