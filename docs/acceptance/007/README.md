@@ -100,3 +100,5 @@ python3 -EsB -m unittest discover -s integration -p test_selection_observation.p
 [协议逐项对照](../../comparison/007/protocols/README.md)保留 10,876 个 HTTP 去重样本及 47 条通道观察。HTTP 的 114 个操作和消息契约的 66 条定义按组逐一标记。读到状态码或事件不等于完整业务通过。
 
 [上传与发送](writes.jsonl)120 场中，A、B 各 30/30，C、D 各 18/30。两种 Rust 配对在上传期间点击发送或按回车均未取得报告，24 次均不能推断原生次数。[单列串行能力](serial.jsonl)后，四组各 18/18，含每组 6 次先导和 12 次主体。保留 INT-041 的两套输入。
+
+[正式浏览器全量对照](../../comparison/007/pairs/review/README.md)涵盖 43 套首轮和 75 条追加记录。另行原样复测 6 个输入，保留相应的 6 次独立客户端接入。A、B 的 [WebKit 桌面成员检查](retests/member.jsonl)各通过一次。Chromium 的 [C 触摸请求](retests/transport-C.jsonl)、[D 桌面和触摸请求](retests/transport-D.jsonl)及 [D 桌面读取](retests/trace-D.jsonl)均通过。这 12 条新增记录只用于复验，不写回首轮统计。

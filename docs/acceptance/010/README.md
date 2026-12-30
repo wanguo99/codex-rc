@@ -48,3 +48,13 @@
 [在途切换与人工核对](transitions.md)记录四组 24 次人工核对、144 次写入切换及上传的首轮、复验和 WebKit 传输诊断。
 
 [页面固定负载](performance.md)保留 2,000 条会话、1,200 次发送、90 个短启动样本及 A 的 5 个原样复验失败。
+
+## B 的第三次独立工程检查
+
+[第三次运行](engineering-B-third.json)使用同一批固定输入重新构建，独立运行号 `20261230T041113Z-f822c51486294276acf6706839087d3b`。程序摘要与 010 相同。框架、契约、集成、前端、后端五类均为 verified。FE13 执行 375 项，Python 报告共 1,011 项，其中 10 项跳过。前端执行到结束且后端正常启动验证，未重现前两次中止。保留[第一次](engineering-B.json)、[第二次](engineering-B-repeat.json)及 [INT-056](../../issues/INT-056.md)、[INT-057](../../issues/INT-057.md)。仅第三次完整通过，尚不能据此判定稳定。前两次终止后单独收集的后端参考及原索引保持原样。
+
+```bash
+RC_ONLINE_AUDIT=1 ./devtool build test -b config-origin-backend-rust-frontend --jobs 3
+# 返回联调仓库，engine 指向本次独立工程装配
+python3 -EsB integration/engineering.py integration/batches/010.json docs/acceptance/010/matrix.json B "$space/third.json" --engineering "$engine"
+```
