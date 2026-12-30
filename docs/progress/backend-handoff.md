@@ -44,6 +44,8 @@
 
 补测提交 `d4f72e44848cc49521ef04d08190e39f23daa2b6` 仅针对主线 `a8653eed4bbdce85d55fce787028794b46df135b` 引入的逐件 H086 读取。该提交的父版本就是 `664b9546`，没有修改 H086/H101 契约。将该版原版 Web 嵌入同一 Rust 实现后，在匹配的独立归档运行 `scripts/test_rust_input_browser.py <binary> --dist <dist> --last-control`。超限确认后截住已经完成的控制回包，切换合成原生目录再交付，核对 H101 携带原版本并返回 409，两处均无落盘。首次误用旧内嵌页面时 Rust 没有这次读取，专项失败。现已在启动时比对实际登录页与所选构建。重新链接后两端通过，旧版本原有浏览器用例也通过。此增量仅涉及验证脚本，未引入其他主线变化。
 
+[主线 c447ec93 的交接复核](https://github.com/wanguo99/codex-rc/blob/c447ec93a3a35ccb3ae53274062eb95837e169ca/docs/progress/integration-fixes.md#L10)确认后端签发、请求头、拒绝和回执一致。该提交仅作交接核对，未更改采用的契约或增加实测结果。
+
 ### INT-018 联网审计原始材料，待独立签发
 
 [原单](https://github.com/wanguo99/codex-rc/blob/17acf9f234c9a2191ea2b77f01a53ca8e215f31a/docs/issues/README.md#L71)仍阻塞收录。材料对应后端 `d7758a20c54020416ed3bf16f6e5904b4160449f`，主线 `315a1e8b986f4692015035fe19a591ed0c86f46a`，新版前端 `85902868ee20bcd7247733ec3ba23f9c41fdf8f4`，联调 `17acf9f234c9a2191ea2b77f01a53ca8e215f31a`。本次仅补证，未改变审核代码、受信来源或判定。后续脚本和文档提交不能替换回执绑定的产品提交。
@@ -69,11 +71,24 @@
 
 W11-043 另做隔离补测。沿用 `creation-paths`，在原第一次续页前增加一次合成原生停滞，返回独有的异常目录和未推进的后继。页面保留前页、已选目录和续取入口，收到 503 `TARGET_READ_UNAVAILABLE` 后呈现提示，未接纳异常目录。手动用原游标再读后提示消失，接着仍须通过 W11-044 和零创建断言。两组三内核双视口共 12/12 通过，第一续页位置含额外停滞共读 3 次。该补测与原脚本分别记录。
 
-### INT-016 和 INT-037 等待主线裁决
+### INT-016 导入恢复与失效证明
 
-按联调 [17acf9f2 的分派](https://github.com/wanguo99/codex-rc/blob/17acf9f234c9a2191ea2b77f01a53ca8e215f31a/docs/issues/review.tsv)核对本分支 P0、P1。主线检查到 `4ae78f17746bce7273e8e05db8dda9b0943072c5`，仅查看分派问题所需的行为定义、接口和直接修复。未发现以下两项的产品裁决，未改导入、凭据、登录或账号切换策略。
+按联调 [17acf9f2 的分派](https://github.com/wanguo99/codex-rc/blob/17acf9f234c9a2191ea2b77f01a53ca8e215f31a/docs/issues/review.tsv)核对本分支 P0、P1。采用主线 [b045dfceacaa3facb88ae7f91a036a4a1b13188e 的四项恢复条件](https://github.com/wanguo99/codex-rc/blob/b045dfceacaa3facb88ae7f91a036a4a1b13188e/docs/architecture-overview.md#imported-connection-recovery)及同提交的隔离 Python 参考。对照主线 [1580973f 的旧记录分类](https://github.com/wanguo99/codex-rc/blob/1580973fc7bf1643377fafa523a8a438d48c102f/docs/progress/integration-fixes.md#L47)，资格须追溯到同一次有效验证，不能只看表是否存在。未升级 BASE-08 或修改 H020、E00、H075 和公共类型。
 
-**INT-016 已复现，缺少继承规则。** [010 与前两批](https://github.com/wanguo99/codex-rc/blob/17acf9f234c9a2191ea2b77f01a53ca8e215f31a/docs/acceptance/010/migration-review.md)导入后首次自动恢复每批 0/12。手动重连、其后重启各 12/12。H020 登录、追加 E00、重启后仅 E00 的导入组均无新增认证。旧库有成功尝试和已保存凭据，缺少 Rust [恢复证明](../../rust/src/targets.rs#L331)，[登录筛选](../../rust/src/connections.rs#L1455)未放行。需要主线明确哪种旧证明可继承，或指定再次确认的提示与入口。届时用合成停服副本复验默认恢复、主动断开、撤权、主机与账号变化、凭据轮换及整套回退。不能仅因保存了凭据就推定可恢复。
+后端修复 `b652c3764699834fb71c8c6b14a3fb0f75d2dde3`。合成 Python 默认目标导入放行，经本人 H075 验证后，原生账号变化令旧连接失效。修复前，后续一次手动 SSH 认证失败覆盖了可见错误，新登录又发起 SSH 认证。另复现扩展恢复成功后在线切回默认策略，旧轮次号与当前记录不符，账号变化没有清除原操作号。两条路径均已修复。[默认筛选](../../rust/src/targets.rs#L349)要求非空证明操作号，[准入事务](../../rust/src/connections/attempts.rs#L85)按写入顺序核对最后一次成功验证或手动断开。普通失败允许新设备凭有效原证明再试一次。[身份、主机或对象授权变化](../../rust/src/connections/attempts.rs#L301)撤销旧资格。扩展恢复仍按授权轮次处理在途操作。仅有旧密文、时间戳或已清空操作号的记录不能触发默认恢复。
+
+隔离验证用 Linux x64 调试程序、合成普通用户、独立 HTTPS、设备 WSS 和回环 SSH。设置 `DIST` 为原版工作台构建目录，构建 Rust 调试程序后执行 `bash scripts/verify-rust-container.sh --dist "$DIST" --reference "$(git rev-parse b045dfce)" import_recovery` 可复现。[专项](../../scripts/test_rust_import_recovery.py#L60)分组执行 12/12 通过。核对停服原件、隔离副本及放行后工作区和所有者、目标和主机绑定、凭据修订、尝试顺序、恢复策略和原生身份依据。原件未变，旧设备和登录失效。未对真实账号或历史批次副本执行导入。
+
+- 默认 Python 开户有成功验证和已保存密码，`target_recovery` 零行。H020 登录、追加 E00、重启后仅 E00 新增 SSH 认证依次为 0、0、0。[本人完成一次 H075](../../scripts/test_rust_import_recovery.py#L195)后仍为默认策略，三段分别为 1、0、1。启动和普通 GET 未自动拨号。
+- 由 Python 正式接口生成扩展授权，密码及专用密钥各建立一条隧道并发布目录。换主机公钥零认证，换原生身份时完成一次 SSH 认证但没有发布目录。撤权、手动断开、关闭恢复、遗忘或替换密码均无自动认证。账号变化后再手动失败，两种策略来源均无额外自动连接，允许本人明确重新验证。
+- [回退](../../scripts/test_rust_import_recovery.py#L111)从导入生成的 Python 备份另建隔离目录，对照已停服的 Rust 副本重新核对最新授权。新增验证与恢复记录冲突时仍隔离。撤权组经对账再启动 Python，重新登录和订阅后目标 404、零 SSH。仅覆盖合成连接及其授权，不覆盖新增业务写入倒灌。
+- 格式、Clippy、构建、[准入单测](../../rust/src/connections/attempts.rs#L452) 4 项、专项 Ruff 通过。开发中分批通过 `restore_triggers manual_stop connection_retire retry_authority recovery_pause start_claim recovery_start extended_recovery loss_admission recovery_schedule`。保留相同设备失败抑制、新设备有限重试、退避、并发撤权及启动次数约束。
+
+**INT-016 仍阻塞收录。** [010 与前两批](https://github.com/wanguo99/codex-rc/blob/17acf9f234c9a2191ea2b77f01a53ca8e215f31a/docs/acceptance/010/migration-review.md)首次自动恢复每批 0/12，显式重连和后续重启各 12/12。缺证旧库首次是否须本人确认及页面提示仍待[所有者裁决](https://github.com/wanguo99/codex-rc/blob/1580973fc7bf1643377fafa523a8a438d48c102f/docs/progress/integration-fixes.md#L48)。未增加自动 H075 或补造身份摘要。独立联调须固定含本修复的新 C、D 候选，分别重放上述三段触发、身份变化、撤权、断开、凭据改变和回退，记录 SSH 认证次数与目录发布。保留默认失败，不能以扩展授权或手动接入抵销。此前 C、D 分页、退出及审计材料仍只对应原固定提交。
+
+### INT-037 等待主线裁决
+
+本次定向核对主线至 `e1f4650e88d3329a648770afbcdfcc199861134f`，没有发现该问题的新裁决。仅检查已分派问题的依赖，未同步无关增量。
 
 **INT-037 待确定首次身份确认的连接代次。** [010 首次确认](https://github.com/wanguo99/codex-rc/blob/17acf9f234c9a2191ea2b77f01a53ca8e215f31a/docs/acceptance/010/ranks.jsonl)的同代次接替在 A、B 各 6/6，C、D 各 0/6。[独立撤回复查](https://github.com/wanguo99/codex-rc/blob/17acf9f234c9a2191ea2b77f01a53ca8e215f31a/docs/acceptance/010/ranks-retired.jsonl)在 C、D 各 6/6。Rust [核实到身份不匹配](../../rust/src/connections.rs#L190)会撤回旧连接，保留另一设备的正式顺序。须区分首次取得身份和已核验账号变化。主线明确后复验提示、重连、偏好可写范围及临时顺序隔离，不把撤回通过计入同代次接替。
 
