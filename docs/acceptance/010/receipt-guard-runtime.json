@@ -1,0 +1,100 @@
+{
+  "attempt": {
+    "assets": false,
+    "batch": "98c1af6c168e4b39a98d1f5aa26a67f4",
+    "case": "binding",
+    "checks": [],
+    "emptyExit": 1,
+    "engine": "firefox",
+    "exit": 1,
+    "failure": "unverified",
+    "group": "B",
+    "log": "deb0367dd9469697b3acccedf82c07f94597cdaa263027b52cdf5efaad1931d9",
+    "mode": "observed",
+    "nativeCounts": [
+      1,
+      1,
+      0,
+      0
+    ],
+    "passed": false,
+    "reason": "fixture-or-report",
+    "run": "20261230T031505Z-3cd723676e9f4726945baf8c5933d893",
+    "serviceVerified": false,
+    "view": "desktop"
+  },
+  "profile": {
+    "batch": "98c1af6c168e4b39a98d1f5aa26a67f4",
+    "copies": {
+      "receipt_publication_pair.mjs": "77a22f09dc3ad8ed695fb73c8281690fcf5798770ba10df1d731a6dd2b8b32f0",
+      "receipt_targets_pair.py": "d4d79dd2247cb268c73f787ec79a1df9f49725f8519c028e41af57c37f0ef73f",
+      "registry_fixture.mjs": "5b33312d0f5aba8dae9111900bf400cbd351709fbe060ba602b7d4a7c2f50d48",
+      "runtime_pair.py": "a7380937ebce214b17301fde48cfc5125cfb4dd9d9e8f329e2ac2d0d33b3ffb4",
+      "single_target.py": "86c9c8e6dcb834d0abfd8738d64967251ef4d8ba53734c4218fb5d9e787a59bf",
+      "terminal_binding_pair.mjs": "e4fe5af1d29ef70250560a9976a622b8eeeb4efd51cd1d0cc81cbceceed7145f"
+    },
+    "diagnostic": true,
+    "group": "B",
+    "matrix": "40a0e693580caab9910849825763773f13ed8796a64a36ba8ce72dc17e76d535",
+    "number": "010",
+    "originals": {
+      "receipt_publication_pair.mjs": "4c0eb0b8d02aaad7ad2aac7bac0517390b4cd322c9498d20722f44f6436f87de",
+      "receipt_publication_pair.py": "db439859ccfd61926793436f68e828bd52ea4cd3388bb92b647a447fe5bbc0d9",
+      "receipt_targets_pair.mjs": "3b15068f99dc35da11cc58eaa6509b070399f01df2b4812c71d6df2ac2b7d979",
+      "receipt_targets_pair.py": "4e8308668b21344eeb910766288bc8e5aac59038532cfcc3ec46ffadad1cc2aa",
+      "registry_fixture.mjs": "9ba8318d6dbbf039d83254fc238b4794260fa78e3476c468fdc7b5ec92f8bb0a",
+      "runtime_pair.py": "edc0df5314638dfe35a6ea716ec518ca48f69d3b1694712ddf3b1352795ff39e",
+      "single_target.py": "a7d729c5667c775b34cb26fbdde7370e6e38133052b3e1d1437d0883ee5f1cca",
+      "terminal_binding_pair.mjs": "9c6045e3bd6bd5ba2b0def87e4071cddf0ef01f8e0cc5bd3a6dcc1590e0fab27",
+      "terminal_binding_pair.py": "c605615cf5017ec337f8fb555220a23645ec1e6de5a969b2e8e559ccfadf19b5",
+      "terminal_probe.mjs": "2c6dfb80a0750d01841254df55caa999fc873706b194cffdd96898a973282be7",
+      "terminal_probe.py": "d7bc5391465fa418cc451d28cae2ba3138683895f9c57fa7a773a7763646d368"
+    },
+    "pins": {
+      "feature/rust-rc-backend": "cae2643a52434faa51f41bb3566dc2fc7e86dab3",
+      "feature/rust-rc-frontend": "7b73c57cfefd52cd07a0a1e485b2f6ae6a04360f",
+      "feature/rust-rc-integration": "8ec1d1c8f1942dbeb08b129007a86b12f44f91e9",
+      "main": "315a1e8b986f4692015035fe19a591ed0c86f46a"
+    },
+    "run": "20261230T031505Z-3cd723676e9f4726945baf8c5933d893",
+    "tools": {
+      "receipt_guard_probe.py": "c40aaf6c193082bf9483007163fe8dc554dc69f133ab7f0485f21bba5eaef2ee",
+      "receipt_guard_run.py": "76a2825a4a43407779b76b26a9d46b275ad68ffd51e0452dc27081fc1be8039f",
+      "receipt_guard_runtime.py": "cdf5caa16e6fe9c4d873d39e2ebf1c49cd27052025ce26dac3505f23ede6f305"
+    },
+    "web": "8e5be44789a1faf53ab79810cad78cab7a8e124f1109246e5b90770ed80dc02e"
+  },
+  "runtime": {
+    "clues": {
+      "assertion": false,
+      "bindingFrame": true,
+      "closed": false,
+      "connectionClosed": false,
+      "connectionReset": false,
+      "context": false,
+      "playwright": false,
+      "protocol": false,
+      "requestCancelled": false,
+      "routeFetch": true,
+      "routeFulfill": false,
+      "targetClosed": true,
+      "timeout": false,
+      "typeError": false,
+      "uncaught": true,
+      "unhandled": false
+    },
+    "hasOutput": false,
+    "milestones": [
+      "opened",
+      "idle",
+      "hidden",
+      "directory",
+      "summary",
+      "projected",
+      "closed",
+      "retired"
+    ],
+    "nodeExit": 1,
+    "steps": 8
+  }
+}
