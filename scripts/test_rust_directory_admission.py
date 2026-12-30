@@ -26,6 +26,8 @@ class Catalog(Host):
         self.blank = {}
         self.invalid = False
         self.long = False
+        self.cycle = []
+        self.positions = []
 
     def meta(self, thread):
         row = super().meta(thread)
@@ -43,6 +45,14 @@ class Catalog(Host):
             return {"data": []}
         if method == "thread/list" and params.get("sortKey") == "recency_at":
             check(params["currentAccountOnly"] and params["useStateDbOnly"], "catalog scope")
+            if self.cycle:
+                current, paths, after = self.cycle.pop(0)
+                check(params.get("cursor") == current and params["limit"] == 100, "directory position")
+                self.positions.append(current)
+                return {
+                    "data": [dict(self.meta(str(uuid4())), cwd=path) for path in paths],
+                    "nextCursor": after,
+                }
             cursor = "c" * (4096 if self.long else 32)
             if params.get("cursor"):
                 check(params["cursor"] == cursor, "cursor changed")
@@ -51,12 +61,56 @@ class Catalog(Host):
         return await super().rpc(ws, method, params)
 
 
+async def directory_cycle(t, peer, rust, size):
+    """INT-024. A stall refuses the page. A longer cycle keeps the paths and repeated successor."""
+    host, common = t.host, t.base + "/directories"
+    a, b = "a" * size, "b" * size
+    first = (None, ["/workspace/example", "/workspace", "/workspace/example"], a)
+    host.positions.clear()
+    host.cycle = [
+        first,
+        (a, ["/rejected"], a),
+        (a, ["/workspace", "/workspace/next"], b),
+        (b, ["/workspace/final"], a),
+        first,
+        (a, ["/last"], None),
+    ]
+
+    async def page(cursor, paths):
+        reply = await t.client.get(common, params={"cursor": cursor} if cursor else {})
+        value = success(reply)
+        check(value["targetId"] == t.id and value["epoch"] == t.epoch, "wrong directory scope")
+        check(value["paths"] == paths, "directory page contents")
+        return value["nextCursor"]
+
+    initial = await page(None, ["/workspace", "/workspace/example"])
+    check(initial and len(initial) <= 4200, "directory first successor")
+    if rust:
+        check(a not in initial, "exposed native position")
+        check((await peer.get(common, params={"cursor": initial})).status_code == 409, "foreign cursor")
+    stall = await t.client.get(common, params={"cursor": initial})
+    check(stall.status_code == 503, ("directory stall", stall.status_code))
+    check(not {"paths", "nextCursor"} & stall.json().keys(), "stall must reject the whole page")
+    later = await page(initial, ["/workspace", "/workspace/next"])
+    check(later and later != initial, "directory page did not advance")
+    check(await page(later, ["/workspace/final"]) == initial, "directory A -> B -> A")
+    fresh = await page(None, ["/workspace", "/workspace/example"])
+    if rust:
+        check(fresh != initial, "refresh must start an independent traversal")
+    check(fresh and await page(fresh, ["/last"]) is None, "normal end after refresh")
+    check(not host.cycle and host.positions == [None, a, a, b, None, a], "unexpected directory reads")
+    check(not host.calls("thread/start") and not host.calls("turn/start"), "paging created a thread")
+
+
 async def exercise(t, peer, rust):
     host, owner = t.host, t.client
     tree = t.base + "/directory-tree"
     common = t.base + "/directories"
     scope = {"connectionEpoch": t.epoch}
     parent = host.file_root / "workspace"
+    await directory_cycle(t, peer, rust, 32)
+    if rust:
+        await directory_cycle(t, peer, rust, 4096)
     empty = parent / "empty"
     empty.mkdir()
     (parent / "regular").write_bytes(b"file")

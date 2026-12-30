@@ -1,6 +1,5 @@
-//! A 4096-character upstream position can expand beyond the HTTP limit
-//! after authenticated encryption. Keep only these exceptional encrypted
-//! values in a bounded per-Live window. A handle by itself proves nothing:
+//! Bounded per-Live windows for oversized encrypted values and for
+//! comparable pagination handles. A handle by itself proves nothing:
 //! the original scope and expiry are still checked on every use.
 use crate::web::{Api, INTERNAL, STALE};
 use std::{borrow::Cow, collections::VecDeque, sync::Mutex};
@@ -22,17 +21,27 @@ impl LongPages {
         if token.len() <= limit {
             return Ok(Some(token));
         }
+        let handle = format!("~{}", Uuid::new_v4());
+        self.insert(handle.clone(), token)?;
+        Ok(Some(handle))
+    }
+
+    pub(super) fn insert(&self, handle: String, token: String) -> Api<()> {
         if token.len() > MAX_BYTES {
             return Err(STALE);
         }
         let mut entries = self.0.lock().map_err(|_| INTERNAL)?;
+        // Concurrent reads and repeated positions must not renew the original
+        // expiry or consume another slot for the same handle.
+        if entries.iter().any(|(key, _)| *key == handle) {
+            return Ok(());
+        }
         let mut bytes = token.len() + entries.iter().map(|(_, v)| v.len()).sum::<usize>();
         while entries.len() >= MAX_ENTRIES || bytes > MAX_BYTES {
             bytes -= entries.pop_front().ok_or(INTERNAL)?.1.len();
         }
-        let handle = format!("~{}", Uuid::new_v4());
-        entries.push_back((handle.clone(), token));
-        Ok(Some(handle))
+        entries.push_back((handle, token));
+        Ok(())
     }
 
     pub(super) fn resolve<'a>(&self, value: Option<&'a str>) -> Api<Option<Cow<'a, str>>> {
@@ -51,6 +60,16 @@ impl LongPages {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn repeated_position_keeps_the_first_envelope() {
+        let pages = LongPages::default();
+        pages.insert("~a".into(), "first".into()).unwrap();
+        pages.insert("~b".into(), "second".into()).unwrap();
+        pages.insert("~a".into(), "renewed".into()).unwrap();
+        assert_eq!(pages.0.lock().unwrap().len(), 2);
+        assert_eq!(pages.resolve(Some("~a")).unwrap().as_deref(), Some("first"));
+    }
 
     #[test]
     fn long_envelopes_are_bounded_by_bytes_count_and_epoch() {

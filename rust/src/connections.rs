@@ -87,6 +87,8 @@ pub struct Live {
     pub data: Arc<Mutex<Book>>,
     pub pages: crate::reads::Pages,
     pub(crate) long_pages: crate::tokens::LongPages,
+    // Keep comparable HTTP cursors separate from SFTP breadcrumb eviction.
+    pub(crate) positions: crate::tokens::LongPages,
     // Discovery and label changes replace shared state. Independent writes
     // use shared access, with thread-level exclusion in the durable journal.
     pub serial: RwLock<()>,
@@ -787,6 +789,7 @@ async fn establish(
         data,
         pages: Default::default(),
         long_pages: Default::default(),
+        positions: Default::default(),
         serial: RwLock::new(()),
         rescan,
         manual_scan: Notify::new(),

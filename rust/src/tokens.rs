@@ -10,6 +10,8 @@ use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use serde_json::{Value, json};
 mod pages;
 pub(crate) use pages::LongPages;
+mod walk;
+pub(crate) use walk::Walk;
 
 pub fn input_version(app: &App, user: &User, l: &Live, thread: &crate::sessions::Thread) -> String {
     let data = json!([
@@ -46,10 +48,7 @@ fn scope(user: &User, l: &Live, purpose: &Value) -> Vec<u8> {
 fn cursor_limit(purpose: &Value) -> Option<usize> {
     if purpose[0] == "directory-page" {
         Some(128)
-    } else if purpose[0] == "list"
-        || purpose == "directory-navigate"
-        || purpose == "common-directories"
-    {
+    } else if purpose[0] == "list" || purpose == "directory-navigate" {
         Some(4200)
     } else {
         None

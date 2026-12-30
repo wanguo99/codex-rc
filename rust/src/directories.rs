@@ -4,7 +4,7 @@ use crate::{
     auth::User,
     catalog::{catalog_page, listing},
     connections::{Live, live},
-    crypto, sessions,
+    crypto, reads, sessions,
     ssh::SFTP,
     tokens,
     trust::Os,
@@ -275,18 +275,28 @@ async fn candidates(
     user: User,
     Path(target): Path<String>,
     Query(form): Query<Cursor>,
-) -> Api {
+) -> reads::Read {
     let l = live(&app, &user, &target, None).await?;
-    l.identity().await?;
-    let purpose = json!("common-directories");
     if form
         .cursor
         .as_ref()
         .is_some_and(|s| s.chars().count() > 4200)
     {
-        return Err(crate::web::INVALID_BODY);
+        return Err(crate::web::INVALID_BODY.into());
     }
-    let cursor = tokens::read(&app, &user, &l, &purpose, form.cursor.as_deref())?;
+    reads::run(
+        &app,
+        &user,
+        &l,
+        reads::Kind::Native,
+        candidate_page(&app, &user, &l, form.cursor.as_deref()),
+    )
+    .await
+}
+
+async fn candidate_page(app: &App, user: &User, l: &Live, token: Option<&str>) -> Api {
+    l.identity().await?;
+    let (walk, cursor) = tokens::Walk::directories(app, user, l, token)?;
     let mut params = listing(100, cursor.clone());
     params["sortKey"] = json!("recency_at");
     l.thread_scope.constrain(&mut params);
@@ -306,7 +316,7 @@ async fn candidates(
             paths.insert(cwd.to_owned());
         }
     }
-    if form.cursor.is_none() {
+    if token.is_none() {
         let book = l.book()?;
         for (id, t) in &book.threads {
             if t.attached
@@ -322,10 +332,9 @@ async fn candidates(
             }
         }
     }
-    l.recheck(&app, &user).await?;
-    let cursor = tokens::issue(&app, &user, &l, &purpose, next)?;
+    let cursor = walk.successor(next)?;
     Ok(Json(
-        json!({"targetId":target,"epoch":l.epoch,"paths":paths,"nextCursor":cursor}),
+        json!({"targetId":l.target.id,"epoch":l.epoch,"paths":paths,"nextCursor":cursor}),
     ))
 }
 
