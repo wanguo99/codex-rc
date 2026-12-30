@@ -1,4 +1,4 @@
-# FE13.15c · 独立功能的协同验收
+# FE13.15c～15d · 独立功能的协同验收
 
 2026-12-30 · [逐号来源](frontend-fe13-independent.tsv) · [前端进度](frontend.md) · [验收边界](frontend-fe13-coverage.md#fe13-frozen-independent)
 
@@ -106,4 +106,87 @@ class Checks(GoalReplacementTests):
 
 unittest.main(defaultTest="Checks.test_fields")
 PY
+~~~
+
+<a id="fe13-collab-5cc8"></a>
+
+## FE13.15d · 其余 12 个协同功能与计划浮窗
+
+2026-12-30 固定 `5cc8be9c91411479e6b0c547964b2a0d14447521`。A 与 Python 仍为 `315a1e8b` 对应树，B 为本次新前端。实验目录先核对提交、服务树、静态及压缩资源摘要。只在私有数据目录使用合成用户、目标与原生事件。
+
+- [48 组运行摘要](frontend-fe13-collab.tsv)记录三核每版 24 组，一次执行即通过。Chromium 158.0.8127.18、Firefox 159.0、WebKit 27.2。每版浏览器检查标签 132、服务标签 24。表中标签为零的两个排序脚本返回结构化终态，另核对修订、序位和写入。最后一列是对应私有输出的 SHA-256，表中不保存原始请求或会话。摘要相同不能证明不同输入。
+- [共用 29 个 Python 用例](frontend-fe13-collab-tests.txt)执行一次全部通过。三核每核 A 12 项、B 13 项原工作台模拟题均通过，新增的一项为换号诊断。另用实际隔离 Python 分别验证跨端菜单、排序，A/B 各 6 组通过。终端晚到和完整倒序另有 B 专项，归属同一批浏览器回归，避免重复累计。
+- [观察 1275～1298](frontend-fe13-results.jsonl#L1275)逐项区分浏览器模拟、服务单测和真实 HTTP、WSS 联动。前文两项为前一候选的独立结论。14 项都有具体断言，多层分别执行的题仍需核对同一链路，均保留真机、真实业务及 Rust 边界。
+
+| 编号 | 实际输入与结果 | 可复查位置 |
+| --- | --- | --- |
+| F04-014 | 375、1280 两种宽度分别撤权和换代。旧视图卸载，旧正文与草稿未进入新视图，无误写。服务另验挂起读取中撤销绑定或设备，未撤设备仍获 200 | [模拟页面](../../rust-frontend/tests/workspace/multi-device.mjs#L201)、[目录授权](../../tests/test_catalog_authorization.py#L63) |
+| F08-035 | 同号换账号。原生事件触发退役，旧行和输入框消失，重连前不再读到正文。只点一次连接，未自动打开旧项，新作用域下无旧草稿，旧代次恢复 409、原生恢复零次 | [浏览器](../../scripts/frontend_acceptance/fe13_account_change_pair.mjs#L55)、[事件与读取](../../scripts/frontend_acceptance/fe13_account_change_pair.py#L12) |
+| F11-037 | Linux 根不可选，更换目标或代次后清空路径。Windows 模拟手机无常用目录，选择后返回保留名称和路径，确认只新建一次、未发命令。服务另验目录授权、原生路径和元数据 | [选择目录](../../rust-frontend/tests/workspace/directory-browser.mjs#L5)、[目录树](../../tests/test_directory_tree.py#L102)、[会话创建](../../tests/test_catalog_lifecycle.py#L109) |
+| F14-021 | 同一订阅 512 个单字增量进入一个气泡，目录和正文均无额外读。每个增量后控制序号与目录修订不变 | [原生增量](../../scripts/frontend_acceptance/fe13_reads_pair.py#L121) |
+| F16-015 | 初读只给正文和活动标记，原生端延迟工具输出。用户展开后只请求一次，正文与输出同时可见 | [活动读取](../../scripts/frontend_acceptance/fe13_reads_pair.py#L130) |
+| F16-020 | 首轮读完且有更早轮时自动补一次，31 项轮内未完仅显示手动入口，没有更早轮时无入口。切换与检索后再计数，三种情况仍为 2、1、1 次 | [原生分页](../../scripts/frontend_acceptance/fe13_reads_pair.py#L137) |
+| F16-029 | 普通历史整串、归档全部词可换序。核对 NFC、大小写、点号字面和漏词、跨条目反例。普通与归档各一次，未恢复历史 | [检索页面](../../scripts/frontend_acceptance/fe13_reads_pair.mjs)、[原生调用](../../scripts/frontend_acceptance/fe13_reads_pair.py#L150) |
+| F20-017 | 同号同代次更换账号，旧终端窗格清退。命名空间按身份、工作区、目标、线程和原生账号隔离由 Python 单测核对 | [前端](../../rust-frontend/tests/workspace/terminal.mjs#L1154)、[命名空间](../../tests/test_terminal_mux.py#L38) |
+| F20-025 | 不自动接管记忆槽位，旧查询失败和旧清单成功均不能覆盖新实例。服务另验旧实例写入和临时身份不落盘 | [旧清单](../../rust-frontend/tests/fe13/terminal-late-inventory.test.mjs)、[存储](../../tests/test_thread_store.py#L34) |
+| F21-087 | 两版均核对拖动、取消、不可用项。B 另验键盘倒转全部十二项，保存前零写入、一次 PUT、常用与静音不变。服务拒绝缺项、重复和无效值 | [倒序](../../rust-frontend/tests/fe13/menu-order-reverse.test.mjs)、[排列校验](../../tests/test_personal_sync.py#L69) |
+| F21-092 | 跨端菜单保存与同步。单改全部操作顺序不撤提醒，同时改静音时只撤对应会话，由服务事件单测核对 | [双端](../../scripts/probe-browser-receipts.py#L114)、[通知](../../tests/test_commercial_runtime_events.py#L182) |
+| F21-112 | 两目标同号先交换，旧端清空单目标旧序位并标已读，再有新回复时网页标已读。核对两次提醒与消失、写入、刷新和落库，最终修订 3/1、序位 1/0 | [浏览器](../../scripts/frontend_acceptance/fe13_order_seen.mjs)、[单目标偏好](../../scripts/frontend_acceptance/fe13_order_seen.py) |
+
+另查 [F21-111、F21-131、F24-107](../../scripts/frontend_acceptance/fe13_order_slots.py)。旧序位 AH，可见 AB，隐藏槽 H 保留，写入一次后读回 BHA。三种非法输入被拒，另一用户状态不变。两端的排序对照还验证手机拖动、桌面方向键各一次，各端刷新后的序位与修订一致。此处覆盖部分共同条件。
+
+### 计划平移与尺寸调整
+
+[每版三次桌面检查](../../scripts/frontend_acceptance/fe13_plan_keyboard_pair.mjs#L31)逐键比较可信事件、焦点、窗口矩形、尺寸记忆和页面滚动。W19-031～035 普通方向键每次平移 24 px，Home 复位并清空记忆。Shift 加左右键从左侧改变宽度，上下键改变高度，步长 24 px。两版相同。[F18-011 实现](../../rust-frontend/src/features/tasks/PlanWindow.vue#L94)与 W19-491、495、499、503 的平移文字冲突，四条仍生效，I113 保留待核订，未当作通过。
+
+### 首次确认与滚动
+
+I005 的历史修复 `4a514ba9` 另按 [W18-338、357、358](../../rust-frontend/tests/fe13/layout-keyboard.test.mjs#L114)做双版受控对照。原版一次独立构建在 `accessible-controls.mjs:83` 等待可见性超时，尚未执行零写入断言。当次无请求记录。单独原样执行键盘与空格函数，两版各 2/2。后面用可控时序重现的误提交，不能反推出该次超时的原因。
+
+Chromium 844×390，12 个长选项，焦点留在第 11 项，手动滚到顶部。分别在原生 125% 缩放恢复时及迟到的视觉视口事件后按键。两版分别复制同一测试到隔离副本 `frontend/tests/fe13`，用原空格脚本和仅把两次 `press('Space')` 改为 `press('Enter')` 的副本，保持 8 秒超时、焦点和请求断言不变。原版 4/4 在首键前已自动回到 2026，首键发出一次模拟 POST。新版 4/4 首键前仍在 0，首键只滚动、请求与写入为零，再确认才唯一提交选项 11。见[原版自动定位](../../frontend/src/InteractionDock.vue#L772)、[新版布局](../../rust-frontend/src/features/interactions/useDockLayout.ts#L113)及[可见性检查](../../rust-frontend/src/features/interactions/interactionFocus.ts#L22)。未测上方候选 W18-339 或真实原生写入。
+
+### 复现本批
+
+用[实验入口](frontend-fe13-acceptance.md#复现入口)分别准备同一提交的 A/B 空目录并完成 clients。以下 Bash 从仓库根执行，`lab` 为单组绝对路径，`group` 为 A 或 B。服务单测共用一份，无需按前端重复。
+
+~~~bash
+set -euo pipefail
+root="$PWD"
+py="$root/.venv/bin/python"
+runner="$root/scripts/frontend_acceptance/fe13_lab.py"
+mapfile -t cases <docs/progress/frontend-fe13-collab-tests.txt
+pat='^A7: foreground (revocation|epoch) discards stale reads and isolates drafts (375|1280)$|^lifecycle: (browsing Linux directories clears stale choices across targets and epochs|mobile creation in a new Windows directory without any recent directories)$|^W06-056.*distinct failure hints|^terminal: (a stale slot|replacing a native account|a late inspection failure|remembered slots are passive|mobile interactions refresh)|^session menu: independently drag and save'
+(
+  cd "${lab:?}"
+  PYTHONPATH=backend:tests:scripts:scripts/frontend_acceptance "$py" -B -W error -m unittest -bv "${cases[@]}"
+)
+for engine in chromium firefox webkit
+do
+  export PLAYWRIGHT_BROWSER="$engine"
+  for case_name in account-change reads order-seen
+  do
+    "$py" -B "$runner" --lab "$lab" "$case_name"
+    "$py" -B "$runner" --lab "$lab" "$case_name" --narrow
+  done
+  "$py" -B "$runner" --lab "$lab" order-slots
+  "$py" -B "$runner" --lab "$lab" plan-keyboard
+  (
+    cd "$lab/frontend"
+    extra=()
+    if [[ "${group:?}" = B ]]
+    then
+      extra+=(tests/workspace/connection-diagnostics.mjs)
+    fi
+    node --test --test-concurrency=1 --test-name-pattern="$pat" tests/workspace/{catalog-availability,session-actions,session-menu,terminal}.mjs "${extra[@]}"
+    if [[ "$group" = B ]]
+    then
+      node --test --test-concurrency=1 tests/fe13/{menu-order-reverse,terminal-late-inventory}.test.mjs
+    fi
+  )
+  (
+    cd "$lab"
+    PYTHONPATH=backend:tests:scripts:scripts/frontend_acceptance "$py" -B -W error scripts/probe-browser-receipts.py -v BrowserProbe.test_session_order_between_mobile_and_desktop BrowserProbe.test_session_menu_between_mobile_and_desktop
+  )
+  "$py" -B "$runner" --lab "$lab" verify
+done
 ~~~
