@@ -1,0 +1,11 @@
+{
+  "batch": "98c1af6c168e4b39a98d1f5aa26a67f4",
+  "compared": [],
+  "extra": [],
+  "repeat": [],
+  "sources": {
+    "ranks-retired.jsonl": "3267e50c941e6e71e13019ca2b2fde4bb19c4ea67ff7fdc991d362a75890cfe8"
+  },
+  "suite": "ranks-retired",
+  "tool": "bfd9bc5f5c48c4d73bf81713a31b77c341f654188fc37d7fe9b11b7628cc8dbd"
+}

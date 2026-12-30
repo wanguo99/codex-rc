@@ -633,6 +633,8 @@ prompt-replay.jsonl	clients	chromium	desktop	AD	—	1	通过	—	—	—	—	—
 prompt-replay.jsonl	clients	chromium	touch	AD	—	2	通过	—	—	—	—	—	—	—	6	通过	—
 prompt-replay.jsonl	prompt-server	chromium	desktop	AD	A	3	断言	INT.prompt.reopened.2	—	—	—	—	—	—	7	通过	—
 prompt-replay.jsonl	prompt-server	chromium	touch	AD	A	4	断言	INT.prompt.reopened.2	—	—	—	—	—	—	8	通过	—
+ranks-confirm.jsonl	clients	chromium	touch	ABCD	—	1	通过	—	3	通过	—	5	通过	—	7	通过	—
+ranks-confirm.jsonl	ranks-confirm	chromium	touch	ABCD	B	2	通过	—	4	夹具或报告	INT.ranks.box.2.2.2.0	6	通过	—	8	通过	—
 ranks-gesture.jsonl	clients	chromium	touch	ABCD	—	1	通过	—	3	通过	—	5	通过	—	7	通过	—
 ranks-gesture.jsonl	ranks-gesture	chromium	touch	ABCD	AC	2	断言	W09-241	4	通过	—	6	断言	W09-241	8	通过	—
 ranks-live.jsonl	clients	chromium	touch	ABCD	—	1	通过	—	3	通过	—	5	通过	—	7	通过	—
@@ -655,6 +657,8 @@ ranks-retired.jsonl	ranks-retired	firefox	desktop	CD	—	—	—	—	—	—	—
 ranks-retired.jsonl	ranks-retired	firefox	touch	CD	—	—	—	—	—	—	—	10	通过	—	22	通过	—
 ranks-retired.jsonl	ranks-retired	webkit	desktop	CD	—	—	—	—	—	—	—	11	通过	—	23	通过	—
 ranks-retired.jsonl	ranks-retired	webkit	touch	CD	—	—	—	—	—	—	—	12	通过	—	24	通过	—
+ranks-sync.jsonl	clients	chromium	touch	ABCD	—	1	通过	—	3	通过	—	5	通过	—	7	通过	—
+ranks-sync.jsonl	ranks-sync	chromium	touch	ABCD	AC	2	断言	W09-241	4	通过	—	6	断言	W09-241	8	通过	—
 serial.jsonl	clients	chromium	desktop	ABCD	—	1	通过	—	19	通过	—	37	通过	—	55	通过	—
 serial.jsonl	clients	chromium	touch	ABCD	—	2	通过	—	20	通过	—	38	通过	—	56	通过	—
 serial.jsonl	clients	firefox	desktop	ABCD	—	3	通过	—	21	通过	—	39	通过	—	57	通过	—
