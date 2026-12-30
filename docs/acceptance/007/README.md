@@ -53,3 +53,16 @@ A 的程序摘要与 001 一致，B 与 005 一致。C/D 的页面摘要与 006 
 [原始预期和诊断](diagnostics.md)对照了计划等待、回环、权限与预检、设备退场、排序和历史夹具。每次复验保留原结果。
 
 [INT-047 关闭后待办恢复](dismissal.md)三轮独立观察中，A 有一轮未取得恢复后的详情，C 三轮均取得。
+
+## 会话列表的选中高亮
+
+[浏览器结果](selection.json)补查 W08-071、072 在[前端进度记录](../../comparison/007/ledger/remaining.tsv)中列出的置顶、背景和侧标。使用[固定的 FE11 测试脚本](https://github.com/wanguo99/codex-rc/blob/b302558d2a668e7209625077e6f33e460dc6140b/scripts/frontend_acceptance/fe11_catalog_highlight.mjs#L91-L171)，A、B 各自的实际页面和模拟接口。Chromium、Firefox、WebKit 桌面及模拟触摸各 1 次，A 6/6、B 6/6。
+
+先在一个目标置顶，另一个目标保持普通行。两目标使用相同的原生会话编号，切换时核对代次、标题和唯一的 `aria-current`。深色与浅色下选中背景均与两类未选中背景不同，选中侧有内嵌色条，其他行恢复各自原样。桌面另验鼠标悬停、键盘及关闭菜单后焦点，模拟触摸检查返回列表。观察的是浏览器计算样式，不含截图像素、实体设备、线上主题和真正的后端状态。
+
+```bash
+python -EsB integration/selection_observation.py "$matrix" "$fe/.local" "$browsers" "$space/selection-007"
+python3 -EsB -m unittest discover -s integration -p test_selection_observation.py
+```
+
+先在 007 依赖目录用 `history_lab.py --prepare` 准备两组。报告按页面、内核、视口记录，和历史浏览器套件分开统计。
