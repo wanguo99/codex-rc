@@ -28,6 +28,8 @@
 
 独立联调需为新固定来源复核 `integration/exit_lab.py` 的适用范围，在 C、D 分别重放首次可用即 SIGINT、原状态重启即 SIGTERM，各 20 轮，逐次保留两个退出值与超时，不记录终端内容。此修复不能追认 001 的原因。
 
+同批 Linux x64 C、D 候选上额外做了上述复验。[原探针](../../scripts/test_rust_service_exit.py#L61)的隔离副本仅加退出值和超时记录，保留原 5 秒限制、首次立即中断和同状态重启。两组各 20 轮，逐轮结果均为 SIGINT 退出 0、SIGTERM 退出 0，80 次退出未超时。未套用绑定历史批次的结果判定。
+
 ### INT-055 工程上传目录绑定
 
 后端修复 `d7758a20c54020416ed3bf16f6e5904b4160449f`。[联调原单](https://github.com/wanguo99/codex-rc/blob/17acf9f234c9a2191ea2b77f01a53ca8e215f31a/docs/issues/INT-055.md)对应主线 [909da767878069954a27dff3ed4c753a3ab77c87](https://github.com/wanguo99/codex-rc/blob/909da767878069954a27dff3ed4c753a3ab77c87/docs/architecture-overview.md#project-upload)。仅采用 H086、H101 及旧客户端规则。参考端从主线 `664b954689de5f6a3b4a6ca1e390cdc24a73bd7d` 的独立归档读取 Python、OpenAPI、测试与原版页面。后端分支保留 BASE-08 的公共源码和契约文件，没有合并主线。
@@ -51,6 +53,29 @@
 - Python、C 的 npm、D 的 npm、Cargo 锁的 SHA-256 依次为 `ffcef309b365a3502fe9c91bd72bb2128ee026e2ea08caf4a211d6bc5e8f87ea`、`4ef7392044e768613e687427022c658b3706a6d12358720e3fc9c1341c38a42d`、`b3a3a66c6fb7ebc66e94da8c53206f93501e657d2579002ac05a1eaf503488e7`、`fd6dd270f6de1d8e53fe6f6ca615a104621f5a7e8fa9c2b97a4c0370866ad185`。已与两组隔离构建输入比对。
 
 交付物在后端副本的 `.local/artifacts/d7758a20c54020416ed3bf16f6e5904b4160449f/INT-018/INT-018-raw.zip`，未入 Git。包含命令、UTC 起止、退出码、原始输出与错误、首次超时、固定来源、复核和门禁结果。传输校验清单不得作为信任摘要。两组未提供受信材料运行现有[回执核验](../../scripts/build/audit_receipt.py#L162)均退出 2，Python、npm 均为 `incomplete`。联调须由独立签发方分别取得 C、D 的可信回执与独立来源的 SHA-256，再按[构建约定](../build-framework.md#L67)用对应固定提交和锁在新目录复验两组完整流程。原失败保留。
+
+### INT-013、INT-024、INT-025 固定候选复验
+
+在独立临时目录用联调 `17acf9f2` 的 `integration/batch.py prepare`、Devtool 0.35.14 的 `build test-integration` 和 `integration/increment.py` 复核 C、D。四个提交与上文 INT-018 相同。批号 `ed71dfb6eb7345cc891c68d47f19ce90`。这两组使用上传契约变更前的 Web，仅用于分页、退出及对应构建输入核对，不能证明 INT-055 通过或完整工程审计完成。
+
+- C 使用原版 Web，运行号 `20261230T143626Z-2ef8e76a4dd74df7869ff945a6c9c532`，程序 SHA-256 为 `52ef63155568f83701318758c7c0b6722ebca847517522279da5a0c21fddec78`。HTTPS 221 个响应通过。
+- D 使用新版前端，运行号 `20261230T144109Z-77c9fc116341416985dd8a55a9b0808c`，程序 SHA-256 为 `b244ad19051f0f5b90efb1b9d10d6e366ee8a81237e1bd0c58fb0527a26274fb`。HTTPS 283 个响应通过。
+
+两组都通过认证前 SSH 主机不匹配拒绝、双 WSS 客户端、活跃会话增量与远端审批解决同步。浏览器用 Chromium 158、Firefox 159 和 WebKit 27.2，每种均跑桌面与模拟触摸。独立的 `trace-activity-history trace-activity-earlier` 观察在 C、D 各 18/18 通过，各含 6 个 `clients` 先导。两种执行记录都通过原 200、相同后继、拒收和手动恢复检查，W14-160 至 162 均到达。
+
+原始 `integration/paired.py` 的 `creation-paths activity-history activity-earlier` 与 `clients` 先导在 C、D 各 24/24 通过。每项各 6 个浏览器和视口组合。两套运行分别用 `integration/rollup.py` 回读，逐条核对批号、运行号、资源、退出码和检查标识。目录均到达 W11-042、W11-044 与原生零创建，执行记录均到达历史中间轮和最新轮的 W14-049 以及实时恢复 W14-160。原 001、006 失败不变。以上是后端隔离复验，独立联调仍按原单收录。
+
+另用相同候选及 Chromium 桌面，在一次性夹具的原生断言后打印实际计数，不改变断言或产品。C、D 结果相同。整条常用目录脚本的首页、第一续页和第二续页分别读取 7、2、1 次。执行记录位置 0、30、60 的读取次数，历史中间轮和最新轮各为 3、2、2，实时当前轮为 2、2、2。这些计数只来自该次补测。
+
+W11-043 另做隔离补测。沿用 `creation-paths`，在原第一次续页前增加一次合成原生停滞，返回独有的异常目录和未推进的后继。页面保留前页、已选目录和续取入口，收到 503 `TARGET_READ_UNAVAILABLE` 后呈现提示，未接纳异常目录。手动用原游标再读后提示消失，接着仍须通过 W11-044 和零创建断言。两组三内核双视口共 12/12 通过，第一续页位置含额外停滞共读 3 次。该补测与原脚本分别记录。
+
+### INT-016 和 INT-037 等待主线裁决
+
+按联调 [17acf9f2 的分派](https://github.com/wanguo99/codex-rc/blob/17acf9f234c9a2191ea2b77f01a53ca8e215f31a/docs/issues/review.tsv)核对本分支 P0、P1。主线检查到 `4ae78f17746bce7273e8e05db8dda9b0943072c5`，仅查看分派问题所需的行为定义、接口和直接修复。未发现以下两项的产品裁决，未改导入、凭据、登录或账号切换策略。
+
+**INT-016 已复现，缺少继承规则。** [010 与前两批](https://github.com/wanguo99/codex-rc/blob/17acf9f234c9a2191ea2b77f01a53ca8e215f31a/docs/acceptance/010/migration-review.md)导入后首次自动恢复每批 0/12。手动重连、其后重启各 12/12。H020 登录、追加 E00、重启后仅 E00 的导入组均无新增认证。旧库有成功尝试和已保存凭据，缺少 Rust [恢复证明](../../rust/src/targets.rs#L331)，[登录筛选](../../rust/src/connections.rs#L1455)未放行。需要主线明确哪种旧证明可继承，或指定再次确认的提示与入口。届时用合成停服副本复验默认恢复、主动断开、撤权、主机与账号变化、凭据轮换及整套回退。不能仅因保存了凭据就推定可恢复。
+
+**INT-037 待确定首次身份确认的连接代次。** [010 首次确认](https://github.com/wanguo99/codex-rc/blob/17acf9f234c9a2191ea2b77f01a53ca8e215f31a/docs/acceptance/010/ranks.jsonl)的同代次接替在 A、B 各 6/6，C、D 各 0/6。[独立撤回复查](https://github.com/wanguo99/codex-rc/blob/17acf9f234c9a2191ea2b77f01a53ca8e215f31a/docs/acceptance/010/ranks-retired.jsonl)在 C、D 各 6/6。Rust [核实到身份不匹配](../../rust/src/connections.rs#L190)会撤回旧连接，保留另一设备的正式顺序。须区分首次取得身份和已核验账号变化。主线明确后复验提示、重连、偏好可写范围及临时顺序隔离，不把撤回通过计入同代次接替。
 
 ### 基线历史
 
