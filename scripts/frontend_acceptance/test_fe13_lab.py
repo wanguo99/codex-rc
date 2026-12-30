@@ -67,6 +67,7 @@ class LabPairs(unittest.TestCase):
     def test_isolated_supplemental_probes(self):
         for suite, script, extra in (
             ("blank", "fe13_blank_pair.py", ["--case", "rendered", "--narrow"]),
+            ("blank", "fe13_blank_pair.py", ["--cancel-reload", "--hold-limits", "--reload-ms", "4000"]),
             ("peer-settings", "fe13_peer_settings.py", ["--narrow"]),
             ("preferences", "fe13_preference_pair.py", ["--narrow"]),
             ("status", "fe13_status_pair.py", ["--narrow"]),

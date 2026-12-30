@@ -2,6 +2,8 @@
 
 The default --case immediate reloads after the accepted receipt. --case rendered
 also requires the original item to have reached the screen before reloading.
+--cancel-reload makes the first document navigation return HTTP 204 before
+the normal reload. No API response is substituted.
 """
 
 import argparse
@@ -210,8 +212,8 @@ class BlankTarget(PlanTarget):
         )
 
 
-def delay_reload(host, milliseconds, hold_limits, observed):
-    """Only change timing on the isolated Python service. Keep the browser steps intact."""
+def delay_reload(host, milliseconds, hold_limits, observed, cancel_first=False):
+    """Control the first navigation and the timing of one real limits read."""
     serve = runtime_pair_targets.serve
     reloading = asyncio.Event()
 
@@ -224,8 +226,14 @@ def delay_reload(host, milliseconds, hold_limits, observed):
             path = scope["path"]
             if path == "/" and host.calls("turn/start"):
                 observed["reloads"] += 1
-                reloading.set()
-                await asyncio.sleep(milliseconds / 1000)
+                if observed["reloads"] == 1 or not cancel_first:
+                    reloading.set()
+                    await asyncio.sleep(milliseconds / 1000)
+                    if cancel_first:
+                        await send({"type": "http.response.start", "status": 204, "headers": []})
+                        await send({"type": "http.response.body", "body": b""})
+                        observed["cancelled"] += 1
+                        return
             if not (
                 hold_limits and path.endswith("/limits") and not reloading.is_set() and not observed["held"]
             ):
@@ -252,11 +260,16 @@ def main():
     parser.add_argument("--case", choices=("immediate", "rendered"), default="immediate")
     parser.add_argument("--reload-ms", type=int, default=0, help="Delay only the document after turn/start")
     parser.add_argument(
+        "--cancel-reload", action="store_true", help="Cancel the first document load with a 204, then reload"
+    )
+    parser.add_argument(
         "--hold-limits", action="store_true", help="Hold the first limits response until reload"
     )
     args = parser.parse_args()
     if args.reload_ms < 0:
         parser.error("Use a non-negative reload delay")
+    if args.cancel_reload and (args.case != "immediate" or not args.hold_limits):
+        parser.error("The cancelled navigation checks the in-flight read in --case immediate --hold-limits")
     if not __debug__:
         parser.error("Run with assertions enabled")
     with TemporaryDirectory(prefix="blank-") as folder:
@@ -265,16 +278,27 @@ def main():
         # Keep per-attempt observations separate from fixed browser and native checks.
         events = home / "blank-events.json"
         env = {"RC_FE13_BLANK_CASE": args.case, "RC_FE13_BLANK_EVENTS": str(events)}
+        env["RC_FE13_CANCEL_RELOAD"] = str(int(args.cancel_reload))
         report = StringIO()
         passed = False
         timing = dict(delayMs=args.reload_ms, reloads=0, held=0)
+        if args.cancel_reload:
+            timing["cancelled"] = 0
         slow = args.reload_ms or args.hold_limits
-        timing_scope = delay_reload(host, args.reload_ms, args.hold_limits, timing) if slow else nullcontext()
+        timing_scope = (
+            delay_reload(host, args.reload_ms, args.hold_limits, timing, args.cancel_reload)
+            if slow
+            else nullcontext()
+        )
         try:
             with timing_scope, patch.dict(os.environ, env), redirect_stdout(report):
                 asyncio.run(run(home, None, args.narrow, lambda _: host, "fe13_blank_pair.mjs"))
             if slow:
-                assert timing["reloads"] == 1 and timing["held"] == int(args.hold_limits)
+                assert timing["held"] == int(args.hold_limits)
+                if args.cancel_reload:
+                    assert timing["reloads"] == 2 and timing["cancelled"] == 1
+                else:
+                    assert timing["reloads"] == 1
             passed = True
         finally:
             if report.getvalue():

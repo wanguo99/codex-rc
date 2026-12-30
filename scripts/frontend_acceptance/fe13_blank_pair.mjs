@@ -6,8 +6,10 @@ import { reader, signal } from './plan_fixture.mjs'
 
 const variant = process.env.RC_FE13_BLANK_CASE
 const eventsPath = process.env.RC_FE13_BLANK_EVENTS
+const cancelReload = process.env.RC_FE13_CANCEL_RELOAD === '1'
 delete process.env.RC_FE13_BLANK_CASE
 delete process.env.RC_FE13_BLANK_EVENTS
+delete process.env.RC_FE13_CANCEL_RELOAD
 assert.ok(eventsPath && ['immediate', 'rendered'].includes(variant))
 
 // Observe only fixed categories. The registry fixture's pageerror gate remains independent.
@@ -36,10 +38,19 @@ const events = {
   reloadFailedOther: 0,
 }
 let reloading = false
+let cancelling = false
 async function observe(page) {
   const access = (text) => text.includes('/pending') && text.includes('due to access control checks')
   const cancelled = (text) => /cancel|abort|NS_BINDING_ABORTED/i.test(text)
   page.on('pageerror', (e) => {
+    // Only fixed categories leave this process. The pageerror gate still
+    // sees every event, including the abandoned navigation and the real one.
+    const path = e.message.match(
+      /\/(session|pending|targets|operations|limits|control|transcript)(?:[?'\s]|$)/,
+    )
+    const phase = cancelling ? 'cancel' : reloading ? 'reload' : 'other'
+    const key = [phase, path?.[1] ?? 'unknown', 'errors'].join('_')
+    events[key] = (events[key] ?? 0) + 1
     if (!access(e.message)) events.pageOther++
     else {
       events.pagePendingAccess++
@@ -97,6 +108,55 @@ const permit = (q) => {
   if (!b.operationId) return false
   if (q.url() === base + '/threads') return b.cwd === cwd && b.directoryToken === token
   return q.url() === messages && b.text === text && !b.files && !b.images && b.expectedTurnId === null
+}
+
+async function cancelFirstReload(page, thread, targetId, count) {
+  cancelling = true
+  const urls = [
+    thread.path + '/control',
+    base + '/operations?' + new URLSearchParams({ threadId: thread.id }),
+    api + 'targets',
+    base + '/limits',
+  ]
+  const fresh = new Set()
+  let started = false
+  const collect = (q) => {
+    if (q.isNavigationRequest() && q.frame() === page.mainFrame()) started = true
+    if (started && q.method() === 'GET' && urls.includes(q.url())) fresh.add(q)
+  }
+  page.on('request', collect)
+  try {
+    const pending = urls.map((url) => page.waitForResponse((r) => r.url() === url && fresh.has(r.request())))
+    const [responses] = await Promise.all([
+      Promise.all(pending),
+      page.evaluate(() => window.location.reload()),
+    ])
+    assert.ok(
+      responses.every(
+        (r) => r.ok() && !r.headers()['x-rc-stub'] && r.request().headers()['x-rc-device'] === device,
+      ),
+    )
+    const [control, operations, targets, limits] = await Promise.all(responses.map((r) => r.json()))
+    check(
+      'F16-011.cancel',
+      started &&
+        control.targetId === targetId &&
+        control.epoch === epoch &&
+        control.thread.id === thread.id &&
+        Array.isArray(operations.items) &&
+        targets.items.some((item) => item.id === targetId) &&
+        typeof limits.available === 'boolean' &&
+        Array.isArray(limits.items) &&
+        Number.isSafeInteger(limits.updatedAt) &&
+        events.installed === 1 &&
+        !events.pagehide &&
+        count(messages) === 1,
+      '首次导航被取消，原页面重新获取当前目标、会话控制、操作列表和额度，没有重发消息',
+    )
+  } finally {
+    cancelling = false
+    page.off('request', collect)
+  }
 }
 
 async function run(page, writes, activate) {
@@ -354,6 +414,7 @@ async function run(page, writes, activate) {
       '重载前原生条目已显示一次且草稿已清空，没有额外提交',
     )
   }
+  if (cancelReload) await cancelFirstReload(page, third, target.id, count)
   // An in-flight sync from the previous document cannot satisfy the reload assertion.
   const afterReload = new Set()
   const collect = (q) => {
