@@ -35,7 +35,7 @@
 
 [历史 2,283 项](archive-D/summary.json)中首轮取得预期观察 653 项，1,630 项首败全部复跑，8 项补到预期观察。末轮共 661 项达到预期，1,622 项未达。[3,913 条正式记录](archive-D/jobs.jsonl)保留两轮，预演另列。末轮 531 个等待超时、320 个断言待查、183 个旧能力断言。见[历史分类](../../comparison/001/triage/rust/summary.json)。
 
-四组[按输入名和内核匹配](../../comparison/001/groups/archive-inputs.tsv)，共同选取 2,271 个，仅 A/B 选取 285 个，仅 C/D 选取 12 个。在共同输入的最后一次尝试中，579 个四组都取得各自预期观察，8 个仅 D 未达。历史预期与服务相关，这组计数与前面的 818 个业务输入分开。8 个中的 4 个标记登录阶段超时，3 个为面板历史记录差异，另 1 个上传过期回执停在 W16-214。行号见 [archiveLatest.onlyD](../../comparison/001/four-way.json)，后续复验保留原始断点。
+四组[按输入名和内核匹配](../../comparison/001/groups/archive-inputs.tsv)，共同选取 2,271 个，仅 A/B 选取 285 个，仅 C/D 选取 12 个。在共同输入的最后一次尝试中，579 个四组都取得各自预期观察，8 个仅 D 未达。历史预期与服务相关，这组计数与前面的 818 个业务输入分开。[核对原始栈和独立观察](../../comparison/001/triage/D-only.md)后确认，4 个超时的最后成功标记都是登录，实际 3 个等候会话列表、1 个等候恢复按钮状态。另有 3 个为面板拦截次数与历史说明文字不一致，1 个上传过期回执停在 W16-214，独立观察中尚未发出上传。行号见 [archiveLatest.onlyD](../../comparison/001/four-way.json)，后续复验保留原始断点。
 
 [逐个 W](../../comparison/001/groups/interactions.tsv)中 D 有 1,089 项联调观察、额外 498 项归档检查、169 项条件或负例，计 1,756 项部分验证。其余 5,396 项未测试。6 个[替换号](../../comparison/001/groups/successors.tsv)只列后继。[逐个 F](../../comparison/001/groups/features.tsv)共 1,442 项，433 项关联到有观察的 W。页面直接断言 F 的只有 4 项，服务和单元依据见[非页面核对](../../comparison/001/nonweb/README.md)。
 
