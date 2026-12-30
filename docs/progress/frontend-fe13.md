@@ -1,8 +1,10 @@
 # Codex RC 新版前端开发计划 FE13
 
-2026-12-29 · `feature/rust-rc-frontend` · **实施中** · [进度](frontend.md) · [目录迁移](frontend-fe13-baseline.md) · [当前构建](frontend-fe13-build16.md)
+2026-12-29 · `feature/rust-rc-frontend` · **前端阶段交付，整体收录待联调** · [进度](frontend.md) · [目录迁移](frontend-fe13-baseline.md) · [当前构建](frontend-fe13-build16.md)
 
 [前端进度](frontend.md) · [历史验收](frontend-fe12.md) · [统一功能清单](../product-inventory/README.md) · [独立联调交接](frontend-fe13-integration.md)
+
+**2026-12-30 更新**　[交付说明](frontend-fe13-delivery.md)按 `315a1e8b` 固定参照，前端候选 `5cc8be9c`。本轮已停止跟踪远端增量和重复运行。前期计划中拟补齐的同版全量采集未完成，实际移交[分版证据](frontend-fe13-evidence/README.md)与[未关闭问题](frontend-fe13-open.tsv)。
 
 ## 目标和责任
 
@@ -263,6 +265,8 @@ F24-004 的 7 条 W 仍需在新组合回归。其余 16 项关联的 113 条 W 
 补充账号切换、阅读与活动检索、终端槽位、偏好次序和提醒等独立功能证据。校正目标回执与终端首次已读的测试顺序。以修订后的同一提交复跑 A/B、独立构建、升级回退和性能对照，保留每版首败与复验。交付可按编号查询的脱敏证据和已知差距。
 
 ### FE13.16 前端交付
+
+**2026-12-30 记录**　[前端交付与联调条件](frontend-fe13-delivery.md)给出实际交付、复验入口和待办归属。I080 需要服务端绑定确认目录，当前不能合入主线。
 
 交付实际候选提交、构建资源摘要、复验命令、全量映射、功能差异与新版设计说明、修复记录、模块职责、性能报告、兼容性结论和剩余风险。分别给出前端独立验收结果和新版整体收录建议。
 

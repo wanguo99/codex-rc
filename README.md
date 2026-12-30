@@ -10,7 +10,7 @@ Codex RC（Remote Control）让你继续在 Linux 或 Windows 终端使用 Codex
 
 正式版服务部署使用 Linux x64 单文件，源码用于开发和构建。旧版 Windows 服务端构建已停用，Linux 服务仍可通过 SSH 接入 [Windows 目标](docs/getting-started.md#windows-原生目标)。[当前交接](docs/enterprise-refactor-work-plan.md#当前接手点) · [旧版桌面控制台记录](docs/windows-desktop.md)
 
-本开发分支保留主线的 `frontend/` 和 `backend/`。新版 Vue 工作台在 [rust-frontend/](rust-frontend/)，沿用 TypeScript 和 v2 接口。正式发行固定使用原版 Vue 和 Python。开发时用 [Devtool 选择 A 或 B](docs/progress/frontend-fe13-build16.md)。开发及验证入口见[前端进度](docs/progress/frontend.md)和[迁移记录](docs/progress/frontend-fe13-baseline.md)。Rust 服务由独立后端分支维护。
+本开发分支保留主线的 `frontend/` 和 `backend/`。新版 Vue 工作台在 [rust-frontend/](rust-frontend/)，沿用 TypeScript 和 v2 接口。正式发行固定使用原版 Vue 和 Python。开发时用 [Devtool 选择 A 或 B](docs/progress/frontend-fe13-build16.md)。新版的适用范围与限制见[前端交付说明](docs/progress/frontend-fe13-delivery.md)，开发过程见[前端进度](docs/progress/frontend.md)和[迁移记录](docs/progress/frontend-fe13-baseline.md)。Rust 服务由独立后端分支维护。
 
 > 从旧版本升级前请先检查数据库版本。当前源码使用 schema 25，已有 schema 21 至 24 的部署（包括公开 v0.0.4）需先[在隔离副本上升级并核对授权](docs/central-m7-operations.md#offline-schema-23)。含 `prepare-upgrade` 的新版单文件可一次完成停服后的备份、副本迁移和授权预检，保留原库供回退。
 

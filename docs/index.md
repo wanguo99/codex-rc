@@ -24,6 +24,7 @@
 
 ## 架构与接口
 
+- [FE13 前端交付与联调条件](progress/frontend-fe13-delivery.md)列出固定候选、四组结论、目录错投等阻塞项和收录条件。可[按编号查证](progress/frontend-fe13-evidence/README.md)或查看[未关闭问题及复验条件](progress/frontend-fe13-open.tsv)。
 - [FE13 前端开发计划](progress/frontend-fe13.md)列出新旧目录隔离、构建参数和功能验收的 16 个阶段。[独立联调方案](progress/frontend-fe13-integration.md)供另一个会话接手四组对照和收录评估。[FE13 迁移记录](progress/frontend-fe13-baseline.md)保留初版做法，当前按 [Devtool 双前端构建](progress/frontend-fe13-build16.md)执行。
 - [FE13 联调反馈与前端复验](progress/frontend-fe13-feedback.md)按联调问题号记录责任、版本、原始失败与复验命令，包含首条消息刷新、工程文件目的地和验收边界。
 - [前端工作台架构与代码入口](progress/frontend-architecture.md)说明启动装配、会话选择、失效清理及 v2 适配器迁移。复测命令见[前端测试](testing.md#前端)。

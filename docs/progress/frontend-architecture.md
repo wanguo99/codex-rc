@@ -142,3 +142,9 @@ for (const level of [0, 1, 2]) {
 NODE
 } | node --input-type=module
 ~~~
+
+## FE13.16 · 交付源码范围
+
+`0c923c75..5cc8be9c` 的产品目录只修改了 [SessionWorkspace.vue](../../rust-frontend/src/workspace/SessionWorkspace.vue#L1667) 正在加载时的段落样式类和 [theme.css](../../rust-frontend/src/shared/styles/theme.css) 对应占位。无新增 import、控制器或状态，所以上节依赖图仍适用。工作台现为 2,615 行，脚本区未变。B 包的架构门禁实际扫描 418 个源文件，适配层外直接引入请求的文件为 0。身份预算为 16 个位置、18 个调用或引用。
+
+前端模块的职责和清理顺序可据上文复查。工作台直接静态依赖仍达 51 个。后续如果再改批量工作流，应连同选行、范围核验、面板加载和终止条件一起审查。优先保留已经能独立验证的功能边界，避免为压低单个文件行数再加一层只传递全部状态的包装。目录上传的最后校验依赖服务接口，见[上传交接](frontend-fe13-pairs.md#fe13-stopped-pairs)。

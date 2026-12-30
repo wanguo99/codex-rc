@@ -917,3 +917,19 @@ done
 **I114。** [W24-781](../product-inventory/interactions/W24.jsonl#L781)规定重复保存同一自动更新策略失败时保留旧成功。[新版实现](../../rust-frontend/src/features/settings/UpdatePolicy.vue#L38)在提交时撤下旧成功，409 后保留本次错误和确认勾选。[独立断言](../../rust-frontend/tests/fe13/update-workspace.test.mjs#L217)核对写入数、当前修订和勾选。按新版执行，仍交主线决定如何表述。没有执行软件更新。
 
 以上两个定义问题单列在[问题账](frontend-fe13-issues.jsonl#L113)。已有 I007 也保留。W19-700 的静默读取错误在后续成功时清除，I046 涉及的是操作预检失败，需保留到手动刷新。两支断言见[目标用量](../../scripts/frontend_acceptance/goal_usage_pair.mjs#L61)，互不替代。
+
+<a id="fe13-delivery"></a>
+
+## FE13.16 · 分版证据与停止范围
+
+2026-12-30 · [交付与收录条件](frontend-fe13-delivery.md) · [查一个编号](frontend-fe13-evidence/README.md) · [逐项交接](frontend-fe13-open.tsv)
+
+本节更新 FE13.15a 提出的修订版全量计划。按所有者要求冻结参照、停止重复测试。已得到的结果按实际提交交付。未到达、无结束回执、未达指定时长的任务均不记通过。未向主线、后端或联调分支写入改动。
+
+- 历史全量 `b302558d` 的[四份脱敏文件与校验清单](frontend-fe13-evidence/b302558d/SHA256SUMS)对应[当时汇总](#fe13-r14)，保留失败。按[查证说明](frontend-fe13-evidence/README.md)复算时须使用包内候选。后续源码定位可以换成修订版，历史运行结论不可换版本。
+- [后续四版回放](frontend-fe13-evidence/replay.tsv)只计数据完整的批次，首轮与末次并列。`2a380d0d` 各有 2,556 个不同任务，末次 A 2,250、B 2,425 个获得预期。`ba54348a`、`0c923c75` 和 `5cc8be9c` 都停止了余下的重复运行。最后一版 A、B 各有 213 个不同任务进入统计，末次 A 202、B 205 个获得预期。各有 2,343 个任务未计入，不能按历史值补齐。
+- [同版专项](frontend-fe13-pairs.md#fe13-stopped-pairs)保留 255 个已结束输入，单列 I080、I099 及中止的 Firefox 检查。[协同验收](frontend-fe13-collab.md#fe13-collab-5cc8)、[视口和失败计数](frontend-fe13-coverage.md#fe13-viewport-5cc8)、[现有构建中的短测](frontend-fe13-performance.md#fe13-perf-5cc8)分别计量，未合并为另一套全量。
+- [逐项观察](frontend-fe13-results.jsonl)第 1,348～1,359 行补入目录与额度的反例。1,359 行涉及 63 个不同 F、706 个不同 W。[进度账](frontend.jsonl)中 705 个 W 有 FE13 对应更新，W24-788 只有间接的布局值对照。既有历史不改判。`rust-mock` 指新版前端与模拟 API，不能作为 Rust 服务验收。
+- [问题账](frontend-fe13-issues.jsonl)中的每个修复均按当时输入解释。新增[未关闭清单](frontend-fe13-open.tsv)按原账行关联。I080 补列 F11-030、W16-238，I092 补列 W24-348。另列关联条件以免改写首败时的原始归属。
+
+前端交付只覆盖当前分支，Rust 能力、迁移与回退须在独立候选核对。另见[构建记录](frontend-fe13-build16.md)和[四组计划](frontend-fe13-integration.md#final-review)。
