@@ -72,3 +72,11 @@ python3 -EsB integration/engineering.py "$pins" docs/acceptance/007/matrix.json 
 ## 目录、活动与工具
 
 [浏览和预检](browsing.jsonl)的 16 个业务输入在三内核双视口均完成。A/B/C/D 每组 96/96，另有双端先导各 6/6。覆盖创建时的目录、补充、目标，活动输出，目录管理与恢复，能力、面板、预检和工具入口。这里的预检与目标创建前的目标读取分列。见[组别选择](../../../integration/joint.py)中的 `browsing`。
+
+## 草稿、偏好和入口可用性
+
+[三内核双视口](draft-and-access.jsonl)每组 6 个双端先导和 42 个业务输入。先导 24/24。A、B 业务各 41/42，C、D 各 42/42。偏好读取超时和设备端的恢复分开建立状态。五类能力输入按过期、拒绝、隐藏、缺失和部分能力记录。
+
+A 的 WebKit 模拟触摸在 `draft` 的 24 个检查点后出现 `FE3.account.scope` 页面错误。[相同条件复试](draft-touch-repeat.jsonl)再次完成到 `FE6.2.noReplay`，两轮都记录 `resize`、拦截数为零。按 INT-029 跟踪。该次失败发生在页面检查，不能将它当成草稿内容丢失证据。手动恢复失败提示的可见性另见 [INT-052](../../issues/INT-052.md)。
+
+B 的 Firefox 桌面 `availability-forbidden` 首次停在 `login`，没有取得业务检查点。[相同条件复试](availability-repeat.jsonl)完成四项。保留首轮，未判为额外权限差距。
