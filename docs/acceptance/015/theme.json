@@ -1,0 +1,122 @@
+{
+  "browserSha256": "41ff61e6e65b8d16b40631f4f094b46ec02f1a0f5375ae477c1d478f1fc2d89d",
+  "engine": "chromium",
+  "first": {
+    "actual": "light",
+    "assertion": 280,
+    "batch": "0473f8a49d074471a0d1d93717979cee",
+    "browserSha256": "21f2f187ae35c7873deedfeb4baea55926ad078b758a5e8ab8a4421a105ef0d8",
+    "call": 330,
+    "exit": 1,
+    "expected": "dark",
+    "logSha256": "3d1f4777ef5fe492066092539df5fa09ef241b1de63fb7eba89382cf165f42ee",
+    "run": "20261230T055446Z-d81ff7b205564b60a7e3579551d86b2e"
+  },
+  "group": "D",
+  "matrix": "3e1d3231ca1a40aeab136fec27d23c9a",
+  "matrixSha256": "6c51831e20c149bd520c1ecbe5506e592d7aecd5b47148febac6fd1dcb2ea13e",
+  "number": "015",
+  "observationSha256": "73c9f100ce295126604ecc550f09d4aceefc7ece45537d3caffb47598d1e045f",
+  "playwright": "1.65.0",
+  "repeats": [
+    {
+      "exit": 0,
+      "index": 1,
+      "observed": false,
+      "passed": true
+    },
+    {
+      "exit": 0,
+      "index": 2,
+      "observed": false,
+      "passed": true
+    },
+    {
+      "exit": 0,
+      "index": 3,
+      "observation": {
+        "complete": true,
+        "events": [
+          {
+            "kind": "initial",
+            "media": "light",
+            "preference": "dark",
+            "root": "dark",
+            "scheme": "dark",
+            "select": "dark",
+            "tint": "dark",
+            "us": 100
+          },
+          {
+            "kind": "media",
+            "media": "dark",
+            "preference": "dark",
+            "root": "dark",
+            "scheme": "dark",
+            "select": "dark",
+            "tint": "dark",
+            "us": 4700
+          },
+          {
+            "kind": "select",
+            "media": "dark",
+            "preference": "dark",
+            "root": "dark",
+            "scheme": "dark",
+            "select": "system",
+            "tint": "dark",
+            "us": 10300
+          },
+          {
+            "kind": "after",
+            "media": "dark",
+            "preference": "system",
+            "root": "dark",
+            "scheme": "dark",
+            "select": "system",
+            "tint": "dark",
+            "us": 24700
+          },
+          {
+            "kind": "frame1",
+            "media": "dark",
+            "preference": "system",
+            "root": "dark",
+            "scheme": "dark",
+            "select": "system",
+            "tint": "dark",
+            "us": 32900
+          },
+          {
+            "kind": "frame2",
+            "media": "dark",
+            "preference": "system",
+            "root": "dark",
+            "scheme": "dark",
+            "select": "system",
+            "tint": "dark",
+            "us": 49400
+          }
+        ],
+        "network": [
+          [
+            "start",
+            "PUT"
+          ],
+          [
+            "200",
+            "PUT"
+          ]
+        ]
+      },
+      "observed": true,
+      "passed": true
+    }
+  ],
+  "revision": 1254,
+  "scriptSha256": "dd174e2e7f14104e2493972e2bc5846fc5e5e00aa734331a3495cc2302ec7b44",
+  "serviceTested": false,
+  "source": "22caed21818dabe485eef6dd1f0e448f5f05bad8",
+  "toolSha256": "2ef0559fd7e48a2000115866b1dd9d7d80f44da60d1fd912430b873f4acd8b57",
+  "webSha256": "0c33ecdcc1622ab3781222b08b83b712b31a87fc08047069d2c9a5ea7076fc90"
+}

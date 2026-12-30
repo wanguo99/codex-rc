@@ -50,3 +50,9 @@ python3 -EsB integration/selection_015.py publish integration/batches/015.json "
 [焦点与目录对照](upload.md)保留首次无效夹具及校正后的独立结果。两套服务都出现写入新目录，仍按 [INT-055](../../issues/INT-055.md) 阻塞收录。
 
 [016 新增回执检查在本版的对照](../../issues/INT-065.md)中，B、D 共 12 次停在核对恢复。两次独立诊断均读到旧提示。
+
+## 系统配色复核
+
+[D 工程首轮](engineering-D-first.json)完整归档 9 套前端 TAP，共 1,420 项通过，随后 `tab-sessions.mjs:280` 读取浏览器配色为浅色，预期深色。工程于此退出 1，尚未执行后端检查。[B 工程](engineering-B.json)独立完成。可用 `python3 -EsB integration/browser_color_prefix.py "$WORK/engineering-015-D" "$OUT"` 对首轮原件复算，输出至新文件。
+
+[两次同脚本重放及一次带计时的对照](theme.md)均通过。计时样本开始时文档根节点已是深色，不能解释首报的两个独立读取。[INT-066](../../issues/INT-066.md)保持待定位。
