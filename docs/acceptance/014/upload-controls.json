@@ -1,0 +1,1513 @@
+{
+  "caller": {
+    "driver": "7c878044192cecf6028f4a7509597a1ea75d82cf6a15604e2232b480d550c500",
+    "trace": "ecbc515cc817f3fc08e11a6f55dfbb4c48ed1ec96e663497beed3c15d2f86de1"
+  },
+  "collector": {
+    "check_014_results.py": "9b9b2088dc56502c4b5e63399f6f3a027c547218d714e3e904e832023a9c46b6",
+    "engineering.py": "7606539ab88cda8a7e27043eb1598648d8d82bd4b752f7a43be958f982cc24fe",
+    "scope_012_results.py": "f6f2f13173416598aeb0dc3877dbf2db7bd0580f073dee1fc691d71e97001c39",
+    "upload_destination_extra_results.py": "c9292b1b2c38dba0ae5f93bd9d78c1942b5c08a28de512db500868c9eb58afaf",
+    "upload_destination_results.py": "4ad4a0e5a2b6fc82fe70289efea1a21d97b3bc15d79923a6cb5e12caa955712c"
+  },
+  "history": {
+    "010": {
+      "batch": "98c1af6c168e4b39a98d1f5aa26a67f4",
+      "callerExamples": [
+        {
+          "attempt": 1,
+          "case": "before",
+          "methods": [
+            "readProjectDirectory",
+            "readCommandControl"
+          ],
+          "mode": "stack",
+          "passed": false
+        },
+        {
+          "attempt": 5,
+          "case": "cancel",
+          "methods": [
+            "readProjectDirectory",
+            "readCommandControl"
+          ],
+          "mode": "stack",
+          "passed": false
+        }
+      ],
+      "callers": "ba2062ed973915a022bb4a7913268cbf3fe115bf5f9af37ff5cfe76b348e9400",
+      "commit": "7b73c57cfefd52cd07a0a1e485b2f6ae6a04360f",
+      "controls": "35ea64a05636a1116f4246e3a8f9a7f4bd0ef40caacce0f58aa2771920cf4b5a",
+      "failed": {
+        "chromium-2": [
+          "between"
+        ],
+        "chromium-3": [
+          "before"
+        ]
+      },
+      "initial010": {
+        "case": "before",
+        "expected": [
+          "GET"
+        ],
+        "observed": [
+          "GET",
+          "GET"
+        ],
+        "sha256": "4a5ea4df03f41523b38bccf97736f7c28538731f0dc847827fd1af67789b4cf1",
+        "tests": {
+          "cancelled": 0,
+          "fail": 1,
+          "failedTests": [
+            319
+          ],
+          "pass": 374,
+          "skipped": 0,
+          "tests": 375,
+          "todo": 0
+        }
+      },
+      "passed": 88,
+      "total": 90
+    },
+    "011": {
+      "batch": "884acbc03ce449da9955d3d41f55c882",
+      "callerExamples": [
+        {
+          "attempt": 2,
+          "case": "before",
+          "methods": [
+            "readCommandControl"
+          ],
+          "mode": "stack",
+          "passed": true
+        },
+        {
+          "attempt": 3,
+          "case": "between",
+          "methods": [
+            "readProjectDirectory",
+            "readProjectDirectory",
+            "readCommandControl"
+          ],
+          "mode": "stack",
+          "passed": false
+        },
+        {
+          "attempt": 3,
+          "case": "other thread",
+          "methods": [
+            "readProjectDirectory",
+            "readCommandControl"
+          ],
+          "mode": "stack",
+          "passed": false
+        },
+        {
+          "attempt": 5,
+          "case": "cancel",
+          "methods": [
+            "readCommandControl"
+          ],
+          "mode": "asyncRepeat",
+          "passed": true
+        }
+      ],
+      "callers": "a192fcca8ff8d9e5a1c4abce5d3f104ffd6063e28d809a9403052a1a66c46525",
+      "commit": "64dd52132c04d59bf0239ffd1b07c19b9d74737a",
+      "controls": "2a1cb4d8afcf43d00898c3b2196b3833a4146af5ef06c267bf2e6157e114fe35",
+      "failed": {
+        "chromium-1": [
+          "before",
+          "between"
+        ],
+        "chromium-3": [
+          "cancel"
+        ]
+      },
+      "passed": 87,
+      "total": 90
+    }
+  },
+  "lanes": {
+    "callers": {
+      "first": {
+        "counts": {
+          "failed": 2,
+          "passed": 1
+        },
+        "ledger": "9766ad680de741326ac6d5fdd84c9b008eb9fa4b2ec44ae24538dc66690d5004",
+        "results": {
+          "B-chromium-callers1": {
+            "differences": [
+              {
+                "actual": [
+                  "GET",
+                  "GET"
+                ],
+                "expected": [
+                  "GET"
+                ],
+                "index": 3,
+                "kind": "sequence"
+              }
+            ],
+            "exit": 1,
+            "failed": [
+              3
+            ],
+            "finish": "2026-12-30T05:28:58.671880+00:00",
+            "label": "B-chromium-callers1",
+            "log": "f7b181b94186c9fae43257ff9505ccdf9d0c0438203b89c571575715156f83b8",
+            "passed": 3,
+            "result": "failed",
+            "start": "2026-12-30T05:28:54.412082+00:00",
+            "tests": 4,
+            "trace": [
+              {
+                "event": "before",
+                "methods": [
+                  "readProjectDirectory"
+                ],
+                "wire": [
+                  "GET"
+                ]
+              },
+              {
+                "event": "between",
+                "methods": [
+                  "readProjectDirectory",
+                  "uploadProjectFile",
+                  "readProjectDirectory"
+                ],
+                "wire": [
+                  "GET",
+                  "POST",
+                  "GET"
+                ]
+              },
+              {
+                "event": "other thread",
+                "methods": [
+                  "readProjectDirectory",
+                  "readCommandControl"
+                ],
+                "wire": [
+                  "GET",
+                  "GET"
+                ]
+              },
+              {
+                "event": "cancel",
+                "methods": [
+                  "readProjectDirectory"
+                ],
+                "wire": [
+                  "GET"
+                ]
+              }
+            ]
+          },
+          "B-chromium-callers2": {
+            "differences": [
+              {
+                "actual": [
+                  "GET",
+                  "POST",
+                  "GET",
+                  "GET"
+                ],
+                "expected": [
+                  "GET",
+                  "POST",
+                  "GET"
+                ],
+                "index": 2,
+                "kind": "sequence"
+              }
+            ],
+            "exit": 1,
+            "failed": [
+              2
+            ],
+            "finish": "2026-12-30T05:29:02.845356+00:00",
+            "label": "B-chromium-callers2",
+            "log": "372b63257918cc2ca96040b99720a02e6647931b8ef09b428398ee4ff5112e11",
+            "passed": 3,
+            "result": "failed",
+            "start": "2026-12-30T05:28:58.689856+00:00",
+            "tests": 4,
+            "trace": [
+              {
+                "event": "before",
+                "methods": [
+                  "readProjectDirectory"
+                ],
+                "wire": [
+                  "GET"
+                ]
+              },
+              {
+                "event": "between",
+                "methods": [
+                  "readProjectDirectory",
+                  "uploadProjectFile",
+                  "readProjectDirectory",
+                  "readCommandControl"
+                ],
+                "wire": [
+                  "GET",
+                  "POST",
+                  "GET",
+                  "GET"
+                ]
+              },
+              {
+                "event": "other thread",
+                "methods": [
+                  "readProjectDirectory"
+                ],
+                "wire": [
+                  "GET"
+                ]
+              },
+              {
+                "event": "cancel",
+                "methods": [
+                  "readProjectDirectory"
+                ],
+                "wire": [
+                  "GET"
+                ]
+              }
+            ]
+          },
+          "B-chromium-callers3": {
+            "differences": [],
+            "exit": 0,
+            "failed": [],
+            "finish": "2026-12-30T05:29:06.919386+00:00",
+            "label": "B-chromium-callers3",
+            "log": "b5cbfd84255a121a8417fa31320ffae4983b9233611119f678922ae5772451f4",
+            "passed": 4,
+            "result": "passed",
+            "start": "2026-12-30T05:29:02.863054+00:00",
+            "tests": 4,
+            "trace": [
+              {
+                "event": "before",
+                "methods": [
+                  "readProjectDirectory"
+                ],
+                "wire": [
+                  "GET"
+                ]
+              },
+              {
+                "event": "between",
+                "methods": [
+                  "readProjectDirectory",
+                  "uploadProjectFile",
+                  "readProjectDirectory"
+                ],
+                "wire": [
+                  "GET",
+                  "POST",
+                  "GET"
+                ]
+              },
+              {
+                "event": "other thread",
+                "methods": [
+                  "readProjectDirectory"
+                ],
+                "wire": [
+                  "GET"
+                ]
+              },
+              {
+                "event": "cancel",
+                "methods": [
+                  "readProjectDirectory"
+                ],
+                "wire": [
+                  "GET"
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "retry": {
+        "counts": {
+          "failed": 1,
+          "passed": 1
+        },
+        "ledger": "317055551fb306883cd7877b4945770f09997f108fe4d93afa4ce94ad9365d2d",
+        "results": {
+          "B-chromium-callers1": {
+            "differences": [],
+            "exit": 0,
+            "failed": [],
+            "finish": "2026-12-30T05:29:51.521813+00:00",
+            "label": "B-chromium-callers1",
+            "log": "07d48a47135185d7e26ffc8a8a3f20aaf23a77db3e1877337bcbf01415180cf1",
+            "passed": 4,
+            "result": "passed",
+            "start": "2026-12-30T05:29:47.164196+00:00",
+            "tests": 4,
+            "trace": [
+              {
+                "event": "before",
+                "methods": [
+                  "readProjectDirectory"
+                ],
+                "wire": [
+                  "GET"
+                ]
+              },
+              {
+                "event": "between",
+                "methods": [
+                  "readProjectDirectory",
+                  "uploadProjectFile",
+                  "readProjectDirectory"
+                ],
+                "wire": [
+                  "GET",
+                  "POST",
+                  "GET"
+                ]
+              },
+              {
+                "event": "other thread",
+                "methods": [
+                  "readProjectDirectory"
+                ],
+                "wire": [
+                  "GET"
+                ]
+              },
+              {
+                "event": "cancel",
+                "methods": [
+                  "readProjectDirectory"
+                ],
+                "wire": [
+                  "GET"
+                ]
+              }
+            ]
+          },
+          "B-chromium-callers2": {
+            "differences": [
+              {
+                "index": 3,
+                "kind": "thread-notice-timeout",
+                "originalLine": 205,
+                "timeoutMs": 7000
+              }
+            ],
+            "exit": 1,
+            "failed": [
+              3
+            ],
+            "finish": "2026-12-30T05:30:03.107365+00:00",
+            "label": "B-chromium-callers2",
+            "log": "222f14fc4a999975621e4e4db902843ede7afc7ea7b0d61c76746146b866f053",
+            "passed": 3,
+            "result": "failed",
+            "start": "2026-12-30T05:29:51.543551+00:00",
+            "tests": 4,
+            "trace": [
+              {
+                "event": "before",
+                "methods": [
+                  "readProjectDirectory"
+                ],
+                "wire": [
+                  "GET"
+                ]
+              },
+              {
+                "event": "between",
+                "methods": [
+                  "readProjectDirectory",
+                  "uploadProjectFile",
+                  "readProjectDirectory"
+                ],
+                "wire": [
+                  "GET",
+                  "POST",
+                  "GET"
+                ]
+              },
+              {
+                "event": "other thread",
+                "methods": [
+                  "readCommandControl"
+                ],
+                "wire": [
+                  "GET"
+                ]
+              },
+              {
+                "event": "cancel",
+                "methods": [
+                  "readProjectDirectory"
+                ],
+                "wire": [
+                  "GET"
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    "mock": {
+      "first": {
+        "counts": {
+          "passed": 13
+        },
+        "ledger": "b0057ffa8487bfd33584a322a58fe7efad4afd2fdfde5bc935c9a8ccc794b2d9",
+        "results": {
+          "B-chromium-1": {
+            "differences": [],
+            "exit": 0,
+            "failed": [],
+            "finish": "2026-12-30T05:23:07.956661+00:00",
+            "label": "B-chromium-1",
+            "log": "d5d94b6c73f94a7672b3ff4f9834e7fa2af524e4c6a62888476803724b2a8ea0",
+            "passed": 12,
+            "result": "passed",
+            "start": "2026-12-30T05:22:50.788243+00:00",
+            "tests": 12,
+            "trace": []
+          },
+          "B-chromium-2": {
+            "differences": [],
+            "exit": 0,
+            "failed": [],
+            "finish": "2026-12-30T05:23:25.337328+00:00",
+            "label": "B-chromium-2",
+            "log": "4cdba0c24ec5b7a6476af833aeb2cb500237583a47e2b19577d82449cb619da9",
+            "passed": 12,
+            "result": "passed",
+            "start": "2026-12-30T05:23:07.977738+00:00",
+            "tests": 12,
+            "trace": []
+          },
+          "B-chromium-3": {
+            "differences": [],
+            "exit": 0,
+            "failed": [],
+            "finish": "2026-12-30T05:23:43.620381+00:00",
+            "label": "B-chromium-3",
+            "log": "de9cc24725c29bf9e2a3a6fedcaa2212f4d2f7cf723cbe691285e9ae177739c0",
+            "passed": 12,
+            "result": "passed",
+            "start": "2026-12-30T05:23:25.353804+00:00",
+            "tests": 12,
+            "trace": []
+          },
+          "B-chromium-trace": {
+            "differences": [],
+            "exit": 0,
+            "failed": [],
+            "finish": "2026-12-30T05:27:56.055346+00:00",
+            "label": "B-chromium-trace",
+            "log": "e9cfbaf8d0913542531e4eb34bfc4a752878cbab73ab1c51fd037b3497b2b9b8",
+            "passed": 6,
+            "result": "passed",
+            "start": "2026-12-30T05:27:48.281965+00:00",
+            "tests": 6,
+            "trace": [
+              {
+                "directories": [
+                  "new"
+                ],
+                "event": "before",
+                "methods": [
+                  "readCommandControl",
+                  "readProjectDirectory"
+                ],
+                "missingWireBody": 0,
+                "order": [
+                  [
+                    1,
+                    2
+                  ]
+                ],
+                "receipts": [],
+                "refresh": [
+                  "old"
+                ],
+                "sent": 0,
+                "wire": [
+                  "GET",
+                  "GET"
+                ]
+              },
+              {
+                "directories": [
+                  "old",
+                  "new"
+                ],
+                "event": "between",
+                "methods": [
+                  "readCommandControl",
+                  "readProjectDirectory",
+                  "uploadProjectFile",
+                  "readProjectDirectory"
+                ],
+                "missingWireBody": 0,
+                "order": [
+                  [
+                    1,
+                    2
+                  ],
+                  [
+                    3,
+                    4
+                  ],
+                  [
+                    5,
+                    6
+                  ]
+                ],
+                "receipts": [
+                  9
+                ],
+                "refresh": [
+                  "old"
+                ],
+                "sent": 1,
+                "wire": [
+                  "GET",
+                  "GET",
+                  "POST",
+                  "GET"
+                ]
+              },
+              {
+                "directories": [
+                  "error"
+                ],
+                "event": "other thread",
+                "methods": [
+                  "readCommandControl",
+                  "readProjectDirectory"
+                ],
+                "missingWireBody": 0,
+                "order": [
+                  [
+                    1,
+                    2
+                  ]
+                ],
+                "receipts": [],
+                "refresh": [
+                  "old"
+                ],
+                "sent": 0,
+                "wire": [
+                  "GET",
+                  "GET"
+                ]
+              },
+              {
+                "directories": [
+                  "aborted"
+                ],
+                "event": "cancel",
+                "methods": [
+                  "readCommandControl",
+                  "readProjectDirectory"
+                ],
+                "missingWireBody": 0,
+                "order": [
+                  [
+                    1,
+                    2
+                  ]
+                ],
+                "receipts": [],
+                "refresh": [
+                  "old"
+                ],
+                "sent": 0,
+                "wire": [
+                  "GET",
+                  "GET"
+                ]
+              },
+              {
+                "directories": [
+                  "old",
+                  "old"
+                ],
+                "event": "stable",
+                "methods": [
+                  "readCommandControl",
+                  "readProjectDirectory",
+                  "uploadProjectFile",
+                  "readProjectDirectory",
+                  "uploadProjectFile"
+                ],
+                "missingWireBody": 0,
+                "order": [
+                  [
+                    1,
+                    2
+                  ],
+                  [
+                    3,
+                    4
+                  ],
+                  [
+                    5,
+                    6
+                  ],
+                  [
+                    7,
+                    8
+                  ]
+                ],
+                "receipts": [
+                  9,
+                  9
+                ],
+                "refresh": [
+                  "old"
+                ],
+                "sent": 2,
+                "wire": [
+                  "GET",
+                  "GET",
+                  "POST",
+                  "GET",
+                  "POST"
+                ]
+              },
+              {
+                "directories": [],
+                "event": "refresh first",
+                "methods": [
+                  "readCommandControl"
+                ],
+                "missingWireBody": 0,
+                "order": [],
+                "receipts": [],
+                "refresh": [
+                  "new"
+                ],
+                "sent": 0,
+                "wire": [
+                  "GET"
+                ]
+              }
+            ]
+          },
+          "B-firefox-1": {
+            "differences": [],
+            "exit": 0,
+            "failed": [],
+            "finish": "2026-12-30T05:24:40.486484+00:00",
+            "label": "B-firefox-1",
+            "log": "9c7493dac993b495e45480f30106eb544f919a3910c7554d000f076f657a339b",
+            "passed": 12,
+            "result": "passed",
+            "start": "2026-12-30T05:23:43.641254+00:00",
+            "tests": 12,
+            "trace": []
+          },
+          "B-firefox-2": {
+            "differences": [],
+            "exit": 0,
+            "failed": [],
+            "finish": "2026-12-30T05:25:33.973002+00:00",
+            "label": "B-firefox-2",
+            "log": "19544213c625056b516464d9cde6fb92b07140d69494b1726ba7294e46203bd9",
+            "passed": 12,
+            "result": "passed",
+            "start": "2026-12-30T05:24:40.506586+00:00",
+            "tests": 12,
+            "trace": []
+          },
+          "B-firefox-3": {
+            "differences": [],
+            "exit": 0,
+            "failed": [],
+            "finish": "2026-12-30T05:26:27.605851+00:00",
+            "label": "B-firefox-3",
+            "log": "0b9fa450f0d777ebb3a974dd2eb65dfb710c6ec4d9f301c0bb167aca8cb1438c",
+            "passed": 12,
+            "result": "passed",
+            "start": "2026-12-30T05:25:33.993055+00:00",
+            "tests": 12,
+            "trace": []
+          },
+          "B-firefox-trace": {
+            "differences": [],
+            "exit": 0,
+            "failed": [],
+            "finish": "2026-12-30T05:28:21.424562+00:00",
+            "label": "B-firefox-trace",
+            "log": "2ca07306dde260080628046797a3a5e439fe67be555ab3bc77c391d68bb8d9ea",
+            "passed": 6,
+            "result": "passed",
+            "start": "2026-12-30T05:27:56.074575+00:00",
+            "tests": 6,
+            "trace": [
+              {
+                "directories": [
+                  "new"
+                ],
+                "event": "before",
+                "methods": [
+                  "readCommandControl",
+                  "readProjectDirectory"
+                ],
+                "missingWireBody": 0,
+                "order": [
+                  [
+                    1,
+                    2
+                  ]
+                ],
+                "receipts": [],
+                "refresh": [
+                  "old"
+                ],
+                "sent": 0,
+                "wire": [
+                  "GET",
+                  "GET"
+                ]
+              },
+              {
+                "directories": [
+                  "old",
+                  "new"
+                ],
+                "event": "between",
+                "methods": [
+                  "readCommandControl",
+                  "readProjectDirectory",
+                  "uploadProjectFile",
+                  "readProjectDirectory"
+                ],
+                "missingWireBody": 0,
+                "order": [
+                  [
+                    1,
+                    2
+                  ],
+                  [
+                    3,
+                    4
+                  ],
+                  [
+                    5,
+                    6
+                  ]
+                ],
+                "receipts": [
+                  9
+                ],
+                "refresh": [
+                  "old"
+                ],
+                "sent": 1,
+                "wire": [
+                  "GET",
+                  "GET",
+                  "POST",
+                  "GET"
+                ]
+              },
+              {
+                "directories": [
+                  "error"
+                ],
+                "event": "other thread",
+                "methods": [
+                  "readCommandControl",
+                  "readProjectDirectory"
+                ],
+                "missingWireBody": 0,
+                "order": [
+                  [
+                    1,
+                    2
+                  ]
+                ],
+                "receipts": [],
+                "refresh": [
+                  "old"
+                ],
+                "sent": 0,
+                "wire": [
+                  "GET",
+                  "GET"
+                ]
+              },
+              {
+                "directories": [
+                  "aborted"
+                ],
+                "event": "cancel",
+                "methods": [
+                  "readCommandControl",
+                  "readProjectDirectory"
+                ],
+                "missingWireBody": 0,
+                "order": [
+                  [
+                    1,
+                    2
+                  ]
+                ],
+                "receipts": [],
+                "refresh": [
+                  "old"
+                ],
+                "sent": 0,
+                "wire": [
+                  "GET",
+                  "GET"
+                ]
+              },
+              {
+                "directories": [
+                  "old",
+                  "old"
+                ],
+                "event": "stable",
+                "methods": [
+                  "readCommandControl",
+                  "readProjectDirectory",
+                  "uploadProjectFile",
+                  "readProjectDirectory",
+                  "uploadProjectFile"
+                ],
+                "missingWireBody": 0,
+                "order": [
+                  [
+                    1,
+                    2
+                  ],
+                  [
+                    3,
+                    4
+                  ],
+                  [
+                    5,
+                    6
+                  ],
+                  [
+                    7,
+                    8
+                  ]
+                ],
+                "receipts": [
+                  9,
+                  9
+                ],
+                "refresh": [
+                  "old"
+                ],
+                "sent": 2,
+                "wire": [
+                  "GET",
+                  "GET",
+                  "POST",
+                  "GET",
+                  "POST"
+                ]
+              },
+              {
+                "directories": [],
+                "event": "refresh first",
+                "methods": [
+                  "readCommandControl"
+                ],
+                "missingWireBody": 0,
+                "order": [],
+                "receipts": [],
+                "refresh": [
+                  "new"
+                ],
+                "sent": 0,
+                "wire": [
+                  "GET"
+                ]
+              }
+            ]
+          },
+          "B-node-order": {
+            "differences": [],
+            "exit": 0,
+            "failed": [],
+            "finish": "2026-12-30T05:22:50.767815+00:00",
+            "label": "B-node-order",
+            "log": "e06e16a952928ff7aba559cf0991d6f7542b47b907dde02ccac858f99e03006d",
+            "passed": 3,
+            "result": "passed",
+            "start": "2026-12-30T05:22:50.630813+00:00",
+            "tests": 3,
+            "trace": []
+          },
+          "B-webkit-1": {
+            "differences": [],
+            "exit": 0,
+            "failed": [],
+            "finish": "2026-12-30T05:26:55.416131+00:00",
+            "label": "B-webkit-1",
+            "log": "64925660694e8bc2e85240dc80992ec912e800834268bc8950f64cfcb43b6c58",
+            "passed": 12,
+            "result": "passed",
+            "start": "2026-12-30T05:26:27.628343+00:00",
+            "tests": 12,
+            "trace": []
+          },
+          "B-webkit-2": {
+            "differences": [],
+            "exit": 0,
+            "failed": [],
+            "finish": "2026-12-30T05:27:21.910764+00:00",
+            "label": "B-webkit-2",
+            "log": "c9fad02e9d702e74a73e7812ab09faf9ad90f99c5593848db90acec96d913d68",
+            "passed": 12,
+            "result": "passed",
+            "start": "2026-12-30T05:26:55.434962+00:00",
+            "tests": 12,
+            "trace": []
+          },
+          "B-webkit-3": {
+            "differences": [],
+            "exit": 0,
+            "failed": [],
+            "finish": "2026-12-30T05:27:48.262876+00:00",
+            "label": "B-webkit-3",
+            "log": "cfe5c76c2840eaeb5e9198c080620d1c4aa0c67050e569e6b2bf9cc92e4b80f5",
+            "passed": 12,
+            "result": "passed",
+            "start": "2026-12-30T05:27:21.935233+00:00",
+            "tests": 12,
+            "trace": []
+          },
+          "B-webkit-trace": {
+            "differences": [],
+            "exit": 0,
+            "failed": [],
+            "finish": "2026-12-30T05:28:35.064949+00:00",
+            "label": "B-webkit-trace",
+            "log": "79a21cf3f712358188eb6b41167837dd4e7060a61a0204681881f6c24a740e34",
+            "passed": 6,
+            "result": "passed",
+            "start": "2026-12-30T05:28:21.448653+00:00",
+            "tests": 6,
+            "trace": [
+              {
+                "directories": [
+                  "new"
+                ],
+                "event": "before",
+                "methods": [
+                  "readCommandControl",
+                  "readProjectDirectory"
+                ],
+                "missingWireBody": 0,
+                "order": [
+                  [
+                    1,
+                    2
+                  ]
+                ],
+                "receipts": [],
+                "refresh": [
+                  "old"
+                ],
+                "sent": 0,
+                "wire": [
+                  "GET",
+                  "GET"
+                ]
+              },
+              {
+                "directories": [
+                  "old",
+                  "new"
+                ],
+                "event": "between",
+                "methods": [
+                  "readCommandControl",
+                  "readProjectDirectory",
+                  "uploadProjectFile",
+                  "readProjectDirectory"
+                ],
+                "missingWireBody": 1,
+                "order": [
+                  [
+                    1,
+                    2
+                  ],
+                  [
+                    3,
+                    4
+                  ],
+                  [
+                    5,
+                    6
+                  ]
+                ],
+                "receipts": [
+                  9
+                ],
+                "refresh": [
+                  "old"
+                ],
+                "sent": 1,
+                "wire": [
+                  "GET",
+                  "GET",
+                  "POST",
+                  "GET"
+                ]
+              },
+              {
+                "directories": [
+                  "error"
+                ],
+                "event": "other thread",
+                "methods": [
+                  "readCommandControl",
+                  "readProjectDirectory"
+                ],
+                "missingWireBody": 0,
+                "order": [
+                  [
+                    1,
+                    2
+                  ]
+                ],
+                "receipts": [],
+                "refresh": [
+                  "old"
+                ],
+                "sent": 0,
+                "wire": [
+                  "GET",
+                  "GET"
+                ]
+              },
+              {
+                "directories": [
+                  "aborted"
+                ],
+                "event": "cancel",
+                "methods": [
+                  "readCommandControl",
+                  "readProjectDirectory"
+                ],
+                "missingWireBody": 0,
+                "order": [
+                  [
+                    1,
+                    2
+                  ]
+                ],
+                "receipts": [],
+                "refresh": [
+                  "old"
+                ],
+                "sent": 0,
+                "wire": [
+                  "GET",
+                  "GET"
+                ]
+              },
+              {
+                "directories": [
+                  "old",
+                  "old"
+                ],
+                "event": "stable",
+                "methods": [
+                  "readCommandControl",
+                  "readProjectDirectory",
+                  "uploadProjectFile",
+                  "readProjectDirectory",
+                  "uploadProjectFile"
+                ],
+                "missingWireBody": 2,
+                "order": [
+                  [
+                    1,
+                    2
+                  ],
+                  [
+                    3,
+                    4
+                  ],
+                  [
+                    5,
+                    6
+                  ],
+                  [
+                    7,
+                    8
+                  ]
+                ],
+                "receipts": [
+                  9,
+                  9
+                ],
+                "refresh": [
+                  "old"
+                ],
+                "sent": 2,
+                "wire": [
+                  "GET",
+                  "GET",
+                  "POST",
+                  "GET",
+                  "POST"
+                ]
+              },
+              {
+                "directories": [],
+                "event": "refresh first",
+                "methods": [
+                  "readCommandControl"
+                ],
+                "missingWireBody": 0,
+                "order": [],
+                "receipts": [],
+                "refresh": [
+                  "new"
+                ],
+                "sent": 0,
+                "wire": [
+                  "GET"
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    "prior": {
+      "first": {
+        "counts": {
+          "failed": 2,
+          "passed": 7
+        },
+        "ledger": "861750474f3486d508c773a8ef626c234348375c3982f9469c66fe7272e3f106",
+        "results": {
+          "B-chromium-prior1": {
+            "differences": [],
+            "exit": 0,
+            "failed": [],
+            "finish": "2026-12-30T05:27:05.798181+00:00",
+            "label": "B-chromium-prior1",
+            "log": "2ea912395eb9cadf0cbd123e81bac6329f80a852b4d335d7a25effc2cb2a3396",
+            "passed": 4,
+            "result": "passed",
+            "start": "2026-12-30T05:27:01.498151+00:00",
+            "tests": 4,
+            "trace": []
+          },
+          "B-chromium-prior2": {
+            "differences": [
+              {
+                "actual": [
+                  "GET",
+                  "GET"
+                ],
+                "expected": [
+                  "GET"
+                ],
+                "index": 1,
+                "kind": "sequence"
+              }
+            ],
+            "exit": 1,
+            "failed": [
+              1
+            ],
+            "finish": "2026-12-30T05:27:10.139650+00:00",
+            "label": "B-chromium-prior2",
+            "log": "5ef902df909f611f0e83b2360c0ea7f2d176ed2453ad0037b15ef2a27cc19b9b",
+            "passed": 3,
+            "result": "failed",
+            "start": "2026-12-30T05:27:05.815937+00:00",
+            "tests": 4,
+            "trace": []
+          },
+          "B-chromium-prior3": {
+            "differences": [
+              {
+                "actual": [
+                  "GET",
+                  "GET"
+                ],
+                "expected": [
+                  "GET"
+                ],
+                "index": 4,
+                "kind": "sequence"
+              }
+            ],
+            "exit": 1,
+            "failed": [
+              4
+            ],
+            "finish": "2026-12-30T05:27:14.709510+00:00",
+            "label": "B-chromium-prior3",
+            "log": "36533d8bbd05be6c50b7fcc347750a8408e8319d4ed982c03c38e9e50f69fccd",
+            "passed": 3,
+            "result": "failed",
+            "start": "2026-12-30T05:27:10.156869+00:00",
+            "tests": 4,
+            "trace": []
+          },
+          "B-firefox-prior1": {
+            "differences": [],
+            "exit": 0,
+            "failed": [],
+            "finish": "2026-12-30T05:27:31.334769+00:00",
+            "label": "B-firefox-prior1",
+            "log": "9b839998e7ec5a76f90dee73b18a9adc2a745315243c773bcb458f7da60986da",
+            "passed": 4,
+            "result": "passed",
+            "start": "2026-12-30T05:27:14.726237+00:00",
+            "tests": 4,
+            "trace": []
+          },
+          "B-firefox-prior2": {
+            "differences": [],
+            "exit": 0,
+            "failed": [],
+            "finish": "2026-12-30T05:27:47.572311+00:00",
+            "label": "B-firefox-prior2",
+            "log": "921bcaaef7eb042e2dfe1b5ed22c52b71b002926ee01e005f81eb96c215c73a5",
+            "passed": 4,
+            "result": "passed",
+            "start": "2026-12-30T05:27:31.351541+00:00",
+            "tests": 4,
+            "trace": []
+          },
+          "B-firefox-prior3": {
+            "differences": [],
+            "exit": 0,
+            "failed": [],
+            "finish": "2026-12-30T05:28:04.234546+00:00",
+            "label": "B-firefox-prior3",
+            "log": "48e07c6e87d34d712d748bcf8d73ddab87dab12a13a3d25de643be70d3540d16",
+            "passed": 4,
+            "result": "passed",
+            "start": "2026-12-30T05:27:47.589489+00:00",
+            "tests": 4,
+            "trace": []
+          },
+          "B-webkit-prior1": {
+            "differences": [],
+            "exit": 0,
+            "failed": [],
+            "finish": "2026-12-30T05:28:12.907092+00:00",
+            "label": "B-webkit-prior1",
+            "log": "667257a820800f1047d6e2256fafadaa2311838a5605c2807c2e2eb11672a3f5",
+            "passed": 4,
+            "result": "passed",
+            "start": "2026-12-30T05:28:04.254483+00:00",
+            "tests": 4,
+            "trace": []
+          },
+          "B-webkit-prior2": {
+            "differences": [],
+            "exit": 0,
+            "failed": [],
+            "finish": "2026-12-30T05:28:21.490588+00:00",
+            "label": "B-webkit-prior2",
+            "log": "cff9b6caf94b0ed9387e24a6f12748d01fc3c8bcafbb802b45500cbe7958cf20",
+            "passed": 4,
+            "result": "passed",
+            "start": "2026-12-30T05:28:12.928017+00:00",
+            "tests": 4,
+            "trace": []
+          },
+          "B-webkit-prior3": {
+            "differences": [],
+            "exit": 0,
+            "failed": [],
+            "finish": "2026-12-30T05:28:30.257314+00:00",
+            "label": "B-webkit-prior3",
+            "log": "6a1093a68af9e12056a44829ab2ab71c581b5aacba100fb68adf0c35455c9af7",
+            "passed": 4,
+            "result": "passed",
+            "start": "2026-12-30T05:28:21.508003+00:00",
+            "tests": 4,
+            "trace": []
+          }
+        }
+      },
+      "retry": {
+        "counts": {
+          "failed": 1,
+          "passed": 1
+        },
+        "ledger": "69568e95e7a3b6def3e175b9a083e4c4d871749993512c9466a5989e51b18e87",
+        "results": {
+          "B-chromium-prior2": {
+            "differences": [
+              {
+                "actual": [
+                  "GET",
+                  "GET",
+                  "POST",
+                  "GET"
+                ],
+                "expected": [
+                  "GET",
+                  "POST",
+                  "GET"
+                ],
+                "index": 2,
+                "kind": "sequence"
+              },
+              {
+                "actual": [
+                  "GET",
+                  "GET"
+                ],
+                "expected": [
+                  "GET"
+                ],
+                "index": 4,
+                "kind": "sequence"
+              }
+            ],
+            "exit": 1,
+            "failed": [
+              2,
+              4
+            ],
+            "finish": "2026-12-30T05:28:45.634064+00:00",
+            "label": "B-chromium-prior2",
+            "log": "6d132c75895072b94e9d92297bbcf22ccb94236d7bc26a3d65946f54b3e6ba83",
+            "passed": 2,
+            "result": "failed",
+            "start": "2026-12-30T05:28:41.371027+00:00",
+            "tests": 4,
+            "trace": []
+          },
+          "B-chromium-prior3": {
+            "differences": [],
+            "exit": 0,
+            "failed": [],
+            "finish": "2026-12-30T05:28:49.695795+00:00",
+            "label": "B-chromium-prior3",
+            "log": "73e8b6402d59aff51d3e58c78d943ec389d4631df4bb73b4bac88212bcd52858",
+            "passed": 4,
+            "result": "passed",
+            "start": "2026-12-30T05:28:45.650270+00:00",
+            "tests": 4,
+            "trace": []
+          }
+        }
+      }
+    }
+  },
+  "prior": {
+    "commit": "2a380d0d4dd50d10ca2ea0b78e104c8e25c71215",
+    "driver": "f61c8d240604df61c72534dafb10b607987a4d9dc16aa96749ba403d1909db5e",
+    "source": "08d9a192712721522633c3819523bdc7b32a429f70b0687428fc6dee7e9659ab"
+  },
+  "runtime": false,
+  "source": {
+    "fix": "5cf8d78df9ce419ed3d6878bf400a328d1b95afc",
+    "fixtures": {
+      "fe13_goal_scope_pair.mjs": "05bf17e89480027f6f39e278ca121994b44896496c0b0c72fe5ce38feaea015d",
+      "fe13_goal_scope_pair.py": "b84cd34d7fc3524a41108f6e75b318751bc2ce679f6dc330f5bb78f637aa54d0",
+      "fe13_upload_catalog_pair.mjs": "8bc5f80c24d189a9c906ba98d8776f5cc0cdb5bffc2eb7b01b40fcfdca5c857e",
+      "fe13_upload_catalog_pair.py": "e3a006bbead2caf817ed9e03140244fec3345e2ca40e2acc1d88ff99a1358a8d",
+      "goal_limits_pair.py": "0532200c665f9fe666ea2aa653674e73ee60a6213fb3f2fa6c74065a52e4b3d0",
+      "registry_fixture.mjs": "b3a3df6de7a3ed8633bc6b8dd6f7600859a5ab073303bc2ec98c4529ab5e166c",
+      "runtime_pair.py": "edc0df5314638dfe35a6ea716ec518ca48f69d3b1694712ddf3b1352795ff39e",
+      "runtime_pair_targets.py": "bf5bdd8874e75ddc9a7bd53fbdcf721e6615cebb873802c084697ff33a36a8dc",
+      "single_target.py": "a7d729c5667c775b34cb26fbdde7370e6e38133052b3e1d1437d0883ee5f1cca",
+      "status_controls_pair.mjs": "5deba1c0262e70d29d21fd779fc6c8b3fad0270fdebddae3120242e8a479ea8e"
+    },
+    "freeze": {
+      "batch": "145dac0cca9849309a37b662d6304fa5",
+      "snapshot": "45c3da2cdfa2b9600689537206298e454e46eb2a2b36f0dfcb3a416a0f64fe4c",
+      "versions": "ac30c54e9c3c441bfd1a491d9f31e257f691503079eee1ea2c399482ae99928a"
+    },
+    "groups": {
+      "B": {
+        "run": "20261230T051417Z-f009f92d4c8844e79d9fce1f867c3173",
+        "served": {
+          "compressedFiles": {
+            "br": 83,
+            "gzip": 83
+          },
+          "compressedSha256": "16e2753e006895c4ce352a2ae5e25019c0b7a5ce2e8c0b0c994dda80f56dd50c",
+          "manifestSha256": "7f6c51ea4e6e9f0ff7bb08749f304e1b205e68c9d6c265fc56a45bab7b7dc811",
+          "publicFiles": 115
+        },
+        "service": "315a1e8b986f4692015035fe19a591ed0c86f46a",
+        "web": "f1866f7019f78810fcb5df12a16fd5775a0c051144237a56ede1bfc5f083bee2"
+      },
+      "D": {
+        "run": "20261230T051701Z-125c3f65c38d4146aaecbbcce822077c",
+        "served": {
+          "compressedFiles": {
+            "br": 83,
+            "gzip": 83
+          },
+          "compressedSha256": "16e2753e006895c4ce352a2ae5e25019c0b7a5ce2e8c0b0c994dda80f56dd50c",
+          "manifestSha256": "7f6c51ea4e6e9f0ff7bb08749f304e1b205e68c9d6c265fc56a45bab7b7dc811",
+          "publicFiles": 115
+        },
+        "service": "b9910e88bf2a72837d4f95b6f7e7357f58faee3238d86557691199dca27a648f",
+        "web": "f1866f7019f78810fcb5df12a16fd5775a0c051144237a56ede1bfc5f083bee2"
+      }
+    },
+    "matrix": "2844917ce807a534208809fc47944fe5af923332a231b84f896552d6f910dbef",
+    "number": "014",
+    "pins": {
+      "feature/rust-rc-backend": "cae2643a52434faa51f41bb3566dc2fc7e86dab3",
+      "feature/rust-rc-frontend": "c7f0c6467a8d7840a8f326a979396f692605a3a6",
+      "feature/rust-rc-integration": "33a243c85f6ecaef00dee92a072f665e2c4be5ca",
+      "main": "315a1e8b986f4692015035fe19a591ed0c86f46a"
+    },
+    "product": "5d801c4dcd61e087e1987c88c1b2d8b8ac8c96ac",
+    "projected": {
+      "upload_destination_extra_pair.mjs": "76257f0a567b260b94d6d559d0a81f7a9b2ed89dd9ff81bdca22b061743ed8e9",
+      "upload_destination_extra_probe.py": "c22d641ec7a37530d846b3f7f920127e76e6ec96a61154169a8305253a0f2988"
+    },
+    "tests": {
+      "upload-catalog-race.test.mjs": "264f66e4692a212b3be6cf10b8fca4dbc05116a07d6b839d2586553debffd2c1",
+      "upload-observer.mjs": "7b93802fd9ea9be3126400d9297825c847040952395da4da5b72153040594fb6",
+      "upload-sequence.test.mjs": "726a4d14fc5e3ccfaa10995bb004f2ba2164f0d1599591c031b8929fe60e5a9c"
+    },
+    "tools": {
+      "candidate_controls.py": "84a7cde18b419ff84625ae752c958f9873a1b0273e2b85f95b694b0286b3a4e1",
+      "check_014.py": "2ab72c9da186164ff0bfc97b91c728ed12ca69a56650e4dd7172e75a46e0318d",
+      "completion_groups.py": "be36e8ab8147dab781e39e10034ab99049c4e082485369fb112466afac800a59",
+      "paired.py": "967eb7b86073328301f3bdb4101f3b7864374176bb88db7a77ac92252b094b21",
+      "scope_012.py": "1266bd0a30e7a65ba8eea450e5fcbe1316c6bddc1bd3b446c490675e621fdf2b",
+      "upload_destination.py": "f1f6ccd4b174b0eea8328bda0d54931599b461e97c98bb5d1704a8805a820203",
+      "upload_destination_extra.mjs": "e8db65dbdef7674ce91dc0ffbb68cb812063729bd75a68aa7913422cf92923e0",
+      "upload_destination_extra.py": "b324a05b7983f6232c8412ffd1aaaa88ce7cc75bb3a7449db90004078535c4d2",
+      "upload_destination_pair.mjs": "836105f4831f14ad5e951f0d12fb1fe14d131fe17b3e31d18d976342f7a67f80",
+      "upload_destination_probe.py": "bd4b69838f91faf15c0569f83583af12344611a156e5dfbf94371dbda192b91f",
+      "web_lab.py": "91d6c06280442dbf0e9a5dee1adaa2f03663eb402dacc13f26547cb2214646f9"
+    },
+    "trace": "6f323db0c19f788da2f8e9cec00121a0e0e481d97b1ccaf9f48598383de1271d"
+  }
+}
