@@ -1,0 +1,95 @@
+{
+  "active": 7152,
+  "archives": {
+    "末轮仅A有观察": 79,
+    "末轮仅B有观察": 234,
+    "末轮均有观察": 2183,
+    "末轮均未取得": 60,
+    "首轮仅A有观察": 95,
+    "首轮仅B有观察": 243,
+    "首轮均有观察": 2156,
+    "首轮均未取得": 62
+  },
+  "batch": "82df2e9cf94b42e9a5402b0995879a91",
+  "direct": {
+    "both": 2894,
+    "neither": 4009,
+    "onlyA": 23,
+    "onlyB": 226
+  },
+  "groups": {
+    "A": {
+      "features": {
+        "Python参考": 858,
+        "含条件交互": 207,
+        "含模拟直接交互": 587,
+        "含联调或归档交互": 637,
+        "总数": 1442,
+        "无上述依据": 126,
+        "无交互且有Python参考": 433,
+        "无生效交互": 500,
+        "联调中止": 0,
+        "联调观察": 4
+      },
+      "interactions": {
+        "Node": 66,
+        "Python参考": 726,
+        "归入Python参考": 69,
+        "归入条件或负例": 441,
+        "归入模拟直接": 2053,
+        "归档末败关联": 519,
+        "归档检查": 2682,
+        "归档首败关联": 551,
+        "总数": 7152,
+        "无上述依据": 1672,
+        "模拟三内核": 3256,
+        "模拟任一内核": 3335,
+        "联调中止": 11,
+        "联调或归档检查": 2917,
+        "联调观察": 1120
+      }
+    },
+    "B": {
+      "features": {
+        "Python参考": 858,
+        "含条件交互": 229,
+        "含模拟直接交互": 682,
+        "含联调或归档交互": 672,
+        "总数": 1442,
+        "无上述依据": 105,
+        "无交互且有Python参考": 433,
+        "无生效交互": 500,
+        "联调中止": 0,
+        "联调观察": 4
+      },
+      "interactions": {
+        "Node": 67,
+        "Python参考": 726,
+        "归入Python参考": 48,
+        "归入条件或负例": 492,
+        "归入模拟直接": 2203,
+        "归档末败关联": 159,
+        "归档检查": 2912,
+        "归档首败关联": 296,
+        "总数": 7152,
+        "无上述依据": 1289,
+        "模拟三内核": 4011,
+        "模拟任一内核": 4196,
+        "联调中止": 4,
+        "联调或归档检查": 3120,
+        "联调观察": 1139
+      }
+    }
+  },
+  "retired": 6,
+  "sources": {
+    "docs/acceptance/001/archive-A/summary.json": "a43694156006e5b396ed6a7d87b87a0acecaeb1073ef39a818fe584a1b86c53d",
+    "docs/acceptance/001/archive-B/summary.json": "aecc34909cb9422c93e196ddaaec7b294ff9e70a990fd981bdbb4c7b1c9667f9",
+    "docs/acceptance/001/matrix.json": "50e85cde47bae57445075ea3f1a9763d4107434e02317da89fbd39ebadf30156",
+    "docs/comparison/001/runtime/A/results.json": "0f3b24f2616fc44c853aebcfa568fd842548703221f6268c04ec9a810838ffe1",
+    "docs/comparison/001/runtime/B/results.json": "3fe41101b9942fbd3b703190fc2797c26f2c6c0a6c50e60e199cd3701de2d769",
+    "docs/comparison/001/ui/A/summary.json": "8959e993d2ebf3f154df43fee36e00cc9e13a3c14ecc6e96586da947337b95a3",
+    "docs/comparison/001/ui/B/summary.json": "3a33917abe3dc0c3d429be8ecf0537994331b8926ea07397a9c1a8fbb259dbf3",
+    "docs/comparison/001/units/summary.json": "ff9e6281b7d6faf93a05882efc7067a40bb4ae53d77332f9379c9a1d6e35b7ac"
+  }
+}
