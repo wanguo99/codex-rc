@@ -4,6 +4,7 @@ From the repository root, use --jsonl for the frozen 8,600-row index, --check
 to verify it, or --id W03-174 (also accepts F and operation IDs) for detail.
 --results FILE validates and joins later runs without modifying any ledger.
 --evidence-dir DIR joins one audited A/B observation index to --candidate.
+--with-attempts verifies both companion files and locates their diagnostic rows.
 """
 
 import argparse
@@ -400,7 +401,14 @@ def main():
     parser.add_argument("--jsonl", action="store_true", help="Emit the static index")
     parser.add_argument("--results", type=Path, help="Validate an additional FE13 JSONL evidence file")
     parser.add_argument("--evidence-dir", type=Path, help="Validate and join a candidate's A/B index")
+    parser.add_argument(
+        "--with-attempts",
+        action="store_true",
+        help="Verify Python failure histories and Web batch records, with line references for --id",
+    )
     args = parser.parse_args()
+    if args.with_attempts and not args.evidence_dir:
+        parser.error("--with-attempts requires --evidence-dir")
     if args.evidence_dir and not args.candidate:
         parser.error("--evidence-dir requires --candidate")
     if args.jsonl and (args.id or args.results or args.candidate):
@@ -441,8 +449,15 @@ def main():
     if args.evidence_dir:
         import fe13_observations
 
+        if args.with_attempts:
+            raw = (args.evidence_dir / "summary.json").read_bytes()
         metadata, counts, observed = fe13_observations.load(args.evidence_dir, args.candidate, rows)
         summary["candidate"]["evidence"] = dict(metadata, distinct=counts)
+        if args.with_attempts:
+            from fe13_mapping_results import attempt_index
+
+            headers, references = attempt_index(args.evidence_dir, raw, observed)
+            summary["candidate"]["attempts"] = headers
     if args.id:
         for key in args.id:
             require(key in rows or key in audit.operations, f"Unknown ID {key}")
@@ -454,9 +469,12 @@ def main():
                     "web": targets.get(key, {}),
                 }
                 if args.evidence_dir and key in rows:
-                    detail["candidate"]["evidence"] = dict(
-                        metadata, interactions=fe13_observations.related(rows[key], observed)
-                    )
+                    related = fe13_observations.related(rows[key], observed)
+                    detail["candidate"]["evidence"] = dict(metadata, interactions=related)
+                    if args.with_attempts:
+                        detail["candidate"]["attemptReferences"] = {
+                            r["id"]: references[r["id"]] for r in related if r["id"] in references
+                        }
             if results:
                 detail["observations"] = results.get(key, [])
             print(json.dumps(detail, ensure_ascii=False, indent=2))

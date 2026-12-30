@@ -12,7 +12,7 @@ from fe11_features import records
 from fe13_mapping import EXPORT, RUST, RUST_SNAPSHOTS, relations, statistics
 from fe13_mapping_candidate import compare_spans, locate
 from fe13_mapping_history import History, browser, service
-from fe13_mapping_results import result_summary, results_by_id, validate
+from fe13_mapping_results import attempt_index, result_summary, results_by_id, validate
 from fe13_mapping_review import GAPS, SCOPE
 from fe13_progress import project
 
@@ -194,6 +194,79 @@ class HistoryEvidence(unittest.TestCase):
         row = service("W01-001", proof, reports)
         self.assertEqual(row["paired"], ["B"])
         self.assertEqual(row["pairedLimits"], {"C": ["negativeSuffix"], "D": ["withGap"]})
+
+
+class AttemptReferences(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(self.enterContext(TemporaryDirectory()))
+        self.summary = b'{"exit":1}\n'
+        (self.root / "summary.json").write_bytes(self.summary)
+        self.python = "python-failures.jsonl"
+        self.web = "web-records.jsonl"
+        self.observed = {"W01-001": {}, "W01-002": {}, "W01-003": {}}
+
+    @patch("fe13_web_records.load")
+    @patch("fe13_failures.load")
+    def test_record_lines_and_attempt_numbers_are_distinct(self, failures, web):
+        (self.root / self.python).write_bytes(b"python")
+        (self.root / self.web).write_bytes(b"web")
+        one, two, three = self.observed
+        failures.return_value = (
+            {"jobs": 1},
+            [
+                dict(
+                    group="A",
+                    channel="replay",
+                    referenceW=[one],
+                    attempts=[
+                        dict(stageW=[one], discardedW=[two], observedW=[]),
+                        dict(observedW=[one, two]),
+                    ],
+                )
+            ],
+        )
+        web.return_value = (
+            {"runs": 2},
+            [
+                dict(group="A", ineligibleHits={}),
+                dict(group="B", ineligibleHits=dict(node=[one], webkit=[one, two])),
+            ],
+        )
+        headers, refs = attempt_index(self.root, self.summary, self.observed)
+        failures.assert_called_once_with(b"python", self.summary, self.observed)
+        web.assert_called_once_with(b"web", self.summary, self.observed)
+        self.assertEqual(headers, {self.python: {"jobs": 1}, self.web: {"runs": 2}})
+        job = dict(file=self.python, group="A", channel="replay", line=2)
+        run = dict(file=self.web, group="B", field="ineligibleHits", line=3)
+        self.assertEqual(
+            refs[one],
+            [
+                dict(job, field="referenceW"),
+                dict(job, field="stageW", attempt=1),
+                dict(job, field="observedW", attempt=2),
+                dict(run, runtime="node"),
+                dict(run, runtime="webkit"),
+            ],
+        )
+        self.assertEqual(
+            refs[two],
+            [
+                dict(job, field="discardedW", attempt=1),
+                dict(job, field="observedW", attempt=2),
+                dict(run, runtime="webkit"),
+            ],
+        )
+        self.assertNotIn(three, refs)
+        self.assertEqual(self.observed, {one: {}, two: {}, three: {}})
+
+    def test_changed_summary_or_missing_history_is_an_error(self):
+        with self.assertRaisesRegex(ValueError, "summary changed"):
+            attempt_index(self.root, self.summary.strip(), self.observed)
+        with self.assertRaises(FileNotFoundError):
+            attempt_index(self.root, self.summary, self.observed)
+        (self.root / self.python).write_bytes(b"python")
+        with patch("fe13_failures.load", return_value=({}, [])), self.assertRaises(FileNotFoundError):
+            attempt_index(self.root, self.summary, self.observed)
 
 
 class ObservationLedger(unittest.TestCase):

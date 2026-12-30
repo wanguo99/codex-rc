@@ -145,3 +145,32 @@ def result_summary(results):
         distinctW=sum(k.startswith("W") for k in results),
         runs=counts,
     )
+
+
+def attempt_index(directory, summary, observed):
+    """Link diagnostics to active W without assigning them a verdict or changing the observation index."""
+    import fe13_failures
+    import fe13_web_records
+
+    require((directory / "summary.json").read_bytes() == summary, "Observation summary changed")
+    python_name, web_name = "python-failures.jsonl", "web-records.jsonl"
+    python_header, jobs = fe13_failures.load((directory / python_name).read_bytes(), summary, observed)
+    web_header, runs = fe13_web_records.load((directory / web_name).read_bytes(), summary, observed)
+    refs = defaultdict(list)
+    # Line 1 of each file is its header. Keep the originally expected W
+    # separate from failed, discarded and recovered observations.
+    for line, job in enumerate(jobs, 2):
+        source = dict(file=python_name, line=line, group=job["group"], channel=job["channel"])
+        for wid in job["referenceW"]:
+            refs[wid].append(dict(source, field="referenceW"))
+        for number, item in enumerate(job["attempts"], 1):
+            for field in ("stageW", "discardedW", "observedW"):
+                for wid in item.get(field, ()):
+                    refs[wid].append(dict(source, field=field, attempt=number))
+    for line, run in enumerate(runs, 2):
+        for scope, ids in run["ineligibleHits"].items():
+            for wid in ids:
+                refs[wid].append(
+                    dict(file=web_name, line=line, group=run["group"], field="ineligibleHits", runtime=scope)
+                )
+    return {python_name: python_header, web_name: web_header}, dict(refs)
