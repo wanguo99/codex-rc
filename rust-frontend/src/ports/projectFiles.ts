@@ -1,6 +1,7 @@
 import type { SessionRef } from '../domain/scope'
 
 export interface ProjectFilePort {
+  readProjectDirectory(ref: SessionRef, signal: AbortSignal): Promise<string>
   uploadProjectFile(
     ref: SessionRef,
     file: File,

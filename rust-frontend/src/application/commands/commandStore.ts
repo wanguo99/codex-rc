@@ -35,7 +35,12 @@ import {
 
 const SCOPE_CHANGED = '连接或会话状态已变化，请重新操作。'
 
-type ControlRead = { controller: AbortController; modeHint?: LiveCollaboration; catalogTurn?: string | null }
+type ControlRead = {
+  controller: AbortController
+  modeHint?: LiveCollaboration
+  catalogTurn?: string | null
+  catalogCwd?: string
+}
 
 function modeDiffers(control: CommandControl | null, hint: LiveCollaboration) {
   const thread = control?.thread
@@ -241,13 +246,18 @@ export function useCommands(
     if (read) read.modeHint = hint
     if ((!read || control.value) && modeDiffers(control.value, hint)) void refresh(!!read)
   }
-  async function refresh(force = false, catalogTurn?: string | null): Promise<CommandControl | undefined> {
+  async function refresh(
+    force = false,
+    catalogTurn?: string | null,
+    catalogCwd?: string,
+  ): Promise<CommandControl | undefined> {
     const scope = selected.value
     if (!scope || archived.value || busy.value) return
     if (read && !force) {
       // Only a directory that arrived during this GET can supersede it.
       // A null turn is a real transition to idle. Never adopt the hint as control.
       if (catalogTurn !== undefined) read.catalogTurn = catalogTurn
+      if (catalogCwd !== undefined) read.catalogCwd = catalogCwd
       return
     }
     read?.controller.abort()
@@ -274,7 +284,8 @@ export function useCommands(
       if (!current()) return
       if (
         (request.modeHint && modeDiffers(value, request.modeHint)) ||
-        (request.catalogTurn !== undefined && request.catalogTurn !== value.thread.activeTurnId)
+        (request.catalogTurn !== undefined && request.catalogTurn !== value.thread.activeTurnId) ||
+        (request.catalogCwd !== undefined && request.catalogCwd !== value.thread.cwd)
       )
         return refresh(true)
       for (const record of [...value.operations, ...records]) reviewKnown(scope, record)

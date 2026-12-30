@@ -22,6 +22,12 @@ TERMINAL = "rust-frontend/src/features/terminal/useTerminalWorkspace.ts"
 INSPECT = "rust-frontend/src/adapters/terminal/inspect.ts"
 REPORTS = "rust-frontend/src/application/queries/useTerminalReports.ts"
 REPLACEMENTS = {
+    # Both upload actions require the catalog and current control to agree.
+    f"{WORKSPACE}:2047": (WORKSPACE, ':disabled="!projectDirectory" @click="chooseProjectFile"'),
+    f"{WORKSPACE}:2179": (
+        WORKSPACE,
+        ':disabled="!projectUploadReady || uploadOffer.cwd !== projectDirectory"',
+    ),
     # The on-demand transport rechecks the selection before dialing and
     # sending. The same validator still gates the received inventory.
     f"{INSPECT}:5": (INSPECT, "export function inspectTerminal("),

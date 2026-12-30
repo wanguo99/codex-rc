@@ -31,6 +31,7 @@ export function useAttachments(
     (...args) => port.uploadProjectFile(...args),
     directory,
     () => checking.value || commandBusy.value,
+    (scope, signal) => port.readProjectDirectory(scope, signal),
   )
 
   // Control may recover while the same account's saved input is still hidden.

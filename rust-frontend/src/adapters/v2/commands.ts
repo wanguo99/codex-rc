@@ -95,6 +95,10 @@ async function readThreadOperations(ref: SessionRef, signal: AbortSignal) {
     .map((item) => operationRecord(item, item.operationId, ref))
 }
 
+export async function readProjectDirectory(ref: SessionRef, signal: AbortSignal) {
+  return (await readThreadControl(ref, signal)).thread.cwd
+}
+
 export async function uploadProjectFile(
   ref: SessionRef,
   file: File,

@@ -723,6 +723,12 @@ const {
 const projectUploadReady = computed(
   () => !!selected.value && !archived.value && !!commands.control.value?.permitted && writeReady(),
 )
+// A newer active page can already be visible while a previous control read
+// is pending. Neither source on its own can move an existing file selection.
+const projectDirectory = computed(() => {
+  const cwd = commands.control.value?.thread.cwd
+  return cwd === current.value?.thread.cwd ? cwd : undefined
+})
 
 const attachments = useAttachments(
   drafts,
@@ -732,7 +738,7 @@ const attachments = useAttachments(
   commands,
   projectUploadReady,
   sameSelection,
-  () => statusThread.value?.cwd,
+  () => projectDirectory.value,
 )
 const {
   options: projectFileOptions,
@@ -1136,7 +1142,8 @@ const { clearLocator, ...catalogSelection } = bindCatalog({
   showToast,
   consume: (target) => notifications.consume(target, catalogQuery.value, refs.value),
   refreshSelected() {
-    void commands.refresh(false, current.value?.thread.activeTurnId)
+    const thread = current.value?.thread
+    void commands.refresh(false, thread?.activeTurnId, thread?.cwd)
     pullUsage()
   },
 })
@@ -2026,7 +2033,10 @@ onBeforeUnmount(runtime.stop)
                   </svg>
                 </button>
                 <div v-if="projectFileOptions" class="attachment-upload-options">
-                  <button class="outline" @click="chooseProjectFile">上传到工程目录</button>
+                  <button class="outline" :disabled="!projectDirectory" @click="chooseProjectFile">
+                    上传到工程目录
+                  </button>
+                  <small v-if="!projectDirectory">工作目录待核对</small>
                 </div>
               </div>
             </template>
@@ -2158,8 +2168,8 @@ onBeforeUnmount(runtime.stop)
         <button class="outline" @click="uploadOffer = null">取消</button>
         <button
           class="primary"
-          :disabled="!projectUploadReady || uploadOffer.cwd !== statusThread?.cwd"
-          @click="confirmUpload(statusThread?.cwd)"
+          :disabled="!projectUploadReady || uploadOffer.cwd !== projectDirectory"
+          @click="confirmUpload(projectDirectory)"
         >
           上传原文件
         </button>

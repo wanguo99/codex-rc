@@ -448,6 +448,40 @@ test('A stale catalog hint cannot override the next H086 or cause a poll loop', 
   assert.deepEqual(writes, [])
 })
 
+for (const turn of [null, 'same-turn']) {
+  test('W16-179 a new working directory supersedes a late control on ' + (turn ?? 'idle'), async (t) => {
+    const first = Promise.withResolvers()
+    const second = Promise.withResolvers()
+    const rechecking = Promise.withResolvers()
+    const at = (cwd) => ({ ...control, thread: { ...control.thread, cwd, activeTurnId: turn } })
+    let reads = 0
+    const { commands, writes } = workspace(t, {
+      readCommandControl() {
+        if (++reads === 1) return first.promise
+        rechecking.resolve()
+        return second.promise
+      },
+    })
+    const original = commands.control.value
+    const pending = commands.refresh()
+    await commands.refresh(false, turn, '/first')
+    await commands.refresh(false, turn, '/next')
+    first.resolve(at('/first'))
+    await Promise.race([rechecking.promise, pending])
+    assert.equal(reads, 2)
+    assert.equal(commands.control.value, original)
+    assert.equal(commands.checking.value, true)
+    // The new control remains authoritative even if the directory changed
+    // a second time. Do not copy a hint into it or start a polling loop.
+    second.resolve(at('/last'))
+    assert.equal((await pending).thread.cwd, '/last')
+    assert.equal(commands.control.value.thread.cwd, '/last')
+    assert.equal(commands.checking.value, false)
+    assert.equal(reads, 2)
+    assert.deepEqual(writes, [])
+  })
+}
+
 test('H086 switching rows retires the old control hint before a late reply', async (t) => {
   const first = Promise.withResolvers()
   const reads = []

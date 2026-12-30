@@ -38,6 +38,7 @@ import {
   readInteractionPreview,
   readInteractions,
   submitInteraction,
+  readProjectDirectory,
   uploadProjectFile,
   readCommandControl,
   readCommand,
@@ -114,6 +115,7 @@ export class ApiV2Adapter implements WorkspaceAdapter {
   readInteractionPreview = readInteractionPreview
   readInteractions = readInteractions
   submitInteraction = submitInteraction
+  readProjectDirectory = readProjectDirectory
   uploadProjectFile = uploadProjectFile
   readCommandControl = readCommandControl
   readCommand = readCommand

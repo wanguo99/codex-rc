@@ -11,6 +11,7 @@ export function useProjectFileUpload(
   upload: ProjectFilePort['uploadProjectFile'],
   directory?: () => string | undefined,
   checking?: () => boolean,
+  readDirectory?: ProjectFilePort['readProjectDirectory'],
 ) {
   const options = ref(false)
   const fileName = ref('')
@@ -71,8 +72,9 @@ export function useProjectFileUpload(
   function choose() {
     if (!allowed() || active) return
     const scope = selection()
-    if (!scope) return
-    chosenFor = { scope, cwd: directory?.() }
+    const cwd = directory?.()
+    if (!scope || (directory && !cwd)) return
+    chosenFor = { scope, cwd }
     options.value = false
     picker.value?.click()
   }
@@ -110,15 +112,26 @@ export function useProjectFileUpload(
       for (const file of files) {
         fileName.value = (files.length > 1 ? done + 1 + '/' + files.length + ' · ' : '') + file.name
         progress.value = 0
-        while (checking?.() && !controller.signal.aborted) {
-          if (!done) note.value = '正在核对工作目录…'
-          await waitForControl(checking, controller.signal)
+        const changed = '工作目录已变化，请重新选择。'
+        let verify = readDirectory
+        if (!done) note.value = '正在核对工作目录…'
+        for (;;) {
+          controller.signal.throwIfAborted()
+          if (active !== controller || !allowed() || key(scope) !== key(selection())) return
+          if (checking?.()) {
+            await waitForControl(checking, controller.signal)
+            continue
+          }
+          if (directory && (!cwd || directory() !== cwd)) throw new Error(changed)
+          if (!verify) break
+          // H101 resolves the directory on the server. Re-read H086 for
+          // each original even if no directory notification has arrived.
+          const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(15000)])
+          const current = await verify(scope, signal)
+          signal.throwIfAborted()
+          if (current !== cwd) throw new Error(changed)
+          verify = undefined
         }
-        controller.signal.throwIfAborted()
-        if (active !== controller || !allowed() || key(scope) !== key(selection())) return
-        // Recheck the displayed destination before each original, including the
-        // first file picked while the session's working directory was changing.
-        if (directory && directory() !== cwd) throw new Error('工作目录已变化，请重新选择。')
         if (!done) note.value = ''
         const receipt = await upload(scope, file, controller.signal, (sent) => {
           if (active === controller && !controller.signal.aborted)
