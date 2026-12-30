@@ -11,7 +11,7 @@ import subprocess
 import tempfile
 from time import monotonic
 
-from fixtures import adapt
+from fixtures import adapt, fixture_ports
 from matrix import ROOT, HISTORY, matrix, validate, require
 
 HARNESS = "32b6d9a42389c74b516b3e41f36ad1c32b5293bea5eaf7903e2269288abe5bd3"
@@ -96,7 +96,7 @@ def prepare(lab, frontend, *, original_reviews=False):
     return stamp, adapt(
         lab / "tests",
         original_reviews=original_reviews,
-        fe13=(frontend.parent / "fe13-source.json").is_file(),
+        **fixture_ports(frontend),
     )
 
 

@@ -1,5 +1,6 @@
 """Branch fixture overrides. Retain original paths and line numbers for auditing."""
 
+from hashlib import sha256
 import os
 from pathlib import Path
 import re
@@ -317,7 +318,28 @@ def session_row_setup(source: Path) -> str:
     """
 
 
-def adapt(tests: Path, *, original_reviews=False, fe13=False):
+# Frozen FE13 labs must reproduce the exact setup of their original mounts.
+EARLY_FIXTURES = "0e6ca7b69c6101af603961849713b662a3675b21c588820362c52f8c6b58b198"
+PREVIEWLESS_FIXTURES = "be54c66ca0e9d3d62430feb61c69ceb15beb2c2d4f8c7ee571d30276161523de"
+
+
+def fixture_ports(frontend: Path) -> dict[str, bool]:
+    """Select ports without importing code from the candidate."""
+    if not (frontend.parent / "fe13-source.json").is_file():
+        return {}
+    generator = frontend.parent / "scripts/frontend_acceptance/fixtures.py"
+    content = generator.read_bytes()
+    digest = sha256(content).hexdigest()
+    if digest == EARLY_FIXTURES:
+        return {}
+    if digest == PREVIEWLESS_FIXTURES:
+        return {"drag_lifetime": True}
+    if content != Path(__file__).read_bytes():
+        raise ValueError("Review historical workspace adapter")
+    return {"drag_lifetime": True, "interaction_preview": True}
+
+
+def adapt(tests: Path, *, original_reviews=False, drag_lifetime=False, interaction_preview=False):
     changes = {}
     # Older isolated mounts lack the stage order supplied by the workspace.
     harness = tests / "harness.mjs"
@@ -370,9 +392,10 @@ def adapt(tests: Path, *, original_reviews=False, fe13=False):
             'props.port ??= (await import("/src/adapters/v2/notifications.ts")).notificationPort;'
         )
     source = tests.parent / "run/frontend/src"
-    if fe13:
+    if drag_lifetime:
         setup += session_row_setup(source)
-    if (source / "adapters/v2/workspace.ts").is_file():
+    workspace = source / "adapters/v2/workspace.ts"
+    if workspace.is_file():
         # Older cache probes inject a partial adapter. SFC setup now binds
         # methods even when the fixture deliberately has no online targets.
         # Keep every explicit override and supply only the missing ports.
@@ -384,8 +407,14 @@ def adapt(tests: Path, *, original_reviews=False, fe13=False):
                     "readCreationModels", "readDirectories", "createDirectory", "browseDirectories",
                     "readInteractions", "readPendingIndex", "readModels", "readProfiles"])
                     props.adapter[name] ??= source[name].bind(source);
-            }
         """
+        # FE13 added a read-only preview port. Older adapters do not expose it.
+        if interaction_preview and "readInteractionPreview" in workspace.read_text():
+            setup += """
+                if (typeof source.readInteractionPreview === "function")
+                    props.adapter.readInteractionPreview ??= source.readInteractionPreview.bind(source);
+            """
+        setup += "} "
     setup += management_fixtures.setup(source)
     content = management_fixtures.adapt(source, harness, content)
     # A shared historical helper also mounts TaskPlan. Translate the SFC

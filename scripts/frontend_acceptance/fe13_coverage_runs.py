@@ -199,13 +199,67 @@ def result_sites(run, files, titles, module):
     return sites
 
 
-def outcomes(run, meta, files, counts=()):
+def accessibility(run, meta, text, group):
+    """Match the exact ordered surveys and controls of each frozen web tree."""
+    require(group in ("A", "B"), "Unknown accessibility group")
+    tests = run / "run/frontend/tests"
+    controls = tests / "workspace/accessible-controls.mjs"
+    driver = tests / "workspace-accessibility.mjs"
+    expected = "keyboardChoices spaceChoices panelApprovalFocus".split()
+    surveys = (
+        "desktop-login desktop-session-list desktop-connections desktop-session-chat "
+        "mobile-viewport-chat mobile-chat-uncovered desktop-chat-uncovered desktop-chat-dark "
+        "mobile-chat-dark mobile-async-question"
+    ).split()
+    if group == "A":
+        # The mainline approval focus fix did not add panelSummaryFocus.
+        versions = {
+            "c9fe944a4dd92ebae364eb4c8e91951a22ab8f190b5340f62ddaaa7ef3909fa9",
+            "fe692c2d1191c3db064b91c10f9f589858c6d96dc8d41e827bacc0bd7e5b16f8",
+        }
+        script = "1d3a93fe45ebbe74e4b9931e8f6cb69be93fcba8469ab03b1fc25781445e2bef"
+    else:
+        versions = {"4fd4d396836635a066e08cd58acf142f1c5be13c54b5c48c8237b93b34e8e5ba"}
+        script = "50761ab73ff45f846687eff353d2f0ed4c34df8e33846f67f688091be6c26bc1"
+        expected.append("panelSummaryFocus")
+        surveys.extend(("mobile-navigation-drawer", "mobile-settings", "mobile-session-menu"))
+    expected.extend(
+        "terminalAndStatus historySearch delayedSettings unavailableHistorySearch narrowScan".split()
+    )
+    require(
+        sha256(driver.read_bytes()).hexdigest() == script
+        and sha256(controls.read_bytes()).hexdigest() in versions,
+        "Review accessibility drivers",
+    )
+    lines = [line for line in text.splitlines() if line]
+    require(lines[:2] == npm_prefix(run, meta), "Different accessibility command")
+    markers = ["Verified " + name for name in expected]
+    require(lines[2 + len(surveys) :] == markers, "Incomplete accessibility controls")
+    for name, line in zip(surveys, lines[2 : 2 + len(surveys)], strict=True):
+        row = json.loads(line)
+        require(
+            isinstance(row, dict)
+            and row.get("name") == name
+            and type(row.get("passes")) is int
+            and row["passes"] > 0
+            and row.get("violations") == []
+            and isinstance(row.get("incomplete"), list),
+            "Incomplete accessibility survey",
+        )
+    return {"markers": len(markers), "surveys": len(surveys)}
+
+
+def outcomes(run, meta, files, counts=(), *, group=None):
     text = (run / "output.log").read_text()
     projected, module = module_failure(run, meta, files, text)
     if module:
         require(
             not any(k.startswith(HISTORY + MODULE + ":") for k in counts), "Unregistered module assertion"
         )
+    elif meta["suite"] == "accessibility":
+        if meta["exitCode"]:
+            return {"state": "failed"}
+        return {"state": "complete", **accessibility(run, meta, text, group)}
     elif "TAP version 13" not in text:
         if meta["exitCode"]:
             return {"state": "failed"}
@@ -312,7 +366,7 @@ def inspect_run(lab, run, rows, source):
     )
     if suite in {"login", "receipts"}:
         info["driver"] = driver_source(run, source["checkout"], suite)
-    info.update(outcomes(run, meta, files, counts))
+    info.update(outcomes(run, meta, files, counts, group=source.get("group")))
     if diagnostic:
         info["diagnostic"] = "history requires --cases and --conditions"
     # An aggregate counter cannot attribute a passing assertion to a particular failing or skipped test.
