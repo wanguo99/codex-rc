@@ -1,0 +1,348 @@
+{
+  "amend": "651a23698ff5356ba8f9ab1f56049bfb4c1bb657",
+  "attempts": {
+    "amended-cancel": {
+      "exit": 0,
+      "failure": null,
+      "finish": "2026-12-30T06:05:59.670062+00:00",
+      "fixtures": {
+        "rust-frontend/tests/browser-receipts.mjs": "0ca9698858668bad17f15d3ddad0e3c9710c041f5c3075d5ce4fd52789dc5777",
+        "scripts/probe-browser-receipts.py": "56a0182cc848eb4373aaf022f979905449c42f52cd18176ad01b969e9956d21d"
+      },
+      "log": "3fe89b3a53e6f4834c5eaf5b490eb3854e8748ddec5885ca0bbd79019ba06e29",
+      "mode": "controls",
+      "observations": [
+        {
+          "finalStatus": 200,
+          "injectedAbort": 1,
+          "posts": 1,
+          "reads": 2,
+          "requestFailed": 1,
+          "sameVersion": true,
+          "selected": 2,
+          "selectedRequestFailed": false,
+          "selectedStatus": 200,
+          "stage": "control"
+        },
+        {
+          "same": true,
+          "stage": "compare"
+        },
+        {
+          "confirmed": 1,
+          "eof": false,
+          "rejected": 0,
+          "stage": "peer",
+          "starts": 1,
+          "total": 1
+        },
+        {
+          "confirmed": 2,
+          "eof": false,
+          "rejected": 1,
+          "stage": "done",
+          "starts": 2,
+          "total": 3
+        }
+      ],
+      "seconds": 4.419,
+      "start": "2026-12-30T06:05:54.151205+00:00",
+      "tests": 1
+    },
+    "amended-normal": {
+      "exit": 0,
+      "failure": null,
+      "finish": "2026-12-30T06:05:49.408879+00:00",
+      "fixtures": {
+        "rust-frontend/tests/browser-receipts.mjs": "bdd001f7068ef215362bda3fdf72c2d3e9d54661f7c6f500bed9b532a2fda619",
+        "scripts/probe-browser-receipts.py": "56a0182cc848eb4373aaf022f979905449c42f52cd18176ad01b969e9956d21d"
+      },
+      "log": "e2235d13ede7c4de2eb344b8161c32f0a49e5b4b0d300f9fac18361fe3b4c28f",
+      "mode": "controls",
+      "observations": [
+        {
+          "finalStatus": 200,
+          "injectedAbort": 0,
+          "posts": 1,
+          "reads": 1,
+          "requestFailed": 0,
+          "sameVersion": true,
+          "selected": 1,
+          "selectedRequestFailed": false,
+          "selectedStatus": 200,
+          "stage": "control"
+        },
+        {
+          "same": true,
+          "stage": "compare"
+        },
+        {
+          "confirmed": 1,
+          "eof": false,
+          "rejected": 0,
+          "stage": "peer",
+          "starts": 1,
+          "total": 1
+        },
+        {
+          "confirmed": 2,
+          "eof": false,
+          "rejected": 1,
+          "stage": "done",
+          "starts": 2,
+          "total": 3
+        }
+      ],
+      "seconds": 6.028,
+      "start": "2026-12-30T06:05:42.330198+00:00",
+      "tests": 1
+    },
+    "amended-wrong": {
+      "exit": 1,
+      "failure": {
+        "fixtureLine": 405,
+        "node": "version-mismatch",
+        "python": "JSONDecodeError"
+      },
+      "finish": "2026-12-30T06:06:11.160168+00:00",
+      "fixtures": {
+        "rust-frontend/tests/browser-receipts.mjs": "82aa6c7c45103e5e94f6401bea4d5d74cd7c79fec874b7f1aadf840b1488580f",
+        "scripts/probe-browser-receipts.py": "56a0182cc848eb4373aaf022f979905449c42f52cd18176ad01b969e9956d21d"
+      },
+      "log": "8aabe02e0c5a15e8b2297c6c396cac48073dd587962b8dfe146972bc9f9d1dc0",
+      "mode": "controls",
+      "observations": [
+        {
+          "finalStatus": 200,
+          "injectedAbort": 0,
+          "posts": 1,
+          "reads": 1,
+          "requestFailed": 0,
+          "sameVersion": true,
+          "selected": 1,
+          "selectedRequestFailed": false,
+          "selectedStatus": 200,
+          "stage": "control"
+        },
+        {
+          "same": false,
+          "stage": "compare"
+        },
+        {
+          "confirmed": 0,
+          "eof": true,
+          "rejected": 0,
+          "stage": "peer",
+          "starts": 0,
+          "total": 0
+        }
+      ],
+      "seconds": 4.007,
+      "start": "2026-12-30T06:06:06.080454+00:00",
+      "tests": 1
+    },
+    "old-cancel": {
+      "exit": 1,
+      "failure": {
+        "fixtureLine": 347,
+        "node": "preflight-null",
+        "python": "JSONDecodeError"
+      },
+      "finish": "2026-12-30T06:05:54.112699+00:00",
+      "fixtures": {
+        "rust-frontend/tests/browser-receipts.mjs": "38f3689afca19597b8e59064d5992a7eb7e94c47a54e8820b19d108d177d7891",
+        "scripts/probe-browser-receipts.py": "56a0182cc848eb4373aaf022f979905449c42f52cd18176ad01b969e9956d21d"
+      },
+      "log": "90ba1b464823b5519c09d9c1ee22900d82ccf2de81a049f0694f4e5ed6e69892",
+      "mode": "controls",
+      "observations": [
+        {
+          "finalStatus": 200,
+          "injectedAbort": 1,
+          "posts": 1,
+          "reads": 2,
+          "requestFailed": 1,
+          "sameVersion": true,
+          "selected": 1,
+          "selectedRequestFailed": true,
+          "selectedStatus": null,
+          "stage": "control"
+        },
+        {
+          "confirmed": 0,
+          "eof": true,
+          "rejected": 0,
+          "stage": "peer",
+          "starts": 0,
+          "total": 0
+        }
+      ],
+      "seconds": 3.63,
+      "start": "2026-12-30T06:05:49.448087+00:00",
+      "tests": 1
+    },
+    "old-normal": {
+      "exit": 0,
+      "failure": null,
+      "finish": "2026-12-30T06:05:42.291087+00:00",
+      "fixtures": {
+        "rust-frontend/tests/browser-receipts.mjs": "f7338095f3e9d66fbd434d2bc38fed18e692833ce14148f51afbe292052587a8",
+        "scripts/probe-browser-receipts.py": "56a0182cc848eb4373aaf022f979905449c42f52cd18176ad01b969e9956d21d"
+      },
+      "log": "f3564bd1a4a68e9a8a075bafd910aa3ab8f0af89456189caa9c90cf37744b1de",
+      "mode": "controls",
+      "observations": [
+        {
+          "finalStatus": 200,
+          "injectedAbort": 0,
+          "posts": 1,
+          "reads": 1,
+          "requestFailed": 0,
+          "sameVersion": true,
+          "selected": 1,
+          "selectedRequestFailed": false,
+          "selectedStatus": 200,
+          "stage": "control"
+        },
+        {
+          "same": true,
+          "stage": "compare"
+        },
+        {
+          "confirmed": 1,
+          "eof": false,
+          "rejected": 0,
+          "stage": "peer",
+          "starts": 1,
+          "total": 1
+        },
+        {
+          "confirmed": 2,
+          "eof": false,
+          "rejected": 1,
+          "stage": "done",
+          "starts": 2,
+          "total": 3
+        }
+      ],
+      "seconds": 4.15,
+      "start": "2026-12-30T06:05:37.089675+00:00",
+      "tests": 1
+    },
+    "old-wrong": {
+      "exit": 1,
+      "failure": {
+        "fixtureLine": 364,
+        "node": "version-mismatch",
+        "python": "JSONDecodeError"
+      },
+      "finish": "2026-12-30T06:06:06.043145+00:00",
+      "fixtures": {
+        "rust-frontend/tests/browser-receipts.mjs": "0b7bb4b55d0799bec16c551f8d3b45292a0d413de2d2d571dd30b3f19fae08bf",
+        "scripts/probe-browser-receipts.py": "56a0182cc848eb4373aaf022f979905449c42f52cd18176ad01b969e9956d21d"
+      },
+      "log": "1e9178b0071620db230e87ce4ec1b75e0e4d48d07eece6a1ce37f4e3e6493724",
+      "mode": "controls",
+      "observations": [
+        {
+          "finalStatus": 200,
+          "injectedAbort": 0,
+          "posts": 1,
+          "reads": 1,
+          "requestFailed": 0,
+          "sameVersion": true,
+          "selected": 1,
+          "selectedRequestFailed": false,
+          "selectedStatus": 200,
+          "stage": "control"
+        },
+        {
+          "same": false,
+          "stage": "compare"
+        },
+        {
+          "confirmed": 0,
+          "eof": true,
+          "rejected": 0,
+          "stage": "peer",
+          "starts": 0,
+          "total": 0
+        }
+      ],
+      "seconds": 5.321,
+      "start": "2026-12-30T06:05:59.705823+00:00",
+      "tests": 1
+    },
+    "single": {
+      "exit": 0,
+      "failure": null,
+      "finish": "2026-12-30T06:05:27.376530+00:00",
+      "fixtures": {},
+      "log": "ab4e79815322f626de2e29738aecbca32f5fabf82e1efad11c31f9aceb696e6b",
+      "mode": "original",
+      "observations": [],
+      "seconds": 4.072,
+      "start": "2026-12-30T06:05:22.353968+00:00",
+      "tests": 1
+    },
+    "single-again": {
+      "exit": 0,
+      "failure": null,
+      "finish": "2026-12-30T06:05:32.477131+00:00",
+      "fixtures": {},
+      "log": "146de089f09dc623934d455ac8da5e13d2887da5d8288fdce18b8c8a20fa3a53",
+      "mode": "original",
+      "observations": [],
+      "seconds": 3.999,
+      "start": "2026-12-30T06:05:27.394211+00:00",
+      "tests": 1
+    },
+    "suite": {
+      "exit": 0,
+      "failure": null,
+      "finish": "2026-12-30T06:05:22.337516+00:00",
+      "fixtures": {},
+      "log": "e2f853846cefc0da54890f893737e6e9d8f986a30049a832eb640d717dfc0062",
+      "mode": "original",
+      "observations": [],
+      "seconds": 73.778,
+      "start": "2026-12-30T06:04:07.194746+00:00",
+      "tests": 6
+    }
+  },
+  "batch": "3e1d3231ca1a40aeab136fec27d23c9a",
+  "case": "BrowserProbe.test_peer_finishes_turn_after_preflight_before_dispatch",
+  "commits": {
+    "feature/rust-rc-backend": "cae2643a52434faa51f41bb3566dc2fc7e86dab3",
+    "feature/rust-rc-frontend": "22caed21818dabe485eef6dd1f0e448f5f05bad8",
+    "feature/rust-rc-integration": "13a05c76e695646e51163b80b11bc6d3c44cd0bc",
+    "main": "315a1e8b986f4692015035fe19a591ed0c86f46a"
+  },
+  "drivers": {
+    "browser_shutdown.py": "fd5fdcdf9389700d6ca63605a2d3acb701f0db0279c2f6b5effb7975bda810ae",
+    "web_lab.py": "91d6c06280442dbf0e9a5dee1adaa2f03663eb402dacc13f26547cb2214646f9"
+  },
+  "engine": "chromium",
+  "first": null,
+  "fixtures": {
+    "rust-frontend/package-lock.json": "b3a3a66c6fb7ebc66e94da8c53206f93501e657d2579002ac05a1eaf503488e7",
+    "rust-frontend/tests/browser-receipts.mjs": "c5515bd1ec2853630ad75d63980f648a527ff0de1757c0884ad98322f3a966e4",
+    "rust-frontend/tests/fixture-browser.mjs": "f524321a65b33f9ff3fe986e282dd23bead12f7556b4fef6eacad2e9250de518",
+    "rust-frontend/tests/session-inspection.mjs": "eb88b1b7e1b655cace6b2db1433cf967fab6e980248a98a4e800a3bae38cc329",
+    "scripts/build/web-tests.sh": "7c1e7917f243648d7ea19887d28d1f240dfd35bed46035505db07231fdbaac92",
+    "scripts/probe-browser-receipts.py": "63bd5160e38748653948b0f6fc4a26eb1b29008f192835ec49b1dca366795c9f",
+    "tests/catalog_fixture.py": "b91418cc9dc24db6893259f6056effecf2d7a71ab6be3dcfceaf48eb8e54f230"
+  },
+  "group": "D",
+  "number": "015",
+  "run": "20261230T055654Z-e501af74ed43467ba3dd25c243773ab8",
+  "runtime": {
+    "node": "v22.23.5",
+    "playwright": "1.65.0",
+    "python": "3.13.5",
+    "uvicorn": "0.55.0",
+    "websockets": "15.0.1"
+  },
+  "service": "shared-python-fixture",
+  "web": "0c33ecdcc1622ab3781222b08b83b712b31a87fc08047069d2c9a5ea7076fc90"
+}

@@ -24,3 +24,21 @@
 [检查入口](../../../integration/selection_015.py)将 `22caed21` 新增的两对浏览器用例分别放入隔离测试副本。旧页面使用原构建和服务，仅在临时测试目录补上这四个文件。B 直接运行 Python 原件。D 显式选择 Rust 服务，替换原先只接受额度占位响应的历史前置条件，要求实际额度可用、无占位响应、原生读取一次。保留目录 503、只读、恢复、目标和会话绑定、计划拒绝回执、草稿及原生写入计数检查。模拟触摸和桌面均使用合成身份和回环目标。
 
 [014 Chromium 桌面参照](conditions/prior.jsonl)中 B、D 的计划拒绝均通过，状态栏均在完成初始作用域检查后超时。独立[桌面复验和触摸参照](conditions/prior-strip.jsonl)的四次状态栏检查也都超时。两份文件保留 014 的批次与运行号。诊断行号指向查询连接标签的公共函数，不能单凭最后一个成功标记归因。两批对照不能替代用户真实设备验证。
+
+[015 三内核双视口](conditions/current.jsonl)共 36/36 通过。每个组合有 6 次双客户端先导、6 次目录读取失败与恢复、6 次计划拒绝。新页面在 503 后保留只读连接提示，旧模型和可写入口撤下，清空搜索后原代次的显示恢复。计划检查先读控制、再由合成对端改变协作模式，保留拒绝回执、错误提示和输入，未触发新的原生轮次、追加、设置更新或审批答复。
+
+[INT-063 新旧断言对照](preflight.md)单独使用共享 Python 测试环境。015 的 B、D 构建分别重跑回执浏览器整套 6/6、单项各 2/2。额外合成一次点击前取消时，新版用例能识别实际发送的控制响应，新旧均拒绝错误版本。此结论不覆盖独立服务的完整业务。
+
+### 重放命令
+
+在私有目录中按[运行约定](../../../integration/README.md)准备矩阵和解释器。每组必须使用空的新输出目录。完整前置、原件、复验和其他后端参照各自保留。以下以 015 为例，014 参照改用该批输入、清单及目录，首轮限定 Chromium 桌面，第二轮只选 `strip` 且含触摸。
+
+```bash
+for g in B D
+do
+  "$PYTHON" -EsB integration/selection_015.py integration/batches/015.json "$MATRIX" "$NEW/$g" \
+    --groups "$g" --cases strip refusal --engines chromium firefox webkit --views desktop touch
+done
+python3 -EsB integration/selection_015.py publish integration/batches/015.json "$MATRIX" "$NEW/current.jsonl" \
+  "$NEW/B" "$NEW/D" --groups B D --cases strip refusal
+```
