@@ -53,7 +53,7 @@ class PanelDifference(TestCase):
             mutate(raw, raw["checks"][1])
             self.assertIsNone(diagnostic.count_change(archive, raw))
 
-    def test_both_directions_stay_failed_and_file_tampering_is_rejected(self):
+    def replay_args(self, *samples):
         root = Path(self.enterContext(TemporaryDirectory()))
         folder = root / ".local/fe13-replay-B-private"
         folder.mkdir(parents=True)
@@ -61,8 +61,7 @@ class PanelDifference(TestCase):
         self.enterContext(patch("fe13_replay_audit.verify", return_value=info))
         self.enterContext(patch.object(diagnostic, "catalog", return_value=self.tasks))
         rows = []
-        for narrow in (False, True):
-            task, _, raw = self.sample(narrow)
+        for task, _, raw in samples:
             data = folder / (task.name + ".jsonl")
             data.write_text(json.dumps(raw) + "\n")
             (folder / (task.name + ".log")).write_text("")
@@ -77,6 +76,10 @@ class PanelDifference(TestCase):
         finish = dict(exit=1, resultsSha256=replay.file_hash(results), snapshotSha256=replay.digest(snap))
         (folder / "finished.json").write_text(json.dumps(finish))
         args = ["--group", "B", "--commit", info["checkout"], str(folder)]
+        return root, data, args
+
+    def test_both_directions_stay_failed_and_file_tampering_is_rejected(self):
+        root, data, args = self.replay_args(self.sample(False), self.sample(True))
         with redirect_stdout(StringIO()) as output:
             self.assertEqual(diagnostic.main(args), 1)
         attempts = json.loads(output.getvalue())["attempts"]
@@ -89,3 +92,37 @@ class PanelDifference(TestCase):
         with redirect_stderr(StringIO()), redirect_stdout(StringIO()) as output:
             self.assertEqual(diagnostic.main(args), 2)
             self.assertEqual(output.getvalue(), "")
+
+    def test_release_requires_explicit_selection_and_exact_checks(self):
+        key = "task_assets_pair-case-release-narrow-python-chromium"
+        task = self.tasks[key]
+        archive = task.groups[0][1][0]
+        raw = deepcopy(archive)
+        raw.update(backend="python", engine=task.engine, browserVersion="123.0", **self.assets)
+        check = raw["checks"][2]
+        self.assertEqual(check["id"], "W19-471")
+        check["scope"] = check["scope"].replace("2 次", "1 次")
+        self.assertIsNone(diagnostic.count_change(archive, raw))
+        expected = dict(archived=2, observed=1)
+        self.assertEqual(diagnostic.count_change(archive, raw, "release"), expected)
+        for mutate in (
+            lambda c: c[2].update(scope=c[2]["scope"].replace("1 次", "3 次")),
+            lambda c: c[2].update(scope=c[2]["scope"].replace("未出现", "出现")),
+            lambda c: c[2].update(check="scripts/frontend_acceptance/task_assets_pair.mjs:91"),
+            lambda c: c[1].update(scope="changed detail read"),
+            lambda c: c[3].update(scope="unexpected write"),
+            lambda c: c.pop(1),
+        ):
+            changed = deepcopy(raw)
+            mutate(changed["checks"])
+            self.assertIsNone(diagnostic.count_change(archive, changed, "release"))
+
+        _, _, args = self.replay_args((task, archive, raw))
+        with redirect_stderr(StringIO()), redirect_stdout(StringIO()) as out:
+            self.assertEqual(diagnostic.main(args), 2)
+            self.assertEqual(out.getvalue(), "")
+        with redirect_stdout(StringIO()) as out:
+            self.assertEqual(diagnostic.main(["--case", "release", *args]), 1)
+        [attempt] = json.loads(out.getvalue())["attempts"]
+        self.assertEqual(attempt["countOnly"], expected)
+        self.assertEqual(attempt["status"], "failed")

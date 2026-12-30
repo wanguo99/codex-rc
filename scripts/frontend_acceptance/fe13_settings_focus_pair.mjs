@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { check, fixture, mode, narrow, pair } from './registry_fixture.mjs'
+import { api, check, fixture, mode, narrow, pair } from './registry_fixture.mjs'
 import { attach, closeSettings, permit, settings } from './status_controls_pair.mjs'
 
 const s = {}
@@ -94,8 +94,17 @@ async function run(page, writes, activate) {
   await apply('rejected')
   await s.settings.getByText('操作未执行。', { exact: true }).waitFor()
   await s.settings.locator('button.primary:not(:disabled)').filter({ hasText: '应用权限模式' }).waitFor()
-  assert.equal(await profile.inputValue(), 'fixture-next')
+  check(
+    'W20-205',
+    operations.length === 1 &&
+      (await s.settings.isVisible()) &&
+      (await profile.inputValue()) === 'fixture-next' &&
+      (await s.settings.getByRole('alert').innerText()) === '操作未执行。' &&
+      (await applyPolicy.isEnabled()),
+    '服务端明确拒绝，仅一次人工写入。保留面板及权限选择，显示拒绝原因，原入口可再次应用',
+  )
   await page.evaluate(withhold, { path, base })
+  const start = s.requests.length
   try {
     const [read] = await Promise.all([
       page.waitForResponse(
@@ -107,10 +116,23 @@ async function run(page, writes, activate) {
       apply('confirmed'),
     ])
     await verify(read, 'confirmed')
+    const retry = s.requests.slice(start)
+    const write = retry.indexOf(path + '/settings')
+    await s.settings.getByText('操作结果待核对，请勿重复提交。', { exact: true }).waitFor()
+    check(
+      'W20-209',
+      operations.length === 2 &&
+        [api + 'targets', path + '/control', base + '/operations'].every(
+          (url) => retry.includes(url) && retry.indexOf(url) < write,
+        ) &&
+        !(await s.settings.getByText('操作未执行。', { exact: true }).count()),
+      '再次人工应用时先复核目录、控制及操作记录，使用新操作号，旧错误已清除',
+    )
     await page.waitForFunction(() => window.settingsProbe.held && window.settingsProbe.checked)
     check(
       'W20-206',
-      (await s.settings.getByRole('alert').innerText()) === '操作结果待核对，请勿重复提交。' &&
+      (await s.settings.isVisible()) &&
+        (await s.settings.getByRole('alert').innerText()) === '操作结果待核对，请勿重复提交。' &&
         (await profile.inputValue()) === 'fixture-next' &&
         (await applyPolicy.isDisabled()) &&
         s.writesOnly().length === 2,

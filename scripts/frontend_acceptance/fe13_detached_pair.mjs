@@ -67,6 +67,23 @@ async function detached(page, _changes, activate) {
   }
   const alert = page.getByText(changed, { exact: true })
   const modal = page.getByRole('dialog', { name: '重新发送消息？', exact: true })
+  // These two failures keep the input instead of adding a retry bubble.
+  for (const [id, field, value, notice] of [
+    [67, 'inputVersion', null, '无法核对输入版本，请刷新后再发送。'],
+    [53, 'collaborationMode', 'plan', 'Plan 模式已变化，请核对后再发送。'],
+  ]) {
+    const { recent } = await hold(ctx, text(id), null, { field, value })
+    await page.getByText(notice, { exact: true }).waitFor()
+    check(
+      'FE13.detached.W17-0' + id,
+      (await ctx.input.inputValue()) === text(id) &&
+        !(await row(id).count()) &&
+        !(await failed.count()) &&
+        !recent.items.length &&
+        quiet(),
+      '只改本次 H086 浏览器副本的 ' + field + '，原文保留在输入框，没有失败气泡、提交或回执查询',
+    )
+  }
   // Keep the two preceding rejected messages from the historical case.
   for (const [id, field, value] of [
     [70, 'canSend', false],
