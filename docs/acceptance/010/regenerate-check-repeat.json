@@ -1,0 +1,212 @@
+{
+  "backend": "python",
+  "batch": "98c1af6c168e4b39a98d1f5aa26a67f4",
+  "cases": [
+    {
+      "assets": true,
+      "batch": "98c1af6c168e4b39a98d1f5aa26a67f4",
+      "browser": "158.0.8127.18",
+      "case": "clients",
+      "checks": [
+        "FE7-devices",
+        "W18-660",
+        "FE7-replay",
+        "W18-272",
+        "FE7-read",
+        "FE7-reconnect",
+        "W18-764",
+        "W18-631",
+        "W18-765",
+        "W18-647",
+        "W18-768",
+        "FE7-cancel",
+        "FE7-expired",
+        "FE3.account.scope",
+        "FE3.account.scope"
+      ],
+      "engine": "chromium",
+      "exit": 0,
+      "group": "A",
+      "passed": true,
+      "run": "20261230T031232Z-95cd8fe4e1ba4dba8faff83deaa4eccc",
+      "view": "desktop"
+    },
+    {
+      "assets": true,
+      "batch": "98c1af6c168e4b39a98d1f5aa26a67f4",
+      "browser": "158.0.8127.18",
+      "case": "invalid",
+      "checks": [
+        "INT.regen.initial",
+        "INT.regen.cancel",
+        "INT.regen.receipt",
+        "INT.regen.early.gap",
+        "INT.regen.invalid",
+        "FE3.account.scope"
+      ],
+      "engine": "chromium",
+      "exit": 0,
+      "failure": "INT.regen.early.gap",
+      "group": "A",
+      "native": {
+        "counts": {
+          "config/read": 0,
+          "config/value/write": 0,
+          "thread/goal/clear": 0,
+          "thread/goal/set": 0,
+          "thread/settings/update": 0,
+          "turn/start": 0,
+          "turn/steer": 1,
+          "update_plan": 0
+        },
+        "steers": [
+          0,
+          0,
+          0,
+          1,
+          1
+        ]
+      },
+      "passed": false,
+      "reason": "gap-reproduced",
+      "run": "20261230T031232Z-95cd8fe4e1ba4dba8faff83deaa4eccc",
+      "states": [
+        {
+          "draft": true,
+          "hint": "none",
+          "messages": 0,
+          "regenerateLocked": false,
+          "requestLocked": false,
+          "toolClosed": true,
+          "toolRequests": 0
+        },
+        {
+          "draft": true,
+          "hint": "none",
+          "messages": 0,
+          "regenerateLocked": false,
+          "requestLocked": false,
+          "toolClosed": true,
+          "toolRequests": 0
+        },
+        {
+          "draft": true,
+          "hint": "ended",
+          "messages": 1,
+          "regenerateLocked": false,
+          "requestLocked": false,
+          "toolClosed": true,
+          "toolRequests": 0
+        },
+        {
+          "draft": true,
+          "hint": "invalid",
+          "messages": 1,
+          "regenerateLocked": false,
+          "requestLocked": false,
+          "toolClosed": true,
+          "toolRequests": 0
+        }
+      ],
+      "view": "desktop"
+    },
+    {
+      "assets": true,
+      "batch": "98c1af6c168e4b39a98d1f5aa26a67f4",
+      "browser": "158.0.8127.18",
+      "case": "replacement",
+      "checks": [
+        "INT.regen.initial",
+        "INT.regen.cancel",
+        "INT.regen.receipt",
+        "INT.regen.early.gap",
+        "INT.regen.replacement",
+        "FE3.account.scope"
+      ],
+      "engine": "chromium",
+      "exit": 0,
+      "failure": "INT.regen.early.gap",
+      "group": "A",
+      "native": {
+        "counts": {
+          "config/read": 0,
+          "config/value/write": 0,
+          "thread/goal/clear": 0,
+          "thread/goal/set": 0,
+          "thread/settings/update": 0,
+          "turn/start": 0,
+          "turn/steer": 1,
+          "update_plan": 0
+        },
+        "steers": [
+          0,
+          0,
+          0,
+          1,
+          1
+        ]
+      },
+      "passed": false,
+      "reason": "gap-reproduced",
+      "run": "20261230T031232Z-95cd8fe4e1ba4dba8faff83deaa4eccc",
+      "states": [
+        {
+          "draft": true,
+          "hint": "none",
+          "messages": 0,
+          "regenerateLocked": false,
+          "requestLocked": false,
+          "toolClosed": true,
+          "toolRequests": 0
+        },
+        {
+          "draft": true,
+          "hint": "none",
+          "messages": 0,
+          "regenerateLocked": false,
+          "requestLocked": false,
+          "toolClosed": true,
+          "toolRequests": 0
+        },
+        {
+          "draft": true,
+          "hint": "ended",
+          "messages": 1,
+          "regenerateLocked": false,
+          "requestLocked": false,
+          "toolClosed": true,
+          "toolRequests": 0
+        },
+        {
+          "draft": true,
+          "hint": "replacement",
+          "messages": 1,
+          "regenerateLocked": false,
+          "requestLocked": false,
+          "toolClosed": true,
+          "toolRequests": 0
+        }
+      ],
+      "view": "desktop"
+    }
+  ],
+  "group": "A",
+  "matrix": "40a0e693580caab9910849825763773f13ed8796a64a36ba8ce72dc17e76d535",
+  "number": "010",
+  "pins": {
+    "feature/rust-rc-backend": "cae2643a52434faa51f41bb3566dc2fc7e86dab3",
+    "feature/rust-rc-frontend": "7b73c57cfefd52cd07a0a1e485b2f6ae6a04360f",
+    "feature/rust-rc-integration": "8ec1d1c8f1942dbeb08b129007a86b12f44f91e9",
+    "main": "315a1e8b986f4692015035fe19a591ed0c86f46a"
+  },
+  "run": "20261230T031232Z-95cd8fe4e1ba4dba8faff83deaa4eccc",
+  "tools": {
+    "paired.py": "967eb7b86073328301f3bdb4101f3b7864374176bb88db7a77ac92252b094b21",
+    "prompt_followup.py": "ea0238646c4551ea0fe629267db4be17bb690d04fc114f9c0f1881d95a6d4d37",
+    "regenerate_check.py": "287eded46f983916418a0c0ae89438eab9af7283c24e8b4dd8495ce07b37650d",
+    "regenerate_check_pair.mjs": "74cdce8da0f7f2a9130760fceca9ad074b5b5126d5334d3526c632e204511a8d",
+    "regenerate_check_pair.py": "6bc8b05976fc5eeeb6da6448a60f61685c1dd2ec84e1ac55f0f53579051ee020",
+    "rollup.py": "ac9c115035cb64a30059086e2ad86740a3cdf3f51e1d587d5516105cad8eb575"
+  },
+  "web": "a60ffc8017a1ad46748dd5a148aaeb5f1fc199f2a018f75721d8fc52cf693b3a"
+}
