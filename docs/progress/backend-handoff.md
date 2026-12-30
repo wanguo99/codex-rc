@@ -28,6 +28,18 @@
 
 独立联调需为新固定来源复核 `integration/exit_lab.py` 的适用范围，在 C、D 分别重放首次可用即 SIGINT、原状态重启即 SIGTERM，各 20 轮，逐次保留两个退出值与超时，不记录终端内容。此修复不能追认 001 的原因。
 
+### INT-055 工程上传目录绑定
+
+后端修复 `d7758a20c54020416ed3bf16f6e5904b4160449f`。[联调原单](https://github.com/wanguo99/codex-rc/blob/17acf9f234c9a2191ea2b77f01a53ca8e215f31a/docs/issues/INT-055.md)对应主线 [909da767878069954a27dff3ed4c753a3ab77c87](https://github.com/wanguo99/codex-rc/blob/909da767878069954a27dff3ed4c753a3ab77c87/docs/architecture-overview.md#project-upload)。仅采用 H086、H101 及旧客户端规则。参考端从主线 `664b954689de5f6a3b4a6ca1e390cdc24a73bd7d` 的独立归档读取 Python、OpenAPI、测试与原版页面。后端分支保留 BASE-08 的公共源码和契约文件，没有合并主线。
+
+[H086](../../rust/src/catalog/control.rs#L10) 同时读取目录与版本。只有已接入、可核验的根会话和合法目录能取得版本。[版本检查](../../rust/src/operations/project.rs#L102)绑定登录、设备、所有者、工作区、SSH 绑定及配置修订、连接代次、原生账号作用域、会话实例、目录和[目录变更代次](../../rust/src/sessions.rs#L278)。H101 缺头、重头或格式非法均为 422 `PROJECT_DIRECTORY_VERSION_REQUIRED`。失配返回 409 `PROJECT_DIRECTORY_CHANGED`。建临时文件及发布前[复核原生目录和授权](../../rust/src/operations/project.rs#L251)，观察到切换即使已切回也需重选。201 回显原版本、文件名和字节数。旧客户端须升级，不能退回接收时的目录。回退需整套使用前一组匹配版本并暂停工程上传，原错写风险仍在。
+
+固定上述参考提交和同源 Web 构建，在隔离副本运行 `verify-rust-container.sh` 的 `cargo fmt clippy operations::project:: directory_revision build`、`http limits`、`project_boundary`，以及主线上传单测、契约及传输专项。Rust 5 项、Python 8 项、双端 HTTP 和[真实回环 SSH/SFTP](../../scripts/test_rust_project_boundary.py#L127)通过。包括同号跨目标、跨设备、改名不换连接、目录来回、流中切换、首件保留、重选、撤权、同名、超时、取消及无残留。纯 HTTP 夹具首轮等不到工作台扫描，改为明确扫描并核对原生读取，未放宽时限。
+
+[原版 Chromium](../../scripts/rust_input_browser.mjs#L111) 双端通过。分别延迟 H086 的交付及 H101 的接收，覆盖超限转存和批量直传。首件被拒后队列停止，错误大小、错误版本及丢回执都不计成功。独立归档中运行 [Windows 夹具](../../scripts/test_rust_windows_fixture.py#L259) 的 `--project`。最初会话历史不等导致通道计数失败，统一从空历史开始后保留原 SSH 调用断言。两端各验 15 个 HTTP 操作，盘符路径下首件字节正确、下一件切换拒绝，无临时件。此项为模拟，未取得 Windows 实机证据。
+
+联调须选择含公共契约的主线、适配后的新版前端和本修复，按 [015 复验方法](https://github.com/wanguo99/codex-rc/blob/17acf9f234c9a2191ea2b77f01a53ca8e215f31a/docs/acceptance/015/upload-replay.md) 在新目录重建同批四组。分开记录 H086 晚到、H101 在途、跨件切换、取消、粘贴和手机返回列表，逐件核对两个目录和临时件。保留超时、未到达、未确认与原始失败。旧组 C、D 的其他专项不覆盖这项契约，联调仍待独立复验。
+
 ### 基线历史
 
 [BASE-08](backend-baseline.md#base-08-接收端最终回归) 已完成，开发基线升级 8/8。以接收提交 `c8e2930646b3843bef6442ae21f1761d38f58888` 同版重建、采集和检查。Linux x64 的普通 Rust 程序 SHA-256 为 `a15dcc9f29276905c1e5f6f41066b6a9528406e8ac265d77acd5248827b95da3`，与配置 C 的程序逐字节一致。最终交接只改文档。请按[接收端复现](backend-baseline.md#接收端复现)使用固定提交，分开保存每次构建和运行证据。
