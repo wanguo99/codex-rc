@@ -24,6 +24,7 @@ FOLDERS = ("backend", "tests", "scripts", "docs")
 WEBS = {"origin": "frontend", "rust": "rust-frontend"}
 PAIRS = {
     "plans": "fe13_plan_pair.py",
+    "plan-keyboard": "fe13_plan_keyboard_pair.py",
     "plan-refusal": "fe13_plan_refusal_pair.py",
     "receipt-guard": "fe13_receipt_guard_pair.py",
     "menus": "fe13_menus_pair.py",
@@ -33,11 +34,14 @@ PAIRS = {
     "detached": "fe13_detached_pair.py",
     "binding": "fe13_binding_pair.py",
     "binding-exit": "fe13_binding_exit.py",
+    "account-change": "fe13_account_change_pair.py",
+    "reads": "fe13_reads_pair.py",
     "blank": "fe13_blank_pair.py",
     "quota-navigation": "fe13_quota_navigation_pair.py",
     "peer-settings": "fe13_peer_settings.py",
     "preferences": "fe13_preference_pair.py",
     "order-slots": "fe13_order_slots.py",
+    "order-seen": "fe13_order_seen.py",
     "status": "fe13_status_pair.py",
     "status-unavailable": "fe13_status_unavailable_pair.py",
     "settings-focus": "fe13_settings_focus_pair.py",

@@ -215,6 +215,9 @@ await task(async (page, activate) => {
       '最近操作含原号的确认值，在交付前暂缓列表，窗口仍在核对',
     )
     ;[background] = await Promise.all([page.waitForResponse(receipt()), click('关闭任务目标')])
+    // Response headers can arrive before the body. Releasing the held list
+    // can settle the same operation and cancel its pending single read.
+    await background.body()
   } finally {
     release.resolve()
   }

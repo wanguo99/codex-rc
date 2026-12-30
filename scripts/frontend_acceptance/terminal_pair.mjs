@@ -139,14 +139,21 @@ async function openPage(page, activate, touch) {
       },
     })
   })
-  const marker = page.waitForResponse(api + 'deployment')
+  // Consume the startup response before login loads the workspace assets.
+  const [marker] = await Promise.all([page.waitForResponse(api + 'deployment'), page.goto(origin)])
+  assert.equal(marker.status(), 200)
+  const deployment = await marker.json()
+  assert.ok(deployment.sshTerminal === enabled)
   const initial = page.waitForResponse(api + 'targets')
-  await page.goto(origin)
+  // Python's TargetView omits the epoch. The first seen PATCH can precede control.
+  const reads = []
+  const remember = (reply) => {
+    if (reply.url().endsWith('/preferences')) reads.push(reply)
+  }
+  if (mode === 'python') page.on('response', remember)
   const session = await login(page, 'admin', password, activate)
   await page.evaluate((id) => (window.expectedDevice = id), session.deviceId)
   ctx.device = session.deviceId
-  const deployment = await (await marker).json()
-  assert.ok(deployment.sshTerminal === enabled)
   const recipient = (await (await initial).json()).items[0]
   const row = page.locator('.thread-entry').filter({ has: page.getByText('alpha current', { exact: true }) })
   await row.waitFor()
@@ -156,6 +163,16 @@ async function openPage(page, activate, touch) {
   epoch ??= recipient.connectionEpoch
   assert.ok(!!id && target === recipient.id && thread === id)
   base = api + 'targets/' + encodeURIComponent(target)
+  if (mode === 'python') {
+    page.off('response', remember)
+    const match = (r) => r.request().method() === 'GET' && r.url() === base + '/preferences'
+    const reply = reads.find(match) ?? (await page.waitForResponse(match))
+    assert.equal(reply.status(), 200)
+    const snapshot = await reply.json()
+    assert.ok(snapshot.targetId === target && typeof snapshot.epoch === 'string' && snapshot.epoch)
+    epoch ??= snapshot.epoch
+    assert.equal(snapshot.epoch, epoch)
+  }
   const ready = page.waitForResponse(base + '/threads/' + encodeURIComponent(thread) + '/control')
   await activate(row)
   const control = await (await ready).json()

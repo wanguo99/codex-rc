@@ -128,13 +128,14 @@ async function openPage(page, activate, reader) {
       },
     })
   })
-  const marker = page.waitForResponse(api + 'deployment')
+  // Consume the startup response before login loads the workspace assets.
+  const [marker] = await Promise.all([page.waitForResponse(api + 'deployment'), page.goto(origin)])
+  assert.equal(marker.status(), 200)
+  const info = await marker.json()
+  assert.equal(info.sshTerminal, enabled)
   const initial = page.waitForResponse(api + 'targets')
-  await page.goto(origin)
   const session = await login(page, 'admin', password, activate)
   await page.evaluate((device) => (window.fixtureDevice = device), session.deviceId)
-  const info = await (await marker).json()
-  assert.equal(info.sshTerminal, enabled)
   const target = (await (await initial).json()).items[0]
   ctx.target = target.id
   ctx.epoch = target.connectionEpoch
