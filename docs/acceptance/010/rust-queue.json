@@ -1,0 +1,33 @@
+{
+  "batch": "98c1af6c168e4b39a98d1f5aa26a67f4",
+  "excerpts": "69cf8989ec056b4ff64e194e5d56256f9fa630b7ef3c929f98f9c606e2b29531",
+  "feature": "F18-017",
+  "fixture": "ef6113ace3ec28b17f2aa61b321fa5b2bb164f7e5aa90cc17552fed46b59121f",
+  "image": "sha256:9972c2f76f80ba852e2500af519e2095a92c3c384acb5606a237b852cc31fff4",
+  "log": "61fcf89f84eb489a9284d6edb6ff03a52e3d2c187a719cc1854214e28735cee9",
+  "mode": "isolated-excerpts",
+  "regions": [
+    [
+      "type Record =",
+      "impl Key {"
+    ],
+    [
+      "#[derive(Default)]\nstruct Queue {",
+      "async fn save("
+    ],
+    [
+      "#[derive(Default)]\npub(crate) struct Memory {",
+      "pub(crate) fn subscribe("
+    ]
+  ],
+  "runner": "0ca0e26cb89312a0ac2265e82b2ccf9dd497e5b7fffb0aa8f3a70a2a36e65a45",
+  "rust": "cae2643a52434faa51f41bb3566dc2fc7e86dab3",
+  "source": "5685e8bfbef9e86e2df96d6c409629c6b14825e5de48503849c7b35b42e38a9d",
+  "tests": [
+    "memory",
+    "newer",
+    "overflow",
+    "retry",
+    "scope"
+  ]
+}

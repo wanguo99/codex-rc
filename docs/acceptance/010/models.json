@@ -1,0 +1,258 @@
+{
+  "batch": "98c1af6c168e4b39a98d1f5aa26a67f4",
+  "fixture": "51a53ce71ed9e69afee3d42e3b2ea8d60117dc484d5eb3392e4ced9f1ad6421e",
+  "groups": {
+    "A": {
+      "binary": "31c3f32dd639d819c1503aab195a193341b2b0136f08587d4882b24c5f94d2ba",
+      "cases": [
+        {
+          "digest": "27e95ece42af1cf9093faefa20536ae820049dfa6584051e874074a1702c8283",
+          "group": "A",
+          "models": {
+            "H065": {
+              "empty": 0,
+              "items": 2,
+              "native": 2,
+              "status": 200
+            },
+            "H097": {
+              "empty": 0,
+              "items": 2,
+              "native": 2,
+              "status": 200
+            }
+          },
+          "passed": true,
+          "variant": "normal"
+        },
+        {
+          "digest": "6d5d054fd0a218c609aabeea3c8fc8e0956e80228f8fddc501ad8b8c14ebb46e",
+          "group": "A",
+          "models": {
+            "H065": {
+              "empty": 1,
+              "items": 3,
+              "native": 2,
+              "status": 200
+            },
+            "H097": {
+              "empty": 1,
+              "items": 3,
+              "native": 2,
+              "status": 200
+            }
+          },
+          "passed": false,
+          "variant": "empty"
+        },
+        {
+          "digest": "c66e9897bcf7bbb299e3ede86f5542a543f98a19f834f1834e66eb1217b61a5c",
+          "group": "A",
+          "models": {
+            "H065": {
+              "native": 2,
+              "status": 409
+            },
+            "H097": {
+              "native": 2,
+              "status": 409
+            }
+          },
+          "passed": true,
+          "variant": "cycle"
+        }
+      ],
+      "run": "20261230T031232Z-95cd8fe4e1ba4dba8faff83deaa4eccc"
+    },
+    "B": {
+      "binary": "9108372b0c3be3421fd38f3fc64a055d2df4444b13885362a4a3792f4cc330eb",
+      "cases": [
+        {
+          "digest": "0f2995b3a64faad57fff1d748bf839901cf8d8d59fd40a0d95c6cffc227f09b9",
+          "group": "B",
+          "models": {
+            "H065": {
+              "empty": 0,
+              "items": 2,
+              "native": 2,
+              "status": 200
+            },
+            "H097": {
+              "empty": 0,
+              "items": 2,
+              "native": 2,
+              "status": 200
+            }
+          },
+          "passed": true,
+          "variant": "normal"
+        },
+        {
+          "digest": "b8ea75f777435cbf6032b9b16bba4b13d054873dc2ad73bdf46554ad97b2c7ac",
+          "group": "B",
+          "models": {
+            "H065": {
+              "empty": 1,
+              "items": 3,
+              "native": 2,
+              "status": 200
+            },
+            "H097": {
+              "empty": 1,
+              "items": 3,
+              "native": 2,
+              "status": 200
+            }
+          },
+          "passed": false,
+          "variant": "empty"
+        },
+        {
+          "digest": "b573c2a6d0d9e314d7d488c56c9661df335490a79cacdf8a1b05c23432136b5c",
+          "group": "B",
+          "models": {
+            "H065": {
+              "native": 2,
+              "status": 409
+            },
+            "H097": {
+              "native": 2,
+              "status": 409
+            }
+          },
+          "passed": true,
+          "variant": "cycle"
+        }
+      ],
+      "run": "20261230T031505Z-3cd723676e9f4726945baf8c5933d893"
+    },
+    "C": {
+      "binary": "4caaadbb7d3e5b0c9ae9c4f4c76c368f72801df97240cf98d0769f4892a877f5",
+      "cases": [
+        {
+          "digest": "b4d1cd2c2c55ed5aba770d06b0aa2301105b7e7b87381e461bda459fcf81c5db",
+          "group": "C",
+          "models": {
+            "H065": {
+              "empty": 0,
+              "items": 2,
+              "native": 2,
+              "status": 200
+            },
+            "H097": {
+              "empty": 0,
+              "items": 2,
+              "native": 2,
+              "status": 200
+            }
+          },
+          "passed": true,
+          "variant": "normal"
+        },
+        {
+          "digest": "b26c378cbeb35afeecb45f9962b48e3d873364172322fc9085ed8bde8d1af10a",
+          "group": "C",
+          "models": {
+            "H065": {
+              "empty": 1,
+              "items": 3,
+              "native": 2,
+              "status": 200
+            },
+            "H097": {
+              "empty": 1,
+              "items": 3,
+              "native": 2,
+              "status": 200
+            }
+          },
+          "passed": false,
+          "variant": "empty"
+        },
+        {
+          "digest": "119a84b3e66e1186c215fa2394e14250d75c4dfc4761f4de67d87702b42add8c",
+          "group": "C",
+          "models": {
+            "H065": {
+              "native": 2,
+              "status": 409
+            },
+            "H097": {
+              "native": 2,
+              "status": 409
+            }
+          },
+          "passed": true,
+          "variant": "cycle"
+        }
+      ],
+      "run": "20261230T031750Z-1f826094186a44e39fe6ba6bbfaa2181"
+    },
+    "D": {
+      "binary": "3f6352cd90c3d7861f7f423f2628ab044461df2cc303678086eb260e2b9489b6",
+      "cases": [
+        {
+          "digest": "acef8093f3edeebea12c242c8d979d696f3650d0f23ce345e9a4fa7553ce288c",
+          "group": "D",
+          "models": {
+            "H065": {
+              "empty": 0,
+              "items": 2,
+              "native": 2,
+              "status": 200
+            },
+            "H097": {
+              "empty": 0,
+              "items": 2,
+              "native": 2,
+              "status": 200
+            }
+          },
+          "passed": true,
+          "variant": "normal"
+        },
+        {
+          "digest": "0cacef5f4438c4c525756f04516164f8ccc14cdb52c763f85816d798e20251af",
+          "group": "D",
+          "models": {
+            "H065": {
+              "empty": 1,
+              "items": 3,
+              "native": 2,
+              "status": 200
+            },
+            "H097": {
+              "empty": 1,
+              "items": 3,
+              "native": 2,
+              "status": 200
+            }
+          },
+          "passed": false,
+          "variant": "empty"
+        },
+        {
+          "digest": "7e951706349b6ee6338dd1ae6a8f7d8e42741f980880037a0bee2b957fe8a665",
+          "group": "D",
+          "models": {
+            "H065": {
+              "native": 2,
+              "status": 409
+            },
+            "H097": {
+              "native": 2,
+              "status": 409
+            }
+          },
+          "passed": true,
+          "variant": "cycle"
+        }
+      ],
+      "run": "20261230T032213Z-59c0984499ec444fbcd3ec1b3c60e946"
+    }
+  },
+  "probes": {
+    "models_probe.py": "70a4c4991852d6e25e3a6ddc46b478fd220830a8a4b6a7c74e50c350367587cc",
+    "rollback_probe.py": "f71aad1626cf9f26ada189c3999b0dd579fae6cf6e7248697cb99cca23265c5e"
+  }
+}
