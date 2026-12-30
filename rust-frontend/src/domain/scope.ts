@@ -19,6 +19,13 @@ export const scopeKey = (scope: EnvironmentScope) => JSON.stringify([scope.targe
 export const sessionKey = (target: string, epoch: string, thread: string) =>
   JSON.stringify([target, epoch, thread])
 export const sessionRefKey = (scope: SessionRef) => sessionKey(scope.target, scope.epoch, scope.threadId)
+// Detach the identity from a reactive row without retaining its transcript,
+// slot inventory or transport in a long-lived observation.
+export const sessionRef = ({ target, epoch, threadId }: SessionRef): SessionRef => ({
+  target,
+  epoch,
+  threadId,
+})
 // Local scope, session, draft and message-time keys are JSON tuples with
 // the target first. Never use this for an identity key or external input.
 export const scopeTarget = (key: string) => (JSON.parse(key) as [string, ...unknown[]])[0]

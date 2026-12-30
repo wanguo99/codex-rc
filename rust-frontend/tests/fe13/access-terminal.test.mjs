@@ -6,7 +6,7 @@ import { loginWorkspace } from '../workspace/login.mjs'
 import { commonSessionActions, openSessionMenu } from '../session-inspection.mjs'
 
 const button = (page, name) => page.getByRole('button', { name, exact: true })
-async function terminal(ctx) {
+async function terminal(ctx, { initialTarget = 'east', inventory } = {}) {
   const { page, sessionRow } = ctx
   page.setDefaultTimeout(6000)
   const controls = [],
@@ -26,7 +26,10 @@ async function terminal(ctx) {
       if (event.type === 'resize') return
       if (event.type !== 'open') {
         controls.push(event.type)
-        if (event.type === 'inspect') closed.emit('inspecting', event.targetId, event.threadId)
+        if (event.type === 'inspect') {
+          closed.emit('inspecting', event.targetId, event.threadId)
+          if (inventory) ws.send(JSON.stringify({ type: 'inventory', slots: inventory }))
+        }
         return
       }
       target = event.targetId
@@ -45,9 +48,10 @@ async function terminal(ctx) {
     })
   })
   ctx.updateAttention(false, undefined, false)
-  await loginWorkspace(ctx)
-  await sessionRow('项目 A').locator('.thread-row').click()
-  await ctx.controls.waitForLiveSelection('east', 'shared')
+  const initialTitle = initialTarget === 'east' ? '项目 A' : '项目 B'
+  await loginWorkspace(ctx, { expectedRows: initialTarget === 'east' ? 3 : 1, initialTitle })
+  await sessionRow(initialTitle).locator('.thread-row').click()
+  await ctx.controls.waitForLiveSelection(initialTarget, 'shared')
   const entry = button(page, 'SSH 终端')
   const pane = page.getByRole('region', { name: 'SSH 终端', includeHidden: true })
   const check = (events, total = 1) => {
@@ -281,3 +285,220 @@ test('W23-014,016 withdrawing terminal access cancels a status check while the s
     },
     { terminal: true },
   ))
+
+for (const state of ['active', 'ended', 'absent', 'invalid']) {
+  test('W23-016/369 control-only target never inspects its catalog summary: ' + state, () =>
+    withWorkspaceFixture(
+      async (ctx) => {
+        const { page } = ctx
+        if (state !== 'absent')
+          ctx.a.terminalSlots = [{ slot: 1, instance: 'c'.repeat(32), state, confirmedAt: 1700000000000 }]
+        const { entry, pane, check } = await terminal(ctx)
+        const group = commonSessionActions(await openSessionMenu(page))
+        await group.waitFor()
+        const summary = group.locator('.terminal-summary')
+        if (state === 'active') {
+          await summary.waitFor()
+          assert.match(await summary.innerText(), /终端 ×1 · 运行中 · 上次确认/)
+          assert.equal(await summary.isEnabled(), true)
+          await summary.click()
+          await summary.press('Enter')
+          await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => done())))
+          assert.equal(await summary.getAttribute('aria-busy'), 'false')
+          assert.ok(await summary.isEnabled())
+        } else assert.equal(await summary.count(), 0)
+        await button(page, '关闭会话管理').click()
+        await entry.click()
+        await page.getByText('此连接仅支持 Codex，无法打开 SSH 终端。', { exact: true }).waitFor()
+        assert.equal(await pane.count(), 0)
+        check([], 0)
+      },
+      { terminal: true, controlOnly: 'east' },
+    ),
+  )
+}
+
+for (const change of ['offline', 'unmanaged', 'epoch', 'configuration', 'same grant']) {
+  test('W23-014/369 only a withdrawn grant suppresses the original catalog summary: ' + change, () =>
+    withWorkspaceFixture(
+      async (ctx) => {
+        const { page, targets, versions } = ctx
+        const east = targets.find((row) => row.id === 'east')
+        const firstVisit = change === 'offline' || change === 'unmanaged'
+        if (change === 'offline') east.connectionState = 'offline'
+        if (change === 'unmanaged') east.manageable = false
+        const { check, pane, entry } = await terminal(ctx, { initialTarget: firstVisit ? 'west' : 'east' })
+        if (!firstVisit) {
+          await restrictEast(ctx)
+          await entry.click()
+          await page.getByText('此连接仅支持 Codex，无法打开 SSH 终端。').waitFor()
+        }
+        east.terminalRestricted = true
+        east.manageable = true
+        east.connectionState = 'online'
+        if (change === 'epoch') versions.east.epoch = 'second-east'
+        if (change === 'configuration') east.configRevision++
+        ctx.a.title = '重新核验的目录'
+        ctx.a.terminalSlots = [
+          { slot: 1, instance: 'd'.repeat(32), state: 'idle', confirmedAt: 1700000000200 },
+        ]
+        versions.east.revision++
+        versions.west.epoch = 'second-west'
+        ctx.publish()
+        await ctx.sessionRow(ctx.a.title).locator('.thread-row').click()
+        await page.waitForFunction(
+          ({ epoch, revision }) => {
+            const selected = history.state?.codexRcOpenSession
+            return selected?.epoch === epoch && selected.revision === revision && selected.account
+          },
+          { epoch: versions.east.epoch, revision: east.configRevision },
+        )
+        const group = commonSessionActions(await openSessionMenu(page))
+        await group.waitFor()
+        const summary = group.locator('.terminal-summary')
+        if (change === 'same grant') assert.equal(await summary.count(), 0)
+        else {
+          await summary.waitFor()
+          assert.match(await summary.innerText(), /终端 ×1 · 前台空闲 · 上次确认/)
+          await summary.click()
+          assert.equal(await summary.getAttribute('aria-busy'), 'false')
+        }
+        await button(page, '关闭会话管理').click()
+        await entry.click()
+        await page.getByText('此连接仅支持 Codex，无法打开 SSH 终端。').waitFor()
+        assert.equal(await pane.count(), 0)
+        check([], 0)
+      },
+      { terminal: true },
+    ),
+  )
+}
+
+const slot = { slot: 1, instance: 'a'.repeat(32), state: 'active', confirmedAt: 1700000000000 }
+const observed = { ...slot, state: 'idle', confirmedAt: slot.confirmedAt + 1000 }
+
+for (const change of ['epoch', 'configuration', 'account', 'regrant']) {
+  test('W23-014/015/369 a confirmed label survives a restriction but cannot cross ' + change, () =>
+    withWorkspaceFixture(
+      async (ctx) => {
+        const { page, versions, targets, preferences } = ctx
+        ctx.a.terminalSlots = [slot]
+        const { check, pane, entry } = await terminal(ctx, { inventory: [observed] })
+        const summary = async () => {
+          const group = commonSessionActions(await openSessionMenu(page))
+          await group.waitFor()
+          return group.locator('.terminal-summary')
+        }
+        const label = await summary()
+        await label.filter({ hasText: '运行中' }).click()
+        await label.filter({ hasText: '前台空闲' }).waitFor()
+        const confirmed = await label.innerText()
+        await button(page, '关闭会话管理').click()
+        check(['inspect'])
+        delete ctx.a.terminalSlots
+        await restrictEast(ctx)
+        await entry.click()
+        await page.getByText('此连接仅支持 Codex，无法打开 SSH 终端。').waitFor()
+        const saved = await summary()
+        assert.equal(await saved.innerText(), confirmed)
+        await saved.click()
+        await saved.press('Space')
+        assert.equal(await saved.getAttribute('aria-busy'), 'false')
+        assert.equal(await saved.innerText(), confirmed)
+        await button(page, '关闭会话管理').click()
+        check(['inspect'])
+        const east = targets.find((row) => row.id === 'east')
+        if (change === 'epoch') versions.east.epoch = 'second-east'
+        if (change === 'configuration') east.configRevision++
+        if (change === 'account') {
+          preferences.east.scope = 'd'.repeat(64)
+          versions.east.preferencesRevision = 1
+        }
+        if (change === 'regrant') east.terminalRestricted = false
+        versions.east.revision++
+        versions.west.epoch = 'fresh-west'
+        ctx.a.title = '新目录原会话'
+        ctx.publish()
+        await ctx.sessionRow(ctx.a.title).locator('.thread-row').click()
+        await page.waitForFunction(
+          ({ epoch, revision, account }) => {
+            const selected = history.state?.codexRcOpenSession
+            return selected?.epoch === epoch && selected.revision === revision && selected.account === account
+          },
+          { epoch: versions.east.epoch, revision: east.configRevision, account: preferences.east.scope },
+        )
+        assert.equal(await (await summary()).count(), 0)
+        await button(page, '关闭会话管理').click()
+        assert.equal(await pane.count(), 0)
+        check(['inspect'])
+        if (change === 'regrant') {
+          await entry.click()
+          await pane.getByText('fixture@fixture.invalid', { exact: false }).first().waitFor()
+          check(['inspect', open], 2)
+        }
+      },
+      { terminal: true },
+    ),
+  )
+}
+
+for (const change of ['close', 'restricted', 'failed', 'ready']) {
+  test('W23-027/029/030/031/033 read-only inspection loads on demand: ' + change, () =>
+    withWorkspaceFixture(
+      async (ctx) => {
+        const { page } = ctx
+        ctx.a.terminalSlots = [slot]
+        const gate = Promise.withResolvers()
+        const chunk = '**/assets/inspect-*.js'
+        let requests = 0
+        await page.route(chunk, async (route) => {
+          requests++
+          await gate.promise
+          if (change === 'failed') return route.abort()
+          return route.continue()
+        })
+        try {
+          const { check, entry, pane } = await terminal(ctx, { inventory: [observed] })
+          const group = commonSessionActions(await openSessionMenu(page))
+          const summary = group.locator('.terminal-summary')
+          await summary.filter({ hasText: '运行中' }).waitFor()
+          assert.equal(requests, 0)
+          const loading = page.waitForRequest(chunk)
+          await summary.click()
+          await loading
+          await summary.filter({ hasText: '正在核对终端' }).waitFor()
+          assert.ok(await summary.isDisabled())
+          await summary.evaluate((el) => el.click())
+          check([], 0)
+          if (change === 'close') await button(page, '关闭会话管理').click()
+          if (change === 'restricted') await restrictEast(ctx)
+          if (change === 'close' || change === 'restricted') await summary.waitFor({ state: 'detached' })
+          const finished = change !== 'failed' && page.waitForResponse(chunk)
+          gate.resolve()
+          if (finished) await (await finished).finished()
+          const error = page.getByText('终端状态未知，已保留上次记录。', { exact: true })
+          if (change === 'close') {
+            await openSessionMenu(page)
+            await summary.filter({ hasText: '运行中' }).waitFor()
+          } else if (change === 'restricted') {
+            await button(page, '关闭会话管理').click()
+            await entry.click()
+            await page.getByText('此连接仅支持 Codex，无法打开 SSH 终端。').waitFor()
+          } else if (change === 'failed') {
+            await error.waitFor()
+            await summary.filter({ hasText: '状态未知' }).waitFor()
+          } else await summary.filter({ hasText: '前台空闲' }).waitFor()
+          if (change !== 'restricted') assert.ok(await summary.isEnabled())
+          if (change !== 'failed') assert.equal(await error.count(), 0)
+          assert.equal(await pane.count(), 0)
+          assert.equal(requests, 1)
+          if (change === 'ready') check(['inspect'])
+          else check([], 0)
+        } finally {
+          gate.resolve()
+        }
+      },
+      { terminal: true },
+    ),
+  )
+}

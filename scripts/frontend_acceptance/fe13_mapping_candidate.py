@@ -18,7 +18,18 @@ PREFERENCES = "rust-frontend/src/features/settings/usePersonalPreferences.ts"
 LIFECYCLE = "rust-frontend/src/workspace/lifecycleStore.ts"
 INSPECTOR = "rust-frontend/src/workspace/sessionInspector.ts"
 TRANSCRIPT = "rust-frontend/src/workspace/transcriptStore.ts"
+TERMINAL = "rust-frontend/src/features/terminal/useTerminalWorkspace.ts"
+INSPECT = "rust-frontend/src/adapters/terminal/inspect.ts"
+REPORTS = "rust-frontend/src/application/queries/useTerminalReports.ts"
 REPLACEMENTS = {
+    # The on-demand transport rechecks the selection before dialing and
+    # sending. The same validator still gates the received inventory.
+    f"{INSPECT}:5": (INSPECT, "export function inspectTerminal("),
+    f"{REPORTS}:62": (REPORTS, "await inspectTerminal(scope, device, controller.signal, valid)"),
+    # Target/account invalidation still drops the full observation. Only a
+    # terminal-only restriction within the same binding can keep a label.
+    f"{TERMINAL}:98": (TERMINAL, "function forgetTerminalTarget(target: string, retainSummary = false)"),
+    f"{TERMINAL}:144": (TERMINAL, "const env = onlineManagedTarget(environments.value, row)"),
     # Scope checks still precede these calls. The same messages and fresh
     # errors now come from the shared scope module.
     f"{LIFECYCLE}:313-364": (LIFECYCLE, "async function submitBatch("),

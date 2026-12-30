@@ -213,6 +213,28 @@ test('large application chunks share frequent keys without changing member acces
   const compacted = await compile(shared)
   assert.deepEqual(unshared.run().slice(0, 3), [25, 25, 1])
   assert.deepEqual(compacted.run(), unshared.run())
+  // Check the long-key threshold separately. Five uses, a string and an
+  // optional read must not count as six plain property accesses.
+  const longKeys = `
+    export default function run() {
+      const record = { value: 1, terminalRestricted: false, configRevision: 3 }
+      const result = []
+      ${'result.push(record.value);'.repeat(24)}
+      ${'result.push(record.configRevision++);'.repeat(5)}
+      ${'result.push(record.terminalRestricted = !record.terminalRestricted);'.repeat(3)}
+      return [...result, record?.configRevision, '.configRevision']
+    }
+  `
+  const sharedLong = await render(longKeys)
+  assert.ok(sharedLong.includes('"terminalRestricted"'))
+  assert.ok(!sharedLong.includes('"configRevision"'))
+  assert.equal(sharedLong.match(/\.configRevision\+\+/g).length, 5)
+  assert.ok(sharedLong.includes('?.configRevision'))
+  const originalLong = await compile(longKeys)
+  const smallerLong = await compile(sharedLong)
+  assert.deepEqual(smallerLong.run(), originalLong.run())
+  assert.deepEqual(smallerLong.run().slice(-10), [3, 4, 5, 6, 7, true, false, true, 8, '.configRevision'])
+  assert.ok(smallerLong.size < originalLong.size)
   assert.equal(await render('const local = ref.value'), undefined)
   assert.equal(await render('ref?.value;'.repeat(300)), undefined)
   assert.equal(await plugin.renderChunk(source, { moduleIds: ['third-party'] }, {}), undefined)

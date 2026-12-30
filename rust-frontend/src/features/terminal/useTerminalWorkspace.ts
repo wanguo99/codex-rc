@@ -1,7 +1,8 @@
-import { computed, defineAsyncComponent, ref, shallowReactive, watch, type Ref } from 'vue'
-import type { EnvironmentSummary } from '../../domain/environment'
+import { computed, defineAsyncComponent, ref, shallowReactive, shallowRef, watch, type Ref } from 'vue'
+import { onlineManagedTarget, type EnvironmentSummary } from '../../domain/environment'
 import {
   currentScope,
+  sessionRef,
   sessionRefKey as rowKey,
   type EnvironmentVersions,
   type SessionRef,
@@ -11,6 +12,8 @@ import type { SessionRowRef as Row } from '../catalog'
 import type { TerminalPort, TerminalHandshake } from '../../ports/terminal'
 import { controlOnlyMessage, describeTerminals } from '../../domain/terminalStatus'
 import { useTerminalReports } from '../../application/queries/useTerminalReports'
+
+type TerminalAccess = { enabled: boolean; configRevision?: number; grantedEpoch?: string | null }
 
 type Options = {
   sshTerminalEnabled: boolean
@@ -36,9 +39,8 @@ export function useTerminalWorkspace(options: Options) {
     return sshTerminalEnabled && row && !archived.value && row.loaded !== false ? row : undefined
   })
   const terminalReports = useTerminalReports(versions, transport.inspect)
-  const restricted = computed(
-    () => new Set(environments.value.filter((env) => env.terminalRestricted).map((env) => env.target)),
-  )
+  const access = shallowRef(new Map<string, TerminalAccess>())
+  const enabled = (scope: SessionRef) => access.value.get(scope.target)?.enabled
   watch(() => options.inspection.value && rowKey(options.inspection.value), terminalReports.cancel)
   const SshTerminal = defineAsyncComponent({
     loader: () => import('./SshTerminal.vue'),
@@ -81,13 +83,9 @@ export function useTerminalWorkspace(options: Options) {
   })
   const states = shallowReactive(new Map<string, { scope: SessionRef; label: string }>())
   function reportTerminal(scope: SessionRef, label: string) {
-    if (restricted.value.has(scope.target) || (versions.value && !currentScope(scope, versions.value))) return
+    if (!enabled(scope) || (versions.value && !currentScope(scope, versions.value))) return
     if (!label || label === '已结束') states.delete(rowKey(scope))
-    else
-      states.set(rowKey(scope), {
-        scope: { target: scope.target, epoch: scope.epoch, threadId: scope.threadId },
-        label,
-      })
+    else states.set(rowKey(scope), { scope: sessionRef(scope), label })
   }
   watch(versions, (next) => {
     if (next) for (const [key, item] of states) if (!currentScope(item.scope, next)) states.delete(key)
@@ -98,23 +96,47 @@ export function useTerminalWorkspace(options: Options) {
     states.delete(rowKey(scope))
     terminalReports.forget(scope)
   }
-  function forgetTerminalTarget(target: string) {
+  function forgetTerminalTarget(target: string, retainSummary = false) {
     if (terminalWindow.value) terminalWindow.value.closeTarget(target)
     else if (terminal.value?.target === target) terminal.value = null
     for (const [key, item] of states) if (item.scope.target === target) states.delete(key)
-    terminalReports.forgetTarget(target)
+    terminalReports.forgetTarget(target, retainSummary)
   }
   // The terminal grant can be withdrawn while Codex stays on the same
   // connection. Retire that target's panes and unopened handshake immediately.
   watch(
-    restricted,
-    (next, previous) => {
-      for (const target of next) if (!previous.has(target)) forgetTerminalTarget(target)
+    environments,
+    (rows) => {
+      const previous = access.value
+      const next = new Map<string, TerminalAccess>()
+      for (const { target, connection, manageable, terminalRestricted, configRevision } of rows) {
+        if (!manageable || connection !== 'online') continue
+        const before = previous.get(target)
+        // Snapshot the epoch with the roster. A new live event can precede
+        // the corresponding roster and must not extend an earlier grant.
+        const prior = before?.configRevision === configRevision ? before?.grantedEpoch : undefined
+        // null is an online grant seen before the first live snapshot.
+        // Bind it when the epoch becomes known, even on the revoking read.
+        const grantedEpoch =
+          terminalRestricted && prior !== null ? prior : (versions.value?.[target]?.epoch ?? prior ?? null)
+        next.set(target, { enabled: !terminalRestricted, configRevision, grantedEpoch })
+      }
+      access.value = next
+      for (const [target, before] of previous) {
+        const after = next.get(target)
+        if (!after || before.configRevision !== after.configRevision) forgetTerminalTarget(target)
+        else if (before.enabled !== after.enabled) forgetTerminalTarget(target, !after.enabled)
+      }
     },
-    { flush: 'sync' },
+    { immediate: true, deep: true, flush: 'sync' },
   )
   function terminalLabel(row: Row) {
-    if (!sshTerminalEnabled || archived.value || restricted.value.has(row.target)) return
+    const mode = access.value.get(row.target)
+    if (!sshTerminalEnabled || archived.value || !mode) return
+    if (!mode.enabled && (mode.grantedEpoch === null || mode.grantedEpoch === row.epoch)) {
+      const text = terminalReports.lastSummary(row)
+      return text ? { text, refreshable: true, busy: false } : undefined
+    }
     const local = terminalReports.failed(row) ? '状态未知' : states.get(rowKey(row))?.label
     const slots = terminalReports.read(row)
     const summary = describeTerminals(slots, local)
@@ -136,7 +158,7 @@ export function useTerminalWorkspace(options: Options) {
       options.valid(row) &&
       !!options.inspection.value &&
       rowKey(options.inspection.value) === rowKey(row) &&
-      environments.value.some((env) => env.target === row.target && !env.terminalRestricted)
+      !!enabled(row)
     const result = await terminalReports.refresh(row, options.device(), valid)
     // The menu can receive a fresher catalog for the same scope during inspection.
     const latest = options.inspection.value
@@ -153,8 +175,8 @@ export function useTerminalWorkspace(options: Options) {
   function openTerminal() {
     const row = entry.value
     if (!row || workspaceModalOpen.value || !options.valid(row)) return
-    const env = environments.value.find((item) => item.target === row.target)
-    if (!env?.manageable || env.connection !== 'online') return
+    const env = onlineManagedTarget(environments.value, row)
+    if (!env) return
     if (env.terminalRestricted) return showToast(controlOnlyMessage)
     if (
       terminal.value &&
@@ -163,9 +185,7 @@ export function useTerminalWorkspace(options: Options) {
     )
       return terminalWindow.value?.show()
     terminal.value = {
-      target: row.target,
-      threadId: row.threadId,
-      epoch: row.epoch,
+      ...sessionRef(row),
       label: env.label || 'SSH 终端',
       slots: terminalReports.read(row),
       transport,
@@ -185,7 +205,7 @@ export function useTerminalWorkspace(options: Options) {
     forgetTerminalTarget,
     reportTerminal,
     rememberTerminal(scope: SessionRef, slots: TerminalSlot[]) {
-      if (!restricted.value.has(scope.target)) terminalReports.remember(scope, slots)
+      if (enabled(scope)) terminalReports.remember(scope, slots)
     },
   }
 }

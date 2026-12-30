@@ -421,13 +421,18 @@ function sharePropertyKeys(): Plugin {
       }
       visit(source)
       if ((counts.get('value') ?? 0) < threshold) return
-      // A minified [ab] saves at least two bytes over a five-letter access
-      // and five over an eight-letter one. Longer names break even earlier.
+      // A minified [ab] saves at least two bytes over a five-letter access,
+      // five over an eight-letter one and nine over a twelve-letter one.
+      // Six long accesses already cover the binding with room to spare.
       // Count exact accesses per chunk so a new component does not require
       // adding its API field names to a hand-maintained list.
       const keys = new Map<string, string>()
       for (const [key, count] of counts)
-        if (count >= threshold || (count >= threshold / 2 && key.length >= 8))
+        if (
+          count >= threshold ||
+          (count >= threshold / 2 && key.length >= 8) ||
+          (count >= threshold / 4 && key.length >= 12)
+        )
           keys.set(key, prefix + keys.size)
       const names = [...keys].map(([key, name]) => name + '=' + JSON.stringify(key))
       const parts = ['const ' + names.join(',') + ';']
@@ -530,7 +535,7 @@ export default defineConfig({
           // Status and window management are shared by the menu and the lazy
           // terminal pane. Keep xterm itself outside this small initial chunk.
           if (
-            /\/src\/(?:features\/terminal\/useTerminalWorkspace|adapters\/terminal\/(?:index|socket|inspect)|application\/queries\/useTerminalReports|domain\/terminalStatus)\.ts$/.test(
+            /\/src\/(?:features\/terminal\/useTerminalWorkspace|adapters\/terminal\/(?:index|socket)|application\/queries\/useTerminalReports|domain\/terminalStatus)\.ts$/.test(
               id,
             )
           )

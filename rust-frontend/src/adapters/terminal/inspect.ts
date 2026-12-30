@@ -2,9 +2,15 @@ import type { SessionRef } from '../../domain/scope'
 import { terminalSocket } from './socket'
 
 /** One read-only request. Never switch an inspection to an interactive open. */
-export function inspectTerminal(scope: SessionRef, device: string, signal: AbortSignal) {
+export function inspectTerminal(
+  scope: SessionRef,
+  device: string,
+  signal: AbortSignal,
+  current: () => boolean,
+) {
   return new Promise<unknown>((resolve, reject) => {
     signal.throwIfAborted()
+    if (!current()) return resolve(null)
     const ws = terminalSocket(device)
     const timeout = window.setTimeout(() => finish(), 16000)
     let done = false
@@ -21,6 +27,7 @@ export function inspectTerminal(scope: SessionRef, device: string, signal: Abort
     signal.addEventListener('abort', cancel, { once: true })
     ws.onopen = () => {
       if (done) return
+      if (!current()) return finish()
       const { target, threadId, epoch } = scope
       ws.send(
         JSON.stringify({ type: 'inspect', targetId: target, threadId, epoch, pageId: crypto.randomUUID() }),

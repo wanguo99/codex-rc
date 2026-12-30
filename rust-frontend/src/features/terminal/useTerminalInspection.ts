@@ -56,7 +56,8 @@ export function useTerminalInspection(
     }
   }
   async function refreshTerminals() {
-    if (hidden.value || props.blocked || inspecting.value || ending.value) return
+    const current = () => !hidden.value && !props.blocked && !ending.value
+    if (!current() || inspecting.value) return
     inspecting.value = true
     inspectionError.value = ''
     if (ready.value && inspectable.value && inspect()) {
@@ -66,7 +67,7 @@ export function useTerminalInspection(
     // A displaced or disconnected pane may inspect its slot without opening a PTY.
     const controller = (inspector = new AbortController())
     try {
-      const rows = await props.scope.transport.inspect(props.scope, props.device, controller.signal)
+      const rows = await props.scope.transport.inspect(props.scope, props.device, controller.signal, current)
       if (!controller.signal.aborted) receiveInspection(rows)
     } catch (err) {
       if (controller.signal.aborted) return

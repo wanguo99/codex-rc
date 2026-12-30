@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 // Fresh synthetic account: enforce mandatory password change before private reads.
 export async function loginWorkspace(
   { page, origin, reads, api },
-  { previousBuild = false, expectedRows = 3 } = {},
+  { previousBuild = false, expectedRows = 3, initialTitle = '项目 A' } = {},
 ) {
   await page.goto(origin)
   await page.getByLabel('用户名', { exact: true }).fill('fixture')
@@ -20,7 +20,7 @@ export async function loginWorkspace(
   if (legacy) await sessionOnly.check()
   else assert.equal(await page.getByRole('radio').count(), 0)
   await page.getByRole('button', { name: '修改密码', exact: true }).click()
-  await page.locator('.thread-row').filter({ hasText: '项目 A' }).waitFor()
+  await page.locator('.thread-row').filter({ hasText: initialTitle }).waitFor()
   assert.equal(await page.locator('.workspace > aside.sessions').count(), 1)
   assert.equal(await page.locator('.workspace > main.chat > .chat-header').count(), 1)
   // Targets can publish their rows at different times during initial preference reads.
