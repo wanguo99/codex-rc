@@ -1,0 +1,330 @@
+{
+  "batch": "82df2e9cf94b42e9a5402b0995879a91",
+  "build": {
+    "baseImage": "sha256:73d4dbfbeb93e5ddac3dfc0d0e3eebb5c961f9a1c02000da265c019569884b42",
+    "binaryBytes": 48880336,
+    "binarySha256": "31c3f32dd639d819c1503aab195a193341b2b0136f08587d4882b24c5f94d2ba",
+    "cacheHit": false,
+    "cacheKey": "37316b95e2e13ca33e5ad28ba39909f1679721b8439b4cc69ba287f3a3926dcf",
+    "frontendFiles": 221,
+    "frontendSha256": "a60ffc8017a1ad46748dd5a148aaeb5f1fc199f2a018f75721d8fc52cf693b3a",
+    "image": "sha256:73d4dbfbeb93e5ddac3dfc0d0e3eebb5c961f9a1c02000da265c019569884b42",
+    "profile": "config-origin-backend-origin-frontend",
+    "run": "20261229T180704Z-33e3883c29ef42419afb045f50e7b782",
+    "seconds": {
+      "backend": 140.927,
+      "frontend": 53.564,
+      "test-integration": 111.171
+    }
+  },
+  "engines": {
+    "chromium": "158.0.8127.18",
+    "firefox": "159.0",
+    "webkit": "27.2"
+  },
+  "firstPublished": {
+    "auth-reference.jsonl": "d1d738de8918c1b75fc8322be47e1ade5fa7d13b",
+    "auth-unavailable.jsonl": "b4e56d9c5f0f91566de03689e0bb82e1a7ede7d5",
+    "blank-ACD-repeat.jsonl": "47c9237402771ae3afcc34102cbbf192d4f96b60",
+    "blank-other.jsonl": "47c9237402771ae3afcc34102cbbf192d4f96b60",
+    "blank.jsonl": "5f5ca5c5ec03410ae35f73b8c9abcd0d72a84f9d",
+    "catalog-spec.jsonl": "b835518526f1fa9eddd4428b27355fc2028b6798",
+    "clients.jsonl": "5f196afca3ee6b91511559c26503b85310de6ce8",
+    "competition.jsonl": "b835518526f1fa9eddd4428b27355fc2028b6798",
+    "core.jsonl": "b835518526f1fa9eddd4428b27355fc2028b6798",
+    "cycles-ui.jsonl": "44ab2bff4f253859ca2dfb45930baad4667a957f",
+    "cycles.jsonl": "d1d738de8918c1b75fc8322be47e1ade5fa7d13b",
+    "details.jsonl": "b835518526f1fa9eddd4428b27355fc2028b6798",
+    "discovery.jsonl": "b1983f83bafc404f018790235f7a9e33add3db12",
+    "early-end.jsonl": "b835518526f1fa9eddd4428b27355fc2028b6798",
+    "events.jsonl": "44ab2bff4f253859ca2dfb45930baad4667a957f",
+    "extended-other.jsonl": "4b5d5248d20fe3f15677ef44b747cfe596158760",
+    "extended-touch.jsonl": "d23be0e67c9f0c469ebe06899d9d93df13defeb6",
+    "extended.jsonl": "44ab2bff4f253859ca2dfb45930baad4667a957f",
+    "goal-clauses.jsonl": "d1d738de8918c1b75fc8322be47e1ade5fa7d13b",
+    "goal-flows-other.jsonl": "18cb71ff812bd77a46cd661ba786f1dc150f88ac",
+    "goal-flows-touch.jsonl": "9e807a599d7d2cf1dd7449a1414c2c0037a0fa24",
+    "goal-flows.jsonl": "9e807a599d7d2cf1dd7449a1414c2c0037a0fa24",
+    "goal-retention.jsonl": "9e807a599d7d2cf1dd7449a1414c2c0037a0fa24",
+    "goal-traces.jsonl": "9e807a599d7d2cf1dd7449a1414c2c0037a0fa24",
+    "goals-trace.jsonl": "2b660fd8d19c2dd50dcf91614f8173460ce79b11",
+    "goals.jsonl": "2b660fd8d19c2dd50dcf91614f8173460ce79b11",
+    "initial-wait.jsonl": "18484c90cb3e390470ecde37cd994b5d21f2927b",
+    "mobile.jsonl": "fe7a7871d062d7d4cd7838bac4657debfbe8439c",
+    "other.jsonl": "d1d738de8918c1b75fc8322be47e1ade5fa7d13b",
+    "prompt-again.jsonl": "b4e56d9c5f0f91566de03689e0bb82e1a7ede7d5",
+    "prompt-both.jsonl": "b4e56d9c5f0f91566de03689e0bb82e1a7ede7d5",
+    "prompt-detail.jsonl": "b835518526f1fa9eddd4428b27355fc2028b6798",
+    "prompt-initial.jsonl": "b4e56d9c5f0f91566de03689e0bb82e1a7ede7d5",
+    "prompt-reopen.jsonl": "b4e56d9c5f0f91566de03689e0bb82e1a7ede7d5",
+    "prompt-review.jsonl": "b4e56d9c5f0f91566de03689e0bb82e1a7ede7d5",
+    "prompt-server.jsonl": "b4e56d9c5f0f91566de03689e0bb82e1a7ede7d5",
+    "ranks-confirm.jsonl": "18484c90cb3e390470ecde37cd994b5d21f2927b",
+    "ranks-explain.jsonl": "18484c90cb3e390470ecde37cd994b5d21f2927b",
+    "ranks-gesture.jsonl": "18484c90cb3e390470ecde37cd994b5d21f2927b",
+    "ranks-live.jsonl": "18484c90cb3e390470ecde37cd994b5d21f2927b",
+    "ranks-point.jsonl": "18484c90cb3e390470ecde37cd994b5d21f2927b",
+    "ranks-reads.jsonl": "18484c90cb3e390470ecde37cd994b5d21f2927b",
+    "ranks-sync.jsonl": "18484c90cb3e390470ecde37cd994b5d21f2927b",
+    "ranks.jsonl": "18484c90cb3e390470ecde37cd994b5d21f2927b",
+    "recheck-resize.jsonl": "d1d738de8918c1b75fc8322be47e1ade5fa7d13b",
+    "recheck-retention.jsonl": "d1d738de8918c1b75fc8322be47e1ade5fa7d13b",
+    "registry-other.jsonl": "d1d738de8918c1b75fc8322be47e1ade5fa7d13b",
+    "retention.jsonl": "d1d738de8918c1b75fc8322be47e1ade5fa7d13b",
+    "settings-legacy.jsonl": "267d56b069b893c953dd66177e9fa7a04cbec43c",
+    "upload-serial.jsonl": "18484c90cb3e390470ecde37cd994b5d21f2927b",
+    "writes.jsonl": "18484c90cb3e390470ecde37cd994b5d21f2927b"
+  },
+  "group": "A",
+  "matrix": "50e85cde47bae57445075ea3f1a9763d4107434e02317da89fbd39ebadf30156",
+  "number": "001",
+  "observed": {
+    "business": {
+      "夹具或报告": 9,
+      "已复现差距": 3,
+      "断言": 85,
+      "超时": 24,
+      "通过": 732
+    },
+    "businessRows": 853,
+    "controlRows": 134,
+    "controls": {
+      "通过": 134
+    },
+    "rows": 987
+  },
+  "pins": {
+    "feature/rust-rc-backend": "dc3b2d55a05ae1e7d5e245beead5f465daf20618",
+    "feature/rust-rc-frontend": "05ab68e4d84c279560b83102500e9aedc8f54a3a",
+    "feature/rust-rc-integration": "a14b173f17aa6afc86dbd262d41f6c1c9be13172",
+    "main": "315a1e8b986f4692015035fe19a591ed0c86f46a"
+  },
+  "roles": {
+    "先后未核实": 17,
+    "单次收录": 743,
+    "独立先导": 134,
+    "附加复测": 8,
+    "附加诊断": 21,
+    "首轮": 64
+  },
+  "snapshot": "bb682a92e29bf71eda6c428d91a1e51dfabe31c8",
+  "sources": {
+    "auth-reference.jsonl": {
+      "rows": 12,
+      "sha256": "cbdfddf5d08e5b8e5bba410020c6cab8f416f130056fef0670a870844fe69f33"
+    },
+    "auth-unavailable.jsonl": {
+      "rows": 2,
+      "sha256": "ea8388741cbe644a433e6658050949873dcacf9d33e213d65fd956528d6aaee1"
+    },
+    "blank-ACD-repeat.jsonl": {
+      "rows": 6,
+      "sha256": "5e1d75bbe9655e50badea56ca700d53192da25d295b6a1576cf70f2e55693c98"
+    },
+    "blank-other.jsonl": {
+      "rows": 12,
+      "sha256": "eef934dff2e6d48fc28c571755ad69d631d2e058d5634188c245eeda1d7f53e9"
+    },
+    "blank.jsonl": {
+      "rows": 6,
+      "sha256": "782fd571a0fcdc257cc66e5d0b69315192954e84efd59010339af49f78efe632"
+    },
+    "catalog-spec.jsonl": {
+      "rows": 2,
+      "sha256": "7979b21027b83ced3e7fd35dc0e9a2835581bb067bbf6e49cdaf27b6fc3ff1b3"
+    },
+    "clients.jsonl": {
+      "rows": 6,
+      "sha256": "f17227068bfb87208260155542e5e7b4b7e2051c72fb8ddf81743deefedf313a"
+    },
+    "competition.jsonl": {
+      "rows": 6,
+      "sha256": "427aaeab4ebb2435189272bdcdea5b900e86d0802043921a114ab669e190e513"
+    },
+    "core.jsonl": {
+      "rows": 22,
+      "sha256": "df57825d972ed48013d9891fa7fdb11034a8b53c2440b80332abf0ee39a250a6"
+    },
+    "cycles-ui.jsonl": {
+      "rows": 6,
+      "sha256": "53e40ccfb4292e226769b49c3baef7a56a9a83023d2919be29f8676ed46386d0"
+    },
+    "cycles.jsonl": {
+      "rows": 30,
+      "sha256": "ca08b99ee68bfb23670fa530cc3cfb13fcc3969f62a7c75c6cfb2a42828cc035"
+    },
+    "details.jsonl": {
+      "rows": 5,
+      "sha256": "00d77ac93bdf6e3e05a2a4c4eeb988e33fe7170ffde71f850856603212e46eeb"
+    },
+    "discovery.jsonl": {
+      "rows": 6,
+      "sha256": "74903df29f83184a4e4b209c1f7feb21d22f0cfdf05125acaa4836d703a5cfdd"
+    },
+    "early-end.jsonl": {
+      "rows": 4,
+      "sha256": "be02b9e203c08c94c3af7867cabba2390b790c9a02ddb566da07fc5958c081b2"
+    },
+    "events.jsonl": {
+      "rows": 12,
+      "sha256": "e8d0e5d42a237adf6b306330ecfeba26117da3e3072d840a747e4a41c4db6bac"
+    },
+    "extended-other.jsonl": {
+      "rows": 256,
+      "sha256": "858404c43face90c08806e141922e487b34401db8137ae16a6f448676749b666"
+    },
+    "extended-touch.jsonl": {
+      "rows": 64,
+      "sha256": "0a3a5843c2cc22ad33c278a9894de75f26a2726be637a78783d6e9e78b0859c3"
+    },
+    "extended.jsonl": {
+      "rows": 78,
+      "sha256": "bea31f9ec0f9684de332c00329d8e91012edd0816b119f38bafa50a5e0436fec"
+    },
+    "goal-clauses.jsonl": {
+      "rows": 4,
+      "sha256": "f8de2c8bb76f3f2cb970c6b82ab06fc2e68b01ef6466e4c79eaeb96e288ffef0"
+    },
+    "goal-flows-other.jsonl": {
+      "rows": 48,
+      "sha256": "26969fd35a5e4b176bf4f2c803ff6cfdf6fbc4fb187623778eceb50a281c6602"
+    },
+    "goal-flows-touch.jsonl": {
+      "rows": 12,
+      "sha256": "e29825f567ac932b7351a9dcca483a8db008968e1f6b743e71cf78b61751ff9d"
+    },
+    "goal-flows.jsonl": {
+      "rows": 12,
+      "sha256": "8b55d70b3a01c86b786fcc5089397bdd1794c8b19c944e55d2afb062a59181f3"
+    },
+    "goal-retention.jsonl": {
+      "rows": 3,
+      "sha256": "11b1f0d8a90f18e45fe4836c81a4a53d71f33433da02d882fcd76fb9aaa2d90a"
+    },
+    "goal-traces.jsonl": {
+      "rows": 3,
+      "sha256": "aec5b36148c2701e7dff7b81ca8004eea290a783f35edd2db0e8533340c061bb"
+    },
+    "goals-trace.jsonl": {
+      "rows": 2,
+      "sha256": "a48e149902a5d002f52f407e89c037d98244e2792c14bc83d4379068da6fc301"
+    },
+    "goals.jsonl": {
+      "rows": 30,
+      "sha256": "e06408209b1ee63c3036cc4ca626ddc11b546fdb09b39d039ce4131ae37146a5"
+    },
+    "initial-wait.jsonl": {
+      "rows": 12,
+      "sha256": "897911d0627c2de67d5e926d401596cac61e4fddaa0510adf0b7d4945895e163"
+    },
+    "mobile.jsonl": {
+      "rows": 24,
+      "sha256": "f8b2f5f9911d77c903ad8c0797310d7bb1076326d3a77f93e1d164792e67efd7"
+    },
+    "other.jsonl": {
+      "rows": 96,
+      "sha256": "3f85a65153b87f78b0ca611565e5547ec7e9f5d10b9eff6a4892b92c0f39a862"
+    },
+    "prompt-again.jsonl": {
+      "rows": 2,
+      "sha256": "1cd5d244594a5345c9e66de0b34e277df905afef100d72295f0cf380816a11a0"
+    },
+    "prompt-both.jsonl": {
+      "rows": 4,
+      "sha256": "a8c6988d37a5ee3bd77fc57f136025343e1cbc0340daf2f906afe77b05a783ca"
+    },
+    "prompt-detail.jsonl": {
+      "rows": 4,
+      "sha256": "17dd803a43918bb3465f088c5203722798da0d848302a7dc20632c04c2a36c3f"
+    },
+    "prompt-initial.jsonl": {
+      "rows": 12,
+      "sha256": "cdbfd8e366bf6435c6baa3aa4b402b409fd9f6c6edc92f35052aa87852f2048a"
+    },
+    "prompt-reopen.jsonl": {
+      "rows": 4,
+      "sha256": "a7553b2e64426f215c0c0fcb3c6769c47c93ef3ced5710fb710e42f309a05928"
+    },
+    "prompt-review.jsonl": {
+      "rows": 4,
+      "sha256": "249c3f7a8afe31c17917b646a42f72d91a773a884ee07a599a34278768061598"
+    },
+    "prompt-server.jsonl": {
+      "rows": 2,
+      "sha256": "3df0a2090858bd2fabe9f15c54ca2f381a29c9e9a544c64d642e3eec44b6ff0c"
+    },
+    "ranks-confirm.jsonl": {
+      "rows": 2,
+      "sha256": "dc0a51e432b18f7bdb5225bbcd7ba406dabe508e88cfe52815397daf9c64d35f"
+    },
+    "ranks-explain.jsonl": {
+      "rows": 18,
+      "sha256": "68fb57c44d991e9a500053a52f99492b47c92cd4658d778659040291bf5efaf0"
+    },
+    "ranks-gesture.jsonl": {
+      "rows": 2,
+      "sha256": "a9a23e187c0f5d11e5345e56644e0651cf957306dd711740b6ce85a9717a9a58"
+    },
+    "ranks-live.jsonl": {
+      "rows": 2,
+      "sha256": "73f347810621b673cab1dd2b10ca4798cd19fce4bd10a7dac1f770cd7db0d5ad"
+    },
+    "ranks-point.jsonl": {
+      "rows": 2,
+      "sha256": "d022390fb38a18b3332747e697303f215b1146234f3597b3166801cbb43d5c72"
+    },
+    "ranks-reads.jsonl": {
+      "rows": 4,
+      "sha256": "76b2bd76e485a99a454b14fd97aecc89afadd5f1b78261d9c0c388b6c41f3266"
+    },
+    "ranks-sync.jsonl": {
+      "rows": 2,
+      "sha256": "057891fa515e6d30335f4312d1ad4103076ef30577eac559b38363dbf17a6b8b"
+    },
+    "ranks.jsonl": {
+      "rows": 36,
+      "sha256": "c1d26b153c47d9084e973a9ec245cd32d602450ad7b71a9c93656ca5cd94077f"
+    },
+    "recheck-resize.jsonl": {
+      "rows": 4,
+      "sha256": "eca0d24b2af1f4e5c166c0b8b23811e1628c9508b6efa944a8db44c175e6fc3b"
+    },
+    "recheck-retention.jsonl": {
+      "rows": 2,
+      "sha256": "fd00ecff565523c0c8951180d97c980b6a080caa7533ddfa4135dba74acbc7f7"
+    },
+    "registry-other.jsonl": {
+      "rows": 22,
+      "sha256": "bcd047d7b5cd8ab164ab2c9d8ae953c5be9a2c312ae32315ad5303ab5d2edc9a"
+    },
+    "retention.jsonl": {
+      "rows": 24,
+      "sha256": "d16deb5516e92b01858806b8730172fea217f8ca638af8eb02bb8227919d0c49"
+    },
+    "settings-legacy.jsonl": {
+      "rows": 6,
+      "sha256": "ba72e27b6058f7800c1ccac469fff1739510557ecf9a2ecfcca1c7ba6a91170f"
+    },
+    "upload-serial.jsonl": {
+      "rows": 18,
+      "sha256": "083fa2c8b8a607cd4d750b171a34559a001d8a954d5f52a8e413d6970bf21d30"
+    },
+    "writes.jsonl": {
+      "rows": 30,
+      "sha256": "02c81ab55ab78380b2ff0c95e0cff5ec44992564100ab5f688446430250580b3"
+    }
+  },
+  "tables": {
+    "profiles.tsv": "97b771a59e0ee4dfd963c17fa6d3542f04616084f1be831ed41bcd34dc2161be",
+    "repeated.tsv": "e692be2d70f28a190a8d72ef1eac7d2c5c23aa5b97864603d08925eac44bdb51"
+  },
+  "unique": {
+    "allFailed": 104,
+    "allPassed": 711,
+    "cases": 162,
+    "mixed": 3,
+    "profiles": 818,
+    "repeated": 33
+  },
+  "versions": "370120c63fb961f0f02b0ad159c4bf64fd0b1af43ea4765de411a61df2d24a51"
+}
