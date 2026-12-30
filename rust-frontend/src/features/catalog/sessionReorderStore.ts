@@ -12,7 +12,7 @@ type Options = {
   reorderPeers: Readonly<Ref<Map<string, Row[]>>>
   list: Readonly<Ref<HTMLElement | null>>
   sort: Ref<SortMode>
-  prefs: Pick<ReturnType<typeof useScopedPreferences>, 'pendingEdit' | 'reorder'>
+  prefs: Pick<ReturnType<typeof useScopedPreferences>, 'pendingEdit' | 'reorder' | 'binding'>
   currentRow: (scope: SessionRef) => Row | undefined
   showToast: (message: string) => void
   resetOn: WatchSource[]
@@ -21,9 +21,12 @@ type Options = {
 /** One visible priority tier, keeping each row's target and epoch throughout the gesture. */
 export function useSessionReorder(options: Options) {
   const { batchMode, archived, reorderPeers, list, sort, prefs, currentRow, showToast } = options
-  const drag = shallowRef<{ source: Row; pointer: number; target?: Row; peers: Map<string, Row> } | null>(
-    null,
-  )
+  const drag = shallowRef<{
+    source: Row
+    pointer: number
+    target?: Row
+    peers: ReturnType<typeof capture>
+  } | null>(null)
   const saving = shallowRef(false)
   let generation = 0
   function reorderable(row: Row) {
@@ -32,9 +35,19 @@ export function useSessionReorder(options: Options) {
   function siblingsOf(row: Row) {
     return reorderPeers.value.get(rowKey(row)) ?? []
   }
-  function unchanged(row: Row, keys: string[]) {
+  function capture(rows: Row[]) {
+    return new Map(rows.map((row) => [rowKey(row), { row, binding: prefs.binding?.(row) }]))
+  }
+  function unchanged(row: Row, peers: ReturnType<typeof capture>) {
     const current = siblingsOf(row)
-    if (current.length === keys.length && current.every((r, i) => rowKey(r) === keys[i])) return true
+    const before = [...peers.entries()]
+    if (
+      current.length === before.length &&
+      before.every(
+        ([key, peer], i) => rowKey(current[i]) === key && prefs.binding?.(current[i]) === peer.binding,
+      )
+    )
+      return true
     showToast('会话列表已变化，请重新拖动。')
     return false
   }
@@ -51,8 +64,9 @@ export function useSessionReorder(options: Options) {
       pending.delete(undefined)
       if (pending.size) {
         const started = generation
+        const peers = capture(siblings)
         const ok = (await Promise.all(pending)).every(Boolean)
-        if (!ok || started !== generation || !unchanged(row, siblings.map(rowKey))) return
+        if (!ok || started !== generation || !unchanged(row, peers)) return
       }
       const previous = sort.value
       const saved = prefs.reorder(order)
@@ -73,14 +87,14 @@ export function useSessionReorder(options: Options) {
     drag.value = {
       source: row,
       pointer: event.pointerId,
-      peers: new Map(siblingsOf(row).map((r) => [rowKey(r), r])),
+      peers: capture(siblingsOf(row)),
     }
   }
   function moveDrag(event: PointerEvent, slot: DragSlot) {
     const state = drag.value
     if (!state || state.pointer !== event.pointerId) return
     const entry = slot.target
-    const candidate = state.peers.get(entry?.dataset.sessionKey ?? '')
+    const candidate = state.peers.get(entry?.dataset.sessionKey ?? '')?.row
     state.target = candidate
     slot.place(candidate ? entry : undefined, state.peers)
     const bounds = list.value?.getBoundingClientRect()
@@ -93,7 +107,7 @@ export function useSessionReorder(options: Options) {
     drag.value = null
     const row = currentRow(state.source)
     if (!row || cancel || !state.target) return
-    if (unchanged(row, [...state.peers.keys()])) void reorder(row, state.target)
+    if (unchanged(row, state.peers)) void reorder(row, state.target)
   }
 
   // A surviving row may still have pointer capture or a pending long press.

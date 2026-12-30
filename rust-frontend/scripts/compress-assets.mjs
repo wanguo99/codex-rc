@@ -21,13 +21,11 @@ for (const name of await readdir(directory)) {
       if (encoded.length < gzip.length) gzip = encoded
     }
   }
-  // Spend extra build time only on the largest static bundles. This is
-  // standard gzip, with no additional code or decoder on the client.
-  if (bytes.length >= 128 * 1024) {
-    const packed = await gzipAsync(bytes, { numiterations: 3 })
-    if (!gunzipSync(packed).equals(bytes)) throw new Error('Invalid compressed asset: ' + name)
-    if (packed.length < gzip.length) gzip = packed
-  }
+  // A single optimization pass also benefits the many small lazy chunks.
+  // Reserve the extra passes for large bundles and keep the smaller gzip.
+  const packed = await gzipAsync(bytes, { numiterations: bytes.length >= 128 * 1024 ? 3 : 1 })
+  if (!gunzipSync(packed).equals(bytes)) throw new Error('Invalid compressed asset: ' + name)
+  if (packed.length < gzip.length) gzip = packed
   if (bytes.length - gzip.length < 96) continue
   const brotli = brotliCompressSync(bytes)
   await writeFile(path + '.gz', gzip)

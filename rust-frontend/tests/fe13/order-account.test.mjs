@@ -74,3 +74,63 @@ for (const target of ['west', 'east']) {
       ),
   )
 }
+
+test('F09-067 W09-215 a pending keyboard move cannot follow a newly bound account', () =>
+  withWorkspaceFixture(
+    async (ctx) => {
+      const { page, a, b, preferences, versions, sessionOrderWrites, sessionRow } = ctx
+      page.setDefaultTimeout(8000)
+      ctx.updateAttention(false, undefined, false)
+      a.lastAgentVersion = 'a'.repeat(24)
+      b.lastInputAt = 20
+      for (const version of Object.values(versions)) version.preferencesRevision = 0
+      const edit = Promise.withResolvers()
+      await page.route('**/targets/east/preferences', async (route) => {
+        if (route.request().method() === 'PATCH') await edit.promise
+        await route.fallback()
+      })
+      await loginWorkspace(ctx)
+      const source = sessionRow(a.title).locator('.thread-row')
+      const reorderable = page.locator('.thread-row.row-reorderable')
+      const patch = (r) => r.method() === 'PATCH' && r.url().endsWith('/targets/east/preferences')
+      const replacement = '同号新账号'
+      let seen
+      try {
+        await reorderable.nth(2).waitFor()
+        assert.deepEqual(await titles(page), initial)
+        await Promise.all([page.waitForRequest(patch), source.click()])
+        await source.press('ArrowDown')
+        await reorderable.first().waitFor({ state: 'detached' })
+        assert.equal(sessionOrderWrites.length, 0)
+        preferences.west.scope = 'c'.repeat(64)
+        preferences.west.revision = 7
+        versions.west.preferencesRevision = 1
+        const updated = page.waitForResponse('**/targets/west/preferences')
+        b.title = replacement
+        ctx.publish()
+        assert.equal((await (await updated).json()).scope, preferences.west.scope)
+        await sessionRow(replacement).waitFor()
+        assert.deepEqual(await titles(page), [a.title, replacement, initial[2]])
+        seen = page.waitForResponse((r) => patch(r.request()))
+      } finally {
+        edit.resolve()
+      }
+      assert.equal((await seen).status(), 200)
+      await reorderable.nth(2).waitFor()
+      assert.equal(preferences.east.data.seen[a.id], a.lastAgentVersion)
+      assert.deepEqual(sessionOrderWrites, [])
+      assert.equal(await page.getByLabel('会话排序', { exact: true }).inputValue(), 'recent')
+      // A new gesture may act on the new binding with both current revisions.
+      const [move] = await Promise.all([page.waitForResponse('**/session-order'), source.press('ArrowDown')])
+      assert.equal(move.status(), 200)
+      assert.equal(sessionOrderWrites.length, 1)
+      assert.deepEqual(
+        sessionOrderWrites[0].targets.map(({ targetId, scope, revision }) => [targetId, scope, revision]),
+        [
+          ['west', preferences.west.scope, 7],
+          ['east', preferences.east.scope, 1],
+        ],
+      )
+    },
+    { holdVersions: () => true },
+  ))

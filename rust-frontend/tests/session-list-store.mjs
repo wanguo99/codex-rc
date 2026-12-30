@@ -5601,3 +5601,151 @@ test('W09-130/134 two thousand closed rows reuse button props without retaining 
   assert.equal(read(row).pin, undefined)
   assert.equal(read(row).delete, undefined)
 })
+
+test('W08-035 W09-216 a retired write cannot unlock a new edit on the same target', async (t) => {
+  const old = Promise.withResolvers()
+  const fresh = Promise.withResolvers()
+  const written = []
+  const { prefs, environment, publish } = await preferenceBinding(t, {
+    async write(scope, data) {
+      written.push(scope.scope)
+      await (scope.scope === 'fresh' ? fresh : old).promise
+      return { ...scope, data, revision: scope.revision + 1 }
+    },
+  })
+  await prefs.pull(east, 1)
+  const pin = (id) => prefs.change(east, (data) => data.pins.push(id))
+  const first = pin('old')
+  environment.forget(east.target)
+  publish(east)
+  await prefs.pull(east, 1)
+  const second = pin('new')
+  old.resolve()
+  assert.equal(await first, false)
+  assert.ok(prefs.busy.value[scopeKey(east)])
+  assert.equal(await pin('overlap'), false)
+  assert.deepEqual(written, ['east', 'fresh'])
+  fresh.resolve()
+  assert.equal(await second, true)
+  assert.deepEqual(prefs.busy.value, {})
+  assert.deepEqual(prefs.data(east).pins, ['new'])
+})
+
+for (const during of ['drag', 'read mark']) {
+  for (const change of ['refresh', 'account', 'read-only', 'rebind', 'epoch', 'cancel']) {
+    test('F09-067 W09-116/117/215 order intent during ' + during + ' / ' + change, async (t) => {
+      const gate = Promise.withResolvers()
+      const orders = []
+      let other = west
+      let current = preferenceView(other)
+      const { r, s, prefs, row, notices } = await reorderFixture(t, {
+        readPreferences: async (scope) => (scope.target === west.target ? current : preferenceView(scope)),
+        async writePreferences(view, data) {
+          await gate.promise
+          return { ...view, data, revision: view.revision + 1 }
+        },
+        async writeSessionOrder(pinned, order) {
+          assert.equal(pinned, true)
+          orders.push(Array.from(order, ([v, pos]) => [v.target, v.epoch, v.scope, v.revision, pos.pin]))
+          return Array.from(order, ([v, manualRanks]) => ({ ...v, manualRanks, revision: v.revision + 1 }))
+        },
+      })
+      const source = row(east, 'pin')
+      const e = { isPrimary: true, pointerId: 1 }
+      const mark = during === 'read mark'
+      const version = 'b'.repeat(24)
+      const pending = mark && prefs.markSeen(source, version, () => version)
+      if (mark) r.move(source, 1)
+      else r.startDrag(source, e)
+      assert.deepEqual(orders, [])
+      if (change === 'cancel') {
+        s.targetFilter.value = 'east'
+        s.targetFilter.value = ''
+      } else {
+        if (change === 'epoch') other = { ...west, epoch: 'next' }
+        if (change === 'rebind' || change === 'epoch') prefs.forgetTarget(west.target)
+        if (change === 'read-only') {
+          current = preferenceView(other, { revision: 6, writable: false })
+          await prefs.pull(other, 6, true)
+          assert.equal(prefs.editable(other), false)
+        }
+        if (change !== 'refresh') s.catalog.value = [s.catalog.value[0]]
+        current = preferenceView(other, { revision: 7 })
+        if (change === 'account') current.scope = 'replacement'
+        await prefs.pull(other, 7, true)
+        s.catalog.value = [s.catalog.value[0], ready(page(other, [thread('pin', 2)]))]
+      }
+      if (mark) {
+        gate.resolve()
+        assert.equal(await pending, true)
+      } else {
+        const target = { dataset: { sessionKey: rowKey(row(other, 'pin')) } }
+        r.moveDrag(e, { target, place() {} })
+        r.endDrag(e)
+      }
+      await new Promise(setImmediate)
+      assert.ok(r.reorderable(row(east, 'pin')))
+      if (change !== 'refresh') {
+        assert.deepEqual(orders, [])
+        assert.equal(s.sort.value, 'recent')
+        // A changed epoch has no drop target in the original gesture.
+        if (change === 'cancel' || (change === 'epoch' && !mark)) assert.deepEqual(notices, [])
+        else assert.match(notices[0], /列表已变化/)
+        r.move(row(east, 'pin'), 1)
+        await new Promise(setImmediate)
+      }
+      assert.deepEqual(orders, [
+        [
+          [other.target, other.epoch, current.scope, current.revision, 0],
+          [east.target, east.epoch, 'east-account', mark ? 2 : 1, 1],
+        ],
+      ])
+      assert.equal(s.sort.value, 'manual')
+    })
+  }
+}
+
+for (const change of ['refresh', 'rebind']) {
+  test('F09-074 W09-239/241 lost order receipt while a peer reconciles / ' + change, async (t) => {
+    const slow = Promise.withResolvers()
+    const sent = Promise.withResolvers()
+    const reads = []
+    let writes = 0
+    const { r, row, prefs, s } = await reorderFixture(t, {
+      async readPreferences(scope) {
+        if (!writes) return preferenceView(scope)
+        reads.push(scope.target)
+        if (scope.target === east.target) await slow.promise
+        return preferenceView(scope, {
+          revision: 2,
+          manualRanks: { pin: scope.target === west.target ? 0 : 1 },
+        })
+      },
+      async writeSessionOrder() {
+        writes++
+        await sent.promise
+        throw new Error('lost receipt')
+      },
+    })
+    r.move(row(east, 'pin'), 1)
+    const pending = prefs.pendingEdit(east)
+    s.sort.value = 'title-desc'
+    sent.resolve()
+    await new Promise(setImmediate)
+    assert.deepEqual(reads, ['west', 'east'])
+    if (change === 'rebind') prefs.forgetTarget(west.target)
+    await prefs.pull(west, 3, true)
+    slow.resolve()
+    assert.equal(await pending, false)
+    await new Promise(setImmediate)
+    assert.equal(prefs.notices.value[scopeKey(west)], change === 'refresh' ? 'lost receipt' : '')
+    assert.equal(prefs.notices.value[scopeKey(east)], '')
+    assert.equal(s.sort.value, 'title-desc')
+    assert.deepEqual(
+      [west, east].map((v) => prefs.manualRank(row(v, 'pin'))),
+      [0, 1],
+    )
+    assert.equal(writes, 1)
+    assert.deepEqual(reads, ['west', 'east', 'west'])
+  })
+}

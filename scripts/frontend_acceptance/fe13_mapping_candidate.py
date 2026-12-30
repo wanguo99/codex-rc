@@ -15,6 +15,8 @@ DETAILS = "rust-frontend/src/application/queries/taskDetails.ts"
 CATALOG = "rust-frontend/src/features/catalog/useCatalogCoordinator.ts"
 WORKSPACE = "rust-frontend/src/workspace/SessionWorkspace.vue"
 PREFERENCES = "rust-frontend/src/features/settings/usePersonalPreferences.ts"
+ORGANIZATION = "rust-frontend/src/features/catalog/preferencesStore.ts"
+REORDER = "rust-frontend/src/features/catalog/sessionReorderStore.ts"
 LIFECYCLE = "rust-frontend/src/workspace/lifecycleStore.ts"
 INSPECTOR = "rust-frontend/src/workspace/sessionInspector.ts"
 TRANSCRIPT = "rust-frontend/src/workspace/transcriptStore.ts"
@@ -24,6 +26,24 @@ REPORTS = "rust-frontend/src/application/queries/useTerminalReports.ts"
 HTTP = "rust-frontend/src/adapters/http/client.ts"
 ATTACHMENTS = "rust-frontend/src/features/composer/useAttachments.ts"
 REPLACEMENTS = {
+    # Account, editable and temporary indicators read the same scoped
+    # snapshot. A receipt still requires the exact view used at dispatch.
+    f"{ORGANIZATION}:47": (ORGANIZATION, "const accountScope = (scope: Scope) => snapshot(scope)?.scope"),
+    f"{ORGANIZATION}:48": (ORGANIZATION, "function editable(scope: Scope)"),
+    f"{ORGANIZATION}:50": (ORGANIZATION, "const temporary = (scope: Scope) => !!snapshot(scope)?.temporary"),
+    f"{ORGANIZATION}:139": (ORGANIZATION, "const current = (v: View, i: number) => records[keys[i]] === v"),
+    # A changed account or permission retires the optimistic ranks. A move
+    # must still match all row keys and all captured target bindings.
+    f"{ORGANIZATION}:84": (ORGANIZATION, "if (previous && !same) preview.clear()"),
+    # The token now doubles as the busy flag, so earlier completions
+    # still release only the scopes owned by their own write.
+    f"{ORGANIZATION}:129": (ORGANIZATION, "async function save(views: View[], keys: string[]"),
+    f"{ORGANIZATION}:137": (ORGANIZATION, "busy.value[k] = write"),
+    f"{ORGANIZATION}:167": (ORGANIZATION, "if (busy.value[k] === write) delete busy.value[k]"),
+    f"{REORDER}:35": (
+        REORDER,
+        "function unchanged(row: Row, peers: ReturnType<typeof capture>)",
+    ),
     # A body interruption keeps its response status. The surrounding scope,
     # explicit cancellation and private 401 checks are still independent.
     f"{HTTP}:207": (HTTP, "if (readOnly && (response.ok || response.status >= 500)) {"),
