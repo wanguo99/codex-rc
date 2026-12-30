@@ -102,6 +102,10 @@ goal-input.jsonl	goalretain-synced	firefox	desktop	ABCD	—	15	通过	—	33	通
 goal-input.jsonl	goalretain-synced	firefox	touch	ABCD	—	16	通过	—	34	通过	—	52	通过	—	70	通过	—
 goal-input.jsonl	goalretain-synced	webkit	desktop	ABCD	—	17	通过	—	35	通过	—	53	通过	—	71	通过	—
 goal-input.jsonl	goalretain-synced	webkit	touch	ABCD	—	18	通过	—	36	通过	—	54	通过	—	72	通过	—
+preflight-request.jsonl	clients	chromium	desktop	CD	—	—	—	—	—	—	—	1	通过	—	5	通过	—
+preflight-request.jsonl	clients	chromium	touch	CD	—	—	—	—	—	—	—	2	通过	—	6	通过	—
+preflight-request.jsonl	goalcheck-transport	chromium	desktop	CD	—	—	—	—	—	—	—	3	通过	—	7	通过	—
+preflight-request.jsonl	goalcheck-transport	chromium	touch	CD	—	—	—	—	—	—	—	4	通过	—	8	通过	—
 priority.jsonl	activity-earlier	chromium	desktop	ABCD	CD	1	通过	—	109	通过	—	217	断言	FE11.earlier.cycle	325	断言	FE11.earlier.cycle
 priority.jsonl	activity-earlier	chromium	touch	ABCD	CD	2	通过	—	110	通过	—	218	断言	FE11.earlier.cycle	326	断言	FE11.earlier.cycle
 priority.jsonl	activity-earlier	firefox	desktop	ABCD	CD	3	通过	—	111	通过	—	219	断言	FE11.earlier.cycle	327	断言	FE11.earlier.cycle

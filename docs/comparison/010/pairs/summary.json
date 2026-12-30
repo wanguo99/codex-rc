@@ -1,6 +1,6 @@
 {
   "batch": "98c1af6c168e4b39a98d1f5aa26a67f4",
-  "digest": "e8148cc4c53564de595b41c5deffb983ee7e1baa68d51ffae40a0a7ddfafc439",
+  "digest": "b2c1afb43e9d976894d6e6d29882c821e4ba80b8e2fb81d7f77ea4fd3697ca15",
   "groups": {
     "A": {
       "baseImage": "sha256:73d4dbfbeb93e5ddac3dfc0d0e3eebb5c961f9a1c02000da265c019569884b42",
@@ -79,6 +79,7 @@
     "draft-loss.jsonl": "6755f3edfe9ee7688e09a31fc24bc1416cb88a947912493aa13bcbe254f258c5",
     "goal-input.jsonl": "2f647fa5d70526236094d50c89b2180dbf05dbec0a3ef8c28a965fdbc63c5d15",
     "matrix.json": "40a0e693580caab9910849825763773f13ed8796a64a36ba8ce72dc17e76d535",
+    "preflight-request.jsonl": "7ec3f2a06926eefb9236c3a4b89ff40c3fbf07ec3cbeec73a6a015b73e94e2f6",
     "priority.jsonl": "588e19c65ca5ccddc13891e13e376f9e810a1ee6552ef5634aaadc15ef444aea",
     "prompt-replay.jsonl": "88046fd2d3692e7cbe9d0b98baee589dd70b230064513da7a98cfea8f8c3d09f",
     "ranks-retired.jsonl": "3267e50c941e6e71e13019ca2b2fde4bb19c4ea67ff7fdc991d362a75890cfe8",
@@ -96,7 +97,7 @@
       "A": 1,
       "AD": 1,
       "全过": 37,
-      "缺组": 10
+      "缺组": 12
     },
     "场景": {
       "A": 17,
@@ -105,7 +106,7 @@
       "CD": 18,
       "D": 1,
       "全过": 86,
-      "缺组": 10
+      "缺组": 12
     }
   },
   "results": {
@@ -133,26 +134,26 @@
     },
     "C": {
       "先导": {
-        "通过": 45
+        "通过": 47
       },
       "场景": {
         "已复现差距": 6,
         "断言": 50,
         "超时": 18,
-        "通过": 112
+        "通过": 114
       }
     },
     "D": {
       "先导": {
         "超时": 1,
-        "通过": 46
+        "通过": 48
       },
       "场景": {
         "断言": 12,
         "超时": 7,
-        "通过": 169
+        "通过": 171
       }
     }
   },
-  "rows": 239
+  "rows": 243
 }
