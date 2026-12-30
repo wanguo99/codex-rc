@@ -1,4 +1,4 @@
-"""Exercise E04 compatibility with verified 001 A/B pages and synthetic local fixture messages."""
+"""Exercise E04 with verified A/B pages and synthetic fixture messages. Defaults to batch 001."""
 
 import argparse
 import json
@@ -11,7 +11,7 @@ from tempfile import TemporaryDirectory
 from batch import FE, ROOT, git, read_pins, require
 from evidence import checked_group, context
 from scripts.build.artifacts import manifest
-from scripts.build.common import digest
+from scripts.build.common import digest, key
 from version_probe import BATCH, FIXTURES
 
 CASES = ("legacy", "mixed", "unversioned", "current")
@@ -103,7 +103,7 @@ def observe(case, app, web, modules, browsers, scratch):
         HOME="/r",
         TMPDIR="/r",
         LANG="C.UTF-8",
-        RC_CATALOG_VERSION="001",
+        RC_CATALOG_VERSION="001",  # Fixed fixture revision, independent of the selected Web build.
         PLAYWRIGHT_BROWSER="chromium",
         PLAYWRIGHT_BROWSERS_PATH="/browsers",
     )
@@ -138,21 +138,88 @@ def observe(case, app, web, modules, browsers, scratch):
     return parse(case, proc.returncode, proc.stdout)
 
 
-def run(matrix, history, browsers, output):
+# The same fixture and seven main-branch modules are used with both page pairs.
+SCRIPT = "3bbb1eea8e1c18f2d46a8b1373fb8cab05f67896e10ede3e0fda1a8f12d90fd8"
+MODULES = "22429f4ba56d7aca1ad39961404c934986eec551daa52bdca7c426de2f462730"
+MATRICES = {
+    "001": (BATCH, "50e85cde47bae57445075ea3f1a9763d4107434e02317da89fbd39ebadf30156"),
+    "007": (
+        "0758f07e88b04e8ab9c79280b0d73ac0",
+        "59ca50adfe042d10b999dbb90702586a1a637bbe538f25843c8865e282e9c448",
+    ),
+}
+
+
+def frozen(number):
+    require(number in MATRICES, "Unreviewed E04 batch")
+    batch, checksum = MATRICES[number]
+    pins = read_pins(ROOT / f"integration/batches/{number}.json")
+    path = ROOT / f"docs/acceptance/{number}/matrix.json"
+    require(path == path.resolve() and digest(path) == checksum, "Changed E04 matrix")
+    published = json.loads(path.read_bytes())
+    require(
+        published["batch"] == batch and {k: v["commit"] for k, v in published["branches"].items()} == pins,
+        "Wrong E04 commits",
+    )
+    return pins, published
+
+
+def page_inputs(matrix, history, source, published, group):
+    require(group in ("A", "B"), "Expected a Web fixture group")
+    target, proof = checked_group(matrix, source, group)
+    require(proof == published["groups"][group], "Different E04 build")
+    version = source[0]
+    frontend = "frontend" if group == "A" else "rust-frontend"
+    web = target / "frontend/dist"
+    lab = history / f"history-{group}-{published['batch']}"
+    binding = lab / ".local/binding.json"
+    expected_binding = dict(
+        group=group,
+        batch=published["batch"],
+        run=proof["run"],
+        sha256=proof["frontendSha256"],
+        main=published["branches"]["main"]["commit"],
+        commit=published["branches"][FE]["commit"],
+        web=published["sources"][frontend]["tree"],
+        python=published["sources"]["backend"]["tree"],
+    )
+    require(
+        binding == binding.resolve()
+        and json.loads(binding.read_bytes()) == expected_binding
+        and manifest(web)["sha256"] == manifest(lab / "frontend/dist")["sha256"] == proof["frontendSha256"]
+        and digest(lab / "frontend/package-lock.json") == version["locks"][f"{frontend}/package-lock.json"],
+        "Wrong fixture dependency lab or Web deployment",
+    )
+    modules = lab / "frontend/node_modules"
+    playwright = json.loads((modules / "playwright/package.json").read_bytes())["version"]
+    require(playwright == "1.65.0", "Review changed Playwright")
+    return web, modules, playwright
+
+
+def pages(matrix, history, pins, published):
+    # Verify both groups before launching the first browser. A's files alone cannot
+    # distinguish these batches because A is bit-identical across the two builds.
+    source = context(matrix, pins)
+    version, selected, freeze = source
+    require(
+        version["batch"] == published["batch"]
+        and version["branches"] == published["branches"]
+        and selected == published["sources"]
+        and freeze == {k: published[k] for k in ("batch", "snapshot", "versions")},
+        "Wrong E04 source or snapshot",
+    )
+    return {group: page_inputs(matrix, history, source, published, group) for group in "AB"}
+
+
+def run(matrix, history, browsers, output, batch="001"):
     require(os.geteuid() and __debug__ and sys.platform == "linux", "Use a non-root Linux account")
     require(
         output == output.resolve()
         and not any(output.is_relative_to(p) for p in (ROOT, matrix, history, browsers)),
         "Use a new private location",
     )
-    pins = read_pins(ROOT / "integration/batches/001.json")
-    published = json.loads((ROOT / "docs/acceptance/001/matrix.json").read_bytes())
-    source = context(matrix, pins)
-    require(
-        source[0]["batch"] == published["batch"] == BATCH
-        and all(published["branches"][k]["commit"] == v for k, v in pins.items()),
-        "Expected frozen 001",
-    )
+    pins, published = frozen(batch)
+    inputs = pages(matrix, history, pins, published)
     output.mkdir(mode=0o700)
     app = output / "app"
     (app / "tests/workspace").mkdir(parents=True)
@@ -165,40 +232,21 @@ def run(matrix, history, browsers, output):
         path = f"tests/{fixture}.mjs"
         (app / path).write_bytes(git(ROOT, "show", f"{pins['main']}:frontend/{path}"))
         files[path] = digest(app / path)
+    require(digest(script) == SCRIPT and key(files) == MODULES, "Changed E04 script or fixtures")
     report = dict(
-        batch=BATCH,
+        batch=published["batch"],
         engine="chromium",
         main=pins["main"],
         frontend=pins[FE],
         fixtures=files,
         runner=digest(Path(__file__)),
-        script=digest(script),
+        script=SCRIPT,
         groups={},
     )
     passed = True
-    for group in "AB":
-        target, proof = checked_group(matrix, source, group)
-        web = target / "frontend/dist"
+    for group, (web, modules, version) in inputs.items():
+        proof = published["groups"][group]
         sha = proof["frontendSha256"]
-        require(
-            proof["run"] == published["groups"][group]["run"]
-            and manifest(web)["sha256"] == sha == published["groups"][group]["frontendSha256"],
-            "Expected unchanged 001 Web assets",
-        )
-        lab = history / f"history-{group}-{BATCH}"
-        binding = json.loads((lab / ".local/binding.json").read_bytes())
-        require(
-            all(
-                binding[k] == v
-                for k, v in dict(
-                    group=group, batch=BATCH, run=proof["run"], sha256=sha, main=pins["main"], commit=pins[FE]
-                ).items()
-            ),
-            "Wrong fixture dependency lab",
-        )
-        modules = lab / "frontend/node_modules"
-        version = json.loads((modules / "playwright/package.json").read_bytes())["version"]
-        require(version == "1.65.0", "Review changed Playwright")
         rows = []
         report["groups"][group] = dict(run=proof["run"], webSha256=sha, playwright=version, cases=rows)
         for case in CASES:
@@ -208,7 +256,13 @@ def run(matrix, history, browsers, output):
             print(group, case, row["passed"], row.get("stage"), row.get("line"), flush=True)
             with (output / f"{group}-{case}.json").open("x") as f:
                 print(json.dumps(row), file=f)
-        require(manifest(web)["sha256"] == sha and digest(script) == report["script"], "Input changed")
+        require(
+            manifest(web)["sha256"] == sha
+            and digest(script) == SCRIPT
+            and digest(Path(__file__)) == report["runner"]
+            and all(digest(app / path) == checksum for path, checksum in files.items()),
+            "Input changed",
+        )
     with (output / "report.json").open("x") as f:
         print(json.dumps(report, indent=2), file=f)
     return int(not passed)
@@ -216,7 +270,8 @@ def run(matrix, history, browsers, output):
 
 if __name__ == "__main__":
     os.umask(0o077)
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("--batch", choices=MATRICES, default="001")
     for name in ("matrix", "history", "browsers", "output"):
         parser.add_argument(name, type=Path)
     options = parser.parse_args()
@@ -226,5 +281,6 @@ if __name__ == "__main__":
             options.history.resolve(strict=True),
             options.browsers.resolve(strict=True),
             options.output.absolute(),
+            batch=options.batch,
         )
     )

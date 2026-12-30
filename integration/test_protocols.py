@@ -4,7 +4,14 @@ import json
 from pathlib import Path
 import unittest
 
-from protocols import catalog_pages, event_checks, page_checks, paired_difference, webkit_replacement
+from protocols import (
+    browser_sources,
+    catalog_pages,
+    event_checks,
+    page_checks,
+    paired_difference,
+    webkit_replacement,
+)
 
 
 ACCEPTANCE = Path(__file__).resolve().parents[1] / "docs/acceptance/001"
@@ -21,6 +28,24 @@ def arguments(group):
 
 
 class ProtocolEvidence(unittest.TestCase):
+    def test_joint_pages_and_sources_must_stay_with_their_own_batch(self):
+        location = ACCEPTANCE.with_name("007")
+        joint = json.loads((location / "matrix.json").read_text())
+        main = json.loads((ACCEPTANCE / "matrix.json").read_text())
+        self.assertEqual(catalog_pages(location / "catalog-version.json", joint), {"A", "B"})
+        self.assertEqual(
+            browser_sources(joint["batch"]), ("lifecycle.jsonl", "priority.jsonl", "cycles.jsonl")
+        )
+        self.assertEqual(browser_sources(main["batch"]), ("events.jsonl", "cycles.jsonl", "cycles-ui.jsonl"))
+        for folder, other in ((location, main), (ACCEPTANCE, joint)):
+            with self.assertRaises(ValueError):
+                catalog_pages(folder / "catalog-version.json", other)
+        with self.assertRaises(ValueError):
+            browser_sources("unknown")
+        joint["groups"]["A"]["run"] = main["groups"]["A"]["run"]
+        with self.assertRaises(ValueError):
+            catalog_pages(location / "catalog-version.json", joint)
+
     def test_optional_legacy_frames_bind_to_the_two_web_builds(self):
         matrix = json.loads((ACCEPTANCE / "matrix.json").read_text())
         path = ACCEPTANCE / "catalog-version.json"

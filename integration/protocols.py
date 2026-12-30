@@ -248,14 +248,27 @@ def webkit_replacement(channels):
 
 def catalog_pages(path, matrix):
     """This E04 fixture replays Web resources only, without a paired product service."""
-    require(
-        path == path.resolve()
-        and digest(path) == "d29b0b249d77a7b20ab3fb70432dcfa3bf0faf2ce3711f2478506e1351df1b06",
-        "Review the new E04 page trials",
-    )
-    trials = json.loads(path.read_bytes())
-    require([r["trial"] for r in trials] == ["first", "controlled", "verified"], "Missing page history")
-    data = trials[-1]["report"]
+    require(path == path.resolve(), "Unresolved E04 evidence")
+    if matrix["batch"] == catalog_version.MATRICES["007"][0]:
+        require(
+            digest(path) == "77a6e1b05711fd5c04d7b39e21cffc0f88185a33b5a6db5735ad2fedcca01127",
+            "Review the new E04 page run",
+        )
+        data = json.loads(path.read_bytes())
+        expect(
+            data,
+            script=catalog_version.SCRIPT,
+            runner="308dab846735df73b5263414c985a16e4765fc9e7607b3ab9aa1ab4379bad5ce",
+        )
+    else:
+        require(
+            matrix["batch"] == catalog_version.BATCH
+            and digest(path) == "d29b0b249d77a7b20ab3fb70432dcfa3bf0faf2ce3711f2478506e1351df1b06",
+            "Review the new E04 page trials",
+        )
+        trials = json.loads(path.read_bytes())
+        require([r["trial"] for r in trials] == ["first", "controlled", "verified"], "Missing page history")
+        data = trials[-1]["report"]
     expect(
         data,
         batch=matrix["batch"],
@@ -295,6 +308,13 @@ def write(output, rows):
         w.writerows(rows)
 
 
+def browser_sources(batch):
+    if batch == catalog_version.MATRICES["007"][0]:
+        return "lifecycle.jsonl", "priority.jsonl", "cycles.jsonl"
+    require(batch == catalog_version.BATCH, "Review new browser sources")
+    return "events.jsonl", "cycles.jsonl", "cycles-ui.jsonl"
+
+
 def report(args):
     args.folder = args.folder.absolute()
     pins = read_pins(args.pins)
@@ -304,7 +324,8 @@ def report(args):
     ws = source_rows(args.index, "websocket", WS_SHA)
     http = [r for r in source_rows(args.index, "operations", HTTP_SHA) if r["操作"].startswith("H")]
     require(len(ws) == len(NOTES) == 66 and len(http) == 114, "Review protocol rows")
-    inputs = ["matrix.json", "events.jsonl", "cycles.jsonl", "cycles-ui.jsonl"]
+    events, cycles, trace = browser_sources(matrix["batch"])
+    inputs = ["matrix.json", events, cycles, trace]
     observations = {}
     for name in inputs[1:]:
         with (args.folder / name).open() as f:
@@ -323,10 +344,10 @@ def report(args):
         replacement[pair] = webkit_replacement(channels)
         for g, side in ((channels["reference"], "python"), (pair, "rust")):
             source = g, matrix["groups"][g]["run"], matrix["batch"]
-            ids = event_checks(observations["events.jsonl"], *source)
-            failures[g] = page_checks(observations["cycles.jsonl"], *source)
+            ids = event_checks(observations[events], *source)
+            failures[g] = page_checks(observations[cycles], *source)
             require(
-                page_checks(observations["cycles-ui.jsonl"], *source, traced=True) == failures[g] & {"H109"},
+                page_checks(observations[trace], *source, traced=True) == failures[g] & {"H109"},
                 "Conflicting trace",
             )
             groups[g] = pair, side, service, channels, ids
@@ -337,8 +358,8 @@ def report(args):
         for g, (pair, side, service, _, _) in sorted(groups.items()):
             row["专项差异（Python/Rust）"] = paired_difference(service, k)
             row["回环检查"] = {
-                "H060": "cycles.jsonl · INT-024",
-                "H109": "cycles.jsonl + cycles-ui.jsonl · INT-025",
+                "H060": f"{cycles} · INT-024",
+                "H109": f"{cycles} + {trace} · INT-025",
             }.get(k, "—")
             facts = service["http"][k][side]
             codes, tests = samples(facts)
