@@ -1,4 +1,4 @@
-"""Report the first unseen condition at W18-490 on the frozen 001 dismissal fixture."""
+"""Independently diagnose INT-047 on the original Web with the 001 or 007 A/C builds."""
 
 import argparse
 from hashlib import sha256
@@ -10,6 +10,7 @@ import sys
 from tempfile import TemporaryDirectory
 
 from batch import BE, FE, ROOT, read_pins
+from catalog_version import MATRICES
 from evidence import checked_group, context
 from paired import summarize
 from prepare_matrix import extract
@@ -21,6 +22,7 @@ MAIN = "315a1e8b986f4692015035fe19a591ed0c86f46a"
 FRONT = "05ab68e4d84c279560b83102500e9aedc8f54a3a"
 RUST = "dc3b2d55a05ae1e7d5e245beead5f465daf20618"
 PUBLIC = ROOT / "docs/acceptance/001"
+MEASURED = "6ae097ab935f368fb040b60b341046458a8cbc648289888da38c2fba406e89dc"
 PROBE = "interaction_dismissal_pair.mjs"
 PINS = {
     PROBE: "cd29ed3a6cf7a85abc505fa4550529b3dea8eb9143e9b12169d4f5b7b0543f01",
@@ -257,32 +259,51 @@ def validate(metrics):
     return metrics
 
 
-def setup(root, matrix, web):
-    pins = read_pins(ROOT / "integration/batches/001.json")
-    require((pins["main"], pins[FE], pins[BE]) == (MAIN, FRONT, RUST), "Review frozen sources")
+def inputs(matrix, web, batch):
+    """The priority run is independent. No service results are required or reused here."""
+    require(batch in ("001", "007"), "Unreviewed dismissal batch")
+    pins = read_pins(ROOT / f"integration/batches/{batch}.json")
+    path = ROOT / f"docs/acceptance/{batch}/matrix.json"
+    expected, checksum = MATRICES[batch]
+    require(path == path.resolve() and digest(path) == checksum, "Different dismissal matrix")
+    public = json.loads(path.read_bytes())
+    require(
+        public["batch"] == expected
+        and pins == {branch: item["commit"] for branch, item in public["branches"].items()}
+        and pins["main"] == MAIN,
+        "Review frozen sources",
+    )
     src = context(matrix, pins)
-    public = json.loads((PUBLIC / "matrix.json").read_bytes())
-    require(src[0]["batch"] == public["batch"] == BATCH, "Wrong batch")
+    require(
+        src[0]["batch"] == expected
+        and src[0]["branches"] == public["branches"]
+        and src[1] == public["sources"]
+        and src[2] == {k: public[k] for k in ("batch", "snapshot", "versions")},
+        "Wrong batch",
+    )
     programs = {}
     groups = {}
     for group in MODE:
         target, proof = checked_group(matrix, src, group)
         groups[group] = {k: proof[k] for k in ("run", "binarySha256", "frontendSha256", "frontendFiles")}
-        require(all(public["groups"][group][k] == v for k, v in groups[group].items()), "Unexpected program")
+        require(proof == public["groups"][group], "Unexpected program")
         programs[group] = target
-    binding = json.loads((web.parent / ".local/binding.json").read_bytes())
+    binding = web.parent / ".local/binding.json"
     require(
-        all(
-            binding[k] == v
-            for k, v in dict(
-                batch=BATCH,
-                group="A",
-                run=groups["A"]["run"],
-                main=MAIN,
-                commit=FRONT,
-                sha256=groups["A"]["frontendSha256"],
-            ).items()
-        ),
+        binding == binding.resolve()
+        and json.loads(binding.read_bytes())
+        == dict(
+            batch=expected,
+            group="A",
+            run=groups["A"]["run"],
+            main=MAIN,
+            commit=pins[FE],
+            sha256=groups["A"]["frontendSha256"],
+            web=public["sources"]["frontend"]["tree"],
+            python=public["sources"]["backend"]["tree"],
+        )
+        and manifest(web / "dist")["sha256"] == groups["A"]["frontendSha256"]
+        and digest(web / "package-lock.json") == src[0]["locks"]["frontend/package-lock.json"],
         "Review browser dependencies",
     )
     package = json.loads((web / "node_modules/playwright/package.json").read_bytes())
@@ -290,8 +311,13 @@ def setup(root, matrix, web):
         package["version"] == "1.65.0" and groups["A"]["frontendSha256"] == groups["C"]["frontendSha256"],
         "Wrong environment",
     )
+    return programs, pins, groups, package["version"]
+
+
+def setup(root, matrix, web, batch="001"):
+    programs, pins, groups, playwright = inputs(matrix, web, batch)
     app = root / "app"
-    extract(ROOT, FRONT, app, ("scripts", "tests"))
+    extract(ROOT, pins[FE], app, ("scripts", "tests"))
     extract(ROOT, MAIN, app, ("backend", "frontend"))
     require(
         digest(web / "package-lock.json") == digest(app / "frontend/package-lock.json"), "Wrong package lock"
@@ -302,16 +328,17 @@ def setup(root, matrix, web):
     require(all(digest(folder / k) == v for k, v in PINS.items()), "Unexpected fixture")
     source = folder / PROBE
     source.write_bytes(observe(source.read_bytes()))
+    require(digest(source) == MEASURED, "Different diagnostic instrumentation")
     subprocess.run(
         ["node", "--check", source], cwd=root, check=True, env=dict(PATH="/usr/bin:/bin", HOME=str(root))
     )
-    return programs, dict(
-        batch=BATCH,
+    report = dict(
+        batch=MATRICES[batch][0],
         main=MAIN,
-        fe=FRONT,
-        rust=RUST,
+        fe=pins[FE],
+        rust=pins[BE],
         programs=groups,
-        playwright=package["version"],
+        playwright=playwright,
         scripts=PINS,
         measured=digest(source),
         case=CASE,
@@ -319,6 +346,16 @@ def setup(root, matrix, web):
         view="desktop",
         results=[],
     )
+    if batch == "007":
+        report.update(
+            number=batch,
+            issue="INT-047",
+            kind="independent-diagnostic",
+            pins=pins,
+            matrixSha256=MATRICES[batch][1],
+            driverSha256=digest(Path(__file__)),
+        )
+    return programs, report
 
 
 def run_case(root, web, browsers, group, target, proof):
@@ -418,7 +455,7 @@ def run_case(root, web, browsers, group, target, proof):
     )
 
 
-def run(matrix, web, browsers, output):
+def run(matrix, web, browsers, output, batch="001"):
     require(
         __debug__ and os.geteuid() and sys.prefix != sys.base_prefix and sys.platform == "linux",
         "Use an unprivileged Linux venv with assertions",
@@ -429,7 +466,7 @@ def run(matrix, web, browsers, output):
         "Use new private output",
     )
     output.mkdir(mode=0o700)
-    programs, report = setup(output, matrix, web)
+    programs, report = setup(output, matrix, web, batch)
     failed = False
     with (output / "results.jsonl").open("x") as ledger:
         for group, target in programs.items():
@@ -445,8 +482,11 @@ def run(matrix, web, browsers, output):
 
 if __name__ == "__main__":
     os.umask(0o077)
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("--batch", choices=("001", "007"), default="001")
     for label in ("matrix", "web", "browsers", "output"):
         parser.add_argument(label, type=Path)
     args = parser.parse_args()
-    sys.exit(run(*(p.absolute() for p in (args.matrix, args.web, args.browsers, args.output))))
+    sys.exit(
+        run(*(p.absolute() for p in (args.matrix, args.web, args.browsers, args.output)), batch=args.batch)
+    )
