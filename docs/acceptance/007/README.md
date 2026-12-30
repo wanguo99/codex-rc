@@ -90,3 +90,5 @@ python3 -EsB -m unittest discover -s integration -p test_selection_observation.p
 [双端完成补测](completion-groups.md)确认 B、C、D 18 场均撤去待办且没有网页代答。原版和新版 Python 各核对实际入队与本地模拟投递。Rust 组逐端回读 H052，未在本次双端条件下模拟推送提供方。
 
 [服务与通道对照](services.md)保留每组 234 项首轮和复验。WebKit 的 D 组终端替换仍有报错后关闭，保留 INT-026。
+
+[在途切换与人工核对](transitions.md)按组核验结果未知、发送、补充、中断和上传。[WebKit 上传诊断](upload-transport.md)将转发丢失请求体与 A 模拟触摸的页面错误拆开。
