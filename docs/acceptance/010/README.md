@@ -58,3 +58,9 @@ RC_ONLINE_AUDIT=1 ./devtool build test -b config-origin-backend-rust-frontend --
 # 返回联调仓库，engine 指向本次独立工程装配
 python3 -EsB integration/engineering.py integration/batches/010.json docs/acceptance/010/matrix.json B "$space/third.json" --engineering "$engine"
 ```
+
+## 跨内核工程及浏览器复验
+
+- [A](other-A.json) 的 Firefox、WebKit 各有工作台 403 项通过、3 项跳过，操作 58 项、浏览器检查 18 项和回执 6 项。 [B](other-B.json) 两个内核各有工作台 690 项通过、3 项跳过，操作 110 项通过。
+- [A](attachments-A.json) 和 [B](attachments-B.json) 的移动附件移除各完成三内核。B 的[待办、消息流、预览和目录](pending-B.json)三核共 351 项通过。这些是前端工程检查，不能替代 C 或 D 的真实业务调用。
+- [目标流程](goal-flows.jsonl) 288 条首轮含 14 条未通过，[独立重放](retests/goal-flows.json)中 2 条通过、12 条仍未通过。[双设备提示词](prompt-devices.jsonl)的 4 条失败在[重放](retests/prompt-devices.json)中仍未满足原条件。[上传期间发送](writes.jsonl)的 24 条 C、D 失败与[严格串行对照](serial.jsonl)的 72/72 独立保留。两种能力条件有差异。

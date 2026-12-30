@@ -18,3 +18,5 @@
 [同号目标与上传落点](scope-and-upload.md)首轮 183 场，147 场通过，34 场写到新目录。另有 1 场读取顺序未证实，1 场等待提示超时。原样复验 36 场，35 场实证错写，另 1 场正确落盘但多读一次。
 
 [首条消息、额度与计划触摸](../013/navigation.md)在 012 和 013 按各自运行号复验。另以 [B、D 相邻场景](adjacent.jsonl)核对事件、恢复、草稿、待办、目标、菜单和上传。156 条含 12 条客户端前置，143 条通过。B、D 权限撤下各 6 条未通过，[B 复验](permission-B-again.jsonl)和 [D 复验](permission-again.jsonl)同样停在旧断言。[新界面撤下对照](dismiss.jsonl)含前置 24/24，保留 INT-044。D 的 Firefox 触摸预检首次失败，[独立复验](guard-again.jsonl)通过。使用 [012 入口](../../../integration/navigation_012.py)按各行场景、内核和视口复核。
+
+[独立 B 工程](engineering-B.json)通过，Python 共 1,011 项，其中 10 项跳过。[独立 D 工程](engineering-D.json)后端因可信审计材料不完整退出 2，保留 INT-018。两组各自的程序均与本批一致。[工程指标](quality.json)核对到两组各 9 个前端套件、1,412 项通过，含 FE13 的 377 项。D 的 Cargo 测试 499 项通过，4 个忽略入口有单独边界。
