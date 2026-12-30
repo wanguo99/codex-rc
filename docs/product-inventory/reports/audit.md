@@ -1,5 +1,11 @@
 # 来源、完整性与主线变化
 
+<a id="int-054"></a>
+
+## INT-054 · a8653eed
+
+INT-054 避免旧控制响应遮住已变化的列表目录并错误放行上传。 以 `a8653eed4bbdce85d55fce787028794b46df135b` 为准。[F11-023](../features/F11.md#f11-023)、[F11-024](../features/F11.md#f11-024)、[F11-025](../features/F11.md#f11-025)、[F13-010](../features/F13.md#f13-010)、[W16-160](../interactions/W16-02.md#w16-160)、[W16-161](../interactions/W16-02.md#w16-161)、[W16-162](../interactions/W16-02.md#w16-162)、[W16-163](../interactions/W16-02.md#w16-163)、[W16-178](../interactions/W16-02.md#w16-178)、[W16-179](../interactions/W16-02.md#w16-179)、[W16-186](../interactions/W16-02.md#w16-186)、[W16-238](../interactions/W16-03.md#w16-238)。历史断言、Rust 快照及来源保留原提交，新增[验证和限制](verification.md#int-054)单独记录。
+
 <a id="int-055"></a>
 
 ## INT-055 · 909da767

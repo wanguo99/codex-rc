@@ -1,6 +1,8 @@
 # 阅读与表格导出
 
-最新增量 [`909da767`](../reports/verification.md#int-055) · INT-055 工程上传使用选件时的目录版本，服务拒绝失效条件并核对发布结果。
+最新增量 [`a8653eed`](../reports/verification.md#int-054) · INT-054 页面已经观察到的工作目录变化立即使旧选件失效，每件写前复读控制快照。
+
+此前增量 [`909da767`](../reports/verification.md#int-055) · INT-055 工程上传使用选件时的目录版本，服务拒绝失效条件并核对发布结果。
 
 [清单首页](../README.md) · [离线阅读](html/index.html) · [维护规范](../MAINTENANCE.md)
 
