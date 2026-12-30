@@ -84,6 +84,7 @@ class LabPairs(unittest.TestCase):
             ("goal-scope", "fe13_goal_scope_pair.py", ["--case", "details", "--summary"]),
             ("quota-navigation", "fe13_quota_navigation_pair.py", ["--case", "reconnect", "--narrow"]),
             ("upload-expiry", "fe13_upload_expiry_pair.py", ["--case", "transfer"]),
+            ("order-slots", "fe13_order_slots.py", []),
             ("upload-catalog", "fe13_upload_catalog_pair.py", ["--case", "changed", "--action", "picker"]),
         ):
             with self.subTest(suite=suite):
