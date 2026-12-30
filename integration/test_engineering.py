@@ -5,12 +5,52 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from engineering import missing_audit, tap, unit
+from engineering import failed_web, missing_audit, tap, unit
 from increment import validate
 from paired import summarize
 
 
 class Engineering(unittest.TestCase):
+    def test_fe13_failure_marks_incomplete_workbench_and_rejects_holes(self):
+        with TemporaryDirectory() as d:
+            root = Path(d)
+            folder = root / "test-frontend"
+            folder.mkdir()
+            status = dict(
+                task="test-frontend", status="failed", error="CalledProcessError", exitCode=1, seconds=3
+            )
+            (root / "test-frontend.json").write_text(json.dumps(status))
+            (folder / "audit.json").write_text(json.dumps(dict(status="verified", scanner="npm")))
+            (folder / "fe13.failed").touch()
+            for name, n in zip(
+                ("operations", "conversation", "tasks", "task-review", "usage", "delta", "review", "fe13"),
+                (108, 60, 68, 28, 24, 16, 34, 365),
+                strict=True,
+            ):
+                bad = int(name == "fe13")
+                (folder / (name + ".tap")).write_text(
+                    ("not ok 26 - private\n" if bad else "")
+                    + f"# tests {n}\n# pass {n - bad}\n# fail {bad}\n# cancelled 0\n# skipped 0\n# todo 0\n"
+                )
+            proof = failed_web(root, {}, "B")
+            self.assertEqual(proof["status"], "failed")
+            self.assertEqual(proof["tap"]["fe13"]["failedTests"], [26])
+            self.assertIn("workspace-domains", proof["notRun"])
+            self.assertNotIn("private", json.dumps(proof))
+            for group in "ACD":
+                with self.assertRaises(ValueError):
+                    failed_web(root, {}, group)
+            for extra in ["review.failed", "workspace-domains.json"]:
+                (folder / extra).touch()
+                with self.assertRaises(ValueError):
+                    failed_web(root, {}, "B")
+                (folder / extra).unlink()
+            (folder / "audit.json").rename(folder / "precompression.json")
+            self.assertEqual(failed_web(root, {}, "D")["status"], "failed")
+            (folder / "usage.tap").unlink()
+            with self.assertRaises(ValueError):
+                failed_web(root, {}, "D")
+
     def test_incomplete_audit_is_bound_to_inputs(self):
         locks = {
             "requirements.lock": "1" * 64,

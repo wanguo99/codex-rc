@@ -87,7 +87,7 @@ def failed_python(archive, stamp):
     )
 
 
-def failed_web(archive, stamp):
+def failed_web(archive, stamp, group):
     status = expect(
         checked(archive / "test-frontend.json"),
         **stamp,
@@ -106,7 +106,43 @@ def failed_web(archive, stamp):
             taps[file.stem] = tap(file.read_text(), failed=file.with_suffix(".failed").exists())
     failed = {name for name, record in taps.items() if record.get("failedTests")}
     require(failed and failed == {file.stem for file in folder.glob("*.failed")}, "Failure markers differ")
-    return dict(status="failed", seconds=status["seconds"], exit=1, tap=taps, reports=hashes)
+    record = dict(status="failed", seconds=status["seconds"], exit=1, tap=taps, reports=hashes)
+    if failed == {"fe13"}:
+        # web-tests.sh stops on this suite before running the shared browser probes.
+        expected = {
+            "operations": 108,
+            "conversation": 60,
+            "tasks": 68,
+            "task-review": 28,
+            "usage": 24,
+            "delta": 16,
+            "review": 34,
+            "fe13": 365,
+        }
+        require(
+            group in ("B", "D") and {k: v["tests"] for k, v in taps.items()} == expected,
+            "Incomplete FE13 prefix",
+        )
+        files = {k + ".tap" for k in expected} | {
+            "audit.json" if group == "B" else "precompression.json",
+            "fe13.failed",
+        }
+        require(
+            set(hashes) == files and not (folder / "fe13.failed").stat().st_size, "Unexpected FE13 artifacts"
+        )
+        if group == "B":
+            expect(checked(folder / "audit.json"), status="verified", scanner="npm")
+        record["notRun"] = [
+            "pair_legacy",
+            "test-shared-login",
+            "probe-browser-receipts",
+            "pair_probe",
+            "workspace-domains",
+            "browser",
+        ]
+    else:
+        require({"operations", "workspace-domains"} <= taps.keys(), "Incomplete Web")
+    return record
 
 
 def missing_audit(archive, stamp, locks, group):
@@ -254,7 +290,7 @@ def result(
             results[name] = failed_python(archive, stamp)
             break
         if failed_frontend and name == "frontend":
-            results[name] = failed_web(archive, stamp)
+            results[name] = failed_web(archive, stamp, group)
             results["backend"] = dict(status="not-run")
             break
         suite = "test-" + name
@@ -282,8 +318,8 @@ def result(
                 audit = checked(file)
                 if "status" in audit:
                     expect(audit, status="verified")
-    require({"operations", "workspace-domains"} <= results["frontend"]["tap"].keys(), "Incomplete Web")
     if not failed_frontend:
+        require({"operations", "workspace-domains"} <= results["frontend"]["tap"].keys(), "Incomplete Web")
         require("browser.log" in results["frontend"]["reports"], "Missing workbench")
         if group in "AB":
             require("python" in results["backend"], "Missing Python")
