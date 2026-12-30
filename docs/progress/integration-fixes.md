@@ -65,3 +65,13 @@
 - **建议成功重读后只清除已恢复的读取错误。** H088 在同一账号、目标、代次、会话和当前目标修订上返回有效结果时，更新目标与用量，撤下被本次成功覆盖的旧读取提示。过期、取消或仍无权访问的结果不能清错或重新展示旧内容。
 - F18-096、W19-700 当前保留旧错误。[010 用量检查](https://github.com/wanguo99/codex-rc/blob/17acf9f234c9a2191ea2b77f01a53ca8e215f31a/docs/acceptance/010/goals.jsonl)中 A、C 共 12 次未通过，旧提示残留与用量是否更新应分开核对。新版[按错误来源处理](https://github.com/wanguo99/codex-rc/blob/85902868ee20bcd7247733ec3ba23f9c41fdf8f4/rust-frontend/src/application/queries/taskDetails.ts#L144-L156)。本次保留现行定义与原判。
 - 确认后两套前端分开保存读取错误与仍适用的操作错误，不能按相同文案清除。沿用 H088，无需后端改响应。联调复用[用量用例](https://github.com/wanguo99/codex-rc/blob/85902868ee20bcd7247733ec3ba23f9c41fdf8f4/scripts/frontend_acceptance/goal_usage_pair.mjs#L20-L110)，先读 31，模拟 403 后恢复读到 57，旧读取错误消失。暂停预检同文案失败，静默读到 81 后仍提示操作失败。手动刷新成功可清提示，全程无暂停写入。另测真实操作拒绝和结果待核对，刷新不能把未确认的操作标为成功或重发。
+
+<a id="int-044"></a>
+## INT-044 · FE13-I084 撤销权限与重开草稿（待确认）
+
+[前端问题记录](https://github.com/wanguo99/codex-rc/blob/85902868ee20bcd7247733ec3ba23f9c41fdf8f4/docs/progress/frontend-fe13-issues.jsonl#L84) · [联调分派](https://github.com/wanguo99/codex-rc/blob/17acf9f234c9a2191ea2b77f01a53ca8e215f31a/docs/issues/review.tsv#L45)
+
+- **建议分开判断能否创建目标和能否继续管理对象。** 仍可管理原会话、只失去开工资格时，按 W19-274 保留当前面板中的草稿和原因，禁用“仅创建目标”和“创建并开始”。资格恢复须重新校验并等本人操作。主动关闭结束本次预览，重开从当前授权方案读取。
+- 整体管理权限撤销、身份或目标作用域更换时，建议按 F04-007、W08-032、W19-022、W19-475 和 W19-482 撤下管理入口、预览及其本地草稿，停止旧请求，不再展示旧内容。即使同一授权随后恢复也先重新核验，重开见当前方案，直达详情不带旧稿。与 INT-048 同一有效会话核对期间的目录延迟分开。
+- [两类条件的对照](https://github.com/wanguo99/codex-rc/blob/17acf9f234c9a2191ea2b77f01a53ca8e215f31a/docs/acceptance/014/feedback.md#L97)中只撤开工资格四组各 6/6。撤下管理资格后 [015 B](https://github.com/wanguo99/codex-rc/blob/17acf9f234c9a2191ea2b77f01a53ca8e215f31a/docs/acceptance/015/permission-repeat-B.jsonl) 与 [D](https://github.com/wanguo99/codex-rc/blob/17acf9f234c9a2191ea2b77f01a53ca8e215f31a/docs/acceptance/015/permission-repeat-D.jsonl) 合计 12 次未满足旧预期，原判保留。看不到旧稿不能证明存储已清除。
+- 确认后两套前端对齐 F18-003、F18-027、F18-114。Python 和 Rust 持续核对 H045 投影与实际授权。联调按[重开与同号场景](https://github.com/wanguo99/codex-rc/blob/85902868ee20bcd7247733ec3ba23f9c41fdf8f4/scripts/frontend_acceptance/fe13_goal_scope_pair.mjs#L152-L302)分别验证局部受限、整体撤权、主动关闭、同权恢复、换账号、换代及另一目标同号会话。除投影模拟外还要在隔离环境实际撤权，检查请求、草稿归属与两种按钮，零额外设置、目标写入和启动。
