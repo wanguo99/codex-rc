@@ -1,0 +1,2091 @@
+{
+  "asset": [
+    "RcApp-BNjiJoGt.js",
+    "15a7d205445c38a9bc0a23c3f80399d06a6e27be9118a87c8f282a583f37f791"
+  ],
+  "commit": "64dd52132c04d59bf0239ffd1b07c19b9d74737a",
+  "fixture": "08d9a192712721522633c3819523bdc7b32a429f70b0687428fc6dee7e9659ab",
+  "modes": {
+    "async": {
+      "replays": [
+        {
+          "attempt": 1,
+          "exit": 0,
+          "log": "030b9dd7552f704e17e92fb9885291ad5299b932b5f915c6a04822f225400cad",
+          "observations": [
+            {
+              "callers": [
+                "readProjectDirectory"
+              ],
+              "case": "before",
+              "frames": [
+                [
+                  6485,
+                  7515,
+                  4874,
+                  7768,
+                  33385,
+                  33856
+                ]
+              ],
+              "passed": true,
+              "sequence": [
+                "GET"
+              ]
+            },
+            {
+              "callers": [
+                "readProjectDirectory",
+                "readProjectDirectory"
+              ],
+              "case": "between",
+              "frames": [
+                [
+                  6485,
+                  7515,
+                  4874,
+                  7768,
+                  33385,
+                  33856
+                ],
+                [
+                  6485,
+                  7515,
+                  4874,
+                  7768,
+                  33385,
+                  33856
+                ]
+              ],
+              "passed": true,
+              "sequence": [
+                "GET",
+                "POST offer.txt",
+                "GET"
+              ]
+            },
+            {
+              "callers": [
+                "readProjectDirectory"
+              ],
+              "case": "other thread",
+              "frames": [
+                [
+                  6485,
+                  7515,
+                  4874,
+                  7768,
+                  33385,
+                  33856
+                ]
+              ],
+              "passed": true,
+              "sequence": [
+                "GET"
+              ]
+            },
+            {
+              "callers": [
+                "readProjectDirectory"
+              ],
+              "case": "cancel",
+              "frames": [
+                [
+                  6485,
+                  7515,
+                  4874,
+                  7768,
+                  33385,
+                  33856
+                ]
+              ],
+              "passed": true,
+              "sequence": [
+                "GET"
+              ]
+            }
+          ],
+          "tap": {
+            "cancelled": 0,
+            "fail": 0,
+            "pass": 10,
+            "skipped": 0,
+            "tests": 10,
+            "todo": 0
+          }
+        },
+        {
+          "attempt": 2,
+          "exit": 0,
+          "log": "c6d6e6383fd5ec174b1846ad028be1739f4bddee56a33fcc410111fc0916e680",
+          "observations": [
+            {
+              "callers": [
+                "readProjectDirectory"
+              ],
+              "case": "before",
+              "frames": [
+                [
+                  6485,
+                  7515,
+                  4874,
+                  7768,
+                  33385,
+                  33856
+                ]
+              ],
+              "passed": true,
+              "sequence": [
+                "GET"
+              ]
+            },
+            {
+              "callers": [
+                "readProjectDirectory",
+                "readProjectDirectory"
+              ],
+              "case": "between",
+              "frames": [
+                [
+                  6485,
+                  7515,
+                  4874,
+                  7768,
+                  33385,
+                  33856
+                ],
+                [
+                  6485,
+                  7515,
+                  4874,
+                  7768,
+                  33385,
+                  33856
+                ]
+              ],
+              "passed": true,
+              "sequence": [
+                "GET",
+                "POST offer.txt",
+                "GET"
+              ]
+            },
+            {
+              "callers": [
+                "readProjectDirectory"
+              ],
+              "case": "other thread",
+              "frames": [
+                [
+                  6485,
+                  7515,
+                  4874,
+                  7768,
+                  33385,
+                  33856
+                ]
+              ],
+              "passed": true,
+              "sequence": [
+                "GET"
+              ]
+            },
+            {
+              "callers": [
+                "readProjectDirectory"
+              ],
+              "case": "cancel",
+              "frames": [
+                [
+                  6485,
+                  7515,
+                  4874,
+                  7768,
+                  33385,
+                  33856
+                ]
+              ],
+              "passed": true,
+              "sequence": [
+                "GET"
+              ]
+            }
+          ],
+          "tap": {
+            "cancelled": 0,
+            "fail": 0,
+            "pass": 10,
+            "skipped": 0,
+            "tests": 10,
+            "todo": 0
+          }
+        },
+        {
+          "attempt": 3,
+          "exit": 0,
+          "log": "63f94aaebe161aaeaadbd885db69862ad1f7cedda02b0d8c66d821a4cd6a0ca7",
+          "observations": [
+            {
+              "callers": [
+                "readProjectDirectory"
+              ],
+              "case": "before",
+              "frames": [
+                [
+                  6485,
+                  7515,
+                  4874,
+                  7768,
+                  33385,
+                  33856
+                ]
+              ],
+              "passed": true,
+              "sequence": [
+                "GET"
+              ]
+            },
+            {
+              "callers": [
+                "readProjectDirectory",
+                "readProjectDirectory"
+              ],
+              "case": "between",
+              "frames": [
+                [
+                  6485,
+                  7515,
+                  4874,
+                  7768,
+                  33385,
+                  33856
+                ],
+                [
+                  6485,
+                  7515,
+                  4874,
+                  7768,
+                  33385,
+                  33856
+                ]
+              ],
+              "passed": true,
+              "sequence": [
+                "GET",
+                "POST offer.txt",
+                "GET"
+              ]
+            },
+            {
+              "callers": [
+                "readProjectDirectory"
+              ],
+              "case": "other thread",
+              "frames": [
+                [
+                  6485,
+                  7515,
+                  4874,
+                  7768,
+                  33385,
+                  33856
+                ]
+              ],
+              "passed": true,
+              "sequence": [
+                "GET"
+              ]
+            },
+            {
+              "callers": [
+                "readProjectDirectory"
+              ],
+              "case": "cancel",
+              "frames": [
+                [
+                  6485,
+                  7515,
+                  4874,
+                  7768,
+                  33385,
+                  33856
+                ]
+              ],
+              "passed": true,
+              "sequence": [
+                "GET"
+              ]
+            }
+          ],
+          "tap": {
+            "cancelled": 0,
+            "fail": 0,
+            "pass": 10,
+            "skipped": 0,
+            "tests": 10,
+            "todo": 0
+          }
+        },
+        {
+          "attempt": 4,
+          "exit": 0,
+          "log": "999bdb03c33eef2b29441f1f54b1a276c2608874ce5ca8645c824e58808b507e",
+          "observations": [
+            {
+              "callers": [
+                "readProjectDirectory"
+              ],
+              "case": "before",
+              "frames": [
+                [
+                  6485,
+                  7515,
+                  4874,
+                  7768,
+                  33385,
+                  33856
+                ]
+              ],
+              "passed": true,
+              "sequence": [
+                "GET"
+              ]
+            },
+            {
+              "callers": [
+                "readProjectDirectory",
+                "readProjectDirectory"
+              ],
+              "case": "between",
+              "frames": [
+                [
+                  6485,
+                  7515,
+                  4874,
+                  7768,
+                  33385,
+                  33856
+                ],
+                [
+                  6485,
+                  7515,
+                  4874,
+                  7768,
+                  33385,
+                  33856
+                ]
+              ],
+              "passed": true,
+              "sequence": [
+                "GET",
+                "POST offer.txt",
+                "GET"
+              ]
+            },
+            {
+              "callers": [
+                "readProjectDirectory"
+              ],
+              "case": "other thread",
+              "frames": [
+                [
+                  6485,
+                  7515,
+                  4874,
+                  7768,
+                  33385,
+                  33856
+                ]
+              ],
+              "passed": true,
+              "sequence": [
+                "GET"
+              ]
+            },
+            {
+              "callers": [
+                "readProjectDirectory"
+              ],
+              "case": "cancel",
+              "frames": [
+                [
+                  6485,
+                  7515,
+                  4874,
+                  7768,
+                  33385,
+                  33856
+                ]
+              ],
+              "passed": true,
+              "sequence": [
+                "GET"
+              ]
+            }
+          ],
+          "tap": {
+            "cancelled": 0,
+            "fail": 0,
+            "pass": 10,
+            "skipped": 0,
+            "tests": 10,
+            "todo": 0
+          }
+        },
+        {
+          "attempt": 5,
+          "exit": 0,
+          "log": "0bed5f22a334eb19b992f73fd935523e9c9b74b1df7928a067094883ca22d91b",
+          "observations": [
+            {
+              "callers": [
+                "readProjectDirectory"
+              ],
+              "case": "before",
+              "frames": [
+                [
+                  6485,
+                  7515,
+                  4874,
+                  7768,
+                  33385,
+                  33856
+                ]
+              ],
+              "passed": true,
+              "sequence": [
+                "GET"
+              ]
+            },
+            {
+              "callers": [
+                "readProjectDirectory",
+                "readProjectDirectory"
+              ],
+              "case": "between",
+              "frames": [
+                [
+                  6485,
+                  7515,
+                  4874,
+                  7768,
+                  33385,
+                  33856
+                ],
+                [
+                  6485,
+                  7515,
+                  4874,
+                  7768,
+                  33385,
+                  33856
+                ]
+              ],
+              "passed": true,
+              "sequence": [
+                "GET",
+                "POST offer.txt",
+                "GET"
+              ]
+            },
+            {
+              "callers": [
+                "readProjectDirectory"
+              ],
+              "case": "other thread",
+              "frames": [
+                [
+                  6485,
+                  7515,
+                  4874,
+                  7768,
+                  33385,
+                  33856
+                ]
+              ],
+              "passed": true,
+              "sequence": [
+                "GET"
+              ]
+            },
+            {
+              "callers": [
+                "readProjectDirectory"
+              ],
+              "case": "cancel",
+              "frames": [
+                [
+                  6485,
+                  7515,
+                  4874,
+                  7768,
+                  33385,
+                  33856
+                ]
+              ],
+              "passed": true,
+              "sequence": [
+                "GET"
+              ]
+            }
+          ],
+          "tap": {
+            "cancelled": 0,
+            "fail": 0,
+            "pass": 10,
+            "skipped": 0,
+            "tests": 10,
+            "todo": 0
+          }
+        }
+      ],
+      "source": {
+        "attempts": 5,
+        "batch": "884acbc03ce449da9955d3d41f55c882",
+        "driver": "f99cf4f318ee5242190f42ad28a1eb906a12d0f438075e6a6b590a10d0bc4127",
+        "fixture": "e5d2c9f135792e7fd1a2f06ef897822d3f1acfd27733e769d10723fe94de2fb5",
+        "number": "011",
+        "run": "20261230T033510Z-73039ac0b8e04881beacd3053497cbf6",
+        "web": "659b001754cfcbacbe6ed937cfc79f6545b02a7562a3117237b31ef6a28236d5"
+      }
+    },
+    "asyncRepeat": {
+      "replays": [
+        {
+          "attempt": 1,
+          "exit": 0,
+          "log": "fabd0c93eb060717751bbf50ee067a92dc31ab971710b13572fc40df98ea51e2",
+          "observations": [
+            {
+              "callers": [
+                "readProjectDirectory"
+              ],
+              "case": "before",
+              "frames": [
+                [
+                  6485,
+                  7515,
+                  4874,
+                  7768,
+                  33385,
+                  33856
+                ]
+              ],
+              "passed": true,
+              "sequence": [
+                "GET"
+              ]
+            },
+            {
+              "callers": [
+                "readProjectDirectory",
+                "readProjectDirectory"
+              ],
+              "case": "between",
+              "frames": [
+                [
+                  6485,
+                  7515,
+                  4874,
+                  7768,
+                  33385,
+                  33856
+                ],
+                [
+                  6485,
+                  7515,
+                  4874,
+                  7768,
+                  33385,
+                  33856
+                ]
+              ],
+              "passed": true,
+              "sequence": [
+                "GET",
+                "POST offer.txt",
+                "GET"
+              ]
+            },
+            {
+              "callers": [
+                "readProjectDirectory"
+              ],
+              "case": "other thread",
+              "frames": [
+                [
+                  6485,
+                  7515,
+                  4874,
+                  7768,
+                  33385,
+                  33856
+                ]
+              ],
+              "passed": true,
+              "sequence": [
+                "GET"
+              ]
+            },
+            {
+              "callers": [
+                "readProjectDirectory"
+              ],
+              "case": "cancel",
+              "frames": [
+                [
+                  6485,
+                  7515,
+                  4874,
+                  7768,
+                  33385,
+                  33856
+                ]
+              ],
+              "passed": true,
+              "sequence": [
+                "GET"
+              ]
+            }
+          ],
+          "tap": {
+            "cancelled": 0,
+            "fail": 0,
+            "pass": 10,
+            "skipped": 0,
+            "tests": 10,
+            "todo": 0
+          }
+        },
+        {
+          "attempt": 2,
+          "exit": 0,
+          "log": "7bcf0497a40376fe06f9d1aff168dae4cca1051a4918ba9ac790bb42526d76ef",
+          "observations": [
+            {
+              "callers": [
+                "readProjectDirectory"
+              ],
+              "case": "before",
+              "frames": [
+                [
+                  6485,
+                  7515,
+                  4874,
+                  7768,
+                  33385,
+                  33856
+                ]
+              ],
+              "passed": true,
+              "sequence": [
+                "GET"
+              ]
+            },
+            {
+              "callers": [
+                "readProjectDirectory",
+                "readProjectDirectory"
+              ],
+              "case": "between",
+              "frames": [
+                [
+                  6485,
+                  7515,
+                  4874,
+                  7768,
+                  33385,
+                  33856
+                ],
+                [
+                  6485,
+                  7515,
+                  4874,
+                  7768,
+                  33385,
+                  33856
+                ]
+              ],
+              "passed": true,
+              "sequence": [
+                "GET",
+                "POST offer.txt",
+                "GET"
+              ]
+            },
+            {
+              "callers": [
+                "readProjectDirectory"
+              ],
+              "case": "other thread",
+              "frames": [
+                [
+                  6485,
+                  7515,
+                  4874,
+                  7768,
+                  33385,
+                  33856
+                ]
+              ],
+              "passed": true,
+              "sequence": [
+                "GET"
+              ]
+            },
+            {
+              "callers": [
+                "readProjectDirectory"
+              ],
+              "case": "cancel",
+              "frames": [
+                [
+                  6485,
+                  7515,
+                  4874,
+                  7768,
+                  33385,
+                  33856
+                ]
+              ],
+              "passed": true,
+              "sequence": [
+                "GET"
+              ]
+            }
+          ],
+          "tap": {
+            "cancelled": 0,
+            "fail": 0,
+            "pass": 10,
+            "skipped": 0,
+            "tests": 10,
+            "todo": 0
+          }
+        },
+        {
+          "attempt": 3,
+          "exit": 0,
+          "log": "9a51e0542fe967f7028a9939775bcbcf24063f47a253143dfc303135f2267239",
+          "observations": [
+            {
+              "callers": [
+                "readProjectDirectory"
+              ],
+              "case": "before",
+              "frames": [
+                [
+                  6485,
+                  7515,
+                  4874,
+                  7768,
+                  33385,
+                  33856
+                ]
+              ],
+              "passed": true,
+              "sequence": [
+                "GET"
+              ]
+            },
+            {
+              "callers": [
+                "readProjectDirectory",
+                "readProjectDirectory"
+              ],
+              "case": "between",
+              "frames": [
+                [
+                  6485,
+                  7515,
+                  4874,
+                  7768,
+                  33385,
+                  33856
+                ],
+                [
+                  6485,
+                  7515,
+                  4874,
+                  7768,
+                  33385,
+                  33856
+                ]
+              ],
+              "passed": true,
+              "sequence": [
+                "GET",
+                "POST offer.txt",
+                "GET"
+              ]
+            },
+            {
+              "callers": [
+                "readProjectDirectory"
+              ],
+              "case": "other thread",
+              "frames": [
+                [
+                  6485,
+                  7515,
+                  4874,
+                  7768,
+                  33385,
+                  33856
+                ]
+              ],
+              "passed": true,
+              "sequence": [
+                "GET"
+              ]
+            },
+            {
+              "callers": [
+                "readProjectDirectory"
+              ],
+              "case": "cancel",
+              "frames": [
+                [
+                  6485,
+                  7515,
+                  4874,
+                  7768,
+                  33385,
+                  33856
+                ]
+              ],
+              "passed": true,
+              "sequence": [
+                "GET"
+              ]
+            }
+          ],
+          "tap": {
+            "cancelled": 0,
+            "fail": 0,
+            "pass": 10,
+            "skipped": 0,
+            "tests": 10,
+            "todo": 0
+          }
+        },
+        {
+          "attempt": 4,
+          "exit": 0,
+          "log": "38d82b5a09025bb68678427cc708abfdca172e26863b325f75f9d518d2caa285",
+          "observations": [
+            {
+              "callers": [
+                "readProjectDirectory"
+              ],
+              "case": "before",
+              "frames": [
+                [
+                  6485,
+                  7515,
+                  4874,
+                  7768,
+                  33385,
+                  33856
+                ]
+              ],
+              "passed": true,
+              "sequence": [
+                "GET"
+              ]
+            },
+            {
+              "callers": [
+                "readProjectDirectory",
+                "readProjectDirectory"
+              ],
+              "case": "between",
+              "frames": [
+                [
+                  6485,
+                  7515,
+                  4874,
+                  7768,
+                  33385,
+                  33856
+                ],
+                [
+                  6485,
+                  7515,
+                  4874,
+                  7768,
+                  33385,
+                  33856
+                ]
+              ],
+              "passed": true,
+              "sequence": [
+                "GET",
+                "POST offer.txt",
+                "GET"
+              ]
+            },
+            {
+              "callers": [
+                "readProjectDirectory"
+              ],
+              "case": "other thread",
+              "frames": [
+                [
+                  6485,
+                  7515,
+                  4874,
+                  7768,
+                  33385,
+                  33856
+                ]
+              ],
+              "passed": true,
+              "sequence": [
+                "GET"
+              ]
+            },
+            {
+              "callers": [
+                "readProjectDirectory"
+              ],
+              "case": "cancel",
+              "frames": [
+                [
+                  6485,
+                  7515,
+                  4874,
+                  7768,
+                  33385,
+                  33856
+                ]
+              ],
+              "passed": true,
+              "sequence": [
+                "GET"
+              ]
+            }
+          ],
+          "tap": {
+            "cancelled": 0,
+            "fail": 0,
+            "pass": 10,
+            "skipped": 0,
+            "tests": 10,
+            "todo": 0
+          }
+        },
+        {
+          "attempt": 5,
+          "exit": 0,
+          "log": "b40b2418781a20d02a3a8ec9a6a93209ce334351683b3feb80181578b1dd5ceb",
+          "observations": [
+            {
+              "callers": [
+                "readProjectDirectory"
+              ],
+              "case": "before",
+              "frames": [
+                [
+                  6485,
+                  7515,
+                  4874,
+                  7768,
+                  33385,
+                  33856
+                ]
+              ],
+              "passed": true,
+              "sequence": [
+                "GET"
+              ]
+            },
+            {
+              "callers": [
+                "readProjectDirectory",
+                "readProjectDirectory"
+              ],
+              "case": "between",
+              "frames": [
+                [
+                  6485,
+                  7515,
+                  4874,
+                  7768,
+                  33385,
+                  33856
+                ],
+                [
+                  6485,
+                  7515,
+                  4874,
+                  7768,
+                  33385,
+                  33856
+                ]
+              ],
+              "passed": true,
+              "sequence": [
+                "GET",
+                "POST offer.txt",
+                "GET"
+              ]
+            },
+            {
+              "callers": [
+                "readProjectDirectory"
+              ],
+              "case": "other thread",
+              "frames": [
+                [
+                  6485,
+                  7515,
+                  4874,
+                  7768,
+                  33385,
+                  33856
+                ]
+              ],
+              "passed": true,
+              "sequence": [
+                "GET"
+              ]
+            },
+            {
+              "callers": [
+                "readCommandControl"
+              ],
+              "case": "cancel",
+              "frames": [
+                [
+                  6485,
+                  7515,
+                  4874,
+                  7768,
+                  33385,
+                  34996
+                ]
+              ],
+              "passed": true,
+              "sequence": [
+                "GET"
+              ]
+            }
+          ],
+          "tap": {
+            "cancelled": 0,
+            "fail": 0,
+            "pass": 10,
+            "skipped": 0,
+            "tests": 10,
+            "todo": 0
+          }
+        }
+      ],
+      "source": {
+        "attempts": 5,
+        "batch": "884acbc03ce449da9955d3d41f55c882",
+        "driver": "f99cf4f318ee5242190f42ad28a1eb906a12d0f438075e6a6b590a10d0bc4127",
+        "fixture": "e5d2c9f135792e7fd1a2f06ef897822d3f1acfd27733e769d10723fe94de2fb5",
+        "number": "011",
+        "run": "20261230T033510Z-73039ac0b8e04881beacd3053497cbf6",
+        "web": "659b001754cfcbacbe6ed937cfc79f6545b02a7562a3117237b31ef6a28236d5"
+      }
+    },
+    "network": {
+      "replays": [
+        {
+          "attempt": 1,
+          "exit": 0,
+          "log": "688c8e26d1af5b6f088ba7c2adeca127b7bb8dddf05452fe64921cfccec9dedf",
+          "observations": [
+            {
+              "callers": [
+                "unresolved"
+              ],
+              "case": "before",
+              "frames": [
+                [
+                  6485,
+                  7515
+                ]
+              ],
+              "passed": true,
+              "sequence": [
+                "GET"
+              ]
+            },
+            {
+              "callers": [
+                "unresolved",
+                "unresolved"
+              ],
+              "case": "between",
+              "frames": [
+                [
+                  6485,
+                  7515
+                ],
+                [
+                  6485,
+                  7515
+                ]
+              ],
+              "passed": true,
+              "sequence": [
+                "GET",
+                "POST offer.txt",
+                "GET"
+              ]
+            },
+            {
+              "callers": [
+                "unresolved"
+              ],
+              "case": "other thread",
+              "frames": [
+                [
+                  6485,
+                  7515
+                ]
+              ],
+              "passed": true,
+              "sequence": [
+                "GET"
+              ]
+            },
+            {
+              "callers": [
+                "unresolved"
+              ],
+              "case": "cancel",
+              "frames": [
+                [
+                  6485,
+                  7515
+                ]
+              ],
+              "passed": true,
+              "sequence": [
+                "GET"
+              ]
+            }
+          ],
+          "tap": {
+            "cancelled": 0,
+            "fail": 0,
+            "pass": 10,
+            "skipped": 0,
+            "tests": 10,
+            "todo": 0
+          }
+        },
+        {
+          "attempt": 2,
+          "exit": 1,
+          "log": "03433b47b0fa258a0b3001bdb06d8cbc79ecda940b89f9cf26654087b72fc6ca",
+          "observations": [
+            {
+              "callers": [
+                "unresolved"
+              ],
+              "case": "before",
+              "frames": [
+                [
+                  6485,
+                  7515
+                ]
+              ],
+              "passed": true,
+              "sequence": [
+                "GET"
+              ]
+            },
+            {
+              "callers": [
+                "unresolved",
+                "unresolved",
+                "unresolved"
+              ],
+              "case": "between",
+              "frames": [
+                [
+                  6485,
+                  7515
+                ],
+                [
+                  6485,
+                  7515
+                ],
+                [
+                  6485,
+                  7515
+                ]
+              ],
+              "passed": false,
+              "sequence": [
+                "GET",
+                "POST offer.txt",
+                "GET",
+                "GET"
+              ]
+            },
+            {
+              "callers": [
+                "unresolved"
+              ],
+              "case": "other thread",
+              "frames": [
+                [
+                  6485,
+                  7515
+                ]
+              ],
+              "passed": true,
+              "sequence": [
+                "GET"
+              ]
+            },
+            {
+              "callers": [
+                "unresolved"
+              ],
+              "case": "cancel",
+              "frames": [
+                [
+                  6485,
+                  7515
+                ]
+              ],
+              "passed": true,
+              "sequence": [
+                "GET"
+              ]
+            }
+          ],
+          "tap": {
+            "cancelled": 0,
+            "fail": 1,
+            "failedTests": [
+              8
+            ],
+            "pass": 9,
+            "skipped": 0,
+            "tests": 10,
+            "todo": 0
+          }
+        },
+        {
+          "attempt": 3,
+          "exit": 0,
+          "log": "0dd8598c934fa9f12e1451dc21832fba0aac801a9a70bcd3f69f54da89f1578b",
+          "observations": [
+            {
+              "callers": [
+                "unresolved"
+              ],
+              "case": "before",
+              "frames": [
+                [
+                  6485,
+                  7515
+                ]
+              ],
+              "passed": true,
+              "sequence": [
+                "GET"
+              ]
+            },
+            {
+              "callers": [
+                "unresolved",
+                "unresolved"
+              ],
+              "case": "between",
+              "frames": [
+                [
+                  6485,
+                  7515
+                ],
+                [
+                  6485,
+                  7515
+                ]
+              ],
+              "passed": true,
+              "sequence": [
+                "GET",
+                "POST offer.txt",
+                "GET"
+              ]
+            },
+            {
+              "callers": [
+                "unresolved"
+              ],
+              "case": "other thread",
+              "frames": [
+                [
+                  6485,
+                  7515
+                ]
+              ],
+              "passed": true,
+              "sequence": [
+                "GET"
+              ]
+            },
+            {
+              "callers": [
+                "unresolved"
+              ],
+              "case": "cancel",
+              "frames": [
+                [
+                  6485,
+                  7515
+                ]
+              ],
+              "passed": true,
+              "sequence": [
+                "GET"
+              ]
+            }
+          ],
+          "tap": {
+            "cancelled": 0,
+            "fail": 0,
+            "pass": 10,
+            "skipped": 0,
+            "tests": 10,
+            "todo": 0
+          }
+        },
+        {
+          "attempt": 4,
+          "exit": 0,
+          "log": "d410f0a293af91ffc67ec53d75adfc111b7781712c7a24633c35137e892bd1a7",
+          "observations": [
+            {
+              "callers": [
+                "unresolved"
+              ],
+              "case": "before",
+              "frames": [
+                [
+                  6485,
+                  7515
+                ]
+              ],
+              "passed": true,
+              "sequence": [
+                "GET"
+              ]
+            },
+            {
+              "callers": [
+                "unresolved",
+                "unresolved"
+              ],
+              "case": "between",
+              "frames": [
+                [
+                  6485,
+                  7515
+                ],
+                [
+                  6485,
+                  7515
+                ]
+              ],
+              "passed": true,
+              "sequence": [
+                "GET",
+                "POST offer.txt",
+                "GET"
+              ]
+            },
+            {
+              "callers": [
+                "unresolved"
+              ],
+              "case": "other thread",
+              "frames": [
+                [
+                  6485,
+                  7515
+                ]
+              ],
+              "passed": true,
+              "sequence": [
+                "GET"
+              ]
+            },
+            {
+              "callers": [
+                "unresolved"
+              ],
+              "case": "cancel",
+              "frames": [
+                [
+                  6485,
+                  7515
+                ]
+              ],
+              "passed": true,
+              "sequence": [
+                "GET"
+              ]
+            }
+          ],
+          "tap": {
+            "cancelled": 0,
+            "fail": 0,
+            "pass": 10,
+            "skipped": 0,
+            "tests": 10,
+            "todo": 0
+          }
+        },
+        {
+          "attempt": 5,
+          "exit": 0,
+          "log": "bf5a032a9a05abd1ea361f63e8763d41e521015eea1451ef8846979158781273",
+          "observations": [
+            {
+              "callers": [
+                "unresolved"
+              ],
+              "case": "before",
+              "frames": [
+                [
+                  6485,
+                  7515
+                ]
+              ],
+              "passed": true,
+              "sequence": [
+                "GET"
+              ]
+            },
+            {
+              "callers": [
+                "unresolved",
+                "unresolved"
+              ],
+              "case": "between",
+              "frames": [
+                [
+                  6485,
+                  7515
+                ],
+                [
+                  6485,
+                  7515
+                ]
+              ],
+              "passed": true,
+              "sequence": [
+                "GET",
+                "POST offer.txt",
+                "GET"
+              ]
+            },
+            {
+              "callers": [
+                "unresolved"
+              ],
+              "case": "other thread",
+              "frames": [
+                [
+                  6485,
+                  7515
+                ]
+              ],
+              "passed": true,
+              "sequence": [
+                "GET"
+              ]
+            },
+            {
+              "callers": [
+                "unresolved"
+              ],
+              "case": "cancel",
+              "frames": [
+                [
+                  6485,
+                  7515
+                ]
+              ],
+              "passed": true,
+              "sequence": [
+                "GET"
+              ]
+            }
+          ],
+          "tap": {
+            "cancelled": 0,
+            "fail": 0,
+            "pass": 10,
+            "skipped": 0,
+            "tests": 10,
+            "todo": 0
+          }
+        }
+      ],
+      "source": {
+        "attempts": 5,
+        "batch": "884acbc03ce449da9955d3d41f55c882",
+        "driver": "a61a938daada65f3212a6414efbf07734b566a4f0ca35a5f55487ead51347938",
+        "fixture": "7b837535bae66a5c1f7215a30c9a4e1b5535dea249c8c8384fee0932d5d8f3dd",
+        "number": "011",
+        "run": "20261230T033510Z-73039ac0b8e04881beacd3053497cbf6",
+        "web": "659b001754cfcbacbe6ed937cfc79f6545b02a7562a3117237b31ef6a28236d5"
+      }
+    },
+    "stack": {
+      "replays": [
+        {
+          "attempt": 1,
+          "exit": 0,
+          "log": "3863af08a9fac7f5c39ed8448f9bd4d7f594d2a5e4ddd4090e9681e8428baa6c",
+          "observations": [
+            {
+              "callers": [
+                "readProjectDirectory"
+              ],
+              "case": "before",
+              "frames": [
+                [
+                  6485,
+                  7515,
+                  4868,
+                  33379,
+                  33850
+                ]
+              ],
+              "passed": true,
+              "sequence": [
+                "GET"
+              ]
+            },
+            {
+              "callers": [
+                "readProjectDirectory",
+                "readProjectDirectory"
+              ],
+              "case": "between",
+              "frames": [
+                [
+                  6485,
+                  7515,
+                  4868,
+                  33379,
+                  33850
+                ],
+                [
+                  6485,
+                  7515,
+                  4868,
+                  33379,
+                  33850
+                ]
+              ],
+              "passed": true,
+              "sequence": [
+                "GET",
+                "POST offer.txt",
+                "GET"
+              ]
+            },
+            {
+              "callers": [
+                "readProjectDirectory"
+              ],
+              "case": "other thread",
+              "frames": [
+                [
+                  6485,
+                  7515,
+                  4868,
+                  33379,
+                  33850
+                ]
+              ],
+              "passed": true,
+              "sequence": [
+                "GET"
+              ]
+            },
+            {
+              "callers": [
+                "readProjectDirectory"
+              ],
+              "case": "cancel",
+              "frames": [
+                [
+                  6485,
+                  7515,
+                  4868,
+                  33379,
+                  33850
+                ]
+              ],
+              "passed": true,
+              "sequence": [
+                "GET"
+              ]
+            }
+          ],
+          "tap": {
+            "cancelled": 0,
+            "fail": 0,
+            "pass": 10,
+            "skipped": 0,
+            "tests": 10,
+            "todo": 0
+          }
+        },
+        {
+          "attempt": 2,
+          "exit": 0,
+          "log": "85b98cc77cc5ab4a15d0c37f144ad0c3075a033ab0efbcbc7fb7e54ab91c288c",
+          "observations": [
+            {
+              "callers": [
+                "readCommandControl"
+              ],
+              "case": "before",
+              "frames": [
+                [
+                  6485,
+                  7515,
+                  4868,
+                  33379,
+                  34977
+                ]
+              ],
+              "passed": true,
+              "sequence": [
+                "GET"
+              ]
+            },
+            {
+              "callers": [
+                "readProjectDirectory",
+                "readProjectDirectory"
+              ],
+              "case": "between",
+              "frames": [
+                [
+                  6485,
+                  7515,
+                  4868,
+                  33379,
+                  33850
+                ],
+                [
+                  6485,
+                  7515,
+                  4868,
+                  33379,
+                  33850
+                ]
+              ],
+              "passed": true,
+              "sequence": [
+                "GET",
+                "POST offer.txt",
+                "GET"
+              ]
+            },
+            {
+              "callers": [
+                "readProjectDirectory"
+              ],
+              "case": "other thread",
+              "frames": [
+                [
+                  6485,
+                  7515,
+                  4868,
+                  33379,
+                  33850
+                ]
+              ],
+              "passed": true,
+              "sequence": [
+                "GET"
+              ]
+            },
+            {
+              "callers": [
+                "readProjectDirectory"
+              ],
+              "case": "cancel",
+              "frames": [
+                [
+                  6485,
+                  7515,
+                  4868,
+                  33379,
+                  33850
+                ]
+              ],
+              "passed": true,
+              "sequence": [
+                "GET"
+              ]
+            }
+          ],
+          "tap": {
+            "cancelled": 0,
+            "fail": 0,
+            "pass": 10,
+            "skipped": 0,
+            "tests": 10,
+            "todo": 0
+          }
+        },
+        {
+          "attempt": 3,
+          "exit": 1,
+          "log": "519ef7568c2bb79e3dd8ce5027f4d548543928d8d18dd70fc68f03b3ee0646e0",
+          "observations": [
+            {
+              "callers": [
+                "readProjectDirectory"
+              ],
+              "case": "before",
+              "frames": [
+                [
+                  6485,
+                  7515,
+                  4868,
+                  33379,
+                  33850
+                ]
+              ],
+              "passed": true,
+              "sequence": [
+                "GET"
+              ]
+            },
+            {
+              "callers": [
+                "readProjectDirectory",
+                "readProjectDirectory",
+                "readCommandControl"
+              ],
+              "case": "between",
+              "frames": [
+                [
+                  6485,
+                  7515,
+                  4868,
+                  33379,
+                  33850
+                ],
+                [
+                  6485,
+                  7515,
+                  4868,
+                  33379,
+                  33850
+                ],
+                [
+                  6485,
+                  7515,
+                  4868,
+                  33379,
+                  34977
+                ]
+              ],
+              "passed": false,
+              "sequence": [
+                "GET",
+                "POST offer.txt",
+                "GET",
+                "GET"
+              ]
+            },
+            {
+              "callers": [
+                "readProjectDirectory",
+                "readCommandControl"
+              ],
+              "case": "other thread",
+              "frames": [
+                [
+                  6485,
+                  7515,
+                  4868,
+                  33379,
+                  33850
+                ],
+                [
+                  6485,
+                  7515,
+                  4868,
+                  33379,
+                  34977
+                ]
+              ],
+              "passed": false,
+              "sequence": [
+                "GET",
+                "GET"
+              ]
+            },
+            {
+              "callers": [
+                "readProjectDirectory"
+              ],
+              "case": "cancel",
+              "frames": [
+                [
+                  6485,
+                  7515,
+                  4868,
+                  33379,
+                  33850
+                ]
+              ],
+              "passed": true,
+              "sequence": [
+                "GET"
+              ]
+            }
+          ],
+          "tap": {
+            "cancelled": 0,
+            "fail": 2,
+            "failedTests": [
+              8,
+              9
+            ],
+            "pass": 8,
+            "skipped": 0,
+            "tests": 10,
+            "todo": 0
+          }
+        },
+        {
+          "attempt": 4,
+          "exit": 0,
+          "log": "cdd9d234958a87f267e3754d241e296f1827242419ce8f2a1ed69f49b1ac5a95",
+          "observations": [
+            {
+              "callers": [
+                "readProjectDirectory"
+              ],
+              "case": "before",
+              "frames": [
+                [
+                  6485,
+                  7515,
+                  4868,
+                  33379,
+                  33850
+                ]
+              ],
+              "passed": true,
+              "sequence": [
+                "GET"
+              ]
+            },
+            {
+              "callers": [
+                "readProjectDirectory",
+                "readProjectDirectory"
+              ],
+              "case": "between",
+              "frames": [
+                [
+                  6485,
+                  7515,
+                  4868,
+                  33379,
+                  33850
+                ],
+                [
+                  6485,
+                  7515,
+                  4868,
+                  33379,
+                  33850
+                ]
+              ],
+              "passed": true,
+              "sequence": [
+                "GET",
+                "POST offer.txt",
+                "GET"
+              ]
+            },
+            {
+              "callers": [
+                "readProjectDirectory"
+              ],
+              "case": "other thread",
+              "frames": [
+                [
+                  6485,
+                  7515,
+                  4868,
+                  33379,
+                  33850
+                ]
+              ],
+              "passed": true,
+              "sequence": [
+                "GET"
+              ]
+            },
+            {
+              "callers": [
+                "readProjectDirectory"
+              ],
+              "case": "cancel",
+              "frames": [
+                [
+                  6485,
+                  7515,
+                  4868,
+                  33379,
+                  33850
+                ]
+              ],
+              "passed": true,
+              "sequence": [
+                "GET"
+              ]
+            }
+          ],
+          "tap": {
+            "cancelled": 0,
+            "fail": 0,
+            "pass": 10,
+            "skipped": 0,
+            "tests": 10,
+            "todo": 0
+          }
+        },
+        {
+          "attempt": 5,
+          "exit": 0,
+          "log": "3c7ae2cda8ba9d4b0cb2efb9092becca23edad4dcd8986b83f1a3e2ecba4c9f2",
+          "observations": [
+            {
+              "callers": [
+                "readProjectDirectory"
+              ],
+              "case": "before",
+              "frames": [
+                [
+                  6485,
+                  7515,
+                  4868,
+                  33379,
+                  33850
+                ]
+              ],
+              "passed": true,
+              "sequence": [
+                "GET"
+              ]
+            },
+            {
+              "callers": [
+                "readProjectDirectory",
+                "readProjectDirectory"
+              ],
+              "case": "between",
+              "frames": [
+                [
+                  6485,
+                  7515,
+                  4868,
+                  33379,
+                  33850
+                ],
+                [
+                  6485,
+                  7515,
+                  4868,
+                  33379,
+                  33850
+                ]
+              ],
+              "passed": true,
+              "sequence": [
+                "GET",
+                "POST offer.txt",
+                "GET"
+              ]
+            },
+            {
+              "callers": [
+                "readProjectDirectory"
+              ],
+              "case": "other thread",
+              "frames": [
+                [
+                  6485,
+                  7515,
+                  4868,
+                  33379,
+                  33850
+                ]
+              ],
+              "passed": true,
+              "sequence": [
+                "GET"
+              ]
+            },
+            {
+              "callers": [
+                "readProjectDirectory"
+              ],
+              "case": "cancel",
+              "frames": [
+                [
+                  6485,
+                  7515,
+                  4868,
+                  33379,
+                  33850
+                ]
+              ],
+              "passed": true,
+              "sequence": [
+                "GET"
+              ]
+            }
+          ],
+          "tap": {
+            "cancelled": 0,
+            "fail": 0,
+            "pass": 10,
+            "skipped": 0,
+            "tests": 10,
+            "todo": 0
+          }
+        }
+      ],
+      "source": {
+        "attempts": 5,
+        "batch": "884acbc03ce449da9955d3d41f55c882",
+        "driver": "bd2075aeb29ebdadb56a8abd429e7ed4ae67c90ba63fa24993ce1f519550f80e",
+        "fixture": "41947902f59bc435e4195c3d6521e72896e6ffa605c1e881fcf6b1cb62e3b1cb",
+        "number": "011",
+        "run": "20261230T033510Z-73039ac0b8e04881beacd3053497cbf6",
+        "web": "659b001754cfcbacbe6ed937cfc79f6545b02a7562a3117237b31ef6a28236d5"
+      }
+    }
+  },
+  "reader": "f15d83f6d6a6647dda168d5ed26496d49e2ccbb850d02847d6f5c0a78420fdbb",
+  "runtime": false,
+  "scope": "chromium-mock"
+}

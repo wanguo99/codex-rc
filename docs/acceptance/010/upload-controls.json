@@ -1,0 +1,213 @@
+{
+  "batch": "98c1af6c168e4b39a98d1f5aa26a67f4",
+  "commit": "7b73c57cfefd52cd07a0a1e485b2f6ae6a04360f",
+  "group": "B",
+  "initial010": {
+    "case": "before",
+    "expected": [
+      "GET"
+    ],
+    "observed": [
+      "GET",
+      "GET"
+    ],
+    "sha256": "4a5ea4df03f41523b38bccf97736f7c28538731f0dc847827fd1af67789b4cf1",
+    "tests": {
+      "cancelled": 0,
+      "fail": 1,
+      "failedTests": [
+        319
+      ],
+      "pass": 374,
+      "skipped": 0,
+      "tests": 375,
+      "todo": 0
+    }
+  },
+  "run": "20261230T031505Z-3cd723676e9f4726945baf8c5933d893",
+  "runs": [
+    {
+      "attempt": 1,
+      "counts": {
+        "cancelled": 0,
+        "fail": 0,
+        "pass": 10,
+        "skipped": 0,
+        "tests": 10,
+        "todo": 0
+      },
+      "engine": "chromium",
+      "exit": 0,
+      "sha256": "7472dc3f2e0b90c6356276148862385804c84b6a8a9db120e61a0fa140c8bed1",
+      "source": "08d9a192712721522633c3819523bdc7b32a429f70b0687428fc6dee7e9659ab",
+      "test": "frontend/tests/fe13/upload-catalog-race.test.mjs"
+    },
+    {
+      "assertions": [
+        {
+          "case": "between",
+          "expected": [
+            "GET",
+            "POST offer.txt",
+            "GET"
+          ],
+          "observed": [
+            "GET",
+            "POST offer.txt",
+            "GET",
+            "GET"
+          ]
+        }
+      ],
+      "attempt": 2,
+      "counts": {
+        "cancelled": 0,
+        "fail": 1,
+        "failedTests": [
+          8
+        ],
+        "pass": 9,
+        "skipped": 0,
+        "tests": 10,
+        "todo": 0
+      },
+      "engine": "chromium",
+      "exit": 1,
+      "sha256": "7c6faac3155f62d90397ef5f1415c5e72fb22fae63342e0efc8e80e0a4f1e43f",
+      "source": "08d9a192712721522633c3819523bdc7b32a429f70b0687428fc6dee7e9659ab",
+      "test": "frontend/tests/fe13/upload-catalog-race.test.mjs"
+    },
+    {
+      "assertions": [
+        {
+          "case": "before",
+          "expected": [
+            "GET"
+          ],
+          "observed": [
+            "GET",
+            "GET"
+          ]
+        }
+      ],
+      "attempt": 3,
+      "counts": {
+        "cancelled": 0,
+        "fail": 1,
+        "failedTests": [
+          7
+        ],
+        "pass": 9,
+        "skipped": 0,
+        "tests": 10,
+        "todo": 0
+      },
+      "engine": "chromium",
+      "exit": 1,
+      "sha256": "938aef9ca62b6139bf80ffa348b5c52700c56e55b42965de186d7a3ecdc5b508",
+      "source": "08d9a192712721522633c3819523bdc7b32a429f70b0687428fc6dee7e9659ab",
+      "test": "frontend/tests/fe13/upload-catalog-race.test.mjs"
+    },
+    {
+      "attempt": 1,
+      "counts": {
+        "cancelled": 0,
+        "fail": 0,
+        "pass": 10,
+        "skipped": 0,
+        "tests": 10,
+        "todo": 0
+      },
+      "engine": "firefox",
+      "exit": 0,
+      "sha256": "8c5b3cf41e36b1efbb31705095672c514b66d2e7ba571d80223270fc09822787",
+      "source": "08d9a192712721522633c3819523bdc7b32a429f70b0687428fc6dee7e9659ab",
+      "test": "frontend/tests/fe13/upload-catalog-race.test.mjs"
+    },
+    {
+      "attempt": 2,
+      "counts": {
+        "cancelled": 0,
+        "fail": 0,
+        "pass": 10,
+        "skipped": 0,
+        "tests": 10,
+        "todo": 0
+      },
+      "engine": "firefox",
+      "exit": 0,
+      "sha256": "45228499751c505ddac0412723a8331ec56ee6d4294f35f4d69b7fe0e5a56a4b",
+      "source": "08d9a192712721522633c3819523bdc7b32a429f70b0687428fc6dee7e9659ab",
+      "test": "frontend/tests/fe13/upload-catalog-race.test.mjs"
+    },
+    {
+      "attempt": 3,
+      "counts": {
+        "cancelled": 0,
+        "fail": 0,
+        "pass": 10,
+        "skipped": 0,
+        "tests": 10,
+        "todo": 0
+      },
+      "engine": "firefox",
+      "exit": 0,
+      "sha256": "252200d5ea48a540e0052c2d0d0abebd4de8ce4c1422cf4244e8fe3559567998",
+      "source": "08d9a192712721522633c3819523bdc7b32a429f70b0687428fc6dee7e9659ab",
+      "test": "frontend/tests/fe13/upload-catalog-race.test.mjs"
+    },
+    {
+      "attempt": 1,
+      "counts": {
+        "cancelled": 0,
+        "fail": 0,
+        "pass": 10,
+        "skipped": 0,
+        "tests": 10,
+        "todo": 0
+      },
+      "engine": "webkit",
+      "exit": 0,
+      "sha256": "67c13d3b5b93f51f3d81b1ae960b426b38905e3096185c54cd4cf43a0afd00b5",
+      "source": "08d9a192712721522633c3819523bdc7b32a429f70b0687428fc6dee7e9659ab",
+      "test": "frontend/tests/fe13/upload-catalog-race.test.mjs"
+    },
+    {
+      "attempt": 2,
+      "counts": {
+        "cancelled": 0,
+        "fail": 0,
+        "pass": 10,
+        "skipped": 0,
+        "tests": 10,
+        "todo": 0
+      },
+      "engine": "webkit",
+      "exit": 0,
+      "sha256": "52440f9774b3c15de2ecbb2cc13aced65ec279b48da533d5239f8bed5bff6ad9",
+      "source": "08d9a192712721522633c3819523bdc7b32a429f70b0687428fc6dee7e9659ab",
+      "test": "frontend/tests/fe13/upload-catalog-race.test.mjs"
+    },
+    {
+      "attempt": 3,
+      "counts": {
+        "cancelled": 0,
+        "fail": 0,
+        "pass": 10,
+        "skipped": 0,
+        "tests": 10,
+        "todo": 0
+      },
+      "engine": "webkit",
+      "exit": 0,
+      "sha256": "a07e5bc467d4d05d85f4f8820eb34861692219c2fea6e7ef8b2cefe4dfeb4ef4",
+      "source": "08d9a192712721522633c3819523bdc7b32a429f70b0687428fc6dee7e9659ab",
+      "test": "frontend/tests/fe13/upload-catalog-race.test.mjs"
+    }
+  ],
+  "runtime": false,
+  "scope": "mock",
+  "tool": "fe7fbacd54add111a6216c71d43192ed41f55d69afe619eca0268c1e5c0de975",
+  "verifiedBy": "3c31c55e1148228741ce3af5587fc6d925682e65a52f5ca28e98d677fbdbd58b",
+  "web": "8e5be44789a1faf53ab79810cad78cab7a8e124f1109246e5b90770ed80dc02e"
+}

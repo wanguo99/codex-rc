@@ -87,7 +87,7 @@ def failed_python(archive, stamp):
     )
 
 
-def failed_web(archive, stamp, group):
+def failed_web(archive, stamp, group, batch):
     status = expect(
         checked(archive / "test-frontend.json"),
         **stamp,
@@ -109,15 +109,20 @@ def failed_web(archive, stamp, group):
     record = dict(status="failed", seconds=status["seconds"], exit=1, tap=taps, reports=hashes)
     if failed == {"fe13"}:
         # web-tests.sh stops on this suite before running the shared browser probes.
+        sizes = {
+            "379405bc89bb4cb18ccf9836a9aca5b5": (108, 365),
+            "98c1af6c168e4b39a98d1f5aa26a67f4": (110, 375),
+        }
+        require(batch in sizes, "Review the failed FE13 suite for this build")
         expected = {
-            "operations": 108,
+            "operations": sizes[batch][0],
             "conversation": 60,
             "tasks": 68,
             "task-review": 28,
             "usage": 24,
             "delta": 16,
             "review": 34,
-            "fe13": 365,
+            "fe13": sizes[batch][1],
         }
         require(
             group in ("B", "D") and {k: v["tests"] for k, v in taps.items()} == expected,
@@ -290,7 +295,7 @@ def result(
             results[name] = failed_python(archive, stamp)
             break
         if failed_frontend and name == "frontend":
-            results[name] = failed_web(archive, stamp, group)
+            results[name] = failed_web(archive, stamp, group, baseline["batch"])
             results["backend"] = dict(status="not-run")
             break
         suite = "test-" + name

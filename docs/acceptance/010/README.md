@@ -36,3 +36,5 @@
 [双端待办完成](completion-groups.md)四组 24 场都已撤卡，网页代答为零。Rust 未验证推送服务提供方投递。[工作计划重新生成](regenerate-check.md)在 A 组再次出现确认后提前解锁。
 
 [上传落点和字节](upload-destination.md)验证了可见目录变化的拦截和最后一次读取后的竞态。前者 B/D 能拦截，后者四组均有真实错写。见 [INT-054](../../issues/INT-054.md) 和 [INT-055](../../issues/INT-055.md)。
+
+[INT-056 的工程与模拟复验](../../issues/INT-056.md)保留 B 的第 319 项失败。A 工程首轮五类均完成。C 工程后端在可信审计处停下。[A](engineering-A.json) · [B 及单独后端](engineering-B.json) · [C](engineering-C.json)

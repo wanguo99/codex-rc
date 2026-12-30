@@ -947,3 +947,18 @@ python -EsB integration/candidate_rust_archive.py compare "$pins" "$evidence" "$
 ```
 
 `group` 为 C 或 D，`out` 为各自的空输出位置，`first` 与 `retests` 指向本组私有首测和各次重放。对比时使用含同批四组归档的 `evidence`，`dest` 为新目录。无障碍分版检查另用 `candidate_accessibility.py run`，两组完成后执行 `archive` 并提供同批 `--load`，保留通用负载与各自页面断言。
+
+## 上传工作台控制读取
+
+[INT-056](../docs/issues/INT-056.md)采用 B 组原成品、选定前端提交中的原始十个用例。观察器只写新建的隔离测试副本，原版 A/C 不使用该套断言。先准备 010 的工程 B 首轮 FE13 TAP。对 010、011 分别指定 `n`、`matrix` 与新的私有 `space`。每轮用已准备好的非特权虚拟环境。
+
+```bash
+python -EsB integration/upload_controls.py "$n" "$matrix" "$tap010" "$space/original"
+python -EsB integration/upload_callers.py "$n" "$matrix" "$space/network"
+python -EsB integration/upload_async_callers.py "$n" "$matrix" "$space/async"
+python -EsB integration/upload_async_callers.py "$n" "$matrix" "$space/again"
+python -EsB integration/upload_stack.py "$n" "$matrix" "$space/stack"
+python -EsB integration/upload_callers_review.py "$n" "$matrix" "$space/network" "$space/async" "$space/again" "$space/stack" "$space/result.json"
+```
+
+逐条执行。原版断言失败会使 `upload_controls.py` 退出 1，记录保留。调用观察命令只负责取得完整数据，是否满足断言读各轮 TAP。历史首轮用 `upload_controls_review.py` 独立复算，固定旧版采集摘要和 011 中断记录，重新运行只做新增证据。
