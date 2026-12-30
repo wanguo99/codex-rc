@@ -1953,6 +1953,11 @@ export interface components {
        * @description Opaque version of the input boundary and collaboration mode observed for an attached thread.
        */
       inputVersion?: string | null
+      /**
+       * Projectdirectoryversion
+       * @description Opaque precondition for the displayed project directory. Missing or null disables project uploads.
+       */
+      projectDirectoryVersion?: string | null
       /** Quotarecovery */
       quotaRecovery?: ('waiting' | 'ready' | 'unavailable') | null
       /**
@@ -3222,6 +3227,8 @@ export interface components {
     ProjectFileReceipt: {
       /** Name */
       name: string
+      /** Projectdirectoryversion */
+      projectDirectoryVersion: string
       /** Size */
       size: number
     }
@@ -16086,6 +16093,8 @@ export interface operations {
         connectionEpoch: string
       }
       header: {
+        /** @description Unchanged projectDirectoryVersion from control at selection, for every file. */
+        'X-RC-Project-Directory-Version': string
         'X-RC-File-Name': string
         'Content-Length': number
         'X-RC-Device': string
@@ -16158,7 +16167,7 @@ export interface operations {
           'application/json': components['schemas']['ErrorResponse']
         }
       }
-      /** @description Conflict */
+      /** @description PROJECT_DIRECTORY_CHANGED requires a new selection. Never retry in another directory. */
       409: {
         headers: {
           [name: string]: unknown
@@ -16176,7 +16185,7 @@ export interface operations {
           'application/json': components['schemas']['ErrorResponse']
         }
       }
-      /** @description Unprocessable Content */
+      /** @description PROJECT_DIRECTORY_VERSION_REQUIRED for a missing, malformed or repeated directory version. */
       422: {
         headers: {
           [name: string]: unknown

@@ -27,6 +27,26 @@ class ReceiptContractTests(unittest.TestCase):
         old = copy.deepcopy(self.before)
         return COMPAT["require_receipts"](old, current) + COMPAT["compatible"](old, current)
 
+    def test_project_upload_requires_the_control_directory_version_and_echoes_it(self):
+        schemas = self.after["components"]["schemas"]
+        version = "projectDirectoryVersion"
+        pattern = "^[0-9a-f]{64}$"
+        choices = schemas["ControlView"]["properties"][version]["anyOf"]
+        self.assertIn({"type": "null"}, choices)
+        self.assertIn({"pattern": pattern, "type": "string"}, choices)
+        route = self.after["paths"][COMPAT["TARGET"] + "/threads/{thread_id}/project-files"]["post"]
+        header = [p for p in route["parameters"] if p["name"] == "X-RC-Project-Directory-Version"]
+        self.assertEqual(len(header), 1)
+        self.assertEqual(header[0]["in"], "header")
+        self.assertTrue(header[0]["required"])
+        self.assertEqual(header[0]["schema"]["pattern"], pattern)
+        receipt = schemas["ProjectFileReceipt"]
+        self.assertIn(version, receipt["required"])
+        self.assertEqual(receipt["properties"][version]["pattern"], pattern)
+        for code in ("409", "422"):
+            body = route["responses"][code]["content"]["application/json"]
+            self.assertEqual(body["schema"]["$ref"], "#/components/schemas/ErrorResponse")
+
     def test_reviewed_breaks_only_and_read_only_receipts(self):
         self.assertEqual(self.check(self.after), [])
         receipt = COMPAT["TARGET"] + "/batches/{batch_id}"

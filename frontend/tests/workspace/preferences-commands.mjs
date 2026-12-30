@@ -195,7 +195,14 @@ export async function runPreferencesCommands(context) {
   let upload
   context.assetServer.serveApi(async (route) => {
     upload = route.request()
-    await route.fulfill({ status: 201, json: { name: 'fixture.zip', size: upload.postDataBuffer().length } })
+    await route.fulfill({
+      status: 201,
+      json: {
+        name: 'fixture.zip',
+        size: upload.postDataBuffer().length,
+        projectDirectoryVersion: 'a'.repeat(64),
+      },
+    })
   })
   await page.route(
     (url) => url.pathname.endsWith('/project-files'),
@@ -216,6 +223,7 @@ export async function runPreferencesCommands(context) {
   assert.equal(uploadURL.searchParams.get('connectionEpoch'), context.versions[target].epoch)
   assert.ok(upload.headers()['x-rc-device'])
   assert.equal(upload.headers()['x-rc-file-name'], 'fixture.zip')
+  assert.equal(upload.headers()['x-rc-project-directory-version'], 'a'.repeat(64))
   assert.equal(upload.postDataBuffer().length, projectBody.length)
   assert.ok(
     upload.postDataBuffer().equals(projectBody),

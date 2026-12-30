@@ -1127,6 +1127,7 @@ export async function withWorkspaceFixture(run, options = {}) {
           quotaRecovery = null,
           inputVersion,
           serialMessages,
+          projectDirectoryVersion = 'a'.repeat(64),
           ...overrides
         } = controlStatusOverride ?? {}
         const thread = [older, ...(target === 'east' ? [a, a2] : [b]), ...generatedRows(target)].find(
@@ -1138,6 +1139,7 @@ export async function withWorkspaceFixture(run, options = {}) {
           attachmentPending,
           inputVersion,
           serialMessages,
+          projectDirectoryVersion,
           quotaRecovery,
           thread: thread && { ...thread, ...overrides },
         }

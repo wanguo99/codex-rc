@@ -3,11 +3,14 @@ import type { CommandPort } from '../adapters/ports'
 import { sessionKey, type SessionRef } from '../domain/scope'
 import { limits } from '../domain/composer'
 
+export type ProjectDirectory = { cwd: string; version: string }
+type UploadSelection = { scope: SessionRef; directory: ProjectDirectory }
 type Overflow = { file: File; reason: string }[]
 export function useProjectFileUpload(
   picker: Readonly<Ref<HTMLInputElement | null>>,
   selection: () => SessionRef | null,
   allowed: () => boolean,
+  directory: () => ProjectDirectory | null,
   upload: CommandPort['uploadProjectFile'],
 ) {
   const options = ref(false)
@@ -15,8 +18,8 @@ export function useProjectFileUpload(
   const progress = ref<number | null>(null)
   const note = ref('')
   const error = ref(false)
-  const offer = shallowRef<{ scope: SessionRef; items: Overflow; cwd: string } | null>(null)
-  let chosenFor: SessionRef | null = null
+  const offer = shallowRef<(UploadSelection & { items: Overflow }) | null>(null)
+  let chosenFor: UploadSelection | null = null
   let active: AbortController | null = null
   const key = (scope: SessionRef | null) =>
     scope ? sessionKey(scope.target, scope.epoch, scope.threadId) : null
@@ -50,8 +53,10 @@ export function useProjectFileUpload(
   onBeforeUnmount(stop)
 
   function choose() {
-    if (!allowed() || active) return
-    chosenFor = selection()
+    const scope = selection()
+    const selectedDirectory = directory()
+    if (!scope || !selectedDirectory || !allowed() || active) return
+    chosenFor = { scope, directory: selectedDirectory }
     options.value = false
     picker.value?.click()
   }
@@ -59,20 +64,20 @@ export function useProjectFileUpload(
     const input = event.currentTarget as HTMLInputElement
     const files = Array.from(input.files ?? [])
     input.value = ''
-    const scope = chosenFor
+    const chosen = chosenFor
     chosenFor = null
-    if (scope) void send(scope, files)
+    if (chosen) void send(chosen, files)
   }
-  function confirm(cwd: string | undefined) {
+  function confirm() {
     const pending = offer.value
     offer.value = null
-    if (pending && pending.cwd === cwd)
+    if (pending)
       void send(
-        pending.scope,
+        pending,
         pending.items.map((item) => item.file),
       )
   }
-  async function send(scope: SessionRef, files: File[]) {
+  async function send({ scope, directory: selectedDirectory }: UploadSelection, files: File[]) {
     if (!files.length || !allowed() || active || key(scope) !== key(selection())) return
     const invalid = files.find((file) => !file.size || file.size > limits.projectFileBytes)
     if (invalid) {
@@ -95,7 +100,7 @@ export function useProjectFileUpload(
           return
         fileName.value = (files.length > 1 ? done + 1 + '/' + files.length + ' · ' : '') + file.name
         progress.value = 0
-        const receipt = await upload(scope, file, controller.signal, (sent) => {
+        const receipt = await upload(scope, file, selectedDirectory.version, controller.signal, (sent) => {
           if (active === controller) progress.value = Math.min(100, Math.round((sent / file.size) * 100))
         })
         if (active !== controller) return

@@ -24,6 +24,7 @@ from .interaction_claims import context_version
 from .operation_batches import BatchLedger
 from .operation_execution import OperationExecutor
 from .goal_start import GoalStart
+from .project_files import DIRECTORY_PATTERN, project_directory_version
 from .operation_journal import OperationRefused
 
 
@@ -431,6 +432,11 @@ class BatchResult(BaseModel):
 
 
 class ControlView(BaseModel):
+    projectDirectoryVersion: str | None = Field(
+        default=None,
+        pattern=DIRECTORY_PATTERN,
+        description="Opaque precondition for the displayed project directory. Missing or null disables project uploads.",
+    )
     serialMessages: bool = Field(
         default=False,
         description="Accepts followCurrent on versioned ordinary messages.",
@@ -594,6 +600,7 @@ def install_control_routes(app, connections, require, key, limits, executor: Ope
                 "targetId": target_id,
                 "epoch": epoch,
                 "thread": scope.state.summary(),
+                "projectDirectoryVersion": project_directory_version(key, connections, owner, entry, scope),
                 "serialMessages": bool(scope.live and scope.state.facts().attached),
                 "inputVersion": executor.input_version(owner, target_id, entry.manager, scope.state)
                 if scope.live and scope.state.facts().attached
