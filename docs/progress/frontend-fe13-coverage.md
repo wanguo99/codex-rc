@@ -234,3 +234,54 @@ I102 已在 `b0fe12e2` 解决。原有 `fe13_mapping.py --with-attempts` 重建�
 - **读结果**　不带 `--id` 时可复算两组观察及失败统计。支持重复指定不同的 F/W，按后继编号的原顺序展开，给出映射行和观察行。无生效 W 的 F 另列责任和独立清单位置。`attemptReferences` 逐项注明表名、组别、行号和字段，按[证据边界](frontend-fe13-acceptance.md#fe13-r14)区分无效批次、参考范围、被舍弃检查和有效观察。命令退出 0 表示查询成功。原运行的退出结果保留在 `auditExit`，不从行数推定功能通过。
 
 在[第一份全量对照](frontend-fe13-acceptance.md#fe13-r14)的私有副本上复核，`SHA256SUMS` 摘要为 `a311fa89f565d198be2da94daaa587010159a32e11e8185a8860b263885bfddb`。同一候选在仅有前端历史的对象库和无 Git、无 Node 的源码导出中查询 6 个编号，条目与行号完全相同。A、B 的至少一类有效观察仍为 6,333 和 6,740，原审计退出 1。逐号反查 8,600 个编号，包括 8,388 条 F/W 关系、500 个无生效 W 的独立功能、6 个历史 W 和 36,306 个诊断引用。166 项独立功能另有[前端复核表](frontend-fe13-independent.tsv)。缺少 Git、错误摘要、未知或重复编号、错误候选、缺少四个输入中的任一个及分别改动各文件，13 个反例全部退出 2，无查询正文。新增[单元测试](../../scripts/frontend_acceptance/test_fe13_lookup.py)6 项，FE13 测试合计 156 项通过。
+
+<a id="fe13-frozen-independent"></a>
+
+## 2026-12-30 · FE13.15c · 补齐独立功能的运行证据
+
+固定 `0c923c75` 的两套页面、`315a1e8b` 的 Python 和产品清单。`58be050c` 仅补[验收入口](../../scripts/frontend_acceptance/fe13_lab.py)、[浏览器](../../scripts/frontend_acceptance/fe13_order_slots.mjs)、[隔离服务检查](../../scripts/frontend_acceptance/fe13_order_slots.py)及入口测试。前后两版原版、新版、Python 的 Git 树相同。两套新实验目录的公开及压缩资源摘要分别与本次候选 A、B 完全相同。未把新脚本算入先前的全量批次。
+
+### 分母与责任
+
+- [原表](frontend-fe13-independent.tsv)的分工和实测保留在当时版本。500 个没有生效 W 的 F 中，166 个含前端责任。历史分工为服务 108、协同 43、浏览器 2、工程 13。当前 166 个名称、验收文字均与 `315a1e8b` 一致。源码位置随修订变化时按当时的提交读，表中 233 处新版定位相对 `0a2e3791` 有 171 处原位和 62 处移动，覆盖 57 个移动过位置的 F，均有对应文本。
+- FE13.4 映射里的独立验收为历史截面。500 个当中 11 个验收文本已变更，包括上述 166 个中的 F24-097、098、099、103。原始 `checks` 为空的 40 个在当前清单为 35 个，其中 12 个涉及前端。字段为空本身不能说明没有测试。
+- 原表的前端或工程来源有 52 个，服务来源 151 个，交集 37 个。以 [FE13 结果](frontend-fe13-results.jsonl)第 1229 行为止，直接按独立 F 收录 73 条记录、27 个不同 F，其中属于 166 项范围的有 69 条、26 个 F。与原表按号合并，F11-002、006、018、030，F15-002、063，F16-011、032，F21-111、131，F24-161 增加了前端或工程来源。**合计 63 项有这类来源，103 项仍只列服务来源。** 部分来源记录的是失败，包括 F11-030 的目录错投。另有 W 的局部对照，未折算成整项通过。
+- F15-045 另见[双端竞争](../../rust-frontend/tests/fe13/interaction-races.test.mjs#L43)和结果第 101～103、140 行。模拟响应与 Python 两端撤下、原生侧单次拒绝分开。F24-107 的菜单、用量、编辑、创建等旧版分项另见第 1113～1115 行。F24-104 对照生成接口时，非空排序序位往返不能同时证明 114 项方法均得到正确实际响应。
+
+### 隐藏行和设备模式
+
+F21-111、F21-131、F24-107。此前[模拟用例](../../rust-frontend/tests/fe13/preferences-order.test.mjs#L23)原数组已含三行，能核对可见行相对位置和请求正文，无法区分本次新加入的行。此次 A、B 每组 Chromium、Firefox、WebKit 各跑一次，每次同时打开桌面和模拟触摸设备。首次使用的试验夹具无搜索能力，命中全部行后在筛选条件等待超时。正式用例只在模拟原生层按标题筛选，真实服务、请求、偏好和浏览器均未替换。
+
+- 两组各 3/3。两个目标有同号会话。目标内旧顺序只有 A、H，第三行 B 尚未参与。筛选只显示 A、B，键盘将 B 移到前面。逐键比对唯一的 PATCH 正文，只发送一个目标及两条可见行的相对位置。回执和独立 GET 均读到 B、H、A，分配 B 为 0、A 为 1，修订只加一，同号目标偏好不变。
+- 桌面单独切手动，另一设备保持最近。移动前和移动后都重载两端，模式仍各自保留。无原生轮次写入。另在请求顶层、目标和偏好内分别提供客户端序位，3 次均返回 422，未读目录，原偏好不变。
+- 159 个 FE13 Python 测试通过，含 6 个实验目录相关测试。Ruff、Prettier、语法和预算检查通过。模拟手机与真实设备、合成原生层与真实 Codex 分开。
+
+在前端分支根部复验，命令会为 `58be050c` 准备两个目录并执行两组测试。
+
+~~~bash
+set -euo pipefail
+umask 077
+mkdir -p .local
+scratch=$(mktemp -d "$PWD/.local/fe13-orders-XXXXXXXX")
+for web in origin rust; do
+  run=(.venv/bin/python -B scripts/frontend_acceptance/fe13_lab.py --lab "$scratch/$web")
+  "${run[@]}" prepare --frontend "$web" --commit "$(git rev-parse 58be050c)"
+  for engine in chromium firefox webkit; do
+    PLAYWRIGHT_BROWSER="$engine" "${run[@]}" order-slots
+  done
+done
+~~~
+
+### 身份、配色和回执
+
+在 `0c923c75` 的各自实验目录重复[身份与当前行](frontend-fe13-acceptance.md#合成接口下的身份与当前行)，A 18/21，B 21/21，无跳过。F02-032 两次刷新均保留旧设备定位，工作台撤下，明确进入后才绑定新设备并更新标题。F02-003 和 W02-019 的八组合矩阵在 A 的三个内核各有六次标题与表单不一致，B 各组合均符合预期。W08-130～133 在两版均验证同号目标、普通与置顶行、当前行语义、强制配色与恢复。以上均使用合成身份。
+
+W09-241、I100 的 [INT-064 原始投影](frontend-fe13-feedback.md#fe13-integration-015)沿用本地已保存的 `9a1e99c0f6eefc53dbbf2d47271654af0e0ff06f35686c56a832f49b2c7a44dc`。B 原样与增加计数各一轮，均为双端先导 15/15、排序 15/15。计数轮仅一次 H114，成功后丢弃回执。H073 两目标各一次，修订 3、2，顺序均为 `0213`，界面保留标题降序。无重发或原生写入。离线检查器第一次缺模块搜索路径，第二次缺少负例临时目录。补齐环境后两次运行记录一致，11 个负例及空报告检查均按预期拒绝。旧版的超时和空报告继续保留。
+
+### 带标记的旧包首页
+
+F24-161 本次命中了[额外核对](../../scripts/portable-bundle-smoke.py#L503)。旧包为 `0a2e3791` 的原版前端加 Python，二者与 `315a1e8b` 同树，单文件 SHA-256 为 `3963f428cab61f8284999f59dc0ea986942fe1b3dd39ba796ea0fdd9f0973bad`。对照 `0c923c75` 新版前端基于同一旧提交的打包清单。旧包用临时状态和独立网络命名空间启动。以下只验首页兼容性。
+
+1. 旧首页和[保留资源读取](../../scripts/portable-bundle-smoke.py#L245)分别实际 GET 一次，均为 HTTPS 200。两次解压后的摘要同为 `b71dfce0a7785a93add5b96c1799d6b60e55d2c414cfab66b6007bc926fd140c`，与候选清单的 `previousIndexSha256` 不同。旧包信息核验提交及实际摘要，内存移除唯一构建标记后得到 `504dd87d263f3f2e2a4a2d075f94aed8a68a634f721f0032c20a1ac31576087f`。旧包重启后第三次 GET 与前两次相同。
+2. 只在第二轮的第二次成功回复交付校验函数前，在内存追加一个空格。第 504 行拒绝，未进入标记核验。另跑[原有函数反例](../../tests/test_build_diagnostics.py#L48)通过。没有改变包或服务内容。只跑普通升级可能使用已打标的相同摘要，届时不会进入本分支。
+3. 复验时在私有目录使用已验证的原版旧包和新版 `frontend/dist/portable-release.json`。用 `runpy.run_path` 加载本版 `scripts/portable-bundle-smoke.py`，在 `native_console()` 下调用 `verify(old_exe, private_root, *console, manifest=manifest)`，不传替换包。只观察 `httpx.Client.get` 返回的首页字节摘要和 `verify_packaged_predecessor` 调用次数。正例要求调用一次，内存反例要求零次。两次用不同临时状态，不记录请求身份或内容。

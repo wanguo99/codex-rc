@@ -209,3 +209,93 @@ for rev in 0a2e3791 026708b9; do
   )
 done
 ```
+
+<a id="fe13-perf-frozen"></a>
+
+## 2026-12-30 · FE13.15c · 固定候选的短时性能
+
+原版 A 及 Python 固定 `315a1e8b`。先后对照 `2a380d0d`、`ba54348a`、`0c923c75` 三版 B。各版 24 个入口全部退出 0。下表是末版重新取得的数据。每组使用自身依赖、同版夹具与独立生产构建，菜单另与上一个新版比较。共享 Linux 主机上还有并行测试。以下是固定输入下的观测，未做长稳，未以性能检查证明权限或真实业务成功。
+
+### 首屏和分包
+
+[首屏测试](../../rust-frontend/tests/startup-assets.mjs)按实际请求的文件与协商编码统计字节，不含 HTTP 头和接口载荷。每核每版桌面和模拟触摸各三轮，六次文件数与字节数相同。登录前未请求工作台，显示首条会话后仍未请求工作计划或终端包。
+
+| 内核 | 组合 | 登录文件数 / 字节 | 工作台追加文件数 / 字节 | 合计 |
+| --- | --- | ---: | ---: | ---: |
+| Chromium、Firefox | A | 17 / 125585 | 18 / 192573 | 318158 |
+| Chromium、Firefox | B | 15 / 79187 | 9 / 175095 | 254282 |
+| WebKit | A | 17 / 133061 | 18 / 227593 | 360654 |
+| WebKit | B | 15 / 86909 | 9 / 197283 | 284192 |
+
+末版 [B 构建预算](../../rust-frontend/scripts/check-build-budget.mjs)中，登录、工作台指定块及加控制器分别为 86909 / 90000、181914 / 190000、193407 / 200000 字节。计入间接依赖的两项为 185790 / 190000、197283 / 200000。干净目录 3299476 / 3400000。**非终端排除任务原始量仅余 609 字节**，1448912 / 1449521。会话偏好 gzip 2276 / 2300。增加常驻逻辑前须重看整张依赖图，尤其留意无意间提前加载的模块。
+
+### 目录与拖动
+
+[固定夹具](../../rust-frontend/tests/catalog-pressure.mjs)为四个合成目标，每目标 500 行，跨目标复用会话号。Chromium 每个回收设置交替运行三轮。毫秒值为首批、全量中位数及拖动帧间隔 P95。长任务、布局读取和堆差值为中位数。堆差值为夹具的前后采样，未主动回收时尤其易受采样时点影响。
+
+| 回收 | 组合 | 首批 500 | 全量 2000 | 拖动 P95 | 加载 / 拖动长任务 | 读取几何 | DOM 节点 | 堆差字节 |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 自然 | A | 569 | 7450 | 1806.6 | 24 / 16 | 212000 | 36158 | -2816704 |
+| 自然 | B | 282 | 1594 | 52.9 | 18 / 0 | 80 | 36147 | 32254556 |
+| 主动 | A | 504 | 7428 | 1342.9 | 27 / 21 | 212000 | 36158 | 2123792 |
+| 主动 | B | 287 | 1571 | 44.7 | 12 / 1 | 80 | 36147 | 329604 |
+
+三版 B 在自然回收下的全量中位分别为 1303、1576、1594 ms，同轮 A 为 6534、8506、7450 ms。末版 B 的拖动帧间隔仍明显超过 60 Hz 的一帧时长。自然回收时 B 堆差超过 30 MiB，主动回收后差值很小。三轮不足以排除泄漏，亦不能据此确定相邻修订的因果关系。保留大量行渲染和拖动的后续优化项。
+
+### 切换、发送和交互
+
+每组每种视口均有 60 次切换、60 次订阅，最多一条实时连接，首末快照中文档、节点和监听器数量一致。B 桌面和模拟手机分别有 315、295 个监听器，堆首末增加 398800、497168 字节。四组阅读位置偏移均为 0.375 px。每组 100 次正常发送后再单独丢一次回执，均有 101 笔写入且不重发。正常发送中未见漏项、重复、替换、空白或误未读。夹具刻意压制了一次轮询。
+
+| 组合 | 桌面绘制 / 回显 P95 ms | 模拟手机绘制 / 回显 P95 ms | 交互打开 / 提交 ms |
+| --- | ---: | ---: | ---: |
+| A | 16.8 / 69.6 | 16.4 / 69.3 | 326 / 422 |
+| B | 16.4 / 65.1 | 16.9 / 58.7 | 329 / 435 |
+
+交互延迟是另一次 Chromium 专项的单次读数。两版均保留短审批按需挂载和草稿，连续内联布局读取 0。固定性能及身份夹具各 5 个场景、每场景 3 轮，启动身份读取峰值均为 1。150 ms 慢目标场景中，身份夹具的工作台、健康目标、消息中位时间分别为 A 的 446 / 929 / 1097 ms 和 B 的 429 / 910 / 1071 ms。
+
+[菜单对照](../../rust-frontend/tests/menu-latency.mjs)的上版为 `ba54348a`，末版为 `0c923c75`。三次中位数，单位 ms。120 ms 延迟下末版 Firefox、WebKit 冷开略慢，不能外推普遍提速。
+
+| 内核 | 无延迟上版冷 / 热 | 无延迟末版冷 / 热 | 120 ms 上版冷 / 热 | 120 ms 末版冷 / 热 |
+| --- | ---: | ---: | ---: | ---: |
+| Chromium | 49 / 19 | 49 / 19 | 307 / 23 | 307 / 21 |
+| Firefox | 94 / 40 | 73 / 44 | 341 / 39 | 353 / 42 |
+| WebKit | 101 / 27 | 88 / 26 | 329 / 28 | 335 / 29 |
+
+### 复验末版
+
+在前端分支根部准备三个独立目录。下列命令使用各自冻结文件，沿用默认预算。
+
+~~~bash
+set -euo pipefail
+umask 077
+mkdir -p .local
+dir=$(mktemp -d "$PWD/.local/fe13-short-XXXXXXXX")
+unset PLAYWRIGHT_BROWSER_EXECUTABLE PLAYWRIGHT_CHROMIUM_EXECUTABLE RC_TIMELINE_BASELINE
+for rev in 0c923c75 ba54348a; do
+  for web in rust origin; do
+    if [[ $rev == ba54348a && $web == origin ]]; then continue; fi
+    .venv/bin/python -B scripts/frontend_acceptance/fe13_lab.py --lab "$dir/$rev-$web" \
+      prepare --frontend "$web" --commit "$(git rev-parse "$rev")"
+  done
+done
+a="$dir/0c923c75-origin/frontend"
+b="$dir/0c923c75-rust/frontend"
+cd "$b"
+for engine in chromium firefox webkit; do
+  export PLAYWRIGHT_BROWSER=$engine
+  for i in 1 2 3; do node tests/startup-assets.mjs "$a/dist"; done
+  node tests/menu-latency.mjs "$dir/ba54348a-rust/frontend/dist"
+done
+export PLAYWRIGHT_BROWSER=chromium
+for gc in 0 1; do
+  RC_CATALOG_SAMPLES=3 RC_CATALOG_GC=$gc node tests/catalog-pressure.mjs "$a/dist"
+done
+for path in "$a" "$b"; do
+  RC_TIMELINE_ASSETS="$path/dist" RC_TIMELINE_HEAP=1 RC_TIMELINE_SENDS=100 npm run test:timeline
+done
+for path in "$a" "$b"; do
+  for suite in quality:performance test:interaction-performance test:interaction-latency test:auth-baseline; do
+    npm --prefix "$path" run "$suite"
+  done
+done
+~~~
