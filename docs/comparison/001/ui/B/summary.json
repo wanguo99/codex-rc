@@ -1,0 +1,157 @@
+{
+  "binding": {
+    "batch": "82df2e9cf94b42e9a5402b0995879a91",
+    "commit": "05ab68e4d84c279560b83102500e9aedc8f54a3a",
+    "group": "B",
+    "main": "315a1e8b986f4692015035fe19a591ed0c86f46a",
+    "python": "9d6cf600fe3771035e6b68b950d2ee3e986f7b24",
+    "run": "20261229T181226Z-5e599d60c50c485bb65ba0128c33f43b",
+    "sha256": "268bab3a139dab83cb5400c53cd930d67cfbbee9c0f2af35b2f373cdc9f4f693",
+    "web": "2d21dd5bac1116819673088ce3fbc13400b90b95"
+  },
+  "counts": {
+    "chromium": {
+      "first": {
+        "cancelled": 0,
+        "eligible": 12,
+        "fail": 14,
+        "files": 215,
+        "pass": 1442,
+        "runs": 20,
+        "skipped": 0,
+        "tests": 1456,
+        "todo": 0
+      },
+      "repeat": {
+        "cancelled": 0,
+        "eligible": 0,
+        "fail": 14,
+        "files": 95,
+        "pass": 711,
+        "runs": 8,
+        "skipped": 0,
+        "tests": 725,
+        "todo": 0
+      },
+      "units": {
+        "cancelled": 0,
+        "eligible": 68,
+        "fail": 15,
+        "files": 95,
+        "pass": 710,
+        "runs": 81,
+        "skipped": 0,
+        "tests": 725,
+        "todo": 0
+      }
+    },
+    "firefox": {
+      "first": {
+        "cancelled": 0,
+        "eligible": 11,
+        "fail": 16,
+        "files": 215,
+        "pass": 1440,
+        "runs": 20,
+        "skipped": 0,
+        "tests": 1456,
+        "todo": 0
+      },
+      "repeat": {
+        "cancelled": 0,
+        "eligible": 2,
+        "fail": 14,
+        "files": 107,
+        "pass": 804,
+        "runs": 9,
+        "skipped": 0,
+        "tests": 818,
+        "todo": 0
+      },
+      "units": {
+        "cancelled": 0,
+        "eligible": 80,
+        "fail": 13,
+        "files": 107,
+        "pass": 805,
+        "runs": 91,
+        "skipped": 0,
+        "tests": 818,
+        "todo": 0
+      }
+    },
+    "webkit": {
+      "first": {
+        "cancelled": 0,
+        "eligible": 11,
+        "fail": 15,
+        "files": 215,
+        "pass": 1440,
+        "runs": 20,
+        "skipped": 1,
+        "tests": 1456,
+        "todo": 0
+      },
+      "repeat": {
+        "cancelled": 0,
+        "eligible": 0,
+        "fail": 15,
+        "files": 106,
+        "pass": 781,
+        "runs": 9,
+        "skipped": 1,
+        "tests": 797,
+        "todo": 0
+      },
+      "units": {
+        "cancelled": 0,
+        "eligible": 73,
+        "fail": 15,
+        "files": 106,
+        "pass": 781,
+        "runs": 87,
+        "skipped": 1,
+        "tests": 797,
+        "todo": 0
+      }
+    }
+  },
+  "matrixSha256": "83c6b6f00db62c3a27a66f4dfde7117f82c5dd0f600fbfa18c152cfbd88606d9",
+  "observations": {
+    "chromium": {
+      "仅失败或跳过": 814,
+      "未测": 690,
+      "直接": 4109,
+      "间接": 1539
+    },
+    "firefox": {
+      "仅失败或跳过": 670,
+      "未测": 690,
+      "直接": 4192,
+      "间接": 1600
+    },
+    "node": {
+      "未测": 7008,
+      "直接": 67,
+      "间接": 77
+    },
+    "webkit": {
+      "仅失败或跳过": 779,
+      "未测": 691,
+      "直接": 4102,
+      "间接": 1580
+    }
+  },
+  "partial": false,
+  "privateDigests": {
+    "chromium": "ddec1d32b69ab09a516e655401b8b8c0c89c8b682be4eb0d651190e15150d77a",
+    "firefox": "0979267102b0978536374a3dbd2e7c400d4efc93a531fb0257c76b16d963b5cb",
+    "node": "53202c274cec713ccea3ecde9ad800f0dd244bbd701c5ed761752dfecf2e6f95",
+    "webkit": "0b8021f6a5e0150ee40fa514071367ea2dbe848dce46f720ad1ed1dac2b55d28"
+  },
+  "sha256": {
+    "attempts.jsonl": "be1d26b7c6a73c081fb65af3b61ecc1d387b0a32e76e6e5b1d9da2228598a378",
+    "interactions.tsv": "11593eb13704d2355d10a35f048637a57471be0140f2435281027dee9962d073"
+  },
+  "through": "units"
+}
