@@ -1,8 +1,8 @@
-# FE13.16 · 新版前端交付与联调条件
+# FE13.16a · 新版前端交付与联调条件
 
 2026-12-30 · `feature/rust-rc-frontend` · [开发计划](frontend-fe13.md) · [按编号查证](frontend-fe13-evidence/README.md) · [未关闭问题](frontend-fe13-open.tsv) · [独立联调计划](frontend-fe13-integration.md)
 
-**当前交付物可供独立联调，暂不能合入主线。** 新版前端可独立构建，已用隔离 Python 验证主要流程。工程文件上传仍可写入与用户确认不同的目录。Rust 组合、数据继承与完整功能对齐也尚无本候选的联合验收结论。主线继续使用原版 Vue 和 Python。
+**前端候选为 `e6cc81e7`。FE13.16a 已收口，等待独立联调反馈，暂不能合入主线。** 新版前端可独立构建，已用隔离 Python 验证主要流程。工程文件上传仍可写入与用户确认不同的目录。Rust 组合、数据继承与完整功能对齐也尚无本候选的联合验收结论。主线继续使用原版 Vue 和 Python。
 
 ## 获取同一套源码
 
@@ -10,15 +10,19 @@
 | --- | --- | --- |
 | 固定参照 | `315a1e8b986f4692015035fe19a591ed0c86f46a` | 原版 `frontend/`、`backend/`、产品清单和两份 v2 契约。已停止追踪远端增量 |
 | 最后一次产品变更 | `8f0048f83d93194a0bb3647cb449317c3674c9db` | [批量面板加载后误选相邻行](frontend-fe13-acceptance.md#fe13-batch-position) |
-| **交给联调的源码和构建入口** | `5cc8be9c91411479e6b0c547964b2a0d14447521` | 两个 Web 目录共存。B 使用 `rust-frontend/`，与上行产品同树。此提交补充测试和结果断言 |
+| 已验证的 A/B 安装包来源 | `5cc8be9c91411479e6b0c547964b2a0d14447521` | 两个 Web 目录共存。B 使用 `rust-frontend/`，与上行产品同树。此提交补充测试和结果断言 |
 | 后续诊断 | `933450534963e9aed092972646ebcfaf5b9d6c92` | 仅改验收脚本。对冷启动和目录续页拆分计数，不替换原失败 |
-| 更新包验收修正 | `e6cc81e7e1628b9b43712456a4a339bddf6aef2c` | [撤权与重发测试](frontend-fe13-acceptance.md#fe13-directory-order)保留原断言，补充点击读取和新代次行的核验。`rust-frontend/src` 与 `5cc8be9c` 同树 |
+| **独立联调取用的最终提交** | `e6cc81e7e1628b9b43712456a4a339bddf6aef2c` | [撤权与重发测试](frontend-fe13-acceptance.md#fe13-directory-order)保留原断言，补充点击读取和新代次行的核验。`rust-frontend/src` 与 `5cc8be9c` 同树 |
+
+最近的产品修正包括取消附件转存后的焦点恢复（`ba54348a`）、首次读取退避时解除登录锁占用（`076b13cf`）、阻止旧账号排序写入新绑定（`f4df509c`）、跟随系统配色（`aa51dfd1`）和防止批量操作加载时错选相邻会话（`8f0048f8`）。FE13.16a 仅修正验收夹具与说明，未更改产品代码。
+
+[更新包复验入口](frontend-fe13-acceptance.md#fe13-directory-order)保留 I117、I118 的首次失败与六项定向检查。`e6cc81e7` 的更新包流程在两条原失败均通过后按要求停止，未生成更新包。分版结果见[构建记录](frontend-fe13-build16.md#fe13-build-5cc8)。
 
 联调会话按提交固定来源。以候选为输入取新版前端及相关配置，保留原版目录。`rust-frontend/` 是 Vue 3 与 TypeScript 工作台，目录名不代表已搭配 Rust 服务。两套前端使用自己的锁文件和构建目录。[Devtool 双前端构建](frontend-fe13-build16.md)给出环境和命令。[本版安装包](frontend-fe13-build16.md#fe13-build-5cc8)列出资源摘要、旧客户端兼容性、升级回退、失败和停止范围。
 
 ~~~bash
 base=315a1e8b986f4692015035fe19a591ed0c86f46a
-web=5cc8be9c91411479e6b0c547964b2a0d14447521
+web=e6cc81e7e1628b9b43712456a4a339bddf6aef2c
 git diff --exit-code "$base" "$web" -- frontend backend docs/product-inventory docs/api-v2.json docs/events-v2.json
 git diff --exit-code 8f0048f8 "$web" -- rust-frontend/src
 ~~~
@@ -32,10 +36,12 @@ profile=$(bash scripts/build-selection.sh --frontend=rust --backend=origin) &&
 
 ## 四组结论
 
+A/B 的安装包和专项数据取自 `5cc8be9c`。联调候选 `e6cc81e7` 沿用相同产品源码，后续定向结果单列。
+
 | 组合 | 本次能证明的范围 | 尚缺的结果 |
 | --- | --- | --- |
 | A 原版前端 + Python | 原版作为对照。隔离包首次运行、HTTPS/WSS、改密、升级和回退通过。[结束的专项](frontend-fe13-pairs.md#fe13-stopped-pairs)中 79/106 获得原预期 | 另有 27 个输入未获得原预期，含原版差异和前置未通过。不能视为新版必须复制的行为 |
-| B 新版前端 + Python | 安装包升级与回退通过。同候选的专项 137/149 获得原预期。三种浏览器、桌面与模拟移动端的具体结果见[协同功能](frontend-fe13-collab.md#fe13-collab-5cc8)和[视口复核](frontend-fe13-coverage.md#fe13-viewport-5cc8) | 11 次目录错投，另一次 Firefox 重连后的额度计时断言失败。两侧输入集合不同，不比较通过率 |
+| B 新版前端 + Python | 安装包升级与回退通过。该版的专项 137/149 获得原预期。三种浏览器、桌面与模拟移动端的具体结果见[协同功能](frontend-fe13-collab.md#fe13-collab-5cc8)和[视口复核](frontend-fe13-coverage.md#fe13-viewport-5cc8) | 11 次目录错投，另一次 Firefox 重连后的额度计时断言失败。两侧输入集合不同，不比较通过率 |
 | C 原版前端 + Rust | [联调历史](frontend-fe13-feedback.md#fe13-integration-016)只作复现线索 | 本候选无新 C 结论。由联调会话固定 Rust 提交并核对旧客户端兼容性 |
 | D 新版前端 + Rust | 已给出新版前端提交、入口、场景与失败条件 | 本候选无新 D 结论。联调会话需核对真实接口、事件、持久化及 C/D 差异 |
 
@@ -50,6 +56,17 @@ profile=$(bash scripts/build-selection.sh --frontend=rust --backend=origin) &&
 - FE13 的 1,366 条追加记录涉及 63 个不同 F 和 707 个不同 W。记录中 6 条验证通过、1,280 条部分验证、70 条存在差距、10 条测试异常。A 196、B 426、原版模拟 51、新版模拟 693。单独按产品字段 `commit` 筛选 `5cc8be9c` 为 95 条，涉及 14 个 F 和 45 个 W。验收脚本修订见各行 `testCommit`。多版、多条件可重复记同一编号。不可相加为通过项数或用未覆盖数推定功能缺失。
 
 ## 整改、分歧与阻塞
+
+**当前未发现已确认且可由新版前端独立修复的遗留产品缺陷。** I117、I118 已修正测试前置条件，保留原超时、状态和写入断言。其余 25 项按现有问题单交接，只有收到新的具体反馈才继续处理。
+
+| 归属 | 数量 | 问题与接手方 |
+| --- | ---: | --- |
+| 原版产品行为与差异 | 8 | I004、047、053 在 B 对应场景通过，I012、015、016、017、024 为原版差异，由主线核对 |
+| 后端及契约依赖 | 1 | P0 I080 / INT-055 交主线及 Python、Rust 后端，确认 H086 与 H101 的目录绑定后再联调 |
+| 产品定义冲突 | 5 | I007、035、084、113、114 交主线核订。新版保留现行设计 |
+| 验收冲突与测试异常 | 8 | I023、030、036、039、055、093、099 保留原判，I116 的 Chromium 续页异常原因未明 |
+| 联调输入待补 | 1 | I100 由独立联调会话补 INT-064 首次超时的提交和输入 |
+| 环境限制 | 2 | I056、092 缺少能确定首次异常原因的浏览器现场 |
 
 [问题原账](frontend-fe13-issues.jsonl)共 118 项，93 项有前端修复和复验，涉及产品 56 项、验收 37 项。修复一项误判不等于相关产品场景通过。25 项仍保留原状态，[逐项交接表](frontend-fe13-open.tsv)列出具体编号、责任方、原账及观察行、复验和关闭条件。
 
@@ -66,11 +83,13 @@ profile=$(bash scripts/build-selection.sh --frontend=rust --backend=origin) &&
 - 另有 7 项验收冲突、6 项待核订、2 项环境受限、1 项测试异常。新版设计下目标复查成功时撤去过期错误，续页超时提供反馈，整台管理资格撤销时清退预览，局部开工权限撤销时禁写。Shift 加方向键调整尺寸，策略重提失败清除旧成功。相关 I007、035、084、113、114 保留与旧定义的差异。I100 须补联调首败材料。前端未改正式清单。
 - I099 保留实际请求事件间隔 29,954 ms 低于 30,000 ms 的失败，待区分测量时钟。I056、I092、I116 保留原异常，不能用后续正常样本冲销。[分项诊断](frontend-fe13-coverage.md#fe13-viewport-5cc8)只用于在再次出现时区分原因。
 
-## 架构、性能与收录顺序
+## 架构、性能与独立联调责任
 
 [架构复核](frontend-architecture.md#fe13-frozen-architecture)覆盖 418 个源文件，未发现本地模块循环，适配层外直接引入请求的文件为 0。工作台仍有 2,615 行、51 个直接静态依赖。重点维护目标、代次、取消及清理顺序。后续有业务变更时按独立行为拆分，避免只为降低行数移动代码。
 
 [固定候选测量](frontend-fe13-performance.md#fe13-perf-5cc8)显示 B 工作台含控制器为 193,455 / 200,000 字节。`nonTerminalWithoutTasksRaw` 仅余 **435 字节**。快速条件首条消息中位时间 A 209 ms、B 162 ms，加延迟后的部分条件 B 略慢。桌面与模拟手机各 60 次切换仍各一条实时连接。短样本不能推断长期内存稳定。
+
+以下事项由 `feature/rust-rc-integration` 的独立会话统筹，前端分支等待带版本、输入和复现步骤的反馈。
 
 1. 独立联调会话先固定 A/B、Rust 和公共契约来源，按[联调问题流程](frontend-fe13-integration.md#issue-loop)接收 I080 等问题。以已有失败及受影响分支为优先，不重复采集没有变化的输入。
 2. 先完成两端上传条件与前端适配，确认旧客户端行为。再核对未决定义、历史差异、未充分验证的功能及 Rust 能力。没有同版证据的编号保留缺口。

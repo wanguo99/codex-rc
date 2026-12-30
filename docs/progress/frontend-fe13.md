@@ -1,10 +1,10 @@
 # Codex RC 新版前端开发计划 FE13
 
-2026-12-29 · `feature/rust-rc-frontend` · **前端阶段交付，整体收录待联调** · [进度](frontend.md) · [目录迁移](frontend-fe13-baseline.md) · [当前构建](frontend-fe13-build16.md)
+2026-12-29 · `feature/rust-rc-frontend` · **FE13.16a 已收口，等待独立联调反馈** · [进度](frontend.md) · [目录迁移](frontend-fe13-baseline.md) · [当前构建](frontend-fe13-build16.md)
 
 [前端进度](frontend.md) · [历史验收](frontend-fe12.md) · [统一功能清单](../product-inventory/README.md) · [独立联调交接](frontend-fe13-integration.md)
 
-**2026-12-30 更新**　[交付说明](frontend-fe13-delivery.md)按 `315a1e8b` 固定参照，前端候选 `5cc8be9c`。本轮已停止跟踪远端增量和重复运行。前期计划中拟补齐的同版全量采集未完成，实际移交[分版证据](frontend-fe13-evidence/README.md)与[未关闭问题](frontend-fe13-open.tsv)。
+**2026-12-30 更新**　[交付说明](frontend-fe13-delivery.md)按 `315a1e8b` 固定参照，联调候选 `e6cc81e7`，安装包来源 `5cc8be9c`。本轮已停止跟踪远端增量和重复运行。前期计划中拟补齐的同版全量采集未完成，实际移交[分版证据](frontend-fe13-evidence/README.md)与[未关闭问题](frontend-fe13-open.tsv)。
 
 ## 目标和责任
 
@@ -274,7 +274,7 @@ F24-004 的 7 条 W 仍需在新组合回归。其余 16 项关联的 113 条 W 
 
 #### FE13.16a 更新包的撤权与重发时序
 
-`5cc8be9c` 的两份[安装包](frontend-fe13-build16.md#fe13-build-5cc8)通过，另行构建 B 更新包时工作台出现两项失败。已在 `e6cc81e7` 修正测试并[按涉及的输入核对](frontend-fe13-acceptance.md#fe13-directory-order)。未修改产品代码，未将本次失败改判。
+`5cc8be9c` 的两份[安装包](frontend-fe13-build16.md#fe13-build-5cc8)通过，另行构建 B 更新包时工作台出现两项失败。已在 `e6cc81e7` 修正测试并[按涉及的输入核对](frontend-fe13-acceptance.md#fe13-directory-order)。未修改产品代码，未将本次失败改判。修订版在两项均通过后按要求[停止整包流程](frontend-fe13-build16.md#fe13-build-5cc8)。本分支工作到此结束，等待独立联调反馈。
 
 ## 执行与留档
 

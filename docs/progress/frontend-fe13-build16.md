@@ -197,3 +197,5 @@ PYTHONPATH=backend:tests:scripts .venv/bin/python -B scripts/portable-bundle-smo
 - B 的独立跨版页面使用 `0a2e379196df58ea29440fa6e5d02c4a42011f5a` 和本候选。其 `portable-release.json` 与 B package 逐字节一致。Chromium、Firefox、WebKit 各桌面和模拟触摸共六组，换版后新标签订阅、增量显示和命令零写入成立。页面专项使用合成通道，实际服务验证另见上一条。
 - 两个 package 仍缺 `python/http_ece==1.2.1` 许可文本，需要人工复核。本次不作正式发行结论。
 - `5cc8be9c` 另尝试以既有旧单文件构建 B update。输入旧程序 SHA-256 为 `3963f428cab61f8284999f59dc0ea986942fe1b3dd39ba796ea0fdd9f0973bad`。工作台 693/695，打包前终止，未生成更新包。保留[两项失败及定向复验](frontend-fe13-acceptance.md#fe13-directory-order)。新建资源与同版 B package 一致，不能用通过的安装包替补更新包回执。
+
+**FE13.16a 收口**　`e6cc81e7` 使用同一旧单文件。更新包流程中的第 104、105、192、193 项均通过，包含原先失败的目标移除与 403 两项。按所有者要求在工作台第 219 项结束后停止，退出码 130。未取得完整工作台结论，未生成更新包，不计为更新验收通过。两个已通过的安装包仍对应 `5cc8be9c`。后续按[交付说明](frontend-fe13-delivery.md)等待独立联调反馈。
