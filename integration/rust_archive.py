@@ -1,6 +1,7 @@
 """Run only archived synthetic Rust fixtures, using the Web pair's verified executable."""
 
 import argparse
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
@@ -17,13 +18,61 @@ from service_lab import REVIEWED
 
 RUNNER = Path(__file__).with_name("rust_archive_worker.py").resolve()
 FRONT = "05ab68e4d84c279560b83102500e9aedc8f54a3a"
+MATRIX_007 = "59ca50adfe042d10b999dbb90702586a1a637bbe538f25843c8865e282e9c448"
+WORKER_007 = "f85d6c78e566e0d91dd843b60f8af0668304bf968c9908be0a631812a870d8f3"
+REPLAY_007 = "1284c0d1bd3e60717fe3c188f53bdf01e220ea080aa0f509a47972afc5826216"
+# fe13_replay.archives uses reversed paths within each FE10 stage. Order determines the oracle.
+FE10_FILES = "2 2-receipts 2-drafts 2-deadlines 3 3-panels 3-short 7 7-focus 7-badges".split()
+FE10 = "dd8d7f3a35e7f9439423d45e9c4114802ceafca71cbdfd256c10a7998802e210"
+
+
+def reviewed_sources(pins, group):
+    """Allow only the two reviewed combinations, never independent branch allowlists."""
+    require(group in ("C", "D"), "Review changed Rust archive group")
+    if pins.get(FE) == FRONT and pins.get(BE) == REVIEWED:
+        require(pins == read_pins(ROOT / "integration/batches/001.json"), "Review changed 001 sources")
+        return None
+    path = ROOT / "docs/acceptance/007/matrix.json"
+    require(path == path.resolve() and digest(path) == MATRIX_007, "Review changed 007 matrix")
+    published = json.loads(path.read_bytes())
+    require(
+        pins
+        == read_pins(ROOT / "integration/batches/007.json")
+        == {k: item["commit"] for k, item in published["branches"].items()},
+        "Review changed Rust archive sources",
+    )
+    return published
+
+
+def verify_007(checkout, ctx, published, group, proof):
+    version, selected, freeze = ctx
+    require(
+        version["batch"] == published["batch"]
+        and version["branches"] == published["branches"]
+        and selected == published["sources"]
+        and freeze == {k: published[k] for k in ("batch", "snapshot", "versions")}
+        and proof == published["groups"][group],
+        "Different 007 Rust assembly",
+    )
+
+    # Check the private checkout before importing its toolkit. The unchanged
+    # worker independently verifies the projected archive and all 2,283 jobs.
+    def checksum(path):
+        require(path == path.resolve() and path.is_file(), "Missing or linked archive input")
+        return digest(path)
+
+    files = [checkout / f"docs/progress/frontend-fe10-{part}.jsonl" for part in FE10_FILES]
+    encoded = json.dumps([(p.name, checksum(p)) for p in files], separators=(",", ":"))
+    require(
+        sha256(encoded.encode()).hexdigest() == FE10
+        and checksum(checkout / "scripts/frontend_acceptance/fe13_replay.py") == REPLAY_007
+        and checksum(RUNNER) == WORKER_007,
+        "Review changed FE10 archive or replay driver",
+    )
 
 
 def binding(matrix, checkout, pins, group):
-    require(
-        group in ("C", "D") and pins[FE] == FRONT and pins[BE] == REVIEWED,
-        "Review changed Rust archive sources",
-    )
+    published = reviewed_sources(pins, group)
     require(
         checkout == checkout.resolve()
         and not checkout.is_relative_to(ROOT)
@@ -36,6 +85,8 @@ def binding(matrix, checkout, pins, group):
     )
     ctx = context(matrix, pins)
     target, proof = checked_group(matrix, ctx, group)
+    if published is not None:
+        verify_007(checkout, ctx, published, group, proof)
     web = "frontend" if group == "C" else "rust-frontend"
     pages = dict(
         commit=pins[FE],
