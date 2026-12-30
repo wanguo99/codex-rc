@@ -255,6 +255,36 @@ async function planSync(desktop, mobile) {
   }
 }
 
+// Observe only the submission started by this click. Keep network requests,
+// responses and cancellation unchanged, including an earlier refresh.
+function observePreflight(el, endpoint) {
+  const steps = []
+  el.addEventListener(
+    'click',
+    () => {
+      const fetch = window.fetch
+      window.fetch = function (input, options) {
+        const url = new URL(input instanceof Request ? input.url : input, location.href).href
+        if (url === endpoint + '/messages' && options?.method === 'POST') {
+          steps.push('send')
+          window.fetch = fetch
+        }
+        const result = Reflect.apply(fetch, this, arguments)
+        if (url === endpoint + '/control' && options?.method === 'GET') {
+          steps.push('read')
+          result.then(
+            (response) => steps.push(response.status),
+            () => steps.push('failed'),
+          )
+        }
+        return result
+      }
+    },
+    { capture: true, once: true },
+  )
+  return steps
+}
+
 async function sendRace(first, second) {
   const endpoint =
     origin + '/api/v2/targets/' + encodeURIComponent(target) + '/threads/' + encodeURIComponent(thread)
@@ -292,15 +322,26 @@ async function sendRace(first, second) {
   })
   await editor.fill(originalText)
   try {
-    // A refresh started before the click may finish (or be cancelled) during
-    // submission. Bind the snapshot to a new GET, not the next response URL.
-    const [control, held] = await Promise.all([
-      first.waitForRequest(
-        (request) => request.method() === 'GET' && request.url() === endpoint + '/control',
-      ),
-      first.waitForRequest(path),
-      button(first, '发送').click(),
-    ])
+    // A background GET can start while Playwright waits for the button to
+    // become actionable. During submission the command store blocks refreshes.
+    // Verify one successful control GET between the actual click and POST,
+    // then inspect that final GET's transport and authoritative input version.
+    const sequence = await button(first, '发送').evaluateHandle(observePreflight, endpoint)
+    let control
+    const track = (request) => {
+      if (request.method() === 'GET' && request.url() === endpoint + '/control') control = request
+      if (request.method() === 'POST' && request.url() === path) first.off('request', track)
+    }
+    let held
+    first.on('request', track)
+    try {
+      ;[held] = await Promise.all([first.waitForRequest(path), button(first, '发送').click()])
+      assert.deepEqual(await sequence.jsonValue(), ['read', 200, 'send'])
+    } finally {
+      first.off('request', track)
+      await sequence.dispose()
+    }
+    assert.ok(control)
     const preflight = await control.response()
     assert.ok(preflight)
     assert.equal(await preflight.finished(), null)
