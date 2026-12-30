@@ -311,3 +311,62 @@ F24-161 本次命中了[额外核对](../../scripts/portable-bundle-smoke.py#L50
 PYTHONPATH=backend:tests:scripts .venv/bin/python -B -W error -m unittest -bv \
   test_web_accounts.InitialPasswordTests.test_initial_admin_lan_restriction_rotation_and_owner_gating
 ~~~
+
+<a id="fe13-viewport-5cc8"></a>
+
+## FE13.15d · 视口和未通过的复合断言
+
+### 页面与辅助功能
+
+固定 `5cc8be9c91411479e6b0c547964b2a0d14447521` 的 B 组独立静态构建。七个浏览器文件每核 26 项，Chromium、Firefox、WebKit 均 26/26，无跳过和取消。三核、两种主题、每主题五个鼠标与九个触摸视口，共 [84 份布局数据](frontend-fe13-viewport.tsv)。每份保留图片摘要和原始测量数，图像仅留私有实验目录。最小 320×568，最大 1920×1080，另含 760/761 断点、844×300 极矮横屏、844×390、768×1024 和 1024×768。均为模拟。
+
+[测量脚本](../../rust-frontend/tests/fe13/layout-viewport.test.mjs#L125)在长草稿、审批浮窗和编辑器共存时核对实际矩形。文档横向溢出为 0，焦点保留，文档与列表顶部偏移均为 0，浮窗与编辑区间距 8～64 px（含浮点误差）。输入框、查看详情、拒绝及同意本次共 336 次完全可见且中心命中，采样最低对比度 14.136。[独立定位断言](../../rust-frontend/tests/fe13/baseline-dock.test.mjs#L144)覆盖 109/110 px 键盘阈值、附件与错误、文字答复、分隔条、收起时恢复焦点且不写入。六张图抽查中，极矮横屏的中间阅读区会受覆盖，须滚动阅读。不能据此推断所有长内容同屏完整。
+
+axe-core 4.14.1 在这 84 次审计中未报明确违规。以下为重复观察到的节点，维持原 `incomplete`，未转为自动通过。
+
+| 类别 | 次数 | 人工与浏览器辅助复核 |
+| --- | ---: | --- |
+| 伪元素、符号的颜色 | 36 + 144 | 计算样式、合成背景和图片底色交叉核对。徽标 6.508，符号中最低为暗色快捷键 5.436 |
+| 被裁切的颜色 | 96 | 消息头、未知时间、复制各 30，执行开关 6。第二次独立试验仅滚阅读区，96/96 均可完整显示且中心命中，最低 6.668 |
+| 可见字符与名称 | 120 | 扫描 36、快捷处理 36、返回列表 48。按钮可见内容仅为符号，可访问性快照逐个检查中文名称 |
+
+辅助复核用独立副本拦截静态读取。同布局下 84 组原始控件测量、状态和人工检查名单均一致。另一次追加滚动后，37 组记录中资源计数增加 2，未定位具体请求。该副本不计资源预算或生产环境实测。没有运行实体键盘、手机或系统读屏软件。
+
+在对应 B 组独立实验目录的 `frontend/` 下可复核下列输入。截图目录应独立、非公开。各子项共享同一批结果，未额外计为独立题数。
+
+~~~bash
+set -euo pipefail
+out="$(mktemp -d)"
+for engine in chromium firefox webkit
+do
+  PLAYWRIGHT_BROWSER="$engine" CODEX_RC_SCREENSHOT_DIR="$out" node --test --test-concurrency=1 \
+    tests/fe13/{layout-viewport,baseline-dock,batch-row-position,interaction-requests,terminal-late-inventory,menu-order-reverse,update-workspace}.test.mjs \
+    >"$out/$engine.log" 2>&1
+done
+~~~
+
+### I092、I115 · W24-348、349 和 W01-018
+
+`5cc8be9c` B 的旧脚本 Chromium 连续两次停在 W24-349 前 20 项，另一次 28/28。旧脚本内先跑非安全能力的桌面 W24-348，再到缺少服务工作线程接口的窄屏 W24-349。未传 `--narrow` 不能断定只测了桌面。
+
+在保留旧断言的隔离旁路观察中，单独丢失首份 `startApp` 样式时，重载前尚未开始部署和能力探测，仍获 28 项。只丢失首份 `RcApp` 样式时，重载前后各有两种响应。只在共享登录能力成功后中断首次部署读取时，没有重载，部署成功一次、能力成功两次。两种不同输入都在第 20 项后失败，B 的原报告去除实验脚本文件名差异后逐字段相同。**无法从旧报告反推是哪种原因。**
+
+[验收脚本 `93345053`](../../scripts/frontend_acceptance/bootstrap_pair.mjs#L150)沿用上述产品资源和 Python，要求 H028 部署、H027 能力各一次且成功，普通身份恰好一次，工作线程条件和零注册同时成立。纠正原说明中的 H001。失败时只保留受控的[数字字段](../../scripts/frontend_acceptance/registry_fixture.mjs#L149)，区分导航次数、传输失败、非成功响应、当前文档注册、身份、写入及私有资源。未记录地址、用户、设备、游标、表单或响应对象。
+
+| 本次脚本实际到达的条件 | 结果 |
+| --- | --- |
+| A、B 正常入口，每核各一次 | 6/6，各 28 项，无失败旁表 |
+| A、B 在窄屏首次加载 `startApp` 样式时中断 | Chromium 各 28 项 |
+| A 首次 `RcApp` 样式中断 | 20 项后 W24-349 未满足，导航 2、样式失败 1、部署和能力各 2、身份 1 |
+| A 首次部署请求中断 | 20 项后 W24-349 未满足，导航 1、部署失败 1、部署和能力响应 1/2、身份 1 |
+| B 为后两种中断准备的两次实验 | 均在前置桌面第 12 项后 W24-348 中止。各自样式失败 1、导航 2、部署和能力各 2、身份 1，零注册零写入。**没有到达窄屏故障注入** |
+
+正常入口使用 `PLAYWRIGHT_BROWSER` 选内核，在隔离导出根目录按 `PYTHONPATH=backend:tests:scripts:scripts/frontend_acceptance` 运行 `python -B scripts/frontend_acceptance/bootstrap_pair.py`。分支对照只在临时脚本副本的窄屏 `page.goto` 前用 Playwright 路由中断指定的同源首请求一次，其余回落到原受控处理。中断部署时等能力响应已完成，保持原条件、原超时。首个桌面题失败时不得给后续题记结果。
+
+### I116 · W08-063 非末页边界
+
+[旧入口](../../scripts/frontend_acceptance/catalog_search_pair.mjs#L198)在首个目录含活跃与历史行时点加载更多。首轮 A 三核双视口通过。B 的 Firefox、WebKit 均获得预期。Chromium 桌面和窄屏首轮及已有复查四次都在前三个检查后失败。`ba54348a` 的窄屏记录也出现过同一断言，原题当时尚未进入批量管理。证据不足以归因到批量占位调整。
+
+桌面独立计数记录了两次无游标读取，第二次响应在 1576 ms，点击后的唯一游标请求在 2199 ms，2243 ms 收到。边界重复，后继存在，三行各一，继续按钮可见。`93345053` 的 Chromium 窄屏分项脚本得到 24/24，保留一笔请求、边界、游标、三行及按钮的全部要求。正常样本不能抵销四次失败。[初始同步](../../rust-frontend/src/application/realtime/workspaceSync.ts#L48)可能安排补刷，网络空闲本身不能证明此后没有补刷。再现时看 `failureCounts` 中首屏、游标和原游标读取次数，再分清是后台补读、重复续页，还是页面漏行。不得仅凭请求总数下结论。末页去重证据单独保留。
+
+新增计数修改了验收脚本。首次启动与旧版组合回放仍对应原来的脚本版本。启动探测修订后、续页计数修订前，159 项 FE13 和 28 项证据检查通过。续页改动另验目标输入、格式和语法。一次未带 `scripts` 模块路径的发现命令缺 `frontend_artifacts`，只记为启动错误，恢复仓库导入路径后执行。
