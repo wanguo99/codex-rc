@@ -1,0 +1,146 @@
+{
+  "batch": "0758f07e88b04e8ab9c79280b0d73ac0",
+  "digest": "48059b67e21caed318fb2bf27ef06f177cffbaf5f10ef3ab21d5b8f204ffd765",
+  "groups": {
+    "A": {
+      "baseImage": "sha256:73d4dbfbeb93e5ddac3dfc0d0e3eebb5c961f9a1c02000da265c019569884b42",
+      "binaryBytes": 48880336,
+      "binarySha256": "31c3f32dd639d819c1503aab195a193341b2b0136f08587d4882b24c5f94d2ba",
+      "cacheHit": false,
+      "cacheKey": "37316b95e2e13ca33e5ad28ba39909f1679721b8439b4cc69ba287f3a3926dcf",
+      "frontendFiles": 221,
+      "frontendSha256": "a60ffc8017a1ad46748dd5a148aaeb5f1fc199f2a018f75721d8fc52cf693b3a",
+      "image": "sha256:73d4dbfbeb93e5ddac3dfc0d0e3eebb5c961f9a1c02000da265c019569884b42",
+      "profile": "config-origin-backend-origin-frontend",
+      "run": "20261229T234418Z-58cb36753e4c4517ac38540a070f7031",
+      "seconds": {
+        "backend": 62.664,
+        "frontend": 39.275,
+        "test-integration": 35.443
+      }
+    },
+    "B": {
+      "baseImage": "sha256:73d4dbfbeb93e5ddac3dfc0d0e3eebb5c961f9a1c02000da265c019569884b42",
+      "binaryBytes": 48943464,
+      "binarySha256": "6768a140d91a559525589c7a5607e2ea114677361ec033e88643eaf28ba58689",
+      "cacheHit": false,
+      "cacheKey": "dbd08ffff15bbfc0f7e61bd448c63c13c3579e2d634ab378f9747a8475dc9ce9",
+      "frontendFiles": 275,
+      "frontendSha256": "490142d2404cbef966462898a0967eadeb7ff0ea57dfafecde2cac5e6e68cf35",
+      "image": "sha256:73d4dbfbeb93e5ddac3dfc0d0e3eebb5c961f9a1c02000da265c019569884b42",
+      "profile": "config-origin-backend-rust-frontend",
+      "run": "20261229T234648Z-52cc61914f8f46bc986d813b52c5313d",
+      "seconds": {
+        "backend": 62.551,
+        "frontend": 47.759,
+        "test-integration": 38.52
+      }
+    },
+    "C": {
+      "baseImage": "sha256:73d4dbfbeb93e5ddac3dfc0d0e3eebb5c961f9a1c02000da265c019569884b42",
+      "binaryBytes": 30866680,
+      "binarySha256": "4caaadbb7d3e5b0c9ae9c4f4c76c368f72801df97240cf98d0769f4892a877f5",
+      "cacheHit": true,
+      "cacheKey": "37316b95e2e13ca33e5ad28ba39909f1679721b8439b4cc69ba287f3a3926dcf",
+      "frontendFiles": 221,
+      "frontendSha256": "a60ffc8017a1ad46748dd5a148aaeb5f1fc199f2a018f75721d8fc52cf693b3a",
+      "image": "sha256:990c389a2b730d53a54132f6466fedbe46bdc77c034bc60d5c0afe5a51af6f44",
+      "profile": "config-rust-backend-origin-frontend",
+      "run": "20261229T234928Z-96a3b95cd9284f9bab1189fef473454b",
+      "seconds": {
+        "backend": 241.166,
+        "frontend": 0.042,
+        "test-integration": 20.757
+      }
+    },
+    "D": {
+      "baseImage": "sha256:73d4dbfbeb93e5ddac3dfc0d0e3eebb5c961f9a1c02000da265c019569884b42",
+      "binaryBytes": 30880760,
+      "binarySha256": "45366540445733098dd1072a764a0116b8e5fa9e064e00bc7a54e7fc687bc7f9",
+      "cacheHit": true,
+      "cacheKey": "dbd08ffff15bbfc0f7e61bd448c63c13c3579e2d634ab378f9747a8475dc9ce9",
+      "frontendFiles": 275,
+      "frontendSha256": "490142d2404cbef966462898a0967eadeb7ff0ea57dfafecde2cac5e6e68cf35",
+      "image": "sha256:990c389a2b730d53a54132f6466fedbe46bdc77c034bc60d5c0afe5a51af6f44",
+      "profile": "config-rust-backend-rust-frontend",
+      "run": "20261229T235406Z-cf15a0c5f4fe4fcca5ffb26fd86a6019",
+      "seconds": {
+        "backend": 163.307,
+        "frontend": 0.049,
+        "test-integration": 21.471
+      }
+    }
+  },
+  "inputs": {
+    "draft-loss.jsonl": "8c4e48f431a260fb2de17fc7a0445b9cf2f433aa9a22f16b55f0259725e12fb2",
+    "draft-repeat.jsonl": "1577ffdd5724f0ee7b2e064523ce0cab0fa6f16753f9344ace27c71801adade4",
+    "goal-input.jsonl": "ddde669f1af3e8384fabbe65afb4d99c09b9d8aabb6f20ee0b2ae7dc986f1350",
+    "loss-sample.jsonl": "89643fa6a9c3350de4ea18c69c856fea432d1fa671aeaadc35071532ccf12042",
+    "matrix.json": "59ca50adfe042d10b999dbb90702586a1a637bbe538f25843c8865e282e9c448",
+    "prompt-devices.jsonl": "e17f0e3217c49e93a43e519110f5a63f8a311f73ba1937398a108e3eb799dd59",
+    "prompt-first.jsonl": "9d5cf843c5423465e79b38c402f3f0b3d4128310bf8ab98c3bcc6d66bf252927",
+    "prompt-inspect.jsonl": "68b55196399630696e66d61bbe5697201840640dfa83f060a59e09c753f24ee4",
+    "prompt-repeat.jsonl": "03571a66cc783a083c5776e8eb49393e27baf5bb2a29686a9a479e25c60d7d86"
+  },
+  "kind": "matrix",
+  "pins": {
+    "feature/rust-rc-backend": "cae2643a52434faa51f41bb3566dc2fc7e86dab3",
+    "feature/rust-rc-frontend": "b302558d2a668e7209625077e6f33e460dc6140b",
+    "feature/rust-rc-integration": "cae67a44a2238d12250091ce47b6742708e9ff64",
+    "main": "315a1e8b986f4692015035fe19a591ed0c86f46a"
+  },
+  "profiles": {
+    "先导": {
+      "全过": 16,
+      "缺组": 11
+    },
+    "场景": {
+      "AC": 15,
+      "ACD": 1,
+      "全过": 8,
+      "缺组": 11
+    }
+  },
+  "results": {
+    "A": {
+      "先导": {
+        "通过": 26
+      },
+      "场景": {
+        "夹具或报告": 5,
+        "已复现差距": 6,
+        "断言": 15,
+        "通过": 8
+      }
+    },
+    "B": {
+      "先导": {
+        "通过": 16
+      },
+      "场景": {
+        "通过": 24
+      }
+    },
+    "C": {
+      "先导": {
+        "通过": 21
+      },
+      "场景": {
+        "夹具或报告": 1,
+        "已复现差距": 6,
+        "断言": 14,
+        "通过": 8
+      }
+    },
+    "D": {
+      "先导": {
+        "通过": 17
+      },
+      "场景": {
+        "断言": 1,
+        "通过": 24
+      }
+    }
+  },
+  "rows": 62
+}
