@@ -38,3 +38,5 @@
 [上传落点和字节](upload-destination.md)验证了可见目录变化的拦截和最后一次读取后的竞态。前者 B/D 能拦截，后者四组均有真实错写。见 [INT-054](../../issues/INT-054.md) 和 [INT-055](../../issues/INT-055.md)。
 
 [INT-056 的工程与模拟复验](../../issues/INT-056.md)保留 B 的第 319 项失败。A 工程首轮五类均完成。C 工程后端在可信审计处停下。[A](engineering-A.json) · [B 及单独后端](engineering-B.json) · [C](engineering-C.json)
+
+[B 工程第二轮](engineering-B-repeat.json)的 FE13 已完成 375/375，仍在终端测试退出时失败。[INT-057](../../issues/INT-057.md)保留独立的两次重放。
