@@ -1,7 +1,16 @@
 // Transport losses are injected only in the local, disposable browser. All bytes,
 // capability probes, sessions and successful replies come from the paired backend.
 import assert from 'node:assert/strict'
-import { api, button, check, fixture, origin, pair, password } from './registry_fixture.mjs'
+import {
+  api,
+  button,
+  check,
+  fixture,
+  origin,
+  pair,
+  password,
+  recordFailureCounts,
+} from './registry_fixture.mjs'
 
 const key = 'codex-rc.startup-retry'
 const asset = (stem) => (url) =>
@@ -140,7 +149,10 @@ async function chunkRecovery(page, writes, activate) {
 
 async function capabilities(page, writes, activate, touch) {
   const address = origin + '/?keep=boot'
+  const deployment = api + 'deployment'
+  const capability = api + 'auth/session?capabilities=browser-login'
   const probes = []
+  const failed = { deploymentFailures: 0, capabilityFailures: 0, styleFailures: 0 }
   let sessions = 0,
     navigation = 0
   const privateLoads = new Set()
@@ -149,12 +161,13 @@ async function capabilities(page, writes, activate, touch) {
     if (req.isNavigationRequest()) navigation++
     if (workspace(new URL(req.url()))) privateLoads.add(navigation)
   })
+  page.on('requestfailed', (req) => {
+    if (req.url() === deployment) failed.deploymentFailures++
+    if (req.url() === capability) failed.capabilityFailures++
+    if (req.resourceType() === 'stylesheet') failed.styleFailures++
+  })
   page.on('response', (response) => {
-    if (
-      response.url() === api + 'deployment' ||
-      response.url() === api + 'auth/session?capabilities=browser-login'
-    )
-      probes.push(response)
+    if (response.url() === deployment || response.url() === capability) probes.push(response)
   })
   await page.addInitScript((touch) => {
     window.workerCalls = 0
@@ -175,24 +188,47 @@ async function capabilities(page, writes, activate, touch) {
   }, touch)
   await page.goto(address)
   await waitLogin(page)
+  const worker = await page.evaluate(() => ({
+    calls: window.workerCalls,
+    missing: !('serviceWorker' in navigator),
+    insecure: !window.isSecureContext,
+  }))
+  const capabilitiesReceived = probes.filter((r) => r.url() === capability)
+  const ready =
+    worker.calls === 0 &&
+    (touch ? worker.missing : worker.insecure) &&
+    probes.length === 2 &&
+    capabilitiesReceived.length === 1 &&
+    probes.every((r) => r.ok()) &&
+    sessions === 1
+  if (!ready) {
+    recordFailureCounts({
+      ...failed,
+      navigations: navigation,
+      workerCounterMissing: Number(!Number.isSafeInteger(worker.calls)),
+      currentDocumentRegistrations: Number.isSafeInteger(worker.calls) ? worker.calls : 0,
+      missingWorker: Number(worker.missing),
+      insecureContext: Number(worker.insecure),
+      deploymentResponses: probes.length - capabilitiesReceived.length,
+      capabilityResponses: capabilitiesReceived.length,
+      unsuccessfulResponses: probes.filter((r) => !r.ok()).length,
+      sessions,
+      writes: writes.length,
+      privateLoads: privateLoads.size,
+    })
+  }
   check(
     touch ? 'W24-349' : 'W24-348',
-    (await page.evaluate(
-      (touch) => !window.workerCalls && (touch ? !('serviceWorker' in navigator) : !window.isSecureContext),
-      touch,
-    )) &&
-      probes.length === 2 &&
-      probes.every((r) => r.ok()) &&
-      sessions === 1,
+    ready,
     touch
       ? '模拟浏览器缺服务工作线程接口，真实部署和身份探测正常'
       : '仅在浏览器模拟非安全能力，不尝试注册，原 HTTPS 身份探测正常',
   )
+  const sharing = await capabilitiesReceived[0].json()
   check(
     'W01-018',
-    (await probes.find((r) => r.url().includes('capabilities')).json()).authenticated === false &&
-      (await probes.find((r) => r.url().includes('capabilities')).json()).sharedLogin === true,
-    'H001 能力查询未带登录身份，返回允许共享登录',
+    sharing.authenticated === false && sharing.sharedLogin === true,
+    'H027 共享登录能力查询未带登录身份，返回允许共享登录',
   )
   const status = shell(page).getByRole('status')
   // A real identity read stays pending while the user explicitly reloads.

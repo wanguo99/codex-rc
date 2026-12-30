@@ -11,6 +11,7 @@ import {
   fixture,
   pair,
   check,
+  recordFailureCounts,
 } from './registry_fixture.mjs'
 import { sessionFilter } from '../../frontend/tests/session-filter.mjs'
 import { isDeepStrictEqual as same } from 'node:util'
@@ -236,25 +237,46 @@ async function run(page, writes, activate, requireCurrent = false) {
       )
     )
       throw Error()
+    const dispatched = outgoing.slice(start).filter((r) => r.url().startsWith(list))
     return {
       title: indexed ? data[0] : null,
       main: data.at(-1),
-      count: outgoing.slice(start).filter((r) => r.url().startsWith(list)).length,
+      count: dispatched.length,
+      cursorReads: dispatched.filter((r) => fields(r).get('cursor')).length,
+      initialCursorReads: dispatched.filter((r) => fields(r).get('cursor') === main).length,
     }
   }
   const raw = await next(null, snapshot.nextCursor)
   await row('later').waitFor()
-  check(
-    'W08-063',
+  const repeatedBoundary = raw.main.threads.some((x) => x.id === saved)
+  const historyRows = await row('history').count()
+  const currentRows = await row('current').count()
+  const laterRows = await row('later').count()
+  const canContinue = await more.isVisible()
+  const merged =
     raw.count === 1 &&
-      raw.main.threads.some((x) => x.id === saved) &&
-      !!raw.main.nextCursor &&
-      (await row('history').count()) === 1 &&
-      (await row('current').count()) === 1 &&
-      (await row('later').count()) === 1 &&
-      (await more.isVisible()),
-    '普通目录新页重复历史边界，原行与活跃行维持唯一，增加后续行并推进游标',
-  )
+    repeatedBoundary &&
+    !!raw.main.nextCursor &&
+    historyRows === 1 &&
+    currentRows === 1 &&
+    laterRows === 1 &&
+    canContinue
+  if (!merged) {
+    // Keep the one-request assertion even if a background refresh coincides
+    // with the click. Store only counts, never opaque cursors or thread IDs.
+    recordFailureCounts({
+      firstPageReads: raw.count - raw.cursorReads,
+      cursorReads: raw.cursorReads,
+      initialCursorReads: raw.initialCursorReads,
+      repeatedBoundary: Number(repeatedBoundary),
+      nextCursorPresent: Number(!!raw.main.nextCursor),
+      historyRows,
+      currentRows,
+      laterRows,
+      canContinue: Number(canContinue),
+    })
+  }
+  check('W08-063', merged, '普通目录新页重复历史边界，原行与活跃行维持唯一，增加后续行并推进游标')
   await open()
   await page.evaluate(() => {
     const search = document.querySelector('input[aria-label="搜索会话"]')

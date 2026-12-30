@@ -145,3 +145,15 @@ export {
 // predicate route can otherwise release an unrelated context interception
 // before its own guard has finished checking the request.
 export const escapeURL = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+// Only fixed labels and non-negative counts belong in a failed probe report.
+// Do not serialize response objects, URLs, form values or Playwright errors.
+export function recordFailureCounts(counts) {
+  const entries = Object.entries(counts)
+  assert.ok(
+    entries.every(
+      ([name, value]) => /^[a-z][a-zA-Z]+$/.test(name) && Number.isSafeInteger(value) && value >= 0,
+    ),
+  )
+  report.failureCounts = Object.fromEntries(entries)
+}
