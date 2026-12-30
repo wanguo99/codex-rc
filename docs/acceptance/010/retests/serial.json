@@ -1,0 +1,11 @@
+{
+  "batch": "98c1af6c168e4b39a98d1f5aa26a67f4",
+  "compared": [],
+  "extra": [],
+  "repeat": [],
+  "sources": {
+    "serial.jsonl": "461e0f51487ccef8f15d675f24ab1dd90ca11213d7413521f81f1b148f201df6"
+  },
+  "suite": "serial",
+  "tool": "bfd9bc5f5c48c4d73bf81713a31b77c341f654188fc37d7fe9b11b7628cc8dbd"
+}

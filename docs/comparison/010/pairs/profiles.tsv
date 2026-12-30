@@ -633,6 +633,12 @@ prompt-replay.jsonl	clients	chromium	desktop	AD	—	1	通过	—	—	—	—	—
 prompt-replay.jsonl	clients	chromium	touch	AD	—	2	通过	—	—	—	—	—	—	—	6	通过	—
 prompt-replay.jsonl	prompt-server	chromium	desktop	AD	A	3	断言	INT.prompt.reopened.2	—	—	—	—	—	—	7	通过	—
 prompt-replay.jsonl	prompt-server	chromium	touch	AD	A	4	断言	INT.prompt.reopened.2	—	—	—	—	—	—	8	通过	—
+ranks-gesture.jsonl	clients	chromium	touch	ABCD	—	1	通过	—	3	通过	—	5	通过	—	7	通过	—
+ranks-gesture.jsonl	ranks-gesture	chromium	touch	ABCD	AC	2	断言	W09-241	4	通过	—	6	断言	W09-241	8	通过	—
+ranks-live.jsonl	clients	chromium	touch	ABCD	—	1	通过	—	3	通过	—	5	通过	—	7	通过	—
+ranks-live.jsonl	ranks-live	chromium	touch	ABCD	AC	2	断言	W09-241	4	通过	—	6	断言	W09-241	8	通过	—
+ranks-point.jsonl	clients	chromium	touch	ABCD	—	1	通过	—	3	通过	—	5	通过	—	7	通过	—
+ranks-point.jsonl	ranks-point	chromium	touch	ABCD	AC	2	断言	W09-241	4	通过	—	6	断言	W09-241	8	通过	—
 ranks-reads.jsonl	clients	chromium	desktop	ABCD	—	1	通过	—	5	通过	—	9	通过	—	13	通过	—
 ranks-reads.jsonl	clients	firefox	desktop	ABCD	—	2	通过	—	6	通过	—	10	通过	—	14	通过	—
 ranks-reads.jsonl	ranks-reads	chromium	desktop	ABCD	—	3	通过	—	7	通过	—	11	通过	—	15	通过	—
