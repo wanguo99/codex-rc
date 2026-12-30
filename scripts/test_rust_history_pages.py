@@ -83,6 +83,30 @@ class History(ReadingHost):
         finally:
             self.clients.discard(ws)
 
+    def activity_batch(self, params):
+        ident = params["turnId"]
+        cursor = params.get("cursor")
+        start = int(cursor or 0)
+        attempt = sum(p["turnId"] == ident and p.get("cursor") == cursor for p in self.calls(ITEMS))
+
+        def tool(number):
+            return item(f"{ident}-{number}", "commandExecution", command="pwd", status="completed")
+
+        if ident != "normal" and attempt == 1:
+            if start == 0:
+                return page("wrong-turn", [tool(60)])
+            if start == 30:
+                return page(ident, [tool(30)], cursor)
+        if start == 60 and (ident == "normal" or attempt == 2):
+            return page(ident, [tool(0)])
+
+        # The current turn overlaps by one item. The cycle page has entirely new IDs.
+        head = 59 if ident == "current" else 60
+        numbers = [*range(head, head - 30, -1), *range(30, 0, -1), *range(90, 60, -1)]
+        end = min(start + params["limit"], len(numbers))
+        more = "30" if end == len(numbers) else str(end)
+        return page(ident, [tool(n) for n in numbers[start:end]], more)
+
     async def rpc(self, ws, method, params):
         if method == "thread/resume" and self.mode in ATTACH:
             latest = turn("latest")
@@ -114,6 +138,8 @@ class History(ReadingHost):
                 return {"data": [current, turn("second")]}
             return {"data": [current], "nextCursor": more}
         if method == ITEMS:
+            if self.mode == "activity_cycle":
+                return self.activity_batch(params)
             cursor = params.get("cursor")
             ident = params.get("turnId", "latest")
             reply = item("reply", text="reply-" + ident)
@@ -294,6 +320,66 @@ async def activity(w):
     )
 
 
+async def activity_cycle(w):
+    """INT-025. H109 rejects a stall but exposes the repeated successor across HTTP pages."""
+
+    async def read(ident, cursor, positions, numbers=None, *, actor=w.owner):
+        before = len(w.host.calls(ITEMS))
+        path = w.thread() + f"/turns/{ident}/activity"
+        reply = await actor.get(path, params={"cursor": cursor} if cursor is not None else {})
+        calls = w.host.calls(ITEMS)[before:]
+        check(
+            all(p["threadId"] == ACTIVE and p["turnId"] == ident for p in calls),
+            (ident, "native activity scope"),
+        )
+        actual = [p.get("cursor") for p in calls]
+        check(actual == positions, (ident, "native activity positions", positions, actual))
+        if numbers is None:
+            refused(reply, 409)
+            check(not {"items", "nextCursor"} & reply.json().keys(), "no rejected activity page")
+            return
+        check(reply.status_code == 200, (ident, "activity HTTP status", reply.status_code))
+        data = success(reply)
+        check([row["id"] for row in data["items"]] == [f"{ident}-{n}" for n in numbers], (ident, "rows"))
+        return data["nextCursor"]
+
+    # Small records fill 30 slots in native batches of 4, 16 and 10.
+    first, second, third = [None, "4", "20"], ["30", "34", "50"], ["60", "64", "80"]
+    normal = await read("normal", None, first, range(31, 61))
+    check(normal, "normal activity continuation")
+    suffix = "/turns/normal/activity"
+    params = {"cursor": normal}
+    before = len(w.host.calls(ITEMS))
+    refused(await w.other.get(w.thread() + suffix, params=params), 404)
+    refused(await w.owner.get(w.thread(SAVED) + suffix, params=params), 409)
+    refused(await w.owner.get(w.extra + "/threads/" + ACTIVE + suffix, params=params), 409)
+    refused(await w.owner.get(w.thread() + suffix, params=params | {"archived": "true"}), 409)
+    check(len(w.host.calls(ITEMS)) == before, "activity scope must be checked before reading")
+    for ident in ("middle", "latest", "current"):
+        await read(ident, normal, [])  # A different turn must fail before reading native items.
+        await read(ident, None, [None])  # Wrong turn in the first native response.
+        a = await read(ident, None, first, range(30, 60) if ident == "current" else range(31, 61))
+        check(a and a != normal, (ident, "scoped first successor"))
+        await read(ident, a, ["30"])  # Immediate stall, then manual retry at A.
+        b = await read(ident, a, second, range(1, 31))
+        check(b and b != a, (ident, "advancing successor"))
+        repeated = await read(ident, b, third, range(61, 91))
+        check(repeated == a, (ident, "A -> B -> A must preserve the public successor"))
+        # A client rejecting the cycle keeps B for its explicit retry.
+        last = await read(ident, b, ["60"], [0])
+        check(last is None, (ident, "retry reached the end"))
+
+    # The independent turn can still finish normally at the same native offsets.
+    older = await read("normal", normal, second, range(1, 31), actor=w.peer)
+    check(older and older != normal, "normal second successor")
+    check(await read("normal", older, ["60"], [0]) is None, "normal activity end")
+    check(not w.host.calls(TURNS) and not w.host.calls("thread/items/read"), "activity list reads only")
+    await stopped(w.owner, w.base, w.query["epoch"])
+    success(await w.owner.post(w.base + "/connect", json=w.host.enrollment(False)["credential"]))
+    await settled(w.owner, w.base, "online")
+    await read("normal", normal, [])  # The new connection must not resolve the old position.
+
+
 async def times(w):
     for thread, expected in ((ACTIVE, (53, 41)), (SAVED, (None, None))):
         data = success(await w.owner.get(w.thread(thread) + "/message-time"))
@@ -366,6 +452,7 @@ CASES = {
         budget,
         sparse,
         activity,
+        activity_cycle,
         times,
         search,
         revision,
@@ -382,7 +469,7 @@ async def run(root, binary, dist, case):
         host = History(root / "first", case)
         await stack.enter_async_context(host.listen())
         hosts = [host]
-        if case == "cursor":
+        if case in ("cursor", "activity_cycle"):
             hosts.append(await stack.enter_async_context(History(root / "second", case).listen()))
         pins = root / "known_hosts"
         pins.write_bytes(b"".join((h.root / "known_hosts").read_bytes() for h in hosts))
@@ -394,7 +481,7 @@ async def run(root, binary, dist, case):
         await rotate(owner, initial, pw)
         peer = await stack.enter_async_context(login(url, cert.parent, pw))
         other = None
-        if case == "cursor":
+        if case in ("cursor", "activity_cycle"):
             _, secret = await create(owner, url, cert.parent, "viewer")
             other = await stack.enter_async_context(login(url, cert.parent, secret, "viewer"))
         bases = []

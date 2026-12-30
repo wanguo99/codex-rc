@@ -1,12 +1,12 @@
 //! The Web clients compare successors across requests. Bind each native
 //! position to one opaque handle within a traversal, while keeping fresh
 //! encryption nonces and independent traversals on refresh.
-use super::{App, Live, User, decode, encode, scope};
+use super::{App, Live, User, decode, encode, history_limit, history_scope, scope};
 use crate::{
     store::now,
-    web::{Api, INTERNAL, STALE},
+    web::{Api, BAD, INTERNAL, STALE},
 };
-use serde_json::json;
+use serde_json::{Value, json};
 use uuid::Uuid;
 
 pub(crate) struct Walk<'a> {
@@ -26,6 +26,22 @@ impl<'a> Walk<'a> {
     ) -> Api<(Self, Option<String>)> {
         let context = scope(user, live, &json!("common-directories"));
         Self::resume(app, live, context, token, true)
+    }
+
+    pub(crate) fn activity(
+        app: &'a App,
+        user: &User,
+        live: &'a Live,
+        purpose: &Value,
+        token: Option<&str>,
+    ) -> Api<(Self, Option<String>)> {
+        if token.is_some_and(|s| s.chars().count() > history_limit(purpose)) {
+            return Err(BAD);
+        }
+        // Same-account history positions remain portable between devices,
+        // scoped to this connection, thread, turn and archive view.
+        let context = history_scope(user, live, purpose);
+        Self::resume(app, live, context, token, false)
     }
 
     fn resume(

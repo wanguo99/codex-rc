@@ -345,13 +345,15 @@ pub(super) async fn activity(
     reads::run(&app, &user, &l, Kind::Native, async {
         let archived = super::detail::flag(query.archived.as_ref())?;
         let purpose = json!(["activity", id, turn, archived]);
-        let cursor =
-            crate::tokens::history_read(&app, &user, &l, &purpose, query.cursor.as_deref())?;
+        let (walk, cursor) =
+            crate::tokens::Walk::activity(&app, &user, &l, &purpose, query.cursor.as_deref())?;
         let access = authorize(&l, &id, Purpose::Transcript, archived).await?;
         l.recheck(&app, &user).await?;
         let (items, next) = pages::activity(&access, &turn, cursor, limit).await?;
         access.check()?;
-        let cursor = crate::tokens::history_issue(&app, &user, &l, &purpose, next, 0)?;
+        // A repeated successor across HTTP pages lets either Web client
+        // reject this page and retry the original position explicitly.
+        let cursor = walk.successor(next)?;
         let view = json!({"items":items,"nextCursor":cursor});
         projection::check_page(&view)?;
         Ok(Json(view))
