@@ -64,3 +64,7 @@ python -EsB integration/web_lab.py "$pins" "$space/matrix-007" "$space/web-A" A 
 python3 -EsB integration/engineering.py "$pins" docs/acceptance/007/matrix.json A \
   "$space/web-A.json" --web "$space/web-A"
 ```
+
+## 目标编辑和排序
+
+[目标编辑](goal-edits.jsonl)的 24 场通过，含手工输入、撤回管理条件、预检和方案四种输入。另见[关闭弹窗后复入](goal-reentry.md)的保留范围。五类[排序操作](ranks.jsonl)共 30 场，29 场通过。Chromium 模拟触摸一次止于 W09-241，[同条件复验](ranks-session-repeat.jsonl)完成。和其他组的[差异及分项复查](diagnostics.md#目标编辑和排序首轮)保留原样。

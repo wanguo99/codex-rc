@@ -31,3 +31,11 @@ python -EsB integration/reference_cases.py "$pins" "$matrix" "$space/reference-Y
 ```
 
 直接检查发现空名称时返回 1，先核对上述失败和其他 16 项，再单独启动下一命令。`reference_cases.py` 原始入口包含 A 和 B 两次独立检查。
+
+## 附件入口和新版页面工程补测
+
+- [原版](attachments-A.json)及[新版](attachments-B.json)的移动附件移除检查在三内核各 1/1 通过。独立工程序列无法覆盖上传服务真实落盘和晚到响应。
+- [B 组工作台](other-B.json)的 Firefox、WebKit 各 690 项通过、3 项跳过，操作测试各 108/108。两种通知复用工作区入口及依赖 Chromium CDP 的触摸检查在这两个内核均跳过。
+- [新版定向检查](pending-B.json)由三个内核分别执行待办 35 项、消息流 64 项、预览 8 项和目录 10 项，每个内核 117/117。均使用本批新版 Web 独立工程。这些原脚本可与工作台测试重叠，不累计为不同产品能力。
+
+对前两项按[浏览器工程](../../../integration/README.md#原版基准与前端增量)及[Rust 历史任务开头的 B 工程命令](../../../integration/README.md#rust-历史任务)分别运行。附件选 `--jobs attachments`，最后一项选 `--jobs pending stream preview catalog-current`，两者均用 `--engines chromium firefox webkit`。结果按本批 `matrix.json`、实际组别及各自的 `--web` 目录由 `engineering.py` 重新汇总。

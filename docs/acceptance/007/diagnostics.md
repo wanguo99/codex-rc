@@ -25,3 +25,17 @@
 | [发现和退避](former-discovery.jsonl) | INT-043。C/D 各 0/2。旧脚本要求非订阅期继续扫描并保留旧的重试节奏，分别停在扫描次数和首次退避。 |
 | [提示词](former-prompts.jsonl) | INT-006、007。A 在第 37 行中断，B 完成，C 停在 W15-158 直接保存，D 页面到末尾后在 `transcript_pair.py:49` 的历史读取预期失败。[A/D 复测](former-prompts-repeat.jsonl)同处中断。另查[两设备在途编辑](drafts.md)。 |
 | [账号入口](account-reference.jsonl)及[不可用的链接](unavailable.jsonl) | 原版 A/C 的三个入口和三内核共 18/18，Chromium 桌面的不可用分支四组各 1/1。只覆盖模拟业务。 |
+
+## 目标编辑和排序首轮
+
+[目标编辑](goal-edits.jsonl)的独立先导 24/24。手工目标和方案两项，四组的三内核双视口均通过。撤回管理资格的场景中，A 6/6，B 0/6，C 5/6，D 0/6。原断言登记到 `FE8.limits.enabled` 后超时。C 和 D 各有一次 Chromium 桌面意外未完成，分别为资格变化和预检。D 预检止于 `FE8.H088.goal`，不能将最后完成的步骤当成失败接口。[原样复验](goal-edits-repeat.jsonl)中 C 两项均通过，D 预检通过、资格变化仍超时。INT-044 见[撤回与重新进入](goal-reentry.md)，与只缺启动条件分开判断。
+
+[排序](ranks.jsonl)先导 24/24，A 29/30，B 30/30，C 21/30，D 24/30。C、D 临时设备各六次在 W09-098 后中断，INT-037 的接替条件仍待核对。Chromium 模拟触摸的 W09-241 首轮 A、C 未过，[复验](ranks-session-repeat.jsonl)中 A 通过，C 再次中断。C 无效排序回执首轮 Chromium 停在 W09-228，Firefox 停在 W09-226，[复验](ranks-receipt-repeat.jsonl)中 Chromium 通过，Firefox 仍停在同处。以上均在原时限内执行，诊断读数另见上文 INT-039 和 INT-040。
+
+```bash
+python -EsB integration/paired.py "$pins" "$matrix" "$space/goal-cd" --groups C D --cases goalcheck-permission goalcheck-preflight --engines chromium --views desktop
+python -EsB integration/paired.py "$pins" "$matrix" "$space/rank-ac" --groups A C --cases ranks-session --engines chromium --views touch
+python -EsB integration/paired.py "$pins" "$matrix" "$space/rank-c" --groups C --cases ranks-receipt --engines chromium firefox --views desktop
+```
+
+每次命令独立保留原始输出，遇到非零先核对各场记录，按相同选择传给 `rollup.py`。
