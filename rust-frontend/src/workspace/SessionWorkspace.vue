@@ -632,14 +632,17 @@ const planMode = usePlanMode(
     targetRevision(scope) === commands.control.value?.targetRevision,
 )
 const changedBinding = ref<SessionRef>()
+const selectedCatalogUnavailable = computed(() => {
+  const target = selected.value?.target
+  return catalog.value.some((r) => r.kind === 'unavailable' && r.target === target)
+})
 watch(
   [
     commands.control,
     commands.checking,
     () => {
       const scope = selected.value
-      if (!scope || catalog.value.some((r) => r.kind === 'unavailable' && r.target === scope.target))
-        return null
+      if (!scope || selectedCatalogUnavailable.value) return null
       return targetRevision(scope)
     },
   ],
@@ -1234,6 +1237,13 @@ watch(
 const quotaRecovery = computed(() => commands.control.value?.quotaRecovery)
 const quotaMessage = computed(() => quotaRecoveryMessage(quotaRecovery.value, canSend.value))
 const statusThread = computed(() => commands.control.value?.thread ?? current.value?.thread)
+// Keep the connection indicator mounted across a failed directory read.
+// Only the strip gets an empty presentation. Never restore a command snapshot.
+const barThread = computed(() => {
+  if (!selectedCatalogUnavailable.value) return statusThread.value
+  const scope = activeSelection.value
+  return scope && { id: scope.threadId }
+})
 // Both visible status indicators follow the same authorized catalog row.
 // An independent control snapshot remains available for command eligibility,
 // but must not override a newer catalog status in the header.
@@ -2106,15 +2116,17 @@ onBeforeUnmount(runtime.stop)
           class="reader-inline-interaction"
         />
         <SessionStatusBar
-          v-if="selected && !archived && statusThread"
+          v-if="selected && !archived && barThread"
           :key="rowKey(selected)"
-          :thread="statusThread"
-          :limits="quota.limits"
+          :thread="barThread"
+          :limits="selectedCatalogUnavailable ? null : quota.limits"
           :quota-stale="quota.stale"
           :fields="appearance.statusFields"
           :connected="currentRowScope(selected)"
           :can-open-settings="
-            !!commands.control.value?.settingsPermitted && commands.control.value.thread.attached
+            !selectedCatalogUnavailable &&
+            !!commands.control.value?.settingsPermitted &&
+            commands.control.value.thread.attached
           "
           @open="openSessionDialog"
         />

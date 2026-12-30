@@ -32,6 +32,10 @@ REPLACEMENTS = {
         WORKSPACE,
         ':disabled="!projectUploadReady || uploadOffer.cwd !== projectDirectory"',
     ),
+    # The same strip routes model, effort, permission and quota controls.
+    # An unavailable directory supplies no quota or settings authority.
+    f"{WORKSPACE}:2116-2127": (WORKSPACE, '@open="openSessionDialog"'),
+    f"{WORKSPACE}:2124-2127": (WORKSPACE, "!!commands.control.value?.settingsPermitted &&"),
     # The on-demand transport rechecks the selection before dialing and
     # sending. The same validator still gates the received inventory.
     f"{INSPECT}:5": (INSPECT, "export function inspectTerminal("),

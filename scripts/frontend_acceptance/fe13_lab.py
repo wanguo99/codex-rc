@@ -34,6 +34,7 @@ PAIRS = {
     "peer-settings": "fe13_peer_settings.py",
     "preferences": "fe13_preference_pair.py",
     "status": "fe13_status_pair.py",
+    "status-unavailable": "fe13_status_unavailable_pair.py",
     "settings-focus": "fe13_settings_focus_pair.py",
     "upload-catalog": "fe13_upload_catalog_pair.py",
     "upload-expiry": "fe13_upload_expiry_pair.py",
