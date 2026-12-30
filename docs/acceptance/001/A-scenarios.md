@@ -6,7 +6,7 @@
 
 - 离线核对联调提交 `bb682a92` 的[固定输入](../../../integration/batches/001.json)和[矩阵 A](matrix.json)。原版页面与 Python 均为 `315a1e8b`，前端驱动为 `05ab68e4`，服务对照脚本为 `dc3b2d55`。[工程回执](engineering-A.json)中 `sameBinary=true`，Python 共 1,011 项，其中 10 项跳过。工程命令为 `./devtool build test -b config-origin-backend-origin-frontend --jobs 3`，使用独立装配目录。
 - **页面实测**使用 A 的构建资源、主线 Python 源码服务、回环 SSH 和合成原生目标。三内核指 Chromium、Firefox、WebKit，双视口指 1360×840 桌面和 390×844 模拟触摸。双端场景另一设备用桌面。以 JSONL 中 `group=A`、`passed` 和实际断言为准，链接指物理行。[按输入查全表](../../comparison/001/pairs/profiles.tsv)时保留先导、首轮、诊断和复验各自的记录。
-- **服务对照**只取 `--pair C` 内原版 Web 配主线 Python 的一侧。[通道报告](channels-C.json#L347)明确标为 A。其他对照以固定脚本确实执行 Python 分支且整套完成为依据，不归入 A 单文件。下文前端脚本相对 `scripts/frontend_acceptance/`，服务脚本相对 `scripts/`。本次未重跑业务。
+- **服务对照**只取 `--pair C` 内原版 Web 配主线 Python 的一侧。[通道报告](channels-C.json#L347)明确标为 A。其他对照以固定脚本确实执行 Python 分支且整套完成为依据，不归入 A 单文件。下文前端脚本相对 `scripts/frontend_acceptance/`，服务脚本相对 `scripts/`。同批新增的独立专项在正文中单列。
 
 ## 九类场景
 
@@ -46,7 +46,7 @@ INT-004 在 `detached` 中受控改变接入状态，[失败入口未清零](det
 
 `limits stages plan-order` 核对 [500/501 项、4,096/4,097 字符、总计 200,000 字符及超限](core.jsonl#L9)、[当前与上次](core.jsonl#L12)、[空表保留和折叠](core.jsonl#L20)。非法上报保持原清单和确认时间。[换轮对照](service-C.json#L1363)的 `test_rust_plan_history.py:255–274` 核对重复提交共用回执，换轮保留上次计划并拒绝旧指令。另见[重启后的计划读取](inheritance/report.json)、[目标创建与恢复](goal-flows.jsonl#L4)和[父子导航](extended.jsonl#L70)。
 
-从 Plan 生成、修订再回普通模式，`initial-wait` 在没有首份清单时[真实等待 60 秒后只读重查](initial-wait.jsonl#L7) 6/6。已有计划时，[重报](core.jsonl#L16)和[超时场景](core.jsonl#L21)在 `fe11_report_pair.mjs:172` 未等到提交状态，[同轮提前解锁](early-end.jsonl#L3)对应 INT-001。原脚本未进入第 245 行后的重新生成确认。另有[目标旧错误和澄清后仍锁定](goal-clauses.jsonl#L2)，对应 INT-028、034。
+从 Plan 生成、修订再回普通模式，`initial-wait` 在没有首份清单时[真实等待 60 秒后只读重查](initial-wait.jsonl#L7) 6/6。已有计划时，[重报](core.jsonl#L16)和[超时场景](core.jsonl#L21)在 `fe11_report_pair.mjs:172` 未等到提交状态，[同轮提前解锁](early-end.jsonl#L3)对应 INT-001。原脚本未进入第 245 行后的重新生成确认。[独立确认专项](regenerate.md)验证取消、一次追加、空表和替换，并再次复现提前解锁。另有[目标旧错误和澄清后仍锁定](goal-clauses.jsonl#L2)，对应 INT-028、034。
 
 **INT-048** 的 `goalretain-early` 在重接后编辑、退出 Plan、同一会话出现新目标时，[观察到四次目标读取](goal-traces.jsonl#L2)，[目录随后同步仍找不到新稿](goal-retention.jsonl#L2)。该行退出码为 0，`passed=false`。等目录同步后再操作的 `goalretain-synced` [通过](goal-retention.jsonl#L3)。复验要保留新稿和冲突提示、禁止目标写入，另核对重新生成、换轮后旧回执乱序到达及同一服务重启。
 

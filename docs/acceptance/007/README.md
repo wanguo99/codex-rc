@@ -78,3 +78,5 @@ python3 -EsB -m unittest discover -s integration -p test_selection_observation.p
 [双端与模拟终端完成](../001/completion.md)串联两端撤卡、前台抑制和后台去重投递。本批 A 六次均未产生原生代答。
 
 [A 组消息格式变化](../001/message-states.md)以模拟接口复核本批原版 Web 的历史重订阅、草稿和终端检查提示。
+
+[普通模式重新生成计划](../001/regenerate.md)在本批 A 的两个子场景中均提前解除等待，取消和确认次数正确。
