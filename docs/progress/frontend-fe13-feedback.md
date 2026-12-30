@@ -199,3 +199,35 @@ PLAYWRIGHT_BROWSER=webkit "$py" -B "$tool" --lab "$lab" upload-catalog --action 
 [010 首报、空报告及补查](https://github.com/wanguo99/codex-rc/blob/b7d48e48ecbd95390880c4f1703f91c2c2110ed8/docs/acceptance/010/rank-confirm.md)对应 `7b73c57c`。前端另取 `b6d4a542` 的 B 组与隔离 Python，Chromium 158。第一版外部检查器误要求先导两端都为触摸，先导进程退出 0，排序未启动。按真实桌面和模拟触摸组合复核后，原样和另加计数两轮均有双端先导 15/15、排序确认 15/15。沿用 010 用例投影摘要 `9a1e99c0f6eefc53dbbf2d47271654af0e0ff06f35686c56a832f49b2c7a44dc`，保留 11 秒等待。
 
 加计数一轮末次指针按下、移动、抬起各一次，无取消，索引 2，纵向偏移 0。仅一次 H114，服务返回 200 并按题设丢弃回执。对应两个目标各一次 H073，修订 3、2，写入和回读顺序均为 `0213`，界面保留后来选择的标题降序。两个目标五类原生写入均为零，浏览器子进程正常退出。独立核对 11 个异常样本均未获通过，合成空报告子进程保留非零退出与错误类别。计数可能影响调度，不能代替原件。联调超时和空报告仍待定位，按 I100 单列。
+
+<a id="fe13-integration-016"></a>
+
+## 2026-12-30 · FE13.15b · 联调 016 及 010 复验对照
+
+只读复核至 `940669ffab5e01db4e71e39830ec543e7d9786a2`，主线 `315a1e8b`、Rust `cae2643a`。本节所列 B 和 D 沿用各自的装配版本。新候选 `ba54348a` 未据此补记 D 通过。
+
+### 控制读取和终端撤权
+
+[联调 016](https://github.com/wanguo99/codex-rc/blob/940669ffab5e01db4e71e39830ec543e7d9786a2/docs/acceptance/016/README.md)使用前端 `24d20c18`、联调 `69e93a67`。独立比对 015 和 016 的 `reconcile.jsonl` 以及 `reconcile-detail.jsonl`，按组别、输入、浏览器和视口配对。
+
+- [INT-065](https://github.com/wanguo99/codex-rc/blob/940669ffab5e01db4e71e39830ec543e7d9786a2/docs/issues/INT-065.md) 对应 I096。015 的 B、D 两组各 6 次均未完成控制恢复，两个桌面分项也未完成。016 同输入各 6/6，另有 Chromium 桌面分项各 1/1。共 14 次先导及 14 次检查，均有资产核对、零退出和 `FE3.account.scope`。控制恢复、同一预览、拒绝提示、跨目标切换和操作次数均有对应断言。保留 015 首轮。本项修订为 `465c2539`。
+- [INT-062](https://github.com/wanguo99/codex-rc/blob/940669ffab5e01db4e71e39830ec543e7d9786a2/docs/issues/INT-062.md) 的 `dde6a50c` 监听修订另有 B 的 3 次原件和 12 次交付次序复验。6 次旧响应后到均选中新请求。另有 4 个 Vue 状态测试。终端场景为工作台模拟，不能计作 Rust 对象授权验收。
+
+### 四组来源与复测
+
+[010 的首轮清单](https://github.com/wanguo99/codex-rc/blob/940669ffab5e01db4e71e39830ec543e7d9786a2/docs/comparison/010/changes/runs.tsv)和[失败复测](https://github.com/wanguo99/codex-rc/blob/940669ffab5e01db4e71e39830ec543e7d9786a2/docs/comparison/010/retests/failed.tsv)使用前端 `7b73c57c`、联调 `8ec1d1c8`。按首轮文件和行、组、场景、内核、视口以及复验文件、序号、结果和停止位置，将 365 个失败逐一对回 4,250 条匹配输入。各版本的检查条数不同。
+
+| 组别 | 业务首轮 | 业务首败 | 复验仍未通过 | 先导首轮 | 先导首败 | 先导复验仍未通过 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| A 原版页面与 Python | 923 | 125 | 122 | 146 | 2 | 0 |
+| B 新版页面与 Python | 908 | 16 | 15 | 137 | 0 | 0 |
+| C 原版页面与 Rust | 925 | 151 | 149 | 147 | 0 | 0 |
+| D 新版页面与 Rust | 918 | 70 | 66 | 146 | 1 | 0 |
+
+复验后有 352 条业务场景仍未通过。B 的 15 条是 6 次整台目标资格变化、6 次分页超时提示、2 次 WebKit 空会话即刻刷新和 1 次触摸排序缺报告。D 的 66 条包括 25 次夹具或报告问题、24 次断言和 17 次超时。部分与 B 重合，其余涉及活动历史、创建路径、排序、消息和待办等，按[联调输入对照](https://github.com/wanguo99/codex-rc/blob/940669ffab5e01db4e71e39830ec543e7d9786a2/docs/comparison/010/README.md)逐项判定。单凭 D 与 B 的差值无法判断归属。
+
+### 两处新版设计差异与一处分支条件
+
+1. **I007、W19-700**　主线要求静默复查成功后仍保留上次读取错误。新版按 FE8 的交互设计[清除已恢复的读取错误](../../rust-frontend/src/application/queries/taskDetails.ts#L151)，独立保留用户操作错误。历史题差异保留，等待主线核订。
+2. **I035、W08-121**　主线要求续页超时后静默。新版按 [FE12 R52](frontend-fe12.md)保留原列表、释放加载按钮并给出超时提示，允许再次尝试。历史静默题仍按失败保存，等待主线核订。
+3. **I084、W19-274**　[原清单引用的开工场景](../web-feature-inventory/tests/planning-goals.test.mjs#L368)只禁用模式，仍在同一有效对象。两个版本各 6/6 保留预览并禁写。撤下整台目标的管理资格时，F04-007 与 [H045 投影](../../backend/codex_rc/server/runtime.py#L185)要求离线且无最后核验时间，W08-032、W19-022、W19-475 和 W19-482 要求清退失效对象。B 按此清退并在恢复后重读。旧题等待已移除预览的失败保留，建议主线明确两种触发条件。此项没有足够证据认定 B 存在应恢复旧预览的 P1 退化。
