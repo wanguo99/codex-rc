@@ -1,0 +1,189 @@
+{
+  "differentFields": {
+    "backend": [
+      "binarySha256",
+      "commit",
+      "frontend",
+      "packageInfoSha256",
+      "run",
+      "snapshot",
+      "sources",
+      "webCommit"
+    ],
+    "inputs": [
+      "commit",
+      "run",
+      "snapshot",
+      "sources"
+    ],
+    "inventory": [
+      "packageSha256",
+      "webCommit"
+    ],
+    "manifest": [],
+    "notices": [
+      "packageSha256",
+      "webCommit"
+    ],
+    "package": [
+      "webCommit"
+    ],
+    "web": [
+      "cacheKey",
+      "commit",
+      "frontend",
+      "run",
+      "snapshot"
+    ]
+  },
+  "elf": {
+    "bySection": {
+      ".note.gnu.build-id": 20,
+      ".rodata": 114,
+      ".text": 705
+    },
+    "changedBytes": 839,
+    "sections": 29,
+    "webCommit": {
+      "bytesEach": 38,
+      "copies": 3
+    }
+  },
+  "packageCommon": {
+    "apiVersion": 2,
+    "arch": "x86_64",
+    "buildProfile": "build",
+    "commit": "cae2643a52434faa51f41bb3566dc2fc7e86dab3",
+    "coreSessionsOnly": true,
+    "exampleSha256": "b1c83f9f0299c22f549d9983aeb25e2a89c0f3290941287c0e45bc6364dd1fa0",
+    "frontendFiles": 281,
+    "frontendSha256": "f1866f7019f78810fcb5df12a16fd5775a0c051144237a56ede1bfc5f083bee2",
+    "os": "linux",
+    "rustCommit": "cae2643a52434faa51f41bb3566dc2fc7e86dab3",
+    "schemaVersion": 25,
+    "sqliteVersion": "3.54.1",
+    "updateKeySha256": "4612af5f8594b6b9ce5b78a37ede9548cd46d3066b770b160b84dd1912c94fd4",
+    "version": "0.0.4",
+    "webVersion": "0.0.5"
+  },
+  "runs": {
+    "013": {
+      "engineering": {
+        "baseImage": "sha256:73d4dbfbeb93e5ddac3dfc0d0e3eebb5c961f9a1c02000da265c019569884b42",
+        "batch": "cf77d007960542218c675f45c858bc22",
+        "binaryBytes": 30873592,
+        "binarySha256": "a750b9ea2bd6d219b07e5333d6c4b6879fce5aa4590b51dc4509c200a62fea58",
+        "cacheHit": false,
+        "cacheKey": "f7300851c9e21e1543ac850e291c02e0aaed2723bed7f738b93e287074ae4321",
+        "digests": {
+          "backend": "d95199838d974f834b8103e574ded183e83867c64e6e5f7972beb0a01e6e3f85",
+          "inputs": "5452df3589f05a000fe021727c5fc85ba400984c83a2eef5f70351366f16a032",
+          "inventory": "fa46b2594fb717d7aa38de1c09a5104ac0ac1a57f6411d11e5c706fa373c95b9",
+          "manifest": "bf7b8cfc5e962f4233856a44d6d033b203bb15864185cb4f799bf5b08cd80c88",
+          "notices": "fa70e93fa9910bbcccff79351e53906fbc2fd5a1c86a8a82b180c4d7122d55cc",
+          "package": "cfd5eb9826981233e15087e134549de35f4ea0a2f5703339d0c46fba535245f9",
+          "web": "0e1bbaa9fccc6bd640280ebd2e46e21a1a4a615add939efeba660b06f77f4815"
+        },
+        "files": 4508,
+        "frontendFiles": 281,
+        "frontendSha256": "f1866f7019f78810fcb5df12a16fd5775a0c051144237a56ede1bfc5f083bee2",
+        "image": "sha256:990c389a2b730d53a54132f6466fedbe46bdc77c034bc60d5c0afe5a51af6f44",
+        "profile": "config-rust-backend-rust-frontend",
+        "run": "20261230T044927Z-1ba8ede652014cc9893a1fa9f5b6cf0b",
+        "snapshot": "867b29d6314896b483db1ebe35666369eebfde239bb2e27f0c990c6cc1f0ed94",
+        "versions": "603a3198a5428f84522032f5697a22ff1aa3d1380ad2e5df38c0832497fb7fd3"
+      },
+      "matrix": {
+        "baseImage": "sha256:73d4dbfbeb93e5ddac3dfc0d0e3eebb5c961f9a1c02000da265c019569884b42",
+        "batch": "dc6fb991cec24166b83dc34985561792",
+        "binaryBytes": 30873592,
+        "binarySha256": "a750b9ea2bd6d219b07e5333d6c4b6879fce5aa4590b51dc4509c200a62fea58",
+        "cacheHit": true,
+        "cacheKey": "f7300851c9e21e1543ac850e291c02e0aaed2723bed7f738b93e287074ae4321",
+        "digests": {
+          "backend": "de18103e544ccdb3bee585cd06630feb89533490dfee19031e394510b8ee1b4d",
+          "inputs": "de30a166ead38d32f8192342872bbbc0bfc2bd3c3d19a325e1be2c8e2b6148a3",
+          "inventory": "fa46b2594fb717d7aa38de1c09a5104ac0ac1a57f6411d11e5c706fa373c95b9",
+          "manifest": "bf7b8cfc5e962f4233856a44d6d033b203bb15864185cb4f799bf5b08cd80c88",
+          "notices": "fa70e93fa9910bbcccff79351e53906fbc2fd5a1c86a8a82b180c4d7122d55cc",
+          "package": "cfd5eb9826981233e15087e134549de35f4ea0a2f5703339d0c46fba535245f9",
+          "web": "a21643224002de309596d727f8fd6a861d3b87c719153fa72bb990c1d59f8dbb"
+        },
+        "files": 4508,
+        "frontendFiles": 281,
+        "frontendSha256": "f1866f7019f78810fcb5df12a16fd5775a0c051144237a56ede1bfc5f083bee2",
+        "image": "sha256:990c389a2b730d53a54132f6466fedbe46bdc77c034bc60d5c0afe5a51af6f44",
+        "profile": "config-rust-backend-rust-frontend",
+        "run": "20261230T044622Z-7c730b5495d6406ebcd5fdd4fc9b799f",
+        "snapshot": "cc7cb0a7f6576dc492781c6e5823d4f4b010c68d2ab9767e3b943d4db1d66457",
+        "versions": "34337340995b42cbade3c4ee71486bfbea632978fb5d5e1f761e01c1303536f1"
+      }
+    },
+    "014": {
+      "engineering": {
+        "baseImage": "sha256:73d4dbfbeb93e5ddac3dfc0d0e3eebb5c961f9a1c02000da265c019569884b42",
+        "batch": "a1236f19d4f64cd4a1b21cf20af9e76d",
+        "binaryBytes": 30873592,
+        "binarySha256": "b9910e88bf2a72837d4f95b6f7e7357f58faee3238d86557691199dca27a648f",
+        "cacheHit": false,
+        "cacheKey": "1888def1fbea89319097931868167212d0690aa77ba22d78c15b28f8eee114b7",
+        "digests": {
+          "backend": "c464d63a78c91eabc9456020aeb5164b238d83f0173caffb4854f9b608ecd271",
+          "inputs": "ad311d40e7b206a027777dadc86a44bda39b5103178ded2db91e28b014300238",
+          "inventory": "848804007baf62f423a119c393ca5b98e6afb1db38f99bf627307cc192f34642",
+          "manifest": "bf7b8cfc5e962f4233856a44d6d033b203bb15864185cb4f799bf5b08cd80c88",
+          "notices": "f5db2f2ba7b3c2001756df27c37e833a906fbb6bbf827f7303f47b96ecdef201",
+          "package": "7129c190ee897064bbb87fb57b1a35526a90e658c25db472f27fcb0aad7ad4a7",
+          "web": "9e187f6209f86e5024d047269984604b49f5676b9d40ba70b73d478f6873619c"
+        },
+        "files": 4565,
+        "frontendFiles": 281,
+        "frontendSha256": "f1866f7019f78810fcb5df12a16fd5775a0c051144237a56ede1bfc5f083bee2",
+        "image": "sha256:990c389a2b730d53a54132f6466fedbe46bdc77c034bc60d5c0afe5a51af6f44",
+        "profile": "config-rust-backend-rust-frontend",
+        "run": "20261230T051448Z-7de68c8a81794bfba504f522961c08cd",
+        "snapshot": "8c308fc807b455a02b3a29ec9dad3fd33ec9d3b9f9cdc5c012e67683f6ff74d8",
+        "versions": "23624d28cb5dcb158fadda7a59b18307a9dd95d057367e1038d99dd7a7af959d"
+      },
+      "matrix": {
+        "baseImage": "sha256:73d4dbfbeb93e5ddac3dfc0d0e3eebb5c961f9a1c02000da265c019569884b42",
+        "batch": "145dac0cca9849309a37b662d6304fa5",
+        "binaryBytes": 30873592,
+        "binarySha256": "b9910e88bf2a72837d4f95b6f7e7357f58faee3238d86557691199dca27a648f",
+        "cacheHit": true,
+        "cacheKey": "1888def1fbea89319097931868167212d0690aa77ba22d78c15b28f8eee114b7",
+        "digests": {
+          "backend": "a41dc9de142ae26f9d32508970b9e796aefa9ae2300c73f73564c017c73c32e6",
+          "inputs": "928e0b4bccc0eba689af6bd23b2eab29d599802e25344a16b1f591fdeb8ef0d5",
+          "inventory": "848804007baf62f423a119c393ca5b98e6afb1db38f99bf627307cc192f34642",
+          "manifest": "bf7b8cfc5e962f4233856a44d6d033b203bb15864185cb4f799bf5b08cd80c88",
+          "notices": "f5db2f2ba7b3c2001756df27c37e833a906fbb6bbf827f7303f47b96ecdef201",
+          "package": "7129c190ee897064bbb87fb57b1a35526a90e658c25db472f27fcb0aad7ad4a7",
+          "web": "c26eb562b3c67e474737170c8bd54728dde429cc5b4ac87deead083d6927151a"
+        },
+        "files": 4565,
+        "frontendFiles": 281,
+        "frontendSha256": "f1866f7019f78810fcb5df12a16fd5775a0c051144237a56ede1bfc5f083bee2",
+        "image": "sha256:990c389a2b730d53a54132f6466fedbe46bdc77c034bc60d5c0afe5a51af6f44",
+        "profile": "config-rust-backend-rust-frontend",
+        "run": "20261230T051701Z-125c3f65c38d4146aaecbbcce822077c",
+        "snapshot": "45c3da2cdfa2b9600689537206298e454e46eb2a2b36f0dfcb3a416a0f64fe4c",
+        "versions": "ac30c54e9c3c441bfd1a491d9f31e257f691503079eee1ea2c399482ae99928a"
+      }
+    }
+  },
+  "snapshotChanges": {
+    "counts": {
+      "docs": 48,
+      "integration": 21,
+      "rust-frontend": 3,
+      "versions.json": 1
+    },
+    "frontend": [
+      "rust-frontend/tests/fe13/upload-catalog-race.test.mjs",
+      "rust-frontend/tests/fe13/upload-observer.mjs",
+      "rust-frontend/tests/fe13/upload-sequence.test.mjs"
+    ]
+  },
+  "source": "da235a10144bd40ccabfc11fbe54a12708e661c3"
+}

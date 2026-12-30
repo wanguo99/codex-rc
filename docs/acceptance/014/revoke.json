@@ -1,0 +1,1657 @@
+{
+  "collector": {
+    "check_014_results.py": "9b9b2088dc56502c4b5e63399f6f3a027c547218d714e3e904e832023a9c46b6",
+    "engineering.py": "7606539ab88cda8a7e27043eb1598648d8d82bd4b752f7a43be958f982cc24fe",
+    "scope_012_results.py": "f6f2f13173416598aeb0dc3877dbf2db7bd0580f073dee1fc691d71e97001c39",
+    "terminal_revoke.py": "4d9783b65335e988c0ce260d2f9bcd74979b9937be12102d7321b73aef5f0ac6",
+    "terminal_revoke_probe.py": "f8f87d4e50a249bf1e8ad463cdd953b3027c1939f96b0fd8806c0b9c21bf511e",
+    "terminal_revoke_results.py": "3676bc89f84f4ce455e8700ff2713225caca0567ea98b075f16fc56022bb5b0d",
+    "upload_destination_extra_results.py": "c9292b1b2c38dba0ae5f93bd9d78c1942b5c08a28de512db500868c9eb58afaf",
+    "upload_destination_results.py": "4ad4a0e5a2b6fc82fe70289efea1a21d97b3bc15d79923a6cb5e12caa955712c"
+  },
+  "engineeringFirst": {
+    "actual": true,
+    "expected": false,
+    "index": 27,
+    "line": 93,
+    "postTestAbort": true,
+    "responseOrderKnown": false
+  },
+  "lanes": {
+    "observer": {
+      "first": {
+        "counts": {
+          "assertion-failed": 3,
+          "passed": 9
+        },
+        "ledger": "ce7eca57d8bf4778064b70254d1e9e6574e9f3bd8a47fb846be57dbe73690ae6",
+        "results": {
+          "B-chromium-early": {
+            "evidence": {
+              "changedAt": 7,
+              "checked": true,
+              "closedAt": 10,
+              "detached": true,
+              "held": 3,
+              "mismatched": false,
+              "mode": "early",
+              "observations": [
+                {
+                  "delivered": 2,
+                  "delivery": 0,
+                  "generated": 1,
+                  "grant": true,
+                  "number": 1,
+                  "online": true,
+                  "phase": 0,
+                  "restricted": false,
+                  "revision": 1,
+                  "status": 200
+                },
+                {
+                  "delivered": 4,
+                  "delivery": 0,
+                  "generated": 3,
+                  "grant": true,
+                  "number": 2,
+                  "online": true,
+                  "phase": 0,
+                  "restricted": false,
+                  "revision": 1,
+                  "status": 200
+                },
+                {
+                  "delivered": 6,
+                  "delivery": 1,
+                  "generated": 5,
+                  "grant": true,
+                  "number": 3,
+                  "online": true,
+                  "phase": 1,
+                  "restricted": false,
+                  "revision": 1,
+                  "status": 200
+                },
+                {
+                  "delivered": 9,
+                  "delivery": 2,
+                  "generated": 8,
+                  "grant": false,
+                  "number": 4,
+                  "online": true,
+                  "phase": 2,
+                  "restricted": false,
+                  "revision": 1,
+                  "status": 200
+                }
+              ],
+              "panes": 0,
+              "sameEpoch": true,
+              "scans": 0,
+              "selected": 4,
+              "selectedGrant": false,
+              "socketClosed": 1,
+              "traffic": {
+                "bytes": 0,
+                "closes": 1,
+                "commands": 0,
+                "connections": 1,
+                "lifecycle": 0,
+                "opens": 1,
+                "settings": 0,
+                "total": 2
+              },
+              "writes": 0
+            },
+            "exit": 0,
+            "finish": "2026-12-30T05:48:04.329369+00:00",
+            "label": "B-chromium-early",
+            "log": "d43bc7bbabd4601ebdb52f0dfd30476003fc591320efadb72715e69f1804def9",
+            "result": "passed",
+            "start": "2026-12-30T05:48:02.464285+00:00"
+          },
+          "B-chromium-late": {
+            "evidence": {
+              "changedAt": 6,
+              "checked": true,
+              "closedAt": 10,
+              "detached": true,
+              "held": 3,
+              "mismatched": true,
+              "mode": "late",
+              "observations": [
+                {
+                  "delivered": 2,
+                  "delivery": 0,
+                  "generated": 1,
+                  "grant": true,
+                  "number": 1,
+                  "online": true,
+                  "phase": 0,
+                  "restricted": false,
+                  "revision": 1,
+                  "status": 200
+                },
+                {
+                  "delivered": 4,
+                  "delivery": 0,
+                  "generated": 3,
+                  "grant": true,
+                  "number": 2,
+                  "online": true,
+                  "phase": 0,
+                  "restricted": false,
+                  "revision": 1,
+                  "status": 200
+                },
+                {
+                  "delivered": 7,
+                  "delivery": 2,
+                  "generated": 5,
+                  "grant": true,
+                  "number": 3,
+                  "online": true,
+                  "phase": 1,
+                  "restricted": false,
+                  "revision": 1,
+                  "status": 200
+                },
+                {
+                  "delivered": 9,
+                  "delivery": 2,
+                  "generated": 8,
+                  "grant": false,
+                  "number": 4,
+                  "online": true,
+                  "phase": 2,
+                  "restricted": false,
+                  "revision": 1,
+                  "status": 200
+                }
+              ],
+              "panes": 0,
+              "sameEpoch": true,
+              "scans": 0,
+              "selected": 3,
+              "selectedGrant": true,
+              "socketClosed": 1,
+              "traffic": {
+                "bytes": 0,
+                "closes": 1,
+                "commands": 0,
+                "connections": 1,
+                "lifecycle": 0,
+                "opens": 1,
+                "settings": 0,
+                "total": 2
+              },
+              "writes": 0
+            },
+            "exit": 1,
+            "finish": "2026-12-30T05:48:06.113223+00:00",
+            "label": "B-chromium-late",
+            "log": "fa5b3c9680237fe316e1352e6cefff5de46e8476a322510aee57be7c8e2f4064",
+            "result": "assertion-failed",
+            "start": "2026-12-30T05:48:04.356179+00:00"
+          },
+          "B-chromium-matched": {
+            "evidence": {
+              "changedAt": 10,
+              "checked": true,
+              "closedAt": 14,
+              "detached": true,
+              "held": 5,
+              "mismatched": false,
+              "mode": "matched",
+              "observations": [
+                {
+                  "delivered": 2,
+                  "delivery": 0,
+                  "generated": 1,
+                  "grant": true,
+                  "number": 1,
+                  "online": true,
+                  "phase": 0,
+                  "restricted": false,
+                  "revision": 1,
+                  "status": 200
+                },
+                {
+                  "delivered": 4,
+                  "delivery": 0,
+                  "generated": 3,
+                  "grant": true,
+                  "number": 2,
+                  "online": true,
+                  "phase": 0,
+                  "restricted": false,
+                  "revision": 1,
+                  "status": 200
+                },
+                {
+                  "delivered": 6,
+                  "delivery": 0,
+                  "generated": 5,
+                  "grant": true,
+                  "number": 3,
+                  "online": true,
+                  "phase": 0,
+                  "restricted": false,
+                  "revision": 1,
+                  "status": 200
+                },
+                {
+                  "delivered": 8,
+                  "delivery": 0,
+                  "generated": 7,
+                  "grant": true,
+                  "number": 4,
+                  "online": true,
+                  "phase": 0,
+                  "restricted": false,
+                  "revision": 1,
+                  "status": 200
+                },
+                {
+                  "delivered": 11,
+                  "delivery": 2,
+                  "generated": 9,
+                  "grant": true,
+                  "number": 5,
+                  "online": true,
+                  "phase": 1,
+                  "restricted": false,
+                  "revision": 1,
+                  "status": 200
+                },
+                {
+                  "delivered": 13,
+                  "delivery": 2,
+                  "generated": 12,
+                  "grant": false,
+                  "number": 6,
+                  "online": true,
+                  "phase": 2,
+                  "restricted": false,
+                  "revision": 1,
+                  "status": 200
+                }
+              ],
+              "panes": 0,
+              "sameEpoch": true,
+              "scans": 0,
+              "selected": 6,
+              "selectedGrant": false,
+              "socketClosed": 1,
+              "traffic": {
+                "bytes": 0,
+                "closes": 1,
+                "commands": 0,
+                "connections": 1,
+                "lifecycle": 0,
+                "opens": 1,
+                "settings": 0,
+                "total": 2
+              },
+              "writes": 0
+            },
+            "exit": 0,
+            "finish": "2026-12-30T05:48:07.973135+00:00",
+            "label": "B-chromium-matched",
+            "log": "91360f234c9b147f6f1e98beaf692466c1f0c6767d0184c96db34535faf30875",
+            "result": "passed",
+            "start": "2026-12-30T05:48:06.140735+00:00"
+          },
+          "B-chromium-passive": {
+            "evidence": {
+              "changedAt": 5,
+              "checked": true,
+              "closedAt": 8,
+              "detached": true,
+              "held": 0,
+              "mismatched": false,
+              "mode": "passive",
+              "observations": [
+                {
+                  "delivered": 2,
+                  "delivery": 0,
+                  "generated": 1,
+                  "grant": true,
+                  "number": 1,
+                  "online": true,
+                  "phase": 0,
+                  "restricted": false,
+                  "revision": 1,
+                  "status": 200
+                },
+                {
+                  "delivered": 4,
+                  "delivery": 0,
+                  "generated": 3,
+                  "grant": true,
+                  "number": 2,
+                  "online": true,
+                  "phase": 0,
+                  "restricted": false,
+                  "revision": 1,
+                  "status": 200
+                },
+                {
+                  "delivered": 7,
+                  "delivery": 2,
+                  "generated": 6,
+                  "grant": false,
+                  "number": 3,
+                  "online": true,
+                  "phase": 2,
+                  "restricted": false,
+                  "revision": 1,
+                  "status": 200
+                }
+              ],
+              "panes": 0,
+              "sameEpoch": true,
+              "scans": 0,
+              "selected": 3,
+              "selectedGrant": false,
+              "socketClosed": 1,
+              "traffic": {
+                "bytes": 0,
+                "closes": 1,
+                "commands": 0,
+                "connections": 1,
+                "lifecycle": 0,
+                "opens": 1,
+                "settings": 0,
+                "total": 2
+              },
+              "writes": 0
+            },
+            "exit": 0,
+            "finish": "2026-12-30T05:48:02.436244+00:00",
+            "label": "B-chromium-passive",
+            "log": "a457d4b8b5086cdfff9ff21b70e030270b7227566c7f6bad1d58ea043bcbd171",
+            "result": "passed",
+            "start": "2026-12-30T05:48:00.529048+00:00"
+          },
+          "B-firefox-early": {
+            "evidence": {
+              "changedAt": 9,
+              "checked": true,
+              "closedAt": 12,
+              "detached": true,
+              "held": 4,
+              "mismatched": false,
+              "mode": "early",
+              "observations": [
+                {
+                  "delivered": 2,
+                  "delivery": 0,
+                  "generated": 1,
+                  "grant": true,
+                  "number": 1,
+                  "online": true,
+                  "phase": 0,
+                  "restricted": false,
+                  "revision": 1,
+                  "status": 200
+                },
+                {
+                  "delivered": 4,
+                  "delivery": 0,
+                  "generated": 3,
+                  "grant": true,
+                  "number": 2,
+                  "online": true,
+                  "phase": 0,
+                  "restricted": false,
+                  "revision": 1,
+                  "status": 200
+                },
+                {
+                  "delivered": 6,
+                  "delivery": 0,
+                  "generated": 5,
+                  "grant": true,
+                  "number": 3,
+                  "online": true,
+                  "phase": 0,
+                  "restricted": false,
+                  "revision": 1,
+                  "status": 200
+                },
+                {
+                  "delivered": 8,
+                  "delivery": 1,
+                  "generated": 7,
+                  "grant": true,
+                  "number": 4,
+                  "online": true,
+                  "phase": 1,
+                  "restricted": false,
+                  "revision": 1,
+                  "status": 200
+                },
+                {
+                  "delivered": 11,
+                  "delivery": 2,
+                  "generated": 10,
+                  "grant": false,
+                  "number": 5,
+                  "online": true,
+                  "phase": 2,
+                  "restricted": false,
+                  "revision": 1,
+                  "status": 200
+                }
+              ],
+              "panes": 0,
+              "sameEpoch": true,
+              "scans": 0,
+              "selected": 5,
+              "selectedGrant": false,
+              "socketClosed": 1,
+              "traffic": {
+                "bytes": 0,
+                "closes": 1,
+                "commands": 0,
+                "connections": 1,
+                "lifecycle": 0,
+                "opens": 1,
+                "settings": 0,
+                "total": 2
+              },
+              "writes": 0
+            },
+            "exit": 0,
+            "finish": "2026-12-30T05:48:17.697303+00:00",
+            "label": "B-firefox-early",
+            "log": "3c33a7ac0d806585d7e35e3ce26320f9100625b80c8a287d6ae532d316d802ad",
+            "result": "passed",
+            "start": "2026-12-30T05:48:12.691526+00:00"
+          },
+          "B-firefox-late": {
+            "evidence": {
+              "changedAt": 6,
+              "checked": true,
+              "closedAt": 10,
+              "detached": true,
+              "held": 3,
+              "mismatched": true,
+              "mode": "late",
+              "observations": [
+                {
+                  "delivered": 2,
+                  "delivery": 0,
+                  "generated": 1,
+                  "grant": true,
+                  "number": 1,
+                  "online": true,
+                  "phase": 0,
+                  "restricted": false,
+                  "revision": 1,
+                  "status": 200
+                },
+                {
+                  "delivered": 4,
+                  "delivery": 0,
+                  "generated": 3,
+                  "grant": true,
+                  "number": 2,
+                  "online": true,
+                  "phase": 0,
+                  "restricted": false,
+                  "revision": 1,
+                  "status": 200
+                },
+                {
+                  "delivered": 7,
+                  "delivery": 2,
+                  "generated": 5,
+                  "grant": true,
+                  "number": 3,
+                  "online": true,
+                  "phase": 1,
+                  "restricted": false,
+                  "revision": 1,
+                  "status": 200
+                },
+                {
+                  "delivered": 9,
+                  "delivery": 2,
+                  "generated": 8,
+                  "grant": false,
+                  "number": 4,
+                  "online": true,
+                  "phase": 2,
+                  "restricted": false,
+                  "revision": 1,
+                  "status": 200
+                }
+              ],
+              "panes": 0,
+              "sameEpoch": true,
+              "scans": 0,
+              "selected": 3,
+              "selectedGrant": true,
+              "socketClosed": 1,
+              "traffic": {
+                "bytes": 0,
+                "closes": 1,
+                "commands": 0,
+                "connections": 1,
+                "lifecycle": 0,
+                "opens": 1,
+                "settings": 0,
+                "total": 2
+              },
+              "writes": 0
+            },
+            "exit": 1,
+            "finish": "2026-12-30T05:48:22.518618+00:00",
+            "label": "B-firefox-late",
+            "log": "8bf801b64a1c678338b134be19d0fa032acdde338c6464bd52f6c9f1bade8617",
+            "result": "assertion-failed",
+            "start": "2026-12-30T05:48:17.725672+00:00"
+          },
+          "B-firefox-matched": {
+            "evidence": {
+              "changedAt": 6,
+              "checked": true,
+              "closedAt": 10,
+              "detached": true,
+              "held": 3,
+              "mismatched": false,
+              "mode": "matched",
+              "observations": [
+                {
+                  "delivered": 2,
+                  "delivery": 0,
+                  "generated": 1,
+                  "grant": true,
+                  "number": 1,
+                  "online": true,
+                  "phase": 0,
+                  "restricted": false,
+                  "revision": 1,
+                  "status": 200
+                },
+                {
+                  "delivered": 4,
+                  "delivery": 0,
+                  "generated": 3,
+                  "grant": true,
+                  "number": 2,
+                  "online": true,
+                  "phase": 0,
+                  "restricted": false,
+                  "revision": 1,
+                  "status": 200
+                },
+                {
+                  "delivered": 7,
+                  "delivery": 2,
+                  "generated": 5,
+                  "grant": true,
+                  "number": 3,
+                  "online": true,
+                  "phase": 1,
+                  "restricted": false,
+                  "revision": 1,
+                  "status": 200
+                },
+                {
+                  "delivered": 9,
+                  "delivery": 2,
+                  "generated": 8,
+                  "grant": false,
+                  "number": 4,
+                  "online": true,
+                  "phase": 2,
+                  "restricted": false,
+                  "revision": 1,
+                  "status": 200
+                }
+              ],
+              "panes": 0,
+              "sameEpoch": true,
+              "scans": 0,
+              "selected": 4,
+              "selectedGrant": false,
+              "socketClosed": 1,
+              "traffic": {
+                "bytes": 0,
+                "closes": 1,
+                "commands": 0,
+                "connections": 1,
+                "lifecycle": 0,
+                "opens": 1,
+                "settings": 0,
+                "total": 2
+              },
+              "writes": 0
+            },
+            "exit": 0,
+            "finish": "2026-12-30T05:48:27.247718+00:00",
+            "label": "B-firefox-matched",
+            "log": "2e3c62b35c005a95d39205f11190c064a45854c0d2258b6e88a4e10a280149f9",
+            "result": "passed",
+            "start": "2026-12-30T05:48:22.547055+00:00"
+          },
+          "B-firefox-passive": {
+            "evidence": {
+              "changedAt": 9,
+              "checked": true,
+              "closedAt": 12,
+              "detached": true,
+              "held": 0,
+              "mismatched": false,
+              "mode": "passive",
+              "observations": [
+                {
+                  "delivered": 2,
+                  "delivery": 0,
+                  "generated": 1,
+                  "grant": true,
+                  "number": 1,
+                  "online": true,
+                  "phase": 0,
+                  "restricted": false,
+                  "revision": 1,
+                  "status": 200
+                },
+                {
+                  "delivered": 4,
+                  "delivery": 0,
+                  "generated": 3,
+                  "grant": true,
+                  "number": 2,
+                  "online": true,
+                  "phase": 0,
+                  "restricted": false,
+                  "revision": 1,
+                  "status": 200
+                },
+                {
+                  "delivered": 6,
+                  "delivery": 0,
+                  "generated": 5,
+                  "grant": true,
+                  "number": 3,
+                  "online": true,
+                  "phase": 0,
+                  "restricted": false,
+                  "revision": 1,
+                  "status": 200
+                },
+                {
+                  "delivered": 8,
+                  "delivery": 0,
+                  "generated": 7,
+                  "grant": true,
+                  "number": 4,
+                  "online": true,
+                  "phase": 0,
+                  "restricted": false,
+                  "revision": 1,
+                  "status": 200
+                },
+                {
+                  "delivered": 11,
+                  "delivery": 2,
+                  "generated": 10,
+                  "grant": false,
+                  "number": 5,
+                  "online": true,
+                  "phase": 2,
+                  "restricted": false,
+                  "revision": 1,
+                  "status": 200
+                }
+              ],
+              "panes": 0,
+              "sameEpoch": true,
+              "scans": 0,
+              "selected": 5,
+              "selectedGrant": false,
+              "socketClosed": 1,
+              "traffic": {
+                "bytes": 0,
+                "closes": 1,
+                "commands": 0,
+                "connections": 1,
+                "lifecycle": 0,
+                "opens": 1,
+                "settings": 0,
+                "total": 2
+              },
+              "writes": 0
+            },
+            "exit": 0,
+            "finish": "2026-12-30T05:48:12.664306+00:00",
+            "label": "B-firefox-passive",
+            "log": "eda41e7020737c22e5f4836fc948af72257b8b58cc8f151343e8f0dd888ab473",
+            "result": "passed",
+            "start": "2026-12-30T05:48:08.002056+00:00"
+          },
+          "B-webkit-early": {
+            "evidence": {
+              "changedAt": 11,
+              "checked": true,
+              "closedAt": 14,
+              "detached": true,
+              "held": 5,
+              "mismatched": false,
+              "mode": "early",
+              "observations": [
+                {
+                  "delivered": 2,
+                  "delivery": 0,
+                  "generated": 1,
+                  "grant": true,
+                  "number": 1,
+                  "online": true,
+                  "phase": 0,
+                  "restricted": false,
+                  "revision": 1,
+                  "status": 200
+                },
+                {
+                  "delivered": 4,
+                  "delivery": 0,
+                  "generated": 3,
+                  "grant": true,
+                  "number": 2,
+                  "online": true,
+                  "phase": 0,
+                  "restricted": false,
+                  "revision": 1,
+                  "status": 200
+                },
+                {
+                  "delivered": 6,
+                  "delivery": 0,
+                  "generated": 5,
+                  "grant": true,
+                  "number": 3,
+                  "online": true,
+                  "phase": 0,
+                  "restricted": false,
+                  "revision": 1,
+                  "status": 200
+                },
+                {
+                  "delivered": 8,
+                  "delivery": 0,
+                  "generated": 7,
+                  "grant": true,
+                  "number": 4,
+                  "online": true,
+                  "phase": 0,
+                  "restricted": false,
+                  "revision": 1,
+                  "status": 200
+                },
+                {
+                  "delivered": 10,
+                  "delivery": 1,
+                  "generated": 9,
+                  "grant": true,
+                  "number": 5,
+                  "online": true,
+                  "phase": 1,
+                  "restricted": false,
+                  "revision": 1,
+                  "status": 200
+                },
+                {
+                  "delivered": 13,
+                  "delivery": 2,
+                  "generated": 12,
+                  "grant": false,
+                  "number": 6,
+                  "online": true,
+                  "phase": 2,
+                  "restricted": false,
+                  "revision": 1,
+                  "status": 200
+                }
+              ],
+              "panes": 0,
+              "sameEpoch": true,
+              "scans": 0,
+              "selected": 6,
+              "selectedGrant": false,
+              "socketClosed": 1,
+              "traffic": {
+                "bytes": 0,
+                "closes": 1,
+                "commands": 0,
+                "connections": 1,
+                "lifecycle": 0,
+                "opens": 1,
+                "settings": 0,
+                "total": 2
+              },
+              "writes": 0
+            },
+            "exit": 0,
+            "finish": "2026-12-30T05:48:36.363071+00:00",
+            "label": "B-webkit-early",
+            "log": "cee05c46547083df15dafb7c3ab0fa0e6bfec7c05b4a717e83fa2016af1a35f2",
+            "result": "passed",
+            "start": "2026-12-30T05:48:31.800480+00:00"
+          },
+          "B-webkit-late": {
+            "evidence": {
+              "changedAt": 10,
+              "checked": true,
+              "closedAt": 14,
+              "detached": true,
+              "held": 5,
+              "mismatched": true,
+              "mode": "late",
+              "observations": [
+                {
+                  "delivered": 2,
+                  "delivery": 0,
+                  "generated": 1,
+                  "grant": true,
+                  "number": 1,
+                  "online": true,
+                  "phase": 0,
+                  "restricted": false,
+                  "revision": 1,
+                  "status": 200
+                },
+                {
+                  "delivered": 4,
+                  "delivery": 0,
+                  "generated": 3,
+                  "grant": true,
+                  "number": 2,
+                  "online": true,
+                  "phase": 0,
+                  "restricted": false,
+                  "revision": 1,
+                  "status": 200
+                },
+                {
+                  "delivered": 6,
+                  "delivery": 0,
+                  "generated": 5,
+                  "grant": true,
+                  "number": 3,
+                  "online": true,
+                  "phase": 0,
+                  "restricted": false,
+                  "revision": 1,
+                  "status": 200
+                },
+                {
+                  "delivered": 8,
+                  "delivery": 0,
+                  "generated": 7,
+                  "grant": true,
+                  "number": 4,
+                  "online": true,
+                  "phase": 0,
+                  "restricted": false,
+                  "revision": 1,
+                  "status": 200
+                },
+                {
+                  "delivered": 11,
+                  "delivery": 2,
+                  "generated": 9,
+                  "grant": true,
+                  "number": 5,
+                  "online": true,
+                  "phase": 1,
+                  "restricted": false,
+                  "revision": 1,
+                  "status": 200
+                },
+                {
+                  "delivered": 13,
+                  "delivery": 2,
+                  "generated": 12,
+                  "grant": false,
+                  "number": 6,
+                  "online": true,
+                  "phase": 2,
+                  "restricted": false,
+                  "revision": 1,
+                  "status": 200
+                }
+              ],
+              "panes": 0,
+              "sameEpoch": true,
+              "scans": 0,
+              "selected": 5,
+              "selectedGrant": true,
+              "socketClosed": 1,
+              "traffic": {
+                "bytes": 0,
+                "closes": 1,
+                "commands": 0,
+                "connections": 1,
+                "lifecycle": 0,
+                "opens": 1,
+                "settings": 0,
+                "total": 2
+              },
+              "writes": 0
+            },
+            "exit": 1,
+            "finish": "2026-12-30T05:48:40.746569+00:00",
+            "label": "B-webkit-late",
+            "log": "af4bcc72dfa93c1262a6aff1a44e04c704a933f8006214d289c67ecd17d79e2c",
+            "result": "assertion-failed",
+            "start": "2026-12-30T05:48:36.392373+00:00"
+          },
+          "B-webkit-matched": {
+            "evidence": {
+              "changedAt": 10,
+              "checked": true,
+              "closedAt": 14,
+              "detached": true,
+              "held": 5,
+              "mismatched": false,
+              "mode": "matched",
+              "observations": [
+                {
+                  "delivered": 2,
+                  "delivery": 0,
+                  "generated": 1,
+                  "grant": true,
+                  "number": 1,
+                  "online": true,
+                  "phase": 0,
+                  "restricted": false,
+                  "revision": 1,
+                  "status": 200
+                },
+                {
+                  "delivered": 4,
+                  "delivery": 0,
+                  "generated": 3,
+                  "grant": true,
+                  "number": 2,
+                  "online": true,
+                  "phase": 0,
+                  "restricted": false,
+                  "revision": 1,
+                  "status": 200
+                },
+                {
+                  "delivered": 6,
+                  "delivery": 0,
+                  "generated": 5,
+                  "grant": true,
+                  "number": 3,
+                  "online": true,
+                  "phase": 0,
+                  "restricted": false,
+                  "revision": 1,
+                  "status": 200
+                },
+                {
+                  "delivered": 8,
+                  "delivery": 0,
+                  "generated": 7,
+                  "grant": true,
+                  "number": 4,
+                  "online": true,
+                  "phase": 0,
+                  "restricted": false,
+                  "revision": 1,
+                  "status": 200
+                },
+                {
+                  "delivered": 11,
+                  "delivery": 2,
+                  "generated": 9,
+                  "grant": true,
+                  "number": 5,
+                  "online": true,
+                  "phase": 1,
+                  "restricted": false,
+                  "revision": 1,
+                  "status": 200
+                },
+                {
+                  "delivered": 13,
+                  "delivery": 2,
+                  "generated": 12,
+                  "grant": false,
+                  "number": 6,
+                  "online": true,
+                  "phase": 2,
+                  "restricted": false,
+                  "revision": 1,
+                  "status": 200
+                }
+              ],
+              "panes": 0,
+              "sameEpoch": true,
+              "scans": 0,
+              "selected": 6,
+              "selectedGrant": false,
+              "socketClosed": 1,
+              "traffic": {
+                "bytes": 0,
+                "closes": 1,
+                "commands": 0,
+                "connections": 1,
+                "lifecycle": 0,
+                "opens": 1,
+                "settings": 0,
+                "total": 2
+              },
+              "writes": 0
+            },
+            "exit": 0,
+            "finish": "2026-12-30T05:48:45.550434+00:00",
+            "label": "B-webkit-matched",
+            "log": "de0b07f11df951a2bb891e9dc28f9a1af72bd1b9fda920604f814ccb4f4cb3d5",
+            "result": "passed",
+            "start": "2026-12-30T05:48:40.777817+00:00"
+          },
+          "B-webkit-passive": {
+            "evidence": {
+              "changedAt": 9,
+              "checked": true,
+              "closedAt": 12,
+              "detached": true,
+              "held": 0,
+              "mismatched": false,
+              "mode": "passive",
+              "observations": [
+                {
+                  "delivered": 2,
+                  "delivery": 0,
+                  "generated": 1,
+                  "grant": true,
+                  "number": 1,
+                  "online": true,
+                  "phase": 0,
+                  "restricted": false,
+                  "revision": 1,
+                  "status": 200
+                },
+                {
+                  "delivered": 4,
+                  "delivery": 0,
+                  "generated": 3,
+                  "grant": true,
+                  "number": 2,
+                  "online": true,
+                  "phase": 0,
+                  "restricted": false,
+                  "revision": 1,
+                  "status": 200
+                },
+                {
+                  "delivered": 6,
+                  "delivery": 0,
+                  "generated": 5,
+                  "grant": true,
+                  "number": 3,
+                  "online": true,
+                  "phase": 0,
+                  "restricted": false,
+                  "revision": 1,
+                  "status": 200
+                },
+                {
+                  "delivered": 8,
+                  "delivery": 0,
+                  "generated": 7,
+                  "grant": true,
+                  "number": 4,
+                  "online": true,
+                  "phase": 0,
+                  "restricted": false,
+                  "revision": 1,
+                  "status": 200
+                },
+                {
+                  "delivered": 11,
+                  "delivery": 2,
+                  "generated": 10,
+                  "grant": false,
+                  "number": 5,
+                  "online": true,
+                  "phase": 2,
+                  "restricted": false,
+                  "revision": 1,
+                  "status": 200
+                }
+              ],
+              "panes": 0,
+              "sameEpoch": true,
+              "scans": 0,
+              "selected": 5,
+              "selectedGrant": false,
+              "socketClosed": 1,
+              "traffic": {
+                "bytes": 0,
+                "closes": 1,
+                "commands": 0,
+                "connections": 1,
+                "lifecycle": 0,
+                "opens": 1,
+                "settings": 0,
+                "total": 2
+              },
+              "writes": 0
+            },
+            "exit": 0,
+            "finish": "2026-12-30T05:48:31.771854+00:00",
+            "label": "B-webkit-passive",
+            "log": "87ef2ecc16f5768991a288ddb7c5ea5eddd991502ada98e99e341b93aafa855b",
+            "result": "passed",
+            "start": "2026-12-30T05:48:27.277104+00:00"
+          }
+        }
+      },
+      "retry": {
+        "counts": {
+          "assertion-failed": 3
+        },
+        "ledger": "6f2a67221177cedc9698f00c868ac71fa1ebdc79b24c7bfe5252968de03fa255",
+        "results": {
+          "B-chromium-late": {
+            "evidence": {
+              "changedAt": 6,
+              "checked": true,
+              "closedAt": 10,
+              "detached": true,
+              "held": 3,
+              "mismatched": true,
+              "mode": "late",
+              "observations": [
+                {
+                  "delivered": 2,
+                  "delivery": 0,
+                  "generated": 1,
+                  "grant": true,
+                  "number": 1,
+                  "online": true,
+                  "phase": 0,
+                  "restricted": false,
+                  "revision": 1,
+                  "status": 200
+                },
+                {
+                  "delivered": 4,
+                  "delivery": 0,
+                  "generated": 3,
+                  "grant": true,
+                  "number": 2,
+                  "online": true,
+                  "phase": 0,
+                  "restricted": false,
+                  "revision": 1,
+                  "status": 200
+                },
+                {
+                  "delivered": 7,
+                  "delivery": 2,
+                  "generated": 5,
+                  "grant": true,
+                  "number": 3,
+                  "online": true,
+                  "phase": 1,
+                  "restricted": false,
+                  "revision": 1,
+                  "status": 200
+                },
+                {
+                  "delivered": 9,
+                  "delivery": 2,
+                  "generated": 8,
+                  "grant": false,
+                  "number": 4,
+                  "online": true,
+                  "phase": 2,
+                  "restricted": false,
+                  "revision": 1,
+                  "status": 200
+                }
+              ],
+              "panes": 0,
+              "sameEpoch": true,
+              "scans": 0,
+              "selected": 3,
+              "selectedGrant": true,
+              "socketClosed": 1,
+              "traffic": {
+                "bytes": 0,
+                "closes": 1,
+                "commands": 0,
+                "connections": 1,
+                "lifecycle": 0,
+                "opens": 1,
+                "settings": 0,
+                "total": 2
+              },
+              "writes": 0
+            },
+            "exit": 1,
+            "finish": "2026-12-30T05:48:54.861045+00:00",
+            "label": "B-chromium-late",
+            "log": "e20f03f1f9a3ed0e3463978f050fc591f283cf178f037b2ce8aca541cc7c8032",
+            "result": "assertion-failed",
+            "start": "2026-12-30T05:48:53.086126+00:00"
+          },
+          "B-firefox-late": {
+            "evidence": {
+              "changedAt": 10,
+              "checked": true,
+              "closedAt": 14,
+              "detached": true,
+              "held": 5,
+              "mismatched": true,
+              "mode": "late",
+              "observations": [
+                {
+                  "delivered": 2,
+                  "delivery": 0,
+                  "generated": 1,
+                  "grant": true,
+                  "number": 1,
+                  "online": true,
+                  "phase": 0,
+                  "restricted": false,
+                  "revision": 1,
+                  "status": 200
+                },
+                {
+                  "delivered": 4,
+                  "delivery": 0,
+                  "generated": 3,
+                  "grant": true,
+                  "number": 2,
+                  "online": true,
+                  "phase": 0,
+                  "restricted": false,
+                  "revision": 1,
+                  "status": 200
+                },
+                {
+                  "delivered": 6,
+                  "delivery": 0,
+                  "generated": 5,
+                  "grant": true,
+                  "number": 3,
+                  "online": true,
+                  "phase": 0,
+                  "restricted": false,
+                  "revision": 1,
+                  "status": 200
+                },
+                {
+                  "delivered": 8,
+                  "delivery": 0,
+                  "generated": 7,
+                  "grant": true,
+                  "number": 4,
+                  "online": true,
+                  "phase": 0,
+                  "restricted": false,
+                  "revision": 1,
+                  "status": 200
+                },
+                {
+                  "delivered": 11,
+                  "delivery": 2,
+                  "generated": 9,
+                  "grant": true,
+                  "number": 5,
+                  "online": true,
+                  "phase": 1,
+                  "restricted": false,
+                  "revision": 1,
+                  "status": 200
+                },
+                {
+                  "delivered": 13,
+                  "delivery": 2,
+                  "generated": 12,
+                  "grant": false,
+                  "number": 6,
+                  "online": true,
+                  "phase": 2,
+                  "restricted": false,
+                  "revision": 1,
+                  "status": 200
+                }
+              ],
+              "panes": 0,
+              "sameEpoch": true,
+              "scans": 0,
+              "selected": 5,
+              "selectedGrant": true,
+              "socketClosed": 1,
+              "traffic": {
+                "bytes": 0,
+                "closes": 1,
+                "commands": 0,
+                "connections": 1,
+                "lifecycle": 0,
+                "opens": 1,
+                "settings": 0,
+                "total": 2
+              },
+              "writes": 0
+            },
+            "exit": 1,
+            "finish": "2026-12-30T05:48:59.728476+00:00",
+            "label": "B-firefox-late",
+            "log": "aab1bc07e5e233f9a5315f46e8ad2b3f9b93fbd6376e164f30045168ec9afcc1",
+            "result": "assertion-failed",
+            "start": "2026-12-30T05:48:54.888366+00:00"
+          },
+          "B-webkit-late": {
+            "evidence": {
+              "changedAt": 10,
+              "checked": true,
+              "closedAt": 14,
+              "detached": true,
+              "held": 5,
+              "mismatched": true,
+              "mode": "late",
+              "observations": [
+                {
+                  "delivered": 2,
+                  "delivery": 0,
+                  "generated": 1,
+                  "grant": true,
+                  "number": 1,
+                  "online": true,
+                  "phase": 0,
+                  "restricted": false,
+                  "revision": 1,
+                  "status": 200
+                },
+                {
+                  "delivered": 4,
+                  "delivery": 0,
+                  "generated": 3,
+                  "grant": true,
+                  "number": 2,
+                  "online": true,
+                  "phase": 0,
+                  "restricted": false,
+                  "revision": 1,
+                  "status": 200
+                },
+                {
+                  "delivered": 6,
+                  "delivery": 0,
+                  "generated": 5,
+                  "grant": true,
+                  "number": 3,
+                  "online": true,
+                  "phase": 0,
+                  "restricted": false,
+                  "revision": 1,
+                  "status": 200
+                },
+                {
+                  "delivered": 8,
+                  "delivery": 0,
+                  "generated": 7,
+                  "grant": true,
+                  "number": 4,
+                  "online": true,
+                  "phase": 0,
+                  "restricted": false,
+                  "revision": 1,
+                  "status": 200
+                },
+                {
+                  "delivered": 11,
+                  "delivery": 2,
+                  "generated": 9,
+                  "grant": true,
+                  "number": 5,
+                  "online": true,
+                  "phase": 1,
+                  "restricted": false,
+                  "revision": 1,
+                  "status": 200
+                },
+                {
+                  "delivered": 13,
+                  "delivery": 2,
+                  "generated": 12,
+                  "grant": false,
+                  "number": 6,
+                  "online": true,
+                  "phase": 2,
+                  "restricted": false,
+                  "revision": 1,
+                  "status": 200
+                }
+              ],
+              "panes": 0,
+              "sameEpoch": true,
+              "scans": 0,
+              "selected": 5,
+              "selectedGrant": true,
+              "socketClosed": 1,
+              "traffic": {
+                "bytes": 0,
+                "closes": 1,
+                "commands": 0,
+                "connections": 1,
+                "lifecycle": 0,
+                "opens": 1,
+                "settings": 0,
+                "total": 2
+              },
+              "writes": 0
+            },
+            "exit": 1,
+            "finish": "2026-12-30T05:49:04.302216+00:00",
+            "label": "B-webkit-late",
+            "log": "eceaa47c36bc48b0125c7d775a8691f09a3b076420baa1f69772799eb26030ff",
+            "result": "assertion-failed",
+            "start": "2026-12-30T05:48:59.759320+00:00"
+          }
+        }
+      }
+    },
+    "original": {
+      "first": {
+        "counts": {
+          "passed": 9
+        },
+        "ledger": "1ed69ae984a3d675e16f0d4eb3b7879eb7402908bfff7013a712ea7910f3ced8",
+        "results": {
+          "B-chromium-original1": {
+            "exit": 0,
+            "finish": "2026-12-30T05:45:39.429416+00:00",
+            "label": "B-chromium-original1",
+            "log": "43ce12c4d0403f601a514a73e5db2ee423f44f9d276bf1502404e55200bfabdf",
+            "result": "passed",
+            "start": "2026-12-30T05:45:37.694557+00:00"
+          },
+          "B-chromium-original2": {
+            "exit": 0,
+            "finish": "2026-12-30T05:45:41.309648+00:00",
+            "label": "B-chromium-original2",
+            "log": "b4759a501195e69793e568d3038a84c80cc13d25afc65243bb92bffe4786f558",
+            "result": "passed",
+            "start": "2026-12-30T05:45:39.448719+00:00"
+          },
+          "B-chromium-original3": {
+            "exit": 0,
+            "finish": "2026-12-30T05:45:43.127142+00:00",
+            "label": "B-chromium-original3",
+            "log": "f649ec2ce1c1f9fe5503cad1c629c84432d61be0e8222f593010d2a0eab2a6f7",
+            "result": "passed",
+            "start": "2026-12-30T05:45:41.329059+00:00"
+          },
+          "B-firefox-original1": {
+            "exit": 0,
+            "finish": "2026-12-30T05:45:48.021169+00:00",
+            "label": "B-firefox-original1",
+            "log": "ef359c0b9e2094134ac437b9eaf40f0d4c13518ee0c0f7cf71e35455bdb70aea",
+            "result": "passed",
+            "start": "2026-12-30T05:45:43.145967+00:00"
+          },
+          "B-firefox-original2": {
+            "exit": 0,
+            "finish": "2026-12-30T05:45:52.574584+00:00",
+            "label": "B-firefox-original2",
+            "log": "f9dcbbee2c34dd21654de39b736b0da5e5a0270ea750f4b10b9f48e27962e7b5",
+            "result": "passed",
+            "start": "2026-12-30T05:45:48.037941+00:00"
+          },
+          "B-firefox-original3": {
+            "exit": 0,
+            "finish": "2026-12-30T05:45:57.933582+00:00",
+            "label": "B-firefox-original3",
+            "log": "0a91b1f23b38a2c73ac8c18636d696a52333d23fa8be810b318b241f2b6d62c2",
+            "result": "passed",
+            "start": "2026-12-30T05:45:52.591252+00:00"
+          },
+          "B-webkit-original1": {
+            "exit": 0,
+            "finish": "2026-12-30T05:46:02.476238+00:00",
+            "label": "B-webkit-original1",
+            "log": "203f4db7ca2f648867d5685405ab6c5d18d54d1adce09857d7a99eee456a2232",
+            "result": "passed",
+            "start": "2026-12-30T05:45:57.950357+00:00"
+          },
+          "B-webkit-original2": {
+            "exit": 0,
+            "finish": "2026-12-30T05:46:07.311035+00:00",
+            "label": "B-webkit-original2",
+            "log": "24a08908d678c85f9f19a0bff14c47e992fe3225f3c2065f3057f18745077faf",
+            "result": "passed",
+            "start": "2026-12-30T05:46:02.492632+00:00"
+          },
+          "B-webkit-original3": {
+            "exit": 0,
+            "finish": "2026-12-30T05:46:11.828577+00:00",
+            "label": "B-webkit-original3",
+            "log": "217a79f315b584c99d2bf1f2a212ceed58741d5e7039550e2ce05e9f48f3aeca",
+            "result": "passed",
+            "start": "2026-12-30T05:46:07.329995+00:00"
+          }
+        }
+      }
+    }
+  },
+  "runtime": false,
+  "source": {
+    "engineering": {
+      "batch": "9ac4fc243ac444b79a80337d2f0a3398",
+      "log": "d430d8d59a94a6f47846fd52b754716e52d65e34b052a560dbcca919cdc84b37",
+      "report": "e8c9a0d8b3060fd908ee47bf35f9487ab5fd7964e73f8298d39c8059e03f06c1",
+      "run": "20261230T051449Z-95077132ece14aa183b5114a5f527b36",
+      "tap": "c095e8973539a7543485118fb0b79281b4641e0dbbc391cf9eaf98c61cad827a"
+    },
+    "fix": "5cf8d78df9ce419ed3d6878bf400a328d1b95afc",
+    "fixtures": {
+      "fe13_goal_scope_pair.mjs": "05bf17e89480027f6f39e278ca121994b44896496c0b0c72fe5ce38feaea015d",
+      "fe13_goal_scope_pair.py": "b84cd34d7fc3524a41108f6e75b318751bc2ce679f6dc330f5bb78f637aa54d0",
+      "fe13_upload_catalog_pair.mjs": "8bc5f80c24d189a9c906ba98d8776f5cc0cdb5bffc2eb7b01b40fcfdca5c857e",
+      "fe13_upload_catalog_pair.py": "e3a006bbead2caf817ed9e03140244fec3345e2ca40e2acc1d88ff99a1358a8d",
+      "goal_limits_pair.py": "0532200c665f9fe666ea2aa653674e73ee60a6213fb3f2fa6c74065a52e4b3d0",
+      "registry_fixture.mjs": "b3a3df6de7a3ed8633bc6b8dd6f7600859a5ab073303bc2ec98c4529ab5e166c",
+      "runtime_pair.py": "edc0df5314638dfe35a6ea716ec518ca48f69d3b1694712ddf3b1352795ff39e",
+      "runtime_pair_targets.py": "bf5bdd8874e75ddc9a7bd53fbdcf721e6615cebb873802c084697ff33a36a8dc",
+      "single_target.py": "a7d729c5667c775b34cb26fbdde7370e6e38133052b3e1d1437d0883ee5f1cca",
+      "status_controls_pair.mjs": "5deba1c0262e70d29d21fd779fc6c8b3fad0270fdebddae3120242e8a479ea8e"
+    },
+    "freeze": {
+      "batch": "145dac0cca9849309a37b662d6304fa5",
+      "snapshot": "45c3da2cdfa2b9600689537206298e454e46eb2a2b36f0dfcb3a416a0f64fe4c",
+      "versions": "ac30c54e9c3c441bfd1a491d9f31e257f691503079eee1ea2c399482ae99928a"
+    },
+    "groups": {
+      "B": {
+        "run": "20261230T051417Z-f009f92d4c8844e79d9fce1f867c3173",
+        "served": {
+          "compressedFiles": {
+            "br": 83,
+            "gzip": 83
+          },
+          "compressedSha256": "16e2753e006895c4ce352a2ae5e25019c0b7a5ce2e8c0b0c994dda80f56dd50c",
+          "manifestSha256": "7f6c51ea4e6e9f0ff7bb08749f304e1b205e68c9d6c265fc56a45bab7b7dc811",
+          "publicFiles": 115
+        },
+        "service": "315a1e8b986f4692015035fe19a591ed0c86f46a",
+        "web": "f1866f7019f78810fcb5df12a16fd5775a0c051144237a56ede1bfc5f083bee2"
+      },
+      "D": {
+        "run": "20261230T051701Z-125c3f65c38d4146aaecbbcce822077c",
+        "served": {
+          "compressedFiles": {
+            "br": 83,
+            "gzip": 83
+          },
+          "compressedSha256": "16e2753e006895c4ce352a2ae5e25019c0b7a5ce2e8c0b0c994dda80f56dd50c",
+          "manifestSha256": "7f6c51ea4e6e9f0ff7bb08749f304e1b205e68c9d6c265fc56a45bab7b7dc811",
+          "publicFiles": 115
+        },
+        "service": "b9910e88bf2a72837d4f95b6f7e7357f58faee3238d86557691199dca27a648f",
+        "web": "f1866f7019f78810fcb5df12a16fd5775a0c051144237a56ede1bfc5f083bee2"
+      }
+    },
+    "launcher": "4d9783b65335e988c0ce260d2f9bcd74979b9937be12102d7321b73aef5f0ac6",
+    "matrix": "2844917ce807a534208809fc47944fe5af923332a231b84f896552d6f910dbef",
+    "number": "014",
+    "observer": "f8f87d4e50a249bf1e8ad463cdd953b3027c1939f96b0fd8806c0b9c21bf511e",
+    "pins": {
+      "feature/rust-rc-backend": "cae2643a52434faa51f41bb3566dc2fc7e86dab3",
+      "feature/rust-rc-frontend": "c7f0c6467a8d7840a8f326a979396f692605a3a6",
+      "feature/rust-rc-integration": "33a243c85f6ecaef00dee92a072f665e2c4be5ca",
+      "main": "315a1e8b986f4692015035fe19a591ed0c86f46a"
+    },
+    "probes": {
+      "fe13/revoke-early.test.mjs": "92b262ef28b097691f0c7f0a88fa160f8681b8177d69a6aa7af00268a7100588",
+      "fe13/revoke-late.test.mjs": "dc50f1a6117e37b52e5acb907b90222ba4188ed44a058078dc2a24ec0661ed15",
+      "fe13/revoke-matched.test.mjs": "93277361fa12f12444ad79c60d28e32ee711d432c36f226bab2efa195c17954b",
+      "fe13/revoke-passive.test.mjs": "17779df6bf61b7eb9d1714c8cd5c8c297fa0437c697855f2e5ccca93f636bf19",
+      "fe13/terminal_revoke_observer.mjs": "4d91ce73650531a04425400ab7a705535944b4e711d17bea5ff9030716e8ac6b",
+      "workspace/revoke-fixture.mjs": "ee29cb1cbb9b12a4228d9953d1ec66312a324860d816cf12f3a852a911411ac4"
+    },
+    "product": "5d801c4dcd61e087e1987c88c1b2d8b8ac8c96ac",
+    "projected": {
+      "upload_destination_extra_pair.mjs": "76257f0a567b260b94d6d559d0a81f7a9b2ed89dd9ff81bdca22b061743ed8e9",
+      "upload_destination_extra_probe.py": "c22d641ec7a37530d846b3f7f920127e76e6ec96a61154169a8305253a0f2988"
+    },
+    "terminal": {
+      "fe13/access-terminal.test.mjs": "c07d5a7ea874a2ec9c49c96bfb5d8131db8bf90bba88984a8527c5e8ff318c19",
+      "fixture-browser.mjs": "f524321a65b33f9ff3fe986e282dd23bead12f7556b4fef6eacad2e9250de518",
+      "workspace/fixture.mjs": "6475abfe6d215100a034dda7e0474aa4082ab8fbb94b6ea4df5654e5c97ce8b7",
+      "workspace/login.mjs": "853c859fd95f6d661eb256cc8ce8765dff304338708730dd52a8acfdda4d3a9d"
+    },
+    "tests": {
+      "upload-catalog-race.test.mjs": "264f66e4692a212b3be6cf10b8fca4dbc05116a07d6b839d2586553debffd2c1",
+      "upload-observer.mjs": "7b93802fd9ea9be3126400d9297825c847040952395da4da5b72153040594fb6",
+      "upload-sequence.test.mjs": "726a4d14fc5e3ccfaa10995bb004f2ba2164f0d1599591c031b8929fe60e5a9c"
+    },
+    "tools": {
+      "candidate_controls.py": "84a7cde18b419ff84625ae752c958f9873a1b0273e2b85f95b694b0286b3a4e1",
+      "check_014.py": "2ab72c9da186164ff0bfc97b91c728ed12ca69a56650e4dd7172e75a46e0318d",
+      "completion_groups.py": "be36e8ab8147dab781e39e10034ab99049c4e082485369fb112466afac800a59",
+      "paired.py": "967eb7b86073328301f3bdb4101f3b7864374176bb88db7a77ac92252b094b21",
+      "scope_012.py": "1266bd0a30e7a65ba8eea450e5fcbe1316c6bddc1bd3b446c490675e621fdf2b",
+      "upload_destination.py": "f1f6ccd4b174b0eea8328bda0d54931599b461e97c98bb5d1704a8805a820203",
+      "upload_destination_extra.mjs": "e8db65dbdef7674ce91dc0ffbb68cb812063729bd75a68aa7913422cf92923e0",
+      "upload_destination_extra.py": "b324a05b7983f6232c8412ffd1aaaa88ce7cc75bb3a7449db90004078535c4d2",
+      "upload_destination_pair.mjs": "836105f4831f14ad5e951f0d12fb1fe14d131fe17b3e31d18d976342f7a67f80",
+      "upload_destination_probe.py": "bd4b69838f91faf15c0569f83583af12344611a156e5dfbf94371dbda192b91f",
+      "web_lab.py": "91d6c06280442dbf0e9a5dee1adaa2f03663eb402dacc13f26547cb2214646f9"
+    },
+    "trace": "6f323db0c19f788da2f8e9cec00121a0e0e481d97b1ccaf9f48598383de1271d"
+  }
+}
