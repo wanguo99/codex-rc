@@ -15,3 +15,7 @@
 两组 Devtool 构建、页面与压缩资源、登录连接和双端接入通过。结果仅用于前端增量复验，完整四组候选仍以 [010](../010/README.md) 为准。
 
 [首条消息、额度和计划手势](navigation.md)含两批原驱动、全部失败原样复验、独立截断与请求计数。D 在 [INT-044 撤下对照](dismiss.jsonl)的 Chromium 桌面首轮无有效报告，[复验](dismiss-again.jsonl)取得 5 个检查点后停在 `INT.goal.unmanageable`，其余视口与 B 未见该失败。
+
+## 工程复验
+
+[B](engineering-B.json) 和 [D](engineering-D.json) 各自 9 份 TAP 报告均为 1,412/1,412，其中 FE13 为 377 项。两次独立构建各自与本批矩阵的对应程序逐字节相同。B 工程命令成功，D 的 [Rust 用例](quality.json)通过 499 项、忽略 4 项。可信审计材料缺失，D 工程最终退出 2，保留 INT-018。[跨提交核对](../014/binaries.md)另列 013、014 的版本信息差异。
