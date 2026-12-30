@@ -24,6 +24,7 @@ FOLDERS = ("backend", "tests", "scripts", "docs")
 WEBS = {"origin": "frontend", "rust": "rust-frontend"}
 PAIRS = {
     "plans": "fe13_plan_pair.py",
+    "plan-refusal": "fe13_plan_refusal_pair.py",
     "menus": "fe13_menus_pair.py",
     "layout": "fe12_appearance_pair.py",
     "paging": "fe13_paging_pair.py",

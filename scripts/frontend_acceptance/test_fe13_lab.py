@@ -7,7 +7,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from fe13_lab import inputs, ledger, run, verify_projection
+from fe13_lab import PAIRS, inputs, ledger, run, verify_projection
 
 
 class LabSources(unittest.TestCase):
@@ -72,7 +72,9 @@ class LabPairs(unittest.TestCase):
             ("peer-settings", "fe13_peer_settings.py", ["--narrow"]),
             ("preferences", "fe13_preference_pair.py", ["--narrow"]),
             ("status", "fe13_status_pair.py", ["--narrow"]),
+            ("status-unavailable", "fe13_status_unavailable_pair.py", ["--narrow"]),
             ("settings-focus", "fe13_settings_focus_pair.py", ["--narrow"]),
+            ("plan-refusal", "fe13_plan_refusal_pair.py", ["--narrow"]),
             ("binding", "fe13_binding_pair.py", ["--case", "config"]),
             ("goal-scope", "fe13_goal_scope_pair.py", ["--case", "preview", "--narrow"]),
             ("goal-scope", "fe13_goal_scope_pair.py", ["--case", "details", "--summary"]),
@@ -94,7 +96,7 @@ class LabPairs(unittest.TestCase):
                 self.assertEqual(self.verify.call_count, 2)
 
     def test_pairs_cannot_change_backend(self):
-        for suite in ("blank", "peer-settings", "preferences", "goal-scope"):
+        for suite in PAIRS:
             with self.subTest(suite=suite), self.assertRaisesRegex(ValueError, "Python only"):
                 run(self.lab, suite, ["--rust=other"])
         self.launch.assert_not_called()
