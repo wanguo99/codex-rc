@@ -35,3 +35,9 @@ python3 -EsB integration/frontend_checks.py "$pins" "$repo" "$space/frontend-pyt
 [终端只读摘要、换代与切换](terminal-review.md)保留模拟、原生脚本与双后端的独立结果。24 场页面行为符合预期，D 两场额外网络层静默检查失败。
 
 [服务与手势](../009/services.md)按增量分开保留 14 个服务专项、两内核复验和附加计数。[双端相邻输入](adjacent.jsonl)共 132 场通过。
+
+## 独立工程回执
+
+[B 组](engineering-B.json)五个工程步骤均完成。[D 组](engineering-D.json)前四项完成，后端在可信审计步骤以 2 退出。两组前端 TAP 均为 1,392 项，跳过 0 项，各自完成独立工作台检查。两组主线 Python 发现 1,011 项，跳过 10 项，其余通过。D 组 Cargo 测试 499 项通过，4 项按上游条件忽略。可信审计缺失按 INT-018 留阻塞。
+
+[质量回执](quality.json)核对 B、D 版本、程序、资源及工程日志。两组 46 项资源上限和实测量一致，保留完整工作台计数以及两项间接导入。参见[工程重放](../../../integration/README.md#归档工程回执和增量)。
