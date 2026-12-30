@@ -1,8 +1,18 @@
 # Rust 后端开发交接 · 主线增量与逐项核销
 
-2026-12-30，`codex-rc` 的 `feature/rust-rc-backend` 分支。本次只升级开发基线，未部署或正式发行。先查[基线验收](backend-baseline.md)、[最终回归](backend.md#base-08)和[逐项台账](backend.jsonl)。原 [P6 总验收](backend-p6.md)保留[初次盘点](backend-p6.md#initial-review)中未通过的全量审计和全部后续补证。
+2026-12-30，`codex-rc` 的 `feature/rust-rc-backend` 分支。BASE-08 已结束，当前处理联调缺陷。未部署或正式发行。历史结果见[基线验收](backend-baseline.md)、[最终回归](backend.md#base-08)和[逐项台账](backend.jsonl)。原 [P6 总验收](backend-p6.md)保留[初次盘点](backend-p6.md#initial-review)中未通过的全量审计和全部后续补证。
 
 ## 当前交接
+
+### INT-024 常用目录
+
+后端修复 `406a5a6d2288925a085192472fec7b0ff98eda7c`。对应联调 `17acf9f2` 的 [INT-024/025 原单](https://github.com/wanguo99/codex-rc/blob/17acf9f234c9a2191ea2b77f01a53ca8e215f31a/docs/issues/INT-024-025.md)。[H060](../../rust/src/directories.rs#L287) 在同页停滞时拒收整页，沿用原游标可再读。跨页回到早先位置时仍返回本页路径及相同的非空后继。[新遍历](../../rust/src/tokens/walk.rs#L21) 独立产生标识，原生游标只存于连接内的加密窗口，保留设备、账号、目标、代次、版本与有效期检查。窗口与 SFTP 分开，最多 160 项、1 MiB，过期或淘汰后须重新首读。
+
+修复前新增[专项](../../scripts/test_rust_directory_admission.py#L64)在 Python 通过，Rust 同页停滞实得 502。修复后按 `315a1e8b` 参考运行 `bash scripts/verify-rust-container.sh --reference "$(git rev-parse 315a1e8b)" directory_admission`，两端通过 11 个 HTTP 操作的模型校验。核对 503 无路径、原位重试、甲乙甲、刷新到正常末页和无创建，Rust 加验 4096 字符位置和跨设备拒绝。Rust 格式、Clippy、游标单测 3 项、构建和专项 Ruff 通过。
+
+联调请在独立目录固定含修复的后端，重建 C、D 并跑 `clients`、`creation-paths`，三内核各桌面及触摸。核对 W11-043 手动再读、W11-044 保留末页新增路径和原选择、隐藏续读并出现提示，刷新与目标代次切换不串页。保留 001、006 原始失败，由联调另行复验和关闭。
+
+### 基线历史
 
 [BASE-08](backend-baseline.md#base-08-接收端最终回归) 已完成，开发基线升级 8/8。以接收提交 `c8e2930646b3843bef6442ae21f1761d38f58888` 同版重建、采集和检查。Linux x64 的普通 Rust 程序 SHA-256 为 `a15dcc9f29276905c1e5f6f41066b6a9528406e8ac265d77acd5248827b95da3`，与配置 C 的程序逐字节一致。最终交接只改文档。请按[接收端复现](backend-baseline.md#接收端复现)使用固定提交，分开保存每次构建和运行证据。
 
