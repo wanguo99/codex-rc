@@ -33,7 +33,7 @@ function file(name, contents) {
 }
 
 async function probe() {
-  const { url, password, base, epoch, limits, moveMarker, delayControl } = await json(stdin)
+  const { url, password, base, epoch, limits, moveMarker, delayControl, lastControl } = await json(stdin)
   assert.match(url, /^https:\/\/127\.0\.0\.1:[1-9]\d{0,4}$/)
   const { origin, port, host } = new URL(url)
   assert.ok(origin === url && Number(port) >= 1024 && !['7002', '8001'].includes(port))
@@ -89,11 +89,15 @@ async function probe() {
     assert.deepEqual((await (await discovery).json()).messageLimits, limits)
     stage = 'idle fixture'
     const endpoint = (target) => target.origin === origin && target.pathname === base + '/project-files'
-    if (delayControl) {
+    let heldVersion
+    async function delaySnapshot() {
       await page.route(
         (target) => target.origin === origin && target.pathname === base + '/control',
         async (route) => {
           const response = await route.fetch({ maxRedirects: 0, maxRetries: 0 })
+          const snapshot = await response.json()
+          assert.equal(snapshot.thread.cwd, '/workspace')
+          heldVersion = snapshot.projectDirectoryVersion
           // The server has completed H086, but the page has not consumed it yet.
           await writeFile(moveMarker, '', { flag: 'wx' })
           await route.fulfill({ response })
@@ -101,6 +105,7 @@ async function probe() {
         { times: 1 },
       )
     }
+    if (delayControl && !lastControl) await delaySnapshot()
     const snapshot = page.waitForResponse((r) => new URL(r.url()).pathname === base + '/control')
     await page.locator('.thread-row').filter({ hasText: 'History fixture' }).first().click()
     const { projectDirectoryVersion: selected, thread } = await (await snapshot).json()
@@ -113,6 +118,7 @@ async function probe() {
       await page.route(endpoint, async (route) => {
         const request = route.request()
         attempts.push(decodeURIComponent(request.headers()['x-rc-file-name']))
+        if (delayControl) assert.ok(heldVersion === selected)
         assert.ok(request.headers()['x-rc-project-directory-version'] === selected)
         assert.ok(!request.url().includes(selected))
         // In the second scenario H101 has left the page but not reached the service.
@@ -126,6 +132,8 @@ async function probe() {
         stage = 'INT-055 delayed control and overflow confirmation'
         await pick(file('moved.txt', 'b'.repeat(4096)))
         await offer.getByText('/workspace', { exact: true }).waitFor()
+        // The newer stock client reads H086 again for this file, after confirmation.
+        if (lastControl) await delaySnapshot()
         await offer.getByRole('button', { name: '上传原文件' }).click()
         await page.getByText('已完成 0/1，已停止 · moved.txt').waitFor()
       } else {

@@ -65,7 +65,7 @@ async def browser(dist, **params):
             await proc.wait()
 
 
-async def run(root, binary, dist):
+async def run(root, binary, dist, *, last_control=False):
     port = free_port()
     url = f"https://127.0.0.1:{port}"
     host = ComposerFixture(root)
@@ -87,6 +87,11 @@ async def run(root, binary, dist):
             service = start_python(root, port, dist, message_limits=LIMITS)
         with service as (initial, cert, _):
             async with login(url, cert.parent, initial) as actor:
+                page = await actor.get(url + "/login")
+                check(
+                    page.status_code == 200 and page.content == (dist / "index.html").read_bytes(),
+                    "embedded frontend does not match the selected dist",
+                )
                 password = secrets.token_urlsafe(24)
                 await rotate(actor, initial, password)
                 target = success(await actor.post(ENROLL, json=host.enrollment(remember=False)))
@@ -97,7 +102,7 @@ async def run(root, binary, dist):
                     success(await actor.post(base + "/resume", json=request))["state"] == "confirmed",
                     "resume",
                 )
-                for delay_control in (False, True):
+                for delay_control in (True,) if last_control else (False, True):
                     before = host.moved_reviews
                     await browser(
                         dist,
@@ -108,19 +113,18 @@ async def run(root, binary, dist):
                         limits=LIMITS,
                         moveMarker=str(host.move_marker),
                         delayControl=delay_control,
+                        lastControl=last_control,
                     )
                     check(
                         host.moved_reviews > before and not host.move_marker.exists(), "missing native move"
                     )
                 check(not list((host.file_root / "other").iterdir()), "delayed upload changed destination")
                 check(not host.calls("turn/start") and not host.calls("turn/steer"), "unexpected dispatch")
-                expected = {"工程.txt": b"a" * 4096}
-                expected.update(
-                    {
-                        name: b"b" * 4096
-                        for name in ("转存.txt", "bad-size.txt", "bad-version.txt", "lost.txt")
-                    }
-                )
+                expected = {}
+                if not last_control:
+                    expected["工程.txt"] = b"a" * 4096
+                    for name in ("转存.txt", "bad-size.txt", "bad-version.txt", "lost.txt"):
+                        expected[name] = b"b" * 4096
                 directory = host.file_root / "workspace"
                 check(
                     {p.name: p.read_bytes() for p in directory.iterdir() if p.is_file()} == expected,
@@ -134,7 +138,9 @@ async def run(root, binary, dist):
     print(
         "PASS",
         "Rust" if binary else "Python",
-        "Chromium input limits, upload receipts, delayed H086 and H101",
+        "Chromium delayed final H086 after overflow confirmation"
+        if last_control
+        else "Chromium input limits, upload receipts, delayed H086 and H101",
         flush=True,
     )
 
@@ -143,8 +149,11 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary", type=Path)
     parser.add_argument("--dist", type=Path, required=True)
+    parser.add_argument("--last-control", action="store_true", help="Only check the per-file H086 reread")
     args = parser.parse_args()
     for binary in (None, args.binary.resolve(strict=True)):
         with tempfile.TemporaryDirectory() as tmp, private_environment(Path(tmp)):
-            asyncio.run(run(Path(tmp), binary, args.dist.resolve(strict=True)))
+            asyncio.run(
+                run(Path(tmp), binary, args.dist.resolve(strict=True), last_control=args.last_control)
+            )
     finish()
