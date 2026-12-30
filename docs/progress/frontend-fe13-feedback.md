@@ -143,3 +143,30 @@ PLAYWRIGHT_BROWSER=webkit "$py" -B "$tool" --lab "$lab" upload-catalog --action 
 ```
 
 `--hold-limits-body` 和 `--hold-limits` 互斥。第二个刷新例特意越过既有五秒边界。上传复现只允许合成环境，核对返回的真实状态码和两个临时目录中的字节，不能只看进程是否拿到一份报告。`7d94c8a6` 加严了[观察索引校验](../../scripts/frontend_acceptance/fe13_observations.py)，拒绝错误 Python 版本、归档混用、不可能的批次和顶层多余字段。索引反例和分版复算独立计数。
+
+<a id="fe13-integration-014"></a>
+
+## 2026-12-30 · FE13.15a · 联调 014 对账
+
+从 `7824b25c` 继续核对至 `1a621562b2fa1277098ce5569d139239afbe13db`，共增加 28 次联调提交。[014 原始对账](https://github.com/wanguo99/codex-rc/blob/1a621562b2fa1277098ce5569d139239afbe13db/docs/acceptance/014/feedback.md)按 `da235a10` 的联调记录和 `c7f0c646` 的前端资料检查 26 项，未关闭问题。本次另纳入 [INT-060](https://github.com/wanguo99/codex-rc/blob/1a621562b2fa1277098ce5569d139239afbe13db/docs/issues/INT-060.md) 和 [INT-061](https://github.com/wanguo99/codex-rc/blob/1a621562b2fa1277098ce5569d139239afbe13db/docs/issues/INT-061.md) 两个 P2，共跟踪 28 项。[INT-059](https://github.com/wanguo99/codex-rc/blob/1a621562b2fa1277098ce5569d139239afbe13db/docs/issues/INT-059.md) 为原版 A WebKit 跟随阅读位置和夹具问题，另交主线。未对联调分支写入或销号。
+
+- **INT-022** 补正此前只引用 W19-115 的记录。007、009、012 的草稿重连，B、D 各批各 6/6，含 W15-095、096。保留 005 B 首败和独立重放。
+- **INT-028** 补正此前只查 `goal-flows` 的结论。007 的 `goal-usage` 和 009 的相邻场景，B、D 各批各 6/6，含 W19-700、用户操作和手动读取。恢复后旧读取错误是否继续显示仍交主线确认。
+- **INT-044、045** 分开记启动资格与整台目标管理资格。010、012 撤下管理资格的 B、D 各 0/6。013 的独立撤下检查 B 6/6，D 5/6，缺报项复验止于 `INT.goal.unmanageable`。须按同一输入记录实际 H045、H086 与稿件。暂不能据此确认越权、永久丢稿或授权恢复。
+- **INT-055、056** 见 [014 上传对照](https://github.com/wanguo99/codex-rc/blob/1a621562b2fa1277098ce5569d139239afbe13db/docs/acceptance/014/upload.md)。`5cf8d78d` 的模拟桌面三核三轮 108/108，错序反例 3/3，调用次序补查 18/18。旧脚本在同页的四项三轮为 34/36。另用 Python 和 Rust 的合成服务，Chromium 桌面 B、D 各 5/6。末次读取完成后换目录，两组首轮及复验均见 H101 返回 201，旧目录空，新目录收到原件。**I080 仍阻断收录**。需要主线定义确认目录标识，两个后端写入时核验，前端按正式契约提交并提示重选。增加一次写前 GET 仍留有同一时间窗口。
+- **INT-060** 013 前端 `2a380d0d`。Firefox 双视口截断额度正文再取消导航，重放仍在原 10 秒条件内缺少 H064。仅观察底层 fetch 的信号无法排除上层在退避中撤销。独立核对 W20-057、066 的取消与重读，保留[原首条消息判断](https://github.com/wanguo99/codex-rc/blob/1a621562b2fa1277098ce5569d139239afbe13db/docs/acceptance/013/navigation.md)。
+- **INT-061** [010 的 Firefox 桌面](https://github.com/wanguo99/codex-rc/blob/1a621562b2fa1277098ce5569d139239afbe13db/docs/acceptance/010/receipt-guard.md)涉及暂失输入核验时预览、未知回执及同号换目标，另涉及旧终端菜单自动退场与进程后置。W21-007、W17-086 和 W23-014 分开补测。旧题的联合断言、手动关闭等待和无报告退出保留。
+- [014 首次工程检查](https://github.com/wanguo99/codex-rc/blob/1a621562b2fa1277098ce5569d139239afbe13db/docs/acceptance/014/README.md)的 B 组 FE13 为 381/382。第 27 项收到 `manageable=true`，未继续验证终端清退与后续整组。前端 `dde6a50c` 改按发布后首个请求对象断言。旧响应插队在三核可重复触发旧题失败，修订入口三核均验证关闭、移除面板和零输入。当新响应也给错误权限时三核仍拒绝。原首败没有请求先后记录，无法断定同一原因。
+
+### 联调 06、07 的适用版本
+
+复核[共同业务和历史输入](https://github.com/wanguo99/codex-rc/blob/1a621562b2fa1277098ce5569d139239afbe13db/docs/comparison/001/four-way.json)。001 使用主线 `315a1e8b`、前端 `05ab68e4`、Rust `dc3b2d55`、联调 `a14b173f`。下表来自独立联调记录。当前会话没有运行 C/D，不能把旧 D 成绩外推到当前前端。
+
+| 组合 | 双端先导等前置 | 业务任务 | 历史输入末次取得预期 | W 部分 / 未测 |
+| --- | ---: | ---: | ---: | ---: |
+| [A](https://github.com/wanguo99/codex-rc/blob/1a621562b2fa1277098ce5569d139239afbe13db/docs/acceptance/001/A.md) | 134/134 | 732/853 | 2,262/2,556 | 3,358 / 3,794 |
+| [B](https://github.com/wanguo99/codex-rc/blob/1a621562b2fa1277098ce5569d139239afbe13db/docs/acceptance/001/B.md) | 125/125 | 825/839 | 2,417/2,556 | 3,612 / 3,540 |
+| [C](https://github.com/wanguo99/codex-rc/blob/1a621562b2fa1277098ce5569d139239afbe13db/docs/acceptance/001/C.md) | 142/142 | 734/885 | 618/2,283 | 1,727 / 5,425 |
+| [D](https://github.com/wanguo99/codex-rc/blob/1a621562b2fa1277098ce5569d139239afbe13db/docs/acceptance/001/D.md) | 144/144 | 807/879 | 661/2,283 | 1,756 / 5,396 |
+
+业务共同 818 条，642 条四组均过，6 条仅 D 失败，含两条归档、创建、弹窗、目标预检和搜索。历史共同 2,271 条，579 条四组均取得预期，[仅 D 缺少预期的 8 条](https://github.com/wanguo99/codex-rc/blob/1a621562b2fa1277098ce5569d139239afbe13db/docs/comparison/001/triage/D-only.md)分别是 W16-214 上传 401 一条、W18-819 换代三条、W21-121/122 恢复按钮一条、W19-469 拦截计数三条。请联调优先在含 `e6ee4a10` 的候选按原 W18-819 三个拒绝码核对换代，再分开运行上传前控制读取 401、上传端点 401。恢复按钮和计数差异保留原观察及后置。
