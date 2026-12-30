@@ -34,6 +34,18 @@ export function useAttachments(
     (scope, signal) => port.readProjectDirectory(scope, signal),
   )
 
+  const cancelOffer = useTemplateRef<HTMLButtonElement>('cancelOffer')
+  const confirmOffer = useTemplateRef<HTMLButtonElement>('confirmOffer')
+  const offerDisabled = computed(() => {
+    const offer = project.offer.value
+    return !!offer && (!projectUploadReady.value || offer.cwd !== directory())
+  })
+  watch(offerDisabled, (disabled) => {
+    // Keep Tab inside the dialog before the browser blurs its disabled button.
+    if (disabled && document.activeElement === confirmOffer.value)
+      cancelOffer.value?.focus({ preventScroll: true })
+  })
+
   // Control may recover while the same account's saved input is still hidden.
   // Never merge a new pick into that temporarily empty view of the draft.
   const canAttach = computed(() => !!selected.value && canSend.value && !drafts.hiddenInput(selected.value))
@@ -144,6 +156,7 @@ export function useAttachments(
 
   return {
     ...project,
+    offerDisabled,
     canAttach,
     pickerGeneration,
     selected(event: Event) {

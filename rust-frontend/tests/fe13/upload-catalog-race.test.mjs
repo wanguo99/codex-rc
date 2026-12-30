@@ -77,15 +77,23 @@ async function scenario(ctx, action, changed) {
   publish()
   const scope = ['east', 'east-epoch', 'shared', null]
   const heldOpen = changed && action === 'overflow'
+  const focused = (button) => button.evaluate((node) => document.activeElement === node)
   async function disabledOffer() {
     assert.ok(await panel.isVisible())
     assert.equal(await panel.locator('code').innerText(), original)
     assert.ok((await confirm.isVisible()) && (await confirm.isDisabled()))
     assert.ok((await cancel.isVisible()) && (await cancel.isEnabled()))
+    assert.ok(await focused(cancel))
   }
   try {
     await page.waitForFunction(() => window.uploadControls.seen.length > 0)
     assert.deepEqual(await page.evaluate(() => window.uploadControls.seen[0]), [...scope, original])
+    if (heldOpen) {
+      // W16-172–174. Changing the directory disables the currently focused action.
+      assert.ok(await focused(cancel))
+      await page.keyboard.press('Shift+Tab')
+      assert.ok(await focused(confirm))
+    }
     if (action === 'confirmed') {
       await confirm.click()
       await waiting.waitFor()
@@ -141,6 +149,10 @@ async function scenario(ctx, action, changed) {
   if (heldOpen) {
     await paint(page)
     await disabledOffer()
+    for (const key of ['Tab', 'Shift+Tab']) {
+      await page.keyboard.press(key)
+      assert.ok(await focused(cancel), key)
+    }
     await cancel.click()
     await panel.waitFor({ state: 'detached' })
   } else {

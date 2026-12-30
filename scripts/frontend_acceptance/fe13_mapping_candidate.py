@@ -28,10 +28,12 @@ REPLACEMENTS = {
     f"{HTTP}:207": (HTTP, "if (readOnly && (response.ok || response.status >= 500)) {"),
     # Both upload actions require the catalog and current control to agree.
     f"{WORKSPACE}:2047": (WORKSPACE, ':disabled="!projectDirectory" @click="chooseProjectFile"'),
-    f"{WORKSPACE}:2179": (
-        WORKSPACE,
-        ':disabled="!projectUploadReady || uploadOffer.cwd !== projectDirectory"',
-    ),
+    # The offer still lists each original file. Cancel drops only that offer.
+    f"{WORKSPACE}:2165-2176": (WORKSPACE, 'v-for="({ file, reason }, i) in uploadOffer.items"'),
+    f"{WORKSPACE}:2176": (WORKSPACE, '@click="uploadOffer = null"'),
+    # W16-178. The same button confirms the directory. Its disabled state
+    # now also drives the pre-render focus handoff in useAttachments.
+    f"{WORKSPACE}:2179": (WORKSPACE, '@click="confirmUpload(projectDirectory)"'),
     # The same strip routes model, effort, permission and quota controls.
     # An unavailable directory supplies no quota or settings authority.
     f"{WORKSPACE}:2116-2127": (WORKSPACE, '@open="openSessionDialog"'),

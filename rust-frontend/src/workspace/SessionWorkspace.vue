@@ -754,6 +754,7 @@ const {
   stop: cancelProjectUpload,
   confirm: confirmUpload,
   offer: uploadOffer,
+  offerDisabled,
 
   attachmentReading,
   canAttach,
@@ -2177,10 +2178,11 @@ onBeforeUnmount(runtime.stop)
         <p>上传后可在消息中让 Codex 按文件名读取。不会自动发送消息。</p>
       </div>
       <footer class="dialog-footer">
-        <button class="outline" @click="uploadOffer = null">取消</button>
+        <button ref="cancelOffer" class="outline" @click="uploadOffer = null">取消</button>
         <button
+          ref="confirmOffer"
           class="primary"
-          :disabled="!projectUploadReady || uploadOffer.cwd !== projectDirectory"
+          :disabled="offerDisabled"
           @click="confirmUpload(projectDirectory)"
         >
           上传原文件
