@@ -1,0 +1,9 @@
+关系	组	内核	视口	场景一	原行一	profiles行一	结果一	异常行一	场景二	原行二	profiles行二	结果二	异常行二	同摘要其他文件	两行公开字段相同
+正式与附加同名	A	webkit	desktop	blank-immediate	blank.jsonl:5	55	断言	16	blank-immediate	blank-repeat.jsonl:1	47	断言	14	—	否
+正式与附加同名	B	webkit	desktop	blank-immediate	blank.jsonl:23	55	断言	135	blank-immediate	blank-repeat.jsonl:5	47	断言	133	—	是
+正式与附加同名	A	webkit	touch	blank-immediate	blank.jsonl:6	56	断言	17	blank-immediate	blank-repeat.jsonl:2	48	断言	15	—	是
+正式与附加同名	B	webkit	touch	blank-immediate	blank.jsonl:24	56	断言	136	blank-immediate	blank-repeat.jsonl:6	48	断言	134	—	是
+正式与附加同名	A	chromium	desktop	prompt-server	draft-loss.jsonl:7	405	断言	21	prompt-server	prompt-replay.jsonl:3	954	断言	126	—	是
+正式与附加同名	D	chromium	desktop	prompt-server	draft-loss.jsonl:43	405	通过	—	prompt-server	prompt-replay.jsonl:7	954	通过	—	—	是
+正式与附加同名	A	chromium	touch	prompt-server	draft-loss.jsonl:8	406	断言	22	prompt-server	prompt-replay.jsonl:4	955	断言	127	—	否
+正式与附加同名	D	chromium	touch	prompt-server	draft-loss.jsonl:44	406	通过	—	prompt-server	prompt-replay.jsonl:8	955	通过	—	—	是

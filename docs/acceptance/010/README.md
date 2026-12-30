@@ -70,3 +70,5 @@ python3 -EsB integration/engineering.py integration/batches/010.json docs/accept
 [导入恢复、损坏清单和回退的复验材料](migration-review.md)对应 INT-016、042、051。[历史适用性](../../comparison/010/legacy.md)按当前来源核对了 18 个历史条目和 5 项部分实现。此处只保留先行采集的证据，联调 09、10 尚未验收。
 
 [服务与通道](services.md)保留 C、D 首轮和复验。[四项时序复核](timing.md)的 12 次独立观察中 8 次通过，迟到响应和计划返回仍有超时。键盘越界时的一次 GET 尚未确认来源，见 [INT-058](../../issues/INT-058.md)。[复算方式](service-methods.md)包含原始调用与判定条件。
+
+[43 套首轮与逐项复验](../../comparison/010/README.md)覆盖四组 4,250 条同输入。365 条首败全部重放，352 条仍未通过。最后一组[设置](settings.jsonl)的 120 条首轮均通过，[目标](goals.jsonl)在 A、C 各有 6 条用量提示失败，[原条件重测](retests/goals.json)均未通过。另有 12 条先导通过。

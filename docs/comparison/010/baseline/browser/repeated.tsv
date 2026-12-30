@@ -1,0 +1,5 @@
+场景	内核	视口	次数	通过	未通过	结果并存	分类或标签不同	有依据的首轮	附加诊断或复测	先后未核实
+blank-immediate	webkit	desktop	2	0	2	否	否	blank.jsonl:5=断言	blank-repeat.jsonl:1=断言	—
+blank-immediate	webkit	touch	2	0	2	否	否	blank.jsonl:6=断言	blank-repeat.jsonl:2=断言	—
+prompt-server	chromium	desktop	2	0	2	否	否	draft-loss.jsonl:7=断言	prompt-replay.jsonl:3=断言	—
+prompt-server	chromium	touch	2	0	2	否	否	draft-loss.jsonl:8=断言	prompt-replay.jsonl:4=断言	—

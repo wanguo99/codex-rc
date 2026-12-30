@@ -1,0 +1,118 @@
+{
+  "batch": "98c1af6c168e4b39a98d1f5aa26a67f4",
+  "draft": false,
+  "failedByGroup": {
+    "A": {
+      "未分派": 131
+    },
+    "B": {
+      "未分派": 18
+    },
+    "C": {
+      "未分派": 151
+    },
+    "D": {
+      "未分派": 71
+    }
+  },
+  "groups": {
+    "A": "20261230T031232Z-95cd8fe4e1ba4dba8faff83deaa4eccc",
+    "B": "20261230T031505Z-3cd723676e9f4726945baf8c5933d893",
+    "C": "20261230T031750Z-1f826094186a44e39fe6ba6bbfaa2181",
+    "D": "20261230T032213Z-59c0984499ec444fbcd3ec1b3c60e946"
+  },
+  "identicalFiles": {},
+  "inputs": {
+    "docs/acceptance/001/matrix.json": "50e85cde47bae57445075ea3f1a9763d4107434e02317da89fbd39ebadf30156",
+    "docs/acceptance/001/versions.json": "370120c63fb961f0f02b0ad159c4bf64fd0b1af43ea4765de411a61df2d24a51",
+    "docs/acceptance/010/account-reference.jsonl": "1f390e2b1acd66db75516c164d0e6eeceaf9d2ea768ca2147a9a9faddfb53910",
+    "docs/acceptance/010/accounts.jsonl": "cf98f26658f8b567da1ad5c0df57aa6cf6c5f4f17720675d1aee0465b4eac849",
+    "docs/acceptance/010/blank-repeat.jsonl": "07cd0171eed076bcf801474431653c7319c74a2f35510f5aa9e1def9cf98eafe",
+    "docs/acceptance/010/blank.jsonl": "04fbe4a8d4e2518f5b1f435ac73da3bc9dcb79908200464f7937e17d58b08c37",
+    "docs/acceptance/010/browsing.jsonl": "68d601f11136a2057a7583386f517e540ee92fac71b2be0fd4b6668fda702b97",
+    "docs/acceptance/010/changes.jsonl": "2f996c2102423d8c1b5d2e17dcb6ce6a832480930af9155393a2f9a2692acc93",
+    "docs/acceptance/010/cycles.jsonl": "75b8529317ecc1ec4aff98d1bd3cbc58033289c23127eab956760ceab5a07206",
+    "docs/acceptance/010/delivery.jsonl": "0bc29a2c8c76dfbdf3fb8d98fb71cb1085e822d044639c20802545a8d9e9fbc2",
+    "docs/acceptance/010/discovery.jsonl": "ccaefc5b3ce3d11aac7f671db58ab58515ea67f431a4e034970b9290d4fcc370",
+    "docs/acceptance/010/dismiss.jsonl": "c43993d68c96a7960e7bd229601df7dca79c98f869488707acf94d9010e9b985",
+    "docs/acceptance/010/draft-and-access.jsonl": "70c0e29d5db55d4374e97e6762dadb5c2d1bc450e6ac3c95916721fcd3f36785",
+    "docs/acceptance/010/draft-loss.jsonl": "6755f3edfe9ee7688e09a31fc24bc1416cb88a947912493aa13bcbe254f258c5",
+    "docs/acceptance/010/early.jsonl": "3b2c535098ad36e91257597ef6c7b19af59e3c72ce9d7aeb8dc43dbafeea3021",
+    "docs/acceptance/010/former-discovery.jsonl": "2c118d2ceb6bc34950bb67872690df3b5e519259fec4a514973f72aa1e0ac020",
+    "docs/acceptance/010/former-prompts.jsonl": "d8adf7aa5f263245a7d654950b2be56c7ec38eaea87949597ca3f9914544c345",
+    "docs/acceptance/010/former-return.jsonl": "559539f783a8e0f1dc9db872484da52b9370d82689d64b5221a4f29012f0011d",
+    "docs/acceptance/010/former-settings.jsonl": "0d284a8d3bf41d858652a910165b42002f6ad07f56461400287d330a19e142de",
+    "docs/acceptance/010/goal-edits.jsonl": "3440a2a03ae82057148f3e5cb161e1a916e0d4ac8d2aae42b2f66be618fc7143",
+    "docs/acceptance/010/goal-flows.jsonl": "976a539069d0220c685a464a15588ec7557ac067100f285ea419e9242f8386a4",
+    "docs/acceptance/010/goal-input.jsonl": "2f647fa5d70526236094d50c89b2180dbf05dbec0a3ef8c28a965fdbc63c5d15",
+    "docs/acceptance/010/goals.jsonl": "663d2938ee900af9f6bedc22ef9e13a9176a705ecfbde8e86339236ef3f5db6a",
+    "docs/acceptance/010/lifecycle.jsonl": "050bc7de5ac76ed6a2b185bed699c8063801d8134aa4ab58970aaa8e68739ccc",
+    "docs/acceptance/010/loss-sample.jsonl": "dc160783008f5e3243e76a2524742830aaffecbc313c1e215682868ca977e4f2",
+    "docs/acceptance/010/matrix.json": "40a0e693580caab9910849825763773f13ed8796a64a36ba8ce72dc17e76d535",
+    "docs/acceptance/010/preflight-reads.jsonl": "07dae516305d14cb70bbb20f95ac0b79511623e900cc46ef2ff7baa2412ef9c6",
+    "docs/acceptance/010/preflight-request.jsonl": "7ec3f2a06926eefb9236c3a4b89ff40c3fbf07ec3cbeec73a6a015b73e94e2f6",
+    "docs/acceptance/010/priority.jsonl": "588e19c65ca5ccddc13891e13e376f9e810a1ee6552ef5634aaadc15ef444aea",
+    "docs/acceptance/010/prompt-devices.jsonl": "665e8ed0194794ed6f3a4cdec849a48816992adbe13ae0a71a028392d8657ae6",
+    "docs/acceptance/010/prompt-first.jsonl": "a136953c2a1c72ceacc2a5b390bc582cb8c7eaca25dd59f92c12d74a754fcd60",
+    "docs/acceptance/010/prompt-inspect.jsonl": "0b653b0301f876015ebeba31ab1757c02b8ca068096dbffc6eb2092d7c07e50f",
+    "docs/acceptance/010/prompt-repeat.jsonl": "389643c77e75942e0d9b7c02a7ae8cea2730dc30facaacdf272dbc4bdb3d8b27",
+    "docs/acceptance/010/prompt-replay.jsonl": "88046fd2d3692e7cbe9d0b98baee589dd70b230064513da7a98cfea8f8c3d09f",
+    "docs/acceptance/010/ranks-confirm.jsonl": "12560b8cf9ce76f1c04e065190a135fba0586b9890c1b3c423d82967851fcf67",
+    "docs/acceptance/010/ranks-gesture.jsonl": "83c84540f677076e0fced1108b15aadeb3f8b9cf08b4d7d2452f99e2bebc8c87",
+    "docs/acceptance/010/ranks-live.jsonl": "bb3d79db2dd361a5e3e21d505373d78bca13d192ecb1f173cdf12fce5b0510ff",
+    "docs/acceptance/010/ranks-point.jsonl": "ecf8f4fb91f40c3f1eb5e9e236194ea7526ef64f83b238b02d551958693089f4",
+    "docs/acceptance/010/ranks-reads.jsonl": "794b41e1d5ccc831b07fd2bd361117d6035f63001dcffcf378e693634534636b",
+    "docs/acceptance/010/ranks-retired.jsonl": "3267e50c941e6e71e13019ca2b2fde4bb19c4ea67ff7fdc991d362a75890cfe8",
+    "docs/acceptance/010/ranks-sync.jsonl": "3c9eea92f4b4113f3c78fde4a986b4674dee3750a72fdbaaa957f0b1a0299fd2",
+    "docs/acceptance/010/ranks.jsonl": "6645813a55a647767d7fff31f8c4158f0111dc30d721e6ef3e295dfcd7e22515",
+    "docs/acceptance/010/serial.jsonl": "461e0f51487ccef8f15d675f24ab1dd90ca11213d7413521f81f1b148f201df6",
+    "docs/acceptance/010/settings.jsonl": "8b8d81ef83c2df55ddff02a56f917465b593eb2a5aa39cb2a97b8fc605e072a7",
+    "docs/acceptance/010/strict-return.jsonl": "ca6ed40256fd9c4f045679433ba059378b2cf464454f9e8ccb44358ec1747f79",
+    "docs/acceptance/010/unavailable.jsonl": "c22dd25e0b0a1d8c74bec15e768dad0ed9f2d69d405989f99f99382a51c7419f",
+    "docs/acceptance/010/versions.json": "72b8d871a5014eb0f224cf1868a3e009bc3688f88163606588b36ec9d53954e4",
+    "docs/acceptance/010/wait.jsonl": "28508fb69c4fdc3f8f2a8f3ae37dbe2a55623038fe918376b5628441329efa27",
+    "docs/acceptance/010/writes.jsonl": "23a13d161f408d9888531eeea6956074229f1e0b66c2dfea75864a49b5a10d6c",
+    "docs/comparison/010/pairs/profiles.tsv": "554fc8ab1736513fe18043fb0f819b5dcf75042a6e118b1361a5843b7abe7714",
+    "docs/comparison/010/pairs/summary.json": "86b6a35349eb5e06530f96217def7e57991d9c83f9e87587f24aabd519aee61b",
+    "integration/batches/010.json": "836184f1587c313961fac72125bc6ff3f9fa51725fb4ba480bec4705a1803c62"
+  },
+  "missing": [],
+  "number": "010",
+  "profiles": 1114,
+  "relationTypes": {
+    "正式与附加同名": 8
+  },
+  "sources": {
+    "feature/rust-rc-backend": "cae2643a52434faa51f41bb3566dc2fc7e86dab3",
+    "feature/rust-rc-frontend": "7b73c57cfefd52cd07a0a1e485b2f6ae6a04360f",
+    "feature/rust-rc-integration": "8ec1d1c8f1942dbeb08b129007a86b12f44f91e9",
+    "main": "315a1e8b986f4692015035fe19a591ed0c86f46a"
+  },
+  "tables": {
+    "cases.tsv": {
+      "rows": 947,
+      "sha256": "3aa4a637d9ff95dd250b8bdc682ef5314a531f9fa5aded0f8681c1e9787b96ec"
+    },
+    "clients.tsv": {
+      "rows": 167,
+      "sha256": "ff5a99a5cb1420f73034f2227226fb55ba63d669b7d2b9a6e87e1d395e8cb367"
+    },
+    "exceptions.tsv": {
+      "rows": 371,
+      "sha256": "5f39a5a9a553d5cc6d3770d54862e8533292d89c997746191d9883787545273b"
+    },
+    "groups.tsv": {
+      "rows": 40,
+      "sha256": "bf376c4b3238566722233b5eb7f6aa36328613d3cb37f19dfa606c613581bb2a"
+    },
+    "links.tsv": {
+      "rows": 8,
+      "sha256": "af980d86e0ed32e682754af63f4ae3d9514c91dafbe89cc6211908b8d81eaa8f"
+    },
+    "pairs.tsv": {
+      "rows": 60,
+      "sha256": "2b32a4177ebf7527ee5026f521db680418985ad969ee652c80134e26c5154302"
+    }
+  },
+  "uniqueRawPointers": 4266
+}
