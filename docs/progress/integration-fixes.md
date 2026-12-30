@@ -56,3 +56,12 @@
 - **建议采用分页位置的非阻塞提示。** 用户明确续页后等满 12 秒却没有响应，静默容易被理解成已到末尾。显示“会话分页读取超时，请重试。”，保留已有行和游标，解除忙碌，允许本人重试。退出、换目标或换代取消请求时不显示超时。
 - F09-024、W08-121 现行要求超时静默。[010 记录](https://github.com/wanguo99/codex-rc/blob/17acf9f234c9a2191ea2b77f01a53ca8e215f31a/docs/acceptance/010/lifecycle.jsonl)中 B、D 通过提示检查却未过静默检查，A、C 另有 503 后旧提示未清的问题。两者分别记分，本次不改定义及旧结果。
 - 确认后主线与新版前端对齐，H080 无需变更。联调复用[扣住成功页直到超时的用例](https://github.com/wanguo99/codex-rc/blob/85902868ee20bcd7247733ec3ba23f9c41fdf8f4/rust-frontend/tests/fe13/reliability-catalog.test.mjs#L20-L61)，分测迟到页、503、原游标重试。旧回包不得追加、覆盖或解除新请求的忙碌状态。同一列表的有效重试成功只追加一次并清除对应提示。
+
+<a id="int-028"></a>
+## INT-028 · FE13-I007 目标读取恢复后的旧提示（待确认）
+
+[前端问题记录](https://github.com/wanguo99/codex-rc/blob/85902868ee20bcd7247733ec3ba23f9c41fdf8f4/docs/progress/frontend-fe13-issues.jsonl#L7) · [联调分派](https://github.com/wanguo99/codex-rc/blob/17acf9f234c9a2191ea2b77f01a53ca8e215f31a/docs/issues/review.tsv#L29)
+
+- **建议成功重读后只清除已恢复的读取错误。** H088 在同一账号、目标、代次、会话和当前目标修订上返回有效结果时，更新目标与用量，撤下被本次成功覆盖的旧读取提示。过期、取消或仍无权访问的结果不能清错或重新展示旧内容。
+- F18-096、W19-700 当前保留旧错误。[010 用量检查](https://github.com/wanguo99/codex-rc/blob/17acf9f234c9a2191ea2b77f01a53ca8e215f31a/docs/acceptance/010/goals.jsonl)中 A、C 共 12 次未通过，旧提示残留与用量是否更新应分开核对。新版[按错误来源处理](https://github.com/wanguo99/codex-rc/blob/85902868ee20bcd7247733ec3ba23f9c41fdf8f4/rust-frontend/src/application/queries/taskDetails.ts#L144-L156)。本次保留现行定义与原判。
+- 确认后两套前端分开保存读取错误与仍适用的操作错误，不能按相同文案清除。沿用 H088，无需后端改响应。联调复用[用量用例](https://github.com/wanguo99/codex-rc/blob/85902868ee20bcd7247733ec3ba23f9c41fdf8f4/scripts/frontend_acceptance/goal_usage_pair.mjs#L20-L110)，先读 31，模拟 403 后恢复读到 57，旧读取错误消失。暂停预检同文案失败，静默读到 81 后仍提示操作失败。手动刷新成功可清提示，全程无暂停写入。另测真实操作拒绝和结果待核对，刷新不能把未确认的操作标为成功或重发。
