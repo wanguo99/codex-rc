@@ -1,4 +1,4 @@
-"""Add the unchanged watch and backoff cases to the 013 navigation selection."""
+"""Add the unchanged watch and backoff cases to the 013 and 015 selections."""
 
 import sys
 
@@ -12,8 +12,9 @@ import paired
 
 
 def run(args):
-    pins, _ = reviewed("013")
-    require(read_pins(args.pins) == pins and set(args.groups) <= set("BD"), "Use 013 with B or D")
+    require(args.pins.stem in ("013", "015"), "Use the reviewed navigation batches")
+    pins, _ = reviewed(args.pins.stem)
+    require(read_pins(args.pins) == pins and set(args.groups) <= set("BD"), "Use B or D")
     registry = {"registry_fixture.mjs": REGISTRY}
     goals = bound(current_goals.select_goals, COMMON=current_goals.COMMON | registry)
     catalog = bound(current_catalog.select_catalog, SHARED=current_catalog.SHARED | registry)

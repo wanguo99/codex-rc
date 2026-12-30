@@ -22,6 +22,7 @@ RECORDS = {
     "012": "3860ebbd57e91e853bf366602b22afeb3f3c501b013dc9bcd79dbb8b5c09c261",
     "013": "cdb3c500ebbbe8f608f74c89a3156b0617314b00a07ea4475f5807dd04368039",
     "014": "2844917ce807a534208809fc47944fe5af923332a231b84f896552d6f910dbef",
+    "015": "6c51831e20c149bd520c1ecbe5506e592d7aecd5b47148febac6fd1dcb2ea13e",
 }
 SUITES = tuple(
     "terminal terminal_input terminal_observations terminal_poll terminal_slots terminal_transport live_scope roles target_requests chat_controls late order_seen terminal_browser workspace_presence".split()
