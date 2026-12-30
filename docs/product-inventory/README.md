@@ -1,5 +1,7 @@
 # Codex RC 产品功能清单
 
+**INT-048**　`c2b71612` 重新接入后退出 Plan 遇到目标冲突时，延迟的旧目录不能清空本次目标草稿。 [专项结果与限制](reports/verification.md#int-048)
+
 **INT-006**　`098a0445` 常用提示词的保存回执只收起仍未改变的原编辑，继续输入时保留文字和焦点。 [专项结果与限制](reports/verification.md#int-006)
 
 **INT-054**　`a8653eed` 页面已经观察到的工作目录变化立即使旧选件失效，每件写前复读控制快照。 [专项结果与限制](reports/verification.md#int-054)
