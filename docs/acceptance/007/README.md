@@ -92,3 +92,5 @@ python3 -EsB -m unittest discover -s integration -p test_selection_observation.p
 [服务与通道对照](services.md)保留每组 234 项首轮和复验。WebKit 的 D 组终端替换仍有报错后关闭，保留 INT-026。
 
 [在途切换与人工核对](transitions.md)按组核验结果未知、发送、补充、中断和上传。[WebKit 上传诊断](upload-transport.md)将转发丢失请求体与 A 模拟触摸的页面错误拆开。
+
+[同批模拟工作台 A/B](../../comparison/007/ui/README.md)三内核首轮各 4,368 项。A 通过 4,160 项，B 通过 4,311 项。两组各有一次跳过。
