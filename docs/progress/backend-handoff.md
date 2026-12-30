@@ -20,6 +20,14 @@
 
 独立联调同批 C、D 各跑三内核两视口。先用 `integration/paired.py` 选 `creation-paths activity-history activity-earlier`，再另起目录选 `trace-activity-history trace-activity-earlier`，两次保留 `clients` 先导和 `rollup.py` 回读。检查历史中间及最新轮次、实时当前轮次的错误提示、行数与按钮。仅手动恢复后前插、去重、清错并到尾。沿用原生请求计数与零创建断言，保留 001、006 原始结果。
 
+### INT-013 启动即中断
+
+修复 `b340f4cd85275d36ebbc8fb36fe18f0a4c021a01` 处理了可独立复现的信号注册竞态。[停服监听](../../rust/src/main.rs#L44) 在[打印第一个可用地址前](../../rust/src/runtime.rs#L80)就绪，注册失败沿用启动清理路径。[管理员交互](../../rust/src/store/admin.rs#L17) 同样在输出提示前订阅。未延长关停时间或改动联调固定的 PTY 脚本。
+
+原 001 的首次退出值未知。修复前零延迟 PTY 8 轮均正常，但[独立子进程测试](../../rust/src/runtime.rs#L180)在首次轮询前发信号，旧实现实际被 SIGINT 终止，Cargo 退出 101。修复后 SIGINT、SIGTERM 都能在首次轮询前送达，运行时 4 项、管理员单测 1 项、格式、Clippy、构建和原 `service_exit` 通过。调试版另测 4 轮，首次 SIGINT、同状态重启 SIGTERM 各 4 次返回 0，无超时。容器中管理员参考端首次报 `missing prompt`，改用断网 Bubblewrap 原样跑 `test_rust_admin_cli.py`，Python 与 Rust 通过，含 Rust 密码输入中断及终端回显恢复。Windows x64 仅通过冻结依赖的 `cargo check --all-targets` 交叉检查。
+
+独立联调需为新固定来源复核 `integration/exit_lab.py` 的适用范围，在 C、D 分别重放首次可用即 SIGINT、原状态重启即 SIGTERM，各 20 轮，逐次保留两个退出值与超时，不记录终端内容。此修复不能追认 001 的原因。
+
 ### 基线历史
 
 [BASE-08](backend-baseline.md#base-08-接收端最终回归) 已完成，开发基线升级 8/8。以接收提交 `c8e2930646b3843bef6442ae21f1761d38f58888` 同版重建、采集和检查。Linux x64 的普通 Rust 程序 SHA-256 为 `a15dcc9f29276905c1e5f6f41066b6a9528406e8ac265d77acd5248827b95da3`，与配置 C 的程序逐字节一致。最终交接只改文档。请按[接收端复现](backend-baseline.md#接收端复现)使用固定提交，分开保存每次构建和运行证据。
