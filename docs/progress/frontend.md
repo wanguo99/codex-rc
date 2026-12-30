@@ -1,5 +1,26 @@
 # 前端重构进度与专项验证
 
+## 2026-12-31 · INT-055、INT-054 · 工程上传联调候选
+
+新版前端候选 `622b30619b1193ba8b018ed0fb907b541629dc52`。对接 [main e1f4650e](https://github.com/wanguo99/codex-rc/blob/e1f4650e88d3329a648770afbcdfcc199861134f/docs/progress/integration-fixes.md)、[Rust 7802d126](https://github.com/wanguo99/codex-rc/blob/7802d126bc4c418950787b0ab89d5c56583c3d36/docs/progress/backend-handoff.md) 和联调 `17acf9f2`。`7f79f197` 仅合入主线契约提交 `909da767`，保留其配套 Python 导出源、原版页面与测试。从 [OpenAPI](../api-v2.json) 再生的[新版类型](../../rust-frontend/src/generated-api-v2.ts)与固定主线生成物逐字节一致。
+
+- [直传和转存](../../rust-frontend/src/features/composer/projectFileUpload.ts)在打开选择器或发起粘贴时绑定会话、目录和 H086 版本。列表与控制目录须一致，缺失或无效版本停用工程上传。已观察到变化后再切回仍需重选。每件重读 H086，只核对原选择。[H101](../../rust-frontend/src/adapters/http/client.ts) 只在请求头发送原版本，201 的文件名、字节数、版本全部匹配才确认。失败停队，不自动重试，保留已确认件、草稿和普通附件。
+- 本地契约再导出、兼容检查、Python 上传契约单例、类型、变更文件格式、架构和生产构建均通过。隔离模拟验证通过 4 项状态与传输单测、5 项时序断言单测、Chromium 52 项和 WebKit 焦点恢复 5 项。Chromium 工作台另跑至 `preferences-commands`，核对请求头与正文。触摸为模拟。
+- 对比 `85902868`，初版 `nonTerminalWithoutTasksRaw` 超出 346 字节。合并重复提示与判断，附件菜单沿用工作台下拉符号。候选在原预算内，原始体积 1,449,086 → 1,449,365 / 1,449,521 字节，余 156。工作台压缩体积 181,962 → 182,051 / 190,000 字节，完整产物 3,299,713 → 3,300,131 / 3,400,000 字节。
+
+在候选的 `rust-frontend/` 下复验，使用已安装的锁定依赖及 Playwright 浏览器。
+
+```bash
+VITE_CODEX_RC_BUILD=$(git rev-parse 622b3061) npm run build && npm run quality:budget
+node --test --test-name-pattern='^XHR validates|^W16-184,189|^W16-162,178|^W15-095/101' tests/http-transport.mjs tests/session-list-store.mjs
+PLAYWRIGHT_BROWSER=chromium node --test --test-concurrency=1 tests/workspace/project-upload.mjs tests/fe13/{upload-sequence,upload-catalog-race,reliability-uploads,layout-upload}.test.mjs
+PLAYWRIGHT_BROWSER=chromium node --test --test-name-pattern='project |overflow|file paste|configured limits' tests/commercial-ui/composer.test.mjs
+PLAYWRIGHT_BROWSER=chromium node tests/workspace-read.mjs --through preferences-commands
+PLAYWRIGHT_BROWSER=webkit node --test tests/fe13/upload-return-focus.test.mjs
+```
+
+**交独立联调复验。** [015 重放入口](https://github.com/wanguo99/codex-rc/blob/17acf9f234c9a2191ea2b77f01a53ca8e215f31a/docs/acceptance/015/upload-replay.md)中的[弹窗夹具](https://github.com/wanguo99/codex-rc/blob/17acf9f234c9a2191ea2b77f01a53ca8e215f31a/integration/upload_focus_dialog.mjs#L35)仍只回两字段。成功对照需校验唯一的 `X-RC-Project-Directory-Version` 与选件版本一致并回显 `projectDirectoryVersion`，保留错版和缺字段反例。四组合分别延迟 H086 和在途 H101，核对已知变化零新增写入、服务拒绝过期版本、两处目录成品与临时文件、首件保留、手机返回后的确认和手动重选。这里未验证四组合、真实 SSH/SFTP 落盘或实机，两个问题留待联调判定。
+
 ## 2026-12-30 · FE13.16a · 已交付，等待独立联调反馈
 
 [最终候选 `e6cc81e7`](frontend-fe13-delivery.md)包含重发和撤权的测试修正。最后一次产品变更为 `8f0048f8`，已验的 A/B 安装包出自 `5cc8be9c`，三者新版产品源码相同。修订版更新包的原两条失败已通过，整包流程按要求中止，未生成更新包。P0 上传目录错投交主线和两端服务处理，不建议合入主线。
