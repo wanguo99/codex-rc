@@ -1008,6 +1008,13 @@
 .session-filters select.filter-selected {
   border-color: var(--accent);
 }
+/* Rows are already selectable during loading. Reserve the select row and
+   one line of .outline text with its 7px padding and 1px border per side. */
+.session-filters.batch-loading {
+  grid-template-columns: 1fr;
+  grid-template-rows: var(--session-control-height) calc(1lh + 16px);
+  align-items: center;
+}
 .two-stage-session-filters {
   grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
   gap: 4px;

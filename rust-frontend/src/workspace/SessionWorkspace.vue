@@ -1664,7 +1664,13 @@ onBeforeUnmount(runtime.stop)
           </form>
         </template></WorkspaceListActions
       >
-      <p v-if="batchMode && !SessionBatchPanel" role="status" class="muted small">正在打开批量管理…</p>
+      <p
+        v-if="batchMode && !SessionBatchPanel"
+        role="status"
+        class="session-filters batch-loading muted small"
+      >
+        正在打开批量管理…
+      </p>
       <SessionBatchPanel
         v-if="batchMode && SessionBatchPanel"
         :controller="batchController"
