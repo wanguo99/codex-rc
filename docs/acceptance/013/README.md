@@ -19,3 +19,9 @@
 ## 工程复验
 
 [B](engineering-B.json) 和 [D](engineering-D.json) 各自 9 份 TAP 报告均为 1,412/1,412，其中 FE13 为 377 项。两次独立构建各自与本批矩阵的对应程序逐字节相同。B 工程命令成功，D 的 [Rust 用例](quality.json)通过 499 项、忽略 4 项。可信审计材料缺失，D 工程最终退出 2，保留 INT-018。[跨提交核对](../014/binaries.md)另列 013、014 的版本信息差异。
+
+## 相邻场景
+
+[首轮](adjacent.jsonl)分别在 B、D 核对 22 类业务输入，覆盖三内核、桌面和触摸模拟。共 276 次，含 12 次双客户端先导。B 组 131/138，D 组 132/138。B 的 WebKit 桌面草稿原件没有形成有效报告，[重放](draft-again.jsonl)先导和草稿均通过。
+
+两组在权限撤下后各 6 次未完成原检查，[B 重放](permission-B-again.jsonl)及 [D 重放](permission-D-again.jsonl)仍止于 `FE8.limits.enabled` 之后的等待，均另有 6 次先导通过。原预期与[撤下对照](dismiss.jsonl)分别记录，INT-044 保持待核。首轮、重放和对照都使用[相邻测试入口](../../../integration/navigation_catalog.py)，按行中 `case`、`group`、`engine` 和 `view` 选择，脚本自动执行双客户端先导。
