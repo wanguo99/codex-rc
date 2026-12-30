@@ -7,9 +7,11 @@ import { reader, signal } from './plan_fixture.mjs'
 const variant = process.env.RC_FE13_BLANK_CASE
 const eventsPath = process.env.RC_FE13_BLANK_EVENTS
 const cancelReload = process.env.RC_FE13_CANCEL_RELOAD === '1'
+const holdBody = process.env.RC_FE13_LIMITS_BODY === '1'
 delete process.env.RC_FE13_BLANK_CASE
 delete process.env.RC_FE13_BLANK_EVENTS
 delete process.env.RC_FE13_CANCEL_RELOAD
+delete process.env.RC_FE13_LIMITS_BODY
 assert.ok(eventsPath && ['immediate', 'rendered'].includes(variant))
 
 // Observe only fixed categories. The registry fixture's pageerror gate remains independent.
@@ -40,6 +42,22 @@ const events = {
 let reloading = false
 let cancelling = false
 async function observe(page) {
+  if (holdBody) {
+    let held
+    page.on('response', (r) => {
+      const q = r.request()
+      if (!held && q.method() === 'GET' && r.url() === base + '/limits' && !events.confirmedSend) {
+        held = q
+        events.limitsHeaders = r.status()
+      }
+    })
+    page.on('requestfinished', (q) => {
+      if (q === held) events.limitsFinished = 1
+    })
+    page.on('requestfailed', (q) => {
+      if (q === held) events.limitsInterrupted = 1
+    })
+  }
   const access = (text) => text.includes('/pending') && text.includes('due to access control checks')
   const cancelled = (text) => /cancel|abort|NS_BINDING_ABORTED/i.test(text)
   page.on('pageerror', (e) => {
@@ -140,6 +158,7 @@ async function cancelFirstReload(page, thread, targetId, count) {
     check(
       'F16-011.cancel',
       started &&
+        (!holdBody || (events.limitsInterrupted === 1 && !events.limitsFinished)) &&
         control.targetId === targetId &&
         control.epoch === epoch &&
         control.thread.id === thread.id &&
@@ -401,6 +420,7 @@ async function run(page, writes, activate) {
     '在第三条空会话中明确发送一次，原编号和当前目标、会话的回执一致',
   )
   events.confirmedSend++
+  if (holdBody) assert.ok(events.limitsHeaders === 200 && !events.limitsFinished && !events.limitsInterrupted)
   if (variant === 'rendered') {
     const echo = history.locator('.message.user[data-message-key*="first-item"]').filter({ hasText: text })
     await echo.waitFor()

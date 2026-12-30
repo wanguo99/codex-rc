@@ -856,3 +856,103 @@ test('rebinding the device in the login lock queue cancels the old identity read
   await assert.rejects(check, { status: 409 })
   assert.ok(attempts.every(([path]) => path !== session))
 })
+
+function interruptedResponse(t, options = {}) {
+  const { next, tick, frames, attempts } = navigationRetry(t)
+  let body
+  const status = options.status ?? 200
+  const stream = new ReadableStream({
+    start(controller) {
+      body = controller
+      controller.enqueue(new TextEncoder().encode('{"items":'))
+    },
+  })
+  const headers = new Response(stream, { status })
+  next.mock.mockImplementation(async (path, { method }) => {
+    attempts.push([path, method, Date.now()])
+    return attempts.length === 1 ? headers : Response.json({ items: [] })
+  })
+  return { tick, frames, attempts, body, headers }
+}
+
+for (const kind of ['targets', 'operations']) {
+  test('cancelled ' + kind + ' response body waits for the original document to resume', async (t) => {
+    const { tick, frames, attempts, body, headers } = interruptedResponse(t)
+    const path = kind === 'targets' ? '/api/v2/targets' : target + '/operations?threadId=fixture'
+    const result = request(path)
+    await setImmediate()
+    assert.equal(headers.bodyUsed, true)
+    body.error(
+      kind === 'targets' ? new TypeError('interrupted') : new DOMException('Interrupted', 'AbortError'),
+    )
+    await tick(0)
+    await tick(349)
+    assert.equal(attempts.length, 1)
+    await tick(1)
+    const count = attempts.length
+    const waiting = frames.size
+    await tick(600)
+    for (const run of [...frames.values()]) run()
+    assert.deepEqual(await result, { items: [] })
+    assert.equal(count, 1)
+    assert.equal(waiting, 1)
+    assert.deepEqual(attempts, [
+      [path, 'GET', 5000],
+      [path, 'GET', 5950],
+    ])
+    assert.equal(frames.size, 0)
+  })
+}
+
+for (const scenario of [
+  'existing-503',
+  'invalid-json',
+  'expired',
+  'write',
+  'cancelled',
+  'no-retry',
+  'budget',
+]) {
+  test('a body read failure preserves ' + scenario + ' behavior', async (t) => {
+    const status = scenario === 'existing-503' ? 503 : scenario === 'expired' ? 403 : 200
+    const { tick, frames, attempts, body, headers } = interruptedResponse(t, { status })
+    const path = '/api/v2/targets'
+    const controller = new AbortController()
+    const result = (
+      scenario === 'write'
+        ? write(controller.signal)
+        : request(path, undefined, 'GET', controller.signal, scenario !== 'no-retry')
+    ).catch((e) => e)
+    await setImmediate()
+    assert.equal(headers.bodyUsed, true)
+    if (scenario === 'cancelled') controller.abort()
+    if (scenario === 'invalid-json') body.close()
+    else body.error(new TypeError('interrupted'))
+    await tick(0)
+    await tick(350)
+    if (scenario === 'budget') {
+      assert.equal(frames.size, 1)
+      await tick(4649)
+      assert.equal(attempts.length, 1)
+      await tick(1)
+      assert.deepEqual(await result, { items: [] })
+      assert.equal(attempts[1][2] - attempts[0][2], 5000)
+    }
+    assert.equal(frames.size, 0)
+    const value = await result
+    if (scenario === 'existing-503' || scenario === 'invalid-json' || scenario === 'budget') {
+      assert.deepEqual(value, { items: [] })
+      assert.equal(attempts.length, 2)
+      if (scenario !== 'budget') assert.equal(attempts[1][2] - attempts[0][2], 350)
+    } else {
+      assert.equal(attempts.length, 1)
+      if (scenario === 'cancelled') assert.equal(value.name, 'AbortError')
+      else assert.equal(value.status, status)
+      if (scenario === 'write') {
+        assert.equal(value.phase, 'unverified')
+        assert.equal(value.operationId, operationId)
+      }
+      if (scenario === 'no-retry') assert.equal(value.transientRead, true)
+    }
+  })
+}

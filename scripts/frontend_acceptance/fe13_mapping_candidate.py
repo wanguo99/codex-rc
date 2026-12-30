@@ -21,7 +21,11 @@ TRANSCRIPT = "rust-frontend/src/workspace/transcriptStore.ts"
 TERMINAL = "rust-frontend/src/features/terminal/useTerminalWorkspace.ts"
 INSPECT = "rust-frontend/src/adapters/terminal/inspect.ts"
 REPORTS = "rust-frontend/src/application/queries/useTerminalReports.ts"
+HTTP = "rust-frontend/src/adapters/http/client.ts"
 REPLACEMENTS = {
+    # A body interruption keeps its response status. The surrounding scope,
+    # explicit cancellation and private 401 checks are still independent.
+    f"{HTTP}:207": (HTTP, "if (readOnly && (response.ok || response.status >= 500)) {"),
     # Both upload actions require the catalog and current control to agree.
     f"{WORKSPACE}:2047": (WORKSPACE, ':disabled="!projectDirectory" @click="chooseProjectFile"'),
     f"{WORKSPACE}:2179": (

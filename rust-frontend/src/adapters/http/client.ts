@@ -209,6 +209,7 @@ export async function request<T>(
   // Safe reads may be retried; every mutation still makes exactly one attempt.
   // An individual read without a cancellation owner has a bounded retry window.
   const retryUntil = owned ? Infinity : Date.now() + 45000
+  let interruptedBody: ApiError | undefined
   let retryDelay = 350
   let reported = false
   async function attempt(): Promise<T> {
@@ -260,7 +261,17 @@ export async function request<T>(
       } catch (e) {
         if (signal?.aborted && readOnly) throw signal.reason ?? e
         if (response.headers.get('X-RC-Stub') !== 'true') {
-          if (readOnly && (response.ok || response.status >= 500)) throw connectionError(response.status)
+          if (readOnly && (response.ok || response.status >= 500)) {
+            const failure = connectionError(response.status)
+            // A successful status only confirms the headers. Navigation may
+            // still interrupt the body. Keep the original status for callers.
+            if (
+              response.ok &&
+              (e instanceof TypeError || (e instanceof DOMException && e.name === 'AbortError'))
+            )
+              interruptedBody = failure
+            throw failure
+          }
           const message = '响应无效，请刷新核对。'
           throw readOnly
             ? new ApiError(message, response.status)
@@ -316,7 +327,8 @@ export async function request<T>(
       }
       // A cancelable view owns its read and stops retries when closed or
       // invalidated. Non-owned reads are retried for up to 45s only.
-      const networkRead = method === 'GET' && e instanceof ApiError && e.status === 0
+      const networkRead =
+        method === 'GET' && e instanceof ApiError && (e.status === 0 || e === interruptedBody)
       const failedAt = Date.now()
       const remaining = retryUntil - failedAt
       if (remaining <= 0) throw e

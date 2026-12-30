@@ -212,7 +212,7 @@ class BlankTarget(PlanTarget):
         )
 
 
-def delay_reload(host, milliseconds, hold_limits, observed, cancel_first=False):
+def delay_reload(host, milliseconds, hold_limits, observed, cancel_first=False, *, hold_body=False):
     """Control the first navigation and the timing of one real limits read."""
     serve = runtime_pair_targets.serve
     reloading = asyncio.Event()
@@ -243,8 +243,14 @@ def delay_reload(host, milliseconds, hold_limits, observed, cancel_first=False):
                 if message["type"] == "http.response.start" and not observed["held"]:
                     assert message["status"] == 200 and not reloading.is_set()
                     observed["held"] += 1
+                    if hold_body:
+                        # Release the real headers before navigation, leaving the
+                        # original body unread on the wire until the next send.
+                        await send(message)
                     await asyncio.wait_for(reloading.wait(), timeout=9)
                     await asyncio.sleep(0.06)
+                    if hold_body:
+                        return
                 await send(message)
 
             return await app(scope, receive, after_reload)
@@ -262,14 +268,19 @@ def main():
     parser.add_argument(
         "--cancel-reload", action="store_true", help="Cancel the first document load with a 204, then reload"
     )
-    parser.add_argument(
+    hold = parser.add_mutually_exclusive_group()
+    hold.add_argument(
         "--hold-limits", action="store_true", help="Hold the first limits response until reload"
+    )
+    hold.add_argument(
+        "--hold-limits-body", action="store_true", help="Release 200 headers and delay only the limits body"
     )
     args = parser.parse_args()
     if args.reload_ms < 0:
         parser.error("Use a non-negative reload delay")
-    if args.cancel_reload and (args.case != "immediate" or not args.hold_limits):
-        parser.error("The cancelled navigation checks the in-flight read in --case immediate --hold-limits")
+    hold_limits = args.hold_limits or args.hold_limits_body
+    if args.cancel_reload and (args.case != "immediate" or not hold_limits):
+        parser.error("The cancelled navigation needs --case immediate with a held limits read")
     if not __debug__:
         parser.error("Run with assertions enabled")
     with TemporaryDirectory(prefix="blank-") as folder:
@@ -279,14 +290,17 @@ def main():
         events = home / "blank-events.json"
         env = {"RC_FE13_BLANK_CASE": args.case, "RC_FE13_BLANK_EVENTS": str(events)}
         env["RC_FE13_CANCEL_RELOAD"] = str(int(args.cancel_reload))
+        env["RC_FE13_LIMITS_BODY"] = str(int(args.hold_limits_body))
         report = StringIO()
         passed = False
         timing = dict(delayMs=args.reload_ms, reloads=0, held=0)
         if args.cancel_reload:
             timing["cancelled"] = 0
-        slow = args.reload_ms or args.hold_limits
+        slow = args.reload_ms or hold_limits
         timing_scope = (
-            delay_reload(host, args.reload_ms, args.hold_limits, timing, args.cancel_reload)
+            delay_reload(
+                host, args.reload_ms, hold_limits, timing, args.cancel_reload, hold_body=args.hold_limits_body
+            )
             if slow
             else nullcontext()
         )
@@ -294,7 +308,7 @@ def main():
             with timing_scope, patch.dict(os.environ, env), redirect_stdout(report):
                 asyncio.run(run(home, None, args.narrow, lambda _: host, "fe13_blank_pair.mjs"))
             if slow:
-                assert timing["held"] == int(args.hold_limits)
+                assert timing["held"] == int(hold_limits)
                 if args.cancel_reload:
                     assert timing["reloads"] == 2 and timing["cancelled"] == 1
                 else:

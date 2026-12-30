@@ -68,6 +68,7 @@ class LabPairs(unittest.TestCase):
         for suite, script, extra in (
             ("blank", "fe13_blank_pair.py", ["--case", "rendered", "--narrow"]),
             ("blank", "fe13_blank_pair.py", ["--cancel-reload", "--hold-limits", "--reload-ms", "4000"]),
+            ("blank", "fe13_blank_pair.py", ["--cancel-reload", "--hold-limits-body", "--reload-ms", "950"]),
             ("peer-settings", "fe13_peer_settings.py", ["--narrow"]),
             ("preferences", "fe13_preference_pair.py", ["--narrow"]),
             ("status", "fe13_status_pair.py", ["--narrow"]),
