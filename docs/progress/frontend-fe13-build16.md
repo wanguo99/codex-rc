@@ -98,3 +98,62 @@ profile=$(bash scripts/build-selection.sh --frontend=rust --backend=origin) &&
 | B | SIGTERM | 143 | 0.464 | 0.910 | incomplete |
 
 两组第三次调用的运行编号分别为 `20261229T170515Z-26c04cea9b3b4e789cab6989237fb24e` 和 `20261229T170405Z-2bd153d7c3634defb3cdbfa3867da3ea`。均重新编译，未命中 Web 缓存。逐组核对本轮来源、清单文件数及摘要与上表一致，最终回执 `verified`。两份中断回执在重试前后字节摘要相同。中断时长从发送信号起算，含 Docker 状态读取开销。该专项只覆盖 Web 编译、锁冲突、回执与容器退出，未独立重做[主线的 32 种宿主任务时序](build-framework.md#devtool-interrupt)。没有连接实际业务或部署。
+
+<a id="fe13-build-0c923c75"></a>
+
+## FE13.15c · 两套前端与 Python 的实包复验
+
+2026-12-30，`0c923c75e48a2a46974c0b2a0da5b3d4aef9e18b`。A 的前端和两组的 Python 与 `315a1e8b` 同树。共使用五个独立、干净的本地检出。各自先核对 `devtool.sha256` 和分支，再由选择脚本生成配置。构建镜像摘要为 `sha256:73d4dbfbeb93e5ddac3dfc0d0e3eebb5c961f9a1c02000da265c019569884b42`。依赖来自已准备的构建缓存，依赖审计明确联网。无正式发布或在用服务操作。
+
+| 配置 | 独立 test | package 或 update | 升级来源 | 共享 / 保留旧资源 | 暂存后公开文件 | 单文件字节 |
+| --- | --- | --- | --- | --- | --- | --- |
+| A | 第 3 次通过 | package 首次通过 | `91a7096a` | 46 / 46 | 351 | 50,430,432 |
+| B | 第 3 次通过 | package 第 2 次通过 | `0a2e3791` | 23 / 73 | 464 | 50,609,312 |
+| B | 同上一行 | update 第 5 次通过 | `0a2e3791` 的独立旧包 | 23 / 119 | 594 | 52,129,432 |
+
+每个成功任务均有 Python 1015 条被发现并纳入运行，其中跳过 10 条。A 的 7 组 TAP 合计 614 次，B 的 21 组合计 2155 次，逐组核对通过数、失败数、取消数和跳过数。不同组可能包含同一用例。B 包括 11 条架构保护、409 条 FE13 浏览器检查及 695 条工作台领域检查。工作台预算、身份预算、静态资源检查通过。普通构建 A/B 分别服务 221/283 个 HTTPS 资源，包含两类压缩响应。以上结果属于该提交，批量位置修复另测。
+
+两次 test 的首次、B package 的首次和 B update 的第 1、2、4 次均停在 npm 审计的 TLS 连接阶段。B update 第 3 次为 HTTP 400。A、B 的第 2 次 test 未给 `RC_ONLINE_AUDIT=1`，按工具规则停止。重新提供审计开关后完整重跑，保留每一次失败。五个成功任务均为无源码改动的同版本重建。
+
+| 任务 | 单文件 SHA-256 | 归档 SHA-256 |
+| --- | --- | --- |
+| A package | `1a47240a8af512fc221e5b6ae09fd893a03bb81959f2994e14aa7009e12b8905` | `ecbaf68a137a473e6ce3915cc35db3d7fc29c570c2f2d3524aa9e45b35058dbd` |
+| B package | `9cb4acd1181e7ed2955e5476aea26dcd1239214359cb97d6788eb487d543fc29` | `103abcdc09c36fd288935962300bb39612e10a0a74e4809c8a0382dc45176070` |
+| B update | `3913bf7a289d50308cd0a6296f6a23277601723a131d8d281b6ca78f73793da6` | `6949272058e910197c8b3ce024f71334d94913c0a7e8c5cba424ac7a0d1f728a` |
+
+- 自主复算源码时按实际前端目录和 `backend` 的 Git 路径、可执行位与文件内容分别散列。核对候选、组件和随包证据的提交、源树、前版、资源摘要及二进制。A 的新建 Web 资源摘要为 `a60ffc8017a1ad46748dd5a148aaeb5f1fc199f2a018f75721d8fc52cf693b3a`。B 两次均为 `58ef870a1d59acc205d691b536bb1783fdb9cbbe8517d210b165054c2a59fc0c`。保留的旧资源集合不同，暂存后的摘要和最终单文件不同。
+- 独立复算压缩包外层校验及内层五个文件摘要，核对六个归档成员的类型、权限和所有者。使用临时目录实际运行首次改密、HTTPS/WSS、重启、升级和回退。B update 输入旧单文件 SHA-256 为 `3963f428cab61f8284999f59dc0ea986942fe1b3dd39ba796ea0fdd9f0973bad`。
+- [跨版页面专项](frontend-fe13-acceptance.md#跨版本页面)取 `0a2e3791` 旧前端和同一 B 候选的独立构建，准备出的 `portable-release.json` 与 B package 中相同。三核各桌面与模拟触摸 6/6，换代后新标签订阅、增量及命令零写入成立。该项使用合成通道，和上项的实际服务启动分开。
+- 两个 package 的许可复核均列出 `python/http_ece==1.2.1` 缺文本，待发布负责人复核。update 只生成组件记录。以上限于开发候选验收。
+
+复验使用 [Devtool 配置说明](#当前入口)。对每个任务使用不同的干净目录。A、B 的 package 分别设置上表对应的完整 `PORTABLE_BASELINE` 提交。update 使用对应的独立旧包，运行前核对 `PREVIOUS_SHA256`，清除 `PORTABLE_BASELINE`。
+
+~~~bash
+set -euo pipefail
+sha256sum -c devtool.sha256
+test -z "$(git status --porcelain)"
+profile=$(bash scripts/build-selection.sh --frontend="${web:?origin 或 rust}" --backend=origin)
+export OFFLINE=1 RC_ONLINE_AUDIT=1
+# 在各自的检出设置 task，打包或升级时另给未占用的 OUT 和上文的前版输入
+./devtool build "${task:?test、package 或 update}" -b "$profile" --jobs 4
+~~~
+
+### 整份资源清单交叉验证
+
+原有 [FE13.2 负例](frontend-fe13-baseline.md)使用旧的 `frontend-embedded.json`。此处使用上文两个成功 test 生成的两份完整 `target/frontend/assets-manifest.json` 和同次 `target/backend/codex-rc`。先对每份目录逐路径复算内容和全树摘要，核对前后端任务号、源码版本、配置、二进制摘要和干净状态。四次均在各自临时私有目录独立启动实际单文件。没有修改清单、字节或预期。
+
+| 服务 | 检查清单 | 进程退出 | 实际结果 |
+| --- | --- | --- | --- |
+| A | A | 0 | HTTPS 221 个响应通过，首次改密、WSS 和重启通过 |
+| B | B | 0 | HTTPS 283 个响应通过，首次改密、WSS 和重启通过 |
+| A | B | 1 | `assets/AgentDetails-DWNy-jXt.js` 状态或编码不符 |
+| B | A | 1 | `assets/AttachmentPreview-DML_RJFB.css.gz` 的实际响应字节摘要不符 |
+
+[实际响应核验](../../scripts/build/http_assets.py#L7)先检查被测清单自身完整性，再按声明编码逐项读取 HTTPS 原始字节。反例均到达第二步。检查使用 test 产物，与上方 package、update 的旧资源保留范围分开。
+
+~~~bash
+# a、b 指向两个独立检出 output/<配置>/target 的绝对路径。四组分别执行并检查输出。
+PYTHONPATH=backend:tests:scripts .venv/bin/python -B scripts/portable-bundle-smoke.py \
+  "${service:?a 或 b 的实际目录}/backend/codex-rc" \
+  --assets-manifest "${manifest:?a 或 b 的实际目录}/frontend/assets-manifest.json"
+~~~

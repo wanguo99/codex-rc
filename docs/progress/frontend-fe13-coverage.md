@@ -45,7 +45,7 @@
 
 ## 重放与追加
 
-在包含上表和清单引用的 Git 对象、Python 测试环境齐备的前端仓库运行。工具不会读取开发服务或自动拉取分支。
+只查逐号结果与已交付的脱敏证据时，优先使用[仅依赖前端仓库的查询入口](#fe13-lookup)。复算本节的历史映射另需上表和清单引用的独立历史对象及 Python 测试环境。工具不会读取开发服务或自动拉取分支。
 
 ```bash
 tool=scripts/frontend_acceptance/fe13_mapping.py
@@ -292,3 +292,22 @@ F24-161 本次命中了[额外核对](../../scripts/portable-bundle-smoke.py#L50
 [架构复核](frontend-architecture.md#fe13-frozen-architecture)补入依赖计数、三次修订的工作台比较和释放顺序。原架构检查 11/11，面板与弹窗单测 30/30，未使用静态检查推断运行时授权。
 
 [协同验收](frontend-fe13-collab.md#goal-intent)取本次 2556 个回放输入中 48 个做独立比对，复核目标生命周期与重拟的请求字段、回读及合成原生层记录。A、B 各 48/48。另跑原有 Python 用例 10/10 和 66 组非法字段。第 1260～1263 行是 F18-029、F18-101 的四条观察。原来只列服务来源的 14 项协同功能中，本组增加两项前端直接来源。未改统一清单状态。
+
+<a id="fe13-initial-admin"></a>
+
+## FE13.15d · 首次管理员改密和误引的测试位置
+
+`F02-016` 和 `W03-174` 有隔离服务证据。`0c923c75` 的第 7 个回放分片内，两版各 6 条输入。逐份核实脚本和静态资源、三个断言标记、回放原件、摘要及进程退出。三核各桌面和触摸模拟均通过。见[线索与观察](frontend-fe13-results.jsonl#L1271)。此项计为部分验证。
+
+[首次入口用例](../../scripts/frontend_acceptance/initial_listener_pair.py#L35)只在回环 TLS 上启动 Python，用临时数据库人工初始化管理员。首次 H022 降低 ASGI 入口的可信条件，保留真实套接字、来源及认证。实际 403 后原数据库状态未动。[同一表单](../../scripts/frontend_acceptance/initial_listener_pair.mjs#L37)显示可信入口要求和请求号，保留三项输入，未进工作台且没有自动重提。恢复后用户再次明确提交，新会话检查仍为同一用户，强制改密解除，库内确实只在第二次提交后变更。未测真实局域网入口、Rust 或正式账号。
+
+[正式功能条目](../product-inventory/features/F02.jsonl#L16)的 `tests/test_web_accounts.py:1193` 落在限流场景。对应[首次管理员方法](../../tests/test_web_accounts.py#L1208)在 `5cc8be9c` 导出的 Python 夹具单独通过 1/1。请主线清单维护者核对引用，前端保留来源树。十条注册表用例和本项分开计数。
+
+~~~bash
+# 每份实验目录先按对应完整提交准备并完成 clients。分别在 A/B 上执行。
+.venv/bin/python -B scripts/frontend_acceptance/fe13_replay.py \
+  --lab "${lab:?}" --commit 0c923c75e48a2a46974c0b2a0da5b3d4aef9e18b \
+  --prefix initial_listener_pair- --jobs 1
+PYTHONPATH=backend:tests:scripts .venv/bin/python -B -W error -m unittest -bv \
+  test_web_accounts.InitialPasswordTests.test_initial_admin_lan_restriction_rotation_and_owner_gating
+~~~

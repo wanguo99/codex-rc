@@ -1,5 +1,9 @@
 # 前端重构进度与专项验证
 
+## 2026-12-30 · FE13.15d · 批量选择、暂选和独立入口
+
+产品修复 `8f0048f8`、验收候选 `5cc8be9c` 已推送。[批量选择](frontend-fe13-acceptance.md#fe13-batch-position)不再随分包完成错选相邻行。补核[初始管理员拒绝与恢复](frontend-fe13-coverage.md#fe13-initial-admin)、[原包交叉核验](frontend-fe13-build16.md#fe13-build-0c923c75)、多题逐项勾选、回执和终端探针。I109～114 含四项修正和两项定义待核。`5cc8be9c` 的 A/B 双客户端各 6/6，均有 90 条检查。后续完整回放按各自的版本和退出状态归档，未将先导扩为整体验收。
+
 ## 2026-12-30 · FE13.15c · 工作台职责与目标操作对照
 
 [工作台复核](frontend-architecture.md#fe13-frozen-architecture)覆盖 418 个模块，无已识别的循环依赖。工作台仍集中装配 51 个直接运行依赖。另按[协同验收](frontend-fe13-collab.md#goal-intent)核对 F18-029、101 各自的前端结果、原生写入和服务拒绝。A、B 各 48 个已执行的配对回放达到预期，补查 66 组非法请求均为 422，合成原生调用为零。

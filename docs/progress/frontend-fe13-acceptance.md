@@ -862,3 +862,58 @@ done
 - B 的 147 组目录上传有 33 组确认实际落点错误，涉及 I080 / INT-055。传输阶段与预检阶段的 24 组过期用例单独满足预期。提交目录条件与写入前校验仍依赖正式 H086 / H101 契约。
 - 另有 4 次 WebKit 长延迟取消导航异常。终端绑定、空会话和两组续页初次失败后同版复测通过，保留初次记录。额外诊断未冲抵首败。
 - [观察账](frontend-fe13-results.jsonl)第 1230～1259 行含 4 条 F 和 26 条 W。此时累计 1259 次，涉及 48 个 F 与 690 个 W，其中 689 个 W 已选入[进度账](frontend.jsonl)，历史结论保留。
+
+<a id="fe13-batch-position"></a>
+
+## FE13.15d · 目录中的批量选择与测试独立性
+
+2026-12-30。主线输入固定 `315a1e8b986f4692015035fe19a591ed0c86f46a`。产品修复 `8f0048f83d93194a0bb3647cb449317c3674c9db`，测试候选 `5cc8be9c91411479e6b0c547964b2a0d14447521`。候选的 `rust-frontend/src` 树为 `fe1dee6988e1779f33a7fc5e54922303b7299682`。前端分支继续维护问题和证据，产品定义保持原树。下列预验均使用临时数据。
+
+### I109 · F10-025 · W10-129、138、185 · P1
+
+进入批量管理时列表已经可以勾选。延迟控制栏模块，记录同一目标第三行复选框中心，模块到达后仍点该坐标。原版桌面三核均选中第三行。`0c923c75` 的新版三核桌面和模拟触摸六组均选中第二行。桌面独立样本第三行中心由 (87.5, 363) 变为 (87.5, 429)，原坐标落在第二行。按下后等待模块再松手的 Firefox 对照没有勾选，先完成点击再等则仍为正确行。没有提交批量任务。
+
+[占位状态](../../rust-frontend/src/workspace/SessionWorkspace.vue#L1670)与[筛选栏布局](../../rust-frontend/src/shared/styles/theme.css#L1013)共享高度和间距，等候时仍可勾选和退出。[坐标回归](../../rust-frontend/tests/fe13/batch-row-position.test.mjs#L11)用原坐标投递真实浏览器事件，检查唯一选中项、完整边界及偏好、命令与生命周期零写入。使用选择器自动重新定位会漏掉这个错误。
+
+| 范围 | 修复前 | 修复后 |
+| --- | --- | --- |
+| 1360×840 鼠标，390×840 模拟触摸，三核 | 0/6 原行选中 | 6/6 原行选中 |
+| 1360、1024、844、781、761 宽，鼠标与模拟触摸 | 30 组下移 66 像素 | 30 组位移 0 |
+| 760、645、536、412、390、375、340、320、300、280 宽，两种输入 | 60 组下移 63 像素 | 60 组位移 0 |
+
+后两行仅测几何，前一行验证结果。三核均运行下列 46 项，各 46/46，含[加载时勾选、退出与迟到](../../rust-frontend/tests/workspace/batch-loading.mjs)。候选包含相同的修复与断言。
+
+~~~bash
+cd rust-frontend
+npm ci --no-audit --no-fund
+npm run build
+npm run quality:budget
+for engine in chromium firefox webkit; do
+  PLAYWRIGHT_BROWSER=$engine node --test --test-concurrency=1 \
+    tests/fe13/{batch-row-position,menu-order-reverse,terminal-late-inventory,menu-assets,workspace-panels}.test.mjs \
+    tests/workspace/batch-loading.mjs
+done
+~~~
+
+### I110～112 · 验收逻辑
+
+- **I110，F18-040、W19-312。** 上版 B Chromium 模拟触摸首次在第 29 个检查后取单笔响应正文异常，原题重跑 32 项通过。独立延迟 H068 正文 240 毫秒，H067 最近列表先交付能复现同形异常。操作可能由列表先结清并取消读单笔。原记录没有路径级错误分类，无法断定首败原因。[探针](../../scripts/frontend_acceptance/goal_receipt_pair.mjs#L217)先收全单笔正文，再解除列表阻塞。原有状态、方法、回执内容、操作数和原生结果仍须通过。两版 Chromium 模拟窄屏实服务各 32 项，桌面和窄屏回放各 2/2。主线 W19-312 的旧引用为 `plan-mode.mjs:1420–1438`，实际测试在[原版](../../frontend/tests/workspace/plan-mode.mjs#L1615)和[新版](../../rust-frontend/tests/workspace/plan-mode.mjs#L1615)第 1615 行开始，交清单维护者核订。
+- **I111，F20-001、F20-017、W23-001。** Python 目标视图没有连接代次，首次已读可能先于测试处理 H086。旧版 Firefox 控制赋值延迟 400 毫秒时，唯一一次已读被夹具拦截，代次确定后相同谓词放行。[新先导](../../scripts/frontend_acceptance/terminal_pair.mjs#L142)从同页成功的 H073 获取代次，逐项检查 URL、目标、字段及后到控制。没有从待核的写请求推断代次。原始 PATCH 限制保留。
+- 另在 Chromium B 先导及第一次原样重试中，已到的部署响应在登录后取正文失败。独立四次中一次确认浏览器已无法按请求标识取得该内容。将部署状态与开关校验移到登录前，同时覆盖[公共终端探针](../../scripts/frontend_acceptance/terminal_probe.mjs#L131)。按下列五个前缀全选，Chromium A、B 各 16/16，每版 330 条浏览器检查。未把所有标为 login 的原失败都归于此因。终端为内存夹具。
+- **I112，F15-039、W18-393～395。** 旧题首个点击后直接改选。私有副本把点击换成仅聚焦，旧题通过。新版[逐次检查](../../rust-frontend/tests/fe13/interaction-requests.test.mjs#L121)在该反例中确实失败，期望 ✓，实际 ›。正常执行时三核关联题各 4/4。逐次核对暂选、取消上个勾选、题面未推进和统一提交前无新增写入。
+
+~~~bash
+# 在仓库根目录，用候选的独立 A/B 实验目录各执行一次
+.venv/bin/python -B scripts/frontend_acceptance/fe13_replay.py \
+  --lab "${lab:?}" --commit 5cc8be9c91411479e6b0c547964b2a0d14447521 --engine chromium \
+  --prefix terminal_pair- --prefix terminal_candidate_pair- --prefix terminal_flow_pair- \
+  --prefix terminal_inspect_pair- --prefix terminal_keys_pair- --jobs 3
+~~~
+
+### 待主线核订
+
+**I113。** `F18-011` 和两版实测将 Shift 加方向键解释为调整尺寸。W19-491、495、499、503 仍要求平移，没有正式后继。独立[键盘对照](../../scripts/frontend_acceptance/fe13_plan_keyboard_pair.mjs#L30)同时读坐标、宽高、焦点、默认行为和记忆值。三核桌面 A/B 共 6/6，普通方向键各移动 24 像素。Shift 左会同时减小 x 并增大宽度，单看 x 会误判为移动。Shift 上改变高度，y 保持原值。按新版执行，四项不计通过。
+
+**I114。** [W24-781](../product-inventory/interactions/W24.jsonl#L781)规定重复保存同一自动更新策略失败时保留旧成功。[新版实现](../../rust-frontend/src/features/settings/UpdatePolicy.vue#L38)在提交时撤下旧成功，409 后保留本次错误和确认勾选。[独立断言](../../rust-frontend/tests/fe13/update-workspace.test.mjs#L217)核对写入数、当前修订和勾选。按新版执行，仍交主线决定如何表述。没有执行软件更新。
+
+以上两个定义问题单列在[问题账](frontend-fe13-issues.jsonl#L113)。已有 I007 也保留。W19-700 的静默读取错误在后续成功时清除，I046 涉及的是操作预检失败，需保留到手动刷新。两支断言见[目标用量](../../scripts/frontend_acceptance/goal_usage_pair.mjs#L61)，互不替代。
