@@ -48,3 +48,5 @@ python3 -EsB integration/selection_015.py publish integration/batches/015.json "
 ## 附件确认与落盘
 
 [焦点与目录对照](upload.md)保留首次无效夹具及校正后的独立结果。两套服务都出现写入新目录，仍按 [INT-055](../../issues/INT-055.md) 阻塞收录。
+
+[016 新增回执检查在本版的对照](../../issues/INT-065.md)中，B、D 共 12 次停在核对恢复。两次独立诊断均读到旧提示。
