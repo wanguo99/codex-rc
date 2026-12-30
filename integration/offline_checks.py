@@ -1,4 +1,4 @@
-"""Check 001 Python directory refusal and private upgrade failures without starting a service."""
+"""Check Python directory refusal and private upgrade failures without starting a service."""
 
 import argparse
 from contextlib import closing
@@ -280,11 +280,100 @@ def isolated_run(output, lab, program, group, case):
     return row
 
 
-def run(matrix, output):
-    from batch import BE, ROOT, read_pins
-    from evidence import checked_group, context
-    from prepare_matrix import extract
+# Everything below this line is host-side. The isolated probe only gets its own script.
+MATRICES = {
+    "001": "50e85cde47bae57445075ea3f1a9763d4107434e02317da89fbd39ebadf30156",
+    "007": "59ca50adfe042d10b999dbb90702586a1a637bbe538f25843c8865e282e9c448",
+}
+# The original receipts identify the exact script copied into /lab. Retain those bytes on a 001 rerun.
+PROBES_001 = {
+    "offline_checks.py": (
+        "e0b63d122295718120c788a04a34694f943a78d0",
+        "b6ca457968beecc6cbbc7c005487622f196f72b3bfcbd117dbdd5f5e5b57dfb9",
+    ),
+    "reconcile_state.py": (
+        "5e0d75981ec66729926d29a4505ba58865e1bc35",
+        "1a3e12bacea697a83d7f8abb26222b2f47e3bd4e6b4377ef59db2fef200e933e",
+    ),
+}
+HELPERS = (
+    "fixture_tls rust_cli rust_contract rust_diff rust_diff_python rust_fixture rust_stubs "
+    "test_rust_accounts test_rust_admin_cli test_rust_backup_keys test_rust_doctor test_rust_import_personal "
+    "test_rust_installed test_rust_key_status test_rust_online_backup test_rust_prepare_upgrade "
+    "test_rust_python_import test_rust_restore_reconciliation test_rust_stage_restore test_rust_web_rotation"
+).split()
+FIXTURES = (*("scripts/" + name + ".py" for name in HELPERS), "tests/test_registry_vault.py")
+FIXTURE_SHA = "4c9b3f84b0b6ab1b50e7df01487c92b3099b64f2b12af9529d3efb40a12f5609"
+
+
+def reviewed(number):
+    from batch import ROOT, read_pins
     from scripts.build.common import digest, read, require
+
+    require(number in MATRICES, "Review fixtures and commands before another batch")
+    path = ROOT / "docs/acceptance" / number / "matrix.json"
+    require(path == path.resolve() and digest(path) == MATRICES[number], "Changed migration matrix")
+    published = read(path)
+    pins = read_pins(ROOT / f"integration/batches/{number}.json")
+    require(pins == {k: row["commit"] for k, row in published["branches"].items()}, "Mixed migration pins")
+    return pins, published
+
+
+def driver_bytes(number, name):
+    from hashlib import sha256
+
+    from batch import ROOT, git, require
+
+    require(number in MATRICES and name in PROBES_001, "Unreviewed migration driver")
+    if number == "001":
+        revision, checksum = PROBES_001[name]
+        data = git(ROOT, "show", f"{revision}:integration/{name}")
+        require(sha256(data).hexdigest() == checksum, "Changed 001 probe")
+        return data
+    path = ROOT / "integration" / name
+    require(path == path.resolve() and path.is_file(), "Expected the local probe")
+    return path.read_bytes()
+
+
+def check_fixtures(lab):
+    from hashlib import sha256
+
+    from scripts.build.common import digest, require
+
+    records = "".join(name + " " + digest(lab / name) + "\n" for name in sorted(FIXTURES))
+    require(sha256(records.encode()).hexdigest() == FIXTURE_SHA, "Review changed import fixtures")
+
+
+def builds(matrix, pins, published, groups):
+    from evidence import checked_group, context
+    from scripts.build.common import digest, require
+
+    version, selected, freeze = source = context(matrix, pins)
+    require(
+        version["batch"] == published["batch"]
+        and version["branches"] == published["branches"]
+        and version["framework"] == published["framework"]
+        and selected == published["sources"]
+        and freeze == {k: published[k] for k in ("batch", "versions", "snapshot")},
+        "Wrong migration assembly",
+    )
+    programs, proofs = {}, {}
+    for group in groups:
+        target, proof = checked_group(matrix, source, group)
+        binary = target / "backend/codex-rc"
+        require(
+            proof == published["groups"][group] and digest(binary) == proof["binarySha256"],
+            "Expected the original migration build",
+        )
+        proofs[group] = {key: proof[key] for key in ("run", "binarySha256")}
+        programs[group] = binary
+    return programs, proofs
+
+
+def prepare(matrix, output, number, name):
+    from batch import BE, ROOT
+    from prepare_matrix import extract
+    from scripts.build.common import digest, require
 
     require(
         os.geteuid() and __debug__ and sys.platform == "linux" and sys.prefix != sys.base_prefix,
@@ -296,33 +385,35 @@ def run(matrix, output):
         and not any(output.is_relative_to(p) for p in (ROOT, matrix, sys.prefix)),
         "Use new private scratch outside of the matrix, venv and repository",
     )
-    pins = read_pins(ROOT / "integration/batches/001.json")
-    published = read(ROOT / "docs/acceptance/001/matrix.json")
-    source = context(matrix, pins)
-    require(
-        source[0]["batch"] == published["batch"] == BATCH
-        and pins["main"] == "315a1e8b986f4692015035fe19a591ed0c86f46a"
-        and pins[BE] == "dc3b2d55a05ae1e7d5e245beead5f465daf20618",
-        "Review fixtures and commands before another batch",
-    )
-    programs, proofs = {}, {}
-    for group in "CD":
-        target, proof = checked_group(matrix, source, group)
-        binary = target / "backend/codex-rc"
-        proofs[group] = {key: proof[key] for key in ("run", "binarySha256")}
-        require(
-            all(published["groups"][group][k] == v for k, v in proofs[group].items())
-            and digest(binary) == proof["binarySha256"],
-            "Expected original 001 build",
-        )
-        programs[group] = binary
+    pins, published = reviewed(number)
+    driver = driver_bytes(number, name)
+    groups = "CD" if name == "offline_checks.py" else "ACD"
+    programs, proofs = builds(matrix, pins, published, groups)
 
     output.mkdir(mode=0o700)
     lab = output / "lab"
     extract(ROOT, pins["main"], lab, ("backend", "tests", "docs/product-inventory"))
     extract(ROOT, pins[BE], lab, ("scripts",))
-    tool = lab / "offline_checks.py"
-    shutil.copyfile(__file__, tool)
+    check_fixtures(lab)
+    tool = lab / name
+    with tool.open("xb") as stream:
+        stream.write(driver)
+    report = dict(
+        batch=published["batch"],
+        source=pins["main"],
+        rust=pins[BE],
+        programs=proofs,
+        driver=digest(tool),
+    )
+    return lab, programs, report
+
+
+def run(matrix, output, number="001"):
+    from batch import require
+    from scripts.build.common import digest
+
+    name = "offline_checks.py"
+    lab, programs, report = prepare(matrix, output, number, name)
     results = []
     for group, program in programs.items():
         for case in CASES:
@@ -330,15 +421,9 @@ def run(matrix, output):
             row["log"] = digest(output / f"{group}-{case}.private")
             results.append(row)
             print(group, case, row["exit"], "pass" if row["passed"] else "failed", flush=True)
-        require(digest(program) == proofs[group]["binarySha256"], "Program changed")
-    report = dict(
-        batch=BATCH,
-        source=pins["main"],
-        rust=pins[BE],
-        programs=proofs,
-        driver=digest(tool),
-        results=results,
-    )
+        require(digest(program) == report["programs"][group]["binarySha256"], "Program changed")
+        require(digest(lab / name) == report["driver"], "Driver changed")
+    report["results"] = results
     with (output / "report.json").open("x") as stream:
         print(json.dumps(report, sort_keys=True, indent=2), file=stream)
     return int(not all(row["passed"] for row in results))
@@ -352,5 +437,6 @@ if __name__ == "__main__":
         parser = argparse.ArgumentParser(description=__doc__)
         parser.add_argument("matrix", type=Path)
         parser.add_argument("output", type=Path)
+        parser.add_argument("--batch", choices=MATRICES, default="001")
         args = parser.parse_args()
-        sys.exit(run(args.matrix.absolute(), args.output.absolute()))
+        sys.exit(run(args.matrix.absolute(), args.output.absolute(), args.batch))

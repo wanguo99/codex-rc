@@ -36,3 +36,17 @@ python -EsB integration/personal_lab.py integration/batches/007.json "$matrix" \
   "$space/personal-007" "$space/personal-007.json"
 python3 -EsB -m unittest discover -s integration -p test_personal.py
 ```
+
+## 旧库版本、损坏与恢复后的账号状态
+
+[离线的六组对照](../migration-offline.json)分别检查 C、D。普通检查拒绝 Python 24 和 25 的目录，原副本不变。用同一份副本显式导入均得到隔离状态的版本 25。单独截断个人库后，两组准备升级都在 SQLite 校验失败，未生成可用目标。各自的完好副本准备成功并保持隔离。以上共 12 次调用，范围同 [001 的说明](../../001/migration-offline.md)。
+
+[恢复权限首轮和独立复测](../reconcile-state.json)每轮分别运行 A → C 和 A → D，均从新建的三个合成账号开始。测试[条件和预期](../../001/reconcile-state.md)保持一致。放行后及同目录重启后，正常用户的原有工作区和有效授权仍可用，撤销对象返回 404，停用和离职账号均被拒绝。三条待加入请求只保留有效用户的一条。每轮比较两次权限核对的预计与实际变化，并独立保存结束时间和结果摘要。两轮报告逐字节相同。未实际连接其他业务目标。
+
+```bash
+python -EsB integration/offline_checks.py "$matrix" "$space/offline-007" --batch 007
+python -EsB integration/reconcile_state.py "$matrix" "$space/reconcile-007-first" --batch 007
+python -EsB integration/reconcile_state.py "$matrix" "$space/reconcile-007-repeat" --batch 007
+```
+
+默认参数仍重放 001 的原始探针。007 核验两份构建来源、21 个共用依赖及实际程序。每次使用新的私有目录，按 `report.json` 核查。

@@ -1,4 +1,4 @@
-"""Batch 001 F24-053. Disposable synthetic Python source, Rust release and same-directory restart."""
+"""F24-053. Disposable synthetic Python source, Rust release and same-directory restart."""
 
 import argparse
 from contextlib import contextmanager, redirect_stderr, redirect_stdout
@@ -454,55 +454,21 @@ def isolated_run(output, lab, original, candidate):
     return observation(proc)
 
 
-def run(matrix, output):
-    from batch import BE, ROOT, read_pins
-    from evidence import checked_group, context
-    from prepare_matrix import extract
-    from scripts.build.common import digest, read, require
+def run(matrix, output, number="001"):
+    from batch import require
+    from offline_checks import prepare
+    from scripts.build.common import digest
 
-    require(
-        os.geteuid() and __debug__ and sys.platform == "linux" and sys.prefix != sys.base_prefix,
-        "Use an unprivileged private Linux venv",
-    )
-    require(
-        output == output.resolve()
-        and matrix == matrix.resolve(strict=True)
-        and not any(output.is_relative_to(p) for p in (ROOT, matrix, sys.prefix)),
-        "Use new private scratch outside of the matrix, venv and repository",
-    )
-    pins = read_pins(ROOT / "integration/batches/001.json")
-    published = read(ROOT / "docs/acceptance/001/matrix.json")
-    source = context(matrix, pins)
-    require(
-        source[0]["batch"] == published["batch"] == BATCH and pins["main"] == MAIN and pins[BE] == RUST,
-        "Review fixtures and commands before another batch",
-    )
-    programs, proofs = {}, {}
-    for group in "ACD":
-        target, proof = checked_group(matrix, source, group)
-        binary = target / "backend/codex-rc"
-        proofs[group] = {key: proof[key] for key in ("run", "binarySha256")}
-        require(
-            all(published["groups"][group][k] == v for k, v in proofs[group].items())
-            and digest(binary) == proof["binarySha256"],
-            "Expected original 001 build",
-        )
-        programs[group] = binary
-
-    output.mkdir(mode=0o700)
-    lab = output / "lab"
-    extract(ROOT, pins["main"], lab, ("backend", "tests", "docs/product-inventory"))
-    extract(ROOT, pins[BE], lab, ("scripts",))
-    tool = lab / "reconcile_state.py"
-    shutil.copyfile(__file__, tool)
-    report = dict(batch=BATCH, source=MAIN, rust=RUST, programs=proofs, driver=digest(tool), results={})
+    name = "reconcile_state.py"
+    lab, programs, report = prepare(matrix, output, number, name)
+    report["results"] = {}
     for group in "CD":
         row = isolated_run(output, lab, programs["A"], programs[group])
         report["results"][group] = row
         print(group, "pass" if row["passed"] else json.dumps(row, sort_keys=True), flush=True)
         for key in ("A", group):
-            require(digest(programs[key]) == proofs[key]["binarySha256"], "Program changed")
-        require(digest(tool) == report["driver"], "Driver changed")
+            require(digest(programs[key]) == report["programs"][key]["binarySha256"], "Program changed")
+        require(digest(lab / name) == report["driver"], "Driver changed")
     with (output / "report.json").open("x") as stream:
         print(json.dumps(report, sort_keys=True, indent=2), file=stream)
     return int(not all(row["passed"] for row in report["results"].values()))
@@ -512,8 +478,11 @@ if __name__ == "__main__":
     os.umask(0o077)
     if sys.argv[1:] == ["--probe"]:
         sys.exit(probe())
+    from offline_checks import MATRICES
+
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("matrix", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--batch", choices=MATRICES, default="001")
     args = parser.parse_args()
-    sys.exit(run(args.matrix.absolute(), args.output.absolute()))
+    sys.exit(run(args.matrix.absolute(), args.output.absolute(), args.batch))

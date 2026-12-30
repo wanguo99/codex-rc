@@ -1,15 +1,20 @@
-"""Check synthetic account transitions and the exact 001 receipts. No products, sockets or user data."""
+"""Check the recovery selectors and synthetic transitions. No products, sockets or user data."""
 
+from contextlib import redirect_stdout
 from datetime import datetime, timedelta
 import hashlib
+from io import StringIO
 import json
 from pathlib import Path
 import subprocess
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, call, patch
 
 import reconcile_state as lab
+from batch import BE, ROOT
+from offline_checks import driver_bytes, reviewed
 
 
 def encoded(obj, *, indent=None):
@@ -75,6 +80,65 @@ class Business(unittest.TestCase):
 
 
 class Receipts(unittest.TestCase):
+    def test_both_candidates_use_the_selected_original_and_preserve_a_failed_restart(self):
+        for number in ("001", "007"):
+            pins, matrix = reviewed(number)
+            groups = matrix["groups"]
+            proofs = {g: {k: groups[g][k] for k in ("binarySha256", "run")} for g in "ACD"}
+            folder = ROOT / "docs/acceptance" / number
+            with self.subTest(number=number), TemporaryDirectory() as tmp, redirect_stdout(StringIO()):
+                output = Path(tmp).resolve() / "fresh"
+                scratch = output / "lab"
+                programs = {k: Path(k) for k in "ACD"}
+                success = observe(lab.expected())
+                failure = observe(dict(stage="restart.departed", error="AssertionError", line=143), 1)
+                driver = driver_bytes(number, "reconcile_state.py")
+                fake = {value: proofs[k]["binarySha256"] for k, value in programs.items()}
+                with (
+                    patch("offline_checks.builds", return_value=(programs, proofs)) as builds,
+                    patch("prepare_matrix.extract") as extract,
+                    patch("offline_checks.check_fixtures") as fixtures,
+                    patch.object(lab, "isolated_run", side_effect=[failure, success]) as run,
+                    patch(
+                        "scripts.build.common.digest",
+                        side_effect=lambda p: (
+                            fake[p] if p in fake else hashlib.sha256(p.read_bytes()).hexdigest()
+                        ),
+                    ),
+                    patch.object(lab.sys, "base_prefix", "offline-unit-test"),
+                    patch.object(lab.sys, "platform", "linux"),
+                    patch.object(lab.os, "geteuid", return_value=1000),
+                ):
+                    # The extraction mock only creates the host scratch directory.
+                    extract.side_effect = lambda root, rev, dest, files: dest.mkdir(exist_ok=True)
+                    args = () if number == "001" else (number,)
+                    self.assertEqual(lab.run(folder, output, *args), 1)
+                builds.assert_called_once_with(folder, pins, matrix, "ACD")
+                fixtures.assert_called_once_with(scratch)
+                self.assertEqual(
+                    extract.call_args_list,
+                    [
+                        call(ROOT, pins["main"], scratch, ("backend", "tests", "docs/product-inventory")),
+                        call(ROOT, pins[BE], scratch, ("scripts",)),
+                    ],
+                )
+                self.assertEqual(
+                    run.call_args_list, [call(output, scratch, programs["A"], programs[g]) for g in "CD"]
+                )
+                self.assertEqual((scratch / "reconcile_state.py").read_bytes(), driver)
+                report = json.loads((output / "report.json").read_bytes())
+                self.assertEqual(
+                    report,
+                    dict(
+                        batch=matrix["batch"],
+                        source=pins["main"],
+                        rust=pins[BE],
+                        programs=proofs,
+                        driver=hashlib.sha256(driver).hexdigest(),
+                        results={"C": failure, "D": success},
+                    ),
+                )
+
     def test_both_starts_and_the_available_source_are_required(self):
         valid = lab.expected()
         self.assertTrue(observe(valid)["passed"])
@@ -117,24 +181,31 @@ class Receipts(unittest.TestCase):
             self.assertEqual(result["stage"], "runner")
             self.assertNotIn("discard", str(result))
 
-    def test_001_builds_and_two_completed_reports(self):
+    def test_builds_and_two_completed_reports(self):
+        for number in ("001", "007"):
+            with self.subTest(batch=number):
+                self.check_reports(number)
+
+    def check_reports(self, number):
+        from offline_checks import reviewed
+
         root = Path(__file__).resolve().parents[1]
-        folder = root / "docs/acceptance/001"
+        folder = root / "docs/acceptance" / number
         bundle = json.loads((folder / "reconcile-state.json").read_text())
-        matrix = json.loads((folder / "matrix.json").read_text())
-        pins = json.loads((root / "integration/batches/001.json").read_text())
+        pins, matrix = reviewed(number)
         self.assertEqual(set(bundle), {"trials", "report"})
         report = bundle["report"]
-        self.assertEqual(lab.BATCH, matrix["batch"])
-        self.assertEqual(lab.MAIN, pins["main"])
-        self.assertEqual(lab.RUST, pins["feature/rust-rc-backend"])
+        if number == "001":
+            self.assertEqual(lab.BATCH, matrix["batch"])
+            self.assertEqual(lab.MAIN, pins["main"])
+            self.assertEqual(lab.RUST, pins["feature/rust-rc-backend"])
         proofs = {g: {k: matrix["groups"][g][k] for k in ("binarySha256", "run")} for g in "ACD"}
         expected = dict(
-            batch=lab.BATCH,
-            source=lab.MAIN,
-            rust=lab.RUST,
+            batch=matrix["batch"],
+            source=pins["main"],
+            rust=pins["feature/rust-rc-backend"],
             programs=proofs,
-            driver=hashlib.sha256(Path(lab.__file__).read_bytes()).hexdigest(),
+            driver=hashlib.sha256(driver_bytes(number, "reconcile_state.py")).hexdigest(),
             results={g: observe(lab.expected()) for g in "CD"},
         )
         self.assertEqual(encoded(report), encoded(expected))
