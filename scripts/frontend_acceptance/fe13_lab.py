@@ -80,14 +80,19 @@ def inputs(commit, web):
     )
     source = WEBS[web]
     origin = checkout_inventory(commit)
+    return source_record(commit, web, origin, revision(f"{commit}:{source}"), revision(f"{commit}:backend"))
+
+
+def source_record(commit, web, origin, tree, backend_tree):
+    """Describe one selection. The caller establishes the provenance of the tree IDs."""
     return dict(
         checkout=commit,
         backend=origin,
         frontend=origin if web == "origin" else commit,
         group="AB"[web == "rust"],
-        source=source,
-        tree=revision(f"{commit}:{source}"),
-        backendTree=revision(f"{commit}:backend"),
+        source=WEBS[web],
+        tree=tree,
+        backendTree=backend_tree,
         matrix=BASE,
         matrixSha256=MATRIX,
     )

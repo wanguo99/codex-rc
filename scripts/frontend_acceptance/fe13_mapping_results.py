@@ -149,13 +149,23 @@ def result_summary(results):
 
 def attempt_index(directory, summary, observed):
     """Link diagnostics to active W without assigning them a verdict or changing the observation index."""
+    require((directory / "summary.json").read_bytes() == summary, "Observation summary changed")
+    return attempt_references(
+        summary,
+        observed,
+        (directory / "python-failures.jsonl").read_bytes(),
+        (directory / "web-records.jsonl").read_bytes(),
+    )
+
+
+def attempt_references(summary, observed, python_data, web_data):
+    """Resolve line numbers in the exact bytes checked by the caller."""
     import fe13_failures
     import fe13_web_records
 
-    require((directory / "summary.json").read_bytes() == summary, "Observation summary changed")
     python_name, web_name = "python-failures.jsonl", "web-records.jsonl"
-    python_header, jobs = fe13_failures.load((directory / python_name).read_bytes(), summary, observed)
-    web_header, runs = fe13_web_records.load((directory / web_name).read_bytes(), summary, observed)
+    python_header, jobs = fe13_failures.load(python_data, summary, observed)
+    web_header, runs = fe13_web_records.load(web_data, summary, observed)
     refs = defaultdict(list)
     # Line 1 of each file is its header. Keep the originally expected W
     # separate from failed, discarded and recovered observations.

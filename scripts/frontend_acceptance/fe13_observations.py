@@ -344,18 +344,28 @@ def public_python_fields(channel, audit, size):
         )
 
 
+def git_sources(commit):
+    return {"A": inputs(commit, "origin"), "B": inputs(commit, "rust")}
+
+
 def load(directory, commit, rows):
+    """Strictly bind the public records to the requested Git candidate."""
     summary = json.loads((directory / "summary.json").read_bytes(), object_pairs_hook=evidence.unique_object)
     data = (directory / "observations.jsonl").read_bytes()
+    return validate(summary, data, commit, rows, git_sources(commit))
+
+
+def validate(summary, data, commit, rows, sources):
+    """Recompute the public projection against the supplied source descriptors."""
     require(summary["checkout"] == commit, "Wrong observation candidate")
     require(summary["indexSha256"] == sha256(data).hexdigest(), "Different observation index")
     require(summary["engines"] == evidence.CORES, "Unknown runtime legend")
     retired = {key: row["successors"] for key, row in rows.items() if "successors" in row}
     require(summary["retired"] == retired, "Observation successors differ")
     require(summary["groups"].keys() == set(evidence.GROUPS), "Different observation groups")
-    for group, web in (("A", "origin"), ("B", "rust")):
+    for group in evidence.GROUPS:
         source = summary["groups"][group]["source"]
-        expected = inputs(commit, web)
+        expected = sources[group]
         require(
             source.keys() == expected.keys() | set(ASSETS) and expected.items() <= source.items(),
             "Different frontend or backend source",
