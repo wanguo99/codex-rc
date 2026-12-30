@@ -1,0 +1,23 @@
+W	名称	007状态	007来源提交	007证据	010状态	010来源提交	010证据	台账行	追加结果行
+W09-096	偏好先行与慢读降级	部分验证	a3739df1554623d5bb4ad3948439730d126a18d1	frontend-fe13-results.jsonl:671	部分验证	b302558d2a668e7209625077e6f33e460dc6140b	frontend-fe13-results.jsonl:1006	1335	1006
+W09-097	合并同修订读取	部分验证	191ba73e8328fccddd54a0a9655877dd3b58f3c9	frontend-fe13-results.jsonl:832	部分验证	b302558d2a668e7209625077e6f33e460dc6140b	frontend-fe13-results.jsonl:1007	1336	1007
+W09-100	显示单设备偏好错误	部分验证	a3739df1554623d5bb4ad3948439730d126a18d1	frontend-fe13-results.jsonl:673	部分验证	b302558d2a668e7209625077e6f33e460dc6140b	frontend-fe13-results.jsonl:1008	1339	1008
+W12-019	历史搜索资源不可用	已验证通过	0f7d36abaeb9396d601aa7a9a6b046bb763d4f23	frontend-fe11.md|frontend-fe11-results.jsonl:1961	部分验证	a0256061903a6db8ed6e66d5c29db73d3b49f4f3	frontend-fe13-results.jsonl:1010	1960	1010
+W16-160	桌面选择独立工程文件	部分验证	3a6605743097303261c6ba8fb28dcd06aca9fedd	frontend-fe13-results.jsonl:629	部分验证	11dbc81f84840c92e2fcf76cbd6ade6a6efd5ced	frontend-fe13-results.jsonl:1016	2986	1016
+W16-162	开始单文件工程上传	部分验证	3a6605743097303261c6ba8fb28dcd06aca9fedd	frontend-fe13-results.jsonl:630	部分验证	11dbc81f84840c92e2fcf76cbd6ade6a6efd5ced	frontend-fe13-results.jsonl:1017	2988	1017
+W16-178	确认将超限项转入工程目录	部分验证	33dfeeb38e63ae1ef68e11e084ccf5325398b944	frontend-fe13-results.jsonl:480	部分验证	11dbc81f84840c92e2fcf76cbd6ade6a6efd5ced	frontend-fe13-results.jsonl:1014	3004	1014
+W16-179	禁止跨目录转存	部分验证	3a6605743097303261c6ba8fb28dcd06aca9fedd	frontend-fe13-results.jsonl:631	部分验证	11dbc81f84840c92e2fcf76cbd6ade6a6efd5ced	frontend-fe13-results.jsonl:1015	3005	1015
+W16-186	继续下一件工程文件	部分验证	33dfeeb38e63ae1ef68e11e084ccf5325398b944	frontend-fe13-results.jsonl:484	部分验证	11dbc81f84840c92e2fcf76cbd6ade6a6efd5ced	frontend-fe13-results.jsonl:1018	3012	1018
+W16-191	主动中止工程上传	部分验证	33dfeeb38e63ae1ef68e11e084ccf5325398b944	frontend-fe13-results.jsonl:488	部分验证	11dbc81f84840c92e2fcf76cbd6ade6a6efd5ced	frontend-fe13-results.jsonl:1019	3017	1019
+W18-272	浮窗播报来源和红点	部分验证	0a2e379196df58ea29440fa6e5d02c4a42011f5a	frontend-fe13-results.jsonl:664	部分验证	b302558d2a668e7209625077e6f33e460dc6140b	frontend-fe13-results.jsonl:994	3565	994
+W18-631	同步外部确认结果	部分验证	0a2e379196df58ea29440fa6e5d02c4a42011f5a	frontend-fe13-results.jsonl:665	部分验证	b302558d2a668e7209625077e6f33e460dc6140b	frontend-fe13-results.jsonl:996	3924	996
+W18-647	移走整组提示	部分验证	0a2e379196df58ea29440fa6e5d02c4a42011f5a	frontend-fe13-results.jsonl:666	部分验证	b302558d2a668e7209625077e6f33e460dc6140b	frontend-fe13-results.jsonl:998	3940	998
+W18-660	提前更新待处理红点	部分验证	e6ee4a10352970a14d4f795f4dcab3dfadf3d516	frontend-fe13-results.jsonl:908	部分验证	b302558d2a668e7209625077e6f33e460dc6140b	frontend-fe13-results.jsonl:993	3953	993
+W18-764	写入已提供的 choice	部分验证	0a2e379196df58ea29440fa6e5d02c4a42011f5a	frontend-fe13-results.jsonl:668	部分验证	b302558d2a668e7209625077e6f33e460dc6140b	frontend-fe13-results.jsonl:995	4057	995
+W18-765	写入按题号划分的 answers	部分验证	0a2e379196df58ea29440fa6e5d02c4a42011f5a	frontend-fe13-results.jsonl:669	部分验证	b302558d2a668e7209625077e6f33e460dc6140b	frontend-fe13-results.jsonl:997	4058	997
+W18-768	按最新问题重新操作	部分验证	0a2e379196df58ea29440fa6e5d02c4a42011f5a	frontend-fe13-results.jsonl:670	部分验证	b302558d2a668e7209625077e6f33e460dc6140b	frontend-fe13-results.jsonl:999	4061	999
+W20-046	提示模型与权限设置加载失败	部分验证	0f7d36abaeb9396d601aa7a9a6b046bb763d4f23	frontend-fe11.md|frontend-fe11-results.jsonl:5087	部分验证	a0256061903a6db8ed6e66d5c29db73d3b49f4f3	frontend-fe13-results.jsonl:1011	5089	1011
+W20-047	提示账户额度窗口加载失败	部分验证	0f7d36abaeb9396d601aa7a9a6b046bb763d4f23	frontend-fe11.md|frontend-fe11-results.jsonl:5088	部分验证	a0256061903a6db8ed6e66d5c29db73d3b49f4f3	frontend-fe13-results.jsonl:1012	5090	1012
+W23-008	提示刷新后重试	部分验证	0f7d36abaeb9396d601aa7a9a6b046bb763d4f23	frontend-fe11.md|frontend-fe11-results.jsonl:5694	部分验证	a0256061903a6db8ed6e66d5c29db73d3b49f4f3	frontend-fe13-results.jsonl:1013	5696	1009|1013
+W23-016	被动查看已知持久终端	部分验证	bcaa90dbe59609213bac003de909dd0a6dc27921	frontend-fe13-results.jsonl:193	部分验证	bc0d0f8f1c55007b7058ba116819f177deac218f	frontend-fe13-results.jsonl:1001	5704	1001
+W23-369	拒绝仅允许 Codex 的目标进行状态核对	已验证通过	0f7d36abaeb9396d601aa7a9a6b046bb763d4f23	frontend-fe11.md|frontend-fe11-results.jsonl:6055	部分验证	bc0d0f8f1c55007b7058ba116819f177deac218f	frontend-fe13-results.jsonl:1002	6057	1000|1002
