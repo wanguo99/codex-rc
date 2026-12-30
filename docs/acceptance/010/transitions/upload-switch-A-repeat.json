@@ -1,0 +1,79 @@
+{
+  "batch": "98c1af6c168e4b39a98d1f5aa26a67f4",
+  "fixtures": {
+    "registry_fixture.mjs": "94fb2d2e75628209f177b47ee61eda88dc823a3ce261142fe9b4d56b745b47e2",
+    "transition_upload.mjs": "2e06167f105368348f0703d33d06bfbc0bd799f826b675f203ee7ec5d8dc94f6",
+    "upload_switch_pair.mjs": "0d63fb009fa760a52bace5ad6229b8a01f946be3a360ced8ac62384682df2349",
+    "upload_switch_probe.py": "0e6b6aa3fb7ac329e6d94a41279f5c78b636ba436918c86b1d34975a0d0362e7"
+  },
+  "frontendFiles": 221,
+  "group": "A",
+  "pins": {
+    "feature/rust-rc-backend": "cae2643a52434faa51f41bb3566dc2fc7e86dab3",
+    "feature/rust-rc-frontend": "7b73c57cfefd52cd07a0a1e485b2f6ae6a04360f",
+    "feature/rust-rc-integration": "8ec1d1c8f1942dbeb08b129007a86b12f44f91e9",
+    "main": "315a1e8b986f4692015035fe19a591ed0c86f46a"
+  },
+  "profiles": [
+    {
+      "assets": true,
+      "browser": "27.2",
+      "case": null,
+      "checks": [
+        "INT.uploadSwitch.original"
+      ],
+      "engine": "webkit",
+      "exit": 1,
+      "failure": "INT.uploadSwitch.original",
+      "kind": "assertion",
+      "line": 133,
+      "log": "9c38a7e1ee014870c5605c339a33faa2db88dfe424a57fedcf445fc141c6245e",
+      "native": [],
+      "next": "INT.uploadSwitch.held",
+      "passed": false,
+      "view": "desktop"
+    },
+    {
+      "assets": true,
+      "browser": "27.2",
+      "case": null,
+      "checks": [
+        "INT.uploadSwitch.original"
+      ],
+      "engine": "webkit",
+      "exit": 1,
+      "failure": "INT.uploadSwitch.original",
+      "kind": "assertion",
+      "line": 133,
+      "log": "005948e093147f3446fd8497bcdae9be2baa25945ba3aa318acfe3cdc8bc00b7",
+      "native": [],
+      "next": "INT.uploadSwitch.held",
+      "passed": false,
+      "view": "touch"
+    }
+  ],
+  "run": "20261230T031232Z-95cd8fe4e1ba4dba8faff83deaa4eccc",
+  "served": {
+    "compressedFiles": {
+      "br": 58,
+      "gzip": 58
+    },
+    "compressedSha256": "aab0223265b174bab01565b0f6a4a8ec8abec70d67dd9875e4204fe99904f6b1",
+    "manifestSha256": "d69bf4ab4847112776fe89bbef42e2e9cdf04b597ce737ebdea512d8f0c54ac2",
+    "publicFiles": 105
+  },
+  "service": "315a1e8b986f4692015035fe19a591ed0c86f46a",
+  "source": "python-source",
+  "suite": "upload_switch",
+  "tools": {
+    "a_browser": "b1b7f9c1003e488763919634a47165461b3458e58e52213b2c6a269b266c0b05",
+    "baseline_profiles": "b4aa2a1b99bed7721ceea9f98880293221191ea59cbcb2e9ba153bd2d52406ea",
+    "paired": "967eb7b86073328301f3bdb4101f3b7864374176bb88db7a77ac92252b094b21",
+    "rollup": "ac9c115035cb64a30059086e2ad86740a3cdf3f51e1d587d5516105cad8eb575",
+    "transition_fixture": "e546e5723ff14f60b1d2fbc7bd30e9d07aa7de235aa01df45cee3cccb31e4bbf",
+    "transition_review": "17075fbd8fda6b1c170f642c1d16298cd31c88fdfe6cdb976cecce1959bb27d2",
+    "upload_switch": "41b644a6657ae3c47e4370da40e03fb166da11e552f18ea928e60f8237e611c2",
+    "web_lab": "91d6c06280442dbf0e9a5dee1adaa2f03663eb402dacc13f26547cb2214646f9"
+  },
+  "web": "a60ffc8017a1ad46748dd5a148aaeb5f1fc199f2a018f75721d8fc52cf693b3a"
+}

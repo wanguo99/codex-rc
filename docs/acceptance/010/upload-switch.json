@@ -1,0 +1,220 @@
+{
+  "batch": "98c1af6c168e4b39a98d1f5aa26a67f4",
+  "group": "A",
+  "number": "010",
+  "pins": {
+    "feature/rust-rc-backend": "cae2643a52434faa51f41bb3566dc2fc7e86dab3",
+    "feature/rust-rc-frontend": "7b73c57cfefd52cd07a0a1e485b2f6ae6a04360f",
+    "feature/rust-rc-integration": "8ec1d1c8f1942dbeb08b129007a86b12f44f91e9",
+    "main": "315a1e8b986f4692015035fe19a591ed0c86f46a"
+  },
+  "profiles": [
+    {
+      "assets": true,
+      "browser": "158.0.8127.18",
+      "case": null,
+      "checks": [
+        "INT.uploadSwitch.original",
+        "INT.uploadSwitch.held",
+        "INT.uploadSwitch.switched",
+        "INT.uploadSwitch.afterRelease",
+        "INT.uploadSwitch.returned",
+        "INT.uploadSwitch.noReplay",
+        "FE3.account.scope"
+      ],
+      "engine": "chromium",
+      "exit": 0,
+      "log": "ac8dfe9917ae7d255bff4cc44f5b1f3c8b43f293657adef8d391074897fb51db",
+      "passed": true,
+      "upload": {
+        "answers": 0,
+        "interrupts": 0,
+        "originalBytes": 20,
+        "posts": 1,
+        "release": "send-returned",
+        "resumes": 2,
+        "secondFiles": 0,
+        "starts": 0,
+        "status": 201,
+        "steers": 0,
+        "threadStarts": 0
+      },
+      "view": "desktop"
+    },
+    {
+      "assets": true,
+      "browser": "158.0.8127.18",
+      "case": null,
+      "checks": [
+        "INT.uploadSwitch.original",
+        "INT.uploadSwitch.held",
+        "INT.uploadSwitch.switched",
+        "INT.uploadSwitch.afterRelease",
+        "INT.uploadSwitch.returned",
+        "INT.uploadSwitch.noReplay",
+        "FE3.account.scope"
+      ],
+      "engine": "chromium",
+      "exit": 0,
+      "log": "44ea297aba91a4695a484a685e6a7ca0657d3103f9ec81a0ecf1594152aba469",
+      "passed": true,
+      "upload": {
+        "answers": 0,
+        "interrupts": 0,
+        "originalBytes": 20,
+        "posts": 1,
+        "release": "send-returned",
+        "resumes": 2,
+        "secondFiles": 0,
+        "starts": 0,
+        "status": 201,
+        "steers": 0,
+        "threadStarts": 0
+      },
+      "view": "touch"
+    },
+    {
+      "assets": true,
+      "browser": "159.0",
+      "case": null,
+      "checks": [
+        "INT.uploadSwitch.original",
+        "INT.uploadSwitch.held",
+        "INT.uploadSwitch.switched",
+        "INT.uploadSwitch.afterRelease",
+        "INT.uploadSwitch.returned",
+        "INT.uploadSwitch.noReplay",
+        "FE3.account.scope"
+      ],
+      "engine": "firefox",
+      "exit": 0,
+      "log": "e7de314f513978a2010db2dbceefa9e5001b38e2cb129a2f40989b549f51e461",
+      "passed": true,
+      "upload": {
+        "answers": 0,
+        "interrupts": 0,
+        "originalBytes": 20,
+        "posts": 1,
+        "release": "send-returned",
+        "resumes": 2,
+        "secondFiles": 0,
+        "starts": 0,
+        "status": 201,
+        "steers": 0,
+        "threadStarts": 0
+      },
+      "view": "desktop"
+    },
+    {
+      "assets": true,
+      "browser": "159.0",
+      "case": null,
+      "checks": [
+        "INT.uploadSwitch.original",
+        "INT.uploadSwitch.held",
+        "INT.uploadSwitch.switched",
+        "INT.uploadSwitch.afterRelease",
+        "INT.uploadSwitch.returned",
+        "INT.uploadSwitch.noReplay",
+        "FE3.account.scope"
+      ],
+      "engine": "firefox",
+      "exit": 0,
+      "log": "9c1b6960a1c99c5bc85d4856e67940767389ff4f185bec22c4a9c7089f47cced",
+      "passed": true,
+      "upload": {
+        "answers": 0,
+        "interrupts": 0,
+        "originalBytes": 20,
+        "posts": 1,
+        "release": "send-returned",
+        "resumes": 2,
+        "secondFiles": 0,
+        "starts": 0,
+        "status": 201,
+        "steers": 0,
+        "threadStarts": 0
+      },
+      "view": "touch"
+    },
+    {
+      "assets": true,
+      "browser": "27.2",
+      "case": null,
+      "checks": [
+        "INT.uploadSwitch.original",
+        "INT.uploadSwitch.held",
+        "INT.uploadSwitch.switched",
+        "INT.uploadSwitch.afterRelease",
+        "INT.uploadSwitch.returned",
+        "INT.uploadSwitch.noReplay",
+        "FE3.account.scope"
+      ],
+      "engine": "webkit",
+      "exit": 0,
+      "log": "09c6a235e91af66d17ccbfc04471733476dc6525721e466a55988a25627b5186",
+      "passed": true,
+      "upload": {
+        "answers": 0,
+        "interrupts": 0,
+        "originalBytes": 20,
+        "posts": 1,
+        "release": "send-returned",
+        "resumes": 2,
+        "secondFiles": 0,
+        "starts": 0,
+        "status": 201,
+        "steers": 0,
+        "threadStarts": 0
+      },
+      "view": "desktop"
+    },
+    {
+      "assets": true,
+      "boundary": {
+        "blocked": 0,
+        "errors": {
+          "resize": 1
+        }
+      },
+      "browser": "27.2",
+      "case": null,
+      "checks": [
+        "INT.uploadSwitch.original",
+        "INT.uploadSwitch.held",
+        "INT.uploadSwitch.switched",
+        "INT.uploadSwitch.afterRelease",
+        "INT.uploadSwitch.returned",
+        "INT.uploadSwitch.noReplay"
+      ],
+      "engine": "webkit",
+      "exit": 1,
+      "failure": "FE3.account.scope",
+      "kind": "assertion",
+      "line": 35,
+      "log": "f05290571ddd588469864d8c79c0b2597c8e82813f4b571cf249e99ffefde492",
+      "passed": false,
+      "view": "touch"
+    }
+  ],
+  "run": "20261230T031232Z-95cd8fe4e1ba4dba8faff83deaa4eccc",
+  "scope": "python-source",
+  "served": {
+    "compressedFiles": {
+      "br": 58,
+      "gzip": 58
+    },
+    "compressedSha256": "aab0223265b174bab01565b0f6a4a8ec8abec70d67dd9875e4204fe99904f6b1",
+    "manifestSha256": "d69bf4ab4847112776fe89bbef42e2e9cdf04b597ce737ebdea512d8f0c54ac2",
+    "publicFiles": 105
+  },
+  "tools": {
+    "a_browser.py": "b1b7f9c1003e488763919634a47165461b3458e58e52213b2c6a269b266c0b05",
+    "paired.py": "967eb7b86073328301f3bdb4101f3b7864374176bb88db7a77ac92252b094b21",
+    "upload_switch.py": "41b644a6657ae3c47e4370da40e03fb166da11e552f18ea928e60f8237e611c2",
+    "upload_switch_pair.mjs": "aed666a87fc5070e6586b4500d559e8a3536853ca4b6eda3e26537739ff586c6",
+    "upload_switch_probe.py": "15163586f34aedc8c5935d39d1d354abf7ac43bfde186cca33a36cf79e625164",
+    "web_lab.py": "91d6c06280442dbf0e9a5dee1adaa2f03663eb402dacc13f26547cb2214646f9"
+  },
+  "web": "a60ffc8017a1ad46748dd5a148aaeb5f1fc199f2a018f75721d8fc52cf693b3a"
+}
