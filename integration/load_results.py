@@ -286,21 +286,37 @@ def collect(dirs, matrix, jobs):
     return items
 
 
+def retry_jobs(batch, first):
+    failed = {k for k, row in first.items() if row["exit"]}
+    if batch == "82df2e9cf94b42e9a5402b0995879a91":
+        # 001 repeated two Chromium cases only. Keep its original selection.
+        jobs = set(product("A", ("rail", "accessible"), ("chromium",)))
+    else:
+        require(batch == "0758f07e88b04e8ab9c79280b0d73ac0", "Review the new load matrix")
+        jobs = {k for k in product("AB", UI, ENGINES) if "-".join(k) in failed}
+        require(len(jobs) == len(failed), "Review non-UI failure")
+    require({"-".join(k) for k in jobs} <= failed, "Retest unrelated to first failure")
+    return jobs
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("pins", type=Path)
     parser.add_argument("matrix", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--first", type=Path, required=True, nargs="+")
-    parser.add_argument("--retest", type=Path, required=True)
+    parser.add_argument("--retest", type=Path, nargs="+", default=[])
     parser.add_argument("--startup", type=Path)
     a = parser.parse_args()
     data = checked(a.matrix.absolute())
     require(read_pins(a.pins) == {k: r["commit"] for k, r in data["branches"].items()}, "Different version")
     jobs = set(product("AB", (*UI, "timeline"), ENGINES)) | {("AB", "catalog", "chromium")}
     first = collect(a.first, data, jobs)
-    retry = collect([a.retest], data, set(product("A", ("rail", "accessible"), ("chromium",))))
-    require(all(first[k]["exit"] for k in retry), "Retest unrelated to first failure")
+    dirs = [folder.resolve() for folder in (*a.first, *a.retest)]
+    require(len(dirs) == len(set(dirs)), "Use separate result directories")
+    selection = retry_jobs(data["batch"], first)
+    require(bool(selection) == bool(a.retest), "Check retest selection")
+    retry = collect(a.retest, data, selection)
     result = dict(
         batch=data["batch"],
         web={g: data["groups"][g]["frontendSha256"] for g in "AB"},

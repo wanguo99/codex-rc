@@ -66,3 +66,5 @@ python3 -EsB -m unittest discover -s integration -p test_selection_observation.p
 ```
 
 先在 007 依赖目录用 `history_lab.py --prepare` 准备两组。报告按页面、内核、视口记录，和历史浏览器套件分开统计。
+
+[固定页面负载与焦点复验](performance.md)核对 2,000 个会话、1,200 条消息、90 次启动和 36 个视口脚本。A 的 4 个失败均复现，B 完成 18 个视口脚本。
