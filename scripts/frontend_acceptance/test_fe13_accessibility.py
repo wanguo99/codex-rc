@@ -1,13 +1,16 @@
 """The two verified runners have different, non-interchangeable completion sets."""
 
 import json
+import os
 from pathlib import Path
-from shutil import copyfile
+import subprocess
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 from fe13_coverage_runs import outcomes
-from matrix import ROOT
+from fe13_inventory import inventory_commit
+from matrix import BOOK, ROOT
 
 
 class AccessibilityEvidence(unittest.TestCase):
@@ -19,13 +22,22 @@ class AccessibilityEvidence(unittest.TestCase):
 
     def prepare(self, group):
         root = ROOT / ("frontend" if group == "A" else "rust-frontend")
+        # A Devtool test job contains only the selected Web tree. The
+        # original runner is a test input tied to the frozen inventory.
+        projected = group == "A" and os.getenv("RC_TEST_FRONTEND") == "rust-frontend"
+        revision = inventory_commit(BOOK) if projected else None
         for path in [
             "package.json",
             "tests/workspace-accessibility.mjs",
             "tests/workspace/accessible-controls.mjs",
         ]:
-            copyfile(root / path, self.frontend / path)
-        pkg = json.loads((root / "package.json").read_bytes())
+            data = (
+                subprocess.check_output(["git", "cat-file", "blob", f"{revision}:frontend/{path}"], cwd=ROOT)
+                if projected
+                else (root / path).read_bytes()
+            )
+            (self.frontend / path).write_bytes(data)
+        pkg = json.loads((self.frontend / "package.json").read_bytes())
         surveys = [
             "desktop-login",
             "desktop-session-list",
@@ -64,6 +76,25 @@ class AccessibilityEvidence(unittest.TestCase):
     def check(self, group, lines, code=0):
         (self.run / "output.log").write_text("\n".join(lines) + "\n")
         return outcomes(self.run, self.meta | {"exitCode": code}, [], group=group)
+
+    def test_projected_runner_rejects_missing_original_and_keeps_selected_files(self):
+        with (
+            patch.dict(os.environ, RC_TEST_FRONTEND="rust-frontend"),
+            patch.object(
+                subprocess, "check_output", side_effect=subprocess.CalledProcessError(1, "git")
+            ) as git,
+        ):
+            with self.assertRaises(subprocess.CalledProcessError):
+                self.prepare("A")
+            git.assert_called_once_with(
+                ["git", "cat-file", "blob", f"{inventory_commit(BOOK)}:frontend/package.json"], cwd=ROOT
+            )
+            self.prepare("B")
+            self.assertEqual(git.call_count, 1)
+            self.assertEqual(
+                (self.frontend / "package.json").read_bytes(),
+                (ROOT / "rust-frontend/package.json").read_bytes(),
+            )
 
     def test_control_lists_and_surveys_are_fixed_to_each_runner(self):
         for group, markers, surveys in [("A", 8, 10), ("B", 9, 13)]:
