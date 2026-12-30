@@ -56,3 +56,11 @@ python3 -EsB integration/selection_015.py publish integration/batches/015.json "
 [D 工程首轮](engineering-D-first.json)完整归档 9 套前端 TAP，共 1,420 项通过，随后 `tab-sessions.mjs:280` 读取浏览器配色为浅色，预期深色。工程于此退出 1，尚未执行后端检查。[B 工程](engineering-B.json)独立完成。可用 `python3 -EsB integration/browser_color_prefix.py "$WORK/engineering-015-D" "$OUT"` 对首轮原件复算，输出至新文件。
 
 [两次同脚本重放及一次带计时的对照](theme.md)均通过。计时样本开始时文档根节点已是深色，不能解释首报的两个独立读取。[INT-066](../../issues/INT-066.md)保持待定位。
+
+## 目标管理范围变化的两套预期
+
+[原输入](../../../integration/current_goals.py)模拟浏览器读到目标已不再可管理。[B 的 6 次复验](permission-repeat-B.jsonl)和 [D 的 6 次复验](permission-repeat-D.jsonl)都仍在 `FE8.limits.enabled` 之后未达预期。这里不能代替仍有管理权、仅无法开始工作的输入。INT-044 还需分别核对原窗恢复、主动关闭和自动撤下时如何处理草稿。
+
+[单独观察页面撤下](dismiss.jsonl)时，B 的 6 次和 D 的 4 次完成。D 的 Chromium 桌面未形成有效报告，触摸未通过断言。[两次重放](dismiss-repeat.jsonl)均完成。达到撤下条件不等同于通过原有 W19-274 的编辑器要求。
+
+[D 的另两次预检重放](preflight-repeat.jsonl)在 Chromium、Firefox 触摸均完成。上述五个文件合计含 28 条通过的双设备先导，先导未计作业务结论。
