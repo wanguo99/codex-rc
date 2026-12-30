@@ -874,3 +874,17 @@ do
     docs/acceptance/007 docs/comparison/001 "$space/observations-007-$g" "$g"
 done
 ```
+
+## A 组按领域复核
+
+[baseline_scope.py](baseline_scope.py) 从各批已经核验的公开回执重建 A 的浏览器与归档索引、Python 测试关联。与已提交的表、版本和摘要比对后，另读该批 A 三内核及 Node 的历史测试。检查每条直接关联是否来自本环境的有效组。要求已经发布同批 `runtime/A`、`ui/A` 和 `units`，不接收进行中的数据。
+
+```bash
+python3 -EsB integration/baseline_scope.py 001 --out "$space/scope-A-001"
+python3 -EsB integration/baseline_scope.py 007 --lookup W19-282
+python3 -EsB integration/baseline_scope.py 001 --lookup F21-044
+```
+
+- W 合计只取生效编号。按顺序先归入“联调或归档检查”，再按“归入条件或负例”“归入模拟直接”“归入Python参考”“无上述依据”归类，五列互斥。归档检查含有效的原生或 Python 检查标签。模拟直接含任一浏览器或 Node 的直接断言。失败输入、联调中止、模拟触发和间接标记均不算入这四类依据。其他各列可重叠，首败及末败列按关联编号去重。
+- F 单列明确观察、关联 W 和参考 Python 用例。某项关联有观察不代表 F 全部条件满足。两张表中“无上述依据”均仅指这些索引，还应另查专项报告。两张表的同号领域含义可能不同。
+- `--lookup` 的 `runtime` 引用分指本批 `runtime/A/scenarios.tsv`、`archive-A/jobs.jsonl`，`ui` 指本批 `ui/A/attempts.jsonl`，Python 参考指按本批工程重新核算且与 [001 表](../docs/comparison/001/units/python.tsv)摘要相同的行。旧 W 先查后继。命中数量不作产品通过率。
