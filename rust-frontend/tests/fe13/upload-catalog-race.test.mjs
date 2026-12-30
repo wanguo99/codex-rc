@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { fixtureDeployment } from '../fixture-deployment.mjs'
+import { engine } from '../fixture-browser.mjs'
 import { withWorkspaceFixture } from '../workspace/fixture.mjs'
+import { checkDestination, observeUpload } from './upload-observer.mjs'
 import { loginWorkspace } from '../workspace/login.mjs'
 
 const path = '/api/v2/targets/east/threads/shared'
@@ -161,8 +163,32 @@ for (const action of ['overflow', 'confirmed', 'picker']) {
   }
 }
 
-for (const event of ['before', 'between', 'other thread', 'cancel']) {
-  test('W16-162/179/186/191 verify each destination without a catalog event · ' + event, () =>
+async function refreshOnly(ctx, wire, cwd) {
+  const { page } = ctx
+  ctx.versions.west.epoch = 'refresh-without-upload'
+  ctx.publish()
+  await page.waitForFunction((cwd) => {
+    const calls = window.destination.calls
+    return calls.length && calls.every((c) => c.name === 'readCommandControl' && c.cwd === cwd)
+  }, cwd)
+  await paint(page)
+  const calls = await page.evaluate(() => window.destination.calls)
+  checkDestination(calls, wire, [])
+  // Even one successful refresh at the exact same URL cannot prove H086
+  // was issued by readProjectDirectory.
+  assert.equal(wire[0], 'GET')
+  assert.throws(
+    () => checkDestination([calls[0]], ['GET'], [{ name: 'readProjectDirectory', cwd }]),
+    assert.AssertionError,
+  )
+}
+
+for (const event of ['before', 'between', 'other thread', 'cancel', 'stable', 'refresh first']) {
+  const title =
+    event === 'refresh first'
+      ? 'W16-160/162 refresh alone rejects an old picker without authorizing a file'
+      : 'W16-162/179/186/191 verify each destination without a catalog event · ' + event
+  test(title, () =>
     withWorkspaceFixture(async (ctx) => {
       const { page, controls } = ctx
       page.setDefaultTimeout(7000)
@@ -177,7 +203,10 @@ for (const event of ['before', 'between', 'other thread', 'cancel']) {
         page.waitForEvent('filechooser'),
         button(page, '上传到工程目录').click(),
       ])
+      await page.evaluate(observeUpload, event === 'cancel')
       const sequence = []
+      const writes = []
+      const second = { ...file, name: 'second.txt', buffer: Buffer.alloc(file.buffer.length, 98) }
       const started = (req) => {
         const url = new URL(req.url())
         if (url.pathname === path + '/control') sequence.push(req.method())
@@ -186,21 +215,32 @@ for (const event of ['before', 'between', 'other thread', 'cancel']) {
       }
       page.on('request', started)
       await page.route('**/project-files?*', (route) => {
-        controls.controlStatusOverride = { cwd: replacement }
-        return route.fulfill({ status: 201, json: { name: file.name, size: file.buffer.length } })
+        const req = route.request()
+        const url = new URL(req.url())
+        const name = req.headers()['x-rc-file-name']
+        writes.push([url.pathname, url.search, name, req.postDataBuffer()])
+        if (event !== 'stable') controls.controlStatusOverride = { cwd: replacement }
+        return route.fulfill({ status: 201, json: { name, size: file.buffer.length } })
       })
-      // Change the actual control response without sending a WSS notification.
-      if (event === 'before') controls.controlStatusOverride = { cwd: replacement }
-      if (event === 'other thread') controls.controlStatusOverride = { id: 'elsewhere' }
-      if (event === 'cancel') await page.evaluate(holdControls, path + '/control')
-      const batch = event === 'between'
+      const batch = event === 'between' || event === 'stable'
       try {
-        await picker.setFiles(batch ? [file, { ...file, name: 'second.txt' }] : file)
+        // Settle a command refresh before changing the directory silently.
+        // Separately exercise a refresh that already knows the new directory.
+        const early = event === 'refresh first'
+        if (early) controls.controlStatusOverride = { cwd: replacement }
+        await refreshOnly(ctx, sequence, early ? replacement : original)
+        if (event === 'before') controls.controlStatusOverride = { cwd: replacement }
+        if (event === 'other thread') controls.controlStatusOverride = { id: 'elsewhere' }
+        await picker.setFiles(batch ? [file, second] : file)
         if (event === 'cancel') {
-          await page.waitForFunction(() => window.uploadControls.seen.length === 1)
+          await page.waitForFunction(() =>
+            window.destination.calls.some((call) => call.name === 'readProjectDirectory' && call.cwd),
+          )
           await button(page.locator('.project-upload-progress'), '取消').click()
-          await page.evaluate(() => window.uploadControls.releaseOlder())
+          await page.evaluate(() => window.destination.release())
           await page.getByText(/已完成 0\/1.*已取消上传/).waitFor()
+        } else if (event === 'stable') {
+          await page.getByText('已上传到工程目录 2/2 · second.txt', { exact: true }).waitFor()
         } else if (event === 'other thread') {
           await page.getByText(/已完成 0\/1.*会话连接已变化/).waitFor()
         } else {
@@ -209,16 +249,39 @@ for (const event of ['before', 'between', 'other thread', 'cancel']) {
             .waitFor()
         }
         await paint(page)
-        assert.deepEqual(sequence, batch ? ['GET', 'POST offer.txt', 'GET'] : ['GET'])
+        const read = (cwd) => ({ name: 'readProjectDirectory', cwd })
+        const upload = ({ name, buffer }) => ({
+          name: 'uploadProjectFile',
+          receipt: [name, buffer.length, name, buffer.length],
+        })
+        const expected = {
+          'refresh first': [],
+          before: [read(replacement)],
+          between: [read(original), upload(file), read(replacement)],
+          'other thread': [{ name: 'readProjectDirectory', error: '会话连接已变化。' }],
+          cancel: [{ ...read(original), aborted: true }],
+          stable: [read(original), upload(file), read(original), upload(second)],
+        }
+        checkDestination(await page.evaluate(() => window.destination.calls), sequence, expected[event])
+        const sent = event === 'stable' ? [file, second] : batch ? [file] : []
+        assert.deepEqual(
+          await page.evaluate(() => Promise.all(window.destination.bodies)),
+          sent.map(({ name, buffer }) => [name, [...buffer]]),
+        )
+        assert.equal(writes.length, sent.length)
+        for (const [i, [url, query, name, bytes]] of writes.entries()) {
+          assert.deepEqual(
+            [url, query, name],
+            [path + '/project-files', '?connectionEpoch=east-epoch', sent[i].name],
+          )
+          if (bytes === null) assert.equal(engine, 'webkit')
+          else assert.deepEqual(bytes, sent[i].buffer)
+        }
         assert.equal(await input.inputValue(), draft)
-        assert.deepEqual(ctx.commandWrites, [])
+        assert.deepEqual([ctx.commandWrites, ctx.interactionWrites, ctx.windowWrites], [[], [], []])
       } finally {
         page.off('request', started)
-        if (event === 'cancel')
-          await page.evaluate(() => {
-            window.uploadControls.releaseOlder()
-            window.uploadControls.releaseFresh()
-          })
+        if (event === 'cancel') await page.evaluate(() => window.destination.release())
       }
     }),
   )
