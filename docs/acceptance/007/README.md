@@ -72,3 +72,5 @@ python3 -EsB -m unittest discover -s integration -p test_selection_observation.p
 [重新进入目标](goal-reentry.md)保留管理标志改变后的两条入口。A 手动关窗前保留编辑，重开后显示原方案或无旧稿入口。
 
 [原版工程复验](engineering.md)按本批重新核对 Python 1,011 项、原版工作台 406 项、操作 58 项及 17 项主线直接检查。空名称模型仍入列。
+
+[A 组终端状态补测](../001/terminal-states.md)使用本批主线源码。七项受控条件均取得预期业务帧。
