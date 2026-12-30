@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
-import { EventEmitter, once } from 'node:events'
+import { EventEmitter } from 'node:events'
 import test from 'node:test'
+import { captureRoster, duringEvent, holdOldRoster, publishRoster } from './terminal-roster.mjs'
 import { withWorkspaceFixture } from '../workspace/fixture.mjs'
 import { loginWorkspace } from '../workspace/login.mjs'
 import { commonSessionActions, openSessionMenu } from '../session-inspection.mjs'
@@ -63,64 +64,80 @@ async function terminal(ctx, { initialTarget = 'east', inventory } = {}) {
   return { pane, entry, check, closed }
 }
 
-async function publishRoster({ page, publish }) {
-  // The startup GET can still be in flight when the terminal opens. Bind
-  // the first new request before checking any permission in its response.
-  let first
-  const mark = (request) => {
-    if (!first && new URL(request.url()).pathname === '/api/v2/targets') first = request
+const open = ['open', 'east', 'shared', 'east-epoch', 0, undefined]
+async function retire(ctx, change, t, order) {
+  const { page, versions, targets } = ctx
+  const trace = captureRoster(t, page)
+  const { pane, entry, check, closed } = await terminal(ctx)
+  await entry.click()
+  await pane.locator('strong').filter({ hasText: 'fixture@fixture.invalid' }).waitFor()
+  check([open])
+  const finish = order && (await holdOldRoster(ctx, order))
+  const result = await duringEvent(closed, 'closed', 9000, async () => {
+    if (change === 'logout') {
+      await pane.getByLabel('收起终端').click()
+      await page.getByRole('button', { name: /用户账户菜单$/ }).click()
+      await page.getByRole('menuitem', { name: '退出登录', exact: true }).click()
+      await page.getByRole('heading', { name: '登录工作台' }).waitFor()
+    } else {
+      const east = targets.find((target) => target.id === 'east')
+      if (change === 'restricted') east.terminalRestricted = true
+      else if (change === 'revoked') east.manageable = false
+      else versions.east.epoch = 'new-east'
+      versions.east.revision++
+      versions.west.epoch = 'new-west'
+      const fresh = await publishRoster(ctx, trace)
+      assert.equal(fresh.terminalRestricted, change === 'restricted')
+      assert.equal(fresh.manageable, change !== 'revoked')
+      assert.equal(fresh.configRevision, 1)
+      if (finish) {
+        await finish()
+        trace.check(order)
+      }
+    }
+    await pane.waitFor({ state: 'detached' })
+  })
+  assert.deepEqual(result, ['east'])
+  if (change === 'restricted') {
+    await entry.click()
+    await page.getByText('此连接仅支持 Codex，无法打开 SSH 终端。').waitFor()
   }
-  page.on('request', mark)
-  try {
-    const roster = page.waitForResponse((response) => response.request() === first)
-    publish()
-    const response = await roster
-    assert.equal(first.method(), 'GET')
-    assert.equal(response.status(), 200)
-    return (await response.json()).items.find((row) => row.id === 'east')
-  } finally {
-    page.off('request', mark)
-  }
+  check([open, 'close'])
 }
 
-const open = ['open', 'east', 'shared', 'east-epoch', 0, undefined]
 for (const change of ['restricted', 'epoch', 'revoked', 'logout']) {
-  test('W23-005,014,059,060 retire a pane without ending a remote instance on ' + change, () =>
-    withWorkspaceFixture(
-      async (ctx) => {
-        const { page, versions, targets } = ctx
-        const { pane, entry, check, closed } = await terminal(ctx)
-        await entry.click()
-        await pane.locator('strong').filter({ hasText: 'fixture@fixture.invalid' }).waitFor()
-        check([open])
-        const closing = once(closed, 'closed', { signal: AbortSignal.timeout(9000) })
-        if (change === 'logout') {
-          await pane.getByLabel('收起终端').click()
-          await page.getByRole('button', { name: /用户账户菜单$/ }).click()
-          await page.getByRole('menuitem', { name: '退出登录', exact: true }).click()
-          await page.getByRole('heading', { name: '登录工作台' }).waitFor()
-        } else {
-          const east = targets.find((target) => target.id === 'east')
-          if (change === 'restricted') east.terminalRestricted = true
-          else if (change === 'revoked') east.manageable = false
-          else versions.east.epoch = 'new-east'
-          versions.east.revision++
-          versions.west.epoch = 'new-west'
-          const fresh = await publishRoster(ctx)
-          assert.equal(fresh.terminalRestricted, change === 'restricted')
-          assert.equal(fresh.manageable, change !== 'revoked')
-        }
-        await Promise.all([closing, pane.waitFor({ state: 'detached' })])
-        if (change === 'restricted') {
-          await entry.click()
-          await page.getByText('此连接仅支持 Codex，无法打开 SSH 终端。').waitFor()
-        }
-        check([open, 'close'])
-      },
-      { terminal: true },
-    ),
+  test('W23-005,014,059,060 retire a pane without ending a remote instance on ' + change, (t) =>
+    withWorkspaceFixture((ctx) => retire(ctx, change, t), { terminal: true }),
   )
 }
+
+for (const order of ['before', 'after']) {
+  test('W23-014 · an old H045 arrives ' + order + ' the revocation response', (t) =>
+    withWorkspaceFixture((ctx) => retire(ctx, 'revoked', t, order), { terminal: true }),
+  )
+}
+
+test('W23-014 · a stale H045 cannot satisfy a missing read or strand the close listener', (t) =>
+  withWorkspaceFixture(
+    async (ctx) => {
+      const { page, targets } = ctx
+      const trace = captureRoster(t, page)
+      const { closed, check } = await terminal(ctx)
+      const finish = await holdOldRoster(ctx, 'missing')
+      targets.find((target) => target.id === 'east').manageable = false
+      ctx.versions.east.revision++
+      ctx.versions.west.epoch = 'new-west'
+      await assert.rejects(
+        duringEvent(closed, 'closed', 9000, () => publishRoster(ctx, trace)),
+        { name: 'TimeoutError' },
+      )
+      await finish()
+      trace.check('missing')
+      assert.equal(closed.listenerCount('closed'), 0)
+      check([], 0)
+    },
+    { terminal: true },
+  ))
 
 async function restrictEast(ctx, { preservePeer = false } = {}) {
   const { targets, page, versions } = ctx
@@ -153,9 +170,10 @@ test('W23-005,014 terminal restriction cancels a handshake before the delayed co
         await loading
         const shell = page.getByText('正在打开 SSH 终端…', { exact: true })
         await shell.waitFor()
-        const closing = once(closed, 'closed', { signal: AbortSignal.timeout(8000) })
-        await restrictEast(ctx)
-        await Promise.all([closing, shell.waitFor({ state: 'detached' })])
+        await duringEvent(closed, 'closed', 8000, async () => {
+          await restrictEast(ctx)
+          await shell.waitFor({ state: 'detached' })
+        })
         await ctx.controls.waitForLiveSelection('east', 'shared')
         await page.getByText('项目 A 最近消息', { exact: true }).waitFor()
         const loaded = page.waitForResponse(chunk)
@@ -213,9 +231,10 @@ test('W23-014 removing access to a hidden pane preserves its peer with the same 
       await visible.getByText('fixture@fixture.invalid', { exact: false }).first().waitFor()
       assert.equal(await pane.count(), 2)
       check([open, peer], 2)
-      const closing = once(closed, 'closed', { signal: AbortSignal.timeout(8000) })
-      await restrictEast(ctx, { preservePeer: true })
-      assert.deepEqual(await closing, ['east'])
+      const closing = await duringEvent(closed, 'closed', 8000, () =>
+        restrictEast(ctx, { preservePeer: true }),
+      )
+      assert.deepEqual(closing, ['east'])
       assert.equal(await pane.count(), 1)
       assert.ok(await visible.isVisible())
       check([open, peer, 'close'], 2)
@@ -287,13 +306,13 @@ test('W23-014,016 withdrawing terminal access cancels a status check while the s
       const { closed, check, pane } = await terminal(ctx)
       const group = commonSessionActions(await openSessionMenu(page))
       const summary = group.locator('.terminal-summary')
-      const inspecting = once(closed, 'inspecting', { signal: AbortSignal.timeout(7000) })
-      await summary.click()
-      assert.deepEqual(await inspecting, ['east', 'shared'])
+      const inspecting = await duringEvent(closed, 'inspecting', 7000, () => summary.click())
+      assert.deepEqual(inspecting, ['east', 'shared'])
       await summary.filter({ hasText: /正在核对终端/ }).waitFor()
-      const cancelled = once(closed, 'closed', { signal: AbortSignal.timeout(7000) })
-      await restrictEast(ctx)
-      await Promise.all([cancelled, summary.waitFor({ state: 'detached' })])
+      await duringEvent(closed, 'closed', 7000, async () => {
+        await restrictEast(ctx)
+        await summary.waitFor({ state: 'detached' })
+      })
       assert.ok(await group.isVisible())
       assert.equal(await pane.count(), 0)
       assert.equal(await page.getByText('终端状态未知，已保留上次记录。').count(), 0)
