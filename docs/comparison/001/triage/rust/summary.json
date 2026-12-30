@@ -1,0 +1,267 @@
+{
+  "archives": {
+    "A": {
+      "jobs": "d69811834e8e14cac72de241e8487db1a604b69ead319daff4a3299cf8a30ed2",
+      "summary": "a43694156006e5b396ed6a7d87b87a0acecaeb1073ef39a818fe584a1b86c53d"
+    },
+    "B": {
+      "jobs": "83224cd23c6e6377dbc9a8eb69a5eeb0fd847b226ae0a8604667ec6c43e7c794",
+      "summary": "aecc34909cb9422c93e196ddaaec7b294ff9e70a990fd981bdbb4c7b1c9667f9"
+    },
+    "C": {
+      "jobs": "f3d52e0d880a0c61af1e932b19567d56d5e5722a64826bf323616dafa6c9a9ac",
+      "summary": "15038b6ec2cd08b98e7e25aa87a0b534edc74c765b5072179c2e0a210aa5162b"
+    },
+    "D": {
+      "jobs": "d47b9861289d0b355598643e7dd3fe460f1d49a00b29109a8dabd19b52542c43",
+      "summary": "32a06fca0f48e6b3911b9a3b75a886250c6bfa110cd14c9033844c349486484a"
+    }
+  },
+  "batch": "82df2e9cf94b42e9a5402b0995879a91",
+  "catalog": {
+    "historicalW": 1896,
+    "jobs": 2283,
+    "neighboringInputs": 468,
+    "noHistoricalW": 470
+  },
+  "failures": "8d00872ed5a01f9d9952b3b8bf0ab25f7eacf85f13215a85b2eb27183b7e2f25",
+  "groups": {
+    "C": {
+      "browser": {
+        "auth-reference.jsonl": "cbdfddf5d08e5b8e5bba410020c6cab8f416f130056fef0670a870844fe69f33",
+        "auth-unavailable.jsonl": "ea8388741cbe644a433e6658050949873dcacf9d33e213d65fd956528d6aaee1",
+        "blank-ACD-repeat.jsonl": "5e1d75bbe9655e50badea56ca700d53192da25d295b6a1576cf70f2e55693c98",
+        "blank-other.jsonl": "eef934dff2e6d48fc28c571755ad69d631d2e058d5634188c245eeda1d7f53e9",
+        "blank.jsonl": "782fd571a0fcdc257cc66e5d0b69315192954e84efd59010339af49f78efe632",
+        "catalog-spec.jsonl": "7979b21027b83ced3e7fd35dc0e9a2835581bb067bbf6e49cdaf27b6fc3ff1b3",
+        "clients.jsonl": "f17227068bfb87208260155542e5e7b4b7e2051c72fb8ddf81743deefedf313a",
+        "competition.jsonl": "427aaeab4ebb2435189272bdcdea5b900e86d0802043921a114ab669e190e513",
+        "core.jsonl": "df57825d972ed48013d9891fa7fdb11034a8b53c2440b80332abf0ee39a250a6",
+        "cycles-ui.jsonl": "53e40ccfb4292e226769b49c3baef7a56a9a83023d2919be29f8676ed46386d0",
+        "cycles.jsonl": "ca08b99ee68bfb23670fa530cc3cfb13fcc3969f62a7c75c6cfb2a42828cc035",
+        "details.jsonl": "00d77ac93bdf6e3e05a2a4c4eeb988e33fe7170ffde71f850856603212e46eeb",
+        "discovery.jsonl": "74903df29f83184a4e4b209c1f7feb21d22f0cfdf05125acaa4836d703a5cfdd",
+        "events.jsonl": "e8d0e5d42a237adf6b306330ecfeba26117da3e3072d840a747e4a41c4db6bac",
+        "extended-other.jsonl": "858404c43face90c08806e141922e487b34401db8137ae16a6f448676749b666",
+        "extended-touch.jsonl": "0a3a5843c2cc22ad33c278a9894de75f26a2726be637a78783d6e9e78b0859c3",
+        "extended.jsonl": "bea31f9ec0f9684de332c00329d8e91012edd0816b119f38bafa50a5e0436fec",
+        "goal-clauses.jsonl": "f8de2c8bb76f3f2cb970c6b82ab06fc2e68b01ef6466e4c79eaeb96e288ffef0",
+        "goal-flows-other.jsonl": "26969fd35a5e4b176bf4f2c803ff6cfdf6fbc4fb187623778eceb50a281c6602",
+        "goal-flows-recheck.jsonl": "c3e3fb0db38ad3a26ff0f724809e2c3b55fa6f5a5a3f0967c42108b8547b2b75",
+        "goal-flows-touch.jsonl": "e29825f567ac932b7351a9dcca483a8db008968e1f6b743e71cf78b61751ff9d",
+        "goal-flows.jsonl": "8b55d70b3a01c86b786fcc5089397bdd1794c8b19c944e55d2afb062a59181f3",
+        "goal-retention.jsonl": "11b1f0d8a90f18e45fe4836c81a4a53d71f33433da02d882fcd76fb9aaa2d90a",
+        "goal-traces.jsonl": "aec5b36148c2701e7dff7b81ca8004eea290a783f35edd2db0e8533340c061bb",
+        "goals-trace.jsonl": "a48e149902a5d002f52f407e89c037d98244e2792c14bc83d4379068da6fc301",
+        "goals-transport.jsonl": "9749acf4f678dccca2b066f6a981356b917ea7a8497793104a729b057b3b44b7",
+        "goals.jsonl": "e06408209b1ee63c3036cc4ca626ddc11b546fdb09b39d039ce4131ae37146a5",
+        "initial-wait.jsonl": "897911d0627c2de67d5e926d401596cac61e4fddaa0510adf0b7d4945895e163",
+        "mobile.jsonl": "f8b2f5f9911d77c903ad8c0797310d7bb1076326d3a77f93e1d164792e67efd7",
+        "other.jsonl": "3f85a65153b87f78b0ca611565e5547ec7e9f5d10b9eff6a4892b92c0f39a862",
+        "prompt-both.jsonl": "a8c6988d37a5ee3bd77fc57f136025343e1cbc0340daf2f906afe77b05a783ca",
+        "prompt-reopen.jsonl": "a7553b2e64426f215c0c0fcb3c6769c47c93ef3ced5710fb710e42f309a05928",
+        "prompt-review.jsonl": "249c3f7a8afe31c17917b646a42f72d91a773a884ee07a599a34278768061598",
+        "prompt-server.jsonl": "3df0a2090858bd2fabe9f15c54ca2f381a29c9e9a544c64d642e3eec44b6ff0c",
+        "ranks-c-recheck.jsonl": "1922f9fe3b600cfdf9d8cb892841129d237ed6e80c2b204010c2336929dfa22b",
+        "ranks-confirm.jsonl": "dc0a51e432b18f7bdb5225bbcd7ba406dabe508e88cfe52815397daf9c64d35f",
+        "ranks-explain.jsonl": "68fb57c44d991e9a500053a52f99492b47c92cd4658d778659040291bf5efaf0",
+        "ranks-gesture.jsonl": "a9a23e187c0f5d11e5345e56644e0651cf957306dd711740b6ce85a9717a9a58",
+        "ranks-live.jsonl": "73f347810621b673cab1dd2b10ca4798cd19fce4bd10a7dac1f770cd7db0d5ad",
+        "ranks-point.jsonl": "d022390fb38a18b3332747e697303f215b1146234f3597b3166801cbb43d5c72",
+        "ranks-reads.jsonl": "76b2bd76e485a99a454b14fd97aecc89afadd5f1b78261d9c0c388b6c41f3266",
+        "ranks-retired.jsonl": "8f88b14b6470b4c419c9b34994f43e9f3fe085256dbfd914d669750fd2eb6701",
+        "ranks-sync.jsonl": "057891fa515e6d30335f4312d1ad4103076ef30577eac559b38363dbf17a6b8b",
+        "ranks.jsonl": "c1d26b153c47d9084e973a9ec245cd32d602450ad7b71a9c93656ca5cd94077f",
+        "recheck-forms.jsonl": "f901eae9219b007a3b36359a42d7d7b01de3656868285d484f97c344aab015d0",
+        "registry-other.jsonl": "bcd047d7b5cd8ab164ab2c9d8ae953c5be9a2c312ae32315ad5303ab5d2edc9a",
+        "retention.jsonl": "d16deb5516e92b01858806b8730172fea217f8ca638af8eb02bb8227919d0c49",
+        "settings-current.jsonl": "5fca00fa8be7238d3e2ea132e1c48b5bc56c8cb34ffafc7917a6000809b129d6",
+        "settings-legacy.jsonl": "ba72e27b6058f7800c1ccac469fff1739510557ecf9a2ecfcca1c7ba6a91170f",
+        "upload-serial.jsonl": "083fa2c8b8a607cd4d750b171a34559a001d8a954d5f52a8e413d6970bf21d30",
+        "writes.jsonl": "02c81ab55ab78380b2ff0c95e0cff5ec44992564100ab5f688446430250580b3"
+      },
+      "comparison": {
+        "其他内核吻合": 3,
+        "另一组吻合": 63,
+        "四条失败特征一致": 1508,
+        "复跑吻合": 4,
+        "失败特征不同": 91
+      },
+      "first": {
+        "候选旧分支": 156,
+        "历史记录差异": 6,
+        "执行异常": 45,
+        "执行或夹具异常": 83,
+        "断言待查": 384,
+        "旧能力断言": 183,
+        "等待超时": 555,
+        "证据不足": 45,
+        "负例标签待核": 212
+      },
+      "initial": 1669,
+      "latest": {
+        "候选旧分支": 156,
+        "历史记录差异": 6,
+        "复跑吻合": 4,
+        "执行异常": 45,
+        "执行或夹具异常": 82,
+        "断言待查": 382,
+        "旧能力断言": 183,
+        "等待超时": 554,
+        "证据不足": 45,
+        "负例标签待核": 212
+      },
+      "neighboringControls": {
+        "未关联": 1203,
+        "未通过": 76,
+        "混合": 1,
+        "通过": 389
+      },
+      "retry": {
+        "all": {
+          "count": 1665,
+          "sha256": "87c5b7641ca360b169f27512f12a13a0a02da4acabf02a517e5e6eeefc16f9c9"
+        },
+        "divergent": {
+          "count": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "missing": {
+          "count": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "retry": {
+          "count": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "sample": {
+          "count": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      }
+    },
+    "D": {
+      "browser": {
+        "auth-unavailable.jsonl": "ea8388741cbe644a433e6658050949873dcacf9d33e213d65fd956528d6aaee1",
+        "blank-ACD-repeat.jsonl": "5e1d75bbe9655e50badea56ca700d53192da25d295b6a1576cf70f2e55693c98",
+        "blank-other.jsonl": "eef934dff2e6d48fc28c571755ad69d631d2e058d5634188c245eeda1d7f53e9",
+        "blank.jsonl": "782fd571a0fcdc257cc66e5d0b69315192954e84efd59010339af49f78efe632",
+        "catalog-spec.jsonl": "7979b21027b83ced3e7fd35dc0e9a2835581bb067bbf6e49cdaf27b6fc3ff1b3",
+        "clients.jsonl": "f17227068bfb87208260155542e5e7b4b7e2051c72fb8ddf81743deefedf313a",
+        "competition.jsonl": "427aaeab4ebb2435189272bdcdea5b900e86d0802043921a114ab669e190e513",
+        "control.jsonl": "08c3102e6900bd107318f1ad64a3b6dede802275036776a16bb7f4aeac3e1f87",
+        "core.jsonl": "df57825d972ed48013d9891fa7fdb11034a8b53c2440b80332abf0ee39a250a6",
+        "cycles-ui.jsonl": "53e40ccfb4292e226769b49c3baef7a56a9a83023d2919be29f8676ed46386d0",
+        "cycles.jsonl": "ca08b99ee68bfb23670fa530cc3cfb13fcc3969f62a7c75c6cfb2a42828cc035",
+        "discovery.jsonl": "74903df29f83184a4e4b209c1f7feb21d22f0cfdf05125acaa4836d703a5cfdd",
+        "events.jsonl": "e8d0e5d42a237adf6b306330ecfeba26117da3e3072d840a747e4a41c4db6bac",
+        "extended-firefox-recheck.jsonl": "23cb0467a841b2c63349569d8d835cb368dd191f32583c5b4bc2b727b9a81d4e",
+        "extended-other.jsonl": "858404c43face90c08806e141922e487b34401db8137ae16a6f448676749b666",
+        "extended-touch.jsonl": "0a3a5843c2cc22ad33c278a9894de75f26a2726be637a78783d6e9e78b0859c3",
+        "extended.jsonl": "bea31f9ec0f9684de332c00329d8e91012edd0816b119f38bafa50a5e0436fec",
+        "goal-clauses.jsonl": "f8de2c8bb76f3f2cb970c6b82ab06fc2e68b01ef6466e4c79eaeb96e288ffef0",
+        "goal-flows-other.jsonl": "26969fd35a5e4b176bf4f2c803ff6cfdf6fbc4fb187623778eceb50a281c6602",
+        "goal-flows-touch.jsonl": "e29825f567ac932b7351a9dcca483a8db008968e1f6b743e71cf78b61751ff9d",
+        "goal-flows.jsonl": "8b55d70b3a01c86b786fcc5089397bdd1794c8b19c944e55d2afb062a59181f3",
+        "goal-retention.jsonl": "11b1f0d8a90f18e45fe4836c81a4a53d71f33433da02d882fcd76fb9aaa2d90a",
+        "goal-traces.jsonl": "aec5b36148c2701e7dff7b81ca8004eea290a783f35edd2db0e8533340c061bb",
+        "goals-dismiss.jsonl": "456942b0416bc30829045b72ad277f9db27303603db140cdca34484b09b4fe33",
+        "goals-recheck.jsonl": "82cfabd8ad18dbb561dc738fa43ee565792b63c61de6e97614dc7f355439a02c",
+        "goals-trace.jsonl": "a48e149902a5d002f52f407e89c037d98244e2792c14bc83d4379068da6fc301",
+        "goals-transport.jsonl": "9749acf4f678dccca2b066f6a981356b917ea7a8497793104a729b057b3b44b7",
+        "goals.jsonl": "e06408209b1ee63c3036cc4ca626ddc11b546fdb09b39d039ce4131ae37146a5",
+        "initial-wait.jsonl": "897911d0627c2de67d5e926d401596cac61e4fddaa0510adf0b7d4945895e163",
+        "mobile.jsonl": "f8b2f5f9911d77c903ad8c0797310d7bb1076326d3a77f93e1d164792e67efd7",
+        "other.jsonl": "3f85a65153b87f78b0ca611565e5547ec7e9f5d10b9eff6a4892b92c0f39a862",
+        "prompt-reopen.jsonl": "a7553b2e64426f215c0c0fcb3c6769c47c93ef3ced5710fb710e42f309a05928",
+        "prompt-server.jsonl": "3df0a2090858bd2fabe9f15c54ca2f381a29c9e9a544c64d642e3eec44b6ff0c",
+        "ranks-confirm.jsonl": "dc0a51e432b18f7bdb5225bbcd7ba406dabe508e88cfe52815397daf9c64d35f",
+        "ranks-explain.jsonl": "68fb57c44d991e9a500053a52f99492b47c92cd4658d778659040291bf5efaf0",
+        "ranks-gesture.jsonl": "a9a23e187c0f5d11e5345e56644e0651cf957306dd711740b6ce85a9717a9a58",
+        "ranks-live.jsonl": "73f347810621b673cab1dd2b10ca4798cd19fce4bd10a7dac1f770cd7db0d5ad",
+        "ranks-point.jsonl": "d022390fb38a18b3332747e697303f215b1146234f3597b3166801cbb43d5c72",
+        "ranks-reads.jsonl": "76b2bd76e485a99a454b14fd97aecc89afadd5f1b78261d9c0c388b6c41f3266",
+        "ranks-retired.jsonl": "8f88b14b6470b4c419c9b34994f43e9f3fe085256dbfd914d669750fd2eb6701",
+        "ranks-sync.jsonl": "057891fa515e6d30335f4312d1ad4103076ef30577eac559b38363dbf17a6b8b",
+        "ranks.jsonl": "c1d26b153c47d9084e973a9ec245cd32d602450ad7b71a9c93656ca5cd94077f",
+        "recheck-catalog.jsonl": "23cb0467a841b2c63349569d8d835cb368dd191f32583c5b4bc2b727b9a81d4e",
+        "registry-other.jsonl": "bcd047d7b5cd8ab164ab2c9d8ae953c5be9a2c312ae32315ad5303ab5d2edc9a",
+        "retention.jsonl": "d16deb5516e92b01858806b8730172fea217f8ca638af8eb02bb8227919d0c49",
+        "search-retest.jsonl": "5b9de51b4c53a41e160b55ac97c08ba77758426367b829c14d53202668cb7097",
+        "settings-current.jsonl": "5fca00fa8be7238d3e2ea132e1c48b5bc56c8cb34ffafc7917a6000809b129d6",
+        "settings-legacy.jsonl": "ba72e27b6058f7800c1ccac469fff1739510557ecf9a2ecfcca1c7ba6a91170f",
+        "touch-reread-D.jsonl": "c27cb7a805732e02a58b1b9d7eeaebd7e50bc3a3a60197a687ce478b753f839d",
+        "upload-serial.jsonl": "083fa2c8b8a607cd4d750b171a34559a001d8a954d5f52a8e413d6970bf21d30",
+        "writes.jsonl": "02c81ab55ab78380b2ff0c95e0cff5ec44992564100ab5f688446430250580b3"
+      },
+      "comparison": {
+        "其他内核吻合": 1,
+        "另一组吻合": 20,
+        "四条失败特征一致": 1504,
+        "复跑吻合": 8,
+        "失败特征不同": 97
+      },
+      "first": {
+        "候选旧分支": 156,
+        "历史记录差异": 18,
+        "执行异常": 52,
+        "执行或夹具异常": 102,
+        "断言待查": 323,
+        "旧能力断言": 183,
+        "等待超时": 533,
+        "证据不足": 45,
+        "负例标签待核": 218
+      },
+      "initial": 1630,
+      "latest": {
+        "候选旧分支": 156,
+        "历史记录差异": 18,
+        "复跑吻合": 8,
+        "执行异常": 52,
+        "执行或夹具异常": 99,
+        "断言待查": 320,
+        "旧能力断言": 183,
+        "等待超时": 531,
+        "证据不足": 45,
+        "负例标签待核": 218
+      },
+      "neighboringControls": {
+        "未关联": 1164,
+        "未通过": 28,
+        "混合": 5,
+        "通过": 433
+      },
+      "retry": {
+        "all": {
+          "count": 1622,
+          "sha256": "7578212a5344c6c73ee95ffacc7a4c06cfa5f7067cf72c794706dbebe305ee72"
+        },
+        "divergent": {
+          "count": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "missing": {
+          "count": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "retry": {
+          "count": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "sample": {
+          "count": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      }
+    }
+  },
+  "matrix": "50e85cde47bae57445075ea3f1a9763d4107434e02317da89fbd39ebadf30156",
+  "partial": false,
+  "pins": {
+    "feature/rust-rc-backend": "dc3b2d55a05ae1e7d5e245beead5f465daf20618",
+    "feature/rust-rc-frontend": "05ab68e4d84c279560b83102500e9aedc8f54a3a",
+    "feature/rust-rc-integration": "a14b173f17aa6afc86dbd262d41f6c1c9be13172",
+    "main": "315a1e8b986f4692015035fe19a591ed0c86f46a"
+  },
+  "tool": "6a21164c96181231c0dc118a4f218c2c8cb2ea24f72b217b2e1b1bfa1c0db4fe"
+}
