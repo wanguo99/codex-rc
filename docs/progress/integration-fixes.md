@@ -75,3 +75,12 @@
 - 整体管理权限撤销、身份或目标作用域更换时，建议按 F04-007、W08-032、W19-022、W19-475 和 W19-482 撤下管理入口、预览及其本地草稿，停止旧请求，不再展示旧内容。即使同一授权随后恢复也先重新核验，重开见当前方案，直达详情不带旧稿。与 INT-048 同一有效会话核对期间的目录延迟分开。
 - [两类条件的对照](https://github.com/wanguo99/codex-rc/blob/17acf9f234c9a2191ea2b77f01a53ca8e215f31a/docs/acceptance/014/feedback.md#L97)中只撤开工资格四组各 6/6。撤下管理资格后 [015 B](https://github.com/wanguo99/codex-rc/blob/17acf9f234c9a2191ea2b77f01a53ca8e215f31a/docs/acceptance/015/permission-repeat-B.jsonl) 与 [D](https://github.com/wanguo99/codex-rc/blob/17acf9f234c9a2191ea2b77f01a53ca8e215f31a/docs/acceptance/015/permission-repeat-D.jsonl) 合计 12 次未满足旧预期，原判保留。看不到旧稿不能证明存储已清除。
 - 确认后两套前端对齐 F18-003、F18-027、F18-114。Python 和 Rust 持续核对 H045 投影与实际授权。联调按[重开与同号场景](https://github.com/wanguo99/codex-rc/blob/85902868ee20bcd7247733ec3ba23f9c41fdf8f4/scripts/frontend_acceptance/fe13_goal_scope_pair.mjs#L152-L302)分别验证局部受限、整体撤权、主动关闭、同权恢复、换账号、换代及另一目标同号会话。除投影模拟外还要在隔离环境实际撤权，检查请求、草稿归属与两种按钮，零额外设置、目标写入和启动。
+
+<a id="fe13-i113"></a>
+## FE13-I113 工作计划窗口键盘操作（待确认）
+
+[前端问题记录](https://github.com/wanguo99/codex-rc/blob/85902868ee20bcd7247733ec3ba23f9c41fdf8f4/docs/progress/frontend-fe13-issues.jsonl#L113)
+
+- **建议以 F18-011 为准。** 焦点在桌面计划浮窗自身时，方向键每次移动 24 像素。Shift 加左、右键分别增宽、减宽，固定右边缘。Shift 加上、下键分别减高、增高。步长均为 24 像素，受可用视口限制。Home 清除尺寸记忆并复位。子控件上的方向键仍归子控件。
+- W19-491、W19-495、W19-499、W19-503 当前把组合键定义为移动。两版页面与[键盘实测](https://github.com/wanguo99/codex-rc/blob/85902868ee20bcd7247733ec3ba23f9c41fdf8f4/scripts/frontend_acceptance/fe13_plan_keyboard_pair.mjs#L30-L58)均按调整尺寸工作，移动已有普通方向键。确认后建议保留四个原编号和旧证据，按清单维护规则订正定义或明确后继，不能把历史尺寸变化直接记成移动通过。
+- 本次只提交建议。前端和联调用两版页面分别核对位置、宽高、焦点、页面滚动、边缘限制、关闭重开和 Home 复位。无后端、HTTP 或生成类型变更。
