@@ -1,0 +1,90 @@
+{
+  "batch": "98c1af6c168e4b39a98d1f5aa26a67f4",
+  "compared": [
+    {
+      "first": 19,
+      "key": [
+        "D",
+        "goalcheck-dismissed",
+        "chromium",
+        "desktop"
+      ],
+      "line": 2,
+      "passed": true,
+      "source": "repeat"
+    }
+  ],
+  "extra": [
+    {
+      "key": [
+        "D",
+        "clients",
+        "chromium",
+        "desktop"
+      ],
+      "line": 1,
+      "passed": true,
+      "source": "repeat"
+    }
+  ],
+  "repeat": [
+    {
+      "assets": true,
+      "batch": "98c1af6c168e4b39a98d1f5aa26a67f4",
+      "browser": "158.0.8127.18",
+      "case": "clients",
+      "checks": [
+        "FE7-devices",
+        "W18-660",
+        "FE7-replay",
+        "W18-272",
+        "FE7-read",
+        "FE7-reconnect",
+        "W18-764",
+        "W18-631",
+        "W18-765",
+        "W18-647",
+        "W18-768",
+        "FE7-cancel",
+        "FE7-expired",
+        "FE3.account.scope",
+        "FE3.account.scope"
+      ],
+      "engine": "chromium",
+      "exit": 0,
+      "group": "D",
+      "passed": true,
+      "run": "20261230T032213Z-59c0984499ec444fbcd3ec1b3c60e946",
+      "view": "desktop"
+    },
+    {
+      "assets": true,
+      "batch": "98c1af6c168e4b39a98d1f5aa26a67f4",
+      "browser": "158.0.8127.18",
+      "case": "goalcheck-dismissed",
+      "checks": [
+        "FE8.thread",
+        "FE8.H088.plan",
+        "FE8.H088.goal",
+        "FE8.limits.initial",
+        "FE8.limits.enabled",
+        "INT.goal.unmanageable",
+        "INT.goal.dismissed",
+        "INT.goal.afterSignal",
+        "FE8.intents",
+        "FE3.account.scope"
+      ],
+      "engine": "chromium",
+      "exit": 0,
+      "group": "D",
+      "passed": true,
+      "run": "20261230T032213Z-59c0984499ec444fbcd3ec1b3c60e946",
+      "view": "desktop"
+    }
+  ],
+  "sources": {
+    "dismiss.jsonl": "c43993d68c96a7960e7bd229601df7dca79c98f869488707acf94d9010e9b985"
+  },
+  "suite": "dismiss",
+  "tool": "bfd9bc5f5c48c4d73bf81713a31b77c341f654188fc37d7fe9b11b7628cc8dbd"
+}
