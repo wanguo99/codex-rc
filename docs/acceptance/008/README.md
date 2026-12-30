@@ -33,3 +33,5 @@ python3 -EsB integration/frontend_checks.py "$pins" "$repo" "$space/frontend-pyt
 [静态变更范围](../../comparison/008/README.md)分开列出精确关联和保守复验编号。[同脚本前后对照](../009/README.md)在本批资源上复现四个入口脚本在样式迟到时被自动重复请求，保留本批[原结果](menu-assets.json)。
 
 [终端只读摘要、换代与切换](terminal-review.md)保留模拟、原生脚本与双后端的独立结果。24 场页面行为符合预期，D 两场额外网络层静默检查失败。
+
+[服务与手势](../009/services.md)按增量分开保留 14 个服务专项、两内核复验和附加计数。[双端相邻输入](adjacent.jsonl)共 132 场通过。

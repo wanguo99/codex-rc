@@ -37,3 +37,5 @@ python3 -EsB -m unittest discover -s integration -p 'test_menu_assets.py'
 使用[隔离浏览器环境](../../../integration/README.md#双客户端和业务专项)。分别查看输出目录中的 `report.json`。驱动进程完成表示报告已核对，测试退出码、各入口断言、请求数、预加载和日志摘要按内核保留。
 
 [Firefox 桌面终端切换](terminal-review.md)复验上一批的页面与网络层差异。另见[后续无障碍与工作台测试调整](../../comparison/009/history-followup.md)，`0ccced6b` 只改验收脚本，用新脚本重跑时单独固定版本。
+
+[服务与手势](services.md)记录原始迟到回执和计划返回失败、分项观察及保留条件。
