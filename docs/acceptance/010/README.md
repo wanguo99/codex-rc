@@ -66,3 +66,5 @@ python3 -EsB integration/engineering.py integration/batches/010.json docs/accept
 - [目标流程](goal-flows.jsonl) 288 条首轮含 14 条未通过，[独立重放](retests/goal-flows.json)中 2 条通过、12 条仍未通过。[双设备提示词](prompt-devices.jsonl)的 4 条失败在[重放](retests/prompt-devices.json)中仍未满足原条件。[上传期间发送](writes.jsonl)的 24 条 C、D 失败与[严格串行对照](serial.jsonl)的 72/72 独立保留。两种能力条件有差异。
 
 [操作和通道的复核](../../comparison/010/protocols/README.md)分开列出成功采样、未通过的场景与仅有模拟的消息。[没有对应页面的功能](../../comparison/010/nonweb/README.md)按主责操作和独立验证列出证据缺口。
+
+[导入恢复、损坏清单和回退的复验材料](migration-review.md)对应 INT-016、042、051。[历史适用性](../../comparison/010/legacy.md)按当前来源核对了 18 个历史条目和 5 项部分实现。此处只保留先行采集的证据，联调 09、10 尚未验收。
