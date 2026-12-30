@@ -75,6 +75,75 @@ function workspace(t, port = {}, held) {
   return { reader, commands, messages, writes, dispose }
 }
 
+for (const previous of ['', '操作结果待核对。']) {
+  test(
+    'W21-007 a fresh control retires only its own read error · ' + (previous || 'no prior error'),
+    async (t) => {
+      const open = {
+        ...control,
+        operations: [{ id: crypto.randomUUID(), action: 'message', state: 'unknown' }],
+      }
+      let attempt = 0
+      const { commands, writes, reader } = workspace(t, {
+        async readCommandControl() {
+          if (!attempt++) throw new Error('临时读取失败')
+          return open
+        },
+      })
+      commands.error.value = previous
+      await commands.refresh(true)
+      assert.equal(commands.error.value, '临时读取失败')
+      assert.equal(commands.control.value, null)
+      await commands.refresh(true)
+      assert.equal(commands.error.value, previous)
+      assert.equal(commands.blocked.value, true)
+      assert.equal(commands.canSend.value, false)
+      assert.equal(commands.records.value[0].id, open.operations[0].id)
+      reader.selected.value = null
+      await nextTick()
+      assert.equal(commands.error.value, '')
+      assert.deepEqual(writes, [])
+    },
+  )
+}
+
+test('W21-007 reading the control again does not retract a specific preflight refusal', async (t) => {
+  let attempt = 0
+  const { commands, writes } = workspace(t, {
+    async readCommandControl() {
+      attempt++
+      if (attempt === 1) return { ...control, targetRevision: 2 }
+      if (attempt === 2) throw new Error('临时读取失败')
+      return control
+    },
+  })
+  await commands.submit({ kind: 'message', expectedTurnId: null, text: '旧输入' })
+  await nextTick()
+  assert.equal(commands.error.value, '临时读取失败')
+  await commands.refresh(true)
+  assert.equal(commands.error.value, '连接或会话状态已变化，请重新操作。')
+  assert.deepEqual(writes, [])
+})
+
+test('W21-007 neither the hidden operation error nor the read error follows an identical thread ID', async (t) => {
+  const { reader, commands, writes } = workspace(t, {
+    async readCommandControl(scope) {
+      if (scope.target === 'east') throw new Error('原目标临时不可读')
+      return { ...control, operations: [{ id: crypto.randomUUID(), action: 'message', state: 'unknown' }] }
+    },
+  })
+  commands.error.value = '原操作待核对'
+  await commands.refresh(true)
+  assert.equal(commands.error.value, '原目标临时不可读')
+  reader.selected.value = { ...subject, target: 'west' }
+  await nextTick()
+  await commands.refresh(true)
+  assert.equal(commands.error.value, '')
+  assert.equal(commands.blocked.value, true)
+  assert.equal(commands.canSend.value, false)
+  assert.deepEqual(writes, [])
+})
+
 test('a disconnected control fails closed without submitting or reading until an explicit refresh', async (t) => {
   let reads = 0
   const { commands, writes } = workspace(t, {

@@ -140,7 +140,7 @@ export function useCommands(
   }
   const {
     journal,
-    error,
+    error: operationError,
     refusal,
     remember,
     resolve,
@@ -160,6 +160,16 @@ export function useCommands(
     changed,
     updated,
   )
+  // A failed control read temporarily covers the operation's own result.
+  // Its recovery can leave that operation unresolved or explicitly refused.
+  const controlError = ref('')
+  const error = computed({
+    get: () => controlError.value || operationError.value,
+    set(message: string) {
+      controlError.value = ''
+      operationError.value = message
+    },
+  })
   const thread = computed(() => control.value?.thread)
   const available = computed(
     () => writeReady() && !!control.value?.permitted && !archived.value && !busy.value,
@@ -290,12 +300,13 @@ export function useCommands(
         return refresh(true)
       for (const record of [...value.operations, ...records]) reviewKnown(scope, record)
       control.value = value
+      controlError.value = ''
       if (!blocked.value && !refusal.value) error.value = ''
       return value
     } catch (e) {
       if (selected.value === scope && same(scope) && !ctl.signal.aborted) {
         invalidateControl()
-        error.value = (e as Error).message
+        controlError.value = (e as Error).message
       }
     } finally {
       if (read === request) {

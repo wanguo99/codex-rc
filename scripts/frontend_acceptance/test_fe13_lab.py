@@ -75,6 +75,7 @@ class LabPairs(unittest.TestCase):
             ("status-unavailable", "fe13_status_unavailable_pair.py", ["--narrow"]),
             ("settings-focus", "fe13_settings_focus_pair.py", ["--narrow"]),
             ("plan-refusal", "fe13_plan_refusal_pair.py", ["--narrow"]),
+            ("receipt-guard", "fe13_receipt_guard_pair.py", ["--narrow"]),
             ("binding", "fe13_binding_pair.py", ["--case", "config"]),
             ("goal-scope", "fe13_goal_scope_pair.py", ["--case", "preview", "--narrow"]),
             ("goal-scope", "fe13_goal_scope_pair.py", ["--case", "details", "--summary"]),
