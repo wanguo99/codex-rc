@@ -44,3 +44,7 @@ python3 -EsB integration/selection_015.py publish integration/batches/015.json "
 ```
 
 [分支清单对照](../../comparison/015/ledger/README.md)将相对 001 和 010 的变化分开，保留 3 个已自报的功能差距。
+
+## 附件确认与落盘
+
+[焦点与目录对照](upload.md)保留首次无效夹具及校正后的独立结果。两套服务都出现写入新目录，仍按 [INT-055](../../issues/INT-055.md) 阻塞收录。
