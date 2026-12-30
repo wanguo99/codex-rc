@@ -348,6 +348,11 @@ impl Target {
     // Its creation time and the last stop are checked in the admission transaction.
     pub fn login_candidate(&self) -> bool {
         self.recovery.policy == "legacy"
+            && self
+                .recovery
+                .operation
+                .as_ref()
+                .is_some_and(|op| !op.is_empty())
             && (self.verified_credentials()
                 || (self.saved_proof()
                     && !matches!(

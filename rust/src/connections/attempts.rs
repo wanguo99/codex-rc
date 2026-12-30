@@ -82,13 +82,20 @@ async fn record(
 // The status endpoint reports the latest attempt, including a failed explicit
 // reconnect. Only a later *verified* connection clears the owner's last stop.
 // Use insertion order so late completions and clock changes cannot undo it.
-async fn permits_automatic_connection(db: &mut SqliteConnection, target: &str) -> Api<bool> {
+async fn permits_automatic_connection(
+    db: &mut SqliteConnection,
+    target: &str,
+    proof: Option<&str>,
+) -> Api<bool> {
     Ok(sqlx::query_scalar::<_, bool>(
         "SELECT verified_at IS NOT NULL AND error_code IS NOT 'manual_disconnect'
-         FROM connection_attempts WHERE target_id=?
+                AND error_code IS NOT 'codex_account_changed' AND error_code IS NOT 'ssh_host_identity'
+                AND (?1 IS NULL OR operation_id=?1)
+         FROM connection_attempts WHERE target_id=?2
          AND (verified_at IS NOT NULL OR error_code='manual_disconnect')
          ORDER BY rowid DESC LIMIT 1",
     )
+    .bind(proof)
     .bind(target)
     .fetch_optional(db)
     .await?
@@ -166,10 +173,18 @@ pub(super) async fn admit(
             }
             target = current;
         }
-        if matches!(mode, Mode::Login | Mode::Retry)
-            && !permits_automatic_connection(&mut tx, &target.id).await?
-        {
-            return Err(STALE);
+        if matches!(mode, Mode::Login | Mode::Retry) {
+            // A fresh login must still prove the exact last successful operation.
+            // An extended round instead tracks its latest admitted retry, which
+            // may have been interrupted before verification.
+            let verified = if target.recovery.policy == "legacy" {
+                Some(target.recovery.operation.as_deref().ok_or(STALE)?)
+            } else {
+                None
+            };
+            if !permits_automatic_connection(&mut tx, &target.id, verified).await? {
+                return Err(STALE);
+            }
         }
         if mode == Mode::Login
             && !target.verified_credentials()
@@ -313,15 +328,27 @@ pub(super) async fn failed(
     // A lost Web session can pause a grant. Object revocation, changed
     // credentials and a rejected host binding must retire it instead.
     if !continuing && !matches!(error, web::AUTH | auth::SESSION_CHANGED) {
+        // A failed dial can be retried by a later login using the previous
+        // legacy proof. A changed identity or binding retires that proof,
+        // even if a later failed manual attempt replaces the visible error.
+        // Switching a live link back to legacy clears its prior generation.
+        // Only a non-legacy round still needs the generation fence.
+        let retired = matches!(
+            code,
+            "authorization_changed" | "ssh_host_identity" | "codex_account_changed"
+        );
         sqlx::query(
             "UPDATE target_recovery SET operation_id=NULL, next_at=NULL
-             WHERE workspace_id=? AND user_id=? AND target_id=? AND generation IS ? AND ?=(
+             WHERE workspace_id=? AND user_id=? AND target_id=?
+             AND ((policy='legacy' AND ?) OR (policy!='legacy' AND generation IS ?))
+             AND ?=(
                 SELECT operation_id FROM connection_attempts WHERE target_id=?
                 ORDER BY created_at DESC,rowid DESC LIMIT 1)",
         )
         .bind(&target.workspace)
         .bind(&target.owner)
         .bind(&target.id)
+        .bind(retired)
         .bind(&target.recovery.generation)
         .bind(operation)
         .bind(&target.id)
@@ -387,7 +414,7 @@ mod tests {
     #[tokio::test]
     async fn only_a_newer_verified_attempt_can_clear_a_manual_stop() -> Api<()> {
         let mut db = attempts_db().await;
-        assert!(!permits_automatic_connection(&mut db, "a").await?);
+        assert!(!permits_automatic_connection(&mut db, "a", None).await?);
         sqlx::query(
             "INSERT INTO connection_attempts VALUES
              ('a','prior',9,10,NULL),('a','slow',11,NULL,NULL),
@@ -398,21 +425,49 @@ mod tests {
         sqlx::query("UPDATE connection_attempts SET verified_at=15 WHERE operation_id='slow'")
             .execute(&mut db)
             .await?;
-        assert!(!permits_automatic_connection(&mut db, "a").await?);
-        assert!(permits_automatic_connection(&mut db, "b").await?);
+        assert!(!permits_automatic_connection(&mut db, "a", None).await?);
+        assert!(!permits_automatic_connection(&mut db, "a", Some("slow")).await?);
+        assert!(permits_automatic_connection(&mut db, "b", None).await?);
+        assert!(permits_automatic_connection(&mut db, "b", Some("other")).await?);
         // Past the replay window the outstanding intent must survive pruning.
         record(&mut db, "a", "wrong", false, 90_000.).await?;
         sqlx::query("UPDATE connection_attempts SET error_code='ssh_authentication' WHERE operation_id='wrong'")
             .execute(&mut db).await?;
-        assert!(!permits_automatic_connection(&mut db, "a").await?);
+        assert!(!permits_automatic_connection(&mut db, "a", None).await?);
         record(&mut db, "a", "explicit", false, 90_001.).await?;
-        assert!(!permits_automatic_connection(&mut db, "a").await?);
+        assert!(!permits_automatic_connection(&mut db, "a", None).await?);
         sqlx::query(
             "UPDATE connection_attempts SET verified_at=90002 WHERE operation_id='explicit'",
         )
         .execute(&mut db)
         .await?;
-        assert!(permits_automatic_connection(&mut db, "a").await?);
+        assert!(permits_automatic_connection(&mut db, "a", None).await?);
+        assert!(permits_automatic_connection(&mut db, "a", Some("explicit")).await?);
+        assert!(!permits_automatic_connection(&mut db, "a", Some("slow")).await?);
+        assert!(!permits_automatic_connection(&mut db, "a", Some("other")).await?);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn a_later_refusal_cannot_hide_a_retired_verification() -> Api<()> {
+        let mut db = attempts_db().await;
+        sqlx::query(
+            "INSERT INTO connection_attempts VALUES
+             ('t','old',1,2,NULL),('t','current',3,4,NULL),
+             ('t','failed',5,NULL,'ssh_authentication')",
+        )
+        .execute(&mut db)
+        .await?;
+        assert!(!permits_automatic_connection(&mut db, "t", Some("old")).await?);
+        assert!(!permits_automatic_connection(&mut db, "t", Some("failed")).await?);
+        assert!(permits_automatic_connection(&mut db, "t", Some("current")).await?);
+        for code in ["codex_account_changed", "ssh_host_identity"] {
+            sqlx::query("UPDATE connection_attempts SET error_code=? WHERE operation_id='current'")
+                .bind(code)
+                .execute(&mut db)
+                .await?;
+            assert!(!permits_automatic_connection(&mut db, "t", Some("current")).await?);
+        }
         Ok(())
     }
 
