@@ -1,6 +1,6 @@
 {
   "batch": "0758f07e88b04e8ab9c79280b0d73ac0",
-  "digest": "22709b0af9a619db6fe70b015d4b3cd0513f43c97da262088b15eab8afabfe7a",
+  "digest": "a5127687fd27ace2c146a8d521baeb5b9d50c63a18b3a8cf46c06463aa95b6cd",
   "groups": {
     "A": {
       "baseImage": "sha256:73d4dbfbeb93e5ddac3dfc0d0e3eebb5c961f9a1c02000da265c019569884b42",
@@ -83,6 +83,8 @@
     "cycles.jsonl": "160cf4aa5b00649296142f3b894c173b5d45de428b5ab44c2dcaa9f5566084d2",
     "delivery-repeat.jsonl": "47edc3d6e56f735aec85d6f8f0f982689439313a1f5cd13c911e83bd2017dd98",
     "delivery.jsonl": "2819ee77fd0374a54c70374fe9b4d64b7e4535d4e612c2f0211e28e7b6ce7529",
+    "discovery-repeat.jsonl": "26a78e3ae32b07125383f30919e2f3c96e7f1c4de8d7ade351abfcf3cb2e98b6",
+    "discovery.jsonl": "20a4fadf202deedc5cdda10b14678cb0d735809d20bb2f35fb34cbb8e734ec1b",
     "dismiss-repeat.jsonl": "cfe5425bcee6ffaeed73952e964125f9f112aed7af30a99ccba4560a8a6debb0",
     "dismiss.jsonl": "95d26389e328d9ea5d62b8702312595a5987b1a8b03bce166b6ffd12f42c5a57",
     "draft-and-access.jsonl": "9fddd66cee43a04183acf405b8f7066eb487eb87f651a3b5e39ca65d42ce7349",
@@ -128,6 +130,7 @@
     "strict-return.jsonl": "859cf9d6650c1dfada3bb88a727b251f07e8e2e9e92599b859ce28337f2b1258",
     "unavailable.jsonl": "aefeef1ecb17e1c82148d1fca55366e31600d00197a0c421cbaf695c99344bf9",
     "upload-repeat.jsonl": "611f21f2d5776c943d114186d4a9879c7d3cdab61537205e69d688defd492542",
+    "wait.jsonl": "3b70b62305f1851294fbee865f5515efe001e46087d5a8c16a0a645712884db1",
     "writes.jsonl": "7b8f35d15fb08cd095d2add924fe01ab5424d2292085c7778d1cae2d00071017"
   },
   "kind": "matrix",
@@ -140,8 +143,8 @@
   "profiles": {
     "先导": {
       "D": 1,
-      "全过": 113,
-      "缺组": 58
+      "全过": 125,
+      "缺组": 59
     },
     "场景": {
       "A": 21,
@@ -154,60 +157,60 @@
       "BD": 5,
       "C": 4,
       "CD": 47,
-      "D": 3,
-      "全过": 690,
-      "缺组": 71
+      "D": 4,
+      "全过": 707,
+      "缺组": 72
     }
   },
   "results": {
     "A": {
       "先导": {
-        "通过": 143
+        "通过": 155
       },
       "场景": {
         "夹具或报告": 10,
         "已复现差距": 8,
         "断言": 89,
         "超时": 12,
-        "通过": 768
+        "通过": 786
       }
     },
     "B": {
       "先导": {
-        "通过": 125
+        "通过": 137
       },
       "场景": {
         "夹具或报告": 2,
         "断言": 8,
         "超时": 6,
-        "通过": 847
+        "通过": 865
       }
     },
     "C": {
       "先导": {
         "夹具或报告": 1,
-        "通过": 145
+        "通过": 157
       },
       "场景": {
         "夹具或报告": 25,
         "已复现差距": 6,
         "断言": 104,
         "超时": 15,
-        "通过": 742
+        "通过": 760
       }
     },
     "D": {
       "先导": {
         "夹具或报告": 1,
-        "通过": 136
+        "通过": 149
       },
       "场景": {
-        "夹具或报告": 26,
+        "夹具或报告": 27,
         "断言": 28,
         "超时": 23,
-        "通过": 801
+        "通过": 819
       }
     }
   },
-  "rows": 1093
+  "rows": 1125
 }
