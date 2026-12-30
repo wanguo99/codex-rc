@@ -1,5 +1,11 @@
 # 来源、完整性与主线变化
 
+<a id="int-006"></a>
+
+## INT-006 · 098a0445
+
+INT-006 直接保存成功和版本冲突后重读相同列表都只能确认原提交。 以 `098a044597d59b95ac1a963c539bb341634911a4` 为准。[F21-034](../features/F21.md#f21-034)、[F21-035](../features/F21.md#f21-035)、[F21-040](../features/F21.md#f21-040)、[W15-131](../interactions/W15-02.md#w15-131)、[W15-158](../interactions/W15-02.md#w15-158)、[W15-165](../interactions/W15-02.md#w15-165)。历史断言、Rust 快照及来源保留原提交，新增[验证和限制](verification.md#int-006)单独记录。
+
 <a id="int-054"></a>
 
 ## INT-054 · a8653eed
