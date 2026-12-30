@@ -80,3 +80,11 @@ python3 -EsB integration/engineering.py "$pins" docs/acceptance/007/matrix.json 
 A 的 WebKit 模拟触摸在 `draft` 的 24 个检查点后出现 `FE3.account.scope` 页面错误。[相同条件复试](draft-touch-repeat.jsonl)再次完成到 `FE6.2.noReplay`，两轮都记录 `resize`、拦截数为零。按 INT-029 跟踪。该次失败发生在页面检查，不能将它当成草稿内容丢失证据。手动恢复失败提示的可见性另见 [INT-052](../../issues/INT-052.md)。
 
 B 的 Firefox 桌面 `availability-forbidden` 首次停在 `login`，没有取得业务检查点。[相同条件复试](availability-repeat.jsonl)完成四项。保留首轮，未判为额外权限差距。
+
+## 变更、设置和目标用量
+
+[变更](changes.jsonl)四组各有 12 个业务场景通过，[设置](settings.jsonl)各 24 个通过。两套检查分别包含 24 个通过的双端先导。
+
+[目标与用量](goals.jsonl)共 432 场，双端先导 24/24。业务结果 A、C 各 96/102，B、D 各 102/102。A 和 C 的 `goal-usage` 在三内核和两种视口均停在 W19-700。静默读取失败，切回前台读到目标后旧错误仍未消失。按 [INT-028](../../issues/initial.tsv) 将原版显示与新版分开跟踪，保留已拿到的用量隐藏检查。
+
+[复验](goal-usage-repeat.jsonl)中 A、C 同一位置各复现 6 场。C 的 Chromium 桌面先导另有一次未取得检查点和资源证明。[再起独立环境](goal-usage-control.jsonl)完成 15 个双端检查点，业务仍复现 W19-700。补测不改写首轮。
