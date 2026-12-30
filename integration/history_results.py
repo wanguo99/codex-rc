@@ -10,10 +10,10 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
-from batch import ROOT, read_pins, require
+from batch import FE, ROOT, read_pins, require
 from coverage_index import table
 from history_lab import LEDGER, entries, input_data, plan
-from observations import definitions, field
+from observations import DEFINITIONS, definitions, field, inputs_for
 from paired import ENGINES
 from scripts.build.common import digest
 
@@ -25,6 +25,35 @@ LOCATION = re.compile(
     r"(?:docs/web-feature-inventory/tests|scripts/frontend_acceptance|frontend/(?:src|tests))"
     r"/(?:[a-zA-Z0-9_-]+/)*[a-zA-Z0-9_-][a-zA-Z0-9_.-]*\.(?:mjs|js|ts|vue):[1-9]\d*(?::[1-9]\d*)?"
 )
+
+
+def active_interactions(number, pins, binding):
+    """Use only the active W identifiers, never another batch's test results."""
+    require(number in ("001", "007"), "Review browser history batch")
+    matrix, mapping = inputs_for(ROOT / "docs/acceptance" / number, pins)
+    require((mapping is None) == (number == "001"), "Wrong history inventory reference")
+    group = binding["group"]
+    require(group in ("A", "B"), "Expected a Python browser group")
+    proof = matrix["groups"][group]
+    require(
+        binding
+        == dict(
+            commit=pins[FE],
+            main=pins["main"],
+            batch=matrix["batch"],
+            group=group,
+            web=matrix["sources"]["frontend" if group == "A" else "rust-frontend"]["tree"],
+            python=matrix["sources"]["backend"]["tree"],
+            run=proof["run"],
+            sha256=proof["frontendSha256"],
+        ),
+        "History lab differs from the published build",
+    )
+    if mapping:
+        mapping = {**mapping, "fields": ["W", "替换终点"], "sha256": DEFINITIONS["interactions.tsv"]}
+    index = ROOT / "docs/comparison" / (mapping["number"] if mapping else number)
+    _, interactions, _ = definitions(index, include_units=mapping is None)
+    return {r["W"] for r in interactions if not field(r["替换终点"])}, mapping
 
 
 def read_selection(lab, binding, through, partial):
@@ -219,7 +248,7 @@ def pointers(row, records, runs, scope):
     return category, *[[str(v) for v in sorted(numbers)] for numbers in (direct, valid, excluded, routes)]
 
 
-def publish(out, binding, records, parents, report, data, partial, through, active):
+def publish(out, binding, records, parents, report, data, partial, through, active, *, mapping=None):
     src = report["source"]
     require(
         report["selected"]
@@ -232,6 +261,11 @@ def publish(out, binding, records, parents, report, data, partial, through, acti
         "Inconsistent source trees",
     )
     runs = report["runs"]
+    require(
+        runs.keys() == records.keys()
+        and data.keys() == report["summary"].keys() == report["sha256"].keys() == set(SCOPES),
+        "Incomplete browser history report",
+    )
     items = []
     counts = {}
     for name, r in records.items():
@@ -271,6 +305,8 @@ def publish(out, binding, records, parents, report, data, partial, through, acti
         privateDigests=report["sha256"],
         sha256={k: digest(out / k) for k in ("attempts.jsonl", "interactions.tsv")},
     )
+    if mapping:
+        result["mapping"] = mapping
     (out / "summary.json").write_text(json.dumps(result, indent=2, ensure_ascii=False, sort_keys=True) + "\n")
     print(binding["group"], len(items), json.dumps(kinds, ensure_ascii=False))
 
@@ -289,14 +325,24 @@ def main():
     matrix = args.matrix.resolve(strict=True)
     pins = read_pins(args.pins)
     _, lab, binding = input_data(pins, matrix, checkout, args.group)
+    active, mapping = active_interactions(args.pins.stem, pins, binding)
     records, parents = read_selection(lab, binding, args.through, args.partial)
     report, data = audit(checkout, lab, records, parents)
     _, _, again = input_data(pins, matrix, checkout, args.group)
     require(again == binding, "Source changed during audit")
     entries(lab, binding)
-    _, interactions, _ = definitions(ROOT / "docs/comparison" / args.pins.stem)
-    active = {r["W"] for r in interactions if not field(r["替换终点"])}
-    publish(args.out.resolve(), binding, records, parents, report, data, args.partial, args.through, active)
+    publish(
+        args.out.resolve(),
+        binding,
+        records,
+        parents,
+        report,
+        data,
+        args.partial,
+        args.through,
+        active,
+        mapping=mapping,
+    )
 
 
 if __name__ == "__main__":
