@@ -12,6 +12,12 @@ INT-054 旧回归在点击前覆盖全部控制响应，普通刷新可能抢先
 
 INT-048 复核控制期间短暂露出的断开前目录行会误触发清理和静默读取。 以 `c2b71612791fe4865ad1e2417ad61a268f38d250` 为准。[F18-058](../features/F18.md#f18-058)、[W19-282](../interactions/W19-03.md#w19-282)。历史断言、Rust 快照及来源保留原提交，新增[验证和限制](verification.md#int-048)单独记录。
 
+<a id="int-054-budget"></a>
+
+## INT-054 · bbe2dd90
+
+INT-054 原版上传新增约束使 JS/CSS 总量和工作台含控制器的 gzip 合计超过原预算。分开核对增量与最终产物。 以 `bbe2dd90640d035db860f544ba9e07bf56dba507` 为准。[F24-098](../features/F24.md#f24-098)。历史断言、Rust 快照及来源保留原提交，新增[验证和限制](verification.md#int-054-budget)单独记录。
+
 <a id="int-006"></a>
 
 ## INT-006 · 098a0445

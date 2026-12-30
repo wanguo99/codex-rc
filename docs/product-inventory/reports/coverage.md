@@ -12,6 +12,12 @@
 
 [增量表](../exports/source-delta.csv)新增 4 份文件的对象和摘要。重新接入后退出 Plan 遇到目标冲突时，延迟的旧目录不能清空本次目标草稿。 [专项核对](verification.md#int-048)仅覆盖本次修改。
 
+<a id="int-054-budget"></a>
+
+## INT-054 · bbe2dd90
+
+[增量表](../exports/source-delta.csv)新增 2 份文件的对象和摘要。核对原版上传目录复核及确认界面的体积增量，按实测调整合计预算，保留单块上限。 [专项核对](verification.md#int-054-budget)仅覆盖本次修改。
+
 <a id="int-006"></a>
 
 ## INT-006 · 098a0445
