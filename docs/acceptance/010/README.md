@@ -78,3 +78,5 @@ python3 -EsB integration/engineering.py integration/batches/010.json docs/accept
 [C](archive-C/summary.json) 和 [D](archive-D/summary.json) 各执行 2,283 个历史输入。C 首轮 612 个取得观察，1,671 个未取得。D 首轮 661 个取得观察，1,622 个未取得。对 3,293 个首败分别重放一次，两组各有 4 个取得观察。末次 C 仍有 1,667 个、D 仍有 1,618 个未取得观察。[首轮和重放](../../comparison/010/triage/rust/failures.tsv)按断点和证据类别区分。未取得观察可能来自历史前提、夹具、脚本或实际差异，不可直接按产品失败数计算。
 
 [与 007 逐项比对](../../comparison/010/triage/rust/changes.tsv)保留末次状态改变的 21 个输入。010 的 A、B 全量历史归档未完成，本处不作同批四组全量结论。
+
+[A、B 历史工作台](../../comparison/010/ui/README.md)已核对首轮、整组复验和拆分。每组首轮共 4,368 项，A 通过 4,162 项，B 通过 4,319 项，各跳过 1 项。预览挂载修订涉及的 16 条交互分内核列出直接与间接证据。
