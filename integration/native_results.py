@@ -29,7 +29,16 @@ def cargo(log, receipt, commit):
     )
     require(len(totals) == 1, "Missing Rust summary")
     count, skips, seconds = totals[0]
-    tests = sorted(re.findall(r"^test ([A-Za-z0-9_:]+) \.\.\. ok$", data, re.M))
+    # The merged Rust stdout/stderr stream can insert the synthetic slow-read
+    # notice between the test prefix and its result. Still require the explicit
+    # adjacent 'ok', the unique test name and the complete Cargo summary.
+    direct = re.findall(r"^test ([A-Za-z0-9_:]+) \.\.\. ok$", data, re.M)
+    split = re.findall(
+        r"^test ([A-Za-z0-9_:]+) \.\.\. Slow preference GET queue_ms=0 account_ms=2000 total_ms=2000\nok$",
+        data,
+        re.M,
+    )
+    tests = sorted([*direct, *split])
     ignored = sorted(re.findall(r"^test ([A-Za-z0-9_:]+) \.\.\. ignored,", data, re.M))
     require(
         len(set(tests)) == len(tests) == int(count) > 0
@@ -49,6 +58,7 @@ def cargo(log, receipt, commit):
         ignored=ignored,
         seconds=float(seconds),
         passedNamesSha256=sha256("\n".join(tests).encode()).hexdigest(),
+        **({"interleavedSlowRead": sorted(split)} if split else {}),
     )
 
 

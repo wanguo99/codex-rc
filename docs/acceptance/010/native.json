@@ -1,0 +1,53 @@
+{
+  "batch": "98c1af6c168e4b39a98d1f5aa26a67f4",
+  "cargo": [
+    {
+      "ignored": [
+        "store::import_personal::tests::python_reference",
+        "updates::download::tests::signer_download_interop",
+        "updates::journal::tests::installed_probe",
+        "updates::release::tests::signer_interop"
+      ],
+      "log": "0a34936266e491aa4d3eb772c626d503e1980c363ea78f267b4a6c737fbe0b3a",
+      "passed": 499,
+      "passedNamesSha256": "b2e86052c93399f2710e8f544505035bc60c9095c40708e5f25961d625898386",
+      "run": "20261230T031317Z-70e3165d88f146f7929b5b54646dfd52",
+      "seconds": 34.42
+    },
+    {
+      "ignored": [
+        "store::import_personal::tests::python_reference",
+        "updates::download::tests::signer_download_interop",
+        "updates::journal::tests::installed_probe",
+        "updates::release::tests::signer_interop"
+      ],
+      "interleavedSlowRead": [
+        "preferences::prompts::tests::validate_before_comparing_the_revision_and_count_trimmed_characters"
+      ],
+      "log": "9b672f182a16cbd533459625b414de5136998dd0645b78bd2a59290ac9104a3e",
+      "passed": 499,
+      "passedNamesSha256": "b2e86052c93399f2710e8f544505035bc60c9095c40708e5f25961d625898386",
+      "run": "20261230T031319Z-9414fa33fbab43b5a0c4a5dc40fb5a09",
+      "seconds": 27.34
+    }
+  ],
+  "filtered": {
+    "log": "2be7d910d58d9375207a969897b0b46585d6dad17069046d605438538b85223a",
+    "managedProbe": 5,
+    "personalImport": true,
+    "releaseChain": 8,
+    "releaseVectors": 16,
+    "runner": "0ca0e26cb89312a0ac2265e82b2ccf9dd497e5b7fffb0aa8f3a70a2a36e65a45"
+  },
+  "legacy": {
+    "capture": "2d96647d807934fa494c437bdf8b9ee732e308108092518f67f01a07ed56744c",
+    "exit": 0,
+    "explicitRustState": true,
+    "fixture": "be8bb93b175f4af256b581479259e1ac57dbebd4b4be0a6833ad7738a5583038",
+    "log": "17a6142bdce74751a74126fa4d3e3526c7e0a2fbf5fcb59c7f2f35b7ecf9a594",
+    "markerChecksPerSide": 5,
+    "run": "20261230T031750Z-1f826094186a44e39fe6ba6bbfaa2181",
+    "samples": 34,
+    "seconds": 19.7
+  }
+}
