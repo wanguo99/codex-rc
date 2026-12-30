@@ -285,3 +285,10 @@ F24-161 本次命中了[额外核对](../../scripts/portable-bundle-smoke.py#L50
 1. 旧首页和[保留资源读取](../../scripts/portable-bundle-smoke.py#L245)分别实际 GET 一次，均为 HTTPS 200。两次解压后的摘要同为 `b71dfce0a7785a93add5b96c1799d6b60e55d2c414cfab66b6007bc926fd140c`，与候选清单的 `previousIndexSha256` 不同。旧包信息核验提交及实际摘要，内存移除唯一构建标记后得到 `504dd87d263f3f2e2a4a2d075f94aed8a68a634f721f0032c20a1ac31576087f`。旧包重启后第三次 GET 与前两次相同。
 2. 只在第二轮的第二次成功回复交付校验函数前，在内存追加一个空格。第 504 行拒绝，未进入标记核验。另跑[原有函数反例](../../tests/test_build_diagnostics.py#L48)通过。没有改变包或服务内容。只跑普通升级可能使用已打标的相同摘要，届时不会进入本分支。
 3. 复验时在私有目录使用已验证的原版旧包和新版 `frontend/dist/portable-release.json`。用 `runpy.run_path` 加载本版 `scripts/portable-bundle-smoke.py`，在 `native_console()` 下调用 `verify(old_exe, private_root, *console, manifest=manifest)`，不传替换包。只观察 `httpx.Client.get` 返回的首页字节摘要和 `verify_packaged_predecessor` 调用次数。正例要求调用一次，内存反例要求零次。两次用不同临时状态，不记录请求身份或内容。
+
+<a id="fe13-domain-goal-fields"></a>
+### 工作台与目标操作
+
+[架构复核](frontend-architecture.md#fe13-frozen-architecture)补入依赖计数、三次修订的工作台比较和释放顺序。原架构检查 11/11，面板与弹窗单测 30/30，未使用静态检查推断运行时授权。
+
+[协同验收](frontend-fe13-collab.md#goal-intent)取本次 2556 个回放输入中 48 个做独立比对，复核目标生命周期与重拟的请求字段、回读及合成原生层记录。A、B 各 48/48。另跑原有 Python 用例 10/10 和 66 组非法字段。第 1260～1263 行是 F18-029、F18-101 的四条观察。原来只列服务来源的 14 项协同功能中，本组增加两项前端直接来源。未改统一清单状态。

@@ -74,3 +74,71 @@ FE11 对应清单 `da458a80`、产品 `d2da14d9`。FE0 至 FE10 的[历史记录
 - [偏好状态](../../rust-frontend/src/features/catalog/preferencesStore.ts)按派发时已知的目标修订去重。偏好账户的写入修订与目标刷新标记仍分别核对。
 
 上述边界的原始反例、负例与浏览器回归见[专项记录](frontend-fe13-acceptance.md#fe13-races)。Rust 端实际时序仍待独立联调。
+
+<a id="fe13-frozen-architecture"></a>
+
+## 2026-12-30 · FE13.15c · 固定候选的依赖和清理顺序
+
+以 `0c923c75e48a2a46974c0b2a0da5b3d4aef9e18b` 的 `rust-frontend` 为准。**面板生命周期已能独立验证，工作台仍集中协调跨模块状态。** 业务入口已有 19 个功能目录，均有公开的 `index.ts`。6 条跨功能的本地运行依赖均走公开入口。适配器之外直接引入底层请求的模块为零。架构检查器单测 11/11，身份静态预算为 16 处共 18 个调用或引用，[工作台面板](../../rust-frontend/tests/fe13/workspace-panels.test.mjs)和[弹窗](../../rust-frontend/tests/fe13/workspace-dialogs.test.mjs)合计 30/30。
+
+### 依赖复核
+
+[架构检查器](../../rust-frontend/scripts/check-architecture.mjs)处理 314 个 TypeScript 和 104 个 Vue 文件，包含按约定视作空节点的生成类型。按文件路径对去重。运行时以及计入类型的全图均未发现循环。静态图不含外部包、样式、公共文件或 Worker 的 URL 启动关系。另查[流程图入口](../../rust-frontend/src/flowchart.ts#L96)与[对应 Worker](../../rust-frontend/src/flowchartWorker.ts)，未见本地回边。
+
+| 依赖范围 | 全图边数 | 工作台直接依赖 | 从工作台可达的其他模块 |
+| --- | ---: | ---: | ---: |
+| 静态运行 | 754 | 51 | 206 |
+| 加入按需加载 | 792 | 51 | 289 |
+| 再加入类型 | 1354 | 58 | 314 |
+
+可达的模块计数不能推算初次下载量或运行请求数。实际分包与加载见[性能报告](frontend-fe13-performance.md#fe13-perf-frozen)。
+
+| 工作台同口径 | `80297ec4` | `1c34001d` | `0c923c75` |
+| --- | ---: | ---: | ---: |
+| 全文件行数 | 2608 | 2573 | 2609 |
+| Vue 编译绑定，含导入 | 568 | 562 | 567 |
+| 其中导入绑定 | 104 | 97 | 97 |
+| 显式 watch / computed 调用 | 8 / 28 | 8 / 28 | 8 / 31 |
+| 模板事件 / 属性绑定指令 | 121 / 305 | 121 / 305 | 121 / 308 |
+
+### 哪里仍然需要谨慎
+
+1. [工作台](../../rust-frontend/src/workspace/SessionWorkspace.vue)脚本 1526 行、模板 951 行。其次为[正文状态](../../rust-frontend/src/workspace/transcriptStore.ts) 866 行、[终端](../../rust-frontend/src/features/terminal/TerminalPane.vue) 785 行。面板抽取已把七处按需加载、关闭和失焦交给[协调模块](../../rust-frontend/src/workspace/workspacePanels.ts)和[通用加载器](../../rust-frontend/src/shared/ui/dialogLoader.ts)。模型、额度、历史和详情的选择与关闭由[会话弹窗](../../rust-frontend/src/workspace/sessionDialogs.ts)管理。各业务模块持有权限与触发意图，工作台将这些状态传给对应的协调器。
+2. [失效处理](../../rust-frontend/src/workspace/SessionWorkspace.vue#L261)延迟解析清理回调。第 929、1296、1416 行分别为会话管理、交互、目录协调传入有 27、22、24 个语法成员的配置对象。模块间无循环仍可能在通知回调中重复刷新。后续改变选择或权限时，需核对目标和代次失效、请求取消、交互撤下、草稿去留、终端和阅读清理的先后。
+3. [工作台适配器](../../rust-frontend/src/ports/workspace.ts#L19)组合 12 个接口和 5 个子端口。工作台脚本仍有 19 处 `props.adapter`。新增业务入口宜按消费方明确需要的读写范围。[操作记录](../../rust-frontend/src/application/commands/operationJournal.ts#L70)仍直接使用 `sessionStorage`，保留访问失败时的内存回退。跨设备恢复、身份隔离和持久化变更需一起检验。
+4. [运行时停止](../../rust-frontend/src/application/runtime/useWorkspaceRuntime.ts#L94)先中止生命期和当前作用域，再清理定时器并调用释放入口。[工作台释放](../../rust-frontend/src/workspace/runtime/workspaceLifetime.ts#L56)有重复保护，取消待处理读取和分页，清理额度、正文、实时连接和提示计时器。实际切换的独立订阅与堆采样见性能报告。短时夹具仍不能证明长期无泄漏。
+
+### 复算
+
+固定检出并按锁安装依赖后，在仓库根用 Bash 运行。Node 22.23.5、Vue 3.5.45、TypeScript 5.9.3。先直接运行未修改的检查，再经管道在内存中记录每次已解析的本地导入，输出文件数与 Vue 绑定数，以及上表三个层次和各自的计数。第二次检查要求违规明细为空。源文件、规则、预算和仓库内容都不改写。历史组件用相同编译器分别对各提交的脚本和模板计数。
+
+~~~bash
+set -euo pipefail
+cd rust-frontend
+npm run quality:architecture
+npm run test:auth-inventory
+node --test --test-concurrency=1 tests/fe13/workspace-{dialogs,panels}.test.mjs
+cd scripts
+{
+  sed '/if (runtime) graph.get(file).add(target)/i\      edges.push([file, target, !runtime ? 2 : ts.isCallExpression(node) ? 1 : 0])' check-architecture.mjs
+  cat <<'NODE'
+import { compileScript } from 'vue/compiler-sfc'
+const files = await collect()
+const edges = []
+assert.deepEqual(inspect(files, { checkTypeCycles: true }), {})
+const name = 'workspace/SessionWorkspace.vue'
+const { descriptor } = parse(files.get(name), { filename: name })
+const compiled = compileScript(descriptor, { id: 'metrics' })
+console.log(files.size, Object.keys(compiled.bindings).length)
+assert.ok(edges.length)
+for (const level of [0, 1, 2]) {
+  const graph = new Map([...files.keys()].map(file => [file, new Set()]))
+  for (const [from, to, kind] of edges) if (kind <= level) graph.get(from).add(to)
+  const seen = new Set([name])
+  for (const here of seen) for (const to of graph.get(here)) seen.add(to)
+  const count = [...graph.values()].reduce((n, list) => n + list.size, 0)
+  console.log(level, count, graph.get(name).size, seen.size - 1)
+}
+NODE
+} | node --input-type=module
+~~~
