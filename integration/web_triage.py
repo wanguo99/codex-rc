@@ -573,7 +573,14 @@ def run(a):
     require(not a.partial or not out.is_relative_to(ROOT), "Keep pilot reports private")
     inputs = {"A": a.a, "B": a.b}
     raw = {"A": a.raw_a, "B": a.raw_b}
-    if a.partial:
+    baseline = getattr(a, "baseline_only", False)
+    if baseline:
+        require(
+            not a.partial and not getattr(a, "partial_controls", False) and not a.b and not a.raw_b,
+            "A baseline requires complete inputs and no B reports",
+        )
+        inputs = {"A": a.a}
+    elif a.partial:
         inputs = {g: path for g, path in inputs.items() if path}
         require(inputs, "Specify at least one audited pilot archive")
     require(all(not paths or g in inputs for g, paths in raw.items()), "Private report without export")
@@ -602,6 +609,8 @@ def run(a):
     )
     if number == "007":
         meta["partialControls"] = partial_controls
+    if baseline:
+        meta["baselineOnly"] = True
     histories = {"A": {}, "B": {}}
     markers = {}
     for group, requested in inputs.items():
@@ -642,6 +651,8 @@ def run(a):
     data["priority-B.tsv"].sort()
     out.mkdir(mode=0o700)
     for name, fields in TABLES.items():
+        if baseline and name == "priority-B.tsv":
+            continue
         table(out / name, fields, data[name])
         meta["files"][name] = digest(out / name)
     with (out / "summary.json").open("x") as stream:
@@ -676,6 +687,9 @@ if __name__ == "__main__":
             help="Optional complete private runs, in recorded order",
         )
     parser.add_argument("--partial", action="store_true", help="Private pilot subsets only")
+    parser.add_argument(
+        "--baseline-only", action="store_true", help="Audit all original Web jobs without assuming a B result"
+    )
     parser.add_argument(
         "--partial-controls",
         action="store_true",

@@ -313,6 +313,74 @@ class WebTriage(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "pilot"):
             w.run(args)
 
+    def test_baseline_disallows_pilot_and_b_inputs(self):
+        with TemporaryDirectory() as tmp:
+            out = Path(tmp).resolve() / "results"
+            inputs = dict(
+                baseline_only=True,
+                partial=False,
+                raw_a=[],
+                raw_b=[],
+                a=None,
+                b=None,
+                evidence=out.parent,
+                out=out,
+            )
+            for extra in (dict(partial=True), dict(partial_controls=True), dict(b=out), dict(raw_b=[out])):
+                with self.subTest(extra=extra), self.assertRaisesRegex(ValueError, "A baseline"):
+                    w.run(SimpleNamespace(**(inputs | extra)))
+            self.assertFalse(out.exists())
+
+    def test_full_a_only_does_not_guess_peer_or_publish_b_priorities(self):
+        for number in ("001", "007"):
+            with self.subTest(number=number), TemporaryDirectory() as tmp, redirect_stdout(StringIO()):
+                path = Path(tmp).resolve()
+                args = SimpleNamespace(
+                    pins=w.ROOT / f"integration/batches/{number}.json",
+                    evidence=w.ROOT / "docs/acceptance" / number,
+                    a=path / "archive-A",
+                    b=None,
+                    raw_a=[],
+                    raw_b=[],
+                    out=path / "report",
+                    baseline_only=True,
+                    partial=False,
+                )
+                jobs = w.source(w.read_pins(args.pins))
+                rows = []
+                for line, (name, job) in enumerate(jobs.items(), 1):
+                    row = (
+                        failure(affected=list(job.expected)) if name == NAME else dict(match(name), labels={})
+                    )
+                    row.update(run=1, line=line, version="123", logSha256="a" * 64, rawSha256="b" * 64)
+                    rows.append(row)
+                runs = [
+                    dict(run=1, received=2556, failures=1, resultsSha256="c" * 64, snapshotSha256="d" * 64)
+                ]
+                publish(
+                    args.a,
+                    "A",
+                    binding_for(number, "A"),
+                    dict(requireAll=True, exit=1),
+                    runs,
+                    rows,
+                    {r["job"]: [r] for r in rows},
+                    [NAME],
+                    False,
+                )
+                with (
+                    patch.object(w, "source", return_value=jobs),
+                    patch.object(w, "controls", return_value=EMPTY),
+                ):
+                    w.run(args)
+                meta = json.loads((args.out / "summary.json").read_bytes())
+                self.assertTrue(meta["baselineOnly"])
+                self.assertFalse(meta["partial"])
+                self.assertEqual(set(meta["groups"]), {"A"})
+                self.assertEqual(meta["groups"]["A"]["comparison"], {"对照不全": 1})
+                self.assertEqual(set(meta["files"]), {"failures.tsv", "details.tsv"})
+                self.assertFalse((args.out / "priority-B.tsv").exists())
+
     def test_partial_pair_exports_reconcile_and_leave_unknown_text_private(self):
         for number in ("001", "007"):
             with self.subTest(number=number):
