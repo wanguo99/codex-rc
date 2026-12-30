@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { tagClickReads } from '../workspace/action-reads.mjs'
 import { withWorkspaceFixture } from '../workspace/fixture.mjs'
 import { loginWorkspace } from '../workspace/login.mjs'
 
@@ -83,39 +84,23 @@ function observe(page) {
 // denies this request alone and preserves its real device header.
 async function denyRetry(page, resume, activate, targets) {
   const url = '/api/v2/targets'
-  const flag = 'x-fixture-resume-check'
-  await resume.evaluate(
-    (el, { url, flag }) => {
-      el.addEventListener(
-        'click',
-        () => {
-          const send = window.fetch.bind(window)
-          window.fetch = (input, init) => {
-            if (init?.method !== 'GET' || new URL(input, location.href).pathname !== url)
-              return send(input, init)
-            window.fetch = send
-            const headers = new Headers(init.headers)
-            headers.set(flag, '1')
-            return send(input, { ...init, headers })
-          }
-        },
-        { capture: true, once: true },
-      )
-    },
-    { url, flag },
-  )
+  const tagged = await tagClickReads(resume, [url])
   const items = targets.map((t) => (t.id === 'west' ? { ...t, manageable: false } : t))
-  const tagged = (req) => req.headers()[flag] === '1'
-  const reject = (route) => (tagged(route.request()) ? route.fulfill({ json: { items } }) : route.fallback())
+  const reject = (route) => {
+    if (!tagged(route.request())) return route.fallback()
+    return route.fulfill({ json: { items } })
+  }
   await page.route('**' + url, reject)
   try {
     const [reply] = await Promise.all([
       page.waitForResponse((r) => path(r) === url && tagged(r.request())),
       activate(resume),
     ])
+    assert.equal(reply.request().method(), 'GET')
     assert.equal(reply.request().headers()['x-rc-device'], 'fixture-device')
     assert.equal(reply.status(), 200)
     assert.equal((await reply.json()).items.find((t) => t.id === 'west').manageable, false)
+    return tagged
   } finally {
     await page.unroute('**' + url, reject)
   }
@@ -208,6 +193,7 @@ async function exercise(ctx, touch, state) {
   assert.deepEqual(original, receipt(first.postDataJSON().operationId, state))
   const historyUrl = target + '/operations/' + original.operationId
   const expected = [original]
+  let denialRead
   if (state === 'unknown') {
     await alert.filter({ hasText: '操作结果待核对，请勿重复提交。' }).waitFor()
     const check = button(page, '核对恢复操作')
@@ -248,7 +234,7 @@ async function exercise(ctx, touch, state) {
     )
     await readOnly(true)
     // A review clears the block. A later H045 denial must still prevent H105.
-    await denyRetry(page, resume, activate, ctx.targets)
+    denialRead = await denyRetry(page, resume, activate, ctx.targets)
     await alert.filter({ hasText: '当前设备没有此操作权限。' }).waitFor()
   } else {
     await alert.filter({ hasText: '后台未执行此操作，请刷新会话状态。' }).waitFor()
@@ -276,6 +262,8 @@ async function exercise(ctx, touch, state) {
   const second = await submit(expected)
   const success = await second.response()
   assert.equal(success.status(), 200)
+  // The denial marker must not leak to the next successful recovery.
+  if (denialRead) assert.deepEqual(calls.filter(denialRead).map(path), ['/api/v2/targets'])
   const value = await success.json()
   assert.deepEqual(
     [value.targetId, value.threadId, value.operationId, value.action, value.state],

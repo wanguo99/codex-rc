@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { once } from 'node:events'
+import { tagClickReads } from './action-reads.mjs'
 import { withWorkspaceFixture } from './fixture.mjs'
 import { loginWorkspace } from './login.mjs'
 import { onNextMessagePreflight } from './message-preflight.mjs'
@@ -203,12 +204,17 @@ for (const removed of [false, true])
         await rejected.click()
         const retry = page.getByRole('button', { name: '重新发送', exact: true })
         await retry.waitFor()
-        const directory = '**/api/v2/targets'
+        const directory = '/api/v2/targets'
+        const controlPath = directory + '/east/threads/shared/control'
+        const tagged = await tagClickReads(retry, [directory, controlPath])
+        const responseFor = (path) => (r) => new URL(r.url()).pathname === path && tagged(r.request())
         const later = Promise.withResolvers()
         let reads = 0
         // Only H045 rejects this binding. H086 and the WebSocket still name the
         // previous epoch. Hold all later reads until the revocation is visible.
-        await page.route(directory, async (route) => {
+        await page.route('**' + directory, async (route) => {
+          // A refresh after the rejected send may still be in flight.
+          if (!reads && !tagged(route.request())) return route.fallback()
           if (++reads === 1) {
             const items = targets.flatMap((target) =>
               target.id !== 'east' ? [target] : removed ? [] : [{ ...target, manageable: false }],
@@ -220,12 +226,14 @@ for (const removed of [false, true])
         })
         try {
           const [directoryRead, control] = await Promise.all([
-            page.waitForResponse(directory),
-            page.waitForResponse('**/targets/east/threads/shared/control'),
+            page.waitForResponse(responseFor(directory)),
+            page.waitForResponse(responseFor(controlPath)),
             retry.click(),
           ])
           assert.equal(directoryRead.status(), 200)
           assert.equal(control.status(), 200)
+          for (const reply of [directoryRead, control])
+            assert.equal(reply.request().headers()['x-rc-device'], 'fixture-device')
           await sessionRow('项目 A').waitFor({ state: 'detached' })
           assert.equal(await history.count(), 0)
           assert.equal(await preview.count(), 0)

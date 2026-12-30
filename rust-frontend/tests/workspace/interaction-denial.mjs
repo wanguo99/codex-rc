@@ -113,23 +113,35 @@ for (const status of [403, 404]) {
         await input.fill('此草稿必须随撤权清理')
         const stale = Promise.withResolvers()
         const fresh = Promise.withResolvers()
-        let denied = false
+        let phase = 'setup'
+        const directory = (url) => url.pathname === '/api/v2/targets'
         const historyPage = (url) => url.pathname.endsWith('/west/threads')
         await page.route(catalog, async (route) => {
-          if (denied) await fresh.promise
-          else if (historyPage(new URL(route.request().url()))) await stale.promise
+          const url = new URL(route.request().url())
+          if (phase === 'denied') await fresh.promise
+          else if (phase === 'refresh' && directory(url)) phase = 'history'
+          else if (phase === 'history' && historyPage(url)) await stale.promise
           return route.fallback()
         })
         try {
-          const oldRead = page.waitForRequest((request) => historyPage(new URL(request.url())))
+          // Let any earlier refresh finish. Only hold west history after
+          // the new directory read, or we could block east's replacement.
+          const oldRead = page.waitForRequest(
+            (request) => phase === 'history' && historyPage(new URL(request.url())),
+          )
+          phase = 'refresh'
           versions.east.epoch = 'east-two'
           ctx.publish()
-          await oldRead
+          const key = JSON.stringify(['east', versions.east.epoch, 'shared'])
+          const peer = sessionRow('项目 A').and(page.locator(`[data-session-key='${key}']`))
+          await Promise.all([oldRead, peer.waitFor()])
           await page.route(detail, (route) => {
-            denied = true
+            phase = 'denied'
             return route.fulfill({ status, json: { detail: 'denied' } })
           })
-          const reread = page.waitForRequest('**/api/v2/targets')
+          const reread = page.waitForRequest(
+            (request) => phase === 'denied' && directory(new URL(request.url())),
+          )
           versions.west.revision++
           ctx.publish()
           const warning = page.getByText('会话授权已变化，正在重新核对目录。', { exact: true })
@@ -144,6 +156,7 @@ for (const status of [403, 404]) {
           assert.equal(await card.count(), 0)
           assert.equal(await warning.isVisible(), true)
           assert.equal(await sessionRow('项目 A').count(), 1)
+          assert.equal(await peer.count(), 1)
           await page.unroute(detail)
           fresh.resolve()
           await row.waitFor()
