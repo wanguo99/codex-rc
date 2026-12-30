@@ -64,3 +64,14 @@ python3 -EsB integration/selection_015.py publish integration/batches/015.json "
 [单独观察页面撤下](dismiss.jsonl)时，B 的 6 次和 D 的 4 次完成。D 的 Chromium 桌面未形成有效报告，触摸未通过断言。[两次重放](dismiss-repeat.jsonl)均完成。达到撤下条件不等同于通过原有 W19-274 的编辑器要求。
 
 [D 的另两次预检重放](preflight-repeat.jsonl)在 Chromium、Firefox 触摸均完成。上述五个文件合计含 28 条通过的双设备先导，先导未计作业务结论。
+
+## 23 类相邻检查
+
+[288 条首轮记录](adjacent.jsonl)取同批 B、D 各自单文件，每组各 23 类业务 × 3 内核 × 2 视口，另有 6 次先导。覆盖目录与可用状态、草稿、待办、回执、目标权限、计划，以及发送的目标绑定、修订和权限变化。B 首轮 138/144 通过，D 首轮 136/144 通过，12 次先导全部通过。按组、场景、内核、视口、批号和运行号与上节的复验一一匹配。
+
+| 首轮未通过 | 原始位置 | 对应复验 |
+| --- | --- | --- |
+| B、D 的管理范围变化各 6 次 | 通过 `FE8.limits.enabled` 后等待超时 | 12 次仍未通过，保留 INT-044 |
+| D Chromium 与 Firefox 触摸各 1 次发送前预检 | 通过 `FE8.H088.goal` 后等待超时 | 2 次均通过，保留 INT-045 的首次等待中断 |
+
+另做的撤下观察使用另一套断言，单独计数。使用[同批执行入口](../../../integration/paired.py)和[汇总工具](../../../integration/rollup.py)时，按各文件的 `case`、`engine`、`view` 选取输入并保留两个独立运行目录。
