@@ -5,6 +5,7 @@ export { ApiError, definitelyNotSent, isStubResponse } from './reply'
 
 const MAX_READ_BACKOFF_MS = 5000
 const LOGIN_CHANGED = '登录会话已变化。'
+const MUTATION_UNAVAILABLE = '连接状态待核对，请恢复后重新操作。'
 const loginChanged = () => new ApiError(LOGIN_CHANGED, 409)
 let scopeGeneration = 0
 // Detached views may still have mutations in flight. Block an automatic
@@ -224,7 +225,7 @@ export async function request<T>(
   async function attempt(): Promise<T> {
     if (started !== scopeGeneration) throw loginChanged()
     if (!readOnly && !publicRequest && path !== '/api/v2/auth/password' && !mutationReady?.())
-      throw beforeDispatch('连接状态待核对，请恢复后重新操作。', operationId)
+      throw beforeDispatch(MUTATION_UNAVAILABLE, operationId)
     if (signal?.aborted) {
       if (readOnly) throw signal.reason ?? new DOMException('Read cancelled', 'AbortError')
       throw beforeDispatch('操作已取消，未发送。', operationId)
@@ -362,14 +363,15 @@ export async function request<T>(
 export async function uploadFile<T>(
   path: string,
   file: File,
+  version: string,
   signal: AbortSignal,
   progress: (sent: number) => void,
 ): Promise<T> {
   const started = scopeGeneration
   const expectedDevice = sessionDevice
   if (!expectedDevice || !path.startsWith('/api/v2/')) throw loginChanged()
-  if (!mutationReady?.()) throw new ApiError('连接状态待核对，请恢复后重新操作。', 403)
-  if (signal.aborted) throw signal.reason
+  if (!mutationReady?.()) throw new ApiError(MUTATION_UNAVAILABLE, 403)
+  signal.throwIfAborted()
   pendingWrites++
   return new Promise<T>((resolve, reject) => {
     const xhr = new XMLHttpRequest()
@@ -379,6 +381,7 @@ export async function uploadFile<T>(
     xhr.responseType = 'json'
     xhr.setRequestHeader('X-RC-Device', expectedDevice)
     xhr.setRequestHeader('X-RC-File-Name', encodeURIComponent(file.name))
+    xhr.setRequestHeader('X-RC-Project-Directory-Version', version)
     xhr.setRequestHeader('Content-Type', 'application/octet-stream')
     xhr.upload.onprogress = (event) => {
       if (started === scopeGeneration && !signal.aborted) progress(event.loaded)
@@ -399,6 +402,7 @@ export async function uploadFile<T>(
             value: xhr.response,
             header: (name) => xhr.getResponseHeader?.(name) ?? null,
             file,
+            version,
           }),
         )
       } catch (error) {

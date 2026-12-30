@@ -1,30 +1,26 @@
 import { onScopeDispose, ref, shallowRef, watch, type Ref } from 'vue'
-import type { ProjectFilePort } from '../../ports/projectFiles'
+import type { ProjectDirectory, ProjectFilePort } from '../../ports/projectFiles'
 import { sessionRefKey, type SessionRef } from '../../domain/scope'
 import { limits } from '../../domain/composer'
 
 type Overflow = { file: File; reason: string }[]
+type Choice = { scope: SessionRef; directory: ProjectDirectory }
+
 export function useProjectFileUpload(
   picker: Readonly<Ref<HTMLInputElement | null>>,
   selection: () => SessionRef | null,
   allowed: () => boolean,
-  upload: ProjectFilePort['uploadProjectFile'],
-  directory?: () => string | undefined,
-  checking?: () => boolean,
-  readDirectory?: ProjectFilePort['readProjectDirectory'],
+  port: ProjectFilePort,
+  directory: () => ProjectDirectory | undefined,
+  checking: () => boolean,
 ) {
   const options = ref(false)
   const fileName = ref('')
   const progress = ref<number | null>(null)
   const note = ref('')
   const error = ref(false)
-  const offer = shallowRef<{
-    scope: SessionRef
-    items: Overflow
-    cwd: string
-    returnTo?: HTMLElement
-  } | null>(null)
-  let chosenFor: { scope: SessionRef; cwd?: string } | null = null
+  const offer = shallowRef<(Choice & { items: Overflow; returnTo?: HTMLElement }) | null>(null)
+  let chosenFor: Choice | null = null
   let active: AbortController | null = null
   const key = (scope: SessionRef | null) => scope && sessionRefKey(scope)
 
@@ -56,10 +52,10 @@ export function useProjectFileUpload(
 
   // H086, operations and the directory settle together. The previously
   // displayed directory cannot authorize a file while that read is pending.
-  function waitForControl(pending: () => boolean, signal: AbortSignal) {
+  function waitForControl(signal: AbortSignal) {
     return new Promise<void>((resolve) => {
       const unwatch = watch(
-        pending,
+        checking,
         (reading) => {
           if (!reading) finish()
         },
@@ -77,9 +73,9 @@ export function useProjectFileUpload(
   function choose() {
     if (!allowed() || active) return
     const scope = selection()
-    const cwd = directory?.()
-    if (!scope || (directory && !cwd)) return
-    chosenFor = { scope, cwd }
+    const original = directory()
+    if (!scope || !original) return
+    chosenFor = { scope, directory: original }
     options.value = false
     picker.value?.click()
   }
@@ -89,19 +85,18 @@ export function useProjectFileUpload(
     input.value = ''
     const choice = chosenFor
     chosenFor = null
-    if (choice) void send(choice.scope, files, choice.cwd)
+    if (choice) void send(choice, files)
   }
-  function confirm(cwd: string | undefined) {
+  function confirm() {
     const pending = offer.value
     offer.value = null
-    if (pending && pending.cwd === cwd)
+    if (pending)
       void send(
-        pending.scope,
+        pending,
         pending.items.map((item) => item.file),
-        pending.cwd,
       )
   }
-  async function send(scope: SessionRef, files: File[], cwd?: string) {
+  async function send({ scope, directory: original }: Choice, files: File[]) {
     if (!files.length || !allowed() || active || key(scope) !== key(selection())) return
     const invalid = files.find((file) => !file.size || file.size > limits.projectFileBytes)
     if (invalid) {
@@ -110,6 +105,7 @@ export function useProjectFileUpload(
       return
     }
     const controller = (active = new AbortController())
+    const { signal } = controller
     error.value = false
     note.value = ''
     let done = 0
@@ -118,41 +114,39 @@ export function useProjectFileUpload(
         fileName.value = (files.length > 1 ? done + 1 + '/' + files.length + ' · ' : '') + file.name
         progress.value = 0
         const changed = '工作目录已变化，请重新选择。'
-        let verify = readDirectory
+        let verified = false
         if (!done) note.value = '正在核对工作目录…'
         for (;;) {
-          controller.signal.throwIfAborted()
+          signal.throwIfAborted()
           if (active !== controller || !allowed() || key(scope) !== key(selection())) return
-          if (checking?.()) {
-            await waitForControl(checking, controller.signal)
+          if (checking()) {
+            await waitForControl(signal)
             continue
           }
-          if (directory && (!cwd || directory() !== cwd)) throw new Error(changed)
-          if (!verify) break
-          // H101 resolves the directory on the server. Re-read H086 for
-          // each original even if no directory notification has arrived.
-          const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(15000)])
-          const current = await verify(scope, signal)
-          signal.throwIfAborted()
-          if (current !== cwd) throw new Error(changed)
-          verify = undefined
+          if (directory() !== original) throw new Error(changed)
+          if (verified) break
+          // H086 can veto a choice, never rebind it. Recheck the live view
+          // after the read, then send only the original version for H101 to check.
+          const read = AbortSignal.any([signal, AbortSignal.timeout(15000)])
+          const current = await port.readProjectDirectory(scope, read)
+          read.throwIfAborted()
+          if (current?.cwd !== original.cwd || current.version !== original.version) throw new Error(changed)
+          verified = true
         }
         if (!done) note.value = ''
-        const receipt = await upload(scope, file, controller.signal, (sent) => {
-          if (active === controller && !controller.signal.aborted)
+        const receipt = await port.uploadProjectFile(scope, file, original.version, signal, (sent) => {
+          if (active === controller && !signal.aborted)
             progress.value = Math.min(100, Math.round((sent / file.size) * 100))
         })
         if (active !== controller) return
-        controller.signal.throwIfAborted()
+        signal.throwIfAborted()
         done++
-        note.value =
-          files.length === 1
-            ? '已上传到工程目录 · ' + receipt.name
-            : '已上传到工程目录 ' + done + '/' + files.length + ' · ' + receipt.name
+        const count = files.length > 1 ? ' ' + done + '/' + files.length : ''
+        note.value = '已上传到工程目录' + count + ' · ' + receipt.name
       }
     } catch (e) {
       if (active === controller) {
-        error.value = !controller.signal.aborted
+        error.value = !signal.aborted
         note.value =
           '已完成 ' +
           done +
@@ -161,7 +155,7 @@ export function useProjectFileUpload(
           '，已停止 · ' +
           files[done].name +
           ' · ' +
-          (controller.signal.aborted
+          (signal.aborted
             ? '已取消上传，如有需要请核对目标目录。'
             : e instanceof Error
               ? e.message

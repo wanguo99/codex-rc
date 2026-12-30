@@ -294,6 +294,34 @@ test('a file read cannot reach another selected thread or send a message', async
   })
 })
 
+for (const [kind, projectDirectoryVersion] of [
+  ['missing', undefined],
+  ['null', null],
+  ['invalid', 'A'.repeat(64)],
+]) {
+  test('project upload disabled with drafts and attachments available · ' + kind + ' directory version', () =>
+    chat(
+      async ({ page, editor, commandWrites }) => {
+        const uploads = []
+        page.on('request', (request) => {
+          if (request.url().includes('/project-files?')) uploads.push(request.method())
+        })
+        const toggle = page.getByRole('button', { name: '更多附件选项' })
+        assert.ok(await toggle.isDisabled())
+        await editor.fill('保留普通草稿')
+        await attachFile(page)
+        await page.locator('.attached-file').getByText('fixture.txt').waitFor()
+        assert.ok(await toggle.isDisabled())
+        assert.equal(await editor.inputValue(), '保留普通草稿')
+        assert.deepEqual([uploads, commandWrites], [[], []])
+      },
+      ({ controls }) => {
+        controls.controlStatusOverride = { projectDirectoryVersion }
+      },
+    ),
+  )
+}
+
 test('overflow offers only excess originals, respects cancel and uploads in order without sending', async () => {
   await chat(async ({ page, editor, assetServer, commandWrites }) => {
     await editor.fill('保留的指令')
@@ -301,8 +329,9 @@ test('overflow offers only excess originals, respects cancel and uploads in orde
     assetServer.serveApi(async (route) => {
       const req = route.request()
       const name = decodeURIComponent(req.headers()['x-rc-file-name'])
-      uploads.push([name, req.postDataBuffer().length])
-      await route.fulfill({ status: 201, json: { name, size: req.postDataBuffer().length } })
+      const size = req.postDataBuffer().length
+      uploads.push([name, size, req.headers()['x-rc-project-directory-version']])
+      await route.fulfill({ status: 201, json: { name, size, projectDirectoryVersion: 'a'.repeat(64) } })
     })
     await page.route('**/project-files?*', (route) => route.continue())
     const pick = async (files) => {
@@ -325,8 +354,8 @@ test('overflow offers only excess originals, respects cancel and uploads in orde
     await offer.getByRole('button', { name: '上传原文件' }).click()
     await page.getByText(/已上传到工程目录 2\/2/).waitFor()
     assert.deepEqual(uploads, [
-      ['fixture.log', 1048576],
-      ['second.txt', 1048576],
+      ['fixture.log', 1048576, 'a'.repeat(64)],
+      ['second.txt', 1048576, 'a'.repeat(64)],
     ])
     await page.locator('.attached-file').getByText('small.txt').waitFor()
     assert.equal(await editor.inputValue(), '保留的指令')
@@ -371,8 +400,9 @@ test('project multi-select stops at the first failed upload', async () => {
       async (route) => {
         const name = route.request().headers()['x-rc-file-name']
         names.push(name)
+        assert.equal(route.request().headers()['x-rc-project-directory-version'], 'a'.repeat(64))
         if (names.length === 2) return route.fulfill({ status: 409, json: { detail: 'fixture conflict' } })
-        await route.fulfill({ status: 201, json: { name, size: 3 } })
+        await route.fulfill({ status: 201, json: { name, size: 3, projectDirectoryVersion: 'a'.repeat(64) } })
       },
     )
     await page.getByRole('button', { name: '更多附件选项' }).click()

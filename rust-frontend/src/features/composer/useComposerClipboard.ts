@@ -4,15 +4,16 @@ import { composerText } from '../../domain/composer'
 import { pastedFiles, readComposerClipboard } from './composerClipboard'
 
 export function useComposerClipboard(
-  props: { disabled: boolean; canPasteFiles?: boolean },
+  props: { disabled: boolean; pasteFiles?: (files: Blob[]) => void },
   draft: Ref<string>,
   area: Ref<HTMLTextAreaElement | null>,
-  attach: (files: Blob[]) => void,
 ) {
   const pasteBusy = ref(false),
     cutBusy = ref(false),
     pasteNote = ref('')
   let mounted = true
+  const unavailable = '当前暂不能添加附件，请稍后重试。'
+  const busy = () => props.disabled || pasteBusy.value || cutBusy.value
 
   onBeforeUnmount(() => {
     mounted = false
@@ -21,24 +22,26 @@ export function useComposerClipboard(
     const files = pastedFiles(event.clipboardData)
     if (!files.length) return // preserve the browser's ordinary text paste
     event.preventDefault()
-    if (props.disabled || !props.canPasteFiles || pasteBusy.value || cutBusy.value) {
-      pasteNote.value = '当前暂不能添加附件，请稍后重试。'
+    if (busy() || !props.pasteFiles) {
+      pasteNote.value = unavailable
       return
     }
     pasteNote.value = ''
-    attach(files)
+    props.pasteFiles(files)
   }
   async function pasteText() {
     // The clipboard is read only in direct response to this button. It is never sent automatically.
     const input = area.value
-    if (!input || props.disabled || pasteBusy.value || cutBusy.value) return
+    if (!input || busy()) return
     const before = draft.value
     const start = input.selectionStart ?? before.length
     const end = input.selectionEnd ?? start
     pasteNote.value = ''
     pasteBusy.value = true
     try {
-      const result = await readComposerClipboard(!!props.canPasteFiles)
+      // Keep the handler bound to the selection at the time of the click.
+      const attach = props.pasteFiles
+      const result = await readComposerClipboard(!!attach)
       const content = result.text.replace(/\r\n?/g, '\n')
       if (!mounted || props.disabled || area.value !== input) return
       if (draft.value !== before) {
@@ -46,8 +49,8 @@ export function useComposerClipboard(
         return
       }
       if (result.files.length) {
-        if (!props.canPasteFiles) {
-          pasteNote.value = '当前暂不能添加附件，请稍后重试。'
+        if (!attach || !props.pasteFiles) {
+          pasteNote.value = unavailable
           return
         }
         attach(result.files)
@@ -84,7 +87,7 @@ export function useComposerClipboard(
   async function cutAll() {
     const input = area.value
     const before = draft.value
-    if (!input || !before || props.disabled || pasteBusy.value || cutBusy.value) return
+    if (!input || !before || busy()) return
     cutBusy.value = true
     pasteNote.value = ''
     try {

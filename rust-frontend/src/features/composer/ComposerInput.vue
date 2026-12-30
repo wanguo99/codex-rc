@@ -19,10 +19,10 @@ const props = defineProps<{
   hasOlderInputs?: boolean
   templateLibrary?: PromptLibrary
   libraryOnly?: boolean
-  canPasteFiles?: boolean
+  pasteFiles?: (files: Blob[]) => void
   messageState?: ReturnType<typeof composerText>
 }>()
-const emit = defineEmits<{ keydown: [KeyboardEvent]; sendTemplate: [text: string]; pasteFiles: [Blob[]] }>()
+const emit = defineEmits<{ keydown: [KeyboardEvent]; sendTemplate: [text: string] }>()
 const area = ref<HTMLTextAreaElement | null>(null)
 
 const templateTrigger = ref<HTMLButtonElement | null>(null)
@@ -55,7 +55,6 @@ const { pasteInEditor, pasteText, cutAll, pasteBusy, cutBusy, pasteNote } = useC
   props,
   draft,
   area,
-  (files) => emit('pasteFiles', files),
 )
 const { singleLine, scheduleResize } = useEditorGeometry(area)
 const {

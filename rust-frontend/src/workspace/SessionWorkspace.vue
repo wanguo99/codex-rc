@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { useWorkspaceNotifications } from '../application/runtime/useWorkspaceNotifications'
 import { useWorkspaceRuntime } from '../application/runtime/useWorkspaceRuntime'
 import { useEnvironmentRuntime } from '../application/runtime/useEnvironmentRuntime'
@@ -10,6 +10,7 @@ import { useTerminalWorkspace } from '../features/terminal'
 import type { TerminalPort } from '../ports/terminal'
 import { useTerminalEnabled } from '../shared/browser/deployment'
 import type { WorkspaceAdapter } from '../ports/workspace'
+import type { ProjectDirectory } from '../ports/projectFiles'
 import type { PendingIndexSnapshot } from '../ports/interactions'
 import {
   onlineManagedTarget,
@@ -726,12 +727,22 @@ const {
 const projectUploadReady = computed(
   () => !!selected.value && !archived.value && !!commands.control.value?.permitted && writeReady(),
 )
-// A newer active page can already be visible while a previous control read
-// is pending. Neither source on its own can move an existing file selection.
-const projectDirectory = computed(() => {
-  const cwd = commands.control.value?.thread.cwd
-  return cwd === current.value?.thread.cwd ? cwd : undefined
-})
+const current = computed(() => (selected.value ? currentRow(selected.value) : undefined))
+// Keep identity through identical refreshes. A visible change, even a switch
+// back to the same path and version, must retire every old file choice.
+const projectDirectory = shallowRef<ProjectDirectory>()
+watch(
+  [
+    () => current.value?.thread.cwd,
+    () => commands.control.value?.thread.cwd,
+    () => commands.control.value?.projectDirectoryVersion,
+    () => commands.control.value?.thread.id === selected.value?.threadId,
+  ],
+  ([listed, cwd, version, matches]) => {
+    projectDirectory.value = matches && cwd && cwd === listed && version ? { cwd, version } : undefined
+  },
+  { immediate: true, flush: 'sync' },
+)
 
 const attachments = useAttachments(
   drafts,
@@ -764,7 +775,6 @@ const {
   chooseAttachment,
   removeAttachment,
   addAttachments,
-  pasteFiles,
 } = attachments
 
 function observeInputAccount(scope: EnvironmentScope, account: string | null) {
@@ -897,7 +907,6 @@ const {
   changeArchiveMode,
   pruneSelection,
 } = batchController
-const current = computed(() => (selected.value ? currentRow(selected.value) : undefined))
 const {
   lifecycleError,
   management,
@@ -2011,8 +2020,7 @@ onBeforeUnmount(runtime.stop)
             "
             :can-send-template="inputReady"
             :message-state="messageInput"
-            :can-paste-files="inputReady"
-            @paste-files="pasteFiles"
+            :paste-files="inputReady ? attachments.pasteFiles : undefined"
             :input-history="inputHistory"
             :has-older-inputs="!!transcript?.nextCursor"
             :load-input-history="loadInputHistory"
@@ -2035,25 +2043,19 @@ onBeforeUnmount(runtime.stop)
                   aria-label="更多附件选项"
                   title="更多附件选项"
                   :aria-expanded="projectFileOptions"
-                  :disabled="!projectUploadReady || attachmentReading || projectFileProgress !== null"
+                  :disabled="
+                    !projectUploadReady ||
+                    !projectDirectory ||
+                    attachmentReading ||
+                    projectFileProgress !== null
+                  "
                   @click="projectFileOptions = !projectFileOptions"
                 >
-                  <svg
-                    viewBox="0 0 16 16"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="1.7"
-                    aria-hidden="true"
-                    focusable="false"
-                  >
-                    <path d="m4 6 4 4 4-4" stroke-linecap="round" stroke-linejoin="round" />
-                  </svg>
+                  ▾
                 </button>
-                <div v-if="projectFileOptions" class="attachment-upload-options">
-                  <button class="outline" :disabled="!projectDirectory" @click="chooseProjectFile">
-                    上传到工程目录
-                  </button>
-                  <small v-if="!projectDirectory">工作目录待核对</small>
+                <div v-if="projectFileOptions && projectDirectory" class="attachment-upload-options">
+                  <code>{{ projectDirectory.cwd }}</code>
+                  <button class="outline" @click="chooseProjectFile">上传到工程目录</button>
                 </div>
               </div>
             </template>
@@ -2182,20 +2184,16 @@ onBeforeUnmount(runtime.stop)
       <header class="dialog-header"><h2>改为上传到工程目录？</h2></header>
       <div class="dialog-body" style="overflow-wrap: anywhere">
         <p>以下原文件将写入 {{ label(uploadOffer.scope.target) }} 的工作目录，同名文件不会覆盖。</p>
-        <code>{{ uploadOffer.cwd }}</code>
+        <code>{{ uploadOffer.directory.cwd }}</code>
         <ul>
           <li v-for="({ file, reason }, i) in uploadOffer.items" :key="i">{{ file.name }} · {{ reason }}</li>
         </ul>
-        <p>上传后可在消息中让 Codex 按文件名读取。不会自动发送消息。</p>
+        <p v-if="offerDisabled" role="alert" class="error">工作目录已变化，请取消并重新选择文件。</p>
+        <p v-else>上传后可在消息中让 Codex 按文件名读取。不会自动发送消息。</p>
       </div>
       <footer class="dialog-footer">
         <button ref="cancelOffer" class="outline" @click="uploadOffer = null">取消</button>
-        <button
-          ref="confirmOffer"
-          class="primary"
-          :disabled="offerDisabled"
-          @click="confirmUpload(projectDirectory)"
-        >
+        <button ref="confirmOffer" class="primary" :disabled="offerDisabled" @click="confirmUpload">
           上传原文件
         </button>
       </footer>
@@ -2581,10 +2579,6 @@ onBeforeUnmount(runtime.stop)
   border-top-left-radius: 0;
   border-bottom-left-radius: 0;
 }
-.attachment-upload-toggle svg {
-  width: 12px;
-  height: 12px;
-}
 .attachment-upload-options {
   position: absolute;
   bottom: calc(100% + 0.3rem);
@@ -2593,6 +2587,15 @@ onBeforeUnmount(runtime.stop)
   white-space: nowrap;
   background: var(--surface-soft);
   border-radius: 0.5rem;
+}
+.attachment-upload-options code {
+  display: block;
+  max-width: min(24rem, 65vw);
+  max-height: 6rem;
+  padding: 0.4rem;
+  white-space: pre-wrap;
+  overflow: auto;
+  overflow-wrap: anywhere;
 }
 .project-upload-progress {
   display: flex;

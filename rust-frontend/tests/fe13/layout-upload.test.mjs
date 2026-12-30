@@ -108,6 +108,8 @@ async function upload(ctx, hasTouch) {
   const editor = page.getByRole('textbox', { name: '会话消息输入', exact: true })
   const draft = '上传结束保留草稿'
   const names = []
+  const versions = []
+  const projectDirectoryVersion = 'a'.repeat(64)
   const gate = Promise.withResolvers()
   const previewGate = Promise.withResolvers()
   const bundle = /\/assets\/AttachmentPreview-[^/]+\.js$/
@@ -137,10 +139,12 @@ async function upload(ctx, hasTouch) {
     await activate(button(preview, '移除'))
     await preview.waitFor({ state: 'detached' })
     await page.route('**/project-files?*', async (route) => {
-      const name = decodeURIComponent(route.request().headers()['x-rc-file-name'])
+      const headers = route.request().headers()
+      const name = decodeURIComponent(headers['x-rc-file-name'])
       names.push(name)
+      versions.push(headers['x-rc-project-directory-version'])
       await gate.promise
-      await route.fulfill({ status: 201, json: { name, size: 3 } })
+      await route.fulfill({ status: 201, json: { name, size: 3, projectDirectoryVersion } })
     })
     await activate(button(page, '更多附件选项'))
     const files = await choose('上传到工程目录')
@@ -156,6 +160,7 @@ async function upload(ctx, hasTouch) {
     await progress.waitFor({ state: 'detached' })
     assert.equal(await editor.inputValue(), draft)
     assert.deepEqual(names, ['first.bin', 'second.bin'])
+    assert.deepEqual(versions, [projectDirectoryVersion, projectDirectoryVersion])
     assert.deepEqual(
       network.filter((e) => e[2] === 'project-files').map((e) => e[3]),
       ['POST', 201, 'POST', 201],

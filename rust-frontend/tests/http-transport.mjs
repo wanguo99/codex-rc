@@ -392,9 +392,10 @@ test('XHR validates the file receipt and shares stub, scope and structured error
   let xhr
   const progress = []
   const file = new File(['abc'], 'fixture.bin')
+  const version = 'a'.repeat(64)
   const upload = (signal = new AbortController().signal) =>
-    uploadFile(thread + '/project-files', file, signal, (n) => progress.push(n))
-  const receipt = { name: file.name, size: file.size }
+    uploadFile(thread + '/project-files', file, version, signal, (n) => progress.push(n))
+  const receipt = { name: file.name, size: file.size, projectDirectoryVersion: version }
   globalThis.XMLHttpRequest = class {
     headers = {}
     responseHeaders = new Headers()
@@ -404,6 +405,7 @@ test('XHR validates the file receipt and shares stub, scope and structured error
       assert.equal(path, thread + '/project-files')
     }
     setRequestHeader(key, value) {
+      assert.ok(!Object.hasOwn(this.headers, key))
       this.headers[key] = value
     }
     getResponseHeader(key) {
@@ -426,15 +428,35 @@ test('XHR validates the file receipt and shares stub, scope and structured error
   t.after(() => delete globalThis.XMLHttpRequest)
   const first = upload()
   assert.equal(xhr.headers['X-RC-Device'], 'fixture-page')
+  assert.equal(xhr.headers['X-RC-Project-Directory-Version'], version)
   xhr.upload.onprogress({ loaded: 2 })
   xhr.finish(201, receipt)
   assert.deepEqual(await first, receipt)
   const unsupported = upload()
   xhr.finish(201, receipt, marker)
   assert.ok(isStubResponse(await failure(unsupported)))
-  const malformed = upload()
-  xhr.finish(201, { ...receipt, size: 100 })
-  assert.match((await failure(malformed)).message, /上传回执不匹配/)
+  for (const reply of [
+    { ...receipt, size: 100 },
+    { ...receipt, name: 'other.bin' },
+    { name: file.name, size: file.size },
+    { ...receipt, projectDirectoryVersion: 'b'.repeat(64) },
+  ]) {
+    const malformed = upload()
+    xhr.finish(201, reply)
+    assert.match((await failure(malformed)).message, /上传回执不匹配/)
+  }
+  const unconfirmed = upload()
+  xhr.finish(200, receipt)
+  assert.match((await failure(unconfirmed)).message, /上传未确认/)
+  for (const [status, code] of [
+    [409, 'PROJECT_DIRECTORY_CHANGED'],
+    [422, 'PROJECT_DIRECTORY_VERSION_REQUIRED'],
+  ]) {
+    const rejected = upload()
+    xhr.finish(status, { code, detail: '请重新选择文件。' })
+    const error = await failure(rejected)
+    assert.deepEqual([error.status, error.code, error.message], [status, code, '请重新选择文件。'])
+  }
   const busy = upload()
   xhr.finish(
     429,

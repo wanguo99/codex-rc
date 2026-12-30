@@ -5,6 +5,8 @@ import { withWorkspaceFixture } from '../workspace/fixture.mjs'
 import { loginWorkspace } from '../workspace/login.mjs'
 
 const file = (name) => ({ name, mimeType: 'text/plain', buffer: Buffer.from('abc') })
+const version = 'a'.repeat(64)
+const nextVersion = 'b'.repeat(64)
 const action = (page, name) => page.getByRole('button', { name, exact: true })
 const attachment = (page, name) => action(page, '移除文件 ' + name)
 async function choose(page, project = false) {
@@ -33,18 +35,19 @@ async function start(ctx) {
   return editor
 }
 
-function post(target, thread, epoch, name) {
+function post(target, thread, epoch, name, directoryVersion = version) {
   return [
     'POST',
     '/api/v2/targets/' + target + '/threads/' + thread + '/project-files?connectionEpoch=' + epoch,
     'fixture-device',
     'application/octet-stream',
+    directoryVersion,
     name,
     'abc',
   ]
 }
 
-async function holdUpload(ctx, verify) {
+async function holdUpload(ctx, verify, firstReply) {
   const { page, commandWrites } = ctx
   const editor = await start(ctx)
   const gate = Promise.withResolvers()
@@ -67,17 +70,22 @@ async function holdUpload(ctx, verify) {
       headers = req.headers(),
       url = new URL(req.url())
     const name = decodeURIComponent(headers['x-rc-file-name'])
+    const projectDirectoryVersion = headers['x-rc-project-directory-version']
     uploads.push([
       req.method(),
       url.pathname + url.search,
       headers['x-rc-device'],
       headers['content-type'],
+      projectDirectoryVersion,
       name,
       req.postDataBuffer()?.toString(),
     ])
     events.emit('received')
-    if (name === 'first.txt') await gate.promise
-    return route.fulfill({ status: 201, json: { name, size: 3 } })
+    if (name === 'first.txt') {
+      await gate.promise
+      if (firstReply) return route.fulfill(firstReply)
+    }
+    return route.fulfill({ status: 201, json: { name, size: 3, projectDirectoryVersion } })
   })
   const original = post('east', 'shared', 'east-epoch', 'first.txt')
   try {
@@ -104,6 +112,54 @@ async function holdUpload(ctx, verify) {
   }
 }
 
+const detail = '工程目录已变化或不可用，请核对目录后重新选择文件。'
+for (const [reason, reply, notice] of [
+  ['directory changed', { status: 409, json: { code: 'PROJECT_DIRECTORY_CHANGED', detail } }, detail],
+  [
+    'wrong receipt version',
+    { status: 201, json: { name: 'first.txt', size: 3, projectDirectoryVersion: nextVersion } },
+    '上传回执不匹配，请核对目标目录。',
+  ],
+]) {
+  test('INT-055 late H101 stops the batch without replay · ' + reason, () =>
+    withWorkspaceFixture((ctx) =>
+      holdUpload(
+        ctx,
+        async ({ editor, progress, uploads, original, release }) => {
+          const { page } = ctx
+          const response = page.waitForResponse('**/project-files?*')
+          release()
+          const received = await response
+          assert.equal(received.status(), reply.status)
+          assert.deepEqual(await received.json(), reply.json)
+          await page.getByText('已完成 0/2，已停止 · first.txt · ' + notice, { exact: true }).waitFor()
+          await progress.waitFor({ state: 'detached' })
+          assert.equal(await page.getByText(/已上传到工程目录|never\.txt/).count(), 0)
+          assert.ok(await attachment(page, 'kept.txt').isVisible())
+          assert.equal(await editor.inputValue(), '草稿甲')
+          assert.deepEqual(uploads, [original])
+
+          // A fresh control after returning to the same chat may enable the
+          // picker again. It must not retry the old selection or its next file.
+          ctx.controls.controlStatusOverride = { projectDirectoryVersion: nextVersion }
+          await select(ctx, '辅助项目')
+          await select(ctx, '项目 A')
+          assert.deepEqual(uploads, [original])
+          await (await choose(page, true)).setFiles(file('again.txt'))
+          await page.getByText('已上传到工程目录 · again.txt', { exact: true }).waitFor()
+          assert.deepEqual(uploads, [
+            original,
+            post('east', 'shared', 'east-epoch', 'again.txt', nextVersion),
+          ])
+          assert.equal(await editor.inputValue(), '草稿甲')
+          assert.ok(await attachment(page, 'kept.txt').isVisible())
+        },
+        reply,
+      ),
+    ),
+  )
+}
+
 for (const [title, target, thread] of [
   ['辅助项目', 'east', 'auxiliary-id'],
   ['项目 B', 'west', 'shared'],
@@ -112,6 +168,7 @@ for (const [title, target, thread] of [
     withWorkspaceFixture((ctx) =>
       holdUpload(ctx, async ({ editor, progress, uploads, original, release }) => {
         const { page } = ctx
+        ctx.controls.controlStatusOverride = { projectDirectoryVersion: nextVersion }
         await select(ctx, title)
         assert.equal((await progress.count()) + (await attachment(page, 'kept.txt').count()), 0)
         assert.equal(await editor.inputValue(), '')
@@ -130,7 +187,10 @@ for (const [title, target, thread] of [
         assert.equal(await editor.inputValue(), '草稿乙')
         assert.ok(await attachment(page, 'other.txt').isVisible())
         assert.equal(await page.getByText(/first\.txt|never\.txt|kept\.txt/).count(), 0)
-        assert.deepEqual(uploads, [original, post(target, thread, target + '-epoch', 'current.txt')])
+        assert.deepEqual(uploads, [
+          original,
+          post(target, thread, target + '-epoch', 'current.txt', nextVersion),
+        ])
       }),
     ),
   )

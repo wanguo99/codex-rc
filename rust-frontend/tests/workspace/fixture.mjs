@@ -1122,13 +1122,15 @@ export async function withWorkspaceFixture(run, options = {}) {
       } else if (path.endsWith('/control')) {
         const target = path.split('/')[4]
         const id = path.split('/')[6]
+        // Explicit undefined omits the top-level version from the JSON response.
         const {
           attachmentPending = false,
           quotaRecovery = null,
           inputVersion,
           serialMessages,
+          projectDirectoryVersion,
           ...overrides
-        } = controlStatusOverride ?? {}
+        } = { projectDirectoryVersion: 'a'.repeat(64), ...controlStatusOverride }
         const thread = [older, ...(target === 'east' ? [a, a2] : [b]), ...generatedRows(target)].find(
           (thread) => thread.id === id,
         )
@@ -1138,6 +1140,7 @@ export async function withWorkspaceFixture(run, options = {}) {
           attachmentPending,
           inputVersion,
           serialMessages,
+          projectDirectoryVersion,
           quotaRecovery,
           thread: thread && { ...thread, ...overrides },
         }

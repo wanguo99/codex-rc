@@ -32,6 +32,7 @@ function retryAfter(value: string | null) {
 const requestId = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i
 export const sessionPath = '/api/v2/auth/session'
 const stub = Symbol('X-RC-Stub')
+const uploadUnconfirmed = '上传未确认，请核对目标目录后重试。'
 export function isStubResponse(value: unknown) {
   return value instanceof ApiError ? value.stub : !!value && typeof value === 'object' && stub in value
 }
@@ -66,6 +67,7 @@ type Reply = {
   header: (name: string) => string | null
   operationId?: string
   file?: File
+  version?: string
   readOnly?: boolean
   retryReads?: boolean
 }
@@ -78,6 +80,7 @@ export function decodeReply<T>({
   header,
   operationId,
   file,
+  version,
   readOnly,
   retryReads,
 }: Reply): T {
@@ -98,7 +101,7 @@ export function decodeReply<T>({
         : typeof body?.detail === 'string'
           ? body.detail
           : file
-            ? '上传未确认，请核对目标目录后重试。'
+            ? uploadUnconfirmed
             : '请求失败',
       status,
       operationId,
@@ -142,12 +145,15 @@ export function decodeReply<T>({
   // the reader's bounded backoff, including the transcript's own retry policy.
   if (readOnly && (!value || typeof value !== 'object'))
     throw new ApiError('网络连接异常。', status, undefined, true)
-  if ((file && status !== 201) || !valid(path, method, value, file)) {
+  if (
+    (file && (status !== 201 || !version || body?.projectDirectoryVersion !== version)) ||
+    !valid(path, method, value, file)
+  ) {
     const message = !file
       ? '响应无效，请刷新核对。'
       : status === 201 && body
         ? '上传回执不匹配，请核对目标目录。'
-        : '上传未确认，请核对目标目录后重试。'
+        : uploadUnconfirmed
     throw readOnly ? new ApiError(message, status) : unverified(message, status, operationId)
   }
   return value as T

@@ -24,10 +24,42 @@ async function choose(page) {
 }
 
 const file = (name) => ({ name, mimeType: 'application/octet-stream', buffer: Buffer.from([1, 2, 3]) })
+const originalVersion = 'a'.repeat(64)
+const nextVersion = 'b'.repeat(64)
+
+function uploadReceipt(route, name, projectDirectoryVersion = originalVersion, headers) {
+  assert.equal(route.request().headers()['x-rc-project-directory-version'], projectDirectoryVersion)
+  return route.fulfill({ status: 201, headers, json: { name, size: 3, projectDirectoryVersion } })
+}
+
+async function changeDirectory(ctx, cwd, projectDirectoryVersion = originalVersion) {
+  const { page, controls, versions } = ctx
+  controls.controlStatusOverride = { cwd, projectDirectoryVersion }
+  const control = new URL(ctx.api + '/targets/east/threads/shared/control', ctx.origin).href
+  const epoch = versions.east.epoch
+  // A control read for the original directory may already be in flight.
+  const check = page.waitForResponse(async (response) => {
+    if (response.url() !== control || response.request().method() !== 'GET' || !response.ok()) return false
+    const data = await response.json()
+    return (
+      data.targetId === 'east' &&
+      data.epoch === epoch &&
+      data.thread?.id === 'shared' &&
+      data.thread.cwd === cwd &&
+      data.projectDirectoryVersion === projectDirectoryVersion
+    )
+  })
+  versions.east.revision++
+  ctx.publish()
+  await check
+  await page.evaluate(
+    () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+  )
+}
 
 test('W16-160,162,179: direct file selection cannot cross a work-directory update', () =>
   withWorkspaceFixture(async (ctx) => {
-    const { page, controls, versions, publish, commandWrites } = ctx
+    const { page, commandWrites } = ctx
     let uploads = 0
     await page.route('**/project-files?*', (route) => {
       uploads++
@@ -35,31 +67,107 @@ test('W16-160,162,179: direct file selection cannot cross a work-directory updat
     })
     const editor = await open(ctx)
     const picker = await choose(page)
-    controls.controlStatusOverride = { cwd: '/fixture/changed' }
-    const control = new URL(ctx.api + '/targets/east/threads/shared/control', ctx.origin).href
-    const epoch = versions.east.epoch
-    // A control read for the original directory may already be in flight.
-    const check = page.waitForResponse(async (response) => {
-      if (response.url() !== control || response.request().method() !== 'GET' || !response.ok()) return false
-      const data = await response.json()
-      return (
-        data.targetId === 'east' &&
-        data.epoch === epoch &&
-        data.thread?.id === 'shared' &&
-        data.thread.cwd === '/fixture/changed'
-      )
-    })
-    versions.east.revision++
-    publish()
-    await check
-    await page.evaluate(
-      () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
-    )
+    await changeDirectory(ctx, '/fixture/changed')
     await picker.setFiles(file('original.bin'))
     await page.getByText(/工作目录已变化，请重新选择/).waitFor()
     assert.equal(uploads, 0)
     assert.equal(await editor.inputValue(), '未发送的草稿')
     assert.deepEqual(commandWrites, [])
+  }))
+
+test('INT-055 a version change at the same path requires a fresh project file choice', () =>
+  withWorkspaceFixture(async (ctx) => {
+    const { page, a, commandWrites } = ctx
+    const uploads = []
+    await page.route('**/project-files?*', (route) => {
+      const name = route.request().headers()['x-rc-file-name']
+      uploads.push(name)
+      return uploadReceipt(route, name, nextVersion)
+    })
+    const editor = await open(ctx)
+    const picker = await choose(page)
+    await changeDirectory(ctx, a.cwd, nextVersion)
+    await picker.setFiles(file('stale.bin'))
+    await page.getByText(/工作目录已变化，请重新选择/).waitFor()
+    assert.deepEqual(uploads, [])
+    await (await choose(page)).setFiles(file('fresh.bin'))
+    await page.getByText('已上传到工程目录 · fresh.bin', { exact: true }).waitFor()
+    assert.deepEqual(uploads, ['fresh.bin'])
+    assert.equal(await editor.inputValue(), '未发送的草稿')
+    assert.deepEqual(commandWrites, [])
+  }))
+
+test('INT-054 returning to the original directory version cannot revive an overflow offer', () =>
+  withWorkspaceFixture(async (ctx) => {
+    const { page, a, commandWrites } = ctx
+    const editor = await open(ctx)
+    const uploads = []
+    page.on('request', (request) => {
+      if (request.url().includes('/project-files?')) uploads.push(request.method())
+    })
+    const picker = page.waitForEvent('filechooser')
+    await page.getByRole('button', { name: '添加附件', exact: true }).click()
+    await (
+      await picker
+    ).setFiles([
+      { name: 'inline.txt', mimeType: 'text/plain', buffer: Buffer.from('ok') },
+      { name: 'excess.txt', mimeType: 'text/plain', buffer: Buffer.alloc(1024 * 1024, 97) },
+    ])
+    const offer = page.getByRole('dialog', { name: '附件超限' })
+    const confirm = offer.getByRole('button', { name: '上传原文件' })
+    await confirm.and(page.locator(':enabled')).waitFor()
+    await changeDirectory(ctx, a.cwd, nextVersion)
+    await confirm.and(page.locator(':disabled')).waitFor()
+    await changeDirectory(ctx, a.cwd, originalVersion)
+    assert.ok(await confirm.isDisabled())
+    assert.equal(await offer.locator('code').innerText(), a.cwd)
+    await offer.getByRole('button', { name: '取消' }).click()
+    await page.locator('.attached-file').getByText('inline.txt').waitFor()
+    assert.equal(await editor.inputValue(), '未发送的草稿')
+    assert.deepEqual([uploads, commandWrites], [[], []])
+  }))
+
+test('INT-055 a delayed clipboard read cannot offer to upload into a newer directory', () =>
+  withWorkspaceFixture(async (ctx) => {
+    const { page, a, commandWrites } = ctx
+    const editor = await open(ctx)
+    const uploads = []
+    page.on('request', (request) => {
+      if (request.url().includes('/project-files?')) uploads.push(request.method())
+    })
+    await page.evaluate(() => {
+      const clipboard = Promise.withResolvers()
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: {
+          read() {
+            window.finishPaste = () =>
+              clipboard.resolve(
+                ['inline.txt', 'excess.txt'].map((name, index) => ({
+                  types: ['text/plain'],
+                  getType: async () =>
+                    new File(['a'.repeat(index ? 1024 * 1024 : 2)], name, { type: 'text/plain' }),
+                })),
+              )
+            return clipboard.promise
+          },
+        },
+      })
+    })
+    await page.locator('.paste-button').click()
+    await page.waitForFunction(() => !!window.finishPaste)
+    await changeDirectory(ctx, a.cwd, nextVersion)
+    await page.evaluate(() => window.finishPaste())
+    const offer = page.getByRole('dialog', { name: '附件超限' })
+    await offer
+      .getByRole('alert')
+      .filter({ hasText: /工作目录已变化/ })
+      .waitFor()
+    assert.ok(await offer.getByRole('button', { name: '上传原文件' }).isDisabled())
+    await offer.getByRole('button', { name: '取消' }).click()
+    await page.locator('.attached-file').getByText('inline.txt').waitFor()
+    assert.equal(await editor.inputValue(), '未发送的草稿')
+    assert.deepEqual([uploads, commandWrites], [[], []])
   }))
 
 test('W16-186,189,202: stub upload receipts cannot confirm a file or advance the batch', () =>
@@ -70,7 +178,7 @@ test('W16-186,189,202: stub upload receipts cannot confirm a file or advance the
       await page.route('**/project-files?*', async (route) => {
         const name = decodeURIComponent(route.request().headers()['x-rc-file-name'])
         uploads.push(name)
-        await route.fulfill({ status: 201, headers: { 'X-RC-Stub': 'true' }, json: { name, size: 3 } })
+        await uploadReceipt(route, name, originalVersion, { 'X-RC-Stub': 'true' })
       })
       const editor = await open(ctx)
       const picker = await choose(page)
@@ -292,7 +400,7 @@ test('W16-154 a pending control allows a new draft and an authorized upload does
     const uploads = []
     await page.route('**/project-files?*', (route) => {
       uploads.push(route.request().method())
-      return route.fulfill({ status: 201, json: { name: 'ready.bin', size: 3 } })
+      return uploadReceipt(route, 'ready.bin')
     })
     await (await choose(page)).setFiles(file('ready.bin'))
     await page.getByText('已上传到工程目录 · ready.bin', { exact: true }).waitFor()
@@ -501,7 +609,7 @@ for (const mode of ['draft', 'empty draft', 'empty directory'])
         const name = decodeURIComponent(route.request().headers()['x-rc-file-name'])
         uploads.push(name)
         await pending.promise
-        return route.fulfill({ status: 201, json: { name, size: 3 } })
+        return uploadReceipt(route, name)
       })
       const pattern = /\/targets\/east\/(active-threads|threads)(?:\?.*)?$/
       const failed = (route) =>
@@ -561,7 +669,7 @@ for (const project of [false, true]) {
       await page.route('**/project-files?*', (route) => {
         const name = decodeURIComponent(route.request().headers()['x-rc-file-name'])
         uploads.push(name)
-        return route.fulfill({ status: 201, json: { name, size: 3 } })
+        return uploadReceipt(route, name)
       })
       const pick = async () => {
         if (project) return choose(page)

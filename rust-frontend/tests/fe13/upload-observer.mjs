@@ -43,13 +43,19 @@ export function observeUpload(hold) {
     port[name] = async function (scope, ...args) {
       const call = { name, scope: [scope.target, scope.epoch, scope.threadId] }
       if (name !== 'readCommandControl') call.start = ++order
+      if (name === 'uploadProjectFile') {
+        call.file = [args[0].name, args[0].size]
+        call.version = args[1]
+      }
       calls.push(call)
       try {
         const reply = await invoke.call(this, scope, ...args)
         if (name === 'readCommandControl') call.cwd = reply.thread.cwd
-        if (name === 'uploadProjectFile') call.receipt = [args[0].name, args[0].size, reply.name, reply.size]
+        if (name === 'uploadProjectFile')
+          call.receipt = [reply.name, reply.size, reply.projectDirectoryVersion]
         if (name === 'readProjectDirectory') {
-          call.cwd = reply
+          call.cwd = reply?.cwd
+          call.version = reply?.version
           if (hold) {
             await pending.promise
             call.aborted = args[0].aborted
@@ -86,6 +92,8 @@ export function checkExpiryOwner(calls, reads, scope, cwd, late) {
   )
   if (late) {
     assert.equal(steps[0].cwd, cwd)
+    assert.ok(typeof steps[0].version === 'string' && /^[0-9a-f]{64}$/.test(steps[0].version))
+    assert.ok(steps[1].version === steps[0].version)
     assert.equal(steps[0].aborted, false)
   }
   assert.deepEqual(reads, [...refreshes.map(() => 200), late ? 200 : 401])
@@ -98,7 +106,7 @@ export function checkDestination(calls, wire, expected) {
   // refresh cannot replace the required directory read even with the same URL.
   assert.deepEqual(
     wire,
-    calls.map((c) => (c.name === 'uploadProjectFile' ? 'POST ' + c.receipt[0] : 'GET')),
+    calls.map((c) => (c.name === 'uploadProjectFile' ? 'POST ' + c.file[0] : 'GET')),
   )
   // Identical invocation order is possible even if a subsequent read or
   // upload starts before the previous port has delivered its result.

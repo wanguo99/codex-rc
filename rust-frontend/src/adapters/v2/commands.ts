@@ -79,6 +79,9 @@ async function readThreadControl(ref: SessionRef, signal: AbortSignal) {
   return {
     thread: normalizeThread(value.thread),
     inputVersion: value.inputVersion,
+    projectDirectoryVersion: validContextVersion(value.projectDirectoryVersion)
+      ? value.projectDirectoryVersion
+      : undefined,
     serialMessages: value.serialMessages && !!value.inputVersion,
     attachmentPending: value.attachmentPending,
     quotaRecovery: value.quotaRecovery,
@@ -96,18 +99,27 @@ async function readThreadOperations(ref: SessionRef, signal: AbortSignal) {
 }
 
 export async function readProjectDirectory(ref: SessionRef, signal: AbortSignal) {
-  return (await readThreadControl(ref, signal)).thread.cwd
+  const { thread, projectDirectoryVersion: version } = await readThreadControl(ref, signal)
+  return version ? { cwd: thread.cwd, version } : undefined
 }
 
 export async function uploadProjectFile(
   ref: SessionRef,
   file: File,
+  version: string,
   signal: AbortSignal,
   progress: (sent: number) => void,
 ) {
+  if (!validContextVersion(version)) throw new Error('工作目录已变化，请重新选择。')
   const base = '/api/v2' + threadPath(ref)
   const query = new URLSearchParams({ connectionEpoch: ref.epoch })
-  return uploadFile<Schema<'ProjectFileReceipt'>>(base + '/project-files?' + query, file, signal, progress)
+  return uploadFile<Schema<'ProjectFileReceipt'>>(
+    base + '/project-files?' + query,
+    file,
+    version,
+    signal,
+    progress,
+  )
 }
 
 export async function readCommandControl(

@@ -4487,29 +4487,37 @@ test('W16-184,189,191,195: late upload progress and receipts cannot report succe
     const pending = Promise.withResolvers()
     const writes = []
     const file = new File(['fixture'], 'first.bin')
+    const directory = { cwd: '/fixture/start', version: 'a'.repeat(64) }
     const picked = { value: 'selected', files: [file, file] }
     const panel = scope.run(() =>
       useProjectFileUpload(
         ref({ click() {} }),
         () => ({ ...east, threadId: 'shared' }),
         () => true,
-        (row, item, signal, progress) => {
-          writes.push({ row, item, signal, progress })
-          return pending.promise
+        {
+          readProjectDirectory: async () => ({ ...directory }),
+          uploadProjectFile(row, item, version, signal, progress) {
+            writes.push({ row, item, version, signal, progress })
+            return pending.promise
+          },
         },
+        () => directory,
+        () => false,
       ),
     )
     panel.choose()
     panel.selected({ currentTarget: picked })
     assert.equal(picked.value, '')
+    await nextTick()
     assert.equal(writes.length, 1)
+    assert.equal(writes[0].version, directory.version)
     writes[0].progress(1)
     assert.equal(panel.progress.value, 14)
     panel.stop()
     assert.equal(writes[0].signal.aborted, true)
     writes[0].progress(file.size)
     const progress = panel.progress.value
-    pending.resolve({ name: file.name, size: file.size })
+    pending.resolve({ name: file.name, size: file.size, projectDirectoryVersion: directory.version })
     await nextTick()
     assert.equal(writes.length, 1)
     assert.equal(panel.progress.value, null)
@@ -4524,7 +4532,7 @@ test('W16-162,178–179,186: an old chooser or batch never uploads into a replac
   const scope = effectScope()
   try {
     const row = { ...east, threadId: 'shared' }
-    const cwd = ref('/fixture/start')
+    let directory = { cwd: '/fixture/start', version: 'a'.repeat(64) }
     const file = new File(['fixture'], 'first.bin')
     const second = new File(['fixture'], 'second.bin')
     const picked = { value: 'selected', files: [file] }
@@ -4535,26 +4543,33 @@ test('W16-162,178–179,186: an old chooser or batch never uploads into a replac
         ref({ click() {} }),
         () => row,
         () => true,
-        (subject, item) => {
-          writes.push([subject.threadId, item.name])
-          return pending.promise
+        {
+          readProjectDirectory: async () => ({ ...directory }),
+          uploadProjectFile(subject, item, version) {
+            assert.equal(version, directory.version)
+            writes.push([subject.threadId, item.name])
+            return pending.promise
+          },
         },
-        () => cwd.value,
+        () => directory,
+        () => false,
       ),
     )
     panel.choose()
-    cwd.value = '/fixture/replacement'
+    directory = { ...directory, cwd: '/fixture/replacement' }
     panel.selected({ currentTarget: picked })
+    await nextTick()
     assert.equal(writes.length, 0)
     panel.offer.value = {
       scope: row,
       items: [file, second].map((file) => ({ file, reason: 'over' })),
-      cwd: cwd.value,
+      directory,
     }
-    panel.confirm(cwd.value)
+    panel.confirm()
+    await nextTick()
     assert.deepEqual(writes, [['shared', 'first.bin']])
-    cwd.value = '/fixture/another'
-    pending.resolve({ name: file.name, size: file.size })
+    directory = { ...directory, cwd: '/fixture/another' }
+    pending.resolve({ name: file.name, size: file.size, projectDirectoryVersion: directory.version })
     await nextTick()
     assert.deepEqual(writes, [['shared', 'first.bin']])
     assert.equal(panel.progress.value, null)

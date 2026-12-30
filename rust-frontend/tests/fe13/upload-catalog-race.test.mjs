@@ -10,6 +10,9 @@ const path = '/api/v2/targets/east/threads/shared'
 const draft = '保留本次草稿'
 const original = '/fixture/project'
 const replacement = '/fixture/updated'
+const version = 'a'.repeat(64)
+const nextVersion = 'b'.repeat(64)
+const versionHeader = 'x-rc-project-directory-version'
 const file = { name: 'offer.txt', mimeType: 'text/plain', buffer: Buffer.alloc(9, 97) }
 const button = (root, name) => root.getByRole('button', { name, exact: true })
 const paint = (page) =>
@@ -29,8 +32,8 @@ function holdControls(path) {
   window.fetch = async (...args) => {
     const response = await read(...args)
     if (response.url === location.origin + path && args[1]?.method === 'GET' && response.ok) {
-      const { targetId, epoch, thread } = await response.clone().json()
-      gate.seen.push([targetId, epoch, thread.id, thread.activeTurnId, thread.cwd])
+      const { targetId, epoch, thread, projectDirectoryVersion } = await response.clone().json()
+      gate.seen.push([targetId, epoch, thread.id, thread.activeTurnId, thread.cwd, projectDirectoryVersion])
       await (gate.seen.length === 1 ? older : fresh)
     }
     return response
@@ -43,8 +46,12 @@ async function scenario(ctx, action, changed) {
   const posts = []
   await page.route('**/project-files?*', (route) => {
     const req = route.request()
-    posts.push([req.method(), new URL(req.url()).pathname, req.headers()['x-rc-file-name']])
-    return route.fulfill({ status: 201, json: { name: file.name, size: file.buffer.length } })
+    const headers = req.headers()
+    posts.push([req.method(), new URL(req.url()).pathname, headers['x-rc-file-name'], headers[versionHeader]])
+    return route.fulfill({
+      status: 201,
+      json: { name: file.name, size: file.buffer.length, projectDirectoryVersion: version },
+    })
   })
   ctx.updateAttention(false, undefined, false)
   await loginWorkspace(ctx)
@@ -87,7 +94,7 @@ async function scenario(ctx, action, changed) {
   }
   try {
     await page.waitForFunction(() => window.uploadControls.seen.length > 0)
-    assert.deepEqual(await page.evaluate(() => window.uploadControls.seen[0]), [...scope, original])
+    assert.deepEqual(await page.evaluate(() => window.uploadControls.seen[0]), [...scope, original, version])
     if (heldOpen) {
       // W16-172–174. Changing the directory disables the currently focused action.
       assert.ok(await focused(cancel))
@@ -100,7 +107,10 @@ async function scenario(ctx, action, changed) {
       assert.deepEqual(posts, [])
     }
     a.title = '目录更新后仍是同一会话'
-    if (changed) a.cwd = replacement
+    if (changed) {
+      a.cwd = replacement
+      controls.controlStatusOverride = { projectDirectoryVersion: nextVersion }
+    }
     versions.east.revision++
     versions.west.epoch = 'second-change'
     const catalog = page.waitForResponse(async (r) => {
@@ -136,7 +146,11 @@ async function scenario(ctx, action, changed) {
       ])
       await paint(page)
       assert.deepEqual(posts, [], 'A stale control must not release a queued upload')
-      assert.deepEqual(await page.evaluate(() => window.uploadControls.seen[1]), [...scope, replacement])
+      assert.deepEqual(await page.evaluate(() => window.uploadControls.seen[1]), [
+        ...scope,
+        replacement,
+        nextVersion,
+      ])
       if (heldOpen) await disabledOffer()
       else assert.ok(await waiting.isVisible())
     }
@@ -160,7 +174,7 @@ async function scenario(ctx, action, changed) {
   }
   assert.equal(await input.inputValue(), draft)
   assert.deepEqual([ctx.commandWrites, ctx.interactionWrites, ctx.windowWrites], [[], [], []])
-  assert.deepEqual(posts, changed ? [] : [['POST', path + '/project-files', file.name]])
+  assert.deepEqual(posts, changed ? [] : [['POST', path + '/project-files', file.name, version]])
 }
 
 for (const action of ['overflow', 'confirmed', 'picker']) {
@@ -190,16 +204,27 @@ async function refreshOnly(ctx, wire, cwd) {
   // was issued by readProjectDirectory.
   assert.equal(wire[0], 'GET')
   assert.throws(
-    () => checkDestination([calls[0]], ['GET'], [{ name: 'readProjectDirectory', cwd }]),
+    () => checkDestination([calls[0]], ['GET'], [{ name: 'readProjectDirectory', cwd, version }]),
     assert.AssertionError,
   )
 }
 
-for (const event of ['before', 'between', 'other thread', 'cancel', 'stable', 'refresh first']) {
+for (const event of [
+  'before',
+  'between',
+  'version before',
+  'version between',
+  'other thread',
+  'cancel',
+  'stable',
+  'refresh first',
+]) {
   const title =
     event === 'refresh first'
       ? 'W16-160/162 refresh alone rejects an old picker without authorizing a file'
-      : 'W16-162/179/186/191 verify each destination without a catalog event · ' + event
+      : event.startsWith('version ')
+        ? 'INT-055 same path, new version without a catalog event · ' + event
+        : 'W16-162/179/186/191 verify each destination without a catalog event · ' + event
   test(title, () =>
     withWorkspaceFixture(async (ctx) => {
       const { page, controls } = ctx
@@ -229,12 +254,20 @@ for (const event of ['before', 'between', 'other thread', 'cancel', 'stable', 'r
       await page.route('**/project-files?*', (route) => {
         const req = route.request()
         const url = new URL(req.url())
-        const name = req.headers()['x-rc-file-name']
-        writes.push([url.pathname, url.search, name, req.postDataBuffer()])
-        if (event !== 'stable') controls.controlStatusOverride = { cwd: replacement }
-        return route.fulfill({ status: 201, json: { name, size: file.buffer.length } })
+        const headers = req.headers()
+        const name = headers['x-rc-file-name']
+        writes.push([url.pathname, url.search, name, headers[versionHeader], req.postDataBuffer()])
+        if (event === 'between') controls.controlStatusOverride = { cwd: replacement }
+        if (event === 'version between')
+          controls.controlStatusOverride = { projectDirectoryVersion: nextVersion }
+        return route.fulfill({
+          status: 201,
+          json: { name, size: file.buffer.length, projectDirectoryVersion: version },
+        })
       })
-      const batch = event === 'between' || event === 'stable'
+      const batch = [file]
+      if (['between', 'version between', 'stable'].includes(event)) batch.push(second)
+      if (event === 'version between') batch.push({ ...file, name: 'never.txt' })
       try {
         // Settle a command refresh before changing the directory silently.
         // Separately exercise a refresh that already knows the new directory.
@@ -242,8 +275,12 @@ for (const event of ['before', 'between', 'other thread', 'cancel', 'stable', 'r
         if (early) controls.controlStatusOverride = { cwd: replacement }
         await refreshOnly(ctx, sequence, early ? replacement : original)
         if (event === 'before') controls.controlStatusOverride = { cwd: replacement }
+        // The server may observe a change and return to the same path.
+        // The last H086 must still match the version at the time of selection.
+        if (event === 'version before')
+          controls.controlStatusOverride = { projectDirectoryVersion: nextVersion }
         if (event === 'other thread') controls.controlStatusOverride = { id: 'elsewhere' }
-        await picker.setFiles(batch ? [file, second] : file)
+        await picker.setFiles(batch)
         if (event === 'cancel') {
           await page.waitForFunction(() =>
             window.destination.calls.some((call) => call.name === 'readProjectDirectory' && call.cwd),
@@ -255,36 +292,44 @@ for (const event of ['before', 'between', 'other thread', 'cancel', 'stable', 'r
           await page.getByText('已上传到工程目录 2/2 · second.txt', { exact: true }).waitFor()
         } else if (event === 'other thread') {
           await page.getByText(/已完成 0\/1.*会话连接已变化/).waitFor()
+        } else if (event === 'version between') {
+          await page.getByText(/已完成 1\/3，已停止 · second.txt · 工作目录已变化，请重新选择/).waitFor()
         } else {
           await page
-            .getByText(batch ? /已完成 1\/2.*second.txt.*工作目录已变化/ : /已完成 0\/1.*工作目录已变化/)
+            .getByText(
+              event === 'between' ? /已完成 1\/2.*second.txt.*工作目录已变化/ : /已完成 0\/1.*工作目录已变化/,
+            )
             .waitFor()
         }
         await paint(page)
-        const read = (cwd) => ({ name: 'readProjectDirectory', cwd })
+        const read = (cwd, revision = version) => ({ name: 'readProjectDirectory', cwd, version: revision })
         const upload = ({ name, buffer }) => ({
           name: 'uploadProjectFile',
-          receipt: [name, buffer.length, name, buffer.length],
+          file: [name, buffer.length],
+          version,
+          receipt: [name, buffer.length, version],
         })
         const expected = {
           'refresh first': [],
           before: [read(replacement)],
           between: [read(original), upload(file), read(replacement)],
+          'version before': [read(original, nextVersion)],
+          'version between': [read(original), upload(file), read(original, nextVersion)],
           'other thread': [{ name: 'readProjectDirectory', error: '会话连接已变化。' }],
           cancel: [{ ...read(original), aborted: true }],
           stable: [read(original), upload(file), read(original), upload(second)],
         }
         checkDestination(await page.evaluate(() => window.destination.calls), sequence, expected[event])
-        const sent = event === 'stable' ? [file, second] : batch ? [file] : []
+        const sent = event === 'stable' ? [file, second] : batch.length > 1 ? [file] : []
         assert.deepEqual(
           await page.evaluate(() => Promise.all(window.destination.bodies)),
           sent.map(({ name, buffer }) => [name, [...buffer]]),
         )
         assert.equal(writes.length, sent.length)
-        for (const [i, [url, query, name, bytes]] of writes.entries()) {
+        for (const [i, [url, query, name, header, bytes]] of writes.entries()) {
           assert.deepEqual(
-            [url, query, name],
-            [path + '/project-files', '?connectionEpoch=east-epoch', sent[i].name],
+            [url, query, name, header],
+            [path + '/project-files', '?connectionEpoch=east-epoch', sent[i].name, version],
           )
           if (bytes === null) assert.equal(engine, 'webkit')
           else assert.deepEqual(bytes, sent[i].buffer)

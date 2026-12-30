@@ -67,6 +67,7 @@ export type CommandControl = {
   targetDenied?: boolean
   serialMessages?: boolean
   inputVersion?: string | null
+  projectDirectoryVersion?: string
   quotaRecovery?: import('./usage').QuotaRecovery
   thread: import('./session').ThreadSummary
   attachmentPending: boolean

@@ -1,9 +1,11 @@
 import { computed, onScopeDispose, ref, useTemplateRef, watch, type Ref } from 'vue'
 import { sessionRefKey as rowKey, type SessionRef } from '../../domain/scope'
-import type { ProjectFilePort } from '../../ports/projectFiles'
+import type { ProjectDirectory, ProjectFilePort } from '../../ports/projectFiles'
 import { loadAttachmentPreview } from '../../shared/ui/attachmentViewer'
 import type { useSessionDrafts } from './draftsStore'
 import { useProjectFileUpload } from './projectFileUpload'
+
+type AttachmentChoice = { scope: SessionRef; replace: number | null; original?: ProjectDirectory }
 
 export function useAttachments(
   drafts: ReturnType<typeof useSessionDrafts>,
@@ -21,24 +23,23 @@ export function useAttachments(
   },
   projectUploadReady: Readonly<Ref<boolean>>,
   sameSelection: (scope: SessionRef) => boolean,
-  directory: () => string | undefined,
+  directory: () => ProjectDirectory | undefined,
 ) {
   const projectFilePicker = useTemplateRef<HTMLInputElement>('projectFilePicker')
   const project = useProjectFileUpload(
     projectFilePicker,
     () => selected.value,
     () => projectUploadReady.value,
-    (...args) => port.uploadProjectFile(...args),
+    port,
     directory,
     () => checking.value || commandBusy.value,
-    (scope, signal) => port.readProjectDirectory(scope, signal),
   )
 
   const cancelOffer = useTemplateRef<HTMLButtonElement>('cancelOffer')
   const confirmOffer = useTemplateRef<HTMLButtonElement>('confirmOffer')
   const offerDisabled = computed(() => {
     const offer = project.offer.value
-    return !!offer && (!projectUploadReady.value || offer.cwd !== directory())
+    return !!offer && offer.directory !== directory()
   })
   watch(offerDisabled, (disabled) => {
     // Keep Tab inside the dialog before the browser blurs its disabled button.
@@ -50,7 +51,7 @@ export function useAttachments(
   // Never merge a new pick into that temporarily empty view of the draft.
   const canAttach = computed(() => !!selected.value && canSend.value && !drafts.hiddenInput(selected.value))
   const picker = useTemplateRef<HTMLInputElement>('picker')
-  const picking = ref<{ scope: SessionRef; replace: number | null } | null>(null)
+  let picking: AttachmentChoice | null = null
   const attachmentReading = ref(false)
   const fileError = ref('')
   // A native picker may report its choice after the next session has
@@ -79,7 +80,7 @@ export function useAttachments(
     pickerGeneration.value++
     releaseFrame?.()
     attachmentReading.value = false
-    picking.value = null
+    picking = null
     fileError.value = ''
   }
   onScopeDispose(invalidateAttachmentReads)
@@ -88,7 +89,7 @@ export function useAttachments(
   })
   function chooseAttachment(replace: number | null = null) {
     if (!selected.value || attachmentReading.value || !canAttach.value) return
-    picking.value = { scope: selected.value, replace }
+    picking = { scope: selected.value, replace, original: directory() }
     if (picker.value) {
       picker.value.multiple = replace === null
       picker.value.accept = replace === null ? '' : 'image/png,image/jpeg,image/webp'
@@ -102,7 +103,7 @@ export function useAttachments(
     drafts.removeAttachment(scope, index, image)
   }
 
-  async function attach(picked: Blob[], { scope, replace }: { scope: SessionRef; replace: number | null }) {
+  async function attach(picked: Blob[], { scope, replace, original }: AttachmentChoice) {
     if (
       !picked.length ||
       !sameSelection(scope) ||
@@ -131,12 +132,11 @@ export function useAttachments(
       drafts.updateAttachments(scope, nextImages, nextFiles)
       fileError.value = error
       if (overflow.length) {
-        const cwd = directory()
-        if (cwd && projectUploadReady.value && project.progress.value === null) {
+        if (original && projectUploadReady.value && project.progress.value === null) {
           // A later focus choice takes priority over the original launcher.
           const returnTo =
             document.activeElement === document.body && launcher instanceof HTMLElement ? launcher : undefined
-          project.offer.value = { scope, items: overflow, cwd, returnTo }
+          project.offer.value = { scope, items: overflow, directory: original, returnTo }
         } else fileError.value = overflow[0].reason + '，暂时无法上传到工程目录。'
       }
     } catch {
@@ -151,13 +151,17 @@ export function useAttachments(
     if (input !== picker.value) return
     const picked = [...(input.files ?? [])]
     input.value = ''
-    const choice = picking.value
-    picking.value = null
+    const choice = picking
+    picking = null
     if (choice) void attach(picked, choice)
   }
-  function pasteFiles(files: Blob[]) {
-    if (selected.value) void attach(files, { scope: selected.value, replace: null })
-  }
+  const pasteFiles = computed(() => {
+    const scope = selected.value
+    const original = directory()
+    return (files: Blob[]) => {
+      if (scope) void attach(files, { scope, replace: null, original })
+    }
+  })
 
   return {
     ...project,
@@ -173,6 +177,8 @@ export function useAttachments(
     chooseAttachment,
     removeAttachment,
     addAttachments,
-    pasteFiles,
+    get pasteFiles() {
+      return pasteFiles.value
+    },
   }
 }
