@@ -45,3 +45,8 @@ python -EsB integration/paired.py integration/batches/007.json "$matrix" "$space
 - [history-spec](../../../integration/catalog_spec.py) 取同一脚本，单独改用 W08-121 的预期。三内核双视口都经过静默超时的检查和 W08-119，最后在 [W08-120](../../product-inventory/interactions/W08-02.md#w08-120) 失败。受控的 503 出错后，原游标重读成功时仍有先前的错误提示。该项与旧超时期望分开复验。
 
 这两套输入的首次记录均保留，不用其中一套的成功步骤替换另一套。
+
+## 在途写入与目标编辑
+
+- [发送、补充和中断切换](delivery-switch.json) 36/36。控制读取未结束时切走，不派发新操作。确认回执迟到时只在原目标执行一次。另一个同号会话没有原生写入，来回切换保留各自输入。详见[两批结果](../001/delivery-switch.md)。
+- [目标流程](goal-flows.jsonl)的 A 先导 6/6，业务 60/66。`goalflow-early` 在原版重新接入、目录迟到时六次中止于 W19-282.reentry。先等目录的 `goalflow-synced` 六次都通过。结合[独立观察](drafts.md)，INT-048 仍未解决。

@@ -40,6 +40,8 @@ INT-003 的 `history` 在[等待超时提示](core.jsonl#L8)时停止。按主�
 
 INT-004 在 `detached` 中受控改变接入状态，[失败入口未清零](details.jsonl#L3)。INT-005 的 `receipts` 在[同号跨目标](core.jsonl#L15)按住首目标 H068 后，另一目标无自动读取，[不同号](extended.jsonl#L6)通过。WebKit [附件页初次异常](other.jsonl#L95)后[复测通过](recheck-resize.jsonl#L3)，[首条消息回包即刷新](blank-other.jsonl#L3)与[显示后刷新](blank-other.jsonl#L7)结果不同。
 
+[发送、补充和中断切换](delivery-switch.md)在两批各完成 36 次。预检时离开不派发，回执迟到时仍只写原目标一次，两个同号会话各自保留输入。中途撤权和用户发起切换分别判读。
+
 [工程上传中途切换](upload-switch.md)在首件已落盘、回执未交给浏览器时切换会话。首件只在原目录，未上传第二件，两会话各自保留草稿。WebKit 触摸在六项检查后出现页面尺寸错误。另见[草稿恢复提示](../../issues/INT-052.md)，窄屏在错误时看不到提示，手动重试仍能恢复文字。
 
 ### 5. 人工交互与操作核对 · 部分验证

@@ -909,3 +909,10 @@ python -EsB integration/upload_switch.py "$batch" "$space/matrix-$batch" "$space
 python -EsB integration/answer_uncertain.py "$batch" "$space/matrix-$batch" "$space/answer-$batch" \
   --engines chromium firefox webkit
 ```
+
+[切换同号会话](../docs/acceptance/001/delivery-switch.md)分开检查写入前、服务已确认而页面待收时的切换。默认跑六个输入。单独复验可加 `--cases start-before steer-after interrupt-after`，用 `--views desktop` 或 `--views touch` 限制视口。每个选中组合独立创建两台合成目标。
+
+```bash
+python -EsB integration/delivery_switch.py "$batch" "$space/matrix-$batch" "$space/delivery-$batch" \
+  --engines chromium firefox webkit
+```
