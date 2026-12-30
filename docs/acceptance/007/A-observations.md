@@ -50,3 +50,17 @@ python -EsB integration/paired.py integration/batches/007.json "$matrix" "$space
 
 - [发送、补充和中断切换](delivery-switch.json) 36/36。控制读取未结束时切走，不派发新操作。确认回执迟到时只在原目标执行一次。另一个同号会话没有原生写入，来回切换保留各自输入。详见[两批结果](../001/delivery-switch.md)。
 - [目标流程](goal-flows.jsonl)的 A 先导 6/6，业务 60/66。`goalflow-early` 在原版重新接入、目录迟到时六次中止于 W19-282.reentry。先等目录的 `goalflow-synced` 六次都通过。结合[独立观察](drafts.md)，INT-048 仍未解决。
+
+## 原版工程的 Firefox 与 WebKit
+
+[跨内核回执](other-A.json)与[Chromium 所在的工程检查](engineering-A.json)分开保存。Firefox 和 WebKit 各自完成 58 项操作测试、18 组浏览器检查、6 项回执测试，均通过。两者的工作台测试分别为 403 通过、3 跳过、0 失败。跳过的是从 `/central/`、`/central/login` 打开的工作台复用和一项 Chromium CDP 触摸动作。
+
+第 97 项手机键盘上方移除附件在本批两个内核均通过。保留 [001 的 Firefox 超时](../001/other-A.json)及[当时的独立复测](../001/attachments-A.json)。此项不能替代工程文件中途切换时的页面异常检查。
+
+```bash
+pins=integration/batches/007.json
+python -EsB integration/web_lab.py "$pins" "$space/matrix-007" "$space/web-A" A \
+  --jobs receipts operations browser workspace --engines firefox webkit
+python3 -EsB integration/engineering.py "$pins" docs/acceptance/007/matrix.json A \
+  "$space/web-A.json" --web "$space/web-A"
+```
