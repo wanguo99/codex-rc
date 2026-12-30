@@ -792,3 +792,63 @@ node --test "$lab/scripts/frontend_acceptance/fe13_quota_clock.mjs"
 此前 `ba54348a` 的 WebKit 相同在途场景在 950 毫秒窄屏一次出现旧页身份读取错误。未保留可定位到本次竞态的时间线，I056 不关闭。该版取消首次导航后再重载的比较中，分别延迟响应头、成功响应正文，在 950、1800、4000 毫秒的两个视口均通过，两种 5400 毫秒输入各有 2 次未过。超过 5 秒现有限制的尝试仍计失败。
 
 本批追加 2 条分项记录。现有 104 项问题中 82 项前端已修。1,186 条分项记录的 1,689 处证据位置可在对应提交定位，未提高整条交互的验收等级。
+
+<a id="fe13-owner"></a>
+## 2026-12-30 · FE13.15b · 排序归属、配色和上传过期
+
+### 同号会话的排序
+
+**I105 · P0 · F09-065～067、071 · W09-116、214～216。** 在一个目标等待已读写入时开始跨目标排序。另一个目标换了账号，原始会话号和同层次序保持不变。旧代码只检查次序。原版与 `ba54348a` 重构版的第一组 12 个合成状态用例各过 6 个。Chromium 在旧重构版也捕获到旧手势的 H114，包含新账号修订 7 和另一目标的修订 1。只验证了客户端会发出该请求，未向实际账号写入。
+
+- `f4df509c` 在[拖动和等待前](../../rust-frontend/src/features/catalog/sessionReorderStore.ts#L38)记住每个参与者的绑定。改账号、丢失权限后恢复或重新接入都使旧手势失效。同一账号刷新仍使用最新修订。每次[偏好写入](../../rust-frontend/src/features/catalog/preferencesStore.ts#L147)持有自己的占用，旧写入结束不得释放后一笔。
+- [键盘实测](../../rust-frontend/tests/fe13/order-account.test.mjs#L78)等待已读后检查没有旧 H114，排序方式仍为最近，下一次手势才写入一次。Chromium、Firefox、WebKit 各跑新旧账号与偏好两文件，各 12/12，含重复的 Node 用例。状态相关 77/77，完整会话列表 304/304。另在隔离导出用 8 个合成输入复查双目标同时等待、无关目标退出、冲突重读和账号换回，均过。
+- **I106 · P2 · F09-074、068 · W09-239、241。** H114 丢失回执后第一方先补读。第二方尚在读时第一方重新接入，旧失败提示可能显示在新账号上。[回读结束后再核实绑定](../../rust-frontend/src/features/catalog/preferencesStore.ts#L185)，不向同组其他目标转移提示，保留用户后选的标题降序。[同账号刷新与重绑用例](../../rust-frontend/tests/session-list-store.mjs)分别核对提示保留和丢弃。旧 I100 的 11 秒超时缺少相同时间线，仍待核订。
+- 首次打包偏好包 gzip 为 2380 字节，随后三次分别为 2319、2318、2325，均超出 2300。去掉重复占用记录，[静态压缩](../../rust-frontend/scripts/compress-assets.mjs#L17)沿用已有依赖，128 KiB 以下增加一次 Zopfli 候选，较大文件仍为三次，保留更小结果。相同源码下 115 个公开文件逐字节相同，83 个共有 gzip 中 79 个减小，合计少 7750 字节。新增一组满足原节省要求的 CSS 压缩件。最终偏好包 4633 / 5000 字节，gzip 2276 / 2300 字节，预算未变。
+
+### 跟随系统的配色
+
+**I107 · P2 · INT-066 · F21-001～003、005 · W24-006、120～123、149、214。** 系统颜色已经切换，媒体通知尚未到达，保存跟随系统的设置先返回。这时两版均可解析为旧颜色。分别在两个方向控制通知先后，修前的两个新增反例均失败，两个原有对照通过。`aa51dfd1` [按媒体查询的当前值解析](../../rust-frontend/src/features/settings/useWorkspaceAppearance.ts#L39)，旧通知只触发重新读取。显式配色保留，卸载解除监听。
+
+[状态用例](../../rust-frontend/tests/session-list-store.mjs#L409)与原对照 4/4，完整列表 306/306。[多页验证](../../rust-frontend/tests/tab-sessions.mjs#L278)等模拟接口返回后再断言，同时取根节点、外框颜色、配色方案和系统媒体值，还核对历史项和指定浅色。多页及主题两个脚本均 3/3。原版打包时的多页失败在同版本重跑曾通过。不能据此确定历史失败原因或推断真机闪屏。
+
+### 上传过期的两个位置
+
+**I108 · P2 · INT-067 · F11-026 · W16-214。** 原网络用例按首个成功的 H086 安排临时登录失效。`ba54348a` 与追加用例的预验都出现过 Chromium 桌面版 `transfer` 报错，分别是 11/12，单独原样重跑均通过。另取私有副本只记录端口名、状态和顺序，4 次中有 1 次观察到先由独立刷新得到 200，目录预检随后返回 401，H101 零次。其余 3 次是目录 200、H101 一次并返回 401。历史失败没有这种端口记录，不直接认定同源。
+
+`9ea88496` 保留原网络用例。新增的[端口核对](../../rust-frontend/tests/fe13/upload-observer.mjs#L72)只适用新版 Web。选好两个原件前另发一次同地址的控制读取，核对它正常返回同一目录。对[原件字节、调用顺序和实际失效响应](../../scripts/frontend_acceptance/fe13_upload_expiry_pair.mjs#L87)分别断言。失效事件须为一次，随后新发的 H027 确认匿名，工作台撤下。服务夹具[独立核查](../../scripts/frontend_acceptance/upload_receipt_pair.py#L21)没有残留文件、消息或新轮次。
+
+| 输入 | 目录端口 | 文件端口 | 三内核两视口 B 组 |
+| --- | --- | --- | --- |
+| `owned-control` 在目录预检前使临时登录失效 | 401 | 0 次 | 6/6，仅为前置失败对照 |
+| `owned-transfer` 确认目录后使临时登录失效 | 200，未取消 | 首件 401，无第二件 | 6/6，W16-214 |
+
+两组都由隔离 Python 返回实际状态，SSH 与文件为合成数据。[负对照](../../rust-frontend/tests/fe13/upload-sequence.test.mjs#L5)拒绝错把刷新 401 和目录 409 算作预检失效，拒绝传输返回其他状态、缺少或多出控制读取。上传相关测试三内核各 22/22，含重复 Node 用例。I080 目录在检查和实际写入之间变化的风险另列，仍依赖服务端。
+
+### 阅读清理的追加检查
+
+**I078 · F10-023 · W10-167～169。** 从 `026708b9` 到 `b302558d`，三个编号的历史 Web 观察缺失，其中 W10-169 还没有另一条运行观察。原局部夹具缺少 `readInteractionPreview`，修复记录见 [I078](#fe13-terminal-qa)。旧断言仅证明调用过清理接口，故在 `0c923c75` 补充[真实前端阅读器和缓存](../../rust-frontend/tests/fe13/lifecycle-reading.test.mjs#L163)的合成批次。
+
+一行确认、一行拒绝，分别检查归档、取消归档和模拟删除。选中行读取被取消，迟到正文不会再出现。后台行重新打开时停住下一次读取，已清内容不再显示。保留拒绝项、同号其他目标和新连接代次，改名不误清。只删除已确认行的草稿和外发。三版 `026708b9`、`b302558d`、`aa51dfd1` 注入同一测试各 6/6。私有副本分别移除缓存清理、移除阅读重置、误清全部、误清拒绝项、忽略代次，各有 2、3、4、5、1 个用例捕获错误。与原清理及阅读测试合跑 42/42，未调用真实删除接口，原始观察保持不变。
+
+### 复算方式与累计记录
+
+固定 `0c923c75`，在干净的私有副本安装依赖，先构建新版。以下以新版 Web 为例。用原版时，去掉两个 `owned-` 用例并用 `--frontend origin`。`lab` 指向仓库 `.local/` 下尚不存在的私有目录。
+
+~~~bash
+npm --prefix rust-frontend run test:session-list
+(cd rust-frontend && node --test --test-concurrency=1 tests/fe13/lifecycle-reading.test.mjs \
+  tests/workspace-cleanup.mjs tests/conversation/reading.test.mjs)
+py=.venv/bin/python
+tool=scripts/frontend_acceptance/fe13_lab.py
+"$py" -B "$tool" --lab "${lab:?}" prepare --frontend rust --commit 0c923c75e48a2a46974c0b2a0da5b3d4aef9e18b
+for engine in chromium firefox webkit; do
+  (cd rust-frontend && PLAYWRIGHT_BROWSER="$engine" node --test --test-concurrency=1 \
+    tests/fe13/order-account.test.mjs tests/fe13/preferences-state.test.mjs tests/fe13/upload-*.test.mjs)
+  for case_name in control transfer owned-control owned-transfer; do
+    PLAYWRIGHT_BROWSER="$engine" "$py" -B "$tool" --lab "$lab" upload-expiry --case "$case_name"
+    PLAYWRIGHT_BROWSER="$engine" "$py" -B "$tool" --lab "$lab" upload-expiry --case "$case_name" --narrow
+  done
+done
+~~~
+
+本批追加 4 项问题和 17 条观察。累计 108 项中前端已修 86 项，验收冲突 7 项，原版差异 5 项，待核订 4 项，原版复现且 B 通过 3 项，环境受限 2 项，依赖后端 1 项。按原始严重性为 P0 十项、P1 三十七项、P2 五十九项、P3 两项。1,203 条分项观察涉及 690 个 W 和 44 个 F，1,721 处证据位置可按版本定位。前端进度累计追加到 689 个 W。各版局部证据不作全量通过判定。
