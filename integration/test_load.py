@@ -37,6 +37,14 @@ class Load(unittest.TestCase):
         first["A-panel-firefox"] = {"exit": 0}
         self.assertEqual(retry_jobs(original, first), old)
         self.assertEqual(retry_jobs(current, first), failed)
+        from candidate_series import CANDIDATES
+
+        for batch, _ in CANDIDATES.values():
+            self.assertEqual(retry_jobs(batch, first), failed)
+            with self.assertRaises(ValueError):
+                retry_jobs(batch, {"A-catalog-chromium": {"exit": 1}})
+        with self.assertRaises(ValueError):
+            retry_jobs("379405bc89bb4cb18ccf9836a9aca5b5", first)
         with self.assertRaises(ValueError):
             retry_jobs(original, {})
         self.assertFalse(retry_jobs(current, {"A-rail-firefox": {"exit": 0}}))

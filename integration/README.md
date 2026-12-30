@@ -916,3 +916,34 @@ python -EsB integration/answer_uncertain.py "$batch" "$space/matrix-$batch" "$sp
 python -EsB integration/delivery_switch.py "$batch" "$space/matrix-$batch" "$space/delivery-$batch" \
   --engines chromium firefox webkit
 ```
+
+## 010 候选四组运行
+
+按[同批四组](../docs/acceptance/010/README.md)从干净目录构建。使用 010 的四个完整提交和独立前端检出，私有浏览器环境与 007 相同。`candidate_series.py` 只登记已核对的完整矩阵和文件摘要。对照清单只复用未变化的主线定义，008、009 没有完整四组，不允许代入。
+
+```bash
+pins=integration/batches/010.json
+matrix="$space/matrix-010"
+repo="$space/fe010"
+raw="$space/joint-010"
+python3 -EsB integration/evidence.py "$pins" "$matrix" A B C D
+for group in A B C D
+do
+    code=0
+    python -EsB integration/joint.py "$matrix" "$raw" draft-loss goal-input --number 010 --group "$group" || code=$?
+    printf '%s %s\n' "$group" "$code"
+done
+mkdir "$space/paired-010"
+python -EsB integration/joint.py "$matrix" "$raw" draft-loss goal-input --number 010 --publish "$space/paired-010"
+```
+
+以上两个套件仅展示双端操作。正式回归遍历 `joint.SUITES` 的 43 套输入，按各自适用组合传参。缺组、漏输入或串用旧回执均不能发布。历史服务用原 `archive_lab.py` 和 `rust_archive.py`，每组准备一次后启动首轮。失败再用互不重复的选择清单重放。A、B 的工作台按原 `history_lab.py` 三轮执行。C、D 按以下形式核对首轮和所有复测，保留每次失败。
+
+```bash
+python -EsB integration/candidate_rust_archive.py audit "$pins" "$matrix" "$repo" "$out" "$group" \
+  "$first" "${retests[@]}" --retry-dir "$retry"
+python -EsB integration/candidate_rust_archive.py compare "$pins" "$evidence" "$dest" \
+  --retry-dir "$retry" --with-python
+```
+
+`group` 为 C 或 D，`out` 为各自的空输出位置，`first` 与 `retests` 指向本组私有首测和各次重放。对比时使用含同批四组归档的 `evidence`，`dest` 为新目录。无障碍分版检查另用 `candidate_accessibility.py run`，两组完成后执行 `archive` 并提供同批 `--load`，保留通用负载与各自页面断言。

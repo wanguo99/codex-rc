@@ -287,12 +287,17 @@ def collect(dirs, matrix, jobs):
 
 
 def retry_jobs(batch, first):
+    from candidate_series import CANDIDATES
+
     failed = {k for k, row in first.items() if row["exit"]}
     if batch == "82df2e9cf94b42e9a5402b0995879a91":
         # 001 repeated two Chromium cases only. Keep its original selection.
         jobs = set(product("A", ("rail", "accessible"), ("chromium",)))
     else:
-        require(batch == "0758f07e88b04e8ab9c79280b0d73ac0", "Review the new load matrix")
+        require(
+            batch == "0758f07e88b04e8ab9c79280b0d73ac0" or batch in {item[0] for item in CANDIDATES.values()},
+            "Review the new load matrix",
+        )
         jobs = {k for k in product("AB", UI, ENGINES) if "-".join(k) in failed}
         require(len(jobs) == len(failed), "Review non-UI failure")
     require({"-".join(k) for k in jobs} <= failed, "Retest unrelated to first failure")
@@ -309,7 +314,14 @@ def main():
     parser.add_argument("--startup", type=Path)
     a = parser.parse_args()
     data = checked(a.matrix.absolute())
-    require(read_pins(a.pins) == {k: r["commit"] for k, r in data["branches"].items()}, "Different version")
+    pins = read_pins(a.pins)
+    require(pins == {k: r["commit"] for k, r in data["branches"].items()}, "Different version")
+    if data["batch"] not in ("82df2e9cf94b42e9a5402b0995879a91", "0758f07e88b04e8ab9c79280b0d73ac0"):
+        from candidate_series import candidate_number, ROOT
+        from observations import inputs_for
+
+        approved, _ = inputs_for(ROOT / "docs/acceptance" / candidate_number(pins), pins)
+        require(approved == data, "Unreviewed load inputs")
     jobs = set(product("AB", (*UI, "timeline"), ENGINES)) | {("AB", "catalog", "chromium")}
     first = collect(a.first, data, jobs)
     dirs = [folder.resolve() for folder in (*a.first, *a.retest)]

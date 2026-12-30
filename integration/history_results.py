@@ -13,7 +13,7 @@ from tempfile import TemporaryDirectory
 from batch import FE, ROOT, read_pins, require
 from coverage_index import table
 from history_lab import LEDGER, entries, input_data, plan
-from observations import DEFINITIONS, definitions, field, inputs_for
+from observations import DEFINITIONS, NUMBERS, definitions, field, inputs_for
 from paired import ENGINES
 from scripts.build.common import digest
 
@@ -29,8 +29,9 @@ LOCATION = re.compile(
 
 def active_interactions(number, pins, binding):
     """Use only the active W identifiers, never another batch's test results."""
-    require(number in ("001", "007"), "Review browser history batch")
+    require(number in NUMBERS, "Review browser history batch")
     matrix, mapping = inputs_for(ROOT / "docs/acceptance" / number, pins)
+    require(matrix["batch"] == NUMBERS[number], "Mismatched history number")
     require((mapping is None) == (number == "001"), "Wrong history inventory reference")
     group = binding["group"]
     require(group in ("A", "B"), "Expected a Python browser group")

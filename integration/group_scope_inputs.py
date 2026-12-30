@@ -19,7 +19,7 @@ from scripts.build.common import digest
 from verify_matrix import checked
 
 GROUPS = browser_matrix.ORDER
-BATCHES = {"001": obs.ORIGINAL, "007": obs.JOINT}
+BATCHES = obs.NUMBERS
 REFERENCE = COMPARISON / "001"
 ARCHIVE_FIELDS = "输入 内核 视口 选取组 Python来源 Rust来源 " + " ".join(f"{g}行 {g}结果" for g in GROUPS)
 
@@ -250,7 +250,7 @@ def read_inputs(number):
     for g in GROUPS:
         folder = index / "runtime" / g
         scenarios[g] = read_rows(folder / "scenarios.tsv")
-        if number == "007":
+        if number != "001":
             additional[g] = read_rows(folder / "additional.tsv")
         runtime[g] = {}
         for prefix, name in (("F", "features"), ("W", "interactions")):

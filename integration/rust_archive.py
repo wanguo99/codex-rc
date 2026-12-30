@@ -27,11 +27,16 @@ FE10 = "dd8d7f3a35e7f9439423d45e9c4114802ceafca71cbdfd256c10a7998802e210"
 
 
 def reviewed_sources(pins, group):
-    """Allow only the two reviewed combinations, never independent branch allowlists."""
+    """Allow only reviewed combinations, never independent branch allowlists."""
     require(group in ("C", "D"), "Review changed Rust archive group")
     if pins.get(FE) == FRONT and pins.get(BE) == REVIEWED:
         require(pins == read_pins(ROOT / "integration/batches/001.json"), "Review changed 001 sources")
         return None
+    if pins.get(FE) not in (FRONT, read_pins(ROOT / "integration/batches/007.json")[FE]):
+        # Candidate validation imports observations, which itself uses this module.
+        from candidate_rust_archive import reviewed
+
+        return reviewed(pins, group)
     path = ROOT / "docs/acceptance/007/matrix.json"
     require(path == path.resolve() and digest(path) == MATRIX_007, "Review changed 007 matrix")
     published = json.loads(path.read_bytes())

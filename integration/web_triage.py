@@ -135,8 +135,10 @@ def controls_for(row, number="001"):
 
 def source(pins):
     number, _ = reviewed(pins)
-    sites = [(file, n, part) for (_, _, n), (file, part) in LOCATIONS[number].items()]
-    if number == "007":
+    # reviewed() also verifies unchanged browser sources before reusing the 007 locations.
+    locations = LOCATIONS["001" if number == "001" else "007"]
+    sites = [(file, n, part) for (_, _, n), (file, part) in locations.items()]
+    if number != "001":
         for entry, moved in MOVED_007.items():
             for label, line in moved.items():
                 sites.extend([(entry, line, "check("), (entry, line + 1, f"'{label}'")])
@@ -334,7 +336,7 @@ def marker(task, number, report):
         if isinstance(ck.get("id"), str) and ck["id"] in labels:
             previous = ck["id"]
             anchors = old_locations(task, previous)
-            if task.number == "007" and previous in MOVED_007.get(task.entry, {}):
+            if task.number != "001" and previous in MOVED_007.get(task.entry, {}):
                 anchors = [f"{task.entry}.mjs:{MOVED_007[task.entry][previous]}"]
             for anchor in anchors:
                 if ck.get("check") == PREFIX + anchor:
@@ -350,9 +352,9 @@ def marker(task, number, report):
         "fixture": "夹具待查",
     }[kind]
     key = task.entry, kind, line
-    if site := LOCATIONS[task.number].get(key):
+    if site := LOCATIONS["001" if task.number == "001" else "007"].get(key):
         # The report carries no script name. Suppress a line if the variant cannot reach it.
-        variants = VARIANTS_007.get(line) if task.number == "007" and key in AVAILABILITY_007 else None
+        variants = VARIANTS_007.get(line) if task.number != "001" and key in AVAILABILITY_007 else None
         if not variants or variants.intersection(task.controls):
             candidate = f"{site[0]}.mjs:{line}"
     if kind == "assertion" and line == 35 and old_locations(task, stage):
@@ -644,7 +646,7 @@ def run(a):
         groups={},
         files={},
     )
-    if number == "007":
+    if number != "001":
         meta["partialControls"] = partial_controls
     if baseline:
         meta["baselineOnly"] = True

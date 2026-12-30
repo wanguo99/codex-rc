@@ -11,6 +11,7 @@ import re
 
 from archive_results import STAGE
 from batch import FE, ROOT, git, read_pins, require
+from candidate_series import CANDIDATES, candidate_number
 from coverage_index import table
 from observations import archive, browser, definitions
 from observations import inputs_for as matrix_inputs
@@ -130,7 +131,7 @@ for family, prefix, choices in (
 def nearby(row, number="001"):
     stem = row["entry"].removesuffix("_pair")
     args = [arg for arg in row["args"] if arg != "--narrow"]
-    if number == "007":
+    if number in ("007", *CANDIDATES):
         if stem == "interaction_availability" and args[:1] == ["--case"]:
             return ["availability-" + args[1]]
         if stem == "plan_return" and args[:1] == ["--case"]:
@@ -156,7 +157,7 @@ def nearby(row, number="001"):
             ("interaction_approvals", "--family", "writeStdin"): ["interaction-writeStdin"],
         }.get((stem, *args), [])
     controls = NEAR.get(stem, "").split()
-    if number == "007" and stem in ("pair_probe", "menu_copy", "list_preferences"):
+    if number in ("007", *CANDIDATES) and stem in ("pair_probe", "menu_copy", "list_preferences"):
         controls += ["current-" + c for c in controls]
     return controls
 
@@ -175,15 +176,32 @@ class Oracle:
 def reviewed(pins, folder=None):
     """Bind the whole four-commit tuple to the frozen assembly, including in a private copy."""
     number = "001" if pins.get(FE) == FRONT else "007"
-    require(pins == read_pins(ROOT / f"integration/batches/{number}.json"), "Unreviewed archive sources")
+    if pins != read_pins(ROOT / f"integration/batches/{number}.json"):
+        number = candidate_number(pins)
+        reference = read_pins(ROOT / "integration/batches/007.json")
+        require(
+            not git(
+                ROOT,
+                "diff",
+                "--name-only",
+                reference[FE],
+                pins[FE],
+                "--",
+                "scripts/frontend_acceptance/*.mjs",
+                "docs/progress/frontend-fe10-*.jsonl",
+            ),
+            "Review the candidate's historical fixtures",
+        )
     matrix, _ = matrix_inputs(folder or ROOT / "docs/acceptance" / number, pins)
+    if number in CANDIDATES:
+        require(matrix["batch"] == CANDIDATES[number][0], "Mixed full-matrix candidates")
     return number, matrix
 
 
 def inputs_for(pins, folder, out, partial_controls):
     number, matrix = reviewed(pins, folder)
     require(
-        not partial_controls or (number == "007" and not out.is_relative_to(ROOT)),
+        not partial_controls or (number != "001" and not out.is_relative_to(ROOT)),
         "Incomplete 007 controls are for private screening only",
     )
     # Both matrices pin the same main and product definitions. Never take 001 test results for 007.
@@ -476,7 +494,7 @@ def run(a):
         groups={},
         archives={},
     )
-    if number == "007":
+    if number != "001":
         require(digest(RUNNER) == WORKER_007, "Review changed 007 worker")
         meta["partialControls"] = partial_controls
     histories = {}

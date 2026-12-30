@@ -1,4 +1,4 @@
-"""Fixed 007 paired-browser input sets. Keep each result and each diagnostic run separate."""
+"""Fixed paired-browser inputs for 007 and reviewed full candidates. Preserve each first attempt."""
 
 import argparse
 from dataclasses import dataclass
@@ -133,7 +133,7 @@ def selection(names):
     return [(name, SUITES[name]) for name in names]
 
 
-def execute(args, jobs):
+def execute(args, jobs, pins=PINS):
     require(args.group and not args.publish, "Choose one group per isolated run")
     require(all(args.group in choices.groups for _, choices in jobs), "Check applicable pair")
     dest = args.private.resolve()
@@ -147,7 +147,7 @@ def execute(args, jobs):
     for key, choices in jobs:
         code = run(
             argparse.Namespace(
-                pins=PINS,
+                pins=pins,
                 matrix=args.matrix,
                 output=dest / f"{key}-{args.group}",
                 explain=False,
@@ -164,7 +164,7 @@ def execute(args, jobs):
     return int(bool(failed))
 
 
-def export(args, jobs, matrix, source):
+def export(args, jobs, matrix, source, batch=BATCH):
     require(not args.group, "Publish every applicable group together")
     builds = {}
     for g in "ABCD":
@@ -172,7 +172,7 @@ def export(args, jobs, matrix, source):
         builds[g] = proof, tls_files(target / "frontend/dist")
     for key, choices in jobs:
         folders = [args.private / f"{key}-{g}" for g in choices.groups]
-        rows = collect(folders, choices.scope(), BATCH, builds)
+        rows = collect(folders, choices.scope(), batch, builds)
         with (args.publish / (key + ".jsonl")).open("x") as file:
             for row in rows:
                 print(json.dumps(row, separators=(",", ":")), file=file)
@@ -181,11 +181,14 @@ def export(args, jobs, matrix, source):
 
 
 def main():
+    from candidate_series import CANDIDATES, joint_sources
+
     os.umask(0o077)
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("matrix", type=Path)
     p.add_argument("private", type=Path)
     p.add_argument("suites", choices=tuple(SUITES), nargs="+")
+    p.add_argument("--number", choices=("007", *CANDIDATES), default="007")
     mode = p.add_mutually_exclusive_group(required=True)
     mode.add_argument("--group", choices=tuple("ABCD"))
     mode.add_argument("--publish", type=Path)
@@ -194,11 +197,15 @@ def main():
     jobs = selection(args.suites)
     require(all(set(c.cases) <= CASES.keys() for _, c in jobs), "Unknown scenario")
     matrix = args.matrix.absolute()
-    source = context(matrix, read_pins(PINS))
-    require(source[0]["batch"] == BATCH, "Wrong joint batch")
+    if args.number == "007":
+        pins, batch = PINS, BATCH
+        source = context(matrix, read_pins(PINS))
+        require(source[0]["batch"] == BATCH, "Wrong joint batch")
+    else:
+        pins, batch, source = joint_sources(args.number, matrix)
     if args.publish:
-        return export(args, jobs, matrix, source)
-    return execute(args, jobs)
+        return export(args, jobs, matrix, source, batch)
+    return execute(args, jobs, pins)
 
 
 if __name__ == "__main__":

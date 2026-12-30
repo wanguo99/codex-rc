@@ -11,6 +11,7 @@ import re
 
 from archive_results import FLAGS, KINDS, JOB, SHA
 from batch import ROOT, BE, FE, git, read_pins, require
+from candidate_series import CANDIDATES
 from browser_matrix import read as browser_files, verdict
 from coverage_index import table
 from joint import BATCH as JOINT, SUITES
@@ -33,7 +34,9 @@ ORIGINAL = "82df2e9cf94b42e9a5402b0995879a91"
 MATRICES = {
     ORIGINAL: "50e85cde47bae57445075ea3f1a9763d4107434e02317da89fbd39ebadf30156",
     JOINT: MATRIX_007,
+    **dict(CANDIDATES.values()),
 }
+NUMBERS = {"001": ORIGINAL, "007": JOINT, **{n: batch for n, (batch, _) in CANDIDATES.items()}}
 JOINT_SCOPE = "3a81e9c84a54a18e88d3b47ab62e1b22150c5c311ac9a5cde90ea6623cbc9f46"
 
 
@@ -220,7 +223,7 @@ def archive(folder, group, matrix, pins, partial, identifiers):
         expect(meta, binary=proof["binarySha256"], rust=pins[BE])
     with jobs.open() as f:
         records = history(map(json.loads, f), meta, identifiers, group)
-    if matrix["batch"] == JOINT:
+    if matrix["batch"] in MATRICES and matrix["batch"] != ORIGINAL:
         if group in "CD":
             expect(meta, worker=WORKER_007)
         for run in meta["runs"]:
@@ -337,7 +340,7 @@ def joint_browser(folder, group, matrix, known, partial=False):
 
 
 def browser(folder, group, matrix, known, partial=False):
-    if matrix["batch"] == JOINT:
+    if matrix["batch"] in MATRICES and matrix["batch"] != ORIGINAL:
         return joint_browser(folder, group, matrix, known, partial)[:3]
     index = catalogue()
     rows = []
@@ -512,7 +515,7 @@ def report(args):
         del counts["sources"]["python"]
         data.update(
             mapping=mapping,
-            matrix=MATRIX_007,
+            matrix=MATRICES[m["batch"]],
             joint=selection,
             additionalProfiles=Counter(r[-1] for r in extras),
         )
