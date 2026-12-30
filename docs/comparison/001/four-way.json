@@ -1,0 +1,446 @@
+{
+  "allBrowser": {
+    "compared": 818,
+    "excluded": {
+      "A": 14,
+      "AC": 17,
+      "ACD": 4,
+      "B": 6,
+      "BD": 15,
+      "C": 14,
+      "CD": 32,
+      "D": 10
+    },
+    "failedGroups": {
+      "A": 22,
+      "AB": 2,
+      "ABC": 0,
+      "ABCD": 1,
+      "ABD": 0,
+      "AC": 74,
+      "ACD": 1,
+      "AD": 0,
+      "B": 1,
+      "BC": 0,
+      "BCD": 2,
+      "BD": 6,
+      "C": 6,
+      "CD": 55,
+      "D": 6,
+      "none": 642
+    },
+    "onlyD": [
+      {
+        "exception": 312,
+        "failure": "超时",
+        "issue": "INT-032",
+        "key": [
+          "extended-other.jsonl",
+          "catalog-round",
+          "firefox",
+          "touch"
+        ],
+        "line": 142,
+        "links": "69|70|71",
+        "scope": "001",
+        "source": {
+          "A": "34",
+          "B": "290",
+          "C": "546",
+          "D": "802"
+        }
+      },
+      {
+        "exception": 313,
+        "failure": "超时",
+        "issue": "INT-032",
+        "key": [
+          "extended-touch.jsonl",
+          "catalog-round",
+          "chromium",
+          "touch"
+        ],
+        "line": 369,
+        "links": "75",
+        "scope": "001",
+        "source": {
+          "A": "9",
+          "B": "73",
+          "C": "137",
+          "D": "201"
+        }
+      },
+      {
+        "exception": 314,
+        "failure": "断言",
+        "issue": "INT-033",
+        "key": [
+          "extended-touch.jsonl",
+          "creation-receipts",
+          "chromium",
+          "touch"
+        ],
+        "line": 372,
+        "links": "76",
+        "scope": "001",
+        "source": {
+          "A": "13",
+          "B": "77",
+          "C": "141",
+          "D": "205"
+        }
+      },
+      {
+        "exception": 318,
+        "failure": "夹具或报告",
+        "issue": "—",
+        "key": [
+          "extended.jsonl",
+          "interaction-popup",
+          "chromium",
+          "desktop"
+        ],
+        "line": 474,
+        "links": "96",
+        "scope": "001",
+        "source": {
+          "A": "52",
+          "B": "130",
+          "C": "208",
+          "D": "286"
+        }
+      },
+      {
+        "exception": 326,
+        "failure": "超时",
+        "issue": "INT-045",
+        "key": [
+          "goals.jsonl",
+          "goalcheck-preflight",
+          "chromium",
+          "desktop"
+        ],
+        "line": 598,
+        "links": "139|140|141",
+        "scope": "001",
+        "source": {
+          "A": "19",
+          "B": "49",
+          "C": "79",
+          "D": "109"
+        }
+      },
+      {
+        "exception": 327,
+        "failure": "断言",
+        "issue": "INT-012",
+        "key": [
+          "mobile.jsonl",
+          "search",
+          "chromium",
+          "touch"
+        ],
+        "line": 634,
+        "links": "147",
+        "scope": "001",
+        "source": {
+          "A": "20",
+          "B": "44",
+          "C": "68",
+          "D": "92"
+        }
+      }
+    ],
+    "rows": 930
+  },
+  "archiveLatest": {
+    "compared": 2271,
+    "excluded": {
+      "AB": 285,
+      "CD": 12
+    },
+    "failedGroups": {
+      "A": 3,
+      "AB": 0,
+      "ABC": 0,
+      "ABCD": 60,
+      "ABD": 0,
+      "AC": 60,
+      "ACD": 159,
+      "AD": 0,
+      "B": 10,
+      "BC": 0,
+      "BCD": 38,
+      "BD": 12,
+      "C": 3,
+      "CD": 1339,
+      "D": 8,
+      "none": 579
+    },
+    "onlyD": [
+      {
+        "key": [
+          "interaction_obsolete_pair-case-expired401-narrow",
+          "firefox"
+        ],
+        "line": 1011,
+        "source": {
+          "A": "1007",
+          "B": "1007",
+          "C": "978|2969",
+          "D": "978|2930"
+        }
+      },
+      {
+        "key": [
+          "interaction_obsolete_pair-case-expired403-narrow",
+          "firefox"
+        ],
+        "line": 1017,
+        "source": {
+          "A": "1013",
+          "B": "1013",
+          "C": "983",
+          "D": "984|2931"
+        }
+      },
+      {
+        "key": [
+          "interaction_obsolete_pair-case-expired404-narrow",
+          "firefox"
+        ],
+        "line": 1023,
+        "source": {
+          "A": "1019",
+          "B": "1019",
+          "C": "989",
+          "D": "990|2932"
+        }
+      },
+      {
+        "key": [
+          "receipt_resume_pair-case-logout",
+          "chromium"
+        ],
+        "line": 1892,
+        "source": {
+          "A": "1888",
+          "B": "1888",
+          "C": "1858",
+          "D": "1859|3565"
+        }
+      },
+      {
+        "key": [
+          "task_assets_pair-case-panel",
+          "webkit"
+        ],
+        "line": 2209,
+        "source": {
+          "A": "2205",
+          "B": "2205",
+          "C": "2175",
+          "D": "2175|3828"
+        }
+      },
+      {
+        "key": [
+          "task_assets_pair-case-panel-narrow",
+          "chromium"
+        ],
+        "line": 2210,
+        "source": {
+          "A": "2200",
+          "B": "2200",
+          "C": "2170",
+          "D": "2170|3824"
+        }
+      },
+      {
+        "key": [
+          "task_assets_pair-case-panel-narrow",
+          "webkit"
+        ],
+        "line": 2212,
+        "source": {
+          "A": "2202|2827",
+          "B": "2202",
+          "C": "2172",
+          "D": "2172|3826"
+        }
+      },
+      {
+        "key": [
+          "upload_receipt_pair-case-expired",
+          "firefox"
+        ],
+        "line": 2520,
+        "source": {
+          "A": "2510",
+          "B": "2510",
+          "C": "2243",
+          "D": "2243|3883"
+        }
+      }
+    ],
+    "rows": 2568
+  },
+  "batch": "82df2e9cf94b42e9a5402b0995879a91",
+  "coverage": "31d67fc31108d7aa62a38dd89b77796a9ff5f2faebd911d7772b02a4ac29ea3e",
+  "number": "001",
+  "pairs": "835b612fef2d82bbafa46b890694f80e143be8298ffc40bdcfa426ac2e9930a3",
+  "primary": {
+    "compared": 818,
+    "excluded": {
+      "A": 14,
+      "AC": 17,
+      "ACD": 4,
+      "B": 6,
+      "BD": 15,
+      "C": 14,
+      "CD": 32,
+      "D": 10
+    },
+    "failedGroups": {
+      "A": 22,
+      "AB": 2,
+      "ABC": 0,
+      "ABCD": 1,
+      "ABD": 0,
+      "AC": 74,
+      "ACD": 1,
+      "AD": 0,
+      "B": 1,
+      "BC": 0,
+      "BCD": 2,
+      "BD": 6,
+      "C": 6,
+      "CD": 55,
+      "D": 6,
+      "none": 642
+    },
+    "onlyD": [
+      {
+        "exception": 312,
+        "failure": "超时",
+        "issue": "INT-032",
+        "key": [
+          "extended-other.jsonl",
+          "catalog-round",
+          "firefox",
+          "touch"
+        ],
+        "line": 142,
+        "links": "69|70|71",
+        "scope": "001",
+        "source": {
+          "A": "34",
+          "B": "290",
+          "C": "546",
+          "D": "802"
+        }
+      },
+      {
+        "exception": 313,
+        "failure": "超时",
+        "issue": "INT-032",
+        "key": [
+          "extended-touch.jsonl",
+          "catalog-round",
+          "chromium",
+          "touch"
+        ],
+        "line": 369,
+        "links": "75",
+        "scope": "001",
+        "source": {
+          "A": "9",
+          "B": "73",
+          "C": "137",
+          "D": "201"
+        }
+      },
+      {
+        "exception": 314,
+        "failure": "断言",
+        "issue": "INT-033",
+        "key": [
+          "extended-touch.jsonl",
+          "creation-receipts",
+          "chromium",
+          "touch"
+        ],
+        "line": 372,
+        "links": "76",
+        "scope": "001",
+        "source": {
+          "A": "13",
+          "B": "77",
+          "C": "141",
+          "D": "205"
+        }
+      },
+      {
+        "exception": 318,
+        "failure": "夹具或报告",
+        "issue": "—",
+        "key": [
+          "extended.jsonl",
+          "interaction-popup",
+          "chromium",
+          "desktop"
+        ],
+        "line": 474,
+        "links": "96",
+        "scope": "001",
+        "source": {
+          "A": "52",
+          "B": "130",
+          "C": "208",
+          "D": "286"
+        }
+      },
+      {
+        "exception": 326,
+        "failure": "超时",
+        "issue": "INT-045",
+        "key": [
+          "goals.jsonl",
+          "goalcheck-preflight",
+          "chromium",
+          "desktop"
+        ],
+        "line": 598,
+        "links": "139|140|141",
+        "scope": "001",
+        "source": {
+          "A": "19",
+          "B": "49",
+          "C": "79",
+          "D": "109"
+        }
+      },
+      {
+        "exception": 327,
+        "failure": "断言",
+        "issue": "INT-012",
+        "key": [
+          "mobile.jsonl",
+          "search",
+          "chromium",
+          "touch"
+        ],
+        "line": 634,
+        "links": "147",
+        "scope": "001",
+        "source": {
+          "A": "20",
+          "B": "44",
+          "C": "68",
+          "D": "92"
+        }
+      }
+    ],
+    "rows": 930
+  }
+}
