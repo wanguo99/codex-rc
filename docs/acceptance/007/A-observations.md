@@ -28,3 +28,7 @@ python -EsB integration/paired.py integration/batches/007.json "$matrix" "$space
 ```
 
 `joint.py --publish` 校验同套全部适用组后导出，需使用同批已完成的原始观察。上面两个检查发现差异会以非零状态退出。
+
+## 工程文件在途切换
+
+[三内核首轮](upload-switch.json) 5/6，WebKit 模拟触摸在六次检查后报告一次页面尺寸错误，[原样复验](upload-switch-repeat.json)再次出现。两次均走到了原目标首件落盘、切换后中止、没有第二件和草稿复查。见[两批同条件核对](../001/upload-switch.md)。

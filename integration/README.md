@@ -888,3 +888,17 @@ python3 -EsB integration/baseline_scope.py 001 --lookup F21-044
 - W 合计只取生效编号。按顺序先归入“联调或归档检查”，再按“归入条件或负例”“归入模拟直接”“归入Python参考”“无上述依据”归类，五列互斥。归档检查含有效的原生或 Python 检查标签。模拟直接含任一浏览器或 Node 的直接断言。失败输入、联调中止、模拟触发和间接标记均不算入这四类依据。其他各列可重叠，首败及末败列按关联编号去重。
 - F 单列明确观察、关联 W 和参考 Python 用例。某项关联有观察不代表 F 全部条件满足。两张表中“无上述依据”均仅指这些索引，还应另查专项报告。两张表的同号领域含义可能不同。
 - `--lookup` 的 `runtime` 引用分指本批 `runtime/A/scenarios.tsv`、`archive-A/jobs.jsonl`，`ui` 指本批 `ui/A/attempts.jsonl`，Python 参考指按本批工程重新核算且与 [001 表](../docs/comparison/001/units/python.tsv)摘要相同的行。旧 W 先查后继。命中数量不作产品通过率。
+
+## A 组在途交互
+
+[a_browser.py](a_browser.py) 为独立场景建立私有检出，核对 A 的来源、构建和 HTTPS 原件及编码副本。使用同批原版资源、Python 源码及合成 SSH 目标，在无外网的回环环境中运行。批号取 `001` 或 `007`，输出目录必须全新。默认 Chromium 桌面与模拟触摸。按下面示例扩展到三内核，复测按原始输入选择。
+
+```bash
+batch=001
+python -EsB integration/upload_switch.py "$batch" "$space/matrix-$batch" "$space/upload-switch-$batch" \
+  --engines chromium firefox webkit
+python -EsB integration/upload_switch.py "$batch" "$space/matrix-$batch" "$space/upload-repeat-$batch" \
+  --engines webkit --views touch
+```
+
+[上传切换](../docs/acceptance/001/upload-switch.md)每次使用新服务、目录及浏览器上下文。任何输入失败时命令退出非零，保留原始日志和去敏 `results.json`。同一 `case`、`engine` 和 `view` 的独立复验另存，不替换首轮。
