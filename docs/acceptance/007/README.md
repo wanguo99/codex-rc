@@ -96,3 +96,7 @@ python3 -EsB -m unittest discover -s integration -p test_selection_observation.p
 [同批模拟工作台 A/B](../../comparison/007/ui/README.md)三内核首轮各 4,368 项。A 通过 4,160 项，B 通过 4,311 项。两组各有一次跳过。
 
 [发送与补充](delivery.jsonl)首轮 503/504 通过，含独立双端先导。D Firefox 桌面 `delivery-scope-binding` 停在登录超时，未进入业务检查。[同输入单独重放](delivery-repeat.jsonl)先导 15 个检查和主体 4 个检查均通过。首轮仍记失败，未获得可归因的服务写入异常。
+
+[协议逐项对照](../../comparison/007/protocols/README.md)保留 10,876 个 HTTP 去重样本及 47 条通道观察。HTTP 的 114 个操作和消息契约的 66 条定义按组逐一标记。读到状态码或事件不等于完整业务通过。
+
+[上传与发送](writes.jsonl)120 场中，A、B 各 30/30，C、D 各 18/30。两种 Rust 配对在上传期间点击发送或按回车均未取得报告，24 次均不能推断原生次数。[单列串行能力](serial.jsonl)后，四组各 18/18，含每组 6 次先导和 12 次主体。保留 INT-041 的两套输入。

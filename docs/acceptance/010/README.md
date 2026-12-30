@@ -40,3 +40,5 @@
 [INT-056 的工程与模拟复验](../../issues/INT-056.md)保留 B 的第 319 项失败。A 工程首轮五类均完成。C 工程后端在可信审计处停下。[A](engineering-A.json) · [B 及单独后端](engineering-B.json) · [C](engineering-C.json)
 
 [B 工程第二轮](engineering-B-repeat.json)的 FE13 已完成 375/375，仍在终端测试退出时失败。[INT-057](../../issues/INT-057.md)保留独立的两次重放。
+
+[账号专项](accounts.jsonl)首轮 132 场。A、C 各 21/33，B、D 各 33/33。原版的登录时限、邀请、账号关联和恢复在三内核各有等待超时。按 [INT-030、INT-031](../../issues/README.md)保留原始条件，先导和主体分别可查。
