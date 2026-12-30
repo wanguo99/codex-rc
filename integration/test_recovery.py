@@ -2,12 +2,22 @@
 
 from itertools import product
 import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
 from paired import CLIENTS, ENGINES
 import rollback_lab as lab
-from rollback_results import COUNTS, STATUSES, observations, review
+from rollback_results import (
+    COUNTS,
+    PRE_BOUNDARY,
+    STATUSES,
+    boundary_detail,
+    boundary_rechecks,
+    observations,
+    review,
+)
 
 
 class RecoverySources(unittest.TestCase):
@@ -69,6 +79,20 @@ class RecoverySources(unittest.TestCase):
 
 
 class Recovery(unittest.TestCase):
+    def test_no_raw_error_or_undifferentiated_guard(self):
+        values = dict(blocked=0, errors=1, categories=["load"])
+        self.assertEqual(boundary_detail(values), values)
+        for patch_values in (
+            dict(errors=0),
+            dict(categories=["message"]),
+            dict(blocked=True),
+            dict(url="extra"),
+        ):
+            with self.assertRaises(ValueError):
+                boundary_detail(values | patch_values)
+        with self.assertRaises(ValueError):
+            review(self.row | dict(boundary=values), "auto", self.batch)
+
     def setUp(self):
         self.batch = dict(batch="pair", groups={g: dict(run=g) for g in "AC"})
         self.row = dict(
@@ -116,6 +140,51 @@ class Recovery(unittest.TestCase):
         ):
             with self.subTest(field=key), self.assertRaises(ValueError):
                 review(self.row | dict(connection=self.row["connection"] | {key: value}), "auto", self.batch)
+
+    def test_boundary_is_neither_login_failure_nor_success(self):
+        batch = self.batch | {"batch": "0758f07e88b04e8ab9c79280b0d73ac0"}
+        row = self.row | dict(
+            batch=batch["batch"],
+            restored="A",
+            engine="webkit",
+            view="touch",
+            browser="27.2",
+            failure="FE3.account.scope",
+            checks=PRE_BOUNDARY,
+            connection=self.row["connection"]
+            | dict(state="online", authAttempts=1, replays=1, responses=2, browserLine=35),
+        )
+        first = review(row, "auto", batch)
+        self.assertIs(first["passed"], False)
+        self.assertEqual((first["failure"], first["state"]), ("FE3.account.scope", "online"))
+        for delta in (
+            dict(checks=PRE_BOUNDARY[:-1]),
+            dict(passed=True),
+            dict(restored="C"),
+            dict(engine="firefox"),
+            dict(failure="login"),
+        ):
+            with self.assertRaises(ValueError):
+                review(row | delta, "auto", batch)
+        ok = row | dict(
+            passed=True,
+            exit=0,
+            checks=PRE_BOUNDARY + ["FE3.account.scope"] * 2,
+            connection=row["connection"] | dict(browserLine=0),
+        )
+        del ok["failure"]
+        with TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            (folder / "results.jsonl").write_text(json.dumps(ok))
+            self.assertTrue(boundary_rechecks(batch, [first], [folder])[0]["passed"])
+            with self.assertRaises(ValueError):
+                boundary_rechecks(batch, [first], [folder, folder])
+            with self.assertRaises(ValueError):
+                boundary_rechecks(batch, [], [folder])
+            (folder / "results.jsonl").write_text(json.dumps(ok | dict(view="desktop")))
+            with self.assertRaises(ValueError):
+                boundary_rechecks(batch, [first], [folder])
+        self.assertFalse(first["passed"])
         for difference in (
             dict(rollback=COUNTS | dict(users=0)),
             dict(imported=COUNTS),

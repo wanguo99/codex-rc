@@ -14,6 +14,7 @@ from batch import FE, BE, ROOT, read_pins
 from evidence import checked_group, context
 from paired import ENGINES, summarize
 from prepare_matrix import extract
+from rollback_results import boundary_detail
 from scripts.build.artifacts import manifest
 from scripts.build.common import digest, read, require
 
@@ -172,6 +173,8 @@ def run(a):
                 require(len(envelopes) == 1, "Missing restore proof")
                 record = envelopes[0]
                 report = record.pop("pair")
+                if report.get("failed") == "FE3.account.scope" and "boundary" in report:
+                    record["boundary"] = boundary_detail(report["boundary"])
                 job = summarize(
                     report,
                     int(bool(report.get("failed"))),

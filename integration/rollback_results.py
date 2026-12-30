@@ -26,10 +26,35 @@ COUNTS = dict(
 )
 STATUSES = ["unknown", "confirmed", "rejected", "submitting", "awaiting_confirmation"]
 VIEWS = ("desktop", "touch")
+PRE_BOUNDARY = (
+    "FE7-devices W18-660 FE7-replay W18-272 FE7-read FE7-reconnect W18-764 "
+    "W18-631 W18-765 W18-647 W18-768 FE7-cancel FE7-expired"
+).split()
+ERROR_KINDS = {"TypeError", "AbortError", "ReferenceError", "SyntaxError", "resize", "load", "other"}
+
+
+def boundary_detail(data):
+    """The combined guard covers two causes. Never export URLs, payloads or browser messages."""
+    require(
+        type(data) is dict and set(data) == {"blocked", "errors", "categories"}, "Unexpected guard fields"
+    )
+    blocked, errors, categories = data["blocked"], data["errors"], data["categories"]
+    require(
+        all(type(n) is int and n >= 0 for n in (blocked, errors))
+        and blocked + errors > 0
+        and type(categories) is list
+        and len(categories) == errors
+        and all(isinstance(k, str) and k in ERROR_KINDS for k in categories),
+        "Unreviewed guard diagnostics",
+    )
+    return dict(blocked=blocked, errors=errors, categories=categories)
 
 
 def review(row, mode, batch):
     name = row["restored"]
+    if "boundary" in row:
+        require(not row["passed"] and row.get("failure") == "FE3.account.scope", "Guard and result differ")
+        boundary_detail(row["boundary"])
     require(name in tuple("ABCD") and (mode == "auto" or name in ("C", "D")), "Unexpected service")
     pair = "AC" if name in ("A", "C") else "ABD"
     require(
@@ -82,6 +107,25 @@ def review(row, mode, batch):
             and "failure" not in row,
             "Incomplete browser success",
         )
+    elif row.get("failure") == "FE3.account.scope":
+        # The paired fixture reports the same guard for a blocked request or a page
+        # exception. Retain the failed observation without inferring which happened.
+        require(
+            row["passed"] is False
+            and row["exit"] == 1
+            and mode == "auto"
+            and name == "A"
+            and batch["batch"] == "0758f07e88b04e8ab9c79280b0d73ac0"
+            and row["engine"] == "webkit"
+            and row["view"] == "touch"
+            and row["browser"] == "27.2"
+            and row["checks"] == PRE_BOUNDARY
+            and connection["state"] == "online"
+            and connection["browserLine"] == 35
+            and connection["authAttempts"] == connection["replays"] == 1
+            and connection["responses"] == 2,
+            "Review changed post-interaction boundary",
+        )
     else:
         require(
             row["passed"] is False
@@ -107,6 +151,8 @@ def review(row, mode, batch):
         responses=connection["responses"],
         browserLine=connection["browserLine"],
         runs=row["runs"],
+        **({"boundary": row["boundary"]} if "boundary" in row else {}),
+        **({"failure": row["failure"]} if row.get("failure") == "FE3.account.scope" else {}),
     )
 
 
@@ -123,6 +169,26 @@ def observations(batch, web, mode, raw):
     return results
 
 
+def boundary_rechecks(batch, rows, folders):
+    require(
+        len({p.resolve(strict=True) for p in folders}) == len(folders)
+        and sum(r.get("failure") == "FE3.account.scope" for r in rows) == 1,
+        "Need first boundary observation and independent rechecks",
+    )
+    results = []
+    for folder in folders:
+        lines = (folder / "results.jsonl").read_text().splitlines()
+        require(len(lines) == 1, "Recheck only the affected input")
+        row = review(json.loads(lines[0]), "auto", batch)
+        require(
+            (row["group"], row["engine"], row["view"], row["browser"]) == ("A", "webkit", "touch", "27.2")
+            and (not row["passed"] or row["checks"] == PRE_BOUNDARY + ["FE3.account.scope"] * 2),
+            "Wrong boundary recheck",
+        )
+        results.append(row)
+    return results
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("pins", type=Path)
@@ -132,6 +198,7 @@ def main():
     p.add_argument("auto", type=Path)
     p.add_argument("manual", type=Path)
     p.add_argument("restart", type=Path)
+    p.add_argument("--boundary-rechecks", nargs="+", type=Path)
     a = p.parse_args()
     data = checked(a.matrix.absolute())
     require(read_pins(a.pins) == {k: r["commit"] for k, r in data["branches"].items()}, "Unexpected pins")
@@ -158,6 +225,8 @@ def main():
         independentInstances=True,
         results=rows,
     )
+    if a.boundary_rechecks:
+        result["boundaryRechecks"] = boundary_rechecks(data, rows, a.boundary_rechecks)
     with a.output.open("x") as stream:
         print(json.dumps(result, sort_keys=True, indent=2), file=stream)
 
