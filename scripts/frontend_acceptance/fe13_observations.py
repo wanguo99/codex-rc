@@ -13,6 +13,7 @@ from fe11_baseline import require
 import fe13_evidence as evidence
 from fe13_lab import inputs
 from fe13_services_audit import SETS, catalog
+from pair_evidence import ASSETS
 
 # Keep the channels separate even when both were run by the same browser.
 LABELS = {
@@ -102,14 +103,27 @@ def check_selection(summary):
     require(replay["requireAll"] is True and services["required"] == list(SETS), "Partial Python selection")
     for group, web in summary["groups"].items():
         require(web["suiteSelections"] == evidence.expected_suites(group), "Partial suite selection")
-        require(web["historyFiles"] == dict.fromkeys(evidence.ENGINES, 215), "Partial history selection")
+        require(
+            web["historyFiles"] == dict.fromkeys(evidence.ENGINES, 215)
+            and all(type(n) is int for n in web["historyFiles"].values()),
+            "Partial history selection",
+        )
         batch = replay["groups"][group]
-        require(batch["present"] == batch["expected"] == 2556 and not batch["missing"], "Partial replay")
+        require(
+            all(type(batch.get(k)) is int for k in ("expected", "present", "missing", "retryJobs"))
+            and batch["present"] == batch["expected"] == 2556
+            and batch["missing"] == 0,
+            "Partial replay",
+        )
         coverage = services["groups"][group]["coverage"]
         require(coverage.keys() == set(SETS), "Partial service selection")
         for mode in SETS:
             n = len(catalog(group, mode))
-            require(coverage[mode] == dict(expected=n, present=n, missing=0), "Partial service selection")
+            require(
+                coverage[mode] == dict(expected=n, present=n, missing=0)
+                and all(type(value) is int for value in coverage[mode].values()),
+                "Partial service selection",
+            )
 
 
 def check_runtime(summary):
@@ -266,6 +280,70 @@ def check_python(channel, audit, records):
     )
 
 
+def public_python_fields(channel, audit, size):
+    """Keep free text and unrecognized diagnostic keys out of public summaries."""
+    top = {
+        "checkout",
+        "backend",
+        "backendTree",
+        "matrix",
+        "matrixSha256",
+        "exit",
+        "groups",
+        "pairs",
+        "review",
+        "versions",
+    }
+    fields = {"counts", "distinctW", "latest", "runs"}
+    last = {"observed", "failed", "browserChecks", "serviceChecks", "pythonChecks"}
+    counters = {
+        "observed",
+        "failed",
+        "browserChecks",
+        "serviceChecks",
+        "repeatedJobs",
+        "failedLatest",
+        "rerunAfterFailure",
+    }
+    failures = {"assertion", "exception", "fixture", "timeout", "invalid-report", "no-report"}
+    labels = LABELS[channel] - CONTEXT[channel] - {"retried", "qualified"}
+    if channel == "replay":
+        notice = evidence.history.NOTICE
+        top.update(("archives", "requireAll"))
+        fields.update(("expected", "missing", "present", "retryJobs", "source"))
+        counters.update(labels | CONTEXT[channel] | {"pythonChecks"})
+        failures.update(("runner", "earlier-oracle", "different-oracle"))
+    else:
+        notice = evidence.services.REVIEW
+        top.add("required")
+        fields.update(("coverage", "frontend", "tree", *ASSETS))
+        counters.update(
+            ("assertions", "counterexample", "negative-checks", "gap", "shutdown-control", "missingRequired")
+        )
+    require(audit.keys() == top and audit["review"] == notice, "Unexpected Python summary fields")
+    for batch in audit["groups"].values():
+        latest = batch["latest"]
+        require(
+            batch.keys() == fields
+            and batch["counts"].keys() <= counters
+            and latest.keys() == {"counts", "distinctW", "failureKinds"}
+            and latest["counts"].keys() == last
+            and latest["failureKinds"].keys() <= failures
+            and all(latest["failureKinds"].values()),
+            "Unexpected Python batch fields",
+        )
+        for counts in (batch["distinctW"], latest["distinctW"]):
+            require(
+                counts.keys() <= labels and all(type(n) is int and 0 < n <= size for n in counts.values()),
+                "Unexpected Python label fields",
+            )
+
+        require(
+            all(n <= batch["distinctW"].get(label, 0) for label, n in latest["distinctW"].items()),
+            "Missing cumulative Python labels",
+        )
+
+
 def load(directory, commit, rows):
     summary = json.loads((directory / "summary.json").read_bytes(), object_pairs_hook=evidence.unique_object)
     data = (directory / "observations.jsonl").read_bytes()
@@ -277,7 +355,11 @@ def load(directory, commit, rows):
     require(summary["groups"].keys() == set(evidence.GROUPS), "Different observation groups")
     for group, web in (("A", "origin"), ("B", "rust")):
         source = summary["groups"][group]["source"]
-        require(inputs(commit, web).items() <= source.items(), "Different frontend or backend source")
+        expected = inputs(commit, web)
+        require(
+            source.keys() == expected.keys() | set(ASSETS) and expected.items() <= source.items(),
+            "Different frontend or backend source",
+        )
     for channel in ("services", "replay"):
         evidence.check_sources(summary, channel)
     check_selection(summary)
@@ -289,6 +371,7 @@ def load(directory, commit, rows):
         check_web(group, web, records)
     for channel in ("services", "replay"):
         check_python(channel, summary[channel], records)
+        public_python_fields(channel, summary[channel], len(records))
     require(
         type(summary["exit"]) is int and summary["exit"] == evidence.audit_exit(summary),
         "Inconsistent run exit",

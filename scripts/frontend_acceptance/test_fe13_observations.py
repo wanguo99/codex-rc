@@ -9,6 +9,7 @@ from unittest.mock import patch
 from fe11_snapshot import encoded
 import fe13_evidence as evidence
 import fe13_observations as review
+from pair_evidence import ASSETS
 
 W1, W2, OLD = "W01-001", "W01-002", "W01-003"
 COMMIT = "a" * 40
@@ -85,8 +86,9 @@ class ObservationTests(unittest.TestCase):
             retries = int(group == "B")
             labels = {"browser": 1} if retries else {}
             service_groups[group] = dict(
-                entry["source"],
+                **{k: entry["source"][k] for k in ("frontend", "tree", *ASSETS)},
                 runs=len(review.SETS) + retries,
+                distinctW=labels.copy(),
                 coverage=coverage,
                 counts=dict(
                     observed=total,
@@ -95,7 +97,11 @@ class ObservationTests(unittest.TestCase):
                     repeatedJobs=retries,
                     rerunAfterFailure=retries,
                 ),
-                latest=dict(counts=dict(observed=total, failed=0), failureKinds={}, distinctW=labels),
+                latest=dict(
+                    counts=dict(observed=total, failed=0, browserChecks=1, serviceChecks=0, pythonChecks=0),
+                    failureKinds={},
+                    distinctW=labels,
+                ),
             )
         totals = {g: v["latest"]["counts"]["observed"] for g, v in service_groups.items()}
         versions = dict(chromium="158.0.8127.18", firefox="159.0", webkit="27.2")
@@ -110,6 +116,7 @@ class ObservationTests(unittest.TestCase):
             runtimeVersions=dict(webNode="v22.23.5", pythonBrowsers=versions),
             services=dict(
                 **contract,
+                review=evidence.services.REVIEW,
                 checkout=COMMIT,
                 versions=versions.copy(),
                 groups=service_groups,
@@ -122,6 +129,7 @@ class ObservationTests(unittest.TestCase):
             ),
             replay=dict(
                 **contract,
+                review=evidence.history.NOTICE,
                 archives=evidence.history.ARCHIVES,
                 checkout=COMMIT,
                 requireAll=True,
@@ -131,13 +139,16 @@ class ObservationTests(unittest.TestCase):
                     k: dict(
                         source=g["source"],
                         runs=1,
+                        distinctW={"negative-label": 1} if k == "A" else {},
                         expected=2556,
                         present=2556,
                         missing=0,
                         retryJobs=0,
                         counts=dict(observed=2556, failedLatest=0),
                         latest=dict(
-                            counts=dict(observed=2556, failed=0),
+                            counts=dict(
+                                observed=2556, failed=0, browserChecks=1, serviceChecks=0, pythonChecks=0
+                            ),
                             failureKinds={},
                             distinctW={"negative-label": 1} if k == "A" else {},
                         ),
@@ -203,6 +214,33 @@ class ObservationTests(unittest.TestCase):
     def test_private_notes_do_not_belong_in_the_public_summary(self):
         for value in (self.summary, self.summary["groups"]["A"], self.summary["groups"]["B"]):
             with patch.dict(value, extra="fixture"), self.assertRaisesRegex(ValueError, "summary fields"):
+                self.load()
+
+    def test_summary_rejects_free_text_and_hidden_diagnostic_names_at_all_depths(self):
+        for channel in ("services", "replay"):
+            audit = self.summary[channel]
+            group = audit["groups"]["B"]
+            latest = group["latest"]
+            for target in (
+                audit,
+                group,
+                latest,
+                group["counts"],
+                group["distinctW"],
+                latest["counts"],
+                self.summary["groups"]["B"]["source"],
+            ):
+                with (
+                    self.subTest(channel=channel),
+                    patch.dict(target, privateField=1),
+                    self.assertRaises(ValueError),
+                ):
+                    self.load()
+            with patch.dict(audit, review="internal note"), self.assertRaises(ValueError):
+                self.load()
+            with patch.dict(latest["failureKinds"], timeout=0), self.assertRaises(ValueError):
+                self.load()
+            with patch.dict(latest["failureKinds"], unregistered=0), self.assertRaises(ValueError):
                 self.load()
 
     def test_python_summary_contract_is_required_even_when_both_groups_match(self):
@@ -284,6 +322,10 @@ class ObservationTests(unittest.TestCase):
     def test_all_ids_cannot_mask_a_partial_selection(self):
         cases = [
             (self.summary["replay"]["groups"]["A"], "present", 2555),
+            (self.summary["replay"]["groups"]["A"], "missing", []),
+            (self.summary["replay"]["groups"]["A"], "retryJobs", False),
+            (self.summary["groups"]["B"]["historyFiles"], "firefox", 215.0),
+            (self.summary["services"]["groups"]["B"]["coverage"]["retention"], "missing", False),
             (self.summary["groups"]["A"], "suiteSelections", {}),
             (self.summary["groups"]["B"]["historyFiles"], "firefox", 214),
             (self.summary["services"], "required", ["standard"]),
@@ -414,6 +456,9 @@ class ObservationTests(unittest.TestCase):
             indexSha256=sha256(data).hexdigest(), distinct=review.projection(ROWS, self.records)
         )
         self.summary["replay"]["groups"]["A"]["latest"]["distinctW"] = {"assertion": 1}
+        with self.assertRaisesRegex(ValueError, "cumulative Python"):
+            self.load()
+        self.summary["replay"]["groups"]["A"]["distinctW"] = {"assertion": 1}
         self.assertEqual(self.load()[0]["exit"], 1)
 
     def test_order_and_derived_traces_cannot_supply_direct_browser_observations(self):
