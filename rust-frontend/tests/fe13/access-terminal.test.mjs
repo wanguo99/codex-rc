@@ -63,6 +63,26 @@ async function terminal(ctx, { initialTarget = 'east', inventory } = {}) {
   return { pane, entry, check, closed }
 }
 
+async function publishRoster({ page, publish }) {
+  // The startup GET can still be in flight when the terminal opens. Bind
+  // the first new request before checking any permission in its response.
+  let first
+  const mark = (request) => {
+    if (!first && new URL(request.url()).pathname === '/api/v2/targets') first = request
+  }
+  page.on('request', mark)
+  try {
+    const roster = page.waitForResponse((response) => response.request() === first)
+    publish()
+    const response = await roster
+    assert.equal(first.method(), 'GET')
+    assert.equal(response.status(), 200)
+    return (await response.json()).items.find((row) => row.id === 'east')
+  } finally {
+    page.off('request', mark)
+  }
+}
+
 const open = ['open', 'east', 'shared', 'east-epoch', 0, undefined]
 for (const change of ['restricted', 'epoch', 'revoked', 'logout']) {
   test('W23-005,014,059,060 retire a pane without ending a remote instance on ' + change, () =>
@@ -86,9 +106,7 @@ for (const change of ['restricted', 'epoch', 'revoked', 'logout']) {
           else versions.east.epoch = 'new-east'
           versions.east.revision++
           versions.west.epoch = 'new-west'
-          const roster = page.waitForResponse('**/api/v2/targets')
-          ctx.publish()
-          const fresh = (await (await roster).json()).items.find((target) => target.id === 'east')
+          const fresh = await publishRoster(ctx)
           assert.equal(fresh.terminalRestricted, change === 'restricted')
           assert.equal(fresh.manageable, change !== 'revoked')
         }
@@ -110,9 +128,7 @@ async function restrictEast(ctx, { preservePeer = false } = {}) {
   versions.east.revision++
   // The live directory otherwise coalesces same-epoch events for six seconds.
   if (!preservePeer) versions.west.epoch = 'reconnected-west'
-  const changed = page.waitForResponse('**/api/v2/targets')
-  ctx.publish()
-  const published = (await (await changed).json()).items.find((row) => row.id === 'east')
+  const published = await publishRoster(ctx)
   assert.ok(published.terminalRestricted)
   assert.deepEqual(
     [published.manageable, published.configRevision, published.connectionState, versions.east.epoch],
