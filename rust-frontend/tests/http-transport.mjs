@@ -569,3 +569,148 @@ for (const outcome of ['revoked', 'confirmed', 'reviewed']) {
     },
   )
 }
+
+// Simulate WebKit cancelling reads before pagehide. A visible document can
+// resume after a cancelled navigation, or stop painting until it is replaced.
+function navigationRetry(t, status) {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 5000 })
+  window.setTimeout = setTimeout
+  const frames = new Map()
+  let id = 0
+  window.requestAnimationFrame = (run) => {
+    frames.set(++id, run)
+    return id
+  }
+  window.cancelAnimationFrame = (handle) => frames.delete(handle)
+  globalThis.document = { visibilityState: 'visible' }
+  t.after(() => delete globalThis.document)
+  const attempts = []
+  const next = t.mock.method(globalThis, 'fetch', async (path, options) => {
+    attempts.push([path, options.method])
+    if (attempts.length === 1) {
+      if (status) return Response.json({}, { status })
+      throw new TypeError('interrupted')
+    }
+    return Response.json({ ready: true })
+  })
+  async function tick(ms) {
+    t.mock.timers.tick(ms)
+    await setImmediate()
+  }
+  const url = target + '/threads'
+  return { url, attempts, frames, tick, next }
+}
+
+for (const onRetry of ['paint', 'timeout', 'hidden', 'no animation API']) {
+  test('GET interrupted before pagehide resumes on ' + onRetry, async (t) => {
+    const { url, attempts, frames, tick } = navigationRetry(t)
+    if (onRetry === 'hidden') document.visibilityState = 'hidden'
+    if (onRetry === 'no animation API') delete window.requestAnimationFrame
+    const pending = request(url)
+    await setImmediate()
+    assert.deepEqual(attempts, [[url, 'GET']])
+    await tick(349)
+    assert.equal(attempts.length, 1)
+    assert.equal(frames.size, 0)
+    await tick(1)
+    if (onRetry === 'paint' || onRetry === 'timeout') {
+      assert.equal(attempts.length, 1)
+      assert.equal(frames.size, 1)
+      if (onRetry === 'paint') frames.get(1)()
+      else {
+        // No frame at 1.8 seconds while a slow navigation still owns
+        // the document. Even stalled rendering cannot extend a retry
+        // beyond the existing five-second backoff ceiling.
+        await tick(1450)
+        assert.equal(attempts.length, 1)
+        await tick(3199)
+        assert.equal(attempts.length, 1)
+        await tick(1)
+      }
+    }
+    assert.deepEqual(await pending, { ready: true })
+    await tick(1000)
+    assert.equal(frames.size, 0)
+    assert.deepEqual(attempts, [
+      [url, 'GET'],
+      [url, 'GET'],
+    ])
+  })
+}
+
+for (const mode of ['503', 'directory-tree']) {
+  test('preserve normal read backoff for ' + mode, async (t) => {
+    const { url, attempts, frames, tick } = navigationRetry(t, mode === '503' ? 503 : undefined)
+    const read = mode === '503' ? [url, 'GET'] : [target + '/directory-tree', 'POST']
+    const pending = request(read[0], mode === '503' ? undefined : {}, read[1])
+    await setImmediate()
+    await tick(349)
+    assert.deepEqual(attempts, [read])
+    await tick(1)
+    assert.equal(frames.size, 0)
+    assert.deepEqual(await pending, { ready: true })
+    assert.deepEqual(attempts, [read, read])
+  })
+}
+
+for (const reason of ['device', 'owner']) {
+  test('pending GET frame releases on ' + reason + ' cancellation', async (t) => {
+    const { url, attempts, frames, tick } = navigationRetry(t)
+    const scope = new AbortController()
+    const pending = request(url, undefined, 'GET', scope.signal)
+    await setImmediate()
+    await tick(350)
+    assert.equal(frames.size, 1)
+    const rejected = assert.rejects(pending, reason === 'device' ? { status: 409 } : { name: 'AbortError' })
+    if (reason === 'device') bindSessionDevice('fixture-page', true)
+    else scope.abort()
+    await rejected
+    assert.equal(frames.size, 0)
+    await tick(1500)
+    assert.equal(attempts.length, 1)
+  })
+}
+
+test('a delayed foreground frame cannot extend the unowned GET retry budget', async (t) => {
+  const { url, attempts, frames, tick, next } = navigationRetry(t)
+  const gate = Promise.withResolvers()
+  next.mock.mockImplementation(async () => {
+    attempts.push([url, 'GET'])
+    return gate.promise
+  })
+  const pending = request(url)
+  await setImmediate()
+  // A slow response is still within its individual timeout. A second
+  // failure leaves only 200 ms for a frame after the second backoff.
+  await tick(22000)
+  gate.reject(new TypeError('offline'))
+  await setImmediate()
+  await tick(350)
+  const again = Promise.withResolvers()
+  next.mock.mockImplementation(async () => {
+    attempts.push([url, 'GET'])
+    return again.promise
+  })
+  assert.equal(frames.size, 1)
+  frames.get(1)()
+  await setImmediate()
+  await tick(21750)
+  again.reject(new TypeError('offline'))
+  await setImmediate()
+  await tick(700)
+  assert.equal(frames.size, 1)
+  const failure = assert.rejects(pending, { status: 0 })
+  await tick(200)
+  await failure
+  assert.equal(frames.size, 0)
+  assert.equal(attempts.length, 2)
+})
+
+test('an interrupted write never schedules a frame or a retry', async (t) => {
+  const { frames, attempts, tick } = navigationRetry(t)
+  const error = await failure(write())
+  assert.equal(error.phase, 'unverified')
+  await tick(5000)
+  assert.equal(frames.size, 0)
+  assert.deepEqual(attempts, [[thread + '/messages', 'POST']])
+})

@@ -3,6 +3,7 @@ import { reserveRead } from './readSlots'
 import { ApiError, beforeDispatch, decodeReply, sessionPath, unverified } from './reply'
 export { ApiError, definitelyNotSent, isStubResponse } from './reply'
 
+const MAX_READ_BACKOFF_MS = 5000
 const LOGIN_CHANGED = '登录会话已变化。'
 const loginChanged = () => new ApiError(LOGIN_CHANGED, 409)
 let scopeGeneration = 0
@@ -71,6 +72,29 @@ function delay(ms: number, signal?: AbortSignal) {
     }
     const timer = window.setTimeout(done, ms)
     signal?.addEventListener('abort', abort, { once: true })
+  })
+}
+
+// A cancelled GET can reject while the old document is still visible. Let
+// the next paint confirm it can resume. Never depend on a frame arriving.
+function retryFrame(signal: AbortSignal, maxWait: number) {
+  if (
+    globalThis.document?.visibilityState !== 'visible' ||
+    typeof window.requestAnimationFrame !== 'function'
+  )
+    return
+  return new Promise<void>((resolve, reject) => {
+    signal.throwIfAborted()
+    const finish = () => {
+      clearTimeout(timer)
+      window.cancelAnimationFrame(frame)
+      signal.removeEventListener('abort', finish)
+      if (signal.aborted) reject(signal.reason)
+      else resolve()
+    }
+    const timer = window.setTimeout(finish, maxWait)
+    const frame = window.requestAnimationFrame(finish)
+    signal.addEventListener('abort', finish, { once: true })
   })
 }
 
@@ -154,7 +178,7 @@ export async function request<T>(
   if (transcript) retryReads = false
   // Safe reads may be retried; every mutation still makes exactly one attempt.
   // An individual read without a cancellation owner has a bounded retry window.
-  const began = Date.now()
+  const retryUntil = owned ? Infinity : Date.now() + 45000
   let retryDelay = 350
   let reported = false
   async function attempt(): Promise<T> {
@@ -262,9 +286,19 @@ export async function request<T>(
       }
       // A cancelable view owns its read and stops retries when closed or
       // invalidated. Non-owned reads are retried for up to 45s only.
-      if (!owned && Date.now() - began >= 45000) throw e
-      await delay(retryDelay, signal)
-      retryDelay = Math.min(5000, retryDelay * 2)
+      const networkRead = method === 'GET' && e instanceof ApiError && e.status === 0
+      const failedAt = Date.now()
+      const remaining = retryUntil - failedAt
+      if (remaining <= 0) throw e
+      await delay(networkRead ? Math.min(retryDelay, remaining) : retryDelay, signal)
+      if (networkRead && signal) {
+        // A paused document may use only the unused part of this backoff
+        // interval. Neither the per-retry ceiling nor the owner deadline moves.
+        const maxWait = Math.min(failedAt + MAX_READ_BACKOFF_MS, retryUntil) - Date.now()
+        if (maxWait > 0) await retryFrame(signal, maxWait)
+        if (Date.now() >= retryUntil) throw e
+      }
+      retryDelay = Math.min(MAX_READ_BACKOFF_MS, retryDelay * 2)
     }
   }
 }
