@@ -86,3 +86,5 @@ python3 -EsB -m unittest discover -s integration -p test_selection_observation.p
 [服务方法与模型目录](service-methods.md)分别复验四个单文件、独立命令和离线测试。两处模型目录在四组都保留空名称，INT-036 未关闭。
 
 [原版独立包复核](original-review.md)将同一主线原件与本批构建核对，单列打包前后摘要和审计限制。[数据与回退](migration.md)按服务类型、版本、失败保护及自动接入分列，新增 12 组离线检查，跨程序双端首轮仍为 35/48。
+
+[双端完成补测](completion-groups.md)确认 B、C、D 18 场均撤去待办且没有网页代答。原版和新版 Python 各核对实际入队与本地模拟投递。Rust 组逐端回读 H052，未在本次双端条件下模拟推送提供方。

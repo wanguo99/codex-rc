@@ -68,3 +68,7 @@ python3 -EsB integration/engineering.py "$pins" docs/acceptance/007/matrix.json 
 ## 目标编辑和排序
 
 [目标编辑](goal-edits.jsonl)的 24 场通过，含手工输入、撤回管理条件、预检和方案四种输入。另见[关闭弹窗后复入](goal-reentry.md)的保留范围。五类[排序操作](ranks.jsonl)共 30 场，29 场通过。Chromium 模拟触摸一次止于 W09-241，[同条件复验](ranks-session-repeat.jsonl)完成。和其他组的[差异及分项复查](diagnostics.md#目标编辑和排序首轮)保留原样。
+
+## 目录、活动与工具
+
+[浏览和预检](browsing.jsonl)的 16 个业务输入在三内核双视口均完成。A/B/C/D 每组 96/96，另有双端先导各 6/6。覆盖创建时的目录、补充、目标，活动输出，目录管理与恢复，能力、面板、预检和工具入口。这里的预检与目标创建前的目标读取分列。见[组别选择](../../../integration/joint.py)中的 `browsing`。
