@@ -12,6 +12,7 @@ from tempfile import TemporaryDirectory
 import paired
 from current_goals import EDITING, PREFIX
 from goal_reentry_fixture import DETAIL, DRAFT, OPENED, SCENARIO, TAIL, WRITES, install
+from rust_archive import MATRIX_007
 from scripts.build.common import digest, require
 
 OBSERVATIONS = ("row", "dialog", "editor", "warning", "dialogErrors", "pageErrors", "draftInDOM")
@@ -126,9 +127,19 @@ def run(args):
         "Use a new private evidence folder",
     )
     require(len(set(args.groups)) == len(args.groups), "Duplicate group")
-    require(args.batch == "001" or set(args.groups) <= set("CD"), "Only C/D built in 006")
+    require(args.batch in ("001", "007") or set(args.groups) <= set("CD"), "Only C/D built in 006")
     pins = paired.read_pins(paired.ROOT / "integration" / "batches" / (args.batch + ".json"))
     source = paired.context(matrix, pins)
+    if args.batch == "007":
+        path = paired.ROOT / "docs/acceptance/007/matrix.json"
+        require(path == path.resolve() and digest(path) == MATRIX_007, "Review new goal matrix")
+        receipt = json.loads(path.read_bytes())
+        require(
+            source[0]["branches"] == receipt["branches"]
+            and source[1] == receipt["sources"]
+            and source[2] == {key: receipt[key] for key in ("batch", "snapshot", "versions")},
+            "Different 007 source",
+        )
     browser = args.browsers.resolve(strict=True)
     output.mkdir(mode=0o700)
     results = {
@@ -148,6 +159,8 @@ def run(args):
         folder = output / group
         folder.mkdir(mode=0o700)
         target, proof = paired.checked_group(matrix, source, group)
+        if args.batch == "007":
+            require(proof == receipt["groups"][group], "Check 007 goal build")
         result = {k: proof[k] for k in ("run", "frontendSha256", "binarySha256", "frontendFiles")}
         results["groups"][group] = result
         result["cases"] = []
@@ -171,7 +184,7 @@ def run(args):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("batch", choices=("001", "006"))
+    parser.add_argument("batch", choices=("001", "006", "007"))
     parser.add_argument("matrix", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--groups", nargs="+", choices=list("ABCD"), required=True)

@@ -1,6 +1,7 @@
 """Check re-entry evidence without touching a service or a browser."""
 
 import json
+from hashlib import sha256
 from pathlib import Path
 import unittest
 
@@ -39,6 +40,80 @@ def sequence(original, content="proposal"):
 
 
 class ReentryTests(unittest.TestCase):
+    def test_original_007_attempts_and_each_retry_are_separate(self):
+        folder = ROOT / "docs/acceptance/007"
+        data = json.loads((folder / "goal-reentry.json").read_bytes())
+        matrix = json.loads((folder / "matrix.json").read_bytes())
+        self.assertEqual(data["batch"], matrix["batch"])
+        self.assertEqual(data["pins"], {n: b["commit"] for n, b in matrix["branches"].items()})
+        self.assertEqual((data["number"], data["engine"], data["view"]), ("007", "chromium", "desktop"))
+        stages = {
+            "preview": "ABCD",
+            "details": "ABCD",
+            "details-r1": "C",
+            "details-r2": "D",
+            "details-r3": "D",
+            "preview-r1": "C",
+            "preview-r2": "D",
+            "preview-r3": "CD",
+        }
+        self.assertEqual([item["phase"] for item in data["attempts"]], list(stages))
+        tools = ("goal_reentry.py", "goal_reentry_fixture.py", "paired.py", "current_goals.py")
+        expected = {p: sha256((ROOT / "integration" / p).read_bytes()).hexdigest() for p in tools}
+        fixtures = {}
+        for item in data["attempts"]:
+            phase = item["phase"]
+            self.assertEqual(item["tools"], expected)
+            details = phase.startswith("details")
+            self.assertEqual("".join(sorted(item["groups"])), stages[phase])
+            for group, proof in item["groups"].items():
+                with self.subTest(phase=phase, group=group):
+                    for key in ("run", "binarySha256", "frontendSha256", "frontendFiles"):
+                        self.assertEqual(proof[key], matrix["groups"][group][key])
+                    initial = fixtures.setdefault((details, group), proof["fixtures"])
+                    self.assertEqual(initial, proof["fixtures"])
+                    cases = proof["cases"]
+                    names = ["clients", DETAIL] if details else ["clients", CONTROL, SCENARIO]
+                    self.assertEqual([r["case"] for r in cases], names)
+                    self.assertTrue(CLIENTS.issubset(cases[0]["checks"]))
+                    if not details:
+                        self.assertTrue(check_goals(CONTROL, cases[1]["checks"]))
+                    for control in cases[:-1]:
+                        self.assertTrue(control["passed"] and control["assets"] and control["exit"] == 0)
+                    row = cases[-1]
+                    if group == "C" and phase != "details-r1":
+                        self.check_failure(row, "timeout", 152)
+                    elif group == "D" and phase == "details":
+                        self.check_failure(row, "assertion", 35)
+                    elif group == "D" and phase in ("preview", "preview-r2", "details-r2"):
+                        self.assertEqual(
+                            row,
+                            dict(
+                                case=names[-1],
+                                assets=False,
+                                checks=[],
+                                exit=1,
+                                failure="unverified",
+                                passed=False,
+                            ),
+                        )
+                    else:
+                        self.assertTrue(row["passed"] and row["assets"] and row["exit"] == 0)
+                        obs = decode(row["checks"], group, row["native"], details=details)
+                        self.assertEqual(row["observed"], obs)
+                        self.assertEqual(obs["value"], "absent" if details else "proposal")
+                        self.assertEqual(obs["opened"]["draftInDOM"], 0)
+
+    def check_failure(self, row, kind, line):
+        self.assertTrue(row["assets"] and not row["passed"] and row["exit"] == 1)
+        self.assertEqual((row["failure"], row["kind"], row["line"]), ("INT.reentry.denied", kind, line))
+        checks = [*PREFIX, *EDITING, "INT.reentry.distinct"]
+        if kind == "timeout":
+            checks.append("INT.reentry.denied")
+        self.assertEqual(row["checks"], checks)
+        self.assertNotIn("native", row)
+        self.assertNotIn("observed", row)
+
     def setUp(self):
         self.counts = {"thread/goal/get": 2, "thread/resume": 1, **dict.fromkeys(WRITES, 0)}
 
