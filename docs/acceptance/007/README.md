@@ -113,3 +113,9 @@ python3 -EsB -m unittest discover -s integration -p test_selection_observation.p
 | [D](archive-D/summary.json) | 663 | 1,620 | 4 | 1,616 | [1,772](../../comparison/007/runtime/D/interactions.tsv) |
 
 历史预期和当前业务断言分别统计。状态按[原版页面](../../comparison/007/runtime/C/results.json)与[新版页面](../../comparison/007/runtime/D/results.json)的各自来源复算。没有将读到编号、此前通过或脚本退出直接换算为整项功能等价。
+
+## A 历史任务与参考范围
+
+[2,556 个原始输入](archive-A/summary.json)中有 2,245 个取得观察。对首轮其余 311 个逐个复验，13 个后续取得观察，298 个仍未取得。[609 条失败记录](../../comparison/007/baseline/triage/details.tsv)另附 24 条草稿通知的核对信息。按[任务名](../../comparison/007/baseline/triage/failures.tsv)保留两次状态。历史任务无法取得观察有多种原因，不能直接按产品问题计数。
+
+[按交互核对](../../comparison/007/runtime/A/results.json)列出部分验证 3,371 个、未测 3,781 个，另有 6 个历史编号转查后继。[分层对照](../../comparison/007/baseline/scope/summary.json)另列直接联调、归档、条件、模拟和参考依据。模拟三核、Python 参考等不增加直接通过数。
