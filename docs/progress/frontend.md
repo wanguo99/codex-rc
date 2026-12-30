@@ -1,5 +1,9 @@
 # 前端重构进度与专项验证
 
+## 2026-12-30 · FE13.14g～i · 双端回放、终端和工程文件
+
+[分版复验](frontend-fe13-acceptance.md#fe13-terminal-qa)记录 I074～I078、双端同步、加载失败和历史用例。`11dbc81f` 修复浏览器已知目录变化时的跨目录转存。[P0 接口缺口 I080](frontend-fe13-acceptance.md#fe13-upload-destination) 在隔离 SFTP 仍可复现，整体收录继续受阻。
+
 ## 2026-12-30 · FE13.14f 补齐待办与计划证据
 
 [隔离专项与旧清单复核](frontend-fe13-acceptance.md#fe13-opens)记录待办、草稿、返回原会话和跨版本页面。`c4c3d1c8` 的待办脚本预演在 A、B 各完成 30 项。累计账本 985 条，634 个生效 W 有前端专项更新。A、B 旧版本、模拟接口和原始失败分别保留。
