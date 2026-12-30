@@ -1,4 +1,4 @@
-"""Select H100 in a disposable copy of 001's synthetic release, return and review fixtures."""
+"""Select H100 in a disposable copy of the 001 or 007 synthetic fixtures."""
 
 from hashlib import sha256
 
@@ -25,6 +25,9 @@ FILES = {
     "plan_review_pair.py": "9dea2ff53f7c293412fa999e8fa93b469a69d8edc5411e1110696571b2a075fe",
     "plan_review_pair.mjs": "a51f0ec9e858e2ff960ab2783ff61cd1b1e017451529b08f649ca4b5ef05cba5",
 }
+# At b302558d the two Python launchers already contain 001's active_catalog
+# changes. Pin the whole input set for each batch, even for a release-only run.
+INPUTS = {"001": FILES, "007": FILES | RETURN_INPUTS}
 TARGET = "b712db370ffb543cf4f0fc6b2787d0c22e2eaedb41d081b7612d3648a1872e73"
 
 WRITES = (
@@ -123,16 +126,8 @@ def positive(script, name):
     return script
 
 
-def install(src, group):
-    """Never patch a checkout, use only the synthetic fixture tree in paired.prepare's private copy."""
-    if (src / ".git").exists() or group not in ("A", "B", "C", "D"):
-        raise ValueError("Expected a temporary copy and one matrix group")
-    folder = src / "scripts/frontend_acceptance"
-    if sha256((src / "scripts/rust_fixture.py").read_bytes()).hexdigest() != TARGET:
-        raise ValueError("Review synthetic target")
-    for name, digest in FILES.items():
-        if sha256((folder / name).read_bytes()).hexdigest() != digest:
-            raise ValueError("Review 001 release inputs: " + name)
+def add_catalog_switch(folder):
+    """Bring the two 001 launchers to the exact inputs required by select_return."""
     task = folder / "task_fixture_pair.py"
     runner = folder / "plan_return_pair.py"
     body = change(task.read_text(), "description, cases):", "description, cases, *, active_catalog=False):")
@@ -146,10 +141,26 @@ def install(src, group):
     runner.write_text(
         change(runner.read_text(), '("immediate", "retry"))', '("immediate", "retry"), active_catalog=True)')
     )
+
+
+def install(src, group, batch="001"):
+    """Never patch a checkout, use only the synthetic fixture tree in paired.prepare's private copy."""
+    if (src / ".git").exists() or group not in ("A", "B", "C", "D") or batch not in INPUTS:
+        raise ValueError("Expected a temporary copy and one reviewed batch and group")
+    folder = src / "scripts/frontend_acceptance"
+    if sha256((src / "scripts/rust_fixture.py").read_bytes()).hexdigest() != TARGET:
+        raise ValueError("Review synthetic target")
+    files = INPUTS[batch]
+    for name, digest in files.items():
+        if sha256((folder / name).read_bytes()).hexdigest() != digest:
+            raise ValueError(f"Review {batch} release inputs: {name}")
+    if batch == "001":
+        add_catalog_switch(folder)
     select_return(folder, group, inspect_goal=True)
     if group in "CD":
         # Keep the strict two-read condition on Return and Pending. The release case itself
         # already specifies twelve goal reads for two attempts and its negative controls.
+        task = folder / "task_fixture_pair.py"
         task.write_text(
             change(
                 task.read_text(),
@@ -181,5 +192,5 @@ def install(src, group):
     single = folder / "single_target.py"
     verify = '                host.verify("rust" if binary else "python")'
     single.write_text(change(single.read_text(), verify, CAPTURE + verify))
-    updated = {name: sha256((folder / name).read_bytes()).hexdigest() for name in FILES}
-    return {name: value for name, value in updated.items() if FILES[name] != value}
+    updated = {name: sha256((folder / name).read_bytes()).hexdigest() for name in files}
+    return {name: value for name, value in updated.items() if files[name] != value}

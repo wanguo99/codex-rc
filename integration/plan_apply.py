@@ -1,4 +1,4 @@
-"""Serial desktop H100 checks on build 001 with isolated, disposable synthetic targets only."""
+"""Serial desktop H100 checks on build 001 or 007 with isolated, disposable synthetic targets only."""
 
 import argparse
 import json
@@ -9,9 +9,10 @@ import sys
 from tempfile import TemporaryDirectory
 
 import paired
-from plan_apply_fixture import METHODS, ORDER, WRITES, install
+from plan_apply_fixture import INPUTS, METHODS, ORDER, WRITES, install
 from scripts.build.common import digest, require
 
+MATRIX_007 = "59ca50adfe042d10b999dbb90702586a1a637bbe538f25843c8865e282e9c448"
 ENTRIES = {
     "clients": ("fe11_clients_pair.py",),
     "immediate": ("plan_return_pair.py", "--case", "immediate"),
@@ -161,6 +162,30 @@ def execute(src, browser, target, folder, group, name, count):
     return row
 
 
+def assembly(batch, matrix, groups):
+    """Keep the original 001 replay. Require the published full 007 build for every selected group."""
+    require(batch in INPUTS, "Review H100 sources")
+    pins = paired.read_pins(paired.ROOT / f"integration/batches/{batch}.json")
+    source = paired.context(matrix, pins)
+    programs = {group: paired.checked_group(matrix, source, group) for group in groups}
+    if batch == "007":
+        path = paired.ROOT / "docs/acceptance/007/matrix.json"
+        require(path == path.resolve() and digest(path) == MATRIX_007, "Review changed H100 matrix")
+        published = json.loads(path.read_bytes())
+        version, selected, freeze = source
+        require(
+            pins == {name: branch["commit"] for name, branch in published["branches"].items()}
+            and version["batch"] == published["batch"]
+            and version["branches"] == published["branches"]
+            and version["framework"] == published["framework"]
+            and selected == published["sources"]
+            and freeze == {key: published[key] for key in ("batch", "snapshot", "versions")}
+            and all(proof == published["groups"][group] for group, (_, proof) in programs.items()),
+            "Different 007 H100 assembly",
+        )
+    return pins, source[0], programs
+
+
 def run(args):
     os.umask(0o077)
     require(os.geteuid() and __debug__ and sys.prefix != sys.base_prefix, "Need a private, non-root venv")
@@ -173,13 +198,12 @@ def run(args):
     )
     require(len(set(args.groups)) == len(args.groups), "Duplicate group")
     require(len(set(args.cases)) == len(args.cases), "Duplicate scenario")
-    pins = paired.read_pins(paired.ROOT / "integration/batches/001.json")
-    source = paired.context(matrix, pins)
+    pins, version, programs = assembly(args.batch, matrix, args.groups)
     browser = args.browsers.resolve(strict=True)
     output.mkdir(mode=0o700)
     results = {
-        "batch": source[0]["batch"],
-        "number": "001",
+        "batch": version["batch"],
+        "number": args.batch,
         "pins": pins,
         "engine": "chromium",
         "view": "desktop",
@@ -199,13 +223,13 @@ def run(args):
     for group in args.groups:
         folder = output / group
         folder.mkdir(mode=0o700)
-        target, proof = paired.checked_group(matrix, source, group)
+        target, proof = programs[group]
         result = {k: proof[k] for k in ("run", "frontendSha256", "binarySha256", "frontendFiles")}
         results["groups"][group] = result
         result["cases"] = []
         with TemporaryDirectory(dir=folder) as tmp:
-            src, _ = paired.prepare(Path(tmp), target, source[0], group, matrix, browser)
-            result["fixtures"] = install(src, group)
+            src, _ = paired.prepare(Path(tmp), target, version, group, matrix, browser)
+            result["fixtures"] = install(src, group, args.batch)
             for name in ("clients", *args.cases):
                 web = paired.manifest(src / "frontend/dist")
                 require(web["sha256"] == proof["frontendSha256"], "Web drift")
@@ -224,6 +248,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("matrix", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--batch", choices=INPUTS, default="001")
     parser.add_argument("--groups", nargs="+", choices=list("ABCD"), required=True)
     parser.add_argument("--cases", nargs="+", choices=SCENARIOS, default=SCENARIOS)
     parser.add_argument("--browsers", type=Path, default=Path.home() / ".cache/ms-playwright")

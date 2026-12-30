@@ -4,11 +4,14 @@ from copy import deepcopy
 from collections import Counter
 import json
 from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
+from batch import FE, git, read_pins
 from paired import CLIENTS
-from plan_apply import ENTRIES, SCENARIOS, expected, verified
-from plan_apply_fixture import METHODS, ORDER, TASK_WRITES, WRITES, change, positive
+from plan_apply import ENTRIES, SCENARIOS, assembly, expected, verified
+from plan_apply_fixture import INPUTS, METHODS, ORDER, TASK_WRITES, WRITES, change, install, positive
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -30,6 +33,86 @@ def sample(case):
     if controls:
         data["savedChecks"] = 14
     return data
+
+
+class PlanApplyBatches(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.originals = {}
+        for batch, files in INPUTS.items():
+            version = read_pins(ROOT / f"integration/batches/{batch}.json")[FE]
+            paths = ["rust_fixture.py", *("frontend_acceptance/" + name for name in files)]
+            cls.originals[batch] = {name: git(ROOT, "show", f"{version}:scripts/{name}") for name in paths}
+
+    def private_copy(self, batch):
+        scratch = TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        src = Path(scratch.name)
+        (src / "scripts/frontend_acceptance").mkdir(parents=True)
+        for name, raw in self.originals[batch].items():
+            (src / "scripts" / name).write_bytes(raw)
+        return src
+
+    def test_exact_same_final_scripts_as_published_001_for_all_groups(self):
+        reference = json.loads((ROOT / "docs/acceptance/001/plan-apply.json").read_bytes())
+        differences = {k for k in INPUTS["001"] if INPUTS["001"][k] != INPUTS["007"][k]}
+        self.assertEqual(differences, {"task_fixture_pair.py", "plan_return_pair.py"})
+        for group in "ABCD":
+            original, refreshed = self.private_copy("001"), self.private_copy("007")
+            expected_changes = reference["groups"][group]["fixtures"].copy()
+            self.assertEqual(install(original, group), expected_changes)
+            if group in "AB":
+                # For Python, 007 needs no edit to the active_catalog launcher.
+                del expected_changes["task_fixture_pair.py"]
+            self.assertEqual(install(refreshed, group, "007"), expected_changes)
+            for name in self.originals["001"]:
+                first = (original / "scripts" / name).read_bytes()
+                second = (refreshed / "scripts" / name).read_bytes()
+                self.assertEqual(first, second, (group, name))
+                if name.endswith(".py"):
+                    compile(second, name, "exec")
+
+    def test_reject_mixed_inputs_before_any_rewrites(self):
+        for batch, other in (("001", "007"), ("007", "001")):
+            for launcher in ("plan_return_pair.py", "task_fixture_pair.py"):
+                src = self.private_copy(batch)
+                name = "frontend_acceptance/" + launcher
+                mixed = dict(self.originals[batch])
+                mixed[name] = self.originals[other][name]
+                (src / "scripts" / name).write_bytes(mixed[name])
+                with self.assertRaisesRegex(ValueError, "release inputs"):
+                    install(src, "D", batch)
+                for key, before in mixed.items():
+                    self.assertEqual((src / "scripts" / key).read_bytes(), before)
+        with self.assertRaises(ValueError):
+            install(self.private_copy("007"), "A", "006")
+
+    def test_only_the_selected_007_build_can_supply_each_group(self):
+        root = ROOT / "docs/acceptance/007"
+        public = json.loads((root / "matrix.json").read_bytes())
+        version = json.loads((root / "versions.json").read_bytes())
+        freeze = json.loads((root / "freeze.json").read_bytes())
+        source = version, public["sources"], freeze
+        groups = public["groups"]
+        with (
+            patch("paired.context", return_value=source) as context,
+            patch("paired.checked_group", side_effect=lambda _, __, g: (None, groups[g])),
+        ):
+            pins, actual, programs = assembly("007", root, "ABCD")
+            self.assertEqual(set(programs), set("ABCD"))
+            self.assertEqual(actual["batch"], public["batch"])
+            self.assertEqual(pins[FE], version["branches"][FE]["commit"])
+            for key in ("run", "binarySha256", "frontendSha256"):
+                prior = groups["D"]
+                groups["D"] = prior | {key: "different"}
+                with self.assertRaisesRegex(ValueError, "007 H100 assembly"):
+                    assembly("007", root, "D")
+                groups["D"] = prior
+            context.return_value = version, public["sources"], freeze | {"snapshot": "different"}
+            with self.assertRaisesRegex(ValueError, "007 H100 assembly"):
+                assembly("007", root, "A")
+            with self.assertRaises(ValueError):
+                assembly("006", root, "C")
 
 
 class PlanApplyTests(unittest.TestCase):
@@ -193,12 +276,19 @@ class PlanApplyTests(unittest.TestCase):
         self.assertNotEqual(previous["feature/rust-rc-frontend"], current["feature/rust-rc-frontend"])
 
     def test_published_replay_has_independent_group_and_scenario_proof(self):
-        base = ROOT / "docs/acceptance/001"
+        for batch in ("001", "007"):
+            with self.subTest(batch=batch):
+                self.check_proof(batch)
+
+    def check_proof(self, batch):
+        base = ROOT / "docs/acceptance" / batch
         matrix = json.loads((base / "matrix.json").read_bytes())
         replay = json.loads((base / "plan-apply.json").read_bytes())
-        self.assertEqual(replay["pins"], json.loads((ROOT / "integration/batches/001.json").read_bytes()))
+        self.assertEqual(
+            replay["pins"], json.loads((ROOT / f"integration/batches/{batch}.json").read_bytes())
+        )
         self.assertEqual(replay["batch"], matrix["batch"])
-        self.assertEqual((replay["number"], replay["engine"], replay["view"]), ("001", "chromium", "desktop"))
+        self.assertEqual((replay["number"], replay["engine"], replay["view"]), (batch, "chromium", "desktop"))
         self.assertEqual(set(replay["groups"]), set("ABCD"))
         for group, record in replay["groups"].items():
             with self.subTest(group=group):
@@ -214,6 +304,8 @@ class PlanApplyTests(unittest.TestCase):
                 }
                 if group in "CD":
                     fixtures.update(("task_fixture_pair.mjs", "plan_release_pair.py", "plan_review_pair.py"))
+                elif batch == "007":
+                    fixtures.remove("task_fixture_pair.py")
                 self.assertEqual(set(record["fixtures"]), fixtures)
                 for value in [*record["fixtures"].values(), *replay["tools"].values()]:
                     self.assertRegex(value, r"^[a-f0-9]{64}$")
@@ -231,7 +323,12 @@ class PlanApplyTests(unittest.TestCase):
                         self.assertTrue(verified(row["case"], row["checks"], row["native"]))
 
     def test_published_receipts_and_native_totals(self):
-        replay = json.loads((ROOT / "docs/acceptance/001/plan-apply.json").read_bytes())
+        for batch in ("001", "007"):
+            with self.subTest(batch=batch):
+                self.check_totals(batch)
+
+    def check_totals(self, batch):
+        replay = json.loads((ROOT / f"docs/acceptance/{batch}/plan-apply.json").read_bytes())
         receipts = Counter()
         native = Counter()
         for group, record in replay["groups"].items():
