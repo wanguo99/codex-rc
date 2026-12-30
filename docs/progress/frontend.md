@@ -1,5 +1,9 @@
 # 前端重构进度与专项验证
 
+## 2026-12-30 · FE13.15 · 联调反馈与前端复验
+
+[联调问题逐项核对](frontend-fe13-feedback.md)覆盖责任表 21 项和另列 5 项。`2a380d0d` 修复 WebKit 中断成功响应正文后的重读，`5cf8d78d` 区分会话刷新与逐件上传检查。[分版账本](frontend-fe13-results.jsonl)共 1,098 条，656 个生效 W 有 FE13 专项更新。上传落点 I080 仍为 P0，I084 的目标预览保留范围待主线确认。
+
 ## 2026-12-30 · FE13.14g～i · 双端回放、终端和工程文件
 
 [分版复验](frontend-fe13-acceptance.md#fe13-terminal-qa)记录 I074～I078、双端同步、加载失败和历史用例。`11dbc81f` 修复浏览器已知目录变化时的跨目录转存。[P0 接口缺口 I080](frontend-fe13-acceptance.md#fe13-upload-destination) 在隔离 SFTP 仍可复现，整体收录继续受阻。
