@@ -133,6 +133,8 @@ impl From<Value> for Snapshot {
 pub struct Thread {
     /// A fresh attachment of the same native ID is a different input boundary.
     pub(crate) instance: uuid::Uuid,
+    // A move back to the original cwd must not revive an upload selection.
+    pub(crate) directory_revision: u64,
     // The public summary omits native parent IDs and ephemeral flags.
     // Retain the result of testing the complete row before stripping them.
     native_root: bool,
@@ -187,6 +189,7 @@ impl Thread {
     pub fn new(meta: &Value) -> Self {
         let mut result = Self {
             instance: uuid::Uuid::new_v4(),
+            directory_revision: 0,
             native_root: false,
             meta: Value::Null,
             pending_name: None,
@@ -272,6 +275,9 @@ impl Thread {
         }
         self.metadata_settings(raw);
         let native_root = root(raw);
+        if self.meta["cwd"] != meta["cwd"] {
+            self.directory_revision += 1;
+        }
         if self.meta != meta || self.native_root != native_root {
             self.version += 1;
             self.meta = meta;
@@ -982,6 +988,24 @@ mod tests {
     fn sample() -> Value {
         json!({"id":"sample","cwd":"/project","source":"cli","status":{"type":"idle"}})
     }
+
+    #[test]
+    fn directory_revision_tracks_moves_even_when_the_path_returns() {
+        let mut row = sample();
+        let mut thread = Thread::new(&row);
+        let revision = thread.directory_revision;
+        row["status"]["type"] = json!("active");
+        row["name"] = json!("new title");
+        thread.update(&row);
+        assert_eq!(thread.directory_revision, revision);
+        row["cwd"] = json!("/other");
+        thread.update(&row);
+        thread.update(&row);
+        assert_eq!(thread.directory_revision, revision + 1);
+        thread.update(&sample());
+        assert_eq!(thread.directory_revision, revision + 2);
+    }
+
     #[test]
     fn prior_turns_seed_in_order_without_selecting_an_older_active_turn() {
         let mut t = Thread::new(&sample());

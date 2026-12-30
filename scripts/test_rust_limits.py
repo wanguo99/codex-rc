@@ -135,12 +135,14 @@ async def messages(client, base, epoch, rust):
         check(success(response)["state"] == "rejected", "unattached session rejected")
 
 
-async def uploads(client, base):
-    async def upload(size, **extra):
+async def uploads(client, base, epoch):
+    stale = str(uuid4())
+
+    async def upload(size, *, connection_epoch=stale, **extra):
         headers = {"Content-Type": "application/octet-stream", "X-RC-File-Name": "fixture.bin"}
         return await client.post(
             base + "/project-files",
-            params={"connectionEpoch": str(uuid4())},
+            params={"connectionEpoch": connection_epoch},
             headers=headers | extra,
             content=bytes(size),
         )
@@ -150,8 +152,24 @@ async def uploads(client, base):
     wrong = {"X-RC-Device": str(uuid4())}
     error(await upload(cap + 1, **wrong), 413, "HTTP_413", "length before auth")
     error(await upload(cap, **wrong), 401, "HTTP_401", "auth at limit")
-    response = await upload(cap)
-    error(response, 409, "STALE_SCOPE", "project boundary")
+    error(await upload(cap), 422, "PROJECT_DIRECTORY_VERSION_REQUIRED", "version before epoch")
+
+    # History grants no upload authority. A well-formed placeholder only clears the header check.
+    view = success(await client.get(base + "/control"))
+    check(
+        view["epoch"] == epoch
+        and not view["thread"]["attached"]
+        and view.get("projectDirectoryVersion") is None,
+        "unexpected historical upload authority",
+    )
+    version = {"X-RC-Project-Directory-Version": "0" * 64}
+    error(await upload(cap, **version), 409, "STALE_SCOPE", "project boundary")
+    error(
+        await upload(cap, connection_epoch=epoch, **version),
+        409,
+        "PROJECT_DIRECTORY_CHANGED",
+        "unattached project",
+    )
 
 
 async def run(root, binary, dist):
@@ -180,7 +198,7 @@ async def run(root, binary, dist):
                 target = success(await actor.post(ENROLL, json=host.enrollment(remember=False)))
                 base = f"targets/{target['targetId']}/threads/{SAVED}"
                 await messages(actor, base, target["connectionEpoch"], binary is not None)
-                await uploads(actor, base)
+                await uploads(actor, base, target["connectionEpoch"])
                 check(db_snapshot(path)["operations"] == 2, "only two admitted rejections")
                 check(
                     not any(

@@ -26,12 +26,27 @@ LIMITS = dict(
 
 
 class ComposerFixture(Fixture):
+    def __init__(self, root):
+        super().__init__(root)
+        self.move_marker = root / "move-native-directory"
+        self.moved_reviews = 0
+        (self.file_root / "other").mkdir()
+
     async def rpc(self, ws, method, params):
         if method == "initialize" and "requiredHumanApproval" not in params["capabilities"]:
             return {"userAgent": "synthetic/history"}
         if method == "thread/items/list":
             return {"data": []}
-        return await super().rpc(ws, method, params)
+        result = await super().rpc(ws, method, params)
+        if (
+            method == "thread/list"
+            and params.get("includedThreadIds") == [SAVED]
+            and self.move_marker.exists()
+        ):
+            for row in result["data"]:
+                row["cwd"] = "/other"
+                self.moved_reviews += 1
+        return result
 
 
 async def browser(dist, **params):
@@ -82,12 +97,30 @@ async def run(root, binary, dist):
                     success(await actor.post(base + "/resume", json=request))["state"] == "confirmed",
                     "resume",
                 )
-                await browser(
-                    dist, url=url, password=password, base="/api/v2/" + base, epoch=epoch, limits=LIMITS
-                )
+                for delay_control in (False, True):
+                    before = host.moved_reviews
+                    await browser(
+                        dist,
+                        url=url,
+                        password=password,
+                        base="/api/v2/" + base,
+                        epoch=epoch,
+                        limits=LIMITS,
+                        moveMarker=str(host.move_marker),
+                        delayControl=delay_control,
+                    )
+                    check(
+                        host.moved_reviews > before and not host.move_marker.exists(), "missing native move"
+                    )
+                check(not list((host.file_root / "other").iterdir()), "delayed upload changed destination")
                 check(not host.calls("turn/start") and not host.calls("turn/steer"), "unexpected dispatch")
                 expected = {"工程.txt": b"a" * 4096}
-                expected.update({name: b"b" * 4096 for name in ("转存.txt", "bad-size.txt", "lost.txt")})
+                expected.update(
+                    {
+                        name: b"b" * 4096
+                        for name in ("转存.txt", "bad-size.txt", "bad-version.txt", "lost.txt")
+                    }
+                )
                 directory = host.file_root / "workspace"
                 check(
                     {p.name: p.read_bytes() for p in directory.iterdir() if p.is_file()} == expected,
@@ -99,7 +132,10 @@ async def run(root, binary, dist):
                     "files outside displayed project",
                 )
     print(
-        "PASS", "Rust" if binary else "Python", "Chromium input limits, intercepted submissions", flush=True
+        "PASS",
+        "Rust" if binary else "Python",
+        "Chromium input limits, upload receipts, delayed H086 and H101",
+        flush=True,
     )
 
 

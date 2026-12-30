@@ -1,6 +1,7 @@
 // Exercise the stock composer through the real deployment, auth, catalog and control APIs.
-// Reject both kinds of outgoing submissions locally. No upload or turn is required.
+// Only the synthetic project upload may reach SFTP. Never dispatch a turn.
 import assert from 'node:assert/strict'
+import { unlink, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { stdin } from 'node:process'
 import { json } from 'node:stream/consumers'
@@ -32,10 +33,10 @@ function file(name, contents) {
 }
 
 async function probe() {
-  const { url, password, base, epoch, limits } = await json(stdin)
+  const { url, password, base, epoch, limits, moveMarker, delayControl } = await json(stdin)
   assert.match(url, /^https:\/\/127\.0\.0\.1:[1-9]\d{0,4}$/)
   const { origin, port, host } = new URL(url)
-  assert.ok(origin === url && Number(port) >= 1024 && port !== '7002')
+  assert.ok(origin === url && Number(port) >= 1024 && !['7002', '8001'].includes(port))
   stage = 'chromium'
   const { chromium } = createRequire(new URL('../frontend/package.json', import.meta.url))('playwright')
   const browser = await chromium.launch({
@@ -87,9 +88,62 @@ async function probe() {
     stage = 'deployment'
     assert.deepEqual((await (await discovery).json()).messageLimits, limits)
     stage = 'idle fixture'
+    const endpoint = (target) => target.origin === origin && target.pathname === base + '/project-files'
+    if (delayControl) {
+      await page.route(
+        (target) => target.origin === origin && target.pathname === base + '/control',
+        async (route) => {
+          const response = await route.fetch({ maxRedirects: 0, maxRetries: 0 })
+          // The server has completed H086, but the page has not consumed it yet.
+          await writeFile(moveMarker, '', { flag: 'wx' })
+          await route.fulfill({ response })
+        },
+        { times: 1 },
+      )
+    }
+    const snapshot = page.waitForResponse((r) => new URL(r.url()).pathname === base + '/control')
     await page.locator('.thread-row').filter({ hasText: 'History fixture' }).first().click()
+    const { projectDirectoryVersion: selected, thread } = await (await snapshot).json()
+    assert.equal(thread.cwd, '/workspace')
+    assert.match(selected, /^[0-9a-f]{64}$/)
     const editor = page.getByLabel('会话消息输入')
     await editor.waitFor()
+    async function rejectMove() {
+      const attempts = []
+      await page.route(endpoint, async (route) => {
+        const request = route.request()
+        attempts.push(decodeURIComponent(request.headers()['x-rc-file-name']))
+        assert.ok(request.headers()['x-rc-project-directory-version'] === selected)
+        assert.ok(!request.url().includes(selected))
+        // In the second scenario H101 has left the page but not reached the service.
+        if (!delayControl) await writeFile(moveMarker, '', { flag: 'wx' })
+        const response = await route.fetch({ maxRedirects: 0, maxRetries: 0 })
+        assert.equal(response.status(), 409)
+        assert.equal((await response.json()).code, 'PROJECT_DIRECTORY_CHANGED')
+        await route.fulfill({ response })
+      })
+      if (delayControl) {
+        stage = 'INT-055 delayed control and overflow confirmation'
+        await pick(file('moved.txt', 'b'.repeat(4096)))
+        await offer.getByText('/workspace', { exact: true }).waitFor()
+        await offer.getByRole('button', { name: '上传原文件' }).click()
+        await page.getByText('已完成 0/1，已停止 · moved.txt').waitFor()
+      } else {
+        stage = 'INT-055 delayed batch upload'
+        await button('更多附件选项').click()
+        await pick([file('moved.txt', 'sent'), file('queued.txt', 'queued')], '上传到工程目录')
+        await page.getByText('已完成 0/2，已停止 · moved.txt').waitFor()
+      }
+      assert.deepEqual(attempts, ['moved.txt'])
+      await page.unroute(endpoint)
+      await unlink(moveMarker)
+    }
+    if (delayControl) {
+      await rejectMove()
+      assert.equal(submissions.length, 0)
+      assert.equal(blocked, false)
+      return
+    }
     stage = 'F01-040 text boundary'
     const text = '文📋'.repeat(6)
     const exact = '　' + text + '　'
@@ -158,6 +212,7 @@ async function probe() {
       assert.equal(request.method(), 'POST')
       assert.equal(new URL(request.url()).searchParams.get('connectionEpoch'), epoch)
       assert.equal(request.headers()['x-rc-file-name'], encodeURIComponent(file.name))
+      assert.ok(request.headers()['x-rc-project-directory-version'] === selected)
       assert.deepEqual(request.postDataBuffer(), file.buffer)
       await page.getByText('已完成 0/1，已停止 · ' + file.name).waitFor()
     }
@@ -175,18 +230,22 @@ async function probe() {
     await verifyUpload(overflow, () => offer.getByRole('button', { name: '上传原文件' }).click())
 
     stage = 'F11-024 cancel and confirm'
-    const endpoint = (target) => target.origin === origin && target.pathname === base + '/project-files'
     const sent = []
     const received = []
     await page.route(endpoint, async (route) => {
       const req = route.request()
       const name = decodeURIComponent(req.headers()['x-rc-file-name'])
+      assert.ok(req.headers()['x-rc-project-directory-version'] === selected)
+      assert.equal(req.url().includes(selected), false)
       sent.push([name, new URL(req.url()).searchParams.get('connectionEpoch'), req.postDataBuffer().length])
       const response = await route.fetch({ maxRedirects: 0, maxRetries: 0 })
       received.push([response.status(), await response.json()])
       // Only perturb the return trip, after the real backend published the file.
       if (name === 'lost.txt') return route.abort('failed')
-      if (name === 'bad-size.txt') return route.fulfill({ response, json: { name, size: 4095 } })
+      if (name === 'bad-size.txt')
+        return route.fulfill({ response, json: { ...received.at(-1)[1], size: 4095 } })
+      if (name === 'bad-version.txt')
+        return route.fulfill({ response, json: { name, size: 4096, projectDirectoryVersion: '0'.repeat(64) } })
       return route.fulfill({ response })
     })
     await pick(overflow)
@@ -198,6 +257,7 @@ async function probe() {
     for (const [name, note] of [
       ['转存.txt', '已上传到工程目录 · 转存.txt'],
       ['bad-size.txt', '上传回执不匹配，请核对目标目录。'],
+      ['bad-version.txt', '上传回执不匹配，请核对目标目录。'],
       ['lost.txt', '上传连接异常，请核对目标目录后重试。'],
     ]) {
       stage = 'F11-035 confirmation ' + name
@@ -208,18 +268,23 @@ async function probe() {
       await offer.getByRole('button', { name: '上传原文件' }).click()
       stage = 'F11-035 receipt ' + name
       await page.getByText(note).waitFor()
-      if (name !== '转存.txt') assert.equal(await page.getByText('已上传到工程目录 · ' + name).count(), 0)
+      if (name !== '转存.txt') {
+        await page.getByText('已完成 0/1，已停止 · ' + name).waitFor()
+        assert.equal(await page.getByText('已上传到工程目录 · ' + name).count(), 0)
+      }
     }
-    const names = ['工程.txt', '转存.txt', 'bad-size.txt', 'lost.txt']
+    const names = ['工程.txt', '转存.txt', 'bad-size.txt', 'bad-version.txt', 'lost.txt']
     assert.deepEqual(
       sent,
       names.map((name) => [name, epoch, 4096]),
     )
     assert.deepEqual(
       received,
-      names.map((name) => [201, { name, size: 4096 }]),
+      names.map((name) => [201, { name, size: 4096, projectDirectoryVersion: selected }]),
     )
     await page.unroute(endpoint)
+
+    await rejectMove()
 
     stage = 'outgoing message boundary'
     const message = page.waitForEvent('requestfailed', (r) => r.url() === url + base + '/messages')

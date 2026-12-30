@@ -40,8 +40,12 @@ def failure(response, status, code, hsts=0):
     return body
 
 
-async def declared(port, tls, path, length, headers=""):
+async def declared(port, tls, path, length, client=None):
     # Test the header-only refusal path without ever allocating a 1 GiB body.
+    headers = ""
+    if client is not None:
+        cookie = "; ".join(f"{k}={v}" for k, v in client.cookies.items())
+        headers = f"Cookie: {cookie}\r\nX-RC-Device: {client.headers['X-RC-Device']}\r\n"
     async with asyncio.timeout(6):
         reader, writer = await asyncio.open_connection("127.0.0.1", port, ssl=tls)
         try:
@@ -105,17 +109,34 @@ async def check_http(port, initial, cert, path):
         assert await declared(port, tls, thread + "/project-files", "Content-Length: 1") == 401
         await login(c, initial)
         # A device in the initial-password flow must not reach a body parser.
-        cookie = "; ".join(f"{k}={v}" for k, v in c.cookies.items())
-        device = c.headers["X-RC-Device"]
-        headers = f"Cookie: {cookie}\r\nX-RC-Device: {device}\r\n"
         for suffix in ("/messages", "/project-files"):
-            assert await declared(port, tls, thread + suffix, "Content-Length: 131073", headers) == 403
+            assert await declared(port, tls, thread + suffix, "Content-Length: 131073", c) == 403
         changed = await c.post(
             API + "auth/password", json={"currentPassword": initial, "newPassword": secrets.token_urlsafe(24)}
         )
         assert changed.status_code == 200
         del c.headers["X-RC-Device"]
         c.headers["X-RC-Device"] = (await c.get(API + "auth/session")).json()["deviceId"]
+        # After rotation, check the directory header before reading the body or looking up the target.
+        upload = thread + "/project-files"
+        assert await declared(port, tls, upload, "Content-Length: 131073", c) == 422
+        header = "X-RC-Project-Directory-Version"
+        for versions in (
+            (),
+            ("private-fixture",),
+            ("a" * 63,),
+            ("a" * 65,),
+            ("A" * 64,),
+            ("g" * 64,),
+            ("a" * 64,) * 2,
+        ):
+            headers = [("Content-Type", "application/octet-stream"), ("X-RC-File-Name", "fixture.bin")]
+            headers.extend((header, version) for version in versions)
+            failure(
+                await c.post(upload, params={"connectionEpoch": str(uuid4())}, headers=headers, content=b"x"),
+                422,
+                "PROJECT_DIRECTORY_VERSION_REQUIRED",
+            )
         for endpoint, code in (
             (base + "/batch", "BATCH_ID_REQUIRED"),
             (thread + "/interactions/request/responses", "INTERACTION_VERSION_REQUIRED"),

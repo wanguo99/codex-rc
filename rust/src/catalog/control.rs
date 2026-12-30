@@ -7,6 +7,7 @@ fn view(app: &App, user: &User, l: &Live, t: &Thread, pending: bool) -> Json<Val
         .then(|| crate::tokens::input_version(app, user, l, t));
     Json(json!({
         "targetId":l.target.id, "epoch":l.epoch, "thread":t.summary(),
+        "projectDirectoryVersion":crate::operations::directory_version(app, user, l, t),
         "attachmentPending":pending, "inputVersion":version,
         "serialMessages":t.attached, "quotaRecovery":null,
     }))

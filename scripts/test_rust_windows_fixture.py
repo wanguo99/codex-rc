@@ -43,6 +43,7 @@ PROBES = {
 }
 PROBE_MODE = os.getenv("RC_FIXTURE_PROBE") == "1"
 START_MODE = os.getenv("RC_FIXTURE_START") == "1"
+PROJECT_MODE = os.getenv("RC_FIXTURE_PROJECT") == "1"
 REOPEN = ["daemon", "probe", "start", "proxy"]
 if PROBE_MODE:
     DIAGNOSTIC_CASES = {
@@ -143,19 +144,33 @@ async def endpoint():
         active = host.users["alpha"]
         if diagnose:
             host.users.update(dict.fromkeys(DIAGNOSTIC_CASES, active))
-        active.saved = {ACTIVE, SAVED}
+        # Give each service a fresh thread with the same empty turn history.
+        active.saved = {str(uuid4()), SAVED} if PROJECT_MODE else {ACTIVE, SAVED}
+        if PROJECT_MODE:
+            info["projectThreads"] = sorted(active.saved)
         active.loaded.clear()
         active.pending = None
         active.running = False
         rpc = active.rpc
 
         async def catalog(ws, method, params):
+            if PROJECT_MODE and method == "initialize" and len(active.clients) == 1:
+                # Both services start with saved history only. Don't carry the
+                # previous service's explicit resume into the next initial scan.
+                active.loaded.clear()
             # Python verifies pins against both active and archived catalogs.
             if method == "thread/list" and params.get("archived") is True:
                 if not (params["currentAccountOnly"] and params["useStateDbOnly"]):
                     raise AssertionError("Expected scoped archive metadata")
                 return {"data": []}
-            return await rpc(ws, method, params)
+            result = await rpc(ws, method, params)
+            if PROJECT_MODE and method == "thread/list":
+                # The next native review sees a move only after actual SFTP publication.
+                home = active.file_root / active.home.lstrip("/")
+                for row in result["data"]:
+                    if (home / (row["id"] + ".bin")).is_file():
+                        row["cwd"] = active.cwd + r"\work"
+            return result
 
         active.rpc = catalog
         if START_MODE:
@@ -243,7 +258,42 @@ async def service(root, port, rust, *, first_use=None, automatic=(), restart=Fal
             await running
 
 
-async def compare_owners(admin, member, db, address, port):
+async def compare_upload(admin, target, thread):
+    from rust_diff import check
+    from rust_fixture import success
+
+    scope = f"targets/{target['targetId']}/threads/{thread}"
+    epoch = dict(connectionEpoch=target["connectionEpoch"])
+    receipt = success(await admin.post(scope + "/resume", json=dict(epoch, operationId=str(uuid4()))))
+    check(receipt["state"] == "confirmed", "Windows attachment")
+    view = success(await admin.get(scope + "/control"))
+    selected = view["projectDirectoryVersion"]
+    check(view["thread"]["cwd"] == r"C:\Users\alpha" and len(selected) == 64, "Windows selection")
+
+    async def send(name):
+        return await admin.post(
+            scope + "/project-files",
+            params=epoch,
+            headers={
+                "Content-Type": "application/octet-stream",
+                "X-RC-File-Name": name,
+                "X-RC-Project-Directory-Version": selected,
+            },
+            content=b"first",
+        )
+
+    name = thread + ".bin"
+    saved = await send(name)
+    check(
+        saved.status_code == 201
+        and success(saved) == dict(name=name, size=5, projectDirectoryVersion=selected),
+        "Windows upload receipt",
+    )
+    stale = await send("next.bin")
+    check(stale.status_code == 409 and stale.json()["code"] == "PROJECT_DIRECTORY_CHANGED", "Windows move")
+
+
+async def compare_owners(admin, member, db, address, port, rust):
     from rust_diff import check
     from rust_fixture import success
 
@@ -333,6 +383,8 @@ async def compare_owners(admin, member, db, address, port):
         == (2, 2, 2, 2),
         "owner-bound credentials",
     )
+    if PROJECT_MODE:
+        await compare_upload(admin, first, sorted(catalogs[0])[int(rust)])
     success(
         await admin.post(f"targets/{left}/disconnect", json=dict(connectionEpoch=first["connectionEpoch"]))
     )
@@ -418,7 +470,7 @@ async def compare():
                             if diagnose:
                                 await compare_diagnostics(admin, member, db, address, info["port"], expected)
                             else:
-                                await compare_owners(admin, member, db, address, info["port"])
+                                await compare_owners(admin, member, db, address, info["port"], rust)
                                 expected.extend(["windows alpha auth", "windows alpha proxy"] * 2)
             check((WORK / "actions").read_text().splitlines() == expected, "unexpected SSH operation")
             if not diagnose:
@@ -445,6 +497,7 @@ def run(
     diagnose=False,
     probe=False,
     startup=False,
+    project=False,
     first_use=False,
     macos=False,
     confirm=False,
@@ -515,6 +568,8 @@ def run(
             "-e",
             f"RC_FIXTURE_START={int(startup)}",
             "-e",
+            f"RC_FIXTURE_PROJECT={int(project)}",
+            "-e",
             f"RC_FIXTURE_CONFIRM={int(confirm)}",
             "-e",
             f"RC_FIXTURE_RELOAD={int(reload_pins)}",
@@ -575,6 +630,18 @@ def run(
                     subprocess.run(["docker", "start", "-a", runner], timeout=100, check=True)
                     if docker("wait", runner) != "0":
                         raise RuntimeError("Isolated SSH comparison failed")
+                    if project:
+                        files = work / "windows-alpha" / "sftp"
+                        home = files / "C:" / "Users" / "alpha"
+                        threads = json.loads((work / "ready").read_text())["projectThreads"]
+                        published = {home / (thread + ".bin") for thread in threads}
+                        if (
+                            len(published) != 2
+                            or any(p.is_symlink() or p.read_bytes() != b"first" for p in published)
+                            or {p for p in files.rglob("*") if p.is_file()} != published
+                        ):
+                            raise AssertionError("Windows SFTP wrong destination, missing file or residue")
+                        print("PASS Windows path fixture, both first files intact and no stale uploads")
                 finally:
                     docker("rm", "-f", runner)
         finally:
@@ -599,6 +666,7 @@ if __name__ == "__main__":
     mode.add_argument("--diagnose", action="store_true")
     mode.add_argument("--probe", action="store_true")
     mode.add_argument("--startup", action="store_true")
+    mode.add_argument("--project", action="store_true")
     args = parser.parse_args()
     run(
         args.binary.resolve(strict=True),
@@ -606,4 +674,5 @@ if __name__ == "__main__":
         diagnose=args.diagnose,
         probe=args.probe,
         startup=args.startup,
+        project=args.project,
     )

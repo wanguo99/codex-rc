@@ -279,6 +279,11 @@ impl Secrets {
         hex(hmac::sign(&self.session, wire.as_bytes()).as_ref())
     }
 
+    pub(crate) fn verify_json_digest(&self, value: &serde_json::Value, tag: &[u8; 32]) -> bool {
+        let wire = ascii_json(&value.to_string());
+        hmac::verify(&self.session, wire.as_bytes(), tag).is_ok()
+    }
+
     /// ScopedCursor signs compact JSON and uses unpadded URL-safe base64.
     pub fn cursor_signature(&self, context: &serde_json::Value) -> String {
         let wire = ascii_json(&context.to_string());

@@ -3,7 +3,8 @@ use crate::{
     auth::User,
     catalog,
     connections::{Live, live},
-    directories,
+    crypto, directories,
+    sessions::Thread,
     trust::Os,
     web::{Api, App, Fault, INTERNAL, INVALID_BODY, STALE, TOO_LARGE, header_value},
 };
@@ -35,7 +36,16 @@ const INVALID_NAME: Fault = Fault(
     "HTTP_422",
     "文件名无效，不能包含路径、隐藏名称或系统保留名称。",
 );
-const DIRECTORY: Fault = Fault(StatusCode::CONFLICT, "HTTP_409", "无法核验会话工程目录。");
+const VERSION_REQUIRED: Fault = Fault(
+    StatusCode::UNPROCESSABLE_ENTITY,
+    "PROJECT_DIRECTORY_VERSION_REQUIRED",
+    "缺少有效的工程目录版本，请更新或刷新页面后重新选择文件。",
+);
+const DIRECTORY: Fault = Fault(
+    StatusCode::CONFLICT,
+    "PROJECT_DIRECTORY_CHANGED",
+    "工程目录已变化或不可用，请核对目录后重新选择文件。",
+);
 const EXISTS: Fault = Fault(
     StatusCode::CONFLICT,
     "HTTP_409",
@@ -88,6 +98,68 @@ fn project_path(cwd: &str, win: bool) -> Api<String> {
     }
     directories::normalize(cwd, win).map_err(|_| DIRECTORY)
 }
+
+fn directory_tag(headers: &HeaderMap) -> Api<[u8; 32]> {
+    let text = header_value(headers, "x-rc-project-directory-version").ok_or(VERSION_REQUIRED)?;
+    if text.len() != 64
+        || !text
+            .bytes()
+            .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+    {
+        return Err(VERSION_REQUIRED);
+    }
+    let mut tag = [0; 32];
+    for (byte, pair) in tag.iter_mut().zip(text.as_bytes().as_chunks::<2>().0) {
+        *byte = u8::from_str_radix(std::str::from_utf8(pair).map_err(|_| VERSION_REQUIRED)?, 16)
+            .map_err(|_| VERSION_REQUIRED)?;
+    }
+    Ok(tag)
+}
+
+// Both H086 and H101 read the current attachment under the same book lock.
+// Ordinary status and turn changes do not invalidate a multi-file selection.
+fn directory_context(user: &User, live: &Live, t: &Thread) -> Option<Value> {
+    let id = t.meta["id"].as_str()?;
+    let cwd = t.meta["cwd"].as_str()?;
+    let binding = &live.target.binding;
+    if !t.attached_as(id)
+        || !matches!(t.meta["status"]["type"].as_str(), Some("idle" | "active"))
+        || project_path(cwd, binding.pin.os == Os::Windows).is_err()
+    {
+        return None;
+    }
+    Some(json!([
+        "codex-rc:project-directory:v1",
+        user.update_actor(),
+        user.admin,
+        live.target.id,
+        live.revision(),
+        binding.id,
+        binding.addr,
+        binding.login,
+        binding.socket,
+        binding.pin,
+        live.epoch,
+        live.operation_scope,
+        id,
+        t.instance,
+        t.directory_revision,
+        cwd,
+    ]))
+}
+
+pub(crate) fn directory_version(app: &App, user: &User, live: &Live, t: &Thread) -> Option<String> {
+    directory_context(user, live, t).map(|context| app.store.keys.json_digest(&context))
+}
+
+fn check_selection(app: &App, user: &User, live: &Live, t: &Thread, tag: &[u8; 32]) -> Api<()> {
+    let context = directory_context(user, live, t).ok_or(DIRECTORY)?;
+    if !app.store.keys.verify_json_digest(&context, tag) {
+        return Err(DIRECTORY);
+    }
+    Ok(())
+}
+
 fn remote(error: Error) -> Fault {
     if let Error::Status(status) = error {
         match status.status_code {
@@ -99,9 +171,7 @@ fn remote(error: Error) -> Fault {
                 );
             }
             Code::OpUnsupported => return UNSUPPORTED,
-            Code::NoSuchFile => {
-                return Fault(StatusCode::CONFLICT, "HTTP_409", "工程目录已不存在。");
-            }
+            Code::NoSuchFile => return DIRECTORY,
             _ => (),
         }
     }
@@ -139,21 +209,25 @@ struct Project {
     user: User,
     live: Arc<Live>,
     thread: String,
-    instance: Uuid,
+    selection: [u8; 32],
     cwd: String,
     path: String,
     windows: bool,
 }
 impl Project {
-    fn capture(app: App, user: User, live: Arc<Live>, thread: String) -> Api<Self> {
+    fn capture(
+        app: App,
+        user: User,
+        live: Arc<Live>,
+        thread: String,
+        selection: [u8; 32],
+    ) -> Api<Self> {
         live.thread_scope.require(&thread)?;
-        let (instance, cwd) = {
+        let cwd = {
             let b = live.book()?;
             let t = b.attached_root(&thread).ok_or(DIRECTORY)?;
-            (
-                t.instance,
-                t.meta["cwd"].as_str().ok_or(DIRECTORY)?.to_owned(),
-            )
+            check_selection(&app, &user, &live, t, &selection)?;
+            t.meta["cwd"].as_str().ok_or(DIRECTORY)?.to_owned()
         };
         let windows = live.target.binding.pin.os == Os::Windows;
         let path = project_path(&cwd, windows)?;
@@ -162,7 +236,7 @@ impl Project {
             user,
             live,
             thread,
-            instance,
+            selection,
             cwd,
             path,
             windows,
@@ -172,20 +246,23 @@ impl Project {
         self.live.recheck(&self.app, &self.user).await?;
         let b = self.live.book()?;
         let t = b.attached_root(&self.thread).ok_or(STALE)?;
-        if t.instance != self.instance
-            || t.meta["cwd"] != self.cwd
-            || !matches!(t.meta["status"]["type"].as_str(), Some("idle" | "active"))
-        {
-            return Err(DIRECTORY);
-        }
-        Ok(())
+        check_selection(&self.app, &self.user, &self.live, t, &self.selection)
     }
     async fn verify(&self) -> Api<()> {
         let row = catalog::review(&self.live, &self.thread).await?;
-        if row["cwd"] != self.cwd {
+        self.live.recheck(&self.app, &self.user).await?;
+        let mut b = self.live.book()?;
+        let t = b.threads.get_mut(&self.thread).ok_or(STALE)?;
+        check_selection(&self.app, &self.user, &self.live, t, &self.selection)?;
+        if row["cwd"] != self.cwd
+            || !matches!(row["status"]["type"].as_str(), Some("idle" | "active"))
+        {
+            // A native read can see a move before the catalog refresh. Retire
+            // only this selection's generation, without replacing the snapshot.
+            t.directory_revision += 1;
             return Err(DIRECTORY);
         }
-        self.authorize().await
+        Ok(())
     }
     async fn directory(&self, sftp: &Sftp) -> Api<()> {
         directories::verify_with(sftp, &self.path, self.windows, remote)
@@ -354,6 +431,7 @@ async fn upload(
     headers: HeaderMap,
     body: Body,
 ) -> Api<(StatusCode, Json<Value>)> {
+    let selection = directory_tag(&headers)?;
     let Query(epoch) = query.map_err(|_| INVALID_BODY)?;
     let size = header_value(&headers, "content-length")
         .and_then(|s| s.parse::<usize>().ok())
@@ -379,7 +457,7 @@ async fn upload(
     let name = filename(header_value(&headers, "x-rc-file-name").ok_or(INVALID_BODY)?)?;
     let entry = live(&app, &user, &target, Some(&epoch.connection_epoch)).await?;
     let lease = Lease::acquire(uploads, target)?;
-    let project = Project::capture(app.clone(), user, entry, thread)?;
+    let project = Project::capture(app.clone(), user, entry, thread, selection)?;
     let cancelled = CancellationToken::new();
     let _cancel = cancelled.clone().drop_guard();
     app.tasks
@@ -387,7 +465,10 @@ async fn upload(
         .spawn(async move {
             let _lease = lease;
             project.transfer(body, &name, size, cancelled).await?;
-            Ok::<_, Fault>((StatusCode::CREATED, Json(json!({"name":name,"size":size}))))
+            Ok::<_, Fault>((
+                StatusCode::CREATED,
+                Json(json!({"name":name,"size":size,"projectDirectoryVersion":crypto::hex(&selection)})),
+            ))
         })
         .await
         .map_err(|_| UNCONFIRMED)?
@@ -401,6 +482,34 @@ pub(super) fn routes() -> Router<App> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn directory_version_is_one_lowercase_tag_bound_to_the_snapshot() {
+        const HEADER: &str = "x-rc-project-directory-version";
+        let mut headers = HeaderMap::new();
+        assert_eq!(directory_tag(&headers), Err(VERSION_REQUIRED));
+        for bad in [
+            "A".repeat(64),
+            "f".repeat(63),
+            "0".repeat(65),
+            "g".repeat(64),
+        ] {
+            headers.insert(HEADER, bad.parse().unwrap());
+            assert_eq!(directory_tag(&headers), Err(VERSION_REQUIRED));
+        }
+        let keys = crypto::Secrets::new(&[1; 32], &[2; 32]).unwrap();
+        let context = json!(["codex-rc:project-directory:v1", 1, r"C:\dev\项目"]);
+        let text = keys.json_digest(&context);
+        headers.insert(HEADER, text.parse().unwrap());
+        let tag = directory_tag(&headers).unwrap();
+        assert_eq!(crypto::hex(&tag), text);
+        assert!(keys.verify_json_digest(&context, &tag));
+        let mut moved = context;
+        moved[1] = json!(2);
+        assert!(!keys.verify_json_digest(&moved, &tag));
+        headers.append(HEADER, text.parse().unwrap());
+        assert_eq!(directory_tag(&headers), Err(VERSION_REQUIRED));
+    }
+
     #[tokio::test]
     async fn byte_count_includes_every_frame_before_publish() {
         for (size, expected) in [(3, Err(TOO_LARGE)), (4, Ok(())), (5, Err(INCOMPLETE))] {

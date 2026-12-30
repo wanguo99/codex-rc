@@ -18,6 +18,7 @@ mod phase;
 mod plan_release;
 mod plan_tool;
 mod project;
+pub(crate) use project::directory_version;
 mod questions;
 mod receipts;
 mod recovery;
