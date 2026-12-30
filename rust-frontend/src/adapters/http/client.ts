@@ -34,6 +34,7 @@ export function bindSessionDevice(id: string | null, invalidate = false) {
     pendingWrites = 0
     const previous = readLifetime
     readLifetime = new AbortController()
+    waitingForPaint = undefined
     previous.abort(loginChanged())
   }
 }
@@ -79,9 +80,29 @@ function delay(ms: number, signal?: AbortSignal) {
 // reads are already waiting for paint. Reuse the existing wake-up without
 // starting a new timer, taking the browser login lock or approving a write.
 let waitingForPaint: { readers: number; resume: Set<() => void> } | undefined
+function canAwaitPaint() {
+  return (
+    globalThis.document?.visibilityState === 'visible' && typeof window.requestAnimationFrame === 'function'
+  )
+}
+// Register before announcing the interruption. A poll or an event listener
+// may request identity before the first 350 ms backoff has expired.
+function trackRetryPaint(signal: AbortSignal) {
+  const waiting = (waitingForPaint ??= { readers: 0, resume: new Set() })
+  waiting.readers++
+  return () => {
+    if (waitingForPaint !== waiting) return
+    waiting.readers--
+    // One paint covers all earlier interruptions. A revoked reader cannot
+    // speak for its peers, but the last one must release the independent poll.
+    if (signal.aborted && waiting.readers) return
+    waitingForPaint = undefined
+    for (const ready of waiting.resume) ready()
+  }
+}
 export function waitForRetryPaint(owner: AbortSignal) {
   const waiting = waitingForPaint?.resume
-  if (!waiting || !sessionDevice || !readConnectionLost || document.visibilityState !== 'visible') return
+  if (!waiting || !sessionDevice || !readConnectionLost || !canAwaitPaint()) return
   // Keep this device generation through both the wake-up and the lock queue.
   const signal = AbortSignal.any([owner, readLifetime.signal])
   return new Promise<AbortSignal>((resolve, reject) => {
@@ -100,25 +121,13 @@ export function waitForRetryPaint(owner: AbortSignal) {
 // A cancelled GET can reject while the old document is still visible. Let
 // the next paint confirm it can resume. Never depend on a frame arriving.
 function retryFrame(signal: AbortSignal, maxWait: number) {
-  if (
-    globalThis.document?.visibilityState !== 'visible' ||
-    typeof window.requestAnimationFrame !== 'function'
-  )
-    return
+  if (!canAwaitPaint()) return
   return new Promise<void>((resolve, reject) => {
     signal.throwIfAborted()
-    const waiting = (waitingForPaint ??= { readers: 0, resume: new Set() })
-    waiting.readers++
     const finish = () => {
       clearTimeout(timer)
       window.cancelAnimationFrame(frame)
       signal.removeEventListener('abort', finish)
-      waiting.readers--
-      // One read may be revoked while its peers still await the same paint.
-      if (waitingForPaint === waiting && (!signal.aborted || !waiting.readers)) {
-        waitingForPaint = undefined
-        for (const ready of waiting.resume) ready()
-      }
       if (signal.aborted) reject(signal.reason)
       else resolve()
     }
@@ -321,24 +330,29 @@ export async function request<T>(
         signal?.aborted
       )
         throw e
-      if (!reported) {
-        reportReadConnectionLoss()
-        reported = true
-      }
       // A cancelable view owns its read and stops retries when closed or
       // invalidated. Non-owned reads are retried for up to 45s only.
       const networkRead =
         method === 'GET' && e instanceof ApiError && (e.status === 0 || e === interruptedBody)
       const failedAt = Date.now()
       const remaining = retryUntil - failedAt
-      if (remaining <= 0) throw e
-      await delay(networkRead ? Math.min(retryDelay, remaining) : retryDelay, signal)
-      if (networkRead && signal) {
-        // A paused document may use only the unused part of this backoff
-        // interval. Neither the per-retry ceiling nor the owner deadline moves.
-        const maxWait = Math.min(failedAt + MAX_READ_BACKOFF_MS, retryUntil) - Date.now()
-        if (maxWait > 0) await retryFrame(signal, maxWait)
-        if (Date.now() >= retryUntil) throw e
+      const budget = Math.min(MAX_READ_BACKOFF_MS, remaining)
+      const releasePaint = networkRead && signal && retryDelay < budget ? trackRetryPaint(signal) : undefined
+      try {
+        if (!reported) {
+          reportReadConnectionLoss()
+          reported = true
+        }
+        if (remaining <= 0) throw e
+        await delay(networkRead ? Math.min(retryDelay, remaining) : retryDelay, signal)
+        if (networkRead && signal) {
+          // Paint may use only the unused part of this backoff interval.
+          const maxWait = failedAt + budget - Date.now()
+          if (maxWait > 0) await retryFrame(signal, maxWait)
+          if (Date.now() >= retryUntil) throw e
+        }
+      } finally {
+        releasePaint?.()
       }
       retryDelay = Math.min(MAX_READ_BACKOFF_MS, retryDelay * 2)
     }

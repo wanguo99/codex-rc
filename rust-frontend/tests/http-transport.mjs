@@ -956,3 +956,178 @@ for (const scenario of [
     }
   })
 }
+
+for (const mode of ['second paints', 'first revoked', 'last revoked', 'same device', 'owner deadline']) {
+  test('identity during a shared GET backoff: ' + mode, async (t) => {
+    const { url, attempts, frames, tick, locks, identity, recover } = navigationWithRecovery(t)
+    const one = new AbortController()
+    const two = new AbortController()
+    const caller = new AbortController()
+    const read = (owner) => request(url, undefined, 'GET', owner.signal).catch((e) => e)
+    const first = read(one)
+    await setImmediate()
+    const second = read(two)
+    await setImmediate()
+    await tick(200)
+    recover()
+    const result = identity(caller.signal).catch((e) => e)
+    await setImmediate()
+    assert.deepEqual(locks, [])
+    assert.equal(frames.size, 0)
+    if (mode === 'same device') {
+      bindSessionDevice('fixture-page', true)
+      const fresh = identity(new AbortController().signal)
+      assert.equal((await result).status, 409)
+      assert.equal((await first).status, 409)
+      assert.equal((await second).status, 409)
+      assert.equal((await fresh).authenticated, false)
+      assert.deepEqual(locks, [5200])
+    } else if (mode === 'owner deadline') {
+      caller.abort(new DOMException('expired', 'TimeoutError'))
+      assert.equal((await result).name, 'TimeoutError')
+      one.abort()
+      two.abort()
+      assert.equal((await first).name, 'AbortError')
+      assert.equal((await second).name, 'AbortError')
+      assert.deepEqual(locks, [])
+    } else {
+      if (mode !== 'second paints') {
+        one.abort()
+        assert.equal((await first).name, 'AbortError')
+        assert.deepEqual(locks, [])
+      }
+      if (mode === 'last revoked') {
+        two.abort()
+        assert.equal((await second).name, 'AbortError')
+      } else {
+        await tick(150)
+        assert.equal(frames.size, mode === 'second paints' ? 2 : 1)
+        assert.deepEqual(locks, [])
+        const paint = [...frames.values()].at(-1)
+        paint()
+        assert.equal((await second).ready, true)
+        if (mode === 'second paints') {
+          assert.deepEqual(locks, [5350])
+          assert.equal(frames.size, 1)
+          one.abort()
+          assert.equal((await first).name, 'AbortError')
+        }
+      }
+      assert.equal((await result).authenticated, false)
+      assert.deepEqual(locks, [mode === 'last revoked' ? 5200 : 5350])
+    }
+    await tick(6000)
+    assert.equal(frames.size, 0)
+    assert.equal(attempts.filter(([path]) => path === session).length, locks.length)
+  })
+}
+
+test('one confirmed paint releases the shared wait for later identity checks too', async (t) => {
+  const { url, attempts, frames, tick, locks, identity, recover } = navigationWithRecovery(t)
+  const one = new AbortController()
+  const two = new AbortController()
+  const first = request(url, undefined, 'GET', one.signal)
+  await setImmediate()
+  await tick(250)
+  const second = request(url, undefined, 'GET', two.signal).catch((e) => e)
+  await setImmediate()
+  recover()
+  await tick(100)
+  assert.equal(frames.size, 1)
+  frames.get(1)()
+  assert.equal((await first).ready, true)
+  const pending = identity(new AbortController().signal)
+  await setImmediate()
+  const beforeRevoke = [...locks]
+  two.abort()
+  assert.equal((await second).name, 'AbortError')
+  assert.equal((await pending).authenticated, false)
+  assert.deepEqual(beforeRevoke, [5350])
+  assert.equal(attempts.filter(([path]) => path === session).length, 1)
+  assert.equal(frames.size, 0)
+})
+
+test('identity requested synchronously by the connection loss listener waits for paint', async (t) => {
+  const { url, attempts, frames, tick, locks, identity, recover } = navigationWithRecovery(t)
+  let result
+  window.addEventListener(READ_CONNECTION_LOST, () => {
+    recover()
+    result = identity(new AbortController().signal)
+  })
+  const work = request(url)
+  await setImmediate()
+  assert.ok(result)
+  assert.deepEqual(locks, [])
+  await tick(350)
+  assert.equal(frames.size, 1)
+  await tick(4649)
+  assert.deepEqual(locks, [])
+  await tick(1)
+  assert.equal((await result).authenticated, false)
+  assert.equal((await work).ready, true)
+  assert.deepEqual(locks, [10000])
+  assert.equal(attempts.filter(([path]) => path === session).length, 1)
+  assert.equal(frames.size, 0)
+})
+
+for (const mode of ['hidden', 'no animation API', '503', 'directory-tree', 'write']) {
+  test('identity bypasses an ineligible backoff: ' + mode, async (t) => {
+    const { url, attempts, frames, tick, locks, identity, recover, next } = navigationWithRecovery(t)
+    if (mode === 'hidden') document.visibilityState = 'hidden'
+    if (mode === 'no animation API') delete window.requestAnimationFrame
+    if (mode === '503') {
+      next.mock.mockImplementationOnce(async (path, { method }) => {
+        attempts.push([path, method])
+        return Response.json({}, { status: 503 })
+      })
+    }
+    const pending = (
+      mode === 'write'
+        ? write()
+        : mode === 'directory-tree'
+          ? request(target + '/directory-tree', {})
+          : request(url)
+    ).catch((e) => e)
+    await setImmediate()
+    await tick(200)
+    recover()
+    const result = identity(new AbortController().signal)
+    await setImmediate()
+    assert.deepEqual(locks, [5200])
+    assert.equal((await result).authenticated, false)
+    await tick(150)
+    assert.equal(frames.size, 0)
+    if (mode === 'write') {
+      assert.ok((await pending) instanceof ApiError)
+      assert.equal(attempts.filter(([, m]) => m === 'POST').length, 1)
+    } else assert.equal((await pending).ready, true)
+    assert.equal(attempts.filter(([path]) => path === session).length, 1)
+  })
+}
+
+test('a 200 body interrupted during navigation releases a pending identity check when hidden', async (t) => {
+  const { url, attempts, frames, tick, locks, identity, recover, next } = navigationWithRecovery(t)
+  next.mock.mockImplementationOnce(async (path, { method }) => {
+    attempts.push([path, method])
+    return new Response(
+      new ReadableStream({
+        start(controller) {
+          controller.error(new DOMException('interrupted', 'AbortError'))
+        },
+      }),
+    )
+  })
+  const read = request(url)
+  await setImmediate()
+  await tick(300)
+  recover()
+  const work = identity(new AbortController().signal)
+  await setImmediate()
+  assert.deepEqual(locks, [])
+  document.visibilityState = 'hidden'
+  await tick(50)
+  assert.equal(frames.size, 0)
+  assert.equal((await read).ready, true)
+  assert.equal((await work).authenticated, false)
+  assert.deepEqual(locks, [5350])
+})

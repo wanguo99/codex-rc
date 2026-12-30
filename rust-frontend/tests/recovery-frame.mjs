@@ -28,7 +28,7 @@ const blank = '/api/v2/targets/east/threads/thread/messages'
 // A navigation cancels a GET at 7 s, before pagehide. The regular visible
 // poll at 10 s still runs and requests a workspace refresh 250 ms later.
 // Reuse the real scheduler, identity coordinator and HTTP adapter.
-async function fixture(t, { deny = false } = {}) {
+async function fixture(t, { deny = false, late = false } = {}) {
   t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: 0 })
   t.mock.method(performance, 'now', () => Date.now())
   const frames = new Map()
@@ -136,17 +136,28 @@ async function fixture(t, { deny = false } = {}) {
     delete globalThis.history
   })
   runtime.start()
-  await tick(7000)
+  await tick(late ? 9950 : 7000)
   assert.deepEqual(locks, [0])
   assert.equal(auth.canWrite(identity), true)
   const reading = http.request(quota, undefined, 'GET', owner.signal).catch((e) => e)
   await setImmediate()
   assert.equal(auth.canWrite(identity), false)
-  await tick(350)
-  assert.equal(frames.size, 1)
-  await tick(2650)
+  if (late) {
+    // At 10.25 s the identity timer fires 300 ms after the interrupted GET.
+    await tick(50)
+  } else {
+    await tick(350)
+    assert.equal(frames.size, 1)
+    await tick(2650)
+  }
   assert.deepEqual(poll, [10000])
   await tick(250)
+  if (late) {
+    assert.equal(frames.size, 0)
+    assert.deepEqual(identities(), [0])
+    assert.deepEqual(locks, [0])
+    await tick(50)
+  }
   const resume = async () => {
     release()
     for (const fn of [...frames.values()]) fn()
@@ -227,4 +238,12 @@ test('the identity deadline is observed while waiting outside the browser lock',
   await resume()
   assert.equal((await reading).available, true)
   assert.deepEqual(identities(), [0, 11000])
+})
+
+test('a poll during initial backoff waits outside the login lock for paint', async (t) => {
+  const { reading, tick, resume, verify } = await fixture(t, { late: true })
+  await tick(600)
+  await resume()
+  assert.equal((await reading).available, true)
+  await verify([0, 10900], true)
 })

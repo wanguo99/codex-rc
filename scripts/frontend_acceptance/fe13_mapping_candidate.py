@@ -27,6 +27,9 @@ REPLACEMENTS = {
     # A body interruption keeps its response status. The surrounding scope,
     # explicit cancellation and private 401 checks are still independent.
     f"{HTTP}:207": (HTTP, "if (readOnly && (response.ok || response.status >= 500)) {"),
+    # W22-164. Announce loss once after registering an interrupted GET, so
+    # identity checks during backoff wait outside the browser login lock.
+    f"{HTTP}:258": (HTTP, "          reportReadConnectionLoss()"),
     # Both upload actions require the catalog and current control to agree.
     f"{WORKSPACE}:2047": (WORKSPACE, ':disabled="!projectDirectory" @click="chooseProjectFile"'),
     # The offer remembers a lost launcher. The dialog still dismisses it
