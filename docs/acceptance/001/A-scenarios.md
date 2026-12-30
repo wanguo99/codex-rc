@@ -40,7 +40,7 @@ INT-004 在 `detached` 中受控改变接入状态，[失败入口未清零](det
 
 `interaction-mcp interaction-writeStdin interaction-popup panels-forms` 在[审批和结构化问答](extended.jsonl#L51)核对表单、对端及原生结果。`interaction_forms_pair.mjs:237,364–374` 检查组字中 Enter 不确认。[双端驱动](clients.jsonl#L1)的 `interaction_pair.mjs:360–458` 与 `interaction_pair.py:73–82,121–130` 核对卡片、回执、撤销与过期时原生回应序列。
 
-[异步问题服务对照](service-C.json#L143)的 `test_rust_async_cards.py:288–306` 在结果未知后重复提交同一操作，原生次数不增加。核对前的新操作返回 409，核对后明确重试只增加一次。仍需把这条路径接到两台浏览器，同时核对重连后的卡片和操作记录。第 1 项的新题恢复和第 4 项的跨目标回执仍未通过。
+[异步问题服务对照](service-C.json#L143)的 `test_rust_async_cards.py:288–306` 在结果未知后重复提交同一操作，原生次数不增加。核对前的新操作返回 409，核对后明确重试只增加一次。[两台浏览器独立补测](answer-uncertain.md)在两批各完成 6 次。重连后原题、红点及原编号仍在，核对前选项锁定，新的提交被拒。取消核对没有写入，确认一次后两端能继续答题，原记录保留。第 1 项的新题恢复和第 4 项的跨目标回执仍未通过。
 
 ### 6. 方案、计划、目标 · 未通过
 

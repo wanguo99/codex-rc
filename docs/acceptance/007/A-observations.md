@@ -32,3 +32,7 @@ python -EsB integration/paired.py integration/batches/007.json "$matrix" "$space
 ## 工程文件在途切换
 
 [三内核首轮](upload-switch.json) 5/6，WebKit 模拟触摸在六次检查后报告一次页面尺寸错误，[原样复验](upload-switch-repeat.json)再次出现。两次均走到了原目标首件落盘、切换后中止、没有第二件和草稿复查。见[两批同条件核对](../001/upload-switch.md)。
+
+## 异步题核对
+
+[六次双端实测](answer-uncertain.json)均通过。第一次合成原生调用返回错误。重复同号调用、核对前新号被拒、两端重连、先取消再确认核对，均未新增原生调用。核对后手工重试，原生调用才增加到两次。见[两批逐步核对](../001/answer-uncertain.md)。

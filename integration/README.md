@@ -902,3 +902,10 @@ python -EsB integration/upload_switch.py "$batch" "$space/matrix-$batch" "$space
 ```
 
 [上传切换](../docs/acceptance/001/upload-switch.md)每次使用新服务、目录及浏览器上下文。任何输入失败时命令退出非零，保留原始日志和去敏 `results.json`。同一 `case`、`engine` 和 `view` 的独立复验另存，不替换首轮。
+
+[异步题未知结果](../docs/acceptance/001/answer-uncertain.md)需要两个浏览器上下文和合成原生目标。首次拒绝由合成目标产生。驱动单独检查同号重复和核对前的第二个操作，原版 HTTP 服务自行判定结果。
+
+```bash
+python -EsB integration/answer_uncertain.py "$batch" "$space/matrix-$batch" "$space/answer-$batch" \
+  --engines chromium firefox webkit
+```
