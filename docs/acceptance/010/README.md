@@ -72,3 +72,9 @@ python3 -EsB integration/engineering.py integration/batches/010.json docs/accept
 [服务与通道](services.md)保留 C、D 首轮和复验。[四项时序复核](timing.md)的 12 次独立观察中 8 次通过，迟到响应和计划返回仍有超时。键盘越界时的一次 GET 尚未确认来源，见 [INT-058](../../issues/INT-058.md)。[复算方式](service-methods.md)包含原始调用与判定条件。
 
 [43 套首轮与逐项复验](../../comparison/010/README.md)覆盖四组 4,250 条同输入。365 条首败全部重放，352 条仍未通过。最后一组[设置](settings.jsonl)的 120 条首轮均通过，[目标](goals.jsonl)在 A、C 各有 6 条用量提示失败，[原条件重测](retests/goals.json)均未通过。另有 12 条先导通过。
+
+## C、D 历史重放
+
+[C](archive-C/summary.json) 和 [D](archive-D/summary.json) 各执行 2,283 个历史输入。C 首轮 612 个取得观察，1,671 个未取得。D 首轮 661 个取得观察，1,622 个未取得。对 3,293 个首败分别重放一次，两组各有 4 个取得观察。末次 C 仍有 1,667 个、D 仍有 1,618 个未取得观察。[首轮和重放](../../comparison/010/triage/rust/failures.tsv)按断点和证据类别区分。未取得观察可能来自历史前提、夹具、脚本或实际差异，不可直接按产品失败数计算。
+
+[与 007 逐项比对](../../comparison/010/triage/rust/changes.tsv)保留末次状态改变的 21 个输入。010 的 A、B 全量历史归档未完成，本处不作同批四组全量结论。

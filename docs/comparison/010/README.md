@@ -34,3 +34,11 @@ python3 -EsB integration/joint_delta.py "$OUT/changes"
 diff -r docs/comparison/010/retests "$OUT/retests"
 diff -r docs/comparison/010/changes "$OUT/changes"
 ```
+
+## C、D 历史记录
+
+同组内按同名任务和内核核对 007 与 010 的历史重放。两批各组均有 2,283 个输入，两次使用相同的 FE10 历史定义。C 有 6 个从未取得观察变为取得，3 个反向变化。D 对应 5 个和 7 个。D 后 7 个中有 6 个是桌面和窄屏在三种内核下遇到过期登录的上传，剩余 1 个为 WebKit 窄屏的受控发送前检查。
+
+[变化行](triage/rust/changes.tsv)按组列原始归档的全部行号。复算可在仓库根目录运行 `python3 -EsB integration/rust_replay_delta.py "$OUT"`。该程序检查两个固定提交的原始任务、历史定义、浏览器内核、测试次数和输入摘要，保留首败和唯一一次复验。只有末次状态发生变化时才进入差异表。首轮、复验或断点有差异时查[完整首败表](triage/rust/failures.tsv)。
+
+[C 交互统计](runtime/C/results.json)有 1,733 项部分验证，[D](runtime/D/results.json)有 1,771 项。独立运行、历史观察和间接证据均可按原位置查证。本次只比较两组 Rust 归档，执行 `candidate_rust_archive.py compare` 时未带 `--with-python`，未将 007 的 A、B 代作本批对照。
