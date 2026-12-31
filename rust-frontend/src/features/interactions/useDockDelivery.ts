@@ -4,6 +4,7 @@ import type { Pending, Answer } from '../../domain/session'
 import {
   canDismissAsync,
   InteractionChanged,
+  InteractionUnavailable,
   interactionIssue,
   sameAnswerRequest,
 } from '../../domain/interactionWindows'
@@ -103,6 +104,12 @@ export function useDockDelivery(
       if (reason) group.windowErrors.set(answer.request.key, reason)
     }
   }
+  function withdraw(group: Group, error: InteractionUnavailable) {
+    group.unavailable = group.mustVerify = true
+    group.snapshot = null
+    group.error = error.message
+    cancelGroupAnswers(group, '排队答案未发送，请重新核验后作答。')
+  }
   function answer(group: Group, key: string, value: Answer) {
     const scope = group.source.scope
     const request = group.snapshot?.pending.find((item) => item.key === key)
@@ -194,7 +201,8 @@ export function useDockDelivery(
       }
     } catch (error) {
       if (ownsRevision()) {
-        if (error instanceof InteractionChanged && props.responseState(scope, key) !== 'unknown')
+        if (error instanceof InteractionUnavailable) withdraw(group, error)
+        else if (error instanceof InteractionChanged && props.responseState(scope, key) !== 'unknown')
           group.notices.set(key, error.message)
         else group.windowErrors.set(key, (error as Error).message)
       }
@@ -205,7 +213,7 @@ export function useDockDelivery(
           !confirmed ||
           activeRequests(group) ||
           group.source.keys.some((requestKey) => !hidden.has(interactionKey(scope, requestKey)))
-        group.urgent = group.refresh
+        group.urgent = group.refresh && !group.unavailable
       }
       pump()
     }
@@ -234,6 +242,7 @@ export function useDockDelivery(
     removeDeferred,
     sendDeferredAnswer,
     cancelGroupAnswers,
+    withdraw,
     isDelivering,
     hasDelivery,
     clearDeferred,

@@ -1353,3 +1353,70 @@ test('W18-777/781/782 only the last observer aborts the shared GET', async (t) =
   assert.equal(gates[1].signal.aborted, true)
   gates[1].reject(new ApiError('late', 403))
 })
+
+for (const mode of ['body', 'journal first', 'journal only', 'denied first']) {
+  test('INT-069 only H091 503 withdraws pending content · ' + mode, async (t) => {
+    const adapter = new ApiV2Adapter()
+    t.mock.method(adapter, 'listEnvironments', async () => [])
+    const detail = Promise.withResolvers()
+    const cancelled = []
+    const calls = http(t, async (url) => {
+      if (url.endsWith('/interactions')) {
+        await detail.promise
+        if (mode === 'journal only')
+          return Response.json({
+            targetId: 'east',
+            threadId: 'same',
+            epoch: 'a',
+            attached: true,
+            pendingUncertain: false,
+            needsAttention: false,
+            pending: [],
+          })
+        return new Response(
+          new ReadableStream({
+            cancel() {
+              cancelled.push(url)
+            },
+          }),
+          { status: 503 },
+        )
+      }
+      if (url.endsWith('/control'))
+        return Response.json({
+          targetId: 'east',
+          epoch: 'a',
+          thread: {
+            id: 'same',
+            title: 'fixture',
+            cwd: '.',
+            flags: [],
+            pendingCount: 0,
+            needsAttention: false,
+            canSend: false,
+          },
+        })
+      assert.match(url, /operations\?threadId=same$/)
+      return mode === 'body'
+        ? Response.json({ items: [] })
+        : Response.json({ code: 'TARGET_READ_UNAVAILABLE' }, { status: mode === 'denied first' ? 403 : 503 })
+    })
+    const signal = new AbortController()
+    const result = adapter.readInteractions(east, signal.signal).catch((e) => e)
+    await new Promise((resolve) => setImmediate(resolve))
+    if (mode === 'denied first') assert.equal((await result).status, 403)
+    detail.resolve()
+    await new Promise((resolve) => setImmediate(resolve))
+    try {
+      assert.equal(cancelled.length, mode === 'journal only' ? 0 : 1)
+      const error = await result
+      if (mode === 'denied first' || mode === 'journal only') {
+        assert.ok(error instanceof ApiError)
+        assert.equal(error.status, mode === 'denied first' ? 403 : 503)
+      } else assert.match(error.message, /暂时无法作答/)
+      assert.equal(calls.filter(([url]) => url.endsWith('/interactions')).length, 1)
+    } finally {
+      signal.abort()
+    }
+  })
+}

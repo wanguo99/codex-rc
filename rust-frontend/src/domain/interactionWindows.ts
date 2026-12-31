@@ -191,6 +191,14 @@ export function sameDraftContext(before: Pending, after: Pending) {
   return samePayload(content(before), content(after))
 }
 
+// Only the pending detail itself failed verification. A receipt or control
+// read failure cannot tell us whether the native request still exists.
+export class InteractionUnavailable extends Error {
+  constructor(cause: unknown) {
+    super('暂时无法作答，请重新核验。', { cause })
+  }
+}
+
 // No operation was dispatched. Both surfaces reload the latest snapshot
 // in their submit finalizer, without replaying the previous decision.
 export class InteractionChanged extends Error {

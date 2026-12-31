@@ -20,6 +20,7 @@ const props = withDefaults(
     deferApprovalFocus?: boolean
     quickAnswerDisabled?: boolean
     statusText?: string
+    statusAlert?: boolean
   }>(),
   { dock: true },
 )
@@ -229,7 +230,11 @@ defineExpose({ element, focusPreview })
           @dismiss="dismiss"
         />
       </div>
-      <p v-if="dock && !expanded && statusText" class="interaction-submit-status muted small" role="status">
+      <p
+        v-if="dock && !expanded && statusText"
+        class="interaction-submit-status muted small"
+        :role="statusAlert ? 'alert' : 'status'"
+      >
         {{ statusText }}
       </p>
       <QuickApproval

@@ -1,4 +1,5 @@
 import { onlineManagedTarget } from '../../domain/environment'
+import { ApiError } from '../../shared/requestFailure'
 import { uploadFile } from '../http/client'
 import type { ApiSchema as Schema } from './schema'
 import { validContextVersion } from '../../domain/interactionWindows'
@@ -42,16 +43,22 @@ export async function readInteractions(
 ): Promise<InteractionSnapshot> {
   // Keep the two target-budgeted reads sequential, but fetch the independent
   // operation journal and environment authorization concurrently.
+  const detail = readInteractionRequests(threadPath(ref), ref, signal)
   const read = async () => {
-    const result = await readInteractionRequests(threadPath(ref), ref, signal)
+    const result = await detail
     await readThreadControl(ref, signal)
     return result
   }
-  const [result, operations, environments] = await Promise.all([
-    read(),
-    readThreadOperations(ref, signal),
-    this.listEnvironments(signal),
-  ])
+  const support = Promise.all([readThreadOperations(ref, signal), this.listEnvironments(signal)]).catch(
+    async (error: unknown) => {
+      // A journal failure cannot establish the validity of an old card.
+      // Preserve immediate denials, otherwise let H091 decide first.
+      if (!signal.aborted && !(error instanceof ApiError && [401, 403, 404].includes(error.status)))
+        await detail
+      throw error
+    },
+  )
+  const [result, [operations, environments]] = await Promise.all([read(), support])
   const permitted = !!onlineManagedTarget(environments, ref)
   return { ...result, permitted, messagePermitted: permitted, operations }
 }

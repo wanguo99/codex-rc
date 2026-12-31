@@ -383,3 +383,63 @@ for (const inline of [true, false]) {
     },
   )
 }
+
+for (const inline of [true, false]) {
+  test(
+    'INT-069 a preview stays read-only after manual verification · ' + (inline ? 'inline' : 'dock'),
+    async () => {
+      let workspace
+      let lag = false
+      await withWorkspaceFixture(
+        async (ctx) => {
+          workspace = ctx
+          const { page, controls, versions, publish } = ctx
+          page.setDefaultTimeout(8000)
+          ctx.updateAttention(false, undefined, false)
+          controls.windowFixtures = { east: [], west: [] }
+          await loginWorkspace(ctx)
+          if (inline) await ctx.sessionRow('项目 B').locator('.thread-row').click()
+          await page.waitForLoadState('networkidle')
+          const panel = page.locator(inline ? '.reader-inline-interaction' : '.interaction-dock')
+          const deny = button(panel, '拒绝')
+          lag = true
+          controls.windowFixtures.west = [added]
+          versions.west.revision++
+          publish()
+          await deny.waitFor()
+          assert.ok(await deny.isDisabled())
+          await page.route('**' + path, (r) =>
+            r.fulfill({ status: 503, json: { code: 'TARGET_READ_UNAVAILABLE' } }),
+          )
+          versions.west.revision++
+          publish()
+          await panel
+            .getByRole('alert')
+            .filter({ hasText: /暂时无法作答/ })
+            .waitFor()
+          assert.equal(await deny.count(), 0)
+          if (!inline) await panel.locator('.interaction-banner-main').click()
+          const retry = button(panel, '重新核验')
+          await retry.waitFor()
+          assert.ok(await retry.isEnabled())
+          await page.unroute('**' + path)
+          await retry.click()
+          await deny.waitFor()
+          assert.ok(await deny.isDisabled())
+          assert.deepEqual(ctx.interactionWrites, [])
+          assert.deepEqual(ctx.windowWrites, [])
+          lag = false
+        },
+        {
+          ...(inline ? { personal: { revision: 1, settings: { autoInteractionPopup: false } } } : {}),
+          async beforePendingResponse(index) {
+            if (!lag || index.targetId !== 'west') return
+            workspace.versions.west.revision++
+            workspace.publish()
+            await delay(180)
+          },
+        },
+      )
+    },
+  )
+}

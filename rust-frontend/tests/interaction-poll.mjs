@@ -15,9 +15,11 @@ const vite = await createServer({
 test.after(() => vite.close())
 const { useDock } = await vite.ssrLoadModule('/src/features/interactions/useDock.ts')
 const { previewTitle, requestError } = await vite.ssrLoadModule('/src/features/interactions/dock.ts')
-const { INTERACTION_REFRESH_MS: interval, InteractionChanged } = await vite.ssrLoadModule(
-  '/src/domain/interactionWindows.ts',
-)
+const {
+  INTERACTION_REFRESH_MS: interval,
+  InteractionChanged,
+  InteractionUnavailable,
+} = await vite.ssrLoadModule('/src/domain/interactionWindows.ts')
 const scope = { target: 'east', epoch: 'one', threadId: 'shared' }
 const source = (keys, revision = 1) => ({ scope, keys, environment: '甲', title: '项目', revision })
 const draft = () => reactive({ values: {}, candidates: {} })
@@ -893,3 +895,55 @@ check(
     assert.equal(resolved.length, initial)
   },
 )
+
+check('INT-069 H091 failure cancels a queued answer until an explicit new decision', async (ctx) => {
+  const { advance, dock, group, keys, reads, writes } = ctx
+  const blocked = asyncQuestion()
+  blocked.pending[0].responseDisabled = true
+  await advance()
+  reads.at(-1).resolve(blocked)
+  await flush()
+  group.drafts.get('a').values.q = '草稿'
+  dock.answer(group, 'a', { answers: { q: ['草稿'] } })
+  assert.equal(dock.deferredCount(), 1)
+  await advance()
+  reads.at(-1).reject(new InteractionUnavailable(new Error('fixture')))
+  await flush()
+  assert.equal(dock.deferredCount(), 0)
+  assert.deepEqual(keys(), [undefined])
+  assert.match(group.error, /暂时无法作答/)
+  assert.equal(group.drafts.get('a').values.q, '草稿')
+  await advance()
+  reads.at(-1).resolve({ ...asyncQuestion(), complete: false })
+  await flush()
+  assert.deepEqual(keys(), [undefined])
+  assert.equal(group.mustVerify, true)
+  dock.open(group.source)
+  reads.at(-1).resolve(asyncQuestion('2'))
+  await flush()
+  assert.deepEqual(keys(), ['a', 'b'])
+  assert.equal(group.error, '')
+  assert.equal(group.snapshot.pending[0].questions[0].question, '题目2')
+  assert.deepEqual(writes, [])
+})
+
+check('INT-069 a late successful read cannot restore cards after a failed preflight', async (ctx) => {
+  const { advance, group, choose, reads, writes, keys, resolved } = ctx
+  await advance()
+  const stale = reads.at(-1)
+  choose()
+  assert.ok(stale.signal.aborted)
+  writes[0].reject(new InteractionUnavailable(new Error('fixture')))
+  await flush()
+  assert.equal(group.snapshot, null)
+  stale.resolve(view(['a', 'b']))
+  await flush()
+  assert.deepEqual(keys(), [undefined])
+  assert.match(group.error, /暂时无法作答/)
+  await advance()
+  reads.at(-1).resolve(view([]))
+  await flush()
+  assert.deepEqual(keys(), [])
+  assert.deepEqual(resolved, [])
+  assert.equal(writes.length, 1)
+})

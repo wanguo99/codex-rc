@@ -15,6 +15,8 @@ const {
   error,
   notice,
   loading,
+  unavailable,
+  retry,
   answering,
   blocked,
   cards,
@@ -31,7 +33,7 @@ const {
 </script>
 <template>
   <InteractionPanel
-    v-if="!settled && (!preview || cards.length)"
+    v-if="!settled && (!preview || cards.length || unavailable)"
     :dock="false"
     title="待处理交互"
     :subtitle="[environment, title].filter(Boolean).join(' · ')"
@@ -40,6 +42,14 @@ const {
   >
     <p v-if="error || unknown" class="error" role="alert">{{ error || UNKNOWN_INTERACTION }}</p>
     <p v-else-if="notice" class="muted" role="status">{{ notice }}</p>
+    <button
+      v-if="unavailable"
+      type="button"
+      :disabled="loading || !connected || (!complete && !preview)"
+      @click="retry"
+    >
+      重新核验
+    </button>
     <p v-if="loading && !view" class="muted">正在核对请求…</p>
     <p v-if="answering" class="muted small" role="status">正在提交…</p>
     <p v-if="!connected || !complete" class="muted">请求状态待核对。</p>

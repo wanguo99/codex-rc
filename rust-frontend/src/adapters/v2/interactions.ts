@@ -1,4 +1,5 @@
 import { checkThread, matchesEnvironment } from './requests'
+import { InteractionUnavailable } from '../../domain/interactionWindows'
 import type { Pending } from '../../domain/session'
 import type { EnvironmentScope, SessionRef } from '../../domain/scope'
 import type { PendingIndexSnapshot, PendingSummary } from '../../ports/interactions'
@@ -46,7 +47,10 @@ export async function readInteractionRequests(path: string, ref: SessionRef, sig
   const view = await getWhenAvailable<ApiSchema<'InteractionView'>>(
     '/api/v2' + path + '/interactions',
     signal,
-  )
+  ).catch((error: unknown) => {
+    if (error instanceof ApiError && error.status === 503) throw new InteractionUnavailable(error)
+    throw error
+  })
   checkThread(ref, view, '交互请求归属已变化。')
   const { attached, pendingUncertain, needsAttention } = view
   if (

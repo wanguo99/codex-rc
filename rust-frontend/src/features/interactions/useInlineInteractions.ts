@@ -5,6 +5,7 @@ import {
   dismissQuestion,
   interactionCards,
   InteractionChanged,
+  InteractionUnavailable,
   interactionIssue,
   reuseInteractionSnapshot,
   sameRequestKeys,
@@ -26,6 +27,7 @@ export function useInlineInteractions(
   const error = ref('')
   const notice = ref('')
   const loading = ref(false)
+  const unavailable = ref(false)
   const blocked = ref(false)
   const answering = ref(false)
   let active = true
@@ -79,6 +81,12 @@ export function useInlineInteractions(
       (item.method !== 'agentMessage/asyncQuestion' || !!view.value?.messagePermitted)
     )
   }
+  function withdraw(failure: InteractionUnavailable) {
+    unavailable.value = true
+    view.value = verifiedKeys.value = null
+    blocked.value = false
+    error.value = failure.message
+  }
   function schedule() {
     clearTimeout(timer)
     if (!current() || answering.value) return
@@ -106,6 +114,11 @@ export function useInlineInteractions(
     try {
       const next = await props.read(props.scope, signal, valid)
       if (!valid()) return
+      if (unavailable.value) {
+        if (!next.complete) return
+        unavailable.value = false
+        error.value = ''
+      }
       // One complete recheck is enough while the confirmed index is
       // unchanged. A new revision or reconnect will trigger another read.
       if (next.complete && settled.value) {
@@ -129,11 +142,13 @@ export function useInlineInteractions(
       if (props.complete && next.complete && !next.needsAttention && !next.pending.length) close()
     } catch (e) {
       if (active && request === ctl && !ctl.signal.aborted) {
-        // Keep the last card and typed answers visible, but not actionable.
+        if (e instanceof InteractionUnavailable) return withdraw(e)
+        if (e instanceof ApiError && [401, 403, 404].includes(e.status)) return denied(props.scope, e)
+        if (unavailable.value) return
+        // Other read errors keep the last card visible, but not actionable.
         verifiedKeys.value = null
         blocked.value = true
         error.value = (e as Error).message
-        if (e instanceof ApiError && [401, 403, 404].includes(e.status)) denied(props.scope, e)
       }
     } finally {
       if (request === ctl) {
@@ -166,14 +181,15 @@ export function useInlineInteractions(
       await props.respond(props.scope, item, value, valid)
     } catch (e) {
       if (valid()) {
-        if (e instanceof InteractionChanged) notice.value = e.message
+        if (e instanceof InteractionUnavailable) withdraw(e)
+        else if (e instanceof InteractionChanged) notice.value = e.message
         else error.value = (e as Error).message
       }
     } finally {
       if (active) {
         answering.value = false
         verifiedKeys.value = null
-        if (settled.value) {
+        if (unavailable.value || settled.value) {
           // Removing a confirmed key can drop its receipt before the
           // next detail arrives. Do not flash the old disabled buttons.
           view.value = null
@@ -195,7 +211,7 @@ export function useInlineInteractions(
       if (scope !== previous || props.preview) {
         view.value = null
         error.value = notice.value = ''
-        blocked.value = false
+        blocked.value = unavailable.value = false
       }
       request?.abort()
       request = undefined
@@ -237,6 +253,8 @@ export function useInlineInteractions(
     error,
     notice,
     loading,
+    unavailable,
+    retry: () => load(true),
     answering,
     blocked,
     cards,

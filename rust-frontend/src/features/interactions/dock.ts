@@ -22,6 +22,7 @@ export type Group = {
   loading: boolean
   refresh: boolean
   urgent: boolean
+  unavailable: boolean
   mustVerify: boolean
   lastReadAt: number
   lastStatus: RequestScopeStatus

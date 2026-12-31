@@ -4,6 +4,7 @@ import { ApiError } from '../../shared/requestFailure'
 import { interactionKey, type SessionRef } from '../../domain/scope'
 import {
   INTERACTION_REFRESH_MS,
+  InteractionUnavailable,
   dismissQuestion,
   interactionCards,
   reuseInteractionSnapshot,
@@ -61,7 +62,7 @@ export function useDock(
       if (!showWindow(group.source)) return []
       const requests = group.snapshot?.pending
       if (!requests?.length) {
-        if (group.lastStatus === 'preview') return []
+        if (group.lastStatus === 'preview' && !group.unavailable) return []
         const key = keyOf(group.source.scope)
         // Automatic banners appear as a complete card, not a temporary header
         // followed by another mounted panel when the verified snapshot arrives.
@@ -225,6 +226,8 @@ export function useDock(
         group.urgent = true
         return
       }
+      if (group.unavailable && !snapshot.complete) return
+      group.unavailable = false
       group.error = ''
       if (initialStatus === 'preview') {
         // No retirement, draft, delivery or resolved callbacks on a hint.
@@ -297,7 +300,8 @@ export function useDock(
       }
     } catch (error) {
       if (controller.signal.aborted || stopped || groups.get(key) !== group) return
-      group.error = (error as Error).message
+      if (error instanceof InteractionUnavailable) return delivery.withdraw(group, error)
+      if (!group.unavailable) group.error = (error as Error).message
       if (group.snapshot) updateSnapshot(group, { ...group.snapshot, blocked: true })
       if (error instanceof ApiError && [401, 403, 404].includes(error.status)) {
         for (const requestKey of group.source.keys) hide(interactionKey(scope, requestKey))
@@ -326,6 +330,7 @@ export function useDock(
       refresh: true,
       urgent: true,
       mustVerify: true,
+      unavailable: false,
       lastReadAt: 0,
       lastStatus: props.status(source.scope),
     })

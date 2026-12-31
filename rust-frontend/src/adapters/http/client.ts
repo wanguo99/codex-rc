@@ -265,6 +265,12 @@ export async function request<T>(
       }
       checkReplyScope()
       if (signal?.aborted && readOnly) throw signal.reason
+      // A 503 already invalidates H091. Do not wait for a stalled body
+      // or let transport retries keep a stale approval on screen.
+      if (method === 'GET' && response.status === 503 && path.endsWith('/interactions')) {
+        void response.body?.cancel().catch(() => {})
+        throw new ApiError('暂时无法核验待处理请求。', 503)
+      }
       let value: unknown
       try {
         value = await response.json()

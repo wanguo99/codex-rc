@@ -77,6 +77,7 @@ defineExpose({ open, clear, dismissFront, isDelivering })
       "
       :defer-approval-focus="ownsManualFocus(entry)"
       :quick-request="entry.request"
+      :status-alert="entry.group.unavailable"
       :quick-answer-disabled="!entry.request || !canUseRequest(entry.group, entry.request)"
       :status-text="
         requestError(entry) ||
@@ -102,6 +103,14 @@ defineExpose({ open, clear, dismissFront, isDelivering })
     >
       <template #default="{ openDetails }">
         <p v-if="entry.group.error" class="error" role="alert">{{ entry.group.error }}</p>
+        <button
+          v-if="entry.group.unavailable"
+          type="button"
+          :disabled="entry.group.loading || !['ready', 'preview'].includes(entry.group.lastStatus)"
+          @click="open(entry.group.source)"
+        >
+          重新核验
+        </button>
         <p v-if="!entry.group.snapshot && entry.group.loading" class="muted">正在核对请求…</p>
         <p v-if="entry.group.lastStatus !== 'ready'" class="muted">请求状态待核对，暂时无法提交。</p>
         <p v-else-if="entry.group.snapshot?.blocked" class="muted">请求或操作结果待核对。</p>
