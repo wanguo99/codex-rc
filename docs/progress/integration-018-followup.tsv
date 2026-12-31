@@ -381,3 +381,5 @@ IT222.264.L	INT-064 触摸确认与恢复顺序 定位	023	pending	B/D 能测得
 IT222.264.R	INT-064 触摸确认与恢复顺序 复验	023	completed	B 111→112、113，D 116→117、118，均为 0213，两个目标及独立复核一致	../acceptance/023/order.md
 IT119.26.L	INT-097 404 场景与订阅清退 定位	023	completed	旧核对器会接受审批和提问同标题的对方输出，只检查未订阅原目标	../acceptance/023/pending-bound.md
 IT119.26.R	INT-097 404 场景与订阅清退 复验	023	completed	独立成品 10/10，双向换日志均被拒，四条 404 均明确收到空订阅	../acceptance/023/pending-bound.md
+IT473.03.L	INT-049 原排序冲突五秒已读 定位	023	pending	同一 Web 的 Python 和 D 各 4 个输入均未重现首败，历史五秒超时缺同刻证据	../acceptance/023/order-seen.md
+IT473.03.R	INT-049 原排序冲突五秒已读 复验	023	completed	暂扣真实 409 时两次核明可见性，冲突前后浏览器已读均为零，正常保存仅一次	../acceptance/023/order-seen.md
