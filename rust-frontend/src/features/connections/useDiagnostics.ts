@@ -3,6 +3,7 @@ import { conversationHealth, connectionStages } from '../../connectionHealth'
 import type { ManagedTarget, ConnectionStatus } from '../../ports/connections'
 
 export const errors: Record<string, string> = {
+  import_verification_required: '导入后需验证此连接',
   ssh_host_identity: 'SSH 主机指纹不匹配，请联系部署者复核。',
   ssh_authentication: 'SSH 认证失败，请核对目标账号的密码或已授权公钥。',
   ssh_connection: '无法连接 SSH 服务，请检查设备是否在线。',

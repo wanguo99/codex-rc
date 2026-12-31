@@ -3,6 +3,87 @@ import { randomUUID } from 'node:crypto'
 import test from 'node:test'
 import { button, connectionPanel, field, saved, stub } from './connection-panel.mjs'
 
+test('INT-016 W06-174/177 imported offline cards check status once, details recheck and manual verification clears the notice', () =>
+  connectionPanel(
+    async ({
+      page,
+      status,
+      targets,
+      reads,
+      writes,
+      open,
+      card,
+      details,
+      credentials,
+      hooks,
+      verify,
+      close,
+    }) => {
+      const hint = '导入后需验证此连接'
+      const target = targets.find((row) => row.id === 'east')
+      status.lastVerifiedAt = target.lastVerifiedAt = 1700000000
+      status.errorCode = 'import_verification_required'
+      credentials.savedPassword = saved
+      await page.clock.install()
+      await button(page, '连接管理').click()
+      await card.getByText(hint, { exact: true }).waitFor({ timeout: 5000 })
+      await page.clock.fastForward(31000)
+      assert.deepEqual(reads, { status: 1, credentials: 0 })
+      assert.deepEqual(writes, [])
+      await Promise.all([page.waitForResponse('**/east/status'), open()])
+      await details.getByText(hint, { exact: true }).waitFor()
+      await button(details, '忘记密码').waitFor()
+      assert.deepEqual(reads, { status: 2, credentials: 1 })
+      assert.deepEqual(writes, [])
+      hooks.write = ({ path, operationId }, body) => {
+        assert.equal(path, '/connect')
+        assert.equal(body.method, 'saved_password')
+        assert.equal(body.revision, saved.revision)
+        Object.assign(status, { state: 'online', errorCode: null, operationId, connectionEpoch: 'new-epoch' })
+        target.connectionState = 'online'
+        return { status: 202, json: status }
+      }
+      await verify.click()
+      await details.locator('.connection-detail-state[data-state="online"]').waitFor()
+      assert.equal(await details.getByText(hint).count(), 0)
+      await close.click()
+      assert.equal(await card.getByText(hint).count(), 0)
+      assert.equal(writes.length, 1)
+      assert.ok(writes[0].operationId)
+    },
+  ))
+
+test('INT-016 a late offline hint cannot replace a new status or a manual disconnect', () =>
+  connectionPanel(async ({ page, status, targets, writes, card, details, open, close }) => {
+    status.lastVerifiedAt = targets.find((row) => row.id === 'east').lastVerifiedAt = 1700000000
+    await page.evaluate((old) => {
+      const fetch = window.fetch.bind(window)
+      window.fetch = async (url, init) => {
+        if (url === '/api/v2/targets/east/status' && !window.cardStatus) {
+          window.cardStatus = init.signal
+          await new Promise((resolve) => {
+            window.releaseCard = resolve
+          })
+          return Response.json({ ...old, errorCode: 'import_verification_required' })
+        }
+        return fetch(url, init)
+      }
+    }, status)
+    status.manuallyDisconnected = true
+    await button(page, '连接管理').click()
+    await page.waitForFunction(() => !!window.cardStatus)
+    await open()
+    const manual = details.getByText('已手动断开，请手动连接。')
+    await manual.waitFor()
+    assert.ok(await page.evaluate(() => window.cardStatus.aborted))
+    await page.evaluate(() => window.releaseCard())
+    await page.evaluate(() => new Promise(requestAnimationFrame))
+    assert.ok(await manual.isVisible())
+    await close.click()
+    assert.equal(await card.getByText('导入后需验证此连接').count(), 0)
+    assert.deepEqual(writes, [])
+  }))
+
 const failures = [
   ['ssh_host_identity', 'SSH 主机指纹不匹配'],
   ['ssh_authentication', 'SSH 认证失败'],

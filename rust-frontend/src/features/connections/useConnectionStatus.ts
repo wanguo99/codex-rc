@@ -141,14 +141,21 @@ export function useConnectionStatus(
     },
     { flush: 'sync' },
   )
-  watch([() => props.open, ...scope] as const, ([open], [wasOpen]) => {
-    if (!open) {
-      if (wasOpen) reset(true)
-      return
-    }
-    const signal = begin()
-    void refreshKeys(signal)
-    void refreshStatus(signal)
-  })
+  watch(
+    [() => props.open, ...scope] as const,
+    ([open], [wasOpen]) => {
+      if (!open) {
+        if (wasOpen) reset(true)
+        // H079 alone explains why a previously verified target stayed offline.
+        else if (props.target.lastVerifiedAt && (props.target.connectionState ?? 'offline') === 'offline')
+          void refreshStatus(begin())
+        return
+      }
+      const signal = begin()
+      void refreshKeys(signal)
+      void refreshStatus(signal)
+    },
+    { immediate: true },
+  )
   return { status, editor, busy, readError, credentialError, error, publishStatus, operate }
 }

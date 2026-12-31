@@ -134,7 +134,15 @@ function remove() {
     </button>
   </div>
   <p
-    v-if="!open && (error || readError || (status?.state === 'failed' && status.errorCode))"
+    v-if="
+      !open &&
+      (error ||
+        readError ||
+        (status?.state === 'failed' && status.errorCode) ||
+        (connectionState === 'offline' &&
+          status?.errorCode === 'import_verification_required' &&
+          !status.manuallyDisconnected))
+    "
     class="connection-feedback error small"
     role="alert"
   >
