@@ -18,14 +18,22 @@ from scripts.build.common import digest, require
 MAIN = "315a1e8b986f4692015035fe19a591ed0c86f46a"
 INPUTS = {
     "001": (
+        MAIN,
         "dc3b2d55a05ae1e7d5e245beead5f465daf20618",
         "05ab68e4d84c279560b83102500e9aedc8f54a3a",
         "a14b173f17aa6afc86dbd262d41f6c1c9be13172",
     ),
     "007": (
+        MAIN,
         "cae2643a52434faa51f41bb3566dc2fc7e86dab3",
         "b302558d2a668e7209625077e6f33e460dc6140b",
         "cae67a44a2238d12250091ce47b6742708e9ff64",
+    ),
+    "017": (
+        "e1f4650e88d3329a648770afbcdfcc199861134f",
+        "7802d126bc4c418950787b0ab89d5c56583c3d36",
+        "622b30619b1193ba8b018ed0fb907b541629dc52",
+        "5a19f17baa989e5dce0e5634b21aaaee551f1067",
     ),
 }
 FIXTURE = "4973d74f446cd16a4303816d8f36c72f348cff9de1247331dd2fae342a603936"
@@ -43,7 +51,7 @@ HELPERS_SHA = "07920f02370b4fe98e0cac4f25f6b537da2e23d15203c5514c14d7b3d42beb00"
 
 def review(pins):
     require(
-        pins["main"] == MAIN and (pins[BE], pins[FE], pins[INT]) in INPUTS.values(),
+        (pins["main"], pins[BE], pins[FE], pins[INT]) in INPUTS.values(),
         "Review changed exit probe sources first",
     )
 

@@ -10,7 +10,7 @@ import exit_lab as lab
 
 class ExitSources(unittest.TestCase):
     def test_only_reviewed_combinations(self):
-        self.assertEqual(set(lab.INPUTS), {"001", "007"})
+        self.assertEqual(set(lab.INPUTS), {"001", "007", "017"})
         for number in lab.INPUTS:
             pins = lab.read_pins(lab.ROOT / f"integration/batches/{number}.json")
             versions = json.loads((lab.ROOT / f"docs/acceptance/{number}/versions.json").read_bytes())

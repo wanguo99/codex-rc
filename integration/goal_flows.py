@@ -35,6 +35,11 @@ SUPPORT = {"goal_reads.mjs", "goal_attachment_pair.py", "goal_switch_pair.py", "
 INPUTS = SUPPORT | {stem + ext for stem in BASE for ext in (".py", ".mjs")}
 REVIEWED = "7126bb88206b0d89bed6c29b12f662b4d9db3cbe62bfbb2d1ba7f0a121d8813a"
 
+# 017 only substitutes escaped anchored URL matches in two goal routes.
+# Bind the new fixtures to the matching registry helper, never mix generations.
+REVIEWED_017 = "0b1602375d4fe3af4e8942047b0c2f54bfb6b01b3cbe3c35d6e34adb8ec57f76"
+REGISTRY_017 = "bb8898972ea328686448a5beb3900048d01b8db3f5ed536a2c4593a9056f3fd5"
+
 
 def replace_once(text, target, value):
     if text.count(target) != 1:
@@ -181,9 +186,12 @@ def select_flows(src, scenarios, group):
     if jobs - cases.keys() or group not in ("A", "B", "C", "D") or (src / ".git").exists():
         raise ValueError("Run goal flows separately in an extracted copy")
     folder = src / "scripts/frontend_acceptance"
-    if fingerprint(folder) != REVIEWED:
+    inputs = fingerprint(folder)
+    if inputs not in (REVIEWED, REVIEWED_017):
         raise ValueError("Review changed FE8 goal dependencies")
     for key, want in COMMON.items():
+        if inputs == REVIEWED_017 and key == "registry_fixture.mjs":
+            want = REGISTRY_017
         got = sha256((folder / key).read_bytes()).hexdigest()
         if got != want and not (key == "task_fixture_pair.py" and got == TASK_FIXTURE_V2):
             raise ValueError(f"Review changed goal helper {key}")
