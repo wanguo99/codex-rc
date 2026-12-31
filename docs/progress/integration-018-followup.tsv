@@ -363,3 +363,7 @@ IT486.289.L	INT-089 D 过期非法状态重启 定位	023	completed	022 D 在线
 IT486.289.R	INT-089 D 过期非法状态重启 复验	023	completed	023 D 保留原值且 404，两个合法对照 200	../acceptance/023/restart.md
 IT444.469.L	INT-069 023 B 受控错误撤下 定位	023	completed	沿用六项触发 503 的旧输入，校验新文案、旧卡和手动核验	../acceptance/023/pending.md
 IT444.469.R	INT-069 023 B 受控错误撤下 复验	023	completed	浏览器 26 项、源码 6 项均符合。实际服务分类另验	../acceptance/023/pending.md
+IT445.192.L	INT-092 启动读拒绝 定位	023	completed	B 人工注入原导航失败造成两次无报告	../acceptance/023/waits.md
+IT445.192.R	INT-092 启动读拒绝 复验	023	completed	新脚本 2 次保留首次失败且非零退出，原始首败仍待定位	../acceptance/023/waits.md
+IT486.193.L	INT-093 启动读拒绝 定位	023	completed	D 人工注入原导航失败造成两次无报告	../acceptance/023/waits.md
+IT486.193.R	INT-093 启动读拒绝 复验	023	completed	新脚本 2 次均保留首错，原超时仍待定位	../acceptance/023/waits.md
