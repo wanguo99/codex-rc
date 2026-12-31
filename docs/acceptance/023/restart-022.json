@@ -1,0 +1,82 @@
+{
+  "attempt": "e966fe8eac874bc08d6ea2445c158b71",
+  "batch": "2b450a0e0c374e45ac153ccc2fc7f278",
+  "driver": "5f8f765f018d523be1f1750120ceabaa58976057a463f71c3c5c3a627a77397a",
+  "pins": {
+    "feature/rust-rc-backend": "360fdc31871a7636568d6c8374f3cca6508ae89c",
+    "feature/rust-rc-frontend": "529256d7ae5b4dce1200e725f1a1b69c1feeed3e",
+    "feature/rust-rc-integration": "c796a9abaef1379198cc52ceaad19dde43af098d",
+    "main": "100b6b2e1348b8da89b2a4f709374295dc417a88"
+  },
+  "rows": [
+    {
+      "binary": "53a5644185d5a2ad0510bc3942c550903e88d7f114173ec658caf39ecdfa0228",
+      "case": "batch_restart_023_probe",
+      "exit": 0,
+      "fixtures": {
+        "batch_integrity.py": "71c020411370863b75ced368e4ecfeb85e0154da0d9c28b4190fccc852b7611f",
+        "batch_integrity_probe.py": "e756d4a9db1128e6a2335fb7cc59f561ce0d1488a768eb1586c349a973f92e9b",
+        "batch_restart_023_probe.py": "c380d4217cacad8e51da1cc9f730e011eafb376ab95cf17dca09429d30c567fb",
+        "decision_services.py": "b9c298b2a9985152b76a848981d2171b3f6bd0a64c2bf17e5ed97468b1978d32",
+        "integrity_022_cases.py": "6c883dae0329cb058618dbab32688ecda56db0d015647bb3b82d9c209eb7c9c0",
+        "integrity_022_probe.py": "748786c61d9652639e4430b3da09b1e4bcebaafdfdd1d79d96dcf201880dbb1d",
+        "models_probe.py": "70a4c4991852d6e25e3a6ddc46b478fd220830a8a4b6a7c74e50c350367587cc",
+        "rollback_probe.py": "f71aad1626cf9f26ada189c3999b0dd579fae6cf6e7248697cb99cca23265c5e",
+        "test_rust_p0_routes.py": "31ce89cebad25ac9e2d612b42c2e3a2132a1817b4aa38d94375e9f3f657a3032",
+        "test_rust_p3_writes.py": "2f62ee5dc5222aad1f80a4e6b241390b61333f4169a00987c9c698d33dafc885"
+      },
+      "group": "D",
+      "issue": "INT-042",
+      "ms": 7921,
+      "observed": [
+        [
+          "confirmed",
+          "confirmed",
+          "confirmed",
+          true,
+          200,
+          true,
+          "confirmed",
+          1,
+          2,
+          1,
+          0,
+          0
+        ],
+        [
+          "awaiting_confirmation",
+          "unknown",
+          "unknown",
+          false,
+          200,
+          true,
+          "unknown",
+          1,
+          2,
+          1,
+          0,
+          0
+        ],
+        [
+          "unknown",
+          "unknown",
+          "unknown",
+          true,
+          200,
+          true,
+          "unknown",
+          1,
+          2,
+          1,
+          0,
+          0
+        ]
+      ],
+      "run": "20261231T230847Z-af97b9b00ca2430fa7c27bc93eacb9fc",
+      "state": "difference",
+      "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stdout": "32f30e6c4262b898c18fa4242abda611457ea1449c4f160069a436e7b0da0253",
+      "web": "554523384ce16c733271dd1cc1dcc69c11b4d54dd31d692470aa91e26a233dcb"
+    }
+  ]
+}

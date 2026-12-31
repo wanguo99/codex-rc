@@ -357,3 +357,7 @@ IT444.369.L	INT-069 H091 实际状态 定位	023	completed	B 确实缺失和暂�
 IT444.369.R	INT-069 H091 实际状态 复验	023	completed	同输入 D 为 404、503，均拒绝旧键。B 保留差异	../acceptance/023/receipt.md
 IT444.370.L	INT-070 H101 首块失权 定位	023	completed	B 失权和磁盘故障均 503	../acceptance/023/receipt.md
 IT444.370.R	INT-070 H101 首块失权 复验	023	completed	D 为 403、503，两组都未继续写。B 保留差异	../acceptance/023/receipt.md
+IT486.189.L	INT-089 重启副本启动失败 定位	023	completed	复制时通配符同时排除配套个人库，未到读取	../acceptance/023/restart.md
+IT486.189.R	INT-089 重启副本启动失败 复验	023	completed	只排除中心库四文件，022 及 023 D 三副本均可启动	../acceptance/023/restart.md
+IT486.289.L	INT-089 D 过期非法状态重启 定位	023	completed	022 D 在线 404，但启动后改写 unknown 返回 200	../acceptance/023/restart.md
+IT486.289.R	INT-089 D 过期非法状态重启 复验	023	completed	023 D 保留原值且 404，两个合法对照 200	../acceptance/023/restart.md
