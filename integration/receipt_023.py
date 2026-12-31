@@ -17,6 +17,16 @@ import ssh_021
 ID = "9c1010a622fe47028f65f421caf1ce2a"
 LOCK = "1d49eeb2ecb2b722dcbef20207900e481128938a1acd65b0217b21c9886e24f9"
 DOC = ROOT / "docs/acceptance/023"
+FIRST_SELECTOR = "13fe68006ddb8923ad955e854c241afcaa6ca5cc63eb986149eb642ec8c415bf"
+FIRST_ATTEMPTS = {
+    "ssh": "c5e08daf480d42d582021b5c982f2a2d",
+    "service": "80d22ed944874897af24acc9a678f702",
+}
+
+
+def selector(kind, attempt):
+    # Only the two already archived attempts used the pre-read-fix executable.
+    return FIRST_SELECTOR if FIRST_ATTEMPTS[kind] == attempt else digest(Path(__file__))
 
 
 def fixed(batch):
@@ -54,7 +64,7 @@ def ssh(args):
     if not args.read:
         return bound(ssh_021.run, **bindings)(args)
     result = bound(ssh_021.verify, **bindings)(args.matrix, args.output, False)
-    result["selector"] = digest(Path(__file__))
+    result["selector"] = selector("ssh", result["attempt"])
     output(DOC / "ssh.json", result, args.export)
     return int(any(row["state"] != "passed" for row in result["rows"]))
 
@@ -72,10 +82,13 @@ def service(args):
     if not args.read:
         run = bound(driver.run, **bindings)
         return run("023", args.matrix, args.output)
+    output(DOC / "matrix.json", attest(args.matrix), False)
     content = reader.collect(args.output)
     probe = SimpleNamespace(**(vars(driver) | bindings))
     counts = bound(reader.verify, probe=probe)("023", content)
-    data = dict(selector=digest(Path(__file__)), fixtures=decision_022.fixed("022"), result=content)
+    data = dict(
+        selector=selector("service", content["attempt"]), fixtures=decision_022.fixed("022"), result=content
+    )
     output(DOC / "service.json", data, args.export)
     print(dict(counts))
     return int(bool(counts["difference"]))

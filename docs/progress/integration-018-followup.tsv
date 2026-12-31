@@ -367,3 +367,5 @@ IT445.192.L	INT-092 启动读拒绝 定位	023	completed	B 人工注入原导航
 IT445.192.R	INT-092 启动读拒绝 复验	023	completed	新脚本 2 次保留首次失败且非零退出，原始首败仍待定位	../acceptance/023/waits.md
 IT486.193.L	INT-093 启动读拒绝 定位	023	completed	D 人工注入原导航失败造成两次无报告	../acceptance/023/waits.md
 IT486.193.R	INT-093 启动读拒绝 复验	023	completed	新脚本 2 次均保留首错，原超时仍待定位	../acceptance/023/waits.md
+IT119.25.L	INT-096 错配服务矩阵 定位	023	completed	传 022 路径时首版仍按公开 023 矩阵判定	../acceptance/023/receipt.md
+IT119.25.R	INT-096 错配服务矩阵 复验	023	completed	新入口实测拒绝错误提交，正确 023 与原件一致，7 项测试通过	../acceptance/023/receipt.md
