@@ -112,28 +112,37 @@ test('INT-031 missing authentication stays locked through a single online retry 
   }))
 
 test('INT-031 a new outage lets a covered workspace recover after the previous online check failed', () =>
-  withWorkspaceFixture(async (ctx) => {
-    const { page } = ctx
-    await loginWorkspace(ctx)
-    page.setDefaultTimeout(5000)
-    let checks = 0
-    const path = '**/api/v2/auth/session'
-    await page.route(path, (route) =>
-      ++checks <= 2 ? route.fulfill({ status: 429, json: {} }) : route.fallback(),
-    )
-    const event = (type) => page.evaluate((name) => window.dispatchEvent(new Event(name)), type)
-    const check = (send) =>
-      Promise.all([page.waitForResponse(path), send()]).then(() =>
-        page.evaluate(() => new Promise(requestAnimationFrame)),
+  withWorkspaceFixture(
+    async (ctx) => {
+      const { page } = ctx
+      await loginWorkspace(ctx)
+      page.setDefaultTimeout(5000)
+      let checks = 0
+      const path = '**/api/v2/auth/session'
+      await page.route(path, (route) =>
+        ++checks <= 2 ? route.fulfill({ status: 429, json: {} }) : route.fallback(),
       )
-    await check(() => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))))
-    const covered = page.locator('#app[inert]')
-    await covered.waitFor({ state: 'attached' })
-    await check(() => event('online'))
-    await event('online')
-    assert.equal(await covered.count(), 1)
-    await event('offline')
-    await check(() => event('online'))
-    await covered.waitFor({ state: 'detached' })
-    assert.equal(checks, 3)
-  }))
+      const event = (type) => page.evaluate((name) => window.dispatchEvent(new Event(name)), type)
+      const check = async (status, send) => {
+        const [response] = await Promise.all([page.waitForResponse(path), send()])
+        assert.equal(response.request().method(), 'GET')
+        assert.equal(response.status(), status)
+        await page.evaluate(() => new Promise(requestAnimationFrame))
+      }
+      await check(429, () => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))))
+      const covered = page.locator('#app[inert]')
+      await covered.waitFor({ state: 'attached' })
+      await page.getByRole('heading', { name: '暂时无法核验登录' }).waitFor()
+      await check(429, () => event('online'))
+      await event('online')
+      assert.equal(await covered.count(), 1)
+      assert.equal(checks, 2)
+      await event('offline')
+      await check(200, () => event('online'))
+      await covered.waitFor({ state: 'detached' })
+      assert.equal(checks, 3)
+    },
+    // The initial targets.changed would schedule a directory refresh with its
+    // own degraded-session check, independent of the online retry under test.
+    { holdVersions: () => true },
+  ))

@@ -4,11 +4,11 @@
 
 ## 核对范围
 
-主线定义固定为 [8e1e7347](https://github.com/wanguo99/codex-rc/commit/8e1e7347c34440738a87baf6ce4a6781f71cebd7)，新版产品固定为 `afab5920448a4fbd54bddc2633b00a94e17ef5fa`。使用当前分支的验收脚本运行下列只读检查。
+主线定义固定为 [8e1e7347](https://github.com/wanguo99/codex-rc/commit/8e1e7347c34440738a87baf6ce4a6781f71cebd7)，新版产品固定为 `9e2d8e9ebec4aef3cee8b0ac226d046c4efa86be`。使用当前分支的验收脚本运行下列只读检查。
 
 ```bash
 PYTHONPATH=backend:tests:scripts:scripts/frontend_acceptance .venv/bin/python -B \
-  scripts/frontend_acceptance/fe13_mapping.py --check --candidate afab5920448a4fbd54bddc2633b00a94e17ef5fa
+  scripts/frontend_acceptance/fe13_mapping.py --check --candidate 9e2d8e9ebec4aef3cee8b0ac226d046c4efa86be
 ```
 
 - [唯一产品清单](../product-inventory/README.md) 对应 1,442 个 F、7,152 个有效 W、6 个已替换 W。双向关系 8,388 条，942 个 F 有直接 W，另 500 个独立功能保留原责任和证据，包括 [166 项前端相关取证](frontend-fe13-independent.tsv)。140 个操作包括 114 个 HTTP、10 个工作台事件、14 个终端消息、2 个静态入口。只读复核未创建新的产品定义。
@@ -152,3 +152,13 @@ W24-351 依然要求按历史注册范围预存公共入口。初次 D 旧脚本
 后续样式以导航容器实际高度判断。留给轨道的高度小于 40 像素时，按钮让出侧边位置，轨道可使用整列。上述三例恢复为 86 像素。640×360、844×390 实测 46 像素。消息区本身不足 90 像素时仍按 W12-146 隐藏导航。
 
 扩展 `notification-tail.test.mjs` 后三核试构建各 12/12，覆盖长回复上翻、实际轨道命中和拖至中点、方向键调整、跳到开头和最新、审批仍可见及无额外业务写入。Chromium 触摸视口使用 CDP 模拟拖动，其他浏览器用指针拖动。初版脚本在 Chromium 触摸模拟中曾遇到拖动后立即点按未产生 click，长视口对照也有同样现象。正式专项包含方向键步骤，不能由此认定独立触摸路径已通过真机验证。
+
+### 再次固定 9e2d8e9e
+
+最终样式只在可用进度条过短时切换到侧列。与 `7b4db3e5` 相比，产品 `src` 共 24 个文件，增加 342 行、删除 179 行。当前提交再次核对源码和脚本，21,890 处定位分布未变，FE13 脚本 160/160。三核各 20 张新截图均完成并校验摘要，无页面横向溢出。上表中 Chromium 的修正后场景与本次的同名图片逐字节相同，长回复另行使用拖动专项核实。
+
+### INT-031 · 断线与启动通知
+
+`9e2d8e9e` 的 WebKit 首轮 FE13 第 24 项，在重复 online 后没有找到应继续遮罩的工作台。原样重跑 3/6 通过。失败时初始 WSS 的 `targets.changed` 已排定独立目录刷新。可见性检查首次 429 使身份进入降级状态。目录刷新在首个 online 之前也会经 `revalidateRecovery` 请求 H027，消耗了夹具的第二次 429，随后 online 取到 200 并正确解除遮罩。另两次复现为四次 GET。要求启动时固定读取两轮目录也不能稳定复现，实际刷新可合并。
+
+只在这项测试中使用已有的 `holdVersions` 隔离初始目录通知。保留 WSS、登录流程和 5 秒原时限，依次断言 GET 429、429、200，重复 online 后仍有遮罩且仅两次读取。要求重新 offline → online 后才恢复，总共三次。未改变生产身份检查。三核使用同一产物各通过 6 次定向测试和完整文件的 3 项。
