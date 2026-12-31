@@ -526,12 +526,18 @@ select:focus-visible,
 .workspace.mobile-layout:not(.mobile-chat) .interaction-window-stack:not(.interaction-answer-in-workspace) {
   bottom: max(var(--interaction-bottom, 8px), env(safe-area-inset-bottom));
 }
-/* Let the existing reader follow the end of the content without resizing
-   the transcript viewport or jumping away from an older reading position. */
-.mobile-layout.mobile-chat:has(> .interaction-window-stack .interaction-banner) .transcript-content::after {
+/* Keep the final controls reachable without resizing the reader. The
+   separate jump controls share this clearance while reading older text. */
+.workspace:is(:not(.mobile-layout), .mobile-chat):has(> .interaction-window-stack .interaction-banner) {
+  --transcript-spacer: '';
+  --transcript-dock-space: calc(var(--dock-height) + var(--interaction-lift, 0px));
+}
+.transcript-content::after {
   display: block;
-  content: '';
-  height: calc(var(--dock-height) + var(--interaction-lift));
+  content: var(--transcript-spacer, none);
+  /* A short landscape reader still needs a 40px action and the existing
+     22px bottom padding plus 4px margin above the spacer. */
+  height: min(var(--transcript-dock-space), max(0px, 100cqh - 66px));
 }
 .workspace.mobile-layout .chat :is(.status-strip, .composer:last-child) {
   position: sticky;

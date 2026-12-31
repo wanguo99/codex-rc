@@ -1,0 +1,104 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { withWorkspaceFixture } from '../workspace/fixture.mjs'
+import { loginWorkspace } from '../workspace/login.mjs'
+import { presentQuestions } from '../workspace/question-cards.mjs'
+
+// Check before Playwright can scroll to make a click pass. Even a partial
+// overlap with the approval actions makes the wrong target easy to activate.
+async function reachable(page, control) {
+  const handle = await control.elementHandle()
+  await page.waitForFunction(
+    (el) => {
+      const box = el.getBoundingClientRect()
+      const x = box.x + box.width / 2
+      return (
+        box.height > 6 &&
+        [box.top + 3, box.top + box.height / 2, box.bottom - 3].every((y) =>
+          el.contains(document.elementFromPoint(x, y)),
+        )
+      )
+    },
+    handle,
+    { timeout: 4000 },
+  )
+}
+
+for (const [width, height, hasTouch] of [
+  [761, 840, false],
+  [1024, 600, false],
+  [1280, 800, false],
+  [320, 450, true],
+  [390, 844, true],
+  [640, 360, true],
+  [844, 390, true],
+]) {
+  test(`W12-147/148 W14-004/008: collapsed approval leaves the last controls reachable at ${width}×${height}`, () =>
+    withWorkspaceFixture(
+      async (ctx) => {
+        const { page } = ctx
+        page.setDefaultTimeout(5000)
+        const activate = (control) => (hasTouch ? control.tap() : control.click())
+        await loginWorkspace(ctx)
+        await activate(ctx.sessionRow('项目 A').locator('.thread-row'))
+        const chat = page.locator('.chat .transcript')
+        await chat.getByText('项目 A 最近消息', { exact: true }).waitFor()
+        const banner = page.locator('.interaction-window-stack .interaction-banner')
+        await banner.waitFor()
+        const execution = chat.getByRole('switch', { name: '实时执行记录', exact: true })
+        await reachable(page, execution)
+        await chat.dispatchEvent(hasTouch ? 'touchmove' : 'wheel')
+        await chat.evaluate((el) => (el.scrollTop -= 300))
+        const latest = page.getByRole('button', { name: '跳到最新消息', exact: true })
+        await reachable(page, latest)
+        await activate(latest)
+        await page.locator('.chat .transcript.follow-latest').waitFor()
+        for (const state of ['true', 'false']) {
+          await reachable(page, execution)
+          await activate(execution)
+          assert.equal(await execution.getAttribute('aria-checked'), state)
+          assert.ok(await banner.isVisible())
+        }
+        await activate(page.getByRole('button', { name: '关闭待处理交互' }))
+        await banner.waitFor({ state: 'detached' })
+        await reachable(page, execution)
+        assert.deepEqual(
+          [ctx.interactionWrites, ctx.windowWrites, ctx.commandWrites, ctx.lifecycleWrites],
+          [[], [], [], []],
+        )
+      },
+      { hasTouch, viewport: { width, height } },
+    ))
+}
+
+test('W12-147: a collapsed prompt does not move the desktop reader away from older messages', () =>
+  withWorkspaceFixture(
+    async (ctx) => {
+      const { page } = ctx
+      ctx.updateAttention(false, undefined, false)
+      await loginWorkspace(ctx)
+      await ctx.sessionRow('项目 A').locator('.thread-row').click()
+      const chat = page.locator('.chat .transcript')
+      await chat.getByText('项目 A 最近消息', { exact: true }).waitFor()
+      await chat.dispatchEvent('wheel')
+      await chat.evaluate((el) => (el.scrollTop -= 300))
+      await page.locator('.chat .transcript:not(.follow-latest)').waitFor()
+      const at = () => chat.evaluate((el) => el.scrollTop)
+      const position = await at()
+      assert.ok(position > 0)
+      presentQuestions(
+        ctx,
+        [{ id: 'one', header: '问题', question: '确认', isOther: true, options: [{ label: '默认' }] }],
+        false,
+        true,
+      )
+      await page.locator('.interaction-window-stack .interaction-banner').waitFor()
+      await page.waitForFunction(
+        () =>
+          parseFloat(getComputedStyle(document.querySelector('.transcript-content'), '::after').height) > 0,
+      )
+      assert.equal(await at(), position)
+      assert.deepEqual([ctx.commandWrites, ctx.windowWrites, ctx.interactionWrites], [[], [], []])
+    },
+    { viewport: { width: 761, height: 840 } },
+  ))

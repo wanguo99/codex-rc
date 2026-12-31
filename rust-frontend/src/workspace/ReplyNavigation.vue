@@ -68,11 +68,16 @@ function step(delta: number) {
 <style>
 .transcript-jumps {
   position: absolute;
-  top: clamp(0px, 100% - 96px, 48px);
+  /* Keep room for both buttons when a collapsed dock or a short viewport
+     reduces the space available for navigation. */
+  --clearance: var(--transcript-dock-space, 0px);
+  top: clamp(0px, 100% - 96px - var(--clearance), 48px);
   right: 14px;
-  bottom: 10px;
+  bottom: clamp(10px, 10px + var(--clearance), 100% - 46px);
   display: flex;
-  flex-direction: column;
+  flex-flow: column wrap-reverse;
+  align-content: flex-start;
+  column-gap: 6px;
   align-items: flex-end;
   z-index: 3;
   pointer-events: none;
