@@ -18,3 +18,11 @@ python -EsB integration/replay.py "$P18" "$M18" "$D/reads" --groups C --cases ra
 ```
 
 即使驱动返回非零也应保留当次输出，以 replay_evidence.py 核对，另建目录复验。
+
+## 触摸归档、拒绝创建和搜索
+
+- [A/B 游标](pages-python/paired.jsonl)及[批次记录](pages-python/runs.json)用 Chromium 双视口另验 16/16。两组既有模型行为满足旧目录输入。不能将此解释为无效模型过滤符合 INT-036。
+- [B/D 的三轮触摸](catalog-check/paired.jsonl)及[运行索引](catalog-check/runs.json)共 40 条，含先导，38 成功、2 失败。INT-012 的 160 字符搜索及别名、目录上限、游标均有 Chromium、Firefox 触摸记录。INT-032 的 D Chromium 原样运行最后成功项为 FE4.batch.cold，随后第 143 行等待原有数量的归档按钮超时。原样首轮没有同刻按钮信息。增加观察后和绑定当前控件后各四场，归档与恢复均确认是同一按钮，待处理两项、忙碌且锁定，提交次数、已确认数、逐件原生操作和最后版本有独立记录。不能以最后成功项推断首个失败条件。
+- INT-033 的 D Firefox 原样完成，增加分项断言后 preflight 为 0，拒绝、警告、按钮、名称、路径及单次提交均为 1。先后两次[独立重放](create-check/paired.jsonl)（[流水](create-check/runs.json)）均成功。初版新增检查比较响应先后，可能放过已派发但尚未响应的写入。[修订版](../../../integration/creation_018.py)对请求和响应共用事件序号，要求三条回执均早于实际 H081 派发。另跑[先导和业务](create-bound/paired.jsonl)均通过（[流水](create-bound/runs.json)）。
+- [独立复核](catalog-control.jsonl)含八场锁定与五场创建，含失败场。创建的 H045、H070、H067 均按序收到 200 后才派发 H081。失败场请求序号 22、23、24、25，第三条读取 3450 ms 完成，3454 ms 提交。轨迹不含设备、响应正文或动作开始位置，不能倒推首轮为何返回 false，也不能确认原生创建次数。保留首败。
+- 使用 `python -EsB integration/catalog_018_results.py "$PRIVATE" "$NEW"` 回查相应原件、请求号和采样。首次和追加重放均在独立目录内完成，未改动 017 的测试或历史归档。
