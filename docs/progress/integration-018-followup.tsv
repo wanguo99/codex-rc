@@ -279,3 +279,7 @@ IT445.586.L	INT-086 H086 登录绑定 定位	022	completed	两个设备登录的
 IT445.586.R	INT-086 H086 登录绑定 复验	022	completed	绑定浏览器当前 H086 后核实与建连端版本不同，进入真实上传	../acceptance/022/transport.md
 IT444.686.L	INT-086 B 应答头丢失 定位	022	completed	第二件页面一次发送，两段回环 TLS 入口收两次，实际成品先 201 后 409	../acceptance/022/transport.md
 IT444.686.R	INT-086 B 应答头丢失 复验	022	completed	核实仅一次打开和改名，页面仅显示第一件成功，第三件未发送。直连待验	../acceptance/022/transport.md
+IT445.092.L	INT-092 B selection 缺报 定位	022	pending	Node closed、uncaught 且无请求，不能复原第一次导航错误	../acceptance/022/paired.md
+IT445.092.R	INT-092 B selection 缺报 复验	022	completed	原样串行完成，导航异常对照由无报告变为第 49 行失败	../acceptance/022/paired.md
+IT485.093.L	INT-093 D clients 先导超时 定位	022	pending	首台设备重试后无登录提交，未能定位哪个等待首个超时	../acceptance/022/paired.md
+IT485.093.R	INT-093 D clients 先导超时 复验	022	completed	串行原样通过，模拟导航失败后保存第 122 行失败，不覆盖首次超时	../acceptance/022/paired.md

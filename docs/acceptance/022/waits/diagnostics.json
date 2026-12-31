@@ -1,0 +1,115 @@
+{
+  "observations": {
+    "before": [
+      {
+        "input": "B-clients-chromium-touch",
+        "console": [],
+        "events": []
+      },
+      {
+        "input": "B-selection-chromium-touch",
+        "console": [],
+        "events": []
+      },
+      {
+        "input": "D-clients-chromium-touch",
+        "console": [],
+        "events": []
+      },
+      {
+        "input": "D-selection-chromium-touch",
+        "console": [],
+        "events": []
+      }
+    ],
+    "after": [
+      {
+        "input": "B-clients-chromium-touch",
+        "console": [],
+        "events": []
+      },
+      {
+        "input": "B-selection-chromium-touch",
+        "console": [],
+        "events": []
+      },
+      {
+        "input": "D-clients-chromium-touch",
+        "console": [],
+        "events": []
+      },
+      {
+        "input": "D-selection-chromium-touch",
+        "console": [],
+        "events": []
+      }
+    ],
+    "normal": [
+      {
+        "input": "B-clients-chromium-touch",
+        "console": [
+          [
+            15214,
+            1,
+            "H092",
+            151,
+            409,
+            1
+          ]
+        ]
+      },
+      {
+        "input": "B-selection-chromium-touch",
+        "console": [
+          [
+            4286,
+            1,
+            "H074",
+            79,
+            409,
+            0
+          ]
+        ]
+      },
+      {
+        "input": "D-clients-chromium-touch",
+        "console": [
+          [
+            6239,
+            2,
+            "H074",
+            69,
+            409,
+            1
+          ],
+          [
+            13724,
+            1,
+            "H092",
+            150,
+            409,
+            0
+          ]
+        ]
+      },
+      {
+        "input": "D-selection-chromium-touch",
+        "console": [
+          [
+            3576,
+            1,
+            "H074",
+            86,
+            409,
+            0
+          ]
+        ]
+      }
+    ]
+  },
+  "states": {
+    "no-report": 4,
+    "failed": 4,
+    "passed": 4
+  }
+}
