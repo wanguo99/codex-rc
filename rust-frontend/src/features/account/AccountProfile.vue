@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { backdropDismiss } from '../../shared/browser/backdropDismiss'
 import { computed, ref } from 'vue'
-import { useDialogFocus } from '../../shared/accessibility/dialogFocus'
+import WorkspaceModal from '../../shared/ui/WorkspaceModal.vue'
+
 const props = defineProps<{
   name: string
   roleLabel: string
@@ -18,65 +18,52 @@ function clearDevice() {
   emit('clearDevice')
   cleared.value = true
 }
-const { trap } = useDialogFocus()
 const avatar = computed(() => Array.from(props.name.trim())[0]?.toLocaleUpperCase() || '·')
-
-const backdropEvents = backdropDismiss(() => emit('close'))
 </script>
 <template>
-  <div class="modal-scrim" v-on="backdropEvents">
-    <section
-      ref="dialog"
-      class="dialog account-profile"
-      role="dialog"
-      aria-modal="true"
-      aria-label="用户资料"
-      @keydown="trap"
-      @keydown.esc.stop="emit('close')"
-    >
-      <header class="dialog-header">
-        <h2>用户资料</h2>
-        <button class="icon-btn dialog-close" aria-label="关闭用户资料" @click="emit('close')">×</button>
-      </header>
-      <div class="dialog-body profile-body">
-        <div class="profile-identity">
-          <span class="profile-avatar" aria-hidden="true">{{ avatar }}</span>
-          <div>
-            <strong>{{ name }}</strong>
-            <p class="muted small">{{ roleLabel }}</p>
-          </div>
+  <WorkspaceModal label="用户资料" class="account-profile" @close="emit('close')">
+    <header class="dialog-header">
+      <h2>用户资料</h2>
+      <button class="icon-btn dialog-close" aria-label="关闭用户资料" @click="emit('close')">×</button>
+    </header>
+    <div class="dialog-body profile-body">
+      <div class="profile-identity">
+        <span class="profile-avatar" aria-hidden="true">{{ avatar }}</span>
+        <div>
+          <strong>{{ name }}</strong>
+          <p class="muted small">{{ roleLabel }}</p>
         </div>
-        <dl class="profile-fields">
-          <div>
-            <dt>登录账号</dt>
-            <dd>{{ name }}</dd>
-          </div>
-          <div>
-            <dt>身份</dt>
-            <dd>{{ roleLabel }}</dd>
-          </div>
-          <div>
-            <dt>登录方式</dt>
-            <dd>{{ authLabel }}</dd>
-          </div>
-          <div v-if="workspace">
-            <dt>工作区</dt>
-            <dd>{{ workspace }}</dd>
-          </div>
-        </dl>
-        <div class="profile-actions">
-          <button v-if="canChangePassword" class="outline" @click="emit('password')">修改密码</button>
-          <button v-if="canRecover" class="outline" @click="emit('recovery')">找回设置</button>
-          <button class="outline" @click="clearDevice">清除本设备界面数据</button>
-        </div>
-        <p v-if="cleared" role="status">已清除本设备的工作区缓存和草稿。</p>
-        <p class="muted small">登录身份由当前服务验证。退出登录不会中断正在运行的 Codex 会话。</p>
       </div>
-    </section>
-  </div>
+      <dl class="profile-fields">
+        <div>
+          <dt>登录账号</dt>
+          <dd>{{ name }}</dd>
+        </div>
+        <div>
+          <dt>身份</dt>
+          <dd>{{ roleLabel }}</dd>
+        </div>
+        <div>
+          <dt>登录方式</dt>
+          <dd>{{ authLabel }}</dd>
+        </div>
+        <div v-if="workspace">
+          <dt>工作区</dt>
+          <dd>{{ workspace }}</dd>
+        </div>
+      </dl>
+      <div class="profile-actions">
+        <button v-if="canChangePassword" class="outline" @click="emit('password')">修改密码</button>
+        <button v-if="canRecover" class="outline" @click="emit('recovery')">找回设置</button>
+        <button class="outline" @click="clearDevice">清除本设备界面数据</button>
+      </div>
+      <p v-if="cleared" role="status">已清除本设备的工作区缓存和草稿。</p>
+      <p class="muted small">登录身份由当前服务验证。退出登录不会中断正在运行的 Codex 会话。</p>
+    </div>
+  </WorkspaceModal>
 </template>
 <style scoped>
-.account-profile {
+.account-profile :deep(.dialog) {
   max-width: 400px;
 }
 .profile-body {

@@ -55,8 +55,9 @@ test('production KaTeX keeps every glyph, symbol registration and rendered resul
     () => plugin.transform(source.replace('\ndefineSymbol(', '\nupgraded('), normalizePath(entry)),
     /Review KaTeX symbol/,
   )
-  // Build the installed package only. Expose its private table in this temporary
-  // test bundle so the assertion exercises the actual factory after minification.
+  // Build the real lazy entry so the property sharing pass runs on the same
+  // application chunk. Expose the installed library's tables only in this test.
+  const renderer = fileURLToPath(new URL('../src/mathRenderer.ts', import.meta.url))
   await build({
     configFile: false,
     cacheDir: join(root, 'cache'),
@@ -64,9 +65,11 @@ test('production KaTeX keeps every glyph, symbol registration and rendered resul
     logLevel: 'silent',
     plugins: [
       plugin,
+      config.plugins.find((item) => item.name === 'codex-rc-share-property-keys'),
       {
         name: 'inspect-glyph-table',
         transform(code, id) {
+          if (id === normalizePath(renderer)) return code + "\nexport * from 'katex'"
           if (id !== normalizePath(entry)) return
           assert.match(code, /function rcGlyph\(/)
           assert.match(code, /function rcSymbols\(/)
@@ -79,7 +82,7 @@ test('production KaTeX keeps every glyph, symbol registration and rendered resul
       minify: config.build.minify,
       terserOptions: config.build.terserOptions,
       rollupOptions: {
-        input: entry,
+        input: renderer,
         preserveEntrySignatures: 'strict',
         output: { entryFileNames: 'metrics.mjs' },
       },

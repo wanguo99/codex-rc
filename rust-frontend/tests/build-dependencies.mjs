@@ -235,6 +235,20 @@ test('large application chunks share frequent keys without changing member acces
   assert.deepEqual(smallerLong.run(), originalLong.run())
   assert.deepEqual(smallerLong.run().slice(-10), [3, 4, 5, 6, 7, true, false, true, 8, '.configRevision'])
   assert.ok(smallerLong.size < originalLong.size)
+  // Non-reactive chunks can also benefit from repeated ordinary reads.
+  const renderText = `
+    export default function run() {
+      const element = { textContent: 'x' }
+      ${"element.textContent += 'y';".repeat(32)}
+      return element.textContent
+    }
+  `
+  const reused = await render(renderText)
+  assert.ok(reused.includes('"textContent"'))
+  const plain = await compile(renderText)
+  const optimizedText = await compile(reused)
+  assert.equal(optimizedText.run(), plain.run())
+  assert.ok(optimizedText.size < plain.size)
   assert.equal(await render('const local = ref.value'), undefined)
   assert.equal(await render('ref?.value;'.repeat(300)), undefined)
   assert.equal(await plugin.renderChunk(source, { moduleIds: ['third-party'] }, {}), undefined)

@@ -396,7 +396,8 @@ function inlineLabels(filename: string) {
   )
 }
 
-// Reuse a small set of literal keys in large application chunks. The public
+// Reuse frequent literal keys in application chunks, including those without
+// Vue refs (e.g. the on-demand math renderer). The public
 // property names, receivers and access order stay intact. Leave optional
 // accesses and all source-map builds to the standard bundler.
 function sharePropertyKeys(): Plugin {
@@ -407,7 +408,6 @@ function sharePropertyKeys(): Plugin {
     apply: 'build',
     async renderChunk(code, chunk, options) {
       if (options.sourcemap || !chunk.moduleIds.some((id) => id.startsWith(sourceRoot))) return
-      if (code.split('.value', threshold + 1).length <= threshold) return
       const ts = await import('typescript')
       const source = ts.createSourceFile('chunk.js', code, ts.ScriptTarget.Latest, false, ts.ScriptKind.JS)
       const offsets: [number, string][] = []
@@ -425,7 +425,6 @@ function sharePropertyKeys(): Plugin {
         counts.set(key, (counts.get(key) ?? 0) + 1)
       }
       visit(source)
-      if ((counts.get('value') ?? 0) < threshold) return
       // A minified [ab] saves at least two bytes over a five-letter access,
       // five over an eight-letter one and nine over a twelve-letter one.
       // Six long accesses already cover the binding with room to spare.
@@ -439,6 +438,7 @@ function sharePropertyKeys(): Plugin {
           (count >= threshold / 4 && key.length >= 12)
         )
           keys.set(key, prefix + keys.size)
+      if (!keys.size) return
       const names = [...keys].map(([key, name]) => name + '=' + JSON.stringify(key))
       const parts = ['const ' + names.join(',') + ';']
       let cursor = 0
