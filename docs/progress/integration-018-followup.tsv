@@ -251,3 +251,5 @@ IT486.087.L	INT-087 离线安装空间耗尽 定位	021	completed	npm 报 ENOSPC
 IT486.087.R	INT-087 离线安装空间耗尽 复验	021	completed	指定私有大容量 TMPDIR 后离线安装成功，保留原始退出 228	../acceptance/021/paired.md
 IT486.187.L	INT-087 合成 SSH 套接字路径 定位	021	completed	16 个探针均在绑定长套接字路径时失败，逐项比对 stderr	../acceptance/021/paired.md
 IT486.187.R	INT-087 合成 SSH 套接字路径 复验	021	completed	安装目录保持独立，分离短运行目录后 B/D 桌面触摸 16/16	../acceptance/021/paired.md
+IT444.116.L	INT-016 成品导入卡片和详情首读 定位	021	completed	原选择器允许晚响应满足等待	../acceptance/021/import.md
+IT444.116.R	INT-016 成品导入卡片和详情首读 复验	021	completed	B 与 D 先核实初读，再绑定详情首个对象，均展示专用提示，手动重连一次	../acceptance/021/import.md
