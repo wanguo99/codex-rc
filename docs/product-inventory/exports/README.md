@@ -32,7 +32,7 @@ CSV 使用 UTF-8 和字节顺序标记，首行是中文表头。导入时选择
 | [native.csv](native.csv) | 76 | 查原生 RPC 请求、通知与结果处理 | 按类别及原生名称 |
 | [migrations.csv](migrations.csv) | 25 | 查数据库变更、关联表及历史边界 | 按迁移版本 |
 | [source-files.csv](source-files.csv) | 746 | 逐个核对受控文件、归属及排除 | 按合入前路径 |
-| [source-delta.csv](source-delta.csv) | 307 | 历次产品变更的文件摘要和直接引用 | 按产品提交与路径 |
+| [source-delta.csv](source-delta.csv) | 345 | 历次产品变更的文件摘要和直接引用 | 按产品提交与路径 |
 | [web-bindings.csv](web-bindings.csv) | 836 | 查控件、事件绑定、交互归属和静态入口 | 按提取的绑定记录 |
 | [acceptance.csv](acceptance.csv) | 8,600 | 筛选条件、操作、预期、拒绝方式与各类证据编号 | 按 F 或 W，包含 6 条已替换 |
 | [assertions.csv](assertions.csv) | 7,899 | 把 V 号对应到 JS 位置、套件、条件和断言 | 按登记位置，含 29 条没有直接命中的记录 |

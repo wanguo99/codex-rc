@@ -231,13 +231,13 @@
 {"id":"W03-145","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0686"],"relatedPython":["Y028"]}
 {"id":"W03-146","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0687"]}
 {"id":"W03-147","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0687"]}
-{"id":"W03-148","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0114"]}
-{"id":"W03-149","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0114","V0115"]}
-{"id":"W03-150","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0114","V0116"]}
-{"id":"W03-151","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0114","V0115","V0116"]}
-{"id":"W03-152","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0114","V0115"]}
-{"id":"W03-153","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0114","V0115"]}
-{"id":"W03-154","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0114","V0115"]}
+{"id":"W03-148","scope":"INT-030 新规则仅静态核对，原证据限旧断言","verdict":"部分验证","assertions":["V0114"],"previous":{"id":"W03-148","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0114"]}}
+{"id":"W03-149","scope":"INT-030 新规则仅静态核对，原证据限旧断言","verdict":"部分验证","assertions":["V0114","V0115"],"previous":{"id":"W03-149","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0114","V0115"]}}
+{"id":"W03-150","scope":"INT-030 新规则仅静态核对，原证据限旧断言","verdict":"部分验证","assertions":["V0114","V0116"],"previous":{"id":"W03-150","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0114","V0116"]}}
+{"id":"W03-151","scope":"INT-030 新规则仅静态核对，原证据限旧断言","verdict":"部分验证","assertions":["V0114","V0115","V0116"],"previous":{"id":"W03-151","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0114","V0115","V0116"]}}
+{"id":"W03-152","scope":"INT-030 新规则仅静态核对，原证据限旧断言","verdict":"部分验证","assertions":["V0114","V0115"],"previous":{"id":"W03-152","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0114","V0115"]}}
+{"id":"W03-153","scope":"INT-030 新规则仅静态核对，原证据限旧断言","verdict":"部分验证","assertions":["V0114","V0115"],"previous":{"id":"W03-153","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0114","V0115"]}}
+{"id":"W03-154","scope":"INT-030 新规则仅静态核对，原证据限旧断言","verdict":"部分验证","assertions":["V0114","V0115"],"previous":{"id":"W03-154","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0114","V0115"]}}
 {"id":"W03-155","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0117"]}
 {"id":"W03-156","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0118"]}
 {"id":"W03-157","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0119"]}
@@ -264,12 +264,12 @@
 {"id":"W03-178","scope":"浏览器断言","verdict":"已验证通过","assertions":["V1299"]}
 {"id":"W03-179","scope":"浏览器断言","verdict":"已验证通过","assertions":["V1299"]}
 {"id":"W03-180","scope":"浏览器断言","verdict":"已验证通过","assertions":["V1299"]}
-{"id":"W03-181","scope":"浏览器断言","verdict":"已验证通过","assertions":["V1374","V1376"]}
-{"id":"W03-182","scope":"浏览器断言","verdict":"已验证通过","assertions":["V1375","V1376"]}
-{"id":"W03-183","scope":"浏览器断言","verdict":"已验证通过","assertions":["V1376"]}
-{"id":"W03-184","scope":"浏览器断言","verdict":"已验证通过","assertions":["V1374","V1377"]}
-{"id":"W03-185","scope":"浏览器断言","verdict":"已验证通过","assertions":["V1375","V1377"]}
-{"id":"W03-186","scope":"浏览器断言","verdict":"已验证通过","assertions":["V1377"]}
+{"id":"W03-181","scope":"INT-031 新规则仅静态核对，原证据限旧断言","verdict":"部分验证","assertions":["V1374","V1376"],"previous":{"id":"W03-181","scope":"浏览器断言","verdict":"已验证通过","assertions":["V1374","V1376"]}}
+{"id":"W03-182","scope":"INT-031 新规则仅静态核对，原证据限旧断言","verdict":"部分验证","assertions":["V1375","V1376"],"previous":{"id":"W03-182","scope":"浏览器断言","verdict":"已验证通过","assertions":["V1375","V1376"]}}
+{"id":"W03-183","scope":"INT-031 新规则仅静态核对，原证据限旧断言","verdict":"部分验证","assertions":["V1376"],"previous":{"id":"W03-183","scope":"浏览器断言","verdict":"已验证通过","assertions":["V1376"]}}
+{"id":"W03-184","scope":"INT-031 新规则仅静态核对，原证据限旧断言","verdict":"部分验证","assertions":["V1374","V1377"],"previous":{"id":"W03-184","scope":"浏览器断言","verdict":"已验证通过","assertions":["V1374","V1377"]}}
+{"id":"W03-185","scope":"INT-031 新规则仅静态核对，原证据限旧断言","verdict":"部分验证","assertions":["V1375","V1377"],"previous":{"id":"W03-185","scope":"浏览器断言","verdict":"已验证通过","assertions":["V1375","V1377"]}}
+{"id":"W03-186","scope":"INT-031 新规则仅静态核对，原证据限旧断言","verdict":"部分验证","assertions":["V1377"],"previous":{"id":"W03-186","scope":"浏览器断言","verdict":"已验证通过","assertions":["V1377"]}}
 {"id":"W03-187","scope":"浏览器断言","verdict":"已验证通过","assertions":["V1378"]}
 {"id":"W03-188","scope":"浏览器断言","verdict":"已验证通过","assertions":["V1379"]}
 {"id":"W04-001","scope":"浏览器断言","verdict":"已验证通过","assertions":["V5562"]}
@@ -669,10 +669,10 @@
 {"id":"W06-171","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0081","V0082"]}
 {"id":"W06-172","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0083","V0084"]}
 {"id":"W06-173","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0917","V1796","V1797","V1800","V1803"],"conditions":["V1794","V1801"],"driver":["V1795","V1802"]}
-{"id":"W06-174","scope":"浏览器断言","verdict":"部分验证","assertions":["V0956"],"relatedPython":["Y561"]}
+{"id":"W06-174","scope":"INT-016 新规则仅静态核对，原证据限旧断言","verdict":"部分验证","assertions":["V0956"],"relatedPython":["Y561"],"previous":{"id":"W06-174","scope":"浏览器断言","verdict":"部分验证","assertions":["V0956"],"relatedPython":["Y561"]}}
 {"id":"W06-175","scope":"浏览器断言","verdict":"部分验证","assertions":["V2106"],"relatedPython":["Y566"]}
 {"id":"W06-176","scope":"浏览器断言","verdict":"部分验证","assertions":["V2105","V2138"],"relatedPython":["Y566"]}
-{"id":"W06-177","scope":"浏览器断言","verdict":"部分验证","assertions":["V3711","V5413"],"relatedPython":["Y572"]}
+{"id":"W06-177","scope":"INT-016 新规则仅静态核对，原证据限旧断言","verdict":"部分验证","assertions":["V3711","V5413"],"relatedPython":["Y572"],"previous":{"id":"W06-177","scope":"浏览器断言","verdict":"部分验证","assertions":["V3711","V5413"],"relatedPython":["Y572"]}}
 {"id":"W06-178","scope":"浏览器断言","verdict":"部分验证","assertions":["V3722","V5791"],"relatedPython":["Y572"]}
 {"id":"W07-001","scope":"浏览器断言","verdict":"已验证通过","assertions":["V1220","V7276"]}
 {"id":"W07-002","scope":"浏览器断言","verdict":"已验证通过","assertions":["V1219","V1220"],"conditions":["V7079"]}
@@ -1219,9 +1219,9 @@
 {"id":"W08-116","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0726"]}
 {"id":"W08-117","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0727"],"relatedPython":["Y092"]}
 {"id":"W08-118","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0728","V0729"]}
-{"id":"W08-119","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0720","V0721"]}
-{"id":"W08-120","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0722"]}
-{"id":"W08-121","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0723"]}
+{"id":"W08-119","scope":"INT-003 新规则仅静态核对，原证据限旧断言","verdict":"部分验证","assertions":["V0720","V0721"],"previous":{"id":"W08-119","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0720","V0721"]}}
+{"id":"W08-120","scope":"INT-003 新规则仅静态核对，原证据限旧断言","verdict":"部分验证","assertions":["V0722"],"previous":{"id":"W08-120","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0722"]}}
+{"id":"W08-121","scope":"INT-003 新规则仅静态核对，原证据限旧断言","verdict":"部分验证","assertions":["V0723"],"previous":{"id":"W08-121","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0723"]}}
 {"id":"W08-122","scope":"浏览器断言","verdict":"已验证通过","assertions":["V1844","V1845"]}
 {"id":"W08-123","scope":"浏览器断言","verdict":"部分验证","assertions":["V1846"]}
 {"id":"W08-124","scope":"浏览器断言","verdict":"部分验证","assertions":["V3711","V3712"],"relatedPython":["Y150","Y572"]}
@@ -1446,7 +1446,7 @@
 {"id":"W09-209","scope":"浏览器断言","verdict":"已验证通过","assertions":["V2815","V5278","V7248"]}
 {"id":"W09-210","scope":"浏览器断言","verdict":"已验证通过","assertions":["V5278"]}
 {"id":"W09-211","scope":"浏览器断言","verdict":"已验证通过","assertions":["V5283"],"relatedPython":["Y611"]}
-{"id":"W09-212","scope":"浏览器断言","verdict":"已验证通过","assertions":["V5278","V5294"]}
+{"id":"W09-212","scope":"INT-037 新规则仅静态核对，原证据限旧断言","verdict":"部分验证","assertions":["V5278","V5294"],"previous":{"id":"W09-212","scope":"浏览器断言","verdict":"已验证通过","assertions":["V5278","V5294"]}}
 {"id":"W09-213","scope":"浏览器断言","verdict":"已验证通过","assertions":["V2808","V5266"]}
 {"id":"W09-214","scope":"浏览器断言","verdict":"已验证通过","assertions":["V3466","V3469","V3471","V5265","V5267"]}
 {"id":"W09-215","scope":"浏览器断言","verdict":"已验证通过","assertions":["V5249","V7213","V7215","V7217"]}
@@ -1665,9 +1665,9 @@
 {"id":"W10-160","scope":"浏览器断言","verdict":"已验证通过","assertions":["V1101"],"conditions":["V1100"]}
 {"id":"W10-161","scope":"浏览器断言","verdict":"已验证通过","assertions":["V1101"],"conditions":["V1100"]}
 {"id":"W10-162","scope":"浏览器断言","verdict":"已验证通过","assertions":["V2186"],"conditions":["V1100"]}
-{"id":"W10-163","scope":"浏览器断言","verdict":"已验证通过","assertions":["V2190","V4853","V4869","V4929"],"conditions":["V1103"],"relatedPython":["Y077","Y181"]}
-{"id":"W10-164","scope":"浏览器断言","verdict":"已验证通过","assertions":["V1102"]}
-{"id":"W10-165","scope":"浏览器断言","verdict":"已验证通过","assertions":["V2196","V4926"],"conditions":["V4852"]}
+{"id":"W10-163","scope":"INT-042 新规则仅静态核对，原证据限旧断言","verdict":"部分验证","assertions":["V2190","V4853","V4869","V4929"],"conditions":["V1103"],"relatedPython":["Y077","Y181"],"previous":{"id":"W10-163","scope":"浏览器断言","verdict":"已验证通过","assertions":["V2190","V4853","V4869","V4929"],"conditions":["V1103"],"relatedPython":["Y077","Y181"]}}
+{"id":"W10-164","scope":"INT-042 新规则仅静态核对，原证据限旧断言","verdict":"部分验证","assertions":["V1102"],"previous":{"id":"W10-164","scope":"浏览器断言","verdict":"已验证通过","assertions":["V1102"]}}
+{"id":"W10-165","scope":"INT-042 新规则仅静态核对，原证据限旧断言","verdict":"部分验证","assertions":["V2196","V4926"],"conditions":["V4852"],"previous":{"id":"W10-165","scope":"浏览器断言","verdict":"已验证通过","assertions":["V2196","V4926"],"conditions":["V4852"]}}
 {"id":"W10-166","scope":"浏览器断言","verdict":"已验证通过","assertions":["V2190","V2410","V4868","V4928"]}
 {"id":"W10-167","scope":"浏览器断言","verdict":"已验证通过","assertions":["V2192","V2193","V2523"],"conditions":["V6227"]}
 {"id":"W10-168","scope":"浏览器断言","verdict":"已验证通过","assertions":["V2192","V2193"],"conditions":["V6238"]}
@@ -4264,7 +4264,7 @@
 {"id":"W19-019","scope":"浏览器断言","verdict":"部分验证","assertions":["V1644","V2018","V3541"]}
 {"id":"W19-020","scope":"浏览器断言","verdict":"已验证通过","assertions":["V7377"],"conditions":["V2004"]}
 {"id":"W19-021","scope":"浏览器断言","verdict":"已验证通过","assertions":["V7385"]}
-{"id":"W19-022","scope":"浏览器断言","verdict":"已验证通过","assertions":["V7377"]}
+{"id":"W19-022","scope":"INT-044 新规则仅静态核对，原证据限旧断言","verdict":"部分验证","assertions":["V7377"],"previous":{"id":"W19-022","scope":"浏览器断言","verdict":"已验证通过","assertions":["V7377"]}}
 {"id":"W19-023","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0917"],"conditions":["V1631"],"driver":["V1632"]}
 {"id":"W19-024","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0917"],"conditions":["V1642"],"driver":["V1640","V1641"]}
 {"id":"W19-025","scope":"浏览器断言","verdict":"已验证通过","assertions":["V7369","V7371"]}
@@ -4516,7 +4516,7 @@
 {"id":"W19-271","scope":"浏览器断言","verdict":"部分验证","assertions":["V1598","V6464"],"conditions":["V1596","V1597"]}
 {"id":"W19-272","scope":"浏览器断言","verdict":"部分验证","assertions":["V1598","V6464"],"conditions":["V1596","V1597"]}
 {"id":"W19-273","scope":"浏览器断言","verdict":"部分验证","assertions":["V1598","V6464"],"conditions":["V1596","V1597"]}
-{"id":"W19-274","scope":"浏览器断言","verdict":"部分验证","assertions":["V1500","V6464"],"conditions":["V1599"]}
+{"id":"W19-274","scope":"INT-044 新规则仅静态核对，原证据限旧断言","verdict":"部分验证","assertions":["V1500","V6464"],"conditions":["V1599"],"previous":{"id":"W19-274","scope":"浏览器断言","verdict":"部分验证","assertions":["V1500","V6464"],"conditions":["V1599"]}}
 {"id":"W19-275","scope":"浏览器断言","verdict":"已验证通过","assertions":["V1600","V7482"]}
 {"id":"W19-276","scope":"浏览器断言","verdict":"部分验证","assertions":["V6460","V6464"]}
 {"id":"W19-277","scope":"浏览器断言","verdict":"部分验证","assertions":["V6460","V6464"],"relatedPython":["Y324"]}
@@ -4733,19 +4733,19 @@
 {"id":"W19-488","scope":"浏览器断言","verdict":"已验证通过","assertions":["V2069","V2070","V2075"],"conditions":["V2068"],"relatedPython":["Y421"]}
 {"id":"W19-489","scope":"浏览器断言","verdict":"已验证通过","assertions":["V2069","V2070","V2075"],"conditions":["V2068"],"relatedPython":["Y421"]}
 {"id":"W19-490","scope":"浏览器断言","verdict":"已验证通过","assertions":["V2002","V2003"],"relatedPython":["Y679"]}
-{"id":"W19-491","scope":"浏览器断言","verdict":"已验证通过","assertions":["V1534"]}
+{"id":"W19-491","scope":"FE13-I113 新规则仅静态核对，原证据限旧断言","verdict":"部分验证","assertions":["V1534"],"previous":{"id":"W19-491","scope":"浏览器断言","verdict":"已验证通过","assertions":["V1534"]}}
 {"id":"W19-492","scope":"浏览器断言","verdict":"已验证通过","assertions":["V1534"]}
 {"id":"W19-493","scope":"浏览器断言","verdict":"已验证通过","assertions":["V1534"]}
 {"id":"W19-494","scope":"浏览器断言","verdict":"已验证通过","assertions":["V1534"]}
-{"id":"W19-495","scope":"浏览器断言","verdict":"已验证通过","assertions":["V1536"]}
+{"id":"W19-495","scope":"FE13-I113 新规则仅静态核对，原证据限旧断言","verdict":"部分验证","assertions":["V1536"],"previous":{"id":"W19-495","scope":"浏览器断言","verdict":"已验证通过","assertions":["V1536"]}}
 {"id":"W19-496","scope":"浏览器断言","verdict":"已验证通过","assertions":["V1536"]}
 {"id":"W19-497","scope":"浏览器断言","verdict":"已验证通过","assertions":["V1536"]}
 {"id":"W19-498","scope":"浏览器断言","verdict":"已验证通过","assertions":["V1536"]}
-{"id":"W19-499","scope":"浏览器断言","verdict":"已验证通过","assertions":["V1535"]}
+{"id":"W19-499","scope":"FE13-I113 新规则仅静态核对，原证据限旧断言","verdict":"部分验证","assertions":["V1535"],"previous":{"id":"W19-499","scope":"浏览器断言","verdict":"已验证通过","assertions":["V1535"]}}
 {"id":"W19-500","scope":"浏览器断言","verdict":"已验证通过","assertions":["V1535"]}
 {"id":"W19-501","scope":"浏览器断言","verdict":"已验证通过","assertions":["V1535"]}
 {"id":"W19-502","scope":"浏览器断言","verdict":"已验证通过","assertions":["V1535"]}
-{"id":"W19-503","scope":"浏览器断言","verdict":"已验证通过","assertions":["V1537"]}
+{"id":"W19-503","scope":"FE13-I113 新规则仅静态核对，原证据限旧断言","verdict":"部分验证","assertions":["V1537"],"previous":{"id":"W19-503","scope":"浏览器断言","verdict":"已验证通过","assertions":["V1537"]}}
 {"id":"W19-504","scope":"浏览器断言","verdict":"已验证通过","assertions":["V1537"]}
 {"id":"W19-505","scope":"浏览器断言","verdict":"已验证通过","assertions":["V1537"]}
 {"id":"W19-506","scope":"浏览器断言","verdict":"已验证通过","assertions":["V1537"]}
@@ -4942,7 +4942,7 @@
 {"id":"W19-697","scope":"浏览器断言","verdict":"已验证通过","assertions":["V3560","V3564"],"relatedPython":["Y306","Y307","Y308","Y309","Y310","Y311"]}
 {"id":"W19-698","scope":"浏览器断言","verdict":"已验证通过","assertions":["V3560","V3564"],"relatedPython":["Y306","Y307","Y308","Y309","Y310","Y311"]}
 {"id":"W19-699","scope":"浏览器断言","verdict":"已验证通过","assertions":["V3393"]}
-{"id":"W19-700","scope":"浏览器断言","verdict":"部分验证","review":true,"assertions":["V3383","V3384","V3387"]}
+{"id":"W19-700","scope":"INT-028 新规则仅静态核对，原证据限旧断言","verdict":"部分验证","review":true,"assertions":["V3383","V3384","V3387"],"previous":{"id":"W19-700","scope":"浏览器断言","verdict":"部分验证","review":true,"assertions":["V3383","V3384","V3387"]}}
 {"id":"W19-701","scope":"浏览器断言","verdict":"已验证通过","assertions":["V3481","V3499","V3500","V7362","V7366"],"driver":["V3483","V3497","V3498"]}
 {"id":"W19-702","scope":"浏览器断言","verdict":"已验证通过","assertions":["V3481","V3499","V3500"],"driver":["V3484","V3498"]}
 {"id":"W19-703","scope":"浏览器断言","verdict":"已验证通过","assertions":["V3481","V3499","V3500"],"conditions":["V7364"],"driver":["V3485","V3498"]}
@@ -7126,8 +7126,8 @@
 {"id":"W24-764","scope":"浏览器断言","verdict":"已验证通过","assertions":["V1990","V1991","V1992"],"conditions":["V1989"]}
 {"id":"W24-765","scope":"浏览器断言","verdict":"已验证通过","assertions":["V1993","V1994","V1995"],"relatedPython":["Y398"]}
 {"id":"W24-766","scope":"浏览器断言","verdict":"已验证通过","assertions":["V2005","V2007","V2008"],"conditions":["V2006"],"relatedPython":["Y398"]}
-{"id":"W24-767","scope":"浏览器断言","verdict":"部分验证","review":true,"assertions":["V1556","V1557","V1558","V1559"]}
-{"id":"W24-768","scope":"浏览器断言","verdict":"部分验证","review":true,"assertions":["V1556","V1557","V1558","V1559"]}
+{"id":"W24-767","scope":"INT-020 新规则仅静态核对，原证据限旧断言","verdict":"部分验证","review":true,"assertions":["V1556","V1557","V1558","V1559"],"previous":{"id":"W24-767","scope":"浏览器断言","verdict":"部分验证","review":true,"assertions":["V1556","V1557","V1558","V1559"]}}
+{"id":"W24-768","scope":"INT-020 新规则仅静态核对，原证据限旧断言","verdict":"部分验证","review":true,"assertions":["V1556","V1557","V1558","V1559"],"previous":{"id":"W24-768","scope":"浏览器断言","verdict":"部分验证","review":true,"assertions":["V1556","V1557","V1558","V1559"]}}
 {"id":"W24-769","scope":"浏览器断言","verdict":"已验证通过","assertions":["V1422"]}
 {"id":"W24-770","scope":"浏览器断言","verdict":"已验证通过","assertions":["V1424"]}
 {"id":"W24-771","scope":"浏览器断言","verdict":"已验证通过","assertions":["V1421"]}
@@ -7140,7 +7140,7 @@
 {"id":"W24-778","scope":"浏览器断言","verdict":"已验证通过","assertions":["V1432"]}
 {"id":"W24-779","scope":"浏览器断言","verdict":"已验证通过","assertions":["V1433"]}
 {"id":"W24-780","scope":"浏览器断言","verdict":"已验证通过","assertions":["V1413"]}
-{"id":"W24-781","scope":"浏览器断言","verdict":"部分验证","review":true,"assertions":["V1414"]}
+{"id":"W24-781","scope":"FE13-I114 新规则仅静态核对，原证据限旧断言","verdict":"部分验证","review":true,"assertions":["V1414"],"previous":{"id":"W24-781","scope":"浏览器断言","verdict":"部分验证","review":true,"assertions":["V1414"]}}
 {"id":"W24-782","scope":"浏览器断言","verdict":"已验证通过","assertions":["V1444"]}
 {"id":"W24-783","scope":"浏览器断言","verdict":"已验证通过","assertions":["V1445"]}
 {"id":"W24-784","scope":"主线增量核对","verdict":"部分验证","revision":"ee625a36f66970bac240df47b4d9909e194d5e2a","delta":"changes/verification.jsonl","previous":{"origin":"review014c2f5e","id":"W24-784","scope":"浏览器断言","verdict":"已验证通过","supplement":["L02"],"assertions":["V5226","V7264"],"unit":["U0520","U0521","U0981"]}}
