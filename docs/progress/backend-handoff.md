@@ -1,8 +1,31 @@
 # Rust 后端开发交接 · 主线增量与逐项核销
 
-2026-12-30，`codex-rc` 的 `feature/rust-rc-backend` 分支。BASE-08 已结束，当前处理联调缺陷。未部署或正式发行。历史结果见[基线验收](backend-baseline.md)、[最终回归](backend.md#base-08)和[逐项台账](backend.jsonl)。原 [P6 总验收](backend-p6.md)保留[初次盘点](backend-p6.md#initial-review)中未通过的全量审计和全部后续补证。
+2027-01-01，`codex-rc` 的 `feature/rust-rc-backend` 分支。未部署或正式发行。后端在独立联调前固定产品提交，后续文档提交不替代构建输入。
 
 ## 当前交接
+
+### BASE-09 · 联调 017
+
+| 用途 | 固定提交 |
+| --- | --- |
+| 联调决策，只读 | `468e1543aec065c0807447a795c1ae7492becb34` |
+| 起始 Rust 后端 | `7802d126bc4c418950787b0ab89d5c56583c3d36` |
+| 主线、[017-rules]、Python 及原版 Web 参考 | `8e1e7347c34440738a87baf6ce4a6781f71cebd7` |
+| 单向合并点 | `e38585db0dcb56a7fd87b153b0f632f25ec4a290` |
+| **017 后端历史产品** | **`b00e167afdefe6ac8872d276bbf262981dcf5495`** |
+| 增量覆盖和功能台账 | `974c4124ac2323c34d4ed911951d79fe4f0e5a2d` |
+
+首次候选 `fa859f2f` 的矩阵仅 234/235。b00e167a 包含 H029 修复，完整矩阵的 order_seen 参照失败，仍为 234/235，`974c4124` 保留首次候选的增量复核证据。
+
+1. 按[13 项分工和输入](backend-017.md#固定候选与问题交接)及[固定候选验收](backend-017-acceptance.md)核对实际提交和摘要。先评估新版 Web 加 Python，再对 A/C 和 B/D 分别做同输入对照。本次同源单文件用于独立检查。C/D 必须各自组装，显式固定两端来源和独立回执摘要。移除已被新主线吸收的旧契约补丁前先核对实际输入。
+2. 重点复验导入缺证提示与本人重连、首次账号确认和临时排序、模型目录、无法核实的批次、WebKit 终端替换、逐件 H086 和 H101。保留 [6 项共同责任及 HTTP 差异](backend-017-shared.md)的网络和原生调用计数，区分浏览器发起、服务实收及实际写入。合成输入、原生隔离测试、实际设备与跨分支结果分开记录。
+3. 收录仍需 INT-018 两组独立可信审计、实际 Linux 和 Windows SSH 目标及其他真实场景证据。Windows 和 Apple Silicon 服务端为另立专项。生产迁移前须验证成套回退与最新授权。本次不签发、不切换服务，跨分支销号由独立联调负责。
+
+详见[后端进度](backend.md#base-09)、[功能复核](backend-017-coverage.md)、[代码质量](backend-017-quality.md)和[逐项台账](backend.jsonl)。
+
+## 2026-12-30 及以前的历史交接
+
+以下输入和状态为对应历史阶段。历史结果见[基线验收](backend-baseline.md)和[BASE-08 回归](backend.md#base-08)。原 [P6 总验收](backend-p6.md)保留[初次盘点](backend-p6.md#initial-review)中未通过的全量审计和全部后续补证。
 
 ### INT-024 常用目录
 

@@ -82,7 +82,7 @@ INT-054/055 的 Rust 产品实现为 d7758a20，逐件复核脚本 d4f72e44。�
 
 初始程序在已连接、原生未登录转首次具名时走原来的身份不符分支，工作台关闭，无法在原代次取正式排序。现在只在相同授权 SSH 上允许一次首次确认。通知只触发复核，首次候选必须与目录核验前后的账号和工作区一致。发布前重查所有者、主机绑定、原操作和当前实例。保留原 SSH、原生通道、操作 ID 和连接代次，停止临时身份下的旧任务，重建独立的状态、读缓存和操作范围，通知工作台重新读取正式偏好。仅补齐相同已验证凭据版本和原默认恢复授权的账号证明，不扩展授权。
 
-临时排序不能写入，确认中在实际原生派发、建目录和 SFTP 发布前继续检查。身份不可核实时拒绝写入，已具名后换号使旧连接失效。隔离用例 test_rust_first_identity.py 通过，按 13 个 v2 操作校验。覆盖 H073、H079、H114 对应的状态和偏好流程、SSH 认证次数不变、工作台同代次收到偏好修订、旧账号响应迟到返回 409、跨用户隔离、缺证拒绝、通知先到、确认期间零恢复写入和连续 A/B/B 拒绝。独立联调仍需对两套页面确认刷新和临时排序的呈现。
+临时排序不能写入，确认中在实际原生派发、建目录和 SFTP 发布前继续检查。身份不可核实时拒绝写入，已具名后换号使旧连接失效。隔离用例 test_rust_first_identity.py 通过，按 13 个 v2 操作校验。覆盖 H073、H079、H114 对应的状态和偏好流程、SSH 认证次数不变、工作台同代次收到偏好修订、旧账号响应迟到返回 409、跨用户隔离、缺证拒绝、通知先到、确认期间零恢复写入和连续 A/B/B 拒绝。F21-019 在此仅核服务端偏好隔离。F09-077 属于浏览器预览清除，独立联调仍需对两套页面确认账号切换和目标退出后清空预览、刷新和临时排序的呈现。
 
 当前调试程序 rustfmt、Clippy 拒绝警告、编译及 512 项单测通过，默认忽略 4 项需外部夹具。native_identity、account_transition、final_guard、project_boundary、directory_admission、p3_writes 同一程序 6/6。
 
@@ -94,7 +94,7 @@ INT-054/055 的 Rust 产品实现为 d7758a20，逐件复核脚本 d4f72e44。�
 
 ## 固定候选与问题交接
 
-首次固定 Rust 产品 `fa859f2f22a1f827dabb8890308adbf71758e117`，因下文 H029 失败已撤下。主线规则及原版 Web、Python 参考为 `8e1e7347c34440738a87baf6ce4a6781f71cebd7`。本分支内嵌原版 Web 的包由同一个 Rust 产品提交生成。不能将后续文档提交填入产品来源，也不能把单源包记为独立联调两组的产物。清单和覆盖复核见 `974c4124`，详情见[全域复核](backend-017-coverage.md)、[质量审查](backend-017-quality.md)和[共同责任逐项证据](backend-017-shared.md)。后端未改变统一定义、原版页面或产品版本。以下状态均待独立联调裁决。
+017 历史产品 `b00e167afdefe6ac8872d276bbf262981dcf5495`，见[验收记录](backend-017-acceptance.md)。首次固定 Rust 产品 `fa859f2f22a1f827dabb8890308adbf71758e117`，因下文 H029 失败已撤下。主线规则及原版 Web、Python 参考为 `8e1e7347c34440738a87baf6ce4a6781f71cebd7`。本分支内嵌原版 Web 的包由同一个 Rust 产品提交生成。不能将后续文档提交填入产品来源，也不能把单源包记为独立联调两组的产物。清单和覆盖复核见 `974c4124`，详情见[全域复核](backend-017-coverage.md)、[质量审查](backend-017-quality.md)和[共同责任逐项证据](backend-017-shared.md)。后端未改变统一定义、原版页面或产品版本。以下状态均待独立联调裁决。
 
 | 问题 | 后端实施或复核提交 | 当前结论及下一轮输入 |
 | --- | --- | --- |
@@ -117,7 +117,7 @@ INT-054/055 的 Rust 产品实现为 d7758a20，逐件复核脚本 d4f72e44。�
 017 联调驱动固定旧程序、旧脚本摘要及上传契约补丁。请按新输入重做装配，核对契约是否已由源树提供。新 `scripts/rust_regression.py` 的 SHA-256 为 `d1d50d6065a21b0b23b11753cdd482614d3a50180d5f2d1e0b4aa9e4eb207ddb`。后端副本没有保存 017 的完整双来源包及独立装配回执，不能用本次同源产物补签。联调 service_lab.py 需向 runner 转传 --matrix-source，使用新 scripts 目录及 rust-baseline-017.json，停用旧补丁对 rust_matrix.py 的替换。固定 docs 下 api-v2.json、events-v2.json、product-inventory 下的 contracts/web.jsonl、features/F24.jsonl 和 gaps/tasks.jsonl 这五项 8e1e7347 输入。仅接受 C/D 的 build 装配回执，保持 dirty=true 及来源声明检查。各组分别以经核对的完整 Web 提交、程序同目录的装配证据和外部确认的摘要执行，例如下列两项。完整分源矩阵保留联调单列的 234 项，同源 soak 独立运行。first_identity、import_recovery 在矩阵外单独执行。
 
 ```bash
-RUST_COMMIT="${RUST_COMMIT:?按当前交接固定最终产品提交}"
+RUST_COMMIT=b00e167afdefe6ac8872d276bbf262981dcf5495
 .venv/bin/python -B scripts/rust_regression.py "$TARGET/backend/codex-rc" \
   --frontend "$FRONTEND" --output "$FRESH_OUTPUT" --jobs 1 \
   --matrix-source "$RUST_COMMIT" "$WEB_COMMIT" "$EVIDENCE_SHA256" \

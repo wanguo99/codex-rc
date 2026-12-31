@@ -5,7 +5,7 @@
 <a id="base-09"></a>
 ## 2027-01-01 · BASE-09 联调 017 整改
 
-以主线 `8e1e7347` 的 [017-rules] 固定定义，通过 `e38585db` 合入后端。固定产品 `fa859f2f22a1f827dabb8890308adbf71758e117`。范围为 Linux x64 服务端、Linux 与 Windows SSH 目标。无部署或正式发行。见[整改台账](backend-017.md)、[全域复核](backend-017-coverage.md)、[共同责任](backend-017-shared.md)、[代码质量](backend-017-quality.md)。
+以主线 `8e1e7347` 的 [017-rules] 固定定义，通过 `e38585db` 合入后端。首次程序 `fa859f2f` 的 H029 并发诊断未通过，后端修复后重新固定产品 `b00e167afdefe6ac8872d276bbf262981dcf5495`。范围为 Linux x64 服务端、Linux 与 Windows SSH 目标。无部署或正式发行。见[整改台账](backend-017.md)、[全域复核](backend-017-coverage.md)、[共同责任](backend-017-shared.md)、[代码质量](backend-017-quality.md)。
 
 <a id="base-08"></a>
 ## 2026-12-30 · BASE-08 最终回归与交接
