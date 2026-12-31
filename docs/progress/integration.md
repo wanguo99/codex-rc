@@ -458,3 +458,7 @@ B、D 各核对 275 个 HTTPS 响应，Web 均为 `b4a551bc8459…`。核对持�
 ## 019 · 矮窗口对照初始输入
 
 [页面定位](../../integration/target_019_layout.py)与[交互探针](../../integration/target_019_layout.mjs)复用同一合成工作台夹具，对比 018 和 019 的 B 组成品。首版保留程序化聚焦条件，实测 Firefox 键盘进度显示需分查自然 Tab 进入路径。Ruff、格式和 Node 语法检查通过。
+
+## 019 · 独立成品
+
+[019](../acceptance/019/README.md)四次 Devtool test-integration 完成，版本、冻结和实物回执已核验，页面错装反例两次均拒绝。018 保持独立。
