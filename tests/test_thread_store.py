@@ -8,6 +8,7 @@ from uuid import uuid4
 from codex_rc.domain import StaleScope
 from codex_rc.server import thread_preferences
 from codex_rc.server.personal import personal_db
+from codex_rc.usage import NativeAccountChanged
 from test_commercial_writes_receipts import WriteFixture
 from test_personal_sync import APPEARANCE, SETTINGS
 from test_sessions import T, OTHER
@@ -61,6 +62,11 @@ class ThreadStoreTests(WriteFixture):
         self.assertEqual(await store.load_terminals(current, [T]), expected)
         self.wire.account_id = "other-account"
         self.entry.usage.cache.clear()
+        with self.assertRaises(StaleScope):
+            await self.entry.usage.account_scope()
+        self.assertFalse(self.entry.manager.connected)
+        await self.reconnect()
+        self.wire.account_id = "other-account"
         await self.entry.usage.account_scope()
         other = store.scope(self.entry)
         self.assertNotEqual(current.account, other.account)
@@ -72,9 +78,14 @@ class ThreadStoreTests(WriteFixture):
         self.assertFalse(await store.has_terminals(store.scope(self.entry), [T]))
 
     async def test_accountless_terminals_are_in_memory_only(self):
-        self.entry.usage.cache.clear()
         self.wire.account_type = "apiKey"
-        await self.entry.usage.account_identity(allow_accountless=True)
+        with self.assertRaises(NativeAccountChanged):
+            await self.entry.usage.account_identity(fresh=True, allow_accountless=True)
+        self.assertFalse(self.entry.manager.connected)
+        await self.reconnect()
+        self.assertNotEqual(self.epoch, self.entry.manager.epoch)
+        self.wire.account_type = "apiKey"
+        self.assertEqual(await self.entry.usage.account_identity(allow_accountless=True), "apiKey")
         scope = self.store.scope(self.entry)
         self.assertIsNone(scope.account)
         self.assertTrue(await self.store.save_terminal(scope, T, 2, "a" * 32, "idle", 30))
@@ -149,6 +160,11 @@ class ThreadStoreTests(WriteFixture):
         self.assertEqual((await self.a.put(APPEARANCE, json=body)).status_code, 200)
         self.wire.account_id = "other-account"
         self.entry.usage.cache.clear()
+        with self.assertRaises(StaleScope):
+            await self.entry.usage.account_scope()
+        self.assertFalse(self.entry.manager.connected)
+        await self.reconnect()
+        self.wire.account_id = "other-account"
         await self.entry.usage.account_scope()
         self.entry.manager.remove_thread(T, deleted=True)
         self.entry.manager.remove_thread(OTHER, deleted=True)

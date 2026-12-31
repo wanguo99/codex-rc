@@ -69,11 +69,23 @@ await withWorkspaceFixture(async (context) => {
   assert.equal(await restore.count(), 0)
   await enter('项目 B')
   assert.equal(await input.inputValue(), '')
+  const notice = page.locator('.composer').getByRole('alert').filter({ hasText: '恢复核验失败' })
+  let deny = true
+  await page.route('**/targets/west/preferences', async (route) => {
+    if (!deny || route.request().method() !== 'GET') return route.fallback()
+    deny = false
+    await route.fulfill({ status: 422, json: { detail: '恢复核验失败' } })
+  })
+  await restore.click()
+  await notice.waitFor()
+  assert.ok(await restore.isEnabled())
+  assert.equal(await input.inputValue(), '')
   await restore.click()
   await page.waitForFunction(
     () => document.querySelector('textarea[aria-label="会话消息输入"]').value === '仅保留在此标签页的草稿',
   )
   await restore.waitFor({ state: 'detached' })
+  assert.equal(await notice.count(), 0)
   assert.equal(commandWrites.length, 0)
   assert.equal(interactionWrites.length, 0)
 

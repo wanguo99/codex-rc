@@ -11,7 +11,7 @@ type Options = {
   reorderPeers: Readonly<Ref<Map<string, Row[]>>>
   list: Readonly<Ref<HTMLElement | null>>
   sort: Ref<SortMode>
-  prefs: Pick<ReturnType<typeof useScopedPreferences>, 'pendingEdit' | 'reorder'>
+  prefs: Pick<ReturnType<typeof useScopedPreferences>, 'pendingEdit' | 'reorder' | 'orderGeneration'>
   currentRow: (scope: SessionRef) => Row | undefined
   showToast: (message: string) => void
   resetOn: WatchSource[]
@@ -102,9 +102,13 @@ export function useSessionReorder(options: Options) {
     if (unchanged(row, [...state.peers.keys()])) void reorder(row, state.target)
   }
 
-  watch(options.resetOn, () => {
-    generation++
-    drag.value = null
-  })
+  watch(
+    [...options.resetOn, prefs.orderGeneration],
+    () => {
+      generation++
+      drag.value = null
+    },
+    { flush: 'sync' },
+  )
   return { drag, reorderable, move, startDrag, moveDrag, endDrag }
 }

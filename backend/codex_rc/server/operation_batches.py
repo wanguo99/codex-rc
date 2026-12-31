@@ -6,6 +6,8 @@ from dataclasses import dataclass
 import hmac
 from time import time
 
+from pydantic import ValidationError
+
 from ..domain import StaleScope
 from .operation_journal import OperationRefused, OperationScope
 
@@ -50,7 +52,8 @@ class BatchReservation:
 
 
 class BatchLedger:
-    def __init__(self, journal):
+    def __init__(self, journal, batch_type):
+        self.batch_type = batch_type
         self.journal = journal
         self.repo = journal.repo
 
@@ -144,6 +147,48 @@ class BatchLedger:
             ),
         )
 
+    def verify_manifest(self, owner, target, row, members):
+        # Unadmitted members have no operation row. Verify their original intent
+        # and the complete ordered request using the same models as reservation.
+        try:
+            body = self.batch_type(
+                batchId=row["batch_id"],
+                connectionEpoch=row["origin_epoch"],
+                action=row["action"],
+                confirmed=True,
+                items=[
+                    dict(
+                        threadId=m["thread_id"],
+                        operationId=m["operation_id"],
+                        archived=row["action"] == "unarchive",
+                    )
+                    for m in members
+                ],
+            )
+        except ValidationError:
+            raise KeyError("batch") from None
+
+        def matches(actual, expected):
+            return isinstance(actual, str) and actual.isascii() and hmac.compare_digest(actual, expected)
+
+        for member, item in zip(members, body.items):
+            if str(item.operationId) != member["operation_id"]:
+                raise KeyError("batch")
+            expected = self.journal.fingerprint(
+                owner, target, item.threadId, body.action, body.operation(item)
+            )
+            # Only delete allows a mix of archived and live items. The stored
+            # member fingerprint records each item's original archive flag.
+            if body.action == "delete" and not matches(member["fingerprint"], expected):
+                item.archived = True
+                expected = self.journal.fingerprint(
+                    owner, target, item.threadId, body.action, body.operation(item)
+                )
+            if not matches(member["fingerprint"], expected):
+                raise KeyError("batch")
+        if not matches(row["fingerprint"], self.journal.fingerprint(owner, target, "", "batch", body)):
+            raise KeyError("batch")
+
     def record(self, owner, target, batch, scope):
         with self.repo.db() as db:
             self.authorize(db, owner, target)
@@ -151,12 +196,16 @@ class BatchLedger:
                 "SELECT * FROM central_batches WHERE target_id=? AND batch_id=?", (target, batch)
             ).fetchone()
             scope.require_owner(row, owner)
+            # Every ID is reserved, even for skipped members. Join by that
+            # key alone so an inconsistent operation cannot look absent.
             members = db.execute(
-                """SELECT m.position,m.thread_id,m.operation_id,m.decision,o.state,o.reviewed_at
+                """SELECT m.position,m.thread_id,m.operation_id,m.decision,m.fingerprint,
+                          o.operation_id AS recorded_id,o.state,o.reviewed_at,
+                          (m.thread_id=o.thread_id AND m.fingerprint=o.fingerprint AND o.action=?
+                           AND o.workspace_id=? AND o.user_id=? AND o.account_scope=?
+                           AND o.origin_epoch=? AND o.actor_device=?) AS consistent
                    FROM central_batch_members m LEFT JOIN central_operations o
-                     ON m.target_id=o.target_id AND m.operation_id=o.operation_id AND m.thread_id=o.thread_id
-                     AND m.fingerprint=o.fingerprint AND o.action=? AND o.workspace_id=? AND o.user_id=?
-                     AND o.account_scope=? AND o.origin_epoch=?
+                     ON m.target_id=o.target_id AND m.operation_id=o.operation_id
                    WHERE m.target_id=? AND m.batch_id=? ORDER BY m.position""",
                 (
                     row["action"],
@@ -164,18 +213,33 @@ class BatchLedger:
                     owner.user_id,
                     scope.account,
                     row["origin_epoch"],
+                    row["actor_device"],
                     target,
                     batch,
                 ),
             ).fetchall()
         if len(members) != row["item_count"]:
             raise KeyError("batch")
+        self.verify_manifest(owner, target, row, members)
         items = []
         for position, member in enumerate(members):
             admitted = member["decision"] == "admitted"
-            if member["position"] != position or admitted != (member["state"] is not None):
+            if member["position"] != position or admitted != (member["recorded_id"] is not None):
                 raise KeyError("batch")
             state = member["state"] if admitted else member["decision"]
+            if admitted:
+                # Only interaction writes can await a separate confirmation.
+                if not member["consistent"] or state not in (
+                    "submitting",
+                    "confirmed",
+                    "rejected",
+                    "unknown",
+                ):
+                    raise KeyError("batch")
+                if member["reviewed_at"] is not None and state != "unknown":
+                    raise KeyError("batch")
+            elif state not in ("pending", "skipped", "rejected"):
+                raise KeyError("batch")
             item = {
                 "threadId": member["thread_id"],
                 "operationId": member["operation_id"],

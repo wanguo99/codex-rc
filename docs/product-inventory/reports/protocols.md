@@ -876,7 +876,7 @@ Windows 登记核验已固定或用户确认的主机及本地账号，接受密
 
 #### H079　`GET /api/v2/targets/{target_id}/status`
 
-只读当前所有者的 SSH 绑定、固定端点、代次、connection_attempts 最近验证时间及错误，合并恢复策略和进度。手动断开单列，复制终端命令前复查环境。
+只读当前所有者的 SSH 绑定、固定端点、代次、connection_attempts 最近验证时间及错误，合并恢复策略和进度。手动断开单列，复制终端命令前复查环境。旧库导入后，所有者的离线连接缺少验证证明时，errorCode 返回 import_verification_required，提示「导入后需验证此连接」。手动断开或已禁用恢复时不显示此提示。只读查询不发起连接。
 
 - **业务归属**　[F04-008](../features/F04.md#f04-008)、[F07-003](../features/F07.md#f07-003)、[F07-004](../features/F07.md#f07-004)、[F07-018](../features/F07.md#f07-018)、[F07-019](../features/F07.md#f07-019)、[F07-022](../features/F07.md#f07-022)、[F07-032](../features/F07.md#f07-032)、[F10-010](../features/F10.md#f10-010)
 - 直接绑定 50（[W06-027](../interactions/W06.md#w06-027)）　·　上游依赖 107（[W06-026](../interactions/W06.md#w06-026)）

@@ -4,6 +4,8 @@ from unittest.mock import patch
 from uuid import uuid4
 
 from catalog_fixture import CatalogFixture
+from codex_rc.recovery import quarantine
+from codex_rc.server.device_recovery import stage_import_checks
 from codex_rc.server.connection_policy import RECOVERY_STABLE_SECONDS
 from codex_rc.server.runtime import RECOVERY_OFFSETS
 from codex_rc.server.vault import initialize_vault_key
@@ -37,6 +39,139 @@ class RecoveryTests(CatalogFixture):
             return wire
 
         self.runtime.transport_factory = recover
+
+    async def import_connections(self):
+        await self.runtime.stop(self.target)
+        repo = self.runtime.registry.repo
+        # Simulate the released checkpoint in the private fixture. Reconciliation
+        # and revocation of old browser sessions run separately in backup tests.
+        with repo.db(write=True) as db:
+            stage_import_checks(db)
+            quarantine(db, "fixture")
+            db.execute("UPDATE restore_checkpoint SET state='released'")
+        self.runtime.resume_recovery()
+        self.runtime.restore_after_login(self.original.owner, repo.path.parent)
+
+    async def test_import_without_proof_requires_one_explicit_verified_saved_reconnect(self):
+        await self.import_connections()
+        self.assertNotIn(self.target, self.runtime.active)
+        self.assertNotIn(self.target, self.runtime.recovering)
+        for _ in range(2):
+            status = (await self.a.get(self.root + "/status")).json()
+            self.assertEqual(status["state"], "offline")
+            self.assertEqual(status["errorCode"], "import_verification_required")
+            self.assertFalse(status["manuallyDisconnected"])
+        self.assertEqual((await self.b.get(self.root + "/status")).status_code, 404)
+        self.assertFalse(self.attempts)
+        response = await self.a.post(self.root + "/reconnect", json={"operationId": str(uuid4())})
+        self.assertEqual(response.status_code, 202, response.text)
+        await until(lambda: self.runtime.active[self.target].online)
+        self.assertEqual(len(self.attempts), 1)
+        self.assertIn("account/read", [method for method, _ in self.attempts[0][0].calls])
+        await self.runtime.stop(self.target)
+        status = (await self.a.get(self.root + "/status")).json()
+        self.assertIsNone(status["errorCode"])
+        self.assertEqual(status["recoveryPolicy"], "legacy")
+        self.runtime.restore_after_login(self.original.owner, self.runtime.registry.repo.path.parent)
+        await until(lambda: self.runtime.active[self.target].online)
+        self.assertEqual(len(self.attempts), 2)
+
+    async def test_import_one_off_password_does_not_validate_a_different_saved_credential(self):
+        await self.import_connections()
+        body = {"operationId": str(uuid4()), "method": "password", "password": "once"}
+        self.assertEqual((await self.a.post(self.root + "/connect", json=body)).status_code, 202)
+        await until(lambda: self.runtime.active[self.target].online)
+        await self.runtime.stop(self.target)
+        self.runtime.restore_after_login(self.original.owner, self.runtime.registry.repo.path.parent)
+        self.assertNotIn(self.target, self.runtime.active)
+        status = (await self.a.get(self.root + "/status")).json()
+        self.assertEqual(status["errorCode"], "import_verification_required")
+        self.assertEqual(len(self.attempts), 1)
+
+    async def test_import_complete_proof_preserves_extended_policy_and_rechecks_account(self):
+        self.assertEqual((await self.set_policy("enabled")).status_code, 200)
+        with patch("codex_rc.server.runtime.RECOVERY_OFFSETS", (0.03,)):
+            await self.import_connections()
+            await until(lambda: self.attempts and self.runtime.active[self.target].online)
+        self.assertEqual(len(self.attempts), 1)
+        status = (await self.a.get(self.root + "/status")).json()
+        self.assertIsNone(status["errorCode"])
+        self.assertEqual(status["recoveryPolicy"], "enabled")
+        self.assertIn("account/read", [method for method, _ in self.attempts[0][0].calls])
+
+    async def test_import_proof_for_an_old_attempt_needs_owner_verification(self):
+        self.assertEqual((await self.set_policy("enabled")).status_code, 200)
+        with self.runtime.registry.repo.db(write=True) as db:
+            db.execute(
+                "UPDATE target_recovery SET operation_id=? WHERE target_id=?",
+                (str(uuid4()), self.target),
+            )
+        await self.import_connections()
+        self.assertNotIn(self.target, self.runtime.recovering)
+        self.assertNotIn(self.target, self.runtime.active)
+        status = (await self.a.get(self.root + "/status")).json()
+        self.assertEqual(status["errorCode"], "import_verification_required")
+        self.assertFalse(self.attempts)
+
+    async def test_import_incomplete_proof_never_starts_until_verified(self):
+        self.assertEqual((await self.set_policy("enabled")).status_code, 200)
+        with self.runtime.registry.repo.db(write=True) as db:
+            db.execute("UPDATE target_recovery SET operation_id=NULL WHERE target_id=?", (self.target,))
+        await self.import_connections()
+        self.assertNotIn(self.target, self.runtime.recovering)
+        self.assertNotIn(self.target, self.runtime.active)
+        status = (await self.a.get(self.root + "/status")).json()
+        self.assertEqual(status["errorCode"], "import_verification_required")
+        response = await self.a.post(self.root + "/reconnect", json={"operationId": str(uuid4())})
+        self.assertEqual(response.status_code, 202, response.text)
+        await until(lambda: self.runtime.active[self.target].online)
+        await self.runtime.stop(self.target)
+        with patch("codex_rc.server.runtime.RECOVERY_OFFSETS", (0.03,)):
+            self.runtime.resume_recovery()
+            await until(lambda: len(self.attempts) == 2 and self.runtime.active[self.target].online)
+
+    async def test_import_reverification_cannot_transfer_extended_authority_to_another_account(self):
+        self.assertEqual((await self.set_policy("enabled")).status_code, 200)
+        with self.runtime.registry.repo.db(write=True) as db:
+            db.execute("UPDATE target_recovery SET operation_id=NULL WHERE target_id=?", (self.target,))
+        await self.import_connections()
+        factory = self.runtime.transport_factory
+
+        def changed(*args, **kwargs):
+            wire = factory(*args, **kwargs)
+            wire.account_id = "different"
+            return wire
+
+        self.runtime.transport_factory = changed
+        response = await self.a.post(self.root + "/reconnect", json={"operationId": str(uuid4())})
+        self.assertEqual(response.status_code, 202, response.text)
+        await until(lambda: self.runtime.active[self.target].online)
+        await self.runtime.stop(self.target)
+        self.runtime.resume_recovery()
+        self.runtime.restore_after_login(self.original.owner, self.runtime.registry.repo.path.parent)
+        self.assertNotIn(self.target, self.runtime.active)
+        self.assertNotIn(self.target, self.runtime.recovering)
+        self.assertEqual(len(self.attempts), 1)
+
+    async def test_import_disabled_policy_remains_offline(self):
+        self.assertEqual((await self.set_policy("disabled")).status_code, 200)
+        await self.import_connections()
+        status = (await self.a.get(self.root + "/status")).json()
+        self.assertEqual(status["recoveryPolicy"], "disabled")
+        self.assertIsNone(status["errorCode"])
+        self.assertNotIn(self.target, self.runtime.active)
+        self.assertNotIn(self.target, self.runtime.recovering)
+        self.assertFalse(self.attempts)
+
+    async def test_import_manual_disconnect_remains_offline(self):
+        self.assertEqual((await self.a.post(self.root + "/disconnect", json={})).status_code, 200)
+        await self.import_connections()
+        status = (await self.a.get(self.root + "/status")).json()
+        self.assertTrue(status["manuallyDisconnected"])
+        self.assertIsNone(status["errorCode"])
+        self.assertNotIn(self.target, self.runtime.active)
+        self.assertNotIn(self.target, self.runtime.recovering)
+        self.assertFalse(self.attempts)
 
     async def drop_and_wait(self):
         previous = self.runtime.active[self.target]

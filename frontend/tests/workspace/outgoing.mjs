@@ -380,11 +380,21 @@ export async function assertRetryPreflight(ctx, reason) {
   const target = targets.find((item) => item.id === 'east')
   if (reason === 'revoked') target.manageable = false
   if (reason === 'offline') target.connectionState = 'offline'
+  const epoch = versions.east.epoch
   if (reason === 'epoch') versions.east.epoch = 'replacement'
   // A target refresh may invalidate the selection before the control read completes.
   await confirm.evaluate((el) => el.click())
   if (reason === 'epoch') {
     await page.getByText('会话连接已变化。', { exact: true }).first().waitFor()
+    await byText(page, text).waitFor({ state: 'detached' })
+    assert.equal(await send.isDisabled(), true)
+    assert.equal(await input.inputValue(), '独立未发送草稿')
+    assert.equal(commandWrites.length, 1)
+    // Only a successful control read for the original binding restores retry.
+    versions.east.epoch = epoch
+    const restored = page.waitForResponse(east + 'control')
+    await page.evaluate(() => window.dispatchEvent(new Event('online')))
+    await restored
     await failed.waitFor()
     assert.equal(await input.inputValue(), '独立未发送草稿')
   } else {

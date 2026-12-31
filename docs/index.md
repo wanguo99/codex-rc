@@ -28,7 +28,7 @@
 
 ## 架构与接口
 
-- [联调 08 缺陷整改交接](progress/integration-fixes.md)汇总主线修复、公共契约、分支依赖和复验条件。
+- [联调 017 主线整改与历次交接](progress/integration-fixes.md)汇总主线修复、公共契约、分支依赖和复验条件。
 
 - [手机会话管理七阶段开发与验收](mobile-session-development.md)记录消息恢复、大历史窗口、跨设备终端、计划和目标的开发进度及验证范围。
 - [手机远程会话管理需求确认](mobile-session-decisions.md)涵盖对话、持久终端、子智能体、任务目标、工作计划和连接诊断。

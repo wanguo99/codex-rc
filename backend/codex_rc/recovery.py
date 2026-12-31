@@ -68,6 +68,7 @@ def inspect_restore(directory):
 
 
 def compare_history(src, dst, conflicts):
+    from .server.device_recovery import IMPORT_CHECK_CANDIDATES, has_import_checks
     from .server.repository import BASE_SCHEMA_VERSION, SCHEMA_VERSION
 
     source_version, staged_version = (db.execute("PRAGMA user_version").fetchone()[0] for db in (src, dst))
@@ -83,6 +84,21 @@ def compare_history(src, dst, conflicts):
     attempts = "SELECT target_id,operation_id,created_at,verified_at,error_code FROM connection_attempts ORDER BY target_id,rowid"
     if rows(src, attempts) != rows(dst, attempts):
         conflicts.append("connection_attempts")
+
+    def recorded_checks(db):
+        if not has_import_checks(db):
+            return []
+        return rows(db, "SELECT workspace_id,user_id,target_id FROM restore_connection_checks ORDER BY 1,2,3")
+
+    # Only the upgraded copy has the full recovery schema on legacy imports.
+    # A same-version restore must preserve exactly the remaining checks.
+    if source_version < staged_version == SCHEMA_VERSION:
+        expected = rows(dst, IMPORT_CHECK_CANDIDATES + " ORDER BY 1,2,3")
+    else:
+        expected = recorded_checks(src)
+    if recorded_checks(dst) != expected:
+        conflicts.append("restore_connection_checks")
+
     if source_version >= 22 > staged_version:
         conflicts.append("operation_schema")
     for table, sort in (

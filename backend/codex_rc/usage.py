@@ -8,7 +8,7 @@ from time import monotonic, time
 from typing import Literal
 
 from .collaboration import require_mode, verify_native_idle
-from .domain import ThreadFacts
+from .domain import StaleScope, ThreadFacts
 from .rpc import RpcError
 from .sessions import SessionManager, Conflict, UncertainOperation
 from .workspaces import Workspaces
@@ -18,9 +18,15 @@ NativeIdentity = tuple[str, str] | Literal["none", "apiKey"]
 MODE_NOTIFICATION_SECONDS = 2
 
 
+class NativeAccountChanged(StaleScope):
+    """An established native account no longer owns this connection epoch."""
+
+
 class Usage:
     def __init__(self, manager: SessionManager):
         self.manager = manager
+        self._identity_request = 0
+        self._verified_account: tuple[str, tuple[str, str], int] | None = None
         self.cache: dict[str, tuple[str, float, dict | NativeIdentity | None]] = {}
         self.lock = asyncio.Lock()
         # Keep ordinary identity reads single-flight, even when a quota or
@@ -61,25 +67,29 @@ class Usage:
             while True:
                 page = await rpc.call("model/list", params)
                 for model in page.get("data", []):
-                    if not model.get("hidden") and isinstance(model.get("model"), str):
-                        items.append(
-                            {
-                                k: model[k]
-                                for k in (
-                                    "id",
-                                    "model",
-                                    "displayName",
-                                    "description",
-                                    "isDefault",
-                                    "defaultReasoningEffort",
-                                    "supportedReasoningEfforts",
-                                    "serviceTiers",
-                                    "defaultServiceTier",
-                                    "inputModalities",
-                                )
-                                if k in model
-                            }
+                    if not isinstance(model, dict) or model.get("hidden"):
+                        continue
+                    name = model.get("model")
+                    if not isinstance(name, str) or not name.strip():
+                        continue
+                    item = {
+                        k: model[k]
+                        for k in (
+                            "id",
+                            "model",
+                            "description",
+                            "isDefault",
+                            "defaultReasoningEffort",
+                            "supportedReasoningEfforts",
+                            "serviceTiers",
+                            "defaultServiceTier",
+                            "inputModalities",
                         )
+                        if k in model
+                    }
+                    label = model.get("displayName")
+                    item["displayName"] = label if isinstance(label, str) and label.strip() else name
+                    items.append(item)
                 cursor = page.get("nextCursor")
                 if not cursor:
                     break
@@ -406,16 +416,37 @@ class Usage:
                 raise
             return None
 
+    def identity_probe(self):
+        # Preserve request order even when a probe must wait for a slot.
+        self._identity_request += 1
+        return self._identity_request
+
+    def bind_account(self, epoch, identity, sequence):
+        bound = self._verified_account
+        if bound and bound[0] == epoch:
+            if sequence < bound[2]:
+                if bound[1] != identity:
+                    raise Conflict("账户或连接已变化。")
+                return
+            # Explicit sign-out or API key mode also ends a verified account.
+            # An inconclusive probe cannot authorize a write or prove a change.
+            if identity is not None and bound[1] != identity:
+                self.manager.invalidate_account(epoch)
+                raise NativeAccountChanged("原生账号已变化，请重新连接。")
+        if isinstance(identity, tuple):
+            self._verified_account = (epoch, identity, sequence)
+
     async def account_identity(self, *, fresh=False, allow_accountless=False):
         async def fetch():
             return await self.read_identity(
-                self.manager.ensure_connected(), fresh=fresh, allow_accountless=allow_accountless
+                self.manager.ensure_connected(), fresh=fresh, allow_accountless=True
             )
 
         # Never reuse a prior probe for write admission or receipt disclosure.
         # Regular readers may use the per-connection cache as before.
         key = "operation-account-identity" if allow_accountless else "private-account-identity"
         epoch = self.manager.epoch
+        probe = self.identity_probe()
         async with self._identity_slots if fresh else self._identity_lock:
             if epoch != self.manager.epoch:
                 raise Conflict("账户或连接已变化。")
@@ -426,17 +457,24 @@ class Usage:
             identity = await fetch()
             if epoch != self.manager.epoch:
                 raise Conflict("账户或连接已变化。")
-            # Concurrent probes can finish in reverse order. Never roll the
-            # cache back to evidence from an earlier request.
+            # Reject stale results before they can retire a newer account.
             latest = self.cache.get(key)
-            if not latest or latest[0] != epoch or latest[1] <= started:
-                self.cache[key] = (epoch, started, identity)
-            elif latest[2] != identity:
-                # Fresh checks cannot substitute evidence from another
-                # request or authorize against a superseded principal.
-                if fresh:
+            if latest and latest[0] == epoch and latest[1] > started:
+                if fresh and latest[2] != identity:
                     raise Conflict("账户或连接已变化。")
                 return latest[2]
+            self.bind_account(epoch, identity, probe)
+            # Check account transitions before hiding connection-only identities
+            # from preference readers and their private cache.
+            if not allow_accountless and isinstance(identity, str):
+                identity = None
+            # A fresh operation may establish the first account before the
+            # private reader's cached negative result expires.
+            if allow_accountless and isinstance(identity, tuple):
+                private = self.cache.get("private-account-identity")
+                if private and private[0] == epoch and private[1] <= started and not private[2]:
+                    self.cache.pop("private-account-identity")
+            self.cache[key] = (epoch, started, identity)
             return identity
 
     @staticmethod

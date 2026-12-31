@@ -66,22 +66,16 @@ export function createSharedSnapshotReads<S extends EnvironmentScope, T>(
       signal.addEventListener('abort', cancel, { once: true })
     })
     try {
-      const snapshot = await Promise.race([entry.result, cancelled])
-      signal.throwIfAborted()
-      if (entry.controller.signal.aborted || versionFor(scope) !== version || !current())
-        throw new Error('待处理请求已变化，请重新核对。')
-      return snapshot
-    } catch (error) {
-      signal.throwIfAborted()
-      if (entry.controller.signal.aborted || versionFor(scope) !== version || !current())
-        throw new Error('待处理请求已变化，请重新核对。')
-      throw error
+      return await Promise.race([entry.result, cancelled])
     } finally {
       signal.removeEventListener('abort', cancel)
       if (--entry.consumers === 0 && reads.get(key) === entry) {
         reads.delete(key)
         entry.controller.abort()
       }
+      signal.throwIfAborted()
+      if (entry.controller.signal.aborted || versionFor(scope) !== version || !current())
+        throw new Error('待处理请求已变化，请重新核对。')
     }
   }
 

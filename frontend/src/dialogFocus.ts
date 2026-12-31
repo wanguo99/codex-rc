@@ -1,5 +1,12 @@
 import { nextTick, onBeforeUnmount, onMounted, useTemplateRef } from 'vue'
 
+// A closing overlay or disabled control may have yielded focus to another field.
+export function restoreLostFocus(restore: () => void) {
+  void nextTick(() => {
+    if (!document.activeElement || document.activeElement === document.body) restore()
+  })
+}
+
 // Dialog keyboard behavior without changing the explicit approval decision.
 export function useDialogFocus(refName = 'dialog', returnTo?: () => HTMLElement | null | undefined) {
   const dialog = useTemplateRef<HTMLElement>(refName)
@@ -41,17 +48,11 @@ export function useDialogFocus(refName = 'dialog', returnTo?: () => HTMLElement 
           focusable()[0]?.focus({ preventScroll: true })
       }),
   )
-  onBeforeUnmount(
-    () =>
-      void nextTick(() => {
-        if (
-          previous?.isConnected &&
-          previous.getClientRects().length &&
-          !previous.closest('[inert]') &&
-          (!document.activeElement || document.activeElement === document.body)
-        )
-          previous.focus({ preventScroll: true })
-      }),
+  onBeforeUnmount(() =>
+    restoreLostFocus(() => {
+      if (previous?.isConnected && previous.getClientRects().length && !previous.closest('[inert]'))
+        previous.focus({ preventScroll: true })
+    }),
   )
   return { dialog, trap }
 }

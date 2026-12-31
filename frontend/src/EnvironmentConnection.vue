@@ -74,6 +74,7 @@ const newLabel = ref<string | null>(null),
   publicInput = ref<string | null>(null)
 const root = () => '/api/v2/targets/' + encodeURIComponent(props.target.id)
 const errors: Record<string, string> = {
+  import_verification_required: '导入后需验证此连接',
   ssh_host_identity: 'SSH 主机指纹不匹配，请联系部署者复核。',
   ssh_authentication: 'SSH 认证失败，请核对目标账号的密码或已授权公钥。',
   ssh_connection: '无法连接 SSH 服务，请检查设备是否在线。',
@@ -168,8 +169,11 @@ function schedule(v: number) {
   if (v !== version || (!props.open && status.value?.state !== 'connecting')) return
   timer = setTimeout(() => void refreshStatus(v), status.value?.state === 'connecting' ? 750 : 10000)
 }
-async function refreshStatus(v: number) {
-  if (v !== version || (!props.open && status.value?.state !== 'connecting')) return
+// H079 carries the reason for an offline connection. Check it once on
+// opening connection management, without loading credentials or connecting.
+if (props.target.lastVerifiedAt && connectionState.value === 'offline') void refreshStatus(version, true)
+async function refreshStatus(v: number, initial = false) {
+  if (v !== version || (!initial && !props.open && status.value?.state !== 'connecting')) return
   const controller = (statusRead = new AbortController())
   try {
     const value = await request<Schema<'ConnectionStatus'>>(
@@ -463,7 +467,13 @@ function remove() {
     </button>
   </div>
   <p
-    v-if="!open && (error || readError || (status?.state === 'failed' && status.errorCode))"
+    v-if="
+      !open &&
+      (error ||
+        readError ||
+        (connectionState === 'offline' && status?.errorCode === 'import_verification_required') ||
+        (status?.state === 'failed' && status.errorCode))
+    "
     class="connection-feedback error small"
     role="alert"
   >

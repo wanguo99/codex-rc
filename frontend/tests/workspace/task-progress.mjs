@@ -1888,3 +1888,96 @@ test('task progress: a 500-stage plan survives a transient refresh failure and d
     assert.equal(await panel.getByText('核对阶段 1', { exact: true }).count(), 0)
     assert.deepEqual(ctx.commandWrites, [])
   }, narrow))
+
+test('task progress: a successful quiet goal read clears only a read failure, preserving an identical action failure', () =>
+  withWorkspaceFixture(async (ctx) => {
+    const { page } = ctx
+    const { panel, goal, calls, requests } = await openActiveGoal(ctx)
+    const message = '合成目标读取故障'
+    const error = panel.getByRole('alert').filter({ hasText: message })
+    const reject = (route) => route.fulfill({ status: 403, json: { detail: message } })
+    const restored = () =>
+      page.evaluate(() => window.dispatchEvent(new Event('codex-rc:read-connection-restored')))
+    await page.route(base + '/details*', reject, { times: 1 })
+    await restored()
+    await error.waitFor()
+    assert.equal(await panel.locator('dd').count(), 0)
+    goal.tokensUsed = 57
+    await restored()
+    await panel.getByText('57', { exact: true }).waitFor()
+    assert.equal(await error.count(), 0)
+    await button(panel, '暂停目标').click()
+    await page.route(base + '/control', reject, { times: 1 })
+    await button(panel, '确认暂停目标').click()
+    await error.waitFor()
+    await button(panel, '取消').click()
+    goal.tokensUsed = 81
+    await restored()
+    await panel.getByText('81', { exact: true }).waitFor()
+    assert.ok(await error.isVisible())
+    goal.tokensUsed = 93
+    await button(panel, '刷新').click()
+    await panel.getByText('93', { exact: true }).waitFor()
+    assert.ok(await error.isVisible())
+    assert.deepEqual(requests, ['goal', 'goal', 'goal', 'goal'])
+    assert.deepEqual(calls, [])
+    noOtherWrites(ctx)
+  }, mobile))
+
+test('plan window: keyboard movement and resizing are local to the focused desktop window', () =>
+  withWorkspaceFixture(async (ctx) => {
+    const { page } = ctx
+    const { calls } = await setup(ctx, () => ({
+      plan: { turnId: 'plan-turn', steps: [{ step: '键盘操作', status: 'pending' }] },
+    }))
+    const toggle = button(page.locator('.chat-header'), '工作计划')
+    const plan = page.getByRole('dialog', { name: '工作计划', exact: true })
+    const box = () => plan.evaluate((el) => [el.offsetLeft, el.offsetTop, el.offsetWidth, el.offsetHeight])
+    const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem('rc.planSize')))
+    await toggle.click()
+    await plan.focus()
+    const initial = await box()
+    for (const [key, x, y, w, h] of [
+      ['ArrowLeft', -24, 0, 0, 0],
+      ['ArrowUp', 0, -24, 0, 0],
+      ['ArrowRight', 24, 0, 0, 0],
+      ['ArrowDown', 0, 24, 0, 0],
+      ['Shift+ArrowLeft', -24, 0, 24, 0],
+      ['Shift+ArrowDown', 0, 0, 0, 24],
+      ['Shift+ArrowRight', 24, 0, -24, 0],
+      ['Shift+ArrowUp', 0, 0, 0, -24],
+    ]) {
+      const before = await box()
+      await page.keyboard.press(key)
+      const after = await box()
+      assert.deepEqual(
+        after.map((n, i) => n - before[i]),
+        [x, y, w, h],
+      )
+      assert.deepEqual(await saved(), w || h ? after.slice(2) : null)
+      assert.ok(await plan.evaluate((el) => document.activeElement === el && !window.scrollY))
+    }
+    await page.keyboard.press('Shift+ArrowLeft')
+    const changed = await box()
+    await page.keyboard.press('Escape')
+    await plan.waitFor({ state: 'detached' })
+    await toggle.click()
+    await plan.focus()
+    assert.deepEqual((await box()).slice(2), changed.slice(2))
+    const order = stageOrder(plan)
+    await order.focus()
+    assert.ok(
+      await order.evaluate((el) =>
+        el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true, cancelable: true })),
+      ),
+    )
+    assert.deepEqual((await box()).slice(2), changed.slice(2))
+    await plan.focus()
+    await page.keyboard.press('Home')
+    assert.deepEqual(await box(), initial)
+    assert.equal(await saved(), null)
+    await page.keyboard.press('ArrowRight')
+    assert.deepEqual(await box(), initial)
+    assert.deepEqual(calls, [])
+    noOtherWrites(ctx)
+  }))

@@ -511,8 +511,10 @@ class TargetRegistry:
             "SELECT MAX(verified_at) FROM connection_attempts WHERE target_id=?", (target_id,)
         ).fetchone()[0]
         if mode != "explicit":
-            from .device_recovery import read
+            from .device_recovery import import_pending, read
 
+            if import_pending(conn, identity, target_id):
+                raise PermissionError("Saved environment restoration unavailable")
             policy = read(conn, identity, target_id)
             if policy and (
                 policy["policy"] == "disabled" or (policy["policy"] == "enabled" and mode == "automatic")

@@ -17,6 +17,7 @@ from ..domain import Conflict, StaleScope, ThreadFacts
 from ..lifecycle import DeleteBlocked, Lifecycle
 from ..plan_tool import PlanToolState, read_plan_tool, write_plan_tool
 from ..rpc import RpcError
+from ..usage import NativeAccountChanged
 from ..workspaces import Workspaces
 from .directory_tree import DirectoryTree
 from .goal_attachments import GoalAttachments
@@ -123,6 +124,9 @@ class OperationExecutor:
         try:
             async with asyncio.timeout(5):
                 account = await entry.usage.account_identity(fresh=True, allow_accountless=True)
+        except NativeAccountChanged:
+            # Preserve the private missing-receipt response across a change.
+            return OperationScope(None, epoch)
         except (RpcError, ConnectionError, TimeoutError):
             unavailable = True
             account = None
@@ -146,7 +150,12 @@ class OperationExecutor:
         current = OperationScope(stable, epoch)
         if stable:
             pinned = self.principals.get(entry.manager)
-            if pinned and pinned.epoch == epoch and pinned != current:
+            # A connection-only scope is not a verified account. Its receipts
+            # remain isolated and its in-flight guards still compare the scope.
+            initial = (
+                not accountless and pinned and (pinned.account or "").startswith(CONNECTION_ACCOUNT_PREFIX)
+            )
+            if pinned and pinned.epoch == epoch and pinned != current and not initial:
                 # Pin a mismatch as unavailable until the runtime establishes
                 # a new verified epoch, even if a previous identity returns.
                 current = OperationScope(None, epoch)

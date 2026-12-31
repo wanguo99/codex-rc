@@ -2112,3 +2112,146 @@ for (const order of ['late', 'synchronized', 'detached']) {
       }, viewport),
   )
 }
+
+for (const kind of [
+  'update',
+  'regenerate',
+  'clarification',
+  'steer ended',
+  'turn replaced',
+  'new input only',
+  'new reply only',
+]) {
+  test('Plan: verified control after a late ' + kind + ' receipt keeps the request on its turn', () =>
+    withWorkspaceFixture(async (ctx) => {
+      const { page, controls, versions } = ctx
+      const steering = ['update', 'regenerate', 'steer ended', 'turn replaced'].includes(kind)
+      const activeTurnId = steering ? 'fixture-active' : null
+      const status = steering ? 'active' : 'idle'
+      const nextTurn = kind === 'turn replaced' ? 'peer' : kind === 'steer ended' ? null : activeTurnId
+      const inputVersion = 'a'.repeat(64)
+      const original = {
+        status,
+        activeTurnId,
+        inputVersion,
+        serialMessages: true,
+        lastAgentVersion: 'c'.repeat(64),
+      }
+      controls.controlStatusOverride = original
+      // The catalog may still show idle while H086 has already verified a running turn.
+      const { plan, planDialog, input, sections, update, writes } = await mount(ctx, {
+        thread: { planReportId: '1'.repeat(32) },
+      })
+      if (steering) plan.plan = { turnId: activeTurnId, steps: [{ step: '保留步骤', status: 'inProgress' }] }
+      await button(page.locator('.chat-header'), '工作计划').tap()
+      const request = button(planDialog, '更新计划')
+      const regenerate = button(planDialog, '重新生成计划')
+      const sent = []
+      const release = Promise.withResolvers()
+      await page.route(base + '/messages', async (route) => {
+        const body = route.request().postDataJSON()
+        sent.push(body)
+        await release.promise
+        await route.fulfill({
+          json: {
+            targetId: 'east',
+            epoch: versions.east.epoch,
+            threadId: 'shared',
+            operationId: body.operationId,
+            action: 'message',
+            state: 'confirmed',
+            reviewed: false,
+            updatedAt: 1,
+            accepted: true,
+          },
+        })
+      })
+      try {
+        if (kind === 'regenerate') page.once('dialog', (dialog) => dialog.accept())
+        const [post] = await Promise.all([
+          page.waitForRequest(base + '/messages'),
+          (kind === 'regenerate' ? regenerate : request).tap(),
+        ])
+        const body = post.postDataJSON()
+        assert.equal(body.expectedTurnId, activeTurnId)
+        assert.equal(body.inputVersion, inputVersion)
+        assert.ok(!body.followCurrent && body.text.includes('update_plan'))
+        await planDialog.getByText('正在发送计划请求').waitFor()
+        controls.controlStatusOverride = {
+          ...original,
+          status: nextTurn ? 'active' : 'idle',
+          activeTurnId: nextTurn,
+          inputVersion: kind === 'new reply only' ? inputVersion : 'b'.repeat(64),
+          lastAgentVersion: kind === 'new input only' ? original.lastAgentVersion : 'd'.repeat(64),
+        }
+        const [postflight] = await Promise.all([page.waitForResponse(base + '/control'), release.resolve()])
+        assert.equal((await postflight.json()).thread.activeTurnId, nextTurn)
+      } finally {
+        release.resolve()
+      }
+      const ended = planDialog.getByText(/本轮已结束，未收到/)
+      if (kind === 'turn replaced') {
+        await planDialog.locator('.plan-request:enabled').waitFor()
+        assert.equal(await ended.count(), 0)
+        assert.deepEqual(sections, ['plan'])
+      } else if (kind === 'clarification' || kind === 'steer ended') {
+        await ended.waitFor()
+        await planDialog.locator('.plan-request:enabled').waitFor()
+        assert.deepEqual(sections, ['plan', 'plan'])
+      } else {
+        await planDialog.getByText(/等待 Codex 上报/).waitFor()
+        await button(planDialog, '刷新').tap()
+        await planDialog.getByText('正在处理…').waitFor({ state: 'hidden' })
+        assert.equal(await ended.count(), 0)
+        assert.ok(await request.isDisabled())
+        if (steering) {
+          assert.ok(await regenerate.isDisabled())
+          update({ planReportId: '2'.repeat(32) })
+          await planDialog.getByText(/阶段和进度未变/).waitFor()
+          await planDialog.locator('.plan-request:enabled').waitFor()
+        }
+      }
+      assert.equal(sent.length, 1)
+      assert.deepEqual(writes, [])
+      assert.equal(await input.inputValue(), draft)
+    }, viewport),
+  )
+}
+
+test('Plan: local execution restrictions retain the draft, closing and management revocation discard it', () =>
+  withWorkspaceFixture(async (ctx) => {
+    const { page, targets, sessionRow } = ctx
+    const { preview, target, update, writes, sections } = await mount(ctx, { creationModes: true })
+    const create = button(target, '仅创建目标')
+    const start = button(target, '创建并开始')
+    const field = await preview()
+    await field.fill('保留未提交的目标')
+    update({ status: 'active', activeTurnId: 'other' })
+    await target.getByText('请等当前轮结束再开始。').waitFor({ timeout: 15000 })
+    assert.ok(await create.isDisabled())
+    assert.ok(await start.isDisabled())
+    assert.equal(await field.inputValue(), '保留未提交的目标')
+    await field.fill('执行受限仍可编辑')
+    update({ status: 'idle', activeTurnId: null })
+    await target.getByRole('button', { name: '仅创建目标', disabled: false }).waitFor({ timeout: 15000 })
+    assert.equal(await field.inputValue(), '执行受限仍可编辑')
+    await button(target, '关闭任务目标').tap()
+    await target.waitFor({ state: 'detached' })
+    await preview()
+    assert.equal(await field.inputValue(), proposal.text)
+    await field.fill('撤权后不得重现')
+    const east = targets.find((t) => t.id === 'east')
+    east.manageable = false
+    update({})
+    await sessionRow('项目 A').waitFor({ state: 'detached', timeout: 15000 })
+    assert.equal(await target.count(), 0)
+    east.manageable = true
+    update({})
+    await sessionRow('项目 A').locator('.thread-row').tap({ timeout: 15000 })
+    assert.equal(await target.count(), 0)
+    assert.deepEqual(sections, ['plan', 'goal', 'plan', 'goal'])
+    await preview()
+    assert.equal(await field.inputValue(), proposal.text)
+    assert.deepEqual(writes, [])
+    assert.deepEqual(ctx.commandWrites, [])
+  }, viewport))

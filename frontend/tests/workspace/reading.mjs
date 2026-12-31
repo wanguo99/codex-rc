@@ -1071,3 +1071,103 @@ for (const overlap of [true, false]) {
     }),
   )
 }
+
+test('INT-059: a layout clamp after returning to latest is not a second scroll gesture', () =>
+  withWorkspaceFixture(async (ctx) => {
+    const { page, sessionRow } = ctx
+    page.setDefaultTimeout(6000)
+    ctx.updateAttention(false, undefined, false)
+    await loginWorkspace(ctx)
+    await sessionRow('项目 A').locator('.thread-row').click()
+    const pane = page.locator('.transcript')
+    await pane.getByText('项目 A 最近消息', { exact: true }).waitFor()
+    const jump = page.getByRole('button', { name: '跳到最新消息' })
+    await pane.evaluate(async (el) => {
+      await document.fonts.ready
+      el.dispatchEvent(new WheelEvent('wheel', { deltaY: -200 }))
+      el.scrollTop -= 200
+      el.dispatchEvent(new Event('scroll'))
+    })
+    await jump.waitFor()
+    const geometry = await jump.evaluate(async (button) => {
+      const view = document.querySelector('.transcript')
+      const content = view.querySelector('.transcript-content')
+      const distance = () => view.scrollHeight - view.clientHeight - view.scrollTop
+      const before = distance()
+      button.click()
+      const initial = distance()
+      const top = view.scrollTop
+      // A collapsing editor enlarges the viewport and clamps the old scroll
+      // position before media finishes expanding the same frame.
+      document.querySelector('.chat .composer').style.display = 'none'
+      const clamp = top - view.scrollTop
+      content.style.paddingBottom = '128px'
+      const pending = distance()
+      view.dispatchEvent(new Event('scroll'))
+      for (let i = 0; i < 5; ++i) await new Promise(requestAnimationFrame)
+      return { before, initial, clamp, pending, after: distance() }
+    })
+    assert.ok(geometry.before >= 150 && geometry.initial < 4, JSON.stringify(geometry))
+    assert.ok(geometry.clamp > 0 && geometry.pending > 40, JSON.stringify(geometry))
+    assert.ok(geometry.after < 4, JSON.stringify(geometry))
+  }))
+
+test('INT-059: a lazy history thumbnail keeps its space when jumping back to live messages', () =>
+  withWorkspaceFixture(async (ctx) => {
+    const { page, sessionRow, controls } = ctx
+    page.setDefaultTimeout(7000)
+    ctx.updateAttention(false, undefined, false)
+    await loginWorkspace(ctx)
+    const image = await page.evaluate(() => document.createElement('canvas').toDataURL('image/jpeg'))
+    const preview = Promise.withResolvers()
+    const imageRead = Promise.withResolvers()
+    await page.route('**/assets/AttachmentPreview-*.js', async (route) => {
+      await preview.promise
+      return route.fallback()
+    })
+    await page.route('**/items/photo?*', async (route) => {
+      await imageRead.promise
+      await route.fulfill({ json: { text: '', totalLength: 0, nextOffset: null, images: [image] } })
+    })
+    const pane = page.locator('.transcript')
+    try {
+      await sessionRow('项目 A').locator('.thread-row').click()
+      await controls.waitForLiveSelection('east', 'shared')
+      await pane.getByText('项目 A 最近消息', { exact: true }).waitFor()
+      const photo = { id: 'photo', type: 'userMessage', text: '[image]', imageLines: [0] }
+      const anchor = { id: 'reply', type: 'agentMessage', text: '项目 A 最近消息' }
+      const patch = (...items) =>
+        sendLiveFrame(controls, true, [
+          { id: 'turn', status: 'inProgress', items: [anchor, photo, ...items] },
+        ])
+      patch()
+      const loading = pane.getByText('加载图片…', { exact: true })
+      await loading.waitFor()
+      await pane.evaluate(async (el) => {
+        await document.fonts.ready
+        el.dispatchEvent(new WheelEvent('wheel', { deltaY: -200 }))
+        el.scrollTop -= 200
+        el.dispatchEvent(new Event('scroll'))
+      })
+      const jump = page.getByRole('button', { name: '跳到最新消息' })
+      await jump.click()
+      const before = await pane.evaluate((el) => el.scrollHeight)
+      const chunk = page.waitForRequest('**/assets/AttachmentPreview-*.js')
+      imageRead.resolve()
+      await chunk
+      await loading.waitFor({ state: 'detached' })
+      assert.equal(await pane.evaluate((el) => el.scrollHeight), before)
+      preview.resolve()
+      await pane.getByRole('button', { name: '查看会话图片 1' }).waitFor()
+      patch({ id: 'after', type: 'agentMessage', text: '图片后的新回复' })
+      await pane.getByText('图片后的新回复', { exact: true }).waitFor()
+      const gap = await pane.evaluate(async (el) => {
+        for (let i = 0; i < 5; i++) await new Promise(requestAnimationFrame)
+        return el.scrollHeight - el.scrollTop - el.clientHeight
+      })
+      assert.ok(gap < 4, 'distance after reply: ' + gap)
+    } finally {
+      imageRead.resolve()
+      preview.resolve()
+    }
+  }))
