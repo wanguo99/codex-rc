@@ -66,6 +66,8 @@ pub struct Store {
     pub personal: SqlitePool,
     pub keys: Secrets,
     pub(crate) vault_version: i64,
+    /// Display hint only. The import receipt never grants connection authority.
+    pub(crate) imported_python: bool,
     _lock: Option<platform::InstanceLock>,
 }
 
@@ -511,6 +513,7 @@ impl Store {
         let path = dir.join(DB_FILE);
         let inspected = pool(&path, false, true).await?;
         let vault_version = Self::verify_installed(&inspected, &keys).await?;
+        let imported_python = present(&dir.join(upgrade::import::RECEIPT))?;
         web_rotation::load(&mut *inspected.acquire().await?, dir, &mut keys).await?;
         if let Some((setup, initial)) = pending {
             setup.verify_owner(&inspected).await?;
@@ -557,6 +560,7 @@ impl Store {
             personal,
             keys,
             vault_version,
+            imported_python,
             _lock: lock,
         })
     }

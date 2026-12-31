@@ -1624,7 +1624,11 @@ async fn view(State(app): State<App>, user: User, Path(target): Path<String>) ->
 }
 async fn status(State(app): State<App>, user: User, Path(target): Path<String>) -> Api {
     let t = targets::get(&app, &user, &target).await?;
-    Ok(Json(app.hub.show(&t)?))
+    let mut status = app.hub.show(&t)?;
+    if app.store.imported_python && status["state"] == "offline" && t.needs_import_verification() {
+        status["errorCode"] = json!("import_verification_required");
+    }
+    Ok(Json(status))
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

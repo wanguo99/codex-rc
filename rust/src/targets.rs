@@ -344,6 +344,16 @@ impl Target {
             && self.operation.is_some()
             && self.recovery.operation == self.operation
     }
+    // Python's default policy can have a successful attempt and a reusable
+    // credential without evidence binding them to a native account. The owner
+    // can still choose H075. Do not relabel a stop, failure or disabled policy.
+    pub(crate) fn needs_import_verification(&self) -> bool {
+        self.recovery.policy == "legacy"
+            && self.error.is_none()
+            && self.attempt_verified.is_some()
+            && self.saved_revision().is_some()
+            && !self.verified_credentials()
+    }
     // A login on a new device may follow an earlier failed authentication.
     // Its creation time and the last stop are checked in the admission transaction.
     pub fn login_candidate(&self) -> bool {

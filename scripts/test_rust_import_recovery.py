@@ -41,10 +41,14 @@ from test_rust_recovery_start import workspace
 from test_rust_saved import forget, metadata
 from test_rust_saved_selection import generated
 
+VERIFY_IMPORT = "import_verification_required"
+UNPROVEN = ("legacy", "retired", "explicit_legacy")
 CASES = (
     "retired",
     "switched",
     "legacy",
+    "explicit_legacy",
+    "legacy_stop",
     "enabled",
     "key",
     "identity",
@@ -197,12 +201,19 @@ async def legacy(root, port, binary, client, host, base, url, password):
     # triggers before and after the owner performs an explicit verification.
     await wait_disconnected(host)
     with start_rust(root, port, binary) as (_, cert, _):
-        check(success(await client.get(base + "/status"))["state"] == "offline", "idle restart")
+        status = success(await client.get(base + "/status"))
+        check(status["state"] == "offline" and status["errorCode"] == VERIFY_IMPORT, "idle restart")
         await workspace(client, url, cert)
         await asyncio.sleep(0.4)
         check(len(host.auth) == 1, "missing proof on restart E00")
         manual = await reconnect(client, base, "online")
-        check(manual["recoveryPolicy"] == "legacy" and len(host.auth) == 2, "H075 preserves policy")
+        check(
+            manual["recoveryPolicy"] == "legacy"
+            and manual["recoveryRevision"] == status["recoveryRevision"]
+            and manual["errorCode"] is None
+            and len(host.auth) == 2,
+            "H075 verifies once and preserves policy",
+        )
     await wait_disconnected(host)
     async with AsyncExitStack() as stack:
         with start_rust(root, port, binary) as (_, cert, _):
@@ -220,7 +231,8 @@ async def legacy(root, port, binary, client, host, base, url, password):
             )
         await wait_disconnected(host)
         with start_rust(root, port, binary) as (_, cert, _):
-            check(success(await fresh.get(base + "/status"))["state"] == "offline", "no automatic startup")
+            status = success(await fresh.get(base + "/status"))
+            check(status["state"] == "offline" and status["errorCode"] is None, "no automatic startup")
             await asyncio.sleep(0.4)
             check(len(host.auth) == 3, "GET after restart")
             await workspace(fresh, url, cert)
@@ -242,6 +254,15 @@ async def enroll(owner, host, db, case):
     check(not db.execute("SELECT 1 FROM target_recovery").fetchone(), "no default grant")
     if case == "disabled":
         await configure(owner, ready, "disabled")
+    elif case == "legacy_stop":
+        await disconnect(owner, base, host, ready)
+    elif case == "explicit_legacy":
+        enabled = await authorize(owner, host, db, ready, "password")
+        await configure(owner, enabled, "legacy")
+        proof = db.execute(
+            "SELECT policy,binding_digest,password_revision,operation_id FROM target_recovery"
+        ).fetchone()
+        check(proof == ("legacy", None, None, None), "explicit policy without native verification")
     elif case not in ("legacy", "retired"):
         await authorize(owner, host, db, ready, "password")
         if case == "stop":
@@ -300,9 +321,12 @@ async def check_restore(client, host, base, url, cert, case):
         else:
             status = success(response)
             check(status["state"] == "offline" and not status["connectionEpoch"], "no pending recovery")
-            check(status["manuallyDisconnected"] == (case == "stop"), "original stop intent")
+            check(status["manuallyDisconnected"] == (case in ("stop", "legacy_stop")), "original stop intent")
+            check(status["errorCode"] != VERIFY_IMPORT, "preserve owner intent or invalid credential")
             if case == "disabled":
                 check(status["recoveryPolicy"] == "disabled", "disabled stays disabled")
+            elif case == "legacy_stop":
+                check(status["recoveryPolicy"] == "legacy", "default stop remains independent of proof")
             else:
                 check(status["recoveryPolicy"] == "enabled", "owner's extended policy remains unchanged")
         check(not host.auth and not host.paths, "no eligible proof or permission")
@@ -335,7 +359,7 @@ async def exercise(root, binary, dist, host, case, listener):
     if case == "identity":
         host.account = "changed"
     host.paths.clear()
-    if case not in ("legacy", "retired"):
+    if case not in UNPROVEN:
         host.auth.clear()
     before = host.channels.opened
     async with AsyncExitStack() as stack:
@@ -349,9 +373,14 @@ async def exercise(root, binary, dist, host, case, listener):
             for key in ("user", "workspace"):
                 check(current[key]["id"] == identity[key]["id"], "same owner scope")
             check(current["deviceId"] != identity["deviceId"], "new authenticated device")
-            if case in ("legacy", "retired"):
+            if case in UNPROVEN:
+                offline = await settled(client, base, "offline")
                 check(
-                    (await settled(client, base, "offline"))["recoveryPolicy"] == "legacy", "default policy"
+                    offline["recoveryPolicy"] == "legacy"
+                    and offline["errorCode"] == VERIFY_IMPORT
+                    and not offline["manuallyDisconnected"]
+                    and not offline["connectionEpoch"],
+                    "missing proof needs owner verification",
                 )
                 await workspace(client, url, cert)
                 await asyncio.sleep(0.4)
@@ -369,7 +398,7 @@ async def exercise(root, binary, dist, host, case, listener):
                 await retired(client, host, base, url, cert, password)
             else:
                 await check_restore(client, host, base, url, cert, case)
-        if case == "legacy":
+        if case in ("legacy", "explicit_legacy"):
             await legacy(root, port, binary, client, host, base, url, password)
         if case in ("revoked", "legacy"):
             await wait_disconnected(host)
