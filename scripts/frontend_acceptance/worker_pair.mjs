@@ -85,16 +85,6 @@ async function run(base, fail = false) {
       return { status: response.status, body: await response.text() }
     }, s)
   const file = await get(path)
-  if (base === old && mode === 'rust') {
-    const responses = await Promise.all(['', 'login'].map((s) => get(base + s)))
-    check(
-      'central.blocked',
-      file.status === 404 && responses.every((r) => r.status === 404),
-      'Rust 旧工作线程、旧目录和旧登录入口均 404，历史安装路径阻塞',
-    )
-    await context.close()
-    return
-  }
   assert.equal(file.status, 200)
   assert.deepEqual(file.body, (await get('/sw.js')).body)
   stage = 'install'
