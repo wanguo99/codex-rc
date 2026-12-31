@@ -89,11 +89,28 @@ async function readTwice(page, row) {
           .filter((fn) => fn.functionName === 'markSeen' && fn.ranges[0].count > 0)
         if (marks.length) break
         if (Date.now() >= deadline) {
-          const viewport = await page.locator('.transcript').evaluate((el) => ({
-            visible: document.visibilityState === 'visible',
-            bottom: el.scrollHeight - el.clientHeight - el.scrollTop,
-          }))
-          console.error({ outcome, visit, scripts: scripts.size, offsets: [...offsets], viewport })
+          // Inspect completed reads only after timeout. Keep URLs and object IDs out of the log.
+          const diagnostic = await page.locator('.transcript').evaluate(
+            (el, paths) => ({
+              visible: document.visibilityState === 'visible',
+              bottom: el.scrollHeight - el.clientHeight - el.scrollTop,
+              reads: performance
+                .getEntriesByType('resource')
+                .flatMap(({ name, responseEnd, responseStatus }) => {
+                  const kind = paths[name.split('?')[0]]
+                  return kind ? [{ kind, end: Math.round(responseEnd), status: responseStatus }] : []
+                })
+                .sort((a, b) => a.end - b.end),
+            }),
+            {
+              [origin + '/api/v2/targets']: 'targets',
+              [base(beta) + '/operations']: 'operations',
+              [base(beta) + '/threads/' + thread + '/control']: 'control',
+              [base(beta) + '/threads/' + thread + '/transcript']: 'transcript',
+              [base(beta) + '/threads/' + thread + '/reading']: 'reading',
+            },
+          )
+          console.error({ outcome, visit, scripts: scripts.size, offsets: [...offsets], ...diagnostic })
           assert.fail('visible reply did not reach markSeen in ' + coordinator.path)
         }
         await page.evaluate(() => new Promise(requestAnimationFrame))

@@ -57,6 +57,10 @@ const assets = []
 const capabilities = []
 let hold
 let permit = false
+let identityFailures = 0
+page.on('requestfailed', (request) => {
+  if (request.url() === identity) identityFailures++
+})
 let blocked = false
 let posts = 0
 let sequence = 0
@@ -686,6 +690,17 @@ try {
 } catch (error) {
   const line = error.stack?.match(/rust_update_polling\.mjs:(\d+)/)?.[1]
   const states = await transitions().catch(() => [])
+  const display = await page
+    .evaluate(() => ({
+      covered: document.getElementById('app')?.inert,
+      notice: document.querySelector('.service-notice')?.dataset.state,
+      visibility: document.querySelector('.service-notice')
+        ? getComputedStyle(document.querySelector('.service-notice')).visibility
+        : null,
+      offline: !!document.querySelector('body > .login-shell button'),
+    }))
+    .catch(() => null)
+  console.error('Recovery state', label, name, identityFailures, JSON.stringify(display))
   const blockedWrite = await page
     .getByText(/连接状态待核对/)
     .count()

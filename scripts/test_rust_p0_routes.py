@@ -61,7 +61,7 @@ def batch_fixture(db, target, original, key):
             WHERE target_id=? AND batch_id=?""",
             (SAVED, item, member, target, batch),
         )
-    return batch, item
+    return batch, item, manifest, member
 
 
 async def inspect(host, actor, outsider, db, rust, key):
@@ -86,7 +86,7 @@ async def inspect(host, actor, outsider, db, rust, key):
 
     check(await eventually(waiting) == [ACTIVE], "only the attached fixture has a pending approval")
     check((await outsider.get(base + "/pending")).status_code == 404, "foreign pending")
-    batch, item = batch_fixture(db, ident, original, key)
+    batch, item, manifest, member = batch_fixture(db, ident, original, key)
     path = base + "/batches/" + batch
     check((await outsider.get(path)).status_code == 404, "foreign batch")
     before = db.execute("SELECT * FROM central_operations").fetchall()
@@ -97,7 +97,7 @@ async def inspect(host, actor, outsider, db, rust, key):
     check([(i["operationId"], i["state"]) for i in view["items"]] == [(item, "skipped")], "reference member")
     check((await actor.get(base + "/batches/" + str(uuid4()))).status_code == 404, "missing batch")
     # Reproduce the old fixture separately. Neither fingerprint belongs to
-    # this manifest. Rust must not disclose members of a corrupted batch.
+    # this manifest. Neither service may disclose members of a corrupted batch.
     with db:
         for table in ("central_batches", "central_batch_members"):
             db.execute(
@@ -105,10 +105,23 @@ async def inspect(host, actor, outsider, db, rust, key):
                 (original, batch),
             )
     damaged = await actor.get(path)
-    if rust:
-        check(damaged.status_code == 404 and "items" not in damaged.json(), "damaged manifest disclosed")
-    else:
-        check(success(damaged) == view, "reference damaged manifest behavior")
+    check(
+        damaged.status_code == 404
+        and damaged.json().get("code") == "HTTP_404"
+        and "items" not in damaged.json(),
+        "damaged manifest disclosed",
+    )
+    with db:
+        for table, fingerprint in (("central_batches", manifest), ("central_batch_members", member)):
+            check(
+                db.execute(
+                    f"UPDATE {table} SET fingerprint=? WHERE target_id=? AND batch_id=?",
+                    (fingerprint, ident, batch),
+                ).rowcount
+                == 1,
+                "restore one fixture row",
+            )
+    check(success(await actor.get(path)) == view, "restored manifest changed")
     check(db.execute("SELECT * FROM central_operations").fetchall() == before, "receipt mutation")
     check(not host.calls("thread/archive") and not host.responses, "unexpected dispatch")
     print(

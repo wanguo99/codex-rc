@@ -16,7 +16,11 @@ def version(view):
     return dict(scope=view["scope"], revision=view["revision"], connectionEpoch=view["epoch"])
 
 
-async def exercise(c, peer, left, right, central):
+def account_change_detail(binary):
+    return "账户作用域已变化。" if binary else "原生账号已变化，请重新连接。"
+
+
+async def exercise(c, peer, left, right, central, binary):
     hosts = (left, right)
     paths = []
     for h in hosts:
@@ -268,7 +272,7 @@ async def exercise(c, peer, left, right, central):
         check(
             r.status_code == 409
             and r.json()["code"] == "STALE_SCOPE"
-            and r.json()["detail"] == "账户作用域已变化。"
+            and r.json()["detail"] == account_change_detail(binary)
             and len(right.calls("account/read")) > n
             and snapshot() == before,
             ("first account changed", r.status_code, r.json().get("detail")),
@@ -319,7 +323,7 @@ async def pair(root, binary, dist, port):
 
 async def order(root, binary, dist, port):
     async with pair(root, binary, dist, port) as (c, peer, left, right, central, _):
-        await exercise(c, peer, left, right, central)
+        await exercise(c, peer, left, right, central, binary)
 
 
 def rows(central):

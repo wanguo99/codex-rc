@@ -7,7 +7,7 @@ import sqlite3
 
 from rust_diff import check
 from rust_fixture import success
-from test_rust_order import pair, prepare, read_views, revisions, rows
+from test_rust_order import account_change_detail, pair, prepare, read_views, revisions, rows
 from test_rust_preference_wait import busy, close_events
 from test_rust_workspace_frames import count, first, main, ping, stream
 
@@ -57,7 +57,7 @@ async def order_while_busy(c, hosts, central, body, binary, kind):
     expected = (
         (404, "HTTP_404", "运行环境或登记记录不可用。")
         if kind == "revoke"
-        else (409, "STALE_SCOPE", "账户作用域已变化。")
+        else (409, "STALE_SCOPE", account_change_detail(binary))
     )
     check(actual == expected, (kind, "order refusal", actual[:2]))
     probes = delta("account/read")
@@ -95,10 +95,8 @@ def race(kind):
             views, body = await prepare(c, peer, left, right)
             success(await c.get("appearance"))  # Initialize the Python personal store before locking it.
             check(not rows(central), "fresh pair")
-            # On an account mismatch Python retains the connection with a new
-            # preference scope. Rust retires it. A revoked binding leaves both feeds.
-            retained = kind == "account" and not binary
-            visible = views if retained else views[:1]
+            # Revocation and a change of verified account both retire the old epoch.
+            visible = views[:1]
             async with stream(peer, state) as ws:
                 baseline = await first(ws)
                 check(set(baseline) == {v["targetId"] for v in views}, "two live targets")
@@ -115,14 +113,16 @@ def race(kind):
             check(counters == [0] * len(visible), "no preference notification")
             fresh = await read_views(peer, visible)
             check(fresh[0] == views[0], "first target unchanged")
-            if retained:
-                check(fresh[1] == views[1] | {"scope": fresh[1]["scope"]}, "no second target write")
-                check(fresh[1]["scope"] and fresh[1]["scope"] != views[1]["scope"], "new Python scope")
+            retired = await peer.get(f"targets/{views[1]['targetId']}/preferences")
+            check(
+                retired.status_code == (404 if kind == "revoke" else 409) and "data" not in retired.json(),
+                "retired connection disclosed preferences",
+            )
             check(
                 not any(h.calls("thread/resume") or h.calls("turn/start") for h in (left, right)), "no writes"
             )
             check(not rows(central), "no delayed write after unlocking")
-            print("preferencesRevision", counters, "second target", "new scope" if retained else "absent")
+            print("preferencesRevision", counters, "second target", "absent")
 
     return run
 
