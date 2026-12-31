@@ -362,5 +362,20 @@ class StatusTests(unittest.TestCase):
             receipts.verify_log(text, STAMP, "online", suite)
 
 
+class AuditWarning(unittest.TestCase):
+    def test_preserve_bounded_exception(self):
+        body = 'Found 1 known vulnerability in 1 package\n[["pillow", "13.0.0", "CVE-2026-137940", []]]\n::warning::Pillow 13.0.0 CVE-2026-137940 remains open. Linux builds exclude ImageMath. Exception expires 2027-01-15 UTC.'
+        self.assertTrue(receipts.audit_finding(body)["open"])
+        for changed in (
+            "",
+            body + "\n" + body,
+            body.replace("ImageMath", "other"),
+            body.replace("2027-01-15", "2028-01-15"),
+            body.replace("13.0.0", "14.0.0"),
+        ):
+            with self.assertRaises(ValueError):
+                receipts.audit_finding(changed)
+
+
 if __name__ == "__main__":
     unittest.main()

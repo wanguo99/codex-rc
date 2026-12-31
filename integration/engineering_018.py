@@ -278,6 +278,36 @@ def rust_counts(text):
     return dict(total=516, passed=512, ignored=ignored, names=key(sorted(statuses)))
 
 
+# These are the findings observed in the frozen 018 logs, not a waiver for new builds.
+FINDING = dict(
+    package="pillow",
+    version="13.0.0",
+    id="CVE-2026-137940",
+    fixes=[],
+    excluded="ImageMath",
+    expiresUTC="2027-01-15",
+    open=True,
+)
+
+
+def audit_finding(text):
+    lines = text.splitlines()
+    observed = [i for i, v in enumerate(lines) if re.match(r"^Found .*known vulnerabilit", v)]
+    require(len(observed) == 1, "Reassess changed audit findings")
+    i = observed[0]
+    require(
+        lines[i : i + 3]
+        == [
+            "Found 1 known vulnerability in 1 package",
+            '[["pillow", "13.0.0", "CVE-2026-137940", []]]',
+            "::warning::Pillow 13.0.0 CVE-2026-137940 remains open. Linux builds exclude ImageMath. Exception expires 2027-01-15 UTC.",
+        ]
+        and sum(line.startswith("::warning::") for line in lines) == 1,
+        "Unexpected 018 advisory or exception",
+    )
+    return dict(FINDING)
+
+
 def verify_log(text, stamp, mode, suites):
     lines = text.splitlines()
     expected = (
@@ -346,6 +376,9 @@ def verify_log(text, stamp, mode, suites):
     require(
         not errors and TRUST not in lines and re.fullmatch(r"test-backend/python-test [0-9.]+s", lines[-1]),
         "Unfinished backend",
+    )
+    suites["backend"]["audit"]["finding"] = audit_finding(
+        text.split("======== build-test-backend ========\n", 1)[1]
     )
     return 0
 
@@ -613,6 +646,13 @@ def check_export(report, groups):
             require(row["inherited"].items() <= previous.items(), "Unknown or changed inherited archive")
             if group in "CD":
                 expect(row["suites"]["backend"]["rust"], total=516, passed=512, ignored=IGNORED)
+            if row["mode"] in ("online", "backend"):
+                expect(
+                    row["suites"]["backend"].get("audit", {}),
+                    scanner="pip-audit",
+                    status="verified",
+                    finding=FINDING,
+                )
             check_archive(row)
             seen.add(row["run"])
             previous[row["run"]] = row["archive"]

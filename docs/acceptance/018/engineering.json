@@ -1,0 +1,1043 @@
+{
+  "batch": "6a8307a74bd44900a0c20c5c0cc4cd73",
+  "groups": {
+    "A": [
+      {
+        "archive": "979c4e7dfaa4f763a8e2ac87d7cd729dd8766586301935d35f35856a5c5eb56e",
+        "baseImage": "sha256:73d4dbfbeb93e5ddac3dfc0d0e3eebb5c961f9a1c02000da265c019569884b42",
+        "batch": "1c2ae454f4bd478faa2fe8675fc4e56f",
+        "binaryBytes": 48885208,
+        "binarySha256": "c2cd1d6f3df91e46d4ecbced03beac8277d1f19c4d711d807167ae556215969e",
+        "cacheHit": false,
+        "cacheKey": "bc10c31edf528d977a85032d8abd3dad15ab22a764cac3a4ae1c165cc848b64c",
+        "exit": 2,
+        "files": {
+          "config-origin-backend-origin-frontend": null,
+          "config-origin-backend-origin-frontend/backend.json": "77ef5ae7493d8fcd67d7e699e547585e7cf41fa52be716bdc7d47fac3094c541",
+          "config-origin-backend-origin-frontend/builder-backend.json": "b3e954fcae2ad7b34a9f7c6667af4d5b6db0cb72ae983e097dfa4d771c7d3bda",
+          "config-origin-backend-origin-frontend/builder.json": "821631a142482f633aec45ae61b12bad5fb36e96f1718a08762ee803b8c1d134",
+          "config-origin-backend-origin-frontend/frontend.json": "c24d419c6a4b866bd2a8c32d1f5bb6982902f7986df5d6d79018c7d000385e0c",
+          "config-origin-backend-origin-frontend/inputs.json": "95568bcd4d4dc6eb953223fcdfe856fa00d869df1866c967a0ec6e3c07188317",
+          "config-origin-backend-origin-frontend/test-contract": null,
+          "config-origin-backend-origin-frontend/test-contract.json": "ee7420fdf85b728859c0a4e65190ffbf61451c965636c8057c621314701a3150",
+          "config-origin-backend-origin-frontend/test-contract/contracts.json": "ba52879e2b23560d56fd25424d731dbbf11fbf4c410f4fc66ee4ceab155c982e",
+          "config-origin-backend-origin-frontend/test-framework.json": "dad7a268be25946fddd91695eaeb3c2a7a82e2b759f496d032cdb31ed06af739",
+          "config-origin-backend-origin-frontend/test-frontend": null,
+          "config-origin-backend-origin-frontend/test-frontend.json": "07205f7419c76bbd252431d5f194d16f109e2eee18ebd531c23cac8f3b1b30a9",
+          "config-origin-backend-origin-frontend/test-integration": null,
+          "config-origin-backend-origin-frontend/test-integration.json": "4cd7d8c0741dc73e48e9edb4682ded0f37f14fe2924b59ee55b556b9c78e895c",
+          "config-origin-backend-origin-frontend/test-integration/integration.json": "f3c3d63b8ba1a977160da9be2ee3f1ec8047f74f83d6a2bafdaf8caabc24e8a3"
+        },
+        "frontendFiles": 221,
+        "frontendSha256": "a8befdeb63be5902d46069929efdcbfde8700d47534dd25c469a78262907970e",
+        "group": "A",
+        "image": "sha256:73d4dbfbeb93e5ddac3dfc0d0e3eebb5c961f9a1c02000da265c019569884b42",
+        "inherited": {},
+        "kind": "initial",
+        "locks": {
+          "frontend/package-lock.json": "4ef7392044e768613e687427022c658b3706a6d12358720e3fc9c1341c38a42d",
+          "frontend/package.json": "4395dc25c0edd2fbe10cf6a4ef7c23400f8c8225bab0273c14b8376d2c6d7f83",
+          "requirements-dev.txt": "ab2d18234d55b73caec08aafe1070ee19ccbb18b66a6c534e2f829a356064439",
+          "requirements-package-probe.txt": "6563a4c9072388d280deea48cd2762b9a0ad4e1c8d5e4b3667c635aee8d05d7c",
+          "requirements-test.txt": "2a621d1129c098a051f7eb558af7fe4cbda7d0dd7fb0ccab6d39067f9eceaa19",
+          "requirements.lock": "ffcef309b365a3502fe9c91bd72bb2128ee026e2ea08caf4a211d6bc5e8f87ea"
+        },
+        "log": "3bf90f1ca9e5a32b521745a709970ff123653fdafd12e675654b62753acc389a",
+        "matrix": "6a8307a74bd44900a0c20c5c0cc4cd73",
+        "mode": "offline",
+        "prepare": "424eeeaef454828582a167d134c929aa006cd904c712f31aadc203994e013c95",
+        "profile": "config-origin-backend-origin-frontend",
+        "run": "20261231T175810Z-d9c41d66f49848238ace9acaaffd500a",
+        "sameBinary": true,
+        "seconds": {
+          "backend": 65.707,
+          "frontend": 38.948,
+          "test-integration": 36.693
+        },
+        "snapshot": "0388d1ec01b5e85753353ec2d57333e724c8a5d1d87c2b28950993b95c8adf7b",
+        "suites": {
+          "backend": {
+            "status": "not-run"
+          },
+          "contract": {
+            "reports": {
+              "contracts.json": "ba52879e2b23560d56fd25424d731dbbf11fbf4c410f4fc66ee4ceab155c982e"
+            },
+            "seconds": 19.131,
+            "status": "verified"
+          },
+          "framework": {
+            "reports": {},
+            "seconds": 17.885,
+            "status": "verified"
+          },
+          "frontend": {
+            "exit": 2,
+            "notRun": [
+              "browser",
+              "frontend-tests",
+              "backend"
+            ],
+            "reports": {},
+            "seconds": 18.57,
+            "status": "incomplete"
+          },
+          "integration": {
+            "reports": {
+              "integration.json": "f3c3d63b8ba1a977160da9be2ee3f1ec8047f74f83d6a2bafdaf8caabc24e8a3"
+            },
+            "seconds": 36.693,
+            "status": "verified"
+          }
+        },
+        "versions": "ab01798d1506aa6d673979c6ebf9b2bf8152798bcfa71e66fa845b93920ad311"
+      },
+      {
+        "archive": "9a83d2501259c305383b5a283932da7dec13f37eeb0aa0312158cb0a24be15fb",
+        "baseImage": "sha256:73d4dbfbeb93e5ddac3dfc0d0e3eebb5c961f9a1c02000da265c019569884b42",
+        "batch": "1c2ae454f4bd478faa2fe8675fc4e56f",
+        "binaryBytes": 48885208,
+        "binarySha256": "c2cd1d6f3df91e46d4ecbced03beac8277d1f19c4d711d807167ae556215969e",
+        "cacheHit": true,
+        "cacheKey": "bc10c31edf528d977a85032d8abd3dad15ab22a764cac3a4ae1c165cc848b64c",
+        "exit": 0,
+        "files": {
+          "config-origin-backend-origin-frontend": null,
+          "config-origin-backend-origin-frontend/backend.json": "7ebd722a529dfff488b518ba601474644d12485e5db9c0e09836d12194076f0e",
+          "config-origin-backend-origin-frontend/builder-backend.json": "e119999e22a4ab6cbedb68e9e3bab749e8c99846c1b2ce51c6146d1dd23af5e4",
+          "config-origin-backend-origin-frontend/builder.json": "8e5573e8759ef4eeb986302264bc33b49312f5d9bd91b832b5f637e02a0d6244",
+          "config-origin-backend-origin-frontend/frontend.json": "f6a3ced4374c003da4877ce1bf5d566dede44c41532855dca07ce9cb1e4bf396",
+          "config-origin-backend-origin-frontend/inputs.json": "becd463fda09a121b0c3a6490f3cc1881d70e615d264b34523ac891bfc7a9328",
+          "config-origin-backend-origin-frontend/test-backend": null,
+          "config-origin-backend-origin-frontend/test-backend.json": "df40b77f381f155195592f563064c1fb8d963d9effbe215264976cf9c6ba56f8",
+          "config-origin-backend-origin-frontend/test-backend/audit.json": "f39d2b3ab73a438c97c42de1274c918eb2e4d43f8083abf1de5628a6cf8518d9",
+          "config-origin-backend-origin-frontend/test-backend/python-tests.json": "2384d82fce04433370e71094557f42c0c9e81b880facf21c3422bef9727c6cce",
+          "config-origin-backend-origin-frontend/test-contract": null,
+          "config-origin-backend-origin-frontend/test-contract.json": "7823fcccb841d3b94ee4da57e997ddead5fa71fda59e213a0eca9dbd0f6d519f",
+          "config-origin-backend-origin-frontend/test-contract/contracts.json": "ba52879e2b23560d56fd25424d731dbbf11fbf4c410f4fc66ee4ceab155c982e",
+          "config-origin-backend-origin-frontend/test-framework.json": "614631e39264b3de978b046cd5c4d0da17a0a8afb5cef95cca28f41a3eb68fc3",
+          "config-origin-backend-origin-frontend/test-frontend": null,
+          "config-origin-backend-origin-frontend/test-frontend.json": "474d8ae866084fb77d596b17f57642b012f88efc54053b5ea856d92aa42f5bb7",
+          "config-origin-backend-origin-frontend/test-frontend/audit.json": "d2893ca316b63412997b4443ac22a42d36619d796428b9ac4b4252c28b801cde",
+          "config-origin-backend-origin-frontend/test-frontend/browser.log": "e174658c5592d0d65786e9c216f1d86fc6fa370031b00a535e1511bc2a15ac04",
+          "config-origin-backend-origin-frontend/test-frontend/operations.tap": "50ba72e550326f0abf2943a88dccba17331e3a8375c8bc955d5004dae6edd7a5",
+          "config-origin-backend-origin-frontend/test-frontend/workspace-domains.tap": "827c5a3a85930761738a0ae8e809b779e62b92e18e0b7bead04b6f23c3466c83",
+          "config-origin-backend-origin-frontend/test-integration": null,
+          "config-origin-backend-origin-frontend/test-integration.json": "d8b9ccd75bdcc069f66d7e397cc3351706d42bd70ecc0463b89d202c9735eea1",
+          "config-origin-backend-origin-frontend/test-integration/integration.json": "2f892c53524f2207916b320b23233d9341e9822acc060a268957a97b94a167ac"
+        },
+        "frontendFiles": 221,
+        "frontendSha256": "a8befdeb63be5902d46069929efdcbfde8700d47534dd25c469a78262907970e",
+        "group": "A",
+        "image": "sha256:73d4dbfbeb93e5ddac3dfc0d0e3eebb5c961f9a1c02000da265c019569884b42",
+        "inherited": {
+          "20261231T175810Z-d9c41d66f49848238ace9acaaffd500a": "979c4e7dfaa4f763a8e2ac87d7cd729dd8766586301935d35f35856a5c5eb56e"
+        },
+        "kind": "registry",
+        "locks": {
+          "frontend/package-lock.json": "4ef7392044e768613e687427022c658b3706a6d12358720e3fc9c1341c38a42d",
+          "frontend/package.json": "4395dc25c0edd2fbe10cf6a4ef7c23400f8c8225bab0273c14b8376d2c6d7f83",
+          "requirements-dev.txt": "ab2d18234d55b73caec08aafe1070ee19ccbb18b66a6c534e2f829a356064439",
+          "requirements-package-probe.txt": "6563a4c9072388d280deea48cd2762b9a0ad4e1c8d5e4b3667c635aee8d05d7c",
+          "requirements-test.txt": "2a621d1129c098a051f7eb558af7fe4cbda7d0dd7fb0ccab6d39067f9eceaa19",
+          "requirements.lock": "ffcef309b365a3502fe9c91bd72bb2128ee026e2ea08caf4a211d6bc5e8f87ea"
+        },
+        "log": "998914c34384dfa1633af757f4ca24aadb289bbaf40e609a42d7dca724a669ca",
+        "matrix": "6a8307a74bd44900a0c20c5c0cc4cd73",
+        "mode": "online",
+        "profile": "config-origin-backend-origin-frontend",
+        "run": "20261231T184225Z-7fad3e7d603847d9ad03a07f59f95760",
+        "sameBinary": true,
+        "seconds": {
+          "backend": 63.624,
+          "frontend": 0.08,
+          "test-integration": 36.616
+        },
+        "snapshot": "0388d1ec01b5e85753353ec2d57333e724c8a5d1d87c2b28950993b95c8adf7b",
+        "suites": {
+          "backend": {
+            "audit": {
+              "attempts": 1,
+              "finding": {
+                "excluded": "ImageMath",
+                "expiresUTC": "2027-01-15",
+                "fixes": [],
+                "id": "CVE-2026-137940",
+                "open": true,
+                "package": "pillow",
+                "version": "13.0.0"
+              },
+              "scanner": "pip-audit",
+              "status": "verified"
+            },
+            "python": {
+              "moduleDigest": "1475a7f4d5ccfb10c015c076af2b0f0f3108862d333149fcb5c74494e73b0115",
+              "modules": 104,
+              "skipped": 10,
+              "tests": 1014
+            },
+            "reports": {
+              "audit.json": "f39d2b3ab73a438c97c42de1274c918eb2e4d43f8083abf1de5628a6cf8518d9",
+              "python-tests.json": "2384d82fce04433370e71094557f42c0c9e81b880facf21c3422bef9727c6cce"
+            },
+            "seconds": 301.115,
+            "status": "verified"
+          },
+          "contract": {
+            "reports": {
+              "contracts.json": "ba52879e2b23560d56fd25424d731dbbf11fbf4c410f4fc66ee4ceab155c982e"
+            },
+            "seconds": 19.645,
+            "status": "verified"
+          },
+          "framework": {
+            "reports": {},
+            "seconds": 18.065,
+            "status": "verified"
+          },
+          "frontend": {
+            "audit": {
+              "attempts": 1,
+              "scanner": "npm",
+              "status": "verified"
+            },
+            "browserChecks": 18,
+            "browserDigest": "c71ceb17dea120d05bed91be7bf4393ad7a5e7dfa9baceca766f40a016910476",
+            "reports": {
+              "audit.json": "d2893ca316b63412997b4443ac22a42d36619d796428b9ac4b4252c28b801cde",
+              "browser.log": "e174658c5592d0d65786e9c216f1d86fc6fa370031b00a535e1511bc2a15ac04",
+              "operations.tap": "50ba72e550326f0abf2943a88dccba17331e3a8375c8bc955d5004dae6edd7a5",
+              "workspace-domains.tap": "827c5a3a85930761738a0ae8e809b779e62b92e18e0b7bead04b6f23c3466c83"
+            },
+            "seconds": 1686.605,
+            "status": "verified",
+            "tap": {
+              "operations": {
+                "cancelled": 0,
+                "fail": 0,
+                "pass": 66,
+                "skipped": 0,
+                "tests": 66,
+                "todo": 0
+              },
+              "workspace-domains": {
+                "cancelled": 0,
+                "fail": 0,
+                "pass": 429,
+                "skipped": 0,
+                "tests": 429,
+                "todo": 0
+              }
+            }
+          },
+          "integration": {
+            "reports": {
+              "integration.json": "2f892c53524f2207916b320b23233d9341e9822acc060a268957a97b94a167ac"
+            },
+            "seconds": 36.616,
+            "status": "verified"
+          }
+        },
+        "versions": "ab01798d1506aa6d673979c6ebf9b2bf8152798bcfa71e66fa845b93920ad311"
+      }
+    ],
+    "B": [
+      {
+        "archive": "648f5da91dd68bf402197960b3c0c9ce14a828d88c7e6a0f0e7ede63e55f7b63",
+        "baseImage": "sha256:73d4dbfbeb93e5ddac3dfc0d0e3eebb5c961f9a1c02000da265c019569884b42",
+        "batch": "168029f0f9bb46ff9c8ea7dd3ba186fc",
+        "binaryBytes": 48950696,
+        "binarySha256": "caa36ae3e42c9e44f95c1742f128c618fd7c3c57482cc6dea1bac5a9331f1f24",
+        "cacheHit": false,
+        "cacheKey": "82e271f87939f78a397c51c9a34fc40cc048e79fe42aa76c7ff8e3ceab4fad9a",
+        "exit": 2,
+        "files": {
+          "config-origin-backend-rust-frontend": null,
+          "config-origin-backend-rust-frontend/backend.json": "12121ff3968128677722337e4459ac8b69d33205c511f98d325e7c2dbb73c1f3",
+          "config-origin-backend-rust-frontend/builder-backend.json": "317321539ad83d91583015c414a74553f2110b6fcf99fce540f66868f05edca6",
+          "config-origin-backend-rust-frontend/builder.json": "1fba6ca1d9d9817e716ada86c72d6a5702c14623ebb0d0b46ddb981d22e28397",
+          "config-origin-backend-rust-frontend/frontend.json": "0792082ab4b7ac503d62c4886655448a2a6c51f0c661eb286dc7cb54102c6d4f",
+          "config-origin-backend-rust-frontend/inputs.json": "381a2177e1631b2a7bb495e483e83349b5e78a905b3c7d6432bb3dcaa6a0e7a3",
+          "config-origin-backend-rust-frontend/test-contract": null,
+          "config-origin-backend-rust-frontend/test-contract.json": "59a93871bafb7559366274cb1071fa374d2e0df0db1b2dbbc73b176538e457a0",
+          "config-origin-backend-rust-frontend/test-contract/contracts.json": "ba52879e2b23560d56fd25424d731dbbf11fbf4c410f4fc66ee4ceab155c982e",
+          "config-origin-backend-rust-frontend/test-framework.json": "a00cd8e1b22c070e38c72ce50d1bfd355ac6f6096e12fba540b2d588ec823188",
+          "config-origin-backend-rust-frontend/test-frontend": null,
+          "config-origin-backend-rust-frontend/test-frontend.json": "8161f1fb3485955929ccb0f58c2b4a407b60905f4881121761159fb64edb104f",
+          "config-origin-backend-rust-frontend/test-integration": null,
+          "config-origin-backend-rust-frontend/test-integration.json": "122059b7a053e97f97f6732f8ba61fda92c9782c38c80dc8b257de1fb7c89c55",
+          "config-origin-backend-rust-frontend/test-integration/integration.json": "65a96ec72d33cb4e9de7c9289aff8dc586235be72c364a5e586f3d3525810f5a"
+        },
+        "frontendFiles": 286,
+        "frontendSha256": "1cefe8f696fd037756d8cfe26f8fc033aff91a00c662a621011dc5cabbd7dd92",
+        "group": "B",
+        "image": "sha256:73d4dbfbeb93e5ddac3dfc0d0e3eebb5c961f9a1c02000da265c019569884b42",
+        "inherited": {},
+        "kind": "initial",
+        "locks": {
+          "requirements-dev.txt": "ab2d18234d55b73caec08aafe1070ee19ccbb18b66a6c534e2f829a356064439",
+          "requirements-package-probe.txt": "6563a4c9072388d280deea48cd2762b9a0ad4e1c8d5e4b3667c635aee8d05d7c",
+          "requirements-test.txt": "2a621d1129c098a051f7eb558af7fe4cbda7d0dd7fb0ccab6d39067f9eceaa19",
+          "requirements.lock": "ffcef309b365a3502fe9c91bd72bb2128ee026e2ea08caf4a211d6bc5e8f87ea",
+          "rust-frontend/package-lock.json": "b3a3a66c6fb7ebc66e94da8c53206f93501e657d2579002ac05a1eaf503488e7",
+          "rust-frontend/package.json": "43bf7cf7c2f15e6219405cc6647e8580b9d973d78d493fe19b1209cf96c19681"
+        },
+        "log": "c6a331e2b240b9799b03b60f417d337b3025b823817ecc5728fac1331d41bf56",
+        "matrix": "6a8307a74bd44900a0c20c5c0cc4cd73",
+        "mode": "offline",
+        "prepare": "5058e01294f1877c0b276fb6e7e84bfcfb7477f239c9e3b2193edcbe28145774",
+        "profile": "config-origin-backend-rust-frontend",
+        "run": "20261231T180145Z-ef8fd958043c4a32a24c5cd5ac95d7df",
+        "sameBinary": true,
+        "seconds": {
+          "backend": 67.702,
+          "frontend": 64.699,
+          "test-integration": 42.664
+        },
+        "snapshot": "20a80445d40d5afd11a183936017e2b72fea76c6fdce2602cb1109773925c84b",
+        "suites": {
+          "backend": {
+            "status": "not-run"
+          },
+          "contract": {
+            "reports": {
+              "contracts.json": "ba52879e2b23560d56fd25424d731dbbf11fbf4c410f4fc66ee4ceab155c982e"
+            },
+            "seconds": 23.475,
+            "status": "verified"
+          },
+          "framework": {
+            "reports": {},
+            "seconds": 17.654,
+            "status": "verified"
+          },
+          "frontend": {
+            "exit": 2,
+            "notRun": [
+              "browser",
+              "frontend-tests",
+              "backend"
+            ],
+            "reports": {},
+            "seconds": 20.064,
+            "status": "incomplete"
+          },
+          "integration": {
+            "reports": {
+              "integration.json": "65a96ec72d33cb4e9de7c9289aff8dc586235be72c364a5e586f3d3525810f5a"
+            },
+            "seconds": 42.664,
+            "status": "verified"
+          }
+        },
+        "versions": "033471db79c95b12ddba19e66a92d96d42acb50ce7673f82f31c308ac7525112"
+      },
+      {
+        "archive": "a64a3355be3b1345d3f76934589f2c68c75f8767599b415c2b10d6db3a3da0f5",
+        "baseImage": "sha256:73d4dbfbeb93e5ddac3dfc0d0e3eebb5c961f9a1c02000da265c019569884b42",
+        "batch": "168029f0f9bb46ff9c8ea7dd3ba186fc",
+        "binaryBytes": 48950696,
+        "binarySha256": "caa36ae3e42c9e44f95c1742f128c618fd7c3c57482cc6dea1bac5a9331f1f24",
+        "cacheHit": true,
+        "cacheKey": "82e271f87939f78a397c51c9a34fc40cc048e79fe42aa76c7ff8e3ceab4fad9a",
+        "exit": 1,
+        "files": {
+          "config-origin-backend-rust-frontend": null,
+          "config-origin-backend-rust-frontend/backend.json": "224357cc52f93bb684cd8eae096620a317c38163b4fbeaa41639f311fdc3f345",
+          "config-origin-backend-rust-frontend/builder-backend.json": "71baafd810b0094b6cc277cfe719d528813f9fc7de3b2df7916e3b6ae007429c",
+          "config-origin-backend-rust-frontend/builder.json": "32893be09dd1424471082763bec8b3f98ae33ad9d9fb134e3fbcb4537628bb00",
+          "config-origin-backend-rust-frontend/frontend.json": "68f4802a170db7a881444798acab32c450cc3c87b9a1459abe4cfe4afc843eb8",
+          "config-origin-backend-rust-frontend/inputs.json": "83e49de692cec5cb39bfe4a261d179728f4c1df0b9adec1d25580571876909a6",
+          "config-origin-backend-rust-frontend/test-contract": null,
+          "config-origin-backend-rust-frontend/test-contract.json": "99c1618f5ce57259971708e2efd8cfa4ae07008cba3bd0affe246e01ffdaf3f7",
+          "config-origin-backend-rust-frontend/test-contract/contracts.json": "ba52879e2b23560d56fd25424d731dbbf11fbf4c410f4fc66ee4ceab155c982e",
+          "config-origin-backend-rust-frontend/test-framework.json": "2039a04ac3f6333cabaf2043e200770cc0c43ae48efe827b7cffc0ef86fcd87e",
+          "config-origin-backend-rust-frontend/test-frontend": null,
+          "config-origin-backend-rust-frontend/test-frontend.json": "cc5584f75dddd6f21b48541fd68cff5cc7e31d7d8b5cec0126cdf25033757c64",
+          "config-origin-backend-rust-frontend/test-frontend/audit.json": "ba7553e3e2f06a721151fd8301af2687b471b0a7b7dda93616a1308c0404f91e",
+          "config-origin-backend-rust-frontend/test-integration": null,
+          "config-origin-backend-rust-frontend/test-integration.json": "8600dae1193e2b68fbda4fcf26b95d6d1e52ad9034ff6d2d06128c76b571cec5",
+          "config-origin-backend-rust-frontend/test-integration/integration.json": "2aaaa45e687560730b31efffce283106458da3eb50258d2901145457531687d4"
+        },
+        "frontendFiles": 286,
+        "frontendSha256": "1cefe8f696fd037756d8cfe26f8fc033aff91a00c662a621011dc5cabbd7dd92",
+        "group": "B",
+        "image": "sha256:73d4dbfbeb93e5ddac3dfc0d0e3eebb5c961f9a1c02000da265c019569884b42",
+        "inherited": {
+          "20261231T180145Z-ef8fd958043c4a32a24c5cd5ac95d7df": "648f5da91dd68bf402197960b3c0c9ce14a828d88c7e6a0f0e7ede63e55f7b63"
+        },
+        "kind": "registry",
+        "locks": {
+          "requirements-dev.txt": "ab2d18234d55b73caec08aafe1070ee19ccbb18b66a6c534e2f829a356064439",
+          "requirements-package-probe.txt": "6563a4c9072388d280deea48cd2762b9a0ad4e1c8d5e4b3667c635aee8d05d7c",
+          "requirements-test.txt": "2a621d1129c098a051f7eb558af7fe4cbda7d0dd7fb0ccab6d39067f9eceaa19",
+          "requirements.lock": "ffcef309b365a3502fe9c91bd72bb2128ee026e2ea08caf4a211d6bc5e8f87ea",
+          "rust-frontend/package-lock.json": "b3a3a66c6fb7ebc66e94da8c53206f93501e657d2579002ac05a1eaf503488e7",
+          "rust-frontend/package.json": "43bf7cf7c2f15e6219405cc6647e8580b9d973d78d493fe19b1209cf96c19681"
+        },
+        "log": "161daebd09dc7e52a9054287223873a8bbf9c88e524df8758c222d7b6f8ad662",
+        "matrix": "6a8307a74bd44900a0c20c5c0cc4cd73",
+        "mode": "quick-400",
+        "profile": "config-origin-backend-rust-frontend",
+        "run": "20261231T191813Z-97bdb2b1fb4540cba19f70d4dfcab2f5",
+        "sameBinary": true,
+        "seconds": {
+          "backend": 64.354,
+          "frontend": 0.095,
+          "test-integration": 41.063
+        },
+        "snapshot": "20a80445d40d5afd11a183936017e2b72fea76c6fdce2602cb1109773925c84b",
+        "suites": {
+          "backend": {
+            "status": "not-run"
+          },
+          "contract": {
+            "reports": {
+              "contracts.json": "ba52879e2b23560d56fd25424d731dbbf11fbf4c410f4fc66ee4ceab155c982e"
+            },
+            "seconds": 19.745,
+            "status": "verified"
+          },
+          "framework": {
+            "reports": {},
+            "seconds": 17.809,
+            "status": "verified"
+          },
+          "frontend": {
+            "audit": {
+              "attempts": 1,
+              "scanner": "npm",
+              "status": "failed"
+            },
+            "exit": 1,
+            "notRun": [
+              "browser",
+              "frontend-tests",
+              "backend"
+            ],
+            "reports": {
+              "audit.json": "ba7553e3e2f06a721151fd8301af2687b471b0a7b7dda93616a1308c0404f91e"
+            },
+            "seconds": 28.559,
+            "status": "failed"
+          },
+          "integration": {
+            "reports": {
+              "integration.json": "2aaaa45e687560730b31efffce283106458da3eb50258d2901145457531687d4"
+            },
+            "seconds": 41.063,
+            "status": "verified"
+          }
+        },
+        "versions": "033471db79c95b12ddba19e66a92d96d42acb50ce7673f82f31c308ac7525112"
+      },
+      {
+        "archive": "1efd43a641e2232035bc98d054c4f31cd1ce05f354bfa5fa3d96f8459a7acb52",
+        "baseImage": "sha256:73d4dbfbeb93e5ddac3dfc0d0e3eebb5c961f9a1c02000da265c019569884b42",
+        "batch": "168029f0f9bb46ff9c8ea7dd3ba186fc",
+        "binaryBytes": 48950696,
+        "binarySha256": "caa36ae3e42c9e44f95c1742f128c618fd7c3c57482cc6dea1bac5a9331f1f24",
+        "cacheHit": true,
+        "cacheKey": "82e271f87939f78a397c51c9a34fc40cc048e79fe42aa76c7ff8e3ceab4fad9a",
+        "exit": 0,
+        "files": {
+          "config-origin-backend-rust-frontend": null,
+          "config-origin-backend-rust-frontend/backend.json": "93bbd7d4f877ae2d84a77be2896bcc27d06a68ef30c025954c9d8ddefb96650c",
+          "config-origin-backend-rust-frontend/builder-backend.json": "fd03a25241249ff4311de207872ca945f969863165d60b99fd70c95126e02a9b",
+          "config-origin-backend-rust-frontend/builder.json": "369ba6f2bb9dc0c0ac2ad48d8924fdddf8bed180274b1ba7bd89994a816668ff",
+          "config-origin-backend-rust-frontend/frontend.json": "d3c4ba0957aeebfc044a2ab9f480b225bcf1c41a2ff24841965e745d4511df5a",
+          "config-origin-backend-rust-frontend/inputs.json": "adfc796c98676f2e874c47a21d7cab51f0567f9b5cba5bb25447ef9c3f5bd46d",
+          "config-origin-backend-rust-frontend/test-backend": null,
+          "config-origin-backend-rust-frontend/test-backend.json": "7b6c74b5fcd0e9ee803fa320a1d8a60b386d2950fb3870872fb8f442cd9bd0bc",
+          "config-origin-backend-rust-frontend/test-backend/audit.json": "f39d2b3ab73a438c97c42de1274c918eb2e4d43f8083abf1de5628a6cf8518d9",
+          "config-origin-backend-rust-frontend/test-backend/python-tests.json": "d195c9b4be250195b8d69d987f0041d5ebed34397793ae22e482e48f97e6f2ea",
+          "config-origin-backend-rust-frontend/test-contract": null,
+          "config-origin-backend-rust-frontend/test-contract.json": "2fe5749b54559f3f0c9230696dd808d8f9b1ff4feaeaa30498fdaf9a40c2d3d9",
+          "config-origin-backend-rust-frontend/test-contract/contracts.json": "ba52879e2b23560d56fd25424d731dbbf11fbf4c410f4fc66ee4ceab155c982e",
+          "config-origin-backend-rust-frontend/test-framework.json": "7c1112a3cb6c7c543e31dcb618716c6024a91c53869713c5892745e445579f6a",
+          "config-origin-backend-rust-frontend/test-frontend": null,
+          "config-origin-backend-rust-frontend/test-frontend.json": "329bfbd4df873dbb64d05fa7a3e6aa74c2b06c0b513d4560766c44057b1d7e42",
+          "config-origin-backend-rust-frontend/test-frontend/audit.json": "d2893ca316b63412997b4443ac22a42d36619d796428b9ac4b4252c28b801cde",
+          "config-origin-backend-rust-frontend/test-frontend/browser.log": "e174658c5592d0d65786e9c216f1d86fc6fa370031b00a535e1511bc2a15ac04",
+          "config-origin-backend-rust-frontend/test-frontend/conversation.tap": "a9fe6f7d260c107526eeeb876f5347eb1c6b1c7c628afe656825d7e08338b5ae",
+          "config-origin-backend-rust-frontend/test-frontend/delta.tap": "6a4d12118915c5a722198bea0ea35c972957a98a0a3ca3eb08baf0fcfae1a90a",
+          "config-origin-backend-rust-frontend/test-frontend/fe13.tap": "d8119d67126cbcd975a9154c1778fe991af37ac29a181c9bca8f9cf35315881a",
+          "config-origin-backend-rust-frontend/test-frontend/operations.tap": "9556d07dcce7224717e6803984ef68a389cafa796917a197e83581edf4904a49",
+          "config-origin-backend-rust-frontend/test-frontend/review.tap": "48505c549021a0ea833e3a19e9e418983761f0551a70e26758b44bee377eb1b4",
+          "config-origin-backend-rust-frontend/test-frontend/task-review.tap": "dee22a7301f390e8efde4818d4d03aa30b4c31c5037f34a5368023b661072cc5",
+          "config-origin-backend-rust-frontend/test-frontend/tasks.tap": "33ae766f76d4e79aff7621a32d973a511e12f7a4925472afc3b8d2ea7895ceb2",
+          "config-origin-backend-rust-frontend/test-frontend/usage.tap": "cb14ea405fb1d010e789d2c38987b448a0e071f53548d654bf3e829397cbd0e4",
+          "config-origin-backend-rust-frontend/test-frontend/workspace-domains.tap": "f135761de66388020b4be4d243fa83176301818a623f03b3c006439c5d0c7ac7",
+          "config-origin-backend-rust-frontend/test-integration": null,
+          "config-origin-backend-rust-frontend/test-integration.json": "a1bdef9a51de15f3b0c0026749fc8a314504b9ca6202b05dbb06be763597a6e5",
+          "config-origin-backend-rust-frontend/test-integration/integration.json": "c631503ebe08e5f62442d686a857f7d9e098d0232e2b33f8ce60079823ff2fed"
+        },
+        "frontendFiles": 286,
+        "frontendSha256": "1cefe8f696fd037756d8cfe26f8fc033aff91a00c662a621011dc5cabbd7dd92",
+        "group": "B",
+        "image": "sha256:73d4dbfbeb93e5ddac3dfc0d0e3eebb5c961f9a1c02000da265c019569884b42",
+        "inherited": {
+          "20261231T180145Z-ef8fd958043c4a32a24c5cd5ac95d7df": "648f5da91dd68bf402197960b3c0c9ce14a828d88c7e6a0f0e7ede63e55f7b63"
+        },
+        "kind": "registry",
+        "locks": {
+          "requirements-dev.txt": "ab2d18234d55b73caec08aafe1070ee19ccbb18b66a6c534e2f829a356064439",
+          "requirements-package-probe.txt": "6563a4c9072388d280deea48cd2762b9a0ad4e1c8d5e4b3667c635aee8d05d7c",
+          "requirements-test.txt": "2a621d1129c098a051f7eb558af7fe4cbda7d0dd7fb0ccab6d39067f9eceaa19",
+          "requirements.lock": "ffcef309b365a3502fe9c91bd72bb2128ee026e2ea08caf4a211d6bc5e8f87ea",
+          "rust-frontend/package-lock.json": "b3a3a66c6fb7ebc66e94da8c53206f93501e657d2579002ac05a1eaf503488e7",
+          "rust-frontend/package.json": "43bf7cf7c2f15e6219405cc6647e8580b9d973d78d493fe19b1209cf96c19681"
+        },
+        "log": "d97460c8a5d524b621f83ea65809586ec21200a8100b67bc3cee958902bc7022",
+        "matrix": "6a8307a74bd44900a0c20c5c0cc4cd73",
+        "mode": "online",
+        "profile": "config-origin-backend-rust-frontend",
+        "run": "20261231T192149Z-ae3a91d038424eec9c72e89efa527acd",
+        "sameBinary": true,
+        "seconds": {
+          "backend": 63.488,
+          "frontend": 0.085,
+          "test-integration": 40.066
+        },
+        "snapshot": "20a80445d40d5afd11a183936017e2b72fea76c6fdce2602cb1109773925c84b",
+        "suites": {
+          "backend": {
+            "audit": {
+              "attempts": 1,
+              "finding": {
+                "excluded": "ImageMath",
+                "expiresUTC": "2027-01-15",
+                "fixes": [],
+                "id": "CVE-2026-137940",
+                "open": true,
+                "package": "pillow",
+                "version": "13.0.0"
+              },
+              "scanner": "pip-audit",
+              "status": "verified"
+            },
+            "python": {
+              "moduleDigest": "1475a7f4d5ccfb10c015c076af2b0f0f3108862d333149fcb5c74494e73b0115",
+              "modules": 104,
+              "skipped": 10,
+              "tests": 1014
+            },
+            "reports": {
+              "audit.json": "f39d2b3ab73a438c97c42de1274c918eb2e4d43f8083abf1de5628a6cf8518d9",
+              "python-tests.json": "d195c9b4be250195b8d69d987f0041d5ebed34397793ae22e482e48f97e6f2ea"
+            },
+            "seconds": 278.661,
+            "status": "verified"
+          },
+          "contract": {
+            "reports": {
+              "contracts.json": "ba52879e2b23560d56fd25424d731dbbf11fbf4c410f4fc66ee4ceab155c982e"
+            },
+            "seconds": 20.298,
+            "status": "verified"
+          },
+          "framework": {
+            "reports": {},
+            "seconds": 18.393,
+            "status": "verified"
+          },
+          "frontend": {
+            "audit": {
+              "attempts": 1,
+              "scanner": "npm",
+              "status": "verified"
+            },
+            "browserChecks": 18,
+            "browserDigest": "c71ceb17dea120d05bed91be7bf4393ad7a5e7dfa9baceca766f40a016910476",
+            "reports": {
+              "audit.json": "d2893ca316b63412997b4443ac22a42d36619d796428b9ac4b4252c28b801cde",
+              "browser.log": "e174658c5592d0d65786e9c216f1d86fc6fa370031b00a535e1511bc2a15ac04",
+              "conversation.tap": "a9fe6f7d260c107526eeeb876f5347eb1c6b1c7c628afe656825d7e08338b5ae",
+              "delta.tap": "6a4d12118915c5a722198bea0ea35c972957a98a0a3ca3eb08baf0fcfae1a90a",
+              "fe13.tap": "d8119d67126cbcd975a9154c1778fe991af37ac29a181c9bca8f9cf35315881a",
+              "operations.tap": "9556d07dcce7224717e6803984ef68a389cafa796917a197e83581edf4904a49",
+              "review.tap": "48505c549021a0ea833e3a19e9e418983761f0551a70e26758b44bee377eb1b4",
+              "task-review.tap": "dee22a7301f390e8efde4818d4d03aa30b4c31c5037f34a5368023b661072cc5",
+              "tasks.tap": "33ae766f76d4e79aff7621a32d973a511e12f7a4925472afc3b8d2ea7895ceb2",
+              "usage.tap": "cb14ea405fb1d010e789d2c38987b448a0e071f53548d654bf3e829397cbd0e4",
+              "workspace-domains.tap": "f135761de66388020b4be4d243fa83176301818a623f03b3c006439c5d0c7ac7"
+            },
+            "seconds": 3527.997,
+            "status": "verified",
+            "tap": {
+              "conversation": {
+                "cancelled": 0,
+                "fail": 0,
+                "pass": 60,
+                "skipped": 0,
+                "tests": 60,
+                "todo": 0
+              },
+              "delta": {
+                "cancelled": 0,
+                "fail": 0,
+                "pass": 16,
+                "skipped": 0,
+                "tests": 16,
+                "todo": 0
+              },
+              "fe13": {
+                "cancelled": 0,
+                "fail": 0,
+                "pass": 430,
+                "skipped": 0,
+                "tests": 430,
+                "todo": 0
+              },
+              "operations": {
+                "cancelled": 0,
+                "fail": 0,
+                "pass": 118,
+                "skipped": 0,
+                "tests": 118,
+                "todo": 0
+              },
+              "review": {
+                "cancelled": 0,
+                "fail": 0,
+                "pass": 34,
+                "skipped": 0,
+                "tests": 34,
+                "todo": 0
+              },
+              "task-review": {
+                "cancelled": 0,
+                "fail": 0,
+                "pass": 28,
+                "skipped": 0,
+                "tests": 28,
+                "todo": 0
+              },
+              "tasks": {
+                "cancelled": 0,
+                "fail": 0,
+                "pass": 70,
+                "skipped": 0,
+                "tests": 70,
+                "todo": 0
+              },
+              "usage": {
+                "cancelled": 0,
+                "fail": 0,
+                "pass": 25,
+                "skipped": 0,
+                "tests": 25,
+                "todo": 0
+              },
+              "workspace-domains": {
+                "cancelled": 0,
+                "fail": 0,
+                "pass": 698,
+                "skipped": 0,
+                "tests": 698,
+                "todo": 0
+              }
+            }
+          },
+          "integration": {
+            "reports": {
+              "integration.json": "c631503ebe08e5f62442d686a857f7d9e098d0232e2b33f8ce60079823ff2fed"
+            },
+            "seconds": 40.066,
+            "status": "verified"
+          }
+        },
+        "versions": "033471db79c95b12ddba19e66a92d96d42acb50ce7673f82f31c308ac7525112"
+      }
+    ],
+    "C": [
+      {
+        "archive": "b8cb0d94b712e59b9e1f5a7b54748768a87f7f738cb447e7c0dfd9bedbc0953f",
+        "baseImage": "sha256:73d4dbfbeb93e5ddac3dfc0d0e3eebb5c961f9a1c02000da265c019569884b42",
+        "batch": "86a7aea646784cc891172d4a94ecfe1d",
+        "binaryBytes": 31033720,
+        "binarySha256": "5f887371557724b539ae9f322b5f99be982f5f3196f51e27208caac7e4abf54b",
+        "cacheHit": false,
+        "cacheKey": "bc10c31edf528d977a85032d8abd3dad15ab22a764cac3a4ae1c165cc848b64c",
+        "exit": 2,
+        "files": {
+          "config-rust-backend-origin-frontend": null,
+          "config-rust-backend-origin-frontend/backend.json": "db518aa00a41f4f88185c4bc851ee9cc7f1641a957cc82957e01331036f40a14",
+          "config-rust-backend-origin-frontend/builder-backend.json": "3155b93054f646988225f49b78a1995ba63e1cdf1447034263871b3eb18e3f70",
+          "config-rust-backend-origin-frontend/builder.json": "23dd4fb0663bd810ce8399c1e2fb9ad757aa2733864a97205940ff25f8f15fbb",
+          "config-rust-backend-origin-frontend/frontend.json": "7a7471e4a96263830dbec0fb6acf66d75c00e39258f7798f94803c32623cf855",
+          "config-rust-backend-origin-frontend/inputs.json": "d8ed99fb186182b94b7a7a74d6c47efec4418c5e5fa0a226db6c2c17a6ff7db9",
+          "config-rust-backend-origin-frontend/test-backend": null,
+          "config-rust-backend-origin-frontend/test-backend.json": "d96807ccf026b27ce7d665f50a43ae96eca795bb6994a1f0e24eb00ea7a76f20",
+          "config-rust-backend-origin-frontend/test-backend/audit.json": "519c53e1e0249e04caf24ec2ce9ded3f857ca94928a2ec930d379d8be85780f1",
+          "config-rust-backend-origin-frontend/test-backend/python-tests.json": "192b00d9f3591a8e02edcba9981b61f75b7286539ecda630ba7c8c4e00c2a01b",
+          "config-rust-backend-origin-frontend/test-contract": null,
+          "config-rust-backend-origin-frontend/test-contract.json": "3b9d4f486bdc4206816758305a7ef5f3fa5ee1accee0dacd687adea2ee39c7e3",
+          "config-rust-backend-origin-frontend/test-contract/contracts.json": "ba52879e2b23560d56fd25424d731dbbf11fbf4c410f4fc66ee4ceab155c982e",
+          "config-rust-backend-origin-frontend/test-framework.json": "7a4b8f22130780157bb9c3423cece0a1de151f44c4c442aea95e9bf745f956d1",
+          "config-rust-backend-origin-frontend/test-frontend": null,
+          "config-rust-backend-origin-frontend/test-frontend.json": "1c45871accd810e4ac515208bf81a407b7ff6740311d3e7b50f6d8fe0695b507",
+          "config-rust-backend-origin-frontend/test-frontend/browser.log": "e174658c5592d0d65786e9c216f1d86fc6fa370031b00a535e1511bc2a15ac04",
+          "config-rust-backend-origin-frontend/test-frontend/operations.tap": "730915e1e9fa1e5b8ef3d62d92e2d6dcfe1f63ae3f2cf5b8b14ce6ecb6265192",
+          "config-rust-backend-origin-frontend/test-frontend/precompression.json": "121d5b9a2d8e578ed523181842d5f887c65af0723c17ae347486ad4597a7af61",
+          "config-rust-backend-origin-frontend/test-frontend/workspace-domains.tap": "85eaa6ba89ebaca7c3562c24298e2ae53ed7ff608ef82b7b4e0edffe0342f236",
+          "config-rust-backend-origin-frontend/test-integration": null,
+          "config-rust-backend-origin-frontend/test-integration.json": "0632b3266c1e68babdf43d8897f12db0a67cd4d1e61206919976faecc9bec156",
+          "config-rust-backend-origin-frontend/test-integration/integration.json": "9e1ecb51a0f2ac513e7143d1107a77f4da7f7637138c9c792daffc46a4959116"
+        },
+        "frontendFiles": 221,
+        "frontendSha256": "a8befdeb63be5902d46069929efdcbfde8700d47534dd25c469a78262907970e",
+        "group": "C",
+        "image": "sha256:990c389a2b730d53a54132f6466fedbe46bdc77c034bc60d5c0afe5a51af6f44",
+        "inherited": {},
+        "kind": "initial",
+        "locks": {
+          "frontend/package-lock.json": "4ef7392044e768613e687427022c658b3706a6d12358720e3fc9c1341c38a42d",
+          "frontend/package.json": "4395dc25c0edd2fbe10cf6a4ef7c23400f8c8225bab0273c14b8376d2c6d7f83",
+          "requirements-dev.txt": "ab2d18234d55b73caec08aafe1070ee19ccbb18b66a6c534e2f829a356064439",
+          "requirements-package-probe.txt": "6563a4c9072388d280deea48cd2762b9a0ad4e1c8d5e4b3667c635aee8d05d7c",
+          "requirements-test.txt": "2a621d1129c098a051f7eb558af7fe4cbda7d0dd7fb0ccab6d39067f9eceaa19",
+          "requirements.lock": "ffcef309b365a3502fe9c91bd72bb2128ee026e2ea08caf4a211d6bc5e8f87ea",
+          "rust-backend/Cargo.lock": "fd6dd270f6de1d8e53fe6f6ca615a104621f5a7e8fa9c2b97a4c0370866ad185",
+          "rust-backend/Cargo.toml": "f83a629a057e09b768c1c2e6eab5ab0f29efa5feca549466a0b1a9f3427652d8"
+        },
+        "log": "8810f55e8a7266719574c7b9e0a18efbea684917df591295ed3d42f1f6a1677e",
+        "matrix": "6a8307a74bd44900a0c20c5c0cc4cd73",
+        "mode": "trusted-missing",
+        "prepare": "440ef3f85214c0daf1c97986ab1c465f8f9f0a9117060b64cb98e0926becfa4f",
+        "profile": "config-rust-backend-origin-frontend",
+        "run": "20261231T175923Z-b8c1dc57e1d54039a823696c00bb4a26",
+        "sameBinary": true,
+        "seconds": {
+          "backend": 295.81,
+          "frontend": 38.487,
+          "test-integration": 21.84
+        },
+        "snapshot": "fa7f06f9cec07a5eb32525fd1e7537ca642573953469118611b745c0ce8105b8",
+        "suites": {
+          "backend": {
+            "audit": {
+              "audit": {
+                "npm": "incomplete",
+                "python": "incomplete"
+              },
+              "locks": {
+                "npm": "4ef7392044e768613e687427022c658b3706a6d12358720e3fc9c1341c38a42d",
+                "python": "ffcef309b365a3502fe9c91bd72bb2128ee026e2ea08caf4a211d6bc5e8f87ea",
+                "rust": "fd6dd270f6de1d8e53fe6f6ca615a104621f5a7e8fa9c2b97a4c0370866ad185"
+              }
+            },
+            "exit": 2,
+            "python": {
+              "moduleDigest": "1475a7f4d5ccfb10c015c076af2b0f0f3108862d333149fcb5c74494e73b0115",
+              "modules": 104,
+              "skipped": 10,
+              "tests": 1014
+            },
+            "reports": {
+              "audit.json": "519c53e1e0249e04caf24ec2ce9ded3f857ca94928a2ec930d379d8be85780f1",
+              "python-tests.json": "192b00d9f3591a8e02edcba9981b61f75b7286539ecda630ba7c8c4e00c2a01b"
+            },
+            "rust": {
+              "ignored": [
+                "store::import_personal::tests::python_reference",
+                "updates::download::tests::signer_download_interop",
+                "updates::journal::tests::installed_probe",
+                "updates::release::tests::signer_interop"
+              ],
+              "names": "401fc45b0366e2ecebecf36efbe3ce3db9788bb903596791aadd4a63fd92a84e",
+              "passed": 512,
+              "total": 516
+            },
+            "seconds": 548.399,
+            "status": "incomplete"
+          },
+          "contract": {
+            "reports": {
+              "contracts.json": "ba52879e2b23560d56fd25424d731dbbf11fbf4c410f4fc66ee4ceab155c982e"
+            },
+            "seconds": 21.04,
+            "status": "verified"
+          },
+          "framework": {
+            "reports": {},
+            "seconds": 17.76,
+            "status": "verified"
+          },
+          "frontend": {
+            "browserChecks": 18,
+            "browserDigest": "c71ceb17dea120d05bed91be7bf4393ad7a5e7dfa9baceca766f40a016910476",
+            "reports": {
+              "browser.log": "e174658c5592d0d65786e9c216f1d86fc6fa370031b00a535e1511bc2a15ac04",
+              "operations.tap": "730915e1e9fa1e5b8ef3d62d92e2d6dcfe1f63ae3f2cf5b8b14ce6ecb6265192",
+              "precompression.json": "121d5b9a2d8e578ed523181842d5f887c65af0723c17ae347486ad4597a7af61",
+              "workspace-domains.tap": "85eaa6ba89ebaca7c3562c24298e2ae53ed7ff608ef82b7b4e0edffe0342f236"
+            },
+            "seconds": 1732.131,
+            "status": "verified",
+            "tap": {
+              "operations": {
+                "cancelled": 0,
+                "fail": 0,
+                "pass": 66,
+                "skipped": 0,
+                "tests": 66,
+                "todo": 0
+              },
+              "workspace-domains": {
+                "cancelled": 0,
+                "fail": 0,
+                "pass": 429,
+                "skipped": 0,
+                "tests": 429,
+                "todo": 0
+              }
+            }
+          },
+          "integration": {
+            "reports": {
+              "integration.json": "9e1ecb51a0f2ac513e7143d1107a77f4da7f7637138c9c792daffc46a4959116"
+            },
+            "seconds": 21.84,
+            "status": "verified"
+          }
+        },
+        "versions": "0d5c4afdbcb6be9a338fd0342db03b2cbe63ee45be410f55f23257bebd9926df"
+      }
+    ],
+    "D": [
+      {
+        "archive": "1a1fbee72f3484e9fcf76efc0bc9266f02ac1feb130ee8f4d4801ab7b3fa86be",
+        "baseImage": "sha256:73d4dbfbeb93e5ddac3dfc0d0e3eebb5c961f9a1c02000da265c019569884b42",
+        "batch": "c2c971bd4dbd4c2a970662559754e02e",
+        "binaryBytes": 31024248,
+        "binarySha256": "45e3be39e18e32a78596e116a0c13d712f980873ac41f32745027d045c4afe7a",
+        "cacheHit": false,
+        "cacheKey": "82e271f87939f78a397c51c9a34fc40cc048e79fe42aa76c7ff8e3ceab4fad9a",
+        "exit": 2,
+        "files": {
+          "config-rust-backend-rust-frontend": null,
+          "config-rust-backend-rust-frontend/backend.json": "e6a4f1c43b4a023f7f9cd97589832c6d824fe9ce2e8887a69246aff283f6215b",
+          "config-rust-backend-rust-frontend/builder-backend.json": "be7722f5223bbfbbfb370edcbf4cd9f6e5c981168ccb42da24bd749ce0f19cc8",
+          "config-rust-backend-rust-frontend/builder.json": "f507c3630ce85d089f2e49d839499c34007b79b2ea1c4c04f0d2b53eaaa26585",
+          "config-rust-backend-rust-frontend/frontend.json": "dbee7eaeb77bd61a224bd7e1e1fd1c4bf401b615154cd23c0ea796a9257bf638",
+          "config-rust-backend-rust-frontend/inputs.json": "6614f5093efaf408d1f7236452eb4b29fcbccaec86e01e35454f03d0580ad280",
+          "config-rust-backend-rust-frontend/test-backend": null,
+          "config-rust-backend-rust-frontend/test-backend.json": "fa0a0eb1eb737ac33a86912a8f05fb302666b54b5697b3c63e4d8d576ba7670a",
+          "config-rust-backend-rust-frontend/test-backend/audit.json": "67e2310dbd080fd328c3e6f4dbd6e80c62fab25ec348b94413f9a109b165bb21",
+          "config-rust-backend-rust-frontend/test-backend/python-tests.json": "d3eb346d07c84144e7a908330fcb6e14d788afb2f8cd57a0747d02738e4e292e",
+          "config-rust-backend-rust-frontend/test-contract": null,
+          "config-rust-backend-rust-frontend/test-contract.json": "7c6738e0bedb701dabc6e46a68304770de37b3c88c7f8e3982c3ca0189fd1003",
+          "config-rust-backend-rust-frontend/test-contract/contracts.json": "ba52879e2b23560d56fd25424d731dbbf11fbf4c410f4fc66ee4ceab155c982e",
+          "config-rust-backend-rust-frontend/test-framework.json": "3eb6ec002f3be5aa61d4e314ee57f5f123f298af12d25a01a5269afb1315d787",
+          "config-rust-backend-rust-frontend/test-frontend": null,
+          "config-rust-backend-rust-frontend/test-frontend.json": "a5391020558b9448e62ef264746e7758167d1d599ba31b25dc51814bebdfde04",
+          "config-rust-backend-rust-frontend/test-frontend/browser.log": "e174658c5592d0d65786e9c216f1d86fc6fa370031b00a535e1511bc2a15ac04",
+          "config-rust-backend-rust-frontend/test-frontend/conversation.tap": "4632127c277c5a734465b313751c0f13ae7cd8d0248f698bc85d933635739e71",
+          "config-rust-backend-rust-frontend/test-frontend/delta.tap": "70681ff4b2b160998bdc2aafcfc10e508263180a5db4f0d8bff04154594ed616",
+          "config-rust-backend-rust-frontend/test-frontend/fe13.tap": "4f154bc555e00f7159245aa3289996e7e36ce50c13f4dcccf2901b24633b6c45",
+          "config-rust-backend-rust-frontend/test-frontend/operations.tap": "c0200c842b9473ab0e909d2b483c92f240977d44a19ad0219ee613a6f0e1d9c0",
+          "config-rust-backend-rust-frontend/test-frontend/precompression.json": "04b20318ee8ca0a4f54ee67592e2e927d9aa0b75fbb906e0f8f236e2dc8085cb",
+          "config-rust-backend-rust-frontend/test-frontend/review.tap": "c5c80c12a390e1a2f966c587dbf6147b1b170dc56881f589bcf0ff74464fc2d9",
+          "config-rust-backend-rust-frontend/test-frontend/task-review.tap": "161159e2445ff307d246e6b0090c2bbf5ea5c03e51c60d17a7b5cfa51adc50f8",
+          "config-rust-backend-rust-frontend/test-frontend/tasks.tap": "2d0a7b0a10c31ab7c133370e7301e42c8d7470cad5084367ac60a635b9ad5995",
+          "config-rust-backend-rust-frontend/test-frontend/usage.tap": "0e8ecff2d3f5cff1500ffedc54aa791876d994787d1ea02e443989ace8624348",
+          "config-rust-backend-rust-frontend/test-frontend/workspace-domains.tap": "74bfe801a83a8f32d4cc4e5d81f9e97575db9ff9a2bb247219936fb5385a910e",
+          "config-rust-backend-rust-frontend/test-integration": null,
+          "config-rust-backend-rust-frontend/test-integration.json": "e01673c3dfd84aff257ee72780d721e590b7882cbc06ca5c93b540c6ba903293",
+          "config-rust-backend-rust-frontend/test-integration/integration.json": "572057829adfeebde7fa37775f2d1ef9bf3eba95a96d5a498764d923df5453f7"
+        },
+        "frontendFiles": 286,
+        "frontendSha256": "1cefe8f696fd037756d8cfe26f8fc033aff91a00c662a621011dc5cabbd7dd92",
+        "group": "D",
+        "image": "sha256:990c389a2b730d53a54132f6466fedbe46bdc77c034bc60d5c0afe5a51af6f44",
+        "inherited": {},
+        "kind": "initial",
+        "locks": {
+          "requirements-dev.txt": "ab2d18234d55b73caec08aafe1070ee19ccbb18b66a6c534e2f829a356064439",
+          "requirements-package-probe.txt": "6563a4c9072388d280deea48cd2762b9a0ad4e1c8d5e4b3667c635aee8d05d7c",
+          "requirements-test.txt": "2a621d1129c098a051f7eb558af7fe4cbda7d0dd7fb0ccab6d39067f9eceaa19",
+          "requirements.lock": "ffcef309b365a3502fe9c91bd72bb2128ee026e2ea08caf4a211d6bc5e8f87ea",
+          "rust-backend/Cargo.lock": "fd6dd270f6de1d8e53fe6f6ca615a104621f5a7e8fa9c2b97a4c0370866ad185",
+          "rust-backend/Cargo.toml": "f83a629a057e09b768c1c2e6eab5ab0f29efa5feca549466a0b1a9f3427652d8",
+          "rust-frontend/package-lock.json": "b3a3a66c6fb7ebc66e94da8c53206f93501e657d2579002ac05a1eaf503488e7",
+          "rust-frontend/package.json": "43bf7cf7c2f15e6219405cc6647e8580b9d973d78d493fe19b1209cf96c19681"
+        },
+        "log": "fde4cd9ed7f5ad8ac67821dd3cce489ff57622f899787cc0e74692202e3f8b9f",
+        "matrix": "6a8307a74bd44900a0c20c5c0cc4cd73",
+        "mode": "trusted-missing",
+        "prepare": "48ab89437232bc82b80b640de3f7db53280160552a53c07487240f3efd9096c9",
+        "profile": "config-rust-backend-rust-frontend",
+        "run": "20261231T184422Z-8d823c01713e4a0b9ffcef98a180ec25",
+        "sameBinary": true,
+        "seconds": {
+          "backend": 301.127,
+          "frontend": 61.056,
+          "test-integration": 21.689
+        },
+        "snapshot": "eed08732679aa270e83c059e15b017567d7b66f04046a4d34eb1500a6ce04f0b",
+        "suites": {
+          "backend": {
+            "audit": {
+              "audit": {
+                "npm": "incomplete",
+                "python": "incomplete"
+              },
+              "locks": {
+                "npm": "b3a3a66c6fb7ebc66e94da8c53206f93501e657d2579002ac05a1eaf503488e7",
+                "python": "ffcef309b365a3502fe9c91bd72bb2128ee026e2ea08caf4a211d6bc5e8f87ea",
+                "rust": "fd6dd270f6de1d8e53fe6f6ca615a104621f5a7e8fa9c2b97a4c0370866ad185"
+              }
+            },
+            "exit": 2,
+            "python": {
+              "moduleDigest": "1475a7f4d5ccfb10c015c076af2b0f0f3108862d333149fcb5c74494e73b0115",
+              "modules": 104,
+              "skipped": 10,
+              "tests": 1014
+            },
+            "reports": {
+              "audit.json": "67e2310dbd080fd328c3e6f4dbd6e80c62fab25ec348b94413f9a109b165bb21",
+              "python-tests.json": "d3eb346d07c84144e7a908330fcb6e14d788afb2f8cd57a0747d02738e4e292e"
+            },
+            "rust": {
+              "ignored": [
+                "store::import_personal::tests::python_reference",
+                "updates::download::tests::signer_download_interop",
+                "updates::journal::tests::installed_probe",
+                "updates::release::tests::signer_interop"
+              ],
+              "names": "401fc45b0366e2ecebecf36efbe3ce3db9788bb903596791aadd4a63fd92a84e",
+              "passed": 512,
+              "total": 516
+            },
+            "seconds": 517.29,
+            "status": "incomplete"
+          },
+          "contract": {
+            "reports": {
+              "contracts.json": "ba52879e2b23560d56fd25424d731dbbf11fbf4c410f4fc66ee4ceab155c982e"
+            },
+            "seconds": 21.504,
+            "status": "verified"
+          },
+          "framework": {
+            "reports": {},
+            "seconds": 18.507,
+            "status": "verified"
+          },
+          "frontend": {
+            "browserChecks": 18,
+            "browserDigest": "c71ceb17dea120d05bed91be7bf4393ad7a5e7dfa9baceca766f40a016910476",
+            "reports": {
+              "browser.log": "e174658c5592d0d65786e9c216f1d86fc6fa370031b00a535e1511bc2a15ac04",
+              "conversation.tap": "4632127c277c5a734465b313751c0f13ae7cd8d0248f698bc85d933635739e71",
+              "delta.tap": "70681ff4b2b160998bdc2aafcfc10e508263180a5db4f0d8bff04154594ed616",
+              "fe13.tap": "4f154bc555e00f7159245aa3289996e7e36ce50c13f4dcccf2901b24633b6c45",
+              "operations.tap": "c0200c842b9473ab0e909d2b483c92f240977d44a19ad0219ee613a6f0e1d9c0",
+              "precompression.json": "04b20318ee8ca0a4f54ee67592e2e927d9aa0b75fbb906e0f8f236e2dc8085cb",
+              "review.tap": "c5c80c12a390e1a2f966c587dbf6147b1b170dc56881f589bcf0ff74464fc2d9",
+              "task-review.tap": "161159e2445ff307d246e6b0090c2bbf5ea5c03e51c60d17a7b5cfa51adc50f8",
+              "tasks.tap": "2d0a7b0a10c31ab7c133370e7301e42c8d7470cad5084367ac60a635b9ad5995",
+              "usage.tap": "0e8ecff2d3f5cff1500ffedc54aa791876d994787d1ea02e443989ace8624348",
+              "workspace-domains.tap": "74bfe801a83a8f32d4cc4e5d81f9e97575db9ff9a2bb247219936fb5385a910e"
+            },
+            "seconds": 3546.888,
+            "status": "verified",
+            "tap": {
+              "conversation": {
+                "cancelled": 0,
+                "fail": 0,
+                "pass": 60,
+                "skipped": 0,
+                "tests": 60,
+                "todo": 0
+              },
+              "delta": {
+                "cancelled": 0,
+                "fail": 0,
+                "pass": 16,
+                "skipped": 0,
+                "tests": 16,
+                "todo": 0
+              },
+              "fe13": {
+                "cancelled": 0,
+                "fail": 0,
+                "pass": 430,
+                "skipped": 0,
+                "tests": 430,
+                "todo": 0
+              },
+              "operations": {
+                "cancelled": 0,
+                "fail": 0,
+                "pass": 118,
+                "skipped": 0,
+                "tests": 118,
+                "todo": 0
+              },
+              "review": {
+                "cancelled": 0,
+                "fail": 0,
+                "pass": 34,
+                "skipped": 0,
+                "tests": 34,
+                "todo": 0
+              },
+              "task-review": {
+                "cancelled": 0,
+                "fail": 0,
+                "pass": 28,
+                "skipped": 0,
+                "tests": 28,
+                "todo": 0
+              },
+              "tasks": {
+                "cancelled": 0,
+                "fail": 0,
+                "pass": 70,
+                "skipped": 0,
+                "tests": 70,
+                "todo": 0
+              },
+              "usage": {
+                "cancelled": 0,
+                "fail": 0,
+                "pass": 25,
+                "skipped": 0,
+                "tests": 25,
+                "todo": 0
+              },
+              "workspace-domains": {
+                "cancelled": 0,
+                "fail": 0,
+                "pass": 698,
+                "skipped": 0,
+                "tests": 698,
+                "todo": 0
+              }
+            }
+          },
+          "integration": {
+            "reports": {
+              "integration.json": "572057829adfeebde7fa37775f2d1ef9bf3eba95a96d5a498764d923df5453f7"
+            },
+            "seconds": 21.689,
+            "status": "verified"
+          }
+        },
+        "versions": "c9065e81a2e08d13bede8497e3eb64c872335c8aa1def8e3b4887399d6c7f464"
+      }
+    ]
+  },
+  "matrix": "91f3e0041b5e95a0bccb84555ca75e0b1f699de111170e509d70c5d7568d1560",
+  "original": "7606539ab88cda8a7e27043eb1598648d8d82bd4b752f7a43be958f982cc24fe",
+  "pins": {
+    "feature/rust-rc-backend": "974c4124ac2323c34d4ed911951d79fe4f0e5a2d",
+    "feature/rust-rc-frontend": "964504b387198efb5afef52341ca5fa4bc0f709d",
+    "feature/rust-rc-integration": "060e72cb38bbb6e3a3b11fc85232520a5e40fc7e",
+    "main": "69cb0b49e2230e78218e8c73926cf8b380e8880d"
+  },
+  "validator": "9868cff3333774b2d78a6e33ad6dfcc6ad858b7ec98f60c3f0ff04506f25432f"
+}
