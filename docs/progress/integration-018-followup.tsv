@@ -361,3 +361,5 @@ IT486.189.L	INT-089 重启副本启动失败 定位	023	completed	复制时通�
 IT486.189.R	INT-089 重启副本启动失败 复验	023	completed	只排除中心库四文件，022 及 023 D 三副本均可启动	../acceptance/023/restart.md
 IT486.289.L	INT-089 D 过期非法状态重启 定位	023	completed	022 D 在线 404，但启动后改写 unknown 返回 200	../acceptance/023/restart.md
 IT486.289.R	INT-089 D 过期非法状态重启 复验	023	completed	023 D 保留原值且 404，两个合法对照 200	../acceptance/023/restart.md
+IT444.469.L	INT-069 023 B 受控错误撤下 定位	023	completed	沿用六项触发 503 的旧输入，校验新文案、旧卡和手动核验	../acceptance/023/pending.md
+IT444.469.R	INT-069 023 B 受控错误撤下 复验	023	completed	浏览器 26 项、源码 6 项均符合。实际服务分类另验	../acceptance/023/pending.md
