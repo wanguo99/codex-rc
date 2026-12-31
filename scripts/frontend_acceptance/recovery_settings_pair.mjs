@@ -165,7 +165,7 @@ async function settings(page, writes, activate) {
       assert.ok((await method.isDisabled()) && (await save.isDisabled()))
     },
   )
-  await alert.filter({ hasText: '等待超时，请核对操作结果' }).waitFor()
+  await alert.filter({ hasText: '请求超时，结果待核对' }).waitFor()
   check(
     'W03-157',
     lost === 200 &&

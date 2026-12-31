@@ -1817,7 +1817,8 @@ onBeforeUnmount(runtime.stop)
             :aria-busy="paginating.has(page.target)"
             @click="loadMore(page)"
           >
-            加载更多会话<span> · {{ label(page.target) }}</span>
+            {{ pageErrors.has(page) ? '重试加载更多会话' : '加载更多会话'
+            }}<span> · {{ label(page.target) }}</span>
           </button>
         </template>
       </div>

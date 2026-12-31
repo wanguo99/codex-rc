@@ -9,6 +9,8 @@ import {
 import { scopeKey, type EnvironmentScope } from '../../domain/scope'
 import type { Filter } from '../../domain/catalog'
 
+export const pageTimeout = '会话加载超时，请重试'
+
 export type PaginationOptions = {
   catalog: Ref<EnvironmentCatalogResult[]>
   catalogQuery: Readonly<Ref<CatalogQuery>>
@@ -41,10 +43,11 @@ export function useSessionPagination(options: PaginationOptions) {
   } = options
   const pageCounts = new Map<string, number>()
   type RequestedPage = { scope: EnvironmentScope; query: CatalogQuery; depth: number }
-  const paginationReads = new Map<string, RequestedPage & { controller: AbortController }>()
+  type ActivePage = RequestedPage & { controller: AbortController; deadline: AbortSignal }
+  const paginationReads = new Map<string, ActivePage>()
   // Only preserve an explicit next-page request interrupted by our own catalog refresh.
   // No automatic retry after denied, invalid or failed reads.
-  const interruptedDepths = new Map<string, RequestedPage>()
+  const interruptedDepths = new Map<string, ActivePage>()
   const queuedDuringRefresh = new Map<string, RequestedPage>()
   const paginating = ref(new Set<string>())
   const refreshAffordances = ref<CatalogPage[]>([])
@@ -90,9 +93,10 @@ export function useSessionPagination(options: PaginationOptions) {
       return
     }
     const ctl = new AbortController()
-    paginationReads.set(page.target, { ...request, controller: ctl })
+    const deadline = AbortSignal.timeout(12000)
+    paginationReads.set(page.target, { ...request, controller: ctl, deadline })
     paginating.value.add(page.target)
-    const signal = AbortSignal.any([ctl.signal, AbortSignal.timeout(12000)])
+    const signal = AbortSignal.any([ctl.signal, deadline])
     const current = () =>
       !ctl.signal.aborted &&
       identityCurrent(ctl.signal) &&
@@ -101,7 +105,8 @@ export function useSessionPagination(options: PaginationOptions) {
       currentRowScope(page)
     try {
       const next = await readCatalogPage(page, requested, cursor, signal)
-      if (!current() || signal.aborted) return
+      if (!current() || !visibleRequest(request)) return
+      signal.throwIfAborted()
       const existing = catalog.value.find(
         (item) => item.kind === 'ready' && scopeKey(item.page) === key && item.page.nextCursor === cursor,
       )
@@ -118,10 +123,10 @@ export function useSessionPagination(options: PaginationOptions) {
       pageCounts.set(key, (pageCounts.get(key) ?? 1) + 1)
     } catch (e) {
       if (!current()) return
-      if (signal.aborted) report(new Error('会话分页读取超时，请重试。'), page)
-      else if (options.classify(e) === 'denied') {
-        denyTarget(page.target)
-      } else report(e, page)
+      const kind = options.classify(e)
+      if (kind === 'denied') denyTarget(page.target)
+      else if (kind === 'expired') report(e, page)
+      else if (visibleRequest(request)) report(signal.aborted ? new Error(pageTimeout) : e, page)
     } finally {
       if (paginationReads.get(page.target)?.controller === ctl) {
         paginationReads.delete(page.target)
@@ -222,6 +227,16 @@ export function useSessionPagination(options: PaginationOptions) {
     cancelPagination,
     pausePaginationForRefresh,
     finishPaginationRefresh,
+    previousPage(page: CatalogPage) {
+      return refreshAffordances.value.find(
+        (item) => scopeKey(item) === scopeKey(page) && item.nextCursor === page.nextCursor,
+      )
+    },
+    // A poll may rebuild the first page, but it cannot renew the user's deadline.
+    continuationDeadline(scope: EnvironmentScope, depth: number) {
+      const read = interruptedDepths.get(scopeKey(scope))
+      if (read && read.depth === depth && visibleRequest(read)) return read.deadline
+    },
     completedDepth,
     requestedDepth,
     clearDepths,

@@ -9,7 +9,7 @@ import {
 } from '../../domain/scope'
 import { runCatalogRefresh, continueCatalog, waitForInitialPending } from './catalogRefresh'
 import { loadedState, resultTarget, type useSessionCatalog, type SessionRowRef } from './sessionCatalogStore'
-import { useSessionPagination, type PaginationOptions } from './sessionPaginationStore'
+import { pageTimeout, useSessionPagination, type PaginationOptions } from './sessionPaginationStore'
 import type { CatalogSource } from '../../ports/catalog'
 import type { PendingIndexSnapshot } from '../../ports/interactions'
 
@@ -160,6 +160,7 @@ export function useCatalogCoordinator<P extends PendingRead>(options: Options<P>
       let retainedHistory = false
       let earlySelection: string | null = null
       let depth = 1
+      let continuationError: string | undefined
       function reportHistory(cause: unknown) {
         pageFailures.push(label(target) + ' · 历史目录暂不可用（' + options.reason(cause) + '）')
       }
@@ -289,7 +290,21 @@ export function useCatalogCoordinator<P extends PendingRead>(options: Options<P>
             await continueCatalog(
               page,
               count,
-              (scope, cursor) => source.readCatalogPage(scope, requested, cursor, signal),
+              async (scope, cursor) => {
+                const deadline = pagination.continuationDeadline(scope, depth + 1)
+                const active = deadline ? AbortSignal.any([signal, deadline]) : signal
+                try {
+                  active.throwIfAborted()
+                  const result = await source.readCatalogPage(scope, requested, cursor, active)
+                  active.throwIfAborted()
+                  return result
+                } catch (error) {
+                  if (deadline && currentRefresh() && !isDeniedOrExpired(error)) {
+                    continuationError = deadline.aborted ? pageTimeout : options.reason(error)
+                  }
+                  throw error
+                }
+              },
               (next) => {
                 page = next
                 depth++
@@ -298,7 +313,7 @@ export function useCatalogCoordinator<P extends PendingRead>(options: Options<P>
             )
           } catch (error) {
             if (isDeniedOrExpired(error)) throw error
-            failedHistory(error)
+            if (!continuationError) failedHistory(error)
           }
         } catch (error) {
           if (refreshSignal.aborted || stopAfterFailure(error)) return
@@ -334,6 +349,10 @@ export function useCatalogCoordinator<P extends PendingRead>(options: Options<P>
           loading.value = false
           return
         }
+        // A background refresh of the same cursor is not a successful retry.
+        const previous = pagination.previousPage(page)
+        const warning = continuationError ?? (previous && pageErrors.get(previous))
+        if (warning && page.nextCursor) pageErrors.set(page, warning)
         replaceCatalog(target, { kind: 'ready', page })
         completedDepths.set(scopeKey(page), depth)
         loading.value = false

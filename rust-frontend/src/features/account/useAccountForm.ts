@@ -33,7 +33,7 @@ export function useAccountForm(port: AccountPort, clear: () => void, expired?: (
       // Only an explicit rejection of an in-place password change permits correction.
       // Expiry, unmount and unverified replies must still clear all three fields.
       keep = kind === 'password' && failure.rejected
-      error.value = signal.aborted && kind !== 'read' ? '等待超时，请核对操作结果。' : failure.message
+      error.value = signal.aborted && kind !== 'read' ? '请求超时，结果待核对。' : failure.message
       if (failure.expired) expired?.()
     } finally {
       if (!keep) clear()

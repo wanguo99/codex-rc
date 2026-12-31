@@ -143,7 +143,7 @@ test(
       failed.alarms.map((a) => a.reason),
       ['TimeoutError'],
     )
-    assert.deepEqual([failed.busy, failed.depth, failed.errors], [false, 1, []])
+    assert.deepEqual([failed.busy, failed.depth, failed.errors], [false, 1, ['Error: 会话加载超时，请重试']])
     assert.deepEqual(failed.rows, [{ id: 'seen', title: 'first' }])
     assert.deepEqual(
       [failed.indexedHits, failed.loadedIds, failed.nextCursor],
@@ -152,7 +152,7 @@ test(
     await page.evaluate(() => paging.read())
     const current = await inspect()
     assert.deepEqual(current.calls, [...failed.calls, original])
-    assert.deepEqual([current.busy, current.depth, current.errors], [false, 2, []])
+    assert.deepEqual([current.busy, current.depth, current.errors], [false, 2, failed.errors])
     assert.deepEqual(current.rows, [
       { id: 'seen', title: 'first' },
       { id: 'next', title: 'next' },
@@ -212,7 +212,7 @@ function tracePoll() {
 }
 
 test(
-  'W08 workspace poll rebuilds an interrupted page and clears its notice before retry',
+  'W08 workspace poll rebuilds an interrupted page and keeps its notice until a successful retry',
   { timeout: 60000 },
   async (t) => {
     const { assert, record } = observe(t)
@@ -280,6 +280,7 @@ test(
         const [a, b] = expired.cursors.slice(2)
         assert.deepEqual([a.reason, b.reason], ['TimeoutError', 'TimeoutError'])
         assert.ok(a.timer >= 0 && a.timer === b.timer)
+        assert.ok(a.ended - pending.alarms[0].start < 16500)
         const alarm = expired.alarms[a.timer]
         assert.equal(alarm.ms, 12000)
         assert.equal(alarm.reason, 'TimeoutError')
@@ -287,7 +288,7 @@ test(
         assert.equal(await load.getAttribute('aria-busy'), 'false')
         assert.equal(await older.count(), 0)
         await page.waitForFunction(() => trace.first.length >= 4, undefined, { timeout: 15000 })
-        await page.waitForFunction(() => document.querySelectorAll('[role=alert]').length === 0)
+        await page.waitForFunction(() => trace.first.filter((r) => r.query.search === '历史').length >= 2)
         const settled = await read()
         const events = settled.events
         const changes = events.map((e) => e.state[0]).filter((v, i, list) => i === 0 || v !== list[i - 1])
@@ -295,10 +296,12 @@ test(
         assert.ok(events.every(({ state: [disabled, busy] }) => String(disabled) === busy))
         const notices = events.filter((e) => e.state[2].length)
         assert.ok(notices.length > 0 && notices.every((e) => e.state[2].length === 1))
-        assert.equal(events[0].state[2].length + events.at(-1).state[2].length, 0)
-        assert.ok(notices.every((e) => /west.*历史目录暂不可用.*读取超时.*重试/.test(e.state[2][0])))
+        assert.equal(events[0].state[2].length, 0)
+        assert.equal(events.at(-1).state[2].length, 1)
+        assert.ok(notices.every((e) => e.state[2][0] === '会话加载超时，请重试'))
         assert.equal(settled.cursors.length, 4)
-        assert.equal(await page.getByRole('alert').count(), 0)
+        assert.equal(await page.getByRole('alert').count(), 1)
+        assert.match(await load.innerText(), /重试/)
         assert.ok(await load.isEnabled())
         assert.equal(await load.getAttribute('aria-busy'), 'false')
         assert.equal(await older.count(), 0)

@@ -20,7 +20,7 @@ const recover = auth + 'recover'
 const settings = auth + 'recovery-settings'
 const name = 'temporary-recovery'
 const key = 'personal-phrase'
-const errors = (page) => page.getByRole('alert').filter({ hasText: '等待超时，请核对操作结果' })
+const errors = (page) => page.getByRole('alert').filter({ hasText: '请求超时，结果待核对' })
 const names = ['新密码', '确认新密码']
 const blank = async (page, labels) =>
   (await Promise.all(labels.map((label) => field(page, label).inputValue()))).every((v) => v === '')

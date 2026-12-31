@@ -1,4 +1,4 @@
-// Independent R52 check. The historical W08-121 assertion still requires silence.
+// INT-003: explicit continuation keeps its cursor and offers a retry.
 import { api, check, fixture, login, narrow, origin, pair, password } from './registry_fixture.mjs'
 
 async function recovery(page, writes, activate) {
@@ -85,11 +85,14 @@ async function recovery(page, writes, activate) {
       !(await row.count()),
     '已返回的原生第二页在客户端超时后交付，原行和原游标保留，按钮释放，不接纳迟到行',
   )
-  const timeout = '会话分页读取超时，请重试。'
+  const timeout = '会话加载超时，请重试'
   check(
     'FE13.R52.notice',
-    (await alert.count()) === 1 && (await alert.isVisible()) && (await alert.innerText()).includes(timeout),
-    '新版按 R52 显示续页超时，保留 W08-121 的静默要求冲突',
+    (await alert.count()) === 1 &&
+      (await alert.isVisible()) &&
+      (await alert.innerText()).includes(timeout) &&
+      (await more.innerText()).includes('重试'),
+    '主动续页超时显示列表内重试按钮',
   )
   const advance = async () => {
     const [reply] = await Promise.all([page.waitForResponse(continuation), activate(more)])

@@ -148,8 +148,9 @@ async function run(page, writes, activate) {
         (await history.isVisible()) &&
         !(await row(3).count()) &&
         asks().length === 1 &&
-        !(await page.getByRole('alert').count()),
-      '挂起已到达的真实成功回包，模拟后台暂停定时刷新，应用 12 秒超时后按钮释放，无分页错误或新行',
+        (await list.getByRole('alert').innerText()).includes('会话加载超时，请重试') &&
+        (await more.innerText()).includes('重试'),
+      '滚动续页在 12 秒后解除忙碌，原位提示并允许重试，未接纳迟到页',
     )
   } finally {
     await timeout.deliver(false)

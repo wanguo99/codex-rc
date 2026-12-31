@@ -61,7 +61,7 @@ async function accept(record, kind) {
       const send = () => (kind === 'enter' ? enter(page) : activate(choose(page)))
       if (kind === 'expire') {
         const status = await holdAccount(page, consume, 'POST', 15000, send)
-        await page.getByRole('alert').filter({ hasText: '等待超时，请核对操作结果' }).waitFor()
+        await page.getByRole('alert').filter({ hasText: '请求超时，结果待核对' }).waitFor()
         check(
           record.bound ? 'W03-153' : 'W03-154',
           status === 200 &&

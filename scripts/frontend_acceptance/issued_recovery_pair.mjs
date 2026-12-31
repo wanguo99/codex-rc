@@ -47,7 +47,7 @@ async function reset(code, kind) {
       const post = () => (kind === 'enter' ? field(page, '确认新密码').press('Enter') : activate(submit))
       if (kind === 'timeout') {
         const status = await holdAccount(page, consume, 'POST', 15000, post)
-        await page.getByRole('alert').filter({ hasText: '等待超时，请核对操作结果' }).waitFor()
+        await page.getByRole('alert').filter({ hasText: '请求超时，结果待核对' }).waitFor()
         check(
           'W03-152',
           status === 200 &&

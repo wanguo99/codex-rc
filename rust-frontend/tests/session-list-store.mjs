@@ -5576,7 +5576,7 @@ test('W08-058/064/070: timed-out continuation is visible, retry is explicit and 
   await timed
   assert.equal(p.paginating.value.size, 0)
   assert.equal(p.completedDepth(east), 1)
-  assert.deepEqual(errors, ['会话分页读取超时，请重试。'])
+  assert.deepEqual(errors, ['会话加载超时，请重试'])
   assert.equal(requests.length, 1)
   const retry = more()
   requests[1].resolve(page(east, [thread('added', 2)], { nextCursor: 'b' }))
