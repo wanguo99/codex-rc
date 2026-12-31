@@ -17,7 +17,16 @@ import issue_index
 # Snapshot of the four handoffs and evidence. Review notes come in the next commit.
 SNAPSHOT = "2087a46f1d997c55d8b6d84bc362abcc3ca873e3"
 DIGEST = "365c341495cec768187fe76c6acead940030368761e820f1aa03bc76d8a496b6"
+PREVIOUS = "17acf9f234c9a2191ea2b77f01a53ca8e215f31a"
+REPLAY = "80bf1d17449b17ad7a2a77835aa8e9624cb5d9a5"
+REPLAY_DIGEST = "2af1d7b78c95afd5871bc7521b322fd931f9debb834696f29bcc6494c1779fd7"
 TABLE = ROOT / "docs/issues/review.tsv"
+CLOSED = {f"INT-{n:03}" for n in (6, 13, 24, 25, 48, 54, 55)}
+RECHECK = {
+    **dict.fromkeys(CLOSED, ("复验通过", "已关闭")),
+    "INT-016": ("需裁决", "待裁决"),
+    "INT-018": ("阻塞收录", "环境阻塞"),
+}
 CONTEXT = "docs/comparison/010/changes/contexts.tsv"
 HISTORY = (issue_index, issue_followup, issue_handoff, issue_additional)
 INHERITED = "编号 优先级 核查对象 责任分支 复验条件 修复提交".split()
@@ -27,7 +36,8 @@ DISPOSITIONS = set("阻塞收录 仍有差异 需裁决 需修订用例 待定�
 
 @cache
 def published(path):
-    blob = issue_index.read(SNAPSHOT, path)
+    commit = REPLAY if path.startswith("docs/acceptance/017/") else SNAPSHOT
+    blob = issue_index.read(commit, path)
     require(blob.strip() and blob == (ROOT / path).read_bytes(), f"Missing or changed evidence: {path}")
     return blob
 
@@ -78,7 +88,7 @@ def evidence(ref):
     return published(ref)
 
 
-def validate(text):
+def validate_original(text):
     lines = text.splitlines()
     require(
         lines and lines[0].split("\t") == FIELDS and len(lines) == len(reports()) + 1, "Wrong review outline"
@@ -107,6 +117,37 @@ def validate(text):
             evidence(ref)
         rows.append(row)
     require(sha256(text.encode()).hexdigest() == DIGEST, "Publish changed notes as a new review")
+    return rows
+
+
+def validate(text):
+    """Keep the original handoff intact and check only the nine retested issues."""
+    previous = validate_original(issue_index.read(PREVIOUS, "docs/issues/review.tsv").decode())
+    lines = text.splitlines()
+    require(len(lines) == len(previous) + 1 and lines[0].split("\t") == FIELDS, "Wrong review outline")
+    for name in ("versions", "freeze", "matrix"):
+        published(f"docs/acceptance/017/{name}.json")
+    rows = []
+    editable = {"本轮判断", "最新观察", "修复提交", "本轮证据", "问题状态"}
+    for old, line in zip(previous, lines[1:], strict=True):
+        key = old["编号"]
+        cells = line.split("\t")
+        require(len(cells) == len(FIELDS), f"{key}: wrong columns")
+        row = dict(zip(FIELDS, cells, strict=True))
+        rows.append(row)
+        if key not in RECHECK:
+            require(row == old, f"{key}: outside replay scope")
+            continue
+        require(all(row[k] == old[k] for k in old.keys() - editable), f"{key}: changed handoff")
+        require((row["本轮判断"], row["问题状态"]) == RECHECK[key], f"{key}: unsupported outcome")
+        if key in CLOSED:
+            require(row["修复提交"] != "未交付", f"{key}: missing repair")
+        require(row["本轮证据"].startswith(old["本轮证据"] + "|"), f"{key}: lost evidence")
+        refs = issue_index.tokens(row["本轮证据"], key)
+        for ref in refs[len(old["本轮证据"].split("|")) :]:
+            require(re.fullmatch(r"docs/acceptance/017/[\w-]+\.jsonl?", ref), f"{key}: wrong batch")
+            evidence(ref)
+    require(sha256(text.encode()).hexdigest() == REPLAY_DIGEST, "Unexpected change to 017 review")
     return rows
 
 

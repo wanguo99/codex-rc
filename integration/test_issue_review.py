@@ -9,8 +9,8 @@ import issue_review as review
 class Review(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.text = review.TABLE.read_text(encoding="utf-8")
-        cls.rows = review.validate(cls.text)
+        cls.text = review.issue_index.read(review.PREVIOUS, "docs/issues/review.tsv").decode()
+        cls.rows = review.validate_original(cls.text)
 
     def test_scope(self):
         self.assertEqual([r["编号"] for r in self.rows], [f"INT-{i:03}" for i in range(1, 68)])
@@ -38,7 +38,7 @@ class Review(unittest.TestCase):
         lines = self.text.splitlines()
         for case in (lines[:-1], [*lines, lines[-1]], [lines[0], *reversed(lines[1:])]):
             with self.assertRaises(ValueError):
-                review.validate("\n".join(case) + "\n")
+                review.validate_original("\n".join(case) + "\n")
 
     def test_reject_unsupported_dispositions(self):
         for n, field, value in (
@@ -58,7 +58,7 @@ class Review(unittest.TestCase):
             cells[review.FIELDS.index(field)] = value
             lines[n] = "\t".join(cells)
             with self.subTest(number=n, field=field), self.assertRaises(ValueError):
-                review.validate("\n".join(lines) + "\n")
+                review.validate_original("\n".join(lines) + "\n")
 
     def test_non_repository_evidence(self):
         for path in (
@@ -70,3 +70,35 @@ class Review(unittest.TestCase):
         ):
             with self.assertRaises(ValueError):
                 review.evidence(path)
+
+
+class Recheck(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.text = review.TABLE.read_text(encoding="utf-8")
+        cls.rows = review.validate(cls.text)
+
+    def test_fixed_outcomes(self):
+        closed = [r["编号"] for r in self.rows if r["问题状态"] == "已关闭"]
+        self.assertEqual(closed, [f"INT-{n:03}" for n in (6, 13, 24, 25, 48, 54, 55)])
+        self.assertEqual(self.rows[15]["问题状态"], "待裁决")
+        self.assertEqual(self.rows[17]["问题状态"], "环境阻塞")
+        self.assertEqual(sum(r["问题状态"] == "未关闭" for r in self.rows), 58)
+
+    def test_preserve_scope_and_first_failure(self):
+        for n, field, value in (
+            (3, "本轮判断", "复验通过"),
+            (6, "本轮证据", "docs/acceptance/017/prompt-startup.jsonl"),
+            (13, "修复提交", "未交付"),
+            (16, "问题状态", "已关闭"),
+            (18, "问题状态", "已关闭"),
+            (25, "责任分支", "main"),
+            (54, "本轮证据", self.rows[53]["本轮证据"] + "|docs/acceptance/015/upload.md"),
+            (55, "本轮证据", self.rows[54]["本轮证据"].replace("017/upload", "016/upload")),
+        ):
+            lines = self.text.splitlines()
+            cells = lines[n].split("\t")
+            cells[review.FIELDS.index(field)] = value
+            lines[n] = "\t".join(cells)
+            with self.subTest(number=n, field=field), self.assertRaises(ValueError):
+                review.validate("\n".join(lines) + "\n")

@@ -2,6 +2,33 @@
 
 [逐项复验表](review.tsv) · [问题原报](README.md) · [四组对照](../comparison/010/README.md) · [前端反馈核对](../acceptance/014/feedback.md) · [联调进度](../progress/integration.md)
 
+## 017 · 九项定向复验
+
+**关闭 7 项，4 项 P0 全部关闭。** 67 项中仍有 60 项未销号，包括 12 项 P1、48 项 P2。本次保留 INT-016 的产品裁决和 INT-018 的审计阻塞，另 58 行原样保留。暂缓收录，未进入阶段 09。
+
+2026-12-31，以联调 `17acf9f2` 为起点，仅向联调同步固定主线后，由 `5a19f17b` 装配。A、C 使用主线 `e1f4650e` 的原版页面，B、D 使用 `622b3061` 的新版页面。A、B 使用同一主线 Python，C、D 使用 Rust `7802d126`。四组共用主线契约。见[本次构建及复验边界](../progress/integration.md#batch-017)、[程序摘要](../acceptance/017/matrix.json)和[逐项表](review.tsv)。证据提交 `80bf1d17`。表中修复提交按原问题归属列出，原始用例和首败仍可沿每行的证据追溯。
+
+| 问题与范围 | 修复提交 | 关闭依据与验证边界 |
+| --- | --- | --- |
+| [INT-055](INT-055.md) · A/B/C/D | 主线 `909da767`、Rust `d7758a20`、前端 `622b3061` | 010、015 最后一次读取后曾错写。[原场景重放](../acceptance/017/upload.jsonl)中目录变化时，迟到读取及在途上传均拒绝写入。首件成功后次件冲突，只保留原目录首件，未发第三件。丢回执时原件确已写入一次，客户端保留未知状态。[后端检查](../acceptance/017/backend.jsonl)另验无效请求头和临时文件。 |
+| [INT-054](INT-054.md) · A/B/C/D | 主线 `a8653eed`、前端 `11dbc81f`、`622b3061` | A、C 曾在看见变化后沿用旧选择。[已知变化、切回和重选](../acceptance/017/upload.jsonl)均符合预期。超限、取消、换会话及手机返回单列。旧服务缺版本时不发工程上传，[连接换代和普通附件](../acceptance/017/web.jsonl)有模拟对照。 |
+| [INT-006](INT-006.md) · A/B/C/D | 主线 `098a0445`、前端 `1f1b7e2a` | [双端原场景](../acceptance/017/prompt.jsonl)的保存与冲突回读均保留后写内容和焦点。A、C 仍有 12 次总读取数断言失败。[分段核对](../acceptance/017/prompt-startup.jsonl)逐设备确认额外读取早于编辑，手动续存到修订 3，无代发。按 [W15-165](../product-inventory/interactions/W15-02.md#w15-165)关闭丢编辑问题，保留夹具差异。 |
+| [INT-048](INT-048.md) · A/B/C/D | 主线 `c2b71612` | 010 的 A、C 在 Plan 退出与重连交错时丢新稿。[目录早到和迟到](../acceptance/017/goal.jsonl)共 48 场通过，保留新稿并禁止冲突提交。[再次卸载](../acceptance/017/detach.jsonl)和[撤权、切换对照](../acceptance/017/web.jsonl)清退失效状态。未据此决定 INT-044。 |
+| [INT-024](INT-024-025.md) · C/D | Rust `406a5a6d` | [常用目录](../acceptance/017/pages.jsonl)12 场均识别多页回环，去重且保留选择，原地停滞拒收，手动重试到末页。换目标、账号或代次后旧位置不可用。 |
+| [INT-025](INT-024-025.md) · C/D | Rust `d203af0e` | [历史、实时](../acceptance/017/pages.jsonl)各 12 场及[独立追踪](../acceptance/017/trace.jsonl)24 场均通过。拒收停滞和回环，重试、去重及末页正确。两项均另验[缓存淘汰](../acceptance/017/eviction.jsonl)，失效游标重试仍为 409，须从头读取。 |
+| [INT-013](../acceptance/007/reconnect.md) · C/D | Rust `b340f4cd` | Linux 上[各 20 轮](../acceptance/017/exit-samples.jsonl)首次可用即中断，同一状态重启后终止，两次退出码均为 0。无超时和强杀。保留 001 首停退出码未知，不外推至其他系统。 |
+
+### 仍阻塞的两项
+
+- **INT-016 · C、D，待所有者裁决。** 主线 `b045dfce` 明确[恢复条件](../architecture-overview.md#imported-connection-recovery)，Rust `b652c376` 的[证明和失效检查](../acceptance/017/backend.jsonl)每组 12 项通过。[旧库原输入](../acceptance/017/restore-triggers.json)仍为 `0/0/0`，未达到 `1/0/1`。本人显式 H075 后的恢复另计。主线和 Rust 等待确认旧库缺少完整验证依据时是否要求本人重新验证。
+- **INT-018 · C、D，环境阻塞。** [C](../acceptance/017/audit-C.json)、[D](../acceptance/017/audit-D.json) 的 Python、npm 审计均为 `incomplete`，门禁各退出 2。Rust 后端与独立签发方须为 `7802d126` 和实测依赖锁提供可信回执、原始报告及独立摘要，联调在新目录验收。旧审计与本轮分开。
+
+[七项待决行为与分支交接](../progress/integration.md#decisions-017)沿用正式定义和原始判据。`integration/issue_review.py` 先校验起点的 67 行，再检查本轮变动范围、历史证据、修复和状态。
+
+## 截至 016 的历史分派
+
+以下为整改前的分派、判据和原始结论。当前状态见上方 017 和逐项表。
+
 **67 个问题已分派，4 个 P0、15 个 P1、48 个 P2，均未关闭。** 优先处理上传时写入错误目录，以及常用提示词和目标草稿丢失。当前证据不支持收录新版。下表按联调提交 `2087a46f` 的记录核对，后续工程结果按批次追加到[联调进度](../progress/integration.md)。
 
 ### 先处理哪些问题
