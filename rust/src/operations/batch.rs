@@ -93,10 +93,19 @@ impl Reservation {
     }
 }
 
+// SQLite column affinity does not guarantee a decodable receipt. Only a
+// malformed value is hidden here. Query and transaction errors still propagate.
+fn field<'r, T>(row: &'r SqliteRow, key: &str) -> Api<T>
+where
+    T: sqlx::Decode<'r, sqlx::Sqlite> + sqlx::Type<sqlx::Sqlite>,
+{
+    row.try_get(key).map_err(|_| MISSING)
+}
+
 fn owner(row: &SqliteRow, scope: &Scope, user: &User) -> Api<()> {
-    if row.get::<&str, _>("workspace_id") != user.workspace
-        || row.get::<&str, _>("user_id") != user.id
-        || !scope.includes(row)
+    if field::<&str>(row, "workspace_id")? != user.workspace
+        || field::<&str>(row, "user_id")? != user.id
+        || scope.account() != Some(field::<&str>(row, "account_scope")?)
     {
         return Err(MISSING);
     }
@@ -230,7 +239,7 @@ impl Batch {
                 .await?
         {
             owner(&row, scope, user)?;
-            if row.get::<&str, _>("fingerprint") != self.fingerprint {
+            if field::<&str>(&row, "fingerprint")? != self.fingerprint {
                 return Err(CONFLICT);
             }
             return Ok(false);
@@ -364,12 +373,12 @@ fn check_manifest(
     row: &SqliteRow,
     members: &[SqliteRow],
 ) -> Api<()> {
-    let action: &str = row.get("action");
-    let epoch: &str = row.get("origin_epoch");
+    let action: &str = field(row, "action")?;
+    let epoch: &str = field(row, "origin_epoch")?;
     let mut items = Vec::with_capacity(members.len());
     for m in members {
-        let thread: &str = m.get("thread_id");
-        let op: &str = m.get("operation_id");
+        let thread: &str = field(m, "thread_id")?;
+        let op: &str = field(m, "operation_id")?;
         let mut archived = action == "unarchive";
         if action == "delete" {
             let standard = fingerprint::compute(
@@ -381,7 +390,7 @@ fn check_manifest(
                 json!({"confirmId":thread,"archived":false,"operationId":op,"connectionEpoch":epoch}),
                 None,
             )?;
-            archived = standard != m.get::<&str, _>("fingerprint");
+            archived = standard != field::<&str>(m, "fingerprint")?;
         }
         items.push(Item {
             thread_id: thread.to_owned(),
@@ -390,27 +399,39 @@ fn check_manifest(
         });
     }
     let original = Manifest {
-        batch_id: Uuid::parse_str(row.get("batch_id")).map_err(|_| MISSING)?,
+        batch_id: Uuid::parse_str(field(row, "batch_id")?).map_err(|_| MISSING)?,
         connection_epoch: epoch.to_owned(),
         confirmed: true,
         action: action.to_owned(),
         items,
     }
-    .prepare(app, user, target, row.get("executor_id"))
+    .prepare(app, user, target, field(row, "executor_id")?)
     .map_err(|_| MISSING)?;
-    if original.fingerprint != row.get::<&str, _>("fingerprint")
-        || original
-            .members
-            .iter()
-            .zip(members)
-            .any(|(intent, member)| {
-                intent.op != member.get::<&str, _>("operation_id")
-                    || intent.fingerprint != member.get::<&str, _>("fingerprint")
-            })
-    {
+    if original.fingerprint != field::<&str>(row, "fingerprint")? {
         return Err(MISSING);
     }
+    for (intent, member) in original.members.iter().zip(members) {
+        if intent.op != field::<&str>(member, "operation_id")?
+            || intent.fingerprint != field::<&str>(member, "fingerprint")?
+        {
+            return Err(MISSING);
+        }
+    }
     Ok(())
+}
+
+fn verified_state(decision: &str, actual: Option<&str>, reviewed: Option<f64>) -> bool {
+    if reviewed.is_some_and(|time| !time.is_finite() || actual != Some("unknown")) {
+        return false;
+    }
+    match decision {
+        "pending" | "rejected" | "skipped" => actual.is_none(),
+        "admitted" => matches!(
+            actual,
+            Some("submitting" | "awaiting_confirmation" | "confirmed" | "rejected" | "unknown")
+        ),
+        _ => false,
+    }
 }
 
 async fn record(app: &App, user: &User, target: &str, id: &str) -> Api {
@@ -424,18 +445,21 @@ async fn record(app: &App, user: &User, target: &str, id: &str) -> Api {
         .await?
         .ok_or(MISSING)?;
     owner(&row, &scope, user)?;
-    let action: &str = row.get("action");
-    let epoch: &str = row.get("origin_epoch");
-    let count: i64 = row.get("item_count");
+    let action: &str = field(&row, "action")?;
+    let epoch: &str = field(&row, "origin_epoch")?;
+    let count: i64 = field(&row, "item_count")?;
     if !(1..=20).contains(&count) {
         return Err(MISSING);
     }
+    // A receipt for the same ID with a different binding invalidates the
+    // batch even when the member claims it has never been admitted.
     let members = sqlx::query(
         "SELECT m.position,m.target_id,m.thread_id,m.operation_id,m.decision,m.fingerprint,
-          o.action,o.state,o.reviewed_at,o.executor_id FROM central_batch_members m LEFT JOIN central_operations o
-          ON m.target_id=o.target_id AND m.thread_id=o.thread_id AND m.operation_id=o.operation_id
-          AND m.fingerprint=o.fingerprint AND o.action=? AND o.user_id=? AND o.workspace_id=?
-          AND o.account_scope=? AND o.origin_epoch=?
+          o.action,o.state,o.reviewed_at,o.executor_id,o.updated_at,
+          o.operation_id IS NULL OR (m.thread_id=o.thread_id AND m.fingerprint=o.fingerprint
+          AND o.action=? AND o.user_id=? AND o.workspace_id=? AND o.account_scope=? AND o.origin_epoch=?) AS bound
+          FROM central_batch_members m LEFT JOIN central_operations o
+          ON m.target_id=o.target_id AND m.operation_id=o.operation_id
           WHERE m.target_id=? AND m.batch_id=? ORDER BY m.position LIMIT 21",
     )
     .bind(action)
@@ -453,21 +477,29 @@ async fn record(app: &App, user: &User, target: &str, id: &str) -> Api {
     check_manifest(app, user, target, &row, &members)?;
     let mut items = Vec::new();
     for (position, m) in members.iter().enumerate() {
-        let decision: &str = m.get("decision");
-        let actual: Option<&str> = m.get("state");
-        if m.get::<i64, _>("position") != position as i64
-            || !matches!(decision, "pending" | "admitted" | "rejected" | "skipped")
-            || (decision == "admitted") != actual.is_some()
+        let decision: &str = field(m, "decision")?;
+        let actual: Option<&str> = field(m, "state")?;
+        let reviewed: Option<f64> = field(m, "reviewed_at")?;
+        // Preserve the unfiltered member count, including a stray row
+        // that points to an operation belonging to another manifest.
+        if !field::<bool>(m, "bound")?
+            || field::<i64>(m, "position")? != position as i64
+            || (actual.is_some() && !field::<f64>(m, "updated_at")?.is_finite())
+            || !verified_state(decision, actual, reviewed)
         {
             return Err(MISSING);
         }
+        field::<Option<&str>>(m, "executor_id")?;
         let block = if action == "delete" && actual == Some("rejected") {
             app.journal.delete_blocks.view(m)
         } else {
             Value::Null
         };
-        items.push(json!({"operationId":m.get::<&str,_>("operation_id"),"threadId":m.get::<&str,_>("thread_id"),
-            "state":actual.unwrap_or(decision),"reviewed":m.get::<Option<f64>,_>("reviewed_at").is_some(),"deleteBlock":block}));
+        items.push(json!({
+            "operationId":field::<&str>(m, "operation_id")?,
+            "threadId":field::<&str>(m, "thread_id")?,
+            "state":actual.unwrap_or(decision),"reviewed":reviewed.is_some(),"deleteBlock":block
+        }));
     }
     db.commit().await?;
     scope.current(app)?;
@@ -520,4 +552,33 @@ pub(super) fn routes() -> Router<App> {
     Router::new()
         .route("/targets/{target}/batch", post(post_batch))
         .route("/targets/{target}/batches/{batch_id}", get(get_batch))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_admission_and_its_receipt_must_agree() {
+        assert!(verified_state("pending", None, None));
+        assert!(verified_state("admitted", Some("confirmed"), None));
+        assert!(verified_state("admitted", Some("unknown"), Some(1.0)));
+        assert!(!verified_state("admitted", Some("unknown"), Some(f64::NAN)));
+        assert!(!verified_state("admitted", None, None));
+        assert!(!verified_state("admitted", Some("invalid"), None));
+        assert!(!verified_state("admitted", Some("confirmed"), Some(1.0)));
+        assert!(!verified_state("skipped", Some("confirmed"), None));
+    }
+
+    #[tokio::test]
+    async fn unreadable_manifest_fields_are_hidden() {
+        use sqlx::Connection;
+        let mut db = SqliteConnection::connect("sqlite::memory:").await.unwrap();
+        let row = sqlx::query("SELECT 1.5 AS position, X'FF' AS fingerprint")
+            .fetch_one(&mut db)
+            .await
+            .unwrap();
+        assert_eq!(field::<i64>(&row, "position"), Err(MISSING));
+        assert_eq!(field::<&str>(&row, "fingerprint"), Err(MISSING));
+    }
 }

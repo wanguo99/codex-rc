@@ -201,19 +201,33 @@ impl Journal {
              FROM central_operations WHERE (state='submitting' OR
              (state='awaiting_confirmation' AND updated_at<=",
         );
-        query.push_bind(time - CONFIRMATION_SECONDS).push("))");
+        query.push_bind(time - CONFIRMATION_SECONDS).push(
+            ")) AND typeof(target_id)='text' AND typeof(operation_id)='text'
+            AND typeof(executor_id) IN ('text','null') AND typeof(origin_epoch) IN ('text','null')
+            AND typeof(updated_at) IN ('real','integer')",
+        );
         if let Some(target) = target {
             query.push(" AND target_id=").push_bind(target);
         }
         query.push(" LIMIT ").push_bind(limit);
         for row in query.build().fetch_all(pool).await? {
-            let key = (row.get("target_id"), row.get("operation_id"));
-            let executor: Option<String> = row.get("executor_id");
-            if executor
-                .as_deref()
-                .map(|id| self.active(id))
-                .transpose()?
-                .unwrap_or(false)
+            let (Ok(target), Ok(operation), Ok(executor), Ok(epoch), Ok(previous), Ok(updated)) = (
+                row.try_get("target_id"),
+                row.try_get("operation_id"),
+                row.try_get::<Option<String>, _>("executor_id"),
+                row.try_get("origin_epoch"),
+                row.try_get("state"),
+                row.try_get::<f64, _>("updated_at"),
+            ) else {
+                continue;
+            };
+            let key = (target, operation);
+            if !updated.is_finite()
+                || executor
+                    .as_deref()
+                    .map(|id| self.active(id))
+                    .transpose()?
+                    .unwrap_or(false)
                 || rows.iter().any(|r| r.key == key)
             {
                 continue;
@@ -222,18 +236,23 @@ impl Journal {
                 key,
                 change: Change::Abandoned {
                     executor,
-                    epoch: row.get("origin_epoch"),
-                    previous: row.get("state"),
-                    updated: row.get("updated_at"),
+                    epoch,
+                    previous,
+                    updated,
                 },
             });
             if rows.len() == CHECK_LIMIT {
                 return Ok(rows);
             }
         }
+        // Never retire a pending batch on undecodable executor evidence.
+        // Exclude malformed storage classes before LIMIT so other batches
+        // can still settle. The scoped batch reader rejects the damaged row.
         let mut query = sqlx::QueryBuilder::<sqlx::Sqlite>::new(
             "SELECT target_id,batch_id,b.executor_id,b.origin_epoch FROM central_batch_members m
-             JOIN central_batches b USING(target_id,batch_id) WHERE m.decision='pending'",
+             JOIN central_batches b USING(target_id,batch_id) WHERE m.decision='pending'
+             AND typeof(b.target_id)='text' AND typeof(b.batch_id)='text'
+             AND typeof(b.executor_id)='text' AND typeof(b.origin_epoch)='text'",
         );
         if let Some(target) = target {
             query.push(" AND m.target_id=").push_bind(target);
@@ -242,16 +261,21 @@ impl Journal {
             .push(" GROUP BY target_id,batch_id LIMIT ")
             .push_bind(limit);
         for row in query.build().fetch_all(pool).await? {
-            let executor: String = row.get("executor_id");
+            let (Ok(target), Ok(batch), Ok(executor), Ok(epoch)) = (
+                row.try_get("target_id"),
+                row.try_get("batch_id"),
+                row.try_get::<String, _>("executor_id"),
+                row.try_get("origin_epoch"),
+            ) else {
+                // SQLite TEXT can still contain invalid UTF-8.
+                continue;
+            };
             if self.active(&executor)? {
                 continue;
             }
             rows.push(Transition {
-                key: (row.get("target_id"), row.get("batch_id")),
-                change: Change::Batch {
-                    executor,
-                    epoch: row.get("origin_epoch"),
-                },
+                key: (target, batch),
+                change: Change::Batch { executor, epoch },
             });
             if rows.len() == CHECK_LIMIT {
                 break;

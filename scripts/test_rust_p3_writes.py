@@ -3,7 +3,7 @@
 import argparse
 import asyncio
 from base64 import b64decode, b64encode
-from contextlib import closing
+from contextlib import ExitStack, closing, contextmanager
 from io import BytesIO
 from pathlib import Path
 import secrets
@@ -155,7 +155,91 @@ async def model_race(t):
     check(not t.host.writes(5), "image reached unsupported provider")
 
 
-async def batches(t, peer):
+@contextmanager
+def damaged_row(db, table, key, value, changes):
+    # Commit one damaged fixture row so the server's independent reader sees it.
+    row = db.execute(f"SELECT * FROM {table} WHERE {key}=?", (value,)).fetchone()
+    check(row is not None, ("missing fixture", table))
+    statement = f"UPDATE {table} SET {changes}" if changes else f"DELETE FROM {table}"
+    with db:
+        if changes == "state='invalid'":
+            # Only this disposable fixture connection can create an invalid state.
+            db.execute("PRAGMA ignore_check_constraints=ON")
+        try:
+            check(db.execute(f"{statement} WHERE {key}=?", (value,)).rowcount == 1, table)
+        finally:
+            db.execute("PRAGMA ignore_check_constraints=OFF")
+    try:
+        yield
+    finally:
+        with db:
+            db.execute(f"INSERT OR REPLACE INTO {table} VALUES ({','.join('?' for _ in row)})", row)
+
+
+async def damaged_batches(t, peer, body, url, original):
+    batch = ("central_batches", "batch_id", body["batchId"])
+    op = body["items"][1]["operationId"]
+    member = ("central_batch_members", "operation_id", op)
+    receipt = ("central_operations", "operation_id", op)
+    for changes in (
+        [(batch, "account_scope=X'FF'")],
+        [(batch, "fingerprint=X'FF'")],
+        [(batch, "item_count=1.5")],
+        [(batch, "executor_id=X'FF'"), (member, "decision='pending'")],
+        [(batch, "origin_epoch=CAST(X'FF' AS TEXT)"), (member, "decision='pending'")],
+        [(member, None)],
+        [(member, "thread_id=X'FF'")],
+        [(member, "position=1.5")],
+        [(member, "decision='skipped'")],
+        [(member, "decision='skipped'"), (receipt, "origin_epoch='elsewhere'")],
+        [(receipt, None)],
+        [(receipt, "state='invalid'")],
+        [(receipt, "state='submitting',executor_id=X'FF'")],
+        [(receipt, "state='submitting',origin_epoch=X'FF'")],
+        [(receipt, "state='submitting',updated_at=X'FF'")],
+        [(receipt, "reviewed_at=X'FF'")],
+    ):
+        with ExitStack() as stack:
+            for selector, change in changes:
+                stack.enter_context(damaged_row(t.db, *selector, change))
+            response = await peer.get(url)
+            hidden(response)
+            check("items" not in response.json(), "no partial batch")
+            retry = await t.client.post(t.base + "/batch", json=body)
+            hidden(retry)
+            check(retry.json().get("phase") == "unverified", "no permission to start over")
+            if any(change and "submitting" in change for _, change in changes):
+                state = t.db.execute("SELECT state FROM central_operations WHERE operation_id=?", (op,))
+                check(state.fetchone() == ("submitting",), "unverified receipt not settled")
+            if (member, "decision='pending'") in changes:
+                decision = t.db.execute(
+                    "SELECT decision FROM central_batch_members WHERE operation_id=?", (op,)
+                ).fetchone()
+                check(decision == ("pending",), "no inferred settlement on damaged ownership evidence")
+        check(success(await peer.get(url)) == original, "restored batch")
+    # A third member pointing at the standalone unarchive must not disappear
+    # from the member count just because the operation binding differs.
+    extra = t.db.execute("SELECT operation_id FROM central_operations WHERE action='unarchive'").fetchone()[0]
+    with t.db:
+        t.db.execute(
+            """INSERT INTO central_batch_members SELECT target_id,batch_id,2,'extra',?,
+               fingerprint,'skipped',updated_at FROM central_batch_members WHERE operation_id=?""",
+            (extra, op),
+        )
+    try:
+        hidden(await peer.get(url))
+        hidden(await t.client.post(t.base + "/batch", json=body))
+    finally:
+        with t.db:
+            t.db.execute("DELETE FROM central_batch_members WHERE operation_id=?", (extra,))
+    check(success(await peer.get(url)) == original, "extra member removed")
+    check(
+        t.host.calls("thread/archive") == [dict(threadId=i["threadId"]) for i in body["items"]],
+        "no replay while damaged or after restoration",
+    )
+
+
+async def batches(t, peer, rust):
     path = t.base + "/batch"
     for route in ("interrupt", "archive", "unarchive"):
         response = await peer.post(t.thread(1) + "/" + route, json={})
@@ -213,6 +297,8 @@ async def batches(t, peer):
         "unarchive once",
     )
     check(t.host.calls("thread/unarchive") == [dict(threadId=t.host.threads[1])], "restore exactly once")
+    if rust:
+        await damaged_batches(t, peer, body, url, result)
     with t.db:
         t.db.execute("UPDATE central_batch_members SET fingerprint='damaged' WHERE position=1")
     hidden(await peer.get(url))
@@ -287,7 +373,7 @@ async def run(root, binary, dist, reduced=False):
                     else:
                         await model_race(target)
                         await messages(target, peer)
-                        await batches(target, peer)
+                        await batches(target, peer, rust=bool(binary))
                     check(not host.unexpected, host.unexpected)
     print(
         "PASS",
