@@ -1071,3 +1071,65 @@ for (const overlap of [true, false]) {
     }),
   )
 }
+
+test('INT-059 W12-147/148: returning to latest keeps the thumbnail slot until its viewer is ready', () =>
+  withWorkspaceFixture(async (ctx) => {
+    const { page, sessionRow, controls } = ctx
+    page.setDefaultTimeout(7000)
+    ctx.updateAttention(false, undefined, false)
+    await loginWorkspace(ctx)
+    const image = await page.evaluate(() => document.createElement('canvas').toDataURL('image/jpeg'))
+    const content = Promise.withResolvers()
+    const viewer = Promise.withResolvers()
+    const chunk = '**/assets/AttachmentPreview-*.js'
+    await page.route(chunk, async (route) => {
+      await viewer.promise
+      await route.fallback()
+    })
+    await page.route('**/items/photo?*', async (route) => {
+      await content.promise
+      await route.fulfill({ json: { text: '', totalLength: 0, nextOffset: null, images: [image] } })
+    })
+    const pane = page.locator('.transcript')
+    const items = [
+      { id: 'reply', type: 'agentMessage', text: '项目 A 最近消息' },
+      { id: 'photo', type: 'userMessage', text: '[image]', imageLines: [0] },
+    ]
+    const publish = () => sendLiveFrame(controls, true, [{ id: 'turn', status: 'inProgress', items }])
+    const position = () => pane.evaluate((el) => [el.scrollHeight, el.scrollTop])
+    try {
+      await sessionRow('项目 A').locator('.thread-row').click()
+      await controls.waitForLiveSelection('east', 'shared')
+      await pane.getByText(items[0].text, { exact: true }).waitFor()
+      publish()
+      const loading = pane.getByText('加载图片…', { exact: true })
+      await loading.waitFor()
+      await pane.evaluate(async (el) => {
+        await document.fonts.ready
+        el.dispatchEvent(new WheelEvent('wheel', { deltaY: -200 }))
+        el.scrollTop -= 200
+        el.dispatchEvent(new Event('scroll'))
+      })
+      await page.getByRole('button', { name: '跳到最新消息' }).click()
+      const before = await position()
+      const requested = page.waitForRequest(chunk)
+      content.resolve()
+      await requested
+      await loading.waitFor({ state: 'detached' })
+      // Image data has arrived, but the lazy viewer cannot render yet.
+      assert.deepEqual(await position(), before)
+      viewer.resolve()
+      await pane.getByRole('button', { name: '查看会话图片 1' }).waitFor()
+      items.push({ id: 'after', type: 'agentMessage', text: '图片后的新回复' })
+      publish()
+      await pane.getByText('图片后的新回复', { exact: true }).waitFor()
+      const gap = await pane.evaluate(async (el) => {
+        for (let i = 0; i < 5; i++) await new Promise(requestAnimationFrame)
+        return el.scrollHeight - el.scrollTop - el.clientHeight
+      })
+      assert.ok(Math.abs(gap) < 4, 'distance after reply: ' + gap)
+    } finally {
+      content.resolve()
+      viewer.resolve()
+    }
+  }))
