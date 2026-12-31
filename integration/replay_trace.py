@@ -9,15 +9,19 @@ from batch import require
 from scripts.build.common import digest
 
 REGISTRY = "bb8898972ea328686448a5beb3900048d01b8db3f5ed536a2c4593a9056f3fd5"
+REGISTRY_019 = "db203bce17b183c9b30e6afb6c74bf25c60a2c088d1e9ff4268aa3a1d211b00b"
+# 017/018 upload and receipt observers append only an export of their report.
+REPORT_EXPORT = "301623d510153c8f0a3e482f48d5b427dc20cd0c421a5dabcd37c5713410f29e"
+REVIEWED = (REGISTRY, REGISTRY_019, REPORT_EXPORT)
 CHANNEL = {"framesent", "framereceived", "socketerror", "close"}
 
 
 def install(src, contracts):
     folder = src / "scripts/frontend_acceptance"
     page = folder / "registry_fixture.mjs"
-    if digest(page) != REGISTRY:
-        # Specialized probes can own this fixture and provide independent counters.
-        return False
+    # A driver binding REGISTRY to a specialized fixture requires that exact digest.
+    accepted = REVIEWED if REGISTRY == REVIEWED[0] else (REGISTRY,)
+    require(digest(page) in accepted, "Unreviewed browser fixture. Cannot install transport recorder")
     routes = []
     for line in contracts.read_text().splitlines():
         entry = json.loads(line)
