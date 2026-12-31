@@ -1,5 +1,9 @@
 # 前端重构进度与专项验证
 
+## 2027-01-01 · 联调 017 新版前端复核
+
+[基线和验证记录](frontend-017.md) · [32 项问题映射](frontend-017.tsv)。依据 017-rules 更新验证，保留原版入口。
+
 ## 2026-12-31 · INT-055、INT-054 · 工程上传联调候选
 
 新版前端候选 `622b30619b1193ba8b018ed0fb907b541629dc52`。对接 [main e1f4650e](https://github.com/wanguo99/codex-rc/blob/e1f4650e88d3329a648770afbcdfcc199861134f/docs/progress/integration-fixes.md)、[Rust 7802d126](https://github.com/wanguo99/codex-rc/blob/7802d126bc4c418950787b0ab89d5c56583c3d36/docs/progress/backend-handoff.md) 和联调 `17acf9f2`。`7f79f197` 仅合入主线契约提交 `909da767`，保留其配套 Python 导出源、原版页面与测试。从 [OpenAPI](../api-v2.json) 再生的[新版类型](../../rust-frontend/src/generated-api-v2.ts)与固定主线生成物逐字节一致。
