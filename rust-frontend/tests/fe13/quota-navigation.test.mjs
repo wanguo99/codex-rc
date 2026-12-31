@@ -23,6 +23,20 @@ const limits = path + '/limits'
 const pending = path + '/pending'
 const api = { readLimits, readPendingIndex: (...args) => readPendingIndex('/targets/east', ...args) }
 
+function fixture(t) {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 1000 })
+  globalThis.window = Object.assign(new EventTarget(), { setTimeout })
+  bindSessionDevice('fixture', true)
+  resetReadConnection()
+  t.after(() => {
+    bindSessionDevice(null)
+    delete globalThis.window
+  })
+  const owner = new AbortController()
+  const usage = useUsage((scope, signal) => api.readLimits(scope, AbortSignal.any([owner.signal, signal])))
+  return { owner, usage }
+}
+
 for (const reason of [
   'body',
   'disconnected',
@@ -33,16 +47,7 @@ for (const reason of [
   '403',
 ]) {
   test('W20-057/059/064–067 · interrupted H064 body with ' + reason, async (t) => {
-    t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 1000 })
-    globalThis.window = Object.assign(new EventTarget(), { setTimeout })
-    bindSessionDevice('fixture', true)
-    resetReadConnection()
-    t.after(() => {
-      bindSessionDevice(null)
-      delete globalThis.window
-    })
-    const owner = new AbortController()
-    const usage = useUsage((scope, signal) => api.readLimits(scope, AbortSignal.any([owner.signal, signal])))
+    const { owner, usage } = fixture(t)
     const calls = []
     let stream, signal
     t.mock.method(globalThis, 'fetch', async (url, options) => {
@@ -110,3 +115,106 @@ for (const reason of [
     }
   })
 }
+
+for (const reason of ['cancel', 'device', 'account', 'epoch', 'disconnect']) {
+  for (const late of ['success', 'failure']) {
+    test(`INT-060 · H064 late body ${late} after ${reason}`, async (t) => {
+      const { owner, usage } = fixture(t)
+      const next = reason === 'epoch' ? { ...scope, epoch: 'two' } : scope
+      const quota = (updatedAt) => ({
+        available: true,
+        items: [{ windows: [{ usedPercent: 12 }] }],
+        updatedAt,
+      })
+      const calls = []
+      let stream, first, signal
+      t.mock.method(globalThis, 'fetch', async (url, options) => {
+        calls.push([url, options.method, options.headers['X-RC-Device']])
+        if (url === pending)
+          return Response.json({
+            targetId: 'east',
+            epoch: next.epoch,
+            revision: 1,
+            complete: true,
+            items: [],
+          })
+        if (calls.length > 1) return Response.json(quota(2))
+        signal = options.signal
+        // Deliberately ignore abort while the caller is consuming a 200 body.
+        first = new Response(
+          new ReadableStream({
+            start: (controller) => {
+              stream = controller
+            },
+          }),
+        )
+        return first
+      })
+      const read = usage.pull(scope)
+      await setImmediate()
+      assert.equal(first.bodyUsed, true)
+      assert.equal(signal.aborted, false)
+      if (reason === 'cancel') owner.abort()
+      if (reason === 'device') bindSessionDevice('replacement')
+      if (reason === 'account') usage.forget(scope.target)
+      if (reason === 'epoch') usage.prune([next])
+      if (reason === 'disconnect') usage.disconnected()
+      assert.equal(signal.aborted, true)
+      if (reason === 'disconnect') {
+        t.mock.timers.tick(29999)
+        await usage.pull(scope)
+        assert.equal(calls.length, 1)
+        t.mock.timers.tick(1)
+      }
+      const replaced = ['account', 'epoch', 'disconnect'].includes(reason)
+      if (replaced) {
+        await usage.pull(next)
+        assert.equal(usage.value(next).limits.updatedAt, 2)
+      }
+      if (late === 'success') {
+        stream.enqueue(new TextEncoder().encode(JSON.stringify(quota(1))))
+        stream.close()
+      } else stream.error(new TypeError('Interrupted body'))
+      await setImmediate()
+      t.mock.timers.tick(30000)
+      await read
+      const expected = replaced ? [limits, limits, pending] : [limits]
+      assert.deepEqual(
+        calls,
+        expected.map((url) => [url, 'GET', 'fixture']),
+      )
+      assert.deepEqual(usage.value(next).limits, replaced ? quota(2) : null)
+      assert.equal(usage.value(next).stale, false)
+      if (reason === 'epoch') assert.equal(usage.value(scope).limits, null)
+    })
+  }
+}
+
+test('INT-060 · loss before headers and WSS disconnect keep the original H064 start time', async (t) => {
+  const { usage } = fixture(t)
+  const calls = []
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    calls.push([url, options.method, Date.now()])
+    if (calls.length === 1) throw new TypeError('Network unavailable')
+    if (url === pending)
+      return Response.json({ targetId: 'east', epoch: 'one', revision: 1, complete: true, items: [] })
+    return Response.json({ available: true, items: [{ windows: [{ usedPercent: 12 }] }], updatedAt: 2 })
+  })
+  const read = usage.pull(scope)
+  await setImmediate()
+  await usage.pull(scope)
+  t.mock.timers.tick(200)
+  usage.disconnected()
+  await read
+  t.mock.timers.tick(29799)
+  await usage.pull(scope)
+  assert.deepEqual(calls, [[limits, 'GET', 1000]])
+  assert.equal(usage.value(scope).limits, null)
+  t.mock.timers.tick(1)
+  await usage.pull(scope)
+  assert.deepEqual(calls.slice(1), [
+    [limits, 'GET', 31000],
+    [pending, 'GET', 31000],
+  ])
+  assert.equal(usage.value(scope).limits.updatedAt, 2)
+})
