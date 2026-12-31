@@ -1,0 +1,5908 @@
+{
+  "attempts": [
+    {
+      "attempt": "4036b1fbdbe24119848e3b0e0aee7446",
+      "batch": "6a8307a74bd44900a0c20c5c0cc4cd73",
+      "count": 24,
+      "journal": "70663074fa0fae6bf75925d27ce3308a704d3de77b9bdfbb3a7783a845409228",
+      "registry": "aa89cb4febe3ed127599eeb4a1aabdd3b68f9c8b8ce7a93cafedc0fe887b72bf",
+      "rows": [
+        {
+          "attempt": "4036b1fbdbe24119848e3b0e0aee7446",
+          "auxiliary": [
+            [
+              1217,
+              1,
+              4,
+              "H020",
+              200,
+              null
+            ],
+            [
+              2593,
+              2,
+              27,
+              "H020",
+              200,
+              null
+            ],
+            [
+              6579,
+              2,
+              66,
+              "H074",
+              200,
+              null
+            ]
+          ],
+          "browser": "158.0.8127.18",
+          "case": "clients",
+          "checks": [
+            "FE7-devices",
+            "W18-660",
+            "FE7-replay",
+            "W18-272",
+            "FE7-read",
+            "FE7-reconnect",
+            "W18-764",
+            "W18-631",
+            "W18-765",
+            "W18-647",
+            "W18-768",
+            "FE7-cancel",
+            "FE7-expired",
+            "FE3.account.scope",
+            "FE3.account.scope"
+          ],
+          "clues": [],
+          "elapsedMs": 34405,
+          "engine": "chromium",
+          "errors": {
+            "console": 1
+          },
+          "events": 445,
+          "exit": 0,
+          "frames": {
+            "framereceived": 26,
+            "framesent": 6
+          },
+          "group": "B",
+          "http": {
+            "H020": {
+              "200": 2
+            },
+            "H045": {
+              "200": 42
+            },
+            "H064": {
+              "200": 1
+            },
+            "H067": {
+              "200": 30
+            },
+            "H074": {
+              "200": 1
+            },
+            "H086": {
+              "200": 30
+            },
+            "H092": {
+              "200": 3,
+              "409": 1
+            }
+          },
+          "nodeExit": 0,
+          "nodeOutput": true,
+          "raw": "42e8ab8569b35d0a5dfce70eef7e8e35810a27654d2d2920cc75f74e6f086f52",
+          "signals": [
+            [
+              11081,
+              1,
+              "request",
+              148,
+              "H092"
+            ],
+            [
+              13915,
+              1,
+              "response",
+              148,
+              409
+            ],
+            [
+              13916,
+              1,
+              "console"
+            ]
+          ],
+          "state": "passed",
+          "stderr": "a8e2d5bb41a4a69753706f638fc92dc97da03ecff9d1cf87309b70fdf0fb45cf",
+          "trace": "bd1e79d731564949ba8cf7535a2397276eb0f6eb8a76d38989d27699bd0f6215",
+          "view": "desktop",
+          "wrapperClues": [],
+          "writes": [
+            [
+              8683,
+              2,
+              86,
+              "H092",
+              200,
+              null
+            ],
+            [
+              9450,
+              1,
+              121,
+              "H092",
+              200,
+              null
+            ],
+            [
+              11081,
+              1,
+              148,
+              "H092",
+              409,
+              null
+            ],
+            [
+              15354,
+              2,
+              195,
+              "H092",
+              200,
+              null
+            ]
+          ]
+        },
+        {
+          "attempt": "4036b1fbdbe24119848e3b0e0aee7446",
+          "auxiliary": [
+            [
+              1141,
+              1,
+              4,
+              "H020",
+              200,
+              null
+            ],
+            [
+              2551,
+              2,
+              26,
+              "H020",
+              200,
+              null
+            ],
+            [
+              6495,
+              2,
+              67,
+              "H074",
+              200,
+              null
+            ]
+          ],
+          "browser": "158.0.8127.18",
+          "case": "clients",
+          "checks": [
+            "FE7-devices",
+            "W18-660",
+            "FE7-replay",
+            "W18-272",
+            "FE7-read",
+            "FE7-reconnect",
+            "W18-764",
+            "W18-631",
+            "W18-765",
+            "W18-647",
+            "W18-768",
+            "FE7-cancel",
+            "FE7-expired",
+            "FE3.account.scope",
+            "FE3.account.scope"
+          ],
+          "clues": [],
+          "elapsedMs": 33369,
+          "engine": "chromium",
+          "errors": {
+            "console": 1
+          },
+          "events": 445,
+          "exit": 0,
+          "frames": {
+            "framereceived": 26,
+            "framesent": 6
+          },
+          "group": "B",
+          "http": {
+            "H020": {
+              "200": 2
+            },
+            "H045": {
+              "200": 42
+            },
+            "H064": {
+              "200": 1
+            },
+            "H067": {
+              "200": 30
+            },
+            "H074": {
+              "200": 1
+            },
+            "H086": {
+              "200": 30
+            },
+            "H092": {
+              "200": 3,
+              "409": 1
+            }
+          },
+          "nodeExit": 0,
+          "nodeOutput": true,
+          "raw": "e1e2ad5e5ad7e954359c4041871824cf545fb4c25cd19b8dd2cf6270060cccd0",
+          "signals": [
+            [
+              11051,
+              1,
+              "request",
+              148,
+              "H092"
+            ],
+            [
+              13819,
+              1,
+              "response",
+              148,
+              409
+            ],
+            [
+              13819,
+              1,
+              "console"
+            ]
+          ],
+          "state": "passed",
+          "stderr": "a8e2d5bb41a4a69753706f638fc92dc97da03ecff9d1cf87309b70fdf0fb45cf",
+          "trace": "660d5141cff3c3e30689b07f35290e562771b9ae08172fb916a84e202c062c0a",
+          "view": "touch",
+          "wrapperClues": [],
+          "writes": [
+            [
+              8641,
+              2,
+              86,
+              "H092",
+              200,
+              null
+            ],
+            [
+              9360,
+              1,
+              121,
+              "H092",
+              200,
+              null
+            ],
+            [
+              11051,
+              1,
+              148,
+              "H092",
+              409,
+              null
+            ],
+            [
+              15285,
+              2,
+              195,
+              "H092",
+              200,
+              null
+            ]
+          ]
+        },
+        {
+          "attempt": "4036b1fbdbe24119848e3b0e0aee7446",
+          "auxiliary": [
+            [
+              3912,
+              1,
+              4,
+              "H020",
+              200,
+              null
+            ],
+            [
+              5598,
+              2,
+              22,
+              "H020",
+              200,
+              null
+            ],
+            [
+              9634,
+              2,
+              63,
+              "H074",
+              200,
+              null
+            ]
+          ],
+          "browser": "159.0",
+          "case": "clients",
+          "checks": [
+            "FE7-devices",
+            "W18-660",
+            "FE7-replay",
+            "W18-272",
+            "FE7-read",
+            "FE7-reconnect",
+            "W18-764",
+            "W18-631",
+            "W18-765",
+            "W18-647",
+            "W18-768",
+            "FE7-cancel",
+            "FE7-expired",
+            "FE3.account.scope",
+            "FE3.account.scope"
+          ],
+          "clues": [],
+          "elapsedMs": 37052,
+          "engine": "firefox",
+          "errors": {},
+          "events": 430,
+          "exit": 0,
+          "frames": {
+            "framereceived": 26,
+            "framesent": 6
+          },
+          "group": "B",
+          "http": {
+            "H020": {
+              "200": 2
+            },
+            "H045": {
+              "200": 40
+            },
+            "H064": {
+              "200": 1,
+              "failed": 1
+            },
+            "H067": {
+              "200": 30
+            },
+            "H074": {
+              "200": 1
+            },
+            "H086": {
+              "200": 30
+            },
+            "H092": {
+              "200": 3,
+              "409": 1
+            }
+          },
+          "nodeExit": 0,
+          "nodeOutput": true,
+          "raw": "81dfb9896774de2a7a2d28e22734de9a5c2709000525246fa96a761d80103ce5",
+          "signals": [
+            [
+              9476,
+              1,
+              "request",
+              57,
+              "H064"
+            ],
+            [
+              9512,
+              1,
+              "failed",
+              57
+            ],
+            [
+              14415,
+              1,
+              "request",
+              144,
+              "H092"
+            ],
+            [
+              17106,
+              1,
+              "response",
+              144,
+              409
+            ]
+          ],
+          "state": "passed",
+          "stderr": "a8e2d5bb41a4a69753706f638fc92dc97da03ecff9d1cf87309b70fdf0fb45cf",
+          "trace": "3dcd85d3fe27b7882378ba630412e677ae871cde66fb6678a71a4f2051d6d9c4",
+          "view": "desktop",
+          "wrapperClues": [],
+          "writes": [
+            [
+              11771,
+              2,
+              82,
+              "H092",
+              200,
+              null
+            ],
+            [
+              12721,
+              1,
+              117,
+              "H092",
+              200,
+              null
+            ],
+            [
+              14415,
+              1,
+              144,
+              "H092",
+              409,
+              null
+            ],
+            [
+              18584,
+              2,
+              191,
+              "H092",
+              200,
+              null
+            ]
+          ]
+        },
+        {
+          "attempt": "4036b1fbdbe24119848e3b0e0aee7446",
+          "auxiliary": [
+            [
+              3828,
+              1,
+              4,
+              "H020",
+              200,
+              null
+            ],
+            [
+              5556,
+              2,
+              22,
+              "H020",
+              200,
+              null
+            ],
+            [
+              9463,
+              2,
+              58,
+              "H074",
+              200,
+              null
+            ]
+          ],
+          "browser": "159.0",
+          "case": "clients",
+          "checks": [
+            "FE7-devices",
+            "W18-660",
+            "FE7-replay",
+            "W18-272",
+            "FE7-read",
+            "FE7-reconnect",
+            "W18-764",
+            "W18-631",
+            "W18-765",
+            "W18-647",
+            "W18-768",
+            "FE7-cancel",
+            "FE7-expired",
+            "FE3.account.scope",
+            "FE3.account.scope"
+          ],
+          "clues": [],
+          "elapsedMs": 37131,
+          "engine": "firefox",
+          "errors": {},
+          "events": 430,
+          "exit": 0,
+          "frames": {
+            "framereceived": 26,
+            "framesent": 6
+          },
+          "group": "B",
+          "http": {
+            "H020": {
+              "200": 2
+            },
+            "H045": {
+              "200": 40
+            },
+            "H064": {
+              "200": 1,
+              "failed": 1
+            },
+            "H067": {
+              "200": 30
+            },
+            "H074": {
+              "200": 1
+            },
+            "H086": {
+              "200": 29,
+              "failed": 1
+            },
+            "H092": {
+              "200": 3,
+              "409": 1
+            }
+          },
+          "nodeExit": 0,
+          "nodeOutput": true,
+          "raw": "91e60135b563427d5b48611dde1dcc354b2e56113c8a4e52e8ddef6954d2eea2",
+          "signals": [
+            [
+              9392,
+              1,
+              "request",
+              54,
+              "H064"
+            ],
+            [
+              9401,
+              1,
+              "failed",
+              54
+            ],
+            [
+              14570,
+              1,
+              "request",
+              141,
+              "H092"
+            ],
+            [
+              17305,
+              1,
+              "response",
+              141,
+              409
+            ],
+            [
+              17410,
+              1,
+              "request",
+              165,
+              "H086"
+            ],
+            [
+              17464,
+              1,
+              "failed",
+              165
+            ]
+          ],
+          "state": "passed",
+          "stderr": "a8e2d5bb41a4a69753706f638fc92dc97da03ecff9d1cf87309b70fdf0fb45cf",
+          "trace": "737e36f04537574159dece0a7f136031a0400bf5a4c1f006b42b4bac35b778ea",
+          "view": "touch",
+          "wrapperClues": [],
+          "writes": [
+            [
+              11591,
+              2,
+              79,
+              "H092",
+              200,
+              null
+            ],
+            [
+              13070,
+              1,
+              115,
+              "H092",
+              200,
+              null
+            ],
+            [
+              14570,
+              1,
+              141,
+              "H092",
+              409,
+              null
+            ],
+            [
+              18702,
+              2,
+              188,
+              "H092",
+              200,
+              null
+            ]
+          ]
+        },
+        {
+          "attempt": "4036b1fbdbe24119848e3b0e0aee7446",
+          "auxiliary": [
+            [
+              3155,
+              1,
+              4,
+              "H020",
+              200,
+              null
+            ],
+            [
+              5149,
+              2,
+              21,
+              "H020",
+              200,
+              null
+            ],
+            [
+              9456,
+              2,
+              58,
+              "H074",
+              200,
+              null
+            ]
+          ],
+          "browser": "27.2",
+          "case": "clients",
+          "checks": [
+            "FE7-devices",
+            "W18-660",
+            "FE7-replay",
+            "W18-272",
+            "FE7-read",
+            "FE7-reconnect",
+            "W18-764",
+            "W18-631",
+            "W18-765",
+            "W18-647",
+            "W18-768",
+            "FE7-cancel",
+            "FE7-expired",
+            "FE3.account.scope",
+            "FE3.account.scope"
+          ],
+          "clues": [],
+          "elapsedMs": 36378,
+          "engine": "webkit",
+          "errors": {
+            "console": 1
+          },
+          "events": 427,
+          "exit": 0,
+          "frames": {
+            "framereceived": 26,
+            "framesent": 6
+          },
+          "group": "B",
+          "http": {
+            "H020": {
+              "200": 2
+            },
+            "H045": {
+              "200": 40
+            },
+            "H064": {
+              "200": 1
+            },
+            "H067": {
+              "200": 30,
+              "failed": 1
+            },
+            "H074": {
+              "200": 1
+            },
+            "H086": {
+              "200": 30,
+              "failed": 1
+            },
+            "H092": {
+              "200": 3,
+              "409": 1
+            }
+          },
+          "nodeExit": 0,
+          "nodeOutput": true,
+          "raw": "0a775af0a8335c1bf58ab210c6615f51813e506bfa7742c77a088f7c647bea46",
+          "signals": [
+            [
+              14208,
+              1,
+              "request",
+              139,
+              "H067"
+            ],
+            [
+              14212,
+              1,
+              "request",
+              141,
+              "H086"
+            ],
+            [
+              14236,
+              1,
+              "failed",
+              141
+            ],
+            [
+              14236,
+              1,
+              "failed",
+              139
+            ],
+            [
+              14358,
+              1,
+              "request",
+              146,
+              "H092"
+            ],
+            [
+              17107,
+              1,
+              "response",
+              146,
+              409
+            ],
+            [
+              17108,
+              1,
+              "console"
+            ]
+          ],
+          "state": "passed",
+          "stderr": "a8e2d5bb41a4a69753706f638fc92dc97da03ecff9d1cf87309b70fdf0fb45cf",
+          "trace": "17658c63dc1adaf5fd1022318a17dc4021a8356476f472afbe27aefbe9fad82d",
+          "view": "desktop",
+          "wrapperClues": [],
+          "writes": [
+            [
+              11568,
+              2,
+              77,
+              "H092",
+              200,
+              null
+            ],
+            [
+              12860,
+              1,
+              112,
+              "H092",
+              200,
+              null
+            ],
+            [
+              14358,
+              1,
+              146,
+              "H092",
+              409,
+              null
+            ],
+            [
+              18662,
+              2,
+              189,
+              "H092",
+              200,
+              null
+            ]
+          ]
+        },
+        {
+          "attempt": "4036b1fbdbe24119848e3b0e0aee7446",
+          "auxiliary": [
+            [
+              3205,
+              1,
+              4,
+              "H020",
+              200,
+              null
+            ],
+            [
+              5127,
+              2,
+              21,
+              "H020",
+              200,
+              null
+            ],
+            [
+              9264,
+              2,
+              57,
+              "H074",
+              200,
+              null
+            ]
+          ],
+          "browser": "27.2",
+          "case": "clients",
+          "checks": [
+            "FE7-devices",
+            "W18-660",
+            "FE7-replay",
+            "W18-272",
+            "FE7-read",
+            "FE7-reconnect",
+            "W18-764",
+            "W18-631",
+            "W18-765",
+            "W18-647",
+            "W18-768",
+            "FE7-cancel",
+            "FE7-expired",
+            "FE3.account.scope",
+            "FE3.account.scope"
+          ],
+          "clues": [],
+          "elapsedMs": 36368,
+          "engine": "webkit",
+          "errors": {
+            "console": 1
+          },
+          "events": 419,
+          "exit": 0,
+          "frames": {
+            "framereceived": 26,
+            "framesent": 6
+          },
+          "group": "B",
+          "http": {
+            "H020": {
+              "200": 2
+            },
+            "H045": {
+              "200": 39
+            },
+            "H064": {
+              "200": 1
+            },
+            "H067": {
+              "200": 30
+            },
+            "H074": {
+              "200": 1
+            },
+            "H086": {
+              "200": 30
+            },
+            "H092": {
+              "200": 3,
+              "409": 1
+            }
+          },
+          "nodeExit": 0,
+          "nodeOutput": true,
+          "raw": "a1cd9ea65e09a0a50704292aa1cdc20d3e1c0a3c76675f095ac24e3f481f738e",
+          "signals": [
+            [
+              14026,
+              1,
+              "request",
+              138,
+              "H092"
+            ],
+            [
+              16733,
+              1,
+              "response",
+              138,
+              409
+            ],
+            [
+              16734,
+              1,
+              "console"
+            ]
+          ],
+          "state": "passed",
+          "stderr": "a8e2d5bb41a4a69753706f638fc92dc97da03ecff9d1cf87309b70fdf0fb45cf",
+          "trace": "fed2060f236295b257bb3841447769fc3e87b57e41a158187e630fc8a4949d79",
+          "view": "touch",
+          "wrapperClues": [],
+          "writes": [
+            [
+              11380,
+              2,
+              77,
+              "H092",
+              200,
+              null
+            ],
+            [
+              12521,
+              1,
+              111,
+              "H092",
+              200,
+              null
+            ],
+            [
+              14026,
+              1,
+              138,
+              "H092",
+              409,
+              null
+            ],
+            [
+              18306,
+              2,
+              185,
+              "H092",
+              200,
+              null
+            ]
+          ]
+        },
+        {
+          "attempt": "4036b1fbdbe24119848e3b0e0aee7446",
+          "auxiliary": [
+            [
+              1193,
+              1,
+              4,
+              "H020",
+              200,
+              null
+            ],
+            [
+              2719,
+              1,
+              37,
+              "H074",
+              200,
+              null
+            ]
+          ],
+          "browser": "158.0.8127.18",
+          "case": "reconcile",
+          "checks": [
+            "FE13.guard.catalog",
+            "FE13.guard.unknown",
+            "FE13.guard.W17-086",
+            "FE13.guard.retry",
+            "FE13.guard.held",
+            "INT.guard.pending",
+            "INT.guard.draft",
+            "INT.guard.disabled",
+            "INT.guard.review",
+            "INT.guard.single",
+            "INT.guard.ready",
+            "INT.guard.quiet",
+            "INT.guard.cleared",
+            "FE13.guard.restored",
+            "FE13.guard.W21-007",
+            "FE13.guard.switch",
+            "FE13.guard.native",
+            "FE3.account.scope"
+          ],
+          "clues": [],
+          "elapsedMs": 22016,
+          "engine": "chromium",
+          "errors": {},
+          "events": 156,
+          "exit": 0,
+          "frames": {
+            "framereceived": 5,
+            "framesent": 3
+          },
+          "group": "B",
+          "http": {
+            "H020": {
+              "200": 1
+            },
+            "H045": {
+              "200": 12
+            },
+            "H064": {
+              "200": 2
+            },
+            "H067": {
+              "200": 9
+            },
+            "H068": {
+              "200": 4
+            },
+            "H074": {
+              "200": 1
+            },
+            "H086": {
+              "200": 9
+            },
+            "H096": {
+              "200": 1
+            }
+          },
+          "native": {
+            "operation": "unknown",
+            "reviewed": false,
+            "turnStart": [
+              1,
+              0
+            ],
+            "turnSteer": [
+              0,
+              0
+            ]
+          },
+          "nodeExit": 0,
+          "nodeOutput": true,
+          "raw": "88f51f8d9dfcc10136d7e91466c31749f2b303b4439623dc14d9170c1a1f9967",
+          "signals": [],
+          "state": "passed",
+          "stderr": "e5a62582a1e43c51b92ff92946de5e894f81612e222631850edc472566ea1f96",
+          "trace": "d3d61541a9f9d24e5d8d06bd4326108b922c9dddf5a3c8dd9dc3f7f7c76f1254",
+          "verified": true,
+          "view": "desktop",
+          "wrapperClues": [],
+          "writes": [
+            [
+              2801,
+              1,
+              38,
+              "H096",
+              200,
+              null
+            ]
+          ]
+        },
+        {
+          "attempt": "4036b1fbdbe24119848e3b0e0aee7446",
+          "auxiliary": [
+            [
+              1237,
+              1,
+              4,
+              "H020",
+              200,
+              null
+            ],
+            [
+              2816,
+              1,
+              37,
+              "H074",
+              200,
+              null
+            ]
+          ],
+          "browser": "158.0.8127.18",
+          "case": "reconcile",
+          "checks": [
+            "FE13.guard.catalog",
+            "FE13.guard.unknown",
+            "FE13.guard.W17-086",
+            "FE13.guard.retry",
+            "FE13.guard.held",
+            "INT.guard.pending",
+            "INT.guard.draft",
+            "INT.guard.disabled",
+            "INT.guard.review",
+            "INT.guard.single",
+            "INT.guard.ready",
+            "INT.guard.quiet",
+            "INT.guard.cleared",
+            "FE13.guard.restored",
+            "FE13.guard.W21-007",
+            "FE13.guard.switch",
+            "FE13.guard.native",
+            "FE3.account.scope"
+          ],
+          "clues": [],
+          "elapsedMs": 22278,
+          "engine": "chromium",
+          "errors": {},
+          "events": 159,
+          "exit": 0,
+          "frames": {
+            "framereceived": 6,
+            "framesent": 4
+          },
+          "group": "B",
+          "http": {
+            "H020": {
+              "200": 1
+            },
+            "H045": {
+              "200": 12
+            },
+            "H064": {
+              "200": 2
+            },
+            "H067": {
+              "200": 9
+            },
+            "H068": {
+              "200": 4
+            },
+            "H074": {
+              "200": 1
+            },
+            "H086": {
+              "200": 9
+            },
+            "H096": {
+              "200": 1
+            }
+          },
+          "native": {
+            "operation": "unknown",
+            "reviewed": false,
+            "turnStart": [
+              1,
+              0
+            ],
+            "turnSteer": [
+              0,
+              0
+            ]
+          },
+          "nodeExit": 0,
+          "nodeOutput": true,
+          "raw": "40351ba73effa41079ec017cfb8b8e4e16b2f8d95dd0d9362443c4d3059b8f2d",
+          "signals": [],
+          "state": "passed",
+          "stderr": "e5a62582a1e43c51b92ff92946de5e894f81612e222631850edc472566ea1f96",
+          "trace": "3ffa11d6d78f99892cf6892481a1747a5dfe88b96c3091df1a0fb72fd80782e6",
+          "verified": true,
+          "view": "touch",
+          "wrapperClues": [],
+          "writes": [
+            [
+              2893,
+              1,
+              38,
+              "H096",
+              200,
+              null
+            ]
+          ]
+        },
+        {
+          "attempt": "4036b1fbdbe24119848e3b0e0aee7446",
+          "auxiliary": [
+            [
+              3970,
+              1,
+              4,
+              "H020",
+              200,
+              null
+            ],
+            [
+              5064,
+              1,
+              26,
+              "H074",
+              200,
+              null
+            ],
+            [
+              7085,
+              1,
+              68,
+              "H074",
+              null,
+              null
+            ]
+          ],
+          "browser": "159.0",
+          "case": "reconcile",
+          "checks": [
+            "FE13.guard.catalog",
+            "FE13.guard.unknown",
+            "FE13.guard.W17-086",
+            "FE13.guard.retry",
+            "FE13.guard.held",
+            "INT.guard.pending",
+            "INT.guard.draft",
+            "INT.guard.disabled",
+            "INT.guard.review",
+            "INT.guard.single",
+            "INT.guard.ready",
+            "INT.guard.quiet",
+            "INT.guard.cleared",
+            "FE13.guard.restored",
+            "FE13.guard.W21-007",
+            "FE13.guard.switch",
+            "FE13.guard.native",
+            "FE3.account.scope"
+          ],
+          "clues": [],
+          "elapsedMs": 25400,
+          "engine": "firefox",
+          "errors": {},
+          "events": 144,
+          "exit": 0,
+          "frames": {
+            "framereceived": 6,
+            "framesent": 3
+          },
+          "group": "B",
+          "http": {
+            "H020": {
+              "200": 1
+            },
+            "H045": {
+              "200": 11
+            },
+            "H064": {
+              "200": 2
+            },
+            "H067": {
+              "200": 9
+            },
+            "H068": {
+              "200": 4
+            },
+            "H074": {
+              "200": 1,
+              "pending": 1
+            },
+            "H086": {
+              "200": 9
+            },
+            "H096": {
+              "200": 1
+            }
+          },
+          "native": {
+            "operation": "unknown",
+            "reviewed": false,
+            "turnStart": [
+              1,
+              0
+            ],
+            "turnSteer": [
+              0,
+              0
+            ]
+          },
+          "nodeExit": 0,
+          "nodeOutput": true,
+          "raw": "6fae1f44918ce4a8f13ad32bc3e993ac556084a4f1b9149e8f7cb4017ec7d9b3",
+          "signals": [],
+          "state": "passed",
+          "stderr": "e5a62582a1e43c51b92ff92946de5e894f81612e222631850edc472566ea1f96",
+          "trace": "b3960d26dabc70e92ea5e58fa0fda4247c4dd5f6edb6dbed1cd1f88062706580",
+          "verified": true,
+          "view": "desktop",
+          "wrapperClues": [],
+          "writes": [
+            [
+              5216,
+              1,
+              31,
+              "H096",
+              200,
+              null
+            ]
+          ]
+        },
+        {
+          "attempt": "4036b1fbdbe24119848e3b0e0aee7446",
+          "auxiliary": [
+            [
+              3828,
+              1,
+              4,
+              "H020",
+              200,
+              null
+            ],
+            [
+              4878,
+              1,
+              27,
+              "H074",
+              200,
+              null
+            ],
+            [
+              6834,
+              1,
+              68,
+              "H074",
+              null,
+              null
+            ]
+          ],
+          "browser": "159.0",
+          "case": "reconcile",
+          "checks": [
+            "FE13.guard.catalog",
+            "FE13.guard.unknown",
+            "FE13.guard.W17-086",
+            "FE13.guard.retry",
+            "FE13.guard.held",
+            "INT.guard.pending",
+            "INT.guard.draft",
+            "INT.guard.disabled",
+            "INT.guard.review",
+            "INT.guard.single",
+            "INT.guard.ready",
+            "INT.guard.quiet",
+            "INT.guard.cleared",
+            "FE13.guard.restored",
+            "FE13.guard.W21-007",
+            "FE13.guard.switch",
+            "FE13.guard.native",
+            "FE3.account.scope"
+          ],
+          "clues": [],
+          "elapsedMs": 25000,
+          "engine": "firefox",
+          "errors": {},
+          "events": 145,
+          "exit": 0,
+          "frames": {
+            "framereceived": 6,
+            "framesent": 4
+          },
+          "group": "B",
+          "http": {
+            "H020": {
+              "200": 1
+            },
+            "H045": {
+              "200": 11
+            },
+            "H064": {
+              "200": 2
+            },
+            "H067": {
+              "200": 9
+            },
+            "H068": {
+              "200": 4
+            },
+            "H074": {
+              "200": 1,
+              "pending": 1
+            },
+            "H086": {
+              "200": 9
+            },
+            "H096": {
+              "200": 1
+            }
+          },
+          "native": {
+            "operation": "unknown",
+            "reviewed": false,
+            "turnStart": [
+              1,
+              0
+            ],
+            "turnSteer": [
+              0,
+              0
+            ]
+          },
+          "nodeExit": 0,
+          "nodeOutput": true,
+          "raw": "e834ed610bc9ccac3b10bdb90595e9cd24deb7c58dbfcdec7b9ff8f4c07b79b4",
+          "signals": [],
+          "state": "passed",
+          "stderr": "e5a62582a1e43c51b92ff92946de5e894f81612e222631850edc472566ea1f96",
+          "trace": "e1f3ebfa7fc7c380065da390da20585e76c5b9da58204acea8b130e0a4576fda",
+          "verified": true,
+          "view": "touch",
+          "wrapperClues": [],
+          "writes": [
+            [
+              4981,
+              1,
+              31,
+              "H096",
+              200,
+              null
+            ]
+          ]
+        },
+        {
+          "attempt": "4036b1fbdbe24119848e3b0e0aee7446",
+          "auxiliary": [
+            [
+              3085,
+              1,
+              4,
+              "H020",
+              200,
+              null
+            ],
+            [
+              4300,
+              1,
+              27,
+              "H074",
+              200,
+              null
+            ]
+          ],
+          "browser": "27.2",
+          "case": "reconcile",
+          "checks": [
+            "FE13.guard.catalog",
+            "FE13.guard.unknown",
+            "FE13.guard.W17-086",
+            "FE13.guard.retry",
+            "FE13.guard.held",
+            "INT.guard.pending",
+            "INT.guard.draft",
+            "INT.guard.disabled",
+            "INT.guard.review",
+            "INT.guard.single",
+            "INT.guard.ready",
+            "INT.guard.quiet",
+            "INT.guard.cleared",
+            "FE13.guard.restored",
+            "FE13.guard.W21-007",
+            "FE13.guard.switch",
+            "FE13.guard.native",
+            "FE3.account.scope"
+          ],
+          "clues": [],
+          "elapsedMs": 23717,
+          "engine": "webkit",
+          "errors": {},
+          "events": 142,
+          "exit": 0,
+          "frames": {
+            "framereceived": 5,
+            "framesent": 3
+          },
+          "group": "B",
+          "http": {
+            "H020": {
+              "200": 1
+            },
+            "H045": {
+              "200": 11
+            },
+            "H064": {
+              "200": 2
+            },
+            "H067": {
+              "200": 9
+            },
+            "H068": {
+              "200": 4
+            },
+            "H074": {
+              "200": 1
+            },
+            "H086": {
+              "200": 9
+            },
+            "H096": {
+              "200": 1
+            }
+          },
+          "native": {
+            "operation": "unknown",
+            "reviewed": false,
+            "turnStart": [
+              1,
+              0
+            ],
+            "turnSteer": [
+              0,
+              0
+            ]
+          },
+          "nodeExit": 0,
+          "nodeOutput": true,
+          "raw": "0467f581b32c48ca8fc27ced428e8b8b7c942ba334452813c15fc0c631403016",
+          "signals": [],
+          "state": "passed",
+          "stderr": "e5a62582a1e43c51b92ff92946de5e894f81612e222631850edc472566ea1f96",
+          "trace": "d4e65acf6c273e99c612dbc88fc648a93a38c2af66fb27bd198361b986791ea1",
+          "verified": true,
+          "view": "desktop",
+          "wrapperClues": [],
+          "writes": [
+            [
+              4504,
+              1,
+              31,
+              "H096",
+              200,
+              null
+            ]
+          ]
+        },
+        {
+          "attempt": "4036b1fbdbe24119848e3b0e0aee7446",
+          "auxiliary": [
+            [
+              3184,
+              1,
+              4,
+              "H020",
+              200,
+              null
+            ],
+            [
+              4479,
+              1,
+              27,
+              "H074",
+              200,
+              null
+            ],
+            [
+              6375,
+              1,
+              68,
+              "H074",
+              200,
+              null
+            ]
+          ],
+          "browser": "27.2",
+          "case": "reconcile",
+          "checks": [
+            "FE13.guard.catalog",
+            "FE13.guard.unknown",
+            "FE13.guard.W17-086",
+            "FE13.guard.retry",
+            "FE13.guard.held",
+            "INT.guard.pending",
+            "INT.guard.draft",
+            "INT.guard.disabled",
+            "INT.guard.review",
+            "INT.guard.single",
+            "INT.guard.ready",
+            "INT.guard.quiet",
+            "INT.guard.cleared",
+            "FE13.guard.restored",
+            "FE13.guard.W21-007",
+            "FE13.guard.switch",
+            "FE13.guard.native",
+            "FE3.account.scope"
+          ],
+          "clues": [],
+          "elapsedMs": 24221,
+          "engine": "webkit",
+          "errors": {},
+          "events": 144,
+          "exit": 0,
+          "frames": {
+            "framereceived": 5,
+            "framesent": 4
+          },
+          "group": "B",
+          "http": {
+            "H020": {
+              "200": 1
+            },
+            "H045": {
+              "200": 11
+            },
+            "H064": {
+              "200": 2
+            },
+            "H067": {
+              "200": 9
+            },
+            "H068": {
+              "200": 4
+            },
+            "H074": {
+              "200": 2
+            },
+            "H086": {
+              "200": 9
+            },
+            "H096": {
+              "200": 1
+            }
+          },
+          "native": {
+            "operation": "unknown",
+            "reviewed": false,
+            "turnStart": [
+              1,
+              0
+            ],
+            "turnSteer": [
+              0,
+              0
+            ]
+          },
+          "nodeExit": 0,
+          "nodeOutput": true,
+          "raw": "81a48897d8494cb9ad8e8b6a00b62879b8aacb60d0f887d3301a234b6aea1f05",
+          "signals": [],
+          "state": "passed",
+          "stderr": "e5a62582a1e43c51b92ff92946de5e894f81612e222631850edc472566ea1f96",
+          "trace": "cca164cc778a1bfa9fa0e16ae620bb49b1c558ddb2e989eafb622a1d026aa7f0",
+          "verified": true,
+          "view": "touch",
+          "wrapperClues": [],
+          "writes": [
+            [
+              4610,
+              1,
+              31,
+              "H096",
+              200,
+              null
+            ]
+          ]
+        },
+        {
+          "attempt": "4036b1fbdbe24119848e3b0e0aee7446",
+          "auxiliary": [
+            [
+              1056,
+              1,
+              4,
+              "H020",
+              200,
+              null
+            ],
+            [
+              2022,
+              2,
+              26,
+              "H020",
+              200,
+              null
+            ],
+            [
+              5562,
+              2,
+              67,
+              "H074",
+              200,
+              null
+            ]
+          ],
+          "browser": "158.0.8127.18",
+          "case": "clients",
+          "checks": [
+            "FE7-devices",
+            "W18-660",
+            "FE7-replay",
+            "W18-272",
+            "FE7-read",
+            "FE7-reconnect",
+            "W18-764",
+            "W18-631",
+            "W18-765",
+            "W18-647",
+            "W18-768",
+            "FE7-cancel",
+            "FE7-expired",
+            "FE3.account.scope",
+            "FE3.account.scope"
+          ],
+          "clues": [],
+          "elapsedMs": 20749,
+          "engine": "chromium",
+          "errors": {
+            "console": 1
+          },
+          "events": 452,
+          "exit": 0,
+          "frames": {
+            "framereceived": 27,
+            "framesent": 6
+          },
+          "group": "D",
+          "http": {
+            "H020": {
+              "200": 2
+            },
+            "H045": {
+              "200": 43
+            },
+            "H064": {
+              "200": 1,
+              "failed": 1
+            },
+            "H067": {
+              "200": 31
+            },
+            "H074": {
+              "200": 1
+            },
+            "H086": {
+              "200": 31
+            },
+            "H092": {
+              "200": 3,
+              "409": 1
+            }
+          },
+          "nodeExit": 0,
+          "nodeOutput": true,
+          "raw": "9286a5bd47470017cd205f367fa17981845806812dc7c367e65013283853108b",
+          "signals": [
+            [
+              5551,
+              1,
+              "request",
+              65,
+              "H064"
+            ],
+            [
+              5561,
+              1,
+              "failed",
+              65
+            ],
+            [
+              10099,
+              1,
+              "request",
+              148,
+              "H092"
+            ],
+            [
+              13052,
+              1,
+              "response",
+              148,
+              409
+            ],
+            [
+              13053,
+              1,
+              "console"
+            ]
+          ],
+          "state": "passed",
+          "stderr": "a8e2d5bb41a4a69753706f638fc92dc97da03ecff9d1cf87309b70fdf0fb45cf",
+          "trace": "400d5dcb6c5ae8c0459f1db51d11b3ddb2d9049a72186882ad61ce4bd92a45de",
+          "view": "desktop",
+          "wrapperClues": [],
+          "writes": [
+            [
+              7759,
+              2,
+              87,
+              "H092",
+              200,
+              null
+            ],
+            [
+              8942,
+              1,
+              122,
+              "H092",
+              200,
+              null
+            ],
+            [
+              10099,
+              1,
+              148,
+              "H092",
+              409,
+              null
+            ],
+            [
+              14211,
+              2,
+              195,
+              "H092",
+              200,
+              null
+            ]
+          ]
+        },
+        {
+          "attempt": "4036b1fbdbe24119848e3b0e0aee7446",
+          "auxiliary": [
+            [
+              1005,
+              1,
+              4,
+              "H020",
+              200,
+              null
+            ],
+            [
+              1865,
+              2,
+              26,
+              "H020",
+              200,
+              null
+            ],
+            [
+              5362,
+              1,
+              65,
+              "H074",
+              200,
+              null
+            ],
+            [
+              5382,
+              2,
+              69,
+              "H074",
+              409,
+              null
+            ]
+          ],
+          "browser": "158.0.8127.18",
+          "case": "clients",
+          "checks": [
+            "FE7-devices",
+            "W18-660",
+            "FE7-replay",
+            "W18-272",
+            "FE7-read",
+            "FE7-reconnect",
+            "W18-764",
+            "W18-631",
+            "W18-765",
+            "W18-647",
+            "W18-768",
+            "FE7-cancel",
+            "FE7-expired",
+            "FE3.account.scope",
+            "FE3.account.scope"
+          ],
+          "clues": [],
+          "elapsedMs": 20118,
+          "engine": "chromium",
+          "errors": {
+            "console": 2
+          },
+          "events": 459,
+          "exit": 0,
+          "frames": {
+            "framereceived": 27,
+            "framesent": 6
+          },
+          "group": "D",
+          "http": {
+            "H020": {
+              "200": 2
+            },
+            "H045": {
+              "200": 43
+            },
+            "H064": {
+              "200": 2
+            },
+            "H067": {
+              "200": 31
+            },
+            "H074": {
+              "200": 1,
+              "409": 1
+            },
+            "H086": {
+              "200": 31
+            },
+            "H092": {
+              "200": 3,
+              "409": 1
+            }
+          },
+          "nodeExit": 0,
+          "nodeOutput": true,
+          "raw": "42e9464bdf85e4e8d4a99056a8eb23b90a39049d1a67674df43931289aa3af33",
+          "signals": [
+            [
+              5382,
+              2,
+              "request",
+              69,
+              "H074"
+            ],
+            [
+              5388,
+              2,
+              "response",
+              69,
+              409
+            ],
+            [
+              5388,
+              2,
+              "console"
+            ],
+            [
+              9942,
+              1,
+              "request",
+              151,
+              "H092"
+            ],
+            [
+              12872,
+              1,
+              "response",
+              151,
+              409
+            ],
+            [
+              12873,
+              1,
+              "console"
+            ]
+          ],
+          "state": "passed",
+          "stderr": "a8e2d5bb41a4a69753706f638fc92dc97da03ecff9d1cf87309b70fdf0fb45cf",
+          "trace": "8094dccaa3ae9ba46fe0ef7f2aa06a4cf9556a61db82d2b6b3b25d51c3210f03",
+          "view": "touch",
+          "wrapperClues": [],
+          "writes": [
+            [
+              7590,
+              2,
+              89,
+              "H092",
+              200,
+              null
+            ],
+            [
+              8788,
+              1,
+              125,
+              "H092",
+              200,
+              null
+            ],
+            [
+              9942,
+              1,
+              151,
+              "H092",
+              409,
+              null
+            ],
+            [
+              14082,
+              2,
+              198,
+              "H092",
+              200,
+              null
+            ]
+          ]
+        },
+        {
+          "attempt": "4036b1fbdbe24119848e3b0e0aee7446",
+          "auxiliary": [
+            [
+              3424,
+              1,
+              4,
+              "H020",
+              200,
+              null
+            ],
+            [
+              4635,
+              2,
+              26,
+              "H020",
+              200,
+              null
+            ],
+            [
+              8191,
+              1,
+              65,
+              "H074",
+              200,
+              null
+            ],
+            [
+              8236,
+              2,
+              69,
+              "H074",
+              409,
+              null
+            ]
+          ],
+          "browser": "159.0",
+          "case": "clients",
+          "checks": [
+            "FE7-devices",
+            "W18-660",
+            "FE7-replay",
+            "W18-272",
+            "FE7-read",
+            "FE7-reconnect",
+            "W18-764",
+            "W18-631",
+            "W18-765",
+            "W18-647",
+            "W18-768",
+            "FE7-cancel",
+            "FE7-expired",
+            "FE3.account.scope",
+            "FE3.account.scope"
+          ],
+          "clues": [],
+          "elapsedMs": 23390,
+          "engine": "firefox",
+          "errors": {},
+          "events": 451,
+          "exit": 0,
+          "frames": {
+            "framereceived": 27,
+            "framesent": 6
+          },
+          "group": "D",
+          "http": {
+            "H020": {
+              "200": 2
+            },
+            "H045": {
+              "200": 42,
+              "pending": 1
+            },
+            "H064": {
+              "200": 2
+            },
+            "H067": {
+              "200": 30,
+              "pending": 1
+            },
+            "H074": {
+              "200": 1,
+              "409": 1
+            },
+            "H086": {
+              "200": 30
+            },
+            "H092": {
+              "200": 3,
+              "409": 1
+            }
+          },
+          "nodeExit": 0,
+          "nodeOutput": true,
+          "raw": "347a9f6c074758b55373afc00e62ed6c3257992b2920c8bd9d209025a5b9baae",
+          "signals": [
+            [
+              8236,
+              2,
+              "request",
+              69,
+              "H074"
+            ],
+            [
+              8243,
+              2,
+              "response",
+              69,
+              409
+            ],
+            [
+              12886,
+              1,
+              "request",
+              150,
+              "H092"
+            ],
+            [
+              15733,
+              1,
+              "response",
+              150,
+              409
+            ]
+          ],
+          "state": "passed",
+          "stderr": "a8e2d5bb41a4a69753706f638fc92dc97da03ecff9d1cf87309b70fdf0fb45cf",
+          "trace": "736ef094aac0a533f4fcadd4a86f5938656f1b5be64189a1568a115fca458642",
+          "view": "desktop",
+          "wrapperClues": [],
+          "writes": [
+            [
+              10395,
+              2,
+              89,
+              "H092",
+              200,
+              null
+            ],
+            [
+              11616,
+              1,
+              124,
+              "H092",
+              200,
+              null
+            ],
+            [
+              12886,
+              1,
+              150,
+              "H092",
+              409,
+              null
+            ],
+            [
+              16939,
+              2,
+              197,
+              "H092",
+              200,
+              null
+            ]
+          ]
+        },
+        {
+          "attempt": "4036b1fbdbe24119848e3b0e0aee7446",
+          "auxiliary": [
+            [
+              3377,
+              1,
+              4,
+              "H020",
+              200,
+              null
+            ],
+            [
+              4407,
+              2,
+              26,
+              "H020",
+              200,
+              null
+            ],
+            [
+              7963,
+              1,
+              66,
+              "H074",
+              200,
+              null
+            ],
+            [
+              7984,
+              2,
+              69,
+              "H074",
+              409,
+              null
+            ]
+          ],
+          "browser": "159.0",
+          "case": "clients",
+          "checks": [
+            "FE7-devices",
+            "W18-660",
+            "FE7-replay",
+            "W18-272",
+            "FE7-read",
+            "FE7-reconnect",
+            "W18-764",
+            "W18-631",
+            "W18-765",
+            "W18-647",
+            "W18-768",
+            "FE7-cancel",
+            "FE7-expired",
+            "FE3.account.scope",
+            "FE3.account.scope"
+          ],
+          "clues": [],
+          "elapsedMs": 23180,
+          "engine": "firefox",
+          "errors": {},
+          "events": 455,
+          "exit": 0,
+          "frames": {
+            "framereceived": 27,
+            "framesent": 6
+          },
+          "group": "D",
+          "http": {
+            "H020": {
+              "200": 2
+            },
+            "H045": {
+              "200": 43
+            },
+            "H064": {
+              "200": 2
+            },
+            "H067": {
+              "200": 31
+            },
+            "H074": {
+              "200": 1,
+              "409": 1
+            },
+            "H086": {
+              "200": 31
+            },
+            "H092": {
+              "200": 3,
+              "409": 1
+            }
+          },
+          "nodeExit": 0,
+          "nodeOutput": true,
+          "raw": "a240581bbb282f53ff093ea232825c1be6d82fdc0d2f29a4d51db193c97e679d",
+          "signals": [
+            [
+              7984,
+              2,
+              "request",
+              69,
+              "H074"
+            ],
+            [
+              7990,
+              2,
+              "response",
+              69,
+              409
+            ],
+            [
+              12647,
+              1,
+              "request",
+              150,
+              "H092"
+            ],
+            [
+              15474,
+              1,
+              "response",
+              150,
+              409
+            ]
+          ],
+          "state": "passed",
+          "stderr": "a8e2d5bb41a4a69753706f638fc92dc97da03ecff9d1cf87309b70fdf0fb45cf",
+          "trace": "aa1a48ac62f13ba22a2dd008da25e66706d3849ef3d5faefeff86678a7082d16",
+          "view": "touch",
+          "wrapperClues": [],
+          "writes": [
+            [
+              10138,
+              2,
+              89,
+              "H092",
+              200,
+              null
+            ],
+            [
+              11380,
+              1,
+              124,
+              "H092",
+              200,
+              null
+            ],
+            [
+              12647,
+              1,
+              150,
+              "H092",
+              409,
+              null
+            ],
+            [
+              16688,
+              2,
+              197,
+              "H092",
+              200,
+              null
+            ]
+          ]
+        },
+        {
+          "attempt": "4036b1fbdbe24119848e3b0e0aee7446",
+          "auxiliary": [
+            [
+              2714,
+              1,
+              4,
+              "H020",
+              200,
+              null
+            ],
+            [
+              3788,
+              2,
+              22,
+              "H020",
+              200,
+              null
+            ],
+            [
+              7413,
+              1,
+              61,
+              "H074",
+              200,
+              null
+            ],
+            [
+              7418,
+              2,
+              62,
+              "H074",
+              409,
+              null
+            ]
+          ],
+          "browser": "27.2",
+          "case": "clients",
+          "checks": [
+            "FE7-devices",
+            "W18-660",
+            "FE7-replay",
+            "W18-272",
+            "FE7-read",
+            "FE7-reconnect",
+            "W18-764",
+            "W18-631",
+            "W18-765",
+            "W18-647",
+            "W18-768",
+            "FE7-cancel",
+            "FE7-expired",
+            "FE3.account.scope",
+            "FE3.account.scope"
+          ],
+          "clues": [],
+          "elapsedMs": 22297,
+          "engine": "webkit",
+          "errors": {
+            "console": 2
+          },
+          "events": 443,
+          "exit": 0,
+          "frames": {
+            "framereceived": 27,
+            "framesent": 6
+          },
+          "group": "D",
+          "http": {
+            "H020": {
+              "200": 2
+            },
+            "H045": {
+              "200": 41
+            },
+            "H064": {
+              "200": 2
+            },
+            "H067": {
+              "200": 31
+            },
+            "H074": {
+              "200": 1,
+              "409": 1
+            },
+            "H086": {
+              "200": 31
+            },
+            "H092": {
+              "200": 3,
+              "409": 1
+            }
+          },
+          "nodeExit": 0,
+          "nodeOutput": true,
+          "raw": "9b9b955ec19f79950c0382095dc9e4b327e5e62ec97a774984d8019361ad5cba",
+          "signals": [
+            [
+              7418,
+              2,
+              "request",
+              62,
+              "H074"
+            ],
+            [
+              7430,
+              2,
+              "response",
+              62,
+              409
+            ],
+            [
+              7430,
+              2,
+              "console"
+            ],
+            [
+              12323,
+              1,
+              "request",
+              143,
+              "H092"
+            ],
+            [
+              15231,
+              1,
+              "response",
+              143,
+              409
+            ],
+            [
+              15231,
+              1,
+              "console"
+            ]
+          ],
+          "state": "passed",
+          "stderr": "a8e2d5bb41a4a69753706f638fc92dc97da03ecff9d1cf87309b70fdf0fb45cf",
+          "trace": "157a240e28fb28d4441dfee6b0337dca3bc851bbcdb02ad951e1e99d708a0510",
+          "view": "desktop",
+          "wrapperClues": [],
+          "writes": [
+            [
+              9543,
+              2,
+              82,
+              "H092",
+              200,
+              null
+            ],
+            [
+              11116,
+              1,
+              117,
+              "H092",
+              200,
+              null
+            ],
+            [
+              12323,
+              1,
+              143,
+              "H092",
+              409,
+              null
+            ],
+            [
+              16426,
+              2,
+              190,
+              "H092",
+              200,
+              null
+            ]
+          ]
+        },
+        {
+          "attempt": "4036b1fbdbe24119848e3b0e0aee7446",
+          "auxiliary": [
+            [
+              3100,
+              1,
+              4,
+              "H020",
+              200,
+              null
+            ],
+            [
+              4174,
+              2,
+              22,
+              "H020",
+              200,
+              null
+            ],
+            [
+              7765,
+              2,
+              60,
+              "H074",
+              200,
+              null
+            ],
+            [
+              7778,
+              1,
+              62,
+              "H074",
+              409,
+              null
+            ]
+          ],
+          "browser": "27.2",
+          "case": "clients",
+          "checks": [
+            "FE7-devices",
+            "W18-660",
+            "FE7-replay",
+            "W18-272",
+            "FE7-read",
+            "FE7-reconnect",
+            "W18-764",
+            "W18-631",
+            "W18-765",
+            "W18-647",
+            "W18-768",
+            "FE7-cancel",
+            "FE7-expired",
+            "FE3.account.scope",
+            "FE3.account.scope"
+          ],
+          "clues": [],
+          "elapsedMs": 22786,
+          "engine": "webkit",
+          "errors": {
+            "console": 2
+          },
+          "events": 443,
+          "exit": 0,
+          "frames": {
+            "framereceived": 27,
+            "framesent": 6
+          },
+          "group": "D",
+          "http": {
+            "H020": {
+              "200": 2
+            },
+            "H045": {
+              "200": 41
+            },
+            "H064": {
+              "200": 2
+            },
+            "H067": {
+              "200": 31
+            },
+            "H074": {
+              "200": 1,
+              "409": 1
+            },
+            "H086": {
+              "200": 31
+            },
+            "H092": {
+              "200": 3,
+              "409": 1
+            }
+          },
+          "nodeExit": 0,
+          "nodeOutput": true,
+          "raw": "2b8a663838a87dda8c6d9f62145816c1c2814127f40c2b769afc7ef7327ea4c5",
+          "signals": [
+            [
+              7778,
+              1,
+              "request",
+              62,
+              "H074"
+            ],
+            [
+              7788,
+              1,
+              "response",
+              62,
+              409
+            ],
+            [
+              7788,
+              1,
+              "console"
+            ],
+            [
+              12711,
+              1,
+              "request",
+              143,
+              "H092"
+            ],
+            [
+              15548,
+              1,
+              "response",
+              143,
+              409
+            ],
+            [
+              15549,
+              1,
+              "console"
+            ]
+          ],
+          "state": "passed",
+          "stderr": "a8e2d5bb41a4a69753706f638fc92dc97da03ecff9d1cf87309b70fdf0fb45cf",
+          "trace": "45f08af96778aea8a2261a97e5001b0183b941d78c1c3b44f222538d297c2eba",
+          "view": "touch",
+          "wrapperClues": [],
+          "writes": [
+            [
+              9909,
+              2,
+              82,
+              "H092",
+              200,
+              null
+            ],
+            [
+              11448,
+              1,
+              117,
+              "H092",
+              200,
+              null
+            ],
+            [
+              12711,
+              1,
+              143,
+              "H092",
+              409,
+              null
+            ],
+            [
+              16735,
+              2,
+              190,
+              "H092",
+              200,
+              null
+            ]
+          ]
+        },
+        {
+          "attempt": "4036b1fbdbe24119848e3b0e0aee7446",
+          "auxiliary": [
+            [
+              1087,
+              1,
+              4,
+              "H020",
+              200,
+              null
+            ],
+            [
+              1633,
+              1,
+              28,
+              "H074",
+              200,
+              null
+            ]
+          ],
+          "browser": "158.0.8127.18",
+          "case": "reconcile",
+          "checks": [
+            "FE13.guard.catalog",
+            "FE13.guard.unknown",
+            "FE13.guard.W17-086",
+            "FE13.guard.retry",
+            "FE13.guard.held",
+            "INT.guard.pending",
+            "INT.guard.draft",
+            "INT.guard.disabled",
+            "INT.guard.review",
+            "INT.guard.single",
+            "INT.guard.ready",
+            "INT.guard.quiet",
+            "INT.guard.cleared",
+            "FE13.guard.restored",
+            "FE13.guard.W21-007",
+            "FE13.guard.switch",
+            "FE13.guard.native",
+            "FE3.account.scope"
+          ],
+          "clues": [],
+          "elapsedMs": 8361,
+          "engine": "chromium",
+          "errors": {},
+          "events": 142,
+          "exit": 0,
+          "frames": {
+            "framereceived": 4,
+            "framesent": 3
+          },
+          "group": "D",
+          "http": {
+            "H020": {
+              "200": 1
+            },
+            "H045": {
+              "200": 11
+            },
+            "H064": {
+              "200": 2
+            },
+            "H067": {
+              "200": 9
+            },
+            "H068": {
+              "200": 3
+            },
+            "H074": {
+              "200": 1
+            },
+            "H086": {
+              "200": 9
+            },
+            "H096": {
+              "200": 1
+            }
+          },
+          "native": {
+            "operation": "unknown",
+            "reviewed": false,
+            "turnStart": [
+              1,
+              0
+            ],
+            "turnSteer": [
+              0,
+              0
+            ]
+          },
+          "nodeExit": 0,
+          "nodeOutput": true,
+          "raw": "2ae8b0e83a3bf5c0fade012206965649f8247e5de4bb51530b53754515d3b4f6",
+          "signals": [],
+          "state": "passed",
+          "stderr": "e5a62582a1e43c51b92ff92946de5e894f81612e222631850edc472566ea1f96",
+          "trace": "08cff24ac9f974ec23258d05f3fdad88dc952743cdc57ea13b4af447ae56018e",
+          "verified": true,
+          "view": "desktop",
+          "wrapperClues": [],
+          "writes": [
+            [
+              1724,
+              1,
+              32,
+              "H096",
+              200,
+              null
+            ]
+          ]
+        },
+        {
+          "attempt": "4036b1fbdbe24119848e3b0e0aee7446",
+          "auxiliary": [
+            [
+              1032,
+              1,
+              4,
+              "H020",
+              200,
+              null
+            ],
+            [
+              1587,
+              1,
+              28,
+              "H074",
+              200,
+              null
+            ],
+            [
+              2518,
+              1,
+              79,
+              "H074",
+              null,
+              null
+            ]
+          ],
+          "browser": "158.0.8127.18",
+          "case": "reconcile",
+          "checks": [
+            "FE13.guard.catalog",
+            "FE13.guard.unknown",
+            "FE13.guard.W17-086",
+            "FE13.guard.retry",
+            "FE13.guard.held",
+            "INT.guard.pending",
+            "INT.guard.draft",
+            "INT.guard.disabled",
+            "INT.guard.review",
+            "INT.guard.single",
+            "INT.guard.ready",
+            "INT.guard.quiet",
+            "INT.guard.cleared",
+            "FE13.guard.restored",
+            "FE13.guard.W21-007",
+            "FE13.guard.switch",
+            "FE13.guard.native",
+            "FE3.account.scope"
+          ],
+          "clues": [],
+          "elapsedMs": 8407,
+          "engine": "chromium",
+          "errors": {},
+          "events": 164,
+          "exit": 0,
+          "frames": {
+            "framereceived": 4,
+            "framesent": 4
+          },
+          "group": "D",
+          "http": {
+            "H020": {
+              "200": 1
+            },
+            "H045": {
+              "200": 13
+            },
+            "H064": {
+              "200": 2
+            },
+            "H067": {
+              "200": 10
+            },
+            "H068": {
+              "200": 3
+            },
+            "H074": {
+              "200": 1,
+              "pending": 1
+            },
+            "H086": {
+              "200": 10
+            },
+            "H096": {
+              "200": 1
+            }
+          },
+          "native": {
+            "operation": "unknown",
+            "reviewed": false,
+            "turnStart": [
+              1,
+              0
+            ],
+            "turnSteer": [
+              0,
+              0
+            ]
+          },
+          "nodeExit": 0,
+          "nodeOutput": true,
+          "raw": "9d02be76f1de643cb045c1fcdbb676a319104b685c162d024c53b0bde0bb016d",
+          "signals": [],
+          "state": "passed",
+          "stderr": "e5a62582a1e43c51b92ff92946de5e894f81612e222631850edc472566ea1f96",
+          "trace": "c728d471ad70f4b2a067c34b90df43bd4edf29145a686b5d5a2b696b53e3a613",
+          "verified": true,
+          "view": "touch",
+          "wrapperClues": [],
+          "writes": [
+            [
+              1681,
+              1,
+              32,
+              "H096",
+              200,
+              null
+            ]
+          ]
+        },
+        {
+          "attempt": "4036b1fbdbe24119848e3b0e0aee7446",
+          "auxiliary": [
+            [
+              3590,
+              1,
+              4,
+              "H020",
+              200,
+              null
+            ],
+            [
+              4232,
+              1,
+              28,
+              "H074",
+              200,
+              null
+            ],
+            [
+              5633,
+              1,
+              80,
+              "H074",
+              200,
+              null
+            ]
+          ],
+          "browser": "159.0",
+          "case": "reconcile",
+          "checks": [
+            "FE13.guard.catalog",
+            "FE13.guard.unknown",
+            "FE13.guard.W17-086",
+            "FE13.guard.retry",
+            "FE13.guard.held",
+            "INT.guard.pending",
+            "INT.guard.draft",
+            "INT.guard.disabled",
+            "INT.guard.review",
+            "INT.guard.single",
+            "INT.guard.ready",
+            "INT.guard.quiet",
+            "INT.guard.cleared",
+            "FE13.guard.restored",
+            "FE13.guard.W21-007",
+            "FE13.guard.switch",
+            "FE13.guard.native",
+            "FE3.account.scope"
+          ],
+          "clues": [],
+          "elapsedMs": 11915,
+          "engine": "firefox",
+          "errors": {},
+          "events": 167,
+          "exit": 0,
+          "frames": {
+            "framereceived": 5,
+            "framesent": 3
+          },
+          "group": "D",
+          "http": {
+            "H020": {
+              "200": 1
+            },
+            "H045": {
+              "200": 13
+            },
+            "H064": {
+              "200": 2
+            },
+            "H067": {
+              "200": 10
+            },
+            "H068": {
+              "200": 4
+            },
+            "H074": {
+              "200": 2
+            },
+            "H086": {
+              "200": 10
+            },
+            "H096": {
+              "200": 1
+            }
+          },
+          "native": {
+            "operation": "unknown",
+            "reviewed": false,
+            "turnStart": [
+              1,
+              0
+            ],
+            "turnSteer": [
+              0,
+              0
+            ]
+          },
+          "nodeExit": 0,
+          "nodeOutput": true,
+          "raw": "4941f4011aa87fd570aef1b6fe84135f6e69a975c859ba1490a3f4191cec47b6",
+          "signals": [],
+          "state": "passed",
+          "stderr": "e5a62582a1e43c51b92ff92946de5e894f81612e222631850edc472566ea1f96",
+          "trace": "e10ce83b72c77084cb0907347d7c92a3d6af00f1968c108de135f5298d2e0b52",
+          "verified": true,
+          "view": "desktop",
+          "wrapperClues": [],
+          "writes": [
+            [
+              4348,
+              1,
+              42,
+              "H096",
+              200,
+              null
+            ]
+          ]
+        },
+        {
+          "attempt": "4036b1fbdbe24119848e3b0e0aee7446",
+          "auxiliary": [
+            [
+              3504,
+              1,
+              4,
+              "H020",
+              200,
+              null
+            ],
+            [
+              4051,
+              1,
+              28,
+              "H074",
+              200,
+              null
+            ],
+            [
+              5018,
+              1,
+              69,
+              "H074",
+              200,
+              null
+            ]
+          ],
+          "browser": "159.0",
+          "case": "reconcile",
+          "checks": [
+            "FE13.guard.catalog",
+            "FE13.guard.unknown",
+            "FE13.guard.W17-086",
+            "FE13.guard.retry",
+            "FE13.guard.held",
+            "INT.guard.pending",
+            "INT.guard.draft",
+            "INT.guard.disabled",
+            "INT.guard.review",
+            "INT.guard.single",
+            "INT.guard.ready",
+            "INT.guard.quiet",
+            "INT.guard.cleared",
+            "FE13.guard.restored",
+            "FE13.guard.W21-007",
+            "FE13.guard.switch",
+            "FE13.guard.native",
+            "FE3.account.scope"
+          ],
+          "clues": [],
+          "elapsedMs": 11035,
+          "engine": "firefox",
+          "errors": {},
+          "events": 145,
+          "exit": 0,
+          "frames": {
+            "framereceived": 4,
+            "framesent": 4
+          },
+          "group": "D",
+          "http": {
+            "H020": {
+              "200": 1
+            },
+            "H045": {
+              "200": 11
+            },
+            "H064": {
+              "200": 2
+            },
+            "H067": {
+              "200": 9
+            },
+            "H068": {
+              "200": 3
+            },
+            "H074": {
+              "200": 2
+            },
+            "H086": {
+              "200": 9
+            },
+            "H096": {
+              "200": 1
+            }
+          },
+          "native": {
+            "operation": "unknown",
+            "reviewed": false,
+            "turnStart": [
+              1,
+              0
+            ],
+            "turnSteer": [
+              0,
+              0
+            ]
+          },
+          "nodeExit": 0,
+          "nodeOutput": true,
+          "raw": "03fe429949d5bec28b0d091348a270651bacbac8b794b8760fd1fa15c5f68873",
+          "signals": [],
+          "state": "passed",
+          "stderr": "e5a62582a1e43c51b92ff92946de5e894f81612e222631850edc472566ea1f96",
+          "trace": "6f12d67da2627c4a9ef2e9924b1bbeab11af7fd0102e2b7c67d8cf49161b72ac",
+          "verified": true,
+          "view": "touch",
+          "wrapperClues": [],
+          "writes": [
+            [
+              4122,
+              1,
+              32,
+              "H096",
+              200,
+              null
+            ]
+          ]
+        },
+        {
+          "attempt": "4036b1fbdbe24119848e3b0e0aee7446",
+          "auxiliary": [
+            [
+              2786,
+              1,
+              4,
+              "H020",
+              200,
+              null
+            ],
+            [
+              3577,
+              1,
+              28,
+              "H074",
+              200,
+              null
+            ],
+            [
+              4754,
+              1,
+              69,
+              "H074",
+              200,
+              null
+            ]
+          ],
+          "browser": "27.2",
+          "case": "reconcile",
+          "checks": [
+            "FE13.guard.catalog",
+            "FE13.guard.unknown",
+            "FE13.guard.W17-086",
+            "FE13.guard.retry",
+            "FE13.guard.held",
+            "INT.guard.pending",
+            "INT.guard.draft",
+            "INT.guard.disabled",
+            "INT.guard.review",
+            "INT.guard.single",
+            "INT.guard.ready",
+            "INT.guard.quiet",
+            "INT.guard.cleared",
+            "FE13.guard.restored",
+            "FE13.guard.W21-007",
+            "FE13.guard.switch",
+            "FE13.guard.native",
+            "FE3.account.scope"
+          ],
+          "clues": [],
+          "elapsedMs": 10451,
+          "engine": "webkit",
+          "errors": {},
+          "events": 145,
+          "exit": 0,
+          "frames": {
+            "framereceived": 5,
+            "framesent": 3
+          },
+          "group": "D",
+          "http": {
+            "H020": {
+              "200": 1
+            },
+            "H045": {
+              "200": 11
+            },
+            "H064": {
+              "200": 2
+            },
+            "H067": {
+              "200": 9
+            },
+            "H068": {
+              "200": 3
+            },
+            "H074": {
+              "200": 2
+            },
+            "H086": {
+              "200": 9
+            },
+            "H096": {
+              "200": 1
+            }
+          },
+          "native": {
+            "operation": "unknown",
+            "reviewed": false,
+            "turnStart": [
+              1,
+              0
+            ],
+            "turnSteer": [
+              0,
+              0
+            ]
+          },
+          "nodeExit": 0,
+          "nodeOutput": true,
+          "raw": "8c577f05d6c7e8ef40c640acd8994a8caa869be6088ed39437013101d8637349",
+          "signals": [],
+          "state": "passed",
+          "stderr": "e5a62582a1e43c51b92ff92946de5e894f81612e222631850edc472566ea1f96",
+          "trace": "f1db149b9a9f0b2f860109ccc2be080300ac6ce6bb49b3bed61081c4a976aaf2",
+          "verified": true,
+          "view": "desktop",
+          "wrapperClues": [],
+          "writes": [
+            [
+              3776,
+              1,
+              32,
+              "H096",
+              200,
+              null
+            ]
+          ]
+        },
+        {
+          "attempt": "4036b1fbdbe24119848e3b0e0aee7446",
+          "auxiliary": [
+            [
+              2709,
+              1,
+              4,
+              "H020",
+              200,
+              null
+            ],
+            [
+              3516,
+              1,
+              28,
+              "H074",
+              200,
+              null
+            ],
+            [
+              4655,
+              1,
+              69,
+              "H074",
+              200,
+              null
+            ]
+          ],
+          "browser": "27.2",
+          "case": "reconcile",
+          "checks": [
+            "FE13.guard.catalog",
+            "FE13.guard.unknown",
+            "FE13.guard.W17-086",
+            "FE13.guard.retry",
+            "FE13.guard.held",
+            "INT.guard.pending",
+            "INT.guard.draft",
+            "INT.guard.disabled",
+            "INT.guard.review",
+            "INT.guard.single",
+            "INT.guard.ready",
+            "INT.guard.quiet",
+            "INT.guard.cleared",
+            "FE13.guard.restored",
+            "FE13.guard.W21-007",
+            "FE13.guard.switch",
+            "FE13.guard.native",
+            "FE3.account.scope"
+          ],
+          "clues": [],
+          "elapsedMs": 10228,
+          "engine": "webkit",
+          "errors": {},
+          "events": 145,
+          "exit": 0,
+          "frames": {
+            "framereceived": 4,
+            "framesent": 4
+          },
+          "group": "D",
+          "http": {
+            "H020": {
+              "200": 1
+            },
+            "H045": {
+              "200": 11
+            },
+            "H064": {
+              "200": 2
+            },
+            "H067": {
+              "200": 9
+            },
+            "H068": {
+              "200": 3
+            },
+            "H074": {
+              "200": 2
+            },
+            "H086": {
+              "200": 9
+            },
+            "H096": {
+              "200": 1
+            }
+          },
+          "native": {
+            "operation": "unknown",
+            "reviewed": false,
+            "turnStart": [
+              1,
+              0
+            ],
+            "turnSteer": [
+              0,
+              0
+            ]
+          },
+          "nodeExit": 0,
+          "nodeOutput": true,
+          "raw": "a580fb18d333962b8f417cc694add95e858c660d163635be87d37dc0a275d634",
+          "signals": [],
+          "state": "passed",
+          "stderr": "e5a62582a1e43c51b92ff92946de5e894f81612e222631850edc472566ea1f96",
+          "trace": "4f6996036c34e980872a54a968dbae4e78eb1f9bb230e2c982221e0c2a18c0b7",
+          "verified": true,
+          "view": "touch",
+          "wrapperClues": [],
+          "writes": [
+            [
+              3602,
+              1,
+              32,
+              "H096",
+              200,
+              null
+            ]
+          ]
+        }
+      ],
+      "source": "9f6a98735aabd02a9d602c0f80740078ec2abfcffb2014a42f13ea08e5771d3c",
+      "state": "finished",
+      "tools": {
+        "paired.py": "967eb7b86073328301f3bdb4101f3b7864374176bb88db7a77ac92252b094b21",
+        "replay.py": "df77778283606c8a70b67697c6a9c6d4f6b5438485a8c3dc75a416e516e09211",
+        "replay_refresh.py": "1e31193a725f627509b45ff6a1a2e3837722609de6c9a02ba16c96679a37a724",
+        "replay_trace.mjs": "122cccd592964ea26b68001a6de1034af9735f46680ba4fe4a81e59c6edf0c4e",
+        "replay_trace.py": "36f72fe633cb2497fa3338f998e7d7f0faab8daa1ffef26e50bf2f78dba98406",
+        "rollup.py": "ac9c115035cb64a30059086e2ad86740a3cdf3f51e1d587d5516105cad8eb575",
+        "supplement_018_reconcile.py": "136706eb3425d8f691df5072f62c2606cf83eddbe50401aa159c0ea9f17a4618"
+      },
+      "verified": true
+    },
+    {
+      "attempt": "9c43b36c10674e14a7aad7b5868627c3",
+      "batch": "6a8307a74bd44900a0c20c5c0cc4cd73",
+      "count": 12,
+      "journal": "aa6011cc434d4be0f9dcd94837b465a72d5ec4382811374ea17271f93cf508e9",
+      "registry": "aa89cb4febe3ed127599eeb4a1aabdd3b68f9c8b8ce7a93cafedc0fe887b72bf",
+      "rows": [
+        {
+          "attempt": "9c43b36c10674e14a7aad7b5868627c3",
+          "auxiliary": [
+            [
+              3179,
+              1,
+              6,
+              "H020",
+              200,
+              null
+            ],
+            [
+              4376,
+              2,
+              29,
+              "H020",
+              200,
+              null
+            ],
+            [
+              8206,
+              2,
+              69,
+              "H074",
+              200,
+              null
+            ]
+          ],
+          "browser": "158.0.8127.18",
+          "case": "clients",
+          "checks": [
+            "FE7-devices",
+            "W18-660",
+            "FE7-replay",
+            "W18-272",
+            "FE7-read",
+            "FE7-reconnect",
+            "W18-764",
+            "W18-631",
+            "W18-765",
+            "W18-647",
+            "W18-768",
+            "FE7-cancel",
+            "FE7-expired",
+            "FE3.account.scope",
+            "FE3.account.scope"
+          ],
+          "clues": [],
+          "elapsedMs": 34506,
+          "engine": "chromium",
+          "errors": {
+            "console": 2
+          },
+          "events": 450,
+          "exit": 0,
+          "frames": {
+            "framereceived": 26,
+            "framesent": 6
+          },
+          "group": "B",
+          "http": {
+            "H020": {
+              "200": 2
+            },
+            "H045": {
+              "200": 42
+            },
+            "H064": {
+              "200": 1
+            },
+            "H067": {
+              "200": 30
+            },
+            "H074": {
+              "200": 1
+            },
+            "H086": {
+              "200": 30
+            },
+            "H092": {
+              "200": 3,
+              "409": 1
+            }
+          },
+          "nodeExit": 0,
+          "nodeOutput": true,
+          "raw": "42e8ab8569b35d0a5dfce70eef7e8e35810a27654d2d2920cc75f74e6f086f52",
+          "signals": [
+            [
+              812,
+              1,
+              "console"
+            ],
+            [
+              13182,
+              1,
+              "request",
+              150,
+              "H092"
+            ],
+            [
+              15890,
+              1,
+              "response",
+              150,
+              409
+            ],
+            [
+              15890,
+              1,
+              "console"
+            ]
+          ],
+          "state": "passed",
+          "stderr": "a8e2d5bb41a4a69753706f638fc92dc97da03ecff9d1cf87309b70fdf0fb45cf",
+          "trace": "38dea00f831c848d4b00353ba6f757db16a4a3b9cfdaa8981754ecdadc845df7",
+          "view": "desktop",
+          "wrapperClues": [],
+          "writes": [
+            [
+              10339,
+              2,
+              88,
+              "H092",
+              200,
+              null
+            ],
+            [
+              11731,
+              1,
+              124,
+              "H092",
+              200,
+              null
+            ],
+            [
+              13182,
+              1,
+              150,
+              "H092",
+              409,
+              null
+            ],
+            [
+              17318,
+              2,
+              197,
+              "H092",
+              200,
+              null
+            ]
+          ]
+        },
+        {
+          "attempt": "9c43b36c10674e14a7aad7b5868627c3",
+          "auxiliary": [
+            [
+              1096,
+              1,
+              4,
+              "H020",
+              200,
+              null
+            ],
+            [
+              4506,
+              2,
+              29,
+              "H020",
+              200,
+              null
+            ],
+            [
+              8331,
+              2,
+              77,
+              "H074",
+              200,
+              null
+            ]
+          ],
+          "browser": "158.0.8127.18",
+          "case": "clients",
+          "checks": [
+            "FE7-devices",
+            "W18-660",
+            "FE7-replay",
+            "W18-272",
+            "FE7-read",
+            "FE7-reconnect",
+            "W18-764",
+            "W18-631",
+            "W18-765",
+            "W18-647",
+            "W18-768",
+            "FE7-cancel",
+            "FE7-expired",
+            "FE3.account.scope",
+            "FE3.account.scope"
+          ],
+          "clues": [],
+          "elapsedMs": 34722,
+          "engine": "chromium",
+          "errors": {
+            "console": 2
+          },
+          "events": 466,
+          "exit": 0,
+          "frames": {
+            "framereceived": 26,
+            "framesent": 6
+          },
+          "group": "B",
+          "http": {
+            "H020": {
+              "200": 2
+            },
+            "H045": {
+              "200": 44
+            },
+            "H064": {
+              "200": 1
+            },
+            "H067": {
+              "200": 31
+            },
+            "H074": {
+              "200": 1
+            },
+            "H086": {
+              "200": 31
+            },
+            "H092": {
+              "200": 3,
+              "409": 1
+            }
+          },
+          "nodeExit": 0,
+          "nodeOutput": true,
+          "raw": "e1e2ad5e5ad7e954359c4041871824cf545fb4c25cd19b8dd2cf6270060cccd0",
+          "signals": [
+            [
+              2142,
+              2,
+              "console"
+            ],
+            [
+              13273,
+              1,
+              "request",
+              162,
+              "H092"
+            ],
+            [
+              16096,
+              1,
+              "response",
+              162,
+              409
+            ],
+            [
+              16097,
+              1,
+              "console"
+            ]
+          ],
+          "state": "passed",
+          "stderr": "a8e2d5bb41a4a69753706f638fc92dc97da03ecff9d1cf87309b70fdf0fb45cf",
+          "trace": "aa5a663d32e0ee65473b0dc0b24d64bfb92aa43b0bb55993d186dcadbf5ed7a9",
+          "view": "touch",
+          "wrapperClues": [],
+          "writes": [
+            [
+              10446,
+              2,
+              96,
+              "H092",
+              200,
+              null
+            ],
+            [
+              11881,
+              1,
+              136,
+              "H092",
+              200,
+              null
+            ],
+            [
+              13273,
+              1,
+              162,
+              "H092",
+              409,
+              null
+            ],
+            [
+              17522,
+              2,
+              205,
+              "H092",
+              200,
+              null
+            ]
+          ]
+        },
+        {
+          "attempt": "9c43b36c10674e14a7aad7b5868627c3",
+          "auxiliary": [
+            [
+              1012,
+              1,
+              4,
+              "H020",
+              200,
+              null
+            ],
+            [
+              2122,
+              1,
+              25,
+              "H074",
+              200,
+              null
+            ]
+          ],
+          "browser": "158.0.8127.18",
+          "case": "delivery-retry-pointer",
+          "checks": [
+            "W17-075",
+            "W17-157",
+            "W17-165",
+            "FE11.delivery.serial",
+            "FE11.delivery.retry",
+            "FE3.account.scope",
+            "FE11.delivery.native"
+          ],
+          "clues": [],
+          "elapsedMs": 19898,
+          "engine": "chromium",
+          "errors": {},
+          "events": 116,
+          "exit": 0,
+          "frames": {
+            "framereceived": 7,
+            "framesent": 2
+          },
+          "group": "B",
+          "http": {
+            "H020": {
+              "200": 1
+            },
+            "H045": {
+              "200": 10
+            },
+            "H064": {
+              "200": 1
+            },
+            "H067": {
+              "200": 7
+            },
+            "H074": {
+              "200": 1
+            },
+            "H086": {
+              "200": 7
+            },
+            "H096": {
+              "200": 2
+            }
+          },
+          "native": {
+            "first": "rejected",
+            "turnStart": [
+              1
+            ],
+            "turnSteer": [
+              0
+            ]
+          },
+          "nodeExit": 0,
+          "nodeOutput": true,
+          "raw": "94e883a4e20381b834dd48362c85698c82ff9db72a11b128674bcec0ca2e26b1",
+          "signals": [],
+          "state": "passed",
+          "stderr": "a8e2d5bb41a4a69753706f638fc92dc97da03ecff9d1cf87309b70fdf0fb45cf",
+          "trace": "cdc0640a9eeb11d1a5332eb25456e045408d8188db6ce5c2b0016e244bbede8c",
+          "verified": true,
+          "view": "desktop",
+          "wrapperClues": [],
+          "writes": [
+            [
+              2310,
+              1,
+              34,
+              "H096",
+              200,
+              null
+            ],
+            [
+              3194,
+              1,
+              50,
+              "H096",
+              200,
+              null
+            ]
+          ]
+        },
+        {
+          "attempt": "9c43b36c10674e14a7aad7b5868627c3",
+          "auxiliary": [
+            [
+              3145,
+              1,
+              6,
+              "H020",
+              200,
+              null
+            ],
+            [
+              4097,
+              1,
+              31,
+              "H074",
+              200,
+              null
+            ]
+          ],
+          "beforeLogin": [
+            [
+              749,
+              1,
+              "request",
+              1,
+              "H027"
+            ],
+            [
+              752,
+              1,
+              "request",
+              2,
+              "H028"
+            ],
+            [
+              809,
+              1,
+              "console"
+            ],
+            [
+              813,
+              1,
+              "response",
+              1,
+              200
+            ],
+            [
+              815,
+              1,
+              "response",
+              2,
+              200
+            ],
+            [
+              2483,
+              1,
+              "request",
+              3,
+              "H027"
+            ],
+            [
+              2484,
+              1,
+              "request",
+              4,
+              "H028"
+            ],
+            [
+              2492,
+              1,
+              "response",
+              3,
+              200
+            ],
+            [
+              2507,
+              1,
+              "response",
+              4,
+              200
+            ],
+            [
+              2577,
+              1,
+              "request",
+              5,
+              "H027"
+            ],
+            [
+              2583,
+              1,
+              "response",
+              5,
+              200
+            ]
+          ],
+          "browser": "158.0.8127.18",
+          "case": "delivery-retry-pointer",
+          "checks": [
+            "W17-075",
+            "W17-159",
+            "W17-165",
+            "FE11.delivery.serial",
+            "FE11.delivery.retry",
+            "FE3.account.scope",
+            "FE11.delivery.native"
+          ],
+          "clues": [],
+          "elapsedMs": 21779,
+          "engine": "chromium",
+          "errors": {
+            "console": 1
+          },
+          "events": 121,
+          "exit": 0,
+          "frames": {
+            "framereceived": 7,
+            "framesent": 2
+          },
+          "group": "B",
+          "http": {
+            "H020": {
+              "200": 1
+            },
+            "H045": {
+              "200": 10
+            },
+            "H064": {
+              "200": 1
+            },
+            "H067": {
+              "200": 7
+            },
+            "H074": {
+              "200": 1
+            },
+            "H086": {
+              "200": 7
+            },
+            "H096": {
+              "200": 2
+            }
+          },
+          "native": {
+            "first": "rejected",
+            "turnStart": [
+              1
+            ],
+            "turnSteer": [
+              0
+            ]
+          },
+          "nodeExit": 0,
+          "nodeOutput": true,
+          "raw": "9d9111a34c9d51e1b44fae230a7e50bc65a62eb5801ea2d445090b7a6cd0c193",
+          "signals": [
+            [
+              809,
+              1,
+              "console"
+            ]
+          ],
+          "state": "passed",
+          "stderr": "a8e2d5bb41a4a69753706f638fc92dc97da03ecff9d1cf87309b70fdf0fb45cf",
+          "trace": "25ed704053e2e6524d0f2229e7971fe48e873c32b1ee71afbf1ebf044f0993db",
+          "verified": false,
+          "view": "touch",
+          "wrapperClues": [],
+          "writes": [
+            [
+              4301,
+              1,
+              36,
+              "H096",
+              200,
+              null
+            ],
+            [
+              5260,
+              1,
+              52,
+              "H096",
+              200,
+              null
+            ]
+          ]
+        },
+        {
+          "attempt": "9c43b36c10674e14a7aad7b5868627c3",
+          "auxiliary": [
+            [
+              1109,
+              1,
+              4,
+              "H020",
+              200,
+              null
+            ],
+            [
+              2140,
+              1,
+              25,
+              "H074",
+              200,
+              null
+            ]
+          ],
+          "browser": "158.0.8127.18",
+          "case": "delivery-retry-replaced",
+          "checks": [
+            "W17-075",
+            "W17-163",
+            "FE11.delivery.serial",
+            "FE3.account.scope",
+            "FE11.delivery.native"
+          ],
+          "clues": [],
+          "elapsedMs": 19994,
+          "engine": "chromium",
+          "errors": {},
+          "events": 113,
+          "exit": 0,
+          "frames": {
+            "framereceived": 8,
+            "framesent": 2
+          },
+          "group": "B",
+          "http": {
+            "H020": {
+              "200": 1
+            },
+            "H045": {
+              "200": 10
+            },
+            "H064": {
+              "200": 1
+            },
+            "H067": {
+              "200": 6,
+              "pending": 1
+            },
+            "H074": {
+              "200": 1
+            },
+            "H086": {
+              "200": 6,
+              "pending": 1
+            },
+            "H096": {
+              "200": 1
+            }
+          },
+          "native": {
+            "first": "rejected",
+            "turnStart": [
+              0
+            ],
+            "turnSteer": [
+              0
+            ]
+          },
+          "nodeExit": 0,
+          "nodeOutput": true,
+          "raw": "895670547106733aa8f821137c19a2848551b9f61e146597f7964c264e07c754",
+          "signals": [],
+          "state": "passed",
+          "stderr": "a8e2d5bb41a4a69753706f638fc92dc97da03ecff9d1cf87309b70fdf0fb45cf",
+          "trace": "7f18ba2f574ad2a9a13a67a25dd4b5f4f12f10ee251c3c6f8d24e84b797fe5ff",
+          "verified": true,
+          "view": "desktop",
+          "wrapperClues": [],
+          "writes": [
+            [
+              2424,
+              1,
+              34,
+              "H096",
+              200,
+              null
+            ]
+          ]
+        },
+        {
+          "attempt": "9c43b36c10674e14a7aad7b5868627c3",
+          "auxiliary": [
+            [
+              968,
+              1,
+              4,
+              "H020",
+              200,
+              null
+            ],
+            [
+              1928,
+              1,
+              29,
+              "H074",
+              200,
+              null
+            ]
+          ],
+          "browser": "158.0.8127.18",
+          "case": "delivery-retry-replaced",
+          "checks": [
+            "W17-075",
+            "W17-163",
+            "FE11.delivery.serial",
+            "FE3.account.scope",
+            "FE11.delivery.native"
+          ],
+          "clues": [],
+          "elapsedMs": 19353,
+          "engine": "chromium",
+          "errors": {},
+          "events": 112,
+          "exit": 0,
+          "frames": {
+            "framereceived": 7,
+            "framesent": 2
+          },
+          "group": "B",
+          "http": {
+            "H020": {
+              "200": 1
+            },
+            "H045": {
+              "200": 10
+            },
+            "H064": {
+              "200": 1
+            },
+            "H067": {
+              "200": 6,
+              "pending": 1
+            },
+            "H074": {
+              "200": 1
+            },
+            "H086": {
+              "200": 6,
+              "pending": 1
+            },
+            "H096": {
+              "200": 1
+            }
+          },
+          "native": {
+            "first": "rejected",
+            "turnStart": [
+              0
+            ],
+            "turnSteer": [
+              0
+            ]
+          },
+          "nodeExit": 0,
+          "nodeOutput": true,
+          "raw": "309509f8b1c9632600653c4f0b88d1872f4727ca130517af0c0d3d2604cd74a2",
+          "signals": [],
+          "state": "passed",
+          "stderr": "a8e2d5bb41a4a69753706f638fc92dc97da03ecff9d1cf87309b70fdf0fb45cf",
+          "trace": "2bf49d7bb17de1cbfb406f1d998179cba7540732baf0199343c6d374a154c604",
+          "verified": true,
+          "view": "touch",
+          "wrapperClues": [],
+          "writes": [
+            [
+              2123,
+              1,
+              34,
+              "H096",
+              200,
+              null
+            ]
+          ]
+        },
+        {
+          "attempt": "9c43b36c10674e14a7aad7b5868627c3",
+          "auxiliary": [
+            [
+              1107,
+              1,
+              4,
+              "H020",
+              200,
+              null
+            ],
+            [
+              1928,
+              2,
+              26,
+              "H020",
+              200,
+              null
+            ],
+            [
+              5377,
+              2,
+              68,
+              "H074",
+              200,
+              null
+            ]
+          ],
+          "browser": "158.0.8127.18",
+          "case": "clients",
+          "checks": [
+            "FE7-devices",
+            "W18-660",
+            "FE7-replay",
+            "W18-272",
+            "FE7-read",
+            "FE7-reconnect",
+            "W18-764",
+            "W18-631",
+            "W18-765",
+            "W18-647",
+            "W18-768",
+            "FE7-cancel",
+            "FE7-expired",
+            "FE3.account.scope",
+            "FE3.account.scope"
+          ],
+          "clues": [],
+          "elapsedMs": 19981,
+          "engine": "chromium",
+          "errors": {
+            "console": 1
+          },
+          "events": 454,
+          "exit": 0,
+          "frames": {
+            "framereceived": 27,
+            "framesent": 6
+          },
+          "group": "D",
+          "http": {
+            "H020": {
+              "200": 2
+            },
+            "H045": {
+              "200": 43
+            },
+            "H064": {
+              "200": 2
+            },
+            "H067": {
+              "200": 31
+            },
+            "H074": {
+              "200": 1
+            },
+            "H086": {
+              "200": 31
+            },
+            "H092": {
+              "200": 3,
+              "409": 1
+            }
+          },
+          "nodeExit": 0,
+          "nodeOutput": true,
+          "raw": "9286a5bd47470017cd205f367fa17981845806812dc7c367e65013283853108b",
+          "signals": [
+            [
+              5364,
+              1,
+              "request",
+              66,
+              "H070"
+            ],
+            [
+              5382,
+              1,
+              "failed",
+              66
+            ],
+            [
+              9908,
+              1,
+              "request",
+              149,
+              "H092"
+            ],
+            [
+              12851,
+              1,
+              "response",
+              149,
+              409
+            ],
+            [
+              12852,
+              1,
+              "console"
+            ]
+          ],
+          "state": "passed",
+          "stderr": "a8e2d5bb41a4a69753706f638fc92dc97da03ecff9d1cf87309b70fdf0fb45cf",
+          "trace": "b3ddcb718570d213ce7aa27e02aa31cab25ca44f6dc5c1522f34011d3135cb0f",
+          "view": "desktop",
+          "wrapperClues": [],
+          "writes": [
+            [
+              7568,
+              2,
+              88,
+              "H092",
+              200,
+              null
+            ],
+            [
+              8756,
+              1,
+              123,
+              "H092",
+              200,
+              null
+            ],
+            [
+              9908,
+              1,
+              149,
+              "H092",
+              409,
+              null
+            ],
+            [
+              14031,
+              2,
+              196,
+              "H092",
+              200,
+              null
+            ]
+          ]
+        },
+        {
+          "attempt": "9c43b36c10674e14a7aad7b5868627c3",
+          "auxiliary": [
+            [
+              1016,
+              1,
+              4,
+              "H020",
+              200,
+              null
+            ],
+            [
+              2030,
+              2,
+              26,
+              "H020",
+              200,
+              null
+            ],
+            [
+              5499,
+              1,
+              67,
+              "H074",
+              200,
+              null
+            ],
+            [
+              5511,
+              2,
+              69,
+              "H074",
+              409,
+              null
+            ]
+          ],
+          "browser": "158.0.8127.18",
+          "case": "clients",
+          "checks": [
+            "FE7-devices",
+            "W18-660",
+            "FE7-replay",
+            "W18-272",
+            "FE7-read",
+            "FE7-reconnect",
+            "W18-764",
+            "W18-631",
+            "W18-765",
+            "W18-647",
+            "W18-768",
+            "FE7-cancel",
+            "FE7-expired",
+            "FE3.account.scope",
+            "FE3.account.scope"
+          ],
+          "clues": [],
+          "elapsedMs": 19995,
+          "engine": "chromium",
+          "errors": {
+            "console": 2
+          },
+          "events": 457,
+          "exit": 0,
+          "frames": {
+            "framereceived": 27,
+            "framesent": 6
+          },
+          "group": "D",
+          "http": {
+            "H020": {
+              "200": 2
+            },
+            "H045": {
+              "200": 43
+            },
+            "H064": {
+              "200": 2
+            },
+            "H067": {
+              "200": 31
+            },
+            "H074": {
+              "200": 1,
+              "409": 1
+            },
+            "H086": {
+              "200": 31
+            },
+            "H092": {
+              "200": 3,
+              "409": 1
+            }
+          },
+          "nodeExit": 0,
+          "nodeOutput": true,
+          "raw": "42e9464bdf85e4e8d4a99056a8eb23b90a39049d1a67674df43931289aa3af33",
+          "signals": [
+            [
+              5511,
+              2,
+              "request",
+              69,
+              "H074"
+            ],
+            [
+              5517,
+              2,
+              "response",
+              69,
+              409
+            ],
+            [
+              5517,
+              2,
+              "console"
+            ],
+            [
+              10070,
+              1,
+              "request",
+              150,
+              "H092"
+            ],
+            [
+              13015,
+              1,
+              "response",
+              150,
+              409
+            ],
+            [
+              13016,
+              1,
+              "console"
+            ]
+          ],
+          "state": "passed",
+          "stderr": "a8e2d5bb41a4a69753706f638fc92dc97da03ecff9d1cf87309b70fdf0fb45cf",
+          "trace": "35a2e27e406d6a5e27a65f59b3ce4d67f8b6d7b4e50c17e09a43c17e47554688",
+          "view": "touch",
+          "wrapperClues": [],
+          "writes": [
+            [
+              7735,
+              2,
+              89,
+              "H092",
+              200,
+              null
+            ],
+            [
+              8930,
+              1,
+              124,
+              "H092",
+              200,
+              null
+            ],
+            [
+              10070,
+              1,
+              150,
+              "H092",
+              409,
+              null
+            ],
+            [
+              14223,
+              2,
+              197,
+              "H092",
+              200,
+              null
+            ]
+          ]
+        },
+        {
+          "attempt": "9c43b36c10674e14a7aad7b5868627c3",
+          "auxiliary": [
+            [
+              990,
+              1,
+              4,
+              "H020",
+              200,
+              null
+            ],
+            [
+              1473,
+              1,
+              23,
+              "H074",
+              200,
+              null
+            ]
+          ],
+          "browser": "158.0.8127.18",
+          "case": "delivery-retry-pointer",
+          "checks": [
+            "W17-075",
+            "W17-157",
+            "W17-165",
+            "FE11.delivery.serial",
+            "FE11.delivery.retry",
+            "FE3.account.scope",
+            "FE11.delivery.native"
+          ],
+          "clues": [],
+          "elapsedMs": 7937,
+          "engine": "chromium",
+          "errors": {},
+          "events": 123,
+          "exit": 0,
+          "frames": {
+            "framereceived": 6,
+            "framesent": 2
+          },
+          "group": "D",
+          "http": {
+            "H020": {
+              "200": 1
+            },
+            "H045": {
+              "200": 11
+            },
+            "H064": {
+              "200": 1
+            },
+            "H067": {
+              "200": 8
+            },
+            "H074": {
+              "200": 1
+            },
+            "H086": {
+              "200": 8
+            },
+            "H096": {
+              "200": 2
+            }
+          },
+          "native": {
+            "first": "rejected",
+            "turnStart": [
+              1
+            ],
+            "turnSteer": [
+              0
+            ]
+          },
+          "nodeExit": 0,
+          "nodeOutput": true,
+          "raw": "f8e3184f01e065b060c24e97a8bb903cb66a52eb6bb3d79da8e2dd90869b3d4d",
+          "signals": [],
+          "state": "passed",
+          "stderr": "a8e2d5bb41a4a69753706f638fc92dc97da03ecff9d1cf87309b70fdf0fb45cf",
+          "trace": "3d3b34bfc4e0b861ec9be8b1b65f5e00010412fac0cc7d1e777a61e116d66625",
+          "verified": true,
+          "view": "desktop",
+          "wrapperClues": [],
+          "writes": [
+            [
+              1623,
+              1,
+              31,
+              "H096",
+              200,
+              null
+            ],
+            [
+              2341,
+              1,
+              54,
+              "H096",
+              200,
+              null
+            ]
+          ]
+        },
+        {
+          "attempt": "9c43b36c10674e14a7aad7b5868627c3",
+          "auxiliary": [
+            [
+              1031,
+              1,
+              4,
+              "H020",
+              200,
+              null
+            ],
+            [
+              1578,
+              1,
+              23,
+              "H074",
+              200,
+              null
+            ]
+          ],
+          "browser": "158.0.8127.18",
+          "case": "delivery-retry-pointer",
+          "checks": [
+            "W17-075",
+            "W17-159",
+            "W17-165",
+            "FE11.delivery.serial",
+            "FE11.delivery.retry",
+            "FE3.account.scope",
+            "FE11.delivery.native"
+          ],
+          "clues": [],
+          "elapsedMs": 7920,
+          "engine": "chromium",
+          "errors": {},
+          "events": 115,
+          "exit": 0,
+          "frames": {
+            "framereceived": 6,
+            "framesent": 2
+          },
+          "group": "D",
+          "http": {
+            "H020": {
+              "200": 1
+            },
+            "H045": {
+              "200": 10
+            },
+            "H064": {
+              "200": 1
+            },
+            "H067": {
+              "200": 7
+            },
+            "H074": {
+              "200": 1
+            },
+            "H086": {
+              "200": 7
+            },
+            "H096": {
+              "200": 2
+            }
+          },
+          "native": {
+            "first": "rejected",
+            "turnStart": [
+              1
+            ],
+            "turnSteer": [
+              0
+            ]
+          },
+          "nodeExit": 0,
+          "nodeOutput": true,
+          "raw": "30c45d9872cb51d6fdfd30a027fb0cdf18fa2540c646b99064f192c1891312fd",
+          "signals": [],
+          "state": "passed",
+          "stderr": "a8e2d5bb41a4a69753706f638fc92dc97da03ecff9d1cf87309b70fdf0fb45cf",
+          "trace": "d81f088763309391b254c0d1a1c07bdc36d741bee294e86a9360ce0bf47caf64",
+          "verified": true,
+          "view": "touch",
+          "wrapperClues": [],
+          "writes": [
+            [
+              1736,
+              1,
+              35,
+              "H096",
+              200,
+              null
+            ],
+            [
+              2375,
+              1,
+              51,
+              "H096",
+              200,
+              null
+            ]
+          ]
+        },
+        {
+          "attempt": "9c43b36c10674e14a7aad7b5868627c3",
+          "auxiliary": [
+            [
+              979,
+              1,
+              4,
+              "H020",
+              200,
+              null
+            ],
+            [
+              1471,
+              1,
+              23,
+              "H074",
+              200,
+              null
+            ]
+          ],
+          "browser": "158.0.8127.18",
+          "case": "delivery-retry-replaced",
+          "checks": [
+            "W17-075",
+            "W17-163",
+            "FE11.delivery.serial",
+            "FE3.account.scope",
+            "FE11.delivery.native"
+          ],
+          "clues": [],
+          "elapsedMs": 7858,
+          "engine": "chromium",
+          "errors": {},
+          "events": 113,
+          "exit": 0,
+          "frames": {
+            "framereceived": 6,
+            "framesent": 2
+          },
+          "group": "D",
+          "http": {
+            "H020": {
+              "200": 1
+            },
+            "H045": {
+              "200": 10
+            },
+            "H064": {
+              "200": 1
+            },
+            "H067": {
+              "200": 7
+            },
+            "H074": {
+              "200": 1
+            },
+            "H086": {
+              "200": 7
+            },
+            "H096": {
+              "200": 1
+            }
+          },
+          "native": {
+            "first": "rejected",
+            "turnStart": [
+              0
+            ],
+            "turnSteer": [
+              0
+            ]
+          },
+          "nodeExit": 0,
+          "nodeOutput": true,
+          "raw": "cd85714b8cfba27206c107c6900f851c008cd1d152e09fe89e2f6510e74b172b",
+          "signals": [],
+          "state": "passed",
+          "stderr": "a8e2d5bb41a4a69753706f638fc92dc97da03ecff9d1cf87309b70fdf0fb45cf",
+          "trace": "cf70c2dff5a41da86ff0bfb1dfe8be078b74007765a5065580bef0f6e49f797b",
+          "verified": true,
+          "view": "desktop",
+          "wrapperClues": [],
+          "writes": [
+            [
+              1641,
+              1,
+              34,
+              "H096",
+              200,
+              null
+            ]
+          ]
+        },
+        {
+          "attempt": "9c43b36c10674e14a7aad7b5868627c3",
+          "auxiliary": [
+            [
+              986,
+              1,
+              4,
+              "H020",
+              200,
+              null
+            ],
+            [
+              1472,
+              1,
+              23,
+              "H074",
+              200,
+              null
+            ]
+          ],
+          "browser": "158.0.8127.18",
+          "case": "delivery-retry-replaced",
+          "checks": [
+            "W17-075",
+            "W17-163",
+            "FE11.delivery.serial",
+            "FE3.account.scope",
+            "FE11.delivery.native"
+          ],
+          "clues": [],
+          "elapsedMs": 7845,
+          "engine": "chromium",
+          "errors": {},
+          "events": 119,
+          "exit": 0,
+          "frames": {
+            "framereceived": 6,
+            "framesent": 2
+          },
+          "group": "D",
+          "http": {
+            "H020": {
+              "200": 1
+            },
+            "H045": {
+              "200": 11
+            },
+            "H064": {
+              "200": 1
+            },
+            "H067": {
+              "200": 8
+            },
+            "H074": {
+              "200": 1
+            },
+            "H086": {
+              "200": 8
+            },
+            "H096": {
+              "200": 1
+            }
+          },
+          "native": {
+            "first": "rejected",
+            "turnStart": [
+              0
+            ],
+            "turnSteer": [
+              0
+            ]
+          },
+          "nodeExit": 0,
+          "nodeOutput": true,
+          "raw": "908d68266bc793a9b1c1179d1942ace9cb8ecd9df1306bd1ba73e718f5d44b3b",
+          "signals": [],
+          "state": "passed",
+          "stderr": "a8e2d5bb41a4a69753706f638fc92dc97da03ecff9d1cf87309b70fdf0fb45cf",
+          "trace": "9464d241064f5bd96d4510daf5036f7142a6ca764f70e5b82487bc3bd65497b8",
+          "verified": true,
+          "view": "touch",
+          "wrapperClues": [],
+          "writes": [
+            [
+              1615,
+              1,
+              31,
+              "H096",
+              200,
+              null
+            ]
+          ]
+        }
+      ],
+      "source": "d1c6f6c32a4b509453cc3acec2f56c6871bc55c4a2fd21cf13d3535b07b6e0f0",
+      "state": "finished",
+      "tools": {
+        "paired.py": "967eb7b86073328301f3bdb4101f3b7864374176bb88db7a77ac92252b094b21",
+        "replay.py": "df77778283606c8a70b67697c6a9c6d4f6b5438485a8c3dc75a416e516e09211",
+        "replay_refresh.py": "94d0ba57c1618e44b68e0170e31679cdb5edce37c4c3d97bae649275bd5b265f",
+        "replay_trace.mjs": "122cccd592964ea26b68001a6de1034af9735f46680ba4fe4a81e59c6edf0c4e",
+        "replay_trace.py": "36f72fe633cb2497fa3338f998e7d7f0faab8daa1ffef26e50bf2f78dba98406",
+        "rollup.py": "ac9c115035cb64a30059086e2ad86740a3cdf3f51e1d587d5516105cad8eb575",
+        "supplement_018_reconcile_denial.py": "a8f736e5f7f83b994fa3a08793580ca13bfa8139e059ea1c8e87cd3b726b5e97"
+      },
+      "verified": false
+    },
+    {
+      "attempt": "fc5b1681833a4d3cb3b034cac9844fac",
+      "batch": "6a8307a74bd44900a0c20c5c0cc4cd73",
+      "count": 3,
+      "journal": "a0fc8e1042133e65fc7df77842d5adc371d6d8923a1a14b78facdbae6fe30452",
+      "registry": "aa89cb4febe3ed127599eeb4a1aabdd3b68f9c8b8ce7a93cafedc0fe887b72bf",
+      "rows": [
+        {
+          "attempt": "fc5b1681833a4d3cb3b034cac9844fac",
+          "auxiliary": [
+            [
+              988,
+              1,
+              4,
+              "H020",
+              200,
+              null
+            ],
+            [
+              2388,
+              2,
+              27,
+              "H020",
+              200,
+              null
+            ],
+            [
+              6306,
+              2,
+              66,
+              "H074",
+              200,
+              null
+            ]
+          ],
+          "browser": "158.0.8127.18",
+          "case": "clients",
+          "checks": [
+            "FE7-devices",
+            "W18-660",
+            "FE7-replay",
+            "W18-272",
+            "FE7-read",
+            "FE7-reconnect",
+            "W18-764",
+            "W18-631",
+            "W18-765",
+            "W18-647",
+            "W18-768",
+            "FE7-cancel",
+            "FE7-expired",
+            "FE3.account.scope",
+            "FE3.account.scope"
+          ],
+          "clues": [],
+          "console": [
+            [
+              14016,
+              1,
+              "api",
+              "status409"
+            ]
+          ],
+          "consoleSha256": "50e3bc0b82b799220acb7929a6ac64b89d0ff550f3179897cb60dc29678da812",
+          "elapsedMs": 32813,
+          "engine": "chromium",
+          "errors": {
+            "console": 1
+          },
+          "events": 445,
+          "exit": 0,
+          "frames": {
+            "framereceived": 26,
+            "framesent": 6
+          },
+          "group": "B",
+          "http": {
+            "H020": {
+              "200": 2
+            },
+            "H045": {
+              "200": 42
+            },
+            "H064": {
+              "200": 1
+            },
+            "H067": {
+              "200": 30
+            },
+            "H074": {
+              "200": 1
+            },
+            "H086": {
+              "200": 30
+            },
+            "H092": {
+              "200": 3,
+              "409": 1
+            }
+          },
+          "nodeExit": 0,
+          "nodeOutput": true,
+          "raw": "e1e2ad5e5ad7e954359c4041871824cf545fb4c25cd19b8dd2cf6270060cccd0",
+          "signals": [
+            [
+              11222,
+              1,
+              "request",
+              148,
+              "H092"
+            ],
+            [
+              14015,
+              1,
+              "response",
+              148,
+              409
+            ],
+            [
+              14016,
+              1,
+              "console"
+            ]
+          ],
+          "state": "passed",
+          "stderr": "a8e2d5bb41a4a69753706f638fc92dc97da03ecff9d1cf87309b70fdf0fb45cf",
+          "trace": "75ae2e22fd5985b71d32cee7d65185ea7ad7f56c40351cf004888aeb43a46a40",
+          "view": "touch",
+          "wrapperClues": [],
+          "writes": [
+            [
+              8436,
+              2,
+              86,
+              "H092",
+              200,
+              null
+            ],
+            [
+              9830,
+              1,
+              122,
+              "H092",
+              200,
+              null
+            ],
+            [
+              11222,
+              1,
+              148,
+              "H092",
+              409,
+              null
+            ],
+            [
+              15450,
+              2,
+              195,
+              "H092",
+              200,
+              null
+            ]
+          ]
+        },
+        {
+          "attempt": "fc5b1681833a4d3cb3b034cac9844fac",
+          "auxiliary": [
+            [
+              3221,
+              1,
+              6,
+              "H020",
+              200,
+              null
+            ],
+            [
+              4125,
+              1,
+              27,
+              "H074",
+              200,
+              null
+            ]
+          ],
+          "beforeLogin": [
+            [
+              796,
+              1,
+              "request",
+              1,
+              "H028"
+            ],
+            [
+              796,
+              1,
+              "request",
+              2,
+              "H027"
+            ],
+            [
+              842,
+              1,
+              "console"
+            ],
+            [
+              857,
+              1,
+              "response",
+              2,
+              200
+            ],
+            [
+              888,
+              1,
+              "response",
+              1,
+              200
+            ],
+            [
+              2512,
+              1,
+              "request",
+              3,
+              "H028"
+            ],
+            [
+              2513,
+              1,
+              "request",
+              4,
+              "H027"
+            ],
+            [
+              2519,
+              1,
+              "response",
+              4,
+              200
+            ],
+            [
+              2525,
+              1,
+              "response",
+              3,
+              200
+            ],
+            [
+              2584,
+              1,
+              "request",
+              5,
+              "H027"
+            ],
+            [
+              2589,
+              1,
+              "response",
+              5,
+              200
+            ]
+          ],
+          "browser": "158.0.8127.18",
+          "case": "delivery-retry-pointer",
+          "checks": [
+            "W17-075",
+            "W17-159",
+            "W17-165",
+            "FE11.delivery.serial",
+            "FE11.delivery.retry",
+            "FE3.account.scope",
+            "FE11.delivery.native"
+          ],
+          "clues": [],
+          "console": [
+            [
+              842,
+              1,
+              "asset",
+              "network"
+            ]
+          ],
+          "consoleSha256": "80756961eaecee402811315a3cf0b502e030858d40420e480984f4c6d98c9cbb",
+          "elapsedMs": 22146,
+          "engine": "chromium",
+          "errors": {
+            "console": 1
+          },
+          "events": 122,
+          "exit": 0,
+          "frames": {
+            "framereceived": 8,
+            "framesent": 2
+          },
+          "group": "B",
+          "http": {
+            "H020": {
+              "200": 1
+            },
+            "H045": {
+              "200": 10
+            },
+            "H064": {
+              "200": 1
+            },
+            "H067": {
+              "200": 7
+            },
+            "H074": {
+              "200": 1
+            },
+            "H086": {
+              "200": 7
+            },
+            "H096": {
+              "200": 2
+            }
+          },
+          "native": {
+            "first": "rejected",
+            "turnStart": [
+              1
+            ],
+            "turnSteer": [
+              0
+            ]
+          },
+          "nodeExit": 0,
+          "nodeOutput": true,
+          "raw": "9d9111a34c9d51e1b44fae230a7e50bc65a62eb5801ea2d445090b7a6cd0c193",
+          "signals": [
+            [
+              842,
+              1,
+              "console"
+            ]
+          ],
+          "state": "passed",
+          "stderr": "a8e2d5bb41a4a69753706f638fc92dc97da03ecff9d1cf87309b70fdf0fb45cf",
+          "trace": "6ad221996fc940503eb59bfdd3349464c13002f89fa343f8f7d4965ce832398d",
+          "verified": false,
+          "view": "touch",
+          "wrapperClues": [],
+          "writes": [
+            [
+              4438,
+              1,
+              36,
+              "H096",
+              200,
+              null
+            ],
+            [
+              5244,
+              1,
+              52,
+              "H096",
+              200,
+              null
+            ]
+          ]
+        },
+        {
+          "attempt": "fc5b1681833a4d3cb3b034cac9844fac",
+          "auxiliary": [
+            [
+              2716,
+              1,
+              6,
+              "H020",
+              200,
+              null
+            ],
+            [
+              3680,
+              1,
+              28,
+              "H074",
+              200,
+              null
+            ]
+          ],
+          "beforeLogin": [
+            [
+              774,
+              1,
+              "request",
+              1,
+              "H028"
+            ],
+            [
+              775,
+              1,
+              "request",
+              2,
+              "H027"
+            ],
+            [
+              822,
+              1,
+              "console"
+            ],
+            [
+              837,
+              1,
+              "response",
+              2,
+              200
+            ],
+            [
+              869,
+              1,
+              "response",
+              1,
+              200
+            ],
+            [
+              2484,
+              1,
+              "request",
+              3,
+              "H027"
+            ],
+            [
+              2485,
+              1,
+              "request",
+              4,
+              "H028"
+            ],
+            [
+              2491,
+              1,
+              "response",
+              3,
+              200
+            ],
+            [
+              2497,
+              1,
+              "response",
+              4,
+              200
+            ],
+            [
+              2554,
+              1,
+              "request",
+              5,
+              "H027"
+            ],
+            [
+              2564,
+              1,
+              "response",
+              5,
+              200
+            ]
+          ],
+          "browser": "158.0.8127.18",
+          "case": "delivery-retry-replaced",
+          "checks": [
+            "W17-075",
+            "W17-163",
+            "FE11.delivery.serial",
+            "FE3.account.scope",
+            "FE11.delivery.native"
+          ],
+          "clues": [],
+          "console": [
+            [
+              822,
+              1,
+              "asset",
+              "network"
+            ]
+          ],
+          "consoleSha256": "44cf8fa25c1b5a2a897bc34bfae1570a87d16d565f40f9a6c12d4855293221bf",
+          "elapsedMs": 21794,
+          "engine": "chromium",
+          "errors": {
+            "console": 1
+          },
+          "events": 117,
+          "exit": 0,
+          "frames": {
+            "framereceived": 7,
+            "framesent": 2
+          },
+          "group": "B",
+          "http": {
+            "H020": {
+              "200": 1
+            },
+            "H045": {
+              "200": 10
+            },
+            "H064": {
+              "200": 1
+            },
+            "H067": {
+              "200": 6,
+              "pending": 1
+            },
+            "H074": {
+              "200": 1
+            },
+            "H086": {
+              "200": 6,
+              "pending": 1
+            },
+            "H096": {
+              "200": 1
+            }
+          },
+          "native": {
+            "first": "rejected",
+            "turnStart": [
+              0
+            ],
+            "turnSteer": [
+              0
+            ]
+          },
+          "nodeExit": 0,
+          "nodeOutput": true,
+          "raw": "309509f8b1c9632600653c4f0b88d1872f4727ca130517af0c0d3d2604cd74a2",
+          "signals": [
+            [
+              822,
+              1,
+              "console"
+            ]
+          ],
+          "state": "passed",
+          "stderr": "a8e2d5bb41a4a69753706f638fc92dc97da03ecff9d1cf87309b70fdf0fb45cf",
+          "trace": "e92480b5061ff0020f53b2dfaa67284fed166b500277277e2f0a944b0aeb09d4",
+          "verified": false,
+          "view": "touch",
+          "wrapperClues": [],
+          "writes": [
+            [
+              3841,
+              1,
+              36,
+              "H096",
+              200,
+              null
+            ]
+          ]
+        }
+      ],
+      "source": "c223dde2936ff691e2b9ed8cee523c46e8cd50b9f6e79de8e4570fb5def95114",
+      "state": "finished",
+      "tools": {
+        "paired.py": "967eb7b86073328301f3bdb4101f3b7864374176bb88db7a77ac92252b094b21",
+        "replay.py": "df77778283606c8a70b67697c6a9c6d4f6b5438485a8c3dc75a416e516e09211",
+        "replay_refresh.py": "94d0ba57c1618e44b68e0170e31679cdb5edce37c4c3d97bae649275bd5b265f",
+        "replay_trace.mjs": "122cccd592964ea26b68001a6de1034af9735f46680ba4fe4a81e59c6edf0c4e",
+        "replay_trace.py": "36f72fe633cb2497fa3338f998e7d7f0faab8daa1ffef26e50bf2f78dba98406",
+        "rollup.py": "ac9c115035cb64a30059086e2ad86740a3cdf3f51e1d587d5516105cad8eb575",
+        "supplement_018_reconcile_console.py": "cfbbc103a880d36c057199af122298baef178a9585303b1aae4a02e8af3c11be",
+        "supplement_018_reconcile_denial.py": "a8f736e5f7f83b994fa3a08793580ca13bfa8139e059ea1c8e87cd3b726b5e97"
+      },
+      "verified": false
+    },
+    {
+      "attempt": "4597923f988b44178bf252885938a354",
+      "batch": "6a8307a74bd44900a0c20c5c0cc4cd73",
+      "count": 3,
+      "journal": "2b7c3339e2dfaee5d36bc8917af7c80c08320e4c7ef98760e6d6a14fd3fd8e89",
+      "registry": "aa89cb4febe3ed127599eeb4a1aabdd3b68f9c8b8ce7a93cafedc0fe887b72bf",
+      "rows": [
+        {
+          "assetsObserved": [],
+          "assetsSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "attempt": "4597923f988b44178bf252885938a354",
+          "auxiliary": [
+            [
+              1080,
+              1,
+              4,
+              "H020",
+              200,
+              null
+            ],
+            [
+              2322,
+              2,
+              27,
+              "H020",
+              200,
+              null
+            ],
+            [
+              6180,
+              2,
+              65,
+              "H074",
+              200,
+              null
+            ]
+          ],
+          "browser": "158.0.8127.18",
+          "case": "clients",
+          "checks": [
+            "FE7-devices",
+            "W18-660",
+            "FE7-replay",
+            "W18-272",
+            "FE7-read",
+            "FE7-reconnect",
+            "W18-764",
+            "W18-631",
+            "W18-765",
+            "W18-647",
+            "W18-768",
+            "FE7-cancel",
+            "FE7-expired",
+            "FE3.account.scope",
+            "FE3.account.scope"
+          ],
+          "clues": [],
+          "console": [
+            [
+              13849,
+              1,
+              "api",
+              "status409"
+            ]
+          ],
+          "consoleSha256": "bee73554235d572b8ea891075f643076c53b3e1ef5ac1a15d4b999b48095c3c6",
+          "elapsedMs": 32678,
+          "engine": "chromium",
+          "errors": {
+            "console": 1
+          },
+          "events": 431,
+          "exit": 0,
+          "frames": {
+            "framereceived": 26,
+            "framesent": 6
+          },
+          "group": "B",
+          "http": {
+            "H020": {
+              "200": 2
+            },
+            "H045": {
+              "200": 40
+            },
+            "H064": {
+              "200": 1
+            },
+            "H067": {
+              "200": 28,
+              "pending": 1
+            },
+            "H074": {
+              "200": 1
+            },
+            "H086": {
+              "200": 28,
+              "pending": 1
+            },
+            "H092": {
+              "200": 3,
+              "409": 1
+            }
+          },
+          "nodeExit": 0,
+          "nodeOutput": true,
+          "raw": "e1e2ad5e5ad7e954359c4041871824cf545fb4c25cd19b8dd2cf6270060cccd0",
+          "signals": [
+            [
+              11056,
+              1,
+              "request",
+              148,
+              "H092"
+            ],
+            [
+              13848,
+              1,
+              "response",
+              148,
+              409
+            ],
+            [
+              13849,
+              1,
+              "console"
+            ]
+          ],
+          "state": "passed",
+          "stderr": "a8e2d5bb41a4a69753706f638fc92dc97da03ecff9d1cf87309b70fdf0fb45cf",
+          "trace": "204f87ef79884ed50fb4ca8c260c7aefdcd25a749cca14d0299cd4a907ae5556",
+          "view": "touch",
+          "wrapperClues": [],
+          "writes": [
+            [
+              8318,
+              2,
+              86,
+              "H092",
+              200,
+              null
+            ],
+            [
+              9696,
+              1,
+              122,
+              "H092",
+              200,
+              null
+            ],
+            [
+              11056,
+              1,
+              148,
+              "H092",
+              409,
+              null
+            ],
+            [
+              15387,
+              2,
+              196,
+              "H092",
+              200,
+              null
+            ]
+          ]
+        },
+        {
+          "assetsObserved": [],
+          "assetsSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "attempt": "4597923f988b44178bf252885938a354",
+          "auxiliary": [
+            [
+              1004,
+              1,
+              4,
+              "H020",
+              200,
+              null
+            ],
+            [
+              1991,
+              1,
+              26,
+              "H074",
+              200,
+              null
+            ]
+          ],
+          "browser": "158.0.8127.18",
+          "case": "delivery-retry-pointer",
+          "checks": [
+            "W17-075",
+            "W17-159",
+            "W17-165",
+            "FE11.delivery.serial",
+            "FE11.delivery.retry",
+            "FE3.account.scope",
+            "FE11.delivery.native"
+          ],
+          "clues": [],
+          "console": [],
+          "consoleSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "elapsedMs": 19768,
+          "engine": "chromium",
+          "errors": {},
+          "events": 117,
+          "exit": 0,
+          "frames": {
+            "framereceived": 8,
+            "framesent": 2
+          },
+          "group": "B",
+          "http": {
+            "H020": {
+              "200": 1
+            },
+            "H045": {
+              "200": 10
+            },
+            "H064": {
+              "200": 1
+            },
+            "H067": {
+              "200": 7
+            },
+            "H074": {
+              "200": 1
+            },
+            "H086": {
+              "200": 7
+            },
+            "H096": {
+              "200": 2
+            }
+          },
+          "native": {
+            "first": "rejected",
+            "turnStart": [
+              1
+            ],
+            "turnSteer": [
+              0
+            ]
+          },
+          "nodeExit": 0,
+          "nodeOutput": true,
+          "raw": "9d9111a34c9d51e1b44fae230a7e50bc65a62eb5801ea2d445090b7a6cd0c193",
+          "signals": [],
+          "state": "passed",
+          "stderr": "a8e2d5bb41a4a69753706f638fc92dc97da03ecff9d1cf87309b70fdf0fb45cf",
+          "trace": "cb3feb42736b9c02a2cdd4d625a2d6f4fcce120df0ae081370cd5ec9d16be456",
+          "verified": true,
+          "view": "touch",
+          "wrapperClues": [],
+          "writes": [
+            [
+              2292,
+              1,
+              34,
+              "H096",
+              200,
+              null
+            ],
+            [
+              3108,
+              1,
+              50,
+              "H096",
+              200,
+              null
+            ]
+          ]
+        },
+        {
+          "assetsObserved": [],
+          "assetsSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "attempt": "4597923f988b44178bf252885938a354",
+          "auxiliary": [
+            [
+              1014,
+              1,
+              4,
+              "H020",
+              200,
+              null
+            ],
+            [
+              2041,
+              1,
+              25,
+              "H074",
+              200,
+              null
+            ]
+          ],
+          "browser": "158.0.8127.18",
+          "case": "delivery-retry-replaced",
+          "checks": [
+            "W17-075",
+            "W17-163",
+            "FE11.delivery.serial",
+            "FE3.account.scope",
+            "FE11.delivery.native"
+          ],
+          "clues": [],
+          "console": [],
+          "consoleSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "elapsedMs": 20081,
+          "engine": "chromium",
+          "errors": {},
+          "events": 114,
+          "exit": 0,
+          "frames": {
+            "framereceived": 7,
+            "framesent": 2
+          },
+          "group": "B",
+          "http": {
+            "H020": {
+              "200": 1
+            },
+            "H045": {
+              "200": 10
+            },
+            "H064": {
+              "200": 1
+            },
+            "H067": {
+              "200": 7
+            },
+            "H074": {
+              "200": 1
+            },
+            "H086": {
+              "200": 7
+            },
+            "H096": {
+              "200": 1
+            }
+          },
+          "native": {
+            "first": "rejected",
+            "turnStart": [
+              0
+            ],
+            "turnSteer": [
+              0
+            ]
+          },
+          "nodeExit": 0,
+          "nodeOutput": true,
+          "raw": "309509f8b1c9632600653c4f0b88d1872f4727ca130517af0c0d3d2604cd74a2",
+          "signals": [],
+          "state": "passed",
+          "stderr": "a8e2d5bb41a4a69753706f638fc92dc97da03ecff9d1cf87309b70fdf0fb45cf",
+          "trace": "c170b8aec87dc05c81882db5367c9ef0d0fe451935dae1ca4ff38dc523695b23",
+          "verified": true,
+          "view": "touch",
+          "wrapperClues": [],
+          "writes": [
+            [
+              2202,
+              1,
+              34,
+              "H096",
+              200,
+              null
+            ]
+          ]
+        }
+      ],
+      "source": "58c2edb2790c310edcc97d8cffd28c4d6e2ee4f68201202e0a4f70f05b3d5fc4",
+      "state": "finished",
+      "tools": {
+        "paired.py": "967eb7b86073328301f3bdb4101f3b7864374176bb88db7a77ac92252b094b21",
+        "replay.py": "df77778283606c8a70b67697c6a9c6d4f6b5438485a8c3dc75a416e516e09211",
+        "replay_refresh.py": "94d0ba57c1618e44b68e0170e31679cdb5edce37c4c3d97bae649275bd5b265f",
+        "replay_trace.mjs": "122cccd592964ea26b68001a6de1034af9735f46680ba4fe4a81e59c6edf0c4e",
+        "replay_trace.py": "36f72fe633cb2497fa3338f998e7d7f0faab8daa1ffef26e50bf2f78dba98406",
+        "rollup.py": "ac9c115035cb64a30059086e2ad86740a3cdf3f51e1d587d5516105cad8eb575",
+        "supplement_018_reconcile_asset.py": "7f393d80003210c1d5b534a1025480430b897d49b365c37172bba1c0b05cfe8c",
+        "supplement_018_reconcile_denial.py": "a8f736e5f7f83b994fa3a08793580ca13bfa8139e059ea1c8e87cd3b726b5e97"
+      },
+      "verified": true
+    }
+  ],
+  "batch": "6a8307a74bd44900a0c20c5c0cc4cd73",
+  "groups": {
+    "B": {
+      "binarySha256": "caa36ae3e42c9e44f95c1742f128c618fd7c3c57482cc6dea1bac5a9331f1f24",
+      "frontendSha256": "1cefe8f696fd037756d8cfe26f8fc033aff91a00c662a621011dc5cabbd7dd92",
+      "run": "20261231T175832Z-fe7de491501b42d1b36ef3ea53c6f85b"
+    },
+    "D": {
+      "binarySha256": "45e3be39e18e32a78596e116a0c13d712f980873ac41f32745027d045c4afe7a",
+      "frontendSha256": "1cefe8f696fd037756d8cfe26f8fc033aff91a00c662a621011dc5cabbd7dd92",
+      "run": "20261231T180627Z-b24cbcfe1c244df58342c581cd432f1e"
+    }
+  },
+  "pins": {
+    "feature/rust-rc-backend": "974c4124ac2323c34d4ed911951d79fe4f0e5a2d",
+    "feature/rust-rc-frontend": "964504b387198efb5afef52341ca5fa4bc0f709d",
+    "feature/rust-rc-integration": "060e72cb38bbb6e3a3b11fc85232520a5e40fc7e",
+    "main": "69cb0b49e2230e78218e8c73926cf8b380e8880d"
+  }
+}
