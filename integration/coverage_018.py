@@ -60,6 +60,7 @@ INCREMENTS = {
         "positions/paired",
     ),
     "020": ("paired/paired", "paging/paired"),
+    "021": ("paired/paired",),
 }
 
 
@@ -199,6 +200,7 @@ def render(names=BASE, version="018"):
         "018": ARCHIVED,
         "019": "4edef10809828479aa4c53fe3390d596a00ffeeb",
         "020": "e1be72eb980d812700917ab5a74e9ceff4b889d3",
+        "021": "c796a9abaef1379198cc52ceaad19dde43af098d",
     }[version]
     archived(source, names, revision)
     pins = read_pins(ROOT / ("integration/batches/" + version + ".json"))
@@ -214,6 +216,14 @@ def render(names=BASE, version="018"):
     groups = tuple(sorted(matrix["groups"]))
     if version == "020":
         require(matrix["pins"] == pins and groups == ("B", "D") and matrix["partial"] is True, "Wrong subset")
+    elif version == "021":
+        require(
+            matrix["branches"] == inputs["branches"]
+            and groups == ("B", "D")
+            and matrix["partial"] is True
+            and all(matrix[k] == v for k, v in frozen.items()),
+            "Wrong 021 subset",
+        )
     else:
         require(matrix["branches"] == inputs["branches"] and groups == tuple(GROUPS), "Wrong full matrix")
     f, w = inventory(pins["main"])
