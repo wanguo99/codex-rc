@@ -73,14 +73,29 @@ async function readTwice(page, row) {
       assert.equal(answer.contentVersion, versions[1])
       await page.locator('.transcript').getByText(replies[1], { exact: true }).waitFor()
       const deadline = Date.now() + 5000
+      const offsets = new Set()
+      const scripts = new Set()
       for (;;) {
         const { result } = await cdp.send('Profiler.takePreciseCoverage')
-        const marks = result
-          .filter((script) => script.url === coordinatorUrl)
+        const hits = result.filter((script) => script.url === coordinatorUrl)
+        for (const script of hits) {
+          scripts.add(script.scriptId)
+          for (const fn of script.functions) {
+            if (fn.ranges[0].count) offsets.add(fn.ranges[0].startOffset)
+          }
+        }
+        const marks = hits
           .flatMap((script) => script.functions)
           .filter((fn) => fn.functionName === 'markSeen' && fn.ranges[0].count > 0)
         if (marks.length) break
-        assert.ok(Date.now() < deadline, 'visible reply did not reach markSeen in ' + coordinator.path)
+        if (Date.now() >= deadline) {
+          const viewport = await page.locator('.transcript').evaluate((el) => ({
+            visible: document.visibilityState === 'visible',
+            bottom: el.scrollHeight - el.clientHeight - el.scrollTop,
+          }))
+          console.error({ outcome, visit, scripts: scripts.size, offsets: [...offsets], viewport })
+          assert.fail('visible reply did not reach markSeen in ' + coordinator.path)
+        }
         await page.evaluate(() => new Promise(requestAnimationFrame))
       }
       await page.getByRole('button', { name: '返回会话列表', exact: true }).tap()

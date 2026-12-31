@@ -240,11 +240,21 @@ async function probe() {
     stage = 'F11-024 cancel and confirm'
     const sent = []
     const received = []
+    const denied = []
+    const revoked = file('revoked.txt', 'first')
+    const queued = file('never.txt', 'second')
+    const detail = '授权已变化，请重新登录。'
     await page.route(endpoint, async (route) => {
       const req = route.request()
       const name = decodeURIComponent(req.headers()['x-rc-file-name'])
       assert.ok(req.headers()['x-rc-project-directory-version'] === selected)
       assert.equal(req.url().includes(selected), false)
+      // One handler owns H101 throughout this phase. Only the synthetic
+      // denied selection is intercepted before SFTP, including any replay.
+      if (name === revoked.name || name === queued.name) {
+        denied.push([name, req.method(), new URL(req.url()).searchParams.get('connectionEpoch')])
+        return route.fulfill({ status: 403, json: { code: 'HTTP_403', detail } })
+      }
       sent.push([name, new URL(req.url()).searchParams.get('connectionEpoch'), req.postDataBuffer().length])
       const response = await route.fetch({ maxRedirects: 0, maxRetries: 0 })
       received.push([response.status(), await response.json()])
@@ -259,7 +269,16 @@ async function probe() {
     await pick(overflow)
     await cancel(/文本最多 2 个/)
     assert.equal(sent.length, 0)
+    stage = 'INT-070 denied queue and manual reselection'
     await button('更多附件选项').click()
+    await pick([revoked, queued], '上传到工程目录')
+    await page.getByText('已完成 0/2，已停止 · ' + revoked.name + ' · ' + detail, { exact: true }).waitFor()
+    assert.deepEqual(denied, [[revoked.name, 'POST', epoch]])
+    await page.evaluate(() => window.dispatchEvent(new Event('online')))
+    assert.equal(await editor.inputValue(), exact)
+    assert.deepEqual(await files.allTextContents(), ['a.txt', '字.txt'])
+    await button('更多附件选项').click()
+    assert.equal(sent.length, 0)
     await pick(max, '上传到工程目录')
     await page.getByText('已上传到工程目录 · 工程.txt', { exact: true }).waitFor()
     for (const [name, note] of [
@@ -290,6 +309,7 @@ async function probe() {
       received,
       names.map((name) => [201, { name, size: 4096, projectDirectoryVersion: selected }]),
     )
+    assert.deepEqual(denied, [[revoked.name, 'POST', epoch]])
     await page.unroute(endpoint)
 
     await rejectMove()

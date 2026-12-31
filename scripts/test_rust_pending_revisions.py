@@ -7,6 +7,7 @@ from pathlib import Path
 import secrets
 import sqlite3
 import tempfile
+from uuid import uuid4
 
 from rust_cli import free_port
 from rust_contract import finish
@@ -15,6 +16,7 @@ from rust_fixture import ACTIVE, ENROLL, SAVED, TURN, eventually, login, questio
 from test_rust_accounts import rotate
 from test_rust_admission import refused
 from test_rust_confirmation import Channel, ConfirmHost
+from test_rust_limits import error
 
 
 async def revisions(t, peer):
@@ -284,13 +286,21 @@ class PendingHost(ConfirmHost):
         return await super().rpc(ws, method, params)
 
 
-async def uncertainty(t):
+async def uncertainty(t, *, rust):
     h = t.host
     item = question()
     item["id"] = 210
     item["params"]["itemId"] = "private-question"
     await h.inject(item)
     old = await eventually(t.pending)
+    count = len(h.responses)
+    # INT-069. A missing thread and a temporarily unverifiable live card
+    # must not trigger the same recovery action on the client.
+    missing = str(uuid4())
+    check(missing not in h.saved and missing not in h.loaded, "fixture collision")
+    absent = await t.client.get(f"{t.base}/threads/{missing}/interactions")
+    error(absent, 404, "HTTP_404", "missing thread")
+    check(old["key"] not in absent.text and "private-question" not in absent.text, "missing contents")
     h.unreadable = True
     report = success(await t.client.post(t.base + "/scan"))
     check(report["unreadable"] == 1, "stale membership fixture")
@@ -300,17 +310,22 @@ async def uncertainty(t):
     check(hint["pendingCount"] == 1 and not hint["pendingKeys"], "actionable held key")
     check(old["key"] not in str(index) and "private-question" not in str(index), "content disclosed")
     unavailable = await t.client.get(t.interactions)
+    if rust:
+        error(unavailable, 503, "TARGET_READ_UNAVAILABLE", "temporarily unverifiable interaction")
+    else:
+        error(unavailable, 404, "HTTP_404", "Python reference at 100b6b2e")
+        print("INT-069 Python reference difference: temporary H091 returned 404, expected 503", flush=True)
     check(old["key"] not in unavailable.text and "private-question" not in unavailable.text, "held contents")
-    count = len(h.responses)
     attempt = t.body(answers={"value": ["First"]}, contextVersion=old["contextVersion"])
     rejected = await t.client.post(t.interactions + "/" + old["key"] + "/responses", json=attempt)
-    check(rejected.is_error or rejected.json()["state"] == "rejected", "unverified reply")
+    check(rejected.status_code == 200 and rejected.json()["state"] == "rejected", "unverified reply")
     check(len(h.responses) == count, "delivery despite quarantine")
     h.unreadable = False
     success(await t.client.post(t.base + "/scan"))
     check((await eventually(t.pending))["key"] == old["key"], "lost verified card")
     await h.resolved(item["id"])
     await t.cleared()
+    check(len(h.responses) == count, "replayed a rejected answer after recovery")
 
 
 async def run(root, binary, dist):
@@ -335,7 +350,7 @@ async def run(root, binary, dist):
                     await consent(t)
                     await approvals(t)
                     await masked(t)
-                    await uncertainty(t)
+                    await uncertainty(t, rust=binary is not None)
     print("PASS", "Rust" if binary else "Python", "pending revisions and two-device receipts", flush=True)
 
 

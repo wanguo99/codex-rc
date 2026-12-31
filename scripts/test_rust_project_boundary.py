@@ -28,6 +28,7 @@ NAME = "合成 sample.bin"
 VERSION_HEADER = "X-RC-Project-Directory-Version"
 CHANGED = "PROJECT_DIRECTORY_CHANGED"
 CHANGED_DETAIL = "工程目录已变化或不可用，请核对目录后重新选择文件。"
+UNCONFIRMED = "工程文件上传未确认，请核对目标目录后重试。"
 
 
 class ProjectHost(IntentHost):
@@ -321,7 +322,7 @@ async def exercise(actor, host, db, rust, peer, second):
             (asyncssh.SFTPPermissionDenied, 403, "SSH 用户无权写入此工程目录。"),
             (asyncssh.SFTPNoSuchFile, 409, CHANGED_DETAIL),
             (asyncssh.SFTPOpUnsupported, 409, "目标 SSH 服务不支持 SFTP 工程上传。"),
-            (asyncssh.SFTPFailure, 503, "工程文件上传未确认，请核对目标目录后重试。"),
+            (asyncssh.SFTPFailure, 503, UNCONFIRMED),
         ]:
 
             def fault(server, path, *args, exc=problem, original=getattr(asyncssh.SFTPServer, method)):
@@ -362,10 +363,8 @@ async def exercise(actor, host, db, rust, peer, second):
 
     with patch.object(asyncssh.SFTPServer, "write", full):
         response = await upload(data)
-        check(
-            response.status_code == 503 and set(directory.iterdir()) == before,
-            ("disk full", response.status_code),
-        )
+        error(response, 503, "HTTP_503", "disk full", detail=UNCONFIRMED)
+        check(set(directory.iterdir()) == before, "disk failure left a file")
 
     async def interrupted(short):
         seen = asyncio.Event()
@@ -388,11 +387,17 @@ async def exercise(actor, host, db, rust, peer, second):
         version = selected if short else await other.select()
         with patch.object(asyncssh.SFTPServer, "write", write):
             response = await sender.upload(split(), version, **{"Content-Length": str(len(data))})
+        # INT-070. Device revocation and a remote directory permission
+        # failure both use 403, but must give different recovery guidance.
+        if short:
+            error(response, 503, "HTTP_503", "short write", detail=UNCONFIRMED)
+        elif rust:
+            error(response, 403, "HTTP_403", "device revocation", detail="授权已变化，请重新登录。")
+        else:
+            error(response, 503, "HTTP_503", "Python reference at 100b6b2e", detail=UNCONFIRMED)
+            print("INT-070 Python reference difference: revoked H101 returned 503, expected 403", flush=True)
         check(
-            response.status_code == (503 if short or not rust else 403)
-            and response.json()["code"] == ("HTTP_503" if short or not rust else "HTTP_403")
-            and offsets == [0]
-            and set(directory.iterdir()) == before,
+            offsets == [0] and set(directory.iterdir()) == before,
             ("short write" if short else "revocation", response.status_code, offsets),
         )
 
