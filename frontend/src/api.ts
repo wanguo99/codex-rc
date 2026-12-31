@@ -324,6 +324,7 @@ export async function request<T>(
 export async function uploadFile<T>(
   path: string,
   file: File,
+  directoryVersion: string,
   signal: AbortSignal,
   progress: (sent: number) => void,
 ): Promise<T> {
@@ -340,6 +341,7 @@ export async function uploadFile<T>(
     xhr.responseType = 'json'
     xhr.setRequestHeader('X-RC-Device', expectedDevice)
     xhr.setRequestHeader('X-RC-File-Name', encodeURIComponent(file.name))
+    xhr.setRequestHeader('X-RC-Project-Directory-Version', directoryVersion)
     xhr.setRequestHeader('Content-Type', 'application/octet-stream')
     xhr.upload.onprogress = (event) => {
       if (started === scopeGeneration && !signal.aborted) progress(event.loaded)

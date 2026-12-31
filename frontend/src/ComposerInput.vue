@@ -34,6 +34,15 @@ const addingTemplate = ref(false),
   note = ref('')
 const prompt = computed(() => composerText(templateDraft.value, 'prompt'))
 const promptComposing = ref(false)
+// Text equality cannot detect edits that were undone or an IME still composing.
+let promptEdit = 0
+function markPromptEdit() {
+  promptEdit++
+}
+function startPromptComposition() {
+  promptComposing.value = true
+  markPromptEdit()
+}
 const templateTrigger = ref<HTMLButtonElement | null>(null)
 const templateDialog = ref<HTMLElement | null>(null)
 const templateEditor = ref<HTMLTextAreaElement | null>(null)
@@ -603,7 +612,19 @@ async function save() {
   }
   if (templates.value.includes(text)) note.value = '该提示词已存在。'
   else {
+    const editor = templateEditor.value
+    const submittedEdit = promptEdit
     if (!(await commitTemplates([...templates.value, text]))) return
+    // Both PUT success and an identical list read after a conflict confirm
+    // only the submitted edit. Leave newer input and its focus untouched.
+    if (
+      !mounted ||
+      !addingTemplate.value ||
+      templateEditor.value !== editor ||
+      promptEdit !== submittedEdit ||
+      promptComposing.value
+    )
+      return
     note.value = '已添加。'
   }
   addingTemplate.value = false
@@ -866,7 +887,8 @@ const backdropEvents = backdropDismiss(() => closeTemplates())
               ref="templateEditor"
               v-model="templateDraft"
               rows="3"
-              @compositionstart="promptComposing = true"
+              @input="markPromptEdit"
+              @compositionstart="startPromptComposition"
               @compositionend="promptComposing = false"
               placeholder="输入常用提示词"
               required

@@ -883,6 +883,19 @@
             "description": "Opaque version of the input boundary and collaboration mode observed for an attached thread.",
             "title": "Inputversion"
           },
+          "projectDirectoryVersion": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Opaque precondition for the displayed project directory. Missing or null disables project uploads.",
+            "title": "Projectdirectoryversion"
+          },
           "quotaRecovery": {
             "anyOf": [
               {
@@ -4437,6 +4450,11 @@
             "title": "Name",
             "type": "string"
           },
+          "projectDirectoryVersion": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Projectdirectoryversion",
+            "type": "string"
+          },
           "size": {
             "title": "Size",
             "type": "integer"
@@ -4444,7 +4462,8 @@
         },
         "required": [
           "name",
-          "size"
+          "size",
+          "projectDirectoryVersion"
         ],
         "title": "ProjectFileReceipt",
         "type": "object"
@@ -23138,6 +23157,18 @@
             }
           },
           {
+            "description": "Unchanged projectDirectoryVersion from control at selection, for every file.",
+            "in": "header",
+            "name": "X-RC-Project-Directory-Version",
+            "required": true,
+            "schema": {
+              "description": "Unchanged projectDirectoryVersion from control at selection, for every file.",
+              "pattern": "^[0-9a-f]{64}$",
+              "title": "X-Rc-Project-Directory-Version",
+              "type": "string"
+            }
+          },
+          {
             "in": "header",
             "name": "X-RC-File-Name",
             "required": true,
@@ -23260,7 +23291,7 @@
                 }
               }
             },
-            "description": "Conflict"
+            "description": "PROJECT_DIRECTORY_CHANGED requires a new selection. Never retry in another directory."
           },
           "413": {
             "content": {
@@ -23280,7 +23311,7 @@
                 }
               }
             },
-            "description": "Unprocessable Content"
+            "description": "PROJECT_DIRECTORY_VERSION_REQUIRED for a missing, malformed or repeated directory version."
           },
           "429": {
             "content": {
@@ -25368,6 +25399,8 @@
   "x-error-codes": {
     "AUTH_REQUIRED": "Refresh the authenticated device or sign in.",
     "INVALID_REQUEST": "Correct the request parameters.",
+    "PROJECT_DIRECTORY_CHANGED": "Stop the upload queue. Check the project directory and select files again.",
+    "PROJECT_DIRECTORY_VERSION_REQUIRED": "Refresh the client and select files with the directory version from control.",
     "READING_POSITION_CHANGED": "Read the latest revision before saving a newer position.",
     "READING_SYNC_DISABLED": "Stop reading and writing positions until sync is enabled.",
     "RECENT_AUTH_REQUIRED": "Confirm the current account before retrying the authorized action.",

@@ -20,6 +20,7 @@
 ## 架构与接口
 
 - [联调工作计划与全量验收方案](progress/frontend-fe13-integration.md)列出四个源码目录的来源、新旧前后端的四组组合、问题复验和收录条件。见[联调 01～10 执行进度](progress/integration.md)。
+- [联调 08 缺陷整改交接](progress/integration-fixes.md)汇总主线修复、公共契约、分支依赖和复验条件。
 - [独立联调验收](acceptance/001/A.md)从原版基准查阅九类场景、历史回放和按编号核对的证据。[问题分派与复验](issues/review.md)列出优先问题、各分支复验条件和[全部原报](issues/README.md)。
 - [手机会话管理七阶段开发与验收](mobile-session-development.md)记录消息恢复、大历史窗口、跨设备终端、计划和目标的开发进度及验证范围。
 - [手机远程会话管理需求确认](mobile-session-decisions.md)涵盖对话、持久终端、子智能体、任务目标、工作计划和连接诊断。

@@ -6,6 +6,7 @@ import {
   onMounted,
   ref,
   shallowReactive,
+  shallowRef,
   useTemplateRef,
   watch,
 } from 'vue'
@@ -16,6 +17,7 @@ import { savedPlanSize } from './planSize'
 import type { ModeSwitch, usePlanMode, PlanRequest } from './planMode'
 import { goalFields, goalThreadIdle } from '../domain/composer'
 import type { SessionRef } from '../domain/scope'
+import type { SessionRowRef } from './sessionCatalogStore'
 import type {
   GoalChange,
   HistoryPage,
@@ -37,7 +39,7 @@ import { chatSwipe } from './touchNavigation'
 export type TaskContext = {
   preview?: boolean
   adapter: WorkspaceAdapter
-  scope: SessionRef
+  scope: SessionRowRef
   current: (signal?: AbortSignal) => boolean
   writable: (signal?: AbortSignal) => boolean
   changeGoal: ReturnType<typeof useCommands>['changeGoal']
@@ -46,6 +48,7 @@ export type TaskContext = {
   stageSort: StageSort
   requestPlan?: (scope: SessionRef, text: string, signal: AbortSignal, kind: PlanRequest) => Promise<string>
   mode?: ModeSwitch
+  checkingExit: boolean
   back?: () => void
   startPlan: ReturnType<typeof usePlanMode>['startPlan']
 }
@@ -250,21 +253,26 @@ watch(
     releaseInterrupted.value = !!previous && !waiting && props.thread.attached
   },
 )
-watch(
-  () => props.thread.attached,
-  (attached) => {
-    if (!attached) {
-      request?.abort()
-      data.value = undefined
-      history.value = undefined
-      child.value = undefined
-      resetEditor()
-      savedDraft.value = ''
-      if (!writing.value) busy.value = false
-      if (section.value === 'plan' && !writing.value) void read()
-    } else if (!writing.value && !review.value) void read()
-  },
+// On re-entry the catalog can still contain the old detached row. While
+// refreshing control after leaving Plan, that same row is not a new detach.
+// The panel is keyed by target, epoch and thread. This only protects its
+// local editor. All reads and writes still use the real attachment state.
+const priorDetached = shallowRef<ThreadSummary>()
+const detached = computed(
+  () => !props.thread.attached && !(props.checkingExit && props.thread === priorDetached.value),
 )
+watch(detached, (lost) => {
+  if (lost) {
+    request?.abort()
+    data.value = undefined
+    history.value = undefined
+    child.value = undefined
+    resetEditor()
+    savedDraft.value = ''
+    if (!writing.value) busy.value = false
+    if (section.value === 'plan' && !writing.value) void read()
+  } else if (!writing.value && !review.value) void read()
+})
 function resetEditor() {
   launch.value = undefined
   draft.value = undefined
@@ -447,6 +455,8 @@ async function submit(objective?: string, creationMode?: GoalChange['creationMod
   if ((revision || action === 'create') && !!data.value?.creationModes !== !!creationMode) return
   if (draft.value && (startBlocked.value || data.value?.goal || !data.value?.hasGoals || !objective)) return
   leavingPlan = !!revision && props.thread.collaborationMode === 'plan'
+  const row = props.scope.thread
+  priorDetached.value = leavingPlan && !row.attached ? row : undefined
   writing.value = leavingPlan ? '正在退出 Plan 并核对模式…' : revision ? '正在核对方案和模式…' : '正在处理…'
   body.value?.scrollTo(0, 0)
   busy.value = true
@@ -477,6 +487,7 @@ async function submit(objective?: string, creationMode?: GoalChange['creationMod
     if (valid(signal) && !review.value)
       error.value = (leavingPlan && submittedId ? '已退出 Plan，未创建目标。' : '') + (e as Error).message
   } finally {
+    priorDetached.value = undefined
     writing.value = ''
     busy.value = false
   }
@@ -523,7 +534,7 @@ async function submit(objective?: string, creationMode?: GoalChange['creationMod
       </button>
     </header>
     <div ref="body" class="dialog-body progress-body">
-      <p v-if="!thread.attached" role="status">
+      <p v-if="detached" role="status">
         {{
           thread.attachNote ||
           (section === 'plan' ? '当前只读。恢复会话后可更新工作计划。' : '请先接入会话。')

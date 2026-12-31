@@ -302,7 +302,11 @@ test('overflow offers only excess originals, respects cancel and uploads in orde
       const req = route.request()
       const name = decodeURIComponent(req.headers()['x-rc-file-name'])
       uploads.push([name, req.postDataBuffer().length])
-      await route.fulfill({ status: 201, json: { name, size: req.postDataBuffer().length } })
+      assert.equal(req.headers()['x-rc-project-directory-version'], 'a'.repeat(64))
+      await route.fulfill({
+        status: 201,
+        json: { name, size: req.postDataBuffer().length, projectDirectoryVersion: 'a'.repeat(64) },
+      })
     })
     await page.route('**/project-files?*', (route) => route.continue())
     const pick = async (files) => {
@@ -363,6 +367,246 @@ test('large raster is resized locally before preview', async () => {
   })
 })
 
+const projectFile = (name) => ({ name, mimeType: 'application/octet-stream', buffer: Buffer.from('abc') })
+
+async function projectPicker(page) {
+  await page.getByRole('button', { name: '更多附件选项' }).click()
+  const picker = page.waitForEvent('filechooser')
+  await page.getByRole('button', { name: '上传到工程目录', exact: true }).click()
+  return picker
+}
+
+async function recordUploads(page, assetServer, afterUpload) {
+  const uploads = []
+  // WebKit omits file bodies from intercepted requests. Read the real bytes on loopback.
+  assetServer.serveApi(async (route) => {
+    const headers = route.request().headers()
+    const name = decodeURIComponent(headers['x-rc-file-name'])
+    const projectDirectoryVersion = headers['x-rc-project-directory-version']
+    uploads.push([name, projectDirectoryVersion])
+    afterUpload?.()
+    await route.fulfill({
+      status: 201,
+      json: { name, size: route.request().postDataBuffer().length, projectDirectoryVersion },
+    })
+  })
+  await page.route('**/project-files?*', (route) => route.continue())
+  return uploads
+}
+
+test('project upload invalidates an open picker on a catalog move despite stale control and permits a new choice', async () => {
+  await chat(async ({ page, assetServer, editor, commandWrites, a, versions, publish, controls }) => {
+    await editor.fill('保留原草稿')
+    const uploads = await recordUploads(page, assetServer)
+    const picker = await projectPicker(page)
+    controls.controlStatusOverride = { cwd: a.cwd }
+    a.cwd = '/fixture/next'
+    versions.east.revision++
+    publish()
+    // Catalog refreshes for the two targets are coalesced for up to six seconds.
+    await page.locator('.attachment-upload-toggle:disabled').waitFor({ timeout: 12000 })
+    await picker.setFiles([projectFile('stale.bin')])
+    await page.getByText(/工作目录已变化.*重新选择/).waitFor()
+    assert.deepEqual(uploads, [])
+    controls.controlStatusOverride = { projectDirectoryVersion: 'b'.repeat(64) }
+    versions.east.revision++
+    publish()
+    await page.locator('.attachment-upload-toggle:enabled').waitFor({ timeout: 12000 })
+    await (await projectPicker(page)).setFiles(projectFile('fresh.bin'))
+    await page.getByText('已上传到工程目录 · fresh.bin').waitFor()
+    assert.deepEqual(uploads, [['fresh.bin', 'b'.repeat(64)]])
+    assert.equal(await editor.inputValue(), '保留原草稿')
+    assert.equal(commandWrites.length, 0)
+  })
+})
+
+test('overflow offer keeps the original directory and cancel focus even when the catalog moves back', async () => {
+  await chat(async ({ page, assetServer, editor, a, versions, publish, controls, commandWrites }) => {
+    const uploads = await recordUploads(page, assetServer)
+    await editor.fill('转存前的草稿')
+    const picker = page.waitForEvent('filechooser')
+    await page.getByRole('button', { name: '添加附件', exact: true }).click()
+    await (
+      await picker
+    ).setFiles([
+      { name: 'inline.txt', mimeType: 'text/plain', buffer: Buffer.from('ok') },
+      { name: 'overflow.txt', mimeType: 'text/plain', buffer: Buffer.alloc(1024 * 1024, 97) },
+    ])
+    const dialog = page.getByRole('dialog', { name: '附件超限' })
+    const confirm = dialog.getByRole('button', { name: '上传原文件' })
+    const cancel = dialog.getByRole('button', { name: '取消' })
+    await confirm.focus()
+    const original = a.cwd
+    controls.controlStatusOverride = { cwd: original }
+    a.cwd = '/fixture/next'
+    versions.east.revision++
+    publish()
+    await dialog.getByRole('alert').waitFor({ timeout: 12000 })
+    assert.ok(await confirm.isDisabled())
+    assert.ok(await cancel.evaluate((button) => button === document.activeElement))
+    assert.equal(await dialog.locator('code').innerText(), original)
+    a.cwd = original
+    versions.east.revision++
+    publish()
+    await page.locator('.attachment-upload-toggle:enabled').waitFor({ timeout: 12000 })
+    assert.ok(await confirm.isDisabled())
+    await cancel.click()
+    await page.locator('.attached-file').getByText('inline.txt').waitFor()
+    assert.equal(await editor.inputValue(), '转存前的草稿')
+    assert.deepEqual(uploads, [])
+    assert.equal(commandWrites.length, 0)
+  })
+})
+
+test('overflow confirmation rechecks the original directory before an upload', async () => {
+  await chat(async ({ page, assetServer, editor, a, versions, commandWrites }) => {
+    await editor.fill('保留转存草稿')
+    const uploads = await recordUploads(page, assetServer)
+    const picker = page.waitForEvent('filechooser')
+    await page.getByRole('button', { name: '添加附件', exact: true }).click()
+    await (
+      await picker
+    ).setFiles({ name: 'overflow.txt', mimeType: 'text/plain', buffer: Buffer.alloc(1024 * 1024, 97) })
+    const dialog = page.getByRole('dialog', { name: '附件超限' })
+    await dialog.locator('code').filter({ hasText: '/fixture/project' }).waitFor()
+    // Background refreshes use the same URL. Only change the directory once
+    // confirmation has started the per-file check, never while the dialog waits.
+    let checked = false
+    await page.route('**/targets/east/threads/shared/control', async (route) => {
+      if (!(await page.locator('.project-upload-progress').count())) return route.fallback()
+      checked = true
+      await route.fulfill({
+        json: {
+          targetId: 'east',
+          epoch: versions.east.epoch,
+          thread: { ...a, cwd: '/fixture/next' },
+          projectDirectoryVersion: 'b'.repeat(64),
+        },
+      })
+    })
+    await dialog.getByRole('button', { name: '上传原文件' }).click()
+    await page.getByText(/已完成 0\/1.*工作目录已变化.*重新选择/).waitFor()
+    assert.ok(checked)
+    assert.deepEqual(uploads, [])
+    assert.equal(await editor.inputValue(), '保留转存草稿')
+    assert.equal(commandWrites.length, 0)
+  })
+})
+
+test('project upload checks the original version before each item without a catalog notification', async () => {
+  await chat(async ({ page, assetServer, editor, controls, commandWrites }) => {
+    await editor.fill('保留批量草稿')
+    const uploads = await recordUploads(page, assetServer, () => {
+      controls.controlStatusOverride = { projectDirectoryVersion: 'b'.repeat(64) }
+    })
+    await (await projectPicker(page)).setFiles(['one.bin', 'two.bin', 'three.bin'].map(projectFile))
+    await page.getByText(/已完成 1\/3，已停止.*工作目录已变化/).waitFor()
+    assert.deepEqual(uploads, [['one.bin', 'a'.repeat(64)]])
+    assert.equal(await editor.inputValue(), '保留批量草稿')
+    assert.equal(commandWrites.length, 0)
+  })
+})
+
+for (const action of ['cancel', 'move']) {
+  test('project upload stops during delayed control · ' + action, async () => {
+    await chat(async ({ page, assetServer, a, versions, publish, editor, commandWrites }) => {
+      await editor.fill('核对期间的草稿')
+      const uploads = await recordUploads(page, assetServer)
+      const picker = await projectPicker(page)
+      const old = { ...a }
+      let release
+      const hold = new Promise((resolve) => {
+        release = resolve
+      })
+      const control = '**/targets/east/threads/shared/control'
+      const reading = page.waitForRequest(control)
+      await page.route(control, async (route) => {
+        await hold
+        await route.fulfill({
+          json: {
+            targetId: 'east',
+            epoch: versions.east.epoch,
+            thread: old,
+            attachmentPending: false,
+            projectDirectoryVersion: 'a'.repeat(64),
+          },
+        })
+      })
+      try {
+        await picker.setFiles(projectFile('waiting.bin'))
+        const progress = page.locator('.project-upload-progress')
+        await progress.waitFor()
+        await reading
+        if (action === 'cancel') await progress.getByRole('button', { name: '取消' }).click()
+        else {
+          a.cwd = '/fixture/other'
+          versions.east.revision++
+          publish()
+          await page.getByTitle('无法核验工程目录，请更新或刷新后重试。').waitFor({ timeout: 12000 })
+        }
+      } finally {
+        release()
+      }
+      await page.getByText(action === 'cancel' ? /已取消上传/ : /工作目录已变化.*重新选择/).waitFor()
+      assert.deepEqual(uploads, [])
+      assert.equal(await editor.inputValue(), '核对期间的草稿')
+      assert.equal(commandWrites.length, 0)
+    })
+  })
+}
+
+test('missing directory version blocks project uploads without disabling message attachments', async () => {
+  await chat(
+    async ({ page, editor, commandWrites }) => {
+      const button = page.getByRole('button', { name: '更多附件选项' })
+      assert.ok(await button.isDisabled())
+      assert.match(await button.getAttribute('title'), /无法核验工程目录/)
+      await editor.fill('保留草稿')
+      const picker = page.waitForEvent('filechooser')
+      await page.getByRole('button', { name: '添加附件', exact: true }).click()
+      await (await picker).setFiles({ name: 'note.txt', mimeType: 'text/plain', buffer: Buffer.from('ok') })
+      await page.locator('.attached-file').getByText('note.txt').waitFor()
+      assert.equal(await editor.inputValue(), '保留草稿')
+      assert.equal(commandWrites.length, 0)
+    },
+    ({ controls }) => {
+      controls.controlStatusOverride = { projectDirectoryVersion: null }
+    },
+  )
+})
+
+test('project upload rejects an unrelated directory receipt and stops the queue', async () => {
+  await chat(async ({ page, editor, commandWrites }) => {
+    await editor.fill('保留草稿')
+    const names = []
+    await page.route('**/project-files?*', async (route) => {
+      const headers = route.request().headers()
+      assert.equal(headers['x-rc-project-directory-version'], 'a'.repeat(64))
+      names.push(headers['x-rc-file-name'])
+      await route.fulfill({
+        status: 201,
+        json: { name: names.at(-1), size: 3, projectDirectoryVersion: 'b'.repeat(64) },
+      })
+    })
+    await page.getByRole('button', { name: '更多附件选项' }).click()
+    const picker = page.waitForEvent('filechooser')
+    await page.getByRole('button', { name: '上传到工程目录', exact: true }).click()
+    await (
+      await picker
+    ).setFiles(
+      ['one.bin', 'two.bin'].map((name) => ({
+        name,
+        mimeType: 'application/octet-stream',
+        buffer: Buffer.from('abc'),
+      })),
+    )
+    await page.getByText(/已完成 0\/2，已停止.*上传回执不匹配/).waitFor()
+    assert.deepEqual(names, ['one.bin'])
+    assert.equal(await editor.inputValue(), '保留草稿')
+    assert.equal(commandWrites.length, 0)
+  })
+})
+
 test('project multi-select stops at the first failed upload', async () => {
   await chat(async ({ page, commandWrites }) => {
     const names = []
@@ -371,8 +615,9 @@ test('project multi-select stops at the first failed upload', async () => {
       async (route) => {
         const name = route.request().headers()['x-rc-file-name']
         names.push(name)
+        assert.equal(route.request().headers()['x-rc-project-directory-version'], 'a'.repeat(64))
         if (names.length === 2) return route.fulfill({ status: 409, json: { detail: 'fixture conflict' } })
-        await route.fulfill({ status: 201, json: { name, size: 3 } })
+        await route.fulfill({ status: 201, json: { name, size: 3, projectDirectoryVersion: 'a'.repeat(64) } })
       },
     )
     await page.getByRole('button', { name: '更多附件选项' }).click()

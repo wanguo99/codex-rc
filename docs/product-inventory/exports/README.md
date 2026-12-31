@@ -1,8 +1,20 @@
 # 阅读与表格导出
 
+最新增量 [`610d865a`](../reports/verification.md#int-054-preflight) · INT-054 区分上传确认前的普通刷新与点击后的逐件复核，补记 H086 的直接读取和目录版本签发。
+
+此前增量 [`c2b71612`](../reports/verification.md#int-048) · INT-048 重新接入后退出 Plan 遇到目标冲突时，延迟的旧目录不能清空本次目标草稿。
+
+此前增量 [`bbe2dd90`](../reports/verification.md#int-054-budget) · INT-054 核对原版上传目录复核及确认界面的体积增量，按实测调整合计预算，保留单块上限。
+
+此前增量 [`098a0445`](../reports/verification.md#int-006) · INT-006 常用提示词的保存回执只收起仍未改变的原编辑，继续输入时保留文字和焦点。
+
+此前增量 [`a8653eed`](../reports/verification.md#int-054) · INT-054 页面已经观察到的工作目录变化立即使旧选件失效，每件写前复读控制快照。
+
+此前增量 [`909da767`](../reports/verification.md#int-055) · INT-055 工程上传使用选件时的目录版本，服务拒绝失效条件并核对发布结果。
+
 [清单首页](../README.md) · [离线阅读](html/index.html) · [维护规范](../MAINTENANCE.md)
 
-最新增量 [`d8721926`](../reports/verification.md#devtool-03514) 更新 F24-094 的中断与重试说明。前次增量 [`a7006493`](../reports/verification.md#matrix-fixtures)，仅更新 F24-094 的联调检查。[此前的 CI 修正](../reports/verification.md#ci-runner) `db5371f1` 调整 F24-103 的条件，补充 F24-102 的检查位置。此前的[构建专项](../reports/verification.md#build-framework)核对 22 项功能和 1 条交互。功能表和交互表的「变更提交」按时间追加。「主线提交」与同序检查版本键共同指明位置，历史验收按原批次查阅。
+此前增量 [`d8721926`](../reports/verification.md#devtool-03514) 更新 F24-094 的中断与重试说明。前次增量 [`a7006493`](../reports/verification.md#matrix-fixtures)，仅更新 F24-094 的联调检查。[此前的 CI 修正](../reports/verification.md#ci-runner) `db5371f1` 调整 F24-103 的条件，补充 F24-102 的检查位置。此前的[构建专项](../reports/verification.md#build-framework)核对 22 项功能和 1 条交互。功能表和交互表的「变更提交」按时间追加。「主线提交」与同序检查版本键共同指明位置，历史验收按原批次查阅。
 
 ## 按用途选表
 

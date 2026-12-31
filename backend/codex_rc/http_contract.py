@@ -54,6 +54,8 @@ def declare_contract(app, version):
             "AUTH_REQUIRED": "Refresh the authenticated device or sign in.",
             "RESULT_UNKNOWN": "Reconcile the same operationId before another mutation.",
             "STALE_SCOPE": "Refresh the authorized target and connection epoch.",
+            "PROJECT_DIRECTORY_VERSION_REQUIRED": "Refresh the client and select files with the directory version from control.",
+            "PROJECT_DIRECTORY_CHANGED": "Stop the upload queue. Check the project directory and select files again.",
             "READING_POSITION_CHANGED": "Read the latest revision before saving a newer position.",
             "READING_SYNC_DISABLED": "Stop reading and writing positions until sync is enabled.",
             "TARGET_READ_UNAVAILABLE": "Retry this target while retaining the other targets.",

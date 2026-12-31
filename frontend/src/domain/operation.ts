@@ -62,6 +62,7 @@ export type OperationHistoryItem = CommandRecord & {
 }
 export type OperationHistoryPage = { items: OperationHistoryItem[]; nextCursor: string | null }
 export type CommandControl = {
+  projectDirectoryVersion?: string | null
   targetRevision?: number
   serialMessages?: boolean
   inputVersion?: string | null

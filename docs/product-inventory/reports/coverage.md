@@ -1,5 +1,41 @@
 # 源码覆盖与遗漏检查
 
+<a id="int-054-preflight"></a>
+
+## INT-054 · 610d865a
+
+[增量表](../exports/source-delta.csv)新增 1 份文件的对象和摘要。区分上传确认前的普通刷新与点击后的逐件复核，补记 H086 的直接读取和目录版本签发。 [专项核对](verification.md#int-054-preflight)仅覆盖本次修改。
+
+<a id="int-048"></a>
+
+## INT-048 · c2b71612
+
+[增量表](../exports/source-delta.csv)新增 4 份文件的对象和摘要。重新接入后退出 Plan 遇到目标冲突时，延迟的旧目录不能清空本次目标草稿。 [专项核对](verification.md#int-048)仅覆盖本次修改。
+
+<a id="int-054-budget"></a>
+
+## INT-054 · bbe2dd90
+
+[增量表](../exports/source-delta.csv)新增 2 份文件的对象和摘要。核对原版上传目录复核及确认界面的体积增量，按实测调整合计预算，保留单块上限。 [专项核对](verification.md#int-054-budget)仅覆盖本次修改。
+
+<a id="int-006"></a>
+
+## INT-006 · 098a0445
+
+[增量表](../exports/source-delta.csv)新增 3 份文件的对象和摘要。常用提示词的保存回执只收起仍未改变的原编辑，继续输入时保留文字和焦点。 [专项核对](verification.md#int-006)仅覆盖本次修改。
+
+<a id="int-054"></a>
+
+## INT-054 · a8653eed
+
+[增量表](../exports/source-delta.csv)新增 6 份文件的对象和摘要。页面已经观察到的工作目录变化立即使旧选件失效，每件写前复读控制快照。 [专项核对](verification.md#int-054)仅覆盖本次修改。
+
+<a id="int-055"></a>
+
+## INT-055 · 909da767
+
+[增量表](../exports/source-delta.csv)新增 22 份文件的对象和摘要。工程上传使用选件时的目录版本，服务拒绝失效条件并核对发布结果。 [专项核对](verification.md#int-055)仅覆盖本次修改。
+
 ## d8721926 构建工具
 
 [增量表](../exports/source-delta.csv)新增 10 份文件的对象与摘要，覆盖工具、工作流、快照、联调和验证记录。[F24-094](../features/F24.md#f24-094) 的调用和检查位置未移动。
