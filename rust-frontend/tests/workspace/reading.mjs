@@ -1096,13 +1096,18 @@ test('INT-059 W12-147/148: returning to latest keeps the thumbnail slot until it
       { id: 'photo', type: 'userMessage', text: '[image]', imageLines: [0] },
     ]
     const publish = () => sendLiveFrame(controls, true, [{ id: 'turn', status: 'inProgress', items }])
-    const position = () => pane.evaluate((el) => [el.scrollHeight, el.scrollTop])
+    const bubble = pane.locator('.message.user .bubble').last()
+    const position = () =>
+      bubble.evaluate((message) => {
+        const el = message.closest('.transcript')
+        return [el.scrollHeight, el.scrollTop, message.getBoundingClientRect().width]
+      })
     try {
       await sessionRow('项目 A').locator('.thread-row').click()
       await controls.waitForLiveSelection('east', 'shared')
       await pane.getByText(items[0].text, { exact: true }).waitFor()
       publish()
-      const loading = pane.getByText('加载图片…', { exact: true })
+      const loading = bubble.getByText('加载图片…', { exact: true })
       await loading.waitFor()
       await pane.evaluate(async (el) => {
         await document.fonts.ready

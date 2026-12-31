@@ -135,7 +135,11 @@ const diffStats = computed(() => {
       <div class="bubble">
         <template v-if="userText">{{ userText }}</template>
         <!-- Keep the loading slot while the thumbnail component is downloaded. -->
-        <div v-if="item.imageLines?.length || local?.length" ref="imageBox" style="min-height: 110px">
+        <div
+          v-if="item.imageLines?.length || local?.length"
+          ref="imageBox"
+          style="min-width: 140px; min-height: 110px"
+        >
           <AttachmentPreview
             v-if="local?.length || previews.length"
             :images="local?.length ? local : previews"
