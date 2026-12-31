@@ -283,3 +283,17 @@ IT445.092.L	INT-092 B selection 缺报 定位	022	pending	Node closed、uncaught
 IT445.092.R	INT-092 B selection 缺报 复验	022	completed	原样串行完成，导航异常对照由无报告变为第 49 行失败	../acceptance/022/paired.md
 IT485.093.L	INT-093 D clients 先导超时 定位	022	pending	首台设备重试后无登录提交，未能定位哪个等待首个超时	../acceptance/022/paired.md
 IT485.093.R	INT-093 D clients 先导超时 复验	022	completed	串行原样通过，模拟导航失败后保存第 122 行失败，不覆盖首次超时	../acceptance/022/paired.md
+IT485.091.L	INT-091 待核验与扩展证明冲突 定位	022	completed	D 合成同一绑定的待核验标记仍在，实际发生一次认证和一次隧道建立	../acceptance/022/import.md
+IT485.091.R	INT-091 待核验与扩展证明冲突 复验	022	completed	匿名只读为零，不建 E00 的登录流程也重现。主动断开后保持为零	../acceptance/022/import.md
+IT485.191.L	INT-091 临时及保存凭据核验 定位	022	completed	临时密码不清标记，随后保存凭据人工核验成功，检查点仍在	../acceptance/022/import.md
+IT485.191.R	INT-091 临时及保存凭据核验 复验	022	completed	独立读数确认重登后仍有一行，完整结尾删除断言未到	../acceptance/022/import.md
+IT485.094.L	INT-094 扩展证明操作不符 定位	022	completed	D stale_operation 离线且无代次，错误码为空	../acceptance/022/import.md
+IT485.094.R	INT-094 扩展证明操作不符 复验	022	completed	同条件复现，认证及隧道零次	../acceptance/022/import.md
+IT485.194.L	INT-094 缺少操作号 定位	022	completed	D missing_operation 离线且无代次，错误码为空	../acceptance/022/import.md
+IT485.194.R	INT-094 缺少操作号 复验	022	completed	同条件复现，未见专用引导码	../acceptance/022/import.md
+IT485.294.L	INT-094 换号用例前置中止 定位	022	completed	changed_account 在换号前第 382 行停止	../acceptance/022/import.md
+IT485.294.R	INT-094 换号用例前置中止 复验	022	completed	同条件仍因缺少提示码中止，未计换号通过	../acceptance/022/import.md
+IT486.095.L	INT-095 末次 E00 超时 定位	022	completed	同窗已验证尝试四次，第五次等待上线超时	../acceptance/022/import.md
+IT486.095.R	INT-095 末次 E00 超时 复验	022	completed	原时限再现，确认额度计数，未见实际 429 回执	../acceptance/022/import.md
+IT485.391.L	INT-091 诊断装配中止 定位	022	completed	已插入观察点的副本与原始摘要不一致，未执行	../acceptance/022/import.md
+IT485.391.R	INT-091 诊断装配中止 复验	022	completed	分开核原摘要及重建探针后 5 个首败独立复现	../acceptance/022/import.md
