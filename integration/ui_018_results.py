@@ -7,7 +7,7 @@ import re
 
 from batch import ROOT, read_pins, require
 from scripts.build.common import digest
-from ui_018 import counts, SUITES
+from ui_018 import ACCESS, counts, tap_totals, ORIGINAL_SHARED, SUITES
 from quality_018 import TASKS, MODULES
 from verify_matrix import checked
 
@@ -20,7 +20,7 @@ QUALITY = {
 SWITCH = "revision streams writes errors foreign privateEntries previousCached previousResourceSeen controlled".split()
 
 
-def keys(name):
+def keys(name, *, archived=True):
     if name in QUALITY:
         return [
             [g, job, "python" if job in MODULES else "chromium", "fixture"]
@@ -31,7 +31,8 @@ def keys(name):
     if name == "ui-switch":
         return [["AB", "switch", "chromium", "desktop"]]
     groups = "AB" if name == "ui-shared" else "B"
-    return [[g, case, "chromium", "fixture"] for g in groups for case in SUITES[name[3:]]]
+    suite = ORIGINAL_SHARED if name == "ui-shared" and archived else SUITES[name[3:]]
+    return [[g, case, "chromium", "fixture"] for g in groups for case in suite]
 
 
 def switch_proof(log, matrix):
@@ -65,10 +66,25 @@ def switch_proof(log, matrix):
     return out
 
 
+def accessibility(raw, group):
+    scans = [json.loads(line) for line in raw.splitlines() if line.startswith(b"{")]
+    count = {"A": 10, "B": 13}[group]
+    require(
+        len({r["name"] for r in scans}) == len(scans) == count
+        and all(r["violations"] == [] and isinstance(r["incomplete"], list) for r in scans),
+        "Missing or invalid accessibility results",
+    )
+    return {"screens": count, "violations": 0, "manualReview": sum(bool(r["incomplete"]) for r in scans)}
+
+
 def collect(base, name, matrix, pins):
     folder = base / name
     run = checked(folder / "run.json")
-    request = keys(name)
+    corrected = name == "ui-corrected"
+    if corrected:
+        name = "ui-shared"
+        require(run["driver"] == digest(ROOT / "integration/ui_018.py"), "Wrong corrected driver")
+    request = keys(name, archived=not corrected)
     require(
         run["inputs"] == request
         and run["batch"] == matrix["batch"]
@@ -107,8 +123,13 @@ def collect(base, name, matrix, pins):
             item.update(steps=proof)
         elif name in UI:
             log = folder / g / (Path(case).stem + ".log")
-            stats = counts(log.read_bytes(), row["exit"])
+            if corrected:
+                stats = counts(log.read_bytes(), row["exit"], case, g)
+            else:
+                stats = tap_totals(log.read_bytes(), row["exit"])
             passed = stats.pop("passed")
+            if corrected and case == ACCESS and passed:
+                item["accessibility"] = accessibility(log.read_bytes(), g)
             test = digest(folder / g / "src/frontend/tests" / case)
             require(row["test"] == test and all(row[k] == v for k, v in stats.items()), "Altered TAP report")
             item.update(test=test, **stats)
@@ -130,14 +151,30 @@ def export(base):
     pins = read_pins(ROOT / "integration/batches/018.json")
     attempts = [collect(base, n, matrix, pins) for n in (*UI, *QUALITY)]
     require(len({r["attempt"] for r in attempts}) == len(attempts), "Reused attempt")
-    return dict(pins=pins, batch=matrix["batch"], attempts=attempts)
+    result = dict(pins=pins, batch=matrix["batch"], attempts=attempts)
+    original = ROOT / "docs/acceptance/018/ui.json"
+    require(
+        digest(original) == "21c208a6727146c3a884a43b30273f9c18b87ca7de980a2fba8d3d2fb3bbd8b7"
+        and result == checked(original),
+        "Historical export only. Use --corrected for the new shared suite.",
+    )
+    return result
 
 
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("source", type=Path)
     cli.add_argument("destination", type=Path)
+    cli.add_argument("--corrected", action="store_true")
     args = cli.parse_args()
-    result = export(args.source)
+    if args.corrected:
+        matrix = checked(ROOT / "docs/acceptance/018/matrix.json")
+        pins = read_pins(ROOT / "integration/batches/018.json")
+        summary = collect(args.source, "ui-corrected", matrix, pins)
+        result = dict(batch=matrix["batch"], pins=pins, attempt=summary)
+    else:
+        result = export(args.source)
     with args.destination.open("x") as out:
         print(json.dumps(result, indent=2), file=out)
+    if args.corrected and not all(r["passed"] for r in summary["rows"]):
+        raise SystemExit(1)

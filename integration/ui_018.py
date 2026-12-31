@@ -16,7 +16,7 @@ from scripts.build.artifacts import manifest
 from scripts.build.common import digest
 from web_lab import run_browser, setup_web
 
-SHARED = [
+ORIGINAL_SHARED = [
     "workspace/" + s + ".mjs"
     for s in (
         "accessible-controls",
@@ -26,6 +26,16 @@ SHARED = [
         "prompt-library",
         "plan-mode",
     )
+]
+ACCESS = "workspace-accessibility.mjs"
+READ = "workspace-read.mjs"
+SHARED = [
+    ACCESS
+    if s.endswith("/accessible-controls.mjs")
+    else READ
+    if s.endswith("/interactions-settings.mjs")
+    else s
+    for s in ORIGINAL_SHARED
 ]
 FOCUS = [
     "fe13/" + s + ".test.mjs"
@@ -45,7 +55,7 @@ FOCUS = [
 SUITES = {"shared": SHARED, "focus": FOCUS, "switch": [], "viewport": ["fe13/navigation-viewport.test.mjs"]}
 
 
-def counts(raw, code):
+def tap_totals(raw, code):
     stats = {}
     for k in ("tests", "pass", "fail", "skipped", "cancelled", "todo"):
         values = re.findall(rb"^# " + k.encode() + rb" (\d+)\s*$", raw, re.M)
@@ -60,6 +70,48 @@ def counts(raw, code):
         and stats["pass"] > 0
         and not (stats["fail"] or stats["cancelled"] or stats["todo"] or stats["skipped"]),
     )
+    return stats
+
+
+def command(name, test):
+    if name == ACCESS:
+        return ["node", str(test)]
+    if name == READ:
+        return ["node", str(test), "--through", "interactions-settings"]
+    return ["node", "--test", "--test-concurrency=1", str(test)]
+
+
+def counts(raw, code, name="", group=""):
+    if name in (ACCESS, READ):
+        if name == ACCESS:
+            expected = ["keyboardChoices", "spaceChoices", "panelApprovalFocus"]
+            if group == "B":
+                expected.append("panelSummaryFocus")
+            expected += [
+                "terminalAndStatus",
+                "historySearch",
+                "delayedSettings",
+                "unavailableHistorySearch",
+                "narrowScan",
+            ]
+            actual = re.findall(r"^Verified (.+)$", raw.decode(), re.M)
+        else:
+            expected = [
+                "session-list",
+                "shell",
+                "catalog-chat",
+                "preferences-commands",
+                "interactions-settings",
+            ]
+            actual = re.findall(r"^PASS workspace phase: (.+) \(chromium\)$", raw.decode(), re.M)
+            if raw.splitlines().count(b"PASS workspace through interactions-settings (chromium)") != 1:
+                return {"passed": False, "complete": False}
+        ok = actual == expected and code == 0
+        return dict(passed=ok, complete=ok, actions=actual if ok else [])
+    stats = tap_totals(raw, code)
+    names = re.findall(rb"^ok [0-9]+ - (.+)$", raw, re.M)
+    if stats["passed"] and (len(names) != stats["pass"] or any(n.endswith(b".mjs") for n in names)):
+        return {"passed": False, "complete": False}
     return stats
 
 
@@ -167,14 +219,14 @@ def run(matrix, output, browsers, suite):
                         folder,
                         engine,
                         label,
-                        ["node", "--test", "--test-concurrency=1", str(test)],
+                        command(name, test),
                     )
                     log = folder / (label + ".log")
                     row = dict(
                         exit=result.returncode,
                         log=digest(log),
                         test=digest(test),
-                        **counts(log.read_bytes(), result.returncode),
+                        **counts(log.read_bytes(), result.returncode, name, g),
                     )
                 for group in g:
                     require(
