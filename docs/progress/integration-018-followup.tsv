@@ -311,3 +311,7 @@ IT222.164.L	INT-064 最终写入复核 定位	022	pending	B 对象匹配 15 项�
 IT222.164.R	INT-064 最终写入复核 复验	022	completed	期望与实际命中行均为 2，排序 0213。105、106 为产品读回，107、108 为脚本核查	../acceptance/022/order.md
 IT119.05.L	排序时序批号归属 定位	022	completed	首次从逐行回执访问批号导致 KeyError，未导出时序	../acceptance/022/order.md
 IT119.05.R	排序时序批号归属 复验	022	completed	改读独立运行级批号，逐行重新构造并比对 18 项一致	../acceptance/022/order.md
+IT444.144.L	INT-044 首次准备被拒 定位	022	completed	esbuild 自检 EPERM，八项均未运行，保留先导和六个专项输入	../acceptance/022/plan.md
+IT444.144.R	INT-044 首次准备被拒 复验	022	completed	只读挂载与独立网络复测，双端两项及专项六项均通过	../acceptance/022/plan.md
+IT444.244.L	INT-044 私有装配缺测试模块 定位	022	completed	未挂载 tests/build，导入时即退出，没有运行号	../acceptance/022/plan.md
+IT444.244.R	INT-044 私有装配缺测试模块 复验	022	completed	增加只读 tests/build 后两轮分别完成 8 项、6 项，原中断单列	../acceptance/022/plan.md
