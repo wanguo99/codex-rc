@@ -223,3 +223,9 @@ IT485.069.L	INT-069 不存在与暂时不可核实 定位	019	completed	同一�
 IT485.069.R	INT-069 不存在与暂时不可核实 复验	019	completed	另造不存在的会话，四组均 404，错误会话 A/B 404、C/D 503，原生拒绝旧答增量零	../acceptance/019/decision-services.md
 IT485.070.L	INT-070 设备失权与实际 I/O 异常 定位	019	completed	Python 权限异常落入普通文件异常处理	../acceptance/019/decision-services.md
 IT485.070.R	INT-070 设备失权与实际 I/O 异常 复验	019	completed	四组磁盘异常均 503，失权 A/B 503、C/D 403。各组仅首块，目录不变	../acceptance/019/decision-services.md
+IT444.070.L	INT-070 失权提示及人工重选 定位	019	completed	403 必须独立于目录权限、磁盘错误与网络断开	../acceptance/019/decision-070.md
+IT444.070.R	INT-070 失权提示及人工重选 复验	019	completed	三核两版双视口的两类 403、503、匿名重登及截断正文共 60 次符合	../acceptance/019/decision-070.md
+IT445.170.L	INT-070 触摸端重新打开选择器 定位	019	completed	恢复时取到隐藏的列表首项，前一轮已中止	../acceptance/019/decision-070.md
+IT445.170.R	INT-070 触摸端重新打开选择器 复验	019	completed	仅筛可见控件保留原时限，72 个终态齐全	../acceptance/019/decision-070.md
+IT444.086.L	INT-086 上传第二件传输重复 定位	019	completed	复用连接在响应头前断开，页面一次提交但模拟端两次收到第二件	../acceptance/019/decision-070.md
+IT444.086.R	INT-086 上传第二件传输重复 复验	019	completed	Chromium 和 Firefox 共 8 次复现，WebKit 四次独立连接未见重复，尚未证明重复落盘	../acceptance/019/decision-070.md
