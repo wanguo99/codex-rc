@@ -1,0 +1,572 @@
+{
+  "batch": "3f271fe1055a4476a0ba22fd4f73f9f6",
+  "cases": {
+    "016": [
+      "INT-016 W06-174/177 imported offline cards check status once, details recheck and manual verification clears the notice",
+      "INT-016 a late offline hint cannot replace a new status or a manual disconnect"
+    ],
+    "029": [
+      "FE13.11 preview, two upload receipts and editor teardown on desktop",
+      "FE13.11 preview, two upload receipts and editor teardown on touch"
+    ],
+    "040": [
+      "W09-226\u2013238: invalid H114 receipts publish no partial ranks and refresh only participating scopes",
+      "INT-040 W09-241 a save coalesces newer catalog markers without replaying the edit",
+      "INT-040 W09-226/227 invalid ranks reconcile each delivered marker once \u00b7 failed read",
+      "INT-040 W09-226/227 invalid ranks reconcile each delivered marker once \u00b7 changed during read",
+      "INT-040 W09-226/227 invalid ranks reconcile each delivered marker once \u00b7 retired",
+      "W09-097/226 H114 recovery remembers only the marker observed at H073 dispatch \u00b7 known",
+      "W09-097/226 H114 recovery remembers only the marker observed at H073 dispatch \u00b7 before read",
+      "W09-097/226 H114 recovery remembers only the marker observed at H073 dispatch \u00b7 during read",
+      "W09-097/226 H114 recovery remembers only the marker observed at H073 dispatch \u00b7 after read",
+      "W09-097/226 H114 recovery remembers only the marker observed at H073 dispatch \u00b7 other epoch",
+      "W09-097/226 H114 recovery remembers only the marker observed at H073 dispatch \u00b7 no marker"
+    ],
+    "042": [
+      "one batch ID survives a missing receipt \u00b7 partial",
+      "one batch ID survives a missing receipt \u00b7 rejected",
+      "one batch ID survives a missing receipt \u00b7 ambiguous",
+      "one batch ID survives a missing receipt \u00b7 history before 404",
+      "one batch ID survives a missing receipt \u00b7 history after 404"
+    ],
+    "059": [
+      "chat: jump to a long reply, hold the reading position, and restore tail following",
+      "INT-059 W12-147/148: returning to latest keeps the thumbnail slot until its viewer is ready"
+    ],
+    "062": [
+      "W23-005,014,059,060 retire a pane without ending a remote instance on restricted",
+      "W23-005,014,059,060 retire a pane without ending a remote instance on epoch",
+      "W23-005,014,059,060 retire a pane without ending a remote instance on revoked",
+      "W23-005,014,059,060 retire a pane without ending a remote instance on logout",
+      "W23-014 \u00b7 an old H045 arrives before the revocation response",
+      "W23-014 \u00b7 an old H045 arrives after the revocation response",
+      "W23-014 \u00b7 a failed H045 dispatched before E04 delivery cannot own the epoch check",
+      "W23-014 \u00b7 a stale H045 cannot satisfy a missing read or strand the close listener"
+    ],
+    "account": [
+      "W09-102/239 a conflicted reorder withdraws rebound rows until their replacement is verified \u00b7 west",
+      "W09-102/239 a conflicted reorder withdraws rebound rows until their replacement is verified \u00b7 east",
+      "F09-067 W09-215 a pending keyboard move cannot follow a newly bound account"
+    ]
+  },
+  "files": {
+    "rust-frontend/package-lock.json": "b3a3a66c6fb7ebc66e94da8c53206f93501e657d2579002ac05a1eaf503488e7",
+    "rust-frontend/tests/commercial-ui/receipts.test.mjs": "a79a18223ddf3c69d796aa9dd4686986019b34546fca40430dd88c6a14dd4bf2",
+    "rust-frontend/tests/fe13/access-terminal.test.mjs": "2fd1f7e17a1322daf01e54c01ca9407bc0c21264c21bb52c1affe27a9988782e",
+    "rust-frontend/tests/fe13/layout-upload.test.mjs": "5c2348ec72d8f98f67083c767282f705578dac424429498a9404dfc3d78c17f9",
+    "rust-frontend/tests/fe13/order-account.test.mjs": "fc3fb31dbee2561ddf5697c8196f857cba6736ce97aa9aa73b983b089c86f992",
+    "rust-frontend/tests/fe13/terminal-roster.mjs": "651c1564406400c952db15a19c6d12cf24ee4d17bf5b71a2f2078e0393a549a5",
+    "rust-frontend/tests/fixture-browser.mjs": "f524321a65b33f9ff3fe986e282dd23bead12f7556b4fef6eacad2e9250de518",
+    "rust-frontend/tests/session-list-store.mjs": "994fd15be888cd047428eb642904a755f659da64c0c9b34a5b40e629832d9a22",
+    "rust-frontend/tests/workspace/connection-diagnostics.mjs": "6832b53a7d309366f6ccbb3984b254be1b369923075ba8fc994215730a0e6e52",
+    "rust-frontend/tests/workspace/connection-panel.mjs": "4d8b77fa7988272f82942bdb823a476c5133b968c14a3e98e5c1e213c6b7e095",
+    "rust-frontend/tests/workspace/fixture-assets.mjs": "cb3d06a9d953d5bd1762ffb36cab5522022ef6414cc1dbb0340e56b96fcd98b1",
+    "rust-frontend/tests/workspace/fixture.mjs": "3250fe224eaa94a73256a774422564e9175c8d286664744667daf82157a61538",
+    "rust-frontend/tests/workspace/reading.mjs": "27ea427365ec9ef88396d82bcc864dbbf56447773d770cca68f2734222a52fd9"
+  },
+  "groups": {
+    "B": {
+      "binarySha256": "bdfb074740db0cf9d5e1577012bd54c713facd1a73c4f88d4525f6b67855f102",
+      "frontendSha256": "554523384ce16c733271dd1cc1dcc69c11b4d54dd31d692470aa91e26a233dcb",
+      "run": "20261231T223633Z-798b97172e6046519f5cbf9ddd69e243"
+    }
+  },
+  "pins": {
+    "feature/rust-rc-backend": "b00e167afdefe6ac8872d276bbf262981dcf5495",
+    "feature/rust-rc-frontend": "c40f7d9c8fe3b2f44eca77b6c719810fca4cad15",
+    "feature/rust-rc-integration": "8042f7d38a75ffe0e5ccd0104fd6b07e5f20a65c",
+    "main": "100b6b2e1348b8da89b2a4f709374295dc417a88"
+  },
+  "product": "5e171cf3fdb9611659f601d4475c4cf67cd09461",
+  "reader": "63e837fd7dd614caf4bafb4e39e70152cd5011bce898bcad2f3a73c7ea30b53c",
+  "runner": "7200fb055b2009fb2b1201fb8accc86407a70c4bab1c802afb1461472f1a86f4",
+  "runs": [
+    {
+      "attempt": "0e9bf805dcb84865a992f708c188bb58",
+      "journal": "4f78f15b41540d0fa6333a0b36de30d048884f79f0d26ef448822707c796efff",
+      "preparation": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "rows": [
+        {
+          "attempt": "0e9bf805dcb84865a992f708c188bb58",
+          "case": "040",
+          "engine": "node",
+          "exit": 0,
+          "failedTests": [],
+          "group": "B",
+          "log": "c6eac56db86d0c9a9fc29ca27463fec6e9d2c76d5d9942ebf7130ee16ce25cb5",
+          "passed": 11,
+          "phase": "domain",
+          "state": "passed",
+          "tests": 11,
+          "view": "domain"
+        },
+        {
+          "attempt": "0e9bf805dcb84865a992f708c188bb58",
+          "case": "016",
+          "engine": "chromium",
+          "exit": 0,
+          "failedTests": [],
+          "group": "B",
+          "log": "6b0ce5b8987947e54e7826d48d3af11c8bc991c74b1e714ed1395e3f8d61b26b",
+          "passed": 2,
+          "phase": "mock",
+          "state": "passed",
+          "tests": 2,
+          "view": "mock"
+        },
+        {
+          "attempt": "0e9bf805dcb84865a992f708c188bb58",
+          "case": "042",
+          "engine": "chromium",
+          "exit": 0,
+          "failedTests": [],
+          "group": "B",
+          "log": "80028626590dbd1be2eb813b4388dfe2791a48d69a8bdba7731dd67a8d49d2f1",
+          "passed": 5,
+          "phase": "mock",
+          "state": "passed",
+          "tests": 5,
+          "view": "mock"
+        },
+        {
+          "attempt": "0e9bf805dcb84865a992f708c188bb58",
+          "case": "029",
+          "engine": "chromium",
+          "exit": 0,
+          "failedTests": [],
+          "group": "B",
+          "log": "a325aeae4149adf9b6712fa74f7db2fd82df7fdb1ede8155a0418315a94f05f1",
+          "passed": 2,
+          "phase": "mock",
+          "state": "passed",
+          "tests": 2,
+          "view": "mock"
+        },
+        {
+          "attempt": "0e9bf805dcb84865a992f708c188bb58",
+          "case": "059",
+          "engine": "chromium",
+          "exit": 0,
+          "failedTests": [],
+          "group": "B",
+          "log": "2d31b0341c300ba2f9d6b792afd981af7df8d01d23f3a6ed3a1893311fef8fd0",
+          "passed": 2,
+          "phase": "mock",
+          "state": "passed",
+          "tests": 2,
+          "view": "mock"
+        },
+        {
+          "attempt": "0e9bf805dcb84865a992f708c188bb58",
+          "case": "account",
+          "engine": "chromium",
+          "exit": 0,
+          "failedTests": [],
+          "group": "B",
+          "log": "5fb3bf37aa3320ca5fc72e2f4970e329b0806a3c4cacc0ba98b9825998196106",
+          "passed": 3,
+          "phase": "mock",
+          "state": "passed",
+          "tests": 3,
+          "view": "mock"
+        },
+        {
+          "H045": {
+            "after": [
+              {
+                "manage": false,
+                "request": 6,
+                "restricted": false,
+                "selected": true,
+                "status": 200
+              },
+              {
+                "held": true,
+                "manage": true,
+                "request": 5,
+                "restricted": false,
+                "status": 200
+              }
+            ],
+            "before": [
+              {
+                "held": true,
+                "manage": true,
+                "request": 5,
+                "restricted": false,
+                "status": 200
+              },
+              {
+                "manage": false,
+                "request": 6,
+                "restricted": false,
+                "selected": true,
+                "status": 200
+              }
+            ],
+            "earlierFailures": [
+              5
+            ],
+            "epoch": 6,
+            "lifecycle": [
+              5,
+              5,
+              5
+            ],
+            "missing": [
+              {
+                "held": true,
+                "manage": true,
+                "request": 3,
+                "restricted": false,
+                "status": 200
+              }
+            ],
+            "missingFailures": [
+              4,
+              5,
+              6,
+              7,
+              8
+            ]
+          },
+          "attempt": "0e9bf805dcb84865a992f708c188bb58",
+          "case": "062",
+          "engine": "chromium",
+          "exit": 0,
+          "failedTests": [],
+          "group": "B",
+          "log": "0fd4c4b88a06616643462f9d665ce1d3a2de978a12caa16be589a1d36ef0b13c",
+          "passed": 8,
+          "phase": "mock",
+          "state": "passed",
+          "tests": 8,
+          "view": "mock"
+        },
+        {
+          "attempt": "0e9bf805dcb84865a992f708c188bb58",
+          "case": "016",
+          "engine": "firefox",
+          "exit": 0,
+          "failedTests": [],
+          "group": "B",
+          "log": "e57c82c388de192331409bc289e549ed9498afce451d6e7481d82938e891fd3a",
+          "passed": 2,
+          "phase": "mock",
+          "state": "passed",
+          "tests": 2,
+          "view": "mock"
+        },
+        {
+          "attempt": "0e9bf805dcb84865a992f708c188bb58",
+          "case": "042",
+          "engine": "firefox",
+          "exit": 0,
+          "failedTests": [],
+          "group": "B",
+          "log": "52aacac66792e7e11bcf8b8f4a2e8e5d2a1b6c568b91f72bc41e8aa76ed99800",
+          "passed": 5,
+          "phase": "mock",
+          "state": "passed",
+          "tests": 5,
+          "view": "mock"
+        },
+        {
+          "attempt": "0e9bf805dcb84865a992f708c188bb58",
+          "case": "029",
+          "engine": "firefox",
+          "exit": 0,
+          "failedTests": [],
+          "group": "B",
+          "log": "ddc3b55893af75e16a921d9075e4c2874bcb2bfdeae2f07eb09b40a4b7c66d2f",
+          "passed": 2,
+          "phase": "mock",
+          "state": "passed",
+          "tests": 2,
+          "view": "mock"
+        },
+        {
+          "attempt": "0e9bf805dcb84865a992f708c188bb58",
+          "case": "059",
+          "engine": "firefox",
+          "exit": 0,
+          "failedTests": [],
+          "group": "B",
+          "log": "89d977b8965af6ba2beca9d3b5b9221aec2f1c052d02f9457acb6a490e3caf99",
+          "passed": 2,
+          "phase": "mock",
+          "state": "passed",
+          "tests": 2,
+          "view": "mock"
+        },
+        {
+          "attempt": "0e9bf805dcb84865a992f708c188bb58",
+          "case": "account",
+          "engine": "firefox",
+          "exit": 0,
+          "failedTests": [],
+          "group": "B",
+          "log": "d8e9ec2a87d9fce08de23904468412a620793b77429cf09a1e24467fdfbd5f61",
+          "passed": 3,
+          "phase": "mock",
+          "state": "passed",
+          "tests": 3,
+          "view": "mock"
+        },
+        {
+          "H045": {
+            "after": [
+              {
+                "manage": false,
+                "request": 6,
+                "restricted": false,
+                "selected": true,
+                "status": 200
+              },
+              {
+                "held": true,
+                "manage": true,
+                "request": 5,
+                "restricted": false,
+                "status": 200
+              }
+            ],
+            "before": [
+              {
+                "held": true,
+                "manage": true,
+                "request": 5,
+                "restricted": false,
+                "status": 200
+              },
+              {
+                "manage": false,
+                "request": 6,
+                "restricted": false,
+                "selected": true,
+                "status": 200
+              }
+            ],
+            "earlierFailures": [
+              5
+            ],
+            "epoch": 6,
+            "lifecycle": [
+              5,
+              5,
+              5
+            ],
+            "missing": [
+              {
+                "held": true,
+                "manage": true,
+                "request": 3,
+                "restricted": false,
+                "status": 200
+              }
+            ],
+            "missingFailures": [
+              2,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12
+            ]
+          },
+          "attempt": "0e9bf805dcb84865a992f708c188bb58",
+          "case": "062",
+          "engine": "firefox",
+          "exit": 0,
+          "failedTests": [],
+          "group": "B",
+          "log": "484d0f5c07da780ead51ddd987a092cc4e09fc73a3410ace8b47f7086de38df1",
+          "passed": 8,
+          "phase": "mock",
+          "state": "passed",
+          "tests": 8,
+          "view": "mock"
+        },
+        {
+          "attempt": "0e9bf805dcb84865a992f708c188bb58",
+          "case": "016",
+          "engine": "webkit",
+          "exit": 0,
+          "failedTests": [],
+          "group": "B",
+          "log": "029319377078d8e801cc3e8221ec8f9364468178215d823d8ed90171b8df81bf",
+          "passed": 2,
+          "phase": "mock",
+          "state": "passed",
+          "tests": 2,
+          "view": "mock"
+        },
+        {
+          "attempt": "0e9bf805dcb84865a992f708c188bb58",
+          "case": "042",
+          "engine": "webkit",
+          "exit": 0,
+          "failedTests": [],
+          "group": "B",
+          "log": "d193ad8a9865a22c099a74b673cde949c94e80abf5fbb5b75f1e8bcd4e5b7f0d",
+          "passed": 5,
+          "phase": "mock",
+          "state": "passed",
+          "tests": 5,
+          "view": "mock"
+        },
+        {
+          "attempt": "0e9bf805dcb84865a992f708c188bb58",
+          "case": "029",
+          "engine": "webkit",
+          "exit": 0,
+          "failedTests": [],
+          "group": "B",
+          "log": "bbd1b71840eb36e2d5567c1d55f25bca1c132f7ff1fff0d31d9a5793ef48b0a6",
+          "passed": 2,
+          "phase": "mock",
+          "state": "passed",
+          "tests": 2,
+          "view": "mock"
+        },
+        {
+          "attempt": "0e9bf805dcb84865a992f708c188bb58",
+          "case": "059",
+          "engine": "webkit",
+          "exit": 0,
+          "failedTests": [],
+          "group": "B",
+          "log": "31d474c33d47d49055ea74f4bde0753841c8224c808dbd7f4507d1583b0bf448",
+          "passed": 2,
+          "phase": "mock",
+          "state": "passed",
+          "tests": 2,
+          "view": "mock"
+        },
+        {
+          "attempt": "0e9bf805dcb84865a992f708c188bb58",
+          "case": "account",
+          "engine": "webkit",
+          "exit": 0,
+          "failedTests": [],
+          "group": "B",
+          "log": "e3eb4a68bd5862730fe4a9f81c7bbe639786313a88e87afe37a4464a12fca5c6",
+          "passed": 3,
+          "phase": "mock",
+          "state": "passed",
+          "tests": 3,
+          "view": "mock"
+        },
+        {
+          "H045": {
+            "after": [
+              {
+                "manage": false,
+                "request": 4,
+                "restricted": false,
+                "selected": true,
+                "status": 200
+              },
+              {
+                "held": true,
+                "manage": true,
+                "request": 3,
+                "restricted": false,
+                "status": 200
+              }
+            ],
+            "before": [
+              {
+                "held": true,
+                "manage": true,
+                "request": 3,
+                "restricted": false,
+                "status": 200
+              },
+              {
+                "manage": false,
+                "request": 4,
+                "restricted": false,
+                "selected": true,
+                "status": 200
+              }
+            ],
+            "earlierFailures": [
+              3
+            ],
+            "epoch": 4,
+            "lifecycle": [
+              3,
+              3,
+              5
+            ],
+            "missing": [
+              {
+                "held": true,
+                "manage": true,
+                "request": 4,
+                "restricted": false,
+                "status": 200
+              }
+            ],
+            "missingFailures": [
+              3,
+              5,
+              6,
+              7,
+              8
+            ]
+          },
+          "attempt": "0e9bf805dcb84865a992f708c188bb58",
+          "case": "062",
+          "engine": "webkit",
+          "exit": 0,
+          "failedTests": [],
+          "group": "B",
+          "log": "2b0773de206e5af50cada3bf268995b85829d3e6a440b88761d25bbb780ecc10",
+          "passed": 8,
+          "phase": "mock",
+          "state": "passed",
+          "tests": 8,
+          "view": "mock"
+        }
+      ],
+      "runtime": {
+        "browserManifest": {
+          "chromium": [
+            "1254",
+            "158.0.8127.18"
+          ],
+          "firefox": [
+            "1572",
+            "159.0"
+          ],
+          "webkit": [
+            "2388",
+            "27.2"
+          ]
+        },
+        "node": "v22.23.5",
+        "playwright": "1.65.0"
+      },
+      "source": "26aeaa5369d710e61bc6be5390a4a751fe667cc6fa2883956f5e0431b8095d08",
+      "state": "finished"
+    }
+  ],
+  "scripts": {
+    "016": "workspace/connection-diagnostics.mjs",
+    "029": "fe13/layout-upload.test.mjs",
+    "040": "session-list-store.mjs",
+    "042": "commercial-ui/receipts.test.mjs",
+    "059": "workspace/reading.mjs",
+    "062": "fe13/access-terminal.test.mjs",
+    "account": "fe13/order-account.test.mjs"
+  },
+  "serviceStarted": false,
+  "tree": "3eab605435693b3deba8244c09dbda1815447cae",
+  "versions": "be98a44974453215a7180f3f9f469a35ededb432224e169a7cf7053831d67688"
+}

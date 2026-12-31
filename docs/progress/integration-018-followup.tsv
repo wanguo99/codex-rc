@@ -233,3 +233,17 @@ IT485.169.L	INT-069 更换 Web 后 B/D 成品差异 定位	021	completed	错误�
 IT485.169.R	INT-069 更换 Web 后 B/D 成品差异 复验	021	completed	B 错误会话与缺失仍同为 404，D 为 503 和 404，均无旧答案派发	../acceptance/021/decision-services.md
 IT485.170.L	INT-070 更换 Web 后 B/D 成品差异 定位	021	completed	失权后目录与文件 I/O 错误需独立验证	../acceptance/021/decision-services.md
 IT485.170.R	INT-070 更换 Web 后 B/D 成品差异 复验	021	completed	失权 B 503、D 403，真实磁盘故障两组 503	../acceptance/021/decision-services.md
+IT444.016.L	INT-016 导入缺证专用提示 定位	021	completed	B 的旧通用提示由 b19e4c11 修订	../acceptance/021/web.md
+IT444.016.R	INT-016 导入缺证专用提示 复验	021	completed	B 三核分别验证初读与人工重连、手动断开迟到读取	../acceptance/021/web.md
+IT445.042.L	INT-042 无法核验的批次成员锁 定位	021	completed	445f1b22 隔离独立历史回执	../acceptance/021/web.md
+IT445.042.R	INT-042 无法核验的批次成员锁 复验	021	completed	三核覆盖五类场景，含早到和迟到 404 以及同批恢复	../acceptance/021/web.md
+IT445.029.L	INT-029 附件处理可读区域 定位	021	completed	9820d0bf 调整附件处理布局	../acceptance/021/web.md
+IT445.029.R	INT-029 附件处理可读区域 复验	021	completed	B 三核各验两个视口，原版首败原因仍单列	../acceptance/021/web.md
+IT445.059.L	INT-059 图片载入占位 定位	021	completed	9ef01228、3e70fbf9 处理预览占位及换行	../acceptance/021/web.md
+IT445.059.R	INT-059 图片载入占位 复验	021	completed	三核各两项，保留旧包和实机缺口	../acceptance/021/web.md
+IT445.040.L	INT-040 偏好修订及换绑 定位	021	completed	323dc2fc、5e171cf3 调整回读和合并	../acceptance/021/web.md
+IT445.040.R	INT-040 偏好修订及换绑 复验	021	completed	源码 11 项，另验三核换绑冲突，不推断旧版额外读取原因	../acceptance/021/web.md
+IT445.062.L	INT-062 旧目录和当前撤权读回 定位	021	completed	旧读可能早到或迟到	../acceptance/021/web.md
+IT445.062.R	INT-062 旧目录和当前撤权读回 复验	021	completed	三核各八种输入，包含当前读取缺失的超时反例	../acceptance/021/web.md
+IT444.169.L	INT-069 新版审批、提问和浮窗 定位	021	completed	错误分支保留旧内容和禁用入口	../acceptance/021/pending.md
+IT444.169.R	INT-069 新版审批、提问和浮窗 复验	021	completed	6 次 503 差异，内联 404 四次清退，H092 均为零	../acceptance/021/pending.md
