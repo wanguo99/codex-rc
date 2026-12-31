@@ -1,5 +1,7 @@
 # RC 独立联调记录
 
+017 评估后的[产品决策与整改安排](../issues/017-decisions.md)和[60 项复验清单](../issues/017-open-items.md)单独维护。下文按各批次记录当时的待决事项、原始结果和验收范围。
+
 [联调 01～10 方案](frontend-fe13-integration.md) · [版本与重放](../../integration/README.md) · [阶段记录](integration.jsonl) · [017 定向复验](#batch-017) · [017 升级回退](#batch-017-09) · [当前进展 · 017 收录评估](#batch-017-10)
 
 ## 001 · 固定版本与来源

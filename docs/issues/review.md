@@ -4,6 +4,8 @@
 
 ## 017 · 阶段 10 收录复核
 
+后续跟进见[整改与决策记录](017-decisions.md)和[未销号问题清单](017-open-items.md)。以下内容保留 017 评估时的判定。
+
 **暂缓收录。** [四组结果](../acceptance/017/README.md)和[分组对照](../comparison/017/README.md)均使用 017 固定输入。原 7 项维持关闭，12 项 P1 仍未销号。下表补充 [08 台账](review.tsv)的最新观察，原始失败和关闭条件保留。未另列入口的场景见 [priority 首轮](../acceptance/017/priority.jsonl)、[同输入重放](../acceptance/017/retests/priority.json)及[失败逐行索引](../comparison/017/retests/failed.tsv)。每组常规双端场景覆盖三内核两视口。中途停止只说明未通过该路径，不能推定之后的业务后果。
 
 | P1 | 017 复验和剩余边界 | 责任与复验条件 |
