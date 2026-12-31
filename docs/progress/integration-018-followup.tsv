@@ -351,3 +351,9 @@ IT119.22.L	test_candidate_rust_archive 定位	022	completed	仓库内临时路�
 IT119.22.R	test_candidate_rust_archive 复验	022	completed	新建仓库外独占临时目录，同一测试方法通过	../acceptance/022/tools.md
 IT119.23.L	test_web_triage (extra={'partial': True}) 定位	022	completed	仓库内临时路径触发保护，见逐项首败	../acceptance/022/tools.md
 IT119.23.R	test_web_triage (extra={'partial': True}) 复验	022	completed	新建仓库外独占临时目录，同一测试方法通过	../acceptance/022/tools.md
+IT119.24.L	连接表单视口元数据 定位	023	completed	工具单测遗漏表单双端合并规则	../acceptance/023/receipt.md
+IT119.24.R	连接表单视口元数据 复验	023	completed	按原调度器核对 both，5 项回归通过	../acceptance/023/receipt.md
+IT444.369.L	INT-069 H091 实际状态 定位	023	completed	B 确实缺失和暂不可核实均返回 404	../acceptance/023/receipt.md
+IT444.369.R	INT-069 H091 实际状态 复验	023	completed	同输入 D 为 404、503，均拒绝旧键。B 保留差异	../acceptance/023/receipt.md
+IT444.370.L	INT-070 H101 首块失权 定位	023	completed	B 失权和磁盘故障均 503	../acceptance/023/receipt.md
+IT444.370.R	INT-070 H101 首块失权 复验	023	completed	D 为 403、503，两组都未继续写。B 保留差异	../acceptance/023/receipt.md
