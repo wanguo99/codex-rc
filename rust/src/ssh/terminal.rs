@@ -89,7 +89,20 @@ pub async fn upgrade(State(a): State<App>, h: HeaderMap, ws: WebSocketUpgrade) -
                     let error = json!({"type":"error","code":code});
                     let _ = w.send(Message::Text(error.to_string().into())).await;
                 }
-                let _ = w.send(Message::Close(None)).await;
+                // The UI can send the detach control immediately followed by
+                // a WebSocket close. Dropping TLS with that frame unread can
+                // reset the connection. Finish the handshake within the same
+                // shutdown budget, without forwarding any more input.
+                if w.send(Message::Close(None)).await.is_ok() {
+                    while let Some(Ok(frame)) = w.recv().await {
+                        if matches!(frame, Message::Close(_)) {
+                            break;
+                        }
+                    }
+                } else {
+                    // A peer-initiated close already queued its response.
+                    let _ = futures_util::SinkExt::flush(&mut w).await;
+                }
             };
             let record = async {
                 if let Some((target, action)) = closing {

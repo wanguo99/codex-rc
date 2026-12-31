@@ -37,3 +37,13 @@
 初始 `b652c376` 已按同一授权、绑定、账号与凭据证明筛选。Python 默认验证成功仍可能没有 target_recovery 行，改回默认策略也可能有行无证明。此时不触发 SSH，后端通过 H079 的可空 errorCode 表示 `import_verification_required`，由两版 Web 映射「导入后需验证此连接」。导入标志仅供提示。普通未导入状态、人工停用、撤权、失败或凭据失效不据此恢复。H075 成功清提示，保持策略和修订。
 
 隔离源码快照运行 `verify-rust-container.sh cargo fmt clippy build` 和 `--reference e1f4650e88d3329a648770afbcdfcc199861134f import_recovery`，14/14，15 个 HTTP 操作模型。覆盖有效密码和专用密钥、身份变化、主机变化、撤权、默认和扩展手动断开、禁用、遗忘、替换、旧证明退役、回到默认策略、默认无行及有行缺证。缺证首次和再次重启均不自动接入，明确重连后登录及工作台恢复。核对授权对账、旧备份独立还原、出现较新凭据证明时阻止直接回退、撤权后不恢复已撤权限。使用合成回环 SSH，未操作生产数据。最初格式检查和并行开发中间态编译曾失败，以上结果来自隔离复验。
+
+## 合并与终端
+
+合并 `e38585db0dcb56a7fd87b153b0f632f25ec4a290`，父提交依次为 `4ee159d2b91c86ab26d6c8c67884bc291878216b`（INT-016）和上文主线。预演树和提交树同为 `86404064a475120b4f8da72a4b8fc044861fd6d7`。清单、原版前后端、测试及 v2 契约与主线相同，Rust、专用配置、脚本与进度原样保留。原版 npm build、Rust fmt、严格 Clippy、build、504 项单测通过，另 4 项按默认忽略。仅挂载 dist 的 Docker 入口缺少浏览器环境，v2_contract 在 H016 出现 FileNotFoundError。改用 rust_regression.py 的完整浏览器夹具验证通过。切换源码快照时 Cargo 曾复用旧程序，已按依赖文件与程序摘要识别并重新编译，最终单文件从 Git 归档重建。
+
+### INT-026
+
+017 的 channels-C 在 Rust replacement 失败，D 同脚本通过。复用联调 select_engine 的 WebKit 启动替换，脚本 SHA-256 `479f224ccc7a91c20e3e04385913b479409afc0c34670bbd763f2557cbef42eb`。保留 12 秒和原始 waitForEvent，使用 Playwright WebKit 2388、隔离回显 SSH。初始程序在第二次刷新、旧实例等待 close 时抛 Socket error。原版 TerminalPane 先发 close 控制再关闭 WS，原实现停止 PTY 后发送关闭帧即释放 TLS，未等对端关闭，亦可能未刷出对端先关的回复。
+
+Rust 在原 2 秒清理上限内完成双向关闭，停止转发后不再执行输入。关闭流程对照快照连续 3 次通过原 replacement，保留旧桥关闭、仅一次 PTY、无输入、无新建或 kill、只读重查新实例等断言。终端 7 组、http、appearance_browser、order_seen 均已通过。早期 HTTP 使用旧 Python 返回 404 而预期 422，另 5 组在合并跨期采集触发 wrong_catalog，原失败保留，按新契约及核验摘要重跑 6/6。http 含完整 TLS 正文核对。独立联调需固定新包复验 C/D，并分记 socketerror、close 和实际界面。未测真实剪贴板。
