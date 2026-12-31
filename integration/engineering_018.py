@@ -250,6 +250,34 @@ def check_reports(folder, result, versions, original, log):
     require(children(archive) == expected, "Unexpected archived tasks")
 
 
+IGNORED = [
+    "store::import_personal::tests::python_reference",
+    "updates::download::tests::signer_download_interop",
+    "updates::journal::tests::installed_probe",
+    "updates::release::tests::signer_interop",
+]
+
+
+def rust_counts(text):
+    """A later audit refusal must not hide a truncated Rust suite."""
+    statuses = re.findall(r"^test (\S+) \.\.\. (ok|ignored)(?:, [^\n]*)?$", text, re.M)
+    ignored = sorted(name for name, status in statuses if status == "ignored")
+    require(
+        re.findall(r"^running (\d+) tests$", text, re.M) == ["516"]
+        and len(statuses) == len({name for name, _ in statuses}) == 516
+        and ignored == IGNORED
+        and re.findall(r"^test result: .*", text, re.M)
+        == re.findall(
+            r"^test result: ok\. 512 passed; 0 failed; 4 ignored; 0 measured; 0 filtered out; finished in [0-9.]+s$",
+            text,
+            re.M,
+        )
+        and len(re.findall(r"^test result:", text, re.M)) == 1,
+        "Unexpected cargo tests",
+    )
+    return dict(total=516, passed=512, ignored=ignored, names=key(sorted(statuses)))
+
+
 def verify_log(text, stamp, mode, suites):
     lines = text.splitlines()
     expected = (
@@ -305,6 +333,7 @@ def verify_log(text, stamp, mode, suites):
         "Python log totals differ",
     )
     if mode == "trusted-missing":
+        suites["backend"]["rust"] = rust_counts(text)
         require(
             errors == ["test-backend: exit 2"]
             and lines[-1] == errors[0]
@@ -582,6 +611,8 @@ def check_export(report, groups):
                 else:
                     expect(row, mode="online", exit=0)
             require(row["inherited"].items() <= previous.items(), "Unknown or changed inherited archive")
+            if group in "CD":
+                expect(row["suites"]["backend"]["rust"], total=516, passed=512, ignored=IGNORED)
             check_archive(row)
             seen.add(row["run"])
             previous[row["run"]] = row["archive"]

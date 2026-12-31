@@ -335,6 +335,10 @@ class StatusTests(unittest.TestCase):
 
     def test_completed_python_with_incomplete_rust_audit_cannot_pass(self):
         tail = [
+            "running 516 tests",
+            *(f"test ok::{i} ... ok" for i in range(512)),
+            *(f"test {case} ... ignored, external" for case in receipts.IGNORED),
+            "test result: ok. 512 passed; 0 failed; 4 ignored; 0 measured; 0 filtered out; finished in 20.5s",
             "Python verification: 10/10 cases, 2 skipped, 8.2s",
             receipts.TRUST,
             "test-backend/trusted-audit 1.2s",
@@ -344,6 +348,9 @@ class StatusTests(unittest.TestCase):
         suite = dict(backend=dict(python=dict(tests=10, skipped=2)))
         self.assertEqual(receipts.verify_log(text, STAMP, "trusted-missing", suite), 2)
         for bad in (
+            text.replace("ok::10 ", "ok::11 "),
+            text.replace("512 passed", "511 passed"),
+            text.replace("signer_interop", "unknown"),
             text.replace(receipts.TRUST, ""),
             text.replace("test-backend/trusted-audit 1.2s", ""),
             text.replace("2 skipped", "0 skipped"),

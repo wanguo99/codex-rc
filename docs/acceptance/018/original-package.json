@@ -1,0 +1,74 @@
+{
+  "archiveMembers": [
+    "README.md",
+    "SHA256SUMS",
+    "codex-rc",
+    "codex-rc.service",
+    "codex-rc.toml.example",
+    "evidence.json"
+  ],
+  "archiveSha256": "157231ab14850bf31ed4b42211720fafe0e0f60d944a2f8da5f86a3c332b0c93",
+  "archiveSize": 50174539,
+  "binarySha256": "d65f8de6af5d7c8850c2332382bc9276f2296126dbc6dc7411351dae20f07c89",
+  "commit": "69cb0b49e2230e78218e8c73926cf8b380e8880d",
+  "components": {
+    "code": 126,
+    "fonts": 19,
+    "native": 94,
+    "pythonModules": 1183,
+    "shared": 45
+  },
+  "dirty": false,
+  "files": 221,
+  "frontendSha256": "a8befdeb63be5902d46069929efdcbfde8700d47534dd25c469a78262907970e",
+  "image": "sha256:73d4dbfbeb93e5ddac3dfc0d0e3eebb5c961f9a1c02000da265c019569884b42",
+  "inventory": "f5569b6db0db146509865234166f1d81edea48b79f48e237cf229b9f00ce4e6f",
+  "localSource": {
+    "files": 1159,
+    "sha256": "6a3c9516ae807d9149316bd52ac61ed76f743a9075512032f708c2b9ce4893a9"
+  },
+  "mode": "package",
+  "notices": {
+    "components": 122,
+    "missingTexts": [
+      "python/http_ece==1.2.1"
+    ],
+    "repositoryCopies": {
+      "python/http_ece==1.2.1": "7d71f48c474da1de82fbdaac7fea5a1eaa41e4ac998dd44fd2897812812138d9"
+    },
+    "requiresManualReview": true,
+    "sha256": "3902b9091148f9c8054fb419a397468cb8fd0bec8b6c44a4c2adfc590244ae37"
+  },
+  "packageTestsSha256": "3208887740232dcbedd86844288cfeffa2dc34ec0c10f9d42a12266c235b74f8",
+  "portable": "275c2a3919a3de7030551f8499762ab782c8d1201c7650cc9dee0aa0614d77f1",
+  "previousBinarySha256": "6f0f5aa50cacf040412dd028a79af8655608f4787b35aea750c753c866f9dff0",
+  "previousCommit": "91a7096a5f8d24a3277621ad53b84c1f2bfaa533",
+  "profile": "config-origin-backend-origin-frontend",
+  "receipts": {
+    "backend": "60ed186ff55a8aaf93b65cbeec14025299f83d8dc1bfd99b95788d3909daa6f5",
+    "contract": "94205c40ae3f1055484f5343b23cda86786973e3b1432a7f4e8d11dccc27df89",
+    "framework": "7bf1a765b4c0750977b44e5de924571095c30fa518ba076d42d5bc4eff92ab1d",
+    "frontend": "64b372f56ae4e7c653d6b175def61561a80e7e1f5d2f070a8f6246e734931edb",
+    "integration": "f60e034edd2d548d17d9c10162d66fd31dccfa88c7a63f7849eedd238202c18b"
+  },
+  "retained": 47,
+  "run": "20261231T191939Z-5d8da6e4f08548498312e69854c14de9",
+  "serviceSha256": "c2cd1d6f3df91e46d4ecbced03beac8277d1f19c4d711d807167ae556215969e",
+  "skipped": 10,
+  "snapshot": "49d4a6112ccb57dca11787c417813797ed174c0af75770f49c9ce5292e10391f",
+  "sources": {
+    "backend": {
+      "commit": "69cb0b49e2230e78218e8c73926cf8b380e8880d",
+      "digest": "5127b7461f9ba8066b51861c5467e16856b776e4be9a6646cde1325035b5b01a",
+      "path": "backend"
+    },
+    "frontend": {
+      "commit": "69cb0b49e2230e78218e8c73926cf8b380e8880d",
+      "digest": "efc58f7d20b1a04b7cbfcda1395796d5281831ddc14bbce1dd3507d0b157b94d",
+      "path": "frontend"
+    }
+  },
+  "stagedFrontendSha256": "fdcf4c813f458f07091461fcfdb8079ed0d7661f60731f1938c2187c1d6c7a40",
+  "tests": 1014,
+  "verifiedPublicFiles": 354
+}
