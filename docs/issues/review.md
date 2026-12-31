@@ -1,6 +1,29 @@
 # 联调 08 · 问题分派与复验
 
-[逐项复验表](review.tsv) · [问题原报](README.md) · [四组对照](../comparison/010/README.md) · [前端反馈核对](../acceptance/014/feedback.md) · [联调进度](../progress/integration.md)
+[逐项复验表](review.tsv) · [问题原报](README.md) · [017 四组对照](../comparison/017/README.md) · [010 历史对照](../comparison/010/README.md) · [前端反馈核对](../acceptance/014/feedback.md) · [联调进度](../progress/integration.md)
+
+## 017 · 阶段 10 收录复核
+
+**暂缓收录。** [四组结果](../acceptance/017/README.md)和[分组对照](../comparison/017/README.md)均使用 017 固定输入。原 7 项维持关闭，12 项 P1 仍未销号。下表补充 [08 台账](review.tsv)的最新观察，原始失败和关闭条件保留。未另列入口的场景见 [priority 首轮](../acceptance/017/priority.jsonl)、[同输入重放](../acceptance/017/retests/priority.json)及[失败逐行索引](../comparison/017/retests/failed.tsv)。每组常规双端场景覆盖三内核两视口。中途停止只说明未通过该路径，不能推定之后的业务后果。
+
+| P1 | 017 复验和剩余边界 | 责任与复验条件 |
+| --- | --- | --- |
+| INT-001 | A 的 `report`、`timeout` 已过 W19-349.report，再次追加后等待提交超时，未走到 60 秒检查。[提前结束](../acceptance/017/early.jsonl)两个视口在首测和复测都命中 W19-356.earlyEnd.gap。另有[再生成](../acceptance/017/regenerate-check.json)及[重放](../acceptance/017/regenerate-check-repeat.json)各两例均命中 `INT.regen.early.gap`。 | 主线复核同轮追加的绑定和上报号，区分 60 秒只读重查与真实结束，禁止重发。 |
+| INT-002 | A/C 的 `coalesced` 取得同键修订索引，W18-490 联合断言失败，未证实新题可操作并能手工关闭。B/D 通过。 | 主线倒置索引、详情和事件顺序，核对显示、操作与作答次数。 |
+| INT-004 | A/C 的 `detached` 通过 W17-072，未通过 W17-086。B/D 通过。 | 主线分查入口、原文与重发，恢复后复核且无误发。 |
+| INT-005 | A/C 的 `receipts` 中 beta 的自动 H068 读取次数为零，FE6.parallel.auto 失败。手工 H069 成功，未走到 alpha 的取消状态检查。B/D 通过。 | 主线分别延迟两目标，核对操作号、读取先后和无重复发送。 |
+| INT-008 | B/D 在[临时文件已写](../acceptance/017/removal-staged.json)和[已收 201 待交付](../acceptance/017/removal.json)的移除专项分别 12/12。四组旧上传用例均未走到移除。 | 新版前端与联调核对有效目录、移除期间草稿和进度及完整取消、重试。未再现，未交付对应修复。 |
+| INT-009 | `priority` 的 `delivery` 四组 24/24，同键新修订、撤队列、提示和无旧值重答通过。 | 新版前端与联调保留原时限。缺少原失败解释及对应修复，暂记未再现。 |
+| INT-016 | [09 首次接入](../acceptance/017/migration.md)在 C/D 各 0/6，重放各 0/1。本人显式重连成功另计。 | 所有者裁决旧库缺证明是否须重新验证。主线与 Rust 保持凭据、授权、身份核验，按裁决复验首次接入。 |
+| INT-018 | [C](../acceptance/017/audit-C.json)、[D](../acceptance/017/audit-D.json) 仍缺固定候选可信审计。 | Rust 与独立签发方提供完整材料，联调对照本次源码、配置、镜像和锁文件验证。 |
+| INT-034 | A/C `task-views-start` 已过 `FE8.early.before`，W19-777.start 自身失败，未走到 W19-358.start。B/D 通过。 | 主线倒置结束与回执，另验追加、绑定切换、输入版本和草稿及原生次数。 |
+| INT-037 | [临时排序](../acceptance/017/ranks.jsonl)在 A/B 通过，在 C/D 首测及复测均过 W09-098，等待后续更新失败，未到 W09-212。[连接撤下](../acceptance/017/ranks-retired.jsonl)中 C/D 共 12/12。 | 所有者裁决首次确认与换号是否同样处理代次。主线与 Rust 核对提示、重连、偏好及排序隔离。 |
+| INT-044 | [局部执行资格变化](../acceptance/017/goal-edits.jsonl)四组 24/24。整体管理权限撤下时 A/C 通过，B/D 已过 FE8.limits.enabled，等待提示超时，未到 W19-274。[独立观察](../acceptance/017/dismiss.jsonl)中仅将当前页面收到的管理标记改为否，B/D 各 6 场均撤下目标窗口和输入框，未额外写入。 | 所有者分别裁决草稿、只读预览与恢复后重开。主线和前端按两种权限分别验收。 |
+| INT-047 | A 的 `pending-dismissal` 已过 `FE7-dismissal-return`，W18-490 联合断言失败，未确认同键新题自动重现。B/C/D 通过。 | 主线保留普通退场后的独立入口，复核新题可用、关闭、无重复派发与最终次数。 |
+
+**其余边界。** INT-006 的 A/C 旧脚本有启动总读数或登录失败，未见覆盖新编辑的反例。INT-048 目标草稿早晚两种时序各 24/24。旧上传脚本未到写入，保留 INT-054、055 的实际落盘证据。常用目录和两类执行记录各 24/24，INT-013 保留 Linux 启停边界。详见[本批定向复验](../progress/integration.md#batch-017)。
+
+[七项产品裁决](../progress/integration.md#decisions-017)仍按原判。另有 INT-003 续页、INT-028 恢复提示、INT-039 排序、INT-049 已读及旧用例条件的观察见[验收](../acceptance/017/README.md)和[协议](../comparison/017/README.md)。保留 P2 原始分派。未将首败后复测通过、旧测试签名不符或环境拒绝算作产品修复。
 
 ## 017 · 阶段 09 补验
 

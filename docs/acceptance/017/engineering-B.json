@@ -1,0 +1,62 @@
+{
+  "baseImage": "sha256:73d4dbfbeb93e5ddac3dfc0d0e3eebb5c961f9a1c02000da265c019569884b42",
+  "batch": "6b7f3385da7b4012912416a2d0f0a079",
+  "binaryBytes": 48946720,
+  "binarySha256": "ab81e93c179c6cd1b93928f8687b60da0b4dfa7b307d3a668e24cf01f0f43622",
+  "cacheHit": false,
+  "cacheKey": "158d9b7bbcb5b0cab0a67aa2f846a44fa774fadfb606b4b0cb7c17ae69417ff9",
+  "commit": "5a19f17baa989e5dce0e5634b21aaaee551f1067",
+  "dirty": true,
+  "exit": 2,
+  "frontendFiles": 283,
+  "frontendSha256": "ccc705bbe6a6673cee0a2f657d67ba9acf8d2d4ecc528f91a40351d9d024cd18",
+  "group": "B",
+  "image": "sha256:73d4dbfbeb93e5ddac3dfc0d0e3eebb5c961f9a1c02000da265c019569884b42",
+  "inputs": "cb03b36f4d6cdccf1e38ca67558ae753060353bccd5c5fe1c0efbc246ec4465c",
+  "locks": {
+    "requirements-dev.txt": "ab2d18234d55b73caec08aafe1070ee19ccbb18b66a6c534e2f829a356064439",
+    "requirements-package-probe.txt": "6563a4c9072388d280deea48cd2762b9a0ad4e1c8d5e4b3667c635aee8d05d7c",
+    "requirements-test.txt": "2a621d1129c098a051f7eb558af7fe4cbda7d0dd7fb0ccab6d39067f9eceaa19",
+    "requirements.lock": "ffcef309b365a3502fe9c91bd72bb2128ee026e2ea08caf4a211d6bc5e8f87ea",
+    "rust-frontend/package-lock.json": "b3a3a66c6fb7ebc66e94da8c53206f93501e657d2579002ac05a1eaf503488e7",
+    "rust-frontend/package.json": "43bf7cf7c2f15e6219405cc6647e8580b9d973d78d493fe19b1209cf96c19681"
+  },
+  "log": "0c4eb3e1c7b9700802f763b932dd380c5be1f851067c153682cbef5a5972045e",
+  "matrix": "885c89fee5e7455da4dad41d611eb751",
+  "profile": "config-origin-backend-rust-frontend",
+  "run": "20261231T071420Z-e4d00ff59307420e8b2477b6c7984fe9",
+  "sameBinary": true,
+  "seconds": {
+    "backend": 62.796,
+    "frontend": 54.096,
+    "test-integration": 38.013
+  },
+  "snapshot": "6d8e8c96e3ce6570279e0d261cca46a2a9264e5377b5f8dc8073579e9b80f529",
+  "suites": {
+    "backend": {
+      "status": "not-run"
+    },
+    "contract": {
+      "receipt": "3001aeacaa432dcfc0eb78e2f7013a73a4f678242fe6292b22d84b9cb8501006",
+      "seconds": 19.239,
+      "status": "verified"
+    },
+    "framework": {
+      "receipt": "1be6dc34ab79f598da116a4886b2ff5071d256a23ef1fb19dca25c04db53e283",
+      "seconds": 17.608,
+      "status": "verified"
+    },
+    "frontend": {
+      "error": "IncompleteAudit",
+      "exit": 2,
+      "receipt": "e2f9f75ef457f188876a2042dbedb1e450dd8e92950dcb56e033fff502d1d53e",
+      "seconds": 17.877,
+      "status": "incomplete"
+    },
+    "integration": {
+      "receipt": "b5ae4cd0a5715de3e6d683e2fb8e2b8487084a1f9e8698a646751ec06521121a",
+      "seconds": 38.013,
+      "status": "verified"
+    }
+  }
+}

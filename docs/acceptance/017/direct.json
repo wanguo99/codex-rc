@@ -1,0 +1,81 @@
+{
+  "batch": "885c89fee5e7455da4dad41d611eb751",
+  "cases": {
+    "Capacity.test_F11_029_uploads": {
+      "feature": "F11-029",
+      "status": "ok"
+    },
+    "Capacity.test_F14_002_event_slots": {
+      "feature": "F14-002",
+      "status": "ok"
+    },
+    "Central.test_F04_003_workspace": {
+      "feature": "F04-003",
+      "status": "ok"
+    },
+    "Central.test_F21_092_mute_difference": {
+      "feature": "F21-092",
+      "status": "ok"
+    },
+    "Central.test_F23_022_inflight": {
+      "feature": "F23-022",
+      "status": "ok"
+    },
+    "DirectReads.test_F02_003_policy": {
+      "feature": "F02-003",
+      "status": "ok"
+    },
+    "DirectReads.test_F09_054_retry": {
+      "feature": "F09-054",
+      "status": "ok"
+    },
+    "DirectReads.test_F16_019_tail": {
+      "feature": "F16-019",
+      "status": "ok"
+    },
+    "DirectReads.test_F19_007_empty_name": {
+      "feature": "F19-007",
+      "status": "failure"
+    },
+    "DirectReads.test_F19_007_limits": {
+      "feature": "F19-007",
+      "status": "ok"
+    },
+    "DirectReads.test_F19_007_projection": {
+      "feature": "F19-007",
+      "status": "ok"
+    },
+    "DirectReads.test_F19_014_limits": {
+      "feature": "F19-014",
+      "status": "ok"
+    },
+    "DirectReads.test_F19_014_projection": {
+      "feature": "F19-014",
+      "status": "ok"
+    },
+    "Startup.test_F01_002_default": {
+      "feature": "F01-002",
+      "status": "ok"
+    },
+    "Startup.test_F01_010_nonroot": {
+      "feature": "F01-010",
+      "status": "ok"
+    },
+    "Startup.test_F01_011_private": {
+      "feature": "F01-011",
+      "status": "ok"
+    },
+    "Startup.test_F01_052_options": {
+      "feature": "F01-052",
+      "status": "ok"
+    }
+  },
+  "counts": {
+    "failure": 1,
+    "ok": 16
+  },
+  "exit": 1,
+  "log": "15ef3a4ae71480ca2ea778aeaec12e7f243cb7e83270dcb3ff21ab3cd88a5bc6",
+  "probe": "65d008704e6af4c2dbb4940288cecbe071216f2f8dc888fd0505be6a7f88a13c",
+  "python": "e1f4650e88d3329a648770afbcdfcc199861134f"
+}

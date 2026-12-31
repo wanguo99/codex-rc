@@ -1,0 +1,113 @@
+{
+  "batch": "885c89fee5e7455da4dad41d611eb751",
+  "compared": [
+    {
+      "first": 42,
+      "key": [
+        "A",
+        "draft",
+        "webkit",
+        "touch"
+      ],
+      "line": 2,
+      "passed": false,
+      "source": "repeat"
+    }
+  ],
+  "extra": [
+    {
+      "key": [
+        "A",
+        "clients",
+        "webkit",
+        "touch"
+      ],
+      "line": 1,
+      "passed": true,
+      "source": "repeat"
+    }
+  ],
+  "repeat": [
+    {
+      "assets": true,
+      "batch": "885c89fee5e7455da4dad41d611eb751",
+      "browser": "27.2",
+      "case": "clients",
+      "checks": [
+        "FE7-devices",
+        "W18-660",
+        "FE7-replay",
+        "W18-272",
+        "FE7-read",
+        "FE7-reconnect",
+        "W18-764",
+        "W18-631",
+        "W18-765",
+        "W18-647",
+        "W18-768",
+        "FE7-cancel",
+        "FE7-expired",
+        "FE3.account.scope",
+        "FE3.account.scope"
+      ],
+      "engine": "webkit",
+      "exit": 0,
+      "group": "A",
+      "passed": true,
+      "run": "20261231T045713Z-d080c736d8374681993887b0ee5e8faa",
+      "view": "touch"
+    },
+    {
+      "assets": true,
+      "batch": "885c89fee5e7455da4dad41d611eb751",
+      "boundary": {
+        "blocked": 0,
+        "errors": {
+          "resize": 1
+        }
+      },
+      "browser": "27.2",
+      "case": "draft",
+      "checks": [
+        "FE6.2.scope",
+        "W15-095.other",
+        "W15-096.text",
+        "W15-095.return",
+        "W15-095.separate",
+        "FE6.2.disconnect.same",
+        "FE6.2.reconnect.same",
+        "W15-102",
+        "W15-103.attachments",
+        "W15-096.attachments",
+        "W15-096.ready",
+        "W15-103.empty",
+        "W15-105.selection",
+        "W15-105.retained",
+        "W15-107.edit",
+        "W15-107.retry",
+        "W15-104.restore",
+        "W15-104.once",
+        "FE6.2.beforeChange",
+        "FE6.2.disconnect.changed",
+        "FE6.2.reconnect.changed",
+        "W15-108.active",
+        "W15-108.saved",
+        "FE6.2.noReplay"
+      ],
+      "engine": "webkit",
+      "exit": 1,
+      "failure": "FE3.account.scope",
+      "group": "A",
+      "line": 35,
+      "passed": false,
+      "reason": "assertion",
+      "run": "20261231T045713Z-d080c736d8374681993887b0ee5e8faa",
+      "view": "touch"
+    }
+  ],
+  "sources": {
+    "draft-and-access.jsonl": "4bdbc4d057608a6ad510db073fcf551a4efb2213cfc9b1a2570d7395d14a781a"
+  },
+  "suite": "draft-and-access",
+  "tool": "b7612d720b98a83e2f7bb5e62f8674f3cf0fb521fd9968363feb7c7e5c7a73ff"
+}

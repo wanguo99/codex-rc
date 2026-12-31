@@ -1,0 +1,171 @@
+{
+  "binding": {
+    "batch": "885c89fee5e7455da4dad41d611eb751",
+    "commit": "622b30619b1193ba8b018ed0fb907b541629dc52",
+    "group": "A",
+    "main": "e1f4650e88d3329a648770afbcdfcc199861134f",
+    "python": "aca9d05e2eaba0ca718fb2a8beb79e684c3e0a2c",
+    "run": "20261231T045713Z-d080c736d8374681993887b0ee5e8faa",
+    "sha256": "0187dac47ce44838d9384d9b130c2b4a660239892ee9c6d21df064e8eefe20bd",
+    "web": "99dc7d9200a14d92385e8a736802874d58c07954"
+  },
+  "counts": {
+    "chromium": {
+      "first": {
+        "cancelled": 0,
+        "eligible": 4,
+        "fail": 74,
+        "files": 215,
+        "pass": 1382,
+        "runs": 20,
+        "skipped": 0,
+        "tests": 1456,
+        "todo": 0
+      },
+      "repeat": {
+        "cancelled": 0,
+        "eligible": 0,
+        "fail": 74,
+        "files": 180,
+        "pass": 1176,
+        "runs": 16,
+        "skipped": 0,
+        "tests": 1250,
+        "todo": 0
+      },
+      "units": {
+        "cancelled": 0,
+        "eligible": 117,
+        "fail": 74,
+        "files": 180,
+        "pass": 1176,
+        "runs": 155,
+        "skipped": 0,
+        "tests": 1250,
+        "todo": 0
+      }
+    },
+    "firefox": {
+      "first": {
+        "cancelled": 0,
+        "eligible": 4,
+        "fail": 74,
+        "files": 215,
+        "pass": 1382,
+        "runs": 20,
+        "skipped": 0,
+        "tests": 1456,
+        "todo": 0
+      },
+      "repeat": {
+        "cancelled": 0,
+        "eligible": 0,
+        "fail": 74,
+        "files": 180,
+        "pass": 1176,
+        "runs": 16,
+        "skipped": 0,
+        "tests": 1250,
+        "todo": 0
+      },
+      "units": {
+        "cancelled": 0,
+        "eligible": 117,
+        "fail": 74,
+        "files": 180,
+        "pass": 1176,
+        "runs": 155,
+        "skipped": 0,
+        "tests": 1250,
+        "todo": 0
+      }
+    },
+    "webkit": {
+      "first": {
+        "cancelled": 0,
+        "eligible": 4,
+        "fail": 75,
+        "files": 215,
+        "pass": 1380,
+        "runs": 20,
+        "skipped": 1,
+        "tests": 1456,
+        "todo": 0
+      },
+      "repeat": {
+        "cancelled": 0,
+        "eligible": 0,
+        "fail": 75,
+        "files": 180,
+        "pass": 1174,
+        "runs": 16,
+        "skipped": 1,
+        "tests": 1250,
+        "todo": 0
+      },
+      "units": {
+        "cancelled": 0,
+        "eligible": 115,
+        "fail": 76,
+        "files": 180,
+        "pass": 1173,
+        "runs": 155,
+        "skipped": 1,
+        "tests": 1250,
+        "todo": 0
+      }
+    }
+  },
+  "mapping": {
+    "batch": "885c89fee5e7455da4dad41d611eb751",
+    "fields": [
+      "W",
+      "替换终点"
+    ],
+    "inventory": {
+      "commit": "e1f4650e88d3329a648770afbcdfcc199861134f",
+      "tree": "96f18058cf397847c16731289e40ebd37840f390"
+    },
+    "number": "017",
+    "sha256": "18740a47fecd3ebe144af41b1c2f4a560d47b5b2ff9b8c1109283cf6454b360b"
+  },
+  "matrixSha256": "83c6b6f00db62c3a27a66f4dfde7117f82c5dd0f600fbfa18c152cfbd88606d9",
+  "observations": {
+    "chromium": {
+      "仅失败或跳过": 1723,
+      "未测": 879,
+      "直接": 3314,
+      "间接": 1236
+    },
+    "firefox": {
+      "仅失败或跳过": 1723,
+      "未测": 879,
+      "直接": 3310,
+      "间接": 1240
+    },
+    "node": {
+      "仅失败或跳过": 28,
+      "未测": 7010,
+      "直接": 66,
+      "间接": 48
+    },
+    "webkit": {
+      "仅失败或跳过": 1786,
+      "未测": 880,
+      "直接": 3255,
+      "间接": 1231
+    }
+  },
+  "partial": false,
+  "privateDigests": {
+    "chromium": "6f58b9663a33cddd2917b3196f1cac026160bbb38568b064e8b286aa7cdfa332",
+    "firefox": "b55508519e388d6bb0776d9c2404d680e9d1e42592d437e4d24fa1e44e276280",
+    "node": "dd3756668ef3990b52f2ccdd414f93319c85254a94733e96eaaea7f268a2a412",
+    "webkit": "f3548063faa114559b372d4fabc126e3b61837ff3888d9dbd6040cb702520a23"
+  },
+  "sha256": {
+    "attempts.jsonl": "52699b4feccda38c34f94834cd508acda695de6b8ef21e59344c46385ca46f5e",
+    "interactions.tsv": "469bad2fe3479490179bfc4ef18eaf2a8354b769257458ac73b1a6650a8545c6"
+  },
+  "through": "units"
+}

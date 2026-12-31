@@ -1,0 +1,238 @@
+{
+  "batch": "885c89fee5e7455da4dad41d611eb751",
+  "compared": [
+    {
+      "first": 5,
+      "key": [
+        "A",
+        "blank-immediate",
+        "webkit",
+        "desktop"
+      ],
+      "line": 1,
+      "passed": false,
+      "source": "repeat"
+    },
+    {
+      "first": 6,
+      "key": [
+        "A",
+        "blank-immediate",
+        "webkit",
+        "touch"
+      ],
+      "line": 2,
+      "passed": false,
+      "source": "repeat"
+    }
+  ],
+  "extra": [
+    {
+      "key": [
+        "A",
+        "clients",
+        "webkit",
+        "desktop"
+      ],
+      "line": 3,
+      "passed": true,
+      "source": "repeat"
+    },
+    {
+      "key": [
+        "A",
+        "clients",
+        "webkit",
+        "touch"
+      ],
+      "line": 4,
+      "passed": true,
+      "source": "repeat"
+    }
+  ],
+  "repeat": [
+    {
+      "assets": true,
+      "batch": "885c89fee5e7455da4dad41d611eb751",
+      "boundary": {
+        "blocked": 0,
+        "errors": {
+          "other": 1
+        }
+      },
+      "browser": "27.2",
+      "case": "blank-immediate",
+      "checks": [
+        "F11-018.selection",
+        "F11-018.link",
+        "F16-011.empty",
+        "F11-002.first",
+        "F11-002.tail",
+        "F11-018.file",
+        "F11-006.reuse",
+        "F11-006.deleted",
+        "F16-011.ordinary",
+        "F16-011.retry",
+        "F16-011.send",
+        "F16-011.read"
+      ],
+      "engine": "webkit",
+      "events": {
+        "confirmedSend": 1,
+        "console503": 2,
+        "consoleCancelled": 0,
+        "consoleOther": 0,
+        "consolePendingAccess": 0,
+        "duringReloadPendingAccess": 1,
+        "installed": 2,
+        "pageOther": 0,
+        "pagePendingAccess": 1,
+        "pagehide": 1,
+        "reloadFailedHistory": 0,
+        "reloadFailedOther": 0,
+        "reloadFailedScript": 0,
+        "reloadFailedStylesheet": 0,
+        "reloadHistoryReceived": 1,
+        "reloadHistoryRequests": 1,
+        "reloadStarted": 1,
+        "reload_pending_errors": 1,
+        "requestCancelled": 3,
+        "requestFailed": 0,
+        "resourceError": 0,
+        "scriptError": 0,
+        "unhandledRejection": 0
+      },
+      "exit": 1,
+      "failure": "FE3.account.scope",
+      "group": "A",
+      "line": 35,
+      "passed": false,
+      "reason": "assertion",
+      "run": "20261231T045713Z-d080c736d8374681993887b0ee5e8faa",
+      "view": "desktop"
+    },
+    {
+      "assets": true,
+      "batch": "885c89fee5e7455da4dad41d611eb751",
+      "boundary": {
+        "blocked": 0,
+        "errors": {
+          "other": 1
+        }
+      },
+      "browser": "27.2",
+      "case": "blank-immediate",
+      "checks": [
+        "F11-018.selection",
+        "F11-018.link",
+        "F16-011.empty",
+        "F11-002.first",
+        "F11-002.tail",
+        "F11-018.file",
+        "F11-006.reuse",
+        "F11-006.deleted",
+        "F16-011.ordinary",
+        "F16-011.retry",
+        "F16-011.send",
+        "F16-011.read"
+      ],
+      "engine": "webkit",
+      "events": {
+        "confirmedSend": 1,
+        "console503": 2,
+        "consoleCancelled": 0,
+        "consoleOther": 0,
+        "consolePendingAccess": 0,
+        "duringReloadPendingAccess": 1,
+        "installed": 2,
+        "pageOther": 0,
+        "pagePendingAccess": 1,
+        "pagehide": 1,
+        "reloadFailedHistory": 0,
+        "reloadFailedOther": 0,
+        "reloadFailedScript": 0,
+        "reloadFailedStylesheet": 0,
+        "reloadHistoryReceived": 1,
+        "reloadHistoryRequests": 1,
+        "reloadStarted": 1,
+        "reload_pending_errors": 1,
+        "requestCancelled": 4,
+        "requestFailed": 0,
+        "resourceError": 0,
+        "scriptError": 0,
+        "unhandledRejection": 0
+      },
+      "exit": 1,
+      "failure": "FE3.account.scope",
+      "group": "A",
+      "line": 35,
+      "passed": false,
+      "reason": "assertion",
+      "run": "20261231T045713Z-d080c736d8374681993887b0ee5e8faa",
+      "view": "touch"
+    },
+    {
+      "assets": true,
+      "batch": "885c89fee5e7455da4dad41d611eb751",
+      "browser": "27.2",
+      "case": "clients",
+      "checks": [
+        "FE7-devices",
+        "W18-660",
+        "FE7-replay",
+        "W18-272",
+        "FE7-read",
+        "FE7-reconnect",
+        "W18-764",
+        "W18-631",
+        "W18-765",
+        "W18-647",
+        "W18-768",
+        "FE7-cancel",
+        "FE7-expired",
+        "FE3.account.scope",
+        "FE3.account.scope"
+      ],
+      "engine": "webkit",
+      "exit": 0,
+      "group": "A",
+      "passed": true,
+      "run": "20261231T045713Z-d080c736d8374681993887b0ee5e8faa",
+      "view": "desktop"
+    },
+    {
+      "assets": true,
+      "batch": "885c89fee5e7455da4dad41d611eb751",
+      "browser": "27.2",
+      "case": "clients",
+      "checks": [
+        "FE7-devices",
+        "W18-660",
+        "FE7-replay",
+        "W18-272",
+        "FE7-read",
+        "FE7-reconnect",
+        "W18-764",
+        "W18-631",
+        "W18-765",
+        "W18-647",
+        "W18-768",
+        "FE7-cancel",
+        "FE7-expired",
+        "FE3.account.scope",
+        "FE3.account.scope"
+      ],
+      "engine": "webkit",
+      "exit": 0,
+      "group": "A",
+      "passed": true,
+      "run": "20261231T045713Z-d080c736d8374681993887b0ee5e8faa",
+      "view": "touch"
+    }
+  ],
+  "sources": {
+    "blank.jsonl": "0d5ce0c0f59d9c99f2e528f74256e8fa25e0e2fb8191c38d37f5fcc003f57b17"
+  },
+  "suite": "blank",
+  "tool": "b7612d720b98a83e2f7bb5e62f8674f3cf0fb521fd9968363feb7c7e5c7a73ff"
+}

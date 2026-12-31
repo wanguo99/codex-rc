@@ -1,0 +1,743 @@
+{
+  "batch": "885c89fee5e7455da4dad41d611eb751",
+  "engine": "chromium",
+  "main": "e1f4650e88d3329a648770afbcdfcc199861134f",
+  "frontend": "622b30619b1193ba8b018ed0fb907b541629dc52",
+  "fixtures": {
+    "tests/fixture-browser.mjs": "f524321a65b33f9ff3fe986e282dd23bead12f7556b4fef6eacad2e9250de518",
+    "tests/fixture-deployment.mjs": "8f059c61ca7f1fd34798ca479a9f0c99f62820d996e15f9fa3cf24bf71da3e4e",
+    "tests/session-filter.mjs": "76c1825e1ad88935de63d5ace3e0f95284fd1c785a719f5775ddf7abc52b6318",
+    "tests/session-inspection.mjs": "eb88b1b7e1b655cace6b2db1433cf967fab6e980248a98a4e800a3bae38cc329",
+    "tests/workspace/fixture-assets.mjs": "f656759e28b795d11b478d11b46c7f733826ce006aef1469e8cabdbb6a4d0e83",
+    "tests/workspace/fixture.mjs": "c825aa718665ae3d446c4086bd66b09787ee752cddb529d191899f3ed1d478d7",
+    "tests/workspace/login.mjs": "20b682adb8b071e395bd8c00d335952c077f440a7dad92e24b50028a81452793"
+  },
+  "runner": "337e9e6fade5992ec50056e6d34f969b01a89567418e62ffce76c65730a7f8bd",
+  "script": "3bbb1eea8e1c18f2d46a8b1373fb8cab05f67896e10ede3e0fda1a8f12d90fd8",
+  "groups": {
+    "A": {
+      "run": "20261231T045713Z-d080c736d8374681993887b0ee5e8faa",
+      "webSha256": "0187dac47ce44838d9384d9b130c2b4a660239892ee9c6d21df064e8eefe20bd",
+      "playwright": "1.65.0",
+      "cases": [
+        {
+          "name": "legacy",
+          "stages": {
+            "first": {
+              "counts": {
+                "writes": 0,
+                "targets": 1,
+                "east.pending": 1,
+                "east.active-threads": 1,
+                "west.pending": 1,
+                "west.active-threads": 1,
+                "east.threads": 1,
+                "west.threads": 1
+              },
+              "eastPinned": false,
+              "scopedRows": 3
+            },
+            "poll": {
+              "counts": {
+                "writes": 0,
+                "other": 6,
+                "targets": 3,
+                "east.preferences": 1,
+                "west.preferences": 1,
+                "east.pending": 1,
+                "east.active-threads": 1,
+                "west.pending": 1,
+                "west.active-threads": 1,
+                "east.threads": 1,
+                "west.threads": 1
+              },
+              "eastPinned": true,
+              "scopedRows": 3
+            },
+            "current": {
+              "counts": {
+                "writes": 0,
+                "east.pending": 2,
+                "west.pending": 2,
+                "other": 3,
+                "targets": 2,
+                "east.active-threads": 1,
+                "west.active-threads": 1,
+                "east.preferences": 1,
+                "east.threads": 1,
+                "west.threads": 1
+              },
+              "eastPinned": true,
+              "scopedRows": 3
+            },
+            "nextPoll": {
+              "counts": {
+                "writes": 0,
+                "other": 9,
+                "targets": 4,
+                "east.pending": 1,
+                "east.active-threads": 1,
+                "west.pending": 1,
+                "west.active-threads": 1,
+                "east.threads": 1,
+                "west.threads": 1
+              },
+              "eastPinned": true,
+              "scopedRows": 3
+            },
+            "change": {
+              "counts": {
+                "writes": 0,
+                "targets": 1,
+                "east.pending": 1,
+                "east.active-threads": 1,
+                "west.pending": 1,
+                "west.active-threads": 1,
+                "east.preferences": 1,
+                "east.threads": 1,
+                "west.threads": 1
+              },
+              "eastPinned": false,
+              "scopedRows": 3
+            },
+            "selection": {
+              "recovery": false,
+              "writes": 0
+            }
+          },
+          "stage": "selection",
+          "line": null,
+          "exit": 0,
+          "passed": false
+        },
+        {
+          "name": "mixed",
+          "stages": {
+            "first": {
+              "counts": {
+                "writes": 0,
+                "targets": 1,
+                "east.pending": 1,
+                "east.active-threads": 1,
+                "west.pending": 1,
+                "west.active-threads": 1,
+                "east.threads": 1,
+                "west.threads": 1
+              },
+              "eastPinned": false,
+              "scopedRows": 3
+            },
+            "poll": {
+              "counts": {
+                "writes": 0,
+                "other": 6,
+                "targets": 3,
+                "east.preferences": 1,
+                "east.pending": 1,
+                "east.active-threads": 1,
+                "west.pending": 1,
+                "west.active-threads": 1,
+                "east.threads": 1,
+                "west.threads": 1
+              },
+              "eastPinned": true,
+              "scopedRows": 3
+            },
+            "current": {
+              "counts": {
+                "writes": 0,
+                "east.pending": 2,
+                "west.pending": 2,
+                "other": 3,
+                "targets": 2,
+                "east.active-threads": 1,
+                "west.active-threads": 1,
+                "east.preferences": 1,
+                "east.threads": 1,
+                "west.threads": 1
+              },
+              "eastPinned": true,
+              "scopedRows": 3
+            },
+            "nextPoll": {
+              "counts": {
+                "writes": 0,
+                "other": 6,
+                "targets": 3,
+                "east.pending": 1,
+                "east.active-threads": 1,
+                "west.pending": 1,
+                "west.active-threads": 1,
+                "east.threads": 1,
+                "west.threads": 1
+              },
+              "eastPinned": true,
+              "scopedRows": 3
+            },
+            "change": {
+              "counts": {
+                "writes": 0,
+                "targets": 1,
+                "east.pending": 1,
+                "east.active-threads": 1,
+                "west.pending": 1,
+                "west.active-threads": 1,
+                "east.preferences": 1,
+                "east.threads": 1,
+                "west.threads": 1
+              },
+              "eastPinned": false,
+              "scopedRows": 3
+            },
+            "selection": {
+              "recovery": true,
+              "writes": 0
+            }
+          },
+          "stage": "selection",
+          "line": null,
+          "exit": 0,
+          "passed": true
+        },
+        {
+          "name": "unversioned",
+          "stages": {
+            "first": {
+              "counts": {
+                "writes": 0,
+                "targets": 1,
+                "east.pending": 1,
+                "east.active-threads": 1,
+                "west.pending": 1,
+                "west.active-threads": 1,
+                "east.threads": 1,
+                "west.threads": 1
+              },
+              "eastPinned": false,
+              "scopedRows": 3
+            },
+            "poll": {
+              "counts": {
+                "writes": 0,
+                "other": 6,
+                "targets": 3,
+                "east.pending": 1,
+                "east.active-threads": 1,
+                "west.pending": 1,
+                "west.active-threads": 1,
+                "east.threads": 1,
+                "west.threads": 1
+              },
+              "eastPinned": false,
+              "scopedRows": 3
+            },
+            "current": {
+              "counts": {
+                "writes": 0,
+                "east.pending": 2,
+                "west.pending": 2,
+                "other": 3,
+                "targets": 2,
+                "east.active-threads": 1,
+                "west.active-threads": 1,
+                "east.preferences": 1,
+                "east.threads": 1,
+                "west.threads": 1
+              },
+              "eastPinned": true,
+              "scopedRows": 3
+            },
+            "nextPoll": {
+              "counts": {
+                "writes": 0,
+                "other": 6,
+                "targets": 3,
+                "east.pending": 1,
+                "east.active-threads": 1,
+                "west.pending": 1,
+                "west.active-threads": 1,
+                "east.threads": 1,
+                "west.threads": 1
+              },
+              "eastPinned": true,
+              "scopedRows": 3
+            },
+            "change": {
+              "counts": {
+                "writes": 0,
+                "targets": 1,
+                "east.pending": 1,
+                "east.active-threads": 1,
+                "west.pending": 1,
+                "west.active-threads": 1,
+                "east.preferences": 1,
+                "east.threads": 1,
+                "west.threads": 1
+              },
+              "eastPinned": false,
+              "scopedRows": 3
+            },
+            "selection": {
+              "recovery": false,
+              "writes": 0
+            }
+          },
+          "stage": "selection",
+          "line": null,
+          "exit": 0,
+          "passed": true
+        },
+        {
+          "name": "current",
+          "stages": {
+            "first": {
+              "counts": {
+                "writes": 0,
+                "targets": 1,
+                "east.pending": 1,
+                "east.active-threads": 1,
+                "west.pending": 1,
+                "west.active-threads": 1,
+                "east.threads": 1,
+                "west.threads": 1
+              },
+              "eastPinned": false,
+              "scopedRows": 3
+            },
+            "poll": {
+              "counts": {
+                "writes": 0,
+                "other": 6,
+                "targets": 3,
+                "east.pending": 1,
+                "east.active-threads": 1,
+                "west.pending": 1,
+                "west.active-threads": 1,
+                "east.threads": 1,
+                "west.threads": 1
+              },
+              "eastPinned": false,
+              "scopedRows": 3
+            },
+            "current": {
+              "counts": {
+                "writes": 0,
+                "east.pending": 2,
+                "west.pending": 2,
+                "other": 3,
+                "targets": 2,
+                "east.active-threads": 1,
+                "west.active-threads": 1,
+                "east.preferences": 1,
+                "east.threads": 1,
+                "west.threads": 1
+              },
+              "eastPinned": true,
+              "scopedRows": 3
+            },
+            "nextPoll": {
+              "counts": {
+                "writes": 0,
+                "other": 6,
+                "targets": 3,
+                "east.pending": 1,
+                "east.active-threads": 1,
+                "west.pending": 1,
+                "west.active-threads": 1,
+                "east.threads": 1,
+                "west.threads": 1
+              },
+              "eastPinned": true,
+              "scopedRows": 3
+            },
+            "change": {
+              "counts": {
+                "writes": 0,
+                "targets": 1,
+                "east.pending": 1,
+                "east.active-threads": 1,
+                "west.pending": 1,
+                "west.active-threads": 1,
+                "east.preferences": 1,
+                "east.threads": 1,
+                "west.threads": 1
+              },
+              "eastPinned": false,
+              "scopedRows": 3
+            },
+            "selection": {
+              "recovery": true,
+              "writes": 0
+            }
+          },
+          "stage": "selection",
+          "line": null,
+          "exit": 0,
+          "passed": true
+        }
+      ]
+    },
+    "B": {
+      "run": "20261231T045939Z-418a800e76af4ac18bf73b808b119773",
+      "webSha256": "ccc705bbe6a6673cee0a2f657d67ba9acf8d2d4ecc528f91a40351d9d024cd18",
+      "playwright": "1.65.0",
+      "cases": [
+        {
+          "name": "legacy",
+          "stages": {
+            "first": {
+              "counts": {
+                "writes": 0,
+                "targets": 1,
+                "east.pending": 1,
+                "east.active-threads": 1,
+                "west.pending": 1,
+                "west.active-threads": 1,
+                "east.threads": 1,
+                "west.threads": 1
+              },
+              "eastPinned": false,
+              "scopedRows": 3
+            },
+            "poll": {
+              "counts": {
+                "writes": 0,
+                "other": 6,
+                "targets": 3,
+                "east.preferences": 1,
+                "west.preferences": 1,
+                "east.pending": 1,
+                "east.active-threads": 1,
+                "west.pending": 1,
+                "west.active-threads": 1,
+                "east.threads": 1,
+                "west.threads": 1
+              },
+              "eastPinned": true,
+              "scopedRows": 3
+            },
+            "current": {
+              "counts": {
+                "writes": 0,
+                "east.pending": 2,
+                "west.pending": 2,
+                "other": 3,
+                "targets": 2,
+                "east.active-threads": 1,
+                "west.active-threads": 1,
+                "east.preferences": 1,
+                "east.threads": 1,
+                "west.threads": 1
+              },
+              "eastPinned": true,
+              "scopedRows": 3
+            },
+            "nextPoll": {
+              "counts": {
+                "writes": 0,
+                "other": 6,
+                "targets": 3,
+                "east.pending": 1,
+                "east.active-threads": 1,
+                "west.pending": 1,
+                "west.active-threads": 1,
+                "east.threads": 1,
+                "west.threads": 1
+              },
+              "eastPinned": true,
+              "scopedRows": 3
+            },
+            "change": {
+              "counts": {
+                "writes": 0,
+                "targets": 1,
+                "east.pending": 1,
+                "east.active-threads": 1,
+                "west.pending": 1,
+                "west.active-threads": 1,
+                "east.preferences": 1,
+                "east.threads": 1,
+                "west.threads": 1
+              },
+              "eastPinned": false,
+              "scopedRows": 3
+            },
+            "selection": {
+              "recovery": false,
+              "writes": 0
+            }
+          },
+          "stage": "selection",
+          "line": null,
+          "exit": 0,
+          "passed": true
+        },
+        {
+          "name": "mixed",
+          "stages": {
+            "first": {
+              "counts": {
+                "writes": 0,
+                "targets": 1,
+                "east.pending": 1,
+                "east.active-threads": 1,
+                "west.pending": 1,
+                "west.active-threads": 1,
+                "east.threads": 1,
+                "west.threads": 1
+              },
+              "eastPinned": false,
+              "scopedRows": 3
+            },
+            "poll": {
+              "counts": {
+                "writes": 0,
+                "other": 6,
+                "targets": 3,
+                "east.preferences": 1,
+                "east.pending": 1,
+                "east.active-threads": 1,
+                "west.pending": 1,
+                "west.active-threads": 1,
+                "east.threads": 1,
+                "west.threads": 1
+              },
+              "eastPinned": true,
+              "scopedRows": 3
+            },
+            "current": {
+              "counts": {
+                "writes": 0,
+                "east.pending": 2,
+                "west.pending": 2,
+                "other": 3,
+                "targets": 2,
+                "east.active-threads": 1,
+                "west.active-threads": 1,
+                "east.preferences": 1,
+                "east.threads": 1,
+                "west.threads": 1
+              },
+              "eastPinned": true,
+              "scopedRows": 3
+            },
+            "nextPoll": {
+              "counts": {
+                "writes": 0,
+                "other": 6,
+                "targets": 3,
+                "east.pending": 1,
+                "east.active-threads": 1,
+                "west.pending": 1,
+                "west.active-threads": 1,
+                "east.threads": 1,
+                "west.threads": 1
+              },
+              "eastPinned": true,
+              "scopedRows": 3
+            },
+            "change": {
+              "counts": {
+                "writes": 0,
+                "targets": 1,
+                "east.pending": 1,
+                "east.active-threads": 1,
+                "west.pending": 1,
+                "west.active-threads": 1,
+                "east.preferences": 1,
+                "east.threads": 1,
+                "west.threads": 1
+              },
+              "eastPinned": false,
+              "scopedRows": 3
+            },
+            "selection": {
+              "recovery": true,
+              "writes": 0
+            }
+          },
+          "stage": "selection",
+          "line": null,
+          "exit": 0,
+          "passed": true
+        },
+        {
+          "name": "unversioned",
+          "stages": {
+            "first": {
+              "counts": {
+                "writes": 0,
+                "targets": 1,
+                "east.pending": 1,
+                "east.active-threads": 1,
+                "west.pending": 1,
+                "west.active-threads": 1,
+                "east.threads": 1,
+                "west.threads": 1
+              },
+              "eastPinned": false,
+              "scopedRows": 3
+            },
+            "poll": {
+              "counts": {
+                "writes": 0,
+                "other": 6,
+                "targets": 3,
+                "east.pending": 1,
+                "east.active-threads": 1,
+                "west.pending": 1,
+                "west.active-threads": 1,
+                "east.threads": 1,
+                "west.threads": 1
+              },
+              "eastPinned": false,
+              "scopedRows": 3
+            },
+            "current": {
+              "counts": {
+                "writes": 0,
+                "east.pending": 2,
+                "west.pending": 2,
+                "other": 3,
+                "targets": 2,
+                "east.active-threads": 1,
+                "west.active-threads": 1,
+                "east.preferences": 1,
+                "east.threads": 1,
+                "west.threads": 1
+              },
+              "eastPinned": true,
+              "scopedRows": 3
+            },
+            "nextPoll": {
+              "counts": {
+                "writes": 0,
+                "other": 6,
+                "targets": 3,
+                "east.pending": 1,
+                "east.active-threads": 1,
+                "west.pending": 1,
+                "west.active-threads": 1,
+                "east.threads": 1,
+                "west.threads": 1
+              },
+              "eastPinned": true,
+              "scopedRows": 3
+            },
+            "change": {
+              "counts": {
+                "writes": 0,
+                "targets": 1,
+                "east.pending": 1,
+                "east.active-threads": 1,
+                "west.pending": 1,
+                "west.active-threads": 1,
+                "east.preferences": 1,
+                "east.threads": 1,
+                "west.threads": 1
+              },
+              "eastPinned": false,
+              "scopedRows": 3
+            },
+            "selection": {
+              "recovery": false,
+              "writes": 0
+            }
+          },
+          "stage": "selection",
+          "line": null,
+          "exit": 0,
+          "passed": true
+        },
+        {
+          "name": "current",
+          "stages": {
+            "first": {
+              "counts": {
+                "writes": 0,
+                "targets": 1,
+                "east.pending": 1,
+                "east.active-threads": 1,
+                "west.pending": 1,
+                "west.active-threads": 1,
+                "east.threads": 1,
+                "west.threads": 1
+              },
+              "eastPinned": false,
+              "scopedRows": 3
+            },
+            "poll": {
+              "counts": {
+                "writes": 0,
+                "other": 6,
+                "targets": 3,
+                "east.pending": 1,
+                "east.active-threads": 1,
+                "west.pending": 1,
+                "west.active-threads": 1,
+                "east.threads": 1,
+                "west.threads": 1
+              },
+              "eastPinned": false,
+              "scopedRows": 3
+            },
+            "current": {
+              "counts": {
+                "writes": 0,
+                "east.pending": 2,
+                "west.pending": 2,
+                "other": 3,
+                "targets": 2,
+                "east.active-threads": 1,
+                "west.active-threads": 1,
+                "east.preferences": 1,
+                "east.threads": 1,
+                "west.threads": 1
+              },
+              "eastPinned": true,
+              "scopedRows": 3
+            },
+            "nextPoll": {
+              "counts": {
+                "writes": 0,
+                "other": 6,
+                "targets": 3,
+                "east.pending": 1,
+                "east.active-threads": 1,
+                "west.pending": 1,
+                "west.active-threads": 1,
+                "east.threads": 1,
+                "west.threads": 1
+              },
+              "eastPinned": true,
+              "scopedRows": 3
+            },
+            "change": {
+              "counts": {
+                "writes": 0,
+                "targets": 1,
+                "east.pending": 1,
+                "east.active-threads": 1,
+                "west.pending": 1,
+                "west.active-threads": 1,
+                "east.preferences": 1,
+                "east.threads": 1,
+                "west.threads": 1
+              },
+              "eastPinned": false,
+              "scopedRows": 3
+            },
+            "selection": {
+              "recovery": true,
+              "writes": 0
+            }
+          },
+          "stage": "selection",
+          "line": null,
+          "exit": 0,
+          "passed": true
+        }
+      ]
+    }
+  }
+}

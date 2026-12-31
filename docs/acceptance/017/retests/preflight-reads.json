@@ -1,0 +1,11 @@
+{
+  "batch": "885c89fee5e7455da4dad41d611eb751",
+  "compared": [],
+  "extra": [],
+  "repeat": [],
+  "sources": {
+    "preflight-reads.jsonl": "f1b291309dd0abd9fb41356091dfd70744a922722c0c4bec3056c287636d0c60"
+  },
+  "suite": "preflight-reads",
+  "tool": "b7612d720b98a83e2f7bb5e62f8674f3cf0fb521fd9968363feb7c7e5c7a73ff"
+}

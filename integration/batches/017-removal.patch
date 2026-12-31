@@ -1,0 +1,206 @@
+diff --git a/integration/upload_precondition.mjs b/integration/upload_precondition.mjs
+index 7958eeae30192478b89790847004cb55e6be4fde..60ef95a7634884830d2b6066283051b14467d91c 100644
+--- a/integration/upload_precondition.mjs
++++ b/integration/upload_precondition.mjs
+@@ -42,6 +42,23 @@
+   const authorize = () => {
+     expected = { url, device: identity.deviceId, version: stamp }
+   }
++  // INT-008 supplement. Use a supported directory and keep the complete H101 flow.
++  const photo = button(page, '预览图片 1')
++  const removeText = button(page, '移除文件 资料.txt')
++  const progress = page.locator('.project-upload-progress')
++  if (scenario === 'between') {
++    const png = Buffer.from(
++      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4//8/AAX+Av4N70a4AAAAAElFTkSuQmCC',
++      'base64',
++    )
++    await (await choose()).setFiles([
++      { name: 'fixture.png', mimeType: 'image/png', buffer: png },
++      { name: '资料.txt', mimeType: 'text/plain', buffer: Buffer.from('kept') },
++    ])
++    await photo.waitFor()
++    await removeText.waitFor()
++    assert.equal(await editor.inputValue(), draft)
++  }
+   const directPicker = old || overflow ? null : await direct()
+   check('INT.destination.picker', !!identity.deviceId && !counts.attempts, '选件前没有工程写入')
+   try {
+@@ -178,6 +195,44 @@
+         } else await directPicker.setFiles(files)
+         if (scenario === 'between') {
+           await page.waitForFunction(() => window.destinationGate.firstReady === true)
++          // The service has completed the first write. Its onload callback is still held.
++          const bar = progress.getByRole('progressbar', { name: '工程文件上传进度' })
++          const send = button(page, '发送')
++          const add = button(page, '添加附件')
++          const menu = button(page, '更多附件选项')
++          const evidence = (counts.removal = {})
++          evidence.atFirst = counts.attempts
++          evidence.percent = await bar.evaluate((el) => [el.value, el.max])
++          assert.deepEqual(evidence.percent, [100, 100])
++          assert.equal(evidence.atFirst, 1)
++          await editor.fill(draft + '。')
++          evidence.edited = (await editor.inputValue()) === draft + '。'
++          check(
++            'W16-230',
++            evidence.edited && (await send.isEnabled()) && (await add.isDisabled()) &&
++              (await menu.isDisabled()) && counts.attempts === 1,
++            '等待首件回执时可以编辑，不再添加附件，未发送消息',
++          )
++          await editor.fill(draft)
++          await activate(button(page.locator('.attachment-preview'), '移除'))
++          evidence.photoRemoved = !(await photo.count())
++          evidence.textRemains = await removeText.isVisible()
++          evidence.draftAfterPhoto = (await editor.inputValue()) === draft
++          evidence.progressAfterPhoto = await bar.isVisible()
++          check(
++            'W16-228',
++            evidence.photoRemoved && evidence.textRemains && evidence.draftAfterPhoto && evidence.progressAfterPhoto,
++            '上传等待中移除图片，保留文字、普通文件和进度',
++          )
++          await activate(removeText)
++          evidence.textRemoved = !(await removeText.count())
++          evidence.draftAfterFile = (await editor.inputValue()) === draft
++          evidence.progressAfterFile = await bar.isVisible()
++          check(
++            'W16-229',
++            evidence.textRemoved && evidence.draftAfterFile && evidence.progressAfterFile && counts.attempts === 1,
++            '移除普通文件，保留文字和首件进度，第二件尚未开始',
++          )
+           await stage('move')
+           const pending = await snapshot()
+           check(
+@@ -328,6 +383,10 @@
+         )
+       }
+     }
++    if (scenario === 'between') {
++      counts.removal.finished = !(await progress.count()) && !(await photo.count()) && !(await removeText.count())
++      assert.ok(counts.removal.finished)
++    }
+     counts.draft = (await editor.inputValue()) === draft
+     if (old || ['paste', 'cancel'].includes(scenario)) {
+       await preview.waitFor()
+diff --git a/integration/upload_precondition.py b/integration/upload_precondition.py
+index 0e8f8af10fdf1540719b6e1a0c4a731337ad6d39..32da1c85908946e8fabc15f3959e8bf75076caff 100644
+--- a/integration/upload_precondition.py
++++ b/integration/upload_precondition.py
+@@ -66,7 +66,85 @@ OVERFLOW = (
+ )
+
+
+-def projected():
++def before_rename(py, js):
++    """Replay the same removal checks before the first 201. Preserve all final checks."""
++    py = replace(
++        py,
++        "            self.pending_reads = 0",
++        """            self.pending_reads = 0
++            self.staged = asyncio.Event()
++            self.released = False
++            self.held_checks = []
++
++        def confirm_staged(self, action):
++            directory = self.file_root / "workspace"
++            parts = list(directory.glob(".codex-rc-upload-*.part"))
++            assert len(parts) == 1 and parts[0].read_bytes() == FILES["first.bin"]
++            assert not (directory / "first.bin").exists() and not (directory / "second.bin").exists()
++            assert not any((directory / "example").iterdir()) and not self.released
++            elapsed = int((asyncio.get_running_loop().time() - self.started) * 1000)
++            assert 0 <= elapsed < 3000
++            self.held_checks.append(dict(action=action, partExact=1, finalFiles=0, elapsedMs=elapsed))
++
++        async def rpc(self, ws, method, params):
++            if (
++                method == "thread/list" and params.get("includedThreadIds") == [ACTIVE]
++                and not self.staged.is_set()
++                and any((self.file_root / "workspace").glob(".codex-rc-upload-*.part"))
++            ):
++                self.started = asyncio.get_running_loop().time()
++                self.staged.set()
++                await asyncio.sleep(3)
++                self.released = True
++            return await super().rpc(ws, method, params)""",
++    )
++    py = replace(
++        py,
++        "        async def stage(self, action):",
++        """        async def stage(self, action):
++            if action in ("inflight", "removed"):
++                assert self.steps == ["original"] and case == "between"
++                assert action == ("removed" if self.held_checks else "inflight")
++                await asyncio.wait_for(self.staged.wait(), 4)
++                self.confirm_staged(action)
++                return""",
++    )
++    py = replace(
++        py,
++        "        def verify(self):",
++        """        def verify(self):
++            assert self.released and [r["action"] for r in self.held_checks] == ["inflight", "removed"]""",
++    )
++    py = replace(
++        py,
++        "                steps=len(self.steps),",
++        "                held=self.held_checks, steps=len(self.steps),",
++    )
++    wait = "          await page.waitForFunction(() => window.destinationGate.firstReady === true)"
++    js = replace(
++        js,
++        wait + "\n          // The service has completed the first write. Its onload callback is still held.",
++        """          await stage('inflight')
++          assert.equal(await page.evaluate(() => window.destinationGate.firstReady), undefined)
++          await progress.getByText('正在确认', { exact: true }).waitFor()""",
++    )
++    key = "          const pending = await snapshot()"
++    anchor = "          await stage('move')\n" + key
++    js = replace(
++        js,
++        anchor,
++        """          assert.equal(await page.evaluate(() => window.destinationGate.firstReady), undefined)
++          await stage('removed')
++"""
++        + wait
++        + "\n"
++        + anchor,
++    )
++    compile(py, PROBE, "exec")
++    return py, js
++
++
++def projected(staged_removal=False):
+     """Keep the original service, owner, SSH path, allowed calls, byte check and timeouts."""
+     require(all(digest(HERE / k) == v for k, v in BASE.items()), "Review original probe")
+     py, js = ((HERE / f).read_text() for f in FIXTURES)
+@@ -229,6 +307,8 @@ const old = scenario.startsWith('old')""",
+         + (HERE / "upload_precondition.mjs").read_text()
+         + js[js.index("  await stage('finish')") :]
+     )
++    if staged_removal:
++        py, js = before_rename(py, js)
+     return {PROBE: py.encode(), PAIR: js.encode()}
+
+
+@@ -240,7 +320,12 @@ def main():
+     p.add_argument("engine", choices=("chromium", "firefox", "webkit"))
+     p.add_argument("view", choices=("desktop", "touch"))
+     p.add_argument("cases", choices=tuple(CASES), nargs="+")
++    p.add_argument("--staged-removal", action="store_true")
+     args = p.parse_args()
++    require(
++        not args.staged_removal or (args.group in "BD" and args.cases == ["between"]),
++        "Only the standalone removal supplement accepts this barrier",
++    )
+     matrix, space, group = args.matrix, args.space, args.group
+     require(
+         __debug__
+@@ -273,7 +358,7 @@ def main():
+         stage(folder, target, matrix, browsers, group)
+     src = folder / "src"
+     require((src / SCRIPT).resolve() == src / SCRIPT, "Unexpected scripts location")
+-    content = projected()
++    content = projected(args.staged_removal)
+     for name, body in content.items():
+         path = src / SCRIPT / name
+         require(not path.is_symlink(), "Unexpected fixture path")

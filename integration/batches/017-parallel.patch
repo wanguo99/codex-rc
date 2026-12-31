@@ -1,0 +1,36 @@
+diff --git a/integration/history_lab.py b/integration/history_lab.py
+--- a/integration/history_lab.py
++++ b/integration/history_lab.py
+@@ -1,6 +1,7 @@
+ """Isolate FE13's earlier Web tests and added branch assertions from the service archives."""
+
+ import argparse
++from concurrent.futures import ThreadPoolExecutor
+ import json
+ import os
+ from pathlib import Path
+@@ -244,9 +245,22 @@
+     out = lab / ".local" / ("record-" + a.engine + "-" + a.label)
+     out.mkdir(mode=0o700)
+     failures = 0
++
++    def execute(item):
++        part, files = item
++        return run(lab, a.engine, a.browsers.resolve(strict=True), part, files, out)
++
++    def ordered():
++        if a.engine == "webkit" and a.label == "units":
++            # Each run has its own network, home, scratch, receipt and log. Preserve selection order.
++            with ThreadPoolExecutor(max_workers=3) as pool:
++                yield from pool.map(execute, todo)
++        else:
++            yield from map(execute, todo)
++
+     with (out / "attempts.jsonl").open("x") as results:
+-        for part, files in todo:
+-            row = run(lab, a.engine, a.browsers.resolve(strict=True), part, files, out)
++        for row in ordered():
++            part = row["part"]
+             print(json.dumps(row), file=results, flush=True)
+             print(
+                 a.group, a.engine, part, len(batches), row["status"], row["files"], row["seconds"], flush=True

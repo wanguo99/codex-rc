@@ -1,0 +1,114 @@
+diff --git a/scripts/frontend_acceptance/fe13_inventory.py b/scripts/frontend_acceptance/fe13_inventory.py
+--- a/scripts/frontend_acceptance/fe13_inventory.py
++++ b/scripts/frontend_acceptance/fe13_inventory.py
+@@ -181,6 +181,17 @@
+
+ @cache
+ def history_tables(book):
++    # The FE0–10 scenario index must still come from its reviewed snapshot.
++    # Only table recovery sees the reference. All product code, tests and current
++    # contracts remain mounted from the 017 lab.
++    if frozen.inventory_digest(book) == "dd285907f48a2984de442d92ac6023b0ed91be6fd13603df42ed9c8100dcbc8e":
++        current = frozen.digest((name, (book / name).read_bytes()) for name in frozen.names(book))
++        require(current == "a83fbc43b75bb4cef35fe56e998eb677b65f0e270b8462015198c80f343069c3", "017 tables")
++        reference = Path("/fe13-reference")
++        require(inventory_commit(reference) == DEVTOOL, "Review the FE13 index reference")
++        result = history_tables(reference)
++        require(frozen.digest(result.items()) == frozen.TABLES, "Different historical tables")
++        return result
+     if inventory_commit(book) == ORIGIN:
+         return frozen.tables(book)
+     changes = map(json.loads, frozen.PREVIOUS.read_bytes().splitlines())
+diff --git a/scripts/frontend_acceptance/fe13_lab.py b/scripts/frontend_acceptance/fe13_lab.py
+--- a/scripts/frontend_acceptance/fe13_lab.py
++++ b/scripts/frontend_acceptance/fe13_lab.py
+@@ -9,13 +9,11 @@
+ import json
+ import os
+ from pathlib import Path
+-import re
+ import subprocess
+ import sys
+ from tempfile import TemporaryDirectory
+
+ from fe13_history import BASE
+-from fe13_inventory import checkout_inventory
+ from pair_evidence import resources
+
+ ROOT = Path(__file__).resolve().parents[2]
+@@ -78,14 +76,31 @@
+     return [json.loads(line) for line in raw.splitlines()]
+
+
++# The FE13 test checkout and main are separate inputs for the 017 matrix.
++PIN = "622b30619b1193ba8b018ed0fb907b541629dc52"
++MAIN = "e1f4650e88d3329a648770afbcdfcc199861134f"
++COMMON = ("backend", "tests", "docs/product-inventory", "docs/api-v2.json", "docs/events-v2.json")
++
++
+ def inputs(commit, web):
+-    check(
+-        re.fullmatch("[a-f0-9]{40}", commit) and revision(commit + "^{commit}") == commit,
+-        "Expected full commit",
+-    )
++    check(commit == PIN == revision("HEAD"), "Different FE13 checkout")
++    check(revision(MAIN + "^{commit}") == MAIN, "Missing 017 main")
+     source = WEBS[web]
+-    origin = checkout_inventory(commit)
+-    return source_record(commit, web, origin, revision(f"{commit}:{source}"), revision(f"{commit}:backend"))
++    tree = revision(f"{MAIN if web == 'origin' else PIN}:{source}")
++    return source_record(commit, web, MAIN, tree, revision(f"{MAIN}:backend"))
++
++
++def projection(info):
++    main = COMMON + (("frontend",) if info["group"] == "A" else ())
++    extra = ("scripts", "docs") + (("rust-frontend",) if info["group"] == "B" else ())
++    return main, extra
++
++
++def export_projection(lab, info):
++    main, extra = projection(info)
++    omit = tuple(f":(exclude){p}" for p in COMMON if p.startswith("docs/"))
++    export(PIN, lab, (*extra, *omit))
++    export(MAIN, lab, main)
+
+
+ def source_record(commit, web, origin, tree, backend_tree):
+@@ -105,7 +120,14 @@
+
+ def verify_projection(lab, info):
+     source = info["source"]
+-    entries = git("ls-tree", "-rz", info["checkout"], "--", *FOLDERS, source)
++    main, extra = projection(info)
++    entries = git("ls-tree", "-rz", MAIN, "--", *main)
++    for line in git("ls-tree", "-rz", PIN, "--", *extra).split(b"\0"):
++        if not line:
++            continue
++        name = line.split(b"\t", 1)[1].decode()
++        if not any(name == p or name.startswith(p + "/") for p in main):
++            entries += line + b"\0"
+     tracked = set()
+     for line in entries.split(b"\0"):
+         if not line:
+@@ -126,7 +148,11 @@
+         )
+         data = file.read_bytes()
+         actual = hashlib.sha1(f"blob {len(data)}\0".encode() + data).hexdigest()
+-        check(oid == actual, f"File changed: {path}")
++        if oid != actual and path == Path("scripts/frontend_acceptance/fe13_inventory.py"):
++            check(oid == "2a191007a9523af7bf9232a3cbbc3f6b08b0d5ee", "Unexpected FE13 catalog driver")
++            check(hashlib.sha256(data).hexdigest() == "d4c1290f30f1e53055129019b41f333812bf3d7ce0bd632647676f31a909947d", "Check historical selector")
++        else:
++            check(oid == actual, f"File changed: {path}")
+         tracked.add(path)
+     check(tracked, "No tracked inputs")
+     for folder in (*FOLDERS, "frontend"):
+@@ -147,7 +173,7 @@
+     lab.mkdir(parents=True, mode=0o700)
+     local = lab / ".local"
+     local.mkdir()
+-    export(commit, lab, (*FOLDERS, info["source"]))
++    export_projection(lab, info)
+     if web == "rust":
+         (lab / info["source"]).rename(lab / "frontend")
+     # Rebuild the complete, frozen FE0-10 case list with its original input

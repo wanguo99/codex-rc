@@ -1,0 +1,15 @@
+{
+  "batch": "885c89fee5e7455da4dad41d611eb751",
+  "legacy": {
+    "capture": "0793449267fe619c7a0ea4436f91499e5ef38b012320171d58ac4f560cb9e0f5",
+    "exit": 0,
+    "explicitRustState": true,
+    "fixture": "be8bb93b175f4af256b581479259e1ac57dbebd4b4be0a6833ad7738a5583038",
+    "log": "17a6142bdce74751a74126fa4d3e3526c7e0a2fbf5fcb59c7f2f35b7ecf9a594",
+    "markerChecksPerSide": 5,
+    "run": "20261231T050224Z-32c595cb18b04850a4e6262023aefe5b",
+    "samples": 34,
+    "seconds": 15.1
+  },
+  "run": "20261231T050224Z-32c595cb18b04850a4e6262023aefe5b"
+}

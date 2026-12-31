@@ -1,0 +1,11 @@
+{
+  "batch": "885c89fee5e7455da4dad41d611eb751",
+  "compared": [],
+  "extra": [],
+  "repeat": [],
+  "sources": {
+    "ranks-point.jsonl": "1796213708002f5579e9f2d63ce18406b8e555427815c17b5913c1750a068dbc"
+  },
+  "suite": "ranks-point",
+  "tool": "b7612d720b98a83e2f7bb5e62f8674f3cf0fb521fd9968363feb7c7e5c7a73ff"
+}

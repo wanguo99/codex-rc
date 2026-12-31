@@ -1,0 +1,223 @@
+{
+  "batch": "885c89fee5e7455da4dad41d611eb751",
+  "fixtures": {
+    "registry_fixture.mjs": "3e26fd9934bb1ccafacd5ae1fb531f39665cd234082b4ce17acf68554d5a15b3",
+    "transition_upload.mjs": "40bd910898d657c7719262edd632536d6a80f31ece6db619b709c391af4ee4e3",
+    "upload_switch_pair.mjs": "715aa47b457a8837275454791f4eaddde12986d3ae2e7b0cea6892931b50f530",
+    "upload_switch_probe.py": "370c973dae78e2dc85f481d098739ab531484677540d3a1700fae029cfd59d3d"
+  },
+  "frontendFiles": 283,
+  "group": "D",
+  "pins": {
+    "feature/rust-rc-backend": "7802d126bc4c418950787b0ab89d5c56583c3d36",
+    "feature/rust-rc-frontend": "622b30619b1193ba8b018ed0fb907b541629dc52",
+    "feature/rust-rc-integration": "5a19f17baa989e5dce0e5634b21aaaee551f1067",
+    "main": "e1f4650e88d3329a648770afbcdfcc199861134f"
+  },
+  "profiles": [
+    {
+      "assets": true,
+      "browser": "158.0.8127.18",
+      "case": null,
+      "checks": [
+        "INT.uploadSwitch.original",
+        "INT.uploadSwitch.held",
+        "INT.uploadSwitch.switched",
+        "INT.uploadSwitch.afterRelease",
+        "INT.uploadSwitch.returned",
+        "INT.uploadSwitch.noReplay",
+        "FE3.account.scope"
+      ],
+      "engine": "chromium",
+      "exit": 0,
+      "log": "28a5cf06c4d47b5431df4522ce684d36919bf6e33e2096b75ec64ea51ba54ae7",
+      "native": [
+        {
+          "answers": 0,
+          "interrupts": 0,
+          "originalBytes": 20,
+          "resumes": 2,
+          "secondFiles": 0,
+          "starts": 0,
+          "steers": 0,
+          "threadStarts": 0
+        }
+      ],
+      "passed": true,
+      "uploadResponse": {
+        "edge": "browser",
+        "size": 20,
+        "status": 201
+      },
+      "view": "desktop"
+    },
+    {
+      "assets": true,
+      "browser": "158.0.8127.18",
+      "case": null,
+      "checks": [
+        "INT.uploadSwitch.original",
+        "INT.uploadSwitch.held",
+        "INT.uploadSwitch.switched",
+        "INT.uploadSwitch.afterRelease",
+        "INT.uploadSwitch.returned",
+        "INT.uploadSwitch.noReplay",
+        "FE3.account.scope"
+      ],
+      "engine": "chromium",
+      "exit": 0,
+      "log": "827b3ca03284e1fdc20072ada350b0340ec86d252d5306d139af2cc64ff19eb2",
+      "native": [
+        {
+          "answers": 0,
+          "interrupts": 0,
+          "originalBytes": 20,
+          "resumes": 2,
+          "secondFiles": 0,
+          "starts": 0,
+          "steers": 0,
+          "threadStarts": 0
+        }
+      ],
+      "passed": true,
+      "uploadResponse": {
+        "edge": "browser",
+        "size": 20,
+        "status": 201
+      },
+      "view": "touch"
+    },
+    {
+      "assets": true,
+      "browser": "27.2",
+      "case": null,
+      "checks": [
+        "INT.uploadSwitch.original"
+      ],
+      "engine": "webkit",
+      "exit": 1,
+      "failure": "INT.uploadSwitch.original",
+      "kind": "assertion",
+      "line": 133,
+      "log": "66ecc005a684e7455ea4fa7d218bb76caa308199bf541e2c09a7fa77d6388d1f",
+      "native": [],
+      "next": "INT.uploadSwitch.held",
+      "passed": false,
+      "view": "desktop"
+    },
+    {
+      "assets": true,
+      "browser": "27.2",
+      "case": null,
+      "checks": [
+        "INT.uploadSwitch.original"
+      ],
+      "engine": "webkit",
+      "exit": 1,
+      "failure": "INT.uploadSwitch.original",
+      "kind": "assertion",
+      "line": 133,
+      "log": "bc508bf1a44fc9182f4026a944ec8db7ca2009dea7cf4eed1fa118973223a3e2",
+      "native": [],
+      "next": "INT.uploadSwitch.held",
+      "passed": false,
+      "view": "touch"
+    },
+    {
+      "assets": true,
+      "browser": "159.0",
+      "case": null,
+      "checks": [
+        "INT.uploadSwitch.original",
+        "INT.uploadSwitch.held",
+        "INT.uploadSwitch.switched",
+        "INT.uploadSwitch.afterRelease",
+        "INT.uploadSwitch.returned",
+        "INT.uploadSwitch.noReplay",
+        "FE3.account.scope"
+      ],
+      "engine": "firefox",
+      "exit": 0,
+      "log": "104bf4d065e48440061011e83a0f01520fe76e38c7227da2d1f89ce620f74be7",
+      "native": [
+        {
+          "answers": 0,
+          "interrupts": 0,
+          "originalBytes": 20,
+          "resumes": 2,
+          "secondFiles": 0,
+          "starts": 0,
+          "steers": 0,
+          "threadStarts": 0
+        }
+      ],
+      "passed": true,
+      "uploadResponse": {
+        "edge": "browser",
+        "size": 20,
+        "status": 201
+      },
+      "view": "desktop"
+    },
+    {
+      "assets": true,
+      "browser": "159.0",
+      "case": null,
+      "checks": [
+        "INT.uploadSwitch.original",
+        "INT.uploadSwitch.held",
+        "INT.uploadSwitch.switched",
+        "INT.uploadSwitch.afterRelease",
+        "INT.uploadSwitch.returned",
+        "INT.uploadSwitch.noReplay",
+        "FE3.account.scope"
+      ],
+      "engine": "firefox",
+      "exit": 0,
+      "log": "4db20cf9c35907bcf1abcd8756f274141b03f52699544e23102ab6cf3a284f62",
+      "native": [
+        {
+          "answers": 0,
+          "interrupts": 0,
+          "originalBytes": 20,
+          "resumes": 2,
+          "secondFiles": 0,
+          "starts": 0,
+          "steers": 0,
+          "threadStarts": 0
+        }
+      ],
+      "passed": true,
+      "uploadResponse": {
+        "edge": "browser",
+        "size": 20,
+        "status": 201
+      },
+      "view": "touch"
+    }
+  ],
+  "run": "20261231T050632Z-d8898897496f450b983cf728c606c8ad",
+  "served": {
+    "compressedFiles": {
+      "br": 84,
+      "gzip": 84
+    },
+    "compressedSha256": "7cb2c6daed112d73b647cda6f7a10ab938c9e248f6dac7ffa608bba1bbcc8f97",
+    "manifestSha256": "7da4d344260dbc7568691806b3e0c71b4c732c1c2a09182cfb43bf83c432a305",
+    "publicFiles": 115
+  },
+  "service": "16fe40be38fa99933b594b28f81c78b4ee85e7c20e6257868281dbea10596c7d",
+  "source": "rust-binary",
+  "suite": "upload_switch",
+  "tools": {
+    "a_browser": "b1b7f9c1003e488763919634a47165461b3458e58e52213b2c6a269b266c0b05",
+    "baseline_profiles": "7adf4755c55706f7bfe699590dbf3b7539b2b18a89dd2663530bb71ec7433215",
+    "paired": "967eb7b86073328301f3bdb4101f3b7864374176bb88db7a77ac92252b094b21",
+    "rollup": "ac9c115035cb64a30059086e2ad86740a3cdf3f51e1d587d5516105cad8eb575",
+    "transition_fixture": "901d564bb7d1e6029ef4bbfe54ca7b67bfaa9a6f2dbaf5b7583b94c9d19c616e",
+    "transition_review": "17075fbd8fda6b1c170f642c1d16298cd31c88fdfe6cdb976cecce1959bb27d2",
+    "upload_switch": "41b644a6657ae3c47e4370da40e03fb166da11e552f18ea928e60f8237e611c2",
+    "web_lab": "91d6c06280442dbf0e9a5dee1adaa2f03663eb402dacc13f26547cb2214646f9"
+  },
+  "web": "ccc705bbe6a6673cee0a2f657d67ba9acf8d2d4ecc528f91a40351d9d024cd18"
+}

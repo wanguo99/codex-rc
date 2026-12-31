@@ -1,0 +1,106 @@
+{
+  "batch": "885c89fee5e7455da4dad41d611eb751",
+  "groups": {
+    "A": {
+      "arguments": [
+        "version"
+      ],
+      "binary": "3ef1ce958137c1492cab38673c6a92a5e791241c751719f207bb96a8359b9029",
+      "exit": 0,
+      "expected": "0.0.5",
+      "feature": "F24-030",
+      "match": true,
+      "passed": true,
+      "remaining": {
+        "home": 0,
+        "tmp": 0,
+        "work": 0
+      },
+      "run": "20261231T045713Z-d080c736d8374681993887b0ee5e8faa",
+      "stderrBytes": 0
+    },
+    "B": {
+      "arguments": [
+        "version"
+      ],
+      "binary": "ab81e93c179c6cd1b93928f8687b60da0b4dfa7b307d3a668e24cf01f0f43622",
+      "exit": 0,
+      "expected": "0.0.5",
+      "feature": "F24-030",
+      "match": true,
+      "passed": true,
+      "remaining": {
+        "home": 0,
+        "tmp": 0,
+        "work": 0
+      },
+      "run": "20261231T045939Z-418a800e76af4ac18bf73b808b119773",
+      "stderrBytes": 0
+    },
+    "C": {
+      "arguments": [
+        "--version"
+      ],
+      "binary": "7a861d1e422fea566f7259008483a535d6e12e98dac2d0a2304f7a7ee8abe26b",
+      "exit": 0,
+      "expected": "codex-rc 0.0.4",
+      "feature": "F24-030",
+      "match": true,
+      "passed": true,
+      "remaining": {
+        "home": 0,
+        "tmp": 0,
+        "work": 0
+      },
+      "run": "20261231T050224Z-32c595cb18b04850a4e6262023aefe5b",
+      "stderrBytes": 0
+    },
+    "D": {
+      "arguments": [
+        "--version"
+      ],
+      "binary": "16fe40be38fa99933b594b28f81c78b4ee85e7c20e6257868281dbea10596c7d",
+      "exit": 0,
+      "expected": "codex-rc 0.0.4",
+      "feature": "F24-030",
+      "match": true,
+      "passed": true,
+      "remaining": {
+        "home": 0,
+        "tmp": 0,
+        "work": 0
+      },
+      "run": "20261231T050632Z-d8898897496f450b983cf728c606c8ad",
+      "stderrBytes": 0
+    }
+  },
+  "python": "e1f4650e88d3329a648770afbcdfcc199861134f",
+  "queue": {
+    "cases": {
+      "test_cache_and_coalesced_bound": {
+        "feature": "F18-017",
+        "status": "ok"
+      },
+      "test_newer_record_preempts_retry": {
+        "feature": "F18-017",
+        "status": "ok"
+      },
+      "test_one_error_and_bounded_backlog": {
+        "feature": "F22-046",
+        "status": "ok"
+      },
+      "test_retry_and_continue": {
+        "feature": "F18-017",
+        "status": "ok"
+      },
+      "test_scopes_are_distinct": {
+        "feature": "F18-017",
+        "status": "ok"
+      }
+    },
+    "exit": 0,
+    "log": "0c14145bd96903961cda08818f61a6ae8b7cb797c3172a1a67286746eed93ba3",
+    "probe": "b0fe4a60c765397610f94bed75d54c836a4398155ee2b5e39793324ffd1a2b59"
+  },
+  "rust": "7802d126bc4c418950787b0ab89d5c56583c3d36"
+}

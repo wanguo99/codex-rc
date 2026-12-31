@@ -1,0 +1,240 @@
+{
+  "archives": {
+    "A": {
+      "jobs": "8e872c4a01ff333a5f0d05640f107b44d3a09da1110b2a89a8078928baadc918",
+      "summary": "a7a69ae746afc33f6b425f47c3f8a1d5caa0f6c0a55c1e9d638b737c37280150"
+    },
+    "B": {
+      "jobs": "c34763277a012bab2024b0d1be258fe6ac81783cf3e7e387731056f7e13fb4dc",
+      "summary": "517dc717bebde7dc2f41105bb6006e6149bc13c5381e3dcbc3fccfcb9a990117"
+    },
+    "C": {
+      "jobs": "d0b3c0bbe5e796ce1cb8d1c668423cc8a6af54022b773ae129f6a228aeb4f8fb",
+      "summary": "c16989f79480cda7e78776bc975a2f2c92b0916bef81dbde9639af9e75fdd9d4"
+    },
+    "D": {
+      "jobs": "65be4622dac6ffeac019b4f3b7017a2fd744adf2788a97395f4d6b219add4091",
+      "summary": "9d1987f92cb62013603b1dbbfd93bdd6763360ee7e1e5d9517cc27603d0dbf46"
+    }
+  },
+  "batch": "885c89fee5e7455da4dad41d611eb751",
+  "catalog": {
+    "historicalW": 1896,
+    "jobs": 2283,
+    "neighboringInputs": 522,
+    "noHistoricalW": 470
+  },
+  "failures": "0a345cf2f1252c8750e2e914af597001118b3bf51d27523761f92ecfc8a9d1c2",
+  "groups": {
+    "C": {
+      "browser": {
+        "account-reference.jsonl": "a34ee6ed98a7375fade87d6649bf283f908a9c0018ea4b08062ccae23e078114",
+        "accounts.jsonl": "a809ca86f500cdddd9992ca7f05f733be84155bd0a2f02f21ca4922e51e112d6",
+        "blank.jsonl": "0d5ce0c0f59d9c99f2e528f74256e8fa25e0e2fb8191c38d37f5fcc003f57b17",
+        "browsing.jsonl": "dce6c556aab0ddf8533698f4ade78d9ee236b49d6c1e14b3abbf3a68035ee44f",
+        "changes.jsonl": "d060e397c239e89b6d4e868d37d24a6826fb2a7145ab5408a4b8a2b25b55206f",
+        "cycles.jsonl": "498c54983ae24f31f43d1f83bd06afa7cd1d7c6db3b6537d858bff148abe2e17",
+        "delivery.jsonl": "e140f13d057bdee12dbef51da1baee277d564ae359ac8ef8a1a9f0ae9620ed13",
+        "discovery.jsonl": "fcc00b3762e7a6e0bec33e8b06b80967e40c6e0ed3999a6fc1ce7362e707376a",
+        "draft-and-access.jsonl": "4bdbc4d057608a6ad510db073fcf551a4efb2213cfc9b1a2570d7395d14a781a",
+        "draft-loss.jsonl": "e662b61dad11cc0a1a9c29f0cd60f3d3bdc47d442a0c0c32acdbb00dac6db0e1",
+        "former-discovery.jsonl": "9bab2bc92c706a015f14f7f9e665e73e8151d96fc08d05d62ddb546a58d018b8",
+        "former-prompts.jsonl": "590f0aef1fe5a66f9938d32bfd7495236e9c3ccdd16ddf85255e54fb2d1db7f7",
+        "former-settings.jsonl": "1be74cb5fd997e4681a7dcbdd16921f416bc3472c8225002335027c1c70cc651",
+        "goal-edits.jsonl": "457e651d1a13a225e94c00279200a19ad635cb7c05a11a39572d651a712de649",
+        "goal-flows.jsonl": "c31a4f0cf159dc5a6f7dad1216a9513356928822f721af9f565d595928d85a96",
+        "goal-input.jsonl": "9e3b560802a3caf10fb3f56011e9d4aa5dc573f2d07f82848cff8cd321821614",
+        "goals.jsonl": "8ba15084f7769843247a4d362d5b45132fa9d2a1b63b427ae623e159695c8b7c",
+        "lifecycle.jsonl": "a7f0fe7400a6cf73d6b28733c33ddc721908f3e1fc7f2a2cedd34c7dd72acb40",
+        "loss-sample.jsonl": "ab2604ab3ccb2623326c59cf233f36860c18848b5ddaf6de53a8d695d082e4bf",
+        "preflight-reads.jsonl": "f1b291309dd0abd9fb41356091dfd70744a922722c0c4bec3056c287636d0c60",
+        "preflight-request.jsonl": "ab7d6b0e1b5cb5616aef6307e62940ff14ca88b8ea2e79ee19dd7b2d29d5d9a9",
+        "priority.jsonl": "9f053cb584afa0de73df3c84fd952b306c6d6ea59bfb1aca5fdd6793e6a80daf",
+        "prompt-devices.jsonl": "53d93377cbe09280011201efdff414b0da6e70e2b54212576d8521a70e911cdb",
+        "prompt-inspect.jsonl": "02b9810f26bb3bf3f1688213cfe7e3925211ed84fc19a52eb686b4c7e5e63241",
+        "prompt-repeat.jsonl": "e9423535e4cf74a7125979b02c0b492383089eac3bc0eebd18d0cf59b69ebfdd",
+        "ranks-confirm.jsonl": "a1f0bf1f11e0658c4edcdc686a5717bf499b52284016cab2b352feec7d0542fb",
+        "ranks-gesture.jsonl": "76cceb6eefe5d673f24bba7d94cc12f8e2bee07e197b4c0acba42854a00d7684",
+        "ranks-live.jsonl": "3c9fe777a498aa6dec027c0110d13493b8bf8d4da3bbd1fe95bf10d59e34ec7b",
+        "ranks-point.jsonl": "1796213708002f5579e9f2d63ce18406b8e555427815c17b5913c1750a068dbc",
+        "ranks-reads.jsonl": "769f6a255346874006e11ffa5d509ae4fe58c9fac4da09e21f9c8de3af47c6a1",
+        "ranks-retired.jsonl": "765450107f20320ad4b69142fb42ed7fe62e1f814283e9c809e61508e9c6432a",
+        "ranks-sync.jsonl": "7d19f453aceba745d191f1101cf8bccb5c9086b1d0778a56ed360dc707a525d6",
+        "ranks.jsonl": "c37e187432010e1b46b162be905b112c4c51c14c3222ea896beb242b656f88b4",
+        "serial.jsonl": "a0dba4c3bbb3a6bb8f71df04439b8a6aeee8adab126fdc6a853b1761c65ede59",
+        "settings.jsonl": "2f1079bfcae98c4ee112547c21b8f327cdb77644f3dc638883220833c30f031d",
+        "strict-return.jsonl": "df0a62c68716a8b09e1abc974a71c02b74b800b27fa04423be45e766daa99e6a",
+        "unavailable.jsonl": "c99c7d73c74e234c45e98096895a1f12d0ec6102549455205d596a4a12522ca9",
+        "wait.jsonl": "f1d466a5666f5d3628c80c16e9b6f60b70a95dca392aa81c3dd538477ae15795",
+        "writes.jsonl": "19dbc15eb0777ccbed7c3a53242e9818e1f9d79b386cf239c58029254a0337e4"
+      },
+      "comparison": {
+        "另一组吻合": 67,
+        "四条失败特征一致": 1526,
+        "复跑吻合": 5,
+        "失败特征不同": 82
+      },
+      "first": {
+        "候选旧分支": 156,
+        "历史记录差异": 9,
+        "执行异常": 47,
+        "执行或夹具异常": 83,
+        "断言待查": 386,
+        "旧能力断言": 183,
+        "等待超时": 565,
+        "证据不足": 45,
+        "负例标签待核": 206
+      },
+      "initial": 1680,
+      "latest": {
+        "候选旧分支": 156,
+        "历史记录差异": 9,
+        "复跑吻合": 5,
+        "执行异常": 45,
+        "执行或夹具异常": 83,
+        "断言待查": 386,
+        "旧能力断言": 183,
+        "等待超时": 561,
+        "证据不足": 45,
+        "负例标签待核": 207
+      },
+      "neighboringControls": {
+        "未关联": 1200,
+        "未通过": 49,
+        "混合": 8,
+        "通过": 423
+      },
+      "retry": {
+        "all": {
+          "count": 1675,
+          "sha256": "a641037a65fe5c1c79c3d69dad4e9fb5b07f2c363e42c90910f5bccf6a65f4fa"
+        },
+        "divergent": {
+          "count": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "missing": {
+          "count": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "retry": {
+          "count": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "sample": {
+          "count": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      }
+    },
+    "D": {
+      "browser": {
+        "accounts.jsonl": "a809ca86f500cdddd9992ca7f05f733be84155bd0a2f02f21ca4922e51e112d6",
+        "blank.jsonl": "0d5ce0c0f59d9c99f2e528f74256e8fa25e0e2fb8191c38d37f5fcc003f57b17",
+        "browsing.jsonl": "dce6c556aab0ddf8533698f4ade78d9ee236b49d6c1e14b3abbf3a68035ee44f",
+        "changes.jsonl": "d060e397c239e89b6d4e868d37d24a6826fb2a7145ab5408a4b8a2b25b55206f",
+        "cycles.jsonl": "498c54983ae24f31f43d1f83bd06afa7cd1d7c6db3b6537d858bff148abe2e17",
+        "delivery.jsonl": "e140f13d057bdee12dbef51da1baee277d564ae359ac8ef8a1a9f0ae9620ed13",
+        "discovery.jsonl": "fcc00b3762e7a6e0bec33e8b06b80967e40c6e0ed3999a6fc1ce7362e707376a",
+        "dismiss.jsonl": "ded7326cc985b1e43a1eb9309c4e1795cdcf0a0bbdd3136ae27d5fc85676b21a",
+        "draft-and-access.jsonl": "4bdbc4d057608a6ad510db073fcf551a4efb2213cfc9b1a2570d7395d14a781a",
+        "draft-loss.jsonl": "e662b61dad11cc0a1a9c29f0cd60f3d3bdc47d442a0c0c32acdbb00dac6db0e1",
+        "former-discovery.jsonl": "9bab2bc92c706a015f14f7f9e665e73e8151d96fc08d05d62ddb546a58d018b8",
+        "former-prompts.jsonl": "590f0aef1fe5a66f9938d32bfd7495236e9c3ccdd16ddf85255e54fb2d1db7f7",
+        "former-settings.jsonl": "1be74cb5fd997e4681a7dcbdd16921f416bc3472c8225002335027c1c70cc651",
+        "goal-edits.jsonl": "457e651d1a13a225e94c00279200a19ad635cb7c05a11a39572d651a712de649",
+        "goal-flows.jsonl": "c31a4f0cf159dc5a6f7dad1216a9513356928822f721af9f565d595928d85a96",
+        "goal-input.jsonl": "9e3b560802a3caf10fb3f56011e9d4aa5dc573f2d07f82848cff8cd321821614",
+        "goals.jsonl": "8ba15084f7769843247a4d362d5b45132fa9d2a1b63b427ae623e159695c8b7c",
+        "lifecycle.jsonl": "a7f0fe7400a6cf73d6b28733c33ddc721908f3e1fc7f2a2cedd34c7dd72acb40",
+        "loss-sample.jsonl": "ab2604ab3ccb2623326c59cf233f36860c18848b5ddaf6de53a8d695d082e4bf",
+        "preflight-reads.jsonl": "f1b291309dd0abd9fb41356091dfd70744a922722c0c4bec3056c287636d0c60",
+        "preflight-request.jsonl": "ab7d6b0e1b5cb5616aef6307e62940ff14ca88b8ea2e79ee19dd7b2d29d5d9a9",
+        "priority.jsonl": "9f053cb584afa0de73df3c84fd952b306c6d6ea59bfb1aca5fdd6793e6a80daf",
+        "prompt-repeat.jsonl": "e9423535e4cf74a7125979b02c0b492383089eac3bc0eebd18d0cf59b69ebfdd",
+        "ranks-confirm.jsonl": "a1f0bf1f11e0658c4edcdc686a5717bf499b52284016cab2b352feec7d0542fb",
+        "ranks-gesture.jsonl": "76cceb6eefe5d673f24bba7d94cc12f8e2bee07e197b4c0acba42854a00d7684",
+        "ranks-live.jsonl": "3c9fe777a498aa6dec027c0110d13493b8bf8d4da3bbd1fe95bf10d59e34ec7b",
+        "ranks-point.jsonl": "1796213708002f5579e9f2d63ce18406b8e555427815c17b5913c1750a068dbc",
+        "ranks-reads.jsonl": "769f6a255346874006e11ffa5d509ae4fe58c9fac4da09e21f9c8de3af47c6a1",
+        "ranks-retired.jsonl": "765450107f20320ad4b69142fb42ed7fe62e1f814283e9c809e61508e9c6432a",
+        "ranks-sync.jsonl": "7d19f453aceba745d191f1101cf8bccb5c9086b1d0778a56ed360dc707a525d6",
+        "ranks.jsonl": "c37e187432010e1b46b162be905b112c4c51c14c3222ea896beb242b656f88b4",
+        "serial.jsonl": "a0dba4c3bbb3a6bb8f71df04439b8a6aeee8adab126fdc6a853b1761c65ede59",
+        "settings.jsonl": "2f1079bfcae98c4ee112547c21b8f327cdb77644f3dc638883220833c30f031d",
+        "strict-return.jsonl": "df0a62c68716a8b09e1abc974a71c02b74b800b27fa04423be45e766daa99e6a",
+        "unavailable.jsonl": "c99c7d73c74e234c45e98096895a1f12d0ec6102549455205d596a4a12522ca9",
+        "wait.jsonl": "f1d466a5666f5d3628c80c16e9b6f60b70a95dca392aa81c3dd538477ae15795",
+        "writes.jsonl": "19dbc15eb0777ccbed7c3a53242e9818e1f9d79b386cf239c58029254a0337e4"
+      },
+      "comparison": {
+        "另一组吻合": 12,
+        "四条失败特征一致": 1514,
+        "复跑吻合": 7,
+        "失败特征不同": 94
+      },
+      "first": {
+        "候选旧分支": 156,
+        "历史记录差异": 21,
+        "执行异常": 55,
+        "执行或夹具异常": 102,
+        "断言待查": 323,
+        "旧能力断言": 183,
+        "等待超时": 530,
+        "证据不足": 45,
+        "负例标签待核": 212
+      },
+      "initial": 1627,
+      "latest": {
+        "候选旧分支": 153,
+        "历史记录差异": 21,
+        "复跑吻合": 7,
+        "执行异常": 52,
+        "执行或夹具异常": 100,
+        "断言待查": 320,
+        "旧能力断言": 183,
+        "等待超时": 532,
+        "证据不足": 46,
+        "负例标签待核": 213
+      },
+      "neighboringControls": {
+        "未关联": 1147,
+        "未通过": 1,
+        "混合": 8,
+        "通过": 471
+      },
+      "retry": {
+        "all": {
+          "count": 1620,
+          "sha256": "22224a382e862f94bf79fe346d12545e43508048781cc990ea081fae4fb4cd07"
+        },
+        "divergent": {
+          "count": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "missing": {
+          "count": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "retry": {
+          "count": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "sample": {
+          "count": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      }
+    }
+  },
+  "matrix": "d824ed203a5427e32e0fea3bcf1d3ce11e4834f2ad6c1be2f43b273834f7b809",
+  "partial": false,
+  "partialControls": false,
+  "pins": {
+    "feature/rust-rc-backend": "7802d126bc4c418950787b0ab89d5c56583c3d36",
+    "feature/rust-rc-frontend": "622b30619b1193ba8b018ed0fb907b541629dc52",
+    "feature/rust-rc-integration": "5a19f17baa989e5dce0e5634b21aaaee551f1067",
+    "main": "e1f4650e88d3329a648770afbcdfcc199861134f"
+  },
+  "tool": "a8b57cd43194c13a0c554f08a0c2f941feed8507c0abf8d064d5752fa7590173"
+}
