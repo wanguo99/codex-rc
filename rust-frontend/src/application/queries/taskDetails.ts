@@ -46,7 +46,15 @@ export function useTaskDetails(props: Reader, section: Ref<TaskSection>, options
   // A quiet read can temporarily cover an action error. A later usage
   // update clears only the read error if the same goal is still current.
   const readError = ref('')
-  const actionError = ref<{ text: string; version?: string | null }>()
+  const actionError = ref<{ text: string; version?: string | null; rejected?: boolean }>()
+  function reportRejection(text: string, previous: SessionDetails['goal'] | undefined) {
+    if (!actionError.value)
+      actionError.value = {
+        text,
+        version: goalVersion(data.value ? data.value.goal : previous),
+        rejected: true,
+      }
+  }
   const error = computed({
     get: () => readError.value || actionError.value?.text || '',
     set: (text: string) => {
@@ -131,7 +139,10 @@ export function useTaskDetails(props: Reader, section: Ref<TaskSection>, options
     const agent = child.value
     if (!quiet) {
       busy.value = true
-      error.value = ''
+      // A refresh can dismiss a preflight warning. It cannot reverse a
+      // rejected write or settle a pending receipt for the same goal.
+      if (section.value !== 'goal') error.value = ''
+      else if (!actionError.value?.rejected) actionError.value = undefined
     }
     usagePending.value = false
     retryPlan = false
@@ -144,7 +155,7 @@ export function useTaskDetails(props: Reader, section: Ref<TaskSection>, options
         const result = await props.adapter.readSessionDetails(props.scope, signal, section.value)
         if (!valid(signal)) return
         if (quiet && (!canRefresh.value || goalStale.value || !result.hasGoals)) return
-        if (quiet && actionError.value) {
+        if (actionError.value) {
           const { version } = actionError.value
           if (version === undefined || version !== goalVersion(result.goal)) actionError.value = undefined
         }
@@ -206,6 +217,7 @@ export function useTaskDetails(props: Reader, section: Ref<TaskSection>, options
       // Both parent and local navigation must retire the previous section
       // before the trail reads a replacement, including while it is pending.
       if (next !== prior) {
+        error.value = ''
         data.value = undefined
         return
       }
@@ -222,5 +234,18 @@ export function useTaskDetails(props: Reader, section: Ref<TaskSection>, options
     if (agent || !data.value) void read()
   }
 
-  return { lifetime, valid, readable, read, show, data, child, history, busy, error, goalStale }
+  return {
+    lifetime,
+    valid,
+    readable,
+    read,
+    show,
+    data,
+    child,
+    history,
+    busy,
+    error,
+    goalStale,
+    reportRejection,
+  }
 }

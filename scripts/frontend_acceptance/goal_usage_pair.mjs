@@ -1,10 +1,8 @@
-import { task, goals, scope, goalOK, exact, ids } from './task_fixture_pair.mjs'
+import { task, goals, scope, exact, ids } from './task_fixture_pair.mjs'
 import { button, check } from './registry_fixture.mjs'
 
 await task(async (page, activate) => {
-  const result = await goals(page, activate)
-  if (!goalOK) return
-  const { view, goal } = result
+  const { view, goal } = await goals(page, activate, true)
   const { path, epoch, id, target } = scope
   const url = path + '/details?section=goal'
   const usage = view.locator('.progress-body dd').first()

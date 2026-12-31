@@ -67,33 +67,45 @@ const checkingDraft = computed(
       props.writable()
     ),
 )
-const { lifetime, valid, readable, read, show, data, child, history, busy, error, goalStale } =
-  useTaskDetails(props, section, {
-    change,
-    draft,
-    review,
-    writing,
-    checkingDraft,
-    reset() {
-      receipt.reset()
+const {
+  lifetime,
+  valid,
+  readable,
+  read,
+  show,
+  data,
+  child,
+  history,
+  busy,
+  error,
+  goalStale,
+  reportRejection,
+} = useTaskDetails(props, section, {
+  change,
+  draft,
+  review,
+  writing,
+  checkingDraft,
+  reset() {
+    receipt.reset()
+    resetEditor()
+    savedDraft.value = ''
+  },
+  accepted(result, prior) {
+    if (
+      result.goal?.status !== 'active' ||
+      prior?.revision !== result.goal.revision ||
+      prior?.updatedAt !== result.goal.updatedAt ||
+      prior?.objective !== result.goal.objective
+    )
+      launch.value = undefined
+    if (draft.value && result.goal) {
+      if (objective.value !== draft.value.text) savedDraft.value = objective.value
       resetEditor()
-      savedDraft.value = ''
-    },
-    accepted(result, prior) {
-      if (
-        result.goal?.status !== 'active' ||
-        prior?.revision !== result.goal.revision ||
-        prior?.updatedAt !== result.goal.updatedAt ||
-        prior?.objective !== result.goal.objective
-      )
-        launch.value = undefined
-      if (draft.value && result.goal) {
-        if (objective.value !== draft.value.text) savedDraft.value = objective.value
-        resetEditor()
-        error.value = '已有任务目标，请核对当前目标。'
-      }
-    },
-  })
+      error.value = '已有任务目标，请核对当前目标。'
+    }
+  },
+})
 const receipt = usePlanReceipt(
   props,
   () => busy.value,
@@ -171,13 +183,14 @@ async function receive(result: CommandRecord) {
     savedDraft.value = objective.value
     resetEditor()
   }
-  if (!error.value) {
-    error.value = draft.value
+  reportRejection(
+    draft.value
       ? (leavingPlan ? '已退出 Plan，' : '') + '目标创建失败，已保留草稿。请核对当前模式和目标。'
-      : keepEdit
+      : keepEdit && (change.value || savedDraft.value)
         ? '目标未保存，已保留草稿。请核对当前目标和连接。'
-        : '目标操作未执行，请核对当前目标和后台能力。'
-  }
+        : '目标操作未执行，请核对当前目标和后台能力。',
+    prior,
+  )
 }
 async function checkResult() {
   const { signal } = lifetime

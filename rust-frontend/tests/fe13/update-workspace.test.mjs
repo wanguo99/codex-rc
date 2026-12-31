@@ -368,3 +368,41 @@ test('W24-617 W24-618 unsupported state reads surface a recoverable error withou
     },
     { initial: { managed: false } },
   ))
+
+test('FE13-I114 W24-781 a rejected resubmission replaces both success and cached check feedback', () =>
+  workspace(async ({ page, writes, model }) => {
+    const panel = await open(page, true)
+    const consent = panel.getByRole('checkbox', { name: /允许服务器/ })
+    const save = button(panel, '保存更新策略')
+    const strategy = panel.getByLabel('升级操作')
+    const success = panel.getByText('更新策略已保存', { exact: true })
+    const previous = '上次检查失败'
+    await strategy.selectOption('auto')
+    await consent.check()
+    model.reply = (cmd) => ({
+      json: { ...view, ...cmd.settings, revision: cmd.operationId, error: previous },
+    })
+    await save.click()
+    await visible(success)
+    assert.ok(await save.isDisabled())
+    await consent.check()
+    const [first] = writes()
+    const denied = ['本次保存未获允许', '修订冲突，请重新核对']
+    for (const detail of denied) {
+      model.reply = () => ({ status: 409, json: { detail } })
+      await submit(save)
+      await visible(panel.getByRole('alert').filter({ hasText: detail }))
+      assert.equal(await success.count(), 0)
+      assert.equal(await panel.getByText(previous).count(), 0)
+      assert.equal(await strategy.inputValue(), 'auto')
+      assert.ok(await consent.isChecked())
+      assert.equal(writes().at(-1).settings.revision, first.operationId)
+    }
+    assert.equal(await panel.getByText(denied[0]).count(), 0)
+    assert.deepEqual(
+      writes().map((cmd) => cmd.action),
+      ['configure', 'configure', 'configure'],
+    )
+    assert.deepEqual(writes()[1].settings, writes()[2].settings)
+    assert.equal(await receipt(page), null)
+  }))

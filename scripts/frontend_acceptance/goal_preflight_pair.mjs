@@ -1,5 +1,5 @@
 import { button, field, check, api } from './registry_fixture.mjs'
-import { scope, python, task, goals, exact, ids } from './task_fixture_pair.mjs'
+import { scope, task, goals, exact, ids } from './task_fixture_pair.mjs'
 import { signal } from './plan_fixture.mjs'
 
 await task(async (page, activate) => {
@@ -11,9 +11,7 @@ await task(async (page, activate) => {
   page.on('request', (q) => {
     if (q.url() === detail) reads++
   })
-  const result = await goals(page, activate)
-  if (!python) return
-  const { view, goal } = result
+  const { view, goal } = await goals(page, activate, true)
   const input = field(view, '目标内容')
   const alert = view.getByRole('alert')
   const select = (label) => activate(button(view, label))
@@ -21,33 +19,57 @@ await task(async (page, activate) => {
   const draft = '合成重拟不提交'
   const ready = view.getByText(/目标已变化，请保留需要的内容/)
   async function preflight(step, label) {
+    const targets = api + 'targets'
+    // Tag this click's GETs at fetch time. A previous same-address poll can
+    // reach either the routing callback or the response waiter after a click.
+    const trigger = button(view, label)
+    await trigger.evaluate(
+      (el, { urls, step }) => {
+        el.addEventListener(
+          'click',
+          () => {
+            const pending = new Set(urls)
+            const send = window.fetch
+            window.fetch = (input, init) => {
+              if (init?.method !== 'GET' || !pending.delete(new URL(input, location.href).href))
+                return send.call(window, input, init)
+              if (!pending.size) window.fetch = send
+              const headers = new Headers(init.headers)
+              headers.set('x-goal-preflight', step)
+              return send.call(window, input, { ...init, headers })
+            }
+          },
+          { once: true, capture: true },
+        )
+      },
+      { urls: [control, recent, targets], step },
+    )
+    const tagged = (q) => q.method() === 'GET' && q.headers()['x-goal-preflight'] === step
+    const observed = (url) => page.waitForResponse((r) => r.url() === url && tagged(r.request()))
     let held = false,
       chosen
-    await page.route(
-      control,
-      async (route) => {
-        if (route.request().method() !== 'GET') return route.fallback()
-        chosen = route.request()
-        if (step !== 'changed') {
-          await signal(step)
-          await page.waitForTimeout(150)
-        }
-        const response = await route.fetch({ maxRedirects: 0 })
-        if (step === 'changed') {
-          await signal(step)
-          await ready.waitFor()
-          held = await input.isDisabled()
-        }
-        await route.fulfill({ response })
-      },
-      { times: 1 },
-    )
+    async function interfere(route) {
+      if (!tagged(route.request())) return route.fallback()
+      chosen = route.request()
+      if (step !== 'changed') {
+        await signal(step)
+        await page.waitForTimeout(150)
+      }
+      const response = await route.fetch({ maxRedirects: 0 })
+      if (step === 'changed') {
+        await signal(step)
+        await ready.waitFor()
+        held = await input.isDisabled()
+      }
+      await route.fulfill({ response })
+    }
+    await page.route(control, interfere)
     const [a, b, c] = await Promise.all([
       page.waitForResponse((r) => r.request() === chosen),
-      page.waitForResponse(recent),
-      page.waitForResponse(api + 'targets'),
-      select(label),
-    ])
+      observed(recent),
+      observed(targets),
+      activate(trigger),
+    ]).finally(() => page.unroute(control, interfere))
     const state = await a.json(),
       journal = await b.json(),
       env = await c.json()

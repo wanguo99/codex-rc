@@ -75,7 +75,7 @@ function watchDirectory({ url, alpha, beta, summary }) {
 
 async function run(page, writes, activate) {
   assert.equal(mode, 'python')
-  assert.ok(['preview', 'details'].includes(entry))
+  assert.ok(['preview', 'details', 'revoke'].includes(entry))
   const editor = field(page, '会话消息输入')
   const plan = dialog(page, '工作计划')
   const goal = dialog(page, '任务目标')
@@ -178,20 +178,27 @@ async function run(page, writes, activate) {
       goals(a),
     '原会话已编辑聊天和方案，两种创建均可用，未提交',
   )
-  await page.evaluate(watchDirectory, { url: index, alpha: a.target, beta: b.target, summary })
-  await signal('default')
-  await page.waitForFunction(() => window.goalScope.denied || window.goalScope.invalid)
-  check(
-    'FE13.goalScope.denied',
-    await page.evaluate(() => !window.goalScope.invalid && window.goalScope.denied > 0),
-    summary
-      ? '仅向浏览器交付第一台不可管理的离线只读摘要，第二台仍在线可管理'
-      : '仅向浏览器交付第一台在线目标不可管理，第二台仍可管理',
-  )
+  if (entry === 'revoke') {
+    await signal('revoke')
+  } else {
+    await page.evaluate(watchDirectory, { url: index, alpha: a.target, beta: b.target, summary })
+    await signal('default')
+    await page.waitForFunction(() => window.goalScope.denied || window.goalScope.invalid)
+    check(
+      'FE13.goalScope.denied',
+      await page.evaluate(() => !window.goalScope.invalid && window.goalScope.denied > 0),
+      summary
+        ? '仅向浏览器交付第一台不可管理的离线只读摘要，第二台仍在线可管理'
+        : '仅向浏览器交付第一台在线目标不可管理，第二台仍可管理',
+    )
+  }
   await gone(goal)
   await gone(a.row)
   await gone(exact(page.locator('.transcript'), 'alpha paired message'))
   await gone(editor)
+  // WSS can withdraw the live scope before H045 confirms removal. A
+  // recoverable disconnect keeps the locator until the membership read.
+  if (entry === 'revoke') await page.waitForFunction(() => !history.state?.codexRcOpenSession)
   check(
     'W19-022',
     (await clean(initial.text)) &&
@@ -242,6 +249,21 @@ async function run(page, writes, activate) {
       goals(a, b),
     '同号另一目标显示自己的方案，未带入原方案编辑和消息草稿',
   )
+  const readOnly = () =>
+    writes.filter((url) => url === api + 'auth/login').length === 1 &&
+    writes.every(
+      (url) =>
+        url === api + 'auth/login' ||
+        targets.some((t) => url === t.base + '/preferences' || url.startsWith(t.path + '/reading?')),
+    )
+  if (entry === 'revoke') {
+    check(
+      'FE13.goalScope.revoked',
+      !(await a.row.count()) && readOnly(),
+      '第一台已被服务撤销，另一目标同号会话仍可操作，浏览器只登录和更新已读或阅读位置',
+    )
+    return
+  }
   await activate(button(goal, '关闭任务目标'))
   await gone(goal)
   if (narrow) await activate(button(page, '返回会话列表'))
@@ -290,12 +312,7 @@ async function run(page, writes, activate) {
   }
   check(
     'FE13.goalScope.readOnly',
-    writes.filter((url) => url === api + 'auth/login').length === 1 &&
-      writes.every(
-        (url) =>
-          url === api + 'auth/login' ||
-          targets.some((t) => url === t.base + '/preferences' || url.startsWith(t.path + '/reading?')),
-      ),
+    readOnly(),
     '仅登录及受限已读和阅读位置更新，未发起任务、设置、消息或交互操作',
   )
 }

@@ -296,3 +296,71 @@ test('FE13.11 keyboard avoids the long draft and keeps the approval dock reachab
     },
     { hasTouch: true, viewport: { width: 320, height: 568 } },
   ))
+
+if (engine === 'chromium') {
+  test('long session and device names at 20px leave controls inside simulated safe areas', () =>
+    withWorkspaceFixture(
+      async (ctx) => {
+        const { page, targets, a } = ctx
+        page.setDefaultTimeout(8000)
+        ctx.updateAttention(false, undefined, false)
+        a.title = '项目 A ' + '长会话标题'.repeat(12) + 'unbroken'.repeat(20)
+        targets[0].label = '目标设备' + 'device'.repeat(20)
+        await loginWorkspace(ctx)
+        await page.addStyleTag({
+          content: '.chat-header h2,.thread-title,.composer textarea {font-size:20px !important}',
+        })
+        await page.locator('.thread-row').filter({ hasText: a.title }).tap()
+        const input = page.getByLabel('会话消息输入', { exact: true })
+        await input.fill(draft)
+        await input.press('Control+End')
+        const cdp = await page.context().newCDPSession(page)
+        try {
+          for (const [width, height, top, side, bottom] of [
+            [320, 568, 24, 0, 24],
+            [844, 390, 0, 40, 24],
+            [390, 844, 24, 0, 24],
+            [768, 1024, 0, 0, 0],
+          ]) {
+            await page.setViewportSize({ width, height })
+            await cdp.send('Emulation.setSafeAreaInsetsOverride', {
+              insets: { top, left: side, right: side, bottom },
+            })
+            await frames(page)
+            const header = page.locator('.chat-header')
+            assert.equal(await header.locator('h2').textContent(), a.title)
+            for (const el of [
+              header.locator('h2'),
+              button(header, '工作计划'),
+              button(header, '当前会话更多操作'),
+              input,
+              page.locator('.composer .send'),
+            ]) {
+              const {
+                visible,
+                hit,
+                box: [left, y, right, end],
+              } = await el.evaluate(sample)
+              assert.ok(visible && hit)
+              assert.ok(
+                left >= side && right <= width - side && y >= top && end <= height - bottom,
+                JSON.stringify({ width, left, y, right, end }),
+              )
+            }
+            assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0)
+            assert.equal(await input.inputValue(), draft)
+            if (process.env.CODEX_RC_SCREENSHOT_DIR)
+              await page.screenshot({
+                path: resolve(process.env.CODEX_RC_SCREENSHOT_DIR, 'safe-area-' + width + '.png'),
+                animations: 'disabled',
+                caret: 'hide',
+              })
+          }
+          assert.deepEqual([ctx.commandWrites, ctx.interactionWrites, ctx.lifecycleWrites], [[], [], []])
+        } finally {
+          await cdp.detach()
+        }
+      },
+      { hasTouch: true, viewport: { width: 390, height: 844 } },
+    ))
+}

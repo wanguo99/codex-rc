@@ -100,11 +100,11 @@ export async function details(page, activate, trigger, section) {
   )
   return data
 }
-export async function goals(page, activate) {
+export async function goals(page, activate, requireCurrent = false) {
   await details(page, activate, button(page.locator('.chat-header'), '工作计划'), 'plan')
   const data = await details(page, activate, button(dialog(page, '工作计划'), '创建或执行'), 'goal')
   const view = dialog(page, '任务目标')
-  if (!goalOK) {
+  if (!goalOK && !requireCurrent) {
     await view.getByText(/当前后台暂时无法提供目标信息/).waitFor()
     check(
       'FE8.Rust.goal',

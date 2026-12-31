@@ -207,3 +207,62 @@ test('FE13.5 W19-038/039/040/041/517 the phone plan leaves room for the keyboard
     assert.ok(buttons.every(([top, width]) => top === buttons[0][0] && Math.abs(width - buttons[0][1]) <= 1))
     await verify()
   }, narrow))
+
+test('FE13-I113 W19-491/495/499/503 only the focused plan consumes keyboard resizing', () =>
+  withWorkspaceFixture(async (ctx) => {
+    const { page, plan, input, reopen, verify } = await windowFixture(ctx)
+    const geometry = () =>
+      plan.evaluate((el) => [el.offsetLeft, el.offsetTop, el.offsetWidth, el.offsetHeight])
+    const initial = await geometry()
+    const [x, y, width, height] = initial
+    await plan.focus()
+    for (const [key, expected] of [
+      ['ArrowLeft', [x - 24, y, width, height]],
+      ['ArrowUp', [x - 24, y - 24, width, height]],
+      ['ArrowRight', [x, y - 24, width, height]],
+      ['ArrowDown', initial],
+      ['Shift+ArrowLeft', [x - 24, y, width + 24, height]],
+      ['Shift+ArrowUp', [x - 24, y, width + 24, height - 24]],
+      ['Shift+ArrowRight', [x, y, width, height - 24]],
+      ['Shift+ArrowDown', initial],
+    ]) {
+      await page.keyboard.press(key)
+      assert.deepEqual(await geometry(), expected, key)
+    }
+    const select = plan.getByLabel('计划阶段顺序')
+    await select.focus()
+    // Observe the event after it bubbles past the panel, before native default actions.
+    assert.ok(
+      await select.evaluate((el) =>
+        el.dispatchEvent(
+          new KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: 'ArrowLeft', shiftKey: true }),
+        ),
+      ),
+    )
+    await input.focus()
+    await input.evaluate((el) => el.setSelectionRange(1, 1))
+    await page.keyboard.press('Shift+ArrowRight')
+    assert.deepEqual(await input.evaluate((el) => [el.selectionStart, el.selectionEnd]), [1, 2])
+    assert.deepEqual(await geometry(), initial)
+    await plan.focus()
+    await page.keyboard.press('Shift+ArrowLeft')
+    await reopen()
+    assert.deepEqual(await geometry(), [x - 24, y, width + 24, height])
+    const viewport = page.viewportSize()
+    await page.setViewportSize({ width: 840, height: 300 })
+    const bounds = await plan.boundingBox()
+    assert.ok(
+      bounds.x >= 0 && bounds.y >= 0 && bounds.x + bounds.width <= 840 && bounds.y + bounds.height <= 300,
+    )
+    await page.setViewportSize(viewport)
+    await plan.focus()
+    await page.keyboard.press('Home')
+    assert.deepEqual(await geometry(), initial)
+    assert.equal(await page.evaluate(() => localStorage.getItem('rc.planSize')), null)
+    await page.keyboard.press('Escape')
+    await plan.waitFor({ state: 'detached' })
+    assert.ok(
+      await button(page.locator('.chat-header'), '工作计划').evaluate((el) => document.activeElement === el),
+    )
+    await verify()
+  }))

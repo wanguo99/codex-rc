@@ -1,5 +1,5 @@
 import { button, field, check, api } from './registry_fixture.mjs'
-import { details, dialog, goals, python, exact, task, scope, ids, reads } from './task_fixture_pair.mjs'
+import { details, dialog, exact, task, scope, ids, reads } from './task_fixture_pair.mjs'
 import { signal } from './plan_fixture.mjs'
 import { goalReads } from './goal_reads.mjs'
 
@@ -7,7 +7,6 @@ const scenario = process.env.RC_TASK_SCENARIO
 const manual = scenario === 'manual'
 
 await task(async (page, activate) => {
-  if (!python) return goals(page, activate)
   const { path } = scope
   const panel = dialog(page, '工作计划')
   const view = dialog(page, '任务目标')
@@ -109,33 +108,41 @@ await task(async (page, activate) => {
       }
       await route.fulfill({ response, json: data })
     }
-    const control = goalReads()
-    await page.route(api + 'targets', deny)
+    const url = api + 'targets'
+    const readOnly = () =>
+      !ids.length && reads.filter((r) => r.url() === path + '/details?section=goal').length === 1
+    await page.route(url, deny)
     try {
-      await signal('default')
-      await exact(view, '暂时无法开始，请核对会话状态和操作权限。').waitFor()
+      const [reply] = await Promise.all([
+        page.waitForResponse(
+          async (r) =>
+            r.url() === url &&
+            r.ok() &&
+            (await r.json()).items.some((t) => t.id === scope.target && t.manageable === false),
+        ),
+        signal('default'),
+      ])
+      await view.waitFor({ state: 'detached' })
       check(
-        'W19-274.permission',
+        'W19-022.permission',
         denied > 0 &&
-          (await control.observed(
-            (thread, operations, env) =>
-              env.manageable === false &&
-              !operations.length &&
-              thread.status === 'idle' &&
-              !thread.pendingCount &&
-              !thread.activeTurnId &&
-              thread.modeRevision &&
-              thread.modeRevision !== initial.modeRevision &&
-              thread.collaborationMode === 'default' &&
-              thread.proposalRevision === original,
-          )) &&
-          (await noWrite()),
-        '受控条件。仅将浏览器读取的在线合成目标置为不可管理，真实新模式与原方案仍有效，保留预览且禁用两种创建',
+          reply.headers()['x-rc-stub'] !== 'true' &&
+          !(await panel.count()) &&
+          !(await input.count()) &&
+          !(await page.evaluate(() => history.state?.codexRcOpenSession)) &&
+          readOnly(),
+        '浏览器读取的目标管理权撤下后，关闭任务窗口并清除定位，不提交或重读目标',
       )
     } finally {
-      await page.unroute(api + 'targets', deny)
+      await page.unroute(url, deny)
     }
-    return restore('default', 'permission')
+    await signal('default')
+    check(
+      'W19-022.afterSignal',
+      !(await view.count()) && readOnly(),
+      '后续模式通知不自动打开已撤下的目标窗口或提交旧稿',
+    )
+    return
   }
   const waiting = await limit(
     'request',

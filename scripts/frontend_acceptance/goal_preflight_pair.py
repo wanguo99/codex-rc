@@ -33,13 +33,10 @@ class Preflight(Events):
             await self.emit("thread/goal/updated", goal=self.goal)
 
     def verify(self, backend):
-        if backend == "rust":
-            self.sequence = ()
         self.verify_reads()
         assert all(command == "/usr/bin/id -u" for command in self.commands)
-        assert self.calls("thread/goal/get") == [THREAD] * (3 if backend == "python" else 0)
-        if backend == "python":
-            assert not self.running and self.goal["updatedAt"] == 102
+        assert self.calls("thread/goal/get") == [THREAD] * 3
+        assert not self.running and self.goal["updatedAt"] == 102
 
 
 if __name__ == "__main__":

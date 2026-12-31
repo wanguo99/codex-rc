@@ -211,3 +211,57 @@ test('W19-700 a later quiet read must not clear an identical goal submission err
   assert.equal(await error.innerText(), '无法完成操作')
   assert.deepEqual(await page.evaluate(() => [task.reads.length, task.writes]), [3, []])
 })
+
+for (const change of ['edit', 'resume']) {
+  test(
+    'W19-700 a rejected ' + change + ' survives manual and automatic rereads of the same goal',
+    async (t) => {
+      const goal = { objective: '原目标', status: 'paused', updatedAt: 1, revision: 'a'.repeat(64) }
+      const page = await manual(t, { goal })
+      const edit = change === 'edit'
+      const title = edit ? '编辑目标' : '恢复目标'
+      const expected = edit ? /目标未保存/ : /目标操作未执行/
+      await page.clock.install()
+      await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000))
+      await page.evaluate(() => {
+        task.props.changeGoal = async (_, fields, onId) => {
+          task.writes.push(fields.change)
+          onId('refused')
+          return { id: 'refused', action: 'goal', state: 'rejected' }
+        }
+      })
+      await button(page, title).click()
+      if (edit) await editor(page).fill(text)
+      await button(page, '确认' + title).click()
+      await page.evaluate(() => task.control())
+      const alert = page.getByRole('alert')
+      if (edit) {
+        await page.evaluate((goal) => task.resolve(1, { hasGoals: true, goal }), goal)
+        await button(page, '取消').click()
+        assert.match(await alert.innerText(), expected)
+      } else {
+        await page.evaluate(() => task.reject(1, '核对目标失败'))
+        assert.equal(await alert.innerText(), '核对目标失败')
+      }
+      await button(page, '刷新').click()
+      if (!edit) assert.equal(await alert.innerText(), '核对目标失败')
+      await page.evaluate((goal) => task.resolve(2, { hasGoals: true, goal }), goal)
+      assert.match((await alert.allTextContents()).join(), expected)
+      await page.evaluate(() => window.dispatchEvent(new Event('codex-rc:read-connection-restored')))
+      await page.clock.runFor(500)
+      await page.evaluate(
+        (goal) => task.resolve(3, { hasGoals: true, goal: { ...goal, tokensUsed: 52 } }),
+        goal,
+      )
+      assert.equal(await page.locator('.progress-body dd').first().innerText(), '52')
+      assert.match(await alert.innerText(), expected)
+      await button(page, '刷新').click()
+      await page.evaluate(
+        (goal) => task.resolve(4, { hasGoals: true, goal: { ...goal, updatedAt: 2 } }),
+        goal,
+      )
+      assert.equal(await alert.count(), 0)
+      assert.deepEqual(await page.evaluate(() => task.writes), [change])
+    },
+  )
+}

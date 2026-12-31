@@ -262,6 +262,8 @@ test('W19-274 loss of start eligibility alone keeps the draft but blocks both wr
     await goal.getByText('暂时无法开始，请核对会话状态和操作权限。', { exact: true }).waitFor()
     assert.equal(await input.inputValue(), goalText)
     assert.ok(await input.isEditable())
+    const revised = goalText + '（资格待核对时修改）'
+    await input.fill(revised)
     for (const action of [launch, create]) {
       assert.ok(await action.isDisabled())
       await action.evaluate((el) => el.click())
@@ -271,7 +273,68 @@ test('W19-274 loss of start eligibility alone keeps the draft but blocks both wr
     await update(ctx, 'online')
     await launch.and(goal.locator(':enabled')).waitFor()
     assert.ok(await create.isEnabled())
-    assert.equal(await input.inputValue(), goalText)
+    assert.equal(await input.inputValue(), revised)
+    assert.deepEqual(writes, [])
+    assert.deepEqual(ctx.commandWrites, [])
+  }))
+
+test('W19-022/274 close discards an edited preview and reopen reads the current proposal', () =>
+  workspace(async (ctx) => {
+    const { page, a } = ctx
+    const { goal, input, launch, create, writes } = await preview(ctx)
+    await button(goal, '关闭任务目标').click()
+    await gone(goal)
+    const proposal = {
+      text: '关闭后其他设备更新的方案',
+      revision: 'b'.repeat(64),
+      turnId: 'next',
+      itemId: 'new',
+      truncated: false,
+    }
+    a.proposalRevision = proposal.revision
+    await update(ctx, 'online')
+    const sections = []
+    await page.route(path + '/details?*', (route) => {
+      const section = new URL(route.request().url()).searchParams.get('section')
+      sections.push(section)
+      if (section !== 'plan') return route.fallback()
+      return route.fulfill({
+        json: { targetId: 'east', epoch: ctx.versions.east.epoch, threadId: a.id, thread: a, proposal },
+      })
+    })
+    await button(page.locator('.chat-header'), '工作计划').click()
+    await button(dialog(page, '工作计划'), '创建目标').click()
+    await launch.and(goal.locator(':enabled')).waitFor()
+    assert.ok(await create.isEnabled())
+    assert.equal(await input.inputValue(), proposal.text)
+    assert.equal(await goal.getByText('之前编辑的目标草稿', { exact: true }).count(), 0)
+    assert.equal(await editor(page).inputValue(), draft)
+    assert.deepEqual(sections, ['plan', 'goal'])
+    assert.deepEqual(writes, [])
+    assert.deepEqual(ctx.commandWrites, [])
+  }))
+
+test('W19-022 session expiry while editing removes the preview before a second account signs in', () =>
+  workspace(async (ctx) => {
+    const { page, controls, api, reads } = ctx
+    const { writes } = await preview(ctx)
+    controls.expireOnRead = api + '/targets'
+    const expired = page.waitForResponse(
+      (r) => new URL(r.url()).pathname === api + '/targets' && r.status() === 401,
+    )
+    ctx.versions.west.epoch += '-next'
+    ctx.publish()
+    await expired
+    await page.getByRole('heading', { name: '登录工作台' }).waitFor()
+    await removed(ctx)
+    const offset = reads.length
+    controls.secondAccount = true
+    await page.getByLabel('用户名', { exact: true }).fill('fixture')
+    await page.getByLabel('密码', { exact: true }).fill('synthetic-fixture')
+    await button(page, '登录').click()
+    await page.getByText('暂无连接可用，请前往连接管理配置。', { exact: true }).waitFor()
+    await removed(ctx)
+    assert.ok(!reads.slice(offset).some((p) => /\/targets\/(east|west)\//.test(p)))
     assert.deepEqual(writes, [])
     assert.deepEqual(ctx.commandWrites, [])
   }))

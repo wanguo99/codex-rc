@@ -95,12 +95,10 @@ class Limits(ModeTarget):
         return result
 
     def verify(self, backend):
-        if backend == "rust":
-            self.sequence = ()
         self.verify_reads()
         assert self.loaded == {ACTIVE} and self.pending is None and not self.running
         assert all(command == "/usr/bin/id -u" for command in self.commands)
-        assert self.calls("thread/goal/get") == ([THREAD] if backend == "python" else [])
+        assert self.calls("thread/goal/get") == [THREAD]
 
 
 if __name__ == "__main__":

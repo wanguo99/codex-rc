@@ -6,6 +6,8 @@ from task_fixture_pair import TaskTarget
 
 
 class Usage(TaskTarget):
+    require_goals = True
+
     async def rpc(self, ws, method, params):
         if method == "thread/goal/get":
             count = len(self.calls(method))
@@ -23,8 +25,7 @@ class Usage(TaskTarget):
 
     def verify(self, backend):
         self.verify_scope(backend)
-        if backend == "python" or self.require_goals:
-            assert len(self.calls("thread/goal/get")) == 5 and self.goal["tokensUsed"] == 81
+        assert len(self.calls("thread/goal/get")) == 5 and self.goal["tokensUsed"] == 81
 
 
 if __name__ == "__main__":

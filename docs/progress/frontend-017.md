@@ -57,3 +57,46 @@ Python 探针从隔离副本根目录运行，使用 `PYTHONPATH=backend:tests:s
 
 - INT-003。前台轮询原来会重新开始 12 秒计时，后台重建首页可能提前清掉原游标提示。现在用户续页和中途重建共享截止时间，仅在相同作用域及游标保留提示。原位按钮显示「重试加载更多会话」。前台轮询实测 12,000.1 ms，隔离迟到成功、503、401、其他设备提示和成功重试。Chromium 的 fe11_paging 与 fe11_paging_retry 共 4/4，B 的 fe13_paging_pair 6 项和 catalog_paging_pair 10 项通过。首测修订了旧的累计错误数组应为空的条件，页面 alert 另查。
 - INT-030。原提示没有明确标出结果待核对。保留超时、普通失败与卸载的分路，只改写操作到期文案和断言。B 的 invitation、issued_recovery、recovery_deadline、recovery_settings 四个 pair 共 93 个检查通过，覆盖密码清空、保留可核对字段、成功回读与不重发。这里是服务实际响应后触发表单的模拟截止。
+
+## 目标、设置和视口
+
+INT-028 原有用量刷新区分读取和操作错误，但拒绝后的手动读取仍会吞掉保存或执行拒绝。新增两例改前 0/2、改后 2/2，保留同版本操作拒绝，换版本清除。INT-044 原脚本等待已撤下窗口中的提示超时。现有工作台能在临时不能开工时保留编辑，禁用两个提交入口，恢复不自动发送。新增主动关窗再读同伴修订、换号和撤权验证。H045 模拟权限与隔离 Python 实际撤销第一台临时目标登记分别验证。后者桌面与触摸均通过，WSS 先隐去会话，目录确认撤权后清理定位，同号第二设备仍可访问。INT-048 保留短时重接的草稿保护，INT-045 三核触摸预检各 8 项通过。B 在回环跑 goal_usage、goal_preflight、goal_limits、goal_return_guard、fe13_goal_scope 等专项。合并后 Chromium 目标、更新、浮窗、布局、分页与权限合计 39/39。
+
+### 联调 017 · 两项额外交互
+
+依照主线 `8e1e7347`，在 `7b4db3e5` 加本轮体积修改的隔离副本上，先复现再改动。全程模拟服务，不操作实际升级或 Codex 会话。
+
+- **FE13-I113，F18-011，W19-491、495、499、503**。旧定义将 Shift 加方向键归为移动，现有 PlanWindow 已按 24 像素增宽、减宽、减高或增高，普通方向键平移。保留产品实现，补足生产包的八个方向断言、输入选区、下拉框事件未被拦截、窄视口边界、尺寸重开、Home 清记忆和 Esc 归焦。已有专项另验鼠标拖拽、手机收展和返回。
+- **FE13-I114，F24-010，W24-781，H006/H007**。原有重复保存会撤下成功文案，但成功响应可带上次检查缓存的错误，下一次保存被拒时两条错误同显。新增用例首次在 Chromium 复现旧提示残留（1 条，预期 0）。UpdatePolicy 在当前请求报错期间隐藏旧检查错误，未丢弃状态。连续两次同修订显式重提均为 409，均只见本次失败，输入和勾选保留，三次提交均为 configure，操作号不重复，没有安装回执。另验服务换版后重读、清除勾选并重新确认。
+
+两项合并验证在 Chromium、Firefox、WebKit 各 13/13。代码变更后重新构建并通过原预算。复验时从新版前端目录运行以下命令，留给独立联调核对最终固定候选。
+
+```bash
+for engine in chromium firefox webkit; do
+  PLAYWRIGHT_BROWSER=$engine node --test --test-concurrency=1 \
+    --test-name-pattern='FE13-I11|W24-781|desktop resize|plan window:|FE13.5 W19-0' \
+    tests/fe13/plan-views.test.mjs tests/fe13/update-workspace.test.mjs tests/workspace/task-progress.mjs
+done
+```
+
+### 联调 017 · 手机与桌面体验
+
+预算改动后的独立生产包，内容对应 `e1ab95ec`，构建标识固定为本次体积实验的相同值。主线契约取 `8e1e7347`。真实设备、系统软键盘与真实安全区域仍待验收。
+
+- Chromium、Firefox、WebKit 各 5 组桌面、9 组触摸视口，深浅两色共 84 组。最窄 320×568，横屏含 844×300，另验平板双向、760 与 761 临界、宽屏 1920×1080。截图核对小屏短横屏、超长标题及窄双栏。输入、查看详情、拒绝、同意本次 336/336 完整可见且中心命中，采样最低色比 14.13 以上。axe 自动违规 0，仍保留 564 个跨场景重复计入的人工复核节点，涉及对比度及控件可见文本与辅助名称。
+- 三核各通过 44 个连续切换状态（桌面 15、模拟触摸 29），含两侧断点、主题变更、选区及缩小视口的键盘打开和恢复，保持单连接。Firefox 触摸组有 10 笔读取，未重复查身份或重新读取消息。横屏键盘、多行、附件预览、输入及发送可达场景三核均通过。
+- Chromium 另过 32 项布局与导航，含键盘、收起侧栏、焦点、125% 页面缩放、旋转后光标、面板返回、抽屉和取消手势。侧滑进入菜单和计划的两组边界通过。另过 15 项菜单、历史及消息，覆盖长回复手动阅读、未读、回到底部跟随、旧游标、缓存失败保留、图表、图片缩放重置及 125%/150% 菜单大字。三核流式 Markdown 另见体积报告。
+- 新增 Chromium 合成安全区专项，叠加上述 I114 修改的生产包通过。使用 20px 标题、列表名称和编辑器字号，长设备名和会话标题，模拟顶部及底部 24px、横屏左右各 40px 安全区。四尺寸下标题、工作计划、更多、编辑器和发送按钮均在边界内且中心命中，无横向页面溢出，草稿不变，未触发会话写入。未据模拟结果重做样式。
+
+在 `rust-frontend/` 已构建目录复验，设置 `CODEX_RC_SCREENSHOT_DIR` 可留存合成页面截图。
+
+```bash
+for engine in chromium firefox webkit; do
+  PLAYWRIGHT_BROWSER=$engine node --test tests/fe13/layout-viewport.test.mjs
+  PLAYWRIGHT_BROWSER=$engine npm run test:breakpoints
+  PLAYWRIGHT_BROWSER=$engine npm run test:landscape
+done
+PLAYWRIGHT_BROWSER=chromium node --test --test-concurrency=1 tests/fe13/{baseline-dock,layout-caret,layout-keyboard,navigation-input,navigation-viewport,navigation-workspace}.test.mjs
+PLAYWRIGHT_BROWSER=chromium node tests/swipe-boundaries.mjs
+PLAYWRIGHT_BROWSER=chromium node --test --test-concurrency=1 --test-name-pattern='^session menu: mobile|^session menu: a short|^session menu: empty|^chat: (jump|unread|rolling live|fullscreen|returning to cached|sending across|flowchart|historical flowcharts)|^large raster|^history shows multiple|^image viewer' tests/workspace/{reading,chat-refresh,session-menu}.mjs tests/commercial-ui/composer.test.mjs
+```
