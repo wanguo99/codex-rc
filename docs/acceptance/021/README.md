@@ -20,3 +20,7 @@ python -EsB integration/evidence.py integration/batches/021.json "$matrix" B D
 ```
 
 A/C 未构建。回执标记 partial，不能走四组整批验收。没有进行本批在线依赖审计、独立签发、完整发布包和长稳测试，未切换默认实现。[018 的收录评估](../018/README.md)及其他批次结果仍各自独立。
+
+## 拒绝与恢复
+
+[实际 B/D 服务](decision-services.md)分别验证 H091 和 H101 的状态、旧键拒绝和落盘边界。B 两项仍有差异，D 仅在这两项服务判据符合。

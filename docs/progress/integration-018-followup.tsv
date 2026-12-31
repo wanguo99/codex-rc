@@ -229,3 +229,7 @@ IT445.170.L	INT-070 触摸端重新打开选择器 定位	019	completed	恢复�
 IT445.170.R	INT-070 触摸端重新打开选择器 复验	019	completed	仅筛可见控件保留原时限，72 个终态齐全	../acceptance/019/decision-070.md
 IT444.086.L	INT-086 上传第二件传输重复 定位	019	completed	复用连接在响应头前断开，页面一次提交但模拟端两次收到第二件	../acceptance/019/decision-070.md
 IT444.086.R	INT-086 上传第二件传输重复 复验	019	completed	Chromium 和 Firefox 共 8 次复现，WebKit 四次独立连接未见重复，尚未证明重复落盘	../acceptance/019/decision-070.md
+IT485.169.L	INT-069 更换 Web 后 B/D 成品差异 定位	021	completed	错误会话与真实缺失需要两种状态	../acceptance/021/decision-services.md
+IT485.169.R	INT-069 更换 Web 后 B/D 成品差异 复验	021	completed	B 错误会话与缺失仍同为 404，D 为 503 和 404，均无旧答案派发	../acceptance/021/decision-services.md
+IT485.170.L	INT-070 更换 Web 后 B/D 成品差异 定位	021	completed	失权后目录与文件 I/O 错误需独立验证	../acceptance/021/decision-services.md
+IT485.170.R	INT-070 更换 Web 后 B/D 成品差异 复验	021	completed	失权 B 503、D 403，真实磁盘故障两组 503	../acceptance/021/decision-services.md

@@ -8,20 +8,10 @@ from pathlib import Path
 import re
 from tempfile import TemporaryDirectory
 
-from batch import ROOT, require
+from batch import INT, ROOT, require
 import decision_services as probe
+from prepare_matrix import PROFILES
 from scripts.build.common import digest
-
-# Only synthetic status markers and the ephemeral certificate digest can leave the lab.
-LINE = re.compile(
-    r"Codex RC configuration is valid\.|HTTPS certificate SHA-256: [a-f0-9]{64}"
-    r"|PASS: 10 v2 HTTP operations validated against the reference route models"
-    r"|PASS (?:Python|Rust) (?:H101 at bound 201 over bound 413|pending revisions and two-device receipts)"
-    r"|RC (?:absent|disk) \d{3} HTTP_\d{3}(?: [01])?"
-    r"|RC uncertain \d{3} (?:HTTP_\d{3}|TARGET_READ_UNAVAILABLE) \d{3} [01] \d+"
-    r"|RC (?:restored|no-turn)|RC upload [01] [01] \d{3} HTTP_\d{3} [01] [01]"
-    r"|INT (?:packaged|rust|held \d{3} \d{3} \d+|H101 [01] [01] \d{3} [01] [01])"
-)
 
 
 def unique(pairs):
@@ -39,9 +29,74 @@ def collect(folder):
     for row in data["rows"]:
         group, case = row["group"], row["case"]
         require(group in list("ABCD") and case in probe.CASES, "Unexpected slot")
-        raw = (folder / f"{group}-{case}" / f"{group}.out").read_bytes()
+        source = folder / f"{group}-{case}"
+        raw = (source / f"{group}.out").read_bytes()
+        require(sha256(raw).hexdigest() == row["stdout"], "Changed process output")
+        require(digest(source / f"{group}.err") == row["stderr"], "Changed process diagnostics")
         row["trace"] = raw.decode("ascii").splitlines()
     return data
+
+
+def pending(obs):
+    """The old held-key fixture permits an HTTP error or a rejected business response."""
+    missing, read, reply = obs["missing"], obs["temporary"], obs["reply"]
+    error = obs["temporaryCode"]
+    require(
+        400 <= missing <= 599
+        and obs["missingCode"] == f"HTTP_{missing}"
+        and 400 <= read <= 599
+        and (error == f"HTTP_{read}" or (read == 503 and error == "TARGET_READ_UNAVAILABLE"))
+        and 100 <= reply <= 599
+        and obs["rejected"] == (reply < 400)
+        and obs["native"] == 0,
+        "Inconsistent status, code or held-key receipt",
+    )
+    return [
+        f"RC absent {missing} HTTP_{missing}",
+        f"RC uncertain {read} {error} {reply} {int(obs['rejected'])} 0",
+        f"INT held {read} {reply} 0",
+        "RC restored",
+    ]
+
+
+def uploads(rust):
+    # The pinned test_rust_project_boundary.py asserts these original outcomes before
+    # it can emit the markers. The new INT-070 verdict is computed separately.
+    lines = ["RC disk 503 HTTP_503 1"]
+    for short, status in [(1, 503), (0, 403)] if rust else [(0, 503)]:
+        flags = f"{int(rust)} {short} {status}"
+        lines.extend([f"RC upload {flags} HTTP_{status} 1 1", f"INT H101 {flags} 1 1"])
+    return [*lines, "RC no-turn"]
+
+
+def checked_trace(trace, group, case):
+    """Rebuild the entire allowed transcript including the independent fixture markers."""
+    require(type(trace) is list and all(type(s) is str and s.isascii() for s in trace), "Invalid trace")
+    raw = ("\n".join(trace) + "\n").encode("ascii")
+    obs = probe.observations(raw, group, case)
+    rust = group in "CD"
+    expected = []
+    if not rust:
+        require(
+            len(trace) >= 2 and re.fullmatch(r"HTTPS certificate SHA-256: [a-f0-9]{64}", trace[1]),
+            "Missing temporary certificate digest",
+        )
+        expected.extend(["Codex RC configuration is valid.", trace[1]])
+    expected.extend(pending(obs) if case == "H091" else uploads(rust))
+    message = (
+        "pending revisions and two-device receipts" if case == "H091" else "H101 at bound 201 over bound 413"
+    )
+    passed = f"PASS {'Rust' if rust else 'Python'} {message}"
+    # Python releases the pending fixture's server before that test prints its PASS.
+    if rust:
+        expected.extend([passed, "INT rust"])
+    elif case == "H091":
+        expected.extend(["INT packaged", passed])
+    else:
+        expected.extend([passed, "INT packaged"])
+    expected.append("PASS: 10 v2 HTTP operations validated against the reference route models")
+    require(trace == expected, "Missing, reordered or contradictory service markers")
+    return raw, obs
 
 
 def verify(batch, data):
@@ -53,18 +108,23 @@ def verify(batch, data):
         re.fullmatch("[a-f0-9]{32}", data["attempt"]) and matrix["batch"] == data["batch"] == uid, "Batch"
     )
     require(data["pins"] == pins and data["driver"] == digest(Path(probe.__file__)), "Changed source")
+    require(
+        {branch: info["commit"] for branch, info in matrix["branches"].items()} == pins
+        and matrix["framework"]["commit"] == pins[INT]
+        and set(matrix["groups"]) == set(groups),
+        "Different matrix sources or slots",
+    )
     require(len(data["rows"]) == len(groups) * len(probe.CASES), "Missing or extra row")
     verdicts = Counter()
     for i, group in enumerate(groups):
         proof = matrix["groups"][group]
+        require(proof["profile"] == PROFILES[group], "Different group profile")
         with TemporaryDirectory() as tmp:
             expected = probe.prepare(Path(tmp) / group, group, pins)
         for j, (case, issue) in enumerate(probe.CASES.items()):
             row = data["rows"][i * len(probe.CASES) + j]
             trace = row["trace"]
-            require(all(LINE.fullmatch(line) for line in trace), "Unreviewed output")
-            raw = ("\n".join(trace) + "\n").encode("ascii")
-            obs = probe.observations(raw, group, case)
+            raw, obs = checked_trace(trace, group, case)
             require(type(row["ms"]) is int and row["ms"] > 0, "Duration")
             state = "passed" if probe.conforms(case, group, obs) else "difference"
             checked = dict(
