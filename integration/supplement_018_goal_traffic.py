@@ -39,6 +39,32 @@ def get_routes():
     }
 
 
+def reconnect_window(events, requests):
+    """Bound H080 to the acknowledged reconnect and subsequent explicit chat selection."""
+    windows = []
+    start = None
+    for n, (stamp, _, event, *values) in enumerate(events):
+        if event == "response" and requests[values[0]] == "H075" and values[1] == 202:
+            start = n, stamp
+        if event == "request" and values[1] == "H108" and start:
+            index, began = start
+            nodes = []
+            for instant, _, kind, *args in events[index + 1 : n]:
+                if kind in ("request", "response", "failed") and requests[args[0]] in ("H073", "H080"):
+                    nodes.append(
+                        [
+                            instant - began,
+                            args[0],
+                            requests[args[0]],
+                            kind,
+                            args[1] if kind == "response" else 0,
+                        ]
+                    )
+            windows.append(dict(ms=stamp - began, reads=nodes))
+            start = None
+    return windows
+
+
 def inspect(case, events, gets):
     """Use per-request identities. A response header followed by failure is not a successful read."""
     requested = {}
@@ -86,6 +112,7 @@ def inspect(case, events, gets):
         readMarks=[marks[k] for k in READ_MARKS],
         incomplete=other,
         extra=extra,
+        **({"reconnect": reconnect_window(events, requested)} if case == identity.CASE else {}),
     )
 
 

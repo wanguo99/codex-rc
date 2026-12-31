@@ -48,6 +48,15 @@ class GoalTraffic(unittest.TestCase):
         with self.assertRaises(ValueError):
             trace.inspect(case, [*events, [seq, 1, "response", seq, 200]], self.gets)
 
+    def test_reconnect_window_only_records_requests_after_acknowledgement(self):
+        events = fixture(["H080", "H075", "H073", "H080", "H108", "H080"])
+        requested = {seq: key for _, _, e, seq, key in events if e == "request"}
+        (window,) = trace.reconnect_window(events, requested)
+        self.assertEqual(window["ms"], 3)
+        self.assertEqual([row[1] for row in window["reads"]], [3, 3, 4, 4])
+        events[3][-1] = 409
+        self.assertEqual(trace.reconnect_window(events, requested), [])
+
     def test_unrelated_interrupted_read_stays_unverified(self):
         case = "scope-revoke"
         events = fixture([*trace.READS, *trace.ORDER[case], "H070"])

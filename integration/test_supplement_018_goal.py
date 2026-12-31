@@ -13,6 +13,7 @@ from scripts.build.common import digest
 import supplement_018_goal as dual
 import supplement_018_goal_cancel as observe
 import supplement_018_goal_identity as identity
+import supplement_018_goal_traffic as traffic
 
 BASE = ROOT / "docs/acceptance/018"
 
@@ -91,6 +92,36 @@ class GoalScope(unittest.TestCase):
             self.assertIn("INT.goal.http.0.0.0", row["checks"])
             self.assertIn("INT.goal.retired.1", row["checks"])
 
+    def test_cross_browser_traffic_and_directory_comparison(self):
+        receipts = {}
+        for name, cases in (("goal-scope", dual.CASES), ("goal-identity", [identity.CASE])):
+            for suffix, engines in (("", ["chromium"]), ("-browsers", ["firefox", "webkit"])):
+                for r in self.evidence(name + suffix, cases, engines):
+                    key = (r["attempt"], *(r[k] for k in traffic.replay.FIELDS))
+                    receipts[key] = r
+        self.assertEqual(len(receipts), 48)
+        for row in map(json.loads, (BASE / "goal-traffic.jsonl").read_bytes().splitlines()):
+            key = (row["attempt"], *(row[k] for k in traffic.replay.FIELDS))
+            receipt = receipts.pop(key)
+            self.assertEqual(row["trace"], receipt["trace"])
+            self.assertTrue(row["complete"])
+            self.assertEqual(row["state"], receipt["state"])
+            self.assertEqual(row["order"], traffic.ORDER[row["case"]])
+            self.assertEqual(row["readMarks"], [0, 0])
+            self.assertEqual(row["extra"], [])
+            self.assertTrue(all(row["readHeaders"][k] > 0 for k in traffic.READS))
+            if row["case"] == identity.CASE:
+                (window,) = row["reconnect"]
+                events = [r for r in window["reads"] if r[2] == "H080"]
+                starts = {r[1] for r in events if r[3] == "request"}
+                headers = {r[1] for r in events if r[3:] == ["response", 200]}
+                failed = {r[1] for r in events if r[3] == "failed"}
+                self.assertEqual(starts, headers | failed)
+                self.assertEqual(len(headers), 3)
+                self.assertEqual(len(starts), 3 if row["group"] == "C" else 4)
+                self.assertEqual(len(failed), 0 if row["group"] == "C" else 1)
+        self.assertFalse(receipts)
+
     def test_diagnostics_use_independent_branches_and_preserve_native_checks(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)
@@ -155,3 +186,29 @@ class GoalScope(unittest.TestCase):
             dual.prepare(ROOT, ["scope-revoke"], "A")
         with self.assertRaises(ValueError):
             identity.prepare(ROOT, ["scope-preview"], "D")
+
+    def test_cancellation_diagnostic_separate_from_primary_coverage(self):
+        folder = BASE / "goal-cancel"
+        runs = json.loads((folder / "runs.json").read_bytes())
+        rows = list(map(json.loads, (folder / "paired.jsonl").read_bytes().splitlines()))
+        (record,) = runs["attempts"].values()
+        self.assertEqual((record["state"], record["count"]), ("finished", 3))
+        self.assertEqual(runs["pins"], dual.fixed())
+        self.assertEqual([r["case"] for r in rows], ["clients", *observe.CASES])
+        for row in rows:
+            self.assertEqual(row["attempt"], record["attempt"])
+            self.assertEqual(
+                (row["state"], row["group"], row["engine"], row["view"]),
+                ("passed", "D", "chromium", "desktop"),
+            )
+        for row, case, route, counts, phase in (
+            (rows[1], "details", "H070", "6.6.1.1.0.200.0", "1.0.2.0.2"),
+            (rows[2], "identity", "H080", "5.5.1.1.0.0.0", "1.1.4.1.4"),
+        ):
+            report = dict(backend="rust", case=case, summary=False)
+            self.assertTrue(observe.assess(row, report))
+            marker = f"INT.observe.alpha.{route}.{counts}"
+            self.assertIn(marker, row["checks"])
+            self.assertIn(f"INT.phase.alpha.{route}.{phase}", row["checks"])
+            wrong = dict(row, checks=[k.replace("observe.beta", "observe.alpha") for k in row["checks"]])
+            self.assertFalse(observe.assess(wrong, report))
