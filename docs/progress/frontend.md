@@ -2,7 +2,9 @@
 
 ## 2027-01-01 · 联调 017 新版前端复核
 
-[基线和验证记录](frontend-017.md) · [32 项问题映射](frontend-017.tsv)。依据 017-rules 更新验证，保留原版入口。
+新版 Web 候选 [09b2ce52](https://github.com/wanguo99/codex-rc/commit/09b2ce52f7093f149161e8de66f227e34dc59e19)，合入主线 [017-rules](https://github.com/wanguo99/codex-rc/commit/8e1e7347c34440738a87baf6ce4a6781f71cebd7)。优先复验与 Python 组成的 B 组，保留原版构建及回退。不对生产部署或正式收录作变更。
+
+[基线及逐项验证](frontend-017.md) · [32 项台账](frontend-017.tsv) · [24 个交互域复审](frontend-017-coverage.md) · [性能及体积](frontend-017-performance.md)。`964504b3` 仅更新验收脚本、映射和文档，产品代码与候选一致。
 
 ## 2026-12-31 · INT-055、INT-054 · 工程上传联调候选
 

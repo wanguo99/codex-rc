@@ -370,3 +370,5 @@ B [时间线夹具](../../rust-frontend/tests/timeline-performance.mjs#L464)在�
 | WebKit | 75/29 → 74/23 | 332/19 → 343/20 |
 
 小样本有快有慢，Firefox 和 WebKit 的延迟冷开分别增加 13 和 11 ms。未新增请求或突破现有预算。不能据此认定所有设备提速或排除长期退化。
+
+> 2027-01-01　本文保留原阶段证据。当前前端产品为 `09b2ce52`，请先查看[联调 017 更新](frontend-017-performance.md)。
