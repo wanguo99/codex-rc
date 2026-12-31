@@ -94,6 +94,7 @@ test('F09-067 W09-215 a pending keyboard move cannot follow a newly bound accoun
       const reorderable = page.locator('.thread-row.row-reorderable')
       const patch = (r) => r.method() === 'PATCH' && r.url().endsWith('/targets/east/preferences')
       const replacement = '同号新账号'
+      const directory = Promise.withResolvers()
       let seen
       try {
         await reorderable.nth(2).waitFor()
@@ -105,14 +106,32 @@ test('F09-067 W09-215 a pending keyboard move cannot follow a newly bound accoun
         preferences.west.scope = 'c'.repeat(64)
         preferences.west.revision = 7
         versions.west.preferencesRevision = 1
+        // The active projection precedes the preference read. Give only the
+        // rechecked directory the new title, after the old row is withdrawn.
+        let rechecking = false
+        await page.route('**/targets/west/preferences', (route) => {
+          rechecking = true
+          return route.fallback()
+        })
+        await page.route('**/targets/west/active-threads', async (route) => {
+          if (rechecking) await directory.promise
+          return route.fallback()
+        })
         const updated = page.waitForResponse('**/targets/west/preferences')
-        b.title = replacement
         ctx.publish()
         assert.equal((await (await updated).json()).scope, preferences.west.scope)
+        await sessionRow(initial[1]).waitFor({ state: 'detached' })
+        assert.deepEqual(await titles(page), [a.title, initial[2]])
+        assert.deepEqual(sessionOrderWrites, [])
+        const verified = page.waitForResponse('**/targets/west/active-threads')
+        b.title = replacement
+        directory.resolve()
+        assert.equal((await verified).status(), 200)
         await sessionRow(replacement).waitFor()
         assert.deepEqual(await titles(page), [a.title, replacement, initial[2]])
         seen = page.waitForResponse((r) => patch(r.request()))
       } finally {
+        directory.resolve()
         edit.resolve()
       }
       assert.equal((await seen).status(), 200)
