@@ -563,3 +563,64 @@ pub async fn get(app: &App, user: &User, target: &str) -> Api<Target> {
     }
     Ok(t)
 }
+
+#[cfg(test)]
+mod import_tests {
+    use super::*;
+
+    #[test]
+    fn import_hint_requires_usable_credentials_and_yields_to_stop_or_error() {
+        let mut target = Target {
+            id: "target".into(),
+            workspace: "workspace".into(),
+            owner: "owner".into(),
+            label: "fixture".into(),
+            approval_label: "fixture".into(),
+            revision: 1,
+            binding: Binding::approved(
+                "binding".into(),
+                ([127, 0, 0, 1], 22).into(),
+                Pin {
+                    os: Os::Linux,
+                    key: String::new(),
+                },
+                "fixture".into(),
+                Os::Linux.socket("fixture"),
+            ),
+            dedicated: None,
+            operation: Some("verified".into()),
+            verified: Some(2.0),
+            error: None,
+            password: Some("revision".into()),
+            password_version: Some(1),
+            updated: Some(1.0),
+            recovery: Recovery {
+                policy: "legacy".into(),
+                ..Default::default()
+            },
+            attempt_verified: Some(2.0),
+            enrollment: None,
+        };
+        for error in [
+            "manual_disconnect",
+            "codex_account_changed",
+            "ssh_authentication",
+        ] {
+            target.error = Some(error.into());
+            assert!(!target.needs_import_verification());
+            assert!(!target.login_candidate());
+        }
+        target.error = None;
+        assert!(target.needs_import_verification());
+        assert!(!target.login_candidate());
+        target.recovery.password = target.password.clone();
+        target.recovery.operation = target.operation.clone();
+        assert!(!target.login_candidate());
+        target.recovery.digest = Some("a".repeat(64));
+        assert!(target.login_candidate());
+        assert!(!target.needs_import_verification());
+        target.updated = Some(3.0);
+        assert!(!target.needs_import_verification());
+        assert!(!target.login_candidate());
+    }
+}

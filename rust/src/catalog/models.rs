@@ -51,6 +51,25 @@ pub(crate) async fn list(l: &Live, provider: Option<&str>) -> Api<Vec<Value>> {
     Ok(items)
 }
 
+fn visible_model(row: &Value) -> Api<Option<Value>> {
+    if !matches!(
+        row.get("hidden"),
+        None | Some(Value::Null | Value::Bool(false))
+    ) || row["model"].as_str().is_none_or(|s| s.trim().is_empty())
+    {
+        return Ok(None);
+    }
+    let mut model: Model = serde_json::from_value(row.clone()).map_err(|_| NATIVE)?;
+    if model
+        .display_name
+        .as_ref()
+        .is_none_or(|s| s.trim().is_empty())
+    {
+        model.display_name = Some(model.model.clone());
+    }
+    Ok(Some(json!(model)))
+}
+
 async fn fetch(l: &Live, provider: Option<&str>) -> Api<Vec<Value>> {
     let mut params = json!({"includeHidden":false,"limit":100});
     if let Some(provider) = provider.filter(|s| !s.is_empty()) {
@@ -67,20 +86,14 @@ async fn fetch(l: &Live, provider: Option<&str>) -> Api<Vec<Value>> {
             return Err(NATIVE);
         }
         for row in rows {
-            if !matches!(
-                row.get("hidden"),
-                None | Some(Value::Null | Value::Bool(false))
-            ) || !row["model"].is_string()
-            {
-                continue;
+            if let Some(model) = visible_model(row)? {
+                items.push(model);
             }
-            let model: Model = serde_json::from_value(row.clone()).map_err(|_| NATIVE)?;
-            items.push(json!(model));
         }
         let Some(next) = next else {
             return Ok(items);
         };
-        if items.len() >= 500 || cursors.len() >= 100 || !cursors.insert(next.clone()) {
+        if count >= 500 || cursors.len() >= 100 || !cursors.insert(next.clone()) {
             return Err(crate::web::Fault(
                 axum::http::StatusCode::CONFLICT,
                 "HTTP_409",
@@ -204,4 +217,37 @@ async fn scoped(
         }
     })
     .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn visibility_requires_an_explicit_nonblank_identifier() {
+        for row in [
+            json!({"id":"not-a-model"}),
+            json!({"model": null}),
+            json!({"model": 42}),
+            json!({"model": ""}),
+            json!({"model": " \t　"}),
+            json!({"model":"hidden","hidden":true}),
+        ] {
+            assert_eq!(visible_model(&row).unwrap(), None);
+        }
+    }
+
+    #[test]
+    fn fallback_does_not_rewrite_identifiers_or_disclose_provider_fields() {
+        for name in [Value::Null, json!(""), json!("  "), json!("Label")] {
+            let row = json!({"model":"m-1", "displayName":name, "private":true});
+            let public = visible_model(&row).unwrap().unwrap();
+            assert_eq!(public["model"], "m-1");
+            assert_eq!(
+                public["displayName"],
+                if name == "Label" { "Label" } else { "m-1" }
+            );
+            assert!(public.get("private").is_none());
+        }
+    }
 }

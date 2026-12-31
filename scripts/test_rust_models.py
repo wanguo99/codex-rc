@@ -25,6 +25,9 @@ UPDATE = "thread/settings/update"
 
 
 class Models(Host):
+    check_identifiers = False
+    full_pages = False
+
     def meta(self, thread):
         return dict(super().meta(thread), model="fixture", modelProvider="local", reasoningEffort="low")
 
@@ -39,8 +42,14 @@ class Models(Host):
             )
         if method == "model/list":
             check(p["limit"] == 100 and p["includeHidden"] is False, "catalog bounds")
+            if self.full_pages:
+                page = int(p.get("cursor", 0))
+                return dict(data=[dict(model=" ")] * 100, nextCursor=str(page + 1))
             if not p.get("cursor"):
-                return dict(data=[dict(model="secret", hidden=True)], nextCursor="next")
+                first = [dict(model="secret", hidden=True)]
+                if self.check_identifiers:
+                    first.extend([{}, dict(model=""), dict(model=" \t"), dict(model=None)])
+                return dict(data=first, nextCursor="next")
             check(p["cursor"] == "next", "model cursor")
             return dict(
                 data=[
@@ -50,7 +59,7 @@ class Models(Host):
                         supportedReasoningEfforts=[dict(reasoningEffort="high", private="secret")],
                         serviceTiers=[dict(id="fast", private="secret"), dict(id="priority", name="Fast")],
                     ),
-                    dict(model="model-default"),
+                    dict(model="model-default", displayName="  "),
                 ]
             )
         if method in ("thread/name/set", UPDATE):
@@ -72,12 +81,20 @@ async def exercise(t, peer, outsider, key, binary):
         view = success(await c.get(path, params=params))
         check(view["available"] and view["provider"] == provider and "secret" not in str(view), "model scope")
         row, bare = view["items"]
+        if h.check_identifiers:
+            check(row["displayName"] == "fixture", "missing display name")
+            check(bare["displayName"] == "model-default", "blank display name")
         check(bare["model"] == "model-default" and not bare.get("supportedReasoningEfforts"), "default only")
         check(row["serviceTiers"][1]["id"] == "priority", "priority tier")
         check(row["model"] == "fixture" and row["serviceTiers"][0]["id"] == "fast", "public model")
         check(row["supportedReasoningEfforts"][0]["reasoningEffort"] == "high", "efforts")
         check(h.calls("model/list")[-1].get("modelProvider") == provider, "native provider")
 
+    if h.check_identifiers:
+        h.full_pages = True
+        check((await c.get(models, params=epoch)).status_code == 409, "unbounded filtered catalog")
+        check(len(h.calls("model/list")) == 5, "filtered rows count toward the page budget")
+        h.full_pages = False
     await catalog(models, None, **epoch)
     h.saved.remove(h.threads[-1])
     archived = t.thread(-1)
@@ -112,6 +129,9 @@ async def exercise(t, peer, outsider, key, binary):
         check((await c.patch(path, json=t.body(**invalid))).status_code == 422, "invalid settings")
     for invalid in (dict(model="secret"), dict(effort="unsupported"), dict(serviceTier="unsupported")):
         check(success(await c.patch(path, json=t.body(**invalid)))["state"] == "rejected", "unsupported")
+    if h.check_identifiers:
+        invalid_id = success(await c.patch(path, json=t.body(model="  ")))
+        check(invalid_id["state"] == "rejected" and not h.calls(UPDATE), "blank model was dispatched")
     receipt = success(await c.patch(path, json=body))
     check(receipt["state"] == "confirmed" and receipt["action"] == "settings", "settings receipt")
     check(success(await peer.patch(path, json=body)) == receipt, "peer retry")
@@ -165,6 +185,8 @@ async def run(root, binary, dist):
     port = free_port()
     url = f"https://127.0.0.1:{port}"
     async with Models(root).listen() as host:
+        # The frozen Python reference predates the INT-036 behavior.
+        host.check_identifiers = binary is not None
         server = start_rust(root, port, binary) if binary else start_python(root, port, dist)
         with (
             server as (initial, cert, database),
