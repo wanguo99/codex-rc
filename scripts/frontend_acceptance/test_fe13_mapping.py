@@ -192,6 +192,24 @@ class CandidateLocations(unittest.TestCase):
             tree.return_value = {"rust-frontend/src/old.ts": "before", "frontend/src/old.ts": "before"}
             self.assertEqual(locate("earlier", ref), ("same", ref))
 
+    @patch("fe13_mapping_candidate.tree", return_value={})
+    @patch("fe13_mapping_candidate.contents")
+    def test_reviewed_span_requires_each_anchor_in_order(self, contents, tree):
+        ref = "rust-frontend/src/old.ts:1-3"
+        changed = {ref: ("rust-frontend/src/new.ts", "verify()", "clear()", "publish()")}
+        with patch.dict("fe13_mapping_candidate.REPLACEMENTS", changed):
+            contents.return_value = ["header", "verify()", "other()", "clear()", "publish()"]
+            self.assertEqual(locate("candidate", ref), ("reviewed", "rust-frontend/src/new.ts:2-5"))
+            for body in (
+                ["verify()", "publish()"],
+                ["verify()", "clear()", "clear()", "publish()"],
+                ["clear()", "verify()", "publish()"],
+                ["verify() clear()", "publish()"],
+            ):
+                contents.return_value = body
+                with self.subTest(body=body), self.assertRaises(ValueError):
+                    locate("candidate", ref)
+
 
 class HistoryEvidence(unittest.TestCase):
     def test_related_or_incomplete_is_not_direct(self):

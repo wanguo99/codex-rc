@@ -8,8 +8,8 @@ from fe11_baseline import require, tree
 from fe13_inventory import checkout_inventory
 from fe13_mapping_sources import PRODUCT, contents, parts
 
-# Reviewed replacements use a unique code fragment, never a best-effort line
-# number. A changed or duplicated fragment must be reviewed again.
+# Each reviewed fragment must match a unique line. When a behavior spans
+# several lines, keep its ordered checks together, including the final effect.
 REQUEST = "rust-frontend/src/application/commands/usePlanRequest.ts"
 DETAILS = "rust-frontend/src/application/queries/taskDetails.ts"
 CATALOG = "rust-frontend/src/features/catalog/useCatalogCoordinator.ts"
@@ -39,20 +39,33 @@ ROW = "rust-frontend/src/SessionRow.vue"
 PANEL = "rust-frontend/src/features/settings/AppearancePanel.vue"
 REPLACEMENTS = {
     f"{PAGINATION}:72": (PAGINATION, "async function loadMore(page: CatalogPage"),
-    f"{PANEL}:324": (PANEL, 'ref="saveButton"'),
+    f"{PANEL}:324": (PANEL, ':disabled="saving" @click="saveSettings"'),
     # Active rows no longer need an intersection observer. All rows still
     # expose the same displayed time, selection and pending request state.
-    f"{CLOCK}:28": (CLOCK, "observer.disconnect()"),
-    f"{CLOCK}:28-35": (CLOCK, ':ref="track ? trackVisibility'),
-    f"{CLOCK}:32-35": (CLOCK, '<time v-if="date"'),
-    f"{ROW}:186-195": (ROW, "<SessionClock"),
-    f"{WORKSPACE}:1753-1757": (WORKSPACE, ':thread="row.thread"'),
+    f"{CLOCK}:28": (CLOCK, "observer ??= observeVisibility(element"),
+    f"{CLOCK}:28-35": (CLOCK, "const trackVisibility: VNodeRef", ':ref="track ? trackVisibility'),
+    f"{CLOCK}:32-35": (CLOCK, "observer.disconnect()", "emit('visible', false)"),
+    f"{ROW}:186-195": (ROW, ':time="inputClock ?? thread.lastMessageAt"', ": '输入排序参考'"),
+    f"{WORKSPACE}:1753-1757": (WORKSPACE, ':scoped-key="rowKey(row)"'),
     f"{WORKSPACE}:1753-1759": (WORKSPACE, ':attention="rowAttention(row)"'),
     f"{WORKSPACE}:1753-1766": (WORKSPACE, ':selected="!!selected && rowKey(selected) === rowKey(row)"'),
-    f"{AUTH}:214": (AUTH, "if (retriedOnline || busy.value"),
-    f"{CREATION}:85": (CREATION, "models.value = modelOptions(result)"),
-    f"{LIFECYCLE}:310": (LIFECYCLE, "if (!lifetime.signal.aborted && !receipt.unverifiable)"),
-    f"{LIFECYCLE}:259-279": (LIFECYCLE, "async function readBatch("),
+    f"{AUTH}:214": (AUTH, "if (retriedOnline || busy.value", "else void loadIdentity()"),
+    f"{CREATION}:85": (
+        CREATION,
+        "models.value = modelOptions(result)",
+        "if (!ctl.signal.aborted) loadingModels.value = false",
+    ),
+    f"{LIFECYCLE}:310": (
+        LIFECYCLE,
+        "if (!lifetime.signal.aborted && !receipt.unverifiable)",
+        "receipt.error = '暂时无法核对原批次",
+    ),
+    f"{LIFECYCLE}:259-279": (
+        LIFECYCLE,
+        "if (receipt.checking) return",
+        "const items = await adapter.readLifecycleBatch(batch, signal)",
+        "receipt.checking = false",
+    ),
     # Profile Esc is now handled by the same modal as other workspace panels.
     f"{PROFILE}:35": (PROFILE, '<WorkspaceModal label="用户资料"'),
     f"{PROFILE}:39": (PROFILE, 'aria-label="关闭用户资料"'),
@@ -61,23 +74,49 @@ REPLACEMENTS = {
     f"{PROFILE}:62": (PROFILE, '<div v-if="workspace">'),
     f"{PROFILE}:68": (PROFILE, '<button v-if="canChangePassword"'),
     f"{PROFILE}:69": (PROFILE, '<button v-if="canRecover"'),
-    f"{ACCOUNT_FORM}:36": (ACCOUNT_FORM, "error.value = signal.aborted && kind !== 'read'"),
-    f"{PAGINATION}:123": (PAGINATION, "denyTarget(page.target)"),
+    f"{ACCOUNT_FORM}:36": (
+        ACCOUNT_FORM,
+        "keep = kind === 'password' && failure.rejected",
+        "if (!keep) clear()",
+    ),
+    # The frozen line is shared by W08-066 (remove) and W08-119 (retry).
+    f"{PAGINATION}:123": (
+        PAGINATION,
+        "denyTarget(page.target)",
+        "report(signal.aborted ? new Error(pageTimeout)",
+        "if (paginationReads.get(page.target) === request) {",
+    ),
     f"{WORKSPACE}:885": (WORKSPACE, "const current = computed(() => (selected.value ? currentRow"),
     # The paste callback itself carries current selection and write readiness.
     f"{CLIPBOARD}:34": (CLIPBOARD, "if (!input || busy()) return"),
     f"{CLIPBOARD}:41": (CLIPBOARD, "await readComposerClipboard("),
     f"{ATTACHMENTS}:69": (ATTACHMENTS, "async function attach(picked:"),
-    f"{ATTACHMENTS}:115": (ATTACHMENTS, "const pasteFiles = computed("),
+    f"{ATTACHMENTS}:115": (ATTACHMENTS, "const pasteFiles = computed(", "if (scope) void attach(files,"),
     f"{WORKSPACE}:2008": (WORKSPACE, ':paste-files="inputReady ? attachments.pasteFiles'),
     f"{WORKSPACE}:2008-2009": (WORKSPACE, ':paste-files="inputReady ? attachments.pasteFiles'),
     # The offer captures the verified directory version before the user confirms.
-    f"{PROJECT_FILE}:87": (PROJECT_FILE, "function confirm()"),
-    f"{PROJECT_FILE}:97": (PROJECT_FILE, "async function send("),
-    f"{PROJECT_FILE}:123": (PROJECT_FILE, "await port.uploadProjectFile("),
-    f"{PROJECT_FILE}:137": (PROJECT_FILE, "error.value = !signal.aborted"),
+    f"{PROJECT_FILE}:87": (
+        PROJECT_FILE,
+        "function confirm()",
+        "if (current?.cwd !== original.cwd || current.version !== original.version)",
+    ),
+    f"{PROJECT_FILE}:97": (
+        PROJECT_FILE,
+        "async function send(",
+        "const controller = (active = new AbortController())",
+    ),
+    f"{PROJECT_FILE}:123": (PROJECT_FILE, "await port.uploadProjectFile(", "progress.value = Math.min(100"),
+    f"{PROJECT_FILE}:137": (PROJECT_FILE, "error.value = !signal.aborted", "'上传未确认，请核对目标目录。'"),
     f"{PROGRESS}:84": (PROGRESS, "result.goal?.status !== 'active'"),
-    f"{DETAILS}:110-117": (DETAILS, "if (section.value === 'goal') goalRevision.value ="),
+    # W19-700: distinguish the accepted read from invalidation and editor resets.
+    f"{DETAILS}:110-117": (
+        DETAILS,
+        "if (section.value === 'goal') goalRevision.value =",
+        "if (quiet && (!canRefresh.value || goalStale.value || !result.hasGoals))",
+        "version !== goalVersion(result.goal)",
+        "        readError.value = ''",
+        "options.accepted(result, prior)",
+    ),
     # Media changes invalidate the computed value. A preference confirmation
     # also reads the live media state, even before the browser delivers change.
     f"{APPEARANCE}:39": (APPEARANCE, "const system = shallowRef(window.matchMedia(SYSTEM_THEME_QUERY))"),
@@ -119,7 +158,7 @@ REPLACEMENTS = {
     f"{WORKSPACE}:2176": (WORKSPACE, '@click="uploadOffer = null"'),
     # W16-178. The same button confirms the directory. Its disabled state
     # now also drives the pre-render focus handoff in useAttachments.
-    f"{WORKSPACE}:2179": (WORKSPACE, 'ref="confirmOffer"'),
+    f"{WORKSPACE}:2179": (WORKSPACE, ':disabled="offerDisabled" @click="confirmUpload"'),
     # The same strip routes model, effort, permission and quota controls.
     # An unavailable directory supplies no quota or settings authority.
     f"{WORKSPACE}:2116-2127": (WORKSPACE, '@open="openSessionDialog"'),
@@ -335,10 +374,15 @@ def locate(commit, ref):
         if start in index and all(index.get(i) == index[start] + i - start for i in range(start, end + 1)):
             return "aligned", span(path, index[start], index[end])
     if ref in REPLACEMENTS:
-        new, fragment = REPLACEMENTS[ref]
-        matches = [i for i, value in enumerate(contents(commit, new), 1) if fragment in value]
-        require(len(matches) == 1, f"Review replacement for {ref}")
-        return "reviewed", span(new, matches[0], matches[0])
+        new, *fragments = REPLACEMENTS[ref]
+        body = contents(commit, new)
+        anchors = []
+        for fragment in fragments:
+            matches = [i for i, value in enumerate(body, 1) if fragment in value]
+            require(len(matches) == 1, f"Review replacement for {ref}: {fragment}")
+            require(not anchors or anchors[-1] < matches[0], f"Review replacement order for {ref}")
+            anchors.append(matches[0])
+        return "reviewed", span(new, anchors[0], anchors[-1])
     return ("edited" if path in tree(commit) else "removed"), None
 
 
