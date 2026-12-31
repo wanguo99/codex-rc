@@ -1,6 +1,6 @@
 {
   "active": 7152,
-  "archive": "e78a94dccdf8e1f53a43316482bdc9305e57d74a",
+  "archive": "4edef10809828479aa4c53fe3390d596a00ffeeb",
   "batch": "ff23fea8d6d2488abcb3e72a2455af0f",
   "compound": [
     [
@@ -45,6 +45,7 @@
     "additional/paired": "24cc99f3fc1e068393e5926e0c472097b2e7d1b0dbef006d9132ed7d041add79",
     "blank-first/paired": "4eb761ab7368ba4c6d4d8585001dc726457e8e55d87febda7d3bb1d7140b034b",
     "order-check/paired": "f27ca617fd3b53a70dc8cbbcf4cadc358ac75492d7a44e69a9f793f712b68dfc",
+    "positions/paired": "24458cfe7633686c57eb1145447d437957a781685e731c3eea2130d9f8b6f3b3",
     "refresh-retry/paired": "ee146d2a2c8cddd5c4fd79df87e74cdd407991186d81e86ee6c7b4f2e56619e1",
     "supplement/paired": "afc2b130409303b66bdadb67c02cb70d069e423279f7282d58513cdf36a6d03b",
     "view-attachments": "12a3cd3d72e6733ac2ea4ec5e45e83552def43c3ca51a922c83401834d4cd211",
@@ -109,14 +110,14 @@
     },
     "W": {
       "A": {
-        "absent": 6975,
+        "absent": 6974,
         "gaps": {
           "R1": 1041,
           "R2": 2576,
-          "R3": 3358
+          "R3": 3357
         },
         "mixed": 2,
-        "partial": 177,
+        "partial": 178,
         "stopped": 2
       },
       "B": {
@@ -131,15 +132,15 @@
         "stopped": 0
       },
       "C": {
-        "absent": 6976,
+        "absent": 6975,
         "gaps": {
           "R1": 1041,
           "R2": 2576,
-          "R3": 3359
+          "R3": 3358
         },
-        "mixed": 2,
-        "partial": 176,
-        "stopped": 2
+        "mixed": 3,
+        "partial": 177,
+        "stopped": 3
       },
       "D": {
         "absent": 7118,
@@ -162,9 +163,9 @@
   },
   "states": {
     "extra-check-failed": 2,
-    "failed": 46,
+    "failed": 47,
     "not-run": 13,
-    "passed": 260,
+    "passed": 267,
     "tool-error": 1
   }
 }

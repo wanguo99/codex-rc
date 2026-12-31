@@ -57,6 +57,7 @@ INCREMENTS = {
         "web-contrast",
         "web-paging",
         "view-attachments",
+        "positions/paired",
     ),
     "020": ("paired/paired", "paging/paired"),
 }
@@ -194,7 +195,11 @@ def observations(name, matrix, pins, source):
 
 def render(names=BASE, version="018"):
     source = SOURCE.parent / version
-    revision = "e1be72eb980d812700917ab5a74e9ceff4b889d3" if version == "020" else ARCHIVED
+    revision = {
+        "018": ARCHIVED,
+        "019": "4edef10809828479aa4c53fe3390d596a00ffeeb",
+        "020": "e1be72eb980d812700917ab5a74e9ceff4b889d3",
+    }[version]
     archived(source, names, revision)
     pins = read_pins(ROOT / ("integration/batches/" + version + ".json"))
     matrix = checked(source / ("reading.json" if version == "020" else "matrix.json"))
