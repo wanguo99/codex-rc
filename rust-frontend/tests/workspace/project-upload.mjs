@@ -561,16 +561,24 @@ for (const waiting of [false, true])
           assert.equal(await toggle.isEnabled(), true)
         }
         const picker = await choose(page)
+        const target = targets.find((row) => row.id === 'east')
+        const revision = target.configRevision + 1
         await page.route(directory, async (route) => {
-          await current.promise
+          // A refresh that already read the old /targets must finish before
+          // the queued replacement can run. Hold only the new directory.
+          const replacing = await page.evaluate((value) => {
+            if (history.state?.codexRcOpenSession?.revision !== value) return false
+            window.heldReplacementDirectory = true
+            return true
+          }, revision)
+          if (replacing) await current.promise
           await route.fallback()
         })
-        const target = targets.find((row) => row.id === 'east')
-        target.configRevision++
+        target.configRevision = revision
         versions.west.epoch = 'west-after'
         ctx.publish()
         await page.waitForFunction(
-          (value) => history.state?.codexRcOpenSession?.revision === value,
+          (value) => history.state?.codexRcOpenSession?.revision === value && window.heldReplacementDirectory,
           target.configRevision,
         )
         assert.equal(await toggle.isDisabled(), true)

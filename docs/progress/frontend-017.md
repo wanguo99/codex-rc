@@ -241,3 +241,5 @@ PYTHONPATH=.local/fe017-b/backend:scripts .venv/bin/python -B \
 - 联调保留 B、D 组复验，重点在慢首页、用户原位重试和真实撤权分流。没有据此判定跨分支销号。
 
 与 252c8e5d 合并复核后，会话列表共 307/307，reliability-catalog 与 settings-focus 三核各 4/4，隔离构建与全部体积预算通过。
+
+[新版前端的分域复审与历史九项差距复测](frontend-017-coverage.md)

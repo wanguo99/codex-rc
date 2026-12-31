@@ -36,7 +36,10 @@ AUTH = "rust-frontend/src/auth/useWebSession.ts"
 CREATION = "rust-frontend/src/features/lifecycle/WorkspaceDialog.vue"
 CLOCK = "rust-frontend/src/SessionClock.vue"
 ROW = "rust-frontend/src/SessionRow.vue"
+PANEL = "rust-frontend/src/features/settings/AppearancePanel.vue"
 REPLACEMENTS = {
+    f"{PAGINATION}:72": (PAGINATION, "async function loadMore(page: CatalogPage"),
+    f"{PANEL}:324": (PANEL, 'ref="saveButton"'),
     # Active rows no longer need an intersection observer. All rows still
     # expose the same displayed time, selection and pending request state.
     f"{CLOCK}:28": (CLOCK, "observer.disconnect()"),
