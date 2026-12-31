@@ -1,0 +1,250 @@
+{
+  "batch": "2b450a0e0c374e45ac153ccc2fc7f278",
+  "pins": {
+    "feature/rust-rc-backend": "360fdc31871a7636568d6c8374f3cca6508ae89c",
+    "feature/rust-rc-frontend": "529256d7ae5b4dce1200e725f1a1b69c1feeed3e",
+    "feature/rust-rc-integration": "c796a9abaef1379198cc52ceaad19dde43af098d",
+    "main": "100b6b2e1348b8da89b2a4f709374295dc417a88"
+  },
+  "program": {
+    "binarySha256": "bdfb074740db0cf9d5e1577012bd54c713facd1a73c4f88d4525f6b67855f102",
+    "frontendSha256": "554523384ce16c733271dd1cc1dcc69c11b4d54dd31d692470aa91e26a233dcb",
+    "run": "20261231T230208Z-10e57f1dc665418ebcf66e65998b7e1f"
+  },
+  "reader": "833cc378487a02bf6fc63af1c74e0c0790106a59532810903619b9d7e95e4bdf",
+  "runs": [
+    {
+      "attempt": "d2f12615c7254179856bd419224e5d1f",
+      "clientExit": 1,
+      "driverState": "finished",
+      "files": {
+        "H091.py": "fe17511b2bb92565d16e786e44bb1b68c078d48ea230c54f13c432d27c201252",
+        "H101.py": "fe17511b2bb92565d16e786e44bb1b68c078d48ea230c54f13c432d27c201252",
+        "decision_086.py": "31f323365943227ddb9e99f7f0898fbcdb8a22e1212d834a4983913c6757fbe5",
+        "decision_086_adapter.py": "573df23753e2a26e20ccee85bef3dd5031f398fde5bfb8c77b060c57393c2c23",
+        "decision_086_probe.py": "58ae7c2749a167de0009fc3336ccadf67cb22d1431aeb6bc7c4f1582e5694018",
+        "decision_services.py": "b9c298b2a9985152b76a848981d2171b3f6bd0a64c2bf17e5ed97468b1978d32",
+        "reconcile_state.py": "a04e8e52070f62ee793a3a4ef2043eb3fe1b2eae598571b0dbe917495e7a6d34",
+        "restart_018.py": "3d54cae9f5e69004b3b8e00f0d5a37b343cf98da98e09c8673136133c2898810",
+        "target_019_service_probe.py": "fe17511b2bb92565d16e786e44bb1b68c078d48ea230c54f13c432d27c201252",
+        "test_rust_fleet_diagnostics.py": "1a1996b7703243e1ca61d479aa334b3031bdf9efccd1ad96840881408d15e485",
+        "test_rust_pending_revisions.py": "c33e0d018a68e46962ee2490d1092505fd426d36f8c8ab726f7d866faf21b991",
+        "test_rust_project_boundary.py": "7eee455ed1cf4ba902e4fae20e20615d72c98aec95b1aa806b1c3e158ed783ae",
+        "test_rust_workspace_frames.py": "9b70ca7482ad9815b9b0d5edff5d021d41371c6893e9a4bf0deba3b29acd56ae",
+        "transport_022.py": "f4969ed154fa1aaf2406481ac8453efe1a9bb2e967d1af4ce1b3f680c3e3fb98",
+        "transport_022_page.mjs": "858e8ecbfba6ccf715fe0e2d21f8312807fe91ac73cb4fb53dafc5e1cde8a7fa",
+        "transport_022_probe.py": "7249ba629c7817c9359a9d2e480d57f2823158250786533d1aa6dac4921f9a6f"
+      },
+      "observed": {
+        "exact": false,
+        "files": 0,
+        "heldSha256": null,
+        "opens": 0,
+        "operations": 0,
+        "page": {
+          "blocked": 0,
+          "browser": "158.0.8127.18",
+          "draft": false,
+          "drop": false,
+          "errors": 0,
+          "faults": 0,
+          "network": [],
+          "notice": "unknown",
+          "posts": [],
+          "progress": false,
+          "step": "select",
+          "stopped": false,
+          "xhr": []
+        },
+        "partial": 0,
+        "preserved": true,
+        "renames": 0,
+        "sameFile": false,
+        "start": 0,
+        "steer": 0,
+        "versionStable": true,
+        "writes": []
+      },
+      "probeExit": 0,
+      "result": "not-run",
+      "source": "7d7569b7ba461d595894d2ad69268da61edb4cde82a862b9eb9de931a30642f8",
+      "stdout": "30586b37c539345ecf4a22e9c0e663a41550673c11357028201e1e95869feb8d"
+    },
+    {
+      "attempt": "7cec7dcb86704a96a0f0193622dcf039",
+      "clientExit": 1,
+      "driverState": "failed",
+      "files": {
+        "H091.py": "fe17511b2bb92565d16e786e44bb1b68c078d48ea230c54f13c432d27c201252",
+        "H101.py": "fe17511b2bb92565d16e786e44bb1b68c078d48ea230c54f13c432d27c201252",
+        "decision_086.py": "31f323365943227ddb9e99f7f0898fbcdb8a22e1212d834a4983913c6757fbe5",
+        "decision_086_adapter.py": "573df23753e2a26e20ccee85bef3dd5031f398fde5bfb8c77b060c57393c2c23",
+        "decision_086_probe.py": "58ae7c2749a167de0009fc3336ccadf67cb22d1431aeb6bc7c4f1582e5694018",
+        "decision_services.py": "b9c298b2a9985152b76a848981d2171b3f6bd0a64c2bf17e5ed97468b1978d32",
+        "reconcile_state.py": "a04e8e52070f62ee793a3a4ef2043eb3fe1b2eae598571b0dbe917495e7a6d34",
+        "restart_018.py": "3d54cae9f5e69004b3b8e00f0d5a37b343cf98da98e09c8673136133c2898810",
+        "target_019_service_probe.py": "fe17511b2bb92565d16e786e44bb1b68c078d48ea230c54f13c432d27c201252",
+        "test_rust_fleet_diagnostics.py": "1a1996b7703243e1ca61d479aa334b3031bdf9efccd1ad96840881408d15e485",
+        "test_rust_pending_revisions.py": "c33e0d018a68e46962ee2490d1092505fd426d36f8c8ab726f7d866faf21b991",
+        "test_rust_project_boundary.py": "7eee455ed1cf4ba902e4fae20e20615d72c98aec95b1aa806b1c3e158ed783ae",
+        "test_rust_workspace_frames.py": "9b70ca7482ad9815b9b0d5edff5d021d41371c6893e9a4bf0deba3b29acd56ae",
+        "transport_022.py": "a00e811a4f28d563104d5f978f4434a655c042a187bc54485e1d3fd4ed8cda38",
+        "transport_022_page.mjs": "9cd367c7fbab9d9be6da481f47ea235d086d4ad9f9df600801b8c2ff5de2f2cf",
+        "transport_022_probe.py": "72837f8929f2ccc85802f586dcdcb983021f3e052946643c6192b86811b3a216"
+      },
+      "observed": {
+        "exact": false,
+        "files": 0,
+        "heldSha256": null,
+        "opens": 0,
+        "operations": 0,
+        "page": {
+          "blocked": 0,
+          "browser": "158.0.8127.18",
+          "controls": [
+            200
+          ],
+          "draft": false,
+          "drop": false,
+          "errors": 0,
+          "faults": 0,
+          "login": 200,
+          "network": [],
+          "notice": "unknown",
+          "posts": [],
+          "progress": false,
+          "selected": 200,
+          "step": "select",
+          "stopped": false,
+          "xhr": []
+        },
+        "partial": 0,
+        "preserved": true,
+        "renames": 0,
+        "sameFile": false,
+        "start": 0,
+        "steer": 0,
+        "versionStable": true,
+        "writes": []
+      },
+      "probeExit": 0,
+      "result": "not-run",
+      "source": "a435442d6678334996e47a274661aeed8d63a42502274b32dd8187a1d97c5b06",
+      "stdout": "8f8c8d17e505632149f8809627c17852f20ca6ff11f5b73f9aaac9c771cd59f4"
+    },
+    {
+      "attempt": "6889f3fe0c7644fabea9c92fe900f526",
+      "clientExit": 0,
+      "driverState": "repeat",
+      "files": {
+        "H091.py": "fe17511b2bb92565d16e786e44bb1b68c078d48ea230c54f13c432d27c201252",
+        "H101.py": "fe17511b2bb92565d16e786e44bb1b68c078d48ea230c54f13c432d27c201252",
+        "decision_086.py": "31f323365943227ddb9e99f7f0898fbcdb8a22e1212d834a4983913c6757fbe5",
+        "decision_086_adapter.py": "573df23753e2a26e20ccee85bef3dd5031f398fde5bfb8c77b060c57393c2c23",
+        "decision_086_probe.py": "58ae7c2749a167de0009fc3336ccadf67cb22d1431aeb6bc7c4f1582e5694018",
+        "decision_services.py": "b9c298b2a9985152b76a848981d2171b3f6bd0a64c2bf17e5ed97468b1978d32",
+        "reconcile_state.py": "a04e8e52070f62ee793a3a4ef2043eb3fe1b2eae598571b0dbe917495e7a6d34",
+        "restart_018.py": "3d54cae9f5e69004b3b8e00f0d5a37b343cf98da98e09c8673136133c2898810",
+        "target_019_service_probe.py": "fe17511b2bb92565d16e786e44bb1b68c078d48ea230c54f13c432d27c201252",
+        "test_rust_fleet_diagnostics.py": "1a1996b7703243e1ca61d479aa334b3031bdf9efccd1ad96840881408d15e485",
+        "test_rust_pending_revisions.py": "c33e0d018a68e46962ee2490d1092505fd426d36f8c8ab726f7d866faf21b991",
+        "test_rust_project_boundary.py": "7eee455ed1cf4ba902e4fae20e20615d72c98aec95b1aa806b1c3e158ed783ae",
+        "test_rust_workspace_frames.py": "9b70ca7482ad9815b9b0d5edff5d021d41371c6893e9a4bf0deba3b29acd56ae",
+        "transport_022.py": "a00e811a4f28d563104d5f978f4434a655c042a187bc54485e1d3fd4ed8cda38",
+        "transport_022_page.mjs": "baa36f92b27fcea95a6a7adb777b3ab6c4d0b03b44ffb4621bb58ba92bbb24c8",
+        "transport_022_probe.py": "72837f8929f2ccc85802f586dcdcb983021f3e052946643c6192b86811b3a216"
+      },
+      "observed": {
+        "exact": true,
+        "files": 2,
+        "heldSha256": "97eb39e6f0fb754d60677c47fc58038027025b6351fdc5887e54aea232a5e07b",
+        "opens": 2,
+        "operations": 0,
+        "page": {
+          "blocked": 0,
+          "browser": "158.0.8127.18",
+          "controls": [
+            200,
+            200,
+            200
+          ],
+          "distinctLoginVersion": true,
+          "draft": true,
+          "drop": true,
+          "errors": 0,
+          "faults": 0,
+          "login": 200,
+          "network": [
+            201,
+            409
+          ],
+          "notice": "conflict",
+          "posts": [
+            {
+              "matched": true,
+              "receipt": true,
+              "size": 11,
+              "socket": 4,
+              "status": 201
+            },
+            {
+              "matched": true,
+              "receipt": true,
+              "size": 131072,
+              "socket": 4,
+              "status": 201
+            },
+            {
+              "matched": true,
+              "receipt": true,
+              "size": 131072,
+              "socket": 3,
+              "status": 409
+            }
+          ],
+          "progress": true,
+          "selected": 200,
+          "step": "complete",
+          "stopped": true,
+          "xhr": [
+            11,
+            131072
+          ]
+        },
+        "partial": 0,
+        "preserved": true,
+        "renames": 2,
+        "sameFile": true,
+        "start": 0,
+        "steer": 0,
+        "versionStable": true,
+        "writes": [
+          [
+            [
+              0,
+              11,
+              11
+            ]
+          ],
+          [
+            [
+              0,
+              80889,
+              80889
+            ],
+            [
+              80889,
+              50183,
+              50183
+            ]
+          ]
+        ]
+      },
+      "probeExit": 0,
+      "result": "repeat",
+      "source": "d7a806af0f6f416af766abca8e86930664eaf8bdaaa2579898cd3fda7a870af9",
+      "stdout": "083fde2b80f0f2492d06c07cef20ea6cb2a037580993aa080f5d5c70e7179ca8"
+    }
+  ],
+  "versions": "662d6558bf9ceff4030176154259e303a75bf1b9aac63c6eb46dce54a09625e8"
+}

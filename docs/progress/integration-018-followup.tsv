@@ -273,3 +273,9 @@ IT445.089.L	INT-089 归档非法确认超时 定位	022	completed	A/B 过期非�
 IT445.089.R	INT-089 归档非法确认超时 复验	022	completed	两种次序 A/B 重现，C/D 404。合法未知四组均可读	../acceptance/022/integrity.md
 IT445.090.L	INT-090 一致空白设备 定位	022	completed	A/B 批次和成员设备全为空白时被接受	../acceptance/022/integrity.md
 IT445.090.R	INT-090 一致空白设备 复验	022	completed	两种次序 A/B 均 200，C/D 拒绝。单个设备不符四组均拒绝	../acceptance/022/integrity.md
+IT445.486.L	INT-086 受信来源与先导状态 定位	022	completed	临时入口未列受信来源，首轮登录码不明，外层 finished 不能证明已开始上传	../acceptance/022/transport.md
+IT445.486.R	INT-086 受信来源与先导状态 复验	022	completed	仅登记两个回环来源，登录成功。首轮重新读取为上传未运行	../acceptance/022/transport.md
+IT445.586.L	INT-086 H086 登录绑定 定位	022	completed	两个设备登录的目录版本不可混用，第二轮没有发出 H101	../acceptance/022/transport.md
+IT445.586.R	INT-086 H086 登录绑定 复验	022	completed	绑定浏览器当前 H086 后核实与建连端版本不同，进入真实上传	../acceptance/022/transport.md
+IT444.686.L	INT-086 B 应答头丢失 定位	022	completed	第二件页面一次发送，两段回环 TLS 入口收两次，实际成品先 201 后 409	../acceptance/022/transport.md
+IT444.686.R	INT-086 B 应答头丢失 复验	022	completed	核实仅一次打开和改名，页面仅显示第一件成功，第三件未发送。直连待验	../acceptance/022/transport.md
