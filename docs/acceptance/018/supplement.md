@@ -1,0 +1,20 @@
+# 018 补充复核
+
+[10 轮输入](additional/runs.json)及[逐条结果](additional/paired.jsonl)共 160 条，119 成功、17 失败、24 未执行。含双设备先导。另有一次[排序重放](order-check/paired.jsonl)和[对应流水](order-check/runs.json)，3 成功、1 失败。只比较同一提交、同一组合和同一输入，不合并为一次结果。
+
+|问题|输入和结果|判定边界|
+|---|---|---|
+|INT-024、025|C/D 三核双视口的 activity-earlier、activity-history 均完成，另有 Chromium 顺序核对。旧 creation-paths 12 次均止于 W10-019，未到目录回环。|旧读取期待保留空模型，与 INT-036 冲突。保留首败。在临时测试副本中要求仅有 valid-choice、展示名正确、无替身响应，目录检查和时限不变。重跑 12 场每次 17 个检查均完成，另有 12 个先导。没有将旧输入记为通过。|
+|INT-035|WebKit 的 A 桌面和触摸立即刷新均在 FE3.account.scope 失败。各有 11 次旧文档读取、1 次新文档待办、1 次历史回执、1 次发送确认，但 reload_pending_errors 和页面错误各 1。等回显再刷新均成功。B 两种时机均过。|计数相符不能抵消页面错误。Chromium 与后续版本分查[刷新对照](../019/refresh.md)。|
+|INT-040|开始把桌面逐项读取与触摸合跑，12 项在准备时拒绝。拆开后 C/D 的 Firefox 和 WebKit 触摸普通回执均过。桌面 C Firefox W09-226 漏排名标记 2.2.1.1.1，C WebKit 和 D 两核通过。|另一次 C Firefox 原样成功，Chromium 在 W09-227 重复排名记录 2.1.1.1.1，首次 Chromium 见[读取顺序](../019/refresh.md)。保留两个 2 值的不同位置，不能用普通回执或触摸验证替代桌面合并读取，也不能归入 INT-058。|
+|INT-043|B/D 旧夹具摘要拒绝，12 项未执行。原生脚本按旧顺序读回时 C/D 各一条失败，断言名称齐全但空闲窗口所在位置已变。|按 018 原生订阅顺序，B/C/D Chromium 双视口 18 条含先导均过。要求第三台接入前先证实空闲、卸载与再接入，退避仍核六次异常及 1、2、5、10、20 秒间隔。未核实所有失权组合。|
+
+[目录适配器](../../../integration/directory_018.py)只改测试断言，不改产品或响应。[订阅入口](../../../integration/discovery_018.py)固定四份脚本摘要，逐条比对先后顺序。两个入口沿用[成对复验](../../../integration/REPLAY.md)，以下为独立临时路径。
+
+```sh
+python -EsB integration/directory_018.py "$P18" "$M18" "$D/pages-filtered" --groups C D --engines chromium firefox webkit
+python -EsB integration/discovery_018.py "$P18" "$M18" "$D/subscriptions" --groups B C D --engines chromium
+python -EsB integration/replay.py "$P18" "$M18" "$D/reads" --groups C --cases ranks-reads --engines firefox chromium --views desktop
+```
+
+即使驱动返回非零也应保留当次输出，以 replay_evidence.py 核对，另建目录复验。

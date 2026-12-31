@@ -1,0 +1,97 @@
+{
+  "attempts": {
+    "blank-webkit": {
+      "attempt": "46a294871268435387319d8a919e3270",
+      "batch": "ff23fea8d6d2488abcb3e72a2455af0f",
+      "count": 12,
+      "journal": "5d693f087b514ff92b75fc9f3ade023adaced507ee470bb991742de053ac5113",
+      "source": "43bdaed9316e9b51350b0469802473a0ef50102f6b1acb9563401667da69f221",
+      "state": "finished",
+      "tools": {
+        "paired.py": "967eb7b86073328301f3bdb4101f3b7864374176bb88db7a77ac92252b094b21",
+        "replay.py": "df77778283606c8a70b67697c6a9c6d4f6b5438485a8c3dc75a416e516e09211",
+        "replay_refresh.py": "94d0ba57c1618e44b68e0170e31679cdb5edce37c4c3d97bae649275bd5b265f",
+        "replay_trace.mjs": "122cccd592964ea26b68001a6de1034af9735f46680ba4fe4a81e59c6edf0c4e",
+        "replay_trace.py": "36f72fe633cb2497fa3338f998e7d7f0faab8daa1ffef26e50bf2f78dba98406",
+        "rollup.py": "ac9c115035cb64a30059086e2ad86740a3cdf3f51e1d587d5516105cad8eb575"
+      }
+    },
+    "old-inputs": {
+      "attempt": "d8b0921cc0fc4013b4cb8112d1a5d2d2",
+      "batch": "ff23fea8d6d2488abcb3e72a2455af0f",
+      "count": 20,
+      "journal": "083b971f24f82718237ce71f99525331820c896c0a3660c6e953d403a4cf0058",
+      "source": "52ba2cc6f063df3061ca503fab6e922bd356d27aa80e9e2596e525e0d1c035b1",
+      "state": "finished",
+      "tools": {
+        "paired.py": "967eb7b86073328301f3bdb4101f3b7864374176bb88db7a77ac92252b094b21",
+        "replay.py": "df77778283606c8a70b67697c6a9c6d4f6b5438485a8c3dc75a416e516e09211",
+        "replay_refresh.py": "94d0ba57c1618e44b68e0170e31679cdb5edce37c4c3d97bae649275bd5b265f",
+        "replay_trace.mjs": "122cccd592964ea26b68001a6de1034af9735f46680ba4fe4a81e59c6edf0c4e",
+        "replay_trace.py": "36f72fe633cb2497fa3338f998e7d7f0faab8daa1ffef26e50bf2f78dba98406",
+        "rollup.py": "ac9c115035cb64a30059086e2ad86740a3cdf3f51e1d587d5516105cad8eb575"
+      }
+    },
+    "other-inputs": {
+      "attempt": "04dc7580588e41b2ae18a81ea29add36",
+      "batch": "ff23fea8d6d2488abcb3e72a2455af0f",
+      "count": 24,
+      "journal": "e49936794917f8d763da505511f5800f2d98f707cb0cbbe81a300c263d3d7877",
+      "source": "0bc60c3c4a01fffab8addcf3760131ae414ecd17b045545df4e20e2c54aa66c1",
+      "state": "finished",
+      "tools": {
+        "paired.py": "967eb7b86073328301f3bdb4101f3b7864374176bb88db7a77ac92252b094b21",
+        "replay.py": "df77778283606c8a70b67697c6a9c6d4f6b5438485a8c3dc75a416e516e09211",
+        "replay_refresh.py": "94d0ba57c1618e44b68e0170e31679cdb5edce37c4c3d97bae649275bd5b265f",
+        "replay_trace.mjs": "122cccd592964ea26b68001a6de1034af9735f46680ba4fe4a81e59c6edf0c4e",
+        "replay_trace.py": "36f72fe633cb2497fa3338f998e7d7f0faab8daa1ffef26e50bf2f78dba98406",
+        "rollup.py": "ac9c115035cb64a30059086e2ad86740a3cdf3f51e1d587d5516105cad8eb575"
+      }
+    },
+    "questions": {
+      "attempt": "79a984ca758b457fabe1f258a1d2cd61",
+      "batch": "ff23fea8d6d2488abcb3e72a2455af0f",
+      "count": 32,
+      "journal": "68c20ece67071aea6591292c7275d9d7b776bfd82eb645c7c4aadecf4aa1e8dc",
+      "source": "e73b1af792d4d3b80dcb50de3dc157d4f2327bb530773877231b3e3e8d24c21b",
+      "state": "finished",
+      "tools": {
+        "paired.py": "967eb7b86073328301f3bdb4101f3b7864374176bb88db7a77ac92252b094b21",
+        "replay.py": "df77778283606c8a70b67697c6a9c6d4f6b5438485a8c3dc75a416e516e09211",
+        "replay_refresh.py": "1e31193a725f627509b45ff6a1a2e3837722609de6c9a02ba16c96679a37a724",
+        "replay_trace.mjs": "122cccd592964ea26b68001a6de1034af9735f46680ba4fe4a81e59c6edf0c4e",
+        "replay_trace.py": "36f72fe633cb2497fa3338f998e7d7f0faab8daa1ffef26e50bf2f78dba98406",
+        "rollup.py": "ac9c115035cb64a30059086e2ad86740a3cdf3f51e1d587d5516105cad8eb575"
+      }
+    }
+  },
+  "batch": "ff23fea8d6d2488abcb3e72a2455af0f",
+  "groups": {
+    "A": {
+      "binarySha256": "50a7e36946989527beb813b768907f714469b3b7477819f95ec49f656f9bc223",
+      "frontendSha256": "e4bcd10e915f61e22f54d880be5cae090b69b7f921191fe61ebe44aca536c139",
+      "run": "20261231T184349Z-06629b5002e94f61a9e03e39faf49036"
+    },
+    "B": {
+      "binarySha256": "ea5e0cb73aa9abeb1274c9f84f56138f1efb235b6e14b483af557e190bccdbf0",
+      "frontendSha256": "e58fbe2b59d8f66620e5f0422a537c51830f4175a3f872c59ea5b0dfba6a0e92",
+      "run": "20261231T184629Z-d3b80afe1afa4f89b22c8714c4847a93"
+    },
+    "C": {
+      "binarySha256": "5b6be138faf786cd502d7264513cbe1152ad417982ab806c74dda877c0b32345",
+      "frontendSha256": "e4bcd10e915f61e22f54d880be5cae090b69b7f921191fe61ebe44aca536c139",
+      "run": "20261231T184929Z-e8b5c5682e944deaa5ebbfdbd98863a7"
+    },
+    "D": {
+      "binarySha256": "136e0167b25ec4e67d86dbdeac19f11f5856698ea9268c267773041208162b2d",
+      "frontendSha256": "e58fbe2b59d8f66620e5f0422a537c51830f4175a3f872c59ea5b0dfba6a0e92",
+      "run": "20261231T185504Z-cfdc9bc411db4120b1f9370efcfbcd61"
+    }
+  },
+  "pins": {
+    "feature/rust-rc-backend": "b00e167afdefe6ac8872d276bbf262981dcf5495",
+    "feature/rust-rc-frontend": "9e2d8e9ebec4aef3cee8b0ac226d046c4efa86be",
+    "feature/rust-rc-integration": "9a846d1a6a932b48ce7df7544fca30d7b62d404d",
+    "main": "100b6b2e1348b8da89b2a4f709374295dc417a88"
+  }
+}
