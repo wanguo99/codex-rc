@@ -46,7 +46,7 @@
 
 ## 开发与验收
 
-- [RC 双后端接入方案（Codex + OpenCode）](opencode-integration-plan.md)记录 Linux SSH 接入、模型配置、12 个开发阶段和验收条件。方案待实施，尚未运行验证。
+- [RC 双后端接入方案（Codex + OpenCode）](opencode-integration-plan.md)说明 Linux SSH 接入、无干扰配对、会话与轮次操作、共享账号配置权限和新旧客户端兼容。保留 12 个阶段，先验证协议，再冻结契约。方案待实施，尚未运行验证。
 - [Devtool 构建指南](build-framework.md)涵盖首次构建、任务与产物、断网缓存、候选和特性分支同步。固定来源和验证步骤见[四组联调](progress/build-matrix.md)。
 - [构建框架专项](progress/build-framework.md)记录原生 Devtool 入口的实施顺序、固定来源和分阶段验收。
 - [统一产品功能清单](product-inventory/README.md)按业务、页面、接口和验收条件检索，附[开发队列](product-inventory/reports/gaps.md)、[验证证据](product-inventory/reports/verification.md)与[维护规范](product-inventory/MAINTENANCE.md)。
