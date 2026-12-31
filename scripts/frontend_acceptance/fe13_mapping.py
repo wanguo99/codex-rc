@@ -18,6 +18,7 @@ from fe11_baseline import index, require, tree
 from fe11_snapshot import CURRENT, encoded
 from fe13_mapping_history import History, numbered
 from fe13_mapping_inventory import records, review
+from fe13_inventory import inventory_commit
 from fe13_mapping_repairs import repair_scopes
 from fe13_mapping_review import BOOTSTRAP, GAPS, SCOPE
 from fe13_mapping_sources import HISTORY, PRODUCT, Locations, check_checkout, contents, excerpt, unit_sites
@@ -96,7 +97,8 @@ def operations(features, interactions):
     details = {k: dict(v, transport=contracts[k]["transport"]) for k, v in calls.items()}
     for filename in ("api-v2.json", "events-v2.json"):
         require(
-            (ROOT / "docs" / filename).read_text().splitlines() == contents(CURRENT, "docs/" + filename),
+            (ROOT / "docs" / filename).read_text().splitlines()
+            == contents(inventory_commit(BOOK), "docs/" + filename),
             f"Contract changed {filename}",
         )
     api = json.loads((ROOT / "docs/api-v2.json").read_bytes())

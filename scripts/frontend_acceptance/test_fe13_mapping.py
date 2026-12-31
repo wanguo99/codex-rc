@@ -9,6 +9,8 @@ from unittest.mock import patch
 
 from fe11_baseline import index
 from fe11_features import records
+from fe13_inventory import previous_tables
+from matrix import BOOK
 from fe13_mapping import EXPORT, RUST, RUST_SNAPSHOTS, relations, statistics
 from fe13_mapping_candidate import compare_spans, locate
 from fe13_mapping_history import History, browser, service
@@ -138,8 +140,26 @@ class PublishedMapping(unittest.TestCase):
         self.assertEqual(self.rows["W23-003"]["transport"], ["P02", "T00", "T01"])
         for name, count in (("transport", "calls"), ("requires", "requires"), ("examples", "examples")):
             observed = Counter(x for row in self.active for x in row.get(name, []))
+            # Current H086 gained seven direct upload checks. Compare both
+            # sequences to their own inputs, including the frozen FE13.4 index.
+            old = previous_tables(BOOK)
+            historical = Counter(
+                op
+                for path, data in old.items()
+                if path.startswith("interactions/")
+                for row in map(json.loads, data.splitlines())
+                if row["id"] in self.rows and "stage" in self.rows[row["id"]]
+                for op in row[name]
+            )
+            self.assertEqual(observed, historical)
+            current = Counter(
+                op
+                for row in self.interactions.values()
+                if "stage" in self.rows[row["id"]]
+                for op in row[name]
+            )
             self.assertEqual(
-                observed, Counter({r["id"]: r[count] for r in records("mappings/operations.jsonl")})
+                current, Counter({r["id"]: r[count] for r in records("mappings/operations.jsonl")})
             )
 
 

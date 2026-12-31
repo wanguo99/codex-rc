@@ -26,8 +26,8 @@ class FrozenInventory(unittest.TestCase):
             self.assertEqual(verdict["verdict"], "仅静态核对")
             changed = review.coverage_changes(BOOK)
             self.assertIn("W18-565", changed)
-            if current in (review.BUILD16, review.MATRIX, review.DEVTOOL):
-                self.assertEqual(len(changed), 103)
+            if current in (review.BUILD16, review.MATRIX, review.DEVTOOL, review.RULES):
+                self.assertEqual(len(changed), 190 if current == review.RULES else 103)
                 source = (BOOK / "acceptance/feature.jsonl").read_bytes().splitlines()
                 self.assertEqual(
                     next(r for r in map(json.loads, source) if r["id"] == "F24-102")["verdict"], "部分验证"
@@ -40,6 +40,12 @@ class FrozenInventory(unittest.TestCase):
     def test_matrix_recovers_exact_build16_evidence_and_rejects_changed_tables(self):
         tables = {name: (BOOK / name).read_bytes() for name in frozen.names(BOOK)}
         current = review.inventory_commit(BOOK)
+        if current == review.RULES:
+            with self.assertRaisesRegex(ValueError, "Different 017"):
+                review._rules_inverse(tables | {"baseline.json": b"{}"})
+            tables = review._rules_inverse(tables)
+            self.assertEqual(frozen.digest(tables.items()), review.DEVTOOL_TABLES)
+            current = review.DEVTOOL
         if current == review.DEVTOOL:
             previous = review._matrix_inverse(tables, review.DEVTOOL)
             self.assertEqual(frozen.digest(previous.items()), review.MATRIX_TABLES)

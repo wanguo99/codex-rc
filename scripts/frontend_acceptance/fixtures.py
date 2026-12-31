@@ -282,6 +282,75 @@ def composer_modules(src: Path, text: str) -> str:
     return text
 
 
+def project_upload_ports(text: str) -> str:
+    """Translate frozen H101 fixtures only. Preserve source lines and all original assertions."""
+    changes = (
+        (
+            ".uploadProjectFile(ref, file, controller.signal,",
+            ".uploadProjectFile(ref, file, 'a'.repeat(64), controller.signal,",
+        ),
+        (
+            "return r.fulfill({ status: 201, json: { name, size: 24 } })",
+            "assert.equal(headers['x-rc-project-directory-version'], 'a'.repeat(64)); "
+            "return r.fulfill({ status: 201, json: { name, size: 24, projectDirectoryVersion: 'a'.repeat(64) } })",
+        ),
+        (
+            "this.response = { name: this.file.name, size: this.file.size }",
+            "this.response = { name: this.file.name, size: this.file.size, "
+            "projectDirectoryVersion: this.headers['X-RC-Project-Directory-Version'] }",
+        ),
+        # Invalid name, size and HTTP status must fail on their own, with a valid version.
+        (
+            "return r.fulfill({ status, json })",
+            "return r.fulfill({ status, json: status >= 400 ? json : { ...json, projectDirectoryVersion: 'a'.repeat(64) } })",
+        ),
+        # The controller now consumes the originally selected directory plus a per-file read.
+        (
+            "const allowed = Vue.ref(true)",
+            "const allowed = Vue.ref(true), original = { cwd: '/fixture/source', version: 'a'.repeat(64) }; "
+            "let directory = original",
+        ),
+        (
+            "(ref, file, signal, progress) =>",
+            "{ readProjectDirectory: async () => directory, uploadProjectFile: (ref, file, version, signal, progress) =>",
+        ),
+        (
+            "new Promise((resolve, reject) => records.push({ ref, file, signal, progress, resolve, reject })),",
+            "new Promise((resolve, reject) => records.push({ ref, file, signal, progress, resolve, reject })) }, "
+            "() => directory, () => false,",
+        ),
+        ("        cwd: '/fixture/source',", "        directory: original,"),
+        ("panel.confirm('/fixture/source')", "panel.confirm()"),
+        (
+            "panel.confirm(path)",
+            "directory = path && { ...original, cwd: path }; panel.confirm(); directory = original",
+        ),
+        (
+            "    log.push([records.length, clicks,",
+            "    await Vue.nextTick(); log.push([records.length, clicks,",
+        ),
+        ("    records.at(-1).reject(null)", "    await Vue.nextTick(); records.at(-1).reject(null)"),
+        ("    app.unmount()", "    await Vue.nextTick(); app.unmount()"),
+    )
+    # The progress row starts at preflight. Wait for actual XHR dispatch before driving it.
+    dispatch = (
+        ("await panel.getByText('1/3 · 第一项.bin').waitFor()", 1),
+        ("await panel.getByText('2/3 · 第二项.bin').waitFor()", 2),
+        ("await panel.getByText('第二项.bin').waitFor()", 3),
+        ("await p.locator('.project-upload-progress').waitFor()", 1),
+        ("await panel.waitFor()", 1),
+    )
+    changes += tuple(
+        (wait, wait + f"; await p.waitForFunction(() => window.records.length === {count})")
+        for wait, count in dispatch
+    )
+    for old, new in changes:
+        if text.count(old) != 1:
+            raise ValueError("Review project upload version fixture " + old)
+        text = text.replace(old, new)
+    return text
+
+
 def source_modules(source: Path, text: str) -> str:
     """Keep historical imports and line numbers intact outside this private replay."""
     if (source / "adapters/v2/operations.ts").is_file():
@@ -696,6 +765,9 @@ def adapt(tests: Path, *, original_reviews=False, drag_lifetime=False, interacti
                     original_driver, "await (await import('../../tools/held-pointer.mjs')).heldPointer(p)"
                 )
         if path.name == "uploads-project.test.mjs":
+            port = src / "ports/projectFiles.ts"
+            if port.is_file() and "projectDirectoryVersion" in port.read_text():
+                text = project_upload_ports(text)
             # WebKit's intercepted XHR can omit the File body. For this wire
             # check use the fixture's actual loopback HTTP receiver in all engines.
             receiver_changes = [

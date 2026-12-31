@@ -159,10 +159,15 @@ export async function guards(states, workbench, limited, choose, ready) {
       const request = route.request(),
         i = seen.length
       const name = decodeURIComponent(request.headers()['x-rc-file-name'])
+      const projectDirectoryVersion = request.headers()['x-rc-project-directory-version']
+      check('W16-178', projectDirectoryVersion, 'a'.repeat(64))
       seen.push([name, request.postDataBuffer().equals(files[i].buffer)])
       started.resolve()
       if (!i) await gate.promise
-      await route.fulfill({ status: 201, json: { name, size: files[i].buffer.length } })
+      await route.fulfill({
+        status: 201,
+        json: { name, size: files[i].buffer.length, projectDirectoryVersion },
+      })
     })
     await ready(page, open)
     await (await choose(page, true)).setFiles(files)
@@ -219,6 +224,7 @@ export async function identity(page, info) {
     const job = adapter.uploadProjectFile(
       { target: 't', epoch: 'e', threadId: 's' },
       new File(['abc'], 'isolated.txt'),
+      'a'.repeat(64),
       signal,
       (x) => progress.push(x),
     )

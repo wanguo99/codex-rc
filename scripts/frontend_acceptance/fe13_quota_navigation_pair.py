@@ -15,6 +15,31 @@ from plan_target import PlanTarget
 from single_target import run
 
 
+async def truncated_body(app, scope, receive, send, cut):
+    """Release real 200 headers and all but one body byte. Terminate only after the trigger."""
+    payload = bytearray()
+    finished = False
+
+    async def partial(message):
+        nonlocal finished
+        if message["type"] == "http.response.start":
+            assert message["status"] == 200 and not cut.is_set()
+            return await send(message)
+        assert message["type"] == "http.response.body" and not finished
+        payload.extend(message.get("body", b""))
+        assert len(payload) < 65536
+        if message.get("more_body"):
+            return
+        assert len(payload) > 1 and not cut.is_set()
+        await send(dict(message, body=bytes(payload[:-1]), more_body=True))
+        await asyncio.wait_for(cut.wait(), timeout=9)
+        await asyncio.sleep(0.06)
+        finished = True
+
+    await app(scope, receive, partial)
+    assert finished
+
+
 class QuotaTarget(PlanTarget):
     def __init__(self, home, case):
         super().__init__(home)
@@ -57,23 +82,8 @@ class QuotaTarget(PlanTarget):
                 if self.reads != 1:
                     return await app(scope, receive, send)
 
-                payload = bytearray()
-
-                async def partial(message):
-                    if message["type"] == "http.response.start":
-                        assert message["status"] == 200 and not self.cut.is_set()
-                        return await send(message)
-                    assert message["type"] == "http.response.body"
-                    payload.extend(message.get("body", b""))
-                    if message.get("more_body"):
-                        return
-                    assert 1 < len(payload) < 65536 and not self.cut.is_set()
-                    await send(dict(message, body=bytes(payload[:-1]), more_body=True))
-                    await asyncio.wait_for(self.cut.wait(), timeout=9)
-                    await asyncio.sleep(0.06)
-                    self.truncated += 1
-
-                return await app(scope, receive, partial)
+                await truncated_body(app, scope, receive, send, self.cut)
+                self.truncated += 1
 
             return serve(controlled, listener, cert, key)
 

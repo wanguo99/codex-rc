@@ -1,5 +1,6 @@
 // No API response replacement. Change only the isolated upstream, using a fixed sequence of fixture events.
 import assert from 'node:assert/strict'
+import { setTimeout as delay } from 'node:timers/promises'
 import { writeFileSync } from 'node:fs'
 import { api, narrow, origin, password, login, button, check, fixture, pair } from './registry_fixture.mjs'
 import { reader, signal } from './plan_fixture.mjs'
@@ -8,6 +9,8 @@ const variant = process.env.RC_FE13_BLANK_CASE
 const eventsPath = process.env.RC_FE13_BLANK_EVENTS
 const cancelReload = process.env.RC_FE13_CANCEL_RELOAD === '1'
 const holdBody = process.env.RC_FE13_LIMITS_BODY === '1'
+const reconnect = process.env.RC_FE13_QUOTA_RECONNECT === '1'
+delete process.env.RC_FE13_QUOTA_RECONNECT
 delete process.env.RC_FE13_BLANK_CASE
 delete process.env.RC_FE13_BLANK_EVENTS
 delete process.env.RC_FE13_CANCEL_RELOAD
@@ -44,6 +47,21 @@ let cancelling = false
 async function observe(page) {
   if (holdBody) {
     let held
+    page.on('websocket', (ws) => {
+      if (!ws.url().endsWith('/events')) return
+      ws.once('framereceived', () => {
+        if (!events.reloadStarted) events.connections = (events.connections ?? 0) + 1
+      })
+      ws.once('close', () => {
+        if (cancelling) events.disconnected = (events.disconnected ?? 0) + 1
+      })
+    })
+    page.on('request', (req) => {
+      if (events.reloadStarted || !req.url().endsWith('/limits')) return
+      const index = (events.quotaReads ?? 0) + 1
+      events.quotaReads = index
+      events['quotaAt' + index] = Math.round(performance.now())
+    })
     page.on('response', (r) => {
       const q = r.request()
       if (!held && q.method() === 'GET' && r.url() === base + '/limits' && !events.confirmedSend) {
@@ -144,11 +162,30 @@ async function cancelFirstReload(page, thread, targetId, count) {
   }
   page.on('request', collect)
   try {
-    const pending = urls.map((url) => page.waitForResponse((r) => r.url() === url && fresh.has(r.request())))
+    const freshRead = (url) => page.waitForResponse((r) => r.url() === url && fresh.has(r.request()))
+    // Keep all four original 10 s checks unless running the independent disconnect control.
+    const pending = (reconnect ? urls.slice(0, 3) : urls).map(freshRead)
     const [responses] = await Promise.all([
       Promise.all(pending),
       page.evaluate(() => window.location.reload()),
     ])
+    if (reconnect) {
+      await delay(events.quotaAt1 + 29500 - performance.now())
+      check(
+        'W20-057/066',
+        events.connections === 2 &&
+          events.disconnected === 1 &&
+          events.quotaReads === 1 &&
+          events.limitsInterrupted === 1 &&
+          events.installed === 1 &&
+          !events.pagehide &&
+          count(messages) === 1,
+        '首次导航取消且实时连接断开后，原文档已重连，29.5 秒内没有第二次额度读取或消息写入',
+      )
+      responses.push(await freshRead(urls[3]))
+      events.quotaInterval = events.quotaAt2 - events.quotaAt1
+      assert.ok(events.quotaReads === 2 && events.quotaInterval >= 30000)
+    }
     assert.ok(
       responses.every(
         (r) => r.ok() && !r.headers()['x-rc-stub'] && r.request().headers()['x-rc-device'] === device,
@@ -185,6 +222,13 @@ async function run(page, writes, activate) {
   device = (await login(page, 'admin', password, activate)).deviceId
   const target = (await (await initial).json()).items[0]
   base = api + 'targets/' + encodeURIComponent(target.id)
+  let freshDocument = false
+  const pending = new Set()
+  page.on('request', (q) => {
+    if (q.method() !== 'GET' || q.url() !== base + '/pending') return
+    if (freshDocument) pending.add(q)
+    else events.priorPendingRequests = (events.priorPendingRequests ?? 0) + 1
+  })
   const create = base + '/threads',
     dirs = base + '/directories',
     tree = base + '/directory-tree'
@@ -443,14 +487,36 @@ async function run(page, writes, activate) {
       events.reloadHistoryRequests++
     }
   }
-  page.once('framenavigated', () => page.on('request', collect))
+  page.once('framenavigated', () => {
+    freshDocument = true
+    page.on('request', collect)
+  })
   reloading = true
   events.reloadStarted++
-  const loaded = await read(
-    (url, q) => third.isHistory(url) && afterReload.has(q),
-    () => page.reload(),
+  const [loaded, index] = await Promise.all([
+    read(
+      (url, q) => third.isHistory(url) && afterReload.has(q),
+      () => page.reload(),
+    ).then((result) => {
+      events.reloadHistoryReceived++
+      return result
+    }),
+    page.waitForResponse((r) => pending.has(r.request())),
+  ])
+  const snapshot = await index.json()
+  events.freshPendingRequests = pending.size
+  check(
+    'INT-035.pending',
+    events.priorPendingRequests > 0 &&
+      index.ok() &&
+      !index.headers()['x-rc-stub'] &&
+      index.request().headers()['x-rc-device'] === device &&
+      snapshot.targetId === target.id &&
+      snapshot.epoch === epoch &&
+      snapshot.complete &&
+      snapshot.items.length === 0,
+    '刷新后新文档独立读取授权待办索引，设备、目标和代次匹配，未借用旧页面在途响应',
   )
-  events.reloadHistoryReceived++
   reloading = false
   page.off('request', collect)
   await third.heading.waitFor()

@@ -27,13 +27,23 @@ DEVTOOL = "315a1e8b986f4692015035fe19a591ed0c86f46a"
 DEVTOOL_PRODUCT = "d8721926060150c428c76cb769e4542869a39e96"
 DEVTOOL_LIVE = "4732f4321cbc41676ae2e4feca103466fb850250dbc2bd3c77866cfd3f62cb36"
 DEVTOOL_TABLES = "38ddbbaf100ee64306faea8d7790bc4f644b4f08a8f664d7a9fbc64b2cd49c11"
+RULES = "8e1e7347c34440738a87baf6ce4a6781f71cebd7"
+RULES_LIVE = "dbeb81208aa5ef90586f51d8bbf0cdcaa33ad3e9b8818e8d264e37aa12cd59f7"
+RULES_TABLES = "018cb465ea2a1a5bdc5d554f1e63b40e2727ab43cd56eec420a78a2deef4ea99"
 BASELINES = {
+    "268bc8db2a1a0fb4d52acd67df9a0789a8d354f6": RULES,
     "d73e40869623939a7471bf6794d63bc7ce0b801a": ORIGIN,
     "1378274c79be16a20d3456afa83244b7e8a544a0": BUILD16,
     "d50dab5d1868baece4c38c791106b32256c03dd8": MATRIX,
     "fb2be9e61fe90ee7ecae5caa1908bdd90560d9e4": DEVTOOL,
 }
-INVENTORIES = {frozen.LIVE: ORIGIN, BUILD16_LIVE: BUILD16, MATRIX_LIVE: MATRIX, DEVTOOL_LIVE: DEVTOOL}
+INVENTORIES = {
+    frozen.LIVE: ORIGIN,
+    BUILD16_LIVE: BUILD16,
+    MATRIX_LIVE: MATRIX,
+    DEVTOOL_LIVE: DEVTOOL,
+    RULES_LIVE: RULES,
+}
 DEFINITION_COUNT = 310
 MAIN_INPUTS = ("docs/product-inventory", "frontend", "backend", "docs/api-v2.json", "docs/events-v2.json")
 
@@ -67,8 +77,11 @@ def inventory_commit(book):
 
 def build16_definitions(data, commit):
     records = list(map(json.loads, data.splitlines()[DEFINITION_COUNT:]))
-    expected = {BUILD16: 25, MATRIX: 26, DEVTOOL: 27}.get(commit)
-    require(len(records) == expected and len({r["id"] for r in records}) == 23, "Unexpected BUILD-16 changes")
+    expected = {BUILD16: 25, MATRIX: 26, DEVTOOL: 27, RULES: 149}.get(commit)
+    require(
+        len(records) == expected and len({r["id"] for r in records}) == (119 if commit == RULES else 23),
+        "Unexpected BUILD-16 changes",
+    )
     return records
 
 
@@ -160,12 +173,59 @@ def _restore_scope(result):
         result[path] = b"".join(lines)
 
 
+def _rules_inverse(inputs):
+    """Restore the signed-off FE13 input without Git or a second product inventory."""
+    require(frozen.digest(inputs.items()) == RULES_TABLES, "Different 017 tables")
+    records = build16_definitions(inputs["changes/definitions.jsonl"], RULES)
+    prior = {}
+    for entry in reversed(records[27:]):
+        prior.setdefault(entry["id"], {}).update(entry["prior"])
+    result = inputs.copy()
+    for name, data in inputs.items():
+        if (
+            not name.startswith(("features/", "interactions/", "acceptance/"))
+            and name != "contracts/web.jsonl"
+        ):
+            continue
+        lines = data.splitlines(keepends=True)
+        for i, line in enumerate(lines):
+            row = json.loads(line)
+            if name.startswith("acceptance/"):
+                if row["id"] in prior and "previous" in row:
+                    lines[i] = frozen.encoded(row["previous"])
+            elif row["id"] in prior:
+                row.update(prior[row["id"]])
+                if row.get("revision") is None:
+                    row.pop("revision", None)
+                lines[i] = frozen.encoded(row)
+        result[name] = b"".join(lines)
+    # These contract and association rows are not in the definition log.
+    changes = Path(__file__).with_name("fe13_prior_017.jsonl")
+    for change in map(json.loads, changes.read_bytes().splitlines()):
+        name = change["table"]
+        lines = result[name].splitlines(keepends=True)
+        if "keep" in change:
+            lines = lines[: change["keep"]]
+        else:
+            i = change["line"] - 1
+            row = json.loads(lines[i])
+            for field in change.get("remove", []):
+                del row[field]
+            lines[i] = frozen.encoded(row | change["previous"])
+        result[name] = b"".join(lines)
+    require(frozen.digest(result.items()) == DEVTOOL_TABLES, "Different pre-017 tables")
+    return result
+
+
 @cache
 def previous_tables(book):
     commit = inventory_commit(book)
     if commit == ORIGIN:
         return frozen.live_tables(book)
     inputs = {name: (book / name).read_bytes() for name in frozen.names(book)}
+    if commit == RULES:
+        inputs = _rules_inverse(inputs)
+        commit = DEVTOOL
     if commit == DEVTOOL:
         inputs = _matrix_inverse(inputs, DEVTOOL)
     if commit in (MATRIX, DEVTOOL):
@@ -198,5 +258,5 @@ def coverage_changes(book):
     require(not early.keys() & late.keys(), "Unexpected overlapping changes")
     changed = early.keys() | late.keys()
     records = build16_definitions((book / "changes/definitions.jsonl").read_bytes(), commit)
-    changed.update(r["id"] for r in records)
+    changed.update(r["id"] for r in records if r["id"].startswith(("F", "W")))
     return changed

@@ -9,19 +9,23 @@ from fe13_inventory import (
     MATRIX,
     MATRIX_PRODUCT,
     ORIGIN,
+    RULES,
     build16_definitions,
     inventory_commit,
     previous_tables,
 )
-from fe13_mapping_sources import excerpt
+from fe13_mapping_sources import contents, excerpt
 from matrix import BOOK
 
 
 def records(pattern):
-    """Keep FE13.4 pinned. Contract and review inputs outside the frozen tables are unchanged."""
+    """Keep FE13.4 pinned, including ownership and review metadata."""
     frozen = previous_tables(BOOK)
     for path in sorted(BOOK.glob(pattern)):
         key = path.relative_to(BOOK).as_posix()
+        if key in ("mappings/operations.jsonl", "mappings/review.jsonl"):
+            yield from map(json.loads, contents(ORIGIN, "docs/product-inventory/" + key))
+            continue
         data = frozen[key] if key in frozen else path.read_bytes()
         yield from map(json.loads, data.splitlines())
 
@@ -38,8 +42,9 @@ def review(book):
     old = previous_tables(book)
     definitions = build16_definitions((book / "changes/definitions.jsonl").read_bytes(), commit)
     updates = defaultdict(dict)
-    edited = {r["id"] for r in definitions}
+    edited = {r["id"] for r in definitions if r["id"].startswith(("F", "W"))}
     changed_refs = 0
+    superseded = []
     for prefix in sorted({key[:3] for key in edited}):
         group = "features" if prefix.startswith("F") else "interactions"
         file = f"{group}/{prefix}.jsonl"
@@ -53,7 +58,9 @@ def review(book):
                 for ref in item.get(field, []):
                     if ref in before[key].get(field, []):
                         continue
-                    require(excerpt(item["revision"], ref) == excerpt(commit, ref), f"Review {key} {ref}")
+                    if excerpt(item["revision"], ref) != excerpt(commit, ref):
+                        superseded.append((key, ref))
+                        updates[key].setdefault("historicalReferences", []).append(ref)
                     changed_refs += 1
 
     for name, field in (
@@ -67,7 +74,7 @@ def review(book):
 
     base = json.loads((book / "baseline.json").read_bytes())
     revisions = {base["revieweeeaea9b"]}
-    if commit in (MATRIX, DEVTOOL):
+    if commit in (MATRIX, DEVTOOL, RULES):
         revisions.add(MATRIX_PRODUCT)
     moved = revised = 0
     for link in current("sources/relocations.jsonl"):
@@ -75,14 +82,34 @@ def review(book):
             continue
         source = excerpt(base[link["origin"]], link["source"])
         target = excerpt(link["revision"], link["current"])
-        require(target == excerpt(commit, link["current"]), "Stale BUILD-16 location")
+        stale = target != excerpt(commit, link["current"])
+        if stale:
+            superseded.append((link["revision"], link["current"]))
         require(link["kind"] == ("区间移动" if source == target else "改写区间"), "Unreviewed relocation")
         moved += source == target
         revised += source != target
         for key in link["items"]:
-            updates[key].setdefault("relocations", []).append({k: v for k, v in link.items() if k != "items"})
-    expected = (23, 305, 185, 4) if commit in (MATRIX, DEVTOOL) else (23, 301, 184, 4)
-    require((len(edited), changed_refs, moved, revised) == expected, "Review BUILD-16 source coverage")
+            updates[key].setdefault("historicalRelocations" if stale else "relocations", []).append(
+                {k: v for k, v in link.items() if k != "items"}
+            )
+    # Changed excerpts remain historical pointers. Require the exact reviewed set.
+    if commit == RULES:
+        from hashlib import sha256
+
+        fingerprint = sha256(json.dumps(sorted(superseded)).encode()).hexdigest()
+        require(
+            fingerprint == "3f039f8f539c4a9ad64cf3cd286d9b3445643f2dc6a6f89f7a9bd6a06481f55d",
+            f"Review superseded excerpts {fingerprint}",
+        )
+    else:
+        require(not superseded, "Review source changes")
+    expected = (23, 305, 185, 4) if commit in (MATRIX, DEVTOOL, RULES) else (23, 301, 184, 4)
+    if commit == RULES:
+        expected = (111, 490, 185, 4)
+    require(
+        (len(edited), changed_refs, moved, revised) == expected,
+        f"Review source coverage {len(edited)} {changed_refs} {moved} {revised}",
+    )
     return dict(
         commit=commit, edited=sorted(edited), changedReferences=changed_refs, moved=moved, revised=revised
     ), dict(updates)

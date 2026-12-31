@@ -100,3 +100,9 @@ PLAYWRIGHT_BROWSER=chromium node --test --test-concurrency=1 tests/fe13/{baselin
 PLAYWRIGHT_BROWSER=chromium node tests/swipe-boundaries.mjs
 PLAYWRIGHT_BROWSER=chromium node --test --test-concurrency=1 --test-name-pattern='^session menu: mobile|^session menu: a short|^session menu: empty|^chat: (jump|unread|rolling live|fullscreen|returning to cached|sending across|flowchart|historical flowcharts)|^large raster|^history shows multiple|^image viewer' tests/workspace/{reading,chat-refresh,session-menu}.mjs tests/commercial-ui/composer.test.mjs
 ```
+
+## 清单与历史验收入口
+
+原验收副本仅接受 315a1e8b 及以前的清单，017 合并后 test_fe13_inventory 首测 6 项有 3 项拒绝。现核对主线原版、服务、清单、HTTP 和事件树，使用 changes/definitions 的 prior 字段及少量原表差异复原历史摘要，保留无 Git 导出自检。H086 由 581 增至 588 条直接引用，历史矩阵和当前清单分别验证。联调 017 的契约变更使 24 条源码引用和 51 条旧迁移定位的摘录发生变化，按固定提交留在历史字段，不升级证据。159 个 FE13 脚本测试及 fe13_mapping.py --check 通过。旧上传用例首次 6/10，测试副本按新目录端口和真实派发阶段适配后，各内核 10/10。未改冻结题目。
+
+INT-035 验收改为按新文档实际发出的 H070 对象核对，保留收到发送回执后立即刷新和回显后刷新两条路径，三核双视口共 12/12。INT-060 保留原时限不通过的证据。发生真实连接中断时 Firefox 两个视口未在 10 秒内恢复额度，另行观察约 39 秒出现第二读，消息无重放。该观察不能替代原检查。

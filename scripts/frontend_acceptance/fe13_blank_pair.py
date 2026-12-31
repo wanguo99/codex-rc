@@ -19,6 +19,7 @@ from unittest.mock import patch
 from uuid import UUID, uuid4
 
 import runtime_pair_targets
+from fe13_quota_navigation_pair import truncated_body
 from plan_target import PlanTarget, READS
 from rust_fixture import ACTIVE, SAVED
 from single_target import run
@@ -212,7 +213,9 @@ class BlankTarget(PlanTarget):
         )
 
 
-def delay_reload(host, milliseconds, hold_limits, observed, cancel_first=False, *, hold_body=False):
+def delay_reload(
+    host, milliseconds, hold_limits, observed, cancel_first=False, *, hold_body=False, cut_body=False
+):
     """Control the first navigation and the timing of one real limits read."""
     serve = runtime_pair_targets.serve
     reloading = asyncio.Event()
@@ -225,6 +228,12 @@ def delay_reload(host, milliseconds, hold_limits, observed, cancel_first=False, 
                 return await app(scope, receive, send)
             path = scope["path"]
             if path == "/" and host.calls("turn/start"):
+                # Reconnection also checks the static entry with credentials omitted.
+                # This fetch must neither trip nor satisfy a document navigation gate.
+                headers = dict(scope["headers"])
+                if headers.get(b"sec-fetch-dest") == b"empty" and b"cookie" not in headers:
+                    observed["entryReads"] = observed.get("entryReads", 0) + 1
+                    return await app(scope, receive, send)
                 observed["reloads"] += 1
                 if observed["reloads"] == 1 or not cancel_first:
                     reloading.set()
@@ -238,6 +247,12 @@ def delay_reload(host, milliseconds, hold_limits, observed, cancel_first=False, 
                 hold_limits and path.endswith("/limits") and not reloading.is_set() and not observed["held"]
             ):
                 return await app(scope, receive, send)
+
+            if cut_body:
+                observed["held"] += 1
+                await truncated_body(app, scope, receive, send, reloading)
+                observed["truncated"] = 1
+                return
 
             async def after_reload(message):
                 if message["type"] == "http.response.start" and not observed["held"]:
@@ -275,10 +290,23 @@ def main():
     hold.add_argument(
         "--hold-limits-body", action="store_true", help="Release 200 headers and delay only the limits body"
     )
+    hold.add_argument(
+        "--cut-limits-body",
+        action="store_true",
+        help="Truncate the first H064 body during cancelled navigation",
+    )
+    parser.add_argument(
+        "--observe-reconnect", action="store_true", help="Separate WSS disconnect and 30 s quota gate probe"
+    )
     args = parser.parse_args()
+    if args.observe_reconnect and not args.cut_limits_body:
+        parser.error("The reconnect probe requires --cut-limits-body")
+    if args.cut_limits_body and not args.cancel_reload:
+        parser.error("The interrupted read requires --cancel-reload")
+    hold_body = args.hold_limits_body or args.cut_limits_body
     if args.reload_ms < 0:
         parser.error("Use a non-negative reload delay")
-    hold_limits = args.hold_limits or args.hold_limits_body
+    hold_limits = args.hold_limits or hold_body
     if args.cancel_reload and (args.case != "immediate" or not hold_limits):
         parser.error("The cancelled navigation needs --case immediate with a held limits read")
     if not __debug__:
@@ -290,7 +318,8 @@ def main():
         events = home / "blank-events.json"
         env = {"RC_FE13_BLANK_CASE": args.case, "RC_FE13_BLANK_EVENTS": str(events)}
         env["RC_FE13_CANCEL_RELOAD"] = str(int(args.cancel_reload))
-        env["RC_FE13_LIMITS_BODY"] = str(int(args.hold_limits_body))
+        env["RC_FE13_LIMITS_BODY"] = str(int(hold_body))
+        env["RC_FE13_QUOTA_RECONNECT"] = str(int(args.observe_reconnect))
         report = StringIO()
         passed = False
         timing = dict(delayMs=args.reload_ms, reloads=0, held=0)
@@ -299,7 +328,13 @@ def main():
         slow = args.reload_ms or hold_limits
         timing_scope = (
             delay_reload(
-                host, args.reload_ms, hold_limits, timing, args.cancel_reload, hold_body=args.hold_limits_body
+                host,
+                args.reload_ms,
+                hold_limits,
+                timing,
+                args.cancel_reload,
+                hold_body=hold_body,
+                cut_body=args.cut_limits_body,
             )
             if slow
             else nullcontext()
@@ -309,6 +344,8 @@ def main():
                 asyncio.run(run(home, None, args.narrow, lambda _: host, "fe13_blank_pair.mjs"))
             if slow:
                 assert timing["held"] == int(hold_limits)
+                if args.cut_limits_body:
+                    assert timing["truncated"] == 1
                 if args.cancel_reload:
                     assert timing["reloads"] == 2 and timing["cancelled"] == 1
                 else:
