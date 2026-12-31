@@ -75,11 +75,13 @@ export function useLifecycle(
     if (!journal.knows(origin, result.id)) return false
     const entry = pendingEntry(origin, result.id)
     if (entry?.action && result.action && entry.action !== result.action) return false
+    const receipt = entry?.batchId ? batches.value.get(batchKey(entry, entry.batchId)) : undefined
+    // An individual history record cannot verify the original batch or release its lock.
+    if (receipt?.checking || receipt?.unverifiable) return false
     const settled = record(origin, result)
-    if (settled && entry?.batchId) {
-      const receipt = batches.value.get(batchKey(entry, entry.batchId))
-      const item = receipt?.results.find(
-        (item) => item.threadId === entry.threadId && sameOperationId(item.id, result.id),
+    if (settled && receipt) {
+      const item = receipt.results.find(
+        (item) => item.threadId === origin.threadId && sameOperationId(item.id, result.id),
       )
       if (item && !batchItemSettled(item)) {
         item.state = result.state
@@ -127,8 +129,10 @@ export function useLifecycle(
         if (batchId) {
           const key = batchKey(entry, batchId)
           const batch = batches.value.get(key)
-          if (batch) await checkBatch(key)
-          const member = batch?.results.find(
+          if (!batch) return { id, state: 'unknown' }
+          await checkBatch(key)
+          if (batch.checking || batch.unverifiable) return { id, state: 'unknown' }
+          const member = batch.results.find(
             (item) => item.threadId === entry.threadId && sameOperationId(item.id, id),
           )
           if (

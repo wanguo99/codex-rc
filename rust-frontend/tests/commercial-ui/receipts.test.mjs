@@ -379,7 +379,7 @@ for (const reviewed of [false, true]) {
   })
 }
 
-for (const outcome of ['partial', 'rejected', 'ambiguous']) {
+for (const outcome of ['partial', 'rejected', 'ambiguous', 'history before 404', 'history after 404']) {
   test('one batch ID survives a missing receipt · ' + outcome, async () => {
     await withWorkspaceFixture(async (ctx) => {
       const { page, created, row, versions, publish } = ctx
@@ -392,6 +392,8 @@ for (const outcome of ['partial', 'rejected', 'ambiguous']) {
       const posts = [],
         reads = []
       let reveal = false
+      let heldRead
+      let memberState = 'unknown'
       await page.route('**/targets/west/batch', (route) => {
         posts.push(route.request().postDataJSON())
         return outcome === 'rejected'
@@ -404,12 +406,13 @@ for (const outcome of ['partial', 'rejected', 'ambiguous']) {
                 nextAction: 'correct',
               },
             })
-          : hidden(route, outcome === 'partial' ? 404 : 422)
+          : hidden(route, outcome === 'ambiguous' ? 422 : 404)
       })
-      await page.route('**/targets/west/batches/*', (route) => {
+      await page.route('**/targets/west/batches/*', async (route) => {
         reads.push(route.request().url())
         const { batchId, action, connectionEpoch: epoch, items } = posts[0]
-        const outcomes = { accepted: 'confirmed', unknown: 'unknown', skipped: 'skipped' }
+        const outcomes = { accepted: 'confirmed', unknown: memberState, skipped: 'skipped' }
+        if (heldRead) await heldRead.promise
         if (!reveal) return hidden(route)
         return route.fulfill({
           json: {
@@ -469,15 +472,53 @@ for (const outcome of ['partial', 'rejected', 'ambiguous']) {
       assert.equal(await select('unknown').isEnabled(), false)
       // INT-042: a later 404 cannot promote the last accepted subset to a trusted receipt.
       reveal = false
-      await button(region, '核对批次').click()
       const missing = region.getByRole('alert')
+      if (outcome === 'history before 404') heldRead = Promise.withResolvers()
+      try {
+        await Promise.all([
+          page.waitForRequest('**/targets/west/batches/' + batchId),
+          button(region, '核对批次').click(),
+        ])
+        if (outcome.startsWith('history')) {
+          if (!heldRead) await missing.waitFor()
+          const member = items.find((item) => item.threadId === 'batch-unknown')
+          memberState = 'confirmed'
+          ctx.commandRecords.push({
+            targetId: 'west',
+            threadId: member.threadId,
+            operationId: member.operationId,
+            action: 'archive',
+            state: memberState,
+            reviewed: false,
+          })
+          await button(page, '关闭批量管理').click()
+          await ctx.openFullManagement('待归档 unknown')
+          await button(ctx.menu, '核对管理操作').click()
+          const history = page.getByRole('dialog', { name: '会话操作记录' })
+          const record = history.locator('.operation-history-item').filter({ hasText: member.operationId })
+          await record.getByText('已确认', { exact: true }).waitFor()
+          await button(history, '关闭操作记录').click()
+          await button(page, '批量管理').click()
+          await page.getByLabel('批量操作', { exact: true }).selectOption('archive')
+        }
+      } finally {
+        heldRead?.resolve()
+        heldRead = undefined
+      }
       await missing.waitFor()
       assert.equal(await missing.innerText(), '无法核实批次，请人工核对')
       assert.equal(await region.locator('li,[role=status]').count(), 0)
       assert.equal(await select('unknown').isEnabled(), false)
+      assert.equal(await button(region, '核对批次').isEnabled(), true)
       reveal = true
       await button(region, '核对批次').click()
       await region.getByText(/待归档 accepted · 已确认/).waitFor()
+      if (memberState === 'confirmed') {
+        await region.getByText(/已确认 2.*已跳过 1.*待核对 0/).waitFor()
+        assert.equal(await select('unknown').isEnabled(), true)
+      } else {
+        await region.getByText(/已确认 1.*已跳过 1.*待核对 1/).waitFor()
+      }
       assert.equal(await missing.count(), 0)
       assert.equal(posts.length, 1)
       assert.ok(reads.length > 0 && reads.every((url) => url.endsWith('/batches/' + batchId)))
