@@ -1,5 +1,7 @@
 # 独立联调问题单
 
+[019 追加决定及关闭条件](019-decisions.md) · [四组服务对照](../acceptance/019/decision-services.md) · [两版待答页面](../acceptance/019/decision-069.md)
+
 [018～020 关闭要求与进展](018-review.md) · [新增 18 条观察](018-new.tsv) · [定位和复验子项](../progress/integration-018-followup.tsv)
 
 [017 后续逐号复验台账](recheck.tsv) · [联调责任复核](../acceptance/recheck/README.md) · [018 固定候选](../acceptance/018/README.md)

@@ -217,3 +217,9 @@ IT487.25.L	D soak 定位	018	completed	单来源验证与组合装配不符	../a
 IT487.25.R	D soak 复验	018	completed	在隔离副本按实际来源和挂载验证，原始命令仍阻塞	../acceptance/018/service-expanded.md
 IT487.26.L	D soak 挂载复试 定位	018	completed	证明挂载位置不符	../acceptance/018/service-expanded.md
 IT487.26.R	D soak 挂载复试 复验	018	completed	在隔离副本按实际来源和挂载验证，原始命令仍阻塞	../acceptance/018/service-expanded.md
+IT444.069.L	INT-069 历史题与操作撤下 定位	019	completed	两版在 503 分支保留旧审批视图和禁用选项	../acceptance/019/decision-069.md
+IT444.069.R	INT-069 历史题与操作撤下 复验	019	completed	桌面与模拟触摸各两版 503 均可重读但仍有旧题，404 原版仍残留	../acceptance/019/decision-069.md
+IT485.069.L	INT-069 不存在与暂时不可核实 定位	019	completed	同一已存在的题读到其他会话时 Python 错报缺失	../acceptance/019/decision-services.md
+IT485.069.R	INT-069 不存在与暂时不可核实 复验	019	completed	另造不存在的会话，四组均 404，错误会话 A/B 404、C/D 503，原生拒绝旧答增量零	../acceptance/019/decision-services.md
+IT485.070.L	INT-070 设备失权与实际 I/O 异常 定位	019	completed	Python 权限异常落入普通文件异常处理	../acceptance/019/decision-services.md
+IT485.070.R	INT-070 设备失权与实际 I/O 异常 复验	019	completed	四组磁盘异常均 503，失权 A/B 503、C/D 403。各组仅首块，目录不变	../acceptance/019/decision-services.md
