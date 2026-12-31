@@ -59,12 +59,12 @@ async function mount(ctx, options = {}) {
     return route.fulfill({
       json: {
         ...scope,
-        thread: a,
+        thread: options.detailsThread?.() ?? a,
         ...(section === 'plan'
           ? plan
           : {
               goal: {
-                goal,
+                goal: options.remoteGoal?.() ?? goal,
                 attachmentSupported: options.attachmentSupported,
                 creationModes: options.creationModes,
               },
@@ -2004,3 +2004,111 @@ test('Plan release: waiting on another client ends without auto-submitting or dr
     assert.deepEqual([lifecycleWrites, commandWrites], [[], []])
     assert.ok(!ctx.writes.some((path) => /\/(resume|plan-release)$/.test(path)))
   }, viewport))
+
+for (const order of ['late', 'synchronized', 'detached']) {
+  test(
+    order === 'detached'
+      ? 'Plan: reattached goal draft is cleared on a confirmed second detach'
+      : 'Plan: reattached goal draft survives a peer goal with ' + order + ' catalog',
+    () =>
+      withWorkspaceFixture(async (ctx) => {
+        let peer = null
+        let connected = true
+        const { preview, target, planDialog, sections, update, writes, input } = await mount(ctx, {
+          thread: { collaborationMode: 'plan', goalRevision: 0 },
+          creationModes: true,
+          detailsThread: () => ({ ...ctx.a, attached: connected }),
+          remoteGoal: () => peer,
+          onSwitch: (a) => {
+            if (order === 'detached') {
+              connected = false
+              ctx.controls.controlStatusOverride = { attached: false }
+              return
+            }
+            peer = { status: 'paused', objective: '另一设备的新目标', revision: 'e'.repeat(64), updatedAt: 2 }
+            a.goalRevision = 1
+          },
+        })
+        const old = '脱离接入之前的编辑'
+        const fresh = '重新接入后的目标草稿'
+        const objective = await preview()
+        await objective.fill(old)
+        const reads = () => sections.filter((s) => s === 'goal').length
+        const reload = button(target, '刷新')
+        const saved = target.getByText('之前编辑的目标草稿', { exact: true })
+        connected = false
+        update({ attached: false })
+        await target.getByText('请先接入会话。', { exact: true }).waitFor({ timeout: 15000 })
+        assert.equal(await objective.count(), 0)
+        assert.equal(await reload.count(), 0)
+        assert.equal(await saved.count(), 0)
+        assert.equal(reads(), 1)
+
+        // Control and details see the same connected session. Only the catalog may lag.
+        connected = true
+        ctx.controls.controlStatusOverride = { attached: true }
+        update({ attached: order === 'synchronized' })
+        const back = button(target, '查看工作计划')
+        await back.waitFor({ timeout: 15000 })
+        assert.equal(reads(), 2)
+        assert.equal(await saved.count(), 0)
+        await back.tap()
+        await button(planDialog, '创建目标').tap()
+        const submit = button(target, '仅创建目标')
+        await submit.waitFor()
+        assert.equal(await objective.inputValue(), proposal.text)
+        await objective.fill(fresh)
+        await submit.tap()
+        if (order === 'detached') {
+          await target.getByText('请先接入会话。', { exact: true }).waitFor()
+          assert.equal(await objective.count(), 0)
+          assert.equal(await saved.count(), 0)
+          assert.equal(await reload.count(), 0)
+          connected = true
+          ctx.controls.controlStatusOverride = { attached: true }
+          update({ attached: true })
+          await back.waitFor({ timeout: 15000 })
+          assert.equal(await saved.count(), 0)
+          assert.ok(!(await target.innerText()).includes(fresh))
+          assert.deepEqual(
+            writes.map((w) => w.collaborationMode),
+            ['default'],
+          )
+          assert.deepEqual(ctx.commandWrites, [])
+          return
+        }
+        await target.getByRole('alert').filter({ hasText: '已退出 Plan。会话状态或方案已变化' }).waitFor()
+        // A stale-goal background read runs at 500 ms. It must not erase this draft.
+        await ctx.page.waitForTimeout(730)
+        assert.equal(reads(), 3)
+        assert.equal(await objective.inputValue(), fresh)
+        assert.ok(await submit.isDisabled())
+        assert.equal(await saved.count(), 0)
+        if (order === 'late') {
+          const attached = ctx.page.waitForResponse(
+            async (r) => {
+              const url = new URL(r.url())
+              if (!url.pathname.endsWith('/targets/east/threads') || !r.ok()) return false
+              return (await r.json()).threads.some((t) => t.id === ctx.a.id && t.attached)
+            },
+            { timeout: 15000 },
+          )
+          update({ attached: true })
+          await attached
+          assert.equal(await objective.inputValue(), fresh)
+        }
+        await reload.tap()
+        await target.getByText(peer.objective, { exact: true }).waitFor()
+        await saved.tap()
+        assert.equal(await target.locator('details[open] .task-text').textContent(), fresh)
+        assert.equal(reads(), 4)
+        assert.ok(!(await target.innerText()).includes(old))
+        assert.deepEqual(
+          writes.map((w) => w.collaborationMode),
+          ['default'],
+        )
+        assert.equal(await input.inputValue(), draft)
+        assert.deepEqual(ctx.commandWrites, [])
+      }, viewport),
+  )
+}

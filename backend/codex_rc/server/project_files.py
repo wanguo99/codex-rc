@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+import hmac
+import json
 import re
 from pathlib import PurePosixPath, PureWindowsPath
 from time import monotonic
@@ -13,7 +15,7 @@ from uuid import uuid4
 import anyio
 import asyncssh
 from fastapi import Header, HTTPException, Query, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from starlette.requests import ClientDisconnect
 
 from ..domain import Conflict, StaleScope
@@ -21,6 +23,7 @@ from ..http_contract import SessionRequired
 from ..lifecycle import Lifecycle
 from ..message_limits import MAXIMUM
 from ..rpc import RpcError
+from ..schemas import ErrorResponse
 from ..workspaces import windows_workspace
 from .sftp_paths import BLOCKED_DIRECTORIES, RESERVED_NAME, same_directory
 
@@ -29,9 +32,21 @@ PROJECT_FILE_PATTERN = re.compile(r"/api/v2/targets/[^/]+/threads/[^/]+/project-
 MISSING_FILE = (asyncssh.SFTPNoSuchFile, asyncssh.SFTPNoSuchPath)
 
 
+DIRECTORY_HEADER = "X-RC-Project-Directory-Version"
+DIRECTORY_PATTERN = r"^[0-9a-f]{64}$"
+
+
+class ProjectDirectoryChanged(Conflict):
+    code = "PROJECT_DIRECTORY_CHANGED"
+
+    def __init__(self):
+        super().__init__("工程目录已变化或不可用，请核对目录后重新选择文件。")
+
+
 class ProjectFileReceipt(BaseModel):
     name: str
     size: int
+    projectDirectoryVersion: str = Field(pattern=DIRECTORY_PATTERN)
 
 
 def filename(header: str) -> str:
@@ -71,9 +86,44 @@ def project_directory(cwd, windows: bool) -> str:
     return cwd
 
 
+def project_directory_version(key, connections, owner, entry, scope) -> str | None:
+    """Bind the displayed directory to this login and live thread, never to a client path."""
+    state = scope.state
+    cwd = state.metadata.get("cwd")
+    facts = state.facts()
+    if (
+        not scope.live
+        or not facts.attached
+        or facts.status not in {"idle", "active"}
+        or not isinstance(cwd, str)
+        or len(cwd) > 4096
+        or not getattr(getattr(entry.rpc, "transport", None), "open_project_sftp", None)
+    ):
+        return None
+    try:
+        project_directory(cwd, entry.windows)
+    except Conflict:
+        return None
+    context = connections.thread_store.scope(entry)
+    fields = [
+        "codex-rc:project-directory:v1",
+        *owner.binding,
+        owner.issued_at,
+        context.target,
+        context.binding,
+        context.epoch,
+        context.account,
+        state.id,
+        scope.removed_at,
+        state.directory_revision,
+        cwd,
+    ]
+    return hmac.digest(key, json.dumps(fields, separators=(",", ":")).encode(), "sha256").hex()
+
+
 async def check_directory(client, path, windows):
     if not await same_directory(client, path, windows):
-        raise Conflict("工程目录已变化或使用了链接，无法上传。")
+        raise ProjectDirectoryChanged()
 
 
 async def ensure_new_file(client, path):
@@ -122,7 +172,6 @@ async def transfer(client, request, path, name, size, windows, authorize, verify
             raise HTTPException(400, "上传不完整。")
         await verify_directory()
         await check_directory(client, path, windows)
-        authorize()
         if await request.is_disconnected():
             raise ClientDisconnect()
         authorize()
@@ -145,13 +194,23 @@ async def transfer(client, request, path, name, size, windows, authorize, verify
                     pass
 
 
-def install_project_file_routes(app, connections, require):
+def install_project_file_routes(app, connections, require, key):
     uploading: set[str] = set()
 
     @app.post(
         "/api/v2/targets/{target_id}/threads/{thread_id}/project-files",
         response_model=ProjectFileReceipt,
         status_code=201,
+        responses={
+            409: {
+                "model": ErrorResponse,
+                "description": "PROJECT_DIRECTORY_CHANGED requires a new selection. Never retry in another directory.",
+            },
+            422: {
+                "model": ErrorResponse,
+                "description": "PROJECT_DIRECTORY_VERSION_REQUIRED for a missing, malformed or repeated directory version.",
+            },
+        },
         openapi_extra={
             "requestBody": {
                 "required": True,
@@ -164,6 +223,11 @@ def install_project_file_routes(app, connections, require):
         thread_id: str,
         request: Request,
         connectionEpoch: str = Query(min_length=1, max_length=128),
+        directory_version: str = Header(
+            alias=DIRECTORY_HEADER,
+            pattern=DIRECTORY_PATTERN,
+            description="Unchanged projectDirectoryVersion from control at selection, for every file.",
+        ),
         file_name: str = Header(alias="X-RC-File-Name", min_length=1, max_length=3096),
         size: int = Header(alias="Content-Length", gt=0, le=MAX_PROJECT_FILE_BYTES),
         device: str = Header(alias="X-RC-Device", min_length=1, max_length=128),
@@ -188,16 +252,18 @@ def install_project_file_routes(app, connections, require):
             if connections.reader(owner, target_id) is not entry or manager.epoch != connectionEpoch:
                 raise StaleScope("运行环境连接已变化。")
             manager.validate_read(scope)
-            if scope.state.metadata.get("cwd") != cwd or scope.state.metadata.get("status", {}).get(
-                "type"
-            ) not in {"idle", "active"}:
-                raise Conflict("会话工作目录或接入状态已变化。")
+            current = project_directory_version(key, connections, owner, entry, scope)
+            if current is None or not hmac.compare_digest(current, directory_version):
+                raise ProjectDirectoryChanged()
 
         async def verify_directory():
             meta = await Lifecycle(manager).find(thread_id, False)
-            if meta.get("cwd") != cwd:
-                raise Conflict("会话工作目录已变化。")
             authorize()
+            if meta.get("cwd") != cwd or meta.get("status", {}).get("type") not in {"idle", "active"}:
+                # A native read may observe a move before the next catalog scan.
+                # Retire this selection without replacing the live projection.
+                scope.state.directory_revision += 1
+                raise ProjectDirectoryChanged()
 
         uploading.add(target_id)
         try:
@@ -206,9 +272,8 @@ def install_project_file_routes(app, connections, require):
             async with asyncio.timeout(30 * 60):
                 async with asyncio.timeout(15):
                     scope = await manager.read_scope(thread_id)
-                    if not scope.live:
-                        raise Conflict("请先接入此会话。")
-                    cwd = scope.state.metadata.get("cwd")
+                    authorize()
+                    cwd = scope.state.metadata["cwd"]
                     path = project_directory(cwd, entry.windows)
                     await verify_directory()
                     client = await open_sftp()
@@ -216,13 +281,13 @@ def install_project_file_routes(app, connections, require):
                     await transfer(
                         client, request, path, name, size, entry.windows, authorize, verify_directory
                     )
-            return ProjectFileReceipt(name=name, size=size)
+            return ProjectFileReceipt(name=name, size=size, projectDirectoryVersion=directory_version)
         except ClientDisconnect:
             raise HTTPException(400, "上传连接已关闭。") from None
         except asyncssh.SFTPPermissionDenied:
             raise HTTPException(403, "SSH 用户无权写入此工程目录。") from None
         except MISSING_FILE:
-            raise Conflict("工程目录已不存在。") from None
+            raise ProjectDirectoryChanged() from None
         except (asyncssh.ChannelOpenError, asyncssh.SFTPOpUnsupported):
             raise Conflict("目标 SSH 服务不支持 SFTP 工程上传。") from None
         except (asyncssh.Error, OSError, RpcError, TimeoutError):

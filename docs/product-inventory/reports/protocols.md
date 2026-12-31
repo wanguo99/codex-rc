@@ -1,5 +1,7 @@
 # 接口、消息与数据迁移
 
+[017 规则](verification.md#rules-017)补充 H020、E00、H075 的导入恢复、H073 的首次身份、H027 的匿名判定、H065 与 H097 的模型过滤及 H054 的损坏批次 404 目标。方法、路径、事件帧和状态码集合不变。历史实现与目标差异见验收记录。
+
 [清单首页](../README.md) · [运行验证](verification.md) · [Rust 差距](gaps.md) · [固定提交](../baseline.json)
 
 原始全量核对使用 `014c2f5e`。本轮按 `ee625a36` 更新 [H015](#h015)、[H016](#h016)、[E08](#e08) 和相关交互归属。Rust 对照取自 `f4d78516`，保留后端分支 `76d85e70` 的路由分类。合计 **140 个操作编号**。一个 WebSocket 编号可关联多条消息或控制行为，一个页面编号也可包含多个地址。
@@ -20,9 +22,9 @@
 
 ### 如何读绑定和依赖
 
-- **业务归属**来自路由或具体消息，共 961 条操作与 F 的关联。补充声明单列，表示该功能还在自身协议字段中引用此操作，或对事件有额外关联。
-- **直接绑定**有 6,073 条，涵盖请求、响应、接收事件及条件处理。**上游依赖**有 10,807 条，表示入口还需要已有数据或状态。另有 4 条示例或保留适配器关联。
-- 同一交互可同时处理和依赖同一操作，当前有 830 个 W 出现这种情况，涉及 909 对编号。各列按关系分别计数，不能相加推算独立交互数或运行次数。正文每类给出交互样例，完整编号、调用位置、处理器与符号见操作导出表。
+- **业务归属**来自路由或具体消息，共 964 条操作与 F 的关联。补充声明单列，表示该功能还在自身协议字段中引用此操作，或对事件有额外关联。
+- **直接绑定**有 6,080 条，涵盖请求、响应、接收事件及条件处理。**上游依赖**有 10,807 条，表示入口还需要已有数据或状态。另有 4 条示例或保留适配器关联。
+- 同一交互可同时处理和依赖同一操作，当前有 837 个 W 出现这种情况，涉及 916 对编号。各列按关系分别计数，不能相加推算独立交互数或运行次数。正文每类给出交互样例，完整编号、调用位置、处理器与符号见操作导出表。
 
 [运行关联](../acceptance/operations.jsonl)在操作表中单列。浏览器观察记录请求或握手，Python 用例记录进入处理函数。同一通道的多个编号可共用一个处理函数，命中该函数无法证明每一种消息、权限条件或异常分支都通过验收。
 
@@ -251,7 +253,7 @@
 
 #### H020　`POST /api/v2/auth/login`
 
-验证账号、来源限制及浏览器登录版本。默认管理员以初始密码登录时另限可信入口。创建专属设备和 Web 会话，按记住选项设置有效期及登录响应。无需首次改密时在既有授权、凭据修订、恢复策略和手动断开约束内安排已验证目标恢复，恢复失败不改变登录结果。
+验证账号、来源限制及浏览器登录版本。默认管理员以初始密码登录时另限可信入口。创建专属设备和 Web 会话，按记住选项设置有效期及登录响应。无需首次改密时在既有授权、凭据修订、恢复策略和手动断开约束内安排已验证目标恢复，恢复失败不改变登录结果。导入连接按 F07-020、F07-021 复核，缺证不发起 SSH。
 
 - **业务归属**　[F02-008](../features/F02.md#f02-008)、[F02-010](../features/F02.md#f02-010)、[F02-011](../features/F02.md#f02-011)、[F02-012](../features/F02.md#f02-012)、[F02-013](../features/F02.md#f02-013)、[F02-014](../features/F02.md#f02-014)、[F02-015](../features/F02.md#f02-015)、[F02-016](../features/F02.md#f02-016)、[F02-022](../features/F02.md#f02-022)、[F02-041](../features/F02.md#f02-041)、[F07-020](../features/F07.md#f07-020)、[F07-024](../features/F07.md#f07-024)、[F07-025](../features/F07.md#f07-025)
 - 直接绑定 8（[W02-009](../interactions/W02.md#w02-009)）　·　上游依赖 9（[W02-014](../interactions/W02.md#w02-014)）
@@ -321,7 +323,7 @@
 
 #### H027　`GET /api/v2/auth/session`
 
-无凭据能力查询仅返回共享登录支持。普通读取按浏览器上下文和有效 Web 会话分流，匿名返回登录版本，已登录时核对可选设备头并返回工作区、角色、设备和可用能力，本次 GET 不建立 SSH。
+无凭据能力查询仅返回共享登录支持。普通读取按浏览器上下文和有效 Web 会话分流，匿名返回登录版本，已登录时核对可选设备头并返回工作区、角色、设备和可用能力，本次 GET 不建立 SSH。身份结果须明确给出 authenticated。缺字段时按不可用处理，不能视作匿名。独立能力查询不作身份判定。
 
 - **业务归属**　[F01-039](../features/F01.md#f01-039)、[F02-001](../features/F02.md#f02-001)、[F02-002](../features/F02.md#f02-002)、[F02-003](../features/F02.md#f02-003)、[F02-004](../features/F02.md#f02-004)、[F02-017](../features/F02.md#f02-017)、[F02-021](../features/F02.md#f02-021)、[F02-024](../features/F02.md#f02-024)、[F02-030](../features/F02.md#f02-030)、[F02-033](../features/F02.md#f02-033)、[F02-037](../features/F02.md#f02-037)、[F03-001](../features/F03.md#f03-001)、[F03-007](../features/F03.md#f03-007)、[F03-030](../features/F03.md#f03-030)、[F03-032](../features/F03.md#f03-032)、[F03-037](../features/F03.md#f03-037)、[F04-002](../features/F04.md#f04-002)、[F07-022](../features/F07.md#f07-022)、[F24-004](../features/F24.md#f24-004)
 - 直接绑定 139（[W01-016](../interactions/W01.md#w01-016)）　·　上游依赖 998（[W01-002](../interactions/W01.md#w01-002)）
@@ -612,7 +614,7 @@ Windows 登记核验已固定或用户确认的主机及本地账号，接受密
 
 #### H054　`GET /api/v2/targets/{target_id}/batches/{batch_id}`
 
-按当前工作区、用户、目标和原生账号查原批次，联查 central_operations 及成员，核验原代次、顺序和结果，数量不符或状态不一致时拒绝采信。
+按当前工作区、用户、目标和原生账号查原批次，联查 central_operations 及成员，核验原代次、顺序和结果，数量不符或状态不一致时拒绝采信。批次不存在、成员缺失或内容与摘要不符等无法核实的情况统一返回 404，不能据此区分缺失和损坏。
 
 - **业务归属**　[F10-031](../features/F10.md#f10-031)、[F10-034](../features/F10.md#f10-034)、[F10-036](../features/F10.md#f10-036)、[F23-058](../features/F23.md#f23-058)
 - 直接绑定 30（[W10-048](../interactions/W10.md#w10-048)）　·　上游依赖 18（[W10-046](../interactions/W10.md#w10-046)）
@@ -728,7 +730,7 @@ Windows 登记核验已固定或用户确认的主机及本地账号，接受密
 
 #### H065　`GET /api/v2/targets/{target_id}/models`
 
-创建前复核目标当前代次，以 provider_models(None) 查询 model/list，不指定提供方。过滤隐藏项，重复游标或可见项已达 500 仍需续页时报错。
+创建前复核目标当前代次，以 provider_models(None) 查询 model/list，不指定提供方。过滤隐藏项，重复游标或可见项已达 500 仍需续页时报错。过滤隐藏项和 model 缺失、非字符串、空串或纯空白的项。有效标识的展示名为空时显示标识。
 
 - **业务归属**　[F10-005](../features/F10.md#f10-005)、[F19-004](../features/F19.md#f19-004)、[F19-005](../features/F19.md#f19-005)、[F19-007](../features/F19.md#f19-007)
 - 直接绑定 15（[W05-052](../interactions/W05.md#w05-052)）　·　上游依赖 8（[W10-012](../interactions/W10.md#w10-012)）
@@ -814,7 +816,7 @@ Windows 登记核验已固定或用户确认的主机及本地账号，接受密
 
 #### H073　`GET /api/v2/targets/{target_id}/preferences`
 
-从 account/read 和必要的 accountSession/list 识别原生账号，按工作区、Web 用户和目标读 central_preferences 的置顶、已读、目标内顺序及跨目标 manualRanks。无账号范围返回空偏好，允许列表按四类字段筛选且只读，不改原记录。仅偏好 GET 可等同一所有者已有的自动恢复最多 1.5 秒，不建立连接。常规处理限时 20 秒，排队最多 750 毫秒。限流时返回 429 和 Retry-After 1 秒。
+从 account/read 和必要的 accountSession/list 识别原生账号，按工作区、Web 用户和目标读 central_preferences 的置顶、已读、目标内顺序及跨目标 manualRanks。无账号范围返回空偏好，允许列表按四类字段筛选且只读，不改原记录。仅偏好 GET 可等同一所有者已有的自动恢复最多 1.5 秒，不建立连接。常规处理限时 20 秒，排队最多 750 毫秒。限流时返回 429 和 Retry-After 1 秒。首次确认原生账号且能核实同一授权连接时保留代次，清空临时排序和偏好，重读正式偏好。已确认账号改变则作废旧代次，身份不明时禁止相关写入。
 
 - **业务归属**　[F09-029](../features/F09.md#f09-029)、[F09-078](../features/F09.md#f09-078)、[F21-018](../features/F21.md#f21-018)、[F21-019](../features/F21.md#f21-019)、[F21-020](../features/F21.md#f21-020)、[F21-021](../features/F21.md#f21-021)、[F21-022](../features/F21.md#f21-022)、[F21-044](../features/F21.md#f21-044)、[F21-110](../features/F21.md#f21-110)、[F21-114](../features/F21.md#f21-114)、[F21-131](../features/F21.md#f21-131)
 - 直接绑定 67（[W03-087](../interactions/W03.md#w03-087)）　·　上游依赖 233（[W03-087](../interactions/W03.md#w03-087)）
@@ -834,7 +836,7 @@ Windows 登记核验已固定或用户确认的主机及本地账号，接受密
 
 #### H075　`POST /api/v2/targets/{target_id}/reconnect`
 
-所有者主动重连，重复操作或已在线、正在验证时复用状态。仅使用验证过的保存密码或专用密钥走 [H055](#h055) 连接流程，限流返回 429，缺凭据时打开详情，失败不解除手动断开。
+所有者主动重连，重复操作或已在线、正在验证时复用状态。仅使用验证过的保存密码或专用密钥走 [H055](#h055) 连接流程，限流返回 429，缺凭据时打开详情，失败不解除手动断开。导入缺证时也须本人主动验证，不得代点或跳过绑定校验。
 
 - **业务归属**　[F05-061](../features/F05.md#f05-061)、[F05-063](../features/F05.md#f05-063)、[F06-025](../features/F06.md#f06-025)、[F07-009](../features/F07.md#f07-009)、[F07-010](../features/F07.md#f07-010)、[F07-015](../features/F07.md#f07-015)、[F07-016](../features/F07.md#f07-016)、[F07-017](../features/F07.md#f07-017)
 - 直接绑定 5（[W06-025](../interactions/W06.md#w06-025)）　·　上游依赖 27（[W06-051](../interactions/W06.md#w06-051)）
@@ -950,12 +952,14 @@ Windows 登记核验已固定或用户确认的主机及本地账号，接受密
 
 #### H086　`GET /api/v2/targets/{target_id}/threads/{thread_id}/control`
 
-按所有权和允许列表读取轮次、写入资格、待处理及上下文。仅已接入活跃会话签发输入版本，历史只读。最近轮次因额度失败且可重试时按 15 秒缓存复查 account/rateLimits/read，按 codex 或唯一额度组区分可恢复、等待或不可用，轮次变化丢弃判断。
+按所有权和允许列表读取轮次、写入资格、待处理及上下文。仅已接入活跃会话签发输入版本，历史只读。最近轮次因额度失败且可重试时按 15 秒缓存复查 account/rateLimits/read，按 codex 或唯一额度组区分可恢复、等待或不可用，轮次变化丢弃判断。同一快照按已接入工程目录签发独立的 projectDirectoryVersion，缺失或为空时禁止工程上传。
 
-- **业务归属**　[F09-084](../features/F09.md#f09-084)、[F12-003](../features/F12.md#f12-003)、[F12-005](../features/F12.md#f12-005)、[F12-013](../features/F12.md#f12-013)、[F12-014](../features/F12.md#f12-014)、[F12-015](../features/F12.md#f12-015)、[F12-020](../features/F12.md#f12-020)、[F14-033](../features/F14.md#f14-033)、[F15-008](../features/F15.md#f15-008)、[F17-046](../features/F17.md#f17-046)、[F18-015](../features/F18.md#f18-015)、[F18-031](../features/F18.md#f18-031)、[F18-080](../features/F18.md#f18-080)、[F18-100](../features/F18.md#f18-100)、[F19-002](../features/F19.md#f19-002)、[F19-016](../features/F19.md#f19-016)、[F19-018](../features/F19.md#f19-018)、[F19-029](../features/F19.md#f19-029)、[F19-030](../features/F19.md#f19-030)、[F19-031](../features/F19.md#f19-031)、[F19-032](../features/F19.md#f19-032)、[F23-045](../features/F23.md#f23-045)、[F23-054](../features/F23.md#f23-054)
+- **业务归属**　[F09-084](../features/F09.md#f09-084)、[F11-023](../features/F11.md#f11-023)、[F11-024](../features/F11.md#f11-024)、[F11-030](../features/F11.md#f11-030)、[F12-003](../features/F12.md#f12-003)、[F12-005](../features/F12.md#f12-005)、[F12-013](../features/F12.md#f12-013)、[F12-014](../features/F12.md#f12-014)、[F12-015](../features/F12.md#f12-015)、[F12-020](../features/F12.md#f12-020)、[F14-033](../features/F14.md#f14-033)、[F15-008](../features/F15.md#f15-008)、[F17-046](../features/F17.md#f17-046)、[F18-015](../features/F18.md#f18-015)、[F18-031](../features/F18.md#f18-031)、[F18-080](../features/F18.md#f18-080)、[F18-100](../features/F18.md#f18-100)、[F19-002](../features/F19.md#f19-002)、[F19-016](../features/F19.md#f19-016)、[F19-018](../features/F19.md#f19-018)、[F19-029](../features/F19.md#f19-029)、[F19-030](../features/F19.md#f19-030)、[F19-031](../features/F19.md#f19-031)、[F19-032](../features/F19.md#f19-032)、[F23-045](../features/F23.md#f23-045)、[F23-054](../features/F23.md#f23-054)
 - **补充声明**　[F18-113](../features/F18.md#f18-113)
-- 直接绑定 581（[W08-029](../interactions/W08.md#w08-029)）　·　上游依赖 655（[W07-140](../interactions/W07-02.md#w07-140)）
+- 直接绑定 588（[W08-029](../interactions/W08.md#w08-029)）　·　上游依赖 655（[W07-140](../interactions/W07-02.md#w07-140)）
 - 已接入　·　[主线处理器](#routes-081) `install_control_routes.control`　·　Rust 显式部分，声明缺项为 `serialMessages`、`quotaRecovery`。
+- [主线增量](verification.md#int-055)　`909da767` · `frontend/src/adapters/apiV2.ts:652-665` · `backend/codex_rc/server/controls.py:579-618,434-439` · `backend/codex_rc/server/operation_execution.py:92-109` · `backend/codex_rc/sessions.py:255-315` · `backend/codex_rc/domain.py:63-76,808-901,1029-1040,783-790` · `backend/codex_rc/usage.py:30-42,493-547` · `backend/codex_rc/server/project_files.py:89-121`
+- [工程上传的读取复核](verification.md#int-054-preflight)　目录版本随控制快照签发。选件依赖已有快照，发送前另发控制读取。签发、核对和选件期间的普通刷新分开验收。Rust 栏保留原快照，当前适配要求见[主线交接](../../progress/integration-fixes.md)。
 
 <a id="h087"></a>
 
@@ -1067,7 +1071,7 @@ Windows 登记核验已固定或用户确认的主机及本地账号，接受密
 
 #### H097　`GET /api/v2/targets/{target_id}/threads/{thread_id}/models`
 
-从授权会话元数据取提供方查询 model/list，每页 100 项，过滤隐藏项并返回推理、服务层级和输入能力，分提供方缓存 120 秒。重复游标或已达 500 个可见项仍需续页时报错，Web 经 [H070](#h070) 复核代次。
+从授权会话元数据取提供方查询 model/list，每页 100 项，过滤隐藏项并返回推理、服务层级和输入能力，分提供方缓存 120 秒。重复游标或已达 500 个可见项仍需续页时报错，Web 经 [H070](#h070) 复核代次。过滤隐藏项和 model 缺失、非字符串、空串或纯空白的项。有效标识的展示名为空时显示标识。
 
 - **业务归属**　[F19-003](../features/F19.md#f19-003)、[F19-006](../features/F19.md#f19-006)、[F19-007](../features/F19.md#f19-007)、[F19-008](../features/F19.md#f19-008)
 - 直接绑定 19（[W20-030](../interactions/W20.md#w20-030)）　·　上游依赖 58（[W12-199](../interactions/W12-02.md#w12-199)）
@@ -1113,11 +1117,12 @@ Windows 登记核验已固定或用户确认的主机及本地账号，接受密
 
 #### H101　`POST /api/v2/targets/{target_id}/threads/{thread_id}/project-files`
 
-按登录设备、目标所有权及代次，核实非归档活跃会话 cwd、文件名与大小。每目标同时一份，全局四份，经当前 SSH 的 SFTP 在工程目录独占写入临时文件，复核后改名不覆盖。核验 201 回执文件名和大小，失败时尽力清理临时文件。
+逐件核对获授权的设备、目标、账号、连接代次、已接入会话和选件时 H086 的目录版本。X-RC-Project-Directory-Version 缺失、格式错误或重复返回 422，目录版本失配返回 409。每目标同时一份，全局四份。核实原生非归档目录，按名和大小检查后经已认证 SFTP 在原目录独占写临时文件，发布前复查并以不覆盖方式改名。201 的文件名、字节数、目录版本须全部匹配。失败停队并尽力清理自有临时文件。
 
 - **业务归属**　[F01-045](../features/F01.md#f01-045)、[F11-023](../features/F11.md#f11-023)、[F11-024](../features/F11.md#f11-024)、[F11-027](../features/F11.md#f11-027)、[F11-028](../features/F11.md#f11-028)、[F11-029](../features/F11.md#f11-029)、[F11-030](../features/F11.md#f11-030)、[F11-031](../features/F11.md#f11-031)、[F11-032](../features/F11.md#f11-032)、[F11-033](../features/F11.md#f11-033)、[F11-034](../features/F11.md#f11-034)、[F11-035](../features/F11.md#f11-035)
 - 直接绑定 26（[W16-162](../interactions/W16-02.md#w16-162)）　·　上游依赖 23（[W16-038](../interactions/W16.md#w16-038)）
 - 已接入　·　[主线处理器](#routes-101) `install_project_file_routes.upload_project_file`　·　Rust 明确拒绝。
+- [主线增量](verification.md#int-055)　`909da767` · `frontend/src/adapters/apiV2.ts:674-697` · `frontend/src/api.ts:324-389` · `backend/codex_rc/server/web.py:150-186` · `backend/codex_rc/server/project_files.py:52-134,137-194,221-296` · `backend/codex_rc/server/ssh_connector.py:425-429` · `backend/codex_rc/server/sftp_paths.py:14-27` · `backend/codex_rc/lifecycle.py:94-119`
 
 <a id="h102"></a>
 
@@ -1277,7 +1282,7 @@ Windows 登记核验已固定或用户确认的主机及本地账号，接受密
 
 #### E00　`工作台接入`
 
-工作台握手 codex-rc-v2 与设备子协议。核验来源、登录、改密状态和容量，重连重新授权。非更新状态握手成功后，按当前所有者的恢复策略和可用保存凭据尝试恢复已验证设备，手动断开仍有效。普通 GET 不触发 SSH 连接。
+工作台握手 codex-rc-v2 与设备子协议。核验来源、登录、改密状态和容量，重连重新授权。非更新状态握手成功后，按当前所有者的恢复策略和可用保存凭据尝试恢复已验证设备，手动断开仍有效。普通 GET 不触发 SSH 连接。导入连接按 F07-020、F07-021 复核，缺证不发起 SSH。
 
 - **业务归属**　[F14-001](../features/F14.md#f14-001)、[F14-002](../features/F14.md#f14-002)、[F14-004](../features/F14.md#f14-004)、[F14-005](../features/F14.md#f14-005)、[F14-006](../features/F14.md#f14-006)、[F14-007](../features/F14.md#f14-007)、[F14-003](../features/F14.md#f14-003)
 - 直接绑定 15（[W06-177](../interactions/W06-02.md#w06-177)）　·　上游依赖 85（[W07-283](../interactions/W07-03.md#w07-283)）

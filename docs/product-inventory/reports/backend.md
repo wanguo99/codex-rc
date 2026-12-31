@@ -539,12 +539,12 @@
 | [F11-020](../features/F11.md#f11-020) 在签名父目录下新建单级子目录 | 服务与客户端 | [H061](../reports/protocols.md#h061) | — | 部分验证 |
 | [F11-021](../features/F11.md#f11-021) 新建成功后进入子目录并登记操作 | 服务与客户端 | [H061](../reports/protocols.md#h061) | — | 部分验证 |
 | [F11-022](../features/F11.md#f11-022) 子目录创建结果不明时回读父目录 | 服务与客户端 | [H061](../reports/protocols.md#h061)、[H062](../reports/protocols.md#h062) | — | 部分验证 |
-| [F11-023](../features/F11.md#f11-023) 独立上传文件到当前工程目录 | 服务与客户端 | [H101](../reports/protocols.md#h101) | — | 部分验证 |
-| [F11-024](../features/F11.md#f11-024) 超限附件改传工程前须确认 | 服务与客户端 | [H101](../reports/protocols.md#h101) | — | 部分验证 |
+| [F11-023](../features/F11.md#f11-023) 独立上传文件到当前工程目录 | 服务与客户端 | [H086](../reports/protocols.md#h086)、[H101](../reports/protocols.md#h101) | — | 部分验证 |
+| [F11-024](../features/F11.md#f11-024) 超限附件改传工程前须确认 | 服务与客户端 | [H086](../reports/protocols.md#h086)、[H101](../reports/protocols.md#h101) | — | 部分验证 |
 | [F11-027](../features/F11.md#f11-027) 工程上传请求体与设备校验 | 服务与客户端 | [H101](../reports/protocols.md#h101) | — | 部分验证 |
 | [F11-028](../features/F11.md#f11-028) 工程文件名解码与跨平台限制 | 服务与客户端 | [H101](../reports/protocols.md#h101) | — | 部分验证 |
 | [F11-029](../features/F11.md#f11-029) 工程上传按目标和服务控制并发 | 服务与客户端 | [H101](../reports/protocols.md#h101) | — | 仅静态核对 |
-| [F11-030](../features/F11.md#f11-030) 限制工程上传到已接入会话工作目录 | 服务与客户端 | [H101](../reports/protocols.md#h101) | — | 部分验证 |
+| [F11-030](../features/F11.md#f11-030) 限制工程上传到已接入会话工作目录 | 服务与客户端 | [H086](../reports/protocols.md#h086)、[H101](../reports/protocols.md#h101) | — | 部分验证 |
 | [F11-031](../features/F11.md#f11-031) 独占创建私有工程上传临时文件 | 服务与客户端 | [H101](../reports/protocols.md#h101) | — | 部分验证 |
 | [F11-032](../features/F11.md#f11-032) 工程文件流式传输长度校验与授权复核 | 服务与客户端 | [H101](../reports/protocols.md#h101) | — | 部分验证 |
 | [F11-033](../features/F11.md#f11-033) 最终发布前再次核对并禁止覆盖 | 服务与客户端 | [H101](../reports/protocols.md#h101) | — | 部分验证 |

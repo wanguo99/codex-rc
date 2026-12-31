@@ -38,7 +38,12 @@ from .catalog import TargetReadUnavailable, install_catalog_routes
 from .events import install_catalog_events
 from .controls import install_control_routes
 from .preferences import install_preference_routes
-from .project_files import PROJECT_FILE_PATTERN, install_project_file_routes
+from .project_files import (
+    DIRECTORY_HEADER,
+    DIRECTORY_PATTERN,
+    PROJECT_FILE_PATTERN,
+    install_project_file_routes,
+)
 from .repository import WebIdentity
 from .schemas import (
     LoginBody,
@@ -165,6 +170,15 @@ def create_app(
                     response = error(401, "请先登录。")
                 elif auth.requires_password_change(identity):
                     response = error(403, "请先修改初始密码。")
+                elif project_upload and (
+                    len(request.headers.getlist(DIRECTORY_HEADER)) != 1
+                    or not re.fullmatch(DIRECTORY_PATTERN, request.headers[DIRECTORY_HEADER])
+                ):
+                    response = error(
+                        422,
+                        "缺少有效的工程目录版本，请更新或刷新页面后重新选择文件。",
+                        "PROJECT_DIRECTORY_VERSION_REQUIRED",
+                    )
                 else:
                     response = await call_next(request)
             else:
@@ -646,7 +660,7 @@ def create_app(
     app.state.user_watchers = events.user_watchers
     app.state.announce_update = events.announce_update
     app.state.operational_counts = events.operational_counts
-    install_project_file_routes(app, connections, require)
+    install_project_file_routes(app, connections, require, config.session_key)
     install_preference_routes(app, services.preferences, require)
     connections.thread_cleanup.mutes_changed = appearance_changed
     if (config.frontend / "assets").is_dir():
