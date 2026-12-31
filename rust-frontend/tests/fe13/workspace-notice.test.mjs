@@ -116,21 +116,35 @@ test('W24-447/455: supersession survives a workspace that is still loading', () 
     const { page, controls, deviceFilter } = ctx
     page.setDefaultTimeout(7000)
     ctx.updateAttention(false, undefined, false)
-    await loginWorkspace(ctx)
+    // WebKit can report a request for an immutable, memory-cached module
+    // without invoking the route handler. Hold the first import too, so the
+    // authenticated reload has to fetch the workspace before it can mount.
     const release = Promise.withResolvers()
-    const loading = page.waitForRequest('**/assets/SessionWorkspace-*.js')
-    await page.route('**/assets/SessionWorkspace-*.js', async (route) => {
+    const asset = '**/assets/SessionWorkspace-*.js'
+    let held = 0
+    await page.route(asset, async (route) => {
+      held++
       await release.promise
       return route.continue()
     })
-    try {
-      await page.reload({ waitUntil: 'commit' })
-      await loading
-      await notify(page, 'a', { json: { target: 'west', thread: 'shared' } })
-      await notify(page, 'b', { status: 404, json: {} })
-    } finally {
-      release.resolve()
+    const loading = page.waitForRequest(asset)
+    async function supersede() {
+      try {
+        await loading
+        const reloading = page.waitForRequest(asset)
+        await page.reload({ waitUntil: 'commit' })
+        await reloading
+        const shell = page.getByText('正在加载工作台…', { exact: true })
+        await shell.waitFor()
+        await notify(page, 'a', { json: { target: 'west', thread: 'shared' } })
+        await notify(page, 'b', { status: 404, json: {} })
+        assert.equal(held, 2)
+        assert.ok(await shell.isVisible())
+      } finally {
+        release.resolve()
+      }
     }
+    await Promise.all([loginWorkspace(ctx), supersede()])
     await page.getByRole('button', { name: /加载更多会话/ }).waitFor()
     await page.evaluate(() => new Promise((done) => requestAnimationFrame(done)))
     assert.equal(await deviceFilter.inputValue(), '')

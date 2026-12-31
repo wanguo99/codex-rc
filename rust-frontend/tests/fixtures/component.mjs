@@ -1,4 +1,5 @@
 // A loopback-only SFC fixture. It has no backend and rejects all API and third-party requests.
+import { once } from 'node:events'
 import { fileURLToPath } from 'node:url'
 import { createServer } from 'vite'
 import vue from '@vitejs/plugin-vue'
@@ -40,22 +41,36 @@ export async function component(t, viewport = { width: 1280, height: 800 }, { ha
     logLevel: 'error',
     appType: 'custom',
   })
-  t.after(() => server.close())
-  await server.listen()
+  let browser
+  t.after(async () => {
+    // Stop pending browser imports before tearing down their HTTP origin.
+    try {
+      await browser?.close()
+    } finally {
+      await server.close()
+    }
+  })
+  // Give the document and all its modules the same real loopback origin.
+  server.middlewares.use((request, response, next) => {
+    if (request.url !== '/') return next()
+    response.setHeader('Content-Type', 'text/html')
+    response.end(
+      '<!doctype html><meta charset="utf-8"><main id="app"></main><script type="module" src="/__component.js"></script>',
+    )
+  })
+  // Vite 7 falls back to 5173 for server.listen(0). Its HTTP listener still
+  // runs Vite initialization and lets the OS allocate an ephemeral port.
+  const listening = once(server.httpServer, 'listening')
+  server.httpServer.listen(0, '127.0.0.1')
+  await listening
   const origin = 'http://127.0.0.1:' + server.httpServer.address().port
-  const browser = await launchFixtureBrowser()
-  t.after(() => browser.close())
+  browser = await launchFixtureBrowser()
   const page = await browser.newPage({ viewport, hasTouch })
   const problems = []
   page.on('pageerror', (error) => problems.push(error.message))
   await page.route('**/*', (route) => {
     const url = new URL(route.request().url())
     if (url.origin !== origin || url.pathname.startsWith('/api/')) return route.abort()
-    if (url.pathname === '/')
-      return route.fulfill({
-        contentType: 'text/html',
-        body: '<!doctype html><meta charset="utf-8"><main id="app"></main><script type="module" src="/__component.js"></script>',
-      })
     return route.continue()
   })
   await page.goto(origin)

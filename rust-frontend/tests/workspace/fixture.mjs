@@ -1420,6 +1420,9 @@ export async function withWorkspaceFixture(run, options = {}) {
         json = { targetId: target, threadId, epoch: versions[target].epoch, lastMessageAt: 1700000000 }
       } else if (/\/pending$/.test(path)) {
         const target = path.split('/')[4]
+        const version = versions[target]
+        // A pending read can reach the fixture after its target was revoked.
+        if (!version) return route.fulfill({ status: 404, json: { detail: 'Fixture unavailable' } })
         const requests = windowFixtures?.[target]
         const pendingKeys = requests
           ? requests.map((request) => request.key)
@@ -1428,8 +1431,8 @@ export async function withWorkspaceFixture(run, options = {}) {
             : []
         json = {
           targetId: target,
-          epoch: versions[target].epoch,
-          revision: versions[target].revision,
+          epoch: version.epoch,
+          revision: version.revision,
           complete: !incompletePending,
           items: pendingKeys.length
             ? [

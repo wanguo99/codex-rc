@@ -102,3 +102,40 @@ for (const change of ['epoch', 'revoke', 'batch', 'filter', 'rejected', 'unchang
     }),
   )
 }
+
+test('W08-035/056: a pending index read dispatched before target revocation receives 404', () =>
+  withWorkspaceFixture(async (ctx) => {
+    const { page, versions, targets, sessionRow } = ctx
+    page.setDefaultTimeout(8000)
+    ctx.updateAttention(false, undefined, false)
+    await loginWorkspace(ctx)
+    await page.getByRole('button', { name: /加载更多会话/ }).waitFor()
+    const pending = '**/targets/east/pending'
+    const active = page.waitForResponse('**/targets/east/active-threads')
+    const response = page.waitForResponse(pending)
+    // Allow the parallel active read to succeed. Revoke east after the pending
+    // request leaves the browser but before the fixture looks up its epoch.
+    await page.route(
+      pending,
+      async (route) => {
+        assert.equal(route.request().method(), 'GET')
+        assert.equal((await active).status(), 200)
+        const index = targets.findIndex((target) => target.id === 'east')
+        assert.ok(index >= 0)
+        targets.splice(index, 1)
+        delete versions.east
+        await route.fallback()
+      },
+      { times: 1 },
+    )
+    versions.west.epoch += '-next'
+    ctx.publish()
+    const refusal = await response
+    assert.equal(refusal.status(), 404)
+    const body = await refusal.json()
+    assert.ok(!('epoch' in body) && !('items' in body))
+    await sessionRow('项目 A').waitFor({ state: 'detached' })
+    await sessionRow('辅助项目').waitFor({ state: 'detached' })
+    await sessionRow('项目 B').waitFor()
+    assert.deepEqual([ctx.commandWrites, ctx.interactionWrites, ctx.lifecycleWrites], [[], [], []])
+  }))
