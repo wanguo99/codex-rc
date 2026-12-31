@@ -374,3 +374,7 @@ B、D 各核对 275 个 HTTPS 响应，Web 均为 `b4a551bc8459…`。核对持�
 ## 017 后续 · 分步收录准入
 
 [新版 Web 对照 A](../acceptance/frontend-admission.md)与 [Rust 服务对照 A/B](../acceptance/rust-admission.md)分别独立判定。已按原计划和 S1～S3 复核设备、预算、产品规则、审计与完整回退。017 Python 仅用于固定输入复验。下一轮先冻结可交接的 A/B，不等 C/D。
+
+## 017 后续 · 控制回执与资源释放
+
+[INT-045](../issues/recheck-cancel.md)将点击前的同址读取、取消、后续同修订回执分开。保留自然触摸超时及 5 次强制网络中断失败，未按重跑覆盖。[INT-061](../issues/recheck-scope.md)分别验证消息暂隐、恢复、菜单和真实 PTY 回收。A 仍有旧气泡，B 通过本次新判据。两项工具专项 5 项通过。
