@@ -9,6 +9,26 @@ export const hidden = (element) => element.waitFor({ state: 'detached' })
 export const once = (page, url, method = 'GET') =>
   page.waitForResponse((r) => r.url() === url && r.request().method() === method)
 
+// A verified offline card reads H079 on mount. Opening details cancels that
+// read, possibly after its headers arrived. Keep the first new request for each
+// endpoint so a later poll cannot silently satisfy a failed detail read.
+async function readDetails(page, trigger, status, credentials, activate) {
+  await trigger.waitFor()
+  const first = new Map()
+  const capture = (request) => {
+    const url = request.url()
+    if (request.method() === 'GET' && (url === status || url === credentials) && !first.has(url))
+      first.set(url, request)
+  }
+  const response = (url) => page.waitForResponse((r) => r.request() === first.get(url))
+  page.on('request', capture)
+  try {
+    return await Promise.all([response(status), response(credentials), activate(trigger)])
+  } finally {
+    page.off('request', capture)
+  }
+}
+
 export async function connections(page, activate) {
   await page.goto(origin)
   const initial = once(page, list)
@@ -30,11 +50,7 @@ export async function connections(page, activate) {
     const status = root + '/status'
     const credentials = root + '/credentials'
     const open = async () => {
-      const [read, keys] = await Promise.all([
-        once(page, status),
-        once(page, credentials),
-        activate(button(card, '详情')),
-      ])
+      const [read, keys] = await readDetails(page, button(card, '详情'), status, credentials, activate)
       assert.ok(read.ok() && keys.ok())
       const live = await read.json()
       assert.ok(
