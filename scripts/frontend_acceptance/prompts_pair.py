@@ -6,6 +6,8 @@ from transcript_pair import ReaderTarget
 
 class PromptTarget(ReaderTarget):
     preview = False
+    # INT-007: both current services may read a four-item page for the catalog clock.
+    require_item_clock = True
 
 
 if __name__ == "__main__":

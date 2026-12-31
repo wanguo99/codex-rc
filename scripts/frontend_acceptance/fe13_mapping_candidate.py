@@ -26,7 +26,55 @@ INSPECT = "rust-frontend/src/adapters/terminal/inspect.ts"
 REPORTS = "rust-frontend/src/application/queries/useTerminalReports.ts"
 HTTP = "rust-frontend/src/adapters/http/client.ts"
 ATTACHMENTS = "rust-frontend/src/features/composer/useAttachments.ts"
+PROFILE = "rust-frontend/src/features/account/AccountProfile.vue"
+ACCOUNT_FORM = "rust-frontend/src/features/account/useAccountForm.ts"
+PAGINATION = "rust-frontend/src/features/catalog/sessionPaginationStore.ts"
+CLIPBOARD = "rust-frontend/src/features/composer/useComposerClipboard.ts"
+PROJECT_FILE = "rust-frontend/src/features/composer/projectFileUpload.ts"
+PROGRESS = "rust-frontend/src/features/tasks/TaskProgress.vue"
+AUTH = "rust-frontend/src/auth/useWebSession.ts"
+CREATION = "rust-frontend/src/features/lifecycle/WorkspaceDialog.vue"
+CLOCK = "rust-frontend/src/SessionClock.vue"
+ROW = "rust-frontend/src/SessionRow.vue"
 REPLACEMENTS = {
+    # Active rows no longer need an intersection observer. All rows still
+    # expose the same displayed time, selection and pending request state.
+    f"{CLOCK}:28": (CLOCK, "observer.disconnect()"),
+    f"{CLOCK}:28-35": (CLOCK, ':ref="track ? trackVisibility'),
+    f"{CLOCK}:32-35": (CLOCK, '<time v-if="date"'),
+    f"{ROW}:186-195": (ROW, "<SessionClock"),
+    f"{WORKSPACE}:1753-1757": (WORKSPACE, ':thread="row.thread"'),
+    f"{WORKSPACE}:1753-1759": (WORKSPACE, ':attention="rowAttention(row)"'),
+    f"{WORKSPACE}:1753-1766": (WORKSPACE, ':selected="!!selected && rowKey(selected) === rowKey(row)"'),
+    f"{AUTH}:214": (AUTH, "if (retriedOnline || busy.value"),
+    f"{CREATION}:85": (CREATION, "models.value = modelOptions(result)"),
+    f"{LIFECYCLE}:310": (LIFECYCLE, "if (!lifetime.signal.aborted && !receipt.unverifiable)"),
+    f"{LIFECYCLE}:259-279": (LIFECYCLE, "async function readBatch("),
+    # Profile Esc is now handled by the same modal as other workspace panels.
+    f"{PROFILE}:35": (PROFILE, '<WorkspaceModal label="用户资料"'),
+    f"{PROFILE}:39": (PROFILE, 'aria-label="关闭用户资料"'),
+    f"{PROFILE}:42": (PROFILE, '<div class="profile-identity">'),
+    f"{PROFILE}:49": (PROFILE, '<dl class="profile-fields">'),
+    f"{PROFILE}:62": (PROFILE, '<div v-if="workspace">'),
+    f"{PROFILE}:68": (PROFILE, '<button v-if="canChangePassword"'),
+    f"{PROFILE}:69": (PROFILE, '<button v-if="canRecover"'),
+    f"{ACCOUNT_FORM}:36": (ACCOUNT_FORM, "error.value = signal.aborted && kind !== 'read'"),
+    f"{PAGINATION}:123": (PAGINATION, "denyTarget(page.target)"),
+    f"{WORKSPACE}:885": (WORKSPACE, "const current = computed(() => (selected.value ? currentRow"),
+    # The paste callback itself carries current selection and write readiness.
+    f"{CLIPBOARD}:34": (CLIPBOARD, "if (!input || busy()) return"),
+    f"{CLIPBOARD}:41": (CLIPBOARD, "await readComposerClipboard("),
+    f"{ATTACHMENTS}:69": (ATTACHMENTS, "async function attach(picked:"),
+    f"{ATTACHMENTS}:115": (ATTACHMENTS, "const pasteFiles = computed("),
+    f"{WORKSPACE}:2008": (WORKSPACE, ':paste-files="inputReady ? attachments.pasteFiles'),
+    f"{WORKSPACE}:2008-2009": (WORKSPACE, ':paste-files="inputReady ? attachments.pasteFiles'),
+    # The offer captures the verified directory version before the user confirms.
+    f"{PROJECT_FILE}:87": (PROJECT_FILE, "function confirm()"),
+    f"{PROJECT_FILE}:97": (PROJECT_FILE, "async function send("),
+    f"{PROJECT_FILE}:123": (PROJECT_FILE, "await port.uploadProjectFile("),
+    f"{PROJECT_FILE}:137": (PROJECT_FILE, "error.value = !signal.aborted"),
+    f"{PROGRESS}:84": (PROGRESS, "result.goal?.status !== 'active'"),
+    f"{DETAILS}:110-117": (DETAILS, "if (section.value === 'goal') goalRevision.value ="),
     # Media changes invalidate the computed value. A preference confirmation
     # also reads the live media state, even before the browser delivers change.
     f"{APPEARANCE}:39": (APPEARANCE, "const system = shallowRef(window.matchMedia(SYSTEM_THEME_QUERY))"),
@@ -68,7 +116,7 @@ REPLACEMENTS = {
     f"{WORKSPACE}:2176": (WORKSPACE, '@click="uploadOffer = null"'),
     # W16-178. The same button confirms the directory. Its disabled state
     # now also drives the pre-render focus handoff in useAttachments.
-    f"{WORKSPACE}:2179": (WORKSPACE, '@click="confirmUpload(projectDirectory)"'),
+    f"{WORKSPACE}:2179": (WORKSPACE, 'ref="confirmOffer"'),
     # The same strip routes model, effort, permission and quota controls.
     # An unavailable directory supplies no quota or settings authority.
     f"{WORKSPACE}:2116-2127": (WORKSPACE, '@open="openSessionDialog"'),
@@ -119,7 +167,6 @@ REPLACEMENTS = {
         "if (result && !currentIndexRead(result, !result.index || retainedHistory)) {",
     ),
     f"{CATALOG}:290": (CATALOG, "replaceCatalog(target, { kind: 'ready', page })"),
-    f"{DETAILS}:110-117": (DETAILS, "if (quiet && actionError.value)"),
     f"{DETAILS}:161-169": (DETAILS, "if (!attached && was) invalidate()"),
     f"{DETAILS}:173": (DETAILS, "if (!writing.value) busy.value = false"),
     "rust-frontend/src/features/navigation/desktopRail.ts:10": (

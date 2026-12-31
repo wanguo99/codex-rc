@@ -36,7 +36,6 @@ for (const viewport of [desktop, phone]) {
       console.log(
         JSON.stringify({
           touch,
-          assets,
           elapsed,
           taskPct: (busy / elapsed) * 100,
           reads: reads.length - idle,
@@ -89,7 +88,7 @@ for (const viewport of [desktop, phone]) {
       assert.equal(details, 11)
       assert.equal(await rows.count(), 400)
       assert.equal(await plan.locator('[aria-current=step]').count(), 1)
-      console.log(JSON.stringify({ touch, assets, opened, toggleTimes, updates, details }))
+      console.log(JSON.stringify({ touch, opened, toggleTimes, updates, details }))
       await button(plan, '关闭工作计划').click()
       await plan.waitFor({ state: 'detached' })
       const execution = page.getByRole('switch', { name: '实时执行记录', exact: true })
@@ -135,7 +134,6 @@ for (const viewport of [desktop, phone]) {
       console.log(
         JSON.stringify({
           touch,
-          assets,
           frames,
           total,
           sameCode,
