@@ -181,7 +181,16 @@ async def damaged_batches(t, peer, body, url, original):
     op = body["items"][1]["operationId"]
     member = ("central_batch_members", "operation_id", op)
     receipt = ("central_operations", "operation_id", op)
+    check(t.client.headers["X-RC-Device"] != peer.headers["X-RC-Device"], "independent batch reader")
     for changes in (
+        # The other authorized device can read the receipt, but the standalone
+        # unarchive it performed cannot supply this batch's original actor.
+        [(receipt, "actor_device=(SELECT actor_device FROM central_operations WHERE action='unarchive')")],
+        [(receipt, "actor_device=NULL")],
+        [(receipt, "actor_device=X'FF'")],
+        [(batch, "actor_device=X'FF'")],
+        [(receipt, "state='awaiting_confirmation'")],
+        [(receipt, "state='awaiting_confirmation',updated_at=1")],
         [(batch, "account_scope=X'FF'")],
         [(batch, "fingerprint=X'FF'")],
         [(batch, "item_count=1.5")],
@@ -211,6 +220,9 @@ async def damaged_batches(t, peer, body, url, original):
             if any(change and "submitting" in change for _, change in changes):
                 state = t.db.execute("SELECT state FROM central_operations WHERE operation_id=?", (op,))
                 check(state.fetchone() == ("submitting",), "unverified receipt not settled")
+            if any(change and "awaiting_confirmation" in change for _, change in changes):
+                state = t.db.execute("SELECT state FROM central_operations WHERE operation_id=?", (op,))
+                check(state.fetchone() == ("awaiting_confirmation",), "invalid batch state not settled")
             if (member, "decision='pending'") in changes:
                 decision = t.db.execute(
                     "SELECT decision FROM central_batch_members WHERE operation_id=?", (op,)

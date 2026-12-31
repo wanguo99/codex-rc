@@ -197,11 +197,13 @@ impl Journal {
         }
         // Active executors have at most one submitting operation each. Do
         // not let an active prefix starve an orphan farther down the table.
+        // Only interaction responses can await confirmation. Turning an
+        // invalid batch state into "unknown" would conceal a damaged receipt.
         let limit = (CHECK_LIMIT + self.active.lock().map_err(|_| INTERNAL)?.len()) as i64;
         let mut query = sqlx::QueryBuilder::<sqlx::Sqlite>::new(
             "SELECT target_id,operation_id,executor_id,origin_epoch,state,updated_at
              FROM central_operations WHERE (state='submitting' OR
-             (state='awaiting_confirmation' AND updated_at<=",
+             (state='awaiting_confirmation' AND action='interaction' AND updated_at<=",
         );
         query.push_bind(time - CONFIRMATION_SECONDS).push(
             ")) AND typeof(target_id)='text' AND typeof(operation_id)='text'
@@ -319,7 +321,8 @@ impl Journal {
                     sqlx::query(
                         "UPDATE central_operations SET state='unknown',updated_at=?
                          WHERE target_id=? AND operation_id=? AND executor_id IS ?
-                           AND origin_epoch IS ? AND state=? AND updated_at=?",
+                           AND origin_epoch IS ? AND state=? AND updated_at=?
+                           AND (state='submitting' OR action='interaction')",
                     )
                     .bind(time)
                     .bind(target)

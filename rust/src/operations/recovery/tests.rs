@@ -107,17 +107,18 @@ async fn each_pass_is_bounded_and_only_abandoned_executors_expire() {
 async fn stale_selection_cannot_retire_a_new_executor_epoch_or_fresh_confirmation() {
     let (_dir, pool, _writer) = fixture().await;
     let journal = Arc::new(Journal::default());
-    for id in ["executor", "epoch", "time", "done", "legacy"] {
+    for id in ["executor", "epoch", "time", "done", "legacy", "action"] {
         pending(&pool, "t", id, "old", "awaiting_confirmation").await;
     }
     batch(&pool).await;
     sqlx::query("UPDATE central_operations SET executor_id=NULL,origin_epoch=NULL WHERE operation_id='legacy'")
         .execute(&pool).await.unwrap();
     let rows = journal.candidates(&pool, None, 100.0).await.unwrap();
-    assert_eq!(rows.len(), 6);
+    assert_eq!(rows.len(), 7);
     let mut db = pool.acquire().await.unwrap();
     sqlx::raw_sql(
         "UPDATE central_operations SET executor_id='new' WHERE operation_id='executor';
+         UPDATE central_operations SET action='archive' WHERE operation_id='action';
          UPDATE central_operations SET origin_epoch='new' WHERE operation_id='epoch';
          UPDATE central_operations SET updated_at=99 WHERE operation_id='time';
          UPDATE central_operations SET state='confirmed' WHERE operation_id='done';
@@ -135,6 +136,7 @@ async fn stale_selection_cannot_retire_a_new_executor_epoch_or_fresh_confirmatio
     assert_eq!(
         statuses,
         [
+            "awaiting_confirmation",
             "confirmed",
             "awaiting_confirmation",
             "awaiting_confirmation",

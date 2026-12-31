@@ -426,9 +426,10 @@ fn verified_state(decision: &str, actual: Option<&str>, reviewed: Option<f64>) -
     }
     match decision {
         "pending" | "rejected" | "skipped" => actual.is_none(),
+        // Only interaction responses can await a later confirmation.
         "admitted" => matches!(
             actual,
-            Some("submitting" | "awaiting_confirmation" | "confirmed" | "rejected" | "unknown")
+            Some("submitting" | "confirmed" | "rejected" | "unknown")
         ),
         _ => false,
     }
@@ -447,8 +448,11 @@ async fn record(app: &App, user: &User, target: &str, id: &str) -> Api {
     owner(&row, &scope, user)?;
     let action: &str = field(&row, "action")?;
     let epoch: &str = field(&row, "origin_epoch")?;
+    // Another authorized device may inspect the batch, but every admitted
+    // operation must belong to the device which reserved the manifest.
+    let actor: &str = field(&row, "actor_device")?;
     let count: i64 = field(&row, "item_count")?;
-    if !(1..=20).contains(&count) {
+    if actor.trim().is_empty() || !(1..=20).contains(&count) {
         return Err(MISSING);
     }
     // A receipt for the same ID with a different binding invalidates the
@@ -457,7 +461,8 @@ async fn record(app: &App, user: &User, target: &str, id: &str) -> Api {
         "SELECT m.position,m.target_id,m.thread_id,m.operation_id,m.decision,m.fingerprint,
           o.action,o.state,o.reviewed_at,o.executor_id,o.updated_at,
           o.operation_id IS NULL OR (m.thread_id=o.thread_id AND m.fingerprint=o.fingerprint
-          AND o.action=? AND o.user_id=? AND o.workspace_id=? AND o.account_scope=? AND o.origin_epoch=?) AS bound
+          AND o.action=? AND o.user_id=? AND o.workspace_id=? AND o.account_scope=?
+          AND o.origin_epoch=? AND o.actor_device IS ?) AS bound
           FROM central_batch_members m LEFT JOIN central_operations o
           ON m.target_id=o.target_id AND m.operation_id=o.operation_id
           WHERE m.target_id=? AND m.batch_id=? ORDER BY m.position LIMIT 21",
@@ -467,6 +472,7 @@ async fn record(app: &App, user: &User, target: &str, id: &str) -> Api {
     .bind(&user.workspace)
     .bind(scope.account())
     .bind(epoch)
+    .bind(actor)
     .bind(target)
     .bind(id)
     .fetch_all(&mut *db)
@@ -566,6 +572,11 @@ mod tests {
         assert!(!verified_state("admitted", Some("unknown"), Some(f64::NAN)));
         assert!(!verified_state("admitted", None, None));
         assert!(!verified_state("admitted", Some("invalid"), None));
+        assert!(!verified_state(
+            "admitted",
+            Some("awaiting_confirmation"),
+            None
+        ));
         assert!(!verified_state("admitted", Some("confirmed"), Some(1.0)));
         assert!(!verified_state("skipped", Some("confirmed"), None));
     }
