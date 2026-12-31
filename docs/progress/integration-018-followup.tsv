@@ -379,3 +379,5 @@ IT486.295.L	INT-095 同窗连接次数耗尽 定位	023	completed	原窗口 4/4�
 IT486.295.R	INT-095 同窗连接次数耗尽 复验	023	completed	保留第 4 次及建档移出时间窗两种对照，均通过，旧输入退出 1	../acceptance/023/import.md
 IT222.264.L	INT-064 触摸确认与恢复顺序 定位	023	pending	B/D 能测得回执丢弃后读回，历史 stderr 仍缺	../acceptance/023/order.md
 IT222.264.R	INT-064 触摸确认与恢复顺序 复验	023	completed	B 111→112、113，D 116→117、118，均为 0213，两个目标及独立复核一致	../acceptance/023/order.md
+IT119.26.L	INT-097 404 场景与订阅清退 定位	023	completed	旧核对器会接受审批和提问同标题的对方输出，只检查未订阅原目标	../acceptance/023/pending-bound.md
+IT119.26.R	INT-097 404 场景与订阅清退 复验	023	completed	独立成品 10/10，双向换日志均被拒，四条 404 均明确收到空订阅	../acceptance/023/pending-bound.md
