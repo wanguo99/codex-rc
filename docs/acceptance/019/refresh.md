@@ -29,3 +29,13 @@ python -EsB integration/replay_evidence.py "$P19" "$M19" "$D/proof" "$D/nav" "$D
 ```
 
 失败仍应采集同一次运行的日志和计数。不得只保留最后一次重放。
+
+## INT-039 · 长按、滚动与确认读取
+
+[原坐标与重算的八条输入](positions/paired.jsonl) · [两个独立运行](positions/runs.json) · [另一次绑定修订的对照](supplement/paired.jsonl)
+
+固定 Chromium 触摸，四个双端先导通过。保留原坐标的 ranks-point 在 A 通过，在 C 止于 W09-241，退出 1。A 目标位置不变，落到第 2 项。C 长按后目标上移 48 像素，原坐标实际落在第 3 项。目标顺序 0213，C 收到 200，保存和独立读回均为 0312。此处服务端保留了实际拖动的顺序。
+
+另一个目录执行 ranks-sync，A/C 均通过。C 仍上移 48 像素，原坐标命中第 3 项，重取坐标后实际命中第 2 项。两组保存和读回均为 0213，页面与独立读回均为修订 3/2。A 两目标各收到一次回复，C 的观察窗口有两次及一次，不能用出现顺序推断请求归属。另一次 ranks-confirm 按最终提交绑定读回，两组同样取得 3/2、0213。此轮未复现 017 旧响应抢先命中的情况。原始位置偏移已在新候选独立重现，暂不归为 Rust 持久化问题。
+
+重跑用 `python -EsB integration/replay.py "$P19" "$M19" "$D/$case" --groups A C --cases "$case" --engines chromium --views touch`，分别取 ranks-point 和 ranks-sync，保存两份原始结果。
