@@ -377,3 +377,5 @@ IT485.594.L	INT-094 操作证明失配 定位	023	completed	旧扩展证明缺�
 IT485.594.R	INT-094 操作证明失配 复验	023	completed	023 D 三条原输入及缺修订均符合，手动核验没有转移授权	../acceptance/023/import.md
 IT486.295.L	INT-095 同窗连接次数耗尽 定位	023	completed	原窗口 4/4，023 D 同窗第五次等待仍超时，检查点已清零	../acceptance/023/import.md
 IT486.295.R	INT-095 同窗连接次数耗尽 复验	023	completed	保留第 4 次及建档移出时间窗两种对照，均通过，旧输入退出 1	../acceptance/023/import.md
+IT222.264.L	INT-064 触摸确认与恢复顺序 定位	023	pending	B/D 能测得回执丢弃后读回，历史 stderr 仍缺	../acceptance/023/order.md
+IT222.264.R	INT-064 触摸确认与恢复顺序 复验	023	completed	B 111→112、113，D 116→117、118，均为 0213，两个目标及独立复核一致	../acceptance/023/order.md
