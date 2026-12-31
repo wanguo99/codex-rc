@@ -818,18 +818,27 @@ async fn read_prefs(
     Extension(log): Extension<SlowReadLog>,
 ) -> ReadResponse {
     let l = crate::connections::startup::for_preferences(&app, &user, &target).await?;
+    let first = read_bound(&app, &user, &l, &log).await;
+    if let Some(named) = l.first_login() {
+        named.recheck(&app, &user).await?;
+        return read_bound(&app, &user, named, &log).await;
+    }
+    first
+}
+
+async fn read_bound(app: &App, user: &User, l: &Arc<Live>, log: &SlowReadLog) -> ReadResponse {
     let queued_at = Instant::now();
-    reads::run(&app, &user, &l, Kind::Preference, async {
+    reads::run(app, user, l, Kind::Preference, async {
         let mut timing = PreferenceRead {
-            log: &log,
+            log,
             queued_at,
             started: Instant::now(),
             account_done: None,
         };
-        l.private_identity(false).await?;
+        l.read_identity(app, user).await?;
         timing.account_done = Some(Instant::now());
         Ok(Json(
-            preferences(&mut *app.store.db.acquire().await?, &user, &l).await?,
+            preferences(&mut *app.store.db.acquire().await?, user, l).await?,
         ))
     })
     .await

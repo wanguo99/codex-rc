@@ -663,8 +663,8 @@ impl Dispatch {
     }
 
     fn current(&self) -> Api<()> {
-        if !self.l.usable()
-            || self.app.stop.is_cancelled()
+        self.l.require_writable()?;
+        if self.app.stop.is_cancelled()
             || self.l.revision() != self.revision
             || !self.app.journal.active(&self.executor)?
         {

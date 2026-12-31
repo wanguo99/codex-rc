@@ -437,6 +437,7 @@ async fn tree(
         let mut attrs = FileAttributes::empty();
         attrs.permissions = Some(0o700);
         l.recheck(app, user).await?;
+        l.require_writable()?;
         sftp.mkdir(path.as_str(), attrs).await.map_err(|error| {
             let reason = match error {
                 Error::Status(s) if s.status_code == SftpCode::PermissionDenied => {

@@ -287,6 +287,7 @@ impl Project {
                     self.authorize().await?;
                     next_check = Instant::now() + Duration::from_secs(2);
                 }
+                self.live.require_writable()?;
                 sftp.write(handle.clone(), received as u64, block.to_vec())
                     .await
                     .map_err(remote)?;
@@ -325,6 +326,7 @@ impl Project {
             return Err(INCOMPLETE);
         }
         // Standard SFTP rename refuses existing destinations. Never use posix-rename.
+        self.live.require_writable()?;
         if let Err(error) = sftp.rename(tmp, dest).await {
             if matches!(&error,Error::Status(s) if s.status_code==Code::Failure) {
                 vacant(sftp, dest).await?;
@@ -365,6 +367,7 @@ impl Project {
         let mut attrs = FileAttributes::empty();
         attrs.permissions = Some(0o600);
         let flags = OpenFlags::WRITE | OpenFlags::CREATE | OpenFlags::EXCLUDE;
+        self.live.require_writable()?;
         let handle = timeout(
             Duration::from_secs(10),
             sftp.open(tmp.as_str(), flags, attrs),

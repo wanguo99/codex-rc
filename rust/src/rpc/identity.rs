@@ -1,7 +1,22 @@
-//! Each Live has one immutable principal and owns the entire cache. Keep
-//! matching evidence only, never a second copy of native account identifiers.
+//! Each Live has one immutable principal. The temporary principal retains
+//! only its first named candidate until authorization or retirement.
 use super::*;
 use tokio::sync::{Mutex as AsyncMutex, Semaphore};
+
+// This is a request to the authorized reader/supervisor to confirm the
+// first named account. It is never proof for dispatching an operation.
+pub(crate) const FIRST_LOGIN: Fault = Fault(
+    StatusCode::CONFLICT,
+    "NATIVE_IDENTITY_UNAVAILABLE",
+    "正在核实首次登录的 Codex 账号，请稍后重试。",
+);
+
+fn same(expected: &Account, observed: &Account) -> Api<bool> {
+    match (expected, observed) {
+        (Account::LoggedOut, Account::Chat(..)) => Err(FIRST_LOGIN),
+        _ => Ok(expected == observed),
+    }
+}
 
 const TTL: Duration = Duration::from_secs(30);
 
@@ -42,6 +57,7 @@ pub(crate) struct Identities {
     ordinary: AsyncMutex<()>,
     slots: Semaphore,
     evidence: Mutex<[Evidence; 2]>,
+    first_login: std::sync::OnceLock<Account>,
 }
 
 impl Default for Identities {
@@ -50,11 +66,25 @@ impl Default for Identities {
             ordinary: AsyncMutex::new(()),
             slots: Semaphore::new(4),
             evidence: Default::default(),
+            first_login: Default::default(),
         }
     }
 }
 
 impl Identities {
+    pub(crate) fn candidate(&self) -> Option<&Account> {
+        self.first_login.get()
+    }
+
+    fn remember(&self, candidate: Account) -> Api<bool> {
+        if let Err(other) = self.first_login.set(candidate)
+            && self.candidate() != Some(&other)
+        {
+            return Ok(false);
+        }
+        Err(FIRST_LOGIN)
+    }
+
     /// A negative fence after fresh authorization, never a substitute for it.
     /// Both caches describe the same immutable principal on this connection.
     /// Order by probe start so a late reply cannot displace newer evidence.
@@ -107,14 +137,27 @@ impl Identities {
             return Err(STALE);
         }
         let mut evidence = self.evidence.lock().map_err(|_| LOST)?;
-        let valid = evidence[purpose as usize].record(
+        let proof = &mut evidence[purpose as usize];
+        let valid = proof.record(
             start,
             result
                 .as_ref()
-                .map(|(actual, _)| actual == expected)
-                .map_err(|e| *e),
+                .map_err(|e| *e)
+                .and_then(|(actual, _)| same(expected, actual)),
             fresh,
-        )?;
+        );
+        if valid == Err(FIRST_LOGIN) {
+            // Both candidates have the same provisional fault. A superseded
+            // probe must never supply (or invalidate) the newer candidate.
+            if proof.latest.is_some_and(|(time, _)| time > start) {
+                return Err(ACCOUNT);
+            }
+            let (candidate @ Account::Chat(..), _) = result? else {
+                return Err(ACCOUNT);
+            };
+            return self.remember(candidate).map(|valid| (valid, None));
+        }
+        let valid = valid?;
         let plan = result
             .ok()
             .filter(|(actual, _)| actual == expected)
@@ -126,6 +169,29 @@ impl Identities {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_first_named_identity_can_complete_a_temporary_login() {
+        let a = Account::Chat("one".into(), "workspace".into());
+        let b = Account::Chat("two".into(), "workspace".into());
+        assert_eq!(same(&Account::LoggedOut, &a), Err(FIRST_LOGIN));
+        assert_eq!(same(&Account::LoggedOut, &Account::LoggedOut), Ok(true));
+        assert_eq!(same(&Account::ApiKey, &a), Ok(false));
+        assert_eq!(same(&a, &Account::LoggedOut), Ok(false));
+        assert_eq!(same(&a, &b), Ok(false));
+        assert_eq!(same(&a, &a), Ok(true));
+    }
+
+    #[test]
+    fn a_second_named_candidate_cannot_replace_the_first() {
+        let proof = Identities::default();
+        let first = || Account::Chat("first".into(), "workspace".into());
+        let other = || Account::Chat("second".into(), "workspace".into());
+        assert_eq!(proof.remember(first()), Err(FIRST_LOGIN));
+        assert_eq!(proof.remember(other()), Ok(false));
+        assert_eq!(proof.remember(other()), Ok(false));
+        assert!(proof.candidate() == Some(&first()));
+    }
 
     #[test]
     fn newer_unknown_observation_vetoes_a_previous_private_check() {

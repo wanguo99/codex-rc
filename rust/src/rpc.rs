@@ -25,7 +25,7 @@ mod identity;
 mod rejection;
 mod wire;
 pub(crate) use history::{History, HistoryRead};
-pub(crate) use identity::{Identities, Purpose};
+pub(crate) use identity::{FIRST_LOGIN, Identities, Purpose};
 pub(crate) use rejection::Rejection;
 use wire::reader;
 

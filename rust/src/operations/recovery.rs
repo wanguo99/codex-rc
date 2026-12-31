@@ -71,6 +71,8 @@ impl Dispatch {
             .state
             .lock()
             .map_err(|_| INTERNAL)?;
+        // Includes the first-login fence, even if the announcement arrived
+        // after the asynchronous identity preflight.
         self.current()?;
         if !state.blocked.is_empty() {
             return Err(STORAGE);

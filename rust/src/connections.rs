@@ -38,6 +38,7 @@ mod admission;
 mod attempts;
 mod durable;
 mod initial;
+mod login;
 mod recovery;
 use recovery::Round;
 pub(crate) mod startup;
@@ -64,9 +65,27 @@ pub struct Hub {
     pub changes: watch::Sender<u64>,
 }
 
-pub struct Live {
-    pub target: Target,
+type SessionBook = Arc<Mutex<Book>>;
+
+/// The authenticated transport outlives the temporary principal only when
+/// that same connection proves its first named login.
+pub struct Transport {
+    pub epoch: String,
+    pub ssh: Arc<Ssh>,
+    pub rpc: Rpc,
+    events: Arc<Mutex<SessionBook>>,
+    pub invalid: Arc<AtomicBool>,
     pub(crate) thread_scope: catalog::ThreadScope,
+    rescan: Arc<Notify>,
+    disconnected: CancellationToken,
+    login: Arc<login::Window>,
+}
+
+pub struct Live {
+    transport: Arc<Transport>,
+    pub data: SessionBook,
+    successor: std::sync::OnceLock<Arc<Live>>,
+    pub target: Target,
     key_revision: Option<i64>,
     verified_saved: bool,
     slot: Mutex<Option<Arc<admission::Slot>>>,
@@ -74,9 +93,6 @@ pub struct Live {
     enrollment_empty: Option<bool>,
     // A label edit invalidates old selection tokens without replacing SSH.
     revision: AtomicI64,
-    pub epoch: String,
-    pub ssh: Arc<Ssh>,
-    pub rpc: Rpc,
     pub history: rpc::History,
     identities: rpc::Identities,
     pub(crate) advertisements: crate::catalog::usage::Cache,
@@ -84,7 +100,6 @@ pub struct Live {
     pub scope: Option<String>,
     pub operation_scope: String,
     pub(crate) dismissals: crate::sessions::dismissals::StoreView,
-    pub data: Arc<Mutex<Book>>,
     pub pages: crate::reads::Pages,
     pub(crate) long_pages: crate::tokens::LongPages,
     // Keep comparable HTTP cursors separate from SFTP breadcrumb eviction.
@@ -92,13 +107,18 @@ pub struct Live {
     // Discovery and label changes replace shared state. Independent writes
     // use shared access, with thread-level exclusion in the durable journal.
     pub serial: RwLock<()>,
-    rescan: Arc<Notify>,
     pub(crate) manual_scan: Notify,
     pub(crate) initial_scan: CancellationToken,
     first_snapshot_deadline: Instant,
     pub closed: CancellationToken,
-    pub invalid: Arc<AtomicBool>,
     pub changes: watch::Sender<u64>,
+}
+
+impl std::ops::Deref for Live {
+    type Target = Transport;
+    fn deref(&self) -> &Transport {
+        &self.transport
+    }
 }
 
 impl Drop for Live {
@@ -118,8 +138,18 @@ impl Live {
         }
     }
     fn close(&self) {
-        self.closed.cancel();
-        self.slot.lock().unwrap_or_else(|e| e.into_inner()).take();
+        self.retire(false);
+    }
+    fn retire(&self, invalid: bool) {
+        let mut slot = self.slot.lock().unwrap_or_else(|e| e.into_inner());
+        if self.successor.get().is_some() {
+            return;
+        }
+        if invalid {
+            self.invalid.store(true, Ordering::Release);
+        }
+        self.disconnected.cancel();
+        slot.take();
         self.rpc.closed.cancel();
         self.journal.disconnected(&self.target.id, &self.epoch);
     }
@@ -150,8 +180,7 @@ impl Live {
             && !self.invalid.load(Ordering::Acquire)
     }
     pub fn invalidate(&self) {
-        self.invalid.store(true, Ordering::Release);
-        self.close();
+        self.retire(true);
     }
     pub fn wake(&self) {
         wake(&self.changes)
@@ -174,6 +203,9 @@ impl Live {
             self.invalidate();
             return Err(rpc::ACCOUNT);
         }
+        if self.login.pending() {
+            return Err(rpc::ACCOUNT);
+        }
         self.usable().then_some(plan).ok_or(STALE)
     }
     pub(crate) async fn private_identity(&self, fresh: bool) -> Api<()> {
@@ -182,7 +214,7 @@ impl Live {
     /// The operation journal also supports explicitly logged-out and API-key
     /// epochs. Only private preferences require a durable account scope.
     pub(crate) fn latest_identity_matches(&self) -> bool {
-        self.usable() && self.identities.latest_matches()
+        self.require_writable().is_ok() && self.identities.latest_matches()
     }
     pub(crate) fn latest_private_scope_matches(&self) -> bool {
         self.scope.is_some() && self.latest_identity_matches()
@@ -203,6 +235,9 @@ impl Live {
         }
         if !self.usable() {
             return Err(STALE);
+        }
+        if self.login.pending() {
+            return Err(rpc::ACCOUNT);
         }
         Ok(())
     }
@@ -611,7 +646,8 @@ async fn establish(
     }));
     let closed = app.stop.child_token();
     let invalid = Arc::new(AtomicBool::new(false));
-    let events = data.clone();
+    let sink = Arc::new(Mutex::new(data.clone()));
+    let events = sink.clone();
     let signals = app.hub.changes.clone();
     let changed = invalid.clone();
     let token = closed.clone();
@@ -621,6 +657,8 @@ async fn establish(
     let trigger = rescan.clone();
     let proof_window = Arc::new(initial::InitialAccount::default());
     let account_window = proof_window.clone();
+    let login = Arc::new(login::Window::default());
+    let announcement = login.clone();
     let (ssh, rpc) = timeout(Duration::from_secs(20), async {
         let ssh = Ssh::authenticate(&t.binding, &proof.credential, &app.cfg, &user.id).await?;
         if t.binding.local_identity(&app.cfg)? {
@@ -661,7 +699,12 @@ async fn establish(
             move |frame, sequence| {
                 // Keep evidence received before shutdown, but a detached transport
                 // can no longer settle an interaction for a retired target.
-                let Ok(mut book) = events.lock() else {
+                let Ok(current) = events.lock() else {
+                    changed.store(true, Ordering::Release);
+                    token.cancel();
+                    return;
+                };
+                let Ok(mut book) = current.lock() else {
                     changed.store(true, Ordering::Release);
                     token.cancel();
                     return;
@@ -679,6 +722,10 @@ async fn establish(
                     trigger.notify_one();
                 }
                 if rpc::account_changed(&frame) {
+                    if announcement.request(&frame) {
+                        trigger.notify_one();
+                        return;
+                    }
                     if account_window.announced() {
                         // No thread is attached during the bounded read-only
                         // verification. Discard any early state but keep the
@@ -744,59 +791,30 @@ async fn establish(
     {
         return Err(rpc::ACCOUNT);
     }
-    let keys = &app.store.keys;
-    let operation = |a: &str, b: &str| {
-        keys.account_scope(&["central-operations-v1", &t.workspace, &t.owner, &t.id, a, b])
-    };
-    let (scope, operation_scope) = match &account {
-        Account::Chat(a, b) => (
-            Some(keys.account_scope(&[
-                "central-preferences-v1",
-                &t.workspace,
-                &t.owner,
-                &t.id,
-                &format!("{a}:{b}"),
-            ])),
-            operation(a, b),
-        ),
-        Account::ApiKey => (None, format!("connection:{}", operation(&epoch, "apiKey"))),
-        Account::LoggedOut => (None, format!("connection:{}", operation(&epoch, "none"))),
-    };
-    let l = Live {
-        dismissals: crate::sessions::dismissals::StoreView::new(&app.store, t),
-        thread_scope,
-        slot: Mutex::new(None),
-        target: t.clone(),
-        verified_saved: false,
-        key_revision: match proof.storage {
-            vault::Storage::Dedicated { revision, .. } => Some(revision),
-            _ => None,
-        },
-        journal: app.journal.clone(),
-        enrollment_empty,
-        initial_scan: CancellationToken::new(),
-        first_snapshot_deadline: Instant::now() + Duration::from_secs(1),
-        revision: AtomicI64::new(t.revision),
+    let transport = Arc::new(Transport {
         epoch,
-        operation_scope,
         ssh: Arc::new(ssh),
         rpc,
-        history: rpc::History::new(&app.tasks.connections, &app.stop),
-        identities: Default::default(),
-        advertisements: Default::default(),
-        account,
-        scope,
-        data,
-        pages: Default::default(),
-        long_pages: Default::default(),
-        positions: Default::default(),
-        serial: RwLock::new(()),
-        rescan,
-        manual_scan: Notify::new(),
-        closed,
+        events: sink,
         invalid,
-        changes: app.hub.changes.clone(),
+        thread_scope,
+        rescan,
+        disconnected: closed,
+        login,
+    });
+    let key_revision = match proof.storage {
+        vault::Storage::Dedicated { revision, .. } => Some(revision),
+        _ => None,
     };
+    let l = login::principal(
+        app,
+        t,
+        transport,
+        data,
+        account,
+        key_revision,
+        enrollment_empty,
+    );
     authorize(app, user, t, mode).await?;
     proof_window.check_publication(l.usable(), rpc::CATALOG_LOST)?;
     Ok((l, proof_window))
@@ -1003,6 +1021,7 @@ async fn publish(app: &App, user: &User, attempt: attempts::Pending) -> Api<Arc<
         slot.published()?;
         l.slot = Mutex::new(Some(slot));
         let live = Arc::new(l);
+        live.login.open(&live.account);
         if let Some(old) = entries.insert(t.id.clone(), live.clone()) {
             old.invalidate();
         }
@@ -1208,7 +1227,7 @@ fn monitor(
                 }
                 // Stability is evaluated on actual transport loss. A normal
                 // service restart must not mint a second daemon-start claim.
-                let result = match live.identity().await {
+                let result = match live.confirm(&app, &user, rpc::Purpose::Operation).await {
                     // A failed read does not establish an account transition.
                     Err(rpc::ACCOUNT | rpc::NATIVE | rpc::LOST | BUSY) if live.usable() => {
                         // A failed identity probe during retry must consume a
@@ -1274,6 +1293,18 @@ fn monitor(
         let invalid = live.invalid.load(Ordering::Acquire);
         let lost =
             !live.closed.is_cancelled() && !app.draining.is_cancelled() && retryable && !invalid;
+        {
+            let _slot = live.slot.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some(next) = live.successor.get() {
+                // Only this supervisor can start the new scanner. Keep the
+                // outage budget and the original owner cancellation token.
+                monitor(app.clone(), next.clone(), device, previous, stopped);
+                return;
+            }
+            // Prevent a late first login from taking ownership while this
+            // supervisor removes the current epoch.
+            live.closed.cancel();
+        }
         let slot = app.hub.recovery_slot(t);
         if app.hub.remove(&t.id, Some(&live.epoch)).ok() != Some(true) {
             return;
