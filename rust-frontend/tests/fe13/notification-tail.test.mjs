@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { sendLiveFrame } from '../live-transcript.mjs'
 import { withWorkspaceFixture } from '../workspace/fixture.mjs'
 import { loginWorkspace } from '../workspace/login.mjs'
 import { presentQuestions } from '../workspace/question-cards.mjs'
@@ -102,3 +103,101 @@ test('W12-147: a collapsed prompt does not move the desktop reader away from old
     },
     { viewport: { width: 761, height: 840 } },
   ))
+
+for (const [width, height, hasTouch] of [
+  [320, 450, true],
+  [640, 360, true],
+  [761, 460, false],
+  [1024, 480, false],
+]) {
+  test(`W12-140/143/147/148: long reply scrub and both jumps avoid a collapsed approval at ${width}×${height}`, () =>
+    withWorkspaceFixture(
+      async (ctx) => {
+        const { page, controls } = ctx
+        page.setDefaultTimeout(5000)
+        const activate = (control) => (hasTouch ? control.tap() : control.click())
+        await loginWorkspace(ctx)
+        await activate(ctx.sessionRow('项目 A').locator('.thread-row'))
+        await controls.waitForLiveSelection('east', 'shared')
+        const chat = page.locator('.chat .transcript')
+        const banner = page.locator('.interaction-window-stack .interaction-banner')
+        await chat.getByText('项目 A 最近消息', { exact: true }).waitFor()
+        await banner.waitFor()
+        sendLiveFrame(controls, true, [
+          {
+            id: 'turn',
+            status: 'inProgress',
+            items: [
+              {
+                id: 'long-reply',
+                type: 'agentMessage',
+                status: 'inProgress',
+                text: '长回复首句' + '\n\n继续阅读'.repeat(80),
+              },
+            ],
+          },
+        ])
+        const reply = chat.locator('.message.agent').filter({ hasText: '长回复首句' })
+        await reply.waitFor()
+        await page.waitForFunction(() => {
+          const pane = document.querySelector('.transcript')
+          return pane.scrollHeight - pane.clientHeight - pane.scrollTop <= 1 && pane.scrollTop >= 300
+        })
+        await chat.dispatchEvent(hasTouch ? 'touchmove' : 'wheel')
+        await chat.evaluate((el) => (el.scrollTop -= 300))
+        const start = page.getByRole('button', { name: '跳到回复开头' })
+        const latest = page.getByRole('button', { name: '跳到最新消息' })
+        const slider = page.getByRole('slider', { name: '当前回复阅读进度' })
+        await latest.waitFor()
+        await slider.waitFor({ state: 'attached' })
+        const box = await slider.boundingBox()
+        // The thumb has a 7px inset at each end. Both endpoints must be distinct.
+        assert.ok(box && box.height >= 40, 'The reader must leave usable travel for the progress slider')
+        await reachable(page, slider)
+        const x = box.x + box.width / 2
+        const y = box.y + box.height / 2
+        const from = box.y + box.height - 8
+        const touch =
+          hasTouch && page.context().browser().browserType().name() === 'chromium'
+            ? await page.context().newCDPSession(page)
+            : null
+        if (touch) {
+          await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y: from }] })
+          await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y }] })
+        } else {
+          await page.mouse.move(x, from)
+          await page.mouse.down()
+          await page.mouse.move(x, y, { steps: 8 })
+        }
+        try {
+          await slider.locator('output').waitFor()
+          await slider.evaluate(() => new Promise(requestAnimationFrame))
+          assert.ok(Math.abs(Number(await slider.getAttribute('aria-valuenow')) - 50) < 2)
+          const pane = await chat.boundingBox()
+          const body = await reply.boundingBox()
+          assert.ok(Math.abs(body.y + body.height / 2 - pane.y - pane.height / 2) < body.height * 0.02)
+        } finally {
+          if (touch) {
+            await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+            await touch.detach()
+          } else await page.mouse.up()
+        }
+        const halfway = await chat.evaluate((el) => el.scrollTop)
+        await slider.press('ArrowUp')
+        assert.ok((await chat.evaluate((el) => el.scrollTop)) < halfway)
+        await reachable(page, start)
+        await activate(start)
+        await start.waitFor({ state: 'detached' })
+        await reachable(page, latest)
+        await activate(latest)
+        await page.locator('.chat .transcript.follow-latest').waitFor()
+        await latest.waitFor({ state: 'detached' })
+        assert.ok(await banner.isVisible())
+        assert.deepEqual(
+          [ctx.interactionWrites, ctx.windowWrites, ctx.commandWrites, ctx.lifecycleWrites],
+          [[], [], [], []],
+        )
+      },
+      { hasTouch, viewport: { width, height } },
+    ))
+}

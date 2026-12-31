@@ -141,6 +141,20 @@ function step(delta: number) {
   user-select: none;
   cursor: ns-resize;
 }
+/* Two button insets need 96px. When they would leave less than a
+   40px drag target, put the track alongside both buttons instead. */
+.transcript-jumps:has(.reply-track) {
+  left: 0;
+  container: jumps / size;
+}
+@container jumps (height < 136px) {
+  .transcript-jumps button {
+    margin-right: 32px;
+  }
+  .reply-track {
+    inset-block: 0;
+  }
+}
 .reply-track > div {
   position: absolute;
   inset: 7px auto 7px 50%;
