@@ -1,5 +1,9 @@
 # 独立联调问题单
 
+[017 后续逐号复验台账](recheck.tsv) · [联调责任复核](../acceptance/recheck/README.md) · [018 固定候选](../acceptance/018/README.md)
+
+原版 67 项表保留首报、017 判断和责任归属。后续台账分列旧观察、目标规则、本次实测、差距及关闭依据。产品提交、工具修改与开发分支专项记录在同一追查列，提交存在只表示可追溯，不能证明通过。正式候选栏写计划时尚未取得完整结果。路径从仓库根起算，原始输入按本目录文件和行号定位。运行 `python -EsB integration/recheck_ledger.py` 逐行核对。
+
 [017 后续整改与决策记录](017-decisions.md) · [按优先级查阅 60 项未销号问题](017-open-items.md)
 
 [分支分工与重点问题](review.md) · [逐项复验表](review.tsv) · [执行进度](../progress/integration.md) · [重放入口](../../integration/README.md) · [覆盖索引](../comparison/001/README.md)

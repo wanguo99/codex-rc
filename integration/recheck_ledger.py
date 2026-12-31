@@ -1,0 +1,102 @@
+"""Check each new decision against its original row, evidence path and independent commit graph."""
+
+from collections import Counter
+import csv
+from pathlib import Path
+import re
+
+from batch import ROOT, git, read_pins, require
+from scripts.build.common import digest
+from verify_matrix import checked
+
+DOCS = ROOT / "docs"
+ISSUES = DOCS / "issues"
+CLOSED = {6, 13, 24, 25, 48, 54, 55}
+PRIOR = {"仍有差异": 5, "需裁决": 1, "未再现": 12, "需修订用例": 5, "待定位": 8, "专项通过": 3, "阻塞收录": 1}
+
+
+def table(path):
+    with path.open(newline="") as file:
+        rows = csv.reader(file, delimiter="\t")
+        header = next(rows)
+        data = list(rows)
+    require(
+        len(set(header)) == len(header) and all(len(row) == len(header) for row in data), "Malformed table"
+    )
+    return data
+
+
+def existing(name):
+    path = ROOT / name.partition("#")[0]
+    require(
+        not Path(name).is_absolute()
+        and path == path.resolve()
+        and path.is_relative_to(DOCS)
+        and path.is_file(),
+        "Unknown or unsafe reference " + name,
+    )
+    return path
+
+
+def compare(row, base, index):
+    key = f"INT-{index:03d}"
+    require(len(row) == 16 and all(cell.strip() for cell in row), "Incomplete " + key)
+    require(
+        row[0] == base[0] == key
+        and [row[i] for i in (1, 2, 3, 4, 5, 7, 10)] == [base[i] for i in (1, 3, 9, 4, 8, 5, 6)],
+        "Original record changed " + key,
+    )
+    require(
+        (index in CLOSED) == (base[-1] == "已关闭") == row[14].startswith("已复验关闭"),
+        "Review closure " + key,
+    )
+    if index in CLOSED:
+        require(row[15] == base[8], "Wrong historical closure proof")
+    else:
+        require(row[15] == "未达到", "Needs independent closure review")
+    for paths in (row[5], row[11]):
+        for path in paths.split("|"):
+            existing(path)
+    filename, number = row[3].split("#")
+    source = existing("docs/issues/" + filename)
+    require(int(number) >= 2 and table(source)[int(number) - 2][0] == key, "Wrong handoff line " + key)
+
+
+def run():
+    pins = read_pins(ROOT / "integration/batches/018.json")
+    directory = DOCS / "acceptance/018"
+    matrix = checked(directory / "matrix.json")
+    require({name: branch["commit"] for name, branch in matrix["branches"].items()} == pins, "Mixed origins")
+    require(
+        checked(directory / "freeze.json") == {k: matrix[k] for k in ("versions", "batch", "snapshot")}
+        and digest(directory / "versions.json") == matrix["versions"],
+        "Changed freeze",
+    )
+    current = table(ISSUES / "recheck.tsv")
+    original = table(ISSUES / "review.tsv")
+    require(len(current) == len(original) == 67, "Changed issue count")
+    refs = set()
+    for n, (row, base) in enumerate(zip(current, original, strict=True), 1):
+        compare(row, base, n)
+        if row[8] != "未发现针对性修改":
+            refs.update(row[8].split("|"))
+    for ref in sorted(refs):
+        require(re.fullmatch("[a-f0-9]{8,40}", ref), "Invalid commit ID")
+        oid = git(ROOT, "rev-parse", "--verify", ref + "^{commit}").decode().strip()
+        require(oid.startswith(ref), "Wrong object")
+    active = [r for i, r in enumerate(current, 1) if i not in CLOSED]
+    mine = [r for r in active if "feature/rust-rc-integration" in r[2].split("|")]
+    require(
+        Counter(r[1] for r in active) == {"P1": 12, "P2": 48}
+        and Counter(r[4] for r in mine) == PRIOR
+        and [r[0] for r in mine if "|" not in r[2]] == ["INT-041", "INT-046"],
+        "Changed backlog",
+    )
+    print(
+        f"018 {matrix['batch']} · {len(refs)} commits · 67 issues · 7 historical closures · 60 open · 35 integration"
+    )
+    print(Counter(row[14] for row in mine))
+
+
+if __name__ == "__main__":
+    run()
