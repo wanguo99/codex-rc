@@ -1,6 +1,8 @@
 # 联调 017 后新版前端复核
 
-2027-01-01 · [分支进度](frontend.md) · [32 项原始问题与接口](frontend-017.tsv) · [确认规则](https://github.com/wanguo99/codex-rc/blob/468e1543/docs/issues/017-decisions.md)
+2027-01-01 · [分支进度](frontend.md) · [5e171cf3 交付与复验](frontend-017-delivery.md) · [32 项原始问题与接口](frontend-017.tsv) · [确认规则](https://github.com/wanguo99/codex-rc/blob/468e1543/docs/issues/017-decisions.md)
+
+当前候选为 `5e171cf3`。本页保留各次实验的原始输入与结果。新增缺口与服务配对见[交付前增量复核](frontend-017-followup.md)，最终浏览器与长测数据见[交付复核](frontend-017-delivery.md)和[性能记录](frontend-017-performance.md)。
 
 ## 起点
 

@@ -975,4 +975,4 @@ PLAYWRIGHT_BROWSER=chromium node --test --test-concurrency=1 --test-name-pattern
 
 [观察账](frontend-fe13-results.jsonl#L1360)新增七条。两个失败输入涉及三个 W，测试异常单列，四条修订后的对照仍为部分验证。累计 1,366 条记录、63 个不同 F、707 个不同 W，其中 706 个 W 有[进度账](frontend.jsonl)更新。[问题账](frontend-fe13-issues.jsonl#L117)的两项修复只针对验收夹具，未改产品逻辑。
 
-> 2027-01-01　本文保留原阶段证据。当前前端产品为 `09b2ce52`，请先查看[联调 017 更新](frontend-017.md)。
+> 2027-01-01　本文保留原阶段证据。当前前端产品为 [`5e171cf3`](frontend-017-delivery.md)，请先查看[联调 017 更新](frontend-017.md)。
