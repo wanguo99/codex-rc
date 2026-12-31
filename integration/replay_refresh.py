@@ -22,22 +22,53 @@ BLANK_REFRESH = {
     "freshPendingRequests",
 }
 ID = re.compile(r"(?:[A-Za-z0-9_.:-]{1,120}|W20-057/066)")
-blank_events = bound(rollup.blank_events, BLANK_FIELDS=rollup.BLANK_FIELDS | BLANK_REFRESH)
+ERROR_KEYS = {
+    f"{phase}_{resource}_errors"
+    for phase in ("cancel", "reload", "other")
+    for resource in (
+        "session",
+        "pending",
+        "targets",
+        "operations",
+        "limits",
+        "control",
+        "transcript",
+        "unknown",
+    )
+}
+COUNT_FIELDS = rollup.BLANK_FIELDS | BLANK_REFRESH
+
+
+def blank_events(counts, *, passed=True):
+    require(
+        isinstance(counts, dict) and counts.keys() <= COUNT_FIELDS | ERROR_KEYS,
+        "Unexpected blank page diagnostics",
+    )
+    required = COUNT_FIELDS if passed else COUNT_FIELDS - {"priorPendingRequests", "freshPendingRequests"}
+    require(
+        required <= counts.keys() and all(type(v) is int and v >= 0 for v in counts.values()),
+        "Invalid blank counters",
+    )
+    return dict(sorted(counts.items()))
 
 
 def counters(report):
-    allowed = BLANK_REFRESH | {
-        "installed",
-        "disconnected",
-        "connections",
-        "limitsInterrupted",
-        "limitsHeaders",
-        "limitsFinished",
-        "quotaReads",
-        "quotaAt1",
-        "quotaAt2",
-        "quotaInterval",
-    }
+    allowed = (
+        BLANK_REFRESH
+        | ERROR_KEYS
+        | {
+            "installed",
+            "disconnected",
+            "connections",
+            "limitsInterrupted",
+            "limitsHeaders",
+            "limitsFinished",
+            "quotaReads",
+            "quotaAt1",
+            "quotaAt2",
+            "quotaInterval",
+        }
+    )
     timing = report.get("timing", {})
     require(
         timing.keys() <= {"held", "cancelled", "delayMs", "reloads", "entryReads", "truncated"},
@@ -57,7 +88,8 @@ def blank_result(scenario, report, extra=frozenset()):
     if not BLANK_REFRESH <= events.keys() or not all(type(n) is int and n >= 0 for n in events.values()):
         return False
     return (
-        events["confirmedSend"] == events["reloadStarted"] == events["reloadHistoryReceived"] == 1
+        not any(events.get(key, 0) for key in ERROR_KEYS | {"pageOther", "pagePendingAccess"})
+        and events["confirmedSend"] == events["reloadStarted"] == events["reloadHistoryReceived"] == 1
         and events["reloadHistoryRequests"] >= 1
         and events["priorPendingRequests"] >= 1
         and events["freshPendingRequests"] >= 1
@@ -85,6 +117,7 @@ def verify(row, raw, expected, batch, proof):
     def summary(*args):
         return summarize(batch, *args)
 
-    return bound(rollup.verify, summarize=summary, blank_events=blank_events)(
-        row, raw, expected, batch, proof
-    )
+    def diagnostics(counts):
+        return blank_events(counts, passed=row["passed"])
+
+    return bound(rollup.verify, summarize=summary, blank_events=diagnostics)(row, raw, expected, batch, proof)

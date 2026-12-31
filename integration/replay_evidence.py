@@ -58,6 +58,36 @@ def safe(row, batch=None):
     return payload
 
 
+def verify_report(row, result, group, trace):
+    """Never accept journal-only device, failure or transport claims."""
+    require(group and group.get("trace") is True, "Missing instrumented group")
+    require(
+        all(
+            (key in row) == (key in result) and row.get(key) == result.get(key)
+            for key in ("browser", "failure", "line", "reason", "boundary")
+        ),
+        "Journal differs from raw report",
+    )
+    recorded = "traceSha256" in row
+    require(
+        recorded == ("events" in row) == trace.is_file()
+        and not trace.is_symlink()
+        and (recorded or not result["passed"]),
+        "Missing or unreported transport evidence",
+    )
+    if not recorded:
+        return {}
+    require(digest(trace) == row["traceSha256"], "Changed trace")
+    events = replay_trace.check(json.loads(trace.read_bytes()), successful=result["passed"])
+    require(type(row["events"]) is int and len(events) == row["events"], "Changed event count")
+    return dict(
+        trace=row["traceSha256"],
+        errors=dict(
+            Counter(e[2] for e in events if e[2] in {"crash", "console", "socketerror", "pageerror"})
+        ),
+    )
+
+
 def collect(folder, pins, source, proofs):
     run = json.loads((folder / "run.json").read_bytes())
     attempt = run["attempt"]
@@ -137,25 +167,15 @@ def collect(folder, pins, source, proofs):
                 "Invalid assertion ID",
             )
             out.update(checks=row["checks"], raw=digest(raw))
+            if "boundary" in result:
+                out["boundary"] = result["boundary"]
             if (
                 case.startswith(("blank-", "nav-"))
                 and run["batch"] in replay_refresh.BATCHES
                 and base["assets"]
             ):
                 out["refresh"] = replay_refresh.counters(json.loads(raw.read_bytes()))
-            trace = name.with_suffix(".trace")
-            if "traceSha256" in row:
-                require(trace.is_file() and digest(trace) == row["traceSha256"], "Changed trace")
-                events = replay_trace.check(json.loads(trace.read_bytes()), successful=state == "passed")
-                require(len(events) == row["events"], "Changed event count")
-                out.update(
-                    trace=row["traceSha256"],
-                    errors=dict(
-                        Counter(
-                            e[2] for e in events if e[2] in {"crash", "console", "socketerror", "pageerror"}
-                        )
-                    ),
-                )
+            out.update(verify_report(row, result, run["groups"].get(group), name.with_suffix(".trace")))
         else:
             require(state in ("not-run", "interrupted", "tool-error"), "Missing raw result")
         rows.append(out)

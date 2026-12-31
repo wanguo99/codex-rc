@@ -35,6 +35,15 @@ class Refresh(unittest.TestCase):
             serviceChecks=[dict(id=k) for k in BLANK_NATIVE],
         )
         self.assertTrue(blank_result("blank-immediate", row))
+        partial = counts.copy()
+        del partial["freshPendingRequests"], partial["priorPendingRequests"]
+        partial["reload_pending_errors"] = 1
+        self.assertEqual(blank_events(partial, passed=False), partial)
+        self.assertFalse(blank_result("blank-immediate", dict(row, events=counts | partial)))
+        with self.assertRaises(ValueError):
+            blank_events(partial | {"reload_private_errors": 1}, passed=False)
+        with self.assertRaises(ValueError):
+            blank_events(partial | {"reload_pending_errors": True}, passed=False)
         self.assertEqual(blank_events(counts), counts)
         for field in BLANK_REFRESH:
             partial = counts.copy()
@@ -150,3 +159,40 @@ class Refresh(unittest.TestCase):
             (folder / "run.json").write_text(json.dumps(dict(run, state="finished")))
             with self.assertRaises(ValueError):
                 extract(row)
+
+    def test_no_trace_or_device_downgrade(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from replay_evidence import verify_report
+        from scripts.build.common import digest
+
+        with TemporaryDirectory() as tmp:
+            trace = Path(tmp) / "test.trace"
+            trace.write_text('[[0,1,"request",1,"H086"],[1,1,"response",1,200]]')
+            group = {"trace": True}
+            result = dict(browser="1.2", passed=True)
+            row = dict(browser="1.2", traceSha256=digest(trace), events=2)
+            self.assertEqual(verify_report(row, result, group, trace), dict(trace=digest(trace), errors={}))
+            for change in (
+                dict(events=True),
+                dict(traceSha256="a" * 64),
+                dict(browser="0.0"),
+                dict(reason="timeout"),
+                dict(failure="OK"),
+                dict(line=1),
+            ):
+                with self.assertRaises(ValueError):
+                    verify_report(row | change, result, group, trace)
+            for wrong in (None, {}, {"trace": False}):
+                with self.assertRaises(ValueError):
+                    verify_report(row, result, wrong, trace)
+            for target in [trace, trace.with_suffix(".missing")]:
+                with self.assertRaises(ValueError):
+                    verify_report(dict(browser="1.2"), result, group, target)
+            failed = dict(passed=False, failure="missing", reason="timeout")
+            self.assertEqual(
+                verify_report(
+                    dict(failure="missing", reason="timeout"), failed, group, trace.with_suffix(".missing")
+                ),
+                {},
+            )
