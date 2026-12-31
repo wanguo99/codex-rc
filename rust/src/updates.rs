@@ -43,6 +43,31 @@ const ACTIVE: [&str; 5] = [
     "switching",
 ];
 
+// Discovery and downloads use the first system bundle with usable roots.
+// Each transport rejects an empty store with its own error type.
+fn system_roots() -> rustls::RootCertStore {
+    use rustls::{
+        RootCertStore,
+        pki_types::{CertificateDer, pem::PemObject},
+    };
+
+    let mut roots = RootCertStore::empty();
+    for path in [
+        "/etc/ssl/certs/ca-certificates.crt",
+        "/etc/pki/tls/certs/ca-bundle.crt",
+        "/etc/ssl/cert.pem",
+        "/etc/ssl/ca-bundle.pem",
+    ] {
+        if let Ok(pem) = fs::read(path) {
+            roots.add_parsable_certificates(CertificateDer::pem_slice_iter(&pem).flatten());
+            if !roots.is_empty() {
+                break;
+            }
+        }
+    }
+    roots
+}
+
 #[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct Preferences {

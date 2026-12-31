@@ -3,10 +3,7 @@
 use super::routes::Request;
 use crate::http_wire::line;
 use anyhow::{Context, Result, ensure};
-use rustls::{
-    ClientConfig, RootCertStore,
-    pki_types::{CertificateDer, ServerName, pem::PemObject},
-};
+use rustls::{ClientConfig, RootCertStore, pki_types::ServerName};
 use std::{fmt, io, sync::Arc, time::Duration};
 use tokio::{
     io::{AsyncRead, AsyncReadExt, AsyncWriteExt, BufReader},
@@ -60,21 +57,7 @@ fn tls(roots: RootCertStore) -> Result<TlsConnector> {
 }
 
 fn system_tls() -> Result<TlsConnector> {
-    let mut roots = RootCertStore::empty();
-    for path in [
-        "/etc/ssl/certs/ca-certificates.crt",
-        "/etc/pki/tls/certs/ca-bundle.crt",
-        "/etc/ssl/cert.pem",
-        "/etc/ssl/ca-bundle.pem",
-    ] {
-        if let Ok(pem) = std::fs::read(path) {
-            roots.add_parsable_certificates(CertificateDer::pem_slice_iter(&pem).flatten());
-            if !roots.is_empty() {
-                break;
-            }
-        }
-    }
-    tls(roots)
+    tls(crate::updates::system_roots())
 }
 
 impl Transport for Github {

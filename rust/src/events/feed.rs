@@ -158,9 +158,7 @@ impl Watchers {
         Ok(None)
     }
 
-    // Notification delivery consumes this in a later phase. No HTTP endpoint
-    // exposes another tab's presence, and the device scope is never widened.
-    #[allow(dead_code)]
+    // Suppress notifications only for the device with a live foreground page.
     pub(crate) fn foreground(&self, owner: &str, device: &str, now: Instant) -> bool {
         self.pages.lock().is_ok_and(|pages| {
             pages.values().any(|page| {

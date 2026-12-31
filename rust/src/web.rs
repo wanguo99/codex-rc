@@ -59,10 +59,8 @@ pub const INTERNAL: Fault = Fault(
 );
 impl IntoResponse for Fault {
     fn into_response(self) -> Response {
-        // The compatibility stubs explicitly decline unsupported operations.
         // An ordinary read or receipt review has no native dispatch phase.
-        let phase = (self == crate::stubs::UNAVAILABLE || self.1 == "BATCH_ID_REQUIRED")
-            .then_some(WritePhase::Refused);
+        let phase = (self.1 == "BATCH_ID_REQUIRED").then_some(WritePhase::Refused);
         self.render(phase)
     }
 }
@@ -92,11 +90,6 @@ impl Fault {
         response
             .extensions_mut()
             .insert(crate::reads::RequestId(id));
-        if self.1 == crate::stubs::UNAVAILABLE.1 {
-            response
-                .headers_mut()
-                .insert(crate::stubs::HEADER, HeaderValue::from_static("true"));
-        }
         if self.0 == StatusCode::TOO_MANY_REQUESTS && !ordinary && self.1 != "WRITE_BUSY" {
             response
                 .headers_mut()
@@ -492,8 +485,7 @@ pub fn routes(app: App) -> Router {
         .merge(crate::preferences::routes())
         .merge(crate::notifications::routes())
         .merge(crate::updates::routes())
-        .route("/terminal", get(crate::ssh::terminal::upgrade))
-        .merge(crate::stubs::routes());
+        .route("/terminal", get(crate::ssh::terminal::upgrade));
     Router::new()
         .nest("/api/v2", api)
         .fallback(get(assets::serve))

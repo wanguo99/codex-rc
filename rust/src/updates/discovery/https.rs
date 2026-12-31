@@ -2,10 +2,7 @@
 //! URL, proxy, TLS policy or arbitrary HTTP fields. Redirects are never followed.
 use super::{Failure, MAX_PAGES, PER_PAGE};
 use crate::http_wire::{line, read_body};
-use rustls::{
-    ClientConfig, RootCertStore,
-    pki_types::{CertificateDer, ServerName, pem::PemObject},
-};
+use rustls::{ClientConfig, RootCertStore, pki_types::ServerName};
 use std::{sync::Arc, time::Duration};
 use tokio::{
     io::{AsyncRead, AsyncWriteExt, BufReader},
@@ -83,21 +80,7 @@ fn connector(roots: RootCertStore) -> Result<TlsConnector, Failure> {
 }
 
 fn system_tls() -> Result<TlsConnector, Failure> {
-    let mut roots = RootCertStore::empty();
-    for path in [
-        "/etc/ssl/certs/ca-certificates.crt",
-        "/etc/pki/tls/certs/ca-bundle.crt",
-        "/etc/ssl/cert.pem",
-        "/etc/ssl/ca-bundle.pem",
-    ] {
-        if let Ok(pem) = std::fs::read(path) {
-            roots.add_parsable_certificates(CertificateDer::pem_slice_iter(&pem).flatten());
-            if !roots.is_empty() {
-                break;
-            }
-        }
-    }
-    connector(roots)
+    connector(crate::updates::system_roots())
 }
 
 impl From<std::io::Error> for Failure {

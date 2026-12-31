@@ -27,7 +27,6 @@ impl WriteFault {
             error.1,
             "WRITE_REJECTED" | "WRITE_BUSY" | "WRITE_CAPACITY" | "NATIVE_IDENTITY_UNAVAILABLE"
         ) || error == INVALID_BODY
-            || error == crate::stubs::UNAVAILABLE
             || (wrong_epoch && error.1 == STALE.1 && error != STALE)
         {
             Self::refused(error)
