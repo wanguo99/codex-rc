@@ -11,7 +11,7 @@
 <a href="#main" class="skip">跳到正文</a>
 <header><div class="wrap"><a href="index.html" class="brand"><i aria-hidden="true"></i>Codex RC<span>统一功能清单</span></a><nav aria-label="主导航"><a href="index.html#features">功能</a><a href="index.html#interactions">交互</a><a href="contracts.html">接口</a><a href="rust.html">Rust</a><a href="verification.html" aria-current="page">验收</a><a href="sources.html">源码</a><a href="changes.html">变更</a><a href="find.html">总索引</a></nav></div></header>
 <main id="main" class="wrap">
-<section id="p1-017"><h2>联调 017 · 原版六项 P1 修复</h2><p>以 8e1e7347 为基线。原版 Chromium 模拟 API 的 plan-mode、interaction-delivery 和 operation-receipts 联合回归初跑 131/133。两项旧检查要求错代次仍见预览，补充暂隐、禁止误发及原绑定恢复检查后整批重跑 133/133。会话列表 74/74，构建及 38 项体积检查通过。另在合并前用隔离 Python 服务和模拟原生端跑 5 组探针，三内核双视口 30/30。未重跑跨分支四组，保留原问题和历史验收级别。</p>
+<section id="p1-017"><h2>联调 017 · 原版六项 P1 修复</h2><p>产品提交 7f3838dd3a48a66d7dc56fe202da5fa3c5da6d74，以 8e1e7347 为基线。原版 Chromium 模拟 API 的 plan-mode、interaction-delivery 和 operation-receipts 联合回归初跑 131/133。两项旧检查要求错代次仍见预览，补充暂隐、禁止误发及原绑定恢复检查后整批重跑 133/133。会话列表 74/74，构建及 38 项体积检查通过。另在合并前用隔离 Python 服务和模拟原生端跑 5 组探针，三内核双视口 30/30。未重跑跨分支四组，保留原问题和历史验收级别。</p>
 <p><strong>INT-001 · F12-021 F18-113 W19-349 W19-356 W19-358 W19-778</strong>　发送后的旧目录短暂显示空闲，误判为结束。以核验过的控制快照绑定轮次，收到新上报、确实结束或满 60 秒才解除等待。验证同轮追加、重新生成与超时只读核对。</p>
 <p><strong>INT-034 · F18-113 W19-777 W19-358</strong>　澄清可能在发送回执前完成，页面错过活动轮次。无轮次时同时检查输入和最后答复版本变化及已核实的空闲。验证早到结束、晚到回执、切换和草稿。</p>
 <p><strong>INT-002 · F15-058 W18-490</strong>　旧索引和空详情晚到会撤掉新问题。按修订核对索引、请求及完成事件，空详情等待同范围的新通知。验证乱序可答及解决后撤下。</p>
