@@ -85,6 +85,33 @@ impl Identities {
         Err(FIRST_LOGIN)
     }
 
+    // A delayed reply cannot nominate or withdraw a candidate. Two reads
+    // explicitly confirming the same logged-out principal may both finish
+    // without replacing newer evidence or carrying an old plan forward.
+    fn delayed_logout(
+        &self,
+        evidence: &[Evidence; 2],
+        start: Instant,
+        observed: Option<&Account>,
+    ) -> Option<Api<()>> {
+        let mut newer = evidence
+            .iter()
+            .filter_map(|item| item.latest)
+            .filter(|(time, _)| *time > start)
+            .peekable();
+        newer.peek()?;
+        Some(
+            if self.candidate().is_none()
+                && matches!(observed, Some(Account::LoggedOut))
+                && newer.all(|(_, proof)| proof == Ok(true))
+            {
+                Ok(())
+            } else {
+                Err(ACCOUNT)
+            },
+        )
+    }
+
     /// A negative fence after fresh authorization, never a substitute for it.
     /// Both caches describe the same immutable principal on this connection.
     /// Order by probe start so a late reply cannot displace newer evidence.
@@ -140,14 +167,11 @@ impl Identities {
             return Err(STALE);
         }
         let mut evidence = self.evidence.lock().map_err(|_| LOST)?;
-        // The provisional principal is shared by both read purposes. A
-        // delayed reply may neither nominate a candidate nor withdraw it.
         if matches!(expected, Account::LoggedOut)
-            && evidence
-                .iter()
-                .any(|item| item.latest.is_some_and(|(time, _)| time > start))
+            && let Some(decision) =
+                self.delayed_logout(&evidence, start, result.as_ref().ok().map(|r| &r.0))
         {
-            return Err(ACCOUNT);
+            return decision.map(|()| (true, None));
         }
         let proof = &mut evidence[purpose as usize];
         let valid = proof.record(
@@ -180,6 +204,34 @@ impl Identities {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn delayed_logout_requires_agreement_across_both_read_purposes() {
+        let identities = Identities::default();
+        let early = Instant::now();
+        let late = early + Duration::from_millis(1);
+        let logged_out = Some(&Account::LoggedOut);
+        let named = Account::Chat("first".into(), "workspace".into());
+        let mut proofs: [Evidence; 2] = Default::default();
+        let delayed =
+            |proofs: &[Evidence; 2], result| identities.delayed_logout(proofs, early, result);
+        assert_eq!(delayed(&proofs, logged_out), None);
+        for purpose in [Purpose::Operation, Purpose::Private] {
+            proofs = Default::default();
+            proofs[purpose as usize].latest = Some((late, Ok(true)));
+            assert_eq!(delayed(&proofs, logged_out), Some(Ok(())));
+            assert_eq!(delayed(&proofs, Some(&named)), Some(Err(ACCOUNT)));
+            assert_eq!(delayed(&proofs, None), Some(Err(ACCOUNT)));
+        }
+        proofs[Purpose::Operation as usize].latest = Some((late, Err(ACCOUNT)));
+        assert_eq!(delayed(&proofs, logged_out), Some(Err(ACCOUNT)));
+        proofs[Purpose::Operation as usize].latest = Some((late, Ok(true)));
+        assert_eq!(
+            identities.remember(Account::Chat("first".into(), "workspace".into())),
+            Err(FIRST_LOGIN)
+        );
+        assert_eq!(delayed(&proofs, logged_out), Some(Err(ACCOUNT)));
+    }
 
     #[test]
     fn only_a_first_named_identity_can_complete_a_temporary_login() {
