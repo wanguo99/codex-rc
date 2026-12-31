@@ -251,6 +251,9 @@ class CatalogTests(CatalogFixture):
         entry.manager.allowlist = frozenset()
         wire.account_id = "another-account"
         entry.usage.cache.clear()
+        self.assertEqual((await self.a.get(path)).status_code, 409)
+        self.assertFalse(entry.manager.connected)
+        await self.reconnect_account(alpha, "another-account")
         changed = (await self.a.get(path)).json()
         self.assertEqual([row["id"] for row in changed["threads"]], [T])
 
@@ -340,6 +343,91 @@ class CatalogTests(CatalogFixture):
                 self.assertEqual((await self.a.get(path + "/limits")).status_code, 200)
             self.assertEqual(sum(m == "account/rateLimits/read" for m, _ in self.wires[name].calls), 1)
             self.assertFalse(any(m == "thread/resume" for m, _ in self.wires[name].calls))
+
+    async def test_model_directories_filter_invalid_ids_preserve_order_and_reject_cycles(self):
+        target = self.ids[0]
+        entry = self.runtime.active[target]
+        base = f"/api/v2/targets/{target}"
+        original = entry.rpc.call
+        requests = []
+
+        async def catalog(method, params, **kwargs):
+            if method != "model/list":
+                return await original(method, params, **kwargs)
+            self.assertIs(params["includeHidden"], False)
+            requests.append(params.get("cursor"))
+            if cycle:
+                return {"data": [], "nextCursor": "same"}
+            if params.get("cursor"):
+                return {"data": [{"model": "last", "displayName": "Last"}, {"model": "unnamed"}]}
+            return {
+                "data": [
+                    {"model": None},
+                    {"model": ""},
+                    {"model": " \t "},
+                    {"displayName": "missing"},
+                    {"model": "hidden", "hidden": True},
+                    {"model": "first", "displayName": "   "},
+                    {"model": "second", "displayName": ""},
+                ],
+                "nextCursor": "next",
+            }
+
+        with patch.object(entry.rpc, "call", catalog):
+            for path, params in (
+                (base + "/models", {"epoch": entry.manager.epoch}),
+                (base + f"/threads/{T}/models", {"archived": True}),
+            ):
+                self.wires["alpha"].archived.add(T)
+                for cycle in (False, True):
+                    with self.subTest(path=path, cycle=cycle):
+                        entry.usage.cache.clear()
+                        requests.clear()
+                        response = await self.a.get(path, params=params)
+                        self.assertEqual(requests, [None, "same" if cycle else "next"])
+                        self.assertEqual(response.status_code, 409 if cycle else 200, response.text)
+                        if not cycle:
+                            self.assertEqual(
+                                [(r["model"], r["displayName"]) for r in response.json()["items"]],
+                                [
+                                    ("first", "first"),
+                                    ("second", "second"),
+                                    ("last", "Last"),
+                                    ("unnamed", "unnamed"),
+                                ],
+                            )
+        self.assertFalse(
+            any(
+                m in ("thread/resume", "thread/start", "thread/settings/update")
+                for m, _ in self.wires["alpha"].calls
+            )
+        )
+
+    async def test_blank_models_are_not_writable_even_if_offered_by_provider(self):
+        target = self.ids[0]
+        entry = self.runtime.active[target]
+        path = f"/api/v2/targets/{target}/threads/{T}"
+        epoch = entry.manager.epoch
+        response = await self.a.post(
+            path + "/resume", json=dict(connectionEpoch=epoch, operationId=str(uuid4()))
+        )
+        self.assertEqual(response.json()["state"], "confirmed")
+        original = entry.rpc.call
+
+        async def catalog(method, params, **kwargs):
+            if method == "model/list":
+                return {"data": [{"model": " "}, {"model": "secret", "hidden": True}, {"model": "fixture"}]}
+            return await original(method, params, **kwargs)
+
+        with patch.object(entry.rpc, "call", catalog):
+            for name in (" ", "secret", "fixture"):
+                body = dict(connectionEpoch=epoch, operationId=str(uuid4()), model=name)
+                response = await self.a.patch(path + "/settings", json=body)
+                self.assertEqual(response.json()["state"], "confirmed" if name == "fixture" else "rejected")
+        self.assertEqual(
+            [p for m, p in self.wires["alpha"].calls if m == "thread/settings/update"],
+            [dict(threadId=T, model="fixture")],
+        )
 
     async def test_target_failure_keeps_peer_and_models_and_directories_are_scoped(self):
         self.wires["alpha"].fail_catalog = True

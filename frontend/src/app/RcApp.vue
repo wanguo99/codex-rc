@@ -69,7 +69,8 @@ function syncCredentials() {
   if (passwordField.value) password.value = passwordField.value.value
 }
 const keepLogin = ref(false)
-const offlineCheck = ref(false)
+const { offlineCheck } = authSession
+let retriedOnline = false
 const nameField = ref<HTMLInputElement>()
 const ticketForm = ref<AccountSeed | null>(null)
 const ticketFormVersion = ref(0)
@@ -108,6 +109,7 @@ function cover(hidden: boolean) {
     root.style.visibility = hidden ? 'hidden' : ''
   }
 }
+watch(offlineCheck, cover, { flush: 'sync' })
 async function recheck(cross = false) {
   if (logoutPending.value || replaced.value) return
   const previous = auth.value?.identity
@@ -115,11 +117,9 @@ async function recheck(cross = false) {
   if (cross) authSession.invalidate(previous)
   cover(true)
   try {
-    await authSession.restore(lifetime.signal)
-    offlineCheck.value = false
+    if (await authSession.restore(lifetime.signal)) retriedOnline = false
   } catch {
     // A failed transport says nothing about the cookie. Keep private UI covered until verified.
-    offlineCheck.value = !!auth.value?.identity
     if (!offlineCheck.value) error.value = '暂时无法核验登录'
   } finally {
     cover(offlineCheck.value)
@@ -144,6 +144,7 @@ const promptLibrary = usePromptLibrary(adapter.promptEndpoint, promptScope)
 const workspaceKey = computed(() => (auth.value?.identity ? identityKey(auth.value.identity) : ''))
 async function readIdentity() {
   const state = await authSession.restore(lifetime.signal)
+  if (state) retriedOnline = false
   if (state && (!state.identity || state.mustChangePassword)) {
     clearOpenSession()
     clearReadingPositions()
@@ -272,10 +273,6 @@ watch(account, (value) => {
   if (!value?.platformAdmin && managementPanel.value === 'users') managementPanel.value = null
 })
 function clearScope() {
-  if (offlineCheck.value) {
-    offlineCheck.value = false
-    cover(false)
-  }
   noticeSequence++
   clearOpenSession()
   clearReadingPositions()
@@ -376,22 +373,25 @@ onMounted(async () => {
   window.addEventListener(
     'pageshow',
     (e) => {
-      if (e.persisted) void recheck()
+      if (e.persisted && !offlineCheck.value) void recheck()
     },
     opts,
   )
   document.addEventListener(
     'visibilitychange',
     () => {
-      if (document.visibilityState === 'visible') void recheck()
+      if (document.visibilityState === 'visible' && !offlineCheck.value) void recheck()
     },
     opts,
   )
   window.addEventListener(
     'online',
     () => {
-      if (offlineCheck.value) void recheck()
-      else if (!auth.value && !logoutPending.value && !replaced.value) void loadIdentity()
+      if (retriedOnline || busy.value || logoutPending.value || replaced.value) return
+      if (!auth.value || offlineCheck.value) {
+        retriedOnline = true
+        void (offlineCheck.value ? recheck() : loadIdentity())
+      }
     },
     opts,
   )

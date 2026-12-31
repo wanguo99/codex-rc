@@ -31,12 +31,14 @@ const channelChanged = computed(() => draft.value?.channel !== current.value?.ch
 const stale = computed(() => (current.value?.revision ?? null) !== draft.value?.revision)
 function changed() {
   saved.value = false
-  if (!draft.value) return
-  draft.value.confirmAutomatic = false
-  if (draft.value.period === 'off' && draft.value.strategy === 'auto') draft.value.strategy = 'notify'
+  const form = draft.value
+  if (!form) return
+  form.confirmAutomatic = false
+  if (form.period === 'off' && form.strategy === 'auto') form.strategy = 'notify'
 }
 async function save() {
   if (!draft.value || stale.value) return
+  saved.value = false
   if (await props.updates.refresh('configure', { ...draft.value })) {
     reload()
     saved.value = true

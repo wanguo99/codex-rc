@@ -17,7 +17,7 @@ export async function runCatalogRefresh(
 export async function continueCatalog(
   page: CatalogPage,
   count: number,
-  read: (page: CatalogPage, cursor: string) => Promise<CatalogPage>,
+  read: (page: CatalogPage, cursor: string) => Promise<CatalogPage | undefined>,
   publish: (page: CatalogPage) => void,
   current: () => boolean,
 ) {
@@ -27,7 +27,7 @@ export async function continueCatalog(
     if (seen.has(cursor)) throw new Error('会话分页未推进')
     seen.add(cursor)
     const next = await read(page, cursor)
-    if (!current()) return
+    if (!next || !current()) return
     page = mergeCatalogPage(page, next)
     publish(page)
   }

@@ -76,6 +76,8 @@ const history = ref<HistoryPage>()
 const busy = ref(false)
 const writing = ref('')
 const error = ref('')
+// A successful background read never acknowledges a failed operation.
+const readError = ref('')
 const releaseInterrupted = ref(false)
 const change = ref<GoalChange['change']>()
 const review = ref('')
@@ -120,6 +122,7 @@ const statuses: Record<string, string> = {
   systemError: '异常',
 }
 const lifetime = new AbortController()
+const { signal } = lifetime
 const visible = ref(document.visibilityState === 'visible')
 const usagePending = ref(false)
 const canRefresh = computed(
@@ -132,8 +135,8 @@ function recheckUsage() {
   // paused goal while this page was away. Remember the invalidation now.
   if (visible.value && section.value === 'goal' && props.thread.attached) usagePending.value = true
 }
-document.addEventListener('visibilitychange', recheckUsage, { signal: lifetime.signal })
-window.addEventListener(READ_CONNECTION_RESTORED, recheckUsage, { signal: lifetime.signal })
+document.addEventListener('visibilitychange', recheckUsage, { signal })
+window.addEventListener(READ_CONNECTION_RESTORED, recheckUsage, { signal })
 watch(
   () => props.thread.activeTurnId,
   (_, prior) => {
@@ -153,8 +156,8 @@ onBeforeUnmount(() => {
   request?.abort()
   lifetime.abort()
 })
-function valid(signal: AbortSignal) {
-  return !signal.aborted && !lifetime.signal.aborted && props.current(signal)
+function valid(requestSignal: AbortSignal) {
+  return !requestSignal.aborted && !signal.aborted && props.current(requestSignal)
 }
 async function read(cursor: string | null = null, quiet = false) {
   // Keep the header stable during a swipe. A preview never queries the
@@ -162,66 +165,64 @@ async function read(cursor: string | null = null, quiet = false) {
   if (props.preview || !readable.value) return
   request?.abort()
   request = new AbortController()
-  const { signal } = request
+  const { signal: requestSignal } = request
   const agent = child.value
-  if (!quiet) {
-    busy.value = true
-    error.value = ''
-  }
+  if (!quiet) busy.value = true
   usagePending.value = false
   try {
-    if (!valid(signal)) return
+    if (!valid(requestSignal)) return
     if (!agent) {
       // A newer event during this read still needs checking, even if the read
       // lost a race with the native goal update and returned a conflict.
       if (section.value === 'goal') goalRevision.value = props.thread.goalRevision ?? 0
-      const result = await props.adapter.readSessionDetails(props.scope, signal, section.value)
-      if (!valid(signal)) return
+      const result = await props.adapter.readSessionDetails(props.scope, requestSignal, section.value)
+      if (!valid(requestSignal)) return
       if (quiet && (!canRefresh.value || goalStale.value || !result.hasGoals)) return
       const prior = data.value?.goal
+      const { goal } = result
       if (
-        result.goal?.status !== 'active' ||
-        prior?.revision !== result.goal.revision ||
-        prior?.updatedAt !== result.goal.updatedAt ||
-        prior?.objective !== result.goal.objective
+        goal?.status !== 'active' ||
+        prior?.revision !== goal.revision ||
+        prior?.updatedAt !== goal.updatedAt ||
+        prior?.objective !== goal.objective
       )
         launch.value = undefined
       data.value = result
-      if (draft.value && result.goal) {
+      if (draft.value && goal) {
         if (objective.value !== draft.value.text) savedDraft.value = objective.value
         resetEditor()
         error.value = '已有任务目标，请核对当前目标。'
       }
     } else {
-      const result = await props.adapter.readChildTranscript(props.scope, agent.id, cursor, signal)
-      if (!valid(signal)) return
+      const result = await props.adapter.readChildTranscript(props.scope, agent.id, cursor, requestSignal)
+      if (!valid(requestSignal)) return
       if (cursor && cursor === result.nextCursor) throw new Error('历史分页未推进。')
       history.value =
         cursor && history.value ? { ...result, turns: mergePages(result.turns, history.value.turns) } : result
     }
+    readError.value = ''
   } catch (e) {
-    if (valid(signal)) {
-      if (quiet && temporaryTranscriptFailure(e)) return
+    if (valid(requestSignal)) {
+      const temporary = temporaryTranscriptFailure(e)
+      if (quiet && temporary) return
       // Retain the same scoped child or checklist on a temporary read failure.
       // A changed scope, access denial or malformed reply must clear the view.
-      if ((!agent && section.value !== 'plan') || !temporaryTranscriptFailure(e)) {
+      if ((!agent && section.value !== 'plan') || !temporary) {
         history.value = undefined
         data.value = undefined
-        if (!temporaryTranscriptFailure(e)) {
+        if (!temporary) {
           resetEditor()
           savedDraft.value = ''
         }
       }
-      error.value = (e as Error).message
+      readError.value = (e as Error).message
     }
   } finally {
-    if (request?.signal === signal) request = undefined
-    if (!signal.aborted && !quiet) busy.value = false
+    if (request?.signal === requestSignal) request = undefined
+    if (!requestSignal.aborted && !quiet) busy.value = false
   }
 }
-onMounted(() => {
-  if (readable.value) void read()
-})
+onMounted(() => void read())
 watch(
   [
     () => props.thread.planReportId,
@@ -241,7 +242,7 @@ const refreshGoal = computed(
 watch(refreshGoal, (needed, _, cleanup) => {
   if (!needed) return
   const timer = window.setTimeout(() => {
-    if (refreshGoal.value && valid(lifetime.signal)) void read(null, !goalStale.value)
+    if (refreshGoal.value && valid(signal)) void read(null, !goalStale.value)
   }, 500)
   cleanup(() => window.clearTimeout(timer))
 })
@@ -320,6 +321,7 @@ function navigate(next: 'plan' | 'goal', proposal?: PlanProposal) {
   section.value = next
 }
 watch(section, async (next) => {
+  error.value = readError.value = ''
   const loading = read()
   await nextTick()
   heading.value?.focus({ preventScroll: true })
@@ -332,24 +334,27 @@ function show(agent?: Agent) {
   child.value = agent
   history.value = undefined
   busy.value = false
-  error.value = ''
+  readError.value = ''
   if (agent || !data.value) void read()
 }
 let leavingPlan = false
 async function receive(result: CommandRecord) {
-  if (!valid(lifetime.signal)) return
+  if (!valid(signal)) return
   if (result.action !== 'goal') throw new Error('操作记录范围不匹配。')
   props.reviewGoal(props.scope, result)
   if (!operationSettled(result)) return
   review.value = ''
-  const keepEdit = result.state === 'rejected' && (change.value === 'create' || change.value === 'edit')
+  const rejected = result.state === 'rejected'
+  const keepEdit = rejected && (change.value === 'create' || change.value === 'edit')
   const prior = data.value?.goal
-  if (!keepEdit && !(result.state === 'rejected' && draft.value)) resetEditor()
+  if (!keepEdit && !(rejected && draft.value)) resetEditor()
   await read()
-  if (valid(lifetime.signal) && result.state === 'confirmed' && data.value?.goal?.status === 'active')
-    launch.value = result.goalStart
-  if (!valid(lifetime.signal) || result.state !== 'rejected') return
+  if (!valid(signal)) return
   const current = data.value?.goal
+  if (!rejected) {
+    if (result.state === 'confirmed' && current?.status === 'active') launch.value = result.goalStart
+    return
+  }
   // Preserve the edit across receipt checks, without rebasing it onto a
   // replacement goal or an attachment whose contents cannot be verified.
   if (
@@ -371,7 +376,6 @@ async function receive(result: CommandRecord) {
   }
 }
 async function checkResult() {
-  const { signal } = lifetime
   if (busy.value || !review.value || !valid(signal)) return
   busy.value = true
   error.value = ''
@@ -390,7 +394,6 @@ async function manualGoal(
   creationMode?: GoalChange['creationMode'],
   replace?: boolean,
 ) {
-  const { signal } = lifetime
   const fields =
     action === 'create' || action === 'edit'
       ? goalFields(objective ?? '', data.value?.attachmentSupported)
@@ -398,38 +401,42 @@ async function manualGoal(
   const goal = data.value?.goal
   if (goal?.attachment === 'unavailable' && (action === 'edit' || action === 'resume'))
     throw new Error('目标附件暂时无法读取，请刷新重试。')
-  const control = await props.adapter.readCommandControl(props.scope, signal)
-  if (!valid(signal) || !props.writable(signal) || !props.thread.attached) return
-  const pending = control.operations.find((op) => op.action === 'goal' && !operationSettled(op))
+  const { thread, operations, settingsPermitted } = await props.adapter.readCommandControl(
+    props.scope,
+    signal,
+  )
+  const current = props.thread
+  if (!valid(signal) || !props.writable(signal) || !current.attached) return
+  const pending = operations.find((op) => op.action === 'goal' && !operationSettled(op))
   if (pending) {
     review.value = pending.id
     return
   }
-  if (!control.settingsPermitted || !control.thread.attached || operationBlocked(control.operations, null))
+  if (!settingsPermitted || !thread.attached || operationBlocked(operations, null))
     throw new Error('目标暂不可修改，请核对操作记录。')
   if (
     replace &&
     (action !== 'edit' ||
       !goal?.revision ||
       goalStale.value ||
-      !goalThreadIdle(control.thread) ||
-      !goalThreadIdle(props.thread))
+      !goalThreadIdle(thread) ||
+      !goalThreadIdle(current))
   )
     throw new Error('会话或目标状态已变化，未替换目标。请核对后重试。')
   if (
     creationMode === 'start' &&
-    (!control.thread.modeRevision ||
-      control.thread.modeRevision !== props.thread.modeRevision ||
-      control.thread.status !== 'idle' ||
-      control.thread.activeTurnId ||
-      control.thread.needsAttention ||
-      control.thread.pendingCount ||
-      control.thread.flags.length)
+    (!thread.modeRevision ||
+      thread.modeRevision !== current.modeRevision ||
+      thread.status !== 'idle' ||
+      thread.activeTurnId ||
+      thread.needsAttention ||
+      thread.pendingCount ||
+      thread.flags.length)
   )
     throw new Error('会话状态已变化，请核对后再开始。')
   if (
     (action === 'create' || action === 'resume') &&
-    (props.thread.collaborationMode === 'plan' || control.thread.collaborationMode === 'plan')
+    (current.collaborationMode === 'plan' || thread.collaborationMode === 'plan')
   )
     throw new Error('请先退出 Plan 模式，再手动创建或恢复目标。')
   return props.changeGoal(
@@ -447,7 +454,6 @@ async function manualGoal(
   )
 }
 async function submit(objective?: string, creationMode?: GoalChange['creationMode'], replace?: boolean) {
-  const { signal } = lifetime
   const action = change.value
   if (busy.value || review.value || goalStale.value || !props.writable(signal) || !props.thread.attached)
     return
@@ -544,7 +550,7 @@ async function submit(objective?: string, creationMode?: GoalChange['creationMod
         会话未能卸载，RC 已恢复监控，计划工具可能仍沿用旧设置。请检查其他终端、桌面客户端和共用此 SSH 的其他
         RC 账号，退出同一会话后再试。
       </p>
-      <p v-if="error" role="alert" class="error">{{ error }}</p>
+      <p v-if="readError || error" role="alert" class="error">{{ readError || error }}</p>
       <p v-if="busy" role="status">{{ writing || '正在处理…' }}</p>
       <template v-if="thread.attached && review">
         <p v-if="!busy" role="status">结果待核对。请查询原操作或前往操作记录，勿重复提交。</p>

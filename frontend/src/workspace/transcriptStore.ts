@@ -250,9 +250,8 @@ export function useTranscriptReader(
     rememberGeometry(view)
   }
   function jumpLatest() {
-    following.value = true
-    moved()
-    if (chat.value) pinTail(chat.value)
+    // A layout clamp after jumping must not inherit the previous wheel gesture.
+    followReply()
     if (selected.value) void load(selected.value, 'latest')
   }
   function positionNode(node: HTMLElement, offset?: number) {

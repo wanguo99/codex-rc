@@ -6,6 +6,7 @@ from uuid import uuid4
 
 from codex_rc.server import plan_history
 from codex_rc.server.personal import personal_db
+from codex_rc.usage import NativeAccountChanged
 from test_commercial_writes_receipts import WriteFixture
 from test_sessions import T, OTHER
 
@@ -75,6 +76,10 @@ class PlanHistoryTests(WriteFixture):
         self.assertIsNone((await self.a.get(other)).json()["lastPlan"])
         self.wire.account_id = "other-account"
         self.entry.usage.cache.clear()
+        self.assertEqual((await self.a.get(self.path)).status_code, 409)
+        self.assertFalse(self.m.connected)
+        await self.reconnect()
+        self.wire.account_id = "other-account"
         self.assertIsNone((await self.details())["lastPlan"])
         self.m.allowlist = frozenset({OTHER})
         self.assertEqual((await self.a.get(self.path)).status_code, 404)
@@ -179,9 +184,19 @@ class PlanHistoryTests(WriteFixture):
         self.assertEqual((await self.details())["lastPlan"], {"turnId": "next", "steps": replacement})
 
     async def test_accountless_history_stays_in_epoch_memory(self):
-        self.entry.usage.cache.clear()
+        # The fixture has already attached under a verified account. A
+        # switch to API key mode requires a new, explicitly connected epoch.
         self.wire.account_type = "apiKey"
-        await self.entry.usage.account_identity(allow_accountless=True)
+        with self.assertRaises(NativeAccountChanged):
+            await self.entry.usage.account_identity(fresh=True, allow_accountless=True)
+        self.assertFalse(self.m.connected)
+        await self.reconnect()
+        self.assertNotEqual(self.epoch, self.m.epoch)
+        self.epoch = self.m.epoch
+        self.wire.account_type = "apiKey"
+        await self.attach()
+        self.m.require(T).active_turn = "first"
+        self.assertEqual(await self.entry.usage.account_identity(allow_accountless=True), "apiKey")
         self.event(turnId="first", plan=STEPS)
         self.event("thread/closed")
         self.assertEqual((await self.details())["lastPlan"]["steps"], STEPS)

@@ -268,3 +268,62 @@ test('updates: one click, no replay through restart, rollback reports failure', 
     { updates, updateOutcome: 'rolledBack' },
   )
 })
+
+test('updates: rejected repeat save clears success and a newer revision requires fresh consent', () =>
+  withWorkspaceFixture(
+    async (ctx) => {
+      const { page } = ctx
+      await loginWorkspace(ctx)
+      await page.getByRole('button', { name: '系统设置', exact: true }).press('Enter')
+      const panel = page.getByRole('dialog', { name: '系统设置' })
+      await panel.getByRole('tab', { name: '更新' }).click()
+      const period = panel.getByLabel('版本检测周期')
+      const strategy = panel.getByLabel('升级操作')
+      const consent = panel.getByRole('checkbox', { name: /允许服务器/ })
+      const save = panel.getByRole('button', { name: '保存更新策略' })
+      const saved = panel.getByText('更新策略已保存')
+      await period.selectOption('weekly')
+      await strategy.selectOption('auto')
+      await consent.check()
+      const writes = []
+      await page.route('**/api/v2/admin/updates', async (route) => {
+        const body = route.request().postDataJSON()
+        writes.push(body)
+        if (writes.length === 2) return route.fulfill({ status: 409, json: { detail: '模拟修订冲突' } })
+        return route.fulfill({
+          status: 202,
+          json: {
+            ...writes[0].settings,
+            managed: true,
+            configurable: true,
+            state: 'idle',
+            operationId: null,
+            revision: body.operationId,
+          },
+        })
+      })
+      await save.click()
+      await saved.waitFor()
+      assert.ok(await save.isDisabled())
+      await consent.check()
+      await save.click()
+      await panel.getByRole('alert').filter({ hasText: '模拟修订冲突' }).waitFor()
+      assert.equal(await saved.count(), 0)
+      assert.equal(await period.inputValue(), 'weekly')
+      assert.equal(await strategy.inputValue(), 'auto')
+      assert.ok(await consent.isChecked())
+      assert.ok(await save.isEnabled())
+      assert.equal(writes.length, 2)
+      assert.notEqual(writes[0].operationId, writes[1].operationId)
+      assert.equal(writes[1].settings.revision, writes[0].operationId)
+      await panel.getByRole('button', { name: '立即检查' }).click()
+      await panel.getByRole('button', { name: '设置已变更，重新读取' }).click()
+      assert.ok(!(await consent.isChecked()))
+      assert.ok(await save.isDisabled())
+      assert.deepEqual(
+        writes.map((body) => body.action),
+        ['configure', 'configure', 'check'],
+      )
+    },
+    { updates: [] },
+  ))

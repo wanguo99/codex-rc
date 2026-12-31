@@ -1,5 +1,9 @@
 # Codex RC 产品功能清单
 
+[排序、读取恢复与跟随滚动](reports/verification.md#ordering-017)
+
+[原版专项与共同责任复核](reports/verification.md#main-017)
+
 [联调 017 · 原版六项 P1 修复](reports/verification.md#p1-017)
 
 **2027-01-01 联调 017**　[13 条确认规则、3 项交付策略与待验范围](reports/verification.md#rules-017)。继续使用原版入口，新版 Web 与 Rust 分步评估。

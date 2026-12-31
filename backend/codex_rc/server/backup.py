@@ -210,6 +210,10 @@ def stage_restore(
         with repo.db(write=True) as db:
             if upgrade_schema:
                 repo.upgrade(db, SCHEMA_VERSION, allow_upgrade=True)
+                if backup.version < SCHEMA_VERSION:
+                    from .device_recovery import stage_import_checks
+
+                    stage_import_checks(db)
             db.execute("UPDATE devices SET revoked_at=? WHERE revoked_at IS NULL", (time(),))
             db.execute("DELETE FROM web_sessions")
             db.execute("DELETE FROM candidate_credentials")

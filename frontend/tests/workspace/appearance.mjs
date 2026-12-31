@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import pkg from '../../package.json' with { type: 'json' }
+import { engine } from '../fixture-browser.mjs'
+import { withWorkspaceFixture } from './fixture.mjs'
+import { loginWorkspace } from './login.mjs'
 import { loggedIn } from './logged-in.mjs'
 
 test('appearance: browser chrome follows actual light, dark and system theme changes', async () => {
@@ -247,3 +250,134 @@ test('appearance: browser chrome follows actual light, dark and system theme cha
     assert.equal(commandWrites.length, 0)
   })
 })
+
+test('appearance: keyboard save returns focus at zoom without stealing another field or swallowing outside Escape', () =>
+  withWorkspaceFixture(
+    async (ctx) => {
+      await loginWorkspace(ctx)
+      const { page } = ctx
+      const button = (name) => page.getByRole('button', { name, exact: true })
+      await button('展开导航侧栏').press('Enter')
+      await button('系统设置').press('Enter')
+      const panel = page.getByRole('dialog', { name: '系统设置' })
+      const save = button('保存设置')
+      await save.waitFor()
+      if (engine === 'chromium') {
+        const session = await page.context().newCDPSession(page)
+        await session.send('Emulation.setPageScaleFactor', { pageScaleFactor: 2 })
+        await page.waitForFunction(() => visualViewport.scale > 1.95)
+      }
+      const saved = panel.getByText('已保存', { exact: true })
+      await Promise.all([
+        page.waitForResponse(
+          (r) => r.url().endsWith('/appearance') && r.request().method() === 'PUT' && r.ok(),
+        ),
+        save.press('Enter'),
+      ])
+      await saved.waitFor()
+      assert.ok(await save.evaluate((el) => el === document.activeElement && !el.disabled))
+      if (engine === 'chromium') assert.ok(await page.evaluate(() => visualViewport.scale > 1.95))
+      const hold = Promise.withResolvers()
+      await page.route('**/api/v2/appearance', async (route) => {
+        if (route.request().method() === 'PUT') await hold.promise
+        return route.fallback()
+      })
+      const input = panel.getByLabel('正文宽度百分比')
+      try {
+        await Promise.all([
+          page.waitForRequest((r) => r.url().endsWith('/appearance') && r.method() === 'PUT'),
+          save.press('Enter'),
+        ])
+        await input.focus()
+      } finally {
+        hold.resolve()
+      }
+      await saved.waitFor()
+      assert.ok(await input.evaluate((el) => el === document.activeElement))
+      await input.blur()
+      await page.keyboard.press('Escape')
+      assert.ok(await panel.isVisible())
+      await save.press('Escape')
+      await panel.waitFor({ state: 'detached' })
+    },
+    { viewport: { width: 390, height: 820 }, hasTouch: true },
+  ))
+
+test('appearance: panel focus returns to visible launcher only, including touch, replacement and user movement', () =>
+  withWorkspaceFixture(
+    async (ctx) => {
+      await loginWorkspace(ctx)
+      const { page } = ctx
+      const button = (name) => page.getByRole('button', { name, exact: true })
+      const focused = (locator) => locator.evaluate((el) => el === document.activeElement)
+      await button('固定侧栏').press('Enter')
+      const trigger = button('系统设置')
+      const panel = page.getByRole('dialog', { name: '系统设置' })
+      const close = button('关闭设置')
+      const other = button('连接管理')
+      await trigger.press('Enter')
+      await close.press('Escape')
+      await panel.waitFor({ state: 'detached' })
+      assert.ok(await focused(trigger))
+      await trigger.press('Enter')
+      await close.evaluate(
+        (node, target) => node.addEventListener('keydown', () => target.focus(), { once: true }),
+        await other.elementHandle(),
+      )
+      await close.press('Escape')
+      await panel.waitFor({ state: 'detached' })
+      assert.ok(await focused(other))
+      await trigger.tap()
+      await close.tap()
+      await panel.waitFor({ state: 'detached' })
+      assert.ok(await focused(trigger))
+      await trigger.press('Enter')
+      await close.waitFor()
+      await page.setViewportSize({ width: 390, height: 820 })
+      await page.locator('.workspace.mobile-layout').waitFor()
+      await page.setViewportSize({ width: 1280, height: 800 })
+      await trigger.waitFor()
+      await close.press('Escape')
+      await panel.waitFor({ state: 'detached' })
+      assert.equal(await focused(trigger), false)
+      await page.getByTitle('版本信息', { exact: true }).press('Enter')
+      await button('关闭版本信息').waitFor()
+      await button('取消固定').press('Enter')
+      await page.getByTitle('版本信息', { exact: true }).waitFor({ state: 'detached' })
+      await button('关闭版本信息').press('Escape')
+      assert.equal(await focused(button('固定侧栏')), false)
+    },
+    { hasTouch: true },
+  ))
+
+test('appearance: closing connections honors a simultaneous focus move away from the original empty-state action', () =>
+  loggedIn(async ({ page, controls }) => {
+    const button = (name) => page.getByRole('button', { name, exact: true })
+    await page.locator('.rail-footer .account-trigger').click()
+    await page.getByRole('menuitem', { name: '退出登录', exact: true }).click()
+    await page.getByRole('heading', { name: '登录工作台' }).waitFor()
+    controls.secondAccount = true
+    await page.getByLabel('用户名', { exact: true }).fill('fixture')
+    await page.getByLabel('密码', { exact: true }).fill('synthetic-fixture')
+    await button('登录').click()
+    const add = button('添加 Codex 设备'),
+      other = button('系统设置')
+    const panel = page.getByRole('dialog', { name: '连接管理', exact: true })
+    const close = button('关闭管理面板')
+    for (const target of [add, other]) {
+      await add.press('Enter')
+      await button('关闭新增连接').press('Enter')
+      await page.getByRole('dialog', { name: '新增 SSH 连接', exact: true }).waitFor({ state: 'detached' })
+      if (target === other)
+        await close.evaluate(
+          (node, target) => node.addEventListener('keydown', () => target.focus(), { once: true }),
+          await other.elementHandle(),
+        )
+      await close.press('Escape')
+      await panel.waitFor({ state: 'detached' })
+      assert.ok(
+        await target.evaluate((el) => el === document.activeElement),
+        target === add ? 'original trigger' : 'user choice',
+      )
+    }
+  }))

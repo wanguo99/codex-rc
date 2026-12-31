@@ -80,7 +80,7 @@ async function load() {
       : request<PermissionCatalog>(props.base + '/permission-profiles', undefined, 'GET', scope.signal),
   ])
   if (scope.signal.aborted) return
-  if (models.status === 'fulfilled') options.value = models.value.items
+  if (models.status === 'fulfilled') options.value = models.value.items.filter((item) => item.model?.trim())
   else error.value = models.reason instanceof Error ? models.reason.message : '模型目录不可用。'
   if (catalog.status === 'fulfilled') {
     profiles.value = catalog.value.items
@@ -155,7 +155,7 @@ const backdropEvents = backdropDismiss(() => !saving.value && emit('close'))
               {{ model }}{{ loading ? '' : '（目录未提供）' }}
             </option>
             <option v-for="m in options" :key="m.model" :value="m.model">
-              {{ m.displayName || m.model }}
+              {{ m.displayName?.trim() || m.model }}
             </option>
           </select></label
         >

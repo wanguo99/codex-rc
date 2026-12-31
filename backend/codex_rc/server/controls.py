@@ -507,7 +507,7 @@ def refusal_response(exc: OperationRefused):
 
 def install_control_routes(app, connections, require, key, limits, executor: OperationExecutor, budget):
     journal = executor.journal
-    batches = BatchLedger(journal)
+    batches = BatchLedger(journal, BatchBody)
     operation_scope = executor.scope
 
     async def execute(owner, target, thread, action, body, request_key=None, *, launch=None):

@@ -2217,3 +2217,41 @@ for (const kind of [
     }, viewport),
   )
 }
+
+test('Plan: local execution restrictions retain the draft, closing and management revocation discard it', () =>
+  withWorkspaceFixture(async (ctx) => {
+    const { page, targets, sessionRow } = ctx
+    const { preview, target, update, writes, sections } = await mount(ctx, { creationModes: true })
+    const create = button(target, '仅创建目标')
+    const start = button(target, '创建并开始')
+    const field = await preview()
+    await field.fill('保留未提交的目标')
+    update({ status: 'active', activeTurnId: 'other' })
+    await target.getByText('请等当前轮结束再开始。').waitFor({ timeout: 15000 })
+    assert.ok(await create.isDisabled())
+    assert.ok(await start.isDisabled())
+    assert.equal(await field.inputValue(), '保留未提交的目标')
+    await field.fill('执行受限仍可编辑')
+    update({ status: 'idle', activeTurnId: null })
+    await target.getByRole('button', { name: '仅创建目标', disabled: false }).waitFor({ timeout: 15000 })
+    assert.equal(await field.inputValue(), '执行受限仍可编辑')
+    await button(target, '关闭任务目标').tap()
+    await target.waitFor({ state: 'detached' })
+    await preview()
+    assert.equal(await field.inputValue(), proposal.text)
+    await field.fill('撤权后不得重现')
+    const east = targets.find((t) => t.id === 'east')
+    east.manageable = false
+    update({})
+    await sessionRow('项目 A').waitFor({ state: 'detached', timeout: 15000 })
+    assert.equal(await target.count(), 0)
+    east.manageable = true
+    update({})
+    await sessionRow('项目 A').locator('.thread-row').tap({ timeout: 15000 })
+    assert.equal(await target.count(), 0)
+    assert.deepEqual(sections, ['plan', 'goal', 'plan', 'goal'])
+    await preview()
+    assert.equal(await field.inputValue(), proposal.text)
+    assert.deepEqual(writes, [])
+    assert.deepEqual(ctx.commandWrites, [])
+  }, viewport))
