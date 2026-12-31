@@ -265,3 +265,7 @@ IT445.286.L	INT-086 停机检查失败 定位	019	completed	释放改名应答�
 IT445.286.R	INT-086 停机检查失败 复验	019	completed	保留同一断言，仅改在独立线程等待进程退出，A 正常退出	../acceptance/019/decision-086.md
 IT445.386.L	INT-086 停机观测引起解析失败 定位	019	completed	旧解析器把新增退出标记当作操作记录	../acceptance/019/decision-086.md
 IT445.386.R	INT-086 停机观测引起解析失败 复验	019	completed	单独校验停机标记和操作后取得退出与重送记录，未替换旧失败	../acceptance/019/decision-086.md
+IT444.269.L	INT-069 022 待答撤下 定位	022	completed	A 与 B 均有通用提示及禁用旧操作	../acceptance/022/pending.md
+IT444.269.R	INT-069 022 待答撤下 复验	022	completed	桌面触摸四次 503 均留旧内容，未派发，人工可恢复	../acceptance/022/pending.md
+IT444.181.L	INT-081 022 真实缺失页面表现 定位	022	completed	原版仍留正文和可用输入，手机提示不可交互	../acceptance/022/pending.md
+IT444.181.R	INT-081 022 真实缺失页面表现 复验	022	completed	A 旧 W18-712 两次首败均在第 50 行，B 两次均通过。独立观察同结论	../acceptance/022/pending.md
