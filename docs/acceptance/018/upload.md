@@ -20,6 +20,15 @@
 
 INT-029 在 C WebKit 双视口与 A 一样通过页面末尾检查，选择器均为 21/21，切换次序与实际文件一致。四组 192 条记录包含 24 条重复先导和 168 条上传相关输入，不折算为 192 项新交互覆盖。被动清退、真实故障丢包和完整工程验收需看各自独立证据。
 
+下表按 168 条上传相关输入中独立请求的终态统计，单列主动取消，未含下文目录专项。每组 18 个 H096 分别来自 12 次并发发送和 6 次混合消息发送。
+
+| 组合 | H101 201 | H101 409 | H101 422 | H101 401 | H101 主动取消 | H096 200 | 同号原生启动 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | 48 | 18 | 6 | 6 | 6 | 18 | 18 |
+| B | 48 | 18 | 6 | 6 | 6 | 18 | 18 |
+| C | 54 | 12 | 6 | 6 | 6 | 18 | 18 |
+| D | 54 | 12 | 6 | 6 | 6 | 18 | 18 |
+
 ## 验收条件
 
 [独立入口](../../../integration/upload_018.py)对来源、运行夹具、H086 调用归属观察器和附件夹具校验摘要。复用了已交接的移除输入 `44429c9f`，加测发送前后尺寸、选择器次数、页面错误发生时最后一项断言、取消后重选回执与实际字节。原版主线两批之间的 `7f3838dd` 改了操作回执等逻辑，未见附件布局专门修复。Rust `1081c5af` 在打开临时文件、分块写入和改名前补了可写性校验。目录变更用例不能证明凭据或身份在上述三个时点失效时也已正确拒绝。
@@ -72,3 +81,48 @@ python -EsB integration/upload_018_paths.py "$P" "$M" "$D/paths-$G-touch" "$G" c
 python -EsB integration/upload_018_paths_results.py "$M" "$D/upload-paths-$G.jsonl" \
   "$D/paths-$G-desktop" "$D/paths-$G-touch"
 ```
+
+### 目录逐次结果与归属
+
+目录驱动 `dc80182f68b0`，生成的浏览器脚本 `a0df8eb7f024`、合成服务脚本 `51cac967681e`。首轮每组 Chromium 桌面 18 项，触摸 2 项。行号按上面命令顺序。
+
+| 组合 | 通过 | 观察 |
+| --- | ---: | --- |
+| [A](upload-paths-A.jsonl) | 20/20 | 11 次 201，5 次 409，只有明确重选才在新目录写入 |
+| [B](upload-paths-B.jsonl) | 20/20 | 与 A 相同，逐件核对完整 |
+| [C](upload-paths-C.jsonl) | 19/20 | 第 8 行 visibleAfterFirst 未到放行，第二件已派发。只观察到原目录首件，未完成最终存储核验 |
+| [D](upload-paths-D.jsonl) | 19/20 | 第 7 行 afterFirst 放行后等待工程入口重新启用超时，未完成第二件判定和最终存储核验 |
+
+[原样重放](upload-paths-repeat.jsonl)共 4/6。C 先执行 visibleAfterFirst、afterFirst、between，D 先执行 afterFirst、visibleAfterFirst、between。两组 afterFirst 均在生成的浏览器脚本第 569 行超时。最后通过标记为 INT.destination.before，状态提示已经出现，随后等待的是可用的工程上传控件。首件已发出，暂缓了 3 或 4 个 GET。没有完成浏览器回执和最终双目录检查，不能按首件成功或错误目录落盘定性。
+
+[附加调用观察](upload-paths-observe.jsonl)共 2/4，保留原先按同一微任务是否连读操作列表来选择 H086 的逻辑。两组均按 visibleAfterFirst、afterFirst 顺序执行。观察器独立计数真实 readProjectDirectory 与 readCommandControl，在状态提示出现后另查逐件读取。两条失败都停在新增的 INT.destination.owner，后续控件、回执和最终文件未验证。
+
+- C afterFirst 中已启动两次目录读取，第二次没有交回结果。另有一次命令刷新。仅靠同地址回复数量不足以证明第二件核验完成。
+- D visibleAfterFirst 暂扣时只启动过一次目录读取，另有两次命令刷新。该次旧筛选器实际选中非第二件的 H086。新旧页面均可能出现伴随读取，不能把未在同一微任务看到操作列表当作目录读取的充分条件。首报缺少调用记录，不能把每次超时都归于同一原因。
+
+[逐件归属对照](upload-paths-owner.jsonl)共 4/4。[诊断入口](../../../integration/upload_018_owner.py)仅改变浏览器夹具的暂扣位置，等第二次真实目录核验解析出目标、代次、会话及版本后暂扣，不改变服务回执。保留原有用户可见检查、双目录落盘、HTTP 头和错误码断言。两组 visibleAfterFirst 都只提交首件，收到 201，另有两次命令刷新。两组 afterFirst 都收到 201、409，另有一次命令刷新。四次都只保留原目录首件，草稿不变，未启动任务。
+
+`owner.reads` 依次记录读取发起时已送件数、选择次数、返回时已送件数、上下文与版本是否全部相符。`owner.heldAt` 表示旧观察器选择响应时已经发起的目录读取次数。最早 C 逐件入口 `82da15a9cafb`，扩展到 D 和旧判据观察后为 `eb277b506933`。C、D 逐件浏览器脚本摘要均为 `f7c1a0a1e606`。首轮、原样复测和两种夹具对照分别保留，不能拼接成整批通过。当前应归联调工具修订，未发现可确认的产品错写。INT-054/055 保留 017 的关闭依据，018 全量回归仍须单列，INT-056 不据本次直接销号。
+
+```sh
+python -EsB integration/upload_018_paths.py "$P" "$M" "$D/repeat-C-desktop" C chromium desktop visibleAfterFirst afterFirst between
+python -EsB integration/upload_018_paths.py "$P" "$M" "$D/repeat-D-desktop" D chromium desktop afterFirst visibleAfterFirst between
+python -EsB integration/upload_018_paths_results.py "$M" "$D/upload-paths-repeat.jsonl" "$D/repeat-C-desktop" "$D/repeat-D-desktop"
+python -EsB integration/upload_018_owner.py "$P" "$M" "$D/watch-C" C --observe-original
+python -EsB integration/upload_018_owner.py "$P" "$M" "$D/owner-C" C
+```
+
+D 的两种观察分别在新目录指定 D。各自的 `diagnosis.jsonl` 已由目录导出器重读，保留所有失败。以上 14 条复测与观察另计，不增加首轮 80 条分母。
+
+## B 组初始化控制台线索
+
+[固定分类](upload-console-B.jsonl)与[静态资源补采](upload-asset-B.jsonl)都按 Chromium 桌面先导、触摸先导、桌面拒绝回车、触摸拒绝回车顺序执行，各 4/4 完成原功能断言。单独统计这 8 条诊断，不替代首报。
+
+[分类观察器](../../../integration/upload_018_console.py)的首条在 866 ms 捕获静态资源网络错误，随后 16278 ms 的 409 来自 API。另有一次触摸先导 API 409。两次拒绝回车均无控制台错误。[资源诊断](../../../integration/upload_018_asset.py)仅接受当前成品资源路径的摘要和固定网络类别。独立补采中两个先导各有一次 API 409，没有再出现静态资源错误，仍未确定路径和错误码。不能认定前三次控制台错误与补测同因，也未证明发生登录或上传故障。
+
+```sh
+python -EsB integration/upload_018_console.py "$P" "$M" "$D/console-B" B
+python -EsB integration/upload_018_asset.py "$P" "$M" "$D/asset-B"
+```
+
+本次 `test_upload*.py` 共 89 项通过，包括 14 项针对 018 夹具、证据脱敏、过期回执和错误目录的独立检查。Ruff 与页面探针 Prettier 检查通过。工具自测不计入产品验证。
