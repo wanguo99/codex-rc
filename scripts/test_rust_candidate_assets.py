@@ -17,6 +17,7 @@ FRONTEND = SCRIPT.parents[1] / "frontend"
 # never select the older budget. Historical builds use their own stock script.
 UNSPLIT = "39bfc979893332df360ab32c3242a224a48225c643a4aa5ac309e4b9ecf653f3"  # dc3b2d55
 SPLIT = "71edc65d4a7dfb21d5dd580e270d841b62fd0ede1c01bacfa1cfacbc000c11ba"  # e31dde22
+UPLOAD = "d178a34056f44085ab5a51984631c70f13cb94cc2a8b9bee624646a048be786e"  # 8e1e7347
 PREVIOUS_LIMITS = {
     "deleteCheckRaw": 5_500,
     "deleteCheck": 2_900,
@@ -72,6 +73,16 @@ LIMITS = {
         "otherJsCssRaw": 1_899_400,
     },
 }
+# INT-054/055 changed only the aggregate ceilings. Keep the earlier split
+# revision intact and continue enforcing every per-chunk threshold.
+LIMITS[UPLOAD] = LIMITS[SPLIT] | {
+    "nonTerminalWithoutTasksRaw": 1_451_621,
+    "workspaceWithControllers": 201_000,
+    "nonTerminalRaw": 1_532_150,
+    "pageJsCssRaw": 1_761_800,
+    "jsCssRaw": 1_906_300,
+    "otherJsCssRaw": 1_901_500,
+}
 
 
 def wire_bytes(path):
@@ -107,7 +118,7 @@ class AssetChecks(unittest.TestCase):
         digest = sha256(Path(script).read_bytes()).hexdigest()
         self.assertIn(digest, LIMITS, "Unreviewed stock budget script")
         self.limits = LIMITS[digest]
-        self.split = digest == SPLIT
+        self.split = digest in (SPLIT, UPLOAD)
         self.assertEqual(len(list(self.assets.glob("sessionPreferences-*.js"))), int(self.split))
 
     def audit(self, error=None):
