@@ -24,9 +24,10 @@ export function prepareSessionOrder(
     order.get(view)![row.threadId] = index
     visible.add(sessionRefKey(row))
   }
-  if (visible.size !== rows.length || new Set([...order.keys()].map((v) => v.target)).size !== order.size)
-    return
-  return { order, visible, pinned }
+  const views = [...order.keys()]
+  if (visible.size !== rows.length || new Set(views.map((v) => v.target)).size !== order.size) return
+  const temporary = views.some((v) => v.temporary)
+  return { order, visible, pinned, views, temporary }
 }
 
 // Stored ranks may include hidden rows. Only require strict monotonicity for

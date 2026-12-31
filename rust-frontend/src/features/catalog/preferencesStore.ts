@@ -37,7 +37,9 @@ export function useScopedPreferences(
   const busy = ref<Record<string, symbol>>({})
   const edits = new Map<string, Promise<boolean>>()
   const reads = new Map<string, AbortController>()
-  const queued = new Map<string, number>()
+  // Every scope enters through pull. Keep the last requested catalog marker
+  // separate from the one that has actually been read, including during writes.
+  const latest = new Map<string, number>()
   const retries = new Map<string, ReturnType<typeof setTimeout>>()
   function cancelRetry(k: string) {
     clearTimeout(retries.get(k))
@@ -73,19 +75,18 @@ export function useScopedPreferences(
     if (!view) return
     return sessionRank(view, row, preview)
   }
-  async function pull(scope: Scope, revision = 0, force = false) {
-    const k = key(scope)
+  async function pull({ target, epoch }: Scope, revision?: number, force = false) {
     if (!active) return
-    if (busy.value[k] || reads.has(k)) {
-      if (!force) queued.set(k, revision)
-      return
-    }
+    const scope = { target, epoch }
+    const k = key(scope)
     // Forced reconciliation also satisfies a catalog read for the event
     // marker known at dispatch. Never consume an update arriving during the
     // GET or substitute the account's independent CAS revision.
+    if (force) revision = revisionFor?.(scope) ?? revision
+    revision ??= latest.get(k) ?? 0
+    latest.set(k, revision)
+    if (busy.value[k] || reads.has(k)) return
     const cached = revisions.get(k)
-    if (force) revision = revisionFor?.(scope) ?? queued.get(k) ?? (revision || cached?.revision || 0)
-    queued.delete(k)
     if (!force && cached?.revision === revision) {
       if (cached.retryAt === undefined || performance.now() < cached.retryAt) return
     }
@@ -104,7 +105,7 @@ export function useScopedPreferences(
     try {
       const result = await port.readPreferences(scope, signal)
       signal.throwIfAborted()
-      if (!active || busy.value[k] || result.target !== scope.target || result.epoch !== scope.epoch) return
+      if (!active || busy.value[k] || result.target !== target || result.epoch !== epoch) return
       // Unverified Codex account: no persisted IDs, keep only in-memory choices.
       const previous = records[k]
       const same = previous && previous.scope === result.scope && previous.writable === result.writable
@@ -124,10 +125,9 @@ export function useScopedPreferences(
       // Retry only a catalog GET. Never replay a write or delay an explicit
       // edit waiting for another attempt. A newer read or edit cancels it.
       if (signal.aborted && !force) {
-        const { target, epoch } = scope
         retries.set(
           k,
-          setTimeout(() => void pull({ target, epoch }, revision, true), 2000),
+          setTimeout(() => void pull(scope, undefined, true), 2000),
         )
         return
       }
@@ -137,10 +137,7 @@ export function useScopedPreferences(
       if (reads.get(k) === ctl) {
         reads.delete(k)
         reveal(k)
-        const latest = queued.get(k)
-        queued.delete(k)
-        if (latest !== undefined && latest !== revision)
-          void pull({ target: scope.target, epoch: scope.epoch }, latest)
+        if (latest.get(k) !== revision) void pull(scope)
       }
     }
   }
@@ -189,19 +186,13 @@ export function useScopedPreferences(
       }
       return false
     } finally {
-      keys.forEach((k, i) => {
-        if (busy.value[k] !== write) return
-        delete busy.value[k]
-        const latest = queued.get(k)
-        if (!failure && latest !== undefined) void pull(views[i], latest)
-      })
+      const remaining = views.filter((_, i) => busy.value[keys[i]] === write)
+      for (const view of remaining) delete busy.value[key(view)]
+      const refresh = remaining.map((view) => pull(view, undefined, !!failure))
       if (failure) {
-        const remaining = views.filter(current)
         const first = remaining[0]
         const owner = first && binding(first)
-        const refreshed = await Promise.all(
-          remaining.map(({ target, epoch }) => pull({ target, epoch }, 0, true)),
-        )
+        const refreshed = await Promise.all(refresh)
         if (active && first && owner && binding(first) === owner)
           notices.value[key(first)] = refreshed.every(Boolean)
             ? failure
@@ -251,9 +242,7 @@ export function useScopedPreferences(
     if (!active) return false
     const prepared = prepareSessionOrder(rows, (row) => (busy.value[key(row)] ? undefined : snapshot(row)))
     if (!prepared) return false
-    const { order, visible, pinned } = prepared
-    const views = [...order.keys()]
-    const temporary = views.some((v) => v.temporary)
+    const { order, visible, pinned, views, temporary } = prepared
     if (!temporary && (rows.length > 2000 || order.size > 128)) {
       notices.value[key(rows[0])] = '手动排序最多支持 128 台设备和 2000 个会话，请缩小筛选范围。'
       return false
@@ -283,18 +272,13 @@ export function useScopedPreferences(
     removeWhere((k) => !valid.has(k))
   }
   function removeWhere(retired: (k: string) => boolean) {
-    for (const k of new Set([
-      ...Object.keys(records),
-      ...reads.keys(),
-      ...retries.keys(),
-      ...Object.keys(notices.value),
-    ])) {
+    for (const k of latest.keys()) {
       if (!retired(k)) continue
       preview.clear()
       cancelRead(k)
       reveal(k)
       revisions.delete(k)
-      queued.delete(k)
+      latest.delete(k)
       edits.delete(k)
       delete records[k]
       delete notices.value[k]
