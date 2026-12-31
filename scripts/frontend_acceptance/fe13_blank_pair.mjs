@@ -42,6 +42,13 @@ const events = {
   reloadFailedHistory: 0,
   reloadFailedOther: 0,
 }
+// A startup asset retry can replace the initial document before login.
+// Keep the cumulative gate and record when each installation was observed.
+function captureDocumentCounts(stage) {
+  events[stage + 'Installed'] = events.installed
+  events[stage + 'Pagehide'] = events.pagehide
+  events[stage + 'ResourceErrors'] = events.resourceError
+}
 let reloading = false
 let cancelling = false
 async function observe(page) {
@@ -147,6 +154,7 @@ const permit = (q) => {
 }
 
 async function cancelFirstReload(page, thread, targetId, count) {
+  captureDocumentCounts('beforeCancel')
   cancelling = true
   const urls = [
     thread.path + '/control',
@@ -192,6 +200,7 @@ async function cancelFirstReload(page, thread, targetId, count) {
       ),
     )
     const [control, operations, targets, limits] = await Promise.all(responses.map((r) => r.json()))
+    captureDocumentCounts('afterCancel')
     check(
       'F16-011.cancel',
       started &&
@@ -220,6 +229,7 @@ async function run(page, writes, activate) {
   const initial = page.waitForResponse(api + 'targets')
   await page.goto(origin)
   device = (await login(page, 'admin', password, activate)).deviceId
+  captureDocumentCounts('login')
   const target = (await (await initial).json()).items[0]
   base = api + 'targets/' + encodeURIComponent(target.id)
   let freshDocument = false
