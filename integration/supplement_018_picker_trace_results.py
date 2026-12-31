@@ -11,6 +11,7 @@ from candidate_controls import bound
 from message_states import unique
 from scripts.build.artifacts import manifest
 from scripts.build.common import digest
+import supplement_018_picker_channel as channel
 import supplement_018_picker_control as control
 import supplement_018_picker_pair as pair
 from supplement_018_picker_results import PUBLIC, exact
@@ -22,6 +23,10 @@ SETUP = {"neighbors": (trace, 1), "control": (control, 4), "pair": (pair, pair.R
 SCRIPTS = {
     "tests/int-domains.mjs": "70c90ed808d434c1a1017e53d7934be7fb474736443ca8e35ebd3d74061d21b1",
     "tests/workspace/int-fire.mjs": "1c87c4f8e0b000e32faebaf33f5f86bcfabe05f68767d517918ac434ee7ecc96",
+}
+SIGNALS = SCRIPTS | {
+    "tests/workspace/int-fire.mjs": "ef6e0b7aed6e18be86dd687940a7cdf97cc6683407d9d3fbc78fe15e044b4eaf",
+    channel.CORE: channel.EXPECTED,
 }
 CONTROLS = {
     "tests/workspace/int-dynamic.mjs": "0b6ca0bbf9dd14b65d7c7aa57497c11488118cc022eed8651d504563ef46b1a0",
@@ -176,10 +181,34 @@ def observation(raw, name, failed):
     return dict(stages=rows, events=events, issues=[])
 
 
+def signals(raw, stages):
+    """Preserve the reached hops for a rejected chooser. A picked file needs both hops."""
+    (line,) = re.findall("^# INT signals (.+)$", raw, re.M)
+    entries = json.loads(line)
+    position = 0
+    for i, row in enumerate(stages, 1):
+        phases = dict(row[3:])
+        last = phases["armed"]
+        for name in ("firefox", "relay"):
+            if position == len(entries) and "rejected" in phases:
+                break
+            require(position < len(entries), "Missing Firefox signal")
+            idx, hop, ms, enabled = entries[position]
+            exact([idx, hop, enabled], [i, name, 1])
+            require(
+                type(ms) is int and last <= ms <= phases.get("picked", phases.get("rejected")),
+                "Wrong chooser timing",
+            )
+            last = ms
+            position += 1
+    exact(position, len(entries))
+    return entries
+
+
 def series(folder, driver, repeats):
     names = [f"{job}-{i + 1}" for i in range(repeats) for job in driver.CASES]
     base, run, rows = verified(folder, driver, names)
-    scripts = {trace: SCRIPTS, control: CONTROLS, pair: PAIRED}[driver]
+    scripts = {trace: SCRIPTS, control: CONTROLS, pair: PAIRED, channel: SIGNALS}[driver]
     for filename, expected in scripts.items():
         exact(digest(folder / "lab/src/frontend" / filename), expected)
     results = []
@@ -209,7 +238,10 @@ def series(folder, driver, repeats):
             path = folder / "lab/src/frontend/tests/workspace" / (filename + ".mjs")
             marker = "        const picker = page.waitForEvent('filechooser')"
             exact(detail["at"], [filename, path.read_text().splitlines().index(marker) + 1, 29])
-        recorded = {} if job == "neighbors" else observation(raw, job, bool(code))
+        mode = "dynamic" if driver == channel else job
+        recorded = {} if job == "neighbors" else observation(raw, mode, bool(code))
+        if driver == channel:
+            recorded["signals"] = signals(raw, recorded["stages"])
         results.append(item | dict(target=detail) | recorded)
     expected = base | dict(
         scripts=scripts, state="failed" if any(r["exit"] for r in results) else "finished", phase="complete"
@@ -232,8 +264,11 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     cli.add_argument("private", type=Path)
     cli.add_argument("output", type=Path)
+    cli.add_argument("--channel", action="store_true")
     args = cli.parse_args()
-    rows = export(args.private)
+    rows = (
+        [series(args.private / "channel", channel, channel.REPEATS)] if args.channel else export(args.private)
+    )
     with args.output.open("x") as target_file:
         for row in rows:
             print(json.dumps(row, separators=(",", ":")), file=target_file)

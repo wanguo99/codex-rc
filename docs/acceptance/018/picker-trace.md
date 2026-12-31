@@ -39,3 +39,14 @@ D=$(mktemp -d "$PWD/.local/picker018.XXXXXXXX")
 ```
 
 本次先启动原工作台，记录第 97 项首败后另开一个隔离槽位顺序跑定位。两个槽位只读同一份装配矩阵，各自独立配置、端口、输出、浏览器上下文和网络命名空间。不能排除宿主负载影响。[复核程序](../../../integration/supplement_018_picker_trace_results.py)验证候选、派生脚本、原名、相邻次序、步骤、事件和失败栈。保留已确认的失败并返回非零。本轮原样前缀和相邻观察都含失败，复导摘要一致。
+
+## Firefox 选择器通知计数
+
+[另五轮相邻输入](picker-channel.jsonl)按同一 96→97→98 顺序运行，15 项均通过。共 20 次点击文件 input，Firefox 驱动会话收到 20 个 `Page.fileChooserOpened`，Playwright 服务端发出 20 个 `filechooser`，原等待取得 20 个选择器。各自的文件显示、触摸移除与草稿检查均完成。本轮没有再现超时，不能将这 20 次通知补作前述失败时的证据。
+
+[独立观察入口](../../../integration/supplement_018_picker_channel.py)仅在锁定 Playwright 1.65.0 的 Firefox 驱动副本使用，先核对核心文件摘要和既有监听器。额外两个被动监听器只数事件，不记录消息正文，也不增加公开页面上的常驻监听器。`signals` 逐项记录尺寸序号、Firefox 驱动收到通知或服务端中转的标记、相对 Node 毫秒、当时的拦截标志。与同一时钟的 `armed` 和 `picked` 对照，每项均按顺序到达。驱动内部信号只供定位，通过仍要求可见交互和原始断言全部满足。
+
+```sh
+"$PY" -EsB integration/supplement_018_picker_channel.py "$MATRIX18" "$D/channel"
+"$PY" -EsB integration/supplement_018_picker_trace_results.py "$D" "$D/picker-channel.jsonl" --channel
+```

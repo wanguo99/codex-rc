@@ -1,5 +1,6 @@
 """Verify the diagnostic inputs, replaying only the redacted receipt events."""
 
+from hashlib import sha256
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -22,6 +23,38 @@ def log(item):
 
 
 class PickerTraceTests(unittest.TestCase):
+    def test_browser_and_relay_counts_are_independent_of_touch(self):
+        path = RECEIPT.with_name("picker-channel.jsonl")
+        row = json.loads(path.read_bytes())
+        script = "tests/workspace/int-fire.mjs"
+        source = git(
+            ROOT, "show", trace.picker.fixed()["main"] + ":frontend/tests/workspace/interaction-delivery.mjs"
+        ).decode()
+        observed = report.channel.observe(source)
+        report.exact(sha256(observed.encode()).hexdigest(), report.SIGNALS[script])
+        self.assertNotIn("page.on('filechooser'", observed)
+        report.exact(row["scripts"], report.SIGNALS)
+        report.exact(row["runner"], digest(Path(report.channel.__file__)))
+        self.assertNotIn(row["attempt"], {r["attempt"] for r in records()})
+        self.assertEqual(len(row["results"]), report.channel.REPEATS)
+
+        def check(entries, stages):
+            report.signals("# INT signals " + json.dumps(entries), stages)
+
+        for item in row["results"]:
+            report.exact(item["exit"], 0)
+            report.exact(item["tap"]["pass"], 3)
+            report.observation(log(item), "dynamic", False)
+            check(item["signals"], item["stages"])
+        stages = item["stages"]
+        signals = item["signals"]
+        for incomplete in (signals[:-1], signals[1:], signals[::-1], signals + signals[:1]):
+            with self.assertRaises(ValueError):
+                check(incomplete, stages)
+        rejected = stages[:-1] + [stages[-1][:4] + [["tapped", 3000], ["rejected", 33000]]]
+        check(signals[:-2], rejected)
+        check(signals[:-1], rejected)
+
     def test_original_chooser_wait_and_tap_preserved(self):
         for (driver, _), expected in zip(
             report.SETUP.values(), (report.SCRIPTS, report.CONTROLS, report.PAIRED), strict=True
