@@ -17,6 +17,15 @@ WORKSPACE = "rust-frontend/src/workspace/SessionWorkspace.vue"
 PREFERENCES = "rust-frontend/src/features/settings/usePersonalPreferences.ts"
 APPEARANCE = "rust-frontend/src/features/settings/useWorkspaceAppearance.ts"
 ORGANIZATION = "rust-frontend/src/features/catalog/preferencesStore.ts"
+CONNECTION = "rust-frontend/src/features/connections/EnvironmentConnection.vue"
+CHAT_ITEM = "rust-frontend/src/ChatItem.vue"
+BUBBLE = '<template v-if="userText">{{ userText }}</template>'
+IMAGE_SLOT = (
+    'v-if="item.imageLines?.length || local?.length"',
+    'ref="imageBox"',
+    "min-width: 140px; min-height: 110px",
+)
+IMAGE_PREVIEW = (*IMAGE_SLOT, ':images="local?.length ? local : previews"', "history")
 REORDER = "rust-frontend/src/features/catalog/sessionReorderStore.ts"
 LIFECYCLE = "rust-frontend/src/workspace/lifecycleStore.ts"
 INSPECTOR = "rust-frontend/src/workspace/sessionInspector.ts"
@@ -44,6 +53,19 @@ CLOCK = "rust-frontend/src/SessionClock.vue"
 ROW = "rust-frontend/src/SessionRow.vue"
 PANEL = "rust-frontend/src/features/settings/AppearancePanel.vue"
 REPLACEMENTS = {
+    f"{CHAT_ITEM}:135-137": (CHAT_ITEM, BUBBLE, *IMAGE_SLOT),
+    f"{CHAT_ITEM}:135-143": (CHAT_ITEM, BUBBLE, *IMAGE_PREVIEW),
+    f"{CHAT_ITEM}:135-144": (CHAT_ITEM, BUBBLE, *IMAGE_PREVIEW, '@click="readImages"'),
+    f"{CHAT_ITEM}:137": (CHAT_ITEM, *IMAGE_SLOT),
+    f"{CHAT_ITEM}:137-143": (CHAT_ITEM, *IMAGE_PREVIEW),
+    f"{CHAT_ITEM}:137-145": (CHAT_ITEM, *IMAGE_PREVIEW, "图片暂不可用 · 重试"),
+    f"{CHAT_ITEM}:137-149": (CHAT_ITEM, *IMAGE_PREVIEW, "加载图片…"),
+    f"{CONNECTION}:137": (
+        CONNECTION,
+        "status?.state === 'failed' && status.errorCode",
+        "status?.errorCode === 'import_verification_required'",
+        "!status.manuallyDisconnected",
+    ),
     f"{NAVIGATION}:5": (
         NAVIGATION,
         "const roundedProgress = computed(() => Math.round(props.reader.progress.value ?? 0))",
@@ -165,7 +187,27 @@ REPLACEMENTS = {
     # still release only the scopes owned by their own write.
     f"{ORGANIZATION}:129": (ORGANIZATION, "async function save(views: View[], keys: string[]"),
     f"{ORGANIZATION}:137": (ORGANIZATION, "busy.value[k] = write"),
-    f"{ORGANIZATION}:167": (ORGANIZATION, "if (busy.value[k] === write) delete busy.value[k]"),
+    f"{ORGANIZATION}:59": (
+        ORGANIZATION,
+        "async function pull({ target, epoch }: Scope, revision?: number, force = false)",
+        "const scope = { target, epoch }",
+    ),
+    f"{ORGANIZATION}:61": (
+        ORGANIZATION,
+        "latest.set(k, revision)",
+        "if (busy.value[k] || reads.has(k)) return",
+    ),
+    f"{ORGANIZATION}:102": (ORGANIZATION, "setTimeout(() => void pull(scope, undefined, true), 2000)"),
+    f"{ORGANIZATION}:167": (
+        ORGANIZATION,
+        "const remaining = views.filter((_, i) => busy.value[keys[i]] === write)",
+        "for (const view of remaining) delete busy.value[key(view)]",
+    ),
+    f"{ORGANIZATION}:230": (
+        "rust-frontend/src/domain/sessionOrder.ts",
+        "const views = [...order.keys()]",
+        "return { order, visible, pinned, views, temporary }",
+    ),
     f"{REORDER}:35": (
         REORDER,
         "function unchanged(row: Row, peers: ReturnType<typeof capture>)",
@@ -406,6 +448,9 @@ def locate(commit, ref):
     if ref in REPLACEMENTS:
         new, *fragments = REPLACEMENTS[ref]
         body = contents(commit, new)
+        # Before INT-040 the ownership check and release shared one line.
+        if ref == f"{ORGANIZATION}:167" and tree(commit)[new] == "e173dd4ad3f8ab37305121ae0638dcd8abb53b13":
+            fragments = ["if (busy.value[k] === write) delete busy.value[k]"]
         anchors = []
         for fragment in fragments:
             matches = [i for i, value in enumerate(body, 1) if fragment in value]
