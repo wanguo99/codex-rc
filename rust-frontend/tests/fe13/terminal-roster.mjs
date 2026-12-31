@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { EventEmitter, once } from 'node:events'
 
 const header = 'x-fe13-held'
+const eventHeader = 'x-fe13-east-event'
 const roster = '/api/v2/targets'
 const isRoster = (request) => new URL(request.url()).pathname === roster
 
@@ -18,12 +19,46 @@ export async function duringEvent(emitter, name, timeout, action) {
   }
 }
 
-export async function publishRoster({ page, publish }, trace) {
+// Playwright may observe a command-control GET after publish() but before the
+// browser receives E04. Record the actual east generation at fetch dispatch.
+// These fixtures always advance its revision, including for same-epoch changes.
+export function observeRosterEvents(page) {
+  return page.addInitScript(
+    ({ eventHeader, roster }) => {
+      let generation
+      window.WebSocket = class extends WebSocket {
+        constructor(...args) {
+          super(...args)
+          if (new URL(this.url).pathname !== '/api/v2/events') return
+          this.addEventListener('message', ({ data }) => {
+            if (typeof data !== 'string') return
+            const frame = JSON.parse(data)
+            const east = frame.type === 'targets.changed' && frame.targets?.east
+            if (east) generation = JSON.stringify([east.epoch, east.revision])
+          })
+        }
+      }
+      const send = window.fetch
+      window.fetch = (input, init) => {
+        const request = input instanceof Request ? input : undefined
+        if (!generation || new URL(request?.url ?? input, location.href).pathname !== roster)
+          return send.call(window, input, init)
+        const headers = new Headers(init?.headers ?? request?.headers)
+        headers.set(eventHeader, generation)
+        return send.call(window, input, { ...init, headers })
+      }
+    },
+    { eventHeader, roster },
+  )
+}
+
+export async function publishRoster({ page, publish, versions }, trace) {
+  const expected = JSON.stringify([versions.east.epoch, versions.east.revision])
   // Match by request identity. A wrong first response must fail, even if a
   // later poll happens to contain the desired permission.
   let first
   const mark = (request) => {
-    if (!first && isRoster(request)) first = request
+    if (!first && isRoster(request) && request.headers()[eventHeader] === expected) first = request
   }
   page.on('request', mark)
   try {
@@ -46,10 +81,14 @@ export async function publishRoster({ page, publish }, trace) {
 export function captureRoster(t, page) {
   const order = new WeakMap()
   const replies = []
+  const failed = []
   const pending = []
   let index = 0
   function mark(request) {
     if (isRoster(request)) order.set(request, ++index)
+  }
+  function recordFailure(request) {
+    if (order.has(request)) failed.push(order.get(request))
   }
   function record(response) {
     const request = response.request()
@@ -70,12 +109,15 @@ export function captureRoster(t, page) {
     )
   }
   page.on('request', mark)
+  page.on('requestfailed', recordFailure)
   page.on('response', record)
   t.after(async () => {
     page.off('request', mark)
+    page.off('requestfailed', recordFailure)
     page.off('response', record)
     await Promise.all(pending)
     t.diagnostic('H045 ' + JSON.stringify(replies))
+    if (failed.length) t.diagnostic('H045 failed request numbers ' + JSON.stringify(failed))
   })
   return {
     select(request) {

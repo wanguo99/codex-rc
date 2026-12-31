@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
 import test from 'node:test'
-import { captureRoster, duringEvent, holdOldRoster, publishRoster } from './terminal-roster.mjs'
+import {
+  captureRoster,
+  duringEvent,
+  holdOldRoster,
+  observeRosterEvents,
+  publishRoster,
+} from './terminal-roster.mjs'
 import { withWorkspaceFixture } from '../workspace/fixture.mjs'
 import { loginWorkspace } from '../workspace/login.mjs'
 import { commonSessionActions, openSessionMenu } from '../session-inspection.mjs'
@@ -48,6 +54,7 @@ async function terminal(ctx, { initialTarget = 'east', inventory } = {}) {
       )
     })
   })
+  await observeRosterEvents(page)
   ctx.updateAttention(false, undefined, false)
   const initialTitle = initialTarget === 'east' ? '项目 A' : '项目 B'
   await loginWorkspace(ctx, { expectedRows: initialTarget === 'east' ? 3 : 1, initialTitle })
@@ -116,6 +123,31 @@ for (const order of ['before', 'after']) {
     withWorkspaceFixture((ctx) => retire(ctx, 'revoked', t, order), { terminal: true }),
   )
 }
+
+test('W23-014 · a failed H045 dispatched before E04 delivery cannot own the epoch check', (t) =>
+  withWorkspaceFixture(
+    async (ctx) => {
+      const { page, publish } = ctx
+      await page.route('**/api/v2/targets', (route) =>
+        route.request().headers()['x-fe13-prior'] ? route.abort() : route.fallback(),
+      )
+      // The Node listener is armed, but the browser is still on the old epoch.
+      ctx.publish = async () => {
+        const failed = await page.evaluate(() =>
+          fetch('/api/v2/targets', {
+            headers: { 'x-fe13-prior': '1', 'x-rc-device': 'fixture-device' },
+          }).then(
+            () => false,
+            () => true,
+          ),
+        )
+        assert.equal(failed, true)
+        publish()
+      }
+      await retire(ctx, 'epoch', t)
+    },
+    { terminal: true },
+  ))
 
 test('W23-014 · a stale H045 cannot satisfy a missing read or strand the close listener', (t) =>
   withWorkspaceFixture(
