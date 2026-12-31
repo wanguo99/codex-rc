@@ -1,6 +1,6 @@
 # 联调批次
 
-[隔离复验、证据与故障定位](REPLAY.md)
+[隔离复验、证据与故障定位](REPLAY.md) · [分支交接与增量复验](INCREMENTAL.md)
 
 在联调分支的完整检出中运行。先阅读[联调方案](../docs/progress/frontend-fe13-integration.md)和[实际进度](../docs/progress/integration.md)。需要 Git、Python 3.11+ 和与[构建指南](../docs/build-framework.md)一致的 Linux x64 开发环境。Git 对象必须齐全，复验旧批次也需要保留对应提交。所有执行目录使用私有空间。
 
