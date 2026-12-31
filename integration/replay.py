@@ -23,6 +23,7 @@ from candidate_controls import bound
 import paired
 import rollup
 import replay_trace
+import replay_refresh
 from scripts.build.common import digest
 
 RUNTIME = "edc0df5314638dfe35a6ea716ec518ca48f69d3b1694712ddf3b1352795ff39e"
@@ -211,6 +212,7 @@ def run(args, *, prepare_extra=None, select_goals=None, cases=None, assess=None)
     journal = Journal(output, selection(args, commands))
     tools = [Path(__file__), Path(paired.__file__), Path(rollup.__file__), Path(replay_trace.__file__)]
     tools.append(tools[-1].with_suffix(".mjs"))
+    tools.append(Path(replay_refresh.__file__))
     for hook in (prepare_extra, select_goals, assess):
         if hook:
             tools.append(Path(inspect.getfile(hook)))
@@ -230,6 +232,10 @@ def run(args, *, prepare_extra=None, select_goals=None, cases=None, assess=None)
         journal.data.update(pins=pins)
         source = paired.context(matrix, pins)
         journal.data.update(batch=source[0]["batch"], runner=digest(Path(__file__)))
+        require(
+            "ranks-reads" not in scenarios or args.views == ["desktop"],
+            "Keyboard read tracking requires desktop. Use ranks-receipt for touch.",
+        )
         return source
 
     def group_check(matrix, source, group):
@@ -251,7 +257,10 @@ def run(args, *, prepare_extra=None, select_goals=None, cases=None, assess=None)
         return src, env
 
     driver = bound(
-        paired.probe, CASES=commands, subprocess=SimpleNamespace(run=execute, DEVNULL=subprocess.DEVNULL)
+        paired.probe,
+        CASES=commands,
+        summarize=lambda *values: replay_refresh.summarize(journal.data["batch"], *values),
+        subprocess=SimpleNamespace(run=execute, DEVNULL=subprocess.DEVNULL),
     )
 
     def probe(src, env, binary, raw, group, case, engine, view, count):
@@ -288,7 +297,9 @@ def run(args, *, prepare_extra=None, select_goals=None, cases=None, assess=None)
         errors = (raw / (label + ".err")).read_bytes()
         proof, expected = proofs[group]
         batch = journal.data["batch"]
-        result = rollup.verify(dict(row, batch=batch, run=proof["run"]), content, expected, batch, proof)
+        result = replay_refresh.verify(
+            dict(row, batch=batch, run=proof["run"]), content, expected, batch, proof
+        )
         report = json.loads(content) if row["assets"] else {}
         details = diagnostics(errors)
         if transport.is_file():

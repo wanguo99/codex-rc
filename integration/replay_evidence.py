@@ -10,6 +10,7 @@ from batch import read_pins, require
 from evidence import context, checked_group
 import replay
 import replay_trace
+import replay_refresh
 import rollup
 from scripts.build.common import digest
 
@@ -29,7 +30,7 @@ NUMBERS = {"exit", "line", "events", "elapsedMs", "nodeExit"}
 PROOF = ("run", "binarySha256", "frontendSha256")
 
 
-def safe(row):
+def safe(row, batch=None):
     payload = {}
     for key in NUMBERS & row.keys():
         require(type(row[key]) is int, "Invalid count")
@@ -43,7 +44,16 @@ def safe(row):
             payload[k] = row[k]
     for k in ("failure", "reason", "browser"):
         if k in row:
-            require(re.fullmatch(r"[A-Za-z0-9_.:-]{1,120}", row[k]), "Invalid marker")
+            require(
+                re.fullmatch(r"[A-Za-z0-9_.:-]{1,120}", row[k])
+                or (
+                    k == "failure"
+                    and row[k] == "W20-057/066"
+                    and row.get("case") == "nav-disconnect"
+                    and batch in replay_refresh.BATCHES
+                ),
+                "Invalid marker",
+            )
             payload[k] = row[k]
     return payload
 
@@ -61,8 +71,15 @@ def collect(folder, pins, source, proofs):
     for name, proof in run["groups"].items():
         require(all(proof[k] == proofs[name][0][k] for k in PROOF), "Mismatched group")
     results = [p for p in (folder / "base-results.jsonl", folder / "results.jsonl") if p.exists()]
-    require(len(results) == 1 and not results[0].is_symlink(), "Ambiguous ledger")
-    raw_rows = list(map(json.loads, results[0].read_text().splitlines()))
+    preflight = (
+        not results
+        and run["state"] == "failed"
+        and run.get("phase") == "source"
+        and run.get("exception") == "ValueError"
+        and not run["groups"]
+    )
+    require(preflight or (len(results) == 1 and not results[0].is_symlink()), "Ambiguous ledger")
+    raw_rows = [] if preflight else list(map(json.loads, results[0].read_text().splitlines()))
     ledger = {tuple(row[k] for k in replay.FIELDS): row for row in raw_rows}
     require(len(raw_rows) == len(ledger), "Duplicate original result")
     rows = []
@@ -71,6 +88,15 @@ def collect(folder, pins, source, proofs):
         row = json.loads(line)
         key = tuple(row[k] for k in replay.FIELDS)
         state = row["state"]
+        require(
+            not preflight
+            or (
+                state == "not-run"
+                and row.get("phase") == "source"
+                and set(row) == {*replay.FIELDS, "attempt", "state", "phase"}
+            ),
+            "Unexpected preflight action",
+        )
         require(row["attempt"] == attempt and len(rows) < len(keys) and key == keys[len(rows)], "Input order")
         if state == "started":
             require(active is None, "Repeated start")
@@ -90,18 +116,33 @@ def collect(folder, pins, source, proofs):
             "Bad profile",
         )
         out = dict(
-            attempt=attempt, group=group, case=case, engine=engine, view=view, state=state, **safe(row)
+            attempt=attempt,
+            group=group,
+            case=case,
+            engine=engine,
+            view=view,
+            state=state,
+            **safe(row, run["batch"]),
         )
         if key in ledger:
             base = ledger.pop(key)
             name = folder / "private" / "-".join(key)
             raw = name.with_suffix(".out")
             proof, tls = proofs[group]
-            result = rollup.verify(base, raw.read_bytes(), tls, run["batch"], proof)
+            result = replay_refresh.verify(base, raw.read_bytes(), tls, run["batch"], proof)
             require(row["checks"] == result["checks"] and row["exit"] == result["exit"], "Changed steps")
             require(result["passed"] == (state in ("passed", "extra-check-failed")), "Changed base verdict")
-            require(all(replay.paired.ID.fullmatch(tag) for tag in row["checks"]), "Invalid assertion ID")
+            require(
+                all(replay_refresh.identifier(run["batch"], case).fullmatch(tag) for tag in row["checks"]),
+                "Invalid assertion ID",
+            )
             out.update(checks=row["checks"], raw=digest(raw))
+            if (
+                case.startswith(("blank-", "nav-"))
+                and run["batch"] in replay_refresh.BATCHES
+                and base["assets"]
+            ):
+                out["refresh"] = replay_refresh.counters(json.loads(raw.read_bytes()))
             trace = name.with_suffix(".trace")
             if "traceSha256" in row:
                 require(trace.is_file() and digest(trace) == row["traceSha256"], "Changed trace")
