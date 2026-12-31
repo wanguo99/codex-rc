@@ -196,3 +196,23 @@ class Refresh(unittest.TestCase):
                 ),
                 {},
             )
+
+    def test_no_unregistered_pre_recorder_bypass(self):
+        import json
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from replay_evidence import ROOT, original_attempt
+
+        published = ROOT / "docs/acceptance/recheck/inputs/runs.json"
+        entries = json.loads(published.read_bytes())["attempts"]
+        with TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            raw = dict(
+                runner=entries["order-confirm"]["tools"]["replay.py"],
+                attempt=entries["order-confirm"]["attempt"],
+            )
+            (folder / "run.json").write_text(json.dumps(raw))
+            (folder / "attempts.jsonl").write_text("")
+            with self.assertRaisesRegex(ValueError, "Unknown pre-recorder"):
+                original_attempt(folder, raw)
+            self.assertIsNone(original_attempt(folder, dict(runner="0" * 64)))

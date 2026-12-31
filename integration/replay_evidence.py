@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 import re
 
-from batch import read_pins, require
+from batch import ROOT, read_pins, require
 from evidence import context, checked_group
 import replay
 import replay_trace
@@ -58,6 +58,29 @@ def safe(row, batch=None):
     return payload
 
 
+def original_attempt(folder, run):
+    """Find an exact pre-recorder journal in the read-only, published recheck."""
+    if run.get("runner") != "43a87726ac006d20af63dc622d486da30b3b07f80011c2a2dcd89cb28bc7f947":
+        return None
+    root = ROOT / "docs/acceptance/recheck/inputs"
+    index, ledger = root / "runs.json", root / "paired.jsonl"
+    require(
+        digest(index) == "a5905ce8ed409192cc4c2e7c0cc96851022a052651803dedcaabd82edf9020b2"
+        and digest(ledger) == "2770ac96185d06ce42571545e2f14a0274fb0244097ab51c858862cdd13f781f",
+        "Unverified early journal",
+    )
+    published = json.loads(index.read_bytes())["attempts"]
+    require(
+        any(
+            published[label]["source"] == digest(folder / "run.json")
+            and published[label]["journal"] == digest(folder / "attempts.jsonl")
+            for label in ("notice", "order-confirm", "order-live", "order-raw")
+        ),
+        "Unknown pre-recorder attempt",
+    )
+    return [r for r in map(json.loads, ledger.read_bytes().splitlines()) if r["attempt"] == run["attempt"]]
+
+
 def verify_report(row, result, group, trace):
     """Never accept journal-only device, failure or transport claims."""
     require(group and group.get("trace") is True, "Missing instrumented group")
@@ -96,6 +119,7 @@ def collect(folder, pins, source, proofs):
         "Wrong inputs",
     )
     require(run["state"] in ("finished", "failed", "interrupted"), "Incomplete run")
+    early = original_attempt(folder, run)
     keys = [tuple(x) for x in run["inputs"]]
     require(keys and len(set(keys)) == len(keys), "Missing or duplicate inputs")
     for name, proof in run["groups"].items():
@@ -167,7 +191,7 @@ def collect(folder, pins, source, proofs):
                 "Invalid assertion ID",
             )
             out.update(checks=row["checks"], raw=digest(raw))
-            if "boundary" in result:
+            if "boundary" in result and run["batch"] in replay_refresh.BATCHES:
                 out["boundary"] = result["boundary"]
             if (
                 case.startswith(("blank-", "nav-"))
@@ -175,11 +199,13 @@ def collect(folder, pins, source, proofs):
                 and base["assets"]
             ):
                 out["refresh"] = replay_refresh.counters(json.loads(raw.read_bytes()))
-            out.update(verify_report(row, result, run["groups"].get(group), name.with_suffix(".trace")))
+            if early is None:
+                out.update(verify_report(row, result, run["groups"].get(group), name.with_suffix(".trace")))
         else:
             require(state in ("not-run", "interrupted", "tool-error"), "Missing raw result")
         rows.append(out)
     require(not ledger and len(rows) == len(keys), "Missing or extra inputs")
+    require(early is None or (early and rows == early), "Changed pre-recorder output")
     require(
         run["state"] != "finished" or all(r["state"] == "passed" for r in rows),
         "Published failed run as successful",
