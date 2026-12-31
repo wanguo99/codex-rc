@@ -7,6 +7,7 @@ import { basename, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { engine } from './fixture-browser.mjs'
 import { withWorkspaceFixture } from './workspace/fixture.mjs'
+import { interactionLayout, waitForInteractionAnchor } from './workspace/interaction-anchor.mjs'
 import { loginWorkspace } from './workspace/login.mjs'
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
@@ -81,17 +82,8 @@ for (const [name, hasTouch, dimensions] of profiles) {
         await page.mouse.move(viewport.width - 1, 1)
         if (screen === 'chat') {
           await page.getByRole('region', { name: '待处理交互', exact: true }).waitFor()
-          // Wait for the ResizeObserver to fit the card above this editor.
-          // Record a failure if the anchor never converges after a resize.
-          await page.waitForFunction(
-            () => {
-              const stack = document.querySelector('.interaction-window-stack')?.getBoundingClientRect()
-              const editor = document.querySelector('.composer .composer-input')?.getBoundingClientRect()
-              return stack && editor && Math.abs(editor.top - stack.bottom - 8) < 2
-            },
-            undefined,
-            { timeout: 4000 },
-          )
+          const { lift } = interactionLayout(viewport.width, viewport.height, hasTouch)
+          await waitForInteractionAnchor(page, lift)
         }
         await page.evaluate(async () => {
           await document.fonts.ready

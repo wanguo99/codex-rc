@@ -5,6 +5,7 @@ import test from 'node:test'
 import axe from 'axe-core'
 import { engine } from '../fixture-browser.mjs'
 import { withWorkspaceFixture } from '../workspace/fixture.mjs'
+import { interactionLayout, waitForInteractionAnchor } from '../workspace/interaction-anchor.mjs'
 import { loginWorkspace } from '../workspace/login.mjs'
 
 // Keep every historical breakpoint, including both sides of 760 and short landscape.
@@ -120,17 +121,7 @@ function sample(el) {
 }
 
 async function fit(page, expectedLift) {
-  // W18-587 adds space on phones except under a keyboard. The fixed 8 px
-  // assertion in workspace-baseline.mjs still runs separately and is unmodified.
-  await page.waitForFunction(
-    (lift) => {
-      const stack = document.querySelector('.interaction-window-stack')?.getBoundingClientRect()
-      const editor = document.querySelector('.composer .composer-input')?.getBoundingClientRect()
-      return stack && editor && Math.abs(editor.top - stack.bottom - 8 - lift) < 2
-    },
-    expectedLift,
-    { timeout: 4000 },
-  )
+  await waitForInteractionAnchor(page, expectedLift)
   await frames(page)
   const state = await page.evaluate(() => {
     const box = (q) => document.querySelector(q).getBoundingClientRect()
@@ -193,8 +184,7 @@ for (const [hasTouch, dimensions] of [
             await page.waitForFunction((value) => document.documentElement.dataset.theme === value, theme)
             await input.focus()
             for (const [width, height] of dimensions) {
-              const mobile = width <= 760 || (hasTouch && width <= 1024 && height <= 600 && width > height)
-              const lift = mobile ? Math.max(0, Math.min(56, (height - 400) / 5)) : 0
+              const { mobile, lift } = interactionLayout(width, height, hasTouch)
               await page.setViewportSize({ width, height })
               const state = await fit(page, lift)
               const controls = [input, ...['查看详情', '拒绝', '同意本次'].map((name) => button(dock, name))]
@@ -251,7 +241,7 @@ test('FE13.11 keyboard avoids the long draft and keeps the approval dock reachab
         [844, 390, 266, 0],
       ]) {
         await page.setViewportSize({ width, height })
-        const lift = Math.max(0, Math.min(56, (height - 400) / 5))
+        const { lift } = interactionLayout(width, height, true)
         await fit(page, lift)
         await input.focus()
         await input.press('Control+End')
