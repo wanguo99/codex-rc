@@ -46,8 +46,8 @@ def compile_rules():
         prefix = "**" + key + " " if key.startswith("S") else "| " + key + " |"
         matches = [line for line in record.splitlines() if line.startswith(prefix)]
         require(matches, "Missing main mapping " + key)
-        mapping = matches[0].replace("W24-191、192", "W24-191、W24-192")
-        refs = sorted(set(re.findall(r"\b(?:[FW]\d\d-\d{3}|H\d{3})\b", mapping)))
+        mapping = matches[0].replace("W24-191、192", "W24-191、W24-192") + " " + text.split("确认方案")[0]
+        refs = sorted(set(re.findall(r"\b(?:[FW]\d\d-\d{3}|H\d{3}|[ET]\d{2})\b", mapping)))
         if not key.startswith("S"):
             require(len(limits) == 1 and refs, "Incomplete acceptance rule")
         entries[key] = [
@@ -68,7 +68,7 @@ def render(entries):
                 continue
             folder = "features" if ref.startswith("F") else "interactions"
             domain = ROOT / "docs/product-inventory" / folder / (ref[:3] + ".jsonl")
-            if ref.startswith("H"):
+            if ref.startswith(("H", "E", "T")):
                 domain = ROOT / "docs/product-inventory/contracts/web.jsonl"
             rows = [json.loads(line) for line in domain.read_text().splitlines()]
             require(sum(r["id"] == ref for r in rows) == 1, "Missing or repeated " + ref)
