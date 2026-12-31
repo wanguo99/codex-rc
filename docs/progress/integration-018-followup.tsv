@@ -259,3 +259,9 @@ IT445.088.L	INT-088 连接详情无报告 定位	021	completed	诊断复现错�
 IT445.088.R	INT-088 连接详情无报告 复验	021	completed	绑定点击后首个对象，两视口各 23 项通过，中止首读后真实超时不被重试覆盖	../acceptance/021/ssh-diagnose.md
 IT445.188.L	INT-088 诊断依赖准备失败 定位	021	completed	离线准备报 EPERM，2 个输入无实际执行	../acceptance/021/ssh-diagnose.md
 IT445.188.R	INT-088 诊断依赖准备失败 复验	021	completed	保留中断，隔离重放两种视口均取得节点级事件	../acceptance/021/ssh-diagnose.md
+IT444.186.L	INT-086 合成 SFTP 同请求重送 定位	019	completed	改名后立即断开应答，A 返回 429、C 返回 409	../acceptance/019/decision-086.md
+IT444.186.R	INT-086 合成 SFTP 同请求重送 复验	019	completed	扣留改名应答两组均 429，确认首笔 201 后再送均 409。每项均一份文件	../acceptance/019/decision-086.md
+IT445.286.L	INT-086 停机检查失败 定位	019	completed	释放改名应答后同步等待进程退出，合成 SFTP 协程不能继续执行	../acceptance/019/decision-086.md
+IT445.286.R	INT-086 停机检查失败 复验	019	completed	保留同一断言，仅改在独立线程等待进程退出，A 正常退出	../acceptance/019/decision-086.md
+IT445.386.L	INT-086 停机观测引起解析失败 定位	019	completed	旧解析器把新增退出标记当作操作记录	../acceptance/019/decision-086.md
+IT445.386.R	INT-086 停机观测引起解析失败 复验	019	completed	单独校验停机标记和操作后取得退出与重送记录，未替换旧失败	../acceptance/019/decision-086.md
