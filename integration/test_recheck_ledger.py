@@ -24,3 +24,18 @@ class LedgerTests(unittest.TestCase):
             changed[field] = value
             with self.subTest(i=i, field=field), self.assertRaises(ValueError):
                 ledger.compare(changed, base[i - 1], i)
+
+    def test_separate_finding_range(self):
+        data = ledger.table(ledger.ISSUES / "018-new.tsv")
+        for i, field, value in [
+            (0, 0, "INT-067"),
+            (0, 1, "020"),
+            (1, 2, "ABCA"),
+            (2, 8, "019/../017/README.md"),
+            (3, 9, "关闭"),
+            (7, 3, "unknown"),
+        ]:
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                rows = [r.copy() for r in data]
+                rows[i][field] = value
+                ledger.additions(rows)

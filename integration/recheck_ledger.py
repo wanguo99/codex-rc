@@ -62,6 +62,37 @@ def compare(row, base, index):
     require(int(number) >= 2 and table(source)[int(number) - 2][0] == key, "Wrong handoff line " + key)
 
 
+def additions(new):
+    require(len(new) == 18, "Review the new issue range")
+    allowed = {
+        "main",
+        "feature/rust-rc-integration",
+        "feature/rust-rc-frontend",
+        "feature/rust-rc-backend",
+        "待定位",
+    }
+    for number, row in enumerate(new, 68):
+        require(
+            len(row) == 11 and all(x.strip() for x in row) and row[0] == f"INT-{number:03d}",
+            "Invalid new issue",
+        )
+        _, batch, groups, branch, _, _, _, _, refs, state, risk = row
+        require(
+            batch in ("018", "019", "020")
+            and set(groups) <= set("BD" if batch == "020" else "ABCD")
+            and groups == "".join(sorted(set(groups)))
+            and set(branch.split("|")) <= allowed,
+            "Wrong candidate or owner",
+        )
+        require(risk in ("P1", "P2", "观察") and "关闭" not in state, "No new closure without review")
+        sources = refs.split("|")
+        require(any(r.startswith(batch + "/") for r in sources), "Missing original batch")
+        for ref in sources:
+            require(re.fullmatch(r"0(?:18|19|20)/[a-zA-Z0-9-]+\.md", ref), "Invalid finding path")
+            existing("docs/acceptance/" + ref)
+    return Counter(row[-1] for row in new)
+
+
 def run():
     pins = read_pins(ROOT / "integration/batches/018.json")
     directory = DOCS / "acceptance/018"
@@ -96,6 +127,7 @@ def run():
         f"018 {matrix['batch']} · {len(refs)} commits · 67 issues · 7 historical closures · 60 open · 35 integration"
     )
     print(Counter(row[14] for row in mine))
+    print("018+ additional", additions(table(ISSUES / "018-new.tsv")))
 
 
 if __name__ == "__main__":
