@@ -301,3 +301,9 @@ IT119.03.L	配对公开字段复审 定位	022	completed	原核验器只核摘�
 IT119.03.R	配对公开字段复审 复验	022	completed	完整重建后核对组别、运行、检查点和类型，伪造反例已拒绝	../acceptance/022/paired.md
 IT119.04.L	旧导出字段顺序 定位	022	completed	重建前 44 行值相同，数值键遍历顺序不定导致逐字节误报	../acceptance/022/paired.md
 IT119.04.R	旧导出字段顺序 复验	022	completed	按有序行及严格 JSON 类型比较，旧档保持不变，重复键与重排行均拒绝	../acceptance/022/paired.md
+IT485.491.L	INT-091 保存凭据人工核验清除 定位	022	completed	恢复成功仍保留待检查记录，原超时曾挡住删除断言	../acceptance/022/import-margin.md
+IT485.491.R	INT-091 保存凭据人工核验清除 复验	022	completed	留一次连接额度后到达删除断言，第 94 行失败。人工验证、重启和 E00 后记录均为一行	../acceptance/022/import-margin.md
+IT486.195.L	INT-095 保留普通额度 定位	022	completed	改用同一设备，重启前为 3/4 次	../acceptance/022/import-margin.md
+IT486.195.R	INT-095 保留普通额度 复验	022	completed	第 4 次普通连接成功，新代次、可读目录，重复 E00 不增加认证。保留检查点原失败	../acceptance/022/import-margin.md
+IT485.394.L	INT-094 换号后的授权范围 定位	022	completed	缺提示码使原换号路径未执行	../acceptance/022/import-margin.md
+IT485.394.R	INT-094 换号后的授权范围 复验	022	completed	独立对照更换合成原生账号，未继承扩展授权。复抛原第 382 行错误，退出 1	../acceptance/022/import-margin.md
