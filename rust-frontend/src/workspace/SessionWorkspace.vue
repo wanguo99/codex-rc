@@ -1985,7 +1985,6 @@ onBeforeUnmount(runtime.stop)
           <p v-if="projectFileNote" :class="{ error: projectFileError }" class="small" role="status">
             {{ projectFileNote }}
           </p>
-          <p v-if="attachmentReading" class="small" role="status">正在处理附件…</p>
           <p v-if="fileError" class="attachment-error error" role="alert">{{ fileError }}</p>
           <p v-if="draftError" class="error small" role="alert">{{ draftError }}</p>
           <button v-if="canRestoreDraft" class="outline" :disabled="restoringDraft" @click="restoreDraft">
@@ -2031,6 +2030,7 @@ onBeforeUnmount(runtime.stop)
           >
             <template #attachment>
               <div class="attachment-split" @keydown.esc.stop.prevent="projectFileOptions = false">
+                <span v-if="attachmentReading" class="attachment-reading" role="status">正在处理附件…</span>
                 <button
                   class="outline attach-button"
                   aria-label="添加附件"

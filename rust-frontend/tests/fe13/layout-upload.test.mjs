@@ -121,12 +121,40 @@ async function upload(ctx, hasTouch) {
     await editor.fill(draft)
     const picker = await choose('添加附件')
     await frames(page)
+    const geometry = () =>
+      editor.evaluate((el) => [
+        document.querySelector('.transcript').clientHeight,
+        el.clientWidth,
+        el.clientHeight,
+      ])
+    const before = await geometry()
     const pending = page.waitForRequest(bundle)
     await picker.setFiles(image)
     await pending
     // Hold the first lazy preview across a paint. The editor must not briefly
     // disappear or switch to the attachment layout before its CSS is available.
     await frames(page)
+    const status = page.getByRole('status').filter({ hasText: '正在处理附件…' })
+    await status.waitFor()
+    assert.deepEqual(await geometry(), before)
+    assert.ok(await button(page, '添加附件').isDisabled())
+    assert.ok(await button(page, '更多附件选项').isDisabled())
+    assert.ok(
+      await status.evaluate((el) => {
+        const slot = el.closest('.attachment-split').getBoundingClientRect()
+        const range = document.createRange()
+        range.selectNodeContents(el)
+        const text = range.getBoundingClientRect()
+        return (
+          text.width > 0 &&
+          text.height > 0 &&
+          text.top >= slot.top - 1 &&
+          text.bottom <= slot.bottom + 1 &&
+          text.left >= slot.left - 1 &&
+          text.right <= slot.right + 1
+        )
+      }),
+    )
     const waiting = {
       visible: await editor.isVisible(),
       attachmentLayout: await page.locator('.composer.has-attachments').count(),
@@ -134,10 +162,16 @@ async function upload(ctx, hasTouch) {
     previewGate.resolve()
     const preview = page.locator('.composer .attachment-preview')
     await preview.waitFor()
+    await status.waitFor({ state: 'detached' })
+    const [height, width, inputHeight] = await geometry()
+    assert.ok(height < before[0])
+    assert.deepEqual([width, inputHeight], before.slice(1))
     assert.equal(await editor.inputValue(), draft)
     assert.ok(await editor.isVisible())
     await activate(button(preview, '移除'))
     await preview.waitFor({ state: 'detached' })
+    await frames(page)
+    assert.deepEqual(await geometry(), before)
     await page.route('**/project-files?*', async (route) => {
       const headers = route.request().headers()
       const name = decodeURIComponent(headers['x-rc-file-name'])
