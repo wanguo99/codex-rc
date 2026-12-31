@@ -76,9 +76,10 @@ function step(delta: number) {
   bottom: clamp(10px, 10px + var(--clearance), 100% - 46px);
   display: flex;
   flex-flow: column wrap-reverse;
+  /* With wrap-reverse the cross axis starts at the right edge. */
   align-content: flex-start;
   column-gap: 6px;
-  align-items: flex-end;
+  align-items: flex-start;
   z-index: 3;
   pointer-events: none;
 }
@@ -149,7 +150,8 @@ function step(delta: number) {
 }
 @container jumps (height < 136px) {
   .transcript-jumps button {
-    margin-right: 32px;
+    /* Clear the track and its percentage once, even if the buttons wrap. */
+    translate: calc(-32px - 4em) 0;
   }
   .reply-track {
     inset-block: 0;
@@ -177,6 +179,7 @@ function step(delta: number) {
 }
 .reply-track output {
   display: none;
+  pointer-events: none;
   position: absolute;
   right: 22px;
   top: var(--progress);

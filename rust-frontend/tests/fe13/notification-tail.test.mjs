@@ -104,6 +104,43 @@ test('W12-147: a collapsed prompt does not move the desktop reader away from old
     { viewport: { width: 761, height: 840 } },
   ))
 
+// The thumb label is visible with keyboard focus. A centre click alone misses
+// the overlap at the right edge, and locator.click() may move the target first.
+async function jumpAtEdge(page, slider, button, hasTouch, nearStart) {
+  // After a tap, programmatic focus alone may leave the thumb label hidden.
+  await page.getByRole('button', { name: '跳到最新消息' }).focus()
+  await page.keyboard.press('Shift+Tab')
+  assert.ok(await slider.evaluate((el) => el.matches(':focus-visible')))
+  await slider.press(nearStart ? 'Home' : 'End')
+  await slider.and(page.locator(`[aria-valuenow="${nearStart ? 0 : 100}"]`)).waitFor()
+  await slider.press(nearStart ? 'ArrowDown' : 'ArrowUp')
+  const value = nearStart ? 1 : 99
+  await slider.and(page.locator(`[aria-valuenow="${value}"]`)).waitFor()
+  const label = slider.locator('output')
+  await label.waitFor()
+  assert.equal(await label.innerText(), value + '%')
+  assert.ok(await slider.evaluate((el) => el.matches(':focus-visible')))
+  const edge = await button.evaluate(
+    (el, output) => {
+      const b = el.getBoundingClientRect()
+      const t = output.getBoundingClientRect()
+      const x = Math.floor(b.right - 7)
+      const y = Math.round(Math.min(b.bottom - 9, Math.max(b.top + 9, t.top + t.height / 2)))
+      return {
+        x,
+        y,
+        clear: t.right <= b.left || t.left >= b.right || t.bottom <= b.top || t.top >= b.bottom,
+        hit: el.contains(document.elementFromPoint(x, y)),
+      }
+    },
+    await label.elementHandle(),
+  )
+  assert.ok(edge.clear && edge.hit, JSON.stringify({ value, ...edge }))
+  if (hasTouch) await page.touchscreen.tap(edge.x, edge.y)
+  else await page.mouse.click(edge.x, edge.y)
+  await button.waitFor({ state: 'detached' })
+}
+
 for (const [width, height, hasTouch] of [
   [320, 450, true],
   [640, 360, true],
@@ -192,6 +229,20 @@ for (const [width, height, hasTouch] of [
         await activate(latest)
         await page.locator('.chat .transcript.follow-latest').waitFor()
         await latest.waitFor({ state: 'detached' })
+        await chat.dispatchEvent(hasTouch ? 'touchmove' : 'wheel')
+        await chat.evaluate((el) => (el.scrollTop -= 300))
+        await latest.waitFor()
+        await jumpAtEdge(page, slider, start, hasTouch, true)
+        const offset = await reply.evaluate(
+          (el) => el.getBoundingClientRect().top - el.closest('.transcript').getBoundingClientRect().top,
+        )
+        assert.ok(Math.abs(offset - 8) < 2)
+        await jumpAtEdge(page, slider, latest, hasTouch, false)
+        await page.locator('.chat .transcript.follow-latest').waitFor()
+        await page.waitForFunction(() => {
+          const pane = document.querySelector('.transcript')
+          return Math.abs(pane.scrollHeight - pane.clientHeight - pane.scrollTop) <= 1
+        })
         assert.ok(await banner.isVisible())
         assert.deepEqual(
           [ctx.interactionWrites, ctx.windowWrites, ctx.commandWrites, ctx.lifecycleWrites],
