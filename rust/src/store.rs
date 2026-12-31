@@ -82,6 +82,23 @@ pub fn id() -> String {
     uuid::Uuid::new_v4().to_string()
 }
 
+// A batch never waits for an interaction confirmation. Keep such a damaged
+// receipt unreadable across restarts. Quarantine also checks idle() after
+// this transition, so an inconsistent archive cannot be released.
+async fn settle_interrupted(db: &mut SqliteConnection, schema: i64, time: f64) -> Result<()> {
+    let sql = if schema >= 22 {
+        "UPDATE central_operations AS o SET state='unknown',updated_at=?
+         WHERE state='submitting' OR (state='awaiting_confirmation' AND NOT EXISTS(
+             SELECT 1 FROM central_batch_members m
+             WHERE m.target_id=o.target_id AND m.operation_id=o.operation_id))"
+    } else {
+        "UPDATE central_operations SET state='unknown',updated_at=?
+         WHERE state IN ('submitting','awaiting_confirmation')"
+    };
+    sqlx::query(sql).bind(time).execute(db).await?;
+    Ok(())
+}
+
 async fn pool(path: &Path, fresh: bool, check: bool) -> Result<SqlitePool> {
     if fresh {
         platform::write_new(path, b"")?;
@@ -539,13 +556,7 @@ impl Store {
             // Unfinished submissions may have reached the peer. Only pending
             // batch members are known never to have been admitted.
             let restarted = now();
-            sqlx::query(
-                "UPDATE central_operations SET state='unknown', updated_at=?
-                 WHERE state IN ('submitting','awaiting_confirmation')",
-            )
-            .bind(restarted)
-            .execute(&mut *tx)
-            .await?;
+            settle_interrupted(&mut tx, SCHEMA, restarted).await?;
             sqlx::query(
                 "UPDATE central_batch_members SET decision='skipped', updated_at=?
                  WHERE decision='pending'",

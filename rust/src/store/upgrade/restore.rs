@@ -92,13 +92,7 @@ pub(in crate::store) async fn quarantine(
     .bind(checkpoint)
     .execute(&mut *tx)
     .await?;
-    sqlx::query(
-        "UPDATE central_operations SET state='unknown',updated_at=?
-         WHERE state IN ('submitting','awaiting_confirmation')",
-    )
-    .bind(now())
-    .execute(&mut *tx)
-    .await?;
+    crate::store::settle_interrupted(tx, schema, now()).await?;
     validate_isolated(tx, schema, checkpoint, keys).await
 }
 

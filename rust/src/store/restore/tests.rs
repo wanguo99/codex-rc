@@ -89,6 +89,37 @@ fn arguments_require_an_explicit_archive_and_destination_for_publication() {
 }
 
 #[tokio::test]
+async fn restart_preserves_an_impossible_batch_confirmation_and_blocks_restore() -> Result<()> {
+    let (_tmp, root) = scratch()?;
+    let (source, _) = native(&root).await?;
+    let db = pool(&source.join(DB_FILE), false, false).await?;
+    sqlx::raw_sql(
+        "INSERT INTO central_batches
+         SELECT 'target','batch',id,owner_id,'dev','account','epoch','executor',
+                'archive','fixture',1,1 FROM workspaces;
+         INSERT INTO central_batch_members VALUES
+           ('target','batch',0,'thread','awaiting_confirmation','fixture','admitted',1);",
+    )
+    .execute(&db)
+    .await?;
+    db.close().await;
+    let (store, _) = Store::prepare(&config(&source)?, false, true).await?;
+    let pending: Vec<String> = sqlx::query_scalar(
+        "SELECT operation_id FROM central_operations WHERE state IN ('submitting','awaiting_confirmation')",
+    )
+    .fetch_all(&store.db)
+    .await?;
+    assert_eq!(pending, ["awaiting_confirmation"]);
+    let archive = snapshot::create(&source.join(DB_FILE)).await?;
+    drop(store);
+    let destination = root.join("restored");
+    let error = request(&archive, &destination).run().await.unwrap_err();
+    assert!(format!("{error:#}").contains("pending"), "{error:#}");
+    assert!(!destination.exists());
+    Ok(())
+}
+
+#[tokio::test]
 async fn native_restore_revokes_local_access_preserves_history_and_stays_blocked() -> Result<()> {
     let (_tmp, root) = scratch()?;
     let (source, archive) = native(&root).await?;
