@@ -45,6 +45,7 @@
 在仓库根使用锁定 Python 3.13 私有虚拟环境解释器 `PY`、本机 022 矩阵目录 `M` 和 bwrap。按 A、B、C、D 分别设置 `G`，每条命令单独记录状态。使用新目录避免覆盖。
 
 ```sh
+mkdir -p .local
 D=$(mktemp -d "$PWD/.local/integrity022.XXXXXXXX")
 mkdir -m 700 "$D/tmp"
 export TMPDIR="$D/tmp"

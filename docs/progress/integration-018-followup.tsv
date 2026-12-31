@@ -297,3 +297,7 @@ IT486.095.L	INT-095 末次 E00 超时 定位	022	completed	同窗已验证尝试
 IT486.095.R	INT-095 末次 E00 超时 复验	022	completed	原时限再现，确认额度计数，未见实际 429 回执	../acceptance/022/import.md
 IT485.391.L	INT-091 诊断装配中止 定位	022	completed	已插入观察点的副本与原始摘要不一致，未执行	../acceptance/022/import.md
 IT485.391.R	INT-091 诊断装配中止 复验	022	completed	分开核原摘要及重建探针后 5 个首败独立复现	../acceptance/022/import.md
+IT119.03.L	配对公开字段复审 定位	022	completed	原核验器只核摘要和部分字段，不能识别所有公开行变更	../acceptance/022/paired.md
+IT119.03.R	配对公开字段复审 复验	022	completed	完整重建后核对组别、运行、检查点和类型，伪造反例已拒绝	../acceptance/022/paired.md
+IT119.04.L	旧导出字段顺序 定位	022	completed	重建前 44 行值相同，数值键遍历顺序不定导致逐字节误报	../acceptance/022/paired.md
+IT119.04.R	旧导出字段顺序 复验	022	completed	按有序行及严格 JSON 类型比较，旧档保持不变，重复键与重排行均拒绝	../acceptance/022/paired.md

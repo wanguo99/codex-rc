@@ -15,4 +15,4 @@
 
 失权时四组都只观察到偏移零的写入，最终目录不变，没有启动任务。INT-069 与 INT-070 仍交主线处理错误分类。页面撤下、停队和手动重选另需用修正后的服务串联验证。
 
-用本批 Python 环境对 A、B、C、D 各执行一次 `python -EsB integration/decision_022.py --group "$G" --matrix "$M" --root "$OUT"`，M 是本批矩阵，OUT 是本轮新建的私有根目录。A、B 应保留非零退出并继续独立运行其他组。首次归档用 `--export --root "$OUT"`，不可覆盖。复核用 `python -EsB integration/decision_022.py --verify`，重建夹具、校验四个独立运行号与来源身份。两次均得到 4 项差异、4 项符合，退出 1。
+在仓库根用私有虚拟环境，先执行 `mkdir -p .local`、`OUT=$(mktemp -d "$PWD/.local/decisions.XXXXXXXX")` 和 `export TMPDIR="$OUT"`。用本批 Python 环境对 A、B、C、D 各执行一次 `python -EsB integration/decision_022.py --group "$G" --matrix "$M" --root "$OUT"`，M 是本批矩阵，OUT 是本轮新建的私有根目录。A、B 应保留非零退出并继续独立运行其他组。首次归档用 `--export --root "$OUT"`，不可覆盖。复核用 `python -EsB integration/decision_022.py --verify`，重建夹具、校验四个独立运行号与来源身份。两次均得到 4 项差异、4 项符合，退出 1。

@@ -9,6 +9,7 @@ from pathlib import Path
 from batch import ROOT, read_pins, require
 from decision_022 import ID, LOCK
 import replay
+import replay_evidence
 import replay_trace
 from scripts.build.common import digest
 
@@ -88,8 +89,9 @@ def review(base, name, row):
 def collect(root, directory, slots):
     config = ROOT / "integration/batches/022.json"
     require(digest(config) == LOCK, "Wrong source")
-    runs = json.loads((directory / "runs.json").read_bytes())
-    rows = list(map(json.loads, (directory / "paired.jsonl").read_bytes().splitlines()))
+    runs, rows = replay_evidence.verified(
+        directory, read_pins(config), root / "matrix", (root / name for name in slots)
+    )
     info = runs["attempts"]
     require(
         runs["batch"] == ID and runs["pins"] == read_pins(config) and info.keys() == slots.keys(),

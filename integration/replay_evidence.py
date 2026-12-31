@@ -32,7 +32,7 @@ PROOF = ("run", "binarySha256", "frontendSha256")
 
 def safe(row, batch=None):
     payload = {}
-    for key in NUMBERS & row.keys():
+    for key in sorted(NUMBERS & row.keys()):
         require(type(row[key]) is int, "Invalid count")
         payload[key] = row[key]
     if "nodeOutput" in row:
@@ -228,19 +228,15 @@ def collect(folder, pins, source, proofs):
     ), rows
 
 
-def main():
-    cli = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
-    cli.add_argument("pins", type=Path)
-    cli.add_argument("matrix", type=Path)
-    cli.add_argument("output", type=Path)
-    cli.add_argument("folders", nargs="+", type=Path)
-    args = cli.parse_args()
-    pins = read_pins(args.pins)
-    matrix = args.matrix.resolve(strict=True)
+def render(pins, matrix, folders):
+    """Rebuild the whole public ledger from the original attempts, binaries and traces."""
+    folders = tuple(folders)
+    require(folders, "No private attempts")
+    matrix = matrix.resolve(strict=True)
     source = context(matrix, pins)
     proofs = {}
     selected = {
-        key[0] for folder in args.folders for key in json.loads((folder / "run.json").read_text())["inputs"]
+        key[0] for folder in folders for key in json.loads((folder / "run.json").read_text())["inputs"]
     }
     require(selected <= set("ABCD"), "Unknown group")
     for name in sorted(selected):
@@ -253,7 +249,7 @@ def main():
         attempts={},
     )
     results = []
-    for folder in args.folders:
+    for folder in folders:
         label = folder.name
         require(
             re.fullmatch(r"[a-zA-Z0-9_-]+", label) and label not in summary["attempts"],
@@ -265,11 +261,55 @@ def main():
         )
         summary["attempts"][label] = record
         results.extend(rows)
-    args.output.mkdir(mode=0o700)
-    (args.output / "runs.json").write_text(json.dumps(summary, sort_keys=True, indent=2) + "\n")
-    (args.output / "paired.jsonl").write_text(
-        "".join(json.dumps(r, separators=(",", ":")) + "\n" for r in results)
-    )
+    return {
+        "runs.json": json.dumps(summary, sort_keys=True, indent=2) + "\n",
+        "paired.jsonl": "".join(json.dumps(r, separators=(",", ":")) + "\n" for r in results),
+    }
+
+
+def check_archive(output, files):
+    """Old exports varied in numeric field order. Keep row order and exact JSON types."""
+
+    def unique(fields):
+        obj = dict(fields)
+        require(len(fields) == len(obj), "Repeated field in archived replay")
+        return obj
+
+    def canonical(content, lines):
+        records = content.splitlines() if lines else [content]
+        return [
+            json.dumps(json.loads(line, object_pairs_hook=unique), sort_keys=True, allow_nan=False)
+            for line in records
+        ]
+
+    for name, expected in files.items():
+        lines = name.endswith(".jsonl")
+        actual = (output / name).read_text()
+        require(canonical(actual, lines) == canonical(expected, lines), "Changed replay evidence " + name)
+
+
+def verified(output, pins, matrix, folders):
+    files = render(pins, matrix, folders)
+    check_archive(output, files)
+    return json.loads(files["runs.json"]), list(map(json.loads, files["paired.jsonl"].splitlines()))
+
+
+def main():
+    cli = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    cli.add_argument("pins", type=Path)
+    cli.add_argument("matrix", type=Path)
+    cli.add_argument("output", type=Path)
+    cli.add_argument("folders", nargs="+", type=Path)
+    cli.add_argument("--check", action="store_true", help="Compare to a published export without writing")
+    args = cli.parse_args()
+    files = render(read_pins(args.pins), args.matrix, args.folders)
+    if args.check:
+        check_archive(args.output, files)
+    else:
+        args.output.mkdir(mode=0o700)
+        for name, text in files.items():
+            (args.output / name).write_text(text)
+    results = map(json.loads, files["paired.jsonl"].splitlines())
     print(dict(Counter(r["state"] for r in results)))
 
 

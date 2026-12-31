@@ -2,6 +2,8 @@
 
 from collections import Counter
 import json
+from pathlib import Path
+import tempfile
 import unittest
 
 from batch import ROOT, read_pins
@@ -79,3 +81,34 @@ class EvidenceTests(unittest.TestCase):
                     self.assertTrue(row["storage"]["exact"])
                     self.assertEqual(row["storage"]["secondFiles"], 0)
                     self.assertEqual(row["transport"]["status"], 201)
+
+
+class ArchiveTests(unittest.TestCase):
+    def test_compare_full_export_and_legacy_field_order(self):
+        expected = {
+            "runs.json": '{"groups":{"B":{"run":"one"}}}',
+            "paired.jsonl": '{"attempt":"a","checks":["W08-131"],"exit":0}\n{"attempt":"b"}\n',
+        }
+        with tempfile.TemporaryDirectory() as temp:
+            folder = Path(temp)
+            for name, value in expected.items():
+                (folder / name).write_text(value)
+            path = folder / "paired.jsonl"
+            path.write_text('{"checks":["W08-131"],"exit":0,"attempt":"a"}\n{"attempt":"b"}\n')
+            proof.check_archive(folder, expected)
+            for wrong in [
+                path.read_text().replace("W08-131", "W08-130"),
+                path.read_text().replace('"exit":0', '"exit":false'),
+                path.read_text().replace('"exit":0', '"exit":0,"exit":0'),
+                path.read_text().replace('"exit":0', '"exit":0,"extra":0'),
+                path.read_text().replace('"a"', '"b"'),
+                "\n".join(reversed(path.read_text().splitlines())),
+                path.read_text().splitlines()[0],
+            ]:
+                path.write_text(wrong)
+                with self.assertRaises(ValueError):
+                    proof.check_archive(folder, expected)
+            path.write_text(expected["paired.jsonl"])
+            (folder / "runs.json").write_text(expected["runs.json"].replace("one", "two"))
+            with self.assertRaises(ValueError):
+                proof.check_archive(folder, expected)
