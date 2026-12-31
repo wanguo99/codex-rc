@@ -20,7 +20,7 @@ import stat
 import sys
 from unittest.mock import patch
 
-from rust_baseline import INITIAL, MAIN, PROOF, TOOL
+from rust_baseline import MAIN, PROOF, REFRESH, TOOL
 from rust_inventory import CATALOG, PRODUCT, ROOT, read, scenarios
 
 SIDES = ("rust", "python", "mixed")
@@ -41,9 +41,14 @@ FIELDS = {"format", "inventory", "script", "binarySha256", "observations"}
 # Reviewed HTTP bindings and task assignments. Counts alone cannot detect
 # renumbering or a previous schedule with the same phase totals.
 HTTP_SHA256 = "6ef150f0b55a8221c5b0f87f4792ad1c4053553565a6cd2f2766761f749ae359"
-PHASE_SHA256 = "3295dad25d54b326d863c1e81f3ac51531d3d4c836cf9ca964940338fd08b55c"
-F24_SHA256 = "f931c9776a8a5caa3b82dd4f289d22eff8b735caaeba6cd50bc03998837fc7bd"
-API_SHA256 = "7f48ec10250320ca53f8f1c77cd700175e44ebfd4232645693f5909d13cacc22"
+PHASE_SHA256 = "d297c87710f2d241ab815381bee6f4b046bffd7e65dd342fb81cfceb8ee2e06e"
+SOURCE_DIGESTS = {
+    "docs/api-v2.json": "d759a3d6fde048ab6df3f8176078290f7cd85db9a522cd7602b1e9ee8634651b",
+    "docs/events-v2.json": "d4f70dcd71c69973cb245af91813dbbb071297e5b7260bec5b2b76cd2bb62470",
+    "docs/product-inventory/contracts/web.jsonl": "489a222061def46c6d9fa00805d22ae2fdd0c1b28e28b30dbc25169e82a183c2",
+    "docs/product-inventory/features/F24.jsonl": "029b86ce920fb3b04a18dd2797e930486a5043092d51bc4bef16e624401367aa",
+    "docs/product-inventory/gaps/tasks.jsonl": "7e9b84f730b0144aaf1a8e6b48cb703971b3383ec2bd040d038e5955ec005a80",
+}
 
 
 class Invalid(ValueError):
@@ -148,17 +153,21 @@ def http_contract():
     """Check the active source inputs even in the Git-free capture namespace."""
     require(CATALOG == PRODUCT == MAIN, "wrong_catalog")
     proof = decode(read_file(PROOF))
-    require(proof["mergeBase"] == INITIAL and proof["devtoolSha256"] == TOOL, "wrong_catalog")
+    require(proof["mergeBase"] == REFRESH and proof["devtoolSha256"] == TOOL, "wrong_catalog")
     locks = proof["sources"][MAIN]["sha256"]
-    # The refresh changed F24-094 without changing any of the 114 routes.
-    definition = "docs/product-inventory/features/F24.jsonl"
-    require(
-        locks[definition] == F24_SHA256 == hashlib.sha256(read_file(ROOT / definition)).hexdigest(),
-        "wrong_catalog",
-    )
-    api = "docs/api-v2.json"
-    raw = read_file(ROOT / api)
-    require(locks[api] == API_SHA256 == hashlib.sha256(raw).hexdigest(), "wrong_contract_source")
+    # 017 changed the upload schema, H086 ownership, task list and product rules.
+    # Both source and receipt must match the reviewed revision without access to Git.
+    sources = {}
+    for path, expected in SOURCE_DIGESTS.items():
+        raw = read_file(ROOT / path)
+        require(
+            locks[path] == expected == hashlib.sha256(raw).hexdigest(),
+            "wrong_contract_source"
+            if path in ("docs/api-v2.json", "docs/events-v2.json")
+            else "wrong_catalog",
+        )
+        sources[path] = raw
+    raw = sources["docs/api-v2.json"]
     successes = {}
     for path, methods in decode(raw)["paths"].items():
         for method, operation in methods.items():

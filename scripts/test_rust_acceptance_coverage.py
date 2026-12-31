@@ -14,7 +14,7 @@ from unittest import mock
 
 import rust_acceptance_coverage as audit
 import rust_matrix as matrix
-from rust_baseline import BACKEND, INITIAL, INITIAL_PROOF, LEGACY, LEGACY_PRODUCT, MAIN
+from rust_baseline import BACKEND, INITIAL, INITIAL_PROOF, LEGACY, LEGACY_PRODUCT, MAIN, REFRESH
 from rust_regression import SUITES
 
 PRIVATE = "private-fixture"
@@ -259,7 +259,7 @@ class AcceptanceTests(unittest.TestCase):
         for folder, name in ((original[0], "auth"), (retry[0], "backup_keys")):
             path = folder / f"{name}.json"
             raw = path.read_bytes()
-            for old in (LEGACY, LEGACY_PRODUCT, BACKEND, INITIAL):
+            for old in (LEGACY, LEGACY_PRODUCT, BACKEND, INITIAL, REFRESH):
                 with self.subTest(name=name, old=old):
                     write_json(path, json.loads(raw) | {"inventory": old})
                     result = self.check_cli("invalid", *original, retry)
@@ -273,17 +273,20 @@ class AcceptanceTests(unittest.TestCase):
         definition = "docs/product-inventory/features/F24.jsonl"
         api = "docs/api-v2.json"
         folder = self.root / "capture-source"
-        (folder / definition).parent.mkdir(parents=True)
-        sources = {path: (matrix.ROOT / path).read_bytes() for path in (definition, api)}
+        sources = {path: (matrix.ROOT / path).read_bytes() for path in matrix.SOURCE_DIGESTS}
+        for path in sources:
+            (folder / path).parent.mkdir(exist_ok=True, parents=True)
         lines = sources[definition].splitlines()
         row = json.loads(lines[93])
         self.assertEqual(row["id"], "F24-094")
         lines[93] = json.dumps(row | {"failure": "obsolete"}).encode()
-        altered = {definition: b"\n".join(lines) + b"\n", api: sources[api] + b"\n"}
+        altered = {path: content + b"\n" for path, content in sources.items()}
+        altered[definition] = b"\n".join(lines) + b"\n"
         valid = matrix.PROOF.read_bytes()
         stale = self.root / "altered-lock.json"
         with mock.patch.object(matrix, "ROOT", folder), mock.patch.object(matrix, "PROOF", stale):
-            for path, reason in ((definition, "wrong_catalog"), (api, "wrong_contract_source")):
+            for path in sources:
+                reason = "wrong_contract_source" if path in (api, "docs/events-v2.json") else "wrong_catalog"
                 for name, content in sources.items():
                     (folder / name).write_bytes(altered[name] if name == path else content)
                 for paired in (False, True):

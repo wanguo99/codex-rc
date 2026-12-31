@@ -63,7 +63,7 @@ def _active(before, after, links, acceptance, operations, features):
     return active
 
 
-def _schedule(queue, before, after, snapshot, stages, attached):
+def _schedule(queue, before, after, snapshot, stages, attached, *, rules):
     gaps = {k for k, r in snapshot.items() if r["status"] in {"部分实现", "未实现", "占位实现"}}
     extra = {k for k, r in snapshot.items() if r["status"] == "待核对"}
     _require(before.keys() == gaps and len(extra) == 2 and queue.keys() == gaps | extra, "迁移队列集合变化")
@@ -86,6 +86,9 @@ def _schedule(queue, before, after, snapshot, stages, attached):
             type(row["order"]) is type(current["order"]) is int and row["order"] == number,
             f"{key} 主线顺序不符",
         )
+        if rules and key in {"F11-023", "F11-024", "F11-030"}:
+            _require(row["operations"] == ["H101"], f"{key} 旧上传绑定不符")
+            row = row | {"operations": ["H086", "H101"]}
         _require(row | {"directChecks": current["directChecks"]} == current, f"{key} 主线排期变化")
         for field, refs in attached.items():
             _require(sorted(current[field]) == refs.get(key, []), f"{key} {field} 不符")
@@ -111,8 +114,8 @@ def _schedule(queue, before, after, snapshot, stages, attached):
     _require(list(queue) == sorted(queue, key=rank), "迁移队列顺序变化")
 
 
-def compare(old, new, queue, *, refresh=None):
-    """Validate BASE-04 or the single subsequent revision from changes/definitions.jsonl."""
+def compare(old, new, queue, *, refresh=None, rules=False):
+    """Validate adjacent BASE-04, BASE-06 and 017 revisions separately."""
 
     def pair(pattern, count):
         a, b = old(pattern), new(pattern)
@@ -130,9 +133,45 @@ def compare(old, new, queue, *, refresh=None):
     acceptance, verdicts = pair("acceptance/feature.jsonl", 1442)
     tasks, scheduled = pair("gaps/tasks.jsonl", 940)
     independent, roles = pair("mappings/independent.jsonl", 500)
-    mapping = frozen("mappings/interaction-feature.jsonl", 7158)
-    operations = frozen("mappings/operations.jsonl", 140)
-    web = frozen("contracts/web.jsonl", 140)
+    if rules:
+        previous, mapping = pair("mappings/interaction-feature.jsonl", 7158)
+        _require(
+            _changes(previous, mapping) == {f"W17-{n}": ["corroboration"] for n in (218, 219, 220)},
+            "017 归属变化",
+        )
+        previous, operations = pair("mappings/operations.jsonl", 140)
+        _require(_changes(previous, operations) == {"H086": ["calls", "owners"]}, "017 操作归属变化")
+        _require(
+            operations["H086"]["owners"]
+            == sorted(previous["H086"]["owners"] + ["F11-023", "F11-024", "F11-030"]),
+            "017 上传归属不符",
+        )
+        previous, web = pair("contracts/web.jsonl", 140)
+        _require(
+            set(_changes(previous, web))
+            == {"H020", "H027", "H054", "H065", "H073", "H075", "H086", "H097", "H101", "E00"}
+            and all(row["transport"] == web[key]["transport"] for key, row in previous.items()),
+            "017 契约绑定变化",
+        )
+        previous, checks = pair("acceptance/interaction.jsonl", 7158)
+        changed_checks = _changes(previous, checks)
+        _require(
+            len(changed_checks) == 32
+            and all(checks[key].get("previous") == previous[key] for key in changed_checks),
+            "017 交互验收历史不符",
+        )
+        # Only seven individual uploads gained the directory version read.
+        expected = dict(interactions)
+        for n in (162, 163, 178, 186, 189, 192, 238):
+            key = f"W16-{n}"
+            _require(expected[key]["transport"] == ["H101"], "017 旧上传交互不符")
+            expected[key] = expected[key] | {"transport": ["H086", "H101"]}
+    else:
+        mapping = frozen("mappings/interaction-feature.jsonl", 7158)
+        operations = frozen("mappings/operations.jsonl", 140)
+        web = frozen("contracts/web.jsonl", 140)
+        checks = frozen("acceptance/interaction.jsonl", 7158)
+        expected = interactions
     snapshot = frozen("gaps/rust-snapshot.jsonl", 1442)
     _require(features.keys() == acceptance.keys() == snapshot.keys(), "功能与验收、快照编号不符")
     _require(
@@ -146,9 +185,7 @@ def compare(old, new, queue, *, refresh=None):
         "HTTP 映射不符",
     )
 
-    active = _active(
-        interactions, latest, mapping, frozen("acceptance/interaction.jsonl", 7158), operations, features
-    )
+    active = _active(expected, latest, mapping, checks, operations, features)
     links = _reverse(active, "features", features)
     _require(features.keys() - links.keys() == independent.keys(), "独立功能归属不符")
     for key, row in independent.items():
@@ -160,7 +197,7 @@ def compare(old, new, queue, *, refresh=None):
         "alsoDeclared": _reverse(operations, "alsoDeclaredBy", features),
         "review": _reverse(frozen("gaps/focus.jsonl", 28), "features", features),
     }
-    _schedule(queue, tasks, scheduled, snapshot, frozen("gaps/priorities.jsonl", 7), attached)
+    _schedule(queue, tasks, scheduled, snapshot, frozen("gaps/priorities.jsonl", 7), attached, rules=rules)
     for rows, source in ((tasks, features), (scheduled, current)):
         for key, row in rows.items():
             _require(row["directChecks"] is bool(source[key]["checks"]), f"{key} directChecks 与用例不符")
@@ -168,7 +205,8 @@ def compare(old, new, queue, *, refresh=None):
     changed = _changes(features, current)
     actions = {k: fields for k, fields in _changes(interactions, latest).items() if k in active}
     decisions = _changes(acceptance, verdicts)
-    flags = _changes(tasks, scheduled)
+    assignments = _changes(tasks, scheduled)
+    flags = {k: v for k, v in assignments.items() if "directChecks" in v}
     _require(all(scheduled[k]["directChecks"] for k in flags), "主线直接检查减少")
     for key in decisions:
         previous = verdicts[key].get("previous", {})
@@ -179,7 +217,7 @@ def compare(old, new, queue, *, refresh=None):
     for group, changes in (
         ("feature", changed),
         ("acceptance", decisions),
-        ("task", flags),
+        ("task", assignments),
         ("independent", _changes(independent, roles)),
     ):
         for key, fields in changes.items():
@@ -199,7 +237,12 @@ def compare(old, new, queue, *, refresh=None):
         len((via_web - changed.keys()) & queue.keys()),
         len(affected),
     )
-    if refresh is None:
+    if rules:
+        _require(
+            assignments == {k: ["operations"] for k in ("F11-023", "F11-024", "F11-030")}, "017 队列变更不符"
+        )
+        _require(counts == (37, 52, 24, 0, 25, 1, 26), f"017 增量不符 {counts}")
+    elif refresh is None:
         _require(counts == (41, 62, 5, 4, 27, 4, 31), f"基线增量不符 {counts}")
     else:
         # The same feature changed in BASE-04. Comparing only the two endpoints

@@ -47,3 +47,7 @@
 017 的 channels-C 在 Rust replacement 失败，D 同脚本通过。复用联调 select_engine 的 WebKit 启动替换，脚本 SHA-256 `479f224ccc7a91c20e3e04385913b479409afc0c34670bbd763f2557cbef42eb`。保留 12 秒和原始 waitForEvent，使用 Playwright WebKit 2388、隔离回显 SSH。初始程序在第二次刷新、旧实例等待 close 时抛 Socket error。原版 TerminalPane 先发 close 控制再关闭 WS，原实现停止 PTY 后发送关闭帧即释放 TLS，未等对端关闭，亦可能未刷出对端先关的回复。
 
 Rust 在原 2 秒清理上限内完成双向关闭，停止转发后不再执行输入。关闭流程对照快照连续 3 次通过原 replacement，保留旧桥关闭、仅一次 PTY、无输入、无新建或 kill、只读重查新实例等断言。终端 7 组、http、appearance_browser、order_seen 均已通过。早期 HTTP 使用旧 Python 返回 404 而预期 422，另 5 组在合并跨期采集触发 wrong_catalog，原失败保留，按新契约及核验摘要重跑 6/6。http 含完整 TLS 正文核对。独立联调需固定新包复验 C/D，并分记 socketerror、close 和实际界面。未测真实剪贴板。
+
+### 验收工具同步
+
+合并后旧 rust_matrix.py 仍固定 315a1e8b，F24 和 OpenAPI 已变化。新增 rust-baseline-017.json，锁定父树及主线，复核 API、事件、F24、web.jsonl 和任务摘要。H086 新归属 F11-023、024、030。保留 315a1e8b、早期主线与 P6 历史复验。test_rust_baseline、test_rust_inventory_delta、test_rust_inventory、test_rust_matrix、test_rust_acceptance_coverage 共 65 项通过。联调装配请携带新来源文件。

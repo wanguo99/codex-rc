@@ -1,4 +1,4 @@
-"""Reproduce both Rust baseline snapshots from Git and verify their one-way merges."""
+"""Reproduce Rust baseline snapshots from Git and verify their one-way merges."""
 
 import argparse
 import hashlib
@@ -11,13 +11,17 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 INITIAL_PROOF = ROOT / "docs/progress/backend-baseline.json"
-PROOF = ROOT / "docs/progress/backend-baseline-refresh.json"
+REFRESH_PROOF = ROOT / "docs/progress/backend-baseline-refresh.json"
+PROOF = ROOT / "scripts/rust-baseline-017.json"
+MAIN = "8e1e7347c34440738a87baf6ce4a6781f71cebd7"
+RULES_PARENT = "4ee159d2b91c86ab26d6c8c67884bc291878216b"
+RULES_MERGE = "e38585db0dcb56a7fd87b153b0f632f25ec4a290"
 BACKEND = "dc3b2d55a05ae1e7d5e245beead5f465daf20618"
 INITIAL = "e31dde2249a107a20e47bc8c76e585458bb7c596"
 INITIAL_MERGE = "767bfc8a187102256857da8024b1d94e0085a838"
 INITIAL_REVIEW = "61ff1bda8dcb97b4fb0ab5f3fad53145daebbb3f"
 REFRESH_MERGE = "ee2ec1213ee0b5d19d8e3239b5df1cf6db442c47"
-MAIN = "315a1e8b986f4692015035fe19a591ed0c86f46a"
+REFRESH = "315a1e8b986f4692015035fe19a591ed0c86f46a"
 LEGACY = "96bfb9827022a14cb3f346e90b5b1b418ddf2cd9"
 LEGACY_PRODUCT = "ee625a36f66970bac240df47b4d9909e194d5e2a"
 INITIAL_TOOL = "65a778f01c9627ab369b6325611b504f725024040dba5c978ac83b027a89b4c4"
@@ -121,8 +125,8 @@ def initial_record():
 
 
 def record():
-    require(git("merge-base", INITIAL_REVIEW, MAIN).decode().strip() == INITIAL, "Unexpected refresh base")
-    unchanged(INITIAL, MAIN, ("frontend", "backend", *LOCKS))
+    require(git("merge-base", INITIAL_REVIEW, REFRESH).decode().strip() == INITIAL, "Unexpected refresh base")
+    unchanged(INITIAL, REFRESH, ("frontend", "backend", *LOCKS))
     return {
         "mergeBase": INITIAL,
         "devtoolSha256": TOOL,
@@ -130,7 +134,7 @@ def record():
             INITIAL_REVIEW: inputs(
                 INITIAL_REVIEW, ("rust",), BRANCH + ("docs/progress/backend-baseline.json",)
             ),
-            MAIN: upstream(MAIN, TOOL, ("docs/product-inventory/features/F24.jsonl",)),
+            REFRESH: upstream(REFRESH, TOOL, ("docs/product-inventory/features/F24.jsonl",)),
         },
     }
 
@@ -150,11 +154,41 @@ def validate_merge(merge, first_parent):
 
 def validate_refresh():
     parents = git("show", "-s", "--format=%P", REFRESH_MERGE).decode().split()
-    require(parents == [INITIAL_REVIEW, MAIN], "Unexpected refresh parents")
+    require(parents == [INITIAL_REVIEW, REFRESH], "Unexpected refresh parents")
     git("merge-base", "--is-ancestor", INITIAL_MERGE, INITIAL_REVIEW)
     git("merge-base", "--is-ancestor", REFRESH_MERGE, "HEAD")
     unchanged(INITIAL_REVIEW, REFRESH_MERGE, ("rust", *BRANCH))
-    unchanged(MAIN, REFRESH_MERGE, SHARED)
+    unchanged(REFRESH, REFRESH_MERGE, SHARED)
+    unchanged(REFRESH, RULES_PARENT, SHARED)
+
+
+def rules_record():
+    require(git("merge-base", RULES_PARENT, MAIN).decode().strip() == REFRESH, "Unexpected 017 base")
+    return {
+        "mergeBase": REFRESH,
+        "devtoolSha256": TOOL,
+        "sources": {
+            RULES_PARENT: inputs(RULES_PARENT, ("rust",), BRANCH),
+            MAIN: upstream(
+                MAIN,
+                TOOL,
+                (
+                    "docs/product-inventory/features/F24.jsonl",
+                    "docs/product-inventory/contracts/web.jsonl",
+                    "docs/product-inventory/gaps/tasks.jsonl",
+                ),
+            ),
+        },
+    }
+
+
+def validate_rules():
+    parents = git("show", "-s", "--format=%P", RULES_MERGE).decode().split()
+    require(parents == [RULES_PARENT, MAIN], "Unexpected 017 parents")
+    git("merge-base", "--is-ancestor", REFRESH_MERGE, RULES_PARENT)
+    git("merge-base", "--is-ancestor", RULES_MERGE, "HEAD")
+    unchanged(RULES_PARENT, RULES_MERGE, ("rust", *BRANCH))
+    unchanged(MAIN, RULES_MERGE, SHARED)
     unchanged(MAIN, "HEAD", SHARED)
 
 
@@ -166,7 +200,8 @@ def main():
     args = parser.parse_args()
     try:
         require(initial_record() == json.loads(INITIAL_PROOF.read_bytes()), "Initial baseline mismatch")
-        evidence = record()
+        require(record() == json.loads(REFRESH_PROOF.read_bytes()), "Frozen refresh mismatch")
+        evidence = rules_record()
         if args.print_inputs:
             print(json.dumps(evidence, indent=2, sort_keys=True))
             return
@@ -175,7 +210,8 @@ def main():
             validate_merge(*args.merge)
             require(args.merge[0] == INITIAL_MERGE, "Expected original merge commit")
             validate_refresh()
-        print("Verified both baseline inputs" + (" and one-way merges" if args.merge else ""))
+            validate_rules()
+        print("Verified all baseline inputs" + (" and one-way merges" if args.merge else ""))
     except (ValueError, OSError, subprocess.CalledProcessError) as exc:
         sys.exit(str(exc))
 

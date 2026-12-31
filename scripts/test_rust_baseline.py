@@ -47,8 +47,8 @@ class Baseline(unittest.TestCase):
             self.assertIn("docs/product-inventory", run.call_args.args)
             self.assertIn(baseline.INITIAL_REVIEW, run.call_args.args)
 
-    def test_refresh_keeps_reviewed_ledger_and_binds_head_to_new_main(self):
-        parents = f"{baseline.INITIAL_REVIEW} {baseline.MAIN}".encode()
+    def test_refresh_keeps_reviewed_ledger_through_the_017_parent(self):
+        parents = f"{baseline.INITIAL_REVIEW} {baseline.REFRESH}".encode()
         for invalid in (parents.split()[0], b" ".join(reversed(parents.split())), parents + b" third"):
             with patch.object(baseline, "git", return_value=invalid):
                 with self.assertRaisesRegex(ValueError, "refresh parents"):
@@ -68,8 +68,23 @@ class Baseline(unittest.TestCase):
                 ]
             )
             self.assertIn("docs/progress/backend.jsonl", run.call_args_list[3].args)
+            self.assertIn(baseline.REFRESH, run.call_args.args)
+            self.assertIn(baseline.RULES_PARENT, run.call_args.args)
+
+    def test_rules_parents_shared_files_and_rust_tree(self):
+        parents = f"{baseline.RULES_PARENT} {baseline.MAIN}".encode()
+        with patch.object(baseline, "git", return_value=b" ".join(reversed(parents.split()))):
+            with self.assertRaisesRegex(ValueError, "017 parents"):
+                baseline.validate_rules()
+        for index in range(3):
+            with patch.object(baseline, "git", side_effect=[parents, b"", b""] + [b""] * index + [b"drift"]):
+                with self.assertRaisesRegex(ValueError, "drift"):
+                    baseline.validate_rules()
+        with patch.object(baseline, "git", side_effect=[parents] + [b""] * 5) as run:
+            baseline.validate_rules()
             self.assertIn(baseline.MAIN, run.call_args.args)
             self.assertIn("HEAD", run.call_args.args)
+            self.assertIn("rust", run.call_args_list[3].args)
 
     def test_tool_selection_follows_the_reviewed_lineage(self):
         with patch.object(baseline, "git") as run:

@@ -57,23 +57,41 @@ class InventoryTests(unittest.TestCase):
             inventory.audit_through(queue, "P0")
 
     def test_only_pinned_evidence_clears_pending(self):
+        queue, states, features, changes = inventory.reconcile(baseline="315a1e8b")
+        summary = inventory.summarize(queue, states, features)
         key = "F24-094"
-        self.assertEqual(self.changes["affected"], [key])
-        self.assertEqual(self.changes["changedFeatures"], [key])
-        self.assertEqual(self.changes["reasons"][key], ["feature.failure", "feature.revision"])
+        self.assertEqual(changes["affected"], [key])
+        self.assertEqual(changes["changedFeatures"], [key])
+        self.assertEqual(changes["reasons"][key], ["feature.failure", "feature.revision"])
         for field in ("changedInteractions", "changedAcceptance", "directChecks"):
-            self.assertEqual(self.changes[field], [])
-        task = self.queue[key]
-        self.assertIn(task["evidenceInventory"], (inventory.INITIAL, inventory.MAIN))
+            self.assertEqual(changes[field], [])
+        task = queue[key]
+        self.assertIn(task["evidenceInventory"], (inventory.INITIAL, inventory.REFRESH))
         expected = [key] if task["evidenceInventory"] == inventory.INITIAL else []
-        self.assertEqual(expected, self.changes["pending"])
-        self.assertEqual(len(expected), self.summary["pendingReview"])
-        self.assertEqual([k for k, r in self.queue.items() if r["status"] == inventory.PENDING], expected)
-        self.assertEqual(self.summary["remaining"], 5 + len(expected))
-        self.assertEqual(self.queue["F24-102"]["evidenceInventory"], inventory.INITIAL)
+        self.assertEqual(expected, changes["pending"])
+        self.assertEqual(len(expected), summary["pendingReview"])
+        self.assertEqual([k for k, r in queue.items() if r["status"] == inventory.PENDING], expected)
+        self.assertEqual(summary["remaining"], 5 + len(expected))
+        self.assertEqual(queue["F24-102"]["evidenceInventory"], inventory.INITIAL)
         # Only the Devtool definition changed. Independent test runner work also renewed F24-103.
-        self.assertNotIn("F24-103", self.changes["affected"])
-        self.assertEqual(self.queue["F24-103"]["evidenceInventory"], inventory.MAIN)
+        self.assertNotIn("F24-103", changes["affected"])
+        self.assertEqual(queue["F24-103"]["evidenceInventory"], inventory.REFRESH)
+
+    def test_rules_keep_prior_evidence_distinct_and_pin_upload_bindings(self):
+        self.assertEqual(len(self.changes["affected"]), 26)
+        self.assertEqual(len(self.changes["changedFeatures"]), 37)
+        self.assertEqual(len(self.changes["changedInteractions"]), 52)
+        self.assertEqual(set(self.changes["affected"]) - set(self.changes["changedFeatures"]), {"F11-032"})
+        pending = [
+            k for k in self.changes["affected"] if self.queue[k]["evidenceInventory"] != inventory.MAIN
+        ]
+        self.assertEqual(pending, self.changes["pending"])
+        self.assertEqual(len(pending), self.summary["pendingReview"])
+        for key in ("F11-023", "F11-024", "F11-030"):
+            self.assertEqual(self.queue[key]["operations"], ["H086", "H101"])
+        with patch.dict(self.queue["F11-023"], operations=["H101"]):
+            with self.assertRaisesRegex(ValueError, "迁移排期变化"):
+                inventory.delta(self.queue)
 
     def test_refresh_cannot_reuse_the_merge_or_an_initial_implementation(self):
         initial = inventory.implementation_commits(inventory.INITIAL_MERGE, inventory.INITIAL_REVIEW)
