@@ -1,0 +1,272 @@
+{
+  "attempt": "dceaff7045594091b8af75063ef77bac",
+  "pins": {
+    "feature/rust-rc-backend": "7802d126bc4c418950787b0ab89d5c56583c3d36",
+    "feature/rust-rc-frontend": "622b30619b1193ba8b018ed0fb907b541629dc52",
+    "feature/rust-rc-integration": "5a19f17baa989e5dce0e5634b21aaaee551f1067",
+    "main": "e1f4650e88d3329a648770afbcdfcc199861134f"
+  },
+  "batch": "885c89fee5e7455da4dad41d611eb751",
+  "mode": "workspace-fixture",
+  "serviceStarted": false,
+  "steps": [
+    "baseline",
+    "W22-040",
+    "W22-041",
+    "W22-042",
+    "W22-043",
+    "W22-044",
+    "no-actions"
+  ],
+  "probe": "d83e41f8468f63c80ff37de61c23dd180ba3ebc3564d8681ec389a03540f0d02",
+  "runner": "1081a2f77d4f09d2d9f53370632d1b02c85213eb348235aadda152a93153e76f",
+  "groups": {
+    "A": {
+      "run": "20261231T045713Z-d080c736d8374681993887b0ee5e8faa",
+      "web": "0187dac47ce44838d9384d9b130c2b4a660239892ee9c6d21df064e8eefe20bd",
+      "results": {
+        "chromium": {
+          "log": "ee49218f4cf50df7b1e935d03fdcfa38b72a73e1688d616308a04695e8e2ac01",
+          "rows": [
+            {
+              "engine": "chromium",
+              "view": "desktop",
+              "version": "158.0.8127.18",
+              "checks": [
+                "baseline",
+                "W22-040",
+                "W22-041",
+                "W22-042",
+                "W22-043",
+                "W22-044",
+                "no-actions"
+              ],
+              "passed": true,
+              "pageErrors": 0
+            },
+            {
+              "engine": "chromium",
+              "view": "touch",
+              "version": "158.0.8127.18",
+              "checks": [
+                "baseline",
+                "W22-040",
+                "W22-041",
+                "W22-042",
+                "W22-043",
+                "W22-044",
+                "no-actions"
+              ],
+              "passed": true,
+              "pageErrors": 0
+            }
+          ],
+          "exit": 0,
+          "passed": true
+        },
+        "webkit": {
+          "log": "8b042d4c99d028a9a0ae711a3a23f0c8bdf48b55061dddf6f03927619e6bfb70",
+          "rows": [
+            {
+              "engine": "webkit",
+              "view": "desktop",
+              "version": "27.2",
+              "checks": [
+                "baseline",
+                "W22-040",
+                "W22-041",
+                "W22-042",
+                "W22-043",
+                "W22-044",
+                "no-actions"
+              ],
+              "passed": true,
+              "pageErrors": 0
+            },
+            {
+              "engine": "webkit",
+              "view": "touch",
+              "version": "27.2",
+              "checks": [
+                "baseline",
+                "W22-040",
+                "W22-041",
+                "W22-042",
+                "W22-043",
+                "W22-044",
+                "no-actions"
+              ],
+              "passed": true,
+              "pageErrors": 0
+            }
+          ],
+          "exit": 0,
+          "passed": true
+        },
+        "firefox": {
+          "log": "481ad09e9528d4c8ae535248c1410e0ef8c59e7111e46039a57612bc8020c0c1",
+          "rows": [
+            {
+              "engine": "firefox",
+              "view": "desktop",
+              "version": "159.0",
+              "checks": [
+                "baseline",
+                "W22-040",
+                "W22-041",
+                "W22-042",
+                "W22-043",
+                "W22-044",
+                "no-actions"
+              ],
+              "passed": true,
+              "pageErrors": 0
+            },
+            {
+              "engine": "firefox",
+              "view": "touch",
+              "version": "159.0",
+              "checks": [
+                "baseline",
+                "W22-040",
+                "W22-041",
+                "W22-042",
+                "W22-043",
+                "W22-044",
+                "no-actions"
+              ],
+              "passed": true,
+              "pageErrors": 0
+            }
+          ],
+          "exit": 0,
+          "passed": true
+        }
+      }
+    },
+    "B": {
+      "run": "20261231T045939Z-418a800e76af4ac18bf73b808b119773",
+      "web": "ccc705bbe6a6673cee0a2f657d67ba9acf8d2d4ecc528f91a40351d9d024cd18",
+      "results": {
+        "chromium": {
+          "log": "ee49218f4cf50df7b1e935d03fdcfa38b72a73e1688d616308a04695e8e2ac01",
+          "rows": [
+            {
+              "engine": "chromium",
+              "view": "desktop",
+              "version": "158.0.8127.18",
+              "checks": [
+                "baseline",
+                "W22-040",
+                "W22-041",
+                "W22-042",
+                "W22-043",
+                "W22-044",
+                "no-actions"
+              ],
+              "passed": true,
+              "pageErrors": 0
+            },
+            {
+              "engine": "chromium",
+              "view": "touch",
+              "version": "158.0.8127.18",
+              "checks": [
+                "baseline",
+                "W22-040",
+                "W22-041",
+                "W22-042",
+                "W22-043",
+                "W22-044",
+                "no-actions"
+              ],
+              "passed": true,
+              "pageErrors": 0
+            }
+          ],
+          "exit": 0,
+          "passed": true
+        },
+        "webkit": {
+          "log": "8b042d4c99d028a9a0ae711a3a23f0c8bdf48b55061dddf6f03927619e6bfb70",
+          "rows": [
+            {
+              "engine": "webkit",
+              "view": "desktop",
+              "version": "27.2",
+              "checks": [
+                "baseline",
+                "W22-040",
+                "W22-041",
+                "W22-042",
+                "W22-043",
+                "W22-044",
+                "no-actions"
+              ],
+              "passed": true,
+              "pageErrors": 0
+            },
+            {
+              "engine": "webkit",
+              "view": "touch",
+              "version": "27.2",
+              "checks": [
+                "baseline",
+                "W22-040",
+                "W22-041",
+                "W22-042",
+                "W22-043",
+                "W22-044",
+                "no-actions"
+              ],
+              "passed": true,
+              "pageErrors": 0
+            }
+          ],
+          "exit": 0,
+          "passed": true
+        },
+        "firefox": {
+          "log": "481ad09e9528d4c8ae535248c1410e0ef8c59e7111e46039a57612bc8020c0c1",
+          "rows": [
+            {
+              "engine": "firefox",
+              "view": "desktop",
+              "version": "159.0",
+              "checks": [
+                "baseline",
+                "W22-040",
+                "W22-041",
+                "W22-042",
+                "W22-043",
+                "W22-044",
+                "no-actions"
+              ],
+              "passed": true,
+              "pageErrors": 0
+            },
+            {
+              "engine": "firefox",
+              "view": "touch",
+              "version": "159.0",
+              "checks": [
+                "baseline",
+                "W22-040",
+                "W22-041",
+                "W22-042",
+                "W22-043",
+                "W22-044",
+                "no-actions"
+              ],
+              "passed": true,
+              "pageErrors": 0
+            }
+          ],
+          "exit": 0,
+          "passed": true
+        }
+      }
+    }
+  },
+  "passed": true
+}
