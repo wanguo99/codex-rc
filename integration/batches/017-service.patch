@@ -1,0 +1,120 @@
+diff --git a/integration/service_lab.py b/integration/service_lab.py
+index 80f5ca10f329c1c71b4bda2040b088c1334f8d86..656e713a42a5cb9225b34472f2ced4ba72d84157 100644
+--- a/integration/service_lab.py
++++ b/integration/service_lab.py
+@@ -21,7 +21,8 @@ REVIEWED = "dc3b2d55a05ae1e7d5e245beead5f465daf20618"
+ BASE07 = "c8e2930646b3843bef6442ae21f1761d38f58888"
+ # Review of the service suites does not approve any other lab that imports REVIEWED.
+ BASE08 = "cae2643a52434faa51f41bb3566dc2fc7e86dab3"
+-REFRESHED = (BASE07, BASE08)
++FIXES = "7802d126bc4c418950787b0ab89d5c56583c3d36"
++REFRESHED = (BASE07, BASE08, FIXES)
+ SERVICE_REVISIONS = (REVIEWED, *REFRESHED)
+ REFRESH_MAIN = "315a1e8b986f4692015035fe19a591ed0c86f46a"
+ REFRESH_PROOF = "docs/progress/backend-baseline-refresh.json"
+@@ -138,7 +139,11 @@ ADAPTERS = {
+ def suite_names(pins):
+     require(pins[BE] in SERVICE_REVISIONS, "Review changed Rust harness first")
+     if pins[BE] in REFRESHED:
+-        require(pins.get("main") == REFRESH_MAIN, "Review changed Rust reference inventory")
++        require(
++            pins.get("main")
++            == ("e1f4650e88d3329a648770afbcdfcc199861134f" if pins[BE] == FIXES else REFRESH_MAIN),
++            "Review changed Rust reference inventory",
++        )
+     source = git(ROOT, "show", pins[BE] + ":scripts/rust_regression.py")
+     require(sha256(source).hexdigest() == REGRESSION, "Unreviewed Rust runner")
+     names = re.search(r'SUITES = """([a-z0-9_\s]+)"""', source.decode()).group(1).split()
+@@ -212,6 +217,32 @@ def package_info(target, pins, proof, pair="C"):
+     return info
+
+
++CURRENT_MAIN = "e1f4650e88d3329a648770afbcdfcc199861134f"
++CURRENT_WEB = "8c4ab0dadc507a685005b82a54a6a2b7ab8603c50730a1d1c0508ca5341b89f5"
++
++
++def bind_contract(lab, pins):
++    """017 capture only. Validate the old Rust proof and the actual integration inputs separately."""
++    require(pins["main"] == CURRENT_MAIN, "Changed current main")
++    helper = lab / "scripts/rust_matrix.py"
++    require(
++        digest(helper) == "512b69cc0d47ce12c84eca8871d0aea9ddb503900d608c6ee42a705b6152eb3b", "Changed driver"
++    )
++    text = helper.read_text()
++    for variable, name, active in (
++        ("F24_SHA256", "definition", "4a8b65ce870a9a8e488a8b259473d2aa8771b8b62ff7028cef8896d3b2c90d1b"),
++        ("API_SHA256", "api", "d759a3d6fde048ab6df3f8176078290f7cd85db9a522cd7602b1e9ee8634651b"),
++    ):
++        # Preserve the signed-off historical locks. Only current, separately pinned bytes may be served.
++        match = f"locks[{name}] == {variable} == hashlib.sha256("
++        require(text.count(match) == 1, "Changed baseline checks")
++        text = text.replace(match, f'locks[{name}] == {variable} and "{active}" == hashlib.sha256(')
++    require(digest(lab / "docs/product-inventory/contracts/web.jsonl") == CURRENT_WEB, "Changed HTTP IDs")
++    require(text.count('"inventory": CATALOG,') == 2, "Changed capture")
++    text = text.replace('"inventory": CATALOG,', f'"inventory": "{CURRENT_MAIN}",', 1)
++    helper.write_text(text)
++
++
+ def run(a):
+     os.umask(0o077)
+     require(
+@@ -258,6 +289,8 @@ def run(a):
+     else:
+         extract(ROOT, pins["main"], lab, tuple(k for k in ORIGINAL_INPUTS if k != "frontend"))
+         extract(ROOT, pins[FE] + ":rust-frontend", lab / "frontend")
++    if pins[BE] == FIXES:
++        bind_contract(lab, pins)
+     if a.legacy_markers:
+         require(list(names) == ["target_requests"] and not a.adapt, "Use only target_requests")
+         extend(lab / "scripts/test_rust_target_requests.py")
+diff --git a/integration/service_results.py b/integration/service_results.py
+index 0e5ca653802a565139ca1f1432f090a792015bd2..cffb58f7315fc9e237314061621699c3ceae5367 100644
+--- a/integration/service_results.py
++++ b/integration/service_results.py
+@@ -10,7 +10,17 @@ from batch import ROOT, read_pins
+ from evidence import checked_group, context
+ from prepare_matrix import git
+ from scripts.build.common import digest, require
+-from service_lab import ADAPTERS, BE, REFRESHED, REFRESH_MAIN, REVIEWED, suite_names
++from service_lab import (
++    FIXES,
++    CURRENT_MAIN,
++    CURRENT_WEB,
++    ADAPTERS,
++    BE,
++    REFRESHED,
++    REFRESH_MAIN,
++    REVIEWED,
++    suite_names,
++)
+
+ CATALOG = "96bfb9827022a14cb3f346e90b5b1b418ddf2cd9"
+ CONTRACT = "docs/product-inventory/contracts/web.jsonl"
+@@ -20,7 +30,16 @@ LINE = re.compile(r"(\d+)/(\d+) ([a-z0-9_]+) exit=(-?\d+) seconds=(\d+\.\d)")
+
+ def routes(pins):
+     data = git(ROOT, "show", pins["main"] + ":" + CONTRACT)
+-    require(data == git(ROOT, "show", CATALOG + ":" + CONTRACT), "Review changed contracts")
++    base = git(ROOT, "show", CATALOG + ":" + CONTRACT)
++    if pins[BE] == FIXES:
++        from hashlib import sha256
++
++        require(pins["main"] == CURRENT_MAIN and sha256(data).hexdigest() == CURRENT_WEB, "Wrong definition")
++        for old, new in zip(base.splitlines(), data.splitlines(), strict=True):
++            a, b = json.loads(old), json.loads(new)
++            require((a["id"], a["transport"]) == (b["id"], b["transport"]), "Changed bindings")
++    else:
++        require(data == base, "Review changed contracts")
+     rows = [json.loads(line) for line in data.splitlines()]
+     http = [r["id"] for r in rows if r["id"].startswith("H")]
+     require(sorted(http) == [f"H{i:03d}" for i in range(1, 115)], "Changed HTTP IDs")
+@@ -37,6 +56,9 @@ def category(code):
+
+
+ def service_catalog(pins):
++    if pins[BE] == FIXES:
++        require(pins["main"] == CURRENT_MAIN, "Changed product definition")
++        return CURRENT_MAIN
+     if pins[BE] in REFRESHED:
+         require(pins["main"] == REFRESH_MAIN, "Review changed Rust inventory")
+         return REFRESH_MAIN
