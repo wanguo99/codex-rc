@@ -62,6 +62,7 @@ INCREMENTS = {
     "020": ("paired/paired", "paging/paired"),
     "021": ("paired/paired",),
     "022": ("paired/paired", "order/paired", "plan/paired"),
+    "023": ("order/paired",),
 }
 
 
@@ -203,6 +204,7 @@ def render(names=BASE, version="018"):
         "020": "e1be72eb980d812700917ab5a74e9ceff4b889d3",
         "021": "c796a9abaef1379198cc52ceaad19dde43af098d",
         "022": "6c67ed5c6a0d498ed89a501f926b7e4cea3d731b",
+        "023": "4e88b053c4a136e9d360b9ea447ed6bae388c358",
     }[version]
     archived(source, names, revision)
     pins = read_pins(ROOT / ("integration/batches/" + version + ".json"))
@@ -218,13 +220,13 @@ def render(names=BASE, version="018"):
     groups = tuple(sorted(matrix["groups"]))
     if version == "020":
         require(matrix["pins"] == pins and groups == ("B", "D") and matrix["partial"] is True, "Wrong subset")
-    elif version == "021":
+    elif version in ("021", "023"):
         require(
             matrix["branches"] == inputs["branches"]
             and groups == ("B", "D")
             and matrix["partial"] is True
             and all(matrix[k] == v for k, v in frozen.items()),
-            "Wrong 021 subset",
+            f"Wrong {version} subset",
         )
     else:
         require(matrix["branches"] == inputs["branches"] and groups == tuple(GROUPS), "Wrong full matrix")
