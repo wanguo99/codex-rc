@@ -149,6 +149,7 @@ export function decodeReply<T>({
     (file && (status !== 201 || !version || body?.projectDirectoryVersion !== version)) ||
     !valid(path, method, value, file)
   ) {
+    if (path === sessionPath) throw new ApiError('暂时无法核验登录', status)
     const message = !file
       ? '响应无效，请刷新核对。'
       : status === 201 && body

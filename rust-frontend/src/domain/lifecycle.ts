@@ -86,6 +86,7 @@ export type LifecycleBatchResult = {
 export type BatchReceipt = {
   batch: LifecycleBatch
   results: LifecycleBatchResult[]
+  unverifiable?: boolean
   checking: boolean
   error: string
 }

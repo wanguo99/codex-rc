@@ -5,12 +5,12 @@ const named = (id: unknown) => typeof id === 'string' && id.trim().length > 0
 // A catalog may come from an independent reader. Check the fields the form
 // uses to construct commands before exposing any option from that reader.
 export function modelOptions(catalog: ModelCatalog) {
+  if (!Array.isArray(catalog?.items)) throw new Error('模型目录不可用。')
+  const items = catalog.items.filter((item) => named(item?.model))
   const valid =
-    Array.isArray(catalog?.items) &&
     (catalog.available === undefined || catalog.available === true || !catalog.items.length) &&
-    catalog.items.every(
+    items.every(
       (option) =>
-        named(option?.model) &&
         (option.supportedReasoningEfforts == null ||
           (Array.isArray(option.supportedReasoningEfforts) &&
             option.supportedReasoningEfforts.every((e) => named(e?.reasoningEffort)))) &&
@@ -21,7 +21,7 @@ export function modelOptions(catalog: ModelCatalog) {
             ))),
     )
   if (!valid) throw new Error('模型目录不可用。')
-  return catalog.items
+  return items.map((item) => (named(item.displayName) ? item : { ...item, displayName: item.model }))
 }
 
 export function permissionOptions(catalog: PermissionCatalog) {

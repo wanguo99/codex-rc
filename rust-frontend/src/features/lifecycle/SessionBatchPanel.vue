@@ -67,7 +67,7 @@ const {
   >
     <strong>批量操作结果</strong>
     <code>{{ receipt.batchId }}</code>
-    <p role="status">
+    <p v-if="!receipt.unverifiable" role="status">
       已确认 {{ receipt.confirmed }} · 已拒绝 {{ receipt.rejected }} · 已跳过 {{ receipt.skipped }} · 待核对
       {{ receipt.waiting }}<span v-if="receipt.reviewed"> · 已人工核对 {{ receipt.reviewed }}</span>
     </p>
@@ -80,7 +80,7 @@ const {
       核对批次
     </button>
     <p v-if="receipt.error" role="alert" class="error">{{ receipt.error }}</p>
-    <ul>
+    <ul v-if="!receipt.unverifiable">
       <li v-for="item in receipt.items" :key="item.threadId">
         {{ item.title }} · {{ batchResultLabels[item.state] }}
         <span v-if="item.reviewed"> · 已人工核对</span>

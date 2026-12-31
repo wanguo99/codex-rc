@@ -85,36 +85,39 @@ export function useSessionBatch(options: Options) {
   } | null>(null)
   const batchPanels = computed(() => {
     if (!batchMode.value || !isLifecycleBatch(batchAction.value)) return []
-    return [...lifecycle.batches.value].reverse().flatMap(([key, { batch, results, checking, error }]) => {
-      if (batch.action !== batchAction.value || !lifecycleScopeAvailable(batch)) return []
-      const titles = new Map(
-        refs.value
-          .filter((row) => scopeKey(row) === scopeKey(batch))
-          .map((row) => [row.threadId, row.thread.title]),
-      )
-      const outcome = batchOutcome.value
-      if (outcome && scopeKey(outcome.scope) === scopeKey(batch))
-        for (const item of outcome.items)
-          if (item.batchId === batch.batchId) titles.set(item.threadId, item.title)
-      const count = (state: LifecycleBatchResult['state']) =>
-        results.filter((item) => item.state === state).length
-      const waiting = results.filter((item) => !batchItemSettled(item)).length
-      const reviewed = results.filter((item) => item.state === 'unknown' && item.reviewed).length
-      return [
-        {
-          key,
-          batchId: batch.batchId,
-          checking,
-          error,
-          waiting,
-          reviewed,
-          confirmed: count('confirmed'),
-          rejected: count('rejected'),
-          skipped: count('skipped'),
-          items: results.map((item) => ({ ...item, title: titles.get(item.threadId) ?? item.threadId })),
-        },
-      ]
-    })
+    return [...lifecycle.batches.value]
+      .reverse()
+      .flatMap(([key, { batch, results, checking, error, unverifiable }]) => {
+        if (batch.action !== batchAction.value || !lifecycleScopeAvailable(batch)) return []
+        const titles = new Map(
+          refs.value
+            .filter((row) => scopeKey(row) === scopeKey(batch))
+            .map((row) => [row.threadId, row.thread.title]),
+        )
+        const outcome = batchOutcome.value
+        if (outcome && scopeKey(outcome.scope) === scopeKey(batch))
+          for (const item of outcome.items)
+            if (item.batchId === batch.batchId) titles.set(item.threadId, item.title)
+        const count = (state: LifecycleBatchResult['state']) =>
+          results.filter((item) => item.state === state).length
+        const waiting = results.filter((item) => !batchItemSettled(item)).length
+        const reviewed = results.filter((item) => item.state === 'unknown' && item.reviewed).length
+        return [
+          {
+            key,
+            batchId: batch.batchId,
+            checking,
+            error,
+            unverifiable,
+            waiting,
+            reviewed,
+            confirmed: count('confirmed'),
+            rejected: count('rejected'),
+            skipped: count('skipped'),
+            items: results.map((item) => ({ ...item, title: titles.get(item.threadId) ?? item.threadId })),
+          },
+        ]
+      })
   })
   function toggleBatch(row: Row) {
     if (batchDisabled(row)) return

@@ -418,3 +418,18 @@ test('W20-208 a non-Error result keeps one submitted choice and the open form wi
     0,
   ])
 })
+
+test('INT-036 keeps valid models alongside missing or blank identifiers and falls back to the ID', async (t) => {
+  const items = [
+    {},
+    { model: '' },
+    { model: '   ' },
+    { model: 'base' },
+    { model: 'valid', displayName: '  ' },
+  ]
+  const { model, save, result } = await setup(t, { response: { models: { available: true, items } } })
+  assert.deepEqual(await model.locator('option').allTextContents(), ['请选择模型', 'base', 'valid'])
+  await model.selectOption('valid')
+  await save.tap()
+  assert.deepEqual(await result(), [['models', 'profiles'], [{ kind: 'settings', model: 'valid' }], 1])
+})

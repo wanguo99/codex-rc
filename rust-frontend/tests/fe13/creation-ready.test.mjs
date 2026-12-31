@@ -84,3 +84,24 @@ for (const touch of [false, true]) {
       },
     ))
 }
+
+test('INT-036 creation uses the same validated model identifiers and labels', () =>
+  withWorkspaceFixture(async (ctx) => {
+    const { page, lifecycleWrites } = ctx
+    page.setDefaultTimeout(5000)
+    await loginWorkspace(ctx)
+    await page.route('**/targets/*/models?*', (r) =>
+      r.fulfill({
+        json: {
+          available: true,
+          items: [{}, { model: '' }, { model: ' ' }, { model: 'valid', displayName: '  ' }],
+        },
+      }),
+    )
+    await button(page, '新建会话').click()
+    await page.getByLabel('新建会话连接').selectOption('west')
+    const model = page.getByLabel('初始模型', { exact: true })
+    await model.waitFor()
+    assert.deepEqual(await model.locator('option').allTextContents(), ['沿用设备默认', 'valid'])
+    assert.deepEqual(lifecycleWrites, [])
+  }))

@@ -2,6 +2,7 @@
 import { backdropDismiss } from '../../shared/browser/backdropDismiss'
 import { computed, ref, watch } from 'vue'
 import { DirectoryBrowser, useDirectoryPicker, type DirectorySource } from '../directories'
+import { modelOptions } from '../../domain/modelSettings'
 import type { ModelChoice, ModelOption } from '../../domain/usage'
 import type { SessionManagementOptions } from './sessionActions'
 import type { DirectorySelection } from '../../domain/lifecycle'
@@ -82,7 +83,7 @@ watch(
     void props.scoped
       .models(scope, ctl.signal)
       .then((result) => {
-        if (!ctl.signal.aborted && result.available) models.value = result.items.filter((item) => item.model)
+        if (!ctl.signal.aborted && result.available) models.value = modelOptions(result)
       })
       .catch(() => {
         /* Creation with target defaults stays available. */

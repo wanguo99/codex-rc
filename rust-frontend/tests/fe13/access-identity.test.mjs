@@ -82,3 +82,58 @@ test('W22-157 a device expiry retires late private reads before a new workspace 
     },
     { terminal: true },
   ))
+
+test('INT-031 missing authentication stays locked through a single online retry until explicit recovery', () =>
+  withWorkspaceFixture(async ({ page, origin, writes }) => {
+    page.setDefaultTimeout(5000)
+    const requests = []
+    await page.route('**/api/v2/auth/session', (route) => {
+      requests.push(route.request().method())
+      return requests.length <= 2 ? route.fulfill({ json: { publicRegistration: true } }) : route.fallback()
+    })
+    await page.goto(origin + '/?register=1#account=invite&code=' + 'a'.repeat(48))
+    const retry = button(page, '重新读取登录状态')
+    const notice = page.getByRole('alert')
+    await notice.waitFor()
+    const online = () => page.evaluate(() => window.dispatchEvent(new Event('online')))
+    assert.equal(new URL(page.url()).hash, '')
+    assert.equal(await page.locator('form').count(), 0)
+    await Promise.all([page.waitForResponse('**/api/v2/auth/session'), online()])
+    await notice.waitFor()
+    await online()
+    await online()
+    assert.equal(await notice.innerText(), '暂时无法核验登录')
+    assert.equal(await page.locator('form').count(), 0)
+    await retry.click()
+    await button(page, '登录').waitFor()
+    assert.deepEqual(requests, ['GET', 'GET', 'GET'])
+    assert.equal(await page.locator('input[type=password]').count(), 1)
+    assert.deepEqual(writes, [])
+  }))
+
+test('INT-031 a new outage lets a covered workspace recover after the previous online check failed', () =>
+  withWorkspaceFixture(async (ctx) => {
+    const { page } = ctx
+    await loginWorkspace(ctx)
+    page.setDefaultTimeout(5000)
+    let checks = 0
+    const path = '**/api/v2/auth/session'
+    await page.route(path, (route) =>
+      ++checks <= 2 ? route.fulfill({ status: 429, json: {} }) : route.fallback(),
+    )
+    const event = (type) => page.evaluate((name) => window.dispatchEvent(new Event(name)), type)
+    const check = (send) =>
+      Promise.all([page.waitForResponse(path), send()]).then(() =>
+        page.evaluate(() => new Promise(requestAnimationFrame)),
+      )
+    await check(() => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))))
+    const covered = page.locator('#app[inert]')
+    await covered.waitFor({ state: 'attached' })
+    await check(() => event('online'))
+    await event('online')
+    assert.equal(await covered.count(), 1)
+    await event('offline')
+    await check(() => event('online'))
+    await covered.waitFor({ state: 'detached' })
+    assert.equal(checks, 3)
+  }))

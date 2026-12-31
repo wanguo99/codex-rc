@@ -467,6 +467,18 @@ for (const outcome of ['partial', 'rejected', 'ambiguous']) {
       assert.equal(await select('skipped').isEnabled(), true)
       assert.equal(await select('skipped').isChecked(), false)
       assert.equal(await select('unknown').isEnabled(), false)
+      // INT-042: a later 404 cannot promote the last accepted subset to a trusted receipt.
+      reveal = false
+      await button(region, '核对批次').click()
+      const missing = region.getByRole('alert')
+      await missing.waitFor()
+      assert.equal(await missing.innerText(), '无法核实批次，请人工核对')
+      assert.equal(await region.locator('li,[role=status]').count(), 0)
+      assert.equal(await select('unknown').isEnabled(), false)
+      reveal = true
+      await button(region, '核对批次').click()
+      await region.getByText(/待归档 accepted · 已确认/).waitFor()
+      assert.equal(await missing.count(), 0)
       assert.equal(posts.length, 1)
       assert.ok(reads.length > 0 && reads.every((url) => url.endsWith('/batches/' + batchId)))
     })

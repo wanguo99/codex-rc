@@ -274,11 +274,26 @@ export function useLifecycle(
       const items = await adapter.readLifecycleBatch(batch, signal)
       if (!identityCurrent(signal) || !authorized(access)) return
       receipt.error = ''
+      receipt.unverifiable = false
       const updated = items.some(
         (item, i) => item.state === 'confirmed' && item.state !== receipt.results[i].state,
       )
       applyBatch(receipt, items)
       if (updated) changed()
+    } catch (error) {
+      if (
+        error instanceof ApiError &&
+        error.status === 404 &&
+        identityCurrent(signal) &&
+        authorized(access)
+      ) {
+        // Preserve the original pending manifest for manual reconciliation only.
+        receipt.unverifiable = true
+        receipt.error = '无法核实批次，请人工核对'
+        checks.cancel(batchKey(batch, batch.batchId))
+        return
+      }
+      throw error
     } finally {
       receipt.checking = false
     }
@@ -313,7 +328,8 @@ export function useLifecycle(
         return
       await readBatch(receipt, signal, scope)
     } catch {
-      if (!lifetime.signal.aborted) receipt.error = '暂时无法核对原批次，请稍后再试。'
+      if (!lifetime.signal.aborted && !receipt.unverifiable)
+        receipt.error = '暂时无法核对原批次，请稍后再试。'
     }
   }
   async function submitBatch(

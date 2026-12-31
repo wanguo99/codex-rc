@@ -13,10 +13,13 @@ type ScopeHooks = {
 export function useWebSession(port: IdentityPort, hooks: ScopeHooks) {
   const authSession = createSessionCoordinator(port, port.bindSessionDevice, clearScope)
   const auth = authSession.state
+  // Network events can arrive repeatedly while the same identity check is failing.
+  let retriedOnline = false
   // Keep the login and workspace URLs in the same entry scope. Replacing the
   // history entry preserves session anchors without leaving a stale login page.
   watch(auth, (state) => {
     if (!state) return
+    retriedOnline = false
     const url = new URL(location.href)
     const path = state.authenticated ? '/' : '/login'
     if (url.pathname === path) return
@@ -208,10 +211,21 @@ export function useWebSession(port: IdentityPort, hooks: ScopeHooks) {
       opts,
     )
     window.addEventListener(
+      'offline',
+      () => {
+        // A verified workspace may need a fresh reconnect after a second outage.
+        if (auth.value?.identity) retriedOnline = false
+      },
+      opts,
+    )
+    window.addEventListener(
       'online',
       () => {
+        if (retriedOnline || busy.value || logoutPending.value || replaced.value) return
+        if (!offlineCheck.value && auth.value) return
+        retriedOnline = true
         if (offlineCheck.value) void recheck()
-        else if (!auth.value && !logoutPending.value && !replaced.value) void loadIdentity()
+        else void loadIdentity()
       },
       opts,
     )
