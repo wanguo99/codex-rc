@@ -76,7 +76,8 @@ class Recheck(unittest.TestCase):
         self.assertIs(data["passed"], True)
         self.assertEqual(data["steps"], live.STEPS)
         self.assertEqual(data["probe"], lab.digest(live.PROBE))
-        self.assertEqual(data["runner"], lab.digest(Path(live.__file__)))
+        # The published run used the exact driver at 80fed829. A later CLI may accept more batches.
+        self.assertEqual(data["runner"], "1081a2f77d4f09d2d9f53370632d1b02c85213eb348235aadda152a93153e76f")
         self.assertEqual(data["pins"], lab.evidence.read_pins(lab.evidence.PINS))
         matrix = checked(lab.evidence.ACCEPTANCE / "matrix.json")
         self.assertEqual(data["batch"], matrix["batch"])
@@ -90,6 +91,22 @@ class Recheck(unittest.TestCase):
                 replay = live.parse(raw, engine, receipt["exit"])
                 self.assertEqual(receipt, dict(log=sha256(raw).hexdigest(), **replay))
                 self.assertIs(replay["passed"], True)
+
+    def test_new_run_has_its_own_matrix_and_current_driver(self):
+        folder = Path(live.ROOT) / "docs/acceptance/018"
+        data = checked(folder / "live.json")
+        matrix = checked(folder / "matrix.json")
+        self.assertIs(data["serviceStarted"], False)
+        self.assertEqual(data["batch"], matrix["batch"])
+        self.assertEqual(data["runner"], lab.digest(Path(live.__file__)))
+        self.assertEqual(data["probe"], lab.digest(live.PROBE))
+        self.assertEqual(set(data["groups"]), set("AB"))
+        for g, record in data["groups"].items():
+            self.assertEqual(record["run"], matrix["groups"][g]["run"])
+            self.assertEqual(record["web"], matrix["groups"][g]["frontendSha256"])
+            self.assertEqual(set(record["results"]), set(live.ENGINES))
+            for engine, receipt in record["results"].items():
+                self.assertTrue(live.parse(stream(receipt["rows"]), engine, receipt["exit"])["passed"])
 
     def test_live_rejects_truncation_timeout_unknown_fields_and_missing_control(self):
         rows = checked(lab.OUTPUT / "live.json")["groups"]["A"]["results"]["chromium"]["rows"]

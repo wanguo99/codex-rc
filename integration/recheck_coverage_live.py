@@ -1,4 +1,4 @@
-"""Check out-of-scope WSS frames against the two 017 Web bundles in synthetic workspaces."""
+"""Check out-of-scope WSS frames against the two frozen Web bundles in synthetic workspaces."""
 
 import argparse
 import json
@@ -47,7 +47,8 @@ def parse(raw, engine, code):
     return dict(rows=rows, exit=code, passed=code == 0 and len(rows) == 2 and all(r["passed"] for r in rows))
 
 
-def run(matrix, browsers, output):
+def run(matrix, browsers, output, number="017"):
+    require(number in ("017", "018"), "Unreviewed candidate")
     require(
         sys.platform == "linux" and os.geteuid() and __debug__ and sys.prefix != sys.base_prefix,
         "Use an unprivileged Linux virtual environment",
@@ -59,10 +60,10 @@ def run(matrix, browsers, output):
         "Use a fresh private directory visible inside the network namespace",
     )
     require(not output.is_relative_to(ROOT) or output.is_relative_to(ROOT / ".local"), "Use private output")
-    return execute(matrix, browsers, output)
+    return execute(matrix, browsers, output, number)
 
 
-def execute(matrix, browsers, output):
+def execute(matrix, browsers, output, number="017"):
     output.mkdir(mode=0o700)
     keys = [
         (g, "live-scope", engine, view) for g in "AB" for engine in ENGINES for view in ("desktop", "touch")
@@ -71,7 +72,7 @@ def execute(matrix, browsers, output):
     with interruptible():
         try:
             journal.save("running")
-            status = check(matrix, browsers, output, journal)
+            status = check(matrix, browsers, output, journal, number)
         except BaseException as exc:
             journal.data["exception"] = type(exc).__name__
             journal.failed = True
@@ -82,11 +83,11 @@ def execute(matrix, browsers, output):
         return int(bool(status or journal.failed))
 
 
-def check(matrix, browsers, output, journal):
-    pins = read_pins(ROOT / "integration/batches/017.json")
-    public = json.loads((ROOT / "docs/acceptance/017/matrix.json").read_text())
+def check(matrix, browsers, output, journal, number):
+    pins = read_pins(ROOT / f"integration/batches/{number}.json")
+    public = json.loads((ROOT / f"docs/acceptance/{number}/matrix.json").read_text())
     src = context(matrix, pins)
-    require(src[0]["batch"] == public["batch"], "Not 017")
+    require(src[0]["batch"] == public["batch"], "Wrong matrix")
     report = dict(
         attempt=journal.run,
         pins=pins,
@@ -161,5 +162,8 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     for name in ("matrix", "browsers", "output"):
         cli.add_argument(name, type=Path)
+    cli.add_argument("--batch", choices=("017", "018"), default="017")
     args = cli.parse_args()
-    sys.exit(run(args.matrix.absolute(), args.browsers.resolve(strict=True), args.output.absolute()))
+    sys.exit(
+        run(args.matrix.absolute(), args.browsers.resolve(strict=True), args.output.absolute(), args.batch)
+    )
