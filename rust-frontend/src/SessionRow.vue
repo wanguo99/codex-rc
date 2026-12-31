@@ -4,6 +4,7 @@ import { computed, nextTick, ref, useId } from 'vue'
 import type { ThreadSummary } from './domain/session'
 import type { SessionStatusTone } from './domain/sessionStatus'
 import SessionStatusDot from './SessionStatusDot.vue'
+import { tracksMessageTime } from './domain/sessionSorting'
 import SessionClock from './SessionClock.vue'
 import MoreDots from './MoreDots.vue'
 import type { QuickLifecycleAction } from './domain/lifecycle'
@@ -13,6 +14,7 @@ const props = defineProps<{
   searchExcerpt?: string
   thread: ThreadSummary
   attention: boolean
+  archived: boolean
   inputClock?: number
   statusTone: SessionStatusTone
   selected: boolean
@@ -184,6 +186,7 @@ function escapeActions(event: KeyboardEvent) {
       >
       <span class="row-end"
         ><SessionClock
+          :track="tracksMessageTime(archived, thread.status)"
           :time="inputClock ?? thread.lastMessageAt"
           :kind="
             inputClock === undefined

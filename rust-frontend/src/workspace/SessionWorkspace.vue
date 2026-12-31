@@ -1769,6 +1769,7 @@ onBeforeUnmount(runtime.stop)
               v-for="row in group.rows"
               :key="rowKey(row)"
               :scoped-key="rowKey(row)"
+              :archived="archived"
               :thread="row.thread"
               :search-excerpt="scans.get(rowKey(row))?.excerpt"
               :attention="rowAttention(row)"

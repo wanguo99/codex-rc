@@ -1,7 +1,7 @@
 import { computed, onScopeDispose, shallowReactive, shallowRef, triggerRef, watch, type Ref } from 'vue'
 import { scopeTarget, type SessionRef } from '../../domain/scope'
 import type { SessionTimes } from '../../domain/session'
-import { isKnownTime, type SortMode } from '../../domain/sessionSorting'
+import { isKnownTime, tracksMessageTime, type SortMode } from '../../domain/sessionSorting'
 import { rowKey, type SessionRowRef as Row } from './sessionCatalogStore'
 
 export type SessionTimeSource = {
@@ -56,7 +56,7 @@ export function useSessionMessageTimes(
     for (const entry of entries.value) {
       const { row } = entry
       const { status, lastMessageAt } = row.thread
-      if (!entry.archived && status !== 'notLoaded') continue
+      if (!tracksMessageTime(entry.archived, status)) continue
       const shown = visible.has(rowKey(row))
       if (((shown || byMessage) && !isKnownTime(lastMessageAt)) || (byInput.value && needsInputTime(row))) {
         if (shown) first.push(entry)

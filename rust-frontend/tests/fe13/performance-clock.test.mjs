@@ -138,3 +138,80 @@ test('FE13.13: list and message clocks retain distinct dates, precise labels and
     assert.equal(await message('合成未知').locator('time').count(), 0)
   })
 })
+
+test('FE13.13: observe a visible clock only while history can supply its time', async () => {
+  await withWorkspaceFixture(async (ctx) => {
+    const { page, a, a2, versions, sessionRow, statusFilter, reads } = ctx
+    ctx.updateAttention(false, undefined, false)
+    await page.addInitScript(() => {
+      window.clockObservers = new Set()
+      window.IntersectionObserver = class extends IntersectionObserver {
+        observe(el) {
+          if (el.classList.contains('time')) window.clockObservers.add(this)
+          super.observe(el)
+        }
+        disconnect() {
+          window.clockObservers.delete(this)
+          super.disconnect()
+        }
+      }
+    })
+    // Keep the same row in the history response when it leaves the active projection.
+    await page.route('**/targets/east/threads?*', (route) => {
+      if (new URL(route.request().url()).searchParams.get('archived') === 'true') return route.fallback()
+      return route.fulfill({
+        json: {
+          targetId: 'east',
+          epoch: versions.east.epoch,
+          threads: [a, a2],
+          loadedIds: a.attached ? [a.id, a2.id] : [a2.id],
+          loadedComplete: true,
+          nextCursor: null,
+        },
+      })
+    })
+    await loginWorkspace(ctx)
+    await page.getByLabel('会话排序', { exact: true }).selectOption('title-asc')
+    const row = sessionRow(a.title)
+    const readsOfClock = () => reads.filter((path) => path.includes('/east/threads/shared/message-time'))
+    const observing = () => page.evaluate(() => window.clockObservers.size)
+    assert.equal(await observing(), 0)
+    assert.equal(readsOfClock().length, 0)
+    async function changeStatus(status) {
+      a.status = status
+      a.attached = status !== 'notLoaded'
+      a.updatedAt++
+      versions.east.revision++
+      await page.getByRole('button', { name: '扫描会话', exact: true }).click()
+    }
+
+    await changeStatus('notLoaded')
+    const time = row.locator('.time time')
+    await time.waitFor()
+    assert.equal(await time.getAttribute('datetime'), new Date(1700000000 * 1000).toISOString())
+    assert.equal(await observing(), 1)
+    assert.equal(readsOfClock().length, 1)
+    await changeStatus('idle')
+    await time.waitFor({ state: 'detached' })
+    await row.locator('.time').waitFor()
+    assert.equal(await observing(), 0)
+
+    await changeStatus('notLoaded')
+    await time.waitFor()
+    assert.equal(await observing(), 1)
+    assert.equal(readsOfClock().length, 2)
+    await statusFilter.selectOption('loaded')
+    await row.waitFor({ state: 'detached' })
+    assert.equal(await observing(), 0)
+    ctx.created.push({
+      target: 'west',
+      archived: true,
+      thread: { ...ctx.row('created-1', '归档时钟'), attached: false },
+    })
+    await statusFilter.selectOption('archived')
+    await sessionRow('归档时钟').locator('.time time').waitFor()
+    assert.equal(await observing(), 1)
+    assert.equal(reads.filter((path) => path.includes('/west/threads/created-1/message-time')).length, 1)
+    assert.equal(ctx.lifecycleWrites.length, 0)
+  })
+})

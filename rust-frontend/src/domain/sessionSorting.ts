@@ -71,5 +71,9 @@ export function compareThreads<T>(
       return compareTimes(stamp(a), stamp(b), mode === 'oldest' || mode === 'message-oldest')
   }
 }
+// Loaded sessions already publish their times with the active catalog.
+export const tracksMessageTime = (archived: boolean, status: string | null | undefined) =>
+  archived || status === 'notLoaded'
+
 export const isAbnormal = (status: string | null | undefined) =>
   !['active', 'idle', 'notLoaded'].includes(status ?? '')
