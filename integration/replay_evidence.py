@@ -1,0 +1,190 @@
+"""Export one sanitized row per terminal result, including skipped inputs and every attempt."""
+
+import argparse
+from collections import Counter
+import json
+from pathlib import Path
+import re
+
+from batch import read_pins, require
+from evidence import context, checked_group
+import replay
+import replay_trace
+import rollup
+from scripts.build.common import digest
+
+STATES = {
+    "passed",
+    "failed",
+    "timeout",
+    "no-report",
+    "extra-check-failed",
+    "interrupted",
+    "startup-error",
+    "port-conflict",
+    "tool-error",
+    "not-run",
+}
+NUMBERS = {"exit", "line", "events", "elapsedMs", "nodeExit"}
+PROOF = ("run", "binarySha256", "frontendSha256")
+
+
+def safe(row):
+    payload = {}
+    for key in NUMBERS & row.keys():
+        require(type(row[key]) is int, "Invalid count")
+        payload[key] = row[key]
+    if "nodeOutput" in row:
+        require(type(row["nodeOutput"]) is bool, "Invalid reporter")
+        payload["nodeOutput"] = row["nodeOutput"]
+    for k in ("clues", "wrapperClues"):
+        if k in row:
+            require(set(row[k]) <= replay.CLUES.keys(), "Invalid diagnostic label")
+            payload[k] = row[k]
+    for k in ("failure", "reason", "browser"):
+        if k in row:
+            require(re.fullmatch(r"[A-Za-z0-9_.:-]{1,120}", row[k]), "Invalid marker")
+            payload[k] = row[k]
+    return payload
+
+
+def collect(folder, pins, source, proofs):
+    run = json.loads((folder / "run.json").read_bytes())
+    attempt = run["attempt"]
+    require(
+        re.fullmatch("[0-9a-f]{32}", attempt) and run["pins"] == pins and run["batch"] == source[0]["batch"],
+        "Wrong inputs",
+    )
+    require(run["state"] in ("finished", "failed", "interrupted"), "Incomplete run")
+    keys = [tuple(x) for x in run["inputs"]]
+    require(keys and len(set(keys)) == len(keys), "Missing or duplicate inputs")
+    for name, proof in run["groups"].items():
+        require(all(proof[k] == proofs[name][0][k] for k in PROOF), "Mismatched group")
+    results = [p for p in (folder / "base-results.jsonl", folder / "results.jsonl") if p.exists()]
+    require(len(results) == 1 and not results[0].is_symlink(), "Ambiguous ledger")
+    raw_rows = list(map(json.loads, results[0].read_text().splitlines()))
+    ledger = {tuple(row[k] for k in replay.FIELDS): row for row in raw_rows}
+    require(len(raw_rows) == len(ledger), "Duplicate original result")
+    rows = []
+    active = None
+    for line in (folder / "attempts.jsonl").read_text().splitlines():
+        row = json.loads(line)
+        key = tuple(row[k] for k in replay.FIELDS)
+        state = row["state"]
+        require(row["attempt"] == attempt and len(rows) < len(keys) and key == keys[len(rows)], "Input order")
+        if state == "started":
+            require(active is None, "Repeated start")
+            active = key
+            continue
+        require(
+            state in STATES and ((state == "not-run" and active is None) or active == key),
+            "Unpaired terminal state",
+        )
+        active = None
+        group, case, engine, view = key
+        require(
+            group in proofs
+            and engine in replay.paired.ENGINES
+            and view in ("touch", "desktop")
+            and re.fullmatch(r"[a-z0-9-]+", case),
+            "Bad profile",
+        )
+        out = dict(
+            attempt=attempt, group=group, case=case, engine=engine, view=view, state=state, **safe(row)
+        )
+        if key in ledger:
+            base = ledger.pop(key)
+            name = folder / "private" / "-".join(key)
+            raw = name.with_suffix(".out")
+            proof, tls = proofs[group]
+            result = rollup.verify(base, raw.read_bytes(), tls, run["batch"], proof)
+            require(row["checks"] == result["checks"] and row["exit"] == result["exit"], "Changed steps")
+            require(result["passed"] == (state in ("passed", "extra-check-failed")), "Changed base verdict")
+            require(all(replay.paired.ID.fullmatch(tag) for tag in row["checks"]), "Invalid assertion ID")
+            out.update(checks=row["checks"], raw=digest(raw))
+            trace = name.with_suffix(".trace")
+            if "traceSha256" in row:
+                require(trace.is_file() and digest(trace) == row["traceSha256"], "Changed trace")
+                events = replay_trace.check(json.loads(trace.read_bytes()), successful=state == "passed")
+                require(len(events) == row["events"], "Changed event count")
+                out.update(
+                    trace=row["traceSha256"],
+                    errors=dict(
+                        Counter(
+                            e[2] for e in events if e[2] in {"crash", "console", "socketerror", "pageerror"}
+                        )
+                    ),
+                )
+        else:
+            require(state in ("not-run", "interrupted", "tool-error"), "Missing raw result")
+        rows.append(out)
+    require(not ledger and len(rows) == len(keys), "Missing or extra inputs")
+    require(
+        run["state"] != "finished" or all(r["state"] == "passed" for r in rows),
+        "Published failed run as successful",
+    )
+    tools = {**run.get("tools", {}), "replay.py": run["runner"]}
+    require(
+        all(
+            re.fullmatch(r"[a-zA-Z0-9_.-]+", k) and re.fullmatch("[a-f0-9]{64}", v) for k, v in tools.items()
+        ),
+        "Unexpected digest",
+    )
+    return dict(
+        attempt=attempt,
+        batch=run["batch"],
+        state=run["state"],
+        tools=tools,
+        count=len(rows),
+        journal=digest(folder / "attempts.jsonl"),
+        source=digest(folder / "run.json"),
+    ), rows
+
+
+def main():
+    cli = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    cli.add_argument("pins", type=Path)
+    cli.add_argument("matrix", type=Path)
+    cli.add_argument("output", type=Path)
+    cli.add_argument("folders", nargs="+", type=Path)
+    args = cli.parse_args()
+    pins = read_pins(args.pins)
+    matrix = args.matrix.resolve(strict=True)
+    source = context(matrix, pins)
+    proofs = {}
+    selected = {
+        key[0] for folder in args.folders for key in json.loads((folder / "run.json").read_text())["inputs"]
+    }
+    require(selected <= set("ABCD"), "Unknown group")
+    for name in sorted(selected):
+        target, proof = checked_group(matrix, source, name)
+        proofs[name] = proof, rollup.tls_files(target / "frontend/dist")
+    summary = dict(
+        batch=source[0]["batch"],
+        pins=pins,
+        groups={g: {k: p[0][k] for k in PROOF} for g, p in proofs.items()},
+        attempts={},
+    )
+    results = []
+    for folder in args.folders:
+        label = folder.name
+        require(
+            re.fullmatch(r"[a-zA-Z0-9_-]+", label) and label not in summary["attempts"],
+            "Duplicate or unsafe run label",
+        )
+        record, rows = collect(folder, pins, source, proofs)
+        require(
+            record["attempt"] not in {r["attempt"] for r in summary["attempts"].values()}, "Repeated attempt"
+        )
+        summary["attempts"][label] = record
+        results.extend(rows)
+    args.output.mkdir(mode=0o700)
+    (args.output / "runs.json").write_text(json.dumps(summary, sort_keys=True, indent=2) + "\n")
+    (args.output / "paired.jsonl").write_text(
+        "".join(json.dumps(r, separators=(",", ":")) + "\n" for r in results)
+    )
+    print(dict(Counter(r["state"] for r in results)))
+
+
+if __name__ == "__main__":
+    main()
