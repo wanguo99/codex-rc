@@ -253,3 +253,9 @@ IT486.187.L	INT-087 合成 SSH 套接字路径 定位	021	completed	16 个探针
 IT486.187.R	INT-087 合成 SSH 套接字路径 复验	021	completed	安装目录保持独立，分离短运行目录后 B/D 桌面触摸 16/16	../acceptance/021/paired.md
 IT444.116.L	INT-016 成品导入卡片和详情首读 定位	021	completed	原选择器允许晚响应满足等待	../acceptance/021/import.md
 IT444.116.R	INT-016 成品导入卡片和详情首读 复验	021	completed	B 与 D 先核实初读，再绑定详情首个对象，均展示专用提示，手动重连一次	../acceptance/021/import.md
+IT445.173.L	INT-073 触摸表单原序复查 定位	021	completed	018 关闭超时缺首败事件，同编号后两次通过	../acceptance/021/ssh.md
+IT445.173.R	INT-073 触摸表单原序复查 复验	021	completed	B 原序与单独观察各 22 个检查点，无新增关闭失败，仍无原错误现场	../acceptance/021/ssh.md
+IT445.088.L	INT-088 连接详情无报告 定位	021	completed	诊断复现错选点击前 H079，回收时 H056 拒绝未处理	../acceptance/021/ssh-diagnose.md
+IT445.088.R	INT-088 连接详情无报告 复验	021	completed	绑定点击后首个对象，两视口各 23 项通过，中止首读后真实超时不被重试覆盖	../acceptance/021/ssh-diagnose.md
+IT445.188.L	INT-088 诊断依赖准备失败 定位	021	completed	离线准备报 EPERM，2 个输入无实际执行	../acceptance/021/ssh-diagnose.md
+IT445.188.R	INT-088 诊断依赖准备失败 复验	021	completed	保留中断，隔离重放两种视口均取得节点级事件	../acceptance/021/ssh-diagnose.md
