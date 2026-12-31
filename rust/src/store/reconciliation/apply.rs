@@ -251,7 +251,8 @@ async fn decide(
         backup::stream(src).await? == backup::stream(dst).await?,
         "Recovery belongs to another audit stream"
     );
-    let (mut changes, conflicts) = compare(src, dst, &source, &staged).await?;
+    let (mut changes, mut conflicts) = compare(src, dst, &source, &staged).await?;
+    super::compare_import_checks(src, dst, &source, &staged, &mut conflicts).await?;
     let result = json!({"authorization":staged.state,"conflicts":conflicts,"changes":changes});
     if !apply || !conflicts.is_empty() {
         return Ok(Decision::KeepIsolated(result));

@@ -211,6 +211,44 @@ async fn same_history(
     }
 }
 
+// Compare under both transaction locks before any revocations. An offline
+// upgrade derives its checks from the still-intact copy. Applying revocations
+// may then remove bindings and credentials, but never clears a pending check.
+async fn compare_import_checks(
+    src: &mut SqliteConnection,
+    dst: &mut SqliteConnection,
+    source: &Layout,
+    staged: &Layout,
+    conflicts: &mut Conflicts,
+) -> Result<()> {
+    let recorded = |layout: &Layout| {
+        if layout.tables.contains("restore_connection_checks") {
+            "SELECT workspace_id,user_id,target_id FROM restore_connection_checks ORDER BY 1,2,3"
+        } else {
+            "SELECT NULL,NULL,NULL WHERE 0"
+        }
+    };
+    let matches = if source.version < staged.version && staged.version == SCHEMA {
+        let mut sql = sqlx::QueryBuilder::<sqlx::Sqlite>::new("WITH expected AS (");
+        sql.push(super::migrations::IMPORT_CHECK_CANDIDATES)
+            .push("), recorded AS (")
+            .push(recorded(staged))
+            .push(
+                ")
+             SELECT NOT EXISTS(SELECT * FROM expected EXCEPT SELECT * FROM recorded)
+                AND NOT EXISTS(SELECT * FROM recorded EXCEPT SELECT * FROM expected)
+                AND (SELECT count(*) FROM expected)=(SELECT count(*) FROM recorded)",
+            );
+        sql.build_query_scalar().fetch_one(dst).await?
+    } else {
+        same_history(src, dst, recorded(source), recorded(staged)).await?
+    };
+    if !matches {
+        conflicts.insert("restore_connection_checks");
+    }
+    Ok(())
+}
+
 async fn compare_history(
     src: &mut SqliteConnection,
     dst: &mut SqliteConnection,
@@ -532,6 +570,7 @@ async fn compare(source_db: &Path, staged_db: &Path) -> Result<Value> {
     );
     let mut conflicts = Conflicts::new();
     let mut changes = Changes::default();
+    compare_import_checks(&mut src, &mut dst, &source, &staged, &mut conflicts).await?;
     compare_history(&mut src, &mut dst, &source, &staged, &mut conflicts).await?;
     let blocked = reconcile_users(&mut src, &mut dst, &mut changes, &mut conflicts).await?;
     reconcile_targets(&mut src, &mut dst, &blocked, &mut changes).await?;

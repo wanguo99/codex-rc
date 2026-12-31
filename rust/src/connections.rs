@@ -939,6 +939,37 @@ async fn publish(app: &App, user: &User, attempt: attempts::Pending) -> Api<Arc<
     proof_window.check_publication(l.usable(), STALE)?;
     let verified = vault::save(app, &mut tx, &t, &proof).await?;
     attempts::verified(&mut tx, &t, &proof.op, mode).await?;
+    if t.import_pending {
+        if mode != Mode::Explicit {
+            return Err(STALE);
+        }
+        // Compare the credential actually used with the selected revision
+        // after promotion, before applying the usual password preference.
+        // A one-off login must leave the saved credential unverified.
+        let used = verified
+            .as_deref()
+            .map(targets::SavedRevision::Password)
+            .or_else(|| l.key_revision.map(targets::SavedRevision::Dedicated));
+        if used.is_some()
+            && targets::lookup(&mut tx, user, &t.id)
+                .await?
+                .saved_revision()
+                == used
+        {
+            let cleared = sqlx::query(
+                "DELETE FROM restore_connection_checks
+                 WHERE workspace_id=? AND user_id=? AND target_id=?",
+            )
+            .bind(&t.workspace)
+            .bind(&t.owner)
+            .bind(&t.id)
+            .execute(&mut *tx)
+            .await?;
+            if cleared.rows_affected() != 1 {
+                return Err(STALE);
+            }
+        }
+    }
     if mode == Mode::Enroll {
         vault::audit(&mut tx, user, &t.id, "target.self_enroll").await?;
     } else if proof.candidate().is_some() {
@@ -1659,7 +1690,7 @@ async fn view(State(app): State<App>, user: User, Path(target): Path<String>) ->
 async fn status(State(app): State<App>, user: User, Path(target): Path<String>) -> Api {
     let t = targets::get(&app, &user, &target).await?;
     let mut status = app.hub.show(&t)?;
-    if app.store.imported_python && status["state"] == "offline" && t.needs_import_verification() {
+    if status["state"] == "offline" && t.needs_import_verification(app.store.imported_python) {
         status["errorCode"] = json!("import_verification_required");
     }
     Ok(Json(status))

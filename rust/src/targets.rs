@@ -17,7 +17,7 @@ use ownership::{Enrollment, Policy};
 // The two projections share one authorization predicate. A visible grant
 // without an eligible binding must never yield the SSH destination or attempts.
 macro_rules! granted_targets {
-    ($projection:literal) => {
+    ($($projection:literal),+) => {
         concat!(
             "WITH granted AS (
               SELECT t.id,t.label,t.status,t.config_revision,t.created_at,g.role,g.workspace_id,g.user_id,
@@ -46,14 +46,22 @@ macro_rules! granted_targets {
                 ORDER BY created_at DESC,rowid DESC LIMIT 1)
               WHERE t.kind='ssh' AND g.user_id=? AND g.workspace_id=? AND t.id=coalesce(?,t.id)
             ) ",
-            $projection
+            $($projection),+
         )
     };
 }
 
 const VISIBLE: &str = granted_targets!("SELECT * FROM granted ORDER BY label,id LIMIT 128");
-const OWNED: &str = granted_targets!(
-    "SELECT g.*,
+// Only upgraded copies may have this optional table. Choose the projection
+// inside the same transaction as the grant lookup, without creating it on
+// a regular installation or performing a separate query for each target.
+async fn owned(db: &mut SqliteConnection) -> Api<&'static str> {
+    macro_rules! projection {
+        ($pending:literal) => {
+            granted_targets!(
+                "SELECT g.*,",
+                $pending,
+                " AS import_pending,
       p.revision AS password_revision,p.updated_at AS password_updated,p.key_version AS password_version,
       coalesce(r.policy,'legacy') AS policy,coalesce(r.revision,0) AS recovery_revision,
       r.start_claimed,r.generation,r.step,r.next_at,r.binding_digest,r.password_revision AS recovery_password,r.key_revision AS recovery_key,r.operation_id AS recovery_operation
@@ -62,7 +70,23 @@ const OWNED: &str = granted_targets!(
       LEFT JOIN target_recovery r ON r.target_id=g.id AND r.user_id=g.user_id AND r.workspace_id=g.workspace_id
       WHERE g.binding_id IS NOT NULL
       ORDER BY g.created_at,g.id"
-);
+            )
+        };
+    }
+    let checks: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name='restore_connection_checks')",
+    )
+    .fetch_one(db)
+    .await?;
+    Ok(if checks {
+        projection!(
+            "EXISTS(SELECT 1 FROM restore_connection_checks c
+             WHERE c.workspace_id=g.workspace_id AND c.user_id=g.user_id AND c.target_id=g.id)"
+        )
+    } else {
+        projection!("0")
+    })
+}
 
 // Public key metadata identifies the exact dedicated credential an SSH
 // transport may rely on. It is never returned by target or status views.
@@ -146,6 +170,7 @@ pub struct Target {
     password_version: Option<i64>,
     pub updated: Option<f64>,
     pub recovery: Recovery,
+    pub(crate) import_pending: bool,
     attempt_verified: Option<f64>,
     enrollment: Option<Enrollment>,
 }
@@ -219,6 +244,7 @@ impl Target {
             enrollment: None,
             binding,
             dedicated: None,
+            import_pending: false,
             attempt_verified: None,
             operation: None,
             verified: None,
@@ -282,6 +308,7 @@ impl Target {
             enrollment: None,
             binding,
             dedicated: Dedicated::decode(&row)?,
+            import_pending: row.try_get("import_pending")?,
             attempt_verified: row.try_get("attempt_verified")?,
             operation: row.try_get("operation_id")?,
             verified: row.try_get("last_verified")?,
@@ -329,8 +356,10 @@ impl Target {
             .map(|key| SavedRevision::Dedicated(key.revision))
     }
     fn saved_proof(&self) -> bool {
-        self.saved_revision()
-            .is_some_and(|s| s.matches(&self.recovery))
+        !self.import_pending
+            && self
+                .saved_revision()
+                .is_some_and(|s| s.matches(&self.recovery))
             && self
                 .recovery
                 .digest
@@ -344,15 +373,21 @@ impl Target {
             && self.operation.is_some()
             && self.recovery.operation == self.operation
     }
-    // Python's default policy can have a successful attempt and a reusable
-    // credential without evidence binding them to a native account. The owner
-    // can still choose H075. Do not relabel a stop, failure or disabled policy.
-    pub(crate) fn needs_import_verification(&self) -> bool {
-        self.recovery.policy == "legacy"
-            && self.error.is_none()
-            && self.attempt_verified.is_some()
-            && self.saved_revision().is_some()
-            && !self.verified_credentials()
+    // A Python import can also lack the optional checkpoint altogether.
+    // Never infer a new extended grant from a replaced credential.
+    pub(crate) fn needs_import_verification(&self, imported_python: bool) -> bool {
+        self.error.is_none()
+            && self.recovery.policy != "disabled"
+            && (self.import_pending
+                || (imported_python
+                    && self.attempt_verified.is_some()
+                    && self.saved_revision().is_some_and(|s| {
+                        self.recovery.policy == "legacy"
+                            || (self.recovery.password.is_none()
+                                && self.recovery.key_revision.is_none())
+                            || s.matches(&self.recovery)
+                    })
+                    && !self.verified_credentials()))
     }
     // A login on a new device may follow an earlier failed authentication.
     // Its creation time and the last stop are checked in the admission transaction.
@@ -407,6 +442,7 @@ impl Target {
     // SSH binding, credential versions and identity grant must stay fixed.
     pub(crate) fn same_recovery_grant(&self, other: &Self) -> bool {
         self.matches(other)
+            && self.import_pending == other.import_pending
             && self.password == other.password
             && self.password_version == other.password_version
             && self.updated == other.updated
@@ -485,15 +521,24 @@ pub fn label_text(raw: &str) -> Api<String> {
     }
     Ok(s.to_owned())
 }
+enum Access {
+    Visible,
+    Owned,
+}
+
 async fn rows(
     app: &App,
     user: &User,
-    query: &'static str,
+    access: Access,
     target: Option<&str>,
 ) -> Api<(Option<Policy>, Vec<SqliteRow>)> {
     let mut tx = app.store.db.begin().await?;
     user.validate(&mut tx, false).await?;
     let policy = Policy::load(&mut tx, MISSING).await?;
+    let query = match access {
+        Access::Visible => VISIBLE,
+        Access::Owned => owned(&mut tx).await?,
+    };
     let rows = sqlx::query(query)
         .bind(&user.id)
         .bind(&user.workspace)
@@ -505,7 +550,7 @@ async fn rows(
 }
 
 pub async fn visible(app: &App, user: &User, target: Option<&str>) -> Api<Vec<Summary>> {
-    let (policy, rows) = rows(app, user, VISIBLE, target).await?;
+    let (policy, rows) = rows(app, user, Access::Visible, target).await?;
     rows.into_iter()
         .map(|row| {
             let permitted = permits(&policy, user, &row)?;
@@ -523,7 +568,7 @@ pub async fn visible(app: &App, user: &User, target: Option<&str>) -> Api<Vec<Su
 }
 
 pub async fn list(app: &App, user: &User) -> Api<Vec<Target>> {
-    let (policy, rows) = rows(app, user, OWNED, None).await?;
+    let (policy, rows) = rows(app, user, Access::Owned, None).await?;
     let mut result = Vec::new();
     for row in rows {
         if permits(&policy, user, &row)? {
@@ -543,7 +588,7 @@ fn permits(policy: &Option<Policy>, user: &User, row: &SqliteRow) -> Api<bool> {
 pub async fn lookup(db: &mut SqliteConnection, user: &User, target: &str) -> Api<Target> {
     user.validate(db, false).await?;
     let policy = Policy::load(db, MISSING).await?;
-    let row = sqlx::query(OWNED)
+    let row = sqlx::query(owned(db).await?)
         .bind(&user.id)
         .bind(&user.workspace)
         .bind(target)
@@ -599,6 +644,7 @@ mod import_tests {
                 ..Default::default()
             },
             attempt_verified: Some(2.0),
+            import_pending: false,
             enrollment: None,
         };
         for error in [
@@ -607,20 +653,42 @@ mod import_tests {
             "ssh_authentication",
         ] {
             target.error = Some(error.into());
-            assert!(!target.needs_import_verification());
+            assert!(!target.needs_import_verification(true));
             assert!(!target.login_candidate());
         }
         target.error = None;
-        assert!(target.needs_import_verification());
+        assert!(target.needs_import_verification(true));
+        assert!(!target.needs_import_verification(false));
         assert!(!target.login_candidate());
         target.recovery.password = target.password.clone();
         target.recovery.operation = target.operation.clone();
         assert!(!target.login_candidate());
         target.recovery.digest = Some("a".repeat(64));
         assert!(target.login_candidate());
-        assert!(!target.needs_import_verification());
+        assert!(!target.needs_import_verification(true));
+        target.import_pending = true;
+        assert!(target.needs_import_verification(false));
+        assert!(!target.login_candidate());
+        target.recovery.policy = "disabled".into();
+        assert!(!target.needs_import_verification(true));
+        target.recovery.policy = "enabled".into();
+        assert!(!target.extended_candidate());
+        assert!(!target.can_restore());
+        target.import_pending = false;
+        assert!(target.extended_candidate());
+        target.recovery.password = None;
+        assert!(target.needs_import_verification(true));
+        assert!(!target.needs_import_verification(false));
+        assert!(!target.extended_candidate());
+        target.recovery.password = target.password.clone();
+        target.recovery.operation = None;
+        assert!(!target.extended_candidate());
+        assert!(target.needs_import_verification(true));
+        target.password = Some("replaced".into());
+        assert!(!target.needs_import_verification(true));
+        target.recovery.policy = "legacy".into();
         target.updated = Some(3.0);
-        assert!(!target.needs_import_verification());
+        assert!(!target.needs_import_verification(true));
         assert!(!target.login_candidate());
     }
 }

@@ -234,6 +234,53 @@ async fn minimal_ledger_and_missing_user_never_regrant_access() -> Result<()> {
 }
 
 #[tokio::test]
+async fn upgrade_and_same_schema_restore_require_the_original_pending_scope() -> Result<()> {
+    for version in [21, 25] {
+        let p = fixture(version).await?;
+        for dir in [&p.src, &p.dst] {
+            edit(
+                dir,
+                "INSERT INTO connection_attempts VALUES ('t','verified',3,4,NULL)",
+            )
+            .await?;
+            if version == 25 {
+                edit(
+                    dir,
+                    "CREATE TABLE restore_connection_checks (
+                        workspace_id TEXT NOT NULL,user_id TEXT NOT NULL,target_id TEXT NOT NULL,
+                        PRIMARY KEY(workspace_id,user_id,target_id));
+                     INSERT INTO restore_connection_checks VALUES ('w-u','u','t')",
+                )
+                .await?;
+            }
+        }
+        if version == 21 {
+            edit(&p.dst, "UPDATE restore_checkpoint SET state='released'").await?;
+            let db = pool(&p.dst.join(DB_FILE), false, false).await?;
+            let mut tx = db.begin().await?;
+            migrations::upgrade_copy(&mut tx, version).await?;
+            tx.commit().await?;
+            db.close().await;
+            edit(&p.dst, "UPDATE restore_checkpoint SET state='isolated'").await?;
+        }
+        assert_eq!(run(&p.src, &p.dst, false).await?["conflicts"], json!([]));
+        for change in [
+            "UPDATE restore_connection_checks SET user_id='a'",
+            "DELETE FROM restore_connection_checks",
+            "DROP TABLE restore_connection_checks",
+        ] {
+            edit(&p.dst, change).await?;
+            let before = image(&p.dst)?;
+            let result = run(&p.src, &p.dst, true).await?;
+            assert_eq!(result["authorization"], "isolated");
+            assert_eq!(result["conflicts"], json!(["restore_connection_checks"]));
+            assert_eq!(image(&p.dst)?, before);
+        }
+    }
+    Ok(())
+}
+
+#[tokio::test]
 async fn old_stage_cannot_hide_newer_history_even_when_the_new_tables_are_empty() -> Result<()> {
     let p = fixture(21).await?;
     let db = pool(&p.src.join(DB_FILE), false, false).await?;

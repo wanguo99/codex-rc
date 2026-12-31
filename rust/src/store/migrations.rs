@@ -11,6 +11,24 @@ mod legacy_auth;
 const STEPS: &str = include_str!("../migrations.sql");
 pub(super) const BASE: i64 = 18;
 
+// Shared with the offline reconciliation check. Mirror the owner scopes in
+// Python's IMPORT_CHECK_CANDIDATES after the full recovery schema exists.
+pub(super) const IMPORT_CHECK_CANDIDATES: &str = "
+    SELECT DISTINCT b.workspace_id,b.user_id,b.target_id FROM approved_bindings b
+    JOIN target_grants g USING(workspace_id,user_id,target_id)
+    LEFT JOIN target_recovery r USING(workspace_id,user_id,target_id)
+    LEFT JOIN target_passwords p USING(workspace_id,user_id,target_id)
+    LEFT JOIN target_credentials k USING(workspace_id,user_id,target_id)
+    WHERE b.enabled=1 AND g.role='owner'
+      AND EXISTS (SELECT 1 FROM connection_attempts a
+                  WHERE a.target_id=b.target_id AND a.verified_at IS NOT NULL)
+      AND (p.revision IS NOT NULL OR k.kind='dedicated')
+      AND NOT COALESCE(r.policy='enabled' AND length(r.binding_digest)=64
+          AND r.operation_id=(SELECT operation_id FROM connection_attempts
+              WHERE target_id=b.target_id ORDER BY created_at DESC,rowid DESC LIMIT 1)
+          AND ((r.password_revision=p.revision AND r.key_revision IS NULL)
+          OR (k.kind='dedicated' AND r.key_revision=k.revision AND r.password_revision IS NULL)),0)";
+
 async fn advance(db: &mut SqliteConnection, first: i64, last: i64) -> Result<()> {
     let mut reached = first - 1;
     for block in STEPS.split("\n-- revision ").skip(1) {
@@ -117,6 +135,20 @@ pub(super) async fn restore_copy(
         // their expression keys and the immutable approval triggers.
         verify_legacy(&mut copy, target).await?;
         if target == SCHEMA {
+            // Only an explicit offline upgrade generates new checks. Same-
+            // schema restores retain the original, possibly empty, ledger.
+            sqlx::query(
+                "CREATE TABLE restore_connection_checks (
+                    workspace_id TEXT NOT NULL,user_id TEXT NOT NULL,target_id TEXT NOT NULL,
+                    PRIMARY KEY(workspace_id,user_id,target_id))",
+            )
+            .execute(&mut *copy)
+            .await?;
+            sqlx::QueryBuilder::<sqlx::Sqlite>::new("INSERT INTO restore_connection_checks ")
+                .push(IMPORT_CHECK_CANDIDATES)
+                .build()
+                .execute(&mut *copy)
+                .await?;
             super::Store::verify_layout(&mut copy, true).await?;
         }
         copy.commit().await?;

@@ -43,7 +43,8 @@ from test_rust_saved_selection import generated
 
 VERIFY_IMPORT = "import_verification_required"
 UNPROVEN = ("legacy", "retired", "explicit_legacy")
-REVALIDATE = ("stale_operation", "missing_operation", "pending_check", "changed_account")
+REVALIDATE = ("stale_operation", "missing_operation", "pending_check", "changed_account", "missing_revision")
+NO_TRANSFER = ("changed_account", "missing_revision")
 CHECKPOINTS = ("pending_check", "cleared_check", "temporary_check")
 CASES = (
     *REVALIDATE,
@@ -67,7 +68,7 @@ CASES = (
 
 
 def prepare_checks(source, case):
-    # The pinned Python baseline predates the optional 6eb027aa checkpoint.
+    # Same-schema enrollment does not create an upgrade checkpoint.
     # Modify only our stopped, disposable enrollment, before sealing the backup.
     if case not in REVALIDATE + CHECKPOINTS:
         return
@@ -81,6 +82,19 @@ def prepare_checks(source, case):
             check(db.execute("SELECT count(*) FROM restore_connection_checks").fetchone() == (1,), "scope")
             if case == "cleared_check":
                 db.execute("DELETE FROM restore_connection_checks")
+            if case == "temporary_check":
+                # A previous enrollment plus the four new logins would
+                # exceed the real four-attempt window. Model an older
+                # import without changing any post-restore timestamps.
+                previous = db.execute("""UPDATE connection_attempts
+                    SET created_at=created_at-3600,verified_at=verified_at-3600
+                    WHERE verified_at IS NOT NULL""")
+                password = db.execute("UPDATE target_passwords SET updated_at=updated_at-3600")
+                check(previous.rowcount == password.rowcount == 1, "one earlier enrollment")
+        elif case == "missing_revision":
+            updated = db.execute("""UPDATE target_recovery SET password_revision=NULL
+                WHERE policy='enabled' AND password_revision IS NOT NULL AND key_revision IS NULL""")
+            check(updated.rowcount == 1, "remove only the saved credential proof")
         else:
             old = str(uuid4()) if case == "stale_operation" else None
             updated = db.execute("UPDATE target_recovery SET operation_id=? WHERE policy='enabled'", (old,))
@@ -414,7 +428,7 @@ async def revalidate(client, host, base, url, cert, case):
         and len(host.auth) == len(host.paths) == 1,
         "H075 uses the original password once",
     )
-    operation = None if case == "changed_account" else manual["operationId"]
+    operation = None if case in NO_TRANSFER else manual["operationId"]
     check(extended_grant(state) == (*grant[:-1], operation), "H075 cannot transfer the original grant")
     if case == "pending_check":
         checkpoint(state, False)
@@ -425,9 +439,10 @@ async def restart_extended(root, port, binary, client, host, base, url, case, ma
     await wait_disconnected(host)
     with start_rust(root, port, binary) as (_, cert, _):
         await workspace(client, url, cert)
-        if case == "changed_account":
+        if case in NO_TRANSFER:
             await asyncio.sleep(3.4)
-            check(success(await client.get(base + "/status"))["state"] == "offline", "new account offline")
+            status = success(await client.get(base + "/status"))
+            check(status["state"] == "offline" and status["errorCode"] == VERIFY_IMPORT, "no grant transfer")
             check(len(host.auth) == len(host.paths) == 1, "no inherited extended recovery")
             return
         restored = await settled(client, base, "online")
@@ -519,6 +534,11 @@ async def exercise(root, binary, dist, host, case, listener):
             await legacy(root, port, binary, client, host, base, url, password)
             if case == "temporary_check":
                 checkpoint(state, False)
+                with StateRepository.inspect(state / DB) as db:
+                    times = db.execute(
+                        "SELECT created_at FROM connection_attempts ORDER BY created_at"
+                    ).fetchall()
+                    check(len(times) == 5 and times[1][0] - times[0][0] > 300, "four new attempts")
         if case in ("revoked", "legacy"):
             await wait_disconnected(host)
             await rollback(root, state, source, dist, host, base, password, revoked=case == "revoked")
