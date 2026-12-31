@@ -22,7 +22,7 @@ import {
 } from '../domain/operation'
 import { sessionRefKey as key, type IdentityContext, type SessionRef } from '../domain/scope'
 import { useOperationJournal } from './operationJournal'
-import { useReceiptChecks } from './receiptChecks'
+import { receiptKey, useReceiptChecks } from './receiptChecks'
 import { planRequestKind, type PlanRequest } from './planMode'
 
 type CommandSubject = Pick<SessionRef, 'target' | 'threadId'>
@@ -109,9 +109,10 @@ export function useCommands(
   writeReady: (signal?: AbortSignal) => boolean,
   identityCurrent: (signal: AbortSignal) => boolean,
   changed: (sent?: SessionRef) => void,
-  updated: (record: CommandRecord, subject: CommandSubject & { epoch?: string }) => void,
+  updated: (record: CommandRecord, subject: SessionRef) => void,
   authorized?: (scope: SessionRef) => boolean,
   previewAnswer?: (scope: SessionRef, request: Pending, answer: Answer) => SubmissionPreview | undefined,
+  unverified?: (scope: SessionRef) => void,
 ) {
   const control = ref<CommandControl | null>(null)
   const error = ref('')
@@ -132,9 +133,9 @@ export function useCommands(
     journal.record(scope, { id, state: 'submitting' })
   }
   function resolve(scope: CommandSubject, result: CommandRecord) {
-    const origin = journal.pendingFor(scope).find((item) => sameOperationId(item.id, result.id))
+    const origin = journal.pendingEntry(scope, result.id)
     if (journal.record(scope, result)) {
-      checks.cancel(operationKey(result.id))
+      checks.cancel(receiptKey(scope, result.id))
       if (
         origin &&
         selected.value?.target === scope.target &&
@@ -147,20 +148,16 @@ export function useCommands(
     }
     // Publish the journal's accepted state, including a lost receipt. A stale
     // read or an operation for a different action cannot settle a preview.
-    if (origin) {
-      const current = journal.recordedFor(scope).find((item) => sameOperationId(item.id, origin.id))
+    if (origin?.epoch) {
+      const current = journal.recorded(scope, origin.id)
       if (current) updated(current, { ...scope, epoch: origin.epoch })
     }
   }
   function checkLater(scope: SessionRef, id: string, failure?: unknown) {
-    const eligible = () =>
-      active &&
-      writeReady() &&
-      mayRead(scope) &&
-      journal.pendingFor(scope).some((item) => sameOperationId(item.id, id))
+    const eligible = () => active && writeReady() && mayRead(scope) && !!journal.pendingEntry(scope, id)
     if (!eligible()) return
     checks.start(
-      operationKey(id),
+      receiptKey(scope, id),
       eligible,
       async (signal) => {
         const result = await adapter.readCommand(scope, id, signal)
@@ -173,7 +170,7 @@ export function useCommands(
     )
   }
   function actual(scope: CommandSubject, record: CommandRecord) {
-    const prior = journal.recordedFor(scope).find((item) => sameOperationId(item.id, record.id))
+    const prior = journal.recorded(scope, record.id)
     return prior && previousWins(prior, record) ? prior : record
   }
   const pending = computed(() => (selected.value ? journal.pendingFor(selected.value) : []))
@@ -253,7 +250,7 @@ export function useCommands(
       )
         return
       reviewKnown(scope, result)
-      const accepted = journal.recordedFor(scope).find((item) => sameOperationId(item.id, id))
+      const accepted = journal.recorded(scope, id)
       if (accepted?.action === 'message') updated(accepted, scope)
       void refresh()
     } catch (e) {
@@ -331,9 +328,13 @@ export function useCommands(
     try {
       if (!writeReady(signal)) throw new Error('连接或登录身份已变化。')
       const fresh = await adapter.readCommandControl(scope, signal)
+      const t = fresh.thread
+      const attached = fresh.permitted && t.attached
+      // The next control read can take time. Suspend local previews immediately
+      // if preflight itself invalidated this session's input binding.
+      if (!attached || fresh.targetRevision !== revision) unverified?.(scope)
       if (!same(scope) || !writeReady(signal) || fresh.targetRevision !== revision)
         throw new Error('连接或会话状态已变化，请重新操作。')
-      const t = fresh.thread
       // A peer may have ended the discussion. Never adopt another turn's
       // input version across a mode change, even if steering is supported.
       if (command.kind === 'message' && mode !== (t.collaborationMode ?? null))
@@ -353,8 +354,7 @@ export function useCommands(
         command = { ...command, expectedTurnId: t.activeTurnId, inputVersion: fresh.inputVersion }
       if (
         command.kind === 'message' &&
-        fresh.permitted &&
-        t.attached &&
+        attached &&
         (command.expectedTurnId !== t.activeTurnId ||
           command.inputVersion !== (fresh.inputVersion ?? undefined))
       )
@@ -426,10 +426,7 @@ export function useCommands(
       }
       refusal = !id || definitelyNotSent(e)
       if (same(scope))
-        error.value =
-          id && journal.pendingFor(scope).some((item) => item.id === id)
-            ? UNKNOWN_INTERACTION
-            : (e as Error).message
+        error.value = id && journal.pendingEntry(scope, id) ? UNKNOWN_INTERACTION : (e as Error).message
     } finally {
       if (active) {
         submission.value = null
@@ -468,7 +465,7 @@ export function useCommands(
     // One receipt reader at a time. The open sheet offers a manual check.
     // Transfer unresolved receipts to the existing bounded reader on close.
     function track(operation: string, failure?: unknown) {
-      if (!journal.pendingFor(scope).some((item) => sameOperationId(item.id, operation))) return
+      if (!journal.pendingEntry(scope, operation)) return
       const resume = () => checkLater(scope, operation, failure)
       if (dialog.aborted) resume()
       else dialog.addEventListener('abort', resume, { once: true })
@@ -556,7 +553,7 @@ export function useCommands(
       return result
     } catch (e) {
       if (active && !id) preview?.refused()
-      if (active && id && journal.pendingFor(scope).some((item) => item.id === id)) {
+      if (active && id && journal.pendingEntry(scope, id)) {
         if (definitelyNotSent(e)) resolve(scope, { id, state: 'rejected' })
         else {
           resolve(scope, { id, state: 'unknown' })

@@ -11,6 +11,14 @@
 <a href="#main" class="skip">跳到正文</a>
 <header><div class="wrap"><a href="index.html" class="brand"><i aria-hidden="true"></i>Codex RC<span>统一功能清单</span></a><nav aria-label="主导航"><a href="index.html#features">功能</a><a href="index.html#interactions">交互</a><a href="contracts.html">接口</a><a href="rust.html">Rust</a><a href="verification.html" aria-current="page">验收</a><a href="sources.html">源码</a><a href="changes.html">变更</a><a href="find.html">总索引</a></nav></div></header>
 <main id="main" class="wrap">
+<section id="p1-017"><h2>联调 017 · 原版六项 P1 修复</h2><p>以 8e1e7347 为基线。原版 Chromium 模拟 API 的 plan-mode、interaction-delivery 和 operation-receipts 联合回归初跑 131/133。两项旧检查要求错代次仍见预览，补充暂隐、禁止误发及原绑定恢复检查后整批重跑 133/133。会话列表 74/74，构建及 38 项体积检查通过。另在合并前用隔离 Python 服务和模拟原生端跑 5 组探针，三内核双视口 30/30。未重跑跨分支四组，保留原问题和历史验收级别。</p>
+<p><strong>INT-001 · F12-021 F18-113 W19-349 W19-356 W19-358 W19-778</strong>　发送后的旧目录短暂显示空闲，误判为结束。以核验过的控制快照绑定轮次，收到新上报、确实结束或满 60 秒才解除等待。验证同轮追加、重新生成与超时只读核对。</p>
+<p><strong>INT-034 · F18-113 W19-777 W19-358</strong>　澄清可能在发送回执前完成，页面错过活动轮次。无轮次时同时检查输入和最后答复版本变化及已核实的空闲。验证早到结束、晚到回执、切换和草稿。</p>
+<p><strong>INT-002 · F15-058 W18-490</strong>　旧索引和空详情晚到会撤掉新问题。按修订核对索引、请求及完成事件，空详情等待同范围的新通知。验证乱序可答及解决后撤下。</p>
+<p><strong>INT-047 · F15-058 W18-490</strong>　关闭状态跨修订生效。清退已替换修订的关闭记录，保留本人对当前问题的关闭选择。双设备验证新问题出现、单次答复及同步。</p>
+<p><strong>INT-004 · F12-005 F12-032 W17-072 W17-086</strong>　预检失去接入后，原输入核验仍允许显示失败预览。立即暂停旧绑定，保留草稿，同绑定恢复后再展示并允许人工重发。验证错代次与切换期间零误发。</p>
+<p><strong>INT-005 · F12-007 W17-078 W17-139</strong>　只用操作号注册核对任务导致不同目标相互取消。按目标、会话和规范化操作号隔离调度及取消。验证同号和异号并读、手工核对与发送次数。</p>
+</section>
 <section id="rules-017"><h2>联调 017 · 2027-01-01</h2><p>以原版 e1f4650e 为对照，017 的 13 条规则更新 24 项功能、32 条交互及 8 项操作说明。原编号、归属及历史证据保留。新条件仅作静态核对，未据此关闭问题。25 条交互的旧通过断言只覆盖部分条件。7,152 条生效交互中，6,819 条已验证通过，333 条部分验证。</p><p><b>INT-016</b>　<a href="contracts.html#H020">H020</a>、<a href="contracts.html#H075">H075</a>、<a href="contracts.html#E00">E00</a>、<a href="F07.html#F07-020">F07-020</a>、<a href="F07.html#F07-021">F07-021</a>、<a href="W06.html#W06-174">W06-174</a>、<a href="W06.html#W06-177">W06-177</a><br>017 C/D 旧库首次自动接入 0/12，主动重连及随后重启各 12/12。缺证与认证失败分测，核对完整证明、真实换号、断开、撤权和禁用时的 SSH 次数及目录发布。</p>
 <p><b>INT-037</b>　<a href="contracts.html#H073">H073</a>、<a href="F09.html#F09-077">F09-077</a>、<a href="F21.html#F21-019">F21-019</a>、<a href="W09.html#W09-212">W09-212</a><br>017 A/B 首次确认后同代次可用，C/D 撤回。分别验证首次补全、无法核实和真实换号，检查 H073、H079、H114 及临时值零回写。</p>
 <p><b>INT-044</b>　<a href="F18.html#F18-003">F18-003</a>、<a href="F18.html#F18-027">F18-027</a>、<a href="F18.html#F18-114">F18-114</a>、<a href="W19.html#W19-022">W19-022</a>、<a href="W19.html#W19-274">W19-274</a><br>014 局部受限四组各 6/6。015 B/D 撤权再入 12 次不符合旧预期。补测真实撤权、主动关闭、恢复权限、同号跨目标及零额外写入，页面隐藏不能证明存储已清。</p>

@@ -6,6 +6,7 @@ import { loggedIn } from './logged-in.mjs'
 import {
   assertAsyncDismissal,
   assertChoiceCards,
+  presentQuestions,
   assertDismissalReceipts,
   assertLastRowWithQuestions,
   assertQuestionCards,
@@ -450,3 +451,74 @@ for (const outcome of [
     })
   })
 }
+
+for (const coalesced of [false, true])
+  test('INT-002/047: a new signed question follows an empty detail, delayed index ' + coalesced, () =>
+    withWorkspaceFixture(async (ctx) => {
+      const { page, controls, sessionRow, windowWrites, commandWrites, versions } = ctx
+      page.setDefaultTimeout(8000)
+      ctx.updateAttention(false, undefined, false)
+      await loginWorkspace(ctx)
+      const dock = page.locator('.interaction-dock')
+      const close = dock.getByRole('button', { name: '关闭异步提问', exact: true })
+      const index = '**/targets/east/pending'
+      const emptyRead = Promise.withResolvers()
+      const gate = Promise.withResolvers()
+      const question = (text, version) => {
+        const [request] = presentQuestions(
+          ctx,
+          [{ id: 'fixed', question: text, isOther: true, options: [] }],
+          false,
+          true,
+        )
+        Object.assign(request, {
+          responseDisabled: true,
+          contextVersion: null,
+          dismissVersion: version.repeat(64),
+        })
+      }
+      question('第一版范围', 'a')
+      await dock.getByText('第一版范围', { exact: true }).waitFor()
+      await page.route(index, async (route) => {
+        if (controls.windowFixtures.east.length) return route.fallback()
+        const revision = versions.east.revision
+        emptyRead.resolve()
+        await gate.promise
+        await route.fulfill({
+          json: { targetId: 'east', epoch: versions.east.epoch, revision, complete: true, items: [] },
+        })
+      })
+      const emptyDetail = page.waitForResponse(
+        async (r) => r.url().endsWith('/shared/interactions') && (await r.json()).pending.length === 0,
+      )
+      try {
+        await close.click()
+        await Promise.all([emptyDetail, emptyRead.promise])
+        await dock.waitFor({ state: 'detached' })
+        assert.equal(windowWrites.length, 1)
+        if (!coalesced) {
+          gate.resolve()
+          await sessionRow('项目 A').locator('.red-dot.big').waitFor({ state: 'detached' })
+        }
+        question('第二版范围', 'b')
+      } finally {
+        gate.resolve()
+      }
+      await dock.getByText('第二版范围', { exact: true }).waitFor()
+      assert.equal(await dock.getByText('第一版范围', { exact: true }).count(), 0)
+      assert.equal(windowWrites.length, 1)
+      await Promise.all([
+        page.waitForResponse('**/east/threads/shared/interactions/card-fixed/responses'),
+        close.click(),
+      ])
+      await dock.waitFor({ state: 'detached' })
+      assert.deepEqual(
+        windowWrites.map(({ body }) => [body.dismiss, body.contextVersion]),
+        [
+          [true, 'a'.repeat(64)],
+          [true, 'b'.repeat(64)],
+        ],
+      )
+      assert.deepEqual(commandWrites, [])
+    }),
+  )

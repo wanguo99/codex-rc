@@ -346,7 +346,7 @@ export function useTranscriptReader(
   function forget(scope: SessionRef) {
     cache.forget(scope)
     if (!selected.value || key(scope) !== key(selected.value)) return
-    awaitingVerification = controlCurrent = false
+    awaitingVerification = controlCurrent = inputVerified.value = false
   }
   // Require the existing control read and fresh environment configuration.
   // An independent successful history read can display its own page immediately.

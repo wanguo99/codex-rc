@@ -2112,3 +2112,108 @@ for (const order of ['late', 'synchronized', 'detached']) {
       }, viewport),
   )
 }
+
+for (const kind of [
+  'update',
+  'regenerate',
+  'clarification',
+  'steer ended',
+  'turn replaced',
+  'new input only',
+  'new reply only',
+]) {
+  test('Plan: verified control after a late ' + kind + ' receipt keeps the request on its turn', () =>
+    withWorkspaceFixture(async (ctx) => {
+      const { page, controls, versions } = ctx
+      const steering = ['update', 'regenerate', 'steer ended', 'turn replaced'].includes(kind)
+      const activeTurnId = steering ? 'fixture-active' : null
+      const status = steering ? 'active' : 'idle'
+      const nextTurn = kind === 'turn replaced' ? 'peer' : kind === 'steer ended' ? null : activeTurnId
+      const inputVersion = 'a'.repeat(64)
+      const original = {
+        status,
+        activeTurnId,
+        inputVersion,
+        serialMessages: true,
+        lastAgentVersion: 'c'.repeat(64),
+      }
+      controls.controlStatusOverride = original
+      // The catalog may still show idle while H086 has already verified a running turn.
+      const { plan, planDialog, input, sections, update, writes } = await mount(ctx, {
+        thread: { planReportId: '1'.repeat(32) },
+      })
+      if (steering) plan.plan = { turnId: activeTurnId, steps: [{ step: '保留步骤', status: 'inProgress' }] }
+      await button(page.locator('.chat-header'), '工作计划').tap()
+      const request = button(planDialog, '更新计划')
+      const regenerate = button(planDialog, '重新生成计划')
+      const sent = []
+      const release = Promise.withResolvers()
+      await page.route(base + '/messages', async (route) => {
+        const body = route.request().postDataJSON()
+        sent.push(body)
+        await release.promise
+        await route.fulfill({
+          json: {
+            targetId: 'east',
+            epoch: versions.east.epoch,
+            threadId: 'shared',
+            operationId: body.operationId,
+            action: 'message',
+            state: 'confirmed',
+            reviewed: false,
+            updatedAt: 1,
+            accepted: true,
+          },
+        })
+      })
+      try {
+        if (kind === 'regenerate') page.once('dialog', (dialog) => dialog.accept())
+        const [post] = await Promise.all([
+          page.waitForRequest(base + '/messages'),
+          (kind === 'regenerate' ? regenerate : request).tap(),
+        ])
+        const body = post.postDataJSON()
+        assert.equal(body.expectedTurnId, activeTurnId)
+        assert.equal(body.inputVersion, inputVersion)
+        assert.ok(!body.followCurrent && body.text.includes('update_plan'))
+        await planDialog.getByText('正在发送计划请求').waitFor()
+        controls.controlStatusOverride = {
+          ...original,
+          status: nextTurn ? 'active' : 'idle',
+          activeTurnId: nextTurn,
+          inputVersion: kind === 'new reply only' ? inputVersion : 'b'.repeat(64),
+          lastAgentVersion: kind === 'new input only' ? original.lastAgentVersion : 'd'.repeat(64),
+        }
+        const [postflight] = await Promise.all([page.waitForResponse(base + '/control'), release.resolve()])
+        assert.equal((await postflight.json()).thread.activeTurnId, nextTurn)
+      } finally {
+        release.resolve()
+      }
+      const ended = planDialog.getByText(/本轮已结束，未收到/)
+      if (kind === 'turn replaced') {
+        await planDialog.locator('.plan-request:enabled').waitFor()
+        assert.equal(await ended.count(), 0)
+        assert.deepEqual(sections, ['plan'])
+      } else if (kind === 'clarification' || kind === 'steer ended') {
+        await ended.waitFor()
+        await planDialog.locator('.plan-request:enabled').waitFor()
+        assert.deepEqual(sections, ['plan', 'plan'])
+      } else {
+        await planDialog.getByText(/等待 Codex 上报/).waitFor()
+        await button(planDialog, '刷新').tap()
+        await planDialog.getByText('正在处理…').waitFor({ state: 'hidden' })
+        assert.equal(await ended.count(), 0)
+        assert.ok(await request.isDisabled())
+        if (steering) {
+          assert.ok(await regenerate.isDisabled())
+          update({ planReportId: '2'.repeat(32) })
+          await planDialog.getByText(/阶段和进度未变/).waitFor()
+          await planDialog.locator('.plan-request:enabled').waitFor()
+        }
+      }
+      assert.equal(sent.length, 1)
+      assert.deepEqual(writes, [])
+      assert.equal(await input.inputValue(), draft)
+    }, viewport),
+  )
+}

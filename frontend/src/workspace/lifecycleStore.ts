@@ -16,7 +16,7 @@ import {
 } from '../domain/lifecycle'
 import { scopeKey, type EnvironmentScope, type IdentityContext, type SessionRef } from '../domain/scope'
 import { useOperationJournal, type WaitingOperation } from './operationJournal'
-import { useReceiptChecks } from './receiptChecks'
+import { receiptKey, useReceiptChecks } from './receiptChecks'
 
 export class PriorLifecycleOperationError extends Error {
   constructor() {
@@ -55,14 +55,12 @@ export function useLifecycle(
   currentScope: (target: string) => EnvironmentScope | undefined,
 ) {
   const journal = useOperationJournal(identity, 'lifecycle')
-  const { pendingFor, record, operationHistory } = journal
+  const { pendingFor, pendingEntry, record, operationHistory } = journal
   const busy = ref(false)
   const lifetime = new AbortController()
   const checks = useReceiptChecks()
   const batches = ref(new Map<string, BatchReceipt>())
   const available = (scope: EnvironmentScope) => !lifetime.signal.aborted && authorized(scope) && writeReady()
-  const pendingEntry = (subject: LifecycleSubject, id: string) =>
-    pendingFor(subject).find((item) => sameOperationId(item.id, id))
 
   function reviewKnown(subject: LifecycleSubject, result: LifecycleRecord) {
     const origin = result.action === 'create' ? { target: subject.target, threadId: null } : subject
@@ -78,7 +76,7 @@ export function useLifecycle(
         item.reviewed = result.reviewed
       }
     }
-    if (settled) checks.cancel(operationKey(result.id))
+    if (settled) checks.cancel(receiptKey(origin, result.id))
     return settled
   }
   function checkLater(
@@ -90,7 +88,7 @@ export function useLifecycle(
     if (!epoch) return
     const eligible = () => available({ target, epoch }) && !!pendingEntry(entry, id)
     checks.start(
-      operationKey(id),
+      receiptKey(entry, id),
       eligible,
       async (signal) => {
         const result = await adapter.readLifecycleOperation(entry, id, signal)
