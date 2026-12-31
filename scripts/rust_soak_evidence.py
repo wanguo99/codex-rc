@@ -11,7 +11,7 @@ import subprocess
 import time
 from uuid import UUID
 
-from rust_build_source import digest, validate
+from rust_build_source import digest, matrix_package, validate
 from soak_evidence import DeliveryLedger as BaseLedger, check_coverage
 
 DAY = 86400
@@ -34,7 +34,8 @@ def tree_digest(root, files):
     return total.hexdigest()
 
 
-def build_context(binary, dist):
+def build_context(binary, dist, *, matrix_source=None):
+    expected = matrix_package(binary, dist, matrix_source) if matrix_source else None
     result = subprocess.run(
         [binary, "--package-info"], capture_output=True, timeout=8, stdin=subprocess.DEVNULL
     )
@@ -52,8 +53,12 @@ def build_context(binary, dist):
             and info["coreSessionsOnly"] is True,
             "Expected Linux x64 Rust v2",
         )
-        if any(info.get(k) is not None for k in ("rustCommit", "webCommit", "buildProfile")):
+        if expected is None and any(
+            info.get(k) is not None for k in ("rustCommit", "webCommit", "buildProfile")
+        ):
             validate(info, info["rustCommit"], info["buildProfile"])
+    if expected is not None:
+        require(info == expected, "Matrix binary report differs from the attested report")
     return dict(
         package=info,
         **input_digests(binary, dist),
@@ -99,6 +104,10 @@ def input_digests(binary, dist):
 def require_source(build):
     info = build["package"]
     validate(info, info["rustCommit"], info["buildProfile"])
+    require_host(build)
+
+
+def require_host(build):
     require(
         build["system"] == "Linux"
         and build["machine"] == "x86_64"

@@ -23,8 +23,9 @@ from time import monotonic, sleep
 from unittest.mock import patch
 from uuid import uuid4
 
+from rust_build_source import MATRIX_FILES, matrix_option
 from rust_soak_container import ROOT, isolated, mount, node_modules, scratch_parent, worker
-from rust_soak_evidence import build_context, require, require_source
+from rust_soak_evidence import build_context, require, require_host, require_source
 
 
 def assets(url, cert, dist, password, browser):
@@ -207,8 +208,15 @@ def probe(args):
                 },
             ),
         ):
-            build = build_context(args.binary, args.dist)
-            require_source(build)
+
+            def context():
+                return build_context(args.binary, args.dist, matrix_source=args.matrix_source)
+
+            build = context()
+            if args.matrix_source:
+                require_host(build)  # context() already verified both sources against the pinned evidence.
+            else:
+                require_source(build)
             checks = []
             if Path("/peer/ports").is_file():
                 asyncio.run(asyncio.wait_for(proxies(args, root), 40))
@@ -223,7 +231,7 @@ def probe(args):
                 not rust_contract.issues and not rust_contract.placeholders and rust_contract.checked,
                 "Unverified v2 operation",
             )
-            require(build == build_context(args.binary, args.dist), "Input changed during probe")
+            require(build == context(), "Input changed during probe")
             return dict(
                 system=platform.system(),
                 machine=platform.machine(),
@@ -310,6 +318,11 @@ def run(args):
 
     def check(cmd, inputs, image, flags, browser=False):
         options = []
+        if args.matrix_source:
+            for name in MATRIX_FILES:
+                path = args.binary.with_name(name)
+                require(not path.is_symlink(), "Linked matrix evidence")
+                inputs.extend(mount(path, "/" + name))
         if browser:
             options = [
                 *mount(ROOT / ".local/verify/browser", "/browser"),
@@ -331,6 +344,7 @@ def run(args):
                 "--dist",
                 "frontend/dist",
                 *(["--browser"] if browser else []),
+                *(["--matrix-source", *args.matrix_source] if args.matrix_source else []),
             ],
             timeout=145,
         )
@@ -352,6 +366,7 @@ def main():
     parser.add_argument("binary", type=Path)
     parser.add_argument("--dist", required=True, type=Path)
     parser.add_argument("--browser", action="store_true")
+    matrix_option(parser)
     args = parser.parse_args()
     print(json.dumps(run(args), sort_keys=True))
 

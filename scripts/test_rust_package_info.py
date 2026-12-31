@@ -6,6 +6,7 @@ from hashlib import sha256
 from pathlib import Path
 import re
 
+from rust_build_source import matrix_option, matrix_package
 from test_rust_key_status import check, command, isolated
 
 
@@ -18,9 +19,13 @@ def main():
     parser.add_argument("binary", type=Path)
     parser.add_argument("--dist", type=Path, required=True)
     parser.add_argument("--previous-assets", type=Path)
+    matrix_option(parser)
     args = parser.parse_args()
+    if args.matrix_source and args.previous_assets:
+        parser.error("matrix builds do not carry previous assets")
     binary = args.binary.resolve(strict=True)
     dist = args.dist.resolve(strict=True)
+    expected = matrix_package(binary, dist, args.matrix_source) if args.matrix_source else None
     repo = Path(__file__).resolve().parents[1]
     with isolated() as root, chdir(root):
         decoy = root / "frontend/dist"
@@ -29,7 +34,10 @@ def main():
         initial = set(root.rglob("*"))
         info = command(binary, "--package-info")
         check(info["version"] == "0.0.4" and info["webVersion"] == "0.0.5", "versions")
-        check(info["commit"] == info["rustCommit"] == info["webCommit"], "source")
+        if expected is None:
+            check(info["commit"] == info["rustCommit"] == info["webCommit"], "source")
+        else:
+            check(info == expected, "matrix package report differs from the attested report")
         check(re.fullmatch("[0-9a-f]{40}", info["commit"]), "full commit")
         check(info["schemaVersion"] == 25 and info["apiVersion"] == 2, "schema")
         check(info["buildProfile"] in ("build", "package", "update"), "candidate profile")

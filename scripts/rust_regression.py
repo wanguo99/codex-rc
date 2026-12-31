@@ -15,6 +15,8 @@ import sys
 import tempfile
 from time import monotonic
 
+from rust_build_source import MATRIX_FILES, matrix_option, matrix_package
+
 ROOT = Path(__file__).resolve().parent.parent
 SUITES = """
 extended_window durable_recovery recovery_schedule retry_authority active_catalog start_claim
@@ -72,7 +74,7 @@ OPTIONS = {
 }
 
 
-def run(name, binary, frontend, browsers, output):
+def run(name, binary, frontend, browsers, output, matrix_source=None):
     start = monotonic()
     with tempfile.TemporaryDirectory() as private:
         scratch = Path(private)
@@ -129,9 +131,13 @@ def run(name, binary, frontend, browsers, output):
                     scratch,
                     "--chdir",
                     ROOT,
-                    "--",
                 ]
             )
+            if matrix_source and name == "package_info":
+                for filename in MATRIX_FILES:
+                    path = binary.with_name(filename)
+                    prefix.extend(["--ro-bind", path, path])
+            prefix.append("--")
             frontend = ROOT / "frontend"
         args = [binary]
         if name in {"accounts", "tickets"}:
@@ -139,6 +145,8 @@ def run(name, binary, frontend, browsers, output):
         if name not in {"audit", "reads", "startup"}:
             args.extend(["--dist", frontend / "dist"])
         args.extend(OPTIONS.get(name, ()))
+        if matrix_source and name in {"package_info", "platform_package"}:
+            args.extend(["--matrix-source", *matrix_source])
         command = [
             *prefix,
             sys.executable,
@@ -167,6 +175,7 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--jobs", type=int, default=6)
     parser.add_argument("--suite", action="append", choices=SUITES)
+    matrix_option(parser)
     args = parser.parse_args()
     names = args.suite or SUITES
     if sys.platform != "linux" or not os.geteuid() or not __debug__:
@@ -184,13 +193,16 @@ def main():
     browsers = args.browsers.resolve(strict=True)
     if not (frontend / "dist/index.html").is_file() or not (frontend / "node_modules").is_dir():
         parser.error("provide a built copy of the original frontend")
+    if args.matrix_source:
+        matrix_package(binary, frontend / "dist", args.matrix_source)
     with binary.open("rb") as source:
         print("Candidate", file_digest(source, "sha256").hexdigest(), flush=True)
     args.output.mkdir(mode=0o700, parents=True, exist_ok=False)
     failures = []
     with ThreadPoolExecutor(max_workers=args.jobs) as executor:
         futures = {
-            executor.submit(run, name, binary, frontend, browsers, args.output): name for name in names
+            executor.submit(run, name, binary, frontend, browsers, args.output, args.matrix_source): name
+            for name in names
         }
         for index, future in enumerate(as_completed(futures), 1):
             name = futures[future]
@@ -202,6 +214,8 @@ def main():
             if code:
                 failures.append(name)
             print(f"{index}/{len(names)} {name} exit={code} seconds={elapsed:.1f}", flush=True)
+    if args.matrix_source:
+        matrix_package(binary, frontend / "dist", args.matrix_source)
     if failures:
         raise SystemExit("Failed suites: " + " ".join(sorted(failures)))
 

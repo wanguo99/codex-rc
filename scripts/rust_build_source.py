@@ -22,11 +22,71 @@ def digest(path):
         return file_digest(file, "sha256").hexdigest()
 
 
-def load(path):
+def load(path, *, expected=None):
     check(stat.S_ISREG(path.lstat().st_mode) and path.stat().st_size <= 65536, "Invalid build metadata")
-    value = json.loads(path.read_bytes())
+    raw = path.read_bytes()
+    if expected is not None:
+        check(sha256(raw).hexdigest() == expected, "Build metadata digest mismatch")
+    value = json.loads(raw)
     check(isinstance(value, dict), "Invalid build metadata")
     return value
+
+
+MATRIX_FILES = ("build-evidence.json", "package-info.json")
+
+
+def matrix_option(parser):
+    parser.add_argument(
+        "--matrix-source",
+        nargs=3,
+        metavar=("RUST_COMMIT", "WEB_COMMIT", "EVIDENCE_SHA256"),
+        help="Test a pinned C/D build. Supply both expected commits and the independently verified "
+        "SHA-256 of the adjacent backend/build-evidence.json.",
+    )
+
+
+def matrix_package(binary, dist, pins):
+    """Bind the two matrix fixtures to the verified C/D run, never a release or predecessor."""
+    from build.artifacts import manifest
+    from build.rust_archive import check_package
+
+    rust, web, expected = pins
+    check(re.fullmatch("[0-9a-f]{64}", expected), "Missing matrix evidence digest")
+    evidence = load(binary.with_name("build-evidence.json"), expected=expected)
+    report = evidence["packageInfoSha256"]
+    check(re.fullmatch("[0-9a-f]{64}", report), "Missing package digest")
+    info = load(binary.with_name("package-info.json"), expected=report)
+    assets = manifest(dist.resolve(strict=True))
+    check_package(info, rust, web, assets["sha256"], len(assets["files"]))
+    # The integration checkout assembles pinned trees over the framework commit.
+    # Its dirty flag is expected only here, after verifying a separately pinned receipt.
+    sources = evidence["sources"]
+    frontend = "rust-frontend" if "rust-frontend" in sources else "frontend"
+    profile = "config-rust-backend-" + ("rust-frontend" if frontend == "rust-frontend" else "origin-frontend")
+    check(
+        evidence["profile"] == profile
+        and evidence["buildProfile"] == info["buildProfile"] == "build"
+        and evidence["dirty"] is True
+        and evidence.get("trackedSourceModified", False) is False
+        and evidence.get("release", False) is False
+        and evidence["sourceCommit"] == rust
+        and evidence["webCommit"] == web
+        and sources == {"rust-backend": evidence["backend"], frontend: evidence["frontend"]}
+        and evidence["frontendSha256"] == assets["sha256"]
+        and evidence["binaryBytes"] == binary.stat().st_size
+        and evidence["binarySha256"] == digest(binary),
+        "Mismatched matrix evidence",
+    )
+    for name, path, commit in (("rust-backend", "rust", rust), (frontend, frontend, web)):
+        source = sources[name]
+        check(
+            source["path"] == path
+            and source["commit"] == commit
+            and re.fullmatch("[0-9a-f]{40}", source["tree"])
+            and re.fullmatch("[0-9a-f]{64}", source["digest"]),
+            "Mismatched matrix source",
+        )
+    return info
 
 
 def validate(info, commit, mode):
