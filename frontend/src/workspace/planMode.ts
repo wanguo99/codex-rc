@@ -7,7 +7,12 @@ import type { useCommands } from './commandStore'
 
 const introduction = '这条会话的其他客户端也会切到 Plan。直接发消息讨论，确认方案后再开始开发。'
 
-export type ModeSwitch = { enabled: boolean; changing: boolean; toggle: () => void }
+export type ModeSwitch = {
+  snapshot: CommandControl | null
+  enabled: boolean
+  changing: boolean
+  toggle: () => void
+}
 
 export type PlanRequest = 'steps' | 'proposal'
 
@@ -181,6 +186,7 @@ export function usePlanMode(
   const control = computed<ModeSwitch>(() => {
     const scope = selected.value
     return {
+      snapshot: commands.control.value,
       enabled: enabled.value,
       changing: changing.value,
       toggle() {

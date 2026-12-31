@@ -609,11 +609,12 @@ const commands = useCommands(
     if (!sent) schedule()
   },
   (record, subject) => {
-    if (operationSettled(record)) resolveInteraction(record)
+    if (operationSettled(record)) resolveInteraction(record, subject)
     updateMessage(record, subject)
   },
   lifecycleScopeAvailable,
   previewAnswer,
+  reader.forget,
 )
 const planMode = usePlanMode(
   commands,

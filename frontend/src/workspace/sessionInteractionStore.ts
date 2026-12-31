@@ -323,9 +323,9 @@ export function useSessionInteractions(options: Options) {
   }
   const responses = reactive(new Map<string, ResponseState>())
   // Only a terminal receipt for this exact submission can release its lock.
-  function resolveInteraction(result: CommandRecord) {
+  function resolveInteraction(result: CommandRecord, subject: SessionRef) {
     for (const [key, state] of responses) {
-      if (state.operationId !== result.id) continue
+      if (state.operationId !== result.id || rowKey(state.scope) !== rowKey(subject)) continue
       if (result.state === 'confirmed') state.state = 'confirmed'
       else if (result.state === 'rejected' || (result.state === 'unknown' && result.reviewed)) {
         responses.delete(key)
@@ -352,25 +352,20 @@ export function useSessionInteractions(options: Options) {
       : null
   }, verifyInteraction)
   watch(pending, (indices) => {
-    for (const [key, { scope, request }] of drafts) {
+    function retained(scope: SessionRef, key: string, keepMissing: boolean) {
       const index = indices.find(({ target, epoch }) => target === scope.target && epoch === scope.epoch)
-      if (
-        !index ||
-        (index.complete &&
-          !index.items.some(
-            (item) => item.threadId === scope.threadId && item.pendingKeys.includes(request.key),
-          ))
+      if (!index) return keepMissing
+      return (
+        !index.complete ||
+        index.items.some((item) => item.threadId === scope.threadId && item.pendingKeys.includes(key))
       )
-        drafts.delete(key)
     }
-    for (const [key, { scope, request }] of responses) {
-      const index = indices.find(({ target, epoch }) => target === scope.target && epoch === scope.epoch)
-      if (
-        index?.complete &&
-        !index.items.some((item) => item.threadId === scope.threadId && item.pendingKeys.includes(request))
-      )
-        responses.delete(key)
-    }
+    // Only a complete index can settle a response lock. Drafts can also
+    // be discarded when their target disappears.
+    for (const [key, { scope, request }] of drafts)
+      if (!retained(scope, request.key, false)) drafts.delete(key)
+    for (const [key, { scope, request }] of responses)
+      if (!retained(scope, request, true)) responses.delete(key)
   })
 
   function recordCheck(read: PendingRead, retrying = false) {

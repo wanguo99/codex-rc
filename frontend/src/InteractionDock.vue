@@ -14,7 +14,7 @@ import InteractionPanel from './InteractionPanel.vue'
 import { restoreControl, revealInteractionOption } from './interactionFocus'
 import PendingCard from './PendingCard.vue'
 import { ApiError } from './api'
-import { interactionKey, sessionKey, type SessionRef } from './domain/scope'
+import { interactionKey, sessionRefKey as keyOf, type SessionRef } from './domain/scope'
 import type { Answer, Pending } from './domain/session'
 import type { CommandRecord, OperationState } from './domain/operation'
 import { createFrameScheduler, observeViewport, viewportBounds } from './viewport'
@@ -73,7 +73,6 @@ type Group = {
   lastReadAt: number
   lastStatus: RequestScopeStatus
 }
-const keyOf = ({ target, epoch, threadId }: SessionRef) => sessionKey(target, epoch, threadId)
 const groups = reactive(new Map<string, Group>())
 const hidden = reactive(new Set<string>())
 const reads = new Map<string, AbortController>()
@@ -108,7 +107,12 @@ const windows = computed(() =>
       const key = keyOf(group.source.scope)
       // Automatic banners appear as a complete card, not a temporary header
       // followed by another mounted panel when the verified snapshot arrives.
-      if (!group.snapshot && group.automatic && !group.error) return []
+      if (
+        group.automatic &&
+        !group.error &&
+        (!group.snapshot || (group.snapshot.complete && !group.snapshot.needsAttention))
+      )
+        return []
       return hidden.has(key) ? [] : [{ group, key, request: undefined }]
     }
     return requests.flatMap((request) => {
@@ -430,21 +434,18 @@ async function submitAnswer(group: Group, request: Pending, value: Answer) {
   } finally {
     submitting.value = null
     if (groups.get(groupKey) === group) {
-      group.refresh =
-        !confirmed ||
-        activeRequests(group) ||
-        group.source.keys.some((requestKey) => !hidden.has(interactionKey(scope, requestKey)))
+      group.refresh = !confirmed || activeRequests(group) || visibleKeys(group.source)
       group.urgent = group.refresh
     }
     pump()
   }
 }
 
+function visibleKeys({ scope, keys }: RequestSource) {
+  return keys.some((key) => !hidden.has(interactionKey(scope, key)))
+}
 function activeRequests(group: Group) {
-  const source = group.source
-  return (group.snapshot?.pending ?? source.keys.map((key) => ({ key }))).some(
-    ({ key }) => !hidden.has(interactionKey(source.scope, key)),
-  )
+  return group.snapshot?.pending.some(({ key }) => !hidden.has(interactionKey(group.source.scope, key)))
 }
 function pump() {
   clearTimeout(refreshTimer)
@@ -509,15 +510,19 @@ async function load(key: string, group: Group) {
         const id = interactionKey(scope, item.key)
         restoreFocus(id)
         removeDeferred(id)
-        hide(id)
+        hidden.delete(id)
         group.notices.delete(item.key)
         group.windowErrors.delete(item.key)
         group.drafts.delete(item.key)
       }
     }
     if (!snapshot.needsAttention && !snapshot.pending.length) {
-      for (const requestKey of group.source.keys) hide(interactionKey(scope, requestKey))
-      remove(group, true)
+      // An empty detail can overtake the matching index. Retire the old
+      // cards without hiding their IDs. Keep the group dormant until the
+      // index either removes it or announces a revision worth reading.
+      if (group.snapshot?.pending.length) emit('resolved')
+      updateSnapshot(group, snapshot)
+      group.automatic = group.mustVerify = true
     } else {
       for (const item of snapshot.pending) {
         const previous = group.snapshot?.pending.find((request) => request.key === item.key)
@@ -616,7 +621,7 @@ function sync() {
       const visible =
         activeRequests(group) ||
         (!hidden.has(keyOf(source.scope)) && !group.snapshot?.pending.length) ||
-        source.keys.some((requestKey) => !hidden.has(interactionKey(source.scope, requestKey)))
+        visibleKeys(source)
       if ((keysChanged || source.revision !== group.source.revision) && visible) {
         group.refresh = true
         if (keysChanged) {
@@ -638,7 +643,7 @@ function sync() {
         showWindow(source) &&
         !groups.has(keyOf(source.scope)) &&
         props.status(source.scope) === 'ready' &&
-        source.keys.some((key) => !hidden.has(interactionKey(source.scope, key))),
+        visibleKeys(source),
     )
     // A modal layout query is necessary only before opening a new window,
     // not on every unrelated transcript or usage revision.

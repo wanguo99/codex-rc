@@ -1,5 +1,10 @@
 import { onBeforeUnmount } from 'vue'
 import { ApiError } from '../api'
+import { operationKey } from '../domain/operation'
+import type { SessionLink } from '../domain/scope'
+
+export const receiptKey = ({ target, threadId }: SessionLink, id: string) =>
+  JSON.stringify([target, threadId, operationKey(id)])
 
 const delays = [1000, 3000, 8000, 20000]
 

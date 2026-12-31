@@ -1,5 +1,7 @@
 # Codex RC 产品功能清单
 
+[联调 017 · 原版六项 P1 修复](reports/verification.md#p1-017)
+
 **2027-01-01 联调 017**　[13 条确认规则、3 项交付策略与待验范围](reports/verification.md#rules-017)。继续使用原版入口，新版 Web 与 Rust 分步评估。
 
 **INT-054**　`610d865a` 区分上传确认前的普通刷新与点击后的逐件复核，补记 H086 的直接读取和目录版本签发。 [专项结果与限制](reports/verification.md#int-054-preflight)
