@@ -2,8 +2,11 @@
 import { computed, ref } from 'vue'
 import type { useTranscriptReader } from './transcriptStore'
 const props = defineProps<{ reader: ReturnType<typeof useTranscriptReader> }>()
-const percent = computed(() => Math.round(props.reader.progress.value ?? 0) + '%')
+const roundedProgress = computed(() => Math.round(props.reader.progress.value ?? 0))
 const dragging = ref(false)
+function seek(percent: number) {
+  props.reader.seek(Math.min(100, Math.max(0, percent)))
+}
 function scrub(e: PointerEvent) {
   const track = e.currentTarget as HTMLElement
   if (e.type === 'pointerdown') {
@@ -13,12 +16,10 @@ function scrub(e: PointerEvent) {
   }
   if (!track.hasPointerCapture(e.pointerId)) return
   const rect = track.getBoundingClientRect()
-  props.reader.seek(
-    Math.min(100, Math.max(0, (100 * (e.clientY - rect.top - 7)) / Math.max(1, rect.height - 14))),
-  )
+  seek((100 * (e.clientY - rect.top - 7)) / Math.max(1, rect.height - 14))
 }
 function step(delta: number) {
-  props.reader.seek(Math.max(0, Math.min(100, (props.reader.progress.value ?? 0) + delta)))
+  seek((props.reader.progress.value ?? 0) + delta)
 }
 </script>
 <template>
@@ -36,13 +37,11 @@ function step(delta: number) {
       tabindex="0"
       aria-label="当前回复阅读进度"
       aria-orientation="vertical"
-      :aria-valuenow="Math.round(reader.progress.value)"
-      :aria-valuetext="percent"
+      :aria-valuenow="roundedProgress"
+      :aria-valuetext="roundedProgress + '%'"
       :style="{ '--progress': reader.progress.value + '%' }"
-      @keydown.up.stop.prevent="step(-1)"
-      @keydown.down.stop.prevent="step(1)"
-      @keydown.left.stop.prevent="step(-1)"
-      @keydown.right.stop.prevent="step(1)"
+      @keydown.up.left.stop.prevent="step(-1)"
+      @keydown.down.right.stop.prevent="step(1)"
       @keydown.home.stop.prevent="reader.seek(0)"
       @keydown.end.stop.prevent="reader.seek(100)"
       @pointerdown.stop.prevent="scrub"
@@ -50,7 +49,7 @@ function step(delta: number) {
       @lostpointercapture="dragging = false"
     >
       <div>
-        <output aria-hidden="true">{{ percent }}</output>
+        <output aria-hidden="true">{{ roundedProgress }}%</output>
       </div>
     </div>
     <button
@@ -155,6 +154,13 @@ function step(delta: number) {
   }
   .reply-track {
     inset-block: 0;
+  }
+}
+/* Below two button heights both actions share one row, including 99+ unread. */
+@container jumps (height < 80px) {
+  .transcript-jumps button {
+    padding-inline: 5px;
+    gap: 3px;
   }
 }
 .reply-track > div {

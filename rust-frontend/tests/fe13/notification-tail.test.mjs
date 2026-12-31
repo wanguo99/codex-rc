@@ -111,14 +111,25 @@ async function jumpAtEdge(page, slider, button, hasTouch, nearStart) {
   await page.getByRole('button', { name: '跳到最新消息' }).focus()
   await page.keyboard.press('Shift+Tab')
   assert.ok(await slider.evaluate((el) => el.matches(':focus-visible')))
-  await slider.press(nearStart ? 'Home' : 'End')
-  await slider.and(page.locator(`[aria-valuenow="${nearStart ? 0 : 100}"]`)).waitFor()
-  await slider.press(nearStart ? 'ArrowDown' : 'ArrowUp')
+  const at = (value) => slider.and(page.locator(`[aria-valuenow="${value}"]`)).waitFor()
+  const limit = nearStart ? 0 : 100
   const value = nearStart ? 1 : 99
-  await slider.and(page.locator(`[aria-valuenow="${value}"]`)).waitFor()
+  const outward = nearStart ? 'ArrowLeft' : 'ArrowRight'
+  await slider.press(nearStart ? 'Home' : 'End')
+  await at(limit)
+  await slider.press(outward)
+  await slider.evaluate(() => new Promise(requestAnimationFrame))
+  await at(limit)
+  await slider.press(nearStart ? 'ArrowRight' : 'ArrowLeft')
+  await at(value)
+  await slider.press(outward)
+  await at(limit)
+  await slider.press(nearStart ? 'ArrowDown' : 'ArrowUp')
+  await at(value)
   const label = slider.locator('output')
   await label.waitFor()
   assert.equal(await label.innerText(), value + '%')
+  assert.equal(await slider.getAttribute('aria-valuetext'), value + '%')
   assert.ok(await slider.evaluate((el) => el.matches(':focus-visible')))
   const edge = await button.evaluate(
     (el, output) => {
@@ -141,7 +152,25 @@ async function jumpAtEdge(page, slider, button, hasTouch, nearStart) {
   await button.waitFor({ state: 'detached' })
 }
 
-for (const [width, height, hasTouch] of [
+async function showUnreadCount(controls, latest) {
+  // Stay within the 30-item live frame limit. Each subsequent snapshot
+  // overlaps the last one by one message, which must not be counted twice.
+  const messages = Array.from({ length: 100 }, (_, index) => ({
+    id: 'unread-' + index,
+    type: 'userMessage',
+    text: '另一端的消息 ' + index,
+  }))
+  for (const end of [25, 50, 75, 100]) {
+    const items = messages.slice(Math.max(0, end - 26), end)
+    sendLiveFrame(controls, end > 25, [{ id: 'turn', status: 'inProgress', items }])
+    const count = end === 100 ? '99+' : end
+    await latest.filter({ hasText: count + ' 条新消息' }).waitFor()
+  }
+}
+
+for (const [width, height, hasTouch, withUnread = false] of [
+  [320, 392, true, true],
+  [761, 392, false, true],
   [320, 450, true],
   [640, 360, true],
   [761, 460, false],
@@ -156,6 +185,8 @@ for (const [width, height, hasTouch] of [
         await loginWorkspace(ctx)
         await activate(ctx.sessionRow('项目 A').locator('.thread-row'))
         await controls.waitForLiveSelection('east', 'shared')
+        if (withUnread && !hasTouch)
+          await page.getByRole('separator', { name: '调整会话列表宽度' }).press('End')
         const chat = page.locator('.chat .transcript')
         const banner = page.locator('.interaction-window-stack .interaction-banner')
         await chat.getByText('项目 A 最近消息', { exact: true }).waitFor()
@@ -232,6 +263,20 @@ for (const [width, height, hasTouch] of [
         await chat.dispatchEvent(hasTouch ? 'touchmove' : 'wheel')
         await chat.evaluate((el) => (el.scrollTop -= 300))
         await latest.waitFor()
+        if (withUnread) {
+          await showUnreadCount(controls, latest)
+          const area = await chat.boundingBox()
+          const first = await start.boundingBox()
+          const last = await latest.boundingBox()
+          if (!hasTouch) assert.ok(area.width <= 310)
+          assert.ok(last.x + last.width <= first.x, 'The two buttons must fit side by side')
+          for (const b of [first, last]) {
+            assert.ok(b.x >= area.x && b.x + b.width <= area.x + area.width, JSON.stringify({ area, b }))
+            assert.ok(b.y >= area.y && b.y + b.height <= area.y + area.height)
+          }
+          await reachable(page, start)
+          await reachable(page, latest)
+        }
         await jumpAtEdge(page, slider, start, hasTouch, true)
         const offset = await reply.evaluate(
           (el) => el.getBoundingClientRect().top - el.closest('.transcript').getBoundingClientRect().top,
