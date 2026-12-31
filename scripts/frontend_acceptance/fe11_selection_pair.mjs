@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { api, button, check, fixture, login, narrow, origin, pair, password } from './registry_fixture.mjs'
 import { until } from './interaction_pair.mjs'
 import { readerAccess } from './reader_fixture.mjs'
+import { heldResponse } from './held_response.mjs'
 const labels = ['alpha', 'beta']
 const exact = (root, text) => root.getByText(text, { exact: true })
 const paint = (entry) =>
@@ -10,7 +11,6 @@ const paint = (entry) =>
     const { backgroundColor, boxShadow } = getComputedStyle(el)
     return { backgroundColor, boxShadow, pinned: el.classList.contains('pinned') }
   })
-
 async function device(mobile, visit) {
   const readers = [readerAccess(), readerAccess()]
   const sessions = []
@@ -45,10 +45,10 @@ async function device(mobile, visit) {
           }
         }),
       )
-      const first = page.waitForResponse(api + 'targets')
+      const first = heldResponse(page.waitForResponse(api + 'targets'))
       await page.goto(origin)
       const { user, deviceId } = await login(page, 'admin', password, activate)
-      const targets = (await (await first).json()).items
+      const targets = (await (await first()).json()).items
       assert.equal(targets.length, 2)
       for (const [i, label] of labels.entries()) {
         const target = targets.find((t) => t.label === label).id

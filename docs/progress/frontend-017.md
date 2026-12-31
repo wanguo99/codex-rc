@@ -308,3 +308,22 @@ B 组首发后立即刷新与等待渲染后刷新各 6/6。导航取消、切�
 
 - Chromium 触摸模拟在 F16-011.cancel 失败，登录时已有两次文档安装和一次资源错误，取消前与四个响应到齐后都仍是两次安装。原组合再测三次，依次失败、通过、失败。两次失败的三个分段安装数也均为 2，额度读取两次，取消阶段没有重装。保留累计失败和登录前启动异常，未放宽守卫。
 - Firefox 双视口均在 11 个检查后等待新额度读取超时，原 10 秒外的重连对照各 16 项通过。桌面、触摸额度读取间隔分别为 38,833、38,871 ms。需联调核实导航事件和 W20-057 的限频适用范围。
+
+## 022 · INT-092、093 双端先导失败报告
+
+2027-01-01。对照[联调四组首次证据和独立诊断](https://github.com/wanguo99/codex-rc/blob/5da5857c15554dfb9b195d87e590dcb60093ac9b/docs/acceptance/022/paired.md)。原批 B selection 触摸组合无报告，D clients 触摸组合在首设备 H027、H028 失败后虽读到 200，未见登录提交。串行复测四场完成，不能确定首轮中止原因或推断第二设备出现故障。
+
+两个夹具在导航前订好 H045，登录函数在点击前等待身份读取。主操作提前失败时，关闭浏览器也会拒绝尚未被消费的等待。Node 可能在输出第一处失败前退出。新增 [held_response.mjs](../../scripts/frontend_acceptance/held_response.mjs) 在登记时接收完成或拒绝，在原读取点返回同一响应或抛出原异常。只修改选择、交互的首条 H045 和共用登录 H027，保留注册顺序、页面 10 秒、检查点及授权边界。产品资源没有变化。
+
+- B 用 `100b6b2e` 的 Python、`78e1ad2e` 的页面与合成 SSH。对原 `e13c0d84` 的两个入口在导航处注入相同异常，均退出 1，无报告。修订后仍退出 1，分别保留 start 第 49、122 行和 0 个检查点。另在登录动作处注入异常，均保留 login 第 98 行和退出 1。未记录认证数据或异常原文。
+- Chromium 正常桌面和第二端触摸模拟分别执行 `fe11_selection_pair.py` 各 6/6、`fe11_clients_pair.py` 各 15/15。核对双设备独立选择、重连、同键问题修订及撤下，四场均通过服务后置检查。
+- `node --unhandled-rejections=strict scripts/frontend_acceptance/test_fe12_pair_waits.mjs` 通过 5/5。含提前拒绝的同一错误、409 原对象及页面关闭不覆盖首错。FE11 差异、历史回放、FE13 回放及配对证据离线测试 68/68。保留冻结报告的摘要和行号。
+
+独立联调新批次需复审 `replay_trace.py` 的已核验清单及脚本依赖，保留旧批摘要和拒绝未知输入的检查。勿向已修订的脚本重复应用 `waits_022.py`。新输入应在 B、D 分别保留原顺序、提前失败和正常对照，仍需追查首个导航错误。以下是本轮 `scripts/frontend_acceptance/` 文件的 SHA-256。
+
+|文件|摘要|
+|---|---|
+|fe11_selection_pair.mjs|fcd05553dfbebde28ac1ff7f8ecef1a08ffa7dab46a1cf077c6c994c05858aa0|
+|interaction_pair.mjs|1336588a0755065b252368fa350838b24c712f820140996b5f5989d87ebc35bc|
+|registry_fixture.mjs|f51c8f48691c3fce72f4ac4469ed352693cc804c9317b1a6f6b3615b746b84e6|
+|held_response.mjs|38217771236ef17e6cd335865862bede2daf803424da4d6535112ee9a5239e2f|

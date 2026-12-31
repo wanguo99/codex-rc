@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
 import { json } from 'node:stream/consumers'
 import { engine, launchFixtureBrowser } from '../../frontend/tests/fixture-browser.mjs'
-
+import { heldResponse } from './held_response.mjs'
 const { port, mode, password, narrow, syntheticSSH } = await json(process.stdin)
 export { syntheticSSH }
 assert.ok(Number.isInteger(port) && port > 0 && port <= 65535 && ['python', 'rust'].includes(mode))
@@ -94,9 +94,9 @@ async function login(page, name, value, activate) {
   stage = 'login'
   await page.locator('#login-name').fill(name)
   await page.locator('#login-password').fill(value)
-  const ready = page.waitForResponse(auth + 'session')
+  const ready = heldResponse(page.waitForResponse(auth + 'session'))
   await activate(button(page, '登录'))
-  const session = await (await ready).json()
+  const session = await (await ready()).json()
   assert.ok(session.authenticated && session.user.username === name)
   await page.locator(session.mustChangePassword ? '.password-change-form' : '.workspace').waitFor()
   return session

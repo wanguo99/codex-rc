@@ -14,7 +14,7 @@ import {
   pair,
   check,
 } from './registry_fixture.mjs'
-
+import { heldResponse } from './held_response.mjs'
 const one = (list) => (list?.length === 1 ? list[0] : null)
 const token = (s) => /^[0-9a-f]{64}$/.test(s)
 const ids = new Set()
@@ -118,11 +118,11 @@ function client(touch, run) {
         if (r.url().endsWith('/interactions')) peer.details.push(r)
         if (r.url().endsWith('/pending')) peer.indices.push(r)
       })
-      const targets = page.waitForResponse(api + 'targets')
+      const targets = heldResponse(page.waitForResponse(api + 'targets'))
       await page.goto(origin)
       const session = await login(page, 'admin', password, activate)
       peer.device = session.deviceId
-      const target = one((await (await targets).json()).items)
+      const target = one((await (await targets()).json()).items)
       peer.target = target.id
       peer.base = api + 'targets/' + encodeURIComponent(target.id)
       peer.row = page

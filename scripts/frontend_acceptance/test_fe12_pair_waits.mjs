@@ -2,7 +2,33 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { launchFixtureBrowser } from '../../frontend/tests/fixture-browser.mjs'
 import { nextLabel } from './async_question_label.mjs'
+import { heldResponse } from './held_response.mjs'
 import { releasedParent } from './plan_parent_catalog.mjs'
+
+test('INT-092/093 an early rejection survives navigation and is thrown at the original read', async () => {
+  const failure = new Error('synthetic response timeout')
+  const read = heldResponse(Promise.reject(failure))
+  await new Promise((resolve) => setImmediate(resolve))
+  await assert.rejects(read(), (error) => error === failure)
+  const response = { status: 409 }
+  assert.equal(await heldResponse(Promise.resolve(response))(), response)
+})
+
+test('INT-092/093 closing a page after a failed action cannot mask the first error', async () => {
+  const actionError = new Error('synthetic navigation failure')
+  const response = Promise.withResolvers()
+  const navigate = async () => {
+    const read = heldResponse(response.promise)
+    try {
+      await Promise.reject(actionError)
+      return await read()
+    } finally {
+      response.reject(new Error('synthetic page closed'))
+    }
+  }
+  await assert.rejects(navigate(), (error) => error === actionError)
+  await new Promise((resolve) => setImmediate(resolve))
+})
 
 test('W18-471 waits for the visible front question, excluding previews and stale text', async () => {
   const browser = await launchFixtureBrowser()
