@@ -4,6 +4,8 @@
 
 ## INT-011 · 选择器打开、控件可达和移除
 
+**之后的 [Firefox 原工作台和相邻观察](picker-trace.md)均再现超时。** 本页两条通过记录只代表单项输入，保留作为对照。
+
 [001 首次记录](../../issues/initial.tsv)第 12 行对应 F13-012 和 W16-082、085、086。[原 Firefox 工作台](../001/other-A.json)第 97 项在 30 秒内未收到文件选择器，尚未检查移除。[历史单跑](../001/attachments-A.json)和 [017 对照](../../issues/recheck-catalog.md)保留。018 的 `interaction-delivery.mjs` 增加其他问答测试和导入。逐字节核对 001、017、018 的目标测试块，三者摘要均为 `04adecd7049ebc369fabbe9ad66b31cb76a3536533954175f971be94119f7ae2`。
 
 - `attachments` 用原文件和测试名筛选执行，1/1，用时 6,127.586 ms。

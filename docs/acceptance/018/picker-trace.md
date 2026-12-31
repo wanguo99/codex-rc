@@ -4,6 +4,8 @@
 
 [定位流水](picker-trace.jsonl)第 1 行只索引同次 Firefox 工作台的前 98 项和这段日志的摘要，不能单列为另一次失败。第 2～4 行是各自独立的新尝试。分组均使用 [A 组页面](matrix.json)和模拟接口。只有这一组的这条输入采用本次触摸观察，未运行 Python、Rust 或真实用户环境。
 
+[完整工作台回执](picker-order.jsonl)与上述前缀的批号、组别、构建号、尝试号、目标编号及耗时一致。TAP 共 429 项，425 项通过，只有第 97 项失败。第 286 和 287 项依赖 Chromium 的 Service Worker 观察能力，第 295 项触摸排序依赖 Chromium CDP，三项均跳过。无取消或待办。总耗时 39 分 56.526 秒。工作台与导出程序都返回 1。回执中的 touch 描述第 97 项，整套还包含桌面输入。
+
 |行|输入|通过数和失败位置|
 |---|---|---|
 |2|筛出原 96→97→98，再按同顺序加被动观察，最后只跑观察版 97|原样 3/3，观察 2/3，中项再次超时。观察版单独 1/1|
@@ -31,6 +33,7 @@
 ```sh
 D=$(mktemp -d "$PWD/.local/picker018.XXXXXXXX")
 "$PY" -EsB integration/supplement_018_picker_workspace.py "$MATRIX18" "$D/order" A
+"$PY" -EsB integration/supplement_018_picker_results.py "$D" "$D/picker-order.jsonl" --workspace
 "$PY" -EsB integration/supplement_018_picker_trace.py "$MATRIX18" "$D/neighbors"
 "$PY" -EsB integration/supplement_018_picker_control.py "$MATRIX18" "$D/control" --repeat 4
 "$PY" -EsB integration/supplement_018_picker_pair.py "$MATRIX18" "$D/pair"

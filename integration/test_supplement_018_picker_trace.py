@@ -23,6 +23,35 @@ def log(item):
 
 
 class PickerTraceTests(unittest.TestCase):
+    def test_workspace_failure_and_prefix_share_one_attempt(self):
+        first = records()[0]
+        run = json.loads(RECEIPT.with_name("picker-order.jsonl").read_bytes())
+        for field in ("attempt", "batch", "pins", "runner", "groups", "inputs", "serviceStarted"):
+            report.exact(run[field], first[field])
+        report.exact(run["runner"], digest(Path(report.workspace.__file__)))
+        report.exact(run["drivers"], report.workspace.DRIVERS)
+        self.assertEqual((run["state"], run["phase"]), ("failed", "complete"))
+        (item,) = run["results"]
+        self.assertEqual(item["attempt"], first["attempt"])
+        report.exact(item["script"], trace.picker.FILES["A"][1])
+        report.exact(item["exit"], 1)
+        report.exact(
+            item["tap"],
+            {
+                "tests": 429,
+                "pass": 425,
+                "fail": 1,
+                "failedTests": first["failed"],
+                "cancelled": 0,
+                "skipped": 3,
+                "todo": 0,
+            },
+        )
+        report.exact(item["skippedTests"], [286, 287, 295])
+        report.exact(item["caseNumber"], first["target"]["number"])
+        report.exact(item["targetMs"], first["target"]["targetMs"])
+        self.assertIs(item["targetPassed"], False)
+
     def test_browser_and_relay_counts_are_independent_of_touch(self):
         path = RECEIPT.with_name("picker-channel.jsonl")
         row = json.loads(path.read_bytes())
