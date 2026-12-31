@@ -1,0 +1,75 @@
+{
+  "batch": "cda4dd671ada4b799e89c3216c15704a",
+  "groups": {
+    "B": {
+      "baseImage": "sha256:73d4dbfbeb93e5ddac3dfc0d0e3eebb5c961f9a1c02000da265c019569884b42",
+      "binaryBytes": 48955448,
+      "binarySha256": "b68fa7af1890755d0d58081ede8c514d6162d9c32042720ac52d3230f2fbb2d1",
+      "cacheHit": false,
+      "cacheKey": "b4e50d49316d5734117aa793d147a4b78fb9053126daf717aca4767f3a0b8097",
+      "frontendFiles": 286,
+      "frontendSha256": "faffb69fb2cd5f76ae1c220fb4e62964f173b7c5a67b71af2c40e4be9962472a",
+      "image": "sha256:73d4dbfbeb93e5ddac3dfc0d0e3eebb5c961f9a1c02000da265c019569884b42",
+      "profile": "config-origin-backend-rust-frontend",
+      "run": "20261231T193206Z-9ea9dfd2d9fe415d8fccbc500a9b77fe",
+      "seconds": {
+        "backend": 69.024,
+        "frontend": 65.43,
+        "test-integration": 39.198
+      }
+    },
+    "D": {
+      "baseImage": "sha256:73d4dbfbeb93e5ddac3dfc0d0e3eebb5c961f9a1c02000da265c019569884b42",
+      "binaryBytes": 31018232,
+      "binarySha256": "568cf2fbdf0dc9ac87170ec84bec23ecc8cb3f2e413c84c0b00913df59dfbdf8",
+      "cacheHit": true,
+      "cacheKey": "b4e50d49316d5734117aa793d147a4b78fb9053126daf717aca4767f3a0b8097",
+      "frontendFiles": 286,
+      "frontendSha256": "faffb69fb2cd5f76ae1c220fb4e62964f173b7c5a67b71af2c40e4be9962472a",
+      "image": "sha256:990c389a2b730d53a54132f6466fedbe46bdc77c034bc60d5c0afe5a51af6f44",
+      "profile": "config-rust-backend-rust-frontend",
+      "run": "20261231T193518Z-5ea8a23fdc0b45569d280a76ef460a65",
+      "seconds": {
+        "backend": 273.011,
+        "frontend": 0.06,
+        "test-integration": 20.794
+      }
+    }
+  },
+  "partial": true,
+  "pins": {
+    "feature/rust-rc-backend": "b00e167afdefe6ac8872d276bbf262981dcf5495",
+    "feature/rust-rc-frontend": "99b1a258ba634d46aaa486f0a4280bccb4704296",
+    "feature/rust-rc-integration": "f73bb5ba7f3c56190d3e582a829ae1abdbf1e76c",
+    "main": "100b6b2e1348b8da89b2a4f709374295dc417a88"
+  },
+  "previousSwapRejected": [
+    "B",
+    "D"
+  ],
+  "probe": "6e269a6984bd94fc530af1c566fcad76d4179b8ee1581d7206f53b0b0c440be0",
+  "setupFailure": {
+    "attempt": "195341e8aa2a4b9d826ed8e99542b927",
+    "log": "8a27962590bb80602e0111d95de5798af4ee4a26c9324b863489c22798db96b1",
+    "source": "8545221d683051ad764cd613f2c9343406ab56cb8fec14c44abb2ce17504c660",
+    "state": "not-run",
+    "testsPerEngine": 14
+  },
+  "source": "rust-frontend/tests/fe13/notification-tail.test.mjs",
+  "tests": [
+    "W12-147/148 W14-004/008: collapsed approval leaves the last controls reachable at 761×840",
+    "W12-147/148 W14-004/008: collapsed approval leaves the last controls reachable at 1024×600",
+    "W12-147/148 W14-004/008: collapsed approval leaves the last controls reachable at 1280×800",
+    "W12-147/148 W14-004/008: collapsed approval leaves the last controls reachable at 320×450",
+    "W12-147/148 W14-004/008: collapsed approval leaves the last controls reachable at 390×844",
+    "W12-147/148 W14-004/008: collapsed approval leaves the last controls reachable at 640×360",
+    "W12-147/148 W14-004/008: collapsed approval leaves the last controls reachable at 844×390",
+    "W12-147: a collapsed prompt does not move the desktop reader away from older messages",
+    "W12-140/143/147/148: long reply scrub and both jumps avoid a collapsed approval at 320×392",
+    "W12-140/143/147/148: long reply scrub and both jumps avoid a collapsed approval at 761×392",
+    "W12-140/143/147/148: long reply scrub and both jumps avoid a collapsed approval at 320×450",
+    "W12-140/143/147/148: long reply scrub and both jumps avoid a collapsed approval at 640×360",
+    "W12-140/143/147/148: long reply scrub and both jumps avoid a collapsed approval at 761×460",
+    "W12-140/143/147/148: long reply scrub and both jumps avoid a collapsed approval at 1024×480"
+  ]
+}
