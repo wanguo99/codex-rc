@@ -1,0 +1,111 @@
+{
+  "console": [
+    [
+      "B-clients-chromium-desktop",
+      1,
+      15356,
+      "H092",
+      157,
+      409,
+      2
+    ],
+    [
+      "B-clients-chromium-touch",
+      1,
+      15266,
+      "H092",
+      149,
+      409,
+      1
+    ],
+    [
+      "B-selection-chromium-desktop",
+      1,
+      5215,
+      "H074",
+      75,
+      409,
+      0
+    ],
+    [
+      "B-selection-chromium-touch",
+      1,
+      4997,
+      "H074",
+      79,
+      409,
+      0
+    ],
+    [
+      "D-clients-chromium-desktop",
+      2,
+      6663,
+      "H074",
+      69,
+      409,
+      0
+    ],
+    [
+      "D-clients-chromium-desktop",
+      1,
+      14168,
+      "H092",
+      150,
+      409,
+      2
+    ],
+    [
+      "D-clients-chromium-touch",
+      1,
+      13959,
+      "H092",
+      149,
+      409,
+      1
+    ],
+    [
+      "D-selection-chromium-desktop",
+      1,
+      4323,
+      "H074",
+      85,
+      409,
+      0
+    ],
+    [
+      "D-selection-chromium-touch",
+      1,
+      4346,
+      "H074",
+      85,
+      409,
+      0
+    ]
+  ],
+  "install": {
+    "code": 228,
+    "log": "d251b23be48215bd942057c9d97edae39a21824993a72f8393334ed7a87dc85d",
+    "reason": "ENOSPC"
+  },
+  "socket": {
+    "errors": {
+      "B-batch-chromium-desktop": "96225a4cbd5710b2af2b21caecc447edd37e89b730e6b97c50103bc51146495a",
+      "B-batch-chromium-touch": "96225a4cbd5710b2af2b21caecc447edd37e89b730e6b97c50103bc51146495a",
+      "B-clients-chromium-desktop": "f5594e0b65254a1d630b58d7cc0987f7b90a67d4dfa640f86e4cdacb888a8f56",
+      "B-clients-chromium-touch": "f5594e0b65254a1d630b58d7cc0987f7b90a67d4dfa640f86e4cdacb888a8f56",
+      "B-order-chromium-desktop": "eb6fc69f0a8c1b6004cb1b650eeac328b7b4672a300f9fb588ea7ab95f460dde",
+      "B-order-chromium-touch": "eb6fc69f0a8c1b6004cb1b650eeac328b7b4672a300f9fb588ea7ab95f460dde",
+      "B-selection-chromium-desktop": "aaa8f4c651414629b84bfefba90647b9b97335c481e0e7b6f23e9d13c55e4886",
+      "B-selection-chromium-touch": "aaa8f4c651414629b84bfefba90647b9b97335c481e0e7b6f23e9d13c55e4886",
+      "D-batch-chromium-desktop": "4afd5c7d0bbb8d12c17d8d4c23634ccaab0ee3a526369cccc1df5b6e6c24edb6",
+      "D-batch-chromium-touch": "4afd5c7d0bbb8d12c17d8d4c23634ccaab0ee3a526369cccc1df5b6e6c24edb6",
+      "D-clients-chromium-desktop": "c3e16caa942eb88f949e7dbcfab885d2406d8bc8f72fd3c79903925025062e75",
+      "D-clients-chromium-touch": "c3e16caa942eb88f949e7dbcfab885d2406d8bc8f72fd3c79903925025062e75",
+      "D-order-chromium-desktop": "e9849386f989a609c2e075d84e7c89504c4edb6a7290bd25c5a170ce947d5efe",
+      "D-order-chromium-touch": "e9849386f989a609c2e075d84e7c89504c4edb6a7290bd25c5a170ce947d5efe",
+      "D-selection-chromium-desktop": "106797d6e608df3ca2b300ff7b9aabbee3464aac1572787f49c50ab8ea1d45a3",
+      "D-selection-chromium-touch": "106797d6e608df3ca2b300ff7b9aabbee3464aac1572787f49c50ab8ea1d45a3"
+    },
+    "reason": "AF_UNIX path too long"
+  }
+}

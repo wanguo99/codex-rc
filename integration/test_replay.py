@@ -41,6 +41,24 @@ class RunnerTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 replay.selection(self.args, replay.paired.CASES)
 
+    def test_short_private_socket_directories_with_long_fixture_paths(self):
+        long_base = self.base / ("资料" * 20)
+        long_base.mkdir()
+        with replay.runtime_temp(long_base) as first, replay.runtime_temp(long_base) as second:
+            self.assertNotEqual(first, second)
+            self.assertEqual(Path(first).stat().st_mode & 0o777, 0o700)
+            self.assertLess(len(os.fsencode(Path(first) / ("t" * 63) / "target.sock")), 108)
+        self.assertFalse(Path(first).exists())
+        self.assertFalse(Path(second).exists())
+        self.assertTrue(long_base.is_dir())
+
+    def test_setup_clues_do_not_copy_private_paths(self):
+        for label, cause in (
+            ("socketPath", b"OSError: AF_UNIX path too long"),
+            ("storageFull", b"OSError: [Errno 28] No space left on device"),
+        ):
+            self.assertEqual(replay.diagnostics(cause + b": private-input"), {"clues": [label]})
+
     def test_no_overwrite_even_on_racing_start(self):
         def conflict(_):
             self.args.output.mkdir()

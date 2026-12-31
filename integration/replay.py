@@ -36,6 +36,8 @@ CLUES = {
     "uncaught": b"triggerUncaughtException",
     "assertion": b"AssertionError",
     "connectionReset": b"ECONNRESET",
+    "socketPath": b"AF_UNIX path too long",
+    "storageFull": b"No space left on device",
 }
 FIELDS = ("group", "case", "engine", "view")
 
@@ -74,6 +76,13 @@ def observe_runtime(src):
         " file=__import__('sys').stderr, flush=True)\n"
     )
     path.write_text(body.replace(marker, observer + marker))
+
+
+def runtime_temp(parent):
+    # Linux sockaddr_un has 108 bytes including the terminator. Reserve space
+    # for the private subdirectories and socket created by the SSH fixture.
+    root = parent if len(os.fsencode(parent)) <= 40 else "/tmp"
+    return TemporaryDirectory(prefix="rc-", dir=root)
 
 
 def diagnostics(errors):
@@ -281,7 +290,7 @@ def run(args, *, prepare_extra=None, select_goals=None, cases=None, assess=None)
         start = monotonic_ns()
         # paired prints its base verdict before supplemental assertions have run.
         with (
-            TemporaryDirectory(dir=env["TMPDIR"]) as tmp,
+            runtime_temp(env["TMPDIR"]) as tmp,
             TemporaryDirectory(dir=env["HOME"]) as home,
             redirect_stdout(StringIO()),
         ):
@@ -316,7 +325,11 @@ def run(args, *, prepare_extra=None, select_goals=None, cases=None, assess=None)
                 state = "timeout"
             elif b"Address already in use" in errors or b"EADDRINUSE" in errors:
                 state = "port-conflict"
-            elif b"Connection refused" in errors or b"failed to start" in errors:
+            elif (
+                b"Connection refused" in errors
+                or b"failed to start" in errors
+                or {"socketPath", "storageFull"}.intersection(details["clues"])
+            ):
                 state = "startup-error"
             else:
                 state = "no-report"

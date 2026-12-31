@@ -247,3 +247,7 @@ IT445.062.L	INT-062 旧目录和当前撤权读回 定位	021	completed	旧读�
 IT445.062.R	INT-062 旧目录和当前撤权读回 复验	021	completed	三核各八种输入，包含当前读取缺失的超时反例	../acceptance/021/web.md
 IT444.169.L	INT-069 新版审批、提问和浮窗 定位	021	completed	错误分支保留旧内容和禁用入口	../acceptance/021/pending.md
 IT444.169.R	INT-069 新版审批、提问和浮窗 复验	021	completed	6 次 503 差异，内联 404 四次清退，H092 均为零	../acceptance/021/pending.md
+IT486.087.L	INT-087 离线安装空间耗尽 定位	021	completed	npm 报 ENOSPC，16 条未运行，临时盘剩余文件节点很少	../acceptance/021/paired.md
+IT486.087.R	INT-087 离线安装空间耗尽 复验	021	completed	指定私有大容量 TMPDIR 后离线安装成功，保留原始退出 228	../acceptance/021/paired.md
+IT486.187.L	INT-087 合成 SSH 套接字路径 定位	021	completed	16 个探针均在绑定长套接字路径时失败，逐项比对 stderr	../acceptance/021/paired.md
+IT486.187.R	INT-087 合成 SSH 套接字路径 复验	021	completed	安装目录保持独立，分离短运行目录后 B/D 桌面触摸 16/16	../acceptance/021/paired.md
