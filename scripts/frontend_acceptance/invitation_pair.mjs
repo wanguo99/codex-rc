@@ -51,13 +51,15 @@ async function prepare(page, record) {
     )
     await user.fill(record.name)
   }
-  await fillNew(page, secret())
+  const replacement = secret()
+  await fillNew(page, replacement)
+  return replacement
 }
 async function accept(record, kind) {
   await fixture(
     kind === 'tap',
     async (page, writes, activate) => {
-      await prepare(page, record)
+      const replacement = await prepare(page, record)
       const send = () => (kind === 'enter' ? enter(page) : activate(choose(page)))
       if (kind === 'expire') {
         const status = await holdAccount(page, consume, 'POST', 15000, send)
@@ -73,6 +75,15 @@ async function accept(record, kind) {
             (await blank(page)),
           '临时服务已受理，交付前触发 15 秒截止，保留用户名与凭据，解锁并清除两次密码，无重发',
         )
+        if (process.env.RC_FE13_ACCOUNT_WALL_CLOCK === '1') {
+          await activate(button(page, '返回登录'))
+          await login(page, record.name, replacement, activate)
+          check(
+            record.bound ? 'W03-153.verified' : 'W03-154.verified',
+            writes.filter((url) => url === consume).length === 1,
+            '主动返回登录并用本次设置的密码核实账号，未重发邀请消费',
+          )
+        }
         return
       }
       const [reply] = await Promise.all([wait(page, consume, 'POST'), send()])

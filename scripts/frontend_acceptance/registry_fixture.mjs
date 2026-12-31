@@ -157,3 +157,10 @@ export function recordFailureCounts(counts) {
   )
   report.failureCounts = Object.fromEntries(entries)
 }
+
+// Report only the delay from arming the isolated account form to its native timeout.
+export function recordAccountDeadline(expected, elapsed) {
+  assert.ok([15000, 20000].includes(expected) && Number.isSafeInteger(elapsed) && elapsed >= expected)
+  report.accountDeadlines ??= []
+  report.accountDeadlines.push({ expected, elapsed })
+}
