@@ -40,6 +40,7 @@ class ListsOnly(Target):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--section", choices=("order", "appearance"), required=True)
+    parser.add_argument("--case", choices=("save", "refuse", "legacy"), default="save")
     parser.add_argument("--narrow", action="store_true")
     parser.add_argument("--rust-binary", type=Path)
     options = parser.parse_args()
@@ -48,6 +49,6 @@ if __name__ == "__main__":
     binary = options.rust_binary.resolve(strict=True) if options.rust_binary else None
     with (
         TemporaryDirectory(prefix="fe11-") as directory,
-        patch.dict(os.environ, {"RC_FE11_SECTION": options.section}),
+        patch.dict(os.environ, {"RC_FE11_SECTION": options.section, "RC_SETTINGS_CASE": options.case}),
     ):
         asyncio.run(run(Path(directory), binary, options.narrow, ListsOnly, "fe11_preferences_pair.mjs"))

@@ -1,6 +1,6 @@
 // Preserve real time and native dispatches. Only the selected target's explicit
 // scan is allowed. The touch gesture is synthesized on a touch-enabled viewport.
-import { api, check, fixture, login, mode, narrow, origin, pair, password } from './registry_fixture.mjs'
+import { api, check, fixture, login, narrow, origin, pair, password } from './registry_fixture.mjs'
 import { signal } from './plan_fixture.mjs'
 const targets = api + 'targets'
 let endpoint, device
@@ -71,11 +71,21 @@ async function run(page, writes, activate) {
   await observe(() => versions.at(-1)?.[target.id]?.epoch === first.epoch)
   const version = () => versions.at(-1)?.[target.id]?.catalogRevision
   const initialVersion = version()
+  const scoped = (r) => r.request().method() === 'GET' && r.request().headers()['x-rc-device'] === device
+  const same = (p) => p.targetId === target.id && p.epoch === first.epoch
+  const current = (p) =>
+    same(p) &&
+    p.loadedComplete === true &&
+    p.loadedIds.length === 1 &&
+    p.loadedIds[0] === id &&
+    p.threads.length === 1 &&
+    p.threads[0].id === id
   check(
     'FE4.backoff.initial',
-    !!id &&
-      first.loadedIds.includes(id) &&
-      first.loadedComplete &&
+    !!device &&
+      !!id &&
+      current(first) &&
+      Number.isSafeInteger(initialVersion) &&
       target.manageable &&
       target.connectionState === 'online' &&
       !requests.length,
@@ -83,28 +93,6 @@ async function run(page, writes, activate) {
   )
   const offset = replies.length
   await signal('fault')
-  if (mode === 'rust') {
-    let failed
-    await observe(async () => {
-      for (const r of replies.slice(offset).filter((r) => r.url() === targets && r.ok())) {
-        const t = (await r.json()).items.find((t) => t.id === target.id)
-        if (t && t.connectionState !== 'online') {
-          failed = t
-          return true
-        }
-      }
-    })
-    await running.waitFor({ state: 'detached' })
-    check(
-      'W08-126.offline',
-      failed.connectionState === 'failed' &&
-        !(await active.count()) &&
-        !requests.length &&
-        writes.length === 1,
-      'Rust 在原生已加载会话的账号目录核验异常后撤下在线目标，未走同代次扫描退避，页面不再显示旧活跃行',
-    )
-    return
-  }
   // Relative to the first invalid read. Keep the full 1 + 2 + 5 + 10 + 20 s
   // schedule, and let the driver verify each actual request timestamp.
   const stale = []
@@ -119,13 +107,17 @@ async function run(page, writes, activate) {
   })
   await new Promise((resolve) => setTimeout(resolve, 38500))
   await signal('stable')
-  for (const r of affected()) stale.push(await r.json())
+  for (const r of affected()) {
+    if (!scoped(r)) throw Error('Wrong catalog device')
+    stale.push(await r.json())
+  }
   check(
     'W08-126.degraded',
-    version() > initialVersion &&
+    stale.every(same) &&
+      version() > initialVersion &&
       versions.at(-1)[target.id].epoch === first.epoch &&
       stale.some((p) => p.epoch === first.epoch && !p.loadedComplete && !p.loadedIds.length) &&
-      !stale.at(-1).loadedComplete &&
+      stale.at(-1).loadedComplete === false &&
       (await cold.isVisible()) &&
       !requests.length &&
       writes.length === 1,
@@ -166,13 +158,15 @@ async function run(page, writes, activate) {
     await observe(async () => {
       for (const t of replies.slice(begin).filter((r) => r.url() === live && r.ok())) {
         const p = await t.json()
-        if (p.epoch === first.epoch && p.loadedComplete && p.loadedIds.includes(id)) return true
+        if (scoped(t) && current(p)) return true
       }
     })
     if (narrow) await page.locator('.pull-refresh').waitFor({ state: 'detached' })
     return (
       permit(q) &&
+      r.request() === q &&
       r.ok() &&
+      versions.at(-1)?.[target.id]?.epoch === first.epoch &&
       data.targetId === target.id &&
       data.epoch === first.epoch &&
       data.total === 1 &&

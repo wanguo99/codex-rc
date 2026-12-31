@@ -47,6 +47,7 @@ class RetryTarget(PlanTarget):
             await asyncio.wait_for(self.first.wait(), 6)
         if step == "stable":
             await asyncio.wait_for(self.last.wait(), 6)
+            assert len(self.failure_times) == 6
             self.invalid = False
         if step == "hold":
             self.holding = True
@@ -93,21 +94,16 @@ class RetryTarget(PlanTarget):
         return await super().rpc(ws, method, params)
 
     def verify(self, mode):
-        if mode == "rust":
-            assert self.observed == ["fault"]
-            assert len(self.failure_times) == 1 and not self.held.is_set()
-            self.sequence = self.sequence[:1]
-        else:
-            assert len(self.failure_times) == 6 and self.held.is_set(), (
-                len(self.failure_times),
-                self.held.is_set(),
-            )
-            gaps = [t - s for s, t in zip(self.failure_times, self.failure_times[1:])]
-            assert all(
-                expected - 0.01 <= delay <= expected + 3
-                for delay, expected in zip(gaps, (1, 2, 5, 10, 20), strict=True)
-            )
-            assert self.proved and not self.holding and not self.overlap
+        assert len(self.failure_times) == 6 and self.held.is_set(), (
+            len(self.failure_times),
+            self.held.is_set(),
+        )
+        gaps = [t - s for s, t in zip(self.failure_times, self.failure_times[1:])]
+        assert all(
+            expected - 0.01 <= delay <= expected + 3
+            for delay, expected in zip(gaps, (1, 2, 5, 10, 20), strict=True)
+        )
+        assert self.proved and not self.holding and not self.overlap
         self.verify_reads()
         assert all(c == "/usr/bin/id -u" for c in self.commands)
 

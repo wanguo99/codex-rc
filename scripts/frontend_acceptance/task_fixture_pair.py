@@ -23,6 +23,8 @@ READS = {
 
 class TaskTarget(Target):
     require_goals = False
+    # Configuration-only cases must not inspect a thread goal.
+    config_goal_reads = 0
     home = "/synthetic/.codex"
     mode = "default"
     goal = None
@@ -77,7 +79,7 @@ class TaskTarget(Target):
         else:
             assert changed == list(expected)
             if require_config:
-                assert not self.calls("thread/goal/get")
+                assert self.calls("thread/goal/get") == [THREAD] * self.config_goal_reads
 
 
 class GoalTarget(TaskTarget):

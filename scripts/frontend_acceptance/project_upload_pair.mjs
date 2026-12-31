@@ -9,18 +9,16 @@ const denied = (res, info) =>
   info.code === 'NOT_IMPLEMENTED' &&
   info.phase === 'before_dispatch'
 const receipt = (res, info, file) =>
-  res.status() === 201 && info.name === file.name && info.size === file.buffer.length
+  res.status() === 201 &&
+  info.name === file.name &&
+  info.size === file.buffer.length &&
+  /^[0-9a-f]{64}$/.test(info.projectDirectoryVersion) &&
+  info.projectDirectoryVersion === res.request().headers()['x-rc-project-directory-version']
 
 export async function projectUploads(env) {
   const rust = mode === 'rust' && !env.requireUpload
   const service = mode === 'rust' ? 'Rust' : 'Python'
   const currentRust = mode === 'rust' && env.requireUpload
-  // The two services return different, fixed messages for an unusable working directory.
-  const refusedDirectory = (response, info) =>
-    response.status() === 409 &&
-    response.headers()['x-rc-stub'] !== 'true' &&
-    info.code === 'HTTP_409' &&
-    info.detail === '无法核验会话工程目录。'
   const {
     page,
     activate,
@@ -51,10 +49,11 @@ export async function projectUploads(env) {
     await activate(more)
     return choose(upload)
   }
-  const uploadOne = async (file, i = 0) => {
+  const uploadOne = async (file, onReceipt) => {
     const picker = await projectPicker()
-    order(i, [file.name])
-    const [res] = await Promise.all([onProject(i), picker.setFiles([file])])
+    order(0, [file.name])
+    const [res] = await Promise.all([onProject(), picker.setFiles([file])])
+    if (onReceipt) await onReceipt(res)
     await note.filter({ hasText: file.name }).waitFor()
     return { res, info: await res.json(), picker }
   }
@@ -132,23 +131,7 @@ export async function projectUploads(env) {
     (await add.isDisabled()) && (await more.isEnabled()),
     '第二个合成线程禁止消息输入，独立工程上传入口仍可打开',
   )
-  const root = await uploadOne(binary('root.bin', 'deny'), 1)
-  if (currentRust)
-    check(
-      'FE11.uploads.root',
-      refusedDirectory(root.res, root.info) && (await note.innerText()).includes(root.info.detail),
-      'Rust 实际拒绝根目录上传，服务端通用目录错误完整显示，最终由 SFTP 夹具复核目录',
-    )
-  else
-    check(
-      rust ? 'FE6.3.root.blocked' : 'FE6.3.root.denied',
-      rust
-        ? denied(root.res, root.info)
-        : root.res.status() === 409 &&
-            root.info.detail.includes('工作目录不支持上传') &&
-            (await note.innerText()).includes(root.info.detail),
-      rust ? 'Rust 在能力层拒绝，未证明目录策略' : 'Python 拒绝以根目录为工作目录的工程写入',
-    )
+  await select(2)
   await select(0)
   await preview.waitFor()
   check(
@@ -167,9 +150,66 @@ export async function projectUploads(env) {
     rust ? 'Rust 未进入命名检查' : '系统保留文件名显示停止位置与服务端拒绝原因',
   )
 
+  const bar = progress.getByRole('progressbar', { name: '工程文件上传进度' })
+  const restoreAttachments = async () => {
+    await inline([text('资料.txt', '\ufeff\t正文\n原样  '), env.image])
+    await preview.waitFor()
+    await remove('资料.txt').waitFor()
+  }
+  // Keep the first failing condition visible even if a later check fails.
+  async function removeAttachments(phase) {
+    const before = uploads.length
+    const verify = async (id) => {
+      check(id + '.draft', (await editor.inputValue()) === draft, phase + '：正文完整')
+      check(
+        id + '.progress',
+        (await bar.isVisible()) &&
+          (await bar.evaluate((el) => el.max === 100 && el.value === 100)) &&
+          (await more.isDisabled()) &&
+          (await add.isDisabled()) &&
+          !(await note.count()) &&
+          uploads.length === before,
+        phase + '：仍在确认原文件，无成功提示或额外上传',
+      )
+    }
+    await activate(button(page.locator('.attachment-preview'), '移除'))
+    check(phase + '.image', !(await preview.count()), '移除图片')
+    check(phase + '.kept', await remove('资料.txt').isVisible(), '普通文件保留')
+    await verify(phase + '.image')
+    await activate(remove('资料.txt'))
+    check(phase + '.file', !(await remove('资料.txt').count()), '移除普通文件')
+    await verify(phase + '.file')
+  }
   const original = binary('原件 one.bin', Buffer.from(Array.from({ length: 262144 }, (_, i) => i % 256)))
   const begin = uploads.length
-  const { res, info, picker } = await uploadOne(original)
+  if (env.requireUpload) {
+    // Delay delivery of this one real receipt, not the request or server write.
+    await page.evaluate(() => {
+      const send = XMLHttpRequest.prototype.send
+      XMLHttpRequest.prototype.send = function (...args) {
+        if (args[0] instanceof File) {
+          XMLHttpRequest.prototype.send = send
+          const load = this.onload
+          this.onload = (event) => {
+            window.releaseUpload = () => load.call(this, event)
+          }
+        }
+        return send.apply(this, args)
+      }
+    })
+  }
+  async function beforeDelivery(response) {
+    check(
+      'INT-008.receipt',
+      receipt(response, await response.json(), original),
+      'H101 实际 201，原件名、大小和目录版本一致',
+    )
+    await page.waitForFunction(() => !!window.releaseUpload)
+    await removeAttachments('INT-008.received')
+    await page.evaluate(() => window.releaseUpload())
+  }
+  const { res, info, picker } = await uploadOne(original, env.requireUpload && beforeDelivery)
+  if (env.requireUpload) await restoreAttachments()
   check(
     'W16-162',
     uploads.length === begin + 1 && (await picker.element().inputValue()) === '' && expected.length === 0,
@@ -360,26 +400,21 @@ export async function projectUploads(env) {
     ]),
   ])
   await note.filter({ hasText: '已完成 0/2，已停止 · changed.bin' }).waitFor()
-  if (currentRust) {
-    const detail = await refused.json()
-    check(
-      'FE11.uploads.drift',
-      refusedDirectory(refused, detail) &&
-        (await note.innerText()).includes(detail.detail) &&
-        uploads.length === beforeDrift + 1 &&
-        (await reset()),
-      'Rust 在改名前核对时发现工作目录变化，显示通用目录错误，后续文件未发。夹具复核原件和临时文件',
-    )
-  } else
-    check(
-      'FE6.3.directory.changed',
-      refused.status() === 409 &&
-        (await refused.json()).detail.includes('会话工作目录已变化') &&
-        (await note.innerText()).includes('会话工作目录已变化') &&
-        uploads.length === beforeDrift + 1 &&
-        (await reset()),
-      'Python 在 SFTP 改名前发现原生工作目录变化，拒绝首件，后续不发。临时文件与两处目录由夹具复核',
-    )
+  const refusal = await refused.json()
+  check(
+    currentRust ? 'FE11.uploads.drift' : 'FE6.3.directory.changed',
+    refused.status() === 409 &&
+      refusal.code === 'PROJECT_DIRECTORY_CHANGED' &&
+      refusal.detail === '工程目录已变化或不可用，请核对目录后重新选择文件。' &&
+      (await note.innerText()).includes(refusal.detail) &&
+      uploads.length === beforeDrift + 1 &&
+      (await reset()),
+    service + ' 在改名前核对时发现工作目录变化，停在首件。夹具复核原件和临时文件',
+  )
+  // The final verification invalidates the previous directory version.
+  await select(1)
+  await select(0)
+  await preview.waitFor()
   // The synthetic daemon holds the post-transfer directory verification
   // for three seconds. Cancellation at 100% cannot undo an accepted write.
   const count = uploads.length
@@ -387,9 +422,13 @@ export async function projectUploads(env) {
   const held = binary('cancel.bin', Buffer.alloc(262144, 67))
   order(0, [held.name])
   await pickerCancel.setFiles([held, binary('skipped.bin', 'not sent')])
-  const bar = progress.getByRole('progressbar', { name: '工程文件上传进度' })
   await bar.waitFor()
   await progress.getByText('正在确认', { exact: true }).waitFor()
+  if (env.staged) {
+    const deadline = performance.now() + 3000
+    while (!env.staged() && performance.now() < deadline) await delay(10)
+    check('INT-008.staged', env.staged(), 'SFTP 临时文件已完整写入，改名前的三秒最终核对仍在进行')
+  }
   check(
     'W16-182.name',
     (await progress.locator('span').getAttribute('title')) === '1/2 · cancel.bin' &&
@@ -422,20 +461,12 @@ export async function projectUploads(env) {
     '等待回执时继续编辑，当前草稿满足发送条件，未实际发送',
   )
   await editor.fill(draft)
-  await activate(button(page.locator('.attachment-preview'), '移除'))
-  check(
-    'W16-228',
-    !(await preview.count()) &&
-      (await editor.inputValue()) === draft &&
-      (await bar.isVisible()) &&
-      (await remove('资料.txt').isVisible()),
-    '在上传过程中移除草稿图片不影响传输',
-  )
-  await activate(remove('资料.txt'))
+  await removeAttachments('INT-008.staging')
+  check('W16-228', !(await preview.count()), '上传过程中已移除草稿图片，正文、普通文件与进度已分别核实')
   check(
     'W16-229',
-    !(await remove('资料.txt').count()) && (await editor.inputValue()) === draft && (await bar.isVisible()),
-    '移除草稿文本后原件仍在确认',
+    !(await remove('资料.txt').count()) && (!env.staged || env.staged()),
+    '移除普通文件，正文与进度已分别核实，未收到上传回执',
   )
   const [cancelled] = await Promise.all([
     page.waitForEvent('requestfailed', {
@@ -458,8 +489,7 @@ export async function projectUploads(env) {
       uploads.length === count + 1,
     '取消停止后续件并要求核对目录，不声称已撤销远端写入',
   )
-  await inline([text('资料.txt', '\ufeff\t正文\n原样  '), env.image])
-  await preview.waitFor()
+  await restoreAttachments()
   await delay(3200)
   check(
     'FE6.3.cancel.noReplay',

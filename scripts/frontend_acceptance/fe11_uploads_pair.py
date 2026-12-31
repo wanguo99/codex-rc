@@ -22,6 +22,14 @@ async def uploads(home, binary, narrow):
     consumed = []
 
     class UploadTarget(AttachmentTarget):
+        async def wait_for_cancel(self):
+            marker = home / "upload.staged"
+            marker.touch(exist_ok=False)
+            try:
+                await super().wait_for_cancel()
+            finally:
+                marker.unlink()
+
         def verify(self, mode):
             super().verify(mode, require_upload=True)
             (message,) = self.calls("turn/start")

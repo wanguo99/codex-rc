@@ -105,20 +105,32 @@ async function revision(a, b) {
       count(a, b, 0, 0),
     '新一轮详情核对同一会话和题目原版本，审批仍未结束，排队仅在第二设备保留，未投递',
   )
+  const started = performance.now()
+  const elapsed = () => Math.round(performance.now() - started)
   await stage('changed')
   const fresh = await Promise.all([a, b].map((p) => view(p, 1)))
+  check(
+    'INT-009.revision',
+    peersAgree(...fresh) &&
+      fresh.every((q, i) => q.key === prior[i].key && q.contextVersion !== prior[i].contextVersion),
+    '两端同键新修订均可读，距触发更题 ' + elapsed() + ' ms',
+  )
   await cancel(b).waitFor({ state: 'detached' })
+  check(
+    'INT-009.retired',
+    count(a, b, 0, 0) && !(await cancel(a).count()),
+    '旧排队条已撤下，两端都未发答复，距触发更题 ' + elapsed() + ' ms',
+  )
   await show(b, 1)
   const notice = b.dock.getByText('排队答案未发送，请按最新内容作答。', { exact: true }).first()
   await notice.waitFor()
   check(
     'W18-518',
-    peersAgree(...fresh) &&
-      fresh.every((q, i) => q.key === prior[i].key && q.contextVersion !== prior[i].contextVersion) &&
-      (await field(b).inputValue()) === '' &&
+    (await field(b).inputValue()) === '' &&
+      (await field(b).isEnabled()) &&
       (await queue(b).isDisabled()) &&
       count(a, b, 0, 0),
-    '同键异步题题干真实修订，两端答复版本已变，第二端原等待项撤下并提示按最新内容作答，无旧值或原生回答',
+    '第二端显示重新作答提示，输入框可用且无旧值，未代答。距触发更题 ' + elapsed() + ' ms',
   )
   await enqueue(b, 1, 'cancelled through the first device')
   await show(a, 1)

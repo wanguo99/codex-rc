@@ -15,7 +15,6 @@ import {
   check,
 } from './registry_fixture.mjs'
 import { sessionFilter } from '../../frontend/tests/session-filter.mjs'
-const rust = mode === 'rust'
 const appearance = api + 'appearance',
   session = auth + 'session'
 let device
@@ -24,7 +23,8 @@ const permit = (q) =>
   q.method() === 'PUT' &&
   q.headers()['x-rc-device'] === device &&
   q.postDataJSON().settings.sessionMenuActions.join() === 'plan,goal,children,copyResume,copyId'
-async function run(page, writes, activate, requireArchive = false) {
+async function run(page, writes, activate, requireCurrent = false) {
+  const rust = mode === 'rust' && !requireCurrent
   await page.addInitScript(() => {
     const copies = { native: [], compat: [], manual: [], mode: 'native' }
     window.copies = copies
@@ -331,7 +331,7 @@ async function run(page, writes, activate, requireArchive = false) {
   await sessionFilter(page, 'status').selectOption('archived')
   const reply = await list
   const snapshot = await reply.json()
-  if (rust && !requireArchive) {
+  if (rust) {
     await page.locator('.thread-list').getByText('alpha · 会话暂不可用', { exact: true }).waitFor()
     check(
       'FE4.copy.archive.blocked',
@@ -355,18 +355,8 @@ async function run(page, writes, activate, requireArchive = false) {
     if (!narrow) {
       await copy('W10-302', main, archived, false, 'Enter')
       await copy('W10-303', main, archived, false, 'Space')
-      if (requireArchive && rust) {
-        check(
-          'FE11.archives.copy.blocked',
-          (await unconfigured()) &&
-            !(await button(common, idLabel).count()) &&
-            (await button(main, idLabel).isEnabled()),
-          '归档行的完整菜单允许复制编号。H016 拒绝保存后 H015 仍为未配置的初始版本，常用区没有复制项',
-        )
-      } else {
-        await copy('W10-320', common, archived, false, 'Enter')
-        await copy('W10-321', common, archived, false, 'Space')
-      }
+      await copy('W10-320', common, archived, false, 'Enter')
+      await copy('W10-321', common, archived, false, 'Space')
     }
   }
   check(

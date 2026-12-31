@@ -14,7 +14,7 @@ import {
 import { readerAccess } from './reader_fixture.mjs'
 import { projectUploads } from './project_upload_pair.mjs'
 
-const readers = [readerAccess(), readerAccess()]
+const readers = [readerAccess(), readerAccess(), readerAccess()]
 const expected = [],
   uploads = [],
   operationIds = new Set()
@@ -64,7 +64,7 @@ function permit(req) {
   return true
 }
 
-async function run(page, writes, activate, requireUpload = false) {
+async function run(page, writes, activate, requireUpload = false, staged) {
   let chosen = 0,
     requested = 0
   page.on('filechooser', () => chosen++)
@@ -75,10 +75,10 @@ async function run(page, writes, activate, requireUpload = false) {
   const targets = (await (await first).json()).items
   const target = targets[0]
   const base = api + 'targets/' + encodeURIComponent(target.id)
-  const rows = ['alpha current', 'alpha root'].map((name) =>
+  const rows = ['alpha current', 'alpha readonly', 'alpha root'].map((name) =>
     page.locator('.thread-entry').filter({ has: page.getByText(name, { exact: true }) }),
   )
-  await rows[1].waitFor()
+  await Promise.all(rows.map((row) => row.waitFor()))
   const ids = await Promise.all(rows.map((row) => row.getAttribute('data-thread-id')))
   const paths = ids.map((id, i) => readers[i].select(base, id))
   message = paths[0] + '/messages'
@@ -92,12 +92,26 @@ async function run(page, writes, activate, requireUpload = false) {
   async function select(i) {
     if (narrow && (await button(page, '返回会话列表').isVisible()))
       await activate(button(page, '返回会话列表'))
-    const [received] = await Promise.all([
+    const [received, control] = await Promise.all([
       page.waitForResponse((r) => r.url().startsWith(paths[i] + '/transcript?') && r.ok()),
+      page.waitForResponse((r) => r.url() === paths[i] + '/control' && r.ok()),
       activate(rows[i].locator('.thread-row')),
     ])
     const transcript = await received.json()
-    await page.locator('.attachment-upload-toggle:enabled').waitFor()
+    const { thread, projectDirectoryVersion } = await control.json()
+    if (thread.id !== ids[i]) throw new Error('wrong control')
+    if (i === 2) {
+      await page.locator('.attachment-upload-toggle:disabled').waitFor()
+      check(
+        'FE11.uploads.root',
+        thread.cwd === '/' && projectDirectoryVersion == null && noPost() && requested === chosen,
+        '根目录没有目录版本，不打开选件、不发起 H101，独立于合法目录下的移除和取消',
+      )
+    } else {
+      await page.locator('.attachment-upload-toggle:enabled').waitFor()
+      if (thread.cwd !== '/workspace' || !/^[a-f0-9]{64}$/.test(projectDirectoryVersion))
+        throw new Error('expected a verified workspace')
+    }
     if (transcript.targetId !== target.id || transcript.threadId !== ids[i] || !transcript.epoch)
       throw new Error('wrong transcript')
     return transcript.epoch
@@ -134,6 +148,7 @@ async function run(page, writes, activate, requireUpload = false) {
     )
   await projectUploads({
     requireUpload,
+    staged,
     page,
     activate,
     editor,

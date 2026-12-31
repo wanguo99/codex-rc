@@ -35,6 +35,9 @@ class WatchTarget(PlanTarget):
             self.samples["before"] = self.sample()
             await asyncio.sleep(5.6)
             self.samples["after"] = self.sample()
+            # Validate the quiet period before admitting a third client.
+            assert self.samples["before"] == self.samples["after"]
+            assert self.samples["after"][1] == [ACTIVE, SAVED]
             self.loaded = {SAVED}
 
     def verify(self, mode):
@@ -52,11 +55,6 @@ class WatchTarget(PlanTarget):
         for key in ("loaded", "leave", "unloaded", "quiet", "before", "after"):
             assert self.samples[key][1] == [ACTIVE, SAVED]
         assert self.samples["loaded"][0] > self.samples["load"][0]
-        scans = self.samples["after"][0] - self.samples["before"][0]
-        if mode == "python":
-            assert scans == 0
-        else:
-            assert scans > 0
         assert self.samples["again"][0] > self.samples["after"][0]
         assert self.samples["again"][1] == [ACTIVE, SAVED, SAVED]
 

@@ -1,5 +1,5 @@
 import { button, field, check, api } from './registry_fixture.mjs'
-import { scope, task, python, details, dialog, exact, allow, ids, reads } from './task_fixture_pair.mjs'
+import { scope, task, details, dialog, exact, allow, ids, reads } from './task_fixture_pair.mjs'
 
 const retry = process.env.RC_TASK_SCENARIO === 'retry'
 await task(async (page, activate) => {
@@ -20,18 +20,19 @@ await task(async (page, activate) => {
   const tools = panel.locator('.plan-tool')
   const apply = button(tools, '应用到原会话')
   const [initial] = await Promise.all([page.waitForResponse(prefs), activate(exact(tools, '计划工具设置'))])
-  if (!python) {
-    await button(tools, '重试读取设置').waitFor()
-    check(
-      'FE8.Rust.plan-return',
-      initial.headers()['x-rc-stub'] === 'true' &&
-        !(await apply.count()) &&
-        !reads.some((r) => r.url() === preview) &&
-        !ids.length,
-      'Rust 设置读取为占位，止于不可用，未发检查、卸载或恢复操作',
-    )
-    return
-  }
+  const setting = await initial.json()
+  check(
+    'FE8.return.setting',
+    initial.ok() &&
+      initial.request().method() === 'GET' &&
+      initial.headers()['x-rc-stub'] !== 'true' &&
+      setting.targetId === target &&
+      setting.epoch === epoch &&
+      setting.writable &&
+      setting.enabled === false &&
+      !ids.length,
+    '同一账号和代次返回真实的计划工具设置，未提交修改或卸载',
+  )
   const [ready] = await Promise.all([page.waitForResponse(preview), activate(apply)])
   const inspected = await ready.json()
   const submit = button(dialog(page, '确认应用计划工具'), '确认应用')

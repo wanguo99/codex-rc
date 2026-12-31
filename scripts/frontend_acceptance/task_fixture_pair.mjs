@@ -237,6 +237,8 @@ export const toolWrites = python || process.argv[1] === import.meta.dirname + '/
 
 export const goalOK = python || process.argv[1] === import.meta.dirname + '/fe11_goal_pair.mjs'
 function taskWrite(url, method) {
+  if (method === 'POST' && process.argv[1] === import.meta.dirname + '/plan_return_pair.mjs')
+    return url === scope.path + '/plan-release' || url === scope.path + '/resume'
   if (method !== 'PATCH') return false
   if (toolWrites && url === scope.base + '/plan-tool') return true
   return goalOK && [scope.path + '/goal', scope.path + '/settings'].includes(url)

@@ -1,4 +1,4 @@
-"""Verify H080 archive read, pin state and in-page copy separately from H016 shortcut support."""
+"""Require current H080 and H016 for archive reads, pin state and in-page copy."""
 
 import argparse
 import asyncio

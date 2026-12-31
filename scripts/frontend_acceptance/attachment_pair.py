@@ -28,13 +28,16 @@ class AttachmentTarget(Target):
         self.staged = {}
         self.directory = self.file_root / "workspace"
         self.other = str(uuid4())
-        self.saved.add(self.other)
-        self.loaded.add(self.other)
+        self.root_thread = str(uuid4())
+        self.saved.update({self.other, self.root_thread})
+        self.loaded.update({self.other, self.root_thread})
         (self.directory / "protected.bin").write_bytes(b"protected")
 
     def meta(self, thread):
         row = {**super().meta(thread), "model": "paired-model"}
         if thread == self.other:
+            row.update(name="alpha readonly", canAcceptDirectInput=False)
+        elif thread == self.root_thread:
             row.update(name="alpha root", cwd="/", canAcceptDirectInput=False)
         return row
 
@@ -51,7 +54,7 @@ class AttachmentTarget(Target):
                         result["data"][0]["cwd"] = "/workspace/example"
                         return result
                     if data == CANCEL:
-                        await asyncio.sleep(3)
+                        await self.wait_for_cancel()
         if method == "model/list":
             return {
                 "data": [
@@ -60,13 +63,16 @@ class AttachmentTarget(Target):
             }
         return await super().rpc(ws, method, params)
 
+    async def wait_for_cancel(self):
+        await asyncio.sleep(3)
+
     def verify(self, mode, *, require_upload=False):
         # Handler exceptions may have been converted to service responses.
         # Check everything again here, after the complete browser flow.
         assert self.auth and set(self.paths) == {self.expected_path}
         assert not self.unexpected and not self.responses
-        assert self.loaded == {ACTIVE, self.other}
-        assert self.saved == {ACTIVE, SAVED, self.other}
+        assert self.loaded == {ACTIVE, self.other, self.root_thread}
+        assert self.saved == {ACTIVE, SAVED, self.other, self.root_thread}
         assert not self.calls("thread/start")
         assert all(p["threadId"] in self.loaded for p in self.calls("thread/resume"))
         assert {p.name for p in self.file_root.iterdir()} == {"workspace"}

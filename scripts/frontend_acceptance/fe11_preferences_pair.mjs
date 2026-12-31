@@ -1,21 +1,13 @@
 // Compare the H114 and H016 contracts independently. No HTTP response is mocked.
 import assert from 'node:assert/strict'
-import {
-  origin,
-  mode,
-  api,
-  password,
-  login,
-  narrow,
-  button,
-  check,
-  pair,
-  fixture,
-} from './registry_fixture.mjs'
+import { origin, api, password, login, narrow, button, check, pair, fixture } from './registry_fixture.mjs'
 const section = process.env.RC_FE11_SECTION
 delete process.env.RC_FE11_SECTION
 assert.ok(['order', 'appearance'].includes(section))
-const rust = mode === 'rust'
+const scenario = process.env.RC_SETTINGS_CASE
+assert.ok(['save', 'refuse', 'legacy'].includes(scenario))
+const refused = scenario !== 'save'
+const conflict = scenario === 'refuse' && section === 'order'
 const appearance = api + 'appearance'
 const order = api + 'session-order'
 let allowed
@@ -48,6 +40,20 @@ const read = (page, url) =>
   page.waitForResponse((r) => r.url() === url && r.request().method() === 'GET' && r.ok())
 async function send(page, expected, action) {
   allowed = expected
+  // The browser still composes the valid request. For the negative control,
+  // change only its revision before the context guard and the real service.
+  if (scenario === 'refuse') {
+    await page.route(expected.url, (route) => {
+      const request = route.request()
+      if (!allowed || request.method() !== expected.method) return route.fallback()
+      const body = request.postDataJSON()
+      const record = conflict ? body.targets[0] : body
+      if (record.revision !== expected.revision) return route.abort()
+      record.revision = conflict ? expected.revision + 1 : -1
+      allowed = { ...expected, revision: record.revision }
+      return route.fallback({ postData: JSON.stringify(body) })
+    })
+  }
   const [response] = await Promise.all([
     page.waitForResponse((r) => r.url() === expected.url && r.request().method() === expected.method),
     action(),
@@ -62,7 +68,14 @@ async function reorder(page, base, initial) {
   const ids = await orderIds()
   assert.equal(new Set(ids).size, 2)
   const pref = base + '/preferences'
-  const reread = rust ? read(page, pref) : null
+  let reread
+  if (refused)
+    page.on('response', (reply) => {
+      if (reply.url() === order && reply.request().method() === 'PATCH') {
+        reread = page.waitForRequest((q) => q.url() === pref && q.method() === 'GET')
+        reread.catch(() => {})
+      }
+    })
   const response = await send(
     page,
     {
@@ -76,23 +89,22 @@ async function reorder(page, base, initial) {
     },
     () => rows.first().press('ArrowDown'),
   )
-  if (rust) {
-    const current = await (await reread).json()
+  if (refused) {
+    const checkRead = await (await reread).response()
+    assert.ok(checkRead?.ok())
+    const current = await checkRead.json()
     assert.deepEqual(current, initial)
     const notice = page.getByRole('status').filter({ hasText: 'alpha ·' })
     await notice.first().waitFor()
-    const explicit = await notice.filter({ hasText: '当前服务不支持保存该偏好' }).first().isVisible()
+    const message = conflict ? '其他设备已更新偏好' : '当前服务不支持保存该偏好'
+    await notice.filter({ hasText: message }).first().waitFor()
+    assert.deepEqual(await orderIds(), ids)
     check(
-      'FE11.H114.gap',
-      response.status() === 405 && JSON.stringify(await orderIds()) === JSON.stringify(ids),
-      '排序 PATCH 返回 405，界面恢复原顺序，服务端重读与初始状态一致',
-    )
-    check(
-      explicit ? 'FE11.H114.unsupported' : 'FE11.H114.notice.gap',
-      await notice.first().isVisible(),
-      explicit
-        ? '界面明确提示当前服务不支持保存该偏好'
-        : '界面有错误提示，未明确说明当前服务不支持保存该偏好',
+      conflict ? 'FE11.H114.conflict' : 'FE11.H114.unsupported',
+      response.status() === (conflict ? 409 : 405),
+      conflict
+        ? '排序修订冲突，服务返回 409，提示重新应用，原顺序和修订不变'
+        : '旧版服务拒绝排序，返回 405，保留原顺序并提示不支持',
     )
   } else {
     assert.equal(response.status(), 200)
@@ -107,6 +119,9 @@ async function reorder(page, base, initial) {
     const reloaded = read(page, pref)
     await page.reload()
     const persisted = await (await reloaded).json()
+    assert.deepEqual(persisted, current)
+    await rows.nth(1).waitFor()
+    assert.deepEqual(await orderIds(), ids.toReversed())
     check(
       'FE11.H114.saved',
       current.revision === initial.revision + 1 &&
@@ -136,15 +151,15 @@ async function settings(page, activate) {
   )
   const failed = panel.getByRole('alert').filter({ hasText: '个人设置未确认保存' })
   const saved = panel.getByRole('status').filter({ hasText: '已保存' })
-  await (rust ? failed : saved).waitFor()
-  assert.equal(await (rust ? saved : failed).count(), 0)
+  await (refused ? failed : saved).waitFor()
+  assert.equal(await (refused ? saved : failed).count(), 0)
   await activate(button(panel, '关闭设置'))
   await panel.waitFor({ state: 'hidden' })
   const persisted = await open()
-  if (rust) {
+  if (refused) {
     assert.deepEqual(persisted, initial)
     check(
-      'FE11.H016.gap',
+      'FE11.H016.rejected',
       response.status() === 422 && (await swipe.inputValue()) === prior,
       '保存交互设置返回 422，界面提示未确认保存，重开后修订和设置均未改变',
     )

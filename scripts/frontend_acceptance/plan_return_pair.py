@@ -12,6 +12,9 @@ PAGES = [SAVED, *(str(UUID(int=i)) for i in range(1, 90)), ACTIVE]
 
 
 class Return(Config):
+    require_config = True
+    config_goal_reads = 2
+
     def __init__(self, root, case):
         super().__init__(root)
         self.case = case
@@ -54,11 +57,14 @@ class Return(Config):
 
     def verify(self, backend):
         self.verify_config(backend, extra=[("thread/unsubscribe", THREAD)])
-        if backend == "python":
-            assert self.front >= 1 and self.resumed and self.present
-            assert self.searches >= (2 if self.case == "retry" else 1)
-            assert len(self.calls("thread/resume")) == 2
-            assert not self.writers and self.calls("thread/queue/list")
+        # The release preview and explicit confirmation each check this goal.
+        # verify_config also checks every parameter and rejects any other mutation.
+        attach, inspect, release = "thread/resume", "thread/goal/get", "thread/unsubscribe"
+        trace = [f.get("method") for f in self.frames if f.get("method") in (attach, inspect, release)]
+        assert trace == [attach, inspect, inspect, release, attach], trace
+        assert self.front >= 1 and self.resumed and self.present
+        assert self.searches >= (2 if self.case == "retry" else 1)
+        assert not self.writers and self.calls("thread/queue/list")
 
 
 if __name__ == "__main__":

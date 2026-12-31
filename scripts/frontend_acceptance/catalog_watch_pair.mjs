@@ -1,8 +1,8 @@
 // Two browser contexts share only the synthetic account. The private driver
 // signals change the native loaded set; the browser never requests a scan.
-import { api, check, fixture, login, mode, narrow, origin, pair, password } from './registry_fixture.mjs'
+import { api, check, fixture, login, narrow, origin, pair, password } from './registry_fixture.mjs'
 import { signal } from './plan_fixture.mjs'
-const rust = mode === 'rust'
+const pages = new Set()
 const clients = new Set()
 let shared, epoch, active, history
 const observe = async (condition) => {
@@ -92,6 +92,11 @@ async function open(page, writes, activate, returning = false) {
   const firstValid =
     target.id === shared &&
     epoch === live.epoch &&
+    !!id &&
+    !!cold &&
+    !!epoch &&
+    target.manageable &&
+    target.connectionState === 'online' &&
     !!deviceId &&
     !clients.has(deviceId) &&
     active === id &&
@@ -99,6 +104,7 @@ async function open(page, writes, activate, returning = false) {
     active !== history &&
     scoped()
   clients.add(deviceId)
+  pages.add(page)
   check(
     'FE4.watch.client.' + clients.size,
     firstValid,
@@ -112,7 +118,7 @@ async function open(page, writes, activate, returning = false) {
     await observe(() => version().catalogRevision > last.catalogRevision)
     return data.epoch === epoch && data.threads.length === wanted.length && scoped()
   }
-  return { scoped, transition }
+  return { scoped, transition, live }
 }
 async function run(page, writes, activate) {
   const first = await open(page, writes, activate)
@@ -153,20 +159,26 @@ await pair(async () => {
   await fixture(narrow, run)
   const start = performance.now()
   await signal('quiet')
-  const duration = performance.now() - start
+  check(
+    'W08-128.stopped',
+    performance.now() - start >= 6000 &&
+      clients.size === 2 &&
+      pages.size === 2 &&
+      Array.from(pages).every((p) => p.isClosed()),
+    '两个页面已关闭，清理后连续 5.6 秒没有新增扫描或接入',
+  )
   await fixture(narrow, async (page, writes, activate) => {
-    const last = await open(page, writes, activate, true)
+    const { scoped, live } = await open(page, writes, activate, true)
     await signal('again')
     check(
-      rust ? 'W08-128.connection' : 'W08-128.stopped',
-      duration >= 6000 && clients.size === 3 && last.scoped(),
-      rust
-        ? '关闭最后一个 WSS 后空窗 5.6 秒，Rust 的 SSH 连接级自动扫描仍在运行，未触发任务，区别于 Python'
-        : '关闭最后一个 WSS 后留出清理时间，完整 5.6 秒无新扫描或接入，未中断原生任务',
-    )
-    check(
       'W08-129',
-      last.scoped() && clients.size === 3,
+      scoped() &&
+        clients.size === 3 &&
+        pages.size === 3 &&
+        live.targetId === shared &&
+        live.epoch === epoch &&
+        live.threads.length === 1 &&
+        live.threads[0].id === history,
       '重新接入只核验当前已加载集合，旧行仅留未加载历史，不重新接入已移除编号',
     )
   })
