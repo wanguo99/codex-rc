@@ -119,10 +119,85 @@ async function run(ctx) {
     check('noOverlap', reaches(result.start) && reaches(result.latest))
     check('usableTrack', reaches(result.slider))
     const baseline = history.length
-    if (mode === 'limits') {
+    if (mode === 'late') {
+      result.phase = 'unseen'
+      const update = (item) =>
+        sendLiveFrame(controls, false, [
+          {
+            id: 'turn',
+            status: 'inProgress',
+            items: [{ id: 'another', type: 'agentMessage', status: 'inProgress', ...item }],
+          },
+        ])
+      const anchor = () => chat.evaluate((el) => el.scrollTop)
+      result.beforeUnseen = await anchor()
+      update({ text: '另一条新回复' })
+      await chat.getByText('另一条新回复', { exact: true }).waitFor()
+      await frames(page)
+      result.afterUnseen = await anchor()
+      check(
+        'unseen',
+        /(?:^|\s)1 条新消息$/.test(await latest.innerText()) &&
+          Math.abs(result.afterUnseen - result.beforeUnseen) <= 1,
+      )
+      result.phase = 'beforeResponse'
+      const gate = Promise.withResolvers()
+      let blocked = null
+      await page.route(
+        '**/targets/east/threads/shared/transcript*',
+        async (route) => {
+          blocked = route.request()
+          await gate.promise
+          await route.fallback()
+        },
+        { times: 1 },
+      )
+      result.preReads = history.length - baseline
+      const bottom = () => chat.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop)
+      try {
+        await act(latest)
+        await page.locator('.chat .transcript.follow-latest').waitFor()
+        await latest.waitFor({ state: 'detached' })
+        await frames(page)
+        result.beforeResponse = await bottom()
+        check(
+          'beforeResponse',
+          history.length === baseline + 1 &&
+            history.at(-1).request === blocked &&
+            !history.at(-1).cursor &&
+            !history.at(-1).status &&
+            result.preReads === 0 &&
+            Math.abs(result.beforeResponse) <= 1,
+        )
+        result.phase = 'unreadCleared'
+        await scroll(300)
+        await latest.waitFor()
+        check('unreadCleared', (await latest.innerText()).endsWith('最新') && (await bottom()) >= 299)
+        result.away = await anchor()
+      } finally {
+        gate.resolve()
+      }
+      result.phase = 'lateReply'
+      const response = await blocked.response()
+      await response.finished()
+      update({ delta: '继续' })
+      await chat.getByText('另一条新回复继续', { exact: true }).waitFor()
+      await frames(page)
+      result.afterReply = await anchor()
+      result.postReads = history.length - baseline
+      check(
+        'lateReply',
+        result.postReads === 1 &&
+          history.at(-1).status === 200 &&
+          Math.abs(result.afterReply - result.away) <= 1 &&
+          (await bottom()) >= 299 &&
+          (await latest.innerText()).endsWith('最新') &&
+          (await page.locator('.chat .transcript.follow-latest').count()) === 0,
+      )
+    } else if (mode === 'limits' || mode === 'boundary') {
       result.phase = 'limits'
       result.limits = []
-      for (const goal of [89, 90]) {
+      for (const goal of mode === 'limits' ? [89, 90] : [89, 90, 91]) {
         for (let step = 0; step < 4; step++) {
           const actual = await wrap.evaluate((el) => el.clientHeight)
           if (actual === goal) break
@@ -135,11 +210,17 @@ async function run(ctx) {
           .locator('.transcript-jumps')
           .evaluate((el) => getComputedStyle(el).display !== 'none')
         const shown = await Promise.all([start, latest, slider].map((locator) => locator.isVisible()))
-        result.limits.push({ pane, display, shown })
-        check(
-          'height' + goal,
-          pane === goal && display === (goal === 90) && shown.every((b) => b === (goal === 90)),
-        )
+        const cssHeight = await wrap.evaluate((el) => {
+          const style = getComputedStyle(el)
+          const inset = ['borderTopWidth', 'paddingTop', 'borderBottomWidth', 'paddingBottom'].reduce(
+            (value, key) => value + parseFloat(style[key]),
+            0,
+          )
+          return el.getBoundingClientRect().height - inset
+        })
+        result.limits.push({ pane, display, shown, cssHeight })
+        const visible = mode === 'limits' ? goal === 90 : cssHeight >= 90
+        check('height' + goal, pane === goal && display === visible && shown.every((b) => b === visible))
       }
     } else if (mode === 'idle') {
       result.phase = 'idle'
@@ -232,17 +313,68 @@ async function run(ctx) {
       )
       if (mode !== 'immediate') {
         result.phase = 'keys'
+        const focus = async () => ({
+          active: await slider.evaluate((el) => document.activeElement === el),
+          visible: await slider.evaluate((el) => el.matches(':focus-visible')),
+          output: await slider.locator('output').isVisible(),
+        })
         await slider.press('ArrowUp')
         result.arrow = await measure()
-        check(
-          'keyboard',
-          result.arrow.measured < result.drag.measured && (await slider.locator('output').isVisible()),
-        )
+        result.direct = await focus()
+        if (mode === 'tab') {
+          check('directSeek', result.arrow.measured < result.drag.measured && result.direct.active)
+          result.phase = 'tab'
+          await start.focus()
+          await page.keyboard.press('Tab')
+          result.tab = await focus()
+          check('tab', result.tab.active && result.tab.visible && result.tab.output)
+          await page.keyboard.press('ArrowUp')
+          result.second = await measure()
+          check(
+            'keyboard',
+            result.second.measured < result.arrow.measured &&
+              result.second.value < result.arrow.value &&
+              (await slider.locator('output').isVisible()),
+          )
+        } else {
+          check('keyboard', result.arrow.measured < result.drag.measured && result.direct.output)
+        }
       }
       result.phase = 'jumpStart'
       check('startHit', reaches(await shape(start)))
+      if (mode === 'immediate') {
+        await start.evaluate((button) => {
+          const events = (window.__startEvents = [])
+          for (const name of [
+            'pointerdown',
+            'pointerup',
+            'pointercancel',
+            'click',
+            'touchstart',
+            'touchend',
+          ]) {
+            document.addEventListener(
+              name,
+              (e) => {
+                const point = e.changedTouches?.[0] ?? e
+                events.push([
+                  e.type,
+                  e.isTrusted,
+                  button.contains(e.target),
+                  button.contains(document.elementFromPoint(point.clientX, point.clientY)),
+                ])
+              },
+              { capture: true, once: true },
+            )
+          }
+        })
+      }
       await act(start)
-      await start.waitFor({ state: 'detached' })
+      try {
+        await start.waitFor({ state: 'detached' })
+      } finally {
+        if (mode === 'immediate') result.startEvents = await page.evaluate(() => window.__startEvents)
+      }
       const body = await reply.boundingBox(),
         area = await chat.boundingBox()
       check('atStart', Math.abs(body.y - area.y - 8) < 2)

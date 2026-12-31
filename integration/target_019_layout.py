@@ -49,6 +49,12 @@ def selected(number):
 
 
 def inputs(engine, mode):
+    if mode == "boundary":
+        return [("boundary", *SIZES[4])]
+    if mode == "tab":
+        return [("tab", *size) for size in SIZES]
+    if mode == "late":
+        return [("late", *SIZES[n]) for n in [0, 3]]
     if mode == "pilot":
         return [("motion", *SIZES[n]) for n in [0, 3]]
     if mode == "immediate":
@@ -96,12 +102,18 @@ def read(args, engine, key, lines, code):
         checks = ["noOverlap", "usableTrack"]
         if mode == "limits":
             checks += ["height89", "height90"]
+        elif mode == "boundary":
+            checks += ["height89", "height90", "height91"]
+        elif mode == "late":
+            checks += ["unseen", "beforeResponse", "unreadCleared", "lateReply"]
         elif mode == "idle":
             checks += ["idle", "return", "focusRetained"]
         else:
             if mode != "immediate":
                 checks += ["tap"] if row["touch"] else ["secondaryIgnored", "point"]
             checks += ["touchDrag" if row["finger"] else "mouseDrag", "released"]
+            if mode == "tab":
+                checks += ["directSeek", "tab"]
             if mode != "immediate":
                 checks.append("keyboard")
             checks += ["startHit", "atStart", "latestHit", "follow"]
@@ -200,5 +212,9 @@ if __name__ == "__main__":
     parser.add_argument("matrix", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--engines", choices=ENGINES, nargs="+", default=ENGINES)
-    parser.add_argument("--mode", choices=("pilot", "motion", "timing", "immediate"), default="motion")
+    parser.add_argument(
+        "--mode",
+        choices=("pilot", "motion", "timing", "immediate", "tab", "late", "boundary"),
+        default="motion",
+    )
     raise SystemExit(run(parser.parse_args()))
