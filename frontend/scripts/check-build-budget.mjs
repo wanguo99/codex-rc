@@ -93,6 +93,10 @@ const mobileRailSwipe = 650 // Reuse the chat gesture handler, including the dra
 // Account controls for the chat shortcuts and the swipe destination, including
 // the inert plan preview. Keep all individual chunks and transfer caps fixed.
 const chatPreferences = 1_600
+// Project directory binding, per-file checks and the expired confirmation UI.
+// INT-055/054 add 1,891 raw bytes and 502 gzip bytes over the original Web.
+// Count this once per affected aggregate, keeping individual chunk limits.
+const uploadConfirmation = 2_100
 // Keep the read-only menu controller separate from the lazy terminal emulator.
 const terminalInventory = 2_800
 // The mobile keyboard ships only in SshTerminal. Keep the initial workspace
@@ -119,6 +123,7 @@ const additions =
   terminalList +
   recoveryWindow +
   mobilePreferenceRecovery +
+  uploadConfirmation +
   timelineAndDiagnostics +
   deletionAndRecovery
 // Local allowances for the checklist, compact mode and preserving the reading
@@ -145,7 +150,14 @@ const checks = {
       groups.get('composerStatus').raw -
       groups.get('planControls').raw -
       groups.get('PlanRelease').raw,
-    max: 1_430_000 - 8679 + planIntegration + mobileRailSwipe + terminalList + recoveryWindow,
+    max:
+      1_430_000 -
+      8679 +
+      planIntegration +
+      mobileRailSwipe +
+      terminalList +
+      recoveryWindow +
+      uploadConfirmation,
   },
   replyNavigationRaw: { actual: groups.get('ReplyNavigation').raw, max: 4600 },
   replyNavigation: { actual: sum(['ReplyNavigation']), max: 2300 },
@@ -164,7 +176,7 @@ const checks = {
       'transcriptStore',
       'terminalControls',
     ]),
-    max: 200_000 + 500,
+    max: 200_000 + 500 + 500, // Preferences and project upload confirmation.
   },
   transcriptStoreRaw: { actual: groups.get('transcriptStore').raw, max: 21_500 },
   transcriptStore: { actual: sum(['transcriptStore']), max: 8_700 },
@@ -196,6 +208,7 @@ const checks = {
       terminalList +
       recoveryWindow +
       mobilePreferenceRecovery +
+      uploadConfirmation +
       timelineAndDiagnostics +
       deletionAndRecovery,
   },
@@ -208,6 +221,7 @@ const checks = {
       terminalList +
       recoveryWindow +
       mobilePreferenceRecovery +
+      uploadConfirmation +
       terminalInventory +
       terminalKeyboard +
       menuEditor,

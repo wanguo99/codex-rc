@@ -11,6 +11,7 @@ export function useProjectFileUpload(
   selection: () => SessionRef | null,
   allowed: () => boolean,
   directory: () => ProjectDirectory | null,
+  readDirectory: CommandPort['readProjectDirectory'],
   upload: CommandPort['uploadProjectFile'],
 ) {
   const options = ref(false)
@@ -50,6 +51,13 @@ export function useProjectFileUpload(
     },
     { flush: 'sync' },
   )
+  watch(
+    directory,
+    () => {
+      options.value = false
+    },
+    { flush: 'sync' },
+  )
   onBeforeUnmount(stop)
 
   function choose() {
@@ -62,6 +70,7 @@ export function useProjectFileUpload(
   }
   function selected(event: Event) {
     const input = event.currentTarget as HTMLInputElement
+    if (input !== picker.value) return
     const files = Array.from(input.files ?? [])
     input.value = ''
     const chosen = chosenFor
@@ -70,12 +79,12 @@ export function useProjectFileUpload(
   }
   function confirm() {
     const pending = offer.value
+    if (!pending || pending.directory !== directory()) return
     offer.value = null
-    if (pending)
-      void send(
-        pending,
-        pending.items.map((item) => item.file),
-      )
+    void send(
+      pending,
+      pending.items.map((item) => item.file),
+    )
   }
   async function send({ scope, directory: selectedDirectory }: UploadSelection, files: File[]) {
     if (!files.length || !allowed() || active || key(scope) !== key(selection())) return
@@ -89,17 +98,26 @@ export function useProjectFileUpload(
     error.value = false
     note.value = ''
     let done = 0
+    const changed = '工作目录已变化，请核对后重新选择文件。'
+    const current = () =>
+      active === controller && !controller.signal.aborted && allowed() && key(scope) === key(selection())
     try {
       for (const file of files) {
-        if (
-          controller.signal.aborted ||
-          active !== controller ||
-          !allowed() ||
-          key(scope) !== key(selection())
-        )
-          return
+        if (!current()) return
+        if (directory() !== selectedDirectory) throw new Error(changed)
         fileName.value = (files.length > 1 ? done + 1 + '/' + files.length + ' · ' : '') + file.name
         progress.value = 0
+        // A late control response cannot override a directory change already visible in the catalog.
+        const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(15000)])
+        const fresh = await readDirectory(scope, signal)
+        signal.throwIfAborted()
+        if (!current()) return
+        if (
+          directory() !== selectedDirectory ||
+          fresh.cwd !== selectedDirectory.cwd ||
+          fresh.version !== selectedDirectory.version
+        )
+          throw new Error(changed)
         const receipt = await upload(scope, file, selectedDirectory.version, controller.signal, (sent) => {
           if (active === controller) progress.value = Math.min(100, Math.round((sent / file.size) * 100))
         })

@@ -1,5 +1,43 @@
 # 来源、完整性与主线变化
 
+[017 对照](verification.md#rules-017)保留原始归属和源位置。联调决策提交只用于追溯规则，未作为产品实现提交。
+
+<a id="int-054-preflight"></a>
+
+## INT-054 · 610d865a
+
+INT-054 旧回归在点击前覆盖全部控制响应，普通刷新可能抢先使确认失效。按实际调用补齐读取关系，保留原始验收结论。 以 `610d865a7026540403bf17738eef4229339bfad5` 为准。[F11-023](../features/F11.md#f11-023)、[F11-024](../features/F11.md#f11-024)、[F11-025](../features/F11.md#f11-025)、[F11-030](../features/F11.md#f11-030)、[F13-010](../features/F13.md#f13-010)、[W16-160](../interactions/W16-02.md#w16-160)、[W16-161](../interactions/W16-02.md#w16-161)、[W16-162](../interactions/W16-02.md#w16-162)、[W16-163](../interactions/W16-02.md#w16-163)、[W16-178](../interactions/W16-02.md#w16-178)、[W16-179](../interactions/W16-02.md#w16-179)、[W16-186](../interactions/W16-02.md#w16-186)、[W16-189](../interactions/W16-02.md#w16-189)、[W16-192](../interactions/W16-02.md#w16-192)、[W16-238](../interactions/W16-03.md#w16-238)。历史断言、Rust 快照及来源保留原提交，新增[验证和限制](verification.md#int-054-preflight)单独记录。
+
+<a id="int-048"></a>
+
+## INT-048 · c2b71612
+
+INT-048 复核控制期间短暂露出的断开前目录行会误触发清理和静默读取。 以 `c2b71612791fe4865ad1e2417ad61a268f38d250` 为准。[F18-058](../features/F18.md#f18-058)、[W19-282](../interactions/W19-03.md#w19-282)。历史断言、Rust 快照及来源保留原提交，新增[验证和限制](verification.md#int-048)单独记录。
+
+<a id="int-054-budget"></a>
+
+## INT-054 · bbe2dd90
+
+INT-054 原版上传新增约束使 JS/CSS 总量和工作台含控制器的 gzip 合计超过原预算。分开核对增量与最终产物。 以 `bbe2dd90640d035db860f544ba9e07bf56dba507` 为准。[F24-098](../features/F24.md#f24-098)。历史断言、Rust 快照及来源保留原提交，新增[验证和限制](verification.md#int-054-budget)单独记录。
+
+<a id="int-006"></a>
+
+## INT-006 · 098a0445
+
+INT-006 直接保存成功和版本冲突后重读相同列表都只能确认原提交。 以 `098a044597d59b95ac1a963c539bb341634911a4` 为准。[F21-034](../features/F21.md#f21-034)、[F21-035](../features/F21.md#f21-035)、[F21-040](../features/F21.md#f21-040)、[W15-131](../interactions/W15-02.md#w15-131)、[W15-158](../interactions/W15-02.md#w15-158)、[W15-165](../interactions/W15-02.md#w15-165)。历史断言、Rust 快照及来源保留原提交，新增[验证和限制](verification.md#int-006)单独记录。
+
+<a id="int-054"></a>
+
+## INT-054 · a8653eed
+
+INT-054 避免旧控制响应遮住已变化的列表目录并错误放行上传。 以 `a8653eed4bbdce85d55fce787028794b46df135b` 为准。[F11-023](../features/F11.md#f11-023)、[F11-024](../features/F11.md#f11-024)、[F11-025](../features/F11.md#f11-025)、[F13-010](../features/F13.md#f13-010)、[W16-160](../interactions/W16-02.md#w16-160)、[W16-161](../interactions/W16-02.md#w16-161)、[W16-162](../interactions/W16-02.md#w16-162)、[W16-163](../interactions/W16-02.md#w16-163)、[W16-178](../interactions/W16-02.md#w16-178)、[W16-179](../interactions/W16-02.md#w16-179)、[W16-186](../interactions/W16-02.md#w16-186)、[W16-238](../interactions/W16-03.md#w16-238)。历史断言、Rust 快照及来源保留原提交，新增[验证和限制](verification.md#int-054)单独记录。
+
+<a id="int-055"></a>
+
+## INT-055 · 909da767
+
+INT-055 堵住最后一次目录读取与服务收件之间换目录造成的错写。 以 `909da767878069954a27dff3ed4c753a3ab77c87` 为准。[F11-023](../features/F11.md#f11-023)、[F11-024](../features/F11.md#f11-024)、[F11-025](../features/F11.md#f11-025)、[F11-027](../features/F11.md#f11-027)、[F11-030](../features/F11.md#f11-030)、[F11-033](../features/F11.md#f11-033)、[F11-035](../features/F11.md#f11-035)、[F13-010](../features/F13.md#f13-010)、[W16-154](../interactions/W16-02.md#w16-154)、[W16-160](../interactions/W16-02.md#w16-160)、[W16-161](../interactions/W16-02.md#w16-161)、[W16-162](../interactions/W16-02.md#w16-162)、[W16-163](../interactions/W16-02.md#w16-163)、[W16-169](../interactions/W16-02.md#w16-169)、[W16-178](../interactions/W16-02.md#w16-178)、[W16-179](../interactions/W16-02.md#w16-179)、[W16-185](../interactions/W16-02.md#w16-185)、[W16-186](../interactions/W16-02.md#w16-186)、[W16-201](../interactions/W16-03.md#w16-201)、[W16-202](../interactions/W16-03.md#w16-202)、[W16-237](../interactions/W16-03.md#w16-237)、[W16-238](../interactions/W16-03.md#w16-238)。历史断言、Rust 快照及来源保留原提交，新增[验证和限制](verification.md#int-055)单独记录。
+
 ## Devtool 0.35.14 · d8721926
 
 [F24-094](../features/F24.md#f24-094) 的中断行为按 `d8721926060150c428c76cb769e4542869a39e96` 读取。修复中断后旧任务仍能写入同一输出目录的问题。宿主进程组由 Devtool 停止，容器由 RC 单独回收。两份工作流同步固定工具版本和摘要，F24-102 的发布条件与 F24-103 的测试范围不变。见[本次验证](verification.md#devtool-03514)。
@@ -119,8 +157,8 @@
 |---|---|---|
 | [W05-103](../interactions/W05-02.md#w05-103) | [F05-066](../features/F05.md#f05-066) | 派发后关闭只证实本页撤销等待，远端是否已经完成登记需独立查看设备与申请记录。 |
 | [W18-564](../interactions/W18-06.md#w18-564) | [F15-015](../features/F15.md#f15-015) | 旧版切换卡片后可能失焦。新版已在 Chromium 验证连续按 Esc 收起两题，实体设备和原入口消失的情况仍待复核。 |
-| [W19-700](../interactions/W19-07.md#w19-700) | [F18-096](../features/F18.md#f18-096) | 静默复查恢复后仍可见旧错误，不能从提示判断新一次用量读取是否失败。 |
-| [W24-767](../interactions/W24-08.md#w24-767) | [F21-060](../features/F21.md#f21-060) | 保存后的实际焦点可能在设置窗口外，需与模态通用规则分开复核。 |
-| [W24-768](../interactions/W24-08.md#w24-768) | [F21-060](../features/F21.md#f21-060) | 移动视口保存后的焦点不保证留在窗口内，实机输入法行为仍待确认。 |
+| [W19-700](../interactions/W19-07.md#w19-700) | [F18-096](../features/F18.md#f18-096) | 复验同一范围重读清错，并确认同文案的操作失败仍然可见。 |
+| [W24-767](../interactions/W24-08.md#w24-767) | [F21-060](../features/F21.md#f21-060) | 分测保存按钮重建与用户主动移焦，另测面板外 Esc。 |
+| [W24-768](../interactions/W24-08.md#w24-768) | [F21-060](../features/F21.md#f21-060) | 核对两倍缩放时的按钮焦点和面板外 Esc，实机输入法仍待确认。 |
 | [W24-776](../interactions/W24-08.md#w24-776) | [F22-008](../features/F22.md#f22-008) | 离开面板后浏览器仍可能发起本地订阅，不能据此推断服务端登记成功。 |
-| [W24-781](../interactions/W24-08.md#w24-781) | [F24-010](../features/F24.md#f24-010) | 重提失败与上次成功提示可能并存，核对返回修订后才能认定策略改变。 |
+| [W24-781](../interactions/W24-08.md#w24-781) | [F24-010](../features/F24.md#f24-010) | 复验同修订失败只显示本次错误，区分服务器已换版。 |

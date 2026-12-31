@@ -3282,9 +3282,9 @@
 {"id":"W17-215","features":["F23-013"],"corroboration":[[]]}
 {"id":"W17-216","features":["F23-013"],"corroboration":[[]]}
 {"id":"W17-217","features":["F23-013"],"corroboration":[[]]}
-{"id":"W17-218","features":["F12-013","F11-023"],"corroboration":[["接口","实现文件"],["实现文件"]]}
-{"id":"W17-219","features":["F12-013","F11-023"],"corroboration":[["接口","实现文件"],["实现文件"]]}
-{"id":"W17-220","features":["F12-013","F11-023"],"corroboration":[["接口","实现文件"],["实现文件"]]}
+{"id":"W17-218","features":["F12-013","F11-023"],"corroboration":[["接口","实现文件"],["接口","实现文件"]]}
+{"id":"W17-219","features":["F12-013","F11-023"],"corroboration":[["接口","实现文件"],["接口","实现文件"]]}
+{"id":"W17-220","features":["F12-013","F11-023"],"corroboration":[["接口","实现文件"],["接口","实现文件"]]}
 {"id":"W17-221","features":["F12-009"],"corroboration":[["实现文件"]]}
 {"id":"W17-222","features":["F12-009"],"corroboration":[["实现文件"]]}
 {"id":"W17-223","features":["F12-029"],"corroboration":[["实现文件"]]}
