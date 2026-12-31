@@ -3845,6 +3845,94 @@ test('W09-226–238: invalid H114 receipts publish no partial ranks and refresh 
   }
 })
 
+test('INT-040 W09-241 a save coalesces newer catalog markers without replaying the edit', async (t) => {
+  const release = Promise.withResolvers()
+  let writes = 0
+  let reads = 0
+  const prefs = await scopedPreferences(t, {
+    async readPreferences(scope) {
+      reads++
+      return preferenceView(scope, { revision: reads })
+    },
+    async writePreferences(view) {
+      writes++
+      await release.promise
+      return { ...view, revision: view.revision + 1 }
+    },
+  })
+  await prefs.pull(west, 3)
+  const saved = prefs.change(west, (next) => next.pins.push('pin'))
+  await prefs.pull(west, 4)
+  await prefs.pull(west, 5)
+  assert.equal(reads, 1)
+  release.resolve()
+  assert.equal(await saved, true)
+  await new Promise(setImmediate)
+  assert.equal(reads, 2)
+  await prefs.pull(west, 5)
+  assert.equal(reads, 2)
+  assert.equal(writes, 1)
+})
+
+for (const scenario of ['failed read', 'changed during read', 'retired']) {
+  test('INT-040 W09-226/227 invalid ranks reconcile each delivered marker once · ' + scenario, async (t) => {
+    const marker = ref({
+      west: { epoch: west.epoch, preferencesRevision: 7, revision: 21 },
+      east: { epoch: east.epoch, preferencesRevision: 19, revision: 33 },
+    })
+    const reads = []
+    const sent = Promise.withResolvers()
+    const release = Promise.withResolvers()
+    let writes = 0
+    const prefs = await scopedPreferences(
+      t,
+      {
+        async readPreferences(scope) {
+          reads.push(scope.target)
+          if (writes && scope.target === 'west' && reads.length === 2) {
+            sent.resolve()
+            await release.promise
+            if (scenario === 'failed read') throw new Error('重新读取失败')
+          }
+          return preferenceView(scope, { manualRanks: { pin: scope.target === 'east' ? 1 : 0 } })
+        },
+        async writeSessionOrder() {
+          writes++
+          return [
+            preferenceView(east, { revision: 2, manualRanks: { pin: 0 } }),
+            preferenceView(west, { revision: 2, manualRanks: {} }),
+          ]
+        },
+      },
+      marker,
+    )
+    const refresh = () =>
+      Promise.all([prefs.pull(east, 19), prefs.pull(west, marker.value.west.preferencesRevision)])
+    await refresh()
+    reads.length = 0
+    const change = prefs.reorder([east, west].map((scope) => ({ ...scope, threadId: 'pin' })))
+    await sent.promise
+    if (scenario !== 'failed read') {
+      marker.value.west.preferencesRevision++
+      await refresh()
+      marker.value.west.preferencesRevision++
+      await refresh()
+      if (scenario === 'retired') prefs.forgetTarget('west')
+    }
+    release.resolve()
+    assert.equal(await change, false)
+    await new Promise(setImmediate)
+    assert.deepEqual(reads, scenario === 'changed during read' ? ['east', 'west', 'west'] : ['east', 'west'])
+    if (scenario === 'retired') assert.equal(prefs.loaded(west), false)
+    else {
+      await refresh()
+      await refresh()
+      assert.deepEqual(reads, ['east', 'west', 'west'])
+    }
+    assert.equal(writes, 1)
+  })
+}
+
 for (const timing of ['known', 'before read', 'during read', 'after read', 'other epoch', 'no marker']) {
   test(
     'W09-097/226 H114 recovery remembers only the marker observed at H073 dispatch · ' + timing,

@@ -37,6 +37,7 @@ export function useScopedPreferences(
   const busy = ref<Record<string, symbol>>({})
   const edits = new Map<string, Promise<boolean>>()
   const reads = new Map<string, AbortController>()
+  const queued = new Map<string, number>()
   const retries = new Map<string, ReturnType<typeof setTimeout>>()
   function cancelRetry(k: string) {
     clearTimeout(retries.get(k))
@@ -74,12 +75,17 @@ export function useScopedPreferences(
   }
   async function pull(scope: Scope, revision = 0, force = false) {
     const k = key(scope)
-    if (!active || busy.value[k] || reads.has(k)) return
+    if (!active) return
+    if (busy.value[k] || reads.has(k)) {
+      if (!force) queued.set(k, revision)
+      return
+    }
     // Forced reconciliation also satisfies a catalog read for the event
     // marker known at dispatch. Never consume an update arriving during the
     // GET or substitute the account's independent CAS revision.
-    if (force) revision = revisionFor?.(scope) ?? revision
     const cached = revisions.get(k)
+    if (force) revision = revisionFor?.(scope) ?? queued.get(k) ?? (revision || cached?.revision || 0)
+    queued.delete(k)
     if (!force && cached?.revision === revision) {
       if (cached.retryAt === undefined || performance.now() < cached.retryAt) return
     }
@@ -114,6 +120,7 @@ export function useScopedPreferences(
       if (!active || ctl.signal.aborted) return
       if (signal.aborted || !loaded(scope) || temporary(scope))
         revisions.set(k, { ...cached, revision, retryAt: performance.now() + ACCOUNT_RETRY_MS })
+      else if (cached) cached.retryAt = 0
       // Retry only a catalog GET. Never replay a write or delay an explicit
       // edit waiting for another attempt. A newer read or edit cancels it.
       if (signal.aborted && !force) {
@@ -130,6 +137,10 @@ export function useScopedPreferences(
       if (reads.get(k) === ctl) {
         reads.delete(k)
         reveal(k)
+        const latest = queued.get(k)
+        queued.delete(k)
+        if (latest !== undefined && latest !== revision)
+          void pull({ target: scope.target, epoch: scope.epoch }, latest)
       }
     }
   }
@@ -178,7 +189,12 @@ export function useScopedPreferences(
       }
       return false
     } finally {
-      for (const k of keys) if (busy.value[k] === write) delete busy.value[k]
+      keys.forEach((k, i) => {
+        if (busy.value[k] !== write) return
+        delete busy.value[k]
+        const latest = queued.get(k)
+        if (!failure && latest !== undefined) void pull(views[i], latest)
+      })
       if (failure) {
         const remaining = views.filter(current)
         const first = remaining[0]
@@ -278,6 +294,7 @@ export function useScopedPreferences(
       cancelRead(k)
       reveal(k)
       revisions.delete(k)
+      queued.delete(k)
       edits.delete(k)
       delete records[k]
       delete notices.value[k]
