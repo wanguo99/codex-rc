@@ -24,6 +24,17 @@ async function run(page, writes, activate) {
       events.closed = now()
     })
   })
+  // Measure dispatch in the page independently of Playwright event delivery.
+  // Keep the original request-event thresholds and record both clocks on failure.
+  await page.addInitScript(() => {
+    const send = window.fetch.bind(window)
+    const starts = (window.quotaDispatches = [])
+    window.fetch = (input, init) => {
+      const url = new URL(input instanceof Request ? input.url : input, location.href)
+      if (url.origin === location.origin && url.pathname.endsWith('/limits')) starts.push(performance.now())
+      return send(input, init)
+    }
+  })
   const reads = []
   page.on('request', (q) => {
     if (!q.url().endsWith('/limits')) return
@@ -78,6 +89,11 @@ async function run(page, writes, activate) {
   const scope = await pending.json()
   const elapsed = events.request2 - events.request1
   events.elapsed = elapsed
+  const starts = await page.evaluate(() => window.quotaDispatches)
+  events.dispatches = starts.length
+  if (starts.length === 2) events.dispatchInterval = Math.round(starts[1] - starts[0])
+  const [a, b] = reads.map((request) => request.timing().startTime)
+  if (a > 0 && b >= a) events.networkInterval = Math.round(b - a)
   check(
     'W20-052/059/061',
     reads.every((q) => same(q, '/limits')) &&
