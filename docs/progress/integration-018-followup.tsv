@@ -371,3 +371,9 @@ IT119.25.L	INT-096 错配服务矩阵 定位	023	completed	传 022 路径时首�
 IT119.25.R	INT-096 错配服务矩阵 复验	023	completed	新入口实测拒绝错误提交，正确 023 与原件一致，7 项测试通过	../acceptance/023/receipt.md
 IT119.27.L	INT-098 重启后批次身份 定位	023	completed	原观察不检查返回成员顺序及标识，存在漏判可能	../acceptance/023/restart.md
 IT119.27.R	INT-098 重启后批次身份 复验	023	completed	真实 022、023 两轮独立重放，顺序身份均符，保留 022 非法改写，3 项反例测试通过	../acceptance/023/restart.md
+IT485.591.L	INT-091 待核验旧连接 定位	023	completed	对照 022 发现未核验自动拨号且人工核验后标记残留	../acceptance/023/import.md
+IT485.591.R	INT-091 待核验旧连接 复验	023	completed	023 D 阻止登录和 E00 自动连接，保存密码人工验证后清除，重启核对通过	../acceptance/023/import.md
+IT485.594.L	INT-094 操作证明失配 定位	023	completed	旧扩展证明缺操作号或失配时没有专用核验提示	../acceptance/023/import.md
+IT485.594.R	INT-094 操作证明失配 复验	023	completed	023 D 三条原输入及缺修订均符合，手动核验没有转移授权	../acceptance/023/import.md
+IT486.295.L	INT-095 同窗连接次数耗尽 定位	023	completed	原窗口 4/4，023 D 同窗第五次等待仍超时，检查点已清零	../acceptance/023/import.md
+IT486.295.R	INT-095 同窗连接次数耗尽 复验	023	completed	保留第 4 次及建档移出时间窗两种对照，均通过，旧输入退出 1	../acceptance/023/import.md
