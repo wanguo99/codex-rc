@@ -43,7 +43,12 @@ from test_rust_saved_selection import generated
 
 VERIFY_IMPORT = "import_verification_required"
 UNPROVEN = ("legacy", "retired", "explicit_legacy")
+REVALIDATE = ("stale_operation", "missing_operation", "pending_check", "changed_account")
+CHECKPOINTS = ("pending_check", "cleared_check", "temporary_check")
 CASES = (
+    *REVALIDATE,
+    "cleared_check",
+    "temporary_check",
     "retired",
     "switched",
     "legacy",
@@ -59,6 +64,42 @@ CASES = (
     "forgot",
     "replaced",
 )
+
+
+def prepare_checks(source, case):
+    # The pinned Python baseline predates the optional 6eb027aa checkpoint.
+    # Modify only our stopped, disposable enrollment, before sealing the backup.
+    if case not in REVALIDATE + CHECKPOINTS:
+        return
+    with closing(sqlite3.connect(source / DB)) as db, db:
+        if case in CHECKPOINTS:
+            db.execute("""CREATE TABLE IF NOT EXISTS restore_connection_checks (
+                workspace_id TEXT NOT NULL,user_id TEXT NOT NULL,target_id TEXT NOT NULL,
+                PRIMARY KEY(workspace_id,user_id,target_id))""")
+            db.execute("""INSERT INTO restore_connection_checks
+                SELECT workspace_id,user_id,target_id FROM approved_bindings""")
+            check(db.execute("SELECT count(*) FROM restore_connection_checks").fetchone() == (1,), "scope")
+            if case == "cleared_check":
+                db.execute("DELETE FROM restore_connection_checks")
+        else:
+            old = str(uuid4()) if case == "stale_operation" else None
+            updated = db.execute("UPDATE target_recovery SET operation_id=? WHERE policy='enabled'", (old,))
+            check(updated.rowcount == 1, "only the operation proof changes")
+
+
+def checkpoint(state, pending):
+    with StateRepository.inspect(state / DB) as db:
+        rows = db.execute("""SELECT count(*) FROM restore_connection_checks
+            JOIN approved_bindings USING(workspace_id,user_id,target_id)""").fetchone()[0]
+        check(rows == int(pending), "owner and binding checkpoint")
+
+
+def extended_grant(state):
+    with StateRepository.inspect(state / DB) as db:
+        return tuple(
+            db.execute("""SELECT revision,binding_digest,password_revision,key_revision,
+                operation_id FROM target_recovery WHERE policy='enabled'""").fetchone()
+        )
 
 
 def evidence(state, *, original=False):
@@ -263,7 +304,7 @@ async def enroll(owner, host, db, case):
             "SELECT policy,binding_digest,password_revision,operation_id FROM target_recovery"
         ).fetchone()
         check(proof == ("legacy", None, None, None), "explicit policy without native verification")
-    elif case not in ("legacy", "retired"):
+    elif case not in ("legacy", "retired", "temporary_check"):
         await authorize(owner, host, db, ready, "password")
         if case == "stop":
             await disconnect(owner, base, host, ready)
@@ -286,8 +327,8 @@ async def enroll(owner, host, db, case):
 
 
 async def check_restore(client, host, base, url, cert, case):
-    if case in ("enabled", "key", "identity", "pin"):
-        ok = case in ("enabled", "key")
+    if case in ("enabled", "key", "cleared_check", "identity", "pin"):
+        ok = case in ("enabled", "key", "cleared_check")
         current = await settled(client, base, "online" if ok else "failed")
         check(current["recoveryPolicy"] == "enabled", "owner's extended policy")
         if ok:
@@ -333,6 +374,75 @@ async def check_restore(client, host, base, url, cert, case):
     check(not success(await client.get("threads"))["items"], "no unverified directory")
 
 
+async def revalidate(client, host, base, url, cert, case):
+    state = cert.parent
+    await workspace(client, url, cert)
+    await asyncio.sleep(3.4)
+    status = success(await client.get(base + "/status"))
+    check(
+        status["state"] == "offline"
+        and status["errorCode"] == VERIFY_IMPORT
+        and not status["manuallyDisconnected"]
+        and not status["connectionEpoch"]
+        and not host.auth
+        and not host.paths,
+        "an incomplete operation or pending checkpoint blocks login, WSS and delayed recovery",
+    )
+    if case in CHECKPOINTS:
+        checkpoint(state, True)
+    if case == "temporary_check":
+        check(status["recoveryPolicy"] == "legacy", "legacy import")
+        original = host.password
+        host.password = secrets.token_urlsafe(24)
+        try:
+            await connect(client, base, credential(password=host.password, remember=False))
+            await online(client, base)
+        finally:
+            host.password = original
+        check(len(host.auth) == 1, "one temporary authentication")
+        checkpoint(state, True)
+        return
+    check(status["recoveryPolicy"] == "enabled", "preserve extended policy")
+    grant = extended_grant(state)
+    if case == "changed_account":
+        host.account = "different"
+    manual = await reconnect(client, base, "online")
+    check(
+        manual["recoveryPolicy"] == "enabled"
+        and manual["recoveryRevision"] == status["recoveryRevision"]
+        and not manual["errorCode"]
+        and len(host.auth) == len(host.paths) == 1,
+        "H075 uses the original password once",
+    )
+    operation = None if case == "changed_account" else manual["operationId"]
+    check(extended_grant(state) == (*grant[:-1], operation), "H075 cannot transfer the original grant")
+    if case == "pending_check":
+        checkpoint(state, False)
+    return manual
+
+
+async def restart_extended(root, port, binary, client, host, base, url, case, manual):
+    await wait_disconnected(host)
+    with start_rust(root, port, binary) as (_, cert, _):
+        await workspace(client, url, cert)
+        if case == "changed_account":
+            await asyncio.sleep(3.4)
+            check(success(await client.get(base + "/status"))["state"] == "offline", "new account offline")
+            check(len(host.auth) == len(host.paths) == 1, "no inherited extended recovery")
+            return
+        restored = await settled(client, base, "online")
+        check(
+            restored["connectionEpoch"] != manual["connectionEpoch"]
+            and not restored["errorCode"]
+            and restored["operationId"] != manual["operationId"]
+            and restored["recoveryPolicy"] == "enabled"
+            and len(host.auth) == len(host.paths) == 2,
+            "verified original credential restores extended policy after restart",
+        )
+        if case == "pending_check":
+            checkpoint(cert.parent, False)
+
+
 async def exercise(root, binary, dist, host, case, listener):
     port = free_port()
     url = f"https://127.0.0.1:{port}"
@@ -354,6 +464,7 @@ async def exercise(root, binary, dist, host, case, listener):
             with closing(sqlite3.connect(path)) as db:
                 base = await enroll(owner, host, db, case)
     await wait_disconnected(host)
+    prepare_checks(source, case)
     if case == "pin":
         listener.update(server_host_keys=[asyncssh.generate_private_key("ssh-ed25519")])
     if case == "identity":
@@ -365,6 +476,8 @@ async def exercise(root, binary, dist, host, case, listener):
     async with AsyncExitStack() as stack:
         stack.enter_context(untouched(source))
         release(binary, source, state, revoke=case == "revoked")
+        if case in CHECKPOINTS:
+            checkpoint(state, case != "cleared_check")
         with start_rust(root, port, binary) as (_, cert, _):
             await asyncio.sleep(0.4)
             check(host.channels.opened == before, "no attempt before new authentication")
@@ -373,7 +486,9 @@ async def exercise(root, binary, dist, host, case, listener):
             for key in ("user", "workspace"):
                 check(current[key]["id"] == identity[key]["id"], "same owner scope")
             check(current["deviceId"] != identity["deviceId"], "new authenticated device")
-            if case in UNPROVEN:
+            if case in REVALIDATE or case == "temporary_check":
+                manual = await revalidate(client, host, base, url, cert, case)
+            elif case in UNPROVEN:
                 offline = await settled(client, base, "offline")
                 check(
                     offline["recoveryPolicy"] == "legacy"
@@ -398,8 +513,12 @@ async def exercise(root, binary, dist, host, case, listener):
                 await retired(client, host, base, url, cert, password)
             else:
                 await check_restore(client, host, base, url, cert, case)
-        if case in ("legacy", "explicit_legacy"):
+        if case in REVALIDATE:
+            await restart_extended(root, port, binary, client, host, base, url, case, manual)
+        if case in ("legacy", "explicit_legacy", "temporary_check"):
             await legacy(root, port, binary, client, host, base, url, password)
+            if case == "temporary_check":
+                checkpoint(state, False)
         if case in ("revoked", "legacy"):
             await wait_disconnected(host)
             await rollback(root, state, source, dist, host, base, password, revoked=case == "revoked")
