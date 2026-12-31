@@ -11,6 +11,7 @@ from batch import FE, ROOT
 from prepare_matrix import extract
 from scripts.build.common import digest
 import supplement_018_goal as dual
+import supplement_018_goal_cancel as observe
 import supplement_018_goal_identity as identity
 
 BASE = ROOT / "docs/acceptance/018"
@@ -48,7 +49,7 @@ class GoalScope(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     prepare(root, ["clients", case], "C")
 
-    def evidence(self, name, cases):
+    def evidence(self, name, cases, engines=("chromium",)):
         folder = BASE / name
         runs = json.loads((folder / "runs.json").read_bytes())
         matrix = json.loads((BASE / "matrix.json").read_bytes())
@@ -59,13 +60,13 @@ class GoalScope(unittest.TestCase):
             for key in ("frontendSha256", "binarySha256", "run"):
                 self.assertEqual(proof[key], matrix["groups"][group][key])
         rows = list(map(json.loads, (folder / "paired.jsonl").read_bytes().splitlines()))
-        keys = list(product("CD", ["clients", *cases], ("desktop", "touch")))
-        self.assertEqual([(r["group"], r["case"], r["view"]) for r in rows], keys)
+        keys = list(product("CD", ["clients", *cases], engines, ("desktop", "touch")))
+        self.assertEqual([(r["group"], r["case"], r["engine"], r["view"]) for r in rows], keys)
         (attempt,) = runs["attempts"].values()
         self.assertEqual((attempt["count"], attempt["state"]), (len(rows), "finished"))
         for row in rows:
             self.assertEqual(row["attempt"], attempt["attempt"])
-            self.assertEqual((row["engine"], row["state"], row["exit"]), ("chromium", "passed", 0))
+            self.assertEqual((row["state"], row["exit"]), ("passed", 0))
             self.assertRegex(row["raw"], r"^[0-9a-f]{64}$")
             self.assertRegex(row["trace"], r"^[0-9a-f]{64}$")
             if row["case"] != "clients":
@@ -83,6 +84,31 @@ class GoalScope(unittest.TestCase):
                 self.assertIn("INT.goal.denied.404", row["checks"])
                 self.assertFalse(dual.assess(row, dict(report, case="details")))
             self.assertIn("INT.goal.http.0.0.0", row["checks"])
+
+    def test_identity_browsers_bind_account_epoch_and_native_writes(self):
+        for row in self.evidence("goal-identity-browsers", [identity.CASE], ("firefox", "webkit")):
+            self.assertTrue(identity.assess(row, dict(case="identity", backend="rust")))
+            self.assertIn("INT.goal.http.0.0.0", row["checks"])
+            self.assertIn("INT.goal.retired.1", row["checks"])
+
+    def test_diagnostics_use_independent_branches_and_preserve_native_checks(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            extract(ROOT, dual.fixed()[FE], root, ("scripts/frontend_acceptance",))
+            cases = ["clients", *observe.CASES]
+            with self.assertRaises(ValueError):
+                observe.prepare(root, cases, "C")
+            observe.prepare(root, cases, "D")
+            for stem, expected in (
+                (dual.DRIVER, "0432fb9c25aa00d449fecc8ee2c21abe0d8125a3e10f3eed8a6e71abfd279a0b"),
+                ("goal_identity_pair", "3cf4d16975720fa772130da6def0eef3139e5cefe6ee23257c5ce796d8234f4e"),
+            ):
+                script = root / "scripts/frontend_acceptance" / (stem + ".py")
+                self.assertIn("host.verify_reads()", script.read_text())
+                compile(script.read_text(), script.name, "exec")
+                page = script.with_suffix(".mjs")
+                self.assertEqual(digest(page), expected)
+                subprocess.run(["node", "--check", page], check=True)
 
     def test_missing_read_extra_write_and_wrong_target(self):
         for row in self.evidence("goal-scope", dual.CASES):
