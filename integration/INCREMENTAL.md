@@ -25,4 +25,4 @@ python -EsB -m unittest discover -s integration -p test_recheck_impact.py
 | Rust | 13 / 182 | 最近 rust 为 fa859f2f，974c4124 对齐清单。核对 016 证明、026 终端桥接、036 模型、037 首次身份及在途切换、042 损坏归档和 015 分源交付。C、D 均需工程与迁移。 |
 | 联调 | 12 / 357 | 5201a815 仅为本次抓取点。工具后续提交另行冻结。017 产品成品不动。 |
 
-018 目前为计划编号。四组均受影响。main 的 backend 树与 017 一致，均为 aca9d05e2eaba0ca718fb2a8beb79e684c3e0a2c。装配要求主线为联调祖先且共享文件无漂移。预演发现 docs/index.md 两边更新，保留双方联调导航并核验后才能同步。先审分支交接和差异，再确认没有重号，使用 batch.py pin、prepare、verify。记录镜像、锁、浏览器、成品摘要、批次号和运行号，工程与专项另用私有目录。未满足装配检查以前不登记正式批次。
+[018 已固定](../docs/acceptance/018/README.md)。四组均受影响。main 的 backend 树与 017 一致，均为 aca9d05e2eaba0ca718fb2a8beb79e684c3e0a2c。83492528 保留双方索引入口，同步 69cb0b49 并验证共享文件。以 060e72cb 装配四组，按 batch.py pin、prepare、verify 固定来源与成品。后续产品变更使用新批次，独立的诊断脚本需记录版本和作用范围。
