@@ -1,0 +1,159 @@
+{
+  "active": 7152,
+  "archive": "e78a94dccdf8e1f53a43316482bdc9305e57d74a",
+  "batch": "6a8307a74bd44900a0c20c5c0cc4cd73",
+  "compound": [],
+  "features": 1442,
+  "files": {
+    "additional/paired": "b4be6ffa47a07de1acf19c186a2c93f731753a110963f321e7c315c3e129e564",
+    "blank-first/paired": "78e78fa1edf8e91834acdf00647d6109f82c13c797e66851be7f883921c951af",
+    "catalog-check/paired": "c999d2ff8f08bac7d2d7d2db0caa12378d3b4aaf2932798883677efde7b44a33",
+    "create-bound/paired": "e0fa6cd884992dcc969333efbfdfb8671e5bc2aa392f4ed317ae7f03febdea53",
+    "create-check/paired": "69035c9ef098e02fa28f9463f11ca52fb7053c81568e4670781b0dee626dbf4a",
+    "extras/paired": "286cbe43c464efea872683ce5cbbefed95a734dd2ec0bb4e313108aca199e640",
+    "goal-cancel/paired": "d3f12a01e842bc4c2dfa70930cf1b88d2aa7f6128a1e070b7298b8fd8438a4cd",
+    "goal-identity-browsers/paired": "8800bcf718bffe5c6fb3eee1673f2d872145c5e43b30efeae4f6ef35040e45fd",
+    "goal-identity/paired": "a1fa41554c3d5d3a4385b4ef69e5d9cffbd17ced476be30323c96518fe008a9f",
+    "goal-scope-browsers/paired": "b933a5ad576b73e889c52f78acb782b0f2d5e3dc9ff6608663e093bfce044756",
+    "goal-scope/paired": "00966c9a0467c8886194f955757b5edc49a3df04c5ab9d88f354ccb767683c59",
+    "guard/paired": "c4cd8fa26ca4352515fe5cbca6673f268ef1392e45e6402c2662a20af53349ee",
+    "order-check/paired": "6e4763d96c5af75d01cae8bf7c924251373e99f405e7ee97fbd93232dcb2013e",
+    "pages-python/paired": "cb8e0d8222d7bf73d23d46a7e45f3271ae7b8a9a135a3e21604d0bf243952f2e",
+    "paired/paired": "6b1ff60cb0ec9b6a3a4efc996e49fe9073600990470e1caa169973305ab89430",
+    "priority-A": "00cf19b0b913739a562fd13573d2bf4f41961fb5ce9f6740dd70e6941c5a01f7",
+    "priority-C": "2793df1cd81890a9e857618d2ece91a69d5473c55cedaa8db65c5bac030a2b25",
+    "priority-controls": "b2dff747f88addfc1a32a76fab0ef0861c19f321b5854424d7b8e167a0af6355",
+    "priority-order": "ddd5b3aef357167d33d9e0b9c1cccd6b2d87b9d1f720bf2607553e2bb4803cba",
+    "supplement/paired": "d36139aa66b6a56f62c98846959c5b681c449e04b219a7b00a26a4c28fade3ae",
+    "upload-A": "503fa41fe4f611f65c951f63e9698673ce3790c6272c3bc25b96dd2c688e6a96",
+    "upload-B": "5a93e06f72665634c9b42badb8d76df40cd1a3898e24b026d964abe07ae43537",
+    "upload-C": "c3fd3ce0e3d58fa87441abf80b1b5fa17c79a18f0f9d2f7e2bb51539bcd2327a",
+    "upload-D": "2db5ba733f63ca35e9a279337ebe4aab51b9abbb271b8d11108bb4c21faef9e7",
+    "upload-asset-B": "1ec6f4bdadd0d422f3c6e1e083d01eaf2df7202986dc43b9ec21b96399699d62",
+    "upload-console-B": "6662846137eeb198b5f5822095c4c882de839efded8d2140b955aabf418b62d3",
+    "upload-paths-A": "fd58004db9ae3a4e24cfaec01af01ba5f2fcd70f1fcf2475fc1dc0c541fc4452",
+    "upload-paths-B": "9957e8990e9ceee7a06ecf66ba282348fce7c69f904919c18029fca0a3b42a12",
+    "upload-paths-C": "c67a7d1d440dbd6bc963c171210e78d03ce1621eef2dd5c0bf9620957e1fec84",
+    "upload-paths-D": "c2f070151aec04384da90e56a6e5b915606fbde8834fdf476d7d7e547494908c",
+    "upload-paths-observe": "eef526db0b36fa0a5bc42faf3753a910a29df42bf7a15e97ae4575ccfa0c4ec2",
+    "upload-paths-owner": "de9ef6c92bd1e009e32a0836d849dd14955022e08d0cc424278f1d80fc65efb0",
+    "upload-paths-repeat": "ed5266774bd0433d1470e390b5fb77d0e0698d35bd21091781c29ba2bdb2f36d"
+  },
+  "observations": {
+    "F": {
+      "A": {
+        "absent": 1438,
+        "gaps": {
+          "R1": 412,
+          "R2": 315,
+          "R3": 703,
+          "S3": 8
+        },
+        "indirect": 153,
+        "mixed": 0,
+        "partial": 4,
+        "stopped": 0
+      },
+      "B": {
+        "absent": 1438,
+        "gaps": {
+          "R1": 412,
+          "R2": 315,
+          "R3": 703,
+          "S3": 8
+        },
+        "indirect": 182,
+        "mixed": 0,
+        "partial": 4,
+        "stopped": 0
+      },
+      "C": {
+        "absent": 1442,
+        "gaps": {
+          "R1": 412,
+          "R2": 318,
+          "R3": 704,
+          "S3": 8
+        },
+        "indirect": 163,
+        "mixed": 0,
+        "partial": 0,
+        "stopped": 0
+      },
+      "D": {
+        "absent": 1442,
+        "gaps": {
+          "R1": 412,
+          "R2": 318,
+          "R3": 704,
+          "S3": 8
+        },
+        "indirect": 178,
+        "mixed": 0,
+        "partial": 0,
+        "stopped": 0
+      }
+    },
+    "W": {
+      "A": {
+        "absent": 6794,
+        "gaps": {
+          "R1": 1025,
+          "R2": 2511,
+          "R3": 3258
+        },
+        "mixed": 3,
+        "partial": 358,
+        "stopped": 5
+      },
+      "B": {
+        "absent": 6748,
+        "gaps": {
+          "R1": 1001,
+          "R2": 2517,
+          "R3": 3230
+        },
+        "mixed": 0,
+        "partial": 404,
+        "stopped": 0
+      },
+      "C": {
+        "absent": 6773,
+        "gaps": {
+          "R1": 1025,
+          "R2": 2511,
+          "R3": 3237
+        },
+        "mixed": 6,
+        "partial": 379,
+        "stopped": 7
+      },
+      "D": {
+        "absent": 6741,
+        "gaps": {
+          "R1": 1001,
+          "R2": 2517,
+          "R3": 3223
+        },
+        "mixed": 1,
+        "partial": 411,
+        "stopped": 1
+      }
+    }
+  },
+  "pins": {
+    "feature/rust-rc-backend": "974c4124ac2323c34d4ed911951d79fe4f0e5a2d",
+    "feature/rust-rc-frontend": "964504b387198efb5afef52341ca5fa4bc0f709d",
+    "feature/rust-rc-integration": "060e72cb38bbb6e3a3b11fc85232520a5e40fc7e",
+    "main": "69cb0b49e2230e78218e8c73926cf8b380e8880d"
+  },
+  "states": {
+    "extra-check-failed": 4,
+    "failed": 56,
+    "no-report": 1,
+    "not-run": 33,
+    "passed": 1116,
+    "timeout": 1,
+    "tool-error": 1
+  }
+}
