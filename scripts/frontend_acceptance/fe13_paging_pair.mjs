@@ -17,7 +17,8 @@ async function recovery(page, writes, activate) {
   await ready.waitFor()
   await history.waitFor()
   await page.waitForLoadState('networkidle')
-  const first = await pages.at(-1).json()
+  const initial = pages.at(-1)
+  const first = await initial.json()
   const path = api + 'targets/' + encodeURIComponent(first.targetId) + '/threads'
   const query = (response) => new URL(response.url()).searchParams
   const continuation = (response) => response.url().startsWith(path + '?') && query(response).has('cursor')
@@ -47,16 +48,24 @@ async function recovery(page, writes, activate) {
       return new Response(body, { status: response.status, headers: response.headers })
     }
   }, path)
+  // A click can queue behind a startup refresh. Bind all three attempts to
+  // the last first-page response before dispatch, never a later refresh.
+  let source
+  page.on('request', (request) => {
+    if (source || !continuation(request)) return
+    source = pages.findLast((r) => r.url() === initial.url() && r.ok() && !r.headers()['x-rc-stub'])
+  })
   await activate(more)
   await list.locator('.reader-row:disabled').waitFor()
   await ready.waitFor({ timeout: 16800 })
   const elapsed = await page.evaluate(() => window.pageDeadline)
+  const current = await source?.json()
   const valid = (r) => {
     const q = query(r)
     return (
       r.request().method() === 'GET' &&
       r.request().headers()['x-rc-device'] === deviceId &&
-      q.get('cursor') === first.nextCursor &&
+      q.get('cursor') === current.nextCursor &&
       q.get('limit') === '30' &&
       q.get('archived') === 'false' &&
       q.get('search') === ''
@@ -70,7 +79,7 @@ async function recovery(page, writes, activate) {
       data.epoch === first.epoch &&
       data.threads.length === 1 &&
       !!data.nextCursor &&
-      data.nextCursor !== first.nextCursor
+      data.nextCursor !== current.nextCursor
     )
   }
   check(
@@ -78,6 +87,11 @@ async function recovery(page, writes, activate) {
     elapsed >= 11600 &&
       elapsed < 16500 &&
       next().length === 1 &&
+      current?.targetId === first.targetId &&
+      current.epoch === first.epoch &&
+      current.threads.length === 4 &&
+      current.nextCursor &&
+      source.request().headers()['x-rc-device'] === deviceId &&
       valid(next()[0]) &&
       (await matches(next()[0])) &&
       (await more.getAttribute('aria-busy')) === 'false' &&
