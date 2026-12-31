@@ -106,9 +106,9 @@ impl Live {
         if proof != Err(rpc::FIRST_LOGIN) || self.account != Account::LoggedOut {
             return proof;
         }
-        // A second announcement after the candidate was observed must
-        // not be folded into an earlier confirmation window.
-        self.login.0.store(REQUESTED, Ordering::Release);
+        // The observed candidate already fences writes. Only an actual
+        // account/updated consumes the first announcement, which may arrive
+        // during the catalog check. A second notice still retires the link.
         self.recheck(app, user).await?;
         let before = self.rpc.identity().await?;
         if self.identities.candidate() != Some(&before) {

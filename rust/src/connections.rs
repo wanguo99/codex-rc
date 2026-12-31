@@ -1243,6 +1243,9 @@ fn monitor(
                     Err(error) => Err(error),
                     Ok(()) => match catalog::scan(&app, &user, &live, source).await {
                         Ok(_) => Ok(()),
+                        // A first-login notice may arrive after the scan's
+                        // preflight. Stop attaching and let confirm recheck it.
+                        Err(rpc::ACCOUNT) if live.usable() => continue,
                         // Invalid directory pages hide the projection. They do
                         // not prove that the authenticated transport was lost.
                         Err(rpc::NATIVE | rpc::LOST | BUSY) if live.usable() => continue,

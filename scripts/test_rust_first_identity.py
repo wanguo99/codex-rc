@@ -23,6 +23,12 @@ class Login(Directory):
     replace_after_read = None
 
     async def rpc(self, ws, method, params):
+        if method == "thread/list" and params.get("includedThreadIds") and "useStateDbOnly" not in params:
+            # Resume admission consults the live catalog. Keep the separate
+            # state-only preference checks in Directory intact.
+            check(params["currentAccountOnly"] and not params["archived"], "resume scope")
+            check(params["includedThreadIds"] == self.threads[:1], "resume thread")
+            return dict(data=[self.meta(self.threads[0])])
         if method == "account/read":
             check(params == {"refreshToken": False}, "no native token refresh")
             if self.account is None:
@@ -143,7 +149,20 @@ async def exercise(t, peer, outsider):
     await connect(c, t.base, h.enrollment(remember=False)["credential"])
     t.epoch = (await online(c, t.base))["connectionEpoch"]
     check(not success(await peer.get(path))["writable"], "temporary before conflicting login")
-    await h.broadcast(notice)
+    # The request has already passed account/read and is checking the
+    # native catalog. Send the notice before releasing the reply.
+    async with h.hold("thread/list", [t.resume(0, t.body())]) as active:
+        h.pause = None
+        await h.broadcast(notice)
+    prior = active[0].result()
+    check(
+        prior.status_code == 404
+        and prior.json()["code"] == "HTTP_404"
+        and prior.json()["phase"] == "unverified"
+        and prior.json()["nextAction"] == "reconcile",
+        ("in-flight login", prior.status_code, prior.json().get("code"), prior.json().get("state")),
+    )
+    check(not h.calls("thread/resume"), "notice blocks the pending dispatch")
     refused = await t.resume(0, t.body())
     check(refused.status_code == 409 and not h.calls("thread/resume"), "pending login refuses writes")
     h.account = "first"
@@ -155,11 +174,69 @@ async def exercise(t, peer, outsider):
     check(not h.calls("thread/resume") and not h.calls("turn/start") and not h.unexpected, "no writes")
 
 
+async def temporary(t):
+    await t.switch(None)
+
+    async def settled():
+        active = success(await t.client.get(t.base + "/active-threads"))
+        return active["epoch"] == t.epoch and active["loadedComplete"]
+
+    await eventually(settled)
+
+
+async def scan_notice(t, peer, _outsider):
+    h = t.host
+    named = h.account
+    await temporary(t)
+    h.loaded.add(h.threads[0])
+    async with h.hold("thread/read", [t.client.post(t.base + "/scan")]) as scans:
+        h.pause = None
+        await h.broadcast({"method": "account/updated", "params": {"authMode": "chatgpt"}})
+    check(not h.calls("thread/resume"), "no temporary attachment")
+    check(scans[0].result().status_code == 409, "scan interrupted")
+    h.account = named
+    formal = success(await peer.get(t.base + "/preferences"))
+    check(formal["writable"] and formal["epoch"] == t.epoch, "scan reused the same connection")
+    success(await t.client.post(t.base + "/scan"))
+    check(len(h.calls("thread/resume")) == 1, "one confirmed attachment")
+
+
+async def late_notice(t, peer, _outsider):
+    h = t.host
+    named = h.account
+    await temporary(t)
+    h.account = named
+    async with h.hold("thread/list", [peer.get(t.base + "/preferences")]) as reads:
+        h.pause = None
+        await h.broadcast({"method": "account/updated", "params": {"authMode": "chatgpt"}})
+    formal = success(reads[0].result())
+    check(formal["writable"] and formal["epoch"] == t.epoch, "first notification during proof")
+
+
+async def withdrawn(t, peer, _outsider):
+    h = t.host
+    await temporary(t)
+    h.account = "candidate"
+    path = t.base + "/account"
+    check((await peer.get(path)).status_code == 409, "candidate requires confirmation")
+    h.account = None
+    check((await peer.get(path)).status_code == 409, "candidate withdrawn before confirmation")
+
+    async def retired():
+        view = success(await t.client.get(t.base + "/status"))
+        return view if view["state"] == "failed" else None
+
+    final = await eventually(retired)
+    check(not final["connectionEpoch"] and final["errorCode"] == "codex_account_changed", "logout")
+    check(not h.calls("thread/resume") and not h.calls("turn/start") and not h.unexpected, "no writes")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary", type=Path)
     parser.add_argument("--dist", type=Path, required=True)
     args = parser.parse_args()
-    with tempfile.TemporaryDirectory() as tmp, private_environment(Path(tmp)):
-        asyncio.run(run(Path(tmp), args.binary.resolve(strict=True), args.dist, Login, exercise))
+    for verify in (late_notice, scan_notice, withdrawn, exercise):
+        with tempfile.TemporaryDirectory() as tmp, private_environment(Path(tmp)):
+            asyncio.run(run(Path(tmp), args.binary.resolve(strict=True), args.dist, Login, verify))
     finish()

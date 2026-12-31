@@ -129,7 +129,10 @@ impl Identities {
             return Err(STALE);
         }
         let start = Instant::now();
-        if !fresh && self.evidence.lock().map_err(|_| LOST)?[purpose as usize].hit(start) {
+        if !fresh
+            && self.candidate().is_none()
+            && self.evidence.lock().map_err(|_| LOST)?[purpose as usize].hit(start)
+        {
             return Ok((true, None));
         }
         let result = rpc.identity_with_plan().await;
@@ -137,21 +140,29 @@ impl Identities {
             return Err(STALE);
         }
         let mut evidence = self.evidence.lock().map_err(|_| LOST)?;
+        // The provisional principal is shared by both read purposes. A
+        // delayed reply may neither nominate a candidate nor withdraw it.
+        if matches!(expected, Account::LoggedOut)
+            && evidence
+                .iter()
+                .any(|item| item.latest.is_some_and(|(time, _)| time > start))
+        {
+            return Err(ACCOUNT);
+        }
         let proof = &mut evidence[purpose as usize];
         let valid = proof.record(
             start,
-            result
-                .as_ref()
-                .map_err(|e| *e)
-                .and_then(|(actual, _)| same(expected, actual)),
+            result.as_ref().map_err(|e| *e).and_then(|(actual, _)| {
+                // A confirmed logout after the first named observation
+                // is an identity change, even without account/updated.
+                if self.candidate().is_some() && matches!(actual, Account::LoggedOut) {
+                    return Ok(false);
+                }
+                same(expected, actual)
+            }),
             fresh,
         );
         if valid == Err(FIRST_LOGIN) {
-            // Both candidates have the same provisional fault. A superseded
-            // probe must never supply (or invalidate) the newer candidate.
-            if proof.latest.is_some_and(|(time, _)| time > start) {
-                return Err(ACCOUNT);
-            }
             let (candidate @ Account::Chat(..), _) = result? else {
                 return Err(ACCOUNT);
             };

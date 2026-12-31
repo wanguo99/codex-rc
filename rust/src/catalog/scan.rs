@@ -15,8 +15,10 @@ pub enum ScanSource {
 
 impl ScanSource {
     pub(super) fn check(self, app: &App, l: &Live) -> Api<()> {
-        if !l.usable()
-            || app.draining.is_cancelled()
+        // Also used by both final writer guards, including child replay.
+        // A still-readable transport cannot attach under a pending login.
+        l.require_writable()?;
+        if app.draining.is_cancelled()
             || matches!(self, Self::Workbench(page)
                 if !app.hub.watchers.watching(page, &l.target.owner, &l.target.workspace))
         {
