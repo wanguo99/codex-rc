@@ -64,3 +64,13 @@ python -EsB integration/import_023_controls.py "$M23" "$P/controls"
 python -EsB integration/import_023_results.py "$M23" "$P" "$P/result.json"
 python -EsB -m unittest discover -s integration -p 'test_import_023.py'
 ```
+
+## 其余原输入
+
+[独立回执](import-other.json)由[追加入口](../../../integration/import_023_other.py)按固定 Rust 源码中声明的完整列表减去前十项得到。11 项各用新目录和尝试号，逐一验源、核对首轮摘要和成功标记，均退出 0。合计 21/21 原输入通过。附加的五份诊断继续单列，旧同窗第五次仍退出 1。
+
+- retired、switched、legacy、explicit_legacy 核对旧身份、失效证明、默认与显式策略，包含人工核验及回退预览。
+- enabled、key 分别以完整密码证明和专用密钥恢复。identity、pin 在账号或主机身份改变后拒绝，E00 不重复连接。
+- stop、forgot、replaced 在主动断开、忘记或替换后恢复登录和再次订阅，均保持离线。
+
+在私有环境执行 `python -EsB integration/import_023_other.py run "$M23" "$P/other"`，用 `python -EsB integration/import_023_other.py archive "$M23" "$P/other" "$P/other.json"` 生成独立结果。已归档输入可执行 `python -EsB integration/import_023_other.py check`，另有三项反例测试覆盖遗漏、乱序、复用诊断号、改换来源和缺少人工重连证据。
