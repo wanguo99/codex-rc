@@ -315,3 +315,39 @@ IT444.144.L	INT-044 首次准备被拒 定位	022	completed	esbuild 自检 EPERM
 IT444.144.R	INT-044 首次准备被拒 复验	022	completed	只读挂载与独立网络复测，双端两项及专项六项均通过	../acceptance/022/plan.md
 IT444.244.L	INT-044 私有装配缺测试模块 定位	022	completed	未挂载 tests/build，导入时即退出，没有运行号	../acceptance/022/plan.md
 IT444.244.R	INT-044 私有装配缺测试模块 复验	022	completed	增加只读 tests/build 后两轮分别完成 8 项、6 项，原中断单列	../acceptance/022/plan.md
+IT119.06.L	test_archive_triage (number='001') 定位	022	completed	仓库内临时路径触发保护，见逐项首败	../acceptance/022/tools.md
+IT119.06.R	test_archive_triage (number='001') 复验	022	completed	新建仓库外独占临时目录，同一测试方法通过	../acceptance/022/tools.md
+IT119.07.L	test_archive_triage (number='007') 定位	022	completed	仓库内临时路径触发保护，见逐项首败	../acceptance/022/tools.md
+IT119.07.R	test_archive_triage (number='007') 复验	022	completed	新建仓库外独占临时目录，同一测试方法通过	../acceptance/022/tools.md
+IT119.08.L	test_candidate_migration 定位	022	completed	仓库内临时路径触发保护，见逐项首败	../acceptance/022/tools.md
+IT119.08.R	test_candidate_migration 复验	022	completed	新建仓库外独占临时目录，同一测试方法通过	../acceptance/022/tools.md
+IT119.09.L	test_completion_groups 定位	022	completed	仓库内临时路径触发保护，见逐项首败	../acceptance/022/tools.md
+IT119.09.R	test_completion_groups 复验	022	completed	新建仓库外独占临时目录，同一测试方法通过	../acceptance/022/tools.md
+IT119.10.L	test_goal_conditions 定位	022	completed	仓库内临时路径触发保护，见逐项首败	../acceptance/022/tools.md
+IT119.10.R	test_goal_conditions 复验	022	completed	新建仓库外独占临时目录，同一测试方法通过	../acceptance/022/tools.md
+IT119.11.L	test_joint 定位	022	completed	仓库内临时路径触发保护，见逐项首败	../acceptance/022/tools.md
+IT119.11.R	test_joint 复验	022	completed	新建仓库外独占临时目录，同一测试方法通过	../acceptance/022/tools.md
+IT119.12.L	test_observations 定位	022	completed	仓库内临时路径触发保护，见逐项首败	../acceptance/022/tools.md
+IT119.12.R	test_observations 复验	022	completed	新建仓库外独占临时目录，同一测试方法通过	../acceptance/022/tools.md
+IT119.13.L	test_reconcile_state (number='001') 定位	022	completed	仓库内临时路径触发保护，见逐项首败	../acceptance/022/tools.md
+IT119.13.R	test_reconcile_state (number='001') 复验	022	completed	新建仓库外独占临时目录，同一测试方法通过	../acceptance/022/tools.md
+IT119.14.L	test_reconcile_state (number='007') 定位	022	completed	仓库内临时路径触发保护，见逐项首败	../acceptance/022/tools.md
+IT119.14.R	test_reconcile_state (number='007') 复验	022	completed	新建仓库外独占临时目录，同一测试方法通过	../acceptance/022/tools.md
+IT119.15.L	test_selection_observation 定位	022	completed	仓库内临时路径触发保护，见逐项首败	../acceptance/022/tools.md
+IT119.15.R	test_selection_observation 复验	022	completed	新建仓库外独占临时目录，同一测试方法通过	../acceptance/022/tools.md
+IT119.16.L	test_transition_review 定位	022	completed	仓库内临时路径触发保护，见逐项首败	../acceptance/022/tools.md
+IT119.16.R	test_transition_review 复验	022	completed	新建仓库外独占临时目录，同一测试方法通过	../acceptance/022/tools.md
+IT119.17.L	test_web_triage (number='001') 定位	022	completed	仓库内临时路径触发保护，见逐项首败	../acceptance/022/tools.md
+IT119.17.R	test_web_triage (number='001') 复验	022	completed	新建仓库外独占临时目录，同一测试方法通过	../acceptance/022/tools.md
+IT119.18.L	test_web_triage (number='007') 定位	022	completed	仓库内临时路径触发保护，见逐项首败	../acceptance/022/tools.md
+IT119.18.R	test_web_triage (number='007') 复验	022	completed	新建仓库外独占临时目录，同一测试方法通过	../acceptance/022/tools.md
+IT119.19.L	test_web_triage (number='001') 定位	022	completed	仓库内临时路径触发保护，见逐项首败	../acceptance/022/tools.md
+IT119.19.R	test_web_triage (number='001') 复验	022	completed	新建仓库外独占临时目录，同一测试方法通过	../acceptance/022/tools.md
+IT119.20.L	test_web_triage (number='007') 定位	022	completed	仓库内临时路径触发保护，见逐项首败	../acceptance/022/tools.md
+IT119.20.R	test_web_triage (number='007') 复验	022	completed	新建仓库外独占临时目录，同一测试方法通过	../acceptance/022/tools.md
+IT119.21.L	test_archive_triage 定位	022	completed	仓库内临时路径触发保护，见逐项首败	../acceptance/022/tools.md
+IT119.21.R	test_archive_triage 复验	022	completed	新建仓库外独占临时目录，同一测试方法通过	../acceptance/022/tools.md
+IT119.22.L	test_candidate_rust_archive 定位	022	completed	仓库内临时路径触发保护，见逐项首败	../acceptance/022/tools.md
+IT119.22.R	test_candidate_rust_archive 复验	022	completed	新建仓库外独占临时目录，同一测试方法通过	../acceptance/022/tools.md
+IT119.23.L	test_web_triage (extra={'partial': True}) 定位	022	completed	仓库内临时路径触发保护，见逐项首败	../acceptance/022/tools.md
+IT119.23.R	test_web_triage (extra={'partial': True}) 复验	022	completed	新建仓库外独占临时目录，同一测试方法通过	../acceptance/022/tools.md

@@ -51,7 +51,14 @@ python3 -EsB integration/batch.py changes integration/batches/001.json --next in
 
 `pin` 使用本轮获取的四条远端跟踪引用，拒绝覆盖清单。联调来源为已推送的工具提交，记录该批的提交随后产生，避免自引用。仅记录进度的文档变更无需重建，若文档也作为测试输入，须重跑相应专项。主线定义、API、事件或公共工具变化要重新核对全部组合。增量只提供定位证据，最终收录仍需同批四组完整验证。
 
-在仓库根目录运行 `python3 -EsB -m unittest discover -s integration` 检查联调工具。
+在仓库根目录检查联调工具。全量单测中的历史归档会拒绝把私有重试输入和试验日志放在仓库内。若当前 TMPDIR 指向仓库或用户安装目录，请单独为此命令建立仓库外的私有临时目录。先核对空间和文件节点，勿清理共享缓存。[022 故障与复测](../docs/acceptance/022/tools.md)保留了两轮记录。
+
+```sh
+scratch=$(mktemp -d /tmp/rc-check.XXXXXXXX) || exit 1
+TMPDIR="$scratch" python3 -EsB -m unittest discover -s integration -v
+```
+
+核对既有配对证据时可用 `python3 -EsB integration/replay_evidence.py "$pins" "$matrix" "$published" "$attempt1" "$attempt2" --check`，将目录列表换为原轮次和顺序。该模式不写入公开结果，按每项输入回读程序、资源及私有记录，旧文件只允许对象字段顺序或空白有差异。
 
 ## 附加验证
 
