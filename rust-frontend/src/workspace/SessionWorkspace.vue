@@ -1183,6 +1183,10 @@ const { drag, dragSignal, reorderable, move, startDrag, moveDrag, endDrag } = us
   showToast,
   resetOn: [filter, targetFilter, query, batchMode, sort],
 })
+// Keep drag feedback local to the affected row. Reading the drag ref in
+// this template would rebuild every row on drag start and cancellation.
+const dragSourceKey = computed(() => (drag.value ? rowKey(drag.value.source) : undefined))
+const isDragging = (scope?: string) => !!scope && dragSourceKey.value === scope
 const { scanScopes, scanDisabled, scanning, scanResult, scan } = useCatalogScan({
   catalog,
   selectedEnvironment,
@@ -1798,7 +1802,7 @@ onBeforeUnmount(runtime.stop)
               :actions-label="'快捷操作 ' + row.label + ' · ' + row.thread.title"
               :reorderable="reorderable(row)"
               :drag-signal="dragSignal"
-              :dragging="!!drag && rowKey(drag.source) === rowKey(row)"
+              :is-dragging="isDragging"
               @select="selectSession(row)"
               @batch-toggle="toggleBatch(row)"
               @quick="openRowInteraction(row, $event)"

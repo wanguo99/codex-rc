@@ -36,7 +36,7 @@ const props = defineProps<{
   statusText: string
   scopedKey?: string
   reorderable: boolean
-  dragging: boolean
+  isDragging: (scope?: string) => boolean
   dragSignal: () => AbortSignal
 }>()
 const emit = defineEmits<{
@@ -55,6 +55,7 @@ const emit = defineEmits<{
   manage: [QuickLifecycleAction, HTMLElement | null]
 }>()
 
+const dragging = computed(() => props.isDragging(props.scopedKey))
 const actionsId = useId()
 const actionsButton = ref<HTMLButtonElement | null>(null)
 const description = computed(() =>
