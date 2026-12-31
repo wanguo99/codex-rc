@@ -12,6 +12,7 @@ from evidence import checked_group, context
 from message_states import unique
 import priority_018 as main
 import priority_018_controls as controls
+import priority_018_order as order
 import replay_evidence
 import replay_trace
 import rollup
@@ -80,6 +81,34 @@ def automatic(checks, reverse):
     return dict(held=first, secondAuto=int(match[1]), heldAborted=match[2] == "true")
 
 
+def timing(base, events, diagnostic):
+    """Keep the request and socket order needed to review the first failures."""
+    if base == "timeout":
+        writes = [e[0] for e in events if e[2] == "request" and e[4] == "H096"]
+        details = [e[0] for e in events if e[2] == "request" and e[4] == "H088"]
+        if len(writes) == 7 and details and details[-1] >= writes[-1]:
+            return {"lastMessageToDetailMs": details[-1] - writes[-1]}
+    if not diagnostic:
+        return {}
+    routes = {
+        "clients": {"H015", "H091", "H092"},
+        "coalesced": {"H070", "H091", "H092"},
+        "report": {"H020", "H027", "H028", "H086", "H088", "H096"},
+    }.get(base)
+    if not routes:
+        return {}
+    ids = {(e[1], e[3]) for e in events if e[2] == "request" and e[4] in routes}
+    return {
+        "sequence": [
+            e
+            for e in events
+            if e[2] in {"socket", "close"}
+            or e[2] in {"request", "response", "failed"}
+            and (e[1], e[3]) in ids
+        ]
+    }
+
+
 def additional(case, view, raw, result):
     """A summary remains incomplete if the operation counts or device evidence are wrong."""
     base = controls.ORIGINAL.get(case, case)
@@ -122,7 +151,7 @@ def additional(case, view, raw, result):
 
 def expand(folder, row):
     case = row["case"]
-    base = controls.ORIGINAL.get(case, case)
+    base = order.BASE.get(case, controls.ORIGINAL.get(case, case))
     row["issue"] = ISSUES[base]
     name = folder / "private" / "-".join(rollup.identity(row))
     raw = {}
@@ -140,9 +169,13 @@ def expand(folder, row):
         require(digest(trace) == row["trace"], "Trace changed during export")
         events = replay_trace.check(json.loads(trace.read_bytes()), successful=row["state"] == "passed")
         row.update(transport(events))
+        row.update(timing(base, events, row["state"] != "passed" or row.get("profile") == "order"))
     if base in {"receipts", main.DISTINCT}:
         row.update(automatic(raw.get("checks", []), case.startswith("hold-beta-")))
-    if case == LEGACY:
+    diagnostic = row.get("profile") == "order"
+    if diagnostic:
+        expected = controls.expect("hold-detail") if case == "detail-joined" else main.expected()[base]
+    elif case == LEGACY:
         expected = EARLY_IDS
     elif case in SCOPE:
         expected = (SCOPE[case], "FE11.delivery.serial", "FE3.account.scope", "FE11.delivery.native")
@@ -151,10 +184,9 @@ def expand(folder, row):
     else:
         expected = main.expected()[case]
     if row["state"] == "passed":
-        require(
-            case != LEGACY and row.get("trace") and tuple(row["checks"]) == expected, "Unconfirmed verdict"
-        )
-        row["verified"] = additional(case, row["view"], raw, row)
+        checks_ok = order.check_ids(case, row["checks"]) if diagnostic else tuple(row["checks"]) == expected
+        require(case != LEGACY and row.get("trace") and checks_ok, "Unconfirmed verdict")
+        row["verified"] = additional(base, row["view"], raw, row)
     else:
         row["verified"] = False
         completed = Counter(row.get("checks", []))
@@ -178,11 +210,12 @@ def validate_inputs(group, profile, rows, tools):
     inputs = [rollup.identity(r) for r in rows]
     names = {case for _, case, _, _ in inputs} - {"clients"}
     require(group == "A" or not names & {LEGACY, "early-current"}, "Wrong legacy input")
-    if profile == "repeat":
+    if profile in {"repeat", "order"}:
+        allowed = [order.BASE] if profile == "order" else cases.values()
         require(
             {g for g, _, _, _ in inputs} == {group}
-            and names
-            and any(names <= set(keys) for keys in cases.values())
+            and (names or profile == "order")
+            and any(names <= set(keys) for keys in allowed)
             and {(e, v) for _, c, e, v in inputs if c == "clients"} == {(e, v) for _, _, e, v in inputs},
             "Unexpected repeat",
         )
@@ -194,6 +227,10 @@ def validate_inputs(group, profile, rows, tools):
         path = Path(driver.__file__)
         if path.name in tools or names & required.keys():
             require(tools.get(path.name) == digest(path), "Missing or changed driver proof")
+    order_path = Path(order.__file__)
+    require((order_path.name in tools) == (profile == "order"), "Diagnostic driver mismatch")
+    if profile == "order":
+        require(tools[order_path.name] == digest(order_path), "Changed diagnostic driver")
 
 
 def export(matrix, folder, group, profile):
@@ -223,7 +260,9 @@ def cli():
     for name in ("matrix", "folder", "output"):
         parser.add_argument(name, type=Path)
     parser.add_argument("--group", choices=("A", "C"), required=True)
-    parser.add_argument("--profile", choices=("full", "legacy", "controls", "scope", "repeat"), required=True)
+    parser.add_argument(
+        "--profile", choices=("full", "legacy", "controls", "scope", "repeat", "order"), required=True
+    )
     args = parser.parse_args()
     record, rows = export(args.matrix.resolve(strict=True), args.folder, args.group, args.profile)
     text = "".join(json.dumps(r, sort_keys=True, separators=(",", ":")) + "\n" for r in rows)
