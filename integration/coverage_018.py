@@ -61,6 +61,7 @@ INCREMENTS = {
     ),
     "020": ("paired/paired", "paging/paired"),
     "021": ("paired/paired",),
+    "022": ("paired/paired", "order/paired", "plan/paired"),
 }
 
 
@@ -201,6 +202,7 @@ def render(names=BASE, version="018"):
         "019": "4edef10809828479aa4c53fe3390d596a00ffeeb",
         "020": "e1be72eb980d812700917ab5a74e9ceff4b889d3",
         "021": "c796a9abaef1379198cc52ceaad19dde43af098d",
+        "022": "6c67ed5c6a0d498ed89a501f926b7e4cea3d731b",
     }[version]
     archived(source, names, revision)
     pins = read_pins(ROOT / ("integration/batches/" + version + ".json"))
@@ -226,6 +228,8 @@ def render(names=BASE, version="018"):
         )
     else:
         require(matrix["branches"] == inputs["branches"] and groups == tuple(GROUPS), "Wrong full matrix")
+    if version == "022":
+        require(all(matrix[k] == v for k, v in frozen.items()), "Wrong 022 freeze")
     f, w = inventory(pins["main"])
     known = f.keys() | w.keys()
     priorities = {}
