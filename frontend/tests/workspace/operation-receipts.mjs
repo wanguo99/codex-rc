@@ -309,3 +309,43 @@ test('INT-005: same operation and thread on two targets have independent automat
       await page.evaluate(() => window.heldReceipt.release())
     }
   }))
+
+test('INT-061: failed control hides unknown preview but keeps receipt and independent draft', () =>
+  withWorkspaceFixture(async (ctx) => {
+    const { page, sessionRow, controls, commandWrites, commandRecords } = ctx
+    page.setDefaultTimeout(8000)
+    ctx.updateAttention(false, undefined, false)
+    await loginWorkspace(ctx)
+    await sessionRow('项目 A').locator('.thread-row').click()
+    const input = page.getByLabel('会话消息输入')
+    const send = page.locator('button.send')
+    const bubble = page.locator('.message.user').filter({ hasText: '未决内容' })
+    const refresh = page.getByRole('button', { name: '核对操作', exact: true })
+    controls.loseNext = true
+    await input.fill('未决内容')
+    await send.click()
+    await bubble.getByRole('button', { name: '发送结果待核对' }).waitFor()
+    await input.fill('独立草稿')
+    const control = '**/targets/east/threads/shared/control'
+    const deny = (route) => route.fulfill({ status: 403, json: { detail: '合成控制读取失败' } })
+    await page.route(control, deny)
+    await refresh.click()
+    await page.locator('.composer').getByText('合成控制读取失败').waitFor()
+    assert.equal(await bubble.count(), 0)
+    assert.equal(await send.isDisabled(), true)
+    assert.equal(await input.inputValue(), '独立草稿')
+    const operation = commandRecords.at(-1)
+    assert.equal(await page.locator('.receipt-id').innerText(), operation.operationId)
+    assert.equal(commandWrites.length, 1)
+    await page.unroute(control, deny)
+    operation.state = 'rejected'
+    await refresh.click()
+    await bubble.getByRole('button', { name: '发送失败' }).waitFor()
+    assert.equal(await page.locator('.receipt-id').count(), 0)
+    assert.equal(await input.inputValue(), '独立草稿')
+    await sessionRow('项目 B').locator('.thread-row').click()
+    await page.getByText('项目 B 最近消息', { exact: true }).waitFor()
+    assert.equal(await bubble.count(), 0)
+    assert.equal(await input.inputValue(), '')
+    assert.equal(commandWrites.length, 1)
+  }))

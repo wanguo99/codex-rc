@@ -76,7 +76,13 @@ async function submit() {
     }
     emit('accepted', name)
   } catch (e) {
-    if (!lifetime.signal.aborted) error.value = e instanceof Error ? e.message : '设置密码失败。'
+    if (!lifetime.signal.aborted)
+      error.value =
+        signal.reason?.name === 'TimeoutError' || (e instanceof Error && e.name === 'TimeoutError')
+          ? '请求超时，结果待核对'
+          : e instanceof Error
+            ? e.message
+            : '设置密码失败。'
   } finally {
     busy.value = false
     password.value = confirm.value = answer.value = ''

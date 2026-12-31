@@ -118,6 +118,113 @@ class BatchTests(WriteFixture):
         self.assertEqual(denied.status_code, 404)
         self.assertNotIn(OTHER, denied.text)
 
+    async def test_batch_read_rechecks_manifest_and_skipped_members_without_replay(self):
+        original = self.body()
+        receipt = await self.a.post(self.thread + "/resume", json=original)
+        self.assertEqual(receipt.json()["state"], "confirmed")
+        with patch("codex_rc.server.controls.monotonic", side_effect=[0, 46]):
+            result = await self.post()
+        self.assertEqual(self.states(result), ["skipped", "skipped"])
+        with self.repo.db() as db:
+            other = db.execute(
+                "SELECT fingerprint FROM central_operations WHERE operation_id=?", (original["operationId"],)
+            ).fetchone()[0]
+        not_found = await self.a.get(self.base + "/batches/" + str(uuid4()))
+        self.assertEqual(not_found.status_code, 404)
+        for table in ("central_batches", "central_batch_members"):
+            with self.subTest(table=table):
+                with self.repo.db(write=True) as db:
+                    row = db.execute(f"SELECT rowid, fingerprint FROM {table} LIMIT 1").fetchone()
+                    db.execute(f"UPDATE {table} SET fingerprint=? WHERE rowid=?", (other, row[0]))
+                response = await self.a.get(self.receipt)
+                with self.repo.db(write=True) as db:
+                    db.execute(f"UPDATE {table} SET fingerprint=? WHERE rowid=?", (row[1], row[0]))
+                self.assertEqual(response.status_code, 404, response.text)
+                self.assertNotIn("items", response.json())
+                self.assertNotIn(T, response.text)
+                self.assertEqual((await self.a.get(self.record_path(original))).json(), receipt.json())
+                self.assertEqual((await self.a.get(self.receipt)).json(), result.json())
+        with self.repo.db(write=True) as db:
+            db.execute("DELETE FROM central_batch_members WHERE position=0")
+        self.assertEqual((await self.a.get(self.receipt)).status_code, 404)
+        self.assertFalse(self.calls("thread/archive"))
+
+    async def test_skipped_batch_retains_archived_flags_for_delete_and_unarchive(self):
+        for action, flags in (("unarchive", [True, True]), ("delete", [True, False])):
+            batch = str(uuid4())
+            items = [
+                {"operationId": str(uuid4()), "threadId": t, "archived": flag}
+                for t, flag in zip((T, OTHER), flags)
+            ]
+            with patch("codex_rc.server.controls.monotonic", side_effect=[0, 46]):
+                first = await self.post(batchId=batch, action=action, items=items)
+            self.assertEqual(first.status_code, 200, first.text)
+            self.assertEqual([r["state"] for r in first.json()["items"]], ["skipped", "skipped"])
+            self.assertEqual((await self.a.get(self.base + "/batches/" + batch)).json(), first.json())
+        self.assertFalse(self.calls("thread/unarchive") or self.calls("thread/delete"))
+
+    async def test_skipped_member_cannot_hide_an_unrelated_operation_under_its_reserved_id(self):
+        original = self.body()
+        first = await self.a.post(self.thread + "/resume", json=original)
+        self.assertEqual(first.json()["state"], "confirmed")
+        with patch("codex_rc.server.controls.monotonic", side_effect=[0, 46]):
+            result = await self.post()
+        self.assertEqual(self.states(result), ["skipped", "skipped"])
+        reserved = self.payload["items"][1]["operationId"]
+        conflict = await self.a.post(self.thread + "/resume", json=self.body(operationId=reserved))
+        self.assertEqual(conflict.status_code, 409)
+        with self.repo.db(write=True) as db:
+            db.execute(
+                "UPDATE central_operations SET operation_id=? WHERE operation_id=?",
+                (reserved, original["operationId"]),
+            )
+        hidden = await self.a.get(self.receipt)
+        self.assertEqual(hidden.status_code, 404, hidden.text)
+        self.assertNotIn(reserved, hidden.text)
+        self.assertNotIn(T, hidden.text)
+        with self.repo.db(write=True) as db:
+            db.execute(
+                "UPDATE central_operations SET operation_id=? WHERE operation_id=?",
+                (original["operationId"], reserved),
+            )
+        self.assertEqual((await self.a.get(self.receipt)).json(), result.json())
+        self.assertEqual((await self.a.get(self.record_path(original))).json(), first.json())
+        self.assertFalse(self.calls("thread/archive"))
+
+    async def test_invalid_member_decision_and_operation_state_hide_the_whole_batch(self):
+        with patch("codex_rc.server.controls.monotonic", side_effect=[0, 1, 46]):
+            first = await self.post()
+        self.assertEqual(self.states(first), ["confirmed", "skipped"])
+        for table, field, index, invalid in (
+            ("central_batch_members", "decision", 1, "confirmed"),
+            ("central_batch_members", "decision", 1, "invalid"),
+            ("central_operations", "state", 0, "skipped"),
+            ("central_operations", "state", 0, "awaiting_confirmation"),
+            ("central_operations", "state", 0, "invalid"),
+            ("central_operations", "thread_id", 0, OTHER),
+            ("central_operations", "actor_device", 0, str(uuid4())),
+            ("central_operations", "reviewed_at", 0, 1),
+        ):
+            with self.subTest(field=field, value=invalid):
+                operation = self.payload["items"][index]["operationId"]
+                update = f"UPDATE {table} SET {field}=? WHERE operation_id=?"
+                with self.repo.db(write=True) as db:
+                    original = db.execute(
+                        f"SELECT {field} FROM {table} WHERE operation_id=?", (operation,)
+                    ).fetchone()[0]
+                    # Simulate a damaged import in this private fixture only.
+                    db.execute("PRAGMA ignore_check_constraints=ON")
+                    db.execute(update, (invalid, operation))
+                try:
+                    hidden = await self.a.get(self.receipt)
+                    self.assertEqual(hidden.status_code, 404, hidden.text)
+                    self.assertNotIn("items", hidden.json())
+                finally:
+                    with self.repo.db(write=True) as db:
+                        db.execute(update, (original, operation))
+                self.assertEqual((await self.a.get(self.receipt)).json(), first.json())
+        self.assertEqual(len(self.calls("thread/archive")), 1)
+
     async def test_timeout_before_second_member_stays_skipped_after_restart(self):
         with patch("codex_rc.server.controls.monotonic", side_effect=[0, 1, 46]):
             first = await self.post()

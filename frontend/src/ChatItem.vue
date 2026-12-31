@@ -222,7 +222,9 @@ function copyLabel(field: CopyField, label: string) {
       </span>
       <div class="bubble">
         <template v-if="userText">{{ userText }}</template>
-        <div v-if="item.imageLines?.length || local?.length" ref="imageBox">
+        <!-- Keep the thumbnail slot while its lazy component loads. A transient
+             collapse can clamp scrollTop and stop following live messages. -->
+        <div v-if="item.imageLines?.length || local?.length" ref="imageBox" style="min-height: 110px">
           <AttachmentPreview
             v-if="local?.length || previews.length"
             :images="local?.length ? local : previews"

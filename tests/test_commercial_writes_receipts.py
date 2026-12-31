@@ -173,6 +173,12 @@ class ReceiptTests(WriteFixture):
         self.assertEqual(message.json()["state"], "confirmed", message.text)
         self.wire.account_type = "chatgpt"
         self.assertEqual((await self.a.get(self.record_path(body))).status_code, 404)
+        self.assertEqual(self.entry.manager.epoch, self.epoch)
+        self.assertTrue(self.entry.manager.connected)
+        preferences = (await self.a.get(self.base + "/preferences")).json()
+        self.assertTrue(preferences["writable"])
+        self.assertEqual(preferences["revision"], 0)
+        self.assertEqual((await self.a.get(self.record_path(body))).status_code, 404)
         self.assertEqual(len(self.calls("turn/start")), 1)
 
     async def test_api_key_connection_can_resume_a_session(self):

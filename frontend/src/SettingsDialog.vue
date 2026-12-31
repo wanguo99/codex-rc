@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import ReleaseInstall from './ReleaseInstall.vue'
 import { version } from '../package.json'
 import AppearancePanel from './AppearancePanel.vue'
@@ -6,7 +7,7 @@ import WorkspacePanel from './workspace/WorkspacePanel.vue'
 import type { Appearance } from './appearance'
 
 import type { useServiceUpdates } from './workspace/serviceUpdates'
-defineProps<{
+const props = defineProps<{
   panel: 'settings' | 'version'
   appearance: Appearance
   loading: boolean
@@ -17,6 +18,7 @@ defineProps<{
   mobile: boolean
   updates?: ReturnType<typeof useServiceUpdates>
 }>()
+const status = computed(() => props.updates?.status.value)
 const emit = defineEmits<{ close: [] }>()
 </script>
 
@@ -52,39 +54,33 @@ const emit = defineEmits<{ close: [] }>()
       <h3>Codex RC</h3>
       <p>当前版本 v{{ version }}</p>
       <template v-if="updates">
-        <p v-if="updates.status.value">
-          {{ updates.status.value.channel === 'stable' ? '稳定版' : '含预发布版' }} ·
-          {{ updates.status.value.currentCommit?.slice(0, 8) }} <br />{{
-            updates.status.value.checkedAt
-              ? '上次检查 ' + new Date(updates.status.value.checkedAt * 1000).toLocaleString()
-              : '尚未检查'
+        <p v-if="status">
+          {{ status.channel === 'stable' ? '稳定版' : '含预发布版' }} ·
+          {{ status.currentCommit?.slice(0, 8) }} <br />{{
+            status.checkedAt ? '上次检查 ' + new Date(status.checkedAt * 1000).toLocaleString() : '尚未检查'
           }}
         </p>
         <p v-if="updates.checkMessage.value" role="status">{{ updates.checkMessage.value }}</p>
-        <p v-else-if="updates.status.value?.latest && !updates.error.value && !updates.status.value.error">
-          <span v-if="updates.status.value.source === 'local'"
-            >本地构建 v{{ updates.status.value.latest }} ·
-            {{ updates.status.value.localCommit?.slice(0, 8) }}</span
+        <p v-else-if="status?.latest && !updates.error.value && !status.error">
+          <span v-if="status.source === 'local'"
+            >本地构建 v{{ status.latest }} · {{ status.localCommit?.slice(0, 8) }}</span
           >
           <a
             v-else
-            :href="'https://github.com/wanguo99/codex-rc/releases/tag/v' + updates.status.value.latest"
+            :href="'https://github.com/wanguo99/codex-rc/releases/tag/v' + status.latest"
             target="_blank"
             rel="noopener noreferrer"
-            >发现 v{{ updates.status.value.latest }} · 更新说明 ↗</a
+            >发现 v{{ status.latest }} · 更新说明 ↗</a
           >
         </p>
-        <p v-else-if="updates.status.value?.checkedAt && !updates.status.value.error && !updates.error.value">
-          已是最新版本
-        </p>
+        <p v-else-if="status?.checkedAt && !status.error && !updates.error.value">已是最新版本</p>
         <p
           v-if="
-            updates.error.value ||
-            (!updates.checkMessage.value && !updates.outcome.value && updates.status.value?.error)
+            updates.error.value || (!updates.checkMessage.value && !updates.outcome.value && status?.error)
           "
           role="status"
         >
-          {{ updates.error.value || updates.status.value?.error }}
+          {{ updates.error.value || status?.error }}
         </p>
         <ReleaseInstall :updates="updates" />
         <button class="outline" :disabled="updates.active.value" @click="updates.refresh('check')">

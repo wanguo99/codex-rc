@@ -40,12 +40,17 @@ export function useSessionPagination(options: Options) {
     report,
   } = options
   const pageCounts = new Map<string, number>()
-  type RequestedPage = { scope: EnvironmentScope; query: CatalogQuery; depth: number }
+  type RequestedPage = { scope: EnvironmentScope; query: CatalogQuery; depth: number; deadline: AbortSignal }
   const paginationReads = new Map<string, RequestedPage & { controller: AbortController }>()
   // Only preserve an explicit next-page request interrupted by our own catalog refresh.
   // No automatic retry after denied, invalid or failed reads.
   const interruptedDepths = new Map<string, RequestedPage>()
   const queuedDuringRefresh = new Map<string, RequestedPage>()
+  const failures = ref(new Map<string, { cursor: string; message: string }>())
+  function pageError(page: CatalogPage) {
+    const issue = failures.value.get(scopeKey(page))
+    return issue?.cursor === page.nextCursor ? issue?.message : undefined
+  }
   const paginating = ref(new Set<string>())
   const refreshAffordances = ref<CatalogPage[]>([])
   let previousListTop = 0
@@ -69,7 +74,41 @@ export function useSessionPagination(options: Options) {
       ),
     ]
   })
-  async function loadMore(page: CatalogPage) {
+  function pageFailure(intent: RequestedPage, cursor: string, error: unknown) {
+    const message = intent.deadline.aborted
+      ? '会话加载超时，请重试'
+      : error instanceof ApiError && error.status === 503
+        ? error.message
+        : ''
+    if (message) failures.value.set(scopeKey(intent.scope), { cursor, message })
+    return !!message
+  }
+  // A revision refresh may take over an explicit continuation. Only that
+  // page inherits the original deadline. Earlier pages are passive reads.
+  async function readContinuation(
+    page: CatalogPage,
+    query: CatalogQuery,
+    cursor: string,
+    parent: AbortSignal,
+    depth: number,
+  ) {
+    const intent = interruptedDepths.get(scopeKey(page))
+    if (intent?.depth !== depth) return readCatalogPage(page, query, cursor, parent)
+    const signal = AbortSignal.any([parent, intent.deadline])
+    const key = scopeKey(page)
+    try {
+      signal.throwIfAborted()
+      const next = await readCatalogPage(page, query, cursor, signal)
+      signal.throwIfAborted()
+      if (!visibleRequest(intent)) return
+      failures.value.delete(key)
+      return next
+    } catch (e) {
+      if (parent.aborted || !visibleRequest(intent)) return
+      if (!pageFailure(intent, cursor, e)) throw e
+    }
+  }
+  async function loadMore(page: CatalogPage, deadline = AbortSignal.timeout(12000)) {
     if (!page.nextCursor || paginationReads.has(page.target) || !identityCurrent()) return
     const key = scopeKey(page)
     const cursor = page.nextCursor
@@ -77,7 +116,8 @@ export function useSessionPagination(options: Options) {
     const request: RequestedPage = {
       scope: { target: page.target, epoch: page.epoch },
       query: requested,
-      depth: (pageCounts.get(key) ?? 1) + 1,
+      depth: completedDepth(page) + 1,
+      deadline,
     }
     if (!visibleRequest(request)) return
     // A click dispatched just before the disabled button is rendered must not
@@ -92,15 +132,12 @@ export function useSessionPagination(options: Options) {
     const ctl = new AbortController()
     paginationReads.set(page.target, { ...request, controller: ctl })
     paginating.value.add(page.target)
-    const signal = AbortSignal.any([ctl.signal, AbortSignal.timeout(12000)])
-    const current = () =>
-      identityCurrent(signal) &&
-      requested.search === catalogQuery.value.search &&
-      requested.archived === catalogQuery.value.archived &&
-      currentRowScope(page)
     try {
+      const signal = AbortSignal.any([ctl.signal, deadline])
+      signal.throwIfAborted()
       const next = await readCatalogPage(page, requested, cursor, signal)
-      if (!current()) return
+      signal.throwIfAborted()
+      if (!visibleRequest(request)) return
       const existing = catalog.value.find(
         (item) => item.kind === 'ready' && scopeKey(item.page) === key && item.page.nextCursor === cursor,
       )
@@ -115,12 +152,14 @@ export function useSessionPagination(options: Options) {
             }
           : item,
       )
-      pageCounts.set(key, (pageCounts.get(key) ?? 1) + 1)
+      failures.value.delete(key)
+      pageCounts.set(key, request.depth)
     } catch (e) {
-      if (!current()) return
+      if (ctl.signal.aborted || !visibleRequest(request)) return
       if (e instanceof ApiError && [403, 404].includes(e.status)) {
+        failures.value.delete(key)
         denyTarget(page.target)
-      } else report(e)
+      } else if (!pageFailure(request, cursor, e)) report(e)
     } finally {
       if (paginationReads.get(page.target)?.controller === ctl) {
         paginationReads.delete(page.target)
@@ -134,7 +173,7 @@ export function useSessionPagination(options: Options) {
     const down = el.scrollTop > previousListTop
     previousListTop = el.scrollTop
     if (!down || refreshInProgress() || el.scrollHeight - el.scrollTop - el.clientHeight > 120) return
-    const next = pageable.value.find((item) => !paginationReads.has(item.target))
+    const next = pageable.value.find((item) => !paginationReads.has(item.target) && !pageError(item))
     if (next) void loadMore(next)
   }
   function cancelReads() {
@@ -172,7 +211,7 @@ export function useSessionPagination(options: Options) {
       if (!visibleRequest(request) || (pageCounts.get(scopeKey(request.scope)) ?? 1) >= request.depth)
         continue
       const page = pageable.value.find((item) => scopeKey(item) === scopeKey(request.scope))
-      if (page) void loadMore(page)
+      if (page) void loadMore(page, request.deadline)
     }
   }
   function cancelPagination() {
@@ -191,18 +230,22 @@ export function useSessionPagination(options: Options) {
     return intent && visibleRequest(intent) ? Math.max(completed, intent.depth) : completed
   }
   function clearDepths() {
+    failures.value.clear()
     pageCounts.clear()
     finishPaginationRefresh()
   }
   function commitDepths(completed: ReadonlyMap<string, number>, live: ReadonlySet<string>) {
     pageCounts.clear()
     interruptedDepths.clear()
+    for (const key of failures.value.keys()) if (!live.has(key)) failures.value.delete(key)
     for (const [key, depth] of completed) if (live.has(key)) pageCounts.set(key, depth)
   }
   return {
     pageable,
+    pageError,
     paginating,
     loadMore,
+    readContinuation,
     scrollSessionList,
     cancelPagination,
     pausePaginationForRefresh,

@@ -57,7 +57,8 @@ watch(
     void props.scoped
       .models(scope, ctl.signal)
       .then((result) => {
-        if (!ctl.signal.aborted && result.available) models.value = result.items.filter((item) => item.model)
+        if (!ctl.signal.aborted && result.available)
+          models.value = result.items.filter((item) => item.model?.trim())
       })
       .catch(() => {
         /* Creation with target defaults stays available. */
@@ -337,7 +338,7 @@ const backdropEvents = backdropDismiss(dismiss)
                 >初始模型<select v-model="model" aria-label="初始模型" :disabled="busy" @change="effort = ''">
                   <option value="">沿用设备默认</option>
                   <option v-for="item in models" :key="item.model" :value="item.model">
-                    {{ item.displayName || item.model }}{{ item.isDefault ? '（默认）' : '' }}
+                    {{ item.displayName?.trim() || item.model }}{{ item.isDefault ? '（默认）' : '' }}
                   </option>
                 </select></label
               >

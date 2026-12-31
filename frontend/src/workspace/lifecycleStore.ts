@@ -27,6 +27,7 @@ export class PriorLifecycleOperationError extends Error {
 type BatchReceipt = {
   batch: LifecycleBatch
   results: LifecycleBatchResult[]
+  unverified?: boolean
   checking: boolean
   error: string
 }
@@ -67,10 +68,13 @@ export function useLifecycle(
     if (!journal.knows(origin, result.id)) return false
     const entry = pendingEntry(origin, result.id)
     if (entry?.action && result.action && entry.action !== result.action) return false
+    const receipt = entry?.batchId ? batches.value.get(entry.batchId) : undefined
+    // A readable operation history entry does not verify the batch manifest.
+    // Keep the pending locator until the original batch can be checked again.
+    if (receipt?.checking || receipt?.unverified) return false
     const settled = record(origin, result)
-    if (settled && entry?.batchId) {
-      const receipt = batches.value.get(entry.batchId)
-      const item = receipt?.results.find((item) => sameOperationId(item.id, result.id))
+    if (settled && receipt) {
+      const item = receipt.results.find((item) => sameOperationId(item.id, result.id))
       if (item && !batchItemSettled(item)) {
         item.state = result.state
         item.reviewed = result.reviewed
@@ -110,7 +114,7 @@ export function useLifecycle(
         if (batchId) {
           const batch = batches.value.get(batchId)
           if (batch) await checkBatch(batchId)
-          const member = batch?.results.find((item) => item.id === id)
+          const member = batch?.unverified ? undefined : batch?.results.find((item) => item.id === id)
           if (
             !member ||
             !batchItemSettled(member) ||
@@ -254,11 +258,18 @@ export function useLifecycle(
       const items = await adapter.readLifecycleBatch(batch, signal)
       if (!identityCurrent(signal) || !authorized(access)) return
       receipt.error = ''
+      receipt.unverified = false
       const updated = items.some(
         (item, i) => item.state === 'confirmed' && item.state !== receipt.results[i].state,
       )
       applyBatch(receipt, items)
       if (updated) changed()
+    } catch (error) {
+      if (!identityCurrent(signal) || !authorized(access)) return
+      if (!(error instanceof ApiError && error.status === 404)) throw error
+      checks.cancel(batch.batchId)
+      receipt.unverified = true
+      receipt.error = '无法核实批次，请人工核对'
     } finally {
       receipt.checking = false
     }
@@ -293,7 +304,7 @@ export function useLifecycle(
         return
       await readBatch(receipt, signal, scope)
     } catch {
-      if (!lifetime.signal.aborted) receipt.error = '暂时无法核对原批次，请稍后再试。'
+      if (!lifetime.signal.aborted && !receipt.unverified) receipt.error = '暂时无法核对原批次，请稍后再试。'
     }
   }
   async function submitBatch(

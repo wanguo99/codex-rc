@@ -153,11 +153,18 @@ class TargetConnections:
             binding = self.registry.view(self.registry.owned_ssh(db, owner, target))
             row = latest_attempt(db, target)
             policy = durable.read(db, owner, target)
+            pending = durable.import_pending(db, owner, target)
             verified = db.execute(
                 "SELECT MAX(verified_at) FROM connection_attempts WHERE target_id=?", (target,)
             ).fetchone()[0]
         error = row["error_code"] if row else None
         phase = self.connection_phase(owner, target, error)
+        if (
+            pending
+            and phase == connection_policy.ConnectionPhase.OFFLINE
+            and (not policy or policy["policy"] != "disabled")
+        ):
+            error = "import_verification_required"
         progress = None
         if phase == connection_policy.ConnectionPhase.WAITING_TO_RECOVER:
             progress = "waiting"
@@ -735,9 +742,10 @@ class TargetConnections:
         with self.registry.repo.db() as db:
             policy = durable.read(db, entry.owner, entry.target)
             binding = self.registry.owned_ssh(db, entry.owner, entry.target)
-        if policy and policy["policy"] == "enabled":
+            pending = durable.import_pending(db, entry.owner, entry.target)
+        if pending or (policy and policy["policy"] == "enabled"):
             proof = await durable.digest(entry, binding["id"])
-            if proof != policy["binding_digest"] and entry.automatic:
+            if entry.automatic and (pending or proof != policy["binding_digest"]):
                 raise TransportFailure("codex_account_changed", retryable=False)
             self.permitted(entry)
         if entry.recovery:
@@ -774,11 +782,25 @@ class TargetConnections:
                 "UPDATE connection_attempts SET verified_at=? WHERE target_id=? AND operation_id=?",
                 (time(), entry.target, entry.operation),
             )
-            if policy and policy["policy"] == "enabled":
-                if not current or current["revision"] != policy["revision"]:
-                    raise Conflict("恢复策略已变化。")
-                if not entry.automatic:
-                    revisions = self.saved_restore_revisions(db, entry.owner, entry.target, mode="explicit")
+            extended = policy and policy["policy"] == "enabled"
+            if extended and (not current or current["revision"] != policy["revision"]):
+                raise Conflict("恢复策略已变化。")
+            if not entry.automatic and (pending or extended):
+                revisions = self.saved_restore_revisions(db, entry.owner, entry.target, mode="explicit")
+                password = entry.password_save.revision if entry.password_save else entry.password_revision
+                # A one-off password cannot validate a different saved credential.
+                if (
+                    pending
+                    and (password or entry.key_revision)
+                    and revisions == (password, entry.key_revision)
+                ):
+                    db.execute(
+                        "DELETE FROM restore_connection_checks WHERE " + durable.SCOPE,
+                        durable.scope(entry.owner, entry.target),
+                    )
+                if extended:
+                    # Explicit verification never transfers extended authority
+                    # to a different account, binding or credential revision.
                     if proof == policy["binding_digest"] and revisions == (
                         policy["password_revision"],
                         policy["key_revision"],

@@ -4,7 +4,7 @@ from unittest.mock import AsyncMock, patch
 from codex_rc.rpc import RpcError
 from codex_rc.sessions import SessionManager, ThreadState, Conflict
 from codex_rc.lifecycle import Lifecycle
-from codex_rc.usage import Usage
+from codex_rc.usage import NativeAccountChanged, Usage
 
 
 def metadata(status="idle", ident="fixture"):
@@ -191,7 +191,11 @@ class UsageTests(unittest.IsolatedAsyncioTestCase):
             return {
                 "account": {"type": "chatgpt"},
                 "userId": "fixture-user",
-                "workspaceRouting": {"chatgptAccountId": f"workspace-{index}"},
+                # The two successful reads must confirm the same account.
+                # Earlier contradictory probes are delivered after both.
+                "workspaceRouting": {
+                    "chatgptAccountId": f"workspace-{index}" if index < 3 else "workspace-4"
+                },
             }
 
         self.m.rpc.call.side_effect = account_read
@@ -212,6 +216,7 @@ class UsageTests(unittest.IsolatedAsyncioTestCase):
                     reply.set()
                 results = await asyncio.gather(*probes, return_exceptions=True)
         self.assertEqual(count, 5)
+        self.assertEqual(results[3], ("fixture-user", "workspace-4"))
         for late in results[:3]:
             self.assertIsInstance(late, Conflict)
         self.assertEqual(await self.service.account_identity(), ("fixture-user", "workspace-4"))
@@ -222,6 +227,117 @@ class UsageTests(unittest.IsolatedAsyncioTestCase):
         ]
         with self.assertRaises(TimeoutError):
             await self.service.account_identity(fresh=True)
+
+    async def test_overlapping_operation_cannot_replace_a_published_private_identity(self):
+        pending = asyncio.Queue()
+        epoch = self.m.epoch
+
+        async def account_read(method, params):
+            reply = asyncio.get_running_loop().create_future()
+            pending.put_nowait(reply)
+            return await reply
+
+        def identity(workspace):
+            return {
+                "account": {"type": "chatgpt"},
+                "userId": "fixture-user",
+                "workspaceRouting": {"chatgptAccountId": workspace},
+            }
+
+        self.m.rpc.call.side_effect = account_read
+        async with asyncio.timeout(2):
+            private = asyncio.create_task(self.service.account_scope())
+            first = await pending.get()
+            write = asyncio.create_task(self.service.account_identity(fresh=True, allow_accountless=True))
+            second = await pending.get()
+            first.set_result(identity("first"))
+            self.assertEqual(await private, "fixture-user:first")
+            self.assertEqual(self.service.observed_account_scope(), "fixture-user:first")
+            second.set_result(identity("changed"))
+            with self.assertRaises(Conflict):
+                await write
+        self.assertFalse(self.m.connected)
+        self.assertNotEqual(self.m.epoch, epoch)
+        self.assertIsNone(self.service.observed_account_scope())
+
+    async def test_explicit_signout_or_api_key_retires_a_published_preference_identity(self):
+        signed_in = {
+            "account": {"type": "chatgpt"},
+            "userId": "fixture-user",
+            "workspaceRouting": {"chatgptAccountId": "fixture-workspace"},
+        }
+        for account in (None, {"type": "apiKey"}):
+            for operation in (False, True):
+                with self.subTest(account=account, operation=operation):
+                    manager = SessionManager()
+                    manager.connected = manager.synchronized = True
+                    manager.rpc = AsyncMock()
+                    epoch = manager.epoch
+                    service = Usage(manager)
+                    manager.rpc.call.side_effect = [
+                        signed_in,
+                        {"account": account, "requiresOpenaiAuth": True},
+                    ]
+                    self.assertEqual(await service.account_scope(), "fixture-user:fixture-workspace")
+                    with self.assertRaises(NativeAccountChanged):
+                        await service.account_identity(fresh=True, allow_accountless=operation)
+                    self.assertNotEqual(manager.epoch, epoch)
+                    self.assertFalse(manager.connected)
+                    self.assertIsNone(service.observed_account_scope())
+
+    async def test_inconclusive_operation_probe_neither_admits_a_write_nor_retires_the_account(self):
+        epoch = self.m.epoch
+        self.m.rpc.call.side_effect = [
+            {"account": {"type": "chatgpt"}, "userId": "u", "workspaceRouting": {"chatgptAccountId": "w"}},
+            {"account": None},
+            {"requiresOpenaiAuth": True},
+        ]
+        self.assertEqual(await self.service.account_scope(), "u:w")
+        for _ in range(2):
+            self.assertIsNone(await self.service.account_identity(fresh=True, allow_accountless=True))
+        self.assertTrue(self.m.connected)
+        self.assertEqual(self.m.epoch, epoch)
+
+    async def test_late_private_probe_cannot_retire_newer_verified_operation_identity(self):
+        started = asyncio.Event()
+        release = asyncio.Event()
+        epoch = self.m.epoch
+
+        async def account_read(method, params):
+            first = not started.is_set()
+            if first:
+                started.set()
+                await release.wait()
+            return {
+                "account": {"type": "chatgpt"},
+                "userId": "fixture-user",
+                "workspaceRouting": {"chatgptAccountId": "old" if first else "new"},
+            }
+
+        self.m.rpc.call.side_effect = account_read
+        async with asyncio.timeout(2):
+            late = asyncio.create_task(self.service.account_identity(fresh=True))
+            await started.wait()
+            try:
+                current = await self.service.account_identity(fresh=True, allow_accountless=True)
+                self.assertEqual(current, ("fixture-user", "new"))
+            finally:
+                release.set()
+            with self.assertRaises(Conflict):
+                await late
+            self.assertTrue(self.m.connected)
+            self.assertEqual(self.m.epoch, epoch)
+            self.assertEqual(await self.service.account_identity(), current)
+            self.m.rpc.call.return_value = {
+                "account": {"type": "chatgpt"},
+                "userId": "fixture-user",
+                "workspaceRouting": {"chatgptAccountId": "changed"},
+            }
+            self.m.rpc.call.side_effect = None
+            with self.assertRaises(Conflict):
+                await self.service.account_identity(fresh=True)
+            self.assertFalse(self.m.connected)
+            self.assertNotEqual(self.m.epoch, epoch)
 
     async def test_model_validation_and_whitelist(self):
         await self.service.change("fixture", {"model": "model-a", "effort": "medium"})

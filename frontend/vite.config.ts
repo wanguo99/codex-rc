@@ -73,6 +73,27 @@ function omitBareUrlMatcher(): Plugin {
   }
 }
 
+// The highlighters ship long arrays of literal keywords. Pack only
+// simple word lists, retaining their exact spelling, order and duplicates.
+function compactGrammarLists(): Plugin {
+  return {
+    name: 'codex-rc-compact-grammar-lists',
+    apply: 'build',
+    enforce: 'pre',
+    transform(source, id) {
+      if (!/\/highlight\.js\/es\/languages\/(?:css|sql|bash|python)\.js$/.test(id)) return
+      return source.replace(
+        /^([ \t]*const [A-Z_]+ = )\[([^\]]+)\]/gm,
+        (literal, declaration, body: string) => {
+          const list = body.replace(/\/\/[^\n]*/g, '')
+          if (!/^\s*(?:'[\w-]+'|"[\w-]+")(?:,\s*(?:'[\w-]+'|"[\w-]+")){19,},?\s*$/.test(list)) return literal
+          return declaration + JSON.stringify(list.match(/[\w-]+/g)!.join(' ')) + ".split(' ')"
+        },
+      )
+    },
+  }
+}
+
 // highlight.js embeds its complete JavaScript factory in the TypeScript
 // module. Share the code, but still create a separate grammar for each language.
 function shareJavaScriptGrammar(): Plugin {
@@ -164,6 +185,7 @@ export default defineConfig({
     themeBootstrap(),
     omitBareUrlMatcher(),
     shareJavaScriptGrammar(),
+    compactGrammarLists(),
   ],
   build: {
     sourcemap: false,
