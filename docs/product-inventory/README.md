@@ -1,5 +1,7 @@
 # Codex RC 产品功能清单
 
+**2027-01-01 联调 017**　[13 条确认规则、3 项交付策略与待验范围](reports/verification.md#rules-017)。继续使用原版入口，新版 Web 与 Rust 分步评估。
+
 **INT-054**　`610d865a` 区分上传确认前的普通刷新与点击后的逐件复核，补记 H086 的直接读取和目录版本签发。 [专项结果与限制](reports/verification.md#int-054-preflight)
 
 **INT-048**　`c2b71612` 重新接入后退出 Plan 遇到目标冲突时，延迟的旧目录不能清空本次目标草稿。 [专项结果与限制](reports/verification.md#int-048)
@@ -138,7 +140,7 @@
 
 ## 开发与验证边界
 
-- **主线证据**　按[构建专项增量](reports/verification.md#build-framework)核对，7,152 条生效交互中，6,844 条已验证通过，308 条部分验证。1,442 项产品功能中，1,337 项部分验证，96 项仅静态核对，9 项受环境限制。历史统计见[ee625a36 验收记录](reports/verification.md#preferences-delta)。
+- **主线证据**　按[017 增量](reports/verification.md#rules-017)核对，7,152 条生效交互中，6,819 条已验证通过，333 条部分验证。1,442 项产品功能中，1,337 项部分验证，96 项仅静态核对，9 项受环境限制。历史统计见[ee625a36 验收记录](reports/verification.md#preferences-delta)。
 - **Rust 快照**　935 项原始差距和 5 项新增差距均已排入 [P0 至 P6](reports/gaps.md)。[排序 405](reports/gaps.md#obs-01) 与[完整外观保存 422](reports/gaps.md#obs-02) 可在隔离组合包中复现。占位响应和预期拒绝仍需单独实现业务行为。
 - **条件限制**　[大目录 409](reports/gaps.md#obs-03)、[组件声明](reports/gaps.md#obs-04)、[故障重连 429](reports/gaps.md#obs-05) 各有独立复现条件。Linux 上的模拟与短时负载数据不能推断实机兼容、线上容量或 24 小时加 72 小时的长稳结果。
 

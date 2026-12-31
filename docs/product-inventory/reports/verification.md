@@ -1,5 +1,35 @@
 # 运行验证与证据范围
 
+<a id="rules-017"></a>
+
+## 2027-01-01 联调 017 规则与待验范围
+
+以原版 e1f4650e 为对照，017 的 13 条规则更新 24 项功能、32 条交互及 8 项操作说明。原编号、归属及历史证据保留。新条件仅作静态核对，未据此关闭问题。25 条交互的旧通过断言只覆盖部分条件。7,152 条生效交互中，6,819 条已验证通过，333 条部分验证。
+
+[确认决策](https://github.com/wanguo99/codex-rc/blob/468e1543aec065c0807447a795c1ae7492becb34/docs/issues/017-decisions.md) · [四组证据](https://github.com/wanguo99/codex-rc/blob/468e1543aec065c0807447a795c1ae7492becb34/docs/acceptance/017/README.md) · [变更前字段](../changes/definitions.jsonl)
+
+| 问题 | 目标与验收入口 | 既有观察及待复验条件 |
+|---|---|---|
+| INT-016 | [H020](../reports/protocols.md#h020)、[H075](../reports/protocols.md#h075)、[E00](../reports/protocols.md#e00)、[F07-020](../features/F07.md#f07-020)、[F07-021](../features/F07.md#f07-021)、[W06-174](../interactions/W06-02.md#w06-174)、[W06-177](../interactions/W06-02.md#w06-177) | 017 C/D 旧库首次自动接入 0/12，主动重连及随后重启各 12/12。缺证与认证失败分测，核对完整证明、真实换号、断开、撤权和禁用时的 SSH 次数及目录发布。 |
+| INT-037 | [H073](../reports/protocols.md#h073)、[F09-077](../features/F09.md#f09-077)、[F21-019](../features/F21.md#f21-019)、[W09-212](../interactions/W09-03.md#w09-212) | 017 A/B 首次确认后同代次可用，C/D 撤回。分别验证首次补全、无法核实和真实换号，检查 H073、H079、H114 及临时值零回写。 |
+| INT-044 | [F18-003](../features/F18.md#f18-003)、[F18-027](../features/F18.md#f18-027)、[F18-114](../features/F18.md#f18-114)、[W19-022](../interactions/W19.md#w19-022)、[W19-274](../interactions/W19-03.md#w19-274) | 014 局部受限四组各 6/6。015 B/D 撤权再入 12 次不符合旧预期。补测真实撤权、主动关闭、恢复权限、同号跨目标及零额外写入，页面隐藏不能证明存储已清。 |
+| INT-003 | [F09-024](../features/F09.md#f09-024)、[W08-119](../interactions/W08-02.md#w08-119)、[W08-120](../interactions/W08-02.md#w08-120)、[W08-121](../interactions/W08-02.md#w08-121) | 原版超时信号使当前性检查失败，503 提示可能残留。分别验证主动超时、迟到页、503、原游标重试成功与后台刷新。 |
+| INT-028 | [F18-096](../features/F18.md#f18-096)、[W19-700](../interactions/W19-07.md#w19-700) | 010 A/C 的 12 次用量检查未通过。按来源区分同文案读错和操作失败，核对 H088 次数、用量、旧修订和迟到结果。 |
+| FE13-I114 | [F24-010](../features/F24.md#f24-010)、[W24-781](../interactions/W24-08.md#w24-781) | 旧清单要求同时显示成功与失败。分别验证同修订新操作号、版本冲突及重新确认，模拟拒绝不代表实际升级。 |
+| FE13-I113 | [F18-011](../features/F18.md#f18-011)、[W19-491](../interactions/W19-05.md#w19-491)、[W19-495](../interactions/W19-05.md#w19-495)、[W19-499](../interactions/W19-05.md#w19-499)、[W19-503](../interactions/W19-06.md#w19-503) | 原版 PlanWindow 已区分移动与缩放。旧移动证据不计入尺寸验收。复验四方向、边缘、输入与下拉框、重新打开、Home 和 Esc。 |
+| INT-019 | [F21-054](../features/F21.md#f21-054) | 原版三内核在组合检查中存在失败。W24-191、192 已区分原触发器有效与用户移焦，沿用原义。分别检验键盘、触摸、折叠、替换及输入中关闭。 |
+| INT-020 | [F21-060](../features/F21.md#f21-060)、[W24-767](../interactions/W24-08.md#w24-767)、[W24-768](../interactions/W24-08.md#w24-768) | 原版 Chromium 两倍缩放时保存后获焦检查超时。分测桌面和手机、保存回执、用户已移焦及面板外 Esc，不据焦点推断写入失败。 |
+| INT-030 | [F03-034](../features/F03.md#f03-034)、[F03-035](../features/F03.md#f03-035)、[F03-036](../features/F03.md#f03-036)、[F03-038](../features/F03.md#f03-038)、[F03-046](../features/F03.md#f03-046)、[W03-148](../interactions/W03-02.md#w03-148)、[W03-149](../interactions/W03-02.md#w03-149)、[W03-150](../interactions/W03-02.md#w03-150)、[W03-151](../interactions/W03-02.md#w03-151)、[W03-152](../interactions/W03-02.md#w03-152)、[W03-153](../interactions/W03-02.md#w03-153)、[W03-154](../interactions/W03-02.md#w03-154) | 原版网络错误与超时提示混用。按 H018、H023、H026 分测真实到期和模拟超时，检查敏感值、表单保留项和写入次数。 |
+| INT-031 | [H027](../reports/protocols.md#h027)、[F02-030](../features/F02.md#f02-030)、[F03-032](../features/F03.md#f03-032)、[F03-037](../features/F03.md#f03-037)、[W03-181](../interactions/W03-02.md#w03-181)、[W03-182](../interactions/W03-02.md#w03-182)、[W03-183](../interactions/W03-02.md#w03-183)、[W03-184](../interactions/W03-02.md#w03-184)、[W03-185](../interactions/W03-02.md#w03-185)、[W03-186](../interactions/W03-02.md#w03-186) | 原版以假值判断匿名，缺字段可能落入匿名分支。分别验证缺字段、显式 false、限流、反复联网和手动重查，普通读写不新增身份请求。 |
+| INT-036 | [H065](../reports/protocols.md#h065)、[H097](../reports/protocols.md#h097)、[F19-007](../features/F19.md#f19-007) | 既有四组均可返回空标识，游标重复均为 409。分别验证创建和会话模型目录的隐藏项、多页、异常游标及无效标识不得提交。 |
+| INT-042 | [H054](../reports/protocols.md#h054)、[F10-031](../features/F10.md#f10-031)、[F10-036](../features/F10.md#f10-036)、[W10-163](../interactions/W10-02.md#w10-163)、[W10-164](../interactions/W10-02.md#w10-164)、[W10-165](../interactions/W10-02.md#w10-165) | 017 完好及恢复后四组均 200，整批或成员缺失均 404，内容与摘要不符 A/B 200、C/D 404。补验恢复后可信读取、逐项校验与零重放。 |
+
+**S1 原版维护**　原版 Web 继续承担当前使用和回退，保持独立构建和运行能力。优先处理 P1、权限、数据、错误执行和明显交互问题。大型优化放在新版，两版共用规则和验收条件。
+
+**S2 分步收录**　先固定 Python 后端，以 A 组为对照独立验收新版 Web 的 B 组和前端回退。随后以 B/D、A/C 分别比较 Rust 与 Python，独立验收 D 组、迁移和整套回退。B 组通过不能替代 D 组验收。当前暂缓收录，未授权切换。
+
+**S3 平台范围**　本轮服务宿主限 Linux x64，分别验证 Linux 和 Windows SSH 目标。Windows 和 Apple Silicon 服务宿主另行评估，未测项保留，不单独阻塞本轮 Linux 交付。模拟与实机分别记录。
+
 <a id="int-054-preflight"></a>
 
 ## INT-054 · 610d865a
