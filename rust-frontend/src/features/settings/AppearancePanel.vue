@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { NotificationPort } from '../../ports/notifications'
-import { watch, ref, useId, nextTick, defineAsyncComponent } from 'vue'
+import { watch, ref, useId, nextTick, defineAsyncComponent, useTemplateRef } from 'vue'
 
 import { restoreLostFocus } from '../../shared/accessibility/dialogFocus'
 import { useTerminalEnabled } from '../../shared/browser/deployment'
@@ -67,17 +67,16 @@ watch(
   },
   { deep: true, flush: 'sync' },
 )
-async function saveSettings(event: MouseEvent) {
-  const button = event.currentTarget as HTMLButtonElement
+const saveButton = useTemplateRef<HTMLButtonElement>('saveButton')
+async function saveSettings() {
   saved.value = false
   const revision = edits
   try {
     saved.value = (await props.save(value.value)) && revision === edits
   } finally {
-    // Disabling a focused native button can leave focus on the document.
-    // Wait for Vue to re-enable the same control before restoring it.
+    // Vue can replace the disabled button. Only the current panel owns focus.
     await nextTick()
-    restoreLostFocus(button)
+    restoreLostFocus(saveButton.value)
   }
 }
 const labels: Record<StatusField, string> = {
@@ -321,7 +320,7 @@ function move(key: StatusField, delta: number) {
     <div v-show="active !== '更新'" class="appearance-actions">
       <button class="outline" @click="value = defaults()">恢复默认</button>
       <span v-if="saved" role="status" class="toast">已保存</span>
-      <button class="primary" :disabled="saving" @click="saveSettings">保存设置</button>
+      <button ref="saveButton" class="primary" :disabled="saving" @click="saveSettings">保存设置</button>
     </div>
   </div>
 </template>
