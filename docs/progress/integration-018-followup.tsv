@@ -269,3 +269,7 @@ IT444.269.L	INT-069 022 待答撤下 定位	022	completed	A 与 B 均有通用�
 IT444.269.R	INT-069 022 待答撤下 复验	022	completed	桌面触摸四次 503 均留旧内容，未派发，人工可恢复	../acceptance/022/pending.md
 IT444.181.L	INT-081 022 真实缺失页面表现 定位	022	completed	原版仍留正文和可用输入，手机提示不可交互	../acceptance/022/pending.md
 IT444.181.R	INT-081 022 真实缺失页面表现 复验	022	completed	A 旧 W18-712 两次首败均在第 50 行，B 两次均通过。独立观察同结论	../acceptance/022/pending.md
+IT445.089.L	INT-089 归档非法确认超时 定位	022	completed	A/B 过期非法确认第一次批次请求时被改写成未知并返回 200	../acceptance/022/integrity.md
+IT445.089.R	INT-089 归档非法确认超时 复验	022	completed	两种次序 A/B 重现，C/D 404。合法未知四组均可读	../acceptance/022/integrity.md
+IT445.090.L	INT-090 一致空白设备 定位	022	completed	A/B 批次和成员设备全为空白时被接受	../acceptance/022/integrity.md
+IT445.090.R	INT-090 一致空白设备 复验	022	completed	两种次序 A/B 均 200，C/D 拒绝。单个设备不符四组均拒绝	../acceptance/022/integrity.md
