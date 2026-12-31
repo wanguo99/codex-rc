@@ -1,4 +1,4 @@
-"""Reconcile the 017 Rust queue or replay the P6-10 and BASE audits from Git."""
+"""Reconcile the current Rust queue or replay the P6-10 and BASE audits from Git."""
 
 import argparse
 from collections import Counter, defaultdict
@@ -13,17 +13,19 @@ import sys
 if __package__:
     from .rust_baseline import BACKEND, INITIAL, INITIAL_REVIEW, LEGACY, LEGACY_PRODUCT, MAIN
     from .rust_baseline import INITIAL_MERGE, REFRESH, REFRESH_MERGE, RULES_MERGE, RULES_PARENT
+    from .rust_baseline import MAIN_MERGE, MAIN_PARENT, RULES
 else:
     from rust_baseline import BACKEND, INITIAL, INITIAL_REVIEW, LEGACY, LEGACY_PRODUCT, MAIN
     from rust_baseline import INITIAL_MERGE, REFRESH, REFRESH_MERGE, RULES_MERGE, RULES_PARENT
+    from rust_baseline import MAIN_MERGE, MAIN_PARENT, RULES
 
 
 ROOT = Path(__file__).resolve().parents[1]
 INVENTORY = ROOT / "docs/product-inventory"
 PROGRESS = "docs/progress/backend.jsonl"
 PRODUCT = CATALOG = MAIN
-BASELINES = {"current": MAIN, REFRESH[:8]: REFRESH, INITIAL[:8]: INITIAL, "p6-10": LEGACY}
-FROZEN = {LEGACY: BACKEND, INITIAL: INITIAL_REVIEW, REFRESH: RULES_PARENT}
+BASELINES = {"current": MAIN, RULES[:8]: RULES, REFRESH[:8]: REFRESH, INITIAL[:8]: INITIAL, "p6-10": LEGACY}
+FROZEN = {LEGACY: BACKEND, INITIAL: INITIAL_REVIEW, REFRESH: RULES_PARENT, RULES: MAIN_PARENT}
 PENDING = "待复核"
 START = "e568f091a83bd7744edd09370b0be072faf288f8"
 HANDOFF = "7f405113e5cddbf356ef4c842f0776856b3dd5c5"
@@ -73,7 +75,7 @@ def check_baseline():
     staged = git("diff", "--cached", "--name-only", MAIN, "--", *paths)
     extra = git("ls-files", "--others", "--exclude-standard", "--", *paths)
     require(not (changed or staged or extra), f"{MAIN} 基线变化，检查 {', '.join(paths)}")
-    git("merge-base", "--is-ancestor", RULES_MERGE, "HEAD")
+    git("merge-base", "--is-ancestor", MAIN_MERGE, "HEAD")
 
 
 def index(rows, source):
@@ -112,11 +114,11 @@ def reader_for(catalog):
 
 
 @cache
-def refresh_definition():
+def revision_between(start, end):
     # This log can contain several revisions of the same ID. Do not index by ID.
     path = "docs/product-inventory/changes/definitions.jsonl"
-    before = git("show", f"{INITIAL}:{path}")
-    after = git("show", f"{REFRESH}:{path}")
+    before = git("show", f"{start}:{path}")
+    after = git("show", f"{end}:{path}")
     added = after[len(before) :].splitlines()
     require(after.startswith(before) and len(added) == 1, "增量修订历史不符")
     return json.loads(added[0])
@@ -177,10 +179,15 @@ def ledger(legacy=False, *, baseline="current"):
     check_reviews(initial, refresh, implementation_commits(REFRESH_MERGE, RULES_PARENT), REFRESH)
     if catalog == REFRESH:
         return original, refresh
+    rules = progress_at(MAIN_PARENT)
+    check_history(refresh, rules, RULES)
+    check_reviews(refresh, rules, implementation_commits(RULES_MERGE, MAIN_PARENT), RULES)
+    if catalog == RULES:
+        return original, rules
     with (ROOT / PROGRESS).open(encoding="utf-8") as source:
         current = index(map(json.loads, source), PROGRESS)
-    check_history(refresh, current)
-    check_reviews(refresh, current, implementation_commits(RULES_MERGE, "HEAD"))
+    check_history(rules, current)
+    check_reviews(rules, current, implementation_commits(MAIN_MERGE, "HEAD"))
     return original, current
 
 
@@ -270,11 +277,11 @@ def audit_through(queue, phase, *, legacy=False, baseline="current"):
         else (ROOT / path).read_text(encoding="utf-8")
     )
     anchors = Counter(re.findall(r'<a id="([^"]+)"></a>', document))
-    if catalog == MAIN:
-        current = migration_queue(progress, read("gaps/tasks.jsonl"))
-        changed = set(delta(current, MAIN)["affected"])
+    if catalog in (RULES, MAIN):
+        current = migration_queue(progress, reader_for(catalog)("gaps/tasks.jsonl"))
+        changed = set(delta(current, catalog)["affected"])
     elif catalog == REFRESH:
-        changed = {refresh_definition()["id"]}
+        changed = {revision_between(INITIAL, REFRESH)["id"]}
     else:
         changed = set()
     handoff = None
@@ -452,12 +459,14 @@ def delta(queue, catalog=CATALOG):
         from rust_inventory_delta import compare
 
     if catalog == MAIN:
-        return compare(reader_for(REFRESH), read, queue, rules=True)
+        return compare(reader_for(RULES), read, queue, import_status=revision_between(RULES, MAIN))
+    if catalog == RULES:
+        return compare(reader_for(REFRESH), reader_for(RULES), queue, rules=True)
     initial = reader_for(INITIAL)
     first = compare(archived, initial, queue)
     if catalog == INITIAL:
         return first
-    return compare(initial, reader_for(REFRESH), queue, refresh=refresh_definition())
+    return compare(initial, reader_for(REFRESH), queue, refresh=revision_between(INITIAL, REFRESH))
 
 
 def reconcile(legacy=False, *, baseline="current"):
@@ -594,7 +603,7 @@ def main():
                 require(not summary["pendingReview"], f"{summary['pendingReview']} 项变更待复核")
         elif args.delta:
             summary = {
-                "from": {INITIAL: LEGACY, REFRESH: INITIAL, MAIN: REFRESH}[catalog],
+                "from": {INITIAL: LEGACY, REFRESH: INITIAL, RULES: REFRESH, MAIN: RULES}[catalog],
                 "to": catalog,
                 **changes,
             }

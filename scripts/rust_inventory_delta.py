@@ -114,8 +114,27 @@ def _schedule(queue, before, after, snapshot, stages, attached, *, rules):
     _require(list(queue) == sorted(queue, key=rank), "迁移队列顺序变化")
 
 
-def compare(old, new, queue, *, refresh=None, rules=False):
-    """Validate adjacent BASE-04, BASE-06 and 017 revisions separately."""
+def _import_contract(previous, web, revision):
+    """The reviewed H079 addition must leave every other field and operation intact."""
+    before = previous["H079"]["behavior"]
+    addition = (
+        "。旧库导入后，所有者的离线连接缺少验证证明时，errorCode 返回 import_verification_required，"
+        "提示「导入后需验证此连接」。手动断开或已禁用恢复时不显示此提示。只读查询不发起连接"
+    )
+    _require(
+        revision["id"] == "H079"
+        and revision["kind"] == "修订"
+        and revision["commit"] == "69cb0b49e2230e78218e8c73926cf8b380e8880d"
+        and revision["prior"] == {"behavior": before}
+        and _changes(previous, web) == {"H079": ["behavior"]}
+        and web["H079"]["behavior"] == before + addition,
+        "H079 导入状态契约或修订历史不符",
+    )
+
+
+def compare(old, new, queue, *, refresh=None, rules=False, import_status=None):
+    """Validate each adjacent catalog revision against its own reviewed changes."""
+    _require(sum((rules, refresh is not None, import_status is not None)) <= 1, "不能混用清单增量")
 
     def pair(pattern, count):
         a, b = old(pattern), new(pattern)
@@ -169,7 +188,11 @@ def compare(old, new, queue, *, refresh=None, rules=False):
     else:
         mapping = frozen("mappings/interaction-feature.jsonl", 7158)
         operations = frozen("mappings/operations.jsonl", 140)
-        web = frozen("contracts/web.jsonl", 140)
+        if import_status is None:
+            web = frozen("contracts/web.jsonl", 140)
+        else:
+            previous, web = pair("contracts/web.jsonl", 140)
+            _import_contract(previous, web, import_status)
         checks = frozen("acceptance/interaction.jsonl", 7158)
         expected = interactions
     snapshot = frozen("gaps/rust-snapshot.jsonl", 1442)
@@ -214,6 +237,9 @@ def compare(old, new, queue, *, refresh=None, rules=False):
             {k: v for k, v in previous.items() if k != "origin"} == acceptance[key], f"{key} 验收历史不符"
         )
     reasons = defaultdict(list)
+    if import_status is not None:
+        for owner in operations["H079"]["owners"]:
+            reasons[owner].append("H079.behavior")
     for group, changes in (
         ("feature", changed),
         ("acceptance", decisions),
@@ -242,6 +268,14 @@ def compare(old, new, queue, *, refresh=None, rules=False):
             assignments == {k: ["operations"] for k in ("F11-023", "F11-024", "F11-030")}, "017 队列变更不符"
         )
         _require(counts == (37, 52, 24, 0, 25, 1, 26), f"017 增量不符 {counts}")
+    elif import_status is not None:
+        _require(
+            counts == (0, 0, 0, 0, 0, 0, 6)
+            and interactions == latest
+            and independent == roles
+            and not assignments,
+            f"H079 增量不符 {counts}",
+        )
     elif refresh is None:
         _require(counts == (41, 62, 5, 4, 27, 4, 31), f"基线增量不符 {counts}")
     else:
@@ -263,6 +297,7 @@ def compare(old, new, queue, *, refresh=None, rules=False):
         )
     return {
         "affected": affected,
+        **({"changedOperations": ["H079"]} if import_status is not None else {}),
         "changedFeatures": list(changed),
         "changedInteractions": list(actions),
         "changedAcceptance": list(decisions),

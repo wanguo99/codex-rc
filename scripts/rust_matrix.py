@@ -20,7 +20,7 @@ import stat
 import sys
 from unittest.mock import patch
 
-from rust_baseline import MAIN, PROOF, REFRESH, TOOL
+from rust_baseline import MAIN, MAIN_PARENT, PROOF, RULES, TOOL
 from rust_inventory import CATALOG, PRODUCT, ROOT, read, scenarios
 
 SIDES = ("rust", "python", "mixed")
@@ -45,7 +45,7 @@ PHASE_SHA256 = "d297c87710f2d241ab815381bee6f4b046bffd7e65dd342fb81cfceb8ee2e06e
 SOURCE_DIGESTS = {
     "docs/api-v2.json": "d759a3d6fde048ab6df3f8176078290f7cd85db9a522cd7602b1e9ee8634651b",
     "docs/events-v2.json": "d4f70dcd71c69973cb245af91813dbbb071297e5b7260bec5b2b76cd2bb62470",
-    "docs/product-inventory/contracts/web.jsonl": "489a222061def46c6d9fa00805d22ae2fdd0c1b28e28b30dbc25169e82a183c2",
+    "docs/product-inventory/contracts/web.jsonl": "ce0805bf2f6ba89e6bcda0fbbe00dcecfe3f4de3e4dba2529ac0ca0f35241876",
     "docs/product-inventory/features/F24.jsonl": "029b86ce920fb3b04a18dd2797e930486a5043092d51bc4bef16e624401367aa",
     "docs/product-inventory/gaps/tasks.jsonl": "7e9b84f730b0144aaf1a8e6b48cb703971b3383ec2bd040d038e5955ec005a80",
 }
@@ -153,9 +153,15 @@ def http_contract():
     """Check the active source inputs even in the Git-free capture namespace."""
     require(CATALOG == PRODUCT == MAIN, "wrong_catalog")
     proof = decode(read_file(PROOF))
-    require(proof["mergeBase"] == REFRESH and proof["devtoolSha256"] == TOOL, "wrong_catalog")
+    require(
+        proof["mergeBase"] == RULES
+        and proof["devtoolSha256"] == TOOL
+        and isinstance(proof["sources"], dict)
+        and proof["sources"].keys() == {MAIN_PARENT, MAIN},
+        "wrong_catalog",
+    )
     locks = proof["sources"][MAIN]["sha256"]
-    # 017 changed the upload schema, H086 ownership, task list and product rules.
+    # The H079 behavior changed without changing the HTTP route fingerprint.
     # Both source and receipt must match the reviewed revision without access to Git.
     sources = {}
     for path, expected in SOURCE_DIGESTS.items():

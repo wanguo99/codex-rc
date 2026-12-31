@@ -179,6 +179,45 @@ class DeltaTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "增量"):
             self.compare()
 
+    def test_import_status_only_accepts_the_reviewed_h079_addition(self):
+        before = self.new
+        owners = self.ids[:6]
+        before["mappings/operations.jsonl"]["H079"]["owners"] = owners + self.ids[-2:]
+        for key in owners:
+            before["gaps/tasks.jsonl"][key]["operations"] = ["H079"]
+            self.queue[key]["operations"] = ["H079"]
+        before["contracts/web.jsonl"]["H079"]["behavior"] = "原有说明"
+        after = deepcopy(before)
+        web = after["contracts/web.jsonl"]
+        web["H079"]["behavior"] += (
+            "。旧库导入后，所有者的离线连接缺少验证证明时，errorCode 返回 import_verification_required，"
+            "提示「导入后需验证此连接」。手动断开或已禁用恢复时不显示此提示。只读查询不发起连接"
+        )
+        revision = {
+            "id": "H079",
+            "kind": "修订",
+            "commit": "69cb0b49e2230e78218e8c73926cf8b380e8880d",
+            "prior": {"behavior": "原有说明"},
+        }
+
+        def check():
+            return compare(before.__getitem__, after.__getitem__, self.queue, import_status=revision)
+
+        self.assertEqual(check()["affected"], owners)
+        for row, field, wrong in (
+            (web["H079"], "behavior", web["H079"]["behavior"] + "额外说明"),
+            (web["H079"], "transport", ["GET /other"]),
+            (web["H078"], "transport", ["GET /other"]),
+            (revision, "prior", {"behavior": "伪造原值"}),
+            (revision, "commit", "0" * 40),
+            (after["features/F*.jsonl"][owners[0]], "flow", "unrelated"),
+        ):
+            saved = row[field]
+            row[field] = wrong
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, "H079"):
+                check()
+            row[field] = saved
+
     def test_refresh_checks_the_previous_definition_and_only_its_declared_fields(self):
         key = self.ids[0]
         prior = dict(failure="old", revision="a" * 40)

@@ -72,19 +72,33 @@ class Baseline(unittest.TestCase):
             self.assertIn(baseline.RULES_PARENT, run.call_args.args)
 
     def test_rules_parents_shared_files_and_rust_tree(self):
-        parents = f"{baseline.RULES_PARENT} {baseline.MAIN}".encode()
-        with patch.object(baseline, "git", return_value=b" ".join(reversed(parents.split()))):
-            with self.assertRaisesRegex(ValueError, "017 parents"):
-                baseline.validate_rules()
-        for index in range(3):
-            with patch.object(baseline, "git", side_effect=[parents, b"", b""] + [b""] * index + [b"drift"]):
-                with self.assertRaisesRegex(ValueError, "drift"):
+        replies = []
+        for parent, source in (
+            (baseline.RULES_PARENT, baseline.RULES),
+            (baseline.MAIN_PARENT, baseline.MAIN),
+        ):
+            with patch.object(baseline, "git", side_effect=replies + [f"{source} {parent}".encode()]):
+                with self.assertRaisesRegex(ValueError, "parents"):
                     baseline.validate_rules()
-        with patch.object(baseline, "git", side_effect=[parents] + [b""] * 5) as run:
+            replies.extend([f"{parent} {source}".encode(), b"", b""])
+            for _ in range(3):
+                with patch.object(baseline, "git", side_effect=replies + [b"drift"]):
+                    with self.assertRaisesRegex(ValueError, "drift"):
+                        baseline.validate_rules()
+                replies.append(b"")
+        with patch.object(baseline, "git", side_effect=replies) as run:
             baseline.validate_rules()
+            self.assertIn(baseline.RULES, run.call_args_list[5].args)
+            self.assertIn(baseline.MAIN_PARENT, run.call_args_list[5].args)
             self.assertIn(baseline.MAIN, run.call_args.args)
             self.assertIn("HEAD", run.call_args.args)
             self.assertIn("rust", run.call_args_list[3].args)
+            self.assertIn("rust", run.call_args_list[9].args)
+
+    def test_catalog_rejects_skipping_the_rules_merge_base(self):
+        with patch.object(baseline, "git", return_value=baseline.REFRESH.encode()):
+            with self.assertRaisesRegex(ValueError, "catalog base"):
+                baseline.catalog_record(baseline.RULES, baseline.MAIN_PARENT, baseline.MAIN)
 
     def test_tool_selection_follows_the_reviewed_lineage(self):
         with patch.object(baseline, "git") as run:

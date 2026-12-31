@@ -7,7 +7,7 @@ import unittest
 from unittest.mock import patch
 
 import rust_matrix
-from rust_baseline import INITIAL, LEGACY, LEGACY_PRODUCT, MAIN, REFRESH
+from rust_baseline import INITIAL, LEGACY, LEGACY_PRODUCT, MAIN, REFRESH, RULES, RULES_PROOF
 
 
 class MatrixTests(unittest.TestCase):
@@ -35,6 +35,28 @@ class MatrixTests(unittest.TestCase):
         from test_rust_v2_contract import catalog
 
         self.assertEqual(dict(rust_matrix.http_contract().values()), catalog())
+
+    def test_017_proof_and_mixed_parent_are_not_current_inputs(self):
+        proof = json.loads(rust_matrix.PROOF.read_bytes())
+        old = json.loads(RULES_PROOF.read_bytes())
+        web = "docs/product-inventory/contracts/web.jsonl"
+        self.assertEqual(
+            [
+                p
+                for p in rust_matrix.SOURCE_DIGESTS
+                if old["sources"][RULES]["sha256"][p] != rust_matrix.SOURCE_DIGESTS[p]
+            ],
+            [web],
+        )
+        mixed = self.root / "mixed.json"
+        proof["sources"][RULES] = old["sources"][RULES]
+        mixed.write_text(json.dumps(proof))
+        for path in (RULES_PROOF, mixed):
+            with (
+                patch.object(rust_matrix, "PROOF", path),
+                self.assertRaisesRegex(rust_matrix.Invalid, "wrong_catalog"),
+            ):
+                rust_matrix.http_contract()
 
     def test_only_in_process_reference_responses_are_recognized(self):
         import asyncio
@@ -112,6 +134,7 @@ class MatrixTests(unittest.TestCase):
             raw = second.read_bytes()
             current = json.loads(raw)
             for change, reason in (
+                ({"inventory": RULES}, "wrong_catalog"),
                 ({"inventory": REFRESH}, "wrong_catalog"),
                 ({"inventory": INITIAL}, "wrong_catalog"),
                 ({"inventory": LEGACY}, "wrong_catalog"),

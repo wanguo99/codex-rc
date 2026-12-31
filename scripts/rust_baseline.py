@@ -12,8 +12,12 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 INITIAL_PROOF = ROOT / "docs/progress/backend-baseline.json"
 REFRESH_PROOF = ROOT / "docs/progress/backend-baseline-refresh.json"
-PROOF = ROOT / "scripts/rust-baseline-017.json"
-MAIN = "8e1e7347c34440738a87baf6ce4a6781f71cebd7"
+PROOF = ROOT / "scripts/rust-baseline-019.json"
+MAIN = "100b6b2e1348b8da89b2a4f709374295dc417a88"
+MAIN_PARENT = "4bf656ee91ca9a513c20f7b87016150f908f1024"
+MAIN_MERGE = "360fdc31871a7636568d6c8374f3cca6508ae89c"
+RULES_PROOF = ROOT / "scripts/rust-baseline-017.json"
+RULES = "8e1e7347c34440738a87baf6ce4a6781f71cebd7"
 RULES_PARENT = "4ee159d2b91c86ab26d6c8c67884bc291878216b"
 RULES_MERGE = "e38585db0dcb56a7fd87b153b0f632f25ec4a290"
 BACKEND = "dc3b2d55a05ae1e7d5e245beead5f465daf20618"
@@ -162,15 +166,15 @@ def validate_refresh():
     unchanged(REFRESH, RULES_PARENT, SHARED)
 
 
-def rules_record():
-    require(git("merge-base", RULES_PARENT, MAIN).decode().strip() == REFRESH, "Unexpected 017 base")
+def catalog_record(previous, parent, catalog):
+    require(git("merge-base", parent, catalog).decode().strip() == previous, "Unexpected catalog base")
     return {
-        "mergeBase": REFRESH,
+        "mergeBase": previous,
         "devtoolSha256": TOOL,
         "sources": {
-            RULES_PARENT: inputs(RULES_PARENT, ("rust",), BRANCH),
-            MAIN: upstream(
-                MAIN,
+            parent: inputs(parent, ("rust",), BRANCH),
+            catalog: upstream(
+                catalog,
                 TOOL,
                 (
                     "docs/product-inventory/features/F24.jsonl",
@@ -183,13 +187,18 @@ def rules_record():
 
 
 def validate_rules():
-    parents = git("show", "-s", "--format=%P", RULES_MERGE).decode().split()
-    require(parents == [RULES_PARENT, MAIN], "Unexpected 017 parents")
-    git("merge-base", "--is-ancestor", REFRESH_MERGE, RULES_PARENT)
-    git("merge-base", "--is-ancestor", RULES_MERGE, "HEAD")
-    unchanged(RULES_PARENT, RULES_MERGE, ("rust", *BRANCH))
-    unchanged(MAIN, RULES_MERGE, SHARED)
-    unchanged(MAIN, "HEAD", SHARED)
+    # Each catalog governs the shared inputs until the next one-way merge.
+    for previous, parent, catalog, merge, end in (
+        (REFRESH_MERGE, RULES_PARENT, RULES, RULES_MERGE, MAIN_PARENT),
+        (RULES_MERGE, MAIN_PARENT, MAIN, MAIN_MERGE, "HEAD"),
+    ):
+        parents = git("show", "-s", "--format=%P", merge).decode().split()
+        require(parents == [parent, catalog], f"Unexpected {catalog[:8]} parents")
+        git("merge-base", "--is-ancestor", previous, parent)
+        git("merge-base", "--is-ancestor", merge, "HEAD")
+        unchanged(parent, merge, ("rust", *BRANCH))
+        unchanged(catalog, merge, SHARED)
+        unchanged(catalog, end, SHARED)
 
 
 def main():
@@ -201,7 +210,9 @@ def main():
     try:
         require(initial_record() == json.loads(INITIAL_PROOF.read_bytes()), "Initial baseline mismatch")
         require(record() == json.loads(REFRESH_PROOF.read_bytes()), "Frozen refresh mismatch")
-        evidence = rules_record()
+        rules = catalog_record(REFRESH, RULES_PARENT, RULES)
+        require(rules == json.loads(RULES_PROOF.read_bytes()), "Frozen 017 baseline mismatch")
+        evidence = catalog_record(RULES, MAIN_PARENT, MAIN)
         if args.print_inputs:
             print(json.dumps(evidence, indent=2, sort_keys=True))
             return

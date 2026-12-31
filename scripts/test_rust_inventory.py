@@ -78,18 +78,37 @@ class InventoryTests(unittest.TestCase):
         self.assertEqual(queue["F24-103"]["evidenceInventory"], inventory.REFRESH)
 
     def test_rules_keep_prior_evidence_distinct_and_pin_upload_bindings(self):
-        self.assertEqual(len(self.changes["affected"]), 26)
-        self.assertEqual(len(self.changes["changedFeatures"]), 37)
-        self.assertEqual(len(self.changes["changedInteractions"]), 52)
-        self.assertEqual(set(self.changes["affected"]) - set(self.changes["changedFeatures"]), {"F11-032"})
+        queue, _, _, changes = inventory.reconcile(baseline="8e1e7347")
+        self.assertEqual(len(changes["affected"]), 26)
+        self.assertEqual(len(changes["changedFeatures"]), 37)
+        self.assertEqual(len(changes["changedInteractions"]), 52)
+        self.assertEqual(set(changes["affected"]) - set(changes["changedFeatures"]), {"F11-032"})
+        self.assertEqual(changes["pending"], [])
+        self.assertTrue(all(queue[k]["evidenceInventory"] == inventory.RULES for k in changes["affected"]))
+        for key in ("F11-023", "F11-024", "F11-030"):
+            self.assertEqual(queue[key]["operations"], ["H086", "H101"])
+            self.assertEqual(self.queue[key]["operations"], queue[key]["operations"])
+        with patch.dict(queue["F11-023"], operations=["H101"]):
+            with self.assertRaisesRegex(ValueError, "迁移排期变化"):
+                inventory.delta(queue, inventory.RULES)
+        report = inventory.audit_through(queue, "P6", baseline="8e1e7347")
+        self.assertEqual((report["updates"], report["locations"]), (1164, 3375))
+        with self.assertRaisesRegex(ValueError, "混用清单"):
+            inventory.audit_through(queue, "P0")
+
+    def test_import_status_requires_fresh_evidence_for_scheduled_owners(self):
+        owners = ["F04-008", "F07-003", "F07-004", "F07-018", "F07-019", "F07-032"]
+        self.assertEqual(self.changes["changedOperations"], ["H079"])
+        self.assertEqual(self.changes["affected"], owners)
+        self.assertEqual(self.changes["reasons"], {key: ["H079.behavior"] for key in owners})
+        for field in ("changedFeatures", "changedInteractions", "changedAcceptance", "directChecks"):
+            self.assertEqual(self.changes[field], [])
         pending = [
             k for k in self.changes["affected"] if self.queue[k]["evidenceInventory"] != inventory.MAIN
         ]
         self.assertEqual(pending, self.changes["pending"])
         self.assertEqual(len(pending), self.summary["pendingReview"])
-        for key in ("F11-023", "F11-024", "F11-030"):
-            self.assertEqual(self.queue[key]["operations"], ["H086", "H101"])
-        with patch.dict(self.queue["F11-023"], operations=["H101"]):
+        with patch.dict(self.queue[owners[0]], operations=[]):
             with self.assertRaisesRegex(ValueError, "迁移排期变化"):
                 inventory.delta(self.queue)
 

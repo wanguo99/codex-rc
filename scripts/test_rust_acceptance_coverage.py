@@ -14,7 +14,7 @@ from unittest import mock
 
 import rust_acceptance_coverage as audit
 import rust_matrix as matrix
-from rust_baseline import BACKEND, INITIAL, INITIAL_PROOF, LEGACY, LEGACY_PRODUCT, MAIN, REFRESH
+from rust_baseline import BACKEND, INITIAL, INITIAL_PROOF, LEGACY, LEGACY_PRODUCT, MAIN, REFRESH, RULES
 from rust_regression import SUITES
 
 PRIVATE = "private-fixture"
@@ -259,7 +259,7 @@ class AcceptanceTests(unittest.TestCase):
         for folder, name in ((original[0], "auth"), (retry[0], "backup_keys")):
             path = folder / f"{name}.json"
             raw = path.read_bytes()
-            for old in (LEGACY, LEGACY_PRODUCT, BACKEND, INITIAL, REFRESH):
+            for old in (LEGACY, LEGACY_PRODUCT, BACKEND, INITIAL, REFRESH, RULES):
                 with self.subTest(name=name, old=old):
                     write_json(path, json.loads(raw) | {"inventory": old})
                     result = self.check_cli("invalid", *original, retry)
