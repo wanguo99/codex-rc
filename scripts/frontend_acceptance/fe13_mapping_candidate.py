@@ -396,6 +396,21 @@ REPLACEMENTS = {
         "rust-frontend/src/features/interactions/useDock.ts",
         "function hide(key: string, group?: Group, item?: Pending)",
     ),
+    # INT-069: the compact status now announces a failed verification as
+    # an alert. A changed revision and an unknown receipt remain distinct.
+    "rust-frontend/src/features/interactions/InteractionPanel.vue:232": (
+        "rust-frontend/src/features/interactions/InteractionPanel.vue",
+        'v-if="dock && !expanded && statusText"',
+        "statusAlert ? 'alert' : 'status'",
+        "{{ statusText }}",
+    ),
+    "rust-frontend/src/features/interactions/useDockDelivery.ts:195": (
+        "rust-frontend/src/features/interactions/useDockDelivery.ts",
+        "if (error instanceof InteractionUnavailable) withdraw(group, error)",
+        "else if (error instanceof InteractionChanged && props.responseState(scope, key) !== 'unknown')",
+        "group.notices.set(key, error.message)",
+        "else group.windowErrors.set(key, (error as Error).message)",
+    ),
     "rust-frontend/src/features/interactions/useInlineInteractions.ts:150": (
         "rust-frontend/src/features/interactions/useInlineInteractions.ts",
         "props.pendingKeys.every((key) => props.responseState(props.scope, key) === 'confirmed')",

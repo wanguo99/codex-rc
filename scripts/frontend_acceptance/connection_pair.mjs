@@ -91,13 +91,44 @@ async function run(page, writes, activate) {
   )
   await search.fill('')
   async function details() {
-    const status = wait(page, root + '/status')
-    const credentials = completedRead(page, root + '/credentials')
-    await activate(button(card, '详情'))
-    const result = await (await status).json()
-    const saved = await (await credentials).json()
-    await detail.locator('.connection-detail-state').waitFor()
-    return { result, saved }
+    const trigger = button(card, '详情')
+    // A mounted offline card also reads H079. Only consider requests started
+    // after the trusted click, even if the older card response arrives later.
+    const marker = 'connection_pair: details click'
+    await trigger.evaluate((el, message) => {
+      el.addEventListener(
+        'click',
+        (event) => {
+          if (event.isTrusted) console.debug(message)
+        },
+        { capture: true, once: true },
+      )
+    }, marker)
+    let clicked = false
+    const observe = (message) => {
+      if (message.type() === 'debug' && message.text() === marker) clicked = true
+    }
+    let firstStatus
+    const credentials = new Set()
+    const capture = (request) => {
+      if (!clicked || request.method() !== 'GET') return
+      if (request.url() === root + '/status') firstStatus ??= request
+      if (request.url() === root + '/credentials') credentials.add(request)
+    }
+    page.on('console', observe)
+    page.on('request', capture)
+    try {
+      const [result, saved] = await Promise.all([
+        page.waitForResponse((r) => r.request() === firstStatus).then((r) => r.json()),
+        completedRead(page, credentials),
+        activate(trigger),
+      ])
+      await detail.locator('.connection-detail-state').waitFor()
+      return { result, saved }
+    } finally {
+      page.off('request', capture)
+      page.off('console', observe)
+    }
   }
   const { result, saved } = await details()
   check(
@@ -264,9 +295,9 @@ await pair(() => fixture(narrow, run, permit))
 
 // When H079 reports a new connection, the editor can cancel a credential
 // read after its headers arrived. Only the completed response has a body.
-async function completedRead(page, url) {
-  const request = await page.waitForEvent('requestfinished', (r) => r.method() === 'GET' && r.url() === url)
+async function completedRead(page, eligible) {
+  const request = await page.waitForEvent('requestfinished', (r) => eligible.has(r))
   const response = await request.response()
   if (!response?.ok()) throw new Error('Credential read did not succeed')
-  return response
+  return response.json()
 }
