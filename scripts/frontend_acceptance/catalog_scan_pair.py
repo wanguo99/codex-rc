@@ -56,7 +56,7 @@ async def run(home, binary, narrow):
             assert len(host.calls("thread/loaded/list")) > start
             assert not {f.get("method") for f in host.frames} - READS - {"thread/unsubscribe"}
             assert all(p["threadId"] == ACTIVE for p in host.calls("thread/resume"))
-            assert any(p["archived"] for p in host.calls("thread/list")) == (not binary)
+            assert any(p["archived"] for p in host.calls("thread/list"))
             assert all(p["currentAccountOnly"] for p in host.calls("thread/list"))
 
 

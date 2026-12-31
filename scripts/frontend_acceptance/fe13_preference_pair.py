@@ -1,4 +1,4 @@
-"""Use one disposable Python target to check slow and timed-out preference reads."""
+"""Use an isolated target to check slow and timed-out preference reads."""
 
 from preference_races_pair import RaceTarget
 from single_target import run_single
@@ -7,7 +7,7 @@ from single_target import run_single
 class PreferenceTarget(RaceTarget):
     def verify(self, mode):
         super().verify(mode)
-        assert mode == "python" and not self.unexpected
+        assert mode in {"python", "rust"} and not self.unexpected
 
 
 if __name__ == "__main__":

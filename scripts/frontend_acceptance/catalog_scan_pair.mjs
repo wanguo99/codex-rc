@@ -1,16 +1,5 @@
 // H078 is permitted only for the two temporary targets. Never fabricate a response.
-import {
-  api,
-  button,
-  check,
-  fixture,
-  login,
-  mode,
-  narrow,
-  origin,
-  pair,
-  password,
-} from './registry_fixture.mjs'
+import { api, button, check, fixture, login, narrow, origin, pair, password } from './registry_fixture.mjs'
 import { sessionFilter } from '../../frontend/tests/session-filter.mjs'
 const base = (t) => api + 'targets/' + encodeURIComponent(t.id)
 const scan = (t) => base(t) + '/scan'
@@ -240,19 +229,40 @@ async function run(page, writes, activate) {
     await fire()
     return pending
   }
+  // Both peers deliberately share a thread ID. Validate the actual page from
+  // each target on first entry as well as on every explicit archive refresh.
+  const validArchives = async (catalog) => {
+    if (catalog.length !== targets.length) return false
+    for (const [i, reply] of catalog.entries()) {
+      const target = targets[i]
+      const request = reply.request()
+      if (
+        reply.status() !== 200 ||
+        reply.headers()['x-rc-stub'] === 'true' ||
+        request.method() !== 'GET' ||
+        request.headers()['x-rc-device'] !== deviceId
+      )
+        return false
+      const data = await reply.json()
+      if (
+        data.targetId !== target.id ||
+        data.epoch !== epochs.get(target.id) ||
+        data.threads.length !== 1 ||
+        data.threads[0].title !== target.label + ' archived' ||
+        data.threads[0].attached !== false
+      )
+        return false
+    }
+    return true
+  }
   const catalog = await read(() => sessionFilter(page, 'status').selectOption('archived'))
   await current.waitFor({ state: 'detached' })
-  if (mode === 'rust') {
-    check(
-      'FE4.archive.scope',
-      catalog.every((r) => r.status() === 422 && r.headers()['x-rc-stub'] === 'true') &&
-        !(await line.count()) &&
-        scans().length === former,
-      'Rust H080 归档被拒，无归档行，不触发普通目录扫描',
-    )
-    return
-  }
   await line.waitFor()
+  check(
+    'FE4.archive.scope',
+    (await validArchives(catalog)) && (await line.isVisible()) && scans().length === former,
+    '两目标 H080 归档均返回可读取的历史，出现归档行，不触发普通目录扫描',
+  )
   const rerun = async (id, fire) => {
     const before = replies.length
     const block = Promise.withResolvers()
@@ -275,17 +285,9 @@ async function run(page, writes, activate) {
     } finally {
       block.resolve()
     }
-    const data = await Promise.all((await pending).map(async (r) => r.ok() && (await r.json())))
+    const match = await validArchives(await pending)
     await page.unroute('**/targets/*/threads?*', pause)
     await waitUntil(() => (narrow ? progress.count().then((count) => count === 0) : refresh.isEnabled()))
-    const match = data.every(
-      (p, i) =>
-        p &&
-        p.targetId === targets[i].id &&
-        p.epoch === epochs.get(p.targetId) &&
-        p.threads.length === 1 &&
-        !p.threads[0].attached,
-    )
     check(
       id,
       match &&

@@ -7,6 +7,7 @@ from rust_fixture import ACTIVE, eventually, success
 
 
 class AccountSwitch(ControlledReader):
+    require_item_clock = True
     expected = ("retire", "offline", "restored")
 
     async def step(self, name):
