@@ -26,3 +26,5 @@
 - 共享 Python 侧计划历史、运行时恢复、写恢复、SSH、终端、复用和状态分别运行 9、14、13、11、5、4、10 项。A/B 各自的同时登录和终端测试覆盖回显、重开与退出，点击至可用实测 273、365 ms。完整工程与长稳仍需单独判断。
 
 使用私有虚拟环境运行 `python -EsB integration/ui_018.py "$matrix" "$new" shared`，另取新目录分别执行 focus、viewport、switch。质量驱动为 `python -EsB integration/quality_018.py "$matrix" "$new"`。复算原七轮使用 `python -EsB integration/ui_018_results.py "$private" "$new_file"`。目录名见结果中的 name，工具拒绝覆盖和不完整流水。旧工具失败由 driver 摘要定位。
+
+首轮 scope 仅有 A/B。[Rust 双目标补验](goal.md)另起独立输入、真实服务与回执，不计入前述 314 条。

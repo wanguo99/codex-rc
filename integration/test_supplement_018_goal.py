@@ -1,0 +1,131 @@
+"""Keep paired Rust C/D evidence separate from the A/B run and from each clients pilot."""
+
+from itertools import product
+import json
+from pathlib import Path
+import subprocess
+from tempfile import TemporaryDirectory
+import unittest
+
+from batch import FE, ROOT
+from prepare_matrix import extract
+from scripts.build.common import digest
+import supplement_018_goal as dual
+import supplement_018_goal_identity as identity
+
+BASE = ROOT / "docs/acceptance/018"
+
+
+class GoalScope(unittest.TestCase):
+    def test_source_is_fixed_before_rust_and_identity_inputs(self):
+        for prepare, case, hashes in (
+            (
+                dual.prepare,
+                "scope-revoke",
+                (
+                    "7941d652f70eb608af0c9607001cf71d4a1504c287ae43fed9234e9ffcc53309",
+                    "077b0266b12022ffa460f2ab8d05f9713b44bfd13d107c6f3b0329300235c578",
+                ),
+            ),
+            (
+                identity.prepare,
+                identity.CASE,
+                (
+                    "939e49c2a67fca032b630dbbdb7a0d53b7e619035de4517be6d80b1d2bdb078c",
+                    "3ac985202d8da19c1b723ce4b1601b07603173b14d62fc3438a4e3f2e40768b0",
+                ),
+            ),
+        ):
+            with TemporaryDirectory() as directory:
+                root = Path(directory)
+                extract(ROOT, dual.fixed()[FE], root, ("scripts/frontend_acceptance",))
+                prepare(root, ["clients", case], "C")
+                py = root / "scripts/frontend_acceptance" / (dual.DRIVER + ".py")
+                mjs = py.with_suffix(".mjs")
+                self.assertEqual((digest(py), digest(mjs)), hashes)
+                compile(py.read_text(), py.name, "exec")
+                subprocess.run(["node", "--check", mjs], check=True)
+                with self.assertRaises(ValueError):
+                    prepare(root, ["clients", case], "C")
+
+    def evidence(self, name, cases):
+        folder = BASE / name
+        runs = json.loads((folder / "runs.json").read_bytes())
+        matrix = json.loads((BASE / "matrix.json").read_bytes())
+        self.assertEqual(runs["pins"], dual.fixed())
+        self.assertEqual(runs["batch"], matrix["batch"])
+        self.assertEqual(set(runs["groups"]), set("CD"))
+        for group, proof in runs["groups"].items():
+            for key in ("frontendSha256", "binarySha256", "run"):
+                self.assertEqual(proof[key], matrix["groups"][group][key])
+        rows = list(map(json.loads, (folder / "paired.jsonl").read_bytes().splitlines()))
+        keys = list(product("CD", ["clients", *cases], ("desktop", "touch")))
+        self.assertEqual([(r["group"], r["case"], r["view"]) for r in rows], keys)
+        (attempt,) = runs["attempts"].values()
+        self.assertEqual((attempt["count"], attempt["state"]), (len(rows), "finished"))
+        for row in rows:
+            self.assertEqual(row["attempt"], attempt["attempt"])
+            self.assertEqual((row["engine"], row["state"], row["exit"]), ("chromium", "passed", 0))
+            self.assertRegex(row["raw"], r"^[0-9a-f]{64}$")
+            self.assertRegex(row["trace"], r"^[0-9a-f]{64}$")
+            if row["case"] != "clients":
+                self.assertFalse(row["errors"])
+                yield row
+
+    def test_dual_registered_targets(self):
+        for row in self.evidence("goal-scope", dual.CASES):
+            report = dict(backend="rust", summary=False, case=row["case"][6:])
+            self.assertTrue(dual.assess(row, report))
+            self.assertFalse(dual.assess(row, dict(report, summary=True)))
+            self.assertFalse(dual.assess(row, dict(report, backend="python")))
+            self.assertFalse(dual.assess(dict(row, group="A"), report))
+            if row["case"] == "scope-revoke":
+                self.assertIn("INT.goal.denied.404", row["checks"])
+                self.assertFalse(dual.assess(row, dict(report, case="details")))
+            self.assertIn("INT.goal.http.0.0.0", row["checks"])
+
+    def test_missing_read_extra_write_and_wrong_target(self):
+        for row in self.evidence("goal-scope", dual.CASES):
+            report = dict(backend="rust", summary=False, case=row["case"][6:])
+            for marker in (
+                "FE8.H088.goal",
+                "W19-022",
+                "FE13.goalScope.peer",
+                "INT.goal.beta.1.1.0",
+                "INT.goal.http.0.0.0",
+                "FE13.goalScope.native",
+            ):
+                checks = row["checks"].copy()
+                checks[checks.index(marker)] = marker[:-1] + "1"
+                self.assertFalse(dual.assess(dict(row, checks=checks), report))
+
+    def test_account_prompt_and_new_session_cannot_substitute_for_each_other(self):
+        for row in self.evidence("goal-identity", [identity.CASE]):
+            report = dict(case="identity", backend="rust")
+            self.assertTrue(identity.assess(row, report))
+            self.assertFalse(identity.assess(row, dict(report, backend="python")))
+            self.assertFalse(identity.assess(dict(row, case="scope-preview"), report))
+            for marker in (
+                "INT.goal.retired.1",
+                "INT.goal.newAccount",
+                "INT.goal.manual",
+                "INT.goal.off",
+                "INT.goal.again",
+                "INT.goal.stale.409",
+                "INT.goal.alpha-alternate.4.2.0",
+                "INT.goal.http.0.0.0",
+                "INT.goal.account.native",
+                "FE8.H088.goal",
+            ):
+                checks = row["checks"].copy()
+                checks[checks.index(marker)] = marker + "1"
+                self.assertFalse(identity.assess(dict(row, checks=checks), report))
+
+    def test_unknown_drivers_or_missing_templates(self):
+        for generate in (dual.service, dual.browser, identity.browser, identity.service):
+            with self.assertRaises(ValueError):
+                generate("unknown input")
+        with self.assertRaises(ValueError):
+            dual.prepare(ROOT, ["scope-revoke"], "A")
+        with self.assertRaises(ValueError):
+            identity.prepare(ROOT, ["scope-preview"], "D")
