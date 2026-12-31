@@ -1,0 +1,85 @@
+{
+  "groups": {
+    "B": {
+      "batch": "168029f0f9bb46ff9c8ea7dd3ba186fc",
+      "exit": 1,
+      "inputs": "fc4e53de924c405c9daecc6bb7b473d14d1a3ea62b7e569c4e438dc52ce3ebe0",
+      "log": "47c9a3b2a64edd70160aa10c2e377c8178c826e612c13c4284fe4c9b02c7c9a8",
+      "profile": "config-origin-backend-rust-frontend",
+      "proof": "621916e186cf80bd3457b0e9b34983f0e99128e7c82e5d57af04bfaedb9c7792",
+      "reason": "Build rejected: Candidates require a clean, committed checkout",
+      "run": "20261231T194452Z-2dca0739a7b74093b7d6e10761e18e75",
+      "snapshot": "20a80445d40d5afd11a183936017e2b72fea76c6fdce2602cb1109773925c84b",
+      "sources": {
+        "backend": {
+          "commit": "69cb0b49e2230e78218e8c73926cf8b380e8880d",
+          "digest": "5127b7461f9ba8066b51861c5467e16856b776e4be9a6646cde1325035b5b01a",
+          "path": "backend",
+          "tree": "aca9d05e2eaba0ca718fb2a8beb79e684c3e0a2c"
+        },
+        "rust-frontend": {
+          "commit": "964504b387198efb5afef52341ca5fa4bc0f709d",
+          "digest": "9cd8ab1f9b364e1ce01be421ca6b06bac7fa2b778699224ceb47a192c2c641b8",
+          "path": "rust-frontend",
+          "tree": "07220be760398e15b9a474e955e515c68fa3a83e"
+        }
+      }
+    },
+    "C": {
+      "batch": "86a7aea646784cc891172d4a94ecfe1d",
+      "exit": 1,
+      "inputs": "83f50a597031fe4b8e2018b4fd1480a97ace0b0b8a66809d4a5e12bcb8fb19a1",
+      "log": "5b7292a08dcea34b2737d92e1ca2e40745e78e9017bb59c4efe7a78ab9f9f001",
+      "profile": "config-rust-backend-origin-frontend",
+      "proof": "a9b416f6ea2cbcea6da392ecbaddb63464665a2c125305a0a8a6e2f6faba2941",
+      "reason": "Build rejected: Candidates require a clean, committed checkout",
+      "run": "20261231T194503Z-be129e7ad4474c16b0921fbebbcc8c5d",
+      "snapshot": "fa7f06f9cec07a5eb32525fd1e7537ca642573953469118611b745c0ce8105b8",
+      "sources": {
+        "frontend": {
+          "commit": "69cb0b49e2230e78218e8c73926cf8b380e8880d",
+          "digest": "efc58f7d20b1a04b7cbfcda1395796d5281831ddc14bbce1dd3507d0b157b94d",
+          "path": "frontend",
+          "tree": "fe4c05f4835e7c57c4351a5baa1d8abc27774ab6"
+        },
+        "rust-backend": {
+          "commit": "974c4124ac2323c34d4ed911951d79fe4f0e5a2d",
+          "digest": "e1d1bed7826ad8cb8135d5d4684ca533a349c0ff43a7751cff457ac7d6b61815",
+          "path": "rust",
+          "tree": "3d58c35bf1ee556865e6afcb1794c7da6eea7531"
+        }
+      }
+    },
+    "D": {
+      "batch": "c2c971bd4dbd4c2a970662559754e02e",
+      "exit": 1,
+      "inputs": "6445706e76fbe215fa3b25ebe320b339f2c6f82c58e31e6f8c3440b198465bd0",
+      "log": "db8246f52a7610a15a2a5e884147173c1f1c1e3ff601482e56ecffe839cba995",
+      "profile": "config-rust-backend-rust-frontend",
+      "proof": "8e590d135cc5f2dcf12d8b5b7160d66a262ba00c44e0168e53894e354a39fe7f",
+      "reason": "Build rejected: Candidates require a clean, committed checkout",
+      "run": "20261231T194517Z-481cf41794564addaff2739033bf1db5",
+      "snapshot": "eed08732679aa270e83c059e15b017567d7b66f04046a4d34eb1500a6ce04f0b",
+      "sources": {
+        "rust-backend": {
+          "commit": "974c4124ac2323c34d4ed911951d79fe4f0e5a2d",
+          "digest": "e1d1bed7826ad8cb8135d5d4684ca533a349c0ff43a7751cff457ac7d6b61815",
+          "path": "rust",
+          "tree": "3d58c35bf1ee556865e6afcb1794c7da6eea7531"
+        },
+        "rust-frontend": {
+          "commit": "964504b387198efb5afef52341ca5fa4bc0f709d",
+          "digest": "9cd8ab1f9b364e1ce01be421ca6b06bac7fa2b778699224ceb47a192c2c641b8",
+          "path": "rust-frontend",
+          "tree": "07220be760398e15b9a474e955e515c68fa3a83e"
+        }
+      }
+    }
+  },
+  "pins": {
+    "feature/rust-rc-backend": "974c4124ac2323c34d4ed911951d79fe4f0e5a2d",
+    "feature/rust-rc-frontend": "964504b387198efb5afef52341ca5fa4bc0f709d",
+    "feature/rust-rc-integration": "060e72cb38bbb6e3a3b11fc85232520a5e40fc7e",
+    "main": "69cb0b49e2230e78218e8c73926cf8b380e8880d"
+  }
+}
