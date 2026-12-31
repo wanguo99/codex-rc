@@ -220,3 +220,24 @@ INT-035 验收改为按新文档实际发出的 H070 对象核对，保留收到
 PYTHONPATH=.local/fe017-b/backend:scripts .venv/bin/python -B \
   scripts/frontend_acceptance/fe13_web_switch.py .local/fe017-a .local/fe017-b
 ```
+
+## FE392 独立差异复核与 INT-003 追加修正
+
+在 Linux x64 隔离副本核对 `7b4db3e5..79bf0ba0d20e367e1c80b6fa06a230bda8ab1de7` 的新版前端产品差异，包含 21 个源码文件及 Vite 配置。以下浏览器用例使用合成账号、目录、响应和事件，实际运行浏览器引擎与前端构建。范围截止上述提交及本项追加补丁，不覆盖随后其他产品提交、真实手机或实机 SSH。
+
+### 原候选
+
+- 复查 Goal 读写回执分离、同版本拒绝保留，批次 404 仅在仍有权限且读取原批次时锁定并保留人工核查，身份重读限制和二次断网恢复，模型标识与显示名称过滤，历史时间观察器的注册及撤销。Chromium 在 `tests/commercial-ui/receipts.test.mjs`、`tests/fe13/{access-identity,creation-ready,performance-clock,reliability-catalog}.test.mjs`、`tests/tasks/goals.test.mjs` 和 `tests/usage/models.test.mjs` 中针对上述行为和普通分页的 11 项通过。
+- 核对账号弹窗共用、账号操作超时提示、更新保存状态与构建键名复用。Vite 取消了仅对大量 `.value` 访问模块启用的限制，仍校验属性长度、使用次数并跳过可选访问。这些变更中未确认其他生产回归。
+- INT-003 / W08-121 仍有两条漏测路径。刷新时点击的请求在排队结束后才开始计时。已发出的请求若被刷新中断，原计时器虽然还在，超时提示要等刷新拿到首页后才能发布。Chromium 分别拦截刷新首页和续页，在点击后 12,502 ms 两者仍忙碌且没有底部提示。原来的直接续页超时用例可通过，无法排除这两种时序。
+
+### 修正与证据
+
+- `sessionPaginationStore.ts` 在用户发起续页时创建唯一 12 秒截止信号，刷新排队、传输和中断复用它。到期按同一请求清理在途或等待状态，仅在相同授权作用域、查询和可见游标上提示。旧响应和旧清理不能影响主动重试，刷新成功后以新首页的合法游标发起尚未超时的排队请求。没有更改 API、预算或截止时间。
+- `node --test tests/session-list-store.mjs` 193/193。新增可控截止验证覆盖排队过期不补发、恢复时沿用原计时、换游标、迟到成功不覆盖新重试、取消后不提示。另做 Chromium 真实计时，用户点击后再等待首页约 3.5 秒，至 12,505 ms 已显示超时且按钮可重试，期间只发出一次续页。
+- `tests/fe13/reliability-catalog.test.mjs` 在 Chromium、Firefox、WebKit 各 2/2。保留已有直接续页超时测试。新增场景允许正常 WSS 版本快照，单独抑制定时轮询。首个续页已获得响应但未交付，3 秒后主动扫描并扣住首页，原截止仍生效。浏览器查到提示分别在续页发出后 12,474、12,064、12,094 ms。点击重试后等待首页，释放后才增加一次同游标读取，旧提示清除，历史出现一次，无命令或生命周期写入。诊断中若同时禁止 WSS 版本快照，界面会转入重连，不能当作持续有权场景。
+- Chromium 串行执行 `scripts/frontend_acceptance/fe11_paging.mjs` 及 `tests/fe13/catalog-{cycle,revocation,startup,status}.test.mjs` 16/16。原 FE11 真实计时信号分别为 12,000.3、12,000.3 ms，保留前台十秒轮询，覆盖迟到数据、游标循环、拒绝优先和首次目录加载。
+- `npm run build`、`npm run quality:budget` 和本项三文件 Prettier 检查通过。相同基准的非终端非任务原始量从 1,441,150 到 1,441,535 字节，工作台压缩量从 182,292 到 182,435 字节，完整构建从 3,294,218 到 3,295,067 字节。实际交接候选需另测。
+- 联调保留 B、D 组复验，重点在慢首页、用户原位重试和真实撤权分流。没有据此判定跨分支销号。
+
+与 252c8e5d 合并复核后，会话列表共 307/307，reliability-catalog 与 settings-focus 三核各 4/4，隔离构建与全部体积预算通过。

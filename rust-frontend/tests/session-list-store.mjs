@@ -5842,3 +5842,79 @@ for (const change of ['refresh', 'rebind']) {
     assert.deepEqual(reads, ['west', 'east', 'west'])
   })
 }
+
+test('W08-121: a queued click owns its deadline and a late continuation cannot clear a new retry', async (t) => {
+  const s = state(t)
+  const first = page(east, [thread('first', 3)], { nextCursor: 'old' })
+  s.catalog.value = [ready(first)]
+  let refreshing = true
+  const deadlines = [],
+    reads = [],
+    errors = []
+  t.mock.method(AbortSignal, 'timeout', (ms) => {
+    assert.equal(ms, 12000)
+    const timeout = new AbortController()
+    deadlines.push(timeout)
+    return timeout.signal
+  })
+  const p = s.scope.run(() =>
+    useSessionPagination({
+      ...s,
+      classify: catalogFailure,
+      refreshInProgress: () => refreshing,
+      identityCurrent: (signal) => !signal?.aborted,
+      denyTarget: assert.fail,
+      report: (error, page) => errors.push([error.message, page.nextCursor]),
+      readCatalogPage(_, query, cursor, signal) {
+        const read = Promise.withResolvers()
+        reads.push({ ...read, cursor, signal })
+        return read.promise
+      },
+    }),
+  )
+  const click = () => p.loadMore(p.pageable.value[0])
+  const timeout = (index) => deadlines[index].abort(new DOMException('', 'TimeoutError'))
+  // Expiry while the first page is still refreshing must not dispatch a late request.
+  p.pausePaginationForRefresh()
+  await click()
+  await click()
+  assert.equal(deadlines.length, 1)
+  timeout(0)
+  assert.equal(p.paginating.value.size, 0)
+  assert.deepEqual(errors, [['会话加载超时，请重试', 'old']])
+  refreshing = false
+  p.finishPaginationRefresh(true)
+  assert.equal(reads.length, 0)
+
+  refreshing = true
+  p.pausePaginationForRefresh()
+  await click()
+  s.catalog.value = [ready({ ...first, nextCursor: 'current' })]
+  refreshing = false
+  p.finishPaginationRefresh(true)
+  assert.equal(deadlines.length, 2)
+  assert.equal(reads[0].cursor, 'current')
+  timeout(1)
+  assert.ok(reads[0].signal.aborted)
+  assert.equal(p.paginating.value.size, 0)
+  assert.deepEqual(errors[1], ['会话加载超时，请重试', 'current'])
+  const retry = click()
+  reads[0].resolve(page(east, [thread('stale', 1)]))
+  await nextTick()
+  assert.ok(p.paginating.value.has(east.target))
+  assert.equal(p.completedDepth(east), 1)
+  assert.equal(reads[1].cursor, 'current')
+  reads[1].resolve(page(east, [thread('accepted', 2)], { nextCursor: 'next' }))
+  await retry
+  timeout(2)
+  assert.equal(p.completedDepth(east), 2)
+  assert.deepEqual(s.refs.value.map((r) => r.threadId).sort(), ['accepted', 'first'])
+  assert.equal(errors.length, 2)
+  refreshing = true
+  p.pausePaginationForRefresh()
+  await click()
+  p.cancelPage(east)
+  timeout(3)
+  assert.equal(errors.length, 2)
+  assert.equal(p.paginating.value.size, 0)
+})
