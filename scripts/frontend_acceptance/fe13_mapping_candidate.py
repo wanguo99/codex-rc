@@ -21,6 +21,12 @@ REORDER = "rust-frontend/src/features/catalog/sessionReorderStore.ts"
 LIFECYCLE = "rust-frontend/src/workspace/lifecycleStore.ts"
 INSPECTOR = "rust-frontend/src/workspace/sessionInspector.ts"
 TRANSCRIPT = "rust-frontend/src/workspace/transcriptStore.ts"
+NAVIGATION = "rust-frontend/src/workspace/ReplyNavigation.vue"
+SEEK = "props.reader.seek(Math.min(100, Math.max(0, percent)))"
+DRAG = (
+    "if (!track.hasPointerCapture(e.pointerId)) return",
+    "seek((100 * (e.clientY - rect.top - 7)) / Math.max(1, rect.height - 14))",
+)
 TERMINAL = "rust-frontend/src/features/terminal/useTerminalWorkspace.ts"
 INSPECT = "rust-frontend/src/adapters/terminal/inspect.ts"
 REPORTS = "rust-frontend/src/application/queries/useTerminalReports.ts"
@@ -38,6 +44,30 @@ CLOCK = "rust-frontend/src/SessionClock.vue"
 ROW = "rust-frontend/src/SessionRow.vue"
 PANEL = "rust-frontend/src/features/settings/AppearancePanel.vue"
 REPLACEMENTS = {
+    f"{NAVIGATION}:5": (
+        NAVIGATION,
+        "const roundedProgress = computed(() => Math.round(props.reader.progress.value ?? 0))",
+        ':aria-valuenow="roundedProgress"',
+        ":aria-valuetext=\"roundedProgress + '%'\"",
+        '<output aria-hidden="true">{{ roundedProgress }}%</output>',
+    ),
+    f"{NAVIGATION}:7-19": (
+        NAVIGATION,
+        SEEK,
+        "function scrub(e: PointerEvent)",
+        "if (!e.isPrimary || e.button !== 0) return",
+        "track.setPointerCapture(e.pointerId)",
+        *DRAG,
+    ),
+    f"{NAVIGATION}:14-19": (NAVIGATION, SEEK, *DRAG),
+    f"{NAVIGATION}:16": (NAVIGATION, SEEK, *DRAG),
+    f"{NAVIGATION}:20-22": (
+        NAVIGATION,
+        SEEK,
+        "seek((props.reader.progress.value ?? 0) + delta)",
+        '@keydown.up.left.stop.prevent="step(-1)"',
+        '@keydown.down.right.stop.prevent="step(1)"',
+    ),
     f"{PAGINATION}:72": (PAGINATION, "async function loadMore(page: CatalogPage"),
     f"{PANEL}:324": (PANEL, ':disabled="saving" @click="saveSettings"'),
     # Active rows no longer need an intersection observer. All rows still
