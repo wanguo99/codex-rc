@@ -4,11 +4,11 @@
 
 ## 核对范围
 
-主线定义固定为 [8e1e7347](https://github.com/wanguo99/codex-rc/commit/8e1e7347c34440738a87baf6ce4a6781f71cebd7)，首轮产品为 `ccd9bafd3ec196a4e1fb6555db15182a5ec62c09`。本页末节为[交付候选](frontend-017-delivery.md)的追加复核。以 `c40f7d9c` 的脚本和完整 Git 历史核对最终产品，首轮追溯可另传首轮提交。
+主线定义固定为 [8e1e7347](https://github.com/wanguo99/codex-rc/commit/8e1e7347c34440738a87baf6ce4a6781f71cebd7)，首轮产品为 `ccd9bafd3ec196a4e1fb6555db15182a5ec62c09`。本页末节为[交付候选](frontend-017-delivery.md)的追加复核。以 `e13c0d84` 的映射脚本和完整 Git 历史核对当前产品。追溯上一轮时用 `c40f7d9c` 的脚本和 `5e171cf3`。
 
 ```bash
 PYTHONPATH=backend:tests:scripts:scripts/frontend_acceptance .venv/bin/python -B \
-  scripts/frontend_acceptance/fe13_mapping.py --check --candidate 5e171cf3fdb9611659f601d4475c4cf67cd09461
+  scripts/frontend_acceptance/fe13_mapping.py --check --candidate 78e1ad2ef67adb0871dfdf300ec8c2546eba8323
 ```
 
 - [唯一产品清单](../product-inventory/README.md) 对应 1,442 个 F、7,152 个有效 W、6 个已替换 W。双向关系 8,388 条，942 个 F 有直接 W，另 500 个独立功能保留原责任和证据，包括 [166 项前端相关取证](frontend-fe13-independent.tsv)。140 个操作包括 114 个 HTTP、10 个工作台事件、14 个终端消息、2 个静态入口。只读复核未创建新的产品定义。

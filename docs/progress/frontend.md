@@ -1,5 +1,13 @@
 # 前端重构进度与专项验证
 
+## 2027-01-01 · 联调 022 后独立交付复核
+
+新版 Web 产品 [78e1ad2e](https://github.com/wanguo99/codex-rc/commit/78e1ad2ef67adb0871dfdf300ec8c2546eba8323)，验收脚本 [f37e0895](https://github.com/wanguo99/codex-rc/commit/f37e089507e249f5744df10a104b04c001972ad5)。本轮修复 INT-069 暂不可核验时仍显示旧审批或问题，缩短大目录取消拖动耗时，补充 INT-060 反例，修订 INT-088、092、093 的请求匹配与首错报告。
+
+建议先以 A 为对照评估新版 Web 配 Python 的 B 组。B 单文件、HTTPS/WSS、改密重启、286 个资源及隔离 A → B → A 回退通过。三核专项各 39 项，连接诊断各 6 项。原 46 项构建预算通过。INT-060 原时限 4/6，INT-069 的原探针仍等旧提示，INT-072 首次 CSS 中断原因未定。移动长帧、真实设备和服务端配对仍需复验。未启动长稳，未部署。
+
+[当前产品和构建摘要](frontend-017-delivery.md) · [按问题查看复验与责任](frontend-017-followup.md) · [双端配对与脚本指纹](frontend-017.md) · [清单映射](frontend-017-coverage.md) · [体积和性能](frontend-017-performance.md)
+
 ## 2027-01-01 · 联调 017 新版前端复核
 
 新版 Web 候选 [5e171cf3](https://github.com/wanguo99/codex-rc/commit/5e171cf3fdb9611659f601d4475c4cf67cd09461)，合入主线 [017-rules](https://github.com/wanguo99/codex-rc/commit/8e1e7347c34440738a87baf6ce4a6781f71cebd7)。优先复验与 Python 组成的 B 组，保留原版构建及回退。不对生产部署或正式收录作变更。
