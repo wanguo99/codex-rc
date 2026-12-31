@@ -307,3 +307,7 @@ IT486.195.L	INT-095 保留普通额度 定位	022	completed	改用同一设备�
 IT486.195.R	INT-095 保留普通额度 复验	022	completed	第 4 次普通连接成功，新代次、可读目录，重复 E00 不增加认证。保留检查点原失败	../acceptance/022/import-margin.md
 IT485.394.L	INT-094 换号后的授权范围 定位	022	completed	缺提示码使原换号路径未执行	../acceptance/022/import-margin.md
 IT485.394.R	INT-094 换号后的授权范围 复验	022	completed	独立对照更换合成原生账号，未继承扩展授权。复抛原第 382 行错误，退出 1	../acceptance/022/import-margin.md
+IT222.164.L	INT-064 最终写入复核 定位	022	pending	B 对象匹配 15 项通过，没有复现原次缺报，未恢复旧标准错误	../acceptance/022/order.md
+IT222.164.R	INT-064 最终写入复核 复验	022	completed	期望与实际命中行均为 2，排序 0213。105、106 为产品读回，107、108 为脚本核查	../acceptance/022/order.md
+IT119.05.L	排序时序批号归属 定位	022	completed	首次从逐行回执访问批号导致 KeyError，未导出时序	../acceptance/022/order.md
+IT119.05.R	排序时序批号归属 复验	022	completed	改读独立运行级批号，逐行重新构造并比对 18 项一致	../acceptance/022/order.md
