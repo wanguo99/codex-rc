@@ -1,0 +1,159 @@
+diff --git a/integration/candidate_migration.py b/integration/candidate_migration.py
+index 9e956e93430aa4366658fd648b33c02d4a6ea439..68915f8de8984192c481ec7c5227ac93c35c559e 100644
+--- a/integration/candidate_migration.py
++++ b/integration/candidate_migration.py
+@@ -18,7 +18,9 @@ from verify_matrix import checked
+
+ # Populate only after independent review of "inspect" for the final four-program candidate.
+ # There is no command line or environment override. Old matrices are offline references only.
+-APPROVED = {"010": "32f073fa4bc9511d36a7bc7c69a5f47f2a843b72ce77aa01ad1e7b57f67f4d08"}
++APPROVED = {"018": "1a699e4058c6d08b0decbb903080a175cb3497b6b64819ae4036762ed4646cfc"}
++# 018 only. registry_fixture.mjs adds two helpers, the two-device probes are unchanged.
++BROWSER_FIXTURES = "714b1957b24e622066ececc4c4b9cb721193b6b440090a577da6cf34e968f5d8"
+ TOOLS = Path(__file__).resolve().parent
+ DRIVERS = (
+     "rollback_lab rollback_results rollback_probe batch_integrity batch_integrity_probe "
+@@ -78,7 +80,7 @@ def fixtures(pins):
+
+     for web in ("AC", "BD"):
+         require(
+-            bundle(sorted(rollback.FIXTURES), lambda k: item(k, web)) == rollback.FIXTURE_SHA,
++            bundle(sorted(rollback.FIXTURES), lambda k: item(k, web)) == BROWSER_FIXTURES,
+             "Review changed browser fixtures",
+         )
+     require(
+@@ -199,6 +201,7 @@ def adapter(stamp, task):
+             ),
+             INPUTS={n: ("matrix", freeze["batch"], pins[BE])},
+             PINS_007=pins,
++            MAIN=pins["main"],
+             FREEZE_007=freeze,
+         )
+     if task in ("authority", "offline", "extra"):
+@@ -214,9 +217,9 @@ def adapter(stamp, task):
+         return _copy(
+             "migration_review_lab", [('output, "007", HELPER', f'output, "{n}", HELPER')], offline_checks=lab
+         )
+-    lab = _copy("rollback_lab", VERSIONS={pins[BE]: freeze["versions"]})
++    lab = _copy("rollback_lab", VERSIONS={pins[BE]: freeze["versions"]}, FIXTURE_SHA=BROWSER_FIXTURES)
+     if task == "personal":
+-        return _copy("personal_lab", review=lab.review)
++        return _copy("personal_lab", review=lab.review, BASE08=pins[BE])
+     if task == "inheritance":
+         return _copy(
+             "inheritance_lab",
+diff --git a/integration/candidate_migration_data.py b/integration/candidate_migration_data.py
+index 39ccf62b3906564dfe607e520b2398636a28761a..48891c91310b96c94e211c4b238c49746d465979 100644
+--- a/integration/candidate_migration_data.py
++++ b/integration/candidate_migration_data.py
+@@ -1,4 +1,4 @@
+-"""Verify the 010 data handoff receipts. Only fixed schemas may leave private storage."""
++"""Verify the 018 data handoff receipts. Only fixed schemas may leave private storage."""
+
+ import argparse
+ from datetime import datetime, timezone
+@@ -16,13 +16,13 @@ import preference_retention as settings
+ from scripts.build.common import digest
+ from verify_matrix import checked
+
+-PUBLIC = ROOT / "docs/acceptance/010"
++PUBLIC = ROOT / "docs/acceptance/018"
+ OUTPUT = {
+-    "settings": "preference-retention.json",
+-    "integrity": "batch-integrity.json",
+-    "personal": "personal.json",
+-    "offline": "migration-offline.json",
+-    "triggers": "restore-triggers.json",
++    "settings": "migration/preference-retention.json",
++    "integrity": "migration/batch-integrity.json",
++    "personal": "migration/personal.json",
++    "offline": "migration/migration-offline.json",
++    "triggers": "migration/restore-triggers.json",
+     "extra": "migration/extra.json",
+     "inheritance": "migration/inheritance.json",
+     "authority": "migration/authority.json",
+@@ -30,7 +30,7 @@ OUTPUT = {
+
+
+ def sources():
+-    stamp = candidate.authorized("010")
++    stamp = candidate.authorized("018")
+     matrix = checked(PUBLIC / "matrix.json")
+     same(stamp["matrix"], digest(PUBLIC / "matrix.json"))
+     same(
+diff --git a/integration/candidate_migration_results.py b/integration/candidate_migration_results.py
+index 9bac2693d2c1e8cb2c6ff5b43d862314f6c2989d..efc3a01170ad52d6c688c979693adc9d54e7ad7f 100644
+--- a/integration/candidate_migration_results.py
++++ b/integration/candidate_migration_results.py
+@@ -1,4 +1,4 @@
+-"""Publish and independently recompute 010 stage 09. No process or network use by this checker."""
++"""Publish and independently recompute 018 stage 09. No process or network use by this checker."""
+
+ import argparse
+ from datetime import datetime, timedelta
+@@ -247,7 +247,7 @@ def services():
+     for group in "CD":
+         report = PUBLIC / f"service-{group}.json"
+         channels = PUBLIC / f"channels-{group}.json"
+-        require(report.is_file() and channels.is_file(), "Missing 010 service or channel observations")
++        require(report.is_file() and channels.is_file(), "Missing 018 service or channel observations")
+         result[group] = service_report(
+             matrix, pins, group, checked(report), checked(channels), digest(report)
+         )
+@@ -257,7 +257,7 @@ def services():
+ if __name__ == "__main__":
+     cli = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+     cli.add_argument("--from-private", type=Path)
+-    cli.add_argument("--services", action="store_true", help="Also require both 010 service campaigns")
++    cli.add_argument("--services", action="store_true", help="Also require both 018 service campaigns")
+     args = cli.parse_args()
+     if args.from_private:
+         book = gather(args.from_private.absolute())
+@@ -267,7 +267,7 @@ if __name__ == "__main__":
+     else:
+         report = summary(checked(INDEX))
+         same(checked(SUMMARY), report)
+-    print("010 first browser passes", sum(v["passed"] for v in report["browsers"].values()), "/48")
++    print("018 first browser passes", sum(v["passed"] for v in report["browsers"].values()), "/48")
+     print("Independent repeats", len(report["rechecks"]))
+     if args.services:
+         for group, result in services().items():
+diff --git a/integration/migration_startup.py b/integration/migration_startup.py
+index 25d104ee3816092e0ce2d77cd708ebd67a815e0b..71e8719ca95719037b091fb8c24e234fa5602926 100644
+--- a/integration/migration_startup.py
++++ b/integration/migration_startup.py
+@@ -1,4 +1,4 @@
+-"""010 F24-050. Verify the published ordinary boot refusals, or collect into new private storage."""
++"""018 F24-050. Verify the published ordinary boot refusals, or collect into new private storage."""
+
+ import argparse
+ from hashlib import sha256
+@@ -22,8 +22,8 @@ CASES = ("pipe24", "tty24", "pipe25", "tty25")
+ OUTPUT = direct.PUBLIC / "migration/startup.json"
+ TOOLS = {
+     "candidate_controls.py": "84a7cde18b419ff84625ae752c958f9873a1b0273e2b85f95b694b0286b3a4e1",
+-    "candidate_migration.py": "cd50fe91672948ea88849e08177a396e9760724f7e96f75292fbb929b44accc7",
+-    "candidate_migration_data.py": "41e9e465c695c4e696cb5faa49aaf0e418ae4c48e00c8572ef5a309ad6119b1c",
++    "candidate_migration.py": "21add94b393be2bfdf0bacd792f60b351a71be1c69a9eed132fae37ad82191d3",
++    "candidate_migration_data.py": "855fd5556b57d776437f6db49d5a6d95ee544bbde2f50db86cd10b0da958db2e",
+     PROBE: REF,
+ }
+
+@@ -90,7 +90,7 @@ def run(meta, matrix, output):
+         "Use private storage",
+     )
+     setup = candidate.adapter(stamp, "offline")
+-    lab, programs, report = setup.prepare(matrix, output, "010", isolation.HELPER)
++    lab, programs, report = setup.prepare(matrix, output, "018", isolation.HELPER)
+     same(report["programs"], meta["programs"])
+     with (lab / PROBE).open("xb") as f:
+         f.write((candidate.TOOLS / PROBE).read_bytes())
+@@ -131,7 +131,7 @@ def main():
+     if args.publish:
+         direct.publish(OUTPUT, data)
+     same(data, checked(OUTPUT))
+-    print("010 ordinary startup: 8 expected refusals. No implicit migration observed.")
++    print("018 ordinary startup: 8 expected refusals. No implicit migration observed.")
+
+
+ if __name__ == "__main__":

@@ -1,0 +1,259 @@
+{
+  "batch": "6a8307a74bd44900a0c20c5c0cc4cd73",
+  "programs": {
+    "A": {
+      "binarySha256": "c2cd1d6f3df91e46d4ecbced03beac8277d1f19c4d711d807167ae556215969e",
+      "run": "20261231T175602Z-c5c8a66773194db4a4da57e60a9ed64a"
+    },
+    "C": {
+      "binarySha256": "5f887371557724b539ae9f322b5f99be982f5f3196f51e27208caac7e4abf54b",
+      "run": "20261231T180129Z-d3e9debde1314824a5e22d070634445f"
+    },
+    "D": {
+      "binarySha256": "45e3be39e18e32a78596e116a0c13d712f980873ac41f32745027d045c4afe7a",
+      "run": "20261231T180627Z-b24cbcfe1c244df58342c581cd432f1e"
+    }
+  },
+  "results": [
+    {
+      "exit": 0,
+      "group": "C",
+      "imported": {
+        "central_operations": 3,
+        "central_preferences": 1,
+        "central_push_key": 1,
+        "central_push_subscriptions": 0,
+        "reading": 1,
+        "target_grants": 1,
+        "thread_plans": 1,
+        "web_sessions": 0
+      },
+      "log": "2d2114be9a510f702eca61b04f18da777bff626a8c324c71f44d1eb6354917a4",
+      "passed": true,
+      "phases": [
+        {
+          "confirmedReceipts": 0,
+          "confirmedSteps": 3,
+          "devices": 2,
+          "goalReads": 1,
+          "group": "A",
+          "manualReconnect": false,
+          "orderAfter": 2,
+          "orderBefore": 0,
+          "phase": "source",
+          "prior": false,
+          "readingAfter": 1,
+          "readingBefore": 0,
+          "resume": 1,
+          "unknownReceipts": 0
+        },
+        {
+          "confirmedReceipts": 1,
+          "confirmedSteps": 3,
+          "devices": 2,
+          "goalReads": 1,
+          "group": "C",
+          "manualReconnect": true,
+          "orderAfter": 3,
+          "orderBefore": 2,
+          "phase": "imported",
+          "prior": true,
+          "readingAfter": 2,
+          "readingBefore": 1,
+          "resume": 1,
+          "unknownReceipts": 2
+        },
+        {
+          "confirmedReceipts": 1,
+          "confirmedSteps": 3,
+          "devices": 2,
+          "goalReads": 0,
+          "group": "C",
+          "manualReconnect": false,
+          "orderAfter": 3,
+          "orderBefore": 3,
+          "phase": "restart",
+          "prior": true,
+          "readingAfter": 2,
+          "readingBefore": 2,
+          "resume": 0,
+          "unknownReceipts": 2
+        },
+        {
+          "confirmedReceipts": 1,
+          "confirmedSteps": 3,
+          "devices": 2,
+          "goalReads": 1,
+          "group": "A",
+          "manualReconnect": false,
+          "orderAfter": 3,
+          "orderBefore": 2,
+          "phase": "rollback",
+          "prior": true,
+          "readingAfter": 2,
+          "readingBefore": 1,
+          "resume": 1,
+          "unknownReceipts": 2
+        },
+        {
+          "confirmedReceipts": 1,
+          "confirmedSteps": 3,
+          "devices": 2,
+          "goalReads": 0,
+          "group": "A",
+          "manualReconnect": false,
+          "orderAfter": 3,
+          "orderBefore": 3,
+          "phase": "reopened",
+          "prior": true,
+          "readingAfter": 2,
+          "readingBefore": 2,
+          "resume": 0,
+          "unknownReceipts": 2
+        }
+      ],
+      "rollback": {
+        "central_operations": 3,
+        "central_preferences": 1,
+        "central_push_key": 1,
+        "central_push_subscriptions": 1,
+        "reading": 1,
+        "target_grants": 1,
+        "thread_plans": 1,
+        "web_sessions": 3
+      },
+      "source": {
+        "central_operations": 3,
+        "central_preferences": 1,
+        "central_push_key": 1,
+        "central_push_subscriptions": 1,
+        "reading": 1,
+        "target_grants": 1,
+        "thread_plans": 1,
+        "web_sessions": 3
+      }
+    },
+    {
+      "exit": 0,
+      "group": "D",
+      "imported": {
+        "central_operations": 3,
+        "central_preferences": 1,
+        "central_push_key": 1,
+        "central_push_subscriptions": 0,
+        "reading": 1,
+        "target_grants": 1,
+        "thread_plans": 1,
+        "web_sessions": 0
+      },
+      "log": "8201a58917b116531cf68b5684d87962b22a8314b768f22a2f3e827a05df2391",
+      "passed": true,
+      "phases": [
+        {
+          "confirmedReceipts": 0,
+          "confirmedSteps": 3,
+          "devices": 2,
+          "goalReads": 1,
+          "group": "A",
+          "manualReconnect": false,
+          "orderAfter": 2,
+          "orderBefore": 0,
+          "phase": "source",
+          "prior": false,
+          "readingAfter": 1,
+          "readingBefore": 0,
+          "resume": 1,
+          "unknownReceipts": 0
+        },
+        {
+          "confirmedReceipts": 1,
+          "confirmedSteps": 3,
+          "devices": 2,
+          "goalReads": 1,
+          "group": "D",
+          "manualReconnect": true,
+          "orderAfter": 3,
+          "orderBefore": 2,
+          "phase": "imported",
+          "prior": true,
+          "readingAfter": 2,
+          "readingBefore": 1,
+          "resume": 1,
+          "unknownReceipts": 2
+        },
+        {
+          "confirmedReceipts": 1,
+          "confirmedSteps": 3,
+          "devices": 2,
+          "goalReads": 0,
+          "group": "D",
+          "manualReconnect": false,
+          "orderAfter": 3,
+          "orderBefore": 3,
+          "phase": "restart",
+          "prior": true,
+          "readingAfter": 2,
+          "readingBefore": 2,
+          "resume": 0,
+          "unknownReceipts": 2
+        },
+        {
+          "confirmedReceipts": 1,
+          "confirmedSteps": 3,
+          "devices": 2,
+          "goalReads": 1,
+          "group": "A",
+          "manualReconnect": false,
+          "orderAfter": 3,
+          "orderBefore": 2,
+          "phase": "rollback",
+          "prior": true,
+          "readingAfter": 2,
+          "readingBefore": 1,
+          "resume": 1,
+          "unknownReceipts": 2
+        },
+        {
+          "confirmedReceipts": 1,
+          "confirmedSteps": 3,
+          "devices": 2,
+          "goalReads": 0,
+          "group": "A",
+          "manualReconnect": false,
+          "orderAfter": 3,
+          "orderBefore": 3,
+          "phase": "reopened",
+          "prior": true,
+          "readingAfter": 2,
+          "readingBefore": 2,
+          "resume": 0,
+          "unknownReceipts": 2
+        }
+      ],
+      "rollback": {
+        "central_operations": 3,
+        "central_preferences": 1,
+        "central_push_key": 1,
+        "central_push_subscriptions": 1,
+        "reading": 1,
+        "target_grants": 1,
+        "thread_plans": 1,
+        "web_sessions": 3
+      },
+      "source": {
+        "central_operations": 3,
+        "central_preferences": 1,
+        "central_push_key": 1,
+        "central_push_subscriptions": 1,
+        "reading": 1,
+        "target_grants": 1,
+        "thread_plans": 1,
+        "web_sessions": 3
+      }
+    }
+  ],
+  "scripts": {
+    "inheritance_probe.py": "39cd992003fe4c4d0f2f6b817cb1ad4a990a6f2d0c4965a1eb7d4498badf608f",
+    "rollback_probe.py": "f71aad1626cf9f26ada189c3999b0dd579fae6cf6e7248697cb99cca23265c5e"
+  }
+}

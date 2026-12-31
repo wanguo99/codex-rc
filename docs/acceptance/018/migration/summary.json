@@ -1,0 +1,645 @@
+{
+  "authority": {
+    "C": {
+      "departedUsers": 1,
+      "disabledTargets": 1,
+      "disabledUsers": 1,
+      "removedGrants": 1,
+      "revokedBindings": 1
+    },
+    "D": {
+      "departedUsers": 1,
+      "disabledTargets": 1,
+      "disabledUsers": 1,
+      "removedGrants": 1,
+      "revokedBindings": 1
+    }
+  },
+  "batch": "6a8307a74bd44900a0c20c5c0cc4cd73",
+  "browsers": {
+    "A-auto": {
+      "authAttempts": 6,
+      "cases": 6,
+      "passed": 6,
+      "replays": 6,
+      "responses": 12
+    },
+    "B-auto": {
+      "authAttempts": 6,
+      "cases": 6,
+      "passed": 6,
+      "replays": 6,
+      "responses": 12
+    },
+    "C-auto": {
+      "authAttempts": 0,
+      "cases": 6,
+      "passed": 0,
+      "replays": 0,
+      "responses": 0
+    },
+    "C-manual": {
+      "authAttempts": 6,
+      "cases": 6,
+      "passed": 6,
+      "replays": 6,
+      "responses": 12
+    },
+    "C-restart": {
+      "authAttempts": 6,
+      "cases": 6,
+      "passed": 6,
+      "replays": 11,
+      "responses": 12
+    },
+    "D-auto": {
+      "authAttempts": 0,
+      "cases": 6,
+      "passed": 0,
+      "replays": 0,
+      "responses": 0
+    },
+    "D-manual": {
+      "authAttempts": 6,
+      "cases": 6,
+      "passed": 6,
+      "replays": 6,
+      "responses": 12
+    },
+    "D-restart": {
+      "authAttempts": 6,
+      "cases": 6,
+      "passed": 6,
+      "replays": 12,
+      "responses": 12
+    }
+  },
+  "digest": "6de33c6331a72ba61196edb579def98b07a3f6ebf8a6850e39d793d31d4b82bd",
+  "evidence": {
+    "authority": "1f43971426d75137dd065c7193b79c24bf562abf97c8ab493280a1f4326b0bbe",
+    "extra": "ef08b7f3cdad6d0764d1dceee1598a4a992bc666925270cbdd583ddedf2046a0",
+    "inheritance": "fed280f900dc88e293054410a92f5c86682ec586f9460594209ceed130759240",
+    "integrity": "dcea4b1c87ef2174386b4d28f030c5a1c892cc55b5ecf34f19efe922750b0643",
+    "offline": "04a9e17e7d6c81dc80aa7d569fa6de5924b1c591138865571dfc39fc49c2ac73",
+    "personal": "241bfc65eb8fb22884a60b420a297e9796fd6823678c74268ba84a55c7fc0fbb",
+    "settings": "eaf82cc43e06202b9ed65f30eb07c4f98bfb9539224a5889d2b9ba9c2d6f4d3f",
+    "triggers": "4b003dc28431696a095a9b355affab5b456fc518cc0155ff73aa5fbb62e97183"
+  },
+  "first": {
+    "AC-auto": {
+      "exit": 1,
+      "failed": [
+        "C-chromium-desktop",
+        "C-chromium-touch",
+        "C-firefox-desktop",
+        "C-firefox-touch",
+        "C-webkit-desktop",
+        "C-webkit-touch"
+      ],
+      "passed": 6
+    },
+    "AC-manual": {
+      "exit": 0,
+      "failed": [],
+      "passed": 6
+    },
+    "AC-restart": {
+      "exit": 0,
+      "failed": [],
+      "passed": 6
+    },
+    "BD-auto": {
+      "exit": 1,
+      "failed": [
+        "D-chromium-desktop",
+        "D-chromium-touch",
+        "D-firefox-desktop",
+        "D-firefox-touch",
+        "D-webkit-desktop",
+        "D-webkit-touch"
+      ],
+      "passed": 6
+    },
+    "BD-manual": {
+      "exit": 0,
+      "failed": [],
+      "passed": 6
+    },
+    "BD-restart": {
+      "exit": 0,
+      "failed": [],
+      "passed": 6
+    },
+    "authority": {
+      "exit": 0,
+      "failed": [],
+      "passed": 2
+    },
+    "extra": {
+      "exit": 0,
+      "failed": [],
+      "passed": 12
+    },
+    "inheritance": {
+      "exit": 0,
+      "failed": [],
+      "passed": 2
+    },
+    "integrity": {
+      "exit": 0,
+      "failed": [],
+      "passed": 4
+    },
+    "offline": {
+      "exit": 0,
+      "failed": [],
+      "passed": 6
+    },
+    "personal": {
+      "exit": 0,
+      "failed": [],
+      "passed": 14
+    },
+    "settings": {
+      "exit": 0,
+      "failed": [],
+      "passed": 4
+    },
+    "triggers": {
+      "exit": 1,
+      "failed": [
+        "C-imported",
+        "D-imported"
+      ],
+      "passed": 4
+    }
+  },
+  "inheritance": {
+    "C": {
+      "devices": 10,
+      "goalReads": [
+        1,
+        1,
+        0,
+        1,
+        0
+      ],
+      "order": [
+        2,
+        3,
+        3,
+        3,
+        3
+      ],
+      "phases": [
+        "source",
+        "imported",
+        "restart",
+        "rollback",
+        "reopened"
+      ],
+      "preserved": {
+        "central_operations": [
+          3,
+          3,
+          3
+        ],
+        "central_preferences": [
+          1,
+          1,
+          1
+        ],
+        "central_push_key": [
+          1,
+          1,
+          1
+        ],
+        "central_push_subscriptions": [
+          1,
+          0,
+          1
+        ],
+        "reading": [
+          1,
+          1,
+          1
+        ],
+        "target_grants": [
+          1,
+          1,
+          1
+        ],
+        "thread_plans": [
+          1,
+          1,
+          1
+        ],
+        "web_sessions": [
+          3,
+          0,
+          3
+        ]
+      },
+      "reading": [
+        1,
+        2,
+        2,
+        2,
+        2
+      ]
+    },
+    "D": {
+      "devices": 10,
+      "goalReads": [
+        1,
+        1,
+        0,
+        1,
+        0
+      ],
+      "order": [
+        2,
+        3,
+        3,
+        3,
+        3
+      ],
+      "phases": [
+        "source",
+        "imported",
+        "restart",
+        "rollback",
+        "reopened"
+      ],
+      "preserved": {
+        "central_operations": [
+          3,
+          3,
+          3
+        ],
+        "central_preferences": [
+          1,
+          1,
+          1
+        ],
+        "central_push_key": [
+          1,
+          1,
+          1
+        ],
+        "central_push_subscriptions": [
+          1,
+          0,
+          1
+        ],
+        "reading": [
+          1,
+          1,
+          1
+        ],
+        "target_grants": [
+          1,
+          1,
+          1
+        ],
+        "thread_plans": [
+          1,
+          1,
+          1
+        ],
+        "web_sessions": [
+          3,
+          0,
+          3
+        ]
+      },
+      "reading": [
+        1,
+        2,
+        2,
+        2,
+        2
+      ]
+    }
+  },
+  "integrity": {
+    "A": {
+      "damaged": 200,
+      "missing": 404,
+      "normal": 200,
+      "restored": 200,
+      "short": 404
+    },
+    "B": {
+      "damaged": 200,
+      "missing": 404,
+      "normal": 200,
+      "restored": 200,
+      "short": 404
+    },
+    "C": {
+      "damaged": 404,
+      "missing": 404,
+      "normal": 200,
+      "restored": 200,
+      "short": 404
+    },
+    "D": {
+      "damaged": 404,
+      "missing": 404,
+      "normal": 200,
+      "restored": 200,
+      "short": 404
+    }
+  },
+  "matrix": "91f3e0041b5e95a0bccb84555ca75e0b1f699de111170e509d70c5d7568d1560",
+  "number": "018",
+  "offline": {
+    "C": {
+      "missing24Exit": {
+        "database": 1,
+        "directory": 1,
+        "envelope": 1,
+        "manifest": 1
+      },
+      "ordinaryCheckExit": {
+        "21": 1,
+        "22": 1,
+        "23": 1,
+        "24": 1,
+        "25": 1
+      },
+      "pairedImportSchema": {
+        "check24": 25,
+        "check25": 25
+      },
+      "prepare24CorruptPersonalExit": 1,
+      "recovery24": {
+        "interrupted": {
+          "backupIncludesPersonal": false,
+          "exit": -9,
+          "receipts": 3,
+          "remainingStages": 1,
+          "restoredSchema": 25,
+          "retryAuthorization": "isolated",
+          "retryIncludesPersonal": true
+        },
+        "readonly": {
+          "backupIncludesPersonal": false,
+          "exit": 1,
+          "receipts": 3,
+          "remainingStages": 0,
+          "restoredSchema": 25,
+          "retryAuthorization": "isolated",
+          "retryIncludesPersonal": true
+        }
+      }
+    },
+    "D": {
+      "missing24Exit": {
+        "database": 1,
+        "directory": 1,
+        "envelope": 1,
+        "manifest": 1
+      },
+      "ordinaryCheckExit": {
+        "21": 1,
+        "22": 1,
+        "23": 1,
+        "24": 1,
+        "25": 1
+      },
+      "pairedImportSchema": {
+        "check24": 25,
+        "check25": 25
+      },
+      "prepare24CorruptPersonalExit": 1,
+      "recovery24": {
+        "interrupted": {
+          "backupIncludesPersonal": false,
+          "exit": -9,
+          "receipts": 3,
+          "remainingStages": 1,
+          "restoredSchema": 25,
+          "retryAuthorization": "isolated",
+          "retryIncludesPersonal": true
+        },
+        "readonly": {
+          "backupIncludesPersonal": false,
+          "exit": 1,
+          "receipts": 3,
+          "remainingStages": 0,
+          "restoredSchema": 25,
+          "retryAuthorization": "isolated",
+          "retryIncludesPersonal": true
+        }
+      }
+    }
+  },
+  "personal": {
+    "C": {
+      "rows": 16,
+      "sessions": [
+        2,
+        0
+      ],
+      "stagingLeft": 2,
+      "tables": 10
+    },
+    "D": {
+      "rows": 16,
+      "sessions": [
+        2,
+        0
+      ],
+      "stagingLeft": 2,
+      "tables": 10
+    }
+  },
+  "pins": {
+    "feature/rust-rc-backend": "974c4124ac2323c34d4ed911951d79fe4f0e5a2d",
+    "feature/rust-rc-frontend": "964504b387198efb5afef52341ca5fa4bc0f709d",
+    "feature/rust-rc-integration": "060e72cb38bbb6e3a3b11fc85232520a5e40fc7e",
+    "main": "69cb0b49e2230e78218e8c73926cf8b380e8880d"
+  },
+  "programs": {
+    "A": {
+      "binarySha256": "c2cd1d6f3df91e46d4ecbced03beac8277d1f19c4d711d807167ae556215969e",
+      "frontendSha256": "a8befdeb63be5902d46069929efdcbfde8700d47534dd25c469a78262907970e",
+      "run": "20261231T175602Z-c5c8a66773194db4a4da57e60a9ed64a"
+    },
+    "B": {
+      "binarySha256": "caa36ae3e42c9e44f95c1742f128c618fd7c3c57482cc6dea1bac5a9331f1f24",
+      "frontendSha256": "1cefe8f696fd037756d8cfe26f8fc033aff91a00c662a621011dc5cabbd7dd92",
+      "run": "20261231T175832Z-fe7de491501b42d1b36ef3ea53c6f85b"
+    },
+    "C": {
+      "binarySha256": "5f887371557724b539ae9f322b5f99be982f5f3196f51e27208caac7e4abf54b",
+      "frontendSha256": "a8befdeb63be5902d46069929efdcbfde8700d47534dd25c469a78262907970e",
+      "run": "20261231T180129Z-d3e9debde1314824a5e22d070634445f"
+    },
+    "D": {
+      "binarySha256": "45e3be39e18e32a78596e116a0c13d712f980873ac41f32745027d045c4afe7a",
+      "frontendSha256": "1cefe8f696fd037756d8cfe26f8fc033aff91a00c662a621011dc5cabbd7dd92",
+      "run": "20261231T180627Z-b24cbcfe1c244df58342c581cd432f1e"
+    }
+  },
+  "rechecks": [
+    {
+      "exit": 1,
+      "failed": [
+        "C-chromium-desktop"
+      ],
+      "focus": "C-chromium-desktop",
+      "passed": 0,
+      "task": "AC-auto"
+    },
+    {
+      "exit": 1,
+      "failed": [
+        "D-chromium-desktop"
+      ],
+      "focus": "D-chromium-desktop",
+      "passed": 0,
+      "task": "BD-auto"
+    },
+    {
+      "exit": 0,
+      "failed": [],
+      "focus": null,
+      "passed": 2,
+      "task": "authority"
+    }
+  ],
+  "settings": {
+    "A": [
+      0,
+      1,
+      2,
+      2,
+      2,
+      2,
+      2,
+      2,
+      3,
+      3
+    ],
+    "B": [
+      0,
+      1,
+      2,
+      2,
+      2,
+      2,
+      2,
+      2,
+      3,
+      3
+    ],
+    "C": [
+      0,
+      1,
+      2,
+      2,
+      2,
+      2,
+      2,
+      2,
+      3,
+      3
+    ],
+    "D": [
+      0,
+      1,
+      2,
+      2,
+      2,
+      2,
+      2,
+      2,
+      3,
+      3
+    ]
+  },
+  "stage": "09",
+  "triggers": {
+    "C-imported": {
+      "dials": [
+        0,
+        0,
+        0
+      ],
+      "passed": false,
+      "storedAttempts": [
+        1,
+        1,
+        1
+      ]
+    },
+    "C-native": {
+      "dials": [
+        1,
+        0,
+        1
+      ],
+      "passed": true,
+      "storedAttempts": [
+        1,
+        2,
+        3
+      ]
+    },
+    "C-python": {
+      "dials": [
+        1,
+        0,
+        1
+      ],
+      "passed": true,
+      "storedAttempts": [
+        1,
+        2,
+        3
+      ]
+    },
+    "D-imported": {
+      "dials": [
+        0,
+        0,
+        0
+      ],
+      "passed": false,
+      "storedAttempts": [
+        1,
+        1,
+        1
+      ]
+    },
+    "D-native": {
+      "dials": [
+        1,
+        0,
+        1
+      ],
+      "passed": true,
+      "storedAttempts": [
+        1,
+        2,
+        3
+      ]
+    },
+    "D-python": {
+      "dials": [
+        1,
+        0,
+        1
+      ],
+      "passed": true,
+      "storedAttempts": [
+        1,
+        2,
+        3
+      ]
+    }
+  }
+}

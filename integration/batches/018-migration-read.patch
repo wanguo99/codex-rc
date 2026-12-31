@@ -1,0 +1,67 @@
+--- a/integration/candidate_migration_results.py
++++ b/integration/candidate_migration_results.py
+@@ -37,6 +37,23 @@
+ COUNTS = "authAttempts replays responses browserLine".split()
+
+
++def missing_proof(row, mode, matrix):
++    """Only the original login failure with a new error signal. Keep exit 1."""
++    group = row["restored"]
++    require(group in ("C", "D") and mode == "auto", "Wrong negative profile")
++    pair = "AC" if group == "C" else "ABD"
++    same(row["runs"], {g: matrix["groups"][g]["run"] for g in pair})
++    same(row["batch"], matrix["batch"])
++    same(row["testedStates"], recovery.STATUSES)
++    require(
++        row["assets"] is row["independentInstances"] is row["authorityUnchanged"] is True, "Changed state"
++    )
++    same([row["passed"], row["exit"], row["failure"], row["checks"]], [False, 1, "login", []])
++    return dict(
++        group=group, passed=False, state="offline", authAttempts=0, responses=0, replays=0, browserLine=133
++    )
++
++
+ def browsers(matrix, task, rows, focus=None):
+     """Validate all counts, the exact role of each program and each original pair receipt."""
+     _, mode = candidate.PAIRS[task]
+@@ -47,7 +64,8 @@
+             [row["restored"], row["engine"], row["view"], row["browser"]],
+             [group, engine, view, BROWSERS[engine]],
+         )
+-        item = recovery.review(row, mode, matrix)
++        blocked = mode == "auto" and group in ("C", "D") and row["passed"] is False
++        item = missing_proof(row, mode, matrix) if blocked else recovery.review(row, mode, matrix)
+         keys = set(WEB_KEYS) | (set() if row["passed"] else {"failure"})
+         require(row.keys() == keys, "Unexpected source fields in recovery evidence")
+         same(row["source"], recovery.COUNTS)
+@@ -63,7 +81,7 @@
+                 state=item["state"],
+                 policy="legacy",
+                 manuallyDisconnected=False,
+-                error=False,
++                error=blocked,
+                 priorVerification=True,
+                 manual=mode == "manual",
+                 afterManualRestart=mode == "restart",
+--- a/integration/candidate_migration_data.py
++++ b/integration/candidate_migration_data.py
+@@ -35,7 +35,7 @@
+     same(stamp["matrix"], digest(PUBLIC / "matrix.json"))
+     same(
+         digest(candidate.TOOLS / "migration_review.py"),
+-        "2c329003628e68bfcef34b282905c3620582fe4600ee95a9f174a815b5e7bd95",
++        "8cccac20c094e0cfbe3cd9f88824bccc454d5cc4b4a3f18ea57ba66ec1cfbdea",
+     )
+     return stamp, matrix
+
+--- a/integration/migration_review.py
++++ b/integration/migration_review.py
+@@ -157,7 +157,7 @@
+                     s["state"] == "offline"
+                     and s["timedOut"]
+                     and s["waitMs"] >= 5000
+-                    and not s["error"]
++                    and s["error"] is True  # A signal is required. Check its code separately.
+                     and s["attempts"] == s["dials"] == s["initialized"] == 0
+                     and s["epoch"] == "none"
+                     for s in order
