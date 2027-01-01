@@ -1,0 +1,544 @@
+{
+  "assessor": "0137f847c639cc832adf37d6da6f08681770213a0bffcbe08af35d784cb93bfb",
+  "diagnostic": {
+    "attempt": "1e7df5fbdb14440eb31f4f0b5c88c56f",
+    "batch": "6a8307a74bd44900a0c20c5c0cc4cd73",
+    "cases": {
+      "missing": {
+        "detail": "9169dbbbe57a2c3acceaf6c842d88c32574a8932c484aa0ddeaed9469a896ae6",
+        "exit": 1,
+        "state": "failed",
+        "stderr": "4a8877c0aa74ca026d467b97f794ab6612f3c62dc0ea09f9bd88ee319a0b4eb6",
+        "stdout": "329de27bec7dff82030a6bb6eff5e281a98518ff95bf6fd1ca81db8cba127601"
+      },
+      "observe": {
+        "detail": "b38430b52abe616fd8c87997659bdf87bd702e6339ec90d45f9d772a60864fbd",
+        "exit": 0,
+        "state": "finished",
+        "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stdout": "5756170d9fd8a9d9064f4aa16339b6d7f453171ae9cceef80c12cc71172b7e11"
+      },
+      "swallow": {
+        "detail": "a7bef48b5d8b33d878afa5679ceb71783e045a5f51f14463488ba41f51307465",
+        "exit": 1,
+        "state": "failed",
+        "stderr": "4a8877c0aa74ca026d467b97f794ab6612f3c62dc0ea09f9bd88ee319a0b4eb6",
+        "stdout": "fd974f5770e03c5b2a927a433a1849a58321f2a95d21d3cc32b4dbf38b3f5b42"
+      }
+    },
+    "fixtures": {
+      "obs03_page.py": "f8f46cb3158c0339b53c4a623563a9cc1106a991a594c812abc202b2635c176e",
+      "registry_fixture.mjs": "bb8898972ea328686448a5beb3900048d01b8db3f5ed536a2c4593a9056f3fd5",
+      "runtime_pair.py": "edc0df5314638dfe35a6ea716ec518ca48f69d3b1694712ddf3b1352795ff39e",
+      "ssh_detail.mjs": "1b5a4a8dbab9e21371a0bf24faa66ee31a05700307358e29b1540beccb9c4e35",
+      "ssh_forms_pair.mjs": "0b03e97be18270bafad4eb6a1cd352cd7af13ed80c513ba41b120eb297dc8866"
+    },
+    "group": {
+      "binarySha256": "caa36ae3e42c9e44f95c1742f128c618fd7c3c57482cc6dea1bac5a9331f1f24",
+      "frontendSha256": "1cefe8f696fd037756d8cfe26f8fc033aff91a00c662a621011dc5cabbd7dd92",
+      "run": "20261231T175832Z-fe7de491501b42d1b36ef3ea53c6f85b"
+    },
+    "pins": {
+      "feature/rust-rc-backend": "974c4124ac2323c34d4ed911951d79fe4f0e5a2d",
+      "feature/rust-rc-frontend": "964504b387198efb5afef52341ca5fa4bc0f709d",
+      "feature/rust-rc-integration": "060e72cb38bbb6e3a3b11fc85232520a5e40fc7e",
+      "main": "69cb0b49e2230e78218e8c73926cf8b380e8880d"
+    },
+    "probe": "ccf1d4494bb208d287f85a269f9c3b5cfc1118dea6c7b3537f6fdb939e03b7f7",
+    "setup": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "tools": {
+      "asset_origin.py": "027f6acf0f4a182738041cadf81529593dc9383b0bada1729c60b362e209eac9",
+      "browser_shutdown.py": "fd5fdcdf9389700d6ca63605a2d3acb701f0db0279c2f6b5effb7975bda810ae",
+      "restart_018.py": "3d54cae9f5e69004b3b8e00f0d5a37b343cf98da98e09c8673136133c2898810",
+      "restart_018_pair.mjs": "c53ce791670b9a196a9d6680cff3d41f09db2721cd0eeb78b70c76ba487a31e6",
+      "restart_018_probe.py": "fb4c62670dd02b78b9bff319b40444d929686edd6a3366f43fb88cc434c48c6c",
+      "rollback_probe.py": "f71aad1626cf9f26ada189c3999b0dd579fae6cf6e7248697cb99cca23265c5e",
+      "ssh_touch_review.mjs": "271fbdeb37affbe58f938d833cfce7256b0af3bb0cdc769af94edea041cfdc65",
+      "ssh_touch_review.py": "dbfa7208a9557f7e517f60993660fbd1d129fed1c9800c095be5ff9728981d56"
+    }
+  },
+  "history": {
+    "forms2": {
+      "attempt": "01bd27c961ae49a8a87992994a0632e1",
+      "completed": 22,
+      "errors": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "exit": 0,
+      "output": "cf11d6218fe4ea591b2f726e06a46662222bacadbabd25d9f2504ab785e3e2d3",
+      "report": "2418f7e37f48b04d39cc2fcb5e973018f14369d1b037f323c8996dca808202b0"
+    },
+    "forms3": {
+      "attempt": "5940c109a1944b97a859201c0a65b4c2",
+      "completed": 22,
+      "errors": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "exit": 0,
+      "output": "e468f60f63b4d2b2d393a403b33e3c0d4e37fd50b10132391acb161dc86d4632",
+      "report": "2418f7e37f48b04d39cc2fcb5e973018f14369d1b037f323c8996dca808202b0"
+    },
+    "manage1": {
+      "attempt": "6c493dd521044951b70385761a8d17bc",
+      "completed": 15,
+      "errors": "44ed9b07c8d3c6d2ed667244ae829d641a28cb31d81e95b5cf9f8bd061bf5d24",
+      "exit": 1,
+      "output": "60bdec4f07533b7f19366bdb43cd7351db1db40306946894274b3f51966c8dea",
+      "report": "14e8fa16079b4ef2e1476fc3b5cfafbea7c2a6244977f919aeebd07c14f61419"
+    }
+  },
+  "issue": "INT-073",
+  "journal": "adc9f91959083b12a32075047497301216fe623cd8dbf821aa97bfc30928623a",
+  "observations": {
+    "missing": {
+      "report": "a26810e568cdafb0a29b9481879ca5343f350317e21041e002ec7fc26cf3ffd4",
+      "summary": {
+        "assets": true,
+        "browser": "158.0.8127.18",
+        "checks": [
+          "W06-004",
+          "W06-087",
+          "W06-099",
+          "W06-044",
+          "W06-087",
+          "W06-100",
+          "W06-044",
+          "W06-087",
+          "W06-101",
+          "W06-044",
+          "FE3.account.scope",
+          "W06-173",
+          "W06-087",
+          "W06-103",
+          "W06-044"
+        ],
+        "exit": 1,
+        "failure": "W06-044",
+        "kind": "timeout",
+        "line": 73,
+        "native": {},
+        "state": "failed"
+      },
+      "trace": {
+        "actions": {
+          "blocked": 0,
+          "clicked": 0,
+          "pointer": 0
+        },
+        "after": {
+          "disabled": false,
+          "hit": true,
+          "inert": false,
+          "inside": true,
+          "matched": 0,
+          "present": 1,
+          "real": 1,
+          "role": 1
+        },
+        "before": {
+          "disabled": false,
+          "hit": true,
+          "inert": false,
+          "inside": true,
+          "matched": 0,
+          "present": 1,
+          "real": 1,
+          "role": 1
+        },
+        "begin": 1737,
+        "calls": [
+          {
+            "received": 212,
+            "sent": 186,
+            "status": 200,
+            "tag": "targets"
+          },
+          {
+            "received": 298,
+            "sent": 270,
+            "status": 200,
+            "tag": "targets"
+          },
+          {
+            "received": 349,
+            "sent": 340,
+            "status": 200,
+            "tag": "targets"
+          },
+          {
+            "received": 441,
+            "sent": 429,
+            "status": 200,
+            "tag": "credentials"
+          },
+          {
+            "received": 442,
+            "sent": 429,
+            "status": 200,
+            "tag": "status"
+          },
+          {
+            "received": 853,
+            "sent": 504,
+            "status": 202,
+            "tag": "connect"
+          },
+          {
+            "received": 885,
+            "sent": 869,
+            "status": 200,
+            "tag": "targets"
+          },
+          {
+            "received": 892,
+            "sent": 870,
+            "status": 200,
+            "tag": "targets"
+          },
+          {
+            "received": 1627,
+            "sent": 1608,
+            "status": 200,
+            "tag": "status"
+          },
+          {
+            "received": 1685,
+            "sent": 1637,
+            "status": 200,
+            "tag": "targets"
+          },
+          {
+            "received": 1686,
+            "sent": 1638,
+            "status": 200,
+            "tag": "credentials"
+          },
+          {
+            "received": 1687,
+            "sent": 1641,
+            "status": 200,
+            "tag": "targets"
+          },
+          {
+            "received": 2419,
+            "sent": 2400,
+            "status": 200,
+            "tag": "targets"
+          },
+          {
+            "received": 10244,
+            "sent": 10216,
+            "status": 200,
+            "tag": "targets"
+          },
+          {
+            "received": 11672,
+            "sent": 11634,
+            "status": 200,
+            "tag": "status"
+          }
+        ],
+        "end": 11740,
+        "mode": "missing",
+        "step": "activate",
+        "until": 11775
+      }
+    },
+    "observe": {
+      "report": "2418f7e37f48b04d39cc2fcb5e973018f14369d1b037f323c8996dca808202b0",
+      "summary": {
+        "assets": true,
+        "browser": "158.0.8127.18",
+        "checks": [
+          "W06-004",
+          "W06-087",
+          "W06-099",
+          "W06-044",
+          "W06-087",
+          "W06-100",
+          "W06-044",
+          "W06-087",
+          "W06-101",
+          "W06-044",
+          "FE3.account.scope",
+          "W06-173",
+          "W06-087",
+          "W06-103",
+          "W06-044",
+          "W06-087",
+          "W06-104",
+          "W06-044",
+          "W06-087",
+          "W06-105",
+          "W06-044",
+          "FE3.account.scope"
+        ],
+        "exit": 0,
+        "native": {
+          "targets": 3,
+          "verified": 1
+        },
+        "state": "passed"
+      },
+      "trace": {
+        "actions": {
+          "blocked": 0,
+          "clicked": 1,
+          "pointer": 1
+        },
+        "activated": 1771,
+        "after": {
+          "disabled": false,
+          "hit": false,
+          "inert": false,
+          "inside": false,
+          "matched": 0,
+          "present": 0,
+          "real": 0,
+          "role": 0
+        },
+        "before": {
+          "disabled": false,
+          "hit": true,
+          "inert": false,
+          "inside": true,
+          "matched": 1,
+          "present": 1,
+          "real": 1,
+          "role": 1
+        },
+        "begin": 1701,
+        "calls": [
+          {
+            "received": 218,
+            "sent": 196,
+            "status": 200,
+            "tag": "targets"
+          },
+          {
+            "received": 298,
+            "sent": 286,
+            "status": 200,
+            "tag": "targets"
+          },
+          {
+            "received": 471,
+            "sent": 429,
+            "status": 200,
+            "tag": "targets"
+          },
+          {
+            "received": 620,
+            "sent": 600,
+            "status": 200,
+            "tag": "credentials"
+          },
+          {
+            "received": 631,
+            "sent": 602,
+            "status": 200,
+            "tag": "status"
+          },
+          {
+            "received": 828,
+            "sent": 772,
+            "status": 202,
+            "tag": "connect"
+          },
+          {
+            "received": 875,
+            "sent": 842,
+            "status": 200,
+            "tag": "targets"
+          },
+          {
+            "received": 877,
+            "sent": 845,
+            "status": 200,
+            "tag": "targets"
+          },
+          {
+            "received": 1596,
+            "sent": 1582,
+            "status": 200,
+            "tag": "status"
+          },
+          {
+            "received": 1620,
+            "sent": 1607,
+            "status": 200,
+            "tag": "targets"
+          },
+          {
+            "received": 1632,
+            "sent": 1608,
+            "status": 200,
+            "tag": "credentials"
+          },
+          {
+            "received": 1633,
+            "sent": 1609,
+            "status": 200,
+            "tag": "targets"
+          }
+        ],
+        "end": 1776,
+        "mode": "observe",
+        "step": "done",
+        "until": 1797
+      }
+    },
+    "swallow": {
+      "report": "14e8fa16079b4ef2e1476fc3b5cfafbea7c2a6244977f919aeebd07c14f61419",
+      "summary": {
+        "assets": true,
+        "browser": "158.0.8127.18",
+        "checks": [
+          "W06-004",
+          "W06-087",
+          "W06-099",
+          "W06-044",
+          "W06-087",
+          "W06-100",
+          "W06-044",
+          "W06-087",
+          "W06-101",
+          "W06-044",
+          "FE3.account.scope",
+          "W06-173",
+          "W06-087",
+          "W06-103",
+          "W06-044"
+        ],
+        "exit": 1,
+        "failure": "W06-044",
+        "kind": "timeout",
+        "line": 137,
+        "native": {},
+        "state": "failed"
+      },
+      "trace": {
+        "actions": {
+          "blocked": 1,
+          "clicked": 1,
+          "pointer": 1
+        },
+        "activated": 1683,
+        "after": {
+          "disabled": false,
+          "hit": true,
+          "inert": false,
+          "inside": true,
+          "matched": 1,
+          "present": 1,
+          "real": 1,
+          "role": 1
+        },
+        "before": {
+          "disabled": false,
+          "hit": true,
+          "inert": false,
+          "inside": true,
+          "matched": 1,
+          "present": 1,
+          "real": 1,
+          "role": 1
+        },
+        "begin": 1573,
+        "calls": [
+          {
+            "received": 192,
+            "sent": 176,
+            "status": 200,
+            "tag": "targets"
+          },
+          {
+            "received": 313,
+            "sent": 287,
+            "status": 200,
+            "tag": "targets"
+          },
+          {
+            "received": 457,
+            "sent": 429,
+            "status": 200,
+            "tag": "targets"
+          },
+          {
+            "received": 552,
+            "sent": 541,
+            "status": 200,
+            "tag": "credentials"
+          },
+          {
+            "received": 554,
+            "sent": 542,
+            "status": 200,
+            "tag": "status"
+          },
+          {
+            "received": 739,
+            "sent": 645,
+            "status": 202,
+            "tag": "connect"
+          },
+          {
+            "received": 769,
+            "sent": 756,
+            "status": 200,
+            "tag": "targets"
+          },
+          {
+            "received": 770,
+            "sent": 756,
+            "status": 200,
+            "tag": "targets"
+          },
+          {
+            "received": 1506,
+            "sent": 1493,
+            "status": 200,
+            "tag": "status"
+          },
+          {
+            "received": 1527,
+            "sent": 1515,
+            "status": 200,
+            "tag": "targets"
+          },
+          {
+            "received": 1542,
+            "sent": 1516,
+            "status": 200,
+            "tag": "credentials"
+          },
+          {
+            "received": 1543,
+            "sent": 1518,
+            "status": 200,
+            "tag": "targets"
+          },
+          {
+            "received": 2423,
+            "sent": 2399,
+            "status": 200,
+            "tag": "targets"
+          },
+          {
+            "received": 10278,
+            "sent": 10221,
+            "status": 200,
+            "tag": "targets"
+          },
+          {
+            "received": 11518,
+            "sent": 11509,
+            "status": 200,
+            "tag": "status"
+          }
+        ],
+        "end": 11686,
+        "mode": "swallow",
+        "step": "detach",
+        "until": 11703
+      }
+    }
+  },
+  "privateHistoryChecked": true
+}

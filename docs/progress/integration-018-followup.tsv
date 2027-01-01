@@ -31,7 +31,7 @@ IT413.02.L	INT-030 恢复超时 定位	018	completed	A/C W04-040 与真实超时
 IT413.02.R	INT-030 恢复超时 复验	018	completed	019 分离网络丢失与操作已提交	../acceptance/019/web.md
 IT413.03.L	INT-031 身份缺字段 定位	018	completed	A/C 未收到预期 H027 回读	../acceptance/019/web.md
 IT413.03.R	INT-031 身份缺字段 复验	018	completed	019 缺字段与 429 分列	../acceptance/019/web.md
-IT414.073.L	INT-073 触摸回车提交 SSH 密码后关闭表单并继续验证 定位	018	pending	137 行关闭时超时	../acceptance/018/restart.md
+IT414.073.L	INT-073 触摸回车提交 SSH 密码后关闭表单并继续验证 定位	018	pending	原137行与截断点击后等待详情撤下的报告逐字节一致，无匹配按钮为73行。首败缺实际触点和锁定状态	../acceptance/023/ssh-touch.md
 IT414.073.R	INT-073 触摸回车提交 SSH 密码后关闭表单并继续验证 复验	018	completed	密码登录和读回已过，私钥和保存密码首次未执行，另两次重放通过	../acceptance/018/restart.md
 IT415.01.L	INT-003 旧分页提示 定位	018	completed	A/C FE13.R52.notice	../acceptance/019/web.md
 IT415.01.R	INT-003 旧分页提示 复验	018	completed	019 检查迟到成功和原游标重试	../acceptance/019/web.md
