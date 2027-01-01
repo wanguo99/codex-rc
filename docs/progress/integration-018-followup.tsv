@@ -393,3 +393,7 @@ IT445.360.L	INT-060 同一读取内重发 定位	023	completed	两层计时不�
 IT445.360.R	INT-060 同一读取内重发 复验	023	completed	同连接两次为 530、517 毫秒，服务 2 原生 1，口径待确认	../acceptance/023/quota-body.md
 IT119.28.L	额度请求的文档边界 定位	023	completed	首版对整段轨迹及刷新前计数做等值比较，拒绝额外第三次读取	../acceptance/023/quota.md
 IT119.28.R	额度请求的文档边界 复验	023	completed	独立复核文档和 WSS 顺序，保留三次读取和原超时状态	../acceptance/023/quota.md
+IT486.099.L	INT-099 H065 可见数量 定位	023	completed	原交接给两端不同的模型满页数据。Rust 按过滤前条数截断	../acceptance/023/service-delta.md
+IT486.099.R	INT-099 H065 可见数量 复验	023	completed	同输入前 500 行含 0 或 499 可见时 D 分别提前 409。500 个可见仍有后页时两端均拒绝	../acceptance/023/service-delta.md
+IT486.199.L	INT-099 H097 会话模型续页 定位	023	completed	与创建入口一样使用原始行数，授权归档会话可重现	../acceptance/023/service-delta.md
+IT486.199.R	INT-099 H097 会话模型续页 复验	023	completed	0、499 可见两条 D 仍拒绝，500 可见应拒绝的对照符合，保留差异退出 1	../acceptance/023/service-delta.md

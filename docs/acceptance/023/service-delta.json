@@ -1,0 +1,1057 @@
+{
+  "batch": "9c1010a622fe47028f65f421caf1ce2a",
+  "binary": "243b0598ca63346572abf8f629b37aff572571dcd84b3055b2504083032677fd",
+  "cases": [
+    {
+      "case": "creation, model receipts and revocation",
+      "service": "Python",
+      "state": "passed",
+      "suite": "models"
+    },
+    {
+      "case": "creation, model receipts and revocation",
+      "service": "Rust",
+      "state": "passed",
+      "suite": "models"
+    },
+    {
+      "case": "order",
+      "service": "Python",
+      "state": "passed",
+      "suite": "order"
+    },
+    {
+      "case": "order",
+      "service": "Rust",
+      "state": "passed",
+      "suite": "order"
+    },
+    {
+      "case": "observation",
+      "service": "Python",
+      "state": "passed",
+      "suite": "order"
+    },
+    {
+      "case": "observation",
+      "service": "Rust",
+      "state": "passed",
+      "suite": "order"
+    },
+    {
+      "case": "atomic",
+      "service": "Python",
+      "state": "passed",
+      "suite": "order"
+    },
+    {
+      "case": "atomic",
+      "service": "Rust",
+      "state": "passed",
+      "suite": "order"
+    },
+    {
+      "case": "revoke",
+      "service": "Python",
+      "state": "passed",
+      "suite": "order_revocation"
+    },
+    {
+      "case": "revoke",
+      "service": "Rust",
+      "state": "passed",
+      "suite": "order_revocation"
+    },
+    {
+      "case": "account",
+      "service": "Python",
+      "state": "passed",
+      "suite": "order_revocation"
+    },
+    {
+      "case": "account",
+      "service": "Rust",
+      "state": "passed",
+      "suite": "order_revocation"
+    },
+    {
+      "case": "pin boundary, pending snapshot, batch 200",
+      "service": "Python",
+      "state": "passed",
+      "suite": "p0_routes"
+    },
+    {
+      "case": "pin boundary, pending snapshot, batch 200",
+      "service": "Rust",
+      "state": "passed",
+      "suite": "p0_routes"
+    }
+  ],
+  "checkedBoth": [
+    "H009",
+    "H015",
+    "H020",
+    "H021",
+    "H022",
+    "H027",
+    "H029",
+    "H030",
+    "H054",
+    "H055",
+    "H063",
+    "H065",
+    "H067",
+    "H068",
+    "H070",
+    "H073",
+    "H074",
+    "H079",
+    "H081",
+    "H086",
+    "H097",
+    "H104",
+    "H105",
+    "H106",
+    "H107",
+    "H114"
+  ],
+  "exit": 0,
+  "fixtures": {
+    "attempt": "863f4b7abc7a43d0ba13fce34f8f439f",
+    "previous": {
+      "test_rust_models.py": "a2f237264cbe82ff3aa92a40c5b6333e18d8bdb7932b7e58711d9988f9d9bc5d",
+      "test_rust_order.py": "cf80398b843a15bf86b0497ca08f39a5cf9cd50535850498afbc78f82a474162",
+      "test_rust_order_revocation.py": "722ed2c3c6cfec3033b69e222b9c7c5f88744ed3b865975ecb96a2c6970345bf",
+      "test_rust_p0_routes.py": "31ce89cebad25ac9e2d612b42c2e3a2132a1817b4aa38d94375e9f3f657a3032"
+    },
+    "staged": {
+      "test_rust_models.py": "ea68f06b5ae5b815ee9a45f657aa388616203f0085bdbd41a8d1d570866c90ab",
+      "test_rust_order.py": "8a1af5be42142558858cf57f01281c78f984b4d52181827a69c81b580cb3b794",
+      "test_rust_order_revocation.py": "9e5c2d22af5a7a1635ac0806dd5ef0ac6d2ea5f54e72b8b500323b07350bae50",
+      "test_rust_p0_routes.py": "c1ac0cc4a697ac486d13884a956ba9eb4a1dc3b4af9564fc6ee6facf58c94767"
+    },
+    "tests": "2da325d38ffebfdb13003df4c1f85576db4ff28a",
+    "tools": {
+      "order_023_seen.py": "115769390d4dd5a5a4ee31195a8bfa9f2cc9dc888f674882887657fa8f1c84df",
+      "service_018.py": "28280cc09f1e17ea4f59fa957905d71c17793b92122d28d77808a643d3949d28",
+      "service_results.py": "caf4a752d3042ddaab18ee6c4255e358e94d189bf4a886ba6d3ddc9812becde4"
+    }
+  },
+  "inventory": "100b6b2e1348b8da89b2a4f709374295dc417a88",
+  "log": "16f4b4368525afbd5f9c4efd9b776c41cdc16176f8a92a807bcf394a4c61f25a",
+  "matrixSource": [
+    "3a2f3794280eee2d3d4c6b61a3a6de79b136ee73",
+    "f37e089507e249f5744df10a104b04c001972ad5",
+    "80e314fe74db7cc01bb10a10208b0b78390c64c15f78c5c7a7e324766969ef34"
+  ],
+  "observations": {
+    "models": [
+      [
+        "H009",
+        "python",
+        "checked",
+        201
+      ],
+      [
+        "H009",
+        "rust",
+        "checked",
+        201
+      ],
+      [
+        "H020",
+        "python",
+        "checked",
+        200
+      ],
+      [
+        "H020",
+        "rust",
+        "checked",
+        200
+      ],
+      [
+        "H021",
+        "python",
+        "checked",
+        200
+      ],
+      [
+        "H021",
+        "rust",
+        "checked",
+        200
+      ],
+      [
+        "H022",
+        "python",
+        "checked",
+        200
+      ],
+      [
+        "H022",
+        "rust",
+        "checked",
+        200
+      ],
+      [
+        "H027",
+        "python",
+        "checked",
+        200
+      ],
+      [
+        "H027",
+        "python",
+        "rejected",
+        401
+      ],
+      [
+        "H027",
+        "rust",
+        "checked",
+        200
+      ],
+      [
+        "H027",
+        "rust",
+        "rejected",
+        401
+      ],
+      [
+        "H030",
+        "python",
+        "checked",
+        201
+      ],
+      [
+        "H030",
+        "rust",
+        "checked",
+        201
+      ],
+      [
+        "H055",
+        "python",
+        "checked",
+        202
+      ],
+      [
+        "H055",
+        "rust",
+        "checked",
+        202
+      ],
+      [
+        "H063",
+        "python",
+        "checked",
+        200
+      ],
+      [
+        "H063",
+        "rust",
+        "checked",
+        200
+      ],
+      [
+        "H065",
+        "python",
+        "checked",
+        200
+      ],
+      [
+        "H065",
+        "python",
+        "rejected",
+        404
+      ],
+      [
+        "H065",
+        "python",
+        "rejected",
+        409
+      ],
+      [
+        "H065",
+        "rust",
+        "checked",
+        200
+      ],
+      [
+        "H065",
+        "rust",
+        "rejected",
+        404
+      ],
+      [
+        "H065",
+        "rust",
+        "rejected",
+        409
+      ],
+      [
+        "H068",
+        "python",
+        "checked",
+        200
+      ],
+      [
+        "H068",
+        "python",
+        "rejected",
+        404
+      ],
+      [
+        "H068",
+        "rust",
+        "checked",
+        200
+      ],
+      [
+        "H068",
+        "rust",
+        "rejected",
+        404
+      ],
+      [
+        "H079",
+        "python",
+        "checked",
+        200
+      ],
+      [
+        "H079",
+        "rust",
+        "checked",
+        200
+      ],
+      [
+        "H081",
+        "python",
+        "checked",
+        200
+      ],
+      [
+        "H081",
+        "python",
+        "rejected",
+        422
+      ],
+      [
+        "H081",
+        "rust",
+        "checked",
+        200
+      ],
+      [
+        "H081",
+        "rust",
+        "rejected",
+        422
+      ],
+      [
+        "H086",
+        "python",
+        "checked",
+        200
+      ],
+      [
+        "H086",
+        "rust",
+        "checked",
+        200
+      ],
+      [
+        "H097",
+        "python",
+        "checked",
+        200
+      ],
+      [
+        "H097",
+        "python",
+        "rejected",
+        404
+      ],
+      [
+        "H097",
+        "rust",
+        "checked",
+        200
+      ],
+      [
+        "H097",
+        "rust",
+        "rejected",
+        404
+      ],
+      [
+        "H104",
+        "python",
+        "checked",
+        200
+      ],
+      [
+        "H104",
+        "rust",
+        "checked",
+        200
+      ],
+      [
+        "H106",
+        "python",
+        "checked",
+        200
+      ],
+      [
+        "H106",
+        "python",
+        "rejected",
+        404
+      ],
+      [
+        "H106",
+        "rust",
+        "checked",
+        200
+      ],
+      [
+        "H106",
+        "rust",
+        "rejected",
+        404
+      ],
+      [
+        "H107",
+        "python",
+        "checked",
+        200
+      ],
+      [
+        "H107",
+        "python",
+        "rejected",
+        403
+      ],
+      [
+        "H107",
+        "python",
+        "rejected",
+        404
+      ],
+      [
+        "H107",
+        "python",
+        "rejected",
+        409
+      ],
+      [
+        "H107",
+        "python",
+        "rejected",
+        422
+      ],
+      [
+        "H107",
+        "rust",
+        "checked",
+        200
+      ],
+      [
+        "H107",
+        "rust",
+        "rejected",
+        403
+      ],
+      [
+        "H107",
+        "rust",
+        "rejected",
+        404
+      ],
+      [
+        "H107",
+        "rust",
+        "rejected",
+        409
+      ],
+      [
+        "H107",
+        "rust",
+        "rejected",
+        422
+      ]
+    ],
+    "order": [
+      [
+        "H020",
+        "python",
+        "checked",
+        200
+      ],
+      [
+        "H020",
+        "rust",
+        "checked",
+        200
+      ],
+      [
+        "H022",
+        "python",
+        "checked",
+        200
+      ],
+      [
+        "H022",
+        "rust",
+        "checked",
+        200
+      ],
+      [
+        "H027",
+        "python",
+        "checked",
+        200
+      ],
+      [
+        "H027",
+        "python",
+        "rejected",
+        401
+      ],
+      [
+        "H027",
+        "rust",
+        "checked",
+        200
+      ],
+      [
+        "H027",
+        "rust",
+        "rejected",
+        401
+      ],
+      [
+        "H030",
+        "python",
+        "checked",
+        201
+      ],
+      [
+        "H030",
+        "rust",
+        "checked",
+        201
+      ],
+      [
+        "H055",
+        "python",
+        "checked",
+        202
+      ],
+      [
+        "H055",
+        "rust",
+        "checked",
+        202
+      ],
+      [
+        "H063",
+        "python",
+        "checked",
+        200
+      ],
+      [
+        "H063",
+        "rust",
+        "checked",
+        200
+      ],
+      [
+        "H067",
+        "python",
+        "checked",
+        200
+      ],
+      [
+        "H067",
+        "rust",
+        "checked",
+        200
+      ],
+      [
+        "H073",
+        "python",
+        "checked",
+        200
+      ],
+      [
+        "H073",
+        "rust",
+        "checked",
+        200
+      ],
+      [
+        "H074",
+        "python",
+        "checked",
+        200
+      ],
+      [
+        "H074",
+        "python",
+        "error",
+        503
+      ],
+      [
+        "H074",
+        "python",
+        "rejected",
+        409
+      ],
+      [
+        "H074",
+        "python",
+        "rejected",
+        422
+      ],
+      [
+        "H074",
+        "rust",
+        "checked",
+        200
+      ],
+      [
+        "H074",
+        "rust",
+        "error",
+        503
+      ],
+      [
+        "H074",
+        "rust",
+        "rejected",
+        409
+      ],
+      [
+        "H074",
+        "rust",
+        "rejected",
+        422
+      ],
+      [
+        "H079",
+        "python",
+        "checked",
+        200
+      ],
+      [
+        "H079",
+        "rust",
+        "checked",
+        200
+      ],
+      [
+        "H114",
+        "python",
+        "checked",
+        200
+      ],
+      [
+        "H114",
+        "python",
+        "error",
+        503
+      ],
+      [
+        "H114",
+        "python",
+        "rejected",
+        409
+      ],
+      [
+        "H114",
+        "python",
+        "rejected",
+        422
+      ],
+      [
+        "H114",
+        "rust",
+        "checked",
+        200
+      ],
+      [
+        "H114",
+        "rust",
+        "error",
+        503
+      ],
+      [
+        "H114",
+        "rust",
+        "rejected",
+        409
+      ],
+      [
+        "H114",
+        "rust",
+        "rejected",
+        422
+      ]
+    ],
+    "order_revocation": [
+      [
+        "H015",
+        "python",
+        "checked",
+        200
+      ],
+      [
+        "H015",
+        "rust",
+        "checked",
+        200
+      ],
+      [
+        "H020",
+        "python",
+        "checked",
+        200
+      ],
+      [
+        "H020",
+        "rust",
+        "checked",
+        200
+      ],
+      [
+        "H022",
+        "python",
+        "checked",
+        200
+      ],
+      [
+        "H022",
+        "rust",
+        "checked",
+        200
+      ],
+      [
+        "H027",
+        "python",
+        "checked",
+        200
+      ],
+      [
+        "H027",
+        "python",
+        "rejected",
+        401
+      ],
+      [
+        "H027",
+        "rust",
+        "checked",
+        200
+      ],
+      [
+        "H027",
+        "rust",
+        "rejected",
+        401
+      ],
+      [
+        "H029",
+        "python",
+        "checked",
+        200
+      ],
+      [
+        "H029",
+        "rust",
+        "checked",
+        200
+      ],
+      [
+        "H030",
+        "python",
+        "checked",
+        201
+      ],
+      [
+        "H030",
+        "rust",
+        "checked",
+        201
+      ],
+      [
+        "H073",
+        "python",
+        "checked",
+        200
+      ],
+      [
+        "H073",
+        "python",
+        "rejected",
+        404
+      ],
+      [
+        "H073",
+        "python",
+        "rejected",
+        409
+      ],
+      [
+        "H073",
+        "rust",
+        "checked",
+        200
+      ],
+      [
+        "H073",
+        "rust",
+        "rejected",
+        404
+      ],
+      [
+        "H073",
+        "rust",
+        "rejected",
+        409
+      ],
+      [
+        "H114",
+        "python",
+        "rejected",
+        404
+      ],
+      [
+        "H114",
+        "python",
+        "rejected",
+        409
+      ],
+      [
+        "H114",
+        "rust",
+        "rejected",
+        404
+      ],
+      [
+        "H114",
+        "rust",
+        "rejected",
+        409
+      ]
+    ],
+    "p0_routes": [
+      [
+        "H009",
+        "python",
+        "checked",
+        201
+      ],
+      [
+        "H009",
+        "rust",
+        "checked",
+        201
+      ],
+      [
+        "H020",
+        "python",
+        "checked",
+        200
+      ],
+      [
+        "H020",
+        "rust",
+        "checked",
+        200
+      ],
+      [
+        "H021",
+        "python",
+        "checked",
+        200
+      ],
+      [
+        "H021",
+        "rust",
+        "checked",
+        200
+      ],
+      [
+        "H022",
+        "python",
+        "checked",
+        200
+      ],
+      [
+        "H022",
+        "rust",
+        "checked",
+        200
+      ],
+      [
+        "H027",
+        "python",
+        "checked",
+        200
+      ],
+      [
+        "H027",
+        "python",
+        "rejected",
+        401
+      ],
+      [
+        "H027",
+        "rust",
+        "checked",
+        200
+      ],
+      [
+        "H027",
+        "rust",
+        "rejected",
+        401
+      ],
+      [
+        "H030",
+        "python",
+        "checked",
+        201
+      ],
+      [
+        "H030",
+        "rust",
+        "checked",
+        201
+      ],
+      [
+        "H031",
+        "python",
+        "rejected",
+        403
+      ],
+      [
+        "H031",
+        "rust",
+        "rejected",
+        403
+      ],
+      [
+        "H054",
+        "python",
+        "checked",
+        200
+      ],
+      [
+        "H054",
+        "python",
+        "rejected",
+        404
+      ],
+      [
+        "H054",
+        "rust",
+        "checked",
+        200
+      ],
+      [
+        "H054",
+        "rust",
+        "rejected",
+        404
+      ],
+      [
+        "H070",
+        "python",
+        "checked",
+        200
+      ],
+      [
+        "H070",
+        "python",
+        "rejected",
+        404
+      ],
+      [
+        "H070",
+        "rust",
+        "checked",
+        200
+      ],
+      [
+        "H070",
+        "rust",
+        "rejected",
+        404
+      ],
+      [
+        "H105",
+        "python",
+        "checked",
+        200
+      ],
+      [
+        "H105",
+        "rust",
+        "checked",
+        200
+      ]
+    ]
+  },
+  "pair": "D",
+  "pins": {
+    "feature/rust-rc-backend": "3a2f3794280eee2d3d4c6b61a3a6de79b136ee73",
+    "feature/rust-rc-frontend": "f37e089507e249f5744df10a104b04c001972ad5",
+    "feature/rust-rc-integration": "b61cdb9e22d56cda5c5b0e78fe1991b7f43ca560",
+    "main": "100b6b2e1348b8da89b2a4f709374295dc417a88"
+  },
+  "receipt": "5f5b9f4ccf77c9f7354ee9dba061cfbe1188ffdbc2d09d597df4d8f32b6916ef",
+  "results": {
+    "models": {
+      "capture": "dc4fb1be6eea1fb0a2291df5e293065bc1e5b01fbafccf4b0b3e2b4155f96fbc",
+      "exit": 0,
+      "log": "2539ba7c0d319fab744b949901390bde814c969ba736b68ac0f5e2358cce1a40",
+      "samples": 56,
+      "seconds": 17.1
+    },
+    "order": {
+      "capture": "fc8312b362af7388025acaf5fa608ccb2db72b2cbf5a97a3f82e0c0a879f9b71",
+      "exit": 0,
+      "log": "92232db98c6ed2fedb9f2db4ddefda3a920534243ff47fb5da07942d1d64920f",
+      "samples": 36,
+      "seconds": 37.4
+    },
+    "order_revocation": {
+      "capture": "23ce869851faed2c977c275664a84c3bd158080d374fd841269cd7952d67f124",
+      "exit": 0,
+      "log": "ab8f1188914d5587672777426754fefede14af1fb33cb0374f4cdfa0172bc331",
+      "samples": 24,
+      "seconds": 20.0
+    },
+    "p0_routes": {
+      "capture": "1334cf1b8917b3a06e485fa1645d3a138c2337766ed37276677aff2a20a30141",
+      "exit": 0,
+      "log": "98d231b61c48b2559d211c6c4dc16355c27661119e0b09c3961575100ed9550b",
+      "samples": 26,
+      "seconds": 15.6
+    }
+  },
+  "run": "20261231T234007Z-fb3f097fd18a4defbf8de988d2237bd4",
+  "runner": "d1d50d6065a21b0b23b11753cdd482614d3a50180d5f2d1e0b4aa9e4eb207ddb",
+  "suites": [
+    "models",
+    "order",
+    "order_revocation",
+    "p0_routes"
+  ],
+  "tool": "38cb729dcdd9f96f6f9eed6262ac8ff0a2dac3f49b615eeb253c932955d27245",
+  "web": "17d7153e50059b60a00d3187e2586e6494323c221cfe859a5c880bb1eb416fb8"
+}
