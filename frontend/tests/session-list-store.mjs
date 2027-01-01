@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { computed, createSSRApp, effectScope, nextTick, ref } from 'vue'
+import { computed, createRenderer, createSSRApp, effectScope, nextTick, ref } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import { createServer } from 'vite'
 import { quotaReadTests } from './quota-reads.mjs'
@@ -2823,4 +2823,59 @@ test('INT-003: a revision refresh keeps the original explicit page deadline, not
   )
   p.clearDepths()
   assert.equal(p.pageError(initial), undefined)
+})
+
+test('control recovery restores the preflight refusal only in the rebound session', async (t) => {
+  const { useCommands } = await vite.ssrLoadModule('/src/workspace/commandStore.ts')
+  const identity = { principalId: 'fixture', workspaceId: 'space', deviceId: 'browser', generation: 1 }
+  const selected = ref({ ...east, threadId: 'shared' })
+  const ready = () => true
+  const noop = () => {}
+  let revision = 1
+  let unavailable = false
+  const adapter = {
+    async readCommandControl() {
+      if (unavailable) throw new Error('合成控制读取失败')
+      return {
+        targetRevision: revision,
+        permitted: true,
+        thread: thread('shared', 1, { canSend: true }),
+        operations: [],
+      }
+    },
+    submitCommand: t.mock.fn(),
+  }
+  // Mount without a DOM so the selection watcher and unmount cleanup both run.
+  const renderer = createRenderer({ createComment: () => ({}), insert: noop, remove: noop })
+  let commands
+  const app = renderer.createApp({
+    setup() {
+      commands = useCommands(adapter, identity, selected, ref(false), ready, ready, noop, noop)
+      return () => null
+    },
+  })
+  app.mount({})
+  t.after(() => app.unmount())
+  await commands.refresh()
+  assert.equal(commands.canSend.value, true)
+  revision++
+  await commands.submit({ kind: 'message', text: '旧输入', expectedTurnId: null })
+  await new Promise(setImmediate)
+  const refusal = '连接或会话状态已变化，请重新操作。'
+  assert.equal(commands.error.value, refusal)
+  selected.value = { ...selected.value }
+  await new Promise(setImmediate)
+  assert.equal(commands.error.value, refusal)
+  unavailable = true
+  await commands.refresh(true)
+  assert.equal(commands.error.value, '合成控制读取失败')
+  assert.equal(commands.canSend.value, false)
+  unavailable = false
+  await commands.refresh(true)
+  assert.equal(commands.canSend.value, true)
+  assert.equal(commands.error.value, refusal)
+  selected.value = { ...west, threadId: 'shared' }
+  await new Promise(setImmediate)
+  assert.equal(commands.error.value, '')
+  assert.equal(adapter.submitCommand.mock.callCount(), 0)
 })

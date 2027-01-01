@@ -116,7 +116,16 @@ export function useCommands(
   unverified?: (scope: SessionRef) => void,
 ) {
   const control = ref<CommandControl | null>(null)
-  const error = ref('')
+  // A transient control read must not overwrite a refusal that is still relevant.
+  const commandError = ref('')
+  const controlReadError = ref('')
+  const error = computed({
+    get: () => controlReadError.value || commandError.value,
+    set(message: string) {
+      controlReadError.value = ''
+      commandError.value = message
+    },
+  })
   const submission = ref<{ kind: SessionCommand['kind'] | 'interaction' | 'goal'; scope: SessionRef } | null>(
     null,
   )
@@ -291,12 +300,13 @@ export function useCommands(
       if (request.modeHint && modeDiffers(value, request.modeHint)) return refresh(true)
       for (const record of [...value.operations, ...records]) reviewKnown(scope, record)
       control.value = value
+      controlReadError.value = ''
       if (!blocked.value && !refusal) error.value = ''
       return value
     } catch (e) {
       if (same(scope) && !ctl.signal.aborted) {
         control.value = null
-        error.value = (e as Error).message
+        controlReadError.value = (e as Error).message
       }
     } finally {
       if (read === request) {
