@@ -49,27 +49,23 @@ async function list(page, ordered, mode, busy = false, seen = false) {
   )
 }
 
-// Only the second visit is gated. Forward each real GET through the existing
+// Only the second visit is gated. Gate each real GET inside the existing
 // context route and keep the normal visibility and markSeen deadline running.
-async function orderedVisit(page, read) {
+async function orderedVisit(page, sequence, read) {
   const path = base(beta) + '/threads/' + thread + '/'
   const history = path + 'transcript?archived=false'
   const control = path + 'control'
   const reading = (url) => url.startsWith(path + 'reading?')
-  const matches = ({ href }) => href === history || href === control || reading(href)
   const historyFirst = first === 'history'
   const release = Promise.withResolvers()
   const afterControl = Promise.withResolvers()
   const requests = new Set()
-  const gate = async (route) => {
-    const request = route.request()
-    if (request.method() === 'GET') {
-      requests.add(request)
-      const url = request.url()
-      if (historyFirst && url === control) await release.promise
-      if (historyFirst ? reading(url) : url === history) await afterControl.promise
-    }
-    await route.fallback()
+  sequence.gate = async (request) => {
+    const url = request.url()
+    if (url !== history && url !== control && !reading(url)) return
+    requests.add(request)
+    if (historyFirst && url === control) await release.promise
+    if (historyFirst ? reading(url) : url === history) await afterControl.promise
   }
   async function completed(url) {
     const req = await page.waitForEvent('requestfinished', (r) => requests.has(r) && r.url() === url)
@@ -93,19 +89,18 @@ async function orderedVisit(page, read) {
     })
     afterControl.resolve()
   }
-  await page.route(matches, gate)
   try {
     await Promise.all([deliver(), read()])
   } finally {
     release.resolve()
     afterControl.resolve()
-    await page.unroute(matches, gate)
+    delete sequence.gate
   }
 }
 
 // Count calls in the shipped JS without replacing markSeen or injecting a store into the page.
 // takePreciseCoverage resets the counters so the first visit cannot satisfy the second.
-async function readTwice(page, row) {
+async function readTwice(page, row, sequence) {
   const cdp = await page.context().newCDPSession(page)
   await cdp.send('Profiler.enable')
   await cdp.send('Profiler.startPreciseCoverage', { callCount: true, detailed: false })
@@ -171,7 +166,7 @@ async function readTwice(page, row) {
       }
     }
     for (let visit = 0; visit < 2; visit++) {
-      if (visit === 1 && first) await orderedVisit(page, () => read(visit))
+      if (visit === 1 && first) await orderedVisit(page, sequence, () => read(visit))
       else await read(visit)
       await page.getByRole('button', { name: '返回会话列表', exact: true }).tap()
       await row.waitFor()
@@ -220,12 +215,16 @@ async function run(browser) {
       return socket.close()
     },
   )
-  await context.route('**/*', (route) => {
+  const sequence = {}
+  await context.route('**/*', async (route) => {
     const request = route.request()
     const url = request.url()
     const method = request.method()
     if (new URL(url).origin === origin) {
-      if (method === 'GET') return route.continue()
+      if (method === 'GET') {
+        if (sequence.gate) await sequence.gate(request)
+        return route.continue()
+      }
       if (method === 'POST' && url === origin + '/api/v2/auth/login') return route.continue()
       if (method === 'PATCH') {
         patches.push(url)
@@ -294,7 +293,7 @@ async function run(browser) {
     )
     receipts.push(result)
   }
-  await readTwice(page, right)
+  await readTwice(page, right, sequence)
   const changed = outcome === 'newer' && changedCatalog(page)
   console.log('read-twice')
   const [next, row] = await Promise.all([receive(), changed])
