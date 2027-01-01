@@ -1,0 +1,455 @@
+{
+  "inputs": {
+    "batch": "2b450a0e0c374e45ac153ccc2fc7f278",
+    "group": "A",
+    "main": "100b6b2e1348b8da89b2a4f709374295dc417a88",
+    "web": "e4bcd10e915f61e22f54d880be5cae090b69b7f921191fe61ebe44aca536c139",
+    "run": "20261231T225935Z-6984b87fcdfd4a80a7ddf8d05b4ad949",
+    "runner": "b3101f43b654cca7fa0265bdd2301a6288137c4b7b4fb6e84e0b49f2a5680ac4",
+    "source": {
+      "package-lock.json": "4ef7392044e768613e687427022c658b3706a6d12358720e3fc9c1341c38a42d",
+      "src/api.ts": "2545d4f7ea738f813eacaabcd033320b62da212e697f24493849572967f4c599",
+      "src/adapters/apiV2.ts": "edbe266020b6b6a1304104ffdf248df5447986ab883c8a8a332aec3006c68942",
+      "src/workspace/readSlots.ts": "5e9ab564acee43dac8178f0f9930b72da10c6369e47efd11308cf4a5878788e5",
+      "src/workspace/usageStore.ts": "59e31ea3c6cec773661ddb2e765df4565c0809f2bca03d88340eb727809d4465",
+      "src/workspace/SessionWorkspace.vue": "783784749a0cdbc73c947dc7f75c577f96dc959d4d7a7be619ded73c47d114b5",
+      "tests/workspace/fixture.mjs": "c825aa718665ae3d446c4086bd66b09787ee752cddb529d191899f3ed1d478d7",
+      "tests/workspace/login.mjs": "20b682adb8b071e395bd8c00d335952c077f440a7dad92e24b50028a81452793",
+      "tests/workspace/read-recovery.mjs": "255748f168a4ac329bff057ff77d98a3188b5e353203e047b41d22e98e4601e4",
+      "src/app/RcApp.vue": "8a04e2ee146411e69725d0c6a00aa0e35bd1826483e7396f9f5cfaf41c208b25",
+      "src/auth/sessionCoordinator.ts": "b38889bddfb9c1b488b409779bda2e08ce58f9fb6e121892214c101e10cc97a7",
+      "src/SessionStatusBar.vue": "c9107aa8de1f4b8bdd7e99d6e44b9f4b94d8a35ff19c15d11c7bcebe53dbf9cb",
+      "src/QuotaDetailsDialog.vue": "2beaf5cd31fa6f482d6e1bc10a349ac5ee1b352b9493901691237ccd1fa5f86e"
+    },
+    "node": "v22.23.5"
+  },
+  "sharedRunner": "ee7a270f4cb380bdd3fed36444f074861f27d03e8a64fb3a2f04762b932671b4",
+  "syntheticCodes": {
+    "401": "AUTH_REQUIRED",
+    "409": "STALE_SCOPE",
+    "503": "TARGET_READ_UNAVAILABLE"
+  },
+  "attempts": {
+    "source": {
+      "case": "source",
+      "attempt": "0e2061950b814cb9bb3f8e9a672dfde7",
+      "fixture": "83086390a953accab5efc860e12099a52e76d7e02d89aa9b80b9948cc32a36a2",
+      "output": "fc3c9808ab956615638a0582351c3b282dd2c05fc6cf27f0936fa80dc8fe1aae",
+      "errors": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "exit": 0,
+      "cases": [
+        {
+          "status": 401,
+          "retired": false,
+          "h064": [
+            -30000,
+            0
+          ],
+          "h070": [
+            -30000
+          ],
+          "states": [
+            [
+              -30000,
+              true,
+              1,
+              false
+            ],
+            [
+              100,
+              true,
+              1,
+              false
+            ],
+            [
+              200,
+              true,
+              null,
+              false
+            ]
+          ],
+          "expired": [
+            200
+          ],
+          "lost": [],
+          "unexpected": 0,
+          "pending": true,
+          "cancelled": false
+        },
+        {
+          "status": 409,
+          "retired": false,
+          "h064": [
+            -30000,
+            0,
+            30000
+          ],
+          "h070": [
+            -30000
+          ],
+          "states": [
+            [
+              -30000,
+              true,
+              1,
+              false
+            ],
+            [
+              100,
+              true,
+              1,
+              false
+            ],
+            [
+              200,
+              true,
+              1,
+              true
+            ],
+            [
+              29999,
+              true,
+              1,
+              true
+            ],
+            [
+              30000,
+              true,
+              null,
+              false
+            ]
+          ],
+          "expired": [
+            30000
+          ],
+          "lost": [],
+          "unexpected": 0,
+          "pending": true,
+          "cancelled": false
+        },
+        {
+          "status": 503,
+          "retired": false,
+          "h064": [
+            -30000,
+            0,
+            30000
+          ],
+          "h070": [
+            -30000
+          ],
+          "states": [
+            [
+              -30000,
+              true,
+              1,
+              false
+            ],
+            [
+              100,
+              true,
+              1,
+              false
+            ],
+            [
+              200,
+              true,
+              1,
+              true
+            ],
+            [
+              29999,
+              true,
+              1,
+              true
+            ],
+            [
+              30000,
+              true,
+              null,
+              false
+            ]
+          ],
+          "expired": [
+            30000
+          ],
+          "lost": [],
+          "unexpected": 0,
+          "pending": true,
+          "cancelled": false
+        },
+        {
+          "status": 200,
+          "retired": true,
+          "h064": [
+            -30000,
+            0
+          ],
+          "h070": [
+            -30000
+          ],
+          "states": [
+            [
+              -30000,
+              true,
+              1,
+              false
+            ],
+            [
+              100,
+              false,
+              null,
+              false
+            ],
+            [
+              200,
+              false,
+              null,
+              false
+            ]
+          ],
+          "expired": [],
+          "lost": [],
+          "unexpected": 0,
+          "pending": true,
+          "cancelled": true
+        },
+        {
+          "status": 401,
+          "retired": true,
+          "h064": [
+            -30000,
+            0
+          ],
+          "h070": [
+            -30000
+          ],
+          "states": [
+            [
+              -30000,
+              true,
+              1,
+              false
+            ],
+            [
+              100,
+              false,
+              null,
+              false
+            ],
+            [
+              200,
+              false,
+              null,
+              false
+            ]
+          ],
+          "expired": [],
+          "lost": [],
+          "unexpected": 0,
+          "pending": true,
+          "cancelled": true
+        }
+      ]
+    },
+    "browser": {
+      "case": "browser",
+      "attempt": "c926528a73ea4473b80adf5690feaaf7",
+      "fixture": "a180bd0779591e2c56771fc80c6eb77f4e630058df2b43e256cce2b0bc84d0df",
+      "output": "9057d1bb91908db3dee37c3b0fabe0a6558d30dd39ef9e05f882f3fb02c704fc",
+      "errors": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "exit": 0,
+      "cases": [
+        {
+          "status": 401,
+          "stage": "complete",
+          "pageErrors": 0,
+          "unexpected": 0,
+          "h027": 1,
+          "h064": 1,
+          "responses": [
+            401
+          ],
+          "held": [
+            {
+              "button": true,
+              "dialog": true,
+              "value": true,
+              "login": false,
+              "expired": 0,
+              "checks": 0
+            }
+          ],
+          "browser": "158.0.8127.18",
+          "seed": 200,
+          "checking": {
+            "button": false,
+            "dialog": false,
+            "value": false,
+            "login": false,
+            "expired": 1,
+            "checks": 1
+          },
+          "duplicate": {
+            "button": false,
+            "dialog": false,
+            "value": false,
+            "login": false,
+            "expired": 2,
+            "checks": 1
+          },
+          "identity": 200,
+          "final": {
+            "button": false,
+            "dialog": false,
+            "value": false,
+            "login": true,
+            "expired": 2,
+            "checks": 1
+          },
+          "loginPath": true,
+          "sameEpoch": true,
+          "commands": 0
+        },
+        {
+          "status": 409,
+          "stage": "complete",
+          "pageErrors": 0,
+          "unexpected": 0,
+          "h027": 1,
+          "h064": 2,
+          "responses": [
+            409,
+            401
+          ],
+          "held": [
+            {
+              "button": true,
+              "dialog": true,
+              "value": true,
+              "login": false,
+              "expired": 0,
+              "checks": 0
+            },
+            {
+              "button": true,
+              "dialog": true,
+              "value": true,
+              "login": false,
+              "expired": 0,
+              "checks": 0
+            }
+          ],
+          "browser": "158.0.8127.18",
+          "seed": 200,
+          "stale": {
+            "button": true,
+            "dialog": true,
+            "value": true,
+            "login": false,
+            "expired": 0,
+            "checks": 0
+          },
+          "checking": {
+            "button": false,
+            "dialog": false,
+            "value": false,
+            "login": false,
+            "expired": 1,
+            "checks": 1
+          },
+          "duplicate": {
+            "button": false,
+            "dialog": false,
+            "value": false,
+            "login": false,
+            "expired": 2,
+            "checks": 1
+          },
+          "identity": 200,
+          "final": {
+            "button": false,
+            "dialog": false,
+            "value": false,
+            "login": true,
+            "expired": 2,
+            "checks": 1
+          },
+          "loginPath": true,
+          "sameEpoch": true,
+          "commands": 0
+        },
+        {
+          "status": 503,
+          "stage": "complete",
+          "pageErrors": 0,
+          "unexpected": 0,
+          "h027": 1,
+          "h064": 2,
+          "responses": [
+            503,
+            401
+          ],
+          "held": [
+            {
+              "button": true,
+              "dialog": true,
+              "value": true,
+              "login": false,
+              "expired": 0,
+              "checks": 0
+            },
+            {
+              "button": true,
+              "dialog": true,
+              "value": true,
+              "login": false,
+              "expired": 0,
+              "checks": 0
+            }
+          ],
+          "browser": "158.0.8127.18",
+          "seed": 200,
+          "stale": {
+            "button": true,
+            "dialog": true,
+            "value": true,
+            "login": false,
+            "expired": 0,
+            "checks": 0
+          },
+          "checking": {
+            "button": false,
+            "dialog": false,
+            "value": false,
+            "login": false,
+            "expired": 1,
+            "checks": 1
+          },
+          "duplicate": {
+            "button": false,
+            "dialog": false,
+            "value": false,
+            "login": false,
+            "expired": 2,
+            "checks": 1
+          },
+          "identity": 200,
+          "final": {
+            "button": false,
+            "dialog": false,
+            "value": false,
+            "login": true,
+            "expired": 2,
+            "checks": 1
+          },
+          "loginPath": true,
+          "sameEpoch": true,
+          "commands": 0
+        }
+      ]
+    }
+  },
+  "issue": "INT-100",
+  "backendTested": false
+}

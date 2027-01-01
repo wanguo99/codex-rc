@@ -425,3 +425,15 @@ IT444.100.L	INT-100 B 禁用在途额度 定位	023	completed	Web 用户禁用�
 IT444.100.R	INT-100 B 禁用在途额度 复验	023	completed	冷启动独立复验 503 TARGET_READ_UNAVAILABLE，后续读取为 401，按决定失败	../acceptance/023/quota-service.md
 IT485.100.L	INT-100 D 禁用在途额度 定位	023	completed	Web 用户禁用期间 H064 在途返回 409	../acceptance/023/quota-service.md
 IT485.100.R	INT-100 D 禁用在途额度 复验	023	completed	冷启动独立复验 409 STALE_SCOPE，后续读取为 401，按决定失败	../acceptance/023/quota-service.md
+IT444.101.L	INT-100 原版清退与重复通知 定位	022	completed	401 撤下旧额度，409 和 503 保留旧值	../acceptance/022/quota-disabled.md
+IT444.101.R	INT-100 原版清退与重复通知 复验	022	completed	5 条源码对照与 3 场 Chromium 均已核对，旧代次不回填	../acceptance/022/quota-disabled.md
+IT444.102.L	INT-100 新版额度详情与登录界面 定位	023	completed	复用 A 的相同输入，受控 401 先撤下再核验	../acceptance/023/quota-panel.md
+IT444.102.R	INT-100 新版额度详情与登录界面 复验	023	completed	Chromium 3 场均只核验一次，两个非身份错误保留旧值并标旧	../acceptance/023/quota-panel.md
+IT444.103.L	INT-100 新版缓存撤下与旧响应 定位	023	completed	分开当前身份 401、409、503 和已撤下身份的 200、401	../acceptance/023/quota-disabled.md
+IT444.103.R	INT-100 新版缓存撤下与旧响应 复验	023	completed	5 场均核对业务、H064、H070 和缓存，旧响应未触发额外核验	../acceptance/023/quota-disabled.md
+IT444.104.L	INT-100 新版双 401 清理计数 定位	023	completed	首轮错误假定清理仅一次，未区分解绑与发布匿名身份	../acceptance/023/quota-disabled.md
+IT444.104.R	INT-100 新版双 401 清理计数 复验	023	completed	分时记录两次清理，另一份旧 401 未增加核验	../acceptance/023/quota-disabled.md
+IT444.105.L	INT-100 新版重复过期通知计数 定位	023	completed	首轮同一错误断言中断，不能据此判断重复核验	../acceptance/023/quota-disabled.md
+IT444.105.R	INT-100 新版重复过期通知计数 复验	023	completed	额外事件到达时未再清理，最终一次 H027、一次工作台释放	../acceptance/023/quota-disabled.md
+IT444.106.L	INT-100 新版换号后旧 401 定位	023	completed	首轮已观察新账号值，清理次数误判使后续请求与通知计数断言未执行	../acceptance/023/quota-disabled.md
+IT444.106.R	INT-100 新版换号后旧 401 复验	023	completed	独立复验新账号 400 毫秒建立，500 毫秒旧响应到达未误清	../acceptance/023/quota-disabled.md

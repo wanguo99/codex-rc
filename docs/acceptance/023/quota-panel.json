@@ -1,0 +1,213 @@
+{
+  "batch": "9c1010a622fe47028f65f421caf1ce2a",
+  "group": "B",
+  "engine": "chromium",
+  "backendTested": false,
+  "pins": {
+    "feature/rust-rc-backend": "3a2f3794280eee2d3d4c6b61a3a6de79b136ee73",
+    "feature/rust-rc-frontend": "f37e089507e249f5744df10a104b04c001972ad5",
+    "feature/rust-rc-integration": "b61cdb9e22d56cda5c5b0e78fe1991b7f43ca560",
+    "main": "100b6b2e1348b8da89b2a4f709374295dc417a88"
+  },
+  "run": "20261231T233709Z-ba27142b520e453f843c97244c093ec5",
+  "dist": "17d7153e50059b60a00d3187e2586e6494323c221cfe859a5c880bb1eb416fb8",
+  "fixture": "a180bd0779591e2c56771fc80c6eb77f4e630058df2b43e256cce2b0bc84d0df",
+  "driver": "3c98b7419b1ca3c4724f4457e91354b8971002be1e9964e34a4b61741b84824d",
+  "dependencies": {
+    "tests/workspace/fixture.mjs": "3250fe224eaa94a73256a774422564e9175c8d286664744667daf82157a61538",
+    "tests/workspace/login.mjs": "853c859fd95f6d661eb256cc8ce8765dff304338708730dd52a8acfdda4d3a9d",
+    "package-lock.json": "b3a3a66c6fb7ebc66e94da8c53206f93501e657d2579002ac05a1eaf503488e7"
+  },
+  "attempt": "d5301750dcd640e29ca172fd613e6a31",
+  "exit": 0,
+  "raw": "9057d1bb91908db3dee37c3b0fabe0a6558d30dd39ef9e05f882f3fb02c704fc",
+  "cases": [
+    {
+      "status": 401,
+      "stage": "complete",
+      "pageErrors": 0,
+      "unexpected": 0,
+      "h027": 1,
+      "h064": 1,
+      "responses": [
+        401
+      ],
+      "held": [
+        {
+          "button": true,
+          "dialog": true,
+          "value": true,
+          "login": false,
+          "expired": 0,
+          "checks": 0
+        }
+      ],
+      "browser": "158.0.8127.18",
+      "seed": 200,
+      "checking": {
+        "button": false,
+        "dialog": false,
+        "value": false,
+        "login": false,
+        "expired": 1,
+        "checks": 1
+      },
+      "duplicate": {
+        "button": false,
+        "dialog": false,
+        "value": false,
+        "login": false,
+        "expired": 2,
+        "checks": 1
+      },
+      "identity": 200,
+      "final": {
+        "button": false,
+        "dialog": false,
+        "value": false,
+        "login": true,
+        "expired": 2,
+        "checks": 1
+      },
+      "loginPath": true,
+      "sameEpoch": true,
+      "commands": 0
+    },
+    {
+      "status": 409,
+      "stage": "complete",
+      "pageErrors": 0,
+      "unexpected": 0,
+      "h027": 1,
+      "h064": 2,
+      "responses": [
+        409,
+        401
+      ],
+      "held": [
+        {
+          "button": true,
+          "dialog": true,
+          "value": true,
+          "login": false,
+          "expired": 0,
+          "checks": 0
+        },
+        {
+          "button": true,
+          "dialog": true,
+          "value": true,
+          "login": false,
+          "expired": 0,
+          "checks": 0
+        }
+      ],
+      "browser": "158.0.8127.18",
+      "seed": 200,
+      "stale": {
+        "button": true,
+        "dialog": true,
+        "value": true,
+        "login": false,
+        "expired": 0,
+        "checks": 0
+      },
+      "checking": {
+        "button": false,
+        "dialog": false,
+        "value": false,
+        "login": false,
+        "expired": 1,
+        "checks": 1
+      },
+      "duplicate": {
+        "button": false,
+        "dialog": false,
+        "value": false,
+        "login": false,
+        "expired": 2,
+        "checks": 1
+      },
+      "identity": 200,
+      "final": {
+        "button": false,
+        "dialog": false,
+        "value": false,
+        "login": true,
+        "expired": 2,
+        "checks": 1
+      },
+      "loginPath": true,
+      "sameEpoch": true,
+      "commands": 0
+    },
+    {
+      "status": 503,
+      "stage": "complete",
+      "pageErrors": 0,
+      "unexpected": 0,
+      "h027": 1,
+      "h064": 2,
+      "responses": [
+        503,
+        401
+      ],
+      "held": [
+        {
+          "button": true,
+          "dialog": true,
+          "value": true,
+          "login": false,
+          "expired": 0,
+          "checks": 0
+        },
+        {
+          "button": true,
+          "dialog": true,
+          "value": true,
+          "login": false,
+          "expired": 0,
+          "checks": 0
+        }
+      ],
+      "browser": "158.0.8127.18",
+      "seed": 200,
+      "stale": {
+        "button": true,
+        "dialog": true,
+        "value": true,
+        "login": false,
+        "expired": 0,
+        "checks": 0
+      },
+      "checking": {
+        "button": false,
+        "dialog": false,
+        "value": false,
+        "login": false,
+        "expired": 1,
+        "checks": 1
+      },
+      "duplicate": {
+        "button": false,
+        "dialog": false,
+        "value": false,
+        "login": false,
+        "expired": 2,
+        "checks": 1
+      },
+      "identity": 200,
+      "final": {
+        "button": false,
+        "dialog": false,
+        "value": false,
+        "login": true,
+        "expired": 2,
+        "checks": 1
+      },
+      "loginPath": true,
+      "sameEpoch": true,
+      "commands": 0
+    }
+  ]
+}
