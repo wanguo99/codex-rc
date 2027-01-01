@@ -36,6 +36,7 @@ class FrozenInventory(unittest.TestCase):
                 review.WORKSPACE: 332,
                 review.TOUCH: 332,
                 review.PROMPTS: 333,
+                review.FOUR_BUILDS: 333,
             }
             if current in expected:
                 self.assertEqual(len(changed), expected[current])
@@ -78,6 +79,27 @@ class FrozenInventory(unittest.TestCase):
         self.assertEqual(earlier["revision"], review.BOUNDARIES_PRODUCT)
         return restored
 
+    def restore_four_builds(self, tables):
+        restored = review._boundaries_inverse(tables, review.FOUR_BUILDS)
+        self.assertEqual(frozen.digest(restored.items()), review.PROMPTS_TABLES)
+        for name in ("features/F24", "acceptance/feature", "mappings/independent", "changes/verification"):
+            path = name + ".jsonl"
+            with self.subTest(path=path), self.assertRaisesRegex(ValueError, "Different four builds"):
+                review._boundaries_inverse(tables | {path: restored[path]}, review.FOUR_BUILDS)
+        for name in ("features/F24", "acceptance/feature", "mappings/independent"):
+            path = name + ".jsonl"
+            current, previous = (
+                {r["id"]: r for r in map(json.loads, data[path].splitlines())} for data in (tables, restored)
+            )
+            changed = {key for key in current if current[key] != previous[key]}
+            self.assertEqual(changed, {"F24-094", "F24-103", "F24-156"})
+            if name == "acceptance/feature":
+                for key in changed:
+                    self.assertEqual(current[key]["previous"], previous[key])
+                    self.assertEqual(current[key]["verdict"], previous[key]["verdict"])
+                    self.assertEqual(current[key]["revision"], review.FOUR_BUILDS_PRODUCT)
+        return restored
+
     def restore_prompts(self, tables):
         restored = review._boundaries_inverse(tables, review.PROMPTS)
         self.assertEqual(frozen.digest(restored.items()), review.TOUCH_TABLES)
@@ -101,6 +123,8 @@ class FrozenInventory(unittest.TestCase):
     def test_matrix_recovers_exact_build16_evidence_and_rejects_changed_tables(self):
         tables = {name: (BOOK / name).read_bytes() for name in frozen.names(BOOK)}
         current = review.inventory_commit(BOOK)
+        if current == review.FOUR_BUILDS:
+            tables, current = self.restore_four_builds(tables), review.PROMPTS
         if current == review.PROMPTS:
             tables, current = self.restore_prompts(tables), review.TOUCH
         if current == review.TOUCH:
@@ -228,6 +252,17 @@ class FrozenInventory(unittest.TestCase):
         tables = review.previous_tables(BOOK) | {"baseline.json": b"{}\n"}
         with self.assertRaisesRegex(ValueError, "BUILD-16 tables"):
             review._build16_inverse(tables)
+
+    def test_four_builds_keeps_earlier_matrix_locations_historical(self):
+        ref = "tests/build/test_matrix.py:277"
+        with patch("fe13_mapping_inventory.excerpt", return_value=["test"]) as source:
+            args = (review.FOUR_BUILDS, "F24-094", review.FOUR_BUILDS_PRODUCT, ref)
+            self.assertTrue(historical_reference(*args))
+            source.assert_any_call(review.DEVTOOL_PRODUCT, ref)
+            source.assert_called_with(review.FOUR_BUILDS, "tests/build/test_matrix.py:323")
+            source.side_effect = [["test"], ["other"]]
+            with self.assertRaisesRegex(ValueError, "matrix fixture relocation"):
+                historical_reference(*args)
 
     def test_browser_command_relocation_requires_the_same_final_line(self):
         ref = "scripts/build/web-tests.sh:50"

@@ -50,7 +50,12 @@ PROMPTS = "ebbdf2bd0a940bc5446591e80f333989b71ecc99"
 PROMPTS_PRODUCT = "de152650a7a494051f7402db4a1ae064936cfb6c"
 PROMPTS_LIVE = "9509bce9663125f67e35b484e1c27529e65c4338e5afaa84191579fa67f4aa7b"
 PROMPTS_TABLES = "f4e22d14ef489d644c70a3b7f133a4bfee1a6c23e6547cb0e31754a0cfc776b0"
+FOUR_BUILDS = "06e07d03a92afd3c046d839433787ac8477e6d1b"
+FOUR_BUILDS_PRODUCT = "177e85d835bdefab3df28cd0af99ccb2a3f4e84f"
+FOUR_BUILDS_LIVE = "8e0dff9af5ef73abe4e8c90854405693727f6842e81024b13bed08e6dd5b5f4d"
+FOUR_BUILDS_TABLES = "747fc991c58a78aefbcb071a216db4b96eff1b879884a0f36af816effdebe421"
 BASELINES = {
+    "164307425a9ddaed1b4f5447f4af1a769a8e4bab": FOUR_BUILDS,
     "c3fb1c3f8577e66386e2f548815f7e65cd6243ff": PROMPTS,
     "4ffcdaf7484d8aa9ee93cc6ab76238d7251610a9": TOUCH,
     "ac30cdd47904f4e9ce6e0f062a174b383bd242ee": WORKSPACE,
@@ -73,6 +78,7 @@ INVENTORIES = {
     WORKSPACE_LIVE: WORKSPACE,
     TOUCH_LIVE: TOUCH,
     PROMPTS_LIVE: PROMPTS,
+    FOUR_BUILDS_LIVE: FOUR_BUILDS,
 }
 DEFINITION_COUNT = 310
 MAIN_INPUTS = ("docs/product-inventory", "frontend", "backend", "docs/api-v2.json", "docs/events-v2.json")
@@ -117,6 +123,7 @@ def build16_definitions(data, commit):
         WORKSPACE: (340, 275),
         TOUCH: (340, 275),
         PROMPTS: (343, 277),
+        FOUR_BUILDS: (346, 277),
     }
     require(
         (len(records), len({r["id"] for r in records})) == expected.get(commit),
@@ -278,8 +285,9 @@ def _boundaries_inverse(inputs, commit=BOUNDARIES):
         BOUNDARIES: (BOUNDARIES_TABLES, BOUNDARIES_PRODUCT, FIXES_TABLES, FIXES, (150, 75, 93)),
         WORKSPACE: (WORKSPACE_TABLES, WORKSPACE_PRODUCT, BOUNDARIES_TABLES, BOUNDARIES, (174, 76, 98)),
         PROMPTS: (PROMPTS_TABLES, PROMPTS_PRODUCT, TOUCH_TABLES, TOUCH, (340, 78, 112)),
+        FOUR_BUILDS: (FOUR_BUILDS_TABLES, FOUR_BUILDS_PRODUCT, PROMPTS_TABLES, PROMPTS, (343, 79, 113)),
     }[commit]
-    label = "INT-006" if commit == PROMPTS else "019/023"
+    label = {PROMPTS: "INT-006", FOUR_BUILDS: "four builds"}.get(commit, "019/023")
     require(frozen.digest(inputs.items()) == tables, f"Different {label} tables")
     definitions, commits, checks = counts
     records = build16_definitions(inputs["changes/definitions.jsonl"], commit)[definitions:]
@@ -293,6 +301,18 @@ def _boundaries_inverse(inputs, commit=BOUNDARIES):
         {"table": "changes/main-commits.jsonl", "keep": commits},
         {"table": "changes/verification.jsonl", "keep": checks},
     ]
+    if commit == FOUR_BUILDS:
+        # These three operational features have no Web interaction. Their
+        # independent review scopes are derived from the original conditions.
+        path = "mappings/independent.jsonl"
+        keys = {r["id"] for r in records}
+        prior_features = {r["id"]: r for r in map(json.loads, result["features/F24.jsonl"].splitlines())}
+        for i, row in enumerate(map(json.loads, inputs[path].splitlines()), 1):
+            key = row["id"]
+            if key in keys:
+                feature = prior_features[key]
+                scope = f"独立核对{feature['name']}。{feature['when']}。"
+                changes.append({"table": path, "line": i, "id": key, "previous": {"scope": scope}})
     return frozen.previous_inputs(result, changes, prior_tables, prior[:8])
 
 
@@ -325,6 +345,9 @@ def previous_tables(book):
     if commit == ORIGIN:
         return frozen.live_tables(book)
     inputs = {name: (book / name).read_bytes() for name in frozen.names(book)}
+    if commit == FOUR_BUILDS:
+        inputs = _boundaries_inverse(inputs, FOUR_BUILDS)
+        commit = PROMPTS
     if commit == PROMPTS:
         inputs = _boundaries_inverse(inputs, PROMPTS)
         commit = TOUCH
