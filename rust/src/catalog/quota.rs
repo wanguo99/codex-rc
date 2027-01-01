@@ -130,8 +130,18 @@ pub(super) async fn limits(
     user: User,
     Path(target): Path<String>,
 ) -> ReadResponse {
-    let l = live(&app, &user, &target, None).await?;
-    reads::run(&app, &user, &l, Kind::Native, async {
+    let result = read_limits(&app, &user, &target).await;
+    // Successful reads already revalidate the user and target. Revocation
+    // can also close the transport before that final check runs.
+    if result.is_err() {
+        user.require_login(&app).await?;
+    }
+    result
+}
+
+async fn read_limits(app: &App, user: &User, target: &str) -> ReadResponse {
+    let l = live(app, user, target, None).await?;
+    reads::run(app, user, &l, Kind::Native, async {
         let fetch = async {
             l.identity().await?;
             let request = l.rpc.guarded(

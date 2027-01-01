@@ -25,8 +25,8 @@ UPDATE = "thread/settings/update"
 
 
 class Models(Host):
-    full_pages = False
-    page_model = " "
+    visible = None
+    cycle = False
 
     def meta(self, thread):
         return dict(super().meta(thread), model="fixture", modelProvider="local", reasoningEffort="low")
@@ -42,10 +42,18 @@ class Models(Host):
             )
         if method == "model/list":
             check(p["limit"] == 100 and p["includeHidden"] is False, "catalog bounds")
-            if self.full_pages:
+            if self.cycle:
+                return dict(data=[], nextCursor="first" if p.get("cursor") != "first" else "second")
+            if self.visible is not None:
                 page = int(p.get("cursor", 0))
-                check(page < 5, "model page budget exceeded")
-                return dict(data=[dict(model=self.page_model)] * 100, nextCursor=str(page + 1))
+                check(0 <= page <= 5, "model page budget exceeded")
+                if page == 5:
+                    return dict(data=[dict(model="tail", displayName=" ")])
+                rows = [
+                    dict(model=f"fixture-{i}" if i < self.visible else " ")
+                    for i in range(page * 100, (page + 1) * 100)
+                ]
+                return dict(data=rows, nextCursor=str(page + 1))
             if not p.get("cursor"):
                 first = [dict(model="secret", hidden=True)]
                 first.extend([{}, dict(model=""), dict(model=" \t"), dict(model=None)])
@@ -70,6 +78,41 @@ class Models(Host):
         return result
 
 
+async def pagination(t, visible):
+    h = t.host
+    h.saved.remove(h.threads[-1])
+    for path, params, provider in (
+        (t.base + "/models", dict(epoch=t.epoch), None),
+        (t.thread(-1) + "/models", dict(archived=True), "local"),
+    ):
+        # Conflicts must not populate the 120-second provider cache.
+        for h.cycle, h.visible, count in ((True, None, 3), (False, 500, 5), (False, visible, 6)):
+            before = len(h.calls("model/list"))
+            response = await t.client.get(path, params=params)
+            calls = h.calls("model/list")[before:]
+            expected = [None, "first", "second"] if h.cycle else [None, *map(str, range(1, count))]
+            check([p.get("cursor") for p in calls] == expected, ("catalog cursors", provider, h.visible))
+            check(all(p.get("modelProvider") == provider for p in calls), "catalog provider")
+            if h.cycle or h.visible == 500:
+                check(
+                    response.status_code == 409
+                    and response.json()["code"] == "HTTP_409"
+                    and "模型目录分页异常" in response.json()["detail"],
+                    "catalog conflict",
+                )
+                continue
+            view = success(response)
+            check(view["available"] and view["provider"] == provider, "catalog scope")
+            names = [f"fixture-{i}" for i in range(visible)] + ["tail"]
+            check([row["model"] for row in view["items"]] == names, "visible models and tail")
+            check([row["displayName"] for row in view["items"]] == names, "catalog display fallback")
+            check(success(await t.client.get(path, params=params)) == view, "cached catalog")
+            check(len(h.calls("model/list")) == before + count, "cache re-read")
+    check(not h.loaded and not h.unexpected, "history awakened")
+    for method in ("thread/read", "thread/resume", "thread/start", UPDATE, "turn/start"):
+        check(not h.calls(method), "implicit catalog activity")
+
+
 async def exercise(t, peer, outsider, key, binary):
     c, h = t.client, t.host
     models, epoch = t.base + "/models", dict(epoch=t.epoch)
@@ -89,12 +132,6 @@ async def exercise(t, peer, outsider, key, binary):
         check(row["supportedReasoningEfforts"][0]["reasoningEffort"] == "high", "efforts")
         check(h.calls("model/list")[-1].get("modelProvider") == provider, "native provider")
 
-    # Both services limit catalogs. Rust also counts discarded rows.
-    h.page_model = " " if binary else "fixture"
-    h.full_pages = True
-    check((await c.get(models, params=epoch)).status_code == 409, "unbounded catalog")
-    check(len(h.calls("model/list")) == 5, "model page budget")
-    h.full_pages = False
     await catalog(models, None, **epoch)
     h.saved.remove(h.threads[-1])
     archived = t.thread(-1)
@@ -180,7 +217,7 @@ async def exercise(t, peer, outsider, key, binary):
     check(not h.unexpected and not h.calls("turn/start") and not h.calls("thread/resume"), "implicit work")
 
 
-async def run(root, binary, dist):
+async def run(root, binary, dist, visible=None):
     port = free_port()
     url = f"https://127.0.0.1:{port}"
     async with Models(root).listen() as host:
@@ -199,8 +236,17 @@ async def run(root, binary, dist):
                     login(url, cert.parent, secret, "worker") as peer,
                 ):
                     link = success(await actor.post(ENROLL, json=host.enrollment(False)))
-                    await exercise(Target(actor, host, db, link), peer, admin, key, binary)
-    print("PASS", "Rust" if binary else "Python", "creation, model receipts and revocation")
+                    target = Target(actor, host, db, link)
+                    if visible is None:
+                        await exercise(target, peer, admin, key, binary)
+                    else:
+                        await pagination(target, visible)
+    case = (
+        "creation, model receipts and revocation"
+        if visible is None
+        else f"H065/H097 cycle, 500, {visible} + tail"
+    )
+    print("PASS", "Rust" if binary else "Python", case, flush=True)
 
 
 if __name__ == "__main__":
@@ -209,6 +255,7 @@ if __name__ == "__main__":
     parser.add_argument("--dist", type=Path, required=True)
     args = parser.parse_args()
     for binary in [None] + ([args.binary.resolve(strict=True)] if args.binary else []):
-        with tempfile.TemporaryDirectory() as tmp, private_environment(Path(tmp)):
-            asyncio.run(run(Path(tmp), binary, args.dist.resolve(strict=True)))
+        for visible in (0, 499, None):
+            with tempfile.TemporaryDirectory() as tmp, private_environment(Path(tmp)):
+                asyncio.run(run(Path(tmp), binary, args.dist.resolve(strict=True), visible))
     finish()

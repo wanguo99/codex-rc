@@ -70,36 +70,48 @@ fn visible_model(row: &Value) -> Api<Option<Value>> {
     Ok(Some(json!(model)))
 }
 
+const PAGE_SIZE: usize = 100;
+
+fn collect_page(
+    response: &Value,
+    items: &mut Vec<Value>,
+    cursors: &mut HashSet<String>,
+) -> Api<Option<String>> {
+    let (rows, next) = page(response)?;
+    if rows.len() > PAGE_SIZE {
+        return Err(NATIVE);
+    }
+    for row in rows {
+        if let Some(model) = visible_model(row)? {
+            items.push(model);
+        }
+    }
+    // Only visible models consume the continuation budget. Even a stream of
+    // empty pages is bounded by the independent cursor limit.
+    if let Some(cursor) = &next
+        && (items.len() >= 500 || cursors.len() >= 100 || !cursors.insert(cursor.clone()))
+    {
+        return Err(crate::web::Fault(
+            axum::http::StatusCode::CONFLICT,
+            "HTTP_409",
+            "模型目录分页异常。",
+        ));
+    }
+    Ok(next)
+}
+
 async fn fetch(l: &Live, provider: Option<&str>) -> Api<Vec<Value>> {
-    let mut params = json!({"includeHidden":false,"limit":100});
+    let mut params = json!({"includeHidden":false,"limit":PAGE_SIZE});
     if let Some(provider) = provider.filter(|s| !s.is_empty()) {
         params["modelProvider"] = json!(provider);
     }
     let mut cursors = HashSet::new();
     let mut items = Vec::new();
-    let mut count = 0;
     loop {
         let response = l.rpc.call("model/list", params.clone()).await?;
-        let (rows, next) = page(&response)?;
-        count += rows.len();
-        if rows.len() > 100 || count > 500 {
-            return Err(NATIVE);
-        }
-        for row in rows {
-            if let Some(model) = visible_model(row)? {
-                items.push(model);
-            }
-        }
-        let Some(next) = next else {
+        let Some(next) = collect_page(&response, &mut items, &mut cursors)? else {
             return Ok(items);
         };
-        if count >= 500 || cursors.len() >= 100 || !cursors.insert(next.clone()) {
-            return Err(crate::web::Fault(
-                axum::http::StatusCode::CONFLICT,
-                "HTTP_409",
-                "模型目录分页异常。",
-            ));
-        }
         params["cursor"] = json!(next);
     }
 }
@@ -222,6 +234,54 @@ async fn scoped(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn continuation_counts_visible_models_and_allows_a_full_final_page() {
+        let mut items = vec![json!({"model":"visible"}); 498];
+        let mut cursors = HashSet::new();
+        let mixed = json!({"data":[{}, {"model":" "}, {"model":"secret","hidden":true},
+            {"model":false}, {"model":"penultimate"}], "nextCursor":"tail"});
+        assert_eq!(
+            collect_page(&mixed, &mut items, &mut cursors)
+                .unwrap()
+                .as_deref(),
+            Some("tail")
+        );
+        assert_eq!(items.len(), 499);
+        let mut last = json!({"data":[{"model":"last"}]});
+        assert_eq!(collect_page(&last, &mut items, &mut cursors), Ok(None));
+        assert_eq!(items.len(), 500);
+        items.pop();
+        last["nextCursor"] = json!("overflow");
+        assert_eq!(
+            collect_page(&last, &mut items, &mut cursors).unwrap_err().1,
+            "HTTP_409"
+        );
+    }
+
+    #[test]
+    fn discarded_rows_do_not_bypass_page_size_or_cursor_limits() {
+        let mut items = Vec::new();
+        let mut cursors = HashSet::new();
+        let oversized = json!({"data":vec![Value::Null; 101]});
+        assert_eq!(
+            collect_page(&oversized, &mut items, &mut cursors),
+            Err(NATIVE)
+        );
+        let mut next = |id: usize| {
+            let page =
+                json!({"data":[{"model":"hidden","hidden":true}], "nextCursor":id.to_string()});
+            collect_page(&page, &mut items, &mut cursors)
+        };
+        for id in 0..100 {
+            assert_eq!(next(id), Ok(Some(id.to_string())));
+            if id == 1 {
+                assert_eq!(next(0).unwrap_err().1, "HTTP_409");
+            }
+        }
+        assert_eq!(next(100).unwrap_err().1, "HTTP_409");
+        assert!(items.is_empty());
+    }
 
     #[test]
     fn visibility_requires_an_explicit_nonblank_identifier() {

@@ -107,6 +107,16 @@ impl User {
         self.validate(&mut *app.store.db.acquire().await?, false)
             .await
     }
+    /// Classify a failed read using the original browser login. A renewed
+    /// session can still be authenticated even if exact authorization failed.
+    pub(crate) async fn require_login(&self, app: &App) -> Api<()> {
+        lookup_identity(app, self.digest.clone())
+            .await?
+            .filter(|actor| actor.id == self.id && actor.device == self.device)
+            .map(|_| ())
+            .ok_or(NO_LOGIN)
+    }
+
     pub async fn validate(&self, db: &mut SqliteConnection, allow_change: bool) -> Api<()> {
         self.check_session(db, allow_change, true).await.map(|_| ())
     }
