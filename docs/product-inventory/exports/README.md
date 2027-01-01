@@ -1,5 +1,7 @@
 # 阅读与表格导出
 
+[de152650 · INT-006 · 原版工作台首次读取常用提示词](../reports/verification.md#int-006-workspace)
+
 [53cfda7d · 019 至 023 · 原版工作台、额度时限与状态恢复](../reports/verification.md#main-023-web)
 
 [ddd77427 · 019 至 023 · 主线服务端核验](../reports/verification.md#main-023-api)

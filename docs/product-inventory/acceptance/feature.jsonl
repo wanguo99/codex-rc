@@ -1051,7 +1051,7 @@
 {"id":"F21-031","scope":"浏览器断言","verdict":"部分验证","assertions":["V5241","V6631"],"driver":["V5235","V5239","V5240","V6630","V7203","V7207","V7229","V7238","V7253"]}
 {"id":"F21-032","scope":"浏览器驱动","verdict":"部分验证","driver":["V5224","V5259","V5276","V5288"]}
 {"id":"F21-033","scope":"Python 用例","verdict":"部分验证","unit":["U0802","U0921","U0922","U0924"]}
-{"id":"F21-034","scope":"浏览器驱动","verdict":"部分验证","driver":["V6682"],"unit":["U0984"]}
+{"id":"F21-034","scope":"INT-006 原版工作台挂载专项，旧证据限原断言","verdict":"部分验证","driver":["V6682"],"unit":["U0984"],"revision":"de152650a7a494051f7402db4a1ae064936cfb6c","delta":"changes/verification.jsonl","previous":{"id":"F21-034","scope":"浏览器驱动","verdict":"部分验证","driver":["V6682"],"unit":["U0984"]}}
 {"id":"F21-035","scope":"浏览器驱动","verdict":"部分验证","driver":["V4753"],"unit":["U0984"]}
 {"id":"F21-036","scope":"浏览器驱动","verdict":"部分验证","driver":["V6676"]}
 {"id":"F21-037","scope":"浏览器驱动","verdict":"部分验证","driver":["V6670"]}
