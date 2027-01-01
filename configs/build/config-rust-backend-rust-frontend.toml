@@ -1,0 +1,3 @@
+include = "config-rust-backend-origin-frontend.toml"
+
+parameters.frontend = "rust"

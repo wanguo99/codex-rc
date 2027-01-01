@@ -1,4 +1,4 @@
-"""FE13 A/B selection and native Devtool checks in a private Git fixture."""
+"""Check all four shipped profiles with the selector and Devtool in a private checkout."""
 
 import hashlib
 import json
@@ -13,6 +13,14 @@ import unittest
 ROOT = Path(__file__).resolve().parents[2]
 A = "config-origin-backend-origin-frontend"
 B = "config-origin-backend-rust-frontend"
+C = "config-rust-backend-origin-frontend"
+D = "config-rust-backend-rust-frontend"
+MATRIX = (
+    ("origin", "origin", A),
+    ("origin", "rust", B),
+    ("rust", "origin", C),
+    ("rust", "rust", D),
+)
 
 
 class BuildSelection(unittest.TestCase):
@@ -24,18 +32,27 @@ class BuildSelection(unittest.TestCase):
             "scripts/build-selection.sh",
             "scripts/binary-release.py",
             "configs/build/build-baseline.toml",
-            f"configs/build/{A}.toml",
-            f"configs/build/{B}.toml",
+            *(f"configs/build/{profile}.toml" for _, _, profile in MATRIX),
             *(path.relative_to(ROOT) for path in (ROOT / "scripts/build").glob("*.py")),
         ):
             (self.lab / file).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(ROOT / file, self.lab / file)
+        if (ROOT / "versions.json").is_file():
+            # A pinned replay overlays its Rust profiles for rust-backend/.
+            # This fixture exercises the four committed profiles with rust/.
+            for profile in (C, D):
+                path = f"configs/build/{profile}.toml"
+                (self.lab / path).write_bytes(
+                    subprocess.check_output(["git", "show", f"HEAD:{path}"], cwd=ROOT)
+                )
         for file in (
             "requirements.lock",
             "requirements-dev.txt",
             "requirements-test.txt",
             "requirements-package-probe.txt",
             "backend/codex_rc/__init__.py",
+            "rust/Cargo.toml",
+            "rust/Cargo.lock",
             "docs/api-v2.json",
             "docs/events-v2.json",
             *(
@@ -80,22 +97,36 @@ class BuildSelection(unittest.TestCase):
 
     def test_defaults_and_explicit_output_paths(self):
         self.assertEqual(self.select(), A)
-        self.assertEqual(self.select("--backend=origin"), A)
-        for web, directory, expected in (("origin", "frontend", A), ("rust", "rust-frontend", B)):
-            profile = self.select(f"--frontend={web}", "--backend=origin")
+        for server, web, expected in MATRIX:
+            directory = "rust-frontend" if web == "rust" else "frontend"
+            backend = "rust-backend" if server == "rust" else "backend"
+            backend_dir = "rust" if server == "rust" else "backend"
+            profile = self.select(f"--frontend={web}", f"--backend={server}")
             self.assertEqual(profile, expected)
-            self.assertEqual(self.select(f"--frontend={web}"), expected)
-            self.assertEqual(self.select("--backend=origin", f"--frontend={web}"), expected)
+            self.assertEqual(self.select(f"--backend={server}", f"--frontend={web}"), expected)
+            if server == "origin":
+                self.assertEqual(self.select(f"--frontend={web}"), expected)
+            if web == "origin":
+                self.assertEqual(self.select(f"--backend={server}"), expected)
             self.command("./devtool", "build", "check", "-b", profile)
             info = self.inputs(profile)
             self.assertFalse(info["dirty"])
             self.assertEqual(info["commit"], self.sha)
             self.assertEqual(info["profile"], expected)
-            self.assertEqual(set(info["sources"]), {directory, "backend"})
+            self.assertEqual(set(info["sources"]), {directory, backend})
+            self.assertEqual(info["backendDirectory"], backend_dir)
+            self.assertEqual(info["sources"][backend]["path"], backend_dir)
+            self.assertEqual(info["sources"][directory]["path"], directory)
             lock = f"{directory}/package-lock.json"
             self.assertEqual(info["locks"][lock], hashlib.sha256(lock.encode()).hexdigest())
-        self.assertNotEqual(self.inputs(A)["run"], self.inputs(B)["run"])
-        self.assertEqual(self.inputs(A)["snapshot"], self.inputs(B)["snapshot"])
+            if server == "rust":
+                self.assertEqual(
+                    info["locks"]["rust-backend/Cargo.lock"], hashlib.sha256(b"rust/Cargo.lock").hexdigest()
+                )
+            else:
+                self.assertNotIn("rust-backend/Cargo.lock", info["locks"])
+        self.assertEqual(len({self.inputs(p)["run"] for _, _, p in MATRIX}), 4)
+        self.assertEqual(len({self.inputs(p)["snapshot"] for _, _, p in MATRIX}), 1)
 
     def test_bad_selectors_stop_before_build(self):
         for args in (
@@ -117,8 +148,9 @@ class BuildSelection(unittest.TestCase):
     def test_explicit_value_selects_all_tasks_without_changing_defaults(self):
         self.command("./devtool", "build", "check", reject="")
         self.command("./devtool", "config", "set", "-b", A)
-        for web, profile in (("origin", A), ("rust", B)):
-            listing = self.command("./devtool", "list", "build", "-b", self.select(f"--frontend={web}"))
+        for server, web, profile in MATRIX:
+            selected = self.select(f"--frontend={web}", f"--backend={server}")
+            listing = self.command("./devtool", "list", "build", "-b", selected)
             self.assertIn(profile, listing)
             # Devtool lists the default task's dependencies individually.
             tasks = tomllib.loads((self.lab / "configs/build/build-baseline.toml").read_text())["tasks"]
@@ -132,30 +164,43 @@ class BuildSelection(unittest.TestCase):
         self.assertIn(A, self.command("./devtool", "config", "show"))
 
     def test_absent_lock_and_unavailable_backends_never_fall_back(self):
+        (self.lab / "rust/Cargo.lock").unlink()
         for web in ("origin", "rust"):
-            self.select("--backend=rust", f"--frontend={web}", reject="rust-backend/Cargo.toml")
-            self.command("./devtool", "list", "build", "-b", f"config-rust-backend-{web}-frontend", reject="")
-        server = self.lab / "rust-backend"
-        server.mkdir()
-        for file in ("Cargo.toml", "Cargo.lock"):
-            (server / file).touch()
-        self.command("git", "add", "rust-backend")
-        self.command(
-            "git",
-            "-c",
-            "user.name=Fixture",
-            "-c",
-            "user.email=test@example.invalid",
-            "commit",
-            "-qm",
-            "server",
-        )
-        self.select("--backend=rust", reject="configs/build/config-rust-backend-origin-frontend.toml")
+            self.select("--backend=rust", f"--frontend={web}", reject="rust/Cargo.lock")
+        (self.lab / "rust/Cargo.toml").unlink()
+        for web in ("origin", "rust"):
+            self.select("--backend=rust", f"--frontend={web}", reject="rust/Cargo.toml")
+            self.command(
+                "./devtool",
+                "build",
+                "check",
+                "-b",
+                f"config-rust-backend-{web}-frontend",
+                reject="Missing selected source: rust",
+            )
         (self.lab / "rust-frontend/package-lock.json").unlink()
         self.select("--frontend=rust", reject="Missing committed")
         self.command("./devtool", "build", "check", "-b", B, reject="rust-frontend/package-lock.json")
         self.assertEqual(self.select(), A)
         self.command("./devtool", "build", "check", "-b", A)
+
+    def test_rust_profiles_require_their_own_config_and_inherited_config(self):
+        files = self.lab / "configs/build"
+        (files / f"{C}.toml").unlink()
+        for web in ("origin", "rust"):
+            self.select("--backend=rust", f"--frontend={web}", reject=f"configs/build/{C}.toml")
+            self.command("./devtool", "list", "build", "-b", f"config-rust-backend-{web}-frontend", reject="")
+        self.assertEqual(self.select("--frontend=rust"), B)
+
+    def test_rust_source_ambiguity_is_not_a_directory_fallback(self):
+        (self.lab / "rust-backend").mkdir()
+        self.select("--backend=rust", reject="Ambiguous Rust sources")
+        self.assertEqual(self.select("--frontend=rust"), B)
+        (self.lab / "rust-backend").rmdir()
+        (self.lab / "rust").rename(self.lab / "rust-backend")
+        self.select("--backend=rust", reject="rust/Cargo.toml")
+        (self.lab / "versions.json").write_text("{}")
+        self.select("--backend=rust", reject="rust-backend/Cargo.toml")
 
     def test_collisions_and_dirty_checkouts(self):
         (self.lab / ".local").mkdir()

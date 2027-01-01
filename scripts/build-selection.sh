@@ -23,13 +23,23 @@ if [[ $frontend == rust ]]; then web=rust-frontend; fi
 server=backend
 inputs=(backend/codex_rc/__init__.py requirements.lock)
 if [[ $backend == rust ]]; then
-  server=rust-backend
-  inputs=(rust-backend/Cargo.toml rust-backend/Cargo.lock)
+  # Formal C/D profiles share rust/. Pinned trials use the historical
+  # rust-backend/ layout, never a fallback for a missing checkout.
+  server=rust
+  if [[ -f versions.json ]]; then server=rust-backend; fi
+  if [[ ( -e rust || -L rust ) && ( -e rust-backend || -L rust-backend ) ]]; then
+    echo 'Ambiguous Rust sources.' >&2
+    exit 2
+  fi
+  inputs=("$server/Cargo.toml" "$server/Cargo.lock")
 fi
 for dir in "$web" "$server" configs configs/build; do
   [[ ! -L $dir ]] || { echo "Linked implementation or config: $dir" >&2; exit 2; }
 done
-for file in "$web"/{package.json,package-lock.json,index.html,src/main.ts} "${inputs[@]}" "configs/build/$profile.toml"; do
+configs=(configs/build/build-baseline.toml configs/build/config-origin-backend-origin-frontend.toml)
+if [[ $backend == rust ]]; then configs+=(configs/build/config-rust-backend-origin-frontend.toml); fi
+if [[ $frontend == rust ]]; then configs+=("configs/build/$profile.toml"); fi
+for file in "$web"/{package.json,package-lock.json,index.html,src/main.ts} "${inputs[@]}" "${configs[@]}"; do
   if [[ ! -f $file || -L $file ]] || ! git cat-file -e "HEAD:$file" 2>/dev/null; then
     echo "Missing committed source, lockfile or profile: $file" >&2
     exit 2
