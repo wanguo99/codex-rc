@@ -433,6 +433,9 @@ test('interactions: a late catalog reorder preserves focus on the restored appro
       await accept.waitFor()
       await page.keyboard.press('Escape')
       await accept.waitFor({ state: 'detached' })
+      // Request the catalog explicitly. The background poll alone may be
+      // scheduled up to six seconds later, at the assertion deadline.
+      await page.getByRole('button', { name: '扫描会话', exact: true }).click()
       await quick.press('Enter')
       await accept.waitFor()
       await page.keyboard.press('Escape')
