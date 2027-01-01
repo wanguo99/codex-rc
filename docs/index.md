@@ -71,7 +71,7 @@
 
 ## 开发与验收
 
-- [Devtool 构建指南](build-framework.md)涵盖首次构建、任务与产物、断网缓存、候选和特性分支同步。固定来源和验证步骤见[四组联调](progress/build-matrix.md)。
+- [Devtool 构建指南](build-framework.md)涵盖首次构建、任务与产物、断网缓存、候选和[四种前后端构建组合](build-framework.md#four-builds)。固定来源和验证步骤见[四组联调](progress/build-matrix.md)。
 - [构建框架专项](progress/build-framework.md)记录原生 Devtool 入口的实施顺序、固定来源和分阶段验收。
 - [统一产品功能清单](product-inventory/README.md)按业务、页面、接口和验收条件检索，附[开发队列](product-inventory/reports/gaps.md)、[验证证据](product-inventory/reports/verification.md)与[维护规范](product-inventory/MAINTENANCE.md)。
 - [单一服务实施与验证](single-service-implementation.md)记录当前改动、接口调整、保留的存储格式和发布状态。

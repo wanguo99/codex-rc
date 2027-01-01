@@ -19,12 +19,15 @@
 - Linux 通过经认证 SSH StreamLocal 通道打开目标账号固定 Unix Socket，以 WebSocket 承载 JSON-RPC；不提供由 RC 进程直接打开本机 Codex Socket 的运行入口。不写死开发者个人目录。
 - Windows 原生环境使用已核验的 Ed25519 SSH 主机公钥及获授权的 Windows 账号，经固定的 `cmd.exe /d /c codex app-server proxy` 连接该账号的默认控制 Socket。保留 npm 与独立 CLI 两种启动入口。代理连接失败且确认标准用户目录的默认 Socket 缺失时，授权仍有效的连接可经同一已认证 SSH 链路执行一次固定的官方启动命令，再验证代理和原生协议。
 - 不为每个会话创建新的 App Server 或 Codex 进程；不得默认停止、重启或接管已有 Daemon。
-- 后端 Python/FastAPI、前端 Vue 3/TypeScript；浏览器使用 HTTP API 与 WebSocket，后端托管静态资源。优先复用公共组件及领域逻辑，按实际能力判断功能是否可用。
+- 服务端保留 Python/FastAPI 与 Rust 两种实现，原版和新版工作台均使用 Vue 3/TypeScript。浏览器使用 HTTP API 与 WebSocket，后端托管静态资源。优先复用公共组件及领域逻辑，按实际能力判断功能是否可用。
 - 将 Codex 协议适配、会话状态管理、Web API、前端展示分层，避免界面和协议细节互相耦合。
 - App Server API 存在版本差异。使用目标版本生成的协议类型/schema 或官方文档核对方法和字段；不要仅凭示例推断所有版本行为。
 - 不直接修改 `~/.codex` 下的会话文件、数据库或配置来控制会话。PTY/tmux 只能作为明确受管理终端的可选兼容方案。
 
 ## 仓库结构与接口契约
+
+- 同一检出保留 `backend/`、`rust/`、`frontend/` 和 `rust-frontend/`。用 [Devtool 四组合配置](docs/build-framework.md#four-builds)选择实现。保持原版 Web 与 Python 的现有发布配置，采用其他组合部署时单独核对候选与回退。
+- 修改原版 Web 验证 A/C，修改新版 Web 验证 B/D，修改 Python 验证 A/B，修改 Rust 验证 C/D。修改共享契约、构建入口或跨端功能时核对四种组合，按同一提交分别记录通过、差异与未覆盖项。功能定义共用统一清单，专项证据按实现保留。
 
 - `backend/codex_rc/`：原生协议、会话领域、共享配置及运维 CLI；`server/` 子包负责对象授权、SSH 连接与多环境 API。
 - `frontend/src/`：共享工作台、协议适配器、UI 与状态管理；`frontend/tests/` 为独立模拟 API 的浏览器和领域测试。

@@ -83,28 +83,34 @@ PREVIOUS_EXE=/path/to/verified/codex-rc \
 - Rust 只生成内部核验包。P6-03 起另核对公开模板、安装说明、服务单元、九个成员、外层摘要及解包后的临时服务。`update` 需要上一份可执行文件及同目录的 `package-info.json`、`build-evidence.json`。分别核对服务端与 Web 的历史来源，只允许一份前序。前序仍有未纳入本次组件核验的更早资产时拒绝继续。
 - 构建不签名、不发布、不替换运行中的服务。人工许可复核、正式发行审批和维护服务的安装回退另见[发布入口](shared-release.md#container-builder)。
 
-## 特性分支同步
+<a id="four-builds"></a>
+## 在同一提交选择前后端
+
+同一份完整检出保留两个服务和两套 Vue 工作台。配置位于 [configs/build/](../configs/build/)。每次构建只选一个后端和一个前端，产物分别写入 `output/<配置名>/target/backend/codex-rc`。切换组合只需选择配置，无需切换分支。已有 Linux 发行流程继续使用 A。
 
 | 组合 | 配置名 | Web 目录 | 服务端目录 |
 | --- | --- | --- | --- |
 | A | `config-origin-backend-origin-frontend` | `frontend/` | `backend/` |
 | B | `config-origin-backend-rust-frontend` | `rust-frontend/` | `backend/` |
-| C | `config-rust-backend-origin-frontend` | `frontend/` | `rust-backend/` |
-| D | `config-rust-backend-rust-frontend` | `rust-frontend/` | `rust-backend/` |
+| C | `config-rust-backend-origin-frontend` | `frontend/` | `rust/` |
+| D | `config-rust-backend-rust-frontend` | `rust-frontend/` | `rust/` |
 
-主线只启用 A。前端开发分支额外启用 B，见[两套 Web 的构建及验收](progress/frontend-fe13-build16.md)。B、C、D 的[配置模板](../tests/build/profiles/)由对应分支在源码和专项夹具就绪后放到 `configs/build/`。重构 Web 仍是 Vue 和 TypeScript。各分支先同步主线的工具、公共任务和契约，核对专用测试与发布边界，选择已有实现对应的配置，避免重新引入已移除的 Makefile 和旧总控脚本。
+B 继承 A 并选择新版 Web。C 继承 A 并把 Rust 后端映射到 `rust/`，D 继承 C 并选择新版 Web。`rust-frontend/` 仍使用 Vue 和 TypeScript。执行下列命令可分别构建并启动临时实例验收，保留本地已保存的配置。
 
-FE13.1 起新版 Web 位于 `rust-frontend/`，不要误用已恢复为原版的 `frontend/`。后端开发分支可以保留 `rust/`，让发布检查、schema 生成和源码变更检测继续使用原目录。在该分支将下列内容保存为 `configs/build/config-rust-backend-origin-frontend.toml`，然后运行 `./devtool build -b config-rust-backend-origin-frontend`。
-
-```toml
-include = "config-origin-backend-origin-frontend.toml"
-
-parameters.backend = "rust"
-
-env.RC_BACKEND.choices.rust = "rust"
+```bash
+./devtool build test-integration -b config-origin-backend-origin-frontend
+./devtool build test-integration -b config-origin-backend-rust-frontend
+./devtool build test-integration -b config-rust-backend-origin-frontend
+./devtool build test-integration -b config-rust-backend-rust-frontend
 ```
 
-`inputs.json` 的 `backendDirectory` 记录检出目录，`sources["rust-backend"].path` 记录上游路径。组合名和 Cargo 锁键始终使用 `rust-backend`。Rust 构建拒绝目录缺失或两个目录并存。带 `versions.json` 的固定来源试验必须使用表中的目录，准备脚本按版本清单将上游 `rust/` 映射到验收区的 `rust-backend/`。
+只需编译时将任务名换成 `all`。脚本也可用 `bash scripts/build-selection.sh --backend=rust --frontend=rust` 获取 D 的配置名。核对各自的 `inputs.json`、报告和构建摘要，确保四组使用同一个干净提交。单文件联调、正式发行验收与线上切换各自留证。
+
+CI 对 A/B 执行 `test`，对 C/D 分别执行 `test-framework`、`test-contract`、`test-integration` 和 `test-frontend`。Rust 的完整 `test-backend`、`test` 及打包仍须核实独立审计回执。未取得回执时应记录未完成的检查。
+
+### 回放历史分支试验
+
+`inputs.json` 的 `backendDirectory` 记录检出目录，`sources["rust-backend"].path` 记录上游路径。组合名和 Cargo 锁键统一使用 `rust-backend`。旧批次带有 `versions.json`，准备工具仅在新建的隔离目录中把固定的 `rust/` 提取为 `rust-backend/`，并使用[历史配置模板](../tests/build/profiles/)。不要向日常检出复制历史配置或额外创建同名后端。Rust 构建拒绝缺少目录或两个目录并存的情况。
 
 准备、执行、复验命令及固定提交见[四组联调](progress/build-matrix.md)。特性分支的合并冲突、独立预演和迁移检查见[同步预演](progress/build-matrix.md#branch-sync)。装配后的试验工作区带有变更，可用于开发和联调。正式候选只接受来源可核验的干净提交。
 

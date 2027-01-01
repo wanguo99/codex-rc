@@ -7,10 +7,6 @@ frontend/node_modules/
 frontend/dist/
 frontend/.static-asset-retention.json
 frontend/.vite/
-rust-frontend/node_modules/
-rust-frontend/dist/
-rust-frontend/.static-asset-retention.json
-rust-frontend/.vite/
 rust/target/
 *.pem
 *.key
