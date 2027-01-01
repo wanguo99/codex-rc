@@ -34,6 +34,16 @@ class RunnerTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Ambiguous tool source"):
                 replay.tool_digests([replay.selection])
 
+    def test_external_hook_path_not_exported(self):
+        external = self.base / "private.py"
+        external.touch()
+        link = self.base / "linked.py"
+        link.symlink_to(__file__)
+        for path in (external, link):
+            with patch.object(replay.inspect, "getfile", return_value=str(path)):
+                with self.assertRaisesRegex(ValueError, "^Unverified replay tool$"):
+                    replay.tool_digests([replay.selection])
+
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)

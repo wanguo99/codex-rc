@@ -29,26 +29,39 @@ RESTART = dict(
     eventStreams=[1, 1],
     observer=dict(notices=0, code=1012),
 )
-STAGES = {
-    "login",
-    "brief outage",
-    "normal outage and automatic retry",
-    "failed retry preserves planned notice",
-    "same origin and database restart",
-    "recovery acknowledgment",
+PHASES = {
+    "network": ("login", "brief outage", "normal outage and automatic retry"),
+    "restart": (
+        "login",
+        "failed retry preserves planned notice",
+        "same origin and database restart",
+        "recovery acknowledgment",
+    ),
 }
+RECOVERY_STREAMS = [
+    dict(maps=1, notices=0, closed=True, visible=1, pings=[], pongs=0, code=1012),
+    dict(maps=0, notices=0, closed=True, visible=0, pings=[], pongs=0),
+    dict(maps=1, notices=0, closed=False, visible=1, pings=[], pongs=0),
+]
 WORKER = "ed11256d6af700fc23adea2a251c05e47fee03371cd8a8c43bf8d6465db1258b"
 ARCHIVE = original.PUBLIC.with_name("polling-delta.json")
 
 
 def events(lines):
     requests = {"network": {}, "restart": {}}
+    latest = {"network": 0, "restart": 0}
     for line in lines:
-        _, case, serial, kind, stage = line.split(" ", 4)
+        tag, case, serial, kind, stage = line.split(" ", 4)
         require(
-            case in requests and stage in STAGES and re.fullmatch("[1-9][0-9]?", serial),
+            tag == "RC_ID"
+            and case in requests
+            and stage in PHASES[case]
+            and re.fullmatch("[1-9][0-9]?", serial),
             "Unexpected H027 event",
         )
+        position = PHASES[case].index(stage)
+        require(position >= latest[case], "H027 stage moved backwards")
+        latest[case] = position
         rows = requests[case]
         if kind == "begin":
             require(int(serial) == len(rows) + 1, "Duplicate H027")
@@ -64,8 +77,26 @@ def events(lines):
 
 
 def transcript(lines, mode):
-    parsed = events([s for s in lines if s.startswith("RC_ID ")])
-    other = [s for s in lines if not s.startswith("RC_ID ")]
+    require(mode in {"baseline", "cut"}, "Unknown polling mode")
+    other = list(lines)
+
+    def section(case):
+        # Two login reads and two reconnects. Never move an event across a worker verdict.
+        raw = []
+        while other and other[0].startswith("RC_ID "):
+            raw.append(other.pop(0))
+        require(len(raw) == 8 and all(s.startswith(f"RC_ID {case} ") for s in raw), "Wrong H027 section")
+        rows = events(raw)[case]
+        login, third, fourth, *tail = PHASES[case]
+        status = "200" if case == "network" else "failed"
+        expected = {
+            "1": dict(start=login, end=login, result="200"),
+            "2": dict(start=login, end=login, result="200"),
+            "3": dict(start=third, end=third, result=status),
+            "4": dict(start=fourth, end=tail[0] if tail else fourth, result=status),
+        }
+        exact(rows, expected, "Changed H027 dispatch or completion phase")
+        return rows
 
     def passed(case, expected):
         prefix = f"PASS Rust {case} F24-021 "
@@ -74,25 +105,16 @@ def transcript(lines, mode):
         exact(obj, expected, "Unexpected restart or write")
         return obj
 
+    parsed = {"network": section("network")} if mode == "cut" else {}
     result = dict(network=passed("network", NETWORK))
     if mode == "baseline":
         result.update(restart=passed("restart", RESTART))
-        require(not any(parsed.values()) and not other, "Changed baseline")
+        require(not other, "Changed baseline")
         return result
-    require(mode == "cut" and len(other) == 3, "Expected a failed recovery")
-    require(
-        [item["result"] for item in parsed["network"].values()] == ["200"] * 4, "Network recovery changed"
-    )
-    failed = [r["start"] for r in parsed["restart"].values() if r["result"] == "failed"]
-    require(
-        failed == ["failed retry preserves planned notice", "same origin and database restart"],
-        "Wrong failure phases",
-    )
-    require(
-        [r["result"] for r in parsed["restart"].values()] == ["200", "200", "failed", "failed"],
-        "Wrong restart sequence",
-    )
-    recovery = "Recovery state Rust restart " + str(len(failed)) + " "
+    parsed["restart"] = section("restart")
+    require(len(other) == 3, "Expected a failed recovery")
+    failed = sum(r["result"] == "failed" for r in parsed["restart"].values())
+    recovery = f"Recovery state Rust restart {failed} "
     require(other[0].startswith(recovery), "Cumulative counter changed")
     display = json.loads(other[0][len(recovery) :], object_pairs_hook=unique)
     exact(
@@ -106,12 +128,7 @@ def transcript(lines, mode):
         "Wrong failure site",
     )
     streams = json.loads(other[1][len(prefix) :], object_pairs_hook=unique)
-    require(
-        [s["maps"] for s in streams] == [1, 0, 1]
-        and streams[0]["code"] == 1012
-        and streams[2]["closed"] is False,
-        "Missing WSS recovery",
-    )
+    exact(streams, RECOVERY_STREAMS, "Different WSS closures, recovery or notifications")
     return dict(
         **result,
         requests=parsed,
@@ -153,9 +170,16 @@ def record(folder, mode, pins, ids, target, proof):
     captures = folder / "captures"
     rows, samples = attempt(captures, log, binary, ids, suites, original.INVENTORY)
     result = rows["update_polling"]
-    require(
-        result["exit"] == int(mode == "cut") and bool(samples) == (mode == "baseline"), "Wrong suite result"
-    )
+    require(result["exit"] == int(mode == "cut"), "Wrong suite result")
+    baseline = [
+        ["H006", "rust", "checked", 200],
+        ["H020", "rust", "checked", 200],
+        ["H022", "rust", "checked", 200],
+        ["H027", "rust", "checked", 200],
+        ["H027", "rust", "rejected", 401],
+        ["H029", "rust", "checked", 200],
+    ]
+    exact(samples, {"update_polling": baseline} if mode == "baseline" else {}, "Changed reference samples")
     full = dict(
         plan,
         exit=result["exit"],

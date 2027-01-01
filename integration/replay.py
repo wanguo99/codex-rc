@@ -234,6 +234,13 @@ def tool_digests(hooks):
     for path in files:
         source = path.resolve(strict=True)
         require(tools.setdefault(path.name, source) == source, "Ambiguous tool source")
+        require(
+            path.absolute() == source
+            and source.parent == Path(__file__).resolve().parent
+            and source.is_file()
+            and re.fullmatch(r"[A-Za-z0-9_-]+\.(?:py|mjs)", source.name),
+            "Unverified replay tool",
+        )
     return {name: digest(path) for name, path in tools.items()}
 
 

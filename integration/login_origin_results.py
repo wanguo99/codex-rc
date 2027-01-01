@@ -38,21 +38,25 @@ def states(lines):
 
 
 def network(trace):
-    """Match response headers to their request. Stop the projection at the first login."""
+    """Keep startup reads and all login requests, including failures after headers."""
     calls = {}
+    submitted = False
     for time, device, kind, *data in replay_trace.check(trace):
+        if submitted and device != 1:
+            continue
         if kind == "request":
             identity, api = data
+            if submitted and api != "H020":
+                continue
             require(device == 1 and api in {"H027", "H028", "H020"}, "Unexpected pre-login traffic")
             calls[identity] = dict(request=identity, api=api, start=time)
-        elif kind in {"response", "failed"}:
+            submitted |= api == "H020"
+        elif kind in {"response", "failed"} and data[0] in calls:
             call = calls[data[0]]
             if kind == "response":
                 call.update(status=data[1], headers=time)
             else:
                 call.update(failed=time)
-            if call["api"] == "H020":
-                break
     return list(calls.values())
 
 
@@ -92,7 +96,65 @@ def historical(folder, run):
     )
 
 
-def review(folder, row):
+def validate(mode, row, calls, points):
+    case = row["case"]
+    require(case in DRIVERS[mode].JOBS["C"], "Unexpected login variant")
+    names = [tag for _, tag in points]
+    persistent = mode in ("loss", "recorded")
+    cuts = int(case != "login-clean")
+    chunks = names.count("cutChunk")
+    require(
+        names.count("cutDeployment") == names.count("cutSession") == cuts,
+        "First read was not intercepted",
+    )
+    require(
+        chunks >= 2 if persistent else chunks == int(mode == "marker" and case != "login-probe"),
+        "Wrong application resource control",
+    )
+    require(len(calls) >= 2 and {c["api"] for c in calls[:2]} == {"H027", "H028"}, "Missing probes")
+    if cuts:
+        failures = {c["api"] for c in calls if "failed" in c}
+        require({"H027", "H028"} <= failures, "Missing failed read")
+    if persistent:
+        require(
+            not row["checks"]
+            and row["exit"] == 1
+            and row["nodeExit"] == 1
+            and not {"login-state-ready", "loginReturned"}.intersection(names)
+            and not any(c["api"] == "H020" for c in calls),
+            "Login proceeded despite persistent resource failure",
+        )
+        if case == "login-guard":
+            require(
+                row["state"] == "failed"
+                and row["nodeOutput"] is True
+                and (row.get("failure"), row.get("line"), row.get("reason")) == ("login", 97, "timeout")
+                and "uncaught" not in row["clues"],
+                "Guard did not preserve the login error",
+            )
+        else:
+            require(
+                row["state"] == "timeout"
+                and row["nodeOutput"] is False
+                and {"uncaught", "timeout"} <= set(row["clues"]),
+                "Missing original timeout",
+            )
+    else:
+        require(
+            row["state"] == "passed"
+            and row["nodeOutput"] is True
+            and "login-state-ready" in names
+            and names[-1] == "loginReturned"
+            and sum(c["api"] == "H020" for c in calls) == 1
+            and calls[-1]["api"] == "H020"
+            and calls[-1].get("status") == 200
+            and "failed" not in calls[-1]
+            and tuple(row["checks"]) == login_origin.main.expected()["report"],
+            "Missing successful login observations",
+        )
+
+
+def review(folder, row, mode):
     trace = folder / "private" / ("C-" + row["case"] + "-chromium-touch.trace")
     events = trace.with_suffix(".trace.states")
     require(
@@ -101,18 +163,24 @@ def review(folder, row):
     )
     calls = network(read(trace))
     points = states(events.read_text().splitlines())
-    names = [tag for _, tag in points]
-    if row["state"] == "passed":
-        require(
-            "login-state-ready" in names
-            and names[-1] == "loginReturned"
-            and calls[-1]["api"] == "H020"
-            and calls[-1].get("status") == 200
-            and row["nodeOutput"]
-            and len(row["checks"]) == 8,
-            "Missing successful login observations",
-        )
+    validate(mode, row, calls, points)
     return dict(**row, calls=calls, marks=points, marksSha256=digest(events))
+
+
+def check_tools(name, meta):
+    old = name == "loss" and (meta["attempt"], meta["source"], meta["journal"]) == (
+        "bf8422f8e82644988857acb1f406891a",
+        "749ce7bc13f770b1965945e4c3f560cc48167ddf53a47399a3c0737fee473a86",
+        "a8c3fc62c73e6f8bf943cdf216783b1210fa28b3a7cafe492e202789f5b2c843",
+    )
+    hooks = [login_origin] if name == "run" else [login_origin, marker]
+    if name in ("loss", "recorded") and not old:
+        hooks.append(loss)
+    if old:
+        require(Path(loss.__file__).name not in meta["tools"], "Do not backfill the first run")
+    for hook in hooks:
+        path = Path(hook.__file__)
+        require(meta["tools"].get(path.name) == digest(path), "Different hook or missing entry")
 
 
 def frames(matrix, base, original):
@@ -131,22 +199,19 @@ def frames(matrix, base, original):
         meta = source["attempts"]["C"]
         require(meta["attempt"] not in seen, "Duplicate attempt")
         seen.add(meta["attempt"])
-        hooks = [login_origin] if name == "run" else [login_origin, marker]
-        if name == "recorded":
-            hooks.append(loss)
-        for hook in hooks:
-            path = Path(hook.__file__)
-            require(meta["tools"].get(path.name) == digest(path), "Different hook or missing entry")
+        check_tools(name, meta)
         pilot, *rows = map(json.loads, files["paired.jsonl"].splitlines())
         require(
             pilot["case"] == "clients"
+            and pilot["state"] == "passed"
+            and tuple(pilot["checks"]) == login_origin.main.expected()["clients"]
             and [r["case"] for r in rows] == driver.JOBS["C"]
             and all(
                 (r["group"], r["engine"], r["view"]) == ("C", "chromium", "touch") for r in [pilot, *rows]
             ),
             "Changed inputs",
         )
-        attempts[name] = dict(meta=meta, pilot=pilot, observations=[review(folder, r) for r in rows])
+        attempts[name] = dict(meta=meta, pilot=pilot, observations=[review(folder, r, name) for r in rows])
     return dict(source=fixed, pins=pins, initial=historical(original, fixed["run"]), attempts=attempts)
 
 

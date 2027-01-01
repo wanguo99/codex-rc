@@ -7,6 +7,51 @@ from order_023_seen_results import read
 
 
 class LoginOriginTest(unittest.TestCase):
+    def test_failure_after_login_headers_or_second_post(self):
+        case = read(results.ARCHIVE)["attempts"]["run"]["observations"][0]
+        trace = [
+            [1, 1, "request", 1, "H027"],
+            [2, 1, "request", 2, "H028"],
+            [3, 1, "request", 3, "H020"],
+            [4, 1, "response", 3, 200],
+            [5, 1, "request", 4, "H027"],
+        ]
+        for late in ([6, 1, "failed", 3], [6, 1, "request", 5, "H020"]):
+            with self.subTest(event=late), self.assertRaises(ValueError):
+                results.validate("run", case, results.network([*trace, late]), case["marks"])
+
+    def test_missing_entry_is_historical_only(self):
+        modes = read(results.ARCHIVE)["attempts"]
+        old = modes["loss"]["meta"]
+        results.check_tools("loss", old)
+        for key in ("source", "attempt", "journal"):
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                results.check_tools("loss", old | {key: "0" * len(old[key])})
+        with self.assertRaises(ValueError):
+            results.check_tools("loss", old | {"tools": modes["recorded"]["meta"]["tools"]})
+        results.check_tools("loss", modes["recorded"]["meta"])
+
+    def test_fault_injection_cannot_silently_miss(self):
+        modes = read(results.ARCHIVE)["attempts"]
+        for name, item in modes.items():
+            for row in item["observations"]:
+                calls, marks = row["calls"], row["marks"]
+                results.validate(name, row, calls, marks)
+                for tag in {event for _, event in marks if event.startswith("cut")}:
+                    with self.subTest(name=name, tag=tag), self.assertRaises(ValueError):
+                        results.validate(name, row, calls, [m for m in marks if m[1] != tag])
+                if row["checks"]:
+                    with self.assertRaises(ValueError):
+                        results.validate(name, row | {"checks": row["checks"][::-1]}, calls, marks)
+                else:
+                    with self.assertRaises(ValueError):
+                        results.validate(name, row | {"nodeOutput": not row["nodeOutput"]}, calls, marks)
+                    with self.assertRaises(ValueError):
+                        results.validate(name, row, [*calls, dict(api="H020")], marks)
+                    if row["case"] == "login-guard":
+                        with self.assertRaises(ValueError):
+                            results.validate(name, row | {"line": 98}, calls, marks)
+
     def test_unidentified_or_private_fields_are_rejected(self):
         for event in ("free-text", "begin", "login-state-ready extra"):
             with self.assertRaises(ValueError):
