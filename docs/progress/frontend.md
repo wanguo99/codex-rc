@@ -1,6 +1,14 @@
 # 前端重构进度与专项验证
 
-## 2027-01-01 · 023 后的新版前端候选
+## 2027-01-01 · 交付联调的新版前端 952f45a8
+
+[产品与两份单文件](https://github.com/wanguo99/codex-rc/commit/952f45a8bbd427c349880fcb5db3833b169d740c)已合入主线 [2ab97024](main-023.md)，[测试脚本 7c4a4cc2](https://github.com/wanguo99/codex-rc/commit/7c4a4cc2920620dfca1c40301699d59e27944de5)用于复核。最后的文档提交仅用于交接。新增修订覆盖额度首发限频与明确拒绝、同版策略提示、登录恢复与手动重连、待答预检、已读时序、用户主动续页、Goal 预检及非法批次状态。
+
+同一 Python 构建的 A/B 单文件通过隔离整包测试。另测 A → B → A 回退，设置与身份保持。新版增量 Chromium、Firefox、WebKit 各 44/44，Firefox 双截断 2/2，预算 46 项通过。旧版本失败及独立诊断条件见[023 台账](frontend-023.md)。建议独立联调先评估 B。保留 A 回退，暂不正式替换。上传重送、历史首屏中断、真机、授权 SSH 与长稳仍需复验。
+
+[构建摘要与回退](frontend-017-delivery.md) · [体积和目录对照](frontend-017-performance.md) · [清单引用范围](frontend-017-coverage.md)
+
+## 2027-01-01 · 023 首轮历史候选 b9f85042
 
 [产品 b9f85042](https://github.com/wanguo99/codex-rc/commit/b9f85042bd338a6647d2d20e02f21dc5dbc9d3d4) 已单向合入主线 `100b6b2e`。INT-060 由同一次读取共用一次重试，排队后从首发计时。INT-100 收到当前身份的额度 401 即撤下旧值。INT-104、FE13-I114 保留同版保存拒绝。Firefox 双截断 2/2，三引擎增量各 43/43，构建预算 46 项及隔离升级回退通过。
 

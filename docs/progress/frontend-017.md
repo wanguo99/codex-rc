@@ -2,7 +2,9 @@
 
 2027-01-01 · [分支进度](frontend.md) · [78e1ad2e 交付与复验](frontend-017-delivery.md) · [32 项原始问题与接口](frontend-017.tsv) · [确认规则](https://github.com/wanguo99/codex-rc/blob/468e1543/docs/issues/017-decisions.md)
 
-当前产品为 `78e1ad2e`，配对测试脚本为 `f37e0895`。本页保留上一轮 `5e171cf3` 及各次实验的原始输入与结果，末节补充 022 双端异常报告。新增缺口与服务配对见[增量复核](frontend-017-followup.md)。当前短测与历史长测分列在[交付复核](frontend-017-delivery.md)和[性能记录](frontend-017-performance.md)。
+当前交接使用[新版产品 952f45a8 与同源回退输入](frontend-017-delivery.md)，新增问题及专项见[023 台账](frontend-023.md)。以下为历史记录。
+
+022 后产品为 `78e1ad2e`，配对测试脚本为 `f37e0895`。本页保留上一轮 `5e171cf3` 及各次实验的原始输入与结果，末节补充 022 双端异常报告。新增缺口与服务配对见[增量复核](frontend-017-followup.md)。当前短测与历史长测分列在[交付复核](frontend-017-delivery.md)和[性能记录](frontend-017-performance.md)。
 
 ## 起点
 

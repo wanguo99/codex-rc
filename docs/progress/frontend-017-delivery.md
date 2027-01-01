@@ -1,6 +1,38 @@
 # 联调 017 新版前端交付复核
 
-## 2027-01-01 · 023 后的固定候选
+## 2027-01-01 · 交联调的固定候选 952f45a8
+
+**建议优先复验 B，保留 A 回退。** 同版 Python 下的本地评估已完成。正式替换仍需独立联调裁定。C、D 留给 Rust 后端配对。未部署、未切换服务、未改版本。
+
+|用途|固定输入|
+|---|---|
+|主线交接和清单|[2ab9702431b708f46ea636a9225fc4d8af698f6a](https://github.com/wanguo99/codex-rc/commit/2ab9702431b708f46ea636a9225fc4d8af698f6a)，含原版产品 `53cfda7d` 与排序测试 `2063b727`|
+|前端分支最后一次单向合并|[cd8dee62e15198539cdd23646acfcd24e8598331](https://github.com/wanguo99/codex-rc/commit/cd8dee62e15198539cdd23646acfcd24e8598331)|
+|A、B 实际构建提交|[952f45a8bbd427c349880fcb5db3833b169d740c](https://github.com/wanguo99/codex-rc/commit/952f45a8bbd427c349880fcb5db3833b169d740c)|
+|FE13 定位与配对脚本|[7c4a4cc2920620dfca1c40301699d59e27944de5](https://github.com/wanguo99/codex-rc/commit/7c4a4cc2920620dfca1c40301699d59e27944de5)，包含先前 W10-019 及双端脚本|
+|联调 019/023 判据|[13c9bd2d52bb442e0b2830f7b58d2ea52715f874](https://github.com/wanguo99/codex-rc/commit/13c9bd2d52bb442e0b2830f7b58d2ea52715f874)|
+|Rust 参考|[88d696373509d1313266deb1576d411cc8147d1c](https://github.com/wanguo99/codex-rc/commit/88d696373509d1313266deb1576d411cc8147d1c)，仅只读核对|
+
+交接文档提交只供阅读。两个构建从同一干净提交执行，快照 `fd87824fd85681cfb3135b533962719f69e6576124f02b4a93b3f3c28ec11d9b`，Python 树 `995db587c0f44a1c87b8b8eaa34eb324f61801f4`，新版源码树 `1a40ffa4bbd8cceb9a7620ad9d667b4408625771`。已核对 Devtool 摘要，分别运行 `OFFLINE=1 ./devtool build test-integration -b config-origin-backend-origin-frontend --jobs 4` 和对应的 `config-origin-backend-rust-frontend`。A 组初次命令自动审核超时，未进入构建，重新运行通过。
+
+|Linux x64|A 原版 Web + Python|B 新版 Web + Python|
+|---|---|---|
+|运行号|`20270101T031807Z-8bd8462283344fd88285524aca4ce3ab`|`20270101T031621Z-2ebbe171158f453b95fc72124da3246f`|
+|前端 Git 树|`1500aaf849b2cdc49ebf91ff8fd0fd83dd8b7234`|`6aa06abad1a765f0e6ff3e2724e45059fff5a521`|
+|单文件字节|`48894488`|`48962696`|
+|单文件 SHA-256|`4767006177eb99f2de19585cf1bcbe576647ebe2b90d1805f223d0f4186802ef`|`1152f2b46c74632e4791d1910c14baabc3bb34386de3794a53eb0e410c492447`|
+|内嵌前端清单 SHA-256|`30cf8325f77d61db6e2c3dd75cf965041f19b9c84a52649c4f23bd1062130626`|`278ef5c2757b01a229fe30f7ceda453f5eec3afc058e8149eee87e03731cb472`|
+|FE13 公开资源 SHA-256|`e5140e4c50c96bb88d750ce447753b815b2d4b61a2340eee3bc883e39664a2e8`|`0b2ca8faac27364b5d595ae13ac89f64c8af98c142cf42cb8680f52fbae47834`|
+|FE13 压缩资源 SHA-256|`08f95219a257461d50de4dd5586d38b2579be43d6c94d710657d2c9349078c67`|`d9fe324ca986689f361038a3972acf14a4cc9151a695b8adf658c6ebfa5d5ddc`|
+|公开、br、gzip|105、58、58|116、85、85|
+
+两组各通过两项合成传输测试、单文件首次启动、HTTPS/WSS、改密和重启。HTTPS 资源 A 221 件、B 286 件，含压缩副本，与 `fe13_lab.py` 独立准备的 dist 逐件一致。原版实验目录使用主线交接点，新版实验目录使用产品提交。两组资源树及 Python 已按 Git 树复核。
+
+另在一个临时 Python 安装用 `fe13_web_switch.py` 实测 A → B → A。同一账号、数据库、浏览器上下文与回环端口。入口依次为 `index-rqST8JM9.js`、`index-JytrUEXo.js` 和原入口，设置修订 0、1、2，WSS 累计 2、4、6。三步均无页面错误、外域请求、私有缓存项或旧文件混用。此项验证静态工作台切换，单文件进程各自启动另测。
+
+[本轮问题与分工](frontend-023.md) · [体积和目录帧耗时](frontend-017-performance.md) · [清单引用](frontend-017-coverage.md) · [主线交接](main-023.md)
+
+## 2027-01-01 · 023 首轮历史对照，Python 100b6b2e
 
 **优先独立复验 B，暂缓正式替换。** 先核对 A 与 B 的共用 Python 和各自页面，再单独评估 C/D。产品为 `b9f85042bd338a6647d2d20e02f21dc5dbc9d3d4`，脚本定位补充为 `5fefd119e21bb0ce01e4bc4053b10bd0500cfce8`。联调请使用配对脚本提交 `f9c0abe490f156cd6f5dba6621a155f1e4f9739d`，已包含定位补充和 [W10-019 过滤断言](frontend-017-followup.md)。交接文档提交只用于查阅。前端树 `ea9d116827c9409909306d4e3db0da33445b4d7d`，源码树 `7be394a7702efea9fe38fab7614389083e61830c`。[问题台账](frontend-023.md)记录中间候选、首败与后端差异。
 
