@@ -1,5 +1,7 @@
 # 023 · B、D 修复专项
 
+[017～023 按组去重的覆盖复算与编号查询](coverage-review.md)
+
 [第一阶段交接评估](assessment.md) · [问题复验与未执行范围](../../issues/018-review.md#023-补验) · [覆盖与协议对照](../../comparison/023/README.md)
 
 2027-01-01 · [固定来源](../../../integration/batches/023.json) · [来源树及工具链](versions.json) · [冻结校验](freeze.json) · [022 首败](../022/README.md)

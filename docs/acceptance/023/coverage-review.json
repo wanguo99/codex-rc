@@ -1,0 +1,741 @@
+{
+  "attempts018to023": 157,
+  "batches": {
+    "017": {
+      "active": 7152,
+      "allIndexedGroups": 1678,
+      "batch": "885c89fee5e7455da4dad41d611eb751",
+      "features": 1442,
+      "groups": {
+        "A": {
+          "F": {
+            "absent": 1438,
+            "excessReferences": 36,
+            "indirect": 671,
+            "mixed": 0,
+            "noReference": 767,
+            "partial": 4,
+            "references": 40,
+            "repeatedIDs": 4,
+            "stopped": 0
+          },
+          "W": {
+            "absent": 3873,
+            "alsoLastAffected": 154,
+            "excessReferences": 19218,
+            "missingR1": 649,
+            "mixed": 4,
+            "pairedSubtotal": 1077,
+            "partial": 3279,
+            "references": 22497,
+            "repeatedIDs": 3245,
+            "stopped": 10
+          },
+          "archive": {
+            "last": {
+              "failed": 298,
+              "observed": 2258
+            },
+            "retriesRecovered": 13
+          },
+          "pairedStates": {
+            "未通过": 111,
+            "通过": 958
+          }
+        },
+        "B": {
+          "F": {
+            "absent": 1438,
+            "excessReferences": 44,
+            "indirect": 712,
+            "mixed": 0,
+            "noReference": 726,
+            "partial": 4,
+            "references": 48,
+            "repeatedIDs": 4,
+            "stopped": 0
+          },
+          "W": {
+            "absent": 3599,
+            "alsoLastAffected": 77,
+            "excessReferences": 20499,
+            "missingR1": 606,
+            "mixed": 0,
+            "pairedSubtotal": 1096,
+            "partial": 3553,
+            "references": 24052,
+            "repeatedIDs": 3527,
+            "stopped": 2
+          },
+          "archive": {
+            "last": {
+              "failed": 126,
+              "observed": 2430
+            },
+            "retriesRecovered": 8
+          },
+          "pairedStates": {
+            "未通过": 19,
+            "通过": 1026
+          }
+        },
+        "C": {
+          "F": {
+            "absent": 1438,
+            "excessReferences": 44,
+            "indirect": 418,
+            "mixed": 0,
+            "noReference": 1020,
+            "partial": 4,
+            "references": 48,
+            "repeatedIDs": 4,
+            "stopped": 0
+          },
+          "W": {
+            "absent": 5452,
+            "alsoLastAffected": 569,
+            "excessReferences": 8631,
+            "missingR1": 812,
+            "mixed": 11,
+            "pairedSubtotal": 1089,
+            "partial": 1700,
+            "references": 10331,
+            "repeatedIDs": 1690,
+            "stopped": 15
+          },
+          "archive": {
+            "last": {
+              "failed": 1675,
+              "observed": 608
+            },
+            "retriesRecovered": 5
+          },
+          "pairedStates": {
+            "未通过": 117,
+            "通过": 955
+          }
+        },
+        "D": {
+          "F": {
+            "absent": 1438,
+            "excessReferences": 44,
+            "indirect": 427,
+            "mixed": 0,
+            "noReference": 1011,
+            "partial": 4,
+            "references": 48,
+            "repeatedIDs": 4,
+            "stopped": 0
+          },
+          "W": {
+            "absent": 5413,
+            "alsoLastAffected": 556,
+            "excessReferences": 8946,
+            "missingR1": 796,
+            "mixed": 5,
+            "pairedSubtotal": 1095,
+            "partial": 1739,
+            "references": 10685,
+            "repeatedIDs": 1737,
+            "stopped": 7
+          },
+          "archive": {
+            "last": {
+              "failed": 1620,
+              "observed": 663
+            },
+            "retriesRecovered": 7
+          },
+          "pairedStates": {
+            "未通过": 53,
+            "通过": 1011
+          }
+        }
+      },
+      "index": "8c08edc1ab68d872e90f886c5bcde5b1c12441fdc7f6a602a83229059b17486e",
+      "main": "e1f4650e88d3329a648770afbcdfcc199861134f",
+      "noIndexedGroup": 3578,
+      "retired": 6
+    },
+    "018": {
+      "active": 7152,
+      "allIndexedGroups": 339,
+      "batch": "6a8307a74bd44900a0c20c5c0cc4cd73",
+      "features": 1442,
+      "groups": {
+        "A": {
+          "F": {
+            "absent": 1438,
+            "excessReferences": 20,
+            "indirect": 153,
+            "mixed": 0,
+            "noReference": 1285,
+            "partial": 4,
+            "references": 24,
+            "repeatedIDs": 4,
+            "stopped": 0
+          },
+          "W": {
+            "absent": 6794,
+            "excessReferences": 941,
+            "missingR1": 1025,
+            "mixed": 3,
+            "partial": 358,
+            "references": 1299,
+            "repeatedIDs": 172,
+            "stopped": 5
+          },
+          "pairedStates": {
+            "extra-check-failed": 2,
+            "failed": 17,
+            "not-run": 3,
+            "passed": 264,
+            "tool-error": 1
+          }
+        },
+        "B": {
+          "F": {
+            "absent": 1438,
+            "excessReferences": 28,
+            "indirect": 182,
+            "mixed": 0,
+            "noReference": 1256,
+            "partial": 4,
+            "references": 32,
+            "repeatedIDs": 4,
+            "stopped": 0
+          },
+          "W": {
+            "absent": 6748,
+            "excessReferences": 884,
+            "missingR1": 1001,
+            "mixed": 0,
+            "partial": 404,
+            "references": 1288,
+            "repeatedIDs": 206,
+            "stopped": 0
+          },
+          "pairedStates": {
+            "not-run": 12,
+            "passed": 227
+          }
+        },
+        "C": {
+          "F": {
+            "absent": 1442,
+            "excessReferences": 0,
+            "indirect": 163,
+            "mixed": 0,
+            "noReference": 1279,
+            "partial": 0,
+            "references": 0,
+            "repeatedIDs": 0,
+            "stopped": 0
+          },
+          "W": {
+            "absent": 6773,
+            "excessReferences": 1493,
+            "missingR1": 1025,
+            "mixed": 6,
+            "partial": 379,
+            "references": 1872,
+            "repeatedIDs": 199,
+            "stopped": 7
+          },
+          "pairedStates": {
+            "extra-check-failed": 2,
+            "failed": 26,
+            "no-report": 1,
+            "not-run": 6,
+            "passed": 341,
+            "timeout": 1
+          }
+        },
+        "D": {
+          "F": {
+            "absent": 1442,
+            "excessReferences": 0,
+            "indirect": 178,
+            "mixed": 0,
+            "noReference": 1264,
+            "partial": 0,
+            "references": 0,
+            "repeatedIDs": 0,
+            "stopped": 0
+          },
+          "W": {
+            "absent": 6741,
+            "excessReferences": 1385,
+            "missingR1": 1001,
+            "mixed": 1,
+            "partial": 411,
+            "references": 1796,
+            "repeatedIDs": 224,
+            "stopped": 1
+          },
+          "pairedStates": {
+            "failed": 13,
+            "not-run": 12,
+            "passed": 284
+          }
+        }
+      },
+      "index": "f395ae0d187a67a2ed4536b112036083338c34c246a8aec32d8552b91f14d014",
+      "main": "69cb0b49e2230e78218e8c73926cf8b380e8880d",
+      "noIndexedGroup": 6714,
+      "retired": 6
+    },
+    "019": {
+      "active": 7152,
+      "allIndexedGroups": 34,
+      "batch": "ff23fea8d6d2488abcb3e72a2455af0f",
+      "features": 1442,
+      "groups": {
+        "A": {
+          "F": {
+            "absent": 1438,
+            "excessReferences": 32,
+            "indirect": 84,
+            "mixed": 1,
+            "noReference": 1354,
+            "partial": 4,
+            "references": 36,
+            "repeatedIDs": 4,
+            "stopped": 1
+          },
+          "W": {
+            "absent": 6974,
+            "excessReferences": 509,
+            "missingR1": 1041,
+            "mixed": 2,
+            "partial": 178,
+            "references": 687,
+            "repeatedIDs": 151,
+            "stopped": 2
+          },
+          "pairedStates": {
+            "failed": 24,
+            "not-run": 5,
+            "passed": 111,
+            "tool-error": 1
+          }
+        },
+        "B": {
+          "F": {
+            "absent": 1438,
+            "excessReferences": 36,
+            "indirect": 20,
+            "mixed": 1,
+            "noReference": 1418,
+            "partial": 4,
+            "references": 40,
+            "repeatedIDs": 4,
+            "stopped": 1
+          },
+          "W": {
+            "absent": 7115,
+            "excessReferences": 163,
+            "missingR1": 1088,
+            "mixed": 0,
+            "partial": 37,
+            "references": 200,
+            "repeatedIDs": 37,
+            "stopped": 0
+          },
+          "pairedStates": {
+            "extra-check-failed": 2,
+            "failed": 12,
+            "not-run": 6,
+            "passed": 48
+          }
+        },
+        "C": {
+          "F": {
+            "absent": 1442,
+            "excessReferences": 0,
+            "indirect": 84,
+            "mixed": 0,
+            "noReference": 1358,
+            "partial": 0,
+            "references": 0,
+            "repeatedIDs": 0,
+            "stopped": 0
+          },
+          "W": {
+            "absent": 6975,
+            "excessReferences": 443,
+            "missingR1": 1041,
+            "mixed": 3,
+            "partial": 177,
+            "references": 620,
+            "repeatedIDs": 147,
+            "stopped": 3
+          },
+          "pairedStates": {
+            "failed": 9,
+            "not-run": 2,
+            "passed": 88
+          }
+        },
+        "D": {
+          "F": {
+            "absent": 1442,
+            "excessReferences": 0,
+            "indirect": 19,
+            "mixed": 0,
+            "noReference": 1423,
+            "partial": 0,
+            "references": 0,
+            "repeatedIDs": 0,
+            "stopped": 0
+          },
+          "W": {
+            "absent": 7118,
+            "excessReferences": 80,
+            "missingR1": 1088,
+            "mixed": 0,
+            "partial": 34,
+            "references": 114,
+            "repeatedIDs": 34,
+            "stopped": 0
+          },
+          "pairedStates": {
+            "failed": 2,
+            "passed": 20
+          }
+        }
+      },
+      "index": "fa5628308231d0a58e85d6cad24903a83a24067694715a3f6753773fd24bc575",
+      "main": "100b6b2e1348b8da89b2a4f709374295dc417a88",
+      "noIndexedGroup": 6972,
+      "retired": 6
+    },
+    "020": {
+      "active": 7152,
+      "allIndexedGroups": 13,
+      "batch": "cda4dd671ada4b799e89c3216c15704a",
+      "features": 1442,
+      "groups": {
+        "B": {
+          "F": {
+            "absent": 1442,
+            "excessReferences": 0,
+            "indirect": 10,
+            "mixed": 0,
+            "noReference": 1432,
+            "partial": 0,
+            "references": 0,
+            "repeatedIDs": 0,
+            "stopped": 0
+          },
+          "W": {
+            "absent": 7139,
+            "excessReferences": 61,
+            "missingR1": 1088,
+            "mixed": 0,
+            "partial": 13,
+            "references": 74,
+            "repeatedIDs": 11,
+            "stopped": 0
+          },
+          "pairedStates": {
+            "passed": 16
+          }
+        },
+        "D": {
+          "F": {
+            "absent": 1442,
+            "excessReferences": 0,
+            "indirect": 10,
+            "mixed": 0,
+            "noReference": 1432,
+            "partial": 0,
+            "references": 0,
+            "repeatedIDs": 0,
+            "stopped": 0
+          },
+          "W": {
+            "absent": 7139,
+            "excessReferences": 61,
+            "missingR1": 1088,
+            "mixed": 0,
+            "partial": 13,
+            "references": 74,
+            "repeatedIDs": 11,
+            "stopped": 0
+          },
+          "pairedStates": {
+            "passed": 16
+          }
+        }
+      },
+      "index": "489f90cec0c534f15d0be2e00f4d3cb9ab4c5aded9bf22737b2802e0a5d8418d",
+      "main": "100b6b2e1348b8da89b2a4f709374295dc417a88",
+      "noIndexedGroup": 7139,
+      "retired": 6
+    },
+    "021": {
+      "active": 7152,
+      "allIndexedGroups": 22,
+      "batch": "3f271fe1055a4476a0ba22fd4f73f9f6",
+      "features": 1442,
+      "groups": {
+        "B": {
+          "F": {
+            "absent": 1442,
+            "excessReferences": 0,
+            "indirect": 15,
+            "mixed": 0,
+            "noReference": 1427,
+            "partial": 0,
+            "references": 0,
+            "repeatedIDs": 0,
+            "stopped": 0
+          },
+          "W": {
+            "absent": 7130,
+            "excessReferences": 14,
+            "missingR1": 1090,
+            "mixed": 0,
+            "partial": 22,
+            "references": 36,
+            "repeatedIDs": 14,
+            "stopped": 0
+          },
+          "pairedStates": {
+            "no-report": 8,
+            "not-run": 8,
+            "passed": 8
+          }
+        },
+        "D": {
+          "F": {
+            "absent": 1442,
+            "excessReferences": 0,
+            "indirect": 15,
+            "mixed": 0,
+            "noReference": 1427,
+            "partial": 0,
+            "references": 0,
+            "repeatedIDs": 0,
+            "stopped": 0
+          },
+          "W": {
+            "absent": 7130,
+            "excessReferences": 14,
+            "missingR1": 1090,
+            "mixed": 0,
+            "partial": 22,
+            "references": 36,
+            "repeatedIDs": 14,
+            "stopped": 0
+          },
+          "pairedStates": {
+            "no-report": 8,
+            "not-run": 8,
+            "passed": 8
+          }
+        }
+      },
+      "index": "dcbc478cb7779d80b0df0403b03c66fa55e571982a7dbebae4c9912bb8be6f02",
+      "main": "100b6b2e1348b8da89b2a4f709374295dc417a88",
+      "noIndexedGroup": 7130,
+      "retired": 6
+    },
+    "022": {
+      "active": 7152,
+      "allIndexedGroups": 27,
+      "batch": "2b450a0e0c374e45ac153ccc2fc7f278",
+      "features": 1442,
+      "groups": {
+        "A": {
+          "F": {
+            "absent": 1442,
+            "excessReferences": 0,
+            "indirect": 18,
+            "mixed": 0,
+            "noReference": 1424,
+            "partial": 0,
+            "references": 0,
+            "repeatedIDs": 0,
+            "stopped": 0
+          },
+          "W": {
+            "absent": 7125,
+            "excessReferences": 19,
+            "missingR1": 1090,
+            "mixed": 0,
+            "partial": 27,
+            "references": 46,
+            "repeatedIDs": 19,
+            "stopped": 0
+          },
+          "pairedStates": {
+            "passed": 10
+          }
+        },
+        "B": {
+          "F": {
+            "absent": 1442,
+            "excessReferences": 0,
+            "indirect": 66,
+            "mixed": 0,
+            "noReference": 1376,
+            "partial": 0,
+            "references": 0,
+            "repeatedIDs": 0,
+            "stopped": 0
+          },
+          "W": {
+            "absent": 7023,
+            "excessReferences": 155,
+            "missingR1": 1085,
+            "mixed": 0,
+            "partial": 129,
+            "references": 284,
+            "repeatedIDs": 88,
+            "stopped": 0
+          },
+          "pairedStates": {
+            "no-report": 1,
+            "not-run": 8,
+            "passed": 37
+          }
+        },
+        "C": {
+          "F": {
+            "absent": 1442,
+            "excessReferences": 0,
+            "indirect": 21,
+            "mixed": 0,
+            "noReference": 1421,
+            "partial": 0,
+            "references": 0,
+            "repeatedIDs": 0,
+            "stopped": 0
+          },
+          "W": {
+            "absent": 7112,
+            "excessReferences": 46,
+            "missingR1": 1090,
+            "mixed": 0,
+            "partial": 40,
+            "references": 86,
+            "repeatedIDs": 32,
+            "stopped": 0
+          },
+          "pairedStates": {
+            "passed": 14
+          }
+        },
+        "D": {
+          "F": {
+            "absent": 1442,
+            "excessReferences": 0,
+            "indirect": 21,
+            "mixed": 0,
+            "noReference": 1421,
+            "partial": 0,
+            "references": 0,
+            "repeatedIDs": 0,
+            "stopped": 0
+          },
+          "W": {
+            "absent": 7112,
+            "excessReferences": 30,
+            "missingR1": 1090,
+            "mixed": 0,
+            "partial": 40,
+            "references": 70,
+            "repeatedIDs": 21,
+            "stopped": 0
+          },
+          "pairedStates": {
+            "passed": 13,
+            "timeout": 1
+          }
+        }
+      },
+      "index": "ba6801983898a56d6035558041318ade561095f90aab07a7012fea9b84ae1ebe",
+      "main": "100b6b2e1348b8da89b2a4f709374295dc417a88",
+      "noIndexedGroup": 7023,
+      "retired": 6
+    },
+    "023": {
+      "active": 7152,
+      "allIndexedGroups": 19,
+      "batch": "9c1010a622fe47028f65f421caf1ce2a",
+      "features": 1442,
+      "groups": {
+        "B": {
+          "F": {
+            "absent": 1442,
+            "excessReferences": 0,
+            "indirect": 22,
+            "mixed": 0,
+            "noReference": 1420,
+            "partial": 0,
+            "references": 0,
+            "repeatedIDs": 0,
+            "stopped": 0
+          },
+          "W": {
+            "absent": 7133,
+            "excessReferences": 7,
+            "missingR1": 1090,
+            "mixed": 0,
+            "partial": 19,
+            "references": 26,
+            "repeatedIDs": 7,
+            "stopped": 0
+          },
+          "pairedStates": {
+            "passed": 4
+          }
+        },
+        "D": {
+          "F": {
+            "absent": 1442,
+            "excessReferences": 0,
+            "indirect": 22,
+            "mixed": 0,
+            "noReference": 1420,
+            "partial": 0,
+            "references": 0,
+            "repeatedIDs": 0,
+            "stopped": 0
+          },
+          "W": {
+            "absent": 7133,
+            "excessReferences": 7,
+            "missingR1": 1090,
+            "mixed": 0,
+            "partial": 19,
+            "references": 26,
+            "repeatedIDs": 7,
+            "stopped": 0
+          },
+          "pairedStates": {
+            "passed": 4
+          }
+        }
+      },
+      "index": "f28e0378d984a4f9e854fce31a90d55d6cf37c1f7beb4d739d84b82eb87d4379",
+      "main": "100b6b2e1348b8da89b2a4f709374295dc417a88",
+      "noIndexedGroup": 7133,
+      "retired": 6
+    }
+  },
+  "fullCredits": 0,
+  "passedRows018to023": 1513,
+  "repeatedUntaggedLogs": [
+    [
+      "018/upload-paths-C#9",
+      "018/upload-paths-repeat#3"
+    ],
+    [
+      "018/upload-paths-D#8",
+      "018/upload-paths-repeat#5"
+    ]
+  ]
+}
