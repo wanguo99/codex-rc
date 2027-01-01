@@ -34,6 +34,10 @@ class LedgerTests(unittest.TestCase):
             (2, 8, "019/../017/README.md"),
             (3, 9, "关闭"),
             (7, 3, "unknown"),
+            (-4, 2, "AB"),
+            (-3, 8, "022/README.md"),
+            (-2, 8, "023/../022/README.md"),
+            (-1, 2, "CD"),
         ]:
             with self.subTest(field=field), self.assertRaises(ValueError):
                 rows = [r.copy() for r in data]

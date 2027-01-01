@@ -63,7 +63,7 @@ def compare(row, base, index):
 
 
 def additions(new):
-    require(len(new) == 28, "Review the new issue range")
+    require(len(new) == 32, "Review the new issue range")
     allowed = {
         "main",
         "feature/rust-rc-integration",
@@ -78,8 +78,8 @@ def additions(new):
         )
         _, batch, groups, branch, _, _, _, _, refs, state, risk = row
         require(
-            batch in ("018", "019", "020", "021", "022")
-            and set(groups) <= set("BD" if batch in ("020", "021") else "ABCD")
+            batch in ("018", "019", "020", "021", "022", "023")
+            and set(groups) <= set("BD" if batch in ("020", "021", "023") else "ABCD")
             and groups == "".join(sorted(set(groups)))
             and set(branch.split("|")) <= allowed,
             "Wrong candidate or owner",
@@ -88,7 +88,7 @@ def additions(new):
         sources = refs.split("|")
         require(any(r.startswith(batch + "/") for r in sources), "Missing original batch")
         for ref in sources:
-            require(re.fullmatch(r"0(?:18|19|20|21|22)/[a-zA-Z0-9-]+\.md", ref), "Invalid finding path")
+            require(re.fullmatch(r"0(?:18|19|20|21|22|23)/[a-zA-Z0-9-]+\.md", ref), "Invalid finding path")
             existing("docs/acceptance/" + ref)
     return Counter(row[-1] for row in new)
 
