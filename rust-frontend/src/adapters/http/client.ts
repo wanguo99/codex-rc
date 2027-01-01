@@ -274,6 +274,13 @@ export async function request<T>(
       }
       checkReplyScope()
       if (signal?.aborted && readOnly) throw signal.reason
+      // A current H064 denial invalidates the displayed quota even if its
+      // body is interrupted. Never wait for JSON to recheck this login.
+      if (quotaRead && response.status === 401 && expectedDevice) {
+        void response.body?.cancel().catch(() => {})
+        window.dispatchEvent(new Event(AUTH_EXPIRED))
+        throw new ApiError(LOGIN_CHANGED, 401)
+      }
       // A 503 already invalidates H091. Do not wait for a stalled body
       // or let transport retries keep a stale approval on screen.
       if (method === 'GET' && response.status === 503 && path.endsWith('/interactions')) {
