@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url'
 import { computed, createSSRApp, effectScope, nextTick, ref } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import { createServer } from 'vite'
+import { quotaReadTests } from './quota-reads.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const vite = await createServer({
@@ -44,6 +45,7 @@ const { ApiV2Adapter } = await vite.ssrLoadModule('/src/adapters/apiV2.ts')
 const { terminalResumeCommand } = await vite.ssrLoadModule('/src/terminalResume.ts')
 const { directoryPath, directoryName } = await vite.ssrLoadModule('/src/sessionGroups.ts')
 const { useSessionDrafts } = await vite.ssrLoadModule('/src/workspace/draftsStore.ts')
+await quotaReadTests(vite)
 
 const east = { target: 'east', epoch: 'first' }
 const west = { target: 'west', epoch: 'first' }

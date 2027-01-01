@@ -379,8 +379,12 @@ export function useTranscriptReader(
     void nextTick(() => {
       const view = chat.value
       if (!view || !current(scope, signal) || movement !== initialMovement) return
-      if (following.value) pinTail(view)
-      else if (align(view)) rememberGeometry(view)
+      if (following.value) {
+        pinTail(view)
+        // When history won the race, the pending bookmark read yields to
+        // this verified snapshot. Only the visible, current tail counts.
+        if (historyRead.value && visible() && view.clientHeight && atLatest()) onSeen(scope)
+      } else if (align(view)) rememberGeometry(view)
     })
   }
   // Keep the first verified account while settings are missing or unavailable.
@@ -514,7 +518,8 @@ export function useTranscriptReader(
     busy.value = false
   }
 
-  function reset() {
+  function reset(denied = false) {
+    if (denied) lifetime.abort()
     flushPosition()
     warm = false
     inputVerified.value = false
@@ -612,7 +617,7 @@ export function useTranscriptReader(
       return true
     }
     if (error.status === 403 || (opening && error.status === 404)) {
-      reset()
+      reset(true)
       forbidden(ref)
       return true
     }

@@ -169,6 +169,12 @@ function samePayload(a: unknown, b: unknown): boolean {
   )
 }
 
+export class InteractionUnavailable extends Error {
+  constructor() {
+    super('暂时无法作答，请重新核验。')
+  }
+}
+
 // No operation was dispatched. Both surfaces reload the latest snapshot
 // in their submit finalizer, without replaying the previous decision.
 export class InteractionChanged extends Error {

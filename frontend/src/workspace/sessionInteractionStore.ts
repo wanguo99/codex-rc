@@ -2,7 +2,7 @@ import { computed, reactive, ref, watch, type Ref } from 'vue'
 import type InteractionDock from '../InteractionDock.vue'
 import { type Appearance } from '../appearance'
 import type { PendingIndexSnapshot, PendingSummary, WorkspaceReadPort } from '../adapters/ports'
-import { ApiError } from '../api'
+import { ApiError, InteractionDenied } from '../api'
 import { workspaceReadReason } from './readFailure'
 import type { EnvironmentSummary } from '../domain/environment'
 import type { EnvironmentScope, EnvironmentVersions, SessionRef } from '../domain/scope'
@@ -282,7 +282,10 @@ export function useSessionInteractions(options: Options) {
       void refreshChangedPending(scope)
       return result
     } catch (error) {
-      if (responses.get(key) === state && state.state === 'submitting') responses.delete(key)
+      if (responses.get(key) === state && state.state === 'submitting') {
+        responses.delete(key)
+        if (error instanceof InteractionDenied && current()) interactionDenied(scope, error)
+      }
       throw error
     }
   }

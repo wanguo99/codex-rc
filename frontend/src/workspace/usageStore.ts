@@ -25,13 +25,9 @@ export function useUsage(read: (scope: EnvironmentScope, signal: AbortSignal) =>
   }
   function disconnected() {
     for (const entry of entries.values()) {
-      // A cancelled navigation can close the event stream during a quota
-      // read. Only interrupted reads are due on the next authorized refresh.
-      if (entry.controller) {
-        entry.controller.abort()
-        entry.controller = undefined
-        entry.attemptedAt = -Infinity
-      }
+      // Cancelling a read (including its backoff) retains the original 30 s gate.
+      entry.controller?.abort()
+      entry.controller = undefined
       entry.stale = !!entry.limits
     }
   }

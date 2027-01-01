@@ -8,6 +8,8 @@ Codex RC（Remote Control）让你继续在 Linux 或 Windows 终端使用 Codex
 
 > **当前版本为 [0.0.5](docs/releases/v0.0.5.md)。** 展开侧栏可在左上角 Codex RC 名称下查看版本号。基础共享后台接入及部分真实设备场景已验证。下载和详细验收范围见 [GitHub Releases](https://github.com/wanguo99/codex-rc/releases) 与[发布验收清单](docs/release-checklist.md)。
 
+工作台会在待答详情无法核实时暂停作答，支持手动重新核验。关于断线恢复、额度刷新与上传中断后的处理，请参阅[用户功能手册](docs/user-guide.md#异常后继续会话)。
+
 正式版服务部署使用 Linux x64 单文件，源码用于开发和构建。旧版 Windows 服务端构建已停用，Linux 服务仍可通过 SSH 接入 [Windows 目标](docs/getting-started.md#windows-原生目标)。[当前交接](docs/enterprise-refactor-work-plan.md#当前接手点) · [旧版桌面控制台记录](docs/windows-desktop.md)
 
 本开发分支保留主线的 `frontend/` 和 `backend/`。新版 Vue 工作台在 [rust-frontend/](rust-frontend/)，沿用 TypeScript 和 v2 接口。正式发行固定使用原版 Vue 和 Python。开发时用 [Devtool 选择 A 或 B](docs/progress/frontend-fe13-build16.md)。新版的适用范围与限制见[前端交付说明](docs/progress/frontend-fe13-delivery.md)，开发过程见[前端进度](docs/progress/frontend.md)和[迁移记录](docs/progress/frontend-fe13-baseline.md)。Rust 服务由独立后端分支维护。
