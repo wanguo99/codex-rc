@@ -1,5 +1,7 @@
 # 独立联调问题单
 
+[第一阶段独立评估与后续顺序](../acceptance/023/assessment.md)
+
 [023 B/D 交接](../acceptance/023/README.md) · [复验与新增 INT-096～099](018-review.md#023-补验) · [023 交互及协议对照](../comparison/023/README.md)
 
 [022 交接](../acceptance/022/README.md) · [新增 INT-089～095](018-review.md#022-补验) · [022 分组覆盖](../comparison/022/README.md)

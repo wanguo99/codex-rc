@@ -1,5 +1,7 @@
 # 023 · B、D 修复专项
 
+[第一阶段交接评估](assessment.md) · [问题复验与未执行范围](../../issues/018-review.md#023-补验) · [覆盖与协议对照](../../comparison/023/README.md)
+
 2027-01-01 · [固定来源](../../../integration/batches/023.json) · [来源树及工具链](versions.json) · [冻结校验](freeze.json) · [022 首败](../022/README.md)
 
 本次交接读取远端时，前端和 Rust 相较 022 各有 30 个文件变化。新增验证以 B、D 为限，A、C 不装配。批次 9c1010a622fe47028f65f421caf1ce2a，配置 SHA-256 为 `1d49eeb2ecb2b722dcbef20207900e481128938a1acd65b0217b21c9886e24f9`。不替换任何旧输入，不作为全量收录候选。
