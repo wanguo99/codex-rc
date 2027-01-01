@@ -1,0 +1,211 @@
+{
+  "baseline": {
+    "batch": "9c1010a622fe47028f65f421caf1ce2a",
+    "binary": "243b0598ca63346572abf8f629b37aff572571dcd84b3055b2504083032677fd",
+    "delta": "2da325d38ffebfdb13003df4c1f85576db4ff28a",
+    "files": {
+      "rust_regression.py": "d1d50d6065a21b0b23b11753cdd482614d3a50180d5f2d1e0b4aa9e4eb207ddb",
+      "rust_update_polling.mjs": "0a22ab825eed5762985af78953be4884edaa4af55d79ced246d9473b20499390",
+      "test_rust_update_polling.py": "ed11256d6af700fc23adea2a251c05e47fee03371cd8a8c43bf8d6465db1258b"
+    },
+    "inventory": "100b6b2e1348b8da89b2a4f709374295dc417a88",
+    "matrixSource": [
+      "3a2f3794280eee2d3d4c6b61a3a6de79b136ee73",
+      "f37e089507e249f5744df10a104b04c001972ad5",
+      "80e314fe74db7cc01bb10a10208b0b78390c64c15f78c5c7a7e324766969ef34"
+    ],
+    "observed": {
+      "network": {
+        "closes": [
+          4001,
+          4001
+        ],
+        "eventStreams": [
+          1,
+          0,
+          1,
+          0,
+          1
+        ],
+        "gets": 1,
+        "jobs": 0,
+        "maps": 3,
+        "notices": 0,
+        "periods": [],
+        "pongs": 2,
+        "posts": 0,
+        "states": [
+          "network",
+          null
+        ]
+      },
+      "restart": {
+        "closes": [
+          1012
+        ],
+        "eventStreams": [
+          1,
+          1
+        ],
+        "gets": 1,
+        "jobs": 0,
+        "maps": 2,
+        "notices": 0,
+        "observer": {
+          "code": 1012,
+          "notices": 0
+        },
+        "periods": [],
+        "pongs": 0,
+        "posts": 0,
+        "states": [
+          "restart",
+          "restored",
+          null
+        ]
+      }
+    },
+    "pair": "D",
+    "pins": {
+      "feature/rust-rc-backend": "3a2f3794280eee2d3d4c6b61a3a6de79b136ee73",
+      "feature/rust-rc-frontend": "f37e089507e249f5744df10a104b04c001972ad5",
+      "feature/rust-rc-integration": "b61cdb9e22d56cda5c5b0e78fe1991b7f43ca560",
+      "main": "100b6b2e1348b8da89b2a4f709374295dc417a88"
+    },
+    "receipt": "a4cf2ef1985050ec3516666db5342bee6c4e47ba4d5781d007a4a4b950dff51d",
+    "run": "20261231T234007Z-fb3f097fd18a4defbf8de988d2237bd4",
+    "runner": "d1d50d6065a21b0b23b11753cdd482614d3a50180d5f2d1e0b4aa9e4eb207ddb",
+    "suite": {
+      "capture": "6a919bf5a97ecf9f8d1b81d99eba52aab6bb25118f61a7696a26637c0ad7fdec",
+      "exit": 0,
+      "log": "3f3a3075026d80807143f6c7145d8d2e694fea20cf8f176aa17d86f9f7962904",
+      "samples": 6,
+      "seconds": 10.3
+    },
+    "suites": [
+      "update_polling"
+    ],
+    "tool": "b370fad669d27312f08214abbc2756503e6bdf361763f318cf68b1c311531d28",
+    "web": "17d7153e50059b60a00d3187e2586e6494323c221cfe859a5c880bb1eb416fb8"
+  },
+  "cut": {
+    "batch": "9c1010a622fe47028f65f421caf1ce2a",
+    "binary": "243b0598ca63346572abf8f629b37aff572571dcd84b3055b2504083032677fd",
+    "delta": "2da325d38ffebfdb13003df4c1f85576db4ff28a",
+    "files": {
+      "rust_regression.py": "d1d50d6065a21b0b23b11753cdd482614d3a50180d5f2d1e0b4aa9e4eb207ddb",
+      "rust_update_polling.mjs": "1ae99c44d47f6da98bbc79e577db7e56ca153cadc1fdccdabf523c7d2cd1358c",
+      "test_rust_update_polling.py": "ed11256d6af700fc23adea2a251c05e47fee03371cd8a8c43bf8d6465db1258b"
+    },
+    "inventory": "100b6b2e1348b8da89b2a4f709374295dc417a88",
+    "matrixSource": [
+      "3a2f3794280eee2d3d4c6b61a3a6de79b136ee73",
+      "f37e089507e249f5744df10a104b04c001972ad5",
+      "80e314fe74db7cc01bb10a10208b0b78390c64c15f78c5c7a7e324766969ef34"
+    ],
+    "observed": {
+      "display": {
+        "covered": false,
+        "notice": "restart",
+        "offline": false,
+        "visibility": "visible"
+      },
+      "failure": "restart.recovery-acknowledgment",
+      "network": {
+        "closes": [
+          4001,
+          4001
+        ],
+        "eventStreams": [
+          1,
+          0,
+          1,
+          0,
+          1
+        ],
+        "gets": 1,
+        "jobs": 0,
+        "maps": 3,
+        "notices": 0,
+        "periods": [],
+        "pongs": 2,
+        "posts": 0,
+        "states": [
+          "network",
+          null
+        ]
+      },
+      "requests": {
+        "network": {
+          "1": {
+            "end": "login",
+            "result": "200",
+            "start": "login"
+          },
+          "2": {
+            "end": "login",
+            "result": "200",
+            "start": "login"
+          },
+          "3": {
+            "end": "brief outage",
+            "result": "200",
+            "start": "brief outage"
+          },
+          "4": {
+            "end": "normal outage and automatic retry",
+            "result": "200",
+            "start": "normal outage and automatic retry"
+          }
+        },
+        "restart": {
+          "1": {
+            "end": "login",
+            "result": "200",
+            "start": "login"
+          },
+          "2": {
+            "end": "login",
+            "result": "200",
+            "start": "login"
+          },
+          "3": {
+            "end": "failed retry preserves planned notice",
+            "result": "failed",
+            "start": "failed retry preserves planned notice"
+          },
+          "4": {
+            "end": "recovery acknowledgment",
+            "result": "failed",
+            "start": "same origin and database restart"
+          }
+        }
+      },
+      "streamMaps": [
+        1,
+        0,
+        1
+      ]
+    },
+    "pair": "D",
+    "pins": {
+      "feature/rust-rc-backend": "3a2f3794280eee2d3d4c6b61a3a6de79b136ee73",
+      "feature/rust-rc-frontend": "f37e089507e249f5744df10a104b04c001972ad5",
+      "feature/rust-rc-integration": "b61cdb9e22d56cda5c5b0e78fe1991b7f43ca560",
+      "main": "100b6b2e1348b8da89b2a4f709374295dc417a88"
+    },
+    "receipt": "1fbc12053be50965b2e225b54ec1b0bb7574930bd3fb00ccb43d83f1729eac60",
+    "run": "20261231T234007Z-fb3f097fd18a4defbf8de988d2237bd4",
+    "runner": "d1d50d6065a21b0b23b11753cdd482614d3a50180d5f2d1e0b4aa9e4eb207ddb",
+    "suite": {
+      "exit": 1,
+      "log": "3d3f146871fd8084d8f07349d780a5f58ade3e400d7c3abbc5e59adb49afdc7e",
+      "seconds": 20.3
+    },
+    "suites": [
+      "update_polling"
+    ],
+    "tool": "b370fad669d27312f08214abbc2756503e6bdf361763f318cf68b1c311531d28",
+    "web": "17d7153e50059b60a00d3187e2586e6494323c221cfe859a5c880bb1eb416fb8"
+  }
+}
