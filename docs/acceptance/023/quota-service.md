@@ -58,3 +58,5 @@ export TMPDIR="$T"
 其中 `PY` 指向虚拟环境 Python，`M` 指向矩阵根目录。[首轮探针](../../../integration/quota_service_023_probe.py)与[独立复验](../../../integration/quota_service_023_revoke.py)分别留存。[判定器](../../../integration/quota_service_023_results.py)重新核对候选、夹具和原始日志，写新回执后按决定退出。用同一轮目录和同一份回执追加 `--check` 可逐字段重读。本批两次判定均输出 B、D 的 `ruleExit 1`。异常或缺行时拒绝归档。新建运行有独立编号与计时，不能与原件逐字节比对。
 
 [登录有效的独立反例](quota-scope.md)已补主动重连换代和模拟原生连接断开。四项均未误报 401，普通在线暂时故障另列。
+
+[INT-102 严格拒绝响应复验](quota-error.md)另验六份冷启动回包，检查完整字段、拒绝描述和请求编号。早期探针只排除选定字段和标记，不推断其余内容。

@@ -447,3 +447,7 @@ IT445.101.L	INT-101 计时判定与多时钟冲突 定位	023	completed	旧驱�
 IT445.101.R	INT-101 计时判定与多时钟冲突 复验	023	completed	共用判定验证按期新业务、可选重试和三种时钟冲突，原件及新增输入均为失败	../acceptance/023/quota-rule.md
 IT445.103.L	INT-103 同地址 H070 归属 定位	023	completed	原先仅按地址选首条，无法对应此次额度核验	../acceptance/023/quota-rule.md
 IT445.103.R	INT-103 同地址 H070 归属 复验	023	completed	两视口加入同址先到回执，暂停真正后续回包时仍无额度，放行后显示 88%	../acceptance/023/quota-rule.md
+IT444.202.L	INT-102 Python 拒绝响应内容 定位	023	completed	旧检查只排除部分额度字段，转义或在描述中夹带内容会漏检	../acceptance/023/quota-error.md
+IT444.202.R	INT-102 Python 拒绝响应内容 复验	023	completed	B 三份拒绝均符合本批三字段、描述和编号规则，在途仍为 503	../acceptance/023/quota-error.md
+IT485.202.L	INT-102 Rust 拒绝响应内容 定位	023	completed	Rust 同样需要独立核对原生回包已有额度、标记和响应外形	../acceptance/023/quota-error.md
+IT485.202.R	INT-102 Rust 拒绝响应内容 复验	023	completed	D 三份拒绝均通过严格检查，超集及嵌套、重复键等反例被拒，在途仍为 409	../acceptance/023/quota-error.md
