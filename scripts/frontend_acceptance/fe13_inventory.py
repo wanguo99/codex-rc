@@ -46,7 +46,12 @@ TOUCH = "2ab9702431b708f46ea636a9225fc4d8af698f6a"
 TOUCH_TEST = "2063b7278777118794edb872a0d446fd7ee8e60d"
 TOUCH_LIVE = "cc76f603dd8263d430eec73149eed51beeb86c7b51fa9d1e0c99ca85e0210bbf"
 TOUCH_TABLES = "c4ddb70e31da37c7f99d9720a0e72572ac394a98f6840df420968704045d619d"
+PROMPTS = "ebbdf2bd0a940bc5446591e80f333989b71ecc99"
+PROMPTS_PRODUCT = "de152650a7a494051f7402db4a1ae064936cfb6c"
+PROMPTS_LIVE = "9509bce9663125f67e35b484e1c27529e65c4338e5afaa84191579fa67f4aa7b"
+PROMPTS_TABLES = "f4e22d14ef489d644c70a3b7f133a4bfee1a6c23e6547cb0e31754a0cfc776b0"
 BASELINES = {
+    "c3fb1c3f8577e66386e2f548815f7e65cd6243ff": PROMPTS,
     "4ffcdaf7484d8aa9ee93cc6ab76238d7251610a9": TOUCH,
     "ac30cdd47904f4e9ce6e0f062a174b383bd242ee": WORKSPACE,
     "af594b6f8b4baf7e209bdb2494dd168fdfdf4a05": BOUNDARIES,
@@ -67,6 +72,7 @@ INVENTORIES = {
     BOUNDARIES_LIVE: BOUNDARIES,
     WORKSPACE_LIVE: WORKSPACE,
     TOUCH_LIVE: TOUCH,
+    PROMPTS_LIVE: PROMPTS,
 }
 DEFINITION_COUNT = 310
 MAIN_INPUTS = ("docs/product-inventory", "frontend", "backend", "docs/api-v2.json", "docs/events-v2.json")
@@ -110,6 +116,7 @@ def build16_definitions(data, commit):
         BOUNDARIES: (174, 140),
         WORKSPACE: (340, 275),
         TOUCH: (340, 275),
+        PROMPTS: (343, 277),
     }
     require(
         (len(records), len({r["id"] for r in records})) == expected.get(commit),
@@ -266,17 +273,19 @@ def _touch_inverse(inputs):
 
 
 def _boundaries_inverse(inputs, commit=BOUNDARIES):
-    """Undo one 019/023 batch at a time to preserve nested F/W verdicts."""
+    """Undo one reviewed definition batch at a time to preserve nested F/W verdicts."""
     tables, product, prior_tables, prior, counts = {
         BOUNDARIES: (BOUNDARIES_TABLES, BOUNDARIES_PRODUCT, FIXES_TABLES, FIXES, (150, 75, 93)),
         WORKSPACE: (WORKSPACE_TABLES, WORKSPACE_PRODUCT, BOUNDARIES_TABLES, BOUNDARIES, (174, 76, 98)),
+        PROMPTS: (PROMPTS_TABLES, PROMPTS_PRODUCT, TOUCH_TABLES, TOUCH, (340, 78, 112)),
     }[commit]
-    require(frozen.digest(inputs.items()) == tables, "Different 019/023 tables")
+    label = "INT-006" if commit == PROMPTS else "019/023"
+    require(frozen.digest(inputs.items()) == tables, f"Different {label} tables")
     definitions, commits, checks = counts
     records = build16_definitions(inputs["changes/definitions.jsonl"], commit)[definitions:]
     require(
         all(r["commit"] == product and r["prior"] for r in records),
-        "Review 019/023 changes",
+        f"Review {label} changes",
     )
     result = _restore_definitions(inputs, records)
     changes = [
@@ -316,6 +325,9 @@ def previous_tables(book):
     if commit == ORIGIN:
         return frozen.live_tables(book)
     inputs = {name: (book / name).read_bytes() for name in frozen.names(book)}
+    if commit == PROMPTS:
+        inputs = _boundaries_inverse(inputs, PROMPTS)
+        commit = TOUCH
     if commit == TOUCH:
         inputs = _touch_inverse(inputs)
         commit = WORKSPACE

@@ -11,6 +11,7 @@ from fe13_inventory import (
     MATRIX,
     MATRIX_PRODUCT,
     ORIGIN,
+    PROMPTS,
     RULES,
     TOUCH,
     WORKSPACE,
@@ -32,6 +33,17 @@ def records(pattern):
             continue
         data = frozen[key] if key in frozen else path.read_bytes()
         yield from map(json.loads, data.splitlines())
+
+
+def historical_reference(commit, key, revision, ref):
+    original = excerpt(revision, ref)
+    if (commit, key, ref) == (PROMPTS, "F24-103", "scripts/build/web-tests.sh:50"):
+        # The integrated runner moved its final command up one line. Verify
+        # that command exactly while keeping the old location historical.
+        runner = contents(commit, "scripts/build/web-tests.sh")
+        require(len(runner) == 49 and runner[-1:] == original, "Review browser runner relocation")
+        return True
+    return original != excerpt(commit, ref)
 
 
 def review(book):
@@ -62,7 +74,7 @@ def review(book):
                 for ref in item.get(field, []):
                     if ref in before[key].get(field, []):
                         continue
-                    if excerpt(item["revision"], ref) != excerpt(commit, ref):
+                    if historical_reference(commit, key, item["revision"], ref):
                         superseded.append((key, ref))
                         updates[key].setdefault("historicalReferences", []).append(ref)
                     changed_refs += 1
@@ -79,7 +91,7 @@ def review(book):
 
     base = json.loads((book / "baseline.json").read_bytes())
     revisions = {base["revieweeeaea9b"]}
-    if commit in (MATRIX, DEVTOOL, RULES, FIXES, BOUNDARIES, WORKSPACE, TOUCH):
+    if commit in (MATRIX, DEVTOOL, RULES, FIXES, BOUNDARIES, WORKSPACE, TOUCH, PROMPTS):
         revisions.add(MATRIX_PRODUCT)
     moved = revised = 0
     for link in current("sources/relocations.jsonl"):
@@ -100,6 +112,7 @@ def review(book):
     # Changed excerpts remain historical pointers. Require the exact reviewed set.
     workspace = "d559a635e28b605e3b763af40725c62bf31be69c265b2410807bdaf2627f7d23"
     fingerprints = {
+        PROMPTS: "28ec3172dac934b68e6df6322ef5059e73288ab7004c4863feafa2ec9dce4aab",
         TOUCH: workspace,
         WORKSPACE: workspace,
         BOUNDARIES: "a6865eb1d3cc9a2d8a7fefec6847c8b19826deb526fce686e6d04b69c78bfef7",
@@ -117,7 +130,9 @@ def review(book):
     else:
         require(not superseded, "Review source changes")
     expected = (23, 305, 185, 4) if commit in (MATRIX, DEVTOOL) else (23, 301, 184, 4)
-    if commit in fingerprints:
+    if commit == PROMPTS:
+        expected = (254, 501, 185, 4)
+    elif commit in fingerprints:
         edits = {RULES: 111, FIXES: 111, BOUNDARIES: 124, WORKSPACE: 253, TOUCH: 253}
         expected = (edits[commit], 490, 185, 4)
     require(

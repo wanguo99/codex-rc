@@ -9,7 +9,7 @@ from unittest.mock import patch
 import fe11_snapshot as frozen
 import fe13_inventory as review
 from fe13_lab import inputs
-from fe13_mapping_inventory import records
+from fe13_mapping_inventory import historical_reference, records
 from matrix import BOOK
 
 
@@ -35,6 +35,7 @@ class FrozenInventory(unittest.TestCase):
                 review.BOUNDARIES: 203,
                 review.WORKSPACE: 332,
                 review.TOUCH: 332,
+                review.PROMPTS: 333,
             }
             if current in expected:
                 self.assertEqual(len(changed), expected[current])
@@ -77,9 +78,31 @@ class FrozenInventory(unittest.TestCase):
         self.assertEqual(earlier["revision"], review.BOUNDARIES_PRODUCT)
         return restored
 
+    def restore_prompts(self, tables):
+        restored = review._boundaries_inverse(tables, review.PROMPTS)
+        self.assertEqual(frozen.digest(restored.items()), review.TOUCH_TABLES)
+        for name in ("features/F21", "interactions/W15", "contracts/web", "acceptance/interaction"):
+            path = name + ".jsonl"
+            with self.subTest(path=path), self.assertRaisesRegex(ValueError, "Different INT-006"):
+                review._boundaries_inverse(tables | {path: restored[path]}, review.PROMPTS)
+        evidence = json.loads(tables["changes/verification.jsonl"].splitlines()[-1])
+        self.assertEqual(evidence["commit"], review.PROMPTS_PRODUCT)
+        self.assertEqual(evidence["items"], ["F21-034", "W15-121", "H042"])
+        self.assertEqual(evidence["result"], "部分验证")
+        path = "acceptance/interaction.jsonl"
+        current, previous = (
+            next(r for r in map(json.loads, data[path].splitlines()) if r["id"] == "W15-121")
+            for data in (tables, restored)
+        )
+        self.assertEqual(current["previous"], previous)
+        self.assertEqual((current["verdict"], previous["verdict"]), ("部分验证", "已验证通过"))
+        return restored
+
     def test_matrix_recovers_exact_build16_evidence_and_rejects_changed_tables(self):
         tables = {name: (BOOK / name).read_bytes() for name in frozen.names(BOOK)}
         current = review.inventory_commit(BOOK)
+        if current == review.PROMPTS:
+            tables, current = self.restore_prompts(tables), review.TOUCH
         if current == review.TOUCH:
             restored = review._touch_inverse(tables)
             self.assertEqual(frozen.digest(restored.items()), review.WORKSPACE_TABLES)
@@ -205,6 +228,21 @@ class FrozenInventory(unittest.TestCase):
         tables = review.previous_tables(BOOK) | {"baseline.json": b"{}\n"}
         with self.assertRaisesRegex(ValueError, "BUILD-16 tables"):
             review._build16_inverse(tables)
+
+    def test_browser_command_relocation_requires_the_same_final_line(self):
+        ref = "scripts/build/web-tests.sh:50"
+        with (
+            patch("fe13_mapping_inventory.excerpt", return_value=["browser"]) as source,
+            patch("fe13_mapping_inventory.contents") as runner,
+        ):
+            runner.return_value = [""] * 48 + ["browser"]
+            self.assertTrue(historical_reference(review.PROMPTS, "F24-103", "prior", ref))
+            source.assert_called_once_with("prior", ref)
+            self.assertFalse(historical_reference(review.TOUCH, "F24-103", "prior", ref))
+            for bad in ([""] * 49, [""] * 49 + ["browser"]):
+                runner.return_value = bad
+                with self.assertRaisesRegex(ValueError, "runner relocation"):
+                    historical_reference(review.PROMPTS, "F24-103", "prior", ref)
 
 
 class CandidateSelection(unittest.TestCase):
