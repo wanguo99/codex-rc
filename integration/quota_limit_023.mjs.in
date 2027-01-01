@@ -1,0 +1,36 @@
+  assert.equal(mode, 'body')
+  await signal('cut')
+  // Two genuine 200 responses lose their last byte. Only the third can show the chip.
+  // Keep watching through the next normal poll, without changing the original 10 s test.
+  await page.locator('.session-status-bar .quota-control[title="额度 88%"]').waitFor({ timeout: 43000 })
+  assert.equal(reads.length, 3)
+  const second = await reads[1].response()
+  const third = await reads[2].response()
+  const pending = await ctx.requests.slice(ctx.requests.indexOf(reads[2]) + 1)
+    .find((q) => same(q, '/pending'))?.response()
+  assert.ok(pending?.ok() && !pending.headers()['x-rc-stub'])
+  const scope = await pending.json()
+  const starts = await page.evaluate(() => window.quotaDispatches)
+  events.dispatches = starts.length
+  assert.equal(events.dispatches, 3)
+  events.secondMs = Math.floor(starts[1] - starts[0])
+  events.thirdMs = Math.floor(starts[2] - starts[0])
+  const [a, b, c] = reads.map((q) => q.timing().startTime)
+  assert.ok(a > 0 && a < b && b < c)
+  events.networkSecondMs = Math.floor(b - a)
+  events.networkThirdMs = Math.floor(c - a)
+  check(
+    'W20-057.double-cut',
+    reads.every((q) => same(q, '/limits')) &&
+      first.status() === 200 && second?.status() === 200 && third?.status() === 200 &&
+      [first, second, third].every((r) => !r.headers()['x-rc-stub']) &&
+      reads[0].failure() && reads[1].failure() && !reads[2].failure() &&
+      (await third.json()).items[0].windows[0].usedPercent === 12 &&
+      scope.targetId === ctx.target && scope.epoch === ctx.epoch &&
+      events.cuts === 2 && events.navigations === 0 &&
+      (await page.evaluate(() => performance.timeOrigin)) === documentStart &&
+      events.opens === 1 && events.closes === 0 &&
+      writes.every((url) => url === api + 'auth/login' || url.includes('/reading?') || url.endsWith('/preferences')),
+    '同文档同设备同代次，前两次额度正文被截断，第三次收到完整额度，页面显示剩余 88%，无额外操作',
+  )
+}

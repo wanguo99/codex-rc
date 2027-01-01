@@ -2,6 +2,8 @@
 
 2027-01-01 · [两次运行回执](quota-body.json) · [固定输入](../../../integration/batches/023.json) · [部分矩阵](matrix.json)
 
+[后续判定](quota-rule.md)按一次业务读取计时。下文保留决定前的比较方法和结果。
+
 **Firefox 两个视口均在一秒内再次发起 H064。** 两次原脚本都通过。它要求正文中断后保持同一实时连接，在 12 秒内重读成功。主线 W20-057 写明从发起时起至少间隔 30 秒才再次尝试。按实际 HTTP 派发计，两次都短于 30 秒。两个脚本通过不能证明这条规则已经满足。
 
 | 尝试 | 视口和输入 | 页面 fetch 间隔 | 网络起始间隔 | Playwright 请求事件间隔 | 服务 H064 | 原生额度读取 |
@@ -21,7 +23,7 @@
 
 在前端 `f37e0895` 中，[useUsage.ts](https://github.com/wanguo99/codex-rc/blob/f37e089507e249f5744df10a104b04c001972ad5/rust-frontend/src/features/usage/useUsage.ts#L47-L69) 将 30 秒限制施加在一次额度读取入口 `pull`，并为在途读取设置 12 秒时限。[HTTP 客户端](https://github.com/wanguo99/codex-rc/blob/f37e089507e249f5744df10a104b04c001972ad5/rust-frontend/src/adapters/http/client.ts#L274-L365)在成功响应头之后识别正文中断，允许在当前读取内重试 GET，初始退避为 350 ms。[前端模拟测试](https://github.com/wanguo99/codex-rc/blob/f37e089507e249f5744df10a104b04c001972ad5/rust-frontend/tests/fe13/quota-navigation.test.mjs#L76-L103)也单独区分了正文中断和断线。这里的 350 ms 是源码中的退避初值，实测两次派发还包括截断和处理耗时。
 
-按 [W20-057](https://github.com/wanguo99/codex-rc/blob/100b6b2e1348b8da89b2a4f709374295dc417a88/docs/product-inventory/interactions/W20.jsonl) 评估时，需要明确同一在途读取内部的第二次 HTTP 派发是否计为又一次尝试。当前证据固定上述分层差异，不增加例外，也不修改产品规则。归档器保留每次原始 `exit=0`，并以 `dispatchBelow30s=true` 标记实测间隔，单独返回 1。
+按 [W20-057](https://github.com/wanguo99/codex-rc/blob/100b6b2e1348b8da89b2a4f709374295dc417a88/docs/product-inventory/interactions/W20.jsonl) 初评时，尚未确认内部重试口径。以下退出码沿用决定前的比较方式。归档器保留每次原始 `exit=0`，并以 `dispatchBelow30s=true` 标记实测间隔，单独返回 1。
 
 ## 复跑
 

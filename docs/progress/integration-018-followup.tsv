@@ -399,3 +399,11 @@ IT486.199.L	INT-099 H097 会话模型续页 定位	023	completed	与创建入口
 IT486.199.R	INT-099 H097 会话模型续页 复验	023	completed	0、499 可见两条 D 仍拒绝，500 可见应拒绝的对照符合，保留差异退出 1	../acceptance/023/service-delta.md
 IT486.178.L	INT-078 重复路由清退 定位	023	completed	018 首败为 Python 浏览器回调，Rust 未运行。单 GET 可重现同一类重复处理，首败请求仍不唯一	../acceptance/023/input.md
 IT486.178.R	INT-078 重复路由清退 复验	023	completed	原脚本与精确地址私有副本各 2/2，四个时序对照单列，不关闭旧问题	../acceptance/023/input.md
+IT445.460.L	INT-060 按业务起点计时 定位	023	completed	保留两次原 10 秒超时和单截断 530、517 毫秒	../acceptance/023/quota-rule.md
+IT445.460.R	INT-060 按业务起点计时 复验	023	completed	同代次断线后首发到新读 38094、38333 毫秒，新文档另计	../acceptance/023/quota-rule.md
+IT445.560.L	INT-060 Firefox 两次连续截断 定位	023	completed	同一文档连续截断两次时桌面第三次派发距首发 1330 毫秒	../acceptance/023/quota-rule.md
+IT445.560.R	INT-060 Firefox 两次连续截断 复验	023	completed	触摸 1303 毫秒，两视口服务各 3 次、原生 1 次，业务判定退出 1	../acceptance/023/quota-rule.md
+IT445.660.L	INT-060 新版持续首部前失败 定位	023	completed	同一业务调用最多 2 次，实际派发 6 次	../acceptance/023/quota-retry.md
+IT445.660.R	INT-060 新版持续首部前失败 复验	023	completed	单次重试、取消、29,999 和 30,000 毫秒对照，首部持续失败超限	../acceptance/023/quota-retry.md
+IT445.661.L	INT-060 新版持续正文中断 定位	023	completed	200 后持续中断，第三次在 1050 毫秒，12 秒内共 6 次	../acceptance/023/quota-retry.md
+IT445.661.R	INT-060 新版持续正文中断 复验	023	completed	触发同类浏览器反例，撤权、换号或断线后迟到成功和失败均核对	../acceptance/023/quota-retry.md

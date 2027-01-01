@@ -1,6 +1,6 @@
 # 独立联调问题单
 
-[第一阶段独立评估与后续顺序](../acceptance/023/assessment.md)
+[第一阶段独立评估与后续顺序](../acceptance/023/assessment.md) · [023 追加决定](023-decisions.md)
 
 [023 B/D 交接](../acceptance/023/README.md) · [复验与新增 INT-096～099](018-review.md#023-补验) · [023 交互及协议对照](../comparison/023/README.md)
 
@@ -247,7 +247,7 @@ INT-044 已补查恢复同一目标后的两个入口。[001 的 A/B/C/D](../acc
 
 [INT-061 · P2](INT-061.md)　控制失效后的本地气泡暂隐、旧菜单自动关闭和测试退出。两批保留原断点，跨目标内容清退及新实例另有独立观察。
 
-[INT-060 · P2](INT-060.md)　导航取消后，主动截断 200 响应的最后一个字节，Firefox 的两个视口在原时限内未再读取额度。
+[INT-060 · P2](INT-060.md)　导航取消后，主动截断 200 响应的最后一个字节，Firefox 的两个视口在原时限内未再读取额度。[后续对照](../acceptance/023/quota-rule.md)分开核验业务间隔及传输次数。
 
 [前端 FE13.15 反馈与联调对账](../acceptance/014/feedback.md)按前端提交 `c7f0c646` 和联调 `da235a10` 核对 26 项。此后 014 对 INT-056 的脚本修订专项通过，INT-055 文件错写仍复现，见[两类结果](../acceptance/014/upload.md)。
 
