@@ -39,6 +39,7 @@ export type SubmissionPreview = {
   refused: (inputChanged?: boolean) => void
 }
 class MessageInputChanged extends Error {}
+const PREFLIGHT_CHANGED = '连接或会话状态已变化，请重新操作。'
 
 export function requireCurrentInteraction(
   displayed: Pending,
@@ -126,7 +127,7 @@ export function useCommands(
   const mayRead = authorized ?? same
   const checks = useReceiptChecks()
   let active = true
-  let refusal = false
+  let refusal: boolean | 'rebind' = false
   let read: ControlRead | undefined
   function remember(scope: SessionRef, id: string, action: string) {
     journal.remember([{ ...scope, id, action }])
@@ -325,6 +326,7 @@ export function useCommands(
     const modeChange = command.kind === 'settings' && 'collaborationMode' in command ? command : undefined
     let id: string | undefined
     let confirmed = false
+    let revisionChanged = false
     try {
       if (!writeReady(signal)) throw new Error('连接或登录身份已变化。')
       const fresh = await adapter.readCommandControl(scope, signal)
@@ -332,9 +334,9 @@ export function useCommands(
       const attached = fresh.permitted && t.attached
       // The next control read can take time. Suspend local previews immediately
       // if preflight itself invalidated this session's input binding.
-      if (!attached || fresh.targetRevision !== revision) unverified?.(scope)
-      if (!same(scope) || !writeReady(signal) || fresh.targetRevision !== revision)
-        throw new Error('连接或会话状态已变化，请重新操作。')
+      revisionChanged = fresh.targetRevision !== revision
+      if (!attached || revisionChanged) unverified?.(scope)
+      if (!same(scope) || !writeReady(signal) || revisionChanged) throw new Error(PREFLIGHT_CHANGED)
       // A peer may have ended the discussion. Never adopt another turn's
       // input version across a mode change, even if steering is supported.
       if (command.kind === 'message' && mode !== (t.collaborationMode ?? null))
@@ -424,9 +426,13 @@ export function useCommands(
         resolve(scope, { id, state: definitelyNotSent(e) ? 'rejected' : 'unknown' })
         checkLater(scope, id, e)
       }
-      refusal = !id || definitelyNotSent(e)
-      if (same(scope))
+      if (same(scope)) {
+        refusal =
+          revisionChanged && command.kind === 'message' && selected.value === scope
+            ? 'rebind'
+            : !id || definitelyNotSent(e)
         error.value = id && journal.pendingEntry(scope, id) ? UNKNOWN_INTERACTION : (e as Error).message
+      }
     } finally {
       if (active) {
         submission.value = null
@@ -579,13 +585,15 @@ export function useCommands(
       }
     }
   }
-  watch([selected, archived], () => {
+  watch([selected, archived], (_, [previous]) => {
     read?.controller.abort()
     read = undefined
     checking.value = false
     control.value = null
-    error.value = ''
-    refusal = false
+    // A catalog refresh after preflight can rebind the same session before
+    // the user sees the refusal. Carry only the generic notice across once.
+    refusal = refusal === 'rebind' && !!previous && same(previous)
+    error.value = refusal ? PREFLIGHT_CHANGED : ''
     void refresh()
   })
   for (const entry of journal.pending.value) {
