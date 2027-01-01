@@ -48,6 +48,7 @@ CLIPBOARD = "rust-frontend/src/features/composer/useComposerClipboard.ts"
 PROJECT_FILE = "rust-frontend/src/features/composer/projectFileUpload.ts"
 PROGRESS = "rust-frontend/src/features/tasks/TaskProgress.vue"
 AUTH = "rust-frontend/src/auth/useWebSession.ts"
+COORDINATOR = "rust-frontend/src/auth/sessionCoordinator.ts"
 CREATION = "rust-frontend/src/features/lifecycle/WorkspaceDialog.vue"
 CLOCK = "rust-frontend/src/SessionClock.vue"
 ROW = "rust-frontend/src/SessionRow.vue"
@@ -57,6 +58,31 @@ V2_REQUESTS = "rust-frontend/src/adapters/v2/requests.ts"
 V2_USAGE = "rust-frontend/src/adapters/v2/usage.ts"
 RECEIPTS = "rust-frontend/src/adapters/operationReceipts.ts"
 REPLACEMENTS = {
+    f"{COORDINATOR}:135-145": (
+        COORDINATOR,
+        "async function verifySensitive(",
+        "const value = await restore(signal)",
+        "function revalidateRecovery(",
+        "if (offlineCheck.value || !isCurrent(identity, signal))",
+        "if (stage === 'disconnected-environments')",
+        "return phase.value === 'degraded' ? verifySensitive(identity, signal)",
+    ),
+    f"{PAGINATION}:132": (
+        PAGINATION,
+        "function scrollSessionList(errors:",
+        "if (!scrolling || !down || refreshInProgress()",
+        "!paginationReads.has(item.target) && !errors.has(item)",
+        "if (next) void loadMore(next)",
+    ),
+    f"{WORKSPACE}:1688": (
+        WORKSPACE,
+        'v-on="pullEvents"',
+        'class="thread-list"',
+        '@scroll.passive="scrollSessionList(pageErrors)"',
+        '@wheel.passive="listGesture"',
+        '@touchmove="listGesture"',
+        '@keydown="listGesture"',
+    ),
     f"{RECEIPTS}:58-94": (
         RECEIPTS,
         "export function batchResults(",
@@ -500,6 +526,9 @@ def locate(commit, ref):
         # Before INT-040 the ownership check and release shared one line.
         if ref == f"{ORGANIZATION}:167" and tree(commit)[new] == "e173dd4ad3f8ab37305121ae0638dcd8abb53b13":
             fragments = ["if (busy.value[k] === write) delete busy.value[k]"]
+        # H064 now stops at explicit errors, including interrupted 5xx bodies.
+        if ref == f"{HTTP}:207" and tree(commit)[new] == "9ff9b28da4a22949be0354250355a5ff50671c4a":
+            fragments = ["if (readOnly && (response.ok || (!quotaRead && response.status >= 500))) {"]
         anchors = []
         for fragment in fragments:
             matches = [i for i, value in enumerate(body, 1) if fragment in value]
