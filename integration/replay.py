@@ -208,6 +208,35 @@ class FixtureCache:
         return src, env, False
 
 
+def tool_digests(hooks):
+    """Include the CLI even when every callback was bound from another driver."""
+    recorder = Path(replay_trace.__file__)
+    files = [
+        Path(__file__),
+        Path(paired.__file__),
+        Path(rollup.__file__),
+        recorder,
+        recorder.with_suffix(".mjs"),
+        Path(replay_refresh.__file__),
+    ]
+    entry = getattr(sys.modules.get("__main__"), "__file__", None)
+    if entry:
+        path = Path(entry).absolute()
+        # Do not publish launchers outside the integration tree, including test runners.
+        if path.parent == Path(__file__).resolve().parent:
+            require(
+                path == path.resolve(strict=True) and re.fullmatch(r"[a-zA-Z0-9_-]+\.py", path.name),
+                "Unverified integration entry",
+            )
+            files.append(path)
+    files.extend(Path(inspect.getfile(hook)) for hook in hooks if hook is not None)
+    tools = {}
+    for path in files:
+        source = path.resolve(strict=True)
+        require(tools.setdefault(path.name, source) == source, "Ambiguous tool source")
+    return {name: digest(path) for name, path in tools.items()}
+
+
 def run(args, *, prepare_extra=None, select_goals=None, cases=None, assess=None):
     """Use paired's immutable source checks, fixture selection, ledger and failure exit contract."""
     os.umask(0o077)
@@ -219,13 +248,7 @@ def run(args, *, prepare_extra=None, select_goals=None, cases=None, assess=None)
     require(output == output.resolve() and not output.is_relative_to(root), "Private output required")
     require(not output.is_relative_to(ROOT) or output.is_relative_to(ROOT / ".local"), "Keep logs private")
     journal = Journal(output, selection(args, commands))
-    tools = [Path(__file__), Path(paired.__file__), Path(rollup.__file__), Path(replay_trace.__file__)]
-    tools.append(tools[-1].with_suffix(".mjs"))
-    tools.append(Path(replay_refresh.__file__))
-    for hook in (prepare_extra, select_goals, assess):
-        if hook:
-            tools.append(Path(inspect.getfile(hook)))
-    journal.data["tools"] = {p.name: digest(p) for p in tools}
+    journal.data["tools"] = tool_digests((prepare_extra, select_goals, assess))
     claimed = False
 
     def claim(folder):

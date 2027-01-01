@@ -17,6 +17,23 @@ import replay_trace
 
 
 class RunnerTests(unittest.TestCase):
+    def test_borrowed_hooks_do_not_hide_the_entry_script(self):
+        with patch.object(sys.modules["__main__"], "__file__", __file__, create=True):
+            tools = replay.tool_digests([replay_trace.check, replay.selection, None])
+        for name in (__file__, replay.__file__, replay_trace.__file__):
+            self.assertEqual(tools[Path(name).name], replay.digest(Path(name)))
+
+    def test_external_launcher_is_not_an_integration_tool(self):
+        with patch.object(sys.modules["__main__"], "__file__", self.base / "private.py", create=True):
+            self.assertNotIn("private.py", replay.tool_digests([]))
+
+    def test_same_name_different_hooks_are_ambiguous(self):
+        fake = self.base / "replay.py"
+        fake.write_text("")
+        with patch.object(replay.inspect, "getfile", return_value=str(fake)):
+            with self.assertRaisesRegex(ValueError, "Ambiguous tool source"):
+                replay.tool_digests([replay.selection])
+
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)

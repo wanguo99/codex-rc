@@ -53,7 +53,7 @@ IT419.02.L	高度 89.5 像素 定位	019	completed	取整计算与内容盒边�
 IT419.02.R	高度 89.5 像素 复验	019	completed	精确几何阈值复验	../acceptance/019/layout.md
 IT419.03.L	原版 C 触摸报告 定位	018	pending	W19-357.invalid 缺首报选取的请求	../acceptance/018/priority.md
 IT419.03.R	原版 C 触摸报告 复验	018	completed	旧读注入、真正后发与同一输入分别复测	../acceptance/018/priority.md
-IT419.04.L	报告复测登录 定位	018	pending	H027 与 H028 先失败，未到 H020	../acceptance/018/priority.md
+IT419.04.L	报告复测登录 定位	018	pending	初次探测失败后重试可登录。持续脚本失败会重现缺报，但比原次多一轮探测，仍缺原次挂载状态	../acceptance/023/login-origin.md
 IT419.04.R	报告复测登录 复验	018	completed	单项分开重试，未补写原结果	../acceptance/018/priority.md
 IT420.01.L	旧双目标只支持 Python 定位	018	completed	入口固定部署方式	../acceptance/018/goal.md
 IT420.01.R	旧双目标只支持 Python 复验	018	completed	按原生服务和成品校验分开实测 C/D	../acceptance/018/goal.md
@@ -181,7 +181,7 @@ IT486.061.L	D 工作计划回到菜单 定位（INT-053）	018	completed	原栈�
 IT486.061.R	D 菜单撤下 复验	018	completed	原样复测，首败仍保留	../acceptance/018/service-expanded.md
 IT486.068.L	INT-068 selection 选取会话应有最终报告 定位	018	pending	75 条事件后无报告	../acceptance/018/browser.md
 IT486.068.R	INT-068 selection 选取会话应有最终报告 复验	018	completed	关闭和未捕获异常无法确定因果，两次单跑通过	../acceptance/018/browser.md
-IT486.074.L	INT-074 重连后同设备要有新订阅和 H091，报告场景须登录成功 定位	018	pending	先导 FE7-reconnect 失败，后续 H027 与 H028 起初失败，未见 H020	../acceptance/018/priority.md
+IT486.074.L	INT-074 重连后同设备要有新订阅和 H091，报告场景须登录成功 定位	018	pending	旧 H091 可抢先满足数量，重连后原次无新读取，登录无报告机制已复现，原现场缺版本分项及资源状态	../acceptance/023/login-origin.md
 IT486.074.R	INT-074 重连后同设备要有新订阅和 H091，报告场景须登录成功 复验	018	completed	按新连接后请求对象匹配先导通过，登录首败另留	../acceptance/018/priority.md
 IT486.078.L	INT-078 input_browser 输入交互后只处理一次路由 定位	018	pending	路由已被处理，场景中断	../acceptance/018/service-expanded.md
 IT486.078.R	INT-078 input_browser 输入交互后只处理一次路由 复验	018	completed	同一脚本独立重放成功，缺少同刻监听器顺序	../acceptance/018/service-expanded.md

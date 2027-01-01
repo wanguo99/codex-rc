@@ -971,3 +971,7 @@ python -EsB integration/upload_callers_review.py "$n" "$matrix" "$space/network"
 ```
 
 逐条执行。原版断言失败会使 `upload_controls.py` 退出 1，记录保留。调用观察命令只负责取得完整数据，是否满足断言读各轮 TAP。历史首轮用 `upload_controls_review.py` 独立复算，固定旧版采集摘要和 011 中断记录，重新运行只做新增证据。
+
+### 重放入口追溯
+
+`replay.py` 的 `tools` 记录当前联调目录内的 Python 命令入口及直接传入回调的定义文件。用 `bound` 适配既有函数时核对两者，额外夹具和间接导入的资源由各诊断驱动单独绑定。禁止用最新脚本替旧运行补签。缺少入口的历史对照见 [018 C 登录重放](../docs/acceptance/023/login-origin.md)。
