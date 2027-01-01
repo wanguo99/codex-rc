@@ -93,9 +93,18 @@ pub fn read(path: &Path) -> Result<Zeroizing<Vec<u8>>> {
 }
 
 pub struct InstanceLock {
-    _file: File,
+    file: File,
     #[cfg(windows)]
     _parents: Vec<File>,
+}
+
+#[cfg(unix)]
+impl Drop for InstanceLock {
+    fn drop(&mut self) {
+        // A concurrent fork can keep the open file description alive until
+        // exec. Release the lock at the guard boundary, before closing our fd.
+        let _ = self.file.unlock();
+    }
 }
 
 pub fn lock(directory: &Path) -> Result<InstanceLock> {
@@ -118,12 +127,13 @@ pub(crate) fn named_lock(directory: &Path, name: &'static str) -> Result<Instanc
     };
     file.try_lock()
         .context("This state directory is already in use")?;
-    check_open(&path, &file)?;
-    Ok(InstanceLock {
-        _file: file,
+    let held = InstanceLock {
+        file,
         #[cfg(windows)]
         _parents: parents,
-    })
+    };
+    check_open(&path, &held.file)?;
+    Ok(held)
 }
 
 #[cfg(test)]
@@ -147,6 +157,15 @@ mod tests {
     use super::*;
     use std::io;
 
+    fn assert_contended(dir: &Path) {
+        let error = lock(dir).err().expect("contender acquired a second lock");
+        assert_eq!(error.to_string(), "This state directory is already in use");
+        assert!(matches!(
+            error.downcast_ref::<fs::TryLockError>(),
+            Some(fs::TryLockError::WouldBlock)
+        ));
+    }
+
     #[test]
     fn instance_lock_contends_across_processes_and_releases() -> Result<()> {
         const CHILD: &str = "CODEX_RC_TEST_LOCK_CONTENDER";
@@ -158,16 +177,15 @@ mod tests {
         if std::env::var_os(CHILD).is_some() {
             let dir = std::env::current_dir()?.join(alias);
             assert!(dir.join("rust-server.lock").is_file());
-            let error = lock(&dir).err().expect("contender acquired a second lock");
-            assert_eq!(error.to_string(), "This state directory is already in use");
+            assert_contended(&dir);
             println!("lock contention verified");
             return Ok(());
         }
 
         let (tmp, dir) = private()?;
-        let held = lock(&dir)?;
+        let held = lock(&dir).context("acquiring the initial instance lock")?;
         let alias = dir.with_file_name(alias);
-        assert!(lock(&alias).is_err());
+        assert_contended(&alias);
         let output = std::process::Command::new(std::env::current_exe()?)
             .args([
                 "--exact",
@@ -176,16 +194,33 @@ mod tests {
             ])
             .current_dir(tmp.path())
             .env(CHILD, "1")
-            .output()?;
+            .output()
+            .context("running the instance lock contender")?;
         assert!(
             output.status.success()
-                && String::from_utf8_lossy(&output.stdout).contains("lock contention verified")
+                && String::from_utf8_lossy(&output.stdout).contains("lock contention verified"),
+            "instance lock contender failed: {output:?}"
         );
         #[cfg(windows)]
         assert!(fs::rename(&dir, dir.with_file_name("moved")).is_err());
         drop(held);
-        let _reopened = lock(&alias)?;
+        let _reopened = lock(&alias).context("reopening after releasing the instance lock")?;
         assert_eq!(fs::read_dir(&dir)?.count(), 1);
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn instance_lock_releases_with_an_inherited_descriptor() -> Result<()> {
+        let (_tmp, dir) = private()?;
+        let held = lock(&dir).context("acquiring the initial instance lock")?;
+        // Like fork, try_clone shares the open file description. Keep this
+        // descriptor alive until the next owner has acquired the lock.
+        let inherited = held.file.try_clone()?;
+        drop(held);
+        let _reopened = lock(&dir).context("reopening before the inherited descriptor closes")?;
+        drop(inherited);
+        assert_contended(&dir);
         Ok(())
     }
 
