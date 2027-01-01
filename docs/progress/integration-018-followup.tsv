@@ -177,7 +177,7 @@ IT486.01.L	INT-040 无效回执 定位	018	pending	C 桌面 W09-227 读取比预
 IT486.01.R	INT-040 无效回执 复验	018	completed	019 同输入及其它引擎另验	../acceptance/019/refresh.md
 IT486.039.L	C 排序旧坐标 定位	019	completed	长按上移 48 像素，原点落在 3	../acceptance/019/refresh.md
 IT486.039.R	C 排序旧坐标 复验	019	completed	新落点 2，修订 3/2，顺序 0213	../acceptance/019/refresh.md
-IT486.061.L	D 菜单撤下 定位	018	pending	chat_controls 参考端首次未撤下	../acceptance/018/service-expanded.md
+IT486.061.L	D 工作计划回到菜单 定位（INT-053）	018	completed	原栈等工作计划撤下，原算法命中 summary 未起滑，正文能退回同一菜单。原触点未记录，非终端退出	../acceptance/023/plan-return.md
 IT486.061.R	D 菜单撤下 复验	018	completed	原样复测，首败仍保留	../acceptance/018/service-expanded.md
 IT486.068.L	INT-068 selection 选取会话应有最终报告 定位	018	pending	75 条事件后无报告	../acceptance/018/browser.md
 IT486.068.R	INT-068 selection 选取会话应有最终报告 复验	018	completed	关闭和未捕获异常无法确定因果，两次单跑通过	../acceptance/018/browser.md
