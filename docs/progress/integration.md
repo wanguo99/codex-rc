@@ -1,5 +1,7 @@
 # RC 独立联调记录
 
+[同源四组合工程与打包](integration-four-builds.md)记录合并两条特性分支后的候选、专项修复和验证范围。以下分源批次保留当时的判断。
+
 [024、025 交接与收录意见](../issues/024-handoff.md) · [024 A/B](../acceptance/024/README.md) · [025 C/D](../acceptance/025/README.md) · [本轮节点](integration-024.tsv)
 
 2027-01-01。从联调 `13c9bd2d` 单向合入 `2ab97024`，得到 `7a46710d`。024 用同一 Python 分别装配原版与新版，025 在 Rust BASE-12 交付后重新冻结。交接提交只用于来源定位。证据按各自成品及工具归档。原 [104 项](../issues/024-review.tsv)与 [025 追加观察](../issues/025-review.md)分开，继承节点中的专项复验与正式核销分别计数。39 项中 3 项完成、36 项保留。A/B 最终完整工程通过，C/D 独立可信审计待补。保留 INT-105 实例锁首败及 INT-106 冻结绘制时的登录重查问题。
@@ -308,7 +310,7 @@ B、D 各核对 275 个 HTTPS 响应，Web 均为 `b4a551bc8459…`。核对持�
 - [容量复验](../acceptance/017/eviction.jsonl)在 Chromium 桌面保留续页位置，同连接用 160 次授权 H060 首读产生不同句柄，触发 Rust 分页缓存的条数上限。C、D 三个入口共 6 场完成。过期位置及原位手动重试仍返回 409，已有行保留，无自动循环。刷新目录、收起再打开历史记录、关闭再开启实时查看均能重新取页至末尾。未单独等待 30 分钟或耗尽字节上限。
 - **INT-013。** [原退出入口](../../integration/exit_lab.py)在 Linux 首次显示可用即发 SIGINT，同状态重启后发 SIGTERM，每次等待上限 5 秒。[40 轮共 80 次退出](../acceptance/017/exit-samples.jsonl)均为 0，无超时、强制清理或遗留服务。未以交叉编译代替运行。
 - **INT-016。** Rust [导入定向脚本](https://github.com/wanguo99/codex-rc/blob/7802d126bc4c418950787b0ab89d5c56583c3d36/scripts/test_rust_import_recovery.py)在 C、D 各 12 项通过。覆盖有效密码或专用密钥、证明缺失、禁用、主动断开、替换或遗忘凭据、撤权、主机公钥或原生身份变化。不得沿用被撤回的依据或在身份变化后发布原目录。[首次自动接入原例](../acceptance/017/restore-triggers.json)未预先手动接入。按 H020、追加 E00、重启仅 E00 计新增 SSH 认证。Python 和 Rust 自建对照均为 `1/0/1`，旧导入两组各阶段均等满 5 秒仍为 `0/0/0`，各退出 1。本人重新验证后的 `1/0/1` 单列，未更改首次验收预期。仅使用隔离样本。
-- **INT-018。** [后端交接](https://github.com/wanguo99/codex-rc/blob/7802d126bc4c418950787b0ab89d5c56583c3d36/docs/progress/backend-handoff.md#L49-L57)对应 Rust `d7758a20`、主线 `315a1e8b`、前端 `85902868` 和联调 `17acf9f2`。所列 C、D npm 生产审计各退出 0，Python 26/26 原始退出 1，Pillow 当时按条件例外处理。当前工作副本未取得未入库的 `INT-018-raw.zip`，不能独立确认原包。虽锁摘要相同，旧提交不能覆盖本候选。用固定镜像和离线依赖运行当前 [回执核验](https://github.com/wanguo99/codex-rc/blob/7802d126bc4c418950787b0ab89d5c56583c3d36/scripts/build/audit_receipt.py)，[C](../acceptance/017/audit-C.json)、[D](../acceptance/017/audit-D.json) 各退出 2。缺少独立签发的 `RUST_QUALITY_AUDIT` 与独立渠道的 `RUST_QUALITY_AUDIT_SHA256`。须依[构建约定](../build-framework.md)提交格式 1 的当期回执，含完整 Rust SHA、UTC 时间、对应锁摘要、Python 和 npm 生产依赖联网审计原始报告及退出码。收到后分别在新目录重验 C、D 完整流程。本次未完成可信审计，Cargo 只核对锁摘要。
+- **INT-018。** 017 的 [C](../acceptance/017/audit-C.json)、[D](../acceptance/017/audit-D.json) 均退出 2。当时没有完成审计。后续候选按[统一在线检查](../build-framework.md#four-builds)独立执行。
 
 ### 夹具差异与重放边界
 

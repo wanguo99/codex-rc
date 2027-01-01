@@ -481,7 +481,7 @@ done
 python3 -IB scripts/rust_devtool_pair.py "$app"
 ```
 
-中断时只向本轮离线入口发一次信号。该入口把信号转交 Devtool，等待独立控制进程退出，按本轮随机标签确认容器已消失才清理目录。SIGINT 和 SIGTERM 分别返回 130 和 143。回收检查上限 20 秒，未确认时保留本轮目录并报告原工具状态。遇到该提示，使用另一个干净独立副本重试。不要根据上次任务的文件删除容器。回收未确认会把原 0 或 2 转为 1。并发时的 `output busy` 也返回 2，缺证须从对应审计回执或明确日志判定。
+中断时只向本轮离线入口发一次信号。该入口把信号转交 Devtool，等待独立控制进程退出，按本轮随机标签确认容器已消失才清理目录。SIGINT 和 SIGTERM 分别返回 130 和 143。回收检查上限 20 秒，未确认时保留本轮目录并报告原工具状态。遇到该提示，使用另一个干净独立副本重试。不要根据上次任务的文件删除容器。回收未确认会把原 0 或 2 转为 1。并发时的 `output busy` 也返回 2，需结合本轮日志判断实际原因。
 
 [配对脚本](../scripts/rust_devtool_pair.py)使用完整的后端提交号。由 `767bfc8a` 至 `61ff1bda` 的历史构建使用 Devtool 0.35.13，从 `ee2ec121` 起使用 0.35.14。脚本在当前历史中定位提交，按 Git 归档复算快照，核对执行位、工具及校验文件，并检查 `inputs.json` 中的版本、摘要、来源、契约和依赖锁。两端 Web 摘要须相同，运行编号和程序摘要须各不相同。含 `versions.json` 的多来源试验另验。
 
@@ -495,7 +495,7 @@ python3 -IB scripts/rust_devtool_pair.py "$app"
 
 第 6 阶段的[复现程序](progress/backend-baseline.md#当前版本复现)取 `2f7e0e27`，独立采集取 `bf49fd6a`。两者之间仅调整 Rust 验证入口。`2afa50f6` 核对[筛选重载](progress/backend-baseline.md#筛选重载时的行时间请求)，`3621ea5e` 核对[重试授权](progress/backend-baseline.md#恢复授权夹具的独立端口)，`6268b7ad` 对 Python 测试[按模块核对](progress/backend-baseline.md#质量入口按模块运行原版后端测试)，`bf49fd6a` 要求[外观首读](progress/backend-baseline.md#登录首读与外观面板)和面板复读分别完成。SSH 连接独立检查合法登录、目标授权、绑定与专用密钥版本，空闲密码连接也会在撤权后退役。已开始的目录读取可继续到下一次核验或扫描上限。后续自动附着须有正在订阅的有效工作台，接替页重新核验线程。独立普通构建与配置 C 程序和包信息逐字节相同。Rust 0.0.4、原版 Web 0.0.5。
 
-`check-package` 仅做预检，配对不授予发布许可。完整 C 测试在同一 Bash 进程另跑 `devtool_isolated C test`。断网 A 不做实时审计，C 缺少独立可信的 Python 或 npm 审计回执时，质量验收仍未通过。
+`check-package` 仅做预检，配对不授予发布许可。隔离断网入口无法完成在线审计。按[四组合构建指南](build-framework.md#four-builds)分别运行 Devtool 完整测试，使用缓存且允许审计联网时设置 `OFFLINE=1 RC_ONLINE_AUDIT=1`。
 
 ### 独立 Rust 容器
 
@@ -548,9 +548,9 @@ bash scripts/container-build-rust.sh package
 PREVIOUS_EXE="$PREVIOUS" bash scripts/container-build-rust.sh update
 ```
 
-`test` 从当前提交独立导出契约、Web 和 Python，重跑格式、类型、授权、浏览器、预算及 Rust 检查。独立检查与 Devtool 使用同一个[Python 全量运行器](../scripts/build/python_tests.py)。独立检查开两路进程，按模块运行，核对完整发现的用例 ID 和出现次数。保留报告时，`python-tests.json` 记录各模块的执行、跳过数量及相应 ID 摘要。跳过的子用例单独计数。即使进程成功退出，[模块回执](../scripts/rust_quality.py#L177-L215)缺失或计数不一致也会使检查失败。
+`test` 从当前提交独立导出契约、Web 和 Python，重跑格式、类型、授权、浏览器、预算及 Rust 检查。独立检查与 Devtool 使用同一个[Python 全量运行器](../scripts/build/python_tests.py)。独立检查开两路进程，按模块运行，核对完整发现的用例 ID 和出现次数。保留报告时，`python-tests.json` 记录各模块的执行、跳过数量及相应 ID 摘要。跳过的子用例单独计数。即使进程成功退出，[模块回执](../scripts/rust_quality.py#L137)缺失或计数不一致也会使检查失败。
 
-依赖审计回执由 `RUST_QUALITY_AUDIT` 和独立可信的 `RUST_QUALITY_AUDIT_SHA256` 指定，格式见[断网质量检查](../scripts/rust_quality.py)。回执报告依赖检查失败时停止。缺少可信回执且其他检查通过时返回 2。可将 `RUST_QUALITY_OUT` 设为源码外尚不存在的私有报告目录，保留分组结果。
+可将 `RUST_QUALITY_OUT` 设为源码外尚不存在的私有报告目录，保留[离线质量检查](../scripts/rust_quality.py)的分组结果。在线 Python 和所选工作台的生产 npm 审计由 Devtool 完成，独立容器结果只说明本地离线检查范围。
 
 `package` 和 `update` 生成内部验收包并重新解包验证，不执行部署。候选目录的 `component-inventory.json` 和 `notice-review.json` 记录 ELF 依赖、锁定版本、编译产物、内嵌文件和许可文本。使用标准文本替代的项目还须人工核对。版本、安装路径和回退数据仍需按实际候选单独验收。
 

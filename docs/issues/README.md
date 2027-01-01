@@ -94,7 +94,7 @@
 ## 工程验证
 
 - **INT-017 · P2 · Python 参考用例与执行环境**　F09-006/008/010、W08-126。C 工程内主线 Python 用例 `test_commercial_runtime_events.RuntimeEvents.test_timeout_and_rpc_error_are_distinct_from_ssh_loss` 在模拟超时、RPC 出错后等待恢复订阅，`tests/test_commercial_runtime_events.py:873` 调用的等待于第 293 行超时。无真实连接或用户操作。A 全套、B 独立 Python 以及 D 的 Python 通过。原模块另测 [23/23](../acceptance/001/runtime-events-retest.json)，[C 全套复测](../acceptance/001/engineering-C.json)的 104 个模块、用例和跳过编号一致，无失败。首轮保留，复查资源竞争和调度，不调大时限。无产品修复提交。
-- **INT-018 · P1 · 候选审核材料缺失**　F24-103、F24-157，构建环节无原生作答。A 全流程通过，B 首次止于前端，独立 Python 工程成功。C 的独立后端和 D 的完整构建运行到可信审计均退出 2，`IncompleteAudit`。已匹配锁文件，无法证明审计通过。按[构建约定](../build-framework.md)提供对应 Rust 提交和各自锁文件的有效审计回执及独立摘要后，在新目录重跑两组。不得用现场生成的自证记录或单测结果填补。[C](../acceptance/001/engineering-C.json) · [D](../acceptance/001/engineering-D.json)
+- **INT-018 · P1 · 候选依赖检查**　F24-103、F24-156、F24-157。最初 A 全流程通过，B 首次止于前端，独立 Python 工程成功。[C](../acceptance/001/engineering-C.json)、[D](../acceptance/001/engineering-D.json) 当时均退出 2。当前按[统一构建约定](../build-framework.md#four-builds)在每个干净候选分别核验 Python 与实际工作台的 npm 生产依赖、完整工程和实际包。其他分组的检查与离线自测不能替代本组在线结果。
 
 ## 页面关闭和键盘焦点
 

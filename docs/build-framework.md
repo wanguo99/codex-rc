@@ -40,8 +40,8 @@ sha256sum -c devtool.sha256
 | `test-framework` | 宿主机隔离验证 Devtool 任务定义、工作区快照、缓存与工作流 | `target/reports/framework/` |
 | `test-contract` | 导出契约与生成类型并比较，Rust 另查 schema | `target/reports/contract/` |
 | `test-integration` | 在断网容器启动临时服务，检查 HTTPS 资源及双客户端交互 | `target/reports/integration/` |
-| `test-frontend` | 所选 Web 的领域、预算、性能、可访问性及 Chromium 浏览器套件 | `target/reports/frontend/` |
-| `test-backend` | Ruff、Python 全套用例和依赖审计，Rust 另查 fmt、Clippy、Cargo 测试和审计回执 | `target/reports/backend/` |
+| `test-frontend` | 所选 Web 的 npm 生产依赖在线审计、领域、预算、性能、可访问性及 Chromium 浏览器套件 | `target/reports/frontend/` |
+| `test-backend` | Ruff、Python 全套用例和依赖在线审计，Rust 另查 fmt、Clippy、冻结 Cargo 测试及质量工具 | `target/reports/backend/` |
 | `test` | 一次冻结，依次执行上述五组测试，依赖去重，失败停止 | `target/reports/` 和本轮回执 |
 | `package`、`update` | 先核验干净提交和所需前序，再测试、封装、复验并导出 | `image/package/`、`image/update/` |
 
@@ -54,7 +54,7 @@ sha256sum -c devtool.sha256
 每次调用生成新的 `run`。快照只带本轮需要的 Git 历史，容器使用独立临时副本，不写宿主机的 `frontend/dist`、`node_modules`、Python 虚拟环境或业务目录。源码开发服务器仍从 `frontend/dist` 读取资源，单独的宿主机调试方式见[源码调试](getting-started.md#1-构建)。
 
 1. 在 `output/<配置名>/build/check/inputs.json` 查看 `run`、`profile`、`commit`、`dirty`、`snapshot`、`backendDirectory`、`sources`、`locks` 和 `contracts`。前后端提交可不同。不要单凭 Git HEAD 判断工作区内容。
-2. 用 `.local/acceptance/<run>/<配置名>/` 的独立副本核对输入、每个任务的 JSON 回执及失败附件。带独立回执的任务启动先写 `incomplete`，完成后改为 `verified` 或 `failed`。审计缺证或进程被强制结束时可能保留 `incomplete`。还须检查 Devtool 整体退出码与本次发布的产物，历史成功目录可能仍在。
+2. 用 `.local/acceptance/<run>/<配置名>/` 的独立副本核对输入、每个任务的 JSON 回执及失败附件。带独立回执的任务启动先写 `incomplete`，完成后改为 `verified` 或 `failed`。在线审计不可用或进程被强制结束时可能保留 `incomplete`。还须检查 Devtool 整体退出码与本次发布的产物，历史成功目录可能仍在。
 3. 核对 Web 与单文件的 `frontendSha256`、运行编号和来源。升级候选保留旧资源后另记 `stagedFrontendSha256`，应与最终内嵌资源一致。导出时用 `OUT` 指向全新、无链接的目录。导出支持单文件任务和候选任务，目标已存在则拒绝。
 
 **中断后重试。** Devtool 0.35.14 收到 `SIGINT` 或 `SIGTERM` 后，会在持有输出锁期间停止当前宿主任务进程组，分别返回 130 或 143。RC 单独跟踪并回收本轮容器。等入口退出，确认本轮容器已结束，再用原配置重试。自行脱离进程组的任务或入口被强制杀死时，还需核对残留进程。无法确认时请用独立检出。见[中断复验](progress/build-framework.md#devtool-interrupt)。
@@ -64,7 +64,8 @@ sha256sum -c devtool.sha256
 - 基础镜像由 [Dockerfile](../packaging/builder/Dockerfile) 和受校验的下载输入生成。Rust 在此基础上按工具链、`Cargo.toml` 和 `Cargo.lock` 固定离线依赖，见 [Rust Dockerfile](../packaging/builder/rust.Dockerfile)。Web 锁文件改变不要求重建 Rust 镜像。基础镜像、Rust Dockerfile、镜像准备脚本或 Cargo 清单变化会生成新的镜像缓存键。离线切换框架版本时，先确认新镜像存在，或预先带齐 `.local/builder/downloads/rust/` 内的 `rustup/` 与 `cargo/`，在对应 Rust 配置下执行 `OFFLINE=1 ./devtool build builder-backend` 复查。可用 `RC_BUILDER_IMAGE`、`RUST_BUILDER_IMAGE` 选用预先核验的本地镜像，建议提供完整镜像 ID。任务统一使用解析后的实际 ID。
 - `.local/builder/` 保存镜像下载和依赖缓存。构建依赖按任务准备，只执行 `builder` 不会下载所有测试和历史版本依赖。普通任务容器使用当前 UID/GID、只读根文件系统、临时工作副本，不挂 Docker Socket。编译、测试、资源导出及封装关闭外网。联网准备依赖、在线审计与镜像准备分开。
 - Python 依赖按实际基础镜像 ID 和任务所需的各份依赖锁分组，保存在 `.local/builder/downloads/wheels/<键>/` 下。开发检查、普通装配和纯打包分别准备。只有 pip 成功完成的目录才进入缓存，后续逐文件核对摘要和成员。每次仍离线创建独立虚拟环境并运行 `pip check`。遇到损坏时，待使用该缓存的任务结束后把对应目录移出留证，再联网准备。
-- `OFFLINE=1` 禁止下载安装依赖。事先准备对应镜像、npm、wheels、浏览器以及前序依赖。可将同一平台、镜像和锁文件对应的缓存完整拷贝到各自目录。离线机器也可以由维护者直接在 `.local/builder/downloads/wheels/` 放置可信的 `*.whl` 集合，需自行验证来源和完整性。原版 Python 组合的全套测试需要实时 npm 和 Python 审计，只有在允许审计联网时再指定 `RC_ONLINE_AUDIT=1`。Rust 组合使用 `RUST_QUALITY_AUDIT` 和独立取得的 `RUST_QUALITY_AUDIT_SHA256`。按[回执检查](../scripts/build/audit_receipt.py)绑定 Rust 提交、当前 npm 与 Python 锁、审计时间及原始结果。外部回执覆盖 npm 和 Python 生产依赖。另行记录 `Cargo.lock` 摘要并用冻结依赖编译，未执行 Cargo 漏洞扫描。证据不全返回 2，已确认不合格返回 1。
+- `OFFLINE=1` 禁止下载安装依赖。事先准备对应镜像、npm、wheels、浏览器以及前序依赖。可将同一平台、镜像和锁文件对应的缓存完整拷贝到各自目录。离线机器也可以由维护者直接在 `.local/builder/downloads/wheels/` 放置可信的 `*.whl` 集合，需自行验证来源和完整性。
+- 四种组合都在 `test-frontend` 对实际选中的工作台执行 `npm audit --omit=dev`，在 `test-backend` 执行[Python 在线依赖检查](../scripts/audit-dependencies.py)。每组独立记录两个结果。使用离线依赖且仅允许审计联网时设 `OFFLINE=1 RC_ONLINE_AUDIT=1`。禁止联网、明确的传输错误重试耗尽时检查未完成，退出 2。策略拒绝、无效报告或其他错误阻断任务，不能凭其他组合的结果放行。Rust 另核对 Cargo 锁并冻结编译，未增加 Cargo 漏洞扫描。
 - `.local/build-cache/web/` 按所选 Web 来源、工具脚本、任务配置、镜像和 npm 锁隔离。复用前复算资源与元数据摘要，错误时停止。按 `cacheKey` 将损坏的那一项移至单独目录留证，在无并发任务时重试。Cargo 复用依赖目标，每次清理并重新编译服务主包，避免遗漏内嵌资源增删。
 - `./devtool clean frontend` 清该任务的工作目录和已登记产物。无参数 `clean` 沿默认任务依赖清理。`all` 与 `test` 是任务组，按名清理请选具体任务。需要清整个配置时使用 `./devtool distclean -b config-origin-backend-origin-frontend`，会移除该配置的 `build`、`target` 和 `image`。请事先导出要保留的结果。其余配置、`.local` 缓存和独立验收记录不在清理范围内。
 
@@ -106,7 +107,7 @@ B 继承 A 并选择新版 Web。C 继承 A 并把 Rust 后端映射到 `rust/`�
 
 只需编译时将任务名换成 `all`。脚本也可用 `bash scripts/build-selection.sh --backend=rust --frontend=rust` 获取 D 的配置名。核对各自的 `inputs.json`、报告和构建摘要，确保四组使用同一个干净提交。单文件联调、正式发行验收与线上切换各自留证。
 
-CI 对 A/B 执行 `test`，对 C/D 分别执行 `test-framework`、`test-contract`、`test-integration` 和 `test-frontend`。Rust 的完整 `test-backend`、`test` 及打包仍须核实独立审计回执。未取得回执时应记录未完成的检查。
+[CI](../.github/workflows/ci.yml) 的四个矩阵任务各执行一次 `./devtool build test -b 配置名`。本地正式打包时在同一干净提交的独立目录执行 `./devtool build package -b 配置名`。该任务依赖完整的 `test`，包含 `all` 所用的编译任务。逐组核对输入快照、五个套件、两份在线检查结果和本次导出的包。A/B 验证 Linux 发行格式，C/D 验证 Rust 内部包格式。
 
 ### 回放历史分支试验
 

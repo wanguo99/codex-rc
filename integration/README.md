@@ -284,9 +284,9 @@ python3 -EsB integration/rollback_results.py "$pins" "$space/verified.json" "$sp
 python -EsB integration/web_lab.py "$pins" "$matrix" "$space/recheck" A --jobs runtime-events
 python3 -EsB integration/engineering.py "$pins" "$space/verified.json" A "$space/module.json" --web "$space/recheck"
 python3 -EsB integration/engineering.py "$pins" "$space/verified.json" C "$space/engineering-C.json" \
-  --engineering "$engineeringC" --failed-python --backend-only "$backendC" --incomplete-audit
+  --engineering "$engineeringC" --failed-python --backend-only "$backendC"
 python3 -EsB integration/engineering.py "$pins" "$space/verified.json" D "$space/engineering-D.json" \
-  --engineering "$engineeringD" --incomplete-audit
+  --engineering "$engineeringD"
 python3 -EsB integration/native_results.py "$pins" "$space/verified.json" "$space/native.json" \
   --lab "$space/extra/lab" --filtered-log "$space/filtered.log" --markers "$space/markers" \
   --cargo-log "$logC" "$logBackendC" "$logD" --engineering "$space/engineering-C.json" "$space/engineering-D.json"
@@ -794,14 +794,14 @@ python3 -EsB -m unittest discover -s integration -p 'test_current_*.py'
 
 ### C、D 增量的工程回执
 
-按原有 [Devtool 完整工程与独立重试](#校验实测回执)流程，保存每组独立的原始工程目录及命令输出。主机缺少可独立核定的审计材料时，限于已到达审计步骤且仅缺该材料的情况使用 `--incomplete-audit`。此前中断的用例必须按实际情况附带原失败类型和后端续测目录。以下示例假设两个完整工程均直接到达审计。
+按[完整工程与独立重试](#校验实测回执)流程保存各组的原始目录和日志。C、D 分别验证实际选用工作台的 npm 生产依赖和 Python 锁。未完成的检查保留原始失败，不能用其他组或离线检查替代。以下命令用于本组完整检查取得结果之后。
 
 ```bash
 pair="$space/increment-006"
 for group in C D
 do
   python3 -EsB integration/engineering.py "$pins" "$pair/increment.json" "$group" \
-    "$pair/engineering-$group.json" --engineering "$space/engineering-$group" --incomplete-audit
+    "$pair/engineering-$group.json" --engineering "$space/engineering-$group"
 done
 python3 -EsB integration/quality_results.py "$pins" "$pair/increment.json" "$pair/quality.json" \
   --logs "$space/engineering-C.log" "$space/engineering-D.log" \
