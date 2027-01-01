@@ -37,7 +37,12 @@ BOUNDARIES = "7b8d54e680c9b65c299e453ea5bee283e8e23cc3"
 BOUNDARIES_PRODUCT = "ddd774271ebac335926438639dd352907bd177a5"
 BOUNDARIES_LIVE = "b7b632c1e0ca208776b845adb36263a908f142fa52ae0c6e27b4daf00529d9da"
 BOUNDARIES_TABLES = "758c861b98574f15183c400b1831a35a55b3a1f1f4dba06c939ed2bf72756734"
+WORKSPACE = "1784dd76e55b3e0e998d3cd45ada329e4940777f"
+WORKSPACE_PRODUCT = "53cfda7dd5369fd3bb5b3d6826224322796b6f40"
+WORKSPACE_LIVE = "77ba52eec807ea388e6d9c2c8f17ac304f9b2d3b79c0ec932ba507541679f3c5"
+WORKSPACE_TABLES = "446461586748f711d0c94abc7d42651af48908b21da24fc6782d17f385f95fa2"
 BASELINES = {
+    "ac30cdd47904f4e9ce6e0f062a174b383bd242ee": WORKSPACE,
     "af594b6f8b4baf7e209bdb2494dd168fdfdf4a05": BOUNDARIES,
     "59fbe6f872bb91d90a2722de43f8069dd914775b": FIXES,
     "268bc8db2a1a0fb4d52acd67df9a0789a8d354f6": RULES,
@@ -54,6 +59,7 @@ INVENTORIES = {
     RULES_LIVE: RULES,
     FIXES_LIVE: FIXES,
     BOUNDARIES_LIVE: BOUNDARIES,
+    WORKSPACE_LIVE: WORKSPACE,
 }
 DEFINITION_COUNT = 310
 MAIN_INPUTS = ("docs/product-inventory", "frontend", "backend", "docs/api-v2.json", "docs/events-v2.json")
@@ -88,10 +94,17 @@ def inventory_commit(book):
 
 def build16_definitions(data, commit):
     records = list(map(json.loads, data.splitlines()[DEFINITION_COUNT:]))
-    expected = {BUILD16: 25, MATRIX: 26, DEVTOOL: 27, RULES: 149, FIXES: 150, BOUNDARIES: 174}.get(commit)
-    unique = {RULES: 119, FIXES: 120, BOUNDARIES: 140}.get(commit, 23)
+    expected = {
+        BUILD16: (25, 23),
+        MATRIX: (26, 23),
+        DEVTOOL: (27, 23),
+        RULES: (149, 119),
+        FIXES: (150, 120),
+        BOUNDARIES: (174, 140),
+        WORKSPACE: (340, 275),
+    }
     require(
-        len(records) == expected and len({r["id"] for r in records}) == unique,
+        (len(records), len({r["id"] for r in records})) == expected.get(commit),
         "Unexpected BUILD-16 changes",
     )
     return records
@@ -230,21 +243,26 @@ def _restore_definitions(inputs, records):
     return result
 
 
-def _boundaries_inverse(inputs):
-    """Restore the exact 017 fix tables before the 019/023 service changes."""
-    require(frozen.digest(inputs.items()) == BOUNDARIES_TABLES, "Different 019/023 tables")
-    records = build16_definitions(inputs["changes/definitions.jsonl"], BOUNDARIES)[150:]
+def _boundaries_inverse(inputs, commit=BOUNDARIES):
+    """Undo one 019/023 batch at a time to preserve nested F/W verdicts."""
+    tables, product, prior_tables, prior, counts = {
+        BOUNDARIES: (BOUNDARIES_TABLES, BOUNDARIES_PRODUCT, FIXES_TABLES, FIXES, (150, 75, 93)),
+        WORKSPACE: (WORKSPACE_TABLES, WORKSPACE_PRODUCT, BOUNDARIES_TABLES, BOUNDARIES, (174, 76, 98)),
+    }[commit]
+    require(frozen.digest(inputs.items()) == tables, "Different 019/023 tables")
+    definitions, commits, checks = counts
+    records = build16_definitions(inputs["changes/definitions.jsonl"], commit)[definitions:]
     require(
-        all(r["commit"] == BOUNDARIES_PRODUCT and r["prior"] for r in records),
+        all(r["commit"] == product and r["prior"] for r in records),
         "Review 019/023 changes",
     )
     result = _restore_definitions(inputs, records)
     changes = [
-        {"table": "changes/definitions.jsonl", "keep": DEFINITION_COUNT + 150},
-        {"table": "changes/main-commits.jsonl", "keep": 75},
-        {"table": "changes/verification.jsonl", "keep": 93},
+        {"table": "changes/definitions.jsonl", "keep": DEFINITION_COUNT + definitions},
+        {"table": "changes/main-commits.jsonl", "keep": commits},
+        {"table": "changes/verification.jsonl", "keep": checks},
     ]
-    return frozen.previous_inputs(result, changes, FIXES_TABLES, "017 fixes")
+    return frozen.previous_inputs(result, changes, prior_tables, prior[:8])
 
 
 def _rules_inverse(inputs):
@@ -276,6 +294,9 @@ def previous_tables(book):
     if commit == ORIGIN:
         return frozen.live_tables(book)
     inputs = {name: (book / name).read_bytes() for name in frozen.names(book)}
+    if commit == WORKSPACE:
+        inputs = _boundaries_inverse(inputs, WORKSPACE)
+        commit = BOUNDARIES
     if commit == BOUNDARIES:
         inputs = _boundaries_inverse(inputs)
         commit = FIXES

@@ -33,6 +33,7 @@ class FrozenInventory(unittest.TestCase):
                 review.RULES: 190,
                 review.FIXES: 190,
                 review.BOUNDARIES: 203,
+                review.WORKSPACE: 332,
             }
             if current in expected:
                 self.assertEqual(len(changed), expected[current])
@@ -45,9 +46,41 @@ class FrozenInventory(unittest.TestCase):
                 self.assertEqual(current, frozen.CURRENT)
                 self.assertEqual(len(changed), 82)
 
+    def restore_workspace(self, tables):
+        path = "interactions/W20.jsonl"
+        changed = tables[path].replace("不等待错误正文".encode(), "等待错误正文".encode())
+        with self.assertRaisesRegex(ValueError, "Different 019/023"):
+            review._boundaries_inverse(tables | {path: changed}, review.WORKSPACE)
+        with self.assertRaisesRegex(ValueError, "Different 019/023"):
+            review._boundaries_inverse(tables, review.BOUNDARIES)
+        restored = review._boundaries_inverse(tables, review.WORKSPACE)
+        self.assertEqual(frozen.digest(restored.items()), review.BOUNDARIES_TABLES)
+        for name, line, field, marker in (
+            ("contracts/web.jsonl", 64, "behavior", "从首次发起业务读取计时"),
+            (path, 64, "result", "不等待错误正文"),
+            ("contracts/web.jsonl", 6, "behavior", "同修订成功均不能替代保存回执"),
+        ):
+            latest, earlier = (json.loads(data[name].splitlines()[line - 1]) for data in (tables, restored))
+            self.assertIn(marker, latest[field])
+            self.assertNotIn(marker, earlier[field])
+        latest, earlier = (
+            next(
+                r
+                for r in map(json.loads, data["acceptance/interaction.jsonl"].splitlines())
+                if r["id"] == "W20-064"
+            )
+            for data in (tables, restored)
+        )
+        self.assertEqual(latest["previous"], earlier)
+        self.assertEqual(latest["revision"], review.WORKSPACE_PRODUCT)
+        self.assertEqual(earlier["revision"], review.BOUNDARIES_PRODUCT)
+        return restored
+
     def test_matrix_recovers_exact_build16_evidence_and_rejects_changed_tables(self):
         tables = {name: (BOOK / name).read_bytes() for name in frozen.names(BOOK)}
         current = review.inventory_commit(BOOK)
+        if current == review.WORKSPACE:
+            tables, current = self.restore_workspace(tables), review.BOUNDARIES
         if current == review.BOUNDARIES:
             for path in ("contracts/web.jsonl", "acceptance/interaction.jsonl", "changes/verification.jsonl"):
                 with self.subTest(path=path), self.assertRaisesRegex(ValueError, "Different 019/023"):
