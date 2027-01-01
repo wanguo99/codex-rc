@@ -1,5 +1,7 @@
 # 阅读与表格导出
 
+[53cfda7d · 详情暂不可用时撤题并提示](../reports/verification.md#main-023-web)
+
 [ddd77427 · 019 至 023 · 主线服务端核验](../reports/verification.md#main-023-api)
 
 最新增量 [`610d865a`](../reports/verification.md#int-054-preflight) · INT-054 区分上传确认前的普通刷新与点击后的逐件复核，补记 H086 的直接读取和目录版本签发。
