@@ -131,7 +131,7 @@ IT445.05.L	INT-043 旧顺序 定位	018	completed	C/D 旧入口要求第三设�
 IT445.05.R	INT-043 旧顺序 复验	018	completed	独立按新顺序复验	../acceptance/018/supplement.md
 IT445.063.L	INT-063 旧判据 定位	018	pending	D 两条同址读取无失败事件，首条状态不明	../acceptance/018/guards.md
 IT445.063.R	INT-063 旧判据 复验	018	completed	重放正常路径并比较取消和错版控制	../acceptance/018/guards.md
-IT445.064.L	INT-064 历史缺报 定位	018	pending	首轮无原始 stderr	../acceptance/019/refresh.md
+IT445.064.L	INT-064 历史缺报 定位	018	pending	010 首轮 11 秒超时有报告，正式复测 Python stderr 有摘要，Node stderr 与退出码未保留	../acceptance/023/sort-failure-origin.md
 IT445.064.R	INT-064 历史缺报 复验	018	completed	新候选触摸确认完成，未补写旧证据	../acceptance/019/refresh.md
 IT445.072.L	INT-072 单文件页面初始化静态资源应正常取得 定位	018	pending	64个普通页面均未复现，旧分类不足以区分重置和离线	../acceptance/023/asset-origin.md
 IT445.072.R	INT-072 单文件页面初始化静态资源应正常取得 复验	018	completed	另一次资源观察未重现，后续 409 应单独统计。触摸拒绝控制另见登录前错误及两次资源异常，加追踪后未再现	../acceptance/018/reconcile.md
@@ -161,7 +161,7 @@ IT471.03.L	INT-056 伴随刷新 定位	018	completed	D 旧选择器扣错响应	
 IT471.03.R	INT-056 伴随刷新 复验	018	completed	两组逐件对照及旧观察器反例	../acceptance/018/upload.md
 IT471.070.L	INT-070 H101 首块写入后设备失权，停队且无最终文件 定位	019	completed	主线 503，Rust 403	../acceptance/019/service.md
 IT471.070.R	INT-070 H101 首块写入后设备失权，停队且无最终文件 复验	019	completed	仅写偏移零，Python 的 PermissionError 进入 OSError 映射	../acceptance/019/service.md
-IT473.01.L	INT-049 未读 定位	018	pending	D order_seen 五秒等待失败	../acceptance/018/service-expanded.md
+IT473.01.L	INT-049 未读 定位	018	pending	018 发生在 Python saved 第一场，H114 200 暂扣。其余七场未运行，未见已读的直接原因不明	../acceptance/023/sort-failure-origin.md
 IT473.01.R	INT-049 未读 复验	018	completed	同输入复测通过	../acceptance/018/service-expanded.md
 IT473.02.L	INT-053 计划右滑 定位	018	completed	D 默认菜单未撤下	../acceptance/018/service-expanded.md
 IT473.02.R	INT-053 计划右滑 复验	018	completed	原触点、稳定起点和完整事件序列对照	../acceptance/018/service-expanded.md
@@ -307,7 +307,7 @@ IT486.195.L	INT-095 保留普通额度 定位	022	completed	改用同一设备�
 IT486.195.R	INT-095 保留普通额度 复验	022	completed	第 4 次普通连接成功，新代次、可读目录，重复 E00 不增加认证。保留检查点原失败	../acceptance/022/import-margin.md
 IT485.394.L	INT-094 换号后的授权范围 定位	022	completed	缺提示码使原换号路径未执行	../acceptance/022/import-margin.md
 IT485.394.R	INT-094 换号后的授权范围 复验	022	completed	独立对照更换合成原生账号，未继承扩展授权。复抛原第 382 行错误，退出 1	../acceptance/022/import-margin.md
-IT222.164.L	INT-064 最终写入复核 定位	022	pending	B 对象匹配 15 项通过，没有复现原次缺报，未恢复旧标准错误	../acceptance/022/order.md
+IT222.164.L	INT-064 最终写入复核 定位	022	pending	022 B 原件复核 H114 104，产品读回 105、106 后独立核验，缺 010 子进程证据	../acceptance/023/sort-failure-origin.md
 IT222.164.R	INT-064 最终写入复核 复验	022	completed	期望与实际命中行均为 2，排序 0213。105、106 为产品读回，107、108 为脚本核查	../acceptance/022/order.md
 IT119.05.L	排序时序批号归属 定位	022	completed	首次从逐行回执访问批号导致 KeyError，未导出时序	../acceptance/022/order.md
 IT119.05.R	排序时序批号归属 复验	022	completed	改读独立运行级批号，逐行重新构造并比对 18 项一致	../acceptance/022/order.md
@@ -377,7 +377,7 @@ IT485.594.L	INT-094 操作证明失配 定位	023	completed	旧扩展证明缺�
 IT485.594.R	INT-094 操作证明失配 复验	023	completed	023 D 三条原输入及缺修订均符合，手动核验没有转移授权	../acceptance/023/import.md
 IT486.295.L	INT-095 同窗连接次数耗尽 定位	023	completed	原窗口 4/4，023 D 同窗第五次等待仍超时，检查点已清零	../acceptance/023/import.md
 IT486.295.R	INT-095 同窗连接次数耗尽 复验	023	completed	保留第 4 次及建档移出时间窗两种对照，均通过，旧输入退出 1	../acceptance/023/import.md
-IT222.264.L	INT-064 触摸确认与恢复顺序 定位	023	pending	B/D 能测得回执丢弃后读回，历史 stderr 仍缺	../acceptance/023/order.md
+IT222.264.L	INT-064 触摸确认与恢复顺序 定位	023	pending	023 B 112、113 与 D 118、117 后独立核验均为 0213。010 缺报机制有反例，首因未知	../acceptance/023/sort-failure-origin.md
 IT222.264.R	INT-064 触摸确认与恢复顺序 复验	023	completed	B 111→112、113，D 116→117、118，均为 0213，两个目标及独立复核一致	../acceptance/023/order.md
 IT119.26.L	INT-097 404 场景与订阅清退 定位	023	completed	旧核对器会接受审批和提问同标题的对方输出，只检查未订阅原目标	../acceptance/023/pending-bound.md
 IT119.26.R	INT-097 404 场景与订阅清退 复验	023	completed	独立成品 10/10，双向换日志均被拒，四条 404 均明确收到空订阅	../acceptance/023/pending-bound.md

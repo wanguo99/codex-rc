@@ -1,0 +1,245 @@
+{
+  "attempts010": {
+    "first": {
+      "phase": "held-timeout",
+      "parentExit": 1,
+      "stdoutBytes": 3354,
+      "parentStderr": "e6e67257290563d60938ee4fcfd89551123e1b5f511810af8f02741b74e16b05",
+      "node": null
+    },
+    "repeat": {
+      "phase": "no-report",
+      "parentExit": 1,
+      "stdoutBytes": 0,
+      "parentStderr": "64f01aaea19e0310cdea4f41029367a1ff287702de427ea8303e699edf530a7d",
+      "node": null
+    },
+    "isolated1": {
+      "phase": "complete",
+      "parentExit": 0,
+      "stdoutBytes": 4697,
+      "parentStderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "node": null
+    },
+    "isolated2": {
+      "phase": "complete",
+      "parentExit": 0,
+      "stdoutBytes": 4697,
+      "parentStderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "node": null
+    },
+    "setup": {
+      "phase": "socket-path",
+      "parentExit": 1,
+      "stdoutBytes": 0,
+      "parentStderr": "536846becce6e0b0eab8c57ba1a979da68889bdd632d966beb538224ded4b026",
+      "node": null
+    },
+    "observed": {
+      "phase": "complete",
+      "parentExit": 0,
+      "stdoutBytes": 4948,
+      "parentStderr": "b9ad5f8859aad43d3eb18b1bedaf47b7209d1d3bc6a8b6fd27a679bb1c416853",
+      "node": {
+        "empty": false,
+        "exit": 0,
+        "hasStderr": false
+      }
+    }
+  },
+  "isolatedRefusal": {
+    "lock": "b3a3a66c6fb7ebc66e94da8c53206f93501e657d2579002ac05a1eaf503488e7",
+    "versions": {
+      "playwright": "1.65.0",
+      "playwright-core": "1.65.0"
+    },
+    "source": "7b73c57cfefd52cd07a0a1e485b2f6ae6a04360f",
+    "node": "v22.23.5",
+    "tool": "7b568c638180e2d56e0fbfe1d86d193883e700702918c3c72fe8b173d50a94c1",
+    "original": {
+      "script": "9a1e99c0f6eefc53dbbf2d47271654af0e0ff06f35686c56a832f49b2c7a44dc",
+      "exit": 1,
+      "bytes": 0,
+      "uncaught": true,
+      "initial": true,
+      "waitResponse": true,
+      "pageClosed": true,
+      "stderrPresent": true
+    },
+    "guard": {
+      "script": "31e5a3acfb2a2dda59ee9f70b355e63d04eda579f9668b530bcd2ceecb01fdb3",
+      "exit": 1,
+      "bytes": 232,
+      "uncaught": false,
+      "initial": false,
+      "waitResponse": false,
+      "pageClosed": false,
+      "stderrPresent": false,
+      "report": {
+        "chromium": true,
+        "beforeLogin": true,
+        "atNavigation": true,
+        "browser": "158.0.8127.18"
+      }
+    }
+  },
+  "orderSeen018": {
+    "batch": "6a8307a74bd44900a0c20c5c0cc4cd73",
+    "run": "20261231T180627Z-b24cbcfe1c244df58342c581cd432f1e",
+    "web": "1cefe8f696fd037756d8cfe26f8fc033aff91a00c662a621011dc5cabbd7dd92",
+    "initial": {
+      "jobs": 4,
+      "receipt": {
+        "exit": 1,
+        "log": "dee6e48eadda92bb452347000b8d5569d640eb7ff72faaae5d66022ae3f37c0a",
+        "mode": "initial",
+        "seconds": 19.7
+      },
+      "suiteCount": 201,
+      "asset": "3feb3c0a25224f7c00027e37f433543ba3242dd8caef13a163bc81c3e6c26758",
+      "cases": [
+        {
+          "case": "saved",
+          "service": "Python",
+          "state": "failed"
+        },
+        {
+          "case": "saved",
+          "service": "Rust",
+          "state": "not-run"
+        },
+        {
+          "case": "newer",
+          "service": "Python",
+          "state": "not-run"
+        },
+        {
+          "case": "newer",
+          "service": "Rust",
+          "state": "not-run"
+        },
+        {
+          "case": "removed",
+          "service": "Python",
+          "state": "not-run"
+        },
+        {
+          "case": "removed",
+          "service": "Rust",
+          "state": "not-run"
+        },
+        {
+          "case": "failed",
+          "service": "Python",
+          "state": "not-run"
+        },
+        {
+          "case": "failed",
+          "service": "Rust",
+          "state": "not-run"
+        }
+      ]
+    },
+    "repeat": {
+      "jobs": 1,
+      "receipt": {
+        "capture": "5b55d15b665bd130af7a366ca873c1de900bbf9c5fe8c5d03186c392d21a6c1a",
+        "exit": 0,
+        "log": "de78e9342ac0659c291e1c619fd881037e2db9b1289304ab3442f3f4ac9234b6",
+        "mode": "repeat",
+        "samples": 24,
+        "seconds": 84.6
+      },
+      "suiteCount": 2,
+      "asset": "3feb3c0a25224f7c00027e37f433543ba3242dd8caef13a163bc81c3e6c26758",
+      "cases": [
+        {
+          "case": "saved",
+          "service": "Python",
+          "state": "passed"
+        },
+        {
+          "case": "saved",
+          "service": "Rust",
+          "state": "passed"
+        },
+        {
+          "case": "newer",
+          "service": "Python",
+          "state": "passed"
+        },
+        {
+          "case": "newer",
+          "service": "Rust",
+          "state": "passed"
+        },
+        {
+          "case": "removed",
+          "service": "Python",
+          "state": "passed"
+        },
+        {
+          "case": "removed",
+          "service": "Rust",
+          "state": "passed"
+        },
+        {
+          "case": "failed",
+          "service": "Python",
+          "state": "passed"
+        },
+        {
+          "case": "failed",
+          "service": "Rust",
+          "state": "passed"
+        }
+      ]
+    }
+  },
+  "confirm022": {
+    "B": {
+      "trace": "eb2868168b7d76984352151871d833ad381d234bf7f45d697016a65446834daf",
+      "nodeExit": 0,
+      "nodeOutput": true,
+      "dropped": 104,
+      "pageResponses": [
+        105,
+        106
+      ],
+      "fixtureResponses": [
+        107,
+        108
+      ]
+    }
+  },
+  "confirm023": {
+    "B": {
+      "trace": "3b7dab3728b71397d81f84f0f50de02a5fe5504f72c737881859847152485b47",
+      "nodeExit": 0,
+      "nodeOutput": true,
+      "dropped": 111,
+      "pageResponses": [
+        112,
+        113
+      ],
+      "fixtureResponses": [
+        114,
+        115
+      ]
+    },
+    "D": {
+      "trace": "86dc387e693e1ab9faa4e9aef2b77c0efb82d44e585917156a16a3c9c953ecd3",
+      "nodeExit": 0,
+      "nodeOutput": true,
+      "dropped": 116,
+      "pageResponses": [
+        118,
+        117
+      ],
+      "fixtureResponses": [
+        119,
+        120
+      ]
+    }
+  }
+}
