@@ -19,7 +19,7 @@
 |[024](../acceptance/024/README.md)|[A/B 同一 Python](../acceptance/024/matrix.json) · [分组对照](../comparison/024/README.md) · [独立交付意见](../acceptance/024/assessment.md)|两次单文件联调成功。两组各 32 场业务配对通过。原版提示词、旧行回流和额度提前派发等专项另计。[完整单文件切回](../acceptance/024/binary-switch.md)保持设置，单独的冷副本可恢复首次写入。|
 |[025](../acceptance/025/README.md)|[C/D 同一 Rust](../acceptance/025/matrix.json) · [分组对照](../comparison/025/README.md) · [追加问题与责任](025-review.md)|两次单文件联调成功。两组[服务](../acceptance/025/services.md)各 24 套通过。标准浏览器配对 C 32/34、D 34/34。断流、手动重连、工程预检和可信审计另计。|
 
-[工程 A/B](../acceptance/024/engineering.md)和[工程 C/D](../acceptance/025/engineering.md)区分完整工程入口、内部单文件与单源预检。两批样本及先导重叠，不能相加作为发布通过率。功能标记不能替代全量验收。
+[工程 A/B](../acceptance/024/engineering.md)和[工程 C/D](../acceptance/025/engineering.md)区分完整工程入口、内部单文件与单源预检。A 和 B 最终独立 `test` 均通过，A 初次联网拒绝仍留档。C 首次实例锁失败未在同源复跑出现，C 复跑和 D 均在可信审计退出 2。两批样本及先导重叠，不能相加作为发布通过率。功能标记不能替代全量验收。
 
 ## 问题和节点
 
@@ -40,5 +40,6 @@
 
 ## 复核记录
 
+- 已推送的专项交接与责任台账对应 `f26f2db9aff743277bc1522466b57bd9c7c81c5b`。本次补交 A/B 完整工程结果，不改变成品、验收判据或分支收录意见。
 - 024 首轮证据 `6f0a2d2c1c17f592a333a1426f3069936fd17e56`。业务配对、完整单文件切回和 025 冻结 `1d9a091b23cbc18c78835e9f734baf4d9870ec3d`。025 浏览器回放、历史、已读和触摸 `9d75ce37afd20aaf4a66524419605fb74be90b93`。
 - `python -EsB -m unittest discover -s integration -v` 共 1,435 项通过。Ruff 检查与格式、历史台账、017～023 覆盖复算及两批的 `coverage_018.py --check` 均通过。新增 [接续核对](../../integration/test_handoff_024.py)逐条比较编号、优先级、证据入口、原判与继承节点，并核对不同组的回执、程序及预检来源。

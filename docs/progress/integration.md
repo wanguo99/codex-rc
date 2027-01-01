@@ -2,7 +2,7 @@
 
 [024、025 交接与收录意见](../issues/024-handoff.md) · [024 A/B](../acceptance/024/README.md) · [025 C/D](../acceptance/025/README.md) · [本轮节点](integration-024.tsv)
 
-2027-01-01。从联调 `13c9bd2d` 单向合入 `2ab97024`，得到 `7a46710d`。024 用同一 Python 分别装配原版与新版，025 在 Rust BASE-12 交付后重新冻结。交接提交只用于来源定位。证据按各自成品及工具归档。原 [104 项](../issues/024-review.tsv)与 [025 追加观察](../issues/025-review.md)分开，继承节点中的专项复验与正式核销分别计数。
+2027-01-01。从联调 `13c9bd2d` 单向合入 `2ab97024`，得到 `7a46710d`。024 用同一 Python 分别装配原版与新版，025 在 Rust BASE-12 交付后重新冻结。交接提交只用于来源定位。证据按各自成品及工具归档。原 [104 项](../issues/024-review.tsv)与 [025 追加观察](../issues/025-review.md)分开，继承节点中的专项复验与正式核销分别计数。39 项中 3 项完成、36 项保留。A/B 最终完整工程通过，C/D 独立可信审计待补。保留 INT-105 实例锁首败及 INT-106 冻结绘制时的登录重查问题。
 
 [023 复核与缺口](../issues/023-handoff.md) · [第一阶段交接评估 · 023](../acceptance/023/assessment.md) · [主计划证据](integration-tasks.tsv) · [复现与复验子项](integration-018-followup.tsv) · [问题清单](../issues/README.md)
 
