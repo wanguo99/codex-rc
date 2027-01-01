@@ -1,6 +1,17 @@
 # 023 · B、D 修复专项
 
-[017～023 按组去重的覆盖复算与编号查询](coverage-review.md)
+[017～023 最新交接](../../issues/023-handoff.md) · [按组去重的覆盖复算与编号查询](coverage-review.md) · [决策实施核查](../../issues/023-rules-review.md)
+
+下列复核放在此处便于检索。各项使用标题所指的原批次成品或原始流，未改写 023 输入与覆盖。
+
+|实际来源|专项复核|
+|---|---|
+|001、018|[归档锁定和创建回执](catalog-first.md)|
+|010、018、022、023|[排序缺报与已读](sort-failure-origin.md) · [首设备与启动等待](selection-origin-review.md)|
+|018|[上传逐件回执](upload-request-origin.md) · [输入页并行路由](input-route-origin.md) · [SSH 触摸关闭](ssh-touch.md) · [计划回菜单](plan-return.md) · [登录前中断](login-origin.md) · [静态资源](asset-origin.md) · [依赖树](npm-tree.md)|
+|018、019|[排序额外读取](rank-read-origin.md) · [短屏与键盘保存](rail-hit.md) · [WebKit 重载](pending-reload.md)|
+|019|[额度导航](quota-navigation.md) · [H086 触摸读](quota-control-touch.md) · [取消统计](navigation-counts.md)|
+|023|[工作计划键盘与保存错误](fe13-review.md) · [更新轮询及恢复](polling-delta.md)|
 
 [第一阶段交接评估](assessment.md) · [问题复验与未执行范围](../../issues/018-review.md#023-补验) · [覆盖与协议对照](../../comparison/023/README.md)
 

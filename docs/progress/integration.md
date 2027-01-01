@@ -1,6 +1,6 @@
 # RC 独立联调记录
 
-[当前交接评估 · 023](../acceptance/023/assessment.md) · [主计划证据](integration-tasks.tsv) · [复现与复验子项](integration-018-followup.tsv) · [问题清单](../issues/README.md)
+[最新复核与缺口](../issues/023-handoff.md) · [第一阶段交接评估 · 023](../acceptance/023/assessment.md) · [主计划证据](integration-tasks.tsv) · [复现与复验子项](integration-018-followup.tsv) · [问题清单](../issues/README.md)
 
 017 评估后的[产品决策与整改安排](../issues/017-decisions.md)和[60 项复验清单](../issues/017-open-items.md)单独维护。下文按各批次记录当时的待决事项、原始结果和验收范围。
 
@@ -966,3 +966,7 @@ IT500、518、532 [逐条核对](../issues/023-rules-review.md)13项产品规则
 ### IT429.07 · 整页与 API 计数
 
 [019 的 20 条导航](../acceptance/023/navigation-counts.md)中有 12 条整页比 API 多一次失败，其中 9 条 API 并无缺失终态。不能按总数为 96 号 H086 补记取消。五项单测、原件与归档比对通过，维持原轮全部失败及附加检查失败。
+
+### IT508～510 · 问题与证据关系
+
+[本轮逐号台账](../issues/recheck.tsv)和[新增问题](../issues/018-new.tsv)保留 7 项历史已关闭、60 项未关闭及增补 37 条。没有根据工具对照修改关闭字段。[001 两个触摸首报](../acceptance/023/catalog-first.md)能证实归档到达闸门与创建取得可解析回包，未证明服务最终提交次数。主计划入口按最新证据更新，旧 540 个编号和 67 个逐项核对入口全部保留。跟进表含 232 对定位与复验，437 项已有结果、27 项待处理。四项台账测试通过，当前 133 个历史及复核提交号可解析。

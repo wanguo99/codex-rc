@@ -8,6 +8,28 @@ class LedgerTests(unittest.TestCase):
     def test_each_original_input(self):
         ledger.run()
 
+    def test_tasks_remain_distinct_from_investigation_pairs(self):
+        root = ledger.DOCS / "progress"
+        tasks = ledger.table(root / "integration-tasks.tsv")
+        follow = ledger.table(root / "integration-018-followup.tsv")
+        check = ledger.validate_progress
+        for broken in (tasks[:-1], [tasks[0], *tasks[:-1]]):
+            self.assertRaises(ValueError, check, broken, follow)
+        for broken in (follow[:-1], follow + follow[:2], follow[::-1]):
+            self.assertRaises(ValueError, check, tasks, broken)
+        for field, value in (
+            (0, "IT999.02.L"),
+            (2, "001"),
+            (3, "passed"),
+            (4, ""),
+            (5, "../../AGENTS.md"),
+            (5, "../issues/unknown.md"),
+        ):
+            changed = [row.copy() for row in follow]
+            changed[0][field] = value
+            with self.subTest(field=field, value=value):
+                self.assertRaises(ValueError, check, tasks, changed)
+
     def test_substitutions(self):
         base = ledger.table(ledger.ISSUES / "review.tsv")
         current = ledger.table(ledger.ISSUES / "recheck.tsv")

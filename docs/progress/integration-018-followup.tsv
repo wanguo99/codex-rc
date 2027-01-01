@@ -113,15 +113,15 @@ IT444.02.L	INT-001 提前结束 定位	018	completed	旧脚本等待过早结束
 IT444.02.R	INT-001 提前结束 复验	018	completed	当前条件保持到正确结束	../acceptance/018/priority.md
 IT445.01.L	INT-040 触摸输入 定位	018+019	completed	误套桌面十三步键盘检查	../acceptance/019/refresh.md
 IT445.01.R	INT-040 触摸输入 复验	018+019	completed	触摸执行普通回执，拒绝混用跟踪输入	../acceptance/019/refresh.md
-IT445.011.L	INT-011 文件选择器 定位	018	pending	缺超时当次驱动到公开事件的完整传递信息	../acceptance/018/picker-trace.md
+IT445.011.L	INT-011 文件选择器 定位	018	pending	001 四轮之一等待超时，缺轮次。018 全套第 97 项超时，前 98 项为同次截取。缺当次驱动到公开事件记录	../acceptance/018/picker-trace.md
 IT445.011.R	INT-011 文件选择器 复验	018	completed	工作台 425 通过、1 失败、3 跳过。相邻另复现，单独采样三层通知	../acceptance/018/picker-trace.md
 IT445.02.L	INT-064 浏览器选择 定位	019	completed	Firefox 不支持指定触点输入	../acceptance/019/refresh.md
 IT445.02.R	INT-064 浏览器选择 复验	019	completed	四条未执行，Chromium 另跑	../acceptance/019/refresh.md
 IT445.03.L	排序观察混跑 定位	018	completed	读取观察和普通路径被隔离检查拒绝	../acceptance/018/supplement.md
 IT445.03.R	排序观察混跑 复验	018	completed	按独立目录重放	../acceptance/018/supplement.md
-IT445.032.L	INT-032 触摸归档 定位	018	pending	缺历史首败完整提交时序	../acceptance/018/supplement.md
+IT445.032.L	INT-032 触摸归档 定位	018	pending	001 H053 已进入闸门，关闭及下拉已禁用，等确认按钮超时。未记录放行后提交和原生次数	../acceptance/023/catalog-first.md
 IT445.032.R	INT-032 触摸归档 复验	018	completed	按控件、锁及操作计数另验	../acceptance/018/supplement.md
-IT445.033.L	INT-033 触摸创建 定位	018	pending	原始故障未完全归因	../acceptance/018/supplement.md
+IT445.033.L	INT-033 触摸创建 定位	018	pending	001 H081 已有可解析回包且警告可见。未记录联合断言首先失败的分项与实际总提交数	../acceptance/023/catalog-first.md
 IT445.033.R	INT-033 触摸创建 复验	018	completed	复查创建次数及目录条件	../acceptance/018/supplement.md
 IT445.039.L	INT-039 长按位置 定位	019	completed	旧坐标落在 3，目标是 2	../acceptance/019/refresh.md
 IT445.039.R	INT-039 长按位置 复验	019	completed	重取坐标、对照请求与最终读回	../acceptance/019/refresh.md
@@ -129,7 +129,7 @@ IT445.04.L	INT-043 旧驱动 定位	018	completed	修改后的订阅夹具拒绝
 IT445.04.R	INT-043 旧驱动 复验	018	completed	复用原生入口并校验完整先后顺序	../acceptance/018/supplement.md
 IT445.05.L	INT-043 旧顺序 定位	018	completed	C/D 旧入口要求第三设备早于空闲统计	../acceptance/018/supplement.md
 IT445.05.R	INT-043 旧顺序 复验	018	completed	独立按新顺序复验	../acceptance/018/supplement.md
-IT445.063.L	INT-063 旧判据 定位	018	pending	D 两条同址读取无失败事件，首条状态不明	../acceptance/018/guards.md
+IT445.063.L	INT-063 旧判据 定位	018	pending	点击至派发仅第二条 H086 有 200，两个状态字段都观测第二个对象。无第一条的服务访问及网络终态	../acceptance/018/guards.md
 IT445.063.R	INT-063 旧判据 复验	018	completed	重放正常路径并比较取消和错版控制	../acceptance/018/guards.md
 IT445.064.L	INT-064 历史缺报 定位	018	pending	010 首轮 11 秒超时有报告，正式复测 Python stderr 有摘要，Node stderr 与退出码未保留	../acceptance/023/sort-failure-origin.md
 IT445.064.R	INT-064 历史缺报 复验	018	completed	新候选触摸确认完成，未补写旧证据	../acceptance/019/refresh.md
@@ -179,7 +179,7 @@ IT486.039.L	C 排序旧坐标 定位	019	completed	长按上移 48 像素，原�
 IT486.039.R	C 排序旧坐标 复验	019	completed	新落点 2，修订 3/2，顺序 0213	../acceptance/019/refresh.md
 IT486.061.L	D 工作计划回到菜单 定位（INT-053）	018	completed	原栈等工作计划撤下，原算法命中 summary 未起滑，正文能退回同一菜单。原触点未记录，非终端退出	../acceptance/023/plan-return.md
 IT486.061.R	D 菜单撤下 复验	018	completed	原样复测，首败仍保留	../acceptance/018/service-expanded.md
-IT486.068.L	INT-068 selection 选取会话应有最终报告 定位	018	pending	75 条事件后无报告	../acceptance/018/browser.md
+IT486.068.L	INT-068 selection 选取会话应有最终报告 定位	018	pending	设备一 H108、H102、H074 已 200，末尾三条未回。closed 来自 Node，未见设备二轨迹，缺首错栈	../acceptance/023/selection-origin-review.md
 IT486.068.R	INT-068 selection 选取会话应有最终报告 复验	018	completed	关闭和未捕获异常无法确定因果，两次单跑通过	../acceptance/018/browser.md
 IT486.074.L	INT-074 重连后同设备要有新订阅和 H091，报告场景须登录成功 定位	018	pending	旧 H091 可抢先满足数量，重连后原次无新读取，登录无报告机制已复现，原现场缺版本分项及资源状态	../acceptance/023/login-origin.md
 IT486.074.R	INT-074 重连后同设备要有新订阅和 H091，报告场景须登录成功 复验	018	completed	按新连接后请求对象匹配先导通过，登录首败另留	../acceptance/018/priority.md
@@ -279,9 +279,9 @@ IT445.586.L	INT-086 H086 登录绑定 定位	022	completed	两个设备登录的
 IT445.586.R	INT-086 H086 登录绑定 复验	022	completed	绑定浏览器当前 H086 后核实与建连端版本不同，进入真实上传	../acceptance/022/transport.md
 IT444.686.L	INT-086 B 应答头丢失 定位	022	completed	第二件页面一次发送，两段回环 TLS 入口收两次，实际成品先 201 后 409	../acceptance/022/transport.md
 IT444.686.R	INT-086 B 应答头丢失 复验	022	completed	核实仅一次打开和改名，页面仅显示第一件成功，第三件未发送。直连待验	../acceptance/022/transport.md
-IT445.092.L	INT-092 B selection 缺报 定位	022	pending	Node closed、uncaught 且无请求，不能复原第一次导航错误	../acceptance/022/paired.md
+IT445.092.L	INT-092 B selection 缺报 定位	022	pending	Node closed、uncaught 且无请求，不能复原第一次导航错误	../acceptance/023/selection-origin-review.md
 IT445.092.R	INT-092 B selection 缺报 复验	022	completed	原样串行完成，导航异常对照由无报告变为第 49 行失败	../acceptance/022/paired.md
-IT485.093.L	INT-093 D clients 先导超时 定位	022	pending	首台设备重试后无登录提交，未能定位哪个等待首个超时	../acceptance/022/paired.md
+IT485.093.L	INT-093 D clients 先导超时 定位	022	pending	首台设备重试后无登录提交，未能定位哪个等待首个超时	../acceptance/023/selection-origin-review.md
 IT485.093.R	INT-093 D clients 先导超时 复验	022	completed	串行原样通过，模拟导航失败后保存第 122 行失败，不覆盖首次超时	../acceptance/022/paired.md
 IT485.091.L	INT-091 待核验与扩展证明冲突 定位	022	completed	D 合成同一绑定的待核验标记仍在，实际发生一次认证和一次隧道建立	../acceptance/022/import.md
 IT485.091.R	INT-091 待核验与扩展证明冲突 复验	022	completed	匿名只读为零，不建 E00 的登录流程也重现。主动断开后保持为零	../acceptance/022/import.md
@@ -459,5 +459,7 @@ IT444.110.L	INT-100 B 同代次原生读取超时 定位	023	completed	扣住原
 IT444.110.R	INT-100 B 同代次原生读取超时 复验	023	completed	返回 503，登录仍有效，迟到后原代次新读取得新值	../acceptance/023/quota-access.md
 IT485.110.L	INT-100 D 同代次原生读取超时 定位	023	completed	扣住原生回包，服务实际等待 20015 毫秒	../acceptance/023/quota-access.md
 IT485.110.R	INT-100 D 同代次原生读取超时 复验	023	completed	返回 503，登录仍有效，迟到后原代次新读取得新值	../acceptance/023/quota-access.md
-IT429.06.L	INT-060 A 触摸正文截断后 H086 定位	019	pending	首条触摸新读取缺成功回执，需按对象核查	../acceptance/023/quota-navigation.md
+IT429.06.L	INT-060 A 触摸正文截断后 H086 定位	019	pending	原始第 96 号 H086 缺终态，整页统计与 API 范围不同。多 1 次失败不能归给该请求	../acceptance/023/navigation-counts.md
 IT429.06.R	INT-060 A 触摸正文截断后 H086 复验	019	completed	两轮新控制读取成功，二次导航均失败，保留旧缺失终态	../acceptance/023/quota-control-touch.md
+IT501.104.L	INT-104 同修订提交被拒后失去提示 定位	023	completed	自动 H006 开始时过早撤掉本次拒绝，已有错误又出现。无旧值对照也失去拒绝提示	../acceptance/023/fe13-review.md
+IT501.104.R	INT-104 同修订提交被拒后失去提示 复验	023	pending	待前端新候选核对轮询开始、结束和换版，以及无缓存对照	../acceptance/023/fe13-review.md

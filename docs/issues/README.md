@@ -1,5 +1,7 @@
 # 独立联调问题单
 
+[017～023 最新复核与分组评估](023-handoff.md) · [12 项未再现问题](023-first-failures.md) · [INT-104 失败与反例](../acceptance/023/fe13-review.md)
+
 [017 决策逐项实施核查](023-rules-review.md) · [原规则映射](recheck-rules.tsv)
 
 [第一阶段独立评估与后续顺序](../acceptance/023/assessment.md) · [023 追加决定](023-decisions.md)
@@ -93,7 +95,7 @@
 ## 页面关闭和键盘焦点
 
 - **INT-019 · P2 · 原版触发器恢复**　F21-054，另涉 F03-001、F03-003、F05-001、F05-054、F21-058、F24-028。在宽、窄视口与键盘和触摸输入间切换，关闭资料、设置、用户管理、连接管理、版本及教程。要求触发器能接收焦点、可见且可操作。A 三个内核均有 15/25 场景未满足组合断言，B 均为 0/25。完整 W 和变体见[运行计数](../acceptance/001/load.json)的 `rail` 项。A 的 Chromium 复验仍在 `workspace-rail-return.mjs:168` 失败。合成接口，未发起命令、交互、生命周期、环境或登记写入。C/D 未另做该模拟用例。请主线逐项确认触发器被折叠或替换时的预期。
-- **INT-020 · P2 · 原版保存后的焦点**　F21-060、W24-768，H016 合成响应。在 Chromium 移动视口下放大至 2 倍，按 Enter 保存后出现已保存，再等待焦点回到按钮。A 两次均在 `workspace-accessibility.mjs:103` 超过 30 秒。B 通过。其余内核未执行 Chromium 的缩放步骤，未涉及原生交互，C/D 未独立执行。[原定义](../product-inventory/interactions/W24.md#w24-768)记录的是焦点已在面板外时的 Esc 行为。当前改进断言与该前置条件须分列，不能从超时推断保存失败。两项尚无本轮修复提交。
+- **INT-020 · P2 · 原版保存后的焦点**　F21-060、W24-768，H016 合成响应。在 Chromium 移动视口下放大至 2 倍，按 Enter 保存后出现已保存，再等待焦点回到按钮。A 两次均在 `workspace-accessibility.mjs:103` 超过 30 秒。B 通过。其余内核未执行 Chromium 的缩放步骤，未涉及原生交互，C/D 未独立执行。[原定义](https://github.com/wanguo99/codex-rc/blob/e1f4650e88d3329a648770afbcdfcc199861134f/docs/product-inventory/interactions/W24-08.md#w24-768)记录的是焦点已在面板外时的 Esc 行为。当前改进断言与该前置条件须分列，不能从超时推断保存失败。两项尚无本轮修复提交。
 
 ## 验收脚本与当前接口
 

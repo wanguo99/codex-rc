@@ -112,6 +112,51 @@ def additions(new):
     return Counter(row[-1] for row in new)
 
 
+def validate_progress(tasks, followups):
+    """Validate the original work breakdown separately from investigation/replay pairs."""
+    primary = {f"IT{i:03}": "1" if i <= 499 else "2" for i in range(1, 541)}
+    expected = primary | {f"IT495.{i:03}": "2" for i in range(1, 68)}
+    require(
+        len(tasks) == len(expected) and {r[1]: r[0] for r in tasks} == expected, "Missing or duplicate task"
+    )
+    refs = set()
+    for _, key, title, link in tasks:
+        require(title.strip(), "Missing task title")
+        if key.startswith("IT495."):
+            require(title.startswith("INT-" + key[-3:] + " "), "Wrong issue mapping")
+        refs.add(link)
+    names = set()
+    counts = Counter()
+    for key, title, batch, state, observation, link in followups:
+        require(
+            re.fullmatch(r"IT\d{3}\.\d+\.[LR]", key)
+            and key[:5] in primary
+            and key not in names
+            and title.strip()
+            and observation.strip()
+            and state in {"completed", "pending"}
+            and batch in {*SCOPE, "018+019"},
+            "Wrong follow-up scope, status or duplicate",
+        )
+        names.add(key)
+        refs.add(link)
+        counts[state] += 1
+    require(len(followups) % 2 == 0 and followups, "Missing follow-ups")
+    for locate, retest in zip(followups[::2], followups[1::2], strict=True):
+        require(
+            locate[0].endswith(".L") and retest[0] == locate[0][:-1] + "R" and locate[2] == retest[2],
+            "Mismatched investigation and retest",
+        )
+    for link in refs:
+        require(link and not Path(link).is_absolute(), "Expected relative evidence")
+        path = (DOCS / "progress" / link.partition("#")[0]).resolve()
+        require(
+            (path.is_relative_to(DOCS) or path.is_relative_to(ROOT / "integration")) and path.is_file(),
+            "Missing task evidence",
+        )
+    return counts
+
+
 def run():
     builds = {number: matrix for number, _, matrix in origins()}
     matrix = builds["018"]
@@ -144,6 +189,13 @@ def run():
     )
     print(Counter(row[14] for row in mine))
     print("018+ additional", additions(table(ISSUES / "018-new.tsv")))
+    progress = DOCS / "progress"
+    print(
+        "Follow-ups",
+        validate_progress(
+            table(progress / "integration-tasks.tsv"), table(progress / "integration-018-followup.tsv")
+        ),
+    )
 
 
 if __name__ == "__main__":

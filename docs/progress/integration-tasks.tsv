@@ -220,7 +220,7 @@
 1	IT219	INT-059 恢复跟随	../issues/017-open-items.md
 1	IT220	INT-059 帧像素	../issues/017-open-items.md
 1	IT221	INT-064 跨目标排序	../issues/017-open-items.md
-1	IT222	INT-064 缺报写序	../acceptance/019/refresh.md
+1	IT222	INT-064 缺报写序	../acceptance/023/sort-failure-origin.md
 1	IT223	INT-066 系统配色	../issues/017-open-items.md
 1	IT224	INT-066 媒体与元数据	../issues/017-open-items.md
 1	IT225	INT-046 对照	../issues/017-open-items.md
@@ -565,39 +565,39 @@
 1	IT497	P0 回归核对	../acceptance/018/p0.md
 1	IT498	P1 关闭条件	../issues/018-review.md
 1	IT499	P2 关闭条件	../issues/018-review.md
-2	IT500	产品规则落实	../issues/review.tsv
-2	IT501	FE13 实现	../issues/review.tsv
-2	IT502	未再现依据	../issues/review.tsv
-2	IT503	专项正式结果	../issues/review.tsv
-2	IT504	工具反例	../issues/review.tsv
-2	IT505	环境阻塞	../issues/review.tsv
-2	IT506	新交接	../issues/review.tsv
-2	IT507	新增编号	../issues/review.tsv
-2	IT508	销号依据	../issues/review.tsv
-2	IT509	台账一致性	../issues/review.tsv
-2	IT510	台账提交推送	../issues/review.tsv
-2	IT511	清理汇总	integration.md
-2	IT512	架构汇总	integration.md
-2	IT513	稳定性汇总	integration.md
-2	IT514	报告汇总	integration.md
-2	IT515	35 项汇总	integration.md
-2	IT516	60 项汇总	integration.md
-2	IT517	新问题汇总	integration.md
-2	IT518	16 项汇总	integration.md
-2	IT519	覆盖汇总	integration.md
-2	IT520	候选汇总	integration.md
-2	IT521	AB 结果	integration.md
-2	IT522	CD 结果	integration.md
-2	IT523	未完成汇总	integration.md
-2	IT524	工程包汇总	integration.md
-2	IT525	迁移汇总	integration.md
-2	IT526	设备汇总	integration.md
-2	IT527	前端建议	integration.md
-2	IT528	后端建议	integration.md
-2	IT529	主线待办	integration.md
-2	IT530	前端待办	integration.md
-2	IT531	Rust 待办	integration.md
-2	IT532	用户决策	integration.md
+2	IT500	产品规则落实	../issues/023-rules-review.md
+2	IT501	FE13 实现	../acceptance/023/fe13-review.md
+2	IT502	未再现依据	../issues/023-first-failures.md
+2	IT503	专项正式结果	../issues/018-review.md
+2	IT504	工具反例	../issues/recheck.tsv
+2	IT505	环境阻塞	../issues/023-handoff.md
+2	IT506	新交接	../issues/023-handoff.md
+2	IT507	新增编号	../issues/018-new.tsv
+2	IT508	销号依据	../issues/recheck.tsv
+2	IT509	台账一致性	../../integration/recheck_ledger.py
+2	IT510	台账提交推送	integration.md
+2	IT511	清理汇总	../issues/023-handoff.md
+2	IT512	架构汇总	../issues/023-handoff.md
+2	IT513	稳定性汇总	../issues/023-handoff.md
+2	IT514	报告汇总	../issues/023-handoff.md
+2	IT515	35 项汇总	../issues/023-handoff.md
+2	IT516	60 项汇总	../issues/023-handoff.md
+2	IT517	新问题汇总	../issues/023-handoff.md
+2	IT518	16 项汇总	../issues/023-rules-review.md
+2	IT519	覆盖汇总	../acceptance/023/coverage-review.md
+2	IT520	候选汇总	../issues/023-handoff.md
+2	IT521	AB 结果	../issues/023-handoff.md
+2	IT522	CD 结果	../issues/023-handoff.md
+2	IT523	未完成汇总	../issues/023-handoff.md
+2	IT524	工程包汇总	../issues/023-handoff.md
+2	IT525	迁移汇总	../issues/023-handoff.md
+2	IT526	设备汇总	../issues/023-handoff.md
+2	IT527	前端建议	../issues/023-handoff.md
+2	IT528	后端建议	../issues/023-handoff.md
+2	IT529	主线待办	../issues/023-handoff.md
+2	IT530	前端待办	../issues/023-handoff.md
+2	IT531	Rust 待办	../issues/023-handoff.md
+2	IT532	用户决策	../issues/023-handoff.md
 2	IT533	文档复核	integration.md
 2	IT534	编号链接	integration.md
 2	IT535	批次校验	integration.md
