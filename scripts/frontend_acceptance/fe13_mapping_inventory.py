@@ -6,6 +6,7 @@ import json
 from fe11_baseline import index, require
 from fe13_inventory import (
     BOUNDARIES,
+    DEPENDENCIES,
     DEVTOOL,
     DEVTOOL_PRODUCT,
     FIXES,
@@ -107,7 +108,18 @@ def review(book):
 
     base = json.loads((book / "baseline.json").read_bytes())
     revisions = {base["revieweeeaea9b"]}
-    if commit in (MATRIX, DEVTOOL, RULES, FIXES, BOUNDARIES, WORKSPACE, TOUCH, PROMPTS, *FOUR_BUILD_REVIEWS):
+    if commit in (
+        MATRIX,
+        DEVTOOL,
+        RULES,
+        FIXES,
+        BOUNDARIES,
+        WORKSPACE,
+        TOUCH,
+        PROMPTS,
+        *FOUR_BUILD_REVIEWS,
+        DEPENDENCIES,
+    ):
         revisions.add(MATRIX_PRODUCT)
     moved = revised = 0
     for link in current("sources/relocations.jsonl"):
@@ -130,6 +142,7 @@ def review(book):
     profiles = "2c16ddf6b389ef9402cea6f761077dcdc9a9e2117bbbcbba3f1e80ea7c2ebb2e"
     fingerprints = {
         **dict.fromkeys(FOUR_BUILD_REVIEWS, profiles),
+        DEPENDENCIES: "be3f24a07cc3c14f60d27cd4aa3cf6ea40b57c7b7bd171e561e9cb35602ef9a3",
         PROMPTS: "28ec3172dac934b68e6df6322ef5059e73288ab7004c4863feafa2ec9dce4aab",
         TOUCH: workspace,
         WORKSPACE: workspace,
@@ -148,7 +161,9 @@ def review(book):
     else:
         require(not superseded, "Review source changes")
     expected = (23, 305, 185, 4) if commit in (MATRIX, DEVTOOL) else (23, 301, 184, 4)
-    if commit in FOUR_BUILD_REVIEWS:
+    if commit == DEPENDENCIES:
+        expected = (254, 540, 185, 4)
+    elif commit in FOUR_BUILD_REVIEWS:
         expected = (254, 514, 185, 4)
     elif commit == PROMPTS:
         expected = (254, 501, 185, 4)

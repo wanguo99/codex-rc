@@ -38,6 +38,7 @@ class FrozenInventory(unittest.TestCase):
                 review.PROMPTS: 333,
                 review.FOUR_BUILDS: 333,
                 review.CONTROL_RECOVERY: 333,
+                review.DEPENDENCIES: 333,
             }
             if current in expected:
                 self.assertEqual(len(changed), expected[current])
@@ -124,6 +125,23 @@ class FrozenInventory(unittest.TestCase):
     def test_matrix_recovers_exact_build16_evidence_and_rejects_changed_tables(self):
         tables = {name: (BOOK / name).read_bytes() for name in frozen.names(BOOK)}
         current = review.inventory_commit(BOOK)
+        if current == review.DEPENDENCIES:
+            restored = review._boundaries_inverse(tables, review.DEPENDENCIES)
+            self.assertEqual(frozen.digest(restored.items()), review.FOUR_BUILDS_TABLES)
+            for name in ("features/F24", "acceptance/feature", "changes/verification"):
+                path = name + ".jsonl"
+                with self.subTest(path=path), self.assertRaisesRegex(ValueError, "Different dependencies"):
+                    review._boundaries_inverse(tables | {path: restored[path]}, review.DEPENDENCIES)
+            newer, prior = (
+                {r["id"]: r for r in map(json.loads, data["acceptance/feature.jsonl"].splitlines())}
+                for data in (tables, restored)
+            )
+            keys = {key for key in newer if newer[key] != prior[key]}
+            self.assertEqual(keys, {"F24-094", "F24-103"})
+            for key in keys:
+                self.assertEqual(newer[key]["previous"], prior[key])
+                self.assertEqual(newer[key]["revision"], review.DEPENDENCIES_PRODUCT)
+            tables, current = restored, review.CONTROL_RECOVERY
         if current in review.FOUR_BUILD_REVIEWS:
             tables, current = self.restore_four_builds(tables), review.PROMPTS
         if current == review.PROMPTS:
