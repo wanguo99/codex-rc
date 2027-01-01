@@ -1,0 +1,314 @@
+{
+  "assessor": "693a5c73663781605fb86dbcaac294aa2e029a060f6c433e0ce894ded6358945",
+  "decision": {
+    "expectedStatus": 401,
+    "groups": {
+      "B": {
+        "primaryExit": 1,
+        "primaryStatus": 503,
+        "revocationCode": "TARGET_READ_UNAVAILABLE",
+        "revocationExit": 1,
+        "revocationStatus": 503,
+        "ruleExit": 1
+      },
+      "D": {
+        "primaryExit": 1,
+        "primaryStatus": 409,
+        "revocationCode": "STALE_SCOPE",
+        "revocationExit": 1,
+        "revocationStatus": 409,
+        "ruleExit": 1
+      }
+    },
+    "issue": "INT-100",
+    "ruleExit": 1,
+    "sameAcrossPrograms": false,
+    "sameStatusOnRepeat": true,
+    "scenario": "web-user-disabled-with-native-limits-read-in-flight"
+  },
+  "primary": {
+    "attempt": "bddfa5a18d5b48079fc2c574fd584c02",
+    "batch": "9c1010a622fe47028f65f421caf1ce2a",
+    "fixtures": {
+      "models_probe.py": "70a4c4991852d6e25e3a6ddc46b478fd220830a8a4b6a7c74e50c350367587cc",
+      "quota_service_023_probe.py": "1c1a8441c433868e1ef838b19f60c0c3592be5d1ddf855b3e03f3f848eacc696",
+      "rollback_probe.py": "f71aad1626cf9f26ada189c3999b0dd579fae6cf6e7248697cb99cca23265c5e",
+      "scripts/test_rust_admission.py": "78351d4939b356a46d9ee920fd0ea846271b942ea1482244f6e6b08b30088eaf",
+      "scripts/test_rust_usage.py": "1a4d4b9c223a08a71759831935dc5a1c2393d3166421f7e037b9c0a6c5a1f361",
+      "target_019_service_probe.py": "fe17511b2bb92565d16e786e44bb1b68c078d48ea230c54f13c432d27c201252"
+    },
+    "observations": {
+      "B": [
+        {
+          "case": "foreign-cold",
+          "native": 0,
+          "status": 404
+        },
+        {
+          "bothMs": 1069,
+          "case": "concurrent",
+          "native": 1,
+          "releaseMs": 1015,
+          "requests": 2,
+          "secondHeadersMs": 14
+        },
+        {
+          "atMs": 1124,
+          "case": "repeat-1",
+          "native": 1
+        },
+        {
+          "atMs": 1192,
+          "case": "repeat-2",
+          "native": 1
+        },
+        {
+          "case": "foreign-hot",
+          "native": 1,
+          "status": 404
+        },
+        {
+          "atMs": 30100,
+          "case": "start-plus-30",
+          "endMs": 30180,
+          "native": 1,
+          "same": true
+        },
+        {
+          "atMs": 31170,
+          "case": "reply-plus-30",
+          "endMs": 31248,
+          "native": 2,
+          "same": false
+        },
+        {
+          "case": "native-switch",
+          "native": 3,
+          "newEpoch": true
+        },
+        {
+          "available": false,
+          "case": "rpc-refused",
+          "native": 4,
+          "requests": 3,
+          "status": 200
+        },
+        {
+          "case": "signed-out",
+          "native": 4,
+          "status": 401
+        },
+        {
+          "after": 401,
+          "case": "disabled",
+          "hidden": true,
+          "inFlight": 503,
+          "native": 5
+        },
+        {
+          "case": "complete",
+          "native": 5,
+          "writes": 0
+        }
+      ],
+      "D": [
+        {
+          "case": "foreign-cold",
+          "native": 0,
+          "status": 404
+        },
+        {
+          "bothMs": 1031,
+          "case": "concurrent",
+          "native": 1,
+          "releaseMs": 1015,
+          "requests": 2,
+          "secondHeadersMs": 13
+        },
+        {
+          "atMs": 1047,
+          "case": "repeat-1",
+          "native": 1
+        },
+        {
+          "atMs": 1063,
+          "case": "repeat-2",
+          "native": 1
+        },
+        {
+          "case": "foreign-hot",
+          "native": 1,
+          "status": 404
+        },
+        {
+          "atMs": 30101,
+          "case": "start-plus-30",
+          "endMs": 30173,
+          "native": 1,
+          "same": true
+        },
+        {
+          "atMs": 31133,
+          "case": "reply-plus-30",
+          "endMs": 31212,
+          "native": 2,
+          "same": false
+        },
+        {
+          "case": "native-switch",
+          "native": 3,
+          "newEpoch": true
+        },
+        {
+          "available": false,
+          "case": "rpc-refused",
+          "native": 4,
+          "requests": 3,
+          "status": 200
+        },
+        {
+          "case": "signed-out",
+          "native": 4,
+          "status": 401
+        },
+        {
+          "after": 401,
+          "case": "disabled",
+          "hidden": true,
+          "inFlight": 409,
+          "native": 5
+        },
+        {
+          "case": "complete",
+          "native": 5,
+          "writes": 0
+        }
+      ]
+    },
+    "pins": {
+      "feature/rust-rc-backend": "3a2f3794280eee2d3d4c6b61a3a6de79b136ee73",
+      "feature/rust-rc-frontend": "f37e089507e249f5744df10a104b04c001972ad5",
+      "feature/rust-rc-integration": "b61cdb9e22d56cda5c5b0e78fe1991b7f43ca560",
+      "main": "100b6b2e1348b8da89b2a4f709374295dc417a88"
+    },
+    "probe": "1c1a8441c433868e1ef838b19f60c0c3592be5d1ddf855b3e03f3f848eacc696",
+    "receipt": "1cd1a5dcc1be309228bdda8dec2841c8d89c9cc6535e93d10a407fe8994af2ef",
+    "rows": {
+      "B": {
+        "binary": "eb8e763b4146e58b1ad2a1574fe9ab27caa271afdac7a489d5abb204e26c91d0",
+        "errors": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "exit": 0,
+        "output": "c655368db93da0015850ad2195f15eeb2e948e08c5f44f99661a6f7d146c18ea",
+        "run": "20261231T233709Z-ba27142b520e453f843c97244c093ec5",
+        "state": "finished"
+      },
+      "D": {
+        "binary": "243b0598ca63346572abf8f629b37aff572571dcd84b3055b2504083032677fd",
+        "errors": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "exit": 0,
+        "output": "1065df01c4ee2e33783a1948d81a5705e66cca5f1321704297f620e0c02eeee6",
+        "run": "20261231T234007Z-fb3f097fd18a4defbf8de988d2237bd4",
+        "state": "finished"
+      }
+    },
+    "runner": "71c020411370863b75ced368e4ecfeb85e0154da0d9c28b4190fccc852b7611f",
+    "startup": "a04e8e52070f62ee793a3a4ef2043eb3fe1b2eae598571b0dbe917495e7a6d34",
+    "tool": "6709c406d05e936f47833896d76cf5267dbaf95643c71183de7654134f2578e2"
+  },
+  "revocation": {
+    "attempt": "f65997ebda614f45ad89fe9d75986c48",
+    "batch": "9c1010a622fe47028f65f421caf1ce2a",
+    "fixtures": {
+      "models_probe.py": "70a4c4991852d6e25e3a6ddc46b478fd220830a8a4b6a7c74e50c350367587cc",
+      "quota_service_023_probe.py": "1c1a8441c433868e1ef838b19f60c0c3592be5d1ddf855b3e03f3f848eacc696",
+      "quota_service_023_revoke.py": "56441ddbe6daf8615b2e7b70a6da5e21d823f8387a7677a1cff455e9922f3962",
+      "rollback_probe.py": "f71aad1626cf9f26ada189c3999b0dd579fae6cf6e7248697cb99cca23265c5e",
+      "scripts/test_rust_admission.py": "78351d4939b356a46d9ee920fd0ea846271b942ea1482244f6e6b08b30088eaf",
+      "scripts/test_rust_usage.py": "1a4d4b9c223a08a71759831935dc5a1c2393d3166421f7e037b9c0a6c5a1f361",
+      "target_019_service_probe.py": "fe17511b2bb92565d16e786e44bb1b68c078d48ea230c54f13c432d27c201252"
+    },
+    "observations": {
+      "B": [
+        {
+          "case": "signed-out",
+          "code": "AUTH_REQUIRED",
+          "native": 0,
+          "requestIdPresent": true,
+          "status": 401
+        },
+        {
+          "case": "in-flight",
+          "code": "TARGET_READ_UNAVAILABLE",
+          "native": 1,
+          "pendingAfterDisable": false,
+          "requestIdPresent": true,
+          "socketAccepted": false,
+          "status": 503
+        },
+        {
+          "case": "after",
+          "code": "AUTH_REQUIRED",
+          "native": 1,
+          "requestIdPresent": true,
+          "status": 401,
+          "writes": 0
+        }
+      ],
+      "D": [
+        {
+          "case": "signed-out",
+          "code": "AUTH_REQUIRED",
+          "native": 0,
+          "requestIdPresent": true,
+          "status": 401
+        },
+        {
+          "case": "in-flight",
+          "code": "STALE_SCOPE",
+          "native": 1,
+          "pendingAfterDisable": true,
+          "requestIdPresent": true,
+          "socketAccepted": true,
+          "status": 409
+        },
+        {
+          "case": "after",
+          "code": "AUTH_REQUIRED",
+          "native": 1,
+          "requestIdPresent": true,
+          "status": 401,
+          "writes": 0
+        }
+      ]
+    },
+    "pins": {
+      "feature/rust-rc-backend": "3a2f3794280eee2d3d4c6b61a3a6de79b136ee73",
+      "feature/rust-rc-frontend": "f37e089507e249f5744df10a104b04c001972ad5",
+      "feature/rust-rc-integration": "b61cdb9e22d56cda5c5b0e78fe1991b7f43ca560",
+      "main": "100b6b2e1348b8da89b2a4f709374295dc417a88"
+    },
+    "probe": "56441ddbe6daf8615b2e7b70a6da5e21d823f8387a7677a1cff455e9922f3962",
+    "receipt": "8a7cec29cba757150d91985eeeae6161e5470cfcff013be43905b2ca99c6f7d3",
+    "rows": {
+      "B": {
+        "binary": "eb8e763b4146e58b1ad2a1574fe9ab27caa271afdac7a489d5abb204e26c91d0",
+        "errors": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "exit": 0,
+        "output": "0697db268c11806b52869efe7adc78e8c88ae7a699008fb89188d5685966c878",
+        "run": "20261231T233709Z-ba27142b520e453f843c97244c093ec5",
+        "state": "finished"
+      },
+      "D": {
+        "binary": "243b0598ca63346572abf8f629b37aff572571dcd84b3055b2504083032677fd",
+        "errors": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "exit": 0,
+        "output": "a809e8ba44b654b37818b37f64a448c3f0658370cd36101f14b724fa8a572a3d",
+        "run": "20261231T234007Z-fb3f097fd18a4defbf8de988d2237bd4",
+        "state": "finished"
+      }
+    },
+    "runner": "71c020411370863b75ced368e4ecfeb85e0154da0d9c28b4190fccc852b7611f",
+    "startup": "a04e8e52070f62ee793a3a4ef2043eb3fe1b2eae598571b0dbe917495e7a6d34",
+    "tool": "56441ddbe6daf8615b2e7b70a6da5e21d823f8387a7677a1cff455e9922f3962"
+  }
+}

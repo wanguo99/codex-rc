@@ -417,3 +417,11 @@ IT445.763.L	INT-060 原版在途取消边界 定位	022	completed	H064 正文取
 IT445.763.R	INT-060 原版在途取消边界 复验	022	completed	同起点满 30000 毫秒新读后旧 H064、H070 迟到成功或失败均未污染	../acceptance/022/quota-original.md
 IT445.764.L	INT-060 原版页面断线后新读 定位	022	completed	Chromium 旧输入关流后第二 GET 距首发 420 毫秒	../acceptance/022/quota-original.md
 IT445.764.R	INT-060 原版页面断线后新读 复验	022	completed	独立跟踪 AbortSignal 后同页相隔 406 毫秒，在新连接建立前已重发	../acceptance/022/quota-original.md
+IT445.860.L	INT-060 B 额度并发和缓存 定位	023	completed	两个设备冷并发 H064 只读一次原生，顺序再读命中	../acceptance/023/quota-service.md
+IT445.860.R	INT-060 B 额度并发和缓存 复验	023	completed	首次发起加 30.1 秒仍复用，双响应完成后加 30.1 秒读新值，换号隔离	../acceptance/023/quota-service.md
+IT486.860.L	INT-060 D 额度并发和缓存 定位	023	completed	同代次双设备并发、顺序复用相同额度	../acceptance/023/quota-service.md
+IT486.860.R	INT-060 D 额度并发和缓存 复验	023	completed	原生计数 1，响应后加 30.1 秒为 2，换代后为 3，原生拒绝另验	../acceptance/023/quota-service.md
+IT444.100.L	INT-100 B 禁用在途额度 定位	023	completed	Web 用户禁用期间 H064 在途返回 503	../acceptance/023/quota-service.md
+IT444.100.R	INT-100 B 禁用在途额度 复验	023	completed	冷启动独立复验 503 TARGET_READ_UNAVAILABLE，后续读取为 401，按决定失败	../acceptance/023/quota-service.md
+IT485.100.L	INT-100 D 禁用在途额度 定位	023	completed	Web 用户禁用期间 H064 在途返回 409	../acceptance/023/quota-service.md
+IT485.100.R	INT-100 D 禁用在途额度 复验	023	completed	冷启动独立复验 409 STALE_SCOPE，后续读取为 401，按决定失败	../acceptance/023/quota-service.md
