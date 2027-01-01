@@ -141,12 +141,18 @@ test('session touch: swipe from avatar scrolls, hold text to reorder pinned acco
         client.send('Input.dispatchTouchEvent', { type, touchPoints: x ? [{ x, y }] : [] })
       const source = sessionRow('项目 A')
       await page.locator('.thread-entry.pinned').nth(1).waitFor()
+      // Scroll-driven continuation is intentionally suppressed during catalog refresh.
+      await page.waitForLoadState('networkidle')
       await waitForOrder(page, ['项目 A', '项目 B', '辅助项目'])
       const avatar = source.locator('.avatar')
       const list = page.getByRole('complementary', { name: '会话列表' })
       const scroll = await avatar.evaluateHandle((el) => {
         while (el && !/auto|scroll/.test(getComputedStyle(el).overflowY)) el = el.parentElement
-        el.style.maxHeight = '125px'
+        // A fixed height leaves the final page count dependent on fling speed.
+        // Measure the content, then make the first downward scroll reach the
+        // 120px continuation threshold even without momentum.
+        el.style.maxHeight = '0px'
+        el.style.maxHeight = el.scrollHeight - 120 + 'px'
         return el
       })
       await avatar.scrollIntoViewIfNeeded()
@@ -157,6 +163,7 @@ test('session touch: swipe from avatar scrolls, hold text to reorder pinned acco
       await touch('touchMove', pos.x + 10, pos.y - 55)
       await touch('touchEnd')
       await page.waitForFunction(([el, y]) => el.scrollTop > y, [scroll, top])
+      await waitForOrder(page, ['项目 A', '项目 B', '辅助项目', '历史项目'])
       await list.waitFor()
       assert.equal(await page.locator('.session-dragging').count(), 0)
       const drawer = page.getByRole('dialog', { name: '导航侧栏' })
@@ -207,7 +214,7 @@ test('session touch: swipe from avatar scrolls, hold text to reorder pinned acco
         () => document.querySelector('select[aria-label="会话排序"]').value === 'manual',
       )
       await list.waitFor()
-      await waitForOrder(page, ['项目 B', '项目 A', '辅助项目'])
+      await waitForOrder(page, ['项目 B', '项目 A', '辅助项目', '历史项目'])
       assertSavedOrder(ctx, true, { east: { shared: 1 }, west: { shared: 0 } })
       assert.deepEqual(preferences.east.data.pins, [a.id])
       assert.deepEqual(preferences.west.data.pins, [b.id])
