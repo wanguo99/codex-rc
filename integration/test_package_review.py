@@ -31,7 +31,8 @@ class PackageReviewTests(unittest.TestCase):
             self.assertEqual(batch["matches"]["stagedFrontendSha256"], [])
             self.assertEqual(batch["matches"]["binarySha256"], [])
             for group in "CD":
-                self.assertEqual(batch["groups"][group]["engineering"]["backendAuditExit"], 2)
+                result = batch["groups"][group]["engineering"]
+                self.assertEqual(result.get("separateBackend", result["backend"]), "incomplete")
         first = data["matrices"]["001"]["groups"]
         self.assertEqual(first["B"]["engineering"]["frontend"], "failed")
         self.assertEqual(first["B"]["engineering"]["backend"], "not-run")
@@ -39,7 +40,7 @@ class PackageReviewTests(unittest.TestCase):
         failed = first["C"]["engineering"]
         self.assertEqual(failed["backend"], "failed")
         self.assertEqual(failed["backendExit"], 1)
-        self.assertEqual(failed["backendAuditRun"], failed["separateRun"])
+        self.assertNotEqual(failed["run"], failed["separateRun"])
         self.assertEqual(failed["separateBackend"], "incomplete")
 
     def test_recheck_requires_identity_including_format_and_run(self):
@@ -108,29 +109,27 @@ class PackageReviewTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "complete"):
             review.match(self.record, {"A": self.matrix["groups"]["A"]})
 
-    def test_audit_locks_and_report_are_group_specific(self):
-        locks = self.versions["locks"]
-        for g, record in (("C", load("007", "engineering-D")), ("A", load("001", "engineering-A"))):
+    def test_live_audit_and_archived_failures_are_group_specific(self):
+        for group in "ACD":
+            raw = (review.BOOK / "007" / f"engineering-{group}.json").read_bytes()
+            review.audit("007", group, raw, self.matrix)
             with self.assertRaises(ValueError):
-                review.audit("007", g, record, self.matrix, locks)
-        for g in "AC":
-            record = load("007", "engineering-" + g)
-            record["suites"]["backend"]["reports"]["audit.json"] = "0" * 64
-            with self.assertRaisesRegex(ValueError, "audit"):
-                review.audit("007", g, record, self.matrix, locks)
-        record = load("007", "engineering-C")
-        wrong = locks | {"frontend/package-lock.json": locks["rust-frontend/package-lock.json"]}
-        with self.assertRaisesRegex(ValueError, "audit"):
-            review.audit("007", "C", record, self.matrix, wrong)
-        record["suites"]["backend"]["status"] = "verified"
-        with self.assertRaisesRegex(ValueError, "status"):
-            review.audit("007", "C", record, self.matrix, locks)
+                review.audit("007", "B", raw, self.matrix)
+            record = json.loads(raw)
+            if group == "A":
+                record["suites"]["backend"]["reports"]["audit.json"] = "0" * 64
+            else:
+                with self.assertRaises(ValueError):
+                    review.audit("007", group, raw + b" ", self.matrix)
+                record["suites"]["backend"]["status"] = "verified"
+            with self.assertRaises(ValueError):
+                review.audit("007", group, json.dumps(record), self.matrix)
 
     def test_backend_only_cannot_replace_a_failed_suite(self):
         record = load("001", "engineering-C")
         record["suites"]["backend"] = record["separateBackend"]
         with self.assertRaisesRegex(ValueError, "first failure"):
-            review.audit("001", "C", record, load("001", "matrix"), load("001", "versions")["locks"])
+            review.audit("001", "C", json.dumps(record), load("001", "matrix"))
 
 
 if __name__ == "__main__":

@@ -26,7 +26,7 @@ SCRIPT = "scripts/probe-browser-receipts.py"
 BROWSER = "rust-frontend/tests/browser-receipts.mjs"
 CASE = "BrowserProbe.test_peer_finishes_turn_after_preflight_before_dispatch"
 TOOLS = {
-    "browser_shutdown.py": "fd5fdcdf9389700d6ca63605a2d3acb701f0db0279c2f6b5effb7975bda810ae",
+    "browser_shutdown.py": "4347e95a347017cb879e92789cca3582fdc9c4be44d62f7836330a1564039af8",
     "web_lab.py": "91d6c06280442dbf0e9a5dee1adaa2f03663eb402dacc13f26547cb2214646f9",
 }
 SOURCES = [

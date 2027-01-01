@@ -12,6 +12,7 @@ from batch import require
 from candidate_controls import bound
 import check_014_results as reference
 from engineering import tap
+from historical_collectors import check_collector
 from scripts.build.common import digest, read
 import scope_012_results as receipt
 import terminal_revoke as base
@@ -24,7 +25,7 @@ FIRST = dict(index=27, line=93, expected=False, actual=True, postTestAbort=True,
 TOOLS = {
     "terminal_revoke.py": "4d9783b65335e988c0ce260d2f9bcd74979b9937be12102d7321b73aef5f0ac6",
     "terminal_revoke_probe.py": "f8f87d4e50a249bf1e8ad463cdd953b3027c1939f96b0fd8806c0b9c21bf511e",
-    "check_014_results.py": "9b9b2088dc56502c4b5e63399f6f3a027c547218d714e3e904e832023a9c46b6",
+    "check_014_results.py": "0e82273d6591f659ca2e8def3ba01a757ddc47d2d494c9d9a76a3ec2ebbbb61a",
 }
 
 
@@ -186,7 +187,7 @@ def validate(data):
         "Different scope",
     )
     exact(data["engineeringFirst"], FIRST)
-    exact(data["collector"], collector())
+    check_collector(data["collector"], collector())
     source = data["source"]
     reference.validate_source({k: v for k, v in source.items() if k not in EXTRA})
     exact({k: source[k] for k in EXTRA}, {k: v for k, v in probe.fingerprints().items() if k in EXTRA})

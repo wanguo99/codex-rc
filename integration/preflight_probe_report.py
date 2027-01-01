@@ -9,6 +9,7 @@ from pathlib import Path
 import re
 
 from batch import FE, ROOT, git, require
+from historical_collectors import check_collector
 from increment_build_compare import public
 from preflight_probe import AMEND, BROWSER, CASE, ORIGINAL_RUNS, TOOLS, expected
 from preflight_probe_controls import cases, transformed
@@ -296,6 +297,7 @@ def check(report, number, group):
     """Cross-check a released redacted summary. Raw stream validation requires examine()."""
     matrix, pins, proof = identity(number, group)
     base = expected(pins)
+    check_collector(report["drivers"], TOOLS)
     wanted = dict(
         number=number,
         group=group,
@@ -304,7 +306,7 @@ def check(report, number, group):
         web=proof["frontendSha256"],
         commits=pins,
         amend=AMEND,
-        drivers=TOOLS,
+        drivers=report["drivers"],
         fixtures=base,
         first=first_record() if number == "014" else None,
         case=CASE,

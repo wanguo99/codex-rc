@@ -150,41 +150,15 @@ def failed_web(archive, stamp, group, batch):
     return record
 
 
-def missing_audit(archive, stamp, locks, group):
-    """Keep an explicitly incomplete Rust audit distinct from successful tests."""
-    require(group in ("C", "D"), "Unexpected audit profile")
-    status = expect(
-        checked(archive / "test-backend.json"),
-        **stamp,
-        task="test-backend",
-        status="incomplete",
-        error="IncompleteAudit",
-        exitCode=2,
-    )
-    folder = archive / "test-backend"
-    require({p.name for p in folder.iterdir()} == {"audit.json", "python-tests.json"}, "Audit artifacts")
-    frontend = "frontend" if group == "C" else "rust-frontend"
-    expected = {
-        "python": locks["requirements.lock"],
-        "npm": locks[f"{frontend}/package-lock.json"],
-        "rust": locks["rust-backend/Cargo.lock"],
-    }
-    audit = checked(folder / "audit.json")
-    require(
-        audit == dict(locks=expected, audit=dict(python="incomplete", npm="incomplete")),
-        "Review changed audit or lock status",
-    )
-    return dict(
-        status="incomplete",
-        exit=2,
-        seconds=status["seconds"],
-        reports={p.name: digest(p) for p in folder.iterdir()},
-        audit=audit,
-        python=unit(checked(folder / "python-tests.json")),
-    )
+def scanner(file, expected, status):
+    row = checked(file)
+    require(set(row) == {"status", "attempts", "scanner"}, "Unexpected scanner fields")
+    expect(row, scanner=expected, status=status)
+    require(type(row["attempts"]) is int and 1 <= row["attempts"] <= 3, "Invalid online attempts")
+    return row
 
 
-def separate_backend(root, pins, group, baseline, versions, *, incomplete=False):
+def separate_backend(root, pins, group, baseline, versions):
     """Backend-only Devtool execution has a Web provenance receipt and no standalone build."""
     src = context(root, pins)
     require(
@@ -226,13 +200,6 @@ def separate_backend(root, pins, group, baseline, versions, *, incomplete=False)
         frontendFiles=len(actual["files"]),
     )
     expect(checked(archive / "frontend.json"), **build, task="frontend", status="verified")
-    if incomplete:
-        return dict(
-            **stamp,
-            batch=src[0]["batch"],
-            frontendSha256=sha,
-            **missing_audit(archive, stamp, src[0]["locks"], group),
-        )
     suite = target / "reports/backend"
     receipt = expect(
         checked(suite / "report.json"), **stamp, status="verified", suite="backend", frontendSha256=sha
@@ -249,6 +216,8 @@ def separate_backend(root, pins, group, baseline, versions, *, incomplete=False)
             "Backend transcript differs",
         )
         reports[file.name] = digest(file)
+    require({"python-tests.json", "audit.json"} <= reports.keys(), "Missing backend reports")
+    scanner(suite / "audit.json", "pip-audit", "verified")
     return dict(
         **stamp,
         batch=src[0]["batch"],
@@ -269,7 +238,6 @@ def result(
     *,
     failed_frontend=False,
     failed_python_tests=False,
-    incomplete=False,
 ):
     src = context(root, pins)
     dest, proof = checked_group(root, src, group)
@@ -288,9 +256,6 @@ def result(
     stamp = {n: data[n] for n in ("commit", "run", "profile", "snapshot", "dirty")}
     results = {}
     for name in SUITES:
-        if incomplete and name == "backend":
-            results[name] = missing_audit(archive, stamp, src[0]["locks"], group)
-            break
         if failed_python_tests and name == "backend":
             results[name] = failed_python(archive, stamp)
             break
@@ -319,15 +284,13 @@ def result(
                 item.setdefault("tap", {})[file.stem] = tap(file.read_text())
             if file.name == "python-tests.json":
                 item["python"] = unit(checked(file))
-            if file.name == "audit.json":
-                audit = checked(file)
-                if "status" in audit:
-                    expect(audit, status="verified")
+        if name in ("frontend", "backend"):
+            require("audit.json" in item["reports"], "Missing live audit")
+            scanner(current / "audit.json", "npm" if name == "frontend" else "pip-audit", "verified")
     if not failed_frontend:
         require({"operations", "workspace-domains"} <= results["frontend"]["tap"].keys(), "Incomplete Web")
         require("browser.log" in results["frontend"]["reports"], "Missing workbench")
-        if group in "AB":
-            require("python" in results["backend"], "Missing Python")
+        require("python" in results["backend"], "Missing Python")
     return dict(
         batch=src[0]["batch"],
         snapshot=src[2]["snapshot"],
@@ -378,7 +341,7 @@ def web(folder, group, baseline):
 
 
 def main():
-    p = argparse.ArgumentParser(description=__doc__)
+    p = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     p.add_argument("pins", type=Path)
     p.add_argument("baseline", type=Path)
     p.add_argument("group", choices=list("ABCD"))
@@ -388,7 +351,6 @@ def main():
     failed.add_argument("--failed-frontend", action="store_true")
     failed.add_argument("--failed-python", action="store_true")
     p.add_argument("--backend-only", type=Path)
-    p.add_argument("--incomplete-audit", action="store_true")
     p.add_argument("--web", type=Path, nargs="+")
     a = p.parse_args()
     pins = read_pins(a.pins)
@@ -397,15 +359,6 @@ def main():
     info = dict(matrix=baseline["batch"], group=a.group)
     require(not (a.failed_frontend or a.failed_python) or a.engineering, "Supply failed run")
     require(not a.backend_only or a.failed_frontend or a.failed_python, "Keep backend continuation distinct")
-    require(
-        not a.incomplete_audit
-        or (
-            a.engineering
-            and a.group in ("C", "D")
-            and (a.backend_only or not (a.failed_frontend or a.failed_python))
-        ),
-        "Missing Rust backend run",
-    )
     require(a.web or a.engineering, "Select results")
     if a.engineering:
         version_path = a.baseline.with_name("versions.json").absolute()
@@ -419,11 +372,10 @@ def main():
             versions,
             failed_frontend=a.failed_frontend,
             failed_python_tests=a.failed_python,
-            incomplete=a.incomplete_audit and not a.backend_only,
         )
         if a.backend_only:
             info["separateBackend"] = separate_backend(
-                a.backend_only.absolute(), pins, a.group, baseline, versions, incomplete=a.incomplete_audit
+                a.backend_only.absolute(), pins, a.group, baseline, versions
             )
             require(info["separateBackend"]["run"] != info["run"], "Reused task")
             if a.failed_python:

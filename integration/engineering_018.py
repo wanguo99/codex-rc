@@ -1,6 +1,7 @@
 """Verify 018 Devtool receipts, including copied offline attempts and distinct online retries."""
 
 import argparse
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
@@ -21,7 +22,7 @@ MATRIX = "91f3e0041b5e95a0bccb84555ca75e0b1f699de111170e509d70c5d7568d1560"
 RUN = re.compile(r"[0-9]{8}T[0-9]{6}Z-[a-f0-9]{32}")
 COMMON = "check test-framework builder frontend builder-backend test-contract backend test-integration test-frontend".split()
 OFFLINE = "Live audit required. Allow audit network access with RC_ONLINE_AUDIT=1."
-TRUST = "Missing or incomplete trusted audit evidence"
+ENGINEERING = "db04fe02adfec1eca970a57c20df74ec545e1add58e2125c03f8db46bfdb26d0"
 # Fixed 018 scripts/build/web-tests.sh order. The two pinned package.json files
 # run the same seven final Chromium scripts after their distinct TAP suites.
 LEGACY = {"operations": 66, "workspace-domains": 429}
@@ -96,12 +97,15 @@ def isolate(folder, destination, previous, current, profile):
     return files, inherited
 
 
-def scanner(file, expected, status):
-    row = checked(file)
-    require(set(row) == {"status", "attempts", "scanner"}, "Unexpected scanner fields")
-    expect(row, scanner=expected, status=status)
-    require(type(row["attempts"]) is int and 1 <= row["attempts"] <= 3, "Invalid online attempts")
-    return row
+def published_attempt(group):
+    """018 C/D stopped before completion. Retain the entire published attempt, including its failure."""
+    path = BASE / "engineering.json"
+    require(path == path.resolve() and path.is_file(), "Missing 018 archive")
+    raw = path.read_bytes()
+    require(sha256(raw).hexdigest() == ENGINEERING, "Changed 018 archive")
+    (row,) = json.loads(raw)["groups"][group]
+    expect(row["suites"]["backend"], status="incomplete", exit=2)
+    return expect(row, group=group, kind="initial", exit=2)
 
 
 def audit_stop(archive, stamp, group, batch):
@@ -131,7 +135,7 @@ def audit_stop(archive, stamp, group, batch):
     )
     if online:
         require(group == "B", "Unreviewed online rejection")
-        result["audit"] = scanner(folder / "audit.json", "npm", "failed")
+        result["audit"] = engineering.scanner(folder / "audit.json", "npm", "failed")
         result["reports"]["audit.json"] = digest(folder / "audit.json")
     return result
 
@@ -228,19 +232,17 @@ def check_reports(folder, result, versions, original, log):
         if name == "frontend":
             frontend = "frontend" if group in "AC" else "rust-frontend"
             check_web(archive / task, info, group, checked(original / frontend / "package.json"), log)
-            audit = "audit.json" if group in "AB" else "precompression.json"
             require(
-                set(info["reports"]) == {s + ".tap" for s in info["tap"]} | {"browser.log", audit},
+                set(info["reports"]) == {s + ".tap" for s in info["tap"]} | {"browser.log", "audit.json"},
                 "Unknown Web reports",
             )
-            if group in "AB":
-                info["audit"] = scanner(archive / task / audit, "npm", "verified")
+            info["audit"] = engineering.scanner(archive / task / "audit.json", "npm", "verified")
         elif name == "backend":
             require(
-                group in "AB" and set(info["reports"]) == {"audit.json", "python-tests.json"},
+                set(info["reports"]) == {"audit.json", "python-tests.json"},
                 "Unexpected backend evidence",
             )
-            info["audit"] = scanner(archive / task / "audit.json", "pip-audit", "verified")
+            info["audit"] = engineering.scanner(archive / task / "audit.json", "pip-audit", "verified")
         else:
             require(
                 set(info["reports"])
@@ -259,7 +261,7 @@ IGNORED = [
 
 
 def rust_counts(text):
-    """A later audit refusal must not hide a truncated Rust suite."""
+    """Check the complete frozen 018 Rust suite, including its four ignored tests."""
     statuses = re.findall(r"^test (\S+) \.\.\. (ok|ignored)(?:, [^\n]*)?$", text, re.M)
     ignored = sorted(name for name, status in statuses if status == "ignored")
     require(
@@ -362,20 +364,8 @@ def verify_log(text, stamp, mode, suites):
         == [(str(total), str(total), str(python["skipped"]))],
         "Python log totals differ",
     )
-    if mode == "trusted-missing":
-        suites["backend"]["rust"] = rust_counts(text)
-        require(
-            errors == ["test-backend: exit 2"]
-            and lines[-1] == errors[0]
-            and lines.count(TRUST) == 1
-            and lines[-3] == TRUST
-            and re.fullmatch(r"test-backend/trusted-audit [0-9.]+s", lines[-2]),
-            "Rust audit not proven incomplete",
-        )
-        return 2
     require(
-        not errors and TRUST not in lines and re.fullmatch(r"test-backend/python-test [0-9.]+s", lines[-1]),
-        "Unfinished backend",
+        not errors and re.fullmatch(r"test-backend/python-test [0-9.]+s", lines[-1]), "Unfinished backend"
     )
     suites["backend"]["audit"]["finding"] = audit_finding(
         text.split("======== build-test-backend ========\n", 1)[1]
@@ -399,7 +389,7 @@ def backend_only(root, folder, src, pins, group, baseline, versions, stamp):
             require(file == file.resolve() and file.is_file(), "Missing inputs")
             shutil.copyfile(file, dest)
     info = bound(engineering.separate_backend, context=lambda r, p: src)(
-        folder, pins, group, baseline, versions, incomplete=False
+        folder, pins, group, baseline, versions
     )
     archive = folder / ".local/acceptance" / stamp["run"] / profile
     require(
@@ -428,7 +418,7 @@ def backend_only(root, folder, src, pins, group, baseline, versions, stamp):
             image=baseline["groups"][group][image],
         )
     require(set(info["reports"]) == {"python-tests.json", "audit.json"}, "Missing separate audit")
-    info["audit"] = scanner(archive / "test-backend/audit.json", "pip-audit", "verified")
+    info["audit"] = engineering.scanner(archive / "test-backend/audit.json", "pip-audit", "verified")
     info["python"] = compact_python(info["python"])
     return dict(
         group=group,
@@ -442,8 +432,28 @@ def backend_only(root, folder, src, pins, group, baseline, versions, stamp):
     )
 
 
+def compare_completed(target, archive, suites, stamp):
+    """The frozen archive must still match each successful build task on disk."""
+    for name, suite in suites.items():
+        if suite["status"] != "verified":
+            continue
+        result = target / "reports" / name
+        proof = expect(checked(result / "report.json"), **stamp, suite=name, status="verified")
+        task = "test-" + name
+        expect(
+            checked(archive / (task + ".json")), task=task, **{k: v for k, v in proof.items() if k != "suite"}
+        )
+        for filename, expected in suite["reports"].items():
+            path = result / filename
+            require(path == path.resolve() and digest(path) == expected, "Archived report differs")
+
+
 def validate(root, log, group, previous, pins, baseline, versions, kind):
-    require(kind in ("initial", "registry", "backend") and group in ("A", "B", "C", "D"), "Unexpected mode")
+    require(
+        group in ("A", "B", "C", "D")
+        and (kind == "initial" or (group in "AB" and kind in ("registry", "backend"))),
+        "Unexpected mode",
+    )
     require(root == root.resolve() and log == log.resolve() and log.is_file(), "Expected original paths")
     src = context(root, pins)
     version = src[0]
@@ -491,59 +501,70 @@ def validate(root, log, group, previous, pins, baseline, versions, kind):
             require(proof["run"] == active, "Wrong target")
             for field in ("baseImage", "image", "cacheKey"):
                 require(proof[field] == baseline["groups"][group][field], "Different image or cache identity")
-            stopped = (
-                group in "AB"
-                and not (folder / ".local/acceptance" / active / profile / "test-backend.json").exists()
-            )
-            check = bound(
-                engineering.result,
-                context=lambda r, p: src,
-                checked_group=lambda r, s, g: (target, proof),
-                failed_web=audit_stop,
-            )
-            data = check(
-                folder,
-                pins,
-                group,
-                baseline,
-                versions,
-                failed_frontend=stopped,
-                failed_python_tests=False,
-                incomplete=group in "CD",
-            )
-            check_reports(folder, data, versions, root, text)
-            frontend = data["suites"]["frontend"]
+            archive = folder / ".local/acceptance" / active / profile
             if group in "CD":
+                data = published_attempt(group)
+                expect(
+                    data,
+                    **proof,
+                    files=files,
+                    archive=key(files),
+                    log=log_sha,
+                    kind=kind,
+                    batch=version["batch"],
+                    versions=src[2]["versions"],
+                    locks=locks,
+                    snapshot=stamp["snapshot"],
+                    inherited=inherited,
+                )
+                compare_completed(target, archive, data["suites"], stamp)
                 pre = checked(target / "reports/frontend/precompression.json")
                 manifest = checked(target / "frontend/assets-manifest.json")
                 require(pre["files"] == manifest["files"], "Wrong precompression Web")
-                mode = "trusted-missing"
-            elif stopped:
-                mode = "offline" if frontend["status"] == "incomplete" else "quick-400"
-                require(
-                    not any((target / "reports" / name).exists() for name in ("frontend", "backend")),
-                    "Stale frontend or backend",
+                back = data["suites"]["backend"]
+                python = engineering.unit(checked(archive / "test-backend/python-tests.json"))
+                expect(back, rust=rust_counts(text), python=compact_python(python))
+                check_web(
+                    archive / "test-frontend",
+                    data["suites"]["frontend"],
+                    group,
+                    checked(root / frontend / "package.json"),
+                    text,
                 )
             else:
+                stopped = not (archive / "test-backend.json").exists()
+                check = bound(
+                    engineering.result,
+                    context=lambda r, p: src,
+                    checked_group=lambda r, s, g: (target, proof),
+                    failed_web=audit_stop,
+                )
+                data = check(folder, pins, group, baseline, versions, failed_frontend=stopped)
+                check_reports(folder, data, versions, root, text)
                 mode = "online"
-            require(
-                (kind == "initial") == (mode in ("offline", "trusted-missing")), "Unexpected execution order"
-            )
+                if stopped:
+                    mode = "offline" if data["suites"]["frontend"]["status"] == "incomplete" else "quick-400"
+                    require(
+                        not any((target / "reports" / name).exists() for name in ("frontend", "backend")),
+                        "Stale frontend or backend",
+                    )
+                require((kind == "initial") == (mode == "offline"), "Unexpected execution order")
         require(
             checked(folder / ".local/acceptance" / active / profile / "inputs.json") == policy,
             "Changed policy",
         )
-    data.update(
-        kind=kind,
-        mode=mode,
-        log=log_sha,
-        locks=locks,
-        versions=src[2]["versions"],
-        inherited=inherited,
-        archive=key(files),
-        files=files,
-        exit=verify_log(text, stamp, mode, data["suites"]),
-    )
+    if group in "AB":
+        data.update(
+            kind=kind,
+            mode=mode,
+            log=log_sha,
+            locks=locks,
+            versions=src[2]["versions"],
+            inherited=inherited,
+            archive=key(files),
+            files=files,
+            exit=verify_log(text, stamp, mode, data["suites"]),
+        )
     require(
         digest(log) == log_sha
         and children(acceptance) == set(inherited) | {active}
@@ -587,7 +608,7 @@ def check_archive(row):
             statuses.update(
                 frontend="incomplete" if row["mode"] == "offline" else "failed", backend="not-run"
             )
-        elif row["mode"] == "trusted-missing":
+        elif row["group"] in "CD":
             statuses.update(backend="incomplete")
     require({k: v["status"] for k, v in row["suites"].items()} == statuses, "Unexpected suite status")
     for name, info in row["suites"].items():
@@ -631,7 +652,10 @@ def check_export(report, groups):
             expect(row, group=group, matrix=baseline["batch"], profile=baseline["groups"][group]["profile"])
             require(row["run"] not in seen and RUN.fullmatch(row["run"]), "Repeated or invalid run")
             if not i:
-                expect(row, kind="initial", mode="offline" if group in "AB" else "trusted-missing", exit=2)
+                if group in "CD":
+                    require(row == published_attempt(group), "Changed historical 018 attempt")
+                else:
+                    expect(row, kind="initial", mode="offline", exit=2)
             elif row["kind"] == "backend":
                 require(i == len(rows) - 1 and rows[i - 1]["mode"] == "quick-400", "Unexpected continuation")
                 expect(row, mode="backend", exit=0)

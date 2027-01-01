@@ -223,8 +223,24 @@ def match(record, groups):
     }
 
 
-def audit(number, group, evidence, matrix, locks):
+def historical_review(number):
+    """Retain the published trial findings byte-for-byte, separate from new engineering runs."""
+    path, expected = {
+        "007": (REVIEW, "4f1c82c363694a52f5d7db7e633a92755c5f4b8bf2bd2a3d076705f8b88ab941"),
+        "010": (
+            BOOK / "010/original-review.json",
+            "33542b65a6dd9184aae6b7fde7beca7aa99c055cdb0d4ac1777ad7c8b687bb5c",
+        ),
+    }[number]
+    require(path == path.resolve() and path.is_file(), "Missing original review")
+    raw = path.read_bytes()
+    require(sha256(raw).hexdigest() == expected, "Changed original review")
+    return json.loads(raw)
+
+
+def audit(number, group, raw, matrix):
     """A separate engineering run shares artifacts. Its audit cannot replace package evidence."""
+    evidence = json.loads(raw)
     item = matrix["groups"][group]
     fields = (
         "profile",
@@ -255,31 +271,25 @@ def audit(number, group, evidence, matrix, locks):
             dirty=True,
         )
         summary.update(separateBackend=back["status"], separateRun=back["run"])
+    if group in "CD":
+        review = historical_review("010" if number == "010" else "007")
+        published = review["matrices"][number]["groups"][group]["engineering"]
+        expect(back, status="incomplete", exit=2)
+        expect(published, sha256=sha256(raw).hexdigest(), **summary)
+        return published
     summary["backendAuditRun"] = summary.get("separateRun", summary["run"])
-    if group in "AB":
-        for suite, scanner in ((front, "npm"), (back, "pip-audit")):
-            success = dict(scanner=scanner, attempts=1, status="verified")
-            checksum = sha256((json.dumps(success, indent=2, sort_keys=True) + "\n").encode()).hexdigest()
-            require(suite["reports"]["audit.json"] == checksum, "Unexpected live audit receipt")
-        expect(back, status="verified")
-        expect(back["python"], tests=1011, skipped=10)
-        if not extra:
-            require(
-                suites.keys() == SUITES and all(x["status"] == "verified" for x in suites.values()),
-                "Missing Python engineering tests",
-            )
-        return summary | dict(audit={"npm": "verified", "pip-audit": "verified"})
-    web = "frontend" if group == "C" else "rust-frontend"
-    expected = dict(
-        python=locks["requirements.lock"],
-        npm=locks[web + "/package-lock.json"],
-        rust=locks["rust-backend/Cargo.lock"],
-    )
-    missing = dict(locks=expected, audit=dict(python="incomplete", npm="incomplete"))
-    expect(back, status="incomplete", exit=2, audit=missing)
-    checksum = sha256((json.dumps(missing, indent=2) + "\n").encode()).hexdigest()
-    require(back["reports"]["audit.json"] == checksum, "Wrong trusted audit record")
-    return summary | missing | dict(backendAuditExit=2)
+    for suite, scanner in ((front, "npm"), (back, "pip-audit")):
+        success = dict(scanner=scanner, attempts=1, status="verified")
+        checksum = sha256((json.dumps(success, indent=2, sort_keys=True) + "\n").encode()).hexdigest()
+        require(suite["reports"]["audit.json"] == checksum, "Unexpected live audit receipt")
+    expect(back, status="verified")
+    expect(back["python"], tests=1011, skipped=10)
+    if not extra:
+        require(
+            suites.keys() == SUITES and all(x["status"] == "verified" for x in suites.values()),
+            "Missing Python engineering tests",
+        )
+    return summary | dict(audit={"npm": "verified", "pip-audit": "verified"})
 
 
 def report(recheck=None):
@@ -302,7 +312,7 @@ def report(recheck=None):
         results = {}
         for group, item in groups.items():
             raw = committed(folder / f"engineering-{group}.json")
-            summary = audit(number, group, json.loads(raw), matrix, versions["locks"])
+            summary = audit(number, group, raw, matrix)
             runs.extend([item["run"], summary["run"]])
             if "separateRun" in summary:
                 runs.append(summary["separateRun"])
@@ -337,7 +347,7 @@ def report(recheck=None):
             "linux-release-workflow-and-platforms",
             "tag-and-signed-release",
         ],
-        trialEvidenceOutstanding=["INT-018-C-D-trusted-audits"],
+        trialEvidenceOutstanding=historical_review("007")["trialEvidenceOutstanding"],
     )
 
 

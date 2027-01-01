@@ -2,6 +2,7 @@
 
 import argparse
 from contextlib import redirect_stdout
+from hashlib import sha256
 from importlib.util import module_from_spec, spec_from_file_location
 import io
 import json
@@ -160,6 +161,14 @@ def repeated_b(record, first, candidate):
 
 
 def values(folder, candidate):
+    summary = COMPARISON / "units/summary.json"
+    require(summary == summary.resolve() and summary.is_file(), "Missing 010 unit index")
+    frozen = summary.read_bytes()
+    require(
+        sha256(frozen).hexdigest() == "ee4106dd12d8c46ac6081c5c9668e221707a5f639e0a36edf2e5bed691e4e526",
+        "Changed 010 unit index",
+    )
+    published = json.loads(frozen)
     runs = {}
     hashes = {}
     for g in "ABCD":
@@ -190,9 +199,9 @@ def values(folder, candidate):
             backend=suites["backend"]["status"],
         )
         if g in "CD":
-            back = expect(suites["backend"], status="incomplete", exit=2)
-            expect(back["audit"], audit=dict(npm="incomplete", python="incomplete"))
-            runs[g].update(backendExit=2, audit=back["audit"]["audit"])
+            expect(suites["backend"], status="incomplete", exit=2)
+            require(hashes[path.name] == published["inputs"][path.name], "Changed 010 attempt")
+            runs[g] = expect(published["candidate"]["engineering"][g], **runs[g], backendExit=2)
         if g == "A":
             expect(suites["backend"], status="verified")
         if g == "B":

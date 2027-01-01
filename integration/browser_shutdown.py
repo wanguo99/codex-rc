@@ -30,7 +30,7 @@ RUN = "20261230T034400Z-8725904990b145e5b6e7ac32f6627613"
 BATCH = "243826016686458f861bf55e6d694848"
 SERVER = {"uvicorn": "0.55.0", "websockets": "15.0.1"}
 TOOLS = {
-    "engineering.py": "7606539ab88cda8a7e27043eb1598648d8d82bd4b752f7a43be958f982cc24fe",
+    "engineering.py": "0ed407adbe1dfdb3d89868bd5a70950f96d4b5a495819df35a4f5088be9beb7a",
     "web_lab.py": "91d6c06280442dbf0e9a5dee1adaa2f03663eb402dacc13f26547cb2214646f9",
     "candidate_controls.py": "84a7cde18b419ff84625ae752c958f9873a1b0273e2b85f95b694b0286b3a4e1",
 }
@@ -397,7 +397,7 @@ def collect(root, log, matrix, private):
     )
     callback = partial(failed_web, log=log, expected=pub["batch"])
     record = bound(eng.result, failed_web=callback)(
-        root, pins, "B", pub, versions, failed_frontend=True, failed_python_tests=False, incomplete=False
+        root, pins, "B", pub, versions, failed_frontend=True, failed_python_tests=False
     )
     first = checked(FIRST)
     expect(first, group="B", matrix=pub["batch"])

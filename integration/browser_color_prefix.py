@@ -138,7 +138,7 @@ def collect(root):
     )
     handler = partial(first_browser, root=root, source=pins[INT], content=log.read_text(), matrix=matrix)
     record = bound(engineering.result, failed_web=handler)(
-        root, pins, "D", matrix, versions, failed_frontend=True, failed_python_tests=False, incomplete=False
+        root, pins, "D", matrix, versions, failed_frontend=True, failed_python_tests=False
     )
     require(
         record["sameBinary"]

@@ -153,11 +153,12 @@ def report():
     runs = [old["run"], record["run"]]
     for group, item in groups.items():
         path = HERE / f"engineering-{group}.json"
-        evidence = checked(path)
+        require(path == path.resolve() and path.is_file(), "Missing original engineering evidence")
+        raw = path.read_bytes()
         summary = (
-            npm_and_python(evidence, item, matrix)
+            npm_and_python(json.loads(raw), item, matrix)
             if group == "B"
-            else base.audit(NUMBER, group, evidence, matrix, versions["locks"])
+            else base.audit(NUMBER, group, raw, matrix)
         )
         runs.extend([item["run"], summary["run"]])
         if group == "B":
@@ -166,7 +167,7 @@ def report():
             run=item["run"],
             binarySha256=item["binarySha256"],
             frontendSha256=item["frontendSha256"],
-            engineering=summary | dict(sha256=digest(path)),
+            engineering=summary | dict(sha256=sha256(raw).hexdigest()),
         )
     require(len(runs) == len(set(runs)), "Reused package or test")
     batch = dict(
@@ -193,7 +194,7 @@ def report():
             "linux-release-workflow-and-platforms",
             "tag-and-signed-release",
         ],
-        trialEvidenceOutstanding=["INT-018-C-D-trusted-audits", "INT-056-B-FE13"],
+        trialEvidenceOutstanding=base.historical_review(NUMBER)["trialEvidenceOutstanding"],
     )
 
 

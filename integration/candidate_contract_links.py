@@ -8,6 +8,7 @@ from batch import BE, FE, ROOT, git, require
 from candidate_methods import BATCH, COMPARISON, PINS, TOOLS
 from coverage_index import BOOK as INVENTORY, domains, index, jsonlines, latest
 from feature_delta_sources import CANDIDATES
+from historical_collectors import protocol_input
 from observations import field
 import protocol_review
 from scripts.build.common import digest
@@ -163,6 +164,7 @@ def protocol_rows(inputs):
     )
     for key, expected in summary["inputs"].items():
         source = ROOT / key
+        expected = protocol_input(key, expected)
         require(
             source.resolve().is_relative_to(ROOT) and digest(inputs.bind(source)) == expected,
             "Review upstream protocol changes: " + key,

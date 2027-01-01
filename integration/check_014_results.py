@@ -14,6 +14,7 @@ import check_014 as now
 import check_014_callers as observed
 import check_014_prior as old
 from engineering import tap
+from historical_collectors import check_collector
 import scope_012_results as reference
 from scripts.build.common import digest, read
 
@@ -22,7 +23,7 @@ TOOLS = {
     "scope_012_results.py": "f6f2f13173416598aeb0dc3877dbf2db7bd0580f073dee1fc691d71e97001c39",
     "upload_destination_extra_results.py": "c9292b1b2c38dba0ae5f93bd9d78c1942b5c08a28de512db500868c9eb58afaf",
     "upload_destination_results.py": "4ad4a0e5a2b6fc82fe70289efea1a21d97b3bc15d79923a6cb5e12caa955712c",
-    "engineering.py": "7606539ab88cda8a7e27043eb1598648d8d82bd4b752f7a43be958f982cc24fe",
+    "engineering.py": "0ed407adbe1dfdb3d89868bd5a70950f96d4b5a495819df35a4f5088be9beb7a",
 }
 HISTORY = {
     "010": (
@@ -431,12 +432,12 @@ def validate(book, data):
         set(data) == {"source", "collector", "history", "lanes", "runtime", "prior", "caller"}
         and data["caller"] == (observed.fingerprints()["caller"] if mock else None)
         and data["runtime"] is (not mock)
-        and data["collector"] == tools()
         and data["history"] == history(book)
         and set(data["lanes"]) == set(BOOKS[book])
         and data["prior"] == (old.fingerprints()["prior"] if mock else None),
         "Wrong scope or comparison",
     )
+    check_collector(data["collector"], tools())
     for lane, attempts in data["lanes"].items():
         validate_attempts(lane, attempts)
 

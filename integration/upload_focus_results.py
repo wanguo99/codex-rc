@@ -10,6 +10,7 @@ from batch import require
 from candidate_controls import bound
 import check_014_results as previous
 from engineering import tap
+from historical_collectors import check_collector
 from scripts.build.common import digest, read
 import scope_012_results as receipt
 import upload_focus as run
@@ -43,7 +44,7 @@ TOOLS = {
     "upload_focus_delay.py": "b29930eb1f08b966fb2b2982277fb74685b7faf0048b6c0db4c74b4159e02164",
     "upload_focus_dialog.py": "99b9dff7871c73a0d20ef9fee0d93709b180048915cef52a5b5aa8f41a670c10",
     "upload_focus_delay_results.py": "4fc5b7044bec2bcab1cddbf6b8360ffec00b8136be8fb46025f4e00874493127",
-    "check_014_results.py": "9b9b2088dc56502c4b5e63399f6f3a027c547218d714e3e904e832023a9c46b6",
+    "check_014_results.py": "0e82273d6591f659ca2e8def3ba01a757ddc47d2d494c9d9a76a3ec2ebbbb61a",
 }
 SERVE = dict(
     publicFiles=115,
@@ -385,7 +386,7 @@ def validate(book, data):
         and data["runtime"] is (book == "upload-destination"),
         "Mixed mocked and served data",
     )
-    exact(data["collector"], tools())
+    check_collector(data["collector"], tools())
     source(book, data["source"])
     for lane, attempts in data["lanes"].items():
         validate_attempts(lane, attempts)

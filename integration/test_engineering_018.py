@@ -283,23 +283,6 @@ class StatusTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 receipts.audit_stop(root, STAMP, "A", BATCH)
 
-    def test_scanner_proof_does_not_accept_missing_attempt_or_wrong_registry(self):
-        with TemporaryDirectory() as d:
-            file = Path(d) / "audit.json"
-            scan = dict(scanner="npm", status="verified", attempts=1)
-            file.write_text(json.dumps(scan))
-            self.assertEqual(receipts.scanner(file, "npm", "verified"), scan)
-            for bad in (
-                dict(scanner="pip-audit"),
-                dict(status="failed"),
-                dict(attempts=True),
-                dict(attempts=4),
-                dict(note="extra"),
-            ):
-                file.write_text(json.dumps(scan | bad))
-                with self.assertRaises(ValueError):
-                    receipts.scanner(file, "npm", "verified")
-
     def test_offline_log_is_bound_to_run_and_unique_task_sequence(self):
         text = build_log(receipts.COMMON, [receipts.OFFLINE, "test-frontend: exit 2"])
         self.assertEqual(receipts.verify_log(text, STAMP, "offline", {}), 2)
@@ -333,33 +316,55 @@ class StatusTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 receipts.verify_log(bad, STAMP, "quick-400", suite)
 
-    def test_completed_python_with_incomplete_rust_audit_cannot_pass(self):
-        tail = [
-            "running 516 tests",
-            *(f"test ok::{i} ... ok" for i in range(512)),
-            *(f"test {case} ... ignored, external" for case in receipts.IGNORED),
-            "test result: ok. 512 passed; 0 failed; 4 ignored; 0 measured; 0 filtered out; finished in 20.5s",
-            "Python verification: 10/10 cases, 2 skipped, 8.2s",
-            receipts.TRUST,
-            "test-backend/trusted-audit 1.2s",
-            "test-backend: exit 2",
-        ]
-        text = build_log(receipts.COMMON + ["test-backend"], tail)
-        suite = dict(backend=dict(python=dict(tests=10, skipped=2)))
-        self.assertEqual(receipts.verify_log(text, STAMP, "trusted-missing", suite), 2)
+    def test_frozen_attempts_preserve_failures_and_reject_modified_results(self):
+        report = receipts.checked(receipts.BASE / "engineering.json")
+        receipts.check_export(report, "ABCD")
+        for group in "CD":
+            row = receipts.published_attempt(group)
+            for change in (dict(exit=0), dict(log="0" * 64), dict(mode="online")):
+                report["groups"][group] = [row | change]
+                with self.assertRaises(ValueError):
+                    receipts.check_export(report, "ABCD")
+            report["groups"][group] = [row]
+
+    def test_completed_tasks_still_match_the_archived_run_and_reports(self):
+        with TemporaryDirectory() as d:
+            target = Path(d)
+            current = target / "reports/frontend"
+            current.mkdir(parents=True)
+            data = dict(**STAMP, status="verified")
+            (current / "report.json").write_text(json.dumps(data | dict(suite="frontend")))
+            receipt = target / "test-frontend.json"
+            receipt.write_text(json.dumps(data | dict(task="test-frontend")))
+            log = current / "browser.log"
+            log.write_text("complete")
+            suites = dict(frontend=dict(status="verified", reports={log.name: receipts.digest(log)}))
+            receipts.compare_completed(target, target, suites, STAMP)
+            log.write_text("other")
+            with self.assertRaises(ValueError):
+                receipts.compare_completed(target, target, suites, STAMP)
+            log.write_text("complete")
+            receipt.write_text(json.dumps(data | dict(task="test-frontend", run=run_id(2))))
+            with self.assertRaises(ValueError):
+                receipts.compare_completed(target, target, suites, STAMP)
+
+    def test_frozen_rust_counts_require_complete_tests(self):
+        text = "\n".join(
+            [
+                "running 516 tests",
+                *(f"test ok::{i} ... ok" for i in range(512)),
+                *(f"test {case} ... ignored, external" for case in receipts.IGNORED),
+                "test result: ok. 512 passed; 0 failed; 4 ignored; 0 measured; 0 filtered out; finished in 20.5s",
+            ]
+        )
+        self.assertEqual(receipts.rust_counts(text)["passed"], 512)
         for bad in (
             text.replace("ok::10 ", "ok::11 "),
             text.replace("512 passed", "511 passed"),
             text.replace("signer_interop", "unknown"),
-            text.replace(receipts.TRUST, ""),
-            text.replace("test-backend/trusted-audit 1.2s", ""),
-            text.replace("2 skipped", "0 skipped"),
-            text.replace("10/10", "9/10"),
         ):
             with self.assertRaises(ValueError):
-                receipts.verify_log(bad, STAMP, "trusted-missing", suite)
-        with self.assertRaises(ValueError):
-            receipts.verify_log(text, STAMP, "online", suite)
+                receipts.rust_counts(bad)
 
 
 class AuditWarning(unittest.TestCase):

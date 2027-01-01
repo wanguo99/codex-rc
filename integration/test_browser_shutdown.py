@@ -6,6 +6,7 @@ from tempfile import TemporaryDirectory
 import unittest
 
 import browser_shutdown as bs
+from historical_collectors import original_digest
 
 CHROMIUM = [
     "chromium PASS HTTPS simultaneous login, reload and logout [ 409, 200 ]",
@@ -117,7 +118,11 @@ class Shutdown(unittest.TestCase):
         first = bs.checked(bs.FIRST)
         second = bs.checked(bs.SECOND)
         matrix = bs.checked(bs.PUBLIC / "matrix.json")
-        self.assertEqual(second["collector"], bs.digest(Path(bs.__file__)))
+        self.assertEqual(second["collector"], original_digest("browser_shutdown.py"))
+        for tool, digest in second["tools"].items():
+            self.assertEqual(digest, original_digest(tool))
+        for tool, digest in bs.TOOLS.items():
+            self.assertEqual(digest, bs.digest(Path(bs.__file__).with_name(tool)))
         self.assertEqual(second["matrixSha256"], bs.digest(bs.PUBLIC / "matrix.json"))
         self.assertEqual(second["matrix"], matrix["batch"])
         self.assertEqual(second["sources"], bs.checked(bs.ROOT / "integration/batches/010.json"))
