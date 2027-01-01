@@ -161,6 +161,67 @@ function mathFonts(): Plugin {
   }
 }
 
+// Reuse frequent literal keys in application chunks, including those without
+// Vue refs (e.g. the on-demand math renderer). The public
+// property names, receivers and access order stay intact. Leave optional
+// accesses and all source-map builds to the standard bundler.
+function sharePropertyKeys(): Plugin {
+  const sourceRoot = fileURLToPath(new URL('./src/', import.meta.url))
+  const prefix = '__rcPropertyKey'
+  const threshold = 48
+  return {
+    name: 'codex-rc-share-property-keys',
+    apply: 'build',
+    async renderChunk(code, chunk, options) {
+      if (options.sourcemap || !chunk.moduleIds.some((id) => id.startsWith(sourceRoot))) return
+      // Small chunks already compress well without creating local bindings.
+      if (code.length < 100_000) return
+      const ts = await import('typescript')
+      const source = ts.createSourceFile('chunk.js', code, ts.ScriptTarget.Latest, false, ts.ScriptKind.JS)
+      const offsets: [number, string][] = []
+      const counts = new Map<string, number>()
+      function visit(node: import('typescript').Node): void {
+        ts.forEachChild(node, visit)
+        if (ts.isIdentifier(node) && node.text.startsWith(prefix))
+          throw new Error('Reserved property key binding')
+        if (!ts.isPropertyAccessExpression(node) || node.questionDotToken || !ts.isIdentifier(node.name))
+          return
+        const key = node.name.text
+        const start = node.name.end - key.length - 1
+        if (key.length < 5 || code.slice(start, node.name.end) !== '.' + key) return
+        offsets.push([start, key])
+        counts.set(key, (counts.get(key) ?? 0) + 1)
+      }
+      visit(source)
+      // A minified [ab] saves at least two bytes over a five-letter access,
+      // five over an eight-letter one and nine over a twelve-letter one.
+      // Twelve long accesses already cover the binding with room to spare.
+      // Count exact accesses per chunk so a new component does not require
+      // adding its API field names to a hand-maintained list.
+      const keys = new Map<string, string>()
+      for (const [key, count] of counts)
+        if (
+          count >= threshold ||
+          (count >= threshold / 2 && key.length >= 8) ||
+          (count >= threshold / 4 && key.length >= 12)
+        )
+          keys.set(key, prefix + keys.size)
+      if (!keys.size) return
+      const names = [...keys].map(([key, name]) => name + '=' + JSON.stringify(key))
+      const parts = ['const ' + names.join(',') + ';']
+      let cursor = 0
+      for (const [start, key] of offsets) {
+        const name = keys.get(key)
+        if (!name) continue
+        if (start < cursor) throw new Error('Overlapping property accesses')
+        parts.push(code.slice(cursor, start), '[' + name + ']')
+        cursor = start + key.length + 1
+      }
+      return parts.join('') + code.slice(cursor)
+    },
+  }
+}
+
 const scopeOwners = new Map<string, string>()
 export default defineConfig({
   plugins: [
@@ -180,6 +241,7 @@ export default defineConfig({
         },
       },
     }),
+    sharePropertyKeys(),
     compactMetrics(),
     mathFonts(),
     themeBootstrap(),

@@ -25,6 +25,7 @@ import {
   dismissQuestion,
   interactionCards,
   InteractionChanged,
+  InteractionUnavailable,
   interactionIssue,
   questionSummary,
   reuseInteractionSnapshot,
@@ -62,6 +63,7 @@ type Group = {
   source: RequestSource
   automatic: boolean
   snapshot: RequestWindowSnapshot | null
+  unavailable?: boolean
   error: string
   notices: Map<string, string>
   windowErrors: Map<string, string>
@@ -336,6 +338,16 @@ function cancelGroupAnswers(group: Group, reason?: string) {
     if (reason) group.windowErrors.set(answer.request.key, reason)
   }
 }
+function withdraw(group: Group, error: InteractionUnavailable) {
+  cancelGroupAnswers(group)
+  group.snapshot = null
+  group.mustVerify = true
+  group.unavailable = true
+  group.refresh = false
+  group.notices.clear()
+  group.windowErrors.clear()
+  group.error = error.message
+}
 function answer(group: Group, key: string, value: Answer) {
   const scope = group.source.scope
   const request = group.snapshot?.pending.find((item) => item.key === key)
@@ -427,13 +439,14 @@ async function submitAnswer(group: Group, request: Pending, value: Answer) {
     }
   } catch (error) {
     if (groups.get(groupKey) === group) {
-      if (error instanceof InteractionChanged && props.responseState(scope, key) !== 'unknown')
+      if (error instanceof InteractionUnavailable) withdraw(group, error)
+      else if (error instanceof InteractionChanged && props.responseState(scope, key) !== 'unknown')
         group.notices.set(key, error.message)
       else group.windowErrors.set(key, (error as Error).message)
     }
   } finally {
     submitting.value = null
-    if (groups.get(groupKey) === group) {
+    if (groups.get(groupKey) === group && !group.unavailable) {
       group.refresh = !confirmed || activeRequests(group) || visibleKeys(group.source)
       group.urgent = group.refresh
     }
@@ -491,6 +504,8 @@ async function load(key: string, group: Group) {
       group.urgent = true
       return
     }
+    if (group.unavailable && !snapshot.complete) return
+    group.unavailable = false
     group.error = ''
     if (
       !snapshot.complete ||
@@ -545,6 +560,7 @@ async function load(key: string, group: Group) {
     }
   } catch (error) {
     if (controller.signal.aborted || stopped || groups.get(key) !== group) return
+    if (error instanceof InteractionUnavailable) return withdraw(group, error)
     group.error = (error as Error).message
     if (group.snapshot) updateSnapshot(group, { ...group.snapshot, blocked: true })
     if (error instanceof ApiError && [401, 403, 404].includes(error.status)) {
@@ -953,6 +969,14 @@ defineExpose({ open, clear, dismissFront, isDelivering })
     >
       <template #default="{ openDetails }">
         <p v-if="entry.group.error" class="error" role="alert">{{ entry.group.error }}</p>
+        <button
+          v-if="entry.group.unavailable"
+          type="button"
+          :disabled="entry.group.loading || entry.group.lastStatus !== 'ready'"
+          @click="open(entry.group.source)"
+        >
+          重新核验
+        </button>
         <p v-if="!entry.group.snapshot && entry.group.loading" class="muted">正在核对请求…</p>
         <p v-if="entry.group.lastStatus === 'waiting'" class="muted">请求状态待核对，暂时无法提交。</p>
         <p v-if="entry.group.snapshot?.blocked" class="muted">请求或操作结果待核对。</p>

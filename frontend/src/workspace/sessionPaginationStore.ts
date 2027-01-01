@@ -54,12 +54,34 @@ export function useSessionPagination(options: Options) {
   const paginating = ref(new Set<string>())
   const refreshAffordances = ref<CatalogPage[]>([])
   let previousListTop = 0
+  // A page insertion, button focus or scroll anchoring can also fire scroll.
+  // Consume one user gesture per continuation, including a manual retry.
+  let scrolling = false
+  let touch: Touch | undefined
+  function listGesture(event: Event | TouchEvent | KeyboardEvent | WheelEvent) {
+    if ('touches' in event) {
+      const point = event.touches[0]
+      // A horizontal swipe never scrolls the list or emits scrollend. Keep
+      // an upward swipe armed through touchend for its inertial scroll.
+      if (event.type === 'touchmove')
+        scrolling = !!touch && touch.clientY - point.clientY > Math.abs(touch.clientX - point.clientX)
+      else {
+        scrolling = false
+        touch = event.touches.length === 1 ? point : undefined
+      }
+    } else if ('key' in event)
+      scrolling =
+        ['ArrowDown', 'PageDown', 'End'].includes(event.key) ||
+        (event.key === ' ' && event.target === list.value && !event.shiftKey)
+    else if ('deltaY' in event) scrolling = event.deltaY > 0
+    else scrolling = event.type !== 'scrollend'
+  }
+  const matchesTarget = (scope: EnvironmentScope) =>
+    !targetFilter.value || targetFilter.value === scope.target
   const pageable = computed(() => {
     if (filter.value === 'loaded') return []
     const pages = catalog.value.flatMap((r) =>
-      r.kind === 'ready' && r.page.nextCursor && (!targetFilter.value || targetFilter.value === r.page.target)
-        ? [r.page]
-        : [],
+      r.kind === 'ready' && r.page.nextCursor && matchesTarget(r.page) ? [r.page] : [],
     )
     // Active-first projection temporarily has no native history cursor.
     // Keep the old continuation *button* until refresh ends, without placing
@@ -68,7 +90,7 @@ export function useSessionPagination(options: Options) {
       ...pages,
       ...refreshAffordances.value.filter(
         (page) =>
-          (!targetFilter.value || targetFilter.value === page.target) &&
+          matchesTarget(page) &&
           currentRowScope(page) &&
           !pages.some((item) => scopeKey(item) === scopeKey(page)),
       ),
@@ -92,10 +114,10 @@ export function useSessionPagination(options: Options) {
     parent: AbortSignal,
     depth: number,
   ) {
-    const intent = interruptedDepths.get(scopeKey(page))
+    const key = scopeKey(page)
+    const intent = interruptedDepths.get(key)
     if (intent?.depth !== depth) return readCatalogPage(page, query, cursor, parent)
     const signal = AbortSignal.any([parent, intent.deadline])
-    const key = scopeKey(page)
     try {
       signal.throwIfAborted()
       const next = await readCatalogPage(page, query, cursor, signal)
@@ -109,6 +131,8 @@ export function useSessionPagination(options: Options) {
     }
   }
   async function loadMore(page: CatalogPage, deadline = AbortSignal.timeout(12000)) {
+    scrolling = false
+    touch = undefined
     if (!page.nextCursor || paginationReads.has(page.target) || !identityCurrent()) return
     const key = scopeKey(page)
     const cursor = page.nextCursor
@@ -141,8 +165,7 @@ export function useSessionPagination(options: Options) {
       const existing = catalog.value.find(
         (item) => item.kind === 'ready' && scopeKey(item.page) === key && item.page.nextCursor === cursor,
       )
-      if (!existing || existing.kind !== 'ready' || next.target !== page.target || next.epoch !== page.epoch)
-        return
+      if (existing?.kind !== 'ready' || scopeKey(next) !== key) return
       if (next.nextCursor === cursor) throw new Error('会话分页未推进。')
       catalog.value = catalog.value.map((item) =>
         item === existing
@@ -172,7 +195,8 @@ export function useSessionPagination(options: Options) {
     if (!el) return
     const down = el.scrollTop > previousListTop
     previousListTop = el.scrollTop
-    if (!down || refreshInProgress() || el.scrollHeight - el.scrollTop - el.clientHeight > 120) return
+    if (!scrolling || !down || refreshInProgress() || el.scrollHeight - el.scrollTop - el.clientHeight > 120)
+      return
     const next = pageable.value.find((item) => !paginationReads.has(item.target) && !pageError(item))
     if (next) void loadMore(next)
   }
@@ -184,7 +208,7 @@ export function useSessionPagination(options: Options) {
   function visibleRequest(request: RequestedPage) {
     return (
       filter.value !== 'loaded' &&
-      (!targetFilter.value || targetFilter.value === request.scope.target) &&
+      matchesTarget(request.scope) &&
       request.query.search === catalogQuery.value.search &&
       request.query.archived === catalogQuery.value.archived &&
       identityCurrent() &&
@@ -208,8 +232,7 @@ export function useSessionPagination(options: Options) {
     for (const target of paginating.value) if (!paginationReads.has(target)) paginating.value.delete(target)
     if (!resumeQueued) return
     for (const request of queued) {
-      if (!visibleRequest(request) || (pageCounts.get(scopeKey(request.scope)) ?? 1) >= request.depth)
-        continue
+      if (!visibleRequest(request) || completedDepth(request.scope) >= request.depth) continue
       const page = pageable.value.find((item) => scopeKey(item) === scopeKey(request.scope))
       if (page) void loadMore(page, request.deadline)
     }
@@ -230,6 +253,7 @@ export function useSessionPagination(options: Options) {
     return intent && visibleRequest(intent) ? Math.max(completed, intent.depth) : completed
   }
   function clearDepths() {
+    scrolling = false
     failures.value.clear()
     pageCounts.clear()
     finishPaginationRefresh()
@@ -246,6 +270,7 @@ export function useSessionPagination(options: Options) {
     paginating,
     loadMore,
     readContinuation,
+    listGesture,
     scrollSessionList,
     cancelPagination,
     pausePaginationForRefresh,

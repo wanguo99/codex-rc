@@ -1889,7 +1889,7 @@ test('task progress: a 500-stage plan survives a transient refresh failure and d
     assert.deepEqual(ctx.commandWrites, [])
   }, narrow))
 
-test('task progress: a successful quiet goal read clears only a read failure, preserving an identical action failure', () =>
+test('INT-028: quiet goal reads preserve failed preflight until an explicit successful refresh', () =>
   withWorkspaceFixture(async (ctx) => {
     const { page } = ctx
     const { panel, goal, calls, requests } = await openActiveGoal(ctx)
@@ -1915,12 +1915,48 @@ test('task progress: a successful quiet goal read clears only a read failure, pr
     await restored()
     await panel.getByText('81', { exact: true }).waitFor()
     assert.ok(await error.isVisible())
+    await page.route(
+      base + '/details*',
+      (route) => route.fulfill({ status: 403, json: { detail: '本次刷新失败' } }),
+      { times: 1 },
+    )
+    await button(panel, '刷新').click()
+    await panel.getByText('本次刷新失败').waitFor()
+    goal.tokensUsed = 86
+    await restored()
+    await panel.getByText('86', { exact: true }).waitFor()
+    assert.ok(await error.isVisible())
     goal.tokensUsed = 93
     await button(panel, '刷新').click()
     await panel.getByText('93', { exact: true }).waitFor()
-    assert.ok(await error.isVisible())
-    assert.deepEqual(requests, ['goal', 'goal', 'goal', 'goal'])
+    assert.equal(await error.count(), 0)
+    assert.deepEqual(requests, Array(5).fill('goal'))
     assert.deepEqual(calls, [])
+    let writes = 0
+    await page.route(base + '/goal', (route) => {
+      writes++
+      return route.fulfill({
+        json: {
+          targetId: 'east',
+          threadId: 'shared',
+          epoch: ctx.versions.east.epoch,
+          action: 'goal',
+          state: 'rejected',
+          operationId: route.request().postDataJSON().operationId,
+          reviewed: false,
+          updatedAt: 4,
+        },
+      })
+    })
+    await button(panel, '暂停目标').click()
+    await button(panel, '确认暂停目标').click()
+    const rejection = panel.getByText(/目标操作未执行/)
+    await rejection.waitFor()
+    goal.tokensUsed = 97
+    await button(panel, '刷新').click()
+    await panel.getByText('97', { exact: true }).waitFor()
+    assert.ok(await rejection.isVisible())
+    assert.equal(writes, 1)
     noOtherWrites(ctx)
   }, mobile))
 

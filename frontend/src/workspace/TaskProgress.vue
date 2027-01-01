@@ -15,7 +15,7 @@ import type { WorkspaceAdapter } from '../adapters/ports'
 import type { useCommands } from './commandStore'
 import { savedPlanSize } from './planSize'
 import type { ModeSwitch, usePlanMode, PlanRequest } from './planMode'
-import { goalFields, goalThreadIdle } from '../domain/composer'
+import { goalFields, goalLaunchBlock, goalThreadIdle } from '../domain/composer'
 import type { SessionRef } from '../domain/scope'
 import type { SessionRowRef } from './sessionCatalogStore'
 import type {
@@ -78,6 +78,7 @@ const writing = ref('')
 const error = ref('')
 // A successful background read never acknowledges a failed operation.
 const readError = ref('')
+const preflightError = ref('')
 const releaseInterrupted = ref(false)
 const change = ref<GoalChange['change']>()
 const review = ref('')
@@ -159,7 +160,7 @@ onBeforeUnmount(() => {
 function valid(requestSignal: AbortSignal) {
   return !requestSignal.aborted && !signal.aborted && props.current(requestSignal)
 }
-async function read(cursor: string | null = null, quiet = false) {
+async function read(cursor: string | null = null, quiet = false, manual = false) {
   // Keep the header stable during a swipe. A preview never queries the
   // thread, even if a revision arrives while the finger is still down.
   if (props.preview || !readable.value) return
@@ -178,6 +179,7 @@ async function read(cursor: string | null = null, quiet = false) {
       const result = await props.adapter.readSessionDetails(props.scope, requestSignal, section.value)
       if (!valid(requestSignal)) return
       if (quiet && (!canRefresh.value || goalStale.value || !result.hasGoals)) return
+      if (manual && section.value === 'goal') preflightError.value = ''
       const prior = data.value?.goal
       const { goal } = result
       if (
@@ -321,7 +323,7 @@ function navigate(next: 'plan' | 'goal', proposal?: PlanProposal) {
   section.value = next
 }
 watch(section, async (next) => {
-  error.value = readError.value = ''
+  error.value = readError.value = preflightError.value = ''
   const loading = read()
   await nextTick()
   heading.value?.focus({ preventScroll: true })
@@ -401,10 +403,12 @@ async function manualGoal(
   const goal = data.value?.goal
   if (goal?.attachment === 'unavailable' && (action === 'edit' || action === 'resume'))
     throw new Error('目标附件暂时无法读取，请刷新重试。')
-  const { thread, operations, settingsPermitted } = await props.adapter.readCommandControl(
-    props.scope,
-    signal,
-  )
+  const control = await props.adapter.readCommandControl(props.scope, signal).catch((e) => {
+    // A manual goal refresh can clear a failed check, never a write receipt.
+    if (valid(signal)) preflightError.value = e.message
+  })
+  if (!control) return
+  const { thread, operations, settingsPermitted } = control
   const current = props.thread
   if (!valid(signal) || !props.writable(signal) || !current.attached) return
   const pending = operations.find((op) => op.action === 'goal' && !operationSettled(op))
@@ -423,16 +427,7 @@ async function manualGoal(
       !goalThreadIdle(current))
   )
     throw new Error('会话或目标状态已变化，未替换目标。请核对后重试。')
-  if (
-    creationMode === 'start' &&
-    (!thread.modeRevision ||
-      thread.modeRevision !== current.modeRevision ||
-      thread.status !== 'idle' ||
-      thread.activeTurnId ||
-      thread.needsAttention ||
-      thread.pendingCount ||
-      thread.flags.length)
-  )
+  if (creationMode === 'start' && (goalLaunchBlock(thread) || thread.modeRevision !== current.modeRevision))
     throw new Error('会话状态已变化，请核对后再开始。')
   if (
     (action === 'create' || action === 'resume') &&
@@ -466,7 +461,7 @@ async function submit(objective?: string, creationMode?: GoalChange['creationMod
   writing.value = leavingPlan ? '正在退出 Plan 并核对模式…' : revision ? '正在核对方案和模式…' : '正在处理…'
   body.value?.scrollTo(0, 0)
   busy.value = true
-  error.value = ''
+  error.value = preflightError.value = ''
   let submittedId = ''
   const onId = (id: string) => {
     submittedId = id
@@ -531,7 +526,7 @@ async function submit(objective?: string, creationMode?: GoalChange['creationMod
         type="button"
         :title="section === 'plan' ? '重新读取 RC 收到的计划，不发送消息' : undefined"
         :disabled="busy"
-        @click="read()"
+        @click="read(null, false, true)"
       >
         刷新
       </button>
@@ -550,7 +545,9 @@ async function submit(objective?: string, creationMode?: GoalChange['creationMod
         会话未能卸载，RC 已恢复监控，计划工具可能仍沿用旧设置。请检查其他终端、桌面客户端和共用此 SSH 的其他
         RC 账号，退出同一会话后再试。
       </p>
-      <p v-if="readError || error" role="alert" class="error">{{ readError || error }}</p>
+      <p v-if="readError || error || preflightError" role="alert" class="error">
+        {{ readError || error || preflightError }}
+      </p>
       <p v-if="busy" role="status">{{ writing || '正在处理…' }}</p>
       <template v-if="thread.attached && review">
         <p v-if="!busy" role="status">结果待核对。请查询原操作或前往操作记录，勿重复提交。</p>

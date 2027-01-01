@@ -27,8 +27,8 @@ const { trap } = useDialogFocus()
 const accountArea = ref<HTMLElement | null>(null)
 const toggleLabel = computed(() => (props.pinned ? '取消固定' : '固定侧栏'))
 defineExpose({
-  focusAccount: () =>
-    accountArea.value?.querySelector<HTMLButtonElement>('.account-trigger')?.focus({ preventScroll: true }),
+  // The desktop rail can have its own scroll position after a compact profile closes.
+  focusAccount: () => accountArea.value?.querySelector<HTMLButtonElement>('.account-trigger')?.focus(),
 })
 const themeLabels = { dark: '深色模式', light: '浅色模式', system: '跟随系统' }
 function changeTheme(event: Event) {

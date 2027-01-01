@@ -1,7 +1,15 @@
 import { detectReplacement, notifyLoginChange, rememberDevice } from '../browserLogin'
 import type { ContentField, TaskSection } from '../domain/session'
-import { ApiError, getWhenAvailable, request, opaqueId, uploadFile, type ApiSchema as Schema } from '../api'
-import { validContextVersion } from '../interactionWindows'
+import {
+  ApiError,
+  getWhenAvailable,
+  InteractionDenied,
+  request,
+  opaqueId,
+  uploadFile,
+  type ApiSchema as Schema,
+} from '../api'
+import { InteractionUnavailable, validContextVersion } from '../interactionWindows'
 import type { ResumeEndpoint } from '../terminalResume'
 import {
   normalizeThread,
@@ -611,16 +619,32 @@ export class ApiV2Adapter implements WorkspaceAdapter, IdentityPort {
   async readInteractions(ref: SessionRef, signal: AbortSignal): Promise<InteractionSnapshot> {
     // Keep the two target-budgeted reads sequential, but fetch the independent
     // operation journal and environment authorization concurrently.
+    const detail = getWhenAvailable<Schema<'InteractionView'>>(
+      '/api/v2' + threadPath(ref) + '/interactions',
+      signal,
+      undefined,
+      () => new InteractionUnavailable(),
+    ).catch((error) => {
+      if (error instanceof ApiError && [403, 404].includes(error.status))
+        throw new InteractionDenied(error.message, error.status)
+      throw error
+    })
     const read = async () => {
-      const result = await getWorkspace<Schema<'InteractionView'>>(threadPath(ref) + '/interactions', signal)
+      const result = await detail
       checkThread(ref, result, '交互请求归属已变化。')
       await this.readThreadControl(ref, signal)
       return result
     }
+    // A journal failure cannot mask an unavailable detail. Authorization
+    // denials still take effect immediately, regardless of the other reads.
+    const afterDetail = async (error: unknown): Promise<never> => {
+      if (!(error instanceof ApiError && [401, 403, 404].includes(error.status))) await detail
+      throw error
+    }
     const [result, operations, environments] = await Promise.all([
       read(),
-      this.readThreadOperations(ref, signal),
-      this.listEnvironments(signal),
+      this.readThreadOperations(ref, signal).catch(afterDetail),
+      this.listEnvironments(signal).catch(afterDetail),
     ])
     const permitted = environments.some(
       (env) => env.target === ref.target && env.manageable && env.connection === 'online',
@@ -750,7 +774,14 @@ export class ApiV2Adapter implements WorkspaceAdapter, IdentityPort {
     return result
   }
   async readLimits(scope: EnvironmentScope, signal: AbortSignal) {
-    const result = await getWorkspace<Schema<'LimitsResponse'>>(targetPath(scope.target) + '/limits', signal)
+    // Keep H064 within one transmission retry. A read-slot 429 also ends this refresh.
+    const result = await request<Schema<'LimitsResponse'>>(
+      '/api/v2' + targetPath(scope.target) + '/limits',
+      undefined,
+      'GET',
+      signal,
+      'quota',
+    )
     await this.readPendingIndex(scope, signal)
     return result
   }

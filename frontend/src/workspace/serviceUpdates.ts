@@ -4,6 +4,7 @@ import { ApiError, request, type ApiSchema } from '../api'
 export function useServiceUpdates(enabled: () => boolean) {
   const status = ref<ApiSchema<'UpdateStatus'>>()
   const error = ref('')
+  const saveError = ref('')
   const pending = ref<'check' | 'configure' | 'install'>()
   const unconfirmed = ref('')
   const progressOpen = ref(false)
@@ -95,6 +96,7 @@ export function useServiceUpdates(enabled: () => boolean) {
           }
         : undefined
       if (action) {
+        saveError.value = ''
         quickReads = action === 'configure' ? 0 : 3
         clearTimeout(dismiss)
         outcome.value = ''
@@ -113,6 +115,8 @@ export function useServiceUpdates(enabled: () => boolean) {
           error.value = '未核对到本次检查，请稍后再试。'
         unconfirmed.value = ''
         reconnecting.value = false
+        // Reading the same policy revision cannot confirm a rejected save.
+        if ((result.revision ?? null) !== (status.value?.revision ?? null)) saveError.value = ''
         status.value = result
         reconcile(result)
         return true
@@ -131,7 +135,9 @@ export function useServiceUpdates(enabled: () => boolean) {
         reconnecting.value = true
         return
       }
-      error.value = e instanceof Error ? e.message : '无法读取更新状态'
+      const message = e instanceof Error ? e.message : '无法读取更新状态'
+      if (action === 'configure') saveError.value = message
+      else error.value = message
     } finally {
       if (!own.signal.aborted) {
         pending.value = undefined
@@ -145,7 +151,7 @@ export function useServiceUpdates(enabled: () => boolean) {
               ? 1200
               : active.value
                 ? 3000
-                : error.value
+                : error.value || (action === 'configure' && saveError.value)
                   ? 30000
                   : 300000,
         )
@@ -159,6 +165,7 @@ export function useServiceUpdates(enabled: () => boolean) {
       unconfirmed.value = ''
       status.value = undefined
       error.value = ''
+      saveError.value = ''
       pending.value = undefined
       outcome.value = ''
       progressOpen.value = false
@@ -188,7 +195,7 @@ export function useServiceUpdates(enabled: () => boolean) {
     reconnecting,
     pending,
     checkMessage,
-    error,
+    error: computed(() => error.value || saveError.value),
     outcome,
     refresh,
   }

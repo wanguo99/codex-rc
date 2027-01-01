@@ -123,7 +123,11 @@ const props = defineProps<{
   verifySensitive: (identity: IdentityContext, signal: AbortSignal) => Promise<boolean>
   identityCurrent: (identity: IdentityContext, signal?: AbortSignal) => boolean
   identityWriteReady: (identity: IdentityContext, signal?: AbortSignal) => boolean
-  revalidateRecovery: (identity: IdentityContext, signal: AbortSignal) => Promise<boolean>
+  revalidateRecovery: (
+    identity: IdentityContext,
+    signal: AbortSignal,
+    stage?: 'disconnected-environments',
+  ) => Promise<boolean>
   manageThreads: boolean
   deleteThreads: boolean
   promptLibrary?: PromptLibrary
@@ -1639,6 +1643,7 @@ const {
   paginating,
   loadMore,
   readContinuation,
+  listGesture,
   scrollSessionList,
   cancelPagination,
   pausePaginationForRefresh,
@@ -1858,8 +1863,11 @@ const {
   showToast,
 })
 function forgetForbidden(scope: SessionRef) {
-  if (sameSelection(scope)) waitingKey = unloadedKey = ''
   reader.forget(scope)
+  if (selected.value && rowKey(selected.value) === rowKey(scope)) {
+    waitingKey = unloadedKey = ''
+    reader.reset(true)
+  }
   forgetTerminal(scope)
   if (restoredRow.value && rowKey(restoredRow.value) === rowKey(scope)) restoredRow.value = null
   const sameEnvironment = (ref: EnvironmentScope) => scope.target === ref.target && scope.epoch === ref.epoch
@@ -1882,7 +1890,7 @@ function forgetForbidden(scope: SessionRef) {
   )
   outgoing.value = outgoing.value.filter((item) => rowKey(item.scope) !== rowKey(scope))
   drafts.forget(scope)
-  error.value = '会话授权已变化，正在重新核对目录。'
+  showToast('会话授权已变化，正在重新核对目录。')
   schedule()
 }
 function targetRevision(scope: EnvironmentScope) {
@@ -2007,7 +2015,8 @@ async function refresh() {
   const pageFailures: string[] = []
   const deniedTargets = new Set<string>()
   try {
-    if (!(await props.revalidateRecovery(props.identity, ctl.signal)) || !currentRefresh()) return
+    const stage = streamIssue.value ? 'disconnected-environments' : undefined
+    if (!(await props.revalidateRecovery(props.identity, ctl.signal, stage)) || !currentRefresh()) return
     const env = await props.adapter.listEnvironments(ctl.signal)
     if (!(await props.revalidateRecovery(props.identity, ctl.signal)) || !currentRefresh()) return
     const allowed = new Set(env.filter((e) => e.manageable && e.connection === 'online').map((e) => e.target))
@@ -2787,7 +2796,19 @@ onBeforeUnmount(() => {
         }}</span>
         {{ pullPending ? '正在刷新…' : pullDistance >= pullThreshold ? '松开刷新' : '下拉刷新' }}
       </div>
-      <div ref="list" v-on="pullEvents" class="thread-list" @scroll.passive="scrollSessionList">
+      <div
+        ref="list"
+        v-on="pullEvents"
+        class="thread-list"
+        @scrollend="listGesture"
+        @wheel.passive="listGesture"
+        @touchstart="listGesture"
+        @touchmove="listGesture"
+        @touchcancel="listGesture"
+        @pointerdown.self="listGesture"
+        @keydown="listGesture"
+        @scroll.passive="scrollSessionList"
+      >
         <p v-if="loading" role="status">正在加载会话…</p>
         <p v-if="error" class="error" role="alert">{{ error }}</p>
         <p v-if="pendingNotice" class="error" role="alert">{{ pendingNotice }}</p>
