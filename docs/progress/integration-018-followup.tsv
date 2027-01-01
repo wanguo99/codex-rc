@@ -451,3 +451,11 @@ IT444.202.L	INT-102 Python 拒绝响应内容 定位	023	completed	旧检查只�
 IT444.202.R	INT-102 Python 拒绝响应内容 复验	023	completed	B 三份拒绝均符合本批三字段、描述和编号规则，在途仍为 503	../acceptance/023/quota-error.md
 IT485.202.L	INT-102 Rust 拒绝响应内容 定位	023	completed	Rust 同样需要独立核对原生回包已有额度、标记和响应外形	../acceptance/023/quota-error.md
 IT485.202.R	INT-102 Rust 拒绝响应内容 复验	023	completed	D 三份拒绝均通过严格检查，超集及嵌套、重复键等反例被拒，在途仍为 409	../acceptance/023/quota-error.md
+IT444.109.L	INT-100 B 仅撤目标所有者权限 定位	023	completed	只改合成目标授权，Web 身份和工作区不变	../acceptance/023/quota-access.md
+IT444.109.R	INT-100 B 仅撤目标所有者权限 复验	023	completed	在途与后续 H064 均 404，后续不增加原生读取	../acceptance/023/quota-access.md
+IT485.109.L	INT-100 D 仅撤目标所有者权限 定位	023	completed	只改合成目标授权，Web 身份和工作区不变	../acceptance/023/quota-access.md
+IT485.109.R	INT-100 D 仅撤目标所有者权限 复验	023	completed	在途与后续 H064 均 404，后续不增加原生读取	../acceptance/023/quota-access.md
+IT444.110.L	INT-100 B 同代次原生读取超时 定位	023	completed	扣住原生回包，服务实际等待 20060 毫秒	../acceptance/023/quota-access.md
+IT444.110.R	INT-100 B 同代次原生读取超时 复验	023	completed	返回 503，登录仍有效，迟到后原代次新读取得新值	../acceptance/023/quota-access.md
+IT485.110.L	INT-100 D 同代次原生读取超时 定位	023	completed	扣住原生回包，服务实际等待 20015 毫秒	../acceptance/023/quota-access.md
+IT485.110.R	INT-100 D 同代次原生读取超时 复验	023	completed	返回 503，登录仍有效，迟到后原代次新读取得新值	../acceptance/023/quota-access.md
