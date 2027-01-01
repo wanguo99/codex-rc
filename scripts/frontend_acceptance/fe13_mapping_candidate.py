@@ -55,7 +55,20 @@ PANEL = "rust-frontend/src/features/settings/AppearancePanel.vue"
 POLICY = "rust-frontend/src/features/settings/UpdatePolicy.vue"
 V2_REQUESTS = "rust-frontend/src/adapters/v2/requests.ts"
 V2_USAGE = "rust-frontend/src/adapters/v2/usage.ts"
+RECEIPTS = "rust-frontend/src/adapters/operationReceipts.ts"
 REPLACEMENTS = {
+    f"{RECEIPTS}:58-94": (
+        RECEIPTS,
+        "export function batchResults(",
+        "result.targetId !== batch.target",
+        "result.items.length !== items.length",
+        "!sameOperationId(item.operationId, items[index].operationId)",
+        "state === 'awaiting_confirmation'",
+        "(item.reviewed && state !== 'unknown')",
+        "throw new Error('批量回执状态无法核验。')",
+        "id: items[index].operationId",
+        "reviewed: item.reviewed",
+    ),
     f"{V2_REQUESTS}:7": (
         V2_REQUESTS,
         "export const getWorkspace = <T>(",
