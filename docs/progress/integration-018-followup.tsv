@@ -443,3 +443,7 @@ IT485.107.L	INT-100 D 仅换代与在途断流 定位	023	completed	登录身份
 IT485.107.R	INT-100 D 仅换代与在途断流 复验	023	completed	两种情况均 409，未错报 401，无额度字段，主动换代后新读有效	../acceptance/023/quota-scope.md
 IT485.108.L	INT-100 回环启动受限 定位	023	completed	首次 bwrap 未建立回环，B、D 的产品输入均未执行	../acceptance/023/quota-scope.md
 IT485.108.R	INT-100 回环启动受限 复验	023	completed	独立网络隔离重跑，两个成品四个输入均取得完整回执	../acceptance/023/quota-scope.md
+IT445.101.L	INT-101 计时判定与多时钟冲突 定位	023	completed	旧驱动只判第三次，12 秒与 30 秒组合和归档不同，改单一时钟也能掩盖超限	../acceptance/023/quota-rule.md
+IT445.101.R	INT-101 计时判定与多时钟冲突 复验	023	completed	共用判定验证按期新业务、可选重试和三种时钟冲突，原件及新增输入均为失败	../acceptance/023/quota-rule.md
+IT445.103.L	INT-103 同地址 H070 归属 定位	023	completed	原先仅按地址选首条，无法对应此次额度核验	../acceptance/023/quota-rule.md
+IT445.103.R	INT-103 同地址 H070 归属 复验	023	completed	两视口加入同址先到回执，暂停真正后续回包时仍无额度，放行后显示 88%	../acceptance/023/quota-rule.md

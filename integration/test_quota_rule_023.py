@@ -37,12 +37,12 @@ class BusinessRead(unittest.TestCase):
             rule.classify(retry_ms=500, next_ms=400)
 
     def test_frozen_browser_inputs_and_receipts(self):
-        self.assertEqual(rule.status(self.result), 1)
+        self.assertEqual(rule.status(self.result, first=True), 1)
         matrix = load(rule.original.MATRIX)
         info = matrix["groups"]["B"]
         self.assertEqual(self.result["matrix"], digest(rule.original.MATRIX))
         self.assertEqual((self.result["gateMs"], self.result["deadlineMs"]), (30000, 12000))
-        generated = rule.probe.fixtures()
+        generated = rule.probe.fixtures(first=True)
         checksums = {k: sha256(v).hexdigest() for k, v in generated.items()}
         self.assertEqual(len({r["attempt"] for r in self.result["doubleCut"]}), 2)
         for row in self.result["doubleCut"]:
@@ -50,7 +50,7 @@ class BusinessRead(unittest.TestCase):
             self.assertEqual(row["batch"], rule.batch.ID)
             self.assertEqual(row["run"], info["run"])
             self.assertEqual(row["web"], info["frontendSha256"])
-            self.assertEqual(row["runner"], digest(Path(rule.probe.__file__)))
+            self.assertEqual(row["runner"], sha256(rule.probe.initial(Path(rule.probe.__file__))).hexdigest())
             self.assertEqual(row["fixtures"], checksums)
             self.assertEqual(row["errors"], sha256(rule.CUT * 2).hexdigest())
             self.assertEqual((row["exit"], row["verdict"], row["ruleExit"]), (0, "extra-dispatch", 1))
@@ -75,14 +75,63 @@ class BusinessRead(unittest.TestCase):
                 rule.evaluate(row["events"] | change)
         for rows in ([], [row], [row, row]):
             with self.assertRaises(ValueError):
-                rule.status(self.result | {"doubleCut": rows})
+                rule.status(self.result | {"doubleCut": rows}, first=True)
         row["ruleExit"] = 0
         with self.assertRaises(ValueError):
-            rule.status(self.result)
+            rule.status(self.result, first=True)
 
     def test_one_good_view_cannot_mask_the_other(self):
         rows = self.result["doubleCut"]
         for index, row in enumerate(rows):
-            row["events"]["thirdMs"] = 30000
+            clocks = row["events"]
+            clocks.update(thirdMs=30000, networkThirdMs=30000, request3=clocks["request1"] + 30000)
             row.update(verdict="restart-at-or-after-gate", ruleExit=0)
-            self.assertEqual(rule.status(self.result), int(index == 0))
+            self.assertEqual(rule.status(self.result, first=True), int(index == 0))
+
+    def test_optional_retry_and_timeout(self):
+        for second, third, exit_code in (
+            (350, 29999, 1),
+            (350, 30000, 0),
+            (12000, 30000, 1),
+            (29999, 60000, 1),
+            (30000, 30350, 0),
+            (30000, 42000, 1),
+            (30000, 59999, 1),
+            (30000, 60000, 0),
+        ):
+            with self.subTest(second=second, third=third):
+                events = self.result["doubleCut"][0]["events"]
+                start = events["request1"]
+                events.update(
+                    secondMs=second,
+                    thirdMs=third,
+                    networkSecondMs=second,
+                    networkThirdMs=third,
+                    request2=start + second,
+                    request3=start + third,
+                )
+                self.assertEqual(rule.rule_exit(rule.evaluate(events)), exit_code)
+
+    def test_conflicting_clocks(self):
+        events = self.result["doubleCut"][0]["events"]
+        for field in ("thirdMs", "networkThirdMs", "request3"):
+            verdict = rule.evaluate(events | {field: events["request1"] + 30000})
+            self.assertEqual(verdict, "inconsistent-clocks")
+            self.assertEqual(rule.rule_exit(verdict), 1)
+
+    def test_gated_recheck_cannot_reuse_the_original(self):
+        with self.assertRaises(ValueError):
+            rule.status(self.result)
+        gated = load(rule.batch.DOC / "quota-gated.json")
+        self.assertEqual(rule.status(gated), 1)
+        rows = gated["doubleCut"]
+        self.assertEqual(len({r["attempt"] for r in rows + self.result["doubleCut"]}), 4)
+        hashes = {k: sha256(v).hexdigest() for k, v in rule.probe.fixtures().items()}
+        for row in rows:
+            self.assertEqual(row["verdict"], "extra-dispatch")
+            self.assertEqual(row["fixtures"], hashes)
+            self.assertEqual(row["runner"], digest(Path(rule.probe.__file__)))
+            for key in ("injected", "blocked", "delivered"):
+                for val in (0, 2, True):
+                    with self.assertRaises(ValueError):
+                        rule.evaluate(row["events"] | {key: val}, gated=True)

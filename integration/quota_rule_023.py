@@ -115,10 +115,31 @@ def prior():
     return results
 
 
-def evaluate(events):
+def window(second, third):
+    # Known cuts on a live connection. Starting a new business read after
+    # the gate is also legitimate when the first business read did not retry.
+    if second >= LIMIT:
+        if third - second >= LIMIT:
+            return "three-business-windows"
+        if third - second < DEADLINE:
+            return "second-window-retry-compatible"
+        return "outside-live-window"
+    return classify(retry_ms=second, next_ms=third)
+
+
+def rule_exit(verdict):
+    return int(
+        verdict
+        not in {"restart-at-or-after-gate", "three-business-windows", "second-window-retry-compatible"}
+    )
+
+
+def evaluate(events, *, gated=False):
     expected = dict(
         closes=0, opens=1, cuts=2, navigations=0, dispatches=3, held=2, cancelled=0, serviceReads=3
     )
+    if gated:
+        expected.update(injected=1, blocked=1, delivered=1)
     marks = {
         "open1",
         "request1",
@@ -141,13 +162,23 @@ def evaluate(events):
         and 0 < events["secondMs"] < events["thirdMs"],
         "Unordered cuts or missing native call",
     )
-    # Only the page clock determines the gate. Do not subtract values from different clocks.
-    return classify(retry_ms=events["secondMs"], next_ms=events["thirdMs"])
+    # Calculate each interval on one clock. Disagreement across a rule boundary
+    # needs inspection, even if the page clock alone looks compliant.
+    page = window(events["secondMs"], events["thirdMs"])
+    network = window(events["networkSecondMs"], events["networkThirdMs"])
+    delivered = window(events["request2"] - events["request1"], events["request3"] - events["request1"])
+    if page != network or page != delivered:
+        return "inconsistent-clocks"
+    return page
 
 
-def archive(matrix, directory):
+def archive(matrix, directory, *, first=False):
     pins, _, target, info = probe.body.sources(matrix)
-    copies = probe.fixtures()
+    copies = probe.fixtures(first=first)
+    runner = Path(probe.__file__)
+    driver = sha256(probe.initial(runner)).hexdigest() if first else digest(runner)
+    script = copies[probe.PREFIX + "mjs"].decode().splitlines()
+    (line,) = [n for n, content in enumerate(script, 1) if content.strip() == "'W20-057.double-cut',"]
     assets = tls_files(target / "frontend/dist")
     rows = []
     for view, (width, height, method) in original.VIEWS.items():
@@ -170,7 +201,7 @@ def archive(matrix, directory):
                 run=info["run"],
                 web=info["frontendSha256"],
                 fixtures={k: sha256(v).hexdigest() for k, v in copies.items()},
-                runner=digest(Path(probe.__file__)),
+                runner=driver,
                 log=digest(folder / "body.out"),
                 errors=digest(folder / "body.err"),
                 exit=0,
@@ -188,7 +219,7 @@ def archive(matrix, directory):
         )
         exact({k: data[k] for k in assets}, assets)
         expected = [
-            ("W20-057.double-cut", probe.PREFIX + "mjs:84"),
+            ("W20-057.double-cut", probe.PREFIX + f"mjs:{line - 1}"),
             ("FE3.account.scope", original.CHECKS["FE3.account.scope"]),
         ]
         for item, (name, location) in zip(data["checks"], expected, strict=True):
@@ -196,7 +227,7 @@ def archive(matrix, directory):
                 [item[k] for k in ("id", "check", "viewport", "input")],
                 [name, location, dict(width=width, height=height), method],
             )
-        verdict = evaluate(data["events"])
+        verdict = evaluate(data["events"], gated=not first)
         rows.append(
             dict(
                 record,
@@ -205,7 +236,7 @@ def archive(matrix, directory):
                 checks=[key for key, _ in expected],
                 events=data["events"],
                 verdict=verdict,
-                ruleExit=int(verdict != "restart-at-or-after-gate"),
+                ruleExit=rule_exit(verdict),
             )
         )
     require(len({r["attempt"] for r in rows}) == 2, "Repeated attempt")
@@ -222,16 +253,16 @@ def archive(matrix, directory):
     )
 
 
-def status(result):
+def status(result, *, first=False):
     rows = result["doubleCut"]
     controls = result["controls"]
     exact([r["view"] for r in rows], list(original.VIEWS))
     exact([r["view"] for r in controls], list(original.VIEWS))
     codes = []
     for row, old in zip(rows, controls, strict=True):
-        verdict = evaluate(row["events"])
+        verdict = evaluate(row["events"], gated=not first)
         exact(row["verdict"], verdict)
-        exact(row["ruleExit"], int(verdict != "restart-at-or-after-gate"))
+        exact(row["ruleExit"], rule_exit(verdict))
         exact(old["live"], classify(retry_ms=old["liveMs"]))
         exact(old["reconnect"], classify(next_ms=old["reconnectMs"]))
         codes.extend(
@@ -251,14 +282,20 @@ if __name__ == "__main__":
     cli.add_argument(
         "--output", type=Path, help="Write a new file. By default compare to the committed receipt."
     )
+    cli.add_argument(
+        "--initial",
+        action="store_true",
+        help="Read the original two attempts archived before the H070 control.",
+    )
     args = cli.parse_args()
-    result = archive(args.matrix.absolute(), args.directory.absolute())
-    code = status(result)
+    require(not (args.initial and args.output), "Initial receipts are read-only")
+    result = archive(args.matrix.absolute(), args.directory.absolute(), first=args.initial)
+    code = status(result, first=args.initial)
     if args.output:
         with args.output.open("x") as stream:
             print(json.dumps(result, indent=2), file=stream)
     else:
-        exact(load(ARCHIVE), result)
+        exact(load(ARCHIVE if args.initial else batch.DOC / "quota-gated.json"), result)
     for row in result["doubleCut"]:
         print(row["view"], row["verdict"], row["ruleExit"])
     raise SystemExit(code)

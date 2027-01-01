@@ -19,7 +19,14 @@ def replace(source, old, new):
     return source.replace(old, new)
 
 
-def fixtures():
+FIRST = "e4482c2b6360c987949449e35cf90ee7c07b1d60"
+
+
+def initial(file):
+    return git(ROOT, "show", FIRST + ":" + str(file.relative_to(ROOT)))
+
+
+def fixtures(first=False):
     """Derive additional test files only. The two upstream scripts and the dist stay intact."""
     pin = body.receipt_023.fixed("023")[FE]
     raw = {}
@@ -45,7 +52,9 @@ def fixtures():
     before, rest = raw[".mjs"].split("  if (mode === 'body') await signal('cut')")
     _, after = rest.split("await pair(() =>")
     before = replace(before, "if (q === reads[0]) events.cuts++", "if (reads.includes(q)) events.cuts++")
-    page = before + Path(__file__).with_suffix(".mjs.in").read_text() + "await pair(() =>" + after
+    script = Path(__file__).with_suffix(".mjs.in")
+    fragment = initial(script).decode() if first else script.read_text()
+    page = before + fragment + "await pair(() =>" + after
     return {PREFIX + "py": server.encode(), PREFIX + "mjs": page.encode()}
 
 
@@ -78,7 +87,9 @@ def run(args):
     from decision_service_results import load
 
     events = load(args.output / args.case / "body.out")["events"]
-    return int(events["thirdMs"] < 30000)
+    from quota_rule_023 import evaluate, rule_exit
+
+    return rule_exit(evaluate(events, gated=True))
 
 
 if __name__ == "__main__":
