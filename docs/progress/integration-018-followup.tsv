@@ -153,9 +153,9 @@ IT462.071.L	INT-071 H029 旧响应迟到，新读取无法证明当前身份 定
 IT462.071.R	INT-071 H029 旧响应迟到，新读取无法证明当前身份 复验	019	completed	Python 源码与 A/B 复现，Rust 汇总时增加最近核验状态检查	../acceptance/019/service.md
 IT463.080.L	INT-080 换号后按新账号重读 H080，旧读不得完成回写 定位	018	completed	D 多一条无响应头的 H080	../acceptance/018/goal.md
 IT463.080.R	INT-080 换号后按新账号重读 H080，旧读不得完成回写 复验	018	completed	D Chromium 单目标跟踪到应用主动取消，第二台无中断，后续读回新方案，未见额外业务写入	../acceptance/018/goal.md
-IT471.01.L	INT-054 暂扣 定位	018	pending	C visibleAfterFirst 提前派发	../acceptance/018/upload.md
+IT471.01.L	INT-054 暂扣 定位	018	completed	C/D 受控复现旧筛选扣住刷新并提前派发第二件，改按目录请求后通过，未知旧原件逐次归属	../acceptance/023/upload-request-origin.md
 IT471.01.R	INT-054 暂扣 复验	018	completed	真实第二件核验延迟对照	../acceptance/018/upload.md
-IT471.02.L	INT-055 任务超时 定位	018	pending	C/D afterFirst 等待可操作超时	../acceptance/018/upload.md
+IT471.02.L	INT-055 任务超时 定位	018	completed	C/D 复现旧筛选排队真实目录回执，工程入口超时。精确筛选及 C 收尾解队对照另列	../acceptance/023/upload-request-origin.md
 IT471.02.R	INT-055 任务超时 复验	018	completed	用请求对象核验，不替换原始失败	../acceptance/018/upload.md
 IT471.03.L	INT-056 伴随刷新 定位	018	completed	D 旧选择器扣错响应	../acceptance/018/upload.md
 IT471.03.R	INT-056 伴随刷新 复验	018	completed	两组逐件对照及旧观察器反例	../acceptance/018/upload.md
