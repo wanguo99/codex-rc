@@ -71,7 +71,7 @@
 
 ## 开发与验收
 
-- [同一提交构建四组前后端的联调验收](progress/integration-four-builds.md)记录四个成品、INT-006 双端复验、工程回归与未通过项。
+- [同一提交构建四组前后端的联调验收](progress/integration-four-builds.md)列出四组完整测试和打包、INT-006 与 INT-105 复验、许可和收录边界。可查[逐组运行编号与摘要](progress/integration-four-builds-results.json)。
 - [Devtool 构建指南](build-framework.md)涵盖首次构建、任务与产物、断网缓存、候选和[四种前后端构建组合](build-framework.md#four-builds)。固定来源和验证步骤见[四组联调](progress/build-matrix.md)。
 - [构建框架专项](progress/build-framework.md)记录原生 Devtool 入口的实施顺序、固定来源和分阶段验收。
 - [统一产品功能清单](product-inventory/README.md)按业务、页面、接口和验收条件检索，附[开发队列](product-inventory/reports/gaps.md)、[验证证据](product-inventory/reports/verification.md)与[维护规范](product-inventory/MAINTENANCE.md)。

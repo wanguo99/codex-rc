@@ -15,7 +15,7 @@ python3 -B scripts/test_rust_baseline.py
 
 - 基线验证脚本的 Ruff、格式、来源校验和 3 项测试通过。验证输入文件、Git 父提交顺序以及合并后受保护目录。
 - 框架基础镜像为 `sha256:73d4dbfbeb93e5ddac3dfc0d0e3eebb5c961f9a1c02000da265c019569884b42`，匹配的 Rust 层为 `sha256:990c389a2b730d53a54132f6466fedbe46bdc77c034bc60d5c0afe5a51af6f44`。Rust 独立工具仍使用 `sha256:9972c2f76f80ba852e2500af519e2095a92c3c384acb5606a237b852cc31fff4`。
-- 在私有预演副本复用 npm、Chromium、五个打包 wheel。仅准备公共依赖时将四份 Python 清单交给单独的下载容器，未挂源码或状态。60 个 wheel 在基础镜像断网安装，pip check 和 Ruff 0.17.6 通过。依赖安装结果不代替可信审计回执。
+- 在私有预演副本复用 npm、Chromium、五个打包 wheel。仅准备公共依赖时将四份 Python 清单交给单独的下载容器，未挂源码或状态。60 个 wheel 在基础镜像断网安装，pip check 和 Ruff 0.17.6 通过。另需在线核验依赖。
 - 预演副本无推送远端。第 7 阶段前只在预演副本中提交主线和适配结果，保留原开发工作树及其构建缓存。
 
 ## BASE-02 单向合并预演
@@ -187,7 +187,7 @@ bash scripts/verify-rust-previous-index.sh "$PREVIOUS_EXE" "$PREVIOUS_DIST" "$ou
 
 ### 质量与平台范围
 
-- 主线 A 及 C 运行框架测试各 73 项，契约重新生成和原始字节比对、兼容检查、后端集成、Rust schema 通过。A 的 `test` 在前端实时审计返回 2，单跑 A 的 `test-backend` 在 Python 实时审计返回 2。C 的独立 `test-backend` 完成 Python 1,011 项含 10 跳过、Rust 496 项和 31 项质量检查，缺少独立可信审计回执，返回 2。
+- 主线 A 及 C 运行框架测试各 73 项，契约重新生成和原始字节比对、兼容检查、后端集成、Rust schema 通过。A 的 `test` 在前端实时审计返回 2，单跑 A 的 `test-backend` 在 Python 实时审计返回 2。C 的独立 `test-backend` 完成 Python 1,011 项含 10 跳过、Rust 496 项和 31 项质量检查，在依赖审计阶段返回 2。
 - Rust 独立 `dev` 和固定 `build` 通过。格式、严格 Clippy、调试构建、496 项通过、4 项默认忽略。专用命令另验签名与下载互通 16 项、服务日志 5 项、Python 个人库转换及签名链 8 项。首次扩展的脚本组合未挂载 Devtool，377 项中 1 项报错。补只读挂载后原组合 377 项通过。再扩充配对检查，最终组合 380 项通过。659 份 Python 文件的 Ruff 检查和格式、三个修改过的浏览器脚本的语法和 Prettier 通过。
 - 原版 Web 类型、构建、预算和预压缩检查通过。领域 57、会话列表 74、授权协调器 8、资源 8、夹具资源 3、运维 58、浏览器回执 6。授权静态预算为 17 处共 19 次调用或引用，Chromium 固定性能夹具通过。登录共享、交互延迟、无障碍与工作台 406 项及浏览器全流程的原始运行轮次单列如下。
 - 独立质量命令首轮完成 34 组，工作台 406/406 与浏览器全流程通过。唯一失败在 Python `test_goal_start.GoalStartTests.test_same_mode_settings_changed_during_wait_do_not_inherit_activation`，期望 200，实际 503。1,011 项中 1 失败、10 跳过，退出 1。该模块单独 17/17 通过。第二轮完整 Python 测试通过，含 10 跳过，工作台 406/406。浏览器 `frontend/tests/tab-sessions.mjs:267` 读到的颜色模式为 light，期望 dark，34 组中仅此组失败，退出 1。随后在隔离环境单跑原版 `tab-sessions.mjs` 三次均通过。第三轮独立质量的 34 项全部通过，Python 1,011 项含 10 跳过、工作台 406/406、浏览器全流程与 Rust 496 项通过。两份依赖审计均为 incomplete，整条命令退出 2。
