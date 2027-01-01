@@ -1,5 +1,7 @@
 # 阅读与表格导出
 
+[同一提交四组合 · 构建检查与专项复验](../reports/verification.md#four-builds)
+
 [de152650 · INT-006 · 原版工作台首次读取常用提示词](../reports/verification.md#int-006-workspace)
 
 [53cfda7d · 019 至 023 · 原版工作台、额度时限与状态恢复](../reports/verification.md#main-023-web)
