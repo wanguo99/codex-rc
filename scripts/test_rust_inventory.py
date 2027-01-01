@@ -25,8 +25,8 @@ class InventoryTests(unittest.TestCase):
         self.assertEqual(before["productCommit"], inventory.LEGACY_PRODUCT)
         self.assertEqual(before["status"], {"已实现": 937, "部分实现": 5})
         self.assertEqual(before["pendingReview"], 0)
-        self.assertEqual(self.summary["inventoryCommit"], inventory.MAIN)
-        self.assertEqual(self.summary["productCommit"], inventory.MAIN)
+        self.assertEqual(self.summary["inventoryCommit"], inventory.LATEST)
+        self.assertEqual(self.summary["productCommit"], inventory.LATEST)
         for key in ("F24-094", "F24-102", "F24-103", "F24-154"):
             self.assertFalse(old[key]["directChecks"])
             self.assertTrue(self.queue[key]["directChecks"])
@@ -97,20 +97,39 @@ class InventoryTests(unittest.TestCase):
             inventory.audit_through(queue, "P0")
 
     def test_import_status_requires_fresh_evidence_for_scheduled_owners(self):
+        queue, states, features, changes = inventory.reconcile(baseline="100b6b2e")
+        summary = inventory.summarize(queue, states, features)
         owners = ["F04-008", "F07-003", "F07-004", "F07-018", "F07-019", "F07-032"]
-        self.assertEqual(self.changes["changedOperations"], ["H079"])
-        self.assertEqual(self.changes["affected"], owners)
-        self.assertEqual(self.changes["reasons"], {key: ["H079.behavior"] for key in owners})
+        self.assertEqual(changes["changedOperations"], ["H079"])
+        self.assertEqual(changes["affected"], owners)
+        self.assertEqual(changes["reasons"], {key: ["H079.behavior"] for key in owners})
         for field in ("changedFeatures", "changedInteractions", "changedAcceptance", "directChecks"):
-            self.assertEqual(self.changes[field], [])
-        pending = [
-            k for k in self.changes["affected"] if self.queue[k]["evidenceInventory"] != inventory.MAIN
-        ]
-        self.assertEqual(pending, self.changes["pending"])
-        self.assertEqual(len(pending), self.summary["pendingReview"])
-        with patch.dict(self.queue[owners[0]], operations=[]):
+            self.assertEqual(changes[field], [])
+        pending = [k for k in changes["affected"] if queue[k]["evidenceInventory"] != inventory.MAIN]
+        self.assertEqual(pending, changes["pending"])
+        self.assertEqual(len(pending), summary["pendingReview"])
+        with patch.dict(queue[owners[0]], operations=[]):
             with self.assertRaisesRegex(ValueError, "迁移排期变化"):
-                inventory.delta(self.queue)
+                inventory.delta(queue, inventory.MAIN)
+
+    def test_023_acceptance_and_revisions_are_bound_to_both_products(self):
+        self.assertEqual(len(self.changes["affected"]), 29)
+        self.assertEqual(len(self.changes["changedInteractions"]), 126)
+        self.assertEqual(len(self.changes["changedOperations"]), 15)
+        self.assertEqual(self.changes["changedFeatures"], self.changes["changedAcceptance"])
+        self.assertIn("F14-012", self.changes["affected"])
+        self.assertNotIn("F14-012", self.changes["changedFeatures"])
+        pending = [
+            k for k in self.changes["affected"] if self.queue[k]["evidenceInventory"] != inventory.LATEST
+        ]
+        self.assertEqual(self.changes["pending"], pending)
+        revisions = inventory.revisions_between(inventory.MAIN, inventory.LATEST)
+        batch = [r for r in revisions if r["id"] == "H053"]
+        self.assertEqual(len(batch), 2)
+        for field, wrong in (("commit", batch[1]["commit"]), ("prior", {"behavior": "wrong"})):
+            with self.subTest(field=field), patch.dict(batch[0], {field: wrong}):
+                with self.assertRaisesRegex(ValueError, "修订来源|验收历史"):
+                    inventory.delta(self.queue)
 
     def test_refresh_cannot_reuse_the_merge_or_an_initial_implementation(self):
         initial = inventory.implementation_commits(inventory.INITIAL_MERGE, inventory.INITIAL_REVIEW)
@@ -127,14 +146,16 @@ class InventoryTests(unittest.TestCase):
         updates = current[key]["updates"]
         original = updates[-1]
         self.assertIn(original["commit"], initial)
-        proof = original["evidence"] | dict(web=inventory.MAIN, reference=inventory.MAIN, result="合成复核")
-        review = original | dict(commit="a" * 40, inventoryCommit=inventory.MAIN, evidence=proof)
+        proof = original["evidence"] | dict(
+            web=inventory.LATEST, reference=inventory.LATEST, result="合成复核"
+        )
+        review = original | dict(commit="a" * 40, inventoryCommit=inventory.LATEST, evidence=proof)
         updates.append(review)
         revisions = {review["commit"]}
         inventory.check_history(frozen, current)
         inventory.check_reviews(frozen, current, revisions)
-        self.assertEqual(inventory.review_status(original, inventory.MAIN, True), inventory.PENDING)
-        self.assertEqual(inventory.review_status(review, inventory.MAIN, True), "已实现")
+        self.assertEqual(inventory.review_status(original, inventory.LATEST, True), inventory.PENDING)
+        self.assertEqual(inventory.review_status(review, inventory.LATEST, True), "已实现")
         for field in ("commit", "evidence"):
             with self.subTest(field=field), patch.dict(original, {field: review[field]}):
                 with self.assertRaisesRegex(ValueError, "历史记录"):

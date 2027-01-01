@@ -76,6 +76,7 @@ class Baseline(unittest.TestCase):
         for parent, source in (
             (baseline.RULES_PARENT, baseline.RULES),
             (baseline.MAIN_PARENT, baseline.MAIN),
+            (baseline.LATEST_PARENT, baseline.LATEST),
         ):
             with patch.object(baseline, "git", side_effect=replies + [f"{source} {parent}".encode()]):
                 with self.assertRaisesRegex(ValueError, "parents"):
@@ -90,10 +91,26 @@ class Baseline(unittest.TestCase):
             baseline.validate_rules()
             self.assertIn(baseline.RULES, run.call_args_list[5].args)
             self.assertIn(baseline.MAIN_PARENT, run.call_args_list[5].args)
-            self.assertIn(baseline.MAIN, run.call_args.args)
+            self.assertIn(baseline.MAIN, run.call_args_list[11].args)
+            self.assertIn(baseline.LATEST_PARENT, run.call_args_list[11].args)
+            self.assertIn(baseline.LATEST, run.call_args.args)
             self.assertIn("HEAD", run.call_args.args)
             self.assertIn("rust", run.call_args_list[3].args)
             self.assertIn("rust", run.call_args_list[9].args)
+            self.assertIn("rust", run.call_args_list[15].args)
+            self.assertIn("docs/progress/backend.jsonl", run.call_args_list[15].args)
+            self.assertIn("docs/api-v2.json", run.call_args.args)
+            run.assert_has_calls(
+                [
+                    call("merge-base", "--is-ancestor", baseline.MAIN_MERGE, baseline.LATEST_PARENT),
+                    call("merge-base", "--is-ancestor", baseline.LATEST_MERGE, "HEAD"),
+                ]
+            )
+
+    def test_latest_catalog_cannot_skip_the_019_base(self):
+        with patch.object(baseline, "git", return_value=baseline.RULES.encode()):
+            with self.assertRaisesRegex(ValueError, "catalog base"):
+                baseline.catalog_record(baseline.MAIN, baseline.LATEST_PARENT, baseline.LATEST)
 
     def test_catalog_rejects_skipping_the_rules_merge_base(self):
         with patch.object(baseline, "git", return_value=baseline.REFRESH.encode()):

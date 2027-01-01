@@ -7,7 +7,7 @@ import unittest
 from unittest.mock import patch
 
 import rust_matrix
-from rust_baseline import INITIAL, LEGACY, LEGACY_PRODUCT, MAIN, REFRESH, RULES, RULES_PROOF
+from rust_baseline import INITIAL, LATEST, LEGACY, LEGACY_PRODUCT, MAIN, PROOF, REFRESH, RULES, RULES_PROOF
 
 
 class MatrixTests(unittest.TestCase):
@@ -36,22 +36,23 @@ class MatrixTests(unittest.TestCase):
 
         self.assertEqual(dict(rust_matrix.http_contract().values()), catalog())
 
-    def test_017_proof_and_mixed_parent_are_not_current_inputs(self):
+    def test_017_and_019_proofs_and_mixed_parent_are_not_current_inputs(self):
         proof = json.loads(rust_matrix.PROOF.read_bytes())
-        old = json.loads(RULES_PROOF.read_bytes())
+        previous = json.loads(PROOF.read_bytes())["sources"][MAIN]
+        old = json.loads(RULES_PROOF.read_bytes())["sources"][RULES]
         web = "docs/product-inventory/contracts/web.jsonl"
         self.assertEqual(
-            [
-                p
-                for p in rust_matrix.SOURCE_DIGESTS
-                if old["sources"][RULES]["sha256"][p] != rust_matrix.SOURCE_DIGESTS[p]
-            ],
+            [p for p in rust_matrix.SOURCE_DIGESTS if old["sha256"][p] != previous["sha256"][p]],
             [web],
         )
+        self.assertEqual(
+            [p for p, digest in rust_matrix.SOURCE_DIGESTS.items() if previous["sha256"][p] != digest],
+            ["docs/api-v2.json", web, "docs/product-inventory/features/F24.jsonl"],
+        )
         mixed = self.root / "mixed.json"
-        proof["sources"][RULES] = old["sources"][RULES]
+        proof["sources"][MAIN] = previous
         mixed.write_text(json.dumps(proof))
-        for path in (RULES_PROOF, mixed):
+        for path in (RULES_PROOF, PROOF, mixed):
             with (
                 patch.object(rust_matrix, "PROOF", path),
                 self.assertRaisesRegex(rust_matrix.Invalid, "wrong_catalog"),
@@ -120,20 +121,26 @@ class MatrixTests(unittest.TestCase):
         second = self.put("second", ("H023", "python", "checked", 200))
         # Use the raw P0 tasks to exercise the reader independently of Git history.
         queue = {
-            key: task | dict(productCommit=MAIN, inventoryCommit=MAIN)
+            key: task | dict(productCommit=LATEST, inventoryCommit=LATEST)
             for key, task in rust_matrix.read("gaps/tasks.jsonl").items()
         }
         with patch.object(rust_matrix, "scenarios", return_value=(queue, {}, {})):
             result = rust_matrix.report([first, second])
-            self.assertEqual(result["inventory"], MAIN)
+            self.assertEqual(result["inventory"], LATEST)
             self.assertEqual(result["http"]["checkedOnBoth"], ["H023"])
-            for key, old in (("productCommit", LEGACY_PRODUCT), ("inventoryCommit", LEGACY)):
+            for key, old in (
+                ("productCommit", LEGACY_PRODUCT),
+                ("inventoryCommit", LEGACY),
+                ("productCommit", MAIN),
+                ("inventoryCommit", MAIN),
+            ):
                 with patch.dict(next(iter(queue.values())), {key: old}):
                     with self.assertRaisesRegex(rust_matrix.Invalid, "wrong_catalog"):
                         rust_matrix.report([first, second])
             raw = second.read_bytes()
             current = json.loads(raw)
             for change, reason in (
+                ({"inventory": MAIN}, "wrong_catalog"),
                 ({"inventory": RULES}, "wrong_catalog"),
                 ({"inventory": REFRESH}, "wrong_catalog"),
                 ({"inventory": INITIAL}, "wrong_catalog"),

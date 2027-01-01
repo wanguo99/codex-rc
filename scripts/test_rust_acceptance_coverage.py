@@ -14,7 +14,17 @@ from unittest import mock
 
 import rust_acceptance_coverage as audit
 import rust_matrix as matrix
-from rust_baseline import BACKEND, INITIAL, INITIAL_PROOF, LEGACY, LEGACY_PRODUCT, MAIN, REFRESH, RULES
+from rust_baseline import (
+    BACKEND,
+    INITIAL,
+    INITIAL_PROOF,
+    LATEST,
+    LEGACY,
+    LEGACY_PRODUCT,
+    MAIN,
+    REFRESH,
+    RULES,
+)
 from rust_regression import SUITES
 
 PRIVATE = "private-fixture"
@@ -177,7 +187,7 @@ class AcceptanceTests(unittest.TestCase):
         result = self.check_cli("passed", *original)
         self.assertEqual(snapshot(self.root), before)
         self.assertEqual(result["binarySha256"], self.digest)
-        self.assertEqual(result["inventory"], MAIN)
+        self.assertEqual(result["inventory"], LATEST)
         self.assertEqual(self.keys, [f"H{n:03d}" for n in range(1, 115)])
         self.assertEqual(result["expectedCount"], len(SUITES))
         self.assertEqual(result["original"]["passed"], sorted(SUITES))
@@ -259,7 +269,7 @@ class AcceptanceTests(unittest.TestCase):
         for folder, name in ((original[0], "auth"), (retry[0], "backup_keys")):
             path = folder / f"{name}.json"
             raw = path.read_bytes()
-            for old in (LEGACY, LEGACY_PRODUCT, BACKEND, INITIAL, REFRESH, RULES):
+            for old in (LEGACY, LEGACY_PRODUCT, BACKEND, INITIAL, REFRESH, RULES, MAIN):
                 with self.subTest(name=name, old=old):
                     write_json(path, json.loads(raw) | {"inventory": old})
                     result = self.check_cli("invalid", *original, retry)
@@ -293,7 +303,7 @@ class AcceptanceTests(unittest.TestCase):
                     with self.subTest(path=path, paired=paired):
                         proof = json.loads(valid)
                         if paired:
-                            proof["sources"][MAIN]["sha256"][path] = sha256(altered[path]).hexdigest()
+                            proof["sources"][LATEST]["sha256"][path] = sha256(altered[path]).hexdigest()
                         write_json(stale, proof)
                         self.assertEqual(self.check_cli("invalid", *original)["reason"], reason)
 
@@ -303,7 +313,7 @@ class AcceptanceTests(unittest.TestCase):
         api = "docs/api-v2.json"
         old_api = json.loads(INITIAL_PROOF.read_bytes())["sources"][BACKEND]["sha256"][api]
         proof = json.loads(valid)
-        proof["sources"][MAIN]["sha256"][api] = old_api
+        proof["sources"][LATEST]["sha256"][api] = old_api
         stale = self.root / "old-lock.json"
         write_json(stale, proof)
         with mock.patch.object(matrix, "PROOF", stale):
@@ -314,7 +324,7 @@ class AcceptanceTests(unittest.TestCase):
                 write_json(stale, proof)
                 self.assertEqual(self.check_cli("invalid", *original)["reason"], "wrong_catalog")
             proof = json.loads(valid)
-            proof["sources"][MAIN]["sha256"]["docs/product-inventory/features/F24.jsonl"] = "0" * 64
+            proof["sources"][LATEST]["sha256"]["docs/product-inventory/features/F24.jsonl"] = "0" * 64
             write_json(stale, proof)
             self.assertEqual(self.check_cli("invalid", *original)["reason"], "wrong_catalog")
         for field, old in (("PRODUCT", LEGACY_PRODUCT), ("CATALOG", LEGACY)):

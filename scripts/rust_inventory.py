@@ -13,19 +13,32 @@ import sys
 if __package__:
     from .rust_baseline import BACKEND, INITIAL, INITIAL_REVIEW, LEGACY, LEGACY_PRODUCT, MAIN
     from .rust_baseline import INITIAL_MERGE, REFRESH, REFRESH_MERGE, RULES_MERGE, RULES_PARENT
-    from .rust_baseline import MAIN_MERGE, MAIN_PARENT, RULES
+    from .rust_baseline import LATEST, LATEST_MERGE, LATEST_PARENT, MAIN_MERGE, MAIN_PARENT, RULES
 else:
     from rust_baseline import BACKEND, INITIAL, INITIAL_REVIEW, LEGACY, LEGACY_PRODUCT, MAIN
     from rust_baseline import INITIAL_MERGE, REFRESH, REFRESH_MERGE, RULES_MERGE, RULES_PARENT
-    from rust_baseline import MAIN_MERGE, MAIN_PARENT, RULES
+    from rust_baseline import LATEST, LATEST_MERGE, LATEST_PARENT, MAIN_MERGE, MAIN_PARENT, RULES
 
 
 ROOT = Path(__file__).resolve().parents[1]
 INVENTORY = ROOT / "docs/product-inventory"
 PROGRESS = "docs/progress/backend.jsonl"
-PRODUCT = CATALOG = MAIN
-BASELINES = {"current": MAIN, RULES[:8]: RULES, REFRESH[:8]: REFRESH, INITIAL[:8]: INITIAL, "p6-10": LEGACY}
-FROZEN = {LEGACY: BACKEND, INITIAL: INITIAL_REVIEW, REFRESH: RULES_PARENT, RULES: MAIN_PARENT}
+PRODUCT = CATALOG = LATEST
+BASELINES = {
+    "current": LATEST,
+    MAIN[:8]: MAIN,
+    RULES[:8]: RULES,
+    REFRESH[:8]: REFRESH,
+    INITIAL[:8]: INITIAL,
+    "p6-10": LEGACY,
+}
+FROZEN = {
+    LEGACY: BACKEND,
+    INITIAL: INITIAL_REVIEW,
+    REFRESH: RULES_PARENT,
+    RULES: MAIN_PARENT,
+    MAIN: LATEST_PARENT,
+}
 PENDING = "待复核"
 START = "e568f091a83bd7744edd09370b0be072faf288f8"
 HANDOFF = "7f405113e5cddbf356ef4c842f0776856b3dd5c5"
@@ -70,12 +83,12 @@ def check_baseline():
     ]
     # Main also owns standalone probes outside scripts/build. Rust tools can
     # add files alongside them but must not change a tracked upstream script.
-    paths.extend(git("ls-tree", "-r", "--name-only", MAIN, "--", "scripts").decode().splitlines())
-    changed = git("diff", "--name-only", MAIN, "--", *paths)
-    staged = git("diff", "--cached", "--name-only", MAIN, "--", *paths)
+    paths.extend(git("ls-tree", "-r", "--name-only", LATEST, "--", "scripts").decode().splitlines())
+    changed = git("diff", "--name-only", LATEST, "--", *paths)
+    staged = git("diff", "--cached", "--name-only", LATEST, "--", *paths)
     extra = git("ls-files", "--others", "--exclude-standard", "--", *paths)
-    require(not (changed or staged or extra), f"{MAIN} 基线变化，检查 {', '.join(paths)}")
-    git("merge-base", "--is-ancestor", MAIN_MERGE, "HEAD")
+    require(not (changed or staged or extra), f"{LATEST} 基线变化，检查 {', '.join(paths)}")
+    git("merge-base", "--is-ancestor", LATEST_MERGE, "HEAD")
 
 
 def index(rows, source):
@@ -114,14 +127,20 @@ def reader_for(catalog):
 
 
 @cache
-def revision_between(start, end):
+def revisions_between(start, end):
     # This log can contain several revisions of the same ID. Do not index by ID.
     path = "docs/product-inventory/changes/definitions.jsonl"
     before = git("show", f"{start}:{path}")
     after = git("show", f"{end}:{path}")
     added = after[len(before) :].splitlines()
-    require(after.startswith(before) and len(added) == 1, "增量修订历史不符")
-    return json.loads(added[0])
+    require(after.startswith(before) and added, "增量修订历史不符")
+    return tuple(map(json.loads, added))
+
+
+def revision_between(start, end):
+    rows = revisions_between(start, end)
+    require(len(rows) == 1, "应只有一次修订")
+    return rows[0]
 
 
 def reverse_links(records, field, features):
@@ -184,10 +203,15 @@ def ledger(legacy=False, *, baseline="current"):
     check_reviews(refresh, rules, implementation_commits(RULES_MERGE, MAIN_PARENT), RULES)
     if catalog == RULES:
         return original, rules
+    previous = progress_at(LATEST_PARENT)
+    check_history(rules, previous, MAIN)
+    check_reviews(rules, previous, implementation_commits(MAIN_MERGE, LATEST_PARENT), MAIN)
+    if catalog == MAIN:
+        return original, previous
     with (ROOT / PROGRESS).open(encoding="utf-8") as source:
         current = index(map(json.loads, source), PROGRESS)
-    check_history(rules, current)
-    check_reviews(rules, current, implementation_commits(MAIN_MERGE, "HEAD"))
+    check_history(previous, current)
+    check_reviews(previous, current, implementation_commits(LATEST_MERGE, "HEAD"))
     return original, current
 
 
@@ -277,7 +301,7 @@ def audit_through(queue, phase, *, legacy=False, baseline="current"):
         else (ROOT / path).read_text(encoding="utf-8")
     )
     anchors = Counter(re.findall(r'<a id="([^"]+)"></a>', document))
-    if catalog in (RULES, MAIN):
+    if catalog in (RULES, MAIN, LATEST):
         current = migration_queue(progress, reader_for(catalog)("gaps/tasks.jsonl"))
         changed = set(delta(current, catalog)["affected"])
     elif catalog == REFRESH:
@@ -458,8 +482,12 @@ def delta(queue, catalog=CATALOG):
     else:
         from rust_inventory_delta import compare
 
+    if catalog == LATEST:
+        return compare(reader_for(MAIN), read, queue, revisions=revisions_between(MAIN, LATEST))
     if catalog == MAIN:
-        return compare(reader_for(RULES), read, queue, import_status=revision_between(RULES, MAIN))
+        return compare(
+            reader_for(RULES), reader_for(MAIN), queue, import_status=revision_between(RULES, MAIN)
+        )
     if catalog == RULES:
         return compare(reader_for(REFRESH), reader_for(RULES), queue, rules=True)
     initial = reader_for(INITIAL)
@@ -603,7 +631,9 @@ def main():
                 require(not summary["pendingReview"], f"{summary['pendingReview']} 项变更待复核")
         elif args.delta:
             summary = {
-                "from": {INITIAL: LEGACY, REFRESH: INITIAL, RULES: REFRESH, MAIN: RULES}[catalog],
+                "from": {INITIAL: LEGACY, REFRESH: INITIAL, RULES: REFRESH, MAIN: RULES, LATEST: MAIN}[
+                    catalog
+                ],
                 "to": catalog,
                 **changes,
             }

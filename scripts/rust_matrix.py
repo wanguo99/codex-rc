@@ -20,7 +20,8 @@ import stat
 import sys
 from unittest.mock import patch
 
-from rust_baseline import MAIN, MAIN_PARENT, PROOF, RULES, TOOL
+from rust_baseline import LATEST, LATEST_PARENT, MAIN, TOOL
+from rust_baseline import LATEST_PROOF as PROOF
 from rust_inventory import CATALOG, PRODUCT, ROOT, read, scenarios
 
 SIDES = ("rust", "python", "mixed")
@@ -43,10 +44,10 @@ FIELDS = {"format", "inventory", "script", "binarySha256", "observations"}
 HTTP_SHA256 = "6ef150f0b55a8221c5b0f87f4792ad1c4053553565a6cd2f2766761f749ae359"
 PHASE_SHA256 = "d297c87710f2d241ab815381bee6f4b046bffd7e65dd342fb81cfceb8ee2e06e"
 SOURCE_DIGESTS = {
-    "docs/api-v2.json": "d759a3d6fde048ab6df3f8176078290f7cd85db9a522cd7602b1e9ee8634651b",
+    "docs/api-v2.json": "ff18f5feb7df5cbe0ec2c581530db0cec0fbe2fd499c6011585ea3b0cc100097",
     "docs/events-v2.json": "d4f70dcd71c69973cb245af91813dbbb071297e5b7260bec5b2b76cd2bb62470",
-    "docs/product-inventory/contracts/web.jsonl": "ce0805bf2f6ba89e6bcda0fbbe00dcecfe3f4de3e4dba2529ac0ca0f35241876",
-    "docs/product-inventory/features/F24.jsonl": "029b86ce920fb3b04a18dd2797e930486a5043092d51bc4bef16e624401367aa",
+    "docs/product-inventory/contracts/web.jsonl": "a465ea7f8514a28597a840078cf077083fc43b22a1c4de701866dd171bf5e174",
+    "docs/product-inventory/features/F24.jsonl": "e57f8f20947cfb8b3f8a6dcb0240eb6627ace2a93881c5348cfd6d952e28f34e",
     "docs/product-inventory/gaps/tasks.jsonl": "7e9b84f730b0144aaf1a8e6b48cb703971b3383ec2bd040d038e5955ec005a80",
 }
 
@@ -151,17 +152,17 @@ def fingerprint(value):
 
 def http_contract():
     """Check the active source inputs even in the Git-free capture namespace."""
-    require(CATALOG == PRODUCT == MAIN, "wrong_catalog")
+    require(CATALOG == PRODUCT == LATEST, "wrong_catalog")
     proof = decode(read_file(PROOF))
     require(
-        proof["mergeBase"] == RULES
+        proof["mergeBase"] == MAIN
         and proof["devtoolSha256"] == TOOL
         and isinstance(proof["sources"], dict)
-        and proof["sources"].keys() == {MAIN_PARENT, MAIN},
+        and proof["sources"].keys() == {LATEST_PARENT, LATEST},
         "wrong_catalog",
     )
-    locks = proof["sources"][MAIN]["sha256"]
-    # The H079 behavior changed without changing the HTTP route fingerprint.
+    locks = proof["sources"][LATEST]["sha256"]
+    # 023 clarifies response semantics without changing the HTTP route fingerprint.
     # Both source and receipt must match the reviewed revision without access to Git.
     sources = {}
     for path, expected in SOURCE_DIGESTS.items():

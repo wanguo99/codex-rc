@@ -12,6 +12,10 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 INITIAL_PROOF = ROOT / "docs/progress/backend-baseline.json"
 REFRESH_PROOF = ROOT / "docs/progress/backend-baseline-refresh.json"
+LATEST_PROOF = ROOT / "scripts/rust-baseline-023.json"
+LATEST = "2ab9702431b708f46ea636a9225fc4d8af698f6a"
+LATEST_PARENT = "88d696373509d1313266deb1576d411cc8147d1c"
+LATEST_MERGE = "91cf81e924222880cfd029ad847a41cbb21c6619"
 PROOF = ROOT / "scripts/rust-baseline-019.json"
 MAIN = "100b6b2e1348b8da89b2a4f709374295dc417a88"
 MAIN_PARENT = "4bf656ee91ca9a513c20f7b87016150f908f1024"
@@ -190,7 +194,8 @@ def validate_rules():
     # Each catalog governs the shared inputs until the next one-way merge.
     for previous, parent, catalog, merge, end in (
         (REFRESH_MERGE, RULES_PARENT, RULES, RULES_MERGE, MAIN_PARENT),
-        (RULES_MERGE, MAIN_PARENT, MAIN, MAIN_MERGE, "HEAD"),
+        (RULES_MERGE, MAIN_PARENT, MAIN, MAIN_MERGE, LATEST_PARENT),
+        (MAIN_MERGE, LATEST_PARENT, LATEST, LATEST_MERGE, "HEAD"),
     ):
         parents = git("show", "-s", "--format=%P", merge).decode().split()
         require(parents == [parent, catalog], f"Unexpected {catalog[:8]} parents")
@@ -212,11 +217,13 @@ def main():
         require(record() == json.loads(REFRESH_PROOF.read_bytes()), "Frozen refresh mismatch")
         rules = catalog_record(REFRESH, RULES_PARENT, RULES)
         require(rules == json.loads(RULES_PROOF.read_bytes()), "Frozen 017 baseline mismatch")
-        evidence = catalog_record(RULES, MAIN_PARENT, MAIN)
+        previous = catalog_record(RULES, MAIN_PARENT, MAIN)
+        require(previous == json.loads(PROOF.read_bytes()), "Frozen 019 baseline mismatch")
+        evidence = catalog_record(MAIN, LATEST_PARENT, LATEST)
         if args.print_inputs:
             print(json.dumps(evidence, indent=2, sort_keys=True))
             return
-        require(evidence == json.loads(PROOF.read_bytes()), "Frozen baseline mismatch")
+        require(evidence == json.loads(LATEST_PROOF.read_bytes()), "Frozen 023 baseline mismatch")
         if args.merge:
             validate_merge(*args.merge)
             require(args.merge[0] == INITIAL_MERGE, "Expected original merge commit")

@@ -132,9 +132,36 @@ def _import_contract(previous, web, revision):
     )
 
 
-def compare(old, new, queue, *, refresh=None, rules=False, import_status=None):
+def _review_revisions(revisions, groups):
+    """Walk both 023 product commits backwards, including IDs changed twice."""
+    _require(len(revisions) == 190, "023 修订数量不符")
+    affected = set()
+    for before, after, prior_checks, checks in groups:
+        changes = set(_changes(before, after))
+        _require(changes == set(_changes(prior_checks, checks)), "023 验收与定义范围不符")
+        affected.update(changes)
+        records, evidence = dict(after), dict(checks)
+        for row in reversed(revisions):
+            key = row["id"]
+            if key not in changes:
+                continue
+            result = evidence[key]
+            _require(
+                row["kind"] == "修订" and row["prior"] and result.get("revision") == row["commit"],
+                f"{key} 修订来源不符",
+            )
+            records[key] = records[key] | row["prior"]
+            evidence[key] = result["previous"]
+        _require(records == before and evidence == prior_checks, "023 定义或验收历史不符")
+    _require({row["id"] for row in revisions} == affected, "023 修订范围不符")
+
+
+def compare(old, new, queue, *, refresh=None, rules=False, import_status=None, revisions=None):
     """Validate each adjacent catalog revision against its own reviewed changes."""
-    _require(sum((rules, refresh is not None, import_status is not None)) <= 1, "不能混用清单增量")
+    _require(
+        sum((rules, refresh is not None, import_status is not None, revisions is not None)) <= 1,
+        "不能混用清单增量",
+    )
 
     def pair(pattern, count):
         a, b = old(pattern), new(pattern)
@@ -188,12 +215,30 @@ def compare(old, new, queue, *, refresh=None, rules=False, import_status=None):
     else:
         mapping = frozen("mappings/interaction-feature.jsonl", 7158)
         operations = frozen("mappings/operations.jsonl", 140)
-        if import_status is None:
-            web = frozen("contracts/web.jsonl", 140)
-        else:
+        if revisions is not None:
             previous, web = pair("contracts/web.jsonl", 140)
-            _import_contract(previous, web, import_status)
-        checks = frozen("acceptance/interaction.jsonl", 7158)
+            old_checks, checks = pair("acceptance/interaction.jsonl", 7158)
+            old_api, api = pair("acceptance/operations.jsonl", 140)
+            changed_api = _changes(previous, web)
+            _require(
+                len(changed_api) == 15 and all(v == ["behavior"] for v in changed_api.values()),
+                "023 契约变化",
+            )
+            _review_revisions(
+                revisions,
+                (
+                    (features, current, acceptance, verdicts),
+                    (interactions, latest, old_checks, checks),
+                    (previous, web, old_api, api),
+                ),
+            )
+        else:
+            checks = frozen("acceptance/interaction.jsonl", 7158)
+            if import_status is None:
+                web = frozen("contracts/web.jsonl", 140)
+            else:
+                previous, web = pair("contracts/web.jsonl", 140)
+                _import_contract(previous, web, import_status)
         expected = interactions
     snapshot = frozen("gaps/rust-snapshot.jsonl", 1442)
     _require(features.keys() == acceptance.keys() == snapshot.keys(), "功能与验收、快照编号不符")
@@ -231,7 +276,7 @@ def compare(old, new, queue, *, refresh=None, rules=False, import_status=None):
     assignments = _changes(tasks, scheduled)
     flags = {k: v for k, v in assignments.items() if "directChecks" in v}
     _require(all(scheduled[k]["directChecks"] for k in flags), "主线直接检查减少")
-    for key in decisions:
+    for key in decisions if revisions is None else ():
         previous = verdicts[key].get("previous", {})
         _require(
             {k: v for k, v in previous.items() if k != "origin"} == acceptance[key], f"{key} 验收历史不符"
@@ -268,6 +313,13 @@ def compare(old, new, queue, *, refresh=None, rules=False, import_status=None):
             assignments == {k: ["operations"] for k in ("F11-023", "F11-024", "F11-030")}, "017 队列变更不符"
         )
         _require(counts == (37, 52, 24, 0, 25, 1, 26), f"017 增量不符 {counts}")
+    elif revisions is not None:
+        # These H descriptions clarify individual F/W conditions. They do not
+        # reassign every consumer of a shared read such as H027 or H045.
+        _require(
+            counts == (33, 126, 33, 0, 24, 5, 29) and not assignments and independent == roles,
+            f"023 增量不符 {counts}",
+        )
     elif import_status is not None:
         _require(
             counts == (0, 0, 0, 0, 0, 0, 6)
@@ -298,6 +350,7 @@ def compare(old, new, queue, *, refresh=None, rules=False, import_status=None):
     return {
         "affected": affected,
         **({"changedOperations": ["H079"]} if import_status is not None else {}),
+        **({"changedOperations": list(changed_api)} if revisions is not None else {}),
         "changedFeatures": list(changed),
         "changedInteractions": list(actions),
         "changedAcceptance": list(decisions),
