@@ -54,7 +54,12 @@ FOUR_BUILDS = "06e07d03a92afd3c046d839433787ac8477e6d1b"
 FOUR_BUILDS_PRODUCT = "177e85d835bdefab3df28cd0af99ccb2a3f4e84f"
 FOUR_BUILDS_LIVE = "8e0dff9af5ef73abe4e8c90854405693727f6842e81024b13bed08e6dd5b5f4d"
 FOUR_BUILDS_TABLES = "747fc991c58a78aefbcb071a216db4b96eff1b879884a0f36af816effdebe421"
+# The control recovery review updated the Web and its evidence only.
+CONTROL_RECOVERY = "f37aca3749a90d34ba66da80fdd4b59cf2a4fa12"
+CONTROL_RECOVERY_LIVE = "5e1263fbb939c426c5e59487667578ee65137ad1162501c5e0fc9c22092ade34"
+FOUR_BUILD_REVIEWS = (FOUR_BUILDS, CONTROL_RECOVERY)
 BASELINES = {
+    "b3b60d6d0839f00c30d7bc8e0a05e2c676a1a090": CONTROL_RECOVERY,
     "164307425a9ddaed1b4f5447f4af1a769a8e4bab": FOUR_BUILDS,
     "c3fb1c3f8577e66386e2f548815f7e65cd6243ff": PROMPTS,
     "4ffcdaf7484d8aa9ee93cc6ab76238d7251610a9": TOUCH,
@@ -79,6 +84,7 @@ INVENTORIES = {
     TOUCH_LIVE: TOUCH,
     PROMPTS_LIVE: PROMPTS,
     FOUR_BUILDS_LIVE: FOUR_BUILDS,
+    CONTROL_RECOVERY_LIVE: CONTROL_RECOVERY,
 }
 DEFINITION_COUNT = 310
 MAIN_INPUTS = ("docs/product-inventory", "frontend", "backend", "docs/api-v2.json", "docs/events-v2.json")
@@ -123,6 +129,7 @@ def build16_definitions(data, commit):
         WORKSPACE: (340, 275),
         TOUCH: (340, 275),
         PROMPTS: (343, 277),
+        CONTROL_RECOVERY: (346, 277),
         FOUR_BUILDS: (346, 277),
     }
     require(
@@ -345,7 +352,7 @@ def previous_tables(book):
     if commit == ORIGIN:
         return frozen.live_tables(book)
     inputs = {name: (book / name).read_bytes() for name in frozen.names(book)}
-    if commit == FOUR_BUILDS:
+    if commit in FOUR_BUILD_REVIEWS:
         inputs = _boundaries_inverse(inputs, FOUR_BUILDS)
         commit = PROMPTS
     if commit == PROMPTS:

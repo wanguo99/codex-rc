@@ -9,7 +9,7 @@ from fe13_inventory import (
     DEVTOOL,
     DEVTOOL_PRODUCT,
     FIXES,
-    FOUR_BUILDS,
+    FOUR_BUILD_REVIEWS,
     MATRIX,
     MATRIX_PRODUCT,
     ORIGIN,
@@ -38,7 +38,7 @@ def records(pattern):
 
 
 def historical_reference(commit, key, revision, ref):
-    if (commit, key) == (FOUR_BUILDS, "F24-094"):
+    if commit in FOUR_BUILD_REVIEWS and key == "F24-094":
         # The profile revision retained these pointers to the earlier matrix
         # fixtures. Check their relocated definitions, not unrelated lines.
         moves = {
@@ -107,7 +107,7 @@ def review(book):
 
     base = json.loads((book / "baseline.json").read_bytes())
     revisions = {base["revieweeeaea9b"]}
-    if commit in (MATRIX, DEVTOOL, RULES, FIXES, BOUNDARIES, WORKSPACE, TOUCH, PROMPTS, FOUR_BUILDS):
+    if commit in (MATRIX, DEVTOOL, RULES, FIXES, BOUNDARIES, WORKSPACE, TOUCH, PROMPTS, *FOUR_BUILD_REVIEWS):
         revisions.add(MATRIX_PRODUCT)
     moved = revised = 0
     for link in current("sources/relocations.jsonl"):
@@ -127,8 +127,9 @@ def review(book):
             )
     # Changed excerpts remain historical pointers. Require the exact reviewed set.
     workspace = "d559a635e28b605e3b763af40725c62bf31be69c265b2410807bdaf2627f7d23"
+    profiles = "2c16ddf6b389ef9402cea6f761077dcdc9a9e2117bbbcbba3f1e80ea7c2ebb2e"
     fingerprints = {
-        FOUR_BUILDS: "2c16ddf6b389ef9402cea6f761077dcdc9a9e2117bbbcbba3f1e80ea7c2ebb2e",
+        **dict.fromkeys(FOUR_BUILD_REVIEWS, profiles),
         PROMPTS: "28ec3172dac934b68e6df6322ef5059e73288ab7004c4863feafa2ec9dce4aab",
         TOUCH: workspace,
         WORKSPACE: workspace,
@@ -147,7 +148,7 @@ def review(book):
     else:
         require(not superseded, "Review source changes")
     expected = (23, 305, 185, 4) if commit in (MATRIX, DEVTOOL) else (23, 301, 184, 4)
-    if commit == FOUR_BUILDS:
+    if commit in FOUR_BUILD_REVIEWS:
         expected = (254, 514, 185, 4)
     elif commit == PROMPTS:
         expected = (254, 501, 185, 4)

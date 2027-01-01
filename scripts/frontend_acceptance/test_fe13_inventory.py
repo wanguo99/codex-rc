@@ -37,6 +37,7 @@ class FrozenInventory(unittest.TestCase):
                 review.TOUCH: 332,
                 review.PROMPTS: 333,
                 review.FOUR_BUILDS: 333,
+                review.CONTROL_RECOVERY: 333,
             }
             if current in expected:
                 self.assertEqual(len(changed), expected[current])
@@ -123,7 +124,7 @@ class FrozenInventory(unittest.TestCase):
     def test_matrix_recovers_exact_build16_evidence_and_rejects_changed_tables(self):
         tables = {name: (BOOK / name).read_bytes() for name in frozen.names(BOOK)}
         current = review.inventory_commit(BOOK)
-        if current == review.FOUR_BUILDS:
+        if current in review.FOUR_BUILD_REVIEWS:
             tables, current = self.restore_four_builds(tables), review.PROMPTS
         if current == review.PROMPTS:
             tables, current = self.restore_prompts(tables), review.TOUCH
@@ -303,6 +304,17 @@ class CandidateSelection(unittest.TestCase):
             self.assertEqual((a["backend"], a["frontend"]), (origin, origin))
             self.assertEqual((b["backend"], b["frontend"]), (origin, self.commit))
             self.assertEqual(a["matrix"], "013b64c14359afa1ff67cc3f2345e66a95a7ade4")
+
+    def test_control_recovery_and_prior_web_cannot_exchange_inventory_evidence(self):
+        for origin, other in (
+            (review.FOUR_BUILDS, review.CONTROL_RECOVERY),
+            (review.CONTROL_RECOVERY, review.FOUR_BUILDS),
+        ):
+            self.projections[self.commit] = self.projections[origin] | {
+                "docs/product-inventory": self.projections[other]["docs/product-inventory"]
+            }
+            with self.subTest(origin=origin), self.assertRaisesRegex(ValueError, "Review main source"):
+                review.checkout_inventory(self.commit)
 
     def test_mixed_frontend_and_inventory_or_changed_contracts_are_not_a_baseline(self):
         for origin in review.BASELINES.values():
