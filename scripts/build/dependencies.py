@@ -7,11 +7,13 @@ import tempfile
 
 from .common import digest, key, locked, private, read, require, write
 from .containers import image, run
+from .dependency_checks import npm_installed, npm_inventory
 
 
 def npm(task, work, folder="/work/src/frontend"):
+    web = work / Path(folder).relative_to("/work")
+    direct = npm_inventory(web)
     cache = private(task.downloads / "npm")
-    # npm verifies each installed package against the selected lockfile, even on cache hits.
     with locked(cache):
         run(
             task,
@@ -22,6 +24,7 @@ def npm(task, work, folder="/work/src/frontend"):
             label="install",
             mounts=[(cache, "/cache/npm", True)],
         )
+    npm_installed(web, direct)
 
 
 def wheel_files(folder):
@@ -98,10 +101,13 @@ export PIP_NO_INDEX=1 PIP_FIND_LINKS=/cache/wheels
         install += " -r requirements-dev.txt"
     if candidate:
         install += "\n/work/venv/bin/python -m pip install -q --no-deps --target /work/test-client -r requirements-test.txt"
+    mode = "tests" if tests else "candidate" if candidate else "runtime"
     run(
         task,
         work,
-        install + "\n/work/venv/bin/python -m pip check",
+        install
+        + "\n/work/venv/bin/python -m pip check"
+        + f"\n/work/venv/bin/python -B -m scripts.build.dependency_checks {mode}",
         mounts=[(wheels, "/cache/wheels", False)],
         label="python",
     )

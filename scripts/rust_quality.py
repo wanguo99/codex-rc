@@ -2,21 +2,23 @@
 
 import hashlib
 from importlib import metadata
-from importlib.util import find_spec
 import json
 import os
 from pathlib import Path
 import re
-import runpy
 import shutil
 import signal
-import sqlite3
 import subprocess
 import sys
 import tempfile
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
+if not __package__:
+    sys.path.insert(0, str(ROOT))
+
+from scripts.build import dependency_checks
+
 LOCKS = {"python": "requirements.lock", "npm": "frontend/package-lock.json", "rust": "rust/Cargo.lock"}
 CONTRACTS = ("docs/api-v2.json", "docs/events-v2.json", "frontend/src/generated-api-v2.ts")
 NPM = ("npm", "--prefix", "frontend", "run")
@@ -77,55 +79,6 @@ def require(value, message):
 
 def sha(data):
     return hashlib.sha256(data).hexdigest()
-
-
-def python_inventory(root, policy):
-    # The test cache may have only pip's vendored packaging. Reuse the main
-    # marker/canonical-name logic without requiring the network audit CLI.
-    # The repository also has a packaging/ directory without an __init__.py.
-    # Do not import that namespace before adding the cached implementation.
-    if not getattr(find_spec("packaging"), "origin", None):
-        import pip
-
-        sys.path.append(str(Path(pip.__file__).parent / "_vendor"))
-    from packaging.requirements import Requirement
-    from packaging.utils import canonicalize_name
-
-    runtime = policy["locked_versions"]()
-    require(runtime, "No active Python dependencies")
-    wanted = list(runtime)
-    for name in ("requirements.txt", "requirements-test.txt", "requirements-dev.txt"):
-        for line in (root / name).read_text().splitlines():
-            if not line or line.startswith(("#", "-r ")):
-                continue
-            dep = Requirement(line)
-            if dep.marker and not dep.marker.evaluate():
-                continue
-            (pin,) = dep.specifier
-            require(pin.operator == "==", "Unpinned dependency")
-            item = (canonicalize_name(dep.name), pin.version)
-            if name == "requirements.txt":
-                require(item in runtime, "Runtime dependency outside lock")
-            # The live scanner is installed by the Devtool test job, outside this offline image.
-            if item[0] != "pip-audit":
-                wanted.append(item)
-    for name, version in wanted:
-        require(metadata.version(name) == version, f"Installed Python version mismatch for {name}")
-    require(sqlite3.sqlite_version == "3.54.1", "Unexpected SQLite runtime")
-    return runtime
-
-
-def npm_inventory(root):
-    web = root / "frontend"
-    pkg = json.loads((web / "package.json").read_bytes())
-    lock = json.loads((web / "package-lock.json").read_bytes())
-    packages = lock["packages"]
-    require(lock["lockfileVersion"] == 3 and len(packages) > 1, "Invalid npm lock")
-    for key in ("name", "version", "dependencies", "devDependencies"):
-        require(packages[""][key] == pkg[key], f"npm lock mismatch for {key}")
-    for name, version in (pkg["dependencies"] | pkg["devDependencies"]).items():
-        require(packages["node_modules/" + name]["version"] == version, f"npm version mismatch for {name}")
-    return packages
 
 
 def unique_object(pairs):
@@ -324,9 +277,9 @@ class Quality:
         references = {name: (self.root / name).read_bytes() for name in CONTRACTS}
         if not self.run("builder-locks", ("sha256sum", "-c", "/opt/rc-locks")):
             return
-        policy = runpy.run_path(str(self.root / "scripts/audit-dependencies.py"))
-        python_inventory(self.root, policy)
-        npm_inventory(self.root)
+        dependency_checks.python_inventory(self.root, "rust-offline")
+        web = self.root / "frontend"
+        direct = dependency_checks.npm_inventory(web)
         for name, cmd in (
             ("python-lock", (*PYTHON, "-m", "pip", "check")),
             (
@@ -346,6 +299,7 @@ class Quality:
         ):
             if not self.run(name, cmd):
                 return
+        dependency_checks.npm_installed(web, direct)
         self.offline()
         require(
             self.locks == {kind: sha((self.root / name).read_bytes()) for kind, name in LOCKS.items()},

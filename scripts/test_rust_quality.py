@@ -19,7 +19,7 @@ if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from scripts import rust_quality as quality
-from scripts.build import frontend, testing
+from scripts.build import dependency_checks, frontend, testing
 
 COMMIT = "9" * 40
 CONFIGS = quality.ROOT / "configs/build"
@@ -674,7 +674,9 @@ class PipelineTests(PrivateTest):
         requirements = self.root / "requirements.txt"
         for name in ("requirements-test.txt", "requirements-dev.txt"):
             (self.root / name).write_text("")
-        policy = {"locked_versions": lambda: {("fixture", "1")}}
+        (self.root / "scripts/audit-dependencies.py").write_text(
+            'def locked_versions(): return {("fixture", "1")}'
+        )
         for line, error in (
             ("fixture==2", "outside lock"),
             ("fixture>=1", "Unpinned"),
@@ -683,7 +685,7 @@ class PipelineTests(PrivateTest):
             with self.subTest(line=line), patch.object(quality.metadata, "version", return_value="2"):
                 requirements.write_text(line)
                 with self.assertRaisesRegex(ValueError, error):
-                    quality.python_inventory(self.root, policy)
+                    dependency_checks.python_inventory(self.root, "rust-offline")
 
     def test_npm_manifest_and_direct_resolution_must_match_lock(self):
         pkg = {"name": "app", "version": "1", "dependencies": {"vue": "1"}, "devDependencies": {}}
@@ -691,15 +693,15 @@ class PipelineTests(PrivateTest):
         (self.root / "frontend/package.json").write_text(json.dumps(pkg))
         path = self.root / "frontend/package-lock.json"
         path.write_text(json.dumps(lock))
-        self.assertEqual(quality.npm_inventory(self.root), lock["packages"])
+        self.assertEqual(dependency_checks.npm_inventory(self.root / "frontend"), {"vue": "1"})
         with patch.dict(pkg, {"dependencies": {}}):
             path.write_text(json.dumps(lock))
             with self.assertRaisesRegex(ValueError, "lock mismatch"):
-                quality.npm_inventory(self.root)
+                dependency_checks.npm_inventory(self.root / "frontend")
         lock["packages"]["node_modules/vue"]["version"] = "2"
         path.write_text(json.dumps(lock))
         with self.assertRaisesRegex(ValueError, "version mismatch"):
-            quality.npm_inventory(self.root)
+            dependency_checks.npm_inventory(self.root / "frontend")
 
     def test_clean_contract_regeneration_and_original_bytes_preserved(self):
         self.job.contracts()
@@ -771,8 +773,9 @@ class PipelineTests(PrivateTest):
 
         with (
             patch.object(self.job, "run", run),
-            patch.object(quality, "python_inventory"),
-            patch.object(quality, "npm_inventory"),
+            patch.object(dependency_checks, "python_inventory"),
+            patch.object(dependency_checks, "npm_inventory"),
+            patch.object(dependency_checks, "npm_installed"),
         ):
             self.job.execute()
         status = self.job.finish()
