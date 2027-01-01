@@ -1,0 +1,11 @@
+{
+  "commit": "90e3a952567c0bccb6085f6fe9eb43f6c52cc92f",
+  "controlSha256": "bb85235463b23e4d29e26de64905f2f404ca676680939e6cc9490042cc99290c",
+  "dirty": false,
+  "profile": "config-origin-backend-rust-frontend",
+  "run": "20270101T045604Z-e82c14cd4e5d4263b87207b494b909e1",
+  "seconds": 0.007,
+  "snapshot": "2ad559c697596e28e52f9860d93976da4e706dcb39290d0faba0e83c1e6b9c46",
+  "status": "verified",
+  "task": "check-package"
+}

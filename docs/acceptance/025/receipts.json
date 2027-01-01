@@ -1,0 +1,793 @@
+{
+  "attempt": "3078cafa95a74ad082604a47b0f76691",
+  "batch": "1910942b042c4e80bdb51bd77d85bfe7",
+  "decoder": "1bd213ddcc4a68f6d63e2bfb28d8644abf3d9146bd8cc919d71a3b01abffe005",
+  "driver": "1bd213ddcc4a68f6d63e2bfb28d8644abf3d9146bd8cc919d71a3b01abffe005",
+  "original": "354f67946596bf134febd536d76abfc9d1ba3e01cc23a741b8a65c321b526087",
+  "pins": {
+    "feature/rust-rc-backend": "f3d9e0a78954985fc8a460bee39cf844a6bfed08",
+    "feature/rust-rc-frontend": "90e3a952567c0bccb6085f6fe9eb43f6c52cc92f",
+    "feature/rust-rc-integration": "6f0a2d2c1c17f592a333a1426f3069936fd17e56",
+    "main": "2ab9702431b708f46ea636a9225fc4d8af698f6a"
+  },
+  "rows": [
+    {
+      "binary": "ac69dbd660568e41c258ba01115b52af28cde3418a9b4d28e545760c769b8f53",
+      "case": "H029",
+      "exit": 0,
+      "fixtures": {
+        "H029.py": "b8e28b675a1dee31bd755c1fb2c2742adb78dbd45bbc17406a452d343a8c704d",
+        "batch_integrity_probe.py": "e756d4a9db1128e6a2335fb7cc59f561ce0d1488a768eb1586c349a973f92e9b",
+        "batch_restart_023_probe.py": "0056f9b058b2b303a97ad492e4772188d664b28bf5a148ce862a64d3d3ebf657",
+        "integrity_022_cases.py": "6195409bbbfc682fbd6b47161733bc52c38514670af6d21b5e8d7dd6999e359f",
+        "integrity_022_probe.py": "748786c61d9652639e4430b3da09b1e4bcebaafdfdd1d79d96dcf201880dbb1d",
+        "models_probe.py": "70a4c4991852d6e25e3a6ddc46b478fd220830a8a4b6a7c74e50c350367587cc",
+        "reconcile_state.py": "92a464ba545615ae3915475e4211c3c881b7990901e2a13044d9ce7608a2965d",
+        "rollback_probe.py": "f71aad1626cf9f26ada189c3999b0dd579fae6cf6e7248697cb99cca23265c5e",
+        "test_rust_fleet_diagnostics.py": "d4041d49f843efd3aae97121c53cb96d8534229982d8c27d97b456055268eb89",
+        "test_rust_p3_writes.py": "401a7e94b63029ddf22351ca4f40a426c93d2b5427562c1f060e2be29efccecd"
+      },
+      "group": "C",
+      "issue": "INT-071",
+      "ms": 12094,
+      "observed": {
+        "modes": [
+          "account",
+          "anonymous",
+          "api_key"
+        ],
+        "routes": 8
+      },
+      "run": "20270101T045505Z-7947e693c43f4a40a94deaae515d1cdc",
+      "state": "passed",
+      "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stdout": "4f5860e73270c480c68adc71b0350200d72f6bfffa0aa23883c729dbae893770",
+      "verified": {
+        "modes": [
+          "account",
+          "anonymous",
+          "api_key"
+        ],
+        "routes": 8
+      },
+      "web": "30cf8325f77d61db6e2c3dd75cf965041f19b9c84a52649c4f23bd1062130626"
+    },
+    {
+      "binary": "ac69dbd660568e41c258ba01115b52af28cde3418a9b4d28e545760c769b8f53",
+      "case": "integrity_022_probe",
+      "exit": 0,
+      "fixtures": {
+        "H029.py": "b8e28b675a1dee31bd755c1fb2c2742adb78dbd45bbc17406a452d343a8c704d",
+        "batch_integrity_probe.py": "e756d4a9db1128e6a2335fb7cc59f561ce0d1488a768eb1586c349a973f92e9b",
+        "batch_restart_023_probe.py": "0056f9b058b2b303a97ad492e4772188d664b28bf5a148ce862a64d3d3ebf657",
+        "integrity_022_cases.py": "6195409bbbfc682fbd6b47161733bc52c38514670af6d21b5e8d7dd6999e359f",
+        "integrity_022_probe.py": "748786c61d9652639e4430b3da09b1e4bcebaafdfdd1d79d96dcf201880dbb1d",
+        "models_probe.py": "70a4c4991852d6e25e3a6ddc46b478fd220830a8a4b6a7c74e50c350367587cc",
+        "reconcile_state.py": "92a464ba545615ae3915475e4211c3c881b7990901e2a13044d9ce7608a2965d",
+        "rollback_probe.py": "f71aad1626cf9f26ada189c3999b0dd579fae6cf6e7248697cb99cca23265c5e",
+        "test_rust_fleet_diagnostics.py": "d4041d49f843efd3aae97121c53cb96d8534229982d8c27d97b456055268eb89",
+        "test_rust_p3_writes.py": "401a7e94b63029ddf22351ca4f40a426c93d2b5427562c1f060e2be29efccecd"
+      },
+      "group": "C",
+      "issue": "INT-089/090",
+      "ms": 6291,
+      "observed": {
+        "routes": 7,
+        "rows": [
+          {
+            "archive": 2,
+            "awaiting": false,
+            "case": "peer",
+            "read": 404,
+            "readVisible": false,
+            "restored": true,
+            "retry": 404,
+            "retryVisible": false,
+            "unarchive": 1,
+            "unchanged": true,
+            "unverified": true
+          },
+          {
+            "archive": 2,
+            "awaiting": false,
+            "case": "null",
+            "read": 404,
+            "readVisible": false,
+            "restored": true,
+            "retry": 404,
+            "retryVisible": false,
+            "unarchive": 1,
+            "unchanged": true,
+            "unverified": true
+          },
+          {
+            "archive": 2,
+            "awaiting": false,
+            "case": "operation-blob",
+            "read": 404,
+            "readVisible": false,
+            "restored": true,
+            "retry": 404,
+            "retryVisible": false,
+            "unarchive": 1,
+            "unchanged": true,
+            "unverified": true
+          },
+          {
+            "archive": 2,
+            "awaiting": false,
+            "case": "batch-blob",
+            "read": 404,
+            "readVisible": false,
+            "restored": true,
+            "retry": 404,
+            "retryVisible": false,
+            "unarchive": 1,
+            "unchanged": true,
+            "unverified": true
+          },
+          {
+            "archive": 2,
+            "awaiting": true,
+            "case": "awaiting",
+            "read": 404,
+            "readVisible": false,
+            "restored": true,
+            "retry": 404,
+            "retryVisible": false,
+            "unarchive": 1,
+            "unchanged": true,
+            "unverified": true
+          },
+          {
+            "archive": 2,
+            "awaiting": true,
+            "case": "expired",
+            "read": 404,
+            "readVisible": false,
+            "restored": true,
+            "retry": 404,
+            "retryVisible": false,
+            "unarchive": 1,
+            "unchanged": true,
+            "unverified": true
+          },
+          {
+            "archive": 2,
+            "awaiting": false,
+            "case": "blank",
+            "read": 404,
+            "readVisible": false,
+            "restored": true,
+            "retry": 404,
+            "retryVisible": false,
+            "unarchive": 1,
+            "unchanged": true,
+            "unverified": true
+          },
+          {
+            "archive": 2,
+            "case": "complete",
+            "extra": true,
+            "group": "C",
+            "responses": 0,
+            "starts": 0,
+            "unarchive": 1
+          }
+        ]
+      },
+      "run": "20270101T045505Z-7947e693c43f4a40a94deaae515d1cdc",
+      "state": "passed",
+      "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stdout": "0080a6ad48369509c43b222d9189485ee299bde1a3cbc1830c0b19ede040ef60",
+      "verified": {
+        "routes": 7,
+        "rows": [
+          {
+            "archive": 2,
+            "awaiting": false,
+            "case": "peer",
+            "read": 404,
+            "readVisible": false,
+            "restored": true,
+            "retry": 404,
+            "retryVisible": false,
+            "unarchive": 1,
+            "unchanged": true,
+            "unverified": true
+          },
+          {
+            "archive": 2,
+            "awaiting": false,
+            "case": "null",
+            "read": 404,
+            "readVisible": false,
+            "restored": true,
+            "retry": 404,
+            "retryVisible": false,
+            "unarchive": 1,
+            "unchanged": true,
+            "unverified": true
+          },
+          {
+            "archive": 2,
+            "awaiting": false,
+            "case": "operation-blob",
+            "read": 404,
+            "readVisible": false,
+            "restored": true,
+            "retry": 404,
+            "retryVisible": false,
+            "unarchive": 1,
+            "unchanged": true,
+            "unverified": true
+          },
+          {
+            "archive": 2,
+            "awaiting": false,
+            "case": "batch-blob",
+            "read": 404,
+            "readVisible": false,
+            "restored": true,
+            "retry": 404,
+            "retryVisible": false,
+            "unarchive": 1,
+            "unchanged": true,
+            "unverified": true
+          },
+          {
+            "archive": 2,
+            "awaiting": true,
+            "case": "awaiting",
+            "read": 404,
+            "readVisible": false,
+            "restored": true,
+            "retry": 404,
+            "retryVisible": false,
+            "unarchive": 1,
+            "unchanged": true,
+            "unverified": true
+          },
+          {
+            "archive": 2,
+            "awaiting": true,
+            "case": "expired",
+            "read": 404,
+            "readVisible": false,
+            "restored": true,
+            "retry": 404,
+            "retryVisible": false,
+            "unarchive": 1,
+            "unchanged": true,
+            "unverified": true
+          },
+          {
+            "archive": 2,
+            "awaiting": false,
+            "case": "blank",
+            "read": 404,
+            "readVisible": false,
+            "restored": true,
+            "retry": 404,
+            "retryVisible": false,
+            "unarchive": 1,
+            "unchanged": true,
+            "unverified": true
+          },
+          {
+            "archive": 2,
+            "case": "complete",
+            "extra": true,
+            "group": "C",
+            "responses": 0,
+            "starts": 0,
+            "unarchive": 1
+          }
+        ]
+      },
+      "web": "30cf8325f77d61db6e2c3dd75cf965041f19b9c84a52649c4f23bd1062130626"
+    },
+    {
+      "binary": "ac69dbd660568e41c258ba01115b52af28cde3418a9b4d28e545760c769b8f53",
+      "case": "batch_restart_023_probe",
+      "exit": 0,
+      "fixtures": {
+        "H029.py": "b8e28b675a1dee31bd755c1fb2c2742adb78dbd45bbc17406a452d343a8c704d",
+        "batch_integrity_probe.py": "e756d4a9db1128e6a2335fb7cc59f561ce0d1488a768eb1586c349a973f92e9b",
+        "batch_restart_023_probe.py": "0056f9b058b2b303a97ad492e4772188d664b28bf5a148ce862a64d3d3ebf657",
+        "integrity_022_cases.py": "6195409bbbfc682fbd6b47161733bc52c38514670af6d21b5e8d7dd6999e359f",
+        "integrity_022_probe.py": "748786c61d9652639e4430b3da09b1e4bcebaafdfdd1d79d96dcf201880dbb1d",
+        "models_probe.py": "70a4c4991852d6e25e3a6ddc46b478fd220830a8a4b6a7c74e50c350367587cc",
+        "reconcile_state.py": "92a464ba545615ae3915475e4211c3c881b7990901e2a13044d9ce7608a2965d",
+        "rollback_probe.py": "f71aad1626cf9f26ada189c3999b0dd579fae6cf6e7248697cb99cca23265c5e",
+        "test_rust_fleet_diagnostics.py": "d4041d49f843efd3aae97121c53cb96d8534229982d8c27d97b456055268eb89",
+        "test_rust_p3_writes.py": "401a7e94b63029ddf22351ca4f40a426c93d2b5427562c1f060e2be29efccecd"
+      },
+      "group": "C",
+      "issue": "INT-089",
+      "ms": 7769,
+      "observed": [
+        [
+          "confirmed",
+          "confirmed",
+          "confirmed",
+          true,
+          200,
+          true,
+          "confirmed",
+          1,
+          2,
+          1,
+          0,
+          0
+        ],
+        [
+          "awaiting_confirmation",
+          "awaiting_confirmation",
+          "awaiting_confirmation",
+          true,
+          404,
+          false,
+          null,
+          1,
+          2,
+          1,
+          0,
+          0
+        ],
+        [
+          "unknown",
+          "unknown",
+          "unknown",
+          true,
+          200,
+          true,
+          "unknown",
+          1,
+          2,
+          1,
+          0,
+          0
+        ]
+      ],
+      "run": "20270101T045505Z-7947e693c43f4a40a94deaae515d1cdc",
+      "state": "passed",
+      "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stdout": "3c1a7e0e872f788911f6f0670cb2516e11f2b202fc584f0527641d0ba1c69c34",
+      "verified": [
+        [
+          "confirmed",
+          "confirmed",
+          "confirmed",
+          true,
+          200,
+          true,
+          "confirmed",
+          1,
+          2,
+          1,
+          0,
+          0
+        ],
+        [
+          "awaiting_confirmation",
+          "awaiting_confirmation",
+          "awaiting_confirmation",
+          true,
+          404,
+          false,
+          null,
+          1,
+          2,
+          1,
+          0,
+          0
+        ],
+        [
+          "unknown",
+          "unknown",
+          "unknown",
+          true,
+          200,
+          true,
+          "unknown",
+          1,
+          2,
+          1,
+          0,
+          0
+        ]
+      ],
+      "web": "30cf8325f77d61db6e2c3dd75cf965041f19b9c84a52649c4f23bd1062130626"
+    },
+    {
+      "binary": "eff208060fa39f27d98f0b988f03404f68dc784ea17124211b78c73a2bb668d1",
+      "case": "H029",
+      "exit": 0,
+      "fixtures": {
+        "H029.py": "b8e28b675a1dee31bd755c1fb2c2742adb78dbd45bbc17406a452d343a8c704d",
+        "batch_integrity_probe.py": "e756d4a9db1128e6a2335fb7cc59f561ce0d1488a768eb1586c349a973f92e9b",
+        "batch_restart_023_probe.py": "ab19e341d5671693a19144e7c4a03e3f4b8be77546c9627cfe6d03b590a0e9f9",
+        "integrity_022_cases.py": "6195409bbbfc682fbd6b47161733bc52c38514670af6d21b5e8d7dd6999e359f",
+        "integrity_022_probe.py": "748786c61d9652639e4430b3da09b1e4bcebaafdfdd1d79d96dcf201880dbb1d",
+        "models_probe.py": "70a4c4991852d6e25e3a6ddc46b478fd220830a8a4b6a7c74e50c350367587cc",
+        "reconcile_state.py": "52b4dfeac43ac05414fd62e470a024c05502ab8a8c8935c2f296dd469defd4f6",
+        "rollback_probe.py": "f71aad1626cf9f26ada189c3999b0dd579fae6cf6e7248697cb99cca23265c5e",
+        "test_rust_fleet_diagnostics.py": "d4041d49f843efd3aae97121c53cb96d8534229982d8c27d97b456055268eb89",
+        "test_rust_p3_writes.py": "401a7e94b63029ddf22351ca4f40a426c93d2b5427562c1f060e2be29efccecd"
+      },
+      "group": "D",
+      "issue": "INT-071",
+      "ms": 11407,
+      "observed": {
+        "modes": [
+          "account",
+          "anonymous",
+          "api_key"
+        ],
+        "routes": 8
+      },
+      "run": "20270101T050006Z-f0cbc0db98d74d97bdc8a2b937ad0f70",
+      "state": "passed",
+      "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stdout": "4f5860e73270c480c68adc71b0350200d72f6bfffa0aa23883c729dbae893770",
+      "verified": {
+        "modes": [
+          "account",
+          "anonymous",
+          "api_key"
+        ],
+        "routes": 8
+      },
+      "web": "278ef5c2757b01a229fe30f7ceda453f5eec3afc058e8149eee87e03731cb472"
+    },
+    {
+      "binary": "eff208060fa39f27d98f0b988f03404f68dc784ea17124211b78c73a2bb668d1",
+      "case": "integrity_022_probe",
+      "exit": 0,
+      "fixtures": {
+        "H029.py": "b8e28b675a1dee31bd755c1fb2c2742adb78dbd45bbc17406a452d343a8c704d",
+        "batch_integrity_probe.py": "e756d4a9db1128e6a2335fb7cc59f561ce0d1488a768eb1586c349a973f92e9b",
+        "batch_restart_023_probe.py": "ab19e341d5671693a19144e7c4a03e3f4b8be77546c9627cfe6d03b590a0e9f9",
+        "integrity_022_cases.py": "6195409bbbfc682fbd6b47161733bc52c38514670af6d21b5e8d7dd6999e359f",
+        "integrity_022_probe.py": "748786c61d9652639e4430b3da09b1e4bcebaafdfdd1d79d96dcf201880dbb1d",
+        "models_probe.py": "70a4c4991852d6e25e3a6ddc46b478fd220830a8a4b6a7c74e50c350367587cc",
+        "reconcile_state.py": "52b4dfeac43ac05414fd62e470a024c05502ab8a8c8935c2f296dd469defd4f6",
+        "rollback_probe.py": "f71aad1626cf9f26ada189c3999b0dd579fae6cf6e7248697cb99cca23265c5e",
+        "test_rust_fleet_diagnostics.py": "d4041d49f843efd3aae97121c53cb96d8534229982d8c27d97b456055268eb89",
+        "test_rust_p3_writes.py": "401a7e94b63029ddf22351ca4f40a426c93d2b5427562c1f060e2be29efccecd"
+      },
+      "group": "D",
+      "issue": "INT-089/090",
+      "ms": 6406,
+      "observed": {
+        "routes": 7,
+        "rows": [
+          {
+            "archive": 2,
+            "awaiting": false,
+            "case": "peer",
+            "read": 404,
+            "readVisible": false,
+            "restored": true,
+            "retry": 404,
+            "retryVisible": false,
+            "unarchive": 1,
+            "unchanged": true,
+            "unverified": true
+          },
+          {
+            "archive": 2,
+            "awaiting": false,
+            "case": "null",
+            "read": 404,
+            "readVisible": false,
+            "restored": true,
+            "retry": 404,
+            "retryVisible": false,
+            "unarchive": 1,
+            "unchanged": true,
+            "unverified": true
+          },
+          {
+            "archive": 2,
+            "awaiting": false,
+            "case": "operation-blob",
+            "read": 404,
+            "readVisible": false,
+            "restored": true,
+            "retry": 404,
+            "retryVisible": false,
+            "unarchive": 1,
+            "unchanged": true,
+            "unverified": true
+          },
+          {
+            "archive": 2,
+            "awaiting": false,
+            "case": "batch-blob",
+            "read": 404,
+            "readVisible": false,
+            "restored": true,
+            "retry": 404,
+            "retryVisible": false,
+            "unarchive": 1,
+            "unchanged": true,
+            "unverified": true
+          },
+          {
+            "archive": 2,
+            "awaiting": true,
+            "case": "awaiting",
+            "read": 404,
+            "readVisible": false,
+            "restored": true,
+            "retry": 404,
+            "retryVisible": false,
+            "unarchive": 1,
+            "unchanged": true,
+            "unverified": true
+          },
+          {
+            "archive": 2,
+            "awaiting": true,
+            "case": "expired",
+            "read": 404,
+            "readVisible": false,
+            "restored": true,
+            "retry": 404,
+            "retryVisible": false,
+            "unarchive": 1,
+            "unchanged": true,
+            "unverified": true
+          },
+          {
+            "archive": 2,
+            "awaiting": false,
+            "case": "blank",
+            "read": 404,
+            "readVisible": false,
+            "restored": true,
+            "retry": 404,
+            "retryVisible": false,
+            "unarchive": 1,
+            "unchanged": true,
+            "unverified": true
+          },
+          {
+            "archive": 2,
+            "case": "complete",
+            "extra": true,
+            "group": "D",
+            "responses": 0,
+            "starts": 0,
+            "unarchive": 1
+          }
+        ]
+      },
+      "run": "20270101T050006Z-f0cbc0db98d74d97bdc8a2b937ad0f70",
+      "state": "passed",
+      "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stdout": "a95dedbefdf6ccecb68824a4905da628a664aaec08774c87a55b426e9c8578d5",
+      "verified": {
+        "routes": 7,
+        "rows": [
+          {
+            "archive": 2,
+            "awaiting": false,
+            "case": "peer",
+            "read": 404,
+            "readVisible": false,
+            "restored": true,
+            "retry": 404,
+            "retryVisible": false,
+            "unarchive": 1,
+            "unchanged": true,
+            "unverified": true
+          },
+          {
+            "archive": 2,
+            "awaiting": false,
+            "case": "null",
+            "read": 404,
+            "readVisible": false,
+            "restored": true,
+            "retry": 404,
+            "retryVisible": false,
+            "unarchive": 1,
+            "unchanged": true,
+            "unverified": true
+          },
+          {
+            "archive": 2,
+            "awaiting": false,
+            "case": "operation-blob",
+            "read": 404,
+            "readVisible": false,
+            "restored": true,
+            "retry": 404,
+            "retryVisible": false,
+            "unarchive": 1,
+            "unchanged": true,
+            "unverified": true
+          },
+          {
+            "archive": 2,
+            "awaiting": false,
+            "case": "batch-blob",
+            "read": 404,
+            "readVisible": false,
+            "restored": true,
+            "retry": 404,
+            "retryVisible": false,
+            "unarchive": 1,
+            "unchanged": true,
+            "unverified": true
+          },
+          {
+            "archive": 2,
+            "awaiting": true,
+            "case": "awaiting",
+            "read": 404,
+            "readVisible": false,
+            "restored": true,
+            "retry": 404,
+            "retryVisible": false,
+            "unarchive": 1,
+            "unchanged": true,
+            "unverified": true
+          },
+          {
+            "archive": 2,
+            "awaiting": true,
+            "case": "expired",
+            "read": 404,
+            "readVisible": false,
+            "restored": true,
+            "retry": 404,
+            "retryVisible": false,
+            "unarchive": 1,
+            "unchanged": true,
+            "unverified": true
+          },
+          {
+            "archive": 2,
+            "awaiting": false,
+            "case": "blank",
+            "read": 404,
+            "readVisible": false,
+            "restored": true,
+            "retry": 404,
+            "retryVisible": false,
+            "unarchive": 1,
+            "unchanged": true,
+            "unverified": true
+          },
+          {
+            "archive": 2,
+            "case": "complete",
+            "extra": true,
+            "group": "D",
+            "responses": 0,
+            "starts": 0,
+            "unarchive": 1
+          }
+        ]
+      },
+      "web": "278ef5c2757b01a229fe30f7ceda453f5eec3afc058e8149eee87e03731cb472"
+    },
+    {
+      "binary": "eff208060fa39f27d98f0b988f03404f68dc784ea17124211b78c73a2bb668d1",
+      "case": "batch_restart_023_probe",
+      "exit": 0,
+      "fixtures": {
+        "H029.py": "b8e28b675a1dee31bd755c1fb2c2742adb78dbd45bbc17406a452d343a8c704d",
+        "batch_integrity_probe.py": "e756d4a9db1128e6a2335fb7cc59f561ce0d1488a768eb1586c349a973f92e9b",
+        "batch_restart_023_probe.py": "ab19e341d5671693a19144e7c4a03e3f4b8be77546c9627cfe6d03b590a0e9f9",
+        "integrity_022_cases.py": "6195409bbbfc682fbd6b47161733bc52c38514670af6d21b5e8d7dd6999e359f",
+        "integrity_022_probe.py": "748786c61d9652639e4430b3da09b1e4bcebaafdfdd1d79d96dcf201880dbb1d",
+        "models_probe.py": "70a4c4991852d6e25e3a6ddc46b478fd220830a8a4b6a7c74e50c350367587cc",
+        "reconcile_state.py": "52b4dfeac43ac05414fd62e470a024c05502ab8a8c8935c2f296dd469defd4f6",
+        "rollback_probe.py": "f71aad1626cf9f26ada189c3999b0dd579fae6cf6e7248697cb99cca23265c5e",
+        "test_rust_fleet_diagnostics.py": "d4041d49f843efd3aae97121c53cb96d8534229982d8c27d97b456055268eb89",
+        "test_rust_p3_writes.py": "401a7e94b63029ddf22351ca4f40a426c93d2b5427562c1f060e2be29efccecd"
+      },
+      "group": "D",
+      "issue": "INT-089",
+      "ms": 8013,
+      "observed": [
+        [
+          "confirmed",
+          "confirmed",
+          "confirmed",
+          true,
+          200,
+          true,
+          "confirmed",
+          1,
+          2,
+          1,
+          0,
+          0
+        ],
+        [
+          "awaiting_confirmation",
+          "awaiting_confirmation",
+          "awaiting_confirmation",
+          true,
+          404,
+          false,
+          null,
+          1,
+          2,
+          1,
+          0,
+          0
+        ],
+        [
+          "unknown",
+          "unknown",
+          "unknown",
+          true,
+          200,
+          true,
+          "unknown",
+          1,
+          2,
+          1,
+          0,
+          0
+        ]
+      ],
+      "run": "20270101T050006Z-f0cbc0db98d74d97bdc8a2b937ad0f70",
+      "state": "passed",
+      "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stdout": "3c1a7e0e872f788911f6f0670cb2516e11f2b202fc584f0527641d0ba1c69c34",
+      "verified": [
+        [
+          "confirmed",
+          "confirmed",
+          "confirmed",
+          true,
+          200,
+          true,
+          "confirmed",
+          1,
+          2,
+          1,
+          0,
+          0
+        ],
+        [
+          "awaiting_confirmation",
+          "awaiting_confirmation",
+          "awaiting_confirmation",
+          true,
+          404,
+          false,
+          null,
+          1,
+          2,
+          1,
+          0,
+          0
+        ],
+        [
+          "unknown",
+          "unknown",
+          "unknown",
+          true,
+          200,
+          true,
+          "unknown",
+          1,
+          2,
+          1,
+          0,
+          0
+        ]
+      ],
+      "web": "278ef5c2757b01a229fe30f7ceda453f5eec3afc058e8149eee87e03731cb472"
+    }
+  ]
+}

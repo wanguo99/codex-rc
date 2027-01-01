@@ -55,3 +55,11 @@ P=integration/batches/024.json
 "$PY" -EsB integration/guard_024.py "$P" "$M" "$D/guards" --groups AB
 "$PY" -EsB integration/replay_evidence.py "$P" "$M" "$D/priority" "$D/clients2" "$D/promptdebug" "$D/guards"
 ```
+
+## 追加核验
+
+- [INT-001、034 等待与乱序](waiting.md)核对首次清单晚到、同轮追加和重新生成，区分旧等待脚本失败与实际请求。
+- [INT-100 换号与双设备](late.md)区分模拟页面的旧请求迟到与真实 HTTPS 设备失效。
+- [完整单文件切回及临时库恢复](binary-switch.md)按 A→B→A 启动并核验同一设置，再单独从升级前私有副本启动 A。与前面的源码换 Web 分开计证。覆盖合成数据与本批两程序，未验证真实用户迁移、正式归档或线上更新。
+- [工程和交付条件](engineering.md)保留离线中止、联网拒绝、单源预检与许可复核结果。
+- [Chromium 业务配对](business.md)单列两视口的交互、会话、上传和权限挑战，保留重复先导。
