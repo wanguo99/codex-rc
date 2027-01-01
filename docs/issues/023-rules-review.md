@@ -15,8 +15,8 @@
 |INT-042|[022 四组](../acceptance/022/integrity.md)旧损坏样本拒绝，[023 D](../acceptance/023/restart.md)非法待确认启动后仍拒绝|INT-089、090 对 A/B 的非法待确认与空白设备仍开放，核实合法未知状态不被清退|
 |INT-019|[018 A](../acceptance/018/focus.md)原按钮有效可回焦，主动移焦未被抢回|每核15个旧失败中14个原控件已移除，余下 W03-128.short 已回焦，[两批均在屏外](../acceptance/023/rail-hit.md)|
 |INT-020|[018 A](../acceptance/018/focus.md)键盘保存三次各一笔 H016，修订生效但焦点留在 body|[019 A 六项通过](../acceptance/023/rail-hit.md)，补按钮重建、失败和其他内核|
-|FE13-I113|023 前端 f37e0895 的 PlanWindow.vue 第89～109行实现 Home、方向移动、Shift 调整及24像素步长|核对视口边界、子控件按键、重开和焦点，独立验证见 IT501|
-|FE13-I114|7dfd8fa5 已包含在 023 前端，UpdatePolicy.vue 第31～43、136行按修订判过期，提交前撤成功提示|同修订拒绝、不同修订再确认、旧提示与自动重试分测，见 IT501|
+|FE13-I113|023 前端 f37e0895 的 PlanWindow.vue 第89～109行实现 Home、方向移动、Shift 调整及24像素步长|[三核专项通过](../acceptance/023/fe13-review.md)，原生下拉弹窗未验|
+|FE13-I114|7dfd8fa5 已包含在 023 前端，UpdatePolicy.vue 第31～43、136行按修订判过期，提交前撤成功提示|[即时反馈和换版符合](../acceptance/023/fe13-review.md)，H006 在途重现旧错误，另记 INT-104|
 
 ## IT518 · 三项交付决定
 

@@ -1,0 +1,527 @@
+{
+  "inputs": {
+    "batch": "9c1010a622fe47028f65f421caf1ce2a",
+    "group": "B",
+    "pins": {
+      "feature/rust-rc-backend": "3a2f3794280eee2d3d4c6b61a3a6de79b136ee73",
+      "feature/rust-rc-frontend": "f37e089507e249f5744df10a104b04c001972ad5",
+      "feature/rust-rc-integration": "b61cdb9e22d56cda5c5b0e78fe1991b7f43ca560",
+      "main": "100b6b2e1348b8da89b2a4f709374295dc417a88"
+    },
+    "run": "20261231T233709Z-ba27142b520e453f843c97244c093ec5",
+    "dist": "17d7153e50059b60a00d3187e2586e6494323c221cfe859a5c880bb1eb416fb8",
+    "backendTested": false,
+    "files": {
+      "tests/fe13/plan-views.test.mjs": "c496aad2ba48a7107a4f105e2284e2a3f633d7d97b66761b26613d628d50ac96",
+      "tests/fe13/update-workspace.test.mjs": "f52033faff766a428e2b5e325c6683f04f1aa58e6586fac586c2cb6baff69a61",
+      "package-lock.json": "b3a3a66c6fb7ebc66e94da8c53206f93501e657d2579002ac05a1eaf503488e7",
+      "tests/fe13/update-fixture.mjs": "52cffcbc1618cf8705974038970503a768426d6097059df3f817715ffbc9645f",
+      "tests/workspace/fixture.mjs": "3250fe224eaa94a73256a774422564e9175c8d286664744667daf82157a61538",
+      "tests/workspace/login.mjs": "853c859fd95f6d661eb256cc8ce8765dff304338708730dd52a8acfdda4d3a9d",
+      "tests/tasks/review/workspace.mjs": "7102cd0a9599634efb49005f1a6ba38b6545a937b5ffbfcf42ace583d3436695",
+      "tests/fixture-browser.mjs": "f524321a65b33f9ff3fe986e282dd23bead12f7556b4fef6eacad2e9250de518",
+      "src/features/tasks/PlanWindow.vue": "a97eb725e7e8189e580caafe89ccd5813084680d67c037b307d75ee2077bc57e",
+      "src/features/settings/UpdatePolicy.vue": "0cdef74cf55de58b457cf40c9f88280ea93eca72cdfaeebea2c42cf22e7428e4",
+      "src/features/settings/useServiceUpdates.ts": "76484b6eeef74023f7c2be6dcf196da3e05270509a1da9f4650af1d82b8fc870"
+    },
+    "fixture": "fd3bb6333d8ab2a65a7dbf5fc778868ae58a15f35607af2e4ead84298d4a8671",
+    "runner": "a5bba0d410b7ccd8dc97d80997a1016dea94b07dbbff694c1415d078f68364b7"
+  },
+  "lineage": {
+    "plan": "539f609e72e65d46df1319c05300ba4623e93d87",
+    "handoff": "7dfd8fa5e4bf86735bc2af01ea8df7243fe6de3b",
+    "issues": {
+      "FE13-I113": {
+        "features": [
+          "F18-011"
+        ],
+        "interactions": [
+          "W19-491",
+          "W19-495",
+          "W19-499",
+          "W19-503"
+        ]
+      },
+      "FE13-I114": {
+        "features": [
+          "F24-010"
+        ],
+        "interactions": [
+          "W24-781"
+        ]
+      }
+    }
+  },
+  "suites": {
+    "original": [
+      "FE13-I113 W19-491/495/499/503 only the focused plan consumes keyboard resizing",
+      "W24-616 W24-617 W24-631 W24-633..645 W24-648..651 W24-780 W24-781 consent and conflict",
+      "FE13-I114 W24-781 a rejected resubmission replaces both success and cached check feedback"
+    ],
+    "control": [
+      "FE13-I113 child controls and keyboard limits",
+      "FE13-I114 recheck after refusal and confirmation of a replacement revision"
+    ],
+    "poll": [
+      "INT-104 cached",
+      "INT-104 empty",
+      "INT-104 wall"
+    ]
+  },
+  "primary": {
+    "journal": "7026b4e6df03015d747df0a5dc8c561904f469233fe77e1c3cd011b7c1bd79fe",
+    "rows": {
+      "chromium-original": {
+        "engine": "chromium",
+        "suite": "original",
+        "state": "finished",
+        "attempt": "83168d82242c435988f129be02858c91",
+        "exit": 0,
+        "log": "58e8e4342134bd34f118e66ee453487f5f2539a455b3a07dd87dc9f691727483",
+        "counts": {
+          "tests": 3,
+          "pass": 3,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0
+        },
+        "samples": []
+      },
+      "chromium-control": {
+        "engine": "chromium",
+        "suite": "control",
+        "state": "finished",
+        "attempt": "506a9ab1625d4d1a91880ec62e4f407b",
+        "exit": 0,
+        "log": "55b531b8a0a13b86293763860b022d8d464c776df10f9c4eb6f1a86635ea3482",
+        "counts": {
+          "tests": 2,
+          "pass": 2,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0
+        },
+        "samples": [
+          {
+            "version": "158.0.8127.18",
+            "pageErrors": 0,
+            "stage": "complete",
+            "initial": [
+              816,
+              60,
+              448,
+              455
+            ],
+            "unconsumed": [
+              10,
+              10
+            ],
+            "small": [
+              944,
+              60,
+              320,
+              210
+            ],
+            "modified": [
+              768,
+              60,
+              472,
+              479
+            ],
+            "prevented": 29,
+            "focus": true,
+            "draft": true,
+            "writes": 0
+          },
+          {
+            "version": "158.0.8127.18",
+            "pageErrors": 0,
+            "stage": "complete",
+            "rejected": [
+              false,
+              true,
+              false
+            ],
+            "poll": "GET",
+            "duringPoll": [
+              false,
+              false,
+              true
+            ],
+            "changed": [
+              true,
+              0
+            ],
+            "beforeConsent": [
+              false,
+              true,
+              2
+            ],
+            "actions": [
+              "configure",
+              "configure",
+              "configure"
+            ],
+            "distinct": 3,
+            "reads": 2,
+            "install": false
+          }
+        ],
+        "pollExit": 1
+      },
+      "firefox-original": {
+        "engine": "firefox",
+        "suite": "original",
+        "state": "finished",
+        "attempt": "84d399d79c81449483b71ee9d07aeeb4",
+        "exit": 0,
+        "log": "06edbce902a5988cfd64672ba238f9f4c00b395d4d60dfe2448d45f1e4d81fcf",
+        "counts": {
+          "tests": 3,
+          "pass": 3,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0
+        },
+        "samples": []
+      },
+      "firefox-control": {
+        "engine": "firefox",
+        "suite": "control",
+        "state": "finished",
+        "attempt": "a84d0a5fb01c4843b5a6ebb41247bf21",
+        "exit": 0,
+        "log": "29abea3579f46b80413e7019bb7eaedf6ad9441c25f1eaa88411b13773ccd49d",
+        "counts": {
+          "tests": 2,
+          "pass": 2,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0
+        },
+        "samples": [
+          {
+            "version": "159.0",
+            "pageErrors": 0,
+            "stage": "complete",
+            "initial": [
+              816,
+              60,
+              448,
+              455
+            ],
+            "unconsumed": [
+              10,
+              10
+            ],
+            "small": [
+              944,
+              60,
+              320,
+              210
+            ],
+            "modified": [
+              768,
+              60,
+              472,
+              479
+            ],
+            "prevented": 29,
+            "focus": true,
+            "draft": true,
+            "writes": 0
+          },
+          {
+            "version": "159.0",
+            "pageErrors": 0,
+            "stage": "complete",
+            "rejected": [
+              false,
+              true,
+              false
+            ],
+            "poll": "GET",
+            "duringPoll": [
+              false,
+              false,
+              true
+            ],
+            "changed": [
+              true,
+              0
+            ],
+            "beforeConsent": [
+              false,
+              true,
+              2
+            ],
+            "actions": [
+              "configure",
+              "configure",
+              "configure"
+            ],
+            "distinct": 3,
+            "reads": 2,
+            "install": false
+          }
+        ],
+        "pollExit": 1
+      },
+      "webkit-original": {
+        "engine": "webkit",
+        "suite": "original",
+        "state": "finished",
+        "attempt": "2c344fa15aa64400980df907c6d795be",
+        "exit": 0,
+        "log": "76dc99351bd5f3581ae07de7cdd6f1d897e26f18a3e2b1545a09fb6e81ec3d9b",
+        "counts": {
+          "tests": 3,
+          "pass": 3,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0
+        },
+        "samples": []
+      },
+      "webkit-control": {
+        "engine": "webkit",
+        "suite": "control",
+        "state": "finished",
+        "attempt": "a09ffd5fb97d4e1eb4be7b636fc88dea",
+        "exit": 0,
+        "log": "dcf7935b715621b56425db9ae65cae5b0d472edf3a83689e6e9bdaf83ae87703",
+        "counts": {
+          "tests": 2,
+          "pass": 2,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0
+        },
+        "samples": [
+          {
+            "version": "27.2",
+            "pageErrors": 0,
+            "stage": "complete",
+            "initial": [
+              816,
+              60,
+              448,
+              455
+            ],
+            "unconsumed": [
+              10,
+              10
+            ],
+            "small": [
+              944,
+              60,
+              320,
+              210
+            ],
+            "modified": [
+              768,
+              60,
+              472,
+              479
+            ],
+            "prevented": 29,
+            "focus": true,
+            "draft": true,
+            "writes": 0
+          },
+          {
+            "version": "27.2",
+            "pageErrors": 0,
+            "stage": "complete",
+            "rejected": [
+              false,
+              true,
+              false
+            ],
+            "poll": "GET",
+            "duringPoll": [
+              false,
+              false,
+              true
+            ],
+            "changed": [
+              true,
+              0
+            ],
+            "beforeConsent": [
+              false,
+              true,
+              2
+            ],
+            "actions": [
+              "configure",
+              "configure",
+              "configure"
+            ],
+            "distinct": 3,
+            "reads": 2,
+            "install": false
+          }
+        ],
+        "pollExit": 1
+      }
+    }
+  },
+  "followup": {
+    "journal": "805dcc2019db5b6d0a73abcf17ed710fdc06924ac9a939dd3d5956e2747a3916",
+    "rows": {
+      "chromium-poll": {
+        "engine": "chromium",
+        "suite": "poll",
+        "state": "failed",
+        "attempt": "c97e5f7630c849cca94e7b8b415335fc",
+        "exit": 1,
+        "log": "8088a51e12c309ec8bea8ce1dea88d5ab34ba4f30403776372a829328c630b9d",
+        "counts": {
+          "tests": 3,
+          "pass": 1,
+          "fail": 2,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0,
+          "failedTests": [
+            1,
+            3
+          ]
+        },
+        "samples": [
+          {
+            "name": "cached",
+            "pageErrors": 0,
+            "stage": "complete",
+            "version": "158.0.8127.18",
+            "before": [
+              true,
+              false,
+              true
+            ],
+            "status": 409,
+            "refused": [
+              false,
+              true,
+              false
+            ],
+            "waitMs": null,
+            "inFlight": [
+              false,
+              false,
+              true
+            ],
+            "sameRevision": true,
+            "after": [
+              false,
+              false,
+              true
+            ],
+            "confirmed": true,
+            "unchanged": true,
+            "actions": [
+              "GET",
+              "configure",
+              "configure",
+              "GET"
+            ],
+            "installed": false
+          },
+          {
+            "name": "empty",
+            "pageErrors": 0,
+            "stage": "complete",
+            "version": "158.0.8127.18",
+            "before": [
+              true,
+              false,
+              false
+            ],
+            "status": 409,
+            "refused": [
+              false,
+              true,
+              false
+            ],
+            "waitMs": null,
+            "inFlight": [
+              false,
+              false,
+              false
+            ],
+            "sameRevision": true,
+            "after": [
+              false,
+              false,
+              false
+            ],
+            "confirmed": true,
+            "unchanged": true,
+            "actions": [
+              "GET",
+              "configure",
+              "configure",
+              "GET"
+            ],
+            "installed": false
+          },
+          {
+            "name": "wall",
+            "pageErrors": 0,
+            "stage": "complete",
+            "version": "158.0.8127.18",
+            "before": [
+              true,
+              false,
+              true
+            ],
+            "status": 409,
+            "refused": [
+              false,
+              true,
+              false
+            ],
+            "waitMs": 30007,
+            "inFlight": [
+              false,
+              false,
+              true
+            ],
+            "sameRevision": true,
+            "after": [
+              false,
+              false,
+              true
+            ],
+            "confirmed": true,
+            "unchanged": true,
+            "actions": [
+              "GET",
+              "configure",
+              "configure",
+              "GET"
+            ],
+            "installed": false
+          }
+        ],
+        "pollExit": 1
+      }
+    }
+  },
+  "polling": {
+    "runner": "89f5a70e959c578fa79bb092153aba89d2755253f2e11a2d5da13c9243723237",
+    "fixture": "f447d15f725bb1298a89664b8e049066038f55e87575e6bc78bf563e871fba18"
+  },
+  "issue": "INT-104",
+  "tests": 18,
+  "failed": 2,
+  "ruleExit": 1,
+  "assessor": "8b0087925603addff2663149ac5a891f9c744c49399dce9afaeb0716f19bea3c"
+}
