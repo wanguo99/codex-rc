@@ -63,7 +63,7 @@ def compare(row, base, index):
 
 
 def additions(new):
-    require(len(new) == 33, "Review the new issue range")
+    require(len(new) == 36, "Review the new issue range")
     allowed = {
         "main",
         "feature/rust-rc-integration",

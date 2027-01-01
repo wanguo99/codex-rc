@@ -2,7 +2,7 @@
 
 [第一阶段独立评估与后续顺序](../acceptance/023/assessment.md) · [023 追加决定](023-decisions.md)
 
-[023 B/D 交接](../acceptance/023/README.md) · [复验与新增 INT-096～100](018-review.md#023-补验) · [023 交互及协议对照](../comparison/023/README.md)
+[023 B/D 交接](../acceptance/023/README.md) · [复验与新增 INT-096～103](018-review.md#023-补验) · [023 交互及协议对照](../comparison/023/README.md)
 
 [INT-100 · 禁用时的额度在途回执](../acceptance/023/quota-service.md) · [INT-060 · 新旧页面重试边界](../acceptance/023/quota-rule.md)
 

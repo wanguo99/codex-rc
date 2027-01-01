@@ -40,6 +40,9 @@ class LedgerTests(unittest.TestCase):
             (99 - 68, 2, "CD"),
             (100 - 68, 0, "INT-099"),
             (100 - 68, 2, "ABCD"),
+            (101 - 68, 0, "INT-103"),
+            (102 - 68, 8, "022/quota-disabled.md"),
+            (103 - 68, 9, "已复验关闭"),
         ]:
             with self.subTest(field=field), self.assertRaises(ValueError):
                 rows = [r.copy() for r in data]
