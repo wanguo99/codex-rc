@@ -204,6 +204,16 @@ impl Drop for Lease {
         }
     }
 }
+
+// Only a target already admitted for this upload can lose its grant.
+// Keep initial lookups, changed epochs and SFTP failures distinct.
+fn reauthorization_error(fault: Fault) -> Fault {
+    match fault {
+        crate::web::MISSING => crate::auth::SESSION_CHANGED,
+        _ => fault,
+    }
+}
+
 struct Project {
     app: App,
     user: User,
@@ -243,14 +253,20 @@ impl Project {
         })
     }
     async fn authorize(&self) -> Api<()> {
-        self.live.recheck(&self.app, &self.user).await?;
+        self.live
+            .recheck(&self.app, &self.user)
+            .await
+            .map_err(reauthorization_error)?;
         let b = self.live.book()?;
         let t = b.attached_root(&self.thread).ok_or(STALE)?;
         check_selection(&self.app, &self.user, &self.live, t, &self.selection)
     }
     async fn verify(&self) -> Api<()> {
         let row = catalog::review(&self.live, &self.thread).await?;
-        self.live.recheck(&self.app, &self.user).await?;
+        self.live
+            .recheck(&self.app, &self.user)
+            .await
+            .map_err(reauthorization_error)?;
         let mut b = self.live.book()?;
         let t = b.threads.get_mut(&self.thread).ok_or(STALE)?;
         check_selection(&self.app, &self.user, &self.live, t, &self.selection)?;
@@ -485,6 +501,24 @@ pub(super) fn routes() -> Router<App> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_lost_target_grant_changes_the_recheck_error() {
+        assert_eq!(
+            reauthorization_error(crate::web::MISSING),
+            crate::auth::SESSION_CHANGED
+        );
+        for fault in [
+            STALE,
+            crate::connections::OFFLINE,
+            DIRECTORY,
+            UNCONFIRMED,
+            INTERNAL,
+        ] {
+            assert_eq!(reauthorization_error(fault), fault);
+        }
+    }
+
     #[test]
     fn directory_version_is_one_lowercase_tag_bound_to_the_snapshot() {
         const HEADER: &str = "x-rc-project-directory-version";

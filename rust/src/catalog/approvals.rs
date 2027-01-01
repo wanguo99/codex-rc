@@ -4,6 +4,15 @@ use super::*;
 use std::time::Duration;
 use tokio::time::Instant;
 
+// A successful metadata read cannot revalidate a quarantined request.
+// The H091 read boundary maps NATIVE to TARGET_READ_UNAVAILABLE.
+pub(super) fn require_unquarantined(book: &sessions::Book, id: &str) -> Api<()> {
+    if book.held.contains_key(id) {
+        return Err(NATIVE);
+    }
+    Ok(())
+}
+
 pub(super) async fn recover(app: &App, user: &User, l: &Live, id: &str) -> Api<()> {
     let keys = l.book()?.missing_contexts(id);
     for key in keys {
@@ -51,6 +60,7 @@ pub(super) async fn recover(app: &App, user: &User, l: &Live, id: &str) -> Api<(
             continue;
         };
         let mut b = l.book()?;
+        require_unquarantined(&b, id)?;
         if b.attached_root(id).is_none() {
             return Err(STALE);
         }
@@ -64,4 +74,20 @@ pub(super) async fn recover(app: &App, user: &User, l: &Live, id: &str) -> Api<(
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn scan_quarantine_blocks_only_that_threads_detail() {
+        let mut book = sessions::Book::default();
+        book.threads
+            .insert("root".into(), Thread::new(&json!({"id":"root"})));
+        assert_eq!(require_unquarantined(&book, "root"), Ok(()));
+        book.hide("root");
+        assert_eq!(require_unquarantined(&book, "root"), Err(NATIVE));
+        assert_eq!(require_unquarantined(&book, "other"), Ok(()));
+    }
 }

@@ -41,7 +41,7 @@ pub use scan::{ScanSource, scan};
 pub(crate) use scope::ThreadScope;
 
 // Match Python str.strip(), including the four ASCII information separators.
-fn whitespace(c: char) -> bool {
+pub(crate) fn whitespace(c: char) -> bool {
     c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c)
 }
 
@@ -489,19 +489,31 @@ async fn interactions(
     let l = live(&app, &user, &target, None).await?;
     l.thread_scope.require(&id)?;
     reads::run(&app, &user, &l, Kind::Native, async {
-        let before=l.book()?.removals;
-        review(&l,&id).await?;
-        let releasing = l.book()?.releases.contains_key(&id);
-        let unattached=if !releasing && l.book()?.attached_root(&id).is_none(){
-            Some(Thread::new(&read(&l,&id).await?))
-        }else{None};
-        if !releasing && unattached.is_none() {
-            approvals::recover(&app,&user,&l,&id).await?;
-        }
+        let before = l.book()?.removals;
+        review(&l, &id).await?;
+        let (releasing, attached) = {
+            let book = l.book()?;
+            approvals::require_unquarantined(&book, &id)?;
+            (book.releases.contains_key(&id), book.attached_root(&id).is_some())
+        };
+        let unattached = if !releasing && !attached {
+            Some(Thread::new(&read(&l, &id).await?))
+        } else {
+            if !releasing {
+                approvals::recover(&app, &user, &l, &id).await?;
+            }
+            None
+        };
         l.identity().await?;
-        let book=l.book()?;
-        if book.removed_after(&id,before){return Err(STALE);}
-        let t=book.threads.get(&id).filter(|t|t.attached_as(&id)||t.releasing).or(unattached.as_ref()).ok_or(MISSING)?;
+        let book = l.book()?;
+        if book.removed_after(&id, before) {
+            return Err(STALE);
+        }
+        approvals::require_unquarantined(&book, &id)?;
+        let t = book.threads.get(&id)
+            .filter(|t| t.attached_as(&id) || t.releasing)
+            .or(unattached.as_ref())
+            .ok_or(STALE)?;
         let mut pending=t.pending.values().collect::<Vec<_>>();
         pending.sort_by_key(|r|r.position);
         let requests=pending.into_iter().map(|r|r.for_device(&app,&user,&l,t))
