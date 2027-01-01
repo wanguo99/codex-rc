@@ -59,8 +59,14 @@ sha256sum -c devtool.sha256
 
 **中断后重试。** Devtool 0.35.14 收到 `SIGINT` 或 `SIGTERM` 后，会在持有输出锁期间停止当前宿主任务进程组，分别返回 130 或 143。RC 单独跟踪并回收本轮容器。等入口退出，确认本轮容器已结束，再用原配置重试。自行脱离进程组的任务或入口被强制杀死时，还需核对残留进程。无法确认时请用独立检出。见[中断复验](progress/build-framework.md#devtool-interrupt)。
 
+### 区分装配和打包摘要
+
+逐次读取对应运行的 `backend.json`。普通 `all` 中的程序与 `package` 依赖图中交给整包测试的程序属于同一装配阶段。最终归档中的程序以 `candidate.json` 的 `binarySha256` 和实际解包结果核对，压缩包整体另验 `archiveSha256`。Python 保留旧标签页资源，核对两阶段的 `frontendSha256` 与 `stagedFrontendSha256`。Rust 编译时嵌入 `build` 或 `package` 模式，即使资源一致，程序也会不同。见[四组实测与字段对照](progress/integration-four-builds.md#70f4c801-的摘要核对)。
+
 ## 镜像、断网与清理
 
+- [安装入口](../scripts/build/dependencies.py)在每次创建虚拟环境时执行 `pip check` 和[精确版本检查](../scripts/build/dependency_checks.py)。按当前平台和标准化包名核对 `requirements.txt` 中的直接依赖与 `requirements.lock`，逐项比对活动锁和打包工具的实际安装版本。测试环境另验开发工具、在线扫描器及测试客户端，打包环境从独立测试客户端目录读取安装元数据。
+- Web 安装前核对所选 `package.json` 与锁根条目、生产及开发直接依赖的解析版本，`npm ci` 后从实际安装目录逐项比对包名和版本。前序 Web 使用自己的声明和锁。版本不一致直接中止，缓存安装和在线依赖审计各自保留。
 - 基础镜像由 [Dockerfile](../packaging/builder/Dockerfile) 和受校验的下载输入生成。Rust 在此基础上按工具链、`Cargo.toml` 和 `Cargo.lock` 固定离线依赖，见 [Rust Dockerfile](../packaging/builder/rust.Dockerfile)。Web 锁文件改变不要求重建 Rust 镜像。基础镜像、Rust Dockerfile、镜像准备脚本或 Cargo 清单变化会生成新的镜像缓存键。离线切换框架版本时，先确认新镜像存在，或预先带齐 `.local/builder/downloads/rust/` 内的 `rustup/` 与 `cargo/`，在对应 Rust 配置下执行 `OFFLINE=1 ./devtool build builder-backend` 复查。可用 `RC_BUILDER_IMAGE`、`RUST_BUILDER_IMAGE` 选用预先核验的本地镜像，建议提供完整镜像 ID。任务统一使用解析后的实际 ID。
 - `.local/builder/` 保存镜像下载和依赖缓存。构建依赖按任务准备，只执行 `builder` 不会下载所有测试和历史版本依赖。普通任务容器使用当前 UID/GID、只读根文件系统、临时工作副本，不挂 Docker Socket。编译、测试、资源导出及封装关闭外网。联网准备依赖、在线审计与镜像准备分开。
 - Python 依赖按实际基础镜像 ID 和任务所需的各份依赖锁分组，保存在 `.local/builder/downloads/wheels/<键>/` 下。开发检查、普通装配和纯打包分别准备。只有 pip 成功完成的目录才进入缓存，后续逐文件核对摘要和成员。每次仍离线创建独立虚拟环境并运行 `pip check`。遇到损坏时，待使用该缓存的任务结束后把对应目录移出留证，再联网准备。

@@ -1,26 +1,42 @@
 # 两套前后端在同一提交上的联调验收
 
-## 2027-01-01 · 同源候选复验
+## 2027-01-01 · 同源候选 70f4c801
 
 [四组 TOML 与任务说明](../build-framework.md#four-builds)继续保留两套后端和两套工作台。以 `09a0ae67` 为起点，沿用已有 INT-006，不改变发布配置、版本或线上实例。工程结论按同一提交的完整套件与正式打包结果给出。
 
-**四组工程验收通过。** 固定提交 `70f4c8012d725258cc456b243d11d92ecdf96248`，Linux x86_64。四个干净检出各完成一次 `all` 和一次 `package`，八次退出码均为 0。各组的五项完整测试随打包运行。可进入保留四套配置、以 A 为默认的合入评审。正式收录及默认切换仍须按下方条件另行判断。
+**当时四组工程任务均通过。** 固定提交 `70f4c8012d725258cc456b243d11d92ecdf96248`，Linux x86_64。四个干净检出各完成一次 `all` 和一次 `package`，八次退出码均为 0。各组的五项完整测试随打包运行。后续复核发现构建流程未完整比对依赖声明、锁文件与实际安装版本。此处保留当次结果，补齐检查后的候选单独验收。
 
 [八次运行与四个归档的详细结果](integration-four-builds-results.json)含 UTC 起止、配置、运行编号、完整 SHA-256、测试计数和许可待核项。四组快照一致，均为 `c304424e5de2647abd768f40dd22ac07dd07d6ce49e9dab2e77d77cc53a30f26`。下表的单文件取自 `all`，归档取自 `package`。
 
-| 组合 | 单文件字节 | 工作台分域及专项 | 归档字节 | 归档 SHA-256 前 16 位 |
+| 组合 | 普通构建单文件字节 | 工作台分域及专项 | 归档字节 | 归档 SHA-256 前 16 位 |
 | --- | ---: | --- | ---: | --- |
 | A · 原版 Web + Python | 48,895,048 | 480/480，会话列表 106/106 | 50,191,863 | `df7028125405c1e1` |
 | B · 新版 Web + Python | 48,962,696 | 713/713，FE13 492/492 | 50,312,285 | `e6b95edf7b082d70` |
 | C · 原版 Web + Rust | 31,089,144 | 480/480，会话列表 106/106 | 14,172,699 | `240d17b628af9165` |
 | D · 新版 Web + Rust | 31,162,616 | 713/713，FE13 492/492 | 14,247,586 | `e101e5db1b943da3` |
 
+### 70f4c801 的摘要核对
+
+复核八次运行的 `backend.json`、四份 `test-integration/integration.json`、导出的 `candidate.json` 和实际归档。下表取 SHA-256 前 12 位，完整值见[逐组结果](integration-four-builds-results.json)。
+
+| 组合 | 普通构建程序 | 打包中间程序 | 最终包内程序 | 包内程序字节 | 最终归档 |
+| --- | --- | --- | --- | ---: | --- |
+| A | `c2a45fcdb458` | `c2a45fcdb458` | `c9cb8ae83185` | 50,463,896 | `df7028125405` |
+| B | `1152f2b46c74` | `1152f2b46c74` | `78da47d3c8de` | 50,584,152 | `e6b95edf7b08` |
+| C | `b33bafa4553c` | `b33bafa4553c` | `becb0fa00f6e` | 31,089,144 | `240d17b628af` |
+| D | `4732c6d5aa8e` | `4732c6d5aa8e` | `49b5c0941c9d` | 31,162,616 | `e101e5db1b94` |
+
+1. `all.binarySha256` 取自普通构建的 `backend` 任务。`package.intermediate.binarySha256` 取自打包运行中供整包联调测试的 `backend` 任务。同组这两份程序和各自的 `frontendSha256` 一致。
+2. `package.binarySha256` 核对最终归档中的 `codex-rc`，四组都与各自的中间程序不同。`package.stagedFrontendSha256` 对应最终嵌入的资源树。`package.archiveSha256` 核对整个 `.tar.gz`，含程序、模板和校验清单等成员。
+3. Python 组按[打包流程](../../scripts/build/release.py)重建前序 Web。[资源准备脚本](../../frontend/scripts/prepare-portable-release.mjs)在两套工作台中分别保留旧标签页所需的资源、向入口写入提交标识并生成私有的 `portable-release.json`。该文件与 `release-bin/evidence.json` 记录一致，A 保留 49 项、共享 43 项，B 保留 70 项、共享 22 项。两个组的最终资源摘要都与中间资源摘要不同，打包使用更新后的资源重新生成单文件。
+4. Rust 组本次打包沿用各自的 Web 资源，最终资源摘要与中间资源摘要相同。[编译脚本](../../scripts/build/rust.py)两次都使用 Cargo `--release`，但传给程序的 `CODEX_RC_BUILD_PROFILE` 从 `build` 变为 `package`。[程序内嵌的构建信息](../../rust/src/web/assets.rs)随之变化。中间回执和归档内 `package-info.json` 的 `buildProfile` 分别确认了这两个值。两次程序字节数相同，摘要不同。
+
 ### 测试和打包证据
 
 - 在独立检出中使用各自 TOML。依赖从锁定缓存安装，设置 `OFFLINE=1 RC_ONLINE_AUDIT=1`。先执行 `./devtool build all -b "$profile" --jobs 4`，再以全新 `OUT` 执行 `./devtool build package -b "$profile" --jobs 4`。按[任务图](../../configs/build/build-baseline.toml)核对 `check-package` 和完整 `test` 的框架、契约、整包联调、前端、后端五份结果，均为 `verified`。[CI 四种组合](../../.github/workflows/ci.yml)各自直接执行 `devtool build test`。上述结果来自本地隔离构建，未据此推定远端 Actions 状态。
 - 四组各完成 Python 1,059 项，含原有 10 项跳过，无失败。C、D 分别通过 Rust 522 项，保留原有 4 项忽略。两项实例锁用例在两组均通过。A、C 的操作套件各 74/74，B、D 各 120/120。原审批焦点、环境变化提示与新版 F04-007 在对应完整套件均通过。未增加跳过项或延长原场景等待时间。
 - 四组各执行一次 Python 和一次所选 Web 的 npm 生产依赖在线审计。npm 均为零发现。Python 均报告 Pillow 13.0.0 的 CVE-2026-137940，按[原策略](../../scripts/audit-dependencies.py)由 Linux 构建排除 ImageMath，保留告警。出现修复版本或到 2027-01-15 UTC 即停用该例外。INT-018 在此候选的工程阻塞解除，历史失败保留。
-- 同组两次装配的单文件与 Web 摘要逐一相符。A/C 选用原版 221 个文件，B/D 选用新版 286 个文件，两组配对各自的 Web 摘要一致。打包阶段重新核对实际成员、包内外校验清单、内嵌程序及候选摘要，四份归档互不相同。
+- 普通构建与打包中间阶段均为 A/C 选用原版 221 个文件，B/D 选用新版 286 个文件。两组配对各自的 Web 摘要一致。打包阶段重新核对实际成员、包内外校验清单、程序及候选摘要，四份归档互不相同。
 - A、B 以 `91a7096a5f8d24a3277621ad53b84c1f2bfaa533` 为前序，装配保留的历史资源。两份 Linux 归档各 6 个成员，分别核验 358、460 个 HTTPS 响应。独立打包环境重跑 Python 用例，逐模块核对执行及跳过编号。首次启动、HTTPS/WSS、改密、重启、升级和回退均通过。
 - C、D 均为 `publicRelease=false` 的 Rust 内部核验包，各 9 个成员。解包后在两个来源分别验证资源，C 每处 103 项资源、116 项编码检查，D 每处 114 项资源、170 项编码检查。匿名访问目标返回 401，事件通道返回 403。未执行 `update` 或线上切换。
 

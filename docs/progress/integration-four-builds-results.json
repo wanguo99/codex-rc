@@ -58,7 +58,15 @@
         "previousCommit": "91a7096a5f8d24a3277621ad53b84c1f2bfaa533",
         "upgradeAndRollback": "verified",
         "packagedTestIdsMatch": true,
-        "verifiedPublicFiles": 358
+        "verifiedPublicFiles": 358,
+        "intermediate": {
+          "binaryBytes": 48895048,
+          "binarySha256": "c2a45fcdb458527763e6e7b855d30d3814da4a693dab73aec54a679f52f70ea5",
+          "frontendSha256": "0c4614940ee974a2075cd97aaf0ce00a6a144010206f2829baff992587740dd6"
+        },
+        "binaryBytes": 50463896,
+        "retainedAssets": 49,
+        "sharedAssets": 43
       },
       "license": {
         "manualReview": true,
@@ -117,7 +125,15 @@
         "previousCommit": "91a7096a5f8d24a3277621ad53b84c1f2bfaa533",
         "upgradeAndRollback": "verified",
         "packagedTestIdsMatch": true,
-        "verifiedPublicFiles": 460
+        "verifiedPublicFiles": 460,
+        "intermediate": {
+          "binaryBytes": 48962696,
+          "binarySha256": "1152f2b46c74632e4791d1910c14baabc3bb34386de3794a53eb0e410c492447",
+          "frontendSha256": "278ef5c2757b01a229fe30f7ceda453f5eec3afc058e8149eee87e03731cb472"
+        },
+        "binaryBytes": 50584152,
+        "retainedAssets": 70,
+        "sharedAssets": 22
       },
       "license": {
         "manualReview": true,
@@ -137,7 +153,8 @@
         "exit": 0,
         "binaryBytes": 31089144,
         "binarySha256": "b33bafa4553c962639675c4ecc2a98f5abba514b2dd23ccedd5cb002524bd3b5",
-        "frontendSha256": "0c4614940ee974a2075cd97aaf0ce00a6a144010206f2829baff992587740dd6"
+        "frontendSha256": "0c4614940ee974a2075cd97aaf0ce00a6a144010206f2829baff992587740dd6",
+        "buildProfile": "build"
       },
       "test": {
         "run": "20270101T115114Z-1d4d4272d6bd487fb9148f1dc60b5c89",
@@ -182,7 +199,15 @@
         "publicRelease": false,
         "assetsPerOrigin": 103,
         "encodingsPerOrigin": 116,
-        "origins": 2
+        "origins": 2,
+        "intermediate": {
+          "binaryBytes": 31089144,
+          "binarySha256": "b33bafa4553c962639675c4ecc2a98f5abba514b2dd23ccedd5cb002524bd3b5",
+          "frontendSha256": "0c4614940ee974a2075cd97aaf0ce00a6a144010206f2829baff992587740dd6",
+          "buildProfile": "build"
+        },
+        "binaryBytes": 31089144,
+        "buildProfile": "package"
       },
       "license": {
         "manualReview": true,
@@ -206,7 +231,8 @@
         "exit": 0,
         "binaryBytes": 31162616,
         "binarySha256": "4732c6d5aa8e0d846ab0b04de9f7930af0f8c1390aeca70bb8de51e9c3e27f1b",
-        "frontendSha256": "278ef5c2757b01a229fe30f7ceda453f5eec3afc058e8149eee87e03731cb472"
+        "frontendSha256": "278ef5c2757b01a229fe30f7ceda453f5eec3afc058e8149eee87e03731cb472",
+        "buildProfile": "build"
       },
       "test": {
         "run": "20270101T115131Z-9c5bc32ea37c480a8a28634efda418a4",
@@ -251,7 +277,15 @@
         "publicRelease": false,
         "assetsPerOrigin": 114,
         "encodingsPerOrigin": 170,
-        "origins": 2
+        "origins": 2,
+        "intermediate": {
+          "binaryBytes": 31162616,
+          "binarySha256": "4732c6d5aa8e0d846ab0b04de9f7930af0f8c1390aeca70bb8de51e9c3e27f1b",
+          "frontendSha256": "278ef5c2757b01a229fe30f7ceda453f5eec3afc058e8149eee87e03731cb472",
+          "buildProfile": "build"
+        },
+        "binaryBytes": 31162616,
+        "buildProfile": "package"
       },
       "license": {
         "manualReview": true,
