@@ -10,8 +10,12 @@ for (const name of await readdir(directory)) {
   const path = join(directory, name),
     bytes = await readFile(path)
   if (bytes.length < 1024) continue
+  // The smaller deflate table helps large JS chunks but can increase
+  // smaller bundles. Keep the shorter stream for each fingerprinted asset.
+  const standard = gzipSync(bytes, { level: 9 })
+  const compact = gzipSync(bytes, { level: 9, memLevel: 7 })
   await Promise.all([
-    writeFile(path + '.gz', gzipSync(bytes)),
+    writeFile(path + '.gz', compact.length < standard.length ? compact : standard),
     writeFile(path + '.br', brotliCompressSync(bytes)),
   ])
 }

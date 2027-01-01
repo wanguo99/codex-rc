@@ -73,7 +73,9 @@ export function useOutgoingMessages(reader: ReturnType<typeof useTranscriptReade
     { flush: 'sync' },
   )
   const visibleBubbles = computed(() =>
-    sent.value.length ? [...visibleOutgoing.value, ...sent.value] : visibleOutgoing.value,
+    reader.inputVerified.value && sent.value.length
+      ? [...visibleOutgoing.value, ...sent.value]
+      : visibleOutgoing.value,
   )
   const messages = computed(() =>
     (transcript.value?.turns ?? []).flatMap((turn, turnIndex) =>
@@ -207,15 +209,10 @@ export function useOutgoingMessages(reader: ReturnType<typeof useTranscriptReade
     item.baseline.clear()
   }
 
-  function updateMessage(
-    record: CommandRecord,
-    scope: Pick<SessionRef, 'target' | 'threadId'> & { epoch?: string },
-  ) {
+  function updateMessage(record: CommandRecord, scope: SessionRef) {
     const item = outgoing.value.find(
       (entry) =>
-        entry.scope.target === scope.target &&
-        entry.scope.epoch === scope.epoch &&
-        entry.scope.threadId === scope.threadId &&
+        rowKey(entry.scope) === rowKey(scope) &&
         !!entry.operationId &&
         sameOperationId(entry.operationId, record.id),
     )

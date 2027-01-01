@@ -27,6 +27,9 @@ export function createSessionCoordinator(
 ) {
   const state = shallowRef<AuthState | null>(null)
   const phase = shallowRef<Phase>('restoring')
+  // A failed identity read requires an online or explicit retry. A transport
+  // disruption alone still allows one shared recovery read from the workspace.
+  const offlineCheck = shallowRef(false)
   let generation = 0
   let flight: Flight | null = null
   let expected: IdentityContext | null = null
@@ -40,6 +43,7 @@ export function createSessionCoordinator(
     old?.controller.abort()
     bind(null, true)
     state.value = null
+    offlineCheck.value = false
     phase.value = 'restoring'
     onInvalidate()
   }
@@ -78,6 +82,7 @@ export function createSessionCoordinator(
       account: value.account ? Object.freeze({ ...value.account }) : undefined,
     })
     phase.value = value.mustChangePassword ? 'restricted' : context ? 'ready' : 'signed-out'
+    offlineCheck.value = false
     return state.value
   }
 
@@ -94,6 +99,7 @@ export function createSessionCoordinator(
         return publish(value)
       } catch (error) {
         if (disposed || started !== generation) return null
+        offlineCheck.value = !!state.value?.identity
         phase.value = 'degraded'
         throw error
       } finally {
@@ -134,7 +140,7 @@ export function createSessionCoordinator(
   }
 
   function revalidateRecovery(identity: IdentityContext, signal: AbortSignal) {
-    if (!isCurrent(identity, signal)) return Promise.resolve(false)
+    if (offlineCheck.value || !isCurrent(identity, signal)) return Promise.resolve(false)
     // Only a meaningful transport disruption needs an independent identity
     // read. Stable business reads never poll /auth/session.
     return phase.value === 'degraded' ? verifySensitive(identity, signal) : Promise.resolve(true)
@@ -166,6 +172,7 @@ export function createSessionCoordinator(
   return {
     state: readonly(state),
     phase: readonly(phase),
+    offlineCheck: readonly(offlineCheck),
     restore,
     verifySensitive,
     isCurrent,

@@ -40,6 +40,7 @@ import type { LiveActivity } from '../liveTranscript'
 import WorkspaceTranscript from './WorkspaceTranscript.vue'
 import { useTranscriptReader } from './transcriptStore'
 import { createWorkspaceEventHandler } from './workspaceSync'
+import { restoreLostFocus } from '../dialogFocus'
 import { fitViewport, workspaceViewport } from './workspaceViewport'
 import { observeViewport } from '../viewport'
 import { clearReadingPositions, readingPositions } from './readingPositions'
@@ -195,13 +196,13 @@ const activePanel = computed(
 function restoreRailFocus() {
   const trigger = connectionEntry
   connectionEntry = null
-  void nextTick(() => {
+  restoreLostFocus(() => {
     if (trigger?.isConnected && trigger.getClientRects().length) trigger.focus({ preventScroll: true })
-    else if (mobile.value) listHeader.value?.focusRail()
+    else if (!trigger && mobile.value) listHeader.value?.focusRail()
   })
 }
 function restoreAccountFocus() {
-  void nextTick(() => {
+  restoreLostFocus(() => {
     if (!mobile.value) toolRail.value?.focusAccount()
     else if (mobileChat.value) chatHeader.value?.focusBack()
     else listHeader.value?.focusRail()
@@ -609,11 +610,12 @@ const commands = useCommands(
     if (!sent) schedule()
   },
   (record, subject) => {
-    if (operationSettled(record)) resolveInteraction(record)
+    if (operationSettled(record)) resolveInteraction(record, subject)
     updateMessage(record, subject)
   },
   lifecycleScopeAvailable,
   previewAnswer,
+  reader.forget,
 )
 const planMode = usePlanMode(
   commands,
@@ -866,6 +868,8 @@ watch([selected, archived], () => {
   recordContext.value = null
   picking.value = null
   fileError.value = ''
+  draftError.value = ''
+  restoringDraft.value = undefined
 })
 function openCommandRecords() {
   const scope = selected.value
@@ -1056,7 +1060,8 @@ const draft = computed({
     if (row) drafts.updateDraft(row.target, row.epoch, row.threadId, value)
   },
 })
-const restoringDraft = ref(false)
+const restoringDraft = shallowRef<AbortSignal>()
+const draftError = ref('')
 const canRestoreDraft = computed(
   () => !!selected.value && lifecycleScopeAvailable(selected.value) && drafts.recoverable(selected.value),
 )
@@ -1064,7 +1069,8 @@ async function restoreDraft() {
   const scope = selected.value
   if (!scope || !canRestoreDraft.value || restoringDraft.value) return
   const signal = AbortSignal.timeout(12000)
-  restoringDraft.value = true
+  restoringDraft.value = signal
+  draftError.value = ''
   try {
     await reader.scopedRead(scope, signal, async (current) => {
       const verified = await props.adapter.readPreferences(scope, current)
@@ -1080,9 +1086,9 @@ async function restoreDraft() {
       drafts.recover(scope, verified.scope)
     })
   } catch (error) {
-    if (sameSelection(scope)) report(error)
+    if (restoringDraft.value === signal && sameSelection(scope)) report(error, draftError)
   } finally {
-    restoringDraft.value = false
+    if (restoringDraft.value === signal) restoringDraft.value = undefined
   }
 }
 const inputHistory = computed(() =>
@@ -1629,8 +1635,10 @@ async function scan() {
 }
 const {
   pageable,
+  pageError,
   paginating,
   loadMore,
+  readContinuation,
   scrollSessionList,
   cancelPagination,
   pausePaginationForRefresh,
@@ -1820,9 +1828,9 @@ async function verifyClipboard(signal: AbortSignal) {
   const verified = await props.verifySensitive(props.identity, signal)
   return verified && identityCurrent(signal)
 }
-function report(e: unknown) {
+function report(e: unknown, output = error) {
   if (e instanceof ApiError && e.status === 401) expire()
-  else error.value = (e as Error).message
+  else output.value = (e as Error).message
 }
 const {
   SshTerminal,
@@ -2171,7 +2179,7 @@ async function refresh() {
           await continueCatalog(
             page,
             count,
-            (scope, cursor) => props.adapter.readCatalogPage(scope, requested, cursor, signal),
+            (scope, cursor) => readContinuation(scope, requested, cursor, signal, depth + 1),
             (next) => {
               page = next
               depth++
@@ -2519,7 +2527,9 @@ onMounted(() => {
     if (document.visibilityState !== 'visible' || probing.value) return
     retryMutes()
     transcriptSync.poll()
-    schedule()
+    // The 10 s periodic poll must not restart a 12 s foreground read.
+    // Event-driven authorization and revision refreshes still take priority.
+    if (!paginating.value.size) schedule()
     if (quotaRecovery.value) {
       void commands.refresh()
       pullUsage()
@@ -2737,7 +2747,7 @@ onBeforeUnmount(() => {
       >
         <strong>批量操作结果</strong>
         <code>{{ receipt.batchId }}</code>
-        <p role="status">
+        <p v-if="!receipt.unverified" role="status">
           已确认 {{ receipt.confirmed }} · 已拒绝 {{ receipt.rejected }} · 已跳过 {{ receipt.skipped }} ·
           待核对 {{ receipt.waiting
           }}<span v-if="receipt.reviewed"> · 已人工核对 {{ receipt.reviewed }}</span>
@@ -2751,7 +2761,7 @@ onBeforeUnmount(() => {
           核对批次
         </button>
         <p v-if="receipt.error" role="alert" class="error">{{ receipt.error }}</p>
-        <ul>
+        <ul v-if="!receipt.unverified">
           <li v-for="item in receipt.items" :key="item.threadId">
             {{ item.title }} · {{ batchResultLabels[item.state] }}
             <span v-if="item.reviewed"> · 已人工核对</span>
@@ -2909,16 +2919,18 @@ onBeforeUnmount(() => {
             />
           </div>
         </section>
-        <button
-          v-for="page in pageable"
-          :key="scopeKey(page)"
-          class="outline reader-row"
-          :disabled="paginating.has(page.target)"
-          :aria-busy="paginating.has(page.target)"
-          @click="loadMore(page)"
-        >
-          加载更多会话<span> · {{ label(page.target) }}</span>
-        </button>
+        <template v-for="page in pageable" :key="scopeKey(page)">
+          <p v-if="pageError(page)" role="alert" class="error">{{ pageError(page) }}</p>
+          <button
+            class="outline reader-row"
+            :disabled="paginating.has(page.target)"
+            :aria-busy="paginating.has(page.target)"
+            @click="loadMore(page)"
+          >
+            {{ pageError(page) ? '重试加载更多会话' : '加载更多会话'
+            }}<span> · {{ label(page.target) }}</span>
+          </button>
+        </template>
       </div>
     </template>
     <template #chat>
@@ -3102,9 +3114,9 @@ onBeforeUnmount(() => {
           <p v-if="projectFileNote" :class="{ error: projectFileError }" class="small" role="status">
             {{ projectFileNote }}
           </p>
-          <p v-if="attachmentReading" class="small" role="status">正在处理附件…</p>
           <p v-if="fileError" class="attachment-error error" role="alert">{{ fileError }}</p>
-          <button v-if="canRestoreDraft" class="outline" :disabled="restoringDraft" @click="restoreDraft">
+          <p v-if="draftError" class="error" role="alert">{{ draftError }}</p>
+          <button v-if="canRestoreDraft" class="outline" :disabled="!!restoringDraft" @click="restoreDraft">
             恢复上次草稿
           </button>
           <ComposerStatus
@@ -3171,7 +3183,11 @@ onBeforeUnmount(() => {
                     <path d="m4 6 4 4 4-4" stroke-linecap="round" stroke-linejoin="round" />
                   </svg>
                 </button>
-                <div v-if="projectFileOptions && projectDirectory" class="attachment-upload-options">
+                <!-- A short attachment read must not resize the transcript twice within a frame. -->
+                <span v-if="attachmentReading" class="attachment-upload-options small" role="status">
+                  正在处理附件…
+                </span>
+                <div v-else-if="projectFileOptions && projectDirectory" class="attachment-upload-options">
                   <code>{{ projectDirectory.cwd }}</code>
                   <button class="outline" @click="chooseProjectFile">上传到工程目录</button>
                 </div>

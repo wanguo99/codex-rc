@@ -1059,7 +1059,11 @@
 :where(.workspace.mobile-layout) .chat .message.user .bubble {
   max-width: 94%;
 }
+/* Keep one layout when the first file appears. Switching to flex there
+   can briefly collapse the editor's size container during WebKit layout. */
 :where(.workspace.mobile-layout) .chat .composer {
+  display: flex;
+  flex-direction: column;
   padding: 5px max(6px, env(safe-area-inset-right)) 4px max(6px, env(safe-area-inset-left));
 }
 :where(.workspace.mobile-layout) .chat .composer:last-child {
@@ -1099,8 +1103,6 @@ html.rc-mobile-viewport body {
 /* Safari's keyboard reduces the visual viewport while dvh can stay unchanged.
    Let only the pending attachments yield space to the editor and its actions. */
 .workspace.mobile-layout .chat .composer.has-attachments {
-  display: flex;
-  flex-direction: column;
   flex: 0 1 auto;
   min-height: 0;
 }

@@ -205,3 +205,38 @@ test('chat: native reconnect progress follows the current turn without resending
     assert.equal(await page.locator('.turn-failure').count(), 0)
     assert.equal(commandWrites.length, 0)
   }))
+
+test('INT-060: a disconnected quota read resumes once on the next authorized refresh', () =>
+  withWorkspaceFixture(async (ctx) => {
+    const { page, sessionRow, controls, commandWrites } = ctx
+    page.setDefaultTimeout(9000)
+    ctx.updateAttention(false, undefined, false)
+    await loginWorkspace(ctx)
+    const path = '**/targets/east/limits'
+    const held = Promise.withResolvers()
+    let calls = 0
+    await page.route(path, async (route) => {
+      if (++calls === 1) await held.promise
+      await route.fallback()
+    })
+    try {
+      await Promise.all([page.waitForRequest(path), sessionRow('项目 A').locator('.thread-row').click()])
+      const input = page.getByLabel('会话消息输入')
+      await input.fill('独立草稿')
+      const resumed = page.waitForResponse(path)
+      await controls.eventSocket.close({ code: 1001 })
+      assert.ok((await resumed).ok())
+      const quota = page.getByRole('button', { name: /额度 75% · 60%/ })
+      await quota.waitFor()
+      held.resolve()
+      await sessionRow('项目 B').locator('.thread-row').click()
+      await page.getByRole('button', { name: /额度 30% · 60%/ }).waitFor()
+      await sessionRow('项目 A').locator('.thread-row').click()
+      await quota.waitFor()
+      assert.equal(await input.inputValue(), '独立草稿')
+      assert.equal(calls, 2)
+      assert.deepEqual(commandWrites, [])
+    } finally {
+      held.resolve()
+    }
+  }))

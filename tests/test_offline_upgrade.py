@@ -10,15 +10,18 @@ from pathlib import Path
 from time import time
 from unittest.mock import patch
 
+import asyncssh
+
 from codex_rc import portable
 from codex_rc.instance import instance_locks
-from codex_rc.recovery import inspect_restore, require_released
-from codex_rc.server.backup import inspect_database, verify_backup
+from codex_rc.recovery import inspect_restore, reconcile, require_released
+from codex_rc.server.backup import backup_state, inspect_database, stage_restore, verify_backup
 from codex_rc.server.config import initialize_private_directory
 from codex_rc.server.personal import personal_db
 from codex_rc.server.registry import TargetRegistry
 from codex_rc.server.repository import SCHEMA_VERSION, StateRepository
-from codex_rc.server.vault import initialize_vault_key
+from codex_rc.server.ssh_connector import ApprovedSSHBinding
+from codex_rc.server.vault import CredentialVault, initialize_vault_key
 
 
 class OfflineUpgradeTests(unittest.TestCase):
@@ -32,7 +35,7 @@ class OfflineUpgradeTests(unittest.TestCase):
         self.database = self.source / "central.sqlite3"
         self.repo = StateRepository(self.database)
         self.admin = self.repo.bootstrap_admin("fixture-admin", "synthetic-hash")
-        initialize_vault_key(TargetRegistry(self.repo), self.source)
+        self.key = initialize_vault_key(TargetRegistry(self.repo), self.source)
         with self.repo.db(write=True) as db:
             self.repo.upgrade(db, 24, allow_upgrade=True)
         self.repo.add_placeholder(self.admin["id"], "Fixture", "ssh")
@@ -81,6 +84,83 @@ class OfflineUpgradeTests(unittest.TestCase):
             self.assertEqual(portable.main(["reconcile-restore", *self.paths, "--apply"]), 0)
         require_released(staged)
         self.assertEqual(original, self.database.read_bytes())
+
+    def legacy_verified_password(self):
+        registry = TargetRegistry(self.repo)
+        self.repo.issue(self.admin["id"], "synthetic-hash", "fixture", time() + 900)
+        owner = self.repo.identity("fixture")
+        key = asyncssh.generate_private_key("ssh-ed25519").export_public_key().decode()
+        binding = ApprovedSSHBinding("192.0.2.10", 22, "alpha", "/fixture/alpha.sock", key)
+        target = registry.claim(owner, registry.approve(owner.user_id, "Alpha", binding))
+        vault = CredentialVault(registry, self.key)
+        with self.repo.db(write=True) as db:
+            saved = vault.prepare_password(db, owner, target, "synthetic")
+            vault.commit_password(db, owner, target, saved)
+            db.execute(
+                "INSERT INTO connection_attempts VALUES (?, 'initial', ?, ?, NULL)", (target, time(), time())
+            )
+        return target, vault, saved
+
+    def test_only_upgrade_gates_a_legacy_verified_password_without_account_proof(self):
+        target, vault, saved = self.legacy_verified_password()
+        baseline = self.database.read_bytes()
+        self.prepare()
+        with redirect_stdout(StringIO()):
+            self.assertEqual(portable.main(["reconcile-restore", *self.paths, "--apply"]), 0)
+        self.assertEqual(baseline, self.database.read_bytes())
+        staged = StateRepository(self.destination / self.database.name)
+        staged.issue(self.admin["id"], "synthetic-hash", "new", time() + 900)
+        current = staged.identity("new")
+        with staged.db() as db:
+            with self.assertRaises(PermissionError):
+                TargetRegistry(staged).require_saved_restore(db, current, target)
+            TargetRegistry(staged).require_saved_restore(db, current, target, mode="explicit")
+            self.assertEqual(vault.password_info(db, target)["revision"], saved.revision)
+        # A current-schema backup of an ordinary database remains unchanged.
+        with self.repo.db(write=True) as db:
+            self.repo.upgrade(db, SCHEMA_VERSION, allow_upgrade=True)
+        snapshot = backup_state(self.source)
+        ordinary = self.source.parent / "restored"
+        stage_restore(snapshot, ordinary, self.source / "backup-key", upgrade_schema=True)
+        restored = StateRepository(ordinary / self.database.name)
+        with restored.db() as db:
+            self.assertFalse(
+                db.execute("SELECT 1 FROM sqlite_master WHERE name='restore_connection_checks'").fetchone()
+            )
+        self.assertEqual(reconcile(ordinary, self.database, apply=True)["authorization"], "released")
+
+    def test_upgrade_rejects_lost_verification_check_before_release(self):
+        self.legacy_verified_password()
+        baseline = self.database.read_bytes()
+        self.prepare()
+        staged = StateRepository(self.destination / self.database.name)
+        for change in ("DELETE FROM restore_connection_checks", "DROP TABLE restore_connection_checks"):
+            with self.subTest(change=change):
+                with staged.db(write=True) as db:
+                    db.execute(change)
+                for apply in (False, True):
+                    report = reconcile(self.destination, self.database, apply=apply)
+                    self.assertEqual(report["conflicts"], ["restore_connection_checks"])
+                    self.assertEqual(report["authorization"], "isolated")
+                with self.assertRaisesRegex(ValueError, "isolated"):
+                    require_released(staged.path)
+        self.assertEqual(self.database.read_bytes(), baseline)
+
+    def test_same_schema_restore_compares_existing_checks_without_regenerating_them(self):
+        self.legacy_verified_password()
+        self.prepare()
+        self.assertEqual(reconcile(self.destination, self.database, apply=True)["authorization"], "released")
+        current = self.destination / self.database.name
+        copy = self.source.parent / "same-version"
+        stage_restore(
+            backup_state(self.destination), copy, self.destination / "backup-key", upgrade_schema=True
+        )
+        self.assertEqual(reconcile(copy, current)["conflicts"], [])
+        with StateRepository(copy / self.database.name).db(write=True) as db:
+            self.assertEqual(db.execute("DELETE FROM restore_connection_checks").rowcount, 1)
+        report = reconcile(copy, current, apply=True)
+        self.assertEqual(report["conflicts"], ["restore_connection_checks"])
+        self.assertEqual(report["authorization"], "isolated")
 
     def test_live_and_unsafe_paths_rejected_before_backup(self):
         with instance_locks(self.database):

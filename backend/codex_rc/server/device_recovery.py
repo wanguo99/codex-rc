@@ -20,11 +20,53 @@ def read(db, owner, target):
     return db.execute("SELECT * FROM target_recovery WHERE " + SCOPE, scope(owner, target)).fetchone()
 
 
+# Use the same selection when staging and when checking the isolated copy
+# before release. Legacy timestamps alone cannot identify the verified account.
+IMPORT_CHECK_CANDIDATES = """
+        SELECT DISTINCT b.workspace_id,b.user_id,b.target_id FROM approved_bindings b
+        JOIN target_grants g USING(workspace_id,user_id,target_id)
+        LEFT JOIN target_recovery r USING(workspace_id,user_id,target_id)
+        LEFT JOIN target_passwords p USING(workspace_id,user_id,target_id)
+        LEFT JOIN target_credentials k USING(workspace_id,user_id,target_id)
+        WHERE b.enabled=1 AND g.role='owner'
+          AND EXISTS (SELECT 1 FROM connection_attempts a
+                      WHERE a.target_id=b.target_id AND a.verified_at IS NOT NULL)
+          AND (p.revision IS NOT NULL OR k.kind='dedicated')
+          AND NOT COALESCE(r.policy='enabled' AND length(r.binding_digest)=64
+              AND r.operation_id=(SELECT operation_id FROM connection_attempts
+                  WHERE target_id=b.target_id ORDER BY created_at DESC,rowid DESC LIMIT 1)
+              AND ((r.password_revision=p.revision AND r.key_revision IS NULL)
+              OR (k.kind='dedicated' AND r.key_revision=k.revision AND r.password_revision IS NULL)),0)"""
+
+
+def stage_import_checks(db):
+    """Only an offline schema upgrade creates this checkpoint in its isolated copy."""
+    db.execute("""CREATE TABLE IF NOT EXISTS restore_connection_checks (
+        workspace_id TEXT NOT NULL,user_id TEXT NOT NULL,target_id TEXT NOT NULL,
+        PRIMARY KEY(workspace_id,user_id,target_id))""")
+    db.execute("INSERT OR IGNORE INTO restore_connection_checks " + IMPORT_CHECK_CANDIDATES)
+
+
+def has_import_checks(db):
+    sql = "SELECT 1 FROM sqlite_master WHERE type='table' AND name='restore_connection_checks'"
+    return db.execute(sql).fetchone() is not None
+
+
+def import_pending(db, owner, target):
+    if not has_import_checks(db):
+        return False
+    return bool(
+        db.execute("SELECT 1 FROM restore_connection_checks WHERE " + SCOPE, scope(owner, target)).fetchone()
+    )
+
+
 async def digest(entry, binding_id):
     epoch = entry.manager.epoch
+    probe = entry.usage.identity_probe()
     identity = await Usage.read_identity(entry.rpc, fresh=True, allow_accountless=True)
     if not identity or epoch != entry.manager.epoch:
         raise Conflict("无法核验 Codex 账号。")
+    entry.usage.bind_account(epoch, identity, probe)
     return hashlib.sha256(json.dumps([binding_id, identity]).encode()).hexdigest()
 
 

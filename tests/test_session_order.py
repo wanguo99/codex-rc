@@ -216,9 +216,13 @@ class SessionOrderTests(CatalogFixture):
         a, b = self.ids
         await self.save((a, {T: 0}), (b, {T: 1}))
         self.wires["beta"].account_id = "other-synthetic-account"
-        self.runtime.active[b].usage.cache.clear()
+        entry = self.runtime.active[b]
+        entry.usage.cache.clear()
         await self.reject(self.request((a, {T: 1}), (b, {T: 0})))
+        self.assertFalse(entry.manager.connected)
+        await self.reconnect_account(b, "other-synthetic-account")
         changed = await self.read(b)
+        self.assertNotEqual(changed["epoch"], self.views[b]["epoch"])
         self.assertNotEqual(changed["scope"], self.views[b]["scope"])
         self.assertFalse(changed.get("manualRanks"))
         self.assertEqual(changed["data"]["manualOrder"], [])

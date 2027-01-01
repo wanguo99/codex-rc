@@ -408,6 +408,35 @@ class CatalogControlTests(CatalogFixture):
             )
         )
 
+    async def test_first_identity_loads_preferences_but_an_account_change_retires_the_epoch(self):
+        target = self.ids[0]
+        base = f"/api/v2/targets/{target}"
+        view = base + "/preferences"
+        wire = self.wires["alpha"]
+        entry = self.runtime.active[target]
+        epoch = entry.manager.epoch
+        wire.account_type = None
+        initial = (await self.a.get(view)).json()
+        self.assertFalse(initial["writable"])
+        self.assertIsNone(initial["scope"])
+        wire.account_type = "chatgpt"
+        entry.usage.cache.clear()
+        current = (await self.a.get(view)).json()
+        self.assertTrue(current["writable"])
+        self.assertTrue(current["scope"])
+        self.assertEqual(current["epoch"], epoch)
+        self.assertEqual(current["revision"], 0)
+        self.assertEqual(current["data"], {"pins": [], "manualOrder": [], "seen": {}})
+        wire.account_id = "other-account"
+        entry.usage.cache.clear()
+        changed = await self.a.get(view)
+        self.assertEqual(changed.status_code, 409, changed.text)
+        self.assertNotIn("data", changed.json())
+        self.assertNotEqual(entry.manager.epoch, epoch)
+        self.assertFalse(entry.manager.connected)
+        with self.runtime.registry.repo.db() as db:
+            self.assertIsNone(db.execute("SELECT 1 FROM central_preferences").fetchone())
+
     async def test_preferences_cas_target_account_and_revocation(self):
         alpha, beta = self.ids
         paths = [f"/api/v2/targets/{target}/preferences" for target in self.ids]
@@ -453,12 +482,17 @@ class CatalogControlTests(CatalogFixture):
         self.assertEqual((await self.a.patch(paths[0], json=invalid)).status_code, 409)
         self.wires["alpha"].account_id = "other-synthetic-account"
         entry.usage.cache.clear()
+        self.assertEqual((await self.a.get(paths[0])).status_code, 409)
+        self.assertFalse(entry.manager.connected)
+        await self.reconnect_account(alpha, "other-synthetic-account")
         changed = (await self.a.get(paths[0])).json()
+        self.assertNotEqual(changed["epoch"], saved["epoch"])
         self.assertNotEqual(changed["scope"], saved["scope"])
         self.assertEqual(changed["data"]["pins"], [])
         self.assertEqual((await self.a.patch(paths[0], json={**body, "revision": 1})).status_code, 409)
-        self.wires["alpha"].account_id = "fixture-account"
-        entry.usage.cache.clear()
+        entry = await self.reconnect_account(alpha, "fixture-account")
+        self.assertEqual((await self.a.patch(paths[0], json={**body, "revision": 1})).status_code, 409)
+        body["connectionEpoch"] = entry.manager.epoch
         self.assertEqual((await self.a.patch(paths[0], json={**body, "revision": 1})).status_code, 200)
         with self.runtime.registry.repo.db() as db:
             stored = db.execute("SELECT data FROM central_preferences WHERE target_id=?", (alpha,)).fetchone()

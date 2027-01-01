@@ -153,10 +153,9 @@ export class ApiV2Adapter implements WorkspaceAdapter, IdentityPort {
   async identity(signal: AbortSignal): Promise<AuthState> {
     // Serialize the initial Set-Cookie across same-origin pages. All later
     // login decisions are independently serialized in the database.
-    const read = () => get<Schema<'SessionView'>>('/auth/session', signal)
+    const read = () => request<Schema<'SessionView'>>('/api/v2/auth/session', undefined, 'GET', signal, false)
     const value = await navigator.locks.request('codex-rc.browser', { signal }, read)
     signal.throwIfAborted()
-    detectReplacement(value.authenticated ? (value.deviceId ?? undefined) : undefined)
     const identity =
       value.authenticated === true &&
       typeof value.user?.id === 'string' &&
@@ -172,6 +171,8 @@ export class ApiV2Adapter implements WorkspaceAdapter, IdentityPort {
             generation: 0,
           }
         : null
+    if (value.authenticated !== false && !identity) throw new Error('暂时无法核验登录')
+    detectReplacement(identity?.deviceId)
     return {
       authenticated: value.authenticated,
       mustChangePassword: !!value.mustChangePassword,

@@ -2540,3 +2540,285 @@ test('target read scheduling reserves interactive capacity, releases on cancel a
   release()
   three()
 })
+
+test('INT-035: queue live invalidations during recovery and resume only current bindings', async (t) => {
+  const scope = effectScope()
+  t.after(() => scope.stop())
+  const ready = ref(false)
+  const versions = ref({ east: { epoch: east.epoch, revision: 2 }, west: { epoch: west.epoch, revision: 3 } })
+  const reads = []
+  const interactions = scope.run(() =>
+    useSessionInteractions({
+      pending: ref([]),
+      versions,
+      appearance: ref(defaults()),
+      environments: ref([east, west].map((env) => ({ ...env, manageable: true, connection: 'online' }))),
+      identityCurrent: (signal) => !signal?.aborted,
+      writeReady: () => ready.value,
+      readPendingIndex: async (env) => {
+        reads.push(env.target)
+        return { ...env, revision: 2, complete: true, items: [] }
+      },
+    }),
+  )
+  interactions.queuePendingRefresh(west)
+  interactions.queuePendingRefresh(east)
+  interactions.queuePendingRefresh(east)
+  await nextTick()
+  assert.deepEqual(reads, [])
+  versions.value.west.epoch = 'replacement'
+  ready.value = true
+  await nextTick()
+  assert.deepEqual(reads, ['east'])
+})
+
+for (const action of ['drag', 'keyboard move awaiting a read receipt']) {
+  test('session order: first account confirmation cancels an in-flight temporary ' + action, async (t) => {
+    const gate = Promise.withResolvers()
+    let temporary = true
+    const { r, prefs, writes, row } = await reorderFixture(t, {
+      readPreferences: async (v) =>
+        preferenceView(
+          v,
+          temporary && v.target === 'west' ? { writable: false, temporary: true, scope: null } : {},
+        ),
+      async writePreferences(view, data) {
+        await gate.promise
+        return { ...view, data, revision: view.revision + 1 }
+      },
+    })
+    const source = row(west, 'same')
+    const pointer = { isPrimary: true, pointerId: 42, clientY: 10 }
+    let mark
+    if (action === 'drag') {
+      r.startDrag(source, pointer)
+      r.moveDrag(pointer, { target: { dataset: { sessionKey: rowKey(row(east, 'same')) } }, place() {} })
+      assert.ok(r.drag.value?.target)
+    } else {
+      mark = prefs.change(east, (data) => {
+        data.seen.same = 'a'.repeat(24)
+      })
+      r.move(source, -1)
+      assert.equal(r.reorderable(source), false)
+    }
+    assert.deepEqual(writes, [])
+    temporary = false
+    await prefs.pull(west, 2)
+    assert.ok(prefs.accountScope(west))
+    if (action === 'drag') r.endDrag(pointer)
+    gate.resolve()
+    await mark
+    await new Promise(setImmediate)
+    assert.deepEqual(writes, [])
+    r.move(row(west, 'same'), -1)
+    await new Promise(setImmediate)
+    assert.equal(writes.length, 1)
+    assert.equal(writes[0][1][0][0], 'west')
+  })
+}
+
+test('session order: retiring a verified account rejects a late read from its old epoch', async (t) => {
+  const held = Promise.withResolvers()
+  const replacement = { ...west, epoch: 'replacement' }
+  let delayed = false
+  const prefs = await scopedPreferences(t, {
+    async readPreferences(scope) {
+      if (delayed && scope.epoch === west.epoch) await held.promise
+      const fresh = scope.epoch === replacement.epoch
+      return preferenceView(scope, {
+        scope: fresh ? 'next' : 'prior',
+        data: { ...emptyOrganization(), pins: [fresh ? 'current' : 'retired'] },
+      })
+    },
+    writePreferences: assert.fail,
+    writeSessionOrder: assert.fail,
+  })
+  await prefs.pull(west)
+  assert.deepEqual(prefs.data(west).pins, ['retired'])
+  delayed = true
+  const late = prefs.pull(west, 2)
+  prefs.prune([replacement])
+  await prefs.pull(replacement)
+  held.resolve()
+  await late
+  assert.equal(prefs.loaded(west), false)
+  assert.equal(prefs.editable(west), false)
+  assert.equal(prefs.accountScope(replacement), 'next')
+  assert.deepEqual(prefs.data(replacement).pins, ['current'])
+})
+
+for (const scenario of ['missing', 'duplicate', 'failed read', 'busy', 'changed during read']) {
+  test(
+    'session order: invalid ranks reconcile each participating catalog revision once: ' + scenario,
+    async (t) => {
+      const reads = []
+      const writes = []
+      const gate = Promise.withResolvers()
+      const started = Promise.withResolvers()
+      const prefs = await scopedPreferences(t, {
+        async readPreferences(scope) {
+          reads.push(scope.target)
+          if (writes.length && reads.length === 2 && scope.target === 'west') {
+            if (scenario === 'failed read') throw new Error('重新读取失败')
+            if (scenario === 'changed during read') {
+              started.resolve()
+              await gate.promise
+            }
+          }
+          return preferenceView(scope, { manualRanks: { same: scope.target === 'west' ? 8 : 9 } })
+        },
+        async writeSessionOrder(pinned, order) {
+          writes.push(Array.from(order.keys(), (v) => v.target))
+          if (scenario === 'busy') await gate.promise
+          return Array.from(order, ([v, positions]) => ({
+            ...v,
+            revision: v.revision + 1,
+            manualRanks: v.target === 'east' ? positions : scenario === 'duplicate' ? { same: 0 } : {},
+          }))
+        },
+      })
+      const load = (revision = 4) => Promise.all([prefs.pull(east, 3), prefs.pull(west, revision)])
+      await load()
+      reads.length = 0
+      const rows = [east, west].map((v) => ({ ...v, threadId: 'same' }))
+      const saved = prefs.reorder(rows)
+      if (scenario === 'busy') {
+        await load(5)
+        assert.deepEqual(reads, [])
+      }
+      if (scenario === 'changed during read') {
+        await started.promise
+        await load(5)
+        await load(6)
+      }
+      gate.resolve()
+      assert.equal(await saved, false)
+      await new Promise(setImmediate)
+      assert.deepEqual(
+        reads,
+        scenario === 'changed during read' ? ['east', 'west', 'west'] : ['east', 'west'],
+      )
+      assert.match(prefs.notices.value[scopeKey(east)], /会话排序结果不完整/)
+      assert.deepEqual(rows.map(prefs.manualRank), [9, 8])
+      const revision = scenario === 'busy' ? 5 : scenario === 'changed during read' ? 6 : 4
+      reads.length = 0
+      await load(revision)
+      assert.deepEqual(reads, scenario === 'failed read' ? ['west'] : [])
+      reads.length = 0
+      await load(revision + 1)
+      await load(revision + 1)
+      assert.deepEqual(reads, ['west'])
+      assert.deepEqual(writes, [['east', 'west']])
+    },
+  )
+}
+
+test('session order: 32 out-of-bounds keyboard moves cause no read or write', async (t) => {
+  const reads = []
+  const { r, s, row, writes, ids } = await reorderFixture(t, {
+    async readPreferences(scope) {
+      reads.push(scope.target)
+      return preferenceView(scope)
+    },
+  })
+  reads.length = 0
+  for (const sort of ['recent', 'manual']) {
+    s.sort.value = sort
+    for (const target of ['', 'east']) {
+      s.targetFilter.value = target
+      await nextTick()
+      const before = ids()
+      const peers = s.reorderPeers.value.get(rowKey(row(east, 'same')))
+      assert.ok(peers.length > 1)
+      for (let i = 0; i < 4; i++) {
+        r.move(peers[0], -1)
+        r.move(peers.at(-1), 1)
+      }
+      await new Promise(setImmediate)
+      assert.deepEqual(ids(), before)
+      assert.equal(s.sort.value, sort)
+      assert.deepEqual(reads, [])
+      assert.deepEqual(writes, [])
+    }
+  }
+  r.move(row(east, 'same'), 1)
+  await new Promise(setImmediate)
+  assert.equal(writes.length, 1)
+})
+
+for (const retired of [false, true]) {
+  test(
+    'preference revisions received during a write are scoped to its epoch, retired=' + retired,
+    async (t) => {
+      const gate = Promise.withResolvers()
+      const reads = []
+      const replacement = { ...east, epoch: 'replacement' }
+      const prefs = await scopedPreferences(t, {
+        async readPreferences(scope) {
+          reads.push(scope.epoch)
+          return preferenceView(scope, { scope: scope.epoch })
+        },
+        async writePreferences(view, data) {
+          await gate.promise
+          return { ...view, revision: view.revision + 1, data }
+        },
+      })
+      await prefs.pull(east, 1)
+      const saved = prefs.change(east, (data) => data.pins.push('pin2'))
+      await prefs.pull(east, 2)
+      await prefs.pull(east, 3)
+      assert.deepEqual(reads, ['first'])
+      if (retired) {
+        prefs.prune([replacement])
+        await prefs.pull(replacement, 1)
+      }
+      gate.resolve()
+      assert.equal(await saved, !retired)
+      const scope = retired ? replacement : east
+      await prefs.pull(scope, retired ? 1 : 3)
+      assert.deepEqual(reads, ['first', scope.epoch])
+      assert.equal(prefs.accountScope(scope), scope.epoch)
+      assert.equal(prefs.loaded(east), !retired)
+    },
+  )
+}
+
+test('INT-003: a revision refresh keeps the original explicit page deadline, not a new 12 s window', async (t) => {
+  const s = state(t)
+  const initial = page(east, [thread('item', 1)], { nextCursor: 'more' })
+  s.catalog.value = [ready(initial)]
+  const requests = []
+  const p = s.scope.run(() =>
+    useSessionPagination({
+      ...s,
+      readCatalogPage(scope, query, cursor, signal) {
+        return new Promise((resolve, reject) => {
+          signal.addEventListener('abort', () => reject(signal.reason), { once: true })
+          requests.push({ cursor, signal })
+        })
+      },
+      identityCurrent: (signal) => !signal?.aborted,
+      refreshInProgress: () => false,
+      denyTarget: () => assert.fail('unexpected denial'),
+      report: (e) => assert.fail(e.message),
+    }),
+  )
+  const deadline = new AbortController()
+  const first = p.loadMore(initial, deadline.signal)
+  p.pausePaginationForRefresh()
+  await first
+  assert.equal(p.pageError(initial), undefined)
+  const parent = new AbortController()
+  const second = p.readContinuation(initial, {}, 'more', parent.signal, 2)
+  deadline.abort(new DOMException('page timed out', 'TimeoutError'))
+  assert.equal(await second, undefined)
+  assert.equal(parent.signal.aborted, false)
+  assert.equal(p.pageError(initial), '会话加载超时，请重试')
+  assert.equal(p.pageError({ ...initial, nextCursor: 'replacement' }), undefined)
+  assert.deepEqual(
+    requests.map((r) => r.cursor),
+    ['more', 'more'],
+  )
+  p.clearDepths()
+  assert.equal(p.pageError(initial), undefined)
+})

@@ -378,6 +378,18 @@ class CatalogFixture(unittest.IsolatedAsyncioTestCase):
             origin,
         )
 
+    async def reconnect_account(self, target, account_id):
+        """Explicit login on a new synthetic transport after a native account switch."""
+        await self.runtime.stop(target)
+        body = dict(method="password", password="fixture", operationId=str(uuid4()))
+        response = await self.a.post(f"/api/v2/targets/{target}/connect", json=body)
+        self.assertEqual(response.status_code, 202, response.text)
+        entry = self.runtime.active[target]
+        entry.rpc.transport.account_id = account_id
+        await asyncio.wait_for(entry.verification_done.wait(), 3)
+        self.assertTrue(entry.online)
+        return entry
+
     async def setup_catalog(self, config, origin, owner_hash="hash"):
         self.origin = origin
         app = self.app = create_app(config)

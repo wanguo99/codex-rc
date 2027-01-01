@@ -1,5 +1,9 @@
 # Codex RC 优化重构开发工作计划
 
+## 2027-01-01 主线原版与联调 017
+
+统一规则已独立推送至 `8e1e7347`。原版六项 P1 修复为 `7f3838dd`。本轮另核对旧库升级后的连接证明、首次账号确认、损坏批次和多端读取。产品提交 `6eb027aac6aace19ab621517431d1b9f2eadbc3e` 已推送，原版单文件构建及隔离联调通过。[构建回执](progress/integration-fixes.md#构建回执及发布状态)与[逐项证据](progress/integration-fixes.md)按原报及主线专项分列。当前账号未通过 7002 统一发布入口的账号校验，本次未切换线上服务。
+
 ## 2026-12-29 前端开发分支同步 BUILD-16
 
 前端分支已从 `5bfac26d` 同步到 `e31dde22`，启用 Python 搭配 `frontend/` 或 `rust-frontend/` 的两个配置。开发入口、证据路径和选择器负例见[双前端构建](progress/frontend-fe13-build16.md)。[独立验收](progress/frontend-fe13-acceptance.md#matrix16-recheck)从 `0a2e3791` 开始复核。发布工作流仍固定原版，未改部署或其他分支。

@@ -157,6 +157,8 @@ export function useSessionInteractions(options: Options) {
       (!versions.value || versions.value[row.target]?.epoch === row.epoch)
     )
   }
+  const indexFor = ({ target, epoch }: EnvironmentScope) =>
+    pending.value.find((item) => item.target === target && item.epoch === epoch)
   function interactionStatus(scope: SessionRef): RequestScopeStatus {
     const env = environments.value.find(({ target }) => target === scope.target)
     const version = versions.value?.[scope.target]
@@ -167,7 +169,7 @@ export function useSessionInteractions(options: Options) {
       (version && version.epoch !== scope.epoch)
     )
       return 'gone'
-    const index = pending.value.find(({ target, epoch }) => target === scope.target && epoch === scope.epoch)
+    const index = indexFor(scope)
     if (!interactionConnected(scope) || !writeReady() || !index?.complete) return 'waiting'
     return index.items.some(({ threadId }) => threadId === scope.threadId) ? 'ready' : 'done'
   }
@@ -323,9 +325,9 @@ export function useSessionInteractions(options: Options) {
   }
   const responses = reactive(new Map<string, ResponseState>())
   // Only a terminal receipt for this exact submission can release its lock.
-  function resolveInteraction(result: CommandRecord) {
+  function resolveInteraction(result: CommandRecord, subject: SessionRef) {
     for (const [key, state] of responses) {
-      if (state.operationId !== result.id) continue
+      if (state.operationId !== result.id || rowKey(state.scope) !== rowKey(subject)) continue
       if (result.state === 'confirmed') state.state = 'confirmed'
       else if (result.state === 'rejected' || (result.state === 'unknown' && result.reviewed)) {
         responses.delete(key)
@@ -340,7 +342,7 @@ export function useSessionInteractions(options: Options) {
   const responseState = (scope: SessionRef, key: string) => responses.get(interactionKey(scope, key))?.state
   const snapshots = createInteractionSnapshotReads((scope) => {
     if (interactionStatus(scope) !== 'ready') return null
-    const index = pending.value.find(({ target, epoch }) => target === scope.target && epoch === scope.epoch)
+    const index = indexFor(scope)
     const row = index?.items.find(({ threadId }) => threadId === scope.threadId)
     return row
       ? JSON.stringify([
@@ -351,26 +353,21 @@ export function useSessionInteractions(options: Options) {
         ])
       : null
   }, verifyInteraction)
-  watch(pending, (indices) => {
-    for (const [key, { scope, request }] of drafts) {
-      const index = indices.find(({ target, epoch }) => target === scope.target && epoch === scope.epoch)
-      if (
-        !index ||
-        (index.complete &&
-          !index.items.some(
-            (item) => item.threadId === scope.threadId && item.pendingKeys.includes(request.key),
-          ))
+  watch(pending, () => {
+    function retained(scope: SessionRef, key: string, keepMissing: boolean) {
+      const index = indexFor(scope)
+      if (!index) return keepMissing
+      return (
+        !index.complete ||
+        index.items.some((item) => item.threadId === scope.threadId && item.pendingKeys.includes(key))
       )
-        drafts.delete(key)
     }
-    for (const [key, { scope, request }] of responses) {
-      const index = indices.find(({ target, epoch }) => target === scope.target && epoch === scope.epoch)
-      if (
-        index?.complete &&
-        !index.items.some((item) => item.threadId === scope.threadId && item.pendingKeys.includes(request))
-      )
-        responses.delete(key)
-    }
+    // Only a complete index can settle a response lock. Drafts can also
+    // be discarded when their target disappears.
+    for (const [key, { scope, request }] of drafts)
+      if (!retained(scope, request.key, false)) drafts.delete(key)
+    for (const [key, { scope, request }] of responses)
+      if (!retained(scope, request, true)) responses.delete(key)
   })
 
   function recordCheck(read: PendingRead, retrying = false) {
@@ -384,7 +381,7 @@ export function useSessionInteractions(options: Options) {
     if (failures) {
       // A failed read does not resolve any request. Preserve its red dot and
       // draft but close the submission gate until a complete index arrives.
-      const last = pending.value.find((item) => item.target === scope.target && item.epoch === scope.epoch)
+      const last = indexFor(scope)
       if (last) last.complete = false
       if (retrying) notice = prior?.notice ?? ''
       else if (failures >= 2) notice = workspaceReadReason(error)
@@ -442,10 +439,14 @@ export function useSessionInteractions(options: Options) {
       interactionConnected(scope)
     )
   }
+  // A navigation can interrupt foreground reads before pagehide. Leave WSS
+  // invalidations queued until this document has verified its connection.
+  watch(writeReady, pumpPendingReads)
   // Refresh the first invalidated target promptly and share a bounded read
   // rate across all targets during a burst of native control events.
   function pumpPendingReads() {
     if (
+      !writeReady() ||
       globalThis.document?.visibilityState === 'hidden' ||
       pendingTimer !== undefined ||
       !queuedPending.size
@@ -465,14 +466,8 @@ export function useSessionInteractions(options: Options) {
       queuedPending.delete(target)
       if (!identityCurrent() || !interactionConnected(scope)) continue
       const version = versions.value?.[target]
-      if (
-        version &&
-        pending.value.some(
-          (p) =>
-            p.target === target && p.epoch === scope.epoch && p.complete && p.revision >= version.revision,
-        )
-      )
-        continue
+      const current = indexFor(scope)
+      if (version && current?.complete && current.revision >= version.revision) continue
       nextPendingRead = performance.now() + LIVE_PENDING_REFRESH_MS
       void refreshChangedPending(scope)
       pumpPendingReads()
@@ -517,7 +512,7 @@ export function useSessionInteractions(options: Options) {
     )
       return
     if (index && (index.target !== target || index.epoch !== epoch)) return
-    const previous = pending.value.find((item) => item.target === target && item.epoch === epoch)
+    const previous = indexFor(read.scope)
     let accepted: PendingIndexSnapshot | undefined
     if (index?.complete) {
       // A late history page can reuse the complete index already published

@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { watch, ref, useId, nextTick, defineAsyncComponent } from 'vue'
+import { watch, ref, useId, useTemplateRef, nextTick, defineAsyncComponent } from 'vue'
+import { restoreLostFocus } from './dialogFocus'
 import { sshTerminalEnabled } from './adapters/deployment'
 import { CHAT_WIDTH, defaults, STATUS_FIELDS, type Appearance, type StatusField } from './appearance'
 import type { useServiceUpdates } from './workspace/serviceUpdates'
@@ -62,10 +63,13 @@ watch(
   },
   { deep: true, flush: 'sync' },
 )
-async function saveSettings() {
+const saveButton = useTemplateRef<HTMLButtonElement>('saveButton')
+async function saveSettings(event: MouseEvent) {
+  const keyboard = !event.detail && event.currentTarget === document.activeElement
   saved.value = false
   const revision = edits
   saved.value = (await props.save(value.value)) && revision === edits
+  if (keyboard && saved.value) restoreLostFocus(() => saveButton.value?.focus({ preventScroll: true }))
 }
 const labels: Record<StatusField, string> = {
   model: '模型',
@@ -308,7 +312,7 @@ function move(key: StatusField, delta: number) {
     <div v-show="active !== '更新'" class="appearance-actions">
       <button class="outline" @click="value = defaults()">恢复默认</button>
       <span v-if="saved" role="status" class="toast">已保存</span>
-      <button class="primary" :disabled="saving" @click="saveSettings">保存设置</button>
+      <button ref="saveButton" class="primary" :disabled="saving" @click="saveSettings">保存设置</button>
     </div>
   </div>
 </template>

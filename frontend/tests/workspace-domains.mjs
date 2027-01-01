@@ -3,6 +3,7 @@
 // deliberately stateful coverage (including all operation reconciliation).
 // Run an individual domain with node --test tests/workspace/terminal.mjs.
 // Static imports preserve registration order in the combined TAP report.
+import './workspace/account-recovery.mjs'
 import './workspace/personal-sync.mjs'
 import './workspace/session-menu.mjs'
 import './workspace/catalog-refresh.mjs'

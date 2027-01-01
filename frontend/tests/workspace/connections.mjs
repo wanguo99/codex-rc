@@ -785,3 +785,36 @@ test('connections: plan tool settings require fresh confirmation for the display
     assert.deepEqual(lifecycleWrites, [])
   })
 })
+
+test('INT-016: an imported connection without proof stays offline until the owner reconnects', () =>
+  loggedIn(async ({ page, controls, targets }) => {
+    let attempts = 0
+    targets.find((item) => item.id === 'west').lastVerifiedAt = 1700000000
+    controls.setTargetConnection('west', 'offline')
+    await assertAccountConnection(page, 'online')
+    await page.route('**/targets/west/status', (route) =>
+      route.fulfill({
+        json: {
+          targetId: 'west',
+          state: 'offline',
+          manuallyDisconnected: false,
+          errorCode: 'import_verification_required',
+          binding: { linuxUser: 'fixture', address: '192.0.2.42', port: 22 },
+        },
+      }),
+    )
+    await page.route('**/targets/west/connect', (route) => {
+      attempts++
+      return route.abort()
+    })
+    await page.getByRole('button', { name: '连接管理', exact: true }).click()
+    const text = '导入后需验证此连接'
+    const row = page.locator('[data-environment-id="west"]')
+    await row.getByText(text, { exact: true }).waitFor({ timeout: 5000 })
+    await row.getByRole('button', { name: '详情', exact: true }).click()
+    await page
+      .getByRole('dialog', { name: '连接详情' })
+      .getByText(text, { exact: true })
+      .waitFor({ timeout: 5000 })
+    assert.equal(attempts, 0)
+  }))

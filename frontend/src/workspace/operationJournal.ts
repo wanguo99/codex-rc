@@ -107,11 +107,13 @@ export function useOperationJournal(identity: IdentityContext, kind: 'command' |
     recent.value = recent.value.filter((item) => !matches(subject, id)(item))
     removeWaiting(subject, id)
   }
+  const pendingEntry = (subject: SessionLink, id: string) => pending.value.find(matches(subject, id))
+  const recorded = (subject: SessionLink, id: string) => recent.value.find(matches(subject, id))
   function known(subject: SessionLink, id: string) {
-    return waiting.value.find(matches(subject, id)) ?? recent.value.find(matches(subject, id))
+    return waiting.value.find(matches(subject, id)) ?? recorded(subject, id)
   }
   function record(subject: SessionLink, result: CommandRecord, action?: string) {
-    const previous = recent.value.find(matches(subject, result.id))
+    const previous = recorded(subject, result.id)
     const origin = known(subject, result.id)
     const expected = origin?.action ?? action
     // Locally synthesized states can omit the action. A supplied action,
@@ -148,6 +150,8 @@ export function useOperationJournal(identity: IdentityContext, kind: 'command' |
     record,
     discard,
     knows,
+    pendingEntry,
+    recorded,
     pendingFor,
     recordedFor,
     exceedsLimit,
