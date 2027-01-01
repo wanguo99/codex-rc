@@ -17,6 +17,10 @@ class BatchTests(unittest.TestCase):
         for branch, path, expected in [
             ("main", "frontend/src/a.ts", "AC"),
             ("main", "backend/server.py", "AB"),
+            ("main", "rust-frontend/src/view.ts", "BD"),
+            ("main", "rust/src/main.rs", "CD"),
+            (batch.INT, "rust-frontend/package-lock.json", "BD"),
+            (batch.INT, "rust/Cargo.lock", "CD"),
             (batch.FE, "rust-frontend/package-lock.json", "BD"),
             (batch.BE, "rust/Cargo.toml", "CD"),
             (batch.FE, "scripts/frontend_acceptance/pair.py", "BD"),

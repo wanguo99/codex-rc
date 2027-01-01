@@ -74,6 +74,7 @@ PROFILES = {
     "C": "config-rust-backend-origin-frontend",
     "D": "config-rust-backend-rust-frontend",
 }
+TRIAL_PROFILES = tuple(PROFILES[group] + ".toml" for group in "BCD")
 LEGACY_JOB = "scripts/container-job.sh"
 DEVTOOL_LAYOUT = (
     "scripts/build/web-tests.sh",
@@ -191,13 +192,18 @@ def layout(root, version, files):
     def auxiliary(name):
         return name.split("/", 1)[0] not in SOURCES and name != "versions.json"
 
-    expected = {p: v for p, v in tracked(root, version["framework"]["commit"]) if auxiliary(p)}
+    # A trial only admits the pinned backend at rust-backend/. A stray rust/
+    # in the assembled files still counts as an unexpected auxiliary input.
+    expected = {
+        p: v
+        for p, v in tracked(root, version["framework"]["commit"])
+        if auxiliary(p) and not p.startswith("rust/")
+    }
     for side, paths in version["fixtures"].items():
         commit = version["sources"]["rust-" + side]["commit"]
         for name, pair in tracked(root, commit, *paths):
             expected["integration/sources/" + side + "/" + name] = pair
-    for profile in list(PROFILES.values())[1:]:
-        file = profile + ".toml"
+    for file in TRIAL_PROFILES:
         expected["configs/build/" + file] = expected["tests/build/profiles/" + file]
     require(set(filter(auxiliary, files)) == set(expected), "Unexpected or missing matrix input")
     names = list(expected)
@@ -254,6 +260,22 @@ def describe(root, original=False, pins=None):
     )
 
 
+def checkout_framework(root, framework):
+    """Check out a fresh trial with its profile templates and no native Rust trees."""
+    # Retain a complete index, including tracked files absent from the trial.
+    # Extract the selected trees below with exclusive creates, never overlays.
+    git(root, "update-ref", "--no-deref", "HEAD", framework)
+    git(root, "read-tree", framework)
+    reserved = ("rust", "rust-frontend", *("configs/build/" + file for file in TRIAL_PROFILES))
+    git(root, "restore", "--worktree", "--", ".", *(":(exclude,literal)" + p for p in reserved))
+    for file in TRIAL_PROFILES:
+        with (
+            (root / "tests/build/profiles" / file).open("rb") as src,
+            (root / "configs/build" / file).open("xb") as out,
+        ):
+            shutil.copyfileobj(src, out)
+
+
 def prepare(destination, original=False, overrides=None):
     pins, locations = mapping(original, overrides)
     root = Path(os.path.abspath(destination))
@@ -295,7 +317,7 @@ def prepare(destination, original=False, overrides=None):
         framework,
         *(f"{sha}:refs/matrix/{branch}" for branch, sha in pins.items()),
     )
-    git(root, "checkout", "--quiet", "--detach", framework)
+    checkout_framework(root, framework)
     # Preserve the exact main subtrees, including its original tests, even if framework tests changed.
     git(root, "restore", "--source=" + pins["main"], "--worktree", "--", "frontend", "backend")
     fixtures = matrix_fixtures(root, pins, original)
@@ -304,13 +326,6 @@ def prepare(destination, original=False, overrides=None):
         sha = pins[branch]
         extract(root, sha + ":" + path, root / ("rust-" + name))
         extract(root, sha, root / "integration/sources" / name, fixtures[name])
-    for profile in list(PROFILES.values())[1:]:
-        file = profile + ".toml"
-        with (
-            (root / "tests/build/profiles" / file).open("rb") as src,
-            (root / "configs/build" / file).open("xb") as out,
-        ):
-            shutil.copyfileobj(src, out)
     versions = describe(root, original, overrides)
     versions.update(batch=uuid.uuid4().hex, preparedAt=datetime.now(timezone.utc).isoformat())
     write(root / "versions.json", versions)

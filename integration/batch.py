@@ -72,10 +72,10 @@ def groups(branch, path):
         return "BD"
     if branch == BE:
         return "CD"
-    if branch == "main" and path.startswith("frontend/"):
-        return "AC"
-    if branch == "main" and path.startswith("backend/"):
-        return "AB"
+    if branch in ("main", INT):
+        return {"frontend": "AC", "backend": "AB", "rust-frontend": "BD", "rust": "CD"}.get(
+            path.partition("/")[0], "ABCD"
+        )
     return "ABCD"
 
 
