@@ -48,9 +48,9 @@ class Models(Host):
                 page = int(p.get("cursor", 0))
                 check(0 <= page <= 5, "model page budget exceeded")
                 if page == 5:
-                    return dict(data=[dict(model="tail", displayName=" ")])
+                    return dict(data=[dict(model="tail", displayName=" \x1c\x1f")])
                 rows = [
-                    dict(model=f"fixture-{i}" if i < self.visible else " ")
+                    dict(model=f"fixture-{i}" if i < self.visible else " \x1d\x1e")
                     for i in range(page * 100, (page + 1) * 100)
                 ]
                 return dict(data=rows, nextCursor=str(page + 1))

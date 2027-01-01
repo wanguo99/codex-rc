@@ -40,6 +40,11 @@ pub(crate) mod usage;
 pub use scan::{ScanSource, scan};
 pub(crate) use scope::ThreadScope;
 
+// Match Python str.strip(), including the four ASCII information separators.
+fn whitespace(c: char) -> bool {
+    c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c)
+}
+
 pub fn page(value: &Value) -> Api<(&[Value], Option<String>)> {
     let data = value["data"].as_array().ok_or(NATIVE)?;
     let cursor = if value["nextCursor"].is_null() {

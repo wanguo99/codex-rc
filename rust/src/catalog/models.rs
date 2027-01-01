@@ -52,19 +52,16 @@ pub(crate) async fn list(l: &Live, provider: Option<&str>) -> Api<Vec<Value>> {
 }
 
 fn visible_model(row: &Value) -> Api<Option<Value>> {
+    let blank = |s: &str| s.chars().all(whitespace);
     if !matches!(
         row.get("hidden"),
         None | Some(Value::Null | Value::Bool(false))
-    ) || row["model"].as_str().is_none_or(|s| s.trim().is_empty())
+    ) || row["model"].as_str().is_none_or(blank)
     {
         return Ok(None);
     }
     let mut model: Model = serde_json::from_value(row.clone()).map_err(|_| NATIVE)?;
-    if model
-        .display_name
-        .as_ref()
-        .is_none_or(|s| s.trim().is_empty())
-    {
+    if model.display_name.as_deref().is_none_or(blank) {
         model.display_name = Some(model.model.clone());
     }
     Ok(Some(json!(model)))
@@ -291,6 +288,7 @@ mod tests {
             json!({"model": 42}),
             json!({"model": ""}),
             json!({"model": " \t　"}),
+            json!({"model": "\u{1c}\u{1d}\u{1e}\u{1f}"}),
             json!({"model":"hidden","hidden":true}),
         ] {
             assert_eq!(visible_model(&row).unwrap(), None);
@@ -299,7 +297,7 @@ mod tests {
 
     #[test]
     fn fallback_does_not_rewrite_identifiers_or_disclose_provider_fields() {
-        for name in [Value::Null, json!(""), json!("  "), json!("Label")] {
+        for name in [Value::Null, json!(""), json!(" \u{1f}"), json!("Label")] {
             let row = json!({"model":"m-1", "displayName":name, "private":true});
             let public = visible_model(&row).unwrap().unwrap();
             assert_eq!(public["model"], "m-1");

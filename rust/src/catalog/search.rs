@@ -219,10 +219,6 @@ pub(super) struct Request {
     keywords: bool,
 }
 
-fn whitespace(c: char) -> bool {
-    c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c)
-}
-
 fn nfc(value: &str) -> Cow<'_, str> {
     ComposingNormalizer::new_nfc().normalize(value)
 }
