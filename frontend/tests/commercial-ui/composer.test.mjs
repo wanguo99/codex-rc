@@ -278,6 +278,9 @@ test('a file read cannot reach another selected thread or send a message', async
     })
     await editor.fill('原稿')
     const paneHeight = () => page.locator('.transcript').evaluate((el) => el.clientHeight)
+    // This desktop fixture folds the status strip after the quota and fonts arrive.
+    await page.evaluate(() => document.fonts.ready)
+    await page.getByRole('button', { name: '展开会话状态', exact: true }).waitFor()
     const height = await paneHeight()
     await attachFile(page)
     await page.waitForFunction(() => !!window.finishRead)

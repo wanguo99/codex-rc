@@ -350,6 +350,60 @@ test('appearance: panel focus returns to visible launcher only, including touch,
     { hasTouch: true },
   ))
 
+test('INT-019: keyboard access to a short rail after mobile version and profile dialogs', () =>
+  withWorkspaceFixture(
+    async (ctx) => {
+      const { page, commandWrites } = ctx
+      page.setDefaultTimeout(6000)
+      ctx.updateAttention(false, undefined, false)
+      await loginWorkspace(ctx)
+      const button = (name) => page.getByRole('button', { name, exact: true })
+      const account = page.locator('.rail-footer .account-trigger')
+      const pin = button('固定侧栏')
+      const short = { width: 1025, height: 300 }
+      const visibleFocus = (control) =>
+        control.evaluate((el) => {
+          const r = el.getBoundingClientRect()
+          return (
+            document.activeElement === el &&
+            r.top >= 0 &&
+            r.bottom <= innerHeight &&
+            el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))
+          )
+        })
+      await button('展开导航侧栏').press('Enter')
+      await page.getByTitle('版本信息', { exact: true }).press('Enter')
+      await button('关闭版本信息').waitFor()
+      await page.setViewportSize(short)
+      await page.locator('.workspace:not(.mobile-layout)').waitFor()
+      await button('关闭版本信息').press('Escape')
+      await button('关闭版本信息').waitFor({ state: 'detached' })
+      // The drawer launcher was removed. Do not force focus onto its replacement.
+      assert.equal(await pin.evaluate((el) => el === document.activeElement), false)
+      for (let i = 0; i < 10 && !(await visibleFocus(pin)); i++) await page.keyboard.press('Tab')
+      assert.ok(await visibleFocus(pin))
+
+      await page.setViewportSize({ width: 390, height: 820 })
+      await page.locator('.workspace.mobile-layout').waitFor()
+      await button('展开导航侧栏').press('Enter')
+      await account.press('Enter')
+      await page.getByRole('menuitem', { name: '用户资料', exact: true }).press('Enter')
+      const profile = page.getByRole('dialog', { name: '用户资料', exact: true })
+      await profile.waitFor()
+      await page.setViewportSize(short)
+      await page.locator('.workspace:not(.mobile-layout)').waitFor()
+      await button('关闭用户资料').click()
+      await profile.waitFor({ state: 'detached' })
+      assert.ok(await visibleFocus(account))
+      assert.equal(await page.getByRole('menu').count(), 0)
+      await page.keyboard.press('Shift+Tab')
+      assert.ok(await visibleFocus(pin))
+      assert.deepEqual(await page.evaluate(() => [scrollX, scrollY]), [0, 0])
+      assert.deepEqual(commandWrites, [])
+    },
+    { viewport: { width: 390, height: 820 }, hasTouch: true },
+  ))
+
 test('appearance: closing connections honors a simultaneous focus move away from the original empty-state action', () =>
   loggedIn(async ({ page, controls }) => {
     const button = (name) => page.getByRole('button', { name, exact: true })

@@ -80,7 +80,12 @@ export function batchResults(
   return result.items.map((item, index) => {
     if (typeof item.reviewed !== 'boolean') throw new Error('批量回执不完整。')
     const state = item.state
-    if (state !== 'pending' && state !== 'skipped' && parseOperationState(state) !== state)
+    // Only interaction replies can await confirmation. Only unknown outcomes can be reviewed.
+    if (
+      state === 'awaiting_confirmation' ||
+      (item.reviewed && state !== 'unknown') ||
+      (state !== 'pending' && state !== 'skipped' && parseOperationState(state) !== state)
+    )
       throw new Error('批量回执状态无法核验。')
     return {
       threadId: item.threadId,

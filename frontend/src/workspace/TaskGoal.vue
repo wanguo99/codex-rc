@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { GOAL_LIMIT, goalContent, goalThreadIdle } from '../domain/composer'
+import { GOAL_LIMIT, goalContent, goalLaunchBlock, goalThreadIdle } from '../domain/composer'
 import type { GoalChange, PlanProposal, SessionDetails, ThreadSummary } from '../domain/session'
 import type { CommandRecord } from '../domain/operation'
 import { formatDuration } from '../turnTiming'
@@ -92,13 +92,7 @@ const actions = computed(() => {
 })
 const editing = computed(() => props.draft || change.value === 'create' || change.value === 'edit')
 const choices = computed(() => props.data.creationModes && (props.draft || change.value === 'create'))
-const launchBlock = computed(() => {
-  const t = props.thread
-  if (t.needsAttention || t.pendingCount || t.flags.length) return '请先处理待交互请求。'
-  if (t.status !== 'idle' || t.activeTurnId) return '请等会话空闲后再开始。'
-  if (!t.modeRevision) return '会话模式待核对，暂时只能创建暂停目标。'
-  return ''
-})
+const launchBlock = computed(() => goalLaunchBlock(props.thread))
 const execution = computed(() => {
   const t = props.thread
   if (t.needsAttention || t.pendingCount) return '会话正在等待你的处理。'

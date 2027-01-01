@@ -196,6 +196,9 @@ class BatchLedger:
                 "SELECT * FROM central_batches WHERE target_id=? AND batch_id=?", (target, batch)
             ).fetchone()
             scope.require_owner(row, owner)
+            actor = row["actor_device"]
+            if not isinstance(actor, str) or not actor.strip():
+                raise KeyError("batch")
             # Every ID is reserved, even for skipped members. Join by that
             # key alone so an inconsistent operation cannot look absent.
             members = db.execute(
@@ -213,7 +216,7 @@ class BatchLedger:
                     owner.user_id,
                     scope.account,
                     row["origin_epoch"],
-                    row["actor_device"],
+                    actor,
                     target,
                     batch,
                 ),

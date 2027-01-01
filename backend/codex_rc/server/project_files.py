@@ -232,6 +232,8 @@ def install_project_file_routes(app, connections, require, key):
         size: int = Header(alias="Content-Length", gt=0, le=MAX_PROJECT_FILE_BYTES),
         device: str = Header(alias="X-RC-Device", min_length=1, max_length=128),
     ):
+        """Loss of target authorization during transfer returns 403. Stop the queue and reselect
+        after verification. An unconfirmed transfer must not be replayed automatically."""
         owner = require(request)
         if device != owner.device_id:
             raise SessionRequired("登录身份已变化，请刷新。")
@@ -249,7 +251,13 @@ def install_project_file_routes(app, connections, require, key):
             raise HTTPException(429, "工程文件上传繁忙，请稍后重试。")
 
         def authorize():
-            if connections.reader(owner, target_id) is not entry or manager.epoch != connectionEpoch:
+            # This owner already had access when the upload started. Scope
+            # the conversion to reauthorization, not file-system OSErrors.
+            try:
+                current_entry = connections.reader(owner, target_id)
+            except (PermissionError, KeyError):
+                raise HTTPException(403, "授权已变化，请重新登录。") from None
+            if current_entry is not entry or manager.epoch != connectionEpoch:
                 raise StaleScope("运行环境连接已变化。")
             manager.validate_read(scope)
             current = project_directory_version(key, connections, owner, entry, scope)

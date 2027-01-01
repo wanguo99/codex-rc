@@ -139,8 +139,16 @@ export function createSessionCoordinator(
     return !!value && isCurrent(identity, signal)
   }
 
-  function revalidateRecovery(identity: IdentityContext, signal: AbortSignal) {
+  function revalidateRecovery(
+    identity: IdentityContext,
+    signal: AbortSignal,
+    stage?: 'disconnected-environments',
+  ) {
     if (offlineCheck.value || !isCurrent(identity, signal)) return Promise.resolve(false)
+    // During a service stop, use the existing device-bound environment GET
+    // to detect availability. Its result still needs the full check below
+    // before publication. The phase remains degraded and writes stay blocked.
+    if (stage === 'disconnected-environments') return Promise.resolve(true)
     // Only a meaningful transport disruption needs an independent identity
     // read. Stable business reads never poll /auth/session.
     return phase.value === 'degraded' ? verifySensitive(identity, signal) : Promise.resolve(true)

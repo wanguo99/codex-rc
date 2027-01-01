@@ -327,3 +327,130 @@ test('updates: rejected repeat save clears success and a newer revision requires
     },
     { updates: [] },
   ))
+
+for (const scenario of ['cached', 'empty', 'changed'])
+  test('updates: INT-104 keeps the save rejection through polling, ' + scenario, () =>
+    withWorkspaceFixture(
+      async (ctx) => {
+        const { page } = ctx
+        page.setDefaultTimeout(5000)
+        await page.clock.install()
+        await loginWorkspace(ctx)
+        await page.getByRole('button', { name: '系统设置', exact: true }).press('Enter')
+        const panel = page.getByRole('dialog', { name: '系统设置' })
+        await panel.getByRole('tab', { name: '更新' }).click()
+        const period = panel.getByLabel('版本检测周期')
+        const consent = panel.getByRole('checkbox', { name: /允许服务器/ })
+        const save = panel.getByRole('button', { name: '保存更新策略' })
+        await period.selectOption('weekly')
+        await panel.getByLabel('升级操作').selectOption('auto')
+        await consent.check()
+
+        const path = '**/api/v2/admin/updates'
+        const writes = []
+        const release = Promise.withResolvers()
+        let reads = 0
+        const error = scenario === 'empty' ? null : '旧检查失败'
+        await page.route(path, async (route) => {
+          const request = route.request()
+          const status = { managed: true, configurable: true, state: 'idle', operationId: null, error }
+          if (request.method() === 'GET') {
+            reads++
+            await release.promise
+            return route.fulfill({
+              json: {
+                ...status,
+                ...writes[0].settings,
+                revision: scenario === 'changed' ? 'new-revision' : writes[0].operationId,
+                period: scenario === 'changed' ? 'monthly' : 'weekly',
+              },
+            })
+          }
+          const body = request.postDataJSON()
+          writes.push(body)
+          if (writes.length === 2 || (scenario === 'cached' && writes.length === 3))
+            return route.fulfill({
+              status: 409,
+              json: { detail: writes.length === 2 ? '本次保存被拒' : '再次被拒' },
+            })
+          return route.fulfill({
+            status: 202,
+            json: { ...status, ...body.settings, revision: body.operationId },
+          })
+        })
+        await save.click()
+        const saved = panel.getByText('更新策略已保存')
+        await saved.waitFor()
+        if (error) await panel.getByText(error).waitFor()
+        await consent.check()
+        await save.click()
+        const rejection = panel.getByRole('alert').filter({ hasText: '本次保存被拒' })
+        await rejection.waitFor()
+        const feedback = async () => {
+          await page.evaluate(
+            () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+          )
+          assert.equal(await period.inputValue(), 'weekly')
+          assert.equal(await panel.getByLabel('升级操作').inputValue(), 'auto')
+          assert.equal(await panel.getByLabel('更新通道').inputValue(), 'stable')
+          assert.ok(await consent.isChecked())
+          return {
+            saved: await saved.count(),
+            oldCheck: await panel.getByText('旧检查失败').count(),
+            alerts: await panel.getByRole('alert').allTextContents(),
+          }
+        }
+        const refused = await feedback()
+        await Promise.all([page.waitForRequest(path), page.clock.fastForward(30100)])
+        const during = await feedback()
+        const poll = page.waitForResponse(path)
+        release.resolve()
+        await (await poll).finished()
+        const after = await feedback()
+        const rejected = {
+          saved: 0,
+          oldCheck: 0,
+          alerts: [`本次保存被拒（操作 ID：${writes[1].operationId}）`],
+        }
+        assert.deepEqual(
+          { refused, during, after },
+          {
+            refused: rejected,
+            during: rejected,
+            after: scenario === 'changed' ? { saved: 0, oldCheck: 1, alerts: [] } : rejected,
+          },
+        )
+        assert.equal(writes.length, 2)
+        assert.equal(writes[1].settings.revision, writes[0].operationId)
+        if (scenario === 'changed') {
+          assert.ok(await period.isDisabled())
+          assert.equal(await save.count(), 0)
+          await panel.getByRole('button', { name: '设置已变更，重新读取' }).click()
+          assert.equal(await period.inputValue(), 'monthly')
+          assert.ok(!(await consent.isChecked()))
+          assert.ok(await save.isDisabled())
+          await consent.check()
+          await save.click()
+          await saved.waitFor()
+          assert.equal(writes[2].settings.revision, 'new-revision')
+          assert.equal(writes[2].settings.confirmAutomatic, true)
+        } else {
+          assert.ok(await save.isEnabled())
+          if (scenario === 'cached') {
+            await save.click()
+            await panel.getByRole('alert').filter({ hasText: '再次被拒' }).waitFor()
+            assert.deepEqual(await feedback(), {
+              ...rejected,
+              alerts: [`再次被拒（操作 ID：${writes[2].operationId}）`],
+            })
+            assert.deepEqual(writes[2].settings, writes[1].settings)
+          }
+        }
+        assert.equal(reads, 1)
+        assert.equal(writes.length, scenario === 'empty' ? 2 : 3)
+        assert.ok(writes.every((body) => body.action === 'configure'))
+        assert.equal(new Set(writes.map((body) => body.operationId)).size, writes.length)
+      },
+      { updates: [] },
+    ),
+  )

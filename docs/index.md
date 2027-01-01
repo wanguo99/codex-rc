@@ -21,6 +21,8 @@
 
 - [017 后续整改与决策记录](issues/017-decisions.md)汇总产品规则、分支分工、复验顺序和收录条件。可按编号查阅[60 项未销号问题](issues/017-open-items.md)。
 - [联调工作计划与全量验收方案](progress/frontend-fe13-integration.md)列出四个源码目录的来源、新旧前后端的四组组合、问题复验和收录条件。见[联调 01～10 执行进度](progress/integration.md)。
+- [联调 019 至 023 主线修复与固定候选](progress/main-023.md)记录 Python 和原版工作台的修复、回归结果、单文件摘要及待复验范围。
+
 - [联调 017 主线整改与历次交接](progress/integration-fixes.md)汇总主线修复、公共契约、分支依赖和复验条件。
 - [017～023 最新独立复核](issues/023-handoff.md)包含首败分查、工具缺陷、分组证据、收录建议和后续条件。
 - [023 第一阶段独立交接](acceptance/023/assessment.md)汇总固定候选、问题证据、分步收录建议和待验范围。另见[最新专项](acceptance/023/README.md)及[逐项对照](comparison/023/README.md)。

@@ -7,6 +7,7 @@ import {
   dismissQuestion,
   interactionCards,
   InteractionChanged,
+  InteractionUnavailable,
   interactionIssue,
   reuseInteractionSnapshot,
   sameRequestKeys,
@@ -47,6 +48,7 @@ const error = ref('')
 const notice = ref('')
 const loading = ref(false)
 const blocked = ref(false)
+const unavailable = ref(false)
 const answering = ref(false)
 let active = true
 let request: AbortController | undefined
@@ -89,13 +91,22 @@ function allowed(item: Pending) {
     (item.method !== 'agentMessage/asyncQuestion' || !!view.value?.messagePermitted)
   )
 }
+function withdraw(errorDetail: InteractionUnavailable) {
+  unavailable.value = true
+  view.value = null
+  verifiedKeys.value = null
+  blocked.value = false
+  notice.value = ''
+  error.value = errorDetail.message
+}
 function schedule() {
   clearTimeout(timer)
-  if (!current() || answering.value) return
+  if (!current() || answering.value || unavailable.value) return
   timer = window.setTimeout(() => void load(), Math.max(1, lastReadAt + INTERACTION_REFRESH_MS - Date.now()))
 }
 async function load(urgent = false) {
   if (!current() || request || answering.value || document.visibilityState === 'hidden') return
+  if (!urgent && unavailable.value) return
   if (!urgent && Date.now() - lastReadAt < INTERACTION_REFRESH_MS) {
     schedule()
     return
@@ -111,17 +122,19 @@ async function load(urgent = false) {
   try {
     const next = await props.read(props.scope, signal, valid)
     if (!valid()) return
+    if (unavailable.value && !next.complete) return
     view.value = reuseInteractionSnapshot(
       view.value,
       next.complete ? next : { ...next, pending: view.value?.pending ?? next.pending },
     )
     verifiedKeys.value = startedKeys
     blocked.value = next.blocked
-    if (!urgent) error.value = ''
+    if (!urgent || unavailable.value) error.value = ''
+    unavailable.value = false
     if (props.complete && next.complete && !next.needsAttention && !next.pending.length) emit('close')
   } catch (e) {
     if (active && request === ctl && !ctl.signal.aborted) {
-      // Keep the last card and typed answers visible, but not actionable.
+      if (e instanceof InteractionUnavailable) return withdraw(e)
       verifiedKeys.value = null
       blocked.value = true
       error.value = (e as Error).message
@@ -166,13 +179,14 @@ async function answer(key: string, value: Answer) {
       }
     }
   } catch (e) {
-    if (active && e instanceof InteractionChanged) notice.value = e.message
+    if (active && e instanceof InteractionUnavailable) withdraw(e)
+    else if (active && e instanceof InteractionChanged) notice.value = e.message
     else if (active) error.value = (e as Error).message
   } finally {
     if (active) {
       answering.value = false
       verifiedKeys.value = null
-      if (!closed) void load(true)
+      if (!closed && !unavailable.value) void load(true)
     }
   }
 }
@@ -224,6 +238,9 @@ onBeforeUnmount(() => {
   >
     <p v-if="error || unknown" class="error" role="alert">{{ error || UNKNOWN_INTERACTION }}</p>
     <p v-else-if="notice" class="muted" role="status">{{ notice }}</p>
+    <button v-if="unavailable" type="button" :disabled="loading || !current()" @click="load(true)">
+      重新核验
+    </button>
     <p v-if="loading && !view" class="muted">正在核对请求…</p>
     <p v-if="answering" class="muted small" role="status">正在提交…</p>
     <p v-if="!connected || !complete" class="muted">请求状态待核对。</p>

@@ -63,7 +63,9 @@ async function save() {
         <p class="muted small" role="status">
           <template v-if="channelChanged">请先保存更新通道。</template>
           <template v-else-if="updates.checkMessage.value">{{ updates.checkMessage.value }}</template>
-          <template v-else-if="current.error && !updates.outcome.value">{{ current.error }}</template>
+          <template v-else-if="current.error && !updates.outcome.value && !updates.error.value">{{
+            current.error
+          }}</template>
           <template v-else-if="current.checkedAt && !updates.error.value">
             <span v-if="current.latest && current.source === 'local'"
               >本地构建 v{{ current.latest }} · {{ current.localCommit?.slice(0, 8) }}</span

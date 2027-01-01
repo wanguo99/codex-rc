@@ -254,6 +254,7 @@ for (const outcome of [
   'muted-late-index',
   'edited',
   'disconnected',
+  'detail-unavailable',
   'dismiss',
 ]) {
   test(`interactions: front async answer with a same-thread approval (${outcome})`, async () => {
@@ -348,6 +349,44 @@ for (const outcome of [
         await cancel.waitFor({ state: 'detached' })
         await bubble.waitFor({ state: 'detached' })
         assert.equal(windowWrites.length, 0)
+        return
+      }
+
+      if (outcome === 'detail-unavailable') {
+        const detail = '**/targets/east/threads/shared/interactions'
+        await page.route(detail, (route) => route.fulfill({ status: 503, json: {} }), { times: 1 })
+        update()
+        await stack.getByText('暂时无法作答，请重新核验。', { exact: true }).waitFor()
+        await cancel.waitFor({ state: 'detached' })
+        await bubble.waitFor({ state: 'detached' })
+        await stack.locator('.interaction-banner-main').click()
+        const retry = stack.getByRole('button', { name: '重新核验' })
+        await page.route(
+          detail,
+          (route) =>
+            route.fulfill({
+              json: {
+                targetId: 'east',
+                epoch: versions.east.epoch,
+                threadId: 'shared',
+                attached: true,
+                pendingUncertain: true,
+                needsAttention: true,
+                pending: [{ ...approval, contextVersion: 'a'.repeat(64) }],
+              },
+            }),
+          { times: 1 },
+        )
+        await Promise.all([page.waitForResponse(detail), retry.click()])
+        await stack.getByRole('button', { name: '重新核验', disabled: false }).waitFor()
+        assert.equal(await stack.locator('.request-card').count(), 0)
+        question.responseDisabled = false
+        await retry.click()
+        await questionPreview.waitFor()
+        await questionPreview.click()
+        await openInput.waitFor()
+        assert.deepEqual(windowWrites, [])
+        assert.deepEqual(ctx.commandWrites, [])
         return
       }
 
