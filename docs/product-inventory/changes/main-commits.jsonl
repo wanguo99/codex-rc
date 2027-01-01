@@ -83,3 +83,4 @@
 {"commit":"d4b9a81774f017af1c80fc0257065407017756b9","category":"产品与验证","summary":"原版工作台审批焦点","files":["frontend/src/workspace/SessionWorkspace.vue","frontend/tests/workspace/session-actions.mjs"]}
 {"commit":"c78884aea82d8d0323b5c7950451b63b03ec773d","category":"产品与验证","summary":"原版工作台发送前环境变化提示","files":["frontend/src/workspace/commandStore.ts","frontend/tests/workspace/echo-identity.mjs"]}
 {"commit":"76c7e997fc85af5e0111951c196c6076935b13e9","category":"测试","summary":"原版审批目录定序复验","files":["frontend/tests/workspace/session-actions.mjs"]}
+{"commit":"55bbad921d58606b6a58341b29a0e116357cbc70","category":"构建与验证","summary":"四组合构建的直接依赖一致性","files":["scripts/build/artifacts.py","scripts/build/dependencies.py","scripts/build/dependency_checks.py","scripts/rust_quality.py","scripts/test_rust_quality.py","tests/build/test_dependencies.py"]}

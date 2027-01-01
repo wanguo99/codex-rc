@@ -1,5 +1,7 @@
 # Codex RC 产品功能清单
 
+[55bbad92 · 四组合构建的直接依赖一致性](reports/verification.md#dependency-consistency)
+
 [同一提交四组合 · 构建检查与专项复验](reports/verification.md#four-builds)
 
 [de152650 · INT-006 · 原版工作台首次读取常用提示词](reports/verification.md#int-006-workspace)
