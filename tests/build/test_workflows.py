@@ -61,25 +61,37 @@ class WorkflowTests(unittest.TestCase):
                 self.shell(script, ok=False)
                 self.assertFalse((self.root / "ran").exists())
 
-    def test_both_web_jobs_use_their_own_test_profile_and_attachments(self):
+    def test_four_combinations_use_their_own_test_profile_and_attachments(self):
         command = shell_step(CI, "Run checks in the Linux builder")
         tool = self.root / "devtool"
-        tool.write_text('#!/bin/bash\nprintf "%s " "$@"\n')
+        tool.write_text('#!/bin/bash\necho "$*"\n[[ "$2" != "$FAIL_TASK" ]]\n')
         tool.chmod(0o700)
         self.assertIn("fail-fast: false", CI)
+        self.assertIn("backend: [origin, rust]", CI)
+        self.assertIn("web: [frontend, rust-frontend]", CI)
+        self.assertIn("BACKEND: ${{ matrix.backend }}", CI)
         self.assertIn("WEB: ${{ matrix.web }}", CI)
         self.assertNotIn("steps.checks.outputs.logs", CI)
         self.assertEqual(CI.count("path: ${{ runner.temp }}/"), 2)
-        self.assertEqual(CI.count("name: ${{ matrix.frontend }}-"), 2)
-        for variant, web in (("origin", "frontend"), ("rust", "rust-frontend")):
-            profile = f"config-origin-backend-{variant}-frontend"
-            self.assertIn(f"frontend: {variant}\n            web: {web}", CI)
-            self.assertEqual(self.shell(command, WEB=web).strip(), "build test -b " + profile)
-            self.assertLess(
-                CI.index("Verify the pinned Devtool binary"), CI.index("build test -b " + profile)
-            )
-            self.assertTrue((ROOT / f"configs/build/{profile}.toml").is_file())
-        self.assertEqual(self.shell(command, WEB="unknown", ok=False), "")
+        self.assertEqual(CI.count("name: ${{ matrix.backend }}-${{ matrix.web }}-"), 2)
+        self.assertLess(
+            CI.index("Verify the pinned Devtool binary"), CI.index("Run checks in the Linux builder")
+        )
+        rust_tasks = ["test-framework", "test-contract", "test-integration", "test-frontend"]
+        for backend in ("origin", "rust"):
+            for variant, web in (("origin", "frontend"), ("rust", "rust-frontend")):
+                with self.subTest(backend=backend, web=web):
+                    profile = f"config-{backend}-backend-{variant}-frontend"
+                    tasks = ["test"] if backend == "origin" else rust_tasks
+                    expected = [f"build {task} -b {profile}" for task in tasks]
+                    log = self.shell(command, WEB=web, BACKEND=backend, FAIL_TASK="")
+                    self.assertEqual(log.splitlines(), expected)
+                    self.assertTrue((ROOT / f"configs/build/{profile}.toml").is_file())
+                    for index, task in enumerate(tasks):
+                        log = self.shell(command, WEB=web, BACKEND=backend, FAIL_TASK=task, ok=False)
+                        self.assertEqual(log.splitlines(), expected[: index + 1])
+        for backend, web in (("origin", "unknown"), ("rust", "unknown"), ("unknown", "frontend")):
+            self.assertEqual(self.shell(command, BACKEND=backend, WEB=web, ok=False), "")
 
     def test_workflows_use_pinned_actions_and_leave_no_git_credentials(self):
         actions = set()

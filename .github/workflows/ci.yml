@@ -12,12 +12,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - frontend: origin
-            web: frontend
-          - frontend: rust
-            web: rust-frontend
+        backend: [origin, rust]
+        web: [frontend, rust-frontend]
     env:
+      BACKEND: ${{ matrix.backend }}
       WEB: ${{ matrix.web }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -40,12 +38,20 @@ jobs:
         id: checks
         shell: bash
         run: |
+          set -euo pipefail
           umask 077
-          case "$WEB" in
-            frontend) ./devtool build test -b config-origin-backend-origin-frontend ;;
-            rust-frontend) ./devtool build test -b config-origin-backend-rust-frontend ;;
-            *) echo "Unknown Web directory" >&2; exit 2 ;;
+          case "$BACKEND:$WEB" in
+            origin:frontend) exec ./devtool build test -b config-origin-backend-origin-frontend ;;
+            origin:rust-frontend) exec ./devtool build test -b config-origin-backend-rust-frontend ;;
+            rust:frontend) profile=config-rust-backend-origin-frontend ;;
+            rust:rust-frontend) profile=config-rust-backend-rust-frontend ;;
+            *) echo "Unknown backend or Web directory" >&2; exit 2 ;;
           esac
+          # Rust test-backend needs a separately attested audit. Full test and
+          # package still require it. Exercise the independent tasks in CI.
+          for task in test-framework test-contract test-integration test-frontend; do
+            ./devtool build "$task" -b "$profile"
+          done
       - name: Record failed frontend tests
         if: failure() && steps.checks.outputs.failed != '' && steps.checks.outputs.failed != 'browser'
         shell: bash
@@ -65,7 +71,7 @@ jobs:
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: failure() && steps.checks.outputs.failed != '' && steps.checks.outputs.failed != 'browser'
         with:
-          name: ${{ matrix.frontend }}-${{ steps.checks.outputs.failed }}-${{ github.run_attempt }}
+          name: ${{ matrix.backend }}-${{ matrix.web }}-${{ steps.checks.outputs.failed }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/${{ steps.checks.outputs.failed }}.tap
           retention-days: 7
           if-no-files-found: error
@@ -83,7 +89,7 @@ jobs:
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: failure() && steps.checks.outputs.failed == 'browser'
         with:
-          name: ${{ matrix.frontend }}-browser-${{ github.run_attempt }}
+          name: ${{ matrix.backend }}-${{ matrix.web }}-browser-${{ github.run_attempt }}
           path: ${{ runner.temp }}/browser.log
           retention-days: 7
           if-no-files-found: error
