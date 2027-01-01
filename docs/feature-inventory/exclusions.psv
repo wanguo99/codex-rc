@@ -1,0 +1,23 @@
+backend/codex_rc/server/repository.py|293-308|历史结构|迁移 19 保留旧本地绑定、操作、偏好导入和来源表，现行服务只允许经 SSH 接入，没有 Local 运行入口
+backend/codex_rc/server/repository.py|318-342|历史结构|迁移 21 保留工单表及索引，在线工单已撤下，公开项目反馈另见 F24-001
+backend/codex_rc/server/repository.py|757-773|测试辅助|add_placeholder 仅写未配置目标和授权元数据，调用者为夹具，不提供登记或建连能力
+rust/src/schema.sql|222-235|历史结构|沿用主线旧本地表的建库格式，未启用本机直连
+rust/src/schema.sql|243-265|历史结构|沿用已退役工单表的建库格式，不代表提供工单读写
+frontend/src/workspace/timelineCache.ts|134-139|测试观测|缓存条目数和占用字节的只读断言入口，调用者为领域测试，无独立界面行为
+backend/codex_rc/session_commands.py|19-19|类型辅助|仅在静态类型检查时导入会话管理器，不增加运行行为
+backend/codex_rc/session_scan.py|19-19|类型辅助|仅在静态类型检查时导入会话管理器，不增加运行行为
+backend/codex_rc/sessions.py|39-49|模块导出|模块导出的公共符号清单，底层行为由对应实现核销
+frontend/src/EnvironmentConnection.vue|8-8|类型辅助|生成的 API 类型泛型索引，无独立运行行为
+frontend/src/EnvironmentEnrollment.vue|7-7|类型辅助|生成的 API 类型泛型索引，无独立运行行为
+frontend/src/api.ts|4-4|类型辅助|生成的 API 类型泛型索引，无独立运行行为
+frontend/src/app/ManagementPanel.vue|16-16|类型辅助|生成的 API 类型泛型索引，无独立运行行为
+tests/test_catalog_events.py|232-236|退役行为断言|旧 /api/v2/push 的 GET、POST 和 DELETE 返回 404，应用不创建旧推送状态。现行通知入口为 F22-006 和 F22-008
+tests/test_transport.py|1235-1253|测试专用通道|仅 tests/unix_transport_fixture.py 中的本机 Unix 传输测试，实际服务无直连入口，相关登录、断连和主机验证另算
+rust/src/config.rs|24-26|Rust 扩展|--list-stubs 为 Rust 单独的兼容性检查参数，主线无同名管理命令
+rust/src/main.rs|52-55|Rust 扩展|单独导出尚未补齐的路由，导出后不打开状态目录，不计为主线产品能力
+rust/src/main.rs|2-23|模块装配|Rust 入口声明模块，行为在模块内部的处理和调用处登记
+rust/src/connections.rs|1095-1095|Rust 扩展|独立的 macOS 目标登记路由没有主线同名接口，不计入主线操作
+rust/src/probes/macos.sh|1-15|Rust 扩展|为 Apple Silicon 目标探测标准后台，主线没有相应原生目标，实机待验证
+examples/rust-rc.toml|17-17|Rust 扩展|macOS 专用已核验主机列表，在主线未配置
+rust/src/stubs.rs|115-126|Rust 扩展|仅用于列出兼容性占位，后面的部分支持声明逐项关联 HTTP 和事件
+rust/src/stubs.rs|247-263|测试专用|核对 Rust 占位表的路由唯一性和写操作拒绝，不证明主线业务可用

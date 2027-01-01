@@ -1,0 +1,25 @@
+{
+  "current": "0.0.3-rc",
+  "versions": ["0.0.3-rc", "0.0.3-rc.2", "0.0.3-rc.10", "0.0.3", "0.0.10", "1.0.0"],
+  "invalid": ["", "latest", "1.0.1/../../x", "1.0.0-rc.", "01.0.0", "1.2.03", "1.1.1-rc.1234567", "1.1.1-rc.-1", "1.1.1+other", "1.1.1-rc.１", "1.0.0\n", "12345678.0.0"],
+  "feed": ["0.0.3", "1.0.0-rc.10", "1.0.0-rc.2", "0.1.0", "1.0.0-rc.10", "bad"],
+  "api": [
+    {"tag_name": "v9.0.0", "draft": true, "prerelease": false, "assets": []},
+    {"tag_name": "v0.0.3", "draft": false, "prerelease": false, "assets": []},
+    {"tag_name": "v1.0.0-rc.2", "draft": false, "prerelease": false, "assets": []},
+    {"tag_name": "v1.0.0-rc.10", "draft": false, "prerelease": true, "assets": []},
+    {"tag_name": "v0.1.0", "draft": false, "prerelease": true, "assets": []},
+    {"tag_name": "v0.0.4", "draft": false, "prerelease": false, "assets": [
+      {"name": "codex-rc-linux-amd64.json"}, {"name": "codex-rc-linux-amd64.json.sig"},
+      {"name": "codex-rc-linux-amd64.tar.gz"}
+    ]},
+    {"tag_name": "v0.0.2", "draft": false, "prerelease": false, "assets": []},
+    {"tag_name": "2.0.0", "draft": false, "prerelease": false, "assets": []},
+    {"tag_name": "v3.0.00", "draft": false, "prerelease": false, "assets": []}
+  ],
+  "atomPreview": ["1.0.0-rc.10", "1.0.0-rc.2", "0.1.0", "0.0.3"],
+  "atomStable": ["0.1.0"],
+  "apiPreview": ["1.0.0-rc.10", "1.0.0-rc.2", "0.1.0", "0.0.4", "0.0.3"],
+  "apiStable": ["0.0.4", "0.0.3"],
+  "periods": {"daily": 86400, "weekly": 604800, "monthly": 2592000, "off": 0}
+}

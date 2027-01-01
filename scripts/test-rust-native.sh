@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Only this temporary container runs a turn. No host Codex profile or network.
 set -euo pipefail
+source "$(dirname "$0")/rust_scratch.sh"
 cd "$(dirname "$0")/.."
 [[ $(id -u) != 0 ]] || { echo 'Run as an ordinary user.' >&2; exit 1; }
 rc=$(realpath -e "${1:?provide an isolated Rust executable}")
@@ -15,9 +16,20 @@ files=()
 for module in rust_native rust_fixture rust_cli rust_contract; do
   files+=(-v "$PWD/scripts/$module.py:/scripts/$module.py:ro")
 done
-docker run --rm --network none --security-opt=no-new-privileges --cap-drop=ALL --read-only \
-  --user "$(id -u):$(id -g)" --tmpfs /tmp:size=400m,mode=1777 \
+scratch=$(mktemp -d)
+trap 'rm -r -- "$scratch"' EXIT
+case ${2:-} in
+  "")
+    # The CLI uses a fixed Linux path regardless of TMPDIR. Mount only this
+    # user's ephemeral socket directory. Never bind the host runtime path.
+    mkdir -m 700 "$scratch/control"
+    listener=(--mount "type=bind,src=$scratch/control,dst=/tmp/codex-daemon-$(id -u)") ;;
+  --loopback) listener=(-e RC_FIXTURE_WS=1) ;;
+  *) echo "Expected BINARY [--loopback]." >&2; exit 2 ;;
+esac
+docker run --rm --pull never --network none "${listener[@]}" --security-opt=no-new-privileges --cap-drop=ALL --read-only \
+  --user "$(id -u):$(id -g)" --mount "type=bind,src=$scratch,dst=/r" \
   "${files[@]}" -v "$PWD/backend/codex_rc:/backend/codex_rc:ro" -v "$deps:/deps:ro" \
   -v "$cli:/usr/local/bin/codex:ro" -v "$rc:/usr/local/bin/codex-rc:ro" \
-  -e HOME=/tmp -e PYTHONPATH=/scripts:/backend:/deps -w /tmp "$image" \
+  -e TMPDIR=/r -e TEMP=/r -e TMP=/r -e HOME=/r -e PYTHONPATH=/scripts:/backend:/deps -w /r "$image" \
   python -u -B /scripts/rust_native.py

@@ -10,15 +10,17 @@ Codex RC（Remote Control）让你继续在 Linux 或 Windows 终端使用 Codex
 
 工作台会在待答详情无法核实时暂停作答，支持手动重新核验。关于断线恢复、额度刷新与上传中断后的处理，请参阅[用户功能手册](docs/user-guide.md#异常后继续会话)。
 
-正式版服务部署使用 Linux x64 单文件，源码用于开发和构建。旧版 Windows 服务端构建已停用，Linux 服务仍可通过 SSH 接入 [Windows 目标](docs/getting-started.md#windows-原生目标)。[当前交接](docs/enterprise-refactor-work-plan.md#当前接手点) · [旧版桌面控制台记录](docs/windows-desktop.md)
+服务部署使用 Linux x64 单文件，源码用于开发和构建。Windows 服务端构建已停用，Linux 服务仍可通过 SSH 接入 [Windows 目标](docs/getting-started.md#windows-原生目标)。[当前交接](docs/enterprise-refactor-work-plan.md#当前接手点) · [旧版桌面控制台记录](docs/windows-desktop.md)
 
-本开发分支保留主线的 `frontend/` 和 `backend/`。新版 Vue 工作台在 [rust-frontend/](rust-frontend/)，沿用 TypeScript 和 v2 接口。正式发行固定使用原版 Vue 和 Python。开发时用 [Devtool 选择 A 或 B](docs/progress/frontend-fe13-build16.md)。新版的适用范围与限制见[前端交付说明](docs/progress/frontend-fe13-delivery.md)，开发过程见[前端进度](docs/progress/frontend.md)和[迁移记录](docs/progress/frontend-fe13-baseline.md)。Rust 服务由独立后端分支维护。
+开发者可以在同一份源码中组合 [Python](backend/) 或 [Rust](docs/rust-rc-server.md) 服务与[原版](frontend/)或[新版 Vue 工作台](rust-frontend/)。[四种构建配置](docs/build-framework.md#four-builds)分别生成独立单文件。现有 Linux 发行流程继续使用 Python 和原版工作台。
+
+**试用提示**　Rust 程序版本仍为 0.0.4。请用独立测试账号和状态目录验证，升级前备份完整数据。当前验证范围见[前端交付](docs/progress/frontend-023.md)和[后端交付](docs/progress/backend-023-final.md)。
 
 > 从旧版本升级前请先检查数据库版本。当前源码使用 schema 25，已有 schema 21 至 24 的部署（包括公开 v0.0.4）需先[在隔离副本上升级并核对授权](docs/central-m7-operations.md#offline-schema-23)。含 `prepare-upgrade` 的新版单文件可一次完成停服后的备份、副本迁移和授权预检，保留原库供回退。
 
 > 从旧库导入的 SSH 连接缺少原验证证明时会保持离线。请由所有者在「连接管理」核实设备并点击「连接」。[查看恢复条件](docs/central-m7-operations.md#offline-schema-23)
 
-[快速开始](#快速开始) · [部署方式](#部署方式) · [文档](docs/index.md) · [统一功能清单](docs/product-inventory/README.md) · [前端重构进度](docs/progress/frontend.md) · [问题反馈](https://github.com/wanguo99/codex-rc/issues)
+[快速开始](#快速开始) · [部署方式](#部署方式) · [文档](docs/index.md) · [统一功能清单](docs/product-inventory/README.md) · [前端重构进度](docs/progress/frontend.md) · [Rust 后端进度](docs/progress/backend.md) · [问题反馈](https://github.com/wanguo99/codex-rc/issues)
 
 <a id="统一工作台"></a>
 

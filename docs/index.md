@@ -12,7 +12,14 @@
 - [前端重构进度](progress/frontend.md)按[统一清单](product-inventory/README.md)的 W 号查组件进度、业务归属与专项验证。
 - [历史基线 · 主线 Web 功能清单](web-feature-inventory/README.md)仅供复验，收录主线 `6b5d8622` 的 24 个功能域、7,118 条记录。可按[版本变化](web-feature-inventory/changes.md)、[会话菜单](web-feature-inventory/menu.md)、[接口](web-feature-inventory/api-mapping.md)或[验证证据](web-feature-inventory/verification.md)查阅。
 - [历史增量 · 工作计划改动补充清单](web-feature-inventory/post-6b5d8622.md)单列截至 `4f89a7cf` 的计划操作、目标确认、阶段排序与卸载等待。
-- [早期 Rust 命令行服务试用指南](rust-rc-server.md)保留 `ad33b035` 试用版的历史边界。
+- [Rust 后端进度](progress/backend.md)按[统一清单](product-inventory/README.md)的 F 号查实现差距、迁移顺序、技术评审与专项验证。
+  隔离验收报告分为 [P0 账号与操作](progress/backend-p0.md)、[P1 SSH 连接与恢复](progress/backend-p1.md)、[P2 会话、阅读与实时订阅](progress/backend-p2.md)、[P3 会话操作与人工响应](progress/backend-p3.md)和 [P4 计划、目标与账号](progress/backend-p4.md)。
+- [Rust 后端开发交接](progress/backend-handoff.md)列出当前产品、后续联验与历史交接点。[023 后端复核](progress/backend-023.md)记录模型分页、额度、导入恢复及浏览器实测结果。[023 后端固定候选](progress/backend-023-final.md)列出更新轮询、重启恢复、已读复验和 C/D 交接条件。
+- [Rust 命令行服务试用指南](rust-rc-server.md)介绍三平台构建、独立状态目录、本机 SSH、Mac 多账号和隔离验证。
+- [历史基线 · 主线全功能盘点与 Rust 对照](feature-inventory/README.md)仅供复验，包含[离线网页](feature-inventory/index.html)、[功能表](feature-inventory/features.csv)、[差距与依赖顺序](feature-inventory/gaps.md)、[代码核销](feature-inventory/coverage.md)和[验证边界](feature-inventory/crosscheck.md)。
+- [历史增量 · 主线 7fa96714 至 d2af81d9 的功能变化](feature-inventory/updates/d2af81d9.md)覆盖手机全屏菜单、跨账号排序、离线升级、Linux 0.0.5 发布和前版首页核验，附[逐文件审查](feature-inventory/updates/d2af81d9-files.csv)、[逐功能变化](feature-inventory/updates/d2af81d9-features.csv)与 [Rust 接口验证结果](feature-inventory/crosscheck.md#会话排序与原版接口回归)。
+- [历史增量 · 主线 427337c0 至 7fa96714 的功能变化](feature-inventory/updates/7fa96714.md)按提交说明移动终端、菜单同步、目标重拟与外观保存兼容性，附[逐文件审查](feature-inventory/updates/7fa96714-files.csv)和[逐功能变化](feature-inventory/updates/7fa96714-features.csv)。
+- [历史评审 · Codex Gateway 等八个项目的逐项方案对照](feature-inventory/comparison/README.md)按相同功能编号分析现有取舍，附[建议表](feature-inventory/comparison/recommendations.csv)、[源码证据](feature-inventory/comparison/evidence.csv)和建议验证的场景。
 - [Windows 目标接入](getting-started.md#windows-原生目标)说明如何从 Linux 服务接入 Windows 上的 Codex。
 - [用户功能手册](user-guide.md)：工作台、交互、会话与账号完整操作行为。
 - [部署与运维参考](deployment-reference.md)：配置字段、可信主机、备份和恢复。

@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="color-scheme" content="light dark">
+<title>主线功能清单 · Codex RC</title>
+<style>/* CONTENT:CSS */</style>
+</head>
+<body>
+<a class="skip" href="#content" id="skip">跳到结果</a>
+<header>
+<div class="wrap mast">
+<div class="brand">
+<svg viewBox="0 0 36 36" width="36" height="36" fill="none" aria-hidden="true">
+<rect x="1" y="1" width="34" height="34" rx="10" fill="#16483f"/>
+<path d="m9 11 6.5 6.5L9 24M18 24h8" stroke="#e8fff4" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="25.5" cy="10.5" r="3" fill="#9fefbb"/>
+</svg>
+<strong>Codex RC</strong><span class="edition">迁移对照</span>
+</div>
+<nav aria-label="报告视图" id="nav"></nav>
+<div class="build"><span class="live-dot"></span>离线快照<span id="day"></span></div>
+</div>
+</header>
+<main class="wrap">
+<div class="titlerow"><div><h1 id="title">主线功能清单</h1><p id="lede"></p></div>
+<button class="primary" type="button" id="export"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 2v10m-4-4 4 4 4-4M3 13v3a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-3"/></svg>导出筛选结果</button></div>
+<div id="highlights"></div>
+<section id="filters" aria-label="筛选">
+<label class="search">
+<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg>
+<input id="q" type="search" placeholder="搜索功能、接口、文件、函数或编号" autocomplete="off" aria-label="全文搜索"><kbd>/</kbd>
+</label>
+<div id="options"></div><button class="reset" id="clear" type="button">清除筛选</button>
+</section>
+<div id="workspace">
+<aside id="domains" aria-label="按功能域筛选"></aside>
+<section class="results">
+<div class="result-head"><div id="summary" role="status" aria-live="polite"></div><span id="context"></span></div>
+<div id="content" tabindex="-1"></div>
+<div id="pagination"></div>
+</section>
+</div>
+<noscript>请启用浏览器 JavaScript 查看交互报告。也可直接打开同目录的 features.csv。</noscript>
+</main>
+<footer class="wrap"><strong>Codex RC</strong> <span id="footnote"></span></footer>
+<script type="application/json" id="inventory"><!-- CONTENT:DATA --></script>
+<script>/* CONTENT:JS */</script>
+</body>
+</html>

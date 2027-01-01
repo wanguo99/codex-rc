@@ -1,0 +1,14 @@
+[Unit]
+Description=Codex RC (private Rust Linux candidate)
+After=network-online.target
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/codex-rc-rust -c %h/.config/codex-rc-rust/rust-rc.toml --data-dir %h/.codex-rc-rust-test
+Restart=on-failure
+RestartSec=5s
+UMask=0077
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target
