@@ -173,7 +173,7 @@ IT485.01.L	INT-001 首次回执 定位	018	pending	C 触摸 W19-357.invalid	../a
 IT485.01.R	INT-001 首次回执 复验	018	completed	同地址旧读反例与新对象对照	../acceptance/018/priority.md
 IT485.02.L	INT-024 调用模型 定位	018	completed	C/D W10-019 期待保留空模型	../acceptance/018/supplement.md
 IT485.02.R	INT-024 调用模型 复验	018	completed	保留旧输入且按新模型规则重放目录	../acceptance/018/supplement.md
-IT486.01.L	INT-040 无效回执 定位	018	pending	C 桌面 W09-227 读取比预期多一次	../acceptance/019/refresh.md
+IT486.01.L	INT-040 无效回执 定位	018	completed	018 C 已复现同标记 H080 触发 H073，另见 H052 与版本追读。019 同标记未重复，新标记仍可多读，首败无栈	../acceptance/023/rank-read-origin.md
 IT486.01.R	INT-040 无效回执 复验	018	completed	019 同输入及其它引擎另验	../acceptance/019/refresh.md
 IT486.039.L	C 排序旧坐标 定位	019	completed	长按上移 48 像素，原点落在 3	../acceptance/019/refresh.md
 IT486.039.R	C 排序旧坐标 复验	019	completed	新落点 2，修订 3/2，顺序 0213	../acceptance/019/refresh.md
