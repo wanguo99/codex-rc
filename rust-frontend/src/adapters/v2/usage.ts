@@ -18,8 +18,18 @@ export async function readProfiles(this: PendingIndexPort, ref: SessionRef, sign
   return result
 }
 
-export async function readLimits(this: PendingIndexPort, scope: EnvironmentScope, signal: AbortSignal) {
-  const result = await getWorkspace<Schema<'LimitsResponse'>>(targetPath(scope.target) + '/limits', signal)
+export async function readLimits(
+  this: PendingIndexPort,
+  scope: EnvironmentScope,
+  signal: AbortSignal,
+  onFirstDispatch?: () => void,
+) {
+  const result = await getWorkspace<Schema<'LimitsResponse'>>(
+    targetPath(scope.target) + '/limits',
+    signal,
+    undefined,
+    onFirstDispatch,
+  )
   await this.readPendingIndex(scope, signal)
   return result
 }

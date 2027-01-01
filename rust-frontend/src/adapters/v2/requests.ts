@@ -3,8 +3,12 @@ import type { EnvironmentScope, SessionRef } from '../../domain/scope'
 
 export const get = <T>(path: string, signal: AbortSignal) =>
   request<T>('/api/v2' + path, undefined, 'GET', signal)
-export const getWorkspace = <T>(path: string, signal: AbortSignal, onBusy?: () => void) =>
-  getWhenAvailable<T>('/api/v2' + path, signal, onBusy)
+export const getWorkspace = <T>(
+  path: string,
+  signal: AbortSignal,
+  onBusy?: () => void,
+  onFirstDispatch?: () => void,
+) => getWhenAvailable<T>('/api/v2' + path, signal, onBusy, onFirstDispatch)
 export const targetPath = (target: string) => '/targets/' + encodeURIComponent(target)
 export const threadPath = (ref: SessionRef) =>
   targetPath(ref.target) + '/threads/' + encodeURIComponent(ref.threadId)

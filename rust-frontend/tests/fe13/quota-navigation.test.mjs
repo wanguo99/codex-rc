@@ -17,6 +17,10 @@ const { readPendingIndex } = await vite.ssrLoadModule('/src/adapters/v2/interact
 const { readLimits } = await vite.ssrLoadModule('/src/adapters/v2/usage.ts')
 const { useUsage } = await vite.ssrLoadModule('/src/features/usage/useUsage.ts')
 
+const { reserveRead } = await vite.ssrLoadModule('/src/adapters/http/readSlots.ts')
+const { ApiV2Adapter } = await vite.ssrLoadModule('/src/adapters/v2/workspace.ts')
+const { workspaceAccess } = await vite.ssrLoadModule('/src/application/queries/workspaceAccess.ts')
+
 const scope = { target: 'east', epoch: 'one' }
 const path = '/api/v2/targets/east'
 const limits = path + '/limits'
@@ -270,3 +274,57 @@ test('INT-060 · loss before headers and WSS disconnect keep the original H064 s
   ])
   assert.equal(usage.value(scope).limits.updatedAt, 2)
 })
+
+for (const outcome of ['success', 'two failures', 'cancel queued', 'cancel backoff', 'deadline']) {
+  test('INT-060 · first H064 dispatch after waiting for a read slot · ' + outcome, async (t) => {
+    fixture(t)
+    const access = workspaceAccess(new ApiV2Adapter(), {
+      identityCurrent: (signal) => !signal.aborted,
+      currentRowScope: (row) => row.epoch === scope.epoch && row.target === scope.target,
+    })
+    const usage = useUsage(access.readLimits)
+    const attempts = []
+    const checks = []
+    t.mock.method(AbortSignal, 'timeout', (ms) => {
+      const controller = new AbortController()
+      setTimeout(() => controller.abort(), ms)
+      return controller.signal
+    })
+    t.mock.method(globalThis, 'fetch', async (url) => {
+      const now = Date.now() - 1000
+      if (url === pending) {
+        checks.push(now)
+        return Response.json({ targetId: 'east', epoch: 'one', revision: 1, complete: true, items: [] })
+      }
+      assert.equal(url, limits)
+      attempts.push(now)
+      if (now < 30000 && outcome !== 'success') throw new TypeError('Interrupted')
+      return Response.json({ available: true, items: [{ windows: [{ usedPercent: 12 }] }], updatedAt: now })
+    })
+    const releases = await Promise.all(
+      ['control', 'transcript'].map((part) => reserveRead(path + '/threads/t/' + part)),
+    )
+    const read = usage.pull(scope)
+    const queued = outcome === 'cancel queued' || outcome === 'deadline'
+    const wait = outcome === 'deadline' ? 12000 : 34
+    t.mock.timers.tick(wait)
+    if (outcome === 'cancel queued') usage.disconnected()
+    releases.forEach((release) => release())
+    await setImmediate()
+    if (outcome === 'cancel backoff') usage.disconnected()
+    t.mock.timers.tick(350)
+    await setImmediate()
+    await read
+    const first = queued ? [] : outcome === 'two failures' ? [34, 384] : [34]
+    assert.deepEqual(attempts, first)
+    const gate = queued ? 30000 : 30034
+    t.mock.timers.tick(gate - wait - 351)
+    await usage.pull(scope)
+    assert.deepEqual(attempts, first)
+    t.mock.timers.tick(1)
+    await usage.pull(scope)
+    assert.deepEqual(attempts, [...first, gate])
+    assert.deepEqual(checks, outcome === 'success' ? [34, gate] : [gate])
+    assert.equal(usage.value(scope).limits.updatedAt, gate)
+  })
+}

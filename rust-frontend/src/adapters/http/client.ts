@@ -140,8 +140,9 @@ function retryFrame(signal: AbortSignal, maxWait: number) {
 
 // H064 shares a single retry across read-slot contention and transport errors.
 // The owning usage read supplies the original deadline and refresh interval.
-function quotaRetry(path: string, method: string) {
-  if (method === 'GET' && /^\/api\/v2\/targets\/[^/?]+\/limits(?:\?|$)/.test(path)) return { retried: false }
+function quotaRetry(path: string, method: string, onFirstDispatch?: () => void) {
+  if (method === 'GET' && /^\/api\/v2\/targets\/[^/?]+\/limits(?:\?|$)/.test(path))
+    return { retried: false, onFirstDispatch }
 }
 
 // Only the explicitly selected workspace GETs may wait for a read slot.
@@ -150,9 +151,10 @@ export async function getWhenAvailable<T>(
   path: string,
   signal: AbortSignal,
   onBusy?: () => void,
+  onFirstDispatch?: () => void,
 ): Promise<T> {
   const generation = scopeGeneration
-  const quotaRead = quotaRetry(path, 'GET')
+  const quotaRead = quotaRetry(path, 'GET', onFirstDispatch)
   signal = AbortSignal.any([signal, readLifetime.signal])
   for (let attempt = 0; ; attempt++) {
     if (generation !== scopeGeneration) throw loginChanged()
@@ -254,6 +256,7 @@ export async function request<T>(
     if (!readOnly) pendingWrites++
     try {
       let response: Response
+      if (quotaRead && !quotaRead.retried) quotaRead.onFirstDispatch?.()
       try {
         response = await fetch(path, {
           credentials: 'same-origin',

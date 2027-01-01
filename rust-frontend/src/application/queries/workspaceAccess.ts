@@ -48,9 +48,9 @@ export function workspaceAccess(
       writeForTargets([...order.keys()], () => source.writeSessionOrder(pinned, order)),
   }
 
-  const readLimits: UsageReadPort['readLimits'] = async (scope, signal) => {
+  const readLimits: UsageReadPort['readLimits'] = async (scope, signal, onFirstDispatch) => {
     if (!identityCurrent(signal)) throw new Error('身份已变化。')
-    const result = await source.readLimits(scope, signal)
+    const result = await source.readLimits(scope, signal, onFirstDispatch)
     if (!current(scope, signal)) throw accessChanged()
     return result
   }

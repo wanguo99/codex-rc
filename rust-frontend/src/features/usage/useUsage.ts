@@ -65,7 +65,11 @@ export function useUsage(read: UsageReadPort['readLimits']) {
     }
     signal.addEventListener('abort', expire)
     try {
-      const result = await read(scope, signal)
+      // Keep the pull time if cancelled in the queue. Once a slot opens,
+      // the first dispatch anchors the interval, including across disconnects.
+      const result = await read(scope, signal, () => {
+        if (current()) entry.attemptedAt = Date.now()
+      })
       if (!current()) return
       entry.unsupported = false
       if (
