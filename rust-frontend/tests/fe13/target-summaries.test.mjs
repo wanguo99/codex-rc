@@ -23,6 +23,25 @@ const summaries = [
   { ...offline, id: 'retired', label: '已停用连接', status: 'disabled' },
 ]
 const control = { ...offline, id: 'bound', label: '可管理连接', manageable: true, lastVerifiedAt: 1765100000 }
+// A previously verified offline card reads H079 on mount. The generic workspace
+// fixture only supplies socket metadata, which would raise an unrelated alert.
+const controlStatus = {
+  targetId: control.id,
+  state: control.connectionState,
+  lastVerifiedAt: control.lastVerifiedAt,
+  operationId: null,
+  errorCode: null,
+  binding: {
+    id: 'test-binding',
+    targetId: control.id,
+    label: control.label,
+    address: '192.0.2.42',
+    port: 22,
+    linuxUser: 'fixture-user',
+    socketPath: '/synthetic/control.sock',
+    hostFingerprint: 'synthetic-pin',
+  },
+}
 
 async function verify(context, touch) {
   const { page, origin, api, targets } = context
@@ -32,7 +51,6 @@ async function verify(context, touch) {
   const writes = []
   const errors = []
   let owner = control
-  let operationId
   page.setDefaultTimeout(9000)
   page.on('pageerror', (error) => errors.push(error.name))
   await page.route(
@@ -49,9 +67,11 @@ async function verify(context, touch) {
         unexpected.push([req.method(), id, action])
         return route.fulfill({ status: 404, json: { detail: '仅提供摘要' } })
       }
+      if (req.method() === 'GET' && path === base + '/bound/status') {
+        return route.fulfill({ json: controlStatus })
+      }
       if (req.method() !== 'GET') {
         const body = req.postDataJSON() ?? {}
-        operationId = body.operationId
         writes.push([req.method(), path, Object.keys(body)])
         return route.fulfill({ status: 409, json: { detail: '合成连接尚未就绪' } })
       }
@@ -93,13 +113,19 @@ async function verify(context, touch) {
   assert.ok(await connect.isEnabled())
   assert.deepEqual(writes, [])
   assert.deepEqual(unexpected, [])
-  await activate(connect)
-  await bound.getByRole('alert').waitFor()
+  const alert = bound.getByRole('alert')
+  assert.equal(await alert.count(), 0)
+  const reconnect = base + '/bound/reconnect'
+  const [response] = await Promise.all([
+    page.waitForResponse((r) => r.url() === origin + reconnect && r.request().method() === 'POST'),
+    alert.waitFor(),
+    activate(connect),
+  ])
+  assert.equal(response.status(), 409)
+  const { operationId } = response.request().postDataJSON()
   assert.ok(typeof operationId === 'string' && operationId.length > 0)
-  assert.ok(
-    (await bound.getByRole('alert').innerText()) === '合成连接尚未就绪（操作 ID：' + operationId + '）',
-  )
-  const expected = [['POST', base + '/bound/reconnect', ['operationId']]]
+  assert.equal(await alert.innerText(), '合成连接尚未就绪（操作 ID：' + operationId + '）')
+  const expected = [['POST', reconnect, ['operationId']]]
   assert.deepEqual(writes, expected)
   assert.deepEqual(unexpected, [])
 
