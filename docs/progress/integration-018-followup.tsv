@@ -67,13 +67,13 @@ IT425.01.L	Firefox 合成粘贴 定位	018	completed	原始数据未有效送达
 IT425.01.R	Firefox 合成粘贴 复验	018	completed	含完整数据的确认与终端输入对照	../acceptance/018/service.md
 IT426.01.L	INT-028 目标旧错误 定位	018+019	completed	原脚本 W19-700，预检与操作拒绝混用	../acceptance/019/web.md
 IT426.01.R	INT-028 目标旧错误 复验	018+019	completed	按手动刷新、成功读取与写拒绝分列	../acceptance/019/web.md
-IT429.01.L	INT-060 等额度响应头 定位	019	pending	120、950 毫秒都在刷新前断言失败	../acceptance/019/refresh.md
+IT429.01.L	INT-060 等额度响应头 定位	019	completed	响应头独立发出时两层均未见，先发部分真实正文才可见。尚未进入204等待	../acceptance/023/quota-navigation.md
 IT429.01.R	INT-060 等额度响应头 复验	019	completed	明确截断的输入另验	../acceptance/019/refresh.md
-IT429.02.L	INT-060 取消重载 定位	019	pending	A 第二次加载出错，B 等新回包超时	../acceptance/019/refresh.md
-IT429.02.R	INT-060 取消重载 复验	019	pending	原始时限与真实中断分列	../acceptance/019/refresh.md
+IT429.02.L	INT-060 取消重载 定位	019	completed	A 二次导航先于首次204，B 取消后十秒未见 H064，均复现	../acceptance/023/quota-navigation.md
+IT429.02.R	INT-060 取消重载 复验	019	completed	保留旧失败，A 分隔导航后的入口探测仍使附加断言失败，B 未证明长期恢复	../acceptance/023/quota-navigation.md
 IT429.03.L	INT-060 断线观察器 定位	019	completed	入口探测误计	../acceptance/019/refresh.md
 IT429.03.R	INT-060 断线观察器 复验	019	completed	增加精确一次独立探测及时间差断言	../acceptance/019/refresh.md
-IT429.04.L	INT-060 截断后恢复 定位	019	pending	B 未在原时限内发起第二次 H064	../acceptance/019/refresh.md
+IT429.04.L	INT-060 截断后恢复 定位	019	completed	B 断线取消后十秒内不派发，另验两次38秒读回。A 触摸缺 H086 分查	../acceptance/023/quota-navigation.md
 IT429.04.R	INT-060 截断后恢复 复验	019	completed	重放仍失败，30 秒诊断不能替代	../acceptance/019/refresh.md
 IT429.05.L	INT-035 WebKit 定位	018	pending	A 重载报告 pending 访问错误	../acceptance/019/supplement.md
 IT429.05.R	INT-035 WebKit 复验	018	completed	019 同一输入对照	../acceptance/019/supplement.md
@@ -459,3 +459,5 @@ IT444.110.L	INT-100 B 同代次原生读取超时 定位	023	completed	扣住原
 IT444.110.R	INT-100 B 同代次原生读取超时 复验	023	completed	返回 503，登录仍有效，迟到后原代次新读取得新值	../acceptance/023/quota-access.md
 IT485.110.L	INT-100 D 同代次原生读取超时 定位	023	completed	扣住原生回包，服务实际等待 20015 毫秒	../acceptance/023/quota-access.md
 IT485.110.R	INT-100 D 同代次原生读取超时 复验	023	completed	返回 503，登录仍有效，迟到后原代次新读取得新值	../acceptance/023/quota-access.md
+IT429.06.L	INT-060 A 触摸正文截断后 H086 定位	019	pending	首条触摸新读取缺成功回执，需按对象核查	../acceptance/023/quota-navigation.md
+IT429.06.R	INT-060 A 触摸正文截断后 H086 复验	019	pending	首条触摸新读取缺成功回执，需按对象核查	../acceptance/023/quota-navigation.md

@@ -1,0 +1,2767 @@
+{
+  "batch": "ff23fea8d6d2488abcb3e72a2455af0f",
+  "fixtures": {
+    "mjs": {
+      "observed": "09cc5dfa9cb62608ac7b460ebab812253716fdd59bfa18766df997381161ec59",
+      "original": "52727480863645fe0f2fef2765641026d8499dda914308943206330a53faeba5"
+    },
+    "py": {
+      "observed": "95e91adffac8fa88bbe5b28a48f874415f5a2afa5298bab69a6fc4545fa54cf0",
+      "original": "4918e0ea72e7672fe8b4e873c143ebacb82db8eae4dd24294d3eafe0953b292a"
+    }
+  },
+  "groups": {
+    "A": {
+      "binarySha256": "50a7e36946989527beb813b768907f714469b3b7477819f95ec49f656f9bc223",
+      "frontendSha256": "e4bcd10e915f61e22f54d880be5cae090b69b7f921191fe61ebe44aca536c139",
+      "run": "20261231T184349Z-06629b5002e94f61a9e03e39faf49036"
+    },
+    "B": {
+      "binarySha256": "ea5e0cb73aa9abeb1274c9f84f56138f1efb235b6e14b483af557e190bccdbf0",
+      "frontendSha256": "e58fbe2b59d8f66620e5f0422a537c51830f4175a3f872c59ea5b0dfba6a0e92",
+      "run": "20261231T184629Z-d3b80afe1afa4f89b22c8714c4847a93"
+    }
+  },
+  "observer": "e4aa186f9970b469266e82d820a17b5f8f3267cd27978f33f1abf6b750cbe268",
+  "pins": {
+    "feature/rust-rc-backend": "b00e167afdefe6ac8872d276bbf262981dcf5495",
+    "feature/rust-rc-frontend": "9e2d8e9ebec4aef3cee8b0ac226d046c4efa86be",
+    "feature/rust-rc-integration": "9a846d1a6a932b48ce7df7544fca30d7b62d404d",
+    "main": "100b6b2e1348b8da89b2a4f709374295dc417a88"
+  },
+  "reader": "24d55ef1a683a2f18dc81d1ef40c31ebbf71e1088a7f7da9f833a0b95b501561",
+  "runs": {
+    "A": {
+      "attempt": "1d68ec569939467da8d0e5eefc2526d7",
+      "journal": "cf9ad1783155e58a9a08343211283e307698cb1aeee8316f7eef4132b0e53af2",
+      "passedPilots": 1,
+      "rows": [
+        {
+          "afterAck200": {
+            "H045": [
+              98,
+              448
+            ],
+            "H064": [
+              109,
+              756
+            ],
+            "H067": [
+              99,
+              456
+            ],
+            "H086": [
+              101,
+              497
+            ]
+          },
+          "browser": "159.0",
+          "case": "nav-raw",
+          "checkpoints": [
+            "F16-011.send",
+            "F16-011.cancel"
+          ],
+          "counters": {
+            "installed": 1,
+            "reloadHistoryReceived": 0,
+            "reloadStarted": 1
+          },
+          "group": "A",
+          "line": 47,
+          "page": [
+            [
+              "fetchStart",
+              -6638
+            ],
+            [
+              "sent",
+              0
+            ],
+            [
+              "fetchError",
+              44
+            ],
+            [
+              "firstRequest",
+              48
+            ],
+            [
+              "targets",
+              445
+            ],
+            [
+              "operations",
+              453
+            ],
+            [
+              "control",
+              493
+            ],
+            [
+              "fetchStart",
+              696
+            ],
+            [
+              "observedLimits",
+              752
+            ],
+            [
+              "limits",
+              753
+            ],
+            [
+              "fetchHeaders",
+              757
+            ],
+            [
+              "cancelPassed",
+              758
+            ],
+            [
+              "secondCall",
+              759
+            ],
+            [
+              "requestfailed",
+              771
+            ],
+            [
+              "bindingAborted",
+              773
+            ]
+          ],
+          "pageDigest": "876a3485469c29a380a0451c810a1efba12231b4c618e1482cbf8313ca81773b",
+          "raw": "ffd7cdd2fb40d3fa76ea7f1a23dd4824b4778eb44a3f637c7580cfb813da3782",
+          "requests": [
+            {
+              "device": 1,
+              "failed": 13121,
+              "route": "H064",
+              "seq": 32,
+              "start": 6458
+            },
+            {
+              "device": 1,
+              "headers": 13090,
+              "route": "H096",
+              "seq": 93,
+              "start": 12962,
+              "status": 200
+            },
+            {
+              "device": 1,
+              "headers": 13846,
+              "route": "H064",
+              "seq": 109,
+              "start": 13795,
+              "status": 200
+            }
+          ],
+          "serviceChecks": 0,
+          "sockets": [
+            [
+              4297,
+              "socket",
+              10
+            ],
+            [
+              13154,
+              "close",
+              10
+            ]
+          ],
+          "state": "failed",
+          "timing": {
+            "cancelled": 1,
+            "delayMs": 4000,
+            "held": 1,
+            "reloads": 1
+          },
+          "trace": "d44fae981c9d4cdd03a4151622d29732144152e903cffd73e1b7f52dd0a10c5d",
+          "view": "desktop",
+          "wire": [
+            [
+              "document",
+              53
+            ],
+            [
+              "sent204",
+              4054
+            ]
+          ],
+          "wireDigest": "ef739dad901f77c89b24277393ca1669af5dbe22e99726beeface467871d2d29"
+        },
+        {
+          "afterAck200": {
+            "H045": [
+              95,
+              31
+            ],
+            "H064": [
+              108,
+              739
+            ],
+            "H067": [
+              99,
+              456
+            ],
+            "H086": [
+              100,
+              481
+            ]
+          },
+          "browser": "159.0",
+          "case": "nav-wait",
+          "checkpoints": [
+            "F16-011.send",
+            "F16-011.cancel",
+            "INT-035.pending",
+            "F16-011.read"
+          ],
+          "counters": {
+            "installed": 2,
+            "reloadHistoryReceived": 1,
+            "reloadStarted": 1
+          },
+          "group": "A",
+          "line": null,
+          "navigationOnly": true,
+          "page": [
+            [
+              "fetchStart",
+              -6154
+            ],
+            [
+              "sent",
+              0
+            ],
+            [
+              "fetchError",
+              55
+            ],
+            [
+              "firstRequest",
+              59
+            ],
+            [
+              "targets",
+              413
+            ],
+            [
+              "operations",
+              452
+            ],
+            [
+              "control",
+              477
+            ],
+            [
+              "fetchStart",
+              701
+            ],
+            [
+              "observedLimits",
+              735
+            ],
+            [
+              "limits",
+              735
+            ],
+            [
+              "fetchHeaders",
+              739
+            ],
+            [
+              "cancelPassed",
+              743
+            ],
+            [
+              "response204",
+              4069
+            ],
+            [
+              "requestfailed",
+              4071
+            ],
+            [
+              "settled",
+              4071
+            ],
+            [
+              "secondCall",
+              4072
+            ],
+            [
+              "secondRequest",
+              4106
+            ],
+            [
+              "fetchStart",
+              5145
+            ],
+            [
+              "observedLimits",
+              5162
+            ],
+            [
+              "fetchHeaders",
+              5190
+            ]
+          ],
+          "pageDigest": "9e47686e1addf35c76053fac78b22b9467fdd2a2e37d8cbc0ae87ba9da65e0ef",
+          "raw": "fee95544e5779fb1e64053b433414026675f1b512efc4ac16134bb12dc3baa95",
+          "requests": [
+            {
+              "device": 1,
+              "failed": 12397,
+              "route": "H064",
+              "seq": 32,
+              "start": 6211
+            },
+            {
+              "device": 1,
+              "headers": 12357,
+              "route": "H096",
+              "seq": 93,
+              "start": 12227,
+              "status": 200
+            },
+            {
+              "device": 1,
+              "headers": 13096,
+              "route": "H064",
+              "seq": 108,
+              "start": 13067,
+              "status": 200
+            },
+            {
+              "device": 1,
+              "headers": 17523,
+              "route": "H064",
+              "seq": 144,
+              "start": 17509,
+              "status": 200
+            }
+          ],
+          "serviceChecks": 4,
+          "sockets": [
+            [
+              4030,
+              "socket",
+              10
+            ],
+            [
+              12430,
+              "close",
+              10
+            ],
+            [
+              14492,
+              "socket",
+              116
+            ],
+            [
+              16510,
+              "close",
+              116
+            ],
+            [
+              17175,
+              "socket",
+              135
+            ]
+          ],
+          "state": "extra-check-failed",
+          "timing": {
+            "cancelled": 1,
+            "delayMs": 4000,
+            "entryReads": 1,
+            "held": 1,
+            "reloads": 2
+          },
+          "trace": "dbb9a39f6a8cf105768de1cd0f5a123683216920095f1a3383edd1173c644335",
+          "view": "desktop",
+          "wire": [
+            [
+              "document",
+              64
+            ],
+            [
+              "sent204",
+              4066
+            ]
+          ],
+          "wireDigest": "06a3714c4fae22b81f903f7ebe93473f91bea50a4e179e2e14212628db421f8b"
+        },
+        {
+          "afterAck200": {},
+          "browser": "159.0",
+          "case": "nav-hold",
+          "checkpoints": [
+            "F16-011.send"
+          ],
+          "counters": {
+            "connections": 1,
+            "installed": 1,
+            "reloadHistoryReceived": 0,
+            "reloadStarted": 0
+          },
+          "group": "A",
+          "line": 528,
+          "page": [
+            [
+              "fetchStart",
+              -6122
+            ],
+            [
+              "sent",
+              0
+            ]
+          ],
+          "pageDigest": "aac4c1b7362a47203e8056cde2b26944b50b04819220bf3e8fefe1d6ee90f809",
+          "raw": "d174b6b90d967a5e38b1c440c8136e2ce03affa1322a35fce9021b0251e50f64",
+          "requests": [
+            {
+              "device": 1,
+              "route": "H064",
+              "seq": 32,
+              "start": 6600
+            },
+            {
+              "device": 1,
+              "headers": 12716,
+              "route": "H096",
+              "seq": 93,
+              "start": 12608,
+              "status": 200
+            }
+          ],
+          "serviceChecks": 0,
+          "sockets": [
+            [
+              4212,
+              "socket",
+              10
+            ]
+          ],
+          "state": "failed",
+          "timing": {
+            "cancelled": 0,
+            "delayMs": 950,
+            "held": 1,
+            "reloads": 0
+          },
+          "trace": "d390747b3031bbd876e76efdd1e5dca0bf54d55ae658b34feeb741c49b7a6370",
+          "view": "desktop",
+          "wire": [
+            [
+              "headers",
+              -6097
+            ]
+          ],
+          "wireDigest": "4d977cb92944eb160df07a687dcfd7f1192da96ada0b90d346321273a5e731fd"
+        },
+        {
+          "afterAck200": {
+            "H045": [
+              98,
+              440
+            ],
+            "H064": [
+              109,
+              763
+            ],
+            "H067": [
+              99,
+              459
+            ],
+            "H086": [
+              100,
+              470
+            ]
+          },
+          "browser": "159.0",
+          "case": "nav-prefix",
+          "checkpoints": [
+            "F16-011.send",
+            "F16-011.cancel"
+          ],
+          "counters": {
+            "connections": 1,
+            "disconnected": 1,
+            "installed": 1,
+            "limitsHeaders": 200,
+            "limitsInterrupted": 1,
+            "reloadHistoryReceived": 0,
+            "reloadStarted": 1
+          },
+          "group": "A",
+          "line": 47,
+          "page": [
+            [
+              "fetchStart",
+              -6325
+            ],
+            [
+              "observedLimits",
+              -6268
+            ],
+            [
+              "fetchHeaders",
+              -6266
+            ],
+            [
+              "sent",
+              0
+            ],
+            [
+              "firstRequest",
+              39
+            ],
+            [
+              "targets",
+              438
+            ],
+            [
+              "operations",
+              457
+            ],
+            [
+              "control",
+              468
+            ],
+            [
+              "fetchStart",
+              700
+            ],
+            [
+              "observedLimits",
+              761
+            ],
+            [
+              "limits",
+              761
+            ],
+            [
+              "fetchHeaders",
+              765
+            ],
+            [
+              "cancelPassed",
+              767
+            ],
+            [
+              "secondCall",
+              768
+            ],
+            [
+              "requestfailed",
+              779
+            ],
+            [
+              "bindingAborted",
+              780
+            ]
+          ],
+          "pageDigest": "126af32b1dd8526db4ae52aab2463ed3d18a8e4fadddb6866ad1ff048d9974b9",
+          "raw": "4f9b76f2be18a6ef25d083985e1bfbcc26c3d39bf92a9d69e2077d4dcd104dbf",
+          "requests": [
+            {
+              "device": 1,
+              "failed": 12868,
+              "headers": 6582,
+              "route": "H064",
+              "seq": 32,
+              "start": 6526,
+              "status": 200
+            },
+            {
+              "device": 1,
+              "headers": 12847,
+              "route": "H096",
+              "seq": 93,
+              "start": 12722,
+              "status": 200
+            },
+            {
+              "device": 1,
+              "headers": 13610,
+              "route": "H064",
+              "seq": 109,
+              "start": 13555,
+              "status": 200
+            }
+          ],
+          "serviceChecks": 0,
+          "sockets": [
+            [
+              4272,
+              "socket",
+              10
+            ],
+            [
+              12891,
+              "close",
+              10
+            ]
+          ],
+          "state": "failed",
+          "timing": {
+            "cancelled": 1,
+            "delayMs": 950,
+            "held": 1,
+            "reloads": 1
+          },
+          "trace": "a2e57b70b4b48edde11bf2999f98bef64b80d573add90f6929d574f20597f96b",
+          "view": "desktop",
+          "wire": [
+            [
+              "headers",
+              -6310
+            ],
+            [
+              "prefix",
+              -6309
+            ],
+            [
+              "document",
+              44
+            ],
+            [
+              "last",
+              105
+            ],
+            [
+              "sent204",
+              996
+            ]
+          ],
+          "wireDigest": "55dfb55b605e3474795cabffd9f2eda55cb748a6dcd72aeda2d0bc1ab7178de0"
+        }
+      ],
+      "source": "3ecceb47fc85ad2df67843155359feaa8d4975455b0218c1a067bbcdcb3df0cb",
+      "state": "failed"
+    },
+    "B": {
+      "attempt": "dae45a1f776b449f9ce33a8a18e6761a",
+      "journal": "2ae9ebb3ee38a8033f19542083e6b8925f1e374ad8b438b44d3bda200482cf79",
+      "passedPilots": 1,
+      "rows": [
+        {
+          "afterAck200": {
+            "H045": [
+              99,
+              493
+            ],
+            "H067": [
+              96,
+              450
+            ],
+            "H086": [
+              98,
+              491
+            ]
+          },
+          "browser": "159.0",
+          "case": "nav-raw",
+          "checkpoints": [
+            "F16-011.send"
+          ],
+          "counters": {
+            "installed": 1,
+            "reloadHistoryReceived": 0,
+            "reloadStarted": 0
+          },
+          "group": "B",
+          "line": 222,
+          "page": [
+            [
+              "fetchStart",
+              -6150
+            ],
+            [
+              "sent",
+              0
+            ],
+            [
+              "fetchError",
+              46
+            ],
+            [
+              "firstRequest",
+              51
+            ],
+            [
+              "operations",
+              448
+            ],
+            [
+              "control",
+              489
+            ],
+            [
+              "targets",
+              490
+            ],
+            [
+              "response204",
+              4059
+            ],
+            [
+              "requestfailed",
+              4061
+            ]
+          ],
+          "pageDigest": "d390c90c48e81c3749424db0d867c6ab77a72c1773ec538327b3bd17aae3018f",
+          "raw": "c03517fda7482b63b5f160912d998e6cc4c8af174e80e68a7328e8a1ef29d88f",
+          "requests": [
+            {
+              "device": 1,
+              "failed": 12483,
+              "route": "H064",
+              "seq": 31,
+              "start": 6307
+            },
+            {
+              "device": 1,
+              "headers": 12453,
+              "route": "H096",
+              "seq": 92,
+              "start": 12346,
+              "status": 200
+            }
+          ],
+          "serviceChecks": 0,
+          "sockets": [
+            [
+              4100,
+              "socket",
+              9
+            ],
+            [
+              12508,
+              "close",
+              9
+            ],
+            [
+              14530,
+              "socket",
+              114
+            ]
+          ],
+          "state": "failed",
+          "timing": {
+            "cancelled": 1,
+            "delayMs": 4000,
+            "entryReads": 1,
+            "held": 1,
+            "reloads": 1
+          },
+          "trace": "a8b6bc8b020704fc85fafda580d2e7fa1de42310b2fc365e982bc30c0c744663",
+          "view": "desktop",
+          "wire": [
+            [
+              "document",
+              55
+            ],
+            [
+              "sent204",
+              4057
+            ]
+          ],
+          "wireDigest": "57c3c47020e9a85d0ae999d857b5dc924062ea9ec8ae54c315c41b9b285f9ef4"
+        }
+      ],
+      "source": "81a6f6269921c158b88642cd843a0b1ffa2dc5498356faada05b02d9fea23dba",
+      "state": "failed"
+    },
+    "nav-profile": {
+      "attempt": "3e15818265bf48a9b366c55a20e04b03",
+      "journal": "67f1fbf74963dd9d4ed20ba2264b8c3a3f5847808b5ccec3d9b08a72ad37107a",
+      "passedPilots": 2,
+      "rows": [
+        {
+          "afterAck200": {},
+          "browser": "159.0",
+          "case": "nav-body",
+          "checkpoints": [
+            "F16-011.send"
+          ],
+          "counters": {
+            "connections": 1,
+            "installed": 1,
+            "reloadHistoryReceived": 0,
+            "reloadStarted": 0
+          },
+          "group": "A",
+          "line": 467,
+          "raw": "82146d8aa36200b8c6253d8e3176b08a901d01c9c7b0279378ce43c41ca0cfc3",
+          "requests": [
+            {
+              "device": 1,
+              "route": "H064",
+              "seq": 32,
+              "start": 4801
+            },
+            {
+              "device": 1,
+              "headers": 10462,
+              "route": "H096",
+              "seq": 93,
+              "start": 10355,
+              "status": 200
+            }
+          ],
+          "serviceChecks": 0,
+          "sockets": [
+            [
+              3142,
+              "socket",
+              10
+            ]
+          ],
+          "state": "failed",
+          "timing": {
+            "cancelled": 0,
+            "delayMs": 950,
+            "held": 1,
+            "reloads": 0
+          },
+          "trace": "5705edfe7fae5b6a1aaea85d7fb1f80310d77c6487cc49ea9b0b0944037853b7",
+          "view": "desktop"
+        },
+        {
+          "afterAck200": {},
+          "browser": "159.0",
+          "case": "nav-body",
+          "checkpoints": [
+            "F16-011.send"
+          ],
+          "counters": {
+            "connections": 1,
+            "installed": 1,
+            "reloadHistoryReceived": 0,
+            "reloadStarted": 0
+          },
+          "group": "A",
+          "line": 467,
+          "raw": "18e083c41c4cc1c7568a5f492e3d49b9a4a0574c8173dd7ebd3d792f47605630",
+          "requests": [
+            {
+              "device": 1,
+              "route": "H064",
+              "seq": 32,
+              "start": 5091
+            },
+            {
+              "device": 1,
+              "headers": 10042,
+              "route": "H096",
+              "seq": 93,
+              "start": 9967,
+              "status": 200
+            }
+          ],
+          "serviceChecks": 0,
+          "sockets": [
+            [
+              3577,
+              "socket",
+              10
+            ]
+          ],
+          "state": "failed",
+          "timing": {
+            "cancelled": 0,
+            "delayMs": 950,
+            "held": 1,
+            "reloads": 0
+          },
+          "trace": "d3d8e90a78ac86f4cb2a82d5c884d05cc8fc5ec0d4b0ed7e4889f5047ddd7034",
+          "view": "touch"
+        }
+      ],
+      "source": "a1f6ca871a1c8f51cc2a32f8a0a0c323608ff7906936e7532978fead2e177cfd",
+      "state": "failed"
+    },
+    "nav-retry": {
+      "attempt": "d2fa88e2ad164f6697fd6de7f5dc2d7c",
+      "journal": "92eb1e449424b1baf639e13657ae2e0a48b46b6ffade06df3a53f71933ac4aae",
+      "passedPilots": 2,
+      "rows": [
+        {
+          "afterAck200": {
+            "H045": [
+              98,
+              440
+            ],
+            "H064": [
+              146,
+              33199
+            ],
+            "H067": [
+              99,
+              447
+            ],
+            "H086": [
+              96,
+              424
+            ]
+          },
+          "browser": "159.0",
+          "case": "nav-disconnect",
+          "checkpoints": [
+            "F16-011.send",
+            "W20-057/066",
+            "F16-011.cancel",
+            "INT-035.pending",
+            "F16-011.read"
+          ],
+          "counters": {
+            "connections": 2,
+            "disconnected": 1,
+            "installed": 2,
+            "limitsHeaders": 200,
+            "limitsInterrupted": 1,
+            "quotaInterval": 38591,
+            "reloadHistoryReceived": 1,
+            "reloadStarted": 1
+          },
+          "group": "B",
+          "line": null,
+          "raw": "10be2390a7a993a2c8291c6dd01533a1457e3cd39bb7ea28418954ae94700311",
+          "requests": [
+            {
+              "device": 1,
+              "failed": 10965,
+              "headers": 5573,
+              "route": "H064",
+              "seq": 31,
+              "start": 5476,
+              "status": 200
+            },
+            {
+              "device": 1,
+              "headers": 10946,
+              "route": "H096",
+              "seq": 92,
+              "start": 10824,
+              "status": 200
+            },
+            {
+              "device": 1,
+              "headers": 44145,
+              "route": "H064",
+              "seq": 146,
+              "start": 44066,
+              "status": 200
+            },
+            {
+              "device": 1,
+              "headers": 45073,
+              "route": "H064",
+              "seq": 163,
+              "start": 45010,
+              "status": 200
+            }
+          ],
+          "serviceChecks": 4,
+          "sockets": [
+            [
+              3626,
+              "socket",
+              9
+            ],
+            [
+              10980,
+              "close",
+              9
+            ],
+            [
+              13028,
+              "socket",
+              109
+            ],
+            [
+              44182,
+              "close",
+              109
+            ],
+            [
+              44791,
+              "socket",
+              155
+            ]
+          ],
+          "state": "passed",
+          "timing": {
+            "cancelled": 1,
+            "delayMs": 950,
+            "entryReads": 1,
+            "held": 1,
+            "reloads": 2,
+            "truncated": 1
+          },
+          "trace": "bd6b686c46beb3556829a2dbc0ec89609ac6f58e7bf7e74d85de8a2b854bd66a",
+          "view": "desktop"
+        },
+        {
+          "afterAck200": {
+            "H045": [
+              96,
+              437
+            ],
+            "H064": [
+              146,
+              34167
+            ],
+            "H067": [
+              99,
+              452
+            ],
+            "H086": [
+              98,
+              443
+            ]
+          },
+          "browser": "159.0",
+          "case": "nav-disconnect",
+          "checkpoints": [
+            "F16-011.send",
+            "W20-057/066",
+            "F16-011.cancel",
+            "INT-035.pending",
+            "F16-011.read"
+          ],
+          "counters": {
+            "connections": 2,
+            "disconnected": 1,
+            "installed": 2,
+            "limitsHeaders": 200,
+            "limitsInterrupted": 1,
+            "quotaInterval": 38946,
+            "reloadHistoryReceived": 1,
+            "reloadStarted": 1
+          },
+          "group": "B",
+          "line": null,
+          "raw": "fe92b498203f34bceadf2dd81f7336b21d56baba40a388c7f9b139f8eb378605",
+          "requests": [
+            {
+              "device": 1,
+              "failed": 9811,
+              "headers": 5026,
+              "route": "H064",
+              "seq": 31,
+              "start": 4956,
+              "status": 200
+            },
+            {
+              "device": 1,
+              "headers": 9795,
+              "route": "H096",
+              "seq": 92,
+              "start": 9698,
+              "status": 200
+            },
+            {
+              "device": 1,
+              "headers": 43962,
+              "route": "H064",
+              "seq": 146,
+              "start": 43902,
+              "status": 200
+            },
+            {
+              "device": 1,
+              "headers": 44835,
+              "route": "H064",
+              "seq": 163,
+              "start": 44772,
+              "status": 200
+            }
+          ],
+          "serviceChecks": 4,
+          "sockets": [
+            [
+              3430,
+              "socket",
+              9
+            ],
+            [
+              9826,
+              "close",
+              9
+            ],
+            [
+              11835,
+              "socket",
+              109
+            ],
+            [
+              43988,
+              "close",
+              109
+            ],
+            [
+              44526,
+              "socket",
+              155
+            ]
+          ],
+          "state": "passed",
+          "timing": {
+            "cancelled": 1,
+            "delayMs": 950,
+            "entryReads": 1,
+            "held": 1,
+            "reloads": 2,
+            "truncated": 1
+          },
+          "trace": "f5a5069da8ba94ad1c39dc76cf753f98ccf54d36dd6de4af21192cbd35d8c5e4",
+          "view": "touch"
+        },
+        {
+          "afterAck200": {
+            "H045": [
+              98,
+              439
+            ],
+            "H067": [
+              96,
+              459
+            ],
+            "H086": [
+              99,
+              442
+            ]
+          },
+          "browser": "159.0",
+          "case": "nav-cut",
+          "checkpoints": [
+            "F16-011.send"
+          ],
+          "counters": {
+            "connections": 2,
+            "disconnected": 1,
+            "installed": 1,
+            "limitsHeaders": 200,
+            "limitsInterrupted": 1,
+            "reloadHistoryReceived": 0,
+            "reloadStarted": 0
+          },
+          "group": "B",
+          "line": 165,
+          "raw": "97be1c47c511706ba82094705d8686055a7e856c96079e60e930a00143e74341",
+          "requests": [
+            {
+              "device": 1,
+              "failed": 10360,
+              "headers": 5065,
+              "route": "H064",
+              "seq": 31,
+              "start": 5038,
+              "status": 200
+            },
+            {
+              "device": 1,
+              "headers": 10341,
+              "route": "H096",
+              "seq": 92,
+              "start": 10212,
+              "status": 200
+            }
+          ],
+          "serviceChecks": 0,
+          "sockets": [
+            [
+              3186,
+              "socket",
+              9
+            ],
+            [
+              10376,
+              "close",
+              9
+            ],
+            [
+              12448,
+              "socket",
+              109
+            ]
+          ],
+          "state": "failed",
+          "timing": {
+            "cancelled": 1,
+            "delayMs": 950,
+            "entryReads": 1,
+            "held": 1,
+            "reloads": 1,
+            "truncated": 1
+          },
+          "trace": "f658ad2fa8cabcaf1bdeef1b2a1edacbcff737ae4c3ba226f113da3be27c809f",
+          "view": "desktop"
+        },
+        {
+          "afterAck200": {
+            "H045": [
+              97,
+              441
+            ],
+            "H067": [
+              96,
+              460
+            ],
+            "H086": [
+              98,
+              440
+            ]
+          },
+          "browser": "159.0",
+          "case": "nav-cut",
+          "checkpoints": [
+            "F16-011.send"
+          ],
+          "counters": {
+            "connections": 2,
+            "disconnected": 1,
+            "installed": 1,
+            "limitsHeaders": 200,
+            "limitsInterrupted": 1,
+            "reloadHistoryReceived": 0,
+            "reloadStarted": 0
+          },
+          "group": "B",
+          "line": 165,
+          "raw": "a726c7214616b619457699903626e8352dccf4384f770def0fa837e7dee7942d",
+          "requests": [
+            {
+              "device": 1,
+              "failed": 9407,
+              "headers": 4665,
+              "route": "H064",
+              "seq": 31,
+              "start": 4610,
+              "status": 200
+            },
+            {
+              "device": 1,
+              "headers": 9386,
+              "route": "H096",
+              "seq": 92,
+              "start": 9279,
+              "status": 200
+            }
+          ],
+          "serviceChecks": 0,
+          "sockets": [
+            [
+              3203,
+              "socket",
+              9
+            ],
+            [
+              9432,
+              "close",
+              9
+            ],
+            [
+              11441,
+              "socket",
+              109
+            ]
+          ],
+          "state": "failed",
+          "timing": {
+            "cancelled": 1,
+            "delayMs": 950,
+            "entryReads": 1,
+            "held": 1,
+            "reloads": 1,
+            "truncated": 1
+          },
+          "trace": "6f763bff225828396329aab3464a4ea0708800234bf06dc293cffb566d4afe17",
+          "view": "touch"
+        }
+      ],
+      "source": "ad99421ae9a98e4d4e38b8fda2f410e492033f2edc5e95f4c9d840f15a896a54",
+      "state": "failed"
+    },
+    "navigation": {
+      "attempt": "3970cbacf57041baa32e903a419eb49f",
+      "journal": "ab85e3c9cd7bcec0471b34c5e8e256c9be409a1cfd417a73e0fc6868eab534d1",
+      "passedPilots": 4,
+      "rows": [
+        {
+          "afterAck200": {
+            "H045": [
+              95,
+              28
+            ],
+            "H064": [
+              109,
+              642
+            ],
+            "H067": [
+              100,
+              461
+            ],
+            "H086": [
+              99,
+              459
+            ]
+          },
+          "browser": "159.0",
+          "case": "nav-cancel",
+          "checkpoints": [
+            "F16-011.send",
+            "F16-011.cancel"
+          ],
+          "counters": {
+            "installed": 1,
+            "reloadHistoryReceived": 0,
+            "reloadStarted": 1
+          },
+          "group": "A",
+          "line": 499,
+          "raw": "15f47f068bf2e03323f54b710f5db9e83f304c446007f74cb034908152d21ccc",
+          "requests": [
+            {
+              "device": 1,
+              "failed": 10069,
+              "route": "H064",
+              "seq": 32,
+              "start": 4754
+            },
+            {
+              "device": 1,
+              "headers": 10036,
+              "route": "H096",
+              "seq": 93,
+              "start": 9907,
+              "status": 200
+            },
+            {
+              "device": 1,
+              "headers": 10678,
+              "route": "H064",
+              "seq": 109,
+              "start": 10652,
+              "status": 200
+            }
+          ],
+          "serviceChecks": 0,
+          "sockets": [
+            [
+              3106,
+              "socket",
+              10
+            ],
+            [
+              10083,
+              "close",
+              10
+            ]
+          ],
+          "state": "failed",
+          "timing": {
+            "cancelled": 1,
+            "delayMs": 4000,
+            "held": 1,
+            "reloads": 1
+          },
+          "trace": "a332f3cdcbc819a7ba6eb03bba9ff1a6739d0a5644a19559f423bc10272f1260",
+          "view": "desktop"
+        },
+        {
+          "afterAck200": {
+            "H045": [
+              98,
+              403
+            ],
+            "H064": [
+              109,
+              650
+            ],
+            "H067": [
+              99,
+              448
+            ],
+            "H086": [
+              100,
+              449
+            ]
+          },
+          "browser": "159.0",
+          "case": "nav-cancel",
+          "checkpoints": [
+            "F16-011.send",
+            "F16-011.cancel"
+          ],
+          "counters": {
+            "installed": 1,
+            "reloadHistoryReceived": 0,
+            "reloadStarted": 1
+          },
+          "group": "A",
+          "line": 499,
+          "raw": "4bf16419b07b8573dbc4bb701329dd66e61d28717f7389410197efff605cc1b6",
+          "requests": [
+            {
+              "device": 1,
+              "failed": 9662,
+              "route": "H064",
+              "seq": 32,
+              "start": 4920
+            },
+            {
+              "device": 1,
+              "headers": 9645,
+              "route": "H096",
+              "seq": 93,
+              "start": 9546,
+              "status": 200
+            },
+            {
+              "device": 1,
+              "headers": 10295,
+              "route": "H064",
+              "seq": 109,
+              "start": 10262,
+              "status": 200
+            }
+          ],
+          "serviceChecks": 0,
+          "sockets": [
+            [
+              3257,
+              "socket",
+              10
+            ],
+            [
+              9676,
+              "close",
+              10
+            ]
+          ],
+          "state": "failed",
+          "timing": {
+            "cancelled": 1,
+            "delayMs": 4000,
+            "held": 1,
+            "reloads": 1
+          },
+          "trace": "ab2939018fb04444df380863eb885907d530a690961f97b4d826e59d6a1dfdac",
+          "view": "touch"
+        },
+        {
+          "afterAck200": {},
+          "browser": "159.0",
+          "case": "nav-body",
+          "checkpoints": [
+            "F16-011.send"
+          ],
+          "counters": {
+            "connections": 1,
+            "installed": 1,
+            "reloadHistoryReceived": 0,
+            "reloadStarted": 0
+          },
+          "group": "A",
+          "line": 467,
+          "raw": "43151650265b45d1c4699d639257450768470dff10e39daf46cb55e889888e72",
+          "requests": [
+            {
+              "device": 1,
+              "route": "H064",
+              "seq": 32,
+              "start": 5297
+            },
+            {
+              "device": 1,
+              "headers": 10410,
+              "route": "H096",
+              "seq": 93,
+              "start": 10282,
+              "status": 200
+            }
+          ],
+          "serviceChecks": 0,
+          "sockets": [
+            [
+              3464,
+              "socket",
+              10
+            ]
+          ],
+          "state": "failed",
+          "timing": {
+            "cancelled": 0,
+            "delayMs": 950,
+            "held": 1,
+            "reloads": 0
+          },
+          "trace": "2e05f752b5afb236992e72f588c6f2b6f09cb2a4109cc4abef04c30a229cba30",
+          "view": "desktop"
+        },
+        {
+          "afterAck200": {},
+          "browser": "159.0",
+          "case": "nav-body",
+          "checkpoints": [
+            "F16-011.send"
+          ],
+          "counters": {
+            "connections": 1,
+            "installed": 1,
+            "reloadHistoryReceived": 0,
+            "reloadStarted": 0
+          },
+          "group": "A",
+          "line": 467,
+          "raw": "2ffed6500c65c2a991dd434ca731f70c2ddf20b42e3a5494be82d2969b301c57",
+          "requests": [
+            {
+              "device": 1,
+              "route": "H064",
+              "seq": 32,
+              "start": 5121
+            },
+            {
+              "device": 1,
+              "headers": 10056,
+              "route": "H096",
+              "seq": 93,
+              "start": 9952,
+              "status": 200
+            }
+          ],
+          "serviceChecks": 0,
+          "sockets": [
+            [
+              3452,
+              "socket",
+              10
+            ]
+          ],
+          "state": "failed",
+          "timing": {
+            "cancelled": 0,
+            "delayMs": 950,
+            "held": 1,
+            "reloads": 0
+          },
+          "trace": "e2e19492110caf07b9046b6cb0f6e0630a8e4e47c616c72d8d8d2fb34587cf9e",
+          "view": "touch"
+        },
+        {
+          "afterAck200": {},
+          "browser": "159.0",
+          "case": "nav-fast",
+          "checkpoints": [
+            "F16-011.send"
+          ],
+          "counters": {
+            "connections": 1,
+            "installed": 1,
+            "reloadHistoryReceived": 0,
+            "reloadStarted": 0
+          },
+          "group": "A",
+          "line": 467,
+          "raw": "29954a6cfbf2ce4752024d281505c427479866b83f0ba854eead5f958f6b6e99",
+          "requests": [
+            {
+              "device": 1,
+              "route": "H064",
+              "seq": 32,
+              "start": 5322
+            },
+            {
+              "device": 1,
+              "headers": 10501,
+              "route": "H096",
+              "seq": 93,
+              "start": 10399,
+              "status": 200
+            }
+          ],
+          "serviceChecks": 0,
+          "sockets": [
+            [
+              3515,
+              "socket",
+              10
+            ]
+          ],
+          "state": "failed",
+          "timing": {
+            "cancelled": 0,
+            "delayMs": 120,
+            "held": 1,
+            "reloads": 0
+          },
+          "trace": "f92344a2da21634af56248cff9cc193c175522d06c46c1e853b4b4a91ea647eb",
+          "view": "desktop"
+        },
+        {
+          "afterAck200": {},
+          "browser": "159.0",
+          "case": "nav-fast",
+          "checkpoints": [
+            "F16-011.send"
+          ],
+          "counters": {
+            "connections": 1,
+            "installed": 1,
+            "reloadHistoryReceived": 0,
+            "reloadStarted": 0
+          },
+          "group": "A",
+          "line": 467,
+          "raw": "02568b55f485a2c0f656c93e7c059ab8ec80db931e4200b243746e206edf80f9",
+          "requests": [
+            {
+              "device": 1,
+              "route": "H064",
+              "seq": 32,
+              "start": 5071
+            },
+            {
+              "device": 1,
+              "headers": 10001,
+              "route": "H096",
+              "seq": 93,
+              "start": 9905,
+              "status": 200
+            }
+          ],
+          "serviceChecks": 0,
+          "sockets": [
+            [
+              3610,
+              "socket",
+              10
+            ]
+          ],
+          "state": "failed",
+          "timing": {
+            "cancelled": 0,
+            "delayMs": 120,
+            "held": 1,
+            "reloads": 0
+          },
+          "trace": "5028b6c9f8ae0fe8c945a004df54769a08f707b212ef83f7161d1b424dfe91bb",
+          "view": "touch"
+        },
+        {
+          "afterAck200": {
+            "H045": [
+              98,
+              428
+            ],
+            "H064": [
+              109,
+              675
+            ],
+            "H067": [
+              100,
+              444
+            ],
+            "H086": [
+              99,
+              436
+            ]
+          },
+          "browser": "159.0",
+          "case": "nav-cut",
+          "checkpoints": [
+            "F16-011.send",
+            "F16-011.cancel"
+          ],
+          "counters": {
+            "connections": 1,
+            "disconnected": 1,
+            "installed": 1,
+            "limitsHeaders": 200,
+            "limitsInterrupted": 1,
+            "reloadHistoryReceived": 0,
+            "reloadStarted": 1
+          },
+          "group": "A",
+          "line": 499,
+          "raw": "058521278961015b612b719fbfdd2c8ca37fa66843bb8b5f917a9085c330dc6d",
+          "requests": [
+            {
+              "device": 1,
+              "failed": 10534,
+              "headers": 5355,
+              "route": "H064",
+              "seq": 32,
+              "start": 5297,
+              "status": 200
+            },
+            {
+              "device": 1,
+              "headers": 10519,
+              "route": "H096",
+              "seq": 93,
+              "start": 10416,
+              "status": 200
+            },
+            {
+              "device": 1,
+              "headers": 11194,
+              "route": "H064",
+              "seq": 109,
+              "start": 11159,
+              "status": 200
+            }
+          ],
+          "serviceChecks": 0,
+          "sockets": [
+            [
+              3464,
+              "socket",
+              10
+            ],
+            [
+              10550,
+              "close",
+              10
+            ]
+          ],
+          "state": "failed",
+          "timing": {
+            "cancelled": 1,
+            "delayMs": 950,
+            "held": 1,
+            "reloads": 1,
+            "truncated": 1
+          },
+          "trace": "3c19afe09a10b7bfdc27f5595ac99e3b4ecda2bd7deadcf447ea7ec09900ef24",
+          "view": "desktop"
+        },
+        {
+          "afterAck200": {
+            "H045": [
+              98,
+              352
+            ],
+            "H064": [
+              105,
+              612
+            ],
+            "H067": [
+              101,
+              428
+            ]
+          },
+          "browser": "159.0",
+          "case": "nav-cut",
+          "checkpoints": [
+            "F16-011.send"
+          ],
+          "counters": {
+            "connections": 2,
+            "disconnected": 1,
+            "installed": 1,
+            "limitsHeaders": 200,
+            "limitsInterrupted": 1,
+            "reloadHistoryReceived": 0,
+            "reloadStarted": 0
+          },
+          "group": "A",
+          "line": 165,
+          "raw": "84cd0cdc6d874909ebea1a079e99b695c7faef86b444672d49dcb7231fdaac96",
+          "requests": [
+            {
+              "device": 1,
+              "failed": 10018,
+              "headers": 5096,
+              "route": "H064",
+              "seq": 32,
+              "start": 5039,
+              "status": 200
+            },
+            {
+              "device": 1,
+              "headers": 10000,
+              "route": "H096",
+              "seq": 93,
+              "start": 9893,
+              "status": 200
+            },
+            {
+              "device": 1,
+              "headers": 10612,
+              "route": "H064",
+              "seq": 105,
+              "start": 10557,
+              "status": 200
+            }
+          ],
+          "serviceChecks": 0,
+          "sockets": [
+            [
+              3580,
+              "socket",
+              10
+            ],
+            [
+              10034,
+              "close",
+              10
+            ],
+            [
+              12050,
+              "socket",
+              108
+            ]
+          ],
+          "state": "failed",
+          "timing": {
+            "cancelled": 1,
+            "delayMs": 950,
+            "entryReads": 1,
+            "held": 1,
+            "reloads": 1,
+            "truncated": 1
+          },
+          "trace": "03a8b9f6182e995cf90ae3341d4ccda714107a108e53dc5bbab9430013c0b03a",
+          "view": "touch"
+        },
+        {
+          "afterAck200": {
+            "H045": [
+              98,
+              408
+            ],
+            "H064": [
+              109,
+              646
+            ],
+            "H067": [
+              100,
+              432
+            ],
+            "H086": [
+              99,
+              424
+            ]
+          },
+          "browser": "159.0",
+          "case": "nav-disconnect",
+          "checkpoints": [
+            "F16-011.send"
+          ],
+          "counters": {
+            "connections": 2,
+            "disconnected": 1,
+            "installed": 1,
+            "limitsHeaders": 200,
+            "limitsInterrupted": 1,
+            "reloadHistoryReceived": 0,
+            "reloadStarted": 0
+          },
+          "group": "A",
+          "line": 36,
+          "raw": "660a9b61ae5c7e86ec9b3fcd4a6475b88405d4241b76c18ceee3f3ac3f77bac0",
+          "requests": [
+            {
+              "device": 1,
+              "failed": 10278,
+              "headers": 5090,
+              "route": "H064",
+              "seq": 32,
+              "start": 5064,
+              "status": 200
+            },
+            {
+              "device": 1,
+              "headers": 10264,
+              "route": "H096",
+              "seq": 93,
+              "start": 10152,
+              "status": 200
+            },
+            {
+              "device": 1,
+              "headers": 10910,
+              "route": "H064",
+              "seq": 109,
+              "start": 10879,
+              "status": 200
+            }
+          ],
+          "serviceChecks": 0,
+          "sockets": [
+            [
+              3399,
+              "socket",
+              10
+            ],
+            [
+              10292,
+              "close",
+              10
+            ],
+            [
+              12363,
+              "socket",
+              113
+            ]
+          ],
+          "state": "failed",
+          "timing": {
+            "cancelled": 1,
+            "delayMs": 950,
+            "entryReads": 1,
+            "held": 1,
+            "reloads": 1,
+            "truncated": 1
+          },
+          "trace": "104dec4694256940908c365b2930b8507eaff46c0157187baa3d23995179d586",
+          "view": "desktop"
+        },
+        {
+          "afterAck200": {
+            "H045": [
+              98,
+              393
+            ],
+            "H064": [
+              109,
+              683
+            ],
+            "H067": [
+              99,
+              493
+            ],
+            "H086": [
+              100,
+              446
+            ]
+          },
+          "browser": "159.0",
+          "case": "nav-disconnect",
+          "checkpoints": [
+            "F16-011.send"
+          ],
+          "counters": {
+            "connections": 2,
+            "disconnected": 1,
+            "installed": 1,
+            "limitsHeaders": 200,
+            "limitsInterrupted": 1,
+            "reloadHistoryReceived": 0,
+            "reloadStarted": 0
+          },
+          "group": "A",
+          "line": 36,
+          "raw": "ff6c83fda905f1ca0a3afc0d1fe8b456f72c2aa8b806ecf0832eef98b38f34e5",
+          "requests": [
+            {
+              "device": 1,
+              "failed": 10000,
+              "headers": 5206,
+              "route": "H064",
+              "seq": 32,
+              "start": 5138,
+              "status": 200
+            },
+            {
+              "device": 1,
+              "headers": 9985,
+              "route": "H096",
+              "seq": 93,
+              "start": 9874,
+              "status": 200
+            },
+            {
+              "device": 1,
+              "headers": 10668,
+              "route": "H064",
+              "seq": 109,
+              "start": 10617,
+              "status": 200
+            }
+          ],
+          "serviceChecks": 0,
+          "sockets": [
+            [
+              3488,
+              "socket",
+              10
+            ],
+            [
+              10015,
+              "close",
+              10
+            ],
+            [
+              12058,
+              "socket",
+              112
+            ]
+          ],
+          "state": "failed",
+          "timing": {
+            "cancelled": 1,
+            "delayMs": 950,
+            "entryReads": 1,
+            "held": 1,
+            "reloads": 1,
+            "truncated": 1
+          },
+          "trace": "342f3699cfafd1afdccdaf133345e9b030e8b911437694b44374c470e91eb71a",
+          "view": "touch"
+        },
+        {
+          "afterAck200": {
+            "H045": [
+              100,
+              433
+            ],
+            "H067": [
+              103,
+              453
+            ],
+            "H086": [
+              102,
+              437
+            ]
+          },
+          "browser": "159.0",
+          "case": "nav-cancel",
+          "checkpoints": [
+            "F16-011.send"
+          ],
+          "counters": {
+            "installed": 1,
+            "reloadHistoryReceived": 0,
+            "reloadStarted": 0
+          },
+          "group": "B",
+          "line": 165,
+          "raw": "ec6f10988b50074ba6726abde727e7e90d5a819b42782f33b16ae6c729145e71",
+          "requests": [
+            {
+              "device": 1,
+              "failed": 10018,
+              "route": "H064",
+              "seq": 35,
+              "start": 4592
+            },
+            {
+              "device": 1,
+              "headers": 10001,
+              "route": "H096",
+              "seq": 96,
+              "start": 9876,
+              "status": 200
+            }
+          ],
+          "serviceChecks": 0,
+          "sockets": [
+            [
+              2966,
+              "socket",
+              10
+            ],
+            [
+              10039,
+              "close",
+              10
+            ],
+            [
+              12106,
+              "socket",
+              114
+            ]
+          ],
+          "state": "failed",
+          "timing": {
+            "cancelled": 1,
+            "delayMs": 4000,
+            "entryReads": 1,
+            "held": 1,
+            "reloads": 1
+          },
+          "trace": "5d4dc6f099d37a1b519a471d1b4f0e9d211605434f6ba4ae6718356c2fb80311",
+          "view": "desktop"
+        },
+        {
+          "afterAck200": {
+            "H045": [
+              99,
+              445
+            ],
+            "H067": [
+              98,
+              452
+            ],
+            "H086": [
+              96,
+              460
+            ]
+          },
+          "browser": "159.0",
+          "case": "nav-cancel",
+          "checkpoints": [
+            "F16-011.send"
+          ],
+          "counters": {
+            "installed": 1,
+            "reloadHistoryReceived": 0,
+            "reloadStarted": 0
+          },
+          "group": "B",
+          "line": 165,
+          "raw": "be806486ad282db260a795b2773415807500cc8aff969b8db3a1910b414743c2",
+          "requests": [
+            {
+              "device": 1,
+              "failed": 9576,
+              "route": "H064",
+              "seq": 31,
+              "start": 4645
+            },
+            {
+              "device": 1,
+              "headers": 9563,
+              "route": "H096",
+              "seq": 92,
+              "start": 9440,
+              "status": 200
+            }
+          ],
+          "serviceChecks": 0,
+          "sockets": [
+            [
+              2944,
+              "socket",
+              9
+            ],
+            [
+              9592,
+              "close",
+              9
+            ],
+            [
+              11659,
+              "socket",
+              110
+            ]
+          ],
+          "state": "failed",
+          "timing": {
+            "cancelled": 1,
+            "delayMs": 4000,
+            "entryReads": 1,
+            "held": 1,
+            "reloads": 1
+          },
+          "trace": "56c9e6846320c394c9bd4100b1e7b7656083e0c83e58ecefcc0fae98d554e341",
+          "view": "touch"
+        },
+        {
+          "afterAck200": {},
+          "browser": "159.0",
+          "case": "nav-body",
+          "checkpoints": [
+            "F16-011.send"
+          ],
+          "counters": {
+            "connections": 1,
+            "installed": 1,
+            "reloadHistoryReceived": 0,
+            "reloadStarted": 0
+          },
+          "group": "B",
+          "line": 467,
+          "raw": "19dfd714d8ce1869fad89ad9a239406a49bd685e5908cd3ad9c2f0843734f734",
+          "requests": [
+            {
+              "device": 1,
+              "route": "H064",
+              "seq": 31,
+              "start": 4857
+            },
+            {
+              "device": 1,
+              "headers": 10070,
+              "route": "H096",
+              "seq": 92,
+              "start": 9970,
+              "status": 200
+            }
+          ],
+          "serviceChecks": 0,
+          "sockets": [
+            [
+              3198,
+              "socket",
+              9
+            ]
+          ],
+          "state": "failed",
+          "timing": {
+            "cancelled": 0,
+            "delayMs": 950,
+            "held": 1,
+            "reloads": 0
+          },
+          "trace": "fe96009d6ccc8da61eaef892628c5f0f9f865092ce99828194685792a39041c4",
+          "view": "desktop"
+        },
+        {
+          "afterAck200": {},
+          "browser": "159.0",
+          "case": "nav-body",
+          "checkpoints": [
+            "F16-011.send"
+          ],
+          "counters": {
+            "connections": 1,
+            "installed": 1,
+            "reloadHistoryReceived": 0,
+            "reloadStarted": 0
+          },
+          "group": "B",
+          "line": 467,
+          "raw": "adebb854e0ddfd17c6c076f9b158d5769a279f9958364694baf2c55641c4bfa3",
+          "requests": [
+            {
+              "device": 1,
+              "route": "H064",
+              "seq": 31,
+              "start": 4855
+            },
+            {
+              "device": 1,
+              "headers": 9713,
+              "route": "H096",
+              "seq": 92,
+              "start": 9594,
+              "status": 200
+            }
+          ],
+          "serviceChecks": 0,
+          "sockets": [
+            [
+              3377,
+              "socket",
+              9
+            ]
+          ],
+          "state": "failed",
+          "timing": {
+            "cancelled": 0,
+            "delayMs": 950,
+            "held": 1,
+            "reloads": 0
+          },
+          "trace": "b0e58013c40437eff374c72e05bcb8b4a40f071de0a058e46385c3d977aee93e",
+          "view": "touch"
+        },
+        {
+          "afterAck200": {},
+          "browser": "159.0",
+          "case": "nav-fast",
+          "checkpoints": [
+            "F16-011.send"
+          ],
+          "counters": {
+            "connections": 1,
+            "installed": 1,
+            "reloadHistoryReceived": 0,
+            "reloadStarted": 0
+          },
+          "group": "B",
+          "line": 467,
+          "raw": "0707c1d441e1af0ec90733221311ea96bd46c453a99c9379174a63282224b85e",
+          "requests": [
+            {
+              "device": 1,
+              "route": "H064",
+              "seq": 35,
+              "start": 5159
+            },
+            {
+              "device": 1,
+              "headers": 10237,
+              "route": "H096",
+              "seq": 96,
+              "start": 10130,
+              "status": 200
+            }
+          ],
+          "serviceChecks": 0,
+          "sockets": [
+            [
+              3393,
+              "socket",
+              10
+            ]
+          ],
+          "state": "failed",
+          "timing": {
+            "cancelled": 0,
+            "delayMs": 120,
+            "held": 1,
+            "reloads": 0
+          },
+          "trace": "991e3841ac11d6e54642b15f8bd94461506eb095ea1b5482722436269412dc64",
+          "view": "desktop"
+        },
+        {
+          "afterAck200": {},
+          "browser": "159.0",
+          "case": "nav-fast",
+          "checkpoints": [
+            "F16-011.send"
+          ],
+          "counters": {
+            "connections": 1,
+            "installed": 1,
+            "reloadHistoryReceived": 0,
+            "reloadStarted": 0
+          },
+          "group": "B",
+          "line": 467,
+          "raw": "fc5930ed120d61d5fe783a89428acf4601621649673fde740dbf2cd38651811f",
+          "requests": [
+            {
+              "device": 1,
+              "route": "H064",
+              "seq": 31,
+              "start": 4890
+            },
+            {
+              "device": 1,
+              "headers": 9686,
+              "route": "H096",
+              "seq": 92,
+              "start": 9590,
+              "status": 200
+            }
+          ],
+          "serviceChecks": 0,
+          "sockets": [
+            [
+              3450,
+              "socket",
+              9
+            ]
+          ],
+          "state": "failed",
+          "timing": {
+            "cancelled": 0,
+            "delayMs": 120,
+            "held": 1,
+            "reloads": 0
+          },
+          "trace": "ca1d9d85bddbefda95a6b01f580dbdb0d43363b48c5ad31061afc83eb60eeef7",
+          "view": "touch"
+        },
+        {
+          "afterAck200": {
+            "H045": [
+              102,
+              456
+            ],
+            "H067": [
+              103,
+              460
+            ],
+            "H086": [
+              100,
+              441
+            ]
+          },
+          "browser": "159.0",
+          "case": "nav-cut",
+          "checkpoints": [
+            "F16-011.send"
+          ],
+          "counters": {
+            "connections": 2,
+            "disconnected": 1,
+            "installed": 1,
+            "limitsHeaders": 200,
+            "limitsInterrupted": 1,
+            "reloadHistoryReceived": 0,
+            "reloadStarted": 0
+          },
+          "group": "B",
+          "line": 165,
+          "raw": "4e76cf3a5d3bb8ed84ebf13f097a5e9f584fdedf0240d1acae024fba55e85d52",
+          "requests": [
+            {
+              "device": 1,
+              "failed": 10174,
+              "headers": 5000,
+              "route": "H064",
+              "seq": 35,
+              "start": 4930,
+              "status": 200
+            },
+            {
+              "device": 1,
+              "headers": 10156,
+              "route": "H096",
+              "seq": 96,
+              "start": 10057,
+              "status": 200
+            }
+          ],
+          "serviceChecks": 0,
+          "sockets": [
+            [
+              3242,
+              "socket",
+              10
+            ],
+            [
+              10190,
+              "close",
+              10
+            ],
+            [
+              12278,
+              "socket",
+              114
+            ]
+          ],
+          "state": "failed",
+          "timing": {
+            "cancelled": 1,
+            "delayMs": 950,
+            "entryReads": 1,
+            "held": 1,
+            "reloads": 1,
+            "truncated": 1
+          },
+          "trace": "abf1e8dda3aee87fdd6d9a11c65e1f3c679619a66415d05e4bda67a2d4bdbaf0",
+          "view": "desktop"
+        },
+        {
+          "afterAck200": {
+            "H045": [
+              98,
+              437
+            ],
+            "H067": [
+              99,
+              438
+            ],
+            "H086": [
+              96,
+              393
+            ]
+          },
+          "browser": "159.0",
+          "case": "nav-cut",
+          "checkpoints": [
+            "F16-011.send"
+          ],
+          "counters": {
+            "connections": 2,
+            "disconnected": 1,
+            "installed": 1,
+            "limitsHeaders": 200,
+            "limitsInterrupted": 1,
+            "reloadHistoryReceived": 0,
+            "reloadStarted": 0
+          },
+          "group": "B",
+          "line": 165,
+          "raw": "c1c48b0f137682ab56cf34cb327461e07f72927b92ed9310808fe6efd373cd1b",
+          "requests": [
+            {
+              "device": 1,
+              "failed": 10000,
+              "headers": 5123,
+              "route": "H064",
+              "seq": 31,
+              "start": 5062,
+              "status": 200
+            },
+            {
+              "device": 1,
+              "headers": 9987,
+              "route": "H096",
+              "seq": 92,
+              "start": 9883,
+              "status": 200
+            }
+          ],
+          "serviceChecks": 0,
+          "sockets": [
+            [
+              3538,
+              "socket",
+              9
+            ],
+            [
+              10013,
+              "close",
+              9
+            ],
+            [
+              12078,
+              "socket",
+              110
+            ]
+          ],
+          "state": "failed",
+          "timing": {
+            "cancelled": 1,
+            "delayMs": 950,
+            "entryReads": 1,
+            "held": 1,
+            "reloads": 1,
+            "truncated": 1
+          },
+          "trace": "2fc2bd4deb6507c75953f3db76c7c05ee52c4297edbd85ca77a41d375e28ca59",
+          "view": "touch"
+        },
+        {
+          "afterAck200": {
+            "H045": [
+              103,
+              470
+            ],
+            "H064": [
+              150,
+              33633
+            ],
+            "H067": [
+              100,
+              432
+            ],
+            "H086": [
+              101,
+              440
+            ]
+          },
+          "browser": "159.0",
+          "case": "nav-disconnect",
+          "checkpoints": [
+            "F16-011.send",
+            "W20-057/066",
+            "F16-011.cancel",
+            "INT-035.pending",
+            "F16-011.read"
+          ],
+          "counters": {
+            "connections": 2,
+            "disconnected": 1,
+            "installed": 2,
+            "limitsHeaders": 200,
+            "limitsInterrupted": 1,
+            "quotaInterval": 38756,
+            "reloadHistoryReceived": 1,
+            "reloadStarted": 1
+          },
+          "group": "B",
+          "line": null,
+          "raw": "e0c909c016a8bf3ab0f722d3b715786e1cd65df35dd15d134b055edd183b2258",
+          "requests": [
+            {
+              "device": 1,
+              "failed": 10004,
+              "headers": 4851,
+              "route": "H064",
+              "seq": 35,
+              "start": 4791,
+              "status": 200
+            },
+            {
+              "device": 1,
+              "headers": 9984,
+              "route": "H096",
+              "seq": 96,
+              "start": 9868,
+              "status": 200
+            },
+            {
+              "device": 1,
+              "headers": 43617,
+              "route": "H064",
+              "seq": 150,
+              "start": 43547,
+              "status": 200
+            },
+            {
+              "device": 1,
+              "headers": 44452,
+              "route": "H064",
+              "seq": 166,
+              "start": 44378,
+              "status": 200
+            }
+          ],
+          "serviceChecks": 4,
+          "sockets": [
+            [
+              3158,
+              "socket",
+              10
+            ],
+            [
+              10022,
+              "close",
+              10
+            ],
+            [
+              12100,
+              "socket",
+              114
+            ],
+            [
+              43655,
+              "close",
+              114
+            ],
+            [
+              44172,
+              "socket",
+              157
+            ]
+          ],
+          "state": "extra-check-failed",
+          "timing": {
+            "cancelled": 1,
+            "delayMs": 950,
+            "entryReads": 1,
+            "held": 1,
+            "reloads": 2,
+            "truncated": 1
+          },
+          "trace": "a4bab414c765cfa5ddde711441ebde94eef105e80c355f7411d8ff49dfc721cc",
+          "view": "desktop"
+        },
+        {
+          "afterAck200": {
+            "H045": [
+              99,
+              448
+            ],
+            "H064": [
+              146,
+              34106
+            ],
+            "H067": [
+              98,
+              452
+            ],
+            "H086": [
+              96,
+              425
+            ]
+          },
+          "browser": "159.0",
+          "case": "nav-disconnect",
+          "checkpoints": [
+            "F16-011.send",
+            "W20-057/066",
+            "F16-011.cancel",
+            "INT-035.pending",
+            "F16-011.read"
+          ],
+          "counters": {
+            "connections": 2,
+            "disconnected": 1,
+            "installed": 2,
+            "limitsHeaders": 200,
+            "limitsInterrupted": 1,
+            "quotaInterval": 38977,
+            "reloadHistoryReceived": 1,
+            "reloadStarted": 1
+          },
+          "group": "B",
+          "line": null,
+          "raw": "1ccce62f69a303b1436c7b87398316365f964535ffde8f02ba997b72c177ae8e",
+          "requests": [
+            {
+              "device": 1,
+              "failed": 9678,
+              "headers": 4789,
+              "route": "H064",
+              "seq": 31,
+              "start": 4723,
+              "status": 200
+            },
+            {
+              "device": 1,
+              "headers": 9668,
+              "route": "H096",
+              "seq": 92,
+              "start": 9564,
+              "status": 200
+            },
+            {
+              "device": 1,
+              "headers": 43774,
+              "route": "H064",
+              "seq": 146,
+              "start": 43700,
+              "status": 200
+            },
+            {
+              "device": 1,
+              "headers": 44700,
+              "route": "H064",
+              "seq": 163,
+              "start": 44641,
+              "status": 200
+            }
+          ],
+          "serviceChecks": 4,
+          "sockets": [
+            [
+              3227,
+              "socket",
+              9
+            ],
+            [
+              9689,
+              "close",
+              9
+            ],
+            [
+              11764,
+              "socket",
+              110
+            ],
+            [
+              43799,
+              "close",
+              110
+            ],
+            [
+              44399,
+              "socket",
+              155
+            ]
+          ],
+          "state": "extra-check-failed",
+          "timing": {
+            "cancelled": 1,
+            "delayMs": 950,
+            "entryReads": 1,
+            "held": 1,
+            "reloads": 2,
+            "truncated": 1
+          },
+          "trace": "9f0951a9228ef6f98d37acf5efded5ec3d34e943368f918e859d64f0161720e2",
+          "view": "touch"
+        }
+      ],
+      "source": "19cce1f4687371f478e884e8a3950dfe6cea678414a8e34d3efc9f9c2696da66",
+      "state": "failed"
+    }
+  }
+}
