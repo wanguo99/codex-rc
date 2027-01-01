@@ -4,6 +4,7 @@ import type { UpdatePort, UpdatePreferences, UpdateStatus, UpdateCommand } from 
 export function useServiceUpdates(port: UpdatePort, enabled: () => boolean) {
   const status = ref<UpdateStatus>()
   const error = ref('')
+  const saveError = ref('')
   const pending = ref<'check' | 'configure' | 'install'>()
   const unconfirmed = ref('')
   const progressOpen = ref(false)
@@ -70,7 +71,10 @@ export function useServiceUpdates(port: UpdatePort, enabled: () => boolean) {
     const own = (controller = new AbortController())
     const signal = AbortSignal.any([own.signal, device])
     pending.value = action
-    error.value = ''
+    if (action) {
+      error.value = ''
+      saveError.value = ''
+    }
     const operationId = action ? crypto.randomUUID() : ''
     try {
       const body = action
@@ -95,6 +99,9 @@ export function useServiceUpdates(port: UpdatePort, enabled: () => boolean) {
       if (action === 'install') remember(operationId)
       const result = await port.exchange(body, signal)
       if (!signal.aborted) {
+        // A status poll can refresh check results, but it cannot confirm a rejected save.
+        if (result.revision !== status.value?.revision || !result.configurable) saveError.value = ''
+        error.value = ''
         if (unconfirmed.value && result.operationId !== unconfirmed.value)
           error.value = '未核对到本次检查，请稍后再试。'
         unconfirmed.value = ''
@@ -118,6 +125,7 @@ export function useServiceUpdates(port: UpdatePort, enabled: () => boolean) {
         return
       }
       error.value = e instanceof Error ? e.message : '无法读取更新状态'
+      if (action === 'configure') saveError.value = error.value
     } finally {
       if (!signal.aborted) {
         pending.value = undefined
@@ -143,6 +151,7 @@ export function useServiceUpdates(port: UpdatePort, enabled: () => boolean) {
     unconfirmed.value = ''
     status.value = undefined
     error.value = ''
+    saveError.value = ''
     pending.value = undefined
     outcome.value = ''
     progressOpen.value = false
@@ -180,6 +189,7 @@ export function useServiceUpdates(port: UpdatePort, enabled: () => boolean) {
     pending,
     checkMessage,
     error,
+    saveError,
     outcome,
     refresh,
   }

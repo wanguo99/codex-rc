@@ -47,7 +47,13 @@ async function save() {
 <template>
   <div class="policy">
     <div class="policy-body">
-      <p v-if="updates.error.value" class="error" role="alert">{{ updates.error.value }}</p>
+      <p
+        v-if="updates.error.value && updates.error.value !== updates.saveError.value"
+        class="error"
+        role="alert"
+      >
+        {{ updates.error.value }}
+      </p>
       <div class="policy-actions">
         <strong>当前版本 v{{ version }}</strong>
         <button
@@ -88,6 +94,7 @@ async function save() {
         </p>
         <p v-if="!current.configurable">请由服务所有者更新托管升级组件。</p>
         <template v-else>
+          <p v-if="updates.saveError.value" class="error" role="alert">{{ updates.saveError.value }}</p>
           <fieldset :disabled="updates.active.value || stale">
             <label
               >版本检测周期<select v-model="draft.period" @change="changed">

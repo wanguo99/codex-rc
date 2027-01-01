@@ -320,3 +320,55 @@ test('W24-612 W24-613 an installable flag alone cannot bind missing or abbreviat
   }
   assert.ok(m.calls.every((c) => c.method === 'GET'))
 })
+
+test('INT-104 an obsolete poll cannot retire a newer policy refusal or restore it after access is lost', async (t) => {
+  const { ui, server, allowed, calls, nextRead, tick, receipt } = monitor(t)
+  const policy = { ...idle, ...settings, configurable: true }
+  server.reply = () => policy
+  allowed.value = true
+  await setImmediate()
+  const deny = async (detail) => {
+    server.reply = () => Response.json({ detail }, { status: 409 })
+    await ui.refresh('configure', settings)
+    const message = detail + '（操作 ID：' + calls.at(-1).cmd.operationId + '）'
+    assert.equal(ui.saveError.value, message)
+    return message
+  }
+  const first = await deny('第一次拒绝')
+  const late = Promise.withResolvers()
+  server.reply = () => late.promise
+  await nextRead(30000)
+  assert.equal(ui.saveError.value, first)
+  const stale = calls.at(-1)
+  const second = await deny('第二次拒绝')
+  assert.ok(stale.signal.aborted)
+  late.resolve({ ...policy, revision: other })
+  await setImmediate()
+  assert.equal(ui.status.value.revision, prior)
+  assert.equal(ui.saveError.value, second)
+  server.reply = () => Response.json({ detail: '读取失败' }, { status: 503 })
+  await nextRead(30000)
+  assert.equal(ui.error.value, '读取失败')
+  assert.equal(ui.saveError.value, second)
+  server.reply = () => policy
+  await nextRead(30000)
+  assert.equal(ui.error.value, '')
+  assert.equal(ui.saveError.value, second)
+  const lost = Promise.withResolvers()
+  server.reply = () => lost.promise
+  await nextRead(300000)
+  allowed.value = false
+  assert.equal(ui.saveError.value, '')
+  assert.equal(ui.status.value, undefined)
+  assert.ok(calls.at(-1).signal.aborted)
+  lost.resolve(policy)
+  await tick(300000)
+  assert.equal(ui.status.value, undefined)
+  assert.equal(ui.saveError.value, '')
+  assert.deepEqual(
+    calls.map((c) => c.cmd?.action ?? c.method),
+    ['GET', 'configure', 'GET', 'configure', 'GET', 'GET', 'GET'],
+  )
+  assert.notEqual(calls[1].cmd.operationId, calls[3].cmd.operationId)
+  assert.equal(receipt(), '')
+})
