@@ -140,8 +140,10 @@ async function run(page, writes, activate, requireCurrent = false) {
       'W10-019',
       renewed &&
         catalog.available &&
-        catalog.items.length === 2 &&
-        catalog.items.some((x) => x.model === '') &&
+        catalog.items.length === 1 &&
+        catalog.items[0].model === 'valid-choice' &&
+        catalog.items[0].displayName === 'Fixture choice' &&
+        !actual.headers()['x-rc-stub'] &&
         (await model.locator('option').allTextContents()).join() === '沿用设备默认,Fixture choice' &&
         !(await waiting.count()),
       '同代次模型读取结束，跳过空标识，隐藏项未返回，界面仅保留设备默认和一个有效选项',
