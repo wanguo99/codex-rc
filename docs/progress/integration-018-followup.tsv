@@ -99,7 +99,7 @@ IT440.02.L	A 依赖审计 定位	018	completed	缺少联网参数	../acceptance/
 IT440.02.R	A 依赖审计 复验	018	completed	授权同锁文件查询并完整复测	../acceptance/018/engineering.md
 IT440.03.L	B 依赖审计 定位	018	completed	缺少联网参数	../acceptance/018/engineering.md
 IT440.03.R	B 依赖审计 复验	018	completed	联网原始流程保留 400	../acceptance/018/engineering.md
-IT440.04.L	B 审计 HTTP 400 定位	018	pending	quick 返回 Invalid package tree	../acceptance/018/engineering.md
+IT440.04.L	B 审计 HTTP 400 定位	018	pending	quick 返回400，同锁双副本离线安装及依赖树一致，缺原请求解析记录	../acceptance/023/npm-tree.md
 IT440.04.R	B 审计 HTTP 400 复验	018	completed	同锁新副本 npm 审计成功，原始 400 仍保留	../acceptance/018/engineering.md
 IT440.05.L	A 许可清单 定位	018	completed	http_ece 许可正文未收录	../acceptance/018/package.md
 IT440.05.R	A 许可清单 复验	018	pending	补齐正文后重验完整发行归档	../acceptance/018/package.md
