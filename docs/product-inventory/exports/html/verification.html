@@ -11,6 +11,13 @@
 <a href="#main" class="skip">跳到正文</a>
 <header><div class="wrap"><a href="index.html" class="brand"><i aria-hidden="true"></i>Codex RC<span>统一功能清单</span></a><nav aria-label="主导航"><a href="index.html#features">功能</a><a href="index.html#interactions">交互</a><a href="contracts.html">接口</a><a href="rust.html">Rust</a><a href="verification.html" aria-current="page">验收</a><a href="sources.html">源码</a><a href="changes.html">变更</a><a href="find.html">总索引</a></nav></div></header>
 <main id="main" class="wrap">
+<section id="main-023-api"><h2>019 至 023 · 主线服务端核验</h2><p>主线产品提交 ddd774271ebac335926438639dd352907bd177a5。本次仅更新现行规则和专项证据，历史断言保留原版本，未覆盖的组合仍待独立联调。</p>
+<p><strong>F15-003、F15-006、F15-008、F15-009、F15-068、H091、H092、W18-650</strong>　INT-069　核对 tests/test_commercial_writes_interactions.py 的错误元数据、扫描隔离、审批上下文迟到和真实脱离。临时失败不签发答案，不提交旧修订。</p>
+<p><strong>F11-032、F11-035、H101、W16-208</strong>　INT-070　test_project_upload_failures 在首块后撤销设备或目标授权，复验 2.1 秒间隔，两例均在第二次写入前停止，返回 403 并清理临时件。保留 SSH 目录写入失败及未确认结果的区别。</p>
+<p><strong>F23-044、F24-027、H029、H076</strong>　INT-071　test_commercial_writes_diagnostics 覆盖多目标交错，含另一设备设置扩展恢复时核验失败。无身份的目标撤下旧数，其他目标正常。</p>
+<p><strong>F10-031、F10-036、H053、H054、W10-161</strong>　INT-089 / INT-090　test_commercial_writes_batches 和备份恢复夹具覆盖非法待确认、原设备空白、跨设备回读及两个请求顺序。旧库 21 保留旧恢复规则，22 和 25 区分交互与归档。</p>
+<p><strong>F19-024、H064、W20-064</strong>　INT-100　test_catalog_queries 在额度读取等待期间停用合成用户，分别放行结果或模拟传输失败，均优先返回 401。有效会话的临时故障仍为 503。</p>
+</section>
 <section id="ordering-017"><h2>排序、读取恢复与跟随滚动</h2><p>产品提交 6eb027aac6aace19ab621517431d1b9f2eadbc3e。仅列本轮主线覆盖。浏览器测试采用模拟 API 或隔离 Python 与合成原生端，未操作实际会话。旧证据、四组原判和未覆盖平台继续保留。</p>
 <p><strong>INT-039 · F09-068 F09-069 F21-030 W09-241</strong>　旧输入在 Firefox 窄屏偶发最终提交与原坐标期望不同，曾量得行位移 48 像素。另有提交前发起的旧回读进入观察窗口。沿用实际落点，合并 INT-040 的重复读取修复。三内核 ranks-gesture 各一次均 200，预期、提交及保存均为 0213。Chromium 真触摸，其余为窄屏指针。原故障未能唯一归因，保留原坐标和最终提交后读回两种复验。</p>
 <p><strong>INT-040 · F09-073 W09-226 W09-227</strong>　失败回读曾将本地 WSS 修订重置为零，同修订目录会再次读偏好。按目标和代次合并修订，保留真正的新版本。漏排名、重复排名、在途新修订和回读失败均补测。隔离 A 三内核 ranks-reads 每组 13 个无效副本检查通过，W09-226/227 每个目标各读一次，未重写。</p>

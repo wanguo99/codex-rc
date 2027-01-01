@@ -349,7 +349,9 @@
 
 #### H029　`GET /api/v2/diagnostics`
 
-后端提供服务诊断，主线工作台不直接请求该路由，连接详情使用目标状态。
+[ddd77427 · INT-071](../reports/verification.md#main-023-api)　主线专项，原证据限原断言。
+
+后端提供服务诊断，主线工作台不直接请求该路由，连接详情使用目标状态。交付前复核连接代次、固定账号和最新身份核验。后续核验未知或变更时隐藏原未决统计，不以零代替未知。
 
 - **业务归属**　[F23-044](../features/F23.md#f23-044)、[F24-026](../features/F24.md#f24-026)、[F24-027](../features/F24.md#f24-027)、[F24-108](../features/F24.md#f24-108)
 - 直接绑定 0　·　上游依赖 0
@@ -604,7 +606,9 @@ Windows 登记核验已固定或用户确认的主机及本地账号，接受密
 
 #### H053　`POST /api/v2/targets/{target_id}/batch`
 
-同一目标和代次明确确认 1 至 20 项，拒绝重复项，在 central_batches 和 central_batch_members 锁定顺序与操作 ID，逐项执行 thread/archive、thread/unarchive 或 thread/delete。重复批次核对指纹，达到 45 秒批次时限、冲突繁忙或结果不明时停止后续派发。永久删除确认或 thread/deleted 通知引发按目标和账号清理，移除匹配的旧顺序、排名、已读及置顶并发布偏好修订。归档不做此清理。
+[ddd77427 · INT-089 / INT-090](../reports/verification.md#main-023-api)　主线专项，原证据限原断言。
+
+同一目标和代次明确确认 1 至 20 项，拒绝重复项，在 central_batches 和 central_batch_members 锁定顺序与操作 ID，逐项执行 thread/archive、thread/unarchive 或 thread/delete。重复批次核对指纹，达到 45 秒批次时限、冲突繁忙或结果不明时停止后续派发。永久删除确认或 thread/deleted 通知引发按目标和账号清理，移除匹配的旧顺序、排名、已读及置顶并发布偏好修订。归档不做此清理。按原设备核对非空白标识及成员一致性，不要求核对设备与发起设备相同。归档、取消归档及删除无 awaiting_confirmation 阶段。无法核实的批次统一 404，不补派发，合法 unknown 可人工核对。
 
 - **业务归属**　[F10-026](../features/F10.md#f10-026)、[F10-027](../features/F10.md#f10-027)、[F10-028](../features/F10.md#f10-028)、[F10-029](../features/F10.md#f10-029)、[F10-030](../features/F10.md#f10-030)、[F10-035](../features/F10.md#f10-035)
 - 直接绑定 13（[W10-150](../interactions/W10-02.md#w10-150)）　·　上游依赖 33（[W10-154](../interactions/W10-02.md#w10-154)）
@@ -614,7 +618,9 @@ Windows 登记核验已固定或用户确认的主机及本地账号，接受密
 
 #### H054　`GET /api/v2/targets/{target_id}/batches/{batch_id}`
 
-按当前工作区、用户、目标和原生账号查原批次，联查 central_operations 及成员，核验原代次、顺序和结果，数量不符或状态不一致时拒绝采信。批次不存在、成员缺失或内容与摘要不符等无法核实的情况统一返回 404，不能据此区分缺失和损坏。
+[ddd77427 · INT-089 / INT-090](../reports/verification.md#main-023-api)　主线专项，原证据限原断言。
+
+按当前工作区、用户、目标和原生账号查原批次，联查 central_operations 及成员，核验原代次、顺序和结果，数量不符或状态不一致时拒绝采信。批次不存在、成员缺失或内容与摘要不符等无法核实的情况统一返回 404，不能据此区分缺失和损坏。按原设备核对非空白标识及成员一致性，不要求核对设备与发起设备相同。归档、取消归档及删除无 awaiting_confirmation 阶段。无法核实的批次统一 404，不补派发，合法 unknown 可人工核对。
 
 - **业务归属**　[F10-031](../features/F10.md#f10-031)、[F10-034](../features/F10.md#f10-034)、[F10-036](../features/F10.md#f10-036)、[F23-058](../features/F23.md#f23-058)
 - 直接绑定 30（[W10-048](../interactions/W10.md#w10-048)）　·　上游依赖 18（[W10-046](../interactions/W10.md#w10-046)）
@@ -720,7 +726,9 @@ Windows 登记核验已固定或用户确认的主机及本地账号，接受密
 
 #### H064　`GET /api/v2/targets/{target_id}/limits`
 
-当前授权目标只读 account/rateLimits/read，保留各组主次窗口，普通查询缓存 30 秒，原生 RPC 拒绝或无可用组时标记不可用，Web 另经 [H070](#h070) 复核代次。失败轮恢复判断另见 [H086](#h086)。
+[ddd77427 · INT-100](../reports/verification.md#main-023-api)　主线专项，原证据限原断言。
+
+当前授权目标只读 account/rateLimits/read，保留各组主次窗口，普通查询缓存 30 秒，原生 RPC 拒绝或无可用组时标记不可用，Web 另经 [H070](#h070) 复核代次。失败轮恢复判断另见 [H086](#h086)。已确认 Web 登录失效时 401 优先于目标故障，不额外派发原生请求。仍有效的会话按权限和传输结果分别处理。
 
 - **业务归属**　[F19-021](../features/F19.md#f19-021)、[F19-022](../features/F19.md#f19-022)、[F19-023](../features/F19.md#f19-023)、[F19-024](../features/F19.md#f19-024)、[F19-031](../features/F19.md#f19-031)
 - 直接绑定 14（[W08-029](../interactions/W08.md#w08-029)）　·　上游依赖 56（[W20-042](../interactions/W20.md#w20-042)）
@@ -846,7 +854,9 @@ Windows 登记核验已固定或用户确认的主机及本地账号，接受密
 
 #### H076　`POST /api/v2/targets/{target_id}/recovery`
 
-所有者按策略修订和连接代次更新 target_recovery。开启扩展恢复还要求当前目标在线、绑定和已验证凭据相符，关闭时取消待恢复或自动验证，不断开健康连接。
+[ddd77427 · INT-071](../reports/verification.md#main-023-api)　主线专项，原证据限原断言。
+
+所有者按策略修订和连接代次更新 target_recovery。开启扩展恢复还要求当前目标在线、绑定和已验证凭据相符，关闭时取消待恢复或自动验证，不断开健康连接。配置扩展恢复时的新身份核验也使旧诊断证据失效，诊断记录不得用于授予恢复权限。
 
 - **业务归属**　[F07-032](../features/F07.md#f07-032)、[F07-033](../features/F07.md#f07-033)、[F07-034](../features/F07.md#f07-034)、[F07-035](../features/F07.md#f07-035)
 - 直接绑定 4（[W06-044](../interactions/W06.md#w06-044)）　·　上游依赖 0
@@ -1005,7 +1015,9 @@ Windows 登记核验已固定或用户确认的主机及本地账号，接受密
 
 #### H091　`GET /api/v2/targets/{target_id}/threads/{thread_id}/interactions`
 
-以当前账号 thread/list 核对非归档目标，未接入时按需 thread/read，只为已接入且已核验会话投影实际审批或提问，缺失的审批上下文只用 thread/items/read 补原项目。把设备、代次、轮次、请求与显示内容绑定到回答修订，异步题另签关闭修订，状态存疑时不签发。
+[ddd77427 · INT-069](../reports/verification.md#main-023-api)　主线专项，原证据限原断言。
+
+以当前账号 thread/list 核对非归档目标，未接入时按需 thread/read，只为已接入且已核验会话投影实际审批或提问，缺失的审批上下文只用 thread/items/read 补原项目。把设备、代次、轮次、请求与显示内容绑定到回答修订，异步题另签关闭修订，状态存疑时不签发。当前账号目录仍有该项，但原生元数据错位、待答未核验或补读审批上下文时同一接入遭扫描隔离，返回 503 TARGET_READ_UNAVAILABLE。已证实不存在返回 404，补读中原接入确实脱离保留 409。
 
 - **业务归属**　[F15-002](../features/F15.md#f15-002)、[F15-006](../features/F15.md#f15-006)、[F15-008](../features/F15.md#f15-008)、[F15-009](../features/F15.md#f15-009)、[F15-010](../features/F15.md#f15-010)、[F15-011](../features/F15.md#f15-011)、[F15-017](../features/F15.md#f15-017)、[F15-022](../features/F15.md#f15-022)、[F15-023](../features/F15.md#f15-023)、[F15-024](../features/F15.md#f15-024)、[F15-025](../features/F15.md#f15-025)、[F15-026](../features/F15.md#f15-026)、[F15-027](../features/F15.md#f15-027)、[F15-028](../features/F15.md#f15-028)、[F15-029](../features/F15.md#f15-029)、[F15-030](../features/F15.md#f15-030)、[F15-031](../features/F15.md#f15-031)、[F15-032](../features/F15.md#f15-032)、[F15-033](../features/F15.md#f15-033)、[F15-035](../features/F15.md#f15-035)、[F15-036](../features/F15.md#f15-036)、[F15-038](../features/F15.md#f15-038)、[F15-042](../features/F15.md#f15-042)、[F15-043](../features/F15.md#f15-043)、[F15-048](../features/F15.md#f15-048)、[F15-049](../features/F15.md#f15-049)、[F15-050](../features/F15.md#f15-050)、[F15-055](../features/F15.md#f15-055)、[F15-056](../features/F15.md#f15-056)、[F15-057](../features/F15.md#f15-057)、[F15-062](../features/F15.md#f15-062)、[F15-064](../features/F15.md#f15-064)、[F15-066](../features/F15.md#f15-066)、[F15-070](../features/F15.md#f15-070)
 - 直接绑定 405（[W10-234](../interactions/W10-03.md#w10-234)）　·　上游依赖 671（[W07-406](../interactions/W07-05.md#w07-406)）
@@ -1021,7 +1033,9 @@ Windows 登记核验已固定或用户确认的主机及本地账号，接受密
 
 #### H092　`POST /api/v2/targets/{target_id}/threads/{thread_id}/interactions/{request_key}/responses`
 
-审批、回答或关闭三选一，发送前复查请求键、修订和子代理归属。审批、MCP 与阻塞问题按原请求 rpc.respond 后等确认，文件与网络授权限本轮。异步答案走 turn/start 或 turn/steer，逐题关闭只记 RC 的 thread_dismissals 标记，无稳定账号时限本代内存。已提交或过期不重发，仅 SQLITE_BUSY 且尚未认领时先后延迟 25、50 毫秒复核原题与权限。认领后失败不重放。
+[ddd77427 · INT-069](../reports/verification.md#main-023-api)　主线专项，原证据限原断言。
+
+审批、回答或关闭三选一，发送前复查请求键、修订和子代理归属。审批、MCP 与阻塞问题按原请求 rpc.respond 后等确认，文件与网络授权限本轮。异步答案走 turn/start 或 turn/steer，逐题关闭只记 RC 的 thread_dismissals 标记，无稳定账号时限本代内存。已提交或过期不重发，仅 SQLITE_BUSY 且尚未认领时先后延迟 25、50 毫秒复核原题与权限。认领后失败不重放。详情无法重新核验时不得用旧修订作答。已派发响应的操作按原操作号核对，不能当作详情查询重放。
 
 - **业务归属**　[F15-022](../features/F15.md#f15-022)、[F15-023](../features/F15.md#f15-023)、[F15-024](../features/F15.md#f15-024)、[F15-026](../features/F15.md#f15-026)、[F15-029](../features/F15.md#f15-029)、[F15-030](../features/F15.md#f15-030)、[F15-031](../features/F15.md#f15-031)、[F15-034](../features/F15.md#f15-034)、[F15-036](../features/F15.md#f15-036)、[F15-037](../features/F15.md#f15-037)、[F15-038](../features/F15.md#f15-038)、[F15-039](../features/F15.md#f15-039)、[F15-042](../features/F15.md#f15-042)、[F15-043](../features/F15.md#f15-043)、[F15-044](../features/F15.md#f15-044)、[F15-045](../features/F15.md#f15-045)、[F15-046](../features/F15.md#f15-046)、[F15-047](../features/F15.md#f15-047)、[F15-052](../features/F15.md#f15-052)、[F15-053](../features/F15.md#f15-053)、[F15-056](../features/F15.md#f15-056)、[F15-057](../features/F15.md#f15-057)、[F15-058](../features/F15.md#f15-058)、[F15-059](../features/F15.md#f15-059)、[F15-060](../features/F15.md#f15-060)、[F15-065](../features/F15.md#f15-065)
 - 直接绑定 320（[W18-071](../interactions/W18.md#w18-071)）　·　上游依赖 15（[W18-298](../interactions/W18-03.md#w18-298)）
@@ -1117,7 +1131,9 @@ Windows 登记核验已固定或用户确认的主机及本地账号，接受密
 
 #### H101　`POST /api/v2/targets/{target_id}/threads/{thread_id}/project-files`
 
-逐件核对获授权的设备、目标、账号、连接代次、已接入会话和选件时 H086 的目录版本。X-RC-Project-Directory-Version 缺失、格式错误或重复返回 422，目录版本失配返回 409。每目标同时一份，全局四份。核实原生非归档目录，按名和大小检查后经已认证 SFTP 在原目录独占写临时文件，发布前复查并以不覆盖方式改名。201 的文件名、字节数、目录版本须全部匹配。失败停队并尽力清理自有临时文件。
+[ddd77427 · INT-070](../reports/verification.md#main-023-api)　主线专项，原证据限原断言。
+
+逐件核对获授权的设备、目标、账号、连接代次、已接入会话和选件时 H086 的目录版本。X-RC-Project-Directory-Version 缺失、格式错误或重复返回 422，目录版本失配返回 409。每目标同时一份，全局四份。核实原生非归档目录，按名和大小检查后经已认证 SFTP 在原目录独占写临时文件，发布前复查并以不覆盖方式改名。201 的文件名、字节数、目录版本须全部匹配。失败停队并尽力清理自有临时文件。授权复核发现设备或目标失权返回 403，保留 SSH 目录权限不足的独立提示。结果未确认的传输失败仍须核实目录，均不得自动重发。
 
 - **业务归属**　[F01-045](../features/F01.md#f01-045)、[F11-023](../features/F11.md#f11-023)、[F11-024](../features/F11.md#f11-024)、[F11-027](../features/F11.md#f11-027)、[F11-028](../features/F11.md#f11-028)、[F11-029](../features/F11.md#f11-029)、[F11-030](../features/F11.md#f11-030)、[F11-031](../features/F11.md#f11-031)、[F11-032](../features/F11.md#f11-032)、[F11-033](../features/F11.md#f11-033)、[F11-034](../features/F11.md#f11-034)、[F11-035](../features/F11.md#f11-035)
 - 直接绑定 26（[W16-162](../interactions/W16-02.md#w16-162)）　·　上游依赖 23（[W16-038](../interactions/W16.md#w16-038)）
