@@ -1,0 +1,14 @@
+{
+  "A": {
+    "node": "v22.23.5",
+    "npm": "10.9.9",
+    "lockTree": "adfa26ba2d171a7adfb6ab7fb408da89bb06863ded687518ff9dad9caf28eabd",
+    "installedTree": "3bb80213fb09053b767f65b373a6b68decec10a4669a9f8cc01ba5c8fcc1f1c4"
+  },
+  "B": {
+    "node": "v22.23.5",
+    "npm": "10.9.9",
+    "lockTree": "567a2d5625b38ebd167ddbccab6239aa3b322710ed3781d8d44f316f9edf3a46",
+    "installedTree": "5908a1d74bee8af347e0f3167c8bd54793ba135a796d3c88aa2e029aac0307cd"
+  }
+}

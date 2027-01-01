@@ -12,6 +12,9 @@ REGISTRY = "bb8898972ea328686448a5beb3900048d01b8db3f5ed536a2c4593a9056f3fd5"
 REGISTRY_019 = "db203bce17b183c9b30e6afb6c74bf25c60a2c088d1e9ff4268aa3a1d211b00b"
 # 017/018 upload and receipt observers append only an export of their report.
 REPORT_EXPORT = "301623d510153c8f0a3e482f48d5b427dc20cd0c421a5dabcd37c5713410f29e"
+# 024 arms the session wait before login and rethrows its original rejection.
+REGISTRY_024 = "f51c8f48691c3fce72f4ac4469ed352693cc804c9317b1a6f6b3615b746b84e6"
+HELD_024 = "38217771236ef17e6cd335865862bede2daf803424da4d6535112ee9a5239e2f"
 REVIEWED = (REGISTRY, REGISTRY_019, REPORT_EXPORT)
 CHANNEL = {"framesent", "framereceived", "socketerror", "close"}
 
@@ -21,7 +24,10 @@ def install(src, contracts):
     page = folder / "registry_fixture.mjs"
     # A driver binding REGISTRY to a specialized fixture requires that exact digest.
     accepted = REVIEWED if REGISTRY == REVIEWED[0] else (REGISTRY,)
-    require(digest(page) in accepted, "Unreviewed browser fixture. Cannot install transport recorder")
+    fingerprint = digest(page)
+    if fingerprint == REGISTRY_024:
+        require(digest(folder / "held_response.mjs") == HELD_024, "Review login response helper")
+    require(fingerprint in accepted, "Unreviewed browser fixture. Cannot install transport recorder")
     routes = []
     for line in contracts.read_text().splitlines():
         entry = json.loads(line)

@@ -57,5 +57,28 @@ class RegistryTests(unittest.TestCase):
         self.assertTrue(install(self.src, self.routes))
 
 
+class HeldResponseTests(unittest.TestCase):
+    def test_login_helper_must_be_the_reviewed_copy(self):
+        pin = read_pins(ROOT / "integration/batches/024.json")[FE]
+        with TemporaryDirectory() as path:
+            src = Path(path)
+            folder = src / "scripts/frontend_acceptance"
+            folder.mkdir(parents=True)
+            contracts = src / "web.jsonl"
+            contracts.write_text('{"id":"H027","transport":["GET /api/v2/auth/session"]}\n')
+            for name in ("registry_fixture.mjs", "held_response.mjs"):
+                (folder / name).write_bytes(git(ROOT, "show", pin + ":scripts/frontend_acceptance/" + name))
+            install = bound(trace.install, REGISTRY=trace.REGISTRY_024)
+            helper = folder / "held_response.mjs"
+            original = helper.read_bytes()
+            helper.write_bytes(original + b"\n")
+            with self.assertRaisesRegex(ValueError, "login response"):
+                install(src, contracts)
+            helper.write_bytes(original)
+            with self.assertRaisesRegex(ValueError, "Unreviewed browser fixture"):
+                trace.install(src, contracts)
+            self.assertTrue(install(src, contracts))
+
+
 if __name__ == "__main__":
     unittest.main()

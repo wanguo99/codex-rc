@@ -1,0 +1,1159 @@
+{
+  "isolated": {
+    "attempt": "f707f1b42d0c4bea8b72b1e1319a1693",
+    "batch": "607cbdfa3bd34190974181cecfcc5796",
+    "fixtures": {
+      "held_response.mjs": "38217771236ef17e6cd335865862bede2daf803424da4d6535112ee9a5239e2f",
+      "obs03_page.py": "f8f46cb3158c0339b53c4a623563a9cc1106a991a594c812abc202b2635c176e",
+      "registry_fixture.mjs": "f51c8f48691c3fce72f4ac4469ed352693cc804c9317b1a6f6b3615b746b84e6",
+      "runtime_pair.py": "edc0df5314638dfe35a6ea716ec518ca48f69d3b1694712ddf3b1352795ff39e"
+    },
+    "groups": {
+      "A": {
+        "exit": 0,
+        "run": "20270101T041458Z-81c2996c768a4a158273b447af62fbb1",
+        "setup": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "state": "finished",
+        "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stdout": "39c9bc448bd846ee2cb6408b1272dc06774c9c3531e6f7074e9b3c05eeb224c5",
+        "web": "30cf8325f77d61db6e2c3dd75cf965041f19b9c84a52649c4f23bd1062130626"
+      },
+      "B": {
+        "exit": 0,
+        "run": "20270101T041728Z-5cfda73165c0444b8eff95fc88d212f5",
+        "setup": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "state": "finished",
+        "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stdout": "4852d337f881dfcfff3d97d196cd5fdd8b2b435e4702345935e982a0e00543c3",
+        "web": "278ef5c2757b01a229fe30f7ceda453f5eec3afc058e8149eee87e03731cb472"
+      }
+    },
+    "pins": {
+      "feature/rust-rc-backend": "02af3be0b6539fb27aace87ca7b5974a66a9702d",
+      "feature/rust-rc-frontend": "90e3a952567c0bccb6085f6fe9eb43f6c52cc92f",
+      "feature/rust-rc-integration": "7a46710d6c48019301c29b3fdaea11d7f3b78661",
+      "main": "2ab9702431b708f46ea636a9225fc4d8af698f6a"
+    },
+    "tools": {
+      "asset_origin.py": "027f6acf0f4a182738041cadf81529593dc9383b0bada1729c60b362e209eac9",
+      "asset_origin_package.py": "d0fbef0669c994a491126964d2b0a92ed89a758bba382165a6c151f43c9cdb59",
+      "asset_origin_pair.mjs": "a3ece0b2e9bb844b047e09e9e39d6641e0af50d0fa746d3ba507e9ef7d0b4ba8",
+      "asset_origin_probe.py": "c7c9efd42b92751a9474ce0267c39f97346dd5ec661737eb570dba0ce5e806b5",
+      "assets_024.py": "f983a4f39673139f583128a5259ed856c394a1dd5cbab766007aefaedf4252c2",
+      "browser_shutdown.py": "fd5fdcdf9389700d6ca63605a2d3acb701f0db0279c2f6b5effb7975bda810ae",
+      "paired.py": "967eb7b86073328301f3bdb4101f3b7864374176bb88db7a77ac92252b094b21",
+      "reconcile_state.py": "868d4ed84a4f5bcf69209193f39e0b24112a75182c93ad6d5b079bd4acff7528",
+      "restart_018.py": "3d54cae9f5e69004b3b8e00f0d5a37b343cf98da98e09c8673136133c2898810",
+      "upload_018_console.py": "226a04b9dafe3d09086a2bb61603109874b6962fa9628fd2be9af1056cff2ae9"
+    }
+  },
+  "observations": {
+    "A": {
+      "binary": "4767006177eb99f2de19585cf1bcbe576647ebe2b90d1805f223d0f4186802ef",
+      "browser": "158.0.8127.18",
+      "pages": [
+        {
+          "assets": 16,
+          "controlEvents": [],
+          "controlRequests": {},
+          "exit": 0,
+          "finished": 16,
+          "initial": {
+            "H027": 2,
+            "H028": 1
+          },
+          "mode": "fixture",
+          "ok": 16,
+          "round": 1,
+          "touch": false,
+          "unexpected": []
+        },
+        {
+          "assets": 16,
+          "controlEvents": [],
+          "controlRequests": {},
+          "exit": 0,
+          "finished": 16,
+          "initial": {
+            "H027": 2,
+            "H028": 1
+          },
+          "mode": "fixture",
+          "ok": 16,
+          "round": 1,
+          "touch": true,
+          "unexpected": []
+        },
+        {
+          "assets": 16,
+          "controlEvents": [],
+          "controlRequests": {},
+          "exit": 0,
+          "finished": 16,
+          "initial": {
+            "H027": 2,
+            "H028": 1
+          },
+          "mode": "fixture",
+          "ok": 16,
+          "round": 2,
+          "touch": false,
+          "unexpected": []
+        },
+        {
+          "assets": 16,
+          "controlEvents": [],
+          "controlRequests": {},
+          "exit": 0,
+          "finished": 16,
+          "initial": {
+            "H027": 2,
+            "H028": 1
+          },
+          "mode": "fixture",
+          "ok": 16,
+          "round": 2,
+          "touch": true,
+          "unexpected": []
+        },
+        {
+          "assets": 16,
+          "controlEvents": [],
+          "controlRequests": {},
+          "exit": 0,
+          "finished": 16,
+          "initial": {
+            "H027": 2,
+            "H028": 1
+          },
+          "mode": "fixture",
+          "ok": 16,
+          "round": 3,
+          "touch": false,
+          "unexpected": []
+        },
+        {
+          "assets": 16,
+          "controlEvents": [],
+          "controlRequests": {},
+          "exit": 0,
+          "finished": 16,
+          "initial": {
+            "H027": 2,
+            "H028": 1
+          },
+          "mode": "fixture",
+          "ok": 16,
+          "round": 3,
+          "touch": true,
+          "unexpected": []
+        },
+        {
+          "assets": 16,
+          "controlEvents": [],
+          "controlRequests": {},
+          "exit": 0,
+          "finished": 16,
+          "initial": {
+            "H027": 2,
+            "H028": 1
+          },
+          "mode": "fixture",
+          "ok": 16,
+          "round": 4,
+          "touch": false,
+          "unexpected": []
+        },
+        {
+          "assets": 16,
+          "controlEvents": [],
+          "controlRequests": {},
+          "exit": 0,
+          "finished": 16,
+          "initial": {
+            "H027": 2,
+            "H028": 1
+          },
+          "mode": "fixture",
+          "ok": 16,
+          "round": 4,
+          "touch": true,
+          "unexpected": []
+        },
+        {
+          "assets": 16,
+          "controlEvents": [],
+          "controlRequests": {},
+          "exit": 0,
+          "finished": 16,
+          "initial": {
+            "H027": 2,
+            "H028": 1
+          },
+          "mode": "fixture",
+          "ok": 16,
+          "round": 5,
+          "touch": false,
+          "unexpected": []
+        },
+        {
+          "assets": 16,
+          "controlEvents": [],
+          "controlRequests": {},
+          "exit": 0,
+          "finished": 16,
+          "initial": {
+            "H027": 2,
+            "H028": 1
+          },
+          "mode": "fixture",
+          "ok": 16,
+          "round": 5,
+          "touch": true,
+          "unexpected": []
+        },
+        {
+          "assets": 16,
+          "controlEvents": [],
+          "controlRequests": {},
+          "exit": 0,
+          "finished": 16,
+          "initial": {
+            "H027": 2,
+            "H028": 1
+          },
+          "mode": "fixture",
+          "ok": 16,
+          "round": 6,
+          "touch": false,
+          "unexpected": []
+        },
+        {
+          "assets": 16,
+          "controlEvents": [],
+          "controlRequests": {},
+          "exit": 0,
+          "finished": 16,
+          "initial": {
+            "H027": 2,
+            "H028": 1
+          },
+          "mode": "fixture",
+          "ok": 16,
+          "round": 6,
+          "touch": true,
+          "unexpected": []
+        },
+        {
+          "assets": 16,
+          "controlEvents": [],
+          "controlRequests": {},
+          "exit": 0,
+          "finished": 16,
+          "initial": {
+            "H027": 2,
+            "H028": 1
+          },
+          "mode": "direct",
+          "ok": 16,
+          "round": 1,
+          "touch": false,
+          "unexpected": []
+        },
+        {
+          "assets": 16,
+          "controlEvents": [],
+          "controlRequests": {},
+          "exit": 0,
+          "finished": 16,
+          "initial": {
+            "H027": 2,
+            "H028": 1
+          },
+          "mode": "direct",
+          "ok": 16,
+          "round": 1,
+          "touch": true,
+          "unexpected": []
+        },
+        {
+          "assets": 16,
+          "controlEvents": [],
+          "controlRequests": {},
+          "exit": 0,
+          "finished": 16,
+          "initial": {
+            "H027": 2,
+            "H028": 1
+          },
+          "mode": "direct",
+          "ok": 16,
+          "round": 2,
+          "touch": false,
+          "unexpected": []
+        },
+        {
+          "assets": 16,
+          "controlEvents": [],
+          "controlRequests": {},
+          "exit": 0,
+          "finished": 16,
+          "initial": {
+            "H027": 2,
+            "H028": 1
+          },
+          "mode": "direct",
+          "ok": 16,
+          "round": 2,
+          "touch": true,
+          "unexpected": []
+        },
+        {
+          "assets": 16,
+          "controlEvents": [
+            [
+              388,
+              "control",
+              "favicon",
+              null,
+              "favicon"
+            ],
+            [
+              394,
+              "cdpFailed",
+              "favicon",
+              null,
+              21,
+              "ERR_ABORTED",
+              true
+            ],
+            [
+              395,
+              "control",
+              "asset",
+              "2a72a1ec36b9e2fb92ee1536bd42863901c9684e95f2151ae1122daeb73c3d15",
+              "aborted"
+            ],
+            [
+              398,
+              "failed",
+              "asset",
+              "2a72a1ec36b9e2fb92ee1536bd42863901c9684e95f2151ae1122daeb73c3d15",
+              "ERR_ABORTED"
+            ],
+            [
+              399,
+              "cdpFailed",
+              "asset",
+              "2a72a1ec36b9e2fb92ee1536bd42863901c9684e95f2151ae1122daeb73c3d15",
+              22,
+              "ERR_ABORTED",
+              true
+            ],
+            [
+              399,
+              "control",
+              "asset",
+              "2a72a1ec36b9e2fb92ee1536bd42863901c9684e95f2151ae1122daeb73c3d15",
+              "connectionreset"
+            ],
+            [
+              402,
+              "failed",
+              "asset",
+              "2a72a1ec36b9e2fb92ee1536bd42863901c9684e95f2151ae1122daeb73c3d15",
+              "ERR_CONNECTION_RESET"
+            ],
+            [
+              403,
+              "console",
+              "asset",
+              "2a72a1ec36b9e2fb92ee1536bd42863901c9684e95f2151ae1122daeb73c3d15",
+              "asset",
+              "network",
+              "ERR_CONNECTION_RESET"
+            ],
+            [
+              403,
+              "cdpFailed",
+              "asset",
+              "2a72a1ec36b9e2fb92ee1536bd42863901c9684e95f2151ae1122daeb73c3d15",
+              23,
+              "ERR_CONNECTION_RESET",
+              false
+            ],
+            [
+              403,
+              "cdpError",
+              "asset",
+              "2a72a1ec36b9e2fb92ee1536bd42863901c9684e95f2151ae1122daeb73c3d15",
+              23,
+              "ERR_CONNECTION_RESET"
+            ],
+            [
+              403,
+              "control",
+              "asset",
+              "2a72a1ec36b9e2fb92ee1536bd42863901c9684e95f2151ae1122daeb73c3d15",
+              "internetdisconnected"
+            ],
+            [
+              405,
+              "failed",
+              "asset",
+              "2a72a1ec36b9e2fb92ee1536bd42863901c9684e95f2151ae1122daeb73c3d15",
+              "ERR_INTERNET_DISCONNECTED"
+            ],
+            [
+              406,
+              "console",
+              "asset",
+              "2a72a1ec36b9e2fb92ee1536bd42863901c9684e95f2151ae1122daeb73c3d15",
+              "asset",
+              "network",
+              "ERR_INTERNET_DISCONNECTED"
+            ],
+            [
+              406,
+              "cdpFailed",
+              "asset",
+              "2a72a1ec36b9e2fb92ee1536bd42863901c9684e95f2151ae1122daeb73c3d15",
+              24,
+              "ERR_INTERNET_DISCONNECTED",
+              false
+            ],
+            [
+              406,
+              "cdpError",
+              "asset",
+              "2a72a1ec36b9e2fb92ee1536bd42863901c9684e95f2151ae1122daeb73c3d15",
+              24,
+              "ERR_INTERNET_DISCONNECTED"
+            ]
+          ],
+          "controlRequests": {
+            "aborted": 22,
+            "connectionreset": 23,
+            "favicon": 21,
+            "internetdisconnected": 24
+          },
+          "exit": 0,
+          "finished": 16,
+          "initial": {
+            "H027": 2,
+            "H028": 1
+          },
+          "mode": "control",
+          "ok": 16,
+          "round": 1,
+          "touch": false,
+          "unexpected": []
+        },
+        {
+          "assets": 16,
+          "controlEvents": [
+            [
+              472,
+              "control",
+              "favicon",
+              null,
+              "favicon"
+            ],
+            [
+              481,
+              "cdpFailed",
+              "favicon",
+              null,
+              21,
+              "ERR_ABORTED",
+              true
+            ],
+            [
+              482,
+              "control",
+              "asset",
+              "2a72a1ec36b9e2fb92ee1536bd42863901c9684e95f2151ae1122daeb73c3d15",
+              "aborted"
+            ],
+            [
+              487,
+              "failed",
+              "asset",
+              "2a72a1ec36b9e2fb92ee1536bd42863901c9684e95f2151ae1122daeb73c3d15",
+              "ERR_ABORTED"
+            ],
+            [
+              487,
+              "cdpFailed",
+              "asset",
+              "2a72a1ec36b9e2fb92ee1536bd42863901c9684e95f2151ae1122daeb73c3d15",
+              22,
+              "ERR_ABORTED",
+              true
+            ],
+            [
+              487,
+              "control",
+              "asset",
+              "2a72a1ec36b9e2fb92ee1536bd42863901c9684e95f2151ae1122daeb73c3d15",
+              "connectionreset"
+            ],
+            [
+              493,
+              "failed",
+              "asset",
+              "2a72a1ec36b9e2fb92ee1536bd42863901c9684e95f2151ae1122daeb73c3d15",
+              "ERR_CONNECTION_RESET"
+            ],
+            [
+              493,
+              "console",
+              "asset",
+              "2a72a1ec36b9e2fb92ee1536bd42863901c9684e95f2151ae1122daeb73c3d15",
+              "asset",
+              "network",
+              "ERR_CONNECTION_RESET"
+            ],
+            [
+              493,
+              "cdpFailed",
+              "asset",
+              "2a72a1ec36b9e2fb92ee1536bd42863901c9684e95f2151ae1122daeb73c3d15",
+              23,
+              "ERR_CONNECTION_RESET",
+              false
+            ],
+            [
+              493,
+              "cdpError",
+              "asset",
+              "2a72a1ec36b9e2fb92ee1536bd42863901c9684e95f2151ae1122daeb73c3d15",
+              23,
+              "ERR_CONNECTION_RESET"
+            ],
+            [
+              494,
+              "control",
+              "asset",
+              "2a72a1ec36b9e2fb92ee1536bd42863901c9684e95f2151ae1122daeb73c3d15",
+              "internetdisconnected"
+            ],
+            [
+              498,
+              "failed",
+              "asset",
+              "2a72a1ec36b9e2fb92ee1536bd42863901c9684e95f2151ae1122daeb73c3d15",
+              "ERR_INTERNET_DISCONNECTED"
+            ],
+            [
+              498,
+              "console",
+              "asset",
+              "2a72a1ec36b9e2fb92ee1536bd42863901c9684e95f2151ae1122daeb73c3d15",
+              "asset",
+              "network",
+              "ERR_INTERNET_DISCONNECTED"
+            ],
+            [
+              498,
+              "cdpFailed",
+              "asset",
+              "2a72a1ec36b9e2fb92ee1536bd42863901c9684e95f2151ae1122daeb73c3d15",
+              24,
+              "ERR_INTERNET_DISCONNECTED",
+              false
+            ],
+            [
+              498,
+              "cdpError",
+              "asset",
+              "2a72a1ec36b9e2fb92ee1536bd42863901c9684e95f2151ae1122daeb73c3d15",
+              24,
+              "ERR_INTERNET_DISCONNECTED"
+            ]
+          ],
+          "controlRequests": {
+            "aborted": 22,
+            "connectionreset": 23,
+            "favicon": 21,
+            "internetdisconnected": 24
+          },
+          "exit": 0,
+          "finished": 16,
+          "initial": {
+            "H027": 2,
+            "H028": 1
+          },
+          "mode": "control",
+          "ok": 16,
+          "round": 1,
+          "touch": true,
+          "unexpected": []
+        }
+      ],
+      "tls": {
+        "compressedFiles": {
+          "br": 58,
+          "gzip": 58
+        },
+        "compressedSha256": "08f95219a257461d50de4dd5586d38b2579be43d6c94d710657d2c9349078c67",
+        "manifestSha256": "e5140e4c50c96bb88d750ce447753b815b2d4b61a2340eee3bc883e39664a2e8",
+        "publicFiles": 105
+      }
+    },
+    "B": {
+      "binary": "1152f2b46c74632e4791d1910c14baabc3bb34386de3794a53eb0e410c492447",
+      "browser": "158.0.8127.18",
+      "pages": [
+        {
+          "assets": 14,
+          "controlEvents": [],
+          "controlRequests": {},
+          "exit": 0,
+          "finished": 14,
+          "initial": {
+            "H027": 2,
+            "H028": 1
+          },
+          "mode": "fixture",
+          "ok": 14,
+          "round": 1,
+          "touch": false,
+          "unexpected": []
+        },
+        {
+          "assets": 14,
+          "controlEvents": [],
+          "controlRequests": {},
+          "exit": 0,
+          "finished": 14,
+          "initial": {
+            "H027": 2,
+            "H028": 1
+          },
+          "mode": "fixture",
+          "ok": 14,
+          "round": 1,
+          "touch": true,
+          "unexpected": []
+        },
+        {
+          "assets": 14,
+          "controlEvents": [],
+          "controlRequests": {},
+          "exit": 0,
+          "finished": 14,
+          "initial": {
+            "H027": 2,
+            "H028": 1
+          },
+          "mode": "fixture",
+          "ok": 14,
+          "round": 2,
+          "touch": false,
+          "unexpected": []
+        },
+        {
+          "assets": 14,
+          "controlEvents": [],
+          "controlRequests": {},
+          "exit": 0,
+          "finished": 14,
+          "initial": {
+            "H027": 2,
+            "H028": 1
+          },
+          "mode": "fixture",
+          "ok": 14,
+          "round": 2,
+          "touch": true,
+          "unexpected": []
+        },
+        {
+          "assets": 14,
+          "controlEvents": [],
+          "controlRequests": {},
+          "exit": 0,
+          "finished": 14,
+          "initial": {
+            "H027": 2,
+            "H028": 1
+          },
+          "mode": "fixture",
+          "ok": 14,
+          "round": 3,
+          "touch": false,
+          "unexpected": []
+        },
+        {
+          "assets": 14,
+          "controlEvents": [],
+          "controlRequests": {},
+          "exit": 0,
+          "finished": 14,
+          "initial": {
+            "H027": 2,
+            "H028": 1
+          },
+          "mode": "fixture",
+          "ok": 14,
+          "round": 3,
+          "touch": true,
+          "unexpected": []
+        },
+        {
+          "assets": 14,
+          "controlEvents": [],
+          "controlRequests": {},
+          "exit": 0,
+          "finished": 14,
+          "initial": {
+            "H027": 2,
+            "H028": 1
+          },
+          "mode": "fixture",
+          "ok": 14,
+          "round": 4,
+          "touch": false,
+          "unexpected": []
+        },
+        {
+          "assets": 14,
+          "controlEvents": [],
+          "controlRequests": {},
+          "exit": 0,
+          "finished": 14,
+          "initial": {
+            "H027": 2,
+            "H028": 1
+          },
+          "mode": "fixture",
+          "ok": 14,
+          "round": 4,
+          "touch": true,
+          "unexpected": []
+        },
+        {
+          "assets": 14,
+          "controlEvents": [],
+          "controlRequests": {},
+          "exit": 0,
+          "finished": 14,
+          "initial": {
+            "H027": 2,
+            "H028": 1
+          },
+          "mode": "fixture",
+          "ok": 14,
+          "round": 5,
+          "touch": false,
+          "unexpected": []
+        },
+        {
+          "assets": 14,
+          "controlEvents": [],
+          "controlRequests": {},
+          "exit": 0,
+          "finished": 14,
+          "initial": {
+            "H027": 2,
+            "H028": 1
+          },
+          "mode": "fixture",
+          "ok": 14,
+          "round": 5,
+          "touch": true,
+          "unexpected": []
+        },
+        {
+          "assets": 14,
+          "controlEvents": [],
+          "controlRequests": {},
+          "exit": 0,
+          "finished": 14,
+          "initial": {
+            "H027": 2,
+            "H028": 1
+          },
+          "mode": "fixture",
+          "ok": 14,
+          "round": 6,
+          "touch": false,
+          "unexpected": []
+        },
+        {
+          "assets": 14,
+          "controlEvents": [],
+          "controlRequests": {},
+          "exit": 0,
+          "finished": 14,
+          "initial": {
+            "H027": 2,
+            "H028": 1
+          },
+          "mode": "fixture",
+          "ok": 14,
+          "round": 6,
+          "touch": true,
+          "unexpected": []
+        },
+        {
+          "assets": 14,
+          "controlEvents": [],
+          "controlRequests": {},
+          "exit": 0,
+          "finished": 14,
+          "initial": {
+            "H027": 2,
+            "H028": 1
+          },
+          "mode": "direct",
+          "ok": 14,
+          "round": 1,
+          "touch": false,
+          "unexpected": []
+        },
+        {
+          "assets": 14,
+          "controlEvents": [],
+          "controlRequests": {},
+          "exit": 0,
+          "finished": 14,
+          "initial": {
+            "H027": 2,
+            "H028": 1
+          },
+          "mode": "direct",
+          "ok": 14,
+          "round": 1,
+          "touch": true,
+          "unexpected": []
+        },
+        {
+          "assets": 14,
+          "controlEvents": [],
+          "controlRequests": {},
+          "exit": 0,
+          "finished": 14,
+          "initial": {
+            "H027": 2,
+            "H028": 1
+          },
+          "mode": "direct",
+          "ok": 14,
+          "round": 2,
+          "touch": false,
+          "unexpected": []
+        },
+        {
+          "assets": 14,
+          "controlEvents": [],
+          "controlRequests": {},
+          "exit": 0,
+          "finished": 14,
+          "initial": {
+            "H027": 2,
+            "H028": 1
+          },
+          "mode": "direct",
+          "ok": 14,
+          "round": 2,
+          "touch": true,
+          "unexpected": []
+        },
+        {
+          "assets": 14,
+          "controlEvents": [
+            [
+              478,
+              "control",
+              "favicon",
+              null,
+              "favicon"
+            ],
+            [
+              493,
+              "cdpFailed",
+              "favicon",
+              null,
+              19,
+              "ERR_ABORTED",
+              true
+            ],
+            [
+              494,
+              "control",
+              "asset",
+              "2a72a1ec36b9e2fb92ee1536bd42863901c9684e95f2151ae1122daeb73c3d15",
+              "aborted"
+            ],
+            [
+              503,
+              "failed",
+              "asset",
+              "2a72a1ec36b9e2fb92ee1536bd42863901c9684e95f2151ae1122daeb73c3d15",
+              "ERR_ABORTED"
+            ],
+            [
+              504,
+              "cdpFailed",
+              "asset",
+              "2a72a1ec36b9e2fb92ee1536bd42863901c9684e95f2151ae1122daeb73c3d15",
+              20,
+              "ERR_ABORTED",
+              true
+            ],
+            [
+              505,
+              "control",
+              "asset",
+              "2a72a1ec36b9e2fb92ee1536bd42863901c9684e95f2151ae1122daeb73c3d15",
+              "connectionreset"
+            ],
+            [
+              513,
+              "failed",
+              "asset",
+              "2a72a1ec36b9e2fb92ee1536bd42863901c9684e95f2151ae1122daeb73c3d15",
+              "ERR_CONNECTION_RESET"
+            ],
+            [
+              513,
+              "console",
+              "asset",
+              "2a72a1ec36b9e2fb92ee1536bd42863901c9684e95f2151ae1122daeb73c3d15",
+              "asset",
+              "network",
+              "ERR_CONNECTION_RESET"
+            ],
+            [
+              513,
+              "cdpFailed",
+              "asset",
+              "2a72a1ec36b9e2fb92ee1536bd42863901c9684e95f2151ae1122daeb73c3d15",
+              21,
+              "ERR_CONNECTION_RESET",
+              false
+            ],
+            [
+              513,
+              "cdpError",
+              "asset",
+              "2a72a1ec36b9e2fb92ee1536bd42863901c9684e95f2151ae1122daeb73c3d15",
+              21,
+              "ERR_CONNECTION_RESET"
+            ],
+            [
+              514,
+              "control",
+              "asset",
+              "2a72a1ec36b9e2fb92ee1536bd42863901c9684e95f2151ae1122daeb73c3d15",
+              "internetdisconnected"
+            ],
+            [
+              520,
+              "failed",
+              "asset",
+              "2a72a1ec36b9e2fb92ee1536bd42863901c9684e95f2151ae1122daeb73c3d15",
+              "ERR_INTERNET_DISCONNECTED"
+            ],
+            [
+              521,
+              "console",
+              "asset",
+              "2a72a1ec36b9e2fb92ee1536bd42863901c9684e95f2151ae1122daeb73c3d15",
+              "asset",
+              "network",
+              "ERR_INTERNET_DISCONNECTED"
+            ],
+            [
+              521,
+              "cdpFailed",
+              "asset",
+              "2a72a1ec36b9e2fb92ee1536bd42863901c9684e95f2151ae1122daeb73c3d15",
+              22,
+              "ERR_INTERNET_DISCONNECTED",
+              false
+            ],
+            [
+              521,
+              "cdpError",
+              "asset",
+              "2a72a1ec36b9e2fb92ee1536bd42863901c9684e95f2151ae1122daeb73c3d15",
+              22,
+              "ERR_INTERNET_DISCONNECTED"
+            ]
+          ],
+          "controlRequests": {
+            "aborted": 20,
+            "connectionreset": 21,
+            "favicon": 19,
+            "internetdisconnected": 22
+          },
+          "exit": 0,
+          "finished": 14,
+          "initial": {
+            "H027": 2,
+            "H028": 1
+          },
+          "mode": "control",
+          "ok": 14,
+          "round": 1,
+          "touch": false,
+          "unexpected": []
+        },
+        {
+          "assets": 14,
+          "controlEvents": [
+            [
+              490,
+              "control",
+              "favicon",
+              null,
+              "favicon"
+            ],
+            [
+              500,
+              "cdpFailed",
+              "favicon",
+              null,
+              19,
+              "ERR_ABORTED",
+              true
+            ],
+            [
+              500,
+              "control",
+              "asset",
+              "2a72a1ec36b9e2fb92ee1536bd42863901c9684e95f2151ae1122daeb73c3d15",
+              "aborted"
+            ],
+            [
+              505,
+              "failed",
+              "asset",
+              "2a72a1ec36b9e2fb92ee1536bd42863901c9684e95f2151ae1122daeb73c3d15",
+              "ERR_ABORTED"
+            ],
+            [
+              506,
+              "cdpFailed",
+              "asset",
+              "2a72a1ec36b9e2fb92ee1536bd42863901c9684e95f2151ae1122daeb73c3d15",
+              20,
+              "ERR_ABORTED",
+              true
+            ],
+            [
+              506,
+              "control",
+              "asset",
+              "2a72a1ec36b9e2fb92ee1536bd42863901c9684e95f2151ae1122daeb73c3d15",
+              "connectionreset"
+            ],
+            [
+              511,
+              "failed",
+              "asset",
+              "2a72a1ec36b9e2fb92ee1536bd42863901c9684e95f2151ae1122daeb73c3d15",
+              "ERR_CONNECTION_RESET"
+            ],
+            [
+              511,
+              "console",
+              "asset",
+              "2a72a1ec36b9e2fb92ee1536bd42863901c9684e95f2151ae1122daeb73c3d15",
+              "asset",
+              "network",
+              "ERR_CONNECTION_RESET"
+            ],
+            [
+              511,
+              "cdpFailed",
+              "asset",
+              "2a72a1ec36b9e2fb92ee1536bd42863901c9684e95f2151ae1122daeb73c3d15",
+              21,
+              "ERR_CONNECTION_RESET",
+              false
+            ],
+            [
+              511,
+              "cdpError",
+              "asset",
+              "2a72a1ec36b9e2fb92ee1536bd42863901c9684e95f2151ae1122daeb73c3d15",
+              21,
+              "ERR_CONNECTION_RESET"
+            ],
+            [
+              512,
+              "control",
+              "asset",
+              "2a72a1ec36b9e2fb92ee1536bd42863901c9684e95f2151ae1122daeb73c3d15",
+              "internetdisconnected"
+            ],
+            [
+              517,
+              "failed",
+              "asset",
+              "2a72a1ec36b9e2fb92ee1536bd42863901c9684e95f2151ae1122daeb73c3d15",
+              "ERR_INTERNET_DISCONNECTED"
+            ],
+            [
+              517,
+              "console",
+              "asset",
+              "2a72a1ec36b9e2fb92ee1536bd42863901c9684e95f2151ae1122daeb73c3d15",
+              "asset",
+              "network",
+              "ERR_INTERNET_DISCONNECTED"
+            ],
+            [
+              517,
+              "cdpFailed",
+              "asset",
+              "2a72a1ec36b9e2fb92ee1536bd42863901c9684e95f2151ae1122daeb73c3d15",
+              22,
+              "ERR_INTERNET_DISCONNECTED",
+              false
+            ],
+            [
+              517,
+              "cdpError",
+              "asset",
+              "2a72a1ec36b9e2fb92ee1536bd42863901c9684e95f2151ae1122daeb73c3d15",
+              22,
+              "ERR_INTERNET_DISCONNECTED"
+            ]
+          ],
+          "controlRequests": {
+            "aborted": 20,
+            "connectionreset": 21,
+            "favicon": 19,
+            "internetdisconnected": 22
+          },
+          "exit": 0,
+          "finished": 14,
+          "initial": {
+            "H027": 2,
+            "H028": 1
+          },
+          "mode": "control",
+          "ok": 14,
+          "round": 1,
+          "touch": true,
+          "unexpected": []
+        }
+      ],
+      "tls": {
+        "compressedFiles": {
+          "br": 85,
+          "gzip": 85
+        },
+        "compressedSha256": "d9fe324ca986689f361038a3972acf14a4cc9151a695b8adf658c6ebfa5d5ddc",
+        "manifestSha256": "0b2ca8faac27364b5d595ae13ac89f64c8af98c142cf42cb8680f52fbae47834",
+        "publicFiles": 116
+      }
+    }
+  },
+  "ruleExit": 0
+}

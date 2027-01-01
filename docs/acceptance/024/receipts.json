@@ -1,0 +1,481 @@
+{
+  "attempt": "654dd96c94694575a53efc38ee2db6e9",
+  "batch": "607cbdfa3bd34190974181cecfcc5796",
+  "decoder": "1bd213ddcc4a68f6d63e2bfb28d8644abf3d9146bd8cc919d71a3b01abffe005",
+  "driver": "5088f17c7e0c4597e2bc0aedb324025cdfdde6f4a95bcfee57c3b1e17d1c8649",
+  "original": "254655c843317342cb56619748c47dbf63289c374e84a7c6b4fb4686a9e5c9fd",
+  "pins": {
+    "feature/rust-rc-backend": "02af3be0b6539fb27aace87ca7b5974a66a9702d",
+    "feature/rust-rc-frontend": "90e3a952567c0bccb6085f6fe9eb43f6c52cc92f",
+    "feature/rust-rc-integration": "7a46710d6c48019301c29b3fdaea11d7f3b78661",
+    "main": "2ab9702431b708f46ea636a9225fc4d8af698f6a"
+  },
+  "rows": [
+    {
+      "binary": "4767006177eb99f2de19585cf1bcbe576647ebe2b90d1805f223d0f4186802ef",
+      "case": "H029",
+      "exit": 0,
+      "fixtures": {
+        "H029.py": "fe17511b2bb92565d16e786e44bb1b68c078d48ea230c54f13c432d27c201252",
+        "batch_integrity_probe.py": "e756d4a9db1128e6a2335fb7cc59f561ce0d1488a768eb1586c349a973f92e9b",
+        "batch_restart_023_probe.py": "912c97b82b2f0f8adbfb2512961b084ee4ced6312d1fa5ddde376a010b6d0dc2",
+        "integrity_022_cases.py": "6195409bbbfc682fbd6b47161733bc52c38514670af6d21b5e8d7dd6999e359f",
+        "integrity_022_probe.py": "748786c61d9652639e4430b3da09b1e4bcebaafdfdd1d79d96dcf201880dbb1d",
+        "models_probe.py": "70a4c4991852d6e25e3a6ddc46b478fd220830a8a4b6a7c74e50c350367587cc",
+        "reconcile_state.py": "868d4ed84a4f5bcf69209193f39e0b24112a75182c93ad6d5b079bd4acff7528",
+        "rollback_probe.py": "f71aad1626cf9f26ada189c3999b0dd579fae6cf6e7248697cb99cca23265c5e",
+        "test_rust_fleet_diagnostics.py": "d4041d49f843efd3aae97121c53cb96d8534229982d8c27d97b456055268eb89",
+        "test_rust_p3_writes.py": "401a7e94b63029ddf22351ca4f40a426c93d2b5427562c1f060e2be29efccecd"
+      },
+      "group": "A",
+      "issue": "INT-071",
+      "ms": 36255,
+      "run": "20270101T041458Z-81c2996c768a4a158273b447af62fbb1",
+      "state": "passed",
+      "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stdout": "b9937e293a053e14e63b4c8aed43319cb2980d5232f290603141c2e7e9322546",
+      "verified": {
+        "modes": [
+          "account",
+          "anonymous",
+          "api_key"
+        ],
+        "routes": 8
+      },
+      "web": "30cf8325f77d61db6e2c3dd75cf965041f19b9c84a52649c4f23bd1062130626"
+    },
+    {
+      "binary": "4767006177eb99f2de19585cf1bcbe576647ebe2b90d1805f223d0f4186802ef",
+      "case": "integrity_022_probe",
+      "exit": 0,
+      "fixtures": {
+        "H029.py": "fe17511b2bb92565d16e786e44bb1b68c078d48ea230c54f13c432d27c201252",
+        "batch_integrity_probe.py": "e756d4a9db1128e6a2335fb7cc59f561ce0d1488a768eb1586c349a973f92e9b",
+        "batch_restart_023_probe.py": "912c97b82b2f0f8adbfb2512961b084ee4ced6312d1fa5ddde376a010b6d0dc2",
+        "integrity_022_cases.py": "6195409bbbfc682fbd6b47161733bc52c38514670af6d21b5e8d7dd6999e359f",
+        "integrity_022_probe.py": "748786c61d9652639e4430b3da09b1e4bcebaafdfdd1d79d96dcf201880dbb1d",
+        "models_probe.py": "70a4c4991852d6e25e3a6ddc46b478fd220830a8a4b6a7c74e50c350367587cc",
+        "reconcile_state.py": "868d4ed84a4f5bcf69209193f39e0b24112a75182c93ad6d5b079bd4acff7528",
+        "rollback_probe.py": "f71aad1626cf9f26ada189c3999b0dd579fae6cf6e7248697cb99cca23265c5e",
+        "test_rust_fleet_diagnostics.py": "d4041d49f843efd3aae97121c53cb96d8534229982d8c27d97b456055268eb89",
+        "test_rust_p3_writes.py": "401a7e94b63029ddf22351ca4f40a426c93d2b5427562c1f060e2be29efccecd"
+      },
+      "group": "A",
+      "issue": "INT-089/090",
+      "ms": 11997,
+      "run": "20270101T041458Z-81c2996c768a4a158273b447af62fbb1",
+      "state": "passed",
+      "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stdout": "b5015ee50167bbfee02b8f16087e64c94266bd4597c80191dd4ade6444cc806a",
+      "verified": {
+        "routes": 7,
+        "rows": [
+          {
+            "archive": 2,
+            "awaiting": false,
+            "case": "peer",
+            "read": 404,
+            "readVisible": false,
+            "restored": true,
+            "retry": 404,
+            "retryVisible": false,
+            "unarchive": 1,
+            "unchanged": true,
+            "unverified": true
+          },
+          {
+            "archive": 2,
+            "awaiting": false,
+            "case": "null",
+            "read": 404,
+            "readVisible": false,
+            "restored": true,
+            "retry": 404,
+            "retryVisible": false,
+            "unarchive": 1,
+            "unchanged": true,
+            "unverified": true
+          },
+          {
+            "archive": 2,
+            "awaiting": false,
+            "case": "operation-blob",
+            "read": 404,
+            "readVisible": false,
+            "restored": true,
+            "retry": 404,
+            "retryVisible": false,
+            "unarchive": 1,
+            "unchanged": true,
+            "unverified": true
+          },
+          {
+            "archive": 2,
+            "awaiting": false,
+            "case": "batch-blob",
+            "read": 404,
+            "readVisible": false,
+            "restored": true,
+            "retry": 404,
+            "retryVisible": false,
+            "unarchive": 1,
+            "unchanged": true,
+            "unverified": true
+          },
+          {
+            "archive": 2,
+            "awaiting": true,
+            "case": "awaiting",
+            "read": 404,
+            "readVisible": false,
+            "restored": true,
+            "retry": 404,
+            "retryVisible": false,
+            "unarchive": 1,
+            "unchanged": true,
+            "unverified": true
+          },
+          {
+            "archive": 2,
+            "awaiting": true,
+            "case": "expired",
+            "read": 404,
+            "readVisible": false,
+            "restored": true,
+            "retry": 404,
+            "retryVisible": false,
+            "unarchive": 1,
+            "unchanged": true,
+            "unverified": true
+          },
+          {
+            "archive": 2,
+            "awaiting": false,
+            "case": "blank",
+            "read": 404,
+            "readVisible": false,
+            "restored": true,
+            "retry": 404,
+            "retryVisible": false,
+            "unarchive": 1,
+            "unchanged": true,
+            "unverified": true
+          },
+          {
+            "archive": 2,
+            "case": "complete",
+            "extra": false,
+            "group": "A",
+            "responses": 0,
+            "starts": 0,
+            "unarchive": 1
+          }
+        ]
+      },
+      "web": "30cf8325f77d61db6e2c3dd75cf965041f19b9c84a52649c4f23bd1062130626"
+    },
+    {
+      "binary": "4767006177eb99f2de19585cf1bcbe576647ebe2b90d1805f223d0f4186802ef",
+      "case": "batch_restart_023_probe",
+      "error": "ValueError",
+      "exit": 0,
+      "fixtures": {
+        "H029.py": "fe17511b2bb92565d16e786e44bb1b68c078d48ea230c54f13c432d27c201252",
+        "batch_integrity_probe.py": "e756d4a9db1128e6a2335fb7cc59f561ce0d1488a768eb1586c349a973f92e9b",
+        "batch_restart_023_probe.py": "912c97b82b2f0f8adbfb2512961b084ee4ced6312d1fa5ddde376a010b6d0dc2",
+        "integrity_022_cases.py": "6195409bbbfc682fbd6b47161733bc52c38514670af6d21b5e8d7dd6999e359f",
+        "integrity_022_probe.py": "748786c61d9652639e4430b3da09b1e4bcebaafdfdd1d79d96dcf201880dbb1d",
+        "models_probe.py": "70a4c4991852d6e25e3a6ddc46b478fd220830a8a4b6a7c74e50c350367587cc",
+        "reconcile_state.py": "868d4ed84a4f5bcf69209193f39e0b24112a75182c93ad6d5b079bd4acff7528",
+        "rollback_probe.py": "f71aad1626cf9f26ada189c3999b0dd579fae6cf6e7248697cb99cca23265c5e",
+        "test_rust_fleet_diagnostics.py": "d4041d49f843efd3aae97121c53cb96d8534229982d8c27d97b456055268eb89",
+        "test_rust_p3_writes.py": "401a7e94b63029ddf22351ca4f40a426c93d2b5427562c1f060e2be29efccecd"
+      },
+      "group": "A",
+      "issue": "INT-089",
+      "ms": 20065,
+      "run": "20270101T041458Z-81c2996c768a4a158273b447af62fbb1",
+      "state": "tool-error",
+      "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stdout": "c7cf916e96c3c30ce9bc4603abe2c65be1f25375e741887b58a2eb85f48def50",
+      "verified": [
+        [
+          "confirmed",
+          "confirmed",
+          "confirmed",
+          true,
+          200,
+          true,
+          "confirmed",
+          1,
+          2,
+          1,
+          0,
+          0
+        ],
+        [
+          "awaiting_confirmation",
+          "awaiting_confirmation",
+          "awaiting_confirmation",
+          true,
+          404,
+          false,
+          null,
+          1,
+          2,
+          1,
+          0,
+          0
+        ],
+        [
+          "unknown",
+          "unknown",
+          "unknown",
+          true,
+          200,
+          true,
+          "unknown",
+          1,
+          2,
+          1,
+          0,
+          0
+        ]
+      ],
+      "web": "30cf8325f77d61db6e2c3dd75cf965041f19b9c84a52649c4f23bd1062130626"
+    },
+    {
+      "binary": "1152f2b46c74632e4791d1910c14baabc3bb34386de3794a53eb0e410c492447",
+      "case": "H029",
+      "exit": 0,
+      "fixtures": {
+        "H029.py": "fe17511b2bb92565d16e786e44bb1b68c078d48ea230c54f13c432d27c201252",
+        "batch_integrity_probe.py": "e756d4a9db1128e6a2335fb7cc59f561ce0d1488a768eb1586c349a973f92e9b",
+        "batch_restart_023_probe.py": "dfaa8444f62cfa36cf5ad211fd785cdb9b59797036e9bcf1b0c676eab41c03a9",
+        "integrity_022_cases.py": "6195409bbbfc682fbd6b47161733bc52c38514670af6d21b5e8d7dd6999e359f",
+        "integrity_022_probe.py": "748786c61d9652639e4430b3da09b1e4bcebaafdfdd1d79d96dcf201880dbb1d",
+        "models_probe.py": "70a4c4991852d6e25e3a6ddc46b478fd220830a8a4b6a7c74e50c350367587cc",
+        "reconcile_state.py": "a04e8e52070f62ee793a3a4ef2043eb3fe1b2eae598571b0dbe917495e7a6d34",
+        "rollback_probe.py": "f71aad1626cf9f26ada189c3999b0dd579fae6cf6e7248697cb99cca23265c5e",
+        "test_rust_fleet_diagnostics.py": "d4041d49f843efd3aae97121c53cb96d8534229982d8c27d97b456055268eb89",
+        "test_rust_p3_writes.py": "401a7e94b63029ddf22351ca4f40a426c93d2b5427562c1f060e2be29efccecd"
+      },
+      "group": "B",
+      "issue": "INT-071",
+      "ms": 37815,
+      "run": "20270101T041728Z-5cfda73165c0444b8eff95fc88d212f5",
+      "state": "passed",
+      "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stdout": "7e56891262135ef01f5097fecb33af33ccc3716e8817252c288097066910c704",
+      "verified": {
+        "modes": [
+          "account",
+          "anonymous",
+          "api_key"
+        ],
+        "routes": 8
+      },
+      "web": "278ef5c2757b01a229fe30f7ceda453f5eec3afc058e8149eee87e03731cb472"
+    },
+    {
+      "binary": "1152f2b46c74632e4791d1910c14baabc3bb34386de3794a53eb0e410c492447",
+      "case": "integrity_022_probe",
+      "exit": 0,
+      "fixtures": {
+        "H029.py": "fe17511b2bb92565d16e786e44bb1b68c078d48ea230c54f13c432d27c201252",
+        "batch_integrity_probe.py": "e756d4a9db1128e6a2335fb7cc59f561ce0d1488a768eb1586c349a973f92e9b",
+        "batch_restart_023_probe.py": "dfaa8444f62cfa36cf5ad211fd785cdb9b59797036e9bcf1b0c676eab41c03a9",
+        "integrity_022_cases.py": "6195409bbbfc682fbd6b47161733bc52c38514670af6d21b5e8d7dd6999e359f",
+        "integrity_022_probe.py": "748786c61d9652639e4430b3da09b1e4bcebaafdfdd1d79d96dcf201880dbb1d",
+        "models_probe.py": "70a4c4991852d6e25e3a6ddc46b478fd220830a8a4b6a7c74e50c350367587cc",
+        "reconcile_state.py": "a04e8e52070f62ee793a3a4ef2043eb3fe1b2eae598571b0dbe917495e7a6d34",
+        "rollback_probe.py": "f71aad1626cf9f26ada189c3999b0dd579fae6cf6e7248697cb99cca23265c5e",
+        "test_rust_fleet_diagnostics.py": "d4041d49f843efd3aae97121c53cb96d8534229982d8c27d97b456055268eb89",
+        "test_rust_p3_writes.py": "401a7e94b63029ddf22351ca4f40a426c93d2b5427562c1f060e2be29efccecd"
+      },
+      "group": "B",
+      "issue": "INT-089/090",
+      "ms": 14058,
+      "run": "20270101T041728Z-5cfda73165c0444b8eff95fc88d212f5",
+      "state": "passed",
+      "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stdout": "9c95f78000188c7cf3fa1947f289c41fa89362d1989f40d337564a3b6f034e05",
+      "verified": {
+        "routes": 7,
+        "rows": [
+          {
+            "archive": 2,
+            "awaiting": false,
+            "case": "peer",
+            "read": 404,
+            "readVisible": false,
+            "restored": true,
+            "retry": 404,
+            "retryVisible": false,
+            "unarchive": 1,
+            "unchanged": true,
+            "unverified": true
+          },
+          {
+            "archive": 2,
+            "awaiting": false,
+            "case": "null",
+            "read": 404,
+            "readVisible": false,
+            "restored": true,
+            "retry": 404,
+            "retryVisible": false,
+            "unarchive": 1,
+            "unchanged": true,
+            "unverified": true
+          },
+          {
+            "archive": 2,
+            "awaiting": false,
+            "case": "operation-blob",
+            "read": 404,
+            "readVisible": false,
+            "restored": true,
+            "retry": 404,
+            "retryVisible": false,
+            "unarchive": 1,
+            "unchanged": true,
+            "unverified": true
+          },
+          {
+            "archive": 2,
+            "awaiting": false,
+            "case": "batch-blob",
+            "read": 404,
+            "readVisible": false,
+            "restored": true,
+            "retry": 404,
+            "retryVisible": false,
+            "unarchive": 1,
+            "unchanged": true,
+            "unverified": true
+          },
+          {
+            "archive": 2,
+            "awaiting": true,
+            "case": "awaiting",
+            "read": 404,
+            "readVisible": false,
+            "restored": true,
+            "retry": 404,
+            "retryVisible": false,
+            "unarchive": 1,
+            "unchanged": true,
+            "unverified": true
+          },
+          {
+            "archive": 2,
+            "awaiting": true,
+            "case": "expired",
+            "read": 404,
+            "readVisible": false,
+            "restored": true,
+            "retry": 404,
+            "retryVisible": false,
+            "unarchive": 1,
+            "unchanged": true,
+            "unverified": true
+          },
+          {
+            "archive": 2,
+            "awaiting": false,
+            "case": "blank",
+            "read": 404,
+            "readVisible": false,
+            "restored": true,
+            "retry": 404,
+            "retryVisible": false,
+            "unarchive": 1,
+            "unchanged": true,
+            "unverified": true
+          },
+          {
+            "archive": 2,
+            "case": "complete",
+            "extra": false,
+            "group": "B",
+            "responses": 0,
+            "starts": 0,
+            "unarchive": 1
+          }
+        ]
+      },
+      "web": "278ef5c2757b01a229fe30f7ceda453f5eec3afc058e8149eee87e03731cb472"
+    },
+    {
+      "binary": "1152f2b46c74632e4791d1910c14baabc3bb34386de3794a53eb0e410c492447",
+      "case": "batch_restart_023_probe",
+      "error": "ValueError",
+      "exit": 0,
+      "fixtures": {
+        "H029.py": "fe17511b2bb92565d16e786e44bb1b68c078d48ea230c54f13c432d27c201252",
+        "batch_integrity_probe.py": "e756d4a9db1128e6a2335fb7cc59f561ce0d1488a768eb1586c349a973f92e9b",
+        "batch_restart_023_probe.py": "dfaa8444f62cfa36cf5ad211fd785cdb9b59797036e9bcf1b0c676eab41c03a9",
+        "integrity_022_cases.py": "6195409bbbfc682fbd6b47161733bc52c38514670af6d21b5e8d7dd6999e359f",
+        "integrity_022_probe.py": "748786c61d9652639e4430b3da09b1e4bcebaafdfdd1d79d96dcf201880dbb1d",
+        "models_probe.py": "70a4c4991852d6e25e3a6ddc46b478fd220830a8a4b6a7c74e50c350367587cc",
+        "reconcile_state.py": "a04e8e52070f62ee793a3a4ef2043eb3fe1b2eae598571b0dbe917495e7a6d34",
+        "rollback_probe.py": "f71aad1626cf9f26ada189c3999b0dd579fae6cf6e7248697cb99cca23265c5e",
+        "test_rust_fleet_diagnostics.py": "d4041d49f843efd3aae97121c53cb96d8534229982d8c27d97b456055268eb89",
+        "test_rust_p3_writes.py": "401a7e94b63029ddf22351ca4f40a426c93d2b5427562c1f060e2be29efccecd"
+      },
+      "group": "B",
+      "issue": "INT-089",
+      "ms": 22841,
+      "run": "20270101T041728Z-5cfda73165c0444b8eff95fc88d212f5",
+      "state": "tool-error",
+      "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stdout": "ffd912267f26c61a511b948763f9b1572ae6e99ed9059ebe4927ce22d7061fa9",
+      "verified": [
+        [
+          "confirmed",
+          "confirmed",
+          "confirmed",
+          true,
+          200,
+          true,
+          "confirmed",
+          1,
+          2,
+          1,
+          0,
+          0
+        ],
+        [
+          "awaiting_confirmation",
+          "awaiting_confirmation",
+          "awaiting_confirmation",
+          true,
+          404,
+          false,
+          null,
+          1,
+          2,
+          1,
+          0,
+          0
+        ],
+        [
+          "unknown",
+          "unknown",
+          "unknown",
+          true,
+          200,
+          true,
+          "unknown",
+          1,
+          2,
+          1,
+          0,
+          0
+        ]
+      ],
+      "web": "278ef5c2757b01a229fe30f7ceda453f5eec3afc058e8149eee87e03731cb472"
+    }
+  ]
+}

@@ -1,0 +1,6 @@
+{
+  "feature/rust-rc-backend": "02af3be0b6539fb27aace87ca7b5974a66a9702d",
+  "feature/rust-rc-frontend": "90e3a952567c0bccb6085f6fe9eb43f6c52cc92f",
+  "feature/rust-rc-integration": "7a46710d6c48019301c29b3fdaea11d7f3b78661",
+  "main": "2ab9702431b708f46ea636a9225fc4d8af698f6a"
+}
