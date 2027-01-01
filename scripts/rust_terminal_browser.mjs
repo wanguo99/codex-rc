@@ -4,14 +4,17 @@ import { createRequire } from 'node:module'
 import { stdin } from 'node:process'
 import { json } from 'node:stream/consumers'
 
-const { url, password, scenario, scope, saved } = await json(stdin)
+const { url, password, scenario, scope, saved, engine = 'chromium' } = await json(stdin)
 const { origin, host, port } = new URL(url)
 assert.match(url, /^https:\/\/127\.0\.0\.1:[1-9]\d{0,4}$/)
 assert.ok(url === origin && Number(port) >= 1024 && !['7002', '8001'].includes(port))
-const { chromium } = createRequire(new URL('../frontend/package.json', import.meta.url))('playwright')
-const browser = await chromium.launch({
-  args: ['--no-proxy-server', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1'],
-})
+assert.ok(['chromium', 'firefox'].includes(engine))
+const playwright = createRequire(new URL('../frontend/package.json', import.meta.url))('playwright')
+const browser = await playwright[engine].launch(
+  engine === 'firefox'
+    ? { firefoxUserPrefs: { 'network.proxy.type': 0 } }
+    : { args: ['--no-proxy-server', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1'] },
+)
 let stage = 'launch'
 const terminal = 'wss://' + host + '/api/v2/terminal'
 const appearance = url + '/api/v2/appearance'
@@ -61,7 +64,12 @@ function dispatchPaste(pane, text) {
   return pane.evaluate((el, text) => {
     const clipboardData = new DataTransfer()
     clipboardData.setData('text/plain', text)
-    el.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }))
+    const event = new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true })
+    // Firefox can discard DataTransfer when constructing a synthetic paste.
+    if (!event.clipboardData?.getData('text/plain'))
+      Object.defineProperty(event, 'clipboardData', { value: clipboardData })
+    if (event.clipboardData?.getData('text/plain') !== text) throw new Error('Invalid synthetic paste')
+    el.dispatchEvent(event)
   }, text)
 }
 

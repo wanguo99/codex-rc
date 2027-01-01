@@ -68,7 +68,7 @@ class Replacement(Persistent):
         return await super().control(p, script)
 
 
-async def mobile(root, binary, dist, port, *, case):
+async def mobile(root, binary, dist, port, *, case, engine):
     fixture = {"panes": Persistent, "inspect": Persistent, "replacement": Replacement}.get(case, Temporary)
     host = fixture(root)
     if case == "panes":
@@ -121,12 +121,13 @@ async def mobile(root, binary, dist, port, *, case):
                     url=f"https://127.0.0.1:{port}",
                     password=password,
                     scenario=case,
+                    engine=engine,
                     scope=requested,
                     saved=saved,
                 )
             )
             await asyncio.wait_for(proc.communicate(data.encode()), 90)
-            check(proc.returncode == 0, "Chromium terminal")
+            check(proc.returncode == 0, f"{engine} terminal")
         finally:
             if proc.returncode is None:
                 proc.kill()
@@ -203,7 +204,8 @@ async def mobile(root, binary, dist, port, *, case):
 
 
 if __name__ == "__main__":
-    main(
-        __doc__,
-        {case: partial(mobile, case=case) for case in ("mobile", "panes", "inspect", "paste", "replacement")},
-    )
+    engine = os.environ.get("PLAYWRIGHT_BROWSER", "chromium")
+    check(engine in ("chromium", "firefox"), "Unsupported terminal browser")
+    print("Terminal browser", engine, flush=True)
+    cases = ("mobile", "panes", "inspect", "paste", "replacement")
+    main(__doc__, {case: partial(mobile, case=case, engine=engine) for case in cases})
