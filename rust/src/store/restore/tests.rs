@@ -49,7 +49,9 @@ async fn native(root: &Path) -> Result<(PathBuf, PathBuf)> {
          INSERT INTO account_recovery SELECT id,'proof','question','answer' FROM users;
          INSERT INTO central_operations(target_id,workspace_id,user_id,operation_id,thread_id,action,
             fingerprint,state,created_at,updated_at)
-            SELECT 'target',id,owner_id,state,'thread','archive','fixture',state,1,1
+            SELECT 'target',id,owner_id,state,'thread',
+              CASE WHEN state='awaiting_confirmation' THEN 'interaction' ELSE 'archive' END,
+              'fixture',state,1,1
             FROM workspaces CROSS JOIN (SELECT 'confirmed' AS state UNION ALL SELECT 'submitting'
             UNION ALL SELECT 'awaiting_confirmation' UNION ALL SELECT 'unknown');"
     ).execute(&store.db).await?;
@@ -89,12 +91,42 @@ fn arguments_require_an_explicit_archive_and_destination_for_publication() {
 }
 
 #[tokio::test]
+async fn interrupted_operations_on_departure_are_scoped_to_one_user_and_action() -> Result<()> {
+    let (_tmp, root) = scratch()?;
+    let (source, _) = native(&root).await?;
+    let database = pool(&source.join(DB_FILE), false, false).await?;
+    let mut tx = database.begin().await?;
+    let owner: String = sqlx::query_scalar("SELECT user_id FROM central_operations LIMIT 1")
+        .fetch_one(&mut *tx)
+        .await?;
+    sqlx::query("UPDATE central_operations SET state='awaiting_confirmation' WHERE operation_id='confirmed'")
+        .execute(&mut *tx)
+        .await?;
+    crate::store::settle_interrupted(&mut tx, SCHEMA, 2.0, Some("other")).await?;
+    crate::store::settle_interrupted(&mut tx, SCHEMA, 3.0, Some(&owner)).await?;
+    let changed: Vec<String> = sqlx::query_scalar(
+        "SELECT operation_id FROM central_operations WHERE state='unknown' AND updated_at=3 ORDER BY operation_id",
+    )
+    .fetch_all(&mut *tx)
+    .await?;
+    assert_eq!(changed, ["awaiting_confirmation", "submitting"]);
+    let invalid: bool = sqlx::query_scalar(
+        "SELECT state='awaiting_confirmation' AND updated_at=1 FROM central_operations WHERE operation_id='confirmed'",
+    )
+    .fetch_one(&mut *tx)
+    .await?;
+    assert!(invalid);
+    Ok(())
+}
+
+#[tokio::test]
 async fn restart_preserves_an_impossible_batch_confirmation_and_blocks_restore() -> Result<()> {
     let (_tmp, root) = scratch()?;
     let (source, _) = native(&root).await?;
     let db = pool(&source.join(DB_FILE), false, false).await?;
     sqlx::raw_sql(
-        "INSERT INTO central_batches
+        "UPDATE central_operations SET action='archive' WHERE state='awaiting_confirmation';
+         INSERT INTO central_batches
          SELECT 'target','batch',id,owner_id,'dev','account','epoch','executor',
                 'archive','fixture',1,1 FROM workspaces;
          INSERT INTO central_batch_members VALUES
@@ -246,7 +278,13 @@ async fn central_only_restoration_upgrades_only_on_request_and_rejects_foreign_t
         crate::store::insert_user(&mut conn, "fixture", "fixture", "admin").await?;
         sqlx::raw_sql(
             "CREATE TABLE restore_checkpoint(id INTEGER PRIMARY KEY,checkpoint TEXT,state TEXT);
-            INSERT INTO restore_checkpoint VALUES(1,'old','released');",
+            INSERT INTO restore_checkpoint VALUES(1,'old','released');
+            INSERT INTO targets(id,workspace_id,label,kind,status,created_at)
+                SELECT 'target',id,'fixture','ssh','unconfigured',1 FROM workspaces;
+            INSERT INTO central_operations(target_id,workspace_id,user_id,operation_id,thread_id,action,
+                fingerprint,state,created_at,updated_at)
+                SELECT 'target',id,owner_id,'old','thread','archive','fixture','awaiting_confirmation',1,1
+                FROM workspaces;",
         )
         .execute(&mut *conn)
         .await?;
@@ -280,6 +318,12 @@ async fn central_only_restoration_upgrades_only_on_request_and_rejects_foreign_t
                         .fetch_one(&mut db)
                         .await?;
                 assert!(changed);
+                let state: String = sqlx::query_scalar(
+                    "SELECT state FROM central_operations WHERE operation_id='old'",
+                )
+                .fetch_one(&mut db)
+                .await?;
+                assert_eq!(state, "unknown");
                 db.close().await?;
             }
             assert_eq!(fs::read(archive.join(DB_FILE))?, before);

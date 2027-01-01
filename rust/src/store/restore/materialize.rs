@@ -69,7 +69,7 @@ async fn transaction(
     migrations::restore_copy(&mut tx, source, target).await?;
     keys.restore_vault(&mut tx, target).await?;
     if let Some(token) = checkpoint {
-        quarantine(&mut tx, target, token, keys).await?;
+        quarantine(&mut tx, source, target, token, keys).await?;
     }
     tx.commit().await?;
     Ok(())

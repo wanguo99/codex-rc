@@ -30,6 +30,21 @@ pub(crate) async fn create_personal_for_test(db: &mut sqlx::SqliteConnection) {
     }
 }
 mod import_personal;
+
+// Restart, offboarding and the restore comparison must agree on which
+// operations may become unknown. Pre-22 backups had no batch ledger.
+macro_rules! interrupted_operations {
+    (legacy) => {
+        "state IN ('submitting','awaiting_confirmation')"
+    };
+    () => {
+        "state='submitting' OR (action='interaction' AND state='awaiting_confirmation'
+         AND NOT EXISTS(SELECT 1 FROM central_batch_members m
+           WHERE m.target_id=central_operations.target_id
+             AND m.operation_id=central_operations.operation_id))"
+    };
+}
+
 pub(crate) mod reconciliation;
 pub(crate) mod restore;
 mod revocation;
@@ -85,17 +100,27 @@ pub fn id() -> String {
 // A batch never waits for an interaction confirmation. Keep such a damaged
 // receipt unreadable across restarts. Quarantine also checks idle() after
 // this transition, so an inconsistent archive cannot be released.
-async fn settle_interrupted(db: &mut SqliteConnection, schema: i64, time: f64) -> Result<()> {
-    let sql = if schema >= 22 {
-        "UPDATE central_operations AS o SET state='unknown',updated_at=?
-         WHERE state='submitting' OR (state='awaiting_confirmation' AND NOT EXISTS(
-             SELECT 1 FROM central_batch_members m
-             WHERE m.target_id=o.target_id AND m.operation_id=o.operation_id))"
+pub(crate) async fn settle_interrupted(
+    db: &mut SqliteConnection,
+    source_schema: i64,
+    time: f64,
+    user: Option<&str>,
+) -> Result<(), sqlx::Error> {
+    let sql = if source_schema >= 22 {
+        concat!(
+            "UPDATE central_operations SET state='unknown',updated_at=?1
+             WHERE (?2 IS NULL OR user_id=?2) AND (",
+            interrupted_operations!(),
+            ")"
+        )
     } else {
-        "UPDATE central_operations SET state='unknown',updated_at=?
-         WHERE state IN ('submitting','awaiting_confirmation')"
+        concat!(
+            "UPDATE central_operations SET state='unknown',updated_at=?1
+             WHERE (?2 IS NULL OR user_id=?2) AND ",
+            interrupted_operations!(legacy)
+        )
     };
-    sqlx::query(sql).bind(time).execute(db).await?;
+    sqlx::query(sql).bind(time).bind(user).execute(db).await?;
     Ok(())
 }
 
@@ -556,7 +581,7 @@ impl Store {
             // Unfinished submissions may have reached the peer. Only pending
             // batch members are known never to have been admitted.
             let restarted = now();
-            settle_interrupted(&mut tx, SCHEMA, restarted).await?;
+            settle_interrupted(&mut tx, SCHEMA, restarted, None).await?;
             sqlx::query(
                 "UPDATE central_batch_members SET decision='skipped', updated_at=?
                  WHERE decision='pending'",

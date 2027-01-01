@@ -452,7 +452,7 @@ async fn record(app: &App, user: &User, target: &str, id: &str) -> Api {
     // operation must belong to the device which reserved the manifest.
     let actor: &str = field(&row, "actor_device")?;
     let count: i64 = field(&row, "item_count")?;
-    if actor.trim().is_empty() || !(1..=20).contains(&count) {
+    if actor.chars().all(crate::catalog::whitespace) || !(1..=20).contains(&count) {
         return Err(MISSING);
     }
     // A receipt for the same ID with a different binding invalidates the

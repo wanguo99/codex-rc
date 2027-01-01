@@ -51,7 +51,7 @@ async fn migrate(
             // Current Python imports recover pending writes as unknown.
             ensure!(schema == SCHEMA, "Invalid recovery schema");
         }
-        quarantine(&mut tx, SCHEMA, checkpoint, keys).await?;
+        quarantine(&mut tx, schema, SCHEMA, checkpoint, keys).await?;
     }
     tx.commit().await?;
     Ok(())
@@ -61,6 +61,7 @@ async fn migrate(
 /// authority. Only the former refuses unresolved operations before backup.
 pub(in crate::store) async fn quarantine(
     tx: &mut SqliteConnection,
+    source_schema: i64,
     schema: i64,
     checkpoint: &str,
     keys: &backup::Keys,
@@ -92,7 +93,7 @@ pub(in crate::store) async fn quarantine(
     .bind(checkpoint)
     .execute(&mut *tx)
     .await?;
-    crate::store::settle_interrupted(tx, schema, now()).await?;
+    crate::store::settle_interrupted(tx, source_schema, now(), None).await?;
     validate_isolated(tx, schema, checkpoint, keys).await
 }
 

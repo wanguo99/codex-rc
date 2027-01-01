@@ -326,10 +326,7 @@ async fn compare_history(
         }
     }
     macro_rules! operations {
-        ($executor:literal) => {
-            operations!($executor, "CASE WHEN state IN ('submitting','awaiting_confirmation') THEN 'unknown' ELSE state END")
-        };
-        ($executor:literal, $state:literal) => {
+        ($executor:literal, $state:expr) => {
             concat!(
                 "SELECT target_id,operation_id,workspace_id,user_id,thread_id,action,fingerprint,
                      created_at,reviewed_at,account_scope,actor_device,origin_epoch,",
@@ -343,9 +340,23 @@ async fn compare_history(
     // Only staging may change unresolved delivery to unknown. updated_at
     // changes during this transition and is not part of the Python projection.
     let current = if source.version < 22 {
-        operations!("NULL")
+        operations!(
+            "NULL",
+            concat!(
+                "CASE WHEN ",
+                interrupted_operations!(legacy),
+                " THEN 'unknown' ELSE state END"
+            )
+        )
     } else {
-        operations!("executor_id")
+        operations!(
+            "executor_id",
+            concat!(
+                "CASE WHEN ",
+                interrupted_operations!(),
+                " THEN 'unknown' ELSE state END"
+            )
+        )
     };
     let restored = if staged.version < 22 {
         operations!("NULL", "state")
@@ -691,6 +702,29 @@ mod tests {
             for file in [&src, &dst] {
                 assert_eq!(fs::read_dir(file.parent().unwrap())?.count(), 2);
             }
+        }
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn a_modern_archive_cannot_be_reconciled_as_an_interrupted_interaction() -> Result<()> {
+        for version in [21, 22, 25] {
+            let root = tempfile::tempdir()?;
+            let (src, dst) = pair(root.path(), version).await?;
+            edit(
+                &src,
+                "UPDATE central_operations SET state='awaiting_confirmation'",
+            )
+            .await?;
+            let mut expected = clean();
+            if version >= 22 {
+                expected["conflicts"] = json!(["central_operations"]);
+            }
+            assert_eq!(preview(&src, &dst).await?, expected);
+            for file in [&src, &dst] {
+                edit(file, "UPDATE central_operations SET action='interaction'").await?;
+            }
+            assert_eq!(preview(&src, &dst).await?, clean());
         }
         Ok(())
     }

@@ -219,14 +219,8 @@ async fn offboard(State(app): State<App>, user: User, Path(subject): Path<String
         .await?;
         auth::revoke(&mut tx, &subject).await?;
         revoke_tickets(&mut tx, &subject).await?;
-        sqlx::query(
-            "UPDATE central_operations SET state='unknown',updated_at=?
-            WHERE user_id=? AND state IN ('submitting','awaiting_confirmation')",
-        )
-        .bind(departed)
-        .bind(&subject)
-        .execute(&mut *tx)
-        .await?;
+        crate::store::settle_interrupted(&mut tx, crate::store::SCHEMA, departed, Some(&subject))
+            .await?;
         // Keep historical records. Remove credentials before the grants they reference.
         for statement in [
             "DELETE FROM environment_requests WHERE user_id=?",
