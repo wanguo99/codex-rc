@@ -1,0 +1,27 @@
+# 固定区间内 backend/codex_rc 下变动的文件与 Web 的联系。
+__init__.py 服务版本从 0.0.5-rc.1 更新至 0.0.5，沿用现有版本信息展示。
+attachments.py 输入和历史预览仅使用声明的 PNG、JPEG 或 WebP 解码器，失败路径分别处理。
+cli.py 维护命令增加离线升级准备和参数约束，浏览器没有相应按钮。
+collaboration.py 提取空闲状态读取与协作模式复核。重拟、目标开工和 Plan 切换各自判断通过条件。
+domain.py 会话状态增加目标用量投影，更新和清除通知分别维护它。
+events.py 更新事件契约对 mutes.changed 的说明，帧中仍只有类型、版本和修订。
+goal_idle.py 在目标写入前检查共享后台的实际轮次、排队输入和接入状态。
+goal_usage.py 从同一版目标合并原生用量，计数不拼接不同时间点的极大值。
+offline_upgrade.py 服务停止后准备独立的可回退升级副本，未增设 Web 上传或恢复入口。
+portable.py 单文件发行物增加 prepare-upgrade 维护分派，工作台启动流程沿用原入口。
+server/appearance.py 校验并单独保存常用动作和全部顺序，兼容漏传字段的旧客户端。
+server/backup.py 提取含已提交 WAL 的数据库快照逻辑，供服务维护及离线升级复用。
+server/controls.py 目标写入模型接收显式 replaceIfIdle，限制类型及适用操作。
+server/events.py 按工作区与用户推送更新的个人设置修订，沿用 mutes.changed。
+server/goal_attachments.py 读回目标附件后重新核对目标，用最新核验的计数展示正文。
+server/goal_start.py 复用空闲检查，区分目标已建立、后台自行开工与另派一次任务。
+server/operation_execution.py 目标替换传入原生校验流程，派发前复核预期状态。
+server/personal.py 公用个人库忙状态判断和等待逻辑，偏好与单题关闭采用各自的次数与时长。
+server/plan_release.py 等待卸载时按目标内容修订与更新时间判定变化，单纯用量变化无需重选目标。
+server/preferences.py 对接跨设备顺序，保留未移动行，首次建库及等待后重新核验身份与引用。
+server/question_dismissals.py 逐题关闭仅在认领前处理临时库忙，认领后不重放。
+server/session_order.py 新增 H114。先检查排列、连接与目录，再在写事务中复核身份、修订、置顶层及删除状态。对参与目标一并写入，成功后发布修订。
+server/thread_preferences.py 允许持久化每行排名。删除清理同时覆盖只剩排名的引用，其他目标同号行保留。
+server/web.py 改动菜单或勿扰均通知新修订，仅勿扰变化触发相关提醒清理。
+sessions.py 真正重新接入时清空旧目标计数，回放接入期间的原生目标变更与清除。
+workspaces.py 目标读取合并用量，重新制定目标时复核空闲和活动目标，确认后只更新目标。

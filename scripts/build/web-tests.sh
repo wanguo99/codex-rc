@@ -11,8 +11,7 @@ if [[ $WEB_VARIANT == rust-frontend ]]; then
   export RC_TIMELINE_HEAP=1
   PYTHONPATH="$PYTHONPATH:tests:scripts" python -B -W error -m unittest discover -b -s scripts/frontend_acceptance -p 'test_obs03*.py'
   if [[ $web == rust-frontend ]]; then
-    PYTHONPATH="$PYTHONPATH:tests:scripts:scripts/frontend_acceptance" python -B -W error -m unittest -b \
-      test_fe13_lab test_fe13_build.AssetAssembly
+    PYTHONPATH="$PYTHONPATH:tests:scripts" python -B -W error -m unittest discover -b -s scripts/frontend_acceptance -p 'test_fe13_*.py'
     tasks+=(quality:types test:http test:recovery test:runtime)
   fi
   tasks+=(quality:architecture test:matrix test:build-dependencies test:domain test:session-list test:interactions
@@ -31,7 +30,7 @@ if [[ $BACKEND_VARIANT == rust-backend ]]; then
   node scripts/build/rust_candidate_assets.mjs "$web" > "$out/precompression.json"
 fi
 for task in "${tasks[@]}"; do
-  npm --prefix "$web" run "$task" || { echo "::error file=frontend/package.json::Failed npm task: $task"; exit 1; }
+  npm --prefix "$web" run "$task" || { echo "::error file=$web/package.json::Failed npm task: $task"; exit 1; }
 done
 run_suite test:operations operations
 if [[ $WEB_VARIANT == rust-frontend ]]; then

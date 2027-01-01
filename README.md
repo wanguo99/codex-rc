@@ -10,13 +10,15 @@ Codex RC（Remote Control）让你继续在 Linux 或 Windows 终端使用 Codex
 
 工作台会在待答详情无法核实时暂停作答，支持手动重新核验。关于断线恢复、额度刷新与上传中断后的处理，请参阅[用户功能手册](docs/user-guide.md#异常后继续会话)。
 
-服务部署使用 Linux x64 单文件，源码用于开发和构建。Windows 服务端构建已停用，Linux 服务仍可通过 SSH 接入 [Windows 目标](docs/getting-started.md#windows-原生目标)。[当前交接](docs/enterprise-refactor-work-plan.md#当前接手点) · [旧版桌面控制台记录](docs/windows-desktop.md)
+正式版服务部署使用 Linux x64 单文件，源码用于开发和构建。旧版 Windows 服务端构建已停用，Linux 服务仍可通过 SSH 接入 [Windows 目标](docs/getting-started.md#windows-原生目标)。[当前交接](docs/enterprise-refactor-work-plan.md#当前接手点) · [旧版桌面控制台记录](docs/windows-desktop.md)
+
+本开发分支保留主线的 `frontend/` 和 `backend/`。新版 Vue 工作台在 [rust-frontend/](rust-frontend/)，沿用 TypeScript 和 v2 接口。正式发行固定使用原版 Vue 和 Python。开发时用 [Devtool 选择 A 或 B](docs/progress/frontend-fe13-build16.md)。新版的适用范围与限制见[前端交付说明](docs/progress/frontend-fe13-delivery.md)，开发过程见[前端进度](docs/progress/frontend.md)和[迁移记录](docs/progress/frontend-fe13-baseline.md)。Rust 服务由独立后端分支维护。
 
 > 从旧版本升级前请先检查数据库版本。当前源码使用 schema 25，已有 schema 21 至 24 的部署（包括公开 v0.0.4）需先[在隔离副本上升级并核对授权](docs/central-m7-operations.md#offline-schema-23)。含 `prepare-upgrade` 的新版单文件可一次完成停服后的备份、副本迁移和授权预检，保留原库供回退。
 
 > 从旧库导入的 SSH 连接缺少原验证证明时会保持离线。请由所有者在「连接管理」核实设备并点击「连接」。[查看恢复条件](docs/central-m7-operations.md#offline-schema-23)
 
-[快速开始](#快速开始) · [部署方式](#部署方式) · [文档](docs/index.md) · [问题反馈](https://github.com/wanguo99/codex-rc/issues)
+[快速开始](#快速开始) · [部署方式](#部署方式) · [文档](docs/index.md) · [统一功能清单](docs/product-inventory/README.md) · [前端重构进度](docs/progress/frontend.md) · [问题反馈](https://github.com/wanguo99/codex-rc/issues)
 
 <a id="统一工作台"></a>
 
@@ -133,6 +135,7 @@ codex resume --remote 'unix://' SESSION_ID
 | [配置与运维参考](docs/deployment-reference.md) | 完整配置、凭据、迁移、备份及回退 |
 | [统一发布入口](docs/shared-release.md) | 多个维护账号可独立签名发布。Linux 单文件内置发行公钥和版本检测，默认每天提示。托管服务可由获授权管理员选择手动或自动升级 |
 | [架构与协议参考](docs/architecture-overview.md) | App Server、API 及事件契约 |
+| [前端工作台架构](docs/progress/frontend-architecture.md) | 会话状态归属、接口适配与[测试入口](docs/testing.md#前端) |
 | [项目反馈](docs/support-tickets.md) | 提交问题与隐私说明 |
 | [消息时间线设计与进展](docs/conversation-timeline-design.md) | 发送回显、历史分页、切换缓存与断线恢复 |
 | [完整文档索引](docs/index.md) | 开发计划、架构设计、验证及维护记录 |

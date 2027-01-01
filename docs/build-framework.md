@@ -92,7 +92,7 @@ PREVIOUS_EXE=/path/to/verified/codex-rc \
 | C | `config-rust-backend-origin-frontend` | `frontend/` | `rust-backend/` |
 | D | `config-rust-backend-rust-frontend` | `rust-frontend/` | `rust-backend/` |
 
-主线只启用 A。B、C、D 的[配置模板](../tests/build/profiles/)由对应分支在源码和专项夹具就绪后放到 `configs/build/`。重构 Web 仍是 Vue 和 TypeScript。各分支先同步主线的工具、公共任务和契约，核对专用测试与发布边界，选择已有实现对应的配置，避免重新引入已移除的 Makefile 和旧总控脚本。
+主线只启用 A。前端开发分支额外启用 B，见[两套 Web 的构建及验收](progress/frontend-fe13-build16.md)。B、C、D 的[配置模板](../tests/build/profiles/)由对应分支在源码和专项夹具就绪后放到 `configs/build/`。重构 Web 仍是 Vue 和 TypeScript。各分支先同步主线的工具、公共任务和契约，核对专用测试与发布边界，选择已有实现对应的配置，避免重新引入已移除的 Makefile 和旧总控脚本。
 
 FE13.1 起新版 Web 位于 `rust-frontend/`，不要误用已恢复为原版的 `frontend/`。后端开发分支可以保留 `rust/`，让发布检查、schema 生成和源码变更检测继续使用原目录。在该分支将下列内容保存为 `configs/build/config-rust-backend-origin-frontend.toml`，然后运行 `./devtool build -b config-rust-backend-origin-frontend`。
 

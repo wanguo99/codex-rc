@@ -1,0 +1,76 @@
+"""Check each administration case only on its own inputs and postconditions."""
+
+SITES = {
+    "admin": {
+        102: ("aria-selected", "selectedTab(tab, key, panel)"),
+        118: ("active(act('disabled'))", "mobileCycle(panel, act('disabled'), false)"),
+        120: ("active(close)", "mobileCycle(panel, close, true)"),
+        152: ("pass.inputValue()", "switchReset(panel, act, pass, writes)"),
+        173: (")", "selectedSecret(fx)"),
+        177: ("clipboard.readText", "copiedSecret(fx, value)"),
+        184: ("= fx", "watchIssue(panel)"),
+        190: ("account-tickets", "recoveryIssued(panel, writes, tickets)"),
+        217: ("selectOption", "watchIssue(panel)"),
+        242: ("role.inputValue()", "generated(panel, role, target, via, writes, secret)"),
+        254: ("ttl.inputValue()", "initialDuration(ttl)"),
+        271: ("})", "issued(ttl, duration, directed, writes, secret)"),
+        299: ("result.text", "shared(kind, directed, result, expected, panel)"),
+        324: ("removeAdmin", "watchIssue(panel)"),
+        332: ("secret.count()", "lostRole(panel, trigger, secret)"),
+        354: ("panel.count()", "selfChange(how, login, panel, writes)"),
+    },
+    "proof-early-admin": {
+        116: ("role(who).inputValue", "cancelledRole(who, role(who), old, writes)"),
+        122: ("selectOption", "selectedToggle(who, dialogs.at(-1), writes)"),
+        125: ("action(who).inputValue", "cancelledToggle(who, action(who), writes)"),
+        127: ("selectOption", "offboardPrompt(dialogs.at(-1), guest, writes)"),
+        132: ("])", "cancelledRemoval(guest, writes)"),
+        135: ("dialogs.pop()", "cancelledRecovery(guest, panel, writes)"),
+        140: ("temp.fill", "watchReset(temp)"),
+        142: ("submit()", "resetPrompt(panel, dialogs.at(-1), writes)"),
+        185: ("reads.length", "revoked(id, rows, reads, writes)"),
+        219: ("submit.click()", "adminRequest(selected, prompts.at(-1), writes, n, role)"),
+        231: ("writes.at(-1)", "submittedName(selected, name, writes)"),
+    },
+    "early-admin": {
+        82: ("action(", 'touchTab(tab, name, field(panel, "初始密码"), false, action)'),
+        84: ("name.inputValue", 'touchTab(tab, name, field(panel, "初始密码"), true, action)'),
+        156: ("name.inputValue", "created(panel, name, writes)"),
+    },
+    "paths/paths-early-account": {
+        232: ("paused 的操作", "namedConfirmation(p, row, trace)"),
+        289: ("focused(opener)", "panelToggled(title, panel, opener)"),
+        296: ("escaped(p)", "panelEscaped(title, panel, await escaped(p))"),
+        336: ("el.inert", "mobileClose(title, panel, how, trigger(p), p)"),
+    },
+    "auto-timeouts": {
+        128: ("])", "directoryRead(p)"),
+    },
+}
+CASES = {
+    f"W04-{n:03}"
+    for n in [
+        2,
+        6,
+        8,
+        9,
+        *range(15, 19),
+        25,
+        *range(29, 32),
+        *range(33, 38),
+        *range(40, 43),
+        44,
+        *range(49, 53),
+        *range(58, 69),
+        *range(72, 75),
+        76,
+        78,
+        *range(82, 91),
+        *range(94, 98),
+        100,
+        101,
+        *range(104, 108),
+        115,
+        117,
+    ]
+}
