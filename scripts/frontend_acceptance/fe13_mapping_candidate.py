@@ -52,7 +52,28 @@ CREATION = "rust-frontend/src/features/lifecycle/WorkspaceDialog.vue"
 CLOCK = "rust-frontend/src/SessionClock.vue"
 ROW = "rust-frontend/src/SessionRow.vue"
 PANEL = "rust-frontend/src/features/settings/AppearancePanel.vue"
+POLICY = "rust-frontend/src/features/settings/UpdatePolicy.vue"
+V2_REQUESTS = "rust-frontend/src/adapters/v2/requests.ts"
+V2_USAGE = "rust-frontend/src/adapters/v2/usage.ts"
 REPLACEMENTS = {
+    f"{V2_REQUESTS}:7": (
+        V2_REQUESTS,
+        "export const getWorkspace = <T>(",
+        "getWhenAvailable<T>('/api/v2' + path, signal, onBusy, onFirstDispatch)",
+    ),
+    f"{V2_USAGE}:22": (
+        V2_USAGE,
+        "const result = await getWorkspace<Schema<'LimitsResponse'>>(",
+        "targetPath(scope.target) + '/limits'",
+        "onFirstDispatch,",
+        "await this.readPendingIndex(scope, signal)",
+    ),
+    f"{POLICY}:50": (
+        POLICY,
+        'v-if="updates.error.value && updates.error.value !== updates.saveError.value"',
+        "{{ updates.error.value }}",
+        '<p v-if="updates.saveError.value" class="error" role="alert">{{ updates.saveError.value }}</p>',
+    ),
     f"{CHAT_ITEM}:135-137": (CHAT_ITEM, BUBBLE, *IMAGE_SLOT),
     f"{CHAT_ITEM}:135-143": (CHAT_ITEM, BUBBLE, *IMAGE_PREVIEW),
     f"{CHAT_ITEM}:135-144": (CHAT_ITEM, BUBBLE, *IMAGE_PREVIEW, '@click="readImages"'),
