@@ -264,11 +264,16 @@ try {
   const theme = (page) => page.getByRole('combobox', { name: '界面模式', exact: true })
   const assertTheme = async (page, expected) => {
     await page.waitForFunction((value) => document.documentElement.dataset.theme === value, expected)
-    assert.equal(await page.locator('meta[name="color-scheme"]').getAttribute('content'), expected)
-    assert.equal(
-      await page.locator('meta[name="theme-color"]').getAttribute('content'),
-      expected === 'light' ? '#f5fbff' : '#030a11',
-    )
+    const palette = await page.evaluate(() => ({
+      theme: document.documentElement.dataset.theme,
+      scheme: document.querySelector('meta[name="color-scheme"]').content,
+      tint: document.querySelector('meta[name="theme-color"]').content,
+    }))
+    assert.deepEqual(palette, {
+      theme: expected,
+      scheme: expected,
+      tint: expected === 'light' ? '#f5fbff' : '#030a11',
+    })
   }
   async function assertStartupCanvas(page, expected) {
     const canvas = await page.evaluate(() => ({
@@ -314,6 +319,12 @@ try {
   }
   await first.emulateMedia({ colorScheme: 'dark' })
   await theme(first).selectOption('system')
+  // The initial dark palette can already match while the preference save is in flight.
+  await first.waitForFunction(
+    () =>
+      history.state?.codexRcThemePreference === 'system' &&
+      matchMedia('(prefers-color-scheme: dark)').matches,
+  )
   await assertTheme(first, 'dark')
   await first.emulateMedia({ colorScheme: 'light' })
   await assertTheme(first, 'light')
