@@ -33,7 +33,12 @@ RULES_TABLES = "018cb465ea2a1a5bdc5d554f1e63b40e2727ab43cd56eec420a78a2deef4ea99
 FIXES = "100b6b2e1348b8da89b2a4f709374295dc417a88"
 FIXES_LIVE = "72bbd0743ea22d4833204c69a51e7d98d4d6841d69a702c11b3adfee76fa16c3"
 FIXES_TABLES = "1446963cacf58febc904bdf2c2ac1eab424176bae3ab20be84ba23500f065bc8"
+BOUNDARIES = "7b8d54e680c9b65c299e453ea5bee283e8e23cc3"
+BOUNDARIES_PRODUCT = "ddd774271ebac335926438639dd352907bd177a5"
+BOUNDARIES_LIVE = "b7b632c1e0ca208776b845adb36263a908f142fa52ae0c6e27b4daf00529d9da"
+BOUNDARIES_TABLES = "758c861b98574f15183c400b1831a35a55b3a1f1f4dba06c939ed2bf72756734"
 BASELINES = {
+    "af594b6f8b4baf7e209bdb2494dd168fdfdf4a05": BOUNDARIES,
     "59fbe6f872bb91d90a2722de43f8069dd914775b": FIXES,
     "268bc8db2a1a0fb4d52acd67df9a0789a8d354f6": RULES,
     "d73e40869623939a7471bf6794d63bc7ce0b801a": ORIGIN,
@@ -48,6 +53,7 @@ INVENTORIES = {
     DEVTOOL_LIVE: DEVTOOL,
     RULES_LIVE: RULES,
     FIXES_LIVE: FIXES,
+    BOUNDARIES_LIVE: BOUNDARIES,
 }
 DEFINITION_COUNT = 310
 MAIN_INPUTS = ("docs/product-inventory", "frontend", "backend", "docs/api-v2.json", "docs/events-v2.json")
@@ -82,8 +88,8 @@ def inventory_commit(book):
 
 def build16_definitions(data, commit):
     records = list(map(json.loads, data.splitlines()[DEFINITION_COUNT:]))
-    expected = {BUILD16: 25, MATRIX: 26, DEVTOOL: 27, RULES: 149, FIXES: 150}.get(commit)
-    unique = {RULES: 119, FIXES: 120}.get(commit, 23)
+    expected = {BUILD16: 25, MATRIX: 26, DEVTOOL: 27, RULES: 149, FIXES: 150, BOUNDARIES: 174}.get(commit)
+    unique = {RULES: 119, FIXES: 120, BOUNDARIES: 140}.get(commit, 23)
     require(
         len(records) == expected and len({r["id"] for r in records}) == unique,
         "Unexpected BUILD-16 changes",
@@ -197,12 +203,10 @@ def _fixes_inverse(inputs):
     return frozen.previous_inputs(inputs | {"baseline.json": prior}, changes, RULES_TABLES, "017 rules")
 
 
-def _rules_inverse(inputs):
-    """Restore the signed-off FE13 input without Git or a second product inventory."""
-    require(frozen.digest(inputs.items()) == RULES_TABLES, "Different 017 tables")
-    records = build16_definitions(inputs["changes/definitions.jsonl"], RULES)
+def _restore_definitions(inputs, records):
+    """Revert recorded fields and their F/W verdicts without changing unrelated rows."""
     prior = {}
-    for entry in reversed(records[27:]):
+    for entry in reversed(records):
         prior.setdefault(entry["id"], {}).update(entry["prior"])
     result = inputs.copy()
     for name, data in inputs.items():
@@ -223,6 +227,31 @@ def _rules_inverse(inputs):
                     row.pop("revision", None)
                 lines[i] = frozen.encoded(row)
         result[name] = b"".join(lines)
+    return result
+
+
+def _boundaries_inverse(inputs):
+    """Restore the exact 017 fix tables before the 019/023 service changes."""
+    require(frozen.digest(inputs.items()) == BOUNDARIES_TABLES, "Different 019/023 tables")
+    records = build16_definitions(inputs["changes/definitions.jsonl"], BOUNDARIES)[150:]
+    require(
+        all(r["commit"] == BOUNDARIES_PRODUCT and r["prior"] for r in records),
+        "Review 019/023 changes",
+    )
+    result = _restore_definitions(inputs, records)
+    changes = [
+        {"table": "changes/definitions.jsonl", "keep": DEFINITION_COUNT + 150},
+        {"table": "changes/main-commits.jsonl", "keep": 75},
+        {"table": "changes/verification.jsonl", "keep": 93},
+    ]
+    return frozen.previous_inputs(result, changes, FIXES_TABLES, "017 fixes")
+
+
+def _rules_inverse(inputs):
+    """Restore the signed-off FE13 input without Git or a second product inventory."""
+    require(frozen.digest(inputs.items()) == RULES_TABLES, "Different 017 tables")
+    records = build16_definitions(inputs["changes/definitions.jsonl"], RULES)
+    result = _restore_definitions(inputs, records[27:])
     # These contract and association rows are not in the definition log.
     changes = Path(__file__).with_name("fe13_prior_017.jsonl")
     for change in map(json.loads, changes.read_bytes().splitlines()):
@@ -247,6 +276,9 @@ def previous_tables(book):
     if commit == ORIGIN:
         return frozen.live_tables(book)
     inputs = {name: (book / name).read_bytes() for name in frozen.names(book)}
+    if commit == BOUNDARIES:
+        inputs = _boundaries_inverse(inputs)
+        commit = FIXES
     if commit == FIXES:
         inputs = _fixes_inverse(inputs)
         commit = RULES

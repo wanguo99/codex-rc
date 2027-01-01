@@ -26,8 +26,16 @@ class FrozenInventory(unittest.TestCase):
             self.assertEqual(verdict["verdict"], "仅静态核对")
             changed = review.coverage_changes(BOOK)
             self.assertIn("W18-565", changed)
-            if current in (review.BUILD16, review.MATRIX, review.DEVTOOL, review.RULES, review.FIXES):
-                self.assertEqual(len(changed), 190 if current in (review.RULES, review.FIXES) else 103)
+            expected = {
+                review.BUILD16: 103,
+                review.MATRIX: 103,
+                review.DEVTOOL: 103,
+                review.RULES: 190,
+                review.FIXES: 190,
+                review.BOUNDARIES: 203,
+            }
+            if current in expected:
+                self.assertEqual(len(changed), expected[current])
                 source = (BOOK / "acceptance/feature.jsonl").read_bytes().splitlines()
                 self.assertEqual(
                     next(r for r in map(json.loads, source) if r["id"] == "F24-102")["verdict"], "部分验证"
@@ -40,6 +48,32 @@ class FrozenInventory(unittest.TestCase):
     def test_matrix_recovers_exact_build16_evidence_and_rejects_changed_tables(self):
         tables = {name: (BOOK / name).read_bytes() for name in frozen.names(BOOK)}
         current = review.inventory_commit(BOOK)
+        if current == review.BOUNDARIES:
+            for path in ("contracts/web.jsonl", "acceptance/interaction.jsonl", "changes/verification.jsonl"):
+                with self.subTest(path=path), self.assertRaisesRegex(ValueError, "Different 019/023"):
+                    review._boundaries_inverse(tables | {path: tables[path] + b" "})
+            with self.assertRaisesRegex(ValueError, "Unexpected BUILD-16"):
+                review.build16_definitions(tables["changes/definitions.jsonl"], review.FIXES)
+            restored = review._boundaries_inverse(tables)
+            self.assertEqual(frozen.digest(restored.items()), review.FIXES_TABLES)
+            for path, line, field, marker in (
+                ("contracts/web.jsonl", 64, "behavior", "401"),
+                ("features/F15.jsonl", 68, "accept", "503"),
+                ("interactions/W10.jsonl", 161, "result", "awaiting_confirmation"),
+            ):
+                latest, earlier = (
+                    json.loads(data[path].splitlines()[line - 1]) for data in (tables, restored)
+                )
+                self.assertIn(marker, latest[field])
+                self.assertNotIn(marker, earlier[field])
+            path = "acceptance/interaction.jsonl"
+            latest, earlier = (
+                next(r for r in map(json.loads, data[path].splitlines()) if r["id"] == "W10-161")
+                for data in (tables, restored)
+            )
+            self.assertEqual(latest["previous"], earlier)
+            self.assertEqual((latest["verdict"], earlier["verdict"]), ("部分验证", "已验证通过"))
+            tables, current = restored, review.FIXES
         if current == review.FIXES:
             path = "contracts/web.jsonl"
             with self.assertRaisesRegex(ValueError, "Different 017 fix"):
