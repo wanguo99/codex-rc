@@ -387,3 +387,9 @@ IT486.395.L	INT-095 新拒绝和连接额度对照 定位	023	completed	2da325d3
 IT486.395.R	INT-095 新拒绝和连接额度对照 复验	023	completed	同一 023 D 三项均通过，第 5 次无新增认证，保留旧脚本超时	../acceptance/023/import-delta.md
 IT473.04.L	INT-049 诊断首错负例 定位	023	completed	遮挡已发生的单次调试计数，保留真实服务和 5 秒等待	../acceptance/023/seen-delta.md
 IT473.04.R	INT-049 诊断首错负例 复验	023	completed	新诊断按期报超时，执行及内层退出 1。旧原件未被覆盖，非产品复现	../acceptance/023/seen-delta.md
+IT445.260.L	INT-060 原 10 秒中断 定位	023	completed	Firefox 两次均出现 200 头后正文截断和 WSS 断开	../acceptance/023/quota.md
+IT445.260.R	INT-060 原 10 秒中断 复验	023	completed	两视口均在原期内只有一次，断线观察分别间隔 38094、38333 毫秒	../acceptance/023/quota.md
+IT445.360.L	INT-060 同一读取内重发 定位	023	completed	两层计时不同，业务发起与实际 HTTP 分列	../acceptance/023/quota-body.md
+IT445.360.R	INT-060 同一读取内重发 复验	023	completed	同连接两次为 530、517 毫秒，服务 2 原生 1，口径待确认	../acceptance/023/quota-body.md
+IT119.28.L	额度请求的文档边界 定位	023	completed	首版对整段轨迹及刷新前计数做等值比较，拒绝额外第三次读取	../acceptance/023/quota.md
+IT119.28.R	额度请求的文档边界 复验	023	completed	独立复核文档和 WSS 顺序，保留三次读取和原超时状态	../acceptance/023/quota.md
