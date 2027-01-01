@@ -397,3 +397,5 @@ IT486.099.L	INT-099 H065 可见数量 定位	023	completed	原交接给两端不
 IT486.099.R	INT-099 H065 可见数量 复验	023	completed	同输入前 500 行含 0 或 499 可见时 D 分别提前 409。500 个可见仍有后页时两端均拒绝	../acceptance/023/service-delta.md
 IT486.199.L	INT-099 H097 会话模型续页 定位	023	completed	与创建入口一样使用原始行数，授权归档会话可重现	../acceptance/023/service-delta.md
 IT486.199.R	INT-099 H097 会话模型续页 复验	023	completed	0、499 可见两条 D 仍拒绝，500 可见应拒绝的对照符合，保留差异退出 1	../acceptance/023/service-delta.md
+IT486.178.L	INT-078 重复路由清退 定位	023	completed	018 首败为 Python 浏览器回调，Rust 未运行。单 GET 可重现同一类重复处理，首败请求仍不唯一	../acceptance/023/input.md
+IT486.178.R	INT-078 重复路由清退 复验	023	completed	原脚本与精确地址私有副本各 2/2，四个时序对照单列，不关闭旧问题	../acceptance/023/input.md
