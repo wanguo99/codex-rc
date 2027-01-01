@@ -119,7 +119,7 @@ def admit(state):
         db.execute(
             """INSERT INTO central_operations(target_id,workspace_id,user_id,operation_id,
                thread_id,action,fingerprint,state,created_at,updated_at)
-               VALUES('fixture',?,?,'pending','synthetic','message','fixture',?,?,?)""",
+               VALUES('fixture',?,?,'pending','synthetic','interaction','fixture',?,?,?)""",
             (workspace, owner, state, now, now),
         )
     check(pending() == state, "operation was not committed")

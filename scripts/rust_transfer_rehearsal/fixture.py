@@ -59,7 +59,7 @@ def populate(state):
             """INSERT INTO central_operations
                (target_id,workspace_id,user_id,operation_id,thread_id,action,fingerprint,state,
                 created_at,updated_at,account_scope,actor_device,origin_epoch,executor_id)
-               VALUES (?,?,?,'fixture-operation','fixture-thread','message','fixture-fingerprint',
+               VALUES (?,?,?,'fixture-operation','fixture-thread','interaction','fixture-fingerprint',
                        'awaiting_confirmation',?,?,'fixture-account',?,'fixture-epoch','fixture-executor')""",
             (target, identity.workspace_id, owner, created, created, identity.device_id),
         )
@@ -247,7 +247,7 @@ def check_image(directory, *, revoked=False, restored=False, later=False):
                     devices[0][0],
                     "fixture-operation",
                     "fixture-thread",
-                    "message",
+                    "interaction",
                     "fixture-account",
                     "fixture-fingerprint",
                     "fixture-epoch",
