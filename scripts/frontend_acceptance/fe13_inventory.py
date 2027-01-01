@@ -41,7 +41,13 @@ WORKSPACE = "1784dd76e55b3e0e998d3cd45ada329e4940777f"
 WORKSPACE_PRODUCT = "53cfda7dd5369fd3bb5b3d6826224322796b6f40"
 WORKSPACE_LIVE = "77ba52eec807ea388e6d9c2c8f17ac304f9b2d3b79c0ec932ba507541679f3c5"
 WORKSPACE_TABLES = "446461586748f711d0c94abc7d42651af48908b21da24fc6782d17f385f95fa2"
+# 5ca40de0 and its handoff share all five main inputs.
+TOUCH = "2ab9702431b708f46ea636a9225fc4d8af698f6a"
+TOUCH_TEST = "2063b7278777118794edb872a0d446fd7ee8e60d"
+TOUCH_LIVE = "cc76f603dd8263d430eec73149eed51beeb86c7b51fa9d1e0c99ca85e0210bbf"
+TOUCH_TABLES = "c4ddb70e31da37c7f99d9720a0e72572ac394a98f6840df420968704045d619d"
 BASELINES = {
+    "4ffcdaf7484d8aa9ee93cc6ab76238d7251610a9": TOUCH,
     "ac30cdd47904f4e9ce6e0f062a174b383bd242ee": WORKSPACE,
     "af594b6f8b4baf7e209bdb2494dd168fdfdf4a05": BOUNDARIES,
     "59fbe6f872bb91d90a2722de43f8069dd914775b": FIXES,
@@ -60,6 +66,7 @@ INVENTORIES = {
     FIXES_LIVE: FIXES,
     BOUNDARIES_LIVE: BOUNDARIES,
     WORKSPACE_LIVE: WORKSPACE,
+    TOUCH_LIVE: TOUCH,
 }
 DEFINITION_COUNT = 310
 MAIN_INPUTS = ("docs/product-inventory", "frontend", "backend", "docs/api-v2.json", "docs/events-v2.json")
@@ -102,6 +109,7 @@ def build16_definitions(data, commit):
         FIXES: (150, 120),
         BOUNDARIES: (174, 140),
         WORKSPACE: (340, 275),
+        TOUCH: (340, 275),
     }
     require(
         (len(records), len({r["id"] for r in records})) == expected.get(commit),
@@ -243,6 +251,20 @@ def _restore_definitions(inputs, records):
     return result
 
 
+def _touch_inverse(inputs):
+    """INT-077 added test evidence only, without changing a product definition or verdict."""
+    require(frozen.digest(inputs.items()) == TOUCH_TABLES, "Different INT-077 tables")
+    changes = []
+    for path, keep in (("changes/main-commits.jsonl", 77), ("changes/verification.jsonl", 111)):
+        lines = inputs[path].splitlines()
+        require(
+            len(lines) == keep + 1 and json.loads(lines[-1])["commit"] == TOUCH_TEST,
+            "Review INT-077 evidence",
+        )
+        changes.append({"table": path, "keep": keep})
+    return frozen.previous_inputs(inputs, changes, WORKSPACE_TABLES, WORKSPACE[:8])
+
+
 def _boundaries_inverse(inputs, commit=BOUNDARIES):
     """Undo one 019/023 batch at a time to preserve nested F/W verdicts."""
     tables, product, prior_tables, prior, counts = {
@@ -294,6 +316,9 @@ def previous_tables(book):
     if commit == ORIGIN:
         return frozen.live_tables(book)
     inputs = {name: (book / name).read_bytes() for name in frozen.names(book)}
+    if commit == TOUCH:
+        inputs = _touch_inverse(inputs)
+        commit = WORKSPACE
     if commit == WORKSPACE:
         inputs = _boundaries_inverse(inputs, WORKSPACE)
         commit = BOUNDARIES

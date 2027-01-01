@@ -34,6 +34,7 @@ class FrozenInventory(unittest.TestCase):
                 review.FIXES: 190,
                 review.BOUNDARIES: 203,
                 review.WORKSPACE: 332,
+                review.TOUCH: 332,
             }
             if current in expected:
                 self.assertEqual(len(changed), expected[current])
@@ -79,6 +80,23 @@ class FrozenInventory(unittest.TestCase):
     def test_matrix_recovers_exact_build16_evidence_and_rejects_changed_tables(self):
         tables = {name: (BOOK / name).read_bytes() for name in frozen.names(BOOK)}
         current = review.inventory_commit(BOOK)
+        if current == review.TOUCH:
+            restored = review._touch_inverse(tables)
+            self.assertEqual(frozen.digest(restored.items()), review.WORKSPACE_TABLES)
+            for path in ("changes/main-commits.jsonl", "changes/verification.jsonl"):
+                with self.subTest(path=path), self.assertRaisesRegex(ValueError, "Different INT-077"):
+                    review._touch_inverse(tables | {path: restored[path]})
+            self.assertEqual(
+                {name for name in tables if tables[name] != restored[name]},
+                {"changes/main-commits.jsonl", "changes/verification.jsonl"},
+            )
+            evidence = json.loads(tables["changes/verification.jsonl"].splitlines()[-1])
+            self.assertEqual(evidence["result"], "部分验证")
+            self.assertIn("INT-077", evidence["verification"])
+            self.assertEqual(
+                evidence["items"], ["F09-024", "F09-065", "W08-120", "W09-110", "W09-112", "H080", "H114"]
+            )
+            tables, current = restored, review.WORKSPACE
         if current == review.WORKSPACE:
             tables, current = self.restore_workspace(tables), review.BOUNDARIES
         if current == review.BOUNDARIES:

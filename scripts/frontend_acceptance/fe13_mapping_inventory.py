@@ -12,6 +12,7 @@ from fe13_inventory import (
     MATRIX_PRODUCT,
     ORIGIN,
     RULES,
+    TOUCH,
     WORKSPACE,
     build16_definitions,
     inventory_commit,
@@ -78,7 +79,7 @@ def review(book):
 
     base = json.loads((book / "baseline.json").read_bytes())
     revisions = {base["revieweeeaea9b"]}
-    if commit in (MATRIX, DEVTOOL, RULES, FIXES, BOUNDARIES, WORKSPACE):
+    if commit in (MATRIX, DEVTOOL, RULES, FIXES, BOUNDARIES, WORKSPACE, TOUCH):
         revisions.add(MATRIX_PRODUCT)
     moved = revised = 0
     for link in current("sources/relocations.jsonl"):
@@ -97,8 +98,10 @@ def review(book):
                 {k: v for k, v in link.items() if k != "items"}
             )
     # Changed excerpts remain historical pointers. Require the exact reviewed set.
+    workspace = "d559a635e28b605e3b763af40725c62bf31be69c265b2410807bdaf2627f7d23"
     fingerprints = {
-        WORKSPACE: "d559a635e28b605e3b763af40725c62bf31be69c265b2410807bdaf2627f7d23",
+        TOUCH: workspace,
+        WORKSPACE: workspace,
         BOUNDARIES: "a6865eb1d3cc9a2d8a7fefec6847c8b19826deb526fce686e6d04b69c78bfef7",
         RULES: "3f039f8f539c4a9ad64cf3cd286d9b3445643f2dc6a6f89f7a9bd6a06481f55d",
         FIXES: "3c2644be1fb3d83d1b394cf219159ef7c52a8e3cd33417aa173b459d9e308b7e",
@@ -115,7 +118,7 @@ def review(book):
         require(not superseded, "Review source changes")
     expected = (23, 305, 185, 4) if commit in (MATRIX, DEVTOOL) else (23, 301, 184, 4)
     if commit in fingerprints:
-        edits = {RULES: 111, FIXES: 111, BOUNDARIES: 124, WORKSPACE: 253}
+        edits = {RULES: 111, FIXES: 111, BOUNDARIES: 124, WORKSPACE: 253, TOUCH: 253}
         expected = (edits[commit], 490, 185, 4)
     require(
         (len(edited), changed_refs, moved, revised) == expected,
