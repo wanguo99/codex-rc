@@ -14,6 +14,16 @@ CONFIRMATION_SECONDS = 60
 CHECK_LIMIT = 64
 
 
+def mark_interrupted(db, now, *, user=None):
+    """Only interaction replies have a valid second confirmation phase."""
+    db.execute(
+        """UPDATE central_operations SET state='unknown',updated_at=?
+           WHERE (state='submitting' OR (action='interaction' AND state='awaiting_confirmation'))"""
+        + (" AND user_id=?" if user is not None else ""),
+        (now, user) if user is not None else (now,),
+    )
+
+
 @dataclass(frozen=True)
 class Transition:
     target: str
@@ -43,11 +53,7 @@ class OperationRecovery:
             return
         with self.repo.db(write=True) as db:
             self.settle(db, tuple(self.evidence.values()))
-            db.execute(
-                """UPDATE central_operations SET state='unknown',updated_at=?
-                   WHERE state IN ('submitting','awaiting_confirmation')""",
-                (time(),),
-            )
+            mark_interrupted(db, time())
             db.execute(
                 "UPDATE central_batch_members SET decision='skipped',updated_at=? WHERE decision='pending'",
                 (time(),),
@@ -117,7 +123,8 @@ class OperationRecovery:
         with self.repo.db() as db:
             rows = db.execute(
                 """SELECT target_id,operation_id,executor_id,origin_epoch,state FROM central_operations
-                   WHERE (state='submitting' OR (state='awaiting_confirmation' AND updated_at<=?))"""
+                   WHERE (state='submitting' OR (action='interaction'
+                          AND state='awaiting_confirmation' AND updated_at<=?))"""
                 + operation_filter
                 + " LIMIT ?",
                 (time() - CONFIRMATION_SECONDS, *params, limit),
@@ -166,7 +173,8 @@ class OperationRecovery:
             else:
                 db.execute(
                     """UPDATE central_operations SET state='unknown',updated_at=? WHERE target_id=?
-                       AND operation_id=? AND executor_id IS ? AND origin_epoch IS ? AND state=?""",
+                       AND operation_id=? AND executor_id IS ? AND origin_epoch IS ? AND state=?
+                       AND (state='submitting' OR action='interaction')""",
                     (now, row.target, row.operation, row.executor, row.epoch, row.previous),
                 )
 

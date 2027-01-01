@@ -11565,6 +11565,7 @@
     },
     "/api/v2/diagnostics": {
       "get": {
+        "description": "Withhold account-specific counts if a newer identity check is inconclusive or the\naccount or connection changes before delivery. Unknown is not zero.",
         "operationId": "diagnostics_api_v2_diagnostics_get",
         "parameters": [
           {
@@ -15174,6 +15175,7 @@
     },
     "/api/v2/targets/{target_id}/batch": {
       "post": {
+        "description": "Only interaction replies can await confirmation. A batch receipt must identify its\noriginal device and consistent members. Unverifiable replays return 404 without\nredispatch.",
         "operationId": "batch_api_v2_targets__target_id__batch_post",
         "parameters": [
           {
@@ -15337,6 +15339,7 @@
     },
     "/api/v2/targets/{target_id}/batches/{batch_id}": {
       "get": {
+        "description": "A currently authorized device may inspect the original batch. Missing or inconsistent\nevidence, including an invalid device or an item awaiting confirmation, returns 404.",
         "operationId": "batch_record_api_v2_targets__target_id__batches__batch_id__get",
         "parameters": [
           {
@@ -16965,6 +16968,7 @@
     },
     "/api/v2/targets/{target_id}/limits": {
       "get": {
+        "description": "An invalidated Web session takes precedence over a failed target read (401). A valid\nsession may still receive a target rejection or temporary failure.",
         "operationId": "limits_api_v2_targets__target_id__limits_get",
         "parameters": [
           {
@@ -21415,6 +21419,7 @@
     },
     "/api/v2/targets/{target_id}/threads/{thread_id}/interactions": {
       "get": {
+        "description": "Temporary loss of verified request details returns 503 TARGET_READ_UNAVAILABLE\nwithout answer versions. A confirmed missing thread returns 404.",
         "operationId": "interactions_api_v2_targets__target_id__threads__thread_id__interactions_get",
         "parameters": [
           {
@@ -23125,6 +23130,7 @@
     },
     "/api/v2/targets/{target_id}/threads/{thread_id}/project-files": {
       "post": {
+        "description": "Loss of target authorization during transfer returns 403. Stop the queue and reselect\nafter verification. An unconfirmed transfer must not be replayed automatically.",
         "operationId": "upload_project_file_api_v2_targets__target_id__threads__thread_id__project_files_post",
         "parameters": [
           {

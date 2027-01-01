@@ -1,5 +1,7 @@
 # Codex RC 产品功能清单
 
+[ddd77427 · 019 至 023 · 主线服务端核验](reports/verification.md#main-023-api)
+
 [排序、读取恢复与跟随滚动](reports/verification.md#ordering-017)
 
 [原版专项与共同责任复核](reports/verification.md#main-017)

@@ -15,7 +15,9 @@ from .directory_tree import CreateDirectoryBody, DirectoryTree, DirectoryTreeBod
 from .goal_attachments import present_goal
 from .history_channel import HistoryIdentityUnavailable
 from .terminal_status import project_terminals
+from .web_identity import authorized_session
 from ..domain import StaleScope, Conflict, ThreadState
+from ..http_contract import SessionRequired
 from ..rpc import RpcError
 from ..session_scan import InvalidNativeResponse, catalog_page, loaded_page, read_thread
 from ..transport import TransportFailure
@@ -957,5 +959,17 @@ def install_catalog_routes(
 
     @app.get("/api/v2/targets/{target_id}/limits", response_model=LimitsResponse)
     async def limits(target_id: str, request: Request):
-        async with read(require(request), target_id) as entry:
-            return await entry.usage.limits()
+        """An invalidated Web session takes precedence over a failed target read (401). A valid
+        session may still receive a target rejection or temporary failure."""
+        owner = require(request)
+        try:
+            async with read(owner, target_id) as entry:
+                return await entry.usage.limits()
+        except (HTTPException, StaleScope, PermissionError, KeyError):
+            # Disabling a user can close the transport before read() reaches
+            # its final authorization check. Check the same session without
+            # charging a second request or changing the error for live users.
+            with connections.registry.repo.db() as db:
+                if not authorized_session(db, owner):
+                    raise SessionRequired() from None
+            raise

@@ -109,6 +109,26 @@ class OperationExecutor:
         ]
         return hmac.digest(self.key, json.dumps(payload, separators=(",", ":")).encode(), "sha256").hex()
 
+    def _account_scope(self, owner, target, epoch, account):
+        if not account:
+            return None
+        accountless = isinstance(account, str)
+        principal = (epoch, account) if accountless else account
+        data = json.dumps(
+            ["central-operations-v1", owner.workspace_id, owner.user_id, target, *principal],
+            separators=(",", ":"),
+        ).encode()
+        stable = hmac.new(self.key, data, hashlib.sha256).hexdigest()
+        return CONNECTION_ACCOUNT_PREFIX + stable if accountless else stable
+
+    def diagnostics_current(self, owner, target, scope):
+        """Other identity checks may have completed while waiting for a slower target."""
+        entry = self.connections.active.get(target)
+        if not entry or not scope.account or scope.epoch != entry.manager.epoch:
+            return False
+        latest = self._account_scope(owner, target, scope.epoch, entry.usage.latest_identity())
+        return scope == self.principals.get(entry.manager) and scope.account == latest
+
     async def scope(self, owner, target, *, reconcile=True, report_unavailable=False):
         connections = self.connections
         try:
@@ -136,24 +156,16 @@ class OperationExecutor:
             raise StaleScope("环境或账户已变化。")
         if report_unavailable and unavailable:
             raise ConnectionError("暂时无法核对原生账号。")
-        stable = None
-        if account:
-            accountless = isinstance(account, str)
-            principal = (epoch, account) if accountless else account
-            data = json.dumps(
-                ["central-operations-v1", owner.workspace_id, owner.user_id, target, *principal],
-                separators=(",", ":"),
-            ).encode()
-            stable = hmac.new(self.key, data, hashlib.sha256).hexdigest()
-            if accountless:
-                stable = CONNECTION_ACCOUNT_PREFIX + stable
+        stable = self._account_scope(owner, target, epoch, account)
         current = OperationScope(stable, epoch)
         if stable:
             pinned = self.principals.get(entry.manager)
             # A connection-only scope is not a verified account. Its receipts
             # remain isolated and its in-flight guards still compare the scope.
             initial = (
-                not accountless and pinned and (pinned.account or "").startswith(CONNECTION_ACCOUNT_PREFIX)
+                not isinstance(account, str)
+                and pinned
+                and (pinned.account or "").startswith(CONNECTION_ACCOUNT_PREFIX)
             )
             if pinned and pinned.epoch == epoch and pinned != current and not initial:
                 # Pin a mismatch as unavailable until the runtime establishes

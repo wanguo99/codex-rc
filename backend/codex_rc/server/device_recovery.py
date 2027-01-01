@@ -6,7 +6,6 @@ from uuid import uuid4
 from random import uniform
 
 from ..domain import Conflict
-from ..usage import Usage
 from .connection_attempts import latest_attempt
 
 SCOPE = "workspace_id=? AND user_id=? AND target_id=?"
@@ -63,7 +62,7 @@ def import_pending(db, owner, target):
 async def digest(entry, binding_id):
     epoch = entry.manager.epoch
     probe = entry.usage.identity_probe()
-    identity = await Usage.read_identity(entry.rpc, fresh=True, allow_accountless=True)
+    identity = await entry.usage.probe_identity(epoch, probe, fresh=True, rpc=entry.rpc)
     if not identity or epoch != entry.manager.epoch:
         raise Conflict("无法核验 Codex 账号。")
     entry.usage.bind_account(epoch, identity, probe)

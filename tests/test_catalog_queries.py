@@ -21,6 +21,46 @@ from catalog_fixture import CatalogFixture
 
 
 class CatalogTests(CatalogFixture):
+    async def test_limits_disabled_in_flight_takes_priority_over_transport_loss(self):
+        await self.check_limits_disabled_in_flight(disconnected=True)
+
+    async def test_limits_disabled_in_flight_drops_successful_result(self):
+        await self.check_limits_disabled_in_flight(disconnected=False)
+
+    async def check_limits_disabled_in_flight(self, *, disconnected):
+        target = self.ids[0]
+        entry = self.runtime.active[target]
+        path = f"/api/v2/targets/{target}/limits"
+        original = entry.rpc.call
+        calls = 0
+        repo = self.app.state.repository
+        repo.create_user("fixture-admin", "hash", self.identity, role="admin")
+
+        async def limits(method, *args, **kwargs):
+            nonlocal calls
+            if method == "account/rateLimits/read":
+                calls += 1
+                repo.set_enabled(self.identity.user_id, False)
+                if disconnected:
+                    raise ConnectionError("link closed")
+            return await original(method, *args, **kwargs)
+
+        entry.usage.cache.clear()
+        with patch.object(entry.rpc, "call", limits):
+            for _ in range(2):
+                response = await self.a.get(path)
+                self.assertEqual(response.status_code, 401, response.text)
+                self.assertNotIn("items", response.json())
+        self.assertEqual(calls, 1)
+        self.assertFalse(self.app.state.read_budget.targets)
+
+    async def test_limits_transport_failure_with_active_login_is_unavailable(self):
+        target = self.ids[0]
+        with patch.object(self.runtime.active[target].usage, "limits", side_effect=ConnectionError()):
+            response = await self.a.get(f"/api/v2/targets/{target}/limits")
+        self.assertEqual(response.status_code, 503)
+        self.assertNotIn("items", response.json())
+
     async def test_history_failures_have_distinct_safe_diagnostics(self):
         target = self.ids[0]
         manager = self.runtime.active[target].manager

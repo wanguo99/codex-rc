@@ -745,6 +745,8 @@ def install_control_routes(app, connections, require, key, limits, executor: Ope
 
     @app.get("/api/v2/targets/{target_id}/threads/{thread_id}/interactions", response_model=InteractionView)
     async def interactions(target_id: str, thread_id: str, request: Request):
+        """Temporary loss of verified request details returns 503 TARGET_READ_UNAVAILABLE
+        without answer versions. A confirmed missing thread returns 404."""
         owner = require(request)
         with connections.registry.repo.db() as db:
             connections.registry.require_active(db, owner)
@@ -761,6 +763,10 @@ def install_control_routes(app, connections, require, key, limits, executor: Ope
                 if connections.reader(owner, target_id) is not entry or manager.epoch != epoch:
                     raise StaleScope("运行环境连接已变化。")
                 state = manager.states.get(thread_id)
+                # The current account's catalog still contains this thread.
+                # A quarantined scan cannot supply actionable request details.
+                if state and state.stale_until is not None:
+                    raise TargetReadUnavailable()
                 attached = bool(
                     state and state.attached and state.metadata.get("status", {}).get("type") != "notLoaded"
                 )
@@ -772,27 +778,39 @@ def install_control_routes(app, connections, require, key, limits, executor: Ope
                 ):
                     # A read never resumes or subscribes to a thread. The
                     # browser can explicitly request the existing resume action.
-                    meta = (
-                        await entry.rpc.call("thread/read", {"threadId": thread_id, "includeTurns": False})
-                    ).get("thread", {})
-                    if meta.get("id") != thread_id or not manager.eligible(meta):
+                    meta = await Lifecycle.metadata(entry.rpc, thread_id)
+                    if not manager.eligible(meta):
                         raise KeyError(thread_id)
                     state = ThreadState(thread_id, meta)
                 if connections.reader(owner, target_id) is not entry or manager.epoch != epoch:
                     raise StaleScope("运行环境连接已变化。")
                 pending = []
-                if attached and (
-                    manager.require(thread_id) is not state or thread_id not in manager.verified
-                ):
+                if attached and thread_id not in manager.verified:
+                    raise TargetReadUnavailable()
+                if attached and manager.require(thread_id) is not state:
                     raise KeyError(thread_id)
                 if attached and state.pending:
-                    await manager.recover_approval_contexts(state)
+                    try:
+                        await manager.recover_approval_contexts(state)
+                    except Conflict:
+                        # A scan can quarantine this exact thread while its
+                        # approval item is loading. Preserve real scope changes.
+                        if (
+                            state.stale_until is not None
+                            and manager.states.get(thread_id) is state
+                            and manager.epoch == epoch
+                            and connections.reader(owner, target_id) is entry
+                        ):
+                            raise TargetReadUnavailable() from None
+                        raise
                     if connections.reader(owner, target_id) is not entry or manager.epoch != epoch:
                         raise StaleScope("运行环境连接已变化。")
                 if attached and (state.pending or state.async_pending):
                     # A transient native identity failure is not proof of a
-                    # missing request. Keep the card blocked and retryable.
+                    # missing request. Do not issue any answer versions.
                     scope = await operation_scope(owner, target_id, report_unavailable=True)
+                    if state.stale_until is not None:
+                        raise TargetReadUnavailable()
                     if (
                         not scope.account
                         or scope.epoch != epoch
@@ -843,6 +861,9 @@ def install_control_routes(app, connections, require, key, limits, executor: Ope
     @app.post("/api/v2/targets/{target_id}/batch", response_model=BatchResult)
     @write_endpoint
     async def batch(target_id: str, body: BatchBody, request: Request):
+        """Only interaction replies can await confirmation. A batch receipt must identify its
+        original device and consistent members. Unverifiable replays return 404 without
+        redispatch."""
         owner = require(request)
         entry = connections.reader(owner, target_id)
         ids = {item.operationId for item in body.items}
@@ -907,6 +928,8 @@ def install_control_routes(app, connections, require, key, limits, executor: Ope
 
     @app.get("/api/v2/targets/{target_id}/batches/{batch_id}", response_model=BatchResult)
     async def batch_record(target_id: str, batch_id: UUID, request: Request):
+        """A currently authorized device may inspect the original batch. Missing or inconsistent
+        evidence, including an invalid device or an item awaiting confirmation, returns 404."""
         owner = require(request)
         return batches.record(owner, target_id, str(batch_id), await operation_scope(owner, target_id))
 
