@@ -13,14 +13,14 @@
 |INT-031|[019 A/C](../acceptance/019/web.md)缺字段、429 和明确匿名分查，无写重放|补真实限流及重复联网后单次重读，不外推到未跑组合|
 |INT-036|[019 四组](../acceptance/019/service.md)过滤和显示回退，[023 D](../acceptance/023/service-delta.md)仍提前拒绝|INT-099 需按有效可见项计数，补 C/D 两入口的499、500和回环|
 |INT-042|[022 四组](../acceptance/022/integrity.md)旧损坏样本拒绝，[023 D](../acceptance/023/restart.md)非法待确认启动后仍拒绝|INT-089、090 对 A/B 的非法待确认与空白设备仍开放，核实合法未知状态不被清退|
-|INT-019|[018 A](../acceptance/018/focus.md)原按钮有效可回焦，主动移焦未被抢回|每核15个旧失败中14个原控件已移除，余下 W03-128.short 已回焦，需拆解命中与可见性|
-|INT-020|[018 A](../acceptance/018/focus.md)键盘保存三次各一笔 H016，修订生效但焦点留在 body|原版需修正。复验按钮重建、用户移焦和面板外 Esc|
+|INT-019|[018 A](../acceptance/018/focus.md)原按钮有效可回焦，主动移焦未被抢回|每核15个旧失败中14个原控件已移除，余下 W03-128.short 已回焦，[两批均在屏外](../acceptance/023/rail-hit.md)|
+|INT-020|[018 A](../acceptance/018/focus.md)键盘保存三次各一笔 H016，修订生效但焦点留在 body|[019 A 六项通过](../acceptance/023/rail-hit.md)，补按钮重建、失败和其他内核|
 |FE13-I113|023 前端 f37e0895 的 PlanWindow.vue 第89～109行实现 Home、方向移动、Shift 调整及24像素步长|核对视口边界、子控件按键、重开和焦点，独立验证见 IT501|
 |FE13-I114|7dfd8fa5 已包含在 023 前端，UpdatePolicy.vue 第31～43、136行按修订判过期，提交前撤成功提示|同修订拒绝、不同修订再确认、旧提示与自动重试分测，见 IT501|
 
 ## IT518 · 三项交付决定
 
-- S1 原版继续作为在用和回退入口。[A/B 对照](../acceptance/018/frontend-assessment.md)与原版问题继续保留，尤其是 INT-020、028、060、077、081。新版本通过的输入不能抵扣回退风险。
+- S1 原版继续作为在用和回退入口。[A/B 对照](../acceptance/018/frontend-assessment.md)与原版问题继续保留，尤其是 INT-028、060、077、081。新版本通过的输入不能抵扣回退风险。
 - S2 [A/B](../acceptance/018/frontend-assessment.md)先独立评估，再做 [C/D](../acceptance/018/rust-assessment.md)。023 仅 B/D 定向。两阶段均仍缺同候选完整复验。
 - S3 [018 工程](../acceptance/018/engineering.md)及[打包](../acceptance/018/package.md)只覆盖现有 Linux x64 条件。真实 Linux 与 Windows SSH 目标尚缺，Windows、Apple Silicon 服务端另立专项。
 

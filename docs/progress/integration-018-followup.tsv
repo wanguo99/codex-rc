@@ -83,7 +83,7 @@ IT436.079.L	INT-079 键盘焦点显示百分比后跳转按钮边缘仍可命中
 IT436.079.R	INT-079 键盘焦点显示百分比后跳转按钮边缘仍可命中 复验	019	completed	旧 019 B 第 9～14 条各有 1% 位置反例，020 B/D 三核各 14/14	../acceptance/020/README.md
 IT437.01.L	原版弹窗旧断言 定位	018	completed	14 个原控件已移除	../acceptance/018/focus.md
 IT437.01.R	原版弹窗旧断言 复验	018	completed	三核各 25 项逐条观察	../acceptance/018/focus.md
-IT437.02.L	W03-128.short 定位	018	pending	已回焦但联合可操作性未满足	../acceptance/018/focus.md
+IT437.02.L	W03-128.short 定位	018	completed	原联合条件失败，三核复现已回焦但控件中心超出300高视口	../acceptance/023/rail-hit.md
 IT437.02.R	W03-128.short 复验	018	completed	三核分别重放，另需可见性与命中分项	../acceptance/018/focus.md
 IT437.03.L	保存后回焦 定位	018	completed	同一按钮重启用时焦点在 body	../acceptance/018/focus.md
 IT437.03.R	保存后回焦 复验	018	completed	桌面、手机、编辑与移焦分支	../acceptance/018/focus.md
