@@ -437,3 +437,9 @@ IT444.105.L	INT-100 新版重复过期通知计数 定位	023	completed	首轮�
 IT444.105.R	INT-100 新版重复过期通知计数 复验	023	completed	额外事件到达时未再清理，最终一次 H027、一次工作台释放	../acceptance/023/quota-disabled.md
 IT444.106.L	INT-100 新版换号后旧 401 定位	023	completed	首轮已观察新账号值，清理次数误判使后续请求与通知计数断言未执行	../acceptance/023/quota-disabled.md
 IT444.106.R	INT-100 新版换号后旧 401 复验	023	completed	独立复验新账号 400 毫秒建立，500 毫秒旧响应到达未误清	../acceptance/023/quota-disabled.md
+IT444.107.L	INT-100 B 仅换代与在途断流 定位	023	completed	登录身份仍有效，仅主动换代或断开原生传输	../acceptance/023/quota-scope.md
+IT444.107.R	INT-100 B 仅换代与在途断流 复验	023	completed	两种情况均 503，未错报 401，无额度字段，主动换代后新读有效	../acceptance/023/quota-scope.md
+IT485.107.L	INT-100 D 仅换代与在途断流 定位	023	completed	登录身份仍有效，仅主动换代或断开原生传输	../acceptance/023/quota-scope.md
+IT485.107.R	INT-100 D 仅换代与在途断流 复验	023	completed	两种情况均 409，未错报 401，无额度字段，主动换代后新读有效	../acceptance/023/quota-scope.md
+IT485.108.L	INT-100 回环启动受限 定位	023	completed	首次 bwrap 未建立回环，B、D 的产品输入均未执行	../acceptance/023/quota-scope.md
+IT485.108.R	INT-100 回环启动受限 复验	023	completed	独立网络隔离重跑，两个成品四个输入均取得完整回执	../acceptance/023/quota-scope.md
