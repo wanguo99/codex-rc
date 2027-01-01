@@ -1,6 +1,6 @@
 # Codex RC 产品功能清单
 
-[53cfda7d · 详情暂不可用时撤题并提示](reports/verification.md#main-023-web)
+[53cfda7d · 019 至 023 · 原版工作台、额度时限与状态恢复](reports/verification.md#main-023-web)
 
 [ddd77427 · 019 至 023 · 主线服务端核验](reports/verification.md#main-023-api)
 
