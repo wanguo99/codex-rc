@@ -75,7 +75,7 @@ IT429.03.L	INT-060 断线观察器 定位	019	completed	入口探测误计	../ac
 IT429.03.R	INT-060 断线观察器 复验	019	completed	增加精确一次独立探测及时间差断言	../acceptance/019/refresh.md
 IT429.04.L	INT-060 截断后恢复 定位	019	completed	B 断线取消后十秒内不派发，另验两次38秒读回。A 触摸缺 H086 分查	../acceptance/023/quota-navigation.md
 IT429.04.R	INT-060 截断后恢复 复验	019	completed	重放仍失败，30 秒诊断不能替代	../acceptance/019/refresh.md
-IT429.05.L	INT-035 WebKit 定位	018	pending	A 重载报告 pending 访问错误	../acceptance/019/supplement.md
+IT429.05.L	INT-035 WebKit 定位	018	completed	导航中旧页帧触发待办同步读取，单帧对照消除页面错误，019 A 未见	../acceptance/023/pending-reload.md
 IT429.05.R	INT-035 WebKit 复验	018	completed	019 同一输入对照	../acceptance/019/supplement.md
 IT436.075.L	INT-075 矮窗进度条应可拖动并保留键盘操作 定位	018	completed	640×360 与 844×390 轨道无高度	../acceptance/019/layout.md
 IT436.075.R	INT-075 矮窗进度条应可拖动并保留键盘操作 复验	018	completed	019 三核轨道恢复到 46 像素，程序化聚焦与真实 Tab 分列	../acceptance/019/layout.md
@@ -133,7 +133,7 @@ IT445.063.L	INT-063 旧判据 定位	018	pending	D 两条同址读取无失败�
 IT445.063.R	INT-063 旧判据 复验	018	completed	重放正常路径并比较取消和错版控制	../acceptance/018/guards.md
 IT445.064.L	INT-064 历史缺报 定位	018	pending	首轮无原始 stderr	../acceptance/019/refresh.md
 IT445.064.R	INT-064 历史缺报 复验	018	completed	新候选触摸确认完成，未补写旧证据	../acceptance/019/refresh.md
-IT445.072.L	INT-072 单文件页面初始化静态资源应正常取得 定位	018	pending	866 毫秒出现静态资源网络错误	../acceptance/018/reconcile.md
+IT445.072.L	INT-072 单文件页面初始化静态资源应正常取得 定位	018	pending	64个普通页面均未复现，旧分类不足以区分重置和离线	../acceptance/023/asset-origin.md
 IT445.072.R	INT-072 单文件页面初始化静态资源应正常取得 复验	018	completed	另一次资源观察未重现，后续 409 应单独统计。触摸拒绝控制另见登录前错误及两次资源异常，加追踪后未再现	../acceptance/018/reconcile.md
 IT445.076.L	INT-076 附件放入后消息区域不能被挤占 定位	019	completed	状态栏折叠前取基线，506 变化为 559	../acceptance/019/view.md
 IT445.076.R	INT-076 附件放入后消息区域不能被挤占 复验	019	completed	等待可见控件后 A/C 均为 559，018 A 仍检出 559 降至 541	../acceptance/019/view.md
