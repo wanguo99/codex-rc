@@ -63,6 +63,7 @@ INCREMENTS = {
     "021": ("paired/paired",),
     "022": ("paired/paired", "order/paired", "plan/paired"),
     "023": ("order/paired",),
+    "024": ("priority/paired", "business/paired"),
 }
 
 
@@ -205,6 +206,7 @@ def render(names=BASE, version="018"):
         "021": "c796a9abaef1379198cc52ceaad19dde43af098d",
         "022": "6c67ed5c6a0d498ed89a501f926b7e4cea3d731b",
         "023": "4e88b053c4a136e9d360b9ea447ed6bae388c358",
+        "024": "1d9a091b23cbc18c78835e9f734baf4d9870ec3d",
     }[version]
     archived(source, names, revision)
     pins = read_pins(ROOT / ("integration/batches/" + version + ".json"))
@@ -225,6 +227,14 @@ def render(names=BASE, version="018"):
             matrix["branches"] == inputs["branches"]
             and groups == ("B", "D")
             and matrix["partial"] is True
+            and all(matrix[k] == v for k, v in frozen.items()),
+            f"Wrong {version} subset",
+        )
+    elif version == "024":
+        require(
+            matrix["branches"] == inputs["branches"]
+            and groups == ("A", "B")
+            and matrix["kind"] == "incremental"
             and all(matrix[k] == v for k, v in frozen.items()),
             f"Wrong {version} subset",
         )

@@ -1,0 +1,206 @@
+{
+  "C": {
+    "record": {
+      "attempt": "3337a4abc8dd4ac0a99aa5810bd43941",
+      "build": {
+        "baseImage": "sha256:73d4dbfbeb93e5ddac3dfc0d0e3eebb5c961f9a1c02000da265c019569884b42",
+        "binaryBytes": 31082488,
+        "binarySha256": "ac69dbd660568e41c258ba01115b52af28cde3418a9b4d28e545760c769b8f53",
+        "cacheHit": false,
+        "cacheKey": "417850add7b13a33d6211f03a48e2f2107518a062df47984156a73c06f391413",
+        "frontendFiles": 221,
+        "frontendSha256": "30cf8325f77d61db6e2c3dd75cf965041f19b9c84a52649c4f23bd1062130626",
+        "image": "sha256:990c389a2b730d53a54132f6466fedbe46bdc77c034bc60d5c0afe5a51af6f44",
+        "profile": "config-rust-backend-origin-frontend",
+        "run": "20270101T045505Z-7947e693c43f4a40a94deaae515d1cdc",
+        "seconds": {
+          "backend": 220.738,
+          "frontend": 37.675,
+          "test-integration": 21.841
+        }
+      },
+      "group": "C",
+      "matrix": "19d35cd8df038c02b00491234dff969861673380fb6907d968e6c4ec32aaa06f",
+      "pins": {
+        "feature/rust-rc-backend": "f3d9e0a78954985fc8a460bee39cf844a6bfed08",
+        "feature/rust-rc-frontend": "90e3a952567c0bccb6085f6fe9eb43f6c52cc92f",
+        "feature/rust-rc-integration": "6f0a2d2c1c17f592a333a1426f3069936fd17e56",
+        "main": "2ab9702431b708f46ea636a9225fc4d8af698f6a"
+      },
+      "rows": [
+        {
+          "case": "switch",
+          "events": {},
+          "exit": 0,
+          "passed": true,
+          "routes": 4,
+          "sha256": "f0f0bfecd7bd4fac73619395e9e7fdb2ba8a7299324d9951e8c028db4ef58e32"
+        },
+        {
+          "case": "scroll",
+          "events": {},
+          "exit": 0,
+          "passed": true,
+          "routes": 4,
+          "sha256": "bf1c8f14e7ea631df70a3e32b63153b9f86322d896ec4d7a33af5079ca62d721"
+        },
+        {
+          "case": "partial",
+          "events": {},
+          "exit": 0,
+          "passed": true,
+          "routes": 4,
+          "sha256": "77fc5049e907613ce74aaf4eaeb905d482af6bef8cfb107f628192b3b805880e"
+        },
+        {
+          "case": "failed",
+          "events": {},
+          "exit": 0,
+          "passed": true,
+          "routes": 4,
+          "sha256": "8c320be88570128503238e9623bb01091050e885cd946390a5b69cf07e5f5438"
+        },
+        {
+          "case": "watch",
+          "events": {
+            "abort-signal": 4297480795,
+            "browser-done": 4462108953,
+            "native-0": 4160931639,
+            "native-1": 4203596346,
+            "native-resumed": 4297801349,
+            "reader-closed": 4298695779,
+            "release": 4297534519,
+            "replacement-new": 4307670882
+          },
+          "exit": 0,
+          "passed": true,
+          "routes": 4,
+          "sha256": "be3f7da933803e012e96cf8e138153b84a3da03d086276d887ea05ca893e78dc"
+        },
+        {
+          "case": "barrier",
+          "events": {
+            "abort-signal": 4311566350,
+            "browser-done": 4583848388,
+            "busy-1": 4188582349,
+            "end-0": 4596002308,
+            "native-0": 4078180502,
+            "native-1": 4118524248,
+            "native-resumed": 4311714919,
+            "reader-closed": 4306540621,
+            "release": 4311656859,
+            "replacement-new": 4370230130
+          },
+          "exit": 0,
+          "passed": true,
+          "routes": 5,
+          "sha256": "648b9ae82ee191c4a3962dfdc250b9b76f1a34132e525f6e72342338c01a5f8d"
+        }
+      ],
+      "tool": "2422afa2b98ea64d34106349beef217d695d39416fd2ae3f2f8ec4bd57223564"
+    },
+    "sha256": "8b4c8f1df2ba5986114792415c0bf50315b61ba963fee68f791d487f5b90063a"
+  },
+  "D": {
+    "record": {
+      "attempt": "ad3b3b094ffc4561b7665f01ed5e4436",
+      "build": {
+        "baseImage": "sha256:73d4dbfbeb93e5ddac3dfc0d0e3eebb5c961f9a1c02000da265c019569884b42",
+        "binaryBytes": 31155960,
+        "binarySha256": "eff208060fa39f27d98f0b988f03404f68dc784ea17124211b78c73a2bb668d1",
+        "cacheHit": false,
+        "cacheKey": "f100ef3458454d725a77ec23c7a91781508bedac048a61a897e2e4ac43fc92e9",
+        "frontendFiles": 286,
+        "frontendSha256": "278ef5c2757b01a229fe30f7ceda453f5eec3afc058e8149eee87e03731cb472",
+        "image": "sha256:990c389a2b730d53a54132f6466fedbe46bdc77c034bc60d5c0afe5a51af6f44",
+        "profile": "config-rust-backend-rust-frontend",
+        "run": "20270101T050006Z-f0cbc0db98d74d97bdc8a2b937ad0f70",
+        "seconds": {
+          "backend": 158.954,
+          "frontend": 55.082,
+          "test-integration": 21.153
+        }
+      },
+      "group": "D",
+      "matrix": "19d35cd8df038c02b00491234dff969861673380fb6907d968e6c4ec32aaa06f",
+      "pins": {
+        "feature/rust-rc-backend": "f3d9e0a78954985fc8a460bee39cf844a6bfed08",
+        "feature/rust-rc-frontend": "90e3a952567c0bccb6085f6fe9eb43f6c52cc92f",
+        "feature/rust-rc-integration": "6f0a2d2c1c17f592a333a1426f3069936fd17e56",
+        "main": "2ab9702431b708f46ea636a9225fc4d8af698f6a"
+      },
+      "rows": [
+        {
+          "case": "switch",
+          "events": {},
+          "exit": 0,
+          "passed": true,
+          "routes": 4,
+          "sha256": "f0f0bfecd7bd4fac73619395e9e7fdb2ba8a7299324d9951e8c028db4ef58e32"
+        },
+        {
+          "case": "scroll",
+          "events": {},
+          "exit": 0,
+          "passed": true,
+          "routes": 4,
+          "sha256": "bf1c8f14e7ea631df70a3e32b63153b9f86322d896ec4d7a33af5079ca62d721"
+        },
+        {
+          "case": "partial",
+          "events": {},
+          "exit": 0,
+          "passed": true,
+          "routes": 4,
+          "sha256": "77fc5049e907613ce74aaf4eaeb905d482af6bef8cfb107f628192b3b805880e"
+        },
+        {
+          "case": "failed",
+          "events": {},
+          "exit": 0,
+          "passed": true,
+          "routes": 4,
+          "sha256": "8c320be88570128503238e9623bb01091050e885cd946390a5b69cf07e5f5438"
+        },
+        {
+          "case": "watch",
+          "events": {
+            "abort-signal": 4222458853,
+            "browser-done": 4401065216,
+            "native-0": 4072285402,
+            "native-1": 4101777511,
+            "native-resumed": 4222537163,
+            "reader-closed": 4220230473,
+            "release": 4222488001,
+            "replacement-new": 4275442822
+          },
+          "exit": 0,
+          "passed": true,
+          "routes": 4,
+          "sha256": "08164478009bd9e0a1e11013b3c32cb0dcfb1801be900af9e1cc6a13ff6262e9"
+        },
+        {
+          "case": "barrier",
+          "events": {
+            "abort-signal": 4803263592,
+            "browser-done": 5056728008,
+            "busy-1": 4673259458,
+            "end-0": 5071056891,
+            "native-0": 4503882016,
+            "native-1": 4565625610,
+            "native-resumed": 4803396147,
+            "reader-closed": 4801511088,
+            "release": 4803338593,
+            "replacement-new": 4867349303
+          },
+          "exit": 0,
+          "passed": true,
+          "routes": 5,
+          "sha256": "df40007f752a2934187c73b1aaf0e1fa0e9466cdeda645b5a9e136278b58b6f0"
+        }
+      ],
+      "tool": "2422afa2b98ea64d34106349beef217d695d39416fd2ae3f2f8ec4bd57223564"
+    },
+    "sha256": "6c74106eb090dff9fc11f92a97d691d689609d442f8bc207b263e37d7a5c1834"
+  }
+}
