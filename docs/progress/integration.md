@@ -1,6 +1,6 @@
 # RC 独立联调记录
 
-[同源四组合工程与打包](integration-four-builds.md)的候选 `70f4c801` 已逐组通过完整测试、构建和打包。见[运行编号、输入与成品摘要](integration-four-builds-results.json)。以下分源批次保留当时的判断。
+[四组合依赖一致性复验](integration-four-builds.md)已在 `a290702f` 完成。A、C、D 首轮通过，B 在原条件完整复跑后通过，首败未定因。见[九次运行与四组产物摘要](integration-four-builds-results.json)和[上一候选 70f4c801](integration-four-builds-70f4c801-results.json)。以下分源批次保留当时的判断。
 
 [024、025 交接与收录意见](../issues/024-handoff.md) · [024 A/B](../acceptance/024/README.md) · [025 C/D](../acceptance/025/README.md) · [本轮节点](integration-024.tsv)
 

@@ -1,0 +1,304 @@
+{
+  "commit": "70f4c8012d725258cc456b243d11d92ecdf96248",
+  "snapshot": "c304424e5de2647abd768f40dd22ac07dd07d6ce49e9dab2e77d77cc53a30f26",
+  "dirty": false,
+  "target": "linux-amd64",
+  "testVia": "package",
+  "pythonPolicyException": {
+    "id": "CVE-2026-137940",
+    "package": "Pillow==13.0.0",
+    "expiresUTC": "2027-01-15"
+  },
+  "groups": {
+    "A": {
+      "profile": "config-origin-backend-origin-frontend",
+      "all": {
+        "run": "20270101T114738Z-b0ab556533d64aa88bf278b4165242ae",
+        "start": "2027-01-01T11:47:07Z",
+        "end": "2027-01-01T11:49:20Z",
+        "exit": 0,
+        "binaryBytes": 48895048,
+        "binarySha256": "c2a45fcdb458527763e6e7b855d30d3814da4a693dab73aec54a679f52f70ea5",
+        "frontendSha256": "0c4614940ee974a2075cd97aaf0ce00a6a144010206f2829baff992587740dd6"
+      },
+      "test": {
+        "run": "20270101T114952Z-3cc12a4c78fc4f56845f7dcc4602ade2",
+        "tasksVerified": [
+          "framework",
+          "contract",
+          "integration",
+          "frontend",
+          "backend"
+        ],
+        "auditAttempts": {
+          "pip-audit": 1,
+          "npm": 1
+        },
+        "python": {
+          "tests": 1059,
+          "skipped": 10,
+          "failed": 0
+        },
+        "web": {
+          "operations": 74,
+          "workspaceDomains": 480,
+          "sessionList": 106
+        }
+      },
+      "package": {
+        "run": "20270101T114952Z-3cc12a4c78fc4f56845f7dcc4602ade2",
+        "start": "2027-01-01T11:49:20Z",
+        "end": "2027-01-01T12:36:41Z",
+        "exit": 0,
+        "archiveBytes": 50191863,
+        "archiveSha256": "df7028125405c1e15f1b4e14d1ac9212d27137d3b558b46cc549a50bb332c369",
+        "binarySha256": "c9cb8ae83185539f2d95a039fe709159ac46bf76f29ac1e1f783e17d73a6dec3",
+        "stagedFrontendSha256": "52e1b7511d241b32bada458efc709977b5a5f04c75518adc02b7fe1fbb470602",
+        "members": 6,
+        "previousCommit": "91a7096a5f8d24a3277621ad53b84c1f2bfaa533",
+        "upgradeAndRollback": "verified",
+        "packagedTestIdsMatch": true,
+        "verifiedPublicFiles": 358,
+        "intermediate": {
+          "binaryBytes": 48895048,
+          "binarySha256": "c2a45fcdb458527763e6e7b855d30d3814da4a693dab73aec54a679f52f70ea5",
+          "frontendSha256": "0c4614940ee974a2075cd97aaf0ce00a6a144010206f2829baff992587740dd6"
+        },
+        "binaryBytes": 50463896,
+        "retainedAssets": 49,
+        "sharedAssets": 43
+      },
+      "license": {
+        "manualReview": true,
+        "components": 122,
+        "missingTexts": [
+          "python/http_ece==1.2.1"
+        ],
+        "standardLicenseSources": []
+      }
+    },
+    "B": {
+      "profile": "config-origin-backend-rust-frontend",
+      "all": {
+        "run": "20270101T114737Z-c8b9fdfe2023424aa621a77132224794",
+        "start": "2027-01-01T11:47:07Z",
+        "end": "2027-01-01T11:49:34Z",
+        "exit": 0,
+        "binaryBytes": 48962696,
+        "binarySha256": "1152f2b46c74632e4791d1910c14baabc3bb34386de3794a53eb0e410c492447",
+        "frontendSha256": "278ef5c2757b01a229fe30f7ceda453f5eec3afc058e8149eee87e03731cb472"
+      },
+      "test": {
+        "run": "20270101T115005Z-18b22fd2dd9b4d5d9b044fb9cc16c522",
+        "tasksVerified": [
+          "framework",
+          "contract",
+          "integration",
+          "frontend",
+          "backend"
+        ],
+        "auditAttempts": {
+          "pip-audit": 1,
+          "npm": 1
+        },
+        "python": {
+          "tests": 1059,
+          "skipped": 10,
+          "failed": 0
+        },
+        "web": {
+          "operations": 120,
+          "workspaceDomains": 713,
+          "fe13": 492
+        }
+      },
+      "package": {
+        "run": "20270101T115005Z-18b22fd2dd9b4d5d9b044fb9cc16c522",
+        "start": "2027-01-01T11:49:34Z",
+        "end": "2027-01-01T13:10:00Z",
+        "exit": 0,
+        "archiveBytes": 50312285,
+        "archiveSha256": "e6b95edf7b082d70fce516ae39ddb4d98ec2db047c3c6fc264e8811a11b95968",
+        "binarySha256": "78da47d3c8de3068919f1d4f86912281da2d2c21e52260adc7041572c7953379",
+        "stagedFrontendSha256": "6a30568c9c5ea26af426008b7f3a090fea7a07309fa624a131eac9788a0d89a9",
+        "members": 6,
+        "previousCommit": "91a7096a5f8d24a3277621ad53b84c1f2bfaa533",
+        "upgradeAndRollback": "verified",
+        "packagedTestIdsMatch": true,
+        "verifiedPublicFiles": 460,
+        "intermediate": {
+          "binaryBytes": 48962696,
+          "binarySha256": "1152f2b46c74632e4791d1910c14baabc3bb34386de3794a53eb0e410c492447",
+          "frontendSha256": "278ef5c2757b01a229fe30f7ceda453f5eec3afc058e8149eee87e03731cb472"
+        },
+        "binaryBytes": 50584152,
+        "retainedAssets": 70,
+        "sharedAssets": 22
+      },
+      "license": {
+        "manualReview": true,
+        "components": 122,
+        "missingTexts": [
+          "python/http_ece==1.2.1"
+        ],
+        "standardLicenseSources": []
+      }
+    },
+    "C": {
+      "profile": "config-rust-backend-origin-frontend",
+      "all": {
+        "run": "20270101T114738Z-b0502876a01a4a9e8064b80ee7f8e28a",
+        "start": "2027-01-01T11:47:07Z",
+        "end": "2027-01-01T11:50:41Z",
+        "exit": 0,
+        "binaryBytes": 31089144,
+        "binarySha256": "b33bafa4553c962639675c4ecc2a98f5abba514b2dd23ccedd5cb002524bd3b5",
+        "frontendSha256": "0c4614940ee974a2075cd97aaf0ce00a6a144010206f2829baff992587740dd6",
+        "buildProfile": "build"
+      },
+      "test": {
+        "run": "20270101T115114Z-1d4d4272d6bd487fb9148f1dc60b5c89",
+        "tasksVerified": [
+          "framework",
+          "contract",
+          "integration",
+          "frontend",
+          "backend"
+        ],
+        "auditAttempts": {
+          "pip-audit": 1,
+          "npm": 1
+        },
+        "python": {
+          "tests": 1059,
+          "skipped": 10,
+          "failed": 0
+        },
+        "web": {
+          "operations": 74,
+          "workspaceDomains": 480,
+          "sessionList": 106
+        },
+        "rust": {
+          "passed": 522,
+          "ignored": 4,
+          "failed": 0,
+          "instanceLock": "verified"
+        }
+      },
+      "package": {
+        "run": "20270101T115114Z-1d4d4272d6bd487fb9148f1dc60b5c89",
+        "start": "2027-01-01T11:50:41Z",
+        "end": "2027-01-01T12:35:27Z",
+        "exit": 0,
+        "archiveBytes": 14172699,
+        "archiveSha256": "240d17b628af9165621c0e10b12f1d9064b40f162f1f27464a16051c5c6a3718",
+        "binarySha256": "becb0fa00f6e739567581f7e7a8519563a149de4b7a455bbed4f533172b9b059",
+        "stagedFrontendSha256": "0c4614940ee974a2075cd97aaf0ce00a6a144010206f2829baff992587740dd6",
+        "members": 9,
+        "publicRelease": false,
+        "assetsPerOrigin": 103,
+        "encodingsPerOrigin": 116,
+        "origins": 2,
+        "intermediate": {
+          "binaryBytes": 31089144,
+          "binarySha256": "b33bafa4553c962639675c4ecc2a98f5abba514b2dd23ccedd5cb002524bd3b5",
+          "frontendSha256": "0c4614940ee974a2075cd97aaf0ce00a6a144010206f2829baff992587740dd6",
+          "buildProfile": "build"
+        },
+        "binaryBytes": 31089144,
+        "buildProfile": "package"
+      },
+      "license": {
+        "manualReview": true,
+        "components": 348,
+        "missingTexts": [],
+        "standardLicenseSources": [
+          "rust/asn1-rs-impl@0.2.0",
+          "rust/delegate@0.13.5",
+          "rust/russh-cryptovec@0.66.2",
+          "rust/russh-util@0.66.0",
+          "rust/russh@0.67.1"
+        ]
+      }
+    },
+    "D": {
+      "profile": "config-rust-backend-rust-frontend",
+      "all": {
+        "run": "20270101T114737Z-56cc1949a36f47f3af06d28bae6977bf",
+        "start": "2027-01-01T11:47:07Z",
+        "end": "2027-01-01T11:50:58Z",
+        "exit": 0,
+        "binaryBytes": 31162616,
+        "binarySha256": "4732c6d5aa8e0d846ab0b04de9f7930af0f8c1390aeca70bb8de51e9c3e27f1b",
+        "frontendSha256": "278ef5c2757b01a229fe30f7ceda453f5eec3afc058e8149eee87e03731cb472",
+        "buildProfile": "build"
+      },
+      "test": {
+        "run": "20270101T115131Z-9c5bc32ea37c480a8a28634efda418a4",
+        "tasksVerified": [
+          "framework",
+          "contract",
+          "integration",
+          "frontend",
+          "backend"
+        ],
+        "auditAttempts": {
+          "pip-audit": 1,
+          "npm": 1
+        },
+        "python": {
+          "tests": 1059,
+          "skipped": 10,
+          "failed": 0
+        },
+        "web": {
+          "operations": 120,
+          "workspaceDomains": 713,
+          "fe13": 492
+        },
+        "rust": {
+          "passed": 522,
+          "ignored": 4,
+          "failed": 0,
+          "instanceLock": "verified"
+        }
+      },
+      "package": {
+        "run": "20270101T115131Z-9c5bc32ea37c480a8a28634efda418a4",
+        "start": "2027-01-01T11:50:58Z",
+        "end": "2027-01-01T13:11:42Z",
+        "exit": 0,
+        "archiveBytes": 14247586,
+        "archiveSha256": "e101e5db1b943da3a4f9079d3ff9e82b9dcc7bb74ad3a7689e5546d086137333",
+        "binarySha256": "49b5c0941c9d98450d0f7c8353a43cedc41d7ee5f4763ff29d1f7662200ff5a0",
+        "stagedFrontendSha256": "278ef5c2757b01a229fe30f7ceda453f5eec3afc058e8149eee87e03731cb472",
+        "members": 9,
+        "publicRelease": false,
+        "assetsPerOrigin": 114,
+        "encodingsPerOrigin": 170,
+        "origins": 2,
+        "intermediate": {
+          "binaryBytes": 31162616,
+          "binarySha256": "4732c6d5aa8e0d846ab0b04de9f7930af0f8c1390aeca70bb8de51e9c3e27f1b",
+          "frontendSha256": "278ef5c2757b01a229fe30f7ceda453f5eec3afc058e8149eee87e03731cb472",
+          "buildProfile": "build"
+        },
+        "binaryBytes": 31162616,
+        "buildProfile": "package"
+      },
+      "license": {
+        "manualReview": true,
+        "components": 348,
+        "missingTexts": [],
+        "standardLicenseSources": [
+          "rust/asn1-rs-impl@0.2.0",
+          "rust/delegate@0.13.5",
+          "rust/russh-cryptovec@0.66.2",
+          "rust/russh-util@0.66.0",
+          "rust/russh@0.67.1"
+        ]
+      }
+    }
+  }
+}

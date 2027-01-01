@@ -1,6 +1,6 @@
 {
-  "commit": "70f4c8012d725258cc456b243d11d92ecdf96248",
-  "snapshot": "c304424e5de2647abd768f40dd22ac07dd07d6ce49e9dab2e77d77cc53a30f26",
+  "commit": "a290702f6bf221ab0800861c766a1dfc31548e73",
+  "snapshot": "c8c3bda7dbc769b6a9148bf16851e2df5ba27dae1ef1a010caa302c07a6bbacc",
   "dirty": false,
   "target": "linux-amd64",
   "testVia": "package",
@@ -13,16 +13,16 @@
     "A": {
       "profile": "config-origin-backend-origin-frontend",
       "all": {
-        "run": "20270101T114738Z-b0ab556533d64aa88bf278b4165242ae",
-        "start": "2027-01-01T11:47:07Z",
-        "end": "2027-01-01T11:49:20Z",
+        "run": "20270101T134152Z-89741841bb2a42e7bccfcf5146c6f925",
+        "start": "2027-01-01T13:41:19Z",
+        "end": "2027-01-01T13:43:33Z",
         "exit": 0,
         "binaryBytes": 48895048,
         "binarySha256": "c2a45fcdb458527763e6e7b855d30d3814da4a693dab73aec54a679f52f70ea5",
         "frontendSha256": "0c4614940ee974a2075cd97aaf0ce00a6a144010206f2829baff992587740dd6"
       },
       "test": {
-        "run": "20270101T114952Z-3cc12a4c78fc4f56845f7dcc4602ade2",
+        "run": "20270101T134405Z-4abf2bd3f0464ed5939cbe2939c42665",
         "tasksVerified": [
           "framework",
           "contract",
@@ -46,14 +46,14 @@
         }
       },
       "package": {
-        "run": "20270101T114952Z-3cc12a4c78fc4f56845f7dcc4602ade2",
-        "start": "2027-01-01T11:49:20Z",
-        "end": "2027-01-01T12:36:41Z",
+        "run": "20270101T134405Z-4abf2bd3f0464ed5939cbe2939c42665",
+        "start": "2027-01-01T13:43:33Z",
+        "end": "2027-01-01T14:31:04Z",
         "exit": 0,
-        "archiveBytes": 50191863,
-        "archiveSha256": "df7028125405c1e15f1b4e14d1ac9212d27137d3b558b46cc549a50bb332c369",
-        "binarySha256": "c9cb8ae83185539f2d95a039fe709159ac46bf76f29ac1e1f783e17d73a6dec3",
-        "stagedFrontendSha256": "52e1b7511d241b32bada458efc709977b5a5f04c75518adc02b7fe1fbb470602",
+        "archiveBytes": 50191852,
+        "archiveSha256": "239ccd565067d69f23464d1ed575b51979fb15b65cf48b07214f496061e66cd6",
+        "binarySha256": "eb9b4249bd341c9621d3614c97efd8da72fa40e580d69dd12b84e17ccf92d32a",
+        "stagedFrontendSha256": "538aa18bae3770e7922fac014ce5b0b4c9544831cb5a6970ff513e96267d363b",
         "members": 6,
         "previousCommit": "91a7096a5f8d24a3277621ad53b84c1f2bfaa533",
         "upgradeAndRollback": "verified",
@@ -80,16 +80,16 @@
     "B": {
       "profile": "config-origin-backend-rust-frontend",
       "all": {
-        "run": "20270101T114737Z-c8b9fdfe2023424aa621a77132224794",
-        "start": "2027-01-01T11:47:07Z",
-        "end": "2027-01-01T11:49:34Z",
+        "run": "20270101T134153Z-121247eb2aab42899131a1aae98bbe15",
+        "start": "2027-01-01T13:41:19Z",
+        "end": "2027-01-01T13:43:52Z",
         "exit": 0,
         "binaryBytes": 48962696,
         "binarySha256": "1152f2b46c74632e4791d1910c14baabc3bb34386de3794a53eb0e410c492447",
         "frontendSha256": "278ef5c2757b01a229fe30f7ceda453f5eec3afc058e8149eee87e03731cb472"
       },
       "test": {
-        "run": "20270101T115005Z-18b22fd2dd9b4d5d9b044fb9cc16c522",
+        "run": "20270101T135649Z-d5e246a563b646c3998acd47796f1e4d",
         "tasksVerified": [
           "framework",
           "contract",
@@ -113,14 +113,14 @@
         }
       },
       "package": {
-        "run": "20270101T115005Z-18b22fd2dd9b4d5d9b044fb9cc16c522",
-        "start": "2027-01-01T11:49:34Z",
-        "end": "2027-01-01T13:10:00Z",
+        "run": "20270101T135649Z-d5e246a563b646c3998acd47796f1e4d",
+        "start": "2027-01-01T13:56:16Z",
+        "end": "2027-01-01T15:18:08Z",
         "exit": 0,
         "archiveBytes": 50312285,
-        "archiveSha256": "e6b95edf7b082d70fce516ae39ddb4d98ec2db047c3c6fc264e8811a11b95968",
-        "binarySha256": "78da47d3c8de3068919f1d4f86912281da2d2c21e52260adc7041572c7953379",
-        "stagedFrontendSha256": "6a30568c9c5ea26af426008b7f3a090fea7a07309fa624a131eac9788a0d89a9",
+        "archiveSha256": "65b23e624e55fe70a1d1fdad3e47c1a70a2440abb55a24a5c852a8c9e2852691",
+        "binarySha256": "32b61c1ecf3ac78e245331c32837a34653bfc3d314de4cc6b362b6e5cd284af3",
+        "stagedFrontendSha256": "55eadef86bad560cb39b702c8ea5681749bafcf0600555bdc787e7aee881cbd0",
         "members": 6,
         "previousCommit": "91a7096a5f8d24a3277621ad53b84c1f2bfaa533",
         "upgradeAndRollback": "verified",
@@ -142,22 +142,42 @@
           "python/http_ece==1.2.1"
         ],
         "standardLicenseSources": []
+      },
+      "firstPackageAttempt": {
+        "run": "20270101T134424Z-e3f3bbd0fffb4157a0189107ed69b491",
+        "start": "2027-01-01T13:43:52Z",
+        "end": "2027-01-01T13:54:49Z",
+        "exit": 1,
+        "failedTask": "test-frontend",
+        "suite": "operations",
+        "passed": 119,
+        "failed": 1,
+        "case": 58,
+        "timeoutMs": 6000,
+        "tapSha256": "0d43c0b95b39535012c945bd4287b188e18b5a5bad0703cafc1053285b6c2ecc",
+        "archiveProduced": false,
+        "reproduction": {
+          "standaloneRuns": 20,
+          "passed": 20,
+          "rootCause": "undetermined"
+        },
+        "caseName": "an active send requires the same turn and input boundary · version unavailable"
       }
     },
     "C": {
       "profile": "config-rust-backend-origin-frontend",
       "all": {
-        "run": "20270101T114738Z-b0502876a01a4a9e8064b80ee7f8e28a",
-        "start": "2027-01-01T11:47:07Z",
-        "end": "2027-01-01T11:50:41Z",
+        "run": "20270101T134151Z-638732adc34e4b189cbab2cc3456dedc",
+        "start": "2027-01-01T13:41:19Z",
+        "end": "2027-01-01T13:45:07Z",
         "exit": 0,
         "binaryBytes": 31089144,
-        "binarySha256": "b33bafa4553c962639675c4ecc2a98f5abba514b2dd23ccedd5cb002524bd3b5",
+        "binarySha256": "49c71cb883dc313badc78c8be8b4b130718fc8523686febf36ea257e941e9616",
         "frontendSha256": "0c4614940ee974a2075cd97aaf0ce00a6a144010206f2829baff992587740dd6",
         "buildProfile": "build"
       },
       "test": {
-        "run": "20270101T115114Z-1d4d4272d6bd487fb9148f1dc60b5c89",
+        "run": "20270101T134539Z-febf82118d4b40e9a46b7978451f4295",
         "tasksVerified": [
           "framework",
           "contract",
@@ -187,13 +207,13 @@
         }
       },
       "package": {
-        "run": "20270101T115114Z-1d4d4272d6bd487fb9148f1dc60b5c89",
-        "start": "2027-01-01T11:50:41Z",
-        "end": "2027-01-01T12:35:27Z",
+        "run": "20270101T134539Z-febf82118d4b40e9a46b7978451f4295",
+        "start": "2027-01-01T13:45:07Z",
+        "end": "2027-01-01T14:31:01Z",
         "exit": 0,
-        "archiveBytes": 14172699,
-        "archiveSha256": "240d17b628af9165621c0e10b12f1d9064b40f162f1f27464a16051c5c6a3718",
-        "binarySha256": "becb0fa00f6e739567581f7e7a8519563a149de4b7a455bbed4f533172b9b059",
+        "archiveBytes": 14172630,
+        "archiveSha256": "915d0844974f273940267eaa7c430b0a20de934d8fd5c90f2fe66a9a6447ecc3",
+        "binarySha256": "78efcfb899e78297af6f7bca807ba5f9ab009c8bb8c54fd337ec93e7a5d5f3bb",
         "stagedFrontendSha256": "0c4614940ee974a2075cd97aaf0ce00a6a144010206f2829baff992587740dd6",
         "members": 9,
         "publicRelease": false,
@@ -202,7 +222,7 @@
         "origins": 2,
         "intermediate": {
           "binaryBytes": 31089144,
-          "binarySha256": "b33bafa4553c962639675c4ecc2a98f5abba514b2dd23ccedd5cb002524bd3b5",
+          "binarySha256": "49c71cb883dc313badc78c8be8b4b130718fc8523686febf36ea257e941e9616",
           "frontendSha256": "0c4614940ee974a2075cd97aaf0ce00a6a144010206f2829baff992587740dd6",
           "buildProfile": "build"
         },
@@ -225,17 +245,17 @@
     "D": {
       "profile": "config-rust-backend-rust-frontend",
       "all": {
-        "run": "20270101T114737Z-56cc1949a36f47f3af06d28bae6977bf",
-        "start": "2027-01-01T11:47:07Z",
-        "end": "2027-01-01T11:50:58Z",
+        "run": "20270101T134151Z-7ff3c09df0c24f9d96e7a629789a18e6",
+        "start": "2027-01-01T13:41:19Z",
+        "end": "2027-01-01T13:45:15Z",
         "exit": 0,
         "binaryBytes": 31162616,
-        "binarySha256": "4732c6d5aa8e0d846ab0b04de9f7930af0f8c1390aeca70bb8de51e9c3e27f1b",
+        "binarySha256": "22060f63559ad6ec778792ca2f71a00a8335db70e944d29afb5f8a87fffd4d53",
         "frontendSha256": "278ef5c2757b01a229fe30f7ceda453f5eec3afc058e8149eee87e03731cb472",
         "buildProfile": "build"
       },
       "test": {
-        "run": "20270101T115131Z-9c5bc32ea37c480a8a28634efda418a4",
+        "run": "20270101T134548Z-b941beb29f60495e9b96eb2c0f35b0f1",
         "tasksVerified": [
           "framework",
           "contract",
@@ -265,13 +285,13 @@
         }
       },
       "package": {
-        "run": "20270101T115131Z-9c5bc32ea37c480a8a28634efda418a4",
-        "start": "2027-01-01T11:50:58Z",
-        "end": "2027-01-01T13:11:42Z",
+        "run": "20270101T134548Z-b941beb29f60495e9b96eb2c0f35b0f1",
+        "start": "2027-01-01T13:45:15Z",
+        "end": "2027-01-01T15:02:56Z",
         "exit": 0,
-        "archiveBytes": 14247586,
-        "archiveSha256": "e101e5db1b943da3a4f9079d3ff9e82b9dcc7bb74ad3a7689e5546d086137333",
-        "binarySha256": "49b5c0941c9d98450d0f7c8353a43cedc41d7ee5f4763ff29d1f7662200ff5a0",
+        "archiveBytes": 14247943,
+        "archiveSha256": "95d4ff40c8db8bc4a647213a5fd2d2fae3f64eda9b9bcc08fc4d5478dad15dc9",
+        "binarySha256": "f7f441d8d6b009d879e7f68f82c52f706be4d96aadffa6457f6e43e35247f94d",
         "stagedFrontendSha256": "278ef5c2757b01a229fe30f7ceda453f5eec3afc058e8149eee87e03731cb472",
         "members": 9,
         "publicRelease": false,
@@ -280,7 +300,7 @@
         "origins": 2,
         "intermediate": {
           "binaryBytes": 31162616,
-          "binarySha256": "4732c6d5aa8e0d846ab0b04de9f7930af0f8c1390aeca70bb8de51e9c3e27f1b",
+          "binarySha256": "22060f63559ad6ec778792ca2f71a00a8335db70e944d29afb5f8a87fffd4d53",
           "frontendSha256": "278ef5c2757b01a229fe30f7ceda453f5eec3afc058e8149eee87e03731cb472",
           "buildProfile": "build"
         },
@@ -298,6 +318,20 @@
           "rust/russh-util@0.66.0",
           "rust/russh@0.67.1"
         ]
+      }
+    }
+  },
+  "dependencyChecks": {
+    "implementation": "55bbad921d58606b6a58341b29a0e116357cbc70",
+    "inventory": "38fcda6114f5a0b2b9efbd85d6d0028d3b5ebcd2",
+    "webDirect": {
+      "frontend": {
+        "dependencies": 8,
+        "devDependencies": 11
+      },
+      "rust-frontend": {
+        "dependencies": 8,
+        "devDependencies": 12
       }
     }
   }
