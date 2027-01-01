@@ -138,6 +138,12 @@ function retryFrame(signal: AbortSignal, maxWait: number) {
   })
 }
 
+// H064 shares a single retry across read-slot contention and transport errors.
+// The owning usage read supplies the original deadline and refresh interval.
+function quotaRetry(path: string, method: string) {
+  if (method === 'GET' && /^\/api\/v2\/targets\/[^/?]+\/limits(?:\?|$)/.test(path)) return { retried: false }
+}
+
 // Only the explicitly selected workspace GETs may wait for a read slot.
 // Keep the original browser identity and the caller's deadline across retries.
 export async function getWhenAvailable<T>(
@@ -146,11 +152,12 @@ export async function getWhenAvailable<T>(
   onBusy?: () => void,
 ): Promise<T> {
   const generation = scopeGeneration
+  const quotaRead = quotaRetry(path, 'GET')
   signal = AbortSignal.any([signal, readLifetime.signal])
   for (let attempt = 0; ; attempt++) {
     if (generation !== scopeGeneration) throw loginChanged()
     try {
-      return await request<T>(path, undefined, 'GET', signal)
+      return await request<T>(path, undefined, 'GET', signal, true, quotaRead)
     } catch (error) {
       // A restored tab can reach preferences just before WSS starts restoring SSH.
       // Never retry an explicit stale scope, a local identity error or a write.
@@ -163,7 +170,8 @@ export async function getWhenAvailable<T>(
         !error.code &&
         /^\/api\/v2\/targets\/[^/]+\/preferences$/.test(path)
       const wait = restoring ? 500 : readRetryDelay(error)
-      if (signal.aborted || !wait || attempt >= 2) throw error
+      if (signal.aborted || !wait || attempt >= 2 || quotaRead?.retried) throw error
+      if (quotaRead) quotaRead.retried = true
       onBusy?.()
       await delay(wait + Math.floor(Math.random() * 150), signal)
     }
@@ -177,6 +185,7 @@ export async function request<T>(
   method = body === undefined ? 'GET' : 'POST',
   signal?: AbortSignal,
   retryReads = true,
+  quotaRead = quotaRetry(path, method),
 ): Promise<T> {
   if (!path.startsWith('/api/v2/')) throw new ApiError('不支持的 API 路径。', 400)
   const started = scopeGeneration
@@ -350,7 +359,8 @@ export async function request<T>(
           reportReadConnectionLoss()
           reported = true
         }
-        if (remaining <= 0) throw e
+        if (remaining <= 0 || quotaRead?.retried) throw e
+        if (quotaRead) quotaRead.retried = true
         await delay(networkRead ? Math.min(retryDelay, remaining) : retryDelay, signal)
         if (networkRead && signal) {
           // Paint may use only the unused part of this backoff interval.

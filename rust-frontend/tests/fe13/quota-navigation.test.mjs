@@ -37,6 +37,58 @@ function fixture(t) {
   return { owner, usage }
 }
 
+for (const failures of [
+  ['network', 'network'],
+  ['body', 'body'],
+  ['503', 'body'],
+  ['busy', 'busy'],
+  ['busy', 'network'],
+  ['body', 'busy'],
+]) {
+  test(`INT-060 · one H064 retry across ${failures.join(' then ')}`, async (t) => {
+    const { usage } = fixture(t)
+    t.mock.method(Math, 'random', () => 0)
+    const attempts = []
+    const checks = []
+    t.mock.method(globalThis, 'fetch', async (url, options) => {
+      const now = Date.now() - 1000
+      assert.equal(options.method, 'GET')
+      if (url === pending) {
+        checks.push(now)
+        return Response.json({ targetId: 'east', epoch: 'one', revision: 1, complete: true, items: [] })
+      }
+      assert.equal(url, limits)
+      const failure = failures[attempts.length]
+      attempts.push(now)
+      if (failure === 'network') throw new TypeError('Network unavailable')
+      if (failure === 'body')
+        return new Response(
+          new ReadableStream({ start: (stream) => stream.error(new TypeError('Cut body')) }),
+        )
+      if (failure === 'busy') return Response.json({}, { status: 429, headers: { 'Retry-After': '1' } })
+      if (failure === '503') return Response.json({}, { status: 503 })
+      return Response.json({ available: true, items: [{ windows: [{ usedPercent: 12 }] }], updatedAt: now })
+    })
+    const read = usage.pull(scope)
+    await setImmediate()
+    const retryAt = failures[0] === 'busy' ? 1000 : 350
+    t.mock.timers.tick(retryAt)
+    await setImmediate()
+    // An extra retry would now succeed, masking the two failed dispatches.
+    t.mock.timers.tick(29999 - retryAt)
+    await read
+    await usage.pull(scope)
+    assert.deepEqual(attempts, [0, retryAt])
+    assert.deepEqual(checks, [])
+    assert.equal(usage.value(scope).limits, null)
+    t.mock.timers.tick(1)
+    await usage.pull(scope)
+    assert.deepEqual(attempts, [0, retryAt, 30000])
+    assert.deepEqual(checks, [30000])
+    assert.equal(usage.value(scope).limits.updatedAt, 30000)
+  })
+}
+
 for (const reason of [
   'body',
   'disconnected',
