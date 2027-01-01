@@ -460,4 +460,4 @@ IT444.110.R	INT-100 B 同代次原生读取超时 复验	023	completed	返回 50
 IT485.110.L	INT-100 D 同代次原生读取超时 定位	023	completed	扣住原生回包，服务实际等待 20015 毫秒	../acceptance/023/quota-access.md
 IT485.110.R	INT-100 D 同代次原生读取超时 复验	023	completed	返回 503，登录仍有效，迟到后原代次新读取得新值	../acceptance/023/quota-access.md
 IT429.06.L	INT-060 A 触摸正文截断后 H086 定位	019	pending	首条触摸新读取缺成功回执，需按对象核查	../acceptance/023/quota-navigation.md
-IT429.06.R	INT-060 A 触摸正文截断后 H086 复验	019	pending	首条触摸新读取缺成功回执，需按对象核查	../acceptance/023/quota-navigation.md
+IT429.06.R	INT-060 A 触摸正文截断后 H086 复验	019	completed	两轮新控制读取成功，二次导航均失败，保留旧缺失终态	../acceptance/023/quota-control-touch.md
