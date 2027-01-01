@@ -1,0 +1,40 @@
+节点	原任务	状态	本轮核对与剩余条件	历史入口
+IT429.06.L	INT-060 A 触摸正文截断后 H086 定位	pending	导航对照另验，019 触摸第 96 号 H086 仍缺终态	../acceptance/023/navigation-counts.md
+IT414.073.L	INT-073 触摸回车提交 SSH 密码后关闭表单并继续验证 定位	pending	两份程序 SSH 首触关闭已过，原触点、焦点和忙碌状态缺失	../acceptance/023/ssh-touch.md
+IT419.04.L	报告复测登录 定位	pending	本批先导完成，原登录前挂载状态仍无记录	../acceptance/023/login-origin.md
+IT486.074.L	INT-074 重连后同设备要有新订阅和 H091，报告场景须登录成功 定位	pending	本批双端先导不能解释旧登录和订阅时序	../acceptance/023/login-origin.md
+IT445.072.L	INT-072 单文件页面初始化静态资源应正常取得 定位	pending	本批正常加载未复现。缺首个静态资源和网络错误	../acceptance/023/asset-origin.md
+IT440.04.L	B 审计 HTTP 400 定位	pending	本批 A 也遇 npm quick 400，旧 B 首败仍缺服务端日志	../acceptance/023/npm-tree.md
+IT419.03.L	原版 C 触摸报告 定位	pending	原 C 触摸报告缺所选请求，025 新回放不替代原输入	../acceptance/018/priority.md
+IT485.01.L	INT-001 首次回执 定位	pending	不能用 A/B 报告补签 C 首次回执	../acceptance/018/priority.md
+IT445.011.L	INT-011 文件选择器 定位	pending	未取得原文件选择器失败同刻控件状态	../acceptance/018/picker-trace.md
+IT445.032.L	INT-032 触摸归档 定位	pending	旧触摸归档缺原最终调用数	../acceptance/023/catalog-first.md
+IT445.033.L	INT-033 触摸创建 定位	pending	旧创建已有可解析回包，联合首败条件缺失	../acceptance/023/catalog-first.md
+IT445.063.L	INT-063 旧判据 定位	pending	保留首个旧读与现行对象判据的差别	../acceptance/018/guards.md
+IT445.064.L	INT-064 历史缺报 定位	pending	原排序缺报没有对应子进程异常	../acceptance/023/sort-failure-origin.md
+IT222.164.L	INT-064 最终写入复核 定位	pending	排序写入终态不可由已读试验倒推	../acceptance/023/sort-failure-origin.md
+IT222.264.L	INT-064 触摸确认与恢复顺序 定位	pending	触摸确认与恢复窗口缺原件	../acceptance/023/sort-failure-origin.md
+IT222	INT-064 缺报写序	pending	主节点与上两条关联，不重复计算问题数	../issues/023-handoff.md
+IT473.01.L	INT-049 未读 定位	pending	两次进入自然序通过，旧未读首败仍缺现场	../acceptance/023/sort-failure-origin.md
+IT473.03.L	INT-049 原排序冲突五秒已读 定位	pending	五秒两次已读回归通过，原排序冲突首败缺同刻证据	../acceptance/023/order-seen.md
+IT486.068.L	INT-068 selection 选取会话应有最终报告 定位	pending	C 旧 selection 的首个异常仍缺，新回放不补签原件	../acceptance/023/selection-origin-review.md
+IT445.092.L	INT-092 B selection 缺报 定位	pending	本批选取输入独立留痕，旧 B 缺报不补签	../acceptance/023/selection-origin-review.md
+IT485.093.L	INT-093 D clients 先导超时 定位	pending	双端先导无权替代 D 首次登录超时证据	../acceptance/023/selection-origin-review.md
+IT501.104.R	INT-104 同修订提交被拒后失去提示 复验	completed	B 同修订错误保持及换版通过，禁止自动重提，见 quota-policy.md	../acceptance/023/fe13-review.md
+IT444	AB P1	pending	AB 专项验收，仍缺全部适用 P1 的正式候选回归	../issues/023-handoff.md
+IT445	AB P2	pending	AB 专项验收，原额度、旧目录、断流及工程差异尚在	../issues/023-handoff.md
+IT485	CD P1	pending	BASE-12 已交付，见 025，仍需全部适用 P1 正式回归	../issues/023-handoff.md
+IT486	CD P2	pending	BASE-12 已交付，见 025，仍需全部适用 P2 正式回归	../issues/023-handoff.md
+IT503	专项正式结果	pending	专项与正式包分列，不能将通过输入跨版本相加	../issues/023-handoff.md
+IT440.05.R	A 许可清单 复验	pending	A 单源预检及上游文本比对通过，实际归档正文待验，见 024/engineering.md	../acceptance/018/package.md
+IT441.01.R	B 包预检 复验	completed	混装拒绝保留，90e3a952 单源预检通过，见 024/preflight/B.json	../acceptance/018/package.md
+IT465	CD Linux SSH	pending	缺独立授权 Linux SSH 实机目标	../issues/023-handoff.md
+IT466	CD Windows SSH	pending	缺独立授权 Windows SSH 实机目标	../issues/023-handoff.md
+IT487.01.R	C 可信审计 复验	pending	C 缺同源独立审计签发记录	../acceptance/018/engineering.md
+IT487.02.R	D 可信审计 复验	pending	D 缺同源独立审计签发记录	../acceptance/018/engineering.md
+IT487.03.R	C 包预检 复验	completed	独立 f3d9e0a7 预检通过，见 025/preflight/C.json，完整包另验	../acceptance/018/package.md
+IT487.04.R	D 包预检 复验	pending	D 缺独立干净来源与完整包	../acceptance/018/package.md
+IT487	CD 工程	pending	C/D 工程总核验仍依赖可信审计和完整包	../issues/023-handoff.md
+IT111	长时稳定性	pending	按用户要求暂停，不以短测抵扣	../issues/023-handoff.md
+IT439	AB 长稳	pending	按用户要求暂停，A/B 未运行长稳	../issues/023-handoff.md
+IT478	CD 长稳	pending	按用户要求暂停，C/D 未运行长稳	../issues/023-handoff.md

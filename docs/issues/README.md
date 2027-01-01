@@ -1,6 +1,10 @@
 # 独立联调问题单
 
-[017～023 最新复核与分组评估](023-handoff.md) · [12 项未再现问题](023-first-failures.md) · [INT-104 失败与反例](../acceptance/023/fe13-review.md)
+[024、025 交接与分工](024-handoff.md) · [原 104 项逐项核对](024-review.tsv) · [025 对照与新增观察](025-review.md) · [39 项接续状态](../progress/integration-024.tsv)
+
+[024 A/B](../acceptance/024/README.md) · [A/B 交互证据](../comparison/024/README.md) · [025 C/D](../acceptance/025/README.md) · [C/D 交互证据](../comparison/025/README.md)
+
+[017～023 复核与分组评估](023-handoff.md) · [12 项未再现问题](023-first-failures.md) · [INT-104 失败与反例](../acceptance/023/fe13-review.md)
 
 [017 决策逐项实施核查](023-rules-review.md) · [原规则映射](recheck-rules.tsv)
 

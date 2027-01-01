@@ -24,7 +24,8 @@
 - [联调 019 至 023 主线修复与固定候选](progress/main-023.md)记录 Python 和原版工作台的修复、回归结果、单文件摘要及待复验范围。
 
 - [联调 017 主线整改与历次交接](progress/integration-fixes.md)汇总主线修复、公共契约、分支依赖和复验条件。
-- [017～023 最新独立复核](issues/023-handoff.md)包含首败分查、工具缺陷、分组证据、收录建议和后续条件。
+- [024、025 独立验收与后续分工](issues/024-handoff.md)区分同一 Python 的 [A/B 准入意见](acceptance/024/assessment.md)与 [Rust BASE-12 的 C/D 结果](acceptance/025/README.md)，另见[逐项核对](issues/024-review.tsv)及[继承节点](progress/integration-024.tsv)。
+- [017～023 独立复核](issues/023-handoff.md)包含首败分查、工具缺陷、分组证据、收录建议和后续条件。
 - [023 第一阶段独立交接](acceptance/023/assessment.md)汇总固定候选、问题证据、分步收录建议和待验范围。另见[最新专项](acceptance/023/README.md)及[逐项对照](comparison/023/README.md)。
 - [018 独立评估](acceptance/018/README.md)分开记录新版 Web 与 Rust 的收录条件、[019](acceptance/019/README.md) 和 [020](acceptance/020/README.md) 增量核验、[逐组覆盖](comparison/018/README.md)及[问题复验](issues/018-review.md)。另见 [021 新版 Web 增量](acceptance/021/README.md)、[022 交接核验](acceptance/022/README.md)和 [INT-069 与 INT-070 追加决定](issues/019-decisions.md)。
 - [独立联调验收](acceptance/001/A.md)从原版基准查阅九类场景、历史回放和按编号核对的证据。[问题分派与复验](issues/review.md)列出优先问题、各分支复验条件和[全部原报](issues/README.md)。

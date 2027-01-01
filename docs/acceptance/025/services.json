@@ -1,0 +1,460 @@
+{
+  "batch": "1910942b042c4e80bdb51bd77d85bfe7",
+  "pinsSha256": "2a901bc049e7b0d2366b235ed8b774507759f01904e95e278e6385631f23723c",
+  "matrixSha256": "19d35cd8df038c02b00491234dff969861673380fb6907d968e6c4ec32aaa06f",
+  "runnerSha256": "23b2535839766b6d88b9f1d02d9fd19a3149eb24afb3f229a05bdd74235102c9",
+  "scripts": "35dc8f1109548767ce62b7753e7d7c66961f924e4743891972f700236e8e2b83",
+  "tools": {
+    "service_018.py": "28280cc09f1e17ea4f59fa957905d71c17793b92122d28d77808a643d3949d28",
+    "service_lab.py": "cc58b392e31e0bb2478107f992c4b62dfd52a66bb38c7a91c013fb1ef4b5a8d4",
+    "service_results.py": "caf4a752d3042ddaab18ee6c4255e358e94d189bf4a886ba6d3ddc9812becde4"
+  },
+  "groups": {
+    "C": {
+      "run": "20270101T045505Z-7947e693c43f4a40a94deaae515d1cdc",
+      "binarySha256": "ac69dbd660568e41c258ba01115b52af28cde3418a9b4d28e545760c769b8f53",
+      "frontendSha256": "30cf8325f77d61db6e2c3dd75cf965041f19b9c84a52649c4f23bd1062130626",
+      "buildEvidenceSha256": "fe5b15c8d1294ac95663333eee32887bb86521b191370450bd6880a491badb55",
+      "sourceSha256": "0dbe7a5ce56c461d92c2ca143ad4ac0076038d41231159375c13b6212dc71c61",
+      "serviceSha256": "dc918a7162567a0cd0d046c0a0efc85a441849773641066ca9b036c0fc39d899",
+      "verifySha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "resultLogSha256": "4bab546574148a3060a17433ca4b3d6eaa7fb0467c90aff25ea1d48e2ee60bf0",
+      "exit": 0,
+      "failures": [],
+      "noHttpSamples": [
+        "legacy_auth",
+        "package_info",
+        "prepare_upgrade",
+        "restore_cleanup",
+        "restore_reconciliation",
+        "stage_restore",
+        "startup",
+        "upgrade_cli",
+        "upgrade_rehearsal"
+      ],
+      "coverage": {
+        "python": 47,
+        "rust": 49,
+        "mixed": 6,
+        "both": 46
+      },
+      "attempts": {
+        "startup": {
+          "mode": "initial",
+          "exit": 0,
+          "seconds": 15.0,
+          "log": "459812be181eaf480bb085ff09d5c377597d548df5af0b0a0a48061f3789cb4e",
+          "capture": "b49f58f7a3dc8f325d506668042e1eb1af7d8d7d6f3d64469b245ba7dcc9c790",
+          "samples": 0
+        },
+        "python_import": {
+          "mode": "initial",
+          "exit": 0,
+          "seconds": 26.6,
+          "log": "368e1c0c10fbeef2542157d8b535e0acd254e9cf5bcbecb2ff1ed89a04950c7f",
+          "capture": "5502d0ef036d549128cf7ab7e14cdaebf24232060e555d287b534b9a8d0a6b25",
+          "samples": 9
+        },
+        "prepare_upgrade": {
+          "mode": "initial",
+          "exit": 0,
+          "seconds": 3.5,
+          "log": "07746d74ea3729699adf8df05fe52a2621574e5eb9414ab69fe55fd66b8c3d19",
+          "capture": "b5a16b9df03ef75e8fd653e5f6916e771269d8e2be2150b7fc1c89927787c2e1",
+          "samples": 0
+        },
+        "upgrade_cli": {
+          "mode": "initial",
+          "exit": 0,
+          "seconds": 1.2,
+          "log": "8f59feed031f13a6f6bef730ac5a203863c00699f4764020113cc04a6fa0f8b6",
+          "capture": "17afd10439d8e889e8aa3996651f9eb1cb6b08e19c76a5868b2c85ac726715c3",
+          "samples": 0
+        },
+        "stage_restore": {
+          "mode": "initial",
+          "exit": 0,
+          "seconds": 7.5,
+          "log": "f27a9bee8c39ba0f60820c13049385a82a1e0588f225a054bf64f3ca9f4112f4",
+          "capture": "a8de88aa9033159d94c0a0aa9943eb9a68053c6e6b636b4df7695e20341ebb70",
+          "samples": 0
+        },
+        "restore_reconciliation": {
+          "mode": "initial",
+          "exit": 0,
+          "seconds": 4.9,
+          "log": "c52b3a0b8f7e844b0070769dc10d252f1986c28018d894b3369317978440b461",
+          "capture": "8f37c706b9c930a3ea37b9e29fb5a7b51a2dca74ce994e9f427a15da6a253451",
+          "samples": 0
+        },
+        "upgrade_rehearsal": {
+          "mode": "initial",
+          "exit": 0,
+          "seconds": 6.3,
+          "log": "9ba33786d806928de2760f4738a358c681053c5d0668440b7e20176ead1bdd26",
+          "capture": "b0d0427de0cd29d0744158203eb638b00659c3d13cd459a7f519f503a2719633",
+          "samples": 0
+        },
+        "vault_restart": {
+          "mode": "initial",
+          "exit": 0,
+          "seconds": 8.3,
+          "log": "080059c2cdb2b57f54f1bec45b89b8db05b9d7cc56b608e52c3558bfa3c5da12",
+          "capture": "727c94be6ec0e0f7b853e6b8c3ea91f6884307559aa4bef70f9b0b501b00d621",
+          "samples": 11
+        },
+        "models": {
+          "mode": "initial",
+          "exit": 0,
+          "seconds": 38.9,
+          "log": "f06f6ea1f453b1a7ed92f258d52797f0757297c5c13f4636b50c7f7a347ad110",
+          "capture": "8aa15e859479738cfc3f484a6f669dc8f289b42655b751066ab2968633ffc44e",
+          "samples": 58
+        },
+        "revocation": {
+          "mode": "initial",
+          "exit": 0,
+          "seconds": 14.2,
+          "log": "c730ca793b7344e767857679a5d9408c764209f02e69d9d3b01fa5b27eb37d02",
+          "capture": "e74ee8b4c19151bcdf975989c341eda66385932abf748eda3547acebfe95d720",
+          "samples": 32
+        },
+        "p0_routes": {
+          "mode": "initial",
+          "exit": 0,
+          "seconds": 16.0,
+          "log": "98d231b61c48b2559d211c6c4dc16355c27661119e0b09c3961575100ed9550b",
+          "capture": "5d5924c6a5e8d0b9fa548e7dcf98d9511479c6212ceab31a9efb6b3f40361a2d",
+          "samples": 26
+        },
+        "import_recovery": {
+          "mode": "initial",
+          "exit": 0,
+          "seconds": 377.8,
+          "log": "651d636de07338ed5a18aaf174d60d6b3ae8aa1f00ee8d4b5baa3a92ee0581ac",
+          "capture": "c38830ed908fd62accaa389281be352d04bc830551a6906870c7335184efce65",
+          "samples": 26
+        },
+        "package_info": {
+          "mode": "initial",
+          "exit": 0,
+          "seconds": 1.2,
+          "log": "0995ad103b641afc5f8fb0f54b044d9fa53e29b749ea9b73b0ff1705e2f12807",
+          "capture": "f082c419c0fa3c600aeb4f5c308dfb7e6c4b48040c5553557869c1b5dd579a38",
+          "samples": 0
+        },
+        "legacy_auth": {
+          "mode": "initial",
+          "exit": 0,
+          "seconds": 2.6,
+          "log": "0314d59122ba3e315753c5aa41fdfa913b24f0d30976b43c8eb346450221e4b1",
+          "capture": "c489cdee1ec28b998211c9022261c5ba96ff2ae8908c0e3f51ae9c12a2b87694",
+          "samples": 0
+        },
+        "restore_cleanup": {
+          "mode": "initial",
+          "exit": 0,
+          "seconds": 2.0,
+          "log": "049d0976a8165c6a3144387fb7298bf9acffe8209884f0f59e414c737db4429c",
+          "capture": "ac1bd75581fcd00378a4302b94b295bbd054c403890e9b249fe7417e7d5cf434",
+          "samples": 0
+        },
+        "recovery_proofs": {
+          "mode": "initial",
+          "exit": 0,
+          "seconds": 35.1,
+          "log": "513e53c68662bd64c6281832f26ff1821257b56bf82b21f4f535b6a5603ec70f",
+          "capture": "e97d9e566820d5fa346f96238f45116873987a074fc155327fa6c729ec8ca945",
+          "samples": 38
+        },
+        "recovery_start": {
+          "mode": "initial",
+          "exit": 0,
+          "seconds": 102.5,
+          "log": "8cd0817a0bd8192b22b7447f99466f1f86399504fa51e0a2af4b3f123226b060",
+          "capture": "b9c45effd6ed29138d7e0c06f13a8adf129175852a277bbf01bba3165bec8bf9",
+          "samples": 30
+        },
+        "catalog_pages": {
+          "mode": "initial",
+          "exit": 0,
+          "seconds": 140.8,
+          "log": "7334d81d8638de717bded0db56fd1b5c0cfdd3b6ab27aa38c8f55ae48993d01c",
+          "capture": "a3fa40233e5c48e2967610a58f9d855988a10ca2384dacc489a39705d453525a",
+          "samples": 38
+        },
+        "order_revocation": {
+          "mode": "initial",
+          "exit": 0,
+          "seconds": 21.7,
+          "log": "ab8f1188914d5587672777426754fefede14af1fb33cb0374f4cdfa0172bc331",
+          "capture": "1d7b211c1ec76fdff247c3f2eb2a05ea644ad41a6a3452a5236afbf6703d1a54",
+          "samples": 24
+        },
+        "first_identity": {
+          "mode": "initial",
+          "exit": 0,
+          "seconds": 16.0,
+          "log": "363eaa2599a4ac95cee0d1169c6bdffcf8575107903c82d63d0fdd439e9f9296",
+          "capture": "21f4837ca273500bde21f0d6f1256be9284bc49999d2ae63e6a86b0d81533693",
+          "samples": 23
+        },
+        "account_transition": {
+          "mode": "initial",
+          "exit": 0,
+          "seconds": 21.8,
+          "log": "24549caa3f2bdd5372c7c367a91a1804c53f9e7aa217cb550a3bdece94520b3f",
+          "capture": "d61867df7d04086d5492e35455d2a2070078f505d7176f9fa4f58c8db0ca6531",
+          "samples": 27
+        },
+        "pending_revisions": {
+          "mode": "initial",
+          "exit": 0,
+          "seconds": 23.9,
+          "log": "dbf66d62e77a72dc9cbf82fe67e29ee96f9bcbc9cadbb14fba5be8e139378d69",
+          "capture": "c1815341cc17ceb5dfaef359811329c909925ec2d9115fed4cfdfac1b26ec9fd",
+          "samples": 28
+        },
+        "project_boundary": {
+          "mode": "initial",
+          "exit": 0,
+          "seconds": 45.7,
+          "log": "3e40504162e3d3934f909efb820289107a90bbef31944a973f9cedd4a5c80033",
+          "capture": "4d6488bfc57ed8f40df9db7936661d1dbdca0b41e80210294093f7508ec12f08",
+          "samples": 38
+        },
+        "quota_scope": {
+          "mode": "initial",
+          "exit": 0,
+          "seconds": 40.8,
+          "log": "0b6f82775d50b7202161234b6f8efd98e6bd1d496cd1220fc746d28cc3e4c7bb",
+          "capture": "eaf29fa4b409bc11915fe34358d8cba39e884dfa47c085ee961e4f4fe40e8e1d",
+          "samples": 31
+        }
+      }
+    },
+    "D": {
+      "run": "20270101T050006Z-f0cbc0db98d74d97bdc8a2b937ad0f70",
+      "binarySha256": "eff208060fa39f27d98f0b988f03404f68dc784ea17124211b78c73a2bb668d1",
+      "frontendSha256": "278ef5c2757b01a229fe30f7ceda453f5eec3afc058e8149eee87e03731cb472",
+      "buildEvidenceSha256": "405a5d9ac0ed0fcb30dc9ff7af12acbe3c23ef7f788dcf4d311992ae6fa89144",
+      "sourceSha256": "760826b972407bfc02a3f9a93508585b80b30efbbb46485a708b05daa8b39d91",
+      "serviceSha256": "085056c70569fcf7a7e9eb17df84fc34fb30b8bb4240648e0d4ba85ca26dc389",
+      "verifySha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "resultLogSha256": "e0fcf49c47aee6c5ce6f08daa43b17db138e568f4a083401377123ebaca2e33a",
+      "exit": 0,
+      "failures": [],
+      "noHttpSamples": [
+        "legacy_auth",
+        "package_info",
+        "prepare_upgrade",
+        "restore_cleanup",
+        "restore_reconciliation",
+        "stage_restore",
+        "startup",
+        "upgrade_cli",
+        "upgrade_rehearsal"
+      ],
+      "coverage": {
+        "python": 47,
+        "rust": 49,
+        "mixed": 6,
+        "both": 46
+      },
+      "attempts": {
+        "startup": {
+          "mode": "initial",
+          "exit": 0,
+          "seconds": 15.1,
+          "log": "459812be181eaf480bb085ff09d5c377597d548df5af0b0a0a48061f3789cb4e",
+          "capture": "c4cfa0a83b39a96e4c042586c5b5934eed330c7b86ff1ccae21f1581dfdfd091",
+          "samples": 0
+        },
+        "python_import": {
+          "mode": "initial",
+          "exit": 0,
+          "seconds": 26.3,
+          "log": "368e1c0c10fbeef2542157d8b535e0acd254e9cf5bcbecb2ff1ed89a04950c7f",
+          "capture": "0554564f654b287c57df8752682255f65e189bbe23bcf9d6915de95b1e3b1ac8",
+          "samples": 9
+        },
+        "prepare_upgrade": {
+          "mode": "initial",
+          "exit": 0,
+          "seconds": 3.7,
+          "log": "07746d74ea3729699adf8df05fe52a2621574e5eb9414ab69fe55fd66b8c3d19",
+          "capture": "ee068d3c14055ac15715dfcbff93dc93caac77beebc1d9c035617adecdad211b",
+          "samples": 0
+        },
+        "upgrade_cli": {
+          "mode": "initial",
+          "exit": 0,
+          "seconds": 1.2,
+          "log": "8f59feed031f13a6f6bef730ac5a203863c00699f4764020113cc04a6fa0f8b6",
+          "capture": "b8653f5492364dc8eabfc11e2532c1766bd2d756257f67068593753cc5acb81a",
+          "samples": 0
+        },
+        "stage_restore": {
+          "mode": "initial",
+          "exit": 0,
+          "seconds": 7.6,
+          "log": "f27a9bee8c39ba0f60820c13049385a82a1e0588f225a054bf64f3ca9f4112f4",
+          "capture": "c2c972ca7fbad092e121b4e9bf01527a34a9f0dbdbcfb6cabacb0983917415de",
+          "samples": 0
+        },
+        "restore_reconciliation": {
+          "mode": "initial",
+          "exit": 0,
+          "seconds": 5.0,
+          "log": "c52b3a0b8f7e844b0070769dc10d252f1986c28018d894b3369317978440b461",
+          "capture": "7d5ba98cb78f186cb94ff6ae681afa3460aa5f241f6561e98ed90f119da3d0dd",
+          "samples": 0
+        },
+        "upgrade_rehearsal": {
+          "mode": "initial",
+          "exit": 0,
+          "seconds": 6.4,
+          "log": "815a05c34f6885f334a362c92abff69f27e237a6ab1c6bf4548056418a79c2cc",
+          "capture": "7f997cb8508dcbc30ae7dc729d1804a746a425e3ef7d9fea354fcd06b46474c1",
+          "samples": 0
+        },
+        "vault_restart": {
+          "mode": "initial",
+          "exit": 0,
+          "seconds": 8.3,
+          "log": "080059c2cdb2b57f54f1bec45b89b8db05b9d7cc56b608e52c3558bfa3c5da12",
+          "capture": "f280f4d66fbd8212a6f4280279efc5a46c34c3de8a3383dd988079dac56c8342",
+          "samples": 11
+        },
+        "models": {
+          "mode": "initial",
+          "exit": 0,
+          "seconds": 39.4,
+          "log": "f06f6ea1f453b1a7ed92f258d52797f0757297c5c13f4636b50c7f7a347ad110",
+          "capture": "bb84830441b2693f92f98da2877d553655c1f80119768f614689182cb1703d2c",
+          "samples": 58
+        },
+        "revocation": {
+          "mode": "initial",
+          "exit": 0,
+          "seconds": 14.5,
+          "log": "c730ca793b7344e767857679a5d9408c764209f02e69d9d3b01fa5b27eb37d02",
+          "capture": "75dd5771a478fdec9de92bbeb2d63ad0f8a2ee1174d24f91a3e00e0f0e344952",
+          "samples": 32
+        },
+        "p0_routes": {
+          "mode": "initial",
+          "exit": 0,
+          "seconds": 15.7,
+          "log": "98d231b61c48b2559d211c6c4dc16355c27661119e0b09c3961575100ed9550b",
+          "capture": "62ae09493d843f1567f00bcca03c6dbacf5e486a5006123110e12ada47c54633",
+          "samples": 26
+        },
+        "import_recovery": {
+          "mode": "initial",
+          "exit": 0,
+          "seconds": 379.3,
+          "log": "651d636de07338ed5a18aaf174d60d6b3ae8aa1f00ee8d4b5baa3a92ee0581ac",
+          "capture": "c826821e1479fa3b341ca84980bdaf96ad46357aa9c127e8346127357c1392ba",
+          "samples": 26
+        },
+        "package_info": {
+          "mode": "initial",
+          "exit": 0,
+          "seconds": 1.2,
+          "log": "49c6efad115597ed7bc402e10489746717644d80e1d241e689741c80e176ff9f",
+          "capture": "1e9617406ea2bc06b0acf72d51ebd31554b5cb1e61dbc8f7485989caf70fcf79",
+          "samples": 0
+        },
+        "legacy_auth": {
+          "mode": "initial",
+          "exit": 0,
+          "seconds": 2.9,
+          "log": "0314d59122ba3e315753c5aa41fdfa913b24f0d30976b43c8eb346450221e4b1",
+          "capture": "c495fac1ad464db479da8ce7194cf18d9da20b4de1da246db87d7138f796f330",
+          "samples": 0
+        },
+        "restore_cleanup": {
+          "mode": "initial",
+          "exit": 0,
+          "seconds": 2.1,
+          "log": "049d0976a8165c6a3144387fb7298bf9acffe8209884f0f59e414c737db4429c",
+          "capture": "32aa046d8013143243c7e3a1221bad41d86fe1b2470905e6ce50f7286296dac0",
+          "samples": 0
+        },
+        "recovery_proofs": {
+          "mode": "initial",
+          "exit": 0,
+          "seconds": 35.6,
+          "log": "513e53c68662bd64c6281832f26ff1821257b56bf82b21f4f535b6a5603ec70f",
+          "capture": "844d321664c179f8651487ab5a73cc137f42a467e4f5d826a83c1264745798a2",
+          "samples": 38
+        },
+        "recovery_start": {
+          "mode": "initial",
+          "exit": 0,
+          "seconds": 102.4,
+          "log": "8cd0817a0bd8192b22b7447f99466f1f86399504fa51e0a2af4b3f123226b060",
+          "capture": "63c94e46723ae3e35c1d9864363a34f643e2a9ecd6526d4ed3fbcfe17304e2da",
+          "samples": 30
+        },
+        "catalog_pages": {
+          "mode": "initial",
+          "exit": 0,
+          "seconds": 138.4,
+          "log": "7334d81d8638de717bded0db56fd1b5c0cfdd3b6ab27aa38c8f55ae48993d01c",
+          "capture": "669316ec621327a40bc81a55e83fc5620733cd14f1943601c257b4c534b35d5c",
+          "samples": 38
+        },
+        "order_revocation": {
+          "mode": "initial",
+          "exit": 0,
+          "seconds": 21.5,
+          "log": "ab8f1188914d5587672777426754fefede14af1fb33cb0374f4cdfa0172bc331",
+          "capture": "d701997e5cba3b970db808aa5382ed1025e3158a7069a1bfefa0ea0aae0ae315",
+          "samples": 24
+        },
+        "first_identity": {
+          "mode": "initial",
+          "exit": 0,
+          "seconds": 15.5,
+          "log": "363eaa2599a4ac95cee0d1169c6bdffcf8575107903c82d63d0fdd439e9f9296",
+          "capture": "cff78183860742c637a256309f9b6d3a678fe8085be3bc71d3c53888a960cdec",
+          "samples": 23
+        },
+        "account_transition": {
+          "mode": "initial",
+          "exit": 0,
+          "seconds": 22.0,
+          "log": "24549caa3f2bdd5372c7c367a91a1804c53f9e7aa217cb550a3bdece94520b3f",
+          "capture": "3a9f9e8bc5117e49907e2f4f7c28b0429c315607ec30ea75e0a3f6f1a1171bb4",
+          "samples": 27
+        },
+        "pending_revisions": {
+          "mode": "initial",
+          "exit": 0,
+          "seconds": 23.3,
+          "log": "dbf66d62e77a72dc9cbf82fe67e29ee96f9bcbc9cadbb14fba5be8e139378d69",
+          "capture": "499c614c10ce4795a50faee867d9b923babea6ff6988a5fc14a238e5d3c4e1fc",
+          "samples": 28
+        },
+        "project_boundary": {
+          "mode": "initial",
+          "exit": 0,
+          "seconds": 45.8,
+          "log": "3e40504162e3d3934f909efb820289107a90bbef31944a973f9cedd4a5c80033",
+          "capture": "092337a9985e521371098f807d1dc899040075d45951ca1d355fbf5ed956d2df",
+          "samples": 38
+        },
+        "quota_scope": {
+          "mode": "initial",
+          "exit": 0,
+          "seconds": 41.5,
+          "log": "0b6f82775d50b7202161234b6f8efd98e6bd1d496cd1220fc746d28cc3e4c7bb",
+          "capture": "0325feca7ffa539b8619a2a06fe79311677ec708f8d2451e9150046322cae826",
+          "samples": 31
+        }
+      }
+    }
+  }
+}
