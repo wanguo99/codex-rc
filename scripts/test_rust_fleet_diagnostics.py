@@ -272,13 +272,7 @@ async def overlap(root, binary, dist, port, *, mode="account"):
             check(result["inFlightReads"] == 0, "leaked identity slot")
             view = {row["targetId"]: row for row in result["targets"]}
             counts(view, b)
-            if binary:
-                counts(view, a, HIDDEN)
-            else:
-                # Preserve the observed Python divergence. It publishes A's
-                # older proof even after the newer check returned unknown.
-                counts(view, a)
-                print("Python reference difference: older snapshot still exposes pending counts", flush=True)
+            counts(view, a, HIDDEN)
         a.host.unknown = False
         fresh = await snapshot(owner)
         for target in targets:

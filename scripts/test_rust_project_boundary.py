@@ -2,11 +2,12 @@
 
 import argparse
 import asyncio
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from dataclasses import dataclass, replace
 from pathlib import Path
 import re
 import secrets
+import sqlite3
 import tempfile
 from unittest.mock import patch
 from urllib.parse import quote
@@ -366,7 +367,16 @@ async def exercise(actor, host, db, rust, peer, second):
         error(response, 503, "HTTP_503", "disk full", detail=UNCONFIRMED)
         check(set(directory.iterdir()) == before, "disk failure left a file")
 
-    async def interrupted(short):
+    def change_grant(before, after):
+        with closing(sqlite3.connect(db.as_uri() + "?mode=rw", uri=True)) as conn, conn:
+            changed = conn.execute(
+                "UPDATE target_grants SET role=? WHERE target_id=? AND role=?",
+                (after, project.target, before),
+            )
+            check(changed.rowcount == 1, "one disposable target grant")
+
+    async def interrupted(case):
+        short = case == "short"
         seen = asyncio.Event()
         offsets = []
 
@@ -378,32 +388,31 @@ async def exercise(actor, host, db, rust, peer, second):
         async def split():
             yield data[:128]
             await asyncio.wait_for(seen.wait(), 5)
-            if not short:
+            if case == "device":
                 success(await peer.post("auth/logout"))
                 await asyncio.sleep(2.1)
+            elif case == "grant":
+                await asyncio.sleep(2.1)
+                change_grant("owner", "read")
             yield data[128:]
 
         sender = project if short else other
         version = selected if short else await other.select()
         with patch.object(asyncssh.SFTPServer, "write", write):
             response = await sender.upload(split(), version, **{"Content-Length": str(len(data))})
-        # INT-070. Device revocation and a remote directory permission
-        # failure both use 403, but must give different recovery guidance.
+        # A new upload cannot see a restricted target. This one already wrote a block.
+        if case == "grant":
+            change_grant("read", "owner")
         if short:
             error(response, 503, "HTTP_503", "short write", detail=UNCONFIRMED)
-        elif rust:
-            error(response, 403, "HTTP_403", "device revocation", detail="授权已变化，请重新登录。")
         else:
-            error(response, 503, "HTTP_503", "Python reference at 100b6b2e", detail=UNCONFIRMED)
-            print("INT-070 Python reference difference: revoked H101 returned 503, expected 403", flush=True)
-        check(
-            offsets == [0] and set(directory.iterdir()) == before,
-            ("short write" if short else "revocation", response.status_code, offsets),
-        )
+            error(response, 403, "HTTP_403", case, detail="授权已变化，请重新登录。")
+        check(offsets == [0] and set(directory.iterdir()) == before, (case, response.status_code, offsets))
 
     if rust:
-        await interrupted(True)
-    await interrupted(False)
+        await interrupted("short")
+    await interrupted("grant")
+    await interrupted("device")
     rename = asyncssh.SFTPServer.rename
 
     def race(server, source, dest):

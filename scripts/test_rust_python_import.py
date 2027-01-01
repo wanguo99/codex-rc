@@ -146,11 +146,12 @@ def operation(repo, target, device, state):
             """INSERT INTO central_operations
                (target_id,workspace_id,user_id,operation_id,thread_id,action,fingerprint,
                 state,created_at,updated_at,account_scope,actor_device,origin_epoch)
-               SELECT target_id,workspace_id,user_id,?,?,'archive',?,?,?,?,?,?,?
+               SELECT target_id,workspace_id,user_id,?,?,?,?,?,?,?,?,?,?
                FROM target_grants WHERE target_id=?""",
             (
                 ident,
                 str(uuid4()),
+                "interaction" if state == "awaiting_confirmation" else "archive",
                 secrets.token_hex(32),
                 state,
                 time(),

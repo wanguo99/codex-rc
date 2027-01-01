@@ -1,11 +1,17 @@
-"""P5-12 F21-116. Delayed order receipts and same-ID read marks in the stock workbench."""
+"""P5-12 F21-116. Delayed order receipts and same-ID read marks in the stock workbench.
 
+--replay-orders replaces the four natural visits with eight timed replays.
+Use --case saved-history or --case removed-control to isolate one replay.
+"""
+
+import argparse
 import asyncio
 from functools import partial
 import hashlib
 import json
 from pathlib import Path
 import re
+import sys
 
 import httpx
 
@@ -100,7 +106,7 @@ class ReplyHost(ControlFixture):
         return await self.latest(owner)
 
 
-async def browser(dist, url, password, owner, hosts, views, versions, outcome):
+async def browser(dist, url, password, owner, hosts, views, versions, outcome, first):
     coordinator = seen_asset(dist)
     script = Path(__file__).with_name("rust_order_seen.mjs").resolve()
     proc = await asyncio.create_subprocess_exec(
@@ -125,6 +131,7 @@ async def browser(dist, url, password, owner, hosts, views, versions, outcome):
                 replies=[h.reply["text"] for h in hosts],
                 versions=versions,
                 outcome=outcome,
+                first=first,
             )
             right = hosts[1]
             if outcome == "failed":
@@ -179,7 +186,7 @@ async def browser(dist, url, password, owner, hosts, views, versions, outcome):
             await proc.wait()
 
 
-async def exercise(root, binary, dist, port, *, outcome):
+async def exercise(root, binary, dist, port, *, outcome, first):
     check(port not in (7002, 8001), "reserved port")
     async with ReplyHost(root, "alpha").listen() as left, ReplyHost(root, "beta").listen() as right:
         hosts = left, right
@@ -202,7 +209,7 @@ async def exercise(root, binary, dist, port, *, outcome):
             versions = [await h.latest(owner) for h in hosts]
             check(versions[0] != versions[1], "distinct versions on the same thread ID")
             check(await revisions(owner, state, views) == [0, 0], "fresh counters")
-            expected = await browser(dist, url, password, owner, hosts, views, versions, outcome)
+            expected = await browser(dist, url, password, owner, hosts, views, versions, outcome, first)
             check(await read_views(owner, expected) == expected, "independent device sees exact final scopes")
             counts = [v["revision"] for v in expected]
             check(await revisions(owner, state, expected) == counts, "only committed changes published")
@@ -216,4 +223,15 @@ async def exercise(root, binary, dist, port, *, outcome):
 
 
 if __name__ == "__main__":
-    main(__doc__, {name: partial(exercise, outcome=name) for name in ("saved", "newer", "removed", "failed")})
+    parser = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
+    parser.add_argument("--replay-orders", action="store_true")
+    options, remaining = parser.parse_known_args()
+    sys.argv[1:] = remaining
+    outcomes = ("saved", "newer", "removed", "failed")
+    orders = ("history", "control") if options.replay_orders else (None,)
+    cases = {
+        f"{name}-{first}" if first else name: partial(exercise, outcome=name, first=first)
+        for name in outcomes
+        for first in orders
+    }
+    main(__doc__, cases)

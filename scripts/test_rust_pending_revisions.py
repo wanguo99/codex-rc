@@ -286,7 +286,7 @@ class PendingHost(ConfirmHost):
         return await super().rpc(ws, method, params)
 
 
-async def uncertainty(t, *, rust):
+async def uncertainty(t):
     h = t.host
     item = question()
     item["id"] = 210
@@ -309,18 +309,21 @@ async def uncertainty(t, *, rust):
     check(not index["complete"] and hint["pendingUncertain"] and not hint["attached"], "no uncertainty")
     check(hint["pendingCount"] == 1 and not hint["pendingKeys"], "actionable held key")
     check(old["key"] not in str(index) and "private-question" not in str(index), "content disclosed")
-    unavailable = await t.client.get(t.interactions)
-    if rust:
-        error(unavailable, 503, "TARGET_READ_UNAVAILABLE", "temporarily unverifiable interaction")
-    else:
-        error(unavailable, 404, "HTTP_404", "Python reference at 100b6b2e")
-        print("INT-069 Python reference difference: temporary H091 returned 404, expected 503", flush=True)
-    check(old["key"] not in unavailable.text and "private-question" not in unavailable.text, "held contents")
+
+    async def unavailable():
+        response = await t.client.get(t.interactions)
+        error(response, 503, "TARGET_READ_UNAVAILABLE", "temporarily unverifiable interaction")
+        for private in (old["key"], old["contextVersion"], "private-question"):
+            check(private not in response.text, "held contents")
+
+    await unavailable()
     attempt = t.body(answers={"value": ["First"]}, contextVersion=old["contextVersion"])
     rejected = await t.client.post(t.interactions + "/" + old["key"] + "/responses", json=attempt)
     check(rejected.status_code == 200 and rejected.json()["state"] == "rejected", "unverified reply")
     check(len(h.responses) == count, "delivery despite quarantine")
     h.unreadable = False
+    # A usable thread/read alone cannot release the pending request from quarantine.
+    await unavailable()
     success(await t.client.post(t.base + "/scan"))
     check((await eventually(t.pending))["key"] == old["key"], "lost verified card")
     await h.resolved(item["id"])
@@ -350,7 +353,7 @@ async def run(root, binary, dist):
                     await consent(t)
                     await approvals(t)
                     await masked(t)
-                    await uncertainty(t, rust=binary is not None)
+                    await uncertainty(t)
     print("PASS", "Rust" if binary else "Python", "pending revisions and two-device receipts", flush=True)
 
 

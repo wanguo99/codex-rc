@@ -182,7 +182,13 @@ async def damaged_batches(t, peer, body, url, original):
     member = ("central_batch_members", "operation_id", op)
     receipt = ("central_operations", "operation_id", op)
     check(t.client.headers["X-RC-Device"] != peer.headers["X-RC-Device"], "independent batch reader")
+    actors = [batch, *(("central_operations", "operation_id", i["operationId"]) for i in body["items"])]
     for changes in (
+        # Equality alone cannot prove an actor when every row is blank.
+        *(
+            [(row, f"actor_device={blank}") for row in actors]
+            for blank in ("'  '", "char(9)", "char(28,29,30,31)")
+        ),
         # The other authorized device can read the receipt, but the standalone
         # unarchive it performed cannot supply this batch's original actor.
         [(receipt, "actor_device=(SELECT actor_device FROM central_operations WHERE action='unarchive')")],

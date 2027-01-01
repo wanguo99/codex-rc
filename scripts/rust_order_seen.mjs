@@ -7,7 +7,7 @@ import { engine, launchFixtureBrowser } from '../frontend/tests/fixture-browser.
 const input = createInterface({ input: process.stdin })
 const lines = input[Symbol.asyncIterator]()
 const receive = async () => JSON.parse((await lines.next()).value)
-const { origin, coordinator, password, views, thread, replies, versions, outcome } = await receive()
+const { origin, coordinator, password, views, thread, replies, versions, outcome, first } = await receive()
 assert.match(origin, /^https:\/\/127\.0\.0\.1:\d+$/)
 assert.match(coordinator.path, /^\/assets\/(?:sessionPreferences|SessionWorkspace)-[\w-]+\.js$/)
 const coordinatorUrl = origin + coordinator.path
@@ -49,6 +49,60 @@ async function list(page, ordered, mode, busy = false, seen = false) {
   )
 }
 
+// Only the second visit is gated. Forward each real GET through the existing
+// context route and keep the normal visibility and markSeen deadline running.
+async function orderedVisit(page, read) {
+  const path = base(beta) + '/threads/' + thread + '/'
+  const history = path + 'transcript?archived=false'
+  const control = path + 'control'
+  const reading = (url) => url.startsWith(path + 'reading?')
+  const matches = ({ href }) => href === history || href === control || reading(href)
+  const historyFirst = first === 'history'
+  const release = Promise.withResolvers()
+  const afterControl = Promise.withResolvers()
+  const requests = new Set()
+  const gate = async (route) => {
+    const request = route.request()
+    if (request.method() === 'GET') {
+      requests.add(request)
+      const url = request.url()
+      if (historyFirst && url === control) await release.promise
+      if (historyFirst ? reading(url) : url === history) await afterControl.promise
+    }
+    await route.fallback()
+  }
+  async function completed(url) {
+    const req = await page.waitForEvent('requestfinished', (r) => requests.has(r) && r.url() === url)
+    const response = await req.response()
+    assert.equal(response.status(), 200)
+    assert.notEqual(response.headers()['x-rc-stub'], 'true')
+  }
+  async function deliver() {
+    if (historyFirst) {
+      // H108 has arrived and the bookmark is in flight before we permit H086.
+      await Promise.all([
+        completed(history),
+        page.waitForRequest((r) => r.method() === 'GET' && reading(r.url())),
+      ])
+    }
+    const delivered = completed(control)
+    release.resolve()
+    await delivered
+    await page.evaluate(async () => {
+      for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame)
+    })
+    afterControl.resolve()
+  }
+  await page.route(matches, gate)
+  try {
+    await Promise.all([deliver(), read()])
+  } finally {
+    release.resolve()
+    afterControl.resolve()
+    await page.unroute(matches, gate)
+  }
+}
+
 // Count calls in the shipped JS without replacing markSeen or injecting a store into the page.
 // takePreciseCoverage resets the counters so the first visit cannot satisfy the second.
 async function readTwice(page, row) {
@@ -56,7 +110,7 @@ async function readTwice(page, row) {
   await cdp.send('Profiler.enable')
   await cdp.send('Profiler.startPreciseCoverage', { callCount: true, detailed: false })
   try {
-    for (let visit = 0; visit < 2; visit++) {
+    const read = async (visit) => {
       await cdp.send('Profiler.takePreciseCoverage')
       const [response] = await Promise.all([
         page.waitForResponse(base(beta) + '/threads/' + thread + '/transcript?archived=false'),
@@ -115,6 +169,10 @@ async function readTwice(page, row) {
         }
         await page.evaluate(() => new Promise(requestAnimationFrame))
       }
+    }
+    for (let visit = 0; visit < 2; visit++) {
+      if (visit === 1 && first) await orderedVisit(page, () => read(visit))
+      else await read(visit)
       await page.getByRole('button', { name: '返回会话列表', exact: true }).tap()
       await row.waitFor()
       await list(page, [beta, alpha], 'manual', true)

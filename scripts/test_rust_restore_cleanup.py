@@ -39,8 +39,9 @@ def authority(source):
                INSERT INTO native_interaction_claims VALUES('fixture','central','receipt',1);
                INSERT INTO central_operations(target_id,workspace_id,user_id,operation_id,thread_id,
                   action,fingerprint,state,created_at,updated_at,account_scope,actor_device,origin_epoch,executor_id)
-                  SELECT target_id,workspace_id,user_id,'id-'||state,'thread','archive','fixture',state,
-                         1,2,'account','device','epoch','executor'
+                  SELECT target_id,workspace_id,user_id,'id-'||state,'thread',
+                         CASE WHEN state='awaiting_confirmation' THEN 'interaction' ELSE 'archive' END,
+                         'fixture',state,1,2,'account','device','epoch','executor'
                     FROM target_grants CROSS JOIN (SELECT 'confirmed' AS state UNION ALL SELECT 'rejected'
                       UNION ALL SELECT 'unknown' UNION ALL SELECT 'submitting' UNION ALL SELECT 'awaiting_confirmation');"""
         )

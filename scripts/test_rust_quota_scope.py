@@ -66,8 +66,7 @@ async def check_scope(t, peer, admin, case):
 
     response = tasks[0].result()
     if case in ("disable", "logout", "expire"):
-        # Keep the pinned Python difference explicit. Rust must prioritize loss of login.
-        denied(response, signed_out if host.is_rust else unavailable)
+        denied(response, signed_out)
         denied(await peer.get(path), signed_out)
         if case != "disable":
             check(success(await t.client.get(path))["available"], "other device retains access")
@@ -90,8 +89,8 @@ async def check_scope(t, peer, admin, case):
     check(not host.responses and not host.unexpected, "unexpected native response")
     for method in ("turn/start", "turn/steer", "thread/resume", "thread/settings/update"):
         check(not host.calls(method), "unexpected native write")
-    label = "Python reference difference" if case == "disable" and not host.is_rust else "H064"
-    print(label, case, response.status_code, response.json()["code"], "native", count)
+    backend = "Rust" if host.is_rust else "Python"
+    print(backend, "H064", case, response.status_code, response.json()["code"], "native", count)
 
 
 if __name__ == "__main__":
