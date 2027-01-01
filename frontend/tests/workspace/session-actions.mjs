@@ -413,3 +413,37 @@ test('lifecycle: delete diagnostics only include verified unloaded side chats af
     assert.deepEqual(lifecycleWrites[0].body.savedSideChatIds, ['side-1', 'side-2'])
   })
 })
+
+test('interactions: a late catalog reorder preserves focus on the restored approval shortcut', async () => {
+  await withWorkspaceFixture(async (ctx) => {
+    const { page, updateAttention, sessionRow, interactionWrites } = ctx
+    page.setDefaultTimeout(6000)
+    updateAttention(false, undefined, false)
+    await loginWorkspace(ctx)
+    const quick = sessionRow('项目 B').locator('.quick-key')
+    const accept = page.getByRole('button', { name: '同意本次', exact: true })
+    // The pending index supplies the shortcut before the directory promotes its row.
+    const catalog = Promise.withResolvers()
+    await page.route(/\/targets\/west\/(active-)?threads(\?|$)/, async (route) => {
+      await catalog.promise
+      await route.fallback()
+    })
+    try {
+      updateAttention(true)
+      await accept.waitFor()
+      await page.keyboard.press('Escape')
+      await accept.waitFor({ state: 'detached' })
+      await quick.press('Enter')
+      await accept.waitFor()
+      await page.keyboard.press('Escape')
+      await accept.waitFor({ state: 'detached' })
+      assert.ok(await quick.evaluate((button) => button === document.activeElement))
+      assert.equal(await page.locator('.thread-entry:first-child .quick-key').count(), 0)
+    } finally {
+      catalog.resolve()
+    }
+    await page.locator('.thread-entry:first-child .quick-key').waitFor()
+    assert.ok(await quick.evaluate((button) => button === document.activeElement))
+    assert.deepEqual(interactionWrites, [])
+  })
+})
