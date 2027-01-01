@@ -5,9 +5,8 @@ import csv
 from pathlib import Path
 import re
 
-from batch import ROOT, git, read_pins, require
-from scripts.build.common import digest
-from verify_matrix import checked
+from batch import ROOT, git, require
+from review_origins import SCOPE, origins
 
 DOCS = ROOT / "docs"
 ISSUES = DOCS / "issues"
@@ -78,14 +77,34 @@ def additions(new):
         )
         _, batch, groups, branch, _, _, _, _, refs, state, risk = row
         require(
-            batch in ("018", "019", "020", "021", "022", "023")
-            and set(groups) <= set("BD" if batch in ("020", "021", "023") else "ABCD")
+            batch in SCOPE
+            and batch != "017"
+            and set(groups) <= set(SCOPE[batch])
             and groups == "".join(sorted(set(groups)))
-            and set(branch.split("|")) <= allowed,
+            and set(branch.split("|")) <= allowed
+            and len(set(branch.split("|"))) == len(branch.split("|")),
             "Wrong candidate or owner",
         )
-        require(risk in ("P1", "P2", "观察") and "关闭" not in state, "No new closure without review")
+        require(
+            risk in ("P1", "P2", "观察")
+            and state
+            in {
+                "专项待回归",
+                "已决策待整改",
+                "用例已修订",
+                "证据不足",
+                "保护性重读已观察",
+                "用例待修订",
+                "仍缺首败归因",
+                "首败待定位",
+                "经受控入口复现，直连待验",
+                "仍有差异",
+                "专项通过待完整回归",
+            },
+            "No new closure without review",
+        )
         sources = refs.split("|")
+        require(len(sources) == len(set(sources)), "Duplicate evidence for " + row[0])
         require(any(r.startswith(batch + "/") for r in sources), "Missing original batch")
         for ref in sources:
             require(re.fullmatch(r"0(?:18|19|20|21|22|23)/[a-zA-Z0-9-]+\.md", ref), "Invalid finding path")
@@ -94,14 +113,11 @@ def additions(new):
 
 
 def run():
-    pins = read_pins(ROOT / "integration/batches/018.json")
-    directory = DOCS / "acceptance/018"
-    matrix = checked(directory / "matrix.json")
-    require({name: branch["commit"] for name, branch in matrix["branches"].items()} == pins, "Mixed origins")
-    require(
-        checked(directory / "freeze.json") == {k: matrix[k] for k in ("versions", "batch", "snapshot")}
-        and digest(directory / "versions.json") == matrix["versions"],
-        "Changed freeze",
+    builds = {number: matrix for number, _, matrix in origins()}
+    matrix = builds["018"]
+    print(
+        "017–023 verified groups",
+        {number: "".join(sorted(data["groups"])) for number, data in builds.items()},
     )
     current = table(ISSUES / "recheck.tsv")
     original = table(ISSUES / "review.tsv")
