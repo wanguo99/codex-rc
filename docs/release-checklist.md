@@ -198,3 +198,13 @@ PYTHONPATH=backend .venv/bin/python -B scripts/soak-asgi.py --seconds 259200 --a
 - 从 GitHub 下载四个公开文件，核对签名、内外清单、提交和单文件。Linux x86_64 归档 SHA-256 为 `4c4fafe3dd92458cee50bc3473510148b39fca5013ca448737e716f6a3215e31`，程序 SHA-256 为 `4b1266e2c88b6b393cd5a8c5afb8c08bc0e7f4d418ed594de135d88e711ac8e6`。两种公开源码归档均与标签的 746 个文件内容及执行标记一致。复核 122 项第三方声明、81 份不同许可文本及 http_ece 许可副本，确认程序未打入 ImageMath。
 - 隔离首启、HTTPS/WSS、改密、从签名前序 v0.0.5-rc.1 升级和回退通过。另验证首发 v0.0.5 手动替换、回退及再次替换。Chromium、Firefox、WebKit 在旧 Service Worker 控制下刷新后保留登录及原主题，验证阶段顺序保存，三端公开包计划与目标专项共 48 项通过。尚未覆盖的实机和长稳项目仍以[发行说明](releases/v0.0.5.md)为准。
 - 只读检查确认 v0.0.5-rc.1 可发现匹配的签名包，首发 v0.0.5 不会自动更新至同版本。首发用户须备份后[手动升级](getting-started.md#单文件升级与回退)。v0.0.4 仍须离线迁移。
+
+## 2027-01-02 v0.0.6 正式发布
+
+[GitHub 正式版](https://github.com/wanguo99/codex-rc/releases/tag/v0.0.6)于北京时间 07:54:05 发布为 Latest，发行编号 `507041436`。带注释标签对象 `572731b4b3eeb029749e324b063dca872618e560` 指向 `09a38c5863e25d28d75f6d10c54980ab50c064bf`。沿用原版 Web、Python 后端和数据库 v25，未合入联调分支，未更新 7002。
+
+- [第一次标签构建](https://github.com/wanguo99/codex-rc/actions/runs/53207668037)指向仍标为 0.0.5 的 `2ab97024`，因缺少升级前序而停止，未生成发行包。修正版本和前序后，经所有者授权仅重建该标签。[主线 CI](https://github.com/wanguo99/codex-rc/actions/runs/53208940751)及[正式发行的构建、归档和签名](https://github.com/wanguo99/codex-rc/actions/runs/53214779852)均通过。匿名下载的源码包与 Git 树中 1,167 个文件逐项一致。
+- 本地同提交完整打包通过。工作台分域 478/478，操作测试 74/74，主题偏好与多标签会话回归在 Chromium、Firefox、WebKit 通过。开发和打包环境各发现 1,055 项 Python 测试，均为零失败、10 项条件跳过。宿主机补跑隔离 tmux 时首次因套接字路径过长失败，缩短测试目录后原有 4 项全过。余下 9 项需要 Windows。
+- 匿名下载四个公开资产，核对 GitHub 摘要、Ed25519 签名、归档内外校验清单和程序内嵌身份。公开 Linux x86_64 归档为 50,213,204 字节，SHA-256 为 `165092a9c45a277ef787107a94dc1445a1025eb92c9c33990e9774011cef3160`。程序 SHA-256 为 `b912baf5cd8a5dc493e03ab7149a62068f032f1268f8b62b2eb55d52fe37dd7b`，与本地验收程序逐字节一致。本地归档与公开归档解包后仅 `evidence.json` 的 `coldRunSeconds` 和相应的 `SHA256SUMS` 有差异。
+- 以公开的 v0.0.5 重新发布版（`389eb62cfdd31603feb6a85b0cfb4e10a73ed65f`）核对更新签名、前序和数据库版本。用两版公开程序在隔离环境验证首次启动、HTTPS/WSS、改密、升级及回退，均通过。首发 v0.0.5 仍需按[发行说明](releases/v0.0.6.md)手动更新。
+- npm 在线审计零告警。Python 审计仍报告 Pillow 13.0.0 的 CVE-2026-137940，已核验公开程序及内嵌 Python 模块均不含 `ImageMath` 和 `_imagingmath`。[临时例外](security-review.md#2026-12-27-图片依赖复核)到 2027-01-15 UTC，若修复提前可用须提前复核。真实审批、Windows 目标、移动真机完整流程、人工无障碍、独立安全复核和 24/72 小时长稳仍单独待验。
