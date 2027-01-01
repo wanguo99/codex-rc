@@ -385,3 +385,5 @@ IT473.03.L	INT-049 原排序冲突五秒已读 定位	023	pending	同一 Web 的
 IT473.03.R	INT-049 原排序冲突五秒已读 复验	023	completed	暂扣真实 409 时两次核明可见性，冲突前后浏览器已读均为零，正常保存仅一次	../acceptance/023/order-seen.md
 IT486.395.L	INT-095 新拒绝和连接额度对照 定位	023	completed	2da325d3 增加限额拒绝、保留余量及 H075 清除检查，非产品变更	../acceptance/023/import-delta.md
 IT486.395.R	INT-095 新拒绝和连接额度对照 复验	023	completed	同一 023 D 三项均通过，第 5 次无新增认证，保留旧脚本超时	../acceptance/023/import-delta.md
+IT473.04.L	INT-049 诊断首错负例 定位	023	completed	遮挡已发生的单次调试计数，保留真实服务和 5 秒等待	../acceptance/023/seen-delta.md
+IT473.04.R	INT-049 诊断首错负例 复验	023	completed	新诊断按期报超时，执行及内层退出 1。旧原件未被覆盖，非产品复现	../acceptance/023/seen-delta.md
