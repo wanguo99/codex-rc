@@ -1,12 +1,10 @@
-"""F24-103. Offline receipt, contract drift and failure-artifact regressions."""
+"""F24-103. Offline checks, contract drift and failure-artifact regressions."""
 
 from contextlib import redirect_stdout
-from datetime import UTC, datetime
 import io
 import json
 import os
 from pathlib import Path
-import runpy
 import shlex
 import shutil
 import subprocess
@@ -24,8 +22,6 @@ from scripts import rust_quality as quality
 from scripts.build import frontend, testing
 
 COMMIT = "9" * 40
-NOW = datetime(2026, 12, 29, tzinfo=UTC)
-POLICY = runpy.run_path(str(quality.ROOT / "scripts/audit-dependencies.py"))
 CONFIGS = quality.ROOT / "configs/build"
 A = "config-origin-backend-origin-frontend"
 C = "config-rust-backend-origin-frontend"
@@ -210,8 +206,6 @@ class PrivateTest(unittest.TestCase):
                 npm_config_offline="true",
                 npm_config_update_notifier="false",
                 NODE_DISABLE_COMPILE_CACHE="1",
-                RUST_QUALITY_AUDIT="",
-                RUST_QUALITY_AUDIT_SHA256="",
             )
         )
 
@@ -227,10 +221,7 @@ class PrivateTest(unittest.TestCase):
             testing.web(task, work)
         expected = [call.python(task, work, tests=True), call.npm(task, work, "/work/src/frontend")]
         self.assertEqual(deps.mock_calls, [*expected, call.browsers(task, work, "frontend")])
-        if profile == A:
-            audit.assert_called_once_with(task, work, "npm --prefix frontend audit --omit=dev")
-        else:
-            audit.assert_not_called()
+        audit.assert_called_once_with(task, work, "npm --prefix frontend audit --omit=dev")
         env = run.call_args.kwargs["env"]
         run.assert_called_once_with(task, work, "bash scripts/build/web-tests.sh", label="browser", env=env)
         backend = "backend" if profile == A else "rust-backend"
@@ -446,16 +437,11 @@ class DevtoolTests(PrivateTest):
                             run.call_args.args[2], "python -B scripts/export-rust-schema.py --check"
                         )
 
-    def test_backend_jobs_keep_live_and_offline_audits_separate(self):
+    def test_backend_jobs_run_live_audit_and_keep_build_steps_offline(self):
         def record(task, work, command, *, label, **options):
             self.assertFalse(options.get("network"))
             self.assertNotIn(label, commands)
             commands[label] = command.splitlines()
-            if label == "trusted-audit":
-                testing.write(
-                    work / "result/audit.json", {"audit": {"python": "incomplete", "npm": "incomplete"}}
-                )
-                raise subprocess.CalledProcessError(2, command)
 
         for profile in (A, C):
             commands = {}
@@ -479,13 +465,9 @@ class DevtoolTests(PrivateTest):
                     testing.write(
                         task.output / "build/builder-backend/image.json", task.record(image="fixture")
                     )
-                    with self.assertRaises(testing.IncompleteAudit) as result:
-                        testing.server(task, work)
-                    self.assertEqual(result.exception.code, 2)
-                    audit.assert_not_called()
-                    self.assertEqual(
-                        list(commands), ["cargo-test", "quality", "python-test", "trusted-audit"]
-                    )
+                    testing.server(task, work)
+                    audit.assert_called_once_with(task, work, "python -B scripts/audit-dependencies.py")
+                    self.assertEqual(list(commands), ["cargo-test", "quality", "python-test"])
                     self.assertEqual(commands["quality"], ["python -B scripts/test_rust_quality.py"])
                     self.assertEqual(
                         commands["cargo-test"],
@@ -496,7 +478,6 @@ class DevtoolTests(PrivateTest):
                             "cargo test --frozen",
                         ],
                     )
-                    self.assertEqual(commands["trusted-audit"], ["python -B scripts/build/audit_receipt.py"])
                 self.assertEqual(
                     commands["python-test"],
                     [
@@ -505,121 +486,6 @@ class DevtoolTests(PrivateTest):
                         "python -B -W error -m scripts.build.python_tests",
                     ],
                 )
-
-
-class ReceiptTests(PrivateTest):
-    def setUp(self):
-        super().setUp()
-        self.file = self.root / "audit.json"
-        self.locks = {"python": "1" * 64, "npm": "2" * 64}
-        self.runtime = {("pillow", "13.0.0"), ("fixture", "1")}
-        self.packages = {"": {}, "node_modules/vue": {}, "node_modules/builder": {"dev": True}}
-        self.dep = {"name": "pillow", "version": "13.0.0", "vulns": []}
-        self.npm = {
-            "auditReportVersion": 2,
-            "vulnerabilities": {},
-            "metadata": {
-                "dependencies": {
-                    "total": 2,
-                    "dev": 1,
-                    "prod": 2,
-                    "optional": 0,
-                    "peer": 0,
-                    "peerOptional": 0,
-                },
-                "vulnerabilities": dict.fromkeys(("info", "low", "moderate", "high", "critical", "total"), 0),
-            },
-        }
-        self.record = {
-            "format": 1,
-            "commit": COMMIT,
-            "auditedAt": "2026-12-28T10:00:00Z",
-            "python": {
-                "lockSha256": self.locks["python"],
-                "exitCode": 0,
-                "report": {"dependencies": [self.dep, {"name": "fixture", "version": "1", "vulns": []}]},
-            },
-            "npm": {"lockSha256": self.locks["npm"], "exitCode": 0, "omit": ["dev"], "report": self.npm},
-        }
-
-    def receipt(self, *, body=None, digest=None, now=NOW):
-        body = json.dumps(self.record).encode() if body is None else body
-        self.file.write_bytes(body)
-        return quality.audit_receipt(
-            self.file,
-            quality.sha(body) if digest is None else digest,
-            COMMIT,
-            self.locks,
-            POLICY,
-            self.runtime,
-            self.packages,
-            now,
-        )
-
-    def test_valid_uses_main_policy_and_production_npm_counts(self):
-        result = self.receipt()
-        self.assertEqual((result["python"], result["npm"]), ("passed", "passed"))
-        self.assertEqual(result["sha256"], quality.sha(self.file.read_bytes()))
-
-    def test_missing_untrusted_wrong_commit_ambiguous_stale_and_future(self):
-        self.assertEqual(
-            quality.audit_receipt(
-                self.file, "", COMMIT, self.locks, POLICY, self.runtime, self.packages, NOW
-            )["python"],
-            "incomplete",
-        )
-        for options in [
-            {"digest": ""},
-            {"digest": "0" * 64},
-            {"body": b"malformed"},
-            {"body": b'{"format":1,"format":2}'},
-            {"body": json.dumps(self.record | {"commit": "a" * 40}).encode()},
-            {"body": json.dumps(self.record | {"auditedAt": "2027-01-10T00:00:00Z"}).encode()},
-        ]:
-            with self.subTest(options=options):
-                result = self.receipt(**options)
-                self.assertEqual((result["python"], result["npm"]), ("incomplete", "incomplete"))
-        self.record["npm"]["lockSha256"] = "0" * 64
-        self.assertEqual(self.receipt()["npm"], "incomplete")
-        del self.record["python"]["report"]
-        self.assertEqual(self.receipt()["python"], "incomplete")
-        del self.record["python"]
-        self.assertEqual(self.receipt()["python"], "incomplete")
-
-    def test_incomplete_or_contradictory_accepted_digest_is_not_success(self):
-        with patch.dict(self.record["python"]["report"], error="unavailable"):
-            self.assertEqual(self.receipt()["python"], "failed")
-        for change in ({"version": "99"}, {"skip_reason": "offline"}, {"vulns": None}):
-            with self.subTest(change=change), patch.dict(self.dep, change):
-                self.assertEqual(self.receipt()["python"], "failed")
-        self.record["python"]["report"]["dependencies"].pop()
-        self.assertEqual(self.receipt()["python"], "failed")
-        self.record["npm"]["exitCode"] = False
-        self.assertEqual(self.receipt()["npm"], "failed")
-
-    def test_limited_python_exception_rechecked_at_review_time(self):
-        finding = {"id": "CVE-2026-137940", "fix_versions": []}
-        self.dep["vulns"].append(finding)
-        self.assertEqual(self.receipt()["python"], "failed")
-        self.record["python"]["exitCode"] = 1
-        self.assertEqual(self.receipt()["python"], "passed")
-        self.assertIn("::warning::Pillow", self.stdout.getvalue())
-        self.assertEqual(self.receipt(now=datetime(2027, 1, 15, tzinfo=UTC))["python"], "failed")
-        finding["fix_versions"].append("13.1.0")
-        self.assertEqual(self.receipt()["python"], "failed")
-
-    def test_npm_wrong_scope_counts_findings_and_exit_code(self):
-        for target, change in (
-            (self.record["npm"], {"omit": []}),
-            (self.record["npm"], {"exitCode": 1}),
-            (self.npm, {"auditReportVersion": 1}),
-            (self.npm, {"error": "unavailable"}),
-            (self.npm, {"vulnerabilities": {"vue": {}}}),
-            (self.npm["metadata"]["dependencies"], {"prod": 0}),
-            (self.npm["metadata"]["vulnerabilities"], {"critical": 1}),
-        ):
-            with self.subTest(change=change), patch.dict(target, change):
-                self.assertEqual(self.receipt()["npm"], "failed")
 
 
 class PythonRunnerTests(PrivateTest):
@@ -891,7 +757,7 @@ class PipelineTests(PrivateTest):
         self.assertFalse(self.job.run("absent", (self.root / "missing",)))
         self.assertEqual(self.job.finish(), 1)
 
-    def exercise(self, audits=None, fail=None):
+    def exercise(self, fail=None):
         commands = {}
 
         def run(name, args, **kwargs):
@@ -907,18 +773,15 @@ class PipelineTests(PrivateTest):
             patch.object(self.job, "run", run),
             patch.object(quality, "python_inventory"),
             patch.object(quality, "npm_inventory"),
-            patch.object(
-                quality, "audit_receipt", return_value=audits or {"python": "incomplete", "npm": "incomplete"}
-            ),
         ):
             self.job.execute()
         status = self.job.finish()
         report = json.loads((self.out / "quality.json").read_bytes())
         return status, report, commands
 
-    def test_missing_receipts_continue_every_offline_job_but_do_not_turn_green(self):
+    def test_all_offline_jobs_are_required(self):
         status, report, commands = self.exercise()
-        self.assertEqual((status, report["status"], report["offline"]), (2, "incomplete", "passed"))
+        self.assertEqual((status, report["status"], report["offline"]), (0, "passed", "passed"))
         self.assertEqual(set(commands), quality.REQUIRED)
         self.assertEqual(commands["api-generate"], (*quality.NPM, "api:generate"))
         self.assertIn("--offline", commands["npm-ci"])
@@ -945,11 +808,6 @@ class PipelineTests(PrivateTest):
             self.assertNotIn("audit", args)
             self.assertNotIn("pip_audit", args)
             self.assertNotIn("scripts/container-build-rust.sh", args)
-
-    def test_verified_audit_failure_blocks_work(self):
-        code, report, commands = self.exercise({"python": "passed", "npm": "failed"})
-        self.assertEqual((code, report["offline"]), (1, "blocked"))
-        self.assertEqual(set(commands), {"builder-locks"})
 
     def test_dependency_failure_precedes_tests(self):
         code, report, commands = self.exercise(fail="npm-ci")
@@ -980,13 +838,13 @@ class PipelineTests(PrivateTest):
             self.assertNotIn(name, commands)
             self.assertIn(name, report["blocked"])
 
-    def test_browser_failure_has_priority_over_missing_receipts(self):
+    def test_browser_failure_fails_even_if_other_jobs_pass(self):
         code, report, commands = self.exercise(fail="operations")
         self.assertEqual((code, report["offline"]), (1, "failed"))
         self.assertIn("workspace-domains", commands)
 
-    def test_complete_report_requires_both_audits_and_all_jobs(self):
-        code, report, _ = self.exercise({"python": "passed", "npm": "passed"})
+    def test_completed_report_cannot_be_overwritten(self):
+        code, report, _ = self.exercise()
         self.assertEqual((code, report["status"], report["blocked"]), (0, "passed", []))
         with self.assertRaises(FileExistsError):
             self.job.finish()

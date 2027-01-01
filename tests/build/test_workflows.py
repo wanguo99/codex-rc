@@ -77,19 +77,16 @@ class WorkflowTests(unittest.TestCase):
         self.assertLess(
             CI.index("Verify the pinned Devtool binary"), CI.index("Run checks in the Linux builder")
         )
-        rust_tasks = ["test-framework", "test-contract", "test-integration", "test-frontend"]
         for backend in ("origin", "rust"):
             for variant, web in (("origin", "frontend"), ("rust", "rust-frontend")):
                 with self.subTest(backend=backend, web=web):
                     profile = f"config-{backend}-backend-{variant}-frontend"
-                    tasks = ["test"] if backend == "origin" else rust_tasks
-                    expected = [f"build {task} -b {profile}" for task in tasks]
+                    expected = [f"build test -b {profile}"]
                     log = self.shell(command, WEB=web, BACKEND=backend, FAIL_TASK="")
                     self.assertEqual(log.splitlines(), expected)
                     self.assertTrue((ROOT / f"configs/build/{profile}.toml").is_file())
-                    for index, task in enumerate(tasks):
-                        log = self.shell(command, WEB=web, BACKEND=backend, FAIL_TASK=task, ok=False)
-                        self.assertEqual(log.splitlines(), expected[: index + 1])
+                    log = self.shell(command, WEB=web, BACKEND=backend, FAIL_TASK="test", ok=False)
+                    self.assertEqual(log.splitlines(), expected)
         for backend, web in (("origin", "unknown"), ("rust", "unknown"), ("unknown", "frontend")):
             self.assertEqual(self.shell(command, BACKEND=backend, WEB=web, ok=False), "")
 

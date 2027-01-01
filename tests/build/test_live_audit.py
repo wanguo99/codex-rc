@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from scripts.build.artifacts import IncompleteAudit
+from scripts.build.artifacts import IncompleteAudit, receipt
 from scripts.build.common import read
 from scripts.build.testing import online
 
@@ -71,3 +71,14 @@ class LiveTests(unittest.TestCase):
                 online(self.task, self.work, self.command)
             self.assertEqual(run.call_count, 3)
         self.assertEqual(read(self.report), dict(scanner="npm", attempts=3, status="unavailable"))
+
+    def test_only_explicit_incomplete_evidence_records_incomplete(self):
+        for status, error in (
+            ("incomplete", IncompleteAudit()),
+            ("failed", subprocess.CalledProcessError(2, [])),
+        ):
+            task = SimpleNamespace(reports=self.work, name=status, record=lambda **x: x)
+            with self.assertRaises(type(error)), receipt(task):
+                raise error
+            record = read(self.work / (status + ".json"))
+            self.assertEqual((record["status"], record["exitCode"]), (status, 2))

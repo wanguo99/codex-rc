@@ -43,15 +43,10 @@ jobs:
           case "$BACKEND:$WEB" in
             origin:frontend) exec ./devtool build test -b config-origin-backend-origin-frontend ;;
             origin:rust-frontend) exec ./devtool build test -b config-origin-backend-rust-frontend ;;
-            rust:frontend) profile=config-rust-backend-origin-frontend ;;
-            rust:rust-frontend) profile=config-rust-backend-rust-frontend ;;
+            rust:frontend) exec ./devtool build test -b config-rust-backend-origin-frontend ;;
+            rust:rust-frontend) exec ./devtool build test -b config-rust-backend-rust-frontend ;;
             *) echo "Unknown backend or Web directory" >&2; exit 2 ;;
           esac
-          # Rust test-backend needs a separately attested audit. Full test and
-          # package still require it. Exercise the independent tasks in CI.
-          for task in test-framework test-contract test-integration test-frontend; do
-            ./devtool build "$task" -b "$profile"
-          done
       - name: Record failed frontend tests
         if: failure() && steps.checks.outputs.failed != '' && steps.checks.outputs.failed != 'browser'
         shell: bash

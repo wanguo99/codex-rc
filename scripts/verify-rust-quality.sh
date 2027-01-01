@@ -2,8 +2,6 @@
 # F24-103. Host-side companion to the Rust test mode. Never enter the builder recursively.
 # Usage: bash scripts/verify-rust-quality.sh [full-HEAD-id]
 # To keep logs, set RUST_QUALITY_OUT to a new directory outside the source tree.
-# Optional RUST_QUALITY_AUDIT and RUST_QUALITY_AUDIT_SHA256 refer to an existing
-# trusted receipt and its independently supplied digest. See rust_quality.py.
 set -euo pipefail
 umask 077
 cd "$(dirname "$0")/.."
@@ -39,13 +37,6 @@ base=$(tar -xOf "$work/input/source.tar" scripts/check-api-compat.py |
 [[ $base =~ ^[a-f0-9]{40}$ ]] || { echo 'Missing API compatibility baseline.' >&2; exit 1; }
 git rev-parse "$base^{commit}" "$base^{tree}" "$base:docs" "$base:docs/api-v2.json" |
   git pack-objects --stdout > "$work/input/baseline.pack"
-if [[ -n ${RUST_QUALITY_AUDIT:-} && -f $RUST_QUALITY_AUDIT && ! -L $RUST_QUALITY_AUDIT ]]; then
-  if cp -- "$RUST_QUALITY_AUDIT" "$work/receipt"; then
-    mv -- "$work/receipt" "$work/input/audit.json"
-  else
-    echo '::warning::Audit receipt unavailable. Continuing offline checks.' >&2
-  fi
-fi
 printf 'root:x:0:0:root:/root:/bin/bash\nbuilder:x:%s:%s:builder:/work/home:/bin/bash\nnobody:x:65534:65534::/:/bin/false\n' \
   "$(id -u)" "$(id -g)" > "$work/input/passwd"
 
@@ -79,7 +70,7 @@ docker run --rm --pull never --network none --read-only --platform linux/amd64 \
   -e npm_config_cache=/work/npm -e npm_config_offline=true -e npm_config_audit=false -e npm_config_fund=false \
   -e npm_config_update_notifier=false -e CARGO_HOME=/work/cargo -e CARGO_NET_OFFLINE=true \
   -e GIT_CONFIG_NOSYSTEM=1 -e GIT_CONFIG_GLOBAL=/dev/null -e GIT_ALLOW_PROTOCOL=file \
-  -e RUST_QUALITY_AUDIT_SHA256="${RUST_QUALITY_AUDIT_SHA256:-}" "$image" bash -euc '
+  "$image" bash -euc '
     umask 077
     mkdir home t cache src
     tar -xf /input/source.tar -C src

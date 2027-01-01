@@ -17,12 +17,8 @@ if [[ $mode != prepare ]]; then
   git diff --quiet "$sha" -- && git diff --cached --quiet "$sha" -- ||
     { echo 'Commit tracked changes before building.' >&2; exit 1; }
 fi
-# Stop immediately on any verified audit failure. Incomplete receipts leave a
-# distinct exit code even if every independent offline test subsequently passes.
-quality=0
 if [[ $mode == test ]]; then
-  bash scripts/verify-rust-quality.sh "$sha" || quality=$?
-  if [[ $quality != 0 && $quality != 2 ]]; then exit "$quality"; fi
+  bash scripts/verify-rust-quality.sh "$sha"
   [[ $(git rev-parse --verify HEAD) == "$sha" ]] || { echo 'Test source changed.' >&2; exit 1; }
 fi
 base=""
@@ -209,7 +205,7 @@ docker run "${opts[@]}" --network none -e CARGO_NET_OFFLINE=true -e npm_config_o
     python -IB scripts/rust_linux_candidate.py "${archive[@]}" --verify
   fi
 '
-if [[ $mode == test ]]; then exit "$quality"; fi
+if [[ $mode == test ]]; then exit 0; fi
 if [[ $mode == dev ]]; then echo "Output: rust/target/debug/codex-rc"; exit 0; fi
 mkdir -p "$(dirname "$out")"
 mv -T --no-clobber -- "$work/out" "$out"

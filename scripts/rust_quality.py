@@ -1,19 +1,8 @@
-"""F24-103. Run only through verify-rust-quality.sh in the offline build image.
+"""F24-103. Offline build and regression checks for verify-rust-quality.sh."""
 
-The optional receipt is a UTF-8 JSON object with format=1, commit, auditedAt
-(ISO UTC), and python/npm records. Each record contains lockSha256, exitCode
-and report (the original pip-audit or npm audit JSON object). npm also requires
-omit=["dev"]. The trusted SHA-256 comes from the caller, independently of this
-file. No dependency scanner is started here. Exit 2 means that offline checks
-passed but audit evidence is incomplete. Exit 1 means a failed gate.
-"""
-
-from contextlib import redirect_stderr
-from datetime import UTC, datetime
 import hashlib
 from importlib import metadata
 from importlib.util import find_spec
-import io
 import json
 import os
 from pathlib import Path
@@ -117,23 +106,13 @@ def python_inventory(root, policy):
             item = (canonicalize_name(dep.name), pin.version)
             if name == "requirements.txt":
                 require(item in runtime, "Runtime dependency outside lock")
-            # The optional receipt covers pip-audit output, never its installation.
+            # The live scanner is installed by the Devtool test job, outside this offline image.
             if item[0] != "pip-audit":
                 wanted.append(item)
     for name, version in wanted:
         require(metadata.version(name) == version, f"Installed Python version mismatch for {name}")
     require(sqlite3.sqlite_version == "3.54.1", "Unexpected SQLite runtime")
     return runtime
-
-
-def npm_counts(packages):
-    # npm audit v2 counts the full virtual tree, including the root in prod
-    # and excluding it from total. The omit policy belongs to the scan request.
-    flags = ("dev", "optional", "peer", "peerOptional")
-    result = {flag: sum(bool(p.get(flag)) for p in packages.values()) for flag in flags}
-    result["total"] = len(packages) - 1
-    result["prod"] = sum(not any(p.get(flag) for flag in flags) for p in packages.values())
-    return result
 
 
 def npm_inventory(root):
@@ -147,25 +126,6 @@ def npm_inventory(root):
     for name, version in (pkg["dependencies"] | pkg["devDependencies"]).items():
         require(packages["node_modules/" + name]["version"] == version, f"npm version mismatch for {name}")
     return packages
-
-
-def verify_npm(entry, packages):
-    report = entry["report"]
-    require(entry["omit"] == ["dev"], "Expected a production npm audit")
-    require(report["auditReportVersion"] == 2 and "error" not in report, "Unexpected npm audit report")
-    counts = report["metadata"]["dependencies"]
-    require(
-        counts == npm_counts(packages) and all(type(n) is int for n in counts.values()),
-        "Incomplete npm dependency counts",
-    )
-    findings = report["metadata"]["vulnerabilities"]
-    require(
-        entry["exitCode"] == 0
-        and report["vulnerabilities"] == {}
-        and set(findings) == {"info", "low", "moderate", "high", "critical", "total"}
-        and all(type(n) is int and n == 0 for n in findings.values()),
-        "npm dependency audit failed",
-    )
 
 
 def unique_object(pairs):
@@ -215,53 +175,6 @@ def check_python_report(path):
     )
 
 
-def audit_receipt(path, trusted, commit, locks, policy, runtime, packages, now):
-    result = {"python": "incomplete", "npm": "incomplete"}
-    try:
-        if not path.is_file() or path.is_symlink() or not re.fullmatch("[a-f0-9]{64}", trusted):
-            return result
-        data = path.read_bytes()
-        require(sha(data) == trusted, "Receipt digest mismatch")
-        receipt = json.loads(data, object_pairs_hook=unique_object)
-        require(
-            type(receipt["format"]) is int and receipt["format"] == 1 and receipt["commit"] == commit,
-            "Unrelated audit receipt",
-        )
-        stamp = datetime.fromisoformat(receipt["auditedAt"])
-        require(stamp.tzinfo == UTC and stamp <= now, "Invalid audit time")
-    except (OSError, KeyError, TypeError, ValueError):
-        return result
-    result.update(auditedAt=receipt["auditedAt"], sha256=trusted)
-    for kind in ("python", "npm"):
-        entry = receipt.get(kind)
-        if (
-            not isinstance(entry, dict)
-            or entry.get("lockSha256") != locks[kind]
-            or "report" not in entry
-            or "exitCode" not in entry
-        ):
-            continue
-        try:
-            require(type(entry["exitCode"]) is int, "Invalid audit exit code")
-            if kind == "python":
-                require("error" not in entry["report"], "Failed Python scan")
-                proc = subprocess.CompletedProcess([], entry["exitCode"], json.dumps(entry["report"]))
-                with redirect_stderr(io.StringIO()) as warnings:
-                    policy["verify"](proc, runtime, now.date())
-                if warnings.getvalue():
-                    result["warning"] = "Pillow 13.0.0 CVE-2026-137940"
-                    print(
-                        f"::warning::{result['warning']} (Python exception until {policy['REVIEW_BY']} UTC)"
-                    )
-            else:
-                verify_npm(entry, packages)
-        except (AttributeError, KeyError, TypeError, ValueError):
-            result[kind] = "failed"
-        else:
-            result[kind] = "passed"
-    return result
-
-
 def annotate(group, log):
     """Emit only the group, test title and fixture location in CI annotations."""
     failed = None
@@ -289,7 +202,6 @@ class Quality:
         self.out = out
         self.commit = commit
         self.steps = {}
-        self.audits = {"python": "incomplete", "npm": "incomplete"}
         self.locks = {}
 
     def run(self, name, args, *, cwd=None, env=None, timeout=900, verify=None):
@@ -413,27 +325,8 @@ class Quality:
         if not self.run("builder-locks", ("sha256sum", "-c", "/opt/rc-locks")):
             return
         policy = runpy.run_path(str(self.root / "scripts/audit-dependencies.py"))
-        runtime = python_inventory(self.root, policy)
-        packages = npm_inventory(self.root)
-        self.audits = audit_receipt(
-            Path("/input/audit.json"),
-            os.environ.get("RUST_QUALITY_AUDIT_SHA256", ""),
-            self.commit,
-            self.locks,
-            policy,
-            runtime,
-            packages,
-            datetime.now(UTC),
-        )
-        print(
-            f"Dependency audits python={self.audits['python']} npm-production={self.audits['npm']}",
-            flush=True,
-        )
-        if "failed" in (self.audits["python"], self.audits["npm"]):
-            print("::error::Dependency audit failed. Subsequent checks blocked.", flush=True)
-            return
-        if "incomplete" in (self.audits["python"], self.audits["npm"]):
-            print("::warning::Dependency audit incomplete. Continuing offline checks.", flush=True)
+        python_inventory(self.root, policy)
+        npm_inventory(self.root)
         for name, cmd in (
             ("python-lock", (*PYTHON, "-m", "pip", "check")),
             (
@@ -464,16 +357,14 @@ class Quality:
 
     def finish(self, error=None):
         failures = [key for key, record in self.steps.items() if record["exitCode"]]
-        states = (self.audits["python"], self.audits["npm"])
         blocked = sorted(REQUIRED - self.steps.keys())
         offline = "failed" if failures or error else "blocked" if blocked else "passed"
-        code = 1 if offline != "passed" or "failed" in states else 2 if "incomplete" in states else 0
+        code = int(offline != "passed")
         summary = {
             "commit": self.commit,
             "locks": self.locks,
-            "audits": self.audits,
             "offline": offline,
-            "status": ("passed", "failed", "incomplete")[code],
+            "status": "failed" if code else "passed",
             "failed": failures,
             "error": error,
             "blocked": blocked,
