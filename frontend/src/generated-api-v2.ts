@@ -391,7 +391,11 @@ export interface paths {
       path?: never
       cookie?: never
     }
-    /** Diagnostics */
+    /**
+     * Diagnostics
+     * @description Withhold account-specific counts if a newer identity check is inconclusive or the
+     *     account or connection changes before delivery. Unknown is not zero.
+     */
     get: operations['diagnostics_api_v2_diagnostics_get']
     put?: never
     post?: never
@@ -728,7 +732,12 @@ export interface paths {
     }
     get?: never
     put?: never
-    /** Batch */
+    /**
+     * Batch
+     * @description Only interaction replies can await confirmation. A batch receipt must identify its
+     *     original device and consistent members. Unverifiable replays return 404 without
+     *     redispatch.
+     */
     post: operations['batch_api_v2_targets__target_id__batch_post']
     delete?: never
     options?: never
@@ -743,7 +752,11 @@ export interface paths {
       path?: never
       cookie?: never
     }
-    /** Batch Record */
+    /**
+     * Batch Record
+     * @description A currently authorized device may inspect the original batch. Missing or inconsistent
+     *     evidence, including an invalid device or an item awaiting confirmation, returns 404.
+     */
     get: operations['batch_record_api_v2_targets__target_id__batches__batch_id__get']
     put?: never
     post?: never
@@ -881,7 +894,11 @@ export interface paths {
       path?: never
       cookie?: never
     }
-    /** Limits */
+    /**
+     * Limits
+     * @description An invalidated Web session takes precedence over a failed target read (401). A valid
+     *     session may still receive a target rejection or temporary failure.
+     */
     get: operations['limits_api_v2_targets__target_id__limits_get']
     put?: never
     post?: never
@@ -1295,7 +1312,11 @@ export interface paths {
       path?: never
       cookie?: never
     }
-    /** Interactions */
+    /**
+     * Interactions
+     * @description Temporary loss of verified request details returns 503 TARGET_READ_UNAVAILABLE
+     *     without answer versions. A confirmed missing thread returns 404.
+     */
     get: operations['interactions_api_v2_targets__target_id__threads__thread_id__interactions_get']
     put?: never
     post?: never
@@ -1451,7 +1472,11 @@ export interface paths {
     }
     get?: never
     put?: never
-    /** Upload Project File */
+    /**
+     * Upload Project File
+     * @description Loss of target authorization during transfer returns 403. Stop the queue and reselect
+     *     after verification. An unconfirmed transfer must not be replayed automatically.
+     */
     post: operations['upload_project_file_api_v2_targets__target_id__threads__thread_id__project_files_post']
     delete?: never
     options?: never

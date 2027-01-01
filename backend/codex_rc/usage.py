@@ -26,6 +26,7 @@ class Usage:
     def __init__(self, manager: SessionManager):
         self.manager = manager
         self._identity_request = 0
+        self._latest_identity: tuple[int, str, NativeIdentity | None] | None = None
         self._verified_account: tuple[str, tuple[str, str], int] | None = None
         self.cache: dict[str, tuple[str, float, dict | NativeIdentity | None]] = {}
         self.lock = asyncio.Lock()
@@ -436,12 +437,26 @@ class Usage:
         if isinstance(identity, tuple):
             self._verified_account = (epoch, identity, sequence)
 
-    async def account_identity(self, *, fresh=False, allow_accountless=False):
-        async def fetch():
-            return await self.read_identity(
-                self.manager.ensure_connected(), fresh=fresh, allow_accountless=True
-            )
+    def latest_identity(self) -> NativeIdentity | None:
+        """Only for invalidating earlier evidence, never for authorizing a new read."""
+        latest = self._latest_identity
+        return latest[2] if latest and latest[1] == self.manager.epoch else None
 
+    async def probe_identity(self, epoch, probe, *, fresh, rpc=None):
+        """A recovery check may use its own RPC before the manager is online."""
+        identity = None
+        try:
+            if rpc is None:
+                rpc = self.manager.ensure_connected()
+            identity = await self.read_identity(rpc, fresh=fresh, allow_accountless=True)
+            return identity
+        finally:
+            # An inconclusive probe invalidates older diagnoses without
+            # retiring the connection or changing the pinned account.
+            if not self._latest_identity or probe > self._latest_identity[0]:
+                self._latest_identity = (probe, epoch, identity)
+
+    async def account_identity(self, *, fresh=False, allow_accountless=False):
         # Never reuse a prior probe for write admission or receipt disclosure.
         # Regular readers may use the per-connection cache as before.
         key = "operation-account-identity" if allow_accountless else "private-account-identity"
@@ -454,7 +469,7 @@ class Usage:
             hit = self.cache.get(key)
             if not fresh and hit and hit[0] == epoch and started - hit[1] < 30:
                 return hit[2]
-            identity = await fetch()
+            identity = await self.probe_identity(epoch, probe, fresh=fresh)
             if epoch != self.manager.epoch:
                 raise Conflict("账户或连接已变化。")
             # Reject stale results before they can retire a newer account.

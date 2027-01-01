@@ -36,8 +36,9 @@ class InteractionTests(WriteFixture):
         }
         self.event("item/started", {"turnId": "turn", "item": item})
 
-    def approval(self):
-        self.file()
+    def approval(self, *, with_context=True):
+        if with_context:
+            self.file()
         self.event(
             "item/fileChange/requestApproval",
             {"turnId": "turn", "itemId": "file", "availableDecisions": ["decline"]},
@@ -162,6 +163,75 @@ class InteractionTests(WriteFixture):
         self.assertNotIn(body["contextVersion"], invalid.text)
         await self.a.post(path, json=body)
         self.assertFalse(self.wire.responses)
+
+    async def test_unverifiable_detail_is_temporary_but_missing_thread_is_not(self):
+        self.approval()
+        path, body = await self.request(choice="decline")
+        key = path.split("/")[-2]
+        missing = await self.a.get(f"{self.base}/threads/{uuid4()}/interactions")
+        self.assertEqual((missing.status_code, missing.json()["code"]), (404, "HTTP_404"))
+        original = self.entry.rpc.request
+
+        async def wrong_thread(method, *args, **kwargs):
+            result, barrier = await original(method, *args, **kwargs)
+            if method == "thread/read":
+                result = {"thread": dict(result["thread"], id="other-thread")}
+            return result, barrier
+
+        with patch.object(self.entry.rpc, "request", wrong_thread):
+            self.assertEqual((await self.manager.scan())["unreadable"], 1)
+            held = await self.a.get(self.path)
+            self.assertEqual((held.status_code, held.json()["code"]), (503, "TARGET_READ_UNAVAILABLE"))
+            for reply in (missing, held):
+                for private in (key, body["contextVersion"], "fixture A"):
+                    self.assertNotIn(private, reply.text)
+            rejected = await self.a.post(path, json=body)
+            self.assertEqual((rejected.status_code, rejected.json()["state"]), (200, "rejected"))
+            self.assertFalse(self.wire.responses)
+        await self.manager.scan()
+        self.assertEqual((await self.pending())["key"], key)
+        self.assertFalse(self.wire.responses)
+
+    async def test_detached_detail_rejects_unrelated_native_response(self):
+        self.state.attached = False
+        original = self.entry.rpc.call
+
+        async def wrong_thread(method, *args, **kwargs):
+            if method == "thread/read":
+                return {"thread": dict(self.state.metadata, id="other-thread")}
+            return await original(method, *args, **kwargs)
+
+        with patch.object(self.entry.rpc, "call", wrong_thread):
+            held = await self.a.get(self.path)
+        self.assertEqual((held.status_code, held.json()["code"]), (503, "TARGET_READ_UNAVAILABLE"))
+        self.assertNotIn("other-thread", held.text)
+
+    async def context_read_overlap(self, change):
+        self.approval(with_context=False)
+        original = self.entry.rpc.call
+        reads = []
+
+        async def overlap(method, *args, **kwargs):
+            if method == "thread/items/read":
+                reads.append(method)
+                change()
+                return {"data": []}
+            return await original(method, *args, **kwargs)
+
+        with patch.object(self.entry.rpc, "call", overlap):
+            result = await self.a.get(self.path)
+        self.assertEqual(reads, ["thread/items/read"])
+        self.assertNotIn("contextVersion", result.text)
+        self.assertFalse(self.wire.responses)
+        return result
+
+    async def test_scan_quarantine_during_context_recovery_is_unavailable(self):
+        held = await self.context_read_overlap(lambda: self.manager._quarantine([T]))
+        self.assertEqual((held.status_code, held.json()["code"]), (503, "TARGET_READ_UNAVAILABLE"))
+
+    async def test_detach_during_context_recovery_still_reports_conflict(self):
+        conflict = await self.context_read_overlap(lambda: setattr(self.state, "attached", False))
+        self.assertEqual(conflict.status_code, 409)
 
     async def test_two_devices_each_require_their_own_version_and_only_one_answers(self):
         self.approval()

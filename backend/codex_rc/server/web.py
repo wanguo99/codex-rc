@@ -293,6 +293,8 @@ def create_app(
 
     @app.get("/api/v2/diagnostics", response_model=DiagnosticsView)
     async def diagnostics(request: Request):
+        """Withhold account-specific counts if a newer identity check is inconclusive or the
+        account or connection changes before delivery. Unknown is not zero."""
         owner = require(request)
         journal = services.operation_journal
         budget = services.read_budget
@@ -331,7 +333,11 @@ def create_app(
                     continue
                 scan = connections.scan_diagnostics(owner, ident)
                 scope = scopes.get(ident)
-                if scope and (not scan or scope.epoch != scan["epoch"]):
+                if scope and (
+                    not scan
+                    or scope.epoch != scan["epoch"]
+                    or not services.operation_executor.diagnostics_current(owner, ident, scope)
+                ):
                     scope = None
                 try:
                     operations = journal.diagnostics(db, owner, ident, scope)

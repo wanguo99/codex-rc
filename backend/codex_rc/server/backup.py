@@ -19,6 +19,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 from ..platform import host, temporary_state_directory, write_new_private_file
 from .config import state_directory, private_file, read_key, validate_private_dir
+from .operation_recovery import mark_interrupted
 from .registry import TargetRegistry
 from .repository import APPLICATION_ID, BASE_SCHEMA_VERSION, SCHEMA_VERSION, StateRepository
 from .vault import CredentialVault, read_vault_key
@@ -222,10 +223,15 @@ def stage_restore(
             from ..recovery import quarantine
 
             quarantine(db, str(uuid4()))
-            db.execute(
-                "UPDATE central_operations SET state='unknown',updated_at=? WHERE state IN ('submitting','awaiting_confirmation')",
-                (time(),),
-            )
+            if backup.version < 22:
+                # Older ledgers predate batches and the per-action recovery rules.
+                db.execute(
+                    """UPDATE central_operations SET state='unknown',updated_at=?
+                       WHERE state IN ('submitting','awaiting_confirmation')""",
+                    (time(),),
+                )
+            else:
+                mark_interrupted(db, time())
         _write_private(staged / "backup-key", backup.recovery_key)
         version, has_vault = inspect_database(staged / "central.sqlite3")
         expected = SCHEMA_VERSION if upgrade_schema else max(BASE_SCHEMA_VERSION, backup.version)

@@ -1,5 +1,9 @@
 # 阅读与表格导出
 
+[53cfda7d · 019 至 023 · 原版工作台、额度时限与状态恢复](../reports/verification.md#main-023-web)
+
+[ddd77427 · 019 至 023 · 主线服务端核验](../reports/verification.md#main-023-api)
+
 最新增量 [`610d865a`](../reports/verification.md#int-054-preflight) · INT-054 区分上传确认前的普通刷新与点击后的逐件复核，补记 H086 的直接读取和目录版本签发。
 
 此前增量 [`c2b71612`](../reports/verification.md#int-048) · INT-048 重新接入后退出 Plan 遇到目标冲突时，延迟的旧目录不能清空本次目标草稿。

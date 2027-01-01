@@ -25,6 +25,10 @@ export class ApiError extends Error {
   }
 }
 
+// Only an authoritative interaction detail may invalidate the session during
+// answer preflight. Control, journal and response errors have different scopes.
+export class InteractionDenied extends ApiError {}
+
 let scopeGeneration = 0
 let sessionDevice: string | null = null
 let mutationReady: (() => boolean) | null = null
@@ -107,12 +111,13 @@ export async function getWhenAvailable<T>(
   path: string,
   signal: AbortSignal,
   onBusy?: () => void,
+  unavailable?: () => Error,
 ): Promise<T> {
   const generation = scopeGeneration
   for (let attempt = 0; ; attempt++) {
     if (generation !== scopeGeneration) throw new ApiError('登录会话已变化。', 409)
     try {
-      return await request<T>(path, undefined, 'GET', signal)
+      return await request<T>(path, undefined, 'GET', signal, true, unavailable)
     } catch (error) {
       // A restored tab can reach preferences just before WSS starts restoring SSH.
       // Never retry an explicit stale scope, a local identity error or a write.
@@ -144,7 +149,8 @@ export async function request<T>(
   body?: unknown,
   method = body === undefined ? 'GET' : 'POST',
   signal?: AbortSignal,
-  retryReads = true,
+  readPolicy: boolean | 'quota' = true,
+  unavailable?: () => Error,
 ): Promise<T> {
   if (!path.startsWith('/api/v2/')) throw new ApiError('不支持的 API 路径。', 400)
   const started = scopeGeneration
@@ -169,12 +175,11 @@ export async function request<T>(
   // Transcript views own their retry and error UI. Leave room for the
   // server's 25 s deadline and its diagnostic response on a slow link.
   const transcript = method === 'GET' && /\/transcript(?:\?|$)/.test(path)
-  if (transcript) retryReads = false
+  if (transcript) readPolicy = false
   // Safe reads may be retried; every mutation still makes exactly one attempt.
   // An individual read without a cancellation owner has a bounded retry window.
   const began = Date.now()
   let retryDelay = 350
-  let reported = false
   let response: Response
   let result: Record<string, unknown>
   async function attempt(): Promise<{ response: Response; result: Record<string, unknown> }> {
@@ -240,12 +245,24 @@ export async function request<T>(
       }
       if (started !== scopeGeneration) throw new ApiError('登录会话已变化。', 409)
       if (signal?.aborted && readOnly) throw signal.reason
+      // Withdraw stale details at headers. A broken or stalled error body
+      // must not mask a quota denial or defer the normal 401 identity check.
+      if (
+        readOnly &&
+        ((response.status === 503 && unavailable) ||
+          ([401, 403].includes(response.status) && readPolicy === 'quota'))
+      ) {
+        void response.body?.cancel().catch(() => {})
+        if (response.status === 503 && unavailable) throw unavailable()
+        return { response, result: {} }
+      }
       let result: Record<string, unknown>
       try {
         result = await response.json()
       } catch (e) {
         if (signal?.aborted && readOnly) throw signal.reason ?? e
-        if (readOnly && (response.ok || response.status >= 500)) throw connectionError(response.status)
+        if (readOnly && (response.ok || (response.status >= 500 && readPolicy !== 'quota')))
+          throw connectionError(response.status)
         throw new ApiError('响应无效，请刷新核对。', response.status)
       }
       if (signal?.aborted && readOnly) throw signal.reason ?? new DOMException('Read cancelled', 'AbortError')
@@ -257,7 +274,7 @@ export async function request<T>(
         result?.code === 'TARGET_READ_UNAVAILABLE'
       if (
         readOnly &&
-        ((retryReads && response.status >= 500 && !targetReadUnavailable) ||
+        ((readPolicy === true && response.status >= 500 && !targetReadUnavailable) ||
           (response.ok && (!result || typeof result !== 'object')))
       )
         throw connectionError(response.status)
@@ -267,7 +284,7 @@ export async function request<T>(
       if (controller) signal?.removeEventListener('abort', abort)
     }
   }
-  for (;;) {
+  for (let retries = 0; ; retries++) {
     try {
       const slot = method === 'GET' ? reserveRead(path, signal) : undefined
       const release = slot && (await slot)
@@ -279,17 +296,15 @@ export async function request<T>(
       break
     } catch (e) {
       if (
-        !retryReads ||
+        !readPolicy ||
+        (readPolicy === 'quota' && retries >= 1) ||
         !readOnly ||
         !isTransientReadError(e) ||
         started !== scopeGeneration ||
         signal?.aborted
       )
         throw e
-      if (!reported) {
-        reportReadConnectionLoss()
-        reported = true
-      }
+      if (!retries) reportReadConnectionLoss()
       // A cancelable view owns its read and stops retries when closed or
       // invalidated. Non-owned reads are retried for up to 45s only.
       if (!signal && Date.now() - began >= 45000) throw e

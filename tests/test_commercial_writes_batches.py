@@ -1,9 +1,12 @@
 """A batch reserves all child IDs before the first synthetic dispatch."""
 
 import asyncio
+from time import time
 from unittest.mock import patch
 from uuid import uuid4
 
+import httpx
+from browser_client import AsyncBrowserClient, COOKIE
 from codex_rc.server.operation_batches import BatchLedger
 from codex_rc.server.operation_journal import OperationJournal
 from codex_rc.server.repository import StateRepository
@@ -224,6 +227,55 @@ class BatchTests(WriteFixture):
                         db.execute(update, (original, operation))
                 self.assertEqual((await self.a.get(self.receipt)).json(), first.json())
         self.assertEqual(len(self.calls("thread/archive")), 1)
+
+    async def assert_batch_hidden(self):
+        for response in (await self.a.get(self.receipt), await self.post()):
+            self.assertEqual(response.status_code, 404, response.text)
+            self.assertNotIn("items", response.json())
+        self.assertEqual(len(self.calls("thread/archive")), 2)
+
+    async def test_invalid_awaiting_archive_stays_hidden_after_timeout_and_restart(self):
+        self.assertEqual(self.states(await self.post()), ["confirmed", "confirmed"])
+        operation = self.payload["items"][1]["operationId"]
+        with self.repo.db(write=True) as db:
+            db.execute(
+                "UPDATE central_operations SET state='awaiting_confirmation',updated_at=1 WHERE operation_id=?",
+                (operation,),
+            )
+        await self.assert_batch_hidden()
+        OperationJournal(self.runtime.registry, b"d" * 32)
+        await self.assert_batch_hidden()
+        with self.repo.db(write=True) as db:
+            row = db.execute(
+                "SELECT state,updated_at FROM central_operations WHERE operation_id=?", (operation,)
+            ).fetchone()
+            self.assertEqual(tuple(row), ("awaiting_confirmation", 1))
+            db.execute("UPDATE central_operations SET state='unknown' WHERE operation_id=?", (operation,))
+        await self.assert_stable(await self.post(), ["confirmed", "unknown"], 2)
+
+    async def test_matching_blank_actor_devices_do_not_validate_batch(self):
+        self.assertEqual(self.states(await self.post()), ["confirmed", "confirmed"])
+        for device in ("  ", "\t", b"invalid"):
+            with self.subTest(device=device):
+                with self.repo.db(write=True) as db:
+                    db.execute("UPDATE central_batches SET actor_device=?", (device,))
+                    db.execute("UPDATE central_operations SET actor_device=?", (device,))
+                await self.assert_batch_hidden()
+
+    async def test_other_authorized_device_can_read_original_batch(self):
+        first = await self.post()
+        self.assertEqual(self.states(first), ["confirmed", "confirmed"])
+        token = "other-batch-device"
+        self.repo.issue(self.identity.user_id, "hash", self.app.state.auth.digest(token), time() + 600)
+        async with AsyncBrowserClient(
+            base_url=self.origin,
+            transport=httpx.ASGITransport(app=self.app),
+            headers={"origin": self.origin},
+            cookies={COOKIE: token},
+        ) as device:
+            self.assertEqual((await device.get(self.receipt)).json(), first.json())
+            self.assertEqual((await device.post(self.path, json=self.payload)).json(), first.json())
+        self.assertEqual(len(self.calls("thread/archive")), 2)
 
     async def test_timeout_before_second_member_stays_skipped_after_restart(self):
         with patch("codex_rc.server.controls.monotonic", side_effect=[0, 1, 46]):

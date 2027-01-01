@@ -8,7 +8,9 @@ Codex RC（Remote Control）让你继续在 Linux 或 Windows 终端使用 Codex
 
 > **当前版本为 [0.0.5](docs/releases/v0.0.5.md)。** 展开侧栏可在左上角 Codex RC 名称下查看版本号。基础共享后台接入及部分真实设备场景已验证。下载和详细验收范围见 [GitHub Releases](https://github.com/wanguo99/codex-rc/releases) 与[发布验收清单](docs/release-checklist.md)。
 
-正式版服务部署使用 Linux x64 单文件，源码用于开发和构建。旧版 Windows 服务端构建已停用，Linux 服务仍可通过 SSH 接入 [Windows 目标](docs/getting-started.md#windows-原生目标)。[当前交接](docs/enterprise-refactor-work-plan.md#当前接手点) · [旧版桌面控制台记录](docs/windows-desktop.md)
+工作台会在待答详情无法核实时暂停作答，支持手动重新核验。关于断线恢复、额度刷新与上传中断后的处理，请参阅[用户功能手册](docs/user-guide.md#异常后继续会话)。
+
+服务部署使用 Linux x64 单文件，源码用于开发和构建。Windows 服务端构建已停用，Linux 服务仍可通过 SSH 接入 [Windows 目标](docs/getting-started.md#windows-原生目标)。[当前交接](docs/enterprise-refactor-work-plan.md#当前接手点) · [旧版桌面控制台记录](docs/windows-desktop.md)
 
 本分支另提供 [Rust 命令行试用版](docs/rust-rc-server.md)，本轮验收范围为 Linux x64 服务端及 Linux、Windows SSH 目标，直接使用主线 Web 工作台。请使用独立新目录和测试账号。Linux 隔离验收已覆盖[账号注册、找回、设备撤销和操作回执](docs/progress/backend-p0.md)、[SSH 环境授权、专用密钥轮换和断线恢复](docs/progress/backend-p1.md)、[会话发现、历史阅读与双设备重连](docs/progress/backend-p2.md)。试用旧 Rust 数据前请备份完整专属目录，个人库升级后旧程序无法直接打开。Windows 和 Apple Silicon Mac 服务端另行验收。
 

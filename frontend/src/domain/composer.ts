@@ -20,6 +20,14 @@ export const PROMPT_LIMIT = 2000
 export const GOAL_LIMIT = 4000
 export const GOAL_ATTACHMENT_LIMIT = 30000
 
+// The editor and its final control read must agree before starting a turn.
+export function goalLaunchBlock(t: ThreadSummary) {
+  if (t.needsAttention || t.pendingCount || t.flags.length) return '请先处理待交互请求。'
+  if (t.status !== 'idle' || t.activeTurnId) return '请等会话空闲后再开始。'
+  if (!t.modeRevision) return '会话模式待核对，暂时只能创建暂停目标。'
+  return ''
+}
+
 export function goalThreadIdle(thread: ThreadSummary) {
   return (
     thread.attached &&

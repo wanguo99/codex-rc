@@ -206,12 +206,22 @@ test('chat: native reconnect progress follows the current turn without resending
     assert.equal(commandWrites.length, 0)
   }))
 
-test('INT-060: a disconnected quota read resumes once on the next authorized refresh', () =>
+test('INT-060: disconnect cancels the quota read but keeps its first 30 s window', () =>
   withWorkspaceFixture(async (ctx) => {
     const { page, sessionRow, controls, commandWrites } = ctx
     page.setDefaultTimeout(9000)
     ctx.updateAttention(false, undefined, false)
     await loginWorkspace(ctx)
+    const start = Date.now()
+    await page.clock.setFixedTime(start)
+    await page.evaluate(() => {
+      const original = window.fetch
+      window.fetch = (url, options) => {
+        if (typeof url === 'string' && url.endsWith('/targets/east/limits'))
+          window.quotaSignal ??= options.signal
+        return original(url, options)
+      }
+    })
     const path = '**/targets/east/limits'
     const held = Promise.withResolvers()
     let calls = 0
@@ -223,15 +233,27 @@ test('INT-060: a disconnected quota read resumes once on the next authorized ref
       await Promise.all([page.waitForRequest(path), sessionRow('项目 A').locator('.thread-row').click()])
       const input = page.getByLabel('会话消息输入')
       await input.fill('独立草稿')
-      const resumed = page.waitForResponse(path)
       await controls.eventSocket.close({ code: 1001 })
-      assert.ok((await resumed).ok())
-      const quota = page.getByRole('button', { name: /额度 75% · 60%/ })
-      await quota.waitFor()
+      await page.waitForFunction(() => window.quotaSignal?.aborted)
       held.resolve()
-      await sessionRow('项目 B').locator('.thread-row').click()
-      await page.getByRole('button', { name: /额度 30% · 60%/ }).waitFor()
-      await sessionRow('项目 A').locator('.thread-row').click()
+      await page.clock.setFixedTime(start + 29_999)
+      const east = sessionRow('项目 A').locator('.thread-row')
+      const west = sessionRow('项目 B').locator('.thread-row')
+      const other = page.getByRole('button', { name: /额度 30% · 60%/ })
+      const quota = page.getByRole('button', { name: /额度 75% · 60%/ })
+      await west.click()
+      await other.waitFor()
+      await east.click()
+      await page.getByText('项目 A 最近消息', { exact: true }).waitFor()
+      assert.equal(calls, 1)
+      assert.equal(await quota.count(), 0)
+      assert.equal(await input.inputValue(), '独立草稿')
+      await west.click()
+      await other.waitFor()
+      await page.clock.setFixedTime(start + 30_000)
+      const resumed = page.waitForResponse(path)
+      await east.click()
+      assert.ok((await resumed).ok())
       await quota.waitFor()
       assert.equal(await input.inputValue(), '独立草稿')
       assert.equal(calls, 2)
@@ -240,3 +262,77 @@ test('INT-060: a disconnected quota read resumes once on the next authorized ref
       held.resolve()
     }
   }))
+
+for (const status of [401, 403, 409, 503]) {
+  test('INT-100: open quota details receive ' + status + ' during a refresh', () =>
+    withWorkspaceFixture(async (ctx) => {
+      const { page, sessionRow, controls, commandWrites, api } = ctx
+      page.setDefaultTimeout(9000)
+      ctx.updateAttention(false, undefined, false)
+      await loginWorkspace(ctx)
+      const start = Date.now()
+      await page.clock.setFixedTime(start)
+      const east = sessionRow('项目 A').locator('.thread-row')
+      const quota = page.getByRole('button', { name: /额度 75% · 60%/ })
+      const dialog = page.getByRole('dialog', { name: '账户额度', exact: true })
+      await east.click()
+      await quota.waitFor()
+      await sessionRow('项目 B').locator('.thread-row').click()
+      await page.getByRole('button', { name: /额度 30% · 60%/ }).waitFor()
+
+      const path = api + '/targets/east/limits'
+      const refresh = Promise.withResolvers()
+      const verify = Promise.withResolvers()
+      let identities = 0
+      let calls = 0
+      await page.route('**' + path, async (route) => {
+        calls++
+        await refresh.promise
+        if (status === 401) {
+          controls.expireOnRead = path
+          return route.fallback()
+        }
+        const code = status === 409 ? 'STALE_SCOPE' : status === 503 ? 'TARGET_READ_UNAVAILABLE' : 'FORBIDDEN'
+        await route.fulfill({ status, json: { code, detail: '不可用' } })
+      })
+      await page.route('**/auth/session', async (route) => {
+        identities++
+        await verify.promise
+        await route.fallback()
+      })
+      try {
+        await page.clock.setFixedTime(start + 30_000)
+        await Promise.all([page.waitForRequest('**' + path), east.click()])
+        await quota.click()
+        await dialog.getByText('合成额度', { exact: true }).waitFor()
+        const response = page.waitForResponse('**' + path)
+        const verifying = status === 401 ? page.waitForRequest('**/auth/session') : null
+        refresh.resolve()
+        assert.equal((await response).status(), status)
+        if (status === 401) {
+          await verifying
+          await dialog.waitFor({ state: 'detached' })
+          await page.evaluate(() => window.dispatchEvent(new Event('codex-rc:auth-expired')))
+          assert.equal(await quota.count(), 0)
+          assert.equal(await page.getByLabel('用户名', { exact: true }).count(), 0)
+          verify.resolve()
+          await page.getByLabel('用户名', { exact: true }).waitFor()
+          assert.equal(identities, 1)
+        } else if (status === 403) {
+          await dialog.getByText(/账户额度不可用/).waitFor()
+          assert.equal(await dialog.getByRole('progressbar').count(), 0)
+          assert.equal(await quota.count(), 0)
+        } else {
+          await dialog.getByText(/暂时无法更新/).waitFor()
+          assert.equal(await dialog.getByRole('progressbar').count(), 2)
+        }
+        if (status !== 401) assert.equal(identities, 0)
+        assert.equal(calls, 1)
+        assert.deepEqual(commandWrites, [])
+      } finally {
+        refresh.resolve()
+        verify.resolve()
+      }
+    }),
+  )
+}

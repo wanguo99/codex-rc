@@ -20,7 +20,8 @@ const { useReceiptChecks } = await vite.ssrLoadModule('/src/workspace/receiptChe
 const { useLifecycle } = await vite.ssrLoadModule('/src/workspace/lifecycleStore.ts')
 const { ApiV2Adapter } = await vite.ssrLoadModule('/src/adapters/apiV2.ts')
 const { subscribeEvents } = await vite.ssrLoadModule('/src/adapters/events.ts')
-const { ApiError, definitelyNotSent, bindSessionDevice } = await vite.ssrLoadModule('/src/api.ts')
+const { ApiError, definitelyNotSent, bindSessionDevice, bindMutationReadiness } =
+  await vite.ssrLoadModule('/src/api.ts')
 const { composerText, goalContent, goalFields } = await vite.ssrLoadModule('/src/domain/composer.ts')
 const { sameOperationId } = await vite.ssrLoadModule('/src/domain/operation.ts')
 
@@ -255,7 +256,11 @@ test('exact batch reads reject reordered members, wrong scopes and unverifiable 
     return Response.json({ ...result, ...override })
   })
   bindSessionDevice('fixture')
-  t.after(() => bindSessionDevice(null))
+  bindMutationReadiness(() => true)
+  t.after(() => {
+    bindMutationReadiness(null)
+    bindSessionDevice(null)
+  })
   const adapter = new ApiV2Adapter()
   const read = () => adapter.readLifecycleBatch(batch, AbortSignal.timeout(3000))
   for (override of [
@@ -270,13 +275,23 @@ test('exact batch reads reject reordered members, wrong scopes and unverifiable 
     { items: [...items].reverse() },
     { items: items.slice(1) },
     { items: [{ ...items[0], state: 'unsupported', reviewed: true }, items[1]] },
+    { items: [{ ...items[0], state: 'unsupported' }, items[1]] },
+    { items: [{ ...items[0], state: 'awaiting_confirmation' }, items[1]] },
+    { items: [{ ...items[0], reviewed: true }, items[1]] },
+    { items: [{ ...items[0], state: 'confirmed', reviewed: true }, items[1]] },
     { items: [{ ...items[0], operationId: crypto.randomUUID() }, items[1]] },
   ])
     await assert.rejects(read)
   override = {}
   assert.equal((await read())[0].state, 'pending')
-  assert.equal(requests.length, 13)
+  override = { items: [{ ...items[0], state: 'unknown', reviewed: true }, items[1]] }
+  assert.equal((await read())[0].reviewed, true)
+  assert.equal(requests.length, 18)
   assert.ok(requests.every((r) => r.method === 'GET' && r.url.endsWith('/batches/' + batch.batchId)))
+  override = { items: [items[0], { ...items[1], state: 'awaiting_confirmation' }] }
+  await assert.rejects(adapter.submitLifecycleBatch(batch, false), /批量回执状态无法核验/)
+  assert.equal(requests.length, 19)
+  assert.equal(requests.at(-1).method, 'POST')
 })
 
 test('receipt checks are serial, visibility-aware, bounded and honor Retry-After', async (t) => {

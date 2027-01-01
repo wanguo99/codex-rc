@@ -5,6 +5,7 @@ import sys
 from time import time
 
 from ..passwords import hash_password
+from .operation_recovery import mark_interrupted
 from .repository import revoke_user_devices
 
 
@@ -26,10 +27,7 @@ def depart(repo, user, actor):
         revoke_user_devices(db, user)
         db.execute("DELETE FROM account_tickets WHERE issuer=? OR subject=?", (user, user))
         db.execute("DELETE FROM environment_requests WHERE user_id=?", (user,))
-        db.execute(
-            "UPDATE central_operations SET state='unknown',updated_at=? WHERE user_id=? AND state IN ('submitting','awaiting_confirmation')",
-            (now, user),
-        )
+        mark_interrupted(db, now, user=user)
         db.execute("UPDATE approved_bindings SET enabled=0 WHERE user_id=? AND enabled=1", (user,))
         db.execute(
             "UPDATE targets SET status='disabled' WHERE workspace_id IN (SELECT id FROM workspaces WHERE owner_id=?) AND status!='disabled'",

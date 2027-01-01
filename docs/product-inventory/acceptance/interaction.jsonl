@@ -59,8 +59,8 @@
 {"id":"W02-028","scope":"浏览器断言","verdict":"已验证通过","assertions":["V5411"]}
 {"id":"W02-029","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0957"]}
 {"id":"W02-030","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0957","V0958"]}
-{"id":"W02-031","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0960"],"conditions":["V0959"]}
-{"id":"W02-032","scope":"浏览器断言","verdict":"已验证通过","assertions":["V1303"],"conditions":["V5412"]}
+{"id":"W02-031","scope":"BASE-11 / INT-031 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V0960"],"conditions":["V0959"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W02-031","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0960"],"conditions":["V0959"]}}
+{"id":"W02-032","scope":"BASE-11 / INT-031 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V1303"],"conditions":["V5412"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W02-032","scope":"浏览器断言","verdict":"已验证通过","assertions":["V1303"],"conditions":["V5412"]}}
 {"id":"W02-033","scope":"浏览器断言","verdict":"已验证通过","assertions":["V2263"],"conditions":["V5415"]}
 {"id":"W02-034","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0962"],"conditions":["V0961"]}
 {"id":"W02-035","scope":"浏览器断言","verdict":"已验证通过","assertions":["V5435"]}
@@ -211,7 +211,7 @@
 {"id":"W03-125","scope":"浏览器断言","verdict":"已验证通过","assertions":["V2102"]}
 {"id":"W03-126","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0917"],"driver":["V2095","V2098"]}
 {"id":"W03-127","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0917"],"driver":["V2095","V2097"]}
-{"id":"W03-128","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0917","V1312","V3321","V3322"],"conditions":["V3646"],"driver":["V0845","V3645","V3647"]}
+{"id":"W03-128","scope":"INT-019 / INT-020 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V0917","V1312","V3321","V3322"],"conditions":["V3646"],"driver":["V0845","V3645","V3647"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W03-128","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0917","V1312","V3321","V3322"],"conditions":["V3646"],"driver":["V0845","V3645","V3647"]}}
 {"id":"W03-129","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0917","V1309","V5701"],"conditions":["V3646"],"driver":["V3645","V3647"]}
 {"id":"W03-130","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0917","V3320","V3322"],"conditions":["V3646"],"driver":["V3645","V3647"]}
 {"id":"W03-131","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0678"]}
@@ -1219,9 +1219,9 @@
 {"id":"W08-116","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0726"]}
 {"id":"W08-117","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0727"],"relatedPython":["Y092"]}
 {"id":"W08-118","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0728","V0729"]}
-{"id":"W08-119","scope":"INT-003 新规则仅静态核对，原证据限旧断言","verdict":"部分验证","assertions":["V0720","V0721"],"previous":{"id":"W08-119","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0720","V0721"]}}
-{"id":"W08-120","scope":"INT-003 新规则仅静态核对，原证据限旧断言","verdict":"部分验证","assertions":["V0722"],"previous":{"id":"W08-120","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0722"]}}
-{"id":"W08-121","scope":"INT-003 新规则仅静态核对，原证据限旧断言","verdict":"部分验证","assertions":["V0723"],"previous":{"id":"W08-121","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0723"]}}
+{"id":"W08-119","scope":"INT-077 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V0720","V0721"],"previous":{"id":"W08-119","scope":"INT-003 新规则仅静态核对，原证据限旧断言","verdict":"部分验证","assertions":["V0720","V0721"],"previous":{"id":"W08-119","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0720","V0721"]}},"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl"}
+{"id":"W08-120","scope":"INT-077 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V0722"],"previous":{"id":"W08-120","scope":"INT-003 新规则仅静态核对，原证据限旧断言","verdict":"部分验证","assertions":["V0722"],"previous":{"id":"W08-120","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0722"]}},"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl"}
+{"id":"W08-121","scope":"INT-077 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V0723"],"previous":{"id":"W08-121","scope":"INT-003 新规则仅静态核对，原证据限旧断言","verdict":"部分验证","assertions":["V0723"],"previous":{"id":"W08-121","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0723"]}},"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl"}
 {"id":"W08-122","scope":"浏览器断言","verdict":"已验证通过","assertions":["V1844","V1845"]}
 {"id":"W08-123","scope":"浏览器断言","verdict":"部分验证","assertions":["V1846"]}
 {"id":"W08-124","scope":"浏览器断言","verdict":"部分验证","assertions":["V3711","V3712"],"relatedPython":["Y150","Y572"]}
@@ -1339,7 +1339,7 @@
 {"id":"W09-102","scope":"浏览器断言","verdict":"已验证通过","assertions":["V3473","V3474","V3475","V6622","V7257"],"relatedPython":["Y060","Y622"]}
 {"id":"W09-103","scope":"浏览器断言","verdict":"已验证通过","assertions":["V1751","V1752","V2806"]}
 {"id":"W09-104","scope":"浏览器断言","verdict":"已验证通过","assertions":["V2373","V5225","V5294"],"relatedPython":["Y607","Y612"]}
-{"id":"W09-105","scope":"浏览器断言","verdict":"已验证通过","assertions":["V2580","V5260","V5261","V6633","V6634","V7224"],"relatedPython":["Y060","Y608"]}
+{"id":"W09-105","scope":"INT-049 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V2580","V5260","V5261","V6633","V6634","V7224"],"relatedPython":["Y060","Y608"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W09-105","scope":"浏览器断言","verdict":"已验证通过","assertions":["V2580","V5260","V5261","V6633","V6634","V7224"],"relatedPython":["Y060","Y608"]}}
 {"id":"W09-106","scope":"浏览器断言","verdict":"已验证通过","assertions":["V1750","V5238","V6629","V7239"],"driver":["V5230"],"relatedPython":["Y608","Y611","Y617"]}
 {"id":"W09-107","scope":"浏览器断言","verdict":"已验证通过","assertions":["V1750","V5238","V7239"],"driver":["V5230"],"relatedPython":["Y608","Y611","Y617"]}
 {"id":"W09-108","scope":"浏览器断言","verdict":"已验证通过","assertions":["V2355","V5229"]}
@@ -1455,7 +1455,7 @@
 {"id":"W09-218","scope":"浏览器断言","verdict":"已验证通过","assertions":["V2812","V5255"]}
 {"id":"W09-219","scope":"浏览器断言","verdict":"已验证通过","assertions":["V2813"]}
 {"id":"W09-220","scope":"浏览器断言","verdict":"已验证通过","assertions":["V2813"]}
-{"id":"W09-221","scope":"浏览器断言","verdict":"已验证通过","assertions":["V5261","V7223"],"relatedPython":["Y608"]}
+{"id":"W09-221","scope":"INT-049 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V5261","V7223"],"relatedPython":["Y608"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W09-221","scope":"浏览器断言","verdict":"已验证通过","assertions":["V5261","V7223"],"relatedPython":["Y608"]}}
 {"id":"W09-222","scope":"浏览器断言","verdict":"已验证通过","assertions":["V2808","V5261"]}
 {"id":"W09-223","scope":"浏览器断言","verdict":"已验证通过","assertions":["V5261"]}
 {"id":"W09-224","scope":"浏览器断言","verdict":"已验证通过","assertions":["V2808"]}
@@ -1656,18 +1656,18 @@
 {"id":"W10-151","scope":"浏览器断言","verdict":"已验证通过","assertions":["V6262"]}
 {"id":"W10-152","scope":"浏览器断言","verdict":"已验证通过","assertions":["V1815","V6268"],"relatedPython":["Y076","Y077","Y193"]}
 {"id":"W10-153","scope":"浏览器断言","verdict":"已验证通过","assertions":["V2189"],"conditions":["V1099"]}
-{"id":"W10-154","scope":"浏览器断言","verdict":"已验证通过","assertions":["V1434","V2186","V6254"],"conditions":["V1100"]}
+{"id":"W10-154","scope":"INT-089 / INT-090 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V1434","V2186","V6254"],"conditions":["V1100"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W10-154","scope":"浏览器断言","verdict":"已验证通过","assertions":["V1434","V2186","V6254"],"conditions":["V1100"]}}
 {"id":"W10-155","scope":"浏览器断言","verdict":"已验证通过","assertions":["V5304"],"conditions":["V6255"]}
 {"id":"W10-156","scope":"浏览器断言","verdict":"已验证通过","assertions":["V5305"],"conditions":["V6256"]}
 {"id":"W10-157","scope":"浏览器断言","verdict":"已验证通过","assertions":["V6259"],"conditions":["V6257"]}
 {"id":"W10-158","scope":"浏览器条件","verdict":"部分验证","conditions":["V6258"]}
 {"id":"W10-159","scope":"浏览器断言","verdict":"已验证通过","assertions":["V1101","V1435"],"conditions":["V1100"]}
 {"id":"W10-160","scope":"浏览器断言","verdict":"已验证通过","assertions":["V1101"],"conditions":["V1100"]}
-{"id":"W10-161","scope":"浏览器断言","verdict":"已验证通过","assertions":["V1101"],"conditions":["V1100"]}
-{"id":"W10-162","scope":"浏览器断言","verdict":"已验证通过","assertions":["V2186"],"conditions":["V1100"]}
-{"id":"W10-163","scope":"INT-042 新规则仅静态核对，原证据限旧断言","verdict":"部分验证","assertions":["V2190","V4853","V4869","V4929"],"conditions":["V1103"],"relatedPython":["Y077","Y181"],"previous":{"id":"W10-163","scope":"浏览器断言","verdict":"已验证通过","assertions":["V2190","V4853","V4869","V4929"],"conditions":["V1103"],"relatedPython":["Y077","Y181"]}}
+{"id":"W10-161","scope":"INT-089 / INT-090 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V1101"],"conditions":["V1100"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W10-161","scope":"INT-089 / INT-090 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V1101"],"conditions":["V1100"],"revision":"ddd774271ebac335926438639dd352907bd177a5","delta":"changes/verification.jsonl","previous":{"id":"W10-161","scope":"浏览器断言","verdict":"已验证通过","assertions":["V1101"],"conditions":["V1100"]}}}
+{"id":"W10-162","scope":"INT-089 / INT-090 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V2186"],"conditions":["V1100"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W10-162","scope":"浏览器断言","verdict":"已验证通过","assertions":["V2186"],"conditions":["V1100"]}}
+{"id":"W10-163","scope":"INT-089 / INT-090 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V2190","V4853","V4869","V4929"],"conditions":["V1103"],"relatedPython":["Y077","Y181"],"previous":{"id":"W10-163","scope":"INT-042 新规则仅静态核对，原证据限旧断言","verdict":"部分验证","assertions":["V2190","V4853","V4869","V4929"],"conditions":["V1103"],"relatedPython":["Y077","Y181"],"previous":{"id":"W10-163","scope":"浏览器断言","verdict":"已验证通过","assertions":["V2190","V4853","V4869","V4929"],"conditions":["V1103"],"relatedPython":["Y077","Y181"]}},"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl"}
 {"id":"W10-164","scope":"INT-042 新规则仅静态核对，原证据限旧断言","verdict":"部分验证","assertions":["V1102"],"previous":{"id":"W10-164","scope":"浏览器断言","verdict":"已验证通过","assertions":["V1102"]}}
-{"id":"W10-165","scope":"INT-042 新规则仅静态核对，原证据限旧断言","verdict":"部分验证","assertions":["V2196","V4926"],"conditions":["V4852"],"previous":{"id":"W10-165","scope":"浏览器断言","verdict":"已验证通过","assertions":["V2196","V4926"],"conditions":["V4852"]}}
+{"id":"W10-165","scope":"INT-089 / INT-090 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V2196","V4926"],"conditions":["V4852"],"previous":{"id":"W10-165","scope":"INT-042 新规则仅静态核对，原证据限旧断言","verdict":"部分验证","assertions":["V2196","V4926"],"conditions":["V4852"],"previous":{"id":"W10-165","scope":"浏览器断言","verdict":"已验证通过","assertions":["V2196","V4926"],"conditions":["V4852"]}},"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl"}
 {"id":"W10-166","scope":"浏览器断言","verdict":"已验证通过","assertions":["V2190","V2410","V4868","V4928"]}
 {"id":"W10-167","scope":"浏览器断言","verdict":"已验证通过","assertions":["V2192","V2193","V2523"],"conditions":["V6227"]}
 {"id":"W10-168","scope":"浏览器断言","verdict":"已验证通过","assertions":["V2192","V2193"],"conditions":["V6238"]}
@@ -2829,11 +2829,11 @@
 {"id":"W16-005","scope":"浏览器断言","verdict":"已验证通过","assertions":["V4395"]}
 {"id":"W16-006","scope":"浏览器断言","verdict":"已验证通过","assertions":["V4400"]}
 {"id":"W16-007","scope":"浏览器断言","verdict":"已验证通过","assertions":["V4401"]}
-{"id":"W16-008","scope":"浏览器断言","verdict":"已验证通过","assertions":["V4408","V4409"],"driver":["V4407"]}
-{"id":"W16-009","scope":"浏览器断言","verdict":"已验证通过","assertions":["V4401","V4410"]}
+{"id":"W16-008","scope":"INT-076 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V4408","V4409"],"driver":["V4407"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W16-008","scope":"浏览器断言","verdict":"已验证通过","assertions":["V4408","V4409"],"driver":["V4407"]}}
+{"id":"W16-009","scope":"INT-076 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V4401","V4410"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W16-009","scope":"浏览器断言","verdict":"已验证通过","assertions":["V4401","V4410"]}}
 {"id":"W16-010","scope":"浏览器断言","verdict":"已验证通过","assertions":["V4402","V4772"]}
 {"id":"W16-011","scope":"浏览器断言","verdict":"已验证通过","assertions":["V4428"]}
-{"id":"W16-012","scope":"浏览器断言","verdict":"已验证通过","assertions":["V4449","V4767"]}
+{"id":"W16-012","scope":"INT-076 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V4449","V4767"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W16-012","scope":"浏览器断言","verdict":"已验证通过","assertions":["V4449","V4767"]}}
 {"id":"W16-013","scope":"浏览器断言","verdict":"已验证通过","assertions":["V4449","V4767"]}
 {"id":"W16-014","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0222","V0229","V2447"]}
 {"id":"W16-015","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0222","V2446","V6025"]}
@@ -3010,10 +3010,10 @@
 {"id":"W16-186","scope":"浏览器断言","verdict":"已验证通过","assertions":["V4470","V4773"]}
 {"id":"W16-187","scope":"浏览器断言","verdict":"已验证通过","assertions":["V4463"]}
 {"id":"W16-188","scope":"浏览器断言","verdict":"已验证通过","assertions":["V4774"]}
-{"id":"W16-189","scope":"浏览器断言","verdict":"已验证通过","assertions":["V4465","V4778"]}
+{"id":"W16-189","scope":"INT-070 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V4465","V4778"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W16-189","scope":"浏览器断言","verdict":"已验证通过","assertions":["V4465","V4778"]}}
 {"id":"W16-190","scope":"浏览器断言","verdict":"已验证通过","assertions":["V4478"]}
 {"id":"W16-191","scope":"浏览器断言","verdict":"已验证通过","assertions":["V4471"]}
-{"id":"W16-192","scope":"浏览器断言","verdict":"已验证通过","assertions":["V4472"]}
+{"id":"W16-192","scope":"INT-070 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V4472"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W16-192","scope":"浏览器断言","verdict":"已验证通过","assertions":["V4472"]}}
 {"id":"W16-193","scope":"浏览器断言","verdict":"已验证通过","assertions":["V4474","V4477"]}
 {"id":"W16-194","scope":"浏览器断言","verdict":"已验证通过","assertions":["V2449"]}
 {"id":"W16-195","scope":"浏览器断言","verdict":"已验证通过","assertions":["V4476"]}
@@ -3029,13 +3029,13 @@
 {"id":"W16-205","scope":"浏览器断言","verdict":"已验证通过","assertions":["V4465","V4466"],"conditions":["V4464"]}
 {"id":"W16-206","scope":"浏览器断言","verdict":"已验证通过","assertions":["V4465","V4466"],"conditions":["V4464"]}
 {"id":"W16-207","scope":"浏览器断言","verdict":"已验证通过","assertions":["V4465","V4466"],"conditions":["V4464"],"relatedPython":["Y530","Y740"]}
-{"id":"W16-208","scope":"浏览器断言","verdict":"已验证通过","assertions":["V4465","V4466"],"conditions":["V4464"]}
+{"id":"W16-208","scope":"INT-070 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V4465","V4466"],"conditions":["V4464"],"revision":"ddd774271ebac335926438639dd352907bd177a5","delta":"changes/verification.jsonl","previous":{"id":"W16-208","scope":"浏览器断言","verdict":"已验证通过","assertions":["V4465","V4466"],"conditions":["V4464"]}}
 {"id":"W16-209","scope":"浏览器断言","verdict":"已验证通过","assertions":["V4465","V4466"],"conditions":["V4464"],"relatedPython":["Y740"]}
 {"id":"W16-210","scope":"浏览器断言","verdict":"已验证通过","assertions":["V4465","V4466"],"conditions":["V4464"]}
-{"id":"W16-211","scope":"浏览器断言","verdict":"已验证通过","assertions":["V4465","V4466"],"conditions":["V4464"]}
+{"id":"W16-211","scope":"INT-070 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V4465","V4466"],"conditions":["V4464"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W16-211","scope":"浏览器断言","verdict":"已验证通过","assertions":["V4465","V4466"],"conditions":["V4464"]}}
 {"id":"W16-212","scope":"浏览器断言","verdict":"已验证通过","assertions":["V4465","V4466","V4482"],"conditions":["V4464"]}
 {"id":"W16-213","scope":"浏览器断言","verdict":"已验证通过","assertions":["V4481"]}
-{"id":"W16-214","scope":"浏览器断言","verdict":"已验证通过","assertions":["V4482"]}
+{"id":"W16-214","scope":"INT-070 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V4482"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W16-214","scope":"浏览器断言","verdict":"已验证通过","assertions":["V4482"]}}
 {"id":"W16-215","scope":"浏览器断言","verdict":"已验证通过","assertions":["V4465"]}
 {"id":"W16-216","scope":"浏览器断言","verdict":"已验证通过","assertions":["V4471","V4474"]}
 {"id":"W16-217","scope":"浏览器断言","verdict":"已验证通过","assertions":["V4483"]}
@@ -3907,47 +3907,47 @@
 {"id":"W18-616","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0415","V0431","V0434"]}
 {"id":"W18-617","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0415","V0431","V0434"]}
 {"id":"W18-618","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0415","V0431","V0434"]}
-{"id":"W18-619","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0381","V0417","V6181"]}
-{"id":"W18-620","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0381","V0417","V6181"]}
-{"id":"W18-621","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0381","V0417","V6181"]}
-{"id":"W18-622","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0381","V0417","V6181"]}
-{"id":"W18-623","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0381","V0417","V6181"]}
-{"id":"W18-624","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0381","V0417","V6181"]}
-{"id":"W18-625","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0381","V0417","V6181"]}
-{"id":"W18-626","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0417","V6181"]}
-{"id":"W18-627","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0417","V6181"]}
-{"id":"W18-628","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0418","V0420","V6733"]}
-{"id":"W18-629","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0418","V0420","V6733"]}
-{"id":"W18-630","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0418","V0420","V6733"]}
-{"id":"W18-631","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0418","V0420","V6733"]}
-{"id":"W18-632","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0391","V0411","V0419"]}
-{"id":"W18-633","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0391","V0411","V0419"]}
-{"id":"W18-634","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0391","V0411","V0419"]}
-{"id":"W18-635","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0391","V0411","V0419"]}
-{"id":"W18-636","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0421"]}
-{"id":"W18-637","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0410","V0414","V0425"]}
-{"id":"W18-638","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0410","V0414","V0425"]}
-{"id":"W18-639","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0410","V0414","V0425"]}
-{"id":"W18-640","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0410","V0414","V0425"]}
-{"id":"W18-641","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0410","V0414","V0425"]}
-{"id":"W18-642","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0409","V0411"]}
-{"id":"W18-643","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0409","V0411"]}
-{"id":"W18-644","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0409","V0411"]}
-{"id":"W18-645","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0409","V0411"]}
-{"id":"W18-646","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0405","V0414","V6724"]}
-{"id":"W18-647","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0405","V0414","V6724"]}
-{"id":"W18-648","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0405","V0414","V6724"]}
-{"id":"W18-649","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0405","V0414","V6724"]}
-{"id":"W18-650","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0394","V0413","V0416"]}
-{"id":"W18-651","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0394","V0413","V0416"]}
-{"id":"W18-652","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0394","V0413","V0416"]}
-{"id":"W18-653","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0394","V0413","V0416"]}
-{"id":"W18-654","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0394","V0413","V0416"]}
-{"id":"W18-655","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0398","V0412","V0414","V0426"]}
-{"id":"W18-656","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0398","V0412","V0414","V0426"]}
-{"id":"W18-657","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0398","V0412","V0414","V0426"]}
-{"id":"W18-658","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0398","V0412","V0414","V0426"]}
-{"id":"W18-659","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0398","V0412","V0414","V0426"]}
+{"id":"W18-619","scope":"INT-069 共用异常规则 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V0381","V0417","V6181"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W18-619","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0381","V0417","V6181"]}}
+{"id":"W18-620","scope":"INT-069 共用异常规则 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V0381","V0417","V6181"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W18-620","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0381","V0417","V6181"]}}
+{"id":"W18-621","scope":"INT-069 共用异常规则 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V0381","V0417","V6181"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W18-621","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0381","V0417","V6181"]}}
+{"id":"W18-622","scope":"INT-069 共用异常规则 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V0381","V0417","V6181"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W18-622","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0381","V0417","V6181"]}}
+{"id":"W18-623","scope":"INT-069 共用异常规则 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V0381","V0417","V6181"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W18-623","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0381","V0417","V6181"]}}
+{"id":"W18-624","scope":"INT-069 共用异常规则 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V0381","V0417","V6181"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W18-624","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0381","V0417","V6181"]}}
+{"id":"W18-625","scope":"INT-069 共用异常规则 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V0381","V0417","V6181"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W18-625","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0381","V0417","V6181"]}}
+{"id":"W18-626","scope":"INT-069 共用异常规则 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V0417","V6181"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W18-626","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0417","V6181"]}}
+{"id":"W18-627","scope":"INT-069 共用异常规则 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V0417","V6181"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W18-627","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0417","V6181"]}}
+{"id":"W18-628","scope":"INT-069 共用异常规则 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V0418","V0420","V6733"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W18-628","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0418","V0420","V6733"]}}
+{"id":"W18-629","scope":"INT-069 共用异常规则 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V0418","V0420","V6733"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W18-629","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0418","V0420","V6733"]}}
+{"id":"W18-630","scope":"INT-069 共用异常规则 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V0418","V0420","V6733"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W18-630","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0418","V0420","V6733"]}}
+{"id":"W18-631","scope":"INT-069 共用异常规则 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V0418","V0420","V6733"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W18-631","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0418","V0420","V6733"]}}
+{"id":"W18-632","scope":"INT-069 共用异常规则 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V0391","V0411","V0419"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W18-632","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0391","V0411","V0419"]}}
+{"id":"W18-633","scope":"INT-069 共用异常规则 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V0391","V0411","V0419"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W18-633","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0391","V0411","V0419"]}}
+{"id":"W18-634","scope":"INT-069 共用异常规则 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V0391","V0411","V0419"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W18-634","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0391","V0411","V0419"]}}
+{"id":"W18-635","scope":"INT-069 共用异常规则 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V0391","V0411","V0419"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W18-635","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0391","V0411","V0419"]}}
+{"id":"W18-636","scope":"INT-069 共用异常规则 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V0421"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W18-636","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0421"]}}
+{"id":"W18-637","scope":"INT-069 共用异常规则 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V0410","V0414","V0425"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W18-637","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0410","V0414","V0425"]}}
+{"id":"W18-638","scope":"INT-069 共用异常规则 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V0410","V0414","V0425"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W18-638","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0410","V0414","V0425"]}}
+{"id":"W18-639","scope":"INT-069 共用异常规则 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V0410","V0414","V0425"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W18-639","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0410","V0414","V0425"]}}
+{"id":"W18-640","scope":"INT-069 共用异常规则 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V0410","V0414","V0425"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W18-640","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0410","V0414","V0425"]}}
+{"id":"W18-641","scope":"INT-069 共用异常规则 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V0410","V0414","V0425"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W18-641","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0410","V0414","V0425"]}}
+{"id":"W18-642","scope":"INT-069 共用异常规则 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V0409","V0411"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W18-642","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0409","V0411"]}}
+{"id":"W18-643","scope":"INT-069 共用异常规则 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V0409","V0411"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W18-643","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0409","V0411"]}}
+{"id":"W18-644","scope":"INT-069 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V0409","V0411"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W18-644","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0409","V0411"]}}
+{"id":"W18-645","scope":"INT-069 共用异常规则 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V0409","V0411"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W18-645","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0409","V0411"]}}
+{"id":"W18-646","scope":"INT-069 共用异常规则 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V0405","V0414","V6724"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W18-646","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0405","V0414","V6724"]}}
+{"id":"W18-647","scope":"INT-069 共用异常规则 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V0405","V0414","V6724"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W18-647","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0405","V0414","V6724"]}}
+{"id":"W18-648","scope":"INT-069 共用异常规则 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V0405","V0414","V6724"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W18-648","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0405","V0414","V6724"]}}
+{"id":"W18-649","scope":"INT-069 共用异常规则 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V0405","V0414","V6724"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W18-649","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0405","V0414","V6724"]}}
+{"id":"W18-650","scope":"INT-069 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V0394","V0413","V0416"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W18-650","scope":"INT-069 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V0394","V0413","V0416"],"revision":"ddd774271ebac335926438639dd352907bd177a5","delta":"changes/verification.jsonl","previous":{"id":"W18-650","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0394","V0413","V0416"]}}}
+{"id":"W18-651","scope":"INT-069 共用异常规则 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V0394","V0413","V0416"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W18-651","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0394","V0413","V0416"]}}
+{"id":"W18-652","scope":"INT-069 共用异常规则 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V0394","V0413","V0416"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W18-652","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0394","V0413","V0416"]}}
+{"id":"W18-653","scope":"INT-069 共用异常规则 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V0394","V0413","V0416"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W18-653","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0394","V0413","V0416"]}}
+{"id":"W18-654","scope":"INT-069 共用异常规则 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V0394","V0413","V0416"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W18-654","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0394","V0413","V0416"]}}
+{"id":"W18-655","scope":"INT-069 共用异常规则 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V0398","V0412","V0414","V0426"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W18-655","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0398","V0412","V0414","V0426"]}}
+{"id":"W18-656","scope":"INT-069 共用异常规则 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V0398","V0412","V0414","V0426"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W18-656","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0398","V0412","V0414","V0426"]}}
+{"id":"W18-657","scope":"INT-069 共用异常规则 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V0398","V0412","V0414","V0426"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W18-657","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0398","V0412","V0414","V0426"]}}
+{"id":"W18-658","scope":"INT-069 共用异常规则 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V0398","V0412","V0414","V0426"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W18-658","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0398","V0412","V0414","V0426"]}}
+{"id":"W18-659","scope":"INT-069 共用异常规则 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V0398","V0412","V0414","V0426"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W18-659","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0398","V0412","V0414","V0426"]}}
 {"id":"W18-660","scope":"浏览器断言","verdict":"已验证通过","assertions":["V6351","V6719"],"conditions":["V7077"]}
 {"id":"W18-661","scope":"浏览器断言","verdict":"已验证通过","assertions":["V6719"],"conditions":["V7077"]}
 {"id":"W18-662","scope":"浏览器断言","verdict":"已验证通过","assertions":["V6719"],"conditions":["V7077"]}
@@ -3970,45 +3970,45 @@
 {"id":"W18-679","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0441","V7296"],"driver":["V0438"]}
 {"id":"W18-680","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0437","V0440","V6704"]}
 {"id":"W18-681","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0437","V0440","V6704"]}
-{"id":"W18-682","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0422","V0437","V6161","V6182"]}
-{"id":"W18-683","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0422","V0437","V6161","V6182"]}
-{"id":"W18-684","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0422","V0437","V6161","V6182"]}
-{"id":"W18-685","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0422","V0437","V6161","V6182"]}
-{"id":"W18-686","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0422","V0437","V6161","V6182"]}
-{"id":"W18-687","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0372","V0385","V6700"]}
-{"id":"W18-688","scope":"浏览器断言","verdict":"部分验证","assertions":["V0372","V0385","V6700"]}
-{"id":"W18-689","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0372","V0385","V6700"]}
-{"id":"W18-690","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0381","V0401","V0409","V0412"]}
-{"id":"W18-691","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0381","V0401","V0409","V0412"]}
-{"id":"W18-692","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0381","V0401","V0409","V0412"]}
-{"id":"W18-693","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0381","V0401","V0409","V0412"]}
-{"id":"W18-694","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0381","V0401","V0409","V0412"]}
-{"id":"W18-695","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0381","V0401","V0409","V0412"]}
-{"id":"W18-696","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0381","V0401","V0409","V0412"]}
-{"id":"W18-697","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0381","V0401","V0409","V0412"]}
-{"id":"W18-698","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0410","V0414","V0423"]}
-{"id":"W18-699","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0410","V0414","V0423"]}
-{"id":"W18-700","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0410","V0414","V0423"]}
-{"id":"W18-701","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0410","V0414","V0423"]}
-{"id":"W18-702","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0410","V0414","V0423"]}
-{"id":"W18-703","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0409","V0411","V0415"]}
-{"id":"W18-704","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0409","V0411","V0415"]}
-{"id":"W18-705","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0409","V0411","V0415"]}
-{"id":"W18-706","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0409","V0411","V0415"]}
-{"id":"W18-707","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0409","V0411","V0415"]}
-{"id":"W18-708","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0412","V0413","V0414","V0416"]}
-{"id":"W18-709","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0412","V0413","V0414","V0416"]}
-{"id":"W18-710","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0412","V0413","V0414","V0416"]}
-{"id":"W18-711","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0412","V0413","V0414","V0416"]}
-{"id":"W18-712","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0412","V0413","V0414","V0416"]}
-{"id":"W18-713","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0412","V0413","V0414","V0416"]}
-{"id":"W18-714","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0417","V0418","V0419","V6726"]}
-{"id":"W18-715","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0417","V0418","V0419","V6726"]}
-{"id":"W18-716","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0417","V0418","V0419","V6726"]}
-{"id":"W18-717","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0417","V0418","V0419","V6726"]}
-{"id":"W18-718","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0417","V0418","V0419","V6726"]}
-{"id":"W18-719","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0417","V0418","V0419","V6726"]}
-{"id":"W18-720","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0421"]}
+{"id":"W18-682","scope":"INT-069 共用异常规则 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V0422","V0437","V6161","V6182"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W18-682","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0422","V0437","V6161","V6182"]}}
+{"id":"W18-683","scope":"INT-069 共用异常规则 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V0422","V0437","V6161","V6182"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W18-683","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0422","V0437","V6161","V6182"]}}
+{"id":"W18-684","scope":"INT-069 共用异常规则 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V0422","V0437","V6161","V6182"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W18-684","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0422","V0437","V6161","V6182"]}}
+{"id":"W18-685","scope":"INT-069 共用异常规则 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V0422","V0437","V6161","V6182"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W18-685","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0422","V0437","V6161","V6182"]}}
+{"id":"W18-686","scope":"INT-069 共用异常规则 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V0422","V0437","V6161","V6182"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W18-686","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0422","V0437","V6161","V6182"]}}
+{"id":"W18-687","scope":"INT-069 共用异常规则 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V0372","V0385","V6700"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W18-687","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0372","V0385","V6700"]}}
+{"id":"W18-688","scope":"INT-069 共用异常规则 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V0372","V0385","V6700"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W18-688","scope":"浏览器断言","verdict":"部分验证","assertions":["V0372","V0385","V6700"]}}
+{"id":"W18-689","scope":"INT-069 共用异常规则 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V0372","V0385","V6700"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W18-689","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0372","V0385","V6700"]}}
+{"id":"W18-690","scope":"INT-069 共用异常规则 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V0381","V0401","V0409","V0412"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W18-690","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0381","V0401","V0409","V0412"]}}
+{"id":"W18-691","scope":"INT-069 共用异常规则 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V0381","V0401","V0409","V0412"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W18-691","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0381","V0401","V0409","V0412"]}}
+{"id":"W18-692","scope":"INT-069 共用异常规则 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V0381","V0401","V0409","V0412"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W18-692","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0381","V0401","V0409","V0412"]}}
+{"id":"W18-693","scope":"INT-069 共用异常规则 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V0381","V0401","V0409","V0412"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W18-693","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0381","V0401","V0409","V0412"]}}
+{"id":"W18-694","scope":"INT-069 共用异常规则 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V0381","V0401","V0409","V0412"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W18-694","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0381","V0401","V0409","V0412"]}}
+{"id":"W18-695","scope":"INT-069 共用异常规则 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V0381","V0401","V0409","V0412"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W18-695","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0381","V0401","V0409","V0412"]}}
+{"id":"W18-696","scope":"INT-069 共用异常规则 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V0381","V0401","V0409","V0412"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W18-696","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0381","V0401","V0409","V0412"]}}
+{"id":"W18-697","scope":"INT-069 共用异常规则 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V0381","V0401","V0409","V0412"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W18-697","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0381","V0401","V0409","V0412"]}}
+{"id":"W18-698","scope":"INT-069 共用异常规则 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V0410","V0414","V0423"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W18-698","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0410","V0414","V0423"]}}
+{"id":"W18-699","scope":"INT-069 共用异常规则 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V0410","V0414","V0423"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W18-699","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0410","V0414","V0423"]}}
+{"id":"W18-700","scope":"INT-069 共用异常规则 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V0410","V0414","V0423"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W18-700","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0410","V0414","V0423"]}}
+{"id":"W18-701","scope":"INT-069 共用异常规则 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V0410","V0414","V0423"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W18-701","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0410","V0414","V0423"]}}
+{"id":"W18-702","scope":"INT-069 共用异常规则 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V0410","V0414","V0423"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W18-702","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0410","V0414","V0423"]}}
+{"id":"W18-703","scope":"INT-069 共用异常规则 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V0409","V0411","V0415"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W18-703","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0409","V0411","V0415"]}}
+{"id":"W18-704","scope":"INT-069 共用异常规则 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V0409","V0411","V0415"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W18-704","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0409","V0411","V0415"]}}
+{"id":"W18-705","scope":"INT-069 共用异常规则 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V0409","V0411","V0415"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W18-705","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0409","V0411","V0415"]}}
+{"id":"W18-706","scope":"INT-069 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V0409","V0411","V0415"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W18-706","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0409","V0411","V0415"]}}
+{"id":"W18-707","scope":"INT-069 共用异常规则 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V0409","V0411","V0415"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W18-707","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0409","V0411","V0415"]}}
+{"id":"W18-708","scope":"INT-069 共用异常规则 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V0412","V0413","V0414","V0416"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W18-708","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0412","V0413","V0414","V0416"]}}
+{"id":"W18-709","scope":"INT-069 共用异常规则 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V0412","V0413","V0414","V0416"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W18-709","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0412","V0413","V0414","V0416"]}}
+{"id":"W18-710","scope":"INT-069 共用异常规则 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V0412","V0413","V0414","V0416"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W18-710","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0412","V0413","V0414","V0416"]}}
+{"id":"W18-711","scope":"INT-069 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V0412","V0413","V0414","V0416"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W18-711","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0412","V0413","V0414","V0416"]}}
+{"id":"W18-712","scope":"INT-081 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V0412","V0413","V0414","V0416"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W18-712","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0412","V0413","V0414","V0416"]}}
+{"id":"W18-713","scope":"INT-069 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V0412","V0413","V0414","V0416"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W18-713","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0412","V0413","V0414","V0416"]}}
+{"id":"W18-714","scope":"INT-069 共用异常规则 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V0417","V0418","V0419","V6726"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W18-714","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0417","V0418","V0419","V6726"]}}
+{"id":"W18-715","scope":"INT-069 共用异常规则 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V0417","V0418","V0419","V6726"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W18-715","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0417","V0418","V0419","V6726"]}}
+{"id":"W18-716","scope":"INT-069 共用异常规则 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V0417","V0418","V0419","V6726"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W18-716","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0417","V0418","V0419","V6726"]}}
+{"id":"W18-717","scope":"INT-069 共用异常规则 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V0417","V0418","V0419","V6726"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W18-717","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0417","V0418","V0419","V6726"]}}
+{"id":"W18-718","scope":"INT-069 共用异常规则 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V0417","V0418","V0419","V6726"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W18-718","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0417","V0418","V0419","V6726"]}}
+{"id":"W18-719","scope":"INT-069 共用异常规则 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V0417","V0418","V0419","V6726"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W18-719","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0417","V0418","V0419","V6726"]}}
+{"id":"W18-720","scope":"INT-069 共用异常规则 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V0421"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W18-720","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0421"]}}
 {"id":"W18-721","scope":"浏览器断言","verdict":"已验证通过","assertions":["V5315","V6162"]}
 {"id":"W18-722","scope":"浏览器断言","verdict":"已验证通过","assertions":["V5315","V6162"]}
 {"id":"W18-723","scope":"浏览器断言","verdict":"已验证通过","assertions":["V5315","V6162"]}
@@ -4942,7 +4942,7 @@
 {"id":"W19-697","scope":"浏览器断言","verdict":"已验证通过","assertions":["V3560","V3564"],"relatedPython":["Y306","Y307","Y308","Y309","Y310","Y311"]}
 {"id":"W19-698","scope":"浏览器断言","verdict":"已验证通过","assertions":["V3560","V3564"],"relatedPython":["Y306","Y307","Y308","Y309","Y310","Y311"]}
 {"id":"W19-699","scope":"浏览器断言","verdict":"已验证通过","assertions":["V3393"]}
-{"id":"W19-700","scope":"INT-028 新规则仅静态核对，原证据限旧断言","verdict":"部分验证","review":true,"assertions":["V3383","V3384","V3387"],"previous":{"id":"W19-700","scope":"浏览器断言","verdict":"部分验证","review":true,"assertions":["V3383","V3384","V3387"]}}
+{"id":"W19-700","scope":"INT-028 主线专项，旧证据限原断言","verdict":"部分验证","review":true,"assertions":["V3383","V3384","V3387"],"previous":{"id":"W19-700","scope":"INT-028 新规则仅静态核对，原证据限旧断言","verdict":"部分验证","review":true,"assertions":["V3383","V3384","V3387"],"previous":{"id":"W19-700","scope":"浏览器断言","verdict":"部分验证","review":true,"assertions":["V3383","V3384","V3387"]}},"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl"}
 {"id":"W19-701","scope":"浏览器断言","verdict":"已验证通过","assertions":["V3481","V3499","V3500","V7362","V7366"],"driver":["V3483","V3497","V3498"]}
 {"id":"W19-702","scope":"浏览器断言","verdict":"已验证通过","assertions":["V3481","V3499","V3500"],"driver":["V3484","V3498"]}
 {"id":"W19-703","scope":"浏览器断言","verdict":"已验证通过","assertions":["V3481","V3499","V3500"],"conditions":["V7364"],"driver":["V3485","V3498"]}
@@ -5094,17 +5094,17 @@
 {"id":"W20-053","scope":"浏览器断言","verdict":"已验证通过","assertions":["V4620","V5704"]}
 {"id":"W20-054","scope":"浏览器断言","verdict":"已验证通过","assertions":["V4615","V5722"]}
 {"id":"W20-055","scope":"浏览器断言","verdict":"已验证通过","assertions":["V4605","V5704"],"relatedPython":["Y394","Y395"]}
-{"id":"W20-056","scope":"浏览器断言","verdict":"已验证通过","assertions":["V4615"]}
-{"id":"W20-057","scope":"浏览器断言","verdict":"已验证通过","assertions":["V4615","V4617"]}
+{"id":"W20-056","scope":"INT-060 / INT-100 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V4615"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W20-056","scope":"浏览器断言","verdict":"已验证通过","assertions":["V4615"]}}
+{"id":"W20-057","scope":"INT-060 / INT-100 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V4615","V4617"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W20-057","scope":"浏览器断言","verdict":"已验证通过","assertions":["V4615","V4617"]}}
 {"id":"W20-058","scope":"浏览器断言","verdict":"已验证通过","assertions":["V5722"]}
-{"id":"W20-059","scope":"浏览器断言","verdict":"已验证通过","assertions":["V4621"],"conditions":["V4616"]}
+{"id":"W20-059","scope":"INT-060 / INT-100 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V4621"],"conditions":["V4616"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W20-059","scope":"浏览器断言","verdict":"已验证通过","assertions":["V4621"],"conditions":["V4616"]}}
 {"id":"W20-060","scope":"浏览器断言","verdict":"已验证通过","assertions":["V4617","V4621"]}
 {"id":"W20-061","scope":"浏览器断言","verdict":"已验证通过","assertions":["V4621"]}
-{"id":"W20-062","scope":"浏览器断言","verdict":"已验证通过","assertions":["V4617"]}
+{"id":"W20-062","scope":"INT-060 / INT-100 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V4617"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W20-062","scope":"浏览器断言","verdict":"已验证通过","assertions":["V4617"]}}
 {"id":"W20-063","scope":"浏览器断言","verdict":"已验证通过","assertions":["V4621"]}
-{"id":"W20-064","scope":"浏览器断言","verdict":"已验证通过","assertions":["V4618"]}
-{"id":"W20-065","scope":"浏览器断言","verdict":"已验证通过","assertions":["V4618"]}
-{"id":"W20-066","scope":"浏览器断言","verdict":"已验证通过","assertions":["V4619"]}
+{"id":"W20-064","scope":"INT-060 / INT-100 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V4618"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W20-064","scope":"INT-100 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V4618"],"revision":"ddd774271ebac335926438639dd352907bd177a5","delta":"changes/verification.jsonl","previous":{"id":"W20-064","scope":"浏览器断言","verdict":"已验证通过","assertions":["V4618"]}}}
+{"id":"W20-065","scope":"INT-060 / INT-100 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V4618"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W20-065","scope":"浏览器断言","verdict":"已验证通过","assertions":["V4618"]}}
+{"id":"W20-066","scope":"INT-060 / INT-100 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V4619"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W20-066","scope":"浏览器断言","verdict":"已验证通过","assertions":["V4619"]}}
 {"id":"W20-067","scope":"浏览器断言","verdict":"已验证通过","assertions":["V4620"]}
 {"id":"W20-068","scope":"浏览器断言","verdict":"已验证通过","assertions":["V4620"]}
 {"id":"W20-069","scope":"浏览器断言","verdict":"已验证通过","assertions":["V4620"]}
@@ -5279,7 +5279,7 @@
 {"id":"W20-238","scope":"浏览器断言","verdict":"已验证通过","assertions":["V1072"]}
 {"id":"W20-239","scope":"浏览器断言","verdict":"已验证通过","assertions":["V1074"]}
 {"id":"W20-240","scope":"浏览器断言","verdict":"已验证通过","assertions":["V1075"]}
-{"id":"W20-241","scope":"浏览器断言","verdict":"已验证通过","assertions":["V1077","V1078"],"conditions":["V1076"]}
+{"id":"W20-241","scope":"INT-060 / INT-100 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V1077","V1078"],"conditions":["V1076"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W20-241","scope":"浏览器断言","verdict":"已验证通过","assertions":["V1077","V1078"],"conditions":["V1076"]}}
 {"id":"W20-242","scope":"浏览器断言","verdict":"已验证通过","assertions":["V2076","V2077"]}
 {"id":"W20-243","scope":"浏览器断言","verdict":"已验证通过","assertions":["V1539"]}
 {"id":"W20-244","scope":"浏览器断言","verdict":"已验证通过","assertions":["V1540"]}
@@ -5572,7 +5572,7 @@
 {"id":"W22-110","scope":"浏览器断言","verdict":"已验证通过","assertions":["V2420","V5729"]}
 {"id":"W22-111","scope":"浏览器断言","verdict":"已验证通过","assertions":["V2418","V4983"],"relatedPython":["Y140"]}
 {"id":"W22-112","scope":"浏览器断言","verdict":"已验证通过","assertions":["V2419","V5071","V6811"]}
-{"id":"W22-113","scope":"浏览器断言","verdict":"已验证通过","assertions":["V2417","V5790"]}
+{"id":"W22-113","scope":"BASE-11 / INT-031 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V2417","V5790"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W22-113","scope":"浏览器断言","verdict":"已验证通过","assertions":["V2417","V5790"]}}
 {"id":"W22-114","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0231","V2417"]}
 {"id":"W22-115","scope":"浏览器断言","verdict":"已验证通过","assertions":["V2417"],"conditions":["V7075"]}
 {"id":"W22-116","scope":"浏览器断言","verdict":"已验证通过","assertions":["V2417","V7348"]}
@@ -5583,17 +5583,17 @@
 {"id":"W22-121","scope":"浏览器断言","verdict":"已验证通过","assertions":["V2421","V6767"]}
 {"id":"W22-122","scope":"浏览器断言","verdict":"已验证通过","assertions":["V2421","V3701","V4137","V7264"],"unit":["U0161"]}
 {"id":"W22-123","scope":"浏览器断言","verdict":"已验证通过","assertions":["V2421","V6822"]}
-{"id":"W22-124","scope":"浏览器断言","verdict":"已验证通过","assertions":["V2421","V5730"]}
+{"id":"W22-124","scope":"BASE-11 / INT-031 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V2421","V5730"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W22-124","scope":"浏览器断言","verdict":"已验证通过","assertions":["V2421","V5730"]}}
 {"id":"W22-125","scope":"浏览器断言","verdict":"已验证通过","assertions":["V2421","V3710"]}
 {"id":"W22-126","scope":"浏览器断言","verdict":"已验证通过","assertions":["V2421","V3710"]}
 {"id":"W22-127","scope":"浏览器断言","verdict":"已验证通过","assertions":["V2421","V3709"]}
 {"id":"W22-128","scope":"浏览器断言","verdict":"已验证通过","assertions":["V2422","V3724"]}
-{"id":"W22-129","scope":"浏览器断言","verdict":"已验证通过","assertions":["V5775"]}
-{"id":"W22-130","scope":"浏览器断言","verdict":"已验证通过","assertions":["V3703"]}
-{"id":"W22-131","scope":"浏览器断言","verdict":"已验证通过","assertions":["V3702"]}
-{"id":"W22-132","scope":"浏览器断言","verdict":"已验证通过","assertions":["V3704"]}
-{"id":"W22-133","scope":"浏览器断言","verdict":"已验证通过","assertions":["V3706","V5782"]}
-{"id":"W22-134","scope":"浏览器断言","verdict":"已验证通过","assertions":["V2983","V5776"]}
+{"id":"W22-129","scope":"BASE-11 / INT-031 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V5775"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W22-129","scope":"浏览器断言","verdict":"已验证通过","assertions":["V5775"]}}
+{"id":"W22-130","scope":"BASE-11 / INT-031 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V3703"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W22-130","scope":"浏览器断言","verdict":"已验证通过","assertions":["V3703"]}}
+{"id":"W22-131","scope":"BASE-11 / INT-031 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V3702"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W22-131","scope":"浏览器断言","verdict":"已验证通过","assertions":["V3702"]}}
+{"id":"W22-132","scope":"BASE-11 / INT-031 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V3704"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W22-132","scope":"浏览器断言","verdict":"已验证通过","assertions":["V3704"]}}
+{"id":"W22-133","scope":"BASE-11 / INT-031 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V3706","V5782"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W22-133","scope":"浏览器断言","verdict":"已验证通过","assertions":["V3706","V5782"]}}
+{"id":"W22-134","scope":"BASE-11 / INT-031 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V2983","V5776"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W22-134","scope":"浏览器断言","verdict":"已验证通过","assertions":["V2983","V5776"]}}
 {"id":"W22-135","scope":"浏览器断言","verdict":"已验证通过","assertions":["V3678","V5381","V6765"]}
 {"id":"W22-136","scope":"浏览器断言","verdict":"已验证通过","assertions":["V3679"]}
 {"id":"W22-137","scope":"浏览器断言","verdict":"已验证通过","assertions":["V3679","V5382","V6765"]}
@@ -6955,7 +6955,7 @@
 {"id":"W24-593","scope":"浏览器条件","verdict":"部分验证","conditions":["V4237"]}
 {"id":"W24-594","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0917","V4276"],"conditions":["V6950"],"driver":["V4243","V4244","V4274"]}
 {"id":"W24-595","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0917","V1407","V1408"],"conditions":["V4251","V4252"]}
-{"id":"W24-596","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0917"],"conditions":["V4241"],"driver":["V4240"]}
+{"id":"W24-596","scope":"INT-019 / INT-020 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V0917"],"conditions":["V4241"],"driver":["V4240"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W24-596","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0917"],"conditions":["V4241"],"driver":["V4240"]}}
 {"id":"W24-597","scope":"浏览器条件","verdict":"部分验证","conditions":["V4242"]}
 {"id":"W24-598","scope":"浏览器条件","verdict":"部分验证","conditions":["V4253"]}
 {"id":"W24-599","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0917"],"driver":["V4247","V4248"]}
@@ -6977,10 +6977,10 @@
 {"id":"W24-615","scope":"浏览器断言","verdict":"已验证通过","assertions":["V5057"],"conditions":["V4245"]}
 {"id":"W24-616","scope":"浏览器断言","verdict":"已验证通过","assertions":["V6912"],"driver":["V4257"]}
 {"id":"W24-617","scope":"浏览器断言","verdict":"已验证通过","assertions":["V4165"],"conditions":["V4164","V4166"]}
-{"id":"W24-618","scope":"浏览器断言","verdict":"已验证通过","assertions":["V4182","V4210"]}
+{"id":"W24-618","scope":"INT-104 / FE13-I114 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V4182","V4210"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W24-618","scope":"浏览器断言","verdict":"已验证通过","assertions":["V4182","V4210"]}}
 {"id":"W24-619","scope":"浏览器断言","verdict":"已验证通过","assertions":["V4153","V6921"],"relatedPython":["Y769","Y774"]}
 {"id":"W24-620","scope":"浏览器断言","verdict":"已验证通过","assertions":["V4150"],"conditions":["V4181"]}
-{"id":"W24-621","scope":"浏览器断言","verdict":"已验证通过","assertions":["V4169"],"conditions":["V4168"]}
+{"id":"W24-621","scope":"INT-104 / FE13-I114 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V4169"],"conditions":["V4168"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W24-621","scope":"浏览器断言","verdict":"已验证通过","assertions":["V4169"],"conditions":["V4168"]}}
 {"id":"W24-622","scope":"浏览器断言","verdict":"已验证通过","assertions":["V6936"]}
 {"id":"W24-623","scope":"浏览器断言","verdict":"已验证通过","assertions":["V1165","V4232","V4233","V4234"],"driver":["V4257"]}
 {"id":"W24-624","scope":"浏览器条件","verdict":"部分验证","conditions":["V4167"]}
@@ -7005,11 +7005,11 @@
 {"id":"W24-643","scope":"浏览器断言","verdict":"已验证通过","assertions":["V4149"]}
 {"id":"W24-644","scope":"浏览器断言","verdict":"已验证通过","assertions":["V4150","V4152","V4156"]}
 {"id":"W24-645","scope":"浏览器断言","verdict":"已验证通过","assertions":["V6913"]}
-{"id":"W24-646","scope":"浏览器断言","verdict":"已验证通过","assertions":["V4158","V4159","V4160","V4161"],"conditions":["V4157"]}
-{"id":"W24-647","scope":"浏览器断言","verdict":"已验证通过","assertions":["V4162"]}
+{"id":"W24-646","scope":"INT-104 / FE13-I114 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V4158","V4159","V4160","V4161"],"conditions":["V4157"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W24-646","scope":"浏览器断言","verdict":"已验证通过","assertions":["V4158","V4159","V4160","V4161"],"conditions":["V4157"]}}
+{"id":"W24-647","scope":"INT-104 / FE13-I114 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V4162"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W24-647","scope":"浏览器断言","verdict":"已验证通过","assertions":["V4162"]}}
 {"id":"W24-648","scope":"浏览器断言","verdict":"已验证通过","assertions":["V4154","V6915"],"relatedPython":["Y775"]}
 {"id":"W24-649","scope":"浏览器断言","verdict":"已验证通过","assertions":["V1413","V4155","V4156"],"relatedPython":["Y775"]}
-{"id":"W24-650","scope":"浏览器断言","verdict":"已验证通过","assertions":["V1414","V4163","V4212"]}
+{"id":"W24-650","scope":"INT-104 / FE13-I114 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V1414","V4163","V4212"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W24-650","scope":"浏览器断言","verdict":"已验证通过","assertions":["V1414","V4163","V4212"]}}
 {"id":"W24-651","scope":"浏览器断言","verdict":"已验证通过","assertions":["V4180","V4206"]}
 {"id":"W24-652","scope":"浏览器断言","verdict":"已验证通过","assertions":["V4183","V6922"]}
 {"id":"W24-653","scope":"浏览器断言","verdict":"已验证通过","assertions":["V4203","V4254"],"relatedPython":["Y774"]}
@@ -7051,7 +7051,7 @@
 {"id":"W24-689","scope":"浏览器断言","verdict":"已验证通过","assertions":["V4211","V4218"]}
 {"id":"W24-690","scope":"浏览器断言","verdict":"已验证通过","assertions":["V4218"]}
 {"id":"W24-691","scope":"浏览器断言","verdict":"已验证通过","assertions":["V4219"]}
-{"id":"W24-692","scope":"浏览器断言","verdict":"已验证通过","assertions":["V4210"]}
+{"id":"W24-692","scope":"INT-104 / FE13-I114 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V4210"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"W24-692","scope":"浏览器断言","verdict":"已验证通过","assertions":["V4210"]}}
 {"id":"W24-693","scope":"浏览器断言","verdict":"已验证通过","assertions":["V4203"]}
 {"id":"W24-694","scope":"浏览器断言","verdict":"已验证通过","assertions":["V4254"]}
 {"id":"W24-695","scope":"浏览器断言","verdict":"已验证通过","assertions":["V6917"]}
@@ -7140,7 +7140,7 @@
 {"id":"W24-778","scope":"浏览器断言","verdict":"已验证通过","assertions":["V1432"]}
 {"id":"W24-779","scope":"浏览器断言","verdict":"已验证通过","assertions":["V1433"]}
 {"id":"W24-780","scope":"浏览器断言","verdict":"已验证通过","assertions":["V1413"]}
-{"id":"W24-781","scope":"FE13-I114 新规则仅静态核对，原证据限旧断言","verdict":"部分验证","review":true,"assertions":["V1414"],"previous":{"id":"W24-781","scope":"浏览器断言","verdict":"部分验证","review":true,"assertions":["V1414"]}}
+{"id":"W24-781","scope":"INT-104 / FE13-I114 主线专项，旧证据限原断言","verdict":"部分验证","review":true,"assertions":["V1414"],"previous":{"id":"W24-781","scope":"FE13-I114 新规则仅静态核对，原证据限旧断言","verdict":"部分验证","review":true,"assertions":["V1414"],"previous":{"id":"W24-781","scope":"浏览器断言","verdict":"部分验证","review":true,"assertions":["V1414"]}},"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl"}
 {"id":"W24-782","scope":"浏览器断言","verdict":"已验证通过","assertions":["V1444"]}
 {"id":"W24-783","scope":"浏览器断言","verdict":"已验证通过","assertions":["V1445"]}
 {"id":"W24-784","scope":"主线增量核对","verdict":"部分验证","revision":"ee625a36f66970bac240df47b4d9909e194d5e2a","delta":"changes/verification.jsonl","previous":{"origin":"review014c2f5e","id":"W24-784","scope":"浏览器断言","verdict":"已验证通过","supplement":["L02"],"assertions":["V5226","V7264"],"unit":["U0520","U0521","U0981"]}}
