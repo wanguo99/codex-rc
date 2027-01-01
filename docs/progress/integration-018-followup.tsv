@@ -407,3 +407,13 @@ IT445.660.L	INT-060 新版持续首部前失败 定位	023	completed	同一业�
 IT445.660.R	INT-060 新版持续首部前失败 复验	023	completed	单次重试、取消、29,999 和 30,000 毫秒对照，首部持续失败超限	../acceptance/023/quota-retry.md
 IT445.661.L	INT-060 新版持续正文中断 定位	023	completed	200 后持续中断，第三次在 1050 毫秒，12 秒内共 6 次	../acceptance/023/quota-retry.md
 IT445.661.R	INT-060 新版持续正文中断 复验	023	completed	触发同类浏览器反例，撤权、换号或断线后迟到成功和失败均核对	../acceptance/023/quota-retry.md
+IT445.760.L	INT-060 原版持续首部前失败 定位	022	completed	A 原版 HTTP 可取消请求在 12 秒内重复退避	../acceptance/022/quota-original.md
+IT445.760.R	INT-060 原版持续首部前失败 复验	022	completed	首个业务实际 6 次 H064，原起点满 30 秒后新读单计	../acceptance/022/quota-original.md
+IT445.761.L	INT-060 原版持续正文中断 定位	022	completed	原版 200 头后持续正文异常也多次重试	../acceptance/022/quota-original.md
+IT445.761.R	INT-060 原版持续正文中断 复验	022	completed	原版 6 次，单次失败重试成功对照 2 次	../acceptance/022/quota-original.md
+IT445.762.L	INT-060 原版退避期间断线 定位	022	completed	在途断线重置原起点，200 毫秒取消	../acceptance/022/quota-original.md
+IT445.762.R	INT-060 原版退避期间断线 复验	022	completed	349 毫秒可新读，无在途时断线的对照保留原起点	../acceptance/022/quota-original.md
+IT445.763.L	INT-060 原版在途取消边界 定位	022	completed	H064 正文取消后在 29999 毫秒处已提前重读	../acceptance/022/quota-original.md
+IT445.763.R	INT-060 原版在途取消边界 复验	022	completed	同起点满 30000 毫秒新读后旧 H064、H070 迟到成功或失败均未污染	../acceptance/022/quota-original.md
+IT445.764.L	INT-060 原版页面断线后新读 定位	022	completed	Chromium 旧输入关流后第二 GET 距首发 420 毫秒	../acceptance/022/quota-original.md
+IT445.764.R	INT-060 原版页面断线后新读 复验	022	completed	独立跟踪 AbortSignal 后同页相隔 406 毫秒，在新连接建立前已重发	../acceptance/022/quota-original.md
