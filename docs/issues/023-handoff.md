@@ -93,3 +93,29 @@
 3. [定位与复验清单](../progress/integration-018-followup.tsv)中 20 个定位子项仍缺原件、外部故障记录或同条件复现。IT222 是 INT-064 的主节点，关联多个子项，不能当作不同问题累加。另有七个复验子项等候交付，已计入上文。IT111、439、478 继续暂缓。
 
 按节点计，21 项缺首败证据或同条件复现，6 项等候修复或正式候选，9 项等候交付与外部验证，3 项长测暂缓。合计 39 项，与问题条数分开统计。
+
+## 交接时保留的计划编号
+
+本次按用户要求从前两阶段未完成项继续，已完成的历史工作仍可由[主计划](../progress/integration-tasks.tsv)与[逐项复验](../progress/integration-018-followup.tsv)查阅。以下为交接时保留的节点。后续改动按实际交付和复验更新，不从 P1、P2 条数推算任务数。
+
+|等待条件|节点|
+|---|---|
+|首败证据、同输入复现或服务端错误记录|IT429.06.L、IT414.073.L、IT419.04.L、IT486.074.L、IT445.072.L、IT440.04.L、IT419.03.L、IT485.01.L、IT445.011.L、IT445.032.L、IT445.033.L、IT445.063.L、IT445.064.L、IT222.164.L、IT222.264.L、IT222、IT473.01.L、IT473.03.L、IT486.068.L、IT445.092.L、IT485.093.L|
+|修复交接或正式同源候选|IT501.104.R、IT444、IT445、IT485、IT486、IT503|
+|交付包、独立签发、真实目标|IT440.05.R、IT441.01.R、IT465、IT466、IT487.01.R、IT487.02.R、IT487.03.R、IT487.04.R、IT487|
+|用户暂缓长测|IT111、IT439、IT478|
+
+## 工具与证据终检
+
+从 6e6286b8 接续，问题与计划映射提交 b7edfac0。复验使用非 root 的独立 Python 3.13 环境，TMPDIR 指向仓库外的私有目录。联调自测 1,403 项通过，耗时 86.072 秒。Devtool 摘要校验、Ruff 检查和 808 个 Python 文件格式检查均通过。9 个本次新增的 JavaScript 夹具通过 Node 语法检查。附加采用前端 Prettier 配置时，fe13_review、fe13_review_poll、pending_reload、rank_read_origin、rank_read_origin_marker、upload_request_origin 共六个 mjs 存在格式差异。这些字节参与实际文件或拼装后夹具的摘要，保留本次原件。
+
+重读七批证据时，逐项检查 28 个完整提交字段与 22 份组合记录，独立复算覆盖。对照 104 个编号、16 项决定和所有跟进子项，原始 017 及各批次配置无改动。检查新增文件路径、敏感字段、Git 差异和证据链接。没有执行长测，未重建产品或发布，未操作生产环境、真实 SSH 设备或真实会话。
+
+```sh
+sha256sum -c devtool.sha256
+"$PY" -EsB -m unittest discover -s integration -v
+"$PY" -EsB integration/recheck_ledger.py
+"$PY" -EsB integration/coverage_review.py
+ruff check integration
+ruff format --check integration
+```
