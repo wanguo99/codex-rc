@@ -1,5 +1,13 @@
 # 前端重构进度与专项验证
 
+## 2027-01-01 · 023 后的新版前端候选
+
+[产品 b9f85042](https://github.com/wanguo99/codex-rc/commit/b9f85042bd338a6647d2d20e02f21dc5dbc9d3d4) 已单向合入主线 `100b6b2e`。INT-060 由同一次读取共用一次重试，排队后从首发计时。INT-100 收到当前身份的额度 401 即撤下旧值。INT-104、FE13-I114 保留同版保存拒绝。Firefox 双截断 2/2，三引擎增量各 43/43，构建预算 46 项及隔离升级回退通过。
+
+优先交独立联调复验 B，保留 A 对照。两份 Python 单文件在账号禁用时均出现额度在途 503，尚不具备正式替换条件。未部署，未运行长稳。
+
+[023 问题台账与复验结果](frontend-023.md) · [交付与回退](frontend-017-delivery.md) · [性能对照](frontend-017-performance.md) · [引用范围](frontend-017-coverage.md)
+
 ## 2027-01-01 · 联调 022 后独立交付复核
 
 新版 Web 产品 [78e1ad2e](https://github.com/wanguo99/codex-rc/commit/78e1ad2ef67adb0871dfdf300ec8c2546eba8323)，验收脚本 [f37e0895](https://github.com/wanguo99/codex-rc/commit/f37e089507e249f5744df10a104b04c001972ad5)。本轮修复 INT-069 暂不可核验时仍显示旧审批或问题，缩短大目录取消拖动耗时，补充 INT-060 反例，修订 INT-088、092、093 的请求匹配与首错报告。

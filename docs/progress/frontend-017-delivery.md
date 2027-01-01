@@ -1,5 +1,27 @@
 # 联调 017 新版前端交付复核
 
+## 2027-01-01 · 023 后的固定候选
+
+**优先独立复验 B，暂缓正式替换。** 先核对 A 与 B 的共用 Python 和各自页面，再单独评估 C/D。产品为 `b9f85042bd338a6647d2d20e02f21dc5dbc9d3d4`，脚本定位补充为 `5fefd119e21bb0ce01e4bc4053b10bd0500cfce8`。联调请使用配对脚本提交 `f9c0abe490f156cd6f5dba6621a155f1e4f9739d`，已包含定位补充和 [W10-019 过滤断言](frontend-017-followup.md)。交接文档提交只用于查阅。前端树 `ea9d116827c9409909306d4e3db0da33445b4d7d`，源码树 `7be394a7702efea9fe38fab7614389083e61830c`。[问题台账](frontend-023.md)记录中间候选、首败与后端差异。
+
+共同输入为主线 `100b6b2e1348b8da89b2a4f709374295dc417a88` 的 Python 树 `df91d62d66907667c62e1d54bff08ccabf46704a`。A 的原版树 `729632d1e73da1651a63aa60fd12012b103cd615`。A 单文件在前端分支干净提交 `59c9712d` 使用原版配置构建，原版、Python 与主线逐项一致。B 用最终产品提交。核对 Devtool 摘要后分别执行 `OFFLINE=1 ./devtool build test-integration -b config-origin-backend-origin-frontend --jobs 4` 和对应的 `config-origin-backend-rust-frontend`。
+
+|Linux x64|A 原版 + Python|B 新版 + Python|
+|---|---|---|
+|运行号|`20270101T022402Z-af5b17a6a74c4470a25688433f5e7045`|`20270101T023131Z-27b4660f6a3341229e0fae7090a38cbf`|
+|单文件字节|48,889,224|48,958,432|
+|单文件 SHA-256|`50a7e36946989527beb813b768907f714469b3b7477819f95ec49f656f9bc223`|`d3896f7d7643d42377844b2cc7f6a01ff0ed45e2ed09c4c5ea32b6eb8f400efc`|
+|前端清单 SHA-256|`e4bcd10e915f61e22f54d880be5cae090b69b7f921191fe61ebe44aca536c139`|`ca5cf3650de06eb854428c49245663dfdaa7edcc9e27cee6d657304f7e4e3079`|
+|公开、br、gzip|105、58、58|116、85、85|
+|FE13 公开文件摘要|`aa3486c5e0d40247ac20e1d1e5557f0e358e077226184a6296f501c9030da6ef`|`35adbe3847381ee302c0faeee59789dbf732afae869de00511dbea66dd4eaa1d`|
+|FE13 压缩文件摘要|`b30c4004a1658aa4d7643d9117be66b7b1eae9c2afd4874845fb11d2dd0e37de`|`35429fc286f9463a8a901846e6dcc802bad2ff74f15e3e30610b89fecf7fe0b4`|
+
+两组前端、后端和整包回执均通过，ELF、帮助和维护入口通过。各两项合成传输、首次启动、HTTPS/WSS、改密及重启通过，资源核验 A 221 件、B 286 件，与 `fe13_lab.py` 分别独立准备的资源逐件相同。A 使用 `--frontend origin` 与主线输入，B 使用 `--frontend rust` 与产品输入。中间 B `59c9712d` 的摘要 `fc2c4278…` 仅留作早发复现对照。
+
+另在临时 Python 安装用 `fe13_web_switch.py` 实测 A → B → A。首次调用误用了工作区导入路径，被脚本的来源校验拒绝。改用 B 实验目录的 Python 后端，按原断言验证。最终同一账号、数据库、浏览器及回环端口连续重启，入口依次为 `index-B_Zcg15p.js`、`index-bFjZ20JB.js` 和原入口，设置修订 0、1、2，WSS 流累计 2、4、6。无页面异常、外域请求、私有缓存项及旧资源混用。单文件首启与该页面切换分别取证，未切换线上程序。
+
+正式替换前须复核 INT-069、070、086、100 的服务分类与端到端结果，独立联调复跑适用的 P0、P1、P2 后再销号。未使用真实 Android、iOS、系统软键盘、后台冻结、推送、手机弱网和手势，也未使用真实 Linux 或 Windows SSH 目标。FE357zk 按要求暂停。保留后续各节的历史候选、限制及首败。
+
 2027-01-01 · Linux x64 · [前端进度](frontend.md) · [按问题查验](frontend-017.tsv) · [复现与修订过程](frontend-017.md) · [功能覆盖](frontend-017-coverage.md) · [性能数据](frontend-017-performance.md)
 
 ## 2027-01-01 · 022 后的独立交付候选
