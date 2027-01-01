@@ -49,7 +49,7 @@ export function useWebSession(port: IdentityPort, hooks: ScopeHooks) {
     if (passwordField.value) password.value = passwordField.value.value
   }
   const keepLogin = ref(false)
-  const offlineCheck = ref(false)
+  const { offlineCheck } = authSession
   const nameField = ref<HTMLInputElement>()
   const lifetime = new AbortController()
   const replaced = ref(false)
@@ -69,10 +69,10 @@ export function useWebSession(port: IdentityPort, hooks: ScopeHooks) {
       root.style.visibility = hidden ? 'hidden' : ''
     }
   }
+  watch(offlineCheck, cover, { flush: 'sync' })
   let verification = 0
   function clearScope() {
     verification++
-    offlineCheck.value = false
     cover(false)
     hooks.clearScope()
     port.resetReadConnection()
@@ -86,11 +86,9 @@ export function useWebSession(port: IdentityPort, hooks: ScopeHooks) {
     cover(true)
     try {
       await authSession.restore(lifetime.signal)
-      if (attempt === verification) offlineCheck.value = false
     } catch {
       if (attempt !== verification) return
       // A failed transport says nothing about the cookie. Keep private UI covered until verified.
-      offlineCheck.value = !!auth.value?.identity
       if (!offlineCheck.value) error.value = '暂时无法核验登录'
     } finally {
       if (attempt === verification) cover(offlineCheck.value)
@@ -199,14 +197,14 @@ export function useWebSession(port: IdentityPort, hooks: ScopeHooks) {
     window.addEventListener(
       'pageshow',
       (e) => {
-        if (e.persisted) void recheck()
+        if (e.persisted && !offlineCheck.value) void recheck()
       },
       opts,
     )
     document.addEventListener(
       'visibilitychange',
       () => {
-        if (document.visibilityState === 'visible') void recheck()
+        if (document.visibilityState === 'visible' && !offlineCheck.value) void recheck()
       },
       opts,
     )

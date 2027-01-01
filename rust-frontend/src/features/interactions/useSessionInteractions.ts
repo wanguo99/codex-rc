@@ -36,7 +36,6 @@ type Options = PendingIndexOptions &
     archived: Readonly<Ref<boolean>>
     selected: Readonly<Ref<SessionRef | null>>
     label: (target: string) => string
-    forgetForbidden: (scope: SessionRef) => void
     openSession: (scope: SessionRef) => void
     schedule: () => void
   }

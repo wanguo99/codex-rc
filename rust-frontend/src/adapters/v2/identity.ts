@@ -47,7 +47,9 @@ export const identityPort: IdentityPort = {
     }
     // Serialize the initial Set-Cookie across same-origin pages. All later
     // login decisions are independently serialized in the database.
-    const read = () => request<Schema<'SessionView'>>('/api/v2/auth/session', undefined, 'GET', signal)
+    // The session coordinator owns recovery. A failed foreground check must
+    // release the lock and expose manual reconnection without a GET backoff.
+    const read = () => request<Schema<'SessionView'>>('/api/v2/auth/session', undefined, 'GET', signal, false)
     const value = await navigator.locks.request('codex-rc.browser', { signal }, read)
     signal.throwIfAborted()
     if (typeof value?.authenticated !== 'boolean') throw new Error('暂时无法核验登录')

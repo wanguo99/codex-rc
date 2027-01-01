@@ -138,7 +138,7 @@ function retryFrame(signal: AbortSignal, maxWait: number) {
   })
 }
 
-// H064 shares a single retry across read-slot contention and transport errors.
+// H064 retries transport loss once. Any explicit refusal ends the read.
 // The owning usage read supplies the original deadline and refresh interval.
 function quotaRetry(path: string, method: string, onFirstDispatch?: () => void) {
   if (method === 'GET' && /^\/api\/v2\/targets\/[^/?]+\/limits(?:\?|$)/.test(path))
@@ -172,8 +172,7 @@ export async function getWhenAvailable<T>(
         !error.code &&
         /^\/api\/v2\/targets\/[^/]+\/preferences$/.test(path)
       const wait = restoring ? 500 : readRetryDelay(error)
-      if (signal.aborted || !wait || attempt >= 2 || quotaRead?.retried) throw error
-      if (quotaRead) quotaRead.retried = true
+      if (signal.aborted || !wait || attempt >= 2 || quotaRead) throw error
       onBusy?.()
       await delay(wait + Math.floor(Math.random() * 150), signal)
     }
@@ -279,8 +278,9 @@ export async function request<T>(
       if (signal?.aborted && readOnly) throw signal.reason
       // A current H064 denial invalidates the displayed quota even if its
       // body is interrupted. Never wait for JSON to recheck this login.
-      if (quotaRead && response.status === 401 && expectedDevice) {
+      if (quotaRead && (response.status === 401 || response.status === 403)) {
         void response.body?.cancel().catch(() => {})
+        if (response.status === 403) throw new ApiError('无法读取目标额度。', 403)
         window.dispatchEvent(new Event(AUTH_EXPIRED))
         throw new ApiError(LOGIN_CHANGED, 401)
       }
@@ -296,7 +296,7 @@ export async function request<T>(
       } catch (e) {
         if (signal?.aborted && readOnly) throw signal.reason ?? e
         if (response.headers.get('X-RC-Stub') !== 'true') {
-          if (readOnly && (response.ok || response.status >= 500)) {
+          if (readOnly && (response.ok || (!quotaRead && response.status >= 500))) {
             const failure = connectionError(response.status)
             // A successful status only confirms the headers. Navigation may
             // still interrupt the body. Keep the original status for callers.
@@ -325,7 +325,7 @@ export async function request<T>(
         header: (name) => response.headers.get(name),
         operationId,
         readOnly,
-        retryReads,
+        retryReads: retryReads && !quotaRead,
       })
       if (path === sessionPath) loginVersion = (value as { loginVersion?: string }).loginVersion ?? ''
       return result

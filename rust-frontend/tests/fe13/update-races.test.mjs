@@ -172,7 +172,7 @@ for (const scenario of ['cached', 'empty', 'new revision with identical settings
           assert.ok(await alert.isVisible())
           assert.ok(await consent.isChecked())
           assert.ok(await save.isEnabled())
-          assert.equal(await panel.getByText(cached).count(), saved.error ? 1 : 0)
+          assert.equal(await panel.getByText(cached).count(), 0)
         }
         assert.deepEqual(
           calls.map((c) => c.cmd?.action ?? c.method),

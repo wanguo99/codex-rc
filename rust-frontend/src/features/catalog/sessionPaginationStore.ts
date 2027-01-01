@@ -58,6 +58,29 @@ export function useSessionPagination(options: PaginationOptions) {
   const paginating = ref(new Set<string>())
   const refreshAffordances = ref<CatalogPage[]>([])
   let previousListTop = 0
+  // Focus, scroll anchoring and a successful retry can all move the list.
+  // A downward gesture allows a single continuation, including touch inertia.
+  let scrolling = false
+  let touch: Touch | undefined
+  function listGesture(event: Event | TouchEvent | KeyboardEvent | WheelEvent | PointerEvent) {
+    if ('touches' in event) {
+      const point = event.touches.length === 1 ? event.touches[0] : undefined
+      if (event.type === 'touchstart') touch = point
+      else if (event.type === 'touchcancel' || !point || point.identifier !== touch?.identifier)
+        touch = undefined
+      scrolling =
+        !!touch && !!point && touch.clientY - point.clientY > Math.abs(touch.clientX - point.clientX)
+    } else if ('key' in event)
+      scrolling =
+        ['ArrowDown', 'PageDown', 'End'].includes(event.key) ||
+        (event.key === ' ' && event.target === list.value && !event.shiftKey)
+    else if ('deltaY' in event) scrolling = event.deltaY > 0 && !event.ctrlKey
+    else scrolling = 'pointerType' in event && event.pointerType === 'mouse' && event.button === 0
+  }
+  function clearGesture() {
+    scrolling = false
+    touch = undefined
+  }
   const pageable = computed(() => {
     if (filter.value === 'loaded') return []
     const pages = catalog.value.flatMap((r) =>
@@ -93,6 +116,7 @@ export function useSessionPagination(options: PaginationOptions) {
     if (page) report(new Error(pageTimeout), page)
   }
   async function loadMore(page: CatalogPage, queued?: RequestedPage) {
+    clearGesture()
     if (!page.nextCursor || paginationReads.has(page.target) || !identityCurrent()) return
     if (refreshInProgress() && paginating.value.has(page.target)) return
     const key = scopeKey(page)
@@ -161,13 +185,14 @@ export function useSessionPagination(options: PaginationOptions) {
       }
     }
   }
-  function scrollSessionList() {
+  function scrollSessionList(errors: WeakMap<CatalogPage, string>) {
     const el = list.value
     if (!el) return
     const down = el.scrollTop > previousListTop
     previousListTop = el.scrollTop
-    if (!down || refreshInProgress() || el.scrollHeight - el.scrollTop - el.clientHeight > 120) return
-    const next = pageable.value.find((item) => !paginationReads.has(item.target))
+    if (!scrolling || !down || refreshInProgress() || el.scrollHeight - el.scrollTop - el.clientHeight > 120)
+      return
+    const next = pageable.value.find((item) => !paginationReads.has(item.target) && !errors.has(item))
     if (next) void loadMore(next)
   }
   function cancelReads() {
@@ -237,6 +262,7 @@ export function useSessionPagination(options: PaginationOptions) {
     return intent && visibleRequest(intent) ? Math.max(completed, intent.depth) : completed
   }
   function clearDepths() {
+    clearGesture()
     pageCounts.clear()
     finishPaginationRefresh()
   }
@@ -249,6 +275,7 @@ export function useSessionPagination(options: PaginationOptions) {
     pageable,
     paginating,
     loadMore,
+    listGesture,
     scrollSessionList,
     cancelPage,
     cancelPagination,

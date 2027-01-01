@@ -24,6 +24,7 @@ const { useDockDelivery } = await vite.ssrLoadModule('/src/features/interactions
 const { interactionKey, sessionRefKey } = await vite.ssrLoadModule('/src/domain/scope.ts')
 const { ApiV2Adapter } = await vite.ssrLoadModule('/src/adapters/v2/workspace.ts')
 const { bindSessionDevice, bindMutationReadiness } = await vite.ssrLoadModule('/src/adapters/http/client.ts')
+const { ApiError, InteractionDenied } = await vite.ssrLoadModule('/src/shared/requestFailure.ts')
 const east = { target: 'east', epoch: 'one', threadId: 'shared' }
 const west = { ...east, target: 'west' }
 const id = 'a'.repeat(32)
@@ -47,11 +48,12 @@ function setup(t) {
   const sent = []
   const refreshed = []
   const settled = []
-  const fixture = { request: question(), ready: true, result: 'confirmed', id }
+  const fixture = { denied: [], request: question(), ready: true, result: 'confirmed', id }
   const details = effects.run(() =>
     useInteractionDetails(
       {
         pending,
+        forgetForbidden: (scope) => fixture.denied.push(scope),
         readInteractions: async () => ({
           pending: [fixture.request],
           attached: true,
@@ -796,4 +798,33 @@ test('W18-757/767 transport readiness can change after checking the displayed an
   assert.equal(h.commands.busy.value, false)
   assert.equal(h.updates.length, 1)
   assert.equal(h.updates[0][0].state, 'rejected')
+})
+
+test('INT-081 only a current, undispatched H091 denial can withdraw its thread', async (t) => {
+  const h = setup(t)
+  await h.draft()
+  const denial = new InteractionDenied('会话授权已变化', 403)
+  for (const error of [new ApiError('操作记录不可用', 403), new ApiError('控制读取失败', 404)]) {
+    h.fixture.handler = () => Promise.reject(error)
+    await assert.rejects(h.send(), error)
+  }
+  const held = Promise.withResolvers()
+  h.fixture.handler = () => held.promise
+  const previous = h.send()
+  h.details.invalidate(east.target)
+  await h.draft()
+  held.reject(denial)
+  await assert.rejects(previous, denial)
+  assert.deepEqual(h.fixture.denied, [])
+  h.fixture.handler = () => Promise.reject(denial)
+  await assert.rejects(h.send(), denial)
+  assert.deepEqual(h.fixture.denied, [east])
+  await h.draft(west)
+  h.fixture.handler = (_, unknown) => {
+    unknown(id)
+    throw denial
+  }
+  await assert.rejects(h.send(west), denial)
+  assert.equal(h.state(west), 'unknown')
+  assert.deepEqual(h.fixture.denied, [east])
 })

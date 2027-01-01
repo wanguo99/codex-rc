@@ -300,15 +300,16 @@ test('short Retry-After values only reschedule selected GETs, never writes or st
   })
   const read = () => getWhenAvailable(target + '/limits', new AbortController().signal)
   assert.equal(readRetryDelay(await failure(read())), 2000)
-  assert.equal(calls, 2)
-  assert.equal(waits.length, 1)
+  // A 429 ends H064 even when the server supplies a short delay.
+  assert.equal(calls, 1)
+  assert.deepEqual(waits, [])
   // Other workspace reads retain both read-slot retries.
   await failure(getWhenAvailable(target + '/pending', new AbortController().signal))
-  assert.equal(calls, 5)
-  assert.equal(waits.length, 3)
+  assert.equal(calls, 4)
+  assert.equal(waits.length, 2)
   assert.ok(waits.every((ms) => ms >= 2000 && ms < 2150))
   await failure(write())
-  assert.equal(calls, 6)
+  assert.equal(calls, 5)
   marked = true
   assert.equal(readRetryDelay(await failure(read())), undefined)
   marked = false
@@ -318,7 +319,8 @@ test('short Retry-After values only reschedule selected GETs, never writes or st
   retry = new Date(Date.now() + 6000).toUTCString()
   assert.equal((await failure(read())).retryAfterMs, 6000)
   for (retry of ['0', '-1', '0.5', 'invalid']) assert.equal((await failure(read())).retryAfterMs, undefined)
-  assert.equal(calls, 13)
+  assert.equal(calls, 12)
+  assert.equal(waits.length, 2)
 })
 
 test('only a scoped conflict with a server request ID can retry preferences', async (t) => {

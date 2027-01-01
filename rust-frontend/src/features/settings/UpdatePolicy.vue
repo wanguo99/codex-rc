@@ -65,7 +65,7 @@ async function save() {
         </button>
       </div>
       <template v-if="draft && current">
-        <p class="muted small" role="status">
+        <p v-if="!updates.saveError.value" class="muted small" role="status">
           <template v-if="channelChanged">请先保存更新通道。</template>
           <template v-else-if="updates.checkMessage.value">{{ updates.checkMessage.value }}</template>
           <template v-else-if="current.error && !updates.outcome.value && !updates.error.value">{{

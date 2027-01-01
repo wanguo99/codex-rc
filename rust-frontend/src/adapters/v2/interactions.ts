@@ -3,7 +3,7 @@ import { InteractionUnavailable } from '../../domain/interactionWindows'
 import type { Pending } from '../../domain/session'
 import type { EnvironmentScope, SessionRef } from '../../domain/scope'
 import type { PendingIndexSnapshot, PendingSummary } from '../../ports/interactions'
-import { ApiError } from '../../shared/requestFailure'
+import { ApiError, InteractionDenied } from '../../shared/requestFailure'
 import { getWhenAvailable } from '../http/client'
 import type { ApiSchema } from './schema'
 
@@ -48,6 +48,8 @@ export async function readInteractionRequests(path: string, ref: SessionRef, sig
     '/api/v2' + path + '/interactions',
     signal,
   ).catch((error: unknown) => {
+    if (error instanceof ApiError && (error.status === 403 || error.status === 404))
+      throw new InteractionDenied(error.message, error.status)
     if (error instanceof ApiError && error.status === 503) throw new InteractionUnavailable(error)
     throw error
   })

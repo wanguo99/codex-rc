@@ -174,3 +174,59 @@ for (const status of [403, 404]) {
       { personal: { revision: 1, settings: { autoInteractionPopup: false } } },
     ))
 }
+
+for (const status of [403, 404]) {
+  for (const dock of [false, true]) {
+    test(`INT-081 W18-712 H091 answer preflight withdraws ${dock ? 'dock' : 'inline'} on ${status}`, () =>
+      withWorkspaceFixture(
+        async (ctx) => {
+          const { page, controls, sessionRow } = ctx
+          page.setDefaultTimeout(7500)
+          controls.questionMode = true
+          if (dock) ctx.updateAttention(false, undefined, false)
+          await loginWorkspace(ctx)
+          const row = sessionRow('项目 B')
+          await row.locator('.thread-row').click()
+          const input = page.getByLabel('会话消息输入', { exact: true })
+          await input.fill('未提交的合成草稿')
+          await controls.waitForLiveSelection('west', 'shared')
+          if (dock) ctx.updateAttention(true)
+          const panel = page.locator(dock ? '.interaction-window-stack' : '.reader-inline-interaction')
+          const card = panel.locator('.request-card')
+          if (dock) await panel.locator('.interaction-banner-main').tap()
+          const option = card.getByRole('button', { name: /^继续测试/ })
+          await option.waitFor()
+          const next = Promise.withResolvers()
+          let checks = 0
+          await page.route(catalog, async (route) => {
+            if (checks) await next.promise
+            await route.fallback()
+          })
+          await page.route(detail, (route) => {
+            // Only the first H091 fails. A stale automatic reread would recover the old card.
+            if (++checks > 1) return route.fallback()
+            return route.fulfill({ status, json: { code: 'HTTP_' + status, detail: 'fixture' } })
+          })
+          try {
+            await option.tap()
+            await input.waitFor({ state: 'detached' })
+            await tick(page)
+            assert.equal(checks, 1)
+            assert.equal(await card.count(), 0)
+            assert.equal(await row.count(), 0)
+            assert.equal(await page.locator('.chat').getByText('项目 B 最近消息', { exact: true }).count(), 0)
+            assert.equal(await page.evaluate(() => !!history.state?.codexRcOpenSession), false)
+            assert.equal(controls.liveSelection?.scope ?? null, null)
+            assert.deepEqual([ctx.commandWrites, ctx.interactionWrites], [[], []])
+          } finally {
+            next.resolve()
+          }
+        },
+        {
+          personal: { revision: 1, settings: { autoInteractionPopup: dock } },
+          hasTouch: true,
+          viewport: { width: 390, height: 820 },
+        },
+      ))
+  }
+}

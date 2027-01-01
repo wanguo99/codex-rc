@@ -365,8 +365,12 @@ export function useTranscriptReader(
     void nextTick(() => {
       const view = chat.value
       if (!view || !current(scope, signal) || movement !== initialMovement) return
-      if (following.value) pinTail(view)
-      else if (align(view, restored)) rememberGeometry(view)
+      if (following.value) {
+        pinTail(view)
+        // If history arrived first, this verified snapshot supersedes its
+        // pending bookmark read. A cached tail alone cannot count as seen.
+        if (historyRead.value && foreground() && view.clientHeight && atLatest()) onSeen(scope)
+      } else if (align(view, restored)) rememberGeometry(view)
     })
   }
   // Keep the first verified account while settings are missing or unavailable.

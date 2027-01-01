@@ -499,7 +499,8 @@ async function run(scenario, sample) {
       await page.locator('.thread-row').filter({ hasText: '合成历史 east-29' }).waitFor()
       assert.equal(slowHistoryCompleted, true)
       const firstPageRequests = requestedHistoryPages.filter((cursor) => cursor === null).length
-      await page.locator('.thread-list').evaluate((el) => (el.scrollTop = el.scrollHeight))
+      await page.locator('.thread-list').hover()
+      await page.mouse.wheel(0, 4000)
       await page.locator('.thread-row').filter({ hasText: '合成历史 east-32' }).waitFor()
       assert.equal(requestedHistoryPages.filter((cursor) => cursor === 'cold-2').length, 1)
       assert.equal(requestedHistoryPages.filter((cursor) => cursor === null).length, firstPageRequests)

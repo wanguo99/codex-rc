@@ -146,3 +146,42 @@ test('INT-031 a new outage lets a covered workspace recover after the previous o
     // own degraded-session check, independent of the online retry under test.
     { holdVersions: () => true },
   ))
+
+test('INT-031: a covered workspace waits for a manual read after one online retry', () =>
+  withWorkspaceFixture(async (ctx) => {
+    const { page } = ctx
+    await page.clock.install()
+    await loginWorkspace(ctx)
+    const path = '**/auth/session'
+    let reads = 0
+    let posts = 0
+    page.on('request', (r) => {
+      if (r.method() === 'POST') posts++
+    })
+    await page.route(path, (route) => {
+      if (++reads > 2) return route.fallback()
+      return route.fulfill({ json: {} })
+    })
+    const covered = page.getByRole('button', { name: '重新连接', exact: true })
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+    await covered.waitFor({ timeout: 4000 })
+    await Promise.all([
+      page.waitForResponse(path),
+      page.evaluate(() => window.dispatchEvent(new Event('online'))),
+    ])
+    // Exercise two workspace poll cycles as well as repeat foreground events.
+    await page.clock.runFor(10500)
+    await page.evaluate(() => {
+      window.dispatchEvent(new Event('online'))
+      document.dispatchEvent(new Event('visibilitychange'))
+      window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))
+    })
+    await page.clock.runFor(10500)
+    assert.equal(reads, 2)
+    assert.equal(await page.locator('.workspace').isVisible(), false)
+    assert.equal(await page.locator('#app').evaluate((el) => el.inert), true)
+    await covered.click()
+    await page.locator('.workspace').waitFor({ timeout: 4000 })
+    assert.equal(reads, 3)
+    assert.equal(posts, 0)
+  }))

@@ -107,7 +107,11 @@ const props = defineProps<{
   verifySensitive: (identity: IdentityContext, signal: AbortSignal) => Promise<boolean>
   identityCurrent: (identity: IdentityContext, signal?: AbortSignal) => boolean
   identityWriteReady: (identity: IdentityContext, signal?: AbortSignal) => boolean
-  revalidateRecovery: (identity: IdentityContext, signal: AbortSignal) => Promise<boolean>
+  revalidateRecovery: (
+    identity: IdentityContext,
+    signal: AbortSignal,
+    stage?: 'disconnected-environments',
+  ) => Promise<boolean>
   manageThreads: boolean
   deleteThreads: boolean
   promptLibrary?: PromptLibrary
@@ -289,7 +293,12 @@ const {
   expired: () => emit('expired'),
   clearLocator,
 }))
-const environment = useEnvironmentRuntime(props, discardInputs, (target) => prefs.forgetTarget(target))
+const environment = useEnvironmentRuntime(
+  props,
+  discardInputs,
+  (target) => prefs.forgetTarget(target),
+  () => !!streamIssue.value,
+)
 const { environments, onlineEnvironments, environmentLoaded, versions, targetRevision } = environment
 const connected = computed(() => onlineEnvironments.value.length > 0)
 // The avatar describes the last verified device overview, not browser transport health.
@@ -1417,6 +1426,7 @@ const {
   pageErrors,
   paginating,
   loadMore,
+  listGesture,
   scrollSessionList,
   cancelPagination,
   pausePaginationForRefresh,
@@ -1704,7 +1714,19 @@ onBeforeUnmount(runtime.stop)
         }}</span>
         {{ pullPending ? '正在刷新…' : pullDistance >= pullThreshold ? '松开刷新' : '下拉刷新' }}
       </div>
-      <div ref="list" v-on="pullEvents" class="thread-list" @scroll.passive="scrollSessionList">
+      <div
+        ref="list"
+        v-on="pullEvents"
+        class="thread-list"
+        @scroll.passive="scrollSessionList(pageErrors)"
+        @scrollend="listGesture"
+        @wheel.passive="listGesture"
+        @touchstart="listGesture"
+        @touchmove="listGesture"
+        @touchcancel="listGesture"
+        @pointerdown.self="listGesture"
+        @keydown="listGesture"
+      >
         <p v-if="loading" role="status">正在加载会话…</p>
         <p v-if="error" class="error" role="alert">{{ error }}</p>
         <p v-if="pendingNotice" class="error" role="alert">{{ pendingNotice }}</p>

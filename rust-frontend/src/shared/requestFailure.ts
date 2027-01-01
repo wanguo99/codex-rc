@@ -23,6 +23,10 @@ export class ApiError extends Error {
   }
 }
 
+// Only H091 can revoke the selected thread during answer preflight.
+// A control, operation receipt or submission failure has a different scope.
+export class InteractionDenied extends ApiError {}
+
 // A status alone cannot distinguish validation from an unavailable post-write receipt.
 export function definitelyNotSent(error: unknown) {
   return (

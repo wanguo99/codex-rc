@@ -1,4 +1,5 @@
 import { reactive } from 'vue'
+import { InteractionDenied } from '../../shared/requestFailure'
 import {
   operationSettled,
   sameOperationId,
@@ -28,6 +29,7 @@ export function createInteractionResponses(
   commands: InteractionCommands,
   drafts: ReturnType<typeof createInteractionDrafts>,
   { interactionStatus, refreshChangedPending, queuePendingRefresh }: ReturnType<typeof usePendingIndex>,
+  forgetForbidden: (scope: SessionRef) => void,
 ) {
   const responses = reactive(new Map<string, Response>())
   const responseState = (scope: SessionRef, key: string) => responses.get(interactionKey(scope, key))?.state
@@ -64,14 +66,14 @@ export function createInteractionResponses(
     })
     responses.set(key, response)
     const owned = () => responses.get(key) === response
+    const stillCurrent = () =>
+      owned() &&
+      !response.replaced &&
+      current() &&
+      interactionStatus(scope) === 'ready' &&
+      !!drafts.get(key) &&
+      drafts.get(key)?.request[version] === response.version
     try {
-      const stillCurrent = () =>
-        owned() &&
-        !response.replaced &&
-        current() &&
-        interactionStatus(scope) === 'ready' &&
-        !!drafts.get(key) &&
-        drafts.get(key)?.request[version] === response.version
       const draft = drafts.get(key)?.draft
       if (draft) delete draft.receiptNotice
       const result = await commands.respond(scope, request, answer, stillCurrent, (id) => {
@@ -88,7 +90,11 @@ export function createInteractionResponses(
       }
       return result
     } catch (error) {
-      if (owned() && response.state === 'submitting') responses.delete(key)
+      if (owned() && response.state === 'submitting') {
+        const denied = error instanceof InteractionDenied && stillCurrent()
+        responses.delete(key)
+        if (denied) forgetForbidden(scope)
+      }
       throw error
     }
   }

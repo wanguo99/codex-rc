@@ -25,7 +25,10 @@ const scope = { target: 'east', epoch: 'one' }
 const path = '/api/v2/targets/east'
 const limits = path + '/limits'
 const pending = path + '/pending'
-const api = { readLimits, readPendingIndex: (...args) => readPendingIndex('/targets/east', ...args) }
+const api = {
+  readLimits,
+  readPendingIndex: (scope, signal) => readPendingIndex('/targets/' + scope.target, scope, signal),
+}
 
 function fixture(t) {
   t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 1000 })
@@ -45,11 +48,14 @@ for (const failures of [
   ['network', 'network'],
   ['body', 'body'],
   ['503', 'body'],
+  ['503-cut', 'network'],
+  ['network', '503'],
   ['busy', 'busy'],
   ['busy', 'network'],
   ['body', 'busy'],
 ]) {
-  test(`INT-060 · one H064 retry across ${failures.join(' then ')}`, async (t) => {
+  const expected = ['body', 'network'].includes(failures[0]) ? [0, 350] : [0]
+  test(`INT-060 · H064 dispatch limit across ${failures.join(' then ')}`, async (t) => {
     const { usage } = fixture(t)
     t.mock.method(Math, 'random', () => 0)
     const attempts = []
@@ -62,7 +68,7 @@ for (const failures of [
         return Response.json({ targetId: 'east', epoch: 'one', revision: 1, complete: true, items: [] })
       }
       assert.equal(url, limits)
-      const failure = failures[attempts.length]
+      const failure = now < 30000 ? failures[attempts.length] : undefined
       attempts.push(now)
       if (failure === 'network') throw new TypeError('Network unavailable')
       if (failure === 'body')
@@ -70,6 +76,7 @@ for (const failures of [
           new ReadableStream({ start: (stream) => stream.error(new TypeError('Cut body')) }),
         )
       if (failure === 'busy') return Response.json({}, { status: 429, headers: { 'Retry-After': '1' } })
+      if (failure === '503-cut') return new Response('{"code":', { status: 503 })
       if (failure === '503') return Response.json({}, { status: 503 })
       return Response.json({ available: true, items: [{ windows: [{ usedPercent: 12 }] }], updatedAt: now })
     })
@@ -78,20 +85,57 @@ for (const failures of [
     const retryAt = failures[0] === 'busy' ? 1000 : 350
     t.mock.timers.tick(retryAt)
     await setImmediate()
-    // An extra retry would now succeed, masking the two failed dispatches.
+    // A definitive refusal ends this read even with a short Retry-After.
     t.mock.timers.tick(29999 - retryAt)
     await read
     await usage.pull(scope)
-    assert.deepEqual(attempts, [0, retryAt])
+    assert.deepEqual(attempts, expected)
     assert.deepEqual(checks, [])
     assert.equal(usage.value(scope).limits, null)
     t.mock.timers.tick(1)
     await usage.pull(scope)
-    assert.deepEqual(attempts, [0, retryAt, 30000])
+    assert.deepEqual(attempts, [...expected, 30000])
     assert.deepEqual(checks, [30000])
     assert.equal(usage.value(scope).limits.updatedAt, 30000)
   })
 }
+
+test('INT-100 · H064 403 withdraws only the denied quota without reading the body', async (t) => {
+  const { usage } = fixture(t)
+  const other = { ...scope, target: 'west' }
+  const expired = t.mock.fn()
+  window.addEventListener('codex-rc:auth-expired', expired)
+  const cancel = t.mock.fn(async () => {})
+  const json = t.mock.fn(() => new Promise(() => {}))
+  let reads = 0
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    if (url.endsWith('/pending'))
+      return Response.json({
+        targetId: url === pending ? 'east' : 'west',
+        epoch: 'one',
+        revision: 1,
+        complete: true,
+        items: [],
+      })
+    if (url === limits && ++reads === 2) return { status: 403, body: { cancel }, json }
+    return Response.json({ available: true, items: [{ windows: [{ usedPercent: 12 }] }] })
+  })
+  await usage.pull(other)
+  await usage.pull(scope)
+  assert.ok(usage.value(scope).limits)
+  t.mock.timers.tick(30000)
+  const read = usage.pull(scope)
+  await setImmediate()
+  assert.equal(json.mock.callCount(), 0)
+  assert.equal(cancel.mock.callCount(), 1)
+  await read
+  assert.equal(usage.value(scope).limits, null)
+  assert.equal(usage.value(scope).stale, false)
+  assert.ok(usage.value(other).limits)
+  assert.equal(expired.mock.callCount(), 0)
+  await usage.pull(scope)
+  assert.equal(reads, 2)
+})
 
 for (const reason of [
   'body',

@@ -15,15 +15,16 @@ export type InteractionDetailOptions = Pick<
 > & {
   pending: Ref<PendingIndexSnapshot[]>
   commands: InteractionCommands
+  forgetForbidden: (scope: SessionRef) => void
 }
 
 /** One verified snapshot and answer lifecycle shared by inline and global presentations. */
 export function useInteractionDetails(
-  { pending, commands, readInteractions, readInteractionPreview }: InteractionDetailOptions,
+  { pending, commands, readInteractions, readInteractionPreview, forgetForbidden }: InteractionDetailOptions,
   index: ReturnType<typeof usePendingIndex>,
 ) {
   const drafts = createInteractionDrafts()
-  const responses = createInteractionResponses(commands, drafts, index)
+  const responses = createInteractionResponses(commands, drafts, index, forgetForbidden)
   function requestDraft(scope: SessionRef, request: Pending) {
     const { draft, replaced } = drafts.edit(scope, request)
     responses.reconcile(scope, request, replaced)

@@ -6,7 +6,11 @@ import type { EnvironmentPort } from '../../ports/environment'
 type Context = {
   adapter: EnvironmentPort
   identity: IdentityContext
-  revalidateRecovery(identity: IdentityContext, signal: AbortSignal): Promise<boolean>
+  revalidateRecovery(
+    identity: IdentityContext,
+    signal: AbortSignal,
+    stage?: 'disconnected-environments',
+  ): Promise<boolean>
 }
 
 // The management list and the live epoch snapshot are independent. A saved
@@ -15,6 +19,7 @@ export function useEnvironmentRuntime(
   props: Context,
   discard: (target: string) => void,
   forgetPreferences?: (target: string) => void,
+  disconnected?: () => boolean,
 ) {
   const environments = ref<EnvironmentSummary[]>([])
   const environmentLoaded = ref(false)
@@ -40,7 +45,11 @@ export function useEnvironmentRuntime(
     return new Set(environments.value.filter((item) => item.manageable).map((item) => item.target))
   }
   async function refresh(signal: AbortSignal, current: () => boolean) {
-    if (signal.aborted || !(await props.revalidateRecovery(props.identity, signal)) || !current()) return
+    // During a service outage, probe with the existing device-bound GET.
+    // Its result must still pass identity verification before publication.
+    const stage = disconnected?.() ? 'disconnected-environments' : undefined
+    if (signal.aborted || !(await props.revalidateRecovery(props.identity, signal, stage)) || !current())
+      return
     const next = await props.adapter.listEnvironments(signal)
     if (!current() || !(await props.revalidateRecovery(props.identity, signal)) || !current()) return
     const membership = new Map(next.map((item) => [item.target, item]))

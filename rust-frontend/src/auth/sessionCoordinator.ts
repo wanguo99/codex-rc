@@ -27,6 +27,7 @@ export function createSessionCoordinator(
 ) {
   const state = shallowRef<AuthState | null>(null)
   const phase = shallowRef<Phase>('restoring')
+  const offlineCheck = shallowRef(false)
   let generation = 0
   let flight: Flight | null = null
   let expected: IdentityContext | null = null
@@ -35,6 +36,7 @@ export function createSessionCoordinator(
 
   function invalidate(retain: IdentityContext | null = null) {
     generation++
+    offlineCheck.value = false
     loginController?.abort()
     loginController = null
     const old = flight
@@ -81,6 +83,7 @@ export function createSessionCoordinator(
       account: value.account ? Object.freeze({ ...value.account }) : undefined,
     })
     phase.value = value.mustChangePassword ? 'restricted' : context ? 'ready' : 'signed-out'
+    offlineCheck.value = false
     return state.value
   }
 
@@ -99,6 +102,7 @@ export function createSessionCoordinator(
         return publish(value)
       } catch (error) {
         if (disposed || started !== generation) return null
+        offlineCheck.value = !!state.value?.identity
         phase.value = 'degraded'
         throw error
       } finally {
@@ -138,8 +142,13 @@ export function createSessionCoordinator(
     return !!value && isCurrent(identity, signal)
   }
 
-  function revalidateRecovery(identity: IdentityContext, signal: AbortSignal) {
-    if (!isCurrent(identity, signal)) return Promise.resolve(false)
+  function revalidateRecovery(
+    identity: IdentityContext,
+    signal: AbortSignal,
+    stage?: 'disconnected-environments',
+  ) {
+    if (offlineCheck.value || !isCurrent(identity, signal)) return Promise.resolve(false)
+    if (stage === 'disconnected-environments') return Promise.resolve(true)
     // Only a meaningful transport disruption needs an independent identity
     // read. Stable business reads never poll /auth/session.
     return phase.value === 'degraded' ? verifySensitive(identity, signal) : Promise.resolve(true)
@@ -176,6 +185,7 @@ export function createSessionCoordinator(
   return {
     state: readonly(state),
     phase: readonly(phase),
+    offlineCheck: readonly(offlineCheck),
     restore,
     verifySensitive,
     isCurrent,

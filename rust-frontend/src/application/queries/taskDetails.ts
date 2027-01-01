@@ -32,7 +32,7 @@ interface Options {
 // A missing goal can be verified too. Never keep its text across a denied read.
 function goalVersion(goal: SessionDetails['goal'] | undefined) {
   if (goal === null) return null
-  if (goal?.revision && goal.updatedAt != null)
+  if (goal?.updatedAt != null)
     return JSON.stringify([goal.revision, goal.updatedAt, goal.status, goal.attachment])
 }
 
@@ -139,10 +139,7 @@ export function useTaskDetails(props: Reader, section: Ref<TaskSection>, options
     const agent = child.value
     if (!quiet) {
       busy.value = true
-      // A refresh can dismiss a preflight warning. It cannot reverse a
-      // rejected write or settle a pending receipt for the same goal.
       if (section.value !== 'goal') error.value = ''
-      else if (!actionError.value?.rejected) actionError.value = undefined
     }
     usagePending.value = false
     retryPlan = false
@@ -156,8 +153,12 @@ export function useTaskDetails(props: Reader, section: Ref<TaskSection>, options
         if (!valid(signal)) return
         if (quiet && (!canRefresh.value || goalStale.value || !result.hasGoals)) return
         if (actionError.value) {
-          const { version } = actionError.value
-          if (version === undefined || version !== goalVersion(result.goal)) actionError.value = undefined
+          // A failed refresh only covers the preflight warning. Quiet usage
+          // reads cannot retire it, and no read confirms a rejected write.
+          const { version, rejected } = actionError.value
+          const refreshed = !quiet && !goalStale.value && !rejected
+          if (refreshed || version === undefined || version !== goalVersion(result.goal))
+            actionError.value = undefined
         }
         readError.value = ''
         const prior = data.value?.goal
