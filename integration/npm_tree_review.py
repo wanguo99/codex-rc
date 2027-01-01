@@ -107,8 +107,14 @@ def review(root):
     )
 
 
+def main(root):
+    result = review(root.resolve(strict=True))
+    print(json.dumps(result, indent=2))
+    return 0 if result["matched"] is True else 1
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path)
     args = parser.parse_args()
-    print(json.dumps(review(args.root.resolve(strict=True)), indent=2))
+    raise SystemExit(main(args.root))
