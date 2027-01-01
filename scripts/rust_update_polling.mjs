@@ -19,7 +19,7 @@ async function exchange(event) {
   assert.equal(await receive(), true)
 }
 const step = (step) => exchange({ step })
-const { url, password, label, name, stable, newer } = await receive()
+const { url, password, label, name, stable, newer, offlineRecheck } = await receive()
 const actions = { cadence: ['install'], manual: ['configure', 'check'] }[name] ?? []
 assert.ok(
   Object.values(networkInterfaces())
@@ -55,16 +55,28 @@ const sockets = []
 const periods = []
 const assets = []
 const capabilities = []
+let stage = 'login'
 let hold
 let permit = false
-let identityFailures = 0
+// Keep only timing relative to the fixture steps and transport outcomes.
+// HTTP rejections are responses, while cancelled reads are request failures.
+const identityReads = new Map()
+page.on('request', (request) => {
+  if (request.url() === identity) identityReads.set(request, { stage, status: 'pending' })
+})
+page.on('response', (response) => {
+  const read = identityReads.get(response.request())
+  if (read) read.status = response.status()
+})
 page.on('requestfailed', (request) => {
-  if (request.url() === identity) identityFailures++
+  const read = identityReads.get(request)
+  if (!read) return
+  if (read.status === 'pending') read.status = 'failed'
+  read.failure = request.failure()?.errorText.match(/^net::ERR_[A-Z_]+$/)?.[0] ?? 'transport'
 })
 let blocked = false
 let posts = 0
 let sequence = 0
-let stage = 'login'
 
 async function until(predicate) {
   // Wall time is a watchdog for IPC and real HTTPS. It never measures UI intervals.
@@ -590,7 +602,39 @@ async function relocate() {
   await original.dispose()
 }
 
+// Separate from the automatic recovery checks. Force a real identity read
+// while offline, then use the visible login overlay after service startup.
+const offlineShell = page.locator('body > .login-shell')
+async function loseIdentityRead() {
+  stage = 'offline H027 on foreground check'
+  const failed = page.waitForEvent('requestfailed', (req) => req.url() === identity)
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  assert.equal((await failed).failure().errorText, 'net::ERR_CONNECTION_REFUSED')
+  await offlineShell.getByRole('heading', { name: '暂时无法核验登录' }).waitFor()
+}
+
+async function coveredNotice(state) {
+  await button(offlineShell, '重新连接').waitFor()
+  assert.ok(await page.locator('#app').evaluate((el) => el.inert))
+  assert.equal(await notice.count(), 1)
+  assert.equal(await notice.getAttribute('data-state'), state)
+  assert.equal(await notice.isVisible(), false)
+}
+
+async function recheckLogin() {
+  stage = 'explicit H027 after private restart'
+  const [reply] = await Promise.all([
+    page.waitForResponse(identity),
+    button(offlineShell, '重新连接').click(),
+  ])
+  assert.equal(reply.status(), 200)
+  assert.equal((await reply.json()).authenticated, name !== 'revoked')
+  await offlineShell.waitFor({ state: 'detached' })
+  assert.equal(await page.locator('#app').evaluate((el) => el.inert), false)
+}
+
 async function serviceSwitch() {
+  const duringOutage = offlineRecheck ? coveredNotice : show
   const old = sockets.at(-1)
   await traceNotices()
   stage = 'stop private service'
@@ -605,9 +649,11 @@ async function serviceSwitch() {
   if (name === 'revoked') {
     stage = 'revoked device stays signed out'
     assert.equal(await notice.count(), 0)
+    if (offlineRecheck) await loseIdentityRead()
     await advance(700)
-    await show('network')
+    await duringOutage('network')
     await step('start')
+    if (offlineRecheck) await recheckLogin()
     await advance(1300)
     await advance(10000)
     await page.getByRole('heading', { name: '登录工作台' }).waitFor()
@@ -620,22 +666,27 @@ async function serviceSwitch() {
   const expected = name === 'restart' ? 'restart' : 'update'
   await show(expected)
   if (name === 'planned') await relocate()
+  if (offlineRecheck) await loseIdentityRead()
   stage = 'failed retry preserves planned notice'
   await advance(2000)
   await until(() => sockets[1]?.closed)
   await settle()
   assert.equal(sockets[1].maps, 0)
-  await show(expected)
+  await duringOutage(expected)
   if (name === 'expired') {
     stage = 'planned window expires'
     await advance(42999)
     await until(() => sockets[2]?.closed)
-    await show('update')
+    await duringOutage('update')
     await advance(1)
-    await show('network')
+    await duringOutage('network')
   }
   stage = 'same origin and database restart'
   await step('start')
+  if (offlineRecheck) {
+    await recheckLogin()
+    await show(name === 'expired' ? 'network' : expected)
+  }
   await reconnect(() => advance(2000))
   await advance(250)
   if (name !== 'expired') {
@@ -682,6 +733,7 @@ async function exercise() {
     closes: sockets.flatMap((s) => (s.code ? [s.code] : [])),
   }
   if (['network', 'restart', 'planned', 'expired'].includes(name)) summary.states = await transitions()
+  if (offlineRecheck) summary.identity = [...identityReads.values()]
   process.stdout.write(JSON.stringify({ summary }) + '\n')
 }
 
@@ -700,7 +752,13 @@ try {
       offline: !!document.querySelector('body > .login-shell button'),
     }))
     .catch(() => null)
-  console.error('Recovery state', label, name, identityFailures, JSON.stringify(display))
+  console.error(
+    'Recovery state',
+    label,
+    name,
+    JSON.stringify([...identityReads.values()]),
+    JSON.stringify(display),
+  )
   const blockedWrite = await page
     .getByText(/连接状态待核对/)
     .count()

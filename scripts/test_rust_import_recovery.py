@@ -4,6 +4,7 @@ import argparse
 import asyncio
 from contextlib import AsyncExitStack, closing
 from pathlib import Path
+import re
 import secrets
 import shutil
 import sqlite3
@@ -26,7 +27,7 @@ from rust_fixture import ENROLL, login, success
 from test_rust_accounts import USERS, rotate
 from test_rust_credential_setup import Host, connect, credential, disconnect, online
 from test_rust_extended_recovery import authorize, configure
-from test_rust_lifecycle import wait_disconnected
+from test_rust_lifecycle import error, wait_disconnected
 from test_rust_manual_stop import settled
 from test_rust_python_import import (
     DB,
@@ -44,10 +45,12 @@ from test_rust_saved_selection import generated
 
 VERIFY_IMPORT = "import_verification_required"
 UNPROVEN = ("legacy", "retired", "explicit_legacy")
-REVALIDATE = ("stale_operation", "missing_operation", "pending_check", "changed_account", "missing_revision")
+PENDING = ("pending_check", "sibling_check")
+REVALIDATE = ("stale_operation", "missing_operation", *PENDING, "changed_account", "missing_revision")
 NO_TRANSFER = ("changed_account", "missing_revision")
-TEMPORARY = ("temporary_check", "temporary_limit", "temporary_margin")
-CHECKPOINTS = ("pending_check", "cleared_check", *TEMPORARY)
+LIMITED = ("temporary_limit", "temporary_expiry")
+TEMPORARY = ("temporary_check", *LIMITED, "temporary_margin")
+CHECKPOINTS = (*PENDING, "cleared_check", *TEMPORARY)
 CASES = (
     *REVALIDATE,
     "cleared_check",
@@ -81,17 +84,24 @@ def prepare_checks(source, case):
                 PRIMARY KEY(workspace_id,user_id,target_id))""")
             db.execute("""INSERT INTO restore_connection_checks
                 SELECT workspace_id,user_id,target_id FROM approved_bindings""")
-            check(db.execute("SELECT count(*) FROM restore_connection_checks").fetchone() == (1,), "scope")
+            expected = 2 if case == "sibling_check" else 1
+            check(
+                db.execute("SELECT count(*) FROM restore_connection_checks").fetchone() == (expected,),
+                "scope",
+            )
             if case == "cleared_check":
                 db.execute("DELETE FROM restore_connection_checks")
-            if case == "temporary_check":
-                # A previous enrollment plus the four new logins would
-                # exceed the real four-attempt window. Model an older
-                # import without changing any post-restore timestamps.
-                previous = db.execute("""UPDATE connection_attempts
-                    SET created_at=created_at-3600,verified_at=verified_at-3600
-                    WHERE verified_at IS NOT NULL""")
-                password = db.execute("UPDATE target_passwords SET updated_at=updated_at-3600")
+            if case in ("temporary_check", "temporary_expiry"):
+                # Place the enrollment outside the budget, or inside it with
+                # about a minute left. The restored service uses real time.
+                age = 3600 if case == "temporary_check" else 240
+                previous = db.execute(
+                    """UPDATE connection_attempts
+                    SET created_at=created_at-?,verified_at=verified_at-?
+                    WHERE verified_at IS NOT NULL""",
+                    (age, age),
+                )
+                password = db.execute("UPDATE target_passwords SET updated_at=updated_at-?", (age,))
                 check(previous.rowcount == password.rowcount == 1, "one earlier enrollment")
         elif case == "missing_revision":
             updated = db.execute("""UPDATE target_recovery SET password_revision=NULL
@@ -103,18 +113,25 @@ def prepare_checks(source, case):
             check(updated.rowcount == 1, "only the operation proof changes")
 
 
-def checkpoint(state, pending):
+def checkpoint(state, base, pending):
     with StateRepository.inspect(state / DB) as db:
-        rows = db.execute("""SELECT count(*) FROM restore_connection_checks
-            JOIN approved_bindings USING(workspace_id,user_id,target_id)""").fetchone()[0]
+        rows = db.execute(
+            """SELECT count(*) FROM restore_connection_checks
+            JOIN approved_bindings USING(workspace_id,user_id,target_id)
+            WHERE target_id=?""",
+            (base.split("/")[-1],),
+        ).fetchone()[0]
         check(rows == int(pending), "owner and binding checkpoint")
 
 
-def extended_grant(state):
+def extended_grant(state, base):
     with StateRepository.inspect(state / DB) as db:
         return tuple(
-            db.execute("""SELECT revision,binding_digest,password_revision,key_revision,
-                operation_id FROM target_recovery WHERE policy='enabled'""").fetchone()
+            db.execute(
+                """SELECT revision,binding_digest,password_revision,key_revision,
+                operation_id FROM target_recovery WHERE policy='enabled' AND target_id=?""",
+                (base.split("/")[-1],),
+            ).fetchone()
         )
 
 
@@ -253,29 +270,50 @@ async def retired(client, host, base, url, cert, password):
         check(len(host.auth) == before + 2, "explicit verification still possible")
 
 
-def ordinary_window(state, base, host, count):
-    # Include the imported Python enrollment, excluded from the host counters.
+def ordinary_window(state, base, host, count, *, expired=False):
+    # Only the imported Python enrollment is absent from the host counters.
     with StateRepository.inspect(state / DB) as db:
         row = db.execute(
-            """SELECT count(*),count(verified_at) FROM connection_attempts
+            """SELECT count(*),count(verified_at),min(created_at) FROM connection_attempts
             WHERE target_id=? AND created_at>? AND error_code IS NOT 'manual_disconnect'
             AND operation_id NOT GLOB 'recovery-*'""",
             (base.split("/")[-1], time.time() - 300),
         ).fetchone()
-    check(tuple(row) == (count, count), "ordinary attempts and verifications in the same window")
-    check(len(host.auth) == len(host.paths) == count - 1, "post-import authentications and tunnels")
-    checkpoint(state, False)
+    check(tuple(row[:2]) == (count, count), "ordinary attempts and verifications in the same window")
+    expected = count if expired else count - 1
+    check(len(host.auth) == len(host.paths) == expected, "post-import authentications and tunnels")
+    checkpoint(state, base, False)
+    return row[2] + 300
 
 
-async def last_slot(client, host, base, url, cert, manual):
+async def wait_for_slot(client, host, base, state):
+    # E00 reports its failure through H079. A separate explicit H075 gives
+    # the actual HTTP refusal and a countdown to the same enrollment's expiry.
+    until = ordinary_window(state, base, host, 4)
+    before = time.time()
+    reply = await client.post(base + "/reconnect", json={"operationId": str(uuid4())})
+    error(reply, 429)
+    match = re.fullmatch(r"此 SSH 连接的验证次数达到上限，请 (\d+) 秒后重试。", reply.json()["detail"])
+    check(reply.json()["code"] == "HTTP_429" and match, "explicit refusal with wait hint")
+    wait = int(match[1])
+    check(1 <= wait <= 300 and until - time.time() <= wait < until - before + 1, "rounded wait")
+    check(ordinary_window(state, base, host, 4) == until, "refusal did not move the budget window")
+    await asyncio.sleep(wait)
+
+
+async def last_slot(client, host, base, url, cert, previous, *, expired=False):
     status = success(await client.get(base + "/status"))
-    check(status["state"] == "offline" and status["errorCode"] is None, "GET before final slot")
-    ordinary_window(cert.parent, base, host, 3)
+    if expired:
+        check(status["state"] == "failed" and not status["connectionEpoch"], "expiry alone cannot dial")
+    else:
+        check(status["state"] == "offline" and status["errorCode"] is None, "GET before final slot")
+    ordinary_window(cert.parent, base, host, 3, expired=expired)
     await workspace(client, url, cert)
     restored = await settled(client, base, "online")
     check(
-        restored["operationId"] != manual["operationId"]
-        and restored["connectionEpoch"] != manual["connectionEpoch"],
+        restored["operationId"] != previous["operationId"]
+        and restored["connectionEpoch"] != previous["connectionEpoch"]
+        and not restored["errorCode"],
         "E00 uses final ordinary slot",
     )
     check(success(await client.get("threads"))["items"][0]["available"], "verified directory")
@@ -286,7 +324,7 @@ async def last_slot(client, host, base, url, cert, manual):
         and again["connectionEpoch"] == restored["connectionEpoch"],
         "deduplicated final E00",
     )
-    ordinary_window(cert.parent, base, host, 4)
+    ordinary_window(cert.parent, base, host, 4, expired=expired)
 
 
 async def legacy(root, port, binary, client, host, base, url, password, case):
@@ -307,10 +345,10 @@ async def legacy(root, port, binary, client, host, base, url, password, case):
             and len(host.auth) == 2,
             "H075 verifies once and preserves policy",
         )
-        if case in ("temporary_limit", "temporary_margin"):
+        if case in (*LIMITED, "temporary_margin"):
             ordinary_window(cert.parent, base, host, 3)
         elif case == "temporary_check":
-            checkpoint(cert.parent, False)
+            checkpoint(cert.parent, base, False)
     await wait_disconnected(host)
     if case == "temporary_margin":
         # Reuse the device to avoid consuming a slot with another H020.
@@ -337,16 +375,20 @@ async def legacy(root, port, binary, client, host, base, url, password, case):
             check(status["state"] == "offline" and status["errorCode"] is None, "no automatic startup")
             await asyncio.sleep(0.4)
             check(len(host.auth) == 3, "GET after restart")
-            if case == "temporary_limit":
+            if case in LIMITED:
                 ordinary_window(cert.parent, base, host, 4)
             await workspace(fresh, url, cert)
-            if case == "temporary_limit":
+            if case in LIMITED:
                 failed = await settled(fresh, base, "failed")
                 check(
                     failed["errorCode"] == "codex_verification" and not failed["connectionEpoch"],
                     "E00 cannot make a fifth ordinary attempt",
                 )
-                ordinary_window(cert.parent, base, host, 4)
+                if case == "temporary_expiry":
+                    await wait_for_slot(fresh, host, base, cert.parent)
+                    await last_slot(fresh, host, base, url, cert, first, expired=True)
+                else:
+                    ordinary_window(cert.parent, base, host, 4)
                 return
             second = await settled(fresh, base, "online")
             check(
@@ -460,7 +502,7 @@ async def revalidate(client, host, base, url, cert, case):
         "an incomplete operation or pending checkpoint blocks login, WSS and delayed recovery",
     )
     if case in CHECKPOINTS:
-        checkpoint(state, True)
+        checkpoint(state, base, True)
     if case in TEMPORARY:
         check(status["recoveryPolicy"] == "legacy", "legacy import")
         original = host.password
@@ -471,10 +513,10 @@ async def revalidate(client, host, base, url, cert, case):
         finally:
             host.password = original
         check(len(host.auth) == 1, "one temporary authentication")
-        checkpoint(state, True)
+        checkpoint(state, base, True)
         return
     check(status["recoveryPolicy"] == "enabled", "preserve extended policy")
-    grant = extended_grant(state)
+    grant = extended_grant(state, base)
     if case == "changed_account":
         host.account = "different"
     manual = await reconnect(client, base, "online")
@@ -486,13 +528,27 @@ async def revalidate(client, host, base, url, cert, case):
         "H075 uses the original password once",
     )
     operation = None if case in NO_TRANSFER else manual["operationId"]
-    check(extended_grant(state) == (*grant[:-1], operation), "H075 cannot transfer the original grant")
-    if case == "pending_check":
-        checkpoint(state, False)
+    check(extended_grant(state, base) == (*grant[:-1], operation), "H075 cannot transfer the original grant")
+    if case in PENDING:
+        checkpoint(state, base, False)
     return manual
 
 
-async def restart_extended(root, port, binary, client, host, base, url, case, manual):
+async def sibling_pending(client, sibling, state):
+    status = success(await client.get(sibling.base + "/status"))
+    check(
+        status["state"] == "offline"
+        and status["errorCode"] == VERIFY_IMPORT
+        and status["recoveryPolicy"] == "enabled"
+        and not status["connectionEpoch"]
+        and not sibling.auth
+        and not sibling.paths,
+        "another target of the same owner still needs independent verification",
+    )
+    checkpoint(state, sibling.base, True)
+
+
+async def restart_extended(root, port, binary, client, host, base, url, case, manual, sibling):
     await wait_disconnected(host)
     with start_rust(root, port, binary) as (_, cert, _):
         await workspace(client, url, cert)
@@ -511,11 +567,13 @@ async def restart_extended(root, port, binary, client, host, base, url, case, ma
             and len(host.auth) == len(host.paths) == 2,
             "verified original credential restores extended policy after restart",
         )
-        if case == "pending_check":
-            checkpoint(cert.parent, False)
+        if case in PENDING:
+            checkpoint(cert.parent, base, False)
+        if sibling:
+            await sibling_pending(client, sibling, cert.parent)
 
 
-async def exercise(root, binary, dist, host, case, listener):
+async def exercise(root, binary, dist, host, case, listener, sibling):
     port = free_port()
     url = f"https://127.0.0.1:{port}"
     state = root / "state"
@@ -535,7 +593,16 @@ async def exercise(root, binary, dist, host, case, listener):
             identity = await rotate(owner, temporary, password)
             with closing(sqlite3.connect(path)) as db:
                 base = await enroll(owner, host, db, case)
+                if sibling:
+                    ready = success(await owner.post(ENROLL, json=sibling.enrollment() | {"label": "Second"}))
+                    await authorize(owner, sibling, db, ready, "password")
+                    sibling.base = "targets/" + ready["targetId"]
+                    check(base != sibling.base, "two distinct owner bindings")
     await wait_disconnected(host)
+    if sibling:
+        await wait_disconnected(sibling)
+        sibling.auth.clear()
+        sibling.paths.clear()
     prepare_checks(source, case)
     if case == "pin":
         listener.update(server_host_keys=[asyncssh.generate_private_key("ssh-ed25519")])
@@ -549,7 +616,9 @@ async def exercise(root, binary, dist, host, case, listener):
         stack.enter_context(untouched(source))
         release(binary, source, state, revoke=case == "revoked")
         if case in CHECKPOINTS:
-            checkpoint(state, case != "cleared_check")
+            checkpoint(state, base, case != "cleared_check")
+        if sibling:
+            checkpoint(state, sibling.base, True)
         with start_rust(root, port, binary) as (_, cert, _):
             await asyncio.sleep(0.4)
             check(host.channels.opened == before, "no attempt before new authentication")
@@ -560,6 +629,8 @@ async def exercise(root, binary, dist, host, case, listener):
             check(current["deviceId"] != identity["deviceId"], "new authenticated device")
             if case in REVALIDATE or case in TEMPORARY:
                 manual = await revalidate(client, host, base, url, cert, case)
+                if sibling:
+                    await sibling_pending(client, sibling, state)
             elif case in UNPROVEN:
                 offline = await settled(client, base, "offline")
                 check(
@@ -586,11 +657,11 @@ async def exercise(root, binary, dist, host, case, listener):
             else:
                 await check_restore(client, host, base, url, cert, case)
         if case in REVALIDATE:
-            await restart_extended(root, port, binary, client, host, base, url, case, manual)
+            await restart_extended(root, port, binary, client, host, base, url, case, manual, sibling)
         if case in ("legacy", "explicit_legacy", *TEMPORARY):
             await legacy(root, port, binary, client, host, base, url, password, case)
             if case == "temporary_check":
-                checkpoint(state, False)
+                checkpoint(state, base, False)
                 with StateRepository.inspect(state / DB) as db:
                     times = db.execute(
                         "SELECT created_at FROM connection_attempts ORDER BY created_at"
@@ -615,9 +686,15 @@ async def run(binary, dist, case):
     with tempfile.TemporaryDirectory() as name, private_environment(Path(name)):
         root = Path(name)
         with patch.object(asyncssh, "create_server", listen):
-            async with Host(root).listen() as host:
+            async with Host(root).listen() as host, AsyncExitStack() as stack:
                 host.loaded.clear()
-                await exercise(root, binary, dist, host, case, listener)
+                sibling = None
+                if case == "sibling_check":
+                    sibling = await stack.enter_async_context(Host(root / "second").listen())
+                    sibling.loaded.clear()
+                    with (root / "known_hosts").open("ab") as pins:
+                        pins.write((sibling.root / "known_hosts").read_bytes())
+                await exercise(root, binary, dist, host, case, listener, sibling)
 
 
 if __name__ == "__main__":

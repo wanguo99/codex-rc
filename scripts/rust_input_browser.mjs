@@ -88,12 +88,39 @@ async function probe() {
     stage = 'deployment'
     assert.deepEqual((await (await discovery).json()).messageLimits, limits)
     stage = 'idle fixture'
-    const endpoint = (target) => target.origin === origin && target.pathname === base + '/project-files'
+    // INT-078: Playwright installs a wildcard for a function matcher. Removing
+    // it can redispatch an unrelated request still owned by the context guard.
+    const control = origin + base + '/control'
+    const endpoint = origin + base + '/project-files?' + new URLSearchParams({ connectionEpoch: epoch })
+    async function interceptUpload(handle) {
+      await page.route(endpoint, (route) => {
+        assert.equal(route.request().method(), 'POST')
+        assert.equal(route.request().url(), endpoint)
+        return handle(route)
+      })
+    }
+    // A similar GET must reach the context, never the page handler or server.
+    async function checkMiss(address) {
+      let hits = 0
+      await context.route(
+        address,
+        (route) => {
+          assert.equal(route.request().method(), 'GET')
+          hits++
+          return route.fulfill({ status: 204 })
+        },
+        { times: 1 },
+      )
+      assert.equal(await page.evaluate(async (url) => (await fetch(url)).status, address), 204)
+      assert.equal(hits, 1)
+    }
     let heldVersion
     async function delaySnapshot() {
       await page.route(
-        (target) => target.origin === origin && target.pathname === base + '/control',
+        control,
         async (route) => {
+          assert.equal(route.request().method(), 'GET')
+          assert.equal(route.request().url(), control)
           const response = await route.fetch({ maxRedirects: 0, maxRetries: 0 })
           const snapshot = await response.json()
           assert.equal(snapshot.thread.cwd, '/workspace')
@@ -104,9 +131,10 @@ async function probe() {
         },
         { times: 1 },
       )
+      await checkMiss(control + '?extra=1')
     }
     if (delayControl && !lastControl) await delaySnapshot()
-    const snapshot = page.waitForResponse((r) => new URL(r.url()).pathname === base + '/control')
+    const snapshot = page.waitForResponse(control)
     await page.locator('.thread-row').filter({ hasText: 'History fixture' }).first().click()
     const { projectDirectoryVersion: selected, thread } = await (await snapshot).json()
     assert.equal(thread.cwd, '/workspace')
@@ -115,7 +143,7 @@ async function probe() {
     await editor.waitFor()
     async function rejectMove() {
       const attempts = []
-      await page.route(endpoint, async (route) => {
+      await interceptUpload(async (route) => {
         const request = route.request()
         attempts.push(decodeURIComponent(request.headers()['x-rc-file-name']))
         if (delayControl) assert.ok(heldVersion === selected)
@@ -214,7 +242,7 @@ async function probe() {
     }
     async function verifyUpload(file, action) {
       const [request] = await Promise.all([
-        page.waitForEvent('requestfailed', (r) => new URL(r.url()).pathname === base + '/project-files'),
+        page.waitForEvent('requestfailed', (r) => r.url() === endpoint),
         action(),
       ])
       assert.equal(request.method(), 'POST')
@@ -244,7 +272,7 @@ async function probe() {
     const revoked = file('revoked.txt', 'first')
     const queued = file('never.txt', 'second')
     const detail = '授权已变化，请重新登录。'
-    await page.route(endpoint, async (route) => {
+    await interceptUpload(async (route) => {
       const req = route.request()
       const name = decodeURIComponent(req.headers()['x-rc-file-name'])
       assert.ok(req.headers()['x-rc-project-directory-version'] === selected)
@@ -263,9 +291,14 @@ async function probe() {
       if (name === 'bad-size.txt')
         return route.fulfill({ response, json: { ...received.at(-1)[1], size: 4095 } })
       if (name === 'bad-version.txt')
-        return route.fulfill({ response, json: { name, size: 4096, projectDirectoryVersion: '0'.repeat(64) } })
+        return route.fulfill({
+          response,
+          json: { name, size: 4096, projectDirectoryVersion: '0'.repeat(64) },
+        })
       return route.fulfill({ response })
     })
+    await checkMiss(endpoint + '&extra=1')
+    await checkMiss(origin + base + '/project-files?connectionEpoch=stale')
     await pick(overflow)
     await cancel(/文本最多 2 个/)
     assert.equal(sent.length, 0)

@@ -174,7 +174,7 @@ class Services:
         stage(self.program, "ordinary", "")
 
 
-async def exercise(root, binary, dist, node, case):
+async def exercise(root, binary, dist, node, case, offline_recheck):
     import rust_contract
     from codex_rc.server import updates
     from rust_diff import check
@@ -254,7 +254,13 @@ async def exercise(root, binary, dist, node, case):
                 expected_job = snapshot(box.job)
 
         options = dict(
-            url=service.url, password=password, name=case, stable=STABLE, newer=NEW_STABLE, label=box.label
+            url=service.url,
+            password=password,
+            name=case,
+            stable=STABLE,
+            newer=NEW_STABLE,
+            label=box.label,
+            offlineRecheck=offline_recheck,
         )
         summary = await browser(node, options, handle)
         unmodified()
@@ -341,6 +347,7 @@ def run_cases(args):
     print(label, hashes, flush=True)
     failed = False
     for case in args.case or CASES:
+        label_case = f"{case}/offline-recheck" if args.offline_recheck else case
         rust_contract.checked.clear()
         rust_contract.issues.clear()
         rust_contract.placeholders.clear()
@@ -352,13 +359,15 @@ def run_cases(args):
                     SQLITE_TMPDIR=os.environ["TMPDIR"],
                     CODEX_RC_UPDATE_CHECKS="0",
                 )
-                summary = asyncio.run(exercise(Path(tmp), binary, dist, node, case))
-            print("PASS", label, case, CASES[case], json.dumps(summary, separators=(",", ":")), flush=True)
+                summary = asyncio.run(exercise(Path(tmp), binary, dist, node, case, args.offline_recheck))
+            print(
+                "PASS", label, label_case, CASES[case], json.dumps(summary, separators=(",", ":")), flush=True
+            )
         except Exception as exc:
             failed = True
             reason = str(exc) if isinstance(exc, CheckFailed) else type(exc).__name__
             frame = extract_tb(exc.__traceback__)[-1]
-            print("FAIL", label, case, reason, Path(frame.filename).name, frame.lineno, flush=True)
+            print("FAIL", label, label_case, reason, Path(frame.filename).name, frame.lineno, flush=True)
     if hashes != fingerprint():
         raise RuntimeError("Mounted inputs changed")
     return failed
@@ -390,6 +399,7 @@ def launch(args, mode):
                 "--dist",
                 "frontend/dist",
                 mode,
+                *(["--offline-recheck"] if args.offline_recheck else []),
                 *(flag for name in args.case or [] for flag in ("--case", name)),
             ],
             timeout=120 * len(args.case or CASES) + 40,
@@ -404,10 +414,19 @@ def main():
     parser.add_argument("binary", type=Path)
     parser.add_argument("--dist", required=True, type=Path)
     parser.add_argument("--case", choices=CASES, action="append")
+    parser.add_argument(
+        "--offline-recheck",
+        action="store_true",
+        help="Separate service-stop control: fail H027 offline, then explicitly verify the login after restart",
+    )
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--candidate-only", action="store_true")
     group.add_argument("--python-only", action="store_true")
     args = parser.parse_args()
+    if args.offline_recheck:
+        args.case = args.case or [name for name in CASES if name in SWITCH]
+        if not set(args.case) <= SWITCH:
+            parser.error("--offline-recheck requires a service-stop case")
     if Path("/.dockerenv").exists():
         return run_cases(args)
     modes = [] if args.candidate_only else ["--python-only"]
