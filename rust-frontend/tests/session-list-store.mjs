@@ -4344,6 +4344,37 @@ test('batch: invalid per-item receipts cannot settle even one member', async () 
     assert.throws(() => batchResults(batch, { ...receipt, ...mismatch }), /范围不匹配|无法核验|回执不完整/)
 })
 
+for (const state of [
+  'pending',
+  'skipped',
+  'submitting',
+  'confirmed',
+  'rejected',
+  'unknown',
+  'awaiting_confirmation',
+]) {
+  test('W10-161: validate the entire batch before settling a member · ' + state, async () => {
+    const { batchResults } = await vite.ssrLoadModule('/src/adapters/operationReceipts.ts')
+    const items = ['first', 'second'].map((threadId) => ({ threadId, operationId: crypto.randomUUID() }))
+    const batch = { ...east, action: 'archive', batchId: crypto.randomUUID(), items }
+    const parse = (reviewed) =>
+      batchResults(batch, {
+        targetId: east.target,
+        epoch: east.epoch,
+        batchId: batch.batchId,
+        action: batch.action,
+        items: [
+          { ...items[0], state: 'confirmed', reviewed: false },
+          { ...items[1], state, reviewed },
+        ],
+      })
+    if (state === 'awaiting_confirmation') assert.throws(() => parse(false), /无法核验/)
+    else assert.equal(parse(false)[1].state, state)
+    if (state === 'unknown') assert.equal(parse(true)[1].reviewed, true)
+    else assert.throws(() => parse(true), /无法核验/)
+  })
+}
+
 test('W15-095,098,108: a changed account cannot read or submit a stale draft before discard runs', () => {
   const scope = effectScope()
   try {
