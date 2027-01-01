@@ -30,7 +30,11 @@ DEVTOOL_TABLES = "38ddbbaf100ee64306faea8d7790bc4f644b4f08a8f664d7a9fbc64b2cd49c
 RULES = "8e1e7347c34440738a87baf6ce4a6781f71cebd7"
 RULES_LIVE = "dbeb81208aa5ef90586f51d8bbf0cdcaa33ad3e9b8818e8d264e37aa12cd59f7"
 RULES_TABLES = "018cb465ea2a1a5bdc5d554f1e63b40e2727ab43cd56eec420a78a2deef4ea99"
+FIXES = "100b6b2e1348b8da89b2a4f709374295dc417a88"
+FIXES_LIVE = "72bbd0743ea22d4833204c69a51e7d98d4d6841d69a702c11b3adfee76fa16c3"
+FIXES_TABLES = "1446963cacf58febc904bdf2c2ac1eab424176bae3ab20be84ba23500f065bc8"
 BASELINES = {
+    "59fbe6f872bb91d90a2722de43f8069dd914775b": FIXES,
     "268bc8db2a1a0fb4d52acd67df9a0789a8d354f6": RULES,
     "d73e40869623939a7471bf6794d63bc7ce0b801a": ORIGIN,
     "1378274c79be16a20d3456afa83244b7e8a544a0": BUILD16,
@@ -43,6 +47,7 @@ INVENTORIES = {
     MATRIX_LIVE: MATRIX,
     DEVTOOL_LIVE: DEVTOOL,
     RULES_LIVE: RULES,
+    FIXES_LIVE: FIXES,
 }
 DEFINITION_COUNT = 310
 MAIN_INPUTS = ("docs/product-inventory", "frontend", "backend", "docs/api-v2.json", "docs/events-v2.json")
@@ -77,9 +82,10 @@ def inventory_commit(book):
 
 def build16_definitions(data, commit):
     records = list(map(json.loads, data.splitlines()[DEFINITION_COUNT:]))
-    expected = {BUILD16: 25, MATRIX: 26, DEVTOOL: 27, RULES: 149}.get(commit)
+    expected = {BUILD16: 25, MATRIX: 26, DEVTOOL: 27, RULES: 149, FIXES: 150}.get(commit)
+    unique = {RULES: 119, FIXES: 120}.get(commit, 23)
     require(
-        len(records) == expected and len({r["id"] for r in records}) == (119 if commit == RULES else 23),
+        len(records) == expected and len({r["id"] for r in records}) == unique,
         "Unexpected BUILD-16 changes",
     )
     return records
@@ -173,6 +179,24 @@ def _restore_scope(result):
         result[path] = b"".join(lines)
 
 
+def _fixes_inverse(inputs):
+    """Recover the original 017 rules from the recorded H079 change and review metadata."""
+    require(frozen.digest(inputs.items()) == FIXES_TABLES, "Different 017 fix tables")
+    change = build16_definitions(inputs["changes/definitions.jsonl"], FIXES)[-1]
+    require(change["id"] == "H079", "Review import verification change")
+    baseline = json.loads(inputs["baseline.json"])
+    for key in ("review017", "review017Tree", "review017Files"):
+        del baseline[key]
+    prior = (json.dumps(baseline, ensure_ascii=False, indent=2) + "\n").encode()
+    changes = [
+        {"table": "changes/definitions.jsonl", "keep": DEFINITION_COUNT + 149},
+        {"table": "changes/main-commits.jsonl", "keep": 71},
+        {"table": "changes/verification.jsonl", "keep": 59},
+        {"table": "contracts/web.jsonl", "line": 79, "id": "H079", "previous": change["prior"]},
+    ]
+    return frozen.previous_inputs(inputs | {"baseline.json": prior}, changes, RULES_TABLES, "017 rules")
+
+
 def _rules_inverse(inputs):
     """Restore the signed-off FE13 input without Git or a second product inventory."""
     require(frozen.digest(inputs.items()) == RULES_TABLES, "Different 017 tables")
@@ -223,6 +247,9 @@ def previous_tables(book):
     if commit == ORIGIN:
         return frozen.live_tables(book)
     inputs = {name: (book / name).read_bytes() for name in frozen.names(book)}
+    if commit == FIXES:
+        inputs = _fixes_inverse(inputs)
+        commit = RULES
     if commit == RULES:
         inputs = _rules_inverse(inputs)
         commit = DEVTOOL

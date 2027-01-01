@@ -6,6 +6,7 @@ import json
 from fe11_baseline import index, require
 from fe13_inventory import (
     DEVTOOL,
+    FIXES,
     MATRIX,
     MATRIX_PRODUCT,
     ORIGIN,
@@ -74,7 +75,7 @@ def review(book):
 
     base = json.loads((book / "baseline.json").read_bytes())
     revisions = {base["revieweeeaea9b"]}
-    if commit in (MATRIX, DEVTOOL, RULES):
+    if commit in (MATRIX, DEVTOOL, RULES, FIXES):
         revisions.add(MATRIX_PRODUCT)
     moved = revised = 0
     for link in current("sources/relocations.jsonl"):
@@ -93,18 +94,22 @@ def review(book):
                 {k: v for k, v in link.items() if k != "items"}
             )
     # Changed excerpts remain historical pointers. Require the exact reviewed set.
-    if commit == RULES:
+    fingerprints = {
+        RULES: "3f039f8f539c4a9ad64cf3cd286d9b3445643f2dc6a6f89f7a9bd6a06481f55d",
+        FIXES: "3c2644be1fb3d83d1b394cf219159ef7c52a8e3cd33417aa173b459d9e308b7e",
+    }
+    if commit in fingerprints:
         from hashlib import sha256
 
         fingerprint = sha256(json.dumps(sorted(superseded)).encode()).hexdigest()
         require(
-            fingerprint == "3f039f8f539c4a9ad64cf3cd286d9b3445643f2dc6a6f89f7a9bd6a06481f55d",
+            fingerprint == fingerprints[commit],
             f"Review superseded excerpts {fingerprint}",
         )
     else:
         require(not superseded, "Review source changes")
-    expected = (23, 305, 185, 4) if commit in (MATRIX, DEVTOOL, RULES) else (23, 301, 184, 4)
-    if commit == RULES:
+    expected = (23, 305, 185, 4) if commit in (MATRIX, DEVTOOL) else (23, 301, 184, 4)
+    if commit in (RULES, FIXES):
         expected = (111, 490, 185, 4)
     require(
         (len(edited), changed_refs, moved, revised) == expected,
