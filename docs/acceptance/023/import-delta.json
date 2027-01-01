@@ -1,0 +1,363 @@
+{
+  "batch": "9c1010a622fe47028f65f421caf1ce2a",
+  "partial": true,
+  "group": "D",
+  "pins": {
+    "feature/rust-rc-backend": "3a2f3794280eee2d3d4c6b61a3a6de79b136ee73",
+    "feature/rust-rc-frontend": "f37e089507e249f5744df10a104b04c001972ad5",
+    "feature/rust-rc-integration": "b61cdb9e22d56cda5c5b0e78fe1991b7f43ca560",
+    "main": "100b6b2e1348b8da89b2a4f709374295dc417a88"
+  },
+  "run": "20261231T234007Z-fb3f097fd18a4defbf8de988d2237bd4",
+  "binary": "243b0598ca63346572abf8f629b37aff572571dcd84b3055b2504083032677fd",
+  "web": "17d7153e50059b60a00d3187e2586e6494323c221cfe859a5c880bb1eb416fb8",
+  "matrix": "d96adc99541acf58244b05f4bf9b436b9cfe294c9c91c5ce2b72e9a34c454a0b",
+  "prior": "e54e89d137b42793e1503deef015f29651c264c89bd6e27480144d80a0d9df33",
+  "parent": "3a2f3794280eee2d3d4c6b61a3a6de79b136ee73",
+  "testCommit": "2da325d38ffebfdb13003df4c1f85576db4ff28a",
+  "importedFile": "scripts/test_rust_import_recovery.py",
+  "fixture": "0ab3d818376ebf597c4ed4f90b2d323d930925608dbea61747a9a702deb3baf6",
+  "retained": [
+    "scripts/rust_fixture.py",
+    "scripts/rust_order_seen.mjs",
+    "scripts/rust_update_polling.mjs",
+    "scripts/test_rust_manual_stop.py",
+    "scripts/test_rust_models.py",
+    "scripts/test_rust_order.py",
+    "scripts/test_rust_order_revocation.py",
+    "scripts/test_rust_p0_routes.py"
+  ],
+  "verifier": "9b5b1b7c3848e96197ab879906c29b37eda44716678709b9851e69d24d07e9d1",
+  "rows": [
+    {
+      "attempt": "3ef7ad11202a4f7c804c906a528587d3",
+      "batch": "9c1010a622fe47028f65f421caf1ce2a",
+      "case": "temporary_limit",
+      "diagnostic": true,
+      "entry": "da64441065f351d90152f88216dba37d7da9e724c7b7ba880f3a3f89c11f4ad5",
+      "exit": 0,
+      "fixture": "0ab3d818376ebf597c4ed4f90b2d323d930925608dbea61747a9a702deb3baf6",
+      "group": "D",
+      "manifest": "7ef7612670acd27e1588f079f6d870a6a448eeb2d9915fed4caf54e6285a16d6",
+      "mode": "temporary_limit",
+      "runner": "3e166b6a2efc2a2678f88afa0aa26096bffa3aba0ddcdcc18fc1298670199e03",
+      "selector": "0c1af4ea7ec471b00d9ac87d360857909a32634f06fd265a120fba18da4ea4b0",
+      "verifier": "9b5b1b7c3848e96197ab879906c29b37eda44716678709b9851e69d24d07e9d1",
+      "record": "fb2fa5271fb76108c33bcd1c3bfa08f4d08a91c30d5948d810490265481947d3",
+      "output": "24ad83acc78d53eb7edcda443a03e800bccc7b263b3f74515eb3fb45dffdc6d1",
+      "service": {
+        "exit": 0,
+        "seconds": 16.6,
+        "log": "0a95b14bee6ba0602256b5acc6bc0d4d5f8da88ac1a4c1063664e03e8238840f",
+        "capture": "5526ffc92fff9c78264220f4d71c5c87362b1eadeb73122a66a400b0de00ebd4",
+        "samples": 12,
+        "events": [],
+        "cases": [
+          "temporary_limit"
+        ],
+        "statuses": [
+          [
+            "H009",
+            "python",
+            "checked",
+            201
+          ],
+          [
+            "H020",
+            "python",
+            "checked",
+            200
+          ],
+          [
+            "H020",
+            "rust",
+            "checked",
+            200
+          ],
+          [
+            "H022",
+            "python",
+            "checked",
+            200
+          ],
+          [
+            "H027",
+            "python",
+            "checked",
+            200
+          ],
+          [
+            "H027",
+            "python",
+            "rejected",
+            401
+          ],
+          [
+            "H027",
+            "rust",
+            "checked",
+            200
+          ],
+          [
+            "H030",
+            "python",
+            "checked",
+            201
+          ],
+          [
+            "H045",
+            "rust",
+            "checked",
+            200
+          ],
+          [
+            "H055",
+            "rust",
+            "checked",
+            202
+          ],
+          [
+            "H075",
+            "rust",
+            "checked",
+            202
+          ],
+          [
+            "H079",
+            "rust",
+            "checked",
+            200
+          ]
+        ]
+      },
+      "previous": {
+        "attempt": "a66ecdbb809c46658214576655d5946b",
+        "exit": 1,
+        "log": "7efebb1e6b956cfc488f3eb00dca5ef4b213326b424c765ab3bc5f3cd77e34d9",
+        "mode": "exhausted"
+      }
+    },
+    {
+      "attempt": "cf7f280d7093485595289b84d0e916c4",
+      "batch": "9c1010a622fe47028f65f421caf1ce2a",
+      "case": "temporary_margin",
+      "diagnostic": true,
+      "entry": "da64441065f351d90152f88216dba37d7da9e724c7b7ba880f3a3f89c11f4ad5",
+      "exit": 0,
+      "fixture": "0ab3d818376ebf597c4ed4f90b2d323d930925608dbea61747a9a702deb3baf6",
+      "group": "D",
+      "manifest": "7ede7214e084dda6d7ec57a5941558c8a519f23a0e8a283e884ae1a5c29a4690",
+      "mode": "temporary_margin",
+      "runner": "3e166b6a2efc2a2678f88afa0aa26096bffa3aba0ddcdcc18fc1298670199e03",
+      "selector": "397919da2beb068f21a29347208940aa4e21cca6fdfd804475631c0bb6bfbadf",
+      "verifier": "9b5b1b7c3848e96197ab879906c29b37eda44716678709b9851e69d24d07e9d1",
+      "record": "48cd2f134d35e9f39eb6d8cfbe978735a20dba8c9e255f060d5235cda509942c",
+      "output": "7adc0e1886648867ae896e0bd099319532c106680186027cdb7826230231d91d",
+      "service": {
+        "exit": 0,
+        "seconds": 15.3,
+        "log": "78fae610001a73f9f417a832bc5373bb55d7dff12c1c1f599e36082d06562d86",
+        "capture": "8d549002d6114900454ba618b884bacd44a161658d0e1f3720cb8eccb55e17af",
+        "samples": 12,
+        "events": [],
+        "cases": [
+          "temporary_margin"
+        ],
+        "statuses": [
+          [
+            "H009",
+            "python",
+            "checked",
+            201
+          ],
+          [
+            "H020",
+            "python",
+            "checked",
+            200
+          ],
+          [
+            "H020",
+            "rust",
+            "checked",
+            200
+          ],
+          [
+            "H022",
+            "python",
+            "checked",
+            200
+          ],
+          [
+            "H027",
+            "python",
+            "checked",
+            200
+          ],
+          [
+            "H027",
+            "python",
+            "rejected",
+            401
+          ],
+          [
+            "H027",
+            "rust",
+            "checked",
+            200
+          ],
+          [
+            "H030",
+            "python",
+            "checked",
+            201
+          ],
+          [
+            "H055",
+            "rust",
+            "checked",
+            202
+          ],
+          [
+            "H075",
+            "rust",
+            "checked",
+            202
+          ],
+          [
+            "H079",
+            "rust",
+            "checked",
+            200
+          ],
+          [
+            "H111",
+            "rust",
+            "checked",
+            200
+          ]
+        ]
+      },
+      "previous": {
+        "attempt": "b9fb9d869ed94be28114f0506403658b",
+        "exit": 0,
+        "log": "6b21409408d85e0a736450760861f8d3fa317a8a0fff6f996744feef9b5314f1",
+        "mode": "spare"
+      }
+    },
+    {
+      "attempt": "fe99d28b2d174664900287901e5ef66d",
+      "batch": "9c1010a622fe47028f65f421caf1ce2a",
+      "case": "temporary_check",
+      "diagnostic": true,
+      "entry": "da64441065f351d90152f88216dba37d7da9e724c7b7ba880f3a3f89c11f4ad5",
+      "exit": 0,
+      "fixture": "0ab3d818376ebf597c4ed4f90b2d323d930925608dbea61747a9a702deb3baf6",
+      "group": "D",
+      "manifest": "92cbe51b6866d1379bffb8d3bc731e2240c33a9c7b5fb12036112d8d4abf86a5",
+      "mode": "temporary_check",
+      "runner": "3e166b6a2efc2a2678f88afa0aa26096bffa3aba0ddcdcc18fc1298670199e03",
+      "selector": "6017b071a07aaef8640113b24bec91d06fe5e22d9d2e13a5a136ed36a0e3a6a3",
+      "verifier": "9b5b1b7c3848e96197ab879906c29b37eda44716678709b9851e69d24d07e9d1",
+      "record": "c2eca3c4727c6bbcfa4b3762f9e014a2543acb159161f542d86d6610a2889258",
+      "output": "5b4ec1cc0da33a4b9259b261f4799af7d6fa76fd1a5098aa1ad4aeed31f7fd74",
+      "service": {
+        "exit": 0,
+        "seconds": 16.9,
+        "log": "144267dba2ab8780d42ff656ca2db22336a783662065d68ac5f5700b25f516af",
+        "capture": "e6a16ebb8808ec1a420f8a6ff9bef7a2852a8eaf7f8745d0c909575f549e8f2f",
+        "samples": 13,
+        "events": [],
+        "cases": [
+          "temporary_check"
+        ],
+        "statuses": [
+          [
+            "H009",
+            "python",
+            "checked",
+            201
+          ],
+          [
+            "H020",
+            "python",
+            "checked",
+            200
+          ],
+          [
+            "H020",
+            "rust",
+            "checked",
+            200
+          ],
+          [
+            "H022",
+            "python",
+            "checked",
+            200
+          ],
+          [
+            "H027",
+            "python",
+            "checked",
+            200
+          ],
+          [
+            "H027",
+            "python",
+            "rejected",
+            401
+          ],
+          [
+            "H027",
+            "rust",
+            "checked",
+            200
+          ],
+          [
+            "H030",
+            "python",
+            "checked",
+            201
+          ],
+          [
+            "H045",
+            "rust",
+            "checked",
+            200
+          ],
+          [
+            "H055",
+            "rust",
+            "checked",
+            202
+          ],
+          [
+            "H075",
+            "rust",
+            "checked",
+            202
+          ],
+          [
+            "H079",
+            "rust",
+            "checked",
+            200
+          ],
+          [
+            "H111",
+            "rust",
+            "checked",
+            200
+          ]
+        ]
+      },
+      "previous": {
+        "attempt": "fc5b40b9268b47a1ab928e74e591ac98",
+        "exit": 0,
+        "log": "144267dba2ab8780d42ff656ca2db22336a783662065d68ac5f5700b25f516af",
+        "mode": "temporary_check"
+      }
+    }
+  ]
+}

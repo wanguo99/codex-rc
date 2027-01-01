@@ -383,3 +383,5 @@ IT119.26.L	INT-097 404 场景与订阅清退 定位	023	completed	旧核对器�
 IT119.26.R	INT-097 404 场景与订阅清退 复验	023	completed	独立成品 10/10，双向换日志均被拒，四条 404 均明确收到空订阅	../acceptance/023/pending-bound.md
 IT473.03.L	INT-049 原排序冲突五秒已读 定位	023	pending	同一 Web 的 Python 和 D 各 4 个输入均未重现首败，历史五秒超时缺同刻证据	../acceptance/023/order-seen.md
 IT473.03.R	INT-049 原排序冲突五秒已读 复验	023	completed	暂扣真实 409 时两次核明可见性，冲突前后浏览器已读均为零，正常保存仅一次	../acceptance/023/order-seen.md
+IT486.395.L	INT-095 新拒绝和连接额度对照 定位	023	completed	2da325d3 增加限额拒绝、保留余量及 H075 清除检查，非产品变更	../acceptance/023/import-delta.md
+IT486.395.R	INT-095 新拒绝和连接额度对照 复验	023	completed	同一 023 D 三项均通过，第 5 次无新增认证，保留旧脚本超时	../acceptance/023/import-delta.md
