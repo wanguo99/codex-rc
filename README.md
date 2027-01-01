@@ -12,7 +12,7 @@ Codex RC（Remote Control）让你继续在 Linux 或 Windows 终端使用 Codex
 
 本分支另提供 [Rust 命令行试用版](docs/rust-rc-server.md)，本轮验收范围为 Linux x64 服务端及 Linux、Windows SSH 目标，直接使用主线 Web 工作台。请使用独立新目录和测试账号。Linux 隔离验收已覆盖[账号注册、找回、设备撤销和操作回执](docs/progress/backend-p0.md)、[SSH 环境授权、专用密钥轮换和断线恢复](docs/progress/backend-p1.md)、[会话发现、历史阅读与双设备重连](docs/progress/backend-p2.md)。试用旧 Rust 数据前请备份完整专属目录，个人库升级后旧程序无法直接打开。Windows 和 Apple Silicon Mac 服务端另行验收。
 
-**试用限制**　Rust 程序仍标为 0.0.4，内嵌主线 0.0.5 工作台。[手动排序与设置保存](docs/progress/backend-p5.md)已通过隔离验证。真实设备、独立审计与长稳验证仍有缺口。参阅[当前进度](docs/progress/backend.md)和[后端交接](docs/progress/backend-handoff.md)。[历史功能清单](docs/feature-inventory/README.md)与[跨项目方案对照](docs/feature-inventory/comparison/README.md)提供逐项依据，也可下载[单文件网页](docs/feature-inventory/index.html)离线筛选。
+**试用限制**　Rust 程序仍标为 0.0.4，内嵌主线 0.0.5 工作台。[手动排序与设置保存](docs/progress/backend-p5.md)已通过隔离验证。服务重启期间若出现「暂时无法核验登录」，请在服务恢复后点击「重新连接」。[自动提示与已读同步](docs/progress/backend-023.md)仍有未通过的场景，真实设备、独立审计与长稳另验。参阅[当前进度](docs/progress/backend.md)和[后端交接](docs/progress/backend-handoff.md)。[历史功能清单](docs/feature-inventory/README.md)与[跨项目方案对照](docs/feature-inventory/comparison/README.md)提供逐项依据，也可下载[单文件网页](docs/feature-inventory/index.html)离线筛选。
 
 > 从旧版本升级前请先检查数据库版本。当前源码使用 schema 25，已有 schema 21 至 24 的部署（包括公开 v0.0.4）需先[在隔离副本上升级并核对授权](docs/central-m7-operations.md#offline-schema-23)。含 `prepare-upgrade` 的新版单文件可一次完成停服后的备份、副本迁移和授权预检，保留原库供回退。
 
