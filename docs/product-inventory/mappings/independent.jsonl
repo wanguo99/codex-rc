@@ -70,7 +70,7 @@
 {"id":"F04-006","role":"工作区与授权边界","contracts":["H045","H048"],"rpc":[],"migrations":[],"scope":"独立核对平台管理与目标访问分离。普通用户和管理员遵循相同对象权限。"}
 {"id":"F04-007","role":"工作区与授权边界","contracts":["H045","H048"],"rpc":[],"migrations":["2"],"scope":"独立核对区分目标可见性和可管理性。仅 SSH 目标，包含只读授权和未配置的占位记录。"}
 {"id":"F04-008","role":"工作区与授权边界","contracts":["H079"],"rpc":[],"migrations":["2"],"scope":"独立核对目标操作核对所有者和绑定。连接、凭据、会话和状态等对象入口。"}
-{"id":"F04-009","role":"工作区与授权边界","contracts":["H030","H031"],"rpc":[],"migrations":["25"],"scope":"独立核对多个 Web 身份独立接入同一 SSH 账号。普通目标，未启用独占 Socket 归属策略。"}
+{"id":"F04-009","role":"工作区与授权边界","contracts":["H030","H031"],"rpc":[],"migrations":["25"],"scope":"独立核对多个 Web 身份独立接入同一 SSH 账号。未启用独占 Socket 归属策略，两个 RC 账号各自有权接入同一 SSH 账号，包括本机。"}
 {"id":"F04-010","role":"工作区与授权边界","contracts":[],"rpc":[],"migrations":[],"scope":"独立核对在线连接与当前请求双重授权。仅已建立且可用的连接。"}
 {"id":"F04-011","role":"工作区与授权边界","contracts":[],"rpc":[],"migrations":[],"scope":"独立核对在线期间切换有效设备。原设备注销、到期或多设备同时使用。"}
 {"id":"F04-012","role":"数据库或兼容处理","contracts":[],"rpc":[],"migrations":["18"],"scope":"独立核对记录权限撤销事件。中央库对应字段发生实际变化。"}
@@ -91,7 +91,7 @@
 {"id":"F05-025","role":"服务、工具或自动流程","contracts":[],"rpc":[],"migrations":[],"scope":"独立核对加载用户已有 known_hosts。主线 Linux，部署固定项优先。"}
 {"id":"F05-026","role":"服务、工具或自动流程","contracts":[],"rpc":[],"migrations":[],"scope":"独立核对装入系统回环 SSH 公钥。可读取系统所属 Ed25519 主机公钥。"}
 {"id":"F05-028","role":"服务、工具或自动流程","contracts":[],"rpc":[],"migrations":[],"scope":"独立核对识别本机与普通系统用户。Linux 直接模式，普通系统账号仍需独立 SSH 登录。"}
-{"id":"F05-029","role":"服务、工具或自动流程","contracts":[],"rpc":[],"migrations":[],"scope":"独立核对显式授权服务运行账号。默认无权，需直接登记和完整配置。"}
+{"id":"F05-029","role":"服务、工具或自动流程","contracts":[],"rpc":[],"migrations":[],"scope":"独立核对核验本机同 UID 的 SSH 账号。Linux 开启 ssh_direct_only，SSH 账号与运行 RC 的系统身份相同。"}
 {"id":"F05-030","role":"服务、工具或自动流程","contracts":[],"rpc":[],"migrations":[],"scope":"独立核对核验同账号控制路径及所有权。经授权连接服务运行账号。"}
 {"id":"F05-031","role":"服务、工具或自动流程","contracts":[],"rpc":[],"migrations":[],"scope":"独立核对允许启动后出现的原生同账号别名。同账号 Linux 标准控制路径。"}
 {"id":"F05-033","role":"服务、工具或自动流程","contracts":[],"rpc":[],"migrations":[],"scope":"独立核对Windows 宿主遗留远端限制。主线保留的宿主防护代码，Windows 服务端发行已停用。"}

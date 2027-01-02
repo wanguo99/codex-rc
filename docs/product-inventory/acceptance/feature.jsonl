@@ -152,7 +152,7 @@
 {"id":"F04-006","scope":"Python 用例","verdict":"部分验证","unit":["U0975"]}
 {"id":"F04-007","scope":"Python 用例","verdict":"部分验证","unit":["U0607","U0868","U0975"]}
 {"id":"F04-008","scope":"Python 用例","verdict":"部分验证","relatedRuns":["PAIR-HTTP","ROUTE"],"unit":["U0568","U0724"],"scripts":["scripts/rust_stubs.py"]}
-{"id":"F04-009","scope":"Python 用例","verdict":"部分验证","unit":["U0735","U0736","U0738"]}
+{"id":"F04-009","scope":"账号和工作区隔离，旧证据限原断言","verdict":"部分验证","unit":["U0735","U0736","U0738"],"revision":"66bf1e64858ff16da0b22137688a9b785e907b58","delta":"changes/verification.jsonl","previous":{"id":"F04-009","scope":"Python 用例","verdict":"部分验证","unit":["U0735","U0736","U0738"]}}
 {"id":"F04-010","scope":"Python 用例","verdict":"部分验证","unit":["U0294","U0724"]}
 {"id":"F04-011","scope":"Python 用例","verdict":"部分验证","unit":["U0724","U0740"]}
 {"id":"F04-012","scope":"Python 用例","verdict":"部分验证","unit":["U0682","U0725"]}
@@ -184,11 +184,11 @@
 {"id":"F05-023","scope":"Python 用例","verdict":"部分验证","unit":["U0751","U0999"]}
 {"id":"F05-024","scope":"Python 用例","verdict":"部分验证","unit":["U0751"]}
 {"id":"F05-025","scope":"Python 用例","verdict":"部分验证","unit":["U0752"]}
-{"id":"F05-026","scope":"Python 用例","verdict":"部分验证","unit":["U0864"]}
-{"id":"F05-027","scope":"Python 用例","verdict":"部分验证","unit":["U0739","U0983"],"rust":["R01"]}
-{"id":"F05-028","scope":"Python 用例","verdict":"部分验证","unit":["U0864","U0871"]}
-{"id":"F05-029","scope":"Python 用例","verdict":"部分验证","unit":["U0864","U0869"],"rust":["R02","R16"]}
-{"id":"F05-030","scope":"Python 用例","verdict":"部分验证","unit":["U0863","U0864"]}
+{"id":"F05-026","scope":"本机主机公钥与固定控制路径，旧证据限原断言","verdict":"部分验证","unit":["U0864"],"revision":"66bf1e64858ff16da0b22137688a9b785e907b58","delta":"changes/verification.jsonl","previous":{"id":"F05-026","scope":"Python 用例","verdict":"部分验证","unit":["U0864"]}}
+{"id":"F05-027","scope":"本机主机公钥与固定控制路径，旧证据限原断言","verdict":"部分验证","unit":["U0739","U0983"],"rust":["R01"],"revision":"66bf1e64858ff16da0b22137688a9b785e907b58","delta":"changes/verification.jsonl","previous":{"id":"F05-027","scope":"Python 用例","verdict":"部分验证","unit":["U0739","U0983"],"rust":["R01"]}}
+{"id":"F05-028","scope":"账号和工作区隔离，旧证据限原断言","verdict":"部分验证","unit":["U0864","U0871"],"revision":"66bf1e64858ff16da0b22137688a9b785e907b58","delta":"changes/verification.jsonl","previous":{"id":"F05-028","scope":"Python 用例","verdict":"部分验证","unit":["U0864","U0871"]}}
+{"id":"F05-029","scope":"本机主机公钥与固定控制路径，旧证据限原断言","verdict":"部分验证","revision":"66bf1e64858ff16da0b22137688a9b785e907b58","delta":"changes/verification.jsonl","previous":{"id":"F05-029","scope":"Python 用例","verdict":"部分验证","unit":["U0864","U0869"],"rust":["R02","R16"]}}
+{"id":"F05-030","scope":"本机主机公钥与固定控制路径，旧证据限原断言","verdict":"部分验证","unit":["U0863","U0864"],"revision":"66bf1e64858ff16da0b22137688a9b785e907b58","delta":"changes/verification.jsonl","previous":{"id":"F05-030","scope":"Python 用例","verdict":"部分验证","unit":["U0863","U0864"]}}
 {"id":"F05-031","scope":"Python 用例","verdict":"部分验证","unit":["U0866"]}
 {"id":"F05-032","scope":"Python 用例","verdict":"部分验证","relatedRuns":["ROUTE","SMOKE"],"unit":["U0746","U0748"],"rust":["R17"],"scripts":["scripts/rust_fixture.py"]}
 {"id":"F05-033","scope":"Python 用例","verdict":"部分验证","unit":["U0747","U0999","U1000","U1001","U1002"],"skipped":["U0991"],"rust":["R16"]}
@@ -201,7 +201,7 @@
 {"id":"F05-040","scope":"浏览器驱动","verdict":"部分验证","driver":["V5834"],"unit":["U0872"]}
 {"id":"F05-041","scope":"Python 用例","verdict":"部分验证","relatedRuns":["ROUTE","SMOKE"],"unit":["U0865"],"scripts":["scripts/test-rust-server.py"]}
 {"id":"F05-042","scope":"Python 用例","verdict":"部分验证","relatedRuns":["ROUTE","SMOKE"],"unit":["U0865","U0873"],"scripts":["scripts/test-rust-server.py"]}
-{"id":"F05-043","scope":"Python 用例","verdict":"部分验证","relatedRuns":["NATIVE","PAIR-NATIVE"],"unit":["U0724","U0739","U0741"],"scripts":["scripts/rust_native.py"]}
+{"id":"F05-043","scope":"SSH 认证与 Codex 接入，旧证据限原断言","verdict":"部分验证","relatedRuns":["NATIVE","PAIR-NATIVE"],"unit":["U0724","U0739","U0741"],"scripts":["scripts/rust_native.py"],"revision":"66bf1e64858ff16da0b22137688a9b785e907b58","delta":"changes/verification.jsonl","previous":{"id":"F05-043","scope":"Python 用例","verdict":"部分验证","relatedRuns":["NATIVE","PAIR-NATIVE"],"unit":["U0724","U0739","U0741"],"scripts":["scripts/rust_native.py"]}}
 {"id":"F05-044","scope":"浏览器驱动","verdict":"部分验证","relatedRuns":["ROUTE","SMOKE"],"driver":["V5579"],"unit":["U0746"],"scripts":["scripts/rust_fixture.py"]}
 {"id":"F05-045","scope":"Python 用例","verdict":"部分验证","unit":["U0677","U0738","U0746"]}
 {"id":"F05-046","scope":"Python 用例","verdict":"部分验证","unit":["U0294","U0720","U0737"]}
@@ -218,8 +218,8 @@
 {"id":"F05-057","scope":"浏览器断言","verdict":"部分验证","assertions":["V7315"],"driver":["V7316"]}
 {"id":"F05-058","scope":"浏览器断言","verdict":"部分验证","assertions":["V7318","V7319"],"driver":["V7320"]}
 {"id":"F05-059","scope":"浏览器驱动","verdict":"部分验证","driver":["V7306","V7307"]}
-{"id":"F05-060","scope":"Python 用例","verdict":"部分验证","unit":["U0865","U0983"],"rust":["R02"]}
-{"id":"F05-061","scope":"Python 用例","verdict":"部分验证","unit":["U0747","U0749"]}
+{"id":"F05-060","scope":"本机主机公钥与固定控制路径，旧证据限原断言","verdict":"部分验证","unit":["U0865","U0983"],"rust":["R02"],"revision":"66bf1e64858ff16da0b22137688a9b785e907b58","delta":"changes/verification.jsonl","previous":{"id":"F05-060","scope":"Python 用例","verdict":"部分验证","unit":["U0865","U0983"],"rust":["R02"]}}
+{"id":"F05-061","scope":"SSH 认证与 Codex 接入，旧证据限原断言","verdict":"部分验证","unit":["U0747","U0749"],"revision":"66bf1e64858ff16da0b22137688a9b785e907b58","delta":"changes/verification.jsonl","previous":{"id":"F05-061","scope":"Python 用例","verdict":"部分验证","unit":["U0747","U0749"]}}
 {"id":"F05-062","scope":"Python 用例","verdict":"部分验证","unit":["U0859"],"unconfirmed":["tests/test_socket_ownership.py:56"]}
 {"id":"F05-063","scope":"Python 用例","verdict":"部分验证","unit":["U0873"]}
 {"id":"F05-064","scope":"浏览器断言","verdict":"部分验证","assertions":["V5820","V5821"],"driver":["V5819"],"unconfirmed":["frontend/tests/workspace/connections.mjs:184"]}
@@ -257,7 +257,7 @@
 {"id":"F07-005","scope":"浏览器驱动","verdict":"部分验证","driver":["V5879","V5888"]}
 {"id":"F07-006","scope":"浏览器断言","verdict":"部分验证","assertions":["V5854"],"driver":["V5847"]}
 {"id":"F07-007","scope":"浏览器断言","verdict":"部分验证","assertions":["V6377","V6378"]}
-{"id":"F07-008","scope":"Python 用例","verdict":"部分验证","relatedRuns":["ROUTE","SMOKE"],"unit":["U0942","U0944"],"scripts":["scripts/rust_fixture.py"]}
+{"id":"F07-008","scope":"SSH 认证与 Codex 接入，旧证据限原断言","verdict":"部分验证","relatedRuns":["ROUTE","SMOKE"],"unit":["U0942","U0944"],"scripts":["scripts/rust_fixture.py"],"revision":"66bf1e64858ff16da0b22137688a9b785e907b58","delta":"changes/verification.jsonl","previous":{"id":"F07-008","scope":"Python 用例","verdict":"部分验证","relatedRuns":["ROUTE","SMOKE"],"unit":["U0942","U0944"],"scripts":["scripts/rust_fixture.py"]}}
 {"id":"F07-009","scope":"Python 用例","verdict":"部分验证","unit":["U0933","U0942"]}
 {"id":"F07-010","scope":"Python 用例","verdict":"部分验证","relatedRuns":["SOAK-LIMIT","SOAK-RECHECK"],"unit":["U0180","U0745"],"rust":["R18"]}
 {"id":"F07-011","scope":"Python 用例","verdict":"部分验证","unit":["U0294","U0737"]}
@@ -947,7 +947,7 @@
 {"id":"F20-002","scope":"浏览器断言","verdict":"部分验证","assertions":["V7685","V7688"]}
 {"id":"F20-003","scope":"Python 用例","verdict":"部分验证","unit":["U0952"]}
 {"id":"F20-004","scope":"Python 用例","verdict":"部分验证","unit":["U0952"]}
-{"id":"F20-005","scope":"Python 用例","verdict":"部分验证","unit":["U0864","U0952"]}
+{"id":"F20-005","scope":"独立 SSH 终端，旧证据限原断言","verdict":"部分验证","unit":["U0864","U0952"],"revision":"66bf1e64858ff16da0b22137688a9b785e907b58","delta":"changes/verification.jsonl","previous":{"id":"F20-005","scope":"Python 用例","verdict":"部分验证","unit":["U0864","U0952"]}}
 {"id":"F20-006","scope":"浏览器条件","verdict":"部分验证","conditions":["V5457"],"unit":["U0952"]}
 {"id":"F20-007","scope":"Python 用例","verdict":"部分验证","unit":["U0890"]}
 {"id":"F20-008","scope":"Python 用例","verdict":"部分验证","unit":["U0892"]}

@@ -369,7 +369,9 @@
 
 #### H030　`POST /api/v2/enroll-ssh`
 
-Linux 登记核验预置或首次确认的主机、设备、归属和限流，接受密码或一次性私钥。通过认证 SSH 的 StreamLocal 打开固定 Socket，标准后台缺失且复核通过时才允许一次启动尝试。原生 initialize 与 thread/list 验证后事务写入绑定、目标授权与验证记录，可选加密记住密码，返回连接状态与目录空标记，无法判定时留空。
+[66bf1e64 · SSH 认证与 Codex 接入 · 部分验证](../reports/verification.md#ssh-role-parity)　下方旧证据限原断言。
+
+Linux 登记核验预置或首次确认的主机、设备、归属和限流，接受密码或一次性私钥。通过认证 SSH 的 StreamLocal 打开固定 Socket，标准后台缺失且复核通过时才允许一次启动尝试。原生 initialize 与 thread/list 验证后事务写入绑定、目标授权与验证记录，可选加密记住密码，返回连接状态与目录空标记，无法判定时留空。管理员和普通用户适用同一规则。本机同 UID 的 SSH 登录须复核实际 UID，失败时不打开 Codex 通道或创建目标。登记时端点或 UID 策略冲突在 Python 返回 409，在 Rust 返回 403，均属契约允许的拒绝响应。
 
 - **业务归属**　[F04-009](../features/F04.md#f04-009)、[F05-013](../features/F05.md#f05-013)、[F05-016](../features/F05.md#f05-016)、[F05-027](../features/F05.md#f05-027)、[F05-032](../features/F05.md#f05-032)、[F05-040](../features/F05.md#f05-040)、[F05-041](../features/F05.md#f05-041)、[F05-042](../features/F05.md#f05-042)、[F05-043](../features/F05.md#f05-043)、[F05-045](../features/F05.md#f05-045)、[F05-046](../features/F05.md#f05-046)、[F05-047](../features/F05.md#f05-047)、[F05-048](../features/F05.md#f05-048)、[F05-049](../features/F05.md#f05-049)、[F06-006](../features/F06.md#f06-006)、[F06-009](../features/F06.md#f06-009)、[F06-012](../features/F06.md#f06-012)
 - 直接绑定 8（[W05-043](../interactions/W05.md#w05-043)）　·　上游依赖 8（[W05-030](../interactions/W05.md#w05-030)）
@@ -518,7 +520,9 @@ Windows 登记核验已固定或用户确认的主机及本地账号，接受密
 
 #### H044　`POST /api/v2/ssh-host-check`
 
-预置信任命中时直接返回平台，否则须满足允许首次确认的私网、授权、速率和归属策略。仅读取主机指纹及平台提示，返回绑定身份、设备、端点和用户名的短期确认号。此步不发送密码，确认与保存由后续登记完成。
+[66bf1e64 · 本机主机公钥与固定控制路径 · 部分验证](../reports/verification.md#ssh-role-parity)　下方旧证据限原断言。
+
+预置信任命中时直接返回平台，否则须满足允许首次确认的私网、授权、速率和归属策略。仅读取主机指纹及平台提示，返回绑定身份、设备、端点和用户名的短期确认号。此步不发送密码，确认与保存由后续登记完成。本机同 UID 的账号按固定端点和控制路径核对，固定主机公钥不能由首次确认代替。
 
 - **业务归属**　[F05-035](../features/F05.md#f05-035)、[F05-036](../features/F05.md#f05-036)、[F05-037](../features/F05.md#f05-037)、[F05-038](../features/F05.md#f05-038)、[F05-039](../features/F05.md#f05-039)、[F05-040](../features/F05.md#f05-040)、[F05-041](../features/F05.md#f05-041)、[F05-063](../features/F05.md#f05-063)
 - 直接绑定 10（[W05-042](../interactions/W05.md#w05-042)）　·　上游依赖 18（[W05-048](../interactions/W05.md#w05-048)）
@@ -645,7 +649,9 @@ Windows 登记核验已固定或用户确认的主机及本地账号，接受密
 
 #### H055　`POST /api/v2/targets/{target_id}/connect`
 
-所有者以密码、已保存密码、单次私钥、专用密钥或候选密钥连接。校验绑定、版本和尝试限流，固定主机身份经 SSH 接入 Linux Socket 或 Windows 代理。授权探测确认标准后台缺失后可尝试启动一次，初始化和 thread/list 成功才保存所选密码或启用候选。202 仅表示已受理。
+[66bf1e64 · SSH 认证与 Codex 接入 · 部分验证](../reports/verification.md#ssh-role-parity)　下方旧证据限原断言。
+
+所有者以密码、已保存密码、单次私钥、专用密钥或候选密钥连接。校验绑定、版本和尝试限流，固定主机身份经 SSH 接入 Linux Socket 或 Windows 代理。授权探测确认标准后台缺失后可尝试启动一次，初始化和 thread/list 成功才保存所选密码或启用候选。202 仅表示已受理。本机同 UID 的账号登录后须再次核对 UID。角色不能代替 SSH 认证或目标授权。
 
 - **业务归属**　[F05-061](../features/F05.md#f05-061)、[F06-006](../features/F06.md#f06-006)、[F06-009](../features/F06.md#f06-009)、[F06-013](../features/F06.md#f06-013)、[F06-015](../features/F06.md#f06-015)、[F06-020](../features/F06.md#f06-020)、[F06-022](../features/F06.md#f06-022)、[F06-023](../features/F06.md#f06-023)、[F07-008](../features/F07.md#f07-008)、[F07-009](../features/F07.md#f07-009)、[F07-010](../features/F07.md#f07-010)、[F07-017](../features/F07.md#f07-017)
 - 直接绑定 10（[W06-044](../interactions/W06.md#w06-044)）　·　上游依赖 29（[W06-051](../interactions/W06.md#w06-051)）
@@ -865,7 +871,9 @@ Windows 登记核验已固定或用户确认的主机及本地账号，接受密
 
 #### H075　`POST /api/v2/targets/{target_id}/reconnect`
 
-所有者主动重连，重复操作或已在线、正在验证时复用状态。仅使用验证过的保存密码或专用密钥走 [H055](#h055) 连接流程，限流返回 429，缺凭据时打开详情，失败不解除手动断开。导入缺证时也须本人主动验证，不得代点或跳过绑定校验。
+[66bf1e64 · SSH 认证与 Codex 接入 · 部分验证](../reports/verification.md#ssh-role-parity)　下方旧证据限原断言。
+
+所有者主动重连，重复操作或已在线、正在验证时复用状态。仅使用验证过的保存密码或专用密钥走 [H055](#h055) 连接流程，限流返回 429，缺凭据时打开详情，失败不解除手动断开。导入缺证时也须本人主动验证，不得代点或跳过绑定校验。本机同 UID 重连复核固定绑定和登录后 UID，不按 RC 角色放行。
 
 - **业务归属**　[F05-061](../features/F05.md#f05-061)、[F05-063](../features/F05.md#f05-063)、[F06-025](../features/F06.md#f06-025)、[F07-009](../features/F07.md#f07-009)、[F07-010](../features/F07.md#f07-010)、[F07-015](../features/F07.md#f07-015)、[F07-016](../features/F07.md#f07-016)、[F07-017](../features/F07.md#f07-017)
 - 直接绑定 5（[W06-025](../interactions/W06.md#w06-025)）　·　上游依赖 27（[W06-051](../interactions/W06.md#w06-051)）
@@ -1489,7 +1497,9 @@ Windows 登记核验已固定或用户确认的主机及本地账号，接受密
 
 #### T00　`终端接入`
 
-终端握手 codex-rc-terminal-v1 与设备绑定，独立验证、独立连接，默认关闭。
+[66bf1e64 · 独立 SSH 终端 · 部分验证](../reports/verification.md#ssh-role-parity)　下方旧证据限原断言。
+
+终端握手 codex-rc-terminal-v1 与设备绑定，独立验证、独立连接，默认关闭。管理员和普通用户必须分别以本人已授权的目标及已验证的保存凭据独立进行 SSH 认证，本机同 UID 的账号须在打开 PTY 前复核 UID。
 
 - **业务归属**　[F20-001](../features/F20.md#f20-001)、[F20-002](../features/F20.md#f20-002)、[F20-003](../features/F20.md#f20-003)、[F20-004](../features/F20.md#f20-004)、[F20-005](../features/F20.md#f20-005)、[F20-006](../features/F20.md#f20-006)、[F20-015](../features/F20.md#f20-015)
 - 直接绑定 36（[W23-003](../interactions/W23.md#w23-003)）　·　上游依赖 45（[W23-006](../interactions/W23.md#w23-006)）

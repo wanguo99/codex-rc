@@ -434,9 +434,9 @@
 {"id":"W05-041","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0877"],"relatedPython":["Y770"]}
 {"id":"W05-042","scope":"浏览器断言","verdict":"已验证通过","assertions":["V5822","V5835"],"relatedPython":["Y664","Y671","Y672"]}
 {"id":"W05-043","scope":"浏览器断言","verdict":"已验证通过","assertions":["V5571","V6058","V6060"],"conditions":["V5576"],"relatedPython":["Y664","Y672"]}
-{"id":"W05-044","scope":"浏览器断言","verdict":"已验证通过","assertions":["V7342"],"relatedPython":["Y567","Y570"]}
+{"id":"W05-044","scope":"SSH 认证与 Codex 接入，旧证据限原断言","verdict":"部分验证","assertions":["V7342"],"relatedPython":["Y567","Y570"],"revision":"66bf1e64858ff16da0b22137688a9b785e907b58","delta":"changes/verification.jsonl","previous":{"id":"W05-044","scope":"浏览器断言","verdict":"已验证通过","assertions":["V7342"],"relatedPython":["Y567","Y570"]}}
 {"id":"W05-045","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0900"],"relatedPython":["Y586"]}
-{"id":"W05-046","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0907"],"relatedPython":["Y567","Y570"]}
+{"id":"W05-046","scope":"SSH 认证与 Codex 接入，旧证据限原断言","verdict":"部分验证","assertions":["V0907"],"relatedPython":["Y567","Y570"],"revision":"66bf1e64858ff16da0b22137688a9b785e907b58","delta":"changes/verification.jsonl","previous":{"id":"W05-046","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0907"],"relatedPython":["Y567","Y570"]}}
 {"id":"W05-047","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0900"],"relatedPython":["Y586"]}
 {"id":"W05-048","scope":"浏览器断言","verdict":"已验证通过","assertions":["V1380","V2250","V7344"],"conditions":["V7338"]}
 {"id":"W05-049","scope":"浏览器断言","verdict":"已验证通过","assertions":["V7343"]}
@@ -5686,8 +5686,8 @@
 {"id":"W22-224","scope":"主线增量核对","verdict":"部分验证","revision":"ee625a36f66970bac240df47b4d9909e194d5e2a","delta":"changes/verification.jsonl","previous":{"origin":"review014c2f5e","id":"W22-224","scope":"浏览器断言","verdict":"已验证通过","assertions":["V7264"],"unit":["U0161"]}}
 {"id":"W23-001","scope":"主线增量核对","verdict":"部分验证","revision":"ee625a36f66970bac240df47b4d9909e194d5e2a","delta":"changes/verification.jsonl","previous":{"origin":"review014c2f5e","id":"W23-001","scope":"浏览器断言","verdict":"已验证通过","assertions":["V4338"]}}
 {"id":"W23-002","scope":"主线增量核对","verdict":"部分验证","revision":"ee625a36f66970bac240df47b4d9909e194d5e2a","delta":"changes/verification.jsonl","previous":{"origin":"review014c2f5e","id":"W23-002","scope":"浏览器断言","verdict":"已验证通过","assertions":["V2067","V7701"]}}
-{"id":"W23-003","scope":"浏览器断言","verdict":"已验证通过","assertions":["V7702"],"relatedPython":["Y746"]}
-{"id":"W23-004","scope":"浏览器断言","verdict":"已验证通过","assertions":["V7789","V7790","V7805","V7806"],"conditions":["V7797"],"relatedPython":["Y746"]}
+{"id":"W23-003","scope":"独立 SSH 终端，旧证据限原断言","verdict":"部分验证","assertions":["V7702"],"relatedPython":["Y746"],"revision":"66bf1e64858ff16da0b22137688a9b785e907b58","delta":"changes/verification.jsonl","previous":{"id":"W23-003","scope":"浏览器断言","verdict":"已验证通过","assertions":["V7702"],"relatedPython":["Y746"]}}
+{"id":"W23-004","scope":"独立 SSH 终端，旧证据限原断言","verdict":"部分验证","assertions":["V7789","V7790","V7805","V7806"],"conditions":["V7797"],"relatedPython":["Y746"],"revision":"66bf1e64858ff16da0b22137688a9b785e907b58","delta":"changes/verification.jsonl","previous":{"id":"W23-004","scope":"浏览器断言","verdict":"已验证通过","assertions":["V7789","V7790","V7805","V7806"],"conditions":["V7797"],"relatedPython":["Y746"]}}
 {"id":"W23-005","scope":"浏览器断言","verdict":"已验证通过","assertions":["V7682"]}
 {"id":"W23-006","scope":"浏览器断言","verdict":"已验证通过","assertions":["V7717","V7774"]}
 {"id":"W23-007","scope":"浏览器断言","verdict":"已验证通过","assertions":["V7684"]}

@@ -1,5 +1,7 @@
 # Codex RC 产品功能清单
 
+[66bf1e64 · 管理员与普通用户按相同规则接入 SSH 和 Codex](reports/verification.md#ssh-role-parity)
+
 [e7feaffb · 维护构建手动升级到下一正式补丁](reports/verification.md#managed-patch-update)
 
 [55bbad92 · 四组合构建的直接依赖一致性](reports/verification.md#dependency-consistency)

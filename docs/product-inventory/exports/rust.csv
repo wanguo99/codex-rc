@@ -188,7 +188,7 @@ F05-025,SSH 环境管理,加载用户已有 known_hosts,原始沿用,未实现,�
 F05-026,SSH 环境管理,装入系统回环 SSH 公钥,原始沿用,未实现,未实现,要求独立配置回环固定公钥，无系统公钥自动装入,rust/src/trust.rs:105 / rust/src/trust.rs:120,,,,,无直接测试,P1,206
 F05-027,SSH 环境管理,校验 Linux 登记端点与固定路径,原始沿用,部分实现,部分实现,Linux 直接登记生成固定路径，用户名额外忽略大小写拒绝 root，缺审批自定义路径和 IPv6,rust/src/trust.rs:36 / rust/src/trust.rs:177 / rust/src/trust.rs:249 / rust/src/trust.rs:256,,,,,用例通过,P1,159
 F05-028,SSH 环境管理,识别本机与普通系统用户,原始沿用,部分实现,部分实现,识别本机并校验 UID，要求原生平台回环地址，不接受本机其他地址作为入口,rust/src/trust.rs:132 / rust/src/trust.rs:236 / rust/src/trust.rs:241 / rust/src/platform/unix.rs:87,,,,,无直接测试,P1,184
-F05-029,SSH 环境管理,显式授权服务运行账号,原始沿用,部分实现,部分实现,同样要求明确指定所有者、固定端点和路径，增加原生 Windows 与 Mac 标志，Linux 路径映射不同,rust/src/config.rs:198 / rust/src/trust.rs:120 / rust/src/trust.rs:215 / rust/src/trust.rs:318,,,,Windows 服务与当前用户、Apple Silicon 服务与跨平台目标,用例通过,P1,207
+F05-029,SSH 环境管理,核验本机同 UID 的 SSH 账号,原始沿用,部分实现,部分实现,同样要求明确指定所有者、固定端点和路径，增加原生 Windows 与 Mac 标志，Linux 路径映射不同,rust/src/config.rs:198 / rust/src/trust.rs:120 / rust/src/trust.rs:215 / rust/src/trust.rs:318,,,,Windows 服务与当前用户、Apple Silicon 服务与跨平台目标,用例通过,P1,207
 F05-030,SSH 环境管理,核验同账号控制路径及所有权,原始沿用,部分实现,部分实现,核验现有链接和 Socket 属主及类型，允许文件尚未出现，未复现规范路径与父目录权限检查,rust/src/trust.rs:253 / rust/src/platform/unix.rs:94 / rust/src/platform/unix.rs:103 / rust/src/ssh.rs:236,,,,Apple Silicon 服务与跨平台目标,无直接测试,P1,239
 F05-031,SSH 环境管理,允许启动后出现的原生同账号别名,原始沿用,部分实现,部分实现,允许目标缺失后出现，缺主线延迟别名目标和模式的约束,rust/src/platform/unix.rs:98 / rust/src/platform/unix.rs:106,,,,,无直接测试,P1,240
 F05-032,SSH 环境管理,区分 Windows 原生目标与 Linux 目标,原始沿用,部分实现,部分实现,按平台和登录名分流，Windows 主机可显式接入当前系统账号，Mac 预置公钥另有兼容分流,rust/src/trust.rs:188 / rust/src/trust.rs:230 / rust/src/trust.rs:307 / rust/src/connections.rs:786,,,,,仅套件通过,P1,160
