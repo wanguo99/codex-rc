@@ -1,5 +1,31 @@
 # 两套前后端在同一提交上的联调验收
 
+## 2027-01-02 · RC 账号与 SSH 账号
+
+主线产品提交 `66bf1e64858ff16da0b22137688a9b785e907b58`，四组 Devtool 源码快照均为 `a777eb457be5c77b28298bb293ba730864be17e5c928b97ddf9a07201f7d1d0f`。管理员保留用户管理功能，与普通用户按相同条件连接 SSH、接入 Codex。软件更新授权与账号找回策略沿用原规则。升级前须核对[本机 SSH 旧配置](../central-local-target.md#已有版本升级)。部署端启用的独立 Socket 归属策略仍然生效。
+
+| 组别 | 工作台 | 后端 | `all` 单文件 SHA-256 |
+| --- | --- | --- | --- |
+| A | 原版 | Python | `66e07f56ed1e3f9f1fe36aadcc5e04625ee7dcbb3d1a8a1ee08a8b3cfae4c1e5` |
+| B | 新版 | Python | `babacbbf8e0b028be55b9c7c57d951ea3b3a08718745bcb4347101a330a163c5` |
+| C | 原版 | Rust | `8861c3b012e9fb9d00b2d1dce20d4977e0810de50b1353c4a9892867c6401a49` |
+| D | 新版 | Rust | `8eec3e18c7c8b0aa65344484f013da34faa233699a8a9fcebc26600fe0db19b9` |
+
+### 构建与工程检查
+
+- 四组各通过 `test-framework` 86 项、`all`、`test-integration` 和 `test-contract`。逐组比对整包实际受测程序与上表的摘要，均一致。两套工作台的生成类型一致，原版 38 项、新版 46 项资源预算通过。A/C 验证 221 个 HTTPS 资源，B/D 验证 286 个。C/D 使用普通模拟 SSH 目标对两个角色分别验证双客户端消息增量和审批同步。
+- 两套工作台的类型与身份调用清单检查通过。身份协调和领域测试共 145 项，会话列表 424 项，新版交互 148 项，涵盖换号后旧草稿的处理。
+- 四组 `test-backend` 均通过。每组 Python 发现 1,077 项，1,067 项通过，9 项依赖 Windows，另 1 项缺少 tmux，已在宿主机的隔离环境补跑 `test_terminal_mux`，4 项全部通过。C/D 的 Rust 各通过 525 项，4 个原有专用夹具未执行。在线依赖检查保留 Pillow 13.0.0 的既有告警与例外期限，未调整审计规则。
+
+### 本机 SSH 专项
+
+- 四个单文件分别在断网容器内验证。用合成用户、临时系统 Ed25519 公钥和 `127.0.0.1:22` 的测试 SSH 服务，以进程 UID 对应的主目录建立标准 Socket 别名。开启 `ssh_direct_only`，没有配置 `self_ssh_*`。按 [shared_login](../../scripts/test_rust_self_socket.py) 的断言验证两个新建 RC 账号。管理员和普通用户分别认证同一个 SSH 账号，各自登记的目标 ID 不同，互查状态返回 404，读取同一条原生模拟会话的正文一致。管理员已在线时，普通用户提交错误密码仍返回 409，未创建目标。
+- 首轮额外探测把 Python 单文件交给 Rust 启停脚本，A 组退出断言失败。改用仓库的 [Python 单文件关停与日志检查](../../scripts/portable-bundle-smoke.py)，四组重跑通过。常规 `test-integration` 另行执行。
+- 独立的 Linux 命名空间专项验证了显式端点与 Socket 成对配置、已存在和延迟创建的别名、错误权限、别名替换、主通道与只读历史通道。两端另测账号管理、独占策略、主机公钥变化、撤权及登记限流。Python 专项 136 项通过，Rust 离线单测通过 525 项，保留 4 个原有专用夹具未执行。
+- [产品清单](../product-inventory/reports/verification.md#ssh-role-parity)提交 `746f0c57`，FE13 校验提交 `fef0db97`。联调工具 1,436 项、FE13 工具 164 项通过。清单逆向恢复匹配前序摘要，候选映射的 21,890 处引用均已定位。历史证据只适用于原断言。
+
+以上为隔离验证。未连接生产 SSH 或真实 Codex 会话，未更改运行中的服务，未复验真机和长稳。
+
 ## 2027-01-02 · 主线收录 e0e7dad6
 
 `main` 从 `dccc45cb` 合入联调分支 `1b99bf9e`，合并提交为 `e0e7dad6`。同一检出保留[四种构建配置](../build-framework.md#four-builds)。A（原版 Web 与 Python）继续用于默认发行和回退。B 使用新版 Web 与 Python。C、D 的 Rust 包仅供内部核验。
