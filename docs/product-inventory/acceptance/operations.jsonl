@@ -3,8 +3,8 @@
 {"id":"H003","kind":"已接入","suites":["browser","extra"],"handlers":["Y021","Y024"]}
 {"id":"H004","kind":"已接入","suites":["browser","extra","paths"],"handlers":["Y024"]}
 {"id":"H005","kind":"已接入","suites":["browser","extra"],"handlers":["Y024","Y767"]}
-{"id":"H006","kind":"已接入","suites":["workspace","browser","extra","paths"],"handlers":["Y769","Y774","Y775"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"H006","kind":"已接入","suites":["workspace","browser","extra","paths"],"handlers":["Y769","Y774","Y775"]}}
-{"id":"H007","kind":"已接入","suites":["workspace","extra","paths"],"handlers":["Y769","Y774","Y775"]}
+{"id":"H006","kind":"已接入","suites":["workspace","browser","extra","paths"],"handlers":["Y769","Y774","Y775"],"revision":"e7feaffba5ae6c9b5ce5a24826ba0431129b9ffe","delta":"changes/verification.jsonl","previous":{"id":"H006","kind":"已接入","suites":["workspace","browser","extra","paths"],"handlers":["Y769","Y774","Y775"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"H006","kind":"已接入","suites":["workspace","browser","extra","paths"],"handlers":["Y769","Y774","Y775"]}}}
+{"id":"H007","kind":"已接入","suites":["workspace","extra","paths"],"handlers":["Y769","Y774","Y775"],"revision":"e7feaffba5ae6c9b5ce5a24826ba0431129b9ffe","delta":"changes/verification.jsonl","previous":{"id":"H007","kind":"已接入","suites":["workspace","extra","paths"],"handlers":["Y769","Y774","Y775"]}}
 {"id":"H008","kind":"已接入","suites":["browser","extra","paths"],"handlers":["Y025","Y756","Y762","Y767","Y776"]}
 {"id":"H009","kind":"已接入","suites":["browser","extra"],"handlers":["Y021","Y023","Y029","Y756","Y757","Y767","Y776"]}
 {"id":"H010","kind":"已接入","suites":["extra","paths"],"handlers":["Y023"]}

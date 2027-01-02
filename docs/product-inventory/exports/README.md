@@ -1,5 +1,7 @@
 # 阅读与表格导出
 
+[e7feaffb · 维护构建手动升级到下一正式补丁](../reports/verification.md#managed-patch-update)
+
 [53cfda7d · 019 至 023 · 原版工作台、额度时限与状态恢复](../reports/verification.md#main-023-web)
 
 [ddd77427 · 019 至 023 · 主线服务端核验](../reports/verification.md#main-023-api)

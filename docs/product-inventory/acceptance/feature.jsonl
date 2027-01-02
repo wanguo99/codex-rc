@@ -1281,7 +1281,7 @@
 {"id":"F24-002","scope":"浏览器断言","verdict":"部分验证","assertions":["V5060"]}
 {"id":"F24-003","scope":"浏览器驱动","verdict":"部分验证","driver":["V5059"]}
 {"id":"F24-004","scope":"浏览器断言","verdict":"部分验证","assertions":["V5056"],"unit":["U0982","U0987"]}
-{"id":"F24-005","scope":"INT-104 / FE13-I114 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V6914"],"unit":["U0987"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"F24-005","scope":"浏览器断言","verdict":"部分验证","assertions":["V6914"],"unit":["U0987"]}}
+{"id":"F24-005","scope":"版本信息与更新设置，旧证据限原断言","verdict":"部分验证","assertions":["V6914"],"unit":["U0987"],"revision":"e7feaffba5ae6c9b5ce5a24826ba0431129b9ffe","delta":"changes/verification.jsonl","previous":{"id":"F24-005","scope":"INT-104 / FE13-I114 主线专项，旧证据限原断言","verdict":"部分验证","assertions":["V6914"],"unit":["U0987"],"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl","previous":{"id":"F24-005","scope":"浏览器断言","verdict":"部分验证","assertions":["V6914"],"unit":["U0987"]}}}
 {"id":"F24-006","scope":"浏览器断言","verdict":"部分验证","assertions":["V6920"]}
 {"id":"F24-007","scope":"浏览器断言","verdict":"部分验证","assertions":["V6914"],"unit":["U0635","U0988"]}
 {"id":"F24-008","scope":"浏览器驱动","verdict":"部分验证","driver":["V6926"],"unit":["U0344"]}
@@ -1289,9 +1289,9 @@
 {"id":"F24-010","scope":"INT-104 / FE13-I114 主线专项，旧证据限原断言","verdict":"部分验证","unit":["U0988"],"previous":{"id":"F24-010","scope":"FE13-I114 新规则仅静态核对，原证据限旧断言","verdict":"部分验证","unit":["U0988"],"previous":{"id":"F24-010","scope":"Python 用例","verdict":"部分验证","unit":["U0988"]}},"revision":"53cfda7dd5369fd3bb5b3d6826224322796b6f40","delta":"changes/verification.jsonl"}
 {"id":"F24-011","scope":"浏览器驱动","verdict":"部分验证","driver":["V6929"],"unit":["U0634","U0982"]}
 {"id":"F24-012","scope":"浏览器条件","verdict":"部分验证","conditions":["V6933"]}
-{"id":"F24-013","scope":"浏览器驱动","verdict":"部分验证","driver":["V6926","V6935"]}
-{"id":"F24-014","scope":"浏览器断言","verdict":"部分验证","assertions":["V6928"],"unit":["U0987"]}
-{"id":"F24-015","scope":"浏览器断言","verdict":"部分验证","assertions":["V6938"],"unit":["U0043"]}
+{"id":"F24-013","scope":"版本信息与更新设置，旧证据限原断言","verdict":"部分验证","driver":["V6926","V6935"],"revision":"e7feaffba5ae6c9b5ce5a24826ba0431129b9ffe","delta":"changes/verification.jsonl","previous":{"id":"F24-013","scope":"浏览器驱动","verdict":"部分验证","driver":["V6926","V6935"]}}
+{"id":"F24-014","scope":"手动发起与自动安装边界，旧证据限原断言","verdict":"部分验证","assertions":["V6928"],"unit":["U0987"],"revision":"e7feaffba5ae6c9b5ce5a24826ba0431129b9ffe","delta":"changes/verification.jsonl","previous":{"id":"F24-014","scope":"浏览器断言","verdict":"部分验证","assertions":["V6928"],"unit":["U0987"]}}
+{"id":"F24-015","scope":"手动发起与自动安装边界，旧证据限原断言","verdict":"部分验证","assertions":["V6938"],"unit":["U0043"],"revision":"e7feaffba5ae6c9b5ce5a24826ba0431129b9ffe","delta":"changes/verification.jsonl","previous":{"id":"F24-015","scope":"浏览器断言","verdict":"部分验证","assertions":["V6938"],"unit":["U0043"]}}
 {"id":"F24-016","scope":"Python 用例","verdict":"部分验证","unit":["U0987"]}
 {"id":"F24-017","scope":"Python 用例","verdict":"部分验证","unit":["U0987"]}
 {"id":"F24-018","scope":"浏览器断言","verdict":"部分验证","assertions":["V6942"],"driver":["V6949"],"unit":["U0347"]}
@@ -1338,21 +1338,21 @@
 {"id":"F24-059","scope":"专项场景","verdict":"部分验证","relatedRuns":["BUNDLE"],"scripts":["scripts/portable-bundle-smoke.py"]}
 {"id":"F24-060","scope":"Python 用例","verdict":"部分验证","unit":["U0634","U0635"]}
 {"id":"F24-061","scope":"Python 用例","verdict":"部分验证","unit":["U0633"]}
-{"id":"F24-062","scope":"Python 用例","verdict":"部分验证","unit":["U0040"]}
+{"id":"F24-062","scope":"独立升级组件维护，旧证据限原断言","verdict":"部分验证","unit":["U0040"],"revision":"e7feaffba5ae6c9b5ce5a24826ba0431129b9ffe","delta":"changes/verification.jsonl","previous":{"id":"F24-062","scope":"Python 用例","verdict":"部分验证","unit":["U0040"]}}
 {"id":"F24-063","scope":"Python 用例","verdict":"部分验证","unit":["U0039","U0361"]}
 {"id":"F24-064","scope":"Python 用例","verdict":"部分验证","unit":["U0344","U0359"]}
 {"id":"F24-065","scope":"Python 用例","verdict":"部分验证","unit":["U0345","U0353","U0360"]}
 {"id":"F24-066","scope":"Python 用例","verdict":"部分验证","unit":["U0350","U0357"]}
-{"id":"F24-067","scope":"Python 用例","verdict":"部分验证","unit":["U0043","U0356"]}
-{"id":"F24-068","scope":"Python 用例","verdict":"部分验证","unit":["U0354","U0355"]}
-{"id":"F24-069","scope":"Python 用例","verdict":"部分验证","unit":["U0043","U0049"],"unconfirmed":["tests/test_binary_release.py:268","tests/test_binary_release.py:296"]}
-{"id":"F24-070","scope":"Python 用例","verdict":"部分验证","unit":["U0043","U0049","U0362"]}
+{"id":"F24-067","scope":"签名与升级范围，旧证据限原断言","verdict":"部分验证","unit":["U0043","U0356"],"revision":"e7feaffba5ae6c9b5ce5a24826ba0431129b9ffe","delta":"changes/verification.jsonl","previous":{"id":"F24-067","scope":"Python 用例","verdict":"部分验证","unit":["U0043","U0356"]}}
+{"id":"F24-068","scope":"手动发起与自动安装边界，旧证据限原断言","verdict":"部分验证","unit":["U0354","U0355"],"revision":"e7feaffba5ae6c9b5ce5a24826ba0431129b9ffe","delta":"changes/verification.jsonl","previous":{"id":"F24-068","scope":"Python 用例","verdict":"部分验证","unit":["U0354","U0355"]}}
+{"id":"F24-069","scope":"手动发起与自动安装边界，旧证据限原断言","verdict":"部分验证","unit":["U0043","U0049"],"unconfirmed":["tests/test_binary_release.py:268","tests/test_binary_release.py:296"],"revision":"e7feaffba5ae6c9b5ce5a24826ba0431129b9ffe","delta":"changes/verification.jsonl","previous":{"id":"F24-069","scope":"Python 用例","verdict":"部分验证","unit":["U0043","U0049"],"unconfirmed":["tests/test_binary_release.py:268","tests/test_binary_release.py:296"]}}
+{"id":"F24-070","scope":"手动发起与自动安装边界，旧证据限原断言","verdict":"部分验证","unit":["U0043","U0049","U0362"],"revision":"e7feaffba5ae6c9b5ce5a24826ba0431129b9ffe","delta":"changes/verification.jsonl","previous":{"id":"F24-070","scope":"Python 用例","verdict":"部分验证","unit":["U0043","U0049","U0362"]}}
 {"id":"F24-071","scope":"Python 用例","verdict":"部分验证","unit":["U0352"]}
 {"id":"F24-072","scope":"Python 用例","verdict":"部分验证","unit":["U0346","U0348","U0349","U0358"]}
 {"id":"F24-073","scope":"Python 用例","verdict":"部分验证","unit":["U0347"]}
 {"id":"F24-074","scope":"Python 用例","verdict":"部分验证","unit":["U0048"]}
-{"id":"F24-075","scope":"Python 用例","verdict":"部分验证","unit":["U0038","U0041","U0046","U0047"]}
-{"id":"F24-076","scope":"Python 用例","verdict":"部分验证","unit":["U0037","U0042","U0045","U0050","U0051"]}
+{"id":"F24-075","scope":"签名与升级范围，旧证据限原断言","verdict":"部分验证","unit":["U0038","U0041","U0046","U0047"],"revision":"e7feaffba5ae6c9b5ce5a24826ba0431129b9ffe","delta":"changes/verification.jsonl","previous":{"id":"F24-075","scope":"Python 用例","verdict":"部分验证","unit":["U0038","U0041","U0046","U0047"]}}
+{"id":"F24-076","scope":"签名与升级范围，旧证据限原断言","verdict":"部分验证","unit":["U0037","U0042","U0045","U0050","U0051"],"revision":"e7feaffba5ae6c9b5ce5a24826ba0431129b9ffe","delta":"changes/verification.jsonl","previous":{"id":"F24-076","scope":"Python 用例","verdict":"部分验证","unit":["U0037","U0042","U0045","U0050","U0051"]}}
 {"id":"F24-077","scope":"专项场景","verdict":"部分验证","relatedRuns":["BUNDLE"],"scripts":["scripts/portable-bundle-smoke.py"]}
 {"id":"F24-078","scope":"Python 用例","verdict":"部分验证","unit":["U0690","U0692","U0693","U0694","U0695"]}
 {"id":"F24-079","scope":"待补直接用例","verdict":"仅静态核对"}
@@ -1361,10 +1361,10 @@
 {"id":"F24-082","scope":"Python 用例","verdict":"部分验证","unit":["U0699"]}
 {"id":"F24-083","scope":"Python 用例","verdict":"部分验证","unit":["U0703"]}
 {"id":"F24-084","scope":"Python 用例","verdict":"部分验证","unit":["U0706","U0709"]}
-{"id":"F24-085","scope":"Python 用例","verdict":"部分验证","unit":["U0700","U0710"]}
+{"id":"F24-085","scope":"手动发起与自动安装边界，旧证据限原断言","verdict":"部分验证","unit":["U0700","U0710"],"revision":"e7feaffba5ae6c9b5ce5a24826ba0431129b9ffe","delta":"changes/verification.jsonl","previous":{"id":"F24-085","scope":"Python 用例","verdict":"部分验证","unit":["U0700","U0710"]}}
 {"id":"F24-086","scope":"Python 用例","verdict":"部分验证","unit":["U0698"]}
 {"id":"F24-087","scope":"Python 用例","verdict":"部分验证","unit":["U0351","U0710"]}
-{"id":"F24-088","scope":"Python 用例","verdict":"部分验证","unit":["U0700","U0701","U0711"]}
+{"id":"F24-088","scope":"手动发起与自动安装边界，旧证据限原断言","verdict":"部分验证","unit":["U0700","U0701","U0711"],"revision":"e7feaffba5ae6c9b5ce5a24826ba0431129b9ffe","delta":"changes/verification.jsonl","previous":{"id":"F24-088","scope":"Python 用例","verdict":"部分验证","unit":["U0700","U0701","U0711"]}}
 {"id":"F24-089","scope":"Python 用例","verdict":"部分验证","unit":["U0705"]}
 {"id":"F24-090","scope":"Python 用例","verdict":"部分验证","unit":["U0011","U0013","U0014"]}
 {"id":"F24-091","scope":"Python 用例","verdict":"部分验证","unit":["U0465"]}
@@ -1375,7 +1375,7 @@
 {"id":"F24-096","scope":"Python 用例","verdict":"部分验证","unit":["U0712"]}
 {"id":"F24-097","scope":"Python 用例","verdict":"部分验证","unit":["U0052","U0054","U0057"]}
 {"id":"F24-098","scope":"浏览器驱动","verdict":"部分验证","relatedRuns":["COST"],"driver":["V5155"],"unit":["U0875"]}
-{"id":"F24-099","scope":"浏览器驱动","verdict":"部分验证","relatedRuns":["BUNDLE"],"driver":["V5153","V5154"],"unconfirmed":["frontend/tests/portable-upgrade.mjs:93"]}
+{"id":"F24-099","scope":"签名与升级范围，旧证据限原断言","verdict":"部分验证","relatedRuns":["BUNDLE"],"driver":["V5153","V5154"],"unconfirmed":["frontend/tests/portable-upgrade.mjs:93"],"revision":"e7feaffba5ae6c9b5ce5a24826ba0431129b9ffe","delta":"changes/verification.jsonl","previous":{"id":"F24-099","scope":"浏览器驱动","verdict":"部分验证","relatedRuns":["BUNDLE"],"driver":["V5153","V5154"],"unconfirmed":["frontend/tests/portable-upgrade.mjs:93"]}}
 {"id":"F24-100","scope":"Python 用例","verdict":"部分验证","relatedRuns":["BUNDLE","NOTICES"],"unit":["U0687","U0688","U0697"]}
 {"id":"F24-101","scope":"Python 用例","verdict":"部分验证","relatedRuns":["BUNDLE"],"unit":["U0467","U0469","U0470"]}
 {"id":"F24-102","scope":"主线增量核对","verdict":"部分验证","revision":"eeeaea9b8fbbd3bd0fbc4d6df5ebfd0ab1e7fe11","delta":"changes/verification.jsonl","previous":{"origin":"review014c2f5e","id":"F24-102","scope":"待补直接用例","verdict":"仅静态核对"}}
@@ -1430,7 +1430,7 @@
 {"id":"F24-151","scope":"Python 用例","verdict":"部分验证","relatedRuns":["BUNDLE","UPGRADE","UPGRADE-MAIN"],"unit":["U0511"],"scripts":["scripts/portable-bundle-smoke.py"]}
 {"id":"F24-152","scope":"Python 用例","verdict":"部分验证","relatedRuns":["BUNDLE","UPGRADE","UPGRADE-MAIN"],"unit":["U0509","U0511"],"scripts":["scripts/portable-bundle-smoke.py"],"unconfirmed":["tests/test_offline_upgrade.py:51"]}
 {"id":"F24-153","scope":"专项场景","verdict":"部分验证","relatedRuns":["BUNDLE"],"scripts":["scripts/portable-bundle-smoke.py"]}
-{"id":"F24-154","scope":"主线增量核对","verdict":"部分验证","revision":"eeeaea9b8fbbd3bd0fbc4d6df5ebfd0ab1e7fe11","delta":"changes/verification.jsonl","previous":{"origin":"review014c2f5e","id":"F24-154","scope":"待补直接用例","verdict":"仅静态核对"}}
+{"id":"F24-154","scope":"签名与升级范围，旧证据限原断言","verdict":"部分验证","revision":"e7feaffba5ae6c9b5ce5a24826ba0431129b9ffe","delta":"changes/verification.jsonl","previous":{"id":"F24-154","scope":"主线增量核对","verdict":"部分验证","revision":"eeeaea9b8fbbd3bd0fbc4d6df5ebfd0ab1e7fe11","delta":"changes/verification.jsonl","previous":{"origin":"review014c2f5e","id":"F24-154","scope":"待补直接用例","verdict":"仅静态核对"}}}
 {"id":"F24-155","scope":"主线增量核对","verdict":"部分验证","revision":"eeeaea9b8fbbd3bd0fbc4d6df5ebfd0ab1e7fe11","delta":"changes/verification.jsonl","previous":{"origin":"review014c2f5e","id":"F24-155","scope":"待补直接用例","verdict":"仅静态核对"}}
 {"id":"F24-156","scope":"主线增量核对","verdict":"部分验证","revision":"eeeaea9b8fbbd3bd0fbc4d6df5ebfd0ab1e7fe11","delta":"changes/verification.jsonl","previous":{"origin":"review014c2f5e","id":"F24-156","scope":"待补直接用例","verdict":"仅静态核对"}}
 {"id":"F24-157","scope":"Python 用例","verdict":"部分验证","unit":["U0316","U0317"]}
