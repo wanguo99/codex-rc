@@ -18,7 +18,6 @@ class PlanToolApiTests(CatalogFixture):
         self.config = config_read()
         self.config["layers"][0]["config"]["model"] = "private-fixture"
         self.writes = []
-        self.readers = []
         self.reader_home = HOME
         self.read_error = self.write_error = self.after_read = None
         original = FakeWire.send
@@ -52,15 +51,7 @@ class PlanToolApiTests(CatalogFixture):
                 return await original(wire, raw)
             await wire.q.put(json.dumps({"id": msg["id"], "result": result}))
 
-        def reader(primary):
-            wire = FakeWire("readonly")
-            wire.account_type = primary.account_type
-            wire.account_id = primary.account_id
-            self.readers.append(wire)
-            return wire
-
-        self.enterContext(patch.object(FakeWire, "send", send))
-        self.enterContext(patch.object(FakeWire, "history_transport", reader, create=True))
+        self.readers = self.use_history_channel(send)
         await super().asyncSetUp()
         for wire in self.wires.values():
             wire.calls.clear()

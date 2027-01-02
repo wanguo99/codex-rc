@@ -1,0 +1,181 @@
+{
+  "batch": "82df2e9cf94b42e9a5402b0995879a91",
+  "cases": [
+    {
+      "binary": "86f6adb8d5d0d0f9b31f8a9d9da67ba6f63ce47a26f3f6a3e7ffc9140c581d13",
+      "case": "copy",
+      "exit": 0,
+      "group": "C",
+      "log": "863fca966adda8f12b2173a39a4eef304191c62375de99e189336dc12687d0ba",
+      "passed": true,
+      "revision": 6,
+      "rows": {
+        "appearance": 2,
+        "chat_controls": 2,
+        "plan_preferences": 2,
+        "reading": 2,
+        "session_menus": 2,
+        "thread_deletions": 2,
+        "thread_dismissals": 1,
+        "thread_mute_owners": 1,
+        "thread_plans": 1,
+        "thread_terminals": 1
+      },
+      "run": "20261229T181531Z-89a02b78da6a49639a31097d26c44629",
+      "sessions": [
+        2,
+        0
+      ]
+    },
+    {
+      "binary": "86f6adb8d5d0d0f9b31f8a9d9da67ba6f63ce47a26f3f6a3e7ffc9140c581d13",
+      "case": "missing",
+      "exit": 0,
+      "group": "C",
+      "log": "2b80915e5824e99aada578254d119bce0c7a17083de1688c2198fa7de71b9dcf",
+      "passed": true,
+      "refused": true,
+      "run": "20261229T181531Z-89a02b78da6a49639a31097d26c44629"
+    },
+    {
+      "binary": "86f6adb8d5d0d0f9b31f8a9d9da67ba6f63ce47a26f3f6a3e7ffc9140c581d13",
+      "case": "corrupt",
+      "exit": 0,
+      "group": "C",
+      "log": "2b80915e5824e99aada578254d119bce0c7a17083de1688c2198fa7de71b9dcf",
+      "passed": true,
+      "refused": true,
+      "run": "20261229T181531Z-89a02b78da6a49639a31097d26c44629"
+    },
+    {
+      "binary": "86f6adb8d5d0d0f9b31f8a9d9da67ba6f63ce47a26f3f6a3e7ffc9140c581d13",
+      "case": "future",
+      "exit": 0,
+      "group": "C",
+      "log": "2b80915e5824e99aada578254d119bce0c7a17083de1688c2198fa7de71b9dcf",
+      "passed": true,
+      "refused": true,
+      "run": "20261229T181531Z-89a02b78da6a49639a31097d26c44629"
+    },
+    {
+      "binary": "86f6adb8d5d0d0f9b31f8a9d9da67ba6f63ce47a26f3f6a3e7ffc9140c581d13",
+      "case": "occupied",
+      "exit": 0,
+      "group": "C",
+      "log": "2b80915e5824e99aada578254d119bce0c7a17083de1688c2198fa7de71b9dcf",
+      "passed": true,
+      "refused": true,
+      "run": "20261229T181531Z-89a02b78da6a49639a31097d26c44629"
+    },
+    {
+      "binary": "86f6adb8d5d0d0f9b31f8a9d9da67ba6f63ce47a26f3f6a3e7ffc9140c581d13",
+      "case": "readonly",
+      "exit": 0,
+      "group": "C",
+      "log": "2b80915e5824e99aada578254d119bce0c7a17083de1688c2198fa7de71b9dcf",
+      "passed": true,
+      "refused": true,
+      "run": "20261229T181531Z-89a02b78da6a49639a31097d26c44629"
+    },
+    {
+      "binary": "86f6adb8d5d0d0f9b31f8a9d9da67ba6f63ce47a26f3f6a3e7ffc9140c581d13",
+      "case": "interrupt",
+      "exit": 0,
+      "freshDestinationIsolated": true,
+      "group": "C",
+      "log": "9cfd7cf722e2398751dacfc60413640760853cf186cdd37d37161a6f0eb4ddcc",
+      "passed": true,
+      "run": "20261229T181531Z-89a02b78da6a49639a31097d26c44629",
+      "stagingLeft": 2
+    },
+    {
+      "binary": "3cd7e1b7dbdfaccf6663cd26d0828d6a1cfdba50cd1045c4635fb30ef53115eb",
+      "case": "copy",
+      "exit": 0,
+      "group": "D",
+      "log": "863fca966adda8f12b2173a39a4eef304191c62375de99e189336dc12687d0ba",
+      "passed": true,
+      "revision": 6,
+      "rows": {
+        "appearance": 2,
+        "chat_controls": 2,
+        "plan_preferences": 2,
+        "reading": 2,
+        "session_menus": 2,
+        "thread_deletions": 2,
+        "thread_dismissals": 1,
+        "thread_mute_owners": 1,
+        "thread_plans": 1,
+        "thread_terminals": 1
+      },
+      "run": "20261229T182048Z-9a3652dd891d40bf99f530b56678ff5f",
+      "sessions": [
+        2,
+        0
+      ]
+    },
+    {
+      "binary": "3cd7e1b7dbdfaccf6663cd26d0828d6a1cfdba50cd1045c4635fb30ef53115eb",
+      "case": "missing",
+      "exit": 0,
+      "group": "D",
+      "log": "2b80915e5824e99aada578254d119bce0c7a17083de1688c2198fa7de71b9dcf",
+      "passed": true,
+      "refused": true,
+      "run": "20261229T182048Z-9a3652dd891d40bf99f530b56678ff5f"
+    },
+    {
+      "binary": "3cd7e1b7dbdfaccf6663cd26d0828d6a1cfdba50cd1045c4635fb30ef53115eb",
+      "case": "corrupt",
+      "exit": 0,
+      "group": "D",
+      "log": "2b80915e5824e99aada578254d119bce0c7a17083de1688c2198fa7de71b9dcf",
+      "passed": true,
+      "refused": true,
+      "run": "20261229T182048Z-9a3652dd891d40bf99f530b56678ff5f"
+    },
+    {
+      "binary": "3cd7e1b7dbdfaccf6663cd26d0828d6a1cfdba50cd1045c4635fb30ef53115eb",
+      "case": "future",
+      "exit": 0,
+      "group": "D",
+      "log": "2b80915e5824e99aada578254d119bce0c7a17083de1688c2198fa7de71b9dcf",
+      "passed": true,
+      "refused": true,
+      "run": "20261229T182048Z-9a3652dd891d40bf99f530b56678ff5f"
+    },
+    {
+      "binary": "3cd7e1b7dbdfaccf6663cd26d0828d6a1cfdba50cd1045c4635fb30ef53115eb",
+      "case": "occupied",
+      "exit": 0,
+      "group": "D",
+      "log": "2b80915e5824e99aada578254d119bce0c7a17083de1688c2198fa7de71b9dcf",
+      "passed": true,
+      "refused": true,
+      "run": "20261229T182048Z-9a3652dd891d40bf99f530b56678ff5f"
+    },
+    {
+      "binary": "3cd7e1b7dbdfaccf6663cd26d0828d6a1cfdba50cd1045c4635fb30ef53115eb",
+      "case": "readonly",
+      "exit": 0,
+      "group": "D",
+      "log": "2b80915e5824e99aada578254d119bce0c7a17083de1688c2198fa7de71b9dcf",
+      "passed": true,
+      "refused": true,
+      "run": "20261229T182048Z-9a3652dd891d40bf99f530b56678ff5f"
+    },
+    {
+      "binary": "3cd7e1b7dbdfaccf6663cd26d0828d6a1cfdba50cd1045c4635fb30ef53115eb",
+      "case": "interrupt",
+      "exit": 0,
+      "freshDestinationIsolated": true,
+      "group": "D",
+      "log": "9cfd7cf722e2398751dacfc60413640760853cf186cdd37d37161a6f0eb4ddcc",
+      "passed": true,
+      "run": "20261229T182048Z-9a3652dd891d40bf99f530b56678ff5f",
+      "stagingLeft": 2
+    }
+  ],
+  "rust": "dc3b2d55a05ae1e7d5e245beead5f465daf20618",
+  "source": "315a1e8b986f4692015035fe19a591ed0c86f46a"
+}

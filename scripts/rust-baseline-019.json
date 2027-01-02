@@ -1,0 +1,40 @@
+{
+  "devtoolSha256": "ae5d17509367544061f9fee72266a2ba66e41a46b4a45afe963d9c92f6027595",
+  "mergeBase": "8e1e7347c34440738a87baf6ce4a6781f71cebd7",
+  "sources": {
+    "100b6b2e1348b8da89b2a4f709374295dc417a88": {
+      "directories": {
+        "backend": "df91d62d66907667c62e1d54bff08ccabf46704a",
+        "docs/product-inventory": "59fbe6f872bb91d90a2722de43f8069dd914775b",
+        "frontend": "729632d1e73da1651a63aa60fd12012b103cd615",
+        "scripts/build": "82d72780d6cf098c79db4899d28255a62c68396a",
+        "tests": "d704e10a65a452814d0f561526418bc2018946eb"
+      },
+      "sha256": {
+        "docs/api-v2.json": "d759a3d6fde048ab6df3f8176078290f7cd85db9a522cd7602b1e9ee8634651b",
+        "docs/events-v2.json": "d4f70dcd71c69973cb245af91813dbbb071297e5b7260bec5b2b76cd2bb62470",
+        "docs/product-inventory/contracts/web.jsonl": "ce0805bf2f6ba89e6bcda0fbbe00dcecfe3f4de3e4dba2529ac0ca0f35241876",
+        "docs/product-inventory/features/F24.jsonl": "029b86ce920fb3b04a18dd2797e930486a5043092d51bc4bef16e624401367aa",
+        "docs/product-inventory/gaps/tasks.jsonl": "7e9b84f730b0144aaf1a8e6b48cb703971b3383ec2bd040d038e5955ec005a80",
+        "frontend/package-lock.json": "4ef7392044e768613e687427022c658b3706a6d12358720e3fc9c1341c38a42d",
+        "frontend/package.json": "4395dc25c0edd2fbe10cf6a4ef7c23400f8c8225bab0273c14b8376d2c6d7f83",
+        "requirements-dev.txt": "ab2d18234d55b73caec08aafe1070ee19ccbb18b66a6c534e2f829a356064439",
+        "requirements-package-probe.txt": "6563a4c9072388d280deea48cd2762b9a0ad4e1c8d5e4b3667c635aee8d05d7c",
+        "requirements-test.txt": "2a621d1129c098a051f7eb558af7fe4cbda7d0dd7fb0ccab6d39067f9eceaa19",
+        "requirements.lock": "ffcef309b365a3502fe9c91bd72bb2128ee026e2ea08caf4a211d6bc5e8f87ea"
+      },
+      "tree": "65206a024b05e67ca7207a21daaf4cac14af5ab7"
+    },
+    "4bf656ee91ca9a513c20f7b87016150f908f1024": {
+      "directories": {
+        "rust": "51f38cb78224c4c81799b2ef8343b614b4c1bf8e"
+      },
+      "sha256": {
+        "docs/progress/backend.jsonl": "982451fcbc8a3260d443296f39d2d798451dcfc4420685ef5247c9e589d286cb",
+        "rust/Cargo.lock": "fd6dd270f6de1d8e53fe6f6ca615a104621f5a7e8fa9c2b97a4c0370866ad185",
+        "rust/Cargo.toml": "f83a629a057e09b768c1c2e6eab5ab0f29efa5feca549466a0b1a9f3427652d8"
+      },
+      "tree": "8442386466aff1b6a65cf653a455bc5b0223348f"
+    }
+  }
+}

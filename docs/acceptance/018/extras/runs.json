@@ -1,0 +1,38 @@
+{
+  "attempts": {
+    "comparisons-CD": {
+      "attempt": "d1cea2c93d354eafb199ab60de4a072f",
+      "batch": "6a8307a74bd44900a0c20c5c0cc4cd73",
+      "count": 40,
+      "journal": "84677b9886b207aada1333efe0b5008ff1c82350a200a61b3e36152e49ba0551",
+      "source": "d192ec6ad6d5e29e937781b8e936a41ee5c5afbd1735d374029c8d09b0ca70d2",
+      "state": "failed",
+      "tools": {
+        "paired.py": "967eb7b86073328301f3bdb4101f3b7864374176bb88db7a77ac92252b094b21",
+        "replay.py": "c33f835506accfacedca1b853071e27eca9fc36f6af9dd2e2dbc3974fd787768",
+        "replay_trace.mjs": "122cccd592964ea26b68001a6de1034af9735f46680ba4fe4a81e59c6edf0c4e",
+        "replay_trace.py": "10fba6a8b5df2b6d54d62e9230eb2a0516616cb1fb5050101e0ce701be7288b2",
+        "rollup.py": "ac9c115035cb64a30059086e2ad86740a3cdf3f51e1d587d5516105cad8eb575"
+      }
+    }
+  },
+  "batch": "6a8307a74bd44900a0c20c5c0cc4cd73",
+  "groups": {
+    "C": {
+      "binarySha256": "5f887371557724b539ae9f322b5f99be982f5f3196f51e27208caac7e4abf54b",
+      "frontendSha256": "a8befdeb63be5902d46069929efdcbfde8700d47534dd25c469a78262907970e",
+      "run": "20261231T180129Z-d3e9debde1314824a5e22d070634445f"
+    },
+    "D": {
+      "binarySha256": "45e3be39e18e32a78596e116a0c13d712f980873ac41f32745027d045c4afe7a",
+      "frontendSha256": "1cefe8f696fd037756d8cfe26f8fc033aff91a00c662a621011dc5cabbd7dd92",
+      "run": "20261231T180627Z-b24cbcfe1c244df58342c581cd432f1e"
+    }
+  },
+  "pins": {
+    "feature/rust-rc-backend": "974c4124ac2323c34d4ed911951d79fe4f0e5a2d",
+    "feature/rust-rc-frontend": "964504b387198efb5afef52341ca5fa4bc0f709d",
+    "feature/rust-rc-integration": "060e72cb38bbb6e3a3b11fc85232520a5e40fc7e",
+    "main": "69cb0b49e2230e78218e8c73926cf8b380e8880d"
+  }
+}

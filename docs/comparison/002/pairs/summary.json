@@ -1,0 +1,81 @@
+{
+  "batch": "63cde8b86d7549ce813de4e4bc4c3d4b",
+  "digest": "5d9b773ca9fe2ca88aadff01ade643a6bf4a73568db6a5623cce8268e4186002",
+  "groups": {
+    "B": {
+      "baseImage": "sha256:73d4dbfbeb93e5ddac3dfc0d0e3eebb5c961f9a1c02000da265c019569884b42",
+      "binaryBytes": 48939896,
+      "binarySha256": "22efc393264621c9ef2ba2205514b91cd1bd91d6f010106329eb5cee60ace1c6",
+      "cacheHit": false,
+      "cacheKey": "3cd88243fa7f05ba92f9104ab2c5bcffa0a563a45dd67602e0d0c5ea7b3833b2",
+      "frontendFiles": 275,
+      "frontendSha256": "c5241fa382289dba9d5e4aa1dd40d5f4249feb3ceb83991d2a731b9272f47785",
+      "image": "sha256:73d4dbfbeb93e5ddac3dfc0d0e3eebb5c961f9a1c02000da265c019569884b42",
+      "profile": "config-origin-backend-rust-frontend",
+      "run": "20261229T182644Z-7482a891c20746898844ebe50b86da92",
+      "seconds": {
+        "backend": 62.526,
+        "frontend": 48.335,
+        "test-integration": 41.339
+      }
+    },
+    "D": {
+      "baseImage": "sha256:73d4dbfbeb93e5ddac3dfc0d0e3eebb5c961f9a1c02000da265c019569884b42",
+      "binaryBytes": 30831992,
+      "binarySha256": "ec92d92b2bc209d36a1507f65e9430a88c02c807c9ceb7774621cbcd900f1189",
+      "cacheHit": true,
+      "cacheKey": "3cd88243fa7f05ba92f9104ab2c5bcffa0a563a45dd67602e0d0c5ea7b3833b2",
+      "frontendFiles": 275,
+      "frontendSha256": "c5241fa382289dba9d5e4aa1dd40d5f4249feb3ceb83991d2a731b9272f47785",
+      "image": "sha256:990c389a2b730d53a54132f6466fedbe46bdc77c034bc60d5c0afe5a51af6f44",
+      "profile": "config-rust-backend-rust-frontend",
+      "run": "20261229T182930Z-2b9887314fd44cc1ba8347e20ae1ccf2",
+      "seconds": {
+        "backend": 283.097,
+        "frontend": 0.055,
+        "test-integration": 23.997
+      }
+    }
+  },
+  "inputs": {
+    "delivery-retest.jsonl": "c35925bf78d793f744ed7ff78558ac2277d2ebc6e5f1e1e03d395189a8396fb5",
+    "increment.json": "476c43d22af65a2a769111007e2f150d49b91dc40b7b5119e30a0d685c82ec4f",
+    "pending.jsonl": "f2f5a1925f732ad4a38d3478d6423a7871f5db9a1733dbda610013d95601e764"
+  },
+  "kind": "incremental",
+  "pins": {
+    "feature/rust-rc-backend": "dc3b2d55a05ae1e7d5e245beead5f465daf20618",
+    "feature/rust-rc-frontend": "cdc82e28f9d611fccb25862293e52eca90477bd4",
+    "feature/rust-rc-integration": "7d876586f812d217df530cd4993b5b178d23b61e",
+    "main": "315a1e8b986f4692015035fe19a591ed0c86f46a"
+  },
+  "profiles": {
+    "先导": {
+      "全过": 5
+    },
+    "场景": {
+      "B": 1,
+      "全过": 14
+    }
+  },
+  "results": {
+    "B": {
+      "先导": {
+        "通过": 5
+      },
+      "场景": {
+        "超时": 1,
+        "通过": 14
+      }
+    },
+    "D": {
+      "先导": {
+        "通过": 5
+      },
+      "场景": {
+        "通过": 15
+      }
+    }
+  },
+  "rows": 20
+}

@@ -1,0 +1,2353 @@
+{
+  "batches": {
+    "018": {
+      "batch": "6a8307a74bd44900a0c20c5c0cc4cd73",
+      "groups": {
+        "A": {
+          "binarySha256": "c2cd1d6f3df91e46d4ecbced03beac8277d1f19c4d711d807167ae556215969e",
+          "frontendSha256": "a8befdeb63be5902d46069929efdcbfde8700d47534dd25c469a78262907970e",
+          "run": "20261231T175602Z-c5c8a66773194db4a4da57e60a9ed64a"
+        },
+        "B": {
+          "binarySha256": "caa36ae3e42c9e44f95c1742f128c618fd7c3c57482cc6dea1bac5a9331f1f24",
+          "frontendSha256": "1cefe8f696fd037756d8cfe26f8fc033aff91a00c662a621011dc5cabbd7dd92",
+          "run": "20261231T175832Z-fe7de491501b42d1b36ef3ea53c6f85b"
+        }
+      },
+      "observedFixture": "12e91fa522e105e041b3b4b4497950e6d28edb77d5ba4035507dcf4ff854ce11",
+      "pins": {
+        "feature/rust-rc-backend": "974c4124ac2323c34d4ed911951d79fe4f0e5a2d",
+        "feature/rust-rc-frontend": "964504b387198efb5afef52341ca5fa4bc0f709d",
+        "feature/rust-rc-integration": "060e72cb38bbb6e3a3b11fc85232520a5e40fc7e",
+        "main": "69cb0b49e2230e78218e8c73926cf8b380e8880d"
+      },
+      "runs": {
+        "A": {
+          "attempt": "0d9591f07d43423b82f1e040eebdcdc5",
+          "journal": "47523cbb076eec58e45b0462695df4e59999c454809670650be4a7b17b4d4ece",
+          "passedPilots": 1,
+          "rows": [
+            {
+              "afterBootstrap": [
+                [
+                  "H070",
+                  106,
+                  true
+                ],
+                [
+                  "H108",
+                  111,
+                  true
+                ],
+                [
+                  "H070",
+                  116,
+                  true
+                ]
+              ],
+              "browser": "27.2",
+              "case": "blank-immediate",
+              "checks": 13,
+              "counts": {
+                "confirmedSend": 1,
+                "duringReloadPendingAccess": 1,
+                "freshPendingRequests": 1,
+                "installed": 2,
+                "pagePendingAccess": 1,
+                "pagehide": 1,
+                "priorPendingRequests": 11,
+                "reloadHistoryReceived": 1,
+                "reload_pending_errors": 1,
+                "requestCancelled": 3,
+                "unhandledRejection": 0
+              },
+              "failedAt": "FE3.account.scope",
+              "firstBootstrap": [
+                342,
+                98,
+                "H028"
+              ],
+              "group": "A",
+              "message": 94,
+              "observed": "synchronous-old-fetch",
+              "priorH070": 12,
+              "raw": "dcdfa2d57eb06e408490deeb95af728cd60f6e570d1c88872397d5ecae555497",
+              "serviceChecks": 0,
+              "state": "failed",
+              "steps": [
+                [
+                  "ack",
+                  0
+                ],
+                [
+                  "reload",
+                  60
+                ],
+                [
+                  "operationsFailed",
+                  61
+                ],
+                [
+                  "controlFailed",
+                  66
+                ],
+                [
+                  "targetsFailed",
+                  66
+                ],
+                [
+                  "revision",
+                  74
+                ],
+                [
+                  "pending",
+                  77
+                ],
+                [
+                  "synchronous",
+                  77
+                ],
+                [
+                  "beforeHide",
+                  78
+                ],
+                [
+                  "pendingAccess",
+                  79
+                ],
+                [
+                  "rejected",
+                  82
+                ],
+                [
+                  "otherFrame",
+                  82
+                ],
+                [
+                  "hide",
+                  132
+                ],
+                [
+                  "navigated",
+                  140
+                ],
+                [
+                  "navigated",
+                  444
+                ],
+                [
+                  "networkPending",
+                  753
+                ],
+                [
+                  "navigated",
+                  838
+                ],
+                [
+                  "navigated",
+                  841
+                ],
+                [
+                  "navigated",
+                  926
+                ],
+                [
+                  "networkPending",
+                  970
+                ],
+                [
+                  "navigated",
+                  981
+                ]
+              ],
+              "stepsDigest": "4ae30feeff91ac1d0b9b6445abbd7b92c9fceb4cb8cd5a8df56d73d32e7f2386",
+              "trace": "2b6f3d4102ee2f100022acc8de2a83dc418dc778b3ef88ac197f7f94cf07cc39",
+              "untilBootstrap": [
+                [
+                  42,
+                  "H067",
+                  95
+                ],
+                [
+                  44,
+                  "H045",
+                  96
+                ],
+                [
+                  48,
+                  "H086",
+                  97
+                ],
+                [
+                  60,
+                  "failed",
+                  95
+                ],
+                [
+                  60,
+                  "failed",
+                  97
+                ],
+                [
+                  60,
+                  "failed",
+                  96
+                ],
+                [
+                  75,
+                  "framereceived",
+                  10
+                ],
+                [
+                  80,
+                  "pageerror"
+                ],
+                [
+                  83,
+                  "framereceived",
+                  10
+                ],
+                [
+                  137,
+                  "close",
+                  10
+                ]
+              ],
+              "view": "desktop"
+            },
+            {
+              "afterBootstrap": [
+                [
+                  "H070",
+                  106,
+                  true
+                ],
+                [
+                  "H108",
+                  111,
+                  true
+                ],
+                [
+                  "H070",
+                  116,
+                  true
+                ]
+              ],
+              "browser": "27.2",
+              "case": "held-revision",
+              "checks": 18,
+              "counts": {
+                "confirmedSend": 1,
+                "duringReloadPendingAccess": 0,
+                "freshPendingRequests": 1,
+                "installed": 2,
+                "pagePendingAccess": 0,
+                "pagehide": 1,
+                "priorPendingRequests": 11,
+                "reloadHistoryReceived": 1,
+                "requestCancelled": 3,
+                "unhandledRejection": 0
+              },
+              "failedAt": null,
+              "firstBootstrap": [
+                294,
+                98,
+                "H028"
+              ],
+              "group": "A",
+              "message": 94,
+              "observed": "held-no-old-fetch",
+              "priorH070": 12,
+              "raw": "0807d1ec7e9992f82c20990e789dde4e0895ed4f602a07d30c6b62dc0ddd99ea",
+              "serviceChecks": 4,
+              "state": "passed",
+              "steps": [
+                [
+                  "ack",
+                  0
+                ],
+                [
+                  "reload",
+                  54
+                ],
+                [
+                  "targetsFailed",
+                  55
+                ],
+                [
+                  "controlFailed",
+                  60
+                ],
+                [
+                  "operationsFailed",
+                  60
+                ],
+                [
+                  "revision",
+                  80
+                ],
+                [
+                  "held",
+                  81
+                ],
+                [
+                  "otherFrame",
+                  85
+                ],
+                [
+                  "hide",
+                  113
+                ],
+                [
+                  "navigated",
+                  120
+                ],
+                [
+                  "navigated",
+                  387
+                ],
+                [
+                  "networkPending",
+                  678
+                ],
+                [
+                  "navigated",
+                  756
+                ],
+                [
+                  "navigated",
+                  761
+                ],
+                [
+                  "navigated",
+                  863
+                ],
+                [
+                  "navigated",
+                  928
+                ],
+                [
+                  "networkPending",
+                  968
+                ]
+              ],
+              "stepsDigest": "a8efae8c47f9eeeaad1537cc9743d3ddf8a9b5c15a6e3379baa38790ae573cfb",
+              "trace": "698124255c23c55bce830ec42595ad10179bfee8260c5e1f6296cb78676b1b87",
+              "untilBootstrap": [
+                [
+                  42,
+                  "H067",
+                  95
+                ],
+                [
+                  44,
+                  "H045",
+                  96
+                ],
+                [
+                  49,
+                  "H086",
+                  97
+                ],
+                [
+                  55,
+                  "failed",
+                  96
+                ],
+                [
+                  55,
+                  "failed",
+                  97
+                ],
+                [
+                  55,
+                  "failed",
+                  95
+                ],
+                [
+                  81,
+                  "framereceived",
+                  10
+                ],
+                [
+                  86,
+                  "framereceived",
+                  10
+                ],
+                [
+                  119,
+                  "close",
+                  10
+                ]
+              ],
+              "view": "desktop"
+            }
+          ],
+          "source": "e17f87a96fccbb72624b304ea4d446203a75dac412362e024a767356280542b9",
+          "state": "failed"
+        },
+        "B": {
+          "attempt": "8b4387a029cf4c46b698bc09d7f8e434",
+          "journal": "c48342a87ca7b36f417eabfbcda6d2d2309add2973b67398ee7e21541b0446c5",
+          "passedPilots": 1,
+          "rows": [
+            {
+              "afterBootstrap": [
+                [
+                  "H070",
+                  104,
+                  true
+                ],
+                [
+                  "H108",
+                  109,
+                  true
+                ],
+                [
+                  "H070",
+                  114,
+                  true
+                ]
+              ],
+              "browser": "27.2",
+              "case": "blank-immediate",
+              "checks": 18,
+              "counts": {
+                "confirmedSend": 1,
+                "duringReloadPendingAccess": 0,
+                "freshPendingRequests": 1,
+                "installed": 2,
+                "pagePendingAccess": 0,
+                "pagehide": 1,
+                "priorPendingRequests": 11,
+                "reloadHistoryReceived": 1,
+                "requestCancelled": 3,
+                "unhandledRejection": 0
+              },
+              "failedAt": null,
+              "firstBootstrap": [
+                246,
+                97,
+                "H028"
+              ],
+              "group": "B",
+              "message": 93,
+              "observed": "delivered-no-old-fetch",
+              "priorH070": 12,
+              "raw": "dc17ea73ca9a08bc0186f85af05da98f6939ce748d017d25aecc2c66e4b9a968",
+              "serviceChecks": 4,
+              "state": "passed",
+              "steps": [
+                [
+                  "ack",
+                  0
+                ],
+                [
+                  "reload",
+                  51
+                ],
+                [
+                  "controlFailed",
+                  53
+                ],
+                [
+                  "targetsFailed",
+                  54
+                ],
+                [
+                  "operationsFailed",
+                  54
+                ],
+                [
+                  "revision",
+                  79
+                ],
+                [
+                  "otherFrame",
+                  84
+                ],
+                [
+                  "hide",
+                  93
+                ],
+                [
+                  "navigated",
+                  97
+                ],
+                [
+                  "networkPending",
+                  594
+                ],
+                [
+                  "navigated",
+                  689
+                ],
+                [
+                  "navigated",
+                  691
+                ],
+                [
+                  "navigated",
+                  746
+                ],
+                [
+                  "navigated",
+                  874
+                ],
+                [
+                  "networkPending",
+                  888
+                ]
+              ],
+              "stepsDigest": "da5f8765a8b8151944288bf4d3f33111dc7c631d1d7fef1790e6946b83e38a51",
+              "trace": "4c844456e02aae7b90ad9a8d0df2de33c99ad2cb136b0b26efef165424de1d62",
+              "untilBootstrap": [
+                [
+                  41,
+                  "H067",
+                  94
+                ],
+                [
+                  43,
+                  "H045",
+                  95
+                ],
+                [
+                  45,
+                  "H086",
+                  96
+                ],
+                [
+                  53,
+                  "failed",
+                  96
+                ],
+                [
+                  53,
+                  "failed",
+                  95
+                ],
+                [
+                  54,
+                  "failed",
+                  94
+                ],
+                [
+                  82,
+                  "framereceived",
+                  9
+                ],
+                [
+                  88,
+                  "framereceived",
+                  9
+                ],
+                [
+                  98,
+                  "close",
+                  9
+                ]
+              ],
+              "view": "desktop"
+            }
+          ],
+          "source": "ffeeb5d25ec6a333f0c66602485557983042781cd19a7eec916dc60300108154",
+          "state": "finished"
+        },
+        "blank-webkit": {
+          "attempt": "2ebff5071edb49738a83a40c11934103",
+          "journal": "eebb28ae5a5e4ab3b431e227a029c81defc8b95db040193ed7126be295a3448f",
+          "passedPilots": 4,
+          "rows": [
+            {
+              "afterBootstrap": [
+                [
+                  "H070",
+                  106,
+                  true
+                ],
+                [
+                  "H108",
+                  111,
+                  true
+                ],
+                [
+                  "H070",
+                  116,
+                  true
+                ]
+              ],
+              "browser": "27.2",
+              "case": "blank-immediate",
+              "checks": 13,
+              "counts": {
+                "confirmedSend": 1,
+                "duringReloadPendingAccess": 1,
+                "freshPendingRequests": 1,
+                "installed": 2,
+                "pagePendingAccess": 1,
+                "pagehide": 1,
+                "priorPendingRequests": 11,
+                "reloadHistoryReceived": 1,
+                "reload_pending_errors": 1,
+                "requestCancelled": 3,
+                "unhandledRejection": 0
+              },
+              "failedAt": "FE3.account.scope",
+              "firstBootstrap": [
+                298,
+                98,
+                "H028"
+              ],
+              "group": "A",
+              "message": 94,
+              "priorH070": 12,
+              "raw": "b9149da6bd81dcc87ce5e99688199bdc8c15a738ac28d5e217e6a844906b8bbe",
+              "serviceChecks": 0,
+              "state": "failed",
+              "trace": "d691273079c24c31ee959ac87d9c7e272b59c0fb24da4642caf9930fed90c6dc",
+              "untilBootstrap": [
+                [
+                  47,
+                  "H067",
+                  95
+                ],
+                [
+                  48,
+                  "H045",
+                  96
+                ],
+                [
+                  52,
+                  "H086",
+                  97
+                ],
+                [
+                  60,
+                  "failed",
+                  95
+                ],
+                [
+                  60,
+                  "failed",
+                  97
+                ],
+                [
+                  61,
+                  "failed",
+                  96
+                ],
+                [
+                  89,
+                  "framereceived",
+                  10
+                ],
+                [
+                  92,
+                  "pageerror"
+                ],
+                [
+                  100,
+                  "framereceived",
+                  10
+                ],
+                [
+                  122,
+                  "close",
+                  10
+                ]
+              ],
+              "view": "desktop"
+            },
+            {
+              "afterBootstrap": [
+                [
+                  "H070",
+                  106,
+                  true
+                ],
+                [
+                  "H108",
+                  111,
+                  true
+                ],
+                [
+                  "H070",
+                  116,
+                  true
+                ]
+              ],
+              "browser": "27.2",
+              "case": "blank-immediate",
+              "checks": 13,
+              "counts": {
+                "confirmedSend": 1,
+                "duringReloadPendingAccess": 1,
+                "freshPendingRequests": 1,
+                "installed": 2,
+                "pagePendingAccess": 1,
+                "pagehide": 1,
+                "priorPendingRequests": 11,
+                "reloadHistoryReceived": 1,
+                "reload_pending_errors": 1,
+                "requestCancelled": 4,
+                "unhandledRejection": 0
+              },
+              "failedAt": "FE3.account.scope",
+              "firstBootstrap": [
+                284,
+                98,
+                "H028"
+              ],
+              "group": "A",
+              "message": 94,
+              "priorH070": 12,
+              "raw": "8ca613e033d143c8e953830039c65f9c5fa8f16b439bcb9e5b9dbe615c5c5889",
+              "serviceChecks": 0,
+              "state": "failed",
+              "trace": "0cd5ac38725e0f44c27ae8ac2e242284e503ace47fcbd6f78d78084603d81a8f",
+              "untilBootstrap": [
+                [
+                  49,
+                  "H067",
+                  95
+                ],
+                [
+                  50,
+                  "H045",
+                  96
+                ],
+                [
+                  55,
+                  "H086",
+                  97
+                ],
+                [
+                  64,
+                  "failed",
+                  96
+                ],
+                [
+                  64,
+                  "failed",
+                  97
+                ],
+                [
+                  64,
+                  "failed",
+                  95
+                ],
+                [
+                  67,
+                  "framereceived",
+                  10
+                ],
+                [
+                  85,
+                  "framereceived",
+                  10
+                ],
+                [
+                  87,
+                  "pageerror"
+                ],
+                [
+                  142,
+                  "close",
+                  10
+                ]
+              ],
+              "view": "touch"
+            },
+            {
+              "afterBootstrap": [
+                [
+                  "H070",
+                  107,
+                  true
+                ],
+                [
+                  "H108",
+                  112,
+                  true
+                ],
+                [
+                  "H070",
+                  117,
+                  true
+                ]
+              ],
+              "browser": "27.2",
+              "case": "blank-rendered",
+              "checks": 19,
+              "counts": {
+                "confirmedSend": 1,
+                "duringReloadPendingAccess": 0,
+                "freshPendingRequests": 1,
+                "installed": 2,
+                "pagePendingAccess": 0,
+                "pagehide": 1,
+                "priorPendingRequests": 12,
+                "reloadHistoryReceived": 1,
+                "requestCancelled": 1,
+                "unhandledRejection": 0
+              },
+              "failedAt": null,
+              "firstBootstrap": [
+                333,
+                99,
+                "H028"
+              ],
+              "group": "A",
+              "message": 94,
+              "priorH070": 13,
+              "raw": "04d0caaf36ccdd375a66cbfbb1ece29ecf08bff2283f3eea00f617c382f8aaa5",
+              "serviceChecks": 4,
+              "state": "passed",
+              "trace": "6eacb581253eb4588b9a5753b95d3d5d2ad4dc2e4e43f236c45f3f747327c929",
+              "untilBootstrap": [
+                [
+                  46,
+                  "H067",
+                  95
+                ],
+                [
+                  48,
+                  "H045",
+                  96
+                ],
+                [
+                  51,
+                  "H086",
+                  97
+                ],
+                [
+                  71,
+                  "response",
+                  96,
+                  200
+                ],
+                [
+                  72,
+                  "response",
+                  95,
+                  200
+                ],
+                [
+                  86,
+                  "framereceived",
+                  10
+                ],
+                [
+                  88,
+                  "H070",
+                  98
+                ],
+                [
+                  97,
+                  "response",
+                  97,
+                  200
+                ],
+                [
+                  97,
+                  "framereceived",
+                  10
+                ],
+                [
+                  109,
+                  "response",
+                  98,
+                  200
+                ],
+                [
+                  202,
+                  "close",
+                  10
+                ]
+              ],
+              "view": "desktop"
+            },
+            {
+              "afterBootstrap": [
+                [
+                  "H070",
+                  107,
+                  true
+                ],
+                [
+                  "H108",
+                  112,
+                  true
+                ],
+                [
+                  "H070",
+                  117,
+                  true
+                ]
+              ],
+              "browser": "27.2",
+              "case": "blank-rendered",
+              "checks": 19,
+              "counts": {
+                "confirmedSend": 1,
+                "duringReloadPendingAccess": 0,
+                "freshPendingRequests": 1,
+                "installed": 2,
+                "pagePendingAccess": 0,
+                "pagehide": 1,
+                "priorPendingRequests": 12,
+                "reloadHistoryReceived": 1,
+                "requestCancelled": 0,
+                "unhandledRejection": 0
+              },
+              "failedAt": null,
+              "firstBootstrap": [
+                396,
+                99,
+                "H028"
+              ],
+              "group": "A",
+              "message": 94,
+              "priorH070": 13,
+              "raw": "c01bb87b19201dff1421c0d5cc9fb123b3f66f71a7a15eebf5faddd5b2dbddea",
+              "serviceChecks": 4,
+              "state": "passed",
+              "trace": "1ba578de1d42fca35e85ec8c520bafaec13724cb3ef228cd03c881d2b4e07ce1",
+              "untilBootstrap": [
+                [
+                  44,
+                  "H067",
+                  95
+                ],
+                [
+                  45,
+                  "H045",
+                  96
+                ],
+                [
+                  49,
+                  "H086",
+                  97
+                ],
+                [
+                  88,
+                  "response",
+                  95,
+                  200
+                ],
+                [
+                  100,
+                  "framereceived",
+                  10
+                ],
+                [
+                  103,
+                  "H070",
+                  98
+                ],
+                [
+                  109,
+                  "framereceived",
+                  10
+                ],
+                [
+                  119,
+                  "response",
+                  96,
+                  200
+                ],
+                [
+                  120,
+                  "response",
+                  97,
+                  200
+                ],
+                [
+                  138,
+                  "response",
+                  98,
+                  200
+                ],
+                [
+                  248,
+                  "close",
+                  10
+                ]
+              ],
+              "view": "touch"
+            },
+            {
+              "afterBootstrap": [
+                [
+                  "H070",
+                  104,
+                  true
+                ],
+                [
+                  "H108",
+                  109,
+                  true
+                ],
+                [
+                  "H070",
+                  114,
+                  false
+                ]
+              ],
+              "browser": "27.2",
+              "case": "blank-immediate",
+              "checks": 18,
+              "counts": {
+                "confirmedSend": 1,
+                "duringReloadPendingAccess": 0,
+                "freshPendingRequests": 1,
+                "installed": 2,
+                "pagePendingAccess": 0,
+                "pagehide": 1,
+                "priorPendingRequests": 11,
+                "reloadHistoryReceived": 1,
+                "requestCancelled": 3,
+                "unhandledRejection": 0
+              },
+              "failedAt": null,
+              "firstBootstrap": [
+                264,
+                97,
+                "H028"
+              ],
+              "group": "B",
+              "message": 93,
+              "priorH070": 12,
+              "raw": "d269f51aedd536fee677f2293be879d4b5bea1b782877f2ddc4a828eaec235a2",
+              "serviceChecks": 4,
+              "state": "passed",
+              "trace": "8f76ff314dd57b0cba2fba4a47dfa8570e6e42003e56407749d99b876ecfd42c",
+              "untilBootstrap": [
+                [
+                  43,
+                  "H067",
+                  94
+                ],
+                [
+                  44,
+                  "H045",
+                  95
+                ],
+                [
+                  49,
+                  "H086",
+                  96
+                ],
+                [
+                  58,
+                  "failed",
+                  95
+                ],
+                [
+                  58,
+                  "failed",
+                  96
+                ],
+                [
+                  58,
+                  "failed",
+                  94
+                ],
+                [
+                  62,
+                  "framereceived",
+                  9
+                ],
+                [
+                  92,
+                  "framereceived",
+                  9
+                ],
+                [
+                  105,
+                  "close",
+                  9
+                ]
+              ],
+              "view": "desktop"
+            },
+            {
+              "afterBootstrap": [
+                [
+                  "H070",
+                  104,
+                  true
+                ],
+                [
+                  "H108",
+                  109,
+                  true
+                ]
+              ],
+              "browser": "27.2",
+              "case": "blank-immediate",
+              "checks": 18,
+              "counts": {
+                "confirmedSend": 1,
+                "duringReloadPendingAccess": 0,
+                "freshPendingRequests": 1,
+                "installed": 2,
+                "pagePendingAccess": 0,
+                "pagehide": 1,
+                "priorPendingRequests": 11,
+                "reloadHistoryReceived": 1,
+                "requestCancelled": 3,
+                "unhandledRejection": 0
+              },
+              "failedAt": null,
+              "firstBootstrap": [
+                235,
+                97,
+                "H028"
+              ],
+              "group": "B",
+              "message": 93,
+              "priorH070": 12,
+              "raw": "a45ebb0bb3410f78c84d065f04a9d8640fd1aedb839d6ed63b753c1ad020ac37",
+              "serviceChecks": 4,
+              "state": "passed",
+              "trace": "41420597144f1de28d9525ff0107f09f17fe54769eecaada1107c08cad0b6731",
+              "untilBootstrap": [
+                [
+                  45,
+                  "H067",
+                  94
+                ],
+                [
+                  46,
+                  "H045",
+                  95
+                ],
+                [
+                  49,
+                  "H086",
+                  96
+                ],
+                [
+                  52,
+                  "failed",
+                  95
+                ],
+                [
+                  52,
+                  "failed",
+                  94
+                ],
+                [
+                  52,
+                  "failed",
+                  96
+                ],
+                [
+                  89,
+                  "close",
+                  9
+                ]
+              ],
+              "view": "touch"
+            },
+            {
+              "afterBootstrap": [
+                [
+                  "H070",
+                  105,
+                  true
+                ],
+                [
+                  "H108",
+                  110,
+                  true
+                ],
+                [
+                  "H070",
+                  115,
+                  true
+                ]
+              ],
+              "browser": "27.2",
+              "case": "blank-rendered",
+              "checks": 19,
+              "counts": {
+                "confirmedSend": 1,
+                "duringReloadPendingAccess": 0,
+                "freshPendingRequests": 1,
+                "installed": 2,
+                "pagePendingAccess": 0,
+                "pagehide": 1,
+                "priorPendingRequests": 12,
+                "reloadHistoryReceived": 1,
+                "requestCancelled": 0,
+                "unhandledRejection": 0
+              },
+              "failedAt": null,
+              "firstBootstrap": [
+                336,
+                98,
+                "H028"
+              ],
+              "group": "B",
+              "message": 93,
+              "priorH070": 13,
+              "raw": "ec355fa4e77c27c62972af75322860a5dfd916df60e63cffc43c95917c9278bc",
+              "serviceChecks": 4,
+              "state": "passed",
+              "trace": "4329466f2e1db2584dc07d1b844fbfc0f4c36479481da7a61801d0c97688fd2a",
+              "untilBootstrap": [
+                [
+                  45,
+                  "H067",
+                  94
+                ],
+                [
+                  46,
+                  "H045",
+                  95
+                ],
+                [
+                  50,
+                  "H086",
+                  96
+                ],
+                [
+                  67,
+                  "response",
+                  95,
+                  200
+                ],
+                [
+                  82,
+                  "response",
+                  96,
+                  200
+                ],
+                [
+                  82,
+                  "response",
+                  94,
+                  200
+                ],
+                [
+                  84,
+                  "framereceived",
+                  9
+                ],
+                [
+                  89,
+                  "framereceived",
+                  9
+                ],
+                [
+                  101,
+                  "H070",
+                  97
+                ],
+                [
+                  112,
+                  "response",
+                  97,
+                  200
+                ],
+                [
+                  202,
+                  "close",
+                  9
+                ]
+              ],
+              "view": "desktop"
+            },
+            {
+              "afterBootstrap": [
+                [
+                  "H070",
+                  105,
+                  true
+                ],
+                [
+                  "H108",
+                  110,
+                  true
+                ]
+              ],
+              "browser": "27.2",
+              "case": "blank-rendered",
+              "checks": 19,
+              "counts": {
+                "confirmedSend": 1,
+                "duringReloadPendingAccess": 0,
+                "freshPendingRequests": 1,
+                "installed": 2,
+                "pagePendingAccess": 0,
+                "pagehide": 1,
+                "priorPendingRequests": 12,
+                "reloadHistoryReceived": 1,
+                "requestCancelled": 0,
+                "unhandledRejection": 0
+              },
+              "failedAt": null,
+              "firstBootstrap": [
+                331,
+                98,
+                "H028"
+              ],
+              "group": "B",
+              "message": 93,
+              "priorH070": 13,
+              "raw": "4b92604dbe4b28582b63eff038a38a1e481b40b0dccd69acac3bfc209fde44e5",
+              "serviceChecks": 4,
+              "state": "passed",
+              "trace": "6b57de73f94f51fd3603b67b089d439bcf0de37d1834c17373b637b53f6abf02",
+              "untilBootstrap": [
+                [
+                  50,
+                  "H067",
+                  94
+                ],
+                [
+                  51,
+                  "H045",
+                  95
+                ],
+                [
+                  54,
+                  "H086",
+                  96
+                ],
+                [
+                  85,
+                  "response",
+                  95,
+                  200
+                ],
+                [
+                  89,
+                  "framereceived",
+                  9
+                ],
+                [
+                  96,
+                  "response",
+                  96,
+                  200
+                ],
+                [
+                  96,
+                  "framereceived",
+                  9
+                ],
+                [
+                  102,
+                  "response",
+                  94,
+                  200
+                ],
+                [
+                  103,
+                  "H070",
+                  97
+                ],
+                [
+                  114,
+                  "response",
+                  97,
+                  200
+                ],
+                [
+                  204,
+                  "close",
+                  9
+                ]
+              ],
+              "view": "touch"
+            }
+          ],
+          "source": "3d160366ada2de2524a2c0107925ef7490bb34638726aeeb226a5f2213ce66fd",
+          "state": "failed"
+        }
+      }
+    },
+    "019": {
+      "batch": "ff23fea8d6d2488abcb3e72a2455af0f",
+      "groups": {
+        "A": {
+          "binarySha256": "50a7e36946989527beb813b768907f714469b3b7477819f95ec49f656f9bc223",
+          "frontendSha256": "e4bcd10e915f61e22f54d880be5cae090b69b7f921191fe61ebe44aca536c139",
+          "run": "20261231T184349Z-06629b5002e94f61a9e03e39faf49036"
+        },
+        "B": {
+          "binarySha256": "ea5e0cb73aa9abeb1274c9f84f56138f1efb235b6e14b483af557e190bccdbf0",
+          "frontendSha256": "e58fbe2b59d8f66620e5f0422a537c51830f4175a3f872c59ea5b0dfba6a0e92",
+          "run": "20261231T184629Z-d3b80afe1afa4f89b22c8714c4847a93"
+        }
+      },
+      "observedFixture": "12e91fa522e105e041b3b4b4497950e6d28edb77d5ba4035507dcf4ff854ce11",
+      "pins": {
+        "feature/rust-rc-backend": "b00e167afdefe6ac8872d276bbf262981dcf5495",
+        "feature/rust-rc-frontend": "9e2d8e9ebec4aef3cee8b0ac226d046c4efa86be",
+        "feature/rust-rc-integration": "9a846d1a6a932b48ce7df7544fca30d7b62d404d",
+        "main": "100b6b2e1348b8da89b2a4f709374295dc417a88"
+      },
+      "runs": {
+        "A": {
+          "attempt": "de11bd91e0904506bdb00d11d26e7a72",
+          "journal": "c7df4197a6bc114d237d044eae3219a2289edda9f15d784e7298cea05d39bd79",
+          "passedPilots": 1,
+          "rows": [
+            {
+              "afterBootstrap": [
+                [
+                  "H070",
+                  106,
+                  true
+                ],
+                [
+                  "H108",
+                  111,
+                  true
+                ],
+                [
+                  "H070",
+                  116,
+                  true
+                ]
+              ],
+              "browser": "27.2",
+              "case": "blank-immediate",
+              "checks": 18,
+              "counts": {
+                "confirmedSend": 1,
+                "duringReloadPendingAccess": 0,
+                "freshPendingRequests": 1,
+                "installed": 2,
+                "pagePendingAccess": 0,
+                "pagehide": 1,
+                "priorPendingRequests": 11,
+                "reloadHistoryReceived": 1,
+                "requestCancelled": 3,
+                "unhandledRejection": 0
+              },
+              "failedAt": null,
+              "firstBootstrap": [
+                292,
+                98,
+                "H028"
+              ],
+              "group": "A",
+              "message": 94,
+              "observed": "delivered-no-old-fetch",
+              "priorH070": 12,
+              "raw": "1393eb08bbc6ef1d0c170a17b4c871ad8f20970ebe346e2cd3ac9b564ff809b6",
+              "serviceChecks": 4,
+              "state": "passed",
+              "steps": [
+                [
+                  "ack",
+                  0
+                ],
+                [
+                  "reload",
+                  56
+                ],
+                [
+                  "targetsFailed",
+                  58
+                ],
+                [
+                  "operationsFailed",
+                  61
+                ],
+                [
+                  "controlFailed",
+                  62
+                ],
+                [
+                  "revision",
+                  81
+                ],
+                [
+                  "otherFrame",
+                  87
+                ],
+                [
+                  "hide",
+                  103
+                ],
+                [
+                  "navigated",
+                  110
+                ],
+                [
+                  "navigated",
+                  384
+                ],
+                [
+                  "networkPending",
+                  693
+                ],
+                [
+                  "navigated",
+                  776
+                ],
+                [
+                  "navigated",
+                  782
+                ],
+                [
+                  "navigated",
+                  832
+                ],
+                [
+                  "networkPending",
+                  933
+                ],
+                [
+                  "navigated",
+                  951
+                ]
+              ],
+              "stepsDigest": "81cb7443fcb8bff21eb1a84992bd032085c3a0d4482f4d3d1df6954f46d5937b",
+              "trace": "3ea1fa4a20a2bb7ebca59abc4d202042abbe1ff51e68c21f3bcfe91377b3b2da",
+              "untilBootstrap": [
+                [
+                  41,
+                  "H067",
+                  95
+                ],
+                [
+                  43,
+                  "H045",
+                  96
+                ],
+                [
+                  49,
+                  "H086",
+                  97
+                ],
+                [
+                  57,
+                  "failed",
+                  96
+                ],
+                [
+                  57,
+                  "failed",
+                  95
+                ],
+                [
+                  57,
+                  "failed",
+                  97
+                ],
+                [
+                  82,
+                  "framereceived",
+                  10
+                ],
+                [
+                  89,
+                  "framereceived",
+                  10
+                ],
+                [
+                  108,
+                  "close",
+                  10
+                ]
+              ],
+              "view": "desktop"
+            }
+          ],
+          "source": "6c4b41f6e8606aadd0aef91544ab3c8439aa79bc2a0ecaa44589ba63e0f84416",
+          "state": "finished"
+        },
+        "blank-webkit": {
+          "attempt": "46a294871268435387319d8a919e3270",
+          "journal": "5d693f087b514ff92b75fc9f3ade023adaced507ee470bb991742de053ac5113",
+          "passedPilots": 4,
+          "rows": [
+            {
+              "afterBootstrap": [
+                [
+                  "H070",
+                  106,
+                  true
+                ],
+                [
+                  "H108",
+                  111,
+                  true
+                ]
+              ],
+              "browser": "27.2",
+              "case": "blank-immediate",
+              "checks": 18,
+              "counts": {
+                "confirmedSend": 1,
+                "duringReloadPendingAccess": 0,
+                "freshPendingRequests": 1,
+                "installed": 2,
+                "pagePendingAccess": 0,
+                "pagehide": 1,
+                "priorPendingRequests": 12,
+                "reloadHistoryReceived": 1,
+                "requestCancelled": 3,
+                "unhandledRejection": 0
+              },
+              "failedAt": null,
+              "firstBootstrap": [
+                252,
+                98,
+                "H028"
+              ],
+              "group": "A",
+              "message": 94,
+              "priorH070": 12,
+              "raw": "18fd6dca462fcdf844eb82f5600a32c2fe8772300afeda8ba6478022e926c6ba",
+              "serviceChecks": 4,
+              "state": "passed",
+              "trace": "0c80b385090b36827751b55cdeb7c4b1ac30487927ba7a93cbecafb7a58f555c",
+              "untilBootstrap": [
+                [
+                  42,
+                  "H067",
+                  95
+                ],
+                [
+                  43,
+                  "H045",
+                  96
+                ],
+                [
+                  45,
+                  "H086",
+                  97
+                ],
+                [
+                  52,
+                  "failed",
+                  95
+                ],
+                [
+                  52,
+                  "failed",
+                  96
+                ],
+                [
+                  52,
+                  "failed",
+                  97
+                ],
+                [
+                  87,
+                  "framereceived",
+                  10
+                ],
+                [
+                  93,
+                  "framereceived",
+                  10
+                ],
+                [
+                  110,
+                  "close",
+                  10
+                ]
+              ],
+              "view": "desktop"
+            },
+            {
+              "afterBootstrap": [
+                [
+                  "H070",
+                  106,
+                  true
+                ],
+                [
+                  "H108",
+                  111,
+                  true
+                ],
+                [
+                  "H070",
+                  116,
+                  false
+                ]
+              ],
+              "browser": "27.2",
+              "case": "blank-immediate",
+              "checks": 18,
+              "counts": {
+                "confirmedSend": 1,
+                "duringReloadPendingAccess": 0,
+                "freshPendingRequests": 1,
+                "installed": 2,
+                "pagePendingAccess": 0,
+                "pagehide": 1,
+                "priorPendingRequests": 11,
+                "reloadHistoryReceived": 1,
+                "requestCancelled": 3,
+                "unhandledRejection": 0
+              },
+              "failedAt": null,
+              "firstBootstrap": [
+                305,
+                98,
+                "H028"
+              ],
+              "group": "A",
+              "message": 94,
+              "priorH070": 12,
+              "raw": "6ac44ffa4a3df55f522b18d69ab8bcfa7a0c7bda1f724ba0880663707c89780a",
+              "serviceChecks": 4,
+              "state": "passed",
+              "trace": "645e1be5896ddb036d081e86aac592c41c03d3ab062cabf8517549c1ecda96df",
+              "untilBootstrap": [
+                [
+                  44,
+                  "H067",
+                  95
+                ],
+                [
+                  48,
+                  "H045",
+                  96
+                ],
+                [
+                  55,
+                  "H086",
+                  97
+                ],
+                [
+                  62,
+                  "failed",
+                  97
+                ],
+                [
+                  63,
+                  "failed",
+                  96
+                ],
+                [
+                  63,
+                  "failed",
+                  95
+                ],
+                [
+                  119,
+                  "framereceived",
+                  10
+                ],
+                [
+                  131,
+                  "framereceived",
+                  10
+                ],
+                [
+                  147,
+                  "close",
+                  10
+                ]
+              ],
+              "view": "touch"
+            },
+            {
+              "afterBootstrap": [
+                [
+                  "H070",
+                  107,
+                  true
+                ],
+                [
+                  "H108",
+                  112,
+                  true
+                ],
+                [
+                  "H070",
+                  117,
+                  false
+                ]
+              ],
+              "browser": "27.2",
+              "case": "blank-rendered",
+              "checks": 19,
+              "counts": {
+                "confirmedSend": 1,
+                "duringReloadPendingAccess": 0,
+                "freshPendingRequests": 1,
+                "installed": 2,
+                "pagePendingAccess": 0,
+                "pagehide": 1,
+                "priorPendingRequests": 12,
+                "reloadHistoryReceived": 1,
+                "requestCancelled": 0,
+                "unhandledRejection": 0
+              },
+              "failedAt": null,
+              "firstBootstrap": [
+                349,
+                99,
+                "H028"
+              ],
+              "group": "A",
+              "message": 94,
+              "priorH070": 13,
+              "raw": "be12db5e7ccaddc836d49a4256f5b55daabd02c706a4802de49b4e0b0e5903b0",
+              "serviceChecks": 4,
+              "state": "passed",
+              "trace": "97db9b2eca56d1a9755de9710b844af110f9622271470e13deae80b1f6094993",
+              "untilBootstrap": [
+                [
+                  44,
+                  "H067",
+                  95
+                ],
+                [
+                  44,
+                  "H045",
+                  96
+                ],
+                [
+                  47,
+                  "H086",
+                  97
+                ],
+                [
+                  63,
+                  "response",
+                  96,
+                  200
+                ],
+                [
+                  64,
+                  "response",
+                  95,
+                  200
+                ],
+                [
+                  76,
+                  "response",
+                  97,
+                  200
+                ],
+                [
+                  88,
+                  "framereceived",
+                  10
+                ],
+                [
+                  89,
+                  "H070",
+                  98
+                ],
+                [
+                  93,
+                  "framereceived",
+                  10
+                ],
+                [
+                  104,
+                  "response",
+                  98,
+                  200
+                ],
+                [
+                  214,
+                  "close",
+                  10
+                ]
+              ],
+              "view": "desktop"
+            },
+            {
+              "afterBootstrap": [
+                [
+                  "H070",
+                  107,
+                  true
+                ],
+                [
+                  "H108",
+                  112,
+                  true
+                ]
+              ],
+              "browser": "27.2",
+              "case": "blank-rendered",
+              "checks": 19,
+              "counts": {
+                "confirmedSend": 1,
+                "duringReloadPendingAccess": 0,
+                "freshPendingRequests": 1,
+                "installed": 2,
+                "pagePendingAccess": 0,
+                "pagehide": 1,
+                "priorPendingRequests": 12,
+                "reloadHistoryReceived": 1,
+                "requestCancelled": 0,
+                "unhandledRejection": 0
+              },
+              "failedAt": null,
+              "firstBootstrap": [
+                336,
+                99,
+                "H028"
+              ],
+              "group": "A",
+              "message": 94,
+              "priorH070": 13,
+              "raw": "837d4715b23582e8899f5b98d3765690bcf7195c7ac4fe9846f6d6e5797444f3",
+              "serviceChecks": 4,
+              "state": "passed",
+              "trace": "6816510bbe7663a67ae9920f4970766fd296a39c3071254d7d7a00635bf1e1c8",
+              "untilBootstrap": [
+                [
+                  40,
+                  "H067",
+                  95
+                ],
+                [
+                  41,
+                  "H045",
+                  96
+                ],
+                [
+                  43,
+                  "H086",
+                  97
+                ],
+                [
+                  69,
+                  "response",
+                  96,
+                  200
+                ],
+                [
+                  69,
+                  "response",
+                  95,
+                  200
+                ],
+                [
+                  79,
+                  "response",
+                  97,
+                  200
+                ],
+                [
+                  89,
+                  "framereceived",
+                  10
+                ],
+                [
+                  90,
+                  "H070",
+                  98
+                ],
+                [
+                  95,
+                  "framereceived",
+                  10
+                ],
+                [
+                  109,
+                  "response",
+                  98,
+                  200
+                ],
+                [
+                  200,
+                  "close",
+                  10
+                ]
+              ],
+              "view": "touch"
+            },
+            {
+              "afterBootstrap": [
+                [
+                  "H070",
+                  104,
+                  true
+                ],
+                [
+                  "H108",
+                  109,
+                  true
+                ]
+              ],
+              "browser": "27.2",
+              "case": "blank-immediate",
+              "checks": 18,
+              "counts": {
+                "confirmedSend": 1,
+                "duringReloadPendingAccess": 0,
+                "freshPendingRequests": 1,
+                "installed": 2,
+                "pagePendingAccess": 0,
+                "pagehide": 1,
+                "priorPendingRequests": 11,
+                "reloadHistoryReceived": 1,
+                "requestCancelled": 3,
+                "unhandledRejection": 0
+              },
+              "failedAt": null,
+              "firstBootstrap": [
+                215,
+                97,
+                "H028"
+              ],
+              "group": "B",
+              "message": 93,
+              "priorH070": 12,
+              "raw": "74ea8852396775623af65e9938b95a33c79460a82854c39f361d159cd70d6a19",
+              "serviceChecks": 4,
+              "state": "passed",
+              "trace": "64a727ec5341cf8aac80578862d8898e275c10e9a9b6e954cfba41245b98bd58",
+              "untilBootstrap": [
+                [
+                  40,
+                  "H067",
+                  94
+                ],
+                [
+                  41,
+                  "H045",
+                  95
+                ],
+                [
+                  44,
+                  "H086",
+                  96
+                ],
+                [
+                  48,
+                  "failed",
+                  96
+                ],
+                [
+                  49,
+                  "failed",
+                  94
+                ],
+                [
+                  49,
+                  "failed",
+                  95
+                ],
+                [
+                  77,
+                  "close",
+                  9
+                ]
+              ],
+              "view": "desktop"
+            },
+            {
+              "afterBootstrap": [
+                [
+                  "H070",
+                  104,
+                  true
+                ],
+                [
+                  "H108",
+                  109,
+                  true
+                ]
+              ],
+              "browser": "27.2",
+              "case": "blank-immediate",
+              "checks": 18,
+              "counts": {
+                "confirmedSend": 1,
+                "duringReloadPendingAccess": 0,
+                "freshPendingRequests": 1,
+                "installed": 2,
+                "pagePendingAccess": 0,
+                "pagehide": 1,
+                "priorPendingRequests": 11,
+                "reloadHistoryReceived": 1,
+                "requestCancelled": 3,
+                "unhandledRejection": 0
+              },
+              "failedAt": null,
+              "firstBootstrap": [
+                224,
+                97,
+                "H028"
+              ],
+              "group": "B",
+              "message": 93,
+              "priorH070": 12,
+              "raw": "d9fa440c783ac2f9885f2d1e83e8cc595f99709a3c534c41723d0e22e3ed7c46",
+              "serviceChecks": 4,
+              "state": "passed",
+              "trace": "a392902cd459fb71f133b390a8dfa99173ca4d6a121cb1b5d8e67ef1702926a6",
+              "untilBootstrap": [
+                [
+                  42,
+                  "H067",
+                  94
+                ],
+                [
+                  43,
+                  "H045",
+                  95
+                ],
+                [
+                  46,
+                  "H086",
+                  96
+                ],
+                [
+                  50,
+                  "failed",
+                  96
+                ],
+                [
+                  50,
+                  "failed",
+                  95
+                ],
+                [
+                  50,
+                  "failed",
+                  94
+                ],
+                [
+                  79,
+                  "close",
+                  9
+                ]
+              ],
+              "view": "touch"
+            },
+            {
+              "afterBootstrap": [
+                [
+                  "H070",
+                  105,
+                  true
+                ],
+                [
+                  "H108",
+                  110,
+                  true
+                ]
+              ],
+              "browser": "27.2",
+              "case": "blank-rendered",
+              "checks": 19,
+              "counts": {
+                "confirmedSend": 1,
+                "duringReloadPendingAccess": 0,
+                "freshPendingRequests": 1,
+                "installed": 2,
+                "pagePendingAccess": 0,
+                "pagehide": 1,
+                "priorPendingRequests": 12,
+                "reloadHistoryReceived": 1,
+                "requestCancelled": 0,
+                "unhandledRejection": 0
+              },
+              "failedAt": null,
+              "firstBootstrap": [
+                317,
+                98,
+                "H028"
+              ],
+              "group": "B",
+              "message": 93,
+              "priorH070": 13,
+              "raw": "a4439baf5e162debc3133aade8d48f0a0244edff4219e55b62e65f9026dee3b7",
+              "serviceChecks": 4,
+              "state": "passed",
+              "trace": "0a702934f87be49394a06210d6961429409e12b34629b912b7ba8ce44dfe3460",
+              "untilBootstrap": [
+                [
+                  41,
+                  "H067",
+                  94
+                ],
+                [
+                  42,
+                  "H045",
+                  95
+                ],
+                [
+                  45,
+                  "H086",
+                  96
+                ],
+                [
+                  57,
+                  "response",
+                  95,
+                  200
+                ],
+                [
+                  73,
+                  "response",
+                  96,
+                  200
+                ],
+                [
+                  73,
+                  "response",
+                  94,
+                  200
+                ],
+                [
+                  89,
+                  "framereceived",
+                  9
+                ],
+                [
+                  95,
+                  "H070",
+                  97
+                ],
+                [
+                  103,
+                  "framereceived",
+                  9
+                ],
+                [
+                  116,
+                  "response",
+                  97,
+                  200
+                ],
+                [
+                  178,
+                  "close",
+                  9
+                ]
+              ],
+              "view": "desktop"
+            },
+            {
+              "afterBootstrap": [
+                [
+                  "H070",
+                  105,
+                  true
+                ],
+                [
+                  "H108",
+                  110,
+                  true
+                ]
+              ],
+              "browser": "27.2",
+              "case": "blank-rendered",
+              "checks": 19,
+              "counts": {
+                "confirmedSend": 1,
+                "duringReloadPendingAccess": 0,
+                "freshPendingRequests": 1,
+                "installed": 2,
+                "pagePendingAccess": 0,
+                "pagehide": 1,
+                "priorPendingRequests": 12,
+                "reloadHistoryReceived": 1,
+                "requestCancelled": 0,
+                "unhandledRejection": 0
+              },
+              "failedAt": null,
+              "firstBootstrap": [
+                315,
+                98,
+                "H028"
+              ],
+              "group": "B",
+              "message": 93,
+              "priorH070": 13,
+              "raw": "838fda091269697315c94a61d0f2570b67f2a621ec6ac2ab9f1a1489a34bfa1e",
+              "serviceChecks": 4,
+              "state": "passed",
+              "trace": "1b25c3255ed1643ceee19da26c2e783928ade792ae2b1588be96c751ef2448f9",
+              "untilBootstrap": [
+                [
+                  42,
+                  "H067",
+                  94
+                ],
+                [
+                  42,
+                  "H045",
+                  95
+                ],
+                [
+                  45,
+                  "H086",
+                  96
+                ],
+                [
+                  62,
+                  "response",
+                  95,
+                  200
+                ],
+                [
+                  72,
+                  "response",
+                  96,
+                  200
+                ],
+                [
+                  73,
+                  "response",
+                  94,
+                  200
+                ],
+                [
+                  86,
+                  "framereceived",
+                  9
+                ],
+                [
+                  96,
+                  "H070",
+                  97
+                ],
+                [
+                  96,
+                  "framereceived",
+                  9
+                ],
+                [
+                  117,
+                  "response",
+                  97,
+                  200
+                ],
+                [
+                  178,
+                  "close",
+                  9
+                ]
+              ],
+              "view": "touch"
+            }
+          ],
+          "source": "43bdaed9316e9b51350b0469802473a0ef50102f6b1acb9563401667da69f221",
+          "state": "finished"
+        }
+      }
+    }
+  },
+  "driver": "89537b8aba013f53e6eec95bc9f792bdede7c1640f395afea95d3c969d827163",
+  "fixtures": {
+    "mjs": "52727480863645fe0f2fef2765641026d8499dda914308943206330a53faeba5",
+    "py": "4918e0ea72e7672fe8b4e873c143ebacb82db8eae4dd24294d3eafe0953b292a"
+  },
+  "observer": "8b6ac44fbc00323f02c8f4f67418cb26d3096dc779c3d3a28ad47db0bb860a8b",
+  "reader": "e99cb2d632a034ecbe986aabd7e868677ba0ee317bf2cd602c9fea61e99ad432"
+}

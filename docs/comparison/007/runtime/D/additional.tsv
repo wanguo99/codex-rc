@@ -1,0 +1,17 @@
+来源	行号	场景	内核	设备	结果
+cycles-repeat.jsonl	1	clients	chromium	touch	通过
+cycles-repeat.jsonl	2	trace-activity-earlier	chromium	touch	未通过
+cycles-repeat.jsonl	3	trace-activity-history	chromium	touch	未通过
+delivery-repeat.jsonl	1	clients	firefox	desktop	通过
+delivery-repeat.jsonl	2	delivery-scope-binding	firefox	desktop	通过
+discovery-repeat.jsonl	1	catalog-backoff	chromium	desktop	通过
+discovery-repeat.jsonl	2	clients	chromium	desktop	通过
+dismiss-repeat.jsonl	1	clients	chromium	touch	通过
+dismiss-repeat.jsonl	2	goalcheck-dismissed	chromium	touch	通过
+draft-repeat.jsonl	3	clients	chromium	desktop	通过
+draft-repeat.jsonl	4	prompt-server	chromium	desktop	通过
+former-prompts-repeat.jsonl	3	clients	chromium	desktop	通过
+former-prompts-repeat.jsonl	4	prompts	chromium	desktop	未通过
+goal-edits-repeat.jsonl	4	clients	chromium	desktop	通过
+goal-edits-repeat.jsonl	5	goalcheck-permission	chromium	desktop	未通过
+goal-edits-repeat.jsonl	6	goalcheck-preflight	chromium	desktop	通过

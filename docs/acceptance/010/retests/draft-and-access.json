@@ -1,0 +1,189 @@
+{
+  "batch": "98c1af6c168e4b39a98d1f5aa26a67f4",
+  "compared": [
+    {
+      "first": 42,
+      "key": [
+        "A",
+        "draft",
+        "webkit",
+        "touch"
+      ],
+      "line": 2,
+      "passed": false,
+      "source": "repeat"
+    },
+    {
+      "first": 91,
+      "key": [
+        "B",
+        "preference-timeout",
+        "chromium",
+        "desktop"
+      ],
+      "line": 4,
+      "passed": true,
+      "source": "repeat"
+    }
+  ],
+  "extra": [
+    {
+      "key": [
+        "A",
+        "clients",
+        "webkit",
+        "touch"
+      ],
+      "line": 1,
+      "passed": true,
+      "source": "repeat"
+    },
+    {
+      "key": [
+        "B",
+        "clients",
+        "chromium",
+        "desktop"
+      ],
+      "line": 3,
+      "passed": true,
+      "source": "repeat"
+    }
+  ],
+  "repeat": [
+    {
+      "assets": true,
+      "batch": "98c1af6c168e4b39a98d1f5aa26a67f4",
+      "browser": "27.2",
+      "case": "clients",
+      "checks": [
+        "FE7-devices",
+        "W18-660",
+        "FE7-replay",
+        "W18-272",
+        "FE7-read",
+        "FE7-reconnect",
+        "W18-764",
+        "W18-631",
+        "W18-765",
+        "W18-647",
+        "W18-768",
+        "FE7-cancel",
+        "FE7-expired",
+        "FE3.account.scope",
+        "FE3.account.scope"
+      ],
+      "engine": "webkit",
+      "exit": 0,
+      "group": "A",
+      "passed": true,
+      "run": "20261230T031232Z-95cd8fe4e1ba4dba8faff83deaa4eccc",
+      "view": "touch"
+    },
+    {
+      "assets": true,
+      "batch": "98c1af6c168e4b39a98d1f5aa26a67f4",
+      "boundary": {
+        "blocked": 0,
+        "errors": {
+          "resize": 1
+        }
+      },
+      "browser": "27.2",
+      "case": "draft",
+      "checks": [
+        "FE6.2.scope",
+        "W15-095.other",
+        "W15-096.text",
+        "W15-095.return",
+        "W15-095.separate",
+        "FE6.2.disconnect.same",
+        "FE6.2.reconnect.same",
+        "W15-102",
+        "W15-103.attachments",
+        "W15-096.attachments",
+        "W15-096.ready",
+        "W15-103.empty",
+        "W15-105.selection",
+        "W15-105.retained",
+        "W15-107.edit",
+        "W15-107.retry",
+        "W15-104.restore",
+        "W15-104.once",
+        "FE6.2.beforeChange",
+        "FE6.2.disconnect.changed",
+        "FE6.2.reconnect.changed",
+        "W15-108.active",
+        "W15-108.saved",
+        "FE6.2.noReplay"
+      ],
+      "engine": "webkit",
+      "exit": 1,
+      "failure": "FE3.account.scope",
+      "group": "A",
+      "line": 35,
+      "passed": false,
+      "reason": "assertion",
+      "run": "20261230T031232Z-95cd8fe4e1ba4dba8faff83deaa4eccc",
+      "view": "touch"
+    },
+    {
+      "assets": true,
+      "batch": "98c1af6c168e4b39a98d1f5aa26a67f4",
+      "browser": "158.0.8127.18",
+      "case": "clients",
+      "checks": [
+        "FE7-devices",
+        "W18-660",
+        "FE7-replay",
+        "W18-272",
+        "FE7-read",
+        "FE7-reconnect",
+        "W18-764",
+        "W18-631",
+        "W18-765",
+        "W18-647",
+        "W18-768",
+        "FE7-cancel",
+        "FE7-expired",
+        "FE3.account.scope",
+        "FE3.account.scope"
+      ],
+      "engine": "chromium",
+      "exit": 0,
+      "group": "B",
+      "passed": true,
+      "run": "20261230T031505Z-3cd723676e9f4726945baf8c5933d893",
+      "view": "desktop"
+    },
+    {
+      "assets": true,
+      "batch": "98c1af6c168e4b39a98d1f5aa26a67f4",
+      "browser": "158.0.8127.18",
+      "case": "preference-timeout",
+      "checks": [
+        "W09-096.pending",
+        "W09-097.loading",
+        "W09-096.grace",
+        "W09-096.late",
+        "W09-097.ready",
+        "W09-097.retry",
+        "W09-100.second",
+        "W09-097.cooldown",
+        "W09-097.resumed",
+        "FE3.account.scope"
+      ],
+      "engine": "chromium",
+      "exit": 0,
+      "group": "B",
+      "passed": true,
+      "run": "20261230T031505Z-3cd723676e9f4726945baf8c5933d893",
+      "view": "desktop"
+    }
+  ],
+  "sources": {
+    "draft-and-access.jsonl": "70c0e29d5db55d4374e97e6762dadb5c2d1bc450e6ac3c95916721fcd3f36785"
+  },
+  "suite": "draft-and-access",
+  "tool": "bfd9bc5f5c48c4d73bf81713a31b77c341f654188fc37d7fe9b11b7628cc8dbd"
+}

@@ -1,0 +1,136 @@
+{
+  "additions": 11,
+  "all": {
+    "仅历史名称": 2,
+    "独立脚本": 19,
+    "跳过": 10,
+    "通过": 1001
+  },
+  "batch": "98c1af6c168e4b39a98d1f5aa26a67f4",
+  "candidate": {
+    "engineering": {
+      "A": {
+        "backend": "verified",
+        "batch": "c4c6f705818642dda75179f5f21374bf",
+        "frontend": {
+          "status": "verified"
+        },
+        "run": "20261230T031311Z-de20e5780af8490eb9c8c1eba50eecde"
+      },
+      "B": {
+        "backend": "not-run",
+        "batch": "634ef255671c42d59bca0bc771ce0e38",
+        "frontend": {
+          "failedTests": [
+            319
+          ],
+          "notRun": [
+            "pair_legacy",
+            "test-shared-login",
+            "probe-browser-receipts",
+            "pair_probe",
+            "workspace-domains",
+            "browser"
+          ],
+          "status": "failed"
+        },
+        "repeat": {
+          "backend": "not-run",
+          "batch": "243826016686458f861bf55e6d694848",
+          "fe13": "375/375",
+          "frontend": "failed",
+          "isolatedControls": 2,
+          "issue": "INT-057",
+          "receipt": "c57238517406d60f0735dc6a1e0aaa78ff96c334a6f72e1b02c3abdd290f725f",
+          "run": "20261230T034400Z-8725904990b145e5b6e7ac32f6627613"
+        },
+        "run": "20261230T031316Z-a8ab2becf4e845c9abf1edbe41fa2966",
+        "separateBackend": {
+          "batch": "818ce34c9de146f48296a885e198ae6a",
+          "commit": "8ec1d1c8f1942dbeb08b129007a86b12f44f91e9",
+          "dirty": true,
+          "run": "20261230T034359Z-7331e37a594f44f2b0b9973e0723a123",
+          "snapshot": "e9f4f10025b5ae4bf3b01949135b222281af58794a563a4939aa9440eb72819b",
+          "status": "verified"
+        },
+        "snapshot": "4d86dcbce5dfae8e4558951ce9fcaac7f58059bac37c2f8a09e2f5ffa0fdbd8e"
+      },
+      "C": {
+        "audit": {
+          "npm": "incomplete",
+          "python": "incomplete"
+        },
+        "backend": "incomplete",
+        "backendExit": 2,
+        "batch": "b6e87a4e275a42c2ad6caa99134b8693",
+        "frontend": {
+          "status": "verified"
+        },
+        "run": "20261230T031317Z-70e3165d88f146f7929b5b54646dfd52"
+      },
+      "D": {
+        "audit": {
+          "npm": "incomplete",
+          "python": "incomplete"
+        },
+        "backend": "incomplete",
+        "backendExit": 2,
+        "batch": "7941f53566014a2691228d4eae9ba1c5",
+        "frontend": {
+          "status": "verified"
+        },
+        "run": "20261230T031319Z-9414fa33fbab43b5a0c4a5dc40fb5a09"
+      }
+    },
+    "independent": {
+      "groups": {
+        "A": {
+          "exit": 0,
+          "log": "dcfd14213b704e6815d119e0775aae88e4ae662bee5ac73eee19fc9a418ad660",
+          "run": "20261230T031232Z-95cd8fe4e1ba4dba8faff83deaa4eccc",
+          "web": "a60ffc8017a1ad46748dd5a148aaeb5f1fc199f2a018f75721d8fc52cf693b3a"
+        },
+        "B": {
+          "exit": 0,
+          "log": "bbbcb222450a2aa2f125ad832d70836b5f9013c13fbf6556d31b0a9f6d0dd552",
+          "run": "20261230T031505Z-3cd723676e9f4726945baf8c5933d893",
+          "web": "8e5be44789a1faf53ab79810cad78cab7a8e124f1109246e5b90770ed80dc02e"
+        }
+      },
+      "source": "7e2c2669270e07f8737ddd0362bce16200fc5654bf17ab47f2845c58593da597",
+      "table": "2ece7586207f2ebbcc483c7af864b130fab8f4db912a5b0c32b1f59a0a921d6c"
+    },
+    "matrix": "40a0e693580caab9910849825763773f13ed8796a64a36ba8ce72dc17e76d535",
+    "pins": {
+      "feature/rust-rc-backend": "cae2643a52434faa51f41bb3566dc2fc7e86dab3",
+      "feature/rust-rc-frontend": "7b73c57cfefd52cd07a0a1e485b2f6ae6a04360f",
+      "feature/rust-rc-integration": "8ec1d1c8f1942dbeb08b129007a86b12f44f91e9",
+      "main": "315a1e8b986f4692015035fe19a591ed0c86f46a"
+    }
+  },
+  "historical": {
+    "仅历史名称": 2,
+    "跳过": 10,
+    "通过": 990
+  },
+  "inputs": {
+    "engineering-A.json": "a44a2895621d712453eff60f39e7313b07add0520d143c01377c7bb2e7fd1700",
+    "engineering-B.json": "6c5276d038959b17d00e925fb84d30b05dde3b0cc457f58ffadf639a89e89c8a",
+    "engineering-C.json": "91b75e2558bdc8cd31a0e10223cec0d8385e4f031caaafe26d6151884acc134a",
+    "engineering-D.json": "ebcc97ffdf352def950b85074d3a63967cfaa84f5745ccfbcf9fe09ee03afe32"
+  },
+  "inventory": 1002,
+  "linkedFeatures": 855,
+  "linkedInteractions": 726,
+  "main": "315a1e8b986f4692015035fe19a591ed0c86f46a",
+  "modules": 104,
+  "sha256": "fb4f6a4fd59a62d25584f373f0011010b3415fe622f42e25f020249ca8284201",
+  "shared": 761,
+  "web": {
+    "仅历史名称": 2,
+    "独立脚本": 19,
+    "跳过": 1,
+    "通过": 758
+  },
+  "webReferences": 780
+}

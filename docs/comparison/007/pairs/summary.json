@@ -1,0 +1,217 @@
+{
+  "batch": "0758f07e88b04e8ab9c79280b0d73ac0",
+  "digest": "2d9ecc5cb5a9f6a14146d2f30244bbcffc6b464b7b054f4c538af6588649b8ba",
+  "groups": {
+    "A": {
+      "baseImage": "sha256:73d4dbfbeb93e5ddac3dfc0d0e3eebb5c961f9a1c02000da265c019569884b42",
+      "binaryBytes": 48880336,
+      "binarySha256": "31c3f32dd639d819c1503aab195a193341b2b0136f08587d4882b24c5f94d2ba",
+      "cacheHit": false,
+      "cacheKey": "37316b95e2e13ca33e5ad28ba39909f1679721b8439b4cc69ba287f3a3926dcf",
+      "frontendFiles": 221,
+      "frontendSha256": "a60ffc8017a1ad46748dd5a148aaeb5f1fc199f2a018f75721d8fc52cf693b3a",
+      "image": "sha256:73d4dbfbeb93e5ddac3dfc0d0e3eebb5c961f9a1c02000da265c019569884b42",
+      "profile": "config-origin-backend-origin-frontend",
+      "run": "20261229T234418Z-58cb36753e4c4517ac38540a070f7031",
+      "seconds": {
+        "backend": 62.664,
+        "frontend": 39.275,
+        "test-integration": 35.443
+      }
+    },
+    "B": {
+      "baseImage": "sha256:73d4dbfbeb93e5ddac3dfc0d0e3eebb5c961f9a1c02000da265c019569884b42",
+      "binaryBytes": 48943464,
+      "binarySha256": "6768a140d91a559525589c7a5607e2ea114677361ec033e88643eaf28ba58689",
+      "cacheHit": false,
+      "cacheKey": "dbd08ffff15bbfc0f7e61bd448c63c13c3579e2d634ab378f9747a8475dc9ce9",
+      "frontendFiles": 275,
+      "frontendSha256": "490142d2404cbef966462898a0967eadeb7ff0ea57dfafecde2cac5e6e68cf35",
+      "image": "sha256:73d4dbfbeb93e5ddac3dfc0d0e3eebb5c961f9a1c02000da265c019569884b42",
+      "profile": "config-origin-backend-rust-frontend",
+      "run": "20261229T234648Z-52cc61914f8f46bc986d813b52c5313d",
+      "seconds": {
+        "backend": 62.551,
+        "frontend": 47.759,
+        "test-integration": 38.52
+      }
+    },
+    "C": {
+      "baseImage": "sha256:73d4dbfbeb93e5ddac3dfc0d0e3eebb5c961f9a1c02000da265c019569884b42",
+      "binaryBytes": 30866680,
+      "binarySha256": "4caaadbb7d3e5b0c9ae9c4f4c76c368f72801df97240cf98d0769f4892a877f5",
+      "cacheHit": true,
+      "cacheKey": "37316b95e2e13ca33e5ad28ba39909f1679721b8439b4cc69ba287f3a3926dcf",
+      "frontendFiles": 221,
+      "frontendSha256": "a60ffc8017a1ad46748dd5a148aaeb5f1fc199f2a018f75721d8fc52cf693b3a",
+      "image": "sha256:990c389a2b730d53a54132f6466fedbe46bdc77c034bc60d5c0afe5a51af6f44",
+      "profile": "config-rust-backend-origin-frontend",
+      "run": "20261229T234928Z-96a3b95cd9284f9bab1189fef473454b",
+      "seconds": {
+        "backend": 241.166,
+        "frontend": 0.042,
+        "test-integration": 20.757
+      }
+    },
+    "D": {
+      "baseImage": "sha256:73d4dbfbeb93e5ddac3dfc0d0e3eebb5c961f9a1c02000da265c019569884b42",
+      "binaryBytes": 30880760,
+      "binarySha256": "45366540445733098dd1072a764a0116b8e5fa9e064e00bc7a54e7fc687bc7f9",
+      "cacheHit": true,
+      "cacheKey": "dbd08ffff15bbfc0f7e61bd448c63c13c3579e2d634ab378f9747a8475dc9ce9",
+      "frontendFiles": 275,
+      "frontendSha256": "490142d2404cbef966462898a0967eadeb7ff0ea57dfafecde2cac5e6e68cf35",
+      "image": "sha256:990c389a2b730d53a54132f6466fedbe46bdc77c034bc60d5c0afe5a51af6f44",
+      "profile": "config-rust-backend-rust-frontend",
+      "run": "20261229T235406Z-cf15a0c5f4fe4fcca5ffb26fd86a6019",
+      "seconds": {
+        "backend": 163.307,
+        "frontend": 0.049,
+        "test-integration": 21.471
+      }
+    }
+  },
+  "inputs": {
+    "account-reference.jsonl": "ef127648dd3974726a05ae3425c8a06a37c2b8aab07e63f57bae0db1ad2a0085",
+    "accounts.jsonl": "ebf53eff0e6437aadadbacbddf6b3d0dd7ee3fa611b11024db54ef89d41f906a",
+    "availability-repeat.jsonl": "291a1d79d1ea75cd39040167f516f7d64d04d5156fd5b173b2e27068a2e01bf6",
+    "blank-repeat-c.jsonl": "884aea3fb19c988b60a214aead07ea1d0c4590d97a185ba0ec128a2926c837d2",
+    "blank-repeat-w.jsonl": "b3a9eca80d96a3b74e02aaec88d98b17def2de4082047ea409099cf021943281",
+    "blank.jsonl": "d96c863ba3fe722af0582713befe7e73587605e44f465a0f5f07e75eb1df9b5d",
+    "browsing.jsonl": "69bb0247354dc7dbd65c733222e8b38548049c9ea53ce9c8ae5f47e24516ce56",
+    "changes.jsonl": "7067a00db7136df0a856c79da49bc18e9e5380fb709b99998c574c745bfe9ba7",
+    "cycles-repeat.jsonl": "49e11c1ffa8174addd0d914bc8dfe4ddafce23e8b7d961d1d5695497002d77f7",
+    "cycles.jsonl": "160cf4aa5b00649296142f3b894c173b5d45de428b5ab44c2dcaa9f5566084d2",
+    "delivery-repeat.jsonl": "47edc3d6e56f735aec85d6f8f0f982689439313a1f5cd13c911e83bd2017dd98",
+    "delivery.jsonl": "2819ee77fd0374a54c70374fe9b4d64b7e4535d4e612c2f0211e28e7b6ce7529",
+    "discovery-repeat.jsonl": "26a78e3ae32b07125383f30919e2f3c96e7f1c4de8d7ade351abfcf3cb2e98b6",
+    "discovery.jsonl": "20a4fadf202deedc5cdda10b14678cb0d735809d20bb2f35fb34cbb8e734ec1b",
+    "dismiss-repeat.jsonl": "cfe5425bcee6ffaeed73952e964125f9f112aed7af30a99ccba4560a8a6debb0",
+    "dismiss.jsonl": "95d26389e328d9ea5d62b8702312595a5987b1a8b03bce166b6ffd12f42c5a57",
+    "draft-and-access.jsonl": "9fddd66cee43a04183acf405b8f7066eb487eb87f651a3b5e39ca65d42ce7349",
+    "draft-loss.jsonl": "8c4e48f431a260fb2de17fc7a0445b9cf2f433aa9a22f16b55f0259725e12fb2",
+    "draft-repeat.jsonl": "1577ffdd5724f0ee7b2e064523ce0cab0fa6f16753f9344ace27c71801adade4",
+    "draft-touch-repeat.jsonl": "69eeded977e8c2f42dda59417948f9f2612a666e5306b852b339c04b75c93b45",
+    "early.jsonl": "31834305322848f0f03258721a3e10c112000dd42bace42f4812fa3d567dc37a",
+    "former-discovery.jsonl": "1a1cbfc47d67c6935acc08581096192eb23ee46ac7ea0b739aac8655cf21a432",
+    "former-prompts-repeat.jsonl": "9e57748cb089c58f3bb995f798fc9c4ca900c5a132f388e95dccf979a511d2ad",
+    "former-prompts.jsonl": "fc9e7207836c9963b3015f5e5a331a67103f772d78a496cef8d284ecff7e791f",
+    "former-return.jsonl": "c3a11e7c9f211384518eec30420ae1edda6a27080976b7c5f1ab299135dbbefb",
+    "former-settings.jsonl": "ec6d68ff1dca2d87968f60c4cd1c62269c7a3aa2477bd8943c8fd68cc87eee43",
+    "goal-edits-repeat.jsonl": "f5271dee7312713d76bc17ab2f1bd9e21dfe55238b16d2cc2edffa446e01cb92",
+    "goal-edits.jsonl": "965a8809027bee1a1e09c36c8c02a89d698635d86c1f423c7ee8ac161aae1040",
+    "goal-flows.jsonl": "37586271afbfcd813be3fc36737ab8673ad486625a89ec94766e2f0dadc9693a",
+    "goal-input.jsonl": "ddde669f1af3e8384fabbe65afb4d99c09b9d8aabb6f20ee0b2ae7dc986f1350",
+    "goal-usage-control.jsonl": "1e00bd3f53a93984d7ca3550037c38e098294a817af0f6ff36e5a353585fc225",
+    "goal-usage-repeat.jsonl": "c605a5b5250de00af0b3ba4f0a4d7dd3225ae7b9cbfa9f53f413deda96a02d18",
+    "goals.jsonl": "20d6fcc04b5b855d3eb25adbaf1a3374d6789084cf8ff234b027cff198ce1093",
+    "lifecycle.jsonl": "2ab2518333015b03d6bd3133404e22f8fb81c4f5568178819b4711bfc2106d33",
+    "loss-sample.jsonl": "89643fa6a9c3350de4ea18c69c856fea432d1fa671aeaadc35071532ccf12042",
+    "matrix.json": "59ca50adfe042d10b999dbb90702586a1a637bbe538f25843c8865e282e9c448",
+    "preflight-reads.jsonl": "e466f02fb09588632e2f2338b0831140dee480fd345769cd49fe0e327da4948f",
+    "preflight-request.jsonl": "7376b6f87f4abb397504740807849b1a09fba3c10c800ed082c768be79b170b9",
+    "priority.jsonl": "434eddb8c12e0fe390f7eefb10b754f6180ecf88858b13e38d05a33d7ae1d404",
+    "prompt-devices.jsonl": "e17f0e3217c49e93a43e519110f5a63f8a311f73ba1937398a108e3eb799dd59",
+    "prompt-first.jsonl": "9d5cf843c5423465e79b38c402f3f0b3d4128310bf8ab98c3bcc6d66bf252927",
+    "prompt-inspect.jsonl": "68b55196399630696e66d61bbe5697201840640dfa83f060a59e09c753f24ee4",
+    "prompt-repeat.jsonl": "03571a66cc783a083c5776e8eb49393e27baf5bb2a29686a9a479e25c60d7d86",
+    "ranks-confirm.jsonl": "4e493034788cac4069f394ccd38570382843be58134bbeb0f5051373de8bbf53",
+    "ranks-gesture.jsonl": "41319b3aede6e6e05fd3bbc18e8aec71676553c930daf3858fce661cf0dd2738",
+    "ranks-live.jsonl": "d559442b4fc0a99604a934dd8d11afde38cb9954ab3eb9b852814e4c194f4fe8",
+    "ranks-point.jsonl": "d6245bfb167a9aeb554a545f78384966533787577503f1fb182bd677212aece8",
+    "ranks-reads-repeat.jsonl": "dcb7a680d384d8cd747d3c2ddc78892060c9f522949b8475d95ad21e6a74ae29",
+    "ranks-reads.jsonl": "a0cc82907e3dd05c5d13208c0aa7940224402879e1f7d51f494cd4d01989cc3c",
+    "ranks-receipt-repeat.jsonl": "17449b49da9ac92d398aeb31f0b6187c4a8f54539a587ebce7944c193684469e",
+    "ranks-retired.jsonl": "4080ff0d7a40df68dd635c00107a173d575cc77d445842334ba68b519ef2dea9",
+    "ranks-session-repeat.jsonl": "51bd746dbda7e2a66e4a99ef5649a89fae3662cccff9c318f4331ae271b5a1b9",
+    "ranks-sync.jsonl": "934381cbd53f17fb3733d3d339b6e02d03e3fc8a2c979b0bf3f07616d9c9987e",
+    "ranks.jsonl": "8040ba47214cc5da3e39e6c82357e76b9803b5c8599d1aa8458e0239d4136d3e",
+    "serial.jsonl": "f71cd652db41464247c2c8d82cc140732d052f77e45026a5bc430a9bc9d906b3",
+    "settings.jsonl": "7c2610fb11089d4dbe7eebbff6879c3abcfa665b7eb77daf64d0cc45ff0dcf53",
+    "strict-return.jsonl": "859cf9d6650c1dfada3bb88a727b251f07e8e2e9e92599b859ce28337f2b1258",
+    "unavailable.jsonl": "aefeef1ecb17e1c82148d1fca55366e31600d00197a0c421cbaf695c99344bf9",
+    "upload-repeat.jsonl": "611f21f2d5776c943d114186d4a9879c7d3cdab61537205e69d688defd492542",
+    "wait.jsonl": "3b70b62305f1851294fbee865f5515efe001e46087d5a8c16a0a645712884db1",
+    "writes.jsonl": "7b8f35d15fb08cd095d2add924fe01ab5424d2292085c7778d1cae2d00071017"
+  },
+  "kind": "matrix",
+  "pins": {
+    "feature/rust-rc-backend": "cae2643a52434faa51f41bb3566dc2fc7e86dab3",
+    "feature/rust-rc-frontend": "b302558d2a668e7209625077e6f33e460dc6140b",
+    "feature/rust-rc-integration": "cae67a44a2238d12250091ce47b6742708e9ff64",
+    "main": "315a1e8b986f4692015035fe19a591ed0c86f46a"
+  },
+  "profiles": {
+    "先导": {
+      "D": 1,
+      "全过": 128,
+      "缺组": 59
+    },
+    "场景": {
+      "A": 21,
+      "AB": 2,
+      "ABCD": 6,
+      "AC": 79,
+      "ACD": 2,
+      "B": 3,
+      "BCD": 1,
+      "BD": 5,
+      "C": 4,
+      "CD": 47,
+      "D": 4,
+      "全过": 724,
+      "缺组": 72
+    }
+  },
+  "results": {
+    "A": {
+      "先导": {
+        "通过": 158
+      },
+      "场景": {
+        "夹具或报告": 11,
+        "已复现差距": 8,
+        "断言": 89,
+        "超时": 24,
+        "通过": 803
+      }
+    },
+    "B": {
+      "先导": {
+        "通过": 140
+      },
+      "场景": {
+        "夹具或报告": 3,
+        "断言": 8,
+        "超时": 6,
+        "通过": 894
+      }
+    },
+    "C": {
+      "先导": {
+        "夹具或报告": 1,
+        "通过": 160
+      },
+      "场景": {
+        "夹具或报告": 25,
+        "已复现差距": 6,
+        "断言": 104,
+        "超时": 27,
+        "通过": 778
+      }
+    },
+    "D": {
+      "先导": {
+        "夹具或报告": 1,
+        "通过": 152
+      },
+      "场景": {
+        "夹具或报告": 27,
+        "断言": 28,
+        "超时": 23,
+        "通过": 849
+      }
+    }
+  },
+  "rows": 1158
+}

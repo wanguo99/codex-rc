@@ -1,0 +1,371 @@
+{
+  "batch": "98c1af6c168e4b39a98d1f5aa26a67f4",
+  "binary": "3f6352cd90c3d7861f7f423f2628ab044461df2cc303678086eb260e2b9489b6",
+  "controller": {
+    "commit": "8ec1d1c8f1942dbeb08b129007a86b12f44f91e9",
+    "rootTree": "1ca88b3351ef7379424afb5f4f5b1a3b11c9e672"
+  },
+  "extra": {
+    "firefox": {
+      "terminal_browser": {
+        "beforeFailure": {
+          "Python": [],
+          "Rust": []
+        },
+        "exit": 1,
+        "lastStarted": [
+          "Python",
+          "mobile"
+        ],
+        "log": "63e5edd50cfa83d4d7e2d769fcd19889806c70d768b4cc770355290bcbcf8252",
+        "script": "e042fb38c43f4f84f5768f714815ff8c67886ec191b996badcf57e6fbfb3be5f",
+        "seconds": 27.2
+      },
+      "workspace_presence": {
+        "capture": "e679aba873b73654c0368f3bfbeebd91a9652bf4ce05a112c93948b8dbf7af8c",
+        "cases": [
+          "browser",
+          "layouts",
+          "mutes",
+          "visibility"
+        ],
+        "exit": 0,
+        "log": "d92689e3b63096ad0c7da184317757bd1ab86a5e3bcecc7c726f6332c1537a5e",
+        "samples": 26,
+        "script": "b5037394a37a2e7dc57ddeb64db0e689527b6b3911d7a7f2725b43c10a474cef",
+        "seconds": 140.7
+      }
+    },
+    "firefox-synthetic-paste": {
+      "terminal_browser": {
+        "capture": "b49e42447cdce5a41dafc1b3658fb965e32c04450744934c04250d5c7a0fe133",
+        "cases": [
+          "inspect",
+          "mobile",
+          "panes",
+          "paste",
+          "replacement"
+        ],
+        "exit": 0,
+        "log": "f374dfc408b80b5114c9c8af9d019c6b445ce189ecaa7c94b84bae7a6e117cb7",
+        "samples": 16,
+        "script": "90f474173789384961e28567c15b3f8e11d656a33821c1d7103338301f98a0ea",
+        "seconds": 124.1
+      }
+    },
+    "webkit": {
+      "terminal_browser": {
+        "beforeFailure": {
+          "Python": [
+            "inspect",
+            "mobile",
+            "panes",
+            "paste",
+            "replacement"
+          ],
+          "Rust": [
+            "inspect",
+            "mobile",
+            "panes",
+            "paste"
+          ]
+        },
+        "exit": 1,
+        "lastStarted": [
+          "Rust",
+          "replacement"
+        ],
+        "log": "8e623e7d12931c96d7523105cbb0d857640d4a2588669a1f6274d4e892f810bc",
+        "script": "479f224ccc7a91c20e3e04385913b479409afc0c34670bbd763f2557cbef42eb",
+        "seconds": 115.9
+      },
+      "workspace_presence": {
+        "capture": "e679aba873b73654c0368f3bfbeebd91a9652bf4ce05a112c93948b8dbf7af8c",
+        "cases": [
+          "browser",
+          "layouts",
+          "mutes",
+          "visibility"
+        ],
+        "exit": 0,
+        "log": "d92689e3b63096ad0c7da184317757bd1ab86a5e3bcecc7c726f6332c1537a5e",
+        "samples": 26,
+        "script": "cc1250cbbbbc447b9caf4d657db59c86d7f0b73a1d74a2b20114d4648a0ddf56",
+        "seconds": 140.8
+      }
+    },
+    "webkit-close-1": {
+      "terminal_browser": {
+        "capture": "b49e42447cdce5a41dafc1b3658fb965e32c04450744934c04250d5c7a0fe133",
+        "cases": [
+          "inspect",
+          "mobile",
+          "panes",
+          "paste",
+          "replacement"
+        ],
+        "closeStatus": {
+          "Python": {
+            "clean": true,
+            "closed": true,
+            "errors": 0
+          },
+          "Rust": {
+            "clean": false,
+            "closed": true,
+            "errors": 1
+          }
+        },
+        "exit": 0,
+        "log": "02820338ed2628e3e312fe7cea997b20eb0a63f394c9fecfbef0dc8044ca2cd2",
+        "samples": 16,
+        "script": "ec0801f642c4017acbf09eeb2456a75777322b56d6b2440dcd649a4ed1646822",
+        "seconds": 117.4
+      }
+    },
+    "webkit-close-2": {
+      "terminal_browser": {
+        "capture": "b49e42447cdce5a41dafc1b3658fb965e32c04450744934c04250d5c7a0fe133",
+        "cases": [
+          "inspect",
+          "mobile",
+          "panes",
+          "paste",
+          "replacement"
+        ],
+        "closeStatus": {
+          "Python": {
+            "clean": true,
+            "closed": true,
+            "errors": 0
+          },
+          "Rust": {
+            "clean": false,
+            "closed": true,
+            "errors": 1
+          }
+        },
+        "exit": 0,
+        "log": "02820338ed2628e3e312fe7cea997b20eb0a63f394c9fecfbef0dc8044ca2cd2",
+        "samples": 16,
+        "script": "ec0801f642c4017acbf09eeb2456a75777322b56d6b2440dcd649a4ed1646822",
+        "seconds": 115.7
+      }
+    },
+    "webkit-repeat": {
+      "terminal_browser": {
+        "beforeFailure": {
+          "Python": [
+            "inspect",
+            "mobile",
+            "panes",
+            "paste",
+            "replacement"
+          ],
+          "Rust": [
+            "inspect",
+            "mobile",
+            "panes",
+            "paste"
+          ]
+        },
+        "exit": 1,
+        "lastStarted": [
+          "Rust",
+          "replacement"
+        ],
+        "log": "02da98e5a37cc4abad6a9296e8283df57dfc7bd3bb589a419e058b5eed0dc638",
+        "script": "479f224ccc7a91c20e3e04385913b479409afc0c34670bbd763f2557cbef42eb",
+        "seconds": 115.8
+      }
+    }
+  },
+  "extraRepeats": {
+    "firefox": {
+      "terminal_browser": {
+        "beforeFailure": {
+          "Python": [],
+          "Rust": []
+        },
+        "exit": 1,
+        "lastStarted": [
+          "Python",
+          "mobile"
+        ],
+        "log": "4485ad103645306c52d4d09a73ba8e83e91030e76bba5ef21e2bfcf306d9ccee",
+        "script": "e042fb38c43f4f84f5768f714815ff8c67886ec191b996badcf57e6fbfb3be5f",
+        "seconds": 27.1
+      }
+    }
+  },
+  "group": "D",
+  "original": {
+    "live_delta": {
+      "cases": [
+        "append",
+        "burst",
+        "metadata",
+        "rewrite",
+        "snapshots"
+      ],
+      "exit": 0,
+      "log": "140ccb20c3fc245a2feeaaa98fc8baeeb19ddb106c40771e64db33e6ce254033"
+    },
+    "live_negotiation": {
+      "cases": [
+        "cleared",
+        "renewed",
+        "simultaneous"
+      ],
+      "exit": 0,
+      "log": "159a3e141fb9ec1fbb38c82f23d6739b4bb01c2711c3cbae305af0baf1cf3c5c"
+    },
+    "live_predecessors": {
+      "cases": [
+        "devices",
+        "missing",
+        "pressure",
+        "progress",
+        "reattach",
+        "windows"
+      ],
+      "exit": 0,
+      "log": "0510a2dd660e7fb4ac6dd7073783c1bb3f88335140c05702de2d191c3f1fbcf0"
+    },
+    "live_projection": {
+      "cases": [
+        "activity",
+        "bounds",
+        "collaboration",
+        "detach",
+        "isolated",
+        "redaction",
+        "retry"
+      ],
+      "exit": 0,
+      "log": "7b032ee4577f852bccbdd93d68fde2f780b4044e8a8b46deda861112196ec6ef"
+    },
+    "live_reconnect": {
+      "cases": [
+        "reconnect"
+      ],
+      "exit": 0,
+      "log": "c13b1170c03185723b494709d186fb9b58c64cc71683d9062e42c04ee40db599"
+    },
+    "live_scope": {
+      "cases": [
+        "abrupt",
+        "pending",
+        "scope"
+      ],
+      "exit": 0,
+      "log": "845114504f3c007a8e291286203dac3bcacbbf4f57396aded7f8a46a8055a4b3"
+    },
+    "live_shutdown": {
+      "cases": [
+        "shutdown"
+      ],
+      "exit": 0,
+      "log": "d26546ce57fb50833d5d96432aa2a7175ba5dbca3b32deb57d4f5b6c7fc25d8e"
+    },
+    "terminal": {
+      "cases": [
+        "disabled",
+        "enabled"
+      ],
+      "exit": 0,
+      "log": "9d0bab7b44975373ffa90740fa6feaf0c8779f7dce3e8140052590dbebe29136"
+    },
+    "terminal_browser": {
+      "cases": [
+        "inspect",
+        "mobile",
+        "panes",
+        "paste",
+        "replacement"
+      ],
+      "exit": 0,
+      "log": "f374dfc408b80b5114c9c8af9d019c6b445ce189ecaa7c94b84bae7a6e117cb7"
+    },
+    "terminal_input": {
+      "cases": [
+        "input_frames",
+        "managed",
+        "retire",
+        "stable",
+        "transient"
+      ],
+      "exit": 0,
+      "log": "6340e8e6d8efd013659e6573433d07cb1b37668bb8dab6f8d1c9bc19624a7df2"
+    },
+    "terminal_observations": {
+      "cases": [
+        "overlapping"
+      ],
+      "exit": 0,
+      "log": "4ce4a02fa88f3dd474a6029ab0c4c528a02f79d3d01c7fa8cf332e400bef4807"
+    },
+    "terminal_poll": {
+      "cases": [
+        "observe",
+        "one_shot"
+      ],
+      "exit": 0,
+      "log": "962e0aef6c366843e90395177c7640041373761107a399d15ad3f7201b8164f8"
+    },
+    "terminal_slots": {
+      "cases": [
+        "eof",
+        "multi",
+        "replacement"
+      ],
+      "exit": 0,
+      "log": "e9908ca6cbc7beb8646ed2f042a6c1aa118e1ff17d6b929a38ae9e90bacc5803"
+    },
+    "terminal_transport": {
+      "cases": [
+        "transport"
+      ],
+      "exit": 0,
+      "log": "1e09d9da83446b9e322f3e2cd45f7a5ead46fb13e66464a6e93ad684d776a3a0"
+    },
+    "workspace_events": {
+      "cases": [
+        "feed",
+        "lifecycle"
+      ],
+      "exit": 0,
+      "log": "3f829fbe305c44d9bac8cee1f01faf0018a1514311f724c74b1eef58096cdff5"
+    },
+    "workspace_frames": {
+      "cases": [
+        "capacity",
+        "churn",
+        "invalid",
+        "lifetime",
+        "limits",
+        "restore",
+        "valid"
+      ],
+      "exit": 0,
+      "log": "0ea0fb1feb8a028e5733cf764352d3a0f5917df5f5909d4db2fe8b11d9182974"
+    },
+    "workspace_presence": {
+      "cases": [
+        "browser",
+        "layouts",
+        "mutes",
+        "visibility"
+      ],
+      "exit": 0,
+      "log": "d92689e3b63096ad0c7da184317757bd1ab86a5e3bcecc7c726f6332c1537a5e"
+    }
+  },
+  "python": "315a1e8b986f4692015035fe19a591ed0c86f46a",
+  "reference": "B",
+  "referenceWeb": "20261230T031505Z-3cd723676e9f4726945baf8c5933d893",
+  "run": "20261230T032213Z-59c0984499ec444fbcd3ec1b3c60e946",
+  "rust": "cae2643a52434faa51f41bb3566dc2fc7e86dab3",
+  "service": "049ee4695285f8b1f7d21209ef06ab7b8c6ab90dd35796a308a7495857f435a8",
+  "web": "8e5be44789a1faf53ab79810cad78cab7a8e124f1109246e5b90770ed80dc02e"
+}

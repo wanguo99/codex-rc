@@ -135,8 +135,12 @@ watch(
 )
 const accountAuth = '用户名 / 密码'
 const canChangePassword = computed(() => !!account.value?.canChangePassword)
+// The async component also binds this ref to StartupShell. Only SessionWorkspace exposes refresh.
 const promptScope = computed(() =>
-  workspace.value && auth.value?.identity && auth.value.promptLibraryAccess && !auth.value.mustChangePassword
+  typeof workspace.value?.refresh === 'function' &&
+  auth.value?.identity &&
+  auth.value.promptLibraryAccess &&
+  !auth.value.mustChangePassword
     ? identityKey(auth.value.identity)
     : null,
 )

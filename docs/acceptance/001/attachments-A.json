@@ -1,0 +1,42 @@
+{
+  "group": "A",
+  "matrix": "82df2e9cf94b42e9a5402b0995879a91",
+  "web": {
+    "attachments-chromium": {
+      "exit": 0,
+      "sha256": "872eddc184a4cee35c59df3125d967ade2f2f4ecf0e2fdc4b53086182ccaf886",
+      "tap": {
+        "cancelled": 0,
+        "fail": 0,
+        "pass": 1,
+        "skipped": 0,
+        "tests": 1,
+        "todo": 0
+      }
+    },
+    "attachments-firefox": {
+      "exit": 0,
+      "sha256": "89cd1b168025b0e263adad2fc8295fac285899d57ed575d9d7d46e2629ba183b",
+      "tap": {
+        "cancelled": 0,
+        "fail": 0,
+        "pass": 1,
+        "skipped": 0,
+        "tests": 1,
+        "todo": 0
+      }
+    },
+    "attachments-webkit": {
+      "exit": 0,
+      "sha256": "595b1b093aa42e64bed7be09b565bcf718e6ce7ffd6843bf2eb5190f80f35c98",
+      "tap": {
+        "cancelled": 0,
+        "fail": 0,
+        "pass": 1,
+        "skipped": 0,
+        "tests": 1,
+        "todo": 0
+      }
+    }
+  }
+}

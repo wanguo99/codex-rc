@@ -1,0 +1,11 @@
+{
+  "batch": "885c89fee5e7455da4dad41d611eb751",
+  "compared": [],
+  "extra": [],
+  "repeat": [],
+  "sources": {
+    "account-reference.jsonl": "a34ee6ed98a7375fade87d6649bf283f908a9c0018ea4b08062ccae23e078114"
+  },
+  "suite": "account-reference",
+  "tool": "b7612d720b98a83e2f7bb5e62f8674f3cf0fb521fd9968363feb7c7e5c7a73ff"
+}

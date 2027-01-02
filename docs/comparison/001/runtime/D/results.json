@@ -1,0 +1,102 @@
+{
+  "archive": "32a06fca0f48e6b3911b9a3b75a886250c6bfa110cd14c9033844c349486484a",
+  "batch": "82df2e9cf94b42e9a5402b0995879a91",
+  "counts": {
+    "active": 7152,
+    "features": 1442,
+    "independent": 500,
+    "profiles": {
+      "未通过": 72,
+      "通过": 951
+    },
+    "sources": {
+      "archived": 499,
+      "conditional": 180,
+      "firstFailed": 1252,
+      "indirect": 1,
+      "interrupt": 8,
+      "latestFailed": 1245,
+      "python": 726,
+      "scenario": 1089
+    },
+    "status": {
+      "未测试": 5396,
+      "转查后继": 6,
+      "部分验证": 1756
+    },
+    "withObservedInteractions": 433
+  },
+  "definitions": {
+    "features.tsv": "fb474d73be760f6fbe29aa63259659f224175d9ca4cffc63cf320094e1f597e3",
+    "interactions.tsv": "fe9284c9cd9ed71c2515d37d01d9d62121938efc2c2d64dd4167d460c3064ea7",
+    "units/python.tsv": "fb4f6a4fd59a62d25584f373f0011010b3415fe622f42e25f020249ca8284201"
+  },
+  "group": "D",
+  "inputs": {
+    "auth-unavailable.jsonl": "ea8388741cbe644a433e6658050949873dcacf9d33e213d65fd956528d6aaee1",
+    "blank-ACD-repeat.jsonl": "5e1d75bbe9655e50badea56ca700d53192da25d295b6a1576cf70f2e55693c98",
+    "blank-other.jsonl": "eef934dff2e6d48fc28c571755ad69d631d2e058d5634188c245eeda1d7f53e9",
+    "blank.jsonl": "782fd571a0fcdc257cc66e5d0b69315192954e84efd59010339af49f78efe632",
+    "catalog-spec.jsonl": "7979b21027b83ced3e7fd35dc0e9a2835581bb067bbf6e49cdaf27b6fc3ff1b3",
+    "clients.jsonl": "f17227068bfb87208260155542e5e7b4b7e2051c72fb8ddf81743deefedf313a",
+    "competition.jsonl": "427aaeab4ebb2435189272bdcdea5b900e86d0802043921a114ab669e190e513",
+    "control.jsonl": "08c3102e6900bd107318f1ad64a3b6dede802275036776a16bb7f4aeac3e1f87",
+    "core.jsonl": "df57825d972ed48013d9891fa7fdb11034a8b53c2440b80332abf0ee39a250a6",
+    "cycles-ui.jsonl": "53e40ccfb4292e226769b49c3baef7a56a9a83023d2919be29f8676ed46386d0",
+    "cycles.jsonl": "ca08b99ee68bfb23670fa530cc3cfb13fcc3969f62a7c75c6cfb2a42828cc035",
+    "discovery.jsonl": "74903df29f83184a4e4b209c1f7feb21d22f0cfdf05125acaa4836d703a5cfdd",
+    "events.jsonl": "e8d0e5d42a237adf6b306330ecfeba26117da3e3072d840a747e4a41c4db6bac",
+    "extended-firefox-recheck.jsonl": "23cb0467a841b2c63349569d8d835cb368dd191f32583c5b4bc2b727b9a81d4e",
+    "extended-other.jsonl": "858404c43face90c08806e141922e487b34401db8137ae16a6f448676749b666",
+    "extended-touch.jsonl": "0a3a5843c2cc22ad33c278a9894de75f26a2726be637a78783d6e9e78b0859c3",
+    "extended.jsonl": "bea31f9ec0f9684de332c00329d8e91012edd0816b119f38bafa50a5e0436fec",
+    "goal-clauses.jsonl": "f8de2c8bb76f3f2cb970c6b82ab06fc2e68b01ef6466e4c79eaeb96e288ffef0",
+    "goal-flows-other.jsonl": "26969fd35a5e4b176bf4f2c803ff6cfdf6fbc4fb187623778eceb50a281c6602",
+    "goal-flows-touch.jsonl": "e29825f567ac932b7351a9dcca483a8db008968e1f6b743e71cf78b61751ff9d",
+    "goal-flows.jsonl": "8b55d70b3a01c86b786fcc5089397bdd1794c8b19c944e55d2afb062a59181f3",
+    "goal-retention.jsonl": "11b1f0d8a90f18e45fe4836c81a4a53d71f33433da02d882fcd76fb9aaa2d90a",
+    "goal-traces.jsonl": "aec5b36148c2701e7dff7b81ca8004eea290a783f35edd2db0e8533340c061bb",
+    "goals-dismiss.jsonl": "456942b0416bc30829045b72ad277f9db27303603db140cdca34484b09b4fe33",
+    "goals-recheck.jsonl": "82cfabd8ad18dbb561dc738fa43ee565792b63c61de6e97614dc7f355439a02c",
+    "goals-trace.jsonl": "a48e149902a5d002f52f407e89c037d98244e2792c14bc83d4379068da6fc301",
+    "goals-transport.jsonl": "9749acf4f678dccca2b066f6a981356b917ea7a8497793104a729b057b3b44b7",
+    "goals.jsonl": "e06408209b1ee63c3036cc4ca626ddc11b546fdb09b39d039ce4131ae37146a5",
+    "initial-wait.jsonl": "897911d0627c2de67d5e926d401596cac61e4fddaa0510adf0b7d4945895e163",
+    "mobile.jsonl": "f8b2f5f9911d77c903ad8c0797310d7bb1076326d3a77f93e1d164792e67efd7",
+    "other.jsonl": "3f85a65153b87f78b0ca611565e5547ec7e9f5d10b9eff6a4892b92c0f39a862",
+    "prompt-reopen.jsonl": "a7553b2e64426f215c0c0fcb3c6769c47c93ef3ced5710fb710e42f309a05928",
+    "prompt-server.jsonl": "3df0a2090858bd2fabe9f15c54ca2f381a29c9e9a544c64d642e3eec44b6ff0c",
+    "ranks-confirm.jsonl": "dc0a51e432b18f7bdb5225bbcd7ba406dabe508e88cfe52815397daf9c64d35f",
+    "ranks-explain.jsonl": "68fb57c44d991e9a500053a52f99492b47c92cd4658d778659040291bf5efaf0",
+    "ranks-gesture.jsonl": "a9a23e187c0f5d11e5345e56644e0651cf957306dd711740b6ce85a9717a9a58",
+    "ranks-live.jsonl": "73f347810621b673cab1dd2b10ca4798cd19fce4bd10a7dac1f770cd7db0d5ad",
+    "ranks-point.jsonl": "d022390fb38a18b3332747e697303f215b1146234f3597b3166801cbb43d5c72",
+    "ranks-reads.jsonl": "76b2bd76e485a99a454b14fd97aecc89afadd5f1b78261d9c0c388b6c41f3266",
+    "ranks-retired.jsonl": "8f88b14b6470b4c419c9b34994f43e9f3fe085256dbfd914d669750fd2eb6701",
+    "ranks-sync.jsonl": "057891fa515e6d30335f4312d1ad4103076ef30577eac559b38363dbf17a6b8b",
+    "ranks.jsonl": "c1d26b153c47d9084e973a9ec245cd32d602450ad7b71a9c93656ca5cd94077f",
+    "recheck-catalog.jsonl": "23cb0467a841b2c63349569d8d835cb368dd191f32583c5b4bc2b727b9a81d4e",
+    "registry-other.jsonl": "bcd047d7b5cd8ab164ab2c9d8ae953c5be9a2c312ae32315ad5303ab5d2edc9a",
+    "retention.jsonl": "d16deb5516e92b01858806b8730172fea217f8ca638af8eb02bb8227919d0c49",
+    "search-retest.jsonl": "5b9de51b4c53a41e160b55ac97c08ba77758426367b829c14d53202668cb7097",
+    "settings-current.jsonl": "5fca00fa8be7238d3e2ea132e1c48b5bc56c8cb34ffafc7917a6000809b129d6",
+    "settings-legacy.jsonl": "ba72e27b6058f7800c1ccac469fff1739510557ecf9a2ecfcca1c7ba6a91170f",
+    "touch-reread-D.jsonl": "c27cb7a805732e02a58b1b9d7eeaebd7e50bc3a3a60197a687ce478b753f839d",
+    "upload-serial.jsonl": "083fa2c8b8a607cd4d750b171a34559a001d8a954d5f52a8e413d6970bf21d30",
+    "writes.jsonl": "02c81ab55ab78380b2ff0c95e0cff5ec44992564100ab5f688446430250580b3"
+  },
+  "jobs": "d47b9861289d0b355598643e7dd3fe460f1d49a00b29109a8dabd19b52542c43",
+  "partial": false,
+  "pins": {
+    "feature/rust-rc-backend": "dc3b2d55a05ae1e7d5e245beead5f465daf20618",
+    "feature/rust-rc-frontend": "05ab68e4d84c279560b83102500e9aedc8f54a3a",
+    "feature/rust-rc-integration": "a14b173f17aa6afc86dbd262d41f6c1c9be13172",
+    "main": "315a1e8b986f4692015035fe19a591ed0c86f46a"
+  },
+  "run": "20261229T182048Z-9a3652dd891d40bf99f530b56678ff5f",
+  "tables": {
+    "features.tsv": "40776c24844a81185ba8ef2485f0de4105d3618304a2e93abb4df0fb96c4baa8",
+    "interactions.tsv": "7eb64abee2786114432d5cc238b41bbb38da3334c26e7cfc16656179fb86dcca",
+    "scenarios.tsv": "f79cfd9fa90ff72a4a174fbecea2e1414c53e2587c0ef05450b9ca2d6d57985d"
+  }
+}

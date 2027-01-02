@@ -165,14 +165,18 @@ PYTHONPATH=backend:tests .venv/bin/python -B -W error -m unittest -b -v \
 
 ## 前端
 
-在 `frontend` 构建后运行 `node --test --test-name-pattern='^chat: mobile attachment removal' tests/workspace/interaction-delivery.mjs`。用 `PLAYWRIGHT_BROWSER` 分别选择 chromium、webkit、firefox。测试混选图片和文本文件，模拟 375 像素宽、键盘弹出后可见高度 320、402 和 667 像素，以及 320 × 320 下的双图和五行草稿。双图场景先上滑让「跳到最新消息」出现，缩小可见区后确认悬浮导航没有覆盖第二张图片。先检查按钮中心和上下边缘的命中元素，再按屏幕坐标触摸，避免自动滚动掩盖遮挡。检查文字草稿保留且未发送消息。上滑后仅允许这条会话的阅读位置保存请求，其他会话写入均判失败。
+FE13 在本开发分支将 `frontend/` 固定为原版，将新版 Vue 和它的测试放在 `rust-frontend/`。本节列新版入口。先用两套各自的 `npm ci` 安装锁定依赖，避免将旧版缓存移作新版依赖。分别构建 A/B、按历史提交重放及在同版 Python 上运行两套 UI 的步骤见[迁移和验证记录](progress/frontend-fe13-baseline.md)。目前用 [Devtool 分别选择 A、B](progress/frontend-fe13-build16.md)，正式发行固定使用原版。其他章节中的原版命令保留原路径。
 
-[分题卡片测试](../frontend/tests/workspace/question-cards.mjs)覆盖浮窗、会话内卡片、逐题答复、修改与重新打开、题目更新及四题轮换。构建后在 `frontend` 目录运行 `node --test --test-name-pattern='separate question cards' tests/workspace-domains.mjs` 可单独复测。
+[工作台架构与代码入口](progress/frontend-architecture.md)列出当前模块及旧引用的迁移位置。按[交互矩阵](progress/frontend-matrix.md)核对功能条件、异常和后端范围。以下 npm 命令在 `rust-frontend/` 目录执行。双服务版本、分支结果和逐号反查命令见[统一验收与交接](progress/frontend-fe10.md#fe107-统一验收与交接)。
 
-先安装锁定依赖及 Playwright 对应浏览器，然后构建：
+在 `rust-frontend` 构建后运行 `node --test --test-name-pattern='^chat: mobile attachment removal' tests/workspace/interaction-delivery.mjs`。用 `PLAYWRIGHT_BROWSER` 分别选择 chromium、webkit、firefox。测试混选图片和文本文件，模拟 375 像素宽、键盘弹出后可见高度 320、402 和 667 像素，以及 320 × 320 下的双图和五行草稿。双图场景先上滑让「跳到最新消息」出现，缩小可见区后确认悬浮导航没有覆盖第二张图片。先检查按钮中心和上下边缘的命中元素，再按屏幕坐标触摸，避免自动滚动掩盖遮挡。检查文字草稿保留且未发送消息。上滑后仅允许这条会话的阅读位置保存请求，其他会话写入均判失败。
+
+[分题卡片测试](../rust-frontend/tests/workspace/question-cards.mjs)覆盖浮窗、会话内卡片、逐题答复、修改与重新打开、题目更新及四题轮换。构建后在 `rust-frontend` 目录运行 `node --test --test-name-pattern='separate question cards' tests/workspace-domains.mjs` 可单独复测。
+
+从仓库根目录安装锁定依赖、准备 Chromium 并构建。需要三内核复验时，再在 `rust-frontend/` 执行 `npx playwright install --with-deps webkit firefox`。
 
 ```bash
-cd frontend
+cd rust-frontend
 npm ci
 npx playwright install --with-deps chromium
 npm run build
@@ -180,7 +184,13 @@ npm run build
 
 | 入口 | 范围 |
 | --- | --- |
-| `npm run test:domain` | 无浏览器的领域纯函数 |
+| `npm run quality:architecture` | 核对退役入口、依赖方向、运行时循环、传输调用及生成类型引用 |
+| `npm run test:domain` | 领域逻辑及启动流程 |
+| `npm run test:runtime` | 调度与恢复、[退出与失效清理](../rust-frontend/tests/workspace-cleanup.mjs)、[查询与迟到响应隔离](../rust-frontend/tests/workspace-queries.mjs) |
+| `npm run test:http` / `npm run test:recovery` | HTTP 传输与工作台请求、断线后重订和目标失权 |
+| `npm run test:fe13` | 已构建的新版上执行 FE13 浏览器专项，按 `PLAYWRIGHT_BROWSER` 分别运行。 |
+| `npm run test:matrix` | 核对交互矩阵和验收工具的编号、断言与异步结果处理 |
+| `npm run test:baseline-ui` | 生成合成页面截图及指标，与[原视觉基线](progress/frontend-performance.md)对照。FE13.11 在 760×840 等待固定 8 像素间距时超时，报告不完整。保留此门禁，另用 [baseline-dock.test.mjs](../rust-frontend/tests/fe13/baseline-dock.test.mjs) 核对手机额外上移及键盘边界 |
 | `npm run test:session-list` | 会话控制模块、分页、排序、批量、交互状态及跨设备阅读冲突 |
 | `npm run test:operations` | 操作记录、人工核对、消息投递与审批异常 |
 | `npm run test:accessibility` | axe 自动检查和聚焦、遮挡、搜索、窄屏交互专项 |
@@ -191,10 +201,14 @@ npm run build
 | `RC_TIMELINE_HEAP=1 npm run test:timeline` | Chromium 对同一批 20 个会话做三轮切换，每轮回收垃圾后采样 JS 堆、DOM、监听器和订阅。短测用于识别明显回退 |
 | `RC_TIMELINE_FULL_HISTORY=1 node --test tests/workspace/history-window.mjs` | 合成 220 页、超过 35 MiB 的历史，验证收起后重读、阅读锚点、选择保护与切回原会话 |
 | `npm run test:assets` | 静态资源保留，核对生产构建的 KaTeX 字形表、公式 HTML 和 MathML 输出 |
-| `npm run test:browser` | 标签页、主题、项目反馈、注销及完整工作台 |
+| `npm run test:browser` | 标签页、主题、项目反馈、注销、完整工作台、平台差异及横屏 |
+| `npm run test:breakpoints` / `npm run test:rail-focus` / `npm run test:settings-accessibility` | 布局断点、侧栏焦点返回、设置面板与动态效果 |
+| `npm run test:workspace-resources` | 连接管理、用户管理和教程的资源加载 |
+| `npm run test:workspace-boundaries` | 面板失权、设置回包晚到、焦点移交及菜单与计划滑动取消。Chromium 使用 CDP 触控，其余两核使用受控 DOM 事件 |
+| `npm run test:workspace-stability` | 合成工作台切换与断线恢复。默认 60 秒，用 `RC_WORKSPACE_SOAK_SECONDS` 指定时长，传入 `-- --touch` 选择触控视口。Chromium 堆样本用于诊断，持续时间以实际输出为准 |
 | `npm run test:auth-baseline` / `test:interaction-performance` / `test:interaction-latency` | 固定网络、读取、几何与交互延迟基准 |
 
-要复核[单一服务工作台的界面变化](single-service-implementation.md#界面复验)，先在 `frontend/` 构建，再运行以下命令。测试使用合成会话，只有显式设置目录时才写截图。每次使用新建的临时目录，避免覆盖以前的证据。
+要复核[单一服务工作台的界面变化](single-service-implementation.md#界面复验)，先在 `rust-frontend/` 构建，再运行以下命令。测试使用合成会话，只有显式设置目录时才写截图。每次使用新建的临时目录，避免覆盖以前的证据。
 
 ```bash
 screenshots=$(mktemp -d)
@@ -214,7 +228,7 @@ PLAYWRIGHT_BROWSER=webkit npm run test:workspace:domains
 
 GitHub CI 中 `test:operations` 或 `test:workspace:domains` 失败时，先看运行摘要里的失败用例名和栈位置。需要完整上下文时下载本次运行的 `operations-<重试序号>` 或 `workspace-domains-<重试序号>` 附件，搜索 `not ok `。这两组 TAP 报告保留七天。
 
-用例清单见 [workspace-domains.mjs](../frontend/tests/workspace-domains.mjs)。入口按顺序导入测试模块，可直接运行单个文件，例如 `node --test tests/workspace/personal-sync.mjs`。覆盖会话目录与分页、消息与流式显示、设备与连接、偏好、审批、会话管理、目录浏览、账号、布局及无障碍等。每个用例通过 `withWorkspaceFixture` 创建独立回环静态服务、浏览器上下文和合成 HTTP/WSS 状态，退出释放资源。`loginWorkspace` 核对强制改密前不读取私有目录。独立短测试不替代完整回归。
+用例清单见 [workspace-domains.mjs](../rust-frontend/tests/workspace-domains.mjs)。入口按顺序导入测试模块，可直接运行单个文件，例如 `node --test tests/workspace/personal-sync.mjs`。覆盖会话目录与分页、消息与流式显示、设备与连接、偏好、审批、会话管理、目录浏览、账号、布局及无障碍等。每个用例通过 `withWorkspaceFixture` 创建独立回环静态服务、浏览器上下文和合成 HTTP/WSS 状态，退出释放资源。`loginWorkspace` 核对强制改密前不读取私有目录。独立短测试不替代完整回归。
 
 完整工作台有状态流程拆为 `tests/workspace/` 下的九个阶段：`session-list` → `shell` → `catalog-chat` → `preferences-commands` → `interactions-settings` → `lifecycle` → `recovery-markers` → `account-devices` → `registration`。各场景接收显式公共上下文；模拟状态通过同一夹具管理。原完整流程、操作次数、安全及未知结果核对断言继续按原顺序执行；如需定位阶段，可通过以下命令运行指定阶段及必要的前序阶段：
 
@@ -272,7 +286,7 @@ npm run quality:performance
 - `quality:types` 使用 Vue TypeScript 的两个未使用项检查选项，模板引用通过命名 `useTemplateRef` 或明确的绑定函数接入原焦点及滚动逻辑，不通过忽略诊断或关闭类型检查消除误报。
 - 工作台 Markdown 只允许显式 HTTP(S) 链接和尖括号链接。生产构建仅对 markdown-it 的 linkify-it 导入提供空构造器，省去禁用的裸网址匹配器。升级解析器或启用自动链接前须重新审查此构建规则。构建后分别以 `PLAYWRIGHT_BROWSER=chromium` 和 `PLAYWRIGHT_BROWSER=webkit` 执行 `node --test --test-name-pattern='chat: streaming Markdown' frontend/tests/workspace-domains.mjs`，核对流式和完成态的链接、图片、危险协议、复制和表格。
 - 生产构建在确认 highlight.js 中的 JavaScript 语法工厂与 TypeScript 依赖的工厂源码一致后复用这段代码，两种语言仍分别注册。升级依赖后如遇到构建校验失败，需重新核对两份语法实现。上述流式 Markdown 测试同时验证 JavaScript 字符串和 TypeScript 接口关键字高亮。
-- `quality:budget` 仅统计干净 dist。基础启动上限为 10,000 B，登录相关独立资源 gzip 合计 90,000 B、工作台 190,000 B、数学渲染 100,000 B，单个 JS 原始大小 507,000 B，干净构建合计 3,400,000 B。小于压缩门槛的文件按原始大小计。不要在包含旧版指纹的线上目录执行。
+- `quality:budget` 在干净 dist 中同时检查独立分块和完整依赖。基础启动上限为 10,000 B，登录相关独立资源 gzip 合计 90,000 B、工作台 190,000 B、含控制器的工作台 200,000 B、数学渲染 100,000 B，单个 JS 原始大小 507,000 B，干净构建合计 3,400,000 B。小于压缩门槛的文件按原始大小计。不要在包含旧版指纹的线上目录执行。
 - 浏览器页面的 JS/CSS 原始大小上限为 1,751,400 B，包含按需加载的流程图控件。绘图使用独立 Worker，原始上限为 155,000 B。预览控件与 Worker 合计 gzip 上限 68,000 B。计入 Worker 后全部 JS/CSS 原始上限为 1,895,400 B。剔除独立终端和图片查看器后的上限为 1,521,250 B。占用检查单独按需加载，原始上限 5,500 B，gzip 上限 2,900 B。 包含手机命令键盘的独立终端按需加载，原始上限 370,800 B，压缩传输上限 97,500 B。含消息与终端状态控制器的工作台合计压缩上限 200,000 B。
 - 子智能体、任务目标、工作计划共用按需加载模块，原始上限 41,500 B，压缩传输上限 14,900 B。菜单编辑器只在编辑或排序时加载，原始上限 10,500 B，压缩传输上限 4,900 B。输入区计时与模式切换单独计量，原始上限 8,000 B，压缩体积仍计入工作台 190,000 B 限额。更新步骤与账号设置由两个入口共用 `planControls` 按需模块，原始上限 11,000 B，压缩传输上限 5,250 B。「应用到原会话」的确认界面按需加载，原始上限 7,000 B，压缩传输上限 3,600 B。为等待状态、回执与按原 ID 查询预留 1,600 B。剔除任务进度、菜单编辑器、输入区计时与模式切换、计划设置与重新接入、终端和图片查看器后，原始大小上限 1,449,521 B。两项非终端预算都含移动侧栏手势的 650 B。详见[预算脚本](../frontend/scripts/check-build-budget.mjs)。
 - 构建后在 `frontend` 运行 `node --test --test-name-pattern="right swipe|scrolled menu" tests/workspace/task-progress.mjs tests/workspace/plan-mode.mjs`，检查菜单入口和直接入口、滑动中原菜单可见且不能点击、短滑取消、连续两次右滑、滚动位置、焦点以及编辑和待提交保护。
@@ -299,7 +313,7 @@ PYTHONPATH=backend .venv/bin/python -B scripts/soak-asgi.py --seconds 90 --fault
 PYTHONPATH=backend .venv/bin/python -B scripts/soak-asgi.py --seconds 300 --fault-interval 30 --restart-every 4 --slow-target-ms 250 --result .local/asgi-slow.json
 ```
 
-axe-core 使用 WCAG 2.0/2.1 A/AA 标签扫描登录、桌面列表、连接管理及桌面和移动聊天的 9 个场景，覆盖浮窗关闭、浅色与深色。另有 8 项[实际控件检查](../frontend/tests/workspace/accessible-controls.mjs)，覆盖方向键与空格选择、前台面板与审批浮窗的焦点隔离、独立终端与设置、额度弹窗的避让、截断消息的历史搜索、弹窗延迟加载、加载失败和窄屏手动扫描。任何明确违规导致失败。`incomplete` 单独报告，不计为通过，也不代表真机、屏幕阅读器或正式无障碍复核。
+[axe-core 扫描入口](../frontend/tests/workspace-accessibility.mjs)使用 WCAG 2.0/2.1 A/AA 标签，覆盖登录、桌面列表、连接管理、桌面与移动聊天、异步提问、手机导航抽屉、设置和会话菜单共 13 个场景。另有 8 项[实际控件检查](../frontend/tests/workspace/accessible-controls.mjs)，覆盖方向键与空格选择、前台面板与审批浮窗的焦点隔离、独立终端与设置、额度弹窗的避让、截断消息的历史搜索、弹窗延迟加载、加载失败和窄屏手动扫描。任何明确违规导致失败。`incomplete` 单独报告，不计为通过，也不代表真机、屏幕阅读器或正式无障碍复核。
 
 合成重启重新创建同一隔离数据库的应用、HTTP 路由及 WSS 连接，不复活已关闭运行时，不修改真实服务。检查短测 `complete=true`、`errors=[]` 且 `faults`、`runtimeRestarts`、`staleWrites`、`revocations` 均非零。还需单独核对事件有效样本和构建身份。长稳仍按[正式发布清单](release-checklist.md)执行。容器测试执行 Chromium 无障碍检查、操作回归、共享登录与终端验证和双页回执探针。故障注入及长稳单独执行。
 

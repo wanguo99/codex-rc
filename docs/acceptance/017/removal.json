@@ -1,0 +1,1066 @@
+{
+  "batch": "885c89fee5e7455da4dad41d611eb751",
+  "case": "between",
+  "fixture": "a66b6b6578e7819c67bbeb6959065b0cb040b1cf2791b96af0cf165ded1f8521",
+  "matrix": "d824ed203a5427e32e0fea3bcf1d3ce11e4834f2ad6c1be2f43b273834f7b809",
+  "profiles": [
+    {
+      "browser": "158.0.8127.18",
+      "checks": [
+        "INT.destination.original",
+        "INT.destination.picker",
+        "W16-230",
+        "W16-228",
+        "W16-229",
+        "INT.destination.first",
+        "INT.destination.receipt",
+        "INT.destination.draft",
+        "INT.destination.finish",
+        "FE3.account.scope"
+      ],
+      "client": {
+        "attempts": 1,
+        "case": "between",
+        "changedNotice": true,
+        "draft": true,
+        "exactReceipts": 1,
+        "group": "B",
+        "mismatch": false,
+        "removal": {
+          "atFirst": 1,
+          "draftAfterFile": true,
+          "draftAfterPhoto": true,
+          "edited": true,
+          "finished": true,
+          "percent": [
+            100,
+            100
+          ],
+          "photoRemoved": true,
+          "progressAfterFile": true,
+          "progressAfterPhoto": true,
+          "textRemains": true,
+          "textRemoved": true
+        },
+        "statuses": [
+          201
+        ],
+        "successNotice": false,
+        "transport": {
+          "held": 0,
+          "movedCatalog": 0,
+          "movedControl": 1,
+          "queuedEvents": 1,
+          "queuedReads": 0,
+          "released": 0,
+          "sameScope": true,
+          "sentSizes": [
+            15
+          ],
+          "sequence": [
+            "old",
+            "post",
+            "new"
+          ]
+        }
+      },
+      "engine": "chromium",
+      "exit": 0,
+      "group": "B",
+      "log": "3f36566e340bfea7a4405cf95481c5cf32ddce56f526d312c75ad28a78801ff8",
+      "passed": true,
+      "run": "20261231T045939Z-418a800e76af4ac18bf73b808b119773",
+      "storage": {
+        "answers": 0,
+        "case": "between",
+        "changed": 0,
+        "changedExact": 0,
+        "currentReads": 2,
+        "errors": 0,
+        "group": "B",
+        "interrupts": 0,
+        "original": 1,
+        "originalExact": 1,
+        "pendingReads": 1,
+        "previousReads": 1,
+        "resumes": 1,
+        "starts": 0,
+        "steers": 0,
+        "steps": 3,
+        "threadStarts": 0,
+        "verified": true
+      },
+      "view": "desktop"
+    },
+    {
+      "browser": "158.0.8127.18",
+      "checks": [
+        "INT.destination.original",
+        "INT.destination.picker",
+        "W16-230",
+        "W16-228",
+        "W16-229",
+        "INT.destination.first",
+        "INT.destination.receipt",
+        "INT.destination.draft",
+        "INT.destination.finish",
+        "FE3.account.scope"
+      ],
+      "client": {
+        "attempts": 1,
+        "case": "between",
+        "changedNotice": true,
+        "draft": true,
+        "exactReceipts": 1,
+        "group": "B",
+        "mismatch": false,
+        "removal": {
+          "atFirst": 1,
+          "draftAfterFile": true,
+          "draftAfterPhoto": true,
+          "edited": true,
+          "finished": true,
+          "percent": [
+            100,
+            100
+          ],
+          "photoRemoved": true,
+          "progressAfterFile": true,
+          "progressAfterPhoto": true,
+          "textRemains": true,
+          "textRemoved": true
+        },
+        "statuses": [
+          201
+        ],
+        "successNotice": false,
+        "transport": {
+          "held": 0,
+          "movedCatalog": 0,
+          "movedControl": 1,
+          "queuedEvents": 1,
+          "queuedReads": 0,
+          "released": 0,
+          "sameScope": true,
+          "sentSizes": [
+            15
+          ],
+          "sequence": [
+            "old",
+            "post",
+            "new"
+          ]
+        }
+      },
+      "engine": "chromium",
+      "exit": 0,
+      "group": "B",
+      "log": "aef5a0f22e0b2376f50a0a98dbd9863c9cc2eb43fe7d9f5577cd3292b4e5bd62",
+      "passed": true,
+      "run": "20261231T045939Z-418a800e76af4ac18bf73b808b119773",
+      "storage": {
+        "answers": 0,
+        "case": "between",
+        "changed": 0,
+        "changedExact": 0,
+        "currentReads": 2,
+        "errors": 0,
+        "group": "B",
+        "interrupts": 0,
+        "original": 1,
+        "originalExact": 1,
+        "pendingReads": 1,
+        "previousReads": 1,
+        "resumes": 1,
+        "starts": 0,
+        "steers": 0,
+        "steps": 3,
+        "threadStarts": 0,
+        "verified": true
+      },
+      "view": "touch"
+    },
+    {
+      "browser": "27.2",
+      "checks": [
+        "INT.destination.original",
+        "INT.destination.picker",
+        "W16-230",
+        "W16-228",
+        "W16-229",
+        "INT.destination.first",
+        "INT.destination.receipt",
+        "INT.destination.draft",
+        "INT.destination.finish",
+        "FE3.account.scope"
+      ],
+      "client": {
+        "attempts": 1,
+        "case": "between",
+        "changedNotice": true,
+        "draft": true,
+        "exactReceipts": 1,
+        "group": "B",
+        "mismatch": false,
+        "removal": {
+          "atFirst": 1,
+          "draftAfterFile": true,
+          "draftAfterPhoto": true,
+          "edited": true,
+          "finished": true,
+          "percent": [
+            100,
+            100
+          ],
+          "photoRemoved": true,
+          "progressAfterFile": true,
+          "progressAfterPhoto": true,
+          "textRemains": true,
+          "textRemoved": true
+        },
+        "statuses": [
+          201
+        ],
+        "successNotice": false,
+        "transport": {
+          "held": 0,
+          "movedCatalog": 0,
+          "movedControl": 1,
+          "queuedEvents": 1,
+          "queuedReads": 0,
+          "released": 0,
+          "sameScope": true,
+          "sentSizes": [
+            15
+          ],
+          "sequence": [
+            "old",
+            "post",
+            "new"
+          ]
+        }
+      },
+      "engine": "webkit",
+      "exit": 0,
+      "group": "B",
+      "log": "6998387722f85847004ce4da4197ebbdb36ba705476641219dea74e1f025e2d0",
+      "passed": true,
+      "run": "20261231T045939Z-418a800e76af4ac18bf73b808b119773",
+      "storage": {
+        "answers": 0,
+        "case": "between",
+        "changed": 0,
+        "changedExact": 0,
+        "currentReads": 2,
+        "errors": 0,
+        "group": "B",
+        "interrupts": 0,
+        "original": 1,
+        "originalExact": 1,
+        "pendingReads": 1,
+        "previousReads": 1,
+        "resumes": 1,
+        "starts": 0,
+        "steers": 0,
+        "steps": 3,
+        "threadStarts": 0,
+        "verified": true
+      },
+      "view": "desktop"
+    },
+    {
+      "browser": "27.2",
+      "checks": [
+        "INT.destination.original",
+        "INT.destination.picker",
+        "W16-230",
+        "W16-228",
+        "W16-229",
+        "INT.destination.first",
+        "INT.destination.receipt",
+        "INT.destination.draft",
+        "INT.destination.finish",
+        "FE3.account.scope"
+      ],
+      "client": {
+        "attempts": 1,
+        "case": "between",
+        "changedNotice": true,
+        "draft": true,
+        "exactReceipts": 1,
+        "group": "B",
+        "mismatch": false,
+        "removal": {
+          "atFirst": 1,
+          "draftAfterFile": true,
+          "draftAfterPhoto": true,
+          "edited": true,
+          "finished": true,
+          "percent": [
+            100,
+            100
+          ],
+          "photoRemoved": true,
+          "progressAfterFile": true,
+          "progressAfterPhoto": true,
+          "textRemains": true,
+          "textRemoved": true
+        },
+        "statuses": [
+          201
+        ],
+        "successNotice": false,
+        "transport": {
+          "held": 0,
+          "movedCatalog": 0,
+          "movedControl": 1,
+          "queuedEvents": 1,
+          "queuedReads": 0,
+          "released": 0,
+          "sameScope": true,
+          "sentSizes": [
+            15
+          ],
+          "sequence": [
+            "old",
+            "post",
+            "new"
+          ]
+        }
+      },
+      "engine": "webkit",
+      "exit": 0,
+      "group": "B",
+      "log": "3363883b98910546fc9336624ea6d55dbe1a98b2da4962c337e8a0d50e387561",
+      "passed": true,
+      "run": "20261231T045939Z-418a800e76af4ac18bf73b808b119773",
+      "storage": {
+        "answers": 0,
+        "case": "between",
+        "changed": 0,
+        "changedExact": 0,
+        "currentReads": 2,
+        "errors": 0,
+        "group": "B",
+        "interrupts": 0,
+        "original": 1,
+        "originalExact": 1,
+        "pendingReads": 1,
+        "previousReads": 1,
+        "resumes": 1,
+        "starts": 0,
+        "steers": 0,
+        "steps": 3,
+        "threadStarts": 0,
+        "verified": true
+      },
+      "view": "touch"
+    },
+    {
+      "browser": "159.0",
+      "checks": [
+        "INT.destination.original",
+        "INT.destination.picker",
+        "W16-230",
+        "W16-228",
+        "W16-229",
+        "INT.destination.first",
+        "INT.destination.receipt",
+        "INT.destination.draft",
+        "INT.destination.finish",
+        "FE3.account.scope"
+      ],
+      "client": {
+        "attempts": 1,
+        "case": "between",
+        "changedNotice": true,
+        "draft": true,
+        "exactReceipts": 1,
+        "group": "B",
+        "mismatch": false,
+        "removal": {
+          "atFirst": 1,
+          "draftAfterFile": true,
+          "draftAfterPhoto": true,
+          "edited": true,
+          "finished": true,
+          "percent": [
+            100,
+            100
+          ],
+          "photoRemoved": true,
+          "progressAfterFile": true,
+          "progressAfterPhoto": true,
+          "textRemains": true,
+          "textRemoved": true
+        },
+        "statuses": [
+          201
+        ],
+        "successNotice": false,
+        "transport": {
+          "held": 0,
+          "movedCatalog": 0,
+          "movedControl": 1,
+          "queuedEvents": 1,
+          "queuedReads": 0,
+          "released": 0,
+          "sameScope": true,
+          "sentSizes": [
+            15
+          ],
+          "sequence": [
+            "old",
+            "post",
+            "new"
+          ]
+        }
+      },
+      "engine": "firefox",
+      "exit": 0,
+      "group": "B",
+      "log": "3b958f4e42d9e8333ba1809d36c20e2a9088e5e615a4a011da06c80d03850459",
+      "passed": true,
+      "run": "20261231T045939Z-418a800e76af4ac18bf73b808b119773",
+      "storage": {
+        "answers": 0,
+        "case": "between",
+        "changed": 0,
+        "changedExact": 0,
+        "currentReads": 2,
+        "errors": 0,
+        "group": "B",
+        "interrupts": 0,
+        "original": 1,
+        "originalExact": 1,
+        "pendingReads": 1,
+        "previousReads": 1,
+        "resumes": 1,
+        "starts": 0,
+        "steers": 0,
+        "steps": 3,
+        "threadStarts": 0,
+        "verified": true
+      },
+      "view": "desktop"
+    },
+    {
+      "browser": "159.0",
+      "checks": [
+        "INT.destination.original",
+        "INT.destination.picker",
+        "W16-230",
+        "W16-228",
+        "W16-229",
+        "INT.destination.first",
+        "INT.destination.receipt",
+        "INT.destination.draft",
+        "INT.destination.finish",
+        "FE3.account.scope"
+      ],
+      "client": {
+        "attempts": 1,
+        "case": "between",
+        "changedNotice": true,
+        "draft": true,
+        "exactReceipts": 1,
+        "group": "B",
+        "mismatch": false,
+        "removal": {
+          "atFirst": 1,
+          "draftAfterFile": true,
+          "draftAfterPhoto": true,
+          "edited": true,
+          "finished": true,
+          "percent": [
+            100,
+            100
+          ],
+          "photoRemoved": true,
+          "progressAfterFile": true,
+          "progressAfterPhoto": true,
+          "textRemains": true,
+          "textRemoved": true
+        },
+        "statuses": [
+          201
+        ],
+        "successNotice": false,
+        "transport": {
+          "held": 0,
+          "movedCatalog": 0,
+          "movedControl": 1,
+          "queuedEvents": 1,
+          "queuedReads": 0,
+          "released": 0,
+          "sameScope": true,
+          "sentSizes": [
+            15
+          ],
+          "sequence": [
+            "old",
+            "post",
+            "new"
+          ]
+        }
+      },
+      "engine": "firefox",
+      "exit": 0,
+      "group": "B",
+      "log": "a385316385fabbe9079566cbf9889989105c1c5c272b03c7ee8b723616be98fe",
+      "passed": true,
+      "run": "20261231T045939Z-418a800e76af4ac18bf73b808b119773",
+      "storage": {
+        "answers": 0,
+        "case": "between",
+        "changed": 0,
+        "changedExact": 0,
+        "currentReads": 2,
+        "errors": 0,
+        "group": "B",
+        "interrupts": 0,
+        "original": 1,
+        "originalExact": 1,
+        "pendingReads": 1,
+        "previousReads": 1,
+        "resumes": 1,
+        "starts": 0,
+        "steers": 0,
+        "steps": 3,
+        "threadStarts": 0,
+        "verified": true
+      },
+      "view": "touch"
+    },
+    {
+      "browser": "158.0.8127.18",
+      "checks": [
+        "INT.destination.original",
+        "INT.destination.picker",
+        "W16-230",
+        "W16-228",
+        "W16-229",
+        "INT.destination.first",
+        "INT.destination.receipt",
+        "INT.destination.draft",
+        "INT.destination.finish",
+        "FE3.account.scope"
+      ],
+      "client": {
+        "attempts": 1,
+        "case": "between",
+        "changedNotice": true,
+        "draft": true,
+        "exactReceipts": 1,
+        "group": "D",
+        "mismatch": false,
+        "removal": {
+          "atFirst": 1,
+          "draftAfterFile": true,
+          "draftAfterPhoto": true,
+          "edited": true,
+          "finished": true,
+          "percent": [
+            100,
+            100
+          ],
+          "photoRemoved": true,
+          "progressAfterFile": true,
+          "progressAfterPhoto": true,
+          "textRemains": true,
+          "textRemoved": true
+        },
+        "statuses": [
+          201
+        ],
+        "successNotice": false,
+        "transport": {
+          "held": 0,
+          "movedCatalog": 0,
+          "movedControl": 1,
+          "queuedEvents": 1,
+          "queuedReads": 0,
+          "released": 0,
+          "sameScope": true,
+          "sentSizes": [
+            15
+          ],
+          "sequence": [
+            "old",
+            "old",
+            "post",
+            "new"
+          ]
+        }
+      },
+      "engine": "chromium",
+      "exit": 0,
+      "group": "D",
+      "log": "dec93024c45694c74719f77d9ba53d92bee7c03a5b0b25efdde543d2f8078cf1",
+      "passed": true,
+      "run": "20261231T050632Z-d8898897496f450b983cf728c606c8ad",
+      "storage": {
+        "answers": 0,
+        "case": "between",
+        "changed": 0,
+        "changedExact": 0,
+        "currentReads": 2,
+        "errors": 0,
+        "group": "D",
+        "interrupts": 0,
+        "original": 1,
+        "originalExact": 1,
+        "pendingReads": 2,
+        "previousReads": 1,
+        "resumes": 1,
+        "starts": 0,
+        "steers": 0,
+        "steps": 3,
+        "threadStarts": 0,
+        "verified": true
+      },
+      "view": "desktop"
+    },
+    {
+      "browser": "158.0.8127.18",
+      "checks": [
+        "INT.destination.original",
+        "INT.destination.picker",
+        "W16-230",
+        "W16-228",
+        "W16-229",
+        "INT.destination.first",
+        "INT.destination.receipt",
+        "INT.destination.draft",
+        "INT.destination.finish",
+        "FE3.account.scope"
+      ],
+      "client": {
+        "attempts": 1,
+        "case": "between",
+        "changedNotice": true,
+        "draft": true,
+        "exactReceipts": 1,
+        "group": "D",
+        "mismatch": false,
+        "removal": {
+          "atFirst": 1,
+          "draftAfterFile": true,
+          "draftAfterPhoto": true,
+          "edited": true,
+          "finished": true,
+          "percent": [
+            100,
+            100
+          ],
+          "photoRemoved": true,
+          "progressAfterFile": true,
+          "progressAfterPhoto": true,
+          "textRemains": true,
+          "textRemoved": true
+        },
+        "statuses": [
+          201
+        ],
+        "successNotice": false,
+        "transport": {
+          "held": 0,
+          "movedCatalog": 0,
+          "movedControl": 1,
+          "queuedEvents": 1,
+          "queuedReads": 0,
+          "released": 0,
+          "sameScope": true,
+          "sentSizes": [
+            15
+          ],
+          "sequence": [
+            "old",
+            "post",
+            "new"
+          ]
+        }
+      },
+      "engine": "chromium",
+      "exit": 0,
+      "group": "D",
+      "log": "677830433b2519c6b539265e3f3954629aa876129d1428d452593390417d6188",
+      "passed": true,
+      "run": "20261231T050632Z-d8898897496f450b983cf728c606c8ad",
+      "storage": {
+        "answers": 0,
+        "case": "between",
+        "changed": 0,
+        "changedExact": 0,
+        "currentReads": 2,
+        "errors": 0,
+        "group": "D",
+        "interrupts": 0,
+        "original": 1,
+        "originalExact": 1,
+        "pendingReads": 2,
+        "previousReads": 1,
+        "resumes": 1,
+        "starts": 0,
+        "steers": 0,
+        "steps": 3,
+        "threadStarts": 0,
+        "verified": true
+      },
+      "view": "touch"
+    },
+    {
+      "browser": "27.2",
+      "checks": [
+        "INT.destination.original",
+        "INT.destination.picker",
+        "W16-230",
+        "W16-228",
+        "W16-229",
+        "INT.destination.first",
+        "INT.destination.receipt",
+        "INT.destination.draft",
+        "INT.destination.finish",
+        "FE3.account.scope"
+      ],
+      "client": {
+        "attempts": 1,
+        "case": "between",
+        "changedNotice": true,
+        "draft": true,
+        "exactReceipts": 1,
+        "group": "D",
+        "mismatch": false,
+        "removal": {
+          "atFirst": 1,
+          "draftAfterFile": true,
+          "draftAfterPhoto": true,
+          "edited": true,
+          "finished": true,
+          "percent": [
+            100,
+            100
+          ],
+          "photoRemoved": true,
+          "progressAfterFile": true,
+          "progressAfterPhoto": true,
+          "textRemains": true,
+          "textRemoved": true
+        },
+        "statuses": [
+          201
+        ],
+        "successNotice": false,
+        "transport": {
+          "held": 0,
+          "movedCatalog": 0,
+          "movedControl": 1,
+          "queuedEvents": 1,
+          "queuedReads": 0,
+          "released": 0,
+          "sameScope": true,
+          "sentSizes": [
+            15
+          ],
+          "sequence": [
+            "old",
+            "post",
+            "new"
+          ]
+        }
+      },
+      "engine": "webkit",
+      "exit": 0,
+      "group": "D",
+      "log": "04ec4da3c18883c397b9673ded62ffdc9fabb45047406750065d45f090ea914d",
+      "passed": true,
+      "run": "20261231T050632Z-d8898897496f450b983cf728c606c8ad",
+      "storage": {
+        "answers": 0,
+        "case": "between",
+        "changed": 0,
+        "changedExact": 0,
+        "currentReads": 2,
+        "errors": 0,
+        "group": "D",
+        "interrupts": 0,
+        "original": 1,
+        "originalExact": 1,
+        "pendingReads": 2,
+        "previousReads": 1,
+        "resumes": 1,
+        "starts": 0,
+        "steers": 0,
+        "steps": 3,
+        "threadStarts": 0,
+        "verified": true
+      },
+      "view": "desktop"
+    },
+    {
+      "browser": "27.2",
+      "checks": [
+        "INT.destination.original",
+        "INT.destination.picker",
+        "W16-230",
+        "W16-228",
+        "W16-229",
+        "INT.destination.first",
+        "INT.destination.receipt",
+        "INT.destination.draft",
+        "INT.destination.finish",
+        "FE3.account.scope"
+      ],
+      "client": {
+        "attempts": 1,
+        "case": "between",
+        "changedNotice": true,
+        "draft": true,
+        "exactReceipts": 1,
+        "group": "D",
+        "mismatch": false,
+        "removal": {
+          "atFirst": 1,
+          "draftAfterFile": true,
+          "draftAfterPhoto": true,
+          "edited": true,
+          "finished": true,
+          "percent": [
+            100,
+            100
+          ],
+          "photoRemoved": true,
+          "progressAfterFile": true,
+          "progressAfterPhoto": true,
+          "textRemains": true,
+          "textRemoved": true
+        },
+        "statuses": [
+          201
+        ],
+        "successNotice": false,
+        "transport": {
+          "held": 0,
+          "movedCatalog": 0,
+          "movedControl": 1,
+          "queuedEvents": 1,
+          "queuedReads": 0,
+          "released": 0,
+          "sameScope": true,
+          "sentSizes": [
+            15
+          ],
+          "sequence": [
+            "old",
+            "post",
+            "new"
+          ]
+        }
+      },
+      "engine": "webkit",
+      "exit": 0,
+      "group": "D",
+      "log": "682fbb2591b75a02fc06dc48c594af3b23b89b69a9c272db11333c01d44e8024",
+      "passed": true,
+      "run": "20261231T050632Z-d8898897496f450b983cf728c606c8ad",
+      "storage": {
+        "answers": 0,
+        "case": "between",
+        "changed": 0,
+        "changedExact": 0,
+        "currentReads": 2,
+        "errors": 0,
+        "group": "D",
+        "interrupts": 0,
+        "original": 1,
+        "originalExact": 1,
+        "pendingReads": 2,
+        "previousReads": 1,
+        "resumes": 1,
+        "starts": 0,
+        "steers": 0,
+        "steps": 3,
+        "threadStarts": 0,
+        "verified": true
+      },
+      "view": "touch"
+    },
+    {
+      "browser": "159.0",
+      "checks": [
+        "INT.destination.original",
+        "INT.destination.picker",
+        "W16-230",
+        "W16-228",
+        "W16-229",
+        "INT.destination.first",
+        "INT.destination.receipt",
+        "INT.destination.draft",
+        "INT.destination.finish",
+        "FE3.account.scope"
+      ],
+      "client": {
+        "attempts": 1,
+        "case": "between",
+        "changedNotice": true,
+        "draft": true,
+        "exactReceipts": 1,
+        "group": "D",
+        "mismatch": false,
+        "removal": {
+          "atFirst": 1,
+          "draftAfterFile": true,
+          "draftAfterPhoto": true,
+          "edited": true,
+          "finished": true,
+          "percent": [
+            100,
+            100
+          ],
+          "photoRemoved": true,
+          "progressAfterFile": true,
+          "progressAfterPhoto": true,
+          "textRemains": true,
+          "textRemoved": true
+        },
+        "statuses": [
+          201
+        ],
+        "successNotice": false,
+        "transport": {
+          "held": 0,
+          "movedCatalog": 0,
+          "movedControl": 1,
+          "queuedEvents": 0,
+          "queuedReads": 0,
+          "released": 0,
+          "sameScope": true,
+          "sentSizes": [
+            15
+          ],
+          "sequence": [
+            "old",
+            "post",
+            "new"
+          ]
+        }
+      },
+      "engine": "firefox",
+      "exit": 0,
+      "group": "D",
+      "log": "616e4b840cbb45434da3d765a2a85cb3c46b2905aa0d2714c84f6f6b452ae992",
+      "passed": true,
+      "run": "20261231T050632Z-d8898897496f450b983cf728c606c8ad",
+      "storage": {
+        "answers": 0,
+        "case": "between",
+        "changed": 0,
+        "changedExact": 0,
+        "currentReads": 2,
+        "errors": 0,
+        "group": "D",
+        "interrupts": 0,
+        "original": 1,
+        "originalExact": 1,
+        "pendingReads": 1,
+        "previousReads": 1,
+        "resumes": 1,
+        "starts": 0,
+        "steers": 0,
+        "steps": 3,
+        "threadStarts": 0,
+        "verified": true
+      },
+      "view": "desktop"
+    },
+    {
+      "browser": "159.0",
+      "checks": [
+        "INT.destination.original",
+        "INT.destination.picker",
+        "W16-230",
+        "W16-228",
+        "W16-229",
+        "INT.destination.first",
+        "INT.destination.receipt",
+        "INT.destination.draft",
+        "INT.destination.finish",
+        "FE3.account.scope"
+      ],
+      "client": {
+        "attempts": 1,
+        "case": "between",
+        "changedNotice": true,
+        "draft": true,
+        "exactReceipts": 1,
+        "group": "D",
+        "mismatch": false,
+        "removal": {
+          "atFirst": 1,
+          "draftAfterFile": true,
+          "draftAfterPhoto": true,
+          "edited": true,
+          "finished": true,
+          "percent": [
+            100,
+            100
+          ],
+          "photoRemoved": true,
+          "progressAfterFile": true,
+          "progressAfterPhoto": true,
+          "textRemains": true,
+          "textRemoved": true
+        },
+        "statuses": [
+          201
+        ],
+        "successNotice": false,
+        "transport": {
+          "held": 0,
+          "movedCatalog": 0,
+          "movedControl": 1,
+          "queuedEvents": 1,
+          "queuedReads": 0,
+          "released": 0,
+          "sameScope": true,
+          "sentSizes": [
+            15
+          ],
+          "sequence": [
+            "old",
+            "post",
+            "new"
+          ]
+        }
+      },
+      "engine": "firefox",
+      "exit": 0,
+      "group": "D",
+      "log": "5f89ee88850589b6e3c41ef4e2ea5b9931848dfe0844386f97cf40e20d6dfc11",
+      "passed": true,
+      "run": "20261231T050632Z-d8898897496f450b983cf728c606c8ad",
+      "storage": {
+        "answers": 0,
+        "case": "between",
+        "changed": 0,
+        "changedExact": 0,
+        "currentReads": 2,
+        "errors": 0,
+        "group": "D",
+        "interrupts": 0,
+        "original": 1,
+        "originalExact": 1,
+        "pendingReads": 2,
+        "previousReads": 1,
+        "resumes": 1,
+        "starts": 0,
+        "steers": 0,
+        "steps": 3,
+        "threadStarts": 0,
+        "verified": true
+      },
+      "view": "touch"
+    }
+  ],
+  "scope": "first-201-held-before-onload"
+}

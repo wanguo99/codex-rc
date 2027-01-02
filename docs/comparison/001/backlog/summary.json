@@ -1,0 +1,377 @@
+{
+  "backend": "dc3b2d55a05ae1e7d5e245beead5f465daf20618",
+  "batch": "82df2e9cf94b42e9a5402b0995879a91",
+  "inputs": {
+    "docs/acceptance/001/direct.json": "1cb17483cf5b286a918161735abd631c896861a1a5fbcdbca39ec9762e35e3cb",
+    "docs/acceptance/001/engineering-A.json": "3d580e46f092bd425753007b70ed5d00e21135cea104c79e05724f96f91c025d",
+    "docs/acceptance/001/engineering-B.json": "5c315e4df8225d2409be5de4db1257b0368153314aae14597b3dbde5fb20762e",
+    "docs/acceptance/001/engineering-C.json": "32c0f24412150eb43a784eedc20efa5c9570a1f95396e12ef21267b8ef288034",
+    "docs/acceptance/001/engineering-D.json": "884037c5f64338b12f2511cd4a157c38e9c8c13e0b4eb7a5c91f8ce107511081",
+    "docs/acceptance/001/load.json": "3dfd163a87cd1078e3c62846d0b145d3dfbf0c76b43b9bd1327241f1d63a5457",
+    "docs/acceptance/001/local-helpers.json": "b5ec1eabaf23f9f70a80a90d2fa2ff365d7dfeced3c7c988acc0ad2784959b91",
+    "docs/acceptance/001/matrix.json": "50e85cde47bae57445075ea3f1a9763d4107434e02317da89fbd39ebadf30156",
+    "docs/acceptance/001/native.json": "199dcd77f6532b2e9f54c2973cf964f31075161c87a933d3fe14843cb7ad90a4",
+    "docs/acceptance/001/original-package.json": "715cee4a34a2fa33ee9f3cf8f58ca0e8b37540ac7194d5ae4a93ca599b533c49",
+    "docs/acceptance/001/personal.json": "464222ee72693638e0dcc6ef568f59e56aca1e3c02dcfd78d8b902807f555b88",
+    "docs/acceptance/001/quality.json": "c52d72c7ffeede98252244299ed0b3bac24143e164741ab12c6f73d45950c93c",
+    "docs/acceptance/001/recovery-AC.json": "da5da3a86b404024c0a1cc87eeef06ffa44b47e1bbff7f9707de5c70208aeb7b",
+    "docs/acceptance/001/recovery-BD.json": "a5f9f821f44e55632e0a0688bebdb8ebed7cfcfd1b78ab3dd9cb1f74ae2d2fe7",
+    "docs/acceptance/001/service-C.json": "a8cd948ccc9fa89573e9cba7b0676ff4dd58dcccfc8b61629b538d70035b6be1",
+    "docs/acceptance/001/service-D.json": "dc283829c06c836b5ed03f6973cc231a034aac91a9e104f8231236ec701f4d34",
+    "docs/comparison/001/backlog/review.tsv": "75127ed294f8bdac7ac05dcd086f9f70c9fb8add0a0fc2b0893c3d2b68818be8",
+    "docs/comparison/001/features.tsv": "fb474d73be760f6fbe29aa63259659f224175d9ca4cffc63cf320094e1f597e3",
+    "docs/comparison/001/legacy.md": "519e1bf3fd550fb04713d7901e478825168403aabcc950642a0f8a9d60558bf5",
+    "docs/comparison/001/nonweb/features.tsv": "0fc7e69eb3922f05a887ee0295fc97e9e0d59cba2a1b880dc190be4cc851e08d",
+    "docs/comparison/001/nonweb/review.tsv": "c909af7fa635edd9634df981a6a89280b110f6f537dbf5452471c183cbaba583",
+    "docs/comparison/001/nonweb/rust.tsv": "2fb205d5cd7946b9f9548b43eb06340fe4398bdf8c5dd65d62b4d859696f3147",
+    "docs/comparison/001/nonweb/suites.tsv": "c72dca5a916fb0a859bd2f5b1b9f5fd8a9de9738c952a02a40a3e92f4658cbdc",
+    "docs/comparison/001/nonweb/summary.json": "5a5489e037b92d1e4f60a23ab896c4730a003c5bff3deb9308d07579974d4237",
+    "docs/comparison/001/units/python.tsv": "fb4f6a4fd59a62d25584f373f0011010b3415fe622f42e25f020249ca8284201",
+    "docs/comparison/001/versions/extra/gap-links.tsv": "45213bc3e02006c3211e55baa780d8887e60cb3b318d24b4ab50926dec608e2c",
+    "docs/comparison/001/versions/interactions.tsv": "c505e211116038d9c0ea14734435f210458e5c63ce71393fd0da2fbb3e549bba",
+    "docs/comparison/001/versions/summary.json": "4bd2b37a3057c6a8ad0521fe4a20a1051e219aaaa1cb2f2aa61f485634112541"
+  },
+  "pending": 113,
+  "previousBackend": "6b5b15e3eadf78f50d22db33193b9fa8803dc87f",
+  "previousFrontend": "013b64c14359afa1ff67cc3f2345e66a95a7ade4",
+  "queue": {
+    "占位实现": 13,
+    "已实现": 829,
+    "未实现": 79,
+    "部分实现": 21
+  },
+  "service": {
+    "batch": {
+      "已实现": 92,
+      "部分实现": 5
+    },
+    "cargo": 39,
+    "evidence": {
+      "仅参考工程": 7,
+      "未测试": 1,
+      "未测长稳": 1,
+      "未通过": 1,
+      "环境受限": 5,
+      "部分验证": 82
+    },
+    "existingReviews": 18,
+    "features": 97,
+    "groups": {
+      "C": {
+        "attempted": 234,
+        "binarySha256": "86f6adb8d5d0d0f9b31f8a9d9da67ba6f63ce47a26f3f6a3e7ffc9140c581d13",
+        "firstFailures": {
+          "appearance_browser": {
+            "features": [],
+            "history": [
+              {
+                "exit": 1,
+                "mode": "initial"
+              },
+              {
+                "exit": 1,
+                "mode": "repeat"
+              },
+              {
+                "exit": 0,
+                "mode": "adapted",
+                "samples": 20
+              }
+            ]
+          },
+          "history_warm": {
+            "features": [],
+            "history": [
+              {
+                "exit": 1,
+                "mode": "initial"
+              },
+              {
+                "exit": 0,
+                "mode": "repeat",
+                "samples": 22
+              }
+            ]
+          },
+          "http": {
+            "features": [],
+            "history": [
+              {
+                "exit": 1,
+                "mode": "initial"
+              },
+              {
+                "exit": 1,
+                "mode": "repeat"
+              },
+              {
+                "exit": 0,
+                "mode": "adapted",
+                "samples": 0
+              }
+            ]
+          },
+          "order_seen": {
+            "features": [],
+            "history": [
+              {
+                "exit": 1,
+                "mode": "initial"
+              },
+              {
+                "exit": 0,
+                "mode": "adapted",
+                "samples": 24
+              }
+            ]
+          },
+          "package_info": {
+            "features": [
+              "F24-058",
+              "F24-097"
+            ],
+            "history": [
+              {
+                "exit": 1,
+                "mode": "initial"
+              },
+              {
+                "exit": 0,
+                "mode": "adapted",
+                "samples": 0
+              }
+            ]
+          },
+          "platform_package": {
+            "features": [
+              "F24-111"
+            ],
+            "history": [
+              {
+                "exit": 1,
+                "mode": "initial"
+              },
+              {
+                "exit": 1,
+                "mode": "repeat"
+              },
+              {
+                "exit": 0,
+                "mode": "adapted",
+                "samples": 0
+              }
+            ]
+          },
+          "service_exit": {
+            "features": [],
+            "history": [
+              {
+                "exit": 1,
+                "mode": "initial"
+              },
+              {
+                "exit": 0,
+                "mode": "repeat",
+                "samples": 0
+              }
+            ]
+          },
+          "shutdown": {
+            "features": [],
+            "history": [
+              {
+                "exit": 1,
+                "mode": "initial"
+              },
+              {
+                "exit": 0,
+                "mode": "repeat",
+                "samples": 22
+              }
+            ]
+          },
+          "update_binding": {
+            "features": [],
+            "history": [
+              {
+                "exit": 1,
+                "mode": "initial"
+              },
+              {
+                "exit": 0,
+                "mode": "repeat",
+                "samples": 0
+              }
+            ]
+          },
+          "update_flows": {
+            "features": [],
+            "history": [
+              {
+                "exit": 1,
+                "mode": "initial"
+              },
+              {
+                "exit": 0,
+                "mode": "repeat",
+                "samples": 0
+              }
+            ]
+          },
+          "update_polling": {
+            "features": [
+              "F24-132"
+            ],
+            "history": [
+              {
+                "exit": 1,
+                "mode": "initial"
+              },
+              {
+                "exit": 0,
+                "mode": "repeat",
+                "samples": 0
+              }
+            ]
+          }
+        },
+        "initialSuccesses": 223,
+        "remainingFailures": [],
+        "run": "20261229T181531Z-89a02b78da6a49639a31097d26c44629"
+      },
+      "D": {
+        "attempted": 234,
+        "binarySha256": "3cd7e1b7dbdfaccf6663cd26d0828d6a1cfdba50cd1045c4635fb30ef53115eb",
+        "firstFailures": {
+          "appearance_browser": {
+            "features": [],
+            "history": [
+              {
+                "exit": 1,
+                "mode": "initial"
+              },
+              {
+                "exit": 1,
+                "mode": "repeat"
+              },
+              {
+                "exit": 0,
+                "mode": "adapted",
+                "samples": 20
+              }
+            ]
+          },
+          "late": {
+            "features": [],
+            "history": [
+              {
+                "exit": 1,
+                "mode": "initial"
+              },
+              {
+                "exit": 0,
+                "mode": "repeat",
+                "samples": 12
+              }
+            ]
+          },
+          "package_info": {
+            "features": [
+              "F24-058",
+              "F24-097"
+            ],
+            "history": [
+              {
+                "exit": 1,
+                "mode": "initial"
+              },
+              {
+                "exit": 0,
+                "mode": "adapted",
+                "samples": 0
+              }
+            ]
+          },
+          "platform_package": {
+            "features": [
+              "F24-111"
+            ],
+            "history": [
+              {
+                "exit": 1,
+                "mode": "initial"
+              },
+              {
+                "exit": 0,
+                "mode": "adapted",
+                "samples": 0
+              }
+            ]
+          }
+        },
+        "initialSuccesses": 230,
+        "remainingFailures": [],
+        "run": "20261229T182048Z-9a3652dd891d40bf99f530b56678ff5f"
+      }
+    },
+    "ledgerLinks": 47,
+    "previous": {
+      "占位实现": 1,
+      "未实现": 79,
+      "部分实现": 17
+    },
+    "reviewedLinks": 62,
+    "suites": [
+      "backup_keys",
+      "legacy_auth",
+      "managed_updates",
+      "monitor_report",
+      "online_backup",
+      "package_info",
+      "platform_package",
+      "portable_updates",
+      "prepare_upgrade",
+      "public_assets",
+      "python_import",
+      "restore_cleanup",
+      "restore_race",
+      "restore_reconciliation",
+      "runtime_metrics",
+      "stage_restore",
+      "transfer",
+      "update_jobs",
+      "update_polling",
+      "upgrade_cli",
+      "upgrade_rehearsal",
+      "v2_contract",
+      "vault_restart",
+      "vault_rotation",
+      "web_rotation"
+    ]
+  },
+  "snapshot": "339b9676386198d522acbab4985120d489947ff9",
+  "versions": {
+    "additional": {
+      "已验证通过": 5,
+      "部分验证": 2
+    },
+    "batch": {
+      "已实现": 16
+    },
+    "batchInteractions": {
+      "主路径": 51,
+      "局部": 43,
+      "缺口": 26
+    },
+    "browserSupplement": 26,
+    "features": 16,
+    "previous": {
+      "占位实现": 12,
+      "部分实现": 4
+    },
+    "priorInteractions": {
+      "已验证通过": 53,
+      "部分验证": 60
+    }
+  }
+}

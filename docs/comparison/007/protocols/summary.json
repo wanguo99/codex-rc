@@ -1,0 +1,136 @@
+{
+  "batch": "0758f07e88b04e8ab9c79280b0d73ac0",
+  "counts": {
+    "extras": {
+      "C": [
+        "firefox",
+        "firefox-synthetic-paste",
+        "webkit"
+      ],
+      "D": [
+        "firefox",
+        "firefox-synthetic-paste",
+        "webkit",
+        "webkit-close-1",
+        "webkit-close-2",
+        "webkit-repeat"
+      ]
+    },
+    "http": {
+      "A": {
+        "未通过": 2,
+        "部分验证": 112
+      },
+      "B": {
+        "未通过": 2,
+        "部分验证": 112
+      },
+      "C": {
+        "未通过": 5,
+        "部分验证": 109
+      },
+      "D": {
+        "未通过": 5,
+        "部分验证": 109
+      }
+    },
+    "service": {
+      "C": {
+        "adaptedPasses": 2,
+        "both": 114,
+        "initialFailures": 3,
+        "noHttpSamples": 32,
+        "remainingFailures": 0
+      },
+      "D": {
+        "adaptedPasses": 2,
+        "both": 114,
+        "initialFailures": 4,
+        "noHttpSamples": 32,
+        "remainingFailures": 0
+      }
+    },
+    "websocket": {
+      "A": {
+        "仅模拟": 10,
+        "部分验证": 56
+      },
+      "B": {
+        "仅模拟": 1,
+        "未测试": 9,
+        "部分验证": 56
+      },
+      "C": {
+        "未测试": 10,
+        "未通过": 1,
+        "部分验证": 55
+      },
+      "D": {
+        "未测试": 10,
+        "未通过": 3,
+        "部分验证": 53
+      }
+    }
+  },
+  "groups": {
+    "A": "20261229T234418Z-58cb36753e4c4517ac38540a070f7031",
+    "B": "20261229T234648Z-52cc61914f8f46bc986d813b52c5313d",
+    "C": "20261229T234928Z-96a3b95cd9284f9bab1189fef473454b",
+    "D": "20261229T235406Z-cf15a0c5f4fe4fcca5ffb26fd86a6019"
+  },
+  "inputs": {
+    "docs/acceptance/001/matrix.json": "50e85cde47bae57445075ea3f1a9763d4107434e02317da89fbd39ebadf30156",
+    "docs/acceptance/001/versions.json": "370120c63fb961f0f02b0ad159c4bf64fd0b1af43ea4765de411a61df2d24a51",
+    "docs/acceptance/007/batch-integrity.json": "14d6ac70ffacdfed80f9771b9a0b23da59373267b0cf831017909336ea38485a",
+    "docs/acceptance/007/catalog-version.json": "77a6e1b05711fd5c04d7b39e21cffc0f88185a33b5a6db5735ad2fedcca01127",
+    "docs/acceptance/007/channels-C.json": "777e017c5ad234545c0e29d0c0296751b2cabc9cecc8ca9231294365a3b799f4",
+    "docs/acceptance/007/channels-D.json": "0d09731cf954ecf8c7c42d525ac66a06f15c90c2597a32b0b8f68221b87e8241",
+    "docs/acceptance/007/cycles-repeat.jsonl": "49e11c1ffa8174addd0d914bc8dfe4ddafce23e8b7d961d1d5695497002d77f7",
+    "docs/acceptance/007/cycles.jsonl": "160cf4aa5b00649296142f3b894c173b5d45de428b5ab44c2dcaa9f5566084d2",
+    "docs/acceptance/007/delivery-switch.json": "95c10df460f7a7b7087f09525b899fe06c51c81a6fc36630639a28415a4deded",
+    "docs/acceptance/007/lifecycle.jsonl": "2ab2518333015b03d6bd3133404e22f8fb81c4f5568178819b4711bfc2106d33",
+    "docs/acceptance/007/matrix.json": "59ca50adfe042d10b999dbb90702586a1a637bbe538f25843c8865e282e9c448",
+    "docs/acceptance/007/message-states.json": "4386f0b98c0d7147ca5a00cb72739318201844000bb39e8cc4bf2b5547f3f881",
+    "docs/acceptance/007/models.json": "80b2940c74a3a00d8739db0c6b0dd37004a61b506d5acbcd7befc036d6454a4f",
+    "docs/acceptance/007/plan-apply.json": "4c66c0c432225390036b6820d18c945e22994b964cad8270142e3270c89e18eb",
+    "docs/acceptance/007/preference-retention.json": "deb458a3f59188c4cd8f84c9d38eee2bd6d27e174d4c5cfd90f284b23005e79f",
+    "docs/acceptance/007/priority.jsonl": "434eddb8c12e0fe390f7eefb10b754f6180ecf88858b13e38d05a33d7ae1d404",
+    "docs/acceptance/007/restore-triggers.json": "d87ed3479b74b314d2211fdb6fc1d4f96064c61c96f2f298124d7545843c3caa",
+    "docs/acceptance/007/service-C.json": "e35b0e2c92cce30df04c65a8181d8a551ae627d30f8552f08d37e0e4e74bbebe",
+    "docs/acceptance/007/service-D.json": "74e03f13397d1d42d82d73f15433dd46d313ca0addf226583f8da3d7d5f05262",
+    "docs/acceptance/007/terminal-states.json": "fbc424113961ff1cb39e297b3c513e67360243a129e91ee3b2d56cd16813376e",
+    "docs/acceptance/007/upload-switch-repeat.json": "801ef44fb6a3d89592a1c0f7ed720162258e9031a684b561b9eabd27bb164797",
+    "docs/acceptance/007/upload-switch.json": "21b51df2d8e610638916c43df412e8836581293ead8e81b6758dc6fc4b96089a",
+    "docs/acceptance/007/versions.json": "7602e70a7dd2149618a197e5f8a2790a9405abb5701885386b9ea8c0ec209e10",
+    "docs/comparison/001/operations.tsv": "0dfc9642066725736e4dbebe3dde23fcf166b2d5c45a6bbda92c4db807cd4357",
+    "docs/comparison/001/websocket.tsv": "414af1cafaf1a8e3d3b311a68295c92c1b2c00fd44f2eeb09b0a9bde9fa61267",
+    "docs/comparison/007/ledger/counts.json": "9355794eadc72383bda3745fb03f8a9ff9b17efbc218c9843cf51fda372ab437",
+    "integration/batches/007.json": "09f7899d6f03b8d8f178e48f86c925a46319b5b5eac2c0c22676af3a94c40bce",
+    "integration/protocols.py": "a5e00faf7242edb4d85fb56d8d6d55e7c91ce4c968ef13657581381edfed6bba"
+  },
+  "missing": [],
+  "pins": {
+    "feature/rust-rc-backend": "cae2643a52434faa51f41bb3566dc2fc7e86dab3",
+    "feature/rust-rc-frontend": "b302558d2a668e7209625077e6f33e460dc6140b",
+    "feature/rust-rc-integration": "cae67a44a2238d12250091ce47b6742708e9ff64",
+    "main": "315a1e8b986f4692015035fe19a591ed0c86f46a"
+  },
+  "tables": {
+    "channels.tsv": {
+      "rows": 47,
+      "sha256": "ba1e0bfd22301238eb336d080abd8a5854b8eebe9bc0cad33b8913984d003aae"
+    },
+    "http-samples.tsv": {
+      "rows": 10876,
+      "sha256": "1b0811ac9f0c8248400850afec7838571577bea3ac29e217ec68855b550a5026"
+    },
+    "http.tsv": {
+      "rows": 114,
+      "sha256": "d641ee4293d0bf049468280402ccebff8177a0dd995d3c7d8921510c1eb790ed"
+    },
+    "websocket.tsv": {
+      "rows": 66,
+      "sha256": "81efaba1c07151f2ccbbdc3959c6b1b21b141b12ca7a48c28c17e6685060f7da"
+    }
+  }
+}

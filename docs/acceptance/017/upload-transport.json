@@ -1,0 +1,980 @@
+{
+  "observed": {
+    "A-chromium-desktop": {
+      "assets": true,
+      "browser": "158.0.8127.18",
+      "case": null,
+      "checks": [
+        "INT.uploadSwitch.original",
+        "INT.uploadSwitch.held",
+        "INT.uploadSwitch.switched",
+        "INT.uploadSwitch.afterRelease",
+        "INT.uploadSwitch.returned",
+        "INT.uploadSwitch.noReplay",
+        "FE3.account.scope"
+      ],
+      "engine": "chromium",
+      "exit": 0,
+      "log": "6aa1cbad2072285d42262794335fa838e4cd548151d0b8104a18a9775c0e5003",
+      "native": [
+        {
+          "answers": 0,
+          "interrupts": 0,
+          "originalBytes": 20,
+          "resumes": 2,
+          "secondFiles": 0,
+          "starts": 0,
+          "steers": 0,
+          "threadStarts": 0
+        }
+      ],
+      "passed": true,
+      "storage": {
+        "exact": true,
+        "originalBytes": 20,
+        "originalFiles": 1,
+        "secondFiles": 0,
+        "stages": 3
+      },
+      "transport": {
+        "aborts": 1,
+        "attempted": 1,
+        "bufferBytes": 20,
+        "dispatched": 1,
+        "ends": 1,
+        "errors": 0,
+        "fileBytes": 20,
+        "files": 1,
+        "hasBuffer": true,
+        "loads": 0,
+        "permitted": 1,
+        "relayedBytes": null,
+        "responseVerified": true,
+        "status": 201,
+        "timeouts": 0
+      },
+      "uploadResponse": {
+        "edge": "browser",
+        "size": 20,
+        "status": 201
+      },
+      "view": "desktop"
+    },
+    "A-webkit-desktop": {
+      "assets": true,
+      "browser": "27.2",
+      "case": null,
+      "checks": [
+        "INT.uploadSwitch.original"
+      ],
+      "engine": "webkit",
+      "exit": 1,
+      "failure": "INT.uploadSwitch.original",
+      "kind": "assertion",
+      "line": 134,
+      "log": "7494f66211c18d1829f0204f4db52f71a95ced5a892b5b483925ecb23fec7a01",
+      "native": [],
+      "next": "INT.uploadSwitch.held",
+      "passed": false,
+      "storage": {
+        "exact": false,
+        "originalBytes": null,
+        "originalFiles": 0,
+        "secondFiles": 0,
+        "stages": 0
+      },
+      "transport": {
+        "aborts": 0,
+        "attempted": 1,
+        "bufferBytes": null,
+        "dispatched": 1,
+        "ends": 1,
+        "errors": 1,
+        "fileBytes": 20,
+        "files": 1,
+        "hasBuffer": false,
+        "loads": 0,
+        "permitted": 1,
+        "relayedBytes": null,
+        "responseVerified": false,
+        "status": 422,
+        "timeouts": 0
+      },
+      "view": "desktop"
+    },
+    "A-webkit-touch": {
+      "assets": true,
+      "browser": "27.2",
+      "case": null,
+      "checks": [
+        "INT.uploadSwitch.original"
+      ],
+      "engine": "webkit",
+      "exit": 1,
+      "failure": "INT.uploadSwitch.original",
+      "kind": "assertion",
+      "line": 134,
+      "log": "b894dd196fbeadf17ad475fe46c3b4923db1ebd1b7d4b8ff38beb99c354ad391",
+      "native": [],
+      "next": "INT.uploadSwitch.held",
+      "passed": false,
+      "storage": {
+        "exact": false,
+        "originalBytes": null,
+        "originalFiles": 0,
+        "secondFiles": 0,
+        "stages": 0
+      },
+      "transport": {
+        "aborts": 0,
+        "attempted": 1,
+        "bufferBytes": null,
+        "dispatched": 1,
+        "ends": 1,
+        "errors": 1,
+        "fileBytes": 20,
+        "files": 1,
+        "hasBuffer": false,
+        "loads": 0,
+        "permitted": 1,
+        "relayedBytes": null,
+        "responseVerified": false,
+        "status": 422,
+        "timeouts": 0
+      },
+      "view": "touch"
+    },
+    "B-webkit-desktop": {
+      "assets": true,
+      "browser": "27.2",
+      "case": null,
+      "checks": [
+        "INT.uploadSwitch.original"
+      ],
+      "engine": "webkit",
+      "exit": 1,
+      "failure": "INT.uploadSwitch.original",
+      "kind": "assertion",
+      "line": 134,
+      "log": "4b374b94825b91b94ad236cef2800d2ab12f9080368258c0f64d7ba0e4081c51",
+      "native": [],
+      "next": "INT.uploadSwitch.held",
+      "passed": false,
+      "storage": {
+        "exact": false,
+        "originalBytes": null,
+        "originalFiles": 0,
+        "secondFiles": 0,
+        "stages": 0
+      },
+      "transport": {
+        "aborts": 0,
+        "attempted": 1,
+        "bufferBytes": null,
+        "dispatched": 1,
+        "ends": 1,
+        "errors": 1,
+        "fileBytes": 20,
+        "files": 1,
+        "hasBuffer": false,
+        "loads": 0,
+        "permitted": 1,
+        "relayedBytes": null,
+        "responseVerified": false,
+        "status": 422,
+        "timeouts": 0
+      },
+      "view": "desktop"
+    },
+    "B-webkit-touch": {
+      "assets": true,
+      "browser": "27.2",
+      "case": null,
+      "checks": [
+        "INT.uploadSwitch.original"
+      ],
+      "engine": "webkit",
+      "exit": 1,
+      "failure": "INT.uploadSwitch.original",
+      "kind": "assertion",
+      "line": 134,
+      "log": "814553963715a0158b7b367856598274e9e213b74afd89e22373fa58b70730ea",
+      "native": [],
+      "next": "INT.uploadSwitch.held",
+      "passed": false,
+      "storage": {
+        "exact": false,
+        "originalBytes": null,
+        "originalFiles": 0,
+        "secondFiles": 0,
+        "stages": 0
+      },
+      "transport": {
+        "aborts": 0,
+        "attempted": 1,
+        "bufferBytes": null,
+        "dispatched": 1,
+        "ends": 1,
+        "errors": 1,
+        "fileBytes": 20,
+        "files": 1,
+        "hasBuffer": false,
+        "loads": 0,
+        "permitted": 1,
+        "relayedBytes": null,
+        "responseVerified": false,
+        "status": 422,
+        "timeouts": 0
+      },
+      "view": "touch"
+    },
+    "C-webkit-desktop": {
+      "assets": true,
+      "browser": "27.2",
+      "case": null,
+      "checks": [
+        "INT.uploadSwitch.original"
+      ],
+      "engine": "webkit",
+      "exit": 1,
+      "failure": "INT.uploadSwitch.original",
+      "kind": "assertion",
+      "line": 134,
+      "log": "9c68d40e45425b32c1f3bfb79d0c09658604d0e8a9533e0771d3132c8890d2af",
+      "native": [],
+      "next": "INT.uploadSwitch.held",
+      "passed": false,
+      "storage": {
+        "exact": false,
+        "originalBytes": null,
+        "originalFiles": 0,
+        "secondFiles": 0,
+        "stages": 0
+      },
+      "transport": {
+        "aborts": 0,
+        "attempted": 1,
+        "bufferBytes": null,
+        "dispatched": 1,
+        "ends": 1,
+        "errors": 1,
+        "fileBytes": 20,
+        "files": 1,
+        "hasBuffer": false,
+        "loads": 0,
+        "permitted": 1,
+        "relayedBytes": null,
+        "responseVerified": false,
+        "status": 422,
+        "timeouts": 0
+      },
+      "view": "desktop"
+    },
+    "C-webkit-touch": {
+      "assets": true,
+      "browser": "27.2",
+      "case": null,
+      "checks": [
+        "INT.uploadSwitch.original"
+      ],
+      "engine": "webkit",
+      "exit": 1,
+      "failure": "INT.uploadSwitch.original",
+      "kind": "assertion",
+      "line": 134,
+      "log": "2f0692e71589c8b6c6fd174c4c00b802df62e5f9aa0dd55f7656755eec35ee68",
+      "native": [],
+      "next": "INT.uploadSwitch.held",
+      "passed": false,
+      "storage": {
+        "exact": false,
+        "originalBytes": null,
+        "originalFiles": 0,
+        "secondFiles": 0,
+        "stages": 0
+      },
+      "transport": {
+        "aborts": 0,
+        "attempted": 1,
+        "bufferBytes": null,
+        "dispatched": 1,
+        "ends": 1,
+        "errors": 1,
+        "fileBytes": 20,
+        "files": 1,
+        "hasBuffer": false,
+        "loads": 0,
+        "permitted": 1,
+        "relayedBytes": null,
+        "responseVerified": false,
+        "status": 422,
+        "timeouts": 0
+      },
+      "view": "touch"
+    },
+    "D-webkit-desktop": {
+      "assets": true,
+      "browser": "27.2",
+      "case": null,
+      "checks": [
+        "INT.uploadSwitch.original"
+      ],
+      "engine": "webkit",
+      "exit": 1,
+      "failure": "INT.uploadSwitch.original",
+      "kind": "assertion",
+      "line": 134,
+      "log": "c9ee5076b82b78e87bd920070218d5c209988d5b3417e71cb09e5025fc3b1701",
+      "native": [],
+      "next": "INT.uploadSwitch.held",
+      "passed": false,
+      "storage": {
+        "exact": false,
+        "originalBytes": null,
+        "originalFiles": 0,
+        "secondFiles": 0,
+        "stages": 0
+      },
+      "transport": {
+        "aborts": 0,
+        "attempted": 1,
+        "bufferBytes": null,
+        "dispatched": 1,
+        "ends": 1,
+        "errors": 1,
+        "fileBytes": 20,
+        "files": 1,
+        "hasBuffer": false,
+        "loads": 0,
+        "permitted": 1,
+        "relayedBytes": null,
+        "responseVerified": false,
+        "status": 422,
+        "timeouts": 0
+      },
+      "view": "desktop"
+    },
+    "D-webkit-touch": {
+      "assets": true,
+      "browser": "27.2",
+      "case": null,
+      "checks": [
+        "INT.uploadSwitch.original"
+      ],
+      "engine": "webkit",
+      "exit": 1,
+      "failure": "INT.uploadSwitch.original",
+      "kind": "assertion",
+      "line": 134,
+      "log": "571a125b0db0774c1e925caa7cee21ba7d5e3c777a5fca71628ae9d6e12628f2",
+      "native": [],
+      "next": "INT.uploadSwitch.held",
+      "passed": false,
+      "storage": {
+        "exact": false,
+        "originalBytes": null,
+        "originalFiles": 0,
+        "secondFiles": 0,
+        "stages": 0
+      },
+      "transport": {
+        "aborts": 0,
+        "attempted": 1,
+        "bufferBytes": null,
+        "dispatched": 1,
+        "ends": 1,
+        "errors": 1,
+        "fileBytes": 20,
+        "files": 1,
+        "hasBuffer": false,
+        "loads": 0,
+        "permitted": 1,
+        "relayedBytes": null,
+        "responseVerified": false,
+        "status": 422,
+        "timeouts": 0
+      },
+      "view": "touch"
+    }
+  },
+  "relay": {
+    "A-webkit-desktop": {
+      "assets": true,
+      "browser": "27.2",
+      "case": null,
+      "checks": [
+        "INT.uploadSwitch.original",
+        "INT.uploadSwitch.held",
+        "INT.uploadSwitch.switched",
+        "INT.uploadSwitch.afterRelease",
+        "INT.uploadSwitch.returned",
+        "INT.uploadSwitch.noReplay",
+        "FE3.account.scope"
+      ],
+      "engine": "webkit",
+      "exit": 0,
+      "log": "ace1dfa53224f1f28c1c0065907131271dcad39b86bd2efbfe1c34fa07c5b27a",
+      "native": [
+        {
+          "answers": 0,
+          "interrupts": 0,
+          "originalBytes": 20,
+          "resumes": 2,
+          "secondFiles": 0,
+          "starts": 0,
+          "steers": 0,
+          "threadStarts": 0
+        }
+      ],
+      "passed": true,
+      "storage": {
+        "exact": true,
+        "originalBytes": 20,
+        "originalFiles": 1,
+        "secondFiles": 0,
+        "stages": 3
+      },
+      "transport": {
+        "aborts": 1,
+        "attempted": 1,
+        "bufferBytes": null,
+        "dispatched": 1,
+        "ends": 1,
+        "errors": 0,
+        "fileBytes": 20,
+        "files": 1,
+        "hasBuffer": false,
+        "loads": 0,
+        "permitted": 1,
+        "relayedBytes": 20,
+        "responseVerified": true,
+        "status": 201,
+        "timeouts": 0
+      },
+      "uploadResponse": {
+        "edge": "browser",
+        "size": 20,
+        "status": 201
+      },
+      "view": "desktop"
+    },
+    "A-webkit-touch": {
+      "assets": true,
+      "boundary": {
+        "blocked": 0,
+        "errors": {
+          "resize": 1
+        }
+      },
+      "browser": "27.2",
+      "case": null,
+      "checks": [
+        "INT.uploadSwitch.original",
+        "INT.uploadSwitch.held",
+        "INT.uploadSwitch.switched",
+        "INT.uploadSwitch.afterRelease",
+        "INT.uploadSwitch.returned",
+        "INT.uploadSwitch.noReplay"
+      ],
+      "engine": "webkit",
+      "exit": 1,
+      "failure": "FE3.account.scope",
+      "kind": "assertion",
+      "line": 37,
+      "log": "fb14ff8a63e912b6b7cc1736eb14723b67c4eee12b31346db6c39dcddabe4518",
+      "native": [],
+      "next": "FE3.account.scope",
+      "passed": false,
+      "storage": {
+        "exact": true,
+        "originalBytes": 20,
+        "originalFiles": 1,
+        "secondFiles": 0,
+        "stages": 3
+      },
+      "transport": {
+        "aborts": 1,
+        "attempted": 1,
+        "bufferBytes": null,
+        "dispatched": 1,
+        "ends": 1,
+        "errors": 0,
+        "fileBytes": 20,
+        "files": 1,
+        "hasBuffer": false,
+        "loads": 0,
+        "permitted": 1,
+        "relayedBytes": 20,
+        "responseVerified": true,
+        "status": 201,
+        "timeouts": 0
+      },
+      "uploadResponse": {
+        "edge": "browser",
+        "size": 20,
+        "status": 201
+      },
+      "view": "touch"
+    },
+    "B-webkit-desktop": {
+      "assets": true,
+      "browser": "27.2",
+      "case": null,
+      "checks": [
+        "INT.uploadSwitch.original",
+        "INT.uploadSwitch.held",
+        "INT.uploadSwitch.switched",
+        "INT.uploadSwitch.afterRelease",
+        "INT.uploadSwitch.returned",
+        "INT.uploadSwitch.noReplay",
+        "FE3.account.scope"
+      ],
+      "engine": "webkit",
+      "exit": 0,
+      "log": "cbcbd9a0684dafb062a31abaaf3b1107b9168ac83a2a6ac74c38687115693069",
+      "native": [
+        {
+          "answers": 0,
+          "interrupts": 0,
+          "originalBytes": 20,
+          "resumes": 2,
+          "secondFiles": 0,
+          "starts": 0,
+          "steers": 0,
+          "threadStarts": 0
+        }
+      ],
+      "passed": true,
+      "storage": {
+        "exact": true,
+        "originalBytes": 20,
+        "originalFiles": 1,
+        "secondFiles": 0,
+        "stages": 3
+      },
+      "transport": {
+        "aborts": 1,
+        "attempted": 1,
+        "bufferBytes": null,
+        "dispatched": 1,
+        "ends": 1,
+        "errors": 0,
+        "fileBytes": 20,
+        "files": 1,
+        "hasBuffer": false,
+        "loads": 0,
+        "permitted": 1,
+        "relayedBytes": 20,
+        "responseVerified": true,
+        "status": 201,
+        "timeouts": 0
+      },
+      "uploadResponse": {
+        "edge": "browser",
+        "size": 20,
+        "status": 201
+      },
+      "view": "desktop"
+    },
+    "B-webkit-touch": {
+      "assets": true,
+      "browser": "27.2",
+      "case": null,
+      "checks": [
+        "INT.uploadSwitch.original",
+        "INT.uploadSwitch.held",
+        "INT.uploadSwitch.switched",
+        "INT.uploadSwitch.afterRelease",
+        "INT.uploadSwitch.returned",
+        "INT.uploadSwitch.noReplay",
+        "FE3.account.scope"
+      ],
+      "engine": "webkit",
+      "exit": 0,
+      "log": "3199d79a6e4948733eafe827a0dd2d02d3365a43453c2a259324f66c0cb1ce04",
+      "native": [
+        {
+          "answers": 0,
+          "interrupts": 0,
+          "originalBytes": 20,
+          "resumes": 2,
+          "secondFiles": 0,
+          "starts": 0,
+          "steers": 0,
+          "threadStarts": 0
+        }
+      ],
+      "passed": true,
+      "storage": {
+        "exact": true,
+        "originalBytes": 20,
+        "originalFiles": 1,
+        "secondFiles": 0,
+        "stages": 3
+      },
+      "transport": {
+        "aborts": 1,
+        "attempted": 1,
+        "bufferBytes": null,
+        "dispatched": 1,
+        "ends": 1,
+        "errors": 0,
+        "fileBytes": 20,
+        "files": 1,
+        "hasBuffer": false,
+        "loads": 0,
+        "permitted": 1,
+        "relayedBytes": 20,
+        "responseVerified": true,
+        "status": 201,
+        "timeouts": 0
+      },
+      "uploadResponse": {
+        "edge": "browser",
+        "size": 20,
+        "status": 201
+      },
+      "view": "touch"
+    },
+    "C-webkit-desktop": {
+      "assets": true,
+      "browser": "27.2",
+      "case": null,
+      "checks": [
+        "INT.uploadSwitch.original",
+        "INT.uploadSwitch.held",
+        "INT.uploadSwitch.switched",
+        "INT.uploadSwitch.afterRelease",
+        "INT.uploadSwitch.returned",
+        "INT.uploadSwitch.noReplay",
+        "FE3.account.scope"
+      ],
+      "engine": "webkit",
+      "exit": 0,
+      "log": "8bdd6a04b80fa5fac074066d540d6faba4a632f98601f500ff805fe999e1b4fe",
+      "native": [
+        {
+          "answers": 0,
+          "interrupts": 0,
+          "originalBytes": 20,
+          "resumes": 2,
+          "secondFiles": 0,
+          "starts": 0,
+          "steers": 0,
+          "threadStarts": 0
+        }
+      ],
+      "passed": true,
+      "storage": {
+        "exact": true,
+        "originalBytes": 20,
+        "originalFiles": 1,
+        "secondFiles": 0,
+        "stages": 3
+      },
+      "transport": {
+        "aborts": 1,
+        "attempted": 1,
+        "bufferBytes": null,
+        "dispatched": 1,
+        "ends": 1,
+        "errors": 0,
+        "fileBytes": 20,
+        "files": 1,
+        "hasBuffer": false,
+        "loads": 0,
+        "permitted": 1,
+        "relayedBytes": 20,
+        "responseVerified": true,
+        "status": 201,
+        "timeouts": 0
+      },
+      "uploadResponse": {
+        "edge": "browser",
+        "size": 20,
+        "status": 201
+      },
+      "view": "desktop"
+    },
+    "C-webkit-touch": {
+      "assets": true,
+      "boundary": {
+        "blocked": 0,
+        "errors": {
+          "resize": 1
+        }
+      },
+      "browser": "27.2",
+      "case": null,
+      "checks": [
+        "INT.uploadSwitch.original",
+        "INT.uploadSwitch.held",
+        "INT.uploadSwitch.switched",
+        "INT.uploadSwitch.afterRelease",
+        "INT.uploadSwitch.returned",
+        "INT.uploadSwitch.noReplay"
+      ],
+      "engine": "webkit",
+      "exit": 1,
+      "failure": "FE3.account.scope",
+      "kind": "assertion",
+      "line": 37,
+      "log": "5de2434931c23bd51260387c6602c18cf684f4daec73251bd8999a8f8e891ad3",
+      "native": [],
+      "next": "FE3.account.scope",
+      "passed": false,
+      "storage": {
+        "exact": true,
+        "originalBytes": 20,
+        "originalFiles": 1,
+        "secondFiles": 0,
+        "stages": 3
+      },
+      "transport": {
+        "aborts": 1,
+        "attempted": 1,
+        "bufferBytes": null,
+        "dispatched": 1,
+        "ends": 1,
+        "errors": 0,
+        "fileBytes": 20,
+        "files": 1,
+        "hasBuffer": false,
+        "loads": 0,
+        "permitted": 1,
+        "relayedBytes": 20,
+        "responseVerified": true,
+        "status": 201,
+        "timeouts": 0
+      },
+      "uploadResponse": {
+        "edge": "browser",
+        "size": 20,
+        "status": 201
+      },
+      "view": "touch"
+    },
+    "D-webkit-desktop": {
+      "assets": true,
+      "browser": "27.2",
+      "case": null,
+      "checks": [
+        "INT.uploadSwitch.original",
+        "INT.uploadSwitch.held",
+        "INT.uploadSwitch.switched",
+        "INT.uploadSwitch.afterRelease",
+        "INT.uploadSwitch.returned",
+        "INT.uploadSwitch.noReplay",
+        "FE3.account.scope"
+      ],
+      "engine": "webkit",
+      "exit": 0,
+      "log": "f9a96b7b5e100f26ad27a1cffcbc0d5ccdc6666e4d70b899747ea7b506bd71d9",
+      "native": [
+        {
+          "answers": 0,
+          "interrupts": 0,
+          "originalBytes": 20,
+          "resumes": 2,
+          "secondFiles": 0,
+          "starts": 0,
+          "steers": 0,
+          "threadStarts": 0
+        }
+      ],
+      "passed": true,
+      "storage": {
+        "exact": true,
+        "originalBytes": 20,
+        "originalFiles": 1,
+        "secondFiles": 0,
+        "stages": 3
+      },
+      "transport": {
+        "aborts": 1,
+        "attempted": 1,
+        "bufferBytes": null,
+        "dispatched": 1,
+        "ends": 1,
+        "errors": 0,
+        "fileBytes": 20,
+        "files": 1,
+        "hasBuffer": false,
+        "loads": 0,
+        "permitted": 1,
+        "relayedBytes": 20,
+        "responseVerified": true,
+        "status": 201,
+        "timeouts": 0
+      },
+      "uploadResponse": {
+        "edge": "browser",
+        "size": 20,
+        "status": 201
+      },
+      "view": "desktop"
+    },
+    "D-webkit-touch": {
+      "assets": true,
+      "browser": "27.2",
+      "case": null,
+      "checks": [
+        "INT.uploadSwitch.original",
+        "INT.uploadSwitch.held",
+        "INT.uploadSwitch.switched",
+        "INT.uploadSwitch.afterRelease",
+        "INT.uploadSwitch.returned",
+        "INT.uploadSwitch.noReplay",
+        "FE3.account.scope"
+      ],
+      "engine": "webkit",
+      "exit": 0,
+      "log": "7848c54eadd956bdb393e17cfce7e1f07793b2eead12d9cd9c223023642c3fc7",
+      "native": [
+        {
+          "answers": 0,
+          "interrupts": 0,
+          "originalBytes": 20,
+          "resumes": 2,
+          "secondFiles": 0,
+          "starts": 0,
+          "steers": 0,
+          "threadStarts": 0
+        }
+      ],
+      "passed": true,
+      "storage": {
+        "exact": true,
+        "originalBytes": 20,
+        "originalFiles": 1,
+        "secondFiles": 0,
+        "stages": 3
+      },
+      "transport": {
+        "aborts": 1,
+        "attempted": 1,
+        "bufferBytes": null,
+        "dispatched": 1,
+        "ends": 1,
+        "errors": 0,
+        "fileBytes": 20,
+        "files": 1,
+        "hasBuffer": false,
+        "loads": 0,
+        "permitted": 1,
+        "relayedBytes": 20,
+        "responseVerified": true,
+        "status": 201,
+        "timeouts": 0
+      },
+      "uploadResponse": {
+        "edge": "browser",
+        "size": 20,
+        "status": 201
+      },
+      "view": "touch"
+    }
+  },
+  "source": {
+    "adapter": "d0f5982be59d82a79518a1d9bfbf73c6ac41b494bd5cf1f65c4e05ba03250e44",
+    "batch": "885c89fee5e7455da4dad41d611eb751",
+    "groups": {
+      "A": {
+        "first": "5fdaa6c7958752dc605bfeef92733b18aba412f93cb11d4d0bc78c5983deb488",
+        "observed": {
+          "registry_fixture.mjs": "b1681fa10bf18c41278b27606143684102f21e538a2830504f6b5aa2066a9269",
+          "transition_upload.mjs": "8e6d1e3b5e2a327740dd3d6b6fb1b08018ce9e40b5dbed55e424d46e1880bac0",
+          "upload_switch_pair.mjs": "7bddb4168990fb3059c588bb973abf4f3acf94111cde30436e15f580d7625c12",
+          "upload_switch_probe.py": "8ae348cbbe2abe4f44303bea1476c16ed16b567ae26c955f8699f98d5990f022",
+          "upload_transport_trace.mjs": "53cc575ffe554f810a53b8b9f9e8e19f34d9dffbb4e4df828c24100da28fa44d"
+        },
+        "relay": {
+          "registry_fixture.mjs": "b1681fa10bf18c41278b27606143684102f21e538a2830504f6b5aa2066a9269",
+          "transition_upload.mjs": "ab3eb07097242ea789ae4a45bcc329b5cd74776cbd69d26e2e7bf610b6f9568b",
+          "upload_switch_pair.mjs": "bb85fa62193800e1200a9d52d4ca7297cc598d8b5bba0c066278a0e15d29bc35",
+          "upload_switch_probe.py": "8ae348cbbe2abe4f44303bea1476c16ed16b567ae26c955f8699f98d5990f022",
+          "upload_transport_bridge.mjs": "ee30a5d5558bd98074f265476b5db9c335c319b2554bc9c3dfdd7104a1642c11",
+          "upload_transport_trace.mjs": "53cc575ffe554f810a53b8b9f9e8e19f34d9dffbb4e4df828c24100da28fa44d"
+        },
+        "repeat": "db5749c98dfc35dbe7df3cc2537846842f4a963725d1c0d270d4bdcb97d4521c",
+        "run": "20261231T045713Z-d080c736d8374681993887b0ee5e8faa",
+        "service": "e1f4650e88d3329a648770afbcdfcc199861134f",
+        "web": "0187dac47ce44838d9384d9b130c2b4a660239892ee9c6d21df064e8eefe20bd"
+      },
+      "B": {
+        "first": "36ddaec460f56cd46bc4b9e1310b058230f25bde3468db1dc29743991f901b38",
+        "observed": {
+          "registry_fixture.mjs": "b1681fa10bf18c41278b27606143684102f21e538a2830504f6b5aa2066a9269",
+          "transition_upload.mjs": "8e6d1e3b5e2a327740dd3d6b6fb1b08018ce9e40b5dbed55e424d46e1880bac0",
+          "upload_switch_pair.mjs": "7bddb4168990fb3059c588bb973abf4f3acf94111cde30436e15f580d7625c12",
+          "upload_switch_probe.py": "8ae348cbbe2abe4f44303bea1476c16ed16b567ae26c955f8699f98d5990f022",
+          "upload_transport_trace.mjs": "53cc575ffe554f810a53b8b9f9e8e19f34d9dffbb4e4df828c24100da28fa44d"
+        },
+        "relay": {
+          "registry_fixture.mjs": "b1681fa10bf18c41278b27606143684102f21e538a2830504f6b5aa2066a9269",
+          "transition_upload.mjs": "ab3eb07097242ea789ae4a45bcc329b5cd74776cbd69d26e2e7bf610b6f9568b",
+          "upload_switch_pair.mjs": "bb85fa62193800e1200a9d52d4ca7297cc598d8b5bba0c066278a0e15d29bc35",
+          "upload_switch_probe.py": "8ae348cbbe2abe4f44303bea1476c16ed16b567ae26c955f8699f98d5990f022",
+          "upload_transport_bridge.mjs": "ee30a5d5558bd98074f265476b5db9c335c319b2554bc9c3dfdd7104a1642c11",
+          "upload_transport_trace.mjs": "53cc575ffe554f810a53b8b9f9e8e19f34d9dffbb4e4df828c24100da28fa44d"
+        },
+        "repeat": "e0ba246ab45b3c211cea19cc6ee92e2b16a0d66e5605b451f402329a2cedf188",
+        "run": "20261231T045939Z-418a800e76af4ac18bf73b808b119773",
+        "service": "e1f4650e88d3329a648770afbcdfcc199861134f",
+        "web": "ccc705bbe6a6673cee0a2f657d67ba9acf8d2d4ecc528f91a40351d9d024cd18"
+      },
+      "C": {
+        "first": "73f722563d43ac32fbbd9c4cf87d17a6e28c78252816d0d603a4af6478563c4f",
+        "observed": {
+          "registry_fixture.mjs": "b1681fa10bf18c41278b27606143684102f21e538a2830504f6b5aa2066a9269",
+          "transition_upload.mjs": "8e6d1e3b5e2a327740dd3d6b6fb1b08018ce9e40b5dbed55e424d46e1880bac0",
+          "upload_switch_pair.mjs": "360b5c47539dd7d5f7b4365735bb08d37f4bfb5e11587a78e67769cdaae8dea3",
+          "upload_switch_probe.py": "d8c665c162b73c8a28939566d7e74bf36fba21903c67d99da582c2a28cc55dbf",
+          "upload_transport_trace.mjs": "53cc575ffe554f810a53b8b9f9e8e19f34d9dffbb4e4df828c24100da28fa44d"
+        },
+        "relay": {
+          "registry_fixture.mjs": "b1681fa10bf18c41278b27606143684102f21e538a2830504f6b5aa2066a9269",
+          "transition_upload.mjs": "ab3eb07097242ea789ae4a45bcc329b5cd74776cbd69d26e2e7bf610b6f9568b",
+          "upload_switch_pair.mjs": "83c57bd089c521332898f3bae9ac84c3fc48bfd32e68bc187265cc0b30c1cdb5",
+          "upload_switch_probe.py": "d8c665c162b73c8a28939566d7e74bf36fba21903c67d99da582c2a28cc55dbf",
+          "upload_transport_bridge.mjs": "ee30a5d5558bd98074f265476b5db9c335c319b2554bc9c3dfdd7104a1642c11",
+          "upload_transport_trace.mjs": "53cc575ffe554f810a53b8b9f9e8e19f34d9dffbb4e4df828c24100da28fa44d"
+        },
+        "repeat": "4fb6e2a14672a8c5543d2324739bc431cf742be99a3ac99db2a3553dd419ac72",
+        "run": "20261231T050224Z-32c595cb18b04850a4e6262023aefe5b",
+        "service": "7a861d1e422fea566f7259008483a535d6e12e98dac2d0a2304f7a7ee8abe26b",
+        "web": "0187dac47ce44838d9384d9b130c2b4a660239892ee9c6d21df064e8eefe20bd"
+      },
+      "D": {
+        "first": "fd4dc6d52c261b161b294483bb76bf7649696c488020fdf0370c33a5be7d27c1",
+        "observed": {
+          "registry_fixture.mjs": "b1681fa10bf18c41278b27606143684102f21e538a2830504f6b5aa2066a9269",
+          "transition_upload.mjs": "8e6d1e3b5e2a327740dd3d6b6fb1b08018ce9e40b5dbed55e424d46e1880bac0",
+          "upload_switch_pair.mjs": "360b5c47539dd7d5f7b4365735bb08d37f4bfb5e11587a78e67769cdaae8dea3",
+          "upload_switch_probe.py": "d8c665c162b73c8a28939566d7e74bf36fba21903c67d99da582c2a28cc55dbf",
+          "upload_transport_trace.mjs": "53cc575ffe554f810a53b8b9f9e8e19f34d9dffbb4e4df828c24100da28fa44d"
+        },
+        "relay": {
+          "registry_fixture.mjs": "b1681fa10bf18c41278b27606143684102f21e538a2830504f6b5aa2066a9269",
+          "transition_upload.mjs": "ab3eb07097242ea789ae4a45bcc329b5cd74776cbd69d26e2e7bf610b6f9568b",
+          "upload_switch_pair.mjs": "83c57bd089c521332898f3bae9ac84c3fc48bfd32e68bc187265cc0b30c1cdb5",
+          "upload_switch_probe.py": "d8c665c162b73c8a28939566d7e74bf36fba21903c67d99da582c2a28cc55dbf",
+          "upload_transport_bridge.mjs": "ee30a5d5558bd98074f265476b5db9c335c319b2554bc9c3dfdd7104a1642c11",
+          "upload_transport_trace.mjs": "53cc575ffe554f810a53b8b9f9e8e19f34d9dffbb4e4df828c24100da28fa44d"
+        },
+        "repeat": "cbdd5f2d6b6bd39eb8d89f6c7b302037288aa28c57e9b82a5095bfe85a7cde58",
+        "run": "20261231T050632Z-d8898897496f450b983cf728c606c8ad",
+        "service": "16fe40be38fa99933b594b28f81c78b4ee85e7c20e6257868281dbea10596c7d",
+        "web": "ccc705bbe6a6673cee0a2f657d67ba9acf8d2d4ecc528f91a40351d9d024cd18"
+      }
+    },
+    "number": "017",
+    "observer": "e6656c6d7c2a27f5bca380632e10e50f61416361821608a70a63b948ac9e0152",
+    "pins": {
+      "feature/rust-rc-backend": "7802d126bc4c418950787b0ab89d5c56583c3d36",
+      "feature/rust-rc-frontend": "622b30619b1193ba8b018ed0fb907b541629dc52",
+      "feature/rust-rc-integration": "5a19f17baa989e5dce0e5634b21aaaee551f1067",
+      "main": "e1f4650e88d3329a648770afbcdfcc199861134f"
+    }
+  }
+}

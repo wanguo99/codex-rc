@@ -1,0 +1,2301 @@
+{
+  "batch": "6a8307a74bd44900a0c20c5c0cc4cd73",
+  "files": {
+    "rust-frontend/package-lock.json": "b3a3a66c6fb7ebc66e94da8c53206f93501e657d2579002ac05a1eaf503488e7",
+    "rust-frontend/tests/browser-receipts.mjs": "c5515bd1ec2853630ad75d63980f648a527ff0de1757c0884ad98322f3a966e4",
+    "rust-frontend/tests/fe13/access-terminal.test.mjs": "59e38ab041f763067910ae60e316fdba7afc56f9f5b8dd24a1acc3ff486119c6",
+    "rust-frontend/tests/fe13/terminal-roster.mjs": "3298541181ffc468559c87c0276a32a0c19186f2a8672ca6e4bd21cd9cf3cc23",
+    "rust-frontend/tests/fixture-browser.mjs": "f524321a65b33f9ff3fe986e282dd23bead12f7556b4fef6eacad2e9250de518",
+    "rust-frontend/tests/session-inspection.mjs": "eb88b1b7e1b655cace6b2db1433cf967fab6e980248a98a4e800a3bae38cc329",
+    "scripts/build/web-tests.sh": "7c1e7917f243648d7ea19887d28d1f240dfd35bed46035505db07231fdbaac92",
+    "scripts/probe-browser-receipts.py": "63bd5160e38748653948b0f6fc4a26eb1b29008f192835ec49b1dca366795c9f",
+    "tests/catalog_fixture.py": "b91418cc9dc24db6893259f6056effecf2d7a71ab6be3dcfceaf48eb8e54f230"
+  },
+  "fixtures": [
+    {
+      "attempt": "8a5c90a608e24a56b009b0a6a1d77e2d",
+      "blocked": "network-namespace",
+      "driver": "95996e94fe78ef9564f7120a08cf75201234007b0bd3ea42e1e76adda61edc9e",
+      "group": "B",
+      "journal": "511375b76e40551e56ca795b911d20144865aad37aa8f5c2c6b44ddd94996d13",
+      "log": "31c2cb0dffdeb9049fa2269e24af62df15e4161d4f752a648faf9630259725fe",
+      "phase": "prepare",
+      "rows": [
+        {
+          "case": "roster",
+          "engine": "chromium",
+          "fixture": "workspace",
+          "state": "not-run"
+        },
+        {
+          "case": "roster",
+          "engine": "firefox",
+          "fixture": "workspace",
+          "state": "not-run"
+        },
+        {
+          "case": "roster",
+          "engine": "webkit",
+          "fixture": "workspace",
+          "state": "not-run"
+        },
+        {
+          "case": "original",
+          "engine": "chromium",
+          "fixture": "python",
+          "state": "not-run"
+        },
+        {
+          "case": "normal",
+          "engine": "chromium",
+          "fixture": "python",
+          "state": "not-run"
+        },
+        {
+          "case": "cancel",
+          "engine": "chromium",
+          "fixture": "python",
+          "state": "not-run"
+        },
+        {
+          "case": "wrong",
+          "engine": "chromium",
+          "fixture": "python",
+          "state": "not-run"
+        },
+        {
+          "case": "duplicate",
+          "engine": "chromium",
+          "fixture": "python",
+          "state": "not-run"
+        }
+      ],
+      "source": "32359730e27ed197298d72cfcb9a21084211c78f74994711c0ba2468274931a3",
+      "state": "failed"
+    },
+    {
+      "attempt": "718a4a0906714353acdec312f346a055",
+      "driver": "95996e94fe78ef9564f7120a08cf75201234007b0bd3ea42e1e76adda61edc9e",
+      "group": "B",
+      "journal": "c66d0f79a7e7dbbd549e0c4c52936c9ba5a76f361b98dba4e76bb1758de06ec1",
+      "phase": "complete",
+      "rows": [
+        {
+          "case": "roster",
+          "checks": {
+            "cancelled": 0,
+            "fail": 0,
+            "pass": 7,
+            "responses": {
+              "after": [
+                {
+                  "manage": false,
+                  "request": 6,
+                  "restricted": false,
+                  "selected": true,
+                  "status": 200
+                },
+                {
+                  "held": true,
+                  "manage": true,
+                  "request": 5,
+                  "restricted": false,
+                  "status": 200
+                }
+              ],
+              "before": [
+                {
+                  "held": true,
+                  "manage": true,
+                  "request": 3,
+                  "restricted": false,
+                  "status": 200
+                },
+                {
+                  "manage": false,
+                  "request": 4,
+                  "restricted": false,
+                  "selected": true,
+                  "status": 200
+                }
+              ],
+              "missing": [
+                {
+                  "held": true,
+                  "manage": true,
+                  "request": 3,
+                  "restricted": false,
+                  "status": 200
+                }
+              ]
+            },
+            "skipped": 0,
+            "tests": 7,
+            "todo": 0
+          },
+          "drivers": {
+            "rust-frontend/tests/browser-receipts.mjs": "c5515bd1ec2853630ad75d63980f648a527ff0de1757c0884ad98322f3a966e4",
+            "scripts/probe-browser-receipts.py": "63bd5160e38748653948b0f6fc4a26eb1b29008f192835ec49b1dca366795c9f"
+          },
+          "engine": "chromium",
+          "exit": 0,
+          "expectedExit": 0,
+          "fixture": "workspace",
+          "log": "3e00490faa014773e2989a4a2a488356dfadc980bc5766a2c267e328da81b93a",
+          "state": "passed"
+        },
+        {
+          "case": "roster",
+          "checks": {
+            "cancelled": 0,
+            "fail": 0,
+            "pass": 7,
+            "responses": {
+              "after": [
+                {
+                  "manage": false,
+                  "request": 6,
+                  "restricted": false,
+                  "selected": true,
+                  "status": 200
+                },
+                {
+                  "held": true,
+                  "manage": true,
+                  "request": 5,
+                  "restricted": false,
+                  "status": 200
+                }
+              ],
+              "before": [
+                {
+                  "held": true,
+                  "manage": true,
+                  "request": 5,
+                  "restricted": false,
+                  "status": 200
+                },
+                {
+                  "manage": false,
+                  "request": 6,
+                  "restricted": false,
+                  "selected": true,
+                  "status": 200
+                }
+              ],
+              "missing": [
+                {
+                  "held": true,
+                  "manage": true,
+                  "request": 3,
+                  "restricted": false,
+                  "status": 200
+                }
+              ]
+            },
+            "skipped": 0,
+            "tests": 7,
+            "todo": 0
+          },
+          "drivers": {
+            "rust-frontend/tests/browser-receipts.mjs": "c5515bd1ec2853630ad75d63980f648a527ff0de1757c0884ad98322f3a966e4",
+            "scripts/probe-browser-receipts.py": "63bd5160e38748653948b0f6fc4a26eb1b29008f192835ec49b1dca366795c9f"
+          },
+          "engine": "firefox",
+          "exit": 0,
+          "expectedExit": 0,
+          "fixture": "workspace",
+          "log": "350b56bfc130de84002ef1a4e7516399f5c4ff3203f3c1bbd251e150e2657586",
+          "state": "passed"
+        },
+        {
+          "case": "roster",
+          "checks": {
+            "cancelled": 0,
+            "fail": 0,
+            "pass": 7,
+            "responses": {
+              "after": [
+                {
+                  "manage": false,
+                  "request": 6,
+                  "restricted": false,
+                  "selected": true,
+                  "status": 200
+                },
+                {
+                  "held": true,
+                  "manage": true,
+                  "request": 5,
+                  "restricted": false,
+                  "status": 200
+                }
+              ],
+              "before": [
+                {
+                  "held": true,
+                  "manage": true,
+                  "request": 5,
+                  "restricted": false,
+                  "status": 200
+                },
+                {
+                  "manage": false,
+                  "request": 6,
+                  "restricted": false,
+                  "selected": true,
+                  "status": 200
+                }
+              ],
+              "missing": [
+                {
+                  "held": true,
+                  "manage": true,
+                  "request": 4,
+                  "restricted": false,
+                  "status": 200
+                }
+              ]
+            },
+            "skipped": 0,
+            "tests": 7,
+            "todo": 0
+          },
+          "drivers": {
+            "rust-frontend/tests/browser-receipts.mjs": "c5515bd1ec2853630ad75d63980f648a527ff0de1757c0884ad98322f3a966e4",
+            "scripts/probe-browser-receipts.py": "63bd5160e38748653948b0f6fc4a26eb1b29008f192835ec49b1dca366795c9f"
+          },
+          "engine": "webkit",
+          "exit": 0,
+          "expectedExit": 0,
+          "fixture": "workspace",
+          "log": "096979ad1062cb9ecb1604c8a6492f273882d1a58d2dd672f0d01ad33e0eeab5",
+          "state": "passed"
+        },
+        {
+          "case": "original",
+          "checks": {
+            "receipt": {
+              "failure": null,
+              "observations": [],
+              "seconds": 6.219,
+              "tests": 1
+            }
+          },
+          "drivers": {
+            "rust-frontend/tests/browser-receipts.mjs": "c5515bd1ec2853630ad75d63980f648a527ff0de1757c0884ad98322f3a966e4",
+            "scripts/probe-browser-receipts.py": "63bd5160e38748653948b0f6fc4a26eb1b29008f192835ec49b1dca366795c9f"
+          },
+          "engine": "chromium",
+          "exit": 0,
+          "expectedExit": 0,
+          "fixture": "python",
+          "log": "e8e761f46319d43df562508adf8af562549673e4f709037b5a6c96b2247bff14",
+          "state": "passed"
+        },
+        {
+          "case": "normal",
+          "checks": {
+            "receipt": {
+              "failure": null,
+              "observations": [
+                {
+                  "finalStatus": 200,
+                  "injectedAbort": 0,
+                  "posts": 1,
+                  "reads": 1,
+                  "requestFailed": 0,
+                  "sameVersion": true,
+                  "selected": 1,
+                  "selectedRequestFailed": false,
+                  "selectedStatus": 200,
+                  "stage": "control"
+                },
+                {
+                  "same": true,
+                  "stage": "compare"
+                },
+                {
+                  "confirmed": 1,
+                  "eof": false,
+                  "rejected": 0,
+                  "stage": "peer",
+                  "starts": 1,
+                  "total": 1
+                },
+                {
+                  "confirmed": 2,
+                  "eof": false,
+                  "rejected": 1,
+                  "stage": "done",
+                  "starts": 2,
+                  "total": 3
+                }
+              ],
+              "seconds": 5.971,
+              "tests": 1
+            }
+          },
+          "drivers": {
+            "rust-frontend/tests/browser-receipts.mjs": "bdd001f7068ef215362bda3fdf72c2d3e9d54661f7c6f500bed9b532a2fda619",
+            "scripts/probe-browser-receipts.py": "56a0182cc848eb4373aaf022f979905449c42f52cd18176ad01b969e9956d21d"
+          },
+          "engine": "chromium",
+          "exit": 0,
+          "expectedExit": 0,
+          "fixture": "python",
+          "log": "da1afb2823eaec7471b355e7a7843842146abd87fa1cf26ff2298e662e650aff",
+          "state": "passed"
+        },
+        {
+          "case": "cancel",
+          "checks": {
+            "receipt": {
+              "failure": null,
+              "observations": [
+                {
+                  "finalStatus": 200,
+                  "injectedAbort": 1,
+                  "posts": 1,
+                  "reads": 2,
+                  "requestFailed": 1,
+                  "sameVersion": true,
+                  "selected": 2,
+                  "selectedRequestFailed": false,
+                  "selectedStatus": 200,
+                  "stage": "control"
+                },
+                {
+                  "same": true,
+                  "stage": "compare"
+                },
+                {
+                  "confirmed": 1,
+                  "eof": false,
+                  "rejected": 0,
+                  "stage": "peer",
+                  "starts": 1,
+                  "total": 1
+                },
+                {
+                  "confirmed": 2,
+                  "eof": false,
+                  "rejected": 1,
+                  "stage": "done",
+                  "starts": 2,
+                  "total": 3
+                }
+              ],
+              "seconds": 4.974,
+              "tests": 1
+            }
+          },
+          "drivers": {
+            "rust-frontend/tests/browser-receipts.mjs": "0ca9698858668bad17f15d3ddad0e3c9710c041f5c3075d5ce4fd52789dc5777",
+            "scripts/probe-browser-receipts.py": "56a0182cc848eb4373aaf022f979905449c42f52cd18176ad01b969e9956d21d"
+          },
+          "engine": "chromium",
+          "exit": 0,
+          "expectedExit": 0,
+          "fixture": "python",
+          "log": "1e49a355bfe49d2bda34d11828916d14c0448ad833ab6f9e748331b27a8dde81",
+          "state": "passed"
+        },
+        {
+          "case": "wrong",
+          "checks": {
+            "receipt": {
+              "failure": {
+                "fixtureLine": 405,
+                "node": "version-mismatch",
+                "python": "JSONDecodeError"
+              },
+              "observations": [
+                {
+                  "finalStatus": 200,
+                  "injectedAbort": 0,
+                  "posts": 1,
+                  "reads": 1,
+                  "requestFailed": 0,
+                  "sameVersion": true,
+                  "selected": 1,
+                  "selectedRequestFailed": false,
+                  "selectedStatus": 200,
+                  "stage": "control"
+                },
+                {
+                  "same": false,
+                  "stage": "compare"
+                },
+                {
+                  "confirmed": 0,
+                  "eof": true,
+                  "rejected": 0,
+                  "stage": "peer",
+                  "starts": 0,
+                  "total": 0
+                }
+              ],
+              "seconds": 4.369,
+              "tests": 1
+            }
+          },
+          "drivers": {
+            "rust-frontend/tests/browser-receipts.mjs": "82aa6c7c45103e5e94f6401bea4d5d74cd7c79fec874b7f1aadf840b1488580f",
+            "scripts/probe-browser-receipts.py": "56a0182cc848eb4373aaf022f979905449c42f52cd18176ad01b969e9956d21d"
+          },
+          "engine": "chromium",
+          "exit": 1,
+          "expectedExit": 1,
+          "fixture": "python",
+          "log": "e6e6170010d8e93af9864ddb43ccef22a7a756bd859dc5e8cab0a248dea2e26f",
+          "state": "passed"
+        },
+        {
+          "case": "duplicate",
+          "checks": {
+            "receipt": {
+              "actualPosts": 3,
+              "duplicateRejected": true,
+              "expectedPosts": 2,
+              "observations": [
+                {
+                  "aborted": 0,
+                  "cancellations": 0,
+                  "finalStatus": 200,
+                  "posts": 1,
+                  "reads": 1,
+                  "sameVersion": true,
+                  "selected": 1,
+                  "selectedCancelled": false,
+                  "selectedStatus": 200,
+                  "stage": "control"
+                },
+                {
+                  "same": true,
+                  "stage": "compare"
+                },
+                {
+                  "confirmed": 1,
+                  "eof": false,
+                  "rejected": 0,
+                  "stage": "peer",
+                  "starts": 1,
+                  "total": 1
+                },
+                {
+                  "confirmed": 1,
+                  "eof": false,
+                  "rejected": 1,
+                  "stage": "repeat",
+                  "starts": 1,
+                  "total": 2
+                }
+              ],
+              "observed": {
+                "confirmed": 1,
+                "eof": false,
+                "rejected": 1,
+                "stage": "repeat",
+                "starts": 1,
+                "total": 2
+              }
+            }
+          },
+          "drivers": {
+            "rust-frontend/tests/browser-receipts.mjs": "b9afacafc174d95e8cff8f3aa6dc2c0058fb597859090a44f17a92b2adefabd1",
+            "scripts/probe-browser-receipts.py": "87d4c585a9e8931f516936dd48c3ae1254ba085730449cae4e7d17d54f15ac5e"
+          },
+          "engine": "chromium",
+          "exit": 1,
+          "expectedExit": 1,
+          "fixture": "python",
+          "log": "15aeaae6d6c230b668a7b200fbe526e8db8e72ee6144ea822f82eea2a3a80179",
+          "state": "passed"
+        }
+      ],
+      "runtime": {
+        "playwright": "1.65.0",
+        "uvicorn": "0.55.0",
+        "websockets": "15.0.1"
+      },
+      "source": "42b4ed2cdd9141a34efde2c09a237ca85a08d180709330f0b3846328cbb659c5",
+      "state": "finished"
+    },
+    {
+      "attempt": "749845c5d10145f38ba83d3ef416e596",
+      "driver": "95996e94fe78ef9564f7120a08cf75201234007b0bd3ea42e1e76adda61edc9e",
+      "group": "D",
+      "journal": "fbf50b5ac4d9aa11f598d82ea1cb24e31c2c0686b7373a7119496af93603016f",
+      "phase": "complete",
+      "rows": [
+        {
+          "case": "roster",
+          "checks": {
+            "cancelled": 0,
+            "fail": 0,
+            "pass": 7,
+            "responses": {
+              "after": [
+                {
+                  "manage": false,
+                  "request": 4,
+                  "restricted": false,
+                  "selected": true,
+                  "status": 200
+                },
+                {
+                  "held": true,
+                  "manage": true,
+                  "request": 3,
+                  "restricted": false,
+                  "status": 200
+                }
+              ],
+              "before": [
+                {
+                  "held": true,
+                  "manage": true,
+                  "request": 3,
+                  "restricted": false,
+                  "status": 200
+                },
+                {
+                  "manage": false,
+                  "request": 4,
+                  "restricted": false,
+                  "selected": true,
+                  "status": 200
+                }
+              ],
+              "missing": [
+                {
+                  "held": true,
+                  "manage": true,
+                  "request": 3,
+                  "restricted": false,
+                  "status": 200
+                }
+              ]
+            },
+            "skipped": 0,
+            "tests": 7,
+            "todo": 0
+          },
+          "drivers": {
+            "rust-frontend/tests/browser-receipts.mjs": "c5515bd1ec2853630ad75d63980f648a527ff0de1757c0884ad98322f3a966e4",
+            "scripts/probe-browser-receipts.py": "63bd5160e38748653948b0f6fc4a26eb1b29008f192835ec49b1dca366795c9f"
+          },
+          "engine": "chromium",
+          "exit": 0,
+          "expectedExit": 0,
+          "fixture": "workspace",
+          "log": "24d38d16ee3365523b60de5977a7fc0c5129d71cf3480269e934bb100c8e93d4",
+          "state": "passed"
+        },
+        {
+          "case": "roster",
+          "checks": {
+            "cancelled": 0,
+            "fail": 0,
+            "pass": 7,
+            "responses": {
+              "after": [
+                {
+                  "manage": false,
+                  "request": 4,
+                  "restricted": false,
+                  "selected": true,
+                  "status": 200
+                },
+                {
+                  "held": true,
+                  "manage": true,
+                  "request": 3,
+                  "restricted": false,
+                  "status": 200
+                }
+              ],
+              "before": [
+                {
+                  "held": true,
+                  "manage": true,
+                  "request": 3,
+                  "restricted": false,
+                  "status": 200
+                },
+                {
+                  "manage": false,
+                  "request": 4,
+                  "restricted": false,
+                  "selected": true,
+                  "status": 200
+                }
+              ],
+              "missing": [
+                {
+                  "held": true,
+                  "manage": true,
+                  "request": 3,
+                  "restricted": false,
+                  "status": 200
+                }
+              ]
+            },
+            "skipped": 0,
+            "tests": 7,
+            "todo": 0
+          },
+          "drivers": {
+            "rust-frontend/tests/browser-receipts.mjs": "c5515bd1ec2853630ad75d63980f648a527ff0de1757c0884ad98322f3a966e4",
+            "scripts/probe-browser-receipts.py": "63bd5160e38748653948b0f6fc4a26eb1b29008f192835ec49b1dca366795c9f"
+          },
+          "engine": "firefox",
+          "exit": 0,
+          "expectedExit": 0,
+          "fixture": "workspace",
+          "log": "c2f23d0c76a17d22948b504a565be770c52cba3fb9f2e3df21761769ca9308d5",
+          "state": "passed"
+        },
+        {
+          "case": "roster",
+          "checks": {
+            "cancelled": 0,
+            "fail": 0,
+            "pass": 7,
+            "responses": {
+              "after": [
+                {
+                  "manage": false,
+                  "request": 6,
+                  "restricted": false,
+                  "selected": true,
+                  "status": 200
+                },
+                {
+                  "held": true,
+                  "manage": true,
+                  "request": 5,
+                  "restricted": false,
+                  "status": 200
+                }
+              ],
+              "before": [
+                {
+                  "held": true,
+                  "manage": true,
+                  "request": 5,
+                  "restricted": false,
+                  "status": 200
+                },
+                {
+                  "manage": false,
+                  "request": 6,
+                  "restricted": false,
+                  "selected": true,
+                  "status": 200
+                }
+              ],
+              "missing": [
+                {
+                  "held": true,
+                  "manage": true,
+                  "request": 3,
+                  "restricted": false,
+                  "status": 200
+                }
+              ]
+            },
+            "skipped": 0,
+            "tests": 7,
+            "todo": 0
+          },
+          "drivers": {
+            "rust-frontend/tests/browser-receipts.mjs": "c5515bd1ec2853630ad75d63980f648a527ff0de1757c0884ad98322f3a966e4",
+            "scripts/probe-browser-receipts.py": "63bd5160e38748653948b0f6fc4a26eb1b29008f192835ec49b1dca366795c9f"
+          },
+          "engine": "webkit",
+          "exit": 0,
+          "expectedExit": 0,
+          "fixture": "workspace",
+          "log": "1524d8751e36703a11fa1bdb4db621c9ecd2b09c9d3a7d495699f59602867c6b",
+          "state": "passed"
+        },
+        {
+          "case": "original",
+          "checks": {
+            "receipt": {
+              "failure": null,
+              "observations": [],
+              "seconds": 4.366,
+              "tests": 1
+            }
+          },
+          "drivers": {
+            "rust-frontend/tests/browser-receipts.mjs": "c5515bd1ec2853630ad75d63980f648a527ff0de1757c0884ad98322f3a966e4",
+            "scripts/probe-browser-receipts.py": "63bd5160e38748653948b0f6fc4a26eb1b29008f192835ec49b1dca366795c9f"
+          },
+          "engine": "chromium",
+          "exit": 0,
+          "expectedExit": 0,
+          "fixture": "python",
+          "log": "0ca9713ff69734505f8186082632f21746bfb398a210abaa1220ba24db4f0542",
+          "state": "passed"
+        },
+        {
+          "case": "normal",
+          "drivers": {
+            "rust-frontend/tests/browser-receipts.mjs": "bdd001f7068ef215362bda3fdf72c2d3e9d54661f7c6f500bed9b532a2fda619",
+            "scripts/probe-browser-receipts.py": "56a0182cc848eb4373aaf022f979905449c42f52cd18176ad01b969e9956d21d"
+          },
+          "engine": "chromium",
+          "exit": 0,
+          "expectedExit": 0,
+          "fixture": "python",
+          "log": "17635ac6347d4cf5f4772b9df1a28a9b9424d175baca2a1f6904618ec0d092d8",
+          "observations": [
+            {
+              "aborted": 0,
+              "cancellations": 0,
+              "finalStatus": 200,
+              "posts": 1,
+              "reads": 2,
+              "sameVersion": true,
+              "selected": 2,
+              "selectedCancelled": false,
+              "selectedStatus": 200,
+              "stage": "control"
+            },
+            {
+              "same": true,
+              "stage": "compare"
+            },
+            {
+              "confirmed": 1,
+              "eof": false,
+              "rejected": 0,
+              "stage": "peer",
+              "starts": 1,
+              "total": 1
+            },
+            {
+              "confirmed": 2,
+              "eof": false,
+              "rejected": 1,
+              "stage": "done",
+              "starts": 2,
+              "total": 3
+            }
+          ],
+          "priorStatus": null,
+          "review": "ValueError",
+          "state": "failed"
+        },
+        {
+          "case": "cancel",
+          "checks": {
+            "receipt": {
+              "failure": null,
+              "observations": [
+                {
+                  "finalStatus": 200,
+                  "injectedAbort": 1,
+                  "posts": 1,
+                  "reads": 2,
+                  "requestFailed": 1,
+                  "sameVersion": true,
+                  "selected": 2,
+                  "selectedRequestFailed": false,
+                  "selectedStatus": 200,
+                  "stage": "control"
+                },
+                {
+                  "same": true,
+                  "stage": "compare"
+                },
+                {
+                  "confirmed": 1,
+                  "eof": false,
+                  "rejected": 0,
+                  "stage": "peer",
+                  "starts": 1,
+                  "total": 1
+                },
+                {
+                  "confirmed": 2,
+                  "eof": false,
+                  "rejected": 1,
+                  "stage": "done",
+                  "starts": 2,
+                  "total": 3
+                }
+              ],
+              "seconds": 4.305,
+              "tests": 1
+            }
+          },
+          "drivers": {
+            "rust-frontend/tests/browser-receipts.mjs": "0ca9698858668bad17f15d3ddad0e3c9710c041f5c3075d5ce4fd52789dc5777",
+            "scripts/probe-browser-receipts.py": "56a0182cc848eb4373aaf022f979905449c42f52cd18176ad01b969e9956d21d"
+          },
+          "engine": "chromium",
+          "exit": 0,
+          "expectedExit": 0,
+          "fixture": "python",
+          "log": "83635d626ce1b4432b57d45d97c985587f05d7ee2307bab384af8746ccfda37e",
+          "state": "passed"
+        },
+        {
+          "case": "wrong",
+          "checks": {
+            "receipt": {
+              "failure": {
+                "fixtureLine": 405,
+                "node": "version-mismatch",
+                "python": "JSONDecodeError"
+              },
+              "observations": [
+                {
+                  "finalStatus": 200,
+                  "injectedAbort": 0,
+                  "posts": 1,
+                  "reads": 1,
+                  "requestFailed": 0,
+                  "sameVersion": true,
+                  "selected": 1,
+                  "selectedRequestFailed": false,
+                  "selectedStatus": 200,
+                  "stage": "control"
+                },
+                {
+                  "same": false,
+                  "stage": "compare"
+                },
+                {
+                  "confirmed": 0,
+                  "eof": true,
+                  "rejected": 0,
+                  "stage": "peer",
+                  "starts": 0,
+                  "total": 0
+                }
+              ],
+              "seconds": 3.96,
+              "tests": 1
+            }
+          },
+          "drivers": {
+            "rust-frontend/tests/browser-receipts.mjs": "82aa6c7c45103e5e94f6401bea4d5d74cd7c79fec874b7f1aadf840b1488580f",
+            "scripts/probe-browser-receipts.py": "56a0182cc848eb4373aaf022f979905449c42f52cd18176ad01b969e9956d21d"
+          },
+          "engine": "chromium",
+          "exit": 1,
+          "expectedExit": 1,
+          "fixture": "python",
+          "log": "6583486312d1a01f8a81f331fa95eff95e8b08754cc46072e6d5524fda69ab3e",
+          "state": "passed"
+        },
+        {
+          "case": "duplicate",
+          "checks": {
+            "receipt": {
+              "actualPosts": 3,
+              "duplicateRejected": true,
+              "expectedPosts": 2,
+              "observations": [
+                {
+                  "aborted": 0,
+                  "cancellations": 0,
+                  "finalStatus": 200,
+                  "posts": 1,
+                  "reads": 1,
+                  "sameVersion": true,
+                  "selected": 1,
+                  "selectedCancelled": false,
+                  "selectedStatus": 200,
+                  "stage": "control"
+                },
+                {
+                  "same": true,
+                  "stage": "compare"
+                },
+                {
+                  "confirmed": 1,
+                  "eof": false,
+                  "rejected": 0,
+                  "stage": "peer",
+                  "starts": 1,
+                  "total": 1
+                },
+                {
+                  "confirmed": 1,
+                  "eof": false,
+                  "rejected": 1,
+                  "stage": "repeat",
+                  "starts": 1,
+                  "total": 2
+                }
+              ],
+              "observed": {
+                "confirmed": 1,
+                "eof": false,
+                "rejected": 1,
+                "stage": "repeat",
+                "starts": 1,
+                "total": 2
+              }
+            }
+          },
+          "drivers": {
+            "rust-frontend/tests/browser-receipts.mjs": "b9afacafc174d95e8cff8f3aa6dc2c0058fb597859090a44f17a92b2adefabd1",
+            "scripts/probe-browser-receipts.py": "87d4c585a9e8931f516936dd48c3ae1254ba085730449cae4e7d17d54f15ac5e"
+          },
+          "engine": "chromium",
+          "exit": 1,
+          "expectedExit": 1,
+          "fixture": "python",
+          "log": "4d169f4a3835692baead53a3793cbca49e8e96d07e51677cfe44cc6830b00695",
+          "state": "passed"
+        }
+      ],
+      "runtime": {
+        "playwright": "1.65.0",
+        "uvicorn": "0.55.0",
+        "websockets": "15.0.1"
+      },
+      "source": "00380c0275c7b5c2718424a463f2f9ebe49b585d14cf4f4fd76999430c752ed4",
+      "state": "failed"
+    },
+    {
+      "attempt": "dbfa6bc8c1514207a759d04cc4d09d10",
+      "driver": "9211f4e62cd42f6579061e76f7978bc667af5c96cd4fa4e529827a86dfbd6011",
+      "group": "D",
+      "journal": "8303be6c6fd812c153a05ee2cb66b7352fa35fd682d12471401bf8276a590ef3",
+      "phase": "complete",
+      "rows": [
+        {
+          "case": "normal",
+          "checks": {
+            "receipt": {
+              "failure": null,
+              "observations": [
+                {
+                  "finalStatus": 200,
+                  "injectedAbort": 0,
+                  "posts": 1,
+                  "reads": 1,
+                  "requestFailed": 0,
+                  "sameVersion": true,
+                  "selected": 1,
+                  "selectedRequestFailed": false,
+                  "selectedStatus": 200,
+                  "stage": "control"
+                },
+                {
+                  "same": true,
+                  "stage": "compare"
+                },
+                {
+                  "confirmed": 1,
+                  "eof": false,
+                  "rejected": 0,
+                  "stage": "peer",
+                  "starts": 1,
+                  "total": 1
+                },
+                {
+                  "confirmed": 2,
+                  "eof": false,
+                  "rejected": 1,
+                  "stage": "done",
+                  "starts": 2,
+                  "total": 3
+                }
+              ],
+              "seconds": 5.02,
+              "tests": 1
+            }
+          },
+          "drivers": {
+            "rust-frontend/tests/browser-receipts.mjs": "bdd001f7068ef215362bda3fdf72c2d3e9d54661f7c6f500bed9b532a2fda619",
+            "scripts/probe-browser-receipts.py": "56a0182cc848eb4373aaf022f979905449c42f52cd18176ad01b969e9956d21d"
+          },
+          "engine": "chromium",
+          "exit": 0,
+          "expectedExit": 0,
+          "fixture": "python",
+          "log": "178a82ae6bc6159e2d156f66e1ade04464adf097ab039cd76a24c1a0a047b89d",
+          "state": "passed"
+        },
+        {
+          "case": "prior",
+          "drivers": {
+            "rust-frontend/tests/browser-receipts.mjs": "5cd088d51d2b31bff5820b631ff3e13aa8b83bab7c1dc0cb3c55c7cf7925095f",
+            "scripts/probe-browser-receipts.py": "56a0182cc848eb4373aaf022f979905449c42f52cd18176ad01b969e9956d21d"
+          },
+          "engine": "chromium",
+          "exit": 1,
+          "expectedExit": 0,
+          "fixture": "python",
+          "log": "dcf346abbc66d39551745ac05d3a1b52ddfe813879f7ae67a6ea49d60962236b",
+          "observations": [
+            {
+              "confirmed": 0,
+              "eof": true,
+              "rejected": 0,
+              "stage": "peer",
+              "starts": 0,
+              "total": 0
+            }
+          ],
+          "priorStatus": 401,
+          "review": "ValueError",
+          "state": "failed"
+        }
+      ],
+      "runtime": {
+        "playwright": "1.65.0",
+        "uvicorn": "0.55.0",
+        "websockets": "15.0.1"
+      },
+      "source": "f7aa89064bb9557f6a626ccf70608bc2146b99bc8c224a5698c520e9fc81fdce",
+      "state": "failed"
+    },
+    {
+      "attempt": "580a3618e3f94d688b14b104798cf524",
+      "driver": "df3863b5d131bcb7046c99a135dead75319d22442de913b80ca9c9a423744e61",
+      "group": "D",
+      "journal": "e1e351324c806498dc8cad14bf6c9e0562d5267ff49c9043db0486ec5e4057e0",
+      "phase": "complete",
+      "rows": [
+        {
+          "case": "device-prior",
+          "checks": {
+            "observations": [
+              {
+                "aborted": 0,
+                "cancellations": 0,
+                "finalStatus": 200,
+                "posts": 1,
+                "reads": 2,
+                "sameVersion": true,
+                "selected": 2,
+                "selectedCancelled": false,
+                "selectedStatus": 200,
+                "stage": "control"
+              },
+              {
+                "same": true,
+                "stage": "compare"
+              },
+              {
+                "confirmed": 1,
+                "eof": false,
+                "rejected": 0,
+                "stage": "peer",
+                "starts": 1,
+                "total": 1
+              },
+              {
+                "confirmed": 2,
+                "eof": false,
+                "rejected": 1,
+                "stage": "done",
+                "starts": 2,
+                "total": 3
+              }
+            ],
+            "prior": 1,
+            "statuses": [
+              200,
+              200
+            ]
+          },
+          "drivers": {
+            "rust-frontend/tests/browser-receipts.mjs": "670086028a52f290288e16c9b287961ded1e58c070ce2069f2ae8247970c850c",
+            "scripts/probe-browser-receipts.py": "56a0182cc848eb4373aaf022f979905449c42f52cd18176ad01b969e9956d21d"
+          },
+          "engine": "chromium",
+          "exit": 0,
+          "expectedExit": 0,
+          "fixture": "python",
+          "log": "a1f021fc08af0bd5839fb5eaac5f9d9c38877801544b9369ae2a2a9a87a697fa",
+          "state": "passed"
+        }
+      ],
+      "runtime": {
+        "playwright": "1.65.0",
+        "uvicorn": "0.55.0",
+        "websockets": "15.0.1"
+      },
+      "source": "548db373c232e8360df1a047e08122ab62cbf2f3d8d99bab996f96c258c015b2",
+      "state": "finished"
+    },
+    {
+      "attempt": "98a8804aaaa242c98eb2ff79cfa5ca6a",
+      "driver": "df3863b5d131bcb7046c99a135dead75319d22442de913b80ca9c9a423744e61",
+      "group": "B",
+      "journal": "92ded87a3096047804027772d9997aecd9281678b13f651c91641c71ca80ede4",
+      "phase": "complete",
+      "rows": [
+        {
+          "case": "device-prior",
+          "checks": {
+            "observations": [
+              {
+                "aborted": 0,
+                "cancellations": 0,
+                "finalStatus": 200,
+                "posts": 1,
+                "reads": 2,
+                "sameVersion": true,
+                "selected": 2,
+                "selectedCancelled": false,
+                "selectedStatus": 200,
+                "stage": "control"
+              },
+              {
+                "same": true,
+                "stage": "compare"
+              },
+              {
+                "confirmed": 1,
+                "eof": false,
+                "rejected": 0,
+                "stage": "peer",
+                "starts": 1,
+                "total": 1
+              },
+              {
+                "confirmed": 2,
+                "eof": false,
+                "rejected": 1,
+                "stage": "done",
+                "starts": 2,
+                "total": 3
+              }
+            ],
+            "prior": 1,
+            "statuses": [
+              200,
+              200
+            ]
+          },
+          "drivers": {
+            "rust-frontend/tests/browser-receipts.mjs": "670086028a52f290288e16c9b287961ded1e58c070ce2069f2ae8247970c850c",
+            "scripts/probe-browser-receipts.py": "56a0182cc848eb4373aaf022f979905449c42f52cd18176ad01b969e9956d21d"
+          },
+          "engine": "chromium",
+          "exit": 0,
+          "expectedExit": 0,
+          "fixture": "python",
+          "log": "b8d2dd291692bde186484d6b6c34ee873bd77b17c86486685c2291f8775f55d5",
+          "state": "passed"
+        }
+      ],
+      "runtime": {
+        "playwright": "1.65.0",
+        "uvicorn": "0.55.0",
+        "websockets": "15.0.1"
+      },
+      "source": "1f009bee11ce6a21a336541b433a281e06f208cf998274e30f25b89bb52e9426",
+      "state": "finished"
+    }
+  ],
+  "groups": {
+    "B": {
+      "binarySha256": "caa36ae3e42c9e44f95c1742f128c618fd7c3c57482cc6dea1bac5a9331f1f24",
+      "frontendSha256": "1cefe8f696fd037756d8cfe26f8fc033aff91a00c662a621011dc5cabbd7dd92",
+      "run": "20261231T175832Z-fe7de491501b42d1b36ef3ea53c6f85b"
+    },
+    "D": {
+      "binarySha256": "45e3be39e18e32a78596e116a0c13d712f980873ac41f32745027d045c4afe7a",
+      "frontendSha256": "1cefe8f696fd037756d8cfe26f8fc033aff91a00c662a621011dc5cabbd7dd92",
+      "run": "20261231T180627Z-b24cbcfe1c244df58342c581cd432f1e"
+    }
+  },
+  "matrix": "91f3e0041b5e95a0bccb84555ca75e0b1f699de111170e509d70c5d7568d1560",
+  "pins": {
+    "feature/rust-rc-backend": "974c4124ac2323c34d4ed911951d79fe4f0e5a2d",
+    "feature/rust-rc-frontend": "964504b387198efb5afef52341ca5fa4bc0f709d",
+    "feature/rust-rc-integration": "060e72cb38bbb6e3a3b11fc85232520a5e40fc7e",
+    "main": "69cb0b49e2230e78218e8c73926cf8b380e8880d"
+  },
+  "services": [
+    {
+      "attempt": "157e5b4bd1544c3b99ad5b05c5bdc06e",
+      "batch": "6a8307a74bd44900a0c20c5c0cc4cd73",
+      "count": 8,
+      "journal": "2f71856493b4b5b1ede77c645f79658e319271c9772cd49231b241f16652dda3",
+      "rows": [
+        {
+          "attempt": "157e5b4bd1544c3b99ad5b05c5bdc06e",
+          "browser": "158.0.8127.18",
+          "case": "clients",
+          "checks": [
+            "FE7-devices",
+            "W18-660",
+            "FE7-replay",
+            "W18-272",
+            "FE7-read",
+            "FE7-reconnect",
+            "W18-764",
+            "W18-631",
+            "W18-765",
+            "W18-647",
+            "W18-768",
+            "FE7-cancel",
+            "FE7-expired",
+            "FE3.account.scope",
+            "FE3.account.scope"
+          ],
+          "clues": [],
+          "elapsedMs": 33869,
+          "engine": "chromium",
+          "errors": {
+            "console": 2
+          },
+          "events": 472,
+          "exit": 0,
+          "group": "B",
+          "nodeExit": 0,
+          "nodeOutput": true,
+          "raw": "42e8ab8569b35d0a5dfce70eef7e8e35810a27654d2d2920cc75f74e6f086f52",
+          "state": "passed",
+          "trace": "c44f12102eb76e2acba76800e82bdda8dc03873996758011da19609b6346ef10",
+          "view": "desktop",
+          "wrapperClues": []
+        },
+        {
+          "attempt": "157e5b4bd1544c3b99ad5b05c5bdc06e",
+          "browser": "158.0.8127.18",
+          "case": "clients",
+          "checks": [
+            "FE7-devices",
+            "W18-660",
+            "FE7-replay",
+            "W18-272",
+            "FE7-read",
+            "FE7-reconnect",
+            "W18-764",
+            "W18-631",
+            "W18-765",
+            "W18-647",
+            "W18-768",
+            "FE7-cancel",
+            "FE7-expired",
+            "FE3.account.scope",
+            "FE3.account.scope"
+          ],
+          "clues": [],
+          "elapsedMs": 31431,
+          "engine": "chromium",
+          "errors": {
+            "console": 1
+          },
+          "events": 443,
+          "exit": 0,
+          "group": "B",
+          "nodeExit": 0,
+          "nodeOutput": true,
+          "raw": "e1e2ad5e5ad7e954359c4041871824cf545fb4c25cd19b8dd2cf6270060cccd0",
+          "state": "passed",
+          "trace": "a8d36d723508723ebdc826afeec1f4ecd6d417754b6b0bde1708434ca7c69f65",
+          "view": "touch",
+          "wrapperClues": []
+        },
+        {
+          "attempt": "157e5b4bd1544c3b99ad5b05c5bdc06e",
+          "case": "guards-rejected-repeat",
+          "checks": [],
+          "childDeadline": 120,
+          "clues": [
+            "timeout"
+          ],
+          "elapsedMs": 136274,
+          "engine": "chromium",
+          "exit": 1,
+          "failure": "unverified",
+          "group": "B",
+          "raw": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "reason": "fixture-or-report",
+          "state": "timeout",
+          "stderr": "27086a0e3040b0009ef7cb2169bab470e829b9d0ee04f52e27932ec7d091fc9d",
+          "view": "desktop"
+        },
+        {
+          "attempt": "157e5b4bd1544c3b99ad5b05c5bdc06e",
+          "case": "guards-rejected-repeat",
+          "checks": [],
+          "childDeadline": 120,
+          "clues": [
+            "timeout"
+          ],
+          "elapsedMs": 136798,
+          "engine": "chromium",
+          "exit": 1,
+          "failure": "unverified",
+          "group": "B",
+          "raw": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "reason": "fixture-or-report",
+          "state": "timeout",
+          "stderr": "27086a0e3040b0009ef7cb2169bab470e829b9d0ee04f52e27932ec7d091fc9d",
+          "view": "touch"
+        },
+        {
+          "attempt": "157e5b4bd1544c3b99ad5b05c5bdc06e",
+          "browser": "158.0.8127.18",
+          "case": "clients",
+          "checks": [
+            "FE7-devices",
+            "W18-660",
+            "FE7-replay",
+            "W18-272",
+            "FE7-read",
+            "FE7-reconnect",
+            "W18-764",
+            "W18-631",
+            "W18-765",
+            "W18-647",
+            "W18-768",
+            "FE7-cancel",
+            "FE7-expired",
+            "FE3.account.scope",
+            "FE3.account.scope"
+          ],
+          "clues": [],
+          "elapsedMs": 20566,
+          "engine": "chromium",
+          "errors": {
+            "console": 1
+          },
+          "events": 452,
+          "exit": 0,
+          "group": "D",
+          "nodeExit": 0,
+          "nodeOutput": true,
+          "raw": "9286a5bd47470017cd205f367fa17981845806812dc7c367e65013283853108b",
+          "state": "passed",
+          "trace": "4d20c927a9a264793efe800b77a283be43be8d7006cd4f2284ee1c60a2787e56",
+          "view": "desktop",
+          "wrapperClues": []
+        },
+        {
+          "attempt": "157e5b4bd1544c3b99ad5b05c5bdc06e",
+          "browser": "158.0.8127.18",
+          "case": "clients",
+          "checks": [
+            "FE7-devices",
+            "W18-660",
+            "FE7-replay",
+            "W18-272",
+            "FE7-read",
+            "FE7-reconnect",
+            "W18-764",
+            "W18-631",
+            "W18-765",
+            "W18-647",
+            "W18-768",
+            "FE7-cancel",
+            "FE7-expired",
+            "FE3.account.scope",
+            "FE3.account.scope"
+          ],
+          "clues": [],
+          "elapsedMs": 20772,
+          "engine": "chromium",
+          "errors": {
+            "console": 2
+          },
+          "events": 448,
+          "exit": 0,
+          "group": "D",
+          "nodeExit": 0,
+          "nodeOutput": true,
+          "raw": "42e9464bdf85e4e8d4a99056a8eb23b90a39049d1a67674df43931289aa3af33",
+          "state": "passed",
+          "trace": "dd8e34abbf5a3d4490cb8bf35d87e264dedb131d93bf8cf940c588c86c50e1fb",
+          "view": "touch",
+          "wrapperClues": []
+        },
+        {
+          "attempt": "157e5b4bd1544c3b99ad5b05c5bdc06e",
+          "case": "guards-rejected-repeat",
+          "checks": [],
+          "childDeadline": 120,
+          "clues": [
+            "timeout"
+          ],
+          "elapsedMs": 125575,
+          "engine": "chromium",
+          "exit": 1,
+          "failure": "unverified",
+          "group": "D",
+          "raw": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "reason": "fixture-or-report",
+          "state": "timeout",
+          "stderr": "0eea346ceaa5755ecd4a2a4b3c940a3deb1725d1516928da32f917525f8282b4",
+          "view": "desktop"
+        },
+        {
+          "attempt": "157e5b4bd1544c3b99ad5b05c5bdc06e",
+          "case": "guards-rejected-repeat",
+          "checks": [],
+          "childDeadline": 120,
+          "clues": [
+            "timeout"
+          ],
+          "elapsedMs": 125499,
+          "engine": "chromium",
+          "exit": 1,
+          "failure": "unverified",
+          "group": "D",
+          "raw": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "reason": "fixture-or-report",
+          "state": "timeout",
+          "stderr": "0eea346ceaa5755ecd4a2a4b3c940a3deb1725d1516928da32f917525f8282b4",
+          "view": "touch"
+        }
+      ],
+      "source": "2647a3eda45acf904926ae87f8ea6028444c2eb02922937edd0b4a01ec17f75f",
+      "state": "failed",
+      "tools": {
+        "paired.py": "967eb7b86073328301f3bdb4101f3b7864374176bb88db7a77ac92252b094b21",
+        "replay.py": "df77778283606c8a70b67697c6a9c6d4f6b5438485a8c3dc75a416e516e09211",
+        "replay_refresh.py": "94d0ba57c1618e44b68e0170e31679cdb5edce37c4c3d97bae649275bd5b265f",
+        "replay_trace.mjs": "122cccd592964ea26b68001a6de1034af9735f46680ba4fe4a81e59c6edf0c4e",
+        "replay_trace.py": "36f72fe633cb2497fa3338f998e7d7f0faab8daa1ffef26e50bf2f78dba98406",
+        "rollup.py": "ac9c115035cb64a30059086e2ad86740a3cdf3f51e1d587d5516105cad8eb575",
+        "supplement_018_guards_live.py": "211e3eb55f68be65edd7ccf1f282e1a0f055fff14e5e5cdc828283670518d800"
+      }
+    },
+    {
+      "attempt": "95b0274414bb449c9d387e55f27dce82",
+      "batch": "6a8307a74bd44900a0c20c5c0cc4cd73",
+      "count": 2,
+      "journal": "9a3afb3009927271ed771e16d880cb09b41c7317c28c4bf4183e2c420337b7b5",
+      "rows": [
+        {
+          "attempt": "95b0274414bb449c9d387e55f27dce82",
+          "browser": "158.0.8127.18",
+          "case": "clients",
+          "checks": [
+            "FE7-devices",
+            "W18-660",
+            "FE7-replay",
+            "W18-272",
+            "FE7-read",
+            "FE7-reconnect",
+            "W18-764",
+            "W18-631",
+            "W18-765",
+            "W18-647",
+            "W18-768",
+            "FE7-cancel",
+            "FE7-expired",
+            "FE3.account.scope",
+            "FE3.account.scope"
+          ],
+          "clues": [],
+          "elapsedMs": 20254,
+          "engine": "chromium",
+          "errors": {
+            "console": 2
+          },
+          "events": 457,
+          "exit": 0,
+          "group": "D",
+          "nodeExit": 0,
+          "nodeOutput": true,
+          "raw": "9286a5bd47470017cd205f367fa17981845806812dc7c367e65013283853108b",
+          "state": "passed",
+          "trace": "6a85ea1a0beaa01c2e09194254282270e994a19ce8a7f6ca9dd0841bdc4c41d9",
+          "view": "desktop",
+          "wrapperClues": []
+        },
+        {
+          "attempt": "95b0274414bb449c9d387e55f27dce82",
+          "case": "guards-rejected-repeat",
+          "checks": [],
+          "childDeadline": 120,
+          "clues": [
+            "timeout"
+          ],
+          "elapsedMs": 125528,
+          "engine": "chromium",
+          "exit": 1,
+          "failure": "unverified",
+          "group": "D",
+          "raw": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "reason": "fixture-or-report",
+          "state": "timeout",
+          "stderr": "6b0b20b2f34861736485c20a7e32087a9161543e7c08fe0b3de8bb864c008585",
+          "stepLog": "be542f0a7fd204eccddbb9c087d66f7559c4cb8bb5235e9182bbe2286a4d918a",
+          "steps": [
+            "open",
+            "observe",
+            "route",
+            "failed",
+            "unroute",
+            "cancelled",
+            "click",
+            "held",
+            "pending",
+            "released",
+            "rejected",
+            "retired",
+            "updated",
+            "duplicate",
+            "permitted",
+            "received"
+          ],
+          "view": "desktop"
+        }
+      ],
+      "source": "7865ed8767c24c6b7c4d099f7288f6024cf97060248bf6feafb79d2bd23df87c",
+      "state": "failed",
+      "tools": {
+        "paired.py": "967eb7b86073328301f3bdb4101f3b7864374176bb88db7a77ac92252b094b21",
+        "replay.py": "df77778283606c8a70b67697c6a9c6d4f6b5438485a8c3dc75a416e516e09211",
+        "replay_refresh.py": "94d0ba57c1618e44b68e0170e31679cdb5edce37c4c3d97bae649275bd5b265f",
+        "replay_trace.mjs": "122cccd592964ea26b68001a6de1034af9735f46680ba4fe4a81e59c6edf0c4e",
+        "replay_trace.py": "36f72fe633cb2497fa3338f998e7d7f0faab8daa1ffef26e50bf2f78dba98406",
+        "rollup.py": "ac9c115035cb64a30059086e2ad86740a3cdf3f51e1d587d5516105cad8eb575",
+        "supplement_018_guards_live.py": "211e3eb55f68be65edd7ccf1f282e1a0f055fff14e5e5cdc828283670518d800",
+        "supplement_018_guards_steps.py": "5ab1254656e385a940c289ccf9050039ddc1f5f555aff5423feadf2bcfdf8f0d"
+      }
+    },
+    {
+      "attempt": "5b140d9582884974b61221146e76d4d6",
+      "batch": "6a8307a74bd44900a0c20c5c0cc4cd73",
+      "count": 8,
+      "journal": "24b061063b8ac6f2acedfc3f1a1532239eb089b2541424fdeb32799a0257acb5",
+      "rows": [
+        {
+          "attempt": "5b140d9582884974b61221146e76d4d6",
+          "browser": "158.0.8127.18",
+          "case": "clients",
+          "checks": [
+            "FE7-devices",
+            "W18-660",
+            "FE7-replay",
+            "W18-272",
+            "FE7-read",
+            "FE7-reconnect",
+            "W18-764",
+            "W18-631",
+            "W18-765",
+            "W18-647",
+            "W18-768",
+            "FE7-cancel",
+            "FE7-expired",
+            "FE3.account.scope",
+            "FE3.account.scope"
+          ],
+          "clues": [],
+          "elapsedMs": 20458,
+          "engine": "chromium",
+          "errors": {
+            "console": 2
+          },
+          "events": 450,
+          "exit": 0,
+          "group": "D",
+          "nodeExit": 0,
+          "nodeOutput": true,
+          "raw": "9286a5bd47470017cd205f367fa17981845806812dc7c367e65013283853108b",
+          "state": "passed",
+          "trace": "6a268a2528e5de41fe7278119c6054b4ee2d57c215fc2859271ff995c0e5cf8c",
+          "view": "desktop",
+          "wrapperClues": []
+        },
+        {
+          "attempt": "5b140d9582884974b61221146e76d4d6",
+          "browser": "158.0.8127.18",
+          "case": "clients",
+          "checks": [
+            "FE7-devices",
+            "W18-660",
+            "FE7-replay",
+            "W18-272",
+            "FE7-read",
+            "FE7-reconnect",
+            "W18-764",
+            "W18-631",
+            "W18-765",
+            "W18-647",
+            "W18-768",
+            "FE7-cancel",
+            "FE7-expired",
+            "FE3.account.scope",
+            "FE3.account.scope"
+          ],
+          "clues": [],
+          "elapsedMs": 20354,
+          "engine": "chromium",
+          "errors": {
+            "console": 2
+          },
+          "events": 455,
+          "exit": 0,
+          "group": "D",
+          "nodeExit": 0,
+          "nodeOutput": true,
+          "raw": "42e9464bdf85e4e8d4a99056a8eb23b90a39049d1a67674df43931289aa3af33",
+          "state": "passed",
+          "trace": "88a37bb98bd583481a5a79e73555529ce77f5296264e7127d2744ab9d7aff7d2",
+          "view": "touch",
+          "wrapperClues": []
+        },
+        {
+          "attempt": "5b140d9582884974b61221146e76d4d6",
+          "browser": "158.0.8127.18",
+          "case": "guards-rejected-repeat",
+          "checks": [
+            "INT063.click",
+            "W17-075",
+            "W17-164",
+            "FE11.delivery.serial",
+            "INT063.repeat",
+            "FE3.account.scope",
+            "FE11.delivery.native"
+          ],
+          "clean": true,
+          "clues": [],
+          "elapsedMs": 8272,
+          "engine": "chromium",
+          "errors": {},
+          "events": 117,
+          "exit": 0,
+          "group": "D",
+          "native": {
+            "distinctOperations": 1,
+            "rejected": 2,
+            "turnStart": 0,
+            "turnSteer": 0
+          },
+          "nodeExit": 0,
+          "nodeOutput": true,
+          "raw": "ab5c3c7893c55c51560f1bca763cfe1c594a84a91640ab63b9bd296312573c9f",
+          "state": "passed",
+          "stepLog": "d6ac0c9058f0f4af9f1570f365beb6987e44d2a232a6d9a4b45ac18fbf6ef06a",
+          "steps": [
+            "open",
+            "observe",
+            "route",
+            "failed",
+            "unroute",
+            "cancelled",
+            "click",
+            "held",
+            "pending",
+            "released",
+            "rejected",
+            "retired",
+            "updated",
+            "duplicate",
+            "permitted",
+            "body-read",
+            "received",
+            "done"
+          ],
+          "trace": "08fdf7c88c8a3b0525d8d7ceac8c3f87498cde5922758b194f4bd18b05be0c50",
+          "traffic": [
+            [
+              1561,
+              19,
+              "H086",
+              200,
+              1577,
+              null
+            ],
+            [
+              1644,
+              24,
+              "H086",
+              null,
+              null,
+              1647
+            ],
+            [
+              1708,
+              27,
+              "H086",
+              200,
+              1727,
+              null
+            ],
+            [
+              1773,
+              36,
+              "H096",
+              200,
+              1803,
+              null
+            ],
+            [
+              1783,
+              37,
+              "H086",
+              200,
+              1791,
+              null
+            ],
+            [
+              1809,
+              40,
+              "H086",
+              200,
+              1818,
+              null
+            ],
+            [
+              2110,
+              48,
+              "H086",
+              200,
+              2119,
+              null
+            ],
+            [
+              2639,
+              51,
+              "H086",
+              200,
+              2650,
+              null
+            ],
+            [
+              2662,
+              54,
+              "H086",
+              200,
+              2672,
+              null
+            ],
+            [
+              2693,
+              55,
+              "H096",
+              200,
+              2709,
+              null
+            ]
+          ],
+          "view": "desktop",
+          "wrapperClues": []
+        },
+        {
+          "attempt": "5b140d9582884974b61221146e76d4d6",
+          "browser": "158.0.8127.18",
+          "case": "guards-rejected-repeat",
+          "checks": [
+            "INT063.click",
+            "W17-075",
+            "W17-164",
+            "FE11.delivery.serial",
+            "INT063.repeat",
+            "FE3.account.scope",
+            "FE11.delivery.native"
+          ],
+          "clean": true,
+          "clues": [],
+          "elapsedMs": 8388,
+          "engine": "chromium",
+          "errors": {},
+          "events": 117,
+          "exit": 0,
+          "group": "D",
+          "native": {
+            "distinctOperations": 1,
+            "rejected": 2,
+            "turnStart": 0,
+            "turnSteer": 0
+          },
+          "nodeExit": 0,
+          "nodeOutput": true,
+          "raw": "b3cb9572d1bae2efbdff981486b574c20fe3d56594792bc4d9f1851d71b7ca3d",
+          "state": "passed",
+          "stepLog": "d6ac0c9058f0f4af9f1570f365beb6987e44d2a232a6d9a4b45ac18fbf6ef06a",
+          "steps": [
+            "open",
+            "observe",
+            "route",
+            "failed",
+            "unroute",
+            "cancelled",
+            "click",
+            "held",
+            "pending",
+            "released",
+            "rejected",
+            "retired",
+            "updated",
+            "duplicate",
+            "permitted",
+            "body-read",
+            "received",
+            "done"
+          ],
+          "trace": "23df457c10bbf4997c96bf2234fc0e523149bab31f1ba38f79bb9042cf7d5410",
+          "traffic": [
+            [
+              1597,
+              19,
+              "H086",
+              200,
+              1614,
+              null
+            ],
+            [
+              1675,
+              24,
+              "H086",
+              null,
+              null,
+              1677
+            ],
+            [
+              1732,
+              27,
+              "H086",
+              200,
+              1743,
+              null
+            ],
+            [
+              1781,
+              33,
+              "H096",
+              200,
+              1810,
+              null
+            ],
+            [
+              1788,
+              34,
+              "H086",
+              200,
+              1796,
+              null
+            ],
+            [
+              1815,
+              41,
+              "H086",
+              200,
+              1834,
+              null
+            ],
+            [
+              2116,
+              48,
+              "H086",
+              200,
+              2129,
+              null
+            ],
+            [
+              2554,
+              51,
+              "H086",
+              200,
+              2564,
+              null
+            ],
+            [
+              2571,
+              54,
+              "H086",
+              200,
+              2581,
+              null
+            ],
+            [
+              2600,
+              55,
+              "H096",
+              200,
+              2615,
+              null
+            ]
+          ],
+          "view": "touch",
+          "wrapperClues": []
+        },
+        {
+          "attempt": "5b140d9582884974b61221146e76d4d6",
+          "browser": "158.0.8127.18",
+          "case": "clients",
+          "checks": [
+            "FE7-devices",
+            "W18-660",
+            "FE7-replay",
+            "W18-272",
+            "FE7-read",
+            "FE7-reconnect",
+            "W18-764",
+            "W18-631",
+            "W18-765",
+            "W18-647",
+            "W18-768",
+            "FE7-cancel",
+            "FE7-expired",
+            "FE3.account.scope",
+            "FE3.account.scope"
+          ],
+          "clues": [],
+          "elapsedMs": 32539,
+          "engine": "chromium",
+          "errors": {
+            "console": 1
+          },
+          "events": 443,
+          "exit": 0,
+          "group": "B",
+          "nodeExit": 0,
+          "nodeOutput": true,
+          "raw": "42e8ab8569b35d0a5dfce70eef7e8e35810a27654d2d2920cc75f74e6f086f52",
+          "state": "passed",
+          "trace": "8aaafbd25386802bdc4de0191212502dfb4be84ddb782221e7b51138da1e6aaa",
+          "view": "desktop",
+          "wrapperClues": []
+        },
+        {
+          "attempt": "5b140d9582884974b61221146e76d4d6",
+          "browser": "158.0.8127.18",
+          "case": "clients",
+          "checks": [
+            "FE7-devices",
+            "W18-660",
+            "FE7-replay",
+            "W18-272",
+            "FE7-read",
+            "FE7-reconnect",
+            "W18-764",
+            "W18-631",
+            "W18-765",
+            "W18-647",
+            "W18-768",
+            "FE7-cancel",
+            "FE7-expired",
+            "FE3.account.scope",
+            "FE3.account.scope"
+          ],
+          "clues": [],
+          "elapsedMs": 33116,
+          "engine": "chromium",
+          "errors": {
+            "console": 1
+          },
+          "events": 445,
+          "exit": 0,
+          "group": "B",
+          "nodeExit": 0,
+          "nodeOutput": true,
+          "raw": "e1e2ad5e5ad7e954359c4041871824cf545fb4c25cd19b8dd2cf6270060cccd0",
+          "state": "passed",
+          "trace": "c1bd52286bbd9a0ae00490efe3af35364c48f37d0cfa39a4f16dd7e122096558",
+          "view": "touch",
+          "wrapperClues": []
+        },
+        {
+          "attempt": "5b140d9582884974b61221146e76d4d6",
+          "browser": "158.0.8127.18",
+          "case": "guards-rejected-repeat",
+          "checks": [
+            "INT063.click",
+            "W17-075",
+            "W17-164",
+            "FE11.delivery.serial",
+            "INT063.repeat",
+            "FE3.account.scope",
+            "FE11.delivery.native"
+          ],
+          "clean": true,
+          "clues": [],
+          "elapsedMs": 20630,
+          "engine": "chromium",
+          "errors": {},
+          "events": 126,
+          "exit": 0,
+          "group": "B",
+          "native": {
+            "distinctOperations": 1,
+            "rejected": 2,
+            "turnStart": 0,
+            "turnSteer": 0
+          },
+          "nodeExit": 0,
+          "nodeOutput": true,
+          "raw": "18b3dbc94fb0b2b15b8e1bbfea642ae4e4c87417f059dff9663a268527fbe69a",
+          "state": "passed",
+          "stepLog": "d6ac0c9058f0f4af9f1570f365beb6987e44d2a232a6d9a4b45ac18fbf6ef06a",
+          "steps": [
+            "open",
+            "observe",
+            "route",
+            "failed",
+            "unroute",
+            "cancelled",
+            "click",
+            "held",
+            "pending",
+            "released",
+            "rejected",
+            "retired",
+            "updated",
+            "duplicate",
+            "permitted",
+            "body-read",
+            "received",
+            "done"
+          ],
+          "trace": "691dafcf40a500f6dddb9fee5b3ad60662587392f610c826b25f2fa5ca1c44aa",
+          "traffic": [
+            [
+              1973,
+              21,
+              "H086",
+              200,
+              2009,
+              null
+            ],
+            [
+              2078,
+              27,
+              "H086",
+              200,
+              2127,
+              null
+            ],
+            [
+              2100,
+              30,
+              "H086",
+              null,
+              null,
+              2103
+            ],
+            [
+              2174,
+              33,
+              "H086",
+              200,
+              2210,
+              null
+            ],
+            [
+              2432,
+              38,
+              "H096",
+              200,
+              2513,
+              null
+            ],
+            [
+              2489,
+              39,
+              "H086",
+              200,
+              2509,
+              null
+            ],
+            [
+              2526,
+              42,
+              "H086",
+              200,
+              2573,
+              null
+            ],
+            [
+              2894,
+              50,
+              "H086",
+              200,
+              2920,
+              null
+            ],
+            [
+              3486,
+              54,
+              "H086",
+              200,
+              3520,
+              null
+            ],
+            [
+              3576,
+              57,
+              "H086",
+              200,
+              3608,
+              null
+            ],
+            [
+              3614,
+              58,
+              "H096",
+              200,
+              3646,
+              null
+            ]
+          ],
+          "view": "desktop",
+          "wrapperClues": []
+        },
+        {
+          "attempt": "5b140d9582884974b61221146e76d4d6",
+          "browser": "158.0.8127.18",
+          "case": "guards-rejected-repeat",
+          "checks": [
+            "INT063.click",
+            "W17-075",
+            "W17-164",
+            "FE11.delivery.serial",
+            "INT063.repeat",
+            "FE3.account.scope",
+            "FE11.delivery.native"
+          ],
+          "clean": true,
+          "clues": [],
+          "elapsedMs": 20615,
+          "engine": "chromium",
+          "errors": {},
+          "events": 119,
+          "exit": 0,
+          "group": "B",
+          "native": {
+            "distinctOperations": 1,
+            "rejected": 2,
+            "turnStart": 0,
+            "turnSteer": 0
+          },
+          "nodeExit": 0,
+          "nodeOutput": true,
+          "raw": "897031e492745009250e56fe2a095a677c21285abc1621af226204a45f0b61e3",
+          "state": "passed",
+          "stepLog": "d6ac0c9058f0f4af9f1570f365beb6987e44d2a232a6d9a4b45ac18fbf6ef06a",
+          "steps": [
+            "open",
+            "observe",
+            "route",
+            "failed",
+            "unroute",
+            "cancelled",
+            "click",
+            "held",
+            "pending",
+            "released",
+            "rejected",
+            "retired",
+            "updated",
+            "duplicate",
+            "permitted",
+            "body-read",
+            "received",
+            "done"
+          ],
+          "trace": "c84b2a2beee2bf95f08cb7039c337b53599f557a242d370f810061becb0683ca",
+          "traffic": [
+            [
+              2038,
+              22,
+              "H086",
+              200,
+              2084,
+              null
+            ],
+            [
+              2164,
+              27,
+              "H086",
+              null,
+              null,
+              2167
+            ],
+            [
+              2249,
+              30,
+              "H086",
+              200,
+              2277,
+              null
+            ],
+            [
+              2499,
+              35,
+              "H096",
+              200,
+              2590,
+              null
+            ],
+            [
+              2567,
+              36,
+              "H086",
+              200,
+              2586,
+              null
+            ],
+            [
+              2598,
+              39,
+              "H086",
+              200,
+              2624,
+              null
+            ],
+            [
+              2976,
+              47,
+              "H086",
+              200,
+              3001,
+              null
+            ],
+            [
+              3509,
+              51,
+              "H086",
+              200,
+              3543,
+              null
+            ],
+            [
+              3595,
+              54,
+              "H086",
+              200,
+              3627,
+              null
+            ],
+            [
+              3652,
+              55,
+              "H096",
+              200,
+              3689,
+              null
+            ]
+          ],
+          "view": "touch",
+          "wrapperClues": []
+        }
+      ],
+      "source": "f07794b258c186cce140b3c0f9fce191567ed9f61e28297b192346f5c4601346",
+      "state": "finished",
+      "tools": {
+        "paired.py": "967eb7b86073328301f3bdb4101f3b7864374176bb88db7a77ac92252b094b21",
+        "replay.py": "df77778283606c8a70b67697c6a9c6d4f6b5438485a8c3dc75a416e516e09211",
+        "replay_refresh.py": "94d0ba57c1618e44b68e0170e31679cdb5edce37c4c3d97bae649275bd5b265f",
+        "replay_trace.mjs": "122cccd592964ea26b68001a6de1034af9735f46680ba4fe4a81e59c6edf0c4e",
+        "replay_trace.py": "36f72fe633cb2497fa3338f998e7d7f0faab8daa1ffef26e50bf2f78dba98406",
+        "rollup.py": "ac9c115035cb64a30059086e2ad86740a3cdf3f51e1d587d5516105cad8eb575",
+        "supplement_018_guards_live.py": "211e3eb55f68be65edd7ccf1f282e1a0f055fff14e5e5cdc828283670518d800",
+        "supplement_018_guards_steps.py": "4dc19fe65b583ae0034f5b60fd27db7a8b733460a46bc9eb1739afd76edaeb1a"
+      }
+    }
+  ]
+}

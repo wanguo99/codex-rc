@@ -1,0 +1,71 @@
+  assert.equal(mode, 'body')
+  // Distinguish a same-address decoy from the pending index requested after
+  // the first complete quota body. Never expose headers in the receipt.
+  await page.evaluate((base) => {
+    const fetch = window.fetch.bind(window)
+    const gate = (window.pendingControl = { injected: 0, blocked: 0, delivered: 0 })
+    window.fetch = async (input, init) => {
+      const url = new URL(input instanceof Request ? input.url : input, location.href).href
+      const reply = await fetch(input, init)
+      if (url === base + '/limits' && window.quotaDispatches.length === 3) {
+        const decoy = await fetch(base + '/pending', { method: 'GET', headers: init.headers })
+        if (!decoy.ok || !(await decoy.json()).epoch) throw new Error('Missing control')
+        gate.injected++
+      } else if (url === base + '/pending' && gate.injected) {
+        gate.blocked++
+        await new Promise((release) => { gate.release = release })
+        gate.delivered++
+      }
+      return reply
+    }
+  }, ctx.base)
+  await signal('cut')
+  // Retrying is optional. Each new business read can wait for its own normal poll.
+  await page.waitForFunction(() => window.quotaDispatches.length >= 2, null, { timeout: 43000 })
+  await page.waitForFunction(() => window.quotaDispatches.length >= 3, null, { timeout: 43000 })
+  await page.waitForFunction(() => window.pendingControl.blocked > 0)
+  assert.equal(await chip.count(), 0)
+  await page.evaluate(() => window.pendingControl.release())
+  await page.locator('.session-status-bar .quota-control[title="额度 88%"]').waitFor()
+  assert.equal(reads.length, 3)
+  const second = await reads[1].response()
+  const third = await reads[2].response()
+  const gate = await page.evaluate(() => {
+    const { injected, blocked, delivered } = window.pendingControl
+    return { injected, blocked, delivered }
+  })
+  Object.assign(events, gate)
+  assert.deepEqual(gate, { injected: 1, blocked: 1, delivered: 1 })
+  const last = ctx.requests.indexOf(reads[2])
+  assert.ok(last >= 0)
+  const indexes = ctx.requests.slice(last + 1).filter((q) => same(q, '/pending'))
+  assert.equal(indexes.length, 2)
+  for (const q of indexes) {
+    const response = await q.response()
+    assert.ok(response?.ok() && !response.headers()['x-rc-stub'])
+    const scope = await response.json()
+    assert.ok(scope.targetId === ctx.target && scope.epoch === ctx.epoch)
+  }
+  const starts = await page.evaluate(() => window.quotaDispatches)
+  events.dispatches = starts.length
+  assert.equal(events.dispatches, 3)
+  events.secondMs = Math.floor(starts[1] - starts[0])
+  events.thirdMs = Math.floor(starts[2] - starts[0])
+  const [a, b, c] = reads.map((q) => q.timing().startTime)
+  assert.ok(a > 0 && a < b && b < c)
+  events.networkSecondMs = Math.floor(b - a)
+  events.networkThirdMs = Math.floor(c - a)
+  check(
+    'W20-057.double-cut',
+    reads.every((q) => same(q, '/limits')) &&
+      first.status() === 200 && second?.status() === 200 && third?.status() === 200 &&
+      [first, second, third].every((r) => !r.headers()['x-rc-stub']) &&
+      reads[0].failure() && reads[1].failure() && !reads[2].failure() &&
+      (await third.json()).items[0].windows[0].usedPercent === 12 &&
+      events.cuts === 2 && events.navigations === 0 &&
+      (await page.evaluate(() => performance.timeOrigin)) === documentStart &&
+      events.opens === 1 && events.closes === 0 &&
+      writes.every((url) => url === api + 'auth/login' || url.includes('/reading?') || url.endsWith('/preferences')),
+    '同文档同设备同代次，前两次额度正文被截断，第三次收到完整额度，页面显示剩余 88%，无额外操作',
+  )
+}

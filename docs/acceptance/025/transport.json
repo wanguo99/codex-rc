@@ -1,0 +1,759 @@
+{
+  "C": {
+    "record": {
+      "attempt": "b053c6d00e2b4d4a9fd1d8dbf1c77eda",
+      "cases": {
+        "chromium": {
+          "exit": 0,
+          "files": {
+            "restart_018_probe.py": "15590f23b5051351cd25586659617eabd5ab8883edd8fd6cd7bfa2c86de097ad",
+            "transport_022_page.mjs": "baa36f92b27fcea95a6a7adb777b3ab6c4d0b03b44ffb4621bb58ba92bbb24c8"
+          },
+          "observed": {
+            "exact": true,
+            "files": 2,
+            "heldSha256": "97eb39e6f0fb754d60677c47fc58038027025b6351fdc5887e54aea232a5e07b",
+            "opens": 2,
+            "operations": 0,
+            "page": {
+              "blocked": 0,
+              "browser": "158.0.8127.18",
+              "controls": [
+                200,
+                200,
+                200,
+                200
+              ],
+              "distinctLoginVersion": true,
+              "draft": true,
+              "drop": true,
+              "errors": 0,
+              "faults": 0,
+              "login": 200,
+              "network": [
+                201,
+                409
+              ],
+              "notice": "conflict",
+              "posts": [
+                {
+                  "matched": true,
+                  "receipt": true,
+                  "size": 11,
+                  "socket": 2,
+                  "status": 201
+                },
+                {
+                  "matched": true,
+                  "receipt": true,
+                  "size": 131072,
+                  "socket": 2,
+                  "status": 201
+                },
+                {
+                  "matched": true,
+                  "receipt": true,
+                  "size": 131072,
+                  "socket": 4,
+                  "status": 409
+                }
+              ],
+              "progress": true,
+              "selected": 200,
+              "step": "complete",
+              "stopped": true,
+              "xhr": [
+                11,
+                131072
+              ]
+            },
+            "partial": 0,
+            "preserved": true,
+            "renames": 2,
+            "sameFile": true,
+            "start": 0,
+            "steer": 0,
+            "versionStable": true,
+            "writes": [
+              [
+                [
+                  0,
+                  11,
+                  11
+                ]
+              ],
+              [
+                [
+                  0,
+                  7161,
+                  7161
+                ],
+                [
+                  7161,
+                  16384,
+                  16384
+                ],
+                [
+                  23545,
+                  32768,
+                  32768
+                ],
+                [
+                  56313,
+                  32768,
+                  32768
+                ],
+                [
+                  89081,
+                  24576,
+                  24576
+                ],
+                [
+                  113657,
+                  17415,
+                  17415
+                ]
+              ]
+            ]
+          },
+          "result": "repeat",
+          "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdout": "b80fb69b35dc45f73903f11d421a86d5e73a6bd741c1e24dd4c72ae2a784764a"
+        },
+        "firefox": {
+          "exit": 0,
+          "files": {
+            "restart_018_probe.py": "15590f23b5051351cd25586659617eabd5ab8883edd8fd6cd7bfa2c86de097ad",
+            "transport_022_page.mjs": "b6806ed3a991573255d42d9e81624813748aa30268edea98c98208faf3b02fce"
+          },
+          "observed": {
+            "exact": true,
+            "files": 2,
+            "heldSha256": "97eb39e6f0fb754d60677c47fc58038027025b6351fdc5887e54aea232a5e07b",
+            "opens": 2,
+            "operations": 0,
+            "page": {
+              "blocked": 0,
+              "browser": "159.0",
+              "controls": [
+                200,
+                200,
+                200,
+                200
+              ],
+              "distinctLoginVersion": true,
+              "draft": true,
+              "drop": true,
+              "errors": 0,
+              "faults": 0,
+              "login": 200,
+              "network": [
+                201,
+                409
+              ],
+              "notice": "conflict",
+              "posts": [
+                {
+                  "matched": true,
+                  "receipt": true,
+                  "size": 11,
+                  "socket": 2,
+                  "status": 201
+                },
+                {
+                  "matched": true,
+                  "receipt": true,
+                  "size": 131072,
+                  "socket": 2,
+                  "status": 201
+                },
+                {
+                  "matched": true,
+                  "receipt": true,
+                  "size": 131072,
+                  "socket": 6,
+                  "status": 409
+                }
+              ],
+              "progress": true,
+              "selected": 200,
+              "step": "complete",
+              "stopped": true,
+              "xhr": [
+                11,
+                131072
+              ]
+            },
+            "partial": 0,
+            "preserved": true,
+            "renames": 2,
+            "sameFile": true,
+            "start": 0,
+            "steer": 0,
+            "versionStable": true,
+            "writes": [
+              [
+                [
+                  0,
+                  11,
+                  11
+                ]
+              ],
+              [
+                [
+                  0,
+                  7301,
+                  7301
+                ],
+                [
+                  7301,
+                  16384,
+                  16384
+                ],
+                [
+                  23685,
+                  32768,
+                  32768
+                ],
+                [
+                  56453,
+                  32768,
+                  32768
+                ],
+                [
+                  89221,
+                  32768,
+                  32768
+                ],
+                [
+                  121989,
+                  9083,
+                  9083
+                ]
+              ]
+            ]
+          },
+          "result": "repeat",
+          "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdout": "ecc6a38ffa9d7a2b2a03de997045ebf321dc42cd1b2295a7f64a4ac438953b59"
+        },
+        "webkit": {
+          "exit": 0,
+          "files": {
+            "restart_018_probe.py": "15590f23b5051351cd25586659617eabd5ab8883edd8fd6cd7bfa2c86de097ad",
+            "transport_022_page.mjs": "75a349132f81b0fb5637edbe5dd29f10f87a43c3b1420b609e1a5a71ade05b9a"
+          },
+          "observed": {
+            "exact": true,
+            "files": 2,
+            "heldSha256": "97eb39e6f0fb754d60677c47fc58038027025b6351fdc5887e54aea232a5e07b",
+            "opens": 2,
+            "operations": 0,
+            "page": {
+              "blocked": 0,
+              "browser": "27.2",
+              "controls": [
+                200,
+                200,
+                200,
+                200
+              ],
+              "distinctLoginVersion": true,
+              "draft": true,
+              "drop": true,
+              "errors": 0,
+              "faults": 0,
+              "login": 200,
+              "network": [
+                201,
+                0
+              ],
+              "notice": "network",
+              "posts": [
+                {
+                  "matched": true,
+                  "receipt": true,
+                  "size": 11,
+                  "socket": 8,
+                  "status": 201
+                },
+                {
+                  "matched": true,
+                  "receipt": true,
+                  "size": 131072,
+                  "socket": 9,
+                  "status": 201
+                }
+              ],
+              "progress": true,
+              "selected": 200,
+              "step": "complete",
+              "stopped": true,
+              "xhr": [
+                11,
+                131072
+              ]
+            },
+            "partial": 0,
+            "preserved": true,
+            "renames": 2,
+            "sameFile": true,
+            "start": 0,
+            "steer": 0,
+            "versionStable": true,
+            "writes": [
+              [
+                [
+                  0,
+                  11,
+                  11
+                ]
+              ],
+              [
+                [
+                  0,
+                  7269,
+                  7269
+                ],
+                [
+                  7269,
+                  16384,
+                  16384
+                ],
+                [
+                  23653,
+                  32768,
+                  32768
+                ],
+                [
+                  56421,
+                  32768,
+                  32768
+                ],
+                [
+                  89189,
+                  32768,
+                  32768
+                ],
+                [
+                  121957,
+                  9115,
+                  9115
+                ]
+              ]
+            ]
+          },
+          "result": "not-observed",
+          "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdout": "08f9f225699379d547ae1f8a8182f7f7a484df6bb5751ddbbd02e6638ff40cb4"
+        }
+      },
+      "driver": "2c4765be3d3a802aa68dbf91d8ef2cb76b0a2e0f018b3ae91e7d8cb0f825b230",
+      "group": "C",
+      "matrix": "19d35cd8df038c02b00491234dff969861673380fb6907d968e6c4ec32aaa06f",
+      "pins": {
+        "feature/rust-rc-backend": "f3d9e0a78954985fc8a460bee39cf844a6bfed08",
+        "feature/rust-rc-frontend": "90e3a952567c0bccb6085f6fe9eb43f6c52cc92f",
+        "feature/rust-rc-integration": "6f0a2d2c1c17f592a333a1426f3069936fd17e56",
+        "main": "2ab9702431b708f46ea636a9225fc4d8af698f6a"
+      },
+      "project": "cd6323dd362409fad89d483162e9fb5302a1e1e4a51e62f0bcb3a665ddd82187",
+      "proof": {
+        "baseImage": "sha256:73d4dbfbeb93e5ddac3dfc0d0e3eebb5c961f9a1c02000da265c019569884b42",
+        "binaryBytes": 31082488,
+        "binarySha256": "ac69dbd660568e41c258ba01115b52af28cde3418a9b4d28e545760c769b8f53",
+        "cacheHit": false,
+        "cacheKey": "417850add7b13a33d6211f03a48e2f2107518a062df47984156a73c06f391413",
+        "frontendFiles": 221,
+        "frontendSha256": "30cf8325f77d61db6e2c3dd75cf965041f19b9c84a52649c4f23bd1062130626",
+        "image": "sha256:990c389a2b730d53a54132f6466fedbe46bdc77c034bc60d5c0afe5a51af6f44",
+        "profile": "config-rust-backend-origin-frontend",
+        "run": "20270101T045505Z-7947e693c43f4a40a94deaae515d1cdc",
+        "seconds": {
+          "backend": 220.738,
+          "frontend": 37.675,
+          "test-integration": 21.841
+        }
+      }
+    },
+    "sha256": "27a7c9c8cce6498fa4e199be95bdae1ae172e407f8f6cb895c8af05482b3f1f5"
+  },
+  "D": {
+    "record": {
+      "attempt": "7d350f27f6c248858f4573c75cb7f231",
+      "cases": {
+        "chromium": {
+          "exit": 0,
+          "files": {
+            "restart_018_probe.py": "bf162d2dfe9d0b1e36967f43715d27dace8108a38fc0de984482c96f7506a454",
+            "transport_022_page.mjs": "baa36f92b27fcea95a6a7adb777b3ab6c4d0b03b44ffb4621bb58ba92bbb24c8"
+          },
+          "observed": {
+            "exact": true,
+            "files": 2,
+            "heldSha256": "97eb39e6f0fb754d60677c47fc58038027025b6351fdc5887e54aea232a5e07b",
+            "opens": 2,
+            "operations": 0,
+            "page": {
+              "blocked": 0,
+              "browser": "158.0.8127.18",
+              "controls": [
+                200,
+                200,
+                200,
+                200
+              ],
+              "distinctLoginVersion": true,
+              "draft": true,
+              "drop": true,
+              "errors": 0,
+              "faults": 0,
+              "login": 200,
+              "network": [
+                201,
+                409
+              ],
+              "notice": "conflict",
+              "posts": [
+                {
+                  "matched": true,
+                  "receipt": true,
+                  "size": 11,
+                  "socket": 4,
+                  "status": 201
+                },
+                {
+                  "matched": true,
+                  "receipt": true,
+                  "size": 131072,
+                  "socket": 4,
+                  "status": 201
+                },
+                {
+                  "matched": true,
+                  "receipt": true,
+                  "size": 131072,
+                  "socket": 1,
+                  "status": 409
+                }
+              ],
+              "progress": true,
+              "selected": 200,
+              "step": "complete",
+              "stopped": true,
+              "xhr": [
+                11,
+                131072
+              ]
+            },
+            "partial": 0,
+            "preserved": true,
+            "renames": 2,
+            "sameFile": true,
+            "start": 0,
+            "steer": 0,
+            "versionStable": true,
+            "writes": [
+              [
+                [
+                  0,
+                  11,
+                  11
+                ]
+              ],
+              [
+                [
+                  0,
+                  7161,
+                  7161
+                ],
+                [
+                  7161,
+                  16384,
+                  16384
+                ],
+                [
+                  23545,
+                  32768,
+                  32768
+                ],
+                [
+                  56313,
+                  32768,
+                  32768
+                ],
+                [
+                  89081,
+                  32768,
+                  32768
+                ],
+                [
+                  121849,
+                  9223,
+                  9223
+                ]
+              ]
+            ]
+          },
+          "result": "repeat",
+          "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdout": "fb5cd7fbe974064d56575afc620d79a8f12a04fc817b3c50d22051054f4582ae"
+        },
+        "firefox": {
+          "exit": 0,
+          "files": {
+            "restart_018_probe.py": "bf162d2dfe9d0b1e36967f43715d27dace8108a38fc0de984482c96f7506a454",
+            "transport_022_page.mjs": "b6806ed3a991573255d42d9e81624813748aa30268edea98c98208faf3b02fce"
+          },
+          "observed": {
+            "exact": true,
+            "files": 2,
+            "heldSha256": "97eb39e6f0fb754d60677c47fc58038027025b6351fdc5887e54aea232a5e07b",
+            "opens": 2,
+            "operations": 0,
+            "page": {
+              "blocked": 0,
+              "browser": "159.0",
+              "controls": [
+                200,
+                200,
+                200,
+                200
+              ],
+              "distinctLoginVersion": true,
+              "draft": true,
+              "drop": true,
+              "errors": 0,
+              "faults": 0,
+              "login": 200,
+              "network": [
+                201,
+                409
+              ],
+              "notice": "conflict",
+              "posts": [
+                {
+                  "matched": true,
+                  "receipt": true,
+                  "size": 11,
+                  "socket": 2,
+                  "status": 201
+                },
+                {
+                  "matched": true,
+                  "receipt": true,
+                  "size": 131072,
+                  "socket": 2,
+                  "status": 201
+                },
+                {
+                  "matched": true,
+                  "receipt": true,
+                  "size": 131072,
+                  "socket": 4,
+                  "status": 409
+                }
+              ],
+              "progress": true,
+              "selected": 200,
+              "step": "complete",
+              "stopped": true,
+              "xhr": [
+                11,
+                131072
+              ]
+            },
+            "partial": 0,
+            "preserved": true,
+            "renames": 2,
+            "sameFile": true,
+            "start": 0,
+            "steer": 0,
+            "versionStable": true,
+            "writes": [
+              [
+                [
+                  0,
+                  11,
+                  11
+                ]
+              ],
+              [
+                [
+                  0,
+                  7301,
+                  7301
+                ],
+                [
+                  7301,
+                  16384,
+                  16384
+                ],
+                [
+                  23685,
+                  32768,
+                  32768
+                ],
+                [
+                  56453,
+                  32768,
+                  32768
+                ],
+                [
+                  89221,
+                  32768,
+                  32768
+                ],
+                [
+                  121989,
+                  9083,
+                  9083
+                ]
+              ]
+            ]
+          },
+          "result": "repeat",
+          "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdout": "6b584b21774219f8bb6ee90646fed8b4e38b90796b4d0fc704278de97a4cb219"
+        },
+        "webkit": {
+          "exit": 0,
+          "files": {
+            "restart_018_probe.py": "bf162d2dfe9d0b1e36967f43715d27dace8108a38fc0de984482c96f7506a454",
+            "transport_022_page.mjs": "75a349132f81b0fb5637edbe5dd29f10f87a43c3b1420b609e1a5a71ade05b9a"
+          },
+          "observed": {
+            "exact": true,
+            "files": 2,
+            "heldSha256": "97eb39e6f0fb754d60677c47fc58038027025b6351fdc5887e54aea232a5e07b",
+            "opens": 2,
+            "operations": 0,
+            "page": {
+              "blocked": 0,
+              "browser": "27.2",
+              "controls": [
+                200,
+                200,
+                200
+              ],
+              "distinctLoginVersion": true,
+              "draft": true,
+              "drop": true,
+              "errors": 0,
+              "faults": 0,
+              "login": 200,
+              "network": [
+                201,
+                0
+              ],
+              "notice": "network",
+              "posts": [
+                {
+                  "matched": true,
+                  "receipt": true,
+                  "size": 11,
+                  "socket": 9,
+                  "status": 201
+                },
+                {
+                  "matched": true,
+                  "receipt": true,
+                  "size": 131072,
+                  "socket": 10,
+                  "status": 201
+                }
+              ],
+              "progress": true,
+              "selected": 200,
+              "step": "complete",
+              "stopped": true,
+              "xhr": [
+                11,
+                131072
+              ]
+            },
+            "partial": 0,
+            "preserved": true,
+            "renames": 2,
+            "sameFile": true,
+            "start": 0,
+            "steer": 0,
+            "versionStable": true,
+            "writes": [
+              [
+                [
+                  0,
+                  11,
+                  11
+                ]
+              ],
+              [
+                [
+                  0,
+                  7269,
+                  7269
+                ],
+                [
+                  7269,
+                  16384,
+                  16384
+                ],
+                [
+                  23653,
+                  32768,
+                  32768
+                ],
+                [
+                  56421,
+                  32768,
+                  32768
+                ],
+                [
+                  89189,
+                  32768,
+                  32768
+                ],
+                [
+                  121957,
+                  9115,
+                  9115
+                ]
+              ]
+            ]
+          },
+          "result": "not-observed",
+          "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdout": "a5aa83b805cc6d03e2f1ee6b03ac0dce8da12cf39a85c3742498085bf9f16b23"
+        }
+      },
+      "driver": "2c4765be3d3a802aa68dbf91d8ef2cb76b0a2e0f018b3ae91e7d8cb0f825b230",
+      "group": "D",
+      "matrix": "19d35cd8df038c02b00491234dff969861673380fb6907d968e6c4ec32aaa06f",
+      "pins": {
+        "feature/rust-rc-backend": "f3d9e0a78954985fc8a460bee39cf844a6bfed08",
+        "feature/rust-rc-frontend": "90e3a952567c0bccb6085f6fe9eb43f6c52cc92f",
+        "feature/rust-rc-integration": "6f0a2d2c1c17f592a333a1426f3069936fd17e56",
+        "main": "2ab9702431b708f46ea636a9225fc4d8af698f6a"
+      },
+      "project": "cd6323dd362409fad89d483162e9fb5302a1e1e4a51e62f0bcb3a665ddd82187",
+      "proof": {
+        "baseImage": "sha256:73d4dbfbeb93e5ddac3dfc0d0e3eebb5c961f9a1c02000da265c019569884b42",
+        "binaryBytes": 31155960,
+        "binarySha256": "eff208060fa39f27d98f0b988f03404f68dc784ea17124211b78c73a2bb668d1",
+        "cacheHit": false,
+        "cacheKey": "f100ef3458454d725a77ec23c7a91781508bedac048a61a897e2e4ac43fc92e9",
+        "frontendFiles": 286,
+        "frontendSha256": "278ef5c2757b01a229fe30f7ceda453f5eec3afc058e8149eee87e03731cb472",
+        "image": "sha256:990c389a2b730d53a54132f6466fedbe46bdc77c034bc60d5c0afe5a51af6f44",
+        "profile": "config-rust-backend-rust-frontend",
+        "run": "20270101T050006Z-f0cbc0db98d74d97bdc8a2b937ad0f70",
+        "seconds": {
+          "backend": 158.954,
+          "frontend": 55.082,
+          "test-integration": 21.153
+        }
+      }
+    },
+    "sha256": "4cbd74b0fea2c9a22c196c35b92c8f3047852f2c74f31d446b3cd7b2917ed619"
+  }
+}

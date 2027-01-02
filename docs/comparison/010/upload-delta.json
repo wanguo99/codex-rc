@@ -1,0 +1,338 @@
+{
+  "anchorBase": "2a6e7260c2673fae8a4a9e525d32cc7ae3e1a659",
+  "anchors": {
+    "allReferences": 2684,
+    "distinctF": 139,
+    "distinctW": 1995,
+    "hits": [
+      [
+        "W16-178",
+        "变更行",
+        "rust-frontend/src/workspace/SessionWorkspace.vue:2179",
+        "rust-frontend/src/workspace/SessionWorkspace.vue:2161（原文）",
+        "rust-frontend/src/workspace/SessionWorkspace.vue:2171（登记替换）",
+        "新增"
+      ],
+      [
+        "W16-192",
+        "变更行",
+        "rust-frontend/src/workspace/SessionWorkspace.vue:2047",
+        "rust-frontend/src/workspace/SessionWorkspace.vue:2029（原文）",
+        "rust-frontend/src/workspace/SessionWorkspace.vue:2036（登记替换）",
+        "新增"
+      ]
+    ]
+  },
+  "contract": {
+    "H086": {
+      "endpoint": "GET /api/v2/targets/{target_id}/threads/{thread_id}/control",
+      "required": [
+        [
+          "target_id",
+          "path"
+        ],
+        [
+          "thread_id",
+          "path"
+        ],
+        [
+          "X-RC-Device",
+          "header"
+        ]
+      ]
+    },
+    "H101": {
+      "endpoint": "POST /api/v2/targets/{target_id}/threads/{thread_id}/project-files",
+      "required": [
+        [
+          "target_id",
+          "path"
+        ],
+        [
+          "thread_id",
+          "path"
+        ],
+        [
+          "connectionEpoch",
+          "query"
+        ],
+        [
+          "X-RC-File-Name",
+          "header"
+        ],
+        [
+          "Content-Length",
+          "header"
+        ],
+        [
+          "X-RC-Device",
+          "header"
+        ],
+        [
+          "Origin",
+          "header"
+        ]
+      ]
+    }
+  },
+  "ledger": {
+    "active": 7152,
+    "after": {
+      "已验证通过": 4148,
+      "部分验证": 3004
+    },
+    "afterSha256": {
+      "features.tsv": "7c21de9a0a8fe7fb05907ac4f4f877a8e2061cc303045bbbc8c9adb140422ebd",
+      "interactions.tsv": "cb5233cdb72f8bd3b8a95df8ef7d7664cb488e1c3625b1726a1f0fb858b8ab8a",
+      "operations.tsv": "0dfc9642066725736e4dbebe3dde23fcf166b2d5c45a6bbda92c4db807cd4357",
+      "websocket.tsv": "414af1cafaf1a8e3d3b311a68295c92c1b2c00fd44f2eeb09b0a9bde9fa61267"
+    },
+    "before": {
+      "已验证通过": 4150,
+      "部分验证": 3002
+    },
+    "features": 1442,
+    "http": 114,
+    "messages": 66,
+    "operations": 140,
+    "originalSha256": {
+      "features.tsv": "7c21de9a0a8fe7fb05907ac4f4f877a8e2061cc303045bbbc8c9adb140422ebd",
+      "interactions.tsv": "bd47cc5e179540b4cbd73fe76495ae281251700fd4888ce5dc64d6c68e4efa43",
+      "operations.tsv": "0dfc9642066725736e4dbebe3dde23fcf166b2d5c45a6bbda92c4db807cd4357",
+      "websocket.tsv": "414af1cafaf1a8e3d3b311a68295c92c1b2c00fd44f2eeb09b0a9bde9fa61267"
+    },
+    "retired": 6
+  },
+  "ledgerEffect": {
+    "中间追加": 2,
+    "原版对照": 10,
+    "最新追加": 22
+  },
+  "observationsByGroup": {
+    "A": 10,
+    "B": 12,
+    "rust-mock": 12
+  },
+  "pins": {
+    "007": {
+      "feature/rust-rc-backend": "cae2643a52434faa51f41bb3566dc2fc7e86dab3",
+      "feature/rust-rc-frontend": "b302558d2a668e7209625077e6f33e460dc6140b",
+      "feature/rust-rc-integration": "cae67a44a2238d12250091ce47b6742708e9ff64",
+      "main": "315a1e8b986f4692015035fe19a591ed0c86f46a"
+    },
+    "008": {
+      "feature/rust-rc-backend": "cae2643a52434faa51f41bb3566dc2fc7e86dab3",
+      "feature/rust-rc-frontend": "bc0d0f8f1c55007b7058ba116819f177deac218f",
+      "feature/rust-rc-integration": "43bf05076b42063df40865fd1aaa6d0db490c90c",
+      "main": "315a1e8b986f4692015035fe19a591ed0c86f46a"
+    },
+    "009": {
+      "feature/rust-rc-backend": "cae2643a52434faa51f41bb3566dc2fc7e86dab3",
+      "feature/rust-rc-frontend": "a0256061903a6db8ed6e66d5c29db73d3b49f4f3",
+      "feature/rust-rc-integration": "bf3c0fc36889bc28b160a6bc9555bed2411bd810",
+      "main": "315a1e8b986f4692015035fe19a591ed0c86f46a"
+    },
+    "010": {
+      "feature/rust-rc-backend": "cae2643a52434faa51f41bb3566dc2fc7e86dab3",
+      "feature/rust-rc-frontend": "7b73c57cfefd52cd07a0a1e485b2f6ae6a04360f",
+      "feature/rust-rc-integration": "8ec1d1c8f1942dbeb08b129007a86b12f44f91e9",
+      "main": "315a1e8b986f4692015035fe19a591ed0c86f46a"
+    }
+  },
+  "priority": {
+    "P0": 2,
+    "P1": 2,
+    "P2": 3
+  },
+  "product": "11dbc81f84840c92e2fcf76cbd6ade6a6efd5ced",
+  "recordsAt": "7b73c57cfefd52cd07a0a1e485b2f6ae6a04360f",
+  "runtime": false,
+  "scope": {
+    "counts": {
+      "all": 156,
+      "allF": 53,
+      "anchors": 2,
+      "conservative": 79,
+      "extra": 7,
+      "historyIntersection": 6,
+      "issues": 40,
+      "lazy": 4,
+      "named": 77,
+      "requires": 23,
+      "same": 59,
+      "terminal": 22,
+      "transport": 26,
+      "updated": 22,
+      "upload": 7,
+      "uploadScope": 79,
+      "workspace": 16
+    },
+    "historyIntersection": [
+      "W10-167",
+      "W10-168",
+      "W10-169",
+      "W12-200",
+      "W15-115",
+      "W15-116"
+    ],
+    "previousExactF": {
+      "lazy": [
+        "F09-059",
+        "F16-028",
+        "F19-003",
+        "F19-028",
+        "F20-002"
+      ],
+      "terminal": [
+        "F20-005",
+        "F20-006",
+        "F20-015",
+        "F20-024",
+        "F20-026",
+        "F20-038",
+        "F20-046",
+        "F20-050",
+        "F20-051"
+      ]
+    },
+    "uploadF": [
+      "F11-023",
+      "F11-024",
+      "F11-025",
+      "F11-026",
+      "F13-010"
+    ],
+    "uploadW": [
+      "W16-160",
+      "W16-162",
+      "W16-178",
+      "W16-179",
+      "W16-186",
+      "W16-191",
+      "W16-192"
+    ]
+  },
+  "source": "8ec1d1c8f1942dbeb08b129007a86b12f44f91e9",
+  "sourcePaths": {
+    "issues": "docs/progress/frontend-fe13-issues.jsonl",
+    "ledger": "docs/progress/frontend.jsonl",
+    "notes": "docs/progress/frontend-fe13-acceptance.md",
+    "results": "docs/progress/frontend-fe13-results.jsonl"
+  },
+  "sourceRecords": {
+    "references": {
+      "315a1e8b986f4692015035fe19a591ed0c86f46a": [
+        "backend/codex_rc/server/project_files.py:123-131",
+        "backend/codex_rc/server/project_files.py:162-219"
+      ],
+      "7b73c57cfefd52cd07a0a1e485b2f6ae6a04360f": [
+        "docs/progress/frontend-fe13-acceptance.md:579-589",
+        "rust-frontend/tests/fe13/upload-catalog-race.test.mjs:152-225",
+        "rust-frontend/tests/commercial-ui/commands.test.mjs:451-483",
+        "rust-frontend/src/features/composer/projectFileUpload.ts:112-139",
+        "rust-frontend/src/features/composer/useAttachments.ts:27-35",
+        "rust-frontend/src/adapters/v2/commands.ts:98-111",
+        "rust-frontend/src/workspace/SessionWorkspace.vue:723-742"
+      ],
+      "cae2643a52434faa51f41bb3566dc2fc7e86dab3": [
+        "rust/src/operations/project.rs:148-188",
+        "rust/src/operations/project.rs:231-251",
+        "rust/src/operations/project.rs:345-390"
+      ]
+    },
+    "reports": {
+      "INT-054": {
+        "F": [
+          "F11-023",
+          "F11-024",
+          "F11-025",
+          "F13-010"
+        ],
+        "W": [
+          "W16-160",
+          "W16-162",
+          "W16-178",
+          "W16-179",
+          "W16-186"
+        ],
+        "blockerReported": false,
+        "condition": "选件或显示超限确认后扣住旧控制。先交付同轮新目录，再放行旧控制。另测先按确认、目录变化在后。",
+        "evidence": [
+          "rust-frontend/tests/fe13/upload-catalog-race.test.mjs:37-225",
+          "rust-frontend/tests/commercial-ui/commands.test.mjs:451-482"
+        ],
+        "grade": "P0",
+        "independentResult": null,
+        "issue": "FE13-I079",
+        "observation": "旧控制只比轮次，旧确认仍能提交，隔离 SFTP 在新目录收到原件。现按目录和控制的一致性禁用，旧读取冲突时重新核对，逐件再读控制。本项仅覆盖前端可见或末次核对前已发生的变化，末读后窗口另记 I080。",
+        "protocols": [
+          "H086",
+          "H101"
+        ],
+        "reservedOnly": true,
+        "source": "7b73c57cfefd52cd07a0a1e485b2f6ae6a04360f:docs/progress/frontend-fe13-issues.jsonl:79",
+        "status": "前端已修",
+        "upstreamChanges": [
+          "11dbc81f84840c92e2fcf76cbd6ade6a6efd5ced"
+        ]
+      },
+      "INT-055": {
+        "F": [
+          "F11-023",
+          "F11-024",
+          "F11-025",
+          "F13-010"
+        ],
+        "W": [
+          "W16-162",
+          "W16-178",
+          "W16-179",
+          "W16-186"
+        ],
+        "blockerReported": true,
+        "condition": "隔离服务先返回用户看到的原目录，延迟交付本次写前核对。保持目标、账号、连接与会话不变，服务同步新目录但浏览器尚未看见目录变化，再交付原响应。",
+        "evidence": [
+          "docs/progress/frontend-fe13-acceptance.md:587-589"
+        ],
+        "grade": "P0",
+        "independentResult": null,
+        "issue": "FE13-I080",
+        "observation": "11dbc81f 同树预验观察到 H101 返回 201，新目录收到完整原件。当前请求只有连接代次，服务以收到请求时的目录做前后校验，无法比对用户选定的目录。需要主线定义目录绑定及冲突返回，两端实现并复验。",
+        "protocols": [
+          "H086",
+          "H101"
+        ],
+        "reservedOnly": true,
+        "source": "7b73c57cfefd52cd07a0a1e485b2f6ae6a04360f:docs/progress/frontend-fe13-issues.jsonl:80",
+        "status": "依赖后端",
+        "upstreamChanges": []
+      }
+    }
+  },
+  "statusChanges": [
+    "W12-019",
+    "W23-369"
+  ],
+  "tables": {
+    "upload-delta-changes.tsv": {
+      "rows": 22,
+      "sha256": "5ee32481f7cb640f09727a728dc5f321212936b8c7791f47d6dd2a0ae3661f58"
+    },
+    "upload-delta-files.tsv": {
+      "rows": 20,
+      "sha256": "386ef1914d9a91381198447b2b864504827c22d9d05da99d7b2cf21b03ee6677"
+    },
+    "upload-delta-issues.tsv": {
+      "rows": 7,
+      "sha256": "cbc850f7151fddc53b99590da170c8ff3c5480da987b809647832d0c08177c6e"
+    },
+    "upload-delta-observations.tsv": {
+      "rows": 34,
+      "sha256": "c9a029e8493524a08536353c77408720e4bad0d316d7140bfa78f31c28943c7f"
+    },
+    "upload-delta-scope.tsv": {
+      "rows": 156,
+      "sha256": "af38e989fbadcb9db8e84b655ce7a87b8322d98829d221174fcc86b5e9af2458"
+    }
+  }
+}

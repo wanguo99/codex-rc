@@ -1,0 +1,572 @@
+{
+  "observations": {
+    "web-ab": [
+      {
+        "input": "A-clients-chromium-desktop",
+        "console": [
+          [
+            15324,
+            1,
+            "H092",
+            159,
+            409,
+            1
+          ]
+        ]
+      },
+      {
+        "input": "A-clients-chromium-touch",
+        "console": [
+          [
+            15338,
+            1,
+            "H092",
+            152,
+            409,
+            2
+          ]
+        ]
+      },
+      {
+        "input": "A-revision-chromium-desktop",
+        "console": [
+          [
+            4450,
+            1,
+            "H074",
+            52,
+            409,
+            0
+          ]
+        ]
+      },
+      {
+        "input": "A-revision-chromium-touch",
+        "console": [
+          [
+            3983,
+            1,
+            "H074",
+            53,
+            409,
+            0
+          ]
+        ]
+      },
+      {
+        "input": "A-selection-chromium-desktop",
+        "console": [
+          [
+            4884,
+            1,
+            "H074",
+            64,
+            409,
+            0
+          ]
+        ]
+      },
+      {
+        "input": "A-selection-chromium-touch",
+        "console": [
+          [
+            5234,
+            1,
+            "H074",
+            64,
+            409,
+            0
+          ]
+        ]
+      },
+      {
+        "input": "A-batch-chromium-desktop",
+        "console": []
+      },
+      {
+        "input": "A-batch-chromium-touch",
+        "console": []
+      },
+      {
+        "input": "A-order-chromium-desktop",
+        "console": []
+      },
+      {
+        "input": "A-order-chromium-touch",
+        "console": []
+      },
+      {
+        "input": "B-clients-chromium-desktop",
+        "console": [
+          [
+            14899,
+            1,
+            "H092",
+            152,
+            409,
+            1
+          ]
+        ]
+      },
+      {
+        "input": "B-clients-chromium-touch",
+        "console": [
+          [
+            14990,
+            1,
+            "H092",
+            151,
+            409,
+            1
+          ]
+        ]
+      },
+      {
+        "input": "B-revision-chromium-desktop",
+        "console": [
+          [
+            3715,
+            2,
+            "H074",
+            63,
+            409,
+            0
+          ]
+        ]
+      },
+      {
+        "input": "B-revision-chromium-touch",
+        "console": [
+          [
+            3857,
+            1,
+            "H074",
+            57,
+            409,
+            0
+          ]
+        ]
+      },
+      {
+        "input": "B-selection-chromium-desktop",
+        "console": [
+          [
+            4456,
+            1,
+            "H074",
+            76,
+            409,
+            0
+          ]
+        ]
+      },
+      {
+        "input": "B-selection-chromium-touch",
+        "console": [],
+        "events": []
+      },
+      {
+        "input": "B-batch-chromium-desktop",
+        "console": []
+      },
+      {
+        "input": "B-batch-chromium-touch",
+        "console": []
+      },
+      {
+        "input": "B-order-chromium-desktop",
+        "console": []
+      },
+      {
+        "input": "B-order-chromium-touch",
+        "console": []
+      }
+    ],
+    "web-c": [
+      {
+        "input": "C-clients-chromium-desktop",
+        "console": [
+          [
+            6165,
+            1,
+            "H074",
+            71,
+            409,
+            0
+          ],
+          [
+            13641,
+            1,
+            "H092",
+            153,
+            409,
+            1
+          ]
+        ]
+      },
+      {
+        "input": "C-clients-chromium-touch",
+        "console": [
+          [
+            6101,
+            2,
+            "H074",
+            71,
+            409,
+            0
+          ],
+          [
+            13853,
+            1,
+            "H092",
+            152,
+            409,
+            1
+          ]
+        ]
+      },
+      {
+        "input": "C-revision-chromium-desktop",
+        "console": [
+          [
+            3400,
+            2,
+            "H074",
+            58,
+            409,
+            0
+          ]
+        ]
+      },
+      {
+        "input": "C-revision-chromium-touch",
+        "console": [
+          [
+            3351,
+            2,
+            "H074",
+            58,
+            409,
+            0
+          ]
+        ]
+      },
+      {
+        "input": "C-selection-chromium-desktop",
+        "console": [
+          [
+            3673,
+            1,
+            "H074",
+            89,
+            409,
+            0
+          ]
+        ]
+      },
+      {
+        "input": "C-selection-chromium-touch",
+        "console": [
+          [
+            3546,
+            1,
+            "H074",
+            88,
+            409,
+            0
+          ]
+        ]
+      },
+      {
+        "input": "C-batch-chromium-desktop",
+        "console": []
+      },
+      {
+        "input": "C-batch-chromium-touch",
+        "console": []
+      },
+      {
+        "input": "C-order-chromium-desktop",
+        "console": []
+      },
+      {
+        "input": "C-order-chromium-touch",
+        "console": []
+      }
+    ],
+    "web-d": [
+      {
+        "input": "D-clients-chromium-desktop",
+        "console": [
+          [
+            13749,
+            1,
+            "H092",
+            149,
+            409,
+            1
+          ]
+        ]
+      },
+      {
+        "input": "D-clients-chromium-touch",
+        "console": [
+          [
+            938,
+            1
+          ],
+          [
+            938,
+            1
+          ],
+          [
+            938,
+            1
+          ],
+          [
+            938,
+            1
+          ],
+          [
+            938,
+            1
+          ],
+          [
+            939,
+            1
+          ],
+          [
+            939,
+            1
+          ]
+        ],
+        "events": [
+          [
+            915,
+            1,
+            "request",
+            1,
+            "H027"
+          ],
+          [
+            916,
+            1,
+            "request",
+            2,
+            "H028"
+          ],
+          [
+            938,
+            1,
+            "console"
+          ],
+          [
+            938,
+            1,
+            "console"
+          ],
+          [
+            938,
+            1,
+            "console"
+          ],
+          [
+            938,
+            1,
+            "console"
+          ],
+          [
+            938,
+            1,
+            "console"
+          ],
+          [
+            939,
+            1,
+            "failed",
+            2
+          ],
+          [
+            939,
+            1,
+            "console"
+          ],
+          [
+            939,
+            1,
+            "failed",
+            1
+          ],
+          [
+            939,
+            1,
+            "console"
+          ],
+          [
+            1443,
+            1,
+            "request",
+            3,
+            "H027"
+          ],
+          [
+            1444,
+            1,
+            "request",
+            4,
+            "H028"
+          ],
+          [
+            1554,
+            1,
+            "response",
+            4,
+            200
+          ],
+          [
+            1596,
+            1,
+            "response",
+            3,
+            200
+          ]
+        ]
+      },
+      {
+        "input": "D-revision-chromium-desktop",
+        "console": [
+          [
+            3371,
+            2,
+            "H074",
+            55,
+            409,
+            0
+          ]
+        ]
+      },
+      {
+        "input": "D-revision-chromium-touch",
+        "console": [
+          [
+            3285,
+            2,
+            "H074",
+            59,
+            409,
+            0
+          ]
+        ]
+      },
+      {
+        "input": "D-selection-chromium-desktop",
+        "console": [
+          [
+            3810,
+            1,
+            "H074",
+            86,
+            409,
+            0
+          ]
+        ]
+      },
+      {
+        "input": "D-selection-chromium-touch",
+        "console": [
+          [
+            3446,
+            1,
+            "H074",
+            86,
+            409,
+            0
+          ]
+        ]
+      },
+      {
+        "input": "D-batch-chromium-desktop",
+        "console": []
+      },
+      {
+        "input": "D-batch-chromium-touch",
+        "console": []
+      },
+      {
+        "input": "D-order-chromium-desktop",
+        "console": []
+      },
+      {
+        "input": "D-order-chromium-touch",
+        "console": []
+      }
+    ],
+    "serial-bd": [
+      {
+        "input": "B-clients-chromium-touch",
+        "console": [
+          [
+            14576,
+            1,
+            "H092",
+            150,
+            409,
+            0
+          ]
+        ]
+      },
+      {
+        "input": "B-selection-chromium-touch",
+        "console": [
+          [
+            4739,
+            1,
+            "H074",
+            76,
+            409,
+            0
+          ]
+        ]
+      },
+      {
+        "input": "D-clients-chromium-touch",
+        "console": [
+          [
+            6235,
+            2,
+            "H074",
+            69,
+            409,
+            0
+          ],
+          [
+            14097,
+            1,
+            "H092",
+            150,
+            409,
+            1
+          ]
+        ]
+      },
+      {
+        "input": "D-selection-chromium-touch",
+        "console": [
+          [
+            3995,
+            1,
+            "H074",
+            86,
+            409,
+            0
+          ]
+        ]
+      }
+    ]
+  },
+  "states": {
+    "passed": 42,
+    "no-report": 1,
+    "timeout": 1
+  }
+}

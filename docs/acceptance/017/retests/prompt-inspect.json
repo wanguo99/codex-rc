@@ -1,0 +1,298 @@
+{
+  "batch": "885c89fee5e7455da4dad41d611eb751",
+  "compared": [
+    {
+      "first": 3,
+      "key": [
+        "A",
+        "prompt-review",
+        "chromium",
+        "desktop"
+      ],
+      "line": 3,
+      "passed": false,
+      "source": "repeat"
+    },
+    {
+      "first": 4,
+      "key": [
+        "A",
+        "prompt-review",
+        "chromium",
+        "touch"
+      ],
+      "line": 4,
+      "passed": false,
+      "source": "repeat"
+    },
+    {
+      "first": 7,
+      "key": [
+        "C",
+        "prompt-review",
+        "chromium",
+        "desktop"
+      ],
+      "line": 7,
+      "passed": false,
+      "source": "repeat"
+    },
+    {
+      "first": 8,
+      "key": [
+        "C",
+        "prompt-review",
+        "chromium",
+        "touch"
+      ],
+      "line": 8,
+      "passed": false,
+      "source": "repeat"
+    }
+  ],
+  "extra": [
+    {
+      "key": [
+        "A",
+        "clients",
+        "chromium",
+        "desktop"
+      ],
+      "line": 1,
+      "passed": true,
+      "source": "repeat"
+    },
+    {
+      "key": [
+        "A",
+        "clients",
+        "chromium",
+        "touch"
+      ],
+      "line": 2,
+      "passed": true,
+      "source": "repeat"
+    },
+    {
+      "key": [
+        "C",
+        "clients",
+        "chromium",
+        "desktop"
+      ],
+      "line": 5,
+      "passed": true,
+      "source": "repeat"
+    },
+    {
+      "key": [
+        "C",
+        "clients",
+        "chromium",
+        "touch"
+      ],
+      "line": 6,
+      "passed": true,
+      "source": "repeat"
+    }
+  ],
+  "repeat": [
+    {
+      "assets": true,
+      "batch": "885c89fee5e7455da4dad41d611eb751",
+      "browser": "158.0.8127.18",
+      "case": "clients",
+      "checks": [
+        "FE7-devices",
+        "W18-660",
+        "FE7-replay",
+        "W18-272",
+        "FE7-read",
+        "FE7-reconnect",
+        "W18-764",
+        "W18-631",
+        "W18-765",
+        "W18-647",
+        "W18-768",
+        "FE7-cancel",
+        "FE7-expired",
+        "FE3.account.scope",
+        "FE3.account.scope"
+      ],
+      "engine": "chromium",
+      "exit": 0,
+      "group": "A",
+      "passed": true,
+      "run": "20261231T045713Z-d080c736d8374681993887b0ee5e8faa",
+      "view": "desktop"
+    },
+    {
+      "assets": true,
+      "batch": "885c89fee5e7455da4dad41d611eb751",
+      "browser": "158.0.8127.18",
+      "case": "clients",
+      "checks": [
+        "FE7-devices",
+        "W18-660",
+        "FE7-replay",
+        "W18-272",
+        "FE7-read",
+        "FE7-reconnect",
+        "W18-764",
+        "W18-631",
+        "W18-765",
+        "W18-647",
+        "W18-768",
+        "FE7-cancel",
+        "FE7-expired",
+        "FE3.account.scope",
+        "FE3.account.scope"
+      ],
+      "engine": "chromium",
+      "exit": 0,
+      "group": "A",
+      "passed": true,
+      "run": "20261231T045713Z-d080c736d8374681993887b0ee5e8faa",
+      "view": "touch"
+    },
+    {
+      "assets": true,
+      "batch": "885c89fee5e7455da4dad41d611eb751",
+      "browser": "158.0.8127.18",
+      "case": "prompt-review",
+      "checks": [
+        "INT.prompt.replies",
+        "W15-158.direct",
+        "W15-131.recheck"
+      ],
+      "engine": "chromium",
+      "exit": 1,
+      "failure": "W15-165.followup1",
+      "group": "A",
+      "line": 35,
+      "passed": false,
+      "reason": "assertion",
+      "run": "20261231T045713Z-d080c736d8374681993887b0ee5e8faa",
+      "view": "desktop"
+    },
+    {
+      "assets": true,
+      "batch": "885c89fee5e7455da4dad41d611eb751",
+      "browser": "158.0.8127.18",
+      "case": "prompt-review",
+      "checks": [
+        "INT.prompt.replies",
+        "W15-158.direct",
+        "W15-131.recheck"
+      ],
+      "engine": "chromium",
+      "exit": 1,
+      "failure": "W15-165.followup1",
+      "group": "A",
+      "line": 35,
+      "passed": false,
+      "reason": "assertion",
+      "run": "20261231T045713Z-d080c736d8374681993887b0ee5e8faa",
+      "view": "touch"
+    },
+    {
+      "assets": true,
+      "batch": "885c89fee5e7455da4dad41d611eb751",
+      "browser": "158.0.8127.18",
+      "case": "clients",
+      "checks": [
+        "FE7-devices",
+        "W18-660",
+        "FE7-replay",
+        "W18-272",
+        "FE7-read",
+        "FE7-reconnect",
+        "W18-764",
+        "W18-631",
+        "W18-765",
+        "W18-647",
+        "W18-768",
+        "FE7-cancel",
+        "FE7-expired",
+        "FE3.account.scope",
+        "FE3.account.scope"
+      ],
+      "engine": "chromium",
+      "exit": 0,
+      "group": "C",
+      "passed": true,
+      "run": "20261231T050224Z-32c595cb18b04850a4e6262023aefe5b",
+      "view": "desktop"
+    },
+    {
+      "assets": true,
+      "batch": "885c89fee5e7455da4dad41d611eb751",
+      "browser": "158.0.8127.18",
+      "case": "clients",
+      "checks": [
+        "FE7-devices",
+        "W18-660",
+        "FE7-replay",
+        "W18-272",
+        "FE7-read",
+        "FE7-reconnect",
+        "W18-764",
+        "W18-631",
+        "W18-765",
+        "W18-647",
+        "W18-768",
+        "FE7-cancel",
+        "FE7-expired",
+        "FE3.account.scope",
+        "FE3.account.scope"
+      ],
+      "engine": "chromium",
+      "exit": 0,
+      "group": "C",
+      "passed": true,
+      "run": "20261231T050224Z-32c595cb18b04850a4e6262023aefe5b",
+      "view": "touch"
+    },
+    {
+      "assets": true,
+      "batch": "885c89fee5e7455da4dad41d611eb751",
+      "browser": "158.0.8127.18",
+      "case": "prompt-review",
+      "checks": [
+        "INT.prompt.replies",
+        "W15-158.direct",
+        "W15-131.recheck"
+      ],
+      "engine": "chromium",
+      "exit": 1,
+      "failure": "W15-165.followup1",
+      "group": "C",
+      "line": 35,
+      "passed": false,
+      "reason": "assertion",
+      "run": "20261231T050224Z-32c595cb18b04850a4e6262023aefe5b",
+      "view": "desktop"
+    },
+    {
+      "assets": true,
+      "batch": "885c89fee5e7455da4dad41d611eb751",
+      "browser": "158.0.8127.18",
+      "case": "prompt-review",
+      "checks": [],
+      "engine": "chromium",
+      "exit": 1,
+      "failure": "login",
+      "group": "C",
+      "line": 37,
+      "passed": false,
+      "reason": "fixture-or-report",
+      "run": "20261231T050224Z-32c595cb18b04850a4e6262023aefe5b",
+      "view": "touch"
+    }
+  ],
+  "sources": {
+    "prompt-inspect.jsonl": "02b9810f26bb3bf3f1688213cfe7e3925211ed84fc19a52eb686b4c7e5e63241"
+  },
+  "suite": "prompt-inspect",
+  "tool": "b7612d720b98a83e2f7bb5e62f8674f3cf0fb521fd9968363feb7c7e5c7a73ff"
+}

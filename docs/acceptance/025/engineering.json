@@ -1,0 +1,159 @@
+{
+  "batch": "6658729d05d844f69c101f6a73b6288c",
+  "branches": {
+    "feature/rust-rc-backend": {
+      "commit": "f3d9e0a78954985fc8a460bee39cf844a6bfed08",
+      "rootTree": "e750b871732c7241ac1177e1ee33e135937cc82b"
+    },
+    "feature/rust-rc-frontend": {
+      "commit": "90e3a952567c0bccb6085f6fe9eb43f6c52cc92f",
+      "rootTree": "bba214c3f879eb48301a1b0cefc0485c52b9bc46"
+    },
+    "feature/rust-rc-integration": {
+      "commit": "6f0a2d2c1c17f592a333a1426f3069936fd17e56",
+      "rootTree": "5048110eba92f6b7fcdfbdd76fedf191e1d0ad80"
+    },
+    "main": {
+      "commit": "2ab9702431b708f46ea636a9225fc4d8af698f6a",
+      "rootTree": "e55188bf6b4acc3bb336d9876df1df282173d9ce"
+    }
+  },
+  "runs": [
+    {
+      "group": "C",
+      "run": "20270101T045850Z-5d613048296e4686a57ec3caeeadadd1",
+      "profile": "config-rust-backend-origin-frontend",
+      "tasks": {
+        "check-package": {
+          "status": "failed",
+          "sha256": "f0dd85e8789b9ba7d655ff678d8dda2bc45037922695a82d4052b4fa23b5e673",
+          "exitCode": 1,
+          "snapshot": "678508395e600249cbdf3dfc3069e252b51900402dbdb560e8c15570da210241"
+        }
+      }
+    },
+    {
+      "group": "C",
+      "run": "20270101T045905Z-640816fb3e4e43f6a9b93c7cb63a73a7",
+      "profile": "config-rust-backend-origin-frontend",
+      "tasks": {
+        "builder-backend": {
+          "status": "verified",
+          "sha256": "a2cb3bac919faeb1f616eb6ac717c6720070e1b5595a6db4330d1895c8c7f60c",
+          "snapshot": "678508395e600249cbdf3dfc3069e252b51900402dbdb560e8c15570da210241"
+        },
+        "builder": {
+          "status": "verified",
+          "sha256": "aed8f20033dfc7101fbcce11e808f6954d1fc24f5d618874bcfd4b6cc3667431",
+          "snapshot": "678508395e600249cbdf3dfc3069e252b51900402dbdb560e8c15570da210241"
+        },
+        "frontend": {
+          "status": "verified",
+          "sha256": "bee4c2b72586381822cd267e42f49eb1d92f598f418c70d4cf6c51ff339d0d70",
+          "snapshot": "678508395e600249cbdf3dfc3069e252b51900402dbdb560e8c15570da210241"
+        },
+        "test-contract": {
+          "status": "verified",
+          "sha256": "ae08adf0d00f87b8fa775acf99e1ee50afa455d531664229188f70a7dade267c",
+          "snapshot": "678508395e600249cbdf3dfc3069e252b51900402dbdb560e8c15570da210241"
+        }
+      }
+    },
+    {
+      "group": "C",
+      "run": "20270101T050026Z-2a88140e64bf40c6a359cccb2da10d4e",
+      "profile": "config-rust-backend-origin-frontend",
+      "tasks": {
+        "builder-backend": {
+          "status": "verified",
+          "sha256": "54a348892baadd51bc6c6a6308f7e7f177a254fb3d3c06d92eb4294b817c0643",
+          "snapshot": "678508395e600249cbdf3dfc3069e252b51900402dbdb560e8c15570da210241"
+        },
+        "builder": {
+          "status": "verified",
+          "sha256": "8c4369cde2b4eaedbcc236076b92e53cd6e11d00becb49b197d5c1eb6a7b4325",
+          "snapshot": "678508395e600249cbdf3dfc3069e252b51900402dbdb560e8c15570da210241"
+        },
+        "frontend": {
+          "status": "verified",
+          "sha256": "640964e7f94c374f7155aecd6af7b6d852dba067950e606977eee1ea760aab97",
+          "snapshot": "678508395e600249cbdf3dfc3069e252b51900402dbdb560e8c15570da210241"
+        },
+        "test-backend": {
+          "status": "failed",
+          "sha256": "fe11b2d93cb071cf97d9d07345f683b7e58b458c140d3c9c9fff058b2cabeb93",
+          "exitCode": 101,
+          "snapshot": "678508395e600249cbdf3dfc3069e252b51900402dbdb560e8c15570da210241"
+        }
+      }
+    },
+    {
+      "group": "D",
+      "run": "20270101T050401Z-e3e7fbadc19f48a892bf574a53338654",
+      "profile": "config-rust-backend-rust-frontend",
+      "tasks": {
+        "check-package": {
+          "status": "failed",
+          "sha256": "b80b2fa4c818e36864b7525e404421ca3b5e794ccf5c7965d0fe3212da685826",
+          "exitCode": 1,
+          "snapshot": "678508395e600249cbdf3dfc3069e252b51900402dbdb560e8c15570da210241"
+        }
+      }
+    },
+    {
+      "group": "D",
+      "run": "20270101T050418Z-3e1e112702e94b9b8fd959c5e3250311",
+      "profile": "config-rust-backend-rust-frontend",
+      "tasks": {
+        "builder-backend": {
+          "status": "verified",
+          "sha256": "434056a1723793df0f925ac65955468fc532a28de6b0f67e6df12c35113a8cfa",
+          "snapshot": "678508395e600249cbdf3dfc3069e252b51900402dbdb560e8c15570da210241"
+        },
+        "builder": {
+          "status": "verified",
+          "sha256": "c7ac9c341fe1861c1673134d1395e93f56d24f6b484ec52bb20a23baead438f7",
+          "snapshot": "678508395e600249cbdf3dfc3069e252b51900402dbdb560e8c15570da210241"
+        },
+        "frontend": {
+          "status": "verified",
+          "sha256": "0d2baadae980ecd8c863a3c5d064caf72f7acb92b7a0c4906374f03d9a524ecb",
+          "snapshot": "678508395e600249cbdf3dfc3069e252b51900402dbdb560e8c15570da210241"
+        },
+        "test-contract": {
+          "status": "verified",
+          "sha256": "8c6953f3bdc5ce565905ea4eb553bd3913b7079f58ef6c5784bde77159db7a1a",
+          "snapshot": "678508395e600249cbdf3dfc3069e252b51900402dbdb560e8c15570da210241"
+        }
+      }
+    },
+    {
+      "group": "D",
+      "run": "20270101T050557Z-80942dd91b254f9ebcdd59f0a352328e",
+      "profile": "config-rust-backend-rust-frontend",
+      "tasks": {
+        "builder-backend": {
+          "status": "verified",
+          "sha256": "eb054f2392f462efc676359346c60fe89faf0d3f79a657468358f7fd1c378775",
+          "snapshot": "678508395e600249cbdf3dfc3069e252b51900402dbdb560e8c15570da210241"
+        },
+        "builder": {
+          "status": "verified",
+          "sha256": "b0eb63ffab6506733b7f0a99f293175ddcb961b28e0ea49e6a97708d38281b93",
+          "snapshot": "678508395e600249cbdf3dfc3069e252b51900402dbdb560e8c15570da210241"
+        },
+        "frontend": {
+          "status": "verified",
+          "sha256": "3b0cbf8320863c784b83af59533d0f29fd76a8584328c8366e988ab0976e3048",
+          "snapshot": "678508395e600249cbdf3dfc3069e252b51900402dbdb560e8c15570da210241"
+        },
+        "test-backend": {
+          "status": "incomplete",
+          "sha256": "02b4ade974f9055b2e56a3f5e4e2bdd6f5d273bd185b3b5ad1253e1c47d6faa4",
+          "exitCode": 2,
+          "snapshot": "678508395e600249cbdf3dfc3069e252b51900402dbdb560e8c15570da210241"
+        }
+      }
+    }
+  ]
+}

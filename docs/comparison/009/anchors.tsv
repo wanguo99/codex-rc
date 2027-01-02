@@ -1,0 +1,11 @@
+编号	关系	FE13原始定位	旧版定位	本版定位	定位规则变化
+F24-097	同文件	rust-frontend/vite.config.ts:576	rust-frontend/vite.config.ts:565（原文）	rust-frontend/vite.config.ts:570（原文）	—
+F24-098	同文件	rust-frontend/vite.config.ts:514	rust-frontend/vite.config.ts:503（原文）	rust-frontend/vite.config.ts:508（原文）	—
+F24-134	同文件	rust-frontend/vite.config.ts:146	rust-frontend/vite.config.ts:161（原文）	rust-frontend/vite.config.ts:166（原文）	—
+F24-135	同文件	rust-frontend/vite.config.ts:201	rust-frontend/vite.config.ts:216（原文）	rust-frontend/vite.config.ts:221（原文）	—
+F24-136	同文件	rust-frontend/vite.config.ts:254	rust-frontend/vite.config.ts:269（原文）	rust-frontend/vite.config.ts:274（原文）	—
+F24-137	同文件	rust-frontend/vite.config.ts:483	rust-frontend/vite.config.ts:472（原文）	rust-frontend/vite.config.ts:477（原文）	—
+F24-137	同文件	rust-frontend/vite.config.ts:488	rust-frontend/vite.config.ts:477（原文）	rust-frontend/vite.config.ts:482（原文）	—
+F24-138	同文件	rust-frontend/vite.config.ts:10	rust-frontend/vite.config.ts:10（原文）	rust-frontend/vite.config.ts:10（原文）	—
+F24-138	同文件	rust-frontend/vite.config.ts:514	rust-frontend/vite.config.ts:503（原文）	rust-frontend/vite.config.ts:508（原文）	—
+F24-155	同文件	rust-frontend/vite.config.ts:576	rust-frontend/vite.config.ts:565（原文）	rust-frontend/vite.config.ts:570（原文）	—

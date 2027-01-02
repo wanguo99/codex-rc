@@ -1,0 +1,59 @@
+{
+  "archives": {},
+  "batch": "82df2e9cf94b42e9a5402b0995879a91",
+  "book": "339b9676386198d522acbab4985120d489947ff9",
+  "browserSources": {
+    "core.jsonl": "df57825d972ed48013d9891fa7fdb11034a8b53c2440b80332abf0ee39a250a6",
+    "extended-touch.jsonl": "0a3a5843c2cc22ad33c278a9894de75f26a2726be637a78783d6e9e78b0859c3",
+    "extended.jsonl": "bea31f9ec0f9684de332c00329d8e91012edd0816b119f38bafa50a5e0436fec",
+    "goal-clauses.jsonl": "f8de2c8bb76f3f2cb970c6b82ab06fc2e68b01ef6466e4c79eaeb96e288ffef0",
+    "matrix.json": "50e85cde47bae57445075ea3f1a9763d4107434e02317da89fbd39ebadf30156",
+    "mobile.jsonl": "f8b2f5f9911d77c903ad8c0797310d7bb1076326d3a77f93e1d164792e67efd7",
+    "other.jsonl": "3f85a65153b87f78b0ca611565e5547ec7e9f5d10b9eff6a4892b92c0f39a862"
+  },
+  "conditions": {
+    "H071 占位": 9,
+    "无方案": 3,
+    "目标能力缺失": 20,
+    "综合旧条件": 1
+  },
+  "controlRows": 256,
+  "controls": 62,
+  "historicalInputs": 198,
+  "matchedControls": {
+    "A": {
+      "无同条件场景": 144,
+      "无该配置实测": 36,
+      "未通过": 2,
+      "通过": 16
+    },
+    "B": {
+      "无同条件场景": 144,
+      "无该配置实测": 36,
+      "通过": 18
+    },
+    "C": {
+      "无同条件场景": 144,
+      "无该配置实测": 36,
+      "未通过": 2,
+      "通过": 16
+    },
+    "D": {
+      "无同条件场景": 144,
+      "无该配置实测": 36,
+      "通过": 18
+    }
+  },
+  "pins": {
+    "feature/rust-rc-backend": "dc3b2d55a05ae1e7d5e245beead5f465daf20618",
+    "feature/rust-rc-frontend": "05ab68e4d84c279560b83102500e9aedc8f54a3a",
+    "feature/rust-rc-integration": "a14b173f17aa6afc86dbd262d41f6c1c9be13172",
+    "main": "315a1e8b986f4692015035fe19a591ed0c86f46a"
+  },
+  "sha256": {
+    "conditions.tsv": "729c095a6c9c1658f3cada58b5e21f28a7c0ac3e4cbea30a49347910f3ac5071",
+    "controls.tsv": "0ec0114181288166bcad99f513fa1ea997052d2533aa5c7113ae1bffdea8b7ed",
+    "profiles.tsv": "21c791a7f27aa44827c5c8f03d14a7c62dc37cb8d1c6e851482c227da4f5977a"
+  },
+  "tool": "01cbf9fb81d93905df5f5ec5fb81d8ef0c6683da0b6f4b15bad9ce1f3d4e2c95"
+}

@@ -1,0 +1,20 @@
+交互	名称	原状态	新状态	组别	前端证据	分支列出的限制
+W08-071	桌面选中会话行	已验证通过	部分验证	rust-mock	frontend-fe13-results.jsonl:934	未测置顶行、视觉颜色和侧边标记。
+W08-072	手机打开会话行	已验证通过	部分验证	rust-mock	frontend-fe13-results.jsonl:935	未测置顶行、视觉颜色和侧边标记。
+W18-619	拦截后台卡片作答	已验证通过	部分验证	rust-mock	frontend-fe13-results.jsonl:870	未遍历全部审批种类和签名算法。
+W18-625	显示已提交状态	已验证通过	部分验证	rust-mock	frontend-fe13-results.jsonl:871	未遍历全部审批种类和签名算法。
+W19-030	停止移动计划浮窗	已验证通过	部分验证	B	frontend-fe13-results.jsonl:981	两种宽度都使用鼠标拖动，未覆盖实体多点触摸。A 的同脚本还依赖 ondragstart 属性存在，不能从组合失败判定实际移动错误。 仅隔离 Python 和合成目标，未测实机、真实业务及 Rust。
+W19-115	查看最后确认的历史阶段	已验证通过	部分验证	B	frontend-fe13-results.jsonl:964	只用正常关闭的独立重连与重启入口。旧 restore 重开分支仍失败，未复核原窗直接转回接入。 仅隔离 Python 和合成目标，未测实机、真实业务及 Rust。
+W19-116	提示暂无已保存的阶段记录	已验证通过	部分验证	B	frontend-fe13-results.jsonl:967	只覆盖空历史，未注入历史读取失败。 仅隔离 Python 和合成目标，未测实机、真实业务及 Rust。
+W19-242	待处理时阻止手动开工	已验证通过	部分验证	B	frontend-fe13-results.jsonl:968	未单独构造只有阻塞标记而没有待办数量。 仅隔离 Python 和合成目标，未测实机、真实业务及 Rust。
+W19-244	无法核对模式时阻止手动开工	已验证通过	部分验证	B	frontend-fe13-results.jsonl:969	只检查资格和恢复，未实际创建暂停目标。 仅隔离 Python 和合成目标，未测实机、真实业务及 Rust。
+W19-269	过期目标预览停写	已验证通过	部分验证	B	frontend-fe13-results.jsonl:976	只覆盖本次同会话切回。v14 两组窄屏 WebKit 首轮和 z14 B 缺报告另列，未跨版本补记。 仅隔离 Python 和合成目标，未测实机、真实业务及 Rust。
+W19-270	方案已更新时停写	已验证通过	部分验证	B	frontend-fe13-results.jsonl:970	未覆盖方案仍在生成时的中间态。 仅隔离 Python 和合成目标，未测实机、真实业务及 Rust。
+W19-271	未知模式禁止按方案开工	已验证通过	部分验证	B	frontend-fe13-results.jsonl:971	仅覆盖设置通知不带协作模式。 仅隔离 Python 和合成目标，未测实机、真实业务及 Rust。
+W19-272	待处理请求阻止按方案创建	已验证通过	部分验证	B	frontend-fe13-results.jsonl:972	未分别构造各类审批和仅阻塞标记。 仅隔离 Python 和合成目标，未测实机、真实业务及 Rust。
+W19-273	当前轮未结束阻止按方案创建	已验证通过	部分验证	B	frontend-fe13-results.jsonl:973	未覆盖同一时刻撤权或其他客户端修改方案。 仅隔离 Python 和合成目标，未测实机、真实业务及 Rust。
+W19-282	停止模式确认之后的目标写入	已验证通过	部分验证	B	frontend-fe13-results.jsonl:978	只制造目标修订冲突，未遍历账号、配置与方案冲突。 仅隔离 Python 和合成目标，未测实机、真实业务及 Rust。
+W19-351	保留阶段顺序与 Goal	已验证通过	部分验证	B	frontend-fe13-results.jsonl:984	本例未先在输入区挂载真实附件，也未核对工具不可用时模型如何作答。 仅隔离 Python 和合成目标，未测实机、真实业务及 Rust。
+W19-356	显示请求已发出	已验证通过	部分验证	B	frontend-fe13-results.jsonl:983	第一次核对检查回复区原文，第二次追加只核对提交原文。未复现旧 wait 的目录滞后时序。 仅隔离 Python 和合成目标，未测实机、真实业务及 Rust。
+W19-488	桌面标题栏查看未接入历史的工作计划	已验证通过	部分验证	B	frontend-fe13-results.jsonl:965	两次独立场景。未在有记录路径核对所有分区的精确读取总数。未覆盖同窗重新接入。 仅隔离 Python 和合成目标，未测实机、真实业务及 Rust。
+W19-489	手机标题栏查看未接入历史的工作计划	已验证通过	部分验证	B	frontend-fe13-results.jsonl:966	两次独立场景。未在有记录路径核对所有分区的精确读取总数。未覆盖右扫直接退回聊天。 仅隔离 Python 和合成目标，未测实机、真实业务及 Rust。

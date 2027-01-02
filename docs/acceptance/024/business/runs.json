@@ -1,0 +1,91 @@
+{
+  "attempts": {
+    "business": {
+      "attempt": "140ee4ae77e84bbb923d9ae0e8fc0a0a",
+      "batch": "607cbdfa3bd34190974181cecfcc5796",
+      "count": 64,
+      "journal": "513b04dbff2942abee9e19e108370b9c73e95d1a8a6ffd75e03f046a9ea22373",
+      "source": "10f7a7e381e9db0262bca4793f16109360385bc795ccdf2910e11c85853a6bfa",
+      "state": "finished",
+      "tools": {
+        "paired.py": "967eb7b86073328301f3bdb4101f3b7864374176bb88db7a77ac92252b094b21",
+        "replay.py": "111455bd6ffc7520093799d3806de1741f2401b8f565f910b5018cd0a9c983ee",
+        "replay_refresh.py": "94d0ba57c1618e44b68e0170e31679cdb5edce37c4c3d97bae649275bd5b265f",
+        "replay_trace.mjs": "122cccd592964ea26b68001a6de1034af9735f46680ba4fe4a81e59c6edf0c4e",
+        "replay_trace.py": "5bd51c41734130d3d1bdb7e433f97a649b0aa1fd30caf47783ada7aa01f40b4c",
+        "rollup.py": "ac9c115035cb64a30059086e2ad86740a3cdf3f51e1d587d5516105cad8eb575"
+      }
+    },
+    "goals": {
+      "attempt": "660ea10fa8284bb4a797335f7482e2b8",
+      "batch": "607cbdfa3bd34190974181cecfcc5796",
+      "count": 12,
+      "journal": "ae5659794daf4287ecaf858e471ad3eb4e98316f93032a2df44f1255f87dbe72",
+      "source": "bde893a728c205e1ae761bcc125b8b2f61044e21c4e701ffab37eaf2570a9dc7",
+      "state": "finished",
+      "tools": {
+        "goals_024.py": "059d116a46268f86eef65fd43cc82c59ad1ce2b08ba319e6b5f523bfe3b96d43",
+        "paired.py": "967eb7b86073328301f3bdb4101f3b7864374176bb88db7a77ac92252b094b21",
+        "plan_018.py": "3bd0ab82206314a6a730fb4a9d8625f9edf34e7aa8dd3aac1464cc81dcb41596",
+        "replay.py": "111455bd6ffc7520093799d3806de1741f2401b8f565f910b5018cd0a9c983ee",
+        "replay_refresh.py": "94d0ba57c1618e44b68e0170e31679cdb5edce37c4c3d97bae649275bd5b265f",
+        "replay_trace.mjs": "122cccd592964ea26b68001a6de1034af9735f46680ba4fe4a81e59c6edf0c4e",
+        "replay_trace.py": "b9aa9a47c8568d59540661017dc12ad03b5b41ed33458f4bb262fe393355c27f",
+        "rollup.py": "ac9c115035cb64a30059086e2ad86740a3cdf3f51e1d587d5516105cad8eb575"
+      }
+    },
+    "queue": {
+      "attempt": "bac23160dc41456a9bcf237243e91c72",
+      "batch": "607cbdfa3bd34190974181cecfcc5796",
+      "count": 10,
+      "journal": "fdc6c358b547fcd080f90e09029db4c5fd317614dd46881d42e4257449309dab",
+      "source": "02cbeca5e54404c93654aa8c9a784b009030a1d5f7e90f218e56fa05e7f66b5d",
+      "state": "finished",
+      "tools": {
+        "pair_024.py": "a3076f5f7d76c63b78d6e1c514ce5bf898de6364af18a994e684f80a438efa7d",
+        "paired.py": "967eb7b86073328301f3bdb4101f3b7864374176bb88db7a77ac92252b094b21",
+        "replay.py": "111455bd6ffc7520093799d3806de1741f2401b8f565f910b5018cd0a9c983ee",
+        "replay_refresh.py": "94d0ba57c1618e44b68e0170e31679cdb5edce37c4c3d97bae649275bd5b265f",
+        "replay_trace.mjs": "122cccd592964ea26b68001a6de1034af9735f46680ba4fe4a81e59c6edf0c4e",
+        "replay_trace.py": "b9aa9a47c8568d59540661017dc12ad03b5b41ed33458f4bb262fe393355c27f",
+        "rollup.py": "ac9c115035cb64a30059086e2ad86740a3cdf3f51e1d587d5516105cad8eb575"
+      }
+    },
+    "scopepair": {
+      "attempt": "258758f2e76e42fcaeb4f4efe4f92383",
+      "batch": "607cbdfa3bd34190974181cecfcc5796",
+      "count": 2,
+      "journal": "3542d897a94d2b57b9f6cd785f929acb2332491997b1d2c976c69ec73eb67e25",
+      "source": "7a8bd142541ac7022a62d49f902ab3a48b54c942b5e8bc2ab6c3682bd6cd9244",
+      "state": "finished",
+      "tools": {
+        "pair_024.py": "a3076f5f7d76c63b78d6e1c514ce5bf898de6364af18a994e684f80a438efa7d",
+        "paired.py": "967eb7b86073328301f3bdb4101f3b7864374176bb88db7a77ac92252b094b21",
+        "replay.py": "111455bd6ffc7520093799d3806de1741f2401b8f565f910b5018cd0a9c983ee",
+        "replay_refresh.py": "94d0ba57c1618e44b68e0170e31679cdb5edce37c4c3d97bae649275bd5b265f",
+        "replay_trace.mjs": "122cccd592964ea26b68001a6de1034af9735f46680ba4fe4a81e59c6edf0c4e",
+        "replay_trace.py": "b9aa9a47c8568d59540661017dc12ad03b5b41ed33458f4bb262fe393355c27f",
+        "rollup.py": "ac9c115035cb64a30059086e2ad86740a3cdf3f51e1d587d5516105cad8eb575"
+      }
+    }
+  },
+  "batch": "607cbdfa3bd34190974181cecfcc5796",
+  "groups": {
+    "A": {
+      "binarySha256": "4767006177eb99f2de19585cf1bcbe576647ebe2b90d1805f223d0f4186802ef",
+      "frontendSha256": "30cf8325f77d61db6e2c3dd75cf965041f19b9c84a52649c4f23bd1062130626",
+      "run": "20270101T041458Z-81c2996c768a4a158273b447af62fbb1"
+    },
+    "B": {
+      "binarySha256": "1152f2b46c74632e4791d1910c14baabc3bb34386de3794a53eb0e410c492447",
+      "frontendSha256": "278ef5c2757b01a229fe30f7ceda453f5eec3afc058e8149eee87e03731cb472",
+      "run": "20270101T041728Z-5cfda73165c0444b8eff95fc88d212f5"
+    }
+  },
+  "pins": {
+    "feature/rust-rc-backend": "02af3be0b6539fb27aace87ca7b5974a66a9702d",
+    "feature/rust-rc-frontend": "90e3a952567c0bccb6085f6fe9eb43f6c52cc92f",
+    "feature/rust-rc-integration": "7a46710d6c48019301c29b3fdaea11d7f3b78661",
+    "main": "2ab9702431b708f46ea636a9225fc4d8af698f6a"
+  }
+}

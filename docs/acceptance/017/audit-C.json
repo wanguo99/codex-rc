@@ -1,0 +1,11 @@
+{
+  "locks": {
+    "python": "ffcef309b365a3502fe9c91bd72bb2128ee026e2ea08caf4a211d6bc5e8f87ea",
+    "npm": "4ef7392044e768613e687427022c658b3706a6d12358720e3fc9c1341c38a42d",
+    "rust": "fd6dd270f6de1d8e53fe6f6ca615a104621f5a7e8fa9c2b97a4c0370866ad185"
+  },
+  "audit": {
+    "python": "incomplete",
+    "npm": "incomplete"
+  }
+}

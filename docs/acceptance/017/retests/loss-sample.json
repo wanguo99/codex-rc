@@ -1,0 +1,11 @@
+{
+  "batch": "885c89fee5e7455da4dad41d611eb751",
+  "compared": [],
+  "extra": [],
+  "repeat": [],
+  "sources": {
+    "loss-sample.jsonl": "ab2604ab3ccb2623326c59cf233f36860c18848b5ddaf6de53a8d695d082e4bf"
+  },
+  "suite": "loss-sample",
+  "tool": "b7612d720b98a83e2f7bb5e62f8674f3cf0fb521fd9968363feb7c7e5c7a73ff"
+}

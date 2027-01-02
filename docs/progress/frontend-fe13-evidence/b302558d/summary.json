@@ -1,0 +1,1015 @@
+{
+  "checkout": "b302558d2a668e7209625077e6f33e460dc6140b",
+  "distinct": {
+    "A": {
+      "anyObservation": {
+        "features": {
+          "all": 740,
+          "none": 19,
+          "some": 183,
+          "withoutW": 500
+        },
+        "interactions": 6333
+      },
+      "anyPythonLabel": {
+        "features": {
+          "all": 290,
+          "none": 260,
+          "some": 392,
+          "withoutW": 500
+        },
+        "interactions": 3337
+      },
+      "bestIncludingNode/ineligibleOnly": {
+        "features": {
+          "all": 63,
+          "none": 643,
+          "some": 236,
+          "withoutW": 500
+        },
+        "interactions": 1567
+      },
+      "bestIncludingNode/未测": {
+        "features": {
+          "all": 1,
+          "none": 913,
+          "some": 28,
+          "withoutW": 500
+        },
+        "interactions": 69
+      },
+      "bestIncludingNode/直接": {
+        "features": {
+          "all": 246,
+          "none": 273,
+          "some": 423,
+          "withoutW": 500
+        },
+        "interactions": 3858
+      },
+      "bestIncludingNode/触发": {
+        "features": {
+          "all": 0,
+          "none": 942,
+          "some": 0,
+          "withoutW": 500
+        },
+        "interactions": 0
+      },
+      "bestIncludingNode/间接": {
+        "features": {
+          "all": 113,
+          "none": 354,
+          "some": 475,
+          "withoutW": 500
+        },
+        "interactions": 1658
+      },
+      "noObservation": {
+        "features": {
+          "all": 19,
+          "none": 740,
+          "some": 183,
+          "withoutW": 500
+        },
+        "interactions": 819
+      },
+      "nodeDirect": {
+        "features": {
+          "all": 6,
+          "none": 915,
+          "some": 21,
+          "withoutW": 500
+        },
+        "interactions": 43
+      },
+      "replay/assertion": {
+        "features": {
+          "all": 170,
+          "none": 327,
+          "some": 445,
+          "withoutW": 500
+        },
+        "interactions": 2700
+      },
+      "replay/controlled-text": {
+        "features": {
+          "all": 19,
+          "none": 788,
+          "some": 135,
+          "withoutW": 500
+        },
+        "interactions": 332
+      },
+      "replay/derived": {
+        "features": {
+          "all": 0,
+          "none": 941,
+          "some": 1,
+          "withoutW": 500
+        },
+        "interactions": 2
+      },
+      "replay/dispatch-label": {
+        "features": {
+          "all": 0,
+          "none": 936,
+          "some": 6,
+          "withoutW": 500
+        },
+        "interactions": 5
+      },
+      "replay/negative-label": {
+        "features": {
+          "all": 3,
+          "none": 928,
+          "some": 11,
+          "withoutW": 500
+        },
+        "interactions": 13
+      },
+      "replay/negative-text": {
+        "features": {
+          "all": 21,
+          "none": 745,
+          "some": 176,
+          "withoutW": 500
+        },
+        "interactions": 353
+      },
+      "replay/qualified": {
+        "features": {
+          "all": 38,
+          "none": 680,
+          "some": 224,
+          "withoutW": 500
+        },
+        "interactions": 582
+      },
+      "replay/trigger-text": {
+        "features": {
+          "all": 0,
+          "none": 940,
+          "some": 2,
+          "withoutW": 500
+        },
+        "interactions": 2
+      },
+      "services/browser": {
+        "features": {
+          "all": 45,
+          "none": 690,
+          "some": 207,
+          "withoutW": 500
+        },
+        "interactions": 970
+      },
+      "services/case/negative-checks": {
+        "features": {
+          "all": 0,
+          "none": 936,
+          "some": 6,
+          "withoutW": 500
+        },
+        "interactions": 28
+      },
+      "services/counterexample": {
+        "features": {
+          "all": 0,
+          "none": 938,
+          "some": 4,
+          "withoutW": 500
+        },
+        "interactions": 4
+      },
+      "services/negative": {
+        "features": {
+          "all": 0,
+          "none": 941,
+          "some": 1,
+          "withoutW": 500
+        },
+        "interactions": 1
+      },
+      "services/shutdown-control": {
+        "features": {
+          "all": 0,
+          "none": 941,
+          "some": 1,
+          "withoutW": 500
+        },
+        "interactions": 1
+      },
+      "webDirect": {
+        "features": {
+          "all": 237,
+          "none": 288,
+          "some": 417,
+          "withoutW": 500
+        },
+        "interactions": 3815
+      },
+      "webDirectWithPythonLabel": {
+        "features": {
+          "all": 98,
+          "none": 514,
+          "some": 330,
+          "withoutW": 500
+        },
+        "interactions": 1695
+      },
+      "webThree": {
+        "features": {
+          "all": 198,
+          "none": 337,
+          "some": 407,
+          "withoutW": 500
+        },
+        "interactions": 3362
+      }
+    },
+    "B": {
+      "anyObservation": {
+        "features": {
+          "all": 826,
+          "none": 5,
+          "some": 111,
+          "withoutW": 500
+        },
+        "interactions": 6740
+      },
+      "anyPythonLabel": {
+        "features": {
+          "all": 317,
+          "none": 216,
+          "some": 409,
+          "withoutW": 500
+        },
+        "interactions": 3631
+      },
+      "bestIncludingNode/ineligibleOnly": {
+        "features": {
+          "all": 28,
+          "none": 755,
+          "some": 159,
+          "withoutW": 500
+        },
+        "interactions": 713
+      },
+      "bestIncludingNode/未测": {
+        "features": {
+          "all": 1,
+          "none": 934,
+          "some": 7,
+          "withoutW": 500
+        },
+        "interactions": 29
+      },
+      "bestIncludingNode/直接": {
+        "features": {
+          "all": 324,
+          "none": 177,
+          "some": 441,
+          "withoutW": 500
+        },
+        "interactions": 4914
+      },
+      "bestIncludingNode/触发": {
+        "features": {
+          "all": 0,
+          "none": 942,
+          "some": 0,
+          "withoutW": 500
+        },
+        "interactions": 0
+      },
+      "bestIncludingNode/间接": {
+        "features": {
+          "all": 109,
+          "none": 377,
+          "some": 456,
+          "withoutW": 500
+        },
+        "interactions": 1496
+      },
+      "noObservation": {
+        "features": {
+          "all": 5,
+          "none": 826,
+          "some": 111,
+          "withoutW": 500
+        },
+        "interactions": 412
+      },
+      "nodeDirect": {
+        "features": {
+          "all": 9,
+          "none": 907,
+          "some": 26,
+          "withoutW": 500
+        },
+        "interactions": 104
+      },
+      "replay/assertion": {
+        "features": {
+          "all": 183,
+          "none": 284,
+          "some": 475,
+          "withoutW": 500
+        },
+        "interactions": 2944
+      },
+      "replay/controlled-text": {
+        "features": {
+          "all": 19,
+          "none": 772,
+          "some": 151,
+          "withoutW": 500
+        },
+        "interactions": 364
+      },
+      "replay/derived": {
+        "features": {
+          "all": 0,
+          "none": 941,
+          "some": 1,
+          "withoutW": 500
+        },
+        "interactions": 2
+      },
+      "replay/dispatch-label": {
+        "features": {
+          "all": 1,
+          "none": 931,
+          "some": 10,
+          "withoutW": 500
+        },
+        "interactions": 11
+      },
+      "replay/negative-label": {
+        "features": {
+          "all": 3,
+          "none": 923,
+          "some": 16,
+          "withoutW": 500
+        },
+        "interactions": 18
+      },
+      "replay/negative-text": {
+        "features": {
+          "all": 23,
+          "none": 727,
+          "some": 192,
+          "withoutW": 500
+        },
+        "interactions": 398
+      },
+      "replay/order-trace": {
+        "features": {
+          "all": 1,
+          "none": 935,
+          "some": 6,
+          "withoutW": 500
+        },
+        "interactions": 7
+      },
+      "replay/python-check": {
+        "features": {
+          "all": 0,
+          "none": 939,
+          "some": 3,
+          "withoutW": 500
+        },
+        "interactions": 4
+      },
+      "replay/qualified": {
+        "features": {
+          "all": 40,
+          "none": 654,
+          "some": 248,
+          "withoutW": 500
+        },
+        "interactions": 649
+      },
+      "replay/retried": {
+        "features": {
+          "all": 5,
+          "none": 901,
+          "some": 36,
+          "withoutW": 500
+        },
+        "interactions": 78
+      },
+      "replay/trigger-text": {
+        "features": {
+          "all": 0,
+          "none": 940,
+          "some": 2,
+          "withoutW": 500
+        },
+        "interactions": 2
+      },
+      "services/browser": {
+        "features": {
+          "all": 45,
+          "none": 683,
+          "some": 214,
+          "withoutW": 500
+        },
+        "interactions": 1006
+      },
+      "services/case/negative-checks": {
+        "features": {
+          "all": 0,
+          "none": 936,
+          "some": 6,
+          "withoutW": 500
+        },
+        "interactions": 28
+      },
+      "services/negative": {
+        "features": {
+          "all": 0,
+          "none": 941,
+          "some": 1,
+          "withoutW": 500
+        },
+        "interactions": 1
+      },
+      "services/shutdown-control": {
+        "features": {
+          "all": 0,
+          "none": 941,
+          "some": 1,
+          "withoutW": 500
+        },
+        "interactions": 1
+      },
+      "webDirect": {
+        "features": {
+          "all": 310,
+          "none": 195,
+          "some": 437,
+          "withoutW": 500
+        },
+        "interactions": 4810
+      },
+      "webDirectWithPythonLabel": {
+        "features": {
+          "all": 130,
+          "none": 408,
+          "some": 404,
+          "withoutW": 500
+        },
+        "interactions": 2470
+      },
+      "webThree": {
+        "features": {
+          "all": 190,
+          "none": 321,
+          "some": 431,
+          "withoutW": 500
+        },
+        "interactions": 3486
+      }
+    }
+  },
+  "engines": {
+    "chromium": "C",
+    "firefox": "F",
+    "node": "N",
+    "webkit": "W"
+  },
+  "exit": 1,
+  "groups": {
+    "A": {
+      "browser": {
+        "chromium": {
+          "未测": 230,
+          "直接": 3390,
+          "触发": 0,
+          "间接": 3532
+        },
+        "firefox": {
+          "未测": 234,
+          "直接": 3800,
+          "触发": 0,
+          "间接": 3118
+        },
+        "node": {
+          "未测": 6701,
+          "直接": 43,
+          "触发": 0,
+          "间接": 408
+        },
+        "webkit": {
+          "未测": 237,
+          "直接": 3734,
+          "触发": 0,
+          "间接": 3181
+        }
+      },
+      "historyFiles": {
+        "chromium": 215,
+        "firefox": 215,
+        "webkit": 215
+      },
+      "manifestDigest": "5eac348845a83c5348bbbd043e14ac96fc57f4e48857358ed5571bcb08590cc3",
+      "runStates": {
+        "complete": 87,
+        "failed": 110,
+        "skipped": 5
+      },
+      "source": {
+        "backend": "315a1e8b986f4692015035fe19a591ed0c86f46a",
+        "backendTree": "9d6cf600fe3771035e6b68b950d2ee3e986f7b24",
+        "checkout": "b302558d2a668e7209625077e6f33e460dc6140b",
+        "compressedFiles": {
+          "br": 58,
+          "gzip": 58
+        },
+        "compressedSha256": "aab0223265b174bab01565b0f6a4a8ec8abec70d67dd9875e4204fe99904f6b1",
+        "frontend": "315a1e8b986f4692015035fe19a591ed0c86f46a",
+        "group": "A",
+        "manifestSha256": "d69bf4ab4847112776fe89bbef42e2e9cdf04b597ce737ebdea512d8f0c54ac2",
+        "matrix": "013b64c14359afa1ff67cc3f2345e66a95a7ade4",
+        "matrixSha256": "83c6b6f00db62c3a27a66f4dfde7117f82c5dd0f600fbfa18c152cfbd88606d9",
+        "publicFiles": 105,
+        "source": "frontend",
+        "tree": "bfec755c8dba71eabd574978cdaf31286dd026a9"
+      },
+      "suiteSelections": {
+        "accessibility": "CFW",
+        "assets": "N",
+        "auth-baseline": "CFW",
+        "auth-coordinator": "N",
+        "browser": "CFW",
+        "domain": "N",
+        "history-window": "CFW",
+        "landscape": "CFW",
+        "login": "CFW",
+        "operations": "CFW",
+        "receipts": "CFW",
+        "session-list": "N",
+        "timeline": "CFW"
+      }
+    },
+    "B": {
+      "browser": {
+        "chromium": {
+          "未测": 161,
+          "直接": 4198,
+          "触发": 0,
+          "间接": 2793
+        },
+        "firefox": {
+          "未测": 167,
+          "直接": 4150,
+          "触发": 0,
+          "间接": 2835
+        },
+        "node": {
+          "未测": 6699,
+          "直接": 104,
+          "触发": 0,
+          "间接": 349
+        },
+        "webkit": {
+          "未测": 168,
+          "直接": 4475,
+          "触发": 0,
+          "间接": 2509
+        }
+      },
+      "historyFiles": {
+        "chromium": 215,
+        "firefox": 215,
+        "webkit": 215
+      },
+      "manifestDigest": "c9d572d18ca60aa8ca08fd05a60d8af6c0693023ee2cd91ba6f57d68d5e7a057",
+      "runStates": {
+        "complete": 111,
+        "failed": 47,
+        "skipped": 6
+      },
+      "source": {
+        "backend": "315a1e8b986f4692015035fe19a591ed0c86f46a",
+        "backendTree": "9d6cf600fe3771035e6b68b950d2ee3e986f7b24",
+        "checkout": "b302558d2a668e7209625077e6f33e460dc6140b",
+        "compressedFiles": {
+          "br": 81,
+          "gzip": 81
+        },
+        "compressedSha256": "55f4cb983491c03f515ac50b1eea387259546a00c99f425d818620cef516f0ee",
+        "frontend": "b302558d2a668e7209625077e6f33e460dc6140b",
+        "group": "B",
+        "manifestSha256": "a42aae69e6cfa33fd200787d0769786ea3b4bd390ed3a1cad9c59eb2b29d0522",
+        "matrix": "013b64c14359afa1ff67cc3f2345e66a95a7ade4",
+        "matrixSha256": "83c6b6f00db62c3a27a66f4dfde7117f82c5dd0f600fbfa18c152cfbd88606d9",
+        "publicFiles": 113,
+        "source": "rust-frontend",
+        "tree": "b08f7fc3f329b9e141ed626de999bbc7fd5d50ab"
+      },
+      "suiteSelections": {
+        "accessibility": "CFW",
+        "assets": "N",
+        "auth-baseline": "CFW",
+        "auth-coordinator": "N",
+        "browser": "CFW",
+        "conversation": "CFW",
+        "delta": "CFW",
+        "domain": "N",
+        "history-window": "CFW",
+        "http": "CFW",
+        "interactions": "N",
+        "landscape": "CFW",
+        "login": "CFW",
+        "operations": "CFW",
+        "receipts": "CFW",
+        "recovery": "CFW",
+        "review": "CFW",
+        "runtime": "N",
+        "session-list": "N",
+        "task-review": "CFW",
+        "tasks": "CFW",
+        "timeline": "CFW",
+        "usage": "CFW"
+      }
+    }
+  },
+  "indexSha256": "11bb69621d4134251a8899121ac17e6529ec9bcb4f6fa4c2b72f28f811096495",
+  "replay": {
+    "archives": "dd8d7f3a35e7f9439423d45e9c4114802ceafca71cbdfd256c10a7998802e210",
+    "backend": "315a1e8b986f4692015035fe19a591ed0c86f46a",
+    "backendTree": "9d6cf600fe3771035e6b68b950d2ee3e986f7b24",
+    "checkout": "b302558d2a668e7209625077e6f33e460dc6140b",
+    "exit": 1,
+    "groups": {
+      "A": {
+        "counts": {
+          "assertion": 22839,
+          "browserChecks": 23043,
+          "controlled-text": 1667,
+          "derived": 12,
+          "dispatch-label": 27,
+          "failed": 317,
+          "failedLatest": 317,
+          "native": 36,
+          "negative-label": 177,
+          "negative-text": 2048,
+          "observed": 2239,
+          "pythonChecks": 0,
+          "repeatedJobs": 0,
+          "rerunAfterFailure": 0,
+          "serviceChecks": 36,
+          "trigger-text": 29
+        },
+        "distinctW": {
+          "assertion": 3254,
+          "derived": 2,
+          "dispatch-label": 5,
+          "negative-label": 13
+        },
+        "expected": 2556,
+        "latest": {
+          "counts": {
+            "browserChecks": 23043,
+            "failed": 317,
+            "observed": 2239,
+            "pythonChecks": 0,
+            "serviceChecks": 36
+          },
+          "distinctW": {
+            "assertion": 3254,
+            "derived": 2,
+            "dispatch-label": 5,
+            "negative-label": 13
+          },
+          "failureKinds": {
+            "assertion": 166,
+            "different-oracle": 4,
+            "exception": 24,
+            "fixture": 6,
+            "invalid-report": 3,
+            "no-report": 15,
+            "runner": 1,
+            "timeout": 98
+          }
+        },
+        "missing": 0,
+        "present": 2556,
+        "retryJobs": 317,
+        "runs": 30,
+        "source": {
+          "backend": "315a1e8b986f4692015035fe19a591ed0c86f46a",
+          "backendTree": "9d6cf600fe3771035e6b68b950d2ee3e986f7b24",
+          "checkout": "b302558d2a668e7209625077e6f33e460dc6140b",
+          "compressedFiles": {
+            "br": 58,
+            "gzip": 58
+          },
+          "compressedSha256": "aab0223265b174bab01565b0f6a4a8ec8abec70d67dd9875e4204fe99904f6b1",
+          "frontend": "315a1e8b986f4692015035fe19a591ed0c86f46a",
+          "group": "A",
+          "manifestSha256": "d69bf4ab4847112776fe89bbef42e2e9cdf04b597ce737ebdea512d8f0c54ac2",
+          "matrix": "013b64c14359afa1ff67cc3f2345e66a95a7ade4",
+          "matrixSha256": "83c6b6f00db62c3a27a66f4dfde7117f82c5dd0f600fbfa18c152cfbd88606d9",
+          "publicFiles": 105,
+          "source": "frontend",
+          "tree": "bfec755c8dba71eabd574978cdaf31286dd026a9"
+        }
+      },
+      "B": {
+        "counts": {
+          "assertion": 25645,
+          "browserChecks": 25917,
+          "controlled-text": 1852,
+          "derived": 24,
+          "dispatch-label": 60,
+          "failed": 133,
+          "failedLatest": 120,
+          "native": 36,
+          "negative-label": 212,
+          "negative-text": 2360,
+          "observed": 2436,
+          "order-trace": 19,
+          "python-check": 96,
+          "pythonChecks": 96,
+          "repeatedJobs": 13,
+          "rerunAfterFailure": 10,
+          "serviceChecks": 36,
+          "trigger-text": 27
+        },
+        "distinctW": {
+          "assertion": 3557,
+          "derived": 2,
+          "dispatch-label": 11,
+          "negative-label": 18,
+          "order-trace": 7,
+          "python-check": 4
+        },
+        "expected": 2556,
+        "latest": {
+          "counts": {
+            "browserChecks": 25917,
+            "failed": 120,
+            "observed": 2436,
+            "pythonChecks": 96,
+            "serviceChecks": 36
+          },
+          "distinctW": {
+            "assertion": 3557,
+            "derived": 2,
+            "dispatch-label": 11,
+            "negative-label": 18,
+            "order-trace": 7,
+            "python-check": 4
+          },
+          "failureKinds": {
+            "assertion": 37,
+            "different-oracle": 8,
+            "exception": 12,
+            "no-report": 16,
+            "timeout": 47
+          }
+        },
+        "missing": 0,
+        "present": 2556,
+        "retryJobs": 120,
+        "runs": 35,
+        "source": {
+          "backend": "315a1e8b986f4692015035fe19a591ed0c86f46a",
+          "backendTree": "9d6cf600fe3771035e6b68b950d2ee3e986f7b24",
+          "checkout": "b302558d2a668e7209625077e6f33e460dc6140b",
+          "compressedFiles": {
+            "br": 81,
+            "gzip": 81
+          },
+          "compressedSha256": "55f4cb983491c03f515ac50b1eea387259546a00c99f425d818620cef516f0ee",
+          "frontend": "b302558d2a668e7209625077e6f33e460dc6140b",
+          "group": "B",
+          "manifestSha256": "a42aae69e6cfa33fd200787d0769786ea3b4bd390ed3a1cad9c59eb2b29d0522",
+          "matrix": "013b64c14359afa1ff67cc3f2345e66a95a7ade4",
+          "matrixSha256": "83c6b6f00db62c3a27a66f4dfde7117f82c5dd0f600fbfa18c152cfbd88606d9",
+          "publicFiles": 113,
+          "source": "rust-frontend",
+          "tree": "b08f7fc3f329b9e141ed626de999bbc7fd5d50ab"
+        }
+      }
+    },
+    "matrix": "013b64c14359afa1ff67cc3f2345e66a95a7ade4",
+    "matrixSha256": "83c6b6f00db62c3a27a66f4dfde7117f82c5dd0f600fbfa18c152cfbd88606d9",
+    "pairs": {
+      "failed/failed": 62,
+      "failed/observed": 255,
+      "observed/failed": 58,
+      "observed/observed": 2181
+    },
+    "requireAll": true,
+    "review": "观察只说明脚本实际断言符合最近归档。旧负例、受控交付、单次派发、推导和排序模拟单独复查。条件标记供定位，未列标记仍须检查原范围和产品定义。结果不自动更新 W。",
+    "versions": {
+      "chromium": "158.0.8127.18",
+      "firefox": "159.0",
+      "webkit": "27.2"
+    }
+  },
+  "retired": {
+    "W19-346": [
+      "W19-772",
+      "W19-773",
+      "W19-774"
+    ],
+    "W19-521": [
+      "W19-517",
+      "W19-785"
+    ],
+    "W19-523": [
+      "W19-522"
+    ],
+    "W19-525": [
+      "W19-524"
+    ],
+    "W19-528": [
+      "W19-527"
+    ],
+    "W19-530": [
+      "W19-529"
+    ]
+  },
+  "runtimeVersions": {
+    "pythonBrowsers": {
+      "chromium": "158.0.8127.18",
+      "firefox": "159.0",
+      "webkit": "27.2"
+    },
+    "webNode": "v22.23.5"
+  },
+  "services": {
+    "backend": "315a1e8b986f4692015035fe19a591ed0c86f46a",
+    "backendTree": "9d6cf600fe3771035e6b68b950d2ee3e986f7b24",
+    "checkout": "b302558d2a668e7209625077e6f33e460dc6140b",
+    "exit": 1,
+    "groups": {
+      "A": {
+        "compressedFiles": {
+          "br": 58,
+          "gzip": 58
+        },
+        "compressedSha256": "aab0223265b174bab01565b0f6a4a8ec8abec70d67dd9875e4204fe99904f6b1",
+        "counts": {
+          "assertions": 479,
+          "browserChecks": 7785,
+          "counterexample": 6,
+          "failed": 55,
+          "failedLatest": 55,
+          "missingRequired": 0,
+          "negative-checks": 12,
+          "observed": 503,
+          "repeatedJobs": 0,
+          "rerunAfterFailure": 0,
+          "serviceChecks": 287,
+          "shutdown-control": 6
+        },
+        "coverage": {
+          "drained": {
+            "expected": 6,
+            "missing": 0,
+            "present": 6
+          },
+          "retention": {
+            "expected": 12,
+            "missing": 0,
+            "present": 12
+          },
+          "standard": {
+            "expected": 234,
+            "missing": 0,
+            "present": 234
+          },
+          "supplement": {
+            "expected": 306,
+            "missing": 0,
+            "present": 306
+          }
+        },
+        "distinctW": {
+          "browser": 970,
+          "counterexample": 4,
+          "negative": 1,
+          "shutdown-control": 1
+        },
+        "frontend": "315a1e8b986f4692015035fe19a591ed0c86f46a",
+        "latest": {
+          "counts": {
+            "browserChecks": 7785,
+            "failed": 55,
+            "observed": 503,
+            "pythonChecks": 0,
+            "serviceChecks": 287
+          },
+          "distinctW": {
+            "browser": 970,
+            "counterexample": 4,
+            "negative": 1,
+            "shutdown-control": 1
+          },
+          "failureKinds": {
+            "assertion": 31,
+            "timeout": 24
+          }
+        },
+        "manifestSha256": "d69bf4ab4847112776fe89bbef42e2e9cdf04b597ce737ebdea512d8f0c54ac2",
+        "publicFiles": 105,
+        "runs": 13,
+        "tree": "bfec755c8dba71eabd574978cdaf31286dd026a9"
+      },
+      "B": {
+        "compressedFiles": {
+          "br": 81,
+          "gzip": 81
+        },
+        "compressedSha256": "55f4cb983491c03f515ac50b1eea387259546a00c99f425d818620cef516f0ee",
+        "counts": {
+          "assertions": 534,
+          "browserChecks": 8397,
+          "failedLatest": 0,
+          "missingRequired": 0,
+          "negative-checks": 12,
+          "observed": 552,
+          "repeatedJobs": 0,
+          "rerunAfterFailure": 0,
+          "serviceChecks": 306,
+          "shutdown-control": 6
+        },
+        "coverage": {
+          "drained": {
+            "expected": 6,
+            "missing": 0,
+            "present": 6
+          },
+          "retention": {
+            "expected": 12,
+            "missing": 0,
+            "present": 12
+          },
+          "standard": {
+            "expected": 228,
+            "missing": 0,
+            "present": 228
+          },
+          "supplement": {
+            "expected": 306,
+            "missing": 0,
+            "present": 306
+          }
+        },
+        "distinctW": {
+          "browser": 1006,
+          "negative": 1,
+          "shutdown-control": 1
+        },
+        "frontend": "b302558d2a668e7209625077e6f33e460dc6140b",
+        "latest": {
+          "counts": {
+            "browserChecks": 8397,
+            "failed": 0,
+            "observed": 552,
+            "pythonChecks": 0,
+            "serviceChecks": 306
+          },
+          "distinctW": {
+            "browser": 1006,
+            "negative": 1,
+            "shutdown-control": 1
+          },
+          "failureKinds": {}
+        },
+        "manifestSha256": "a42aae69e6cfa33fd200787d0769786ea3b4bd390ed3a1cad9c59eb2b29d0522",
+        "publicFiles": 113,
+        "runs": 13,
+        "tree": "b08f7fc3f329b9e141ed626de999bbc7fd5d50ab"
+      }
+    },
+    "matrix": "013b64c14359afa1ff67cc3f2345e66a95a7ade4",
+    "matrixSha256": "83c6b6f00db62c3a27a66f4dfde7117f82c5dd0f600fbfa18c152cfbd88606d9",
+    "pairs": {
+      "assertions/assertions": 479,
+      "counterexample/absent": 6,
+      "failed/assertions": 55,
+      "negative-checks/negative-checks": 12,
+      "shutdown-control/shutdown-control": 6
+    },
+    "required": [
+      "standard",
+      "supplement",
+      "retention",
+      "drained"
+    ],
+    "review": "未判定产品通过。只按已核对的界面断言和原生检查复核相应结果，逐项审查触发动作、受控故障、未测条件与反例。保留此前失败，不跨设备、版本或组别补齐。",
+    "versions": {
+      "chromium": "158.0.8127.18",
+      "firefox": "159.0",
+      "webkit": "27.2"
+    }
+  }
+}

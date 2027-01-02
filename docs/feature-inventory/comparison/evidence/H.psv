@@ -1,0 +1,12 @@
+H001|gateway|app/components/sidebar/thread-list/ThreadRow.vue:19-39;app/components/sidebar/thread-list/ThreadRow.vue:67-83|会话操作菜单使用明确事件|菜单分派置顶、改名、归档和删除，置顶文案由调用方传入，删除单独标为危险操作|该菜单是侧栏固定动作，不能据此推断有独立的快捷顺序或授权检查
+H002|monitor|src/features/composer/components/ComposerMobileActionsMenu.tsx:54-89|手机操作区分隐藏和禁用|更多按钮公开展开状态，图片入口随回调能力禁用，展开输入和听写则有条件挂载|属于输入工具，不能代替会话的接入、归档或管理权限判断
+H003|gateway|app/composables/interactions/useLongPressContextMenu.ts:48-68;app/composables/interactions/useLongPressContextMenu.ts:85-115|长按菜单限制位置并抑制随后点击|弹出前按可见宽度和估算宽度约束横坐标，移动超过容差取消长按，触发后拦截后续点击|适合对照单个触点的菜单定位与防误触，未处理两区相对位置和返回层级
+H004|codex|codex-rs/tui/src/bottom_pane/multi_select_picker.rs:383-402;codex-rs/tui/src/bottom_pane/multi_select_picker.rs:408-433;codex-rs/tui/src/bottom_pane/multi_select_picker.rs:510-521|区分切换选项、确认和取消|选择按可见索引查源项，切换后更新预览，确认时收集启用标识，另有完成标记与取消回调|调用方可要求至少一项，也可配置激活动作。RC 的空常用列表合法，编辑不得执行对应动作
+H005|codex|codex-rs/tui/src/bottom_pane/multi_select_picker.rs:443-498;codex-rs/tui/src/bottom_pane/multi_select_picker.rs:969-1004|过滤与重排分开处理|搜索过滤期间停止排序，移动时检查当前项和相邻项能否重排，测试覆盖固定项边界|终端组件重排一份列表，不能直接代表 Web 两区独立保存与触控反馈
+H006|gateway|app/components/common/ImageViewer.vue:68-94;app/components/common/ImageViewer.vue:139-142|按指针身份跟踪拖动|开始时捕获指针并保存初始偏移，移动和结束时匹配指针标识，同时监听释放与取消|这里是图像平移，菜单还须区分预览、提交与回滚
+H007|queue|src/queue/index.js:178-204|对可移动子集应用相对顺序|先筛出待处理项，按目标标识或移动方向重排，再沿用原列表中其余项目的位置|队列有状态和次序语义。菜单中暂不可用的项仍应可在完整编辑器里排序
+H008|files|frontend/src/components/prompts/BaseModal.vue:16-37|弹层初始焦点与退出事件|挂载后定位指定焦点元素，缺少时尝试容器。点背景或收到 Escape 通知关闭|仅覆盖通用弹层，不能直接处理编辑器、拖动、父菜单与任务窗口的分层返回
+H009|gateway|server/utils/gateway/config/user-config-mutation-service.ts:17-43;server/utils/gateway/config/pinned-thread-events.ts:3-19|配置持久化后按类别通知订阅用户|配置草稿完成校验后先保存，再发布新状态。隐藏项目发生变化时按用户通知侧栏更新，订阅者异常分开处理|对照的是配置失效范围，不能由此确认 RC 的修订下限或勿扰投递规则
+H010|gateway|shared/config.ts:34-52;shared/config.ts:54-62|按字段补齐不完整设置|通知配置区分缺省值与显式关闭，部分空字符串回到默认值。新配置另设版本、置顶与隐藏项目初值|默认值策略依字段而异，不能将已有用户的空菜单当作缺省
+H011|codex|codex-rs/state/src/sqlite/busy_retry.rs:23-40;codex-rs/state/src/sqlite/busy_retry.rs:132-166|限制 SQLite 重试范围|写事务入口在 BEGIN IMMEDIATE 遇忙时重试，通用函数要求失败事务先释放或回滚，延迟 100 和 200 毫秒|只支持重做安全的本地步骤，不能用它重放原生操作，等待时长也需要按 RC 请求预算确定
+H012|codex|codex-rs/state/src/sqlite/busy_retry.rs:168-187;codex-rs/state/src/sqlite/retry_tests.rs:39-68|用真实占用和 SQLite 错误码验证单次写入|检查数据库错误码，包括多种 BUSY 扩展码。测试在一次失败后才释放竞争锁，最终断言只有一条日志记录|RC Python 目前仅匹配基本 BUSY，且锁竞争发生在个人库查删除标记时，需要另外核对主库修订与权限

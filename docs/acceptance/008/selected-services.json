@@ -1,0 +1,1685 @@
+{
+  "adaptedPasses": [],
+  "attempted": 14,
+  "attempts": {
+    "chat_controls": [
+      {
+        "exit": 1,
+        "log": "bef8571c7ab955facdb67ad49edb05f3df24103670a7adcf2406c322ad2fe3ab",
+        "mode": "initial",
+        "seconds": 68.6
+      },
+      {
+        "capture": "4ac3d03689e4c8d12cc55c4dfe8a74a1bb784ed4cec2c0c80e107312824dda7d",
+        "exit": 0,
+        "log": "14a31e6779cff67f2c84c9e6623a35ef8fa83b43a08e679fd97e70207182555a",
+        "mode": "repeat",
+        "samples": 20,
+        "seconds": 71.8
+      }
+    ],
+    "late": [
+      {
+        "capture": "4d52002c183b854a4c90a2843a8319841dbc0211cd48512196d478f7b1727289",
+        "exit": 0,
+        "log": "061df0212460fd44ad79d6d170ed8b690711e1492f18fd73edf36de34cbb5990",
+        "mode": "initial",
+        "samples": 12,
+        "seconds": 41.5
+      }
+    ],
+    "live_scope": [
+      {
+        "capture": "ce0944e9e6c5928f78fe81e483eb8a9aa45f19ea4bf67831281bcbfa2ce50bbc",
+        "channel": {
+          "cases": [
+            "abrupt",
+            "pending",
+            "scope"
+          ],
+          "exit": 0,
+          "log": "845114504f3c007a8e291286203dac3bcacbbf4f57396aded7f8a46a8055a4b3"
+        },
+        "exit": 0,
+        "log": "845114504f3c007a8e291286203dac3bcacbbf4f57396aded7f8a46a8055a4b3",
+        "mode": "initial",
+        "samples": 16,
+        "seconds": 28.2
+      }
+    ],
+    "order_seen": [
+      {
+        "capture": "6c6b7457726f3659c3f725377203a931d624245d73067f4f3cc80de21f031848",
+        "exit": 0,
+        "log": "de78e9342ac0659c291e1c619fd881037e2db9b1289304ab3442f3f4ac9234b6",
+        "mode": "initial",
+        "samples": 24,
+        "seconds": 84.7
+      }
+    ],
+    "roles": [
+      {
+        "capture": "aa1ae69ca2d2f8a3e052bd9bcc624b02e91c5bcefee18292ea3d544a6d7caf81",
+        "exit": 0,
+        "log": "d64fc635e9658b4e50fbf3157fdb240f5ad408188d946abe29912bb36bdf611f",
+        "mode": "initial",
+        "samples": 46,
+        "seconds": 38.4
+      }
+    ],
+    "target_requests": [
+      {
+        "capture": "4c627d0295c1964e4f69c0f7b4d15a697f0ec469f0403661295f2a01a7af8b12",
+        "exit": 0,
+        "log": "afba10c549bb23152dee990ae3802fb3e8127abd84983191da407e3daebc2d0d",
+        "mode": "initial",
+        "samples": 34,
+        "seconds": 14.5
+      }
+    ],
+    "terminal": [
+      {
+        "capture": "376d577e33b37b4015ee76f5af491d9577bf743ceea9a0c820568d3358a14f6e",
+        "channel": {
+          "cases": [
+            "disabled",
+            "enabled"
+          ],
+          "exit": 0,
+          "log": "9d0bab7b44975373ffa90740fa6feaf0c8779f7dce3e8140052590dbebe29136"
+        },
+        "exit": 0,
+        "log": "9d0bab7b44975373ffa90740fa6feaf0c8779f7dce3e8140052590dbebe29136",
+        "mode": "initial",
+        "samples": 20,
+        "seconds": 19.6
+      }
+    ],
+    "terminal_browser": [
+      {
+        "capture": "a56ab7a77e2716596686ae944d1b556dfc3c2f2844535401c00feb0ed6d57cde",
+        "channel": {
+          "cases": [
+            "inspect",
+            "mobile",
+            "panes",
+            "paste",
+            "replacement"
+          ],
+          "exit": 0,
+          "log": "f374dfc408b80b5114c9c8af9d019c6b445ce189ecaa7c94b84bae7a6e117cb7"
+        },
+        "exit": 0,
+        "log": "f374dfc408b80b5114c9c8af9d019c6b445ce189ecaa7c94b84bae7a6e117cb7",
+        "mode": "initial",
+        "samples": 16,
+        "seconds": 102.4
+      }
+    ],
+    "terminal_input": [
+      {
+        "capture": "d1184a8930cdd18012b6b28efbccb19c77f43a7a3d952d1ad0084419ef8ff3f1",
+        "channel": {
+          "cases": [
+            "input_frames",
+            "managed",
+            "retire",
+            "stable",
+            "transient"
+          ],
+          "exit": 0,
+          "log": "6340e8e6d8efd013659e6573433d07cb1b37668bb8dab6f8d1c9bc19624a7df2"
+        },
+        "exit": 0,
+        "log": "6340e8e6d8efd013659e6573433d07cb1b37668bb8dab6f8d1c9bc19624a7df2",
+        "mode": "initial",
+        "samples": 28,
+        "seconds": 62.0
+      }
+    ],
+    "terminal_observations": [
+      {
+        "capture": "004ddf0042e78cce64707c6a4aa5154ac5d197efc5626fc5758ef773b36a0393",
+        "channel": {
+          "cases": [
+            "overlapping"
+          ],
+          "exit": 0,
+          "log": "4ce4a02fa88f3dd474a6029ab0c4c528a02f79d3d01c7fa8cf332e400bef4807"
+        },
+        "exit": 0,
+        "log": "4ce4a02fa88f3dd474a6029ab0c4c528a02f79d3d01c7fa8cf332e400bef4807",
+        "mode": "initial",
+        "samples": 10,
+        "seconds": 12.0
+      }
+    ],
+    "terminal_poll": [
+      {
+        "capture": "a3089cbf6ffc52df48c7ea1fa3deceb4a7961dd705d528f14802c49f0995ea78",
+        "channel": {
+          "cases": [
+            "observe",
+            "one_shot"
+          ],
+          "exit": 0,
+          "log": "962e0aef6c366843e90395177c7640041373761107a399d15ad3f7201b8164f8"
+        },
+        "exit": 0,
+        "log": "962e0aef6c366843e90395177c7640041373761107a399d15ad3f7201b8164f8",
+        "mode": "initial",
+        "samples": 10,
+        "seconds": 55.7
+      }
+    ],
+    "terminal_slots": [
+      {
+        "capture": "1e46b2e1064e46d26cb17344516365bc1427ac574337bf9bbe73717a06544772",
+        "channel": {
+          "cases": [
+            "eof",
+            "multi",
+            "replacement"
+          ],
+          "exit": 0,
+          "log": "e9908ca6cbc7beb8646ed2f042a6c1aa118e1ff17d6b929a38ae9e90bacc5803"
+        },
+        "exit": 0,
+        "log": "e9908ca6cbc7beb8646ed2f042a6c1aa118e1ff17d6b929a38ae9e90bacc5803",
+        "mode": "initial",
+        "samples": 10,
+        "seconds": 33.3
+      }
+    ],
+    "terminal_transport": [
+      {
+        "capture": "7e69da4f8f10c167cfc1f77df6bf1ac1a75e846368471591e49e6cde3db0bf46",
+        "channel": {
+          "cases": [
+            "transport"
+          ],
+          "exit": 0,
+          "log": "1e09d9da83446b9e322f3e2cd45f7a5ead46fb13e66464a6e93ad684d776a3a0"
+        },
+        "exit": 0,
+        "log": "1e09d9da83446b9e322f3e2cd45f7a5ead46fb13e66464a6e93ad684d776a3a0",
+        "mode": "initial",
+        "samples": 10,
+        "seconds": 11.7
+      }
+    ],
+    "workspace_presence": [
+      {
+        "capture": "4bd6e44585eee7b12cc14d3a20782e4da7cf7833536022ae6b8026c718169444",
+        "channel": {
+          "cases": [
+            "browser",
+            "layouts",
+            "mutes",
+            "visibility"
+          ],
+          "exit": 0,
+          "log": "d92689e3b63096ad0c7da184317757bd1ab86a5e3bcecc7c726f6332c1537a5e"
+        },
+        "exit": 0,
+        "log": "d92689e3b63096ad0c7da184317757bd1ab86a5e3bcecc7c726f6332c1537a5e",
+        "mode": "initial",
+        "samples": 26,
+        "seconds": 136.2
+      }
+    ]
+  },
+  "batch": "7f234386af5246a787172b059a2b4fe1",
+  "binary": "6c44ee68c91ec60e6b00461a68e8418e451ce75d63b24389c6e6fa853ba1d831",
+  "coverage": {
+    "both": [
+      "H001",
+      "H002",
+      "H004",
+      "H005",
+      "H009",
+      "H013",
+      "H015",
+      "H016",
+      "H017",
+      "H020",
+      "H021",
+      "H022",
+      "H024",
+      "H025",
+      "H027",
+      "H028",
+      "H029",
+      "H030",
+      "H033",
+      "H034",
+      "H035",
+      "H045",
+      "H047",
+      "H048",
+      "H052",
+      "H055",
+      "H056",
+      "H063",
+      "H073",
+      "H074",
+      "H077",
+      "H078",
+      "H079",
+      "H080",
+      "H088",
+      "H105",
+      "H108",
+      "H114"
+    ],
+    "mixed": {
+      "checked": 0,
+      "missing": [
+        "H001",
+        "H002",
+        "H003",
+        "H004",
+        "H005",
+        "H006",
+        "H007",
+        "H008",
+        "H009",
+        "H010",
+        "H011",
+        "H012",
+        "H013",
+        "H014",
+        "H015",
+        "H016",
+        "H017",
+        "H018",
+        "H019",
+        "H020",
+        "H021",
+        "H022",
+        "H023",
+        "H024",
+        "H025",
+        "H026",
+        "H027",
+        "H028",
+        "H029",
+        "H030",
+        "H031",
+        "H032",
+        "H033",
+        "H034",
+        "H035",
+        "H036",
+        "H037",
+        "H038",
+        "H039",
+        "H040",
+        "H041",
+        "H042",
+        "H043",
+        "H044",
+        "H045",
+        "H046",
+        "H047",
+        "H048",
+        "H049",
+        "H050",
+        "H051",
+        "H052",
+        "H053",
+        "H054",
+        "H055",
+        "H056",
+        "H057",
+        "H058",
+        "H059",
+        "H060",
+        "H061",
+        "H062",
+        "H063",
+        "H064",
+        "H065",
+        "H066",
+        "H067",
+        "H068",
+        "H069",
+        "H070",
+        "H071",
+        "H072",
+        "H073",
+        "H074",
+        "H075",
+        "H076",
+        "H077",
+        "H078",
+        "H079",
+        "H080",
+        "H081",
+        "H082",
+        "H083",
+        "H084",
+        "H085",
+        "H086",
+        "H087",
+        "H088",
+        "H089",
+        "H090",
+        "H091",
+        "H092",
+        "H093",
+        "H094",
+        "H095",
+        "H096",
+        "H097",
+        "H098",
+        "H099",
+        "H100",
+        "H101",
+        "H102",
+        "H103",
+        "H104",
+        "H105",
+        "H106",
+        "H107",
+        "H108",
+        "H109",
+        "H110",
+        "H111",
+        "H112",
+        "H113",
+        "H114"
+      ]
+    },
+    "python": {
+      "checked": 38,
+      "missing": [
+        "H003",
+        "H006",
+        "H007",
+        "H008",
+        "H010",
+        "H011",
+        "H012",
+        "H014",
+        "H018",
+        "H019",
+        "H023",
+        "H026",
+        "H031",
+        "H032",
+        "H036",
+        "H037",
+        "H038",
+        "H039",
+        "H040",
+        "H041",
+        "H042",
+        "H043",
+        "H044",
+        "H046",
+        "H049",
+        "H050",
+        "H051",
+        "H053",
+        "H054",
+        "H057",
+        "H058",
+        "H059",
+        "H060",
+        "H061",
+        "H062",
+        "H064",
+        "H065",
+        "H066",
+        "H067",
+        "H068",
+        "H069",
+        "H070",
+        "H071",
+        "H072",
+        "H075",
+        "H076",
+        "H081",
+        "H082",
+        "H083",
+        "H084",
+        "H085",
+        "H086",
+        "H087",
+        "H089",
+        "H090",
+        "H091",
+        "H092",
+        "H093",
+        "H094",
+        "H095",
+        "H096",
+        "H097",
+        "H098",
+        "H099",
+        "H100",
+        "H101",
+        "H102",
+        "H103",
+        "H104",
+        "H106",
+        "H107",
+        "H109",
+        "H110",
+        "H111",
+        "H112",
+        "H113"
+      ]
+    },
+    "rust": {
+      "checked": 38,
+      "missing": [
+        "H003",
+        "H006",
+        "H007",
+        "H008",
+        "H010",
+        "H011",
+        "H012",
+        "H014",
+        "H018",
+        "H019",
+        "H023",
+        "H026",
+        "H031",
+        "H032",
+        "H036",
+        "H037",
+        "H038",
+        "H039",
+        "H040",
+        "H041",
+        "H042",
+        "H043",
+        "H044",
+        "H046",
+        "H049",
+        "H050",
+        "H051",
+        "H053",
+        "H054",
+        "H057",
+        "H058",
+        "H059",
+        "H060",
+        "H061",
+        "H062",
+        "H064",
+        "H065",
+        "H066",
+        "H067",
+        "H068",
+        "H069",
+        "H070",
+        "H071",
+        "H072",
+        "H075",
+        "H076",
+        "H081",
+        "H082",
+        "H083",
+        "H084",
+        "H085",
+        "H086",
+        "H087",
+        "H089",
+        "H090",
+        "H091",
+        "H092",
+        "H093",
+        "H094",
+        "H095",
+        "H096",
+        "H097",
+        "H098",
+        "H099",
+        "H100",
+        "H101",
+        "H102",
+        "H103",
+        "H104",
+        "H106",
+        "H107",
+        "H109",
+        "H110",
+        "H111",
+        "H112",
+        "H113"
+      ]
+    }
+  },
+  "extra": {
+    "firefox": {
+      "terminal_browser": {
+        "beforeFailure": {
+          "Python": [],
+          "Rust": []
+        },
+        "exit": 1,
+        "lastStarted": [
+          "Python",
+          "mobile"
+        ],
+        "log": "c9eec61689fe35138b40097e6f48caaad4c5422b5d423c4d6e658784f191d8bf",
+        "script": "e042fb38c43f4f84f5768f714815ff8c67886ec191b996badcf57e6fbfb3be5f",
+        "seconds": 28.6
+      },
+      "workspace_presence": {
+        "capture": "4bd6e44585eee7b12cc14d3a20782e4da7cf7833536022ae6b8026c718169444",
+        "cases": [
+          "browser",
+          "layouts",
+          "mutes",
+          "visibility"
+        ],
+        "exit": 0,
+        "log": "d92689e3b63096ad0c7da184317757bd1ab86a5e3bcecc7c726f6332c1537a5e",
+        "samples": 26,
+        "script": "b5037394a37a2e7dc57ddeb64db0e689527b6b3911d7a7f2725b43c10a474cef",
+        "seconds": 146.3
+      }
+    },
+    "firefox-paste": {
+      "terminal_browser": {
+        "capture": "a56ab7a77e2716596686ae944d1b556dfc3c2f2844535401c00feb0ed6d57cde",
+        "cases": [
+          "inspect",
+          "mobile",
+          "panes",
+          "paste",
+          "replacement"
+        ],
+        "exit": 0,
+        "log": "f374dfc408b80b5114c9c8af9d019c6b445ce189ecaa7c94b84bae7a6e117cb7",
+        "samples": 16,
+        "script": "90f474173789384961e28567c15b3f8e11d656a33821c1d7103338301f98a0ea",
+        "seconds": 137.5
+      }
+    },
+    "webkit": {
+      "terminal_browser": {
+        "beforeFailure": {
+          "Python": [
+            "inspect",
+            "mobile",
+            "panes",
+            "paste",
+            "replacement"
+          ],
+          "Rust": [
+            "inspect",
+            "mobile",
+            "panes",
+            "paste"
+          ]
+        },
+        "exit": 1,
+        "lastStarted": [
+          "Rust",
+          "replacement"
+        ],
+        "log": "8d19407ba43ac5b66865ed2a49d2b4fe2b2fc722473a39e60aa750f87510ad8f",
+        "script": "479f224ccc7a91c20e3e04385913b479409afc0c34670bbd763f2557cbef42eb",
+        "seconds": 128.6
+      },
+      "workspace_presence": {
+        "capture": "4bd6e44585eee7b12cc14d3a20782e4da7cf7833536022ae6b8026c718169444",
+        "cases": [
+          "browser",
+          "layouts",
+          "mutes",
+          "visibility"
+        ],
+        "exit": 0,
+        "log": "d92689e3b63096ad0c7da184317757bd1ab86a5e3bcecc7c726f6332c1537a5e",
+        "samples": 26,
+        "script": "cc1250cbbbbc447b9caf4d657db59c86d7f0b73a1d74a2b20114d4648a0ddf56",
+        "seconds": 144.6
+      }
+    },
+    "webkit-close1": {
+      "terminal_browser": {
+        "capture": "a56ab7a77e2716596686ae944d1b556dfc3c2f2844535401c00feb0ed6d57cde",
+        "cases": [
+          "inspect",
+          "mobile",
+          "panes",
+          "paste",
+          "replacement"
+        ],
+        "closeStatus": {
+          "Python": {
+            "clean": true,
+            "closed": true,
+            "errors": 0
+          },
+          "Rust": {
+            "clean": false,
+            "closed": true,
+            "errors": 1
+          }
+        },
+        "exit": 0,
+        "log": "02820338ed2628e3e312fe7cea997b20eb0a63f394c9fecfbef0dc8044ca2cd2",
+        "samples": 16,
+        "script": "ec0801f642c4017acbf09eeb2456a75777322b56d6b2440dcd649a4ed1646822",
+        "seconds": 130.1
+      }
+    },
+    "webkit-close2": {
+      "terminal_browser": {
+        "capture": "a56ab7a77e2716596686ae944d1b556dfc3c2f2844535401c00feb0ed6d57cde",
+        "cases": [
+          "inspect",
+          "mobile",
+          "panes",
+          "paste",
+          "replacement"
+        ],
+        "closeStatus": {
+          "Python": {
+            "clean": true,
+            "closed": true,
+            "errors": 0
+          },
+          "Rust": {
+            "clean": false,
+            "closed": true,
+            "errors": 1
+          }
+        },
+        "exit": 0,
+        "log": "02820338ed2628e3e312fe7cea997b20eb0a63f394c9fecfbef0dc8044ca2cd2",
+        "samples": 16,
+        "script": "ec0801f642c4017acbf09eeb2456a75777322b56d6b2440dcd649a4ed1646822",
+        "seconds": 129.1
+      }
+    },
+    "webkit-repeat": {
+      "terminal_browser": {
+        "beforeFailure": {
+          "Python": [
+            "inspect",
+            "mobile",
+            "panes",
+            "paste",
+            "replacement"
+          ],
+          "Rust": [
+            "inspect",
+            "mobile",
+            "panes",
+            "paste"
+          ]
+        },
+        "exit": 1,
+        "lastStarted": [
+          "Rust",
+          "replacement"
+        ],
+        "log": "e0a3832bed239919058d54b5786e90ae41359743aca618791ce30597fddcc7f4",
+        "script": "479f224ccc7a91c20e3e04385913b479409afc0c34670bbd763f2557cbef42eb",
+        "seconds": 129.6
+      }
+    }
+  },
+  "group": "D",
+  "http": {
+    "H001": {
+      "python": {
+        "checked": {
+          "200": [
+            "late",
+            "roles"
+          ]
+        }
+      },
+      "rust": {
+        "checked": {
+          "200": [
+            "late",
+            "roles"
+          ]
+        }
+      }
+    },
+    "H002": {
+      "python": {
+        "checked": {
+          "201": [
+            "roles"
+          ]
+        }
+      },
+      "rust": {
+        "checked": {
+          "201": [
+            "roles"
+          ]
+        }
+      }
+    },
+    "H004": {
+      "python": {
+        "checked": {
+          "200": [
+            "roles"
+          ]
+        }
+      },
+      "rust": {
+        "checked": {
+          "200": [
+            "roles"
+          ]
+        }
+      }
+    },
+    "H005": {
+      "python": {
+        "checked": {
+          "201": [
+            "roles"
+          ]
+        }
+      },
+      "rust": {
+        "checked": {
+          "201": [
+            "roles"
+          ]
+        }
+      }
+    },
+    "H009": {
+      "python": {
+        "checked": {
+          "201": [
+            "late",
+            "roles",
+            "target_requests",
+            "workspace_presence"
+          ]
+        }
+      },
+      "rust": {
+        "checked": {
+          "201": [
+            "late",
+            "roles",
+            "target_requests",
+            "workspace_presence"
+          ]
+        }
+      }
+    },
+    "H013": {
+      "python": {
+        "checked": {
+          "200": [
+            "roles"
+          ]
+        }
+      },
+      "rust": {
+        "checked": {
+          "200": [
+            "roles"
+          ]
+        }
+      }
+    },
+    "H015": {
+      "python": {
+        "checked": {
+          "200": [
+            "chat_controls",
+            "terminal_browser",
+            "workspace_presence"
+          ]
+        }
+      },
+      "rust": {
+        "checked": {
+          "200": [
+            "chat_controls",
+            "terminal_browser",
+            "workspace_presence"
+          ]
+        }
+      }
+    },
+    "H016": {
+      "python": {
+        "checked": {
+          "200": [
+            "chat_controls",
+            "terminal_browser",
+            "workspace_presence"
+          ]
+        },
+        "rejected": {
+          "409": [
+            "workspace_presence"
+          ],
+          "422": [
+            "workspace_presence"
+          ]
+        }
+      },
+      "rust": {
+        "checked": {
+          "200": [
+            "chat_controls",
+            "terminal_browser",
+            "workspace_presence"
+          ]
+        },
+        "rejected": {
+          "409": [
+            "workspace_presence"
+          ],
+          "422": [
+            "workspace_presence"
+          ]
+        }
+      }
+    },
+    "H017": {
+      "python": {
+        "checked": {
+          "200": [
+            "target_requests"
+          ]
+        }
+      },
+      "rust": {
+        "checked": {
+          "200": [
+            "target_requests"
+          ]
+        }
+      }
+    },
+    "H018": {
+      "python": {
+        "rejected": {
+          "403": [
+            "roles"
+          ],
+          "409": [
+            "roles"
+          ]
+        }
+      },
+      "rust": {
+        "rejected": {
+          "403": [
+            "roles"
+          ],
+          "409": [
+            "roles"
+          ]
+        }
+      }
+    },
+    "H020": {
+      "python": {
+        "checked": {
+          "200": [
+            "chat_controls",
+            "late",
+            "live_scope",
+            "order_seen",
+            "roles",
+            "target_requests",
+            "terminal",
+            "terminal_browser",
+            "terminal_input",
+            "terminal_observations",
+            "terminal_poll",
+            "terminal_slots",
+            "terminal_transport",
+            "workspace_presence"
+          ]
+        },
+        "rejected": {
+          "401": [
+            "roles"
+          ]
+        }
+      },
+      "rust": {
+        "checked": {
+          "200": [
+            "chat_controls",
+            "late",
+            "live_scope",
+            "order_seen",
+            "roles",
+            "target_requests",
+            "terminal",
+            "terminal_browser",
+            "terminal_input",
+            "terminal_observations",
+            "terminal_poll",
+            "terminal_slots",
+            "terminal_transport",
+            "workspace_presence"
+          ]
+        },
+        "rejected": {
+          "401": [
+            "roles"
+          ]
+        }
+      }
+    },
+    "H021": {
+      "python": {
+        "checked": {
+          "200": [
+            "roles",
+            "terminal_input"
+          ]
+        }
+      },
+      "rust": {
+        "checked": {
+          "200": [
+            "roles",
+            "terminal_input"
+          ]
+        }
+      }
+    },
+    "H022": {
+      "python": {
+        "checked": {
+          "200": [
+            "chat_controls",
+            "late",
+            "live_scope",
+            "order_seen",
+            "roles",
+            "target_requests",
+            "terminal",
+            "terminal_browser",
+            "terminal_input",
+            "terminal_observations",
+            "terminal_poll",
+            "terminal_slots",
+            "terminal_transport",
+            "workspace_presence"
+          ]
+        }
+      },
+      "rust": {
+        "checked": {
+          "200": [
+            "chat_controls",
+            "late",
+            "live_scope",
+            "order_seen",
+            "roles",
+            "target_requests",
+            "terminal",
+            "terminal_browser",
+            "terminal_input",
+            "terminal_observations",
+            "terminal_poll",
+            "terminal_slots",
+            "terminal_transport",
+            "workspace_presence"
+          ]
+        }
+      }
+    },
+    "H024": {
+      "python": {
+        "checked": {
+          "200": [
+            "roles"
+          ]
+        },
+        "rejected": {
+          "401": [
+            "roles"
+          ]
+        }
+      },
+      "rust": {
+        "checked": {
+          "200": [
+            "roles"
+          ]
+        },
+        "rejected": {
+          "401": [
+            "roles"
+          ]
+        }
+      }
+    },
+    "H025": {
+      "python": {
+        "checked": {
+          "200": [
+            "roles"
+          ]
+        }
+      },
+      "rust": {
+        "checked": {
+          "200": [
+            "roles"
+          ]
+        }
+      }
+    },
+    "H027": {
+      "python": {
+        "checked": {
+          "200": [
+            "chat_controls",
+            "late",
+            "live_scope",
+            "order_seen",
+            "roles",
+            "target_requests",
+            "terminal",
+            "terminal_browser",
+            "terminal_input",
+            "terminal_observations",
+            "terminal_poll",
+            "terminal_slots",
+            "terminal_transport",
+            "workspace_presence"
+          ]
+        },
+        "rejected": {
+          "401": [
+            "chat_controls",
+            "late",
+            "live_scope",
+            "order_seen",
+            "roles",
+            "target_requests",
+            "terminal",
+            "terminal_browser",
+            "terminal_input",
+            "terminal_observations",
+            "terminal_poll",
+            "terminal_slots",
+            "terminal_transport",
+            "workspace_presence"
+          ]
+        }
+      },
+      "rust": {
+        "checked": {
+          "200": [
+            "chat_controls",
+            "late",
+            "live_scope",
+            "order_seen",
+            "roles",
+            "target_requests",
+            "terminal",
+            "terminal_browser",
+            "terminal_input",
+            "terminal_observations",
+            "terminal_poll",
+            "terminal_slots",
+            "terminal_transport",
+            "workspace_presence"
+          ]
+        },
+        "rejected": {
+          "401": [
+            "chat_controls",
+            "late",
+            "live_scope",
+            "order_seen",
+            "roles",
+            "target_requests",
+            "terminal",
+            "terminal_browser",
+            "terminal_input",
+            "terminal_observations",
+            "terminal_poll",
+            "terminal_slots",
+            "terminal_transport",
+            "workspace_presence"
+          ]
+        }
+      }
+    },
+    "H028": {
+      "python": {
+        "checked": {
+          "200": [
+            "chat_controls",
+            "terminal"
+          ]
+        }
+      },
+      "rust": {
+        "checked": {
+          "200": [
+            "chat_controls",
+            "terminal"
+          ]
+        }
+      }
+    },
+    "H029": {
+      "python": {
+        "checked": {
+          "200": [
+            "live_scope",
+            "workspace_presence"
+          ]
+        }
+      },
+      "rust": {
+        "checked": {
+          "200": [
+            "live_scope",
+            "workspace_presence"
+          ]
+        }
+      }
+    },
+    "H030": {
+      "python": {
+        "checked": {
+          "201": [
+            "chat_controls",
+            "live_scope",
+            "order_seen",
+            "roles",
+            "terminal",
+            "terminal_browser",
+            "terminal_input",
+            "terminal_observations",
+            "terminal_poll",
+            "terminal_slots",
+            "terminal_transport",
+            "workspace_presence"
+          ]
+        }
+      },
+      "rust": {
+        "checked": {
+          "201": [
+            "chat_controls",
+            "live_scope",
+            "order_seen",
+            "roles",
+            "terminal",
+            "terminal_browser",
+            "terminal_input",
+            "terminal_observations",
+            "terminal_poll",
+            "terminal_slots",
+            "terminal_transport",
+            "workspace_presence"
+          ]
+        }
+      }
+    },
+    "H033": {
+      "python": {
+        "checked": {
+          "200": [
+            "target_requests"
+          ]
+        }
+      },
+      "rust": {
+        "checked": {
+          "200": [
+            "target_requests"
+          ]
+        }
+      }
+    },
+    "H034": {
+      "python": {
+        "checked": {
+          "200": [
+            "target_requests"
+          ]
+        },
+        "rejected": {
+          "409": [
+            "target_requests"
+          ],
+          "422": [
+            "target_requests"
+          ]
+        }
+      },
+      "rust": {
+        "checked": {
+          "200": [
+            "target_requests"
+          ]
+        },
+        "error": {
+          "503": [
+            "target_requests"
+          ]
+        },
+        "rejected": {
+          "409": [
+            "target_requests"
+          ],
+          "422": [
+            "target_requests"
+          ]
+        }
+      }
+    },
+    "H035": {
+      "python": {
+        "checked": {
+          "200": [
+            "target_requests"
+          ]
+        },
+        "rejected": {
+          "404": [
+            "target_requests"
+          ]
+        }
+      },
+      "rust": {
+        "checked": {
+          "200": [
+            "target_requests"
+          ]
+        },
+        "error": {
+          "503": [
+            "target_requests"
+          ]
+        },
+        "rejected": {
+          "404": [
+            "target_requests"
+          ]
+        }
+      }
+    },
+    "H044": {
+      "python": {
+        "rejected": {
+          "403": [
+            "target_requests"
+          ]
+        }
+      },
+      "rust": {
+        "rejected": {
+          "403": [
+            "target_requests"
+          ]
+        }
+      }
+    },
+    "H045": {
+      "python": {
+        "checked": {
+          "200": [
+            "roles",
+            "target_requests"
+          ]
+        },
+        "rejected": {
+          "401": [
+            "roles"
+          ]
+        }
+      },
+      "rust": {
+        "checked": {
+          "200": [
+            "roles",
+            "target_requests"
+          ]
+        },
+        "rejected": {
+          "401": [
+            "roles"
+          ]
+        }
+      }
+    },
+    "H047": {
+      "python": {
+        "checked": {
+          "200": [
+            "order_seen"
+          ]
+        }
+      },
+      "rust": {
+        "checked": {
+          "200": [
+            "order_seen"
+          ]
+        }
+      }
+    },
+    "H048": {
+      "python": {
+        "checked": {
+          "200": [
+            "target_requests"
+          ]
+        }
+      },
+      "rust": {
+        "checked": {
+          "200": [
+            "target_requests"
+          ]
+        }
+      }
+    },
+    "H052": {
+      "python": {
+        "checked": {
+          "200": [
+            "live_scope",
+            "order_seen",
+            "terminal_input",
+            "workspace_presence"
+          ]
+        }
+      },
+      "rust": {
+        "checked": {
+          "200": [
+            "live_scope",
+            "order_seen",
+            "terminal_input",
+            "workspace_presence"
+          ]
+        }
+      }
+    },
+    "H055": {
+      "python": {
+        "checked": {
+          "202": [
+            "roles",
+            "terminal",
+            "terminal_input"
+          ]
+        }
+      },
+      "rust": {
+        "checked": {
+          "202": [
+            "roles",
+            "terminal",
+            "terminal_input"
+          ]
+        }
+      }
+    },
+    "H056": {
+      "python": {
+        "checked": {
+          "200": [
+            "terminal_input"
+          ]
+        }
+      },
+      "rust": {
+        "checked": {
+          "200": [
+            "terminal_input"
+          ]
+        }
+      }
+    },
+    "H063": {
+      "python": {
+        "checked": {
+          "200": [
+            "terminal",
+            "terminal_input"
+          ]
+        }
+      },
+      "rust": {
+        "checked": {
+          "200": [
+            "terminal",
+            "terminal_input"
+          ]
+        }
+      }
+    },
+    "H073": {
+      "python": {
+        "checked": {
+          "200": [
+            "order_seen"
+          ]
+        },
+        "rejected": {
+          "404": [
+            "order_seen"
+          ]
+        }
+      },
+      "rust": {
+        "checked": {
+          "200": [
+            "order_seen"
+          ]
+        },
+        "rejected": {
+          "404": [
+            "order_seen"
+          ]
+        }
+      }
+    },
+    "H074": {
+      "python": {
+        "checked": {
+          "200": [
+            "order_seen"
+          ]
+        }
+      },
+      "rust": {
+        "checked": {
+          "200": [
+            "order_seen"
+          ]
+        }
+      }
+    },
+    "H077": {
+      "python": {
+        "checked": {
+          "200": [
+            "terminal_input"
+          ]
+        }
+      },
+      "rust": {
+        "checked": {
+          "200": [
+            "terminal_input"
+          ]
+        }
+      }
+    },
+    "H078": {
+      "python": {
+        "checked": {
+          "200": [
+            "live_scope",
+            "order_seen",
+            "terminal_input"
+          ]
+        }
+      },
+      "rust": {
+        "checked": {
+          "200": [
+            "live_scope",
+            "order_seen",
+            "terminal_input"
+          ]
+        }
+      }
+    },
+    "H079": {
+      "python": {
+        "checked": {
+          "200": [
+            "roles",
+            "terminal",
+            "terminal_input"
+          ]
+        },
+        "rejected": {
+          "404": [
+            "roles",
+            "target_requests"
+          ]
+        }
+      },
+      "rust": {
+        "checked": {
+          "200": [
+            "roles",
+            "terminal",
+            "terminal_input"
+          ]
+        },
+        "rejected": {
+          "404": [
+            "roles",
+            "target_requests"
+          ]
+        }
+      }
+    },
+    "H080": {
+      "python": {
+        "checked": {
+          "200": [
+            "terminal_input"
+          ]
+        }
+      },
+      "rust": {
+        "checked": {
+          "200": [
+            "terminal_input"
+          ]
+        }
+      }
+    },
+    "H088": {
+      "python": {
+        "checked": {
+          "200": [
+            "chat_controls"
+          ]
+        }
+      },
+      "rust": {
+        "checked": {
+          "200": [
+            "chat_controls"
+          ]
+        }
+      }
+    },
+    "H105": {
+      "python": {
+        "checked": {
+          "200": [
+            "chat_controls",
+            "terminal_browser",
+            "workspace_presence"
+          ]
+        }
+      },
+      "rust": {
+        "checked": {
+          "200": [
+            "chat_controls",
+            "terminal_browser",
+            "workspace_presence"
+          ]
+        }
+      }
+    },
+    "H108": {
+      "python": {
+        "checked": {
+          "200": [
+            "terminal"
+          ]
+        }
+      },
+      "rust": {
+        "checked": {
+          "200": [
+            "terminal"
+          ]
+        }
+      }
+    },
+    "H114": {
+      "python": {
+        "checked": {
+          "200": [
+            "order_seen"
+          ]
+        }
+      },
+      "rust": {
+        "checked": {
+          "200": [
+            "order_seen"
+          ]
+        }
+      }
+    }
+  },
+  "initialFailures": [
+    "chat_controls"
+  ],
+  "kind": "incremental",
+  "noHttpSamples": [],
+  "pins": {
+    "feature/rust-rc-backend": "cae2643a52434faa51f41bb3566dc2fc7e86dab3",
+    "feature/rust-rc-frontend": "bc0d0f8f1c55007b7058ba116819f177deac218f",
+    "feature/rust-rc-integration": "43bf05076b42063df40865fd1aaa6d0db490c90c",
+    "main": "315a1e8b986f4692015035fe19a591ed0c86f46a"
+  },
+  "reference": "python-source",
+  "referenceBuild": "20261230T022655Z-07f593b8a06845c69a9177e557a18f24",
+  "remainingFailures": [],
+  "run": "20261230T022945Z-a61aa6cf0a9b4254951978d0dee40ef2",
+  "web": "3575d90fe41aaee8013f4c5f470b48e717116793d47b37cfacaeffd5694d34d8"
+}

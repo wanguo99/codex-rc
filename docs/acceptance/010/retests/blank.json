@@ -1,0 +1,106 @@
+{
+  "batch": "98c1af6c168e4b39a98d1f5aa26a67f4",
+  "compared": [
+    {
+      "first": 5,
+      "key": [
+        "A",
+        "blank-immediate",
+        "webkit",
+        "desktop"
+      ],
+      "line": 1,
+      "passed": false,
+      "source": "prior"
+    },
+    {
+      "first": 6,
+      "key": [
+        "A",
+        "blank-immediate",
+        "webkit",
+        "touch"
+      ],
+      "line": 2,
+      "passed": false,
+      "source": "prior"
+    },
+    {
+      "first": 23,
+      "key": [
+        "B",
+        "blank-immediate",
+        "webkit",
+        "desktop"
+      ],
+      "line": 5,
+      "passed": false,
+      "source": "prior"
+    },
+    {
+      "first": 24,
+      "key": [
+        "B",
+        "blank-immediate",
+        "webkit",
+        "touch"
+      ],
+      "line": 6,
+      "passed": false,
+      "source": "prior"
+    }
+  ],
+  "extra": [
+    {
+      "key": [
+        "A",
+        "clients",
+        "webkit",
+        "desktop"
+      ],
+      "line": 3,
+      "passed": true,
+      "source": "prior"
+    },
+    {
+      "key": [
+        "A",
+        "clients",
+        "webkit",
+        "touch"
+      ],
+      "line": 4,
+      "passed": true,
+      "source": "prior"
+    },
+    {
+      "key": [
+        "B",
+        "clients",
+        "webkit",
+        "desktop"
+      ],
+      "line": 7,
+      "passed": true,
+      "source": "prior"
+    },
+    {
+      "key": [
+        "B",
+        "clients",
+        "webkit",
+        "touch"
+      ],
+      "line": 8,
+      "passed": true,
+      "source": "prior"
+    }
+  ],
+  "repeat": [],
+  "sources": {
+    "blank-repeat.jsonl": "07cd0171eed076bcf801474431653c7319c74a2f35510f5aa9e1def9cf98eafe",
+    "blank.jsonl": "04fbe4a8d4e2518f5b1f435ac73da3bc9dcb79908200464f7937e17d58b08c37"
+  },
+  "suite": "blank",
+  "tool": "bfd9bc5f5c48c4d73bf81713a31b77c341f654188fc37d7fe9b11b7628cc8dbd"
+}

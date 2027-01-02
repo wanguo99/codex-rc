@@ -1,0 +1,60 @@
+{
+  "batch": "885c89fee5e7455da4dad41d611eb751",
+  "group": "A",
+  "number": "017",
+  "pins": {
+    "feature/rust-rc-backend": "7802d126bc4c418950787b0ab89d5c56583c3d36",
+    "feature/rust-rc-frontend": "622b30619b1193ba8b018ed0fb907b541629dc52",
+    "feature/rust-rc-integration": "5a19f17baa989e5dce0e5634b21aaaee551f1067",
+    "main": "e1f4650e88d3329a648770afbcdfcc199861134f"
+  },
+  "profiles": [
+    {
+      "assets": true,
+      "boundary": {
+        "blocked": 0,
+        "errors": {
+          "resize": 1
+        }
+      },
+      "browser": "27.2",
+      "case": null,
+      "checks": [
+        "INT.uploadSwitch.original",
+        "INT.uploadSwitch.held",
+        "INT.uploadSwitch.switched",
+        "INT.uploadSwitch.afterRelease",
+        "INT.uploadSwitch.returned",
+        "INT.uploadSwitch.noReplay"
+      ],
+      "engine": "webkit",
+      "exit": 1,
+      "failure": "FE3.account.scope",
+      "kind": "assertion",
+      "line": 35,
+      "log": "6153ee8b099e518debe76ad6bc13144a775d7b22dc595fc9074321455d50324a",
+      "passed": false,
+      "view": "touch"
+    }
+  ],
+  "run": "20261231T045713Z-d080c736d8374681993887b0ee5e8faa",
+  "scope": "python-source",
+  "served": {
+    "compressedFiles": {
+      "br": 58,
+      "gzip": 58
+    },
+    "compressedSha256": "a15cadae96e5f77de86fbc82cc99cf3fdc4ece208cb6cc8bcf2c3917667f8bc0",
+    "manifestSha256": "be92933b32a7e94678b3387542c0c07b8056c824517c7a6dc061422102b9a5ce",
+    "publicFiles": 105
+  },
+  "tools": {
+    "a_browser.py": "b1b7f9c1003e488763919634a47165461b3458e58e52213b2c6a269b266c0b05",
+    "paired.py": "967eb7b86073328301f3bdb4101f3b7864374176bb88db7a77ac92252b094b21",
+    "upload_switch.py": "41b644a6657ae3c47e4370da40e03fb166da11e552f18ea928e60f8237e611c2",
+    "upload_switch_pair.mjs": "aed666a87fc5070e6586b4500d559e8a3536853ca4b6eda3e26537739ff586c6",
+    "upload_switch_probe.py": "e416dcc3ef21b952b88b30fd9a755fd60c1cd273c1aa0b8c3002d8b056ddefaa",
+    "web_lab.py": "91d6c06280442dbf0e9a5dee1adaa2f03663eb402dacc13f26547cb2214646f9"
+  },
+  "web": "0187dac47ce44838d9384d9b130c2b4a660239892ee9c6d21df064e8eefe20bd"
+}

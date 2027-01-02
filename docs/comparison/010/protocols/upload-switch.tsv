@@ -1,0 +1,8 @@
+轮次	内核	视图	退出	停止位置	已达断言	H101次数	状态码	原件字节	第二件数	恢复	新会话	启动	补充	中断	答复	放行
+首轮	chromium	desktop	0	—	INT.uploadSwitch.original|INT.uploadSwitch.held|INT.uploadSwitch.switched|INT.uploadSwitch.afterRelease|INT.uploadSwitch.returned|INT.uploadSwitch.noReplay|FE3.account.scope	1	201	20	0	2	0	0	0	0	0	send-returned
+首轮	chromium	touch	0	—	INT.uploadSwitch.original|INT.uploadSwitch.held|INT.uploadSwitch.switched|INT.uploadSwitch.afterRelease|INT.uploadSwitch.returned|INT.uploadSwitch.noReplay|FE3.account.scope	1	201	20	0	2	0	0	0	0	0	send-returned
+首轮	firefox	desktop	0	—	INT.uploadSwitch.original|INT.uploadSwitch.held|INT.uploadSwitch.switched|INT.uploadSwitch.afterRelease|INT.uploadSwitch.returned|INT.uploadSwitch.noReplay|FE3.account.scope	1	201	20	0	2	0	0	0	0	0	send-returned
+首轮	firefox	touch	0	—	INT.uploadSwitch.original|INT.uploadSwitch.held|INT.uploadSwitch.switched|INT.uploadSwitch.afterRelease|INT.uploadSwitch.returned|INT.uploadSwitch.noReplay|FE3.account.scope	1	201	20	0	2	0	0	0	0	0	send-returned
+首轮	webkit	desktop	0	—	INT.uploadSwitch.original|INT.uploadSwitch.held|INT.uploadSwitch.switched|INT.uploadSwitch.afterRelease|INT.uploadSwitch.returned|INT.uploadSwitch.noReplay|FE3.account.scope	1	201	20	0	2	0	0	0	0	0	send-returned
+首轮	webkit	touch	1	FE3.account.scope	INT.uploadSwitch.original|INT.uploadSwitch.held|INT.uploadSwitch.switched|INT.uploadSwitch.afterRelease|INT.uploadSwitch.returned|INT.uploadSwitch.noReplay	—	—	—	—	—	—	—	—	—	—	—
+复测	webkit	touch	1	FE3.account.scope	INT.uploadSwitch.original|INT.uploadSwitch.held|INT.uploadSwitch.switched|INT.uploadSwitch.afterRelease|INT.uploadSwitch.returned|INT.uploadSwitch.noReplay	—	—	—	—	—	—	—	—	—	—	—

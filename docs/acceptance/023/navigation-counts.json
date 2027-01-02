@@ -1,0 +1,955 @@
+{
+  "attempt": "3970cbacf57041baa32e903a419eb49f",
+  "batch": "ff23fea8d6d2488abcb3e72a2455af0f",
+  "observed": [
+    [
+      0,
+      0,
+      8
+    ],
+    [
+      1,
+      1,
+      12
+    ]
+  ],
+  "rows": [
+    {
+      "ack": 10036,
+      "apiFailed": [
+        6,
+        96,
+        32,
+        94,
+        106,
+        110
+      ],
+      "controlsAfterAck": [
+        {
+          "failed": 10069,
+          "id": 96,
+          "route": "H086",
+          "start": 10048
+        },
+        {
+          "headers": 10495,
+          "id": 99,
+          "route": "H086",
+          "start": 10426,
+          "status": 200
+        },
+        {
+          "headers": 10684,
+          "id": 108,
+          "route": "H086",
+          "start": 10651,
+          "status": 200
+        }
+      ],
+      "difference": 1,
+      "noResponseOrFailure": [],
+      "pageCancelled": 7,
+      "pageFailed": 0,
+      "profile": "A-nav-cancel-firefox-desktop",
+      "raw": "15f47f068bf2e03323f54b710f5db9e83f304c446007f74cb034908152d21ccc",
+      "sent204": 1,
+      "state": "failed",
+      "trace": "a332f3cdcbc819a7ba6eb03bba9ff1a6739d0a5644a19559f423bc10272f1260"
+    },
+    {
+      "ack": 9645,
+      "apiFailed": [
+        6,
+        94,
+        96,
+        95,
+        32,
+        106
+      ],
+      "controlsAfterAck": [
+        {
+          "failed": 9661,
+          "id": 96,
+          "route": "H086",
+          "start": 9656
+        },
+        {
+          "headers": 10094,
+          "id": 100,
+          "route": "H086",
+          "start": 10020,
+          "status": 200
+        },
+        {
+          "headers": 10303,
+          "id": 108,
+          "route": "H086",
+          "start": 10261,
+          "status": 200
+        }
+      ],
+      "difference": 1,
+      "noResponseOrFailure": [
+        [
+          110,
+          "H070"
+        ]
+      ],
+      "pageCancelled": 7,
+      "pageFailed": 0,
+      "profile": "A-nav-cancel-firefox-touch",
+      "raw": "4bf16419b07b8573dbc4bb701329dd66e61d28717f7389410197efff605cc1b6",
+      "sent204": 1,
+      "state": "failed",
+      "trace": "ab2939018fb04444df380863eb885907d530a690961f97b4d826e59d6a1dfdac"
+    },
+    {
+      "ack": 10410,
+      "apiFailed": [],
+      "controlsAfterAck": [
+        {
+          "id": 96,
+          "route": "H086",
+          "start": 10426
+        }
+      ],
+      "difference": 0,
+      "noResponseOrFailure": [
+        [
+          32,
+          "H064"
+        ],
+        [
+          94,
+          "H067"
+        ],
+        [
+          95,
+          "H045"
+        ],
+        [
+          96,
+          "H086"
+        ]
+      ],
+      "pageCancelled": 0,
+      "pageFailed": 0,
+      "profile": "A-nav-body-firefox-desktop",
+      "raw": "43151650265b45d1c4699d639257450768470dff10e39daf46cb55e889888e72",
+      "sent204": 0,
+      "state": "failed",
+      "trace": "2e05f752b5afb236992e72f588c6f2b6f09cb2a4109cc4abef04c30a229cba30"
+    },
+    {
+      "ack": 10056,
+      "apiFailed": [
+        6
+      ],
+      "controlsAfterAck": [
+        {
+          "id": 96,
+          "route": "H086",
+          "start": 10070
+        }
+      ],
+      "difference": 0,
+      "noResponseOrFailure": [
+        [
+          32,
+          "H064"
+        ],
+        [
+          94,
+          "H067"
+        ],
+        [
+          95,
+          "H045"
+        ],
+        [
+          96,
+          "H086"
+        ]
+      ],
+      "pageCancelled": 1,
+      "pageFailed": 0,
+      "profile": "A-nav-body-firefox-touch",
+      "raw": "2ffed6500c65c2a991dd434ca731f70c2ddf20b42e3a5494be82d2969b301c57",
+      "sent204": 0,
+      "state": "failed",
+      "trace": "e2e19492110caf07b9046b6cb0f6e0630a8e4e47c616c72d8d8d2fb34587cf9e"
+    },
+    {
+      "ack": 10501,
+      "apiFailed": [
+        6
+      ],
+      "controlsAfterAck": [],
+      "difference": 0,
+      "noResponseOrFailure": [
+        [
+          32,
+          "H064"
+        ],
+        [
+          94,
+          "H067"
+        ],
+        [
+          95,
+          "H045"
+        ]
+      ],
+      "pageCancelled": 1,
+      "pageFailed": 0,
+      "profile": "A-nav-fast-firefox-desktop",
+      "raw": "29954a6cfbf2ce4752024d281505c427479866b83f0ba854eead5f958f6b6e99",
+      "sent204": 0,
+      "state": "failed",
+      "trace": "f92344a2da21634af56248cff9cc193c175522d06c46c1e853b4b4a91ea647eb"
+    },
+    {
+      "ack": 10001,
+      "apiFailed": [],
+      "controlsAfterAck": [],
+      "difference": 0,
+      "noResponseOrFailure": [
+        [
+          32,
+          "H064"
+        ],
+        [
+          94,
+          "H067"
+        ],
+        [
+          95,
+          "H045"
+        ]
+      ],
+      "pageCancelled": 0,
+      "pageFailed": 0,
+      "profile": "A-nav-fast-firefox-touch",
+      "raw": "02568b55f485a2c0f656c93e7c059ab8ec80db931e4200b243746e206edf80f9",
+      "sent204": 0,
+      "state": "failed",
+      "trace": "5028b6c9f8ae0fe8c945a004df54769a08f707b212ef83f7161d1b424dfe91bb"
+    },
+    {
+      "ack": 10519,
+      "apiFailed": [
+        96,
+        32,
+        94,
+        95,
+        106,
+        110
+      ],
+      "controlsAfterAck": [
+        {
+          "failed": 10533,
+          "id": 96,
+          "route": "H086",
+          "start": 10528
+        },
+        {
+          "headers": 10955,
+          "id": 99,
+          "route": "H086",
+          "start": 10892,
+          "status": 200
+        },
+        {
+          "headers": 11199,
+          "id": 108,
+          "route": "H086",
+          "start": 11158,
+          "status": 200
+        }
+      ],
+      "difference": 1,
+      "noResponseOrFailure": [],
+      "pageCancelled": 7,
+      "pageFailed": 0,
+      "profile": "A-nav-cut-firefox-desktop",
+      "raw": "058521278961015b612b719fbfdd2c8ca37fa66843bb8b5f917a9085c330dc6d",
+      "sent204": 1,
+      "state": "failed",
+      "trace": "3c19afe09a10b7bfdc27f5595ac99e3b4ecda2bd7deadcf447ea7ec09900ef24"
+    },
+    {
+      "ack": 10000,
+      "apiFailed": [
+        94,
+        95,
+        32
+      ],
+      "controlsAfterAck": [
+        {
+          "id": 96,
+          "route": "H086",
+          "start": 10014
+        }
+      ],
+      "difference": 1,
+      "noResponseOrFailure": [
+        [
+          96,
+          "H086"
+        ]
+      ],
+      "pageCancelled": 4,
+      "pageFailed": 0,
+      "profile": "A-nav-cut-firefox-touch",
+      "raw": "84cd0cdc6d874909ebea1a079e99b695c7faef86b444672d49dcb7231fdaac96",
+      "sent204": 1,
+      "state": "failed",
+      "trace": "03a8b9f6182e995cf90ae3341d4ccda714107a108e53dc5bbab9430013c0b03a"
+    },
+    {
+      "ack": 10264,
+      "apiFailed": [
+        96,
+        32,
+        94,
+        95
+      ],
+      "controlsAfterAck": [
+        {
+          "failed": 10278,
+          "id": 96,
+          "route": "H086",
+          "start": 10272
+        },
+        {
+          "headers": 10688,
+          "id": 99,
+          "route": "H086",
+          "start": 10631,
+          "status": 200
+        },
+        {
+          "headers": 10915,
+          "id": 108,
+          "route": "H086",
+          "start": 10878,
+          "status": 200
+        },
+        {
+          "headers": 12796,
+          "id": 120,
+          "route": "H086",
+          "start": 12768,
+          "status": 200
+        },
+        {
+          "headers": 13777,
+          "id": 127,
+          "route": "H086",
+          "start": 13747,
+          "status": 200
+        },
+        {
+          "headers": 23877,
+          "id": 134,
+          "route": "H086",
+          "start": 23813,
+          "status": 200
+        },
+        {
+          "headers": 33872,
+          "id": 141,
+          "route": "H086",
+          "start": 33809,
+          "status": 200
+        }
+      ],
+      "difference": 1,
+      "noResponseOrFailure": [],
+      "pageCancelled": 5,
+      "pageFailed": 0,
+      "profile": "A-nav-disconnect-firefox-desktop",
+      "raw": "660a9b61ae5c7e86ec9b3fcd4a6475b88405d4241b76c18ceee3f3ac3f77bac0",
+      "sent204": 1,
+      "state": "failed",
+      "trace": "104dec4694256940908c365b2930b8507eaff46c0157187baa3d23995179d586"
+    },
+    {
+      "ack": 9985,
+      "apiFailed": [
+        6,
+        94,
+        96,
+        32,
+        95
+      ],
+      "controlsAfterAck": [
+        {
+          "failed": 10000,
+          "id": 96,
+          "route": "H086",
+          "start": 9996
+        },
+        {
+          "headers": 10431,
+          "id": 100,
+          "route": "H086",
+          "start": 10356,
+          "status": 200
+        },
+        {
+          "headers": 10674,
+          "id": 108,
+          "route": "H086",
+          "start": 10616,
+          "status": 200
+        },
+        {
+          "headers": 12502,
+          "id": 120,
+          "route": "H086",
+          "start": 12478,
+          "status": 200
+        },
+        {
+          "headers": 13951,
+          "id": 127,
+          "route": "H086",
+          "start": 13926,
+          "status": 200
+        },
+        {
+          "headers": 24011,
+          "id": 134,
+          "route": "H086",
+          "start": 23951,
+          "status": 200
+        },
+        {
+          "headers": 34009,
+          "id": 141,
+          "route": "H086",
+          "start": 33952,
+          "status": 200
+        }
+      ],
+      "difference": 1,
+      "noResponseOrFailure": [],
+      "pageCancelled": 6,
+      "pageFailed": 0,
+      "profile": "A-nav-disconnect-firefox-touch",
+      "raw": "ff6c83fda905f1ca0a3afc0d1fe8b456f72c2aa8b806ecf0832eef98b38f34e5",
+      "sent204": 1,
+      "state": "failed",
+      "trace": "342f3699cfafd1afdccdaf133345e9b030e8b911437694b44374c470e91eb71a"
+    },
+    {
+      "ack": 10001,
+      "apiFailed": [
+        98,
+        99,
+        97,
+        35
+      ],
+      "controlsAfterAck": [
+        {
+          "failed": 10018,
+          "id": 99,
+          "route": "H086",
+          "start": 10011
+        },
+        {
+          "headers": 10438,
+          "id": 102,
+          "route": "H086",
+          "start": 10376,
+          "status": 200
+        },
+        {
+          "headers": 10717,
+          "id": 111,
+          "route": "H086",
+          "start": 10684,
+          "status": 200
+        },
+        {
+          "headers": 12556,
+          "id": 121,
+          "route": "H086",
+          "start": 12526,
+          "status": 200
+        },
+        {
+          "headers": 13380,
+          "id": 128,
+          "route": "H086",
+          "start": 13339,
+          "status": 200
+        }
+      ],
+      "difference": 1,
+      "noResponseOrFailure": [],
+      "pageCancelled": 5,
+      "pageFailed": 0,
+      "profile": "B-nav-cancel-firefox-desktop",
+      "raw": "ec6f10988b50074ba6726abde727e7e90d5a819b42782f33b16ae6c729145e71",
+      "sent204": 1,
+      "state": "failed",
+      "trace": "5d4dc6f099d37a1b519a471d1b4f0e9d211605434f6ba4ae6718356c2fb80311"
+    },
+    {
+      "ack": 9563,
+      "apiFailed": [
+        95,
+        93,
+        94,
+        31
+      ],
+      "controlsAfterAck": [
+        {
+          "failed": 9575,
+          "id": 95,
+          "route": "H086",
+          "start": 9573
+        },
+        {
+          "headers": 10023,
+          "id": 96,
+          "route": "H086",
+          "start": 9935,
+          "status": 200
+        },
+        {
+          "headers": 10271,
+          "id": 107,
+          "route": "H086",
+          "start": 10232,
+          "status": 200
+        },
+        {
+          "headers": 12113,
+          "id": 117,
+          "route": "H086",
+          "start": 12086,
+          "status": 200
+        },
+        {
+          "headers": 13380,
+          "id": 124,
+          "route": "H086",
+          "start": 13357,
+          "status": 200
+        }
+      ],
+      "difference": 1,
+      "noResponseOrFailure": [],
+      "pageCancelled": 5,
+      "pageFailed": 0,
+      "profile": "B-nav-cancel-firefox-touch",
+      "raw": "be806486ad282db260a795b2773415807500cc8aff969b8db3a1910b414743c2",
+      "sent204": 1,
+      "state": "failed",
+      "trace": "56c9e6846320c394c9bd4100b1e7b7656083e0c83e58ecefcc0fae98d554e341"
+    },
+    {
+      "ack": 10070,
+      "apiFailed": [],
+      "controlsAfterAck": [],
+      "difference": 0,
+      "noResponseOrFailure": [
+        [
+          31,
+          "H064"
+        ],
+        [
+          93,
+          "H067"
+        ],
+        [
+          94,
+          "H045"
+        ]
+      ],
+      "pageCancelled": 0,
+      "pageFailed": 0,
+      "profile": "B-nav-body-firefox-desktop",
+      "raw": "19dfd714d8ce1869fad89ad9a239406a49bd685e5908cd3ad9c2f0843734f734",
+      "sent204": 0,
+      "state": "failed",
+      "trace": "fe96009d6ccc8da61eaef892628c5f0f9f865092ce99828194685792a39041c4"
+    },
+    {
+      "ack": 9713,
+      "apiFailed": [],
+      "controlsAfterAck": [
+        {
+          "id": 95,
+          "route": "H086",
+          "start": 9726
+        }
+      ],
+      "difference": 0,
+      "noResponseOrFailure": [
+        [
+          31,
+          "H064"
+        ],
+        [
+          93,
+          "H067"
+        ],
+        [
+          94,
+          "H045"
+        ],
+        [
+          95,
+          "H086"
+        ]
+      ],
+      "pageCancelled": 0,
+      "pageFailed": 0,
+      "profile": "B-nav-body-firefox-touch",
+      "raw": "adebb854e0ddfd17c6c076f9b158d5769a279f9958364694baf2c55641c4bfa3",
+      "sent204": 0,
+      "state": "failed",
+      "trace": "b0e58013c40437eff374c72e05bcb8b4a40f071de0a058e46385c3d977aee93e"
+    },
+    {
+      "ack": 10237,
+      "apiFailed": [],
+      "controlsAfterAck": [],
+      "difference": 0,
+      "noResponseOrFailure": [
+        [
+          35,
+          "H064"
+        ],
+        [
+          97,
+          "H067"
+        ],
+        [
+          98,
+          "H045"
+        ]
+      ],
+      "pageCancelled": 0,
+      "pageFailed": 0,
+      "profile": "B-nav-fast-firefox-desktop",
+      "raw": "0707c1d441e1af0ec90733221311ea96bd46c453a99c9379174a63282224b85e",
+      "sent204": 0,
+      "state": "failed",
+      "trace": "991e3841ac11d6e54642b15f8bd94461506eb095ea1b5482722436269412dc64"
+    },
+    {
+      "ack": 9686,
+      "apiFailed": [],
+      "controlsAfterAck": [],
+      "difference": 0,
+      "noResponseOrFailure": [
+        [
+          31,
+          "H064"
+        ],
+        [
+          93,
+          "H067"
+        ],
+        [
+          94,
+          "H045"
+        ]
+      ],
+      "pageCancelled": 0,
+      "pageFailed": 0,
+      "profile": "B-nav-fast-firefox-touch",
+      "raw": "fc5930ed120d61d5fe783a89428acf4601621649673fde740dbf2cd38651811f",
+      "sent204": 0,
+      "state": "failed",
+      "trace": "ca1d9d85bddbefda95a6b01f580dbdb0d43363b48c5ad31061afc83eb60eeef7"
+    },
+    {
+      "ack": 10156,
+      "apiFailed": [
+        99,
+        35,
+        98,
+        97
+      ],
+      "controlsAfterAck": [
+        {
+          "failed": 10174,
+          "id": 99,
+          "route": "H086",
+          "start": 10167
+        },
+        {
+          "headers": 10597,
+          "id": 100,
+          "route": "H086",
+          "start": 10528,
+          "status": 200
+        },
+        {
+          "headers": 10841,
+          "id": 111,
+          "route": "H086",
+          "start": 10817,
+          "status": 200
+        },
+        {
+          "headers": 12752,
+          "id": 121,
+          "route": "H086",
+          "start": 12714,
+          "status": 200
+        },
+        {
+          "headers": 13599,
+          "id": 128,
+          "route": "H086",
+          "start": 13568,
+          "status": 200
+        }
+      ],
+      "difference": 1,
+      "noResponseOrFailure": [],
+      "pageCancelled": 5,
+      "pageFailed": 0,
+      "profile": "B-nav-cut-firefox-desktop",
+      "raw": "4e76cf3a5d3bb8ed84ebf13f097a5e9f584fdedf0240d1acae024fba55e85d52",
+      "sent204": 1,
+      "state": "failed",
+      "trace": "abf1e8dda3aee87fdd6d9a11c65e1f3c679619a66415d05e4bda67a2d4bdbaf0"
+    },
+    {
+      "ack": 9987,
+      "apiFailed": [
+        95,
+        94,
+        93,
+        31
+      ],
+      "controlsAfterAck": [
+        {
+          "failed": 9999,
+          "id": 95,
+          "route": "H086",
+          "start": 9996
+        },
+        {
+          "headers": 10380,
+          "id": 96,
+          "route": "H086",
+          "start": 10358,
+          "status": 200
+        },
+        {
+          "headers": 10667,
+          "id": 107,
+          "route": "H086",
+          "start": 10641,
+          "status": 200
+        },
+        {
+          "headers": 12515,
+          "id": 117,
+          "route": "H086",
+          "start": 12485,
+          "status": 200
+        },
+        {
+          "headers": 13971,
+          "id": 124,
+          "route": "H086",
+          "start": 13947,
+          "status": 200
+        }
+      ],
+      "difference": 1,
+      "noResponseOrFailure": [],
+      "pageCancelled": 5,
+      "pageFailed": 0,
+      "profile": "B-nav-cut-firefox-touch",
+      "raw": "c1c48b0f137682ab56cf34cb327461e07f72927b92ed9310808fe6efd373cd1b",
+      "sent204": 1,
+      "state": "failed",
+      "trace": "2fc2bd4deb6507c75953f3db76c7c05ee52c4297edbd85ca77a41d375e28ca59"
+    },
+    {
+      "ack": 9984,
+      "apiFailed": [
+        35,
+        97,
+        99,
+        98
+      ],
+      "controlsAfterAck": [
+        {
+          "failed": 10004,
+          "id": 99,
+          "route": "H086",
+          "start": 9996
+        },
+        {
+          "headers": 10424,
+          "id": 101,
+          "route": "H086",
+          "start": 10363,
+          "status": 200
+        },
+        {
+          "headers": 10679,
+          "id": 111,
+          "route": "H086",
+          "start": 10644,
+          "status": 200
+        },
+        {
+          "headers": 12587,
+          "id": 121,
+          "route": "H086",
+          "start": 12548,
+          "status": 200
+        },
+        {
+          "headers": 13573,
+          "id": 128,
+          "route": "H086",
+          "start": 13539,
+          "status": 200
+        },
+        {
+          "headers": 23656,
+          "id": 135,
+          "route": "H086",
+          "start": 23592,
+          "status": 200
+        },
+        {
+          "headers": 33624,
+          "id": 142,
+          "route": "H086",
+          "start": 33560,
+          "status": 200
+        },
+        {
+          "headers": 43617,
+          "id": 149,
+          "route": "H086",
+          "start": 43546,
+          "status": 200
+        },
+        {
+          "headers": 44366,
+          "id": 164,
+          "route": "H086",
+          "start": 44327,
+          "status": 200
+        }
+      ],
+      "difference": 1,
+      "noResponseOrFailure": [],
+      "pageCancelled": 5,
+      "pageFailed": 0,
+      "profile": "B-nav-disconnect-firefox-desktop",
+      "raw": "e0c909c016a8bf3ab0f722d3b715786e1cd65df35dd15d134b055edd183b2258",
+      "sent204": 1,
+      "state": "extra-check-failed",
+      "trace": "a4bab414c765cfa5ddde711441ebde94eef105e80c355f7411d8ff49dfc721cc"
+    },
+    {
+      "ack": 9668,
+      "apiFailed": [
+        31,
+        95,
+        93,
+        94,
+        147
+      ],
+      "controlsAfterAck": [
+        {
+          "failed": 9679,
+          "id": 95,
+          "route": "H086",
+          "start": 9675
+        },
+        {
+          "headers": 10093,
+          "id": 96,
+          "route": "H086",
+          "start": 10041,
+          "status": 200
+        },
+        {
+          "headers": 10386,
+          "id": 107,
+          "route": "H086",
+          "start": 10360,
+          "status": 200
+        },
+        {
+          "headers": 12200,
+          "id": 117,
+          "route": "H086",
+          "start": 12173,
+          "status": 200
+        },
+        {
+          "headers": 13719,
+          "id": 124,
+          "route": "H086",
+          "start": 13674,
+          "status": 200
+        },
+        {
+          "headers": 23775,
+          "id": 131,
+          "route": "H086",
+          "start": 23703,
+          "status": 200
+        },
+        {
+          "headers": 33773,
+          "id": 138,
+          "route": "H086",
+          "start": 33710,
+          "status": 200
+        },
+        {
+          "headers": 43774,
+          "id": 145,
+          "route": "H086",
+          "start": 43700,
+          "status": 200
+        },
+        {
+          "headers": 44616,
+          "id": 161,
+          "route": "H086",
+          "start": 44572,
+          "status": 200
+        }
+      ],
+      "difference": 1,
+      "noResponseOrFailure": [
+        [
+          164,
+          "H102"
+        ],
+        [
+          165,
+          "H070"
+        ]
+      ],
+      "pageCancelled": 6,
+      "pageFailed": 0,
+      "profile": "B-nav-disconnect-firefox-touch",
+      "raw": "1ccce62f69a303b1436c7b87398316365f964535ffde8f02ba997b72c177ae8e",
+      "sent204": 1,
+      "state": "extra-check-failed",
+      "trace": "9f0951a9228ef6f98d37acf5efded5ec3d34e943368f918e859d64f0161720e2"
+    }
+  ]
+}

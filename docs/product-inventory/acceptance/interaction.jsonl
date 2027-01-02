@@ -2711,7 +2711,7 @@
 {"id":"W15-118","scope":"浏览器断言","verdict":"已验证通过","assertions":["V5778"]}
 {"id":"W15-119","scope":"浏览器断言","verdict":"已验证通过","assertions":["V5784"]}
 {"id":"W15-120","scope":"浏览器断言","verdict":"已验证通过","assertions":["V7347"]}
-{"id":"W15-121","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0248","V6683"],"relatedPython":["Y771"]}
+{"id":"W15-121","scope":"INT-006 原版工作台挂载专项，旧证据限原断言","verdict":"部分验证","assertions":["V0248","V6683"],"relatedPython":["Y771"],"revision":"de152650a7a494051f7402db4a1ae064936cfb6c","delta":"changes/verification.jsonl","previous":{"id":"W15-121","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0248","V6683"],"relatedPython":["Y771"]}}
 {"id":"W15-122","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0255"]}
 {"id":"W15-123","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0255"]}
 {"id":"W15-124","scope":"浏览器断言","verdict":"已验证通过","assertions":["V0248"]}

@@ -1,0 +1,868 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"
+    />
+    <title>主线 Web 功能清单 · Codex RC</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --paper: #fff;
+        --bg: #f3f6fa;
+        --ink: #172539;
+        --muted: #526378;
+        --line: #dce3ec;
+        --accent: #125d60;
+        --pale: #e7f4f2;
+        --warn: #84530a;
+        --navy: #142941;
+        --code: #355371;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font:
+          15px/1.65 system-ui,
+          'PingFang SC',
+          'Microsoft Yahei',
+          sans-serif;
+      }
+      header {
+        background: var(--navy);
+        color: #fff;
+        padding: 15px 28px;
+        display: flex;
+        align-items: center;
+        gap: 16px;
+      }
+      header strong {
+        font-size: 20px;
+        letter-spacing: 0.3px;
+      }
+      header .label {
+        font:
+          600 13px/1.1 ui-monospace,
+          monospace;
+        color: #92e6d7;
+      }
+      #edition {
+        margin-left: auto;
+        color: #cbd8e5;
+        font-size: 13px;
+        font-variant-numeric: tabular-nums;
+      }
+      button,
+      input,
+      select {
+        font: inherit;
+        color: inherit;
+        background: var(--paper);
+        border: 1px solid var(--line);
+        border-radius: 7px;
+        padding: 7px 11px;
+        min-width: 0;
+      }
+      button,
+      select,
+      summary {
+        cursor: pointer;
+      }
+      button:hover,
+      summary:hover {
+        background: var(--bg);
+      }
+      :focus-visible {
+        outline: 3px solid #298cda;
+        outline-offset: -2px;
+      }
+      form {
+        display: grid;
+        grid-template-columns: minmax(220px, 1fr) repeat(5, auto);
+        gap: 10px;
+        background: var(--paper);
+        padding: 14px 26px;
+        border-bottom: 1px solid var(--line);
+      }
+      #clear-filters {
+        color: var(--accent);
+        font-weight: 600;
+      }
+      body {
+        height: 100dvh;
+        display: flex;
+        flex-direction: column;
+      }
+      main {
+        flex: 1;
+        min-height: 0;
+        display: grid;
+        grid-template-columns: minmax(330px, 33%) minmax(0, 1fr);
+        width: 100%;
+      }
+      section {
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+        background: var(--paper);
+        border-right: 1px solid var(--line);
+      }
+      #matches {
+        font-weight: 600;
+        color: var(--muted);
+        padding: 10px 23px;
+        font-size: 14px;
+        border-bottom: 1px solid var(--line);
+        font-variant-numeric: tabular-nums;
+      }
+      #list,
+      article {
+        overflow: auto;
+        overscroll-behavior: contain;
+        scrollbar-gutter: stable;
+      }
+      #list {
+        flex: 1;
+      }
+      .item {
+        border: none;
+        display: block;
+        width: 100%;
+        border-radius: 0;
+        padding: 14px 23px;
+        text-align: left;
+        border-bottom: 1px solid var(--line);
+      }
+      .item {
+        overflow-wrap: anywhere;
+      }
+      .item b {
+        display: block;
+        font-size: 15px;
+        font-weight: 600;
+        line-height: 1.5;
+        margin: 3px 0;
+      }
+      .item small {
+        color: var(--muted);
+        display: block;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .item[aria-current='true'] {
+        background: var(--pale);
+        box-shadow: inset 4px 0 0 var(--accent);
+      }
+      code {
+        font:
+          13px/1.6 ui-monospace,
+          monospace;
+        color: var(--code);
+        overflow-wrap: anywhere;
+      }
+      .item code {
+        color: var(--accent);
+        font-weight: 700;
+        letter-spacing: 0.2px;
+      }
+      .item span {
+        color: var(--muted);
+        font-size: 13px;
+        margin-left: 10px;
+      }
+      footer {
+        padding: 9px 16px;
+        display: flex;
+        gap: 6px;
+        align-items: center;
+        justify-content: space-between;
+        border-top: 1px solid var(--line);
+        font-size: 14px;
+      }
+      footer span {
+        color: var(--muted);
+        font-variant-numeric: tabular-nums;
+      }
+      button:disabled {
+        opacity: 0.48;
+        cursor: default;
+      }
+      article {
+        padding: 24px clamp(18px, 3.5vw, 72px) 52px;
+        overflow-wrap: anywhere;
+      }
+      article > * {
+        max-width: 1024px;
+        margin-left: auto;
+        margin-right: auto;
+      }
+      h1 {
+        font-size: 24px;
+        line-height: 1.45;
+        margin-block: 8px;
+      }
+      article p {
+        margin-block: 6px;
+      }
+      article .trail {
+        font-size: 14px;
+        color: var(--muted);
+      }
+      article .id {
+        font-size: 14px;
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        flex-wrap: wrap;
+        color: var(--accent);
+        font-weight: 650;
+      }
+      .id a {
+        color: inherit;
+        text-decoration: underline;
+        text-underline-offset: 0.22em;
+      }
+      .id code {
+        font-size: 15px;
+        font-weight: 700;
+        color: inherit;
+      }
+      .group {
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        background: var(--paper);
+        margin-block: 16px;
+        overflow: hidden;
+      }
+      h2 {
+        margin: 0;
+        font-size: 16px;
+        padding: 12px 18px;
+        border-bottom: 1px solid var(--line);
+      }
+      dl {
+        display: grid;
+        grid-template-columns: 88px minmax(0, 1fr);
+        gap: 10px;
+        padding: 16px 18px;
+        margin: 0;
+      }
+      dt {
+        color: var(--muted);
+      }
+      dd {
+        margin: 0;
+      }
+      dd code {
+        display: block;
+        padding-bottom: 4px;
+      }
+      .state {
+        color: var(--accent);
+        font-weight: 600;
+      }
+      .note {
+        color: var(--warn);
+      }
+      details {
+        border-bottom: 1px solid var(--line);
+      }
+      details:last-child {
+        border-bottom: 0;
+      }
+      summary {
+        padding: 12px 18px;
+        font-size: 14px;
+      }
+      summary code {
+        font-weight: 650;
+      }
+      details > dl {
+        padding-top: 4px;
+      }
+      .quiet {
+        padding: 14px 18px;
+        color: var(--muted);
+        font-size: 14px;
+      }
+      #back {
+        display: none;
+      }
+      @media (max-width: 1120px) {
+        form {
+          grid-template-columns: repeat(4, minmax(0, 1fr)) auto;
+          padding: 12px 16px;
+          gap: 8px;
+        }
+        input {
+          grid-column: 1/-1;
+        }
+      }
+      @media (max-width: 730px) {
+        header {
+          padding: 12px 16px;
+          gap: 8px;
+        }
+        header strong {
+          font-size: 16px;
+        }
+        header .label {
+          font-size: 11px;
+        }
+        #edition {
+          font-size: 12px;
+        }
+        form {
+          grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+          gap: 7px;
+        }
+        #clear-filters {
+          grid-column: 1/-1;
+        }
+        form select,
+        input,
+        button {
+          font-size: 14px;
+          padding: 8px;
+        }
+        form input {
+          font-size: 16px;
+        }
+        main {
+          display: block;
+          overflow: hidden;
+        }
+        section,
+        article {
+          height: 100%;
+          border-right: 0;
+        }
+        article {
+          padding: 13px 14px 42px;
+          display: none;
+        }
+        h1 {
+          font-size: 21px;
+        }
+        body.reading section,
+        body.reading form {
+          display: none;
+        }
+        body.reading article {
+          display: block;
+        }
+        #back {
+          display: block;
+          margin-bottom: 14px;
+          color: var(--accent);
+        }
+        dt {
+          font-size: 13px;
+        }
+        dl {
+          grid-template-columns: 66px minmax(0, 1fr);
+          padding: 12px;
+          gap: 8px;
+        }
+        summary,
+        h2 {
+          padding-inline: 12px;
+        }
+        #list {
+          scrollbar-gutter: auto;
+        }
+      }
+      @media (max-width: 380px) {
+        header {
+          flex-wrap: wrap;
+          gap: 4px 8px;
+          padding: 10px 12px;
+        }
+        header strong {
+          font-size: 15px;
+        }
+        #edition {
+          font-size: 11px;
+        }
+        form {
+          padding: 10px 12px;
+        }
+        form select {
+          font-size: 13px;
+          padding-inline: 5px;
+        }
+      }
+      @media (max-width: 970px) and (max-height: 520px) {
+        header {
+          display: none;
+        }
+        form {
+          padding: 6px 12px;
+          gap: 4px;
+        }
+        form select,
+        form input,
+        form button {
+          padding-block: 4px;
+        }
+        #matches {
+          padding-block: 4px;
+        }
+        footer {
+          padding-block: 4px;
+        }
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          color-scheme: dark;
+          --paper: #172431;
+          --ink: #e7eef6;
+          --muted: #afc2d3;
+          --bg: #101b28;
+          --line: #304152;
+          --accent: #8fe4cf;
+          --pale: #193b3d;
+          --code: #b7d5f0;
+          --warn: #f6c07c;
+          --navy: #0e1c2e;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <span class="label">Codex RC</span><strong>主线 Web 功能清单</strong><span id="edition"></span>
+    </header>
+    <form role="search">
+      <input
+        id="search"
+        type="search"
+        aria-label="查找入口"
+        placeholder="查入口、源码、接口或改动=文件名"
+        autocomplete="off"
+      />
+      <select id="domain" aria-label="功能域">
+        <option value="">全部功能域</option>
+      </select>
+      <select id="kind" aria-label="接口关系">
+        <option value="">全部接口关系</option>
+        <option value="direct">直接处理</option>
+        <option value="upstream">仅上游</option>
+        <option value="other">其余入口</option>
+      </select>
+      <select id="level" aria-label="验证范围">
+        <option value="">全部验证范围</option>
+        <option value="断言通过">含同步断言</option>
+        <option value="驱动通过">驱动检查</option>
+        <option value="special">有特殊范围</option>
+      </select>
+      <select id="change" aria-label="相对上版">
+        <option value="">全部变化范围</option>
+        <option value="new">新增编号</option>
+        <option value="revised">内容修订</option>
+        <option value="refs">仅定位变化</option>
+        <option value="same">沿用记录</option>
+      </select>
+      <button id="clear-filters" type="button">清空筛选</button>
+    </form>
+    <main>
+      <section aria-label="入口列表">
+        <div id="matches" role="status"></div>
+        <div id="list"></div>
+        <footer>
+          <button id="before">上一页</button><span id="count"></span><button id="after">下一页</button>
+        </footer>
+      </section>
+      <article aria-label="入口详情" tabindex="-1">
+        <button id="back">← 返回结果</button>
+        <div id="content"></div>
+      </article>
+    </main>
+    <!-- prettier-ignore -->
+    <script id="data" type="application/json">@@BOOK@@</script>
+    <script>
+      'use strict'
+      const { entries, api, tests, bindings, domains, base, changes, edited } = JSON.parse(
+        document.getElementById('data').textContent,
+      )
+      const get = (id) => document.getElementById(id)
+      const changeLabels = { new: '新增编号', revised: '内容修订', refs: '仅定位变化', same: '沿用记录' }
+      const version = (e) => changes[e.id]?.kind || 'same'
+      const form = document.querySelector('form'),
+        article = document.querySelector('article')
+      function element(tag, text = '', css = '') {
+        const el = document.createElement(tag)
+        el.textContent = text
+        if (css) el.className = css
+        return el
+      }
+      get('edition').textContent = '离线版 · ' + base.slice(0, 8)
+      const indexed = new Map(entries.map((e) => [e.id, e]))
+      const codes = (e) => [...new Set([...e.transport, ...e.requires, ...e.examples])]
+      const checks = (e) => [...e.verification.tests, ...e.verification.python]
+      const byEntry = new Map(entries.map((e) => [e.id, []]))
+      for (const item of bindings) for (const id of item.refs) byEntry.get(id).push(item)
+      const owners = (e) => [e.id, ...codes(e)]
+      const edits = new Map(
+        Object.entries(edited).map(([key, paths]) => [
+          key,
+          Object.keys(paths).map((file) => file.toLowerCase()),
+        ]),
+      )
+      function matchesChange(e, name) {
+        return (
+          name.length > 0 &&
+          owners(e).some((k) =>
+            edits
+              .get(k)
+              ?.some(
+                (path) =>
+                  path === name ||
+                  path.endsWith('/' + name) ||
+                  path.split('/').at(-1).split('.').slice(0, -1).join('.') === name,
+              ),
+          )
+        )
+      }
+      const words = new Map()
+      for (const e of entries) {
+        const keys = [
+          e.id,
+          e.name,
+          e.screen,
+          e.trigger,
+          e.when,
+          e.access,
+          e.result,
+          e.otherwise,
+          e.scope,
+          e.boundary,
+          domains[e.id.slice(0, 3)],
+          ...e.sources,
+          ...byEntry.get(e.id).flatMap((item) => [item.source, item.expression]),
+          ...e.checks,
+          ...codes(e),
+          ...checks(e),
+        ]
+        words.set(e.id, keys.join(' ').toLowerCase())
+      }
+      const routes = Object.fromEntries(
+        Object.entries(api).map(([key, a]) => [
+          key,
+          [
+            ...a.transport,
+            ...a.python,
+            ...a.browser,
+            ...Object.values(a.symbols).flat(),
+            a.behavior,
+            ...(a.commands || []),
+          ]
+            .join(' ')
+            .toLowerCase(),
+        ]),
+      )
+      for (const [key, title] of Object.entries(domains)) {
+        get('domain').add(new Option(key + ' ' + title, key))
+      }
+      const size = 40
+      let filtered = entries,
+        page = 0,
+        selected = ''
+      function renderDetail(e) {
+        const area = get('content')
+        area.replaceChildren()
+        article.scrollTop = 0
+        if (!e) {
+          area.append(
+            element('h1', '没有匹配的入口'),
+            element('p', '试试缩短关键词或清空筛选条件。', 'trail'),
+          )
+          return
+        }
+        const id = element('div', '', 'id')
+        const link = element('a')
+        link.href = '#' + e.id
+        link.title = '本条入口的链接'
+        link.append(element('code', e.id))
+        id.append(link, element('span', domains[e.id.slice(0, 3)]), element('span', e.trigger))
+        area.append(id, element('h1', e.name), element('p', e.screen, 'trail'))
+        const group = (title) => {
+          const box = element('div', '', 'group')
+          box.append(element('h2', title))
+          area.append(box)
+          return box
+        }
+        function lines(box, pairs) {
+          const dl = element('dl')
+          for (const [label, value, css] of pairs) {
+            if (!value || (Array.isArray(value) && !value.length)) continue
+            const cell = element('dd', '', css)
+            if (Array.isArray(value)) for (const part of value) cell.append(element('code', part))
+            else cell.textContent = value
+            dl.append(element('dt', label), cell)
+          }
+          box.append(dl)
+        }
+        function fold(box, label, body) {
+          const details = element('details'),
+            summary = element('summary')
+          summary.append(element('code', label), document.createTextNode('  ' + body))
+          details.append(summary)
+          box.append(details)
+          return details
+        }
+        const behavior = group('操作与结果')
+        lines(behavior, [
+          ['相对上版', changeLabels[version(e)]],
+          ['前提', e.when],
+          ['权限', e.access],
+          ['结果', e.result, 'state'],
+          ['例外', e.otherwise],
+          ['特殊范围', e.boundary ? e.scope + ' · ' + e.boundary : '', 'note'],
+        ])
+        if (version(e) === 'revised') {
+          const fields = {
+            name: '名称',
+            screen: '位置',
+            trigger: '触发',
+            when: '前提',
+            access: '权限',
+            result: '结果',
+            otherwise: '例外',
+            transport: '处理',
+            requires: '上游',
+            examples: '示例',
+            scope: '范围',
+            boundary: '限制',
+          }
+          const previous = fold(behavior, '427337c0', '查看上版修改前的字段')
+          lines(
+            previous,
+            Object.entries(changes[e.id].before).map(([key, old]) => [fields[key], old.length ? old : '—']),
+          )
+        }
+        const relatedEdits = owners(e).flatMap((k) =>
+          Object.entries(edited[k] || {}).map(([file, sides]) => [k, file, sides]),
+        )
+        if (relatedEdits.length) {
+          const panel = fold(behavior, '改动行', '查看旧版与当前版相交的源码及测试')
+          panel.append(
+            element(
+              'p',
+              '入口编号按前端行定位。接口编号按 Python 实现定位。与改动行相交不表示行为一定变化。',
+            ),
+          )
+          for (const [key, file, { old, new: current }] of relatedEdits) {
+            panel.append(element('code', key + ' · ' + file))
+            lines(panel, [
+              ['上版行号', old.join('、')],
+              ['当前行号', current.join('、')],
+            ])
+          }
+        }
+        const impl = group('前端与 Python 实现')
+        lines(impl, [['前端', e.sources]])
+        for (const item of byEntry.get(e.id)) {
+          const detail = fold(impl, item.kind, item.expression)
+          const observed = Object.entries(item.observed || {}).map(
+            ([event, suites]) => event + ' · ' + suites.join(' / '),
+          )
+          lines(detail, [
+            ['位置', item.source],
+            ['关联编号', item.refs.join('、')],
+            ['事件经过', observed],
+            [
+              '观察范围',
+              observed.length
+                ? '事件经过绑定节点。修饰键条件与业务结果需另看用例。'
+                : '模板绑定，详见对应主线实现与用例。',
+            ],
+          ])
+        }
+        if (!codes(e).length) impl.append(element('div', '本项未关联 RC 接口。', 'quiet'))
+        for (const k of codes(e)) {
+          const a = api[k]
+          const usage = [
+            ['处理', e.transport],
+            ['上游', e.requires],
+            ['示例', e.examples],
+          ]
+            .filter(([, ids]) => ids.includes(k))
+            .map(([label]) => label)
+            .join(' · ')
+          const d = fold(impl, k + ' ' + usage, a.transport.join(' / '))
+          const source = (f) => f + ' ' + (a.symbols[f] || []).join(' ')
+          lines(d, [
+            ['用途', a.kind],
+            ['行为', a.behavior],
+            ['前端', a.browser],
+            ['路由', a.handlers.map(([p, n]) => p + ' ' + n)],
+            ['实现', a.python.map(source)],
+            ['共享', a.sharedPython?.map(source)],
+            ['写入', a.commands],
+          ])
+        }
+        const v = e.verification
+        const evidence = group('验证证据')
+        evidence.append(
+          element(
+            'div',
+            v.status +
+              (v.driver.length ? ' · ' + v.driver.join('、') : '') +
+              '。覆盖当前用例涉及的行为，真机和实际部署另需验收。',
+            'quiet',
+          ),
+        )
+        for (const code of checks(e)) {
+          const x = tests[code]
+          const d = fold(evidence, code, x.source)
+          if (x.record === 'python') {
+            lines(d, [
+              ['用例', x.case],
+              ['套件', x.suite],
+              ['路由', x.handlers.map(([p, l, n]) => p + ':' + l + ' ' + n)],
+            ])
+          } else {
+            for (const [suite, [first, assertions]] of Object.entries(x.runs)) {
+              lines(d, [
+                ['套件', suite],
+                ['首个命中', '第 ' + first + ' 行'],
+                ['同步断言', assertions.map(([a, b]) => '第 ' + a + ' 行 × ' + b)],
+                ['其他检查', x.observed[suite]?.map(([a, b]) => '第 ' + a + ' 行 ' + b)],
+              ])
+            }
+          }
+        }
+      }
+      function pick(e, opened) {
+        selected = e?.id || ''
+        for (const el of get('list').children)
+          el.setAttribute('aria-current', String(el.dataset.id === selected))
+        renderDetail(e)
+        document.body.classList.toggle('reading', !!opened)
+        if (opened && matchMedia('(max-width:730px)').matches) get('back').focus()
+      }
+      function render(wanted = '', open = false) {
+        const list = get('list')
+        list.replaceChildren()
+        const pages = Math.ceil(filtered.length / size)
+        const first = page * size
+        const part = filtered.slice(first, first + size)
+        for (const e of part) {
+          const line = element('button', '', 'item')
+          line.dataset.id = e.id
+          line.append(
+            element('code', e.id),
+            element('span', e.trigger),
+            element('b', e.name),
+            element('small', e.screen),
+          )
+          line.addEventListener('click', () => pick(e, true))
+          list.append(line)
+        }
+        list.scrollTop = 0
+        get('before').disabled = page === 0
+        get('after').disabled = page + 1 >= pages
+        get('count').textContent = pages ? page + 1 + ' / ' + pages : '0 / 0'
+        get('matches').textContent =
+          '匹配 ' +
+          filtered.length.toLocaleString('zh-CN') +
+          ' / ' +
+          entries.length.toLocaleString('zh-CN') +
+          ' 条'
+        const chosen = part.find((e) => e.id === wanted) || part[0]
+        pick(chosen, open)
+        if (wanted && chosen?.id === wanted)
+          list.querySelector('[aria-current=true]')?.scrollIntoView({ block: 'nearest' })
+      }
+      const apiCode = /^(h\d{3}|[etp]\d{2})$/i
+      function relation(e, code) {
+        const has = (items) => (code ? items.includes(code) : items.length)
+        return has(e.transport) ? 'direct' : has(e.requires) ? 'upstream' : 'other'
+      }
+      function labelRelation(exact) {
+        const option = get('kind').querySelector('option[value="other"]')
+        option.textContent = exact ? '示例或保留' : '其余入口'
+      }
+      function filter() {
+        const terms = get('search').value.trim().toLowerCase().split(/\s+/).filter(Boolean)
+        const domain = get('domain').value,
+          kind = get('kind').value,
+          level = get('level').value,
+          change = get('change').value
+        const exact = terms.filter((term) => apiCode.test(term)).map((term) => term.toUpperCase())
+        labelRelation(exact.length)
+        const expanded = terms.map(
+          (term) => new Set(Object.keys(api).filter((k) => routes[k].includes(term))),
+        )
+        filtered = entries.filter((e) => {
+          if (change && version(e) !== change) return false
+          if (domain && !e.id.startsWith(domain + '-')) return false
+          if (kind && !exact.length && kind !== relation(e)) return false
+          if (kind && exact.some((code) => kind !== relation(e, code))) return false
+          if (level && (level === 'special' ? !e.boundary : e.verification.status !== level)) return false
+          return terms.every((term, i) => {
+            if (term.startsWith('改动=')) return matchesChange(e, term.slice(3))
+            const key = term.toUpperCase()
+            if (/^W\d{2}-\d{3}$/.test(key)) return e.id === key
+            if (/^W\d{2}$/.test(key)) return e.id.startsWith(key + '-')
+            if (apiCode.test(key)) return codes(e).includes(key)
+            if (/^(V\d{4}|Y\d{3})$/.test(key)) return checks(e).includes(key)
+            return (
+              words.get(e.id).includes(term) || (expanded[i].size && codes(e).some((k) => expanded[i].has(k)))
+            )
+          })
+        })
+        page = 0
+        render()
+      }
+      form.addEventListener('submit', (ev) => ev.preventDefault())
+      form.addEventListener('input', filter)
+      get('clear-filters').onclick = () => {
+        form.reset()
+        filter()
+        get('search').focus()
+      }
+      get('before').onclick = () => {
+        page--
+        render()
+      }
+      get('after').onclick = () => {
+        page++
+        render()
+      }
+      function goBack() {
+        document.body.classList.remove('reading')
+        get('list').querySelector('[aria-current=true]')?.focus({ preventScroll: true })
+      }
+      get('back').onclick = goBack
+      document.addEventListener('keydown', (e) => {
+        if (
+          e.key === 'Escape' &&
+          document.body.classList.contains('reading') &&
+          matchMedia('(max-width:730px)').matches
+        )
+          goBack()
+      })
+      function openLink() {
+        const landing = location.hash.slice(1).toUpperCase()
+        labelRelation(false)
+        for (const field of ['search', 'domain', 'kind', 'level', 'change']) get(field).value = ''
+        filtered = entries
+        page = 0
+        if (indexed.has(landing)) page = Math.floor(entries.indexOf(indexed.get(landing)) / size)
+        render(landing, indexed.has(landing))
+      }
+      window.addEventListener('hashchange', openLink)
+      openLink()
+    </script>
+  </body>
+</html>

@@ -1,0 +1,15 @@
+id	test_anchor	arrange	assert
+W07-002	docs/web-feature-inventory/tests/navigation.test.mjs:4-25	分别更新 attentionCount 为 0、1、99、100、101	徽标数量 0/1/1/1/1，文本 1、99、99+、99+，逐次比对 .rail-badge.title 与导航按钮 aria-description 的完整数值
+W07-009	docs/web-feature-inventory/tests/navigation.test.mjs:28-52	分两次保留桌面已打开行与正在 H080 恢复的定位，切回会话列表	前者选中行为原行，后者 history.state.codexRcOpenSession 为 null，迟到的 H080 不重选；两者均回设备筛选
+W07-010	frontend/src/features/navigation/desktopRail.ts:15-55	固定与非固定两次经过 150 毫秒预览及 220 毫秒折叠窗口，中途切手机再切回桌面	待触发定时器为零，取消菜单及悬停，appearance.railPinned 和回到桌面后的固定展示与原设置一致
+W07-028	docs/web-feature-inventory/tests/proof-early-navigation.test.mjs:4-16	先核 history 中存在同工作区旧定位，手机列表打开抽屉选择会话列表	定位清空，实际聊天未打开，设备筛选、可见入口获得焦点，阻塞的定位结果到达后不回跳
+W07-033	docs/web-feature-inventory/tests/navigation.test.mjs:106-117	在抽屉打开期间切回桌面，布局变更监听后令仍挂载的列表行获焦，并记录 focusin	抽屉与背景隔离均撤下；等待两帧后焦点未被抢回侧栏或消失的抽屉入口
+W07-062	docs/web-feature-inventory/tests/proof-early-navigation.test.mjs:87-121	同一 JavaScript 任务依次派发三次不同可视高度的 resize，仅观察工作台帧调度器	首帧前仅一条待执行回调，首帧应用最后高度，负顶边截零，下帧无重复提交
+W07-063	docs/web-feature-inventory/tests/proof-early-navigation.test.mjs:87-121	在 scale 为 1 的同一任务交替触发 visualViewport scroll、resize、scroll	同一帧只执行一次布局更新，--app-top 以最后正偏移为准；缺失 API 时按窗口尺寸
+W07-066	frontend/tests/navigation.mjs:311-329	为专属视觉视口伪对象统计监听及取消，触发后立即卸载，随后再次触发	根样式与键盘类清除，监听器净增和待执行 ID 均为零，卸载后事件不排帧
+W07-072	docs/web-feature-inventory/tests/navigation.test.mjs:217-251	完整工作台中只禁止写入 codexRcOpenSession 的 replaceState，打开合成会话并填草稿	保持当前会话和草稿可编辑，没有异常外泄；刷新不自动恢复且零消息写入
+W07-078	docs/web-feature-inventory/tests/navigation.test.mjs:149-166	先全屏并核验目标、配置、账号和线程定位，刷新后等待同一线程可见	逐项核对刷新前后目标、线程、代次与 fullscreen，正文来源匹配，生命周期零写入
+W07-086	docs/web-feature-inventory/tests/early-navigation.test.mjs:89-107	先打开桌面聊天，再从设置切连接管理并返回列表	列表和聊天均无 inert，依次聚焦列表行和聊天输入均成功，不产生审批或消息
+W07-096	docs/web-feature-inventory/tests/early-navigation.test.mjs:45-60	先填草稿、记录打开线程和历史定位，再在展开的菜单上左滑并右滑	左滑菜单仍可见，右滑关闭；两步都逐项核草稿、目标、线程、历史定位和零写入
+W07-426	docs/web-feature-inventory/tests/review/review-workspace-click.test.mjs:99-104	在桌面无前卡、无计划窗期间填草稿并点击正文留白	点击后再次直接读取编辑器可见、草稿、聊天标题、无全屏标记和零指令写入
+W09-113	docs/web-feature-inventory/tests/preferences.test.mjs:201-223	启用 reducedMotion，记录按下点与源行左上角的偏移，拖动穿越目标行并等待两帧	前台预览与指针偏移保持，槽位 order 更新，无未完成动画，取消后样式与预览清零且零写入

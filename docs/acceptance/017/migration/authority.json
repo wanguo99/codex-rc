@@ -1,0 +1,288 @@
+{
+  "batch": "885c89fee5e7455da4dad41d611eb751",
+  "driver": "868d4ed84a4f5bcf69209193f39e0b24112a75182c93ad6d5b079bd4acff7528",
+  "programs": {
+    "A": {
+      "binarySha256": "3ef1ce958137c1492cab38673c6a92a5e791241c751719f207bb96a8359b9029",
+      "run": "20261231T045713Z-d080c736d8374681993887b0ee5e8faa"
+    },
+    "C": {
+      "binarySha256": "7a861d1e422fea566f7259008483a535d6e12e98dac2d0a2304f7a7ee8abe26b",
+      "run": "20261231T050224Z-32c595cb18b04850a4e6262023aefe5b"
+    },
+    "D": {
+      "binarySha256": "16fe40be38fa99933b594b28f81c78b4ee85e7c20e6257868281dbea10596c7d",
+      "run": "20261231T050632Z-d8898897496f450b983cf728c606c8ad"
+    }
+  },
+  "results": {
+    "C": {
+      "exit": 0,
+      "observations": {
+        "reconcile": {
+          "apply": {
+            "authorization": "released",
+            "changes": {
+              "departedUsers": 1,
+              "disabledTargets": 1,
+              "disabledUsers": 1,
+              "removedGrants": 1,
+              "revokedBindings": 1
+            },
+            "conflicts": []
+          },
+          "preview": {
+            "authorization": "isolated",
+            "changes": {
+              "departedUsers": 1,
+              "disabledTargets": 1,
+              "disabledUsers": 1,
+              "removedGrants": 1,
+              "revokedBindings": 1
+            },
+            "conflicts": []
+          },
+          "residualChanges": {
+            "departedUsers": 0,
+            "disabledTargets": 0,
+            "disabledUsers": 0,
+            "removedGrants": 0,
+            "revokedBindings": 0
+          }
+        },
+        "released": {
+          "active": {
+            "authenticated": true,
+            "exactGrants": 1,
+            "freshDevice": true,
+            "login": 200,
+            "retained": 200,
+            "sameUserAndWorkspace": true,
+            "targets": 200,
+            "withdrawn": 404
+          },
+          "database": {
+            "connectionAttempts": 0,
+            "departureLedgerMatches": true,
+            "pendingRequests": 1,
+            "sqliteChecks": true,
+            "userStatesMatch": true
+          },
+          "departed": {
+            "authenticated": false,
+            "login": 401,
+            "targets": 401
+          },
+          "disabled": {
+            "authenticated": false,
+            "login": 401,
+            "targets": 401
+          }
+        },
+        "restart": {
+          "active": {
+            "authenticated": true,
+            "exactGrants": 1,
+            "freshDevice": true,
+            "login": 200,
+            "retained": 200,
+            "sameUserAndWorkspace": true,
+            "targets": 200,
+            "withdrawn": 404
+          },
+          "database": {
+            "connectionAttempts": 0,
+            "departureLedgerMatches": true,
+            "pendingRequests": 1,
+            "sqliteChecks": true,
+            "userStatesMatch": true
+          },
+          "departed": {
+            "authenticated": false,
+            "login": 401,
+            "targets": 401
+          },
+          "disabled": {
+            "authenticated": false,
+            "login": 401,
+            "targets": 401
+          }
+        },
+        "sameDirectory": true,
+        "schema": 25,
+        "source": {
+          "active": {
+            "authenticated": true,
+            "exactGrants": 2,
+            "freshDevice": true,
+            "login": 200,
+            "retained": 200,
+            "sameUserAndWorkspace": true,
+            "targets": 200,
+            "withdrawn": 200
+          },
+          "database": {
+            "connectionAttempts": 0,
+            "departureLedgerMatches": true,
+            "pendingRequests": 3,
+            "sqliteChecks": true,
+            "userStatesMatch": true
+          },
+          "departed": {
+            "authenticated": true,
+            "exactGrants": 0,
+            "freshDevice": true,
+            "login": 200,
+            "sameUserAndWorkspace": true,
+            "targets": 200
+          },
+          "disabled": {
+            "authenticated": true,
+            "exactGrants": 0,
+            "freshDevice": true,
+            "login": 200,
+            "sameUserAndWorkspace": true,
+            "targets": 200
+          }
+        },
+        "sourceAuthorityRollbackUnchanged": true
+      },
+      "passed": true
+    },
+    "D": {
+      "exit": 0,
+      "observations": {
+        "reconcile": {
+          "apply": {
+            "authorization": "released",
+            "changes": {
+              "departedUsers": 1,
+              "disabledTargets": 1,
+              "disabledUsers": 1,
+              "removedGrants": 1,
+              "revokedBindings": 1
+            },
+            "conflicts": []
+          },
+          "preview": {
+            "authorization": "isolated",
+            "changes": {
+              "departedUsers": 1,
+              "disabledTargets": 1,
+              "disabledUsers": 1,
+              "removedGrants": 1,
+              "revokedBindings": 1
+            },
+            "conflicts": []
+          },
+          "residualChanges": {
+            "departedUsers": 0,
+            "disabledTargets": 0,
+            "disabledUsers": 0,
+            "removedGrants": 0,
+            "revokedBindings": 0
+          }
+        },
+        "released": {
+          "active": {
+            "authenticated": true,
+            "exactGrants": 1,
+            "freshDevice": true,
+            "login": 200,
+            "retained": 200,
+            "sameUserAndWorkspace": true,
+            "targets": 200,
+            "withdrawn": 404
+          },
+          "database": {
+            "connectionAttempts": 0,
+            "departureLedgerMatches": true,
+            "pendingRequests": 1,
+            "sqliteChecks": true,
+            "userStatesMatch": true
+          },
+          "departed": {
+            "authenticated": false,
+            "login": 401,
+            "targets": 401
+          },
+          "disabled": {
+            "authenticated": false,
+            "login": 401,
+            "targets": 401
+          }
+        },
+        "restart": {
+          "active": {
+            "authenticated": true,
+            "exactGrants": 1,
+            "freshDevice": true,
+            "login": 200,
+            "retained": 200,
+            "sameUserAndWorkspace": true,
+            "targets": 200,
+            "withdrawn": 404
+          },
+          "database": {
+            "connectionAttempts": 0,
+            "departureLedgerMatches": true,
+            "pendingRequests": 1,
+            "sqliteChecks": true,
+            "userStatesMatch": true
+          },
+          "departed": {
+            "authenticated": false,
+            "login": 401,
+            "targets": 401
+          },
+          "disabled": {
+            "authenticated": false,
+            "login": 401,
+            "targets": 401
+          }
+        },
+        "sameDirectory": true,
+        "schema": 25,
+        "source": {
+          "active": {
+            "authenticated": true,
+            "exactGrants": 2,
+            "freshDevice": true,
+            "login": 200,
+            "retained": 200,
+            "sameUserAndWorkspace": true,
+            "targets": 200,
+            "withdrawn": 200
+          },
+          "database": {
+            "connectionAttempts": 0,
+            "departureLedgerMatches": true,
+            "pendingRequests": 3,
+            "sqliteChecks": true,
+            "userStatesMatch": true
+          },
+          "departed": {
+            "authenticated": true,
+            "exactGrants": 0,
+            "freshDevice": true,
+            "login": 200,
+            "sameUserAndWorkspace": true,
+            "targets": 200
+          },
+          "disabled": {
+            "authenticated": true,
+            "exactGrants": 0,
+            "freshDevice": true,
+            "login": 200,
+            "sameUserAndWorkspace": true,
+            "targets": 200
+          }
+        },
+        "sourceAuthorityRollbackUnchanged": true
+      },
+      "passed": true
+    }
+  },
+  "rust": "7802d126bc4c418950787b0ab89d5c56583c3d36",
+  "source": "e1f4650e88d3329a648770afbcdfcc199861134f"
+}

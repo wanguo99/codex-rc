@@ -1,0 +1,949 @@
+{
+  "first": {
+    "pins": {
+      "feature/rust-rc-backend": "b00e167afdefe6ac8872d276bbf262981dcf5495",
+      "feature/rust-rc-frontend": "9e2d8e9ebec4aef3cee8b0ac226d046c4efa86be",
+      "feature/rust-rc-integration": "9a846d1a6a932b48ce7df7544fca30d7b62d404d",
+      "main": "100b6b2e1348b8da89b2a4f709374295dc417a88"
+    },
+    "batch": "ff23fea8d6d2488abcb3e72a2455af0f",
+    "attempt": "4688be8baf124e06a36ab070b54d4141",
+    "driver": "31f323365943227ddb9e99f7f0898fbcdb8a22e1212d834a4983913c6757fbe5",
+    "rows": [
+      {
+        "issue": "INT-086",
+        "group": "A",
+        "case": "decision_086_probe",
+        "state": "difference",
+        "run": "20261231T184349Z-06629b5002e94f61a9e03e39faf49036",
+        "binary": "50a7e36946989527beb813b768907f714469b3b7477819f95ec49f656f9bc223",
+        "web": "e4bcd10e915f61e22f54d880be5cae090b69b7f921191fe61ebe44aca536c139",
+        "fixtures": {
+          "target_019_service_probe.py": "fe17511b2bb92565d16e786e44bb1b68c078d48ea230c54f13c432d27c201252",
+          "reconcile_state.py": "868d4ed84a4f5bcf69209193f39e0b24112a75182c93ad6d5b079bd4acff7528",
+          "test_rust_workspace_frames.py": "9b70ca7482ad9815b9b0d5edff5d021d41371c6893e9a4bf0deba3b29acd56ae",
+          "test_rust_fleet_diagnostics.py": "1a1996b7703243e1ca61d479aa334b3031bdf9efccd1ad96840881408d15e485",
+          "test_rust_pending_revisions.py": "c33e0d018a68e46962ee2490d1092505fd426d36f8c8ab726f7d866faf21b991",
+          "test_rust_project_boundary.py": "7eee455ed1cf4ba902e4fae20e20615d72c98aec95b1aa806b1c3e158ed783ae",
+          "H091.py": "fe17511b2bb92565d16e786e44bb1b68c078d48ea230c54f13c432d27c201252",
+          "H101.py": "fe17511b2bb92565d16e786e44bb1b68c078d48ea230c54f13c432d27c201252",
+          "decision_086_probe.py": "58ae7c2749a167de0009fc3336ccadf67cb22d1431aeb6bc7c4f1582e5694018",
+          "decision_086_adapter.py": "573df23753e2a26e20ccee85bef3dd5031f398fde5bfb8c77b060c57393c2c23",
+          "decision_services.py": "b9c298b2a9985152b76a848981d2171b3f6bd0a64c2bf17e5ed97468b1978d32"
+        },
+        "exit": 0,
+        "stdout": "5e5f5f9970915428a59597ed8eedb0b4afecc67a2d93f04201650623afcd7312",
+        "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "observed": {
+          "routes": 7,
+          "rows": [
+            {
+              "kind": "sequence",
+              "sameRequest": true,
+              "first": 201,
+              "dropAfterRename": false,
+              "retry": 409,
+              "code": "HTTP_409",
+              "before": [
+                1,
+                2,
+                1,
+                1,
+                0,
+                1
+              ],
+              "after": [
+                1,
+                2,
+                1,
+                1,
+                0,
+                1
+              ],
+              "final": [
+                1,
+                2,
+                1,
+                1,
+                0,
+                1
+              ],
+              "writes": [
+                [
+                  0,
+                  114688,
+                  114688
+                ],
+                [
+                  114688,
+                  16384,
+                  16384
+                ]
+              ],
+              "originalFiles": true,
+              "sameFile": true,
+              "size": 131072,
+              "contentSha256": "97eb39e6f0fb754d60677c47fc58038027025b6351fdc5887e54aea232a5e07b",
+              "operations": 0,
+              "start": 0,
+              "steer": 0
+            },
+            {
+              "kind": "overlap",
+              "sameRequest": true,
+              "first": 201,
+              "dropAfterRename": false,
+              "retry": 429,
+              "code": "HTTP_429",
+              "before": [
+                1,
+                1,
+                0,
+                1,
+                1,
+                0
+              ],
+              "after": [
+                1,
+                1,
+                0,
+                1,
+                1,
+                0
+              ],
+              "final": [
+                1,
+                1,
+                1,
+                1,
+                0,
+                1
+              ],
+              "writes": [
+                [
+                  0,
+                  131072,
+                  131072
+                ]
+              ],
+              "originalFiles": true,
+              "sameFile": true,
+              "size": 131072,
+              "contentSha256": "97eb39e6f0fb754d60677c47fc58038027025b6351fdc5887e54aea232a5e07b",
+              "operations": 0,
+              "start": 0,
+              "steer": 0
+            },
+            {
+              "kind": "lost",
+              "sameRequest": true,
+              "first": 0,
+              "dropAfterRename": true,
+              "retry": 429,
+              "code": "HTTP_429",
+              "before": [
+                1,
+                2,
+                1,
+                1,
+                0,
+                1
+              ],
+              "after": [
+                1,
+                2,
+                1,
+                1,
+                0,
+                1
+              ],
+              "final": [
+                1,
+                2,
+                1,
+                1,
+                0,
+                1
+              ],
+              "writes": [
+                [
+                  0,
+                  114686,
+                  114686
+                ],
+                [
+                  114686,
+                  16386,
+                  16386
+                ]
+              ],
+              "originalFiles": true,
+              "sameFile": true,
+              "size": 131072,
+              "contentSha256": "97eb39e6f0fb754d60677c47fc58038027025b6351fdc5887e54aea232a5e07b",
+              "operations": 0,
+              "start": 0,
+              "steer": 0
+            }
+          ]
+        },
+        "ms": 9341,
+        "trace": [
+          "Codex RC configuration is valid.",
+          "HTTPS certificate SHA-256: b54d6c95507a04bb2ded1e94e56701fee5ffe7cb5d2e066002bf1748e6c03c3c",
+          "INT086 {\"kind\":\"sequence\",\"sameRequest\":true,\"first\":201,\"dropAfterRename\":false,\"retry\":409,\"code\":\"HTTP_409\",\"before\":[1,2,1,1,0,1],\"after\":[1,2,1,1,0,1],\"final\":[1,2,1,1,0,1],\"writes\":[[0,114688,114688],[114688,16384,16384]],\"originalFiles\":true,\"sameFile\":true,\"size\":131072,\"contentSha256\":\"97eb39e6f0fb754d60677c47fc58038027025b6351fdc5887e54aea232a5e07b\",\"operations\":0,\"start\":0,\"steer\":0}",
+          "INT086 {\"kind\":\"overlap\",\"sameRequest\":true,\"first\":201,\"dropAfterRename\":false,\"retry\":429,\"code\":\"HTTP_429\",\"before\":[1,1,0,1,1,0],\"after\":[1,1,0,1,1,0],\"final\":[1,1,1,1,0,1],\"writes\":[[0,131072,131072]],\"originalFiles\":true,\"sameFile\":true,\"size\":131072,\"contentSha256\":\"97eb39e6f0fb754d60677c47fc58038027025b6351fdc5887e54aea232a5e07b\",\"operations\":0,\"start\":0,\"steer\":0}",
+          "INT086 {\"kind\":\"lost\",\"sameRequest\":true,\"first\":0,\"dropAfterRename\":true,\"retry\":429,\"code\":\"HTTP_429\",\"before\":[1,2,1,1,0,1],\"after\":[1,2,1,1,0,1],\"final\":[1,2,1,1,0,1],\"writes\":[[0,114686,114686],[114686,16386,16386]],\"originalFiles\":true,\"sameFile\":true,\"size\":131072,\"contentSha256\":\"97eb39e6f0fb754d60677c47fc58038027025b6351fdc5887e54aea232a5e07b\",\"operations\":0,\"start\":0,\"steer\":0}",
+          "INT packaged",
+          "PASS: 7 v2 HTTP operations validated against the reference route models"
+        ]
+      },
+      {
+        "issue": "INT-086",
+        "group": "C",
+        "case": "decision_086_probe",
+        "state": "passed",
+        "run": "20261231T184929Z-e8b5c5682e944deaa5ebbfdbd98863a7",
+        "binary": "5b6be138faf786cd502d7264513cbe1152ad417982ab806c74dda877c0b32345",
+        "web": "e4bcd10e915f61e22f54d880be5cae090b69b7f921191fe61ebe44aca536c139",
+        "fixtures": {
+          "target_019_service_probe.py": "fe17511b2bb92565d16e786e44bb1b68c078d48ea230c54f13c432d27c201252",
+          "reconcile_state.py": "868d4ed84a4f5bcf69209193f39e0b24112a75182c93ad6d5b079bd4acff7528",
+          "test_rust_workspace_frames.py": "9b70ca7482ad9815b9b0d5edff5d021d41371c6893e9a4bf0deba3b29acd56ae",
+          "test_rust_fleet_diagnostics.py": "1a1996b7703243e1ca61d479aa334b3031bdf9efccd1ad96840881408d15e485",
+          "test_rust_pending_revisions.py": "c33e0d018a68e46962ee2490d1092505fd426d36f8c8ab726f7d866faf21b991",
+          "test_rust_project_boundary.py": "7eee455ed1cf4ba902e4fae20e20615d72c98aec95b1aa806b1c3e158ed783ae",
+          "H091.py": "982f08b60f81be219a05538179b1f485f85c751887c8c26a007e9888c291897c",
+          "H101.py": "982f08b60f81be219a05538179b1f485f85c751887c8c26a007e9888c291897c",
+          "decision_086_probe.py": "58ae7c2749a167de0009fc3336ccadf67cb22d1431aeb6bc7c4f1582e5694018",
+          "decision_086_adapter.py": "2eb0f92f4beb7857eff911f8ba90f83b0cbf4937caa986df9b3b0bdd28612f8f",
+          "decision_services.py": "b9c298b2a9985152b76a848981d2171b3f6bd0a64c2bf17e5ed97468b1978d32"
+        },
+        "exit": 0,
+        "stdout": "ac0f9f7116e68d3f6dfd7bcd0c8cc797eef3e3353b46d5eb22f49b5ad01a6e0d",
+        "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "observed": {
+          "routes": 7,
+          "rows": [
+            {
+              "kind": "sequence",
+              "sameRequest": true,
+              "first": 201,
+              "dropAfterRename": false,
+              "retry": 409,
+              "code": "HTTP_409",
+              "before": [
+                1,
+                6,
+                1,
+                1,
+                0,
+                1
+              ],
+              "after": [
+                1,
+                6,
+                1,
+                1,
+                0,
+                1
+              ],
+              "final": [
+                1,
+                6,
+                1,
+                1,
+                0,
+                1
+              ],
+              "writes": [
+                [
+                  0,
+                  8192,
+                  8192
+                ],
+                [
+                  8192,
+                  16384,
+                  16384
+                ],
+                [
+                  24576,
+                  32768,
+                  32768
+                ],
+                [
+                  57344,
+                  32768,
+                  32768
+                ],
+                [
+                  90112,
+                  24576,
+                  24576
+                ],
+                [
+                  114688,
+                  16384,
+                  16384
+                ]
+              ],
+              "originalFiles": true,
+              "sameFile": true,
+              "size": 131072,
+              "contentSha256": "97eb39e6f0fb754d60677c47fc58038027025b6351fdc5887e54aea232a5e07b",
+              "operations": 0,
+              "start": 0,
+              "steer": 0
+            },
+            {
+              "kind": "overlap",
+              "sameRequest": true,
+              "first": 201,
+              "dropAfterRename": false,
+              "retry": 429,
+              "code": "HTTP_429",
+              "before": [
+                1,
+                1,
+                0,
+                1,
+                1,
+                0
+              ],
+              "after": [
+                1,
+                1,
+                0,
+                1,
+                1,
+                0
+              ],
+              "final": [
+                1,
+                5,
+                1,
+                1,
+                0,
+                1
+              ],
+              "writes": [
+                [
+                  0,
+                  32768,
+                  32768
+                ],
+                [
+                  32768,
+                  32768,
+                  32768
+                ],
+                [
+                  65536,
+                  32768,
+                  32768
+                ],
+                [
+                  98304,
+                  31964,
+                  31964
+                ],
+                [
+                  130268,
+                  804,
+                  804
+                ]
+              ],
+              "originalFiles": true,
+              "sameFile": true,
+              "size": 131072,
+              "contentSha256": "97eb39e6f0fb754d60677c47fc58038027025b6351fdc5887e54aea232a5e07b",
+              "operations": 0,
+              "start": 0,
+              "steer": 0
+            },
+            {
+              "kind": "lost",
+              "sameRequest": true,
+              "first": 0,
+              "dropAfterRename": true,
+              "retry": 409,
+              "code": "HTTP_409",
+              "before": [
+                1,
+                6,
+                1,
+                1,
+                0,
+                1
+              ],
+              "after": [
+                1,
+                6,
+                1,
+                1,
+                0,
+                1
+              ],
+              "final": [
+                1,
+                6,
+                1,
+                1,
+                0,
+                1
+              ],
+              "writes": [
+                [
+                  0,
+                  15583,
+                  15583
+                ],
+                [
+                  15583,
+                  16384,
+                  16384
+                ],
+                [
+                  31967,
+                  32768,
+                  32768
+                ],
+                [
+                  64735,
+                  32768,
+                  32768
+                ],
+                [
+                  97503,
+                  17183,
+                  17183
+                ],
+                [
+                  114686,
+                  16386,
+                  16386
+                ]
+              ],
+              "originalFiles": true,
+              "sameFile": true,
+              "size": 131072,
+              "contentSha256": "97eb39e6f0fb754d60677c47fc58038027025b6351fdc5887e54aea232a5e07b",
+              "operations": 0,
+              "start": 0,
+              "steer": 0
+            }
+          ]
+        },
+        "ms": 4155,
+        "trace": [
+          "INT086 {\"kind\":\"sequence\",\"sameRequest\":true,\"first\":201,\"dropAfterRename\":false,\"retry\":409,\"code\":\"HTTP_409\",\"before\":[1,6,1,1,0,1],\"after\":[1,6,1,1,0,1],\"final\":[1,6,1,1,0,1],\"writes\":[[0,8192,8192],[8192,16384,16384],[24576,32768,32768],[57344,32768,32768],[90112,24576,24576],[114688,16384,16384]],\"originalFiles\":true,\"sameFile\":true,\"size\":131072,\"contentSha256\":\"97eb39e6f0fb754d60677c47fc58038027025b6351fdc5887e54aea232a5e07b\",\"operations\":0,\"start\":0,\"steer\":0}",
+          "INT086 {\"kind\":\"overlap\",\"sameRequest\":true,\"first\":201,\"dropAfterRename\":false,\"retry\":429,\"code\":\"HTTP_429\",\"before\":[1,1,0,1,1,0],\"after\":[1,1,0,1,1,0],\"final\":[1,5,1,1,0,1],\"writes\":[[0,32768,32768],[32768,32768,32768],[65536,32768,32768],[98304,31964,31964],[130268,804,804]],\"originalFiles\":true,\"sameFile\":true,\"size\":131072,\"contentSha256\":\"97eb39e6f0fb754d60677c47fc58038027025b6351fdc5887e54aea232a5e07b\",\"operations\":0,\"start\":0,\"steer\":0}",
+          "INT086 {\"kind\":\"lost\",\"sameRequest\":true,\"first\":0,\"dropAfterRename\":true,\"retry\":409,\"code\":\"HTTP_409\",\"before\":[1,6,1,1,0,1],\"after\":[1,6,1,1,0,1],\"final\":[1,6,1,1,0,1],\"writes\":[[0,15583,15583],[15583,16384,16384],[31967,32768,32768],[64735,32768,32768],[97503,17183,17183],[114686,16386,16386]],\"originalFiles\":true,\"sameFile\":true,\"size\":131072,\"contentSha256\":\"97eb39e6f0fb754d60677c47fc58038027025b6351fdc5887e54aea232a5e07b\",\"operations\":0,\"start\":0,\"steer\":0}",
+          "INT rust",
+          "PASS: 7 v2 HTTP operations validated against the reference route models"
+        ]
+      }
+    ]
+  },
+  "window": {
+    "pins": {
+      "feature/rust-rc-backend": "b00e167afdefe6ac8872d276bbf262981dcf5495",
+      "feature/rust-rc-frontend": "9e2d8e9ebec4aef3cee8b0ac226d046c4efa86be",
+      "feature/rust-rc-integration": "9a846d1a6a932b48ce7df7544fca30d7b62d404d",
+      "main": "100b6b2e1348b8da89b2a4f709374295dc417a88"
+    },
+    "batch": "ff23fea8d6d2488abcb3e72a2455af0f",
+    "attempt": "ff6e5aff1e044a32bf70d8b67bf73d19",
+    "driver": "12b02bfbb8f37e20a3c044ade8a73d2e67b1ca909b13a35c837b496d8b9ca074",
+    "rows": [
+      {
+        "issue": "INT-086",
+        "group": "A",
+        "case": "decision_086_window_probe",
+        "state": "failed",
+        "run": "20261231T184349Z-06629b5002e94f61a9e03e39faf49036",
+        "binary": "50a7e36946989527beb813b768907f714469b3b7477819f95ec49f656f9bc223",
+        "web": "e4bcd10e915f61e22f54d880be5cae090b69b7f921191fe61ebe44aca536c139",
+        "fixtures": {
+          "target_019_service_probe.py": "fe17511b2bb92565d16e786e44bb1b68c078d48ea230c54f13c432d27c201252",
+          "reconcile_state.py": "868d4ed84a4f5bcf69209193f39e0b24112a75182c93ad6d5b079bd4acff7528",
+          "test_rust_workspace_frames.py": "9b70ca7482ad9815b9b0d5edff5d021d41371c6893e9a4bf0deba3b29acd56ae",
+          "test_rust_fleet_diagnostics.py": "1a1996b7703243e1ca61d479aa334b3031bdf9efccd1ad96840881408d15e485",
+          "test_rust_pending_revisions.py": "c33e0d018a68e46962ee2490d1092505fd426d36f8c8ab726f7d866faf21b991",
+          "test_rust_project_boundary.py": "7eee455ed1cf4ba902e4fae20e20615d72c98aec95b1aa806b1c3e158ed783ae",
+          "H091.py": "fe17511b2bb92565d16e786e44bb1b68c078d48ea230c54f13c432d27c201252",
+          "H101.py": "fe17511b2bb92565d16e786e44bb1b68c078d48ea230c54f13c432d27c201252",
+          "decision_086_probe.py": "58ae7c2749a167de0009fc3336ccadf67cb22d1431aeb6bc7c4f1582e5694018",
+          "decision_086_adapter.py": "573df23753e2a26e20ccee85bef3dd5031f398fde5bfb8c77b060c57393c2c23",
+          "decision_services.py": "b9c298b2a9985152b76a848981d2171b3f6bd0a64c2bf17e5ed97468b1978d32",
+          "decision_086_window_probe.py": "2d5833dc14d157d8414c7a445d8ee31a71716c6c386c5ac8ac96f3f0c0a92de5",
+          "decision_086.py": "31f323365943227ddb9e99f7f0898fbcdb8a22e1212d834a4983913c6757fbe5"
+        },
+        "exit": 1,
+        "stdout": "ea7bba029b1da501c1f7150fbeed1fc8d141b086e301e4ab68b103f4674ac8c7",
+        "stderr": "ce24280568f7e5df187759e0c129b688e59896c5a8e30e367241a5bc3ac29abe",
+        "ms": 13657,
+        "trace": [
+          "Codex RC configuration is valid.",
+          "HTTPS certificate SHA-256: efa3a54153b02c68c4a44d3978868ccd0ebf3f1e384e5b00753f96d0d40322c1",
+          "INT086 {\"kind\":\"adapter\",\"sameRequest\":true,\"first\":0,\"dropAfterRename\":false,\"upstream\":[201],\"held\":false,\"retry\":409,\"code\":\"HTTP_409\",\"before\":[1,2,1,1,0,1],\"after\":[1,2,1,1,0,1],\"final\":[1,2,1,1,0,1],\"writes\":[[0,114688,114688],[114688,16384,16384]],\"originalFiles\":true,\"sameFile\":true,\"size\":131072,\"contentSha256\":\"97eb39e6f0fb754d60677c47fc58038027025b6351fdc5887e54aea232a5e07b\",\"operations\":0,\"start\":0,\"steer\":0}",
+          "INT086 {\"kind\":\"held\",\"sameRequest\":true,\"first\":0,\"dropAfterRename\":true,\"upstream\":[],\"held\":true,\"retry\":429,\"code\":\"HTTP_429\",\"before\":[1,1,1,1,0,1],\"after\":[1,1,1,1,0,1],\"final\":[1,1,1,1,0,1],\"writes\":[[0,131072,131072]],\"originalFiles\":true,\"sameFile\":true,\"size\":131072,\"contentSha256\":\"97eb39e6f0fb754d60677c47fc58038027025b6351fdc5887e54aea232a5e07b\",\"operations\":0,\"start\":0,\"steer\":0}"
+        ],
+        "assertion": 57
+      },
+      {
+        "issue": "INT-086",
+        "group": "C",
+        "case": "decision_086_window_probe",
+        "state": "passed",
+        "run": "20261231T184929Z-e8b5c5682e944deaa5ebbfdbd98863a7",
+        "binary": "5b6be138faf786cd502d7264513cbe1152ad417982ab806c74dda877c0b32345",
+        "web": "e4bcd10e915f61e22f54d880be5cae090b69b7f921191fe61ebe44aca536c139",
+        "fixtures": {
+          "target_019_service_probe.py": "fe17511b2bb92565d16e786e44bb1b68c078d48ea230c54f13c432d27c201252",
+          "reconcile_state.py": "868d4ed84a4f5bcf69209193f39e0b24112a75182c93ad6d5b079bd4acff7528",
+          "test_rust_workspace_frames.py": "9b70ca7482ad9815b9b0d5edff5d021d41371c6893e9a4bf0deba3b29acd56ae",
+          "test_rust_fleet_diagnostics.py": "1a1996b7703243e1ca61d479aa334b3031bdf9efccd1ad96840881408d15e485",
+          "test_rust_pending_revisions.py": "c33e0d018a68e46962ee2490d1092505fd426d36f8c8ab726f7d866faf21b991",
+          "test_rust_project_boundary.py": "7eee455ed1cf4ba902e4fae20e20615d72c98aec95b1aa806b1c3e158ed783ae",
+          "H091.py": "982f08b60f81be219a05538179b1f485f85c751887c8c26a007e9888c291897c",
+          "H101.py": "982f08b60f81be219a05538179b1f485f85c751887c8c26a007e9888c291897c",
+          "decision_086_probe.py": "58ae7c2749a167de0009fc3336ccadf67cb22d1431aeb6bc7c4f1582e5694018",
+          "decision_086_adapter.py": "2eb0f92f4beb7857eff911f8ba90f83b0cbf4937caa986df9b3b0bdd28612f8f",
+          "decision_services.py": "b9c298b2a9985152b76a848981d2171b3f6bd0a64c2bf17e5ed97468b1978d32",
+          "decision_086_window_probe.py": "2d5833dc14d157d8414c7a445d8ee31a71716c6c386c5ac8ac96f3f0c0a92de5",
+          "decision_086.py": "31f323365943227ddb9e99f7f0898fbcdb8a22e1212d834a4983913c6757fbe5"
+        },
+        "exit": 0,
+        "stdout": "ceb67d1b4a33dd65da0ac2960095d26cb39a46788141f9add7cfdc996aa6b9bf",
+        "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "observed": {
+          "routes": 7,
+          "rows": [
+            {
+              "kind": "adapter",
+              "sameRequest": true,
+              "first": 0,
+              "dropAfterRename": false,
+              "upstream": [
+                201
+              ],
+              "held": false,
+              "retry": 409,
+              "code": "HTTP_409",
+              "before": [
+                1,
+                6,
+                1,
+                1,
+                0,
+                1
+              ],
+              "after": [
+                1,
+                6,
+                1,
+                1,
+                0,
+                1
+              ],
+              "final": [
+                1,
+                6,
+                1,
+                1,
+                0,
+                1
+              ],
+              "writes": [
+                [
+                  0,
+                  8192,
+                  8192
+                ],
+                [
+                  8192,
+                  16384,
+                  16384
+                ],
+                [
+                  24576,
+                  32768,
+                  32768
+                ],
+                [
+                  57344,
+                  32768,
+                  32768
+                ],
+                [
+                  90112,
+                  32768,
+                  32768
+                ],
+                [
+                  122880,
+                  8192,
+                  8192
+                ]
+              ],
+              "originalFiles": true,
+              "sameFile": true,
+              "size": 131072,
+              "contentSha256": "97eb39e6f0fb754d60677c47fc58038027025b6351fdc5887e54aea232a5e07b",
+              "operations": 0,
+              "start": 0,
+              "steer": 0
+            },
+            {
+              "kind": "held",
+              "sameRequest": true,
+              "first": 0,
+              "dropAfterRename": true,
+              "upstream": [],
+              "held": true,
+              "retry": 429,
+              "code": "HTTP_429",
+              "before": [
+                1,
+                6,
+                1,
+                1,
+                0,
+                1
+              ],
+              "after": [
+                1,
+                6,
+                1,
+                1,
+                0,
+                1
+              ],
+              "final": [
+                1,
+                6,
+                1,
+                1,
+                0,
+                1
+              ],
+              "writes": [
+                [
+                  0,
+                  15583,
+                  15583
+                ],
+                [
+                  15583,
+                  16384,
+                  16384
+                ],
+                [
+                  31967,
+                  32768,
+                  32768
+                ],
+                [
+                  64735,
+                  32768,
+                  32768
+                ],
+                [
+                  97503,
+                  32768,
+                  32768
+                ],
+                [
+                  130271,
+                  801,
+                  801
+                ]
+              ],
+              "originalFiles": true,
+              "sameFile": true,
+              "size": 131072,
+              "contentSha256": "97eb39e6f0fb754d60677c47fc58038027025b6351fdc5887e54aea232a5e07b",
+              "operations": 0,
+              "start": 0,
+              "steer": 0
+            }
+          ]
+        },
+        "ms": 6913,
+        "trace": [
+          "INT086 {\"kind\":\"adapter\",\"sameRequest\":true,\"first\":0,\"dropAfterRename\":false,\"upstream\":[201],\"held\":false,\"retry\":409,\"code\":\"HTTP_409\",\"before\":[1,6,1,1,0,1],\"after\":[1,6,1,1,0,1],\"final\":[1,6,1,1,0,1],\"writes\":[[0,8192,8192],[8192,16384,16384],[24576,32768,32768],[57344,32768,32768],[90112,32768,32768],[122880,8192,8192]],\"originalFiles\":true,\"sameFile\":true,\"size\":131072,\"contentSha256\":\"97eb39e6f0fb754d60677c47fc58038027025b6351fdc5887e54aea232a5e07b\",\"operations\":0,\"start\":0,\"steer\":0}",
+          "INT086 {\"kind\":\"held\",\"sameRequest\":true,\"first\":0,\"dropAfterRename\":true,\"upstream\":[],\"held\":true,\"retry\":429,\"code\":\"HTTP_429\",\"before\":[1,6,1,1,0,1],\"after\":[1,6,1,1,0,1],\"final\":[1,6,1,1,0,1],\"writes\":[[0,15583,15583],[15583,16384,16384],[31967,32768,32768],[64735,32768,32768],[97503,32768,32768],[130271,801,801]],\"originalFiles\":true,\"sameFile\":true,\"size\":131072,\"contentSha256\":\"97eb39e6f0fb754d60677c47fc58038027025b6351fdc5887e54aea232a5e07b\",\"operations\":0,\"start\":0,\"steer\":0}",
+          "INT rust",
+          "PASS: 7 v2 HTTP operations validated against the reference route models"
+        ]
+      }
+    ]
+  },
+  "drain": {
+    "pins": {
+      "feature/rust-rc-backend": "b00e167afdefe6ac8872d276bbf262981dcf5495",
+      "feature/rust-rc-frontend": "9e2d8e9ebec4aef3cee8b0ac226d046c4efa86be",
+      "feature/rust-rc-integration": "9a846d1a6a932b48ce7df7544fca30d7b62d404d",
+      "main": "100b6b2e1348b8da89b2a4f709374295dc417a88"
+    },
+    "batch": "ff23fea8d6d2488abcb3e72a2455af0f",
+    "attempt": "4f00c0c97c4048bba616a0a3dc689f7f",
+    "driver": "0405779fe66b55a9669c5d7448eab995b2fb0ac786655db206661d7c0177dc09",
+    "rows": [
+      {
+        "issue": "INT-086",
+        "group": "A",
+        "case": "observe",
+        "state": "failed",
+        "run": "20261231T184349Z-06629b5002e94f61a9e03e39faf49036",
+        "binary": "50a7e36946989527beb813b768907f714469b3b7477819f95ec49f656f9bc223",
+        "web": "e4bcd10e915f61e22f54d880be5cae090b69b7f921191fe61ebe44aca536c139",
+        "fixtures": {
+          "target_019_service_probe.py": "fe17511b2bb92565d16e786e44bb1b68c078d48ea230c54f13c432d27c201252",
+          "reconcile_state.py": "37599eed0c2ffcbdeae3d082bc6e628cbc40154788b0faaf6c87434b42a53a0f",
+          "test_rust_workspace_frames.py": "9b70ca7482ad9815b9b0d5edff5d021d41371c6893e9a4bf0deba3b29acd56ae",
+          "test_rust_fleet_diagnostics.py": "1a1996b7703243e1ca61d479aa334b3031bdf9efccd1ad96840881408d15e485",
+          "test_rust_pending_revisions.py": "c33e0d018a68e46962ee2490d1092505fd426d36f8c8ab726f7d866faf21b991",
+          "test_rust_project_boundary.py": "7eee455ed1cf4ba902e4fae20e20615d72c98aec95b1aa806b1c3e158ed783ae",
+          "H091.py": "fe17511b2bb92565d16e786e44bb1b68c078d48ea230c54f13c432d27c201252",
+          "H101.py": "fe17511b2bb92565d16e786e44bb1b68c078d48ea230c54f13c432d27c201252",
+          "decision_086_probe.py": "58ae7c2749a167de0009fc3336ccadf67cb22d1431aeb6bc7c4f1582e5694018",
+          "decision_086_adapter.py": "573df23753e2a26e20ccee85bef3dd5031f398fde5bfb8c77b060c57393c2c23",
+          "decision_services.py": "b9c298b2a9985152b76a848981d2171b3f6bd0a64c2bf17e5ed97468b1978d32",
+          "decision_086_window_probe.py": "2d5833dc14d157d8414c7a445d8ee31a71716c6c386c5ac8ac96f3f0c0a92de5",
+          "decision_086.py": "31f323365943227ddb9e99f7f0898fbcdb8a22e1212d834a4983913c6757fbe5",
+          "observe.py": "2d5833dc14d157d8414c7a445d8ee31a71716c6c386c5ac8ac96f3f0c0a92de5",
+          "drain.py": "9faa542454e91d3f4d449d15091b08a24ea6c07caf113e30e7c7b184ebc1e18d",
+          "decision_086_window.py": "12b02bfbb8f37e20a3c044ade8a73d2e67b1ca909b13a35c837b496d8b9ca074"
+        },
+        "exit": 1,
+        "stdout": "d290765518cd8285c6a254730aa4adb4c98fe50cf5f09ea06c8869d062683ff4",
+        "stderr": "e5fdf6da2bc3917698c5b63f90d095a95e5f9a2d137770acbd0f23868340a3a1",
+        "ms": 13824,
+        "trace": [
+          "Codex RC configuration is valid.",
+          "HTTPS certificate SHA-256: e9fdd3c78e87c3c6004d6f4ed58c1011e1b8f4a0718745156f700938851dfa7f",
+          "INT086 {\"kind\":\"adapter\",\"sameRequest\":true,\"first\":0,\"dropAfterRename\":false,\"upstream\":[201],\"held\":false,\"retry\":409,\"code\":\"HTTP_409\",\"before\":[1,2,1,1,0,1],\"after\":[1,2,1,1,0,1],\"final\":[1,2,1,1,0,1],\"writes\":[[0,114688,114688],[114688,16384,16384]],\"originalFiles\":true,\"sameFile\":true,\"size\":131072,\"contentSha256\":\"97eb39e6f0fb754d60677c47fc58038027025b6351fdc5887e54aea232a5e07b\",\"operations\":0,\"start\":0,\"steer\":0}",
+          "INT086 {\"kind\":\"held\",\"sameRequest\":true,\"first\":0,\"dropAfterRename\":true,\"upstream\":[],\"held\":true,\"retry\":429,\"code\":\"HTTP_429\",\"before\":[1,2,1,1,0,1],\"after\":[1,2,1,1,0,1],\"final\":[1,2,1,1,0,1],\"writes\":[[0,114686,114686],[114686,16386,16386]],\"originalFiles\":true,\"sameFile\":true,\"size\":131072,\"contentSha256\":\"97eb39e6f0fb754d60677c47fc58038027025b6351fdc5887e54aea232a5e07b\",\"operations\":0,\"start\":0,\"steer\":0}",
+          "INT086 shutdown 1 1 1 1 1 1"
+        ],
+        "assertion": 61
+      },
+      {
+        "issue": "INT-086",
+        "group": "A",
+        "case": "drain",
+        "state": "tool-error",
+        "run": "20261231T184349Z-06629b5002e94f61a9e03e39faf49036",
+        "binary": "50a7e36946989527beb813b768907f714469b3b7477819f95ec49f656f9bc223",
+        "web": "e4bcd10e915f61e22f54d880be5cae090b69b7f921191fe61ebe44aca536c139",
+        "fixtures": {
+          "target_019_service_probe.py": "fe17511b2bb92565d16e786e44bb1b68c078d48ea230c54f13c432d27c201252",
+          "reconcile_state.py": "37599eed0c2ffcbdeae3d082bc6e628cbc40154788b0faaf6c87434b42a53a0f",
+          "test_rust_workspace_frames.py": "9b70ca7482ad9815b9b0d5edff5d021d41371c6893e9a4bf0deba3b29acd56ae",
+          "test_rust_fleet_diagnostics.py": "1a1996b7703243e1ca61d479aa334b3031bdf9efccd1ad96840881408d15e485",
+          "test_rust_pending_revisions.py": "c33e0d018a68e46962ee2490d1092505fd426d36f8c8ab726f7d866faf21b991",
+          "test_rust_project_boundary.py": "7eee455ed1cf4ba902e4fae20e20615d72c98aec95b1aa806b1c3e158ed783ae",
+          "H091.py": "fe17511b2bb92565d16e786e44bb1b68c078d48ea230c54f13c432d27c201252",
+          "H101.py": "fe17511b2bb92565d16e786e44bb1b68c078d48ea230c54f13c432d27c201252",
+          "decision_086_probe.py": "58ae7c2749a167de0009fc3336ccadf67cb22d1431aeb6bc7c4f1582e5694018",
+          "decision_086_adapter.py": "573df23753e2a26e20ccee85bef3dd5031f398fde5bfb8c77b060c57393c2c23",
+          "decision_services.py": "b9c298b2a9985152b76a848981d2171b3f6bd0a64c2bf17e5ed97468b1978d32",
+          "decision_086_window_probe.py": "2d5833dc14d157d8414c7a445d8ee31a71716c6c386c5ac8ac96f3f0c0a92de5",
+          "decision_086.py": "31f323365943227ddb9e99f7f0898fbcdb8a22e1212d834a4983913c6757fbe5",
+          "observe.py": "2d5833dc14d157d8414c7a445d8ee31a71716c6c386c5ac8ac96f3f0c0a92de5",
+          "drain.py": "9faa542454e91d3f4d449d15091b08a24ea6c07caf113e30e7c7b184ebc1e18d",
+          "decision_086_window.py": "12b02bfbb8f37e20a3c044ade8a73d2e67b1ca909b13a35c837b496d8b9ca074"
+        },
+        "exit": 0,
+        "stdout": "54c4d135d01417908f81ba8104572a32abb9d28829cf76fbd609dc6c6d283e4c",
+        "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "error": "JSONDecodeError",
+        "ms": 8883,
+        "trace": [
+          "Codex RC configuration is valid.",
+          "HTTPS certificate SHA-256: ddce5cbed44d585b5b61c1aeff59bc5671498ffaf6f5e44fca9ca2f5f5ba8a31",
+          "INT086 {\"kind\":\"adapter\",\"sameRequest\":true,\"first\":0,\"dropAfterRename\":false,\"upstream\":[201],\"afterClose\":[],\"held\":false,\"retry\":409,\"code\":\"HTTP_409\",\"before\":[1,2,1,1,0,1],\"after\":[1,2,1,1,0,1],\"final\":[1,2,1,1,0,1],\"writes\":[[0,114688,114688],[114688,16384,16384]],\"originalFiles\":true,\"sameFile\":true,\"size\":131072,\"contentSha256\":\"97eb39e6f0fb754d60677c47fc58038027025b6351fdc5887e54aea232a5e07b\",\"operations\":0,\"start\":0,\"steer\":0}",
+          "INT086 {\"kind\":\"held\",\"sameRequest\":true,\"first\":0,\"dropAfterRename\":true,\"upstream\":[],\"afterClose\":[409,1],\"held\":true,\"retry\":429,\"code\":\"HTTP_429\",\"before\":[1,2,1,1,0,1],\"after\":[1,2,1,1,0,1],\"final\":[1,2,1,1,0,1],\"writes\":[[0,114686,114686],[114686,16386,16386]],\"originalFiles\":true,\"sameFile\":true,\"size\":131072,\"contentSha256\":\"97eb39e6f0fb754d60677c47fc58038027025b6351fdc5887e54aea232a5e07b\",\"operations\":0,\"start\":0,\"steer\":0}",
+          "INT086 shutdown 1 0 0 0 0 0",
+          "INT packaged",
+          "PASS: 7 v2 HTTP operations validated against the reference route models"
+        ]
+      }
+    ]
+  },
+  "recheck": {
+    "pins": {
+      "feature/rust-rc-backend": "b00e167afdefe6ac8872d276bbf262981dcf5495",
+      "feature/rust-rc-frontend": "9e2d8e9ebec4aef3cee8b0ac226d046c4efa86be",
+      "feature/rust-rc-integration": "9a846d1a6a932b48ce7df7544fca30d7b62d404d",
+      "main": "100b6b2e1348b8da89b2a4f709374295dc417a88"
+    },
+    "batch": "ff23fea8d6d2488abcb3e72a2455af0f",
+    "attempt": "448b8ba7f0504b1d8c36e1b6891adbb8",
+    "driver": "2a6ac604bd80eb44b30ef7f1b9d4b016a12aabcf1a9d62d8bf684e4d3181c984",
+    "rows": [
+      {
+        "issue": "INT-086",
+        "group": "A",
+        "case": "drain",
+        "state": "passed",
+        "run": "20261231T184349Z-06629b5002e94f61a9e03e39faf49036",
+        "binary": "50a7e36946989527beb813b768907f714469b3b7477819f95ec49f656f9bc223",
+        "web": "e4bcd10e915f61e22f54d880be5cae090b69b7f921191fe61ebe44aca536c139",
+        "fixtures": {
+          "target_019_service_probe.py": "fe17511b2bb92565d16e786e44bb1b68c078d48ea230c54f13c432d27c201252",
+          "reconcile_state.py": "37599eed0c2ffcbdeae3d082bc6e628cbc40154788b0faaf6c87434b42a53a0f",
+          "test_rust_workspace_frames.py": "9b70ca7482ad9815b9b0d5edff5d021d41371c6893e9a4bf0deba3b29acd56ae",
+          "test_rust_fleet_diagnostics.py": "1a1996b7703243e1ca61d479aa334b3031bdf9efccd1ad96840881408d15e485",
+          "test_rust_pending_revisions.py": "c33e0d018a68e46962ee2490d1092505fd426d36f8c8ab726f7d866faf21b991",
+          "test_rust_project_boundary.py": "7eee455ed1cf4ba902e4fae20e20615d72c98aec95b1aa806b1c3e158ed783ae",
+          "H091.py": "fe17511b2bb92565d16e786e44bb1b68c078d48ea230c54f13c432d27c201252",
+          "H101.py": "fe17511b2bb92565d16e786e44bb1b68c078d48ea230c54f13c432d27c201252",
+          "decision_086_probe.py": "58ae7c2749a167de0009fc3336ccadf67cb22d1431aeb6bc7c4f1582e5694018",
+          "decision_086_adapter.py": "573df23753e2a26e20ccee85bef3dd5031f398fde5bfb8c77b060c57393c2c23",
+          "decision_services.py": "b9c298b2a9985152b76a848981d2171b3f6bd0a64c2bf17e5ed97468b1978d32",
+          "decision_086_window_probe.py": "2d5833dc14d157d8414c7a445d8ee31a71716c6c386c5ac8ac96f3f0c0a92de5",
+          "decision_086.py": "31f323365943227ddb9e99f7f0898fbcdb8a22e1212d834a4983913c6757fbe5",
+          "observe.py": "2d5833dc14d157d8414c7a445d8ee31a71716c6c386c5ac8ac96f3f0c0a92de5",
+          "drain.py": "9faa542454e91d3f4d449d15091b08a24ea6c07caf113e30e7c7b184ebc1e18d",
+          "decision_086_window.py": "12b02bfbb8f37e20a3c044ade8a73d2e67b1ca909b13a35c837b496d8b9ca074",
+          "decision_086_drain.py": "0405779fe66b55a9669c5d7448eab995b2fb0ac786655db206661d7c0177dc09"
+        },
+        "exit": 0,
+        "stdout": "b2d8d9cf5d2416e15a3b37abb3943ec7dfb51a37af60a480ffcaf7c240172e95",
+        "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "observed": {
+          "routes": 7,
+          "rows": [
+            {
+              "kind": "adapter",
+              "sameRequest": true,
+              "first": 0,
+              "dropAfterRename": false,
+              "upstream": [
+                201
+              ],
+              "afterClose": [],
+              "held": false,
+              "retry": 409,
+              "code": "HTTP_409",
+              "before": [
+                1,
+                2,
+                1,
+                1,
+                0,
+                1
+              ],
+              "after": [
+                1,
+                2,
+                1,
+                1,
+                0,
+                1
+              ],
+              "final": [
+                1,
+                2,
+                1,
+                1,
+                0,
+                1
+              ],
+              "writes": [
+                [
+                  0,
+                  114688,
+                  114688
+                ],
+                [
+                  114688,
+                  16384,
+                  16384
+                ]
+              ],
+              "originalFiles": true,
+              "sameFile": true,
+              "size": 131072,
+              "contentSha256": "97eb39e6f0fb754d60677c47fc58038027025b6351fdc5887e54aea232a5e07b",
+              "operations": 0,
+              "start": 0,
+              "steer": 0
+            },
+            {
+              "kind": "held",
+              "sameRequest": true,
+              "first": 0,
+              "dropAfterRename": true,
+              "upstream": [],
+              "afterClose": [
+                409,
+                1
+              ],
+              "held": true,
+              "retry": 429,
+              "code": "HTTP_429",
+              "before": [
+                1,
+                2,
+                1,
+                1,
+                0,
+                1
+              ],
+              "after": [
+                1,
+                2,
+                1,
+                1,
+                0,
+                1
+              ],
+              "final": [
+                1,
+                2,
+                1,
+                1,
+                0,
+                1
+              ],
+              "writes": [
+                [
+                  0,
+                  114686,
+                  114686
+                ],
+                [
+                  114686,
+                  16386,
+                  16386
+                ]
+              ],
+              "originalFiles": true,
+              "sameFile": true,
+              "size": 131072,
+              "contentSha256": "97eb39e6f0fb754d60677c47fc58038027025b6351fdc5887e54aea232a5e07b",
+              "operations": 0,
+              "start": 0,
+              "steer": 0
+            }
+          ]
+        },
+        "ms": 8853,
+        "trace": [
+          "Codex RC configuration is valid.",
+          "HTTPS certificate SHA-256: 7db241853a2cfa65a5e1a3205e4694b6a07c6b6ad6d366246dc78d2d560dac33",
+          "INT086 {\"kind\":\"adapter\",\"sameRequest\":true,\"first\":0,\"dropAfterRename\":false,\"upstream\":[201],\"afterClose\":[],\"held\":false,\"retry\":409,\"code\":\"HTTP_409\",\"before\":[1,2,1,1,0,1],\"after\":[1,2,1,1,0,1],\"final\":[1,2,1,1,0,1],\"writes\":[[0,114688,114688],[114688,16384,16384]],\"originalFiles\":true,\"sameFile\":true,\"size\":131072,\"contentSha256\":\"97eb39e6f0fb754d60677c47fc58038027025b6351fdc5887e54aea232a5e07b\",\"operations\":0,\"start\":0,\"steer\":0}",
+          "INT086 {\"kind\":\"held\",\"sameRequest\":true,\"first\":0,\"dropAfterRename\":true,\"upstream\":[],\"afterClose\":[409,1],\"held\":true,\"retry\":429,\"code\":\"HTTP_429\",\"before\":[1,2,1,1,0,1],\"after\":[1,2,1,1,0,1],\"final\":[1,2,1,1,0,1],\"writes\":[[0,114686,114686],[114686,16386,16386]],\"originalFiles\":true,\"sameFile\":true,\"size\":131072,\"contentSha256\":\"97eb39e6f0fb754d60677c47fc58038027025b6351fdc5887e54aea232a5e07b\",\"operations\":0,\"start\":0,\"steer\":0}",
+          "INT086 shutdown 1 0 0 0 0 0",
+          "INT packaged",
+          "PASS: 7 v2 HTTP operations validated against the reference route models"
+        ]
+      }
+    ]
+  }
+}

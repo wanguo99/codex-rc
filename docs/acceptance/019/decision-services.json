@@ -1,0 +1,381 @@
+{
+  "pins": {
+    "feature/rust-rc-backend": "b00e167afdefe6ac8872d276bbf262981dcf5495",
+    "feature/rust-rc-frontend": "9e2d8e9ebec4aef3cee8b0ac226d046c4efa86be",
+    "feature/rust-rc-integration": "9a846d1a6a932b48ce7df7544fca30d7b62d404d",
+    "main": "100b6b2e1348b8da89b2a4f709374295dc417a88"
+  },
+  "batch": "ff23fea8d6d2488abcb3e72a2455af0f",
+  "attempt": "67bf5d91b422445e9cc754b67918ec05",
+  "driver": "b9c298b2a9985152b76a848981d2171b3f6bd0a64c2bf17e5ed97468b1978d32",
+  "rows": [
+    {
+      "issue": "INT-069",
+      "group": "A",
+      "case": "H091",
+      "state": "difference",
+      "run": "20261231T184349Z-06629b5002e94f61a9e03e39faf49036",
+      "binary": "50a7e36946989527beb813b768907f714469b3b7477819f95ec49f656f9bc223",
+      "web": "e4bcd10e915f61e22f54d880be5cae090b69b7f921191fe61ebe44aca536c139",
+      "fixtures": {
+        "target_019_service_probe.py": "fe17511b2bb92565d16e786e44bb1b68c078d48ea230c54f13c432d27c201252",
+        "reconcile_state.py": "868d4ed84a4f5bcf69209193f39e0b24112a75182c93ad6d5b079bd4acff7528",
+        "test_rust_workspace_frames.py": "9b70ca7482ad9815b9b0d5edff5d021d41371c6893e9a4bf0deba3b29acd56ae",
+        "test_rust_fleet_diagnostics.py": "1a1996b7703243e1ca61d479aa334b3031bdf9efccd1ad96840881408d15e485",
+        "test_rust_pending_revisions.py": "c33e0d018a68e46962ee2490d1092505fd426d36f8c8ab726f7d866faf21b991",
+        "test_rust_project_boundary.py": "7eee455ed1cf4ba902e4fae20e20615d72c98aec95b1aa806b1c3e158ed783ae",
+        "H091.py": "fe17511b2bb92565d16e786e44bb1b68c078d48ea230c54f13c432d27c201252",
+        "H101.py": "fe17511b2bb92565d16e786e44bb1b68c078d48ea230c54f13c432d27c201252"
+      },
+      "exit": 0,
+      "stdout": "eba54ad6ba7849f9eef3569a712b45005c09736730cbd2f3129143c9a3db04d7",
+      "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "observed": {
+        "missing": 404,
+        "missingCode": "HTTP_404",
+        "temporary": 404,
+        "temporaryCode": "HTTP_404",
+        "reply": 200,
+        "rejected": true,
+        "native": 0,
+        "restored": true
+      },
+      "ms": 20836,
+      "trace": [
+        "Codex RC configuration is valid.",
+        "HTTPS certificate SHA-256: f5d7fd83286b9bb0fff7e96ba73828a972b55803655cec9e2feb5b6ca87555c1",
+        "RC absent 404 HTTP_404",
+        "RC uncertain 404 HTTP_404 200 1 0",
+        "INT held 404 200 0",
+        "RC restored",
+        "INT packaged",
+        "PASS Python pending revisions and two-device receipts",
+        "PASS: 10 v2 HTTP operations validated against the reference route models"
+      ]
+    },
+    {
+      "issue": "INT-070",
+      "group": "A",
+      "case": "H101",
+      "state": "difference",
+      "run": "20261231T184349Z-06629b5002e94f61a9e03e39faf49036",
+      "binary": "50a7e36946989527beb813b768907f714469b3b7477819f95ec49f656f9bc223",
+      "web": "e4bcd10e915f61e22f54d880be5cae090b69b7f921191fe61ebe44aca536c139",
+      "fixtures": {
+        "target_019_service_probe.py": "fe17511b2bb92565d16e786e44bb1b68c078d48ea230c54f13c432d27c201252",
+        "reconcile_state.py": "868d4ed84a4f5bcf69209193f39e0b24112a75182c93ad6d5b079bd4acff7528",
+        "test_rust_workspace_frames.py": "9b70ca7482ad9815b9b0d5edff5d021d41371c6893e9a4bf0deba3b29acd56ae",
+        "test_rust_fleet_diagnostics.py": "1a1996b7703243e1ca61d479aa334b3031bdf9efccd1ad96840881408d15e485",
+        "test_rust_pending_revisions.py": "c33e0d018a68e46962ee2490d1092505fd426d36f8c8ab726f7d866faf21b991",
+        "test_rust_project_boundary.py": "7eee455ed1cf4ba902e4fae20e20615d72c98aec95b1aa806b1c3e158ed783ae",
+        "H091.py": "fe17511b2bb92565d16e786e44bb1b68c078d48ea230c54f13c432d27c201252",
+        "H101.py": "fe17511b2bb92565d16e786e44bb1b68c078d48ea230c54f13c432d27c201252"
+      },
+      "exit": 0,
+      "stdout": "acfb1140b325ce03ad9de38988c86c64e78ef6e669c0a5888f8883cf4dadab57",
+      "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "observed": {
+        "disk": 503,
+        "diskCode": "HTTP_503",
+        "diskClean": true,
+        "noTurn": true,
+        "revoked": {
+          "status": 503,
+          "code": "HTTP_503",
+          "offsetZeroOnly": true,
+          "unchanged": true
+        }
+      },
+      "ms": 30402,
+      "trace": [
+        "Codex RC configuration is valid.",
+        "HTTPS certificate SHA-256: 04e0b6badb644605f8a708467cd19d2ac309c684dfd3a84c82da3bd77c726793",
+        "RC disk 503 HTTP_503 1",
+        "RC upload 0 0 503 HTTP_503 1 1",
+        "INT H101 0 0 503 1 1",
+        "RC no-turn",
+        "PASS Python H101 at bound 201 over bound 413",
+        "INT packaged",
+        "PASS: 10 v2 HTTP operations validated against the reference route models"
+      ]
+    },
+    {
+      "issue": "INT-069",
+      "group": "B",
+      "case": "H091",
+      "state": "difference",
+      "run": "20261231T184629Z-d3b80afe1afa4f89b22c8714c4847a93",
+      "binary": "ea5e0cb73aa9abeb1274c9f84f56138f1efb235b6e14b483af557e190bccdbf0",
+      "web": "e58fbe2b59d8f66620e5f0422a537c51830f4175a3f872c59ea5b0dfba6a0e92",
+      "fixtures": {
+        "target_019_service_probe.py": "fe17511b2bb92565d16e786e44bb1b68c078d48ea230c54f13c432d27c201252",
+        "reconcile_state.py": "a04e8e52070f62ee793a3a4ef2043eb3fe1b2eae598571b0dbe917495e7a6d34",
+        "test_rust_workspace_frames.py": "9b70ca7482ad9815b9b0d5edff5d021d41371c6893e9a4bf0deba3b29acd56ae",
+        "test_rust_fleet_diagnostics.py": "1a1996b7703243e1ca61d479aa334b3031bdf9efccd1ad96840881408d15e485",
+        "test_rust_pending_revisions.py": "c33e0d018a68e46962ee2490d1092505fd426d36f8c8ab726f7d866faf21b991",
+        "test_rust_project_boundary.py": "7eee455ed1cf4ba902e4fae20e20615d72c98aec95b1aa806b1c3e158ed783ae",
+        "H091.py": "fe17511b2bb92565d16e786e44bb1b68c078d48ea230c54f13c432d27c201252",
+        "H101.py": "fe17511b2bb92565d16e786e44bb1b68c078d48ea230c54f13c432d27c201252"
+      },
+      "exit": 0,
+      "stdout": "9ed73948f60221f7d20e60989d744aa2039faf9af5cb33f789b4231361cf80e1",
+      "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "observed": {
+        "missing": 404,
+        "missingCode": "HTTP_404",
+        "temporary": 404,
+        "temporaryCode": "HTTP_404",
+        "reply": 200,
+        "rejected": true,
+        "native": 0,
+        "restored": true
+      },
+      "ms": 19730,
+      "trace": [
+        "Codex RC configuration is valid.",
+        "HTTPS certificate SHA-256: 8a2209a3ee0a1d5612e068b454d1dff60b9a2eb2a4062b9995e981f86632cea2",
+        "RC absent 404 HTTP_404",
+        "RC uncertain 404 HTTP_404 200 1 0",
+        "INT held 404 200 0",
+        "RC restored",
+        "INT packaged",
+        "PASS Python pending revisions and two-device receipts",
+        "PASS: 10 v2 HTTP operations validated against the reference route models"
+      ]
+    },
+    {
+      "issue": "INT-070",
+      "group": "B",
+      "case": "H101",
+      "state": "difference",
+      "run": "20261231T184629Z-d3b80afe1afa4f89b22c8714c4847a93",
+      "binary": "ea5e0cb73aa9abeb1274c9f84f56138f1efb235b6e14b483af557e190bccdbf0",
+      "web": "e58fbe2b59d8f66620e5f0422a537c51830f4175a3f872c59ea5b0dfba6a0e92",
+      "fixtures": {
+        "target_019_service_probe.py": "fe17511b2bb92565d16e786e44bb1b68c078d48ea230c54f13c432d27c201252",
+        "reconcile_state.py": "a04e8e52070f62ee793a3a4ef2043eb3fe1b2eae598571b0dbe917495e7a6d34",
+        "test_rust_workspace_frames.py": "9b70ca7482ad9815b9b0d5edff5d021d41371c6893e9a4bf0deba3b29acd56ae",
+        "test_rust_fleet_diagnostics.py": "1a1996b7703243e1ca61d479aa334b3031bdf9efccd1ad96840881408d15e485",
+        "test_rust_pending_revisions.py": "c33e0d018a68e46962ee2490d1092505fd426d36f8c8ab726f7d866faf21b991",
+        "test_rust_project_boundary.py": "7eee455ed1cf4ba902e4fae20e20615d72c98aec95b1aa806b1c3e158ed783ae",
+        "H091.py": "fe17511b2bb92565d16e786e44bb1b68c078d48ea230c54f13c432d27c201252",
+        "H101.py": "fe17511b2bb92565d16e786e44bb1b68c078d48ea230c54f13c432d27c201252"
+      },
+      "exit": 0,
+      "stdout": "bc7b23271dd5d50f0eeddd1d6df3bbbe552970f14d2392c5e9fda4f304c30888",
+      "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "observed": {
+        "disk": 503,
+        "diskCode": "HTTP_503",
+        "diskClean": true,
+        "noTurn": true,
+        "revoked": {
+          "status": 503,
+          "code": "HTTP_503",
+          "offsetZeroOnly": true,
+          "unchanged": true
+        }
+      },
+      "ms": 30373,
+      "trace": [
+        "Codex RC configuration is valid.",
+        "HTTPS certificate SHA-256: d8b8867928e252050ecfcba06586dd14b7041532ebb69369484a1911bc8f4181",
+        "RC disk 503 HTTP_503 1",
+        "RC upload 0 0 503 HTTP_503 1 1",
+        "INT H101 0 0 503 1 1",
+        "RC no-turn",
+        "PASS Python H101 at bound 201 over bound 413",
+        "INT packaged",
+        "PASS: 10 v2 HTTP operations validated against the reference route models"
+      ]
+    },
+    {
+      "issue": "INT-069",
+      "group": "C",
+      "case": "H091",
+      "state": "passed",
+      "run": "20261231T184929Z-e8b5c5682e944deaa5ebbfdbd98863a7",
+      "binary": "5b6be138faf786cd502d7264513cbe1152ad417982ab806c74dda877c0b32345",
+      "web": "e4bcd10e915f61e22f54d880be5cae090b69b7f921191fe61ebe44aca536c139",
+      "fixtures": {
+        "target_019_service_probe.py": "fe17511b2bb92565d16e786e44bb1b68c078d48ea230c54f13c432d27c201252",
+        "reconcile_state.py": "868d4ed84a4f5bcf69209193f39e0b24112a75182c93ad6d5b079bd4acff7528",
+        "test_rust_workspace_frames.py": "9b70ca7482ad9815b9b0d5edff5d021d41371c6893e9a4bf0deba3b29acd56ae",
+        "test_rust_fleet_diagnostics.py": "1a1996b7703243e1ca61d479aa334b3031bdf9efccd1ad96840881408d15e485",
+        "test_rust_pending_revisions.py": "c33e0d018a68e46962ee2490d1092505fd426d36f8c8ab726f7d866faf21b991",
+        "test_rust_project_boundary.py": "7eee455ed1cf4ba902e4fae20e20615d72c98aec95b1aa806b1c3e158ed783ae",
+        "H091.py": "982f08b60f81be219a05538179b1f485f85c751887c8c26a007e9888c291897c",
+        "H101.py": "982f08b60f81be219a05538179b1f485f85c751887c8c26a007e9888c291897c"
+      },
+      "exit": 0,
+      "stdout": "58f7c2524ac6425289e5f50cf56d676b8a12edb6e35bb4a008752df44bae281f",
+      "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "observed": {
+        "missing": 404,
+        "missingCode": "HTTP_404",
+        "temporary": 503,
+        "temporaryCode": "TARGET_READ_UNAVAILABLE",
+        "reply": 200,
+        "rejected": true,
+        "native": 0,
+        "restored": true
+      },
+      "ms": 6825,
+      "trace": [
+        "RC absent 404 HTTP_404",
+        "RC uncertain 503 TARGET_READ_UNAVAILABLE 200 1 0",
+        "INT held 503 200 0",
+        "RC restored",
+        "PASS Rust pending revisions and two-device receipts",
+        "INT rust",
+        "PASS: 10 v2 HTTP operations validated against the reference route models"
+      ]
+    },
+    {
+      "issue": "INT-070",
+      "group": "C",
+      "case": "H101",
+      "state": "passed",
+      "run": "20261231T184929Z-e8b5c5682e944deaa5ebbfdbd98863a7",
+      "binary": "5b6be138faf786cd502d7264513cbe1152ad417982ab806c74dda877c0b32345",
+      "web": "e4bcd10e915f61e22f54d880be5cae090b69b7f921191fe61ebe44aca536c139",
+      "fixtures": {
+        "target_019_service_probe.py": "fe17511b2bb92565d16e786e44bb1b68c078d48ea230c54f13c432d27c201252",
+        "reconcile_state.py": "868d4ed84a4f5bcf69209193f39e0b24112a75182c93ad6d5b079bd4acff7528",
+        "test_rust_workspace_frames.py": "9b70ca7482ad9815b9b0d5edff5d021d41371c6893e9a4bf0deba3b29acd56ae",
+        "test_rust_fleet_diagnostics.py": "1a1996b7703243e1ca61d479aa334b3031bdf9efccd1ad96840881408d15e485",
+        "test_rust_pending_revisions.py": "c33e0d018a68e46962ee2490d1092505fd426d36f8c8ab726f7d866faf21b991",
+        "test_rust_project_boundary.py": "7eee455ed1cf4ba902e4fae20e20615d72c98aec95b1aa806b1c3e158ed783ae",
+        "H091.py": "982f08b60f81be219a05538179b1f485f85c751887c8c26a007e9888c291897c",
+        "H101.py": "982f08b60f81be219a05538179b1f485f85c751887c8c26a007e9888c291897c"
+      },
+      "exit": 0,
+      "stdout": "5311a264ae7e344e2b80a6029daf775e102ce1c95959b719f7b1bf75063f81e0",
+      "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "observed": {
+        "disk": 503,
+        "diskCode": "HTTP_503",
+        "diskClean": true,
+        "noTurn": true,
+        "short": {
+          "status": 503,
+          "code": "HTTP_503",
+          "offsetZeroOnly": true,
+          "unchanged": true
+        },
+        "revoked": {
+          "status": 403,
+          "code": "HTTP_403",
+          "offsetZeroOnly": true,
+          "unchanged": true
+        }
+      },
+      "ms": 13533,
+      "trace": [
+        "RC disk 503 HTTP_503 1",
+        "RC upload 1 1 503 HTTP_503 1 1",
+        "INT H101 1 1 503 1 1",
+        "RC upload 1 0 403 HTTP_403 1 1",
+        "INT H101 1 0 403 1 1",
+        "RC no-turn",
+        "PASS Rust H101 at bound 201 over bound 413",
+        "INT rust",
+        "PASS: 10 v2 HTTP operations validated against the reference route models"
+      ]
+    },
+    {
+      "issue": "INT-069",
+      "group": "D",
+      "case": "H091",
+      "state": "passed",
+      "run": "20261231T185504Z-cfdc9bc411db4120b1f9370efcfbcd61",
+      "binary": "136e0167b25ec4e67d86dbdeac19f11f5856698ea9268c267773041208162b2d",
+      "web": "e58fbe2b59d8f66620e5f0422a537c51830f4175a3f872c59ea5b0dfba6a0e92",
+      "fixtures": {
+        "target_019_service_probe.py": "fe17511b2bb92565d16e786e44bb1b68c078d48ea230c54f13c432d27c201252",
+        "reconcile_state.py": "868d4ed84a4f5bcf69209193f39e0b24112a75182c93ad6d5b079bd4acff7528",
+        "test_rust_workspace_frames.py": "9b70ca7482ad9815b9b0d5edff5d021d41371c6893e9a4bf0deba3b29acd56ae",
+        "test_rust_fleet_diagnostics.py": "1a1996b7703243e1ca61d479aa334b3031bdf9efccd1ad96840881408d15e485",
+        "test_rust_pending_revisions.py": "c33e0d018a68e46962ee2490d1092505fd426d36f8c8ab726f7d866faf21b991",
+        "test_rust_project_boundary.py": "7eee455ed1cf4ba902e4fae20e20615d72c98aec95b1aa806b1c3e158ed783ae",
+        "H091.py": "982f08b60f81be219a05538179b1f485f85c751887c8c26a007e9888c291897c",
+        "H101.py": "982f08b60f81be219a05538179b1f485f85c751887c8c26a007e9888c291897c"
+      },
+      "exit": 0,
+      "stdout": "58f7c2524ac6425289e5f50cf56d676b8a12edb6e35bb4a008752df44bae281f",
+      "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "observed": {
+        "missing": 404,
+        "missingCode": "HTTP_404",
+        "temporary": 503,
+        "temporaryCode": "TARGET_READ_UNAVAILABLE",
+        "reply": 200,
+        "rejected": true,
+        "native": 0,
+        "restored": true
+      },
+      "ms": 6439,
+      "trace": [
+        "RC absent 404 HTTP_404",
+        "RC uncertain 503 TARGET_READ_UNAVAILABLE 200 1 0",
+        "INT held 503 200 0",
+        "RC restored",
+        "PASS Rust pending revisions and two-device receipts",
+        "INT rust",
+        "PASS: 10 v2 HTTP operations validated against the reference route models"
+      ]
+    },
+    {
+      "issue": "INT-070",
+      "group": "D",
+      "case": "H101",
+      "state": "passed",
+      "run": "20261231T185504Z-cfdc9bc411db4120b1f9370efcfbcd61",
+      "binary": "136e0167b25ec4e67d86dbdeac19f11f5856698ea9268c267773041208162b2d",
+      "web": "e58fbe2b59d8f66620e5f0422a537c51830f4175a3f872c59ea5b0dfba6a0e92",
+      "fixtures": {
+        "target_019_service_probe.py": "fe17511b2bb92565d16e786e44bb1b68c078d48ea230c54f13c432d27c201252",
+        "reconcile_state.py": "868d4ed84a4f5bcf69209193f39e0b24112a75182c93ad6d5b079bd4acff7528",
+        "test_rust_workspace_frames.py": "9b70ca7482ad9815b9b0d5edff5d021d41371c6893e9a4bf0deba3b29acd56ae",
+        "test_rust_fleet_diagnostics.py": "1a1996b7703243e1ca61d479aa334b3031bdf9efccd1ad96840881408d15e485",
+        "test_rust_pending_revisions.py": "c33e0d018a68e46962ee2490d1092505fd426d36f8c8ab726f7d866faf21b991",
+        "test_rust_project_boundary.py": "7eee455ed1cf4ba902e4fae20e20615d72c98aec95b1aa806b1c3e158ed783ae",
+        "H091.py": "982f08b60f81be219a05538179b1f485f85c751887c8c26a007e9888c291897c",
+        "H101.py": "982f08b60f81be219a05538179b1f485f85c751887c8c26a007e9888c291897c"
+      },
+      "exit": 0,
+      "stdout": "5311a264ae7e344e2b80a6029daf775e102ce1c95959b719f7b1bf75063f81e0",
+      "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "observed": {
+        "disk": 503,
+        "diskCode": "HTTP_503",
+        "diskClean": true,
+        "noTurn": true,
+        "short": {
+          "status": 503,
+          "code": "HTTP_503",
+          "offsetZeroOnly": true,
+          "unchanged": true
+        },
+        "revoked": {
+          "status": 403,
+          "code": "HTTP_403",
+          "offsetZeroOnly": true,
+          "unchanged": true
+        }
+      },
+      "ms": 13339,
+      "trace": [
+        "RC disk 503 HTTP_503 1",
+        "RC upload 1 1 503 HTTP_503 1 1",
+        "INT H101 1 1 503 1 1",
+        "RC upload 1 0 403 HTTP_403 1 1",
+        "INT H101 1 0 403 1 1",
+        "RC no-turn",
+        "PASS Rust H101 at bound 201 over bound 413",
+        "INT rust",
+        "PASS: 10 v2 HTTP operations validated against the reference route models"
+      ]
+    }
+  ]
+}

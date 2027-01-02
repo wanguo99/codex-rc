@@ -1,0 +1,161 @@
+{
+  "batch": "379405bc89bb4cb18ccf9836a9aca5b5",
+  "cases": [
+    {
+      "condition": "switch",
+      "engine": "firefox",
+      "events": [
+        {
+          "step": "seed"
+        },
+        {
+          "step": "visible"
+        },
+        {
+          "step": "loading"
+        },
+        {
+          "step": "other"
+        },
+        {
+          "inspectSha256": "3fdd6204533d5caccedc218662289c63f3b1912f7a04eb0c5f3b6d28f9bba57d",
+          "step": "discard",
+          "terminalSockets": 0
+        },
+        {
+          "step": "reselected"
+        },
+        {
+          "inspections": 1,
+          "matchedScope": true,
+          "replacement": true,
+          "step": "inventory"
+        },
+        {
+          "step": "pending"
+        },
+        {
+          "step": "cancel"
+        },
+        {
+          "lateInventoryFrames": 0,
+          "lateMessages": 0,
+          "step": "settled"
+        },
+        {
+          "changedEpoch": false,
+          "inputBytes": 0,
+          "inspections": 2,
+          "opens": 0,
+          "ptys": 0,
+          "resumes": 0,
+          "step": "verified",
+          "terminalPaneLoads": 0,
+          "terminalSockets": 2
+        }
+      ],
+      "exit": 0,
+      "group": "B",
+      "pageVerified": true,
+      "passed": true,
+      "stage": "verified",
+      "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stdout": "0692e240b4e78e426d3251f27ec57a823b4d3f31d7b09831b037852b95e0fb37",
+      "view": "desktop",
+      "wireQuiet": true
+    },
+    {
+      "condition": "switch",
+      "engine": "firefox",
+      "events": [
+        {
+          "step": "seed"
+        },
+        {
+          "step": "visible"
+        },
+        {
+          "step": "loading"
+        },
+        {
+          "step": "other"
+        },
+        {
+          "inspectSha256": "3fdd6204533d5caccedc218662289c63f3b1912f7a04eb0c5f3b6d28f9bba57d",
+          "step": "discard",
+          "terminalSockets": 0
+        },
+        {
+          "step": "reselected"
+        },
+        {
+          "inspections": 1,
+          "matchedScope": true,
+          "replacement": true,
+          "step": "inventory"
+        },
+        {
+          "step": "pending"
+        },
+        {
+          "step": "cancel"
+        },
+        {
+          "lateInventoryFrames": 1,
+          "lateMessages": 0,
+          "step": "settled"
+        },
+        {
+          "changedEpoch": false,
+          "inputBytes": 0,
+          "inspections": 2,
+          "opens": 0,
+          "ptys": 0,
+          "resumes": 0,
+          "step": "verified",
+          "terminalPaneLoads": 0,
+          "terminalSockets": 2
+        }
+      ],
+      "exit": 1,
+      "group": "D",
+      "pageVerified": true,
+      "passed": false,
+      "reason": "late-inventory",
+      "stage": "verified",
+      "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stdout": "cce3b486c7d41c560a4def1f14070770e86f7db691e9176da8b4f7bd28fd2546",
+      "view": "desktop",
+      "wireQuiet": false
+    }
+  ],
+  "evidenceSha256": "eb003986b7f8a397275c6345c72c595af798fc55585963be113f3cab2b628367",
+  "groups": {
+    "B": {
+      "binary": "01882bf4451277c236c0e7cb34fcc2258fb7752b0667a7f46c07c50bd55fa8d4",
+      "run": "20261230T023951Z-f4355a7e699442918f4e1fdb0c188d7e"
+    },
+    "D": {
+      "binary": "cd35b02631faa5322c58e1a46ab8f2437b88934859511f1c50248515ad6d6cb4",
+      "run": "20261230T024241Z-0a7b16d699d8404d82f625e0227545ed"
+    }
+  },
+  "inspectSha256": "3fdd6204533d5caccedc218662289c63f3b1912f7a04eb0c5f3b6d28f9bba57d",
+  "number": "009",
+  "pins": {
+    "feature/rust-rc-backend": "cae2643a52434faa51f41bb3566dc2fc7e86dab3",
+    "feature/rust-rc-frontend": "a0256061903a6db8ed6e66d5c29db73d3b49f4f3",
+    "feature/rust-rc-integration": "bf3c0fc36889bc28b160a6bc9555bed2411bd810",
+    "main": "315a1e8b986f4692015035fe19a591ed0c86f46a"
+  },
+  "playwright": "1.65.0",
+  "scope": "service",
+  "serviceTested": true,
+  "source": "incremental",
+  "tools": {
+    "terminal_review.py": "bce85a04de01f8199297a10b4e38a7eb0449b1ccbf290c355b1619df6eee740c",
+    "terminal_review_pair.mjs": "b951ea522e78d41be42859738d1d107cc3d6c6a35e7ee9d254ff855381372b0d",
+    "terminal_review_probe.py": "29d41faab73617a067f98c99561c3ae74657a1c074e5fcad581b84985871f5ab"
+  },
+  "webSha256": "7d631f844d82de6e078f89ddca72aa0fc80c9765f5dd19f25447b3fc5fc6c486"
+}

@@ -1,0 +1,228 @@
+{
+  "batch": "9c1010a622fe47028f65f421caf1ce2a",
+  "binary": "243b0598ca63346572abf8f629b37aff572571dcd84b3055b2504083032677fd",
+  "cases": [
+    {
+      "case": "saved",
+      "service": "Python",
+      "state": "passed"
+    },
+    {
+      "case": "saved",
+      "service": "Rust",
+      "state": "passed"
+    },
+    {
+      "case": "newer",
+      "service": "Python",
+      "state": "passed"
+    },
+    {
+      "case": "newer",
+      "service": "Rust",
+      "state": "passed"
+    },
+    {
+      "case": "removed",
+      "service": "Python",
+      "state": "passed"
+    },
+    {
+      "case": "removed",
+      "service": "Rust",
+      "state": "passed"
+    },
+    {
+      "case": "failed",
+      "service": "Python",
+      "state": "passed"
+    },
+    {
+      "case": "failed",
+      "service": "Rust",
+      "state": "passed"
+    }
+  ],
+  "coordinator": "7f11df2afc83e764e00fb41b38b109a8ea16040c8446dd86ee8e624049795fcb",
+  "exit": 0,
+  "fixtures": {
+    "rust_order_seen.mjs": "f0f2f772d4991d238d608962fed415dd6a8fcd8fb1c01eff6ab9558b38fe5ea0",
+    "rust_regression.py": "d1d50d6065a21b0b23b11753cdd482614d3a50180d5f2d1e0b4aa9e4eb207ddb",
+    "test_rust_order_seen.py": "e3bd5157c782178134d62e1f9b4e7906a91336bfaf09658c1765feb22a33621f"
+  },
+  "inventory": "100b6b2e1348b8da89b2a4f709374295dc417a88",
+  "log": "9857d8e4b1044b7056e75edf482463b66ab3a9a493622c875a111286a3aad7cb",
+  "matrixSource": [
+    "3a2f3794280eee2d3d4c6b61a3a6de79b136ee73",
+    "f37e089507e249f5744df10a104b04c001972ad5",
+    "80e314fe74db7cc01bb10a10208b0b78390c64c15f78c5c7a7e324766969ef34"
+  ],
+  "observations": [
+    [
+      "H020",
+      "python",
+      "checked",
+      200
+    ],
+    [
+      "H020",
+      "rust",
+      "checked",
+      200
+    ],
+    [
+      "H022",
+      "python",
+      "checked",
+      200
+    ],
+    [
+      "H022",
+      "rust",
+      "checked",
+      200
+    ],
+    [
+      "H027",
+      "python",
+      "checked",
+      200
+    ],
+    [
+      "H027",
+      "python",
+      "rejected",
+      401
+    ],
+    [
+      "H027",
+      "rust",
+      "checked",
+      200
+    ],
+    [
+      "H027",
+      "rust",
+      "rejected",
+      401
+    ],
+    [
+      "H030",
+      "python",
+      "checked",
+      201
+    ],
+    [
+      "H030",
+      "rust",
+      "checked",
+      201
+    ],
+    [
+      "H047",
+      "python",
+      "checked",
+      200
+    ],
+    [
+      "H047",
+      "rust",
+      "checked",
+      200
+    ],
+    [
+      "H052",
+      "python",
+      "checked",
+      200
+    ],
+    [
+      "H052",
+      "rust",
+      "checked",
+      200
+    ],
+    [
+      "H073",
+      "python",
+      "checked",
+      200
+    ],
+    [
+      "H073",
+      "python",
+      "rejected",
+      404
+    ],
+    [
+      "H073",
+      "rust",
+      "checked",
+      200
+    ],
+    [
+      "H073",
+      "rust",
+      "rejected",
+      404
+    ],
+    [
+      "H074",
+      "python",
+      "checked",
+      200
+    ],
+    [
+      "H074",
+      "rust",
+      "checked",
+      200
+    ],
+    [
+      "H078",
+      "python",
+      "checked",
+      200
+    ],
+    [
+      "H078",
+      "rust",
+      "checked",
+      200
+    ],
+    [
+      "H114",
+      "python",
+      "checked",
+      200
+    ],
+    [
+      "H114",
+      "rust",
+      "checked",
+      200
+    ]
+  ],
+  "pair": "D",
+  "pins": {
+    "feature/rust-rc-backend": "3a2f3794280eee2d3d4c6b61a3a6de79b136ee73",
+    "feature/rust-rc-frontend": "f37e089507e249f5744df10a104b04c001972ad5",
+    "feature/rust-rc-integration": "b61cdb9e22d56cda5c5b0e78fe1991b7f43ca560",
+    "main": "100b6b2e1348b8da89b2a4f709374295dc417a88"
+  },
+  "receipt": "fde89fc5552cf914b8c7985e2f1b486046abf78252f3fe2ca7330c935b346fb7",
+  "run": "20261231T234007Z-fb3f097fd18a4defbf8de988d2237bd4",
+  "runner": "d1d50d6065a21b0b23b11753cdd482614d3a50180d5f2d1e0b4aa9e4eb207ddb",
+  "suite": {
+    "capture": "02557c07c8739f31776a1a07dcae589070803754872df4c8f076e996a87190e8",
+    "exit": 0,
+    "log": "de78e9342ac0659c291e1c619fd881037e2db9b1289304ab3442f3f4ac9234b6",
+    "samples": 24,
+    "seconds": 89.3
+  },
+  "suites": [
+    "order_seen"
+  ],
+  "tool": "115769390d4dd5a5a4ee31195a8bfa9f2cc9dc888f674882887657fa8f1c84df",
+  "web": "17d7153e50059b60a00d3187e2586e6494323c221cfe859a5c880bb1eb416fb8"
+}

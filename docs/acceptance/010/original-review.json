@@ -1,0 +1,196 @@
+{
+  "devtool": {
+    "sha256": "ae5d17509367544061f9fee72266a2ba66e41a46b4a45afe963d9c92f6027595",
+    "version": "0.35.14"
+  },
+  "mainTree": "ddf1d66e0e5de9fb1dd985a735b16c25a7d3b292",
+  "matrices": {
+    "010": {
+      "batch": "98c1af6c168e4b39a98d1f5aa26a67f4",
+      "groups": {
+        "A": {
+          "binarySha256": "31c3f32dd639d819c1503aab195a193341b2b0136f08587d4882b24c5f94d2ba",
+          "engineering": {
+            "audit": {
+              "npm": "verified",
+              "pip-audit": "verified"
+            },
+            "backend": "verified",
+            "backendAuditRun": "20261230T031311Z-de20e5780af8490eb9c8c1eba50eecde",
+            "frontend": "verified",
+            "run": "20261230T031311Z-de20e5780af8490eb9c8c1eba50eecde",
+            "sha256": "a44a2895621d712453eff60f39e7313b07add0520d143c01377c7bb2e7fd1700"
+          },
+          "frontendSha256": "a60ffc8017a1ad46748dd5a148aaeb5f1fc199f2a018f75721d8fc52cf693b3a",
+          "run": "20261230T031232Z-95cd8fe4e1ba4dba8faff83deaa4eccc"
+        },
+        "B": {
+          "binarySha256": "9108372b0c3be3421fd38f3fc64a055d2df4444b13885362a4a3792f4cc330eb",
+          "engineering": {
+            "audit": {
+              "npm": "verified",
+              "pip-audit": "verified"
+            },
+            "backend": "not-run",
+            "backendAuditRun": "20261230T034359Z-7331e37a594f44f2b0b9973e0723a123",
+            "frontend": "failed",
+            "frontendExit": 1,
+            "run": "20261230T031316Z-a8ab2becf4e845c9abf1edbe41fa2966",
+            "separateBackend": "verified",
+            "separateRun": "20261230T034359Z-7331e37a594f44f2b0b9973e0723a123",
+            "sha256": "6c5276d038959b17d00e925fb84d30b05dde3b0cc457f58ffadf639a89e89c8a"
+          },
+          "frontendSha256": "8e5be44789a1faf53ab79810cad78cab7a8e124f1109246e5b90770ed80dc02e",
+          "run": "20261230T031505Z-3cd723676e9f4726945baf8c5933d893"
+        },
+        "C": {
+          "binarySha256": "4caaadbb7d3e5b0c9ae9c4f4c76c368f72801df97240cf98d0769f4892a877f5",
+          "engineering": {
+            "audit": {
+              "npm": "incomplete",
+              "python": "incomplete"
+            },
+            "backend": "incomplete",
+            "backendAuditExit": 2,
+            "backendAuditRun": "20261230T031317Z-70e3165d88f146f7929b5b54646dfd52",
+            "frontend": "verified",
+            "locks": {
+              "npm": "4ef7392044e768613e687427022c658b3706a6d12358720e3fc9c1341c38a42d",
+              "python": "ffcef309b365a3502fe9c91bd72bb2128ee026e2ea08caf4a211d6bc5e8f87ea",
+              "rust": "fd6dd270f6de1d8e53fe6f6ca615a104621f5a7e8fa9c2b97a4c0370866ad185"
+            },
+            "run": "20261230T031317Z-70e3165d88f146f7929b5b54646dfd52",
+            "sha256": "91b75e2558bdc8cd31a0e10223cec0d8385e4f031caaafe26d6151884acc134a"
+          },
+          "frontendSha256": "a60ffc8017a1ad46748dd5a148aaeb5f1fc199f2a018f75721d8fc52cf693b3a",
+          "run": "20261230T031750Z-1f826094186a44e39fe6ba6bbfaa2181"
+        },
+        "D": {
+          "binarySha256": "3f6352cd90c3d7861f7f423f2628ab044461df2cc303678086eb260e2b9489b6",
+          "engineering": {
+            "audit": {
+              "npm": "incomplete",
+              "python": "incomplete"
+            },
+            "backend": "incomplete",
+            "backendAuditExit": 2,
+            "backendAuditRun": "20261230T031319Z-9414fa33fbab43b5a0c4a5dc40fb5a09",
+            "frontend": "verified",
+            "locks": {
+              "npm": "b3a3a66c6fb7ebc66e94da8c53206f93501e657d2579002ac05a1eaf503488e7",
+              "python": "ffcef309b365a3502fe9c91bd72bb2128ee026e2ea08caf4a211d6bc5e8f87ea",
+              "rust": "fd6dd270f6de1d8e53fe6f6ca615a104621f5a7e8fa9c2b97a4c0370866ad185"
+            },
+            "run": "20261230T031319Z-9414fa33fbab43b5a0c4a5dc40fb5a09",
+            "sha256": "ebcc97ffdf352def950b85074d3a63967cfaa84f5745ccfbcf9fe09ee03afe32"
+          },
+          "frontendSha256": "8e5be44789a1faf53ab79810cad78cab7a8e124f1109246e5b90770ed80dc02e",
+          "run": "20261230T032213Z-59c0984499ec444fbcd3ec1b3c60e946"
+        }
+      },
+      "matches": {
+        "binarySha256": [],
+        "frontendSha256": [
+          "A",
+          "C"
+        ],
+        "serviceSha256": [
+          "A"
+        ],
+        "stagedFrontendSha256": []
+      },
+      "matrix": "40a0e693580caab9910849825763773f13ed8796a64a36ba8ce72dc17e76d535",
+      "versions": "72b8d871a5014eb0f224cf1868a3e009bc3688f88163606588b36ec9d53954e4"
+    }
+  },
+  "newBuild": true,
+  "originalRecordSha256": "782fef75825e654d67c7c2b707b2dcd489f28795e82383dd492a0ca3c21071eb",
+  "package": {
+    "archiveMembers": [
+      "README.md",
+      "SHA256SUMS",
+      "codex-rc",
+      "codex-rc.service",
+      "codex-rc.toml.example",
+      "evidence.json"
+    ],
+    "archiveSha256": "e8baf0a9999efc4f1a89ac3fc2cfedbd82f38dbcaaa8fa4f42ed3f4d2ff05ecc",
+    "archiveSize": 50158935,
+    "binarySha256": "61a672bedf9ebad32be044c441a88325242d1b5756f8ab4120099c0faa97e4e4",
+    "commit": "315a1e8b986f4692015035fe19a591ed0c86f46a",
+    "components": {
+      "code": 125,
+      "fonts": 19,
+      "native": 94,
+      "pythonModules": 1183,
+      "shared": 46
+    },
+    "dirty": false,
+    "files": 221,
+    "frontendSha256": "a60ffc8017a1ad46748dd5a148aaeb5f1fc199f2a018f75721d8fc52cf693b3a",
+    "image": "sha256:73d4dbfbeb93e5ddac3dfc0d0e3eebb5c961f9a1c02000da265c019569884b42",
+    "inventory": "8e183afa698445dcb9ee77e9e79dee7398394ae3dbbed4ce0dc3d4c19b04ca85",
+    "localSource": {
+      "files": 1158,
+      "sha256": "83dacd3f22218f0d4faeafd04134f3a85a78a460719487f2e7c54d9139212ec4"
+    },
+    "mode": "package",
+    "notices": {
+      "components": 122,
+      "missingTexts": [
+        "python/http_ece==1.2.1"
+      ],
+      "repositoryCopies": {
+        "python/http_ece==1.2.1": "7d71f48c474da1de82fbdaac7fea5a1eaa41e4ac998dd44fd2897812812138d9"
+      },
+      "requiresManualReview": true,
+      "sha256": "92b9bb184fe04babefb7bae66f72c06950478286e0161b8bed3bfb425391e700"
+    },
+    "packageTestsSha256": "49ee838a50c516f4b5e1a7f825608c3dcf71b7ba227d6a3063cd8ef865f614fc",
+    "portable": "ed9d2973e9beb23601c9db5466eab2d1995d8c4b5e5ad983bf97d17afa8bd348",
+    "previousBinarySha256": "6f0f5aa50cacf040412dd028a79af8655608f4787b35aea750c753c866f9dff0",
+    "previousCommit": "91a7096a5f8d24a3277621ad53b84c1f2bfaa533",
+    "profile": "config-origin-backend-origin-frontend",
+    "receipts": {
+      "backend": "5826a12738b4b6c28e6fb075c38922b6edf67f192982722780b848b1b5107741",
+      "contract": "e84bda30a8b4d163ff69f0812025bef244f119ee43b8e5c56afd2a1ed620a8d3",
+      "framework": "ceb8fe952ceb4d83c6582ae108e1910861d769b1d47d51537e76ecb3a42c6f94",
+      "frontend": "341a647a5d0522f71ab8af9c682d6cc6d7e04f84bb226d6371d01958ee5da3a5",
+      "integration": "275b461fc78ca874f5557f1f9f9993fdf40c98f20dbedaa3b6663e459d5b25ef"
+    },
+    "retained": 46,
+    "run": "20261230T032853Z-03f6ac164b4b4ac2a1ed1f207fbd5d1e",
+    "serviceSha256": "31c3f32dd639d819c1503aab195a193341b2b0136f08587d4882b24c5f94d2ba",
+    "skipped": 10,
+    "snapshot": "b5584140de0b9b106f05856e5ca0912bc60f4028a696d13af2b99470327b4f20",
+    "sources": {
+      "backend": {
+        "commit": "315a1e8b986f4692015035fe19a591ed0c86f46a",
+        "digest": "0e53003f2b27eb40f471317e3f6433ea04bce5dc04793e455d7cba5e38838582",
+        "path": "backend"
+      },
+      "frontend": {
+        "commit": "315a1e8b986f4692015035fe19a591ed0c86f46a",
+        "digest": "5b5cc3c1e2fe31b5afc2ea92edf0401eabd3325f16bdc7396f6c08a5b2f069d6",
+        "path": "frontend"
+      }
+    },
+    "stagedFrontendSha256": "f9322324b2e8fe599670285cd2354191a8ac20d063ef40a542e2838fd143f3b0",
+    "tests": 1011,
+    "verifiedPublicFiles": 351
+  },
+  "previousRecordSha256": "715cee4a34a2fa33ee9f3cf8f58ca0e8b37540ac7194d5ae4a93ca599b533c49",
+  "releaseApproved": false,
+  "releaseEvidenceOutstanding": [
+    "http_ece-upstream-module-match",
+    "manual-component-and-NOTICE-review",
+    "public-source-download",
+    "linux-release-workflow-and-platforms",
+    "tag-and-signed-release"
+  ],
+  "review": "independent-package",
+  "trialEvidenceOutstanding": [
+    "INT-018-C-D-trusted-audits",
+    "INT-056-B-FE13"
+  ]
+}

@@ -1,0 +1,44 @@
+{
+  "attempt": "0fdd2a07d4ee41f1bc06b2da6bce0207",
+  "batch": "9c1010a622fe47028f65f421caf1ce2a",
+  "exit": 0,
+  "fixture": "d2000a68345a58787b0017394a0fcd2771f06bc2cac229701d19f73aa61c8450",
+  "group": "B",
+  "log": "2a641b0da48e8cab40de42b20c284a72d58833850c9ebeb3951ba37d8ed1e3bb",
+  "pins": {
+    "feature/rust-rc-backend": "3a2f3794280eee2d3d4c6b61a3a6de79b136ee73",
+    "feature/rust-rc-frontend": "f37e089507e249f5744df10a104b04c001972ad5",
+    "feature/rust-rc-integration": "b61cdb9e22d56cda5c5b0e78fe1991b7f43ca560",
+    "main": "100b6b2e1348b8da89b2a4f709374295dc417a88"
+  },
+  "run": "20261231T233709Z-ba27142b520e453f843c97244c093ec5",
+  "runner": "273666142ae301dd3f448fce2e119deeefe9dfb5ba3bf5236aeb56db6dc58b9e",
+  "tests": [
+    "W20-057/059/064\u2013067 \u00b7 interrupted H064 body with body",
+    "W20-057/059/064\u2013067 \u00b7 interrupted H064 body with disconnected",
+    "W20-057/059/064\u2013067 \u00b7 interrupted H064 body with explicit",
+    "W20-057/059/064\u2013067 \u00b7 interrupted H064 body with same device rebound",
+    "W20-057/059/064\u2013067 \u00b7 interrupted H064 body with epoch retired",
+    "W20-057/059/064\u2013067 \u00b7 interrupted H064 body with 401",
+    "W20-057/059/064\u2013067 \u00b7 interrupted H064 body with 403",
+    "INT-060 \u00b7 H064 late body success after cancel",
+    "INT-060 \u00b7 H064 late body failure after cancel",
+    "INT-060 \u00b7 H064 late body success after device",
+    "INT-060 \u00b7 H064 late body failure after device",
+    "INT-060 \u00b7 H064 late body success after account",
+    "INT-060 \u00b7 H064 late body failure after account",
+    "INT-060 \u00b7 H064 late body success after epoch",
+    "INT-060 \u00b7 H064 late body failure after epoch",
+    "INT-060 \u00b7 H064 late body success after disconnect",
+    "INT-060 \u00b7 H064 late body failure after disconnect",
+    "INT-060 \u00b7 loss before headers and WSS disconnect keep the original H064 start time"
+  ],
+  "totals": {
+    "cancelled": 0,
+    "fail": 0,
+    "pass": 18,
+    "skipped": 0,
+    "tests": 18,
+    "todo": 0
+  }
+}

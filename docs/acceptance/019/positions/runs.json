@@ -1,0 +1,55 @@
+{
+  "attempts": {
+    "position-point": {
+      "attempt": "20e04d46049b4a85a2eb6c8dcd3ce9be",
+      "batch": "ff23fea8d6d2488abcb3e72a2455af0f",
+      "count": 4,
+      "journal": "b157b4f2aec0e6b45e7f4f0f948f6594edec0de38620122e30fc61548dffa005",
+      "source": "64faddf0f3f9e6c63c7e9a1f40da2afe87a83cc34589030fb5a6624b08cd8c47",
+      "state": "failed",
+      "tools": {
+        "paired.py": "967eb7b86073328301f3bdb4101f3b7864374176bb88db7a77ac92252b094b21",
+        "replay.py": "df77778283606c8a70b67697c6a9c6d4f6b5438485a8c3dc75a416e516e09211",
+        "replay_refresh.py": "94d0ba57c1618e44b68e0170e31679cdb5edce37c4c3d97bae649275bd5b265f",
+        "replay_trace.mjs": "122cccd592964ea26b68001a6de1034af9735f46680ba4fe4a81e59c6edf0c4e",
+        "replay_trace.py": "36f72fe633cb2497fa3338f998e7d7f0faab8daa1ffef26e50bf2f78dba98406",
+        "rollup.py": "ac9c115035cb64a30059086e2ad86740a3cdf3f51e1d587d5516105cad8eb575"
+      }
+    },
+    "position-sync": {
+      "attempt": "6071cf5897094fe583e9dc379498cebf",
+      "batch": "ff23fea8d6d2488abcb3e72a2455af0f",
+      "count": 4,
+      "journal": "d549ed8c4e144af453695db2e8f02c46afa53fd1878140d5212339ec0dd1d592",
+      "source": "b64a0b004337a8e5a063bbc0ae3d279316e95c7de563283b28e9b4bc20715f55",
+      "state": "finished",
+      "tools": {
+        "paired.py": "967eb7b86073328301f3bdb4101f3b7864374176bb88db7a77ac92252b094b21",
+        "replay.py": "df77778283606c8a70b67697c6a9c6d4f6b5438485a8c3dc75a416e516e09211",
+        "replay_refresh.py": "94d0ba57c1618e44b68e0170e31679cdb5edce37c4c3d97bae649275bd5b265f",
+        "replay_trace.mjs": "122cccd592964ea26b68001a6de1034af9735f46680ba4fe4a81e59c6edf0c4e",
+        "replay_trace.py": "36f72fe633cb2497fa3338f998e7d7f0faab8daa1ffef26e50bf2f78dba98406",
+        "rollup.py": "ac9c115035cb64a30059086e2ad86740a3cdf3f51e1d587d5516105cad8eb575"
+      }
+    }
+  },
+  "batch": "ff23fea8d6d2488abcb3e72a2455af0f",
+  "groups": {
+    "A": {
+      "binarySha256": "50a7e36946989527beb813b768907f714469b3b7477819f95ec49f656f9bc223",
+      "frontendSha256": "e4bcd10e915f61e22f54d880be5cae090b69b7f921191fe61ebe44aca536c139",
+      "run": "20261231T184349Z-06629b5002e94f61a9e03e39faf49036"
+    },
+    "C": {
+      "binarySha256": "5b6be138faf786cd502d7264513cbe1152ad417982ab806c74dda877c0b32345",
+      "frontendSha256": "e4bcd10e915f61e22f54d880be5cae090b69b7f921191fe61ebe44aca536c139",
+      "run": "20261231T184929Z-e8b5c5682e944deaa5ebbfdbd98863a7"
+    }
+  },
+  "pins": {
+    "feature/rust-rc-backend": "b00e167afdefe6ac8872d276bbf262981dcf5495",
+    "feature/rust-rc-frontend": "9e2d8e9ebec4aef3cee8b0ac226d046c4efa86be",
+    "feature/rust-rc-integration": "9a846d1a6a932b48ce7df7544fca30d7b62d404d",
+    "main": "100b6b2e1348b8da89b2a4f709374295dc417a88"
+  }
+}

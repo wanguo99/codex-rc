@@ -1,0 +1,459 @@
+[
+  {
+    "batch": "98c1af6c168e4b39a98d1f5aa26a67f4",
+    "case": "late",
+    "complete": 2,
+    "exit": 0,
+    "group": "D",
+    "index": 1,
+    "initial": "5e4368553ff77977fbff076a8a4c315c371b372055027c651675bdfcb991dcd9",
+    "log": "061df0212460fd44ad79d6d170ed8b690711e1492f18fd73edf36de34cbb5990",
+    "mode": "timing",
+    "original": "238bfc10ab8b72a3aa0b8126341ede847bebd86f968f03498343b251f7573060",
+    "probe": "114e3ae21f576fe4f0187ae007360122208efeaf93b13d20f948cd1cb610f129",
+    "repeat": "fcf3661c78732ee7b4cae3d1f98521d91161ca0bc27fac99545f145f794d6ff3",
+    "run": "20261230T032213Z-59c0984499ec444fbcd3ec1b3c60e946",
+    "sequence": "f0745d629688d8b6dd71ea3958cf80a81a69843b5c5c70f52fa3f567e2d728bb"
+  },
+  {
+    "batch": "98c1af6c168e4b39a98d1f5aa26a67f4",
+    "case": "late",
+    "complete": 1,
+    "counts": {
+      "failed": 0,
+      "fulfilled": 1,
+      "response": 0,
+      "timeout": 1
+    },
+    "exit": 1,
+    "group": "D",
+    "index": 2,
+    "initial": "5e4368553ff77977fbff076a8a4c315c371b372055027c651675bdfcb991dcd9",
+    "log": "a7787537ef16f7ee369f8de46162edc94d6e3500f2e885d47e7f7bc5a8fc3f14",
+    "mode": "timing",
+    "original": "238bfc10ab8b72a3aa0b8126341ede847bebd86f968f03498343b251f7573060",
+    "probe": "114e3ae21f576fe4f0187ae007360122208efeaf93b13d20f948cd1cb610f129",
+    "repeat": "fcf3661c78732ee7b4cae3d1f98521d91161ca0bc27fac99545f145f794d6ff3",
+    "run": "20261230T032213Z-59c0984499ec444fbcd3ec1b3c60e946",
+    "sequence": "18931c68802010ac889d991de04488ebd99bdea449246c4a298dab095f1252cf",
+    "step": "late switch"
+  },
+  {
+    "batch": "98c1af6c168e4b39a98d1f5aa26a67f4",
+    "case": "chat_controls",
+    "complete": 2,
+    "counts": {
+      "cancel": 0,
+      "end": 1,
+      "menus": 1,
+      "move": 6,
+      "plans": 1,
+      "start": 1,
+      "swipe": 0
+    },
+    "exit": 1,
+    "group": "D",
+    "index": 1,
+    "initial": "2d55207309fb3b6c9273f5ce60b4c13d4206850d2abaf13f36c1e731750be64a",
+    "log": "adfd48d67958df7ebb843b01656aeb288c74ad01cb648ab4fd2ff4100c80b828",
+    "mode": "timing",
+    "original": "d5dcdf59145ef487bc25df8130ab37fdfb6baf315174bb456ad9dc48c25c986d",
+    "probe": "56ed9e6cc984e2cfbd79ab389e0c75ad12741d1a61181192f80aaf30e963896f",
+    "repeat": "d5516f9577b1a84d774cbb31097809cc19f27905aa1e73b453ac410a026a463c",
+    "run": "20261230T032213Z-59c0984499ec444fbcd3ec1b3c60e946",
+    "sequence": "ee335091b1acfeffa80237e56b2bb208664401f1958bcb23f1a5ff7310feab8f",
+    "step": "menu to plan and back to the same menu"
+  },
+  {
+    "batch": "98c1af6c168e4b39a98d1f5aa26a67f4",
+    "case": "chat_controls",
+    "complete": 0,
+    "counts": {
+      "cancel": 0,
+      "end": 1,
+      "menus": 0,
+      "move": 6,
+      "plans": 1,
+      "start": 1,
+      "swipe": 0
+    },
+    "exit": 1,
+    "group": "D",
+    "index": 2,
+    "initial": "2d55207309fb3b6c9273f5ce60b4c13d4206850d2abaf13f36c1e731750be64a",
+    "log": "583c9bf67452fe0416f04052f37ddbdf0effeeb0efa0574cc0c1fa5ed0a25767",
+    "mode": "timing",
+    "original": "d5dcdf59145ef487bc25df8130ab37fdfb6baf315174bb456ad9dc48c25c986d",
+    "probe": "56ed9e6cc984e2cfbd79ab389e0c75ad12741d1a61181192f80aaf30e963896f",
+    "repeat": "d5516f9577b1a84d774cbb31097809cc19f27905aa1e73b453ac410a026a463c",
+    "run": "20261230T032213Z-59c0984499ec444fbcd3ec1b3c60e946",
+    "sequence": "16c8bb711d914da54adec011529623489c2a126a3d4535631492663bc6b3cf11",
+    "step": "default swipe to plan and back"
+  },
+  {
+    "batch": "98c1af6c168e4b39a98d1f5aa26a67f4",
+    "case": "chat_controls",
+    "complete": 4,
+    "exit": 0,
+    "group": "D",
+    "index": 3,
+    "initial": "2d55207309fb3b6c9273f5ce60b4c13d4206850d2abaf13f36c1e731750be64a",
+    "log": "14a31e6779cff67f2c84c9e6623a35ef8fa83b43a08e679fd97e70207182555a",
+    "mode": "hit",
+    "original": "d5dcdf59145ef487bc25df8130ab37fdfb6baf315174bb456ad9dc48c25c986d",
+    "probe": "31f6276f446b3c8f8f297d1e4c88901ef6974116ad2de6013f8cd4a63d420f6c",
+    "repeat": "d5516f9577b1a84d774cbb31097809cc19f27905aa1e73b453ac410a026a463c",
+    "run": "20261230T032213Z-59c0984499ec444fbcd3ec1b3c60e946",
+    "sequence": "756d4423e1549bac0f6ba2a42684e04716f007b244026a015dfcf20e1455a97a"
+  },
+  {
+    "batch": "98c1af6c168e4b39a98d1f5aa26a67f4",
+    "case": "chat_controls",
+    "complete": 0,
+    "counts": {
+      "body": 1,
+      "cancel": 0,
+      "control": 1,
+      "edge": 0,
+      "end": 1,
+      "header": 0,
+      "heading": 0,
+      "menus": 0,
+      "move": 6,
+      "overflow": 0,
+      "plans": 1,
+      "selected": 0,
+      "start": 1,
+      "swipe": 0,
+      "touches": 1
+    },
+    "exit": 1,
+    "group": "D",
+    "index": 4,
+    "initial": "2d55207309fb3b6c9273f5ce60b4c13d4206850d2abaf13f36c1e731750be64a",
+    "log": "ef8a4f89a2b4e682d9415ea54c1c44a3ca056f5020ed897d6dd558f7fbee0aa6",
+    "mode": "body",
+    "original": "d5dcdf59145ef487bc25df8130ab37fdfb6baf315174bb456ad9dc48c25c986d",
+    "probe": "206eece7e8094ed5dc41cdab41785f680f3610e59958f64e4e2865e626a89da4",
+    "repeat": "d5516f9577b1a84d774cbb31097809cc19f27905aa1e73b453ac410a026a463c",
+    "run": "20261230T032213Z-59c0984499ec444fbcd3ec1b3c60e946",
+    "sequence": "72f7b1eb19b2913ebad9b5b602fb1279b852774b9b49acbc3e8f7ce62e4d2d7f",
+    "step": "default swipe to plan and back"
+  },
+  {
+    "batch": "98c1af6c168e4b39a98d1f5aa26a67f4",
+    "case": "chat_controls",
+    "complete": 4,
+    "exit": 0,
+    "group": "D",
+    "index": 5,
+    "initial": "2d55207309fb3b6c9273f5ce60b4c13d4206850d2abaf13f36c1e731750be64a",
+    "log": "14a31e6779cff67f2c84c9e6623a35ef8fa83b43a08e679fd97e70207182555a",
+    "mode": "clear",
+    "original": "d5dcdf59145ef487bc25df8130ab37fdfb6baf315174bb456ad9dc48c25c986d",
+    "probe": "8cf7e4733cf5adf0a140285373110f7381beb8f2b3dae3facf4ce7cee0637af7",
+    "repeat": "d5516f9577b1a84d774cbb31097809cc19f27905aa1e73b453ac410a026a463c",
+    "run": "20261230T032213Z-59c0984499ec444fbcd3ec1b3c60e946",
+    "sequence": "c8a5a389b20cd0c193cfab069b8f2160f30039a8bb418edcb03892ccf5465046"
+  },
+  {
+    "batch": "98c1af6c168e4b39a98d1f5aa26a67f4",
+    "case": "chat_controls",
+    "complete": 4,
+    "exit": 0,
+    "group": "D",
+    "index": 6,
+    "initial": "2d55207309fb3b6c9273f5ce60b4c13d4206850d2abaf13f36c1e731750be64a",
+    "log": "14a31e6779cff67f2c84c9e6623a35ef8fa83b43a08e679fd97e70207182555a",
+    "mode": "stable",
+    "original": "d5dcdf59145ef487bc25df8130ab37fdfb6baf315174bb456ad9dc48c25c986d",
+    "probe": "c079a9b9cf40eb1b786be4334658ed87ac9e15a2810610354a1e20e06ea21f33",
+    "repeat": "d5516f9577b1a84d774cbb31097809cc19f27905aa1e73b453ac410a026a463c",
+    "run": "20261230T032213Z-59c0984499ec444fbcd3ec1b3c60e946",
+    "sequence": "808b36ce5486e1f7401a858285a1e14d9de3a7285cd732bd9573654d989fd603"
+  },
+  {
+    "batch": "98c1af6c168e4b39a98d1f5aa26a67f4",
+    "boundaries": [
+      [
+        {
+          "completed": 2,
+          "counters": [],
+          "mode": "recent",
+          "total": 0,
+          "writes": 0
+        },
+        {
+          "completed": 2,
+          "counters": [],
+          "mode": "manual",
+          "total": 0,
+          "writes": 0
+        }
+      ],
+      [
+        {
+          "completed": 2,
+          "counters": [],
+          "mode": "recent",
+          "total": 0,
+          "writes": 0
+        },
+        {
+          "completed": 2,
+          "counters": [],
+          "mode": "manual",
+          "total": 0,
+          "writes": 0
+        }
+      ],
+      [
+        {
+          "completed": 2,
+          "counters": [],
+          "mode": "recent",
+          "total": 0,
+          "writes": 0
+        },
+        {
+          "completed": 2,
+          "counters": [],
+          "mode": "manual",
+          "total": 0,
+          "writes": 0
+        }
+      ],
+      [
+        {
+          "completed": 2,
+          "counters": [],
+          "mode": "recent",
+          "total": 0,
+          "writes": 0
+        },
+        {
+          "completed": 2,
+          "counters": [],
+          "mode": "manual",
+          "total": 0,
+          "writes": 0
+        }
+      ]
+    ],
+    "case": "order_keys",
+    "complete": 4,
+    "exit": 0,
+    "group": "D",
+    "index": 1,
+    "initial": "47bdcf6582413d587960568aca30024a08877692a81d25575694f3de1ce86ed5",
+    "lastStarted": null,
+    "log": "6886af21a8a7e14ad488894bebdcbfbaab4e2de0710c50cdb9a158f2ebee8ba6",
+    "mode": "edge",
+    "original": "671773db0199cad490c3e158fac109c201a78d7a488cf428fb2869be68face6c",
+    "originalAttempts": [
+      {
+        "complete": 0,
+        "exit": 1,
+        "key": "ArrowDown",
+        "lastStarted": "Python cross",
+        "methods": [
+          "GET"
+        ]
+      },
+      {
+        "complete": 4,
+        "exit": 0,
+        "lastStarted": null
+      }
+    ],
+    "probe": "68385b68d7ec79a0966486d392c457d8029445590c79bfca0f90814bef8ac3ed",
+    "repeat": "90ab9bd88dde372de6abdb6bdaa10a4a16708941f2a2aa0b367cb39196dea606",
+    "run": "20261230T032213Z-59c0984499ec444fbcd3ec1b3c60e946",
+    "sequence": "56530ae2aa0e07519c0cabdcbb8d0d568a3b3e4f4c44163564b00f2aa36b222d"
+  },
+  {
+    "batch": "98c1af6c168e4b39a98d1f5aa26a67f4",
+    "boundaries": [
+      [
+        {
+          "completed": 2,
+          "counters": [],
+          "mode": "recent",
+          "total": 0,
+          "writes": 0
+        },
+        {
+          "completed": 2,
+          "counters": [],
+          "mode": "manual",
+          "total": 0,
+          "writes": 0
+        }
+      ],
+      [
+        {
+          "completed": 2,
+          "counters": [],
+          "mode": "recent",
+          "total": 0,
+          "writes": 0
+        },
+        {
+          "completed": 2,
+          "counters": [],
+          "mode": "manual",
+          "total": 0,
+          "writes": 0
+        }
+      ],
+      [
+        {
+          "completed": 2,
+          "counters": [],
+          "mode": "recent",
+          "total": 0,
+          "writes": 0
+        },
+        {
+          "completed": 2,
+          "counters": [],
+          "mode": "manual",
+          "total": 0,
+          "writes": 0
+        }
+      ],
+      [
+        {
+          "completed": 2,
+          "counters": [],
+          "mode": "recent",
+          "total": 0,
+          "writes": 0
+        },
+        {
+          "completed": 2,
+          "counters": [],
+          "mode": "manual",
+          "total": 0,
+          "writes": 0
+        }
+      ]
+    ],
+    "case": "order_keys",
+    "complete": 4,
+    "exit": 0,
+    "group": "D",
+    "index": 2,
+    "initial": "47bdcf6582413d587960568aca30024a08877692a81d25575694f3de1ce86ed5",
+    "lastStarted": null,
+    "log": "6886af21a8a7e14ad488894bebdcbfbaab4e2de0710c50cdb9a158f2ebee8ba6",
+    "mode": "edge",
+    "original": "671773db0199cad490c3e158fac109c201a78d7a488cf428fb2869be68face6c",
+    "originalAttempts": [
+      {
+        "complete": 0,
+        "exit": 1,
+        "key": "ArrowDown",
+        "lastStarted": "Python cross",
+        "methods": [
+          "GET"
+        ]
+      },
+      {
+        "complete": 4,
+        "exit": 0,
+        "lastStarted": null
+      }
+    ],
+    "probe": "68385b68d7ec79a0966486d392c457d8029445590c79bfca0f90814bef8ac3ed",
+    "repeat": "90ab9bd88dde372de6abdb6bdaa10a4a16708941f2a2aa0b367cb39196dea606",
+    "run": "20261230T032213Z-59c0984499ec444fbcd3ec1b3c60e946",
+    "sequence": "562b4930f311c1fa48565c4a9519ce3f857049994155c9c6cec426588544c23a"
+  },
+  {
+    "batch": "98c1af6c168e4b39a98d1f5aa26a67f4",
+    "case": "target_browser",
+    "complete": 2,
+    "exit": 0,
+    "group": "D",
+    "index": 1,
+    "initial": "2c6ff02056768c6db439d8ad7c15ed2bc793eba69b6fc50b352fb821580683a3",
+    "log": "b4ab011379886fdd44485914c70d30699e42712aa1f28f6b662695ef7fec6e9e",
+    "mode": "rename",
+    "original": "91ca7192b6de7e40e245ccfd7bf0c0dd8ab2f4dc6cd64be1dca94a8c3f5af643",
+    "originalAttempts": [
+      {
+        "complete": 1,
+        "exit": 1,
+        "step": "rename"
+      },
+      {
+        "complete": 2,
+        "exit": 0
+      }
+    ],
+    "probe": "4bee5a4bd358eec2169e201303a16f5963228eba8fdc9b91a78be91b749d9762",
+    "rename": [
+      {
+        "atRename": 0,
+        "error": "none",
+        "patch": 200,
+        "read": 200,
+        "step": 11
+      },
+      {
+        "atRename": 0,
+        "error": "none",
+        "patch": 200,
+        "read": 200,
+        "step": 11
+      }
+    ],
+    "repeat": "aac8c873409d1bf03dd0da72b3b3866c4ac9701bfe32bc1caf1b43ea8e06fe6a",
+    "run": "20261230T032213Z-59c0984499ec444fbcd3ec1b3c60e946",
+    "sequence": "55d5c54fea296bc7034412e6b03a8b87784f2f37f8e3e5201209ab20f493cfa4"
+  },
+  {
+    "batch": "98c1af6c168e4b39a98d1f5aa26a67f4",
+    "case": "target_browser",
+    "complete": 2,
+    "exit": 0,
+    "group": "D",
+    "index": 2,
+    "initial": "2c6ff02056768c6db439d8ad7c15ed2bc793eba69b6fc50b352fb821580683a3",
+    "log": "b4ab011379886fdd44485914c70d30699e42712aa1f28f6b662695ef7fec6e9e",
+    "mode": "rename",
+    "original": "91ca7192b6de7e40e245ccfd7bf0c0dd8ab2f4dc6cd64be1dca94a8c3f5af643",
+    "originalAttempts": [
+      {
+        "complete": 1,
+        "exit": 1,
+        "step": "rename"
+      },
+      {
+        "complete": 2,
+        "exit": 0
+      }
+    ],
+    "probe": "4bee5a4bd358eec2169e201303a16f5963228eba8fdc9b91a78be91b749d9762",
+    "rename": [
+      {
+        "atRename": 0,
+        "error": "none",
+        "patch": 200,
+        "read": 200,
+        "step": 11
+      },
+      {
+        "atRename": 0,
+        "error": "none",
+        "patch": 200,
+        "read": 200,
+        "step": 11
+      }
+    ],
+    "repeat": "aac8c873409d1bf03dd0da72b3b3866c4ac9701bfe32bc1caf1b43ea8e06fe6a",
+    "run": "20261230T032213Z-59c0984499ec444fbcd3ec1b3c60e946",
+    "sequence": "f4938b05c46b14d17d1caaba0a2cb2c43d5736966f61ebaae0ba7bc5fcb538ce"
+  }
+]

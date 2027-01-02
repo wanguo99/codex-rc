@@ -1,0 +1,162 @@
+{
+  "attempt": "c5e08daf480d42d582021b5c982f2a2d",
+  "batch": "9c1010a622fe47028f65f421caf1ce2a",
+  "fixtures": {
+    "connection_pair.mjs": "3e3986b90b81b342989084cfcb5c32644a3f2882f1a5d578b02b5397a33c33e9",
+    "connection_pair.py": "edbd9b490238ea6c27b590dc4989368209ae137651b5b3423754f524227f110c",
+    "registry_fixture.mjs": "f51c8f48691c3fce72f4ac4469ed352693cc804c9317b1a6f6b3615b746b84e6",
+    "runtime_pair.py": "edc0df5314638dfe35a6ea716ec518ca48f69d3b1694712ddf3b1352795ff39e",
+    "ssh_detail.mjs": "65e17e5b3c9cd81234a378d50cdf752ef00f8f64089f8fc7c4b750f1d12f335c",
+    "ssh_forms_pair.mjs": "0b03e97be18270bafad4eb6a1cd352cd7af13ed80c513ba41b120eb297dc8866"
+  },
+  "groups": {
+    "B": {
+      "binarySha256": "eb8e763b4146e58b1ad2a1574fe9ab27caa271afdac7a489d5abb204e26c91d0",
+      "frontendSha256": "17d7153e50059b60a00d3187e2586e6494323c221cfe859a5c880bb1eb416fb8",
+      "run": "20261231T233709Z-ba27142b520e453f843c97244c093ec5"
+    }
+  },
+  "log": "63c05635b39eb4d768adeedbd1e0ebca7eddf9f05d863e519329f8c27126cfcf",
+  "metadata": "47a74eda1a12f1d8f0d44a8a13dc1934785f5e0095691962f6858ab7c16591cc",
+  "observed": null,
+  "reader": "328656100eeadeaa5798ae14a9fa12c712ee31b01f7fe4d8d3b52d150ca728ef",
+  "rows": [
+    {
+      "assets": true,
+      "attempt": "c5e08daf480d42d582021b5c982f2a2d",
+      "browser": "158.0.8127.18",
+      "case": "details",
+      "checks": [
+        "FE3.owner",
+        "W06-024",
+        "W06-001",
+        "W06-010",
+        "W06-021",
+        "W06-018",
+        "W06-036",
+        "W06-043",
+        "W06-056",
+        "W06-057",
+        "W06-058",
+        "W06-083",
+        "W06-084",
+        "W06-085",
+        "W06-083",
+        "W06-037",
+        "W06-028",
+        "W06-029",
+        "W06-028",
+        "W06-034",
+        "W06-086",
+        "W06-025",
+        "FE3.account.scope"
+      ],
+      "engine": "chromium",
+      "errors": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "exit": 0,
+      "group": "B",
+      "native": {
+        "auth": 2,
+        "targets": 1,
+        "verified": 1
+      },
+      "output": "268e2b6a9aa277908612136095d95ee198f366ce8651b39b785a04f0eb58ffe0",
+      "phase": "browser",
+      "state": "passed",
+      "view": "desktop"
+    },
+    {
+      "assets": true,
+      "attempt": "c5e08daf480d42d582021b5c982f2a2d",
+      "browser": "158.0.8127.18",
+      "case": "details",
+      "checks": [
+        "FE3.owner",
+        "W06-024",
+        "W06-003",
+        "W06-127",
+        "W06-021",
+        "W06-018",
+        "W06-141",
+        "W06-043",
+        "W06-056",
+        "W06-143",
+        "W06-144",
+        "W06-083",
+        "W06-084",
+        "W06-085",
+        "W06-083",
+        "W06-145",
+        "W06-136",
+        "W06-137",
+        "W06-136",
+        "W06-139",
+        "W06-086",
+        "W06-140",
+        "FE3.account.scope"
+      ],
+      "engine": "chromium",
+      "errors": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "exit": 0,
+      "group": "B",
+      "native": {
+        "auth": 2,
+        "targets": 1,
+        "verified": 1
+      },
+      "output": "924bfb3c7e8736e596749200809e8964c049e97da22bb10fca85c416c9815f6b",
+      "phase": "browser",
+      "state": "passed",
+      "view": "touch"
+    },
+    {
+      "assets": true,
+      "attempt": "c5e08daf480d42d582021b5c982f2a2d",
+      "browser": "158.0.8127.18",
+      "case": "forms",
+      "checks": [
+        "W06-004",
+        "W06-087",
+        "W06-099",
+        "W06-044",
+        "W06-087",
+        "W06-100",
+        "W06-044",
+        "W06-087",
+        "W06-101",
+        "W06-044",
+        "FE3.account.scope",
+        "W06-173",
+        "W06-087",
+        "W06-103",
+        "W06-044",
+        "W06-087",
+        "W06-104",
+        "W06-044",
+        "W06-087",
+        "W06-105",
+        "W06-044",
+        "FE3.account.scope"
+      ],
+      "engine": "chromium",
+      "errors": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "exit": 0,
+      "group": "B",
+      "native": {
+        "targets": 3,
+        "verified": 1
+      },
+      "output": "b326a8bb448d40be63d18647713365a2c0b371239c9dfe60c6e597c0fb71bf56",
+      "phase": "browser",
+      "state": "passed",
+      "view": "both"
+    }
+  ],
+  "selector": "13fe68006ddb8923ad955e854c241afcaa6ca5cc63eb986149eb642ec8c415bf",
+  "tools": {
+    "restart_018.py": "3d54cae9f5e69004b3b8e00f0d5a37b343cf98da98e09c8673136133c2898810",
+    "restart_018_pair.mjs": "c53ce791670b9a196a9d6680cff3d41f09db2721cd0eeb78b70c76ba487a31e6",
+    "restart_018_probe.py": "fb4c62670dd02b78b9bff319b40444d929686edd6a3366f43fb88cc434c48c6c",
+    "rollback_probe.py": "f71aad1626cf9f26ada189c3999b0dd579fae6cf6e7248697cb99cca23265c5e"
+  }
+}

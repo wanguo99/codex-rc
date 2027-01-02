@@ -1,0 +1,608 @@
+阶段	节点	任务	核对入口
+1	IT001	账号与仓库根目录	../progress/integration-recheck.md
+1	IT002	开发规范与联调约束	../progress/integration-recheck.md
+1	IT003	远端 SSH 访问	../progress/integration-recheck.md
+1	IT004	分支 HEAD 上游	../progress/integration-recheck.md
+1	IT005	暂存与未跟踪文件	../progress/integration-recheck.md
+1	IT006	各分支未推送提交	../progress/integration-recheck.md
+1	IT007	暂存栈工作树及中断操作	../progress/integration-recheck.md
+1	IT008	抓取并清除失效远端引用	../progress/integration-recheck.md
+1	IT009	本地远端映射	../progress/integration-recheck.md
+1	IT010	已合并与废弃分支	../progress/integration-recheck.md
+1	IT011	安全清理废弃分支	../progress/integration-recheck.md
+1	IT012	历史临时分支与工作树	../progress/integration-recheck.md
+1	IT013	清理失效工作树引用	../progress/integration-recheck.md
+1	IT014	构建与装配目录	../progress/integration-recheck.md
+1	IT015	语言工具缓存	../progress/integration-recheck.md
+1	IT016	浏览器缓存与运行目录	../progress/integration-recheck.md
+1	IT017	测试库服务和日志	../progress/integration-recheck.md
+1	IT018	区分证据与临时文件	../progress/integration-recheck.md
+1	IT019	清理无用临时文件	../progress/integration-recheck.md
+1	IT020	磁盘占用对比	../progress/integration-recheck.md
+1	IT021	确认切至联调分支	../progress/integration-recheck.md
+1	IT022	联调远端差异	../progress/integration-recheck.md
+1	IT023	联调分支快进更新	../progress/integration-recheck.md
+1	IT024	更新后状态	../progress/integration-recheck.md
+1	IT025	主线提交	../progress/integration-recheck.md
+1	IT026	新版前端提交	../progress/integration-recheck.md
+1	IT027	Rust 提交	../progress/integration-recheck.md
+1	IT028	四分支祖先关系	../progress/integration-recheck.md
+1	IT029	未同步主线提交	../progress/integration-recheck.md
+1	IT030	基线与清理报告	../progress/integration-recheck.md
+1	IT031	原计划与目标	../issues/review.tsv
+1	IT032	历史阶段交接	../issues/review.tsv
+1	IT033	各批输入及产物	../issues/review.tsv
+1	IT034	INT-017 固定候选	../issues/review.tsv
+1	IT035	INT-017 原始台账	../issues/review.tsv
+1	IT036	未销号清单	../issues/review.tsv
+1	IT037	16 项决策	../issues/review.tsv
+1	IT038	A 记录	../issues/review.tsv
+1	IT039	B 记录	../issues/review.tsv
+1	IT040	C 记录	../issues/review.tsv
+1	IT041	D 记录	../issues/review.tsv
+1	IT042	迁移回退记录	../issues/review.tsv
+1	IT043	HTTP 对照	../issues/review.tsv
+1	IT044	WSS 对照	../issues/review.tsv
+1	IT045	交互覆盖	../issues/review.tsv
+1	IT046	首败与复测	../issues/review.tsv
+1	IT047	7 项关闭依据	../issues/review.tsv
+1	IT048	4 项 P0	../issues/review.tsv
+1	IT049	12 项 P1	../issues/review.tsv
+1	IT050	48 项 P2	../issues/review.tsv
+1	IT051	联调归属	../issues/review.tsv
+1	IT052	产品分支归属	../issues/review.tsv
+1	IT053	重号与遗漏	../issues/review.tsv
+1	IT054	结论证据一致性	../issues/review.tsv
+1	IT055	新复验台账	../issues/review.tsv
+1	IT056	模块职责	../../integration/README.md
+1	IT057	入口调用	../../integration/README.md
+1	IT058	批次参数	../../integration/README.md
+1	IT059	源码装配	../../integration/README.md
+1	IT060	Python 启动	../../integration/README.md
+1	IT061	Rust 启动	../../integration/README.md
+1	IT062	原版资源	../../integration/README.md
+1	IT063	新版资源	../../integration/README.md
+1	IT064	四组构建隔离	../../integration/README.md
+1	IT065	正式框架一致性	../../integration/README.md
+1	IT066	重复构建入口	../../integration/README.md
+1	IT067	旧框架残留	../../integration/README.md
+1	IT068	流程绕行	../../integration/README.md
+1	IT069	提交校验	../../integration/README.md
+1	IT070	构建摘要	../../integration/README.md
+1	IT071	重复助手	../../integration/README.md
+1	IT072	大脚本职责	../../integration/README.md
+1	IT073	临时测试残留	../../integration/README.md
+1	IT074	旧 HTTP	../../integration/README.md
+1	IT075	旧 WSS	../../integration/README.md
+1	IT076	旧字段和页面	../../integration/README.md
+1	IT077	重复产品定义	../../integration/README.md
+1	IT078	内部结构依赖	../../integration/README.md
+1	IT079	脆弱选择器	../../integration/README.md
+1	IT080	固定等待	../../integration/README.md
+1	IT081	统一超时	../../integration/README.md
+1	IT082	静默异常	../../integration/README.md
+1	IT083	失败返回成功	../../integration/README.md
+1	IT084	部分失败判定	../../integration/README.md
+1	IT085	废弃入口与依赖	../../integration/README.md
+1	IT086	兼容代码影响	../../integration/README.md
+1	IT087	精简框架	../../integration/README.md
+1	IT088	清理重复实现	../../integration/README.md
+1	IT089	等价性复核	../../integration/README.md
+1	IT090	架构说明	../../integration/README.md
+1	IT091	批次目录隔离	../../integration/README.md
+1	IT092	数据库隔离	../../integration/README.md
+1	IT093	合成账号	../../integration/README.md
+1	IT094	浏览器上下文	../../integration/README.md
+1	IT095	服务端口	../../integration/README.md
+1	IT096	并发冲突	../../integration/README.md
+1	IT097	启动就绪	../../integration/README.md
+1	IT098	页面初始化	../../integration/README.md
+1	IT099	初始与操作请求	../../integration/README.md
+1	IT100	异步归属	../../integration/README.md
+1	IT101	同址匹配	../../integration/README.md
+1	IT102	WSS HTTP 时序	../../integration/README.md
+1	IT103	迟到事件	../../integration/README.md
+1	IT104	浏览器释放	../../integration/README.md
+1	IT105	服务回收	../../integration/README.md
+1	IT106	失败恢复	../../integration/README.md
+1	IT107	库和文件清理	../../integration/README.md
+1	IT108	顺序污染	../../integration/README.md
+1	IT109	并行资源	../../integration/README.md
+1	IT110	主机余量	../../integration/README.md
+1	IT111	长时稳定性	../acceptance/018/load.md
+1	IT112	重复一致性	../../integration/README.md
+1	IT113	单跑整跑差异	../../integration/README.md
+1	IT114	崩溃记录	../../integration/README.md
+1	IT115	修复隔离	../../integration/README.md
+1	IT116	修复并发时序	../../integration/README.md
+1	IT117	消除重复初始化	../../integration/README.md
+1	IT118	验证效率与准确性	../../integration/README.md
+1	IT119	工具回归	../../integration/README.md
+1	IT120	稳定性提交推送	../../integration/README.md
+1	IT121	报告结构	../../integration/README.md
+1	IT122	输入唯一性	../../integration/README.md
+1	IT123	F W 关联	../../integration/README.md
+1	IT124	候选环境	../../integration/README.md
+1	IT125	步骤结果	../../integration/README.md
+1	IT126	请求响应关联	../../integration/README.md
+1	IT127	事件时间顺序	../../integration/README.md
+1	IT128	页面控制台	../../integration/README.md
+1	IT129	截图与轨迹	../../integration/README.md
+1	IT130	日志请求号	../../integration/README.md
+1	IT131	责任分类	../../integration/README.md
+1	IT132	首败与复测分离	../../integration/README.md
+1	IT133	未执行步骤	../../integration/README.md
+1	IT134	浏览器退出留证	../../integration/README.md
+1	IT135	启动失败报告	../../integration/README.md
+1	IT136	环境分类	../../integration/README.md
+1	IT137	工具分类	../../integration/README.md
+1	IT138	未执行统计	../../integration/README.md
+1	IT139	复测覆盖风险	../../integration/README.md
+1	IT140	脱敏	../../integration/README.md
+1	IT141	改进报告	../../integration/README.md
+1	IT142	通过证据	../../integration/README.md
+1	IT143	失败证据	../../integration/README.md
+1	IT144	中断超时退出证据	../../integration/README.md
+1	IT145	报告指南	../../integration/README.md
+1	IT146	INT-041 原始失败	../issues/017-open-items.md
+1	IT147	INT-041 上传前置	../issues/017-open-items.md
+1	IT148	INT-041 H086 声明	../issues/017-open-items.md
+1	IT149	INT-041 并发分流	../issues/017-open-items.md
+1	IT150	INT-041 修正选择	../issues/017-open-items.md
+1	IT151	INT-041 点击	../issues/017-open-items.md
+1	IT152	INT-041 回车	../issues/017-open-items.md
+1	IT153	INT-041 H096 次数	../issues/017-open-items.md
+1	IT154	INT-041 原生与文件	../issues/017-open-items.md
+1	IT155	INT-041 双向反例	../issues/017-open-items.md
+1	IT156	INT-041 报告	../issues/017-open-items.md
+1	IT157	INT-041 提交推送	../issues/017-open-items.md
+1	IT158	INT-046 先导原报	../issues/017-open-items.md
+1	IT159	INT-046 缺报定位	../issues/017-open-items.md
+1	IT160	INT-046 设备在线	../issues/017-open-items.md
+1	IT161	INT-046 目标会话	../issues/017-open-items.md
+1	IT162	INT-046 回执事件	../issues/017-open-items.md
+1	IT163	INT-046 修复缺报	../issues/017-open-items.md
+1	IT164	INT-046 撤下	../issues/017-open-items.md
+1	IT165	INT-046 重接刷新	../issues/017-open-items.md
+1	IT166	INT-046 写入原生	../issues/017-open-items.md
+1	IT167	INT-046 失败留证	../issues/017-open-items.md
+1	IT168	INT-046 提交推送	../issues/017-open-items.md
+1	IT169	INT-007 启动读取	../issues/017-open-items.md
+1	IT170	INT-007 分阶段	../issues/017-open-items.md
+1	IT171	INT-007 额外写反例	../issues/017-open-items.md
+1	IT172	INT-027 Firefox 粘贴	../issues/017-open-items.md
+1	IT173	INT-027 数据载荷	../issues/017-open-items.md
+1	IT174	INT-027 终端输入	../issues/017-open-items.md
+1	IT175	INT-061 未知状态	../issues/017-open-items.md
+1	IT176	INT-061 菜单恢复	../issues/017-open-items.md
+1	IT177	INT-061 暂隐与清退	../issues/017-open-items.md
+1	IT178	INT-067 旧输入	../issues/017-open-items.md
+1	IT179	INT-067 双 401	../issues/017-open-items.md
+1	IT180	INT-067 停传落盘	../issues/017-open-items.md
+1	IT181	INT-041 对照	../issues/017-open-items.md
+1	IT182	五项用例验证	../issues/017-open-items.md
+1	IT183	旧输入保存	../issues/017-open-items.md
+1	IT184	用例提交推送	../issues/017-open-items.md
+1	IT185	INT-026 固定输入	../issues/017-open-items.md
+1	IT186	INT-026 C D 重放	../issues/017-open-items.md
+1	IT187	INT-026 WebKit 错误	../issues/017-open-items.md
+1	IT188	INT-026 关闭释放	../issues/017-open-items.md
+1	IT189	INT-026 归属	../issues/017-open-items.md
+1	IT190	INT-029 触摸输入	../issues/017-open-items.md
+1	IT191	INT-029 选择切换	../issues/017-open-items.md
+1	IT192	INT-029 错误布局	../issues/017-open-items.md
+1	IT193	INT-029 落盘界面	../issues/017-open-items.md
+1	IT194	INT-029 交接	../issues/017-open-items.md
+1	IT195	INT-039 原坐标	../issues/017-open-items.md
+1	IT196	INT-039 新坐标	../issues/017-open-items.md
+1	IT197	INT-039 滚动落点	../issues/017-open-items.md
+1	IT198	INT-039 顺序修订	../issues/017-open-items.md
+1	IT199	INT-039 责任	../issues/017-open-items.md
+1	IT200	INT-052 宽屏复现	../issues/017-open-items.md
+1	IT201	INT-052 窄屏复现	../issues/017-open-items.md
+1	IT202	INT-052 警报重试	../issues/017-open-items.md
+1	IT203	INT-052 迟到切换	../issues/017-open-items.md
+1	IT204	INT-052 错误清除	../issues/017-open-items.md
+1	IT205	INT-053 起点命中	../issues/017-open-items.md
+1	IT206	INT-053 原点重放	../issues/017-open-items.md
+1	IT207	INT-053 稳定点	../issues/017-open-items.md
+1	IT208	INT-053 返回写入	../issues/017-open-items.md
+1	IT209	INT-053 控件归因	../issues/017-open-items.md
+1	IT210	五项差异交接	../issues/017-open-items.md
+1	IT211	INT-032 触摸归档	../issues/017-open-items.md
+1	IT212	INT-032 锁定提交	../issues/017-open-items.md
+1	IT213	INT-038 邀请迟到	../issues/017-open-items.md
+1	IT214	INT-038 身份释放	../issues/017-open-items.md
+1	IT215	INT-045 预检取消	../issues/017-open-items.md
+1	IT216	INT-045 控制派发	../issues/017-open-items.md
+1	IT217	INT-058 越界读取	../issues/017-open-items.md
+1	IT218	INT-058 逐键回读	../issues/017-open-items.md
+1	IT219	INT-059 恢复跟随	../issues/017-open-items.md
+1	IT220	INT-059 帧像素	../issues/017-open-items.md
+1	IT221	INT-064 跨目标排序	../issues/017-open-items.md
+1	IT222	INT-064 缺报写序	../acceptance/023/sort-failure-origin.md
+1	IT223	INT-066 系统配色	../issues/017-open-items.md
+1	IT224	INT-066 媒体与元数据	../issues/017-open-items.md
+1	IT225	INT-046 对照	../issues/017-open-items.md
+1	IT226	八项调查	../issues/017-open-items.md
+1	IT227	INT-008 上传移除	../issues/017-open-items.md
+1	IT228	INT-008 草稿落盘	../issues/017-open-items.md
+1	IT229	INT-009 双端修订	../issues/017-open-items.md
+1	IT230	INT-009 首败差异	../issues/017-open-items.md
+1	IT231	INT-011 文件选择	../issues/017-open-items.md
+1	IT232	INT-012 目录搜索	../issues/017-open-items.md
+1	IT233	INT-014 Python 清理	../issues/017-open-items.md
+1	IT234	INT-017 运行中断	../issues/017-open-items.md
+1	IT235	INT-022 草稿重连	../issues/017-open-items.md
+1	IT236	INT-033 触摸创建	../issues/017-open-items.md
+1	IT237	INT-049 冲突已读	../issues/017-open-items.md
+1	IT238	INT-050 双端提示词	../issues/017-open-items.md
+1	IT239	INT-051 回退交互	../issues/017-open-items.md
+1	IT240	INT-057 终端停服	../issues/017-open-items.md
+1	IT241	十二项历史条件	../issues/017-open-items.md
+1	IT242	资源顺序与变更	../issues/017-open-items.md
+1	IT243	缺证补测	../issues/017-open-items.md
+1	IT244	未再现结论	../issues/017-open-items.md
+1	IT245	INT-056 并发读取	../issues/017-open-items.md
+1	IT246	INT-056 错目录反例	../issues/017-open-items.md
+1	IT247	INT-062 撤权早到	../issues/017-open-items.md
+1	IT248	INT-062 早晚对照	../issues/017-open-items.md
+1	IT249	INT-063 同址干扰	../issues/017-open-items.md
+1	IT250	INT-063 失配重复反例	../issues/017-open-items.md
+1	IT251	三项适用性	../issues/017-open-items.md
+1	IT252	INT-030 超时文案	../issues/017-open-items.md
+1	IT253	INT-030 故障重提	../issues/017-open-items.md
+1	IT254	INT-018 审计阻塞	../issues/017-open-items.md
+1	IT255	INT-018 前端审计	../issues/017-open-items.md
+1	IT256	INT-018 Rust 审计	../issues/017-open-items.md
+1	IT257	INT-018 源码锁镜像	../issues/017-open-items.md
+1	IT258	INT-018 构建来源	../issues/017-open-items.md
+1	IT259	INT-018 独立补验	../issues/017-open-items.md
+1	IT260	35 项进度	../issues/017-open-items.md
+1	IT261	抓取规则	../issues/017-decisions.md
+1	IT262	核实规则提交	../issues/017-decisions.md
+1	IT263	主线差异	../issues/017-decisions.md
+1	IT264	构建工具变化	../issues/017-decisions.md
+1	IT265	HTTP 变化	../issues/017-decisions.md
+1	IT266	WSS 变化	../issues/017-decisions.md
+1	IT267	F W 变化	../issues/017-decisions.md
+1	IT268	历史影响	../issues/017-decisions.md
+1	IT269	隔离合并预演	../issues/017-decisions.md
+1	IT270	同步必要基线	../issues/017-decisions.md
+1	IT271	历史完整性	../issues/017-decisions.md
+1	IT272	INT-016 恢复规则	../issues/017-decisions.md
+1	IT273	INT-037 确认规则	../issues/017-decisions.md
+1	IT274	INT-044 Goal 规则	../issues/017-decisions.md
+1	IT275	INT-003 分页规则	../issues/017-decisions.md
+1	IT276	INT-028 错误清除	../issues/017-decisions.md
+1	IT277	INT-030 超时规则	../issues/017-decisions.md
+1	IT278	INT-031 身份恢复	../issues/017-decisions.md
+1	IT279	INT-036 模型过滤	../issues/017-decisions.md
+1	IT280	INT-042 归档 404	../issues/017-decisions.md
+1	IT281	INT-019 弹窗焦点	../issues/017-decisions.md
+1	IT282	INT-020 保存焦点	../issues/017-decisions.md
+1	IT283	FE13-I113 键盘	../issues/017-decisions.md
+1	IT284	FE13-I114 重复保存	../issues/017-decisions.md
+1	IT285	S1 维护	../issues/017-decisions.md
+1	IT286	S2 分步收录	../issues/017-decisions.md
+1	IT287	S3 平台	../issues/017-decisions.md
+1	IT288	新旧规则分离	../issues/017-decisions.md
+1	IT289	规则映射验证	../issues/017-decisions.md
+1	IT290	规则提交推送	../issues/017-decisions.md
+1	IT291	功能总量	../comparison/017/README.md
+1	IT292	交互总量	../comparison/017/README.md
+1	IT293	编号有效性	../comparison/017/README.md
+1	IT294	HTTP 范围	../comparison/017/README.md
+1	IT295	WSS 范围	../comparison/017/README.md
+1	IT296	功能接口关系	../comparison/017/README.md
+1	IT297	前端专项	../comparison/017/README.md
+1	IT298	后端专项	../comparison/017/README.md
+1	IT299	历批覆盖	../comparison/017/README.md
+1	IT300	证据去重	../comparison/017/README.md
+1	IT301	证据类型	../comparison/017/README.md
+1	IT302	验证程度	../comparison/017/README.md
+1	IT303	组合独立性	../comparison/017/README.md
+1	IT304	旧功能适用性	../comparison/017/README.md
+1	IT305	新版场景缺失	../comparison/017/README.md
+1	IT306	近期变化	../comparison/017/README.md
+1	IT307	迁移覆盖	../comparison/017/README.md
+1	IT308	异常覆盖	../comparison/017/README.md
+1	IT309	权限覆盖	../comparison/017/README.md
+1	IT310	多端覆盖	../comparison/017/README.md
+1	IT311	断网重启覆盖	../comparison/017/README.md
+1	IT312	桌面移动覆盖	../comparison/017/README.md
+1	IT313	四组矩阵	../comparison/017/README.md
+1	IT314	缺失清单	../comparison/017/README.md
+1	IT315	风险排序	../comparison/017/README.md
+1	IT316	补充自动测试	../comparison/017/README.md
+1	IT317	真机步骤	../comparison/017/README.md
+1	IT318	外部限制	../comparison/017/README.md
+1	IT319	覆盖校验	../comparison/017/README.md
+1	IT320	覆盖提交推送	../comparison/017/README.md
+1	IT321	前端收录范围	frontend-fe13-integration.md
+1	IT322	共同 Python 基线	frontend-fe13-integration.md
+1	IT323	功能准入	frontend-fe13-integration.md
+1	IT324	交互准入	frontend-fe13-integration.md
+1	IT325	P0 P1 门槛	frontend-fe13-integration.md
+1	IT326	P2 分类	frontend-fe13-integration.md
+1	IT327	移动准入	frontend-fe13-integration.md
+1	IT328	桌面准入	frontend-fe13-integration.md
+1	IT329	浏览器准入	frontend-fe13-integration.md
+1	IT330	账号准入	frontend-fe13-integration.md
+1	IT331	SSH 准入	frontend-fe13-integration.md
+1	IT332	会话准入	frontend-fe13-integration.md
+1	IT333	订阅准入	frontend-fe13-integration.md
+1	IT334	审批准入	frontend-fe13-integration.md
+1	IT335	Plan Goal 准入	frontend-fe13-integration.md
+1	IT336	浮窗键盘	frontend-fe13-integration.md
+1	IT337	上传目录	frontend-fe13-integration.md
+1	IT338	终端准入	frontend-fe13-integration.md
+1	IT339	设置偏好	frontend-fe13-integration.md
+1	IT340	多端换号	frontend-fe13-integration.md
+1	IT341	体积性能	frontend-fe13-integration.md
+1	IT342	长稳条件	frontend-fe13-integration.md
+1	IT343	资源隔离	frontend-fe13-integration.md
+1	IT344	升级回退	frontend-fe13-integration.md
+1	IT345	发布审计	frontend-fe13-integration.md
+1	IT346	允许差距	frontend-fe13-integration.md
+1	IT347	外部阻塞	frontend-fe13-integration.md
+1	IT348	前端准入文档	frontend-fe13-integration.md
+1	IT349	独立复审	frontend-fe13-integration.md
+1	IT350	前端方案提交推送	frontend-fe13-integration.md
+1	IT351	Rust 收录范围	frontend-fe13-integration.md
+1	IT352	HTTP 一致性	frontend-fe13-integration.md
+1	IT353	WSS 语义	frontend-fe13-integration.md
+1	IT354	结构错误码	frontend-fe13-integration.md
+1	IT355	迁移要求	frontend-fe13-integration.md
+1	IT356	恢复凭据	frontend-fe13-integration.md
+1	IT357	首次与换号	frontend-fe13-integration.md
+1	IT358	撤权隔离	frontend-fe13-integration.md
+1	IT359	消息幂等	frontend-fe13-integration.md
+1	IT360	上传保护	frontend-fe13-integration.md
+1	IT361	终端释放	frontend-fe13-integration.md
+1	IT362	重启恢复	frontend-fe13-integration.md
+1	IT363	并发长稳	frontend-fe13-integration.md
+1	IT364	独立运行	frontend-fe13-integration.md
+1	IT365	Linux x64	frontend-fe13-integration.md
+1	IT366	Linux 目标	frontend-fe13-integration.md
+1	IT367	Windows 目标	frontend-fe13-integration.md
+1	IT368	整套回退	frontend-fe13-integration.md
+1	IT369	审计许可	frontend-fe13-integration.md
+1	IT370	Rust 准入文档	frontend-fe13-integration.md
+1	IT371	B D 区别	frontend-fe13-integration.md
+1	IT372	Rust 方案提交推送	frontend-fe13-integration.md
+1	IT373	候选管理	../../integration/README.md
+1	IT374	固定来源	../../integration/README.md
+1	IT375	独立装配	../../integration/README.md
+1	IT376	契约来源	../../integration/README.md
+1	IT377	工具产物	../../integration/README.md
+1	IT378	交接识别	../../integration/README.md
+1	IT379	文档区分	../../integration/README.md
+1	IT380	提交模块对照	../../integration/README.md
+1	IT381	文件场景	../../integration/README.md
+1	IT382	编号回归	../../integration/README.md
+1	IT383	契约影响	../../integration/README.md
+1	IT384	定向流程	../../integration/README.md
+1	IT385	扩大回归	../../integration/README.md
+1	IT386	完整回归	../../integration/README.md
+1	IT387	历史重放	../../integration/README.md
+1	IT388	证据适用	../../integration/README.md
+1	IT389	下批方案	../../integration/README.md
+1	IT390	增量说明提交	../../integration/README.md
+1	IT391	交接抓取	../acceptance/018/README.md
+1	IT392	清单交接	../acceptance/018/README.md
+1	IT393	主线产品	../acceptance/018/README.md
+1	IT394	新版产品	../acceptance/018/README.md
+1	IT395	Rust 产品	../acceptance/018/README.md
+1	IT396	三方交接	../acceptance/018/README.md
+1	IT397	问题映射	../acceptance/018/README.md
+1	IT398	候选阻塞	../acceptance/018/README.md
+1	IT399	适用组合	../acceptance/018/README.md
+1	IT400	新建批次	../acceptance/018/README.md
+1	IT401	固定源码	../acceptance/018/README.md
+1	IT402	固定工具	../acceptance/018/README.md
+1	IT403	固定镜像锁	../acceptance/018/README.md
+1	IT404	环境浏览器	../acceptance/018/README.md
+1	IT405	来源装配	../acceptance/018/README.md
+1	IT406	产物匹配	../acceptance/018/README.md
+1	IT407	批间隔离	../acceptance/018/README.md
+1	IT408	候选提交	../acceptance/018/README.md
+1	IT409	构建 A	../acceptance/018/README.md
+1	IT410	构建 B	../acceptance/018/README.md
+1	IT411	AB 后端同源	../acceptance/018/README.md
+1	IT412	AB 启动	../acceptance/018/README.md
+1	IT413	AB 登录	../acceptance/018/browser.md
+1	IT414	AB SSH	../acceptance/018/restart.md
+1	IT415	AB 会话	../acceptance/018/browser.md
+1	IT416	AB 订阅	../acceptance/018/browser.md
+1	IT417	AB 发送	../acceptance/018/priority.md
+1	IT418	AB 审批	../acceptance/018/priority.md
+1	IT419	AB 计划窗口	../acceptance/018/browser.md
+1	IT420	AB Plan Goal	../acceptance/018/browser.md
+1	IT421	AB 重启	../acceptance/018/restart.md
+1	IT422	AB 草稿	../acceptance/018/browser.md
+1	IT423	AB 上传	../acceptance/018/upload.md
+1	IT424	AB 目录	../acceptance/018/upload.md
+1	IT425	AB 终端	../acceptance/018/service.md
+1	IT426	AB 模型	../acceptance/018/browser.md
+1	IT427	AB 设置	../acceptance/018/browser.md
+1	IT428	AB 多端	../acceptance/018/restart.md
+1	IT429	AB 断网	../acceptance/018/browser.md
+1	IT430	AB Chromium 桌面	../acceptance/018/browser.md
+1	IT431	AB Chromium 移动	../acceptance/018/browser.md
+1	IT432	AB Firefox 桌面	../acceptance/018/browser.md
+1	IT433	AB Firefox 触摸	../acceptance/018/browser.md
+1	IT434	AB WebKit 桌面	../acceptance/018/browser.md
+1	IT435	AB WebKit 移动	../acceptance/018/browser.md
+1	IT436	AB 手机布局	../acceptance/018/browser.md
+1	IT437	AB 焦点	../acceptance/018/browser.md
+1	IT438	AB 缩放	../acceptance/018/browser.md
+1	IT439	AB 长稳	../acceptance/018/load.md
+1	IT440	AB 工程	../acceptance/018/engineering.md
+1	IT441	AB 独立构建	../acceptance/018/package.md
+1	IT442	AB 回退	../acceptance/018/migration.md
+1	IT443	AB P0	../acceptance/018/p0.md
+1	IT444	AB P1	../issues/018-review.md
+1	IT445	AB P2	../issues/018-review.md
+1	IT446	AB 差异	../acceptance/018/frontend-assessment.md
+1	IT447	AB 未测	../acceptance/018/frontend-assessment.md
+1	IT448	AB 评估	../acceptance/018/frontend-assessment.md
+1	IT449	AB 阻塞	../acceptance/018/frontend-assessment.md
+1	IT450	AB 提交推送	../acceptance/018/frontend-assessment.md
+1	IT451	构建 C	../acceptance/018/README.md
+1	IT452	构建 D	../acceptance/018/README.md
+1	IT453	Rust 产物	../acceptance/018/README.md
+1	IT454	CD 启动	../acceptance/018/README.md
+1	IT455	CD HTTP	../acceptance/018/service.md
+1	IT456	CD WSS	../acceptance/018/service.md
+1	IT457	CD 参数错误	../acceptance/018/service.md
+1	IT458	CD 数据一致	../acceptance/018/migration.md
+1	IT459	CD 旧库导入	../acceptance/018/migration.md
+1	IT460	CD 完整证明	../acceptance/018/migration.md
+1	IT461	CD 缺失证明	../acceptance/018/migration.md
+1	IT462	CD 首次与换号	../acceptance/018/service-expanded.md
+1	IT463	CD 撤权	../acceptance/018/service-expanded.md
+1	IT464	CD 账号隔离	../acceptance/018/service-expanded.md
+1	IT465	CD Linux SSH	../acceptance/018/rust-assessment.md
+1	IT466	CD Windows SSH	../acceptance/018/rust-assessment.md
+1	IT467	CD 会话订阅	../acceptance/018/service-expanded.md
+1	IT468	CD 审批幂等	../acceptance/018/service-expanded.md
+1	IT469	CD 计划重启	../acceptance/018/service-expanded.md
+1	IT470	CD 上传	../acceptance/018/upload.md
+1	IT471	CD 目录保护	../acceptance/018/upload.md
+1	IT472	CD 终端	../acceptance/018/service.md
+1	IT473	CD 归档排序	../acceptance/018/service.md
+1	IT474	CD 损坏 404	../acceptance/018/service-expanded.md
+1	IT475	CD 模型	../acceptance/018/service-expanded.md
+1	IT476	CD 断网	../acceptance/018/service-expanded.md
+1	IT477	CD 多端	../acceptance/018/service-expanded.md
+1	IT478	CD 长稳	../acceptance/018/load.md
+1	IT479	CD Linux 构建	../acceptance/018/README.md
+1	IT480	CD 独立运行	../acceptance/018/README.md
+1	IT481	CD 备份	../acceptance/018/migration.md
+1	IT482	CD 回退	../acceptance/018/migration.md
+1	IT483	CD 浏览器	../acceptance/018/service-expanded.md
+1	IT484	CD P0	../acceptance/018/p0.md
+1	IT485	CD P1	../issues/018-review.md
+1	IT486	CD P2	../issues/018-review.md
+1	IT487	CD 工程	../acceptance/018/engineering.md
+1	IT488	CD 差距	../acceptance/018/rust-assessment.md
+1	IT489	CD 评估	../acceptance/018/rust-assessment.md
+1	IT490	CD 提交推送	../acceptance/018/rust-assessment.md
+1	IT491	主线整改	../issues/recheck.tsv
+1	IT492	前端整改	../issues/recheck.tsv
+1	IT493	后端整改	../issues/recheck.tsv
+1	IT494	工具整改	../issues/recheck.tsv
+1	IT495	问题提交关联	../issues/recheck.tsv
+2	IT495.001	INT-001 原版计划等待 逐项核验	../issues/recheck.tsv
+2	IT495.002	INT-002 原版同键题目修订 逐项核验	../issues/recheck.tsv
+2	IT495.003	INT-003 历史分页超时与旧提示 逐项核验	../issues/recheck.tsv
+2	IT495.004	INT-004 原版未接入消息预览 逐项核验	../issues/recheck.tsv
+2	IT495.005	INT-005 跨目标回执调度 逐项核验	../issues/recheck.tsv
+2	IT495.006	INT-006 原版常用提示词丢失编辑 逐项核验	../issues/recheck.tsv
+2	IT495.007	INT-007 提示词旧原生检查 逐项核验	../issues/recheck.tsv
+2	IT495.008	INT-008 新版上传期间移除草稿 逐项核验	../issues/recheck.tsv
+2	IT495.009	INT-009 双端待办更题 逐项核验	../issues/recheck.tsv
+2	IT495.010	INT-010 新版前端工程夹具 逐项核验	../issues/recheck.tsv
+2	IT495.011	INT-011 原版文件选择器夹具 逐项核验	../issues/recheck.tsv
+2	IT495.012	INT-012 触摸目录搜索 逐项核验	../issues/recheck.tsv
+2	IT495.013	INT-013 Rust 首次启动即停服 逐项核验	../issues/recheck.tsv
+2	IT495.014	INT-014 Python 参考进程清理 逐项核验	../issues/recheck.tsv
+2	IT495.015	INT-015 后端验收脚本与构建来源 逐项核验	../issues/recheck.tsv
+2	IT495.016	INT-016 旧库导入后默认恢复 逐项核验	../issues/recheck.tsv
+2	IT495.017	INT-017 Python 参考运行时测试 逐项核验	../issues/recheck.tsv
+2	IT495.018	INT-018 候选构建审计材料 逐项核验	../issues/recheck.tsv
+2	IT495.019	INT-019 原版弹窗触发器焦点 逐项核验	../issues/recheck.tsv
+2	IT495.020	INT-020 原版保存后焦点 逐项核验	../issues/recheck.tsv
+2	IT495.021	INT-021 旧拒绝预期与当前成功契约 逐项核验	../issues/recheck.tsv
+2	IT495.022	INT-022 触摸端草稿重连 逐项核验	../issues/recheck.tsv
+2	IT495.023	INT-023 计划找回目标读取 逐项核验	../issues/recheck.tsv
+2	IT495.024	INT-024 常用目录后继回环 逐项核验	../issues/recheck.tsv
+2	IT495.025	INT-025 执行记录游标回环 逐项核验	../issues/recheck.tsv
+2	IT495.026	INT-026 WebKit 终端实例替换 逐项核验	../issues/recheck.tsv
+2	IT495.027	INT-027 Firefox 合成粘贴夹具 逐项核验	../issues/recheck.tsv
+2	IT495.028	INT-028 目标旧读取错误 逐项核验	../issues/recheck.tsv
+2	IT495.029	INT-029 原版附件布局 逐项核验	../issues/recheck.tsv
+2	IT495.030	INT-030 账号超时提示词断言 逐项核验	../issues/recheck.tsv
+2	IT495.031	INT-031 匿名身份缺字段 逐项核验	../issues/recheck.tsv
+2	IT495.032	INT-032 触摸归档批次锁定 逐项核验	../issues/recheck.tsv
+2	IT495.033	INT-033 触摸创建时最终复核 逐项核验	../issues/recheck.tsv
+2	IT495.034	INT-034 原版澄清后等待不解除 逐项核验	../issues/recheck.tsv
+2	IT495.035	INT-035 首条消息回执即刷新 逐项核验	../issues/recheck.tsv
+2	IT495.036	INT-036 模型目录空字符串名称 逐项核验	../issues/recheck.tsv
+2	IT495.037	INT-037 首次取得原生身份 逐项核验	../issues/recheck.tsv
+2	IT495.038	INT-038 换号时邀请回执迟到 逐项核验	../issues/recheck.tsv
+2	IT495.039	INT-039 长按排序与旧回读 逐项核验	../issues/recheck.tsv
+2	IT495.040	INT-040 无效排序副本后重复读取 逐项核验	../issues/recheck.tsv
+2	IT495.041	INT-041 上传中发送的能力选择 逐项核验	../issues/recheck.tsv
+2	IT495.042	INT-042 损坏批次读取差异 逐项核验	../issues/recheck.tsv
+2	IT495.043	INT-043 自动发现旧脚本与现行条件 逐项核验	../issues/recheck.tsv
+2	IT495.044	INT-044 目标管理范围撤下与草稿复入 逐项核验	../issues/recheck.tsv
+2	IT495.045	INT-045 模式变化时预检读取取消 逐项核验	../issues/recheck.tsv
+2	IT495.046	INT-046 双设备先导及预览撤下缺报告 逐项核验	../issues/recheck.tsv
+2	IT495.047	INT-047 普通退场后同键新问题未自动重现 逐项核验	../issues/recheck.tsv
+2	IT495.048	INT-048 重接后新写的目标草稿消失 逐项核验	../issues/recheck.tsv
+2	IT495.049	INT-049 排序冲突交付前可见回复的已读检查 逐项核验	../issues/recheck.tsv
+2	IT495.050	INT-050 第二台设备再次主动保存常用提示词 逐项核验	../issues/recheck.tsv
+2	IT495.051	INT-051 配套回退后双端交互末尾联合检查 逐项核验	../issues/recheck.tsv
+2	IT495.052	INT-052 原版恢复草稿失败后提示的可见性 逐项核验	../issues/recheck.tsv
+2	IT495.053	INT-053 手机计划窗口右滑返回 逐项核验	../issues/recheck.tsv
+2	IT495.054	INT-054 选择后页面已经看到工作目录变更 逐项核验	../issues/recheck.tsv
+2	IT495.055	INT-055 上传前最后一次控制读取与服务接收之间目录改变 逐项核验	../issues/recheck.tsv
+2	IT495.056	INT-056 上传准备与控制刷新同时读取 逐项核验	../issues/recheck.tsv
+2	IT495.057	INT-057 共享登录和终端退出时测试服务停止 逐项核验	../issues/recheck.tsv
+2	IT495.058	INT-058 键盘排序越界检查出现未分类的 GET 逐项核验	../issues/recheck.tsv
+2	IT495.059	INT-059 WebKit 桌面手动回到最新后尾随 逐项核验	../issues/recheck.tsv
+2	IT495.060	INT-060 取消导航后额度响应体中断 逐项核验	../issues/recheck.tsv
+2	IT495.061	INT-061 控制未知时本地气泡和已撤下的终端菜单 逐项核验	../issues/recheck.tsv
+2	IT495.062	INT-062 模拟撤权后先到达旧目录响应 逐项核验	../issues/recheck.tsv
+2	IT495.063	INT-063 点击前同地址读取影响发送前检查 逐项核验	../issues/recheck.tsv
+2	IT495.064	INT-064 触摸跨目标排序后确认回读时限及复测缺少报告 逐项核验	../issues/recheck.tsv
+2	IT495.065	INT-065 控制重读恢复后旧拒绝提示仍可见 逐项核验	../issues/recheck.tsv
+2	IT495.066	INT-066 选择跟随系统后浏览器配色与根节点检查不一致 逐项核验	../issues/recheck.tsv
+2	IT495.067	INT-067 选件前使登录过期的历史用例无法保证真正触发上传 401 逐项核验	../issues/recheck.tsv
+1	IT496	批次关联	../issues/recheck.tsv
+1	IT497	P0 回归核对	../acceptance/018/p0.md
+1	IT498	P1 关闭条件	../issues/018-review.md
+1	IT499	P2 关闭条件	../issues/018-review.md
+2	IT500	产品规则落实	../issues/023-rules-review.md
+2	IT501	FE13 实现	../acceptance/023/fe13-review.md
+2	IT502	未再现依据	../issues/023-first-failures.md
+2	IT503	专项正式结果	../issues/018-review.md
+2	IT504	工具反例	../issues/recheck.tsv
+2	IT505	环境阻塞	../issues/023-handoff.md
+2	IT506	新交接	../issues/023-handoff.md
+2	IT507	新增编号	../issues/018-new.tsv
+2	IT508	销号依据	../issues/recheck.tsv
+2	IT509	台账一致性	../../integration/recheck_ledger.py
+2	IT510	台账提交推送	integration.md
+2	IT511	清理汇总	../issues/023-handoff.md
+2	IT512	架构汇总	../issues/023-handoff.md
+2	IT513	稳定性汇总	../issues/023-handoff.md
+2	IT514	报告汇总	../issues/023-handoff.md
+2	IT515	35 项汇总	../issues/023-handoff.md
+2	IT516	60 项汇总	../issues/023-handoff.md
+2	IT517	新问题汇总	../issues/023-handoff.md
+2	IT518	16 项汇总	../issues/023-rules-review.md
+2	IT519	覆盖汇总	../acceptance/023/coverage-review.md
+2	IT520	候选汇总	../issues/023-handoff.md
+2	IT521	AB 结果	../issues/023-handoff.md
+2	IT522	CD 结果	../issues/023-handoff.md
+2	IT523	未完成汇总	../issues/023-handoff.md
+2	IT524	工程包汇总	../issues/023-handoff.md
+2	IT525	迁移汇总	../issues/023-handoff.md
+2	IT526	设备汇总	../issues/023-handoff.md
+2	IT527	前端建议	../issues/023-handoff.md
+2	IT528	后端建议	../issues/023-handoff.md
+2	IT529	主线待办	../issues/023-handoff.md
+2	IT530	前端待办	../issues/023-handoff.md
+2	IT531	Rust 待办	../issues/023-handoff.md
+2	IT532	用户决策	../issues/023-handoff.md
+2	IT533	文档复核	integration.md
+2	IT534	编号链接	integration.md
+2	IT535	批次校验	integration.md
+2	IT536	最终工程检查	integration.md
+2	IT537	全量差异	integration.md
+2	IT538	交接提交推送	integration.md
+2	IT539	远端清洁度	integration.md
+2	IT540	最终计划上报	integration.md

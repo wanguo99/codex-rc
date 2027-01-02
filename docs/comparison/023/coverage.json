@@ -1,0 +1,73 @@
+{
+  "active": 7152,
+  "archive": "4e88b053c4a136e9d360b9ea447ed6bae388c358",
+  "batch": "9c1010a622fe47028f65f421caf1ce2a",
+  "compound": [],
+  "features": 1442,
+  "files": {
+    "order/paired": "f9b381440eb5704036e25f7bdf22fea95a36dfd4c50bee7d55e6256f89fe00f1"
+  },
+  "observations": {
+    "F": {
+      "B": {
+        "absent": 1442,
+        "gaps": {
+          "R1": 412,
+          "R2": 318,
+          "R3": 704,
+          "S3": 8
+        },
+        "indirect": 22,
+        "mixed": 0,
+        "partial": 0,
+        "stopped": 0
+      },
+      "D": {
+        "absent": 1442,
+        "gaps": {
+          "R1": 412,
+          "R2": 318,
+          "R3": 704,
+          "S3": 8
+        },
+        "indirect": 22,
+        "mixed": 0,
+        "partial": 0,
+        "stopped": 0
+      }
+    },
+    "W": {
+      "B": {
+        "absent": 7133,
+        "gaps": {
+          "R1": 1090,
+          "R2": 2659,
+          "R3": 3384
+        },
+        "mixed": 0,
+        "partial": 19,
+        "stopped": 0
+      },
+      "D": {
+        "absent": 7133,
+        "gaps": {
+          "R1": 1090,
+          "R2": 2659,
+          "R3": 3384
+        },
+        "mixed": 0,
+        "partial": 19,
+        "stopped": 0
+      }
+    }
+  },
+  "pins": {
+    "feature/rust-rc-backend": "3a2f3794280eee2d3d4c6b61a3a6de79b136ee73",
+    "feature/rust-rc-frontend": "f37e089507e249f5744df10a104b04c001972ad5",
+    "feature/rust-rc-integration": "b61cdb9e22d56cda5c5b0e78fe1991b7f43ca560",
+    "main": "100b6b2e1348b8da89b2a4f709374295dc417a88"
+  },
+  "states": {
+    "passed": 8
+  }
+}

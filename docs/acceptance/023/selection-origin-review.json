@@ -1,0 +1,905 @@
+{
+  "INT-068": {
+    "first-CD": {
+      "attempt": "ec07896bf16945e2a9da9698f4adfdc5",
+      "state": "no-report",
+      "events": 75,
+      "trace": "cca06662feebafbb3ffc1ce866e1194127c2e4a683a0cecee302f9a29744b66e",
+      "nodeExit": 1,
+      "nodeOutput": false,
+      "clues": [
+        "closed",
+        "uncaught"
+      ],
+      "records": [
+        [
+          744,
+          1,
+          "request",
+          1,
+          "H028"
+        ],
+        [
+          744,
+          1,
+          "request",
+          2,
+          "H027"
+        ],
+        [
+          773,
+          1,
+          "response",
+          1,
+          200
+        ],
+        [
+          852,
+          1,
+          "response",
+          2,
+          200
+        ],
+        [
+          870,
+          1,
+          "request",
+          3,
+          "H027"
+        ],
+        [
+          875,
+          1,
+          "response",
+          3,
+          200
+        ],
+        [
+          991,
+          1,
+          "request",
+          4,
+          "H020"
+        ],
+        [
+          1263,
+          1,
+          "response",
+          4,
+          200
+        ],
+        [
+          1267,
+          1,
+          "request",
+          5,
+          "H027"
+        ],
+        [
+          1271,
+          1,
+          "response",
+          5,
+          200
+        ],
+        [
+          1284,
+          1,
+          "request",
+          6,
+          "H042"
+        ],
+        [
+          1310,
+          1,
+          "response",
+          6,
+          200
+        ],
+        [
+          1361,
+          1,
+          "request",
+          7,
+          "H006"
+        ],
+        [
+          1408,
+          1,
+          "request",
+          8,
+          "H015"
+        ],
+        [
+          1408,
+          1,
+          "request",
+          9,
+          "H042"
+        ],
+        [
+          1409,
+          1,
+          "request",
+          10,
+          "H045"
+        ],
+        [
+          1442,
+          1,
+          "response",
+          7,
+          200
+        ],
+        [
+          1444,
+          1,
+          "response",
+          8,
+          200
+        ],
+        [
+          1445,
+          1,
+          "response",
+          9,
+          200
+        ],
+        [
+          1446,
+          1,
+          "response",
+          10,
+          200
+        ],
+        [
+          1459,
+          1,
+          "request",
+          11,
+          "H052"
+        ],
+        [
+          1460,
+          1,
+          "request",
+          12,
+          "H052"
+        ],
+        [
+          1470,
+          1,
+          "response",
+          11,
+          200
+        ],
+        [
+          1472,
+          1,
+          "request",
+          13,
+          "H070"
+        ],
+        [
+          1480,
+          1,
+          "response",
+          12,
+          200
+        ],
+        [
+          1482,
+          1,
+          "request",
+          14,
+          "H070"
+        ],
+        [
+          1486,
+          1,
+          "response",
+          13,
+          200
+        ],
+        [
+          1489,
+          1,
+          "request",
+          15,
+          "H073"
+        ],
+        [
+          1490,
+          1,
+          "request",
+          16,
+          "H080"
+        ],
+        [
+          1492,
+          1,
+          "response",
+          14,
+          200
+        ],
+        [
+          1494,
+          1,
+          "request",
+          17,
+          "H073"
+        ],
+        [
+          1494,
+          1,
+          "request",
+          18,
+          "H080"
+        ],
+        [
+          1497,
+          1,
+          "response",
+          15,
+          200
+        ],
+        [
+          1504,
+          1,
+          "socket",
+          19
+        ],
+        [
+          1505,
+          1,
+          "framesent",
+          19
+        ],
+        [
+          1517,
+          1,
+          "response",
+          16,
+          200
+        ],
+        [
+          1522,
+          1,
+          "request",
+          20,
+          "H095"
+        ],
+        [
+          1531,
+          1,
+          "framereceived",
+          19
+        ],
+        [
+          1538,
+          1,
+          "response",
+          17,
+          200
+        ],
+        [
+          1548,
+          1,
+          "response",
+          20,
+          200
+        ],
+        [
+          1565,
+          1,
+          "response",
+          18,
+          200
+        ],
+        [
+          1572,
+          1,
+          "request",
+          21,
+          "H095"
+        ],
+        [
+          1591,
+          1,
+          "response",
+          21,
+          200
+        ],
+        [
+          1619,
+          1,
+          "request",
+          22,
+          "H067"
+        ],
+        [
+          1619,
+          1,
+          "request",
+          23,
+          "H045"
+        ],
+        [
+          1637,
+          1,
+          "framesent",
+          19
+        ],
+        [
+          1637,
+          1,
+          "request",
+          24,
+          "H108"
+        ],
+        [
+          1637,
+          1,
+          "request",
+          25,
+          "H086"
+        ],
+        [
+          1650,
+          1,
+          "framereceived",
+          19
+        ],
+        [
+          1653,
+          1,
+          "response",
+          23,
+          200
+        ],
+        [
+          1655,
+          1,
+          "response",
+          22,
+          200
+        ],
+        [
+          1655,
+          1,
+          "response",
+          25,
+          200
+        ],
+        [
+          1655,
+          1,
+          "response",
+          24,
+          200
+        ],
+        [
+          1659,
+          1,
+          "request",
+          26,
+          "H064"
+        ],
+        [
+          1662,
+          1,
+          "request",
+          27,
+          "H102"
+        ],
+        [
+          1671,
+          1,
+          "response",
+          26,
+          200
+        ],
+        [
+          1671,
+          1,
+          "response",
+          27,
+          200
+        ],
+        [
+          1674,
+          1,
+          "request",
+          28,
+          "H070"
+        ],
+        [
+          1678,
+          1,
+          "request",
+          29,
+          "H074"
+        ],
+        [
+          1681,
+          1,
+          "response",
+          28,
+          200
+        ],
+        [
+          1695,
+          1,
+          "response",
+          29,
+          200
+        ],
+        [
+          1783,
+          1,
+          "request",
+          30,
+          "H045"
+        ],
+        [
+          1793,
+          1,
+          "response",
+          30,
+          200
+        ],
+        [
+          1799,
+          1,
+          "request",
+          31,
+          "H070"
+        ],
+        [
+          1799,
+          1,
+          "request",
+          32,
+          "H052"
+        ],
+        [
+          1800,
+          1,
+          "request",
+          33,
+          "H070"
+        ],
+        [
+          1800,
+          1,
+          "request",
+          34,
+          "H052"
+        ],
+        [
+          1801,
+          1,
+          "framereceived",
+          19
+        ],
+        [
+          1817,
+          1,
+          "response",
+          31,
+          200
+        ],
+        [
+          1817,
+          1,
+          "response",
+          33,
+          200
+        ],
+        [
+          1818,
+          1,
+          "response",
+          34,
+          200
+        ],
+        [
+          1818,
+          1,
+          "response",
+          32,
+          200
+        ],
+        [
+          1822,
+          1,
+          "request",
+          35,
+          "H080"
+        ],
+        [
+          1825,
+          1,
+          "request",
+          36,
+          "H073"
+        ],
+        [
+          1825,
+          1,
+          "request",
+          37,
+          "H080"
+        ]
+      ]
+    },
+    "retry-selection": {
+      "attempt": "1f64e0ee9c764309b1f035f7bccf8ddb",
+      "state": "passed",
+      "events": 263,
+      "trace": "6b32148ccc57e7057cb0539694afac4a09b0192c9d5ad23242d627b62f6d1516",
+      "nodeExit": 0,
+      "nodeOutput": true,
+      "clues": [],
+      "checks": 6,
+      "secondStartMs": 1894,
+      "loginResponses": [
+        4,
+        5,
+        10,
+        44,
+        45,
+        50
+      ]
+    },
+    "retry-selection-end": {
+      "attempt": "f0c77bda6aba4ff29d6626d10ff5e8db",
+      "state": "passed",
+      "events": 266,
+      "trace": "10c50294bc9bea6caf11c24c7c25d4e39893338b8d0884820185028dc2dcafbe",
+      "nodeExit": 0,
+      "nodeOutput": true,
+      "clues": [],
+      "checks": 6,
+      "secondStartMs": 2097,
+      "loginResponses": [
+        4,
+        5,
+        10,
+        45,
+        46,
+        51
+      ]
+    }
+  },
+  "INT-092": {
+    "first": {
+      "attempt": "2a4af40900ca4d91b1cb51615e92a590",
+      "state": "no-report",
+      "events": 0,
+      "trace": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "nodeExit": 1,
+      "nodeOutput": false,
+      "clues": [
+        "closed",
+        "uncaught"
+      ],
+      "records": []
+    },
+    "serial": {
+      "attempt": "a558b93b20534b27ba55d351375f5290",
+      "state": "passed",
+      "events": 242,
+      "trace": "8a1a30532dd697150cfd5d498b920a39c73e3a7b6de98616e5bb9e605645ac0a",
+      "nodeExit": 0,
+      "nodeOutput": true,
+      "clues": [],
+      "checks": 6,
+      "secondStartMs": 2765,
+      "loginResponses": [
+        4,
+        5,
+        8,
+        38,
+        39,
+        42
+      ]
+    },
+    "waits022": {
+      "before": {
+        "attempt": "2759c75851754eca9e49cf937d2fac6e",
+        "state": "no-report",
+        "events": 0,
+        "trace": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "nodeExit": 1,
+        "nodeOutput": false,
+        "clues": [
+          "closed",
+          "uncaught"
+        ]
+      },
+      "after": {
+        "attempt": "af4a41d9d85e41c58385446fda770c98",
+        "state": "failed",
+        "events": 0,
+        "trace": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "nodeExit": 1,
+        "nodeOutput": true,
+        "clues": [],
+        "line": 49
+      },
+      "normal": {
+        "attempt": "2516c1a7671e442cac9bcd129c61c2e1",
+        "state": "passed",
+        "events": 255,
+        "trace": "a6bce7874c611348bab067578909859c1e61ca60f3ee2ec4858e87b898089be2",
+        "nodeExit": 0,
+        "nodeOutput": true,
+        "clues": [],
+        "checks": 6,
+        "secondStartMs": 2591,
+        "loginResponses": [
+          4,
+          5,
+          8,
+          38,
+          39,
+          42
+        ]
+      }
+    },
+    "waits023": {
+      "before": {
+        "attempt": "e2d148dc210442228eebbe8810fbded0",
+        "state": "no-report",
+        "events": 0,
+        "trace": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "nodeExit": 1,
+        "nodeOutput": false,
+        "clues": [
+          "closed",
+          "uncaught"
+        ]
+      },
+      "after": {
+        "attempt": "10d9ace1f6bb45d8893d5359f14736ad",
+        "state": "failed",
+        "events": 0,
+        "trace": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "nodeExit": 1,
+        "nodeOutput": true,
+        "clues": [],
+        "line": 49
+      },
+      "normal": {
+        "attempt": "d92e9bb7d09e403da0de6794e66f8dae",
+        "state": "passed",
+        "events": 235,
+        "trace": "3e787f2e4539a24028c525af9733f2264c17da2e886a099dd5366717ffd504e2",
+        "nodeExit": 0,
+        "nodeOutput": true,
+        "clues": [],
+        "checks": 6,
+        "secondStartMs": 2608,
+        "loginResponses": [
+          4,
+          5,
+          8,
+          38,
+          39,
+          42
+        ]
+      }
+    }
+  },
+  "INT-093": {
+    "first": {
+      "attempt": "362eae54c1c54e8e8112a6f24ff63bd6",
+      "state": "timeout",
+      "events": 15,
+      "trace": "c434c80b2f45b8202469b05a18f0a76efd800c9c5e7006686a69873f31094aaa",
+      "nodeExit": 1,
+      "nodeOutput": false,
+      "clues": [
+        "timeout",
+        "uncaught"
+      ],
+      "records": [
+        [
+          915,
+          1,
+          "request",
+          1,
+          "H027"
+        ],
+        [
+          916,
+          1,
+          "request",
+          2,
+          "H028"
+        ],
+        [
+          938,
+          1,
+          "console"
+        ],
+        [
+          938,
+          1,
+          "console"
+        ],
+        [
+          938,
+          1,
+          "console"
+        ],
+        [
+          938,
+          1,
+          "console"
+        ],
+        [
+          938,
+          1,
+          "console"
+        ],
+        [
+          939,
+          1,
+          "failed",
+          2
+        ],
+        [
+          939,
+          1,
+          "console"
+        ],
+        [
+          939,
+          1,
+          "failed",
+          1
+        ],
+        [
+          939,
+          1,
+          "console"
+        ],
+        [
+          1443,
+          1,
+          "request",
+          3,
+          "H027"
+        ],
+        [
+          1444,
+          1,
+          "request",
+          4,
+          "H028"
+        ],
+        [
+          1554,
+          1,
+          "response",
+          4,
+          200
+        ],
+        [
+          1596,
+          1,
+          "response",
+          3,
+          200
+        ]
+      ]
+    },
+    "serial": {
+      "attempt": "a558b93b20534b27ba55d351375f5290",
+      "state": "passed",
+      "events": 457,
+      "trace": "e73b1d3bae39b11fd09cf4412e05505ed3fd27d0c10f089bfd25c0d22b34fafe",
+      "nodeExit": 0,
+      "nodeOutput": true,
+      "clues": [],
+      "checks": 15,
+      "secondStartMs": 2227,
+      "loginResponses": [
+        4,
+        5,
+        9,
+        26,
+        27,
+        31
+      ]
+    },
+    "waits022": {
+      "before": {
+        "attempt": "2759c75851754eca9e49cf937d2fac6e",
+        "state": "no-report",
+        "events": 0,
+        "trace": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "nodeExit": 1,
+        "nodeOutput": false,
+        "clues": [
+          "closed",
+          "uncaught"
+        ]
+      },
+      "after": {
+        "attempt": "af4a41d9d85e41c58385446fda770c98",
+        "state": "failed",
+        "events": 0,
+        "trace": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "nodeExit": 1,
+        "nodeOutput": true,
+        "clues": [],
+        "line": 122
+      },
+      "normal": {
+        "attempt": "2516c1a7671e442cac9bcd129c61c2e1",
+        "state": "passed",
+        "events": 454,
+        "trace": "a11065f553bf2853493c4d34e239b6906d1fdd81a262e07481cc9154563ea810",
+        "nodeExit": 0,
+        "nodeOutput": true,
+        "clues": [],
+        "checks": 15,
+        "secondStartMs": 2017,
+        "loginResponses": [
+          4,
+          5,
+          9,
+          26,
+          27,
+          31
+        ]
+      }
+    },
+    "waits023": {
+      "before": {
+        "attempt": "2529b5aac22a4bcd902f2f3d423022b2",
+        "state": "no-report",
+        "events": 0,
+        "trace": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "nodeExit": 1,
+        "nodeOutput": false,
+        "clues": [
+          "closed",
+          "uncaught"
+        ]
+      },
+      "after": {
+        "attempt": "bfb61672cb0e457196c424692b66882e",
+        "state": "failed",
+        "events": 0,
+        "trace": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "nodeExit": 1,
+        "nodeOutput": true,
+        "clues": [],
+        "line": 122
+      },
+      "normal": {
+        "attempt": "056a08e0d4fc409fa76c7c3d36a8f127",
+        "state": "passed",
+        "events": 453,
+        "trace": "6ef1970b0129c2ef3cf51365dd85184cbf61fe14b4e87eeeb6da8faba03e9b53",
+        "nodeExit": 0,
+        "nodeOutput": true,
+        "clues": [],
+        "checks": 15,
+        "secondStartMs": 2252,
+        "loginResponses": [
+          4,
+          5,
+          9,
+          26,
+          27,
+          31
+        ]
+      }
+    }
+  }
+}

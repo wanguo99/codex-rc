@@ -1,0 +1,158 @@
+{
+  "fixtures": "4c9b3f84b0b6ab1b50e7df01487c92b3099b64f2b12af9529d3efb40a12f5609",
+  "programs": {
+    "C": {
+      "binarySha256": "4caaadbb7d3e5b0c9ae9c4f4c76c368f72801df97240cf98d0769f4892a877f5",
+      "run": "20261230T031750Z-1f826094186a44e39fe6ba6bbfaa2181"
+    },
+    "D": {
+      "binarySha256": "3f6352cd90c3d7861f7f423f2628ab044461df2cc303678086eb260e2b9489b6",
+      "run": "20261230T032213Z-59c0984499ec444fbcd3ec1b3c60e946"
+    }
+  },
+  "results": [
+    {
+      "case": "pipe24",
+      "copyUnchanged": true,
+      "exit": 0,
+      "frozenUnchanged": true,
+      "group": "C",
+      "log": "ab33408f760be55db7640a3c6c46c59dc0e01540b9892b60ebc52da7f56b39c6",
+      "markerCreated": false,
+      "passed": true,
+      "reason": "requires-terminal",
+      "refusalExit": 1,
+      "sourceSchema": 24,
+      "stdoutBytes": 0,
+      "tty": false
+    },
+    {
+      "case": "tty24",
+      "copyUnchanged": true,
+      "exit": 0,
+      "frozenUnchanged": true,
+      "group": "C",
+      "log": "377d395c3c483156a9f28b7b795bfca210038264e8c616faccac5c457ae2e7f6",
+      "markerCreated": false,
+      "passed": true,
+      "reason": "unmarked-directory",
+      "refusalExit": 1,
+      "sourceSchema": 24,
+      "stdoutBytes": 0,
+      "tty": true
+    },
+    {
+      "case": "pipe25",
+      "copyUnchanged": true,
+      "exit": 0,
+      "frozenUnchanged": true,
+      "group": "C",
+      "log": "b8573f770e8fc72a0b727e0ec00cdafdc6a36d049411f9c73aeec7c6d2402785",
+      "markerCreated": false,
+      "passed": true,
+      "reason": "requires-terminal",
+      "refusalExit": 1,
+      "sourceSchema": 25,
+      "stdoutBytes": 0,
+      "tty": false
+    },
+    {
+      "case": "tty25",
+      "copyUnchanged": true,
+      "exit": 0,
+      "frozenUnchanged": true,
+      "group": "C",
+      "log": "7890ff632fe404596566cc0bfd9813e920a6bbea1ad8a880360bc9124b2e1e52",
+      "markerCreated": false,
+      "passed": true,
+      "reason": "unmarked-directory",
+      "refusalExit": 1,
+      "sourceSchema": 25,
+      "stdoutBytes": 0,
+      "tty": true
+    },
+    {
+      "case": "pipe24",
+      "copyUnchanged": true,
+      "exit": 0,
+      "frozenUnchanged": true,
+      "group": "D",
+      "log": "ab33408f760be55db7640a3c6c46c59dc0e01540b9892b60ebc52da7f56b39c6",
+      "markerCreated": false,
+      "passed": true,
+      "reason": "requires-terminal",
+      "refusalExit": 1,
+      "sourceSchema": 24,
+      "stdoutBytes": 0,
+      "tty": false
+    },
+    {
+      "case": "tty24",
+      "copyUnchanged": true,
+      "exit": 0,
+      "frozenUnchanged": true,
+      "group": "D",
+      "log": "377d395c3c483156a9f28b7b795bfca210038264e8c616faccac5c457ae2e7f6",
+      "markerCreated": false,
+      "passed": true,
+      "reason": "unmarked-directory",
+      "refusalExit": 1,
+      "sourceSchema": 24,
+      "stdoutBytes": 0,
+      "tty": true
+    },
+    {
+      "case": "pipe25",
+      "copyUnchanged": true,
+      "exit": 0,
+      "frozenUnchanged": true,
+      "group": "D",
+      "log": "b8573f770e8fc72a0b727e0ec00cdafdc6a36d049411f9c73aeec7c6d2402785",
+      "markerCreated": false,
+      "passed": true,
+      "reason": "requires-terminal",
+      "refusalExit": 1,
+      "sourceSchema": 25,
+      "stdoutBytes": 0,
+      "tty": false
+    },
+    {
+      "case": "tty25",
+      "copyUnchanged": true,
+      "exit": 0,
+      "frozenUnchanged": true,
+      "group": "D",
+      "log": "7890ff632fe404596566cc0bfd9813e920a6bbea1ad8a880360bc9124b2e1e52",
+      "markerCreated": false,
+      "passed": true,
+      "reason": "unmarked-directory",
+      "refusalExit": 1,
+      "sourceSchema": 25,
+      "stdoutBytes": 0,
+      "tty": true
+    }
+  ],
+  "source": {
+    "drivers": "f5dde2f612b4695e931d2224aa5b53aceeddaf99ba1c424ccfaac577c696a3c4",
+    "freeze": {
+      "batch": "98c1af6c168e4b39a98d1f5aa26a67f4",
+      "snapshot": "6f6f1254b98b5375852009809f77f6392ff5651670a4b7c3d189106760f01bf7",
+      "versions": "72b8d871a5014eb0f224cf1868a3e009bc3688f88163606588b36ec9d53954e4"
+    },
+    "matrix": "40a0e693580caab9910849825763773f13ed8796a64a36ba8ce72dc17e76d535",
+    "number": "010",
+    "pins": {
+      "feature/rust-rc-backend": "cae2643a52434faa51f41bb3566dc2fc7e86dab3",
+      "feature/rust-rc-frontend": "7b73c57cfefd52cd07a0a1e485b2f6ae6a04360f",
+      "feature/rust-rc-integration": "8ec1d1c8f1942dbeb08b129007a86b12f44f91e9",
+      "main": "315a1e8b986f4692015035fe19a591ed0c86f46a"
+    }
+  },
+  "tools": {
+    "candidate_controls.py": "84a7cde18b419ff84625ae752c958f9873a1b0273e2b85f95b694b0286b3a4e1",
+    "candidate_migration.py": "cd50fe91672948ea88849e08177a396e9760724f7e96f75292fbb929b44accc7",
+    "candidate_migration_data.py": "41e9e465c695c4e696cb5faa49aaf0e418ae4c48e00c8572ef5a309ad6119b1c",
+    "migration_startup.py": "00a89518ef79b31fdeff110ee9d38e232d8acd9f4c71e8480dd568536280f477",
+    "migration_startup_probe.py": "01b20882fb4d6966bfa6f2911589c16c15a947768607e06b195abffaaadbe0bd"
+  }
+}

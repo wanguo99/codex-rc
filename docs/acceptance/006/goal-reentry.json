@@ -1,0 +1,268 @@
+{
+  "number": "006",
+  "batch": "1cf36f52bf2f440c9a70d48c02799bd7",
+  "pins": {
+    "feature/rust-rc-backend": "c8e2930646b3843bef6442ae21f1761d38f58888",
+    "feature/rust-rc-frontend": "b302558d2a668e7209625077e6f33e460dc6140b",
+    "feature/rust-rc-integration": "339b9676386198d522acbab4985120d489947ff9",
+    "main": "315a1e8b986f4692015035fe19a591ed0c86f46a"
+  },
+  "engine": "chromium",
+  "view": "desktop",
+  "attempts": [
+    {
+      "phase": "preview",
+      "tools": {
+        "current_goals.py": "3052e467eaf385a614be270480acf43dc82f96efbc2dc7ed8a47c0c3119dc0aa",
+        "goal_reentry.py": "9c77952cd07d51c54727ecb1b37f404a02def1092aab847192a4e16c149abbc7",
+        "goal_reentry_fixture.py": "a842c464df003c1e91e00a9706066f35baf3e740f4e7c38521fff43d1a0862bf",
+        "paired.py": "1ae36dcfe58b355aee05b7382c153f414a3d0953151edc84af52ee58937f4696"
+      },
+      "groups": {
+        "D": {
+          "binarySha256": "625c511402faa2d9230d479dc97e13b8ce97cfe07e28de9a784043fb076b38cc",
+          "cases": [
+            {
+              "assets": true,
+              "browser": "158.0.8127.18",
+              "case": "clients",
+              "checks": [
+                "FE7-devices",
+                "W18-660",
+                "FE7-replay",
+                "W18-272",
+                "FE7-read",
+                "FE7-reconnect",
+                "W18-764",
+                "W18-631",
+                "W18-765",
+                "W18-647",
+                "W18-768",
+                "FE7-cancel",
+                "FE7-expired",
+                "FE3.account.scope",
+                "FE3.account.scope"
+              ],
+              "exit": 0,
+              "passed": true
+            },
+            {
+              "assets": true,
+              "browser": "158.0.8127.18",
+              "case": "goalcheck-proposal",
+              "checks": [
+                "FE8.thread",
+                "FE8.H088.plan",
+                "FE8.H088.goal",
+                "FE8.limits.initial",
+                "FE8.limits.enabled",
+                "W19-272",
+                "FE8.limits.restored.settled",
+                "W19-273",
+                "FE8.limits.restored.idle",
+                "W19-271",
+                "FE8.limits.restored.unknown",
+                "W19-274",
+                "FE8.limits.restored.partial",
+                "W19-270",
+                "FE8.intents",
+                "FE3.account.scope"
+              ],
+              "exit": 0,
+              "passed": true
+            },
+            {
+              "assets": true,
+              "browser": "158.0.8127.18",
+              "case": "goal-reentry",
+              "checks": [
+                "FE8.thread",
+                "FE8.H088.plan",
+                "FE8.H088.goal",
+                "FE8.limits.initial",
+                "FE8.limits.enabled",
+                "INT.reentry.distinct",
+                "INT.reentry.denied",
+                "INT.reentry.dismissed",
+                "INT.reentry.during.0.0.0.0.0.0.0",
+                "INT.reentry.restored",
+                "INT.reentry.after.0.0.0.0.0.0.0",
+                "INT.reentry.noAutomaticGoal",
+                "INT.reentry.sameRow",
+                "FE8.H088.plan",
+                "FE8.H088.goal",
+                "INT.reentry.sameProposal",
+                "INT.reentry.value.proposal",
+                "INT.reentry.opened.1.1.1.0.0.0.0",
+                "FE8.intents",
+                "FE3.account.scope"
+              ],
+              "exit": 0,
+              "native": {
+                "thread/goal/clear": 0,
+                "thread/goal/get": 2,
+                "thread/goal/set": 0,
+                "thread/resume": 1,
+                "thread/settings/update": 0,
+                "turn/start": 0,
+                "turn/steer": 0
+              },
+              "observed": {
+                "after": {
+                  "dialog": 0,
+                  "dialogErrors": 0,
+                  "draftInDOM": 0,
+                  "editor": 0,
+                  "pageErrors": 0,
+                  "row": 0,
+                  "warning": 0
+                },
+                "during": {
+                  "dialog": 0,
+                  "dialogErrors": 0,
+                  "draftInDOM": 0,
+                  "editor": 0,
+                  "pageErrors": 0,
+                  "row": 0,
+                  "warning": 0
+                },
+                "opened": {
+                  "dialog": 1,
+                  "dialogErrors": 0,
+                  "draftInDOM": 0,
+                  "editor": 1,
+                  "pageErrors": 0,
+                  "row": 1,
+                  "warning": 0
+                },
+                "value": "proposal"
+              },
+              "passed": true
+            }
+          ],
+          "fixtures": {
+            "goal_limits_pair.mjs": "e5b0b8e246556ef2bb1cbab374c26cb5e27aed8f9cb79fde646bbe88dab61bf1",
+            "goal_limits_pair.py": "29b30f84ccc1cdb50e075ae665fec566d887bb0ac217e5bb990e195834f24d58"
+          },
+          "frontendFiles": 275,
+          "frontendSha256": "490142d2404cbef966462898a0967eadeb7ff0ea57dfafecde2cac5e6e68cf35",
+          "run": "20261229T225412Z-be81891a01bb45de9a06f46e929d372b"
+        }
+      }
+    },
+    {
+      "phase": "details",
+      "tools": {
+        "current_goals.py": "3052e467eaf385a614be270480acf43dc82f96efbc2dc7ed8a47c0c3119dc0aa",
+        "goal_reentry.py": "9c77952cd07d51c54727ecb1b37f404a02def1092aab847192a4e16c149abbc7",
+        "goal_reentry_fixture.py": "a842c464df003c1e91e00a9706066f35baf3e740f4e7c38521fff43d1a0862bf",
+        "paired.py": "1ae36dcfe58b355aee05b7382c153f414a3d0953151edc84af52ee58937f4696"
+      },
+      "groups": {
+        "D": {
+          "binarySha256": "625c511402faa2d9230d479dc97e13b8ce97cfe07e28de9a784043fb076b38cc",
+          "cases": [
+            {
+              "assets": true,
+              "browser": "158.0.8127.18",
+              "case": "clients",
+              "checks": [
+                "FE7-devices",
+                "W18-660",
+                "FE7-replay",
+                "W18-272",
+                "FE7-read",
+                "FE7-reconnect",
+                "W18-764",
+                "W18-631",
+                "W18-765",
+                "W18-647",
+                "W18-768",
+                "FE7-cancel",
+                "FE7-expired",
+                "FE3.account.scope",
+                "FE3.account.scope"
+              ],
+              "exit": 0,
+              "passed": true
+            },
+            {
+              "assets": true,
+              "browser": "158.0.8127.18",
+              "case": "goal-reentry-detail",
+              "checks": [
+                "FE8.thread",
+                "FE8.H088.plan",
+                "FE8.H088.goal",
+                "FE8.limits.initial",
+                "FE8.limits.enabled",
+                "INT.reentry.distinct",
+                "INT.reentry.denied",
+                "INT.reentry.dismissed",
+                "INT.reentry.during.0.0.0.0.0.0.0",
+                "INT.reentry.restored",
+                "INT.reentry.after.0.0.0.0.0.0.0",
+                "INT.reentry.noAutomaticGoal",
+                "INT.reentry.sameRow",
+                "FE8.H088.goal",
+                "INT.reentry.sameDetails",
+                "INT.reentry.value.absent",
+                "INT.reentry.opened.1.1.0.0.0.0.0",
+                "FE8.intents",
+                "FE3.account.scope"
+              ],
+              "exit": 0,
+              "native": {
+                "thread/goal/clear": 0,
+                "thread/goal/get": 2,
+                "thread/goal/set": 0,
+                "thread/resume": 1,
+                "thread/settings/update": 0,
+                "turn/start": 0,
+                "turn/steer": 0
+              },
+              "observed": {
+                "after": {
+                  "dialog": 0,
+                  "dialogErrors": 0,
+                  "draftInDOM": 0,
+                  "editor": 0,
+                  "pageErrors": 0,
+                  "row": 0,
+                  "warning": 0
+                },
+                "during": {
+                  "dialog": 0,
+                  "dialogErrors": 0,
+                  "draftInDOM": 0,
+                  "editor": 0,
+                  "pageErrors": 0,
+                  "row": 0,
+                  "warning": 0
+                },
+                "opened": {
+                  "dialog": 1,
+                  "dialogErrors": 0,
+                  "draftInDOM": 0,
+                  "editor": 0,
+                  "pageErrors": 0,
+                  "row": 1,
+                  "warning": 0
+                },
+                "value": "absent"
+              },
+              "passed": true
+            }
+          ],
+          "fixtures": {
+            "goal_limits_pair.mjs": "4aa4fecc531d99038549b90a7eeb1f30ee93c8f303d8e27188b38a0e1a1e3525",
+            "goal_limits_pair.py": "29b30f84ccc1cdb50e075ae665fec566d887bb0ac217e5bb990e195834f24d58"
+          },
+          "frontendFiles": 275,
+          "frontendSha256": "490142d2404cbef966462898a0967eadeb7ff0ea57dfafecde2cac5e6e68cf35",
+          "run": "20261229T225412Z-be81891a01bb45de9a06f46e929d372b"
+        }
+      }
+    }
+  ]
+}

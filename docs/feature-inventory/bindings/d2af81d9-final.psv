@@ -1,0 +1,6 @@
+scripts/portable-bundle-smoke.py|274-282|F24-058,F24-099,F24-161
+scripts/portable-bundle-smoke.py|397-398|F24-161
+scripts/portable-bundle-smoke.py|440-440|F24-161
+scripts/portable-bundle-smoke.py|489-492|F24-076,F24-161
+tests/test_build_diagnostics.py|48-67|F24-161
+frontend/tests/workspace/mobile-interactions.mjs|353-359|F21-042,F22-035

@@ -1,0 +1,441 @@
+{
+  "batch": "82df2e9cf94b42e9a5402b0995879a91",
+  "group": "A",
+  "number": "001",
+  "pins": {
+    "feature/rust-rc-backend": "dc3b2d55a05ae1e7d5e245beead5f465daf20618",
+    "feature/rust-rc-frontend": "05ab68e4d84c279560b83102500e9aedc8f54a3a",
+    "feature/rust-rc-integration": "a14b173f17aa6afc86dbd262d41f6c1c9be13172",
+    "main": "315a1e8b986f4692015035fe19a591ed0c86f46a"
+  },
+  "profiles": [
+    {
+      "assets": true,
+      "browser": "158.0.8127.18",
+      "case": null,
+      "checks": [
+        "INT.answer.scope",
+        "INT.answer.question",
+        "INT.answer.unknown",
+        "INT.answer.repeat",
+        "INT.answer.conflict",
+        "INT.answer.reconnect",
+        "INT.answer.history",
+        "INT.answer.cancel",
+        "INT.answer.review",
+        "INT.answer.released",
+        "INT.answer.retry",
+        "INT.answer.finish",
+        "FE3.account.scope",
+        "FE3.account.scope"
+      ],
+      "engine": "chromium",
+      "exit": 0,
+      "log": "edaf278a699e9c8788080ce2cf840fdd43120a5afc5ee22f1b89a6e23570b66f",
+      "native": [
+        {
+          "steers": 1,
+          "step": "unknown"
+        },
+        {
+          "steers": 1,
+          "step": "repeat"
+        },
+        {
+          "steers": 1,
+          "step": "conflict"
+        },
+        {
+          "steers": 1,
+          "step": "reconnect"
+        },
+        {
+          "steers": 1,
+          "step": "cancel"
+        },
+        {
+          "steers": 1,
+          "step": "review"
+        },
+        {
+          "steers": 1,
+          "step": "released"
+        },
+        {
+          "steers": 2,
+          "step": "retry"
+        },
+        {
+          "steers": 2,
+          "step": "finish"
+        },
+        {
+          "steers": 2,
+          "step": "verified"
+        }
+      ],
+      "passed": true,
+      "view": "desktop"
+    },
+    {
+      "assets": true,
+      "browser": "158.0.8127.18",
+      "case": null,
+      "checks": [
+        "INT.answer.scope",
+        "INT.answer.question",
+        "INT.answer.unknown",
+        "INT.answer.repeat",
+        "INT.answer.conflict",
+        "INT.answer.reconnect",
+        "INT.answer.history",
+        "INT.answer.cancel",
+        "INT.answer.review",
+        "INT.answer.released",
+        "INT.answer.retry",
+        "INT.answer.finish",
+        "FE3.account.scope",
+        "FE3.account.scope"
+      ],
+      "engine": "chromium",
+      "exit": 0,
+      "log": "8be8359de8da28d64e3a1b589fa11d549d1b5cd74c3f3dcf9092d19abc6def58",
+      "native": [
+        {
+          "steers": 1,
+          "step": "unknown"
+        },
+        {
+          "steers": 1,
+          "step": "repeat"
+        },
+        {
+          "steers": 1,
+          "step": "conflict"
+        },
+        {
+          "steers": 1,
+          "step": "reconnect"
+        },
+        {
+          "steers": 1,
+          "step": "cancel"
+        },
+        {
+          "steers": 1,
+          "step": "review"
+        },
+        {
+          "steers": 1,
+          "step": "released"
+        },
+        {
+          "steers": 2,
+          "step": "retry"
+        },
+        {
+          "steers": 2,
+          "step": "finish"
+        },
+        {
+          "steers": 2,
+          "step": "verified"
+        }
+      ],
+      "passed": true,
+      "view": "touch"
+    },
+    {
+      "assets": true,
+      "browser": "159.0",
+      "case": null,
+      "checks": [
+        "INT.answer.scope",
+        "INT.answer.question",
+        "INT.answer.unknown",
+        "INT.answer.repeat",
+        "INT.answer.conflict",
+        "INT.answer.reconnect",
+        "INT.answer.history",
+        "INT.answer.cancel",
+        "INT.answer.review",
+        "INT.answer.released",
+        "INT.answer.retry",
+        "INT.answer.finish",
+        "FE3.account.scope",
+        "FE3.account.scope"
+      ],
+      "engine": "firefox",
+      "exit": 0,
+      "log": "f5ba159b1727c59264983bd99d0de08bb82eed187860a1276e40fe5c1696ef66",
+      "native": [
+        {
+          "steers": 1,
+          "step": "unknown"
+        },
+        {
+          "steers": 1,
+          "step": "repeat"
+        },
+        {
+          "steers": 1,
+          "step": "conflict"
+        },
+        {
+          "steers": 1,
+          "step": "reconnect"
+        },
+        {
+          "steers": 1,
+          "step": "cancel"
+        },
+        {
+          "steers": 1,
+          "step": "review"
+        },
+        {
+          "steers": 1,
+          "step": "released"
+        },
+        {
+          "steers": 2,
+          "step": "retry"
+        },
+        {
+          "steers": 2,
+          "step": "finish"
+        },
+        {
+          "steers": 2,
+          "step": "verified"
+        }
+      ],
+      "passed": true,
+      "view": "desktop"
+    },
+    {
+      "assets": true,
+      "browser": "159.0",
+      "case": null,
+      "checks": [
+        "INT.answer.scope",
+        "INT.answer.question",
+        "INT.answer.unknown",
+        "INT.answer.repeat",
+        "INT.answer.conflict",
+        "INT.answer.reconnect",
+        "INT.answer.history",
+        "INT.answer.cancel",
+        "INT.answer.review",
+        "INT.answer.released",
+        "INT.answer.retry",
+        "INT.answer.finish",
+        "FE3.account.scope",
+        "FE3.account.scope"
+      ],
+      "engine": "firefox",
+      "exit": 0,
+      "log": "44efa95de378acc9f19b09f25b16a9d449f097629240f6f52199714e4b9f4ca8",
+      "native": [
+        {
+          "steers": 1,
+          "step": "unknown"
+        },
+        {
+          "steers": 1,
+          "step": "repeat"
+        },
+        {
+          "steers": 1,
+          "step": "conflict"
+        },
+        {
+          "steers": 1,
+          "step": "reconnect"
+        },
+        {
+          "steers": 1,
+          "step": "cancel"
+        },
+        {
+          "steers": 1,
+          "step": "review"
+        },
+        {
+          "steers": 1,
+          "step": "released"
+        },
+        {
+          "steers": 2,
+          "step": "retry"
+        },
+        {
+          "steers": 2,
+          "step": "finish"
+        },
+        {
+          "steers": 2,
+          "step": "verified"
+        }
+      ],
+      "passed": true,
+      "view": "touch"
+    },
+    {
+      "assets": true,
+      "browser": "27.2",
+      "case": null,
+      "checks": [
+        "INT.answer.scope",
+        "INT.answer.question",
+        "INT.answer.unknown",
+        "INT.answer.repeat",
+        "INT.answer.conflict",
+        "INT.answer.reconnect",
+        "INT.answer.history",
+        "INT.answer.cancel",
+        "INT.answer.review",
+        "INT.answer.released",
+        "INT.answer.retry",
+        "INT.answer.finish",
+        "FE3.account.scope",
+        "FE3.account.scope"
+      ],
+      "engine": "webkit",
+      "exit": 0,
+      "log": "6313787426db6dbdc87593bad067a44d5224bdda8555711b80545e43a613256b",
+      "native": [
+        {
+          "steers": 1,
+          "step": "unknown"
+        },
+        {
+          "steers": 1,
+          "step": "repeat"
+        },
+        {
+          "steers": 1,
+          "step": "conflict"
+        },
+        {
+          "steers": 1,
+          "step": "reconnect"
+        },
+        {
+          "steers": 1,
+          "step": "cancel"
+        },
+        {
+          "steers": 1,
+          "step": "review"
+        },
+        {
+          "steers": 1,
+          "step": "released"
+        },
+        {
+          "steers": 2,
+          "step": "retry"
+        },
+        {
+          "steers": 2,
+          "step": "finish"
+        },
+        {
+          "steers": 2,
+          "step": "verified"
+        }
+      ],
+      "passed": true,
+      "view": "desktop"
+    },
+    {
+      "assets": true,
+      "browser": "27.2",
+      "case": null,
+      "checks": [
+        "INT.answer.scope",
+        "INT.answer.question",
+        "INT.answer.unknown",
+        "INT.answer.repeat",
+        "INT.answer.conflict",
+        "INT.answer.reconnect",
+        "INT.answer.history",
+        "INT.answer.cancel",
+        "INT.answer.review",
+        "INT.answer.released",
+        "INT.answer.retry",
+        "INT.answer.finish",
+        "FE3.account.scope",
+        "FE3.account.scope"
+      ],
+      "engine": "webkit",
+      "exit": 0,
+      "log": "3ce2bae439f4c4716bf60461f196c7dd6684ad476690f4a136e7309a0606350c",
+      "native": [
+        {
+          "steers": 1,
+          "step": "unknown"
+        },
+        {
+          "steers": 1,
+          "step": "repeat"
+        },
+        {
+          "steers": 1,
+          "step": "conflict"
+        },
+        {
+          "steers": 1,
+          "step": "reconnect"
+        },
+        {
+          "steers": 1,
+          "step": "cancel"
+        },
+        {
+          "steers": 1,
+          "step": "review"
+        },
+        {
+          "steers": 1,
+          "step": "released"
+        },
+        {
+          "steers": 2,
+          "step": "retry"
+        },
+        {
+          "steers": 2,
+          "step": "finish"
+        },
+        {
+          "steers": 2,
+          "step": "verified"
+        }
+      ],
+      "passed": true,
+      "view": "touch"
+    }
+  ],
+  "run": "20261229T180704Z-33e3883c29ef42419afb045f50e7b782",
+  "scope": "python-source",
+  "served": {
+    "compressedFiles": {
+      "br": 58,
+      "gzip": 58
+    },
+    "compressedSha256": "aab0223265b174bab01565b0f6a4a8ec8abec70d67dd9875e4204fe99904f6b1",
+    "manifestSha256": "d69bf4ab4847112776fe89bbef42e2e9cdf04b597ce737ebdea512d8f0c54ac2",
+    "publicFiles": 105
+  },
+  "tools": {
+    "a_browser.py": "b1b7f9c1003e488763919634a47165461b3458e58e52213b2c6a269b266c0b05",
+    "answer_uncertain.py": "4d304441d382119491cc2445a7804b27fda8c9bb2e1ef0d9322fd2d3f5104e04",
+    "answer_uncertain_pair.mjs": "afecdbd7d07896d9841049a0cca309f6b6eccfc55bf344b090b4d1b49a5a7df3",
+    "answer_uncertain_probe.py": "314ad309e4f9534cbe6b6aa722cba0f37440218260fc00eba5b3f15e73f85fc6",
+    "paired.py": "967eb7b86073328301f3bdb4101f3b7864374176bb88db7a77ac92252b094b21",
+    "web_lab.py": "91d6c06280442dbf0e9a5dee1adaa2f03663eb402dacc13f26547cb2214646f9"
+  },
+  "web": "a60ffc8017a1ad46748dd5a148aaeb5f1fc199f2a018f75721d8fc52cf693b3a"
+}

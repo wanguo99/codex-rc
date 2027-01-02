@@ -1,0 +1,171 @@
+{
+  "active": 7152,
+  "archive": "4edef10809828479aa4c53fe3390d596a00ffeeb",
+  "batch": "ff23fea8d6d2488abcb3e72a2455af0f",
+  "compound": [
+    [
+      "refresh-retry/paired#3",
+      "B",
+      "passed",
+      "W20-057/066"
+    ],
+    [
+      "refresh-retry/paired#4",
+      "B",
+      "passed",
+      "W20-057/066"
+    ],
+    [
+      "supplement/paired#59",
+      "A",
+      "failed",
+      "W20-057/066"
+    ],
+    [
+      "supplement/paired#60",
+      "A",
+      "failed",
+      "W20-057/066"
+    ],
+    [
+      "supplement/paired#71",
+      "B",
+      "extra-check-failed",
+      "W20-057/066"
+    ],
+    [
+      "supplement/paired#72",
+      "B",
+      "extra-check-failed",
+      "W20-057/066"
+    ]
+  ],
+  "features": 1442,
+  "files": {
+    "additional/paired": "24cc99f3fc1e068393e5926e0c472097b2e7d1b0dbef006d9132ed7d041add79",
+    "blank-first/paired": "4eb761ab7368ba4c6d4d8585001dc726457e8e55d87febda7d3bb1d7140b034b",
+    "order-check/paired": "f27ca617fd3b53a70dc8cbbcf4cadc358ac75492d7a44e69a9f793f712b68dfc",
+    "positions/paired": "24458cfe7633686c57eb1145447d437957a781685e731c3eea2130d9f8b6f3b3",
+    "refresh-retry/paired": "ee146d2a2c8cddd5c4fd79df87e74cdd407991186d81e86ee6c7b4f2e56619e1",
+    "supplement/paired": "afc2b130409303b66bdadb67c02cb70d069e423279f7282d58513cdf36a6d03b",
+    "view-attachments": "12a3cd3d72e6733ac2ea4ec5e45e83552def43c3ca51a922c83401834d4cd211",
+    "web-contrast": "d3d73c7c433a292a0c3e10a75ace6ff6eabf59d007a088c0c941dfc4fcb07849",
+    "web-paging": "b94f9af565807433a6b2d6b7a4b310e997f66c55b95a99d97d1e6732dbf5a234",
+    "web-paired": "155ea33b65f811355d1168e1dabda36be916574cb8ded248090e1b7eb3b9a16a"
+  },
+  "observations": {
+    "F": {
+      "A": {
+        "absent": 1438,
+        "gaps": {
+          "R1": 412,
+          "R2": 315,
+          "R3": 703,
+          "S3": 8
+        },
+        "indirect": 84,
+        "mixed": 1,
+        "partial": 4,
+        "stopped": 1
+      },
+      "B": {
+        "absent": 1438,
+        "gaps": {
+          "R1": 412,
+          "R2": 315,
+          "R3": 703,
+          "S3": 8
+        },
+        "indirect": 20,
+        "mixed": 1,
+        "partial": 4,
+        "stopped": 1
+      },
+      "C": {
+        "absent": 1442,
+        "gaps": {
+          "R1": 412,
+          "R2": 318,
+          "R3": 704,
+          "S3": 8
+        },
+        "indirect": 84,
+        "mixed": 0,
+        "partial": 0,
+        "stopped": 0
+      },
+      "D": {
+        "absent": 1442,
+        "gaps": {
+          "R1": 412,
+          "R2": 318,
+          "R3": 704,
+          "S3": 8
+        },
+        "indirect": 19,
+        "mixed": 0,
+        "partial": 0,
+        "stopped": 0
+      }
+    },
+    "W": {
+      "A": {
+        "absent": 6974,
+        "gaps": {
+          "R1": 1041,
+          "R2": 2576,
+          "R3": 3357
+        },
+        "mixed": 2,
+        "partial": 178,
+        "stopped": 2
+      },
+      "B": {
+        "absent": 7115,
+        "gaps": {
+          "R1": 1088,
+          "R2": 2644,
+          "R3": 3383
+        },
+        "mixed": 0,
+        "partial": 37,
+        "stopped": 0
+      },
+      "C": {
+        "absent": 6975,
+        "gaps": {
+          "R1": 1041,
+          "R2": 2576,
+          "R3": 3358
+        },
+        "mixed": 3,
+        "partial": 177,
+        "stopped": 3
+      },
+      "D": {
+        "absent": 7118,
+        "gaps": {
+          "R1": 1088,
+          "R2": 2644,
+          "R3": 3386
+        },
+        "mixed": 0,
+        "partial": 34,
+        "stopped": 0
+      }
+    }
+  },
+  "pins": {
+    "feature/rust-rc-backend": "b00e167afdefe6ac8872d276bbf262981dcf5495",
+    "feature/rust-rc-frontend": "9e2d8e9ebec4aef3cee8b0ac226d046c4efa86be",
+    "feature/rust-rc-integration": "9a846d1a6a932b48ce7df7544fca30d7b62d404d",
+    "main": "100b6b2e1348b8da89b2a4f709374295dc417a88"
+  },
+  "states": {
+    "extra-check-failed": 2,
+    "failed": 47,
+    "not-run": 13,
+    "passed": 267,
+    "tool-error": 1
+  }
+}

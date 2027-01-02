@@ -1,0 +1,321 @@
+{
+  "firstPython": {
+    "driver": "608e4e712928d1e463411c934f4c42191262aad0df4c2cf191f9d1aec4a66814",
+    "inputs": "1625921215a08d72140c89a7dc03113b15ca44670b2f553168c68ba08609b7fd",
+    "log": "25ad3370050dae663aca3b164faa6a965e59c06cc4a49d2e14ba6c1a4a43a55d",
+    "state": "not-run"
+  },
+  "formal": false,
+  "groups": {
+    "C": {
+      "counts": {
+        "catalog": 7800,
+        "events": 1200,
+        "fastWhileSlow": 6975,
+        "faults": 7,
+        "isolation": 260,
+        "revocations": 9,
+        "runtimeRestarts": 2,
+        "slowCalls": 780,
+        "slowRpcCount": 390,
+        "staleWrites": 27,
+        "transcript": 7800,
+        "unaffectedReads": 126,
+        "writes": 537
+      },
+      "cpuSeconds": 330.52,
+      "delivery": {
+        "coalesced": 0,
+        "duplicates": 0,
+        "expected": 1200,
+        "frames": 1520,
+        "initialFrames": 30,
+        "injected": 600,
+        "matched": 1200,
+        "offlineTargets": 14,
+        "pending": 0,
+        "timeouts": 0,
+        "unexpected": 0
+      },
+      "elapsedSeconds": 600.3457630900666,
+      "finishedAt": 1798747250.1190097,
+      "inputs": {
+        "batch": "6a8307a74bd44900a0c20c5c0cc4cd73",
+        "binary": "5f887371557724b539ae9f322b5f99be982f5f3196f51e27208caac7e4abf54b",
+        "bundle": "a8befdeb63be5902d46069929efdcbfde8700d47534dd25c469a78262907970e",
+        "driver": "608e4e712928d1e463411c934f4c42191262aad0df4c2cf191f9d1aec4a66814",
+        "group": "C",
+        "load": {
+          "fault_interval": 60,
+          "interval": 1.5,
+          "restart_every": 3,
+          "seconds": 600,
+          "slow_target_ms": 250,
+          "threads": 100,
+          "users": 5
+        },
+        "matrixSource": [
+          "974c4124ac2323c34d4ed911951d79fe4f0e5a2d",
+          "69cb0b49e2230e78218e8c73926cf8b380e8880d",
+          "ba1c52d8fed56c968493145c547d36ffaf692cb80aa02aaea1b8911a4b2f3b7f"
+        ],
+        "pins": {
+          "feature/rust-rc-backend": "974c4124ac2323c34d4ed911951d79fe4f0e5a2d",
+          "feature/rust-rc-frontend": "964504b387198efb5afef52341ca5fa4bc0f709d",
+          "feature/rust-rc-integration": "060e72cb38bbb6e3a3b11fc85232520a5e40fc7e",
+          "main": "69cb0b49e2230e78218e8c73926cf8b380e8880d"
+        },
+        "runs": [
+          "20261231T180129Z-d3e9debde1314824a5e22d070634445f"
+        ]
+      },
+      "observer": "Rust HTTPS/WSS + synthetic SSH",
+      "p95Ms": {
+        "catalog": 310.79,
+        "events": 133.177,
+        "transcript": 118.743
+      },
+      "peakRssMiB": 88.113,
+      "proof": {
+        "exit": 0,
+        "log": "0b4819d219ce6be7e1d62ac21264e501c1a9223cb48b64264118d07e7575dbee",
+        "report": "209c7aadcbc39830a10b34d9352a2c67618d9a6ed53800a93012549baae3924d",
+        "seconds": 612.7906541489065
+      },
+      "runId": "2646718e-ee01-4699-a9e1-113e01c77641",
+      "startedAt": 1798746649.773248
+    },
+    "D": {
+      "counts": {
+        "catalog": 7760,
+        "events": 1200,
+        "fastWhileSlow": 6947,
+        "faults": 7,
+        "isolation": 260,
+        "revocations": 9,
+        "runtimeRestarts": 2,
+        "slowCalls": 776,
+        "slowRpcCount": 388,
+        "staleWrites": 27,
+        "transcript": 7760,
+        "unaffectedReads": 126,
+        "writes": 537
+      },
+      "cpuSeconds": 334.39,
+      "delivery": {
+        "coalesced": 0,
+        "duplicates": 0,
+        "expected": 1200,
+        "frames": 1482,
+        "initialFrames": 30,
+        "injected": 600,
+        "matched": 1200,
+        "offlineTargets": 14,
+        "pending": 0,
+        "timeouts": 0,
+        "unexpected": 0
+      },
+      "elapsedSeconds": 600.0077643401455,
+      "finishedAt": 1798747249.535862,
+      "inputs": {
+        "batch": "6a8307a74bd44900a0c20c5c0cc4cd73",
+        "binary": "45e3be39e18e32a78596e116a0c13d712f980873ac41f32745027d045c4afe7a",
+        "bundle": "1cefe8f696fd037756d8cfe26f8fc033aff91a00c662a621011dc5cabbd7dd92",
+        "driver": "608e4e712928d1e463411c934f4c42191262aad0df4c2cf191f9d1aec4a66814",
+        "group": "D",
+        "load": {
+          "fault_interval": 60,
+          "interval": 1.5,
+          "restart_every": 3,
+          "seconds": 600,
+          "slow_target_ms": 250,
+          "threads": 100,
+          "users": 5
+        },
+        "matrixSource": [
+          "974c4124ac2323c34d4ed911951d79fe4f0e5a2d",
+          "964504b387198efb5afef52341ca5fa4bc0f709d",
+          "69c8981d50c627d0d7aba679252d4ff8a61670f15e79379d2c1382b8c766995c"
+        ],
+        "pins": {
+          "feature/rust-rc-backend": "974c4124ac2323c34d4ed911951d79fe4f0e5a2d",
+          "feature/rust-rc-frontend": "964504b387198efb5afef52341ca5fa4bc0f709d",
+          "feature/rust-rc-integration": "060e72cb38bbb6e3a3b11fc85232520a5e40fc7e",
+          "main": "69cb0b49e2230e78218e8c73926cf8b380e8880d"
+        },
+        "runs": [
+          "20261231T180627Z-b24cbcfe1c244df58342c581cd432f1e"
+        ]
+      },
+      "observer": "Rust HTTPS/WSS + synthetic SSH",
+      "p95Ms": {
+        "catalog": 309.934,
+        "events": 130.401,
+        "transcript": 121.691
+      },
+      "peakRssMiB": 94.164,
+      "proof": {
+        "exit": 0,
+        "log": "aafad99179268c1e1dfd7715ca50d89f79db774ff46ed0fc86d14fdb8071b888",
+        "report": "b40babf2de5ec76b5cbe3c8206dae79c5b8124851fe6bd428d79e2ee88932fa1",
+        "seconds": 612.0725092189386
+      },
+      "runId": "8b591dcf-ecf8-4db5-baf8-8e1053f53c87",
+      "startedAt": 1798746649.528098
+    },
+    "python": {
+      "counts": {
+        "catalog": 3191,
+        "events": 1200,
+        "faults": 7,
+        "isolation": 216,
+        "revocations": 9,
+        "runtimeRestarts": 2,
+        "staleWrites": 27,
+        "transcript": 3191
+      },
+      "cpuSeconds": 234.895,
+      "delivery": {
+        "coalesced": 600,
+        "duplicates": 0,
+        "expected": 1800,
+        "frames": 776,
+        "initialFrames": 30,
+        "injected": 900,
+        "matched": 1200,
+        "offlineTargets": 14,
+        "pending": 0,
+        "timeouts": 0,
+        "unexpected": 0
+      },
+      "elapsedSeconds": 600.277,
+      "finishedAt": 1798747982.76762,
+      "inputs": {
+        "batch": "6a8307a74bd44900a0c20c5c0cc4cd73",
+        "binary": null,
+        "bundle": null,
+        "driver": "51e35f44edc164708e330bcf03f4727a6595bf90f17e893b08a44cca186d3fac",
+        "group": "python",
+        "load": {
+          "fault_interval": 60,
+          "interval": 1.5,
+          "restart_every": 3,
+          "seconds": 600,
+          "slow_target_ms": 250,
+          "threads": 100,
+          "users": 5
+        },
+        "matrixSource": null,
+        "pins": {
+          "feature/rust-rc-backend": "974c4124ac2323c34d4ed911951d79fe4f0e5a2d",
+          "feature/rust-rc-frontend": "964504b387198efb5afef52341ca5fa4bc0f709d",
+          "feature/rust-rc-integration": "060e72cb38bbb6e3a3b11fc85232520a5e40fc7e",
+          "main": "69cb0b49e2230e78218e8c73926cf8b380e8880d"
+        },
+        "runs": [
+          "20261231T175602Z-c5c8a66773194db4a4da57e60a9ed64a",
+          "20261231T175832Z-fe7de491501b42d1b36ef3ea53c6f85b"
+        ]
+      },
+      "observer": "ASGI",
+      "observerCommit": null,
+      "p95Ms": {
+        "catalog": 534.151,
+        "events": 192.224,
+        "transcript": 117.582
+      },
+      "peakRssMiB": 110.2,
+      "proof": {
+        "exit": 0,
+        "log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "report": "e92d3ce7659a95c0c143f28e03a986ae6d166c7e29a0b219edd1ac5fe9f0617f",
+        "seconds": 602.7076505799778
+      },
+      "runId": "c249fce8-4b49-484f-9a56-47f020caab14",
+      "sourceSha256": "6111a4d8bad5cfd96d07a967e26412867a8ea4a5c30071a3a036105897a775dd",
+      "startedAt": 1798747382.4887762
+    },
+    "pythonOuter": {
+      "counts": {
+        "catalog": 3242,
+        "events": 1200,
+        "faults": 7,
+        "isolation": 220,
+        "revocations": 9,
+        "runtimeRestarts": 2,
+        "staleWrites": 27,
+        "transcript": 3241
+      },
+      "cpuSeconds": 229.162,
+      "delivery": {
+        "coalesced": 600,
+        "duplicates": 0,
+        "expected": 1800,
+        "frames": 766,
+        "initialFrames": 30,
+        "injected": 900,
+        "matched": 1200,
+        "offlineTargets": 14,
+        "pending": 0,
+        "timeouts": 0,
+        "unexpected": 0
+      },
+      "elapsedSeconds": 600.153,
+      "finishedAt": 1798747265.4820569,
+      "inputs": {
+        "batch": "6a8307a74bd44900a0c20c5c0cc4cd73",
+        "binary": null,
+        "bundle": null,
+        "driver": "4d5a56e5bf5bc9a5c319eb959d3e2e86cdf5761c813a2c539dac708ac1c95e5d",
+        "group": "python",
+        "load": {
+          "fault_interval": 60,
+          "interval": 1.5,
+          "restart_every": 3,
+          "seconds": 600,
+          "slow_target_ms": 250,
+          "threads": 100,
+          "users": 5
+        },
+        "matrixSource": null,
+        "pins": {
+          "feature/rust-rc-backend": "974c4124ac2323c34d4ed911951d79fe4f0e5a2d",
+          "feature/rust-rc-frontend": "964504b387198efb5afef52341ca5fa4bc0f709d",
+          "feature/rust-rc-integration": "060e72cb38bbb6e3a3b11fc85232520a5e40fc7e",
+          "main": "69cb0b49e2230e78218e8c73926cf8b380e8880d"
+        },
+        "runs": [
+          "20261231T175602Z-c5c8a66773194db4a4da57e60a9ed64a",
+          "20261231T175832Z-fe7de491501b42d1b36ef3ea53c6f85b"
+        ]
+      },
+      "observer": "ASGI",
+      "observerCommit": "542007b2e1f15b5ebb39567e19ec0b78ae7294bb",
+      "p95Ms": {
+        "catalog": 519.019,
+        "events": 177.838,
+        "transcript": 108.494
+      },
+      "peakRssMiB": 109.87,
+      "proof": {
+        "exit": 0,
+        "log": "445e8fd575c1ebdb440a4c15374824c6281501749066891a979dd106bf3f227c",
+        "report": "7810d1e6d9fbae4f0a8029677cb80ed4f640fb77146a3f0707374838bc9a33ad",
+        "seconds": 602.5563516400289
+      },
+      "runId": "cd51a334-c49a-45e5-9611-91abb45b933e",
+      "sourceSha256": "6111a4d8bad5cfd96d07a967e26412867a8ea4a5c30071a3a036105897a775dd",
+      "startedAt": 1798746665.3269818
+    }
+  },
+  "settings": {
+    "browserClients": 10,
+    "faultIntervalSeconds": 60,
+    "intervalSeconds": 1.5,
+    "metadata": 1000,
+    "restartEvery": 3,
+    "slowTargetMs": 250,
+    "targets": 10,
+    "users": 5
+  }
+}

@@ -1,0 +1,110 @@
+{
+  "batch": "885c89fee5e7455da4dad41d611eb751",
+  "branches": {
+    "feature/rust-rc-backend": {
+      "commit": "7802d126bc4c418950787b0ab89d5c56583c3d36",
+      "rootTree": "f0ae12f57b45b58bb4439e81a5aa41cdbf350dde"
+    },
+    "feature/rust-rc-frontend": {
+      "commit": "622b30619b1193ba8b018ed0fb907b541629dc52",
+      "rootTree": "56acf7d4e55b64d71043e95eaf853cb8c37ab4ac"
+    },
+    "feature/rust-rc-integration": {
+      "commit": "5a19f17baa989e5dce0e5634b21aaaee551f1067",
+      "rootTree": "0b1342f27b799daaf8eeed03ceb9ebf17fc7514d"
+    },
+    "main": {
+      "commit": "e1f4650e88d3329a648770afbcdfcc199861134f",
+      "rootTree": "99745271dd492720d47c94db7909bfd240c9c55e"
+    }
+  },
+  "contracts": {
+    "api-v2.json": "d759a3d6fde048ab6df3f8176078290f7cd85db9a522cd7602b1e9ee8634651b",
+    "events-v2.json": "d4f70dcd71c69973cb245af91813dbbb071297e5b7260bec5b2b76cd2bb62470"
+  },
+  "devtool": {
+    "sha256": "ae5d17509367544061f9fee72266a2ba66e41a46b4a45afe963d9c92f6027595",
+    "version": "0.35.14"
+  },
+  "fixtures": {
+    "backend": {
+      "docs/rust-rc-linux.md": "8664e6e533556c1d5a1d8a8dafa3b6e17bc9b6b9",
+      "examples/rust-rc.service": "2bf616e5b4679b92ee7db6652254072b8e14e2ba",
+      "examples/rust-rc.toml": "fce39c88f050ffd79e52a8064b06d027c39fbf50",
+      "scripts/export-rust-schema.py": "75a12845250dfe2355a93fff1aba1b6a0842d8c5",
+      "scripts/rust_cli.py": "8c37f68075a11bdb30b5b79434bce04eb0eb953b",
+      "scripts/rust_contract.py": "f037ad2fe7a9fcad56560df62ef8c57b049abe98",
+      "scripts/rust_fixture.py": "88d44eafd937af91f79cdbf15062f88554b56973",
+      "scripts/rust_linux_candidate.py": "6409f8f00212bffd117d199e5463600192b5c55d",
+      "scripts/rust_quality.py": "01f20fc5b7b5cc29b1bc04b2f656e5cd2feeb182",
+      "scripts/rust_scratch.sh": "33d76998816c8fc3305a6b91509d900369bb1ff4",
+      "scripts/test_rust_quality.py": "f64ee8727e5c314ea762ba5982f9a45757e3437c",
+      "scripts/test_rust_release_probe.py": "be755d8f23bf34147cc0f412cf5e20ee132f7342",
+      "scripts/verify-rust-quality.sh": "9a9c8977781618c43e18e8d5898b0d08fae1b7d9"
+    },
+    "frontend": {
+      "scripts/fixtures/windows.ps1": "94ca02cd66646cb97a72c9b97827a1ecab7ee9c8",
+      "scripts/frontend_acceptance": "2ed38e1d50e9a9cf5c607b9894c18aa051e7425f",
+      "scripts/frontend_artifacts.py": "b832f53846bf269e54723ce89387d7ff02ec63b8"
+    }
+  },
+  "framework": {
+    "commit": "5a19f17baa989e5dce0e5634b21aaaee551f1067",
+    "rootTree": "0b1342f27b799daaf8eeed03ceb9ebf17fc7514d"
+  },
+  "freeze": "refresh",
+  "integrationPlan": "8ec984332af2f933286647845137b0807dc4673b",
+  "inventory": {
+    "commit": "e1f4650e88d3329a648770afbcdfcc199861134f",
+    "tree": "96f18058cf397847c16731289e40ebd37840f390"
+  },
+  "locks": {
+    "frontend/package-lock.json": "4ef7392044e768613e687427022c658b3706a6d12358720e3fc9c1341c38a42d",
+    "frontend/package.json": "4395dc25c0edd2fbe10cf6a4ef7c23400f8c8225bab0273c14b8376d2c6d7f83",
+    "requirements-dev.txt": "ab2d18234d55b73caec08aafe1070ee19ccbb18b66a6c534e2f829a356064439",
+    "requirements-package-probe.txt": "6563a4c9072388d280deea48cd2762b9a0ad4e1c8d5e4b3667c635aee8d05d7c",
+    "requirements-test.txt": "2a621d1129c098a051f7eb558af7fe4cbda7d0dd7fb0ccab6d39067f9eceaa19",
+    "requirements.lock": "ffcef309b365a3502fe9c91bd72bb2128ee026e2ea08caf4a211d6bc5e8f87ea",
+    "rust-backend/Cargo.lock": "fd6dd270f6de1d8e53fe6f6ca615a104621f5a7e8fa9c2b97a4c0370866ad185",
+    "rust-backend/Cargo.toml": "f83a629a057e09b768c1c2e6eab5ab0f29efa5feca549466a0b1a9f3427652d8",
+    "rust-frontend/package-lock.json": "b3a3a66c6fb7ebc66e94da8c53206f93501e657d2579002ac05a1eaf503488e7",
+    "rust-frontend/package.json": "43bf7cf7c2f15e6219405cc6647e8580b9d973d78d493fe19b1209cf96c19681"
+  },
+  "preparedAt": "2026-12-31T04:56:34.453538+00:00",
+  "profiles": {
+    "A": "config-origin-backend-origin-frontend",
+    "B": "config-origin-backend-rust-frontend",
+    "C": "config-rust-backend-origin-frontend",
+    "D": "config-rust-backend-rust-frontend"
+  },
+  "sources": {
+    "backend": {
+      "branch": "main",
+      "commit": "e1f4650e88d3329a648770afbcdfcc199861134f",
+      "path": "backend",
+      "rootTree": "99745271dd492720d47c94db7909bfd240c9c55e",
+      "tree": "aca9d05e2eaba0ca718fb2a8beb79e684c3e0a2c"
+    },
+    "frontend": {
+      "branch": "main",
+      "commit": "e1f4650e88d3329a648770afbcdfcc199861134f",
+      "path": "frontend",
+      "rootTree": "99745271dd492720d47c94db7909bfd240c9c55e",
+      "tree": "99dc7d9200a14d92385e8a736802874d58c07954"
+    },
+    "rust-backend": {
+      "branch": "feature/rust-rc-backend",
+      "commit": "7802d126bc4c418950787b0ab89d5c56583c3d36",
+      "path": "rust",
+      "rootTree": "f0ae12f57b45b58bb4439e81a5aa41cdbf350dde",
+      "tree": "f6ae766c7a2063b460fbe2b369f9288a284a9853"
+    },
+    "rust-frontend": {
+      "branch": "feature/rust-rc-frontend",
+      "commit": "622b30619b1193ba8b018ed0fb907b541629dc52",
+      "path": "rust-frontend",
+      "rootTree": "56acf7d4e55b64d71043e95eaf853cb8c37ab4ac",
+      "tree": "c879c6dacf5db4e2efc022f2850c3c260e21505d"
+    }
+  }
+}

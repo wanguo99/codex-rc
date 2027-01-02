@@ -1,0 +1,1041 @@
+{
+  "attempts": [
+    {
+      "attempt": "52455354f5ce4bde891b7ed63a067fb3",
+      "journal": "6cf65a823033397274d7f65df69895a9ba0205d112c51ddbf27ddde586dcfe7a",
+      "rows": [
+        {
+          "case": "original",
+          "engine": "chromium",
+          "exit": 1,
+          "group": "A",
+          "lines": [
+            50,
+            50
+          ],
+          "log": "289bad350267ea1947e64c051228165f8089f8ed4cb3da0df29d7ce054838302",
+          "script": "69cd94278bfa480013d71e014247cd15b4019d98e6a28bce07e9129b14c26c09",
+          "state": "failed",
+          "tap": {
+            "cancelled": 0,
+            "fail": 2,
+            "failedTests": [
+              1,
+              2
+            ],
+            "pass": 0,
+            "skipped": 0,
+            "tests": 2,
+            "todo": 0
+          },
+          "view": "mixed"
+        },
+        {
+          "case": "404",
+          "engine": "chromium",
+          "exit": 1,
+          "group": "A",
+          "lines": [
+            117
+          ],
+          "log": "03c91c3fb9dfc14e09f88678a7bb866e7661fa5b5b35d12f4d463c0ef02b0827",
+          "observations": [
+            {
+              "actions": 0,
+              "browser": "158.0.8127.18",
+              "draftRestored": true,
+              "errors": 0,
+              "failed": 2,
+              "mobile": false,
+              "pending": [
+                200,
+                200,
+                200,
+                200
+              ],
+              "reads": [
+                [
+                  1,
+                  200
+                ],
+                [
+                  2,
+                  404
+                ],
+                [
+                  3,
+                  200
+                ],
+                [
+                  4,
+                  200
+                ]
+              ],
+              "recovered": 3,
+              "snapshot": {
+                "cards": 0,
+                "choices": 0,
+                "draft": false,
+                "history": 1,
+                "inputs": 1,
+                "locator": true,
+                "ready": 0,
+                "row": 0,
+                "selected": true,
+                "warning": true
+              },
+              "status": 404,
+              "step": "complete",
+              "westDraft": true
+            },
+            {
+              "actions": 0,
+              "browser": "158.0.8127.18",
+              "errors": 0,
+              "failed": 2,
+              "mobile": true,
+              "pending": [
+                200,
+                200,
+                200
+              ],
+              "reads": [
+                [
+                  1,
+                  200
+                ],
+                [
+                  2,
+                  404
+                ]
+              ],
+              "snapshot": {
+                "cards": 0,
+                "choices": 0,
+                "draft": false,
+                "history": 1,
+                "inputs": 1,
+                "locator": true,
+                "ready": 0,
+                "row": 0,
+                "selected": true,
+                "warning": false
+              },
+              "status": 404,
+              "step": "denial"
+            }
+          ],
+          "script": "f4e55eb540db993fdfa22d9872784cc7dbf9143436726ce75a2ed5eccafd6928",
+          "state": "failed",
+          "tap": {
+            "cancelled": 0,
+            "fail": 1,
+            "failedTests": [
+              2
+            ],
+            "pass": 1,
+            "skipped": 0,
+            "tests": 2,
+            "todo": 0
+          },
+          "view": "mixed"
+        },
+        {
+          "case": "503",
+          "engine": "chromium",
+          "exit": 1,
+          "group": "A",
+          "lines": [
+            104,
+            104
+          ],
+          "log": "1c20f8f65038d11263c0981aa39083132d28b42a1e610e52cd26f6efcc820a9f",
+          "observations": [
+            {
+              "actions": 0,
+              "browser": "158.0.8127.18",
+              "errors": 0,
+              "failed": 2,
+              "mobile": false,
+              "pending": [
+                200,
+                200,
+                200,
+                200,
+                200
+              ],
+              "reads": [
+                [
+                  1,
+                  200
+                ],
+                [
+                  2,
+                  503
+                ],
+                [
+                  3,
+                  503
+                ],
+                [
+                  4,
+                  503
+                ]
+              ],
+              "status": 503,
+              "step": "denial"
+            },
+            {
+              "actions": 0,
+              "browser": "158.0.8127.18",
+              "errors": 0,
+              "failed": 2,
+              "mobile": true,
+              "pending": [
+                200,
+                200,
+                200,
+                200,
+                200
+              ],
+              "reads": [
+                [
+                  1,
+                  200
+                ],
+                [
+                  2,
+                  503
+                ],
+                [
+                  3,
+                  503
+                ],
+                [
+                  4,
+                  503
+                ]
+              ],
+              "status": 503,
+              "step": "denial"
+            }
+          ],
+          "script": "f4e55eb540db993fdfa22d9872784cc7dbf9143436726ce75a2ed5eccafd6928",
+          "state": "failed",
+          "tap": {
+            "cancelled": 0,
+            "fail": 2,
+            "failedTests": [
+              1,
+              2
+            ],
+            "pass": 0,
+            "skipped": 0,
+            "tests": 2,
+            "todo": 0
+          },
+          "view": "mixed"
+        },
+        {
+          "case": "original",
+          "engine": "chromium",
+          "exit": 0,
+          "group": "B",
+          "log": "d90fa307c1fe961628e42223be7c24f5dbd64f26d4f1e93b46c5a8f3fa12ca1d",
+          "script": "69cd94278bfa480013d71e014247cd15b4019d98e6a28bce07e9129b14c26c09",
+          "state": "passed",
+          "tap": {
+            "cancelled": 0,
+            "fail": 0,
+            "pass": 2,
+            "skipped": 0,
+            "tests": 2,
+            "todo": 0
+          },
+          "view": "mixed"
+        },
+        {
+          "case": "404",
+          "engine": "chromium",
+          "exit": 0,
+          "group": "B",
+          "log": "0fbc26497e224abb776a659e199115afe5be7ffea95980275b6cae2d27ba9b5d",
+          "observations": [
+            {
+              "actions": 0,
+              "browser": "158.0.8127.18",
+              "draftRestored": true,
+              "errors": 0,
+              "failed": 2,
+              "mobile": false,
+              "pending": [
+                200,
+                200,
+                200,
+                200
+              ],
+              "reads": [
+                [
+                  1,
+                  200
+                ],
+                [
+                  2,
+                  404
+                ],
+                [
+                  3,
+                  200
+                ],
+                [
+                  4,
+                  200
+                ]
+              ],
+              "recovered": 3,
+              "snapshot": {
+                "cards": 0,
+                "choices": 0,
+                "draft": false,
+                "history": 0,
+                "inputs": 0,
+                "locator": false,
+                "ready": 0,
+                "row": 0,
+                "selected": false,
+                "warning": true
+              },
+              "status": 404,
+              "step": "complete",
+              "westDraft": true
+            },
+            {
+              "actions": 0,
+              "browser": "158.0.8127.18",
+              "draftRestored": true,
+              "errors": 0,
+              "failed": 2,
+              "mobile": true,
+              "pending": [
+                200,
+                200,
+                200,
+                200
+              ],
+              "reads": [
+                [
+                  1,
+                  200
+                ],
+                [
+                  2,
+                  404
+                ],
+                [
+                  3,
+                  200
+                ],
+                [
+                  4,
+                  200
+                ]
+              ],
+              "recovered": 3,
+              "snapshot": {
+                "cards": 0,
+                "choices": 0,
+                "draft": false,
+                "history": 0,
+                "inputs": 0,
+                "locator": false,
+                "ready": 0,
+                "row": 0,
+                "selected": false,
+                "warning": true
+              },
+              "status": 404,
+              "step": "complete",
+              "westDraft": true
+            }
+          ],
+          "script": "f4e55eb540db993fdfa22d9872784cc7dbf9143436726ce75a2ed5eccafd6928",
+          "state": "passed",
+          "tap": {
+            "cancelled": 0,
+            "fail": 0,
+            "pass": 2,
+            "skipped": 0,
+            "tests": 2,
+            "todo": 0
+          },
+          "view": "mixed"
+        },
+        {
+          "case": "503",
+          "engine": "chromium",
+          "exit": 1,
+          "group": "B",
+          "lines": [
+            104,
+            104
+          ],
+          "log": "3d0ea7499f2fb7742aa47f14ba8946d709e042a70308559b79bc8156d911ebb6",
+          "observations": [
+            {
+              "actions": 0,
+              "browser": "158.0.8127.18",
+              "errors": 0,
+              "failed": 2,
+              "mobile": false,
+              "pending": [
+                200,
+                200,
+                200,
+                200
+              ],
+              "reads": [
+                [
+                  1,
+                  200
+                ],
+                [
+                  2,
+                  503
+                ],
+                [
+                  3,
+                  503
+                ],
+                [
+                  4,
+                  503
+                ]
+              ],
+              "status": 503,
+              "step": "denial"
+            },
+            {
+              "actions": 0,
+              "browser": "158.0.8127.18",
+              "errors": 0,
+              "failed": 2,
+              "mobile": true,
+              "pending": [
+                200,
+                200,
+                200,
+                200,
+                200
+              ],
+              "reads": [
+                [
+                  1,
+                  200
+                ],
+                [
+                  2,
+                  503
+                ],
+                [
+                  3,
+                  503
+                ],
+                [
+                  4,
+                  503
+                ]
+              ],
+              "status": 503,
+              "step": "denial"
+            }
+          ],
+          "script": "f4e55eb540db993fdfa22d9872784cc7dbf9143436726ce75a2ed5eccafd6928",
+          "state": "failed",
+          "tap": {
+            "cancelled": 0,
+            "fail": 2,
+            "failedTests": [
+              1,
+              2
+            ],
+            "pass": 0,
+            "skipped": 0,
+            "tests": 2,
+            "todo": 0
+          },
+          "view": "mixed"
+        }
+      ],
+      "runner": "f7dcaa5be92e9615da8a516944083ee26a99dfd4bd6490e0c54ba9b7918bc742",
+      "source": "0f2d90eda4957ea44dd00061c4be30b53a33142358f3c4bb435d09114e98d0ca",
+      "state": "failed"
+    },
+    {
+      "attempt": "6c0b2b97e41e4987923b1f9392b56f02",
+      "journal": "229f6c5b7e2327c08fdb7d7dd7b64cc48438f7f950acd08770e7b8736ea34437",
+      "rows": [
+        {
+          "case": "original",
+          "engine": "chromium",
+          "exit": 1,
+          "group": "A",
+          "lines": [
+            50,
+            50
+          ],
+          "log": "d73fa725704c544c4ef16bc82ba06580b8835b88b427c529f60ba85937472263",
+          "script": "69cd94278bfa480013d71e014247cd15b4019d98e6a28bce07e9129b14c26c09",
+          "state": "failed",
+          "tap": {
+            "cancelled": 0,
+            "fail": 2,
+            "failedTests": [
+              1,
+              2
+            ],
+            "pass": 0,
+            "skipped": 0,
+            "tests": 2,
+            "todo": 0
+          },
+          "view": "mixed"
+        },
+        {
+          "case": "404",
+          "engine": "chromium",
+          "exit": 0,
+          "group": "A",
+          "log": "87681b5e01cc9835238e5c5a90f89df58ce20f613586d9004929c509a2c8fa4a",
+          "observations": [
+            {
+              "actions": 0,
+              "browser": "158.0.8127.18",
+              "draftRestored": true,
+              "errors": 0,
+              "failed": 2,
+              "mobile": false,
+              "pending": [
+                200,
+                200,
+                200,
+                200
+              ],
+              "reads": [
+                [
+                  1,
+                  200
+                ],
+                [
+                  2,
+                  404
+                ],
+                [
+                  3,
+                  200
+                ],
+                [
+                  4,
+                  200
+                ]
+              ],
+              "recovered": 3,
+              "snapshot": {
+                "cards": 0,
+                "choices": 0,
+                "draft": false,
+                "history": 1,
+                "historyVisible": true,
+                "inert": false,
+                "inputVisible": true,
+                "inputs": 1,
+                "locator": true,
+                "ready": 0,
+                "row": 0,
+                "selected": true,
+                "send": 0,
+                "warning": true
+              },
+              "status": 404,
+              "step": "complete",
+              "westDraft": true
+            },
+            {
+              "actions": 0,
+              "browser": "158.0.8127.18",
+              "draftRestored": true,
+              "errors": 0,
+              "failed": 2,
+              "mobile": true,
+              "pending": [
+                200,
+                200,
+                200,
+                200
+              ],
+              "reads": [
+                [
+                  1,
+                  200
+                ],
+                [
+                  2,
+                  404
+                ],
+                [
+                  3,
+                  200
+                ],
+                [
+                  4,
+                  200
+                ]
+              ],
+              "recovered": 3,
+              "snapshot": {
+                "cards": 0,
+                "choices": 0,
+                "draft": false,
+                "history": 1,
+                "historyVisible": true,
+                "inert": true,
+                "inputVisible": true,
+                "inputs": 1,
+                "locator": true,
+                "ready": 0,
+                "row": 0,
+                "selected": true,
+                "send": 0,
+                "warning": false
+              },
+              "status": 404,
+              "step": "complete",
+              "westDraft": true
+            }
+          ],
+          "script": "ac938a30eb84e1ff30d8f474ddcfde387694a725f545baa6edbba8483f789f51",
+          "state": "difference",
+          "tap": {
+            "cancelled": 0,
+            "fail": 0,
+            "pass": 2,
+            "skipped": 0,
+            "tests": 2,
+            "todo": 0
+          },
+          "view": "mixed"
+        },
+        {
+          "case": "503",
+          "engine": "chromium",
+          "exit": 0,
+          "group": "A",
+          "log": "07d750a9d8d2fe8204dde564b95acced163da6fadc6882a0a12d051f67251a62",
+          "observations": [
+            {
+              "actions": 0,
+              "browser": "158.0.8127.18",
+              "draftRestored": true,
+              "errors": 0,
+              "failed": 2,
+              "mobile": false,
+              "pending": [
+                200,
+                200,
+                200,
+                200
+              ],
+              "reads": [
+                [
+                  1,
+                  200
+                ],
+                [
+                  2,
+                  503
+                ],
+                [
+                  3,
+                  200
+                ],
+                [
+                  4,
+                  200
+                ]
+              ],
+              "recovered": 3,
+              "snapshot": {
+                "cards": 1,
+                "choices": 0,
+                "draft": true,
+                "history": 1,
+                "historyVisible": true,
+                "inert": false,
+                "inputVisible": true,
+                "inputs": 1,
+                "locator": true,
+                "ready": 0,
+                "row": 1,
+                "selected": true,
+                "send": 0,
+                "warning": false
+              },
+              "status": 503,
+              "step": "complete",
+              "westDraft": true
+            },
+            {
+              "actions": 0,
+              "browser": "158.0.8127.18",
+              "draftRestored": true,
+              "errors": 0,
+              "failed": 2,
+              "mobile": true,
+              "pending": [
+                200,
+                200,
+                200,
+                200
+              ],
+              "reads": [
+                [
+                  1,
+                  200
+                ],
+                [
+                  2,
+                  503
+                ],
+                [
+                  3,
+                  200
+                ],
+                [
+                  4,
+                  200
+                ]
+              ],
+              "recovered": 3,
+              "snapshot": {
+                "cards": 1,
+                "choices": 0,
+                "draft": true,
+                "history": 1,
+                "historyVisible": true,
+                "inert": false,
+                "inputVisible": true,
+                "inputs": 1,
+                "locator": true,
+                "ready": 0,
+                "row": 1,
+                "selected": true,
+                "send": 0,
+                "warning": false
+              },
+              "status": 503,
+              "step": "complete",
+              "westDraft": true
+            }
+          ],
+          "script": "ac938a30eb84e1ff30d8f474ddcfde387694a725f545baa6edbba8483f789f51",
+          "state": "passed",
+          "tap": {
+            "cancelled": 0,
+            "fail": 0,
+            "pass": 2,
+            "skipped": 0,
+            "tests": 2,
+            "todo": 0
+          },
+          "view": "mixed"
+        },
+        {
+          "case": "original",
+          "engine": "chromium",
+          "exit": 0,
+          "group": "B",
+          "log": "fc52e3707ba90ee60f499774f22ac55ee8d76bc94158fb3bbaeb3a017f6771e6",
+          "script": "69cd94278bfa480013d71e014247cd15b4019d98e6a28bce07e9129b14c26c09",
+          "state": "passed",
+          "tap": {
+            "cancelled": 0,
+            "fail": 0,
+            "pass": 2,
+            "skipped": 0,
+            "tests": 2,
+            "todo": 0
+          },
+          "view": "mixed"
+        },
+        {
+          "case": "404",
+          "engine": "chromium",
+          "exit": 0,
+          "group": "B",
+          "log": "e5324306165c6d68b7582fa72977dd71be883c3241333d2c4621308ecd6a9f62",
+          "observations": [
+            {
+              "actions": 0,
+              "browser": "158.0.8127.18",
+              "draftRestored": true,
+              "errors": 0,
+              "failed": 2,
+              "mobile": false,
+              "pending": [
+                200,
+                200,
+                200,
+                200
+              ],
+              "reads": [
+                [
+                  1,
+                  200
+                ],
+                [
+                  2,
+                  404
+                ],
+                [
+                  3,
+                  200
+                ],
+                [
+                  4,
+                  200
+                ]
+              ],
+              "recovered": 3,
+              "snapshot": {
+                "cards": 0,
+                "choices": 0,
+                "draft": false,
+                "history": 0,
+                "historyVisible": false,
+                "inert": false,
+                "inputVisible": false,
+                "inputs": 0,
+                "locator": false,
+                "ready": 0,
+                "row": 0,
+                "selected": false,
+                "send": 0,
+                "warning": true
+              },
+              "status": 404,
+              "step": "complete",
+              "westDraft": true
+            },
+            {
+              "actions": 0,
+              "browser": "158.0.8127.18",
+              "draftRestored": true,
+              "errors": 0,
+              "failed": 2,
+              "mobile": true,
+              "pending": [
+                200,
+                200,
+                200,
+                200,
+                200
+              ],
+              "reads": [
+                [
+                  1,
+                  200
+                ],
+                [
+                  2,
+                  404
+                ],
+                [
+                  3,
+                  200
+                ],
+                [
+                  4,
+                  200
+                ]
+              ],
+              "recovered": 3,
+              "snapshot": {
+                "cards": 0,
+                "choices": 0,
+                "draft": false,
+                "history": 0,
+                "historyVisible": false,
+                "inert": false,
+                "inputVisible": false,
+                "inputs": 0,
+                "locator": false,
+                "ready": 0,
+                "row": 0,
+                "selected": false,
+                "send": 0,
+                "warning": true
+              },
+              "status": 404,
+              "step": "complete",
+              "westDraft": true
+            }
+          ],
+          "script": "ac938a30eb84e1ff30d8f474ddcfde387694a725f545baa6edbba8483f789f51",
+          "state": "passed",
+          "tap": {
+            "cancelled": 0,
+            "fail": 0,
+            "pass": 2,
+            "skipped": 0,
+            "tests": 2,
+            "todo": 0
+          },
+          "view": "mixed"
+        },
+        {
+          "case": "503",
+          "engine": "chromium",
+          "exit": 0,
+          "group": "B",
+          "log": "03a26006006be67f7342fe24d6e4d1f22ef6a07e341607d46bd58cb798e8c737",
+          "observations": [
+            {
+              "actions": 0,
+              "browser": "158.0.8127.18",
+              "draftRestored": true,
+              "errors": 0,
+              "failed": 2,
+              "mobile": false,
+              "pending": [
+                200,
+                200,
+                200,
+                200
+              ],
+              "reads": [
+                [
+                  1,
+                  200
+                ],
+                [
+                  2,
+                  503
+                ],
+                [
+                  3,
+                  200
+                ],
+                [
+                  4,
+                  200
+                ]
+              ],
+              "recovered": 3,
+              "snapshot": {
+                "cards": 1,
+                "choices": 0,
+                "draft": true,
+                "history": 1,
+                "historyVisible": true,
+                "inert": false,
+                "inputVisible": true,
+                "inputs": 1,
+                "locator": true,
+                "ready": 0,
+                "row": 1,
+                "selected": true,
+                "send": 0,
+                "warning": false
+              },
+              "status": 503,
+              "step": "complete",
+              "westDraft": true
+            },
+            {
+              "actions": 0,
+              "browser": "158.0.8127.18",
+              "draftRestored": true,
+              "errors": 0,
+              "failed": 2,
+              "mobile": true,
+              "pending": [
+                200,
+                200,
+                200,
+                200
+              ],
+              "reads": [
+                [
+                  1,
+                  200
+                ],
+                [
+                  2,
+                  503
+                ],
+                [
+                  3,
+                  200
+                ],
+                [
+                  4,
+                  200
+                ]
+              ],
+              "recovered": 3,
+              "snapshot": {
+                "cards": 1,
+                "choices": 0,
+                "draft": true,
+                "history": 1,
+                "historyVisible": true,
+                "inert": false,
+                "inputVisible": true,
+                "inputs": 1,
+                "locator": true,
+                "ready": 0,
+                "row": 1,
+                "selected": true,
+                "send": 0,
+                "warning": false
+              },
+              "status": 503,
+              "step": "complete",
+              "westDraft": true
+            }
+          ],
+          "script": "ac938a30eb84e1ff30d8f474ddcfde387694a725f545baa6edbba8483f789f51",
+          "state": "passed",
+          "tap": {
+            "cancelled": 0,
+            "fail": 0,
+            "pass": 2,
+            "skipped": 0,
+            "tests": 2,
+            "todo": 0
+          },
+          "view": "mixed"
+        }
+      ],
+      "runner": "186c8d248a8fbbe63942bf57408f80800642bab5905aac9862db2b9f1858d389",
+      "source": "8309b0e8172d8a81b962f5fdf77a62b82999c446e3dbcd7e86f50896c91a715d",
+      "state": "failed"
+    }
+  ],
+  "batch": "ff23fea8d6d2488abcb3e72a2455af0f",
+  "groups": {
+    "A": {
+      "frontendSha256": "e4bcd10e915f61e22f54d880be5cae090b69b7f921191fe61ebe44aca536c139",
+      "run": "20261231T184349Z-06629b5002e94f61a9e03e39faf49036"
+    },
+    "B": {
+      "frontendSha256": "e58fbe2b59d8f66620e5f0422a537c51830f4175a3f872c59ea5b0dfba6a0e92",
+      "run": "20261231T184629Z-d3b80afe1afa4f89b22c8714c4847a93"
+    }
+  },
+  "pins": {
+    "feature/rust-rc-backend": "b00e167afdefe6ac8872d276bbf262981dcf5495",
+    "feature/rust-rc-frontend": "9e2d8e9ebec4aef3cee8b0ac226d046c4efa86be",
+    "feature/rust-rc-integration": "9a846d1a6a932b48ce7df7544fca30d7b62d404d",
+    "main": "100b6b2e1348b8da89b2a4f709374295dc417a88"
+  }
+}

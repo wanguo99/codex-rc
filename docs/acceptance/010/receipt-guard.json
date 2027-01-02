@@ -1,0 +1,294 @@
+{
+  "attempts": [
+    {
+      "assets": true,
+      "batch": "98c1af6c168e4b39a98d1f5aa26a67f4",
+      "browser": "159.0",
+      "case": "guard",
+      "checks": [
+        "W21-129",
+        "W21-130",
+        "W17-077"
+      ],
+      "engine": "firefox",
+      "exit": 1,
+      "failure": "W21-007",
+      "group": "B",
+      "guard": {
+        "after": {
+          "alphaVisible": false,
+          "anyComposerError": false,
+          "betaVisible": true,
+          "deniedVisible": false,
+          "distinct": true,
+          "empty": true,
+          "oldDraft": false,
+          "oldMessageInDOM": false,
+          "oldMessageVisible": false,
+          "oldText": false,
+          "rejectionVisible": false,
+          "roundsVerified": true
+        },
+        "cleared": false,
+        "denied": {
+          "disabled": true,
+          "draft": true,
+          "pending": true,
+          "refresh": true,
+          "review": true,
+          "unknown": false
+        },
+        "original": false,
+        "refused": true,
+        "rejected": {
+          "draft": true,
+          "noPending": true,
+          "noRefresh": true,
+          "noReview": true
+        },
+        "switched": {}
+      },
+      "line": 35,
+      "log": "d217b05a26cc94c036e4077b847cee5034232635b0c90a08e5b6bf2c313fb21b",
+      "mode": "observed",
+      "nativeCounts": [
+        1,
+        0
+      ],
+      "passed": false,
+      "reason": "assertion",
+      "run": "20261230T031505Z-3cd723676e9f4726945baf8c5933d893",
+      "serviceVerified": true,
+      "view": "desktop"
+    },
+    {
+      "assets": false,
+      "batch": "98c1af6c168e4b39a98d1f5aa26a67f4",
+      "case": "binding",
+      "checks": [],
+      "emptyExit": 1,
+      "engine": "firefox",
+      "exit": 1,
+      "failure": "unverified",
+      "group": "B",
+      "log": "a801f6397f7db56ced9adfc9e64d4534cb9f5243f0bf9bad6876cec996b5e910",
+      "mode": "observed",
+      "nativeCounts": [
+        1,
+        1,
+        0,
+        0
+      ],
+      "passed": false,
+      "reason": "fixture-or-report",
+      "run": "20261230T031505Z-3cd723676e9f4726945baf8c5933d893",
+      "serviceVerified": false,
+      "view": "desktop"
+    },
+    {
+      "assets": true,
+      "batch": "98c1af6c168e4b39a98d1f5aa26a67f4",
+      "browser": "159.0",
+      "case": "guard",
+      "checks": [
+        "W21-129",
+        "W21-130",
+        "W17-077"
+      ],
+      "engine": "firefox",
+      "exit": 1,
+      "failure": "W21-007",
+      "group": "B",
+      "guard": {
+        "after": {
+          "alphaVisible": false,
+          "anyComposerError": false,
+          "betaVisible": true,
+          "deniedVisible": false,
+          "distinct": true,
+          "empty": true,
+          "oldDraft": false,
+          "oldMessageInDOM": false,
+          "oldMessageVisible": false,
+          "oldText": false,
+          "rejectionVisible": false,
+          "roundsVerified": true
+        },
+        "cleared": false,
+        "control": {
+          "bubbleInDOM": false,
+          "bubbleVisible": false,
+          "errorVisible": true,
+          "hiddenMarker": true,
+          "unknownInDOM": false
+        },
+        "denied": {
+          "disabled": true,
+          "draft": true,
+          "pending": true,
+          "refresh": true,
+          "review": true,
+          "unknown": false
+        },
+        "original": false,
+        "refused": true,
+        "rejected": {
+          "draft": true,
+          "noPending": true,
+          "noRefresh": true,
+          "noReview": true
+        },
+        "rejection": {
+          "bubbleInDOM": true,
+          "bubbleVisible": true,
+          "draft": true,
+          "failureVisible": true,
+          "unknownInDOM": false
+        },
+        "switched": {}
+      },
+      "line": 35,
+      "log": "92ea127ccbf3d69506dd50438edc1f5e722cc0462a1c48b86eae606265fee1cc",
+      "mode": "details",
+      "nativeCounts": [
+        1,
+        0
+      ],
+      "passed": false,
+      "reason": "assertion",
+      "run": "20261230T031505Z-3cd723676e9f4726945baf8c5933d893",
+      "serviceVerified": true,
+      "view": "desktop"
+    },
+    {
+      "assets": true,
+      "batch": "98c1af6c168e4b39a98d1f5aa26a67f4",
+      "binding": {
+        "automatic": true,
+        "config": true,
+        "detached": true,
+        "steps": [
+          "opened",
+          "idle",
+          "hidden",
+          "directory",
+          "summary",
+          "projected",
+          "closed",
+          "retired",
+          "dismissed",
+          "fresh",
+          "reopened",
+          "status"
+        ]
+      },
+      "browser": "159.0",
+      "case": "binding",
+      "checks": [
+        "W23-014",
+        "FE3.account.scope"
+      ],
+      "engine": "firefox",
+      "exit": 0,
+      "group": "B",
+      "log": "3bdf9e952b1d1425788790394c6a7cf661208956c886cb15f8a83308bf390028",
+      "mode": "details",
+      "nativeCounts": [
+        2,
+        2,
+        0,
+        1
+      ],
+      "passed": true,
+      "run": "20261230T031505Z-3cd723676e9f4726945baf8c5933d893",
+      "serviceVerified": true,
+      "view": "desktop"
+    }
+  ],
+  "matrix": "40a0e693580caab9910849825763773f13ed8796a64a36ba8ce72dc17e76d535",
+  "number": "010",
+  "profiles": {
+    "details-B": {
+      "batch": "98c1af6c168e4b39a98d1f5aa26a67f4",
+      "copies": {
+        "receipt_publication_pair.mjs": "c7424010c7f4236066899975288495d9a7ec87ce575bf78adb0682c4ee12ce07",
+        "receipt_targets_pair.py": "d4d79dd2247cb268c73f787ec79a1df9f49725f8519c028e41af57c37f0ef73f",
+        "registry_fixture.mjs": "5b33312d0f5aba8dae9111900bf400cbd351709fbe060ba602b7d4a7c2f50d48",
+        "runtime_pair.py": "148a62f215fd88fcc06535fec0f8593b66d45c077282b333c2167e768704d50b",
+        "single_target.py": "86c9c8e6dcb834d0abfd8738d64967251ef4d8ba53734c4218fb5d9e787a59bf",
+        "terminal_binding_pair.mjs": "97dd98dfcacc9c6c708aa615814e58ad2f47467c0e4f1ca7412e3862bc44351b"
+      },
+      "diagnostic": true,
+      "group": "B",
+      "matrix": "40a0e693580caab9910849825763773f13ed8796a64a36ba8ce72dc17e76d535",
+      "number": "010",
+      "originals": {
+        "receipt_publication_pair.mjs": "4c0eb0b8d02aaad7ad2aac7bac0517390b4cd322c9498d20722f44f6436f87de",
+        "receipt_publication_pair.py": "db439859ccfd61926793436f68e828bd52ea4cd3388bb92b647a447fe5bbc0d9",
+        "receipt_targets_pair.mjs": "3b15068f99dc35da11cc58eaa6509b070399f01df2b4812c71d6df2ac2b7d979",
+        "receipt_targets_pair.py": "4e8308668b21344eeb910766288bc8e5aac59038532cfcc3ec46ffadad1cc2aa",
+        "registry_fixture.mjs": "9ba8318d6dbbf039d83254fc238b4794260fa78e3476c468fdc7b5ec92f8bb0a",
+        "runtime_pair.py": "edc0df5314638dfe35a6ea716ec518ca48f69d3b1694712ddf3b1352795ff39e",
+        "single_target.py": "a7d729c5667c775b34cb26fbdde7370e6e38133052b3e1d1437d0883ee5f1cca",
+        "terminal_binding_pair.mjs": "9c6045e3bd6bd5ba2b0def87e4071cddf0ef01f8e0cc5bd3a6dcc1590e0fab27",
+        "terminal_binding_pair.py": "c605615cf5017ec337f8fb555220a23645ec1e6de5a969b2e8e559ccfadf19b5",
+        "terminal_probe.mjs": "2c6dfb80a0750d01841254df55caa999fc873706b194cffdd96898a973282be7",
+        "terminal_probe.py": "d7bc5391465fa418cc451d28cae2ba3138683895f9c57fa7a773a7763646d368"
+      },
+      "pins": {
+        "feature/rust-rc-backend": "cae2643a52434faa51f41bb3566dc2fc7e86dab3",
+        "feature/rust-rc-frontend": "7b73c57cfefd52cd07a0a1e485b2f6ae6a04360f",
+        "feature/rust-rc-integration": "8ec1d1c8f1942dbeb08b129007a86b12f44f91e9",
+        "main": "315a1e8b986f4692015035fe19a591ed0c86f46a"
+      },
+      "run": "20261230T031505Z-3cd723676e9f4726945baf8c5933d893",
+      "tools": {
+        "receipt_guard_detail.py": "060301313a339fcda3ac2676e49b9c24db2eb63c181230a6a81cdbf76d1b1b12",
+        "receipt_guard_probe.py": "c40aaf6c193082bf9483007163fe8dc554dc69f133ab7f0485f21bba5eaef2ee",
+        "receipt_guard_run.py": "76a2825a4a43407779b76b26a9d46b275ad68ffd51e0452dc27081fc1be8039f"
+      },
+      "web": "8e5be44789a1faf53ab79810cad78cab7a8e124f1109246e5b90770ed80dc02e"
+    },
+    "observed-B": {
+      "batch": "98c1af6c168e4b39a98d1f5aa26a67f4",
+      "copies": {
+        "receipt_publication_pair.mjs": "77a22f09dc3ad8ed695fb73c8281690fcf5798770ba10df1d731a6dd2b8b32f0",
+        "receipt_targets_pair.py": "d4d79dd2247cb268c73f787ec79a1df9f49725f8519c028e41af57c37f0ef73f",
+        "registry_fixture.mjs": "5b33312d0f5aba8dae9111900bf400cbd351709fbe060ba602b7d4a7c2f50d48",
+        "runtime_pair.py": "148a62f215fd88fcc06535fec0f8593b66d45c077282b333c2167e768704d50b",
+        "single_target.py": "86c9c8e6dcb834d0abfd8738d64967251ef4d8ba53734c4218fb5d9e787a59bf",
+        "terminal_binding_pair.mjs": "7706007744e22171ac7cf11c64773f8735a352f960ffcac95cab06cf0ff2206a"
+      },
+      "diagnostic": true,
+      "group": "B",
+      "matrix": "40a0e693580caab9910849825763773f13ed8796a64a36ba8ce72dc17e76d535",
+      "number": "010",
+      "originals": {
+        "receipt_publication_pair.mjs": "4c0eb0b8d02aaad7ad2aac7bac0517390b4cd322c9498d20722f44f6436f87de",
+        "receipt_publication_pair.py": "db439859ccfd61926793436f68e828bd52ea4cd3388bb92b647a447fe5bbc0d9",
+        "receipt_targets_pair.mjs": "3b15068f99dc35da11cc58eaa6509b070399f01df2b4812c71d6df2ac2b7d979",
+        "receipt_targets_pair.py": "4e8308668b21344eeb910766288bc8e5aac59038532cfcc3ec46ffadad1cc2aa",
+        "registry_fixture.mjs": "9ba8318d6dbbf039d83254fc238b4794260fa78e3476c468fdc7b5ec92f8bb0a",
+        "runtime_pair.py": "edc0df5314638dfe35a6ea716ec518ca48f69d3b1694712ddf3b1352795ff39e",
+        "single_target.py": "a7d729c5667c775b34cb26fbdde7370e6e38133052b3e1d1437d0883ee5f1cca",
+        "terminal_binding_pair.mjs": "9c6045e3bd6bd5ba2b0def87e4071cddf0ef01f8e0cc5bd3a6dcc1590e0fab27",
+        "terminal_binding_pair.py": "c605615cf5017ec337f8fb555220a23645ec1e6de5a969b2e8e559ccfadf19b5",
+        "terminal_probe.mjs": "2c6dfb80a0750d01841254df55caa999fc873706b194cffdd96898a973282be7",
+        "terminal_probe.py": "d7bc5391465fa418cc451d28cae2ba3138683895f9c57fa7a773a7763646d368"
+      },
+      "pins": {
+        "feature/rust-rc-backend": "cae2643a52434faa51f41bb3566dc2fc7e86dab3",
+        "feature/rust-rc-frontend": "7b73c57cfefd52cd07a0a1e485b2f6ae6a04360f",
+        "feature/rust-rc-integration": "8ec1d1c8f1942dbeb08b129007a86b12f44f91e9",
+        "main": "315a1e8b986f4692015035fe19a591ed0c86f46a"
+      },
+      "run": "20261230T031505Z-3cd723676e9f4726945baf8c5933d893",
+      "tools": {
+        "receipt_guard_probe.py": "c40aaf6c193082bf9483007163fe8dc554dc69f133ab7f0485f21bba5eaef2ee",
+        "receipt_guard_run.py": "76a2825a4a43407779b76b26a9d46b275ad68ffd51e0452dc27081fc1be8039f"
+      },
+      "web": "8e5be44789a1faf53ab79810cad78cab7a8e124f1109246e5b90770ed80dc02e"
+    }
+  },
+  "tool": "8e6068507d18294a969f54c768b1338fecf6256cf9712024b7514808ace756d8"
+}

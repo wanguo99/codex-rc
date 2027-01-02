@@ -1,0 +1,168 @@
+{
+  "batch": "3f271fe1055a4476a0ba22fd4f73f9f6",
+  "entry": "9a5ecbdd8840ff2bf6a645f498f358fd2521fe91972b3daf8570fdad5cb720db",
+  "pins": {
+    "feature/rust-rc-backend": "b00e167afdefe6ac8872d276bbf262981dcf5495",
+    "feature/rust-rc-frontend": "c40f7d9c8fe3b2f44eca77b6c719810fca4cad15",
+    "feature/rust-rc-integration": "8042f7d38a75ffe0e5ccd0104fd6b07e5f20a65c",
+    "main": "100b6b2e1348b8da89b2a4f709374295dc417a88"
+  },
+  "rows": [
+    {
+      "binary": "bdfb074740db0cf9d5e1577012bd54c713facd1a73c4f88d4525f6b67855f102",
+      "browser": "461427c423947690c6eeef8a0350dbdbc2235b8b8c7d3260c47afabc66216166",
+      "client": "196be70adba0c5b4e5a663d8c2e6c194da236ca3020605c86265a8ba7d374270",
+      "errors": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "exit": 0,
+      "files": {
+        "upgrade.json": "b899a1d24ec71786406655d9c3ec940a4598bc5af1ebe1f84b79c435eb8c14ce"
+      },
+      "group": "B",
+      "manifest": "0b3538f77a6b946786e1a0896e61c3139bd56e9cd38962fcfa863e7a73845a7b",
+      "observation": {
+        "blocked": 0,
+        "code": 1,
+        "errors": 0,
+        "expected": 1,
+        "fallback": 0,
+        "reconnect": 1,
+        "step": 6
+      },
+      "output": "808b456d35abcedb7a68f4faa5571cc6914ccb26cc5f9e4bb1499aac6204d23c",
+      "phases": [
+        "upgraded",
+        "offline",
+        "verified"
+      ],
+      "run": "20261231T223633Z-798b97172e6046519f5cbf9ddd69e243",
+      "selector": "original",
+      "summary": {
+        "after": 25,
+        "afterRestart": 2,
+        "assets": {
+          "compressedFiles": {
+            "br": 85,
+            "gzip": 85
+          },
+          "compressedSha256": "0774c2e637d26478bd6935787135bb08a442fdecdc6b18204f22c98dff73ca0e",
+          "manifestSha256": "2231e1bb23e0428dacbce0f17abd368a9c900144ab2a7a360d77afb88ceb4fb6",
+          "publicFiles": 116
+        },
+        "backup": 24,
+        "before": 24,
+        "epochs": 2,
+        "initialAuth": 0,
+        "manualAuth": 1,
+        "oldSessionRevoked": true,
+        "unchangedPassword": true
+      },
+      "web": "554523384ce16c733271dd1cc1dcc69c11b4d54dd31d692470aa91e26a233dcb"
+    },
+    {
+      "binary": "eca65007fd76d32ec9fff14f4aab5c51e031a630b99f5b33da3649f1f057ac3c",
+      "browser": "461427c423947690c6eeef8a0350dbdbc2235b8b8c7d3260c47afabc66216166",
+      "capture": "986ff8dcfccb5d800b863c7b824917d36563681180b944cc758cd69f8b1548b2",
+      "detail": "e35200ec73c65eecd5ff0ee0d30692197a4671da2f5308c16d1f277bfdc8e378",
+      "driver": "19ded41ce8de44f4d7c956c639a0299ce241f95506139b3caad3684d851cb896",
+      "exit": 0,
+      "files": {
+        "import-ui.json": "000fd127b9f6491afdf4fd8c273b482c850229ce09b03184ad1a8c47b8c3983b",
+        "service.json": "9a3f04085746680f329d914185d99f27f32745baf267211958fe26fe8d38fe06"
+      },
+      "group": "D",
+      "manifest": "2c337f50f3897e58f7dc134c3fcaf1e9164952261bfe9c78dbd95dc9c0f627e9",
+      "observation": {
+        "blocked": 0,
+        "code": 1,
+        "errors": 0,
+        "expected": 1,
+        "fallback": 0,
+        "reconnect": 1,
+        "step": 6
+      },
+      "output": "a1fede97d6126e5db04c140fd0355442b238b97fea67ba145a964bb2ebcc326a",
+      "run": "20261231T223934Z-65cfa8241f5842d7a12ad244f0984bda",
+      "samples": 11,
+      "selector": "original",
+      "web": "554523384ce16c733271dd1cc1dcc69c11b4d54dd31d692470aa91e26a233dcb"
+    },
+    {
+      "binary": "bdfb074740db0cf9d5e1577012bd54c713facd1a73c4f88d4525f6b67855f102",
+      "browser": "a0d0380cb95ef1bda4e126b71d1bb0c9e77c413dde6639e5823388072ce78f62",
+      "client": "196be70adba0c5b4e5a663d8c2e6c194da236ca3020605c86265a8ba7d374270",
+      "errors": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "exit": 0,
+      "files": {
+        "upgrade.json": "9bc770016f862603213277cbbb8bf44bbcc7623f2415446d5b2397cdb96a6ef9"
+      },
+      "group": "B",
+      "manifest": "ff6d01d37ec4c019e0f75c6b3bf8369117059b23fde4842d1fa27c024b99faed",
+      "observation": {
+        "blocked": 0,
+        "code": 1,
+        "errors": 0,
+        "expected": 1,
+        "fallback": 0,
+        "reconnect": 1,
+        "step": 6
+      },
+      "output": "808b456d35abcedb7a68f4faa5571cc6914ccb26cc5f9e4bb1499aac6204d23c",
+      "phases": [
+        "upgraded",
+        "offline",
+        "verified"
+      ],
+      "run": "20261231T223633Z-798b97172e6046519f5cbf9ddd69e243",
+      "selector": "first",
+      "summary": {
+        "after": 25,
+        "afterRestart": 2,
+        "assets": {
+          "compressedFiles": {
+            "br": 85,
+            "gzip": 85
+          },
+          "compressedSha256": "0774c2e637d26478bd6935787135bb08a442fdecdc6b18204f22c98dff73ca0e",
+          "manifestSha256": "2231e1bb23e0428dacbce0f17abd368a9c900144ab2a7a360d77afb88ceb4fb6",
+          "publicFiles": 116
+        },
+        "backup": 24,
+        "before": 24,
+        "epochs": 2,
+        "initialAuth": 0,
+        "manualAuth": 1,
+        "oldSessionRevoked": true,
+        "unchangedPassword": true
+      },
+      "web": "554523384ce16c733271dd1cc1dcc69c11b4d54dd31d692470aa91e26a233dcb"
+    },
+    {
+      "binary": "eca65007fd76d32ec9fff14f4aab5c51e031a630b99f5b33da3649f1f057ac3c",
+      "browser": "a0d0380cb95ef1bda4e126b71d1bb0c9e77c413dde6639e5823388072ce78f62",
+      "capture": "986ff8dcfccb5d800b863c7b824917d36563681180b944cc758cd69f8b1548b2",
+      "detail": "e35200ec73c65eecd5ff0ee0d30692197a4671da2f5308c16d1f277bfdc8e378",
+      "driver": "19ded41ce8de44f4d7c956c639a0299ce241f95506139b3caad3684d851cb896",
+      "exit": 0,
+      "files": {
+        "import-ui.json": "0923386443c6bc33462d4ff3335d59d23d9dc4cdeb16787f434d3a1097db2994",
+        "service.json": "3255cb57dae407c9b0241c3a21416c5b1dff6b53458607ec161017c400aa2448"
+      },
+      "group": "D",
+      "manifest": "3ab93fe74115ea91f39267a40aef5c0e9099b8fc12ecedbf858bc4162c28464e",
+      "observation": {
+        "blocked": 0,
+        "code": 1,
+        "errors": 0,
+        "expected": 1,
+        "fallback": 0,
+        "reconnect": 1,
+        "step": 6
+      },
+      "output": "546ce00d056a278a32919418104c249569f1fce2225ab2f72e7b1eba8778777c",
+      "run": "20261231T223934Z-65cfa8241f5842d7a12ad244f0984bda",
+      "samples": 11,
+      "selector": "first",
+      "web": "554523384ce16c733271dd1cc1dcc69c11b4d54dd31d692470aa91e26a233dcb"
+    }
+  ]
+}

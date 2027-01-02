@@ -1,0 +1,1069 @@
+{
+  "batch": "885c89fee5e7455da4dad41d611eb751",
+  "groups": {
+    "A": {
+      "binarySha256": "3ef1ce958137c1492cab38673c6a92a5e791241c751719f207bb96a8359b9029",
+      "exit": 0,
+      "frontendSha256": "0187dac47ce44838d9384d9b130c2b4a660239892ee9c6d21df064e8eefe20bd",
+      "log": "17233367126e970280b4c398ad9846b29200d53f71ffc9f6f886fe4e605f9399",
+      "passed": true,
+      "run": "20261231T045713Z-d080c736d8374681993887b0ee5e8faa",
+      "steps": [
+        {
+          "ackExact": null,
+          "group": "A",
+          "h015": [
+            200,
+            200
+          ],
+          "h016": null,
+          "matches": true,
+          "omitted": null,
+          "revisions": [
+            0,
+            0
+          ],
+          "stage": "initial",
+          "storageExact": null,
+          "submitted": null,
+          "viewsExact": [
+            true,
+            true
+          ],
+          "writer": 0
+        },
+        {
+          "ackExact": true,
+          "group": "A",
+          "h015": [
+            200,
+            200
+          ],
+          "h016": 200,
+          "matches": true,
+          "omitted": [],
+          "revisions": [
+            1,
+            1
+          ],
+          "stage": "forward",
+          "storageExact": true,
+          "submitted": 0,
+          "viewsExact": [
+            true,
+            true
+          ],
+          "writer": 1
+        },
+        {
+          "ackExact": true,
+          "group": "A",
+          "h015": [
+            200,
+            200
+          ],
+          "h016": 200,
+          "matches": true,
+          "omitted": [
+            "chatButtons",
+            "chatSwipeLeft",
+            "planStageOrder",
+            "sessionMenuActions",
+            "sessionMenuOrder"
+          ],
+          "revisions": [
+            2,
+            2
+          ],
+          "stage": "legacy",
+          "storageExact": true,
+          "submitted": 1,
+          "viewsExact": [
+            true,
+            true
+          ],
+          "writer": 2
+        },
+        {
+          "ackExact": null,
+          "group": "A",
+          "h015": [
+            200,
+            200
+          ],
+          "h016": 409,
+          "matches": true,
+          "omitted": [
+            "chatButtons",
+            "chatSwipeLeft",
+            "planStageOrder",
+            "sessionMenuActions",
+            "sessionMenuOrder"
+          ],
+          "revisions": [
+            2,
+            2
+          ],
+          "stage": "staleLegacy",
+          "storageExact": true,
+          "submitted": 1,
+          "viewsExact": [
+            true,
+            true
+          ],
+          "writer": 1
+        },
+        {
+          "ackExact": null,
+          "group": "A",
+          "h015": [
+            200,
+            200
+          ],
+          "h016": 409,
+          "matches": true,
+          "omitted": [],
+          "revisions": [
+            2,
+            2
+          ],
+          "stage": "staleFull",
+          "storageExact": true,
+          "submitted": 1,
+          "viewsExact": [
+            true,
+            true
+          ],
+          "writer": 1
+        },
+        {
+          "ackExact": null,
+          "group": "A",
+          "h015": [
+            200,
+            200
+          ],
+          "h016": 422,
+          "matches": true,
+          "omitted": [
+            "chatButtons",
+            "chatSwipeLeft",
+            "sessionMenuActions",
+            "sessionMenuOrder"
+          ],
+          "revisions": [
+            2,
+            2
+          ],
+          "stage": "null",
+          "storageExact": true,
+          "submitted": 2,
+          "viewsExact": [
+            true,
+            true
+          ],
+          "writer": 2
+        },
+        {
+          "ackExact": null,
+          "group": "A",
+          "h015": [
+            200,
+            200
+          ],
+          "h016": 422,
+          "matches": true,
+          "omitted": [
+            "chatButtons",
+            "chatSwipeLeft",
+            "sessionMenuActions",
+            "sessionMenuOrder"
+          ],
+          "revisions": [
+            2,
+            2
+          ],
+          "stage": "invalid",
+          "storageExact": true,
+          "submitted": 2,
+          "viewsExact": [
+            true,
+            true
+          ],
+          "writer": 2
+        },
+        {
+          "ackExact": null,
+          "group": "A",
+          "h015": [
+            200,
+            200
+          ],
+          "h016": null,
+          "matches": true,
+          "omitted": null,
+          "revisions": [
+            2,
+            2
+          ],
+          "stage": "restartForward",
+          "storageExact": true,
+          "submitted": null,
+          "viewsExact": [
+            true,
+            true
+          ],
+          "writer": 0
+        },
+        {
+          "ackExact": true,
+          "group": "A",
+          "h015": [
+            200,
+            200
+          ],
+          "h016": 200,
+          "matches": true,
+          "omitted": [],
+          "revisions": [
+            3,
+            3
+          ],
+          "stage": "reverse",
+          "storageExact": true,
+          "submitted": 2,
+          "viewsExact": [
+            true,
+            true
+          ],
+          "writer": 1
+        },
+        {
+          "ackExact": null,
+          "group": "A",
+          "h015": [
+            200,
+            200
+          ],
+          "h016": null,
+          "matches": true,
+          "omitted": null,
+          "revisions": [
+            3,
+            3
+          ],
+          "stage": "restartReverse",
+          "storageExact": true,
+          "submitted": null,
+          "viewsExact": [
+            true,
+            true
+          ],
+          "writer": 0
+        }
+      ]
+    },
+    "B": {
+      "binarySha256": "ab81e93c179c6cd1b93928f8687b60da0b4dfa7b307d3a668e24cf01f0f43622",
+      "exit": 0,
+      "frontendSha256": "ccc705bbe6a6673cee0a2f657d67ba9acf8d2d4ecc528f91a40351d9d024cd18",
+      "log": "52d78736237c7734b315b7a5ac17f1901932c077248105a9f470a16bb613e69c",
+      "passed": true,
+      "run": "20261231T045939Z-418a800e76af4ac18bf73b808b119773",
+      "steps": [
+        {
+          "ackExact": null,
+          "group": "B",
+          "h015": [
+            200,
+            200
+          ],
+          "h016": null,
+          "matches": true,
+          "omitted": null,
+          "revisions": [
+            0,
+            0
+          ],
+          "stage": "initial",
+          "storageExact": null,
+          "submitted": null,
+          "viewsExact": [
+            true,
+            true
+          ],
+          "writer": 0
+        },
+        {
+          "ackExact": true,
+          "group": "B",
+          "h015": [
+            200,
+            200
+          ],
+          "h016": 200,
+          "matches": true,
+          "omitted": [],
+          "revisions": [
+            1,
+            1
+          ],
+          "stage": "forward",
+          "storageExact": true,
+          "submitted": 0,
+          "viewsExact": [
+            true,
+            true
+          ],
+          "writer": 1
+        },
+        {
+          "ackExact": true,
+          "group": "B",
+          "h015": [
+            200,
+            200
+          ],
+          "h016": 200,
+          "matches": true,
+          "omitted": [
+            "chatButtons",
+            "chatSwipeLeft",
+            "planStageOrder",
+            "sessionMenuActions",
+            "sessionMenuOrder"
+          ],
+          "revisions": [
+            2,
+            2
+          ],
+          "stage": "legacy",
+          "storageExact": true,
+          "submitted": 1,
+          "viewsExact": [
+            true,
+            true
+          ],
+          "writer": 2
+        },
+        {
+          "ackExact": null,
+          "group": "B",
+          "h015": [
+            200,
+            200
+          ],
+          "h016": 409,
+          "matches": true,
+          "omitted": [
+            "chatButtons",
+            "chatSwipeLeft",
+            "planStageOrder",
+            "sessionMenuActions",
+            "sessionMenuOrder"
+          ],
+          "revisions": [
+            2,
+            2
+          ],
+          "stage": "staleLegacy",
+          "storageExact": true,
+          "submitted": 1,
+          "viewsExact": [
+            true,
+            true
+          ],
+          "writer": 1
+        },
+        {
+          "ackExact": null,
+          "group": "B",
+          "h015": [
+            200,
+            200
+          ],
+          "h016": 409,
+          "matches": true,
+          "omitted": [],
+          "revisions": [
+            2,
+            2
+          ],
+          "stage": "staleFull",
+          "storageExact": true,
+          "submitted": 1,
+          "viewsExact": [
+            true,
+            true
+          ],
+          "writer": 1
+        },
+        {
+          "ackExact": null,
+          "group": "B",
+          "h015": [
+            200,
+            200
+          ],
+          "h016": 422,
+          "matches": true,
+          "omitted": [
+            "chatButtons",
+            "chatSwipeLeft",
+            "sessionMenuActions",
+            "sessionMenuOrder"
+          ],
+          "revisions": [
+            2,
+            2
+          ],
+          "stage": "null",
+          "storageExact": true,
+          "submitted": 2,
+          "viewsExact": [
+            true,
+            true
+          ],
+          "writer": 2
+        },
+        {
+          "ackExact": null,
+          "group": "B",
+          "h015": [
+            200,
+            200
+          ],
+          "h016": 422,
+          "matches": true,
+          "omitted": [
+            "chatButtons",
+            "chatSwipeLeft",
+            "sessionMenuActions",
+            "sessionMenuOrder"
+          ],
+          "revisions": [
+            2,
+            2
+          ],
+          "stage": "invalid",
+          "storageExact": true,
+          "submitted": 2,
+          "viewsExact": [
+            true,
+            true
+          ],
+          "writer": 2
+        },
+        {
+          "ackExact": null,
+          "group": "B",
+          "h015": [
+            200,
+            200
+          ],
+          "h016": null,
+          "matches": true,
+          "omitted": null,
+          "revisions": [
+            2,
+            2
+          ],
+          "stage": "restartForward",
+          "storageExact": true,
+          "submitted": null,
+          "viewsExact": [
+            true,
+            true
+          ],
+          "writer": 0
+        },
+        {
+          "ackExact": true,
+          "group": "B",
+          "h015": [
+            200,
+            200
+          ],
+          "h016": 200,
+          "matches": true,
+          "omitted": [],
+          "revisions": [
+            3,
+            3
+          ],
+          "stage": "reverse",
+          "storageExact": true,
+          "submitted": 2,
+          "viewsExact": [
+            true,
+            true
+          ],
+          "writer": 1
+        },
+        {
+          "ackExact": null,
+          "group": "B",
+          "h015": [
+            200,
+            200
+          ],
+          "h016": null,
+          "matches": true,
+          "omitted": null,
+          "revisions": [
+            3,
+            3
+          ],
+          "stage": "restartReverse",
+          "storageExact": true,
+          "submitted": null,
+          "viewsExact": [
+            true,
+            true
+          ],
+          "writer": 0
+        }
+      ]
+    },
+    "C": {
+      "binarySha256": "7a861d1e422fea566f7259008483a535d6e12e98dac2d0a2304f7a7ee8abe26b",
+      "exit": 0,
+      "frontendSha256": "0187dac47ce44838d9384d9b130c2b4a660239892ee9c6d21df064e8eefe20bd",
+      "log": "83cc4ff996f842a0e96337c4d8dbb0e622878625531d1f31f3873f6602eaa110",
+      "passed": true,
+      "run": "20261231T050224Z-32c595cb18b04850a4e6262023aefe5b",
+      "steps": [
+        {
+          "ackExact": null,
+          "group": "C",
+          "h015": [
+            200,
+            200
+          ],
+          "h016": null,
+          "matches": true,
+          "omitted": null,
+          "revisions": [
+            0,
+            0
+          ],
+          "stage": "initial",
+          "storageExact": null,
+          "submitted": null,
+          "viewsExact": [
+            true,
+            true
+          ],
+          "writer": 0
+        },
+        {
+          "ackExact": true,
+          "group": "C",
+          "h015": [
+            200,
+            200
+          ],
+          "h016": 200,
+          "matches": true,
+          "omitted": [],
+          "revisions": [
+            1,
+            1
+          ],
+          "stage": "forward",
+          "storageExact": true,
+          "submitted": 0,
+          "viewsExact": [
+            true,
+            true
+          ],
+          "writer": 1
+        },
+        {
+          "ackExact": true,
+          "group": "C",
+          "h015": [
+            200,
+            200
+          ],
+          "h016": 200,
+          "matches": true,
+          "omitted": [
+            "chatButtons",
+            "chatSwipeLeft",
+            "planStageOrder",
+            "sessionMenuActions",
+            "sessionMenuOrder"
+          ],
+          "revisions": [
+            2,
+            2
+          ],
+          "stage": "legacy",
+          "storageExact": true,
+          "submitted": 1,
+          "viewsExact": [
+            true,
+            true
+          ],
+          "writer": 2
+        },
+        {
+          "ackExact": null,
+          "group": "C",
+          "h015": [
+            200,
+            200
+          ],
+          "h016": 409,
+          "matches": true,
+          "omitted": [
+            "chatButtons",
+            "chatSwipeLeft",
+            "planStageOrder",
+            "sessionMenuActions",
+            "sessionMenuOrder"
+          ],
+          "revisions": [
+            2,
+            2
+          ],
+          "stage": "staleLegacy",
+          "storageExact": true,
+          "submitted": 1,
+          "viewsExact": [
+            true,
+            true
+          ],
+          "writer": 1
+        },
+        {
+          "ackExact": null,
+          "group": "C",
+          "h015": [
+            200,
+            200
+          ],
+          "h016": 409,
+          "matches": true,
+          "omitted": [],
+          "revisions": [
+            2,
+            2
+          ],
+          "stage": "staleFull",
+          "storageExact": true,
+          "submitted": 1,
+          "viewsExact": [
+            true,
+            true
+          ],
+          "writer": 1
+        },
+        {
+          "ackExact": null,
+          "group": "C",
+          "h015": [
+            200,
+            200
+          ],
+          "h016": 422,
+          "matches": true,
+          "omitted": [
+            "chatButtons",
+            "chatSwipeLeft",
+            "sessionMenuActions",
+            "sessionMenuOrder"
+          ],
+          "revisions": [
+            2,
+            2
+          ],
+          "stage": "null",
+          "storageExact": true,
+          "submitted": 2,
+          "viewsExact": [
+            true,
+            true
+          ],
+          "writer": 2
+        },
+        {
+          "ackExact": null,
+          "group": "C",
+          "h015": [
+            200,
+            200
+          ],
+          "h016": 422,
+          "matches": true,
+          "omitted": [
+            "chatButtons",
+            "chatSwipeLeft",
+            "sessionMenuActions",
+            "sessionMenuOrder"
+          ],
+          "revisions": [
+            2,
+            2
+          ],
+          "stage": "invalid",
+          "storageExact": true,
+          "submitted": 2,
+          "viewsExact": [
+            true,
+            true
+          ],
+          "writer": 2
+        },
+        {
+          "ackExact": null,
+          "group": "C",
+          "h015": [
+            200,
+            200
+          ],
+          "h016": null,
+          "matches": true,
+          "omitted": null,
+          "revisions": [
+            2,
+            2
+          ],
+          "stage": "restartForward",
+          "storageExact": true,
+          "submitted": null,
+          "viewsExact": [
+            true,
+            true
+          ],
+          "writer": 0
+        },
+        {
+          "ackExact": true,
+          "group": "C",
+          "h015": [
+            200,
+            200
+          ],
+          "h016": 200,
+          "matches": true,
+          "omitted": [],
+          "revisions": [
+            3,
+            3
+          ],
+          "stage": "reverse",
+          "storageExact": true,
+          "submitted": 2,
+          "viewsExact": [
+            true,
+            true
+          ],
+          "writer": 1
+        },
+        {
+          "ackExact": null,
+          "group": "C",
+          "h015": [
+            200,
+            200
+          ],
+          "h016": null,
+          "matches": true,
+          "omitted": null,
+          "revisions": [
+            3,
+            3
+          ],
+          "stage": "restartReverse",
+          "storageExact": true,
+          "submitted": null,
+          "viewsExact": [
+            true,
+            true
+          ],
+          "writer": 0
+        }
+      ]
+    },
+    "D": {
+      "binarySha256": "16fe40be38fa99933b594b28f81c78b4ee85e7c20e6257868281dbea10596c7d",
+      "exit": 0,
+      "frontendSha256": "ccc705bbe6a6673cee0a2f657d67ba9acf8d2d4ecc528f91a40351d9d024cd18",
+      "log": "1e090957514429f0f226b50acde58f1afcccc8fb49d9731c121015369c6d1d27",
+      "passed": true,
+      "run": "20261231T050632Z-d8898897496f450b983cf728c606c8ad",
+      "steps": [
+        {
+          "ackExact": null,
+          "group": "D",
+          "h015": [
+            200,
+            200
+          ],
+          "h016": null,
+          "matches": true,
+          "omitted": null,
+          "revisions": [
+            0,
+            0
+          ],
+          "stage": "initial",
+          "storageExact": null,
+          "submitted": null,
+          "viewsExact": [
+            true,
+            true
+          ],
+          "writer": 0
+        },
+        {
+          "ackExact": true,
+          "group": "D",
+          "h015": [
+            200,
+            200
+          ],
+          "h016": 200,
+          "matches": true,
+          "omitted": [],
+          "revisions": [
+            1,
+            1
+          ],
+          "stage": "forward",
+          "storageExact": true,
+          "submitted": 0,
+          "viewsExact": [
+            true,
+            true
+          ],
+          "writer": 1
+        },
+        {
+          "ackExact": true,
+          "group": "D",
+          "h015": [
+            200,
+            200
+          ],
+          "h016": 200,
+          "matches": true,
+          "omitted": [
+            "chatButtons",
+            "chatSwipeLeft",
+            "planStageOrder",
+            "sessionMenuActions",
+            "sessionMenuOrder"
+          ],
+          "revisions": [
+            2,
+            2
+          ],
+          "stage": "legacy",
+          "storageExact": true,
+          "submitted": 1,
+          "viewsExact": [
+            true,
+            true
+          ],
+          "writer": 2
+        },
+        {
+          "ackExact": null,
+          "group": "D",
+          "h015": [
+            200,
+            200
+          ],
+          "h016": 409,
+          "matches": true,
+          "omitted": [
+            "chatButtons",
+            "chatSwipeLeft",
+            "planStageOrder",
+            "sessionMenuActions",
+            "sessionMenuOrder"
+          ],
+          "revisions": [
+            2,
+            2
+          ],
+          "stage": "staleLegacy",
+          "storageExact": true,
+          "submitted": 1,
+          "viewsExact": [
+            true,
+            true
+          ],
+          "writer": 1
+        },
+        {
+          "ackExact": null,
+          "group": "D",
+          "h015": [
+            200,
+            200
+          ],
+          "h016": 409,
+          "matches": true,
+          "omitted": [],
+          "revisions": [
+            2,
+            2
+          ],
+          "stage": "staleFull",
+          "storageExact": true,
+          "submitted": 1,
+          "viewsExact": [
+            true,
+            true
+          ],
+          "writer": 1
+        },
+        {
+          "ackExact": null,
+          "group": "D",
+          "h015": [
+            200,
+            200
+          ],
+          "h016": 422,
+          "matches": true,
+          "omitted": [
+            "chatButtons",
+            "chatSwipeLeft",
+            "sessionMenuActions",
+            "sessionMenuOrder"
+          ],
+          "revisions": [
+            2,
+            2
+          ],
+          "stage": "null",
+          "storageExact": true,
+          "submitted": 2,
+          "viewsExact": [
+            true,
+            true
+          ],
+          "writer": 2
+        },
+        {
+          "ackExact": null,
+          "group": "D",
+          "h015": [
+            200,
+            200
+          ],
+          "h016": 422,
+          "matches": true,
+          "omitted": [
+            "chatButtons",
+            "chatSwipeLeft",
+            "sessionMenuActions",
+            "sessionMenuOrder"
+          ],
+          "revisions": [
+            2,
+            2
+          ],
+          "stage": "invalid",
+          "storageExact": true,
+          "submitted": 2,
+          "viewsExact": [
+            true,
+            true
+          ],
+          "writer": 2
+        },
+        {
+          "ackExact": null,
+          "group": "D",
+          "h015": [
+            200,
+            200
+          ],
+          "h016": null,
+          "matches": true,
+          "omitted": null,
+          "revisions": [
+            2,
+            2
+          ],
+          "stage": "restartForward",
+          "storageExact": true,
+          "submitted": null,
+          "viewsExact": [
+            true,
+            true
+          ],
+          "writer": 0
+        },
+        {
+          "ackExact": true,
+          "group": "D",
+          "h015": [
+            200,
+            200
+          ],
+          "h016": 200,
+          "matches": true,
+          "omitted": [],
+          "revisions": [
+            3,
+            3
+          ],
+          "stage": "reverse",
+          "storageExact": true,
+          "submitted": 2,
+          "viewsExact": [
+            true,
+            true
+          ],
+          "writer": 1
+        },
+        {
+          "ackExact": null,
+          "group": "D",
+          "h015": [
+            200,
+            200
+          ],
+          "h016": null,
+          "matches": true,
+          "omitted": null,
+          "revisions": [
+            3,
+            3
+          ],
+          "stage": "restartReverse",
+          "storageExact": true,
+          "submitted": null,
+          "viewsExact": [
+            true,
+            true
+          ],
+          "writer": 0
+        }
+      ]
+    }
+  },
+  "matrix": "d824ed203a5427e32e0fea3bcf1d3ce11e4834f2ad6c1be2f43b273834f7b809",
+  "number": "017",
+  "pins": {
+    "feature/rust-rc-backend": "7802d126bc4c418950787b0ab89d5c56583c3d36",
+    "feature/rust-rc-frontend": "622b30619b1193ba8b018ed0fb907b541629dc52",
+    "feature/rust-rc-integration": "5a19f17baa989e5dce0e5634b21aaaee551f1067",
+    "main": "e1f4650e88d3329a648770afbcdfcc199861134f"
+  },
+  "tools": {
+    "batch_integrity.py": "71c020411370863b75ced368e4ecfeb85e0154da0d9c28b4190fccc852b7611f",
+    "batch_integrity_probe.py": "e756d4a9db1128e6a2335fb7cc59f561ce0d1488a768eb1586c349a973f92e9b",
+    "models_probe.py": "70a4c4991852d6e25e3a6ddc46b478fd220830a8a4b6a7c74e50c350367587cc",
+    "preference_retention.py": "30249ea8432f7c75a17dd2c3103e7b18b9cf8b744befc3ff17e5932dbd598ef4",
+    "preference_retention_probe.py": "faa25a4f74e0abd7ea78e2aaa25e7efff6b82514ad1df24fc4e419d32d9241aa",
+    "rollback_probe.py": "f71aad1626cf9f26ada189c3999b0dd579fae6cf6e7248697cb99cca23265c5e"
+  }
+}

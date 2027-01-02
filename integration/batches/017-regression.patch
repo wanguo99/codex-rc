@@ -1,0 +1,947 @@
+diff --git a/integration/archive_lab.py b/integration/archive_lab.py
+index 23003da2bdbec4ca7d5774249483e0099848e861..eec3af77b87c84fbe3cc0f44696f660f493fee46 100644
+--- a/integration/archive_lab.py
++++ b/integration/archive_lab.py
+@@ -16,12 +16,51 @@ from scripts.build.artifacts import manifest
+ from scripts.build.common import require
+
+
++def projection(checkout):
++    """FE13 replay in a clean detached checkout with separately checked 017 source selection."""
++    from scripts.build.common import digest
++
++    path = checkout / ".local/frozen/fe13_lab.py"
++    require(
++        path == path.resolve()
++        and digest(path) == "9c4415efac3b828ef2f4d6da17f45394c016dc64ae7569315e55ef279d52f22d"
++        and digest(checkout / "scripts/frontend_acceptance/fe13_lab.py")
++        == "e420d7734588d552ad5ce227003673780b3be031bb5624dcbe7910346d671d0d",
++        "Review changed history inputs",
++    )
++    return path
++
++
++def history_mounts(lab):
++    """Pin the source of the historical selection index. No historical executable is mounted."""
++    from scripts.build.common import digest
++
++    checkout = lab.parents[1]
++    original = lab / "scripts/frontend_acceptance/fe13_inventory.py"
++    overlay = checkout / ".local/frozen/fe13_inventory.py"
++    require(
++        overlay.resolve() == overlay
++        and digest(overlay) == "d4c1290f30f1e53055129019b41f333812bf3d7ce0bd632647676f31a909947d"
++        and digest(original) == "57b695dd93bbd67163f41261bdcae5ff6fc3a81efbc8da7074c2bd4015686e51",
++        "Different FE13 inventory adapter",
++    )
++    return [
++        "--ro-bind",
++        overlay,
++        original,
++        "--ro-bind",
++        checkout / "docs/product-inventory",
++        "/fe13-reference",
++    ]
++
++
+ def populate(lab, checkout, cfg, dist, cache):
+     """Use upstream's own projection and historical index checks. Never rebuild Web in this job."""
+     sys.path.insert(0, str(checkout / "scripts/frontend_acceptance"))
++    sys.path.insert(0, str(projection(checkout).parent))
+     import fe13_lab as source
+
+-    require(source.ROOT == checkout, "Wrong FE13 toolkit")
++    require(source.ROOT == checkout and Path(source.__file__) == projection(checkout), "Wrong FE13 toolkit")
+     version = cfg["commit"]
+     info = source.inputs(version, "origin" if cfg["group"] == "A" else "rust")
+     require(info["backend"] == cfg["main"] and info["group"] == cfg["group"], "Wrong original baseline")
+@@ -29,7 +68,7 @@ def populate(lab, checkout, cfg, dist, cache):
+     lab.mkdir(mode=0o700, parents=True)
+     local = lab / ".local"
+     local.mkdir()
+-    source.export(version, lab, (*source.FOLDERS, info["source"]))
++    source.export_projection(lab, info)
+     if info["source"] != "frontend":
+         (lab / info["source"]).rename(lab / "frontend")
+     with TemporaryDirectory(dir=local) as temp:
+@@ -70,6 +109,10 @@ def isolated(lab, checkout, browsers, config, jobs, selection):
+     with TemporaryDirectory(dir=local) as temp:
+         command = [
+             *prefix,
++            *history_mounts(lab),
++            "--ro-bind",
++            projection(checkout),
++            checkout / "scripts/frontend_acceptance/fe13_lab.py",
+             "--tmpfs",
+             "/etc/ssh",
+             "--tmpfs",
+diff --git a/integration/archive_results.py b/integration/archive_results.py
+index e0e6aefef239f456620ec77ddaebd179b7bd9969..8d6042286c576d89ba9f7aa25395ad2235a5741b 100644
+--- a/integration/archive_results.py
++++ b/integration/archive_results.py
+@@ -11,6 +11,7 @@ import subprocess
+ import sys
+ from tempfile import TemporaryDirectory
+
++from archive_lab import projection
+ from batch import FE, ROOT, git, read_pins
+ from evidence import context, checked_group
+ from paired import ENGINES
+@@ -85,6 +86,9 @@ def audit(checkout, group, commit, runs, scratch, partial):
+         cmd.extend(["--ro-bind", p, p])
+     cmd.extend(
+         [
++            "--ro-bind",
++            projection(checkout),
++            checkout / "scripts/frontend_acceptance/fe13_lab.py",
+             "--tmpfs",
+             "/tmp",
+             "--tmpfs",
+diff --git a/integration/archive_triage.py b/integration/archive_triage.py
+index 6db3095976fdcbe862e87fd55596c3b5f3f6875c..d5a704f1d7392f5e8fd76124e15878e57d36d36d 100644
+--- a/integration/archive_triage.py
++++ b/integration/archive_triage.py
+@@ -49,8 +49,8 @@ DIRECT = {
+     "W09-093.blocked": ("catalog_mutes_pair", 107, "one.status() === 422"),
+     "W10-102.refused": ("catalog_review_pair", 86, "triggered.status() === 422"),
+     "FE4.archive.scope": ("catalog_scan_pair", 248, "r.status() === 422"),
+-    "W09-034.blocked": ("catalog_search_pair", 411, "x-rc-stub"),
+-    "W09-035.blocked": ("catalog_search_pair", 411, "x-rc-stub"),
++    "W09-034.blocked": ("catalog_search_pair", 433, "r.headers()['x-rc-stub'] === 'true'"),
++    "W09-035.blocked": ("catalog_search_pair", 433, "r.headers()['x-rc-stub'] === 'true'"),
+     "W10-021": ("catalog_unavailable_pair", 68, "x-rc-stub"),
+     "W11-093": ("directory_writes_pair", 105, "invalid.r.status() === 422"),
+     "FE5.live.pagination.failure": ("activity_earlier_pair", 111, "NOT_IMPLEMENTED"),
+@@ -179,19 +179,38 @@ def reviewed(pins, folder=None):
+     if pins != read_pins(ROOT / f"integration/batches/{number}.json"):
+         number = candidate_number(pins)
+         reference = read_pins(ROOT / "integration/batches/007.json")
+-        require(
+-            not git(
+-                ROOT,
+-                "diff",
+-                "--name-only",
+-                reference[FE],
+-                pins[FE],
+-                "--",
+-                "scripts/frontend_acceptance/*.mjs",
+-                "docs/progress/frontend-fe10-*.jsonl",
+-            ),
+-            "Review the candidate's historical fixtures",
+-        )
++        if number == "017":
++            # The historical scenario index and expected assertions are unchanged.
++            # The current toolkit includes new diagnostics, request matchers and FE13 scenarios.
++            require(
++                pins[FE] == "622b30619b1193ba8b018ed0fb907b541629dc52"
++                and git(ROOT, "rev-parse", pins[FE] + ":scripts/frontend_acceptance").decode().strip()
++                == "2ed38e1d50e9a9cf5c607b9894c18aa051e7425f"
++                and not git(
++                    ROOT,
++                    "diff",
++                    "--name-only",
++                    reference[FE],
++                    pins[FE],
++                    "--",
++                    "docs/progress/frontend-fe10-*.jsonl",
++                ),
++                "Review the 017 toolkit and FE10 index",
++            )
++        else:
++            require(
++                not git(
++                    ROOT,
++                    "diff",
++                    "--name-only",
++                    reference[FE],
++                    pins[FE],
++                    "--",
++                    "scripts/frontend_acceptance/*.mjs",
++                    "docs/progress/frontend-fe10-*.jsonl",
++                ),
++                "Review the candidate's historical fixtures",
++            )
+     matrix, _ = matrix_inputs(folder or ROOT / "docs/acceptance" / number, pins)
+     if number in CANDIDATES:
+         require(matrix["batch"] == CANDIDATES[number][0], "Mixed full-matrix candidates")
+@@ -204,8 +223,7 @@ def inputs_for(pins, folder, out, partial_controls):
+         not partial_controls or (number != "001" and not out.is_relative_to(ROOT)),
+         "Incomplete 007 controls are for private screening only",
+     )
+-    # Both matrices pin the same main and product definitions. Never take 001 test results for 007.
+-    features, interactions, _ = definitions(ROOT / "docs/comparison/001", include_units=number == "001")
++    features, interactions, _ = definitions(ROOT / "docs/comparison/017", include_units=False)
+     ids = {r["W"] for r in interactions}
+     return number, matrix, ids, ids | {r["F"] for r in features}
+
+diff --git a/integration/candidate_accessibility_evidence.py b/integration/candidate_accessibility_evidence.py
+index 8676ae7935a9e730248dd70d17fcdf5f2b306f17..46731fe9e39305d5de712ced32fa8fa9ec9fe047 100644
+--- a/integration/candidate_accessibility_evidence.py
++++ b/integration/candidate_accessibility_evidence.py
+@@ -8,15 +8,15 @@ from math import isfinite
+ import re
+
+ from batch import BE, FE, INT, ROOT, git, require
+-from history_delta import MAIN
++MAIN = 'e1f4650e88d3329a648770afbcdfcc199861134f'
+ from paired import ENGINES
+
+-CANDIDATE = "7b73c57cfefd52cd07a0a1e485b2f6ae6a04360f"
++CANDIDATE = "622b30619b1193ba8b018ed0fb907b541629dc52"
+ REVIEWED = {
+     "main": MAIN,
+     FE: CANDIDATE,
+-    BE: "cae2643a52434faa51f41bb3566dc2fc7e86dab3",
+-    INT: "8ec1d1c8f1942dbeb08b129007a86b12f44f91e9",
++    BE: "7802d126bc4c418950787b0ab89d5c56583c3d36",
++    INT: "5a19f17baa989e5dce0e5634b21aaaee551f1067",
+ }
+ DRIVER = "tests/workspace-accessibility.mjs"
+ CONTROLS = "tests/workspace/accessible-controls.mjs"
+@@ -40,7 +40,7 @@ def reviewed(pins):
+ def driver(group):
+     require(group in ("A", "B"), "A or B required")
+     web = "frontend" if group == "A" else "rust-frontend"
+-    raw = {p: git(ROOT, "show", f"{CANDIDATE}:{web}/{p}") for p in (DRIVER, CONTROLS, "package.json")}
++    raw = {p: git(ROOT, "show", f"{MAIN if group == 'A' else CANDIDATE}:{web}/{p}") for p in (DRIVER, CONTROLS, "package.json")}
+     pkg = json.loads(raw["package.json"])
+     require(pkg["scripts"]["test:accessibility"] == "node " + DRIVER, "Different Web task")
+     surveys = SURVEYS + (MOBILE if group == "B" else [])
+diff --git a/integration/candidate_completion.py b/integration/candidate_completion.py
+index 6d57ccd098febcafb243274112d85571579176a6..d9a42f60b0bd2886dfe7e1f4a937afa590e28a73 100644
+--- a/integration/candidate_completion.py
++++ b/integration/candidate_completion.py
+@@ -1,4 +1,4 @@
+-"""Replay the 007 regeneration and two-device probes on the reviewed full 010 matrix."""
++"""Replay the 007 regeneration and two-device probes on the reviewed full 017 matrix."""
+
+ import argparse
+ from importlib.util import module_from_spec, spec_from_file_location
+@@ -32,14 +32,14 @@ WEB = {
+     "A": dict(
+         publicFiles=105,
+         compressedFiles=dict(br=58, gzip=58),
+-        manifestSha256="d69bf4ab4847112776fe89bbef42e2e9cdf04b597ce737ebdea512d8f0c54ac2",
+-        compressedSha256="aab0223265b174bab01565b0f6a4a8ec8abec70d67dd9875e4204fe99904f6b1",
++        manifestSha256="be92933b32a7e94678b3387542c0c07b8056c824517c7a6dc061422102b9a5ce",
++        compressedSha256="a15cadae96e5f77de86fbc82cc99cf3fdc4ece208cb6cc8bcf2c3917667f8bc0",
+     ),
+     "B": dict(
+         publicFiles=115,
+-        compressedFiles=dict(br=83, gzip=83),
+-        manifestSha256="9f097f6a6ad8928b665ab42db2fd28dc97032f34011412c4f4a92c66fdb1b179",
+-        compressedSha256="fe1e59ecab0e149baf02f7c2f7db848fe081ac32de8d26452938aa1743ff0bfc",
++        compressedFiles=dict(br=84, gzip=84),
++        manifestSha256="7da4d344260dbc7568691806b3e0c71b4c732c1c2a09182cfb43bf83c432a305",
++        compressedSha256="7cb2c6daed112d73b647cda6f7a10ab938c9e248f6dac7ffa608bba1bbcc8f97",
+     ),
+ }
+ WEB.update(C=WEB["A"], D=WEB["B"])
+@@ -98,7 +98,7 @@ def bind(matrix):
+         all(version[key] == published[key] for key in ("batch", "branches", "framework"))
+         and selected == published["sources"]
+         and freeze == {k: published[k] for k in ("batch", "versions", "snapshot")},
+-        "Resume only on the fixed 010 assembly",
++        "Resume only on the fixed 017 assembly",
+     )
+     targets = {}
+     for group in "ABCD":
+diff --git a/integration/candidate_controls.py b/integration/candidate_controls.py
+index 3a339fffb6519c7cc5bfb7a183a862b5347a58a8..2825eb2bd8ff48305e284aea36b7306edecb911c 100644
+--- a/integration/candidate_controls.py
++++ b/integration/candidate_controls.py
+@@ -19,12 +19,12 @@ from observations import inputs_for
+ from scripts.build.common import digest
+
+
+-NUMBER = "010"
++NUMBER = "017"
+ FILES = (
+     "message_states.py message_states.mjs terminal_states.py terminal_states_probe.py "
+     "plan_apply.py plan_apply_fixture.py paired.py current_contract.py current_goals.py"
+ ).split()
+-DRIVERS = "f1a24cc10837361266ed64ac228223b26e23517af4205268e311e3e9b084b7ca"
++DRIVERS = "4260cd77af0655e62b6f550fc366b28334166eae465c217e39f29ceb20238333"
+
+
+ def fixed(number):
+@@ -37,7 +37,7 @@ def fixed(number):
+     pub, ref = inputs_for(ROOT / "docs/acceptance" / number, pins)
+     require(
+         ref
+-        and pins["main"] == terminal_states.MAIN
++        and pins["main"] == "e1f4650e88d3329a648770afbcdfcc199861134f"
+         and pub["batch"] == CANDIDATES[number][0]
+         and set(pub["groups"]) == set("ABCD"),
+         "Unexpected candidate receipts",
+diff --git a/integration/candidate_method_receipts.py b/integration/candidate_method_receipts.py
+index c4228083cb2d944d1a54bcc28f49993b0ab381da..40e6e0bdda138f06a16b5461385a5e65960db718 100644
+--- a/integration/candidate_method_receipts.py
++++ b/integration/candidate_method_receipts.py
+@@ -1,4 +1,4 @@
+-"""Offline validation of the 010 method receipts, and provenance for two complete model runs."""
++"""Offline validation of the 017 method receipts, and provenance for two complete model runs."""
+
+ import argparse
+ from hashlib import sha256
+@@ -228,7 +228,7 @@ def verify(inputs):
+
+
+ class Public:
+-    """Read only published 010 records without depending on service and engineering completion."""
++    """Read only published 017 records without depending on service and engineering completion."""
+
+     def __init__(self):
+         self.matrix = candidate.reviewed()
+@@ -252,7 +252,7 @@ if __name__ == "__main__":
+     args = parser.parse_args()
+     if args.operation == "check":
+         verify(Public())
+-        print("010 method receipts verified")
++        print("017 method receipts verified")
+         raise SystemExit(0)
+     published = candidate.reviewed()
+     candidate.joint_sources(candidate.NUMBER, args.matrix)
+diff --git a/integration/candidate_methods.py b/integration/candidate_methods.py
+index e09c05431fa523f23094463158bd166ad2296fff..1b51d3506d9ac65a313efef121e69193dda2ac56 100644
+--- a/integration/candidate_methods.py
++++ b/integration/candidate_methods.py
+@@ -1,4 +1,4 @@
+-"""Bind the approved 010 candidate to the isolated service, local and E04 fixtures."""
++"""Bind the approved 017 candidate to the isolated service, local and E04 fixtures."""
+
+ import argparse
+ from importlib.util import module_from_spec, spec_from_file_location
+@@ -12,14 +12,14 @@ from candidate_series import CANDIDATES, joint_sources
+ from observations import inputs_for
+ from scripts.build.common import digest
+
+-NUMBER = "010"
+-BATCH = "98c1af6c168e4b39a98d1f5aa26a67f4"
+-MATRIX = "40a0e693580caab9910849825763773f13ed8796a64a36ba8ce72dc17e76d535"
++NUMBER = "017"
++BATCH = "885c89fee5e7455da4dad41d611eb751"
++MATRIX = "d824ed203a5427e32e0fea3bcf1d3ce11e4834f2ad6c1be2f43b273834f7b809"
+ PINS = {
+-    FE: "7b73c57cfefd52cd07a0a1e485b2f6ae6a04360f",
+-    BE: "cae2643a52434faa51f41bb3566dc2fc7e86dab3",
+-    "main": "315a1e8b986f4692015035fe19a591ed0c86f46a",
+-    INT: "8ec1d1c8f1942dbeb08b129007a86b12f44f91e9",
++    FE: "622b30619b1193ba8b018ed0fb907b541629dc52",
++    BE: "7802d126bc4c418950787b0ab89d5c56583c3d36",
++    "main": "e1f4650e88d3329a648770afbcdfcc199861134f",
++    INT: "5a19f17baa989e5dce0e5634b21aaaee551f1067",
+ }
+ PIN_FILE = ROOT / f"integration/batches/{NUMBER}.json"
+ BOOK = ROOT / "docs/acceptance" / NUMBER
+@@ -57,26 +57,46 @@ def reviewed():
+     matrix, inventory = inputs_for(BOOK, PINS)
+     require(
+         matrix["batch"] == BATCH and set(matrix["groups"]) == set("ABCD") and inventory,
+-        "Need all four programs and unchanged definitions",
++        "Need all four programs and pinned definitions",
+     )
+     return matrix
+
+
+ def check_files():
+-    # The model probe imports runtime_pair and interaction_pair, not the six edited frontend tools.
++    # Review the backend and frontend helper trees independently of product sources.
+     for rev, tree in (
+-        (PINS[FE], "53b63655567a8f1301faa821cc319d8c7c98fe3c"),
+-        (PINS[BE], "2423c0f8a419be1a322b13c57f7fe3540cfa9f8c"),
++        (PINS[FE], "d5cc875594799563e98e6a58111b2df8a617a8c1"),
++        (PINS[BE], "bf61279d73bd45e7e0fe929c26ff58d3b67fee21"),
+     ):
+         require(
+             git(ROOT, "rev-parse", rev + ":scripts").decode().strip() == tree,
+             "Review different service helper inputs",
+         )
++    # 017 adds the required H101 arguments and binds the new driver and page fixture digests.
++    import hashlib
++
++    reviewed = {
++        "reference_direct.py": [
++            "0ede767a10af8a535633dba0116530a8d9bffe2f71015a3b479617c92c16d079",
++            "65d008704e6af4c2dbb4940288cecbe071216f2f8dc888fd0505be6a7f88a13c",
++        ],
++        "queue_lab.py": [
++            "c04bb5343568d8a3de966684c712ad7ecd9ed939a8bd817a4c0b039b235f87ac",
++            "81aa569dfaa8b5073a6e5ab98763e77ebb8023359ba4f4042f9aa748878b82f7",
++        ],
++        "catalog_version.py": [
++            "308dab846735df73b5263414c985a16e4765fc9e7607b3ab9aa1ab4379bad5ce",
++            "337e9e6fade5992ec50056e6d34f969b01a89567418e62ffce76c65730a7f8bd",
++        ],
++    }
+     for name in sorted(FROZEN_FILES):
+         path = TOOLS / name
++        previous = git(ROOT, "show", PINS[INT] + ":integration/" + name)
++        matches = path.read_bytes() == previous
++        if name in reviewed:
++            matches = [hashlib.sha256(previous).hexdigest(), digest(path)] == reviewed[name]
+         require(
+-            path == path.resolve()
+-            and path.read_bytes() == git(ROOT, "show", PINS[INT] + ":integration/" + name),
++            path == path.resolve() and matches,
+             "Unreviewed fixture: " + name,
+         )
+
+@@ -90,12 +110,17 @@ def harness(task):
+     module = module_from_spec(spec)
+     spec.loader.exec_module(module)
+     if task == "models":
++        module.BASE08, module.REFRESH_MAIN = PINS[BE], PINS["main"]
++        from hashlib import sha256
++
+         require(
+-            (module.BASE08, module.REFRESH_MAIN) == (PINS[BE], PINS["main"]), "Different service fixtures"
++            sha256(git(ROOT, "show", PINS[BE] + ":scripts/test_rust_models.py")).hexdigest() == module.MODELS,
++            "Different service fixtures",
+         )
+         module.MODEL_WEB = PINS[FE]
+         module.reviewed_sources(PINS)
+     elif task == "local-helpers":
++        module.MAIN = PINS["main"]
+         module.MATRICES = {PINS[BE]: (NUMBER, MATRIX)}
+         require(module.reviewed_matrix(PINS)["batch"] == BATCH, "Different local inputs")
+     elif task == "catalog-version":
+diff --git a/integration/candidate_rust_archive.py b/integration/candidate_rust_archive.py
+index ba0b53c337955a8e0a4ad98f96b8b0beb9a27bff..fd96ec7673478747ee13afd31507eab6edc7e293 100644
+--- a/integration/candidate_rust_archive.py
++++ b/integration/candidate_rust_archive.py
+@@ -15,12 +15,12 @@ from batch import BE, FE, INT, ROOT, git, read_pins, require
+ from scripts.build.common import digest
+ from verify_matrix import checked, expect
+
+-NUMBER = "010"
+-FRONT = "7b73c57cfefd52cd07a0a1e485b2f6ae6a04360f"
+-BACK = "cae2643a52434faa51f41bb3566dc2fc7e86dab3"
+-MAIN = "315a1e8b986f4692015035fe19a591ed0c86f46a"
+-TOOLKIT = "ac774c219f9d36ae92261214fadad30b060003a8"
+-PINS = {FE: FRONT, BE: BACK, "main": MAIN, INT: "8ec1d1c8f1942dbeb08b129007a86b12f44f91e9"}
++NUMBER = "017"
++FRONT = "622b30619b1193ba8b018ed0fb907b541629dc52"
++BACK = "7802d126bc4c418950787b0ab89d5c56583c3d36"
++MAIN = "e1f4650e88d3329a648770afbcdfcc199861134f"
++TOOLKIT = "2ed38e1d50e9a9cf5c607b9894c18aa051e7425f"
++PINS = {FE: FRONT, BE: BACK, "main": MAIN, INT: "5a19f17baa989e5dce0e5634b21aaaee551f1067"}
+
+
+ def reviewed(pins, group, folder=None):
+@@ -75,7 +75,7 @@ def definitions(pins):
+         jobs.keys() == obs.archived_jobs(FRONT)["rust"] and all(j.number == NUMBER for j in jobs.values()),
+         "Different Rust task identities",
+     )
+-    _, ws, _ = obs.definitions(ROOT / "docs/comparison/001", include_units=False)
++    _, ws, _ = obs.definitions(ROOT / "docs/comparison/017", include_units=False)
+     ids = {w["W"] for w in ws}
+     require(all(set(job.expected) <= ids for job in jobs.values()), "Unknown FE10 W")
+     return jobs, ids
+diff --git a/integration/candidate_series.py b/integration/candidate_series.py
+index 34ae2061f986080442e143ae14f478d7fc846c95..7646dd3aef8c7959ee145236ddadfd41714898ea 100644
+--- a/integration/candidate_series.py
++++ b/integration/candidate_series.py
+@@ -5,10 +5,14 @@ from batch import ROOT, read_pins, require
+ # Add the number, immutable batch id and verified full matrix digest together.
+ # A partial Web or backend increment cannot supply a missing group.
+ CANDIDATES: dict[str, tuple[str, str]] = {
++    "017": (
++        "885c89fee5e7455da4dad41d611eb751",
++        "d824ed203a5427e32e0fea3bcf1d3ce11e4834f2ad6c1be2f43b273834f7b809",
++    ),
+     "010": (
+         "98c1af6c168e4b39a98d1f5aa26a67f4",
+         "40a0e693580caab9910849825763773f13ed8796a64a36ba8ce72dc17e76d535",
+-    )
++    ),
+ }
+
+
+diff --git a/integration/candidate_transitions.py b/integration/candidate_transitions.py
+index 0a833712c9716778571e3f82e73d104e9cb7ae0a..9f4e352948f8943552d268eb5589f52bf089bcf1 100644
+--- a/integration/candidate_transitions.py
++++ b/integration/candidate_transitions.py
+@@ -15,7 +15,7 @@ import paired
+ import transition_review as rev
+ import transition_fixture
+
+-DRIVERS = "6cee555ccc475ae28f066fd9d4fb3b54092549f011a29734709443641b00411b"
++DRIVERS = "c767f14a066ae86dcb63d5ab00844fc8901f67c74b5fbd5e2c0deb682662a997"
+
+
+ def checked_sources(matrix):
+@@ -30,7 +30,7 @@ def checked_sources(matrix):
+ def binding(matrix, group, suite):
+     pins, public, src = checked_sources(matrix)
+     target, proof = rev.checked_group(matrix, src, group)
+-    require(proof == public["groups"][group], "Wrong 010 build")
++    require(proof == public["groups"][group], "Wrong 017 build")
+     files = rev.projected(pins, suite, group)
+     meta = dict(
+         batch=public["batch"],
+@@ -82,6 +82,11 @@ def original(args):
+     pp, _, _, target, proof = a_browser.verify_group(matrix, NUMBER)
+     require(pins == pp and proof == pub["groups"]["A"], "Wrong original group")
+     suite = args.suite
++    if args.service_gate:
++        from candidate_completion import WEB
++
++        require(suite == "upload_switch" and rev.tls_files(target / "frontend/dist") == WEB["A"], "Wrong 017 A")
++        rev.upload_switch.SERVED = WEB["A"]
+     files = (suite + "_probe.py", suite + "_pair.mjs")
+     checks = a_browser.checksums(suite, files)
+     require(all(checks[k] == transition_fixture.FILES[k] for k in files), "Review original fixtures")
+diff --git a/integration/catalog_version.py b/integration/catalog_version.py
+index cb043096c9a3978392bcba1c6ca57410c5a0bbcb..71ac1cb6cebbbaefa99acd4e8504c03ee4288ba9 100644
+--- a/integration/catalog_version.py
++++ b/integration/catalog_version.py
+@@ -140,7 +140,7 @@ def observe(case, app, web, modules, browsers, scratch):
+
+ # The same fixture and seven main-branch modules are used with both page pairs.
+ SCRIPT = "3bbb1eea8e1c18f2d46a8b1373fb8cab05f67896e10ede3e0fda1a8f12d90fd8"
+-MODULES = "22429f4ba56d7aca1ad39961404c934986eec551daa52bdca7c426de2f462730"
++MODULES = "9672cafaf0b10126f4b8d0ecd8ce377333347597e3dd20c5522124d7e7e5f275"
+ MATRICES = {
+     "001": (BATCH, "50e85cde47bae57445075ea3f1a9763d4107434e02317da89fbd39ebadf30156"),
+     "007": (
+diff --git a/integration/channel_results.py b/integration/channel_results.py
+index f5eded9c8a39663e4a31a5a92ce2d6073cf05f7b..39dd88401a238add132c81e493bdefc1cc2474f3 100644
+--- a/integration/channel_results.py
++++ b/integration/channel_results.py
+@@ -15,6 +15,7 @@ from service_lab import (
+     ADAPTERS,
+     BASE07,
+     BASE08,
++    FIXES,
+     CHANNELS,
+     REFRESH_DIGEST,
+     REFRESH_PROOF,
+@@ -59,13 +60,13 @@ VERSIONS = {
+
+ def review(matrix, pins):
+     candidate = None
+-    if pins[BE] == BASE08 and pins != read_pins(ROOT / "integration/batches/007.json"):
++    if pins[BE] in (BASE08, FIXES) and pins != read_pins(ROOT / "integration/batches/007.json"):
+         # The same Rust commit also appears in two Web-only increments. Neither
+         # can prove a complete C/D comparison. Keep 007 on its original digest.
+         from observations import inputs_for
+
+         candidate = candidate_number(pins)
+-        require(candidate == "010", "Review new channel sources")
++        require(candidate == ("017" if pins[BE] == FIXES else "010"), "Review new channel sources")
+         receipt, _ = inputs_for(ROOT / "docs/acceptance" / candidate, pins)
+         require(
+             receipt["batch"] == CANDIDATES[candidate][0]
+@@ -196,6 +197,14 @@ def candidate_logs(a, pins, proof, target, receipt):
+     parts = {
+         frozenset(selection(pins, k, None, False)) for k in ("first", "socket", "containers", "remaining")
+     }
++    if pins[BE] == FIXES:
++        from migration_review import SERVICE_CASES
++
++        migration = frozenset(SERVICE_CASES)
++        remaining = frozenset(selection(pins, "remaining", None, False))
++        require(migration < remaining and len(migration) == 15, "Different migration set")
++        parts.remove(remaining)
++        parts.update((migration, remaining - migration))
+     records = []
+     for mode, folders in (("initial", a.logs), ("repeat", a.repeat_logs), ("adapted", a.adapted_logs)):
+         for folder in folders:
+@@ -212,7 +221,10 @@ def candidate_logs(a, pins, proof, target, receipt):
+                 require(frozenset(rows) in parts, "Different first service set")
+                 parts.remove(frozenset(rows))
+             else:
+-                require(len(rows) == 1, "Repeat failed services separately")
++                if pins[BE] == FIXES and frozenset(rows) == migration:
++                    require(mode == "repeat", "Expected the separate migration recheck")
++                else:
++                    require(len(rows) == 1, "Repeat failed services separately")
+             if mode == "adapted":
+                 require(rows.keys() <= {"package_info", "platform_package"}, "Unexpected adapter")
+             candidate_inputs(folder, pins, proof, rows, mode == "adapted", info)
+diff --git a/integration/current_catalog.py b/integration/current_catalog.py
+index 9281773edf68c212795b7496bfd119edf24b5ab9..ce6a6787870ec07215e0e907faee20a9c2d464a4 100644
+--- a/integration/current_catalog.py
++++ b/integration/current_catalog.py
+@@ -68,7 +68,7 @@ SHARED = {
+     "runtime_pair_targets.py": "bf5bdd8874e75ddc9a7bd53fbdcf721e6615cebb873802c084697ff33a36a8dc",
+     "plan_target.py": "8de483a055c5322c3aa92357aed37b3f710bd4752fdadbc059465c033d0f2f66",
+     "plan_fixture.mjs": "16411f9d7c2195d8c933a5a511344a4a5d84ee09975df203b78edd59453dd846",
+-    "registry_fixture.mjs": "9ba8318d6dbbf039d83254fc238b4794260fa78e3476c468fdc7b5ec92f8bb0a",
++    "registry_fixture.mjs": "bb8898972ea328686448a5beb3900048d01b8db3f5ed536a2c4593a9056f3fd5",
+     "reader_fixture.mjs": "7ed29c827bcdafc3693088f6a309e8cf84fead1efcd64927afadd15b37dffc54",
+ }
+ SOURCES = {
+diff --git a/integration/current_goals.py b/integration/current_goals.py
+index 55a0f5b4ecec2797385a262308e78541aeba8789..c3daca64310256933cf1b525df5d267064192ff5 100644
+--- a/integration/current_goals.py
++++ b/integration/current_goals.py
+@@ -29,7 +29,7 @@ COMMON = {
+     "plan_fixture.mjs": "16411f9d7c2195d8c933a5a511344a4a5d84ee09975df203b78edd59453dd846",
+     "task_fixture_pair.mjs": "96b0f896a6a6bf0ba8621cebeaa72c8bd7342709ecc075c160a5de73b4d10df7",
+     "task_fixture_pair.py": "1d631263ff96d4c329186edd3a0719ee198ab48caa35c634b96c3007444a382b",
+-    "registry_fixture.mjs": "9ba8318d6dbbf039d83254fc238b4794260fa78e3476c468fdc7b5ec92f8bb0a",
++    "registry_fixture.mjs": "bb8898972ea328686448a5beb3900048d01b8db3f5ed536a2c4593a9056f3fd5",
+ }
+ LIMITS = {
+     "goal_reads.mjs": "327bd955daca866ba22d28ac80b7f93f0036186125b8ebb7bbd509b2129ae72c",
+diff --git a/integration/explain.py b/integration/explain.py
+index 564f3e67259f4b20da4ae7a41906fbd2790903d7..a4aa16b4e19f5085034a706b5d4bc4abe3560877 100644
+--- a/integration/explain.py
++++ b/integration/explain.py
+@@ -387,7 +387,7 @@ BLANK_PAGE = {
+     "FE3.account.scope",
+ }
+ BLANK_NATIVE = {"F11-002.native", "F11-018.native", "F11-006.native", "F16-011.native"}
+-BLANK_SHA = "8aeb54e0f89649839f1d227dbf923333f378ac148f2e1564517cd008f7a0d2bd"
++BLANK_SHA = "5b4c3f23bba5826fb91a878b48c8d1f9108fd624f4272561efc068d76f21928f"
+
+
+ def blank_result(scenario, report):
+@@ -411,6 +411,12 @@ def blank_target(src):
+     # The original probe has no binary argument. No changes to observed frames, counts, or UI.
+     path = src / "scripts/frontend_acceptance/fe13_blank_pair.py"
+     raw = path.read_bytes()
++    page = path.with_suffix(".mjs")
++    if (
++        sha256(page.read_bytes()).hexdigest()
++        != "b3f0c55a89b4d5c7914653b7e7264d12ee6e85c154e2f7d4f26d6d8cfddf0c0a"
++    ):
++        raise ValueError("Review blank page")
+     if sha256(raw).hexdigest() != BLANK_SHA:
+         raise ValueError("Review blank scenario")
+     code = raw.decode()
+diff --git a/integration/history_lab.py b/integration/history_lab.py
+index 30c3cd9e2420ff3333355f027632b5a481f8dad3..16991586c3004700442cac2881c46eb28cfd7ae7 100644
+--- a/integration/history_lab.py
++++ b/integration/history_lab.py
+@@ -10,7 +10,7 @@ import subprocess
+ import sys
+ from tempfile import TemporaryDirectory
+
+-from archive_lab import populate
++from archive_lab import history_mounts, populate
+ from batch import FE, ROOT, git, read_pins, require
+ from evidence import checked_group, context
+ from paired import ENGINES
+@@ -127,6 +127,7 @@ def run(lab, engine, browsers, part, files, out):
+         cmd = ["bwrap", "--die-with-parent", "--unshare-net", "--unshare-pid"]
+         for p in ("/bin", "/usr", "/lib", "/lib64", "/etc", sys.prefix, browsers, lab):
+             cmd.extend(["--ro-bind", p, p])
++        cmd.extend(history_mounts(lab))
+         ledger = lab / ".local/fe13-history.jsonl"
+         shutil.copyfile(ledger, local / ledger.name)
+         cmd.extend(
+diff --git a/integration/history_results.py b/integration/history_results.py
+index 0a1849adefbb9ce8b8dd9dd7f6b8c3de7c72f585..493e5d0e77c4574852ee62fc6753dc5465838b4f 100644
+--- a/integration/history_results.py
++++ b/integration/history_results.py
+@@ -10,6 +10,7 @@ import subprocess
+ import sys
+ from tempfile import TemporaryDirectory
+
++from archive_lab import projection
+ from batch import FE, ROOT, read_pins, require
+ from coverage_index import table
+ from history_lab import LEDGER, entries, input_data, plan
+@@ -128,6 +129,46 @@ def read_selection(lab, binding, through, partial):
+     return records, parents
+
+
++def coverage_017():
++    """Run the upstream auditor with the reviewed union of prior and current definition changes."""
++    import runpy
++
++    checkout = Path.cwd()
++    source = checkout / "scripts/frontend_acceptance"
++    sys.path[:0] = [str(projection(checkout).parent), str(source)]
++    import fe13_inventory as inv
++    import fe13_lab
++
++    require(Path(fe13_lab.__file__) == projection(checkout), "Different 017 projection")
++    reference = checkout / "docs/product-inventory"
++    original_commit, original_changes = inv.inventory_commit, inv.coverage_changes
++    require(original_commit(reference) == inv.DEVTOOL, "Check the FE13 index source")
++    changed = original_changes(reference)
++    base = (reference / "changes/definitions.jsonl").read_bytes()
++    current = "e1f4650e88d3329a648770afbcdfcc199861134f"
++
++    def commit(book):
++        if (
++            inv.frozen.inventory_digest(book)
++            == "dd285907f48a2984de442d92ac6023b0ed91be6fd13603df42ed9c8100dcbc8e"
++        ):
++            return current
++        return original_commit(book)
++
++    def changes(book):
++        require(commit(book) == current, "Wrong 017 coverage source")
++        data = (book / "changes/definitions.jsonl").read_bytes()
++        require(data.startswith(base), "Prior change records altered")
++        rows = list(map(json.loads, data[len(base) :].splitlines()))
++        ids = {r["id"] for r in rows}
++        require(len(rows) == 58 and len(ids) == 33, "Review 017 definition changes")
++        return changed | ids
++
++    inv.inventory_commit = commit
++    inv.coverage_changes = changes
++    runpy.run_path(str(source / "fe13_coverage.py"), run_name="__main__")
++
++
+ def audit(checkout, lab, records, parents):
+     # FE13 checks the source and actual assertion logs in each selected run.
+     with TemporaryDirectory(dir=checkout / ".local") as name:
+@@ -138,7 +179,9 @@ def audit(checkout, lab, records, parents):
+         cmd = [
+             sys.executable,
+             "-B",
+-            "scripts/frontend_acceptance/fe13_coverage.py",
++            "-c",
++            "import sys; sys.path.insert(0, sys.argv.pop(1)); import history_results; history_results.coverage_017()",
++            str(ROOT / "integration"),
+             "--lab",
+             lab,
+             "--out",
+diff --git a/integration/joint_repeat.py b/integration/joint_repeat.py
+index 75081a1e2752e8790c2021383607d09da9a1ad86..27742d3045e12f417582136d9b46965b2c73da63 100644
+--- a/integration/joint_repeat.py
++++ b/integration/joint_repeat.py
+@@ -1,4 +1,4 @@
+-"""Repeat missing first-round 010 inputs once per suite. Keep each independent client prelude."""
++"""Repeat missing first-round 017 inputs once per suite. Keep each independent client prelude."""
+
+ import argparse
+ from collections import Counter, defaultdict
+@@ -14,11 +14,8 @@ import joint
+ from rollup import collect, identity, tls_files
+ from scripts.build.common import digest
+
+-BOOK = ROOT / "docs/acceptance/010"
+-PREVIOUS = {
+-    "blank": ("blank-repeat", "010-blank-replay"),
+-    "draft-loss": ("prompt-replay", "010-prompt-replay"),
+-}
++BOOK = ROOT / "docs/acceptance/017"
++PREVIOUS = {}
+
+
+ def records(file):
+@@ -57,7 +54,7 @@ def schedule(name, suite, failed, existing):
+ def verify(work, name, suite, batch, builds):
+     file = BOOK / (name + ".jsonl")
+     initial = records(file)
+-    folders = [work / "joint-010" / (name + "-" + g) for g in suite.groups]
++    folders = [work / "paired" / (name + "-" + g) for g in suite.groups]
+     require(collect(folders, suite.scope(), batch, builds) == initial, "Changed first attempts")
+     previous = []
+     sources = {file.name: digest(file)}
+@@ -112,7 +109,7 @@ def main():
+     matrix = args.matrix.resolve(strict=True)
+     work = args.work.resolve(strict=True)
+     require(not work.is_relative_to(ROOT), "Separate private inputs")
+-    pins, batch, source = joint_sources("010", matrix)
++    pins, batch, source = joint_sources("017", matrix)
+     builds = {}
+     for g in "ABCD":
+         target, proof = checked_group(matrix, source, g)
+diff --git a/integration/joint_repeat_summary.py b/integration/joint_repeat_summary.py
+index 69cacccccad1f78515ea433f96c347dc459a9067..141aa592923c1cabfa336b580596805a1c11b67a 100644
+--- a/integration/joint_repeat_summary.py
++++ b/integration/joint_repeat_summary.py
+@@ -1,4 +1,4 @@
+-"""Reconcile all 010 first failures with independently retained retests, by suite and line."""
++"""Reconcile all 017 first failures with independently retained retests, by suite and line."""
+
+ import argparse
+ from collections import Counter
+@@ -14,13 +14,10 @@ import joint_repeat as replay
+ from rollup import identity
+ from scripts.build.common import digest
+
+-NUMBER = "010"
+-TOOL = "bfd9bc5f5c48c4d73bf81713a31b77c341f654188fc37d7fe9b11b7628cc8dbd"
++NUMBER = "017"
++TOOL = "b7612d720b98a83e2f7bb5e62f8674f3cf0fb521fd9968363feb7c7e5c7a73ff"
+ SUITES = "6950b18851b97f5551c2b5426f0a7e07591d726db2bfdca4e669a6961d3a8388"
+-PREVIOUS = {
+-    "blank": joint.Inputs("blank-immediate", "AB", ("webkit",)),
+-    "draft-loss": joint.Inputs("prompt-server", "AD", ("chromium",)),
+-}
++PREVIOUS = {}
+ FIELDS = "套件 组 场景 内核 视口 首轮行 首轮原因 首轮位置 复验文件 复验序号 复验结果 复验原因 复验位置"
+
+
+diff --git a/integration/observations.py b/integration/observations.py
+index b1263fd7d0aef14b3d333c441f73f429f91a84ad..e8a66b2721d1014aa30a8123f1164b715d9e5ab9 100644
+--- a/integration/observations.py
++++ b/integration/observations.py
+@@ -22,8 +22,8 @@ from scripts.build.common import digest
+ from verify_matrix import checked, expect
+
+ DEFINITIONS = {
+-    "features.tsv": "fb474d73be760f6fbe29aa63259659f224175d9ca4cffc63cf320094e1f597e3",
+-    "interactions.tsv": "fe9284c9cd9ed71c2515d37d01d9d62121938efc2c2d64dd4167d460c3064ea7",
++    "features.tsv": "fd6557486e8b6e2cc96ad1fc7237b0b688a9c872930744a6d90f5afda42962c2",
++    "interactions.tsv": "18740a47fecd3ebe144af41b1c2f4a560d47b5b2ff9b8c1109283cf6454b360b",
+     "units/python.tsv": "fb4f6a4fd59a62d25584f373f0011010b3415fe622f42e25f020249ca8284201",
+ }
+ OBSERVED = {"assertion", "native", "python-check"}
+@@ -74,6 +74,22 @@ def inputs_for(folder, pins):
+         and pins == {k: v["commit"] for k, v in matrix["branches"].items()},
+         "Wrong pinned sources or matrix",
+     )
++    if matrix["batch"] == NUMBERS["017"]:
++        require(digest(folder / "versions.json") == matrix["versions"], "Changed 017 inputs")
++        inventory = checked(folder / "versions.json")["inventory"]
++        require(
++            pins["main"] == "e1f4650e88d3329a648770afbcdfcc199861134f" == inventory["commit"]
++            and inventory["tree"] == "96f18058cf397847c16731289e40ebd37840f390"
++            and git(ROOT, "rev-parse", pins["main"] + ":docs/product-inventory").decode().strip()
++            == inventory["tree"],
++            "Wrong 017 inventory",
++        )
++        return matrix, dict(
++            number="017",
++            batch=matrix["batch"],
++            inventory=inventory,
++            fields=["F", "生效W", "主责操作", "W", "替换终点"],
++        )
+     if matrix["batch"] == ORIGINAL:
+         return matrix, None
+     # Reuse only the immutable ID mapping. The old development status columns
+diff --git a/integration/queue_lab.py b/integration/queue_lab.py
+index 9913f8dc1838a195c236aa5c18df716b6495623e..88d9111e1f84200c7d77c8726159786853f0a961 100644
+--- a/integration/queue_lab.py
++++ b/integration/queue_lab.py
+@@ -19,6 +19,7 @@ from scripts.build.common import digest
+ IMAGE = "sha256:9972c2f76f80ba852e2500af519e2095a92c3c384acb5606a237b852cc31fff4"
+ RUNNER = "scripts/verify-rust-container.sh"
+ RUNNERS = {
++    "7802d126bc4c418950787b0ab89d5c56583c3d36": "0ca0e26cb89312a0ac2265e82b2ccf9dd497e5b7fffb0aa8f3a70a2a36e65a45",
+     "dc3b2d55a05ae1e7d5e245beead5f465daf20618": "3d6e226ee21e8c3a79cfbaa0c3196647c240d40416df9c9d41677dc080cd0792",
+     "cae2643a52434faa51f41bb3566dc2fc7e86dab3": "0ca0e26cb89312a0ac2265e82b2ccf9dd497e5b7fffb0aa8f3a70a2a36e65a45",
+ }
+diff --git a/integration/reference_direct.py b/integration/reference_direct.py
+index 99a1ef4c69b75ca242446968219f96735a58df20..9b3302784ec248a77e14a627cfd51bfeb228297d 100644
+--- a/integration/reference_direct.py
++++ b/integration/reference_direct.py
+@@ -341,14 +341,14 @@ class Capacity(unittest.IsolatedAsyncioTestCase):
+         manager = Obj(epoch="e", read_scope=read)
+         entry = Obj(manager=manager, rpc=Obj(transport=Obj(open_project_sftp=open_client)))
+         project_files.install_project_file_routes(
+-            app, Obj(reader=lambda *_: entry), lambda _: Obj(device_id="d")
++            app, Obj(reader=lambda *_: entry), lambda _: Obj(device_id="d"), bytes(32)
+         )
+         endpoint = next(route.endpoint for route in app.routes if route.name == "upload_project_file")
+         request = Obj(headers={"content-type": "application/octet-stream"})
+
+         async def send(target, expected):
+             with self.assertRaises(HTTPException) as exc:
+-                await endpoint(target, target, request, "e", "fixture", 1, "d")
++                await endpoint(target, target, request, "e", "a" * 64, "fixture", 1, "d")
+             self.assertEqual(exc.exception.status_code, expected)
+
+         async with asyncio.timeout(5), asyncio.TaskGroup() as group:
+diff --git a/integration/rust_archive.py b/integration/rust_archive.py
+index a111731108a84a13577ae22fedf30ab16a68e554..3ebb30908414310c685420f1131002c6e56a1fdd 100644
+--- a/integration/rust_archive.py
++++ b/integration/rust_archive.py
+@@ -9,7 +9,7 @@ import subprocess
+ import sys
+ from tempfile import TemporaryDirectory
+
+-from archive_lab import populate, retries
++from archive_lab import history_mounts, populate, projection, retries
+ from batch import BE, FE, ROOT, git, read_pins
+ from evidence import context, checked_group
+ from scripts.build.artifacts import manifest
+@@ -112,8 +112,12 @@ def binding(matrix, checkout, pins, group):
+
+
+ def check(lab, cfg, binary):
++    checkout = lab.parents[1]
++    sys.path.insert(0, str(projection(checkout).parent))
+     import fe13_lab as source
+
++    require(Path(source.__file__) == projection(checkout), "Different snapshot selector")
++
+     pages = cfg["pageInputs"]
+     require(json.loads((lab / ".local/binding.json").read_bytes()) == pages, "Mismatched page receipt")
+     require(json.loads((lab / ".local/service.json").read_bytes()) == cfg, "Mismatched service receipt")
+@@ -137,6 +141,7 @@ def execute(lab, binary, browsers, cfg, workers, selection):
+     cmd = ["bwrap", "--die-with-parent", "--unshare-net", "--unshare-pid"]
+     for p in ("/bin", "/usr", "/lib", "/lib64", "/etc", lab, browsers, python.parents[1]):
+         cmd.extend(["--ro-bind", p, p])
++    cmd.extend(history_mounts(lab))
+     with TemporaryDirectory(dir=lab / ".local") as tmp:
+         cmd.extend(
+             [
+diff --git a/integration/transition_fixture.py b/integration/transition_fixture.py
+index f7d61755083a7dd48eba3f8e51d5a85e98f1bfaf..abe55588862e7124a7fb34d3c9a6c4db75d3d42b 100644
+--- a/integration/transition_fixture.py
++++ b/integration/transition_fixture.py
+@@ -13,11 +13,11 @@ PORT = "transition_upload.mjs"
+ FILES = {
+     "answer_uncertain_probe.py": "314ad309e4f9534cbe6b6aa722cba0f37440218260fc00eba5b3f15e73f85fc6",
+     "answer_uncertain_pair.mjs": "afecdbd7d07896d9841049a0cca309f6b6eccfc55bf344b090b4d1b49a5a7df3",
+-    "upload_switch_probe.py": "15163586f34aedc8c5935d39d1d354abf7ac43bfde186cca33a36cf79e625164",
++    "upload_switch_probe.py": "e416dcc3ef21b952b88b30fd9a755fd60c1cd273c1aa0b8c3002d8b056ddefaa",
+     "upload_switch_pair.mjs": "aed666a87fc5070e6586b4500d559e8a3536853ca4b6eda3e26537739ff586c6",
+     "delivery_switch_probe.py": "767f02d29b2395f67344f39ec8938c6bab0b5d93f036874f024cf564141f878a",
+     "delivery_switch_pair.mjs": "f7419ae6ceee82db4b96075056cff454ddc0eb1fe860824dfc1182af0d28782b",
+-    REGISTRY: "9ba8318d6dbbf039d83254fc238b4794260fa78e3476c468fdc7b5ec92f8bb0a",
++    REGISTRY: "bb8898972ea328686448a5beb3900048d01b8db3f5ed536a2c4593a9056f3fd5",
+ }
+
+
+@@ -77,6 +77,7 @@ def projected(pins, suite, group):
+         result[js] = replace(result[js], "mode === 'python'", "mode === 'rust'")
+     if suite == "upload_switch":
+         result[py] = upload(result[py], mode)
++        require(sha256((HERE / PORT).read_bytes()).hexdigest() == "40bd910898d657c7719262edd632536d6a80f31ece6db619b709c391af4ee4e3", "Check H101 receipt gate")
+         result[PORT] = (HERE / PORT).read_text()
+         result[REGISTRY] = "import { dispatch } from './transition_upload.mjs'\n" + replace(
+             result[REGISTRY], "return route.continue()", "return dispatch(route)"
+diff --git a/integration/transition_upload.mjs b/integration/transition_upload.mjs
+index 869f30f9bd60ac41d3ebf4c02d75e411c8d27014..85e75797248126d58165e8fd0482ebc2680df4f4 100644
+--- a/integration/transition_upload.mjs
++++ b/integration/transition_upload.mjs
+@@ -17,7 +17,9 @@ export async function dispatch(route) {
+     // A single request to the selected service. No alternate host, redirection or retry.
+     const response = await route.fetch({ maxRetries: 0, maxRedirects: 0, timeout: 4000 })
+     assert.equal(response.status(), 201)
+-    assert.deepEqual(await response.json(), { name: 'original.bin', size: 20 })
++    const version = req.headers()['x-rc-project-directory-version']
++    assert.match(version, /^[0-9a-f]{64}$/)
++    assert.deepEqual(await response.json(), { name: 'original.bin', size: 20, projectDirectoryVersion: version })
+     started.resolve(true)
+     if (!(await resume.promise)) throw new Error('incomplete handoff')
+     await route.fulfill({ response })
+diff --git a/integration/upload_switch_probe.py b/integration/upload_switch_probe.py
+index 2fcbaa8a5cdd8fa45f489f5de3a673df77e07cae..8aaf61384813b56260c189c4a1978ef0c86ee622 100644
+--- a/integration/upload_switch_probe.py
++++ b/integration/upload_switch_probe.py
+@@ -4,6 +4,7 @@ import asyncio
+ from contextlib import asynccontextmanager
+ import json
+ import os
++import re
+ from unittest.mock import patch
+ from uuid import uuid4
+
+@@ -59,7 +60,13 @@ class ReceiptGate:
+             assert not parts[-1].get("more_body")
+             self.status = start["status"]
+             body = b"".join(p.get("body", b"") for p in parts)
+-            assert self.status == 201 and json.loads(body) == {"name": FIRST, "size": len(CONTENT)}
++            versions = [value for name, value in scope["headers"] if name == b"x-rc-project-directory-version"]
++            assert len(versions) == 1 and re.fullmatch(rb"[0-9a-f]{64}", versions[0])
++            assert self.status == 201 and json.loads(body) == {
++                "name": FIRST,
++                "size": len(CONTENT),
++                "projectDirectoryVersion": versions[0].decode("ascii"),
++            }
+             self.ready.set()
+             await asyncio.wait_for(self.release.wait(), 25)
+             try:

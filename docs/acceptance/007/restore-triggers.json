@@ -1,0 +1,476 @@
+{
+  "batch": "0758f07e88b04e8ab9c79280b0d73ac0",
+  "helpers": "7cec469e34f47ca20e814d712b128c1e9dc721f2f4db5ac21596c1235612f7bb",
+  "limitsMs": {
+    "pong": 6000,
+    "quiet": 400,
+    "settle": 5000
+  },
+  "main": "315a1e8b986f4692015035fe19a591ed0c86f46a",
+  "probe": "c211897b826e72d9ace89880890f1a5b618907917715e8d98adaccadf443ef1f",
+  "programs": {
+    "C": {
+      "binarySha256": "4caaadbb7d3e5b0c9ae9c4f4c76c368f72801df97240cf98d0769f4892a877f5",
+      "frontendSha256": "a60ffc8017a1ad46748dd5a148aaeb5f1fc199f2a018f75721d8fc52cf693b3a",
+      "run": "20261229T234928Z-96a3b95cd9284f9bab1189fef473454b"
+    },
+    "D": {
+      "binarySha256": "45366540445733098dd1072a764a0116b8e5fa9e064e00bc7a54e7fc687bc7f9",
+      "frontendSha256": "490142d2404cbef966462898a0967eadeb7ff0ea57dfafecde2cac5e6e68cf35",
+      "run": "20261229T235406Z-cf15a0c5f4fe4fcca5ffb26fd86a6019"
+    }
+  },
+  "results": [
+    {
+      "case": "python",
+      "exit": 0,
+      "final": {
+        "connection_attempts": 3,
+        "target_grants": 1,
+        "target_passwords": 1,
+        "target_recovery": 0,
+        "web_sessions": 2
+      },
+      "group": "C",
+      "initial": {
+        "connection_attempts": 1,
+        "target_grants": 1,
+        "target_passwords": 1,
+        "target_recovery": 0,
+        "web_sessions": 1
+      },
+      "log": "52a81aa27c65c9e566c5d3530323d664da9e6afe4b4863f0aa8604c0a9476ab1",
+      "middle": {
+        "connection_attempts": 2,
+        "target_grants": 1,
+        "target_passwords": 1,
+        "target_recovery": 0,
+        "web_sessions": 2
+      },
+      "original": {
+        "connection_attempts": 1,
+        "target_grants": 1,
+        "target_passwords": 1,
+        "target_recovery": 0,
+        "web_sessions": 1
+      },
+      "passed": true,
+      "stages": {
+        "H020": {
+          "attempts": 1,
+          "dials": 1,
+          "epoch": "new",
+          "error": false,
+          "initialized": 1,
+          "ok": true,
+          "state": "online",
+          "statusReads": 1,
+          "timedOut": false,
+          "waitMs": 56
+        },
+        "extraE00": {
+          "attempts": 0,
+          "dials": 0,
+          "epoch": "same",
+          "error": false,
+          "initialized": 0,
+          "ok": true,
+          "pong": true,
+          "state": "online",
+          "statusReads": 1,
+          "timedOut": false,
+          "waitMs": 411
+        },
+        "restartE00": {
+          "attempts": 1,
+          "dials": 1,
+          "epoch": "new",
+          "error": false,
+          "initialized": 1,
+          "ok": true,
+          "pong": true,
+          "state": "online",
+          "statusReads": 1,
+          "timedOut": false,
+          "waitMs": 7
+        }
+      }
+    },
+    {
+      "case": "native",
+      "exit": 0,
+      "final": {
+        "connection_attempts": 3,
+        "target_grants": 1,
+        "target_passwords": 1,
+        "target_recovery": 1,
+        "web_sessions": 2
+      },
+      "group": "C",
+      "initial": {
+        "connection_attempts": 1,
+        "target_grants": 1,
+        "target_passwords": 1,
+        "target_recovery": 1,
+        "web_sessions": 1
+      },
+      "log": "6541c4424e3bb277ea0b7d4288163c3fd5b9fa2ae137c89ba19c176279d5fcc8",
+      "middle": {
+        "connection_attempts": 2,
+        "target_grants": 1,
+        "target_passwords": 1,
+        "target_recovery": 1,
+        "web_sessions": 2
+      },
+      "original": {
+        "connection_attempts": 1,
+        "target_grants": 1,
+        "target_passwords": 1,
+        "target_recovery": 1,
+        "web_sessions": 1
+      },
+      "passed": true,
+      "stages": {
+        "H020": {
+          "attempts": 1,
+          "dials": 1,
+          "epoch": "new",
+          "error": false,
+          "initialized": 1,
+          "ok": true,
+          "state": "online",
+          "statusReads": 5,
+          "timedOut": false,
+          "waitMs": 205
+        },
+        "extraE00": {
+          "attempts": 0,
+          "dials": 0,
+          "epoch": "same",
+          "error": false,
+          "initialized": 0,
+          "ok": true,
+          "pong": true,
+          "state": "online",
+          "statusReads": 1,
+          "timedOut": false,
+          "waitMs": 406
+        },
+        "restartE00": {
+          "attempts": 1,
+          "dials": 1,
+          "epoch": "new",
+          "error": false,
+          "initialized": 1,
+          "ok": true,
+          "pong": true,
+          "state": "online",
+          "statusReads": 4,
+          "timedOut": false,
+          "waitMs": 145
+        }
+      }
+    },
+    {
+      "case": "imported",
+      "exit": 1,
+      "final": {
+        "connection_attempts": 1,
+        "target_grants": 1,
+        "target_passwords": 1,
+        "target_recovery": 0,
+        "web_sessions": 1
+      },
+      "group": "C",
+      "initial": {
+        "connection_attempts": 1,
+        "target_grants": 1,
+        "target_passwords": 1,
+        "target_recovery": 0,
+        "web_sessions": 0
+      },
+      "log": "2c2546108d987a2909b4cf56aeee341b1c761885c4a4e1de3c2afd65d188a622",
+      "middle": {
+        "connection_attempts": 1,
+        "target_grants": 1,
+        "target_passwords": 1,
+        "target_recovery": 0,
+        "web_sessions": 1
+      },
+      "original": {
+        "connection_attempts": 1,
+        "target_grants": 1,
+        "target_passwords": 1,
+        "target_recovery": 0,
+        "web_sessions": 1
+      },
+      "passed": false,
+      "stages": {
+        "H020": {
+          "attempts": 0,
+          "dials": 0,
+          "epoch": "none",
+          "error": false,
+          "initialized": 0,
+          "ok": false,
+          "state": "offline",
+          "statusReads": 110,
+          "timedOut": true,
+          "waitMs": 5001
+        },
+        "extraE00": {
+          "attempts": 0,
+          "dials": 0,
+          "epoch": "none",
+          "error": false,
+          "initialized": 0,
+          "ok": false,
+          "pong": true,
+          "state": "offline",
+          "statusReads": 111,
+          "timedOut": true,
+          "waitMs": 5001
+        },
+        "restartE00": {
+          "attempts": 0,
+          "dials": 0,
+          "epoch": "none",
+          "error": false,
+          "initialized": 0,
+          "ok": false,
+          "pong": true,
+          "state": "offline",
+          "statusReads": 111,
+          "timedOut": true,
+          "waitMs": 5001
+        }
+      }
+    },
+    {
+      "case": "python",
+      "exit": 0,
+      "final": {
+        "connection_attempts": 3,
+        "target_grants": 1,
+        "target_passwords": 1,
+        "target_recovery": 0,
+        "web_sessions": 2
+      },
+      "group": "D",
+      "initial": {
+        "connection_attempts": 1,
+        "target_grants": 1,
+        "target_passwords": 1,
+        "target_recovery": 0,
+        "web_sessions": 1
+      },
+      "log": "53b967a7a5bff25c69f108fb998997905f4ef5d265b7932dece3ef8e6e61c438",
+      "middle": {
+        "connection_attempts": 2,
+        "target_grants": 1,
+        "target_passwords": 1,
+        "target_recovery": 0,
+        "web_sessions": 2
+      },
+      "original": {
+        "connection_attempts": 1,
+        "target_grants": 1,
+        "target_passwords": 1,
+        "target_recovery": 0,
+        "web_sessions": 1
+      },
+      "passed": true,
+      "stages": {
+        "H020": {
+          "attempts": 1,
+          "dials": 1,
+          "epoch": "new",
+          "error": false,
+          "initialized": 1,
+          "ok": true,
+          "state": "online",
+          "statusReads": 1,
+          "timedOut": false,
+          "waitMs": 52
+        },
+        "extraE00": {
+          "attempts": 0,
+          "dials": 0,
+          "epoch": "same",
+          "error": false,
+          "initialized": 0,
+          "ok": true,
+          "pong": true,
+          "state": "online",
+          "statusReads": 1,
+          "timedOut": false,
+          "waitMs": 410
+        },
+        "restartE00": {
+          "attempts": 1,
+          "dials": 1,
+          "epoch": "new",
+          "error": false,
+          "initialized": 1,
+          "ok": true,
+          "pong": true,
+          "state": "online",
+          "statusReads": 2,
+          "timedOut": false,
+          "waitMs": 58
+        }
+      }
+    },
+    {
+      "case": "native",
+      "exit": 0,
+      "final": {
+        "connection_attempts": 3,
+        "target_grants": 1,
+        "target_passwords": 1,
+        "target_recovery": 1,
+        "web_sessions": 2
+      },
+      "group": "D",
+      "initial": {
+        "connection_attempts": 1,
+        "target_grants": 1,
+        "target_passwords": 1,
+        "target_recovery": 1,
+        "web_sessions": 1
+      },
+      "log": "cf5880cfbdd07eabd8ec0ad18e70e7756226a2dfff79709e23aa4cd6f8c156a6",
+      "middle": {
+        "connection_attempts": 2,
+        "target_grants": 1,
+        "target_passwords": 1,
+        "target_recovery": 1,
+        "web_sessions": 2
+      },
+      "original": {
+        "connection_attempts": 1,
+        "target_grants": 1,
+        "target_passwords": 1,
+        "target_recovery": 1,
+        "web_sessions": 1
+      },
+      "passed": true,
+      "stages": {
+        "H020": {
+          "attempts": 1,
+          "dials": 1,
+          "epoch": "new",
+          "error": false,
+          "initialized": 1,
+          "ok": true,
+          "state": "online",
+          "statusReads": 5,
+          "timedOut": false,
+          "waitMs": 208
+        },
+        "extraE00": {
+          "attempts": 0,
+          "dials": 0,
+          "epoch": "same",
+          "error": false,
+          "initialized": 0,
+          "ok": true,
+          "pong": true,
+          "state": "online",
+          "statusReads": 1,
+          "timedOut": false,
+          "waitMs": 406
+        },
+        "restartE00": {
+          "attempts": 1,
+          "dials": 1,
+          "epoch": "new",
+          "error": false,
+          "initialized": 1,
+          "ok": true,
+          "pong": true,
+          "state": "online",
+          "statusReads": 5,
+          "timedOut": false,
+          "waitMs": 208
+        }
+      }
+    },
+    {
+      "case": "imported",
+      "exit": 1,
+      "final": {
+        "connection_attempts": 1,
+        "target_grants": 1,
+        "target_passwords": 1,
+        "target_recovery": 0,
+        "web_sessions": 1
+      },
+      "group": "D",
+      "initial": {
+        "connection_attempts": 1,
+        "target_grants": 1,
+        "target_passwords": 1,
+        "target_recovery": 0,
+        "web_sessions": 0
+      },
+      "log": "57fac48a5c6cad9d6b6ca18b1c2734a53feaa209d4c3a4089e1f6fabfcda2ef5",
+      "middle": {
+        "connection_attempts": 1,
+        "target_grants": 1,
+        "target_passwords": 1,
+        "target_recovery": 0,
+        "web_sessions": 1
+      },
+      "original": {
+        "connection_attempts": 1,
+        "target_grants": 1,
+        "target_passwords": 1,
+        "target_recovery": 0,
+        "web_sessions": 1
+      },
+      "passed": false,
+      "stages": {
+        "H020": {
+          "attempts": 0,
+          "dials": 0,
+          "epoch": "none",
+          "error": false,
+          "initialized": 0,
+          "ok": false,
+          "state": "offline",
+          "statusReads": 110,
+          "timedOut": true,
+          "waitMs": 5002
+        },
+        "extraE00": {
+          "attempts": 0,
+          "dials": 0,
+          "epoch": "none",
+          "error": false,
+          "initialized": 0,
+          "ok": false,
+          "pong": true,
+          "state": "offline",
+          "statusReads": 111,
+          "timedOut": true,
+          "waitMs": 5001
+        },
+        "restartE00": {
+          "attempts": 0,
+          "dials": 0,
+          "epoch": "none",
+          "error": false,
+          "initialized": 0,
+          "ok": false,
+          "pong": true,
+          "state": "offline",
+          "statusReads": 111,
+          "timedOut": true,
+          "waitMs": 5001
+        }
+      }
+    }
+  ],
+  "rust": "cae2643a52434faa51f41bb3566dc2fc7e86dab3"
+}

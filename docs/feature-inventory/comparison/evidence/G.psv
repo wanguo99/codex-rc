@@ -1,0 +1,3 @@
+G001|monitor|src/features/terminal/components/TerminalDock.tsx:40-75|终端标签标明当前选择和关闭对象|用终端 ID 驱动标签选择状态，关闭控件的名称带上终端标题，新建使用独立按钮|桌面标签栏与手机折叠管理不同，RC 还要区分收起、脱离与结束持久实例
+G002|monitor|src/features/terminal/hooks/useTerminalSession.ts:171-187;src/features/terminal/hooks/useTerminalSession.ts:367-381|将终端重绘和请求焦点分开|可见且有聚焦请求时登记待聚焦标记，真正聚焦后清除。激活终端变化会适配尺寸并刷新画面|该逻辑聚焦模拟器，手机网页需另行区分非编辑容器与唤起输入法的文本框
+G003|gateway|app/components/thread/IntermediateStepsToggle.vue:18-34|折叠按钮的展开状态与忙碌反馈|按钮按开关更新展开属性和方向图标，加载时禁用切换并显示加载图标，非加载状态可显示条数|用途是中间步骤显示。RC 终端检查还要区分当前实例、确认时间及失败状态，不能只显示忙碌图标

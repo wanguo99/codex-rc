@@ -1,0 +1,133 @@
+{
+  "attempt": "d86ec0155c204edd976d263c4f11914a",
+  "batch": "3f271fe1055a4476a0ba22fd4f73f9f6",
+  "fixtures": {
+    "connection_pair.mjs": "39c18492bf06eb1ecdd7bfc8dd91b1dcfef6968a183eb9116021b89860d8825b",
+    "connection_pair.py": "edbd9b490238ea6c27b590dc4989368209ae137651b5b3423754f524227f110c",
+    "registry_fixture.mjs": "db203bce17b183c9b30e6afb6c74bf25c60a2c088d1e9ff4268aa3a1d211b00b",
+    "runtime_pair.py": "edc0df5314638dfe35a6ea716ec518ca48f69d3b1694712ddf3b1352795ff39e",
+    "ssh_detail.mjs": "65e17e5b3c9cd81234a378d50cdf752ef00f8f64089f8fc7c4b750f1d12f335c",
+    "ssh_forms_pair.mjs": "0b03e97be18270bafad4eb6a1cd352cd7af13ed80c513ba41b120eb297dc8866"
+  },
+  "groups": {
+    "B": {
+      "binarySha256": "bdfb074740db0cf9d5e1577012bd54c713facd1a73c4f88d4525f6b67855f102",
+      "frontendSha256": "554523384ce16c733271dd1cc1dcc69c11b4d54dd31d692470aa91e26a233dcb",
+      "run": "20261231T223633Z-798b97172e6046519f5cbf9ddd69e243"
+    }
+  },
+  "log": "7a9ab09776eb90443d6f14ff566dd5db35058d3f19e85a709a2d34ce03c5d828",
+  "metadata": "c68ca7e8595c5185bdeaa0ae848f17a8ad60e9b6ecf3d7f33171d929169aef09",
+  "observed": null,
+  "reader": "328656100eeadeaa5798ae14a9fa12c712ee31b01f7fe4d8d3b52d150ca728ef",
+  "rows": [
+    {
+      "assets": false,
+      "attempt": "d86ec0155c204edd976d263c4f11914a",
+      "case": "details",
+      "checks": [],
+      "engine": "chromium",
+      "errors": "a777284cee607884e25c7487c4b136d7b758f6fd4c1eebcbb7eafdaa47535d66",
+      "exit": 1,
+      "failure": "unverified",
+      "group": "B",
+      "native": {},
+      "output": "10112d179e3d084ae8d0d29ad61a8a256b95994fd36faad96f7645d8260bfe5a",
+      "phase": "browser",
+      "state": "no-report",
+      "view": "desktop"
+    },
+    {
+      "assets": true,
+      "attempt": "d86ec0155c204edd976d263c4f11914a",
+      "browser": "158.0.8127.18",
+      "case": "details",
+      "checks": [
+        "FE3.owner",
+        "W06-024",
+        "W06-003",
+        "W06-127",
+        "W06-021",
+        "W06-018",
+        "W06-141",
+        "W06-043",
+        "W06-056",
+        "W06-143",
+        "W06-144",
+        "W06-083",
+        "W06-084",
+        "W06-085",
+        "W06-083",
+        "W06-145",
+        "W06-136",
+        "W06-137",
+        "W06-136",
+        "W06-139",
+        "W06-086",
+        "W06-140",
+        "FE3.account.scope"
+      ],
+      "engine": "chromium",
+      "errors": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "exit": 0,
+      "group": "B",
+      "native": {
+        "auth": 2,
+        "targets": 1,
+        "verified": 1
+      },
+      "output": "7d03bb02c8930c003edfbb75849a3c63e7f55ba631b08ef4e84f40ae5f9ffcf2",
+      "phase": "browser",
+      "state": "passed",
+      "view": "touch"
+    },
+    {
+      "assets": true,
+      "attempt": "d86ec0155c204edd976d263c4f11914a",
+      "browser": "158.0.8127.18",
+      "case": "forms",
+      "checks": [
+        "W06-004",
+        "W06-087",
+        "W06-099",
+        "W06-044",
+        "W06-087",
+        "W06-100",
+        "W06-044",
+        "W06-087",
+        "W06-101",
+        "W06-044",
+        "FE3.account.scope",
+        "W06-173",
+        "W06-087",
+        "W06-103",
+        "W06-044",
+        "W06-087",
+        "W06-104",
+        "W06-044",
+        "W06-087",
+        "W06-105",
+        "W06-044",
+        "FE3.account.scope"
+      ],
+      "engine": "chromium",
+      "errors": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "exit": 0,
+      "group": "B",
+      "native": {
+        "targets": 3,
+        "verified": 1
+      },
+      "output": "f45fd127db50cf0b6072812d098d0d453c1dde31f4b5ce4367e21989d8c7e261",
+      "phase": "browser",
+      "state": "passed",
+      "view": "both"
+    }
+  ],
+  "tools": {
+    "restart_018.py": "3d54cae9f5e69004b3b8e00f0d5a37b343cf98da98e09c8673136133c2898810",
+    "restart_018_pair.mjs": "c53ce791670b9a196a9d6680cff3d41f09db2721cd0eeb78b70c76ba487a31e6",
+    "restart_018_probe.py": "fb4c62670dd02b78b9bff319b40444d929686edd6a3366f43fb88cc434c48c6c",
+    "rollback_probe.py": "f71aad1626cf9f26ada189c3999b0dd579fae6cf6e7248697cb99cca23265c5e"
+  }
+}

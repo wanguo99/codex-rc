@@ -1,0 +1,183 @@
+{
+  "archiveExit": 1,
+  "batch": "0758f07e88b04e8ab9c79280b0d73ac0",
+  "binary": "45366540445733098dd1072a764a0116b8e5fa9e064e00bc7a54e7fc687bc7f9",
+  "commit": "b302558d2a668e7209625077e6f33e460dc6140b",
+  "distinctLatest": {
+    "assertion": 683,
+    "controlled-text": 110,
+    "dispatch-label": 5,
+    "negative-label": 5,
+    "negative-text": 115,
+    "python-check": 4
+  },
+  "expected": 2283,
+  "first": {
+    "failed": 1620,
+    "observed": 663
+  },
+  "group": "D",
+  "jobsSha256": "36f5eac875374d65e3187da1d98c1f81ee0e0659da2d3e2515c1bbc39797c574",
+  "latest": {
+    "failed": 1616,
+    "observed": 667
+  },
+  "main": "315a1e8b986f4692015035fe19a591ed0c86f46a",
+  "partial": false,
+  "pilots": [
+    {
+      "failures": 2,
+      "received": 5,
+      "resultsSha256": "75ce1f143631a71922454c0fab8659ea8a693d2d3ad158c25896fadc3766f1d3",
+      "run": 1,
+      "snapshotSha256": "19c2ae78a62633395fa35bba2ea3a2512f2fc4c4a6bf318e25c376fc484e0f94",
+      "trials": [
+        {
+          "engine": "chromium",
+          "job": "catalog_denied_pair-rust-chromium",
+          "labels": {
+            "assertion": [
+              "W08-033",
+              "W08-034",
+              "W08-035"
+            ],
+            "negative-text": [
+              "W08-033",
+              "W08-034",
+              "W08-035"
+            ]
+          },
+          "line": 1,
+          "logSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "rawSha256": "6761253460a62c1da7b0404b403e044f580c9f57c08afad963a6037af25fdada",
+          "run": 1,
+          "status": "observed",
+          "version": "158.0.8127.18"
+        },
+        {
+          "engine": "chromium",
+          "job": "draft_pair-rust-chromium",
+          "labels": {
+            "assertion": [
+              "W15-095",
+              "W15-096",
+              "W15-102",
+              "W15-103",
+              "W15-104",
+              "W15-105",
+              "W15-107",
+              "W15-108"
+            ]
+          },
+          "line": 2,
+          "logSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "rawSha256": "eb92286634b953089411632007376fe288143cc2e7e539e4343781485b4575ce",
+          "run": 1,
+          "status": "observed",
+          "version": "158.0.8127.18"
+        },
+        {
+          "engine": "chromium",
+          "job": "interaction_availability_pair-case-hidden-rust-chromium",
+          "labels": {
+            "assertion": [
+              "W18-811",
+              "W18-812",
+              "W18-820"
+            ],
+            "controlled-text": [
+              "W18-812"
+            ]
+          },
+          "line": 3,
+          "logSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "rawSha256": "17bb1af62f432d14ae8c845e0159993c6aa1fc9adeb13dabebf6acde86f78d92",
+          "run": 1,
+          "status": "observed",
+          "version": "158.0.8127.18"
+        },
+        {
+          "affected": [],
+          "engine": "chromium",
+          "failure": "timeout",
+          "job": "plan_return_pair-case-immediate-rust-chromium",
+          "line": 4,
+          "logSha256": "1aa03b621a6e19f96d745e46b86d832a328811468ac5d39971aa4b0bfae6d7ec",
+          "rawSha256": "dda946c9be0e9dabbfbfe6618a286d427eb51593fc27a678ba489d055305fafe",
+          "reason": "capture",
+          "run": 1,
+          "sourceLine": 24,
+          "stage": "FE8.H088.plan",
+          "status": "failed",
+          "version": "158.0.8127.18"
+        },
+        {
+          "affected": [
+            "W09-106",
+            "W09-107",
+            "W09-116",
+            "W09-117",
+            "W09-199",
+            "W09-200",
+            "W09-225"
+          ],
+          "engine": "chromium",
+          "failure": "no-report",
+          "job": "pair_probe-rust-chromium",
+          "line": 5,
+          "logSha256": "556b0943e4daacd3d2e81949fe8c21a9d35b70697cd99b5cc71f4498ba547e8b",
+          "rawSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "reason": "capture",
+          "run": 1,
+          "status": "failed"
+        }
+      ]
+    }
+  ],
+  "present": 2283,
+  "python": "9d6cf600fe3771035e6b68b950d2ee3e986f7b24",
+  "retryAfterFailure": 4,
+  "retrySha256": "bdbef1695e48e08fb88e5f7c3644dc52304ace3974ac13e2f67007e6b50441db",
+  "run": "20261229T235406Z-cf15a0c5f4fe4fcca5ffb26fd86a6019",
+  "runs": [
+    {
+      "failures": 1620,
+      "received": 2283,
+      "resultsSha256": "2f92dde262c93d788e15dfb7569b17ff5475824802e2df0afa8615762b446f20",
+      "run": 1,
+      "snapshotSha256": "e4a76d355c1610adc451aecfb4695fb7ccc4abfb2af2694efc6bd43db49863e2"
+    },
+    {
+      "failures": 612,
+      "received": 613,
+      "resultsSha256": "4e76d073917e3c8f0ca3fc9028b6db04095b3f9697fda3fbade43b3c8e3eb6c3",
+      "run": 2,
+      "snapshotSha256": "c38f7f1302224de6aa2b6c20ce7d9ecb0162b28276a0948ba9b7a14778b5a691"
+    },
+    {
+      "failures": 423,
+      "received": 424,
+      "resultsSha256": "01a4f63152af3b61dc32e145386f0c2c0c46028c029dcbc997c7264ec3a69afd",
+      "run": 3,
+      "snapshotSha256": "42479108c5e992c4d98793f213f8f9b665f0dd635fbb5eb73973fb236e36539c"
+    },
+    {
+      "failures": 512,
+      "received": 513,
+      "resultsSha256": "931224e7ae4f928f82693e2f70fee583ee6fefd6b188b1c1e96a0afab4e7b435",
+      "run": 4,
+      "snapshotSha256": "94414a897e1146f4f18daf6227e9d544a7f7aebfebd0bc155fbac1d27fed8632"
+    },
+    {
+      "failures": 69,
+      "received": 70,
+      "resultsSha256": "5b79ab747313bd0897a0850b2d21945f1840ff93b421cc952d18b4c416596fa5",
+      "run": 5,
+      "snapshotSha256": "26bf2c2b98c46d1b4c5aedbb47c833a7ec5a640a675a5d7bf0f13f380733cc41"
+    }
+  ],
+  "rust": "cae2643a52434faa51f41bb3566dc2fc7e86dab3",
+  "sha256": "490142d2404cbef966462898a0967eadeb7ff0ea57dfafecde2cac5e6e68cf35",
+  "web": "b08f7fc3f329b9e141ed626de999bbc7fd5d50ab",
+  "worker": "f85d6c78e566e0d91dd843b60f8af0668304bf968c9908be0a631812a870d8f3"
+}

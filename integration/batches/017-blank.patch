@@ -1,0 +1,48 @@
+diff --git a/integration/rollup.py b/integration/rollup.py
+index 67d801db5458d1ee900f07154d86f6a74bdd4c42..71e1b861221fed07ec6962239fbdeab1f9093946 100644
+--- a/integration/rollup.py
++++ b/integration/rollup.py
+@@ -42,6 +42,31 @@ def blank_events(counts):
+     return dict(sorted(counts.items()))
+
+
++def blank_events_017(counts, passed):
++    """Keep the full 017 navigation counters, including reload errors on failed inputs."""
++    from blank_012 import NAMES
++
++    require(isinstance(counts, dict), "Missing 017 navigation diagnostics")
++    blank_events({key: value for key, value in counts.items() if key in BLANK_FIELDS})
++    extra = {"reload_pending_errors"} if counts["duringReloadPendingAccess"] else set()
++    require(
++        counts.keys() == NAMES | extra and all(type(v) is int and v >= 0 for v in counts.values()),
++        "Unexpected 017 navigation counters",
++    )
++    if extra:
++        require(
++            passed is False and counts["reload_pending_errors"] == counts["duringReloadPendingAccess"],
++            "A navigation error must stay visible as a failure",
++        )
++    if passed:
++        require(
++            counts["confirmedSend"] == counts["reloadStarted"] == counts["reloadHistoryReceived"] == 1
++            and counts["reloadHistoryRequests"] >= 1,
++            "Missing 017 reload evidence",
++        )
++    return dict(sorted(counts.items()))
++
++
+ def boundary(data):
+     """Expose fixed categories only. Discard error objects, messages, URLs, and request details."""
+     counts = data["errors"], data["blocked"]
+@@ -113,7 +138,10 @@ def verify(row, raw, expected, batch, proof):
+         require(views == actual, "Wrong device evidence")
+     clean = dict(row)
+     if case.startswith("blank-") and (row["passed"] or report.get("events")):
+-        clean["events"] = blank_events(report.get("events"))
++        if batch == "885c89fee5e7455da4dad41d611eb751":
++            clean["events"] = blank_events_017(report.get("events"), row["passed"])
++        else:
++            clean["events"] = blank_events(report.get("events"))
+     if "boundary" in report:
+         require(not row["passed"], "Unexpected successful page with captured error")
+         clean["boundary"] = boundary(report["boundary"])

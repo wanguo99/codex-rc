@@ -1,0 +1,830 @@
+{
+  "binding": {
+    "C": {
+      "capture": "8a9403e305b8b2fae829c60395773a8b4fda87f0b93065027a51c53eafddc070",
+      "headers": {
+        "Python": 114,
+        "Rust": 72
+      },
+      "log": "9bcf0616df2d1342986bdebdea0c8e8b5fd0b4405ac1859f761df966f6f8c31d"
+    },
+    "D": {
+      "capture": "1b29e123a5b03601084c735704cd132c76228294986bf5af8892039b9ab3d4fd",
+      "headers": {
+        "Python": 114,
+        "Rust": 84
+      },
+      "log": "3d31e1e52841482a95296114a725e8a0e190e774498b9534da9182b7131122f1"
+    },
+    "cases": {
+      "github": {
+        "Python": {
+          "apiReplays": 1,
+          "gets": [
+            6
+          ],
+          "jobs": 1,
+          "mockWakes": 1,
+          "panels": 5,
+          "posts": 3,
+          "receipts": [
+            [
+              409
+            ],
+            [
+              409
+            ],
+            [
+              202
+            ]
+          ]
+        },
+        "Rust": {
+          "apiReplays": 1,
+          "gets": [
+            6
+          ],
+          "jobs": 1,
+          "panels": 5,
+          "posts": 3,
+          "receipts": [
+            [
+              409
+            ],
+            [
+              409
+            ],
+            [
+              202
+            ]
+          ]
+        },
+        "offset": 3,
+        "scriptTag": ""
+      },
+      "github-race": {
+        "Python": {
+          "apiReplays": 3,
+          "gets": [
+            4,
+            4
+          ],
+          "jobs": 1,
+          "mockWakes": 1,
+          "panels": 7,
+          "posts": 3,
+          "receipts": [
+            [
+              409
+            ],
+            [
+              202,
+              409
+            ]
+          ]
+        },
+        "Rust": {
+          "apiReplays": 3,
+          "gets": [
+            4,
+            4
+          ],
+          "jobs": 1,
+          "panels": 7,
+          "posts": 3,
+          "receipts": [
+            [
+              409
+            ],
+            [
+              202,
+              409
+            ]
+          ]
+        },
+        "offset": 5,
+        "scriptTag": ""
+      },
+      "local": {
+        "Python": {
+          "apiReplays": 1,
+          "gets": [
+            6
+          ],
+          "jobs": 1,
+          "mockWakes": 1,
+          "panels": 5,
+          "posts": 3,
+          "receipts": [
+            [
+              409
+            ],
+            [
+              409
+            ],
+            [
+              202
+            ]
+          ]
+        },
+        "Rust": {
+          "apiReplays": 1,
+          "gets": [
+            6
+          ],
+          "jobs": 1,
+          "panels": 5,
+          "posts": 3,
+          "receipts": [
+            [
+              409
+            ],
+            [
+              409
+            ],
+            [
+              202
+            ]
+          ]
+        },
+        "offset": 4,
+        "scriptTag": ""
+      },
+      "local-race": {
+        "Python": {
+          "apiReplays": 3,
+          "gets": [
+            4,
+            4
+          ],
+          "jobs": 1,
+          "mockWakes": 1,
+          "panels": 7,
+          "posts": 3,
+          "receipts": [
+            [
+              409
+            ],
+            [
+              202,
+              409
+            ]
+          ]
+        },
+        "Rust": {
+          "apiReplays": 3,
+          "gets": [
+            4,
+            4
+          ],
+          "jobs": 1,
+          "panels": 7,
+          "posts": 3,
+          "receipts": [
+            [
+              409
+            ],
+            [
+              202,
+              409
+            ]
+          ]
+        },
+        "offset": 6,
+        "scriptTag": ""
+      },
+      "portable": {
+        "Python": {
+          "apiReplays": 0,
+          "gets": [
+            1
+          ],
+          "jobs": 0,
+          "mockWakes": 0,
+          "panels": 2,
+          "portableOffer": true,
+          "posts": 0,
+          "receipts": []
+        },
+        "Rust": {
+          "apiReplays": 0,
+          "gets": [
+            1
+          ],
+          "jobs": 0,
+          "panels": 2,
+          "portableOffer": false,
+          "posts": 0,
+          "receipts": []
+        },
+        "offset": 2,
+        "scriptTag": ""
+      },
+      "visibility": {
+        "Python": {
+          "apiReplays": 0,
+          "gets": [
+            9
+          ],
+          "jobs": 0,
+          "mockWakes": 0,
+          "panels": 18,
+          "posts": 0,
+          "receipts": []
+        },
+        "Rust": {
+          "apiReplays": 0,
+          "gets": [
+            9
+          ],
+          "jobs": 0,
+          "panels": 18,
+          "posts": 0,
+          "receipts": []
+        },
+        "offset": 1,
+        "scriptTag": ""
+      }
+    }
+  },
+  "flows": {
+    "C": {
+      "capture": "d410906bf6e03b11f936025fcf6424c44b31e8fc31fceaaaae93a007e76ce2bc",
+      "headers": {
+        "Python": 108,
+        "Rust": 76
+      },
+      "log": "096d9a8a1eaa15dfae7f53e8af6daaac91f574e398de5e1ee742aadb67b1c4a6"
+    },
+    "D": {
+      "capture": "6ea7a09dc83b750e8184cdaf2862b17f8768c6f51a6f39bfb2782a66b8483e9f",
+      "headers": {
+        "Python": 108,
+        "Rust": 78
+      },
+      "log": "c4406230dabe312bf84eac7b7225bbe1cb593fb6ac8a00e70eb410eb202e1d12"
+    },
+    "cases": {
+      "conflict": {
+        "Python": {
+          "browserPosts": 4,
+          "jobs": 0,
+          "peerChecks": 0
+        },
+        "Rust": {
+          "browserPosts": 4,
+          "jobs": 0,
+          "peerChecks": 0
+        },
+        "offset": 2,
+        "scriptTag": "F24-010"
+      },
+      "consent": {
+        "Python": {
+          "browserPosts": 2,
+          "jobs": 0,
+          "peerChecks": 0
+        },
+        "Rust": {
+          "browserPosts": 2,
+          "jobs": 0,
+          "peerChecks": 0
+        },
+        "offset": 3,
+        "scriptTag": "F24-009"
+      },
+      "interrupted": {
+        "Python": {
+          "browserPosts": 1,
+          "jobs": 1,
+          "peerChecks": 0
+        },
+        "Rust": {
+          "browserPosts": 1,
+          "jobs": 1,
+          "peerChecks": 0
+        },
+        "offset": 8,
+        "scriptTag": "F24-019"
+      },
+      "loss": {
+        "Python": {
+          "browserPosts": 2,
+          "jobs": 2,
+          "peerChecks": 0
+        },
+        "Rust": {
+          "browserPosts": 2,
+          "jobs": 2,
+          "peerChecks": 0
+        },
+        "offset": 5,
+        "scriptTag": "F24-012,F24-018,F24-019"
+      },
+      "policy": {
+        "Python": {
+          "browserPosts": 5,
+          "jobs": 1,
+          "peerChecks": 0
+        },
+        "Rust": {
+          "browserPosts": 5,
+          "jobs": 1,
+          "peerChecks": 0
+        },
+        "offset": 1,
+        "scriptTag": "F24-006,F24-007,F24-011"
+      },
+      "preview": {
+        "Python": {
+          "browserPosts": 3,
+          "jobs": 2,
+          "peerChecks": 0
+        },
+        "Rust": {
+          "browserPosts": 3,
+          "jobs": 2,
+          "peerChecks": 0
+        },
+        "offset": 4,
+        "scriptTag": "F24-008,F24-011"
+      },
+      "replaced": {
+        "Python": {
+          "browserPosts": 2,
+          "jobs": 4,
+          "peerChecks": 2
+        },
+        "Rust": {
+          "browserPosts": 2,
+          "jobs": 4,
+          "peerChecks": 2
+        },
+        "offset": 6,
+        "scriptTag": "F24-012,F24-019"
+      },
+      "rollback": {
+        "Python": {
+          "browserPosts": 1,
+          "jobs": 1,
+          "peerChecks": 0
+        },
+        "Rust": {
+          "browserPosts": 1,
+          "jobs": 1,
+          "peerChecks": 0
+        },
+        "offset": 7,
+        "scriptTag": "F24-019"
+      }
+    }
+  },
+  "polling": {
+    "C": {
+      "capture": "3d240f19f40e50c867c2b4c9f930879b9605bbca857630b84966600c1fbb8de2",
+      "headers": {
+        "Python": 56,
+        "Rust": 47
+      },
+      "log": "91c67ba8344c156a6d4a89095c55a7b7f8a9eecafd1b6f785ab9ad216dd18b88"
+    },
+    "D": {
+      "capture": "c63a5e291ca6df14da616589dee87a6e77a0669af58846a2bef7592ed1c0e877",
+      "headers": {
+        "Python": 56,
+        "Rust": 47
+      },
+      "log": "bec77c0a8a75793200cb60ca1756d2fcc359ecb8d9686366f7900f5ae6d97c65"
+    },
+    "cases": {
+      "access": {
+        "Python": {
+          "closes": [
+            4001
+          ],
+          "eventStreams": [
+            1,
+            1,
+            0
+          ],
+          "gets": 5,
+          "jobs": 0,
+          "maps": 3,
+          "mockWakes": 0,
+          "notices": 0,
+          "periods": [
+            300000,
+            30000,
+            300000
+          ],
+          "pongs": 0,
+          "posts": 0
+        },
+        "Rust": {
+          "closes": [
+            4001
+          ],
+          "eventStreams": [
+            1,
+            1,
+            0
+          ],
+          "gets": 5,
+          "jobs": 0,
+          "maps": 3,
+          "notices": 0,
+          "periods": [
+            300000,
+            30000,
+            300000
+          ],
+          "pongs": 0,
+          "posts": 0
+        },
+        "offset": 3,
+        "scriptTag": "F24-020"
+      },
+      "cadence": {
+        "Python": {
+          "closes": [
+            4001
+          ],
+          "eventStreams": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "gets": 14,
+          "jobs": 1,
+          "maps": 2,
+          "mockWakes": 1,
+          "notices": 0,
+          "periods": [
+            300000,
+            500,
+            500,
+            500,
+            1200,
+            1200,
+            3000,
+            3000,
+            1200,
+            1200,
+            1200,
+            1200,
+            300000
+          ],
+          "pongs": 0,
+          "posts": 1
+        },
+        "Rust": {
+          "closes": [
+            4001
+          ],
+          "eventStreams": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "gets": 14,
+          "jobs": 1,
+          "maps": 2,
+          "notices": 0,
+          "periods": [
+            300000,
+            500,
+            500,
+            500,
+            1200,
+            1200,
+            3000,
+            3000,
+            1200,
+            1200,
+            1200,
+            1200,
+            300000
+          ],
+          "pongs": 0,
+          "posts": 1
+        },
+        "offset": 1,
+        "scriptTag": "F24-020,F24-132(browser-only)"
+      },
+      "expired": {
+        "Python": {
+          "closes": [
+            1012
+          ],
+          "eventStreams": [
+            1,
+            1
+          ],
+          "gets": 1,
+          "jobs": 0,
+          "maps": 2,
+          "notices": 1,
+          "observer": {
+            "code": 1012,
+            "notices": 1
+          },
+          "periods": [],
+          "pongs": 0,
+          "posts": 0,
+          "states": [
+            "update",
+            "network",
+            null
+          ]
+        },
+        "Rust": {
+          "closes": [
+            1012
+          ],
+          "eventStreams": [
+            1,
+            1
+          ],
+          "gets": 1,
+          "jobs": 0,
+          "maps": 2,
+          "notices": 1,
+          "observer": {
+            "code": 1012,
+            "notices": 1
+          },
+          "periods": [],
+          "pongs": 0,
+          "posts": 0,
+          "states": [
+            "update",
+            "network",
+            null
+          ]
+        },
+        "offset": 7,
+        "scriptTag": "F24-021"
+      },
+      "manual": {
+        "Python": {
+          "closes": [],
+          "eventStreams": [
+            1,
+            1,
+            1
+          ],
+          "gets": 9,
+          "jobs": 1,
+          "maps": 1,
+          "mockWakes": 1,
+          "notices": 0,
+          "periods": [
+            300000,
+            300000,
+            500,
+            500,
+            500,
+            3000,
+            3000,
+            300000
+          ],
+          "pongs": 0,
+          "posts": 2
+        },
+        "Rust": {
+          "closes": [],
+          "eventStreams": [
+            1,
+            1,
+            1
+          ],
+          "gets": 9,
+          "jobs": 1,
+          "maps": 1,
+          "notices": 0,
+          "periods": [
+            300000,
+            300000,
+            500,
+            500,
+            500,
+            3000,
+            3000,
+            300000
+          ],
+          "pongs": 0,
+          "posts": 2
+        },
+        "offset": 2,
+        "scriptTag": "F24-020,F24-132(browser-only)"
+      },
+      "network": {
+        "Python": {
+          "closes": [
+            4001,
+            4001
+          ],
+          "eventStreams": [
+            1,
+            0,
+            1,
+            0,
+            1
+          ],
+          "gets": 1,
+          "jobs": 0,
+          "maps": 3,
+          "mockWakes": 0,
+          "notices": 0,
+          "periods": [],
+          "pongs": 2,
+          "posts": 0,
+          "states": [
+            "network",
+            null
+          ]
+        },
+        "Rust": {
+          "closes": [
+            4001,
+            4001
+          ],
+          "eventStreams": [
+            1,
+            0,
+            1,
+            0,
+            1
+          ],
+          "gets": 1,
+          "jobs": 0,
+          "maps": 3,
+          "notices": 0,
+          "periods": [],
+          "pongs": 2,
+          "posts": 0,
+          "states": [
+            "network",
+            null
+          ]
+        },
+        "offset": 4,
+        "scriptTag": "F24-021"
+      },
+      "planned": {
+        "Python": {
+          "closes": [
+            1012
+          ],
+          "eventStreams": [
+            1,
+            1
+          ],
+          "gets": 1,
+          "jobs": 0,
+          "maps": 2,
+          "notices": 1,
+          "observer": {
+            "code": 1012,
+            "notices": 1
+          },
+          "periods": [],
+          "pongs": 0,
+          "posts": 0,
+          "states": [
+            "update",
+            "restored",
+            null
+          ]
+        },
+        "Rust": {
+          "closes": [
+            1012
+          ],
+          "eventStreams": [
+            1,
+            1
+          ],
+          "gets": 1,
+          "jobs": 0,
+          "maps": 2,
+          "notices": 1,
+          "observer": {
+            "code": 1012,
+            "notices": 1
+          },
+          "periods": [],
+          "pongs": 0,
+          "posts": 0,
+          "states": [
+            "update",
+            "restored",
+            null
+          ]
+        },
+        "offset": 6,
+        "scriptTag": "F24-021"
+      },
+      "restart": {
+        "Python": {
+          "closes": [
+            1012
+          ],
+          "eventStreams": [
+            1,
+            1
+          ],
+          "gets": 1,
+          "jobs": 0,
+          "maps": 2,
+          "notices": 0,
+          "observer": {
+            "code": 1012,
+            "notices": 0
+          },
+          "periods": [],
+          "pongs": 0,
+          "posts": 0,
+          "states": [
+            "restart",
+            "restored",
+            null
+          ]
+        },
+        "Rust": {
+          "closes": [
+            1012
+          ],
+          "eventStreams": [
+            1,
+            1
+          ],
+          "gets": 1,
+          "jobs": 0,
+          "maps": 2,
+          "notices": 0,
+          "observer": {
+            "code": 1012,
+            "notices": 0
+          },
+          "periods": [],
+          "pongs": 0,
+          "posts": 0,
+          "states": [
+            "restart",
+            "restored",
+            null
+          ]
+        },
+        "offset": 5,
+        "scriptTag": "F24-021"
+      },
+      "revoked": {
+        "Python": {
+          "closes": [
+            1008
+          ],
+          "eventStreams": [
+            1,
+            0
+          ],
+          "gets": 1,
+          "jobs": 0,
+          "maps": 1,
+          "notices": 0,
+          "observer": {
+            "code": 1012,
+            "notices": 1
+          },
+          "periods": [],
+          "pongs": 0,
+          "posts": 0
+        },
+        "Rust": {
+          "closes": [
+            1008
+          ],
+          "eventStreams": [
+            1,
+            0
+          ],
+          "gets": 1,
+          "jobs": 0,
+          "maps": 1,
+          "notices": 0,
+          "observer": {
+            "code": 1012,
+            "notices": 1
+          },
+          "periods": [],
+          "pongs": 0,
+          "posts": 0
+        },
+        "offset": 8,
+        "scriptTag": "F24-021"
+      }
+    }
+  }
+}

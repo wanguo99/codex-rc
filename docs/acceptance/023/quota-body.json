@@ -1,0 +1,135 @@
+{
+  "partial": true,
+  "matrix": "d96adc99541acf58244b05f4bf9b436b9cfe294c9c91c5ce2b72e9a34c454a0b",
+  "assets": {
+    "publicFiles": 116,
+    "compressedFiles": {
+      "br": 85,
+      "gzip": 85
+    },
+    "manifestSha256": "26a90b295b5c3112c3a7207f6858dc0bddb59867b6b6dde70c16678abd5c5f01",
+    "compressedSha256": "78b23277503f27a6ea31f0662e986f6c71f7505bff1cef7aad166e7fd58e0d7c"
+  },
+  "rule": "W20-057",
+  "comparedMs": 30000,
+  "rows": [
+    {
+      "attempt": "8d4ee10768cd44bc988265f7452432bc",
+      "batch": "9c1010a622fe47028f65f421caf1ce2a",
+      "case": "body",
+      "engine": "firefox",
+      "errors": "c723aaef274c3a0794c80ec9624744ba27f330b990c0dc957f85360ef6c4148e",
+      "exit": 0,
+      "fixtures": {
+        "scripts/frontend_acceptance/fe13_quota_navigation_pair.mjs": "683a53fc3f65fbcbf703cc3537ccb390e925623532070f30fe0709b1d679084b",
+        "scripts/frontend_acceptance/fe13_quota_navigation_pair.py": "6deb46f9d5e70bf49d37739f9c744700530dcc64cc22767d4314fc0b82784568"
+      },
+      "group": "B",
+      "log": "3e91524e59cb63434f89e0b04bfd03cc9b470bc9b18bc06ca27a64d77fbe24e4",
+      "pins": {
+        "feature/rust-rc-backend": "3a2f3794280eee2d3d4c6b61a3a6de79b136ee73",
+        "feature/rust-rc-frontend": "f37e089507e249f5744df10a104b04c001972ad5",
+        "feature/rust-rc-integration": "b61cdb9e22d56cda5c5b0e78fe1991b7f43ca560",
+        "main": "100b6b2e1348b8da89b2a4f709374295dc417a88"
+      },
+      "run": "20261231T233709Z-ba27142b520e453f843c97244c093ec5",
+      "runner": "e06a832872ef4741f30cf4aa485495a601453386be5e868be305b6fbdcdb0d43",
+      "view": "desktop",
+      "web": "17d7153e50059b60a00d3187e2586e6494323c221cfe859a5c880bb1eb416fb8",
+      "viewport": {
+        "width": 1360,
+        "height": 840
+      },
+      "input": "mouse",
+      "browser": "159.0",
+      "checks": [
+        "W20-052/059/061",
+        "FE3.account.scope"
+      ],
+      "events": {
+        "closes": 0,
+        "opens": 1,
+        "cuts": 1,
+        "navigations": 0,
+        "open1": 1660,
+        "request1": 2058,
+        "trigger": 2146,
+        "request2": 2587,
+        "elapsed": 529,
+        "dispatches": 2,
+        "dispatchInterval": 530,
+        "networkInterval": 530,
+        "held": 1,
+        "cancelled": 0,
+        "serviceReads": 2,
+        "nativeReads": 1
+      },
+      "intervals": {
+        "pageMs": 530,
+        "networkMs": 530,
+        "eventMs": 529
+      },
+      "record": "6159c3939d7ed9888a04715259fadd241b30b768813e83ee7bbaec60646a590e",
+      "dispatchBelow30s": true
+    },
+    {
+      "attempt": "4152d409e88a47b7b8911ace6ef7f0b2",
+      "batch": "9c1010a622fe47028f65f421caf1ce2a",
+      "case": "body",
+      "engine": "firefox",
+      "errors": "c723aaef274c3a0794c80ec9624744ba27f330b990c0dc957f85360ef6c4148e",
+      "exit": 0,
+      "fixtures": {
+        "scripts/frontend_acceptance/fe13_quota_navigation_pair.mjs": "683a53fc3f65fbcbf703cc3537ccb390e925623532070f30fe0709b1d679084b",
+        "scripts/frontend_acceptance/fe13_quota_navigation_pair.py": "6deb46f9d5e70bf49d37739f9c744700530dcc64cc22767d4314fc0b82784568"
+      },
+      "group": "B",
+      "log": "0a6d3d062e9034c87d07b1449132eecbd3203634cca1b6c63c58ccef362e6bb1",
+      "pins": {
+        "feature/rust-rc-backend": "3a2f3794280eee2d3d4c6b61a3a6de79b136ee73",
+        "feature/rust-rc-frontend": "f37e089507e249f5744df10a104b04c001972ad5",
+        "feature/rust-rc-integration": "b61cdb9e22d56cda5c5b0e78fe1991b7f43ca560",
+        "main": "100b6b2e1348b8da89b2a4f709374295dc417a88"
+      },
+      "run": "20261231T233709Z-ba27142b520e453f843c97244c093ec5",
+      "runner": "e06a832872ef4741f30cf4aa485495a601453386be5e868be305b6fbdcdb0d43",
+      "view": "touch",
+      "web": "17d7153e50059b60a00d3187e2586e6494323c221cfe859a5c880bb1eb416fb8",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "input": "touch",
+      "browser": "159.0",
+      "checks": [
+        "W20-052/059/061",
+        "FE3.account.scope"
+      ],
+      "events": {
+        "closes": 0,
+        "opens": 1,
+        "cuts": 1,
+        "navigations": 0,
+        "open1": 1890,
+        "request1": 2277,
+        "trigger": 2355,
+        "request2": 2796,
+        "elapsed": 519,
+        "dispatches": 2,
+        "dispatchInterval": 517,
+        "networkInterval": 518,
+        "held": 1,
+        "cancelled": 0,
+        "serviceReads": 2,
+        "nativeReads": 1
+      },
+      "intervals": {
+        "pageMs": 517,
+        "networkMs": 518,
+        "eventMs": 519
+      },
+      "record": "db2ab6e4e7a372bb0a53a3f89d89196bae7aa21a2c6ba9fdea9f2e123b431607",
+      "dispatchBelow30s": true
+    }
+  ]
+}

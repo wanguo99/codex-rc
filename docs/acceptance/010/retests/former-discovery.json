@@ -1,0 +1,232 @@
+{
+  "batch": "98c1af6c168e4b39a98d1f5aa26a67f4",
+  "compared": [
+    {
+      "first": 2,
+      "key": [
+        "C",
+        "legacy-discovery-backoff",
+        "chromium",
+        "desktop"
+      ],
+      "line": 2,
+      "passed": false,
+      "source": "repeat"
+    },
+    {
+      "first": 3,
+      "key": [
+        "C",
+        "legacy-discovery-watch",
+        "chromium",
+        "desktop"
+      ],
+      "line": 3,
+      "passed": false,
+      "source": "repeat"
+    },
+    {
+      "first": 5,
+      "key": [
+        "D",
+        "legacy-discovery-backoff",
+        "chromium",
+        "desktop"
+      ],
+      "line": 5,
+      "passed": false,
+      "source": "repeat"
+    },
+    {
+      "first": 6,
+      "key": [
+        "D",
+        "legacy-discovery-watch",
+        "chromium",
+        "desktop"
+      ],
+      "line": 6,
+      "passed": false,
+      "source": "repeat"
+    }
+  ],
+  "extra": [
+    {
+      "key": [
+        "C",
+        "clients",
+        "chromium",
+        "desktop"
+      ],
+      "line": 1,
+      "passed": true,
+      "source": "repeat"
+    },
+    {
+      "key": [
+        "D",
+        "clients",
+        "chromium",
+        "desktop"
+      ],
+      "line": 4,
+      "passed": true,
+      "source": "repeat"
+    }
+  ],
+  "repeat": [
+    {
+      "assets": true,
+      "batch": "98c1af6c168e4b39a98d1f5aa26a67f4",
+      "browser": "158.0.8127.18",
+      "case": "clients",
+      "checks": [
+        "FE7-devices",
+        "W18-660",
+        "FE7-replay",
+        "W18-272",
+        "FE7-read",
+        "FE7-reconnect",
+        "W18-764",
+        "W18-631",
+        "W18-765",
+        "W18-647",
+        "W18-768",
+        "FE7-cancel",
+        "FE7-expired",
+        "FE3.account.scope",
+        "FE3.account.scope"
+      ],
+      "engine": "chromium",
+      "exit": 0,
+      "group": "C",
+      "passed": true,
+      "run": "20261230T031750Z-1f826094186a44e39fe6ba6bbfaa2181",
+      "view": "desktop"
+    },
+    {
+      "assets": true,
+      "batch": "98c1af6c168e4b39a98d1f5aa26a67f4",
+      "browser": "158.0.8127.18",
+      "case": "legacy-discovery-backoff",
+      "checks": [
+        "FE4.backoff.initial"
+      ],
+      "engine": "chromium",
+      "exit": 1,
+      "failure": "FE4.backoff.initial",
+      "group": "C",
+      "line": 18,
+      "passed": false,
+      "reason": "fixture-or-report",
+      "run": "20261230T031750Z-1f826094186a44e39fe6ba6bbfaa2181",
+      "view": "desktop"
+    },
+    {
+      "assets": true,
+      "batch": "98c1af6c168e4b39a98d1f5aa26a67f4",
+      "browser": "158.0.8127.18",
+      "case": "legacy-discovery-watch",
+      "checks": [
+        "FE4.watch.client.1",
+        "FE4.watch.client.2",
+        "W08-124",
+        "W08-125.loaded",
+        "FE3.account.scope",
+        "W08-125.unloaded",
+        "FE3.account.scope",
+        "FE4.watch.client.3",
+        "W08-128.connection",
+        "W08-129",
+        "FE3.account.scope"
+      ],
+      "engine": "chromium",
+      "exit": 1,
+      "failure": "unverified",
+      "group": "C",
+      "passed": false,
+      "reason": "fixture-or-report",
+      "run": "20261230T031750Z-1f826094186a44e39fe6ba6bbfaa2181",
+      "view": "desktop"
+    },
+    {
+      "assets": true,
+      "batch": "98c1af6c168e4b39a98d1f5aa26a67f4",
+      "browser": "158.0.8127.18",
+      "case": "clients",
+      "checks": [
+        "FE7-devices",
+        "W18-660",
+        "FE7-replay",
+        "W18-272",
+        "FE7-read",
+        "FE7-reconnect",
+        "W18-764",
+        "W18-631",
+        "W18-765",
+        "W18-647",
+        "W18-768",
+        "FE7-cancel",
+        "FE7-expired",
+        "FE3.account.scope",
+        "FE3.account.scope"
+      ],
+      "engine": "chromium",
+      "exit": 0,
+      "group": "D",
+      "passed": true,
+      "run": "20261230T032213Z-59c0984499ec444fbcd3ec1b3c60e946",
+      "view": "desktop"
+    },
+    {
+      "assets": true,
+      "batch": "98c1af6c168e4b39a98d1f5aa26a67f4",
+      "browser": "158.0.8127.18",
+      "case": "legacy-discovery-backoff",
+      "checks": [
+        "FE4.backoff.initial"
+      ],
+      "engine": "chromium",
+      "exit": 1,
+      "failure": "FE4.backoff.initial",
+      "group": "D",
+      "line": 18,
+      "passed": false,
+      "reason": "fixture-or-report",
+      "run": "20261230T032213Z-59c0984499ec444fbcd3ec1b3c60e946",
+      "view": "desktop"
+    },
+    {
+      "assets": true,
+      "batch": "98c1af6c168e4b39a98d1f5aa26a67f4",
+      "browser": "158.0.8127.18",
+      "case": "legacy-discovery-watch",
+      "checks": [
+        "FE4.watch.client.1",
+        "FE4.watch.client.2",
+        "W08-124",
+        "W08-125.loaded",
+        "FE3.account.scope",
+        "W08-125.unloaded",
+        "FE3.account.scope",
+        "FE4.watch.client.3",
+        "W08-128.connection",
+        "W08-129",
+        "FE3.account.scope"
+      ],
+      "engine": "chromium",
+      "exit": 1,
+      "failure": "unverified",
+      "group": "D",
+      "passed": false,
+      "reason": "fixture-or-report",
+      "run": "20261230T032213Z-59c0984499ec444fbcd3ec1b3c60e946",
+      "view": "desktop"
+    }
+  ],
+  "sources": {
+    "former-discovery.jsonl": "2c118d2ceb6bc34950bb67872690df3b5e519259fec4a514973f72aa1e0ac020"
+  },
+  "suite": "former-discovery",
+  "tool": "bfd9bc5f5c48c4d73bf81713a31b77c341f654188fc37d7fe9b11b7628cc8dbd"
+}

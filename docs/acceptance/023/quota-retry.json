@@ -1,0 +1,510 @@
+{
+  "attempt": "854724949c5e46b3a76c402f737ee5e8",
+  "batch": "9c1010a622fe47028f65f421caf1ce2a",
+  "cases": [
+    {
+      "abort": null,
+      "business": [
+        0,
+        30000
+      ],
+      "h064": [
+        0,
+        350,
+        1050,
+        2450,
+        5250,
+        10250,
+        30000
+      ],
+      "h070": [
+        30000
+      ],
+      "name": "persistent-headers",
+      "samples": [
+        [
+          29999,
+          1,
+          6,
+          null,
+          false
+        ],
+        [
+          30000,
+          2,
+          7,
+          2,
+          false
+        ]
+      ],
+      "state": "failed",
+      "unexpected": 0
+    },
+    {
+      "abort": null,
+      "business": [
+        0,
+        30000
+      ],
+      "h064": [
+        0,
+        350,
+        1050,
+        2450,
+        5250,
+        10250,
+        30000
+      ],
+      "h070": [
+        30000
+      ],
+      "name": "persistent-body",
+      "samples": [
+        [
+          29999,
+          1,
+          6,
+          null,
+          false
+        ],
+        [
+          30000,
+          2,
+          7,
+          2,
+          false
+        ]
+      ],
+      "state": "failed",
+      "unexpected": 0
+    },
+    {
+      "abort": null,
+      "business": [
+        0,
+        30000
+      ],
+      "h064": [
+        0,
+        350,
+        30000
+      ],
+      "h070": [
+        350,
+        30000
+      ],
+      "name": "retry-success",
+      "samples": [
+        [
+          29999,
+          1,
+          2,
+          2,
+          false
+        ],
+        [
+          30000,
+          2,
+          3,
+          2,
+          false
+        ]
+      ],
+      "state": "passed",
+      "unexpected": 0
+    },
+    {
+      "abort": null,
+      "business": [
+        0,
+        30000
+      ],
+      "h064": [
+        0,
+        30000
+      ],
+      "h070": [
+        30000
+      ],
+      "name": "disconnect-backoff",
+      "samples": [
+        [
+          29999,
+          1,
+          1,
+          null,
+          false
+        ],
+        [
+          30000,
+          2,
+          2,
+          2,
+          false
+        ]
+      ],
+      "state": "passed",
+      "unexpected": 0
+    },
+    {
+      "abort": null,
+      "business": [
+        0,
+        30000
+      ],
+      "h064": [
+        0
+      ],
+      "h070": [],
+      "name": "cancel-backoff",
+      "samples": [
+        [
+          29999,
+          1,
+          1,
+          null,
+          false
+        ],
+        [
+          30000,
+          2,
+          1,
+          null,
+          false
+        ]
+      ],
+      "state": "passed",
+      "unexpected": 0
+    },
+    {
+      "abort": null,
+      "business": [
+        -30000,
+        0,
+        30000
+      ],
+      "h064": [
+        -30000,
+        0,
+        30000
+      ],
+      "h070": [
+        -30000,
+        30000
+      ],
+      "name": "401",
+      "samples": [
+        [
+          -30000,
+          1,
+          1,
+          1,
+          false
+        ],
+        [
+          29999,
+          2,
+          2,
+          null,
+          false
+        ],
+        [
+          30000,
+          3,
+          3,
+          2,
+          false
+        ]
+      ],
+      "state": "passed",
+      "unexpected": 0
+    },
+    {
+      "abort": null,
+      "business": [
+        -30000,
+        0,
+        30000
+      ],
+      "h064": [
+        -30000,
+        0,
+        30000
+      ],
+      "h070": [
+        -30000,
+        30000
+      ],
+      "name": "403",
+      "samples": [
+        [
+          -30000,
+          1,
+          1,
+          1,
+          false
+        ],
+        [
+          29999,
+          2,
+          2,
+          null,
+          false
+        ],
+        [
+          30000,
+          3,
+          3,
+          2,
+          false
+        ]
+      ],
+      "state": "passed",
+      "unexpected": 0
+    },
+    {
+      "abort": true,
+      "business": [
+        0
+      ],
+      "h064": [
+        0,
+        350
+      ],
+      "h070": [],
+      "name": "revoke-success",
+      "samples": [
+        [
+          525,
+          1,
+          2,
+          null,
+          false
+        ],
+        [
+          29999,
+          1,
+          2,
+          null,
+          false
+        ]
+      ],
+      "state": "passed",
+      "unexpected": 0
+    },
+    {
+      "abort": true,
+      "business": [
+        0
+      ],
+      "h064": [
+        0,
+        350
+      ],
+      "h070": [],
+      "name": "revoke-error",
+      "samples": [
+        [
+          525,
+          1,
+          2,
+          null,
+          false
+        ],
+        [
+          29999,
+          1,
+          2,
+          null,
+          false
+        ]
+      ],
+      "state": "passed",
+      "unexpected": 0
+    },
+    {
+      "abort": true,
+      "business": [
+        0,
+        525
+      ],
+      "h064": [
+        0,
+        350,
+        525
+      ],
+      "h070": [
+        525
+      ],
+      "name": "account-success",
+      "samples": [
+        [
+          525,
+          2,
+          3,
+          2,
+          false
+        ],
+        [
+          29999,
+          2,
+          3,
+          2,
+          false
+        ]
+      ],
+      "state": "passed",
+      "unexpected": 0
+    },
+    {
+      "abort": true,
+      "business": [
+        0,
+        525
+      ],
+      "h064": [
+        0,
+        350,
+        525
+      ],
+      "h070": [
+        525
+      ],
+      "name": "account-error",
+      "samples": [
+        [
+          525,
+          2,
+          3,
+          2,
+          false
+        ],
+        [
+          29999,
+          2,
+          3,
+          2,
+          false
+        ]
+      ],
+      "state": "passed",
+      "unexpected": 0
+    },
+    {
+      "abort": true,
+      "business": [
+        0,
+        30000
+      ],
+      "h064": [
+        0,
+        350,
+        30000
+      ],
+      "h070": [
+        30000
+      ],
+      "name": "disconnect-success",
+      "samples": [
+        [
+          525,
+          1,
+          2,
+          null,
+          false
+        ],
+        [
+          29999,
+          1,
+          2,
+          null,
+          false
+        ],
+        [
+          30000,
+          2,
+          3,
+          2,
+          false
+        ]
+      ],
+      "state": "passed",
+      "unexpected": 0
+    },
+    {
+      "abort": true,
+      "business": [
+        0,
+        30000
+      ],
+      "h064": [
+        0,
+        350,
+        30000
+      ],
+      "h070": [
+        30000
+      ],
+      "name": "disconnect-error",
+      "samples": [
+        [
+          525,
+          1,
+          2,
+          null,
+          false
+        ],
+        [
+          29999,
+          1,
+          2,
+          null,
+          false
+        ],
+        [
+          30000,
+          2,
+          3,
+          2,
+          false
+        ]
+      ],
+      "state": "passed",
+      "unexpected": 0
+    }
+  ],
+  "command": [
+    "node",
+    "--test",
+    "--test-concurrency=1",
+    "--test-reporter=tap",
+    "rust-frontend/tests/fe13/quota_retry_023.mjs"
+  ],
+  "exit": 1,
+  "fixture": "d914ff4becc92a1036d67e876143bca4c4583de60575ec16f7ac5217d71901d3",
+  "group": "B",
+  "log": "76248e8db1a083f9dc20e5a1aaaa8ab9f6135cf7eb58690f90bee747bc222c1e",
+  "node": "v22.23.5",
+  "pins": {
+    "feature/rust-rc-backend": "3a2f3794280eee2d3d4c6b61a3a6de79b136ee73",
+    "feature/rust-rc-frontend": "f37e089507e249f5744df10a104b04c001972ad5",
+    "feature/rust-rc-integration": "b61cdb9e22d56cda5c5b0e78fe1991b7f43ca560",
+    "main": "100b6b2e1348b8da89b2a4f709374295dc417a88"
+  },
+  "run": "20261231T233709Z-ba27142b520e453f843c97244c093ec5",
+  "runner": "11935b44aa2ea01fda38000b459c0306762c237620c490f3337aff24504b117e",
+  "totals": {
+    "cancelled": 0,
+    "fail": 2,
+    "failedTests": [
+      1,
+      2
+    ],
+    "pass": 11,
+    "skipped": 0,
+    "tests": 13,
+    "todo": 0
+  },
+  "tree": "c761e93beb13ff15c31faaa197c81de116eab236",
+  "web": "17d7153e50059b60a00d3187e2586e6494323c221cfe859a5c880bb1eb416fb8"
+}

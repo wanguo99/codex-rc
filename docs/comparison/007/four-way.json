@@ -1,0 +1,325 @@
+{
+  "allBrowser": {
+    "compared": 898,
+    "excluded": {
+      "A": 11,
+      "AB": 5,
+      "AC": 20,
+      "AD": 1,
+      "B": 2,
+      "BD": 6,
+      "C": 5,
+      "CD": 17,
+      "D": 5
+    },
+    "failedGroups": {
+      "A": 21,
+      "AB": 2,
+      "ABC": 0,
+      "ABCD": 6,
+      "ABD": 0,
+      "AC": 79,
+      "ACD": 2,
+      "AD": 0,
+      "B": 3,
+      "BC": 0,
+      "BCD": 1,
+      "BD": 5,
+      "C": 4,
+      "CD": 47,
+      "D": 4,
+      "none": 724
+    },
+    "onlyD": [
+      {
+        "exception": 321,
+        "failure": "超时",
+        "issue": "—",
+        "key": [
+          "delivery.jsonl",
+          "delivery-scope-binding",
+          "firefox",
+          "desktop"
+        ],
+        "line": 239,
+        "links": "7",
+        "scope": "正式",
+        "source": {
+          "A": "75",
+          "B": "201",
+          "C": "327",
+          "D": "453"
+        }
+      },
+      {
+        "exception": 322,
+        "failure": "夹具或报告",
+        "issue": "—",
+        "key": [
+          "discovery.jsonl",
+          "catalog-backoff",
+          "chromium",
+          "desktop"
+        ],
+        "line": 292,
+        "links": "8",
+        "scope": "正式",
+        "source": {
+          "A": "1",
+          "B": "19",
+          "C": "37",
+          "D": "55"
+        }
+      },
+      {
+        "exception": 343,
+        "failure": "超时",
+        "issue": "—",
+        "key": [
+          "goal-edits.jsonl",
+          "goalcheck-preflight",
+          "chromium",
+          "desktop"
+        ],
+        "line": 393,
+        "links": "19",
+        "scope": "正式",
+        "source": {
+          "A": "19",
+          "B": "49",
+          "C": "79",
+          "D": "109"
+        }
+      },
+      {
+        "exception": 350,
+        "failure": "超时",
+        "issue": "—",
+        "key": [
+          "preflight-reads.jsonl",
+          "goalcheck-trace",
+          "chromium",
+          "desktop"
+        ],
+        "line": 734,
+        "links": "—",
+        "scope": "正式",
+        "source": {
+          "A": "2",
+          "B": "4",
+          "C": "6",
+          "D": "8"
+        }
+      }
+    ],
+    "rows": 970
+  },
+  "archiveLatest": {
+    "compared": 2271,
+    "excluded": {
+      "AB": 285,
+      "CD": 12
+    },
+    "failedGroups": {
+      "A": 5,
+      "AB": 0,
+      "ABC": 0,
+      "ABCD": 62,
+      "ABD": 1,
+      "AC": 60,
+      "ACD": 158,
+      "AD": 0,
+      "B": 5,
+      "BC": 0,
+      "BCD": 28,
+      "BD": 8,
+      "C": 8,
+      "CD": 1348,
+      "D": 5,
+      "none": 583
+    },
+    "onlyD": [
+      {
+        "key": [
+          "interaction_drafts_pair-case-retire-narrow",
+          "chromium"
+        ],
+        "line": 932,
+        "source": {
+          "A": "928",
+          "B": "928",
+          "C": "898",
+          "D": "899|2911"
+        }
+      },
+      {
+        "key": [
+          "interaction_obsolete_pair-case-earlier-narrow",
+          "firefox"
+        ],
+        "line": 1005,
+        "source": {
+          "A": "1002",
+          "B": "1001",
+          "C": "971|2966",
+          "D": "971|2928"
+        }
+      },
+      {
+        "key": [
+          "task_assets_pair-case-panel",
+          "webkit"
+        ],
+        "line": 2209,
+        "source": {
+          "A": "2204",
+          "B": "2204",
+          "C": "2175",
+          "D": "2175|3821"
+        }
+      },
+      {
+        "key": [
+          "task_assets_pair-case-panel-narrow",
+          "chromium"
+        ],
+        "line": 2210,
+        "source": {
+          "A": "2198",
+          "B": "2199",
+          "C": "2170",
+          "D": "2170|3816"
+        }
+      },
+      {
+        "key": [
+          "task_assets_pair-case-panel-narrow",
+          "webkit"
+        ],
+        "line": 2212,
+        "source": {
+          "A": "2201",
+          "B": "2201",
+          "C": "2172",
+          "D": "2172|3818"
+        }
+      }
+    ],
+    "rows": 2568
+  },
+  "batch": "0758f07e88b04e8ab9c79280b0d73ac0",
+  "coverage": "1dc5a70290b85aed62f2e59e51a04a5496f546fbe30b405ff2028e5299d0defc",
+  "number": "007",
+  "pairs": "de8038aecaa302ed077f26f9a3b014dc37999fab444ae6de7f620bcccfeb6277",
+  "primary": {
+    "compared": 898,
+    "excluded": {
+      "A": 8,
+      "AB": 4,
+      "AC": 13,
+      "BD": 6,
+      "CD": 14
+    },
+    "failedGroups": {
+      "A": 21,
+      "AB": 2,
+      "ABC": 0,
+      "ABCD": 6,
+      "ABD": 0,
+      "AC": 79,
+      "ACD": 2,
+      "AD": 0,
+      "B": 3,
+      "BC": 0,
+      "BCD": 1,
+      "BD": 5,
+      "C": 4,
+      "CD": 47,
+      "D": 4,
+      "none": 724
+    },
+    "onlyD": [
+      {
+        "exception": 321,
+        "failure": "超时",
+        "issue": "—",
+        "key": [
+          "delivery.jsonl",
+          "delivery-scope-binding",
+          "firefox",
+          "desktop"
+        ],
+        "line": 239,
+        "links": "7",
+        "scope": "正式",
+        "source": {
+          "A": "75",
+          "B": "201",
+          "C": "327",
+          "D": "453"
+        }
+      },
+      {
+        "exception": 322,
+        "failure": "夹具或报告",
+        "issue": "—",
+        "key": [
+          "discovery.jsonl",
+          "catalog-backoff",
+          "chromium",
+          "desktop"
+        ],
+        "line": 292,
+        "links": "8",
+        "scope": "正式",
+        "source": {
+          "A": "1",
+          "B": "19",
+          "C": "37",
+          "D": "55"
+        }
+      },
+      {
+        "exception": 343,
+        "failure": "超时",
+        "issue": "—",
+        "key": [
+          "goal-edits.jsonl",
+          "goalcheck-preflight",
+          "chromium",
+          "desktop"
+        ],
+        "line": 393,
+        "links": "19",
+        "scope": "正式",
+        "source": {
+          "A": "19",
+          "B": "49",
+          "C": "79",
+          "D": "109"
+        }
+      },
+      {
+        "exception": 350,
+        "failure": "超时",
+        "issue": "—",
+        "key": [
+          "preflight-reads.jsonl",
+          "goalcheck-trace",
+          "chromium",
+          "desktop"
+        ],
+        "line": 734,
+        "links": "—",
+        "scope": "正式",
+        "source": {
+          "A": "2",
+          "B": "4",
+          "C": "6",
+          "D": "8"
+        }
+      }
+    ],
+    "rows": 943
+  }
+}

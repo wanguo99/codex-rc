@@ -1,0 +1,73 @@
+{
+  "batch": "82df2e9cf94b42e9a5402b0995879a91",
+  "definitions": {
+    "operations.tsv": "0dfc9642066725736e4dbebe3dde23fcf166b2d5c45a6bbda92c4db807cd4357",
+    "websocket.tsv": "414af1cafaf1a8e3d3b311a68295c92c1b2c00fd44f2eeb09b0a9bde9fa61267"
+  },
+  "groups": {
+    "A": "20261229T180704Z-33e3883c29ef42419afb045f50e7b782",
+    "B": "20261229T181226Z-5e599d60c50c485bb65ba0128c33f43b",
+    "C": "20261229T181531Z-89a02b78da6a49639a31097d26c44629",
+    "D": "20261229T182048Z-9a3652dd891d40bf99f530b56678ff5f"
+  },
+  "inputs": {
+    "catalog-version.json": "d29b0b249d77a7b20ab3fb70432dcfa3bf0faf2ce3711f2478506e1351df1b06",
+    "channels-C.json": "16978208c34635050a4114647057e83fcb042d2ff89b01173ae24be1876ff743",
+    "channels-D.json": "52d7477a248eaac295f082716d0cc471f341404411288860e51e3de48e573331",
+    "cycles-ui.jsonl": "53e40ccfb4292e226769b49c3baef7a56a9a83023d2919be29f8676ed46386d0",
+    "cycles.jsonl": "ca08b99ee68bfb23670fa530cc3cfb13fcc3969f62a7c75c6cfb2a42828cc035",
+    "events.jsonl": "e8d0e5d42a237adf6b306330ecfeba26117da3e3072d840a747e4a41c4db6bac",
+    "matrix.json": "50e85cde47bae57445075ea3f1a9763d4107434e02317da89fbd39ebadf30156",
+    "service-C.json": "a8cd948ccc9fa89573e9cba7b0676ff4dd58dcccfc8b61629b538d70035b6be1",
+    "service-D.json": "dc283829c06c836b5ed03f6973cc231a034aac91a9e104f8231236ec701f4d34"
+  },
+  "results": {
+    "http": {
+      "counts": {
+        "A": {
+          "部分验证": 114
+        },
+        "B": {
+          "部分验证": 114
+        },
+        "C": {
+          "未通过": 2,
+          "部分验证": 112
+        },
+        "D": {
+          "未通过": 2,
+          "部分验证": 112
+        }
+      },
+      "sha256": "00199b912984f8f0dfb52ad1e9e13e9a8cc215f973212f4f67dcc8da571c5b06"
+    },
+    "websocket": {
+      "counts": {
+        "A": {
+          "未测试": 9,
+          "部分验证": 57
+        },
+        "B": {
+          "未测试": 9,
+          "部分验证": 57
+        },
+        "C": {
+          "未测试": 10,
+          "未通过": 2,
+          "部分验证": 54
+        },
+        "D": {
+          "未测试": 10,
+          "部分验证": 56
+        }
+      },
+      "sha256": "ecd9b7190b7c22b9bad22e88540925f4ca1d5582ddbaad148578eb9dfc75d473"
+    }
+  },
+  "sources": {
+    "feature/rust-rc-backend": "dc3b2d55a05ae1e7d5e245beead5f465daf20618",
+    "feature/rust-rc-frontend": "05ab68e4d84c279560b83102500e9aedc8f54a3a",
+    "feature/rust-rc-integration": "a14b173f17aa6afc86dbd262d41f6c1c9be13172",
+    "main": "315a1e8b986f4692015035fe19a591ed0c86f46a"
+  }
+}

@@ -1,0 +1,141 @@
+diff --git a/integration/explain.py b/integration/explain.py
+index 564f3e67259f4b20da4ae7a41906fbd2790903d7..d6c79a5dbfc096ee1761a63eef1bf7bb0b768b06 100644
+--- a/integration/explain.py
++++ b/integration/explain.py
+@@ -194,7 +194,7 @@ NOTICE_429 = "registry-links-unavailable"
+ NOTICE_HASH = "43f4188d1baf31f0bc4fe0ebd6546e7639b99bf14fbef4f02929f3269233fa3a"
+ NOTICE_IDS = {"W03-181", "W03-182", "W03-183", "W03-184", "W03-185", "W03-186"}
+ PROMPT = "prompt-reopen"
+-PROMPT_CASES = (PROMPT, "prompt-review", "prompt-both", "prompt-initial", "prompt-server")
++PROMPT_CASES = (PROMPT, "prompt-review", "prompt-both", "prompt-initial", "prompt-server", "prompt-startup")
+ PROMPT_IDS = {
+     "INT.prompt.replies",
+     "W15-158.direct",
+@@ -211,6 +211,12 @@ def additional_observation(src, scenarios):
+         return
+     if len(cases) != 1 or set(scenarios) - cases != {"clients"}:
+         raise ValueError("Separate observation needed")
++    # 017 diagnostic only. The unmodified prompt-server case still rejects
++    # an extra read. Here require two startup GETs and the exact original
++    # sequence for every operation after opening the editor on each device.
++    startup = "prompt-startup" in cases
++    if startup:
++        cases = {"prompt-server"}
+     if NOTICE_429 in cases:
+         name, expected = "account_links_pair", NOTICE_HASH
+         changes = [
+@@ -358,6 +364,23 @@ def additional_observation(src, scenarios):
+                 ),
+             ]
+         )
++    if startup:
++        opening = "const [fresh] = await Promise.all([response('GET'), activate(button(page, '常用提示词'))])"
++        changes.extend(
++            [
++                (
++                    opening,
++                    """check('INT.prompt.startup.' + index, same(traffic, ['GET', 'GET']),
++        '打开常用提示词前严格两读，未发生提交')
++      """
++                    + opening,
++                ),
++                (
++                    "index === 1 ? ['GET', 'GET', 'PUT', 'PUT'] : ['GET', 'GET', 'PUT', 'GET', 'GET', 'PUT']",
++                    "index === 1 ? ['GET', 'GET', 'GET', 'PUT', 'PUT'] : ['GET', 'GET', 'GET', 'PUT', 'GET', 'GET', 'PUT']",
++                ),
++            ]
++        )
+     path = src / "scripts/frontend_acceptance" / (name + ".mjs")
+     raw = path.read_bytes()
+     if sha256(raw).hexdigest() != expected:
+diff --git a/integration/paired.py b/integration/paired.py
+index 04df0dbaa36d6deacd944bf049ccff8bf9ab1101..f9ee7fa9b04939ec38fba1d46672817b6ba6cdb9 100644
+--- a/integration/paired.py
++++ b/integration/paired.py
+@@ -224,9 +224,10 @@ def summarize(report, code, engine, group, scenario, count, view=None):
+             )
+         )
+         and (
+-            scenario not in ("prompt-initial", "prompt-server")
++            scenario not in ("prompt-initial", "prompt-server", "prompt-startup")
+             or {"INT.prompt.first.1", "INT.prompt.first.2"}.issubset(ids)
+         )
++        and (scenario != "prompt-startup" or {"INT.prompt.startup.1", "INT.prompt.startup.2"}.issubset(ids))
+         and (scenario != NOTICE_429 or NOTICE_IDS.issubset(ids))
+         and (not scenario.startswith("blank-") or blank_result(scenario, report))
+         and order_result(scenario, ids)
+diff --git a/integration/restore_triggers_lab.py b/integration/restore_triggers_lab.py
+index b9ef5239b384dfdda103de38abce5c02f2a701a7..49da85cb09e530d6e0892754534cf1a7e3a36ae1 100644
+--- a/integration/restore_triggers_lab.py
++++ b/integration/restore_triggers_lab.py
+@@ -21,6 +21,7 @@ INPUTS = {
+     "001": ("matrix", "82df2e9cf94b42e9a5402b0995879a91", "dc3b2d55a05ae1e7d5e245beead5f465daf20618"),
+     "006": ("increment", "1cf36f52bf2f440c9a70d48c02799bd7", "c8e2930646b3843bef6442ae21f1761d38f58888"),
+     "007": ("matrix", "0758f07e88b04e8ab9c79280b0d73ac0", "cae2643a52434faa51f41bb3566dc2fc7e86dab3"),
++    "017": ("matrix", "885c89fee5e7455da4dad41d611eb751", "7802d126bc4c418950787b0ab89d5c56583c3d36"),
+ }
+ PINS_007 = {
+     "main": MAIN,
+@@ -35,7 +36,7 @@ FREEZE_007 = {
+ }
+ REFRESH = "docs/progress/backend-baseline-refresh.json"
+ REFRESH_SHA = "2f8ce5f2d51e7f56ad3f259464b389eee131c9dd85673cbacf480127aaafef37"
+-# All three commits have byte-identical helpers. Keep this approval local to these cases.
++# All four commits have byte-identical helpers. Keep this approval local to these cases.
+ SCRIPTS = (
+     "fixture_tls",
+     "rust_cli",
+@@ -159,16 +160,25 @@ def check_007(pins, source, public):
+
+ def prepare(batch, matrix, output):
+     record, ident, reviewed = INPUTS[batch]
+-    pins = read_pins(ROOT / f"integration/batches/{batch}.json")
+-    public = read(ROOT / f"docs/acceptance/{batch}/{record}.json")
+-    require(pins["main"] == MAIN and pins[BE] == reviewed, "Review changed sources")
++    source = ROOT / f"integration/batches/{batch}.json"
++    proof_file = ROOT / f"docs/acceptance/{batch}/{record}.json"
++    pins, public = read_pins(source), read(proof_file)
++    reference = MAIN
++    if batch == "017":
++        require(
++            digest(source) == "5c72f5122816e1ce2a4be0b907ebed59ac949962c4138ee9c0d8042580e599c1"
++            and digest(proof_file) == "d824ed203a5427e32e0fea3bcf1d3ce11e4834f2ad6c1be2f43b273834f7b809",
++            "Review changed 017 pins or matrix",
++        )
++        reference = "e1f4650e88d3329a648770afbcdfcc199861134f"
++    require(pins["main"] == reference and pins[BE] == reviewed, "Review changed sources")
+     src = context(matrix, pins)
+     require(src[0]["batch"] == public["batch"] == ident, "Unexpected batch")
+     if batch == "007":
+         check_007(pins, src, public)
+     output.mkdir(mode=0o700)
+     lab = output / "lab"
+-    extract(ROOT, MAIN, lab, ("backend", "tests", "docs/product-inventory"))
++    extract(ROOT, reference, lab, ("backend", "tests", "docs/product-inventory"))
+     refreshed = batch in ("006", "007")
+     extract(ROOT, reviewed, lab, ("scripts", REFRESH) if refreshed else ("scripts",))
+     if refreshed:
+@@ -194,7 +204,7 @@ def prepare(batch, matrix, output):
+         batch=ident,
+         programs=builds,
+         rust=reviewed,
+-        main=MAIN,
++        main=reference,
+         helpers=REVIEWED,
+         probe=digest(lab / PROBE),
+         limitsMs=dict(settle=5000, quiet=400, pong=6000),
+diff --git a/integration/test_channels.py b/integration/test_channels.py
+index cb53cd16baa7f1a7f51b1e3a325550c39348da69..c0335f3d80db5eb8bb0ca2a973d3c5b68a43d27b 100644
+--- a/integration/test_channels.py
++++ b/integration/test_channels.py
+@@ -382,7 +382,9 @@ class Channels(unittest.TestCase):
+
+         for case in (NOTICE_429, *PROMPT_CASES):
+             keys = list(NOTICE_IDS) if case == NOTICE_429 else list(PROMPT_IDS) + ["FE3.account.scope"] * 2
+-            if case in ("prompt-initial", "prompt-server"):
++            if case == "prompt-startup":
++                keys.extend(["INT.prompt.startup.1", "INT.prompt.startup.2"])
++            if case in ("prompt-initial", "prompt-server", "prompt-startup"):
+                 keys.extend(["INT.prompt.first.1", "INT.prompt.first.2"])
+             with self.subTest(case):
+                 self.assertTrue(accepted(case, keys))

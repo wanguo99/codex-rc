@@ -1,0 +1,1174 @@
+{
+  "batch": "885c89fee5e7455da4dad41d611eb751",
+  "compared": [
+    {
+      "first": 10,
+      "key": [
+        "A",
+        "registry-deadline",
+        "chromium",
+        "desktop"
+      ],
+      "line": 3,
+      "passed": false,
+      "source": "repeat"
+    },
+    {
+      "first": 11,
+      "key": [
+        "A",
+        "registry-deadline",
+        "firefox",
+        "desktop"
+      ],
+      "line": 4,
+      "passed": false,
+      "source": "repeat"
+    },
+    {
+      "first": 12,
+      "key": [
+        "A",
+        "registry-deadline",
+        "webkit",
+        "desktop"
+      ],
+      "line": 12,
+      "passed": false,
+      "source": "repeat"
+    },
+    {
+      "first": 13,
+      "key": [
+        "A",
+        "registry-invitations",
+        "chromium",
+        "desktop"
+      ],
+      "line": 5,
+      "passed": false,
+      "source": "repeat"
+    },
+    {
+      "first": 14,
+      "key": [
+        "A",
+        "registry-invitations",
+        "firefox",
+        "desktop"
+      ],
+      "line": 6,
+      "passed": false,
+      "source": "repeat"
+    },
+    {
+      "first": 15,
+      "key": [
+        "A",
+        "registry-invitations",
+        "webkit",
+        "desktop"
+      ],
+      "line": 13,
+      "passed": false,
+      "source": "repeat"
+    },
+    {
+      "first": 22,
+      "key": [
+        "A",
+        "registry-links",
+        "chromium",
+        "desktop"
+      ],
+      "line": 7,
+      "passed": false,
+      "source": "repeat"
+    },
+    {
+      "first": 23,
+      "key": [
+        "A",
+        "registry-links",
+        "firefox",
+        "desktop"
+      ],
+      "line": 8,
+      "passed": false,
+      "source": "repeat"
+    },
+    {
+      "first": 24,
+      "key": [
+        "A",
+        "registry-links",
+        "webkit",
+        "desktop"
+      ],
+      "line": 14,
+      "passed": false,
+      "source": "repeat"
+    },
+    {
+      "first": 27,
+      "key": [
+        "A",
+        "registry-members",
+        "webkit",
+        "desktop"
+      ],
+      "line": 15,
+      "passed": false,
+      "source": "repeat"
+    },
+    {
+      "first": 28,
+      "key": [
+        "A",
+        "registry-recovery",
+        "chromium",
+        "desktop"
+      ],
+      "line": 9,
+      "passed": false,
+      "source": "repeat"
+    },
+    {
+      "first": 29,
+      "key": [
+        "A",
+        "registry-recovery",
+        "firefox",
+        "desktop"
+      ],
+      "line": 10,
+      "passed": false,
+      "source": "repeat"
+    },
+    {
+      "first": 30,
+      "key": [
+        "A",
+        "registry-recovery",
+        "webkit",
+        "desktop"
+      ],
+      "line": 16,
+      "passed": false,
+      "source": "repeat"
+    },
+    {
+      "first": 76,
+      "key": [
+        "C",
+        "registry-deadline",
+        "chromium",
+        "desktop"
+      ],
+      "line": 20,
+      "passed": false,
+      "source": "repeat"
+    },
+    {
+      "first": 77,
+      "key": [
+        "C",
+        "registry-deadline",
+        "firefox",
+        "desktop"
+      ],
+      "line": 21,
+      "passed": false,
+      "source": "repeat"
+    },
+    {
+      "first": 78,
+      "key": [
+        "C",
+        "registry-deadline",
+        "webkit",
+        "desktop"
+      ],
+      "line": 22,
+      "passed": false,
+      "source": "repeat"
+    },
+    {
+      "first": 79,
+      "key": [
+        "C",
+        "registry-invitations",
+        "chromium",
+        "desktop"
+      ],
+      "line": 23,
+      "passed": false,
+      "source": "repeat"
+    },
+    {
+      "first": 80,
+      "key": [
+        "C",
+        "registry-invitations",
+        "firefox",
+        "desktop"
+      ],
+      "line": 24,
+      "passed": false,
+      "source": "repeat"
+    },
+    {
+      "first": 81,
+      "key": [
+        "C",
+        "registry-invitations",
+        "webkit",
+        "desktop"
+      ],
+      "line": 25,
+      "passed": false,
+      "source": "repeat"
+    },
+    {
+      "first": 88,
+      "key": [
+        "C",
+        "registry-links",
+        "chromium",
+        "desktop"
+      ],
+      "line": 26,
+      "passed": false,
+      "source": "repeat"
+    },
+    {
+      "first": 89,
+      "key": [
+        "C",
+        "registry-links",
+        "firefox",
+        "desktop"
+      ],
+      "line": 27,
+      "passed": false,
+      "source": "repeat"
+    },
+    {
+      "first": 90,
+      "key": [
+        "C",
+        "registry-links",
+        "webkit",
+        "desktop"
+      ],
+      "line": 28,
+      "passed": false,
+      "source": "repeat"
+    },
+    {
+      "first": 94,
+      "key": [
+        "C",
+        "registry-recovery",
+        "chromium",
+        "desktop"
+      ],
+      "line": 29,
+      "passed": false,
+      "source": "repeat"
+    },
+    {
+      "first": 95,
+      "key": [
+        "C",
+        "registry-recovery",
+        "firefox",
+        "desktop"
+      ],
+      "line": 30,
+      "passed": false,
+      "source": "repeat"
+    },
+    {
+      "first": 96,
+      "key": [
+        "C",
+        "registry-recovery",
+        "webkit",
+        "desktop"
+      ],
+      "line": 31,
+      "passed": false,
+      "source": "repeat"
+    }
+  ],
+  "extra": [
+    {
+      "key": [
+        "A",
+        "clients",
+        "chromium",
+        "desktop"
+      ],
+      "line": 1,
+      "passed": true,
+      "source": "repeat"
+    },
+    {
+      "key": [
+        "A",
+        "clients",
+        "firefox",
+        "desktop"
+      ],
+      "line": 2,
+      "passed": true,
+      "source": "repeat"
+    },
+    {
+      "key": [
+        "A",
+        "clients",
+        "webkit",
+        "desktop"
+      ],
+      "line": 11,
+      "passed": true,
+      "source": "repeat"
+    },
+    {
+      "key": [
+        "C",
+        "clients",
+        "chromium",
+        "desktop"
+      ],
+      "line": 17,
+      "passed": true,
+      "source": "repeat"
+    },
+    {
+      "key": [
+        "C",
+        "clients",
+        "firefox",
+        "desktop"
+      ],
+      "line": 18,
+      "passed": true,
+      "source": "repeat"
+    },
+    {
+      "key": [
+        "C",
+        "clients",
+        "webkit",
+        "desktop"
+      ],
+      "line": 19,
+      "passed": true,
+      "source": "repeat"
+    }
+  ],
+  "repeat": [
+    {
+      "assets": true,
+      "batch": "885c89fee5e7455da4dad41d611eb751",
+      "browser": "158.0.8127.18",
+      "case": "clients",
+      "checks": [
+        "FE7-devices",
+        "W18-660",
+        "FE7-replay",
+        "W18-272",
+        "FE7-read",
+        "FE7-reconnect",
+        "W18-764",
+        "W18-631",
+        "W18-765",
+        "W18-647",
+        "W18-768",
+        "FE7-cancel",
+        "FE7-expired",
+        "FE3.account.scope",
+        "FE3.account.scope"
+      ],
+      "engine": "chromium",
+      "exit": 0,
+      "group": "A",
+      "passed": true,
+      "run": "20261231T045713Z-d080c736d8374681993887b0ee5e8faa",
+      "view": "desktop"
+    },
+    {
+      "assets": true,
+      "batch": "885c89fee5e7455da4dad41d611eb751",
+      "browser": "159.0",
+      "case": "clients",
+      "checks": [
+        "FE7-devices",
+        "W18-660",
+        "FE7-replay",
+        "W18-272",
+        "FE7-read",
+        "FE7-reconnect",
+        "W18-764",
+        "W18-631",
+        "W18-765",
+        "W18-647",
+        "W18-768",
+        "FE7-cancel",
+        "FE7-expired",
+        "FE3.account.scope",
+        "FE3.account.scope"
+      ],
+      "engine": "firefox",
+      "exit": 0,
+      "group": "A",
+      "passed": true,
+      "run": "20261231T045713Z-d080c736d8374681993887b0ee5e8faa",
+      "view": "desktop"
+    },
+    {
+      "assets": true,
+      "batch": "885c89fee5e7455da4dad41d611eb751",
+      "browser": "158.0.8127.18",
+      "case": "registry-deadline",
+      "checks": [],
+      "engine": "chromium",
+      "exit": 1,
+      "failure": "start",
+      "group": "A",
+      "line": 35,
+      "passed": false,
+      "reason": "timeout",
+      "run": "20261231T045713Z-d080c736d8374681993887b0ee5e8faa",
+      "view": "desktop"
+    },
+    {
+      "assets": true,
+      "batch": "885c89fee5e7455da4dad41d611eb751",
+      "browser": "159.0",
+      "case": "registry-deadline",
+      "checks": [],
+      "engine": "firefox",
+      "exit": 1,
+      "failure": "start",
+      "group": "A",
+      "line": 35,
+      "passed": false,
+      "reason": "timeout",
+      "run": "20261231T045713Z-d080c736d8374681993887b0ee5e8faa",
+      "view": "desktop"
+    },
+    {
+      "assets": true,
+      "batch": "885c89fee5e7455da4dad41d611eb751",
+      "browser": "158.0.8127.18",
+      "case": "registry-invitations",
+      "checks": [
+        "W04-082",
+        "W04-084",
+        "W03-006",
+        "W03-053",
+        "W03-011",
+        "FE3.account.scope",
+        "W03-006",
+        "W03-059",
+        "FE3.account.scope",
+        "W04-082",
+        "W04-084",
+        "W03-006",
+        "W03-055",
+        "W03-011",
+        "FE3.account.scope",
+        "W04-082",
+        "W04-084",
+        "W03-006"
+      ],
+      "engine": "chromium",
+      "exit": 1,
+      "failure": "W03-006",
+      "group": "A",
+      "line": 64,
+      "passed": false,
+      "reason": "timeout",
+      "run": "20261231T045713Z-d080c736d8374681993887b0ee5e8faa",
+      "view": "desktop"
+    },
+    {
+      "assets": true,
+      "batch": "885c89fee5e7455da4dad41d611eb751",
+      "browser": "159.0",
+      "case": "registry-invitations",
+      "checks": [
+        "W04-082",
+        "W04-084",
+        "W03-006",
+        "W03-053",
+        "W03-011",
+        "FE3.account.scope",
+        "W03-006",
+        "W03-059",
+        "FE3.account.scope",
+        "W04-082",
+        "W04-084",
+        "W03-006",
+        "W03-055",
+        "W03-011",
+        "FE3.account.scope",
+        "W04-082",
+        "W04-084",
+        "W03-006"
+      ],
+      "engine": "firefox",
+      "exit": 1,
+      "failure": "W03-006",
+      "group": "A",
+      "line": 64,
+      "passed": false,
+      "reason": "timeout",
+      "run": "20261231T045713Z-d080c736d8374681993887b0ee5e8faa",
+      "view": "desktop"
+    },
+    {
+      "assets": true,
+      "batch": "885c89fee5e7455da4dad41d611eb751",
+      "browser": "158.0.8127.18",
+      "case": "registry-links",
+      "checks": [
+        "W03-002",
+        "W03-159",
+        "W03-162",
+        "W03-160",
+        "W03-160.explicit",
+        "FE3.account.scope"
+      ],
+      "engine": "chromium",
+      "exit": 1,
+      "failure": "FE3.account.scope",
+      "group": "A",
+      "line": 114,
+      "passed": false,
+      "reason": "timeout",
+      "run": "20261231T045713Z-d080c736d8374681993887b0ee5e8faa",
+      "view": "desktop"
+    },
+    {
+      "assets": true,
+      "batch": "885c89fee5e7455da4dad41d611eb751",
+      "browser": "159.0",
+      "case": "registry-links",
+      "checks": [
+        "W03-002",
+        "W03-159",
+        "W03-162",
+        "W03-160",
+        "W03-160.explicit",
+        "FE3.account.scope"
+      ],
+      "engine": "firefox",
+      "exit": 1,
+      "failure": "FE3.account.scope",
+      "group": "A",
+      "line": 114,
+      "passed": false,
+      "reason": "timeout",
+      "run": "20261231T045713Z-d080c736d8374681993887b0ee5e8faa",
+      "view": "desktop"
+    },
+    {
+      "assets": true,
+      "batch": "885c89fee5e7455da4dad41d611eb751",
+      "browser": "158.0.8127.18",
+      "case": "registry-recovery",
+      "checks": [
+        "W04-075",
+        "W04-040",
+        "W04-102",
+        "W04-040",
+        "W03-042",
+        "FE3.account.scope",
+        "W04-040",
+        "W03-043",
+        "FE3.account.scope",
+        "W04-040"
+      ],
+      "engine": "chromium",
+      "exit": 1,
+      "failure": "W04-040",
+      "group": "A",
+      "line": 50,
+      "passed": false,
+      "reason": "timeout",
+      "run": "20261231T045713Z-d080c736d8374681993887b0ee5e8faa",
+      "view": "desktop"
+    },
+    {
+      "assets": true,
+      "batch": "885c89fee5e7455da4dad41d611eb751",
+      "browser": "159.0",
+      "case": "registry-recovery",
+      "checks": [
+        "W04-075",
+        "W04-040",
+        "W04-102",
+        "W04-040",
+        "W03-042",
+        "FE3.account.scope",
+        "W04-040",
+        "W03-043",
+        "FE3.account.scope",
+        "W04-040"
+      ],
+      "engine": "firefox",
+      "exit": 1,
+      "failure": "W04-040",
+      "group": "A",
+      "line": 50,
+      "passed": false,
+      "reason": "timeout",
+      "run": "20261231T045713Z-d080c736d8374681993887b0ee5e8faa",
+      "view": "desktop"
+    },
+    {
+      "assets": true,
+      "batch": "885c89fee5e7455da4dad41d611eb751",
+      "browser": "27.2",
+      "case": "clients",
+      "checks": [
+        "FE7-devices",
+        "W18-660",
+        "FE7-replay",
+        "W18-272",
+        "FE7-read",
+        "FE7-reconnect",
+        "W18-764",
+        "W18-631",
+        "W18-765",
+        "W18-647",
+        "W18-768",
+        "FE7-cancel",
+        "FE7-expired",
+        "FE3.account.scope",
+        "FE3.account.scope"
+      ],
+      "engine": "webkit",
+      "exit": 0,
+      "group": "A",
+      "passed": true,
+      "run": "20261231T045713Z-d080c736d8374681993887b0ee5e8faa",
+      "view": "desktop"
+    },
+    {
+      "assets": true,
+      "batch": "885c89fee5e7455da4dad41d611eb751",
+      "browser": "27.2",
+      "case": "registry-deadline",
+      "checks": [],
+      "engine": "webkit",
+      "exit": 1,
+      "failure": "start",
+      "group": "A",
+      "line": 35,
+      "passed": false,
+      "reason": "timeout",
+      "run": "20261231T045713Z-d080c736d8374681993887b0ee5e8faa",
+      "view": "desktop"
+    },
+    {
+      "assets": true,
+      "batch": "885c89fee5e7455da4dad41d611eb751",
+      "browser": "27.2",
+      "case": "registry-invitations",
+      "checks": [
+        "W04-082",
+        "W04-084",
+        "W03-006",
+        "W03-053",
+        "W03-011",
+        "FE3.account.scope",
+        "W03-006",
+        "W03-059",
+        "FE3.account.scope",
+        "W04-082",
+        "W04-084",
+        "W03-006",
+        "W03-055",
+        "W03-011",
+        "FE3.account.scope",
+        "W04-082",
+        "W04-084",
+        "W03-006"
+      ],
+      "engine": "webkit",
+      "exit": 1,
+      "failure": "W03-006",
+      "group": "A",
+      "line": 64,
+      "passed": false,
+      "reason": "timeout",
+      "run": "20261231T045713Z-d080c736d8374681993887b0ee5e8faa",
+      "view": "desktop"
+    },
+    {
+      "assets": true,
+      "batch": "885c89fee5e7455da4dad41d611eb751",
+      "browser": "27.2",
+      "case": "registry-links",
+      "checks": [
+        "W03-002",
+        "W03-159",
+        "W03-162",
+        "W03-160",
+        "W03-160.explicit",
+        "FE3.account.scope"
+      ],
+      "engine": "webkit",
+      "exit": 1,
+      "failure": "FE3.account.scope",
+      "group": "A",
+      "line": 114,
+      "passed": false,
+      "reason": "timeout",
+      "run": "20261231T045713Z-d080c736d8374681993887b0ee5e8faa",
+      "view": "desktop"
+    },
+    {
+      "assets": false,
+      "batch": "885c89fee5e7455da4dad41d611eb751",
+      "case": "registry-members",
+      "checks": [],
+      "engine": "webkit",
+      "exit": 1,
+      "failure": "unverified",
+      "group": "A",
+      "passed": false,
+      "reason": "fixture-or-report",
+      "run": "20261231T045713Z-d080c736d8374681993887b0ee5e8faa",
+      "view": "desktop"
+    },
+    {
+      "assets": true,
+      "batch": "885c89fee5e7455da4dad41d611eb751",
+      "browser": "27.2",
+      "case": "registry-recovery",
+      "checks": [
+        "W04-075",
+        "W04-040",
+        "W04-102",
+        "W04-040",
+        "W03-042",
+        "FE3.account.scope",
+        "W04-040",
+        "W03-043",
+        "FE3.account.scope",
+        "W04-040"
+      ],
+      "engine": "webkit",
+      "exit": 1,
+      "failure": "W04-040",
+      "group": "A",
+      "line": 50,
+      "passed": false,
+      "reason": "timeout",
+      "run": "20261231T045713Z-d080c736d8374681993887b0ee5e8faa",
+      "view": "desktop"
+    },
+    {
+      "assets": true,
+      "batch": "885c89fee5e7455da4dad41d611eb751",
+      "browser": "158.0.8127.18",
+      "case": "clients",
+      "checks": [
+        "FE7-devices",
+        "W18-660",
+        "FE7-replay",
+        "W18-272",
+        "FE7-read",
+        "FE7-reconnect",
+        "W18-764",
+        "W18-631",
+        "W18-765",
+        "W18-647",
+        "W18-768",
+        "FE7-cancel",
+        "FE7-expired",
+        "FE3.account.scope",
+        "FE3.account.scope"
+      ],
+      "engine": "chromium",
+      "exit": 0,
+      "group": "C",
+      "passed": true,
+      "run": "20261231T050224Z-32c595cb18b04850a4e6262023aefe5b",
+      "view": "desktop"
+    },
+    {
+      "assets": true,
+      "batch": "885c89fee5e7455da4dad41d611eb751",
+      "browser": "159.0",
+      "case": "clients",
+      "checks": [
+        "FE7-devices",
+        "W18-660",
+        "FE7-replay",
+        "W18-272",
+        "FE7-read",
+        "FE7-reconnect",
+        "W18-764",
+        "W18-631",
+        "W18-765",
+        "W18-647",
+        "W18-768",
+        "FE7-cancel",
+        "FE7-expired",
+        "FE3.account.scope",
+        "FE3.account.scope"
+      ],
+      "engine": "firefox",
+      "exit": 0,
+      "group": "C",
+      "passed": true,
+      "run": "20261231T050224Z-32c595cb18b04850a4e6262023aefe5b",
+      "view": "desktop"
+    },
+    {
+      "assets": true,
+      "batch": "885c89fee5e7455da4dad41d611eb751",
+      "browser": "27.2",
+      "case": "clients",
+      "checks": [
+        "FE7-devices",
+        "W18-660",
+        "FE7-replay",
+        "W18-272",
+        "FE7-read",
+        "FE7-reconnect",
+        "W18-764",
+        "W18-631",
+        "W18-765",
+        "W18-647",
+        "W18-768",
+        "FE7-cancel",
+        "FE7-expired",
+        "FE3.account.scope",
+        "FE3.account.scope"
+      ],
+      "engine": "webkit",
+      "exit": 0,
+      "group": "C",
+      "passed": true,
+      "run": "20261231T050224Z-32c595cb18b04850a4e6262023aefe5b",
+      "view": "desktop"
+    },
+    {
+      "assets": true,
+      "batch": "885c89fee5e7455da4dad41d611eb751",
+      "browser": "158.0.8127.18",
+      "case": "registry-deadline",
+      "checks": [],
+      "engine": "chromium",
+      "exit": 1,
+      "failure": "start",
+      "group": "C",
+      "line": 35,
+      "passed": false,
+      "reason": "timeout",
+      "run": "20261231T050224Z-32c595cb18b04850a4e6262023aefe5b",
+      "view": "desktop"
+    },
+    {
+      "assets": true,
+      "batch": "885c89fee5e7455da4dad41d611eb751",
+      "browser": "159.0",
+      "case": "registry-deadline",
+      "checks": [],
+      "engine": "firefox",
+      "exit": 1,
+      "failure": "start",
+      "group": "C",
+      "line": 35,
+      "passed": false,
+      "reason": "timeout",
+      "run": "20261231T050224Z-32c595cb18b04850a4e6262023aefe5b",
+      "view": "desktop"
+    },
+    {
+      "assets": true,
+      "batch": "885c89fee5e7455da4dad41d611eb751",
+      "browser": "27.2",
+      "case": "registry-deadline",
+      "checks": [],
+      "engine": "webkit",
+      "exit": 1,
+      "failure": "start",
+      "group": "C",
+      "line": 35,
+      "passed": false,
+      "reason": "timeout",
+      "run": "20261231T050224Z-32c595cb18b04850a4e6262023aefe5b",
+      "view": "desktop"
+    },
+    {
+      "assets": true,
+      "batch": "885c89fee5e7455da4dad41d611eb751",
+      "browser": "158.0.8127.18",
+      "case": "registry-invitations",
+      "checks": [
+        "W04-082",
+        "W04-084",
+        "W03-006",
+        "W03-053",
+        "W03-011",
+        "FE3.account.scope",
+        "W03-006",
+        "W03-059",
+        "FE3.account.scope",
+        "W04-082",
+        "W04-084",
+        "W03-006",
+        "W03-055",
+        "W03-011",
+        "FE3.account.scope",
+        "W04-082",
+        "W04-084",
+        "W03-006"
+      ],
+      "engine": "chromium",
+      "exit": 1,
+      "failure": "W03-006",
+      "group": "C",
+      "line": 64,
+      "passed": false,
+      "reason": "timeout",
+      "run": "20261231T050224Z-32c595cb18b04850a4e6262023aefe5b",
+      "view": "desktop"
+    },
+    {
+      "assets": true,
+      "batch": "885c89fee5e7455da4dad41d611eb751",
+      "browser": "159.0",
+      "case": "registry-invitations",
+      "checks": [
+        "W04-082",
+        "W04-084",
+        "W03-006",
+        "W03-053",
+        "W03-011",
+        "FE3.account.scope",
+        "W03-006",
+        "W03-059",
+        "FE3.account.scope",
+        "W04-082",
+        "W04-084",
+        "W03-006",
+        "W03-055",
+        "W03-011",
+        "FE3.account.scope",
+        "W04-082",
+        "W04-084",
+        "W03-006"
+      ],
+      "engine": "firefox",
+      "exit": 1,
+      "failure": "W03-006",
+      "group": "C",
+      "line": 64,
+      "passed": false,
+      "reason": "timeout",
+      "run": "20261231T050224Z-32c595cb18b04850a4e6262023aefe5b",
+      "view": "desktop"
+    },
+    {
+      "assets": true,
+      "batch": "885c89fee5e7455da4dad41d611eb751",
+      "browser": "27.2",
+      "case": "registry-invitations",
+      "checks": [
+        "W04-082",
+        "W04-084",
+        "W03-006",
+        "W03-053",
+        "W03-011",
+        "FE3.account.scope",
+        "W03-006",
+        "W03-059",
+        "FE3.account.scope",
+        "W04-082",
+        "W04-084",
+        "W03-006",
+        "W03-055",
+        "W03-011",
+        "FE3.account.scope",
+        "W04-082",
+        "W04-084",
+        "W03-006"
+      ],
+      "engine": "webkit",
+      "exit": 1,
+      "failure": "W03-006",
+      "group": "C",
+      "line": 64,
+      "passed": false,
+      "reason": "timeout",
+      "run": "20261231T050224Z-32c595cb18b04850a4e6262023aefe5b",
+      "view": "desktop"
+    },
+    {
+      "assets": true,
+      "batch": "885c89fee5e7455da4dad41d611eb751",
+      "browser": "158.0.8127.18",
+      "case": "registry-links",
+      "checks": [
+        "W03-002",
+        "W03-159",
+        "W03-162",
+        "W03-160",
+        "W03-160.explicit",
+        "FE3.account.scope"
+      ],
+      "engine": "chromium",
+      "exit": 1,
+      "failure": "FE3.account.scope",
+      "group": "C",
+      "line": 114,
+      "passed": false,
+      "reason": "timeout",
+      "run": "20261231T050224Z-32c595cb18b04850a4e6262023aefe5b",
+      "view": "desktop"
+    },
+    {
+      "assets": true,
+      "batch": "885c89fee5e7455da4dad41d611eb751",
+      "browser": "159.0",
+      "case": "registry-links",
+      "checks": [
+        "W03-002",
+        "W03-159",
+        "W03-162",
+        "W03-160",
+        "W03-160.explicit",
+        "FE3.account.scope"
+      ],
+      "engine": "firefox",
+      "exit": 1,
+      "failure": "FE3.account.scope",
+      "group": "C",
+      "line": 114,
+      "passed": false,
+      "reason": "timeout",
+      "run": "20261231T050224Z-32c595cb18b04850a4e6262023aefe5b",
+      "view": "desktop"
+    },
+    {
+      "assets": true,
+      "batch": "885c89fee5e7455da4dad41d611eb751",
+      "browser": "27.2",
+      "case": "registry-links",
+      "checks": [
+        "W03-002",
+        "W03-159",
+        "W03-162",
+        "W03-160",
+        "W03-160.explicit",
+        "FE3.account.scope"
+      ],
+      "engine": "webkit",
+      "exit": 1,
+      "failure": "FE3.account.scope",
+      "group": "C",
+      "line": 114,
+      "passed": false,
+      "reason": "timeout",
+      "run": "20261231T050224Z-32c595cb18b04850a4e6262023aefe5b",
+      "view": "desktop"
+    },
+    {
+      "assets": true,
+      "batch": "885c89fee5e7455da4dad41d611eb751",
+      "browser": "158.0.8127.18",
+      "case": "registry-recovery",
+      "checks": [
+        "W04-075",
+        "W04-040",
+        "W04-102",
+        "W04-040",
+        "W03-042",
+        "FE3.account.scope",
+        "W04-040",
+        "W03-043",
+        "FE3.account.scope",
+        "W04-040"
+      ],
+      "engine": "chromium",
+      "exit": 1,
+      "failure": "W04-040",
+      "group": "C",
+      "line": 50,
+      "passed": false,
+      "reason": "timeout",
+      "run": "20261231T050224Z-32c595cb18b04850a4e6262023aefe5b",
+      "view": "desktop"
+    },
+    {
+      "assets": true,
+      "batch": "885c89fee5e7455da4dad41d611eb751",
+      "browser": "159.0",
+      "case": "registry-recovery",
+      "checks": [
+        "W04-075",
+        "W04-040",
+        "W04-102",
+        "W04-040",
+        "W03-042",
+        "FE3.account.scope",
+        "W04-040",
+        "W03-043",
+        "FE3.account.scope",
+        "W04-040"
+      ],
+      "engine": "firefox",
+      "exit": 1,
+      "failure": "W04-040",
+      "group": "C",
+      "line": 50,
+      "passed": false,
+      "reason": "timeout",
+      "run": "20261231T050224Z-32c595cb18b04850a4e6262023aefe5b",
+      "view": "desktop"
+    },
+    {
+      "assets": true,
+      "batch": "885c89fee5e7455da4dad41d611eb751",
+      "browser": "27.2",
+      "case": "registry-recovery",
+      "checks": [
+        "W04-075",
+        "W04-040",
+        "W04-102",
+        "W04-040",
+        "W03-042",
+        "FE3.account.scope",
+        "W04-040",
+        "W03-043",
+        "FE3.account.scope",
+        "W04-040"
+      ],
+      "engine": "webkit",
+      "exit": 1,
+      "failure": "W04-040",
+      "group": "C",
+      "line": 50,
+      "passed": false,
+      "reason": "timeout",
+      "run": "20261231T050224Z-32c595cb18b04850a4e6262023aefe5b",
+      "view": "desktop"
+    }
+  ],
+  "sources": {
+    "accounts.jsonl": "a809ca86f500cdddd9992ca7f05f733be84155bd0a2f02f21ca4922e51e112d6"
+  },
+  "suite": "accounts",
+  "tool": "b7612d720b98a83e2f7bb5e62f8674f3cf0fb521fd9968363feb7c7e5c7a73ff"
+}

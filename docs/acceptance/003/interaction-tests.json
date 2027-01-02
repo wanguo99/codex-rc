@@ -1,0 +1,114 @@
+{
+  "group": "B",
+  "matrix": "5e881460542647168de43c9437e9b118",
+  "web": {
+    "pending-chromium": {
+      "exit": 0,
+      "sha256": "1ac2703a76aadc68f4b1add5a5c16cabc2008faeadb0e42e503e1c626e434fe4",
+      "tap": {
+        "cancelled": 0,
+        "fail": 0,
+        "pass": 35,
+        "skipped": 0,
+        "tests": 35,
+        "todo": 0
+      }
+    },
+    "pending-firefox": {
+      "exit": 0,
+      "sha256": "f0b33404a445c6c4d7cf60fa55521d5e0279dce20c95a8cf8633d7b64202d40d",
+      "tap": {
+        "cancelled": 0,
+        "fail": 0,
+        "pass": 35,
+        "skipped": 0,
+        "tests": 35,
+        "todo": 0
+      }
+    },
+    "pending-webkit": {
+      "exit": 0,
+      "sha256": "dbd18be0963ca9bfc6792896c745861510aecb0103ef9b0a8a592d171f5258a7",
+      "tap": {
+        "cancelled": 0,
+        "fail": 0,
+        "pass": 35,
+        "skipped": 0,
+        "tests": 35,
+        "todo": 0
+      }
+    },
+    "preview-chromium": {
+      "exit": 0,
+      "sha256": "df5fca677678560aac3af728a341c114eaba76e33144aecc2043fd0f6724a6e8",
+      "tap": {
+        "cancelled": 0,
+        "fail": 0,
+        "pass": 8,
+        "skipped": 0,
+        "tests": 8,
+        "todo": 0
+      }
+    },
+    "preview-firefox": {
+      "exit": 0,
+      "sha256": "b679aa33baf37a8d9a334d8a4a610f0a411279b3dd6a7a8bafb1981ce47ff349",
+      "tap": {
+        "cancelled": 0,
+        "fail": 0,
+        "pass": 8,
+        "skipped": 0,
+        "tests": 8,
+        "todo": 0
+      }
+    },
+    "preview-webkit": {
+      "exit": 0,
+      "sha256": "4fc95a943191a81cfa80be15eafab31a03be5d9ae7c51a7b40faebc3cfe74dfb",
+      "tap": {
+        "cancelled": 0,
+        "fail": 0,
+        "pass": 8,
+        "skipped": 0,
+        "tests": 8,
+        "todo": 0
+      }
+    },
+    "stream-chromium": {
+      "exit": 0,
+      "sha256": "728a4b8a0a835e004d60a0d09678c27d0fc3896a3acc1a607b2aa93470b76aeb",
+      "tap": {
+        "cancelled": 0,
+        "fail": 0,
+        "pass": 54,
+        "skipped": 0,
+        "tests": 54,
+        "todo": 0
+      }
+    },
+    "stream-firefox": {
+      "exit": 0,
+      "sha256": "c0dffac9f0fc07aeb67dc36a345f4029ca02e316b2195f0f673954cf0ad2656b",
+      "tap": {
+        "cancelled": 0,
+        "fail": 0,
+        "pass": 54,
+        "skipped": 0,
+        "tests": 54,
+        "todo": 0
+      }
+    },
+    "stream-webkit": {
+      "exit": 0,
+      "sha256": "51baab21d20fd3164aa74733b715666cbe91477f21fb5a1248c97aedb98a90e0",
+      "tap": {
+        "cancelled": 0,
+        "fail": 0,
+        "pass": 54,
+        "skipped": 0,
+        "tests": 54,
+        "todo": 0
+      }
+    }
+  }
+}

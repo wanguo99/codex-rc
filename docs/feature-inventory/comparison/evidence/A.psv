@@ -1,0 +1,92 @@
+A001|files|cmd/root.go:100-107;cmd/root.go:221-238|启动监听和证书分支|命令行预置回环监听，证书私钥同时存在时建立 TLS，其他 TCP 分支可直接监听|RC 的网页登录和认证设备依赖 HTTPS，不能把缺少证书视为切到明文的许可
+A002|gateway|server/utils/gateway/storage/database.ts:10-16;server/utils/gateway/storage/database.ts:32-45|数据库位置和首次打开|从环境或容器默认值解析库路径，缺目录时按私有模式递归创建，首次打开执行迁移|容器数据卷与桌面用户私有目录的权限不同，仍需核实已有 Python 实例的归属
+A003|files|cmd/utils.go:94-124|配置文件查找和覆盖来源|显式文件与当前目录、用户目录、系统目录的搜索互斥，绑定带前缀的环境变量和命令行选项|多位置搜索会使启动目录影响实例选择，不适合未接管旧库的 Rust 试用版
+A004|files|cmd/root.go:289-327;cmd/root.go:367-374|已设字段与互斥选项|从持久配置出发，只取有值的监听和证书选项覆盖，同时限制套接字与网络参数混用|配置覆盖能用于服务选项，不能让它解决不同状态库之间的冲突
+A005|gateway|server/utils/gateway/storage/database.ts:22-30;server/utils/gateway/storage/database.ts:39-68|存储就绪和写事务|迁移完成后才置就绪并调用订阅者，使用立即事务包裹同步写操作，异常回滚|仅对一个 SQLite 事务成立，不能保证证书、密钥和数据库跨文件一致
+A006|codex|codex-rs/memories/write/src/workspace_lock.rs:10-33|稳定的进程间锁文件|记忆导入与整合在工作区外持有同一个文件句柄，非阻塞加锁并区分占用和其他错误|这是记忆任务的互斥，未定义 RC 的目录身份和跨版本锁协议
+A007|files|cmd/root.go:500-527|首个账号的随机口令|快速初始化在缺少指定密码时生成随机值，记录后再生成摘要并建立首个用户|日志输出方式不适合 RC 的一次性口令，RC 要求交互终端和强制改密
+A008|codex|codex-rs/app-server-transport/src/transport/websocket.rs:168-186;codex-rs/app-server-transport/src/transport/websocket.rs:100-114|原生监听与浏览器来源|非回环监听在绑定前要求认证，WebSocket 监听器还拒绝带 Origin 的请求|原生客户端和网页的来源语义不同，浏览器工作台需要精确匹配可信来源
+A009|files|http/http.go:32-47;http/headers.go:5-8|页面策略和未知路径|路由中间件写入内容安全策略，生产头部表声明禁止缓存，未匹配请求可进入首页处理器|RC 需要区分入口、指纹文件和 API，不能将未知接口重定向为页面
+A010|gateway|server/plugins/host-runtime-supervisor.ts:3-8;nuxt.config.ts:70-78|服务生命周期与定时作业|插件启动主机监督器，在关闭事件停止，运行状态核对、窗格轮询和会话清理使用不同计划|插件生命周期不等于多项依赖部分启动失败时的逆序释放
+A011|files|cmd/root.go:250-282|有期限的 HTTP 停服|设置读取请求头的超时，收到终止信号后给 HTTP 服务十秒关闭期限|没有证明慢 TLS 握手和 RC 的长连接能在五秒内排空
+A012|gateway|nuxt.config.ts:35-51|安装图标和推送工作线程|安装清单列出两种图标，推送工作线程明确不生成资源预缓存清单|仅说明该构建配置，不能代替 RC 的旧路径处理和 HTTP 缓存规则
+A013|gateway|server/utils/gateway/http/multipart-uploads.ts:9-18;server/utils/gateway/http/multipart-uploads.ts:27-41|上传参数和流式限制|启动读取每文件 MiB 配置并检查整数范围，解析多段请求时分别限制文件数、部件和每个文件大小|多段上传的限额不能替代 RC 的图片解码、JSON 体积或文本总预算
+A014|gateway|server/utils/gateway/http/multipart-uploads.ts:50-78|中止上传和文件名检查|上传断开会终止解析并统一收尾，文件流先提取基本名称再拒绝特殊值|本地临时文件流程没有校验 RC 的项目签名及 SFTP 目标归属
+A015|gateway|server/utils/gateway/http/errors.ts:69-77;server/utils/gateway/http/errors.ts:172-195|面向调用方的错误分类|统一设置状态和公开错误码，区分后台将停、游标过期和其他异常|公开异常字段的范围仍需按 RC 的设备、对象和脱敏约束收紧
+A016|codex|codex-rs/login/src/auth/storage.rs:371-391|凭据替换前同步|认证记录先写替代文件，完成文件同步后再改名为正式路径|这是更新已有记录，首次发布密钥还必须防覆盖并处理目录同步
+A017|codex|codex-rs/exec-server/src/no_follow/mod.rs:154-174|打开后文件身份变化测试|Unix 测试在打开后新增硬链接或替换原路径，要求写入失败并核对原内容|测试针对输出文件，不能证明 RC 读取密钥时的句柄检查已经成立
+A018|codex|codex-rs/login/src/auth/storage_file_windows.rs:45-60;codex-rs/login/src/auth/storage_file_windows.rs:79-87;codex-rs/login/src/auth/storage_file_windows.rs:100-118;codex-rs/login/src/auth/storage_file_windows_tests.rs:83-99|Windows 替代文件权限|按现有句柄排除多硬链接，保护访问控制表免受宽松继承，测试在写入前和替换后核对限制|现有文件的访问表未必满足 RC 的所有者规则，新建目录也需要单独验证
+A019|gateway|server/utils/gateway/http/validation/threads.ts:99-121|新轮次和追加输入的字段校验|两类请求都清理文本边缘空白，分开接收图片、文件和引用，追加还要求预期轮次|引用数组上限只约束引用，不能套作正文、附件数量和解码字节限制
+A020|gateway|server/utils/gateway/http/multipart-uploads.ts:79-110|流式计量及完成判定|累计每个文件的数据块长度，分别捕获文件和数量超限，完成后等待写入结束再报告结果|流式计量可供参考，原始文件字节与 JSON 编码大小需要分开定义
+A021|queue|src/app/modules/http.js:106-119|按资源类型分发|按名称扩展区分文本和二进制资源，不支持或读取失败时返回未找到|扩展名分类不能保证只有预期的图标和指纹资源可以访问
+A022|gateway|app/stores/gateway-bootstrap/refresh.ts:15-51|恢复前校验登录和视图代次|刷新开始记录会话及视图代次，重新读取配置后核实路由目标是否仍存在，过期操作放弃恢复|该刷新已处于登录后，RC 的公开部署探测仍需早于私有接口
+A023|gateway|app/stores/auth/index.ts:7-29;app/stores/auth/index.ts:45-83|多标签登录状态切换|本地存储同步令牌和用户名，令牌变化提升会话代次，退出请求结束时清除本地登录|RC 采用受保护的浏览器凭据与设备绑定，不能照搬持久化令牌和无条件本地清除
+A024|gateway|app/utils/gateway-api.ts:14-30;app/utils/gateway-api.ts:49-70|请求失效与旧上传响应|普通请求统一处理未登录，上传额外比较请求发出时的令牌和当前令牌后才清理会话|旧请求判断可借鉴，RC 还需要先区分账号替换、设备失效和暂时离线
+A025|gateway|server/middleware/auth.ts:4-12;server/utils/gateway/auth/context.ts:15-27;server/api/auth/me.get.ts:3-5|公开入口和请求身份对象|API 中间件列出登录和实时入口例外，其他请求验证令牌并挂载身份，个人接口读取认证用户|实时入口例外不代表可以匿名读会话，RC 还需公开能力协商和单独的设备绑定
+A026|gateway|app/components/auth/LoginScreen.vue:15-25;app/components/auth/LoginScreen.vue:41-51;app/components/auth/LoginScreen.vue:61-65|密码管理器与忙状态|表单标注用户名及当前密码，提交期间禁用按钮，无论成功或异常都退出加载状态|依赖响应式字段提交，未证明能捕获未触发输入事件的密码管理器填充
+A027|gateway|server/api/auth/login.post.ts:5-20;server/utils/gateway/auth/users.ts:47-65;server/utils/gateway/auth/users.ts:199-201|登录参数和统一失败|要求账号口令非空，用户名去边缘空白并小写，账号不存在、停用或口令不符均返回统一拒绝|查无用户时直接拒绝，不能据此取消 RC 的长度上限和替代摘要校验
+A028|gateway|server/utils/gateway/auth/users.ts:66-78;server/utils/gateway/auth/users.ts:81-105|持久登录及有效性检查|签发随机令牌，保存摘要和到期时间，读取时联查用户启用状态并剔除过期会话|不包含 RC 的浏览器版本、工作区所有权和设备三重约束
+A029|gateway|server/utils/gateway/auth/users.ts:107-131;nuxt.config.ts:74-78|撤销通知和过期清理|删除单条登录或批量清除过期记录时发布撤销事件，另有计划任务定期清理|RC 需区分同一设备与同一所有者的其他有效页面，清理不能连带断开健康目标
+A030|gateway|server/utils/gateway/auth/session-activity-tracker.ts:4-35;server/utils/gateway/auth/session-activity-tracker.ts:40-51|合并最近访问写入|按令牌摘要在内存记录五分钟写入间隔，限制记录数，时间戳更新失败不改变已核验的身份|内存记录不能当作认证缓存，跨进程一致性仍依赖数据库条件
+A031|gateway|app/stores/gateway-bootstrap/session-reset.ts:27-47|身份切换时清空工作台|统一入口先停实时传输，再清目录、消息、输入区、终端、文件和布局状态|只描述页内状态清理，未替代服务器撤销和跨设备身份确认
+A032|sj|session_auth.py:647-658;session_auth.py:673-684;session_auth.py:791-813|登录前表单与登录后 Cookie|短期登录表单标识限登录路径，提交时检查来源和表单匹配，登录后的 HttpOnly Cookie 另设时长及同站策略|表单标识不具备浏览器并发登录仲裁能力，RC 需要按端口区分并坚持安全连接
+A033|sj|session_auth.py:531-550;session_auth.py:784-788;session_auth.py:816-848|登录失败窗口及异步核验|按地址和账号组合统计失败，超限返回 429，口令核验转到工作线程，成功后清失败计数并建立会话|地址优先取转发头，且只按组合统计失败，无法代替 RC 独立来源、账号、总量与并发预算
+A034|sj|session_auth.py:460-489;session_auth.py:492-520|旧登录淘汰和口令关联|创建时清过期及超出每用户数量的记录，读取时对照当前用户与凭据版本，变化则使旧登录失效|固定数量淘汰可能挤掉仍有效的其他设备，RC 的版本机制还要区分改密和摘要参数升级
+A035|sj|session_auth.py:888-907|重复退出和当前会话撤销|先核来源，无有效身份时也返回登录入口，有会话时核对表单后再撤销|响应清除同名 Cookie 在并发换号下可能影响后来的身份，RC 必须保留设备核对
+A036|files|http/users.go:186-204;http/users.go:245-260|修改账号敏感字段|特定认证模式下按修改字段检查当前口令，修改密码时还核对锁定状态、长度和授权|不能把更改个人密码的再次校验扩展为所有 SSH 操作的周期性口令挑战
+A037|sj|session_auth.py:972-998|独占生成及无覆盖发布|在同目录独占创建私有临时文件并同步，按意图选择替换或硬链接发布，冲突时清理临时文件|依赖文件系统语义，不能直接覆盖 Windows 的句柄和权限继承检查
+A038|files|http/users.go:57-87;http/users.go:90-105|用户列表和资料视图|列表只允许管理员读取并删除口令字段内容，单人资料只允许本人或管理员，普通用户不显示目录范围|RC 的管理员列表也不能推出用户环境、系统账号凭据和会话的读取权
+A039|files|http/users.go:134-177|管理员建号入口|限定管理员，按登录方式校验操作者和新口令，验证权限组合后准备用户目录并保存|文件管理器的主目录创建不适合 RC，后者创建逻辑工作区但不创建系统账号
+A040|files|http/users.go:107-132|删除用户的权限与确认|本人或管理员可进入删除逻辑，特定认证方式下校验操作者现有密码后调用删除|不能等同于 RC 的管理员离职事务，后者要求保留账号和不触及原生会话
+A041|gateway|scripts/create-user.mjs:7-26;scripts/create-user.mjs:47-57|脚本创建及更新同名用户|命令行参数给出用户和口令，名称冲突会更新口令并恢复启用|RC 的离职不可逆、初始口令不应经命令行传递，也不能把紧急恢复隐式做成覆盖账号
+A042|files|http/auth.go:184-219;http/auth.go:221-242|开放注册和最小默认权|先核注册开关与请求体，再应用默认值并强制去除管理、执行与命令能力，重名返回冲突|个人目录不能授予 SSH 权限，RC 注册还要排除预留用户名并建立私有工作区
+A043|files|http/share.go:23-41;http/share.go:62-87|访问信息的列表投影|分享记录转换为过期时间、归属、是否设置密码等视图，排除密码摘要和绕过令牌，按归属与期限排序|文件分享的地址标识仍会返回，不能据此展示 RC 的原始邀请码或让管理员看所有签发人
+A044|files|http/share.go:137-156;http/share.go:187-208|限时分享和撤销授权|按传入时间换算过期点，撤销前查找分享并允许所有者或管理员操作|RC 票据要限定时长及当前签发人，不能照用任意期限或管理员代撤
+A045|sj|tests/test_session_auth.py:238-252|重启和变更口令测试|重开会话库后验证同一令牌仍有效，再用更新后的口令记录确认旧令牌失效|只验证口令变更关联，RC 还要覆盖设备、角色、目标和连接回收
+A046|gateway|server/utils/gateway/state/memory.ts:67-95;server/utils/gateway/storage/database.ts:92-105|按 Web 身份分隔状态|异步上下文缺用户时拒绝读取或替换内存状态，配置按用户独立存储，主机认证能力表按用户和主机联合定位|RC 还区分工作区、设备和目标所有者，用户编号本身不足以完成对象授权
+A047|gateway|server/utils/gateway/infra/ssh/ssh-identity.ts:5-20|端点与系统账号分层|先按解析后的地址、端口及代理路由形成端点标识，再加入用户名区分账号，不把登录材料作为账号身份|RC 不引入任意代理，另需核验固定主机公钥、平台和控制套接字，账号相同也不代表 Web 权限共享
+A048|gateway|server/utils/gateway/runtime/host-runtime-supervisor.ts:107-145|主机运行代次替换|按用户和主机选择运行记录，配置变化时移除旧记录并等待旧连接任务退出，重新调度前检查代次|任务代次只解决过期工作覆盖问题，RC 发起新连接仍需有效设备和授权
+A049|gateway|server/utils/gateway/runtime/host-runtime-slot.ts:18-41;server/utils/gateway/runtime/host-runtime-fingerprint.ts:3-14|区分展示变化与连接变化|运行记录用连接相关字段序列化结果比较变更，包含地址、用户名、认证材料和代理，其他字段可原地替换|比较值含凭据，不应直接用于日志或持久化，RC 适宜用不透明凭据版本和绑定版本
+A050|gateway|server/utils/gateway/realtime/handlers/auth.ts:21-36;server/utils/gateway/realtime/handlers/auth.ts:42-56|实时连接绑定撤销事件|拒绝重复认证，令牌无效或订阅到对应摘要的撤销事件时关闭该实时连接，通知按用户订阅|网页连接的撤销不能直接等价于停止整个目标，多台有效设备可能共用同一 SSH 连接
+A051|gateway|server/utils/gateway/runtime/host-runtime-supervisor.ts:79-105|服务启动时按用户装载主机|监督器在启动后遍历保存的用户配置，进入相应用户上下文并逐台同步主机|装载配置不等于 RC 获得登录授权，重启恢复还要求显式策略、有效登录和原凭据版本
+A052|gateway|tests/e2e/remote-thread-collaboration.spec.ts:24-46;tests/e2e/remote-thread-collaboration.spec.ts:48-65|两账号接入同一远端会话的测试|第二个浏览器上下文另行登录并添加同一远端，断言可看同一会话、追加指令、刷新后保留内容，还检查代理进程只有一个|仅审阅测试定义，不能推断 Mac 实测结果，RC 可借用行为场景而不合并不同所有者的 SSH 连接
+A053|gateway|server/utils/gateway/infra/rpc/shared-codex-client.ts:82-106;server/utils/gateway/infra/rpc/shared-codex-client.ts:116-128;server/utils/gateway/state/remote-hosts.ts:51-68|认证后建立原生账号别名|经 SSH 核实用户名和 Codex 目录，结合端点与已验证指纹定位共享客户端，绑定连接代次，投递别名前重新检查配置|共享原生代理的范围比 RC 更宽，RC 的授权、请求、密文和频道均须保留 Web 所有者隔离
+A054|gateway|server/utils/gateway/infra/ssh/ssh-host-trust.ts:9-25;server/utils/gateway/infra/ssh/ssh-connection.ts:555-565|交换主机公钥时固定身份|在握手验证回调中按端点首次插入指纹，读取已存值比对，指纹不符立即拒绝|自动接受初见公钥不适合 RC，仍需部署者预置或限定私网内由用户主动确认
+A055|gateway|server/utils/gateway/infra/ssh/ssh-config.ts:12-27;server/utils/gateway/infra/ssh/ssh-config.ts:35-64|解析本机 SSH 别名|读取服务用户的 SSH 配置，命中 Host 后可改写主机名并补齐用户名、端口及私钥路径|共享服务不能因 Web 输入匹配了本机配置就扩大授权，SSH 配置也不等同于可信公钥清单
+A056|gateway|server/utils/gateway/http/validation/hosts-projects.ts:3-18;server/utils/gateway/http/validation/hosts-projects.ts:20-42;server/api/hosts/index.post.ts:7-12|主机登记字段及认证模式|严格限定提交字段和端口，允许代理、密钥文件、私钥或密码等配置，按请求用户提交主机记录|主机配置写入不能代替 RC 的真实 SSH 认证、平台校验及原生目录验证
+A057|gateway|server/utils/gateway/config/user-config-mutation-service.ts:17-51;server/api/hosts/[id].delete.ts:6-11|持久化后发布主机变更|先在用户配置副本修改并清理悬空关系，写库成功后替换运行状态，再协调主机及侧栏变更|RC 需在关系库中联动回收批准和目标授权，不能只删除配置对象
+A058|gateway|server/utils/gateway/infra/host-verify-service.ts:14-39;server/utils/gateway/infra/host-verify-service.ts:62-75|最小目录探测与释放客户端|版本及代理探测后短时使用共享客户端，请求一条仅查状态库的目录结果，最终释放本次客户端|目录请求可借鉴，版本升级及原始输出不能作为 RC 注册默认动作或网页响应
+A059|gateway|server/utils/gateway/infra/codex/codex-platform.ts:3-19;server/utils/gateway/infra/codex/codex-platform.ts:38-47|显式识别平台和架构|将 Darwin、Linux 及对应架构组合映射到发行目标，解析到未支持组合即失败|用途是选择远端构建，不能据此断定 SSH 欢迎语能证明平台，未覆盖 RC 的 Windows 目标
+A060|codex|codex-rs/app-server-transport/src/transport/unix_socket.rs:34-34;codex-rs/app-server-transport/src/transport/unix_socket.rs:137-144;codex-rs/app-server-transport/src/transport/unix_socket.rs:323-342;codex-rs/app-server-transport/src/transport/unix_socket.rs:497-504|受保护的 Unix 控制端点|后台设置控制文件权限后创建会合链接，核验时要求链接精确指向保护路径并检查目录属主及 0700 模式|仅适合校对原生端点语义，RC 本机也通过 SSH 访问，不能直接打开、修复或清理该文件
+A061|gateway|server/api/hosts/index.get.ts:4-6;server/utils/gateway/state/hosts.ts:41-54;app/components/settings/host-connection/HostConnectionSummary.vue:16-31|主机列表和状态展示|当前用户的主机按名称排序，界面按主机 ID 叠加状态，升级或重启进度可覆盖常规状态|RC 清单还需显示停用、申请及待认领状态，状态展示不授予连接或后台重启能力
+A062|gateway|app/components/settings/host-connection/HostManagementRow.vue:16-48;app/components/settings/host-connection/form.ts:15-40|主机管理行和编辑初值|窄屏通过换行组织主机、账号、端口与编辑按钮，新增和编辑表单分别填默认值及已有字段|RC 不能将保存的秘密重新填回编辑表单，也不应提供共享后台重启按钮
+A063|gateway|server/utils/gateway/infra/ssh/ssh-config.ts:67-88;server/utils/gateway/infra/ssh/ssh-connection.ts:566-571|SSH 连接复用条件|连接键包含实际主机、账号、端口、代理、认证模式和认证材料摘要，连接可交由代理或口令认证|RC 需要另外绑定用户、工作区、授权代次和已核验的公钥，禁止借用服务账号默认 SSH 代理
+A064|codex|codex-rs/app-server-protocol/src/protocol/v2/thread.rs:1602-1605;codex-rs/app-server-protocol/src/protocol/v2/thread.rs:1716-1724|目录探测的索引与分页语义|限定状态库时读取索引元数据，不扫描原始记录修复，响应把本页线程与下一页游标分开表示|当前页为空不能单独判定整个授权目录为空，协议版本及账号过滤还需在目标上确认
+A065|monitor|src-tauri/src/tailscale/core.rs:231-248;src-tauri/src/tailscale/core.rs:251-275;src-tauri/src/tailscale/core.rs:428-438|私网访问提示与命令预览|优先按 DNS 名称再按地址给出连接建议，预览命令对参数作引用处理，用占位符替代实际令牌并有对应断言|桌面远程后端的默认监听范围和认证方式不适用于 RC，不能凭教程推定 Rust 已支持私网域名
+A066|gateway|server/utils/gateway/storage/crypto.ts:55-68;server/utils/gateway/storage/crypto.ts:96-103;server/utils/gateway/auth/users.ts:152-166|按用户加密持久配置|用户配置整体加密后按用户写入，生产环境要求配置密钥，密文包含版本及认证所需字段|配置格式版本不同于 RC 的活动主密钥和单目标凭据修订，不能用整份配置代替对象绑定
+A067|gateway|app/components/settings/host-connection/HostConnectionFields.vue:47-82;server/utils/gateway/infra/ssh/ssh-connection.ts:566-579|主机认证材料来源|界面可选 SSH 代理、口令、私钥路径或私钥内容，连接层读取所选材料|RC 的浏览器导入仅用于本次认证，不能让不同 Web 用户读取服务机私钥路径或沿用默认代理
+A068|codex|codex-rs/login/src/auth/storage_commit.rs:227-246;codex-rs/login/src/auth/storage.rs:273-289|保存前确认凭据版本|持锁后调用带预期旧凭据的提交方法，当前记录已变化时拒绝覆盖|原生账号授予的比较提交与 RC 的 SSH 密码更新作用域不同，只借用并发检查机制
+A069|gateway|server/utils/gateway/infra/ssh/ssh-connection.ts:580-587;server/utils/gateway/runtime/host-runtime-supervisor.ts:190-205|交互式认证与重连区分|握手等待包含人工答复时间，已知需要交互认证的主机断开时避免直接再进入无人响应的认证|RC 不提供该交互认证流程，不能自动尝试候选密钥、临时口令或未经许可恢复需用户交互的身份
+A070|gateway|server/utils/gateway/runtime/host-runtime-connection.ts:10-28;server/utils/gateway/runtime/host-runtime-connection.ts:54-71|按主机发出连接进度|进入连接前通知正在建立，取得客户端后再次核对当前任务，失败时区分普通故障和需人工完成的认证|RC 需要独立的等待恢复状态、阶段码、连接代次和固定脱敏字段
+A071|gateway|server/utils/gateway/infra/ssh/ssh-connection.ts:64-90|共用在途连接并拒绝隐式认证|先复用同键连接任务，缺少所需的人工连接许可时拒绝新建，失败按当前任务标识清理|RC 的操作 ID 去重、跨用户隔离及普通读取不拨号比单纯的连接池判断更严格
+A072|gateway|server/utils/gateway/infra/concurrency/keyed-task-limiter.ts:9-31;server/utils/gateway/infra/ssh/ssh-background-tasks.ts:6-20|分组并发与取消清理|按连接键限制周期性采集任务，排队后复核取消信号，运行与等待全部结束时回收对应键|采集通道限流只覆盖部分负载。RC 还需对整个服务原子预留 SSH 验证名额并持久计数
+A073|gateway|server/utils/gateway/infra/background/adaptive-poll-schedule.ts:25-45|按耗时和失败调整轮询|正常间隔按本次耗时在最小与最大范围内选取，失败使用单独的延迟序列，间隔可加入随机扰动|仅为后台采样的时间安排，不能改变 RC 明确的短时恢复时点或授权条件
+A074|gateway|server/utils/gateway/runtime/host-runtime-supervisor.ts:260-293;server/utils/gateway/runtime/host-runtime-supervisor.ts:318-339|定时器与当前连接任务校验|调度前清除旧定时器，按槽位和代次复核，完成时只释放相同任务，成功会重置重试计数|RC 短暂恢复不立即重置预算，且需记录用户主动断开的持久意图
+A075|gateway|server/utils/gateway/runtime/host-runtime-retry.ts:1-9;server/utils/gateway/runtime/host-runtime-supervisor.ts:294-308;server/utils/gateway/infra/ssh/ssh-connect-retry.ts:6-38|两层重试和终止条件|主机监督按指数退避至五分钟，归属错误阻断自动重试，底层 SSH 另对识别的暂态错误最多拨号五次|RC 已要求按目标统计实际尝试和默认有限恢复，不能叠加两层重试或仅匹配原始报错文案
+A076|gateway|server/utils/gateway/runtime/host-runtime-supervisor.ts:56-66;server/utils/gateway/runtime/host-runtime-supervisor.ts:170-188|停服时处理晚到的连接|关闭时取消订阅并遍历当时的主机记录，删除时清计时器、废止代次，另给在途任务登记结束后的关闭动作|异步关闭回调不能证明写入已排空，RC 需要有期限的任务收集和取消确认
+A077|gateway|server/utils/gateway/runtime/host-resource-lifecycle.ts:15-38;server/utils/gateway/runtime/host-resource-lifecycle.ts:41-55|主机变更的清理范围|凭据和端点变化都释放临时资源，远端身份变化时进一步清会话视图，删除用户主机不抹去其他人的共享会话|RC 的连接退役要按具体所有者和代次，不能由通道关闭推断原生会话应被清理
+A078|gateway|server/utils/gateway/infra/rpc/rpc-transport.ts:30-43;server/utils/gateway/infra/rpc/rpc-transport.ts:62-79|在 SSH 流上建立原生 WebSocket|执行远端代理，把已打开通道交给 WebSocket 构造器，单独处理标准错误并标记握手与 SSH 通道错误|RC 的 Linux 通道使用 StreamLocal，不能采用任意远端登录脚本或直接公开标准错误
+A079|gateway|server/utils/gateway/infra/codex/codex-daemon.ts:28-53;server/utils/gateway/infra/codex/codex-daemon.ts:62-79|后台存在、归属与升级分支|检查版本先调用官方启动，区分外部后台和受管后台，后者还有更新及重启路径|RC 的职责更窄，不能把版本检查改成主动启动、升级、接管或重启
+A080|gateway|server/utils/gateway/infra/codex/codex-daemon.ts:82-107|后台命令和归属拒绝|通过 SSH 调用官方生命周期命令，给输出和时间设限，识别后台不受管理的明确拒绝|对应升级场景的等待时间偏长，RC 仅允许固定探测及获准的一次启动，不向网页暴露原始输出
+A081|codex|codex-rs/app-server-transport/src/transport/unix_socket.rs:298-320;codex-rs/app-server-transport/src/transport/unix_socket.rs:323-340|残留链接及受保护端点|原生实现区别确定性链接、普通现存对象和过期端点，核对链接所指受保护路径及其目录|清理权属于原生后台，RC 只可验证缺失条件，不能删除链接或套接字
+A082|codex|codex-rs/app-server-transport/src/transport/websocket.rs:451-465|原生 WebSocket 控制帧|收到 Ping 将带相同载荷的 Pong 入队，控制队列关闭或满时结束连接，另外处理 Pong 和关闭帧|服务端的响应机制没有替 RC 规定客户端心跳期限或 SSH 保活策略
+A083|gateway|server/utils/gateway/infra/ssh/ssh-sftp.ts:35-51|从 SSH 客户端打开文件通道|通过连接回调取得客户端后创建 SFTP 通道，关闭时移除记录并回收尚未返回的通道|该实现可重试连接级错误，RC 必须只使用当前授权代次，不能因文件浏览隐式重连
+A084|codex|codex-rs/app-server-protocol/src/protocol/v1.rs:43-57;codex-rs/app-server-protocol/src/protocol/v1.rs:76-88|初始化能力和原生构建信息|人工审批能力依赖实验接口且允许待办重送，初始化响应包含客户端代理标识、主目录和平台字段|字段以固定参考版本为准，旧端缺项应保守降级，原始路径及完整标识不能直接展示
+A085|gateway|server/utils/gateway/infra/rpc/rpc.ts:90-123|初始化后启用功能|声明实验接口、人工审批和扩展，完成通知后另请求打开后台分页迁移功能|RC 可参考握手顺序，不能自动更改已有后台的设置、迁移策略或宣告未经实现的扩展
+A086|gateway|server/utils/gateway/infra/rpc/rpc-request-broker.ts:12-45;server/utils/gateway/infra/rpc/rpc-request-broker.ts:61-67|并发 RPC 请求与回收|发送前分配请求编号、登记等待和定时器，失败、超时或响应会移除记录，关闭时拒绝全部等待|请求编号只解决响应匹配，不能替代 RC 的事件到达序号、对象权限或写入幂等判断
+A087|gateway|server/utils/gateway/infra/rpc/rpc.ts:245-273|异常信封的处理边界|解析载荷或校验信封失败即结束当代传输，正常帧按有无请求编号及方法进行分发|RC 让多个工作台依赖一个目标，能定位到单个通知或请求的异常不必全部扩大到断线
+A088|codex|codex-rs/app-server-protocol/src/protocol/v2/account.rs:24-53;codex-rs/app-server-protocol/src/protocol/v2/account.rs:670-700|账户类型与工作区路由字段|读取可选择是否刷新令牌，账户可空，另有认证要求、可选用户标识及实验路由的账号标识，类型含 API Key、ChatGPT 和其他提供方|这些字段不授予 Web 或 SSH 权限，不能把未适配类型一律解释成未登录
+A089|codex|codex-rs/app-server-protocol/src/protocol/v2/account.rs:234-237;codex-rs/app-server-protocol/src/protocol/v2/account.rs:275-296|活动登录及所选工作区|会话列表可关闭工作区元数据刷新，响应含活动会话标识，各行另有活动标志、用户和所选工作区账号|部分值可缺失，字段存在不代表唯一有效身份，RC 必须交叉检查一致性
+A090|codex|codex-rs/app-server-protocol/src/protocol/v2/account.rs:717-731;codex-rs/app-server-protocol/src/protocol/common.rs:24-44|工作区路由就绪通知|账号更新可附认证模式和原因，路由就绪表示同一身份首次完成路由发现，原因枚举也容纳未知值|只适用真实通知和 RC 已支持的模式，不代表可忽略其他账号事件或代管外部认证
+A091|gateway|server/utils/gateway/runtime/thread-history-reader.ts:66-82|按主机与游标缓存历史页|复用主机客户端，按主机、线程、游标及页长查缓存，未命中才请求时间线并保存解析结果|这一方法走主客户端及时间线接口，不能隔离 RC 的大响应断线，也不能替代条目读取授权
+A092|codex|codex-rs/app-server-protocol/src/protocol/v2/thread.rs:2103-2127|条目分段与延后读取|条目查询可按轮次、游标、页长和方向分页，图片及部分输出支持实验性的延后读取|需确认原生版本支持，缩小单页并不保证单个巨大条目不会超过传输上限

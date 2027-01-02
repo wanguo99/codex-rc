@@ -1,0 +1,465 @@
+节点	任务	批次	进度	观察或待验条件	证据
+IT119.01.L	工具四份固定脚本摘要 定位	018	completed	历史回归 35 错 2 败	../acceptance/019/refresh.md
+IT119.01.R	工具四份固定脚本摘要 复验	018	completed	用独立适配器复跑 999 项成功	../acceptance/019/refresh.md
+IT119.02.L	审计结果缺失字段 定位	018	completed	伪造成功触发 KeyError	../acceptance/018/engineering.md
+IT119.02.R	审计结果缺失字段 复验	018	completed	明确拒绝缺少指纹和审计字段的负例	../acceptance/018/engineering.md
+IT139.01.L	早期轨迹 定位	017	completed	四份旧输入没有轨迹	integration.md
+IT139.01.R	早期轨迹 复验	017	completed	限定已登记原件，复核原 118 条和伪造反例	integration.md
+IT139.02.L	轨迹缺失仍成功 定位	017	completed	删采样字段与改版本可绕过核验	integration.md
+IT139.02.R	轨迹缺失仍成功 复验	017	completed	缺轨迹、替换浏览器和首败标签均拒绝	integration.md
+IT139.03.L	INT-075 批次归属 定位	018	completed	原始矩阵未在问题行单列	../acceptance/019/layout.md
+IT139.03.R	INT-075 批次归属 复验	018	completed	补上 018 输入，保留 019 的 018 对照实验	../acceptance/019/layout.md
+IT144.01.L	首条消息刷新字段 定位	018+019	completed	新增十项计数被历史字段校验拒绝	../acceptance/019/refresh.md
+IT144.01.R	首条消息刷新字段 复验	018+019	completed	按批次重放，保留每轮 9 项未执行	../acceptance/019/refresh.md
+IT144.02.L	输入法测试启动 定位	018	completed	B 安装时沙箱阻止 esbuild	../acceptance/018/delivery.md
+IT144.02.R	输入法测试启动 复验	018	completed	单槽独立目录运行三核	../acceptance/018/delivery.md
+IT144.03.L	ASGI 启动前退出 定位	018	completed	提取清单含不存在的 pyproject.toml	../acceptance/018/load.md
+IT144.03.R	ASGI 启动前退出 复验	018	completed	限定实际目录，未执行行保留	../acceptance/018/load.md
+IT144.04.L	焦点采样准备退出 定位	018	completed	历史工作区不满足外层隔离	../acceptance/018/focus.md
+IT144.04.R	焦点采样准备退出 复验	018	completed	另建槽重放原输入并拆出 H016	../acceptance/018/focus.md
+IT144.05.L	保护性读取启动失败 定位	018	completed	命名空间准备被拒	../acceptance/018/guards.md
+IT144.05.R	保护性读取启动失败 复验	018	completed	八项未执行分列，重建专用目录复跑	../acceptance/018/guards.md
+IT144.06.L	旧包对照准备 定位	020	completed	原解释器在隔离挂载内不可见	../acceptance/020/README.md
+IT144.06.R	旧包对照准备 复验	020	completed	按来源和夹具分离并保留失败	../acceptance/020/README.md
+IT391.01.L	增量装配编号 定位	019	completed	主线与联调共享输入不一致	../acceptance/019/README.md
+IT391.01.R	增量装配编号 复验	019	completed	授权单向同步 100b6b2e，保留 018	../acceptance/019/README.md
+IT391.02.L	短窗进度增量 定位	020	completed	版本 99b1a258 修改新版阅读进度	../acceptance/020/README.md
+IT391.02.R	短窗进度增量 复验	020	completed	020 B/D 三核各 14 项，保留旧版本边缘点反例	../acceptance/020/README.md
+IT413.01.L	INT-030 邀请超时 定位	018	completed	A/C W03-006 与真实超时附加检查失败	../acceptance/019/web.md
+IT413.01.R	INT-030 邀请超时 复验	018	completed	019 覆盖超时和主动重试	../acceptance/019/web.md
+IT413.02.L	INT-030 恢复超时 定位	018	completed	A/C W04-040 与真实超时附加检查失败	../acceptance/019/web.md
+IT413.02.R	INT-030 恢复超时 复验	018	completed	019 分离网络丢失与操作已提交	../acceptance/019/web.md
+IT413.03.L	INT-031 身份缺字段 定位	018	completed	A/C 未收到预期 H027 回读	../acceptance/019/web.md
+IT413.03.R	INT-031 身份缺字段 复验	018	completed	019 缺字段与 429 分列	../acceptance/019/web.md
+IT414.073.L	INT-073 触摸回车提交 SSH 密码后关闭表单并继续验证 定位	018	pending	原137行与截断点击后等待详情撤下的报告逐字节一致，无匹配按钮为73行。首败缺实际触点和锁定状态	../acceptance/023/ssh-touch.md
+IT414.073.R	INT-073 触摸回车提交 SSH 密码后关闭表单并继续验证 复验	018	completed	密码登录和读回已过，私钥和保存密码首次未执行，另两次重放通过	../acceptance/018/restart.md
+IT415.01.L	INT-003 旧分页提示 定位	018	completed	A/C FE13.R52.notice	../acceptance/019/web.md
+IT415.01.R	INT-003 旧分页提示 复验	018	completed	019 检查迟到成功和原游标重试	../acceptance/019/web.md
+IT415.02.L	长目录提前终止 定位	019	completed	A 前台滚动时约 4 秒更换游标	../acceptance/019/web.md
+IT415.02.R	长目录提前终止 复验	019	completed	延迟、接管与原 12 秒截止独立复验	../acceptance/019/web.md
+IT415.03.L	单筛分页域测试 定位	019	completed	Vite 首筛未运行与导入次序错误	../acceptance/019/web.md
+IT415.03.R	单筛分页域测试 复验	019	completed	原入口失败与独立页面验证分开	../acceptance/019/web.md
+IT415.04.L	滚动跟踪初次异常 定位	019	completed	非节点事件目标传给 contains	../acceptance/019/scroll.md
+IT415.04.R	滚动跟踪初次异常 复验	019	completed	检查节点类型后原输入另跑	../acceptance/019/scroll.md
+IT415.05.L	直接触摸夹具准备 定位	019	completed	未唯一匹配最后一次重试	../acceptance/019/scroll.md
+IT415.05.R	直接触摸夹具准备 复验	019	completed	按调用点修正并重新运行，保留原未执行	../acceptance/019/scroll.md
+IT415.077.L	INT-077 用户重试续页后未再次滚动 定位	019	completed	额外请求引发次数检查失败	../acceptance/019/scroll.md
+IT415.077.R	INT-077 用户重试续页后未再次滚动 复验	019	completed	A 触摸直接点击可见区域，后续非手势滚动发出第 3、4 页请求，C 桌面另有额外请求	../acceptance/019/scroll.md
+IT418.081.L	INT-081 H091 真正缺失时彻底撤下旧正文及操作，确保提示可感知 定位	019	completed	404 后两个视口仍显示旧正文和输入，草稿已清，手机警报位于 inert 列表	../acceptance/019/pending.md
+IT418.081.R	INT-081 H091 真正缺失时彻底撤下旧正文及操作，确保提示可感知 复验	019	completed	受控接口原输入及逐项复测确认，B 同输入全部清退	../acceptance/019/pending.md
+IT419.01.L	进度百分比焦点 定位	019	completed	Firefox 程序化定位后未出现	../acceptance/019/layout.md
+IT419.01.R	进度百分比焦点 复验	019	completed	用真实 Tab 和边缘坐标核对	../acceptance/019/layout.md
+IT419.02.L	高度 89.5 像素 定位	019	completed	取整计算与内容盒边界不符	../acceptance/019/layout.md
+IT419.02.R	高度 89.5 像素 复验	019	completed	精确几何阈值复验	../acceptance/019/layout.md
+IT419.03.L	原版 C 触摸报告 定位	018	pending	W19-357.invalid 缺首报选取的请求	../acceptance/018/priority.md
+IT419.03.R	原版 C 触摸报告 复验	018	completed	旧读注入、真正后发与同一输入分别复测	../acceptance/018/priority.md
+IT419.04.L	报告复测登录 定位	018	pending	初次探测失败后重试可登录。持续脚本失败会重现缺报，但比原次多一轮探测，仍缺原次挂载状态	../acceptance/023/login-origin.md
+IT419.04.R	报告复测登录 复验	018	completed	单项分开重试，未补写原结果	../acceptance/018/priority.md
+IT420.01.L	旧双目标只支持 Python 定位	018	completed	入口固定部署方式	../acceptance/018/goal.md
+IT420.01.R	旧双目标只支持 Python 复验	018	completed	按原生服务和成品校验分开实测 C/D	../acceptance/018/goal.md
+IT421.01.L	重启后触摸恢复 定位	018	completed	四组首次等待不可见列表	../acceptance/018/restart.md
+IT421.01.R	重启后触摸恢复 复验	018	completed	仅改定位仍超时，按可见返回入口成功	../acceptance/018/restart.md
+IT422.01.L	INT-052 重试 定位	018	completed	A 桌面及触摸 W15-106	../acceptance/019/refresh.md
+IT422.01.R	INT-052 重试 复验	018	completed	019 同组复验	../acceptance/019/refresh.md
+IT422.02.L	INT-052 切换 定位	018	completed	A 桌面及触摸 W15-106	../acceptance/019/refresh.md
+IT422.02.R	INT-052 切换 复验	018	completed	019 同组及迟到正反例	../acceptance/019/refresh.md
+IT425.01.L	Firefox 合成粘贴 定位	018	completed	原始数据未有效送达	../acceptance/018/service.md
+IT425.01.R	Firefox 合成粘贴 复验	018	completed	含完整数据的确认与终端输入对照	../acceptance/018/service.md
+IT426.01.L	INT-028 目标旧错误 定位	018+019	completed	原脚本 W19-700，预检与操作拒绝混用	../acceptance/019/web.md
+IT426.01.R	INT-028 目标旧错误 复验	018+019	completed	按手动刷新、成功读取与写拒绝分列	../acceptance/019/web.md
+IT429.01.L	INT-060 等额度响应头 定位	019	completed	响应头独立发出时两层均未见，先发部分真实正文才可见。尚未进入204等待	../acceptance/023/quota-navigation.md
+IT429.01.R	INT-060 等额度响应头 复验	019	completed	明确截断的输入另验	../acceptance/019/refresh.md
+IT429.02.L	INT-060 取消重载 定位	019	completed	A 二次导航先于首次204，B 取消后十秒未见 H064，均复现	../acceptance/023/quota-navigation.md
+IT429.02.R	INT-060 取消重载 复验	019	completed	保留旧失败，A 分隔导航后的入口探测仍使附加断言失败，B 未证明长期恢复	../acceptance/023/quota-navigation.md
+IT429.03.L	INT-060 断线观察器 定位	019	completed	入口探测误计	../acceptance/019/refresh.md
+IT429.03.R	INT-060 断线观察器 复验	019	completed	增加精确一次独立探测及时间差断言	../acceptance/019/refresh.md
+IT429.04.L	INT-060 截断后恢复 定位	019	completed	B 断线取消后十秒内不派发，另验两次38秒读回。A 触摸缺 H086 分查	../acceptance/023/quota-navigation.md
+IT429.04.R	INT-060 截断后恢复 复验	019	completed	重放仍失败，30 秒诊断不能替代	../acceptance/019/refresh.md
+IT429.05.L	INT-035 WebKit 定位	018	completed	导航中旧页帧触发待办同步读取，单帧对照消除页面错误，019 A 未见	../acceptance/023/pending-reload.md
+IT429.05.R	INT-035 WebKit 复验	018	completed	019 同一输入对照	../acceptance/019/supplement.md
+IT436.075.L	INT-075 矮窗进度条应可拖动并保留键盘操作 定位	018	completed	640×360 与 844×390 轨道无高度	../acceptance/019/layout.md
+IT436.075.R	INT-075 矮窗进度条应可拖动并保留键盘操作 复验	018	completed	019 三核轨道恢复到 46 像素，程序化聚焦与真实 Tab 分列	../acceptance/019/layout.md
+IT436.079.L	INT-079 键盘焦点显示百分比后跳转按钮边缘仍可命中 定位	019	completed	三核 6 种尺寸各有 6 条长回复控制未通过	../acceptance/020/README.md
+IT436.079.R	INT-079 键盘焦点显示百分比后跳转按钮边缘仍可命中 复验	019	completed	旧 019 B 第 9～14 条各有 1% 位置反例，020 B/D 三核各 14/14	../acceptance/020/README.md
+IT437.01.L	原版弹窗旧断言 定位	018	completed	14 个原控件已移除	../acceptance/018/focus.md
+IT437.01.R	原版弹窗旧断言 复验	018	completed	三核各 25 项逐条观察	../acceptance/018/focus.md
+IT437.02.L	W03-128.short 定位	018	completed	原联合条件失败，三核复现已回焦但控件中心超出300高视口	../acceptance/023/rail-hit.md
+IT437.02.R	W03-128.short 复验	018	completed	三核分别重放，另需可见性与命中分项	../acceptance/018/focus.md
+IT437.03.L	保存后回焦 定位	018	completed	同一按钮重启用时焦点在 body	../acceptance/018/focus.md
+IT437.03.R	保存后回焦 复验	018	completed	桌面、手机、编辑与移焦分支	../acceptance/018/focus.md
+IT437.04.L	视口组件只读 定位	018	completed	Vite 写入受限	../acceptance/018/browser.md
+IT437.04.R	视口组件只读 复验	018	completed	新私有目录复核 4 条失败	../acceptance/018/browser.md
+IT439.01.L	性能临时缓存 定位	018	completed	A/B 在只读位置创建缓存失败	../acceptance/018/browser.md
+IT439.01.R	性能临时缓存 复验	018	completed	私有缓存并核验两组输出	../acceptance/018/browser.md
+IT439.084.L	INT-084 ASGI 负载只可显示提取源码的真实来源 定位	018	completed	误记父仓库的 542007b2	../acceptance/018/load.md
+IT439.084.R	INT-084 ASGI 负载只可显示提取源码的真实来源 复验	018	completed	313dd73b 限制 Git 查找范围，重跑 600.277 秒，外层提交为空，源码摘要相符	../acceptance/018/load.md
+IT440.01.L	构建依赖图 定位	018	completed	B 预算检查未发现对应依赖图	../acceptance/018/browser.md
+IT440.01.R	构建依赖图 复验	018	completed	核对同次构建摘要后重放	../acceptance/018/browser.md
+IT440.02.L	A 依赖审计 定位	018	completed	缺少联网参数	../acceptance/018/engineering.md
+IT440.02.R	A 依赖审计 复验	018	completed	授权同锁文件查询并完整复测	../acceptance/018/engineering.md
+IT440.03.L	B 依赖审计 定位	018	completed	缺少联网参数	../acceptance/018/engineering.md
+IT440.03.R	B 依赖审计 复验	018	completed	联网原始流程保留 400	../acceptance/018/engineering.md
+IT440.04.L	B 审计 HTTP 400 定位	018	pending	quick 返回400，同锁双副本离线安装及依赖树一致，缺原请求解析记录	../acceptance/023/npm-tree.md
+IT440.04.R	B 审计 HTTP 400 复验	018	completed	同锁新副本 npm 审计成功，原始 400 仍保留	../acceptance/018/engineering.md
+IT440.05.L	A 许可清单 定位	018	completed	http_ece 许可正文未收录	../acceptance/018/package.md
+IT440.05.R	A 许可清单 复验	018	pending	补齐正文后重验完整发行归档	../acceptance/018/package.md
+IT440.085.L	INT-085 共享工作台应运行真实控件和设置检查 定位	018	completed	每组两个导出模块仅加载成功，被误当作交互	../acceptance/018/focus.md
+IT440.085.R	INT-085 共享工作台应运行真实控件和设置检查 复验	018	completed	f0e65d21 各 6 个入口，具名 145/134，控件 8/9，设置前后各 5 阶段	../acceptance/018/browser.md
+IT441.01.L	B 包预检 定位	018	completed	组合来源未形成干净工作树	../acceptance/018/package.md
+IT441.01.R	B 包预检 复验	018	pending	交付单一来源后重验	../acceptance/018/package.md
+IT444.01.L	INT-002 详情暂缓 定位	018	completed	A 和 C 各两个视口先取消空详情	../acceptance/018/priority.md
+IT444.01.R	INT-002 详情暂缓 复验	018	completed	先取得两端回包后按顺序交付	../acceptance/018/priority.md
+IT444.02.L	INT-001 提前结束 定位	018	completed	旧脚本等待过早结束超时	../acceptance/018/priority.md
+IT444.02.R	INT-001 提前结束 复验	018	completed	当前条件保持到正确结束	../acceptance/018/priority.md
+IT445.01.L	INT-040 触摸输入 定位	018+019	completed	误套桌面十三步键盘检查	../acceptance/019/refresh.md
+IT445.01.R	INT-040 触摸输入 复验	018+019	completed	触摸执行普通回执，拒绝混用跟踪输入	../acceptance/019/refresh.md
+IT445.011.L	INT-011 文件选择器 定位	018	pending	001 四轮之一等待超时，缺轮次。018 全套第 97 项超时，前 98 项为同次截取。缺当次驱动到公开事件记录	../acceptance/018/picker-trace.md
+IT445.011.R	INT-011 文件选择器 复验	018	completed	工作台 425 通过、1 失败、3 跳过。相邻另复现，单独采样三层通知	../acceptance/018/picker-trace.md
+IT445.02.L	INT-064 浏览器选择 定位	019	completed	Firefox 不支持指定触点输入	../acceptance/019/refresh.md
+IT445.02.R	INT-064 浏览器选择 复验	019	completed	四条未执行，Chromium 另跑	../acceptance/019/refresh.md
+IT445.03.L	排序观察混跑 定位	018	completed	读取观察和普通路径被隔离检查拒绝	../acceptance/018/supplement.md
+IT445.03.R	排序观察混跑 复验	018	completed	按独立目录重放	../acceptance/018/supplement.md
+IT445.032.L	INT-032 触摸归档 定位	018	pending	001 H053 已进入闸门，关闭及下拉已禁用，等确认按钮超时。未记录放行后提交和原生次数	../acceptance/023/catalog-first.md
+IT445.032.R	INT-032 触摸归档 复验	018	completed	按控件、锁及操作计数另验	../acceptance/018/supplement.md
+IT445.033.L	INT-033 触摸创建 定位	018	pending	001 H081 已有可解析回包且警告可见。未记录联合断言首先失败的分项与实际总提交数	../acceptance/023/catalog-first.md
+IT445.033.R	INT-033 触摸创建 复验	018	completed	复查创建次数及目录条件	../acceptance/018/supplement.md
+IT445.039.L	INT-039 长按位置 定位	019	completed	旧坐标落在 3，目标是 2	../acceptance/019/refresh.md
+IT445.039.R	INT-039 长按位置 复验	019	completed	重取坐标、对照请求与最终读回	../acceptance/019/refresh.md
+IT445.04.L	INT-043 旧驱动 定位	018	completed	修改后的订阅夹具拒绝旧摘要	../acceptance/018/supplement.md
+IT445.04.R	INT-043 旧驱动 复验	018	completed	复用原生入口并校验完整先后顺序	../acceptance/018/supplement.md
+IT445.05.L	INT-043 旧顺序 定位	018	completed	C/D 旧入口要求第三设备早于空闲统计	../acceptance/018/supplement.md
+IT445.05.R	INT-043 旧顺序 复验	018	completed	独立按新顺序复验	../acceptance/018/supplement.md
+IT445.063.L	INT-063 旧判据 定位	018	pending	点击至派发仅第二条 H086 有 200，两个状态字段都观测第二个对象。无第一条的服务访问及网络终态	../acceptance/018/guards.md
+IT445.063.R	INT-063 旧判据 复验	018	completed	重放正常路径并比较取消和错版控制	../acceptance/018/guards.md
+IT445.064.L	INT-064 历史缺报 定位	018	pending	010 首轮 11 秒超时有报告，正式复测 Python stderr 有摘要，Node stderr 与退出码未保留	../acceptance/023/sort-failure-origin.md
+IT445.064.R	INT-064 历史缺报 复验	018	completed	新候选触摸确认完成，未补写旧证据	../acceptance/019/refresh.md
+IT445.072.L	INT-072 单文件页面初始化静态资源应正常取得 定位	018	pending	64个普通页面均未复现，旧分类不足以区分重置和离线	../acceptance/023/asset-origin.md
+IT445.072.R	INT-072 单文件页面初始化静态资源应正常取得 复验	018	completed	另一次资源观察未重现，后续 409 应单独统计。触摸拒绝控制另见登录前错误及两次资源异常，加追踪后未再现	../acceptance/018/reconcile.md
+IT445.076.L	INT-076 附件放入后消息区域不能被挤占 定位	019	completed	状态栏折叠前取基线，506 变化为 559	../acceptance/019/view.md
+IT445.076.R	INT-076 附件放入后消息区域不能被挤占 复验	019	completed	等待可见控件后 A/C 均为 559，018 A 仍检出 559 降至 541	../acceptance/019/view.md
+IT445.082.L	INT-082 首条 H079 中断后重试不得作为首次读取成功 定位	018	completed	旧等待接受 352ms 后的成功重试	../acceptance/018/reconnect.md
+IT445.082.R	INT-082 首条 H079 中断后重试不得作为首次读取成功 复验	018	completed	cc84c966 按首条请求对象独立匹配，353ms 后恢复另计	../acceptance/018/reconnect.md
+IT445.083.L	INT-083 重复拒绝应取得两个同号业务回执并保持零派发 定位	018	completed	Chromium 双视口等待第二回执体时超时	../acceptance/018/guards.md
+IT445.083.R	INT-083 重复拒绝应取得两个同号业务回执并保持零派发 复验	018	completed	41d24a89 在页面消费响应体并与观察值对照，保留原时限。四场均拒绝，启动和追加为零	../acceptance/018/guards.md
+IT455.069.L	INT-069 同一 H091 读到错误会话时拒绝答案 定位	019	completed	主线 404，Rust 503	../acceptance/019/pending.md
+IT455.069.R	INT-069 同一 H091 读到错误会话时拒绝答案 复验	019	completed	复核源码与四个成品，旧键 H092 业务拒绝，原生零次。页面 503 可恢复，404 的残留另查 INT-081	../acceptance/019/pending.md
+IT461.01.L	INT-016 自动恢复 定位	018	completed	两组各 6 项旧预期失败	../acceptance/018/migration.md
+IT461.01.R	INT-016 自动恢复 复验	018	completed	同组补证、手动恢复与回退另测	../acceptance/018/migration.md
+IT461.02.L	INT-016 专用提示 定位	019	completed	B、D 缺证只显示通用提示	../acceptance/019/service.md
+IT461.02.R	INT-016 专用提示 复验	019	completed	四组页面核对及一次 H075	../acceptance/019/service.md
+IT462.01.L	INT-037 并发身份 定位	018	completed	两组 fleet_diagnostics 两轮均失败	../acceptance/019/service.md
+IT462.01.R	INT-037 并发身份 复验	018	completed	019 同夹具对照并另查 Python 迟到响应	../acceptance/019/service.md
+IT462.071.L	INT-071 H029 旧响应迟到，新读取无法证明当前身份 定位	019	completed	同一所有者旧响应仍含计数 1、1、2	../acceptance/019/service.md
+IT462.071.R	INT-071 H029 旧响应迟到，新读取无法证明当前身份 复验	019	completed	Python 源码与 A/B 复现，Rust 汇总时增加最近核验状态检查	../acceptance/019/service.md
+IT463.080.L	INT-080 换号后按新账号重读 H080，旧读不得完成回写 定位	018	completed	D 多一条无响应头的 H080	../acceptance/018/goal.md
+IT463.080.R	INT-080 换号后按新账号重读 H080，旧读不得完成回写 复验	018	completed	D Chromium 单目标跟踪到应用主动取消，第二台无中断，后续读回新方案，未见额外业务写入	../acceptance/018/goal.md
+IT471.01.L	INT-054 暂扣 定位	018	completed	C/D 受控复现旧筛选扣住刷新并提前派发第二件，改按目录请求后通过，未知旧原件逐次归属	../acceptance/023/upload-request-origin.md
+IT471.01.R	INT-054 暂扣 复验	018	completed	真实第二件核验延迟对照	../acceptance/018/upload.md
+IT471.02.L	INT-055 任务超时 定位	018	completed	C/D 复现旧筛选排队真实目录回执，工程入口超时。精确筛选及 C 收尾解队对照另列	../acceptance/023/upload-request-origin.md
+IT471.02.R	INT-055 任务超时 复验	018	completed	用请求对象核验，不替换原始失败	../acceptance/018/upload.md
+IT471.03.L	INT-056 伴随刷新 定位	018	completed	D 旧选择器扣错响应	../acceptance/018/upload.md
+IT471.03.R	INT-056 伴随刷新 复验	018	completed	两组逐件对照及旧观察器反例	../acceptance/018/upload.md
+IT471.070.L	INT-070 H101 首块写入后设备失权，停队且无最终文件 定位	019	completed	主线 503，Rust 403	../acceptance/019/service.md
+IT471.070.R	INT-070 H101 首块写入后设备失权，停队且无最终文件 复验	019	completed	仅写偏移零，Python 的 PermissionError 进入 OSError 映射	../acceptance/019/service.md
+IT473.01.L	INT-049 未读 定位	018	pending	018 发生在 Python saved 第一场，H114 200 暂扣。其余七场未运行，未见已读的直接原因不明	../acceptance/023/sort-failure-origin.md
+IT473.01.R	INT-049 未读 复验	018	completed	同输入复测通过	../acceptance/018/service-expanded.md
+IT473.02.L	INT-053 计划右滑 定位	018	completed	D 默认菜单未撤下	../acceptance/018/service-expanded.md
+IT473.02.R	INT-053 计划右滑 复验	018	completed	原触点、稳定起点和完整事件序列对照	../acceptance/018/service-expanded.md
+IT475.01.L	INT-036 模型 定位	018	completed	无效项与展示名分支不一致	../acceptance/019/service.md
+IT475.01.R	INT-036 模型 复验	018	completed	019 四组、两入口、异常游标	../acceptance/019/service.md
+IT475.02.L	模型与归档页面准备 定位	018	completed	控件定位歧义与首次中断	../acceptance/018/service.md
+IT475.02.R	模型与归档页面准备 复验	018	completed	分两次重放并保留中断	../acceptance/018/service.md
+IT485.01.L	INT-001 首次回执 定位	018	pending	C 触摸 W19-357.invalid	../acceptance/018/priority.md
+IT485.01.R	INT-001 首次回执 复验	018	completed	同地址旧读反例与新对象对照	../acceptance/018/priority.md
+IT485.02.L	INT-024 调用模型 定位	018	completed	C/D W10-019 期待保留空模型	../acceptance/018/supplement.md
+IT485.02.R	INT-024 调用模型 复验	018	completed	保留旧输入且按新模型规则重放目录	../acceptance/018/supplement.md
+IT486.01.L	INT-040 无效回执 定位	018	completed	018 C 已复现同标记 H080 触发 H073，另见 H052 与版本追读。019 同标记未重复，新标记仍可多读，首败无栈	../acceptance/023/rank-read-origin.md
+IT486.01.R	INT-040 无效回执 复验	018	completed	019 同输入及其它引擎另验	../acceptance/019/refresh.md
+IT486.039.L	C 排序旧坐标 定位	019	completed	长按上移 48 像素，原点落在 3	../acceptance/019/refresh.md
+IT486.039.R	C 排序旧坐标 复验	019	completed	新落点 2，修订 3/2，顺序 0213	../acceptance/019/refresh.md
+IT486.061.L	D 工作计划回到菜单 定位（INT-053）	018	completed	原栈等工作计划撤下，原算法命中 summary 未起滑，正文能退回同一菜单。原触点未记录，非终端退出	../acceptance/023/plan-return.md
+IT486.061.R	D 菜单撤下 复验	018	completed	原样复测，首败仍保留	../acceptance/018/service-expanded.md
+IT486.068.L	INT-068 selection 选取会话应有最终报告 定位	018	pending	设备一 H108、H102、H074 已 200，末尾三条未回。closed 来自 Node，未见设备二轨迹，缺首错栈	../acceptance/023/selection-origin-review.md
+IT486.068.R	INT-068 selection 选取会话应有最终报告 复验	018	completed	关闭和未捕获异常无法确定因果，两次单跑通过	../acceptance/018/browser.md
+IT486.074.L	INT-074 重连后同设备要有新订阅和 H091，报告场景须登录成功 定位	018	pending	旧 H091 可抢先满足数量，重连后原次无新读取，登录无报告机制已复现，原现场缺版本分项及资源状态	../acceptance/023/login-origin.md
+IT486.074.R	INT-074 重连后同设备要有新订阅和 H091，报告场景须登录成功 复验	018	completed	按新连接后请求对象匹配先导通过，登录首败另留	../acceptance/018/priority.md
+IT486.078.L	INT-078 input_browser 输入交互后只处理一次路由 定位	018	completed	018 Python 受控重现 H086 自动撤下与 H067 并发导致的重复处理，原次未记录唯一请求。双精确对照两端通过	../acceptance/023/input-route-origin.md
+IT486.078.R	INT-078 input_browser 输入交互后只处理一次路由 复验	018	completed	同一脚本独立重放成功，缺少同刻监听器顺序	../acceptance/018/service-expanded.md
+IT487.01.L	C 可信审计 定位	018	completed	缺少对应独立签发材料	../acceptance/018/engineering.md
+IT487.01.R	C 可信审计 复验	018	pending	补齐独立证明后重跑	../acceptance/018/engineering.md
+IT487.02.L	D 可信审计 定位	018	completed	D 缺少对应独立签发材料	../acceptance/018/engineering.md
+IT487.02.R	D 可信审计 复验	018	pending	取得同批独立证明后重跑	../acceptance/018/engineering.md
+IT487.03.L	C 包预检 定位	018	completed	组合来源未形成干净工作树	../acceptance/018/package.md
+IT487.03.R	C 包预检 复验	018	pending	独立来源和证明就绪后复核	../acceptance/018/package.md
+IT487.04.L	D 包预检 定位	018	completed	组合来源未形成干净工作树	../acceptance/018/package.md
+IT487.04.R	D 包预检 复验	018	pending	独立来源和证明就绪后复核	../acceptance/018/package.md
+IT487.11.L	C update_binding 定位	018	completed	私有浏览器路径不可用	../acceptance/018/service-expanded.md
+IT487.11.R	C update_binding 复验	018	completed	在隔离副本按实际来源和挂载验证，原始命令仍阻塞	../acceptance/018/service-expanded.md
+IT487.12.L	C update_flows 定位	018	completed	私有浏览器路径不可用	../acceptance/018/service-expanded.md
+IT487.12.R	C update_flows 复验	018	completed	在隔离副本按实际来源和挂载验证，原始命令仍阻塞	../acceptance/018/service-expanded.md
+IT487.13.L	C update_polling 定位	018	completed	私有浏览器路径不可用	../acceptance/018/service-expanded.md
+IT487.13.R	C update_polling 复验	018	completed	在隔离副本按实际来源和挂载验证，原始命令仍阻塞	../acceptance/018/service-expanded.md
+IT487.14.L	C platform_package 定位	018	completed	单来源验证与组合装配不符	../acceptance/018/service-expanded.md
+IT487.14.R	C platform_package 复验	018	completed	在隔离副本按实际来源和挂载验证，原始命令仍阻塞	../acceptance/018/service-expanded.md
+IT487.15.L	C soak 定位	018	completed	单来源验证与组合装配不符	../acceptance/018/service-expanded.md
+IT487.15.R	C soak 复验	018	completed	在隔离副本按实际来源和挂载验证，原始命令仍阻塞	../acceptance/018/service-expanded.md
+IT487.16.L	C soak 挂载复试 定位	018	completed	证明挂载位置不符	../acceptance/018/service-expanded.md
+IT487.16.R	C soak 挂载复试 复验	018	completed	在隔离副本按实际来源和挂载验证，原始命令仍阻塞	../acceptance/018/service-expanded.md
+IT487.21.L	D update_binding 定位	018	completed	私有浏览器路径不可用	../acceptance/018/service-expanded.md
+IT487.21.R	D update_binding 复验	018	completed	在隔离副本按实际来源和挂载验证，原始命令仍阻塞	../acceptance/018/service-expanded.md
+IT487.22.L	D update_flows 定位	018	completed	私有浏览器路径不可用	../acceptance/018/service-expanded.md
+IT487.22.R	D update_flows 复验	018	completed	在隔离副本按实际来源和挂载验证，原始命令仍阻塞	../acceptance/018/service-expanded.md
+IT487.23.L	D update_polling 定位	018	completed	私有浏览器路径不可用	../acceptance/018/service-expanded.md
+IT487.23.R	D update_polling 复验	018	completed	在隔离副本按实际来源和挂载验证，原始命令仍阻塞	../acceptance/018/service-expanded.md
+IT487.24.L	D platform_package 定位	018	completed	单来源验证与组合装配不符	../acceptance/018/service-expanded.md
+IT487.24.R	D platform_package 复验	018	completed	在隔离副本按实际来源和挂载验证，原始命令仍阻塞	../acceptance/018/service-expanded.md
+IT487.25.L	D soak 定位	018	completed	单来源验证与组合装配不符	../acceptance/018/service-expanded.md
+IT487.25.R	D soak 复验	018	completed	在隔离副本按实际来源和挂载验证，原始命令仍阻塞	../acceptance/018/service-expanded.md
+IT487.26.L	D soak 挂载复试 定位	018	completed	证明挂载位置不符	../acceptance/018/service-expanded.md
+IT487.26.R	D soak 挂载复试 复验	018	completed	在隔离副本按实际来源和挂载验证，原始命令仍阻塞	../acceptance/018/service-expanded.md
+IT444.069.L	INT-069 历史题与操作撤下 定位	019	completed	两版在 503 分支保留旧审批视图和禁用选项	../acceptance/019/decision-069.md
+IT444.069.R	INT-069 历史题与操作撤下 复验	019	completed	桌面与模拟触摸各两版 503 均可重读但仍有旧题，404 原版仍残留	../acceptance/019/decision-069.md
+IT485.069.L	INT-069 不存在与暂时不可核实 定位	019	completed	同一已存在的题读到其他会话时 Python 错报缺失	../acceptance/019/decision-services.md
+IT485.069.R	INT-069 不存在与暂时不可核实 复验	019	completed	另造不存在的会话，四组均 404，错误会话 A/B 404、C/D 503，原生拒绝旧答增量零	../acceptance/019/decision-services.md
+IT485.070.L	INT-070 设备失权与实际 I/O 异常 定位	019	completed	Python 权限异常落入普通文件异常处理	../acceptance/019/decision-services.md
+IT485.070.R	INT-070 设备失权与实际 I/O 异常 复验	019	completed	四组磁盘异常均 503，失权 A/B 503、C/D 403。各组仅首块，目录不变	../acceptance/019/decision-services.md
+IT444.070.L	INT-070 失权提示及人工重选 定位	019	completed	403 必须独立于目录权限、磁盘错误与网络断开	../acceptance/019/decision-070.md
+IT444.070.R	INT-070 失权提示及人工重选 复验	019	completed	三核两版双视口的两类 403、503、匿名重登及截断正文共 60 次符合	../acceptance/019/decision-070.md
+IT445.170.L	INT-070 触摸端重新打开选择器 定位	019	completed	恢复时取到隐藏的列表首项，前一轮已中止	../acceptance/019/decision-070.md
+IT445.170.R	INT-070 触摸端重新打开选择器 复验	019	completed	仅筛可见控件保留原时限，72 个终态齐全	../acceptance/019/decision-070.md
+IT444.086.L	INT-086 上传第二件传输重复 定位	019	completed	复用连接在响应头前断开，页面一次提交但模拟端两次收到第二件	../acceptance/019/decision-070.md
+IT444.086.R	INT-086 上传第二件传输重复 复验	019	completed	Chromium 和 Firefox 共 8 次复现，WebKit 四次独立连接未见重复，尚未证明重复落盘	../acceptance/019/decision-070.md
+IT485.169.L	INT-069 更换 Web 后 B/D 成品差异 定位	021	completed	错误会话与真实缺失需要两种状态	../acceptance/021/decision-services.md
+IT485.169.R	INT-069 更换 Web 后 B/D 成品差异 复验	021	completed	B 错误会话与缺失仍同为 404，D 为 503 和 404，均无旧答案派发	../acceptance/021/decision-services.md
+IT485.170.L	INT-070 更换 Web 后 B/D 成品差异 定位	021	completed	失权后目录与文件 I/O 错误需独立验证	../acceptance/021/decision-services.md
+IT485.170.R	INT-070 更换 Web 后 B/D 成品差异 复验	021	completed	失权 B 503、D 403，真实磁盘故障两组 503	../acceptance/021/decision-services.md
+IT444.016.L	INT-016 导入缺证专用提示 定位	021	completed	B 的旧通用提示由 b19e4c11 修订	../acceptance/021/web.md
+IT444.016.R	INT-016 导入缺证专用提示 复验	021	completed	B 三核分别验证初读与人工重连、手动断开迟到读取	../acceptance/021/web.md
+IT445.042.L	INT-042 无法核验的批次成员锁 定位	021	completed	445f1b22 隔离独立历史回执	../acceptance/021/web.md
+IT445.042.R	INT-042 无法核验的批次成员锁 复验	021	completed	三核覆盖五类场景，含早到和迟到 404 以及同批恢复	../acceptance/021/web.md
+IT445.029.L	INT-029 附件处理可读区域 定位	021	completed	9820d0bf 调整附件处理布局	../acceptance/021/web.md
+IT445.029.R	INT-029 附件处理可读区域 复验	021	completed	B 三核各验两个视口，原版首败原因仍单列	../acceptance/021/web.md
+IT445.059.L	INT-059 图片载入占位 定位	021	completed	9ef01228、3e70fbf9 处理预览占位及换行	../acceptance/021/web.md
+IT445.059.R	INT-059 图片载入占位 复验	021	completed	三核各两项，保留旧包和实机缺口	../acceptance/021/web.md
+IT445.040.L	INT-040 偏好修订及换绑 定位	021	completed	323dc2fc、5e171cf3 调整回读和合并	../acceptance/021/web.md
+IT445.040.R	INT-040 偏好修订及换绑 复验	021	completed	源码 11 项，另验三核换绑冲突，不推断旧版额外读取原因	../acceptance/021/web.md
+IT445.062.L	INT-062 旧目录和当前撤权读回 定位	021	completed	旧读可能早到或迟到	../acceptance/021/web.md
+IT445.062.R	INT-062 旧目录和当前撤权读回 复验	021	completed	三核各八种输入，包含当前读取缺失的超时反例	../acceptance/021/web.md
+IT444.169.L	INT-069 新版审批、提问和浮窗 定位	021	completed	错误分支保留旧内容和禁用入口	../acceptance/021/pending.md
+IT444.169.R	INT-069 新版审批、提问和浮窗 复验	021	completed	6 次 503 差异，内联 404 四次清退，H092 均为零	../acceptance/021/pending.md
+IT486.087.L	INT-087 离线安装空间耗尽 定位	021	completed	npm 报 ENOSPC，16 条未运行，临时盘剩余文件节点很少	../acceptance/021/paired.md
+IT486.087.R	INT-087 离线安装空间耗尽 复验	021	completed	指定私有大容量 TMPDIR 后离线安装成功，保留原始退出 228	../acceptance/021/paired.md
+IT486.187.L	INT-087 合成 SSH 套接字路径 定位	021	completed	16 个探针均在绑定长套接字路径时失败，逐项比对 stderr	../acceptance/021/paired.md
+IT486.187.R	INT-087 合成 SSH 套接字路径 复验	021	completed	安装目录保持独立，分离短运行目录后 B/D 桌面触摸 16/16	../acceptance/021/paired.md
+IT444.116.L	INT-016 成品导入卡片和详情首读 定位	021	completed	原选择器允许晚响应满足等待	../acceptance/021/import.md
+IT444.116.R	INT-016 成品导入卡片和详情首读 复验	021	completed	B 与 D 先核实初读，再绑定详情首个对象，均展示专用提示，手动重连一次	../acceptance/021/import.md
+IT445.173.L	INT-073 触摸表单原序复查 定位	021	completed	018 关闭超时缺首败事件，同编号后两次通过	../acceptance/021/ssh.md
+IT445.173.R	INT-073 触摸表单原序复查 复验	021	completed	B 原序与单独观察各 22 个检查点，无新增关闭失败，仍无原错误现场	../acceptance/021/ssh.md
+IT445.088.L	INT-088 连接详情无报告 定位	021	completed	诊断复现错选点击前 H079，回收时 H056 拒绝未处理	../acceptance/021/ssh-diagnose.md
+IT445.088.R	INT-088 连接详情无报告 复验	021	completed	绑定点击后首个对象，两视口各 23 项通过，中止首读后真实超时不被重试覆盖	../acceptance/021/ssh-diagnose.md
+IT445.188.L	INT-088 诊断依赖准备失败 定位	021	completed	离线准备报 EPERM，2 个输入无实际执行	../acceptance/021/ssh-diagnose.md
+IT445.188.R	INT-088 诊断依赖准备失败 复验	021	completed	保留中断，隔离重放两种视口均取得节点级事件	../acceptance/021/ssh-diagnose.md
+IT444.186.L	INT-086 合成 SFTP 同请求重送 定位	019	completed	改名后立即断开应答，A 返回 429、C 返回 409	../acceptance/019/decision-086.md
+IT444.186.R	INT-086 合成 SFTP 同请求重送 复验	019	completed	扣留改名应答两组均 429，确认首笔 201 后再送均 409。每项均一份文件	../acceptance/019/decision-086.md
+IT445.286.L	INT-086 停机检查失败 定位	019	completed	释放改名应答后同步等待进程退出，合成 SFTP 协程不能继续执行	../acceptance/019/decision-086.md
+IT445.286.R	INT-086 停机检查失败 复验	019	completed	保留同一断言，仅改在独立线程等待进程退出，A 正常退出	../acceptance/019/decision-086.md
+IT445.386.L	INT-086 停机观测引起解析失败 定位	019	completed	旧解析器把新增退出标记当作操作记录	../acceptance/019/decision-086.md
+IT445.386.R	INT-086 停机观测引起解析失败 复验	019	completed	单独校验停机标记和操作后取得退出与重送记录，未替换旧失败	../acceptance/019/decision-086.md
+IT444.269.L	INT-069 022 待答撤下 定位	022	completed	A 与 B 均有通用提示及禁用旧操作	../acceptance/022/pending.md
+IT444.269.R	INT-069 022 待答撤下 复验	022	completed	桌面触摸四次 503 均留旧内容，未派发，人工可恢复	../acceptance/022/pending.md
+IT444.181.L	INT-081 022 真实缺失页面表现 定位	022	completed	原版仍留正文和可用输入，手机提示不可交互	../acceptance/022/pending.md
+IT444.181.R	INT-081 022 真实缺失页面表现 复验	022	completed	A 旧 W18-712 两次首败均在第 50 行，B 两次均通过。独立观察同结论	../acceptance/022/pending.md
+IT445.089.L	INT-089 归档非法确认超时 定位	022	completed	A/B 过期非法确认第一次批次请求时被改写成未知并返回 200	../acceptance/022/integrity.md
+IT445.089.R	INT-089 归档非法确认超时 复验	022	completed	两种次序 A/B 重现，C/D 404。合法未知四组均可读	../acceptance/022/integrity.md
+IT445.090.L	INT-090 一致空白设备 定位	022	completed	A/B 批次和成员设备全为空白时被接受	../acceptance/022/integrity.md
+IT445.090.R	INT-090 一致空白设备 复验	022	completed	两种次序 A/B 均 200，C/D 拒绝。单个设备不符四组均拒绝	../acceptance/022/integrity.md
+IT445.486.L	INT-086 受信来源与先导状态 定位	022	completed	临时入口未列受信来源，首轮登录码不明，外层 finished 不能证明已开始上传	../acceptance/022/transport.md
+IT445.486.R	INT-086 受信来源与先导状态 复验	022	completed	仅登记两个回环来源，登录成功。首轮重新读取为上传未运行	../acceptance/022/transport.md
+IT445.586.L	INT-086 H086 登录绑定 定位	022	completed	两个设备登录的目录版本不可混用，第二轮没有发出 H101	../acceptance/022/transport.md
+IT445.586.R	INT-086 H086 登录绑定 复验	022	completed	绑定浏览器当前 H086 后核实与建连端版本不同，进入真实上传	../acceptance/022/transport.md
+IT444.686.L	INT-086 B 应答头丢失 定位	022	completed	第二件页面一次发送，两段回环 TLS 入口收两次，实际成品先 201 后 409	../acceptance/022/transport.md
+IT444.686.R	INT-086 B 应答头丢失 复验	022	completed	核实仅一次打开和改名，页面仅显示第一件成功，第三件未发送。直连待验	../acceptance/022/transport.md
+IT445.092.L	INT-092 B selection 缺报 定位	022	pending	Node closed、uncaught 且无请求，不能复原第一次导航错误	../acceptance/023/selection-origin-review.md
+IT445.092.R	INT-092 B selection 缺报 复验	022	completed	原样串行完成，导航异常对照由无报告变为第 49 行失败	../acceptance/022/paired.md
+IT485.093.L	INT-093 D clients 先导超时 定位	022	pending	首台设备重试后无登录提交，未能定位哪个等待首个超时	../acceptance/023/selection-origin-review.md
+IT485.093.R	INT-093 D clients 先导超时 复验	022	completed	串行原样通过，模拟导航失败后保存第 122 行失败，不覆盖首次超时	../acceptance/022/paired.md
+IT485.091.L	INT-091 待核验与扩展证明冲突 定位	022	completed	D 合成同一绑定的待核验标记仍在，实际发生一次认证和一次隧道建立	../acceptance/022/import.md
+IT485.091.R	INT-091 待核验与扩展证明冲突 复验	022	completed	匿名只读为零，不建 E00 的登录流程也重现。主动断开后保持为零	../acceptance/022/import.md
+IT485.191.L	INT-091 临时及保存凭据核验 定位	022	completed	临时密码不清标记，随后保存凭据人工核验成功，检查点仍在	../acceptance/022/import.md
+IT485.191.R	INT-091 临时及保存凭据核验 复验	022	completed	独立读数确认重登后仍有一行，完整结尾删除断言未到	../acceptance/022/import.md
+IT485.094.L	INT-094 扩展证明操作不符 定位	022	completed	D stale_operation 离线且无代次，错误码为空	../acceptance/022/import.md
+IT485.094.R	INT-094 扩展证明操作不符 复验	022	completed	同条件复现，认证及隧道零次	../acceptance/022/import.md
+IT485.194.L	INT-094 缺少操作号 定位	022	completed	D missing_operation 离线且无代次，错误码为空	../acceptance/022/import.md
+IT485.194.R	INT-094 缺少操作号 复验	022	completed	同条件复现，未见专用引导码	../acceptance/022/import.md
+IT485.294.L	INT-094 换号用例前置中止 定位	022	completed	changed_account 在换号前第 382 行停止	../acceptance/022/import.md
+IT485.294.R	INT-094 换号用例前置中止 复验	022	completed	同条件仍因缺少提示码中止，未计换号通过	../acceptance/022/import.md
+IT486.095.L	INT-095 末次 E00 超时 定位	022	completed	同窗已验证尝试四次，第五次等待上线超时	../acceptance/022/import.md
+IT486.095.R	INT-095 末次 E00 超时 复验	022	completed	原时限再现，确认额度计数，未见实际 429 回执	../acceptance/022/import.md
+IT485.391.L	INT-091 诊断装配中止 定位	022	completed	已插入观察点的副本与原始摘要不一致，未执行	../acceptance/022/import.md
+IT485.391.R	INT-091 诊断装配中止 复验	022	completed	分开核原摘要及重建探针后 5 个首败独立复现	../acceptance/022/import.md
+IT119.03.L	配对公开字段复审 定位	022	completed	原核验器只核摘要和部分字段，不能识别所有公开行变更	../acceptance/022/paired.md
+IT119.03.R	配对公开字段复审 复验	022	completed	完整重建后核对组别、运行、检查点和类型，伪造反例已拒绝	../acceptance/022/paired.md
+IT119.04.L	旧导出字段顺序 定位	022	completed	重建前 44 行值相同，数值键遍历顺序不定导致逐字节误报	../acceptance/022/paired.md
+IT119.04.R	旧导出字段顺序 复验	022	completed	按有序行及严格 JSON 类型比较，旧档保持不变，重复键与重排行均拒绝	../acceptance/022/paired.md
+IT485.491.L	INT-091 保存凭据人工核验清除 定位	022	completed	恢复成功仍保留待检查记录，原超时曾挡住删除断言	../acceptance/022/import-margin.md
+IT485.491.R	INT-091 保存凭据人工核验清除 复验	022	completed	留一次连接额度后到达删除断言，第 94 行失败。人工验证、重启和 E00 后记录均为一行	../acceptance/022/import-margin.md
+IT486.195.L	INT-095 保留普通额度 定位	022	completed	改用同一设备，重启前为 3/4 次	../acceptance/022/import-margin.md
+IT486.195.R	INT-095 保留普通额度 复验	022	completed	第 4 次普通连接成功，新代次、可读目录，重复 E00 不增加认证。保留检查点原失败	../acceptance/022/import-margin.md
+IT485.394.L	INT-094 换号后的授权范围 定位	022	completed	缺提示码使原换号路径未执行	../acceptance/022/import-margin.md
+IT485.394.R	INT-094 换号后的授权范围 复验	022	completed	独立对照更换合成原生账号，未继承扩展授权。复抛原第 382 行错误，退出 1	../acceptance/022/import-margin.md
+IT222.164.L	INT-064 最终写入复核 定位	022	pending	022 B 原件复核 H114 104，产品读回 105、106 后独立核验，缺 010 子进程证据	../acceptance/023/sort-failure-origin.md
+IT222.164.R	INT-064 最终写入复核 复验	022	completed	期望与实际命中行均为 2，排序 0213。105、106 为产品读回，107、108 为脚本核查	../acceptance/022/order.md
+IT119.05.L	排序时序批号归属 定位	022	completed	首次从逐行回执访问批号导致 KeyError，未导出时序	../acceptance/022/order.md
+IT119.05.R	排序时序批号归属 复验	022	completed	改读独立运行级批号，逐行重新构造并比对 18 项一致	../acceptance/022/order.md
+IT444.144.L	INT-044 首次准备被拒 定位	022	completed	esbuild 自检 EPERM，八项均未运行，保留先导和六个专项输入	../acceptance/022/plan.md
+IT444.144.R	INT-044 首次准备被拒 复验	022	completed	只读挂载与独立网络复测，双端两项及专项六项均通过	../acceptance/022/plan.md
+IT444.244.L	INT-044 私有装配缺测试模块 定位	022	completed	未挂载 tests/build，导入时即退出，没有运行号	../acceptance/022/plan.md
+IT444.244.R	INT-044 私有装配缺测试模块 复验	022	completed	增加只读 tests/build 后两轮分别完成 8 项、6 项，原中断单列	../acceptance/022/plan.md
+IT119.06.L	test_archive_triage (number='001') 定位	022	completed	仓库内临时路径触发保护，见逐项首败	../acceptance/022/tools.md
+IT119.06.R	test_archive_triage (number='001') 复验	022	completed	新建仓库外独占临时目录，同一测试方法通过	../acceptance/022/tools.md
+IT119.07.L	test_archive_triage (number='007') 定位	022	completed	仓库内临时路径触发保护，见逐项首败	../acceptance/022/tools.md
+IT119.07.R	test_archive_triage (number='007') 复验	022	completed	新建仓库外独占临时目录，同一测试方法通过	../acceptance/022/tools.md
+IT119.08.L	test_candidate_migration 定位	022	completed	仓库内临时路径触发保护，见逐项首败	../acceptance/022/tools.md
+IT119.08.R	test_candidate_migration 复验	022	completed	新建仓库外独占临时目录，同一测试方法通过	../acceptance/022/tools.md
+IT119.09.L	test_completion_groups 定位	022	completed	仓库内临时路径触发保护，见逐项首败	../acceptance/022/tools.md
+IT119.09.R	test_completion_groups 复验	022	completed	新建仓库外独占临时目录，同一测试方法通过	../acceptance/022/tools.md
+IT119.10.L	test_goal_conditions 定位	022	completed	仓库内临时路径触发保护，见逐项首败	../acceptance/022/tools.md
+IT119.10.R	test_goal_conditions 复验	022	completed	新建仓库外独占临时目录，同一测试方法通过	../acceptance/022/tools.md
+IT119.11.L	test_joint 定位	022	completed	仓库内临时路径触发保护，见逐项首败	../acceptance/022/tools.md
+IT119.11.R	test_joint 复验	022	completed	新建仓库外独占临时目录，同一测试方法通过	../acceptance/022/tools.md
+IT119.12.L	test_observations 定位	022	completed	仓库内临时路径触发保护，见逐项首败	../acceptance/022/tools.md
+IT119.12.R	test_observations 复验	022	completed	新建仓库外独占临时目录，同一测试方法通过	../acceptance/022/tools.md
+IT119.13.L	test_reconcile_state (number='001') 定位	022	completed	仓库内临时路径触发保护，见逐项首败	../acceptance/022/tools.md
+IT119.13.R	test_reconcile_state (number='001') 复验	022	completed	新建仓库外独占临时目录，同一测试方法通过	../acceptance/022/tools.md
+IT119.14.L	test_reconcile_state (number='007') 定位	022	completed	仓库内临时路径触发保护，见逐项首败	../acceptance/022/tools.md
+IT119.14.R	test_reconcile_state (number='007') 复验	022	completed	新建仓库外独占临时目录，同一测试方法通过	../acceptance/022/tools.md
+IT119.15.L	test_selection_observation 定位	022	completed	仓库内临时路径触发保护，见逐项首败	../acceptance/022/tools.md
+IT119.15.R	test_selection_observation 复验	022	completed	新建仓库外独占临时目录，同一测试方法通过	../acceptance/022/tools.md
+IT119.16.L	test_transition_review 定位	022	completed	仓库内临时路径触发保护，见逐项首败	../acceptance/022/tools.md
+IT119.16.R	test_transition_review 复验	022	completed	新建仓库外独占临时目录，同一测试方法通过	../acceptance/022/tools.md
+IT119.17.L	test_web_triage (number='001') 定位	022	completed	仓库内临时路径触发保护，见逐项首败	../acceptance/022/tools.md
+IT119.17.R	test_web_triage (number='001') 复验	022	completed	新建仓库外独占临时目录，同一测试方法通过	../acceptance/022/tools.md
+IT119.18.L	test_web_triage (number='007') 定位	022	completed	仓库内临时路径触发保护，见逐项首败	../acceptance/022/tools.md
+IT119.18.R	test_web_triage (number='007') 复验	022	completed	新建仓库外独占临时目录，同一测试方法通过	../acceptance/022/tools.md
+IT119.19.L	test_web_triage (number='001') 定位	022	completed	仓库内临时路径触发保护，见逐项首败	../acceptance/022/tools.md
+IT119.19.R	test_web_triage (number='001') 复验	022	completed	新建仓库外独占临时目录，同一测试方法通过	../acceptance/022/tools.md
+IT119.20.L	test_web_triage (number='007') 定位	022	completed	仓库内临时路径触发保护，见逐项首败	../acceptance/022/tools.md
+IT119.20.R	test_web_triage (number='007') 复验	022	completed	新建仓库外独占临时目录，同一测试方法通过	../acceptance/022/tools.md
+IT119.21.L	test_archive_triage 定位	022	completed	仓库内临时路径触发保护，见逐项首败	../acceptance/022/tools.md
+IT119.21.R	test_archive_triage 复验	022	completed	新建仓库外独占临时目录，同一测试方法通过	../acceptance/022/tools.md
+IT119.22.L	test_candidate_rust_archive 定位	022	completed	仓库内临时路径触发保护，见逐项首败	../acceptance/022/tools.md
+IT119.22.R	test_candidate_rust_archive 复验	022	completed	新建仓库外独占临时目录，同一测试方法通过	../acceptance/022/tools.md
+IT119.23.L	test_web_triage (extra={'partial': True}) 定位	022	completed	仓库内临时路径触发保护，见逐项首败	../acceptance/022/tools.md
+IT119.23.R	test_web_triage (extra={'partial': True}) 复验	022	completed	新建仓库外独占临时目录，同一测试方法通过	../acceptance/022/tools.md
+IT119.24.L	连接表单视口元数据 定位	023	completed	工具单测遗漏表单双端合并规则	../acceptance/023/receipt.md
+IT119.24.R	连接表单视口元数据 复验	023	completed	按原调度器核对 both，5 项回归通过	../acceptance/023/receipt.md
+IT444.369.L	INT-069 H091 实际状态 定位	023	completed	B 确实缺失和暂不可核实均返回 404	../acceptance/023/receipt.md
+IT444.369.R	INT-069 H091 实际状态 复验	023	completed	同输入 D 为 404、503，均拒绝旧键。B 保留差异	../acceptance/023/receipt.md
+IT444.370.L	INT-070 H101 首块失权 定位	023	completed	B 失权和磁盘故障均 503	../acceptance/023/receipt.md
+IT444.370.R	INT-070 H101 首块失权 复验	023	completed	D 为 403、503，两组都未继续写。B 保留差异	../acceptance/023/receipt.md
+IT486.189.L	INT-089 重启副本启动失败 定位	023	completed	复制时通配符同时排除配套个人库，未到读取	../acceptance/023/restart.md
+IT486.189.R	INT-089 重启副本启动失败 复验	023	completed	只排除中心库四文件，022 及 023 D 三副本均可启动	../acceptance/023/restart.md
+IT486.289.L	INT-089 D 过期非法状态重启 定位	023	completed	022 D 在线 404，但启动后改写 unknown 返回 200	../acceptance/023/restart.md
+IT486.289.R	INT-089 D 过期非法状态重启 复验	023	completed	023 D 保留原值且 404，两个合法对照 200	../acceptance/023/restart.md
+IT444.469.L	INT-069 023 B 受控错误撤下 定位	023	completed	沿用六项触发 503 的旧输入，校验新文案、旧卡和手动核验	../acceptance/023/pending.md
+IT444.469.R	INT-069 023 B 受控错误撤下 复验	023	completed	浏览器 26 项、源码 6 项均符合。实际服务分类另验	../acceptance/023/pending.md
+IT445.192.L	INT-092 启动读拒绝 定位	023	completed	B 人工注入原导航失败造成两次无报告	../acceptance/023/waits.md
+IT445.192.R	INT-092 启动读拒绝 复验	023	completed	新脚本 2 次保留首次失败且非零退出，原始首败仍待定位	../acceptance/023/waits.md
+IT486.193.L	INT-093 启动读拒绝 定位	023	completed	D 人工注入原导航失败造成两次无报告	../acceptance/023/waits.md
+IT486.193.R	INT-093 启动读拒绝 复验	023	completed	新脚本 2 次均保留首错，原超时仍待定位	../acceptance/023/waits.md
+IT119.25.L	INT-096 错配服务矩阵 定位	023	completed	传 022 路径时首版仍按公开 023 矩阵判定	../acceptance/023/receipt.md
+IT119.25.R	INT-096 错配服务矩阵 复验	023	completed	新入口实测拒绝错误提交，正确 023 与原件一致，7 项测试通过	../acceptance/023/receipt.md
+IT119.27.L	INT-098 重启后批次身份 定位	023	completed	原观察不检查返回成员顺序及标识，存在漏判可能	../acceptance/023/restart.md
+IT119.27.R	INT-098 重启后批次身份 复验	023	completed	真实 022、023 两轮独立重放，顺序身份均符，保留 022 非法改写，3 项反例测试通过	../acceptance/023/restart.md
+IT485.591.L	INT-091 待核验旧连接 定位	023	completed	对照 022 发现未核验自动拨号且人工核验后标记残留	../acceptance/023/import.md
+IT485.591.R	INT-091 待核验旧连接 复验	023	completed	023 D 阻止登录和 E00 自动连接，保存密码人工验证后清除，重启核对通过	../acceptance/023/import.md
+IT485.594.L	INT-094 操作证明失配 定位	023	completed	旧扩展证明缺操作号或失配时没有专用核验提示	../acceptance/023/import.md
+IT485.594.R	INT-094 操作证明失配 复验	023	completed	023 D 三条原输入及缺修订均符合，手动核验没有转移授权	../acceptance/023/import.md
+IT486.295.L	INT-095 同窗连接次数耗尽 定位	023	completed	原窗口 4/4，023 D 同窗第五次等待仍超时，检查点已清零	../acceptance/023/import.md
+IT486.295.R	INT-095 同窗连接次数耗尽 复验	023	completed	保留第 4 次及建档移出时间窗两种对照，均通过，旧输入退出 1	../acceptance/023/import.md
+IT222.264.L	INT-064 触摸确认与恢复顺序 定位	023	pending	023 B 112、113 与 D 118、117 后独立核验均为 0213。010 缺报机制有反例，首因未知	../acceptance/023/sort-failure-origin.md
+IT222.264.R	INT-064 触摸确认与恢复顺序 复验	023	completed	B 111→112、113，D 116→117、118，均为 0213，两个目标及独立复核一致	../acceptance/023/order.md
+IT119.26.L	INT-097 404 场景与订阅清退 定位	023	completed	旧核对器会接受审批和提问同标题的对方输出，只检查未订阅原目标	../acceptance/023/pending-bound.md
+IT119.26.R	INT-097 404 场景与订阅清退 复验	023	completed	独立成品 10/10，双向换日志均被拒，四条 404 均明确收到空订阅	../acceptance/023/pending-bound.md
+IT473.03.L	INT-049 原排序冲突五秒已读 定位	023	pending	同一 Web 的 Python 和 D 各 4 个输入均未重现首败，历史五秒超时缺同刻证据	../acceptance/023/order-seen.md
+IT473.03.R	INT-049 原排序冲突五秒已读 复验	023	completed	暂扣真实 409 时两次核明可见性，冲突前后浏览器已读均为零，正常保存仅一次	../acceptance/023/order-seen.md
+IT486.395.L	INT-095 新拒绝和连接额度对照 定位	023	completed	2da325d3 增加限额拒绝、保留余量及 H075 清除检查，非产品变更	../acceptance/023/import-delta.md
+IT486.395.R	INT-095 新拒绝和连接额度对照 复验	023	completed	同一 023 D 三项均通过，第 5 次无新增认证，保留旧脚本超时	../acceptance/023/import-delta.md
+IT473.04.L	INT-049 诊断首错负例 定位	023	completed	遮挡已发生的单次调试计数，保留真实服务和 5 秒等待	../acceptance/023/seen-delta.md
+IT473.04.R	INT-049 诊断首错负例 复验	023	completed	新诊断按期报超时，执行及内层退出 1。旧原件未被覆盖，非产品复现	../acceptance/023/seen-delta.md
+IT445.260.L	INT-060 原 10 秒中断 定位	023	completed	Firefox 两次均出现 200 头后正文截断和 WSS 断开	../acceptance/023/quota.md
+IT445.260.R	INT-060 原 10 秒中断 复验	023	completed	两视口均在原期内只有一次，断线观察分别间隔 38094、38333 毫秒	../acceptance/023/quota.md
+IT445.360.L	INT-060 同一读取内重发 定位	023	completed	两层计时不同，业务发起与实际 HTTP 分列	../acceptance/023/quota-body.md
+IT445.360.R	INT-060 同一读取内重发 复验	023	completed	同连接两次为 530、517 毫秒，服务 2 原生 1，口径待确认	../acceptance/023/quota-body.md
+IT119.28.L	额度请求的文档边界 定位	023	completed	首版对整段轨迹及刷新前计数做等值比较，拒绝额外第三次读取	../acceptance/023/quota.md
+IT119.28.R	额度请求的文档边界 复验	023	completed	独立复核文档和 WSS 顺序，保留三次读取和原超时状态	../acceptance/023/quota.md
+IT486.099.L	INT-099 H065 可见数量 定位	023	completed	原交接给两端不同的模型满页数据。Rust 按过滤前条数截断	../acceptance/023/service-delta.md
+IT486.099.R	INT-099 H065 可见数量 复验	023	completed	同输入前 500 行含 0 或 499 可见时 D 分别提前 409。500 个可见仍有后页时两端均拒绝	../acceptance/023/service-delta.md
+IT486.199.L	INT-099 H097 会话模型续页 定位	023	completed	与创建入口一样使用原始行数，授权归档会话可重现	../acceptance/023/service-delta.md
+IT486.199.R	INT-099 H097 会话模型续页 复验	023	completed	0、499 可见两条 D 仍拒绝，500 可见应拒绝的对照符合，保留差异退出 1	../acceptance/023/service-delta.md
+IT486.178.L	INT-078 重复路由清退 定位	023	completed	018 首败为 Python 浏览器回调，Rust 未运行。单 GET 可重现同一类重复处理，首败请求仍不唯一	../acceptance/023/input.md
+IT486.178.R	INT-078 重复路由清退 复验	023	completed	原脚本与精确地址私有副本各 2/2，四个时序对照单列，不关闭旧问题	../acceptance/023/input.md
+IT445.460.L	INT-060 按业务起点计时 定位	023	completed	保留两次原 10 秒超时和单截断 530、517 毫秒	../acceptance/023/quota-rule.md
+IT445.460.R	INT-060 按业务起点计时 复验	023	completed	同代次断线后首发到新读 38094、38333 毫秒，新文档另计	../acceptance/023/quota-rule.md
+IT445.560.L	INT-060 Firefox 两次连续截断 定位	023	completed	同一文档连续截断两次时桌面第三次派发距首发 1330 毫秒	../acceptance/023/quota-rule.md
+IT445.560.R	INT-060 Firefox 两次连续截断 复验	023	completed	触摸 1303 毫秒，两视口服务各 3 次、原生 1 次，业务判定退出 1	../acceptance/023/quota-rule.md
+IT445.660.L	INT-060 新版持续首部前失败 定位	023	completed	同一业务调用最多 2 次，实际派发 6 次	../acceptance/023/quota-retry.md
+IT445.660.R	INT-060 新版持续首部前失败 复验	023	completed	单次重试、取消、29,999 和 30,000 毫秒对照，首部持续失败超限	../acceptance/023/quota-retry.md
+IT445.661.L	INT-060 新版持续正文中断 定位	023	completed	200 后持续中断，第三次在 1050 毫秒，12 秒内共 6 次	../acceptance/023/quota-retry.md
+IT445.661.R	INT-060 新版持续正文中断 复验	023	completed	触发同类浏览器反例，撤权、换号或断线后迟到成功和失败均核对	../acceptance/023/quota-retry.md
+IT445.760.L	INT-060 原版持续首部前失败 定位	022	completed	A 原版 HTTP 可取消请求在 12 秒内重复退避	../acceptance/022/quota-original.md
+IT445.760.R	INT-060 原版持续首部前失败 复验	022	completed	首个业务实际 6 次 H064，原起点满 30 秒后新读单计	../acceptance/022/quota-original.md
+IT445.761.L	INT-060 原版持续正文中断 定位	022	completed	原版 200 头后持续正文异常也多次重试	../acceptance/022/quota-original.md
+IT445.761.R	INT-060 原版持续正文中断 复验	022	completed	原版 6 次，单次失败重试成功对照 2 次	../acceptance/022/quota-original.md
+IT445.762.L	INT-060 原版退避期间断线 定位	022	completed	在途断线重置原起点，200 毫秒取消	../acceptance/022/quota-original.md
+IT445.762.R	INT-060 原版退避期间断线 复验	022	completed	349 毫秒可新读，无在途时断线的对照保留原起点	../acceptance/022/quota-original.md
+IT445.763.L	INT-060 原版在途取消边界 定位	022	completed	H064 正文取消后在 29999 毫秒处已提前重读	../acceptance/022/quota-original.md
+IT445.763.R	INT-060 原版在途取消边界 复验	022	completed	同起点满 30000 毫秒新读后旧 H064、H070 迟到成功或失败均未污染	../acceptance/022/quota-original.md
+IT445.764.L	INT-060 原版页面断线后新读 定位	022	completed	Chromium 旧输入关流后第二 GET 距首发 420 毫秒	../acceptance/022/quota-original.md
+IT445.764.R	INT-060 原版页面断线后新读 复验	022	completed	独立跟踪 AbortSignal 后同页相隔 406 毫秒，在新连接建立前已重发	../acceptance/022/quota-original.md
+IT445.860.L	INT-060 B 额度并发和缓存 定位	023	completed	两个设备冷并发 H064 只读一次原生，顺序再读命中	../acceptance/023/quota-service.md
+IT445.860.R	INT-060 B 额度并发和缓存 复验	023	completed	首次发起加 30.1 秒仍复用，双响应完成后加 30.1 秒读新值，换号隔离	../acceptance/023/quota-service.md
+IT486.860.L	INT-060 D 额度并发和缓存 定位	023	completed	同代次双设备并发、顺序复用相同额度	../acceptance/023/quota-service.md
+IT486.860.R	INT-060 D 额度并发和缓存 复验	023	completed	原生计数 1，响应后加 30.1 秒为 2，换代后为 3，原生拒绝另验	../acceptance/023/quota-service.md
+IT444.100.L	INT-100 B 禁用在途额度 定位	023	completed	Web 用户禁用期间 H064 在途返回 503	../acceptance/023/quota-service.md
+IT444.100.R	INT-100 B 禁用在途额度 复验	023	completed	冷启动独立复验 503 TARGET_READ_UNAVAILABLE，后续读取为 401，按决定失败	../acceptance/023/quota-service.md
+IT485.100.L	INT-100 D 禁用在途额度 定位	023	completed	Web 用户禁用期间 H064 在途返回 409	../acceptance/023/quota-service.md
+IT485.100.R	INT-100 D 禁用在途额度 复验	023	completed	冷启动独立复验 409 STALE_SCOPE，后续读取为 401，按决定失败	../acceptance/023/quota-service.md
+IT444.101.L	INT-100 原版清退与重复通知 定位	022	completed	401 撤下旧额度，409 和 503 保留旧值	../acceptance/022/quota-disabled.md
+IT444.101.R	INT-100 原版清退与重复通知 复验	022	completed	5 条源码对照与 3 场 Chromium 均已核对，旧代次不回填	../acceptance/022/quota-disabled.md
+IT444.102.L	INT-100 新版额度详情与登录界面 定位	023	completed	复用 A 的相同输入，受控 401 先撤下再核验	../acceptance/023/quota-panel.md
+IT444.102.R	INT-100 新版额度详情与登录界面 复验	023	completed	Chromium 3 场均只核验一次，两个非身份错误保留旧值并标旧	../acceptance/023/quota-panel.md
+IT444.103.L	INT-100 新版缓存撤下与旧响应 定位	023	completed	分开当前身份 401、409、503 和已撤下身份的 200、401	../acceptance/023/quota-disabled.md
+IT444.103.R	INT-100 新版缓存撤下与旧响应 复验	023	completed	5 场均核对业务、H064、H070 和缓存，旧响应未触发额外核验	../acceptance/023/quota-disabled.md
+IT444.104.L	INT-100 新版双 401 清理计数 定位	023	completed	首轮错误假定清理仅一次，未区分解绑与发布匿名身份	../acceptance/023/quota-disabled.md
+IT444.104.R	INT-100 新版双 401 清理计数 复验	023	completed	分时记录两次清理，另一份旧 401 未增加核验	../acceptance/023/quota-disabled.md
+IT444.105.L	INT-100 新版重复过期通知计数 定位	023	completed	首轮同一错误断言中断，不能据此判断重复核验	../acceptance/023/quota-disabled.md
+IT444.105.R	INT-100 新版重复过期通知计数 复验	023	completed	额外事件到达时未再清理，最终一次 H027、一次工作台释放	../acceptance/023/quota-disabled.md
+IT444.106.L	INT-100 新版换号后旧 401 定位	023	completed	首轮已观察新账号值，清理次数误判使后续请求与通知计数断言未执行	../acceptance/023/quota-disabled.md
+IT444.106.R	INT-100 新版换号后旧 401 复验	023	completed	独立复验新账号 400 毫秒建立，500 毫秒旧响应到达未误清	../acceptance/023/quota-disabled.md
+IT444.107.L	INT-100 B 仅换代与在途断流 定位	023	completed	登录身份仍有效，仅主动换代或断开原生传输	../acceptance/023/quota-scope.md
+IT444.107.R	INT-100 B 仅换代与在途断流 复验	023	completed	两种情况均 503，未错报 401，无额度字段，主动换代后新读有效	../acceptance/023/quota-scope.md
+IT485.107.L	INT-100 D 仅换代与在途断流 定位	023	completed	登录身份仍有效，仅主动换代或断开原生传输	../acceptance/023/quota-scope.md
+IT485.107.R	INT-100 D 仅换代与在途断流 复验	023	completed	两种情况均 409，未错报 401，无额度字段，主动换代后新读有效	../acceptance/023/quota-scope.md
+IT485.108.L	INT-100 回环启动受限 定位	023	completed	首次 bwrap 未建立回环，B、D 的产品输入均未执行	../acceptance/023/quota-scope.md
+IT485.108.R	INT-100 回环启动受限 复验	023	completed	独立网络隔离重跑，两个成品四个输入均取得完整回执	../acceptance/023/quota-scope.md
+IT445.101.L	INT-101 计时判定与多时钟冲突 定位	023	completed	旧驱动只判第三次，12 秒与 30 秒组合和归档不同，改单一时钟也能掩盖超限	../acceptance/023/quota-rule.md
+IT445.101.R	INT-101 计时判定与多时钟冲突 复验	023	completed	共用判定验证按期新业务、可选重试和三种时钟冲突，原件及新增输入均为失败	../acceptance/023/quota-rule.md
+IT445.103.L	INT-103 同地址 H070 归属 定位	023	completed	原先仅按地址选首条，无法对应此次额度核验	../acceptance/023/quota-rule.md
+IT445.103.R	INT-103 同地址 H070 归属 复验	023	completed	两视口加入同址先到回执，暂停真正后续回包时仍无额度，放行后显示 88%	../acceptance/023/quota-rule.md
+IT444.202.L	INT-102 Python 拒绝响应内容 定位	023	completed	旧检查只排除部分额度字段，转义或在描述中夹带内容会漏检	../acceptance/023/quota-error.md
+IT444.202.R	INT-102 Python 拒绝响应内容 复验	023	completed	B 三份拒绝均符合本批三字段、描述和编号规则，在途仍为 503	../acceptance/023/quota-error.md
+IT485.202.L	INT-102 Rust 拒绝响应内容 定位	023	completed	Rust 同样需要独立核对原生回包已有额度、标记和响应外形	../acceptance/023/quota-error.md
+IT485.202.R	INT-102 Rust 拒绝响应内容 复验	023	completed	D 三份拒绝均通过严格检查，超集及嵌套、重复键等反例被拒，在途仍为 409	../acceptance/023/quota-error.md
+IT444.109.L	INT-100 B 仅撤目标所有者权限 定位	023	completed	只改合成目标授权，Web 身份和工作区不变	../acceptance/023/quota-access.md
+IT444.109.R	INT-100 B 仅撤目标所有者权限 复验	023	completed	在途与后续 H064 均 404，后续不增加原生读取	../acceptance/023/quota-access.md
+IT485.109.L	INT-100 D 仅撤目标所有者权限 定位	023	completed	只改合成目标授权，Web 身份和工作区不变	../acceptance/023/quota-access.md
+IT485.109.R	INT-100 D 仅撤目标所有者权限 复验	023	completed	在途与后续 H064 均 404，后续不增加原生读取	../acceptance/023/quota-access.md
+IT444.110.L	INT-100 B 同代次原生读取超时 定位	023	completed	扣住原生回包，服务实际等待 20060 毫秒	../acceptance/023/quota-access.md
+IT444.110.R	INT-100 B 同代次原生读取超时 复验	023	completed	返回 503，登录仍有效，迟到后原代次新读取得新值	../acceptance/023/quota-access.md
+IT485.110.L	INT-100 D 同代次原生读取超时 定位	023	completed	扣住原生回包，服务实际等待 20015 毫秒	../acceptance/023/quota-access.md
+IT485.110.R	INT-100 D 同代次原生读取超时 复验	023	completed	返回 503，登录仍有效，迟到后原代次新读取得新值	../acceptance/023/quota-access.md
+IT429.06.L	INT-060 A 触摸正文截断后 H086 定位	019	pending	原始第 96 号 H086 缺终态，整页统计与 API 范围不同。多 1 次失败不能归给该请求	../acceptance/023/navigation-counts.md
+IT429.06.R	INT-060 A 触摸正文截断后 H086 复验	019	completed	两轮新控制读取成功，二次导航均失败，保留旧缺失终态	../acceptance/023/quota-control-touch.md
+IT501.104.L	INT-104 同修订提交被拒后失去提示 定位	023	completed	自动 H006 开始时过早撤掉本次拒绝，已有错误又出现。无旧值对照也失去拒绝提示	../acceptance/023/fe13-review.md
+IT501.104.R	INT-104 同修订提交被拒后失去提示 复验	023	pending	待前端新候选核对轮询开始、结束和换版，以及无缓存对照	../acceptance/023/fe13-review.md

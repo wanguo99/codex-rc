@@ -16,7 +16,6 @@ class PlanReleaseApiTests(CatalogFixture):
     async def asyncSetUp(self):
         self.config = config_read(True)
         self.native = dict(metadata(), ephemeral=False, path=f"{HOME}/sessions/thread.jsonl")
-        self.readers = []
         self.releases = []
         self.answers = {}
         self.error = None
@@ -24,12 +23,6 @@ class PlanReleaseApiTests(CatalogFixture):
         self.hold = None
         self.allow_resume = False
         original = FakeWire.send
-
-        def reader(primary):
-            wire = FakeWire("readonly")
-            wire.account_id, wire.account_type = primary.account_id, primary.account_type
-            self.readers.append(wire)
-            return wire
 
         async def send(wire, raw):
             msg = json.loads(raw)
@@ -60,8 +53,7 @@ class PlanReleaseApiTests(CatalogFixture):
             wire.calls.append((method, params))
             await wire.q.put(json.dumps({"id": msg["id"], "result": result}))
 
-        self.enterContext(patch.object(FakeWire, "send", send))
-        self.enterContext(patch.object(FakeWire, "history_transport", reader, create=True))
+        self.readers = self.use_history_channel(send)
         await super().asyncSetUp()
         self.target = self.ids[0]
         self.manager = self.runtime.active[self.target].manager

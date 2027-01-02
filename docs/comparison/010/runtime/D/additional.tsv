@@ -1,0 +1,5 @@
+来源	行号	场景	内核	设备	结果
+prompt-replay.jsonl	5	clients	chromium	desktop	通过
+prompt-replay.jsonl	6	clients	chromium	touch	通过
+prompt-replay.jsonl	7	prompt-server	chromium	desktop	通过
+prompt-replay.jsonl	8	prompt-server	chromium	touch	通过

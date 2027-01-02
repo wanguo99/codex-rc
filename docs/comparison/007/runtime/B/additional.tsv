@@ -1,0 +1,7 @@
+来源	行号	场景	内核	设备	结果
+availability-repeat.jsonl	1	availability-forbidden	firefox	desktop	通过
+availability-repeat.jsonl	2	clients	firefox	desktop	通过
+blank-repeat-c.jsonl	1	blank-rendered	chromium	desktop	通过
+blank-repeat-c.jsonl	2	clients	chromium	desktop	通过
+blank-repeat-w.jsonl	3	blank-immediate	webkit	touch	通过
+blank-repeat-w.jsonl	4	clients	webkit	touch	通过

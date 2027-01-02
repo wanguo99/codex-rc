@@ -1,0 +1,69 @@
+{
+  "baseline": "91a7096a5f8d24a3277621ad53b84c1f2bfaa533",
+  "binarySha256": "3ef1ce958137c1492cab38673c6a92a5e791241c751719f207bb96a8359b9029",
+  "commit": "e1f4650e88d3329a648770afbcdfcc199861134f",
+  "dirty": false,
+  "exit": 2,
+  "frontendFiles": 221,
+  "frontendSha256": "0187dac47ce44838d9384d9b130c2b4a660239892ee9c6d21df064e8eefe20bd",
+  "image": "sha256:73d4dbfbeb93e5ddac3dfc0d0e3eebb5c961f9a1c02000da265c019569884b42",
+  "inputs": "6c0281b519f8b180bc4d378d150112270cd2b9168157524b6a4cc5b780d8fddc",
+  "locks": {
+    "frontend/package-lock.json": "4ef7392044e768613e687427022c658b3706a6d12358720e3fc9c1341c38a42d",
+    "frontend/package.json": "4395dc25c0edd2fbe10cf6a4ef7c23400f8c8225bab0273c14b8376d2c6d7f83",
+    "requirements-dev.txt": "ab2d18234d55b73caec08aafe1070ee19ccbb18b66a6c534e2f829a356064439",
+    "requirements-package-probe.txt": "6563a4c9072388d280deea48cd2762b9a0ad4e1c8d5e4b3667c635aee8d05d7c",
+    "requirements-test.txt": "2a621d1129c098a051f7eb558af7fe4cbda7d0dd7fb0ccab6d39067f9eceaa19",
+    "requirements.lock": "ffcef309b365a3502fe9c91bd72bb2128ee026e2ea08caf4a211d6bc5e8f87ea"
+  },
+  "log": "b6bf1ad0191dac2c7eaea279ed33905a2a0606faef5f35de01e053bd88d35d99",
+  "matchesGroup": "A",
+  "matrix": "885c89fee5e7455da4dad41d611eb751",
+  "package": "not-produced",
+  "profile": "config-origin-backend-origin-frontend",
+  "run": "20261231T071421Z-e4f76d4df5b14f0ebdf0fb793aaeb28a",
+  "snapshot": "a5cd98de2bfe793c0276ae662d8a999b92d137e913f2679ec17640f04be75abe",
+  "sourceArchive": {
+    "entries": 1159,
+    "sha256": "ea2fdd70b18d5247415a98bde479df5180d390acba89e2371a8a3cbdffaf200b"
+  },
+  "sources": {
+    "backend": {
+      "commit": "e1f4650e88d3329a648770afbcdfcc199861134f",
+      "digest": "5127b7461f9ba8066b51861c5467e16856b776e4be9a6646cde1325035b5b01a",
+      "path": "backend"
+    },
+    "frontend": {
+      "commit": "e1f4650e88d3329a648770afbcdfcc199861134f",
+      "digest": "01a584c92d0b2b8af76918bff69c8f29e2e4036daafefa57e13be9a2e316584a",
+      "path": "frontend"
+    }
+  },
+  "suites": {
+    "backend": {
+      "status": "not-run"
+    },
+    "contract": {
+      "receipt": "40863474c5cffe3ea02e54b1c66cd3c0c6f2c2f06366238256dc42d3caa61e93",
+      "seconds": 16.861,
+      "status": "verified"
+    },
+    "framework": {
+      "receipt": "34d4f56bab7a1d4ca0278a1738cd6e17f4a415243dc308444c74ccad6e79feea",
+      "seconds": 17.469,
+      "status": "verified"
+    },
+    "frontend": {
+      "error": "IncompleteAudit",
+      "exit": 2,
+      "receipt": "1fd5c25bc9674ebe25837a8c37657b2575f52fe2e15d1dec15ee4279e62d24f5",
+      "seconds": 18.171,
+      "status": "incomplete"
+    },
+    "integration": {
+      "receipt": "af437de6afbf5f4959e8cf28dccd5d748e3ce5e69ddaeb56c042d59fdd13ed17",
+      "seconds": 36.123,
+      "status": "verified"
+    }
+  }
+}

@@ -1,0 +1,350 @@
+{
+  "assessor": "62542c670344e73fd408415d6ecae4b9101e965a376989df328a7cfad3577feb",
+  "issue": "INT-078",
+  "paired": {
+    "combined": {
+      "observations": [
+        [
+          "H020",
+          "python",
+          "checked",
+          200
+        ],
+        [
+          "H020",
+          "rust",
+          "checked",
+          200
+        ],
+        [
+          "H022",
+          "python",
+          "checked",
+          200
+        ],
+        [
+          "H022",
+          "rust",
+          "checked",
+          200
+        ],
+        [
+          "H027",
+          "python",
+          "checked",
+          200
+        ],
+        [
+          "H027",
+          "python",
+          "rejected",
+          401
+        ],
+        [
+          "H027",
+          "rust",
+          "checked",
+          200
+        ],
+        [
+          "H027",
+          "rust",
+          "rejected",
+          401
+        ],
+        [
+          "H030",
+          "python",
+          "checked",
+          201
+        ],
+        [
+          "H030",
+          "rust",
+          "checked",
+          201
+        ],
+        [
+          "H105",
+          "python",
+          "checked",
+          200
+        ],
+        [
+          "H105",
+          "rust",
+          "checked",
+          200
+        ]
+      ],
+      "plan": {
+        "batch": "6a8307a74bd44900a0c20c5c0cc4cd73",
+        "binary": "45e3be39e18e32a78596e116a0c13d712f980873ac41f32745027d045c4afe7a",
+        "inventory": "8e1e7347c34440738a87baf6ce4a6781f71cebd7",
+        "matrixSource": [
+          "974c4124ac2323c34d4ed911951d79fe4f0e5a2d",
+          "964504b387198efb5afef52341ca5fa4bc0f709d",
+          "69c8981d50c627d0d7aba679252d4ff8a61670f15e79379d2c1382b8c766995c"
+        ],
+        "pair": "D",
+        "pins": {
+          "feature/rust-rc-backend": "974c4124ac2323c34d4ed911951d79fe4f0e5a2d",
+          "feature/rust-rc-frontend": "964504b387198efb5afef52341ca5fa4bc0f709d",
+          "feature/rust-rc-integration": "060e72cb38bbb6e3a3b11fc85232520a5e40fc7e",
+          "main": "69cb0b49e2230e78218e8c73926cf8b380e8880d"
+        },
+        "run": "20261231T180627Z-b24cbcfe1c244df58342c581cd432f1e",
+        "runner": "d1d50d6065a21b0b23b11753cdd482614d3a50180d5f2d1e0b4aa9e4eb207ddb",
+        "suites": [
+          "input_browser"
+        ],
+        "tool": "1c891f1731e803e0a5b4e77cf7e821f8b432ca0bef2282ebb801c559a4b165ae",
+        "web": "1cefe8f696fd037756d8cfe26f8fc033aff91a00c662a621011dc5cabbd7dd92"
+      },
+      "receipt": "985e8adcf2cf6c80d6c0f3cfbd3dc064720df45a4ba59f6b6da0448365397987",
+      "script": "f1b7a48e4a53221591afc4b382740e3d7e1bef30ae5512dede5422f073d0b232",
+      "service": {
+        "Python": "passed",
+        "Rust": "passed",
+        "events": {
+          "Python": [],
+          "Rust": []
+        }
+      },
+      "suite": {
+        "capture": "0380641db33c83ee54b86590e5bfd712a1e5ecd04d128b749d2edaa89c156250",
+        "exit": 0,
+        "log": "aa5dbc8dbc5a3935e0a88467606d0becee672d1731ae61ce61072039a1d30027",
+        "samples": 12,
+        "seconds": 29.8
+      }
+    },
+    "held": {
+      "observations": [
+        [
+          "H020",
+          "python",
+          "checked",
+          200
+        ],
+        [
+          "H020",
+          "rust",
+          "checked",
+          200
+        ],
+        [
+          "H022",
+          "python",
+          "checked",
+          200
+        ],
+        [
+          "H022",
+          "rust",
+          "checked",
+          200
+        ],
+        [
+          "H027",
+          "python",
+          "checked",
+          200
+        ],
+        [
+          "H027",
+          "python",
+          "rejected",
+          401
+        ],
+        [
+          "H027",
+          "rust",
+          "checked",
+          200
+        ],
+        [
+          "H027",
+          "rust",
+          "rejected",
+          401
+        ],
+        [
+          "H030",
+          "python",
+          "checked",
+          201
+        ],
+        [
+          "H030",
+          "rust",
+          "checked",
+          201
+        ],
+        [
+          "H105",
+          "python",
+          "checked",
+          200
+        ],
+        [
+          "H105",
+          "rust",
+          "checked",
+          200
+        ]
+      ],
+      "plan": {
+        "batch": "6a8307a74bd44900a0c20c5c0cc4cd73",
+        "binary": "45e3be39e18e32a78596e116a0c13d712f980873ac41f32745027d045c4afe7a",
+        "inventory": "8e1e7347c34440738a87baf6ce4a6781f71cebd7",
+        "matrixSource": [
+          "974c4124ac2323c34d4ed911951d79fe4f0e5a2d",
+          "964504b387198efb5afef52341ca5fa4bc0f709d",
+          "69c8981d50c627d0d7aba679252d4ff8a61670f15e79379d2c1382b8c766995c"
+        ],
+        "pair": "D",
+        "pins": {
+          "feature/rust-rc-backend": "974c4124ac2323c34d4ed911951d79fe4f0e5a2d",
+          "feature/rust-rc-frontend": "964504b387198efb5afef52341ca5fa4bc0f709d",
+          "feature/rust-rc-integration": "060e72cb38bbb6e3a3b11fc85232520a5e40fc7e",
+          "main": "69cb0b49e2230e78218e8c73926cf8b380e8880d"
+        },
+        "run": "20261231T180627Z-b24cbcfe1c244df58342c581cd432f1e",
+        "runner": "d1d50d6065a21b0b23b11753cdd482614d3a50180d5f2d1e0b4aa9e4eb207ddb",
+        "suites": [
+          "input_browser"
+        ],
+        "tool": "1c891f1731e803e0a5b4e77cf7e821f8b432ca0bef2282ebb801c559a4b165ae",
+        "web": "1cefe8f696fd037756d8cfe26f8fc033aff91a00c662a621011dc5cabbd7dd92"
+      },
+      "receipt": "9ecb4e2095fab7b1f3a90359d755463f9b8936243ed569b668eaba22a74f6548",
+      "script": "3650f9768f1b02087c424684349bb88d66bd24c4bf76c790dba79119fc26b6b2",
+      "service": {
+        "Python": "passed",
+        "Rust": "passed",
+        "events": {
+          "Python": [
+            "prefix",
+            "delayed",
+            "H086-installed",
+            "H067-held",
+            "H086-entered",
+            "H086-returned",
+            "H086-expiring",
+            "H086-expired",
+            "H067-continue",
+            "H086-200",
+            "H067-continued",
+            "H101-installed",
+            "H067-200"
+          ],
+          "Rust": [
+            "prefix",
+            "delayed",
+            "H086-installed",
+            "H067-held",
+            "H086-entered",
+            "H086-returned",
+            "H086-expiring",
+            "H086-expired",
+            "H067-continue",
+            "H086-200",
+            "H067-continued",
+            "H101-installed",
+            "H067-200"
+          ]
+        }
+      },
+      "suite": {
+        "capture": "0380641db33c83ee54b86590e5bfd712a1e5ecd04d128b749d2edaa89c156250",
+        "exit": 0,
+        "log": "1f70b91cf65e00a6a9883b0e743b7840ee121e1844dad6fa2081bbc2dfe663c6",
+        "samples": 12,
+        "seconds": 29.9
+      }
+    }
+  },
+  "prior": "90d88a8d39894cfead476c62e4c39f6c03ad4785d510bb99f8496c04270af0fe",
+  "privateHistoryChecked": true,
+  "pythonOnly": {
+    "observed": {
+      "exact": {
+        "Python": "passed",
+        "Rust": "not-run",
+        "events": {
+          "Python": [
+            "prefix",
+            "delayed",
+            "H086-installed",
+            "H067-held",
+            "H086-entered",
+            "H086-returned",
+            "H086-expiring",
+            "H086-expired",
+            "H067-continue",
+            "H086-200",
+            "H067-continued",
+            "H101-installed",
+            "H067-200"
+          ]
+        }
+      },
+      "predicate": {
+        "Python": "failed",
+        "Rust": "not-run",
+        "column": 30,
+        "events": [
+          "prefix",
+          "delayed",
+          "H086-installed",
+          "H067-held",
+          "H086-entered",
+          "H086-returned",
+          "H086-expiring",
+          "H086-expired",
+          "H067-continue",
+          "H086-200",
+          "H067-already-handled"
+        ],
+        "line": 57
+      }
+    },
+    "source": {
+      "attempt": "c1d6ce04ecd946de850ab45d59bead12",
+      "batch": "6a8307a74bd44900a0c20c5c0cc4cd73",
+      "cases": {
+        "exact": {
+          "exit": 0,
+          "log": "bdd940467cc8c1fe1ebf818101f3171180e833864dc71251581093fd69cad998",
+          "script": "26ecc1fa2f244f9663aa84eccb8beee0291f6b7b1a22a55eb656a2c465714075",
+          "state": "finished"
+        },
+        "predicate": {
+          "exit": 1,
+          "log": "64d40fa1e8a50e360b4a072c23e25c10a2097ac6f0268b933ac634e480b961bf",
+          "script": "58ddef2ab9f1865dfb233c13d33f286d4ee0e3935b95a9cff947220ef20a44dd",
+          "state": "failed"
+        }
+      },
+      "core": "4ef8330594818d8f464de939e32bca62b758099e0d0e94a56095406da963f7f1",
+      "fixture": "e1d24da90c05dd33589d5ca12efa6cbfa8ef687dd1bd93676e3ecd06a04b81e4",
+      "lock": "b3a3a66c6fb7ebc66e94da8c53206f93501e657d2579002ac05a1eaf503488e7",
+      "original": "5b7e49b208abd73666a34fb0bf89337f0a8e20ba82f462468984c07ef2d15162",
+      "pins": {
+        "feature/rust-rc-backend": "974c4124ac2323c34d4ed911951d79fe4f0e5a2d",
+        "feature/rust-rc-frontend": "964504b387198efb5afef52341ca5fa4bc0f709d",
+        "feature/rust-rc-integration": "060e72cb38bbb6e3a3b11fc85232520a5e40fc7e",
+        "main": "69cb0b49e2230e78218e8c73926cf8b380e8880d"
+      },
+      "run": "20261231T180627Z-b24cbcfe1c244df58342c581cd432f1e",
+      "tools": {
+        "asset_origin.py": "027f6acf0f4a182738041cadf81529593dc9383b0bada1729c60b362e209eac9",
+        "browser_shutdown.py": "fd5fdcdf9389700d6ca63605a2d3acb701f0db0279c2f6b5effb7975bda810ae",
+        "input_route_origin.mjs": "a5847ffa8d75b0a8cb89d3c32f87fc2f5b541ac191c31477c9bb9898aa5adb1d",
+        "input_route_origin.py": "a491a66b633bc36978109507d6a51a207e321765d1992a341674efaf7585d963"
+      },
+      "web": "1cefe8f696fd037756d8cfe26f8fc033aff91a00c662a621011dc5cabbd7dd92"
+    }
+  }
+}

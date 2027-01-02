@@ -1,0 +1,8 @@
+gateway|yunhaoli24/codex-gateway|fa1cd2b66c8f7e55a93a5bfac9b7beeb6de5c6c2|Codex Gateway|多主机 SSH、共享后台、实时工作台、通知与终端
+codex|openai/codex|cc8ab2ea5654c15673ca3095fee461c88429a0c3|OpenAI Codex CLI 0.180.0|App Server、终端交互和共享 daemon 的版本基准
+sj|sjtrny/codex-web|060250d2559e1b0ba11de3be72bbd838829b4eb1|Codex Web · sjtrny|共享会话、按需历史、阅读与静态资源
+queue|DrA1ex/codex-web|3d8ee3ea3b4a8ec539bc50ce0cf86ff4b5aab68c|Codex Web · DrA1ex|消息排队、运行状态、额度与模拟回归
+monitor|Dimillian/CodexMonitor|dd61b9abd37de5ded86e82b9fe8a83fd49d46fa5|CodexMonitor|Rust 和桌面客户端的工作区、跨进程事件与交互状态
+files|filebrowser/filebrowser|833d908884d5c801f30f5c098d7977177eb3a36b|File Browser|用户、目录范围、共享配置与文件操作的局部对照
+sync|syncthing/syncthing|738262989860d2d51c46edaff31aa700831704db|Syncthing|跨平台发布、运行诊断、升级与事件传递的工程对照
+restic|restic/restic|4ed79c0ab6c68dffb686b884f69b8ec9ade08b1e|restic|备份预演、验证与恢复的工程对照

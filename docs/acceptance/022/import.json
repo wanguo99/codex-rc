@@ -1,0 +1,1393 @@
+{
+  "batch": "2b450a0e0c374e45ac153ccc2fc7f278",
+  "pins": {
+    "feature/rust-rc-backend": "360fdc31871a7636568d6c8374f3cca6508ae89c",
+    "feature/rust-rc-frontend": "529256d7ae5b4dce1200e725f1a1b69c1feeed3e",
+    "feature/rust-rc-integration": "c796a9abaef1379198cc52ceaad19dde43af098d",
+    "main": "100b6b2e1348b8da89b2a4f709374295dc417a88"
+  },
+  "entry": "79401179493a6b4669ade4ee8b4d2fe48ea7fdc8bf1449c224bca4661a0faa06",
+  "diagnostic": "38bfc8df0fad6136a5ca0f5002b72d8a627753454e4433a5f639b7ac24df465a",
+  "contract": "ce0805bf2f6ba89e6bcda0fbbe00dcecfe3f4de3e4dba2529ac0ca0f35241876",
+  "originalFixture": "c8f6ea8521fe53b8cc838aab01df6dd9286c30d8d98a310a1222652008db27f7",
+  "originalVerifier": "e1fe3d9d670d28b22e20533894fd5078cba6d41506710bc37c06283aba549712",
+  "interrupted": [
+    {
+      "group": "D",
+      "case": "stale_operation",
+      "stage": "diagnosticPreparation",
+      "launched": false,
+      "plan": "6cda1f99cc394cdfba97f5f0b41a175a683654dc34e3a426b81e34e5d5155ede",
+      "record": "4bd325bfa98f9a46c41c3e7dd12fc073b739a4d1678e32d649ede7990beddd14",
+      "fixture": "48d47c2414b16bdc695e7f563266090750de044a9ae932b6f919fe8f5f88a31e"
+    }
+  ],
+  "contrasts": [
+    {
+      "attempt": "ccc99a6017254679b7dfb0ce1544ac9e",
+      "group": "D",
+      "run": "20261231T230847Z-af97b9b00ca2430fa7c27bc93eacb9fc",
+      "binary": "53a5644185d5a2ad0510bc3942c550903e88d7f114173ec658caf39ecdfa0228",
+      "web": "554523384ce16c733271dd1cc1dcc69c11b4d54dd31d692470aa91e26a233dcb",
+      "manifest": "79bdf6b454d0d0f45851b8b8ce739625796478fc0c130815847272ef96ac9266",
+      "record": "eefe7988608b708fb78860fecc5bebcb02e44e0631290de63968c3a876e5d27b",
+      "files": {
+        "service.json": "de0b658683ebdee06511db6031aefe4b0fa47d2447f3508eda0384d18846e659"
+      },
+      "selector": "6017b071a07aaef8640113b24bec91d06fe5e22d9d2e13a5a136ed36a0e3a6a3",
+      "case": "temporary_check",
+      "diagnostic": true,
+      "exit": 1,
+      "service": {
+        "cases": [],
+        "fixture": "520f8c3cb92cb671e401dff93d35f14eab3090ec06a378b257543c022b201c86",
+        "verifier": "67338549f5fb747ea03d112d84e121a3936ede2ea3221b61b18ffd0c87e6b655",
+        "statuses": [],
+        "output": "36159d4e011f7a492a88e6fb892475afa05fab16007d85047d160c9b7cad7ca6",
+        "failure": {
+          "point": "restartWorkspace",
+          "line": 288
+        },
+        "events": [
+          [
+            "checkpoint",
+            1,
+            1
+          ],
+          [
+            "startup",
+            0
+          ],
+          [
+            "login",
+            0,
+            0
+          ],
+          [
+            "workspace",
+            0,
+            0
+          ],
+          [
+            "status",
+            1,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            "checkpoint",
+            1,
+            1
+          ],
+          [
+            "temporary",
+            1,
+            1
+          ],
+          [
+            "checkpoint",
+            1,
+            1
+          ],
+          [
+            "beforeLegacy",
+            1,
+            1
+          ],
+          [
+            "legacyLogin",
+            2,
+            2
+          ],
+          [
+            "afterSaved",
+            1,
+            3,
+            3
+          ],
+          [
+            "legacyWorkspace",
+            3,
+            3
+          ],
+          [
+            "window",
+            4,
+            4,
+            1,
+            3,
+            3
+          ],
+          [
+            "timeout",
+            1,
+            0,
+            1,
+            0,
+            0
+          ]
+        ],
+        "exit": 1,
+        "seconds": 21.8,
+        "log": "3ecb1f86eea89139f90171f7ac2b87e4895d893571c2ca39aac15b009185e326"
+      },
+      "contrast": "window",
+      "first": "e923a1016c7e43038b6ee12eddb08a37",
+      "prior": "f18e9e35e32f4799b60d95f4e55964cf",
+      "entry": "eba813acb48a2a70fe15c0fffb90c034e8496b9eefd16f97802ddffc979c3936"
+    },
+    {
+      "attempt": "2097e5941c8d49d79eafa01f744a5218",
+      "group": "D",
+      "run": "20261231T230847Z-af97b9b00ca2430fa7c27bc93eacb9fc",
+      "binary": "53a5644185d5a2ad0510bc3942c550903e88d7f114173ec658caf39ecdfa0228",
+      "web": "554523384ce16c733271dd1cc1dcc69c11b4d54dd31d692470aa91e26a233dcb",
+      "manifest": "44140c8b39bc33b56d68094c8dad96757354e9e54d3090c723ac93ec9704202c",
+      "record": "6f90297fb5bbcd743e5abd91fd9d583003d9678cd0067a6ef2542bb8304504a0",
+      "files": {
+        "service.json": "48376f6ec80a4df9506c265a2aa170df6551163bd51075e5cf77d10e73a79f91"
+      },
+      "selector": "897a50ba36f296a31aab24c88833c7b4a31c6b68f60afe60e1cd51702b4d0a8d",
+      "case": "pending_check",
+      "diagnostic": true,
+      "exit": 1,
+      "service": {
+        "cases": [],
+        "fixture": "1ac6f3677f6ab57faf4224bcdc1b965ab46327bc7c448ece5a9cc501b5ed9b5c",
+        "verifier": "67338549f5fb747ea03d112d84e121a3936ede2ea3221b61b18ffd0c87e6b655",
+        "statuses": [],
+        "output": "e9c2f5d5b638422583749a894396fe0838f52459e0cabdefc0452356d797ef6b",
+        "failure": {
+          "point": "revalidate",
+          "line": 393
+        },
+        "events": [
+          [
+            "checkpoint",
+            1,
+            1
+          ],
+          [
+            "startup",
+            0
+          ],
+          [
+            "publicRead",
+            0,
+            0
+          ],
+          [
+            "login",
+            0,
+            0
+          ],
+          [
+            "loginOnly",
+            0,
+            0
+          ],
+          [
+            "status",
+            0,
+            1,
+            0,
+            1,
+            1,
+            0,
+            1,
+            1
+          ]
+        ],
+        "exit": 1,
+        "seconds": 17.3,
+        "log": "6407208f96a28f722ab658d02aa86b24b57d56d56099269ecd3e22b4ba0aca23"
+      },
+      "contrast": "login",
+      "first": "172725259bbd4c1f8e28120ce9237659",
+      "prior": "9bbc939d51ec46408132becbde8758dc",
+      "entry": "285e889fc926924de8a046e883499274e774f6146b839c3a4116d37f5e28c675"
+    },
+    {
+      "attempt": "633b1bdfd2b54142a71ed86232e6d00b",
+      "group": "D",
+      "run": "20261231T230847Z-af97b9b00ca2430fa7c27bc93eacb9fc",
+      "binary": "53a5644185d5a2ad0510bc3942c550903e88d7f114173ec658caf39ecdfa0228",
+      "web": "554523384ce16c733271dd1cc1dcc69c11b4d54dd31d692470aa91e26a233dcb",
+      "manifest": "d959ce77ccdf0c6f97f4b1be20ef06945141956fd20c9e1f721f335422182ccf",
+      "record": "0bb2a0afcbae30a9308acfe3c15ab39ddcb6875de79ad6d4605f4ea144442b74",
+      "files": {
+        "service.json": "da24e8e8bf24a3afca1b7c5371120a7cd4d181183b401ee802ebae041933f50a"
+      },
+      "selector": "897a50ba36f296a31aab24c88833c7b4a31c6b68f60afe60e1cd51702b4d0a8d",
+      "case": "pending_check",
+      "diagnostic": true,
+      "exit": 0,
+      "service": {
+        "cases": [
+          "stop"
+        ],
+        "fixture": "6584dcc607478c7d4d561d90898ccc5977abd059a013758a864dbfce87d4596f",
+        "verifier": "67338549f5fb747ea03d112d84e121a3936ede2ea3221b61b18ffd0c87e6b655",
+        "statuses": [
+          [
+            "H009",
+            "python",
+            "checked",
+            201
+          ],
+          [
+            "H020",
+            "python",
+            "checked",
+            200
+          ],
+          [
+            "H020",
+            "rust",
+            "checked",
+            200
+          ],
+          [
+            "H022",
+            "python",
+            "checked",
+            200
+          ],
+          [
+            "H027",
+            "python",
+            "checked",
+            200
+          ],
+          [
+            "H027",
+            "python",
+            "rejected",
+            401
+          ],
+          [
+            "H027",
+            "rust",
+            "checked",
+            200
+          ],
+          [
+            "H030",
+            "python",
+            "checked",
+            201
+          ],
+          [
+            "H063",
+            "python",
+            "checked",
+            200
+          ],
+          [
+            "H076",
+            "python",
+            "checked",
+            200
+          ],
+          [
+            "H079",
+            "rust",
+            "checked",
+            200
+          ],
+          [
+            "H111",
+            "rust",
+            "checked",
+            200
+          ]
+        ],
+        "output": "ffecb9d3d3f4fbc6b53d86dbefc0ce54e0466ae8a98709fdf7a487d4bceacb2a",
+        "events": [
+          [
+            "checkpoint",
+            1,
+            1
+          ],
+          [
+            "startup",
+            0
+          ],
+          [
+            "stopped",
+            0,
+            0
+          ]
+        ],
+        "exit": 0,
+        "seconds": 11.6,
+        "log": "c4342d2dec1bec7d8b347be896ca20d01544d69a78a82bf5edbfee60e009ac4e",
+        "capture": "e907e31b76aabe84c5b9fec84e0b32ecbc211b408e4354ad883450375dbe786e",
+        "samples": 12
+      },
+      "contrast": "stop",
+      "first": "172725259bbd4c1f8e28120ce9237659",
+      "prior": "9bbc939d51ec46408132becbde8758dc",
+      "entry": "285e889fc926924de8a046e883499274e774f6146b839c3a4116d37f5e28c675"
+    }
+  ],
+  "rows": [
+    {
+      "attempt": "1502861017c94692b1907c3dc598322b",
+      "group": "B",
+      "run": "20261231T230208Z-10e57f1dc665418ebcf66e65998b7e1f",
+      "binary": "bdfb074740db0cf9d5e1577012bd54c713facd1a73c4f88d4525f6b67855f102",
+      "web": "554523384ce16c733271dd1cc1dcc69c11b4d54dd31d692470aa91e26a233dcb",
+      "manifest": "dcbb9b1745fcabd0a4beb4ea6c750f4526daba3d63a4045eb36a871d1623782c",
+      "record": "5f4b9cb681600022dc08b12d147a9092f0cea17a033232aac3f4909db4e657d8",
+      "files": {
+        "upgrade.json": "c1e512ab5f5b822c3472aae5b9e3717af6ace23e7691bf31f67b0fedd93a747a"
+      },
+      "selector": "a0d0380cb95ef1bda4e126b71d1bb0c9e77c413dde6639e5823388072ce78f62",
+      "case": "upgrade",
+      "diagnostic": false,
+      "exit": 0,
+      "observation": {
+        "step": 6,
+        "code": 1,
+        "expected": 1,
+        "fallback": 0,
+        "reconnect": 1,
+        "blocked": 0,
+        "errors": 0
+      },
+      "phases": [
+        "upgraded",
+        "offline",
+        "verified"
+      ],
+      "summary": {
+        "before": 24,
+        "after": 25,
+        "backup": 24,
+        "initialAuth": 0,
+        "manualAuth": 1,
+        "afterRestart": 2,
+        "epochs": 2,
+        "unchangedPassword": true,
+        "oldSessionRevoked": true,
+        "assets": {
+          "publicFiles": 116,
+          "manifestSha256": "2231e1bb23e0428dacbce0f17abd368a9c900144ab2a7a360d77afb88ceb4fb6",
+          "compressedFiles": {
+            "br": 85,
+            "gzip": 85
+          },
+          "compressedSha256": "0774c2e637d26478bd6935787135bb08a442fdecdc6b18204f22c98dff73ca0e"
+        }
+      },
+      "client": "196be70adba0c5b4e5a663d8c2e6c194da236ca3020605c86265a8ba7d374270",
+      "output": "808b456d35abcedb7a68f4faa5571cc6914ccb26cc5f9e4bb1499aac6204d23c",
+      "errors": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "attempt": "69cfd9dd16204b8999eef592caa5e93f",
+      "group": "D",
+      "run": "20261231T230847Z-af97b9b00ca2430fa7c27bc93eacb9fc",
+      "binary": "53a5644185d5a2ad0510bc3942c550903e88d7f114173ec658caf39ecdfa0228",
+      "web": "554523384ce16c733271dd1cc1dcc69c11b4d54dd31d692470aa91e26a233dcb",
+      "manifest": "a153dcd82f217294b9134580cd54bcb85bd255cd42a1220c955e6b7800c447eb",
+      "record": "858fdfc540aa84197c54d137019df77b2a6188ad024a399589986709e8c83bea",
+      "files": {
+        "service.json": "ea2725bb988e0de7cec388ca3c7a2e7a7a42a71043aa913c285f6127874d3736",
+        "import-ui.json": "561e4328f4c4ce58280cd0027c022cd7872097c10ce467acc7865a43f3bb9993"
+      },
+      "selector": "a0d0380cb95ef1bda4e126b71d1bb0c9e77c413dde6639e5823388072ce78f62",
+      "case": "import",
+      "diagnostic": false,
+      "exit": 0,
+      "observation": {
+        "step": 6,
+        "code": 1,
+        "expected": 1,
+        "fallback": 0,
+        "reconnect": 1,
+        "blocked": 0,
+        "errors": 0
+      },
+      "service": {
+        "cases": [
+          "legacy"
+        ],
+        "fixture": "e686746f8ba5d343315885afb355798565138da839f1036f171afee1516492dc",
+        "verifier": "67338549f5fb747ea03d112d84e121a3936ede2ea3221b61b18ffd0c87e6b655",
+        "statuses": [
+          [
+            "H009",
+            "python",
+            "checked",
+            201
+          ],
+          [
+            "H020",
+            "python",
+            "checked",
+            200
+          ],
+          [
+            "H020",
+            "rust",
+            "checked",
+            200
+          ],
+          [
+            "H022",
+            "python",
+            "checked",
+            200
+          ],
+          [
+            "H027",
+            "python",
+            "checked",
+            200
+          ],
+          [
+            "H027",
+            "python",
+            "rejected",
+            401
+          ],
+          [
+            "H027",
+            "rust",
+            "checked",
+            200
+          ],
+          [
+            "H030",
+            "python",
+            "checked",
+            201
+          ],
+          [
+            "H045",
+            "rust",
+            "checked",
+            200
+          ],
+          [
+            "H079",
+            "rust",
+            "checked",
+            200
+          ],
+          [
+            "H111",
+            "rust",
+            "checked",
+            200
+          ]
+        ],
+        "output": "3dd33ff1e95ea424e1b2b3101c64feef4d46c56dee699dae351129fc2836b949",
+        "exit": 0,
+        "seconds": 17.4,
+        "log": "e35200ec73c65eecd5ff0ee0d30692197a4671da2f5308c16d1f277bfdc8e378",
+        "capture": "e6fa789071a1c77ae276a347a4656619c6edf15ec8e33b85ffa2c974b16015d4",
+        "samples": 11
+      }
+    },
+    {
+      "attempt": "5c744a49719c4d0985bd44ed26b6908f",
+      "group": "D",
+      "run": "20261231T230847Z-af97b9b00ca2430fa7c27bc93eacb9fc",
+      "binary": "53a5644185d5a2ad0510bc3942c550903e88d7f114173ec658caf39ecdfa0228",
+      "web": "554523384ce16c733271dd1cc1dcc69c11b4d54dd31d692470aa91e26a233dcb",
+      "manifest": "905d9b38125e1614d683624d76092df4f947ca31d7a8a5145cc1873d4ab937ab",
+      "record": "49bf3598897ed6c140a9ab7a03fa8ebfc8dbf631be0d124c986418d903fa23f0",
+      "files": {
+        "service.json": "f4216b30f91f58e9a431629a392f2502292f85de5c0a796730f972dd7ca211bf"
+      },
+      "selector": "6748da377045d81d0826ebb8d97bbfade75aba5ba9a1f4a2914365e9d20fa1ac",
+      "case": "stale_operation",
+      "diagnostic": false,
+      "exit": 1,
+      "service": {
+        "cases": [],
+        "fixture": "c8f6ea8521fe53b8cc838aab01df6dd9286c30d8d98a310a1222652008db27f7",
+        "verifier": "67338549f5fb747ea03d112d84e121a3936ede2ea3221b61b18ffd0c87e6b655",
+        "statuses": [],
+        "output": "a632384f33dbe4455492dc2c1213115fdc53100359b88db7976cd69575d11fd4",
+        "failure": {
+          "point": "revalidate",
+          "line": 382
+        },
+        "exit": 1,
+        "seconds": 13.4,
+        "log": "e4d87d28f06c00d4d681937a96b2a287d76374bfb12d2dde4462905f2c6a9c74"
+      }
+    },
+    {
+      "attempt": "0d150bad26734fd8aea78624409d9064",
+      "group": "D",
+      "run": "20261231T230847Z-af97b9b00ca2430fa7c27bc93eacb9fc",
+      "binary": "53a5644185d5a2ad0510bc3942c550903e88d7f114173ec658caf39ecdfa0228",
+      "web": "554523384ce16c733271dd1cc1dcc69c11b4d54dd31d692470aa91e26a233dcb",
+      "manifest": "3b1f01a17c51c9b8e90df6d7478909e6e752d23610cb6bf32d7602f6a3f8c54a",
+      "record": "aeb6a36af0a789b239ce3f7266966ff7fd1047fed3f14b802414e43d51c4ee6b",
+      "files": {
+        "service.json": "f6df5e5750ded49ace9271baeec23e145bc4adf28119a9c6d493e654764485e3"
+      },
+      "selector": "d16d39a56fc0d1781dd5856d3537044143fdeb2af2f5467882244db5f22be9c7",
+      "case": "missing_operation",
+      "diagnostic": false,
+      "exit": 1,
+      "service": {
+        "cases": [],
+        "fixture": "c8f6ea8521fe53b8cc838aab01df6dd9286c30d8d98a310a1222652008db27f7",
+        "verifier": "67338549f5fb747ea03d112d84e121a3936ede2ea3221b61b18ffd0c87e6b655",
+        "statuses": [],
+        "output": "9a1312ee4eef0976ff4dbad4879650ddb55d717a297efa2383b364a79a884055",
+        "failure": {
+          "point": "revalidate",
+          "line": 382
+        },
+        "exit": 1,
+        "seconds": 13.5,
+        "log": "7157d392cd69be701111c1377da2f6845393543310b0c299de9cba3e580eae7c"
+      }
+    },
+    {
+      "attempt": "172725259bbd4c1f8e28120ce9237659",
+      "group": "D",
+      "run": "20261231T230847Z-af97b9b00ca2430fa7c27bc93eacb9fc",
+      "binary": "53a5644185d5a2ad0510bc3942c550903e88d7f114173ec658caf39ecdfa0228",
+      "web": "554523384ce16c733271dd1cc1dcc69c11b4d54dd31d692470aa91e26a233dcb",
+      "manifest": "8bdacebc276b27f4bf4ad952f102e25c53d53f92f471ebc1b06590990e488214",
+      "record": "0be7bbb473d8698a2e394461458672398ca5a506ec5b392a231e025df586b803",
+      "files": {
+        "service.json": "960bcadc071aaac8bcdf9431c13e0d71a0c5bf167458c9a45f6fb43f666d47e8"
+      },
+      "selector": "897a50ba36f296a31aab24c88833c7b4a31c6b68f60afe60e1cd51702b4d0a8d",
+      "case": "pending_check",
+      "diagnostic": false,
+      "exit": 1,
+      "service": {
+        "cases": [],
+        "fixture": "c8f6ea8521fe53b8cc838aab01df6dd9286c30d8d98a310a1222652008db27f7",
+        "verifier": "67338549f5fb747ea03d112d84e121a3936ede2ea3221b61b18ffd0c87e6b655",
+        "statuses": [],
+        "output": "9a1312ee4eef0976ff4dbad4879650ddb55d717a297efa2383b364a79a884055",
+        "failure": {
+          "point": "revalidate",
+          "line": 382
+        },
+        "exit": 1,
+        "seconds": 13.5,
+        "log": "d8cb0a1448eeae8c19759865d53f87f2d8b2e61716a71156336d93d00edc19a9"
+      }
+    },
+    {
+      "attempt": "b814afa0d67242b1ab4184da0f85a3ed",
+      "group": "D",
+      "run": "20261231T230847Z-af97b9b00ca2430fa7c27bc93eacb9fc",
+      "binary": "53a5644185d5a2ad0510bc3942c550903e88d7f114173ec658caf39ecdfa0228",
+      "web": "554523384ce16c733271dd1cc1dcc69c11b4d54dd31d692470aa91e26a233dcb",
+      "manifest": "456e30c05dfad058eb6617d03e11292b33c38f9f9a98822c82048c7a8aa76fbc",
+      "record": "2c117ebea01d04bd762b3751800690ef60198fb1a893a7aa84253c281e9b0fab",
+      "files": {
+        "service.json": "5418d4ccb81f7643844c089bea7e0e9867b49dbb4290ee4dbfdc75488bf7f4c0"
+      },
+      "selector": "8382ff46de7642262daa4150cecf9f965e54b54a4d3fda3cf29f27cadf09a13f",
+      "case": "changed_account",
+      "diagnostic": false,
+      "exit": 1,
+      "service": {
+        "cases": [],
+        "fixture": "c8f6ea8521fe53b8cc838aab01df6dd9286c30d8d98a310a1222652008db27f7",
+        "verifier": "67338549f5fb747ea03d112d84e121a3936ede2ea3221b61b18ffd0c87e6b655",
+        "statuses": [],
+        "output": "61dc3ed51ba8309eff6c6f570f2dfc4ef16d934b5bf83cd47536349b76a17f1e",
+        "failure": {
+          "point": "revalidate",
+          "line": 382
+        },
+        "exit": 1,
+        "seconds": 13.7,
+        "log": "cde4f0a6c4e0dada5a8722a6552e313322fcb691fbf485ba14b4d2ae8c7144bb"
+      }
+    },
+    {
+      "attempt": "8c0443b6565349e58450e542e30b3059",
+      "group": "D",
+      "run": "20261231T230847Z-af97b9b00ca2430fa7c27bc93eacb9fc",
+      "binary": "53a5644185d5a2ad0510bc3942c550903e88d7f114173ec658caf39ecdfa0228",
+      "web": "554523384ce16c733271dd1cc1dcc69c11b4d54dd31d692470aa91e26a233dcb",
+      "manifest": "f14c268406d743fdd52478aa4e5397a4c0b1c5210087ecfc6b6b50e369a528b1",
+      "record": "f37464410d8115dc46fc124cc717c8e7467517459f397c2bd476ed5486caedc5",
+      "files": {
+        "service.json": "d71fbea3844eb6fcb57913fbd7e856e4231cf68568250bcb13efbacd1db0e62d"
+      },
+      "selector": "07ebfe7ce73fed023c744c970b1574c6d23618a2bdc958ba1cde32bd8957171f",
+      "case": "cleared_check",
+      "diagnostic": false,
+      "exit": 0,
+      "service": {
+        "cases": [
+          "cleared_check"
+        ],
+        "fixture": "c8f6ea8521fe53b8cc838aab01df6dd9286c30d8d98a310a1222652008db27f7",
+        "verifier": "67338549f5fb747ea03d112d84e121a3936ede2ea3221b61b18ffd0c87e6b655",
+        "statuses": [
+          [
+            "H009",
+            "python",
+            "checked",
+            201
+          ],
+          [
+            "H020",
+            "python",
+            "checked",
+            200
+          ],
+          [
+            "H020",
+            "rust",
+            "checked",
+            200
+          ],
+          [
+            "H022",
+            "python",
+            "checked",
+            200
+          ],
+          [
+            "H027",
+            "python",
+            "checked",
+            200
+          ],
+          [
+            "H027",
+            "python",
+            "rejected",
+            401
+          ],
+          [
+            "H027",
+            "rust",
+            "checked",
+            200
+          ],
+          [
+            "H030",
+            "python",
+            "checked",
+            201
+          ],
+          [
+            "H076",
+            "python",
+            "checked",
+            200
+          ],
+          [
+            "H079",
+            "rust",
+            "checked",
+            200
+          ],
+          [
+            "H111",
+            "rust",
+            "checked",
+            200
+          ]
+        ],
+        "output": "201377fc1a9cde15aaa005aa47d014f4bd2a25adcecf89dfbb3ffeb1c6b2b0de",
+        "exit": 0,
+        "seconds": 14.0,
+        "log": "02d8b479cfa37267d2c2bded59c8fd487df5f11d1deb45641d9ab860d7e33d0a",
+        "capture": "4fdc56800f8b5a24e8c7d90194c8a9f0bd014f95f81b3540e425ebda85d3af40",
+        "samples": 11
+      }
+    },
+    {
+      "attempt": "e923a1016c7e43038b6ee12eddb08a37",
+      "group": "D",
+      "run": "20261231T230847Z-af97b9b00ca2430fa7c27bc93eacb9fc",
+      "binary": "53a5644185d5a2ad0510bc3942c550903e88d7f114173ec658caf39ecdfa0228",
+      "web": "554523384ce16c733271dd1cc1dcc69c11b4d54dd31d692470aa91e26a233dcb",
+      "manifest": "2726fa27107bd5e6ad208dd45d8fc65b26d41989da75a67dce9f724ed3c36952",
+      "record": "54bc3d61dfc693822eaabd141f37bd4880d1ab79e109f71c12c89c76886eae5c",
+      "files": {
+        "service.json": "d7df72d9a3f200c78a749ffc0b43bdf12fa6e67855bd3688e0e052f4bb455b0b"
+      },
+      "selector": "6017b071a07aaef8640113b24bec91d06fe5e22d9d2e13a5a136ed36a0e3a6a3",
+      "case": "temporary_check",
+      "diagnostic": false,
+      "exit": 1,
+      "service": {
+        "cases": [],
+        "fixture": "c8f6ea8521fe53b8cc838aab01df6dd9286c30d8d98a310a1222652008db27f7",
+        "verifier": "67338549f5fb747ea03d112d84e121a3936ede2ea3221b61b18ffd0c87e6b655",
+        "statuses": [],
+        "output": "a064bb7925422c9b21da2b79c6c51cdcd4ba9c751c3b2295484db3f0abf4190f",
+        "failure": {
+          "point": "restartWorkspace",
+          "line": 280
+        },
+        "exit": 1,
+        "seconds": 22.1,
+        "log": "d79537c057d5ee81cce306ad38f596054eea9a97507c042523aefcccdfe722bb"
+      }
+    },
+    {
+      "attempt": "73e733b89e3840d9857edab3f85951b3",
+      "group": "D",
+      "run": "20261231T230847Z-af97b9b00ca2430fa7c27bc93eacb9fc",
+      "binary": "53a5644185d5a2ad0510bc3942c550903e88d7f114173ec658caf39ecdfa0228",
+      "web": "554523384ce16c733271dd1cc1dcc69c11b4d54dd31d692470aa91e26a233dcb",
+      "manifest": "47bb203da7edfd57ac9b7a5958eb7385ac16d3f9e91feac312c0d629286aa324",
+      "record": "e58bcb465a5988e5480ca8e7c096fb914cb3c50c9d1007bcb762e82cfdfe8dca",
+      "files": {
+        "service.json": "1ad8cae288bc3dd0ffcd1e4d619bc95bcc532c6ef40fdfd8b73b93f3a014cb96"
+      },
+      "selector": "e13e231e7d3a901e39353f979769d65bd6ce0b3e7cdb08d2befdbed69c4328ed",
+      "case": "legacy_stop",
+      "diagnostic": false,
+      "exit": 0,
+      "service": {
+        "cases": [
+          "legacy_stop"
+        ],
+        "fixture": "c8f6ea8521fe53b8cc838aab01df6dd9286c30d8d98a310a1222652008db27f7",
+        "verifier": "67338549f5fb747ea03d112d84e121a3936ede2ea3221b61b18ffd0c87e6b655",
+        "statuses": [
+          [
+            "H009",
+            "python",
+            "checked",
+            201
+          ],
+          [
+            "H020",
+            "python",
+            "checked",
+            200
+          ],
+          [
+            "H020",
+            "rust",
+            "checked",
+            200
+          ],
+          [
+            "H022",
+            "python",
+            "checked",
+            200
+          ],
+          [
+            "H027",
+            "python",
+            "checked",
+            200
+          ],
+          [
+            "H027",
+            "python",
+            "rejected",
+            401
+          ],
+          [
+            "H027",
+            "rust",
+            "checked",
+            200
+          ],
+          [
+            "H030",
+            "python",
+            "checked",
+            201
+          ],
+          [
+            "H063",
+            "python",
+            "checked",
+            200
+          ],
+          [
+            "H079",
+            "rust",
+            "checked",
+            200
+          ],
+          [
+            "H111",
+            "rust",
+            "checked",
+            200
+          ]
+        ],
+        "output": "51c1179507ea0707d4fc55176cd77d040125b09aa2ea790e8a75bad310043d27",
+        "exit": 0,
+        "seconds": 11.4,
+        "log": "9ee24556b35442ebd403e3b275d9fdf7054aef5807345345949369eb737accad",
+        "capture": "a75fe4d8cb94d117044d6b95249b79709748ebcfeb50297de5128bd65daaaf46",
+        "samples": 11
+      }
+    },
+    {
+      "attempt": "a11243900fa747a78bb76369b15ae29c",
+      "group": "D",
+      "run": "20261231T230847Z-af97b9b00ca2430fa7c27bc93eacb9fc",
+      "binary": "53a5644185d5a2ad0510bc3942c550903e88d7f114173ec658caf39ecdfa0228",
+      "web": "554523384ce16c733271dd1cc1dcc69c11b4d54dd31d692470aa91e26a233dcb",
+      "manifest": "5edd3756b27910267eb0145bb9e6dca5523debcd89ab84f1a98b504de8d77ae4",
+      "record": "ba6869e7b9ced6da7297365b710ecfc1293887bd8259411b66c57d5215959d38",
+      "files": {
+        "service.json": "b56b5bc5c74ee36ca4f20b35b13e282b7bb170f66d6f9d5b82d6670fd21287c2"
+      },
+      "selector": "b11ef059d212fb52df46bee69ed9e02eaf49b6702c7650b3d991095cea47498d",
+      "case": "revoked",
+      "diagnostic": false,
+      "exit": 0,
+      "service": {
+        "cases": [
+          "revoked"
+        ],
+        "fixture": "c8f6ea8521fe53b8cc838aab01df6dd9286c30d8d98a310a1222652008db27f7",
+        "verifier": "67338549f5fb747ea03d112d84e121a3936ede2ea3221b61b18ffd0c87e6b655",
+        "statuses": [
+          [
+            "H009",
+            "python",
+            "checked",
+            201
+          ],
+          [
+            "H020",
+            "python",
+            "checked",
+            200
+          ],
+          [
+            "H020",
+            "rust",
+            "checked",
+            200
+          ],
+          [
+            "H022",
+            "python",
+            "checked",
+            200
+          ],
+          [
+            "H027",
+            "python",
+            "checked",
+            200
+          ],
+          [
+            "H027",
+            "python",
+            "rejected",
+            401
+          ],
+          [
+            "H027",
+            "rust",
+            "checked",
+            200
+          ],
+          [
+            "H030",
+            "python",
+            "checked",
+            201
+          ],
+          [
+            "H045",
+            "python",
+            "checked",
+            200
+          ],
+          [
+            "H045",
+            "rust",
+            "checked",
+            200
+          ],
+          [
+            "H076",
+            "python",
+            "checked",
+            200
+          ],
+          [
+            "H079",
+            "python",
+            "rejected",
+            404
+          ],
+          [
+            "H079",
+            "rust",
+            "rejected",
+            404
+          ],
+          [
+            "H111",
+            "rust",
+            "checked",
+            200
+          ]
+        ],
+        "output": "13ed8757ba2120e845972b852f51e18246c5d9954ebf5bed178ad623997a46a7",
+        "exit": 0,
+        "seconds": 16.3,
+        "log": "787a1c02cb12dc94a938eb891fc11f5922fd6ddc53d1178461cb3498b97bfe18",
+        "capture": "64e4929736fe74b7a68d900cfba14fc3fbd41552c52b384e1a6b2cedf75786f1",
+        "samples": 14
+      }
+    },
+    {
+      "attempt": "20987be018b04c1ca97f0e5bfcd7e7b9",
+      "group": "D",
+      "run": "20261231T230847Z-af97b9b00ca2430fa7c27bc93eacb9fc",
+      "binary": "53a5644185d5a2ad0510bc3942c550903e88d7f114173ec658caf39ecdfa0228",
+      "web": "554523384ce16c733271dd1cc1dcc69c11b4d54dd31d692470aa91e26a233dcb",
+      "manifest": "3b0911118eba6e763e5c274308dba7bf3180e582a7b64f5a972a9f6bd9058fa3",
+      "record": "d3aeaa2b5af498c05f00190cb19b7999196573ec92f8882b86fb087e40ab09ab",
+      "files": {
+        "service.json": "127be1306edbd6af75a98270c1b2ab11782e86ecd1b9681149315640de6336ec"
+      },
+      "selector": "6ada0f7ec746a9f76c2703190314dbde83b3b2504b5a8ad57c49025c5b844e54",
+      "case": "disabled",
+      "diagnostic": false,
+      "exit": 0,
+      "service": {
+        "cases": [
+          "disabled"
+        ],
+        "fixture": "c8f6ea8521fe53b8cc838aab01df6dd9286c30d8d98a310a1222652008db27f7",
+        "verifier": "67338549f5fb747ea03d112d84e121a3936ede2ea3221b61b18ffd0c87e6b655",
+        "statuses": [
+          [
+            "H009",
+            "python",
+            "checked",
+            201
+          ],
+          [
+            "H020",
+            "python",
+            "checked",
+            200
+          ],
+          [
+            "H020",
+            "rust",
+            "checked",
+            200
+          ],
+          [
+            "H022",
+            "python",
+            "checked",
+            200
+          ],
+          [
+            "H027",
+            "python",
+            "checked",
+            200
+          ],
+          [
+            "H027",
+            "python",
+            "rejected",
+            401
+          ],
+          [
+            "H027",
+            "rust",
+            "checked",
+            200
+          ],
+          [
+            "H030",
+            "python",
+            "checked",
+            201
+          ],
+          [
+            "H076",
+            "python",
+            "checked",
+            200
+          ],
+          [
+            "H079",
+            "rust",
+            "checked",
+            200
+          ],
+          [
+            "H111",
+            "rust",
+            "checked",
+            200
+          ]
+        ],
+        "output": "9c5d90f6493f7bb3a2c173719fdc4d6ae726bd183d76c5596cfc5d77a36cd171",
+        "exit": 0,
+        "seconds": 13.9,
+        "log": "8b0a71e125c2e6ee7d3176afaa41e719b896d81f2cc50de7e26cbe45a3c3f925",
+        "capture": "4fdc56800f8b5a24e8c7d90194c8a9f0bd014f95f81b3540e425ebda85d3af40",
+        "samples": 11
+      }
+    },
+    {
+      "attempt": "9dcf84b07529409d927a8f120f939c07",
+      "group": "D",
+      "run": "20261231T230847Z-af97b9b00ca2430fa7c27bc93eacb9fc",
+      "binary": "53a5644185d5a2ad0510bc3942c550903e88d7f114173ec658caf39ecdfa0228",
+      "web": "554523384ce16c733271dd1cc1dcc69c11b4d54dd31d692470aa91e26a233dcb",
+      "manifest": "7a65dbd4d4162bdcf5cd75f466fb730508a44bfeeb7ee6d3d46e7030256cd4b9",
+      "record": "7a125b6ad6b3b88a04761278b91524998f783623dcccd7f3361d7b513a354290",
+      "files": {
+        "service.json": "557e604f3cc9b1a93c2556f0dd448db57b22f6ab7c5ddfb52521ff8abc4c56f8"
+      },
+      "selector": "6748da377045d81d0826ebb8d97bbfade75aba5ba9a1f4a2914365e9d20fa1ac",
+      "case": "stale_operation",
+      "diagnostic": true,
+      "exit": 1,
+      "service": {
+        "cases": [],
+        "fixture": "48d47c2414b16bdc695e7f563266090750de044a9ae932b6f919fe8f5f88a31e",
+        "verifier": "67338549f5fb747ea03d112d84e121a3936ede2ea3221b61b18ffd0c87e6b655",
+        "statuses": [],
+        "output": "af95af924366e181b655bb39442b3d705299e62bd61f57dcd8ca1db653d2fc59",
+        "failure": {
+          "point": "revalidate",
+          "line": 394
+        },
+        "events": [
+          [
+            "startup",
+            0
+          ],
+          [
+            "login",
+            0,
+            0
+          ],
+          [
+            "workspace",
+            0,
+            0
+          ],
+          [
+            "status",
+            1,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0
+          ]
+        ],
+        "exit": 1,
+        "seconds": 13.9,
+        "log": "da4b4b64c65feb5a8d4cb19010dd2c50c9349982f2842fb1dbf5fdceffd70ceb"
+      },
+      "first": "5c744a49719c4d0985bd44ed26b6908f"
+    },
+    {
+      "attempt": "5ae9025b212f4d6c8cc66fc337750af0",
+      "group": "D",
+      "run": "20261231T230847Z-af97b9b00ca2430fa7c27bc93eacb9fc",
+      "binary": "53a5644185d5a2ad0510bc3942c550903e88d7f114173ec658caf39ecdfa0228",
+      "web": "554523384ce16c733271dd1cc1dcc69c11b4d54dd31d692470aa91e26a233dcb",
+      "manifest": "a5a4ed8ccf4ee0ffecfc87934ae3bd5ccb93718ad78086da67a05bf16769a3af",
+      "record": "305714be87f5bfc9917f300deaf21783724aab43b6292b6d03631252848ca59f",
+      "files": {
+        "service.json": "1f56b8d8bf5936e4ca94add97d347f734e167484d5753b34707b88609b72101a"
+      },
+      "selector": "d16d39a56fc0d1781dd5856d3537044143fdeb2af2f5467882244db5f22be9c7",
+      "case": "missing_operation",
+      "diagnostic": true,
+      "exit": 1,
+      "service": {
+        "cases": [],
+        "fixture": "48d47c2414b16bdc695e7f563266090750de044a9ae932b6f919fe8f5f88a31e",
+        "verifier": "67338549f5fb747ea03d112d84e121a3936ede2ea3221b61b18ffd0c87e6b655",
+        "statuses": [],
+        "output": "61dc3ed51ba8309eff6c6f570f2dfc4ef16d934b5bf83cd47536349b76a17f1e",
+        "failure": {
+          "point": "revalidate",
+          "line": 394
+        },
+        "events": [
+          [
+            "startup",
+            0
+          ],
+          [
+            "login",
+            0,
+            0
+          ],
+          [
+            "workspace",
+            0,
+            0
+          ],
+          [
+            "status",
+            1,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0
+          ]
+        ],
+        "exit": 1,
+        "seconds": 13.7,
+        "log": "e5d1a913783c5b70bcf4613c325400a0ae192ea6cb20ba4e1c75affd25ba21f9"
+      },
+      "first": "0d150bad26734fd8aea78624409d9064"
+    },
+    {
+      "attempt": "9bbc939d51ec46408132becbde8758dc",
+      "group": "D",
+      "run": "20261231T230847Z-af97b9b00ca2430fa7c27bc93eacb9fc",
+      "binary": "53a5644185d5a2ad0510bc3942c550903e88d7f114173ec658caf39ecdfa0228",
+      "web": "554523384ce16c733271dd1cc1dcc69c11b4d54dd31d692470aa91e26a233dcb",
+      "manifest": "059480156ed9c019f7c5b81ab6e68f21d7f3128cdecd6817ef3d0fc25719f9e9",
+      "record": "6f7319c83d1d21b78fce352bd12e3e3a8e164cf21c3b9d8907a846779e2f0807",
+      "files": {
+        "service.json": "851b1269eab1c1079119b545d729de4de37c8801560f2c50aa285d12c6f480ad"
+      },
+      "selector": "897a50ba36f296a31aab24c88833c7b4a31c6b68f60afe60e1cd51702b4d0a8d",
+      "case": "pending_check",
+      "diagnostic": true,
+      "exit": 1,
+      "service": {
+        "cases": [],
+        "fixture": "48d47c2414b16bdc695e7f563266090750de044a9ae932b6f919fe8f5f88a31e",
+        "verifier": "67338549f5fb747ea03d112d84e121a3936ede2ea3221b61b18ffd0c87e6b655",
+        "statuses": [],
+        "output": "a632384f33dbe4455492dc2c1213115fdc53100359b88db7976cd69575d11fd4",
+        "failure": {
+          "point": "revalidate",
+          "line": 394
+        },
+        "events": [
+          [
+            "checkpoint",
+            1,
+            1
+          ],
+          [
+            "startup",
+            0
+          ],
+          [
+            "login",
+            0,
+            0
+          ],
+          [
+            "workspace",
+            0,
+            0
+          ],
+          [
+            "status",
+            0,
+            1,
+            0,
+            1,
+            1,
+            0,
+            1,
+            1
+          ]
+        ],
+        "exit": 1,
+        "seconds": 13.4,
+        "log": "8784965c28ab477b4b6c020720bcddd991d55b718403a2b59863f1d967968863"
+      },
+      "first": "172725259bbd4c1f8e28120ce9237659"
+    },
+    {
+      "attempt": "c1ef01ad7dd44a60b2e507755b2e3e94",
+      "group": "D",
+      "run": "20261231T230847Z-af97b9b00ca2430fa7c27bc93eacb9fc",
+      "binary": "53a5644185d5a2ad0510bc3942c550903e88d7f114173ec658caf39ecdfa0228",
+      "web": "554523384ce16c733271dd1cc1dcc69c11b4d54dd31d692470aa91e26a233dcb",
+      "manifest": "a2fc16470795eb960d8680eb8ff33909653c6d53e92a6422c386074b50b4751a",
+      "record": "cb40b19c5ec368d8fe5ad411e0c081a4d2a29a71841d0f35020e6ab1a8521c60",
+      "files": {
+        "service.json": "21e1d136e5cc68116900b25d5b2043d542579d34d083861769c209a24726e6b8"
+      },
+      "selector": "8382ff46de7642262daa4150cecf9f965e54b54a4d3fda3cf29f27cadf09a13f",
+      "case": "changed_account",
+      "diagnostic": true,
+      "exit": 1,
+      "service": {
+        "cases": [],
+        "fixture": "48d47c2414b16bdc695e7f563266090750de044a9ae932b6f919fe8f5f88a31e",
+        "verifier": "67338549f5fb747ea03d112d84e121a3936ede2ea3221b61b18ffd0c87e6b655",
+        "statuses": [],
+        "output": "4e6045f35b482f896f04539f6993f09a95f745e15b64d986535362c37d92cf6a",
+        "failure": {
+          "point": "revalidate",
+          "line": 394
+        },
+        "events": [
+          [
+            "startup",
+            0
+          ],
+          [
+            "login",
+            0,
+            0
+          ],
+          [
+            "workspace",
+            0,
+            0
+          ],
+          [
+            "status",
+            1,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0
+          ]
+        ],
+        "exit": 1,
+        "seconds": 14.0,
+        "log": "eb34c2fa227c2e9d358633da0e1d0854cd45d0c570a76bfddc0654df9c4dc2bb"
+      },
+      "first": "b814afa0d67242b1ab4184da0f85a3ed"
+    },
+    {
+      "attempt": "f18e9e35e32f4799b60d95f4e55964cf",
+      "group": "D",
+      "run": "20261231T230847Z-af97b9b00ca2430fa7c27bc93eacb9fc",
+      "binary": "53a5644185d5a2ad0510bc3942c550903e88d7f114173ec658caf39ecdfa0228",
+      "web": "554523384ce16c733271dd1cc1dcc69c11b4d54dd31d692470aa91e26a233dcb",
+      "manifest": "d68c041059216e5e6fa3516fb718c3a414ed52b50bbc7a3e7f54bce2d2477a12",
+      "record": "43ee6caa7e5c9e91120e0235dc66b4cde01106b42603648ea6379c117d11c18f",
+      "files": {
+        "service.json": "6be55c3a53fd95893c8c59e4927b6bd114bb347bcc5cf0a92817ac5999733b78"
+      },
+      "selector": "6017b071a07aaef8640113b24bec91d06fe5e22d9d2e13a5a136ed36a0e3a6a3",
+      "case": "temporary_check",
+      "diagnostic": true,
+      "exit": 1,
+      "service": {
+        "cases": [],
+        "fixture": "48d47c2414b16bdc695e7f563266090750de044a9ae932b6f919fe8f5f88a31e",
+        "verifier": "67338549f5fb747ea03d112d84e121a3936ede2ea3221b61b18ffd0c87e6b655",
+        "statuses": [],
+        "output": "e04d03cc1f2dee720a209954907d4fa30a6811d7383bcba7367b15a4eb9481ba",
+        "failure": {
+          "point": "restartWorkspace",
+          "line": 287
+        },
+        "events": [
+          [
+            "checkpoint",
+            1,
+            1
+          ],
+          [
+            "startup",
+            0
+          ],
+          [
+            "login",
+            0,
+            0
+          ],
+          [
+            "workspace",
+            0,
+            0
+          ],
+          [
+            "status",
+            1,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            "checkpoint",
+            1,
+            1
+          ],
+          [
+            "temporary",
+            1,
+            1
+          ],
+          [
+            "checkpoint",
+            1,
+            1
+          ],
+          [
+            "beforeLegacy",
+            1,
+            1
+          ],
+          [
+            "legacyLogin",
+            2,
+            2
+          ],
+          [
+            "afterSaved",
+            1,
+            3,
+            3
+          ],
+          [
+            "legacyWorkspace",
+            3,
+            3
+          ]
+        ],
+        "exit": 1,
+        "seconds": 22.3,
+        "log": "762509ca4b476de4fc5b9416aa00284253738be65a4e4975e5863c3c54c33ee0"
+      },
+      "first": "e923a1016c7e43038b6ee12eddb08a37"
+    }
+  ]
+}

@@ -1,0 +1,2734 @@
+{
+  "A": {
+    "pins": {
+      "feature/rust-rc-backend": "360fdc31871a7636568d6c8374f3cca6508ae89c",
+      "feature/rust-rc-frontend": "529256d7ae5b4dce1200e725f1a1b69c1feeed3e",
+      "feature/rust-rc-integration": "c796a9abaef1379198cc52ceaad19dde43af098d",
+      "main": "100b6b2e1348b8da89b2a4f709374295dc417a88"
+    },
+    "batch": "2b450a0e0c374e45ac153ccc2fc7f278",
+    "attempt": "be747e4ff972458e80a8a614211b2d74",
+    "driver": "7de4b48aa55533d8249c1cf1037ed49354c7d7207d39e1b60f92095aea41b103",
+    "rows": [
+      {
+        "issue": "INT-042",
+        "group": "A",
+        "case": "integrity_022_probe",
+        "state": "difference",
+        "run": "20261231T225935Z-6984b87fcdfd4a80a7ddf8d05b4ad949",
+        "binary": "50a7e36946989527beb813b768907f714469b3b7477819f95ec49f656f9bc223",
+        "web": "e4bcd10e915f61e22f54d880be5cae090b69b7f921191fe61ebe44aca536c139",
+        "fixtures": {
+          "models_probe.py": "70a4c4991852d6e25e3a6ddc46b478fd220830a8a4b6a7c74e50c350367587cc",
+          "rollback_probe.py": "f71aad1626cf9f26ada189c3999b0dd579fae6cf6e7248697cb99cca23265c5e",
+          "batch_integrity_probe.py": "e756d4a9db1128e6a2335fb7cc59f561ce0d1488a768eb1586c349a973f92e9b",
+          "test_rust_p3_writes.py": "2f62ee5dc5222aad1f80a4e6b241390b61333f4169a00987c9c698d33dafc885",
+          "test_rust_p0_routes.py": "31ce89cebad25ac9e2d612b42c2e3a2132a1817b4aa38d94375e9f3f657a3032",
+          "integrity_022_cases.py": "6c883dae0329cb058618dbab32688ecda56db0d015647bb3b82d9c209eb7c9c0",
+          "integrity_022_probe.py": "748786c61d9652639e4430b3da09b1e4bcebaafdfdd1d79d96dcf201880dbb1d",
+          "batch_integrity.py": "71c020411370863b75ced368e4ecfeb85e0154da0d9c28b4190fccc852b7611f",
+          "decision_services.py": "b9c298b2a9985152b76a848981d2171b3f6bd0a64c2bf17e5ed97468b1978d32"
+        },
+        "exit": 0,
+        "stdout": "843d633e83342763f1823ec27acd0a88497658391baf33337217ff667ca472ef",
+        "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "observed": {
+          "routes": 7,
+          "rows": [
+            {
+              "case": "peer",
+              "read": 404,
+              "readVisible": false,
+              "retry": 404,
+              "retryVisible": false,
+              "unverified": true,
+              "unchanged": true,
+              "awaiting": false,
+              "restored": true,
+              "archive": 2,
+              "unarchive": 1
+            },
+            {
+              "case": "null",
+              "read": 404,
+              "readVisible": false,
+              "retry": 404,
+              "retryVisible": false,
+              "unverified": true,
+              "unchanged": true,
+              "awaiting": false,
+              "restored": true,
+              "archive": 2,
+              "unarchive": 1
+            },
+            {
+              "case": "operation-blob",
+              "read": 404,
+              "readVisible": false,
+              "retry": 404,
+              "retryVisible": false,
+              "unverified": true,
+              "unchanged": true,
+              "awaiting": false,
+              "restored": true,
+              "archive": 2,
+              "unarchive": 1
+            },
+            {
+              "case": "batch-blob",
+              "read": 404,
+              "readVisible": false,
+              "retry": 404,
+              "retryVisible": false,
+              "unverified": true,
+              "unchanged": true,
+              "awaiting": false,
+              "restored": true,
+              "archive": 2,
+              "unarchive": 1
+            },
+            {
+              "case": "awaiting",
+              "read": 404,
+              "readVisible": false,
+              "retry": 404,
+              "retryVisible": false,
+              "unverified": true,
+              "unchanged": true,
+              "awaiting": true,
+              "restored": true,
+              "archive": 2,
+              "unarchive": 1
+            },
+            {
+              "case": "expired",
+              "read": 200,
+              "readVisible": true,
+              "retry": 200,
+              "retryVisible": true,
+              "unverified": false,
+              "unchanged": false,
+              "awaiting": false,
+              "restored": true,
+              "archive": 2,
+              "unarchive": 1
+            },
+            {
+              "case": "blank",
+              "read": 200,
+              "readVisible": true,
+              "retry": 200,
+              "retryVisible": true,
+              "unverified": false,
+              "unchanged": true,
+              "awaiting": false,
+              "restored": true,
+              "archive": 2,
+              "unarchive": 1
+            },
+            {
+              "case": "complete",
+              "group": "A",
+              "archive": 2,
+              "unarchive": 1,
+              "responses": 0,
+              "starts": 0,
+              "extra": false
+            }
+          ]
+        },
+        "ms": 8461,
+        "trace": [
+          "Codex RC configuration is valid.",
+          "HTTPS certificate SHA-256: cc2865bdef2e15043e0ea5b2b9a599600012ed94c8e3410b21a8dea6c78715f4",
+          "INT022 {\"case\":\"peer\",\"read\":404,\"readVisible\":false,\"retry\":404,\"retryVisible\":false,\"unverified\":true,\"unchanged\":true,\"awaiting\":false,\"restored\":true,\"archive\":2,\"unarchive\":1}",
+          "INT022 {\"case\":\"null\",\"read\":404,\"readVisible\":false,\"retry\":404,\"retryVisible\":false,\"unverified\":true,\"unchanged\":true,\"awaiting\":false,\"restored\":true,\"archive\":2,\"unarchive\":1}",
+          "INT022 {\"case\":\"operation-blob\",\"read\":404,\"readVisible\":false,\"retry\":404,\"retryVisible\":false,\"unverified\":true,\"unchanged\":true,\"awaiting\":false,\"restored\":true,\"archive\":2,\"unarchive\":1}",
+          "INT022 {\"case\":\"batch-blob\",\"read\":404,\"readVisible\":false,\"retry\":404,\"retryVisible\":false,\"unverified\":true,\"unchanged\":true,\"awaiting\":false,\"restored\":true,\"archive\":2,\"unarchive\":1}",
+          "INT022 {\"case\":\"awaiting\",\"read\":404,\"readVisible\":false,\"retry\":404,\"retryVisible\":false,\"unverified\":true,\"unchanged\":true,\"awaiting\":true,\"restored\":true,\"archive\":2,\"unarchive\":1}",
+          "INT022 {\"case\":\"expired\",\"read\":200,\"readVisible\":true,\"retry\":200,\"retryVisible\":true,\"unverified\":false,\"unchanged\":false,\"awaiting\":false,\"restored\":true,\"archive\":2,\"unarchive\":1}",
+          "INT022 {\"case\":\"blank\",\"read\":200,\"readVisible\":true,\"retry\":200,\"retryVisible\":true,\"unverified\":false,\"unchanged\":true,\"awaiting\":false,\"restored\":true,\"archive\":2,\"unarchive\":1}",
+          "INT022 {\"case\":\"complete\",\"group\":\"A\",\"archive\":2,\"unarchive\":1,\"responses\":0,\"starts\":0,\"extra\":false}",
+          "PASS: 7 v2 HTTP operations validated against the reference route models"
+        ]
+      },
+      {
+        "issue": "INT-042",
+        "group": "A",
+        "case": "batch_integrity_probe",
+        "state": "passed",
+        "run": "20261231T225935Z-6984b87fcdfd4a80a7ddf8d05b4ad949",
+        "binary": "50a7e36946989527beb813b768907f714469b3b7477819f95ec49f656f9bc223",
+        "web": "e4bcd10e915f61e22f54d880be5cae090b69b7f921191fe61ebe44aca536c139",
+        "fixtures": {
+          "models_probe.py": "70a4c4991852d6e25e3a6ddc46b478fd220830a8a4b6a7c74e50c350367587cc",
+          "rollback_probe.py": "f71aad1626cf9f26ada189c3999b0dd579fae6cf6e7248697cb99cca23265c5e",
+          "batch_integrity_probe.py": "e756d4a9db1128e6a2335fb7cc59f561ce0d1488a768eb1586c349a973f92e9b",
+          "test_rust_p3_writes.py": "2f62ee5dc5222aad1f80a4e6b241390b61333f4169a00987c9c698d33dafc885",
+          "test_rust_p0_routes.py": "31ce89cebad25ac9e2d612b42c2e3a2132a1817b4aa38d94375e9f3f657a3032",
+          "integrity_022_cases.py": "6c883dae0329cb058618dbab32688ecda56db0d015647bb3b82d9c209eb7c9c0",
+          "integrity_022_probe.py": "748786c61d9652639e4430b3da09b1e4bcebaafdfdd1d79d96dcf201880dbb1d",
+          "batch_integrity.py": "71c020411370863b75ced368e4ecfeb85e0154da0d9c28b4190fccc852b7611f",
+          "decision_services.py": "b9c298b2a9985152b76a848981d2171b3f6bd0a64c2bf17e5ed97468b1978d32"
+        },
+        "exit": 0,
+        "stdout": "e2879eb1e36de37cd7a85ad373d0a966127b7b65381abd557d3a0030b9fdfe4c",
+        "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "observed": {
+          "exit": 0,
+          "log": "e2879eb1e36de37cd7a85ad373d0a966127b7b65381abd557d3a0030b9fdfe4c",
+          "cases": [
+            {
+              "group": "A",
+              "case": "normal",
+              "h054": 200,
+              "h068": 200,
+              "hasItems": true,
+              "members": 1,
+              "exactView": true,
+              "rows": [
+                1,
+                1,
+                1
+              ],
+              "tablesUnchanged": true,
+              "newEpoch": true,
+              "authentications": 1,
+              "nativeArchive": 0,
+              "nativeResponses": 0,
+              "matchesExpectedRead": true,
+              "matches017Decision": true
+            },
+            {
+              "group": "A",
+              "case": "missing",
+              "h054": 404,
+              "h068": 200,
+              "hasItems": false,
+              "members": null,
+              "exactView": false,
+              "rows": [
+                1,
+                0,
+                0
+              ],
+              "tablesUnchanged": true,
+              "newEpoch": true,
+              "authentications": 1,
+              "nativeArchive": 0,
+              "nativeResponses": 0,
+              "matchesExpectedRead": true,
+              "matches017Decision": true
+            },
+            {
+              "group": "A",
+              "case": "short",
+              "h054": 404,
+              "h068": 200,
+              "hasItems": false,
+              "members": null,
+              "exactView": false,
+              "rows": [
+                1,
+                1,
+                0
+              ],
+              "tablesUnchanged": true,
+              "newEpoch": true,
+              "authentications": 1,
+              "nativeArchive": 0,
+              "nativeResponses": 0,
+              "matchesExpectedRead": true,
+              "matches017Decision": true
+            },
+            {
+              "group": "A",
+              "case": "damaged",
+              "h054": 404,
+              "h068": 200,
+              "hasItems": false,
+              "members": null,
+              "exactView": false,
+              "rows": [
+                1,
+                1,
+                1
+              ],
+              "tablesUnchanged": true,
+              "newEpoch": true,
+              "authentications": 1,
+              "nativeArchive": 0,
+              "nativeResponses": 0,
+              "matchesExpectedRead": false,
+              "matches017Decision": true
+            },
+            {
+              "group": "A",
+              "case": "restored",
+              "h054": 200,
+              "h068": 200,
+              "hasItems": true,
+              "members": 1,
+              "exactView": true,
+              "rows": [
+                1,
+                1,
+                1
+              ],
+              "tablesUnchanged": true,
+              "newEpoch": true,
+              "authentications": 1,
+              "nativeArchive": 0,
+              "nativeResponses": 0,
+              "matchesExpectedRead": true,
+              "matches017Decision": true
+            }
+          ],
+          "checkedBackup": true,
+          "matchesExpectedReads": false,
+          "matchesDecision": true
+        },
+        "ms": 22117,
+        "trace": [
+          "Codex RC configuration is valid.",
+          "HTTPS certificate SHA-256: 9920262017aa37776730677c9376093cb9d9f66ec7f80cf2e9ba63799db588d7",
+          "INT H054 {\"group\": \"A\", \"case\": \"normal\", \"h054\": 200, \"h068\": 200, \"hasItems\": true, \"members\": 1, \"exactView\": true, \"rows\": [1, 1, 1], \"tablesUnchanged\": true, \"newEpoch\": true, \"authentications\": 1, \"nativeArchive\": 0, \"nativeResponses\": 0}",
+          "INT H054 {\"group\": \"A\", \"case\": \"missing\", \"h054\": 404, \"h068\": 200, \"hasItems\": false, \"members\": null, \"exactView\": false, \"rows\": [1, 0, 0], \"tablesUnchanged\": true, \"newEpoch\": true, \"authentications\": 1, \"nativeArchive\": 0, \"nativeResponses\": 0}",
+          "INT H054 {\"group\": \"A\", \"case\": \"short\", \"h054\": 404, \"h068\": 200, \"hasItems\": false, \"members\": null, \"exactView\": false, \"rows\": [1, 1, 0], \"tablesUnchanged\": true, \"newEpoch\": true, \"authentications\": 1, \"nativeArchive\": 0, \"nativeResponses\": 0}",
+          "INT H054 {\"group\": \"A\", \"case\": \"damaged\", \"h054\": 404, \"h068\": 200, \"hasItems\": false, \"members\": null, \"exactView\": false, \"rows\": [1, 1, 1], \"tablesUnchanged\": true, \"newEpoch\": true, \"authentications\": 1, \"nativeArchive\": 0, \"nativeResponses\": 0}",
+          "INT H054 {\"group\": \"A\", \"case\": \"restored\", \"h054\": 200, \"h068\": 200, \"hasItems\": true, \"members\": 1, \"exactView\": true, \"rows\": [1, 1, 1], \"tablesUnchanged\": true, \"newEpoch\": true, \"authentications\": 1, \"nativeArchive\": 0, \"nativeResponses\": 0}",
+          "PASS: 9 v2 HTTP operations validated against the reference route models",
+          "INT H054-END"
+        ]
+      }
+    ]
+  },
+  "tA": {
+    "pins": {
+      "feature/rust-rc-backend": "360fdc31871a7636568d6c8374f3cca6508ae89c",
+      "feature/rust-rc-frontend": "529256d7ae5b4dce1200e725f1a1b69c1feeed3e",
+      "feature/rust-rc-integration": "c796a9abaef1379198cc52ceaad19dde43af098d",
+      "main": "100b6b2e1348b8da89b2a4f709374295dc417a88"
+    },
+    "batch": "2b450a0e0c374e45ac153ccc2fc7f278",
+    "attempt": "7e6f193dc12c4859a7b6e12360bb9499",
+    "driver": "5e34c9b771192fba5fbcffa9f319fa80968406f424b4e3f30231aa83c913cef4",
+    "rows": [
+      {
+        "issue": "INT-089/090",
+        "group": "A",
+        "case": "integrity_022_trace_probe",
+        "state": "difference",
+        "run": "20261231T225935Z-6984b87fcdfd4a80a7ddf8d05b4ad949",
+        "binary": "50a7e36946989527beb813b768907f714469b3b7477819f95ec49f656f9bc223",
+        "web": "e4bcd10e915f61e22f54d880be5cae090b69b7f921191fe61ebe44aca536c139",
+        "fixtures": {
+          "models_probe.py": "70a4c4991852d6e25e3a6ddc46b478fd220830a8a4b6a7c74e50c350367587cc",
+          "rollback_probe.py": "f71aad1626cf9f26ada189c3999b0dd579fae6cf6e7248697cb99cca23265c5e",
+          "batch_integrity_probe.py": "e756d4a9db1128e6a2335fb7cc59f561ce0d1488a768eb1586c349a973f92e9b",
+          "test_rust_p3_writes.py": "2f62ee5dc5222aad1f80a4e6b241390b61333f4169a00987c9c698d33dafc885",
+          "test_rust_p0_routes.py": "31ce89cebad25ac9e2d612b42c2e3a2132a1817b4aa38d94375e9f3f657a3032",
+          "integrity_022_cases.py": "6c883dae0329cb058618dbab32688ecda56db0d015647bb3b82d9c209eb7c9c0",
+          "integrity_022_probe.py": "748786c61d9652639e4430b3da09b1e4bcebaafdfdd1d79d96dcf201880dbb1d",
+          "batch_integrity.py": "71c020411370863b75ced368e4ecfeb85e0154da0d9c28b4190fccc852b7611f",
+          "decision_services.py": "b9c298b2a9985152b76a848981d2171b3f6bd0a64c2bf17e5ed97468b1978d32",
+          "integrity_022_trace_probe.py": "3bc0d550c089862c4da57835f16a5e18a78c8a432b9cae252a9c46b7e9be4102",
+          "integrity_022.py": "7de4b48aa55533d8249c1cf1037ed49354c7d7207d39e1b60f92095aea41b103"
+        },
+        "exit": 0,
+        "stdout": "3a741332e6f77197554c39177608c724fdc8b88f6f4d62b1cf54636cb9f53d44",
+        "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "observed": {
+          "routes": 7,
+          "rows": [
+            {
+              "case": "fresh",
+              "samples": [
+                [
+                  "awaiting_confirmation",
+                  false
+                ],
+                [
+                  "awaiting_confirmation",
+                  false
+                ],
+                [
+                  "awaiting_confirmation",
+                  false
+                ],
+                [
+                  "awaiting_confirmation",
+                  false
+                ]
+              ],
+              "order": [
+                "H054",
+                "H053"
+              ],
+              "replies": [
+                [
+                  404,
+                  false,
+                  [],
+                  false
+                ],
+                [
+                  404,
+                  false,
+                  [],
+                  true
+                ]
+              ],
+              "unchanged": true,
+              "restored": true,
+              "archive": 2,
+              "unarchive": 1
+            },
+            {
+              "case": "expired",
+              "samples": [
+                [
+                  "awaiting_confirmation",
+                  true
+                ],
+                [
+                  "awaiting_confirmation",
+                  true
+                ],
+                [
+                  "unknown",
+                  false
+                ],
+                [
+                  "unknown",
+                  false
+                ]
+              ],
+              "order": [
+                "H054",
+                "H053"
+              ],
+              "replies": [
+                [
+                  200,
+                  true,
+                  [
+                    "confirmed",
+                    "unknown"
+                  ],
+                  false
+                ],
+                [
+                  200,
+                  true,
+                  [
+                    "confirmed",
+                    "unknown"
+                  ],
+                  false
+                ]
+              ],
+              "unchanged": false,
+              "restored": true,
+              "archive": 2,
+              "unarchive": 1
+            },
+            {
+              "case": "retry-first",
+              "samples": [
+                [
+                  "awaiting_confirmation",
+                  true
+                ],
+                [
+                  "awaiting_confirmation",
+                  true
+                ],
+                [
+                  "unknown",
+                  false
+                ],
+                [
+                  "unknown",
+                  false
+                ]
+              ],
+              "order": [
+                "H053",
+                "H054"
+              ],
+              "replies": [
+                [
+                  200,
+                  true,
+                  [
+                    "confirmed",
+                    "unknown"
+                  ],
+                  false
+                ],
+                [
+                  200,
+                  true,
+                  [
+                    "confirmed",
+                    "unknown"
+                  ],
+                  false
+                ]
+              ],
+              "unchanged": false,
+              "restored": true,
+              "archive": 2,
+              "unarchive": 1
+            },
+            {
+              "case": "unknown",
+              "samples": [
+                [
+                  "unknown",
+                  true
+                ],
+                [
+                  "unknown",
+                  true
+                ],
+                [
+                  "unknown",
+                  true
+                ],
+                [
+                  "unknown",
+                  true
+                ]
+              ],
+              "order": [
+                "H054",
+                "H053"
+              ],
+              "replies": [
+                [
+                  200,
+                  true,
+                  [
+                    "confirmed",
+                    "unknown"
+                  ],
+                  false
+                ],
+                [
+                  200,
+                  true,
+                  [
+                    "confirmed",
+                    "unknown"
+                  ],
+                  false
+                ]
+              ],
+              "unchanged": true,
+              "restored": true,
+              "archive": 2,
+              "unarchive": 1
+            },
+            {
+              "case": "blank-batch",
+              "samples": [
+                [
+                  "confirmed",
+                  false
+                ],
+                [
+                  "confirmed",
+                  false
+                ],
+                [
+                  "confirmed",
+                  false
+                ],
+                [
+                  "confirmed",
+                  false
+                ]
+              ],
+              "order": [
+                "H054",
+                "H053"
+              ],
+              "replies": [
+                [
+                  404,
+                  false,
+                  [],
+                  false
+                ],
+                [
+                  404,
+                  false,
+                  [],
+                  true
+                ]
+              ],
+              "unchanged": true,
+              "restored": true,
+              "archive": 2,
+              "unarchive": 1
+            },
+            {
+              "case": "blank-operation",
+              "samples": [
+                [
+                  "confirmed",
+                  false
+                ],
+                [
+                  "confirmed",
+                  false
+                ],
+                [
+                  "confirmed",
+                  false
+                ],
+                [
+                  "confirmed",
+                  false
+                ]
+              ],
+              "order": [
+                "H054",
+                "H053"
+              ],
+              "replies": [
+                [
+                  404,
+                  false,
+                  [],
+                  false
+                ],
+                [
+                  404,
+                  false,
+                  [],
+                  true
+                ]
+              ],
+              "unchanged": true,
+              "restored": true,
+              "archive": 2,
+              "unarchive": 1
+            },
+            {
+              "case": "blank-all",
+              "samples": [
+                [
+                  "confirmed",
+                  false
+                ],
+                [
+                  "confirmed",
+                  false
+                ],
+                [
+                  "confirmed",
+                  false
+                ],
+                [
+                  "confirmed",
+                  false
+                ]
+              ],
+              "order": [
+                "H054",
+                "H053"
+              ],
+              "replies": [
+                [
+                  200,
+                  true,
+                  [
+                    "confirmed",
+                    "confirmed"
+                  ],
+                  false
+                ],
+                [
+                  200,
+                  true,
+                  [
+                    "confirmed",
+                    "confirmed"
+                  ],
+                  false
+                ]
+              ],
+              "unchanged": true,
+              "restored": true,
+              "archive": 2,
+              "unarchive": 1
+            },
+            {
+              "case": "complete",
+              "group": "A",
+              "archive": 2,
+              "unarchive": 1,
+              "responses": 0,
+              "starts": 0,
+              "extra": false
+            }
+          ]
+        },
+        "ms": 9598,
+        "trace": [
+          "Codex RC configuration is valid.",
+          "HTTPS certificate SHA-256: baba40d416a0cfd3c8f0302e86b38320ab3858cce7b54557f081ee915cf955f0",
+          "INT022 {\"case\":\"fresh\",\"samples\":[[\"awaiting_confirmation\",false],[\"awaiting_confirmation\",false],[\"awaiting_confirmation\",false],[\"awaiting_confirmation\",false]],\"order\":[\"H054\",\"H053\"],\"replies\":[[404,false,[],false],[404,false,[],true]],\"unchanged\":true,\"restored\":true,\"archive\":2,\"unarchive\":1}",
+          "INT022 {\"case\":\"expired\",\"samples\":[[\"awaiting_confirmation\",true],[\"awaiting_confirmation\",true],[\"unknown\",false],[\"unknown\",false]],\"order\":[\"H054\",\"H053\"],\"replies\":[[200,true,[\"confirmed\",\"unknown\"],false],[200,true,[\"confirmed\",\"unknown\"],false]],\"unchanged\":false,\"restored\":true,\"archive\":2,\"unarchive\":1}",
+          "INT022 {\"case\":\"retry-first\",\"samples\":[[\"awaiting_confirmation\",true],[\"awaiting_confirmation\",true],[\"unknown\",false],[\"unknown\",false]],\"order\":[\"H053\",\"H054\"],\"replies\":[[200,true,[\"confirmed\",\"unknown\"],false],[200,true,[\"confirmed\",\"unknown\"],false]],\"unchanged\":false,\"restored\":true,\"archive\":2,\"unarchive\":1}",
+          "INT022 {\"case\":\"unknown\",\"samples\":[[\"unknown\",true],[\"unknown\",true],[\"unknown\",true],[\"unknown\",true]],\"order\":[\"H054\",\"H053\"],\"replies\":[[200,true,[\"confirmed\",\"unknown\"],false],[200,true,[\"confirmed\",\"unknown\"],false]],\"unchanged\":true,\"restored\":true,\"archive\":2,\"unarchive\":1}",
+          "INT022 {\"case\":\"blank-batch\",\"samples\":[[\"confirmed\",false],[\"confirmed\",false],[\"confirmed\",false],[\"confirmed\",false]],\"order\":[\"H054\",\"H053\"],\"replies\":[[404,false,[],false],[404,false,[],true]],\"unchanged\":true,\"restored\":true,\"archive\":2,\"unarchive\":1}",
+          "INT022 {\"case\":\"blank-operation\",\"samples\":[[\"confirmed\",false],[\"confirmed\",false],[\"confirmed\",false],[\"confirmed\",false]],\"order\":[\"H054\",\"H053\"],\"replies\":[[404,false,[],false],[404,false,[],true]],\"unchanged\":true,\"restored\":true,\"archive\":2,\"unarchive\":1}",
+          "INT022 {\"case\":\"blank-all\",\"samples\":[[\"confirmed\",false],[\"confirmed\",false],[\"confirmed\",false],[\"confirmed\",false]],\"order\":[\"H054\",\"H053\"],\"replies\":[[200,true,[\"confirmed\",\"confirmed\"],false],[200,true,[\"confirmed\",\"confirmed\"],false]],\"unchanged\":true,\"restored\":true,\"archive\":2,\"unarchive\":1}",
+          "INT022 {\"case\":\"complete\",\"group\":\"A\",\"archive\":2,\"unarchive\":1,\"responses\":0,\"starts\":0,\"extra\":false}",
+          "PASS: 7 v2 HTTP operations validated against the reference route models"
+        ]
+      }
+    ]
+  },
+  "B": {
+    "pins": {
+      "feature/rust-rc-backend": "360fdc31871a7636568d6c8374f3cca6508ae89c",
+      "feature/rust-rc-frontend": "529256d7ae5b4dce1200e725f1a1b69c1feeed3e",
+      "feature/rust-rc-integration": "c796a9abaef1379198cc52ceaad19dde43af098d",
+      "main": "100b6b2e1348b8da89b2a4f709374295dc417a88"
+    },
+    "batch": "2b450a0e0c374e45ac153ccc2fc7f278",
+    "attempt": "63e0cff0be5842feb71f32dd0bce9696",
+    "driver": "7de4b48aa55533d8249c1cf1037ed49354c7d7207d39e1b60f92095aea41b103",
+    "rows": [
+      {
+        "issue": "INT-042",
+        "group": "B",
+        "case": "integrity_022_probe",
+        "state": "difference",
+        "run": "20261231T230208Z-10e57f1dc665418ebcf66e65998b7e1f",
+        "binary": "bdfb074740db0cf9d5e1577012bd54c713facd1a73c4f88d4525f6b67855f102",
+        "web": "554523384ce16c733271dd1cc1dcc69c11b4d54dd31d692470aa91e26a233dcb",
+        "fixtures": {
+          "models_probe.py": "70a4c4991852d6e25e3a6ddc46b478fd220830a8a4b6a7c74e50c350367587cc",
+          "rollback_probe.py": "f71aad1626cf9f26ada189c3999b0dd579fae6cf6e7248697cb99cca23265c5e",
+          "batch_integrity_probe.py": "e756d4a9db1128e6a2335fb7cc59f561ce0d1488a768eb1586c349a973f92e9b",
+          "test_rust_p3_writes.py": "2f62ee5dc5222aad1f80a4e6b241390b61333f4169a00987c9c698d33dafc885",
+          "test_rust_p0_routes.py": "31ce89cebad25ac9e2d612b42c2e3a2132a1817b4aa38d94375e9f3f657a3032",
+          "integrity_022_cases.py": "6c883dae0329cb058618dbab32688ecda56db0d015647bb3b82d9c209eb7c9c0",
+          "integrity_022_probe.py": "748786c61d9652639e4430b3da09b1e4bcebaafdfdd1d79d96dcf201880dbb1d",
+          "batch_integrity.py": "71c020411370863b75ced368e4ecfeb85e0154da0d9c28b4190fccc852b7611f",
+          "decision_services.py": "b9c298b2a9985152b76a848981d2171b3f6bd0a64c2bf17e5ed97468b1978d32"
+        },
+        "exit": 0,
+        "stdout": "9ff60353854c4c02dffceabc6dc6daa73da4feee002e7c2eb6f41001fa7231cb",
+        "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "observed": {
+          "routes": 7,
+          "rows": [
+            {
+              "case": "peer",
+              "read": 404,
+              "readVisible": false,
+              "retry": 404,
+              "retryVisible": false,
+              "unverified": true,
+              "unchanged": true,
+              "awaiting": false,
+              "restored": true,
+              "archive": 2,
+              "unarchive": 1
+            },
+            {
+              "case": "null",
+              "read": 404,
+              "readVisible": false,
+              "retry": 404,
+              "retryVisible": false,
+              "unverified": true,
+              "unchanged": true,
+              "awaiting": false,
+              "restored": true,
+              "archive": 2,
+              "unarchive": 1
+            },
+            {
+              "case": "operation-blob",
+              "read": 404,
+              "readVisible": false,
+              "retry": 404,
+              "retryVisible": false,
+              "unverified": true,
+              "unchanged": true,
+              "awaiting": false,
+              "restored": true,
+              "archive": 2,
+              "unarchive": 1
+            },
+            {
+              "case": "batch-blob",
+              "read": 404,
+              "readVisible": false,
+              "retry": 404,
+              "retryVisible": false,
+              "unverified": true,
+              "unchanged": true,
+              "awaiting": false,
+              "restored": true,
+              "archive": 2,
+              "unarchive": 1
+            },
+            {
+              "case": "awaiting",
+              "read": 404,
+              "readVisible": false,
+              "retry": 404,
+              "retryVisible": false,
+              "unverified": true,
+              "unchanged": true,
+              "awaiting": true,
+              "restored": true,
+              "archive": 2,
+              "unarchive": 1
+            },
+            {
+              "case": "expired",
+              "read": 200,
+              "readVisible": true,
+              "retry": 200,
+              "retryVisible": true,
+              "unverified": false,
+              "unchanged": false,
+              "awaiting": false,
+              "restored": true,
+              "archive": 2,
+              "unarchive": 1
+            },
+            {
+              "case": "blank",
+              "read": 200,
+              "readVisible": true,
+              "retry": 200,
+              "retryVisible": true,
+              "unverified": false,
+              "unchanged": true,
+              "awaiting": false,
+              "restored": true,
+              "archive": 2,
+              "unarchive": 1
+            },
+            {
+              "case": "complete",
+              "group": "B",
+              "archive": 2,
+              "unarchive": 1,
+              "responses": 0,
+              "starts": 0,
+              "extra": false
+            }
+          ]
+        },
+        "ms": 8386,
+        "trace": [
+          "Codex RC configuration is valid.",
+          "HTTPS certificate SHA-256: c06c401a9ea8ab8c28c6bb3e09d44c1680bc954de366569b09eaaa2b9c347f4f",
+          "INT022 {\"case\":\"peer\",\"read\":404,\"readVisible\":false,\"retry\":404,\"retryVisible\":false,\"unverified\":true,\"unchanged\":true,\"awaiting\":false,\"restored\":true,\"archive\":2,\"unarchive\":1}",
+          "INT022 {\"case\":\"null\",\"read\":404,\"readVisible\":false,\"retry\":404,\"retryVisible\":false,\"unverified\":true,\"unchanged\":true,\"awaiting\":false,\"restored\":true,\"archive\":2,\"unarchive\":1}",
+          "INT022 {\"case\":\"operation-blob\",\"read\":404,\"readVisible\":false,\"retry\":404,\"retryVisible\":false,\"unverified\":true,\"unchanged\":true,\"awaiting\":false,\"restored\":true,\"archive\":2,\"unarchive\":1}",
+          "INT022 {\"case\":\"batch-blob\",\"read\":404,\"readVisible\":false,\"retry\":404,\"retryVisible\":false,\"unverified\":true,\"unchanged\":true,\"awaiting\":false,\"restored\":true,\"archive\":2,\"unarchive\":1}",
+          "INT022 {\"case\":\"awaiting\",\"read\":404,\"readVisible\":false,\"retry\":404,\"retryVisible\":false,\"unverified\":true,\"unchanged\":true,\"awaiting\":true,\"restored\":true,\"archive\":2,\"unarchive\":1}",
+          "INT022 {\"case\":\"expired\",\"read\":200,\"readVisible\":true,\"retry\":200,\"retryVisible\":true,\"unverified\":false,\"unchanged\":false,\"awaiting\":false,\"restored\":true,\"archive\":2,\"unarchive\":1}",
+          "INT022 {\"case\":\"blank\",\"read\":200,\"readVisible\":true,\"retry\":200,\"retryVisible\":true,\"unverified\":false,\"unchanged\":true,\"awaiting\":false,\"restored\":true,\"archive\":2,\"unarchive\":1}",
+          "INT022 {\"case\":\"complete\",\"group\":\"B\",\"archive\":2,\"unarchive\":1,\"responses\":0,\"starts\":0,\"extra\":false}",
+          "PASS: 7 v2 HTTP operations validated against the reference route models"
+        ]
+      },
+      {
+        "issue": "INT-042",
+        "group": "B",
+        "case": "batch_integrity_probe",
+        "state": "passed",
+        "run": "20261231T230208Z-10e57f1dc665418ebcf66e65998b7e1f",
+        "binary": "bdfb074740db0cf9d5e1577012bd54c713facd1a73c4f88d4525f6b67855f102",
+        "web": "554523384ce16c733271dd1cc1dcc69c11b4d54dd31d692470aa91e26a233dcb",
+        "fixtures": {
+          "models_probe.py": "70a4c4991852d6e25e3a6ddc46b478fd220830a8a4b6a7c74e50c350367587cc",
+          "rollback_probe.py": "f71aad1626cf9f26ada189c3999b0dd579fae6cf6e7248697cb99cca23265c5e",
+          "batch_integrity_probe.py": "e756d4a9db1128e6a2335fb7cc59f561ce0d1488a768eb1586c349a973f92e9b",
+          "test_rust_p3_writes.py": "2f62ee5dc5222aad1f80a4e6b241390b61333f4169a00987c9c698d33dafc885",
+          "test_rust_p0_routes.py": "31ce89cebad25ac9e2d612b42c2e3a2132a1817b4aa38d94375e9f3f657a3032",
+          "integrity_022_cases.py": "6c883dae0329cb058618dbab32688ecda56db0d015647bb3b82d9c209eb7c9c0",
+          "integrity_022_probe.py": "748786c61d9652639e4430b3da09b1e4bcebaafdfdd1d79d96dcf201880dbb1d",
+          "batch_integrity.py": "71c020411370863b75ced368e4ecfeb85e0154da0d9c28b4190fccc852b7611f",
+          "decision_services.py": "b9c298b2a9985152b76a848981d2171b3f6bd0a64c2bf17e5ed97468b1978d32"
+        },
+        "exit": 0,
+        "stdout": "be8d566e3f87a6d1c94d18938f571d483db55950f3d30b0e04d48cd131eba16e",
+        "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "observed": {
+          "exit": 0,
+          "log": "be8d566e3f87a6d1c94d18938f571d483db55950f3d30b0e04d48cd131eba16e",
+          "cases": [
+            {
+              "group": "B",
+              "case": "normal",
+              "h054": 200,
+              "h068": 200,
+              "hasItems": true,
+              "members": 1,
+              "exactView": true,
+              "rows": [
+                1,
+                1,
+                1
+              ],
+              "tablesUnchanged": true,
+              "newEpoch": true,
+              "authentications": 1,
+              "nativeArchive": 0,
+              "nativeResponses": 0,
+              "matchesExpectedRead": true,
+              "matches017Decision": true
+            },
+            {
+              "group": "B",
+              "case": "missing",
+              "h054": 404,
+              "h068": 200,
+              "hasItems": false,
+              "members": null,
+              "exactView": false,
+              "rows": [
+                1,
+                0,
+                0
+              ],
+              "tablesUnchanged": true,
+              "newEpoch": true,
+              "authentications": 1,
+              "nativeArchive": 0,
+              "nativeResponses": 0,
+              "matchesExpectedRead": true,
+              "matches017Decision": true
+            },
+            {
+              "group": "B",
+              "case": "short",
+              "h054": 404,
+              "h068": 200,
+              "hasItems": false,
+              "members": null,
+              "exactView": false,
+              "rows": [
+                1,
+                1,
+                0
+              ],
+              "tablesUnchanged": true,
+              "newEpoch": true,
+              "authentications": 1,
+              "nativeArchive": 0,
+              "nativeResponses": 0,
+              "matchesExpectedRead": true,
+              "matches017Decision": true
+            },
+            {
+              "group": "B",
+              "case": "damaged",
+              "h054": 404,
+              "h068": 200,
+              "hasItems": false,
+              "members": null,
+              "exactView": false,
+              "rows": [
+                1,
+                1,
+                1
+              ],
+              "tablesUnchanged": true,
+              "newEpoch": true,
+              "authentications": 1,
+              "nativeArchive": 0,
+              "nativeResponses": 0,
+              "matchesExpectedRead": false,
+              "matches017Decision": true
+            },
+            {
+              "group": "B",
+              "case": "restored",
+              "h054": 200,
+              "h068": 200,
+              "hasItems": true,
+              "members": 1,
+              "exactView": true,
+              "rows": [
+                1,
+                1,
+                1
+              ],
+              "tablesUnchanged": true,
+              "newEpoch": true,
+              "authentications": 1,
+              "nativeArchive": 0,
+              "nativeResponses": 0,
+              "matchesExpectedRead": true,
+              "matches017Decision": true
+            }
+          ],
+          "checkedBackup": true,
+          "matchesExpectedReads": false,
+          "matchesDecision": true
+        },
+        "ms": 22457,
+        "trace": [
+          "Codex RC configuration is valid.",
+          "HTTPS certificate SHA-256: 1839c3fbe577b80d1a9585f0e0bc62ed4bb993c29fd620311b121231365e328d",
+          "INT H054 {\"group\": \"B\", \"case\": \"normal\", \"h054\": 200, \"h068\": 200, \"hasItems\": true, \"members\": 1, \"exactView\": true, \"rows\": [1, 1, 1], \"tablesUnchanged\": true, \"newEpoch\": true, \"authentications\": 1, \"nativeArchive\": 0, \"nativeResponses\": 0}",
+          "INT H054 {\"group\": \"B\", \"case\": \"missing\", \"h054\": 404, \"h068\": 200, \"hasItems\": false, \"members\": null, \"exactView\": false, \"rows\": [1, 0, 0], \"tablesUnchanged\": true, \"newEpoch\": true, \"authentications\": 1, \"nativeArchive\": 0, \"nativeResponses\": 0}",
+          "INT H054 {\"group\": \"B\", \"case\": \"short\", \"h054\": 404, \"h068\": 200, \"hasItems\": false, \"members\": null, \"exactView\": false, \"rows\": [1, 1, 0], \"tablesUnchanged\": true, \"newEpoch\": true, \"authentications\": 1, \"nativeArchive\": 0, \"nativeResponses\": 0}",
+          "INT H054 {\"group\": \"B\", \"case\": \"damaged\", \"h054\": 404, \"h068\": 200, \"hasItems\": false, \"members\": null, \"exactView\": false, \"rows\": [1, 1, 1], \"tablesUnchanged\": true, \"newEpoch\": true, \"authentications\": 1, \"nativeArchive\": 0, \"nativeResponses\": 0}",
+          "INT H054 {\"group\": \"B\", \"case\": \"restored\", \"h054\": 200, \"h068\": 200, \"hasItems\": true, \"members\": 1, \"exactView\": true, \"rows\": [1, 1, 1], \"tablesUnchanged\": true, \"newEpoch\": true, \"authentications\": 1, \"nativeArchive\": 0, \"nativeResponses\": 0}",
+          "PASS: 9 v2 HTTP operations validated against the reference route models",
+          "INT H054-END"
+        ]
+      }
+    ]
+  },
+  "tB": {
+    "pins": {
+      "feature/rust-rc-backend": "360fdc31871a7636568d6c8374f3cca6508ae89c",
+      "feature/rust-rc-frontend": "529256d7ae5b4dce1200e725f1a1b69c1feeed3e",
+      "feature/rust-rc-integration": "c796a9abaef1379198cc52ceaad19dde43af098d",
+      "main": "100b6b2e1348b8da89b2a4f709374295dc417a88"
+    },
+    "batch": "2b450a0e0c374e45ac153ccc2fc7f278",
+    "attempt": "47d8cb25644c4afb9f28322e381ef04b",
+    "driver": "5e34c9b771192fba5fbcffa9f319fa80968406f424b4e3f30231aa83c913cef4",
+    "rows": [
+      {
+        "issue": "INT-089/090",
+        "group": "B",
+        "case": "integrity_022_trace_probe",
+        "state": "difference",
+        "run": "20261231T230208Z-10e57f1dc665418ebcf66e65998b7e1f",
+        "binary": "bdfb074740db0cf9d5e1577012bd54c713facd1a73c4f88d4525f6b67855f102",
+        "web": "554523384ce16c733271dd1cc1dcc69c11b4d54dd31d692470aa91e26a233dcb",
+        "fixtures": {
+          "models_probe.py": "70a4c4991852d6e25e3a6ddc46b478fd220830a8a4b6a7c74e50c350367587cc",
+          "rollback_probe.py": "f71aad1626cf9f26ada189c3999b0dd579fae6cf6e7248697cb99cca23265c5e",
+          "batch_integrity_probe.py": "e756d4a9db1128e6a2335fb7cc59f561ce0d1488a768eb1586c349a973f92e9b",
+          "test_rust_p3_writes.py": "2f62ee5dc5222aad1f80a4e6b241390b61333f4169a00987c9c698d33dafc885",
+          "test_rust_p0_routes.py": "31ce89cebad25ac9e2d612b42c2e3a2132a1817b4aa38d94375e9f3f657a3032",
+          "integrity_022_cases.py": "6c883dae0329cb058618dbab32688ecda56db0d015647bb3b82d9c209eb7c9c0",
+          "integrity_022_probe.py": "748786c61d9652639e4430b3da09b1e4bcebaafdfdd1d79d96dcf201880dbb1d",
+          "batch_integrity.py": "71c020411370863b75ced368e4ecfeb85e0154da0d9c28b4190fccc852b7611f",
+          "decision_services.py": "b9c298b2a9985152b76a848981d2171b3f6bd0a64c2bf17e5ed97468b1978d32",
+          "integrity_022_trace_probe.py": "3bc0d550c089862c4da57835f16a5e18a78c8a432b9cae252a9c46b7e9be4102",
+          "integrity_022.py": "7de4b48aa55533d8249c1cf1037ed49354c7d7207d39e1b60f92095aea41b103"
+        },
+        "exit": 0,
+        "stdout": "a2006b863af02d901b8a04b89eae8fb06ce246927b19cbe59a23043017adcb40",
+        "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "observed": {
+          "routes": 7,
+          "rows": [
+            {
+              "case": "fresh",
+              "samples": [
+                [
+                  "awaiting_confirmation",
+                  false
+                ],
+                [
+                  "awaiting_confirmation",
+                  false
+                ],
+                [
+                  "awaiting_confirmation",
+                  false
+                ],
+                [
+                  "awaiting_confirmation",
+                  false
+                ]
+              ],
+              "order": [
+                "H054",
+                "H053"
+              ],
+              "replies": [
+                [
+                  404,
+                  false,
+                  [],
+                  false
+                ],
+                [
+                  404,
+                  false,
+                  [],
+                  true
+                ]
+              ],
+              "unchanged": true,
+              "restored": true,
+              "archive": 2,
+              "unarchive": 1
+            },
+            {
+              "case": "expired",
+              "samples": [
+                [
+                  "awaiting_confirmation",
+                  true
+                ],
+                [
+                  "awaiting_confirmation",
+                  true
+                ],
+                [
+                  "unknown",
+                  false
+                ],
+                [
+                  "unknown",
+                  false
+                ]
+              ],
+              "order": [
+                "H054",
+                "H053"
+              ],
+              "replies": [
+                [
+                  200,
+                  true,
+                  [
+                    "confirmed",
+                    "unknown"
+                  ],
+                  false
+                ],
+                [
+                  200,
+                  true,
+                  [
+                    "confirmed",
+                    "unknown"
+                  ],
+                  false
+                ]
+              ],
+              "unchanged": false,
+              "restored": true,
+              "archive": 2,
+              "unarchive": 1
+            },
+            {
+              "case": "retry-first",
+              "samples": [
+                [
+                  "awaiting_confirmation",
+                  true
+                ],
+                [
+                  "awaiting_confirmation",
+                  true
+                ],
+                [
+                  "unknown",
+                  false
+                ],
+                [
+                  "unknown",
+                  false
+                ]
+              ],
+              "order": [
+                "H053",
+                "H054"
+              ],
+              "replies": [
+                [
+                  200,
+                  true,
+                  [
+                    "confirmed",
+                    "unknown"
+                  ],
+                  false
+                ],
+                [
+                  200,
+                  true,
+                  [
+                    "confirmed",
+                    "unknown"
+                  ],
+                  false
+                ]
+              ],
+              "unchanged": false,
+              "restored": true,
+              "archive": 2,
+              "unarchive": 1
+            },
+            {
+              "case": "unknown",
+              "samples": [
+                [
+                  "unknown",
+                  true
+                ],
+                [
+                  "unknown",
+                  true
+                ],
+                [
+                  "unknown",
+                  true
+                ],
+                [
+                  "unknown",
+                  true
+                ]
+              ],
+              "order": [
+                "H054",
+                "H053"
+              ],
+              "replies": [
+                [
+                  200,
+                  true,
+                  [
+                    "confirmed",
+                    "unknown"
+                  ],
+                  false
+                ],
+                [
+                  200,
+                  true,
+                  [
+                    "confirmed",
+                    "unknown"
+                  ],
+                  false
+                ]
+              ],
+              "unchanged": true,
+              "restored": true,
+              "archive": 2,
+              "unarchive": 1
+            },
+            {
+              "case": "blank-batch",
+              "samples": [
+                [
+                  "confirmed",
+                  false
+                ],
+                [
+                  "confirmed",
+                  false
+                ],
+                [
+                  "confirmed",
+                  false
+                ],
+                [
+                  "confirmed",
+                  false
+                ]
+              ],
+              "order": [
+                "H054",
+                "H053"
+              ],
+              "replies": [
+                [
+                  404,
+                  false,
+                  [],
+                  false
+                ],
+                [
+                  404,
+                  false,
+                  [],
+                  true
+                ]
+              ],
+              "unchanged": true,
+              "restored": true,
+              "archive": 2,
+              "unarchive": 1
+            },
+            {
+              "case": "blank-operation",
+              "samples": [
+                [
+                  "confirmed",
+                  false
+                ],
+                [
+                  "confirmed",
+                  false
+                ],
+                [
+                  "confirmed",
+                  false
+                ],
+                [
+                  "confirmed",
+                  false
+                ]
+              ],
+              "order": [
+                "H054",
+                "H053"
+              ],
+              "replies": [
+                [
+                  404,
+                  false,
+                  [],
+                  false
+                ],
+                [
+                  404,
+                  false,
+                  [],
+                  true
+                ]
+              ],
+              "unchanged": true,
+              "restored": true,
+              "archive": 2,
+              "unarchive": 1
+            },
+            {
+              "case": "blank-all",
+              "samples": [
+                [
+                  "confirmed",
+                  false
+                ],
+                [
+                  "confirmed",
+                  false
+                ],
+                [
+                  "confirmed",
+                  false
+                ],
+                [
+                  "confirmed",
+                  false
+                ]
+              ],
+              "order": [
+                "H054",
+                "H053"
+              ],
+              "replies": [
+                [
+                  200,
+                  true,
+                  [
+                    "confirmed",
+                    "confirmed"
+                  ],
+                  false
+                ],
+                [
+                  200,
+                  true,
+                  [
+                    "confirmed",
+                    "confirmed"
+                  ],
+                  false
+                ]
+              ],
+              "unchanged": true,
+              "restored": true,
+              "archive": 2,
+              "unarchive": 1
+            },
+            {
+              "case": "complete",
+              "group": "B",
+              "archive": 2,
+              "unarchive": 1,
+              "responses": 0,
+              "starts": 0,
+              "extra": false
+            }
+          ]
+        },
+        "ms": 9492,
+        "trace": [
+          "Codex RC configuration is valid.",
+          "HTTPS certificate SHA-256: 95a37891a56d4cc8a041dfa6c5150b0e2741ddcf2bdebf582f74baf5444ae6f2",
+          "INT022 {\"case\":\"fresh\",\"samples\":[[\"awaiting_confirmation\",false],[\"awaiting_confirmation\",false],[\"awaiting_confirmation\",false],[\"awaiting_confirmation\",false]],\"order\":[\"H054\",\"H053\"],\"replies\":[[404,false,[],false],[404,false,[],true]],\"unchanged\":true,\"restored\":true,\"archive\":2,\"unarchive\":1}",
+          "INT022 {\"case\":\"expired\",\"samples\":[[\"awaiting_confirmation\",true],[\"awaiting_confirmation\",true],[\"unknown\",false],[\"unknown\",false]],\"order\":[\"H054\",\"H053\"],\"replies\":[[200,true,[\"confirmed\",\"unknown\"],false],[200,true,[\"confirmed\",\"unknown\"],false]],\"unchanged\":false,\"restored\":true,\"archive\":2,\"unarchive\":1}",
+          "INT022 {\"case\":\"retry-first\",\"samples\":[[\"awaiting_confirmation\",true],[\"awaiting_confirmation\",true],[\"unknown\",false],[\"unknown\",false]],\"order\":[\"H053\",\"H054\"],\"replies\":[[200,true,[\"confirmed\",\"unknown\"],false],[200,true,[\"confirmed\",\"unknown\"],false]],\"unchanged\":false,\"restored\":true,\"archive\":2,\"unarchive\":1}",
+          "INT022 {\"case\":\"unknown\",\"samples\":[[\"unknown\",true],[\"unknown\",true],[\"unknown\",true],[\"unknown\",true]],\"order\":[\"H054\",\"H053\"],\"replies\":[[200,true,[\"confirmed\",\"unknown\"],false],[200,true,[\"confirmed\",\"unknown\"],false]],\"unchanged\":true,\"restored\":true,\"archive\":2,\"unarchive\":1}",
+          "INT022 {\"case\":\"blank-batch\",\"samples\":[[\"confirmed\",false],[\"confirmed\",false],[\"confirmed\",false],[\"confirmed\",false]],\"order\":[\"H054\",\"H053\"],\"replies\":[[404,false,[],false],[404,false,[],true]],\"unchanged\":true,\"restored\":true,\"archive\":2,\"unarchive\":1}",
+          "INT022 {\"case\":\"blank-operation\",\"samples\":[[\"confirmed\",false],[\"confirmed\",false],[\"confirmed\",false],[\"confirmed\",false]],\"order\":[\"H054\",\"H053\"],\"replies\":[[404,false,[],false],[404,false,[],true]],\"unchanged\":true,\"restored\":true,\"archive\":2,\"unarchive\":1}",
+          "INT022 {\"case\":\"blank-all\",\"samples\":[[\"confirmed\",false],[\"confirmed\",false],[\"confirmed\",false],[\"confirmed\",false]],\"order\":[\"H054\",\"H053\"],\"replies\":[[200,true,[\"confirmed\",\"confirmed\"],false],[200,true,[\"confirmed\",\"confirmed\"],false]],\"unchanged\":true,\"restored\":true,\"archive\":2,\"unarchive\":1}",
+          "INT022 {\"case\":\"complete\",\"group\":\"B\",\"archive\":2,\"unarchive\":1,\"responses\":0,\"starts\":0,\"extra\":false}",
+          "PASS: 7 v2 HTTP operations validated against the reference route models"
+        ]
+      }
+    ]
+  },
+  "C": {
+    "pins": {
+      "feature/rust-rc-backend": "360fdc31871a7636568d6c8374f3cca6508ae89c",
+      "feature/rust-rc-frontend": "529256d7ae5b4dce1200e725f1a1b69c1feeed3e",
+      "feature/rust-rc-integration": "c796a9abaef1379198cc52ceaad19dde43af098d",
+      "main": "100b6b2e1348b8da89b2a4f709374295dc417a88"
+    },
+    "batch": "2b450a0e0c374e45ac153ccc2fc7f278",
+    "attempt": "3636d73efab44f01931b682d3dcde6fd",
+    "driver": "7de4b48aa55533d8249c1cf1037ed49354c7d7207d39e1b60f92095aea41b103",
+    "rows": [
+      {
+        "issue": "INT-042",
+        "group": "C",
+        "case": "integrity_022_probe",
+        "state": "passed",
+        "run": "20261231T230504Z-86c530c6f3eb47f38950563ed62c56b7",
+        "binary": "fd94061288c35b5d77778c82bfae140a5e9238fe1aaef827e1bf6b6f37966301",
+        "web": "e4bcd10e915f61e22f54d880be5cae090b69b7f921191fe61ebe44aca536c139",
+        "fixtures": {
+          "models_probe.py": "70a4c4991852d6e25e3a6ddc46b478fd220830a8a4b6a7c74e50c350367587cc",
+          "rollback_probe.py": "f71aad1626cf9f26ada189c3999b0dd579fae6cf6e7248697cb99cca23265c5e",
+          "batch_integrity_probe.py": "e756d4a9db1128e6a2335fb7cc59f561ce0d1488a768eb1586c349a973f92e9b",
+          "test_rust_p3_writes.py": "2f62ee5dc5222aad1f80a4e6b241390b61333f4169a00987c9c698d33dafc885",
+          "test_rust_p0_routes.py": "31ce89cebad25ac9e2d612b42c2e3a2132a1817b4aa38d94375e9f3f657a3032",
+          "integrity_022_cases.py": "6c883dae0329cb058618dbab32688ecda56db0d015647bb3b82d9c209eb7c9c0",
+          "integrity_022_probe.py": "748786c61d9652639e4430b3da09b1e4bcebaafdfdd1d79d96dcf201880dbb1d",
+          "batch_integrity.py": "71c020411370863b75ced368e4ecfeb85e0154da0d9c28b4190fccc852b7611f",
+          "decision_services.py": "b9c298b2a9985152b76a848981d2171b3f6bd0a64c2bf17e5ed97468b1978d32"
+        },
+        "exit": 0,
+        "stdout": "0080a6ad48369509c43b222d9189485ee299bde1a3cbc1830c0b19ede040ef60",
+        "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "observed": {
+          "routes": 7,
+          "rows": [
+            {
+              "case": "peer",
+              "read": 404,
+              "readVisible": false,
+              "retry": 404,
+              "retryVisible": false,
+              "unverified": true,
+              "unchanged": true,
+              "awaiting": false,
+              "restored": true,
+              "archive": 2,
+              "unarchive": 1
+            },
+            {
+              "case": "null",
+              "read": 404,
+              "readVisible": false,
+              "retry": 404,
+              "retryVisible": false,
+              "unverified": true,
+              "unchanged": true,
+              "awaiting": false,
+              "restored": true,
+              "archive": 2,
+              "unarchive": 1
+            },
+            {
+              "case": "operation-blob",
+              "read": 404,
+              "readVisible": false,
+              "retry": 404,
+              "retryVisible": false,
+              "unverified": true,
+              "unchanged": true,
+              "awaiting": false,
+              "restored": true,
+              "archive": 2,
+              "unarchive": 1
+            },
+            {
+              "case": "batch-blob",
+              "read": 404,
+              "readVisible": false,
+              "retry": 404,
+              "retryVisible": false,
+              "unverified": true,
+              "unchanged": true,
+              "awaiting": false,
+              "restored": true,
+              "archive": 2,
+              "unarchive": 1
+            },
+            {
+              "case": "awaiting",
+              "read": 404,
+              "readVisible": false,
+              "retry": 404,
+              "retryVisible": false,
+              "unverified": true,
+              "unchanged": true,
+              "awaiting": true,
+              "restored": true,
+              "archive": 2,
+              "unarchive": 1
+            },
+            {
+              "case": "expired",
+              "read": 404,
+              "readVisible": false,
+              "retry": 404,
+              "retryVisible": false,
+              "unverified": true,
+              "unchanged": true,
+              "awaiting": true,
+              "restored": true,
+              "archive": 2,
+              "unarchive": 1
+            },
+            {
+              "case": "blank",
+              "read": 404,
+              "readVisible": false,
+              "retry": 404,
+              "retryVisible": false,
+              "unverified": true,
+              "unchanged": true,
+              "awaiting": false,
+              "restored": true,
+              "archive": 2,
+              "unarchive": 1
+            },
+            {
+              "case": "complete",
+              "group": "C",
+              "archive": 2,
+              "unarchive": 1,
+              "responses": 0,
+              "starts": 0,
+              "extra": true
+            }
+          ]
+        },
+        "ms": 6022,
+        "trace": [
+          "INT022 {\"case\":\"peer\",\"read\":404,\"readVisible\":false,\"retry\":404,\"retryVisible\":false,\"unverified\":true,\"unchanged\":true,\"awaiting\":false,\"restored\":true,\"archive\":2,\"unarchive\":1}",
+          "INT022 {\"case\":\"null\",\"read\":404,\"readVisible\":false,\"retry\":404,\"retryVisible\":false,\"unverified\":true,\"unchanged\":true,\"awaiting\":false,\"restored\":true,\"archive\":2,\"unarchive\":1}",
+          "INT022 {\"case\":\"operation-blob\",\"read\":404,\"readVisible\":false,\"retry\":404,\"retryVisible\":false,\"unverified\":true,\"unchanged\":true,\"awaiting\":false,\"restored\":true,\"archive\":2,\"unarchive\":1}",
+          "INT022 {\"case\":\"batch-blob\",\"read\":404,\"readVisible\":false,\"retry\":404,\"retryVisible\":false,\"unverified\":true,\"unchanged\":true,\"awaiting\":false,\"restored\":true,\"archive\":2,\"unarchive\":1}",
+          "INT022 {\"case\":\"awaiting\",\"read\":404,\"readVisible\":false,\"retry\":404,\"retryVisible\":false,\"unverified\":true,\"unchanged\":true,\"awaiting\":true,\"restored\":true,\"archive\":2,\"unarchive\":1}",
+          "INT022 {\"case\":\"expired\",\"read\":404,\"readVisible\":false,\"retry\":404,\"retryVisible\":false,\"unverified\":true,\"unchanged\":true,\"awaiting\":true,\"restored\":true,\"archive\":2,\"unarchive\":1}",
+          "INT022 {\"case\":\"blank\",\"read\":404,\"readVisible\":false,\"retry\":404,\"retryVisible\":false,\"unverified\":true,\"unchanged\":true,\"awaiting\":false,\"restored\":true,\"archive\":2,\"unarchive\":1}",
+          "INT022 {\"case\":\"complete\",\"group\":\"C\",\"archive\":2,\"unarchive\":1,\"responses\":0,\"starts\":0,\"extra\":true}",
+          "PASS: 7 v2 HTTP operations validated against the reference route models"
+        ]
+      },
+      {
+        "issue": "INT-042",
+        "group": "C",
+        "case": "batch_integrity_probe",
+        "state": "passed",
+        "run": "20261231T230504Z-86c530c6f3eb47f38950563ed62c56b7",
+        "binary": "fd94061288c35b5d77778c82bfae140a5e9238fe1aaef827e1bf6b6f37966301",
+        "web": "e4bcd10e915f61e22f54d880be5cae090b69b7f921191fe61ebe44aca536c139",
+        "fixtures": {
+          "models_probe.py": "70a4c4991852d6e25e3a6ddc46b478fd220830a8a4b6a7c74e50c350367587cc",
+          "rollback_probe.py": "f71aad1626cf9f26ada189c3999b0dd579fae6cf6e7248697cb99cca23265c5e",
+          "batch_integrity_probe.py": "e756d4a9db1128e6a2335fb7cc59f561ce0d1488a768eb1586c349a973f92e9b",
+          "test_rust_p3_writes.py": "2f62ee5dc5222aad1f80a4e6b241390b61333f4169a00987c9c698d33dafc885",
+          "test_rust_p0_routes.py": "31ce89cebad25ac9e2d612b42c2e3a2132a1817b4aa38d94375e9f3f657a3032",
+          "integrity_022_cases.py": "6c883dae0329cb058618dbab32688ecda56db0d015647bb3b82d9c209eb7c9c0",
+          "integrity_022_probe.py": "748786c61d9652639e4430b3da09b1e4bcebaafdfdd1d79d96dcf201880dbb1d",
+          "batch_integrity.py": "71c020411370863b75ced368e4ecfeb85e0154da0d9c28b4190fccc852b7611f",
+          "decision_services.py": "b9c298b2a9985152b76a848981d2171b3f6bd0a64c2bf17e5ed97468b1978d32"
+        },
+        "exit": 0,
+        "stdout": "dbcef319e7eb85e1d8a67b81c1bc4adbb43cf324420d2e491c2f8aecc178ca31",
+        "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "observed": {
+          "exit": 0,
+          "log": "dbcef319e7eb85e1d8a67b81c1bc4adbb43cf324420d2e491c2f8aecc178ca31",
+          "cases": [
+            {
+              "group": "C",
+              "case": "normal",
+              "h054": 200,
+              "h068": 200,
+              "hasItems": true,
+              "members": 1,
+              "exactView": true,
+              "rows": [
+                1,
+                1,
+                1
+              ],
+              "tablesUnchanged": true,
+              "newEpoch": true,
+              "authentications": 1,
+              "nativeArchive": 0,
+              "nativeResponses": 0,
+              "matchesExpectedRead": true,
+              "matches017Decision": true
+            },
+            {
+              "group": "C",
+              "case": "missing",
+              "h054": 404,
+              "h068": 200,
+              "hasItems": false,
+              "members": null,
+              "exactView": false,
+              "rows": [
+                1,
+                0,
+                0
+              ],
+              "tablesUnchanged": true,
+              "newEpoch": true,
+              "authentications": 1,
+              "nativeArchive": 0,
+              "nativeResponses": 0,
+              "matchesExpectedRead": true,
+              "matches017Decision": true
+            },
+            {
+              "group": "C",
+              "case": "short",
+              "h054": 404,
+              "h068": 200,
+              "hasItems": false,
+              "members": null,
+              "exactView": false,
+              "rows": [
+                1,
+                1,
+                0
+              ],
+              "tablesUnchanged": true,
+              "newEpoch": true,
+              "authentications": 1,
+              "nativeArchive": 0,
+              "nativeResponses": 0,
+              "matchesExpectedRead": true,
+              "matches017Decision": true
+            },
+            {
+              "group": "C",
+              "case": "damaged",
+              "h054": 404,
+              "h068": 200,
+              "hasItems": false,
+              "members": null,
+              "exactView": false,
+              "rows": [
+                1,
+                1,
+                1
+              ],
+              "tablesUnchanged": true,
+              "newEpoch": true,
+              "authentications": 1,
+              "nativeArchive": 0,
+              "nativeResponses": 0,
+              "matchesExpectedRead": true,
+              "matches017Decision": true
+            },
+            {
+              "group": "C",
+              "case": "restored",
+              "h054": 200,
+              "h068": 200,
+              "hasItems": true,
+              "members": 1,
+              "exactView": true,
+              "rows": [
+                1,
+                1,
+                1
+              ],
+              "tablesUnchanged": true,
+              "newEpoch": true,
+              "authentications": 1,
+              "nativeArchive": 0,
+              "nativeResponses": 0,
+              "matchesExpectedRead": true,
+              "matches017Decision": true
+            }
+          ],
+          "checkedBackup": true,
+          "matchesExpectedReads": true,
+          "matchesDecision": true
+        },
+        "ms": 7813,
+        "trace": [
+          "INT H054 {\"group\": \"C\", \"case\": \"normal\", \"h054\": 200, \"h068\": 200, \"hasItems\": true, \"members\": 1, \"exactView\": true, \"rows\": [1, 1, 1], \"tablesUnchanged\": true, \"newEpoch\": true, \"authentications\": 1, \"nativeArchive\": 0, \"nativeResponses\": 0}",
+          "INT H054 {\"group\": \"C\", \"case\": \"missing\", \"h054\": 404, \"h068\": 200, \"hasItems\": false, \"members\": null, \"exactView\": false, \"rows\": [1, 0, 0], \"tablesUnchanged\": true, \"newEpoch\": true, \"authentications\": 1, \"nativeArchive\": 0, \"nativeResponses\": 0}",
+          "INT H054 {\"group\": \"C\", \"case\": \"short\", \"h054\": 404, \"h068\": 200, \"hasItems\": false, \"members\": null, \"exactView\": false, \"rows\": [1, 1, 0], \"tablesUnchanged\": true, \"newEpoch\": true, \"authentications\": 1, \"nativeArchive\": 0, \"nativeResponses\": 0}",
+          "INT H054 {\"group\": \"C\", \"case\": \"damaged\", \"h054\": 404, \"h068\": 200, \"hasItems\": false, \"members\": null, \"exactView\": false, \"rows\": [1, 1, 1], \"tablesUnchanged\": true, \"newEpoch\": true, \"authentications\": 1, \"nativeArchive\": 0, \"nativeResponses\": 0}",
+          "INT H054 {\"group\": \"C\", \"case\": \"restored\", \"h054\": 200, \"h068\": 200, \"hasItems\": true, \"members\": 1, \"exactView\": true, \"rows\": [1, 1, 1], \"tablesUnchanged\": true, \"newEpoch\": true, \"authentications\": 1, \"nativeArchive\": 0, \"nativeResponses\": 0}",
+          "PASS: 9 v2 HTTP operations validated against the reference route models",
+          "INT H054-END"
+        ]
+      }
+    ]
+  },
+  "tC": {
+    "pins": {
+      "feature/rust-rc-backend": "360fdc31871a7636568d6c8374f3cca6508ae89c",
+      "feature/rust-rc-frontend": "529256d7ae5b4dce1200e725f1a1b69c1feeed3e",
+      "feature/rust-rc-integration": "c796a9abaef1379198cc52ceaad19dde43af098d",
+      "main": "100b6b2e1348b8da89b2a4f709374295dc417a88"
+    },
+    "batch": "2b450a0e0c374e45ac153ccc2fc7f278",
+    "attempt": "aab4e9d85a4047f1bed437693a317c09",
+    "driver": "5e34c9b771192fba5fbcffa9f319fa80968406f424b4e3f30231aa83c913cef4",
+    "rows": [
+      {
+        "issue": "INT-089/090",
+        "group": "C",
+        "case": "integrity_022_trace_probe",
+        "state": "passed",
+        "run": "20261231T230504Z-86c530c6f3eb47f38950563ed62c56b7",
+        "binary": "fd94061288c35b5d77778c82bfae140a5e9238fe1aaef827e1bf6b6f37966301",
+        "web": "e4bcd10e915f61e22f54d880be5cae090b69b7f921191fe61ebe44aca536c139",
+        "fixtures": {
+          "models_probe.py": "70a4c4991852d6e25e3a6ddc46b478fd220830a8a4b6a7c74e50c350367587cc",
+          "rollback_probe.py": "f71aad1626cf9f26ada189c3999b0dd579fae6cf6e7248697cb99cca23265c5e",
+          "batch_integrity_probe.py": "e756d4a9db1128e6a2335fb7cc59f561ce0d1488a768eb1586c349a973f92e9b",
+          "test_rust_p3_writes.py": "2f62ee5dc5222aad1f80a4e6b241390b61333f4169a00987c9c698d33dafc885",
+          "test_rust_p0_routes.py": "31ce89cebad25ac9e2d612b42c2e3a2132a1817b4aa38d94375e9f3f657a3032",
+          "integrity_022_cases.py": "6c883dae0329cb058618dbab32688ecda56db0d015647bb3b82d9c209eb7c9c0",
+          "integrity_022_probe.py": "748786c61d9652639e4430b3da09b1e4bcebaafdfdd1d79d96dcf201880dbb1d",
+          "batch_integrity.py": "71c020411370863b75ced368e4ecfeb85e0154da0d9c28b4190fccc852b7611f",
+          "decision_services.py": "b9c298b2a9985152b76a848981d2171b3f6bd0a64c2bf17e5ed97468b1978d32",
+          "integrity_022_trace_probe.py": "3bc0d550c089862c4da57835f16a5e18a78c8a432b9cae252a9c46b7e9be4102",
+          "integrity_022.py": "7de4b48aa55533d8249c1cf1037ed49354c7d7207d39e1b60f92095aea41b103"
+        },
+        "exit": 0,
+        "stdout": "a3d5455cb1a4499ff5a635d621bc3ab3d5040cd287196d06b6d05791b382797d",
+        "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "observed": {
+          "routes": 7,
+          "rows": [
+            {
+              "case": "fresh",
+              "samples": [
+                [
+                  "awaiting_confirmation",
+                  false
+                ],
+                [
+                  "awaiting_confirmation",
+                  false
+                ],
+                [
+                  "awaiting_confirmation",
+                  false
+                ],
+                [
+                  "awaiting_confirmation",
+                  false
+                ]
+              ],
+              "order": [
+                "H054",
+                "H053"
+              ],
+              "replies": [
+                [
+                  404,
+                  false,
+                  [],
+                  false
+                ],
+                [
+                  404,
+                  false,
+                  [],
+                  true
+                ]
+              ],
+              "unchanged": true,
+              "restored": true,
+              "archive": 2,
+              "unarchive": 1
+            },
+            {
+              "case": "expired",
+              "samples": [
+                [
+                  "awaiting_confirmation",
+                  true
+                ],
+                [
+                  "awaiting_confirmation",
+                  true
+                ],
+                [
+                  "awaiting_confirmation",
+                  true
+                ],
+                [
+                  "awaiting_confirmation",
+                  true
+                ]
+              ],
+              "order": [
+                "H054",
+                "H053"
+              ],
+              "replies": [
+                [
+                  404,
+                  false,
+                  [],
+                  false
+                ],
+                [
+                  404,
+                  false,
+                  [],
+                  true
+                ]
+              ],
+              "unchanged": true,
+              "restored": true,
+              "archive": 2,
+              "unarchive": 1
+            },
+            {
+              "case": "retry-first",
+              "samples": [
+                [
+                  "awaiting_confirmation",
+                  true
+                ],
+                [
+                  "awaiting_confirmation",
+                  true
+                ],
+                [
+                  "awaiting_confirmation",
+                  true
+                ],
+                [
+                  "awaiting_confirmation",
+                  true
+                ]
+              ],
+              "order": [
+                "H053",
+                "H054"
+              ],
+              "replies": [
+                [
+                  404,
+                  false,
+                  [],
+                  true
+                ],
+                [
+                  404,
+                  false,
+                  [],
+                  false
+                ]
+              ],
+              "unchanged": true,
+              "restored": true,
+              "archive": 2,
+              "unarchive": 1
+            },
+            {
+              "case": "unknown",
+              "samples": [
+                [
+                  "unknown",
+                  true
+                ],
+                [
+                  "unknown",
+                  true
+                ],
+                [
+                  "unknown",
+                  true
+                ],
+                [
+                  "unknown",
+                  true
+                ]
+              ],
+              "order": [
+                "H054",
+                "H053"
+              ],
+              "replies": [
+                [
+                  200,
+                  true,
+                  [
+                    "confirmed",
+                    "unknown"
+                  ],
+                  false
+                ],
+                [
+                  200,
+                  true,
+                  [
+                    "confirmed",
+                    "unknown"
+                  ],
+                  false
+                ]
+              ],
+              "unchanged": true,
+              "restored": true,
+              "archive": 2,
+              "unarchive": 1
+            },
+            {
+              "case": "blank-batch",
+              "samples": [
+                [
+                  "confirmed",
+                  false
+                ],
+                [
+                  "confirmed",
+                  false
+                ],
+                [
+                  "confirmed",
+                  false
+                ],
+                [
+                  "confirmed",
+                  false
+                ]
+              ],
+              "order": [
+                "H054",
+                "H053"
+              ],
+              "replies": [
+                [
+                  404,
+                  false,
+                  [],
+                  false
+                ],
+                [
+                  404,
+                  false,
+                  [],
+                  true
+                ]
+              ],
+              "unchanged": true,
+              "restored": true,
+              "archive": 2,
+              "unarchive": 1
+            },
+            {
+              "case": "blank-operation",
+              "samples": [
+                [
+                  "confirmed",
+                  false
+                ],
+                [
+                  "confirmed",
+                  false
+                ],
+                [
+                  "confirmed",
+                  false
+                ],
+                [
+                  "confirmed",
+                  false
+                ]
+              ],
+              "order": [
+                "H054",
+                "H053"
+              ],
+              "replies": [
+                [
+                  404,
+                  false,
+                  [],
+                  false
+                ],
+                [
+                  404,
+                  false,
+                  [],
+                  true
+                ]
+              ],
+              "unchanged": true,
+              "restored": true,
+              "archive": 2,
+              "unarchive": 1
+            },
+            {
+              "case": "blank-all",
+              "samples": [
+                [
+                  "confirmed",
+                  false
+                ],
+                [
+                  "confirmed",
+                  false
+                ],
+                [
+                  "confirmed",
+                  false
+                ],
+                [
+                  "confirmed",
+                  false
+                ]
+              ],
+              "order": [
+                "H054",
+                "H053"
+              ],
+              "replies": [
+                [
+                  404,
+                  false,
+                  [],
+                  false
+                ],
+                [
+                  404,
+                  false,
+                  [],
+                  true
+                ]
+              ],
+              "unchanged": true,
+              "restored": true,
+              "archive": 2,
+              "unarchive": 1
+            },
+            {
+              "case": "complete",
+              "group": "C",
+              "archive": 2,
+              "unarchive": 1,
+              "responses": 0,
+              "starts": 0,
+              "extra": true
+            }
+          ]
+        },
+        "ms": 5957,
+        "trace": [
+          "INT022 {\"case\":\"fresh\",\"samples\":[[\"awaiting_confirmation\",false],[\"awaiting_confirmation\",false],[\"awaiting_confirmation\",false],[\"awaiting_confirmation\",false]],\"order\":[\"H054\",\"H053\"],\"replies\":[[404,false,[],false],[404,false,[],true]],\"unchanged\":true,\"restored\":true,\"archive\":2,\"unarchive\":1}",
+          "INT022 {\"case\":\"expired\",\"samples\":[[\"awaiting_confirmation\",true],[\"awaiting_confirmation\",true],[\"awaiting_confirmation\",true],[\"awaiting_confirmation\",true]],\"order\":[\"H054\",\"H053\"],\"replies\":[[404,false,[],false],[404,false,[],true]],\"unchanged\":true,\"restored\":true,\"archive\":2,\"unarchive\":1}",
+          "INT022 {\"case\":\"retry-first\",\"samples\":[[\"awaiting_confirmation\",true],[\"awaiting_confirmation\",true],[\"awaiting_confirmation\",true],[\"awaiting_confirmation\",true]],\"order\":[\"H053\",\"H054\"],\"replies\":[[404,false,[],true],[404,false,[],false]],\"unchanged\":true,\"restored\":true,\"archive\":2,\"unarchive\":1}",
+          "INT022 {\"case\":\"unknown\",\"samples\":[[\"unknown\",true],[\"unknown\",true],[\"unknown\",true],[\"unknown\",true]],\"order\":[\"H054\",\"H053\"],\"replies\":[[200,true,[\"confirmed\",\"unknown\"],false],[200,true,[\"confirmed\",\"unknown\"],false]],\"unchanged\":true,\"restored\":true,\"archive\":2,\"unarchive\":1}",
+          "INT022 {\"case\":\"blank-batch\",\"samples\":[[\"confirmed\",false],[\"confirmed\",false],[\"confirmed\",false],[\"confirmed\",false]],\"order\":[\"H054\",\"H053\"],\"replies\":[[404,false,[],false],[404,false,[],true]],\"unchanged\":true,\"restored\":true,\"archive\":2,\"unarchive\":1}",
+          "INT022 {\"case\":\"blank-operation\",\"samples\":[[\"confirmed\",false],[\"confirmed\",false],[\"confirmed\",false],[\"confirmed\",false]],\"order\":[\"H054\",\"H053\"],\"replies\":[[404,false,[],false],[404,false,[],true]],\"unchanged\":true,\"restored\":true,\"archive\":2,\"unarchive\":1}",
+          "INT022 {\"case\":\"blank-all\",\"samples\":[[\"confirmed\",false],[\"confirmed\",false],[\"confirmed\",false],[\"confirmed\",false]],\"order\":[\"H054\",\"H053\"],\"replies\":[[404,false,[],false],[404,false,[],true]],\"unchanged\":true,\"restored\":true,\"archive\":2,\"unarchive\":1}",
+          "INT022 {\"case\":\"complete\",\"group\":\"C\",\"archive\":2,\"unarchive\":1,\"responses\":0,\"starts\":0,\"extra\":true}",
+          "PASS: 7 v2 HTTP operations validated against the reference route models"
+        ]
+      }
+    ]
+  },
+  "D": {
+    "pins": {
+      "feature/rust-rc-backend": "360fdc31871a7636568d6c8374f3cca6508ae89c",
+      "feature/rust-rc-frontend": "529256d7ae5b4dce1200e725f1a1b69c1feeed3e",
+      "feature/rust-rc-integration": "c796a9abaef1379198cc52ceaad19dde43af098d",
+      "main": "100b6b2e1348b8da89b2a4f709374295dc417a88"
+    },
+    "batch": "2b450a0e0c374e45ac153ccc2fc7f278",
+    "attempt": "8618ad26080a4037b684207ce7075835",
+    "driver": "7de4b48aa55533d8249c1cf1037ed49354c7d7207d39e1b60f92095aea41b103",
+    "rows": [
+      {
+        "issue": "INT-042",
+        "group": "D",
+        "case": "integrity_022_probe",
+        "state": "passed",
+        "run": "20261231T230847Z-af97b9b00ca2430fa7c27bc93eacb9fc",
+        "binary": "53a5644185d5a2ad0510bc3942c550903e88d7f114173ec658caf39ecdfa0228",
+        "web": "554523384ce16c733271dd1cc1dcc69c11b4d54dd31d692470aa91e26a233dcb",
+        "fixtures": {
+          "models_probe.py": "70a4c4991852d6e25e3a6ddc46b478fd220830a8a4b6a7c74e50c350367587cc",
+          "rollback_probe.py": "f71aad1626cf9f26ada189c3999b0dd579fae6cf6e7248697cb99cca23265c5e",
+          "batch_integrity_probe.py": "e756d4a9db1128e6a2335fb7cc59f561ce0d1488a768eb1586c349a973f92e9b",
+          "test_rust_p3_writes.py": "2f62ee5dc5222aad1f80a4e6b241390b61333f4169a00987c9c698d33dafc885",
+          "test_rust_p0_routes.py": "31ce89cebad25ac9e2d612b42c2e3a2132a1817b4aa38d94375e9f3f657a3032",
+          "integrity_022_cases.py": "6c883dae0329cb058618dbab32688ecda56db0d015647bb3b82d9c209eb7c9c0",
+          "integrity_022_probe.py": "748786c61d9652639e4430b3da09b1e4bcebaafdfdd1d79d96dcf201880dbb1d",
+          "batch_integrity.py": "71c020411370863b75ced368e4ecfeb85e0154da0d9c28b4190fccc852b7611f",
+          "decision_services.py": "b9c298b2a9985152b76a848981d2171b3f6bd0a64c2bf17e5ed97468b1978d32"
+        },
+        "exit": 0,
+        "stdout": "a95dedbefdf6ccecb68824a4905da628a664aaec08774c87a55b426e9c8578d5",
+        "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "observed": {
+          "routes": 7,
+          "rows": [
+            {
+              "case": "peer",
+              "read": 404,
+              "readVisible": false,
+              "retry": 404,
+              "retryVisible": false,
+              "unverified": true,
+              "unchanged": true,
+              "awaiting": false,
+              "restored": true,
+              "archive": 2,
+              "unarchive": 1
+            },
+            {
+              "case": "null",
+              "read": 404,
+              "readVisible": false,
+              "retry": 404,
+              "retryVisible": false,
+              "unverified": true,
+              "unchanged": true,
+              "awaiting": false,
+              "restored": true,
+              "archive": 2,
+              "unarchive": 1
+            },
+            {
+              "case": "operation-blob",
+              "read": 404,
+              "readVisible": false,
+              "retry": 404,
+              "retryVisible": false,
+              "unverified": true,
+              "unchanged": true,
+              "awaiting": false,
+              "restored": true,
+              "archive": 2,
+              "unarchive": 1
+            },
+            {
+              "case": "batch-blob",
+              "read": 404,
+              "readVisible": false,
+              "retry": 404,
+              "retryVisible": false,
+              "unverified": true,
+              "unchanged": true,
+              "awaiting": false,
+              "restored": true,
+              "archive": 2,
+              "unarchive": 1
+            },
+            {
+              "case": "awaiting",
+              "read": 404,
+              "readVisible": false,
+              "retry": 404,
+              "retryVisible": false,
+              "unverified": true,
+              "unchanged": true,
+              "awaiting": true,
+              "restored": true,
+              "archive": 2,
+              "unarchive": 1
+            },
+            {
+              "case": "expired",
+              "read": 404,
+              "readVisible": false,
+              "retry": 404,
+              "retryVisible": false,
+              "unverified": true,
+              "unchanged": true,
+              "awaiting": true,
+              "restored": true,
+              "archive": 2,
+              "unarchive": 1
+            },
+            {
+              "case": "blank",
+              "read": 404,
+              "readVisible": false,
+              "retry": 404,
+              "retryVisible": false,
+              "unverified": true,
+              "unchanged": true,
+              "awaiting": false,
+              "restored": true,
+              "archive": 2,
+              "unarchive": 1
+            },
+            {
+              "case": "complete",
+              "group": "D",
+              "archive": 2,
+              "unarchive": 1,
+              "responses": 0,
+              "starts": 0,
+              "extra": true
+            }
+          ]
+        },
+        "ms": 5617,
+        "trace": [
+          "INT022 {\"case\":\"peer\",\"read\":404,\"readVisible\":false,\"retry\":404,\"retryVisible\":false,\"unverified\":true,\"unchanged\":true,\"awaiting\":false,\"restored\":true,\"archive\":2,\"unarchive\":1}",
+          "INT022 {\"case\":\"null\",\"read\":404,\"readVisible\":false,\"retry\":404,\"retryVisible\":false,\"unverified\":true,\"unchanged\":true,\"awaiting\":false,\"restored\":true,\"archive\":2,\"unarchive\":1}",
+          "INT022 {\"case\":\"operation-blob\",\"read\":404,\"readVisible\":false,\"retry\":404,\"retryVisible\":false,\"unverified\":true,\"unchanged\":true,\"awaiting\":false,\"restored\":true,\"archive\":2,\"unarchive\":1}",
+          "INT022 {\"case\":\"batch-blob\",\"read\":404,\"readVisible\":false,\"retry\":404,\"retryVisible\":false,\"unverified\":true,\"unchanged\":true,\"awaiting\":false,\"restored\":true,\"archive\":2,\"unarchive\":1}",
+          "INT022 {\"case\":\"awaiting\",\"read\":404,\"readVisible\":false,\"retry\":404,\"retryVisible\":false,\"unverified\":true,\"unchanged\":true,\"awaiting\":true,\"restored\":true,\"archive\":2,\"unarchive\":1}",
+          "INT022 {\"case\":\"expired\",\"read\":404,\"readVisible\":false,\"retry\":404,\"retryVisible\":false,\"unverified\":true,\"unchanged\":true,\"awaiting\":true,\"restored\":true,\"archive\":2,\"unarchive\":1}",
+          "INT022 {\"case\":\"blank\",\"read\":404,\"readVisible\":false,\"retry\":404,\"retryVisible\":false,\"unverified\":true,\"unchanged\":true,\"awaiting\":false,\"restored\":true,\"archive\":2,\"unarchive\":1}",
+          "INT022 {\"case\":\"complete\",\"group\":\"D\",\"archive\":2,\"unarchive\":1,\"responses\":0,\"starts\":0,\"extra\":true}",
+          "PASS: 7 v2 HTTP operations validated against the reference route models"
+        ]
+      },
+      {
+        "issue": "INT-042",
+        "group": "D",
+        "case": "batch_integrity_probe",
+        "state": "passed",
+        "run": "20261231T230847Z-af97b9b00ca2430fa7c27bc93eacb9fc",
+        "binary": "53a5644185d5a2ad0510bc3942c550903e88d7f114173ec658caf39ecdfa0228",
+        "web": "554523384ce16c733271dd1cc1dcc69c11b4d54dd31d692470aa91e26a233dcb",
+        "fixtures": {
+          "models_probe.py": "70a4c4991852d6e25e3a6ddc46b478fd220830a8a4b6a7c74e50c350367587cc",
+          "rollback_probe.py": "f71aad1626cf9f26ada189c3999b0dd579fae6cf6e7248697cb99cca23265c5e",
+          "batch_integrity_probe.py": "e756d4a9db1128e6a2335fb7cc59f561ce0d1488a768eb1586c349a973f92e9b",
+          "test_rust_p3_writes.py": "2f62ee5dc5222aad1f80a4e6b241390b61333f4169a00987c9c698d33dafc885",
+          "test_rust_p0_routes.py": "31ce89cebad25ac9e2d612b42c2e3a2132a1817b4aa38d94375e9f3f657a3032",
+          "integrity_022_cases.py": "6c883dae0329cb058618dbab32688ecda56db0d015647bb3b82d9c209eb7c9c0",
+          "integrity_022_probe.py": "748786c61d9652639e4430b3da09b1e4bcebaafdfdd1d79d96dcf201880dbb1d",
+          "batch_integrity.py": "71c020411370863b75ced368e4ecfeb85e0154da0d9c28b4190fccc852b7611f",
+          "decision_services.py": "b9c298b2a9985152b76a848981d2171b3f6bd0a64c2bf17e5ed97468b1978d32"
+        },
+        "exit": 0,
+        "stdout": "3f6028e6cc6207e6e322ecf2c6e3ead3a88a80cddadb3a5662c2931dd7ad5789",
+        "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "observed": {
+          "exit": 0,
+          "log": "3f6028e6cc6207e6e322ecf2c6e3ead3a88a80cddadb3a5662c2931dd7ad5789",
+          "cases": [
+            {
+              "group": "D",
+              "case": "normal",
+              "h054": 200,
+              "h068": 200,
+              "hasItems": true,
+              "members": 1,
+              "exactView": true,
+              "rows": [
+                1,
+                1,
+                1
+              ],
+              "tablesUnchanged": true,
+              "newEpoch": true,
+              "authentications": 1,
+              "nativeArchive": 0,
+              "nativeResponses": 0,
+              "matchesExpectedRead": true,
+              "matches017Decision": true
+            },
+            {
+              "group": "D",
+              "case": "missing",
+              "h054": 404,
+              "h068": 200,
+              "hasItems": false,
+              "members": null,
+              "exactView": false,
+              "rows": [
+                1,
+                0,
+                0
+              ],
+              "tablesUnchanged": true,
+              "newEpoch": true,
+              "authentications": 1,
+              "nativeArchive": 0,
+              "nativeResponses": 0,
+              "matchesExpectedRead": true,
+              "matches017Decision": true
+            },
+            {
+              "group": "D",
+              "case": "short",
+              "h054": 404,
+              "h068": 200,
+              "hasItems": false,
+              "members": null,
+              "exactView": false,
+              "rows": [
+                1,
+                1,
+                0
+              ],
+              "tablesUnchanged": true,
+              "newEpoch": true,
+              "authentications": 1,
+              "nativeArchive": 0,
+              "nativeResponses": 0,
+              "matchesExpectedRead": true,
+              "matches017Decision": true
+            },
+            {
+              "group": "D",
+              "case": "damaged",
+              "h054": 404,
+              "h068": 200,
+              "hasItems": false,
+              "members": null,
+              "exactView": false,
+              "rows": [
+                1,
+                1,
+                1
+              ],
+              "tablesUnchanged": true,
+              "newEpoch": true,
+              "authentications": 1,
+              "nativeArchive": 0,
+              "nativeResponses": 0,
+              "matchesExpectedRead": true,
+              "matches017Decision": true
+            },
+            {
+              "group": "D",
+              "case": "restored",
+              "h054": 200,
+              "h068": 200,
+              "hasItems": true,
+              "members": 1,
+              "exactView": true,
+              "rows": [
+                1,
+                1,
+                1
+              ],
+              "tablesUnchanged": true,
+              "newEpoch": true,
+              "authentications": 1,
+              "nativeArchive": 0,
+              "nativeResponses": 0,
+              "matchesExpectedRead": true,
+              "matches017Decision": true
+            }
+          ],
+          "checkedBackup": true,
+          "matchesExpectedReads": true,
+          "matchesDecision": true
+        },
+        "ms": 7810,
+        "trace": [
+          "INT H054 {\"group\": \"D\", \"case\": \"normal\", \"h054\": 200, \"h068\": 200, \"hasItems\": true, \"members\": 1, \"exactView\": true, \"rows\": [1, 1, 1], \"tablesUnchanged\": true, \"newEpoch\": true, \"authentications\": 1, \"nativeArchive\": 0, \"nativeResponses\": 0}",
+          "INT H054 {\"group\": \"D\", \"case\": \"missing\", \"h054\": 404, \"h068\": 200, \"hasItems\": false, \"members\": null, \"exactView\": false, \"rows\": [1, 0, 0], \"tablesUnchanged\": true, \"newEpoch\": true, \"authentications\": 1, \"nativeArchive\": 0, \"nativeResponses\": 0}",
+          "INT H054 {\"group\": \"D\", \"case\": \"short\", \"h054\": 404, \"h068\": 200, \"hasItems\": false, \"members\": null, \"exactView\": false, \"rows\": [1, 1, 0], \"tablesUnchanged\": true, \"newEpoch\": true, \"authentications\": 1, \"nativeArchive\": 0, \"nativeResponses\": 0}",
+          "INT H054 {\"group\": \"D\", \"case\": \"damaged\", \"h054\": 404, \"h068\": 200, \"hasItems\": false, \"members\": null, \"exactView\": false, \"rows\": [1, 1, 1], \"tablesUnchanged\": true, \"newEpoch\": true, \"authentications\": 1, \"nativeArchive\": 0, \"nativeResponses\": 0}",
+          "INT H054 {\"group\": \"D\", \"case\": \"restored\", \"h054\": 200, \"h068\": 200, \"hasItems\": true, \"members\": 1, \"exactView\": true, \"rows\": [1, 1, 1], \"tablesUnchanged\": true, \"newEpoch\": true, \"authentications\": 1, \"nativeArchive\": 0, \"nativeResponses\": 0}",
+          "PASS: 9 v2 HTTP operations validated against the reference route models",
+          "INT H054-END"
+        ]
+      }
+    ]
+  },
+  "tD": {
+    "pins": {
+      "feature/rust-rc-backend": "360fdc31871a7636568d6c8374f3cca6508ae89c",
+      "feature/rust-rc-frontend": "529256d7ae5b4dce1200e725f1a1b69c1feeed3e",
+      "feature/rust-rc-integration": "c796a9abaef1379198cc52ceaad19dde43af098d",
+      "main": "100b6b2e1348b8da89b2a4f709374295dc417a88"
+    },
+    "batch": "2b450a0e0c374e45ac153ccc2fc7f278",
+    "attempt": "7b51a26b3150477783ebaaa3d872b43e",
+    "driver": "5e34c9b771192fba5fbcffa9f319fa80968406f424b4e3f30231aa83c913cef4",
+    "rows": [
+      {
+        "issue": "INT-089/090",
+        "group": "D",
+        "case": "integrity_022_trace_probe",
+        "state": "passed",
+        "run": "20261231T230847Z-af97b9b00ca2430fa7c27bc93eacb9fc",
+        "binary": "53a5644185d5a2ad0510bc3942c550903e88d7f114173ec658caf39ecdfa0228",
+        "web": "554523384ce16c733271dd1cc1dcc69c11b4d54dd31d692470aa91e26a233dcb",
+        "fixtures": {
+          "models_probe.py": "70a4c4991852d6e25e3a6ddc46b478fd220830a8a4b6a7c74e50c350367587cc",
+          "rollback_probe.py": "f71aad1626cf9f26ada189c3999b0dd579fae6cf6e7248697cb99cca23265c5e",
+          "batch_integrity_probe.py": "e756d4a9db1128e6a2335fb7cc59f561ce0d1488a768eb1586c349a973f92e9b",
+          "test_rust_p3_writes.py": "2f62ee5dc5222aad1f80a4e6b241390b61333f4169a00987c9c698d33dafc885",
+          "test_rust_p0_routes.py": "31ce89cebad25ac9e2d612b42c2e3a2132a1817b4aa38d94375e9f3f657a3032",
+          "integrity_022_cases.py": "6c883dae0329cb058618dbab32688ecda56db0d015647bb3b82d9c209eb7c9c0",
+          "integrity_022_probe.py": "748786c61d9652639e4430b3da09b1e4bcebaafdfdd1d79d96dcf201880dbb1d",
+          "batch_integrity.py": "71c020411370863b75ced368e4ecfeb85e0154da0d9c28b4190fccc852b7611f",
+          "decision_services.py": "b9c298b2a9985152b76a848981d2171b3f6bd0a64c2bf17e5ed97468b1978d32",
+          "integrity_022_trace_probe.py": "3bc0d550c089862c4da57835f16a5e18a78c8a432b9cae252a9c46b7e9be4102",
+          "integrity_022.py": "7de4b48aa55533d8249c1cf1037ed49354c7d7207d39e1b60f92095aea41b103"
+        },
+        "exit": 0,
+        "stdout": "c4219f6156056f48160d6d6662e4262f0d6e036955b510c2fc67ee4c9c7675cd",
+        "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "observed": {
+          "routes": 7,
+          "rows": [
+            {
+              "case": "fresh",
+              "samples": [
+                [
+                  "awaiting_confirmation",
+                  false
+                ],
+                [
+                  "awaiting_confirmation",
+                  false
+                ],
+                [
+                  "awaiting_confirmation",
+                  false
+                ],
+                [
+                  "awaiting_confirmation",
+                  false
+                ]
+              ],
+              "order": [
+                "H054",
+                "H053"
+              ],
+              "replies": [
+                [
+                  404,
+                  false,
+                  [],
+                  false
+                ],
+                [
+                  404,
+                  false,
+                  [],
+                  true
+                ]
+              ],
+              "unchanged": true,
+              "restored": true,
+              "archive": 2,
+              "unarchive": 1
+            },
+            {
+              "case": "expired",
+              "samples": [
+                [
+                  "awaiting_confirmation",
+                  true
+                ],
+                [
+                  "awaiting_confirmation",
+                  true
+                ],
+                [
+                  "awaiting_confirmation",
+                  true
+                ],
+                [
+                  "awaiting_confirmation",
+                  true
+                ]
+              ],
+              "order": [
+                "H054",
+                "H053"
+              ],
+              "replies": [
+                [
+                  404,
+                  false,
+                  [],
+                  false
+                ],
+                [
+                  404,
+                  false,
+                  [],
+                  true
+                ]
+              ],
+              "unchanged": true,
+              "restored": true,
+              "archive": 2,
+              "unarchive": 1
+            },
+            {
+              "case": "retry-first",
+              "samples": [
+                [
+                  "awaiting_confirmation",
+                  true
+                ],
+                [
+                  "awaiting_confirmation",
+                  true
+                ],
+                [
+                  "awaiting_confirmation",
+                  true
+                ],
+                [
+                  "awaiting_confirmation",
+                  true
+                ]
+              ],
+              "order": [
+                "H053",
+                "H054"
+              ],
+              "replies": [
+                [
+                  404,
+                  false,
+                  [],
+                  true
+                ],
+                [
+                  404,
+                  false,
+                  [],
+                  false
+                ]
+              ],
+              "unchanged": true,
+              "restored": true,
+              "archive": 2,
+              "unarchive": 1
+            },
+            {
+              "case": "unknown",
+              "samples": [
+                [
+                  "unknown",
+                  true
+                ],
+                [
+                  "unknown",
+                  true
+                ],
+                [
+                  "unknown",
+                  true
+                ],
+                [
+                  "unknown",
+                  true
+                ]
+              ],
+              "order": [
+                "H054",
+                "H053"
+              ],
+              "replies": [
+                [
+                  200,
+                  true,
+                  [
+                    "confirmed",
+                    "unknown"
+                  ],
+                  false
+                ],
+                [
+                  200,
+                  true,
+                  [
+                    "confirmed",
+                    "unknown"
+                  ],
+                  false
+                ]
+              ],
+              "unchanged": true,
+              "restored": true,
+              "archive": 2,
+              "unarchive": 1
+            },
+            {
+              "case": "blank-batch",
+              "samples": [
+                [
+                  "confirmed",
+                  false
+                ],
+                [
+                  "confirmed",
+                  false
+                ],
+                [
+                  "confirmed",
+                  false
+                ],
+                [
+                  "confirmed",
+                  false
+                ]
+              ],
+              "order": [
+                "H054",
+                "H053"
+              ],
+              "replies": [
+                [
+                  404,
+                  false,
+                  [],
+                  false
+                ],
+                [
+                  404,
+                  false,
+                  [],
+                  true
+                ]
+              ],
+              "unchanged": true,
+              "restored": true,
+              "archive": 2,
+              "unarchive": 1
+            },
+            {
+              "case": "blank-operation",
+              "samples": [
+                [
+                  "confirmed",
+                  false
+                ],
+                [
+                  "confirmed",
+                  false
+                ],
+                [
+                  "confirmed",
+                  false
+                ],
+                [
+                  "confirmed",
+                  false
+                ]
+              ],
+              "order": [
+                "H054",
+                "H053"
+              ],
+              "replies": [
+                [
+                  404,
+                  false,
+                  [],
+                  false
+                ],
+                [
+                  404,
+                  false,
+                  [],
+                  true
+                ]
+              ],
+              "unchanged": true,
+              "restored": true,
+              "archive": 2,
+              "unarchive": 1
+            },
+            {
+              "case": "blank-all",
+              "samples": [
+                [
+                  "confirmed",
+                  false
+                ],
+                [
+                  "confirmed",
+                  false
+                ],
+                [
+                  "confirmed",
+                  false
+                ],
+                [
+                  "confirmed",
+                  false
+                ]
+              ],
+              "order": [
+                "H054",
+                "H053"
+              ],
+              "replies": [
+                [
+                  404,
+                  false,
+                  [],
+                  false
+                ],
+                [
+                  404,
+                  false,
+                  [],
+                  true
+                ]
+              ],
+              "unchanged": true,
+              "restored": true,
+              "archive": 2,
+              "unarchive": 1
+            },
+            {
+              "case": "complete",
+              "group": "D",
+              "archive": 2,
+              "unarchive": 1,
+              "responses": 0,
+              "starts": 0,
+              "extra": true
+            }
+          ]
+        },
+        "ms": 6056,
+        "trace": [
+          "INT022 {\"case\":\"fresh\",\"samples\":[[\"awaiting_confirmation\",false],[\"awaiting_confirmation\",false],[\"awaiting_confirmation\",false],[\"awaiting_confirmation\",false]],\"order\":[\"H054\",\"H053\"],\"replies\":[[404,false,[],false],[404,false,[],true]],\"unchanged\":true,\"restored\":true,\"archive\":2,\"unarchive\":1}",
+          "INT022 {\"case\":\"expired\",\"samples\":[[\"awaiting_confirmation\",true],[\"awaiting_confirmation\",true],[\"awaiting_confirmation\",true],[\"awaiting_confirmation\",true]],\"order\":[\"H054\",\"H053\"],\"replies\":[[404,false,[],false],[404,false,[],true]],\"unchanged\":true,\"restored\":true,\"archive\":2,\"unarchive\":1}",
+          "INT022 {\"case\":\"retry-first\",\"samples\":[[\"awaiting_confirmation\",true],[\"awaiting_confirmation\",true],[\"awaiting_confirmation\",true],[\"awaiting_confirmation\",true]],\"order\":[\"H053\",\"H054\"],\"replies\":[[404,false,[],true],[404,false,[],false]],\"unchanged\":true,\"restored\":true,\"archive\":2,\"unarchive\":1}",
+          "INT022 {\"case\":\"unknown\",\"samples\":[[\"unknown\",true],[\"unknown\",true],[\"unknown\",true],[\"unknown\",true]],\"order\":[\"H054\",\"H053\"],\"replies\":[[200,true,[\"confirmed\",\"unknown\"],false],[200,true,[\"confirmed\",\"unknown\"],false]],\"unchanged\":true,\"restored\":true,\"archive\":2,\"unarchive\":1}",
+          "INT022 {\"case\":\"blank-batch\",\"samples\":[[\"confirmed\",false],[\"confirmed\",false],[\"confirmed\",false],[\"confirmed\",false]],\"order\":[\"H054\",\"H053\"],\"replies\":[[404,false,[],false],[404,false,[],true]],\"unchanged\":true,\"restored\":true,\"archive\":2,\"unarchive\":1}",
+          "INT022 {\"case\":\"blank-operation\",\"samples\":[[\"confirmed\",false],[\"confirmed\",false],[\"confirmed\",false],[\"confirmed\",false]],\"order\":[\"H054\",\"H053\"],\"replies\":[[404,false,[],false],[404,false,[],true]],\"unchanged\":true,\"restored\":true,\"archive\":2,\"unarchive\":1}",
+          "INT022 {\"case\":\"blank-all\",\"samples\":[[\"confirmed\",false],[\"confirmed\",false],[\"confirmed\",false],[\"confirmed\",false]],\"order\":[\"H054\",\"H053\"],\"replies\":[[404,false,[],false],[404,false,[],true]],\"unchanged\":true,\"restored\":true,\"archive\":2,\"unarchive\":1}",
+          "INT022 {\"case\":\"complete\",\"group\":\"D\",\"archive\":2,\"unarchive\":1,\"responses\":0,\"starts\":0,\"extra\":true}",
+          "PASS: 7 v2 HTTP operations validated against the reference route models"
+        ]
+      }
+    ]
+  }
+}

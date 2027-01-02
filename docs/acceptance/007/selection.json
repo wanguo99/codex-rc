@@ -1,0 +1,147 @@
+{
+  "batch": "0758f07e88b04e8ab9c79280b0d73ac0",
+  "cases": {
+    "desktop": "W08-071/073/074/130/131 W09-061/063/068/069/071",
+    "touch": "W08-072/132/133 W09-062/064/070/071"
+  },
+  "groups": {
+    "A": {
+      "fixtures": {
+        "tests/fixture-browser.mjs": "f524321a65b33f9ff3fe986e282dd23bead12f7556b4fef6eacad2e9250de518",
+        "tests/fixture-deployment.mjs": "8f059c61ca7f1fd34798ca479a9f0c99f62820d996e15f9fa3cf24bf71da3e4e",
+        "tests/session-filter.mjs": "76c1825e1ad88935de63d5ace3e0f95284fd1c785a719f5775ddf7abc52b6318",
+        "tests/session-inspection.mjs": "eb88b1b7e1b655cace6b2db1433cf967fab6e980248a98a4e800a3bae38cc329",
+        "tests/workspace/fixture-assets.mjs": "f656759e28b795d11b478d11b46c7f733826ce006aef1469e8cabdbb6a4d0e83",
+        "tests/workspace/fixture.mjs": "f2369f864ee09f996f6bd237eec605acfabd4e7006098e86ada64b4d04f12c4f",
+        "tests/workspace/login.mjs": "20b682adb8b071e395bd8c00d335952c077f440a7dad92e24b50028a81452793"
+      },
+      "playwright": "1.65.0",
+      "results": [
+        {
+          "complete": true,
+          "engine": "chromium",
+          "exit": 0,
+          "passed": true,
+          "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "tapSha256": "218c594a2e0db03faec9876715dcc216ac83c1e1cea5f2c862f9e1eb3eaa9276",
+          "views": {
+            "desktop": {
+              "passed": true
+            },
+            "touch": {
+              "passed": true
+            }
+          }
+        },
+        {
+          "complete": true,
+          "engine": "firefox",
+          "exit": 0,
+          "passed": true,
+          "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "tapSha256": "a1d7cb49b85c93a84305d6d84a98f034f7877267765e5f0b303687bf732e17b2",
+          "views": {
+            "desktop": {
+              "passed": true
+            },
+            "touch": {
+              "passed": true
+            }
+          }
+        },
+        {
+          "complete": true,
+          "engine": "webkit",
+          "exit": 0,
+          "passed": true,
+          "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "tapSha256": "45eeab199e4fb42d3975a0a05e64f9ab08ab9b0eebd9111da95b7345d50bec06",
+          "views": {
+            "desktop": {
+              "passed": true
+            },
+            "touch": {
+              "passed": true
+            }
+          }
+        }
+      ],
+      "run": "20261229T234418Z-58cb36753e4c4517ac38540a070f7031",
+      "webSha256": "a60ffc8017a1ad46748dd5a148aaeb5f1fc199f2a018f75721d8fc52cf693b3a"
+    },
+    "B": {
+      "fixtures": {
+        "tests/fixture-browser.mjs": "f524321a65b33f9ff3fe986e282dd23bead12f7556b4fef6eacad2e9250de518",
+        "tests/fixture-deployment.mjs": "8f059c61ca7f1fd34798ca479a9f0c99f62820d996e15f9fa3cf24bf71da3e4e",
+        "tests/session-filter.mjs": "76c1825e1ad88935de63d5ace3e0f95284fd1c785a719f5775ddf7abc52b6318",
+        "tests/session-inspection.mjs": "eb88b1b7e1b655cace6b2db1433cf967fab6e980248a98a4e800a3bae38cc329",
+        "tests/workspace/fixture-assets.mjs": "cb3d06a9d953d5bd1762ffb36cab5522022ef6414cc1dbb0340e56b96fcd98b1",
+        "tests/workspace/fixture.mjs": "6475abfe6d215100a034dda7e0474aa4082ab8fbb94b6ea4df5654e5c97ce8b7",
+        "tests/workspace/login.mjs": "20b682adb8b071e395bd8c00d335952c077f440a7dad92e24b50028a81452793"
+      },
+      "playwright": "1.65.0",
+      "results": [
+        {
+          "complete": true,
+          "engine": "chromium",
+          "exit": 0,
+          "passed": true,
+          "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "tapSha256": "1193a477b071f7b1c3b3929c1604b3ab9e91c356319870dbf8fc53437a13ecfe",
+          "views": {
+            "desktop": {
+              "passed": true
+            },
+            "touch": {
+              "passed": true
+            }
+          }
+        },
+        {
+          "complete": true,
+          "engine": "firefox",
+          "exit": 0,
+          "passed": true,
+          "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "tapSha256": "6e239628fef7fd0b665eb633a8f5d4fcf6ca360e444748c221af1106b7e49826",
+          "views": {
+            "desktop": {
+              "passed": true
+            },
+            "touch": {
+              "passed": true
+            }
+          }
+        },
+        {
+          "complete": true,
+          "engine": "webkit",
+          "exit": 0,
+          "passed": true,
+          "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "tapSha256": "fa0010f2dc45eea1821e331df579d7ba988c410d0ad5e56e52d54cc2dab4aec0",
+          "views": {
+            "desktop": {
+              "passed": true
+            },
+            "touch": {
+              "passed": true
+            }
+          }
+        }
+      ],
+      "run": "20261229T234648Z-52cc61914f8f46bc986d813b52c5313d",
+      "webSha256": "490142d2404cbef966462898a0967eadeb7ff0ea57dfafecde2cac5e6e68cf35"
+    }
+  },
+  "pins": {
+    "feature/rust-rc-backend": "cae2643a52434faa51f41bb3566dc2fc7e86dab3",
+    "feature/rust-rc-frontend": "b302558d2a668e7209625077e6f33e460dc6140b",
+    "feature/rust-rc-integration": "cae67a44a2238d12250091ce47b6742708e9ff64",
+    "main": "315a1e8b986f4692015035fe19a591ed0c86f46a"
+  },
+  "runner": "fa5e01b17ab974281caf41d973759132a8f99d1c8d88d8a3c323dba9579a64f6",
+  "scope": "browser-mock",
+  "script": "3dd64538ac71b0197002ca561eb0662fd819570bc5d15649b0703e7a130b00f2",
+  "serviceTested": false
+}

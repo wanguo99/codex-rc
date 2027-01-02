@@ -1,0 +1,157 @@
+{
+  "partial": true,
+  "rule": "W20-057",
+  "gateMs": 30000,
+  "deadlineMs": 12000,
+  "priorCommit": "32352913820ec182ea2ac2e984ce420ac91b7d95",
+  "controls": [
+    {
+      "view": "desktop",
+      "bodyAttempt": "8d4ee10768cd44bc988265f7452432bc",
+      "navigationAttempt": "ae2d325d48644212866fa7c5f142ee26",
+      "original10sExit": 1,
+      "liveMs": 530,
+      "live": "single-retry-compatible",
+      "reconnectMs": 38094,
+      "reconnect": "restart-at-or-after-gate",
+      "excludedAfterReload": [
+        164
+      ]
+    },
+    {
+      "view": "touch",
+      "bodyAttempt": "4152d409e88a47b7b8911ace6ef7f0b2",
+      "navigationAttempt": "ae2d325d48644212866fa7c5f142ee26",
+      "original10sExit": 1,
+      "liveMs": 517,
+      "live": "single-retry-compatible",
+      "reconnectMs": 38333,
+      "reconnect": "restart-at-or-after-gate",
+      "excludedAfterReload": [
+        164
+      ]
+    }
+  ],
+  "matrix": "d96adc99541acf58244b05f4bf9b436b9cfe294c9c91c5ce2b72e9a34c454a0b",
+  "assets": {
+    "publicFiles": 116,
+    "compressedFiles": {
+      "br": 85,
+      "gzip": 85
+    },
+    "manifestSha256": "26a90b295b5c3112c3a7207f6858dc0bddb59867b6b6dde70c16678abd5c5f01",
+    "compressedSha256": "78b23277503f27a6ea31f0662e986f6c71f7505bff1cef7aad166e7fd58e0d7c"
+  },
+  "doubleCut": [
+    {
+      "attempt": "5d285b1ee2314f5c902b2655a16da31a",
+      "batch": "9c1010a622fe47028f65f421caf1ce2a",
+      "case": "body",
+      "engine": "firefox",
+      "errors": "28dd4f1e456bf0738fe75e412eb42addc0a1e3fa5db532ede34345fa37f17536",
+      "exit": 0,
+      "fixtures": {
+        "scripts/frontend_acceptance/quota_limit_023_pair.mjs": "4a6cab739a758cb7e8a648889394cab7bca499fee286fe25177fc4602f8b40ea",
+        "scripts/frontend_acceptance/quota_limit_023_pair.py": "33b7717fa047614dc3eb9c677b7bb1361e98b7ae492a23f3c136b832e2d17c07"
+      },
+      "group": "B",
+      "log": "a076521a76ea1540acd5851ac0c3e7959ae00b0132f30844be1ad24ea14ca05a",
+      "pins": {
+        "feature/rust-rc-backend": "3a2f3794280eee2d3d4c6b61a3a6de79b136ee73",
+        "feature/rust-rc-frontend": "f37e089507e249f5744df10a104b04c001972ad5",
+        "feature/rust-rc-integration": "b61cdb9e22d56cda5c5b0e78fe1991b7f43ca560",
+        "main": "100b6b2e1348b8da89b2a4f709374295dc417a88"
+      },
+      "run": "20261231T233709Z-ba27142b520e453f843c97244c093ec5",
+      "runner": "3948ac9b05145502449024c40a09decd627fdd9794df3d90fe768b4a34f0e774",
+      "view": "desktop",
+      "web": "17d7153e50059b60a00d3187e2586e6494323c221cfe859a5c880bb1eb416fb8",
+      "record": "105de2667e5b8e363c7a8c4e2d97168ecd06a67e3805bccf17401dc556320fff",
+      "browser": "159.0",
+      "checks": [
+        "W20-057.double-cut",
+        "FE3.account.scope"
+      ],
+      "events": {
+        "closes": 0,
+        "opens": 1,
+        "cuts": 2,
+        "navigations": 0,
+        "open1": 1826,
+        "request1": 2233,
+        "trigger": 2303,
+        "request2": 2738,
+        "request3": 3538,
+        "injected": 1,
+        "blocked": 1,
+        "delivered": 1,
+        "dispatches": 3,
+        "secondMs": 505,
+        "thirdMs": 1305,
+        "networkSecondMs": 504,
+        "networkThirdMs": 1305,
+        "held": 2,
+        "cancelled": 0,
+        "serviceReads": 3,
+        "nativeReads": 1
+      },
+      "verdict": "extra-dispatch",
+      "ruleExit": 1
+    },
+    {
+      "attempt": "8ce29f662aa4486d92b6664a5c85c9d1",
+      "batch": "9c1010a622fe47028f65f421caf1ce2a",
+      "case": "body",
+      "engine": "firefox",
+      "errors": "28dd4f1e456bf0738fe75e412eb42addc0a1e3fa5db532ede34345fa37f17536",
+      "exit": 0,
+      "fixtures": {
+        "scripts/frontend_acceptance/quota_limit_023_pair.mjs": "4a6cab739a758cb7e8a648889394cab7bca499fee286fe25177fc4602f8b40ea",
+        "scripts/frontend_acceptance/quota_limit_023_pair.py": "33b7717fa047614dc3eb9c677b7bb1361e98b7ae492a23f3c136b832e2d17c07"
+      },
+      "group": "B",
+      "log": "bcf8f5eb638924d3d382d0fca289ec47fc42533d2558bb9d5fe5add0f5f9b991",
+      "pins": {
+        "feature/rust-rc-backend": "3a2f3794280eee2d3d4c6b61a3a6de79b136ee73",
+        "feature/rust-rc-frontend": "f37e089507e249f5744df10a104b04c001972ad5",
+        "feature/rust-rc-integration": "b61cdb9e22d56cda5c5b0e78fe1991b7f43ca560",
+        "main": "100b6b2e1348b8da89b2a4f709374295dc417a88"
+      },
+      "run": "20261231T233709Z-ba27142b520e453f843c97244c093ec5",
+      "runner": "3948ac9b05145502449024c40a09decd627fdd9794df3d90fe768b4a34f0e774",
+      "view": "touch",
+      "web": "17d7153e50059b60a00d3187e2586e6494323c221cfe859a5c880bb1eb416fb8",
+      "record": "902eeaee9746a6fe496dba2217d8ab1e3ffc4c8fb096b8f0dc08a31598f65430",
+      "browser": "159.0",
+      "checks": [
+        "W20-057.double-cut",
+        "FE3.account.scope"
+      ],
+      "events": {
+        "closes": 0,
+        "opens": 1,
+        "cuts": 2,
+        "navigations": 0,
+        "open1": 1684,
+        "request1": 2112,
+        "trigger": 2214,
+        "request2": 2689,
+        "request3": 3503,
+        "injected": 1,
+        "blocked": 1,
+        "delivered": 1,
+        "dispatches": 3,
+        "secondMs": 575,
+        "thirdMs": 1389,
+        "networkSecondMs": 575,
+        "networkThirdMs": 1389,
+        "held": 2,
+        "cancelled": 0,
+        "serviceReads": 3,
+        "nativeReads": 1
+      },
+      "verdict": "extra-dispatch",
+      "ruleExit": 1
+    }
+  ]
+}

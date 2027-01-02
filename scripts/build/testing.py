@@ -129,8 +129,7 @@ def web(task, work):
     dependencies.python(task, work, tests=True)
     dependencies.npm(task, work, "/work/src/" + web)
     dependencies.browsers(task, work, web)
-    if not task.rust:
-        online(task, work, "npm --prefix " + web + " audit --omit=dev")
+    online(task, work, "npm --prefix " + web + " audit --omit=dev")
     run(
         task,
         work,
@@ -142,9 +141,8 @@ def web(task, work):
 
 def server(task, work):
     dependencies.python(task, work, tests=True)
-    if not task.rust:
-        online(task, work, "python -B scripts/audit-dependencies.py")
-    else:
+    online(task, work, "python -B scripts/audit-dependencies.py")
+    if task.rust:
         env = rust.environment(task, "test")
         with rust.target(task) as mounts:
             run(
@@ -168,22 +166,6 @@ ruff format --check backend tests scripts
 python -B -W error -m scripts.build.python_tests""",
         label="python-test",
     )
-    if task.rust:
-        if path := os.environ.get("RUST_QUALITY_AUDIT"):
-            source = Path(path)
-            if not source.is_absolute():
-                source = task.root / source
-            if source.is_file() and source.resolve() == source:
-                shutil.copyfile(source, work / "audit.json")
-        env["RUST_QUALITY_AUDIT_SHA256"] = os.getenv("RUST_QUALITY_AUDIT_SHA256", "")
-        try:
-            run(task, work, "python -B scripts/build/audit_receipt.py", label="trusted-audit", env=env)
-        except subprocess.CalledProcessError as error:
-            if error.returncode == 2 and (work / "result/audit.json").is_file():
-                audit = read(work / "result/audit.json")["audit"]
-                if "incomplete" in {audit["npm"], audit["python"]}:
-                    raise IncompleteAudit() from error
-            raise
 
 
 def integration(task, work):

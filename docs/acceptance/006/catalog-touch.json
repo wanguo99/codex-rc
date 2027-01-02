@@ -1,0 +1,1576 @@
+{
+  "batch": "1cf36f52bf2f440c9a70d48c02799bd7",
+  "case": "catalog-round",
+  "fe": "b302558d2a668e7209625077e6f33e460dc6140b",
+  "group": "D",
+  "lock": "b3a3a66c6fb7ebc66e94da8c53206f93501e657d2579002ac05a1eaf503488e7",
+  "main": "315a1e8b986f4692015035fe19a591ed0c86f46a",
+  "measured": {
+    "catalog_batch_round_pair.mjs": "5e8ba35275b844f436b332794b4c0d9d8a66ac9b83e592668444287bd0c1fa3e",
+    "fe11_catalog_pair.py": "faac67d74a1a038c69ce3026b217fef79ae0d3e2ead7002ef531889deca16700"
+  },
+  "playwright": "1.65.0",
+  "program": {
+    "binarySha256": "625c511402faa2d9230d479dc97e13b8ce97cfe07e28de9a784043fb076b38cc",
+    "frontendFiles": 275,
+    "frontendSha256": "490142d2404cbef966462898a0967eadeb7ff0ea57dfafecde2cac5e6e68cf35",
+    "run": "20261229T225412Z-be81891a01bb45de9a06f46e929d372b"
+  },
+  "results": [
+    {
+      "assets": true,
+      "browser": "158.0.8127.18",
+      "checks": [
+        "FE4.batch.cold",
+        "W10-153.archive",
+        "W10-160.archive",
+        "W10-155.archive",
+        "W10-223",
+        "W10-153.unarchive",
+        "W10-160.unarchive",
+        "W10-155.unarchive",
+        "W10-224",
+        "FE4.batch.returned",
+        "FE3.account.scope",
+        "FE11.catalog.native"
+      ],
+      "engine": "chromium",
+      "exit": 0,
+      "index": 1,
+      "native": {
+        "archive": 2,
+        "archived": 0,
+        "saved": 2,
+        "unarchive": 2,
+        "version": 2
+      },
+      "observed": {
+        "fallback": 2,
+        "held": 2,
+        "stages": [
+          {
+            "action": "archive",
+            "checks": {
+              "clear": true,
+              "close": true,
+              "combo": true,
+              "confirm": true
+            },
+            "fallback": 0,
+            "held": 1,
+            "indexes": 1,
+            "replies": 0,
+            "targets": 1,
+            "waitingMs": 0,
+            "writes": 0
+          },
+          {
+            "action": "unarchive",
+            "checks": {
+              "clear": true,
+              "close": true,
+              "combo": true,
+              "confirm": true
+            },
+            "fallback": 1,
+            "held": 2,
+            "indexes": 1,
+            "replies": 0,
+            "targets": 1,
+            "waitingMs": 0,
+            "writes": 1
+          }
+        ],
+        "ui": {
+          "traces": [
+            {
+              "overflow": false,
+              "values": [
+                {
+                  "action": "archive",
+                  "busy": false,
+                  "button": true,
+                  "checked": 2,
+                  "clearDisabled": false,
+                  "comboDisabled": false,
+                  "confirmed": 0,
+                  "connected": true,
+                  "count": 2,
+                  "disabled": false,
+                  "exitDisabled": false,
+                  "pending": 0,
+                  "rows": 3,
+                  "same": true
+                },
+                {
+                  "action": "archive",
+                  "busy": true,
+                  "button": true,
+                  "checked": 2,
+                  "clearDisabled": true,
+                  "comboDisabled": true,
+                  "confirmed": 0,
+                  "connected": true,
+                  "count": 2,
+                  "disabled": true,
+                  "exitDisabled": true,
+                  "pending": 0,
+                  "rows": 3,
+                  "same": true
+                },
+                {
+                  "action": "archive",
+                  "busy": true,
+                  "button": true,
+                  "checked": 2,
+                  "clearDisabled": true,
+                  "comboDisabled": true,
+                  "confirmed": 0,
+                  "connected": true,
+                  "count": 2,
+                  "disabled": true,
+                  "exitDisabled": true,
+                  "pending": 2,
+                  "rows": 3,
+                  "same": true
+                },
+                {
+                  "action": "archive",
+                  "busy": true,
+                  "button": true,
+                  "checked": 0,
+                  "clearDisabled": true,
+                  "comboDisabled": true,
+                  "confirmed": 0,
+                  "connected": true,
+                  "count": 0,
+                  "disabled": true,
+                  "exitDisabled": true,
+                  "pending": 2,
+                  "rows": 1,
+                  "same": true
+                },
+                {
+                  "action": "archive",
+                  "busy": true,
+                  "button": true,
+                  "checked": 0,
+                  "clearDisabled": true,
+                  "comboDisabled": true,
+                  "confirmed": 2,
+                  "connected": true,
+                  "count": 0,
+                  "disabled": true,
+                  "exitDisabled": true,
+                  "pending": 0,
+                  "rows": 1,
+                  "same": true
+                },
+                {
+                  "action": "archive",
+                  "busy": false,
+                  "button": true,
+                  "checked": 0,
+                  "clearDisabled": true,
+                  "comboDisabled": false,
+                  "confirmed": 2,
+                  "connected": true,
+                  "count": 0,
+                  "disabled": true,
+                  "exitDisabled": false,
+                  "pending": 0,
+                  "rows": 1,
+                  "same": true
+                }
+              ]
+            },
+            {
+              "overflow": false,
+              "values": [
+                {
+                  "action": "unarchive",
+                  "busy": false,
+                  "button": true,
+                  "checked": 2,
+                  "clearDisabled": false,
+                  "comboDisabled": false,
+                  "confirmed": 0,
+                  "connected": true,
+                  "count": 2,
+                  "disabled": false,
+                  "exitDisabled": false,
+                  "pending": 0,
+                  "rows": 2,
+                  "same": true
+                },
+                {
+                  "action": "unarchive",
+                  "busy": true,
+                  "button": true,
+                  "checked": 2,
+                  "clearDisabled": true,
+                  "comboDisabled": true,
+                  "confirmed": 0,
+                  "connected": true,
+                  "count": 2,
+                  "disabled": true,
+                  "exitDisabled": true,
+                  "pending": 0,
+                  "rows": 2,
+                  "same": true
+                },
+                {
+                  "action": "unarchive",
+                  "busy": true,
+                  "button": true,
+                  "checked": 2,
+                  "clearDisabled": true,
+                  "comboDisabled": true,
+                  "confirmed": 0,
+                  "connected": true,
+                  "count": 2,
+                  "disabled": true,
+                  "exitDisabled": true,
+                  "pending": 2,
+                  "rows": 2,
+                  "same": true
+                },
+                {
+                  "action": "unarchive",
+                  "busy": true,
+                  "button": true,
+                  "checked": 2,
+                  "clearDisabled": true,
+                  "comboDisabled": true,
+                  "confirmed": 2,
+                  "connected": true,
+                  "count": 2,
+                  "disabled": true,
+                  "exitDisabled": true,
+                  "pending": 0,
+                  "rows": 2,
+                  "same": true
+                },
+                {
+                  "action": "unarchive",
+                  "busy": false,
+                  "button": true,
+                  "checked": 0,
+                  "clearDisabled": true,
+                  "comboDisabled": false,
+                  "confirmed": 2,
+                  "connected": true,
+                  "count": 0,
+                  "disabled": true,
+                  "exitDisabled": false,
+                  "pending": 0,
+                  "rows": 0,
+                  "same": true
+                }
+              ]
+            }
+          ]
+        },
+        "writes": 2
+      },
+      "passed": true,
+      "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stdout": "a4033a19ccbab5d6605867ae30464c5e717dab03084bc5fb4022d0e91dc5e539"
+    },
+    {
+      "assets": true,
+      "browser": "158.0.8127.18",
+      "checks": [
+        "FE4.batch.cold",
+        "W10-153.archive",
+        "W10-160.archive",
+        "W10-155.archive",
+        "W10-223",
+        "W10-153.unarchive",
+        "W10-160.unarchive",
+        "W10-155.unarchive",
+        "W10-224",
+        "FE4.batch.returned",
+        "FE3.account.scope",
+        "FE11.catalog.native"
+      ],
+      "engine": "chromium",
+      "exit": 0,
+      "index": 2,
+      "native": {
+        "archive": 2,
+        "archived": 0,
+        "saved": 2,
+        "unarchive": 2,
+        "version": 2
+      },
+      "observed": {
+        "fallback": 2,
+        "held": 2,
+        "stages": [
+          {
+            "action": "archive",
+            "checks": {
+              "clear": true,
+              "close": true,
+              "combo": true,
+              "confirm": true
+            },
+            "fallback": 0,
+            "held": 1,
+            "indexes": 2,
+            "replies": 0,
+            "targets": 2,
+            "waitingMs": 0,
+            "writes": 0
+          },
+          {
+            "action": "unarchive",
+            "checks": {
+              "clear": true,
+              "close": true,
+              "combo": true,
+              "confirm": true
+            },
+            "fallback": 1,
+            "held": 2,
+            "indexes": 1,
+            "replies": 0,
+            "targets": 1,
+            "waitingMs": 0,
+            "writes": 1
+          }
+        ],
+        "ui": {
+          "traces": [
+            {
+              "overflow": false,
+              "values": [
+                {
+                  "action": "archive",
+                  "busy": false,
+                  "button": true,
+                  "checked": 2,
+                  "clearDisabled": false,
+                  "comboDisabled": false,
+                  "confirmed": 0,
+                  "connected": true,
+                  "count": 2,
+                  "disabled": false,
+                  "exitDisabled": false,
+                  "pending": 0,
+                  "rows": 3,
+                  "same": true
+                },
+                {
+                  "action": "archive",
+                  "busy": true,
+                  "button": true,
+                  "checked": 2,
+                  "clearDisabled": true,
+                  "comboDisabled": true,
+                  "confirmed": 0,
+                  "connected": true,
+                  "count": 2,
+                  "disabled": true,
+                  "exitDisabled": true,
+                  "pending": 0,
+                  "rows": 3,
+                  "same": true
+                },
+                {
+                  "action": "archive",
+                  "busy": true,
+                  "button": true,
+                  "checked": 2,
+                  "clearDisabled": true,
+                  "comboDisabled": true,
+                  "confirmed": 0,
+                  "connected": true,
+                  "count": 2,
+                  "disabled": true,
+                  "exitDisabled": true,
+                  "pending": 2,
+                  "rows": 3,
+                  "same": true
+                },
+                {
+                  "action": "archive",
+                  "busy": true,
+                  "button": true,
+                  "checked": 0,
+                  "clearDisabled": true,
+                  "comboDisabled": true,
+                  "confirmed": 0,
+                  "connected": true,
+                  "count": 0,
+                  "disabled": true,
+                  "exitDisabled": true,
+                  "pending": 2,
+                  "rows": 3,
+                  "same": true
+                },
+                {
+                  "action": "archive",
+                  "busy": true,
+                  "button": true,
+                  "checked": 0,
+                  "clearDisabled": true,
+                  "comboDisabled": true,
+                  "confirmed": 2,
+                  "connected": true,
+                  "count": 0,
+                  "disabled": true,
+                  "exitDisabled": true,
+                  "pending": 0,
+                  "rows": 3,
+                  "same": true
+                },
+                {
+                  "action": "archive",
+                  "busy": false,
+                  "button": true,
+                  "checked": 0,
+                  "clearDisabled": true,
+                  "comboDisabled": false,
+                  "confirmed": 2,
+                  "connected": true,
+                  "count": 0,
+                  "disabled": true,
+                  "exitDisabled": false,
+                  "pending": 0,
+                  "rows": 1,
+                  "same": true
+                }
+              ]
+            },
+            {
+              "overflow": false,
+              "values": [
+                {
+                  "action": "unarchive",
+                  "busy": false,
+                  "button": true,
+                  "checked": 2,
+                  "clearDisabled": false,
+                  "comboDisabled": false,
+                  "confirmed": 0,
+                  "connected": true,
+                  "count": 2,
+                  "disabled": false,
+                  "exitDisabled": false,
+                  "pending": 0,
+                  "rows": 2,
+                  "same": true
+                },
+                {
+                  "action": "unarchive",
+                  "busy": true,
+                  "button": true,
+                  "checked": 2,
+                  "clearDisabled": true,
+                  "comboDisabled": true,
+                  "confirmed": 0,
+                  "connected": true,
+                  "count": 2,
+                  "disabled": true,
+                  "exitDisabled": true,
+                  "pending": 0,
+                  "rows": 2,
+                  "same": true
+                },
+                {
+                  "action": "unarchive",
+                  "busy": true,
+                  "button": true,
+                  "checked": 2,
+                  "clearDisabled": true,
+                  "comboDisabled": true,
+                  "confirmed": 0,
+                  "connected": true,
+                  "count": 2,
+                  "disabled": true,
+                  "exitDisabled": true,
+                  "pending": 2,
+                  "rows": 2,
+                  "same": true
+                },
+                {
+                  "action": "unarchive",
+                  "busy": true,
+                  "button": true,
+                  "checked": 2,
+                  "clearDisabled": true,
+                  "comboDisabled": true,
+                  "confirmed": 2,
+                  "connected": true,
+                  "count": 2,
+                  "disabled": true,
+                  "exitDisabled": true,
+                  "pending": 0,
+                  "rows": 2,
+                  "same": true
+                },
+                {
+                  "action": "unarchive",
+                  "busy": false,
+                  "button": true,
+                  "checked": 0,
+                  "clearDisabled": true,
+                  "comboDisabled": false,
+                  "confirmed": 2,
+                  "connected": true,
+                  "count": 0,
+                  "disabled": true,
+                  "exitDisabled": false,
+                  "pending": 0,
+                  "rows": 0,
+                  "same": true
+                }
+              ]
+            }
+          ]
+        },
+        "writes": 2
+      },
+      "passed": true,
+      "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stdout": "a4033a19ccbab5d6605867ae30464c5e717dab03084bc5fb4022d0e91dc5e539"
+    },
+    {
+      "assets": true,
+      "browser": "159.0",
+      "checks": [
+        "FE4.batch.cold",
+        "W10-153.archive",
+        "W10-160.archive",
+        "W10-155.archive",
+        "W10-223",
+        "W10-153.unarchive",
+        "W10-160.unarchive",
+        "W10-155.unarchive",
+        "W10-224",
+        "FE4.batch.returned",
+        "FE3.account.scope",
+        "FE11.catalog.native"
+      ],
+      "engine": "firefox",
+      "exit": 0,
+      "index": 3,
+      "native": {
+        "archive": 2,
+        "archived": 0,
+        "saved": 2,
+        "unarchive": 2,
+        "version": 2
+      },
+      "observed": {
+        "fallback": 2,
+        "held": 2,
+        "stages": [
+          {
+            "action": "archive",
+            "checks": {
+              "clear": true,
+              "close": true,
+              "combo": true,
+              "confirm": true
+            },
+            "fallback": 0,
+            "held": 1,
+            "indexes": 2,
+            "replies": 0,
+            "targets": 2,
+            "waitingMs": 0,
+            "writes": 0
+          },
+          {
+            "action": "unarchive",
+            "checks": {
+              "clear": true,
+              "close": true,
+              "combo": true,
+              "confirm": true
+            },
+            "fallback": 1,
+            "held": 2,
+            "indexes": 1,
+            "replies": 0,
+            "targets": 1,
+            "waitingMs": 0,
+            "writes": 1
+          }
+        ],
+        "ui": {
+          "traces": [
+            {
+              "overflow": false,
+              "values": [
+                {
+                  "action": "archive",
+                  "busy": false,
+                  "button": true,
+                  "checked": 2,
+                  "clearDisabled": false,
+                  "comboDisabled": false,
+                  "confirmed": 0,
+                  "connected": true,
+                  "count": 2,
+                  "disabled": false,
+                  "exitDisabled": false,
+                  "pending": 0,
+                  "rows": 3,
+                  "same": true
+                },
+                {
+                  "action": "archive",
+                  "busy": true,
+                  "button": true,
+                  "checked": 2,
+                  "clearDisabled": true,
+                  "comboDisabled": true,
+                  "confirmed": 0,
+                  "connected": true,
+                  "count": 2,
+                  "disabled": true,
+                  "exitDisabled": true,
+                  "pending": 0,
+                  "rows": 3,
+                  "same": true
+                },
+                {
+                  "action": "archive",
+                  "busy": true,
+                  "button": true,
+                  "checked": 2,
+                  "clearDisabled": true,
+                  "comboDisabled": true,
+                  "confirmed": 0,
+                  "connected": true,
+                  "count": 2,
+                  "disabled": true,
+                  "exitDisabled": true,
+                  "pending": 2,
+                  "rows": 3,
+                  "same": true
+                },
+                {
+                  "action": "archive",
+                  "busy": true,
+                  "button": true,
+                  "checked": 1,
+                  "clearDisabled": true,
+                  "comboDisabled": true,
+                  "confirmed": 0,
+                  "connected": true,
+                  "count": 1,
+                  "disabled": true,
+                  "exitDisabled": true,
+                  "pending": 2,
+                  "rows": 2,
+                  "same": true
+                },
+                {
+                  "action": "archive",
+                  "busy": true,
+                  "button": true,
+                  "checked": 0,
+                  "clearDisabled": true,
+                  "comboDisabled": true,
+                  "confirmed": 0,
+                  "connected": true,
+                  "count": 0,
+                  "disabled": true,
+                  "exitDisabled": true,
+                  "pending": 2,
+                  "rows": 2,
+                  "same": true
+                },
+                {
+                  "action": "archive",
+                  "busy": true,
+                  "button": true,
+                  "checked": 0,
+                  "clearDisabled": true,
+                  "comboDisabled": true,
+                  "confirmed": 2,
+                  "connected": true,
+                  "count": 0,
+                  "disabled": true,
+                  "exitDisabled": true,
+                  "pending": 0,
+                  "rows": 2,
+                  "same": true
+                },
+                {
+                  "action": "archive",
+                  "busy": false,
+                  "button": true,
+                  "checked": 0,
+                  "clearDisabled": true,
+                  "comboDisabled": false,
+                  "confirmed": 2,
+                  "connected": true,
+                  "count": 0,
+                  "disabled": true,
+                  "exitDisabled": false,
+                  "pending": 0,
+                  "rows": 1,
+                  "same": true
+                }
+              ]
+            },
+            {
+              "overflow": false,
+              "values": [
+                {
+                  "action": "unarchive",
+                  "busy": false,
+                  "button": true,
+                  "checked": 2,
+                  "clearDisabled": false,
+                  "comboDisabled": false,
+                  "confirmed": 0,
+                  "connected": true,
+                  "count": 2,
+                  "disabled": false,
+                  "exitDisabled": false,
+                  "pending": 0,
+                  "rows": 2,
+                  "same": true
+                },
+                {
+                  "action": "unarchive",
+                  "busy": true,
+                  "button": true,
+                  "checked": 2,
+                  "clearDisabled": true,
+                  "comboDisabled": true,
+                  "confirmed": 0,
+                  "connected": true,
+                  "count": 2,
+                  "disabled": true,
+                  "exitDisabled": true,
+                  "pending": 0,
+                  "rows": 2,
+                  "same": true
+                },
+                {
+                  "action": "unarchive",
+                  "busy": true,
+                  "button": true,
+                  "checked": 2,
+                  "clearDisabled": true,
+                  "comboDisabled": true,
+                  "confirmed": 0,
+                  "connected": true,
+                  "count": 2,
+                  "disabled": true,
+                  "exitDisabled": true,
+                  "pending": 2,
+                  "rows": 2,
+                  "same": true
+                },
+                {
+                  "action": "unarchive",
+                  "busy": true,
+                  "button": true,
+                  "checked": 2,
+                  "clearDisabled": true,
+                  "comboDisabled": true,
+                  "confirmed": 2,
+                  "connected": true,
+                  "count": 2,
+                  "disabled": true,
+                  "exitDisabled": true,
+                  "pending": 0,
+                  "rows": 2,
+                  "same": true
+                },
+                {
+                  "action": "unarchive",
+                  "busy": false,
+                  "button": true,
+                  "checked": 0,
+                  "clearDisabled": true,
+                  "comboDisabled": false,
+                  "confirmed": 2,
+                  "connected": true,
+                  "count": 0,
+                  "disabled": true,
+                  "exitDisabled": false,
+                  "pending": 0,
+                  "rows": 0,
+                  "same": true
+                }
+              ]
+            }
+          ]
+        },
+        "writes": 2
+      },
+      "passed": true,
+      "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stdout": "27770bef128b29d1053cdb3355f509c1b2988e04def14c923a7832d548f3db1a"
+    },
+    {
+      "assets": true,
+      "browser": "158.0.8127.18",
+      "checks": [
+        "FE4.batch.cold",
+        "W10-153.archive",
+        "W10-160.archive",
+        "W10-155.archive",
+        "W10-223",
+        "W10-153.unarchive",
+        "W10-160.unarchive",
+        "W10-155.unarchive",
+        "W10-224",
+        "FE4.batch.returned",
+        "FE3.account.scope",
+        "FE11.catalog.native"
+      ],
+      "engine": "chromium",
+      "exit": 0,
+      "index": 4,
+      "native": {
+        "archive": 2,
+        "archived": 0,
+        "saved": 2,
+        "unarchive": 2,
+        "version": 2
+      },
+      "observed": {
+        "fallback": 2,
+        "held": 2,
+        "stages": [
+          {
+            "action": "archive",
+            "checks": {
+              "clear": true,
+              "close": true,
+              "combo": true,
+              "confirm": true
+            },
+            "fallback": 0,
+            "held": 1,
+            "indexes": 1,
+            "replies": 0,
+            "targets": 2,
+            "waitingMs": 0,
+            "writes": 0
+          },
+          {
+            "action": "unarchive",
+            "checks": {
+              "clear": true,
+              "close": true,
+              "combo": true,
+              "confirm": true
+            },
+            "fallback": 1,
+            "held": 2,
+            "indexes": 1,
+            "replies": 0,
+            "targets": 1,
+            "waitingMs": 0,
+            "writes": 1
+          }
+        ],
+        "ui": {
+          "traces": [
+            {
+              "overflow": false,
+              "values": [
+                {
+                  "action": "archive",
+                  "busy": false,
+                  "button": true,
+                  "checked": 2,
+                  "clearDisabled": false,
+                  "comboDisabled": false,
+                  "confirmed": 0,
+                  "connected": true,
+                  "count": 2,
+                  "disabled": false,
+                  "exitDisabled": false,
+                  "pending": 0,
+                  "rows": 3,
+                  "same": true
+                },
+                {
+                  "action": "archive",
+                  "busy": true,
+                  "button": true,
+                  "checked": 2,
+                  "clearDisabled": true,
+                  "comboDisabled": true,
+                  "confirmed": 0,
+                  "connected": true,
+                  "count": 2,
+                  "disabled": true,
+                  "exitDisabled": true,
+                  "pending": 0,
+                  "rows": 3,
+                  "same": true
+                },
+                {
+                  "action": "archive",
+                  "busy": true,
+                  "button": true,
+                  "checked": 2,
+                  "clearDisabled": true,
+                  "comboDisabled": true,
+                  "confirmed": 0,
+                  "connected": true,
+                  "count": 2,
+                  "disabled": true,
+                  "exitDisabled": true,
+                  "pending": 2,
+                  "rows": 3,
+                  "same": true
+                },
+                {
+                  "action": "archive",
+                  "busy": true,
+                  "button": true,
+                  "checked": 0,
+                  "clearDisabled": true,
+                  "comboDisabled": true,
+                  "confirmed": 0,
+                  "connected": true,
+                  "count": 0,
+                  "disabled": true,
+                  "exitDisabled": true,
+                  "pending": 2,
+                  "rows": 3,
+                  "same": true
+                },
+                {
+                  "action": "archive",
+                  "busy": true,
+                  "button": true,
+                  "checked": 0,
+                  "clearDisabled": true,
+                  "comboDisabled": true,
+                  "confirmed": 2,
+                  "connected": true,
+                  "count": 0,
+                  "disabled": true,
+                  "exitDisabled": true,
+                  "pending": 0,
+                  "rows": 3,
+                  "same": true
+                },
+                {
+                  "action": "archive",
+                  "busy": false,
+                  "button": true,
+                  "checked": 0,
+                  "clearDisabled": true,
+                  "comboDisabled": false,
+                  "confirmed": 2,
+                  "connected": true,
+                  "count": 0,
+                  "disabled": true,
+                  "exitDisabled": false,
+                  "pending": 0,
+                  "rows": 1,
+                  "same": true
+                }
+              ]
+            },
+            {
+              "overflow": false,
+              "values": [
+                {
+                  "action": "unarchive",
+                  "busy": false,
+                  "button": true,
+                  "checked": 2,
+                  "clearDisabled": false,
+                  "comboDisabled": false,
+                  "confirmed": 0,
+                  "connected": true,
+                  "count": 2,
+                  "disabled": false,
+                  "exitDisabled": false,
+                  "pending": 0,
+                  "rows": 2,
+                  "same": true
+                },
+                {
+                  "action": "unarchive",
+                  "busy": true,
+                  "button": true,
+                  "checked": 2,
+                  "clearDisabled": true,
+                  "comboDisabled": true,
+                  "confirmed": 0,
+                  "connected": true,
+                  "count": 2,
+                  "disabled": true,
+                  "exitDisabled": true,
+                  "pending": 0,
+                  "rows": 2,
+                  "same": true
+                },
+                {
+                  "action": "unarchive",
+                  "busy": true,
+                  "button": true,
+                  "checked": 2,
+                  "clearDisabled": true,
+                  "comboDisabled": true,
+                  "confirmed": 0,
+                  "connected": true,
+                  "count": 2,
+                  "disabled": true,
+                  "exitDisabled": true,
+                  "pending": 2,
+                  "rows": 2,
+                  "same": true
+                },
+                {
+                  "action": "unarchive",
+                  "busy": true,
+                  "button": true,
+                  "checked": 2,
+                  "clearDisabled": true,
+                  "comboDisabled": true,
+                  "confirmed": 2,
+                  "connected": true,
+                  "count": 2,
+                  "disabled": true,
+                  "exitDisabled": true,
+                  "pending": 0,
+                  "rows": 2,
+                  "same": true
+                },
+                {
+                  "action": "unarchive",
+                  "busy": false,
+                  "button": true,
+                  "checked": 0,
+                  "clearDisabled": true,
+                  "comboDisabled": false,
+                  "confirmed": 2,
+                  "connected": true,
+                  "count": 0,
+                  "disabled": true,
+                  "exitDisabled": false,
+                  "pending": 0,
+                  "rows": 0,
+                  "same": true
+                }
+              ]
+            }
+          ]
+        },
+        "writes": 2
+      },
+      "passed": true,
+      "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stdout": "a4033a19ccbab5d6605867ae30464c5e717dab03084bc5fb4022d0e91dc5e539"
+    },
+    {
+      "assets": true,
+      "browser": "159.0",
+      "checks": [
+        "FE4.batch.cold",
+        "W10-153.archive",
+        "W10-160.archive",
+        "W10-155.archive",
+        "W10-223",
+        "W10-153.unarchive",
+        "W10-160.unarchive",
+        "W10-155.unarchive",
+        "W10-224",
+        "FE4.batch.returned",
+        "FE3.account.scope",
+        "FE11.catalog.native"
+      ],
+      "engine": "firefox",
+      "exit": 0,
+      "index": 5,
+      "native": {
+        "archive": 2,
+        "archived": 0,
+        "saved": 2,
+        "unarchive": 2,
+        "version": 2
+      },
+      "observed": {
+        "fallback": 2,
+        "held": 2,
+        "stages": [
+          {
+            "action": "archive",
+            "checks": {
+              "clear": true,
+              "close": true,
+              "combo": true,
+              "confirm": true
+            },
+            "fallback": 0,
+            "held": 1,
+            "indexes": 2,
+            "replies": 0,
+            "targets": 2,
+            "waitingMs": 0,
+            "writes": 0
+          },
+          {
+            "action": "unarchive",
+            "checks": {
+              "clear": true,
+              "close": true,
+              "combo": true,
+              "confirm": true
+            },
+            "fallback": 1,
+            "held": 2,
+            "indexes": 1,
+            "replies": 0,
+            "targets": 1,
+            "waitingMs": 0,
+            "writes": 1
+          }
+        ],
+        "ui": {
+          "traces": [
+            {
+              "overflow": false,
+              "values": [
+                {
+                  "action": "archive",
+                  "busy": false,
+                  "button": true,
+                  "checked": 2,
+                  "clearDisabled": false,
+                  "comboDisabled": false,
+                  "confirmed": 0,
+                  "connected": true,
+                  "count": 2,
+                  "disabled": false,
+                  "exitDisabled": false,
+                  "pending": 0,
+                  "rows": 3,
+                  "same": true
+                },
+                {
+                  "action": "archive",
+                  "busy": true,
+                  "button": true,
+                  "checked": 2,
+                  "clearDisabled": true,
+                  "comboDisabled": true,
+                  "confirmed": 0,
+                  "connected": true,
+                  "count": 2,
+                  "disabled": true,
+                  "exitDisabled": true,
+                  "pending": 0,
+                  "rows": 3,
+                  "same": true
+                },
+                {
+                  "action": "archive",
+                  "busy": true,
+                  "button": true,
+                  "checked": 2,
+                  "clearDisabled": true,
+                  "comboDisabled": true,
+                  "confirmed": 0,
+                  "connected": true,
+                  "count": 2,
+                  "disabled": true,
+                  "exitDisabled": true,
+                  "pending": 2,
+                  "rows": 3,
+                  "same": true
+                },
+                {
+                  "action": "archive",
+                  "busy": true,
+                  "button": true,
+                  "checked": 2,
+                  "clearDisabled": true,
+                  "comboDisabled": true,
+                  "confirmed": 2,
+                  "connected": true,
+                  "count": 2,
+                  "disabled": true,
+                  "exitDisabled": true,
+                  "pending": 0,
+                  "rows": 3,
+                  "same": true
+                },
+                {
+                  "action": "archive",
+                  "busy": false,
+                  "button": true,
+                  "checked": 0,
+                  "clearDisabled": true,
+                  "comboDisabled": false,
+                  "confirmed": 2,
+                  "connected": true,
+                  "count": 0,
+                  "disabled": true,
+                  "exitDisabled": false,
+                  "pending": 0,
+                  "rows": 1,
+                  "same": true
+                }
+              ]
+            },
+            {
+              "overflow": false,
+              "values": [
+                {
+                  "action": "unarchive",
+                  "busy": false,
+                  "button": true,
+                  "checked": 2,
+                  "clearDisabled": false,
+                  "comboDisabled": false,
+                  "confirmed": 0,
+                  "connected": true,
+                  "count": 2,
+                  "disabled": false,
+                  "exitDisabled": false,
+                  "pending": 0,
+                  "rows": 2,
+                  "same": true
+                },
+                {
+                  "action": "unarchive",
+                  "busy": true,
+                  "button": true,
+                  "checked": 2,
+                  "clearDisabled": true,
+                  "comboDisabled": true,
+                  "confirmed": 0,
+                  "connected": true,
+                  "count": 2,
+                  "disabled": true,
+                  "exitDisabled": true,
+                  "pending": 0,
+                  "rows": 2,
+                  "same": true
+                },
+                {
+                  "action": "unarchive",
+                  "busy": true,
+                  "button": true,
+                  "checked": 2,
+                  "clearDisabled": true,
+                  "comboDisabled": true,
+                  "confirmed": 0,
+                  "connected": true,
+                  "count": 2,
+                  "disabled": true,
+                  "exitDisabled": true,
+                  "pending": 2,
+                  "rows": 2,
+                  "same": true
+                },
+                {
+                  "action": "unarchive",
+                  "busy": true,
+                  "button": true,
+                  "checked": 2,
+                  "clearDisabled": true,
+                  "comboDisabled": true,
+                  "confirmed": 2,
+                  "connected": true,
+                  "count": 2,
+                  "disabled": true,
+                  "exitDisabled": true,
+                  "pending": 0,
+                  "rows": 2,
+                  "same": true
+                },
+                {
+                  "action": "unarchive",
+                  "busy": false,
+                  "button": true,
+                  "checked": 0,
+                  "clearDisabled": true,
+                  "comboDisabled": false,
+                  "confirmed": 2,
+                  "connected": true,
+                  "count": 0,
+                  "disabled": true,
+                  "exitDisabled": false,
+                  "pending": 0,
+                  "rows": 0,
+                  "same": true
+                }
+              ]
+            }
+          ]
+        },
+        "writes": 2
+      },
+      "passed": true,
+      "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stdout": "27770bef128b29d1053cdb3355f509c1b2988e04def14c923a7832d548f3db1a"
+    },
+    {
+      "assets": true,
+      "browser": "158.0.8127.18",
+      "checks": [
+        "FE4.batch.cold",
+        "W10-153.archive",
+        "W10-160.archive",
+        "W10-155.archive",
+        "W10-223",
+        "W10-153.unarchive",
+        "W10-160.unarchive",
+        "W10-155.unarchive",
+        "W10-224",
+        "FE4.batch.returned",
+        "FE3.account.scope",
+        "FE11.catalog.native"
+      ],
+      "engine": "chromium",
+      "exit": 0,
+      "index": 6,
+      "native": {
+        "archive": 2,
+        "archived": 0,
+        "saved": 2,
+        "unarchive": 2,
+        "version": 2
+      },
+      "observed": {
+        "fallback": 2,
+        "held": 2,
+        "stages": [
+          {
+            "action": "archive",
+            "checks": {
+              "clear": true,
+              "close": true,
+              "combo": true,
+              "confirm": true
+            },
+            "fallback": 0,
+            "held": 1,
+            "indexes": 1,
+            "replies": 0,
+            "targets": 1,
+            "waitingMs": 0,
+            "writes": 0
+          },
+          {
+            "action": "unarchive",
+            "checks": {
+              "clear": true,
+              "close": true,
+              "combo": true,
+              "confirm": true
+            },
+            "fallback": 1,
+            "held": 2,
+            "indexes": 1,
+            "replies": 0,
+            "targets": 1,
+            "waitingMs": 0,
+            "writes": 1
+          }
+        ],
+        "ui": {
+          "traces": [
+            {
+              "overflow": false,
+              "values": [
+                {
+                  "action": "archive",
+                  "busy": false,
+                  "button": true,
+                  "checked": 2,
+                  "clearDisabled": false,
+                  "comboDisabled": false,
+                  "confirmed": 0,
+                  "connected": true,
+                  "count": 2,
+                  "disabled": false,
+                  "exitDisabled": false,
+                  "pending": 0,
+                  "rows": 3,
+                  "same": true
+                },
+                {
+                  "action": "archive",
+                  "busy": true,
+                  "button": true,
+                  "checked": 2,
+                  "clearDisabled": true,
+                  "comboDisabled": true,
+                  "confirmed": 0,
+                  "connected": true,
+                  "count": 2,
+                  "disabled": true,
+                  "exitDisabled": true,
+                  "pending": 0,
+                  "rows": 3,
+                  "same": true
+                },
+                {
+                  "action": "archive",
+                  "busy": true,
+                  "button": true,
+                  "checked": 2,
+                  "clearDisabled": true,
+                  "comboDisabled": true,
+                  "confirmed": 0,
+                  "connected": true,
+                  "count": 2,
+                  "disabled": true,
+                  "exitDisabled": true,
+                  "pending": 2,
+                  "rows": 3,
+                  "same": true
+                },
+                {
+                  "action": "archive",
+                  "busy": true,
+                  "button": true,
+                  "checked": 2,
+                  "clearDisabled": true,
+                  "comboDisabled": true,
+                  "confirmed": 2,
+                  "connected": true,
+                  "count": 2,
+                  "disabled": true,
+                  "exitDisabled": true,
+                  "pending": 0,
+                  "rows": 3,
+                  "same": true
+                },
+                {
+                  "action": "archive",
+                  "busy": false,
+                  "button": true,
+                  "checked": 0,
+                  "clearDisabled": true,
+                  "comboDisabled": false,
+                  "confirmed": 2,
+                  "connected": true,
+                  "count": 0,
+                  "disabled": true,
+                  "exitDisabled": false,
+                  "pending": 0,
+                  "rows": 1,
+                  "same": true
+                }
+              ]
+            },
+            {
+              "overflow": false,
+              "values": [
+                {
+                  "action": "unarchive",
+                  "busy": false,
+                  "button": true,
+                  "checked": 2,
+                  "clearDisabled": false,
+                  "comboDisabled": false,
+                  "confirmed": 0,
+                  "connected": true,
+                  "count": 2,
+                  "disabled": false,
+                  "exitDisabled": false,
+                  "pending": 0,
+                  "rows": 2,
+                  "same": true
+                },
+                {
+                  "action": "unarchive",
+                  "busy": true,
+                  "button": true,
+                  "checked": 2,
+                  "clearDisabled": true,
+                  "comboDisabled": true,
+                  "confirmed": 0,
+                  "connected": true,
+                  "count": 2,
+                  "disabled": true,
+                  "exitDisabled": true,
+                  "pending": 0,
+                  "rows": 2,
+                  "same": true
+                },
+                {
+                  "action": "unarchive",
+                  "busy": true,
+                  "button": true,
+                  "checked": 2,
+                  "clearDisabled": true,
+                  "comboDisabled": true,
+                  "confirmed": 0,
+                  "connected": true,
+                  "count": 2,
+                  "disabled": true,
+                  "exitDisabled": true,
+                  "pending": 2,
+                  "rows": 2,
+                  "same": true
+                },
+                {
+                  "action": "unarchive",
+                  "busy": true,
+                  "button": true,
+                  "checked": 2,
+                  "clearDisabled": true,
+                  "comboDisabled": true,
+                  "confirmed": 2,
+                  "connected": true,
+                  "count": 2,
+                  "disabled": true,
+                  "exitDisabled": true,
+                  "pending": 0,
+                  "rows": 2,
+                  "same": true
+                },
+                {
+                  "action": "unarchive",
+                  "busy": false,
+                  "button": true,
+                  "checked": 0,
+                  "clearDisabled": true,
+                  "comboDisabled": false,
+                  "confirmed": 2,
+                  "connected": true,
+                  "count": 0,
+                  "disabled": true,
+                  "exitDisabled": false,
+                  "pending": 0,
+                  "rows": 0,
+                  "same": true
+                }
+              ]
+            }
+          ]
+        },
+        "writes": 2
+      },
+      "passed": true,
+      "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stdout": "a4033a19ccbab5d6605867ae30464c5e717dab03084bc5fb4022d0e91dc5e539"
+    }
+  ],
+  "rust": "c8e2930646b3843bef6442ae21f1761d38f58888",
+  "scripts": {
+    "catalog_batch_round_pair.mjs": "2f50ab04a377d7adf57fdc5a2650d6aaf885c15c54595d5916b31952e8856f05",
+    "catalog_batch_round_pair.py": "1d388089502afeacc25ac0402e54c8b815a92cb284b69c996f29b02271d769d0",
+    "fe11_catalog_pair.mjs": "67d8a7a6a8230a5cdced25e9b851a2544865e6f8512fb0413f648b8399e52c20",
+    "fe11_catalog_pair.py": "2d341c93f9e851a8e9617069bbd2f48b1b8215a1abae0e61c399aefe577a20a2",
+    "registry_fixture.mjs": "9ba8318d6dbbf039d83254fc238b4794260fa78e3476c468fdc7b5ec92f8bb0a",
+    "runtime_pair.py": "edc0df5314638dfe35a6ea716ec518ca48f69d3b1694712ddf3b1352795ff39e",
+    "single_target.py": "a7d729c5667c775b34cb26fbdde7370e6e38133052b3e1d1437d0883ee5f1cca"
+  },
+  "view": "touch"
+}

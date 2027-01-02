@@ -1,0 +1,77 @@
+{
+  "group": "A",
+  "matrix": "82df2e9cf94b42e9a5402b0995879a91",
+  "web": {
+    "browser-firefox": {
+      "checks": 18,
+      "exit": 0,
+      "sha256": "282e1ef34dc673a7f7191524cf9dc71e0e0a395be1cd9676b42d913bf780cef0"
+    },
+    "browser-webkit": {
+      "checks": 18,
+      "exit": 0,
+      "sha256": "3302a20c0e6e1a02900b18ed8bd58c3699f178464b7590c0b1c16ab37a12e8fe"
+    },
+    "operations-firefox": {
+      "exit": 0,
+      "sha256": "14cf918603e4e9fe867d31d8bf7b3d53788f4c550b0f605e7fa62e99a893298a",
+      "tap": {
+        "cancelled": 0,
+        "fail": 0,
+        "pass": 58,
+        "skipped": 0,
+        "tests": 58,
+        "todo": 0
+      }
+    },
+    "operations-webkit": {
+      "exit": 0,
+      "sha256": "ca593c7dc66c9f0857be33f07ef6bcdfa40ec3cef3a6515fb6f655dcd2c9959f",
+      "tap": {
+        "cancelled": 0,
+        "fail": 0,
+        "pass": 58,
+        "skipped": 0,
+        "tests": 58,
+        "todo": 0
+      }
+    },
+    "receipts-firefox": {
+      "exit": 0,
+      "sha256": "116ba689d552a1734d93de2518693e0e0856a2cf46a455c029adecabc19c481b",
+      "tests": 6
+    },
+    "receipts-webkit": {
+      "exit": 0,
+      "sha256": "198f3db3923d3f592cc356c25cc0fda4fd11c4ea61d2391272c845e9b57315f6",
+      "tests": 6
+    },
+    "workspace-firefox": {
+      "exit": 1,
+      "sha256": "d748e6aaf5559bc167c0284bc2127f91ebde42791ff0458dd663cfcd58e0fe86",
+      "tap": {
+        "cancelled": 0,
+        "fail": 1,
+        "failedTests": [
+          97
+        ],
+        "pass": 402,
+        "skipped": 3,
+        "tests": 406,
+        "todo": 0
+      }
+    },
+    "workspace-webkit": {
+      "exit": 0,
+      "sha256": "5cea6c439b30fffff1d6f6239d530c6ae2711ccf6eaa0a0e5766be5dfbcd1de3",
+      "tap": {
+        "cancelled": 0,
+        "fail": 0,
+        "pass": 403,
+        "skipped": 3,
+        "tests": 406,
+        "todo": 0
+      }
+    }
+  }
+}

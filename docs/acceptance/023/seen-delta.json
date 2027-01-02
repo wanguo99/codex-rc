@@ -1,0 +1,101 @@
+{
+  "batch": "9c1010a622fe47028f65f421caf1ce2a",
+  "binary": "243b0598ca63346572abf8f629b37aff572571dcd84b3055b2504083032677fd",
+  "coordinator": "7f11df2afc83e764e00fb41b38b109a8ea16040c8446dd86ee8e624049795fcb",
+  "delta": "2da325d38ffebfdb13003df4c1f85576db4ff28a",
+  "exit": 1,
+  "inventory": "100b6b2e1348b8da89b2a4f709374295dc417a88",
+  "log": "bd52f7f898778674b893b0def793bfbbc759567cae6a608007d6f3e8c8df67ad",
+  "matrixSource": [
+    "3a2f3794280eee2d3d4c6b61a3a6de79b136ee73",
+    "f37e089507e249f5744df10a104b04c001972ad5",
+    "80e314fe74db7cc01bb10a10208b0b78390c64c15f78c5c7a7e324766969ef34"
+  ],
+  "mode": "masked-markSeen",
+  "observed": {
+    "diagnostic": {
+      "bottom": 0,
+      "offsets": [
+        253,
+        488,
+        547,
+        3417,
+        3500,
+        276,
+        3596
+      ],
+      "outcome": "failed",
+      "reads": [
+        {
+          "end": 1208,
+          "kind": "targets",
+          "status": 200
+        },
+        {
+          "end": 1694,
+          "kind": "targets",
+          "status": 200
+        },
+        {
+          "end": 2068,
+          "kind": "targets",
+          "status": 200
+        },
+        {
+          "end": 2085,
+          "kind": "control",
+          "status": 200
+        },
+        {
+          "end": 2087,
+          "kind": "operations",
+          "status": 200
+        },
+        {
+          "end": 2149,
+          "kind": "transcript",
+          "status": 200
+        },
+        {
+          "end": 2190,
+          "kind": "reading",
+          "status": 200
+        }
+      ],
+      "scripts": 1,
+      "visible": true,
+      "visit": 0
+    },
+    "masked": 1,
+    "version": "158.0.8127.18"
+  },
+  "pair": "D",
+  "pins": {
+    "feature/rust-rc-backend": "3a2f3794280eee2d3d4c6b61a3a6de79b136ee73",
+    "feature/rust-rc-frontend": "f37e089507e249f5744df10a104b04c001972ad5",
+    "feature/rust-rc-integration": "b61cdb9e22d56cda5c5b0e78fe1991b7f43ca560",
+    "main": "100b6b2e1348b8da89b2a4f709374295dc417a88"
+  },
+  "pollingStaticOnly": "0a22ab825eed5762985af78953be4884edaa4af55d79ced246d9473b20499390",
+  "productVerdict": "not-assessed",
+  "receipt": "a8053c5b3ffd0e2db41350a287583c2b3a639b2f97c6f87062433e2419d72d93",
+  "run": "20261231T234007Z-fb3f097fd18a4defbf8de988d2237bd4",
+  "runner": "d1d50d6065a21b0b23b11753cdd482614d3a50180d5f2d1e0b4aa9e4eb207ddb",
+  "scripts": {
+    "delta-order.mjs": "e92c69f6b6787702e19e0bdca0f752646ffbb1615c706386bf0cb4d11492efa6",
+    "rust_order_seen.mjs": "84e50b110077d2d2540b6a27c1cd37cef55ebd5825a1bb4a367dfbb25338b2ba",
+    "rust_regression.py": "d1d50d6065a21b0b23b11753cdd482614d3a50180d5f2d1e0b4aa9e4eb207ddb",
+    "test_rust_order_seen.py": "e3bd5157c782178134d62e1f9b4e7906a91336bfaf09658c1765feb22a33621f"
+  },
+  "service": "Rust",
+  "suite": {
+    "exit": 1,
+    "log": "8c0cb32f2426d28eb54166212959b4f8092a9ea463692ad2b87e1833e2d5e876",
+    "seconds": 11.5
+  },
+  "suites": [
+    "order_seen"
+  ],
+  "tool": "d2931caf43441e9681c7257e758d5f39ff1eec2b292c5c30c32451496b4cf222",
+  "web": "17d7153e50059b60a00d3187e2586e6494323c221cfe859a5c880bb1eb416fb8"
+}

@@ -44,7 +44,7 @@
 - 主线 Makefile 的 builder 调用 build-image.sh，test、build、package、update 进入 container-build.sh，容器内的 container-job.sh 同时安装依赖、编译和封装。CI 直接使用容器测试，Linux 候选工作流调用 make package，之后独立复验、按授权签名。
 - build-update.sh 和旧源码发布器另有宿主机编译逻辑。发布器的安装、签名、前序程序及升级回退边界单独保留。
 - 前端分支扩展 container-job.sh 的测试集合，保留单独的 frontend_acceptance 验证夹具。两套 Web 的压缩规则和预算报告不同。
-- 后端分支的 container-build-rust.sh、rust-builder-image.sh、verify-rust-quality.sh 联合使用受控镜像、Cargo 与 npm 锁文件。Rust 会重新生成 Web 并假定两个提交相同，另有内嵌资源、前序、组件及可信审计回执检查。
+- 后端分支的 container-build-rust.sh、rust-builder-image.sh、verify-rust-quality.sh 联合使用受控镜像、Cargo 与 npm 锁文件。Rust 会重新生成 Web 并假定两个提交相同，另有内嵌资源、前序、组件及依赖检查。
 - Devtool 负责读取配置、选择任务、依赖去重、同配置互斥与单任务产物收集。编译、隔离、来源、缓存和全批验收由项目负责。首版不修改工具源码。
 
 ## 2026-12-29 · BUILD-02 原版基线

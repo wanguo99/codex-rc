@@ -1,0 +1,75 @@
+{
+  "active": 7152,
+  "archive": "1d9a091b23cbc18c78835e9f734baf4d9870ec3d",
+  "batch": "607cbdfa3bd34190974181cecfcc5796",
+  "compound": [],
+  "features": 1442,
+  "files": {
+    "business/paired": "fc80fdc079ae4b90f52500fbb74824ad8d04a5f03169367ef6a15c6f8aebdda9",
+    "priority/paired": "b6697d5a098a834a1627cb79f91efbf7f48b85205a1c56ad1183f760c2b2f4c0"
+  },
+  "observations": {
+    "F": {
+      "A": {
+        "absent": 1442,
+        "gaps": {
+          "R1": 412,
+          "R2": 318,
+          "R3": 704,
+          "S3": 8
+        },
+        "indirect": 71,
+        "mixed": 0,
+        "partial": 0,
+        "stopped": 0
+      },
+      "B": {
+        "absent": 1442,
+        "gaps": {
+          "R1": 412,
+          "R2": 318,
+          "R3": 704,
+          "S3": 8
+        },
+        "indirect": 73,
+        "mixed": 0,
+        "partial": 0,
+        "stopped": 0
+      }
+    },
+    "W": {
+      "A": {
+        "absent": 6997,
+        "gaps": {
+          "R1": 1081,
+          "R2": 2558,
+          "R3": 3358
+        },
+        "mixed": 0,
+        "partial": 155,
+        "stopped": 1
+      },
+      "B": {
+        "absent": 6994,
+        "gaps": {
+          "R1": 1081,
+          "R2": 2558,
+          "R3": 3355
+        },
+        "mixed": 0,
+        "partial": 158,
+        "stopped": 0
+      }
+    }
+  },
+  "pins": {
+    "feature/rust-rc-backend": "02af3be0b6539fb27aace87ca7b5974a66a9702d",
+    "feature/rust-rc-frontend": "90e3a952567c0bccb6085f6fe9eb43f6c52cc92f",
+    "feature/rust-rc-integration": "7a46710d6c48019301c29b3fdaea11d7f3b78661",
+    "main": "2ab9702431b708f46ea636a9225fc4d8af698f6a"
+  },
+  "states": {
+    "failed": 7,
+    "passed": 121
+  }
+}

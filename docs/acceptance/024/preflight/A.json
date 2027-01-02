@@ -1,0 +1,11 @@
+{
+  "commit": "2ab9702431b708f46ea636a9225fc4d8af698f6a",
+  "controlSha256": "91b3821fdcb0ab3dcf0b2b5b3f4625f3ac78c992bf209dd5c401220d5e9dfc39",
+  "dirty": false,
+  "profile": "config-origin-backend-origin-frontend",
+  "run": "20270101T045544Z-f220b8d37dc749db8d79f71d61384926",
+  "seconds": 0.004,
+  "snapshot": "dcee45d234f30a861410f53633dcb35dd30b32ca849088a6c19584f8856997dd",
+  "status": "verified",
+  "task": "check-package"
+}

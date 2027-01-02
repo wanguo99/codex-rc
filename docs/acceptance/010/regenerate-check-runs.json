@@ -1,0 +1,18 @@
+{
+  "attempts": [
+    {
+      "order": 1,
+      "receipt": "279ff538e11d8f16ed9f204e7d8a1dd85f192b440b7ea65d5842b4e1d986da8c",
+      "recordedAtNs": 1798603130699762333,
+      "stagedAtNs": 1798603033769799133
+    },
+    {
+      "order": 2,
+      "receipt": "279ff538e11d8f16ed9f204e7d8a1dd85f192b440b7ea65d5842b4e1d986da8c",
+      "recordedAtNs": 1798603672800255237,
+      "stagedAtNs": 1798603570757316544
+    }
+  ],
+  "batch": "98c1af6c168e4b39a98d1f5aa26a67f4",
+  "matrix": "40a0e693580caab9910849825763773f13ed8796a64a36ba8ce72dc17e76d535"
+}

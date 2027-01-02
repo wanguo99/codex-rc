@@ -41,6 +41,7 @@ import WorkspaceTranscript from './WorkspaceTranscript.vue'
 import { useTranscriptReader } from './transcriptStore'
 import { createWorkspaceEventHandler } from './workspaceSync'
 import { restoreLostFocus } from '../dialogFocus'
+import { restoreControl } from '../interactionFocus'
 import { fitViewport, workspaceViewport } from './workspaceViewport'
 import { observeViewport } from '../viewport'
 import { clearReadingPositions, readingPositions } from './readingPositions'
@@ -1791,6 +1792,13 @@ const listSections = computed(() => {
   if (!outsideAlerts.value.length) return sections
   // Off-list requests get one section immediately after the last pinned group.
   return [...sections.filter((group) => group.pinned), null, ...sections.filter((group) => !group.pinned)]
+})
+// The pending index can return focus before the catalog moves the row.
+// Moving an existing DOM node can blur its button even though it stays visible.
+watch(listSections, () => {
+  const button = document.activeElement
+  if (button instanceof HTMLButtonElement && list.value?.contains(button) && button.closest('.thread-entry'))
+    restoreLostFocus(() => restoreControl(button))
 })
 const sessionListEmpty = computed(() => {
   if (loading.value || error.value || visibleRows.value.length || pendingOutsideList.value.length)

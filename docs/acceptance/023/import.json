@@ -1,0 +1,1645 @@
+{
+  "partial": true,
+  "group": "D",
+  "batch": "9c1010a622fe47028f65f421caf1ce2a",
+  "pins": {
+    "feature/rust-rc-backend": "3a2f3794280eee2d3d4c6b61a3a6de79b136ee73",
+    "feature/rust-rc-frontend": "f37e089507e249f5744df10a104b04c001972ad5",
+    "feature/rust-rc-integration": "b61cdb9e22d56cda5c5b0e78fe1991b7f43ca560",
+    "main": "100b6b2e1348b8da89b2a4f709374295dc417a88"
+  },
+  "matrix": "d96adc99541acf58244b05f4bf9b436b9cfe294c9c91c5ce2b72e9a34c454a0b",
+  "binary": "243b0598ca63346572abf8f629b37aff572571dcd84b3055b2504083032677fd",
+  "web": "17d7153e50059b60a00d3187e2586e6494323c221cfe859a5c880bb1eb416fb8",
+  "run": "20261231T234007Z-fb3f097fd18a4defbf8de988d2237bd4",
+  "inventory": "100b6b2e1348b8da89b2a4f709374295dc417a88",
+  "contract": "ce0805bf2f6ba89e6bcda0fbbe00dcecfe3f4de3e4dba2529ac0ca0f35241876",
+  "verifier": "9b5b1b7c3848e96197ab879906c29b37eda44716678709b9851e69d24d07e9d1",
+  "fixture": "ea8a91efe30cc803065fc91a64870428ff6369e3b2d04b627a707d934d0854a9",
+  "rows": [
+    {
+      "attempt": "2e3986703d1747958a3a5385bbb600d0",
+      "batch": "9c1010a622fe47028f65f421caf1ce2a",
+      "case": "stale_operation",
+      "diagnostic": false,
+      "entry": "3e166b6a2efc2a2678f88afa0aa26096bffa3aba0ddcdcc18fc1298670199e03",
+      "exit": 0,
+      "fixture": "ea8a91efe30cc803065fc91a64870428ff6369e3b2d04b627a707d934d0854a9",
+      "group": "D",
+      "manifest": "588d6fbaefb454f4ff151580bb270add4995ef759f31328a389c98215111522c",
+      "mode": "stale_operation",
+      "runner": "3e166b6a2efc2a2678f88afa0aa26096bffa3aba0ddcdcc18fc1298670199e03",
+      "selector": "6748da377045d81d0826ebb8d97bbfade75aba5ba9a1f4a2914365e9d20fa1ac",
+      "verifier": "9b5b1b7c3848e96197ab879906c29b37eda44716678709b9851e69d24d07e9d1",
+      "record": "8bcfdea1fbc91730d44c3ee533e3c85100e9ce11fbbfa9c7c28e631001834579",
+      "output": "b7175747cfe1fd0e742fe417dd20e4ce4763441cf54fbd34f5974914e588959e",
+      "service": {
+        "exit": 0,
+        "seconds": 17.6,
+        "log": "8c5d5affaffe469287b3472e30369dd9e6c7a5ed711dbb164e013da2b62a1d3f",
+        "capture": "2d31cd5bd9a2a2fc7318313270a5c66d9b4ed904c29655d8656f8a53df5cadf7",
+        "samples": 11,
+        "events": [],
+        "cases": [
+          "stale_operation"
+        ],
+        "statuses": [
+          [
+            "H009",
+            "python",
+            "checked",
+            201
+          ],
+          [
+            "H020",
+            "python",
+            "checked",
+            200
+          ],
+          [
+            "H020",
+            "rust",
+            "checked",
+            200
+          ],
+          [
+            "H022",
+            "python",
+            "checked",
+            200
+          ],
+          [
+            "H027",
+            "python",
+            "checked",
+            200
+          ],
+          [
+            "H027",
+            "python",
+            "rejected",
+            401
+          ],
+          [
+            "H027",
+            "rust",
+            "checked",
+            200
+          ],
+          [
+            "H030",
+            "python",
+            "checked",
+            201
+          ],
+          [
+            "H075",
+            "rust",
+            "checked",
+            202
+          ],
+          [
+            "H076",
+            "python",
+            "checked",
+            200
+          ],
+          [
+            "H079",
+            "rust",
+            "checked",
+            200
+          ]
+        ]
+      }
+    },
+    {
+      "attempt": "647cc2ae2bc04e5296dfc4819af498d6",
+      "batch": "9c1010a622fe47028f65f421caf1ce2a",
+      "case": "missing_operation",
+      "diagnostic": false,
+      "entry": "3e166b6a2efc2a2678f88afa0aa26096bffa3aba0ddcdcc18fc1298670199e03",
+      "exit": 0,
+      "fixture": "ea8a91efe30cc803065fc91a64870428ff6369e3b2d04b627a707d934d0854a9",
+      "group": "D",
+      "manifest": "2cb50e8e297b22d6686268866d8372712ef8fd618d2c667eb638df3702fa8e16",
+      "mode": "missing_operation",
+      "runner": "3e166b6a2efc2a2678f88afa0aa26096bffa3aba0ddcdcc18fc1298670199e03",
+      "selector": "d16d39a56fc0d1781dd5856d3537044143fdeb2af2f5467882244db5f22be9c7",
+      "verifier": "9b5b1b7c3848e96197ab879906c29b37eda44716678709b9851e69d24d07e9d1",
+      "record": "97a143e640a12cf312e42569a2a47c76d35fce0850275667135edfcfa8aebd2b",
+      "output": "00d2cdfa5458c86e8b27ccb76ff6493af201a23b6eb98948594920e4adcacc52",
+      "service": {
+        "exit": 0,
+        "seconds": 17.2,
+        "log": "18c64ac5b6712a61f0544732c8a3daacd028f625b2bd52c77476ed6dafd62210",
+        "capture": "2d31cd5bd9a2a2fc7318313270a5c66d9b4ed904c29655d8656f8a53df5cadf7",
+        "samples": 11,
+        "events": [],
+        "cases": [
+          "missing_operation"
+        ],
+        "statuses": [
+          [
+            "H009",
+            "python",
+            "checked",
+            201
+          ],
+          [
+            "H020",
+            "python",
+            "checked",
+            200
+          ],
+          [
+            "H020",
+            "rust",
+            "checked",
+            200
+          ],
+          [
+            "H022",
+            "python",
+            "checked",
+            200
+          ],
+          [
+            "H027",
+            "python",
+            "checked",
+            200
+          ],
+          [
+            "H027",
+            "python",
+            "rejected",
+            401
+          ],
+          [
+            "H027",
+            "rust",
+            "checked",
+            200
+          ],
+          [
+            "H030",
+            "python",
+            "checked",
+            201
+          ],
+          [
+            "H075",
+            "rust",
+            "checked",
+            202
+          ],
+          [
+            "H076",
+            "python",
+            "checked",
+            200
+          ],
+          [
+            "H079",
+            "rust",
+            "checked",
+            200
+          ]
+        ]
+      }
+    },
+    {
+      "attempt": "c83ebc665d6c43078f95e62e3ca19a06",
+      "batch": "9c1010a622fe47028f65f421caf1ce2a",
+      "case": "pending_check",
+      "diagnostic": false,
+      "entry": "3e166b6a2efc2a2678f88afa0aa26096bffa3aba0ddcdcc18fc1298670199e03",
+      "exit": 0,
+      "fixture": "ea8a91efe30cc803065fc91a64870428ff6369e3b2d04b627a707d934d0854a9",
+      "group": "D",
+      "manifest": "dc201d9ab401fc4cb8c1ed1aa1c89a5b3aca10b1f0a7a75acd9d6add52055a01",
+      "mode": "pending_check",
+      "runner": "3e166b6a2efc2a2678f88afa0aa26096bffa3aba0ddcdcc18fc1298670199e03",
+      "selector": "897a50ba36f296a31aab24c88833c7b4a31c6b68f60afe60e1cd51702b4d0a8d",
+      "verifier": "9b5b1b7c3848e96197ab879906c29b37eda44716678709b9851e69d24d07e9d1",
+      "record": "291712d2ea25e1343c7d5f58b24cc4ff2c40c5f1d3fe4979a38bd1208eb74dad",
+      "output": "2c551e69b48a4562fc0731ffe9d7e2a639e761541f458eb38453c96b31b81542",
+      "service": {
+        "exit": 0,
+        "seconds": 17.5,
+        "log": "4b670a8b0f0f0c99d3cb3d82bfea65799ed8ce8e6ac9e6a2e06c0ba0edc3d105",
+        "capture": "2d31cd5bd9a2a2fc7318313270a5c66d9b4ed904c29655d8656f8a53df5cadf7",
+        "samples": 11,
+        "events": [],
+        "cases": [
+          "pending_check"
+        ],
+        "statuses": [
+          [
+            "H009",
+            "python",
+            "checked",
+            201
+          ],
+          [
+            "H020",
+            "python",
+            "checked",
+            200
+          ],
+          [
+            "H020",
+            "rust",
+            "checked",
+            200
+          ],
+          [
+            "H022",
+            "python",
+            "checked",
+            200
+          ],
+          [
+            "H027",
+            "python",
+            "checked",
+            200
+          ],
+          [
+            "H027",
+            "python",
+            "rejected",
+            401
+          ],
+          [
+            "H027",
+            "rust",
+            "checked",
+            200
+          ],
+          [
+            "H030",
+            "python",
+            "checked",
+            201
+          ],
+          [
+            "H075",
+            "rust",
+            "checked",
+            202
+          ],
+          [
+            "H076",
+            "python",
+            "checked",
+            200
+          ],
+          [
+            "H079",
+            "rust",
+            "checked",
+            200
+          ]
+        ]
+      }
+    },
+    {
+      "attempt": "72a208f8c65c4b589d4b6f5edacb4c05",
+      "batch": "9c1010a622fe47028f65f421caf1ce2a",
+      "case": "changed_account",
+      "diagnostic": false,
+      "entry": "3e166b6a2efc2a2678f88afa0aa26096bffa3aba0ddcdcc18fc1298670199e03",
+      "exit": 0,
+      "fixture": "ea8a91efe30cc803065fc91a64870428ff6369e3b2d04b627a707d934d0854a9",
+      "group": "D",
+      "manifest": "9f57d8343f06c92263ad03ca9423dcb014d71af414f3322d1b76dbbdf7911773",
+      "mode": "changed_account",
+      "runner": "3e166b6a2efc2a2678f88afa0aa26096bffa3aba0ddcdcc18fc1298670199e03",
+      "selector": "8382ff46de7642262daa4150cecf9f965e54b54a4d3fda3cf29f27cadf09a13f",
+      "verifier": "9b5b1b7c3848e96197ab879906c29b37eda44716678709b9851e69d24d07e9d1",
+      "record": "63fea94a8e37d58236e22cb5b52ec811736de52d5c86005eb7d4446eec89e1f6",
+      "output": "ce682d91cd322e56064987fc356e44719a1f481de06eb65240bbf8165fac2c42",
+      "service": {
+        "exit": 0,
+        "seconds": 17.9,
+        "log": "d33cb1a8dcf0a81460a7f228f2808e512befec38e02ba8f88672520cd491464f",
+        "capture": "2d31cd5bd9a2a2fc7318313270a5c66d9b4ed904c29655d8656f8a53df5cadf7",
+        "samples": 11,
+        "events": [],
+        "cases": [
+          "changed_account"
+        ],
+        "statuses": [
+          [
+            "H009",
+            "python",
+            "checked",
+            201
+          ],
+          [
+            "H020",
+            "python",
+            "checked",
+            200
+          ],
+          [
+            "H020",
+            "rust",
+            "checked",
+            200
+          ],
+          [
+            "H022",
+            "python",
+            "checked",
+            200
+          ],
+          [
+            "H027",
+            "python",
+            "checked",
+            200
+          ],
+          [
+            "H027",
+            "python",
+            "rejected",
+            401
+          ],
+          [
+            "H027",
+            "rust",
+            "checked",
+            200
+          ],
+          [
+            "H030",
+            "python",
+            "checked",
+            201
+          ],
+          [
+            "H075",
+            "rust",
+            "checked",
+            202
+          ],
+          [
+            "H076",
+            "python",
+            "checked",
+            200
+          ],
+          [
+            "H079",
+            "rust",
+            "checked",
+            200
+          ]
+        ]
+      }
+    },
+    {
+      "attempt": "90b31a825d344496ab5d4b4cb53d1538",
+      "batch": "9c1010a622fe47028f65f421caf1ce2a",
+      "case": "cleared_check",
+      "diagnostic": false,
+      "entry": "3e166b6a2efc2a2678f88afa0aa26096bffa3aba0ddcdcc18fc1298670199e03",
+      "exit": 0,
+      "fixture": "ea8a91efe30cc803065fc91a64870428ff6369e3b2d04b627a707d934d0854a9",
+      "group": "D",
+      "manifest": "6678334a930a51560660f6aca11fbdc7f21d25ef59885bbc7971067ff3c37440",
+      "mode": "cleared_check",
+      "runner": "3e166b6a2efc2a2678f88afa0aa26096bffa3aba0ddcdcc18fc1298670199e03",
+      "selector": "07ebfe7ce73fed023c744c970b1574c6d23618a2bdc958ba1cde32bd8957171f",
+      "verifier": "9b5b1b7c3848e96197ab879906c29b37eda44716678709b9851e69d24d07e9d1",
+      "record": "c5d7b096b7259a57f9674368ad796f97513921fbf7cd0b9605d65bf5c28749d4",
+      "output": "e192e2d8647ab36154532df25a5d556445cf818ec59d1ff5aeabd9331d5b8680",
+      "service": {
+        "exit": 0,
+        "seconds": 13.9,
+        "log": "02d8b479cfa37267d2c2bded59c8fd487df5f11d1deb45641d9ab860d7e33d0a",
+        "capture": "cc940c3055e079ee291ead977833e83f575065562184f8ad5847b97da20e917f",
+        "samples": 11,
+        "events": [],
+        "cases": [
+          "cleared_check"
+        ],
+        "statuses": [
+          [
+            "H009",
+            "python",
+            "checked",
+            201
+          ],
+          [
+            "H020",
+            "python",
+            "checked",
+            200
+          ],
+          [
+            "H020",
+            "rust",
+            "checked",
+            200
+          ],
+          [
+            "H022",
+            "python",
+            "checked",
+            200
+          ],
+          [
+            "H027",
+            "python",
+            "checked",
+            200
+          ],
+          [
+            "H027",
+            "python",
+            "rejected",
+            401
+          ],
+          [
+            "H027",
+            "rust",
+            "checked",
+            200
+          ],
+          [
+            "H030",
+            "python",
+            "checked",
+            201
+          ],
+          [
+            "H076",
+            "python",
+            "checked",
+            200
+          ],
+          [
+            "H079",
+            "rust",
+            "checked",
+            200
+          ],
+          [
+            "H111",
+            "rust",
+            "checked",
+            200
+          ]
+        ]
+      }
+    },
+    {
+      "attempt": "fc5b40b9268b47a1ab928e74e591ac98",
+      "batch": "9c1010a622fe47028f65f421caf1ce2a",
+      "case": "temporary_check",
+      "diagnostic": false,
+      "entry": "3e166b6a2efc2a2678f88afa0aa26096bffa3aba0ddcdcc18fc1298670199e03",
+      "exit": 0,
+      "fixture": "ea8a91efe30cc803065fc91a64870428ff6369e3b2d04b627a707d934d0854a9",
+      "group": "D",
+      "manifest": "e18a0403b8024d5a12a37f6939ee041fe86e22cd9575b2fc05949ced6c310a93",
+      "mode": "temporary_check",
+      "runner": "3e166b6a2efc2a2678f88afa0aa26096bffa3aba0ddcdcc18fc1298670199e03",
+      "selector": "6017b071a07aaef8640113b24bec91d06fe5e22d9d2e13a5a136ed36a0e3a6a3",
+      "verifier": "9b5b1b7c3848e96197ab879906c29b37eda44716678709b9851e69d24d07e9d1",
+      "record": "7d4663efa15900f730c054cd0adc29f088185801af95c5e13dc00d27ea7056a5",
+      "output": "00d2cdfa5458c86e8b27ccb76ff6493af201a23b6eb98948594920e4adcacc52",
+      "service": {
+        "exit": 0,
+        "seconds": 17.2,
+        "log": "144267dba2ab8780d42ff656ca2db22336a783662065d68ac5f5700b25f516af",
+        "capture": "e6a16ebb8808ec1a420f8a6ff9bef7a2852a8eaf7f8745d0c909575f549e8f2f",
+        "samples": 13,
+        "events": [],
+        "cases": [
+          "temporary_check"
+        ],
+        "statuses": [
+          [
+            "H009",
+            "python",
+            "checked",
+            201
+          ],
+          [
+            "H020",
+            "python",
+            "checked",
+            200
+          ],
+          [
+            "H020",
+            "rust",
+            "checked",
+            200
+          ],
+          [
+            "H022",
+            "python",
+            "checked",
+            200
+          ],
+          [
+            "H027",
+            "python",
+            "checked",
+            200
+          ],
+          [
+            "H027",
+            "python",
+            "rejected",
+            401
+          ],
+          [
+            "H027",
+            "rust",
+            "checked",
+            200
+          ],
+          [
+            "H030",
+            "python",
+            "checked",
+            201
+          ],
+          [
+            "H045",
+            "rust",
+            "checked",
+            200
+          ],
+          [
+            "H055",
+            "rust",
+            "checked",
+            202
+          ],
+          [
+            "H075",
+            "rust",
+            "checked",
+            202
+          ],
+          [
+            "H079",
+            "rust",
+            "checked",
+            200
+          ],
+          [
+            "H111",
+            "rust",
+            "checked",
+            200
+          ]
+        ]
+      }
+    },
+    {
+      "attempt": "476e48a98d4541e78869076bcbbe41bd",
+      "batch": "9c1010a622fe47028f65f421caf1ce2a",
+      "case": "missing_revision",
+      "diagnostic": false,
+      "entry": "3e166b6a2efc2a2678f88afa0aa26096bffa3aba0ddcdcc18fc1298670199e03",
+      "exit": 0,
+      "fixture": "ea8a91efe30cc803065fc91a64870428ff6369e3b2d04b627a707d934d0854a9",
+      "group": "D",
+      "manifest": "a5bf936de47f5cdcc394dc58287c49f84f4c16ec44b2d0359304ee05b6e2f639",
+      "mode": "missing_revision",
+      "runner": "3e166b6a2efc2a2678f88afa0aa26096bffa3aba0ddcdcc18fc1298670199e03",
+      "selector": "56872245ce092fc915212e86cacc18e322414573e356247fbea33013c8c5f6c9",
+      "verifier": "9b5b1b7c3848e96197ab879906c29b37eda44716678709b9851e69d24d07e9d1",
+      "record": "d8cd3c37dfda0ed8c2c10f73456b556b680cd51081475f78f0dd24956ef75ebc",
+      "output": "06c33b9f6be30705e9bac0b38cff0a8feadb3734a5713660ceb598ad6d4447c9",
+      "service": {
+        "exit": 0,
+        "seconds": 18.1,
+        "log": "7c59058b7d477de1c370c7c1e1f62c69195afb6c463d2ef576d7077a72e7da2e",
+        "capture": "2d31cd5bd9a2a2fc7318313270a5c66d9b4ed904c29655d8656f8a53df5cadf7",
+        "samples": 11,
+        "events": [],
+        "cases": [
+          "missing_revision"
+        ],
+        "statuses": [
+          [
+            "H009",
+            "python",
+            "checked",
+            201
+          ],
+          [
+            "H020",
+            "python",
+            "checked",
+            200
+          ],
+          [
+            "H020",
+            "rust",
+            "checked",
+            200
+          ],
+          [
+            "H022",
+            "python",
+            "checked",
+            200
+          ],
+          [
+            "H027",
+            "python",
+            "checked",
+            200
+          ],
+          [
+            "H027",
+            "python",
+            "rejected",
+            401
+          ],
+          [
+            "H027",
+            "rust",
+            "checked",
+            200
+          ],
+          [
+            "H030",
+            "python",
+            "checked",
+            201
+          ],
+          [
+            "H075",
+            "rust",
+            "checked",
+            202
+          ],
+          [
+            "H076",
+            "python",
+            "checked",
+            200
+          ],
+          [
+            "H079",
+            "rust",
+            "checked",
+            200
+          ]
+        ]
+      }
+    },
+    {
+      "attempt": "79fab98bf3c84f8bbbb836aa5d04dff6",
+      "batch": "9c1010a622fe47028f65f421caf1ce2a",
+      "case": "legacy_stop",
+      "diagnostic": false,
+      "entry": "3e166b6a2efc2a2678f88afa0aa26096bffa3aba0ddcdcc18fc1298670199e03",
+      "exit": 0,
+      "fixture": "ea8a91efe30cc803065fc91a64870428ff6369e3b2d04b627a707d934d0854a9",
+      "group": "D",
+      "manifest": "a3c5d7a643cd9c4cfa55e88c91bfc15bde17bdbfc747d100b45a082adc7a2ac6",
+      "mode": "legacy_stop",
+      "runner": "3e166b6a2efc2a2678f88afa0aa26096bffa3aba0ddcdcc18fc1298670199e03",
+      "selector": "e13e231e7d3a901e39353f979769d65bd6ce0b3e7cdb08d2befdbed69c4328ed",
+      "verifier": "9b5b1b7c3848e96197ab879906c29b37eda44716678709b9851e69d24d07e9d1",
+      "record": "06ff61540a4a9ef41b54a4a98a680d2f6748a59ad56e6782e88f1974551266d6",
+      "output": "2f30ab339620b47dc7ef70b7c5e6cf7938876bc8936deb99c4aec0a6060484e2",
+      "service": {
+        "exit": 0,
+        "seconds": 11.5,
+        "log": "9ee24556b35442ebd403e3b275d9fdf7054aef5807345345949369eb737accad",
+        "capture": "07b27e83713c1fb79c83c7b16f7fd2b7c1d71b19278122e21655036159eeffd3",
+        "samples": 11,
+        "events": [],
+        "cases": [
+          "legacy_stop"
+        ],
+        "statuses": [
+          [
+            "H009",
+            "python",
+            "checked",
+            201
+          ],
+          [
+            "H020",
+            "python",
+            "checked",
+            200
+          ],
+          [
+            "H020",
+            "rust",
+            "checked",
+            200
+          ],
+          [
+            "H022",
+            "python",
+            "checked",
+            200
+          ],
+          [
+            "H027",
+            "python",
+            "checked",
+            200
+          ],
+          [
+            "H027",
+            "python",
+            "rejected",
+            401
+          ],
+          [
+            "H027",
+            "rust",
+            "checked",
+            200
+          ],
+          [
+            "H030",
+            "python",
+            "checked",
+            201
+          ],
+          [
+            "H063",
+            "python",
+            "checked",
+            200
+          ],
+          [
+            "H079",
+            "rust",
+            "checked",
+            200
+          ],
+          [
+            "H111",
+            "rust",
+            "checked",
+            200
+          ]
+        ]
+      }
+    },
+    {
+      "attempt": "2f919b218c1643748bbfbaaa5217b5f7",
+      "batch": "9c1010a622fe47028f65f421caf1ce2a",
+      "case": "revoked",
+      "diagnostic": false,
+      "entry": "3e166b6a2efc2a2678f88afa0aa26096bffa3aba0ddcdcc18fc1298670199e03",
+      "exit": 0,
+      "fixture": "ea8a91efe30cc803065fc91a64870428ff6369e3b2d04b627a707d934d0854a9",
+      "group": "D",
+      "manifest": "710dbeb8770e2032607b678eff4b426311a563ae4377b679576796b6fcfa9b8a",
+      "mode": "revoked",
+      "runner": "3e166b6a2efc2a2678f88afa0aa26096bffa3aba0ddcdcc18fc1298670199e03",
+      "selector": "b11ef059d212fb52df46bee69ed9e02eaf49b6702c7650b3d991095cea47498d",
+      "verifier": "9b5b1b7c3848e96197ab879906c29b37eda44716678709b9851e69d24d07e9d1",
+      "record": "9a54646a83c3d051370f2ed79323f19a0e7bfd9e84fdf965e78476392bb07c21",
+      "output": "cbd91b73e06e9faedb8907c1117f11c9a5a384e61248110dc8b37f7fca15ef98",
+      "service": {
+        "exit": 0,
+        "seconds": 16.1,
+        "log": "787a1c02cb12dc94a938eb891fc11f5922fd6ddc53d1178461cb3498b97bfe18",
+        "capture": "e3931e63032dd76d88002c06cd48729ba77d01faba27a23298776478a0871c5d",
+        "samples": 14,
+        "events": [],
+        "cases": [
+          "revoked"
+        ],
+        "statuses": [
+          [
+            "H009",
+            "python",
+            "checked",
+            201
+          ],
+          [
+            "H020",
+            "python",
+            "checked",
+            200
+          ],
+          [
+            "H020",
+            "rust",
+            "checked",
+            200
+          ],
+          [
+            "H022",
+            "python",
+            "checked",
+            200
+          ],
+          [
+            "H027",
+            "python",
+            "checked",
+            200
+          ],
+          [
+            "H027",
+            "python",
+            "rejected",
+            401
+          ],
+          [
+            "H027",
+            "rust",
+            "checked",
+            200
+          ],
+          [
+            "H030",
+            "python",
+            "checked",
+            201
+          ],
+          [
+            "H045",
+            "python",
+            "checked",
+            200
+          ],
+          [
+            "H045",
+            "rust",
+            "checked",
+            200
+          ],
+          [
+            "H076",
+            "python",
+            "checked",
+            200
+          ],
+          [
+            "H079",
+            "python",
+            "rejected",
+            404
+          ],
+          [
+            "H079",
+            "rust",
+            "rejected",
+            404
+          ],
+          [
+            "H111",
+            "rust",
+            "checked",
+            200
+          ]
+        ]
+      }
+    },
+    {
+      "attempt": "eb981312b9324f19b539afb0f7b6c55d",
+      "batch": "9c1010a622fe47028f65f421caf1ce2a",
+      "case": "disabled",
+      "diagnostic": false,
+      "entry": "3e166b6a2efc2a2678f88afa0aa26096bffa3aba0ddcdcc18fc1298670199e03",
+      "exit": 0,
+      "fixture": "ea8a91efe30cc803065fc91a64870428ff6369e3b2d04b627a707d934d0854a9",
+      "group": "D",
+      "manifest": "e97d5006a2034abec4f73f5b3ca8436cdfadbd0470544365580e78f4aa431cc4",
+      "mode": "disabled",
+      "runner": "3e166b6a2efc2a2678f88afa0aa26096bffa3aba0ddcdcc18fc1298670199e03",
+      "selector": "6ada0f7ec746a9f76c2703190314dbde83b3b2504b5a8ad57c49025c5b844e54",
+      "verifier": "9b5b1b7c3848e96197ab879906c29b37eda44716678709b9851e69d24d07e9d1",
+      "record": "a6292ce2edfb538484a68a4b32fe2e399e80f798f1829bd529b6bd9b6707d2b9",
+      "output": "f3ccd88864400a271437c5dc2854ba98ecff88ca7a872d345ac769f39e68b708",
+      "service": {
+        "exit": 0,
+        "seconds": 13.6,
+        "log": "8b0a71e125c2e6ee7d3176afaa41e719b896d81f2cc50de7e26cbe45a3c3f925",
+        "capture": "cc940c3055e079ee291ead977833e83f575065562184f8ad5847b97da20e917f",
+        "samples": 11,
+        "events": [],
+        "cases": [
+          "disabled"
+        ],
+        "statuses": [
+          [
+            "H009",
+            "python",
+            "checked",
+            201
+          ],
+          [
+            "H020",
+            "python",
+            "checked",
+            200
+          ],
+          [
+            "H020",
+            "rust",
+            "checked",
+            200
+          ],
+          [
+            "H022",
+            "python",
+            "checked",
+            200
+          ],
+          [
+            "H027",
+            "python",
+            "checked",
+            200
+          ],
+          [
+            "H027",
+            "python",
+            "rejected",
+            401
+          ],
+          [
+            "H027",
+            "rust",
+            "checked",
+            200
+          ],
+          [
+            "H030",
+            "python",
+            "checked",
+            201
+          ],
+          [
+            "H076",
+            "python",
+            "checked",
+            200
+          ],
+          [
+            "H079",
+            "rust",
+            "checked",
+            200
+          ],
+          [
+            "H111",
+            "rust",
+            "checked",
+            200
+          ]
+        ]
+      }
+    },
+    {
+      "attempt": "572af770bee34ae3aa2fd0722b056150",
+      "batch": "9c1010a622fe47028f65f421caf1ce2a",
+      "case": "pending_check",
+      "diagnostic": true,
+      "entry": "3dc527579fd2bae0a636c556b6c81ff7de10314d34e91273ef9ed204bac3cba9",
+      "exit": 0,
+      "fixture": "366a04e706d39510ef48b5afda6146c13f2ff3aaf2e9be267c9e7d578760a6c0",
+      "group": "D",
+      "manifest": "c09c3d79d0c4b7032ba512b0fcbe2292817f5a1e64e3514c11b4e6cf5f07be52",
+      "mode": "login",
+      "runner": "3e166b6a2efc2a2678f88afa0aa26096bffa3aba0ddcdcc18fc1298670199e03",
+      "selector": "897a50ba36f296a31aab24c88833c7b4a31c6b68f60afe60e1cd51702b4d0a8d",
+      "verifier": "9b5b1b7c3848e96197ab879906c29b37eda44716678709b9851e69d24d07e9d1",
+      "record": "bb007bec5f46f4ad0742b390531fc83e1e0705a68d2fea5a4ab0426c26c2a369",
+      "output": "d34e4505a0f7187a3443db69554c90a5a2d93d75ecf497f4de1a8bfc5d2b35a6",
+      "service": {
+        "exit": 0,
+        "seconds": 20.3,
+        "log": "92df73605fea2fe03b7a2986063e17920fc5bb3c0b1cfe4e61542f7c13703987",
+        "capture": "2d31cd5bd9a2a2fc7318313270a5c66d9b4ed904c29655d8656f8a53df5cadf7",
+        "samples": 11,
+        "events": [
+          [
+            "checkpoint",
+            1,
+            1
+          ],
+          [
+            "startup",
+            0
+          ],
+          [
+            "publicRead",
+            0,
+            0
+          ],
+          [
+            "login",
+            0,
+            0
+          ],
+          [
+            "loginOnly",
+            0,
+            0
+          ],
+          [
+            "status",
+            1,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            "checkpoint",
+            1,
+            1
+          ],
+          [
+            "checkpoint",
+            0,
+            0
+          ],
+          [
+            "checkpoint",
+            0,
+            0
+          ]
+        ],
+        "cases": [
+          "pending_check"
+        ],
+        "statuses": [
+          [
+            "H009",
+            "python",
+            "checked",
+            201
+          ],
+          [
+            "H020",
+            "python",
+            "checked",
+            200
+          ],
+          [
+            "H020",
+            "rust",
+            "checked",
+            200
+          ],
+          [
+            "H022",
+            "python",
+            "checked",
+            200
+          ],
+          [
+            "H027",
+            "python",
+            "checked",
+            200
+          ],
+          [
+            "H027",
+            "python",
+            "rejected",
+            401
+          ],
+          [
+            "H027",
+            "rust",
+            "checked",
+            200
+          ],
+          [
+            "H030",
+            "python",
+            "checked",
+            201
+          ],
+          [
+            "H075",
+            "rust",
+            "checked",
+            202
+          ],
+          [
+            "H076",
+            "python",
+            "checked",
+            200
+          ],
+          [
+            "H079",
+            "rust",
+            "checked",
+            200
+          ]
+        ]
+      },
+      "stock": "c83ebc665d6c43078f95e62e3ca19a06"
+    },
+    {
+      "attempt": "bf07feba7e474824baf42358f94653f7",
+      "batch": "9c1010a622fe47028f65f421caf1ce2a",
+      "case": "pending_check",
+      "diagnostic": true,
+      "entry": "3dc527579fd2bae0a636c556b6c81ff7de10314d34e91273ef9ed204bac3cba9",
+      "exit": 0,
+      "fixture": "77aedcc752d1af39a3113dd92e8ad4d9b62a4436021cccb0882cd0ee09a697a0",
+      "group": "D",
+      "manifest": "de96e05bf48c025af876683d3f1463f2f30c78444013736fdc1bb4e281e509a1",
+      "mode": "stop",
+      "runner": "3e166b6a2efc2a2678f88afa0aa26096bffa3aba0ddcdcc18fc1298670199e03",
+      "selector": "897a50ba36f296a31aab24c88833c7b4a31c6b68f60afe60e1cd51702b4d0a8d",
+      "verifier": "9b5b1b7c3848e96197ab879906c29b37eda44716678709b9851e69d24d07e9d1",
+      "record": "72f19ece0f9459f87feabe8ac5a8b5e734e4a121a8bc22f7bbb529706d94b105",
+      "output": "a58283ed1ba40a8ecc446313df7ddcdac653954bac848974190a5bad477bb06c",
+      "service": {
+        "exit": 0,
+        "seconds": 11.0,
+        "log": "c4342d2dec1bec7d8b347be896ca20d01544d69a78a82bf5edbfee60e009ac4e",
+        "capture": "bfbfdd8a9afe74b6f0a6c494ae89f1e19e6e82f4e9a64b49f36c17cdb3c1ff32",
+        "samples": 12,
+        "events": [
+          [
+            "checkpoint",
+            1,
+            1
+          ],
+          [
+            "startup",
+            0
+          ],
+          [
+            "stopped",
+            0,
+            0
+          ]
+        ],
+        "cases": [
+          "stop"
+        ],
+        "statuses": [
+          [
+            "H009",
+            "python",
+            "checked",
+            201
+          ],
+          [
+            "H020",
+            "python",
+            "checked",
+            200
+          ],
+          [
+            "H020",
+            "rust",
+            "checked",
+            200
+          ],
+          [
+            "H022",
+            "python",
+            "checked",
+            200
+          ],
+          [
+            "H027",
+            "python",
+            "checked",
+            200
+          ],
+          [
+            "H027",
+            "python",
+            "rejected",
+            401
+          ],
+          [
+            "H027",
+            "rust",
+            "checked",
+            200
+          ],
+          [
+            "H030",
+            "python",
+            "checked",
+            201
+          ],
+          [
+            "H063",
+            "python",
+            "checked",
+            200
+          ],
+          [
+            "H076",
+            "python",
+            "checked",
+            200
+          ],
+          [
+            "H079",
+            "rust",
+            "checked",
+            200
+          ],
+          [
+            "H111",
+            "rust",
+            "checked",
+            200
+          ]
+        ]
+      },
+      "stock": "c83ebc665d6c43078f95e62e3ca19a06"
+    },
+    {
+      "attempt": "384b2d201c6c4cb7ae851c4333291f80",
+      "batch": "9c1010a622fe47028f65f421caf1ce2a",
+      "case": "changed_account",
+      "diagnostic": true,
+      "entry": "3dc527579fd2bae0a636c556b6c81ff7de10314d34e91273ef9ed204bac3cba9",
+      "exit": 0,
+      "fixture": "2c204bb0f7e747801ce05983921525ef38f3ce6b51c79b3ae56f7124956c1af0",
+      "group": "D",
+      "manifest": "d6244a6ceb0be698e283a3b59ad75d03831a9dbcf5b0727791541c4f1889f0c0",
+      "mode": "account",
+      "runner": "3e166b6a2efc2a2678f88afa0aa26096bffa3aba0ddcdcc18fc1298670199e03",
+      "selector": "8382ff46de7642262daa4150cecf9f965e54b54a4d3fda3cf29f27cadf09a13f",
+      "verifier": "9b5b1b7c3848e96197ab879906c29b37eda44716678709b9851e69d24d07e9d1",
+      "record": "bd75c5c604737c5e7d6fcdf3cc22d59e8a37f1a69e66eef74da219bdabd5192a",
+      "output": "903ec31cd6a701ee315432429418ca412bf35cf23257a24ed8ce998a1df26c6f",
+      "service": {
+        "exit": 0,
+        "seconds": 17.3,
+        "log": "76f5adc427aac4dc4714f459bbd6aca46b220bff7356eba066cc65bf495e37d2",
+        "capture": "2d31cd5bd9a2a2fc7318313270a5c66d9b4ed904c29655d8656f8a53df5cadf7",
+        "samples": 11,
+        "events": [
+          [
+            "initial",
+            1,
+            0,
+            0
+          ],
+          [
+            "changed",
+            1,
+            1,
+            1,
+            1
+          ],
+          [
+            "restart",
+            1,
+            1,
+            1
+          ]
+        ],
+        "cases": [
+          "changed_account"
+        ],
+        "statuses": [
+          [
+            "H009",
+            "python",
+            "checked",
+            201
+          ],
+          [
+            "H020",
+            "python",
+            "checked",
+            200
+          ],
+          [
+            "H020",
+            "rust",
+            "checked",
+            200
+          ],
+          [
+            "H022",
+            "python",
+            "checked",
+            200
+          ],
+          [
+            "H027",
+            "python",
+            "checked",
+            200
+          ],
+          [
+            "H027",
+            "python",
+            "rejected",
+            401
+          ],
+          [
+            "H027",
+            "rust",
+            "checked",
+            200
+          ],
+          [
+            "H030",
+            "python",
+            "checked",
+            201
+          ],
+          [
+            "H075",
+            "rust",
+            "checked",
+            202
+          ],
+          [
+            "H076",
+            "python",
+            "checked",
+            200
+          ],
+          [
+            "H079",
+            "rust",
+            "checked",
+            200
+          ]
+        ]
+      },
+      "stock": "72a208f8c65c4b589d4b6f5edacb4c05"
+    },
+    {
+      "attempt": "b9fb9d869ed94be28114f0506403658b",
+      "batch": "9c1010a622fe47028f65f421caf1ce2a",
+      "case": "temporary_check",
+      "diagnostic": true,
+      "entry": "3dc527579fd2bae0a636c556b6c81ff7de10314d34e91273ef9ed204bac3cba9",
+      "exit": 0,
+      "fixture": "7ab372c28831070f82883680611be842fff5b79623d2d85ff1d431a08510f475",
+      "group": "D",
+      "manifest": "b159f0f1edaf7aa0ed63d8b5901d149438ed0204ebcdc45ab7d754b199f8b9d1",
+      "mode": "spare",
+      "runner": "3e166b6a2efc2a2678f88afa0aa26096bffa3aba0ddcdcc18fc1298670199e03",
+      "selector": "6017b071a07aaef8640113b24bec91d06fe5e22d9d2e13a5a136ed36a0e3a6a3",
+      "verifier": "9b5b1b7c3848e96197ab879906c29b37eda44716678709b9851e69d24d07e9d1",
+      "previousInput": "250fe09c33af4573b92b977a5174e2ea",
+      "fixtureCommit": "360fdc31871a7636568d6c8374f3cca6508ae89c",
+      "record": "8f678b693700da6a7be297fc64649a4fe1e3ee5ceea1727dbbb88c5b5a9688f1",
+      "output": "a038ac0c06611e54acd8fffb966a76fab02cd92fe99054efb0b67b4fa42c036d",
+      "service": {
+        "exit": 0,
+        "seconds": 15.7,
+        "log": "6b21409408d85e0a736450760861f8d3fa317a8a0fff6f996744feef9b5314f1",
+        "capture": "8d549002d6114900454ba618b884bacd44a161658d0e1f3720cb8eccb55e17af",
+        "samples": 12,
+        "events": [
+          [
+            "manual",
+            3,
+            3,
+            0,
+            2,
+            2
+          ],
+          [
+            "before",
+            3,
+            3,
+            0,
+            2,
+            2
+          ],
+          [
+            "after",
+            4,
+            4,
+            0,
+            3,
+            3
+          ],
+          [
+            "recovered",
+            1,
+            1,
+            1
+          ]
+        ],
+        "cases": [
+          "temporary_check"
+        ],
+        "statuses": [
+          [
+            "H009",
+            "python",
+            "checked",
+            201
+          ],
+          [
+            "H020",
+            "python",
+            "checked",
+            200
+          ],
+          [
+            "H020",
+            "rust",
+            "checked",
+            200
+          ],
+          [
+            "H022",
+            "python",
+            "checked",
+            200
+          ],
+          [
+            "H027",
+            "python",
+            "checked",
+            200
+          ],
+          [
+            "H027",
+            "python",
+            "rejected",
+            401
+          ],
+          [
+            "H027",
+            "rust",
+            "checked",
+            200
+          ],
+          [
+            "H030",
+            "python",
+            "checked",
+            201
+          ],
+          [
+            "H055",
+            "rust",
+            "checked",
+            202
+          ],
+          [
+            "H075",
+            "rust",
+            "checked",
+            202
+          ],
+          [
+            "H079",
+            "rust",
+            "checked",
+            200
+          ],
+          [
+            "H111",
+            "rust",
+            "checked",
+            200
+          ]
+        ]
+      },
+      "stock": "fc5b40b9268b47a1ab928e74e591ac98"
+    },
+    {
+      "attempt": "a66ecdbb809c46658214576655d5946b",
+      "batch": "9c1010a622fe47028f65f421caf1ce2a",
+      "case": "temporary_check",
+      "diagnostic": true,
+      "entry": "3dc527579fd2bae0a636c556b6c81ff7de10314d34e91273ef9ed204bac3cba9",
+      "exit": 1,
+      "fixture": "520f8c3cb92cb671e401dff93d35f14eab3090ec06a378b257543c022b201c86",
+      "group": "D",
+      "manifest": "c49c77177af24eff544a333045f68bfa7a302390e0643359c4e6f161832c597f",
+      "mode": "exhausted",
+      "runner": "3e166b6a2efc2a2678f88afa0aa26096bffa3aba0ddcdcc18fc1298670199e03",
+      "selector": "6017b071a07aaef8640113b24bec91d06fe5e22d9d2e13a5a136ed36a0e3a6a3",
+      "verifier": "9b5b1b7c3848e96197ab879906c29b37eda44716678709b9851e69d24d07e9d1",
+      "previousInput": "ccc99a6017254679b7dfb0ce1544ac9e",
+      "fixtureCommit": "360fdc31871a7636568d6c8374f3cca6508ae89c",
+      "record": "7826fd6e06cd0ad4cd45419b23be00fb86522e453963f123a1f0abebbb7ec27a",
+      "output": "d30d0d8d6cd8d88dbcbd53f619cfc191f0fe53796b0b4b4633a5a76d7c032588",
+      "service": {
+        "exit": 1,
+        "seconds": 21.6,
+        "log": "7efebb1e6b956cfc488f3eb00dca5ef4b213326b424c765ab3bc5f3cd77e34d9",
+        "events": [
+          [
+            "checkpoint",
+            1,
+            1
+          ],
+          [
+            "startup",
+            0
+          ],
+          [
+            "login",
+            0,
+            0
+          ],
+          [
+            "workspace",
+            0,
+            0
+          ],
+          [
+            "status",
+            1,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            "checkpoint",
+            1,
+            1
+          ],
+          [
+            "temporary",
+            1,
+            1
+          ],
+          [
+            "checkpoint",
+            1,
+            1
+          ],
+          [
+            "beforeLegacy",
+            1,
+            1
+          ],
+          [
+            "legacyLogin",
+            2,
+            2
+          ],
+          [
+            "afterSaved",
+            0,
+            3,
+            3
+          ],
+          [
+            "legacyWorkspace",
+            3,
+            3
+          ],
+          [
+            "window",
+            4,
+            4,
+            0,
+            3,
+            3
+          ],
+          [
+            "timeout",
+            1,
+            0,
+            1,
+            0,
+            0
+          ]
+        ],
+        "cases": [],
+        "statuses": [],
+        "failure": {
+          "point": "restartWorkspace",
+          "line": 288
+        }
+      },
+      "stock": "fc5b40b9268b47a1ab928e74e591ac98"
+    }
+  ]
+}

@@ -1,0 +1,329 @@
+{
+  "additional": {
+    "business": {
+      "夹具或报告": 1,
+      "断言": 9,
+      "通过": 2
+    },
+    "businessRows": 12,
+    "controlRows": 12,
+    "controls": {
+      "通过": 12
+    },
+    "rows": 24
+  },
+  "additionalFiles": [
+    "blank-repeat-w.jsonl",
+    "draft-touch-repeat.jsonl",
+    "former-prompts-repeat.jsonl",
+    "goal-usage-repeat.jsonl",
+    "ranks-session-repeat.jsonl",
+    "upload-repeat.jsonl"
+  ],
+  "batch": "0758f07e88b04e8ab9c79280b0d73ac0",
+  "build": {
+    "baseImage": "sha256:73d4dbfbeb93e5ddac3dfc0d0e3eebb5c961f9a1c02000da265c019569884b42",
+    "binaryBytes": 48880336,
+    "binarySha256": "31c3f32dd639d819c1503aab195a193341b2b0136f08587d4882b24c5f94d2ba",
+    "cacheHit": false,
+    "cacheKey": "37316b95e2e13ca33e5ad28ba39909f1679721b8439b4cc69ba287f3a3926dcf",
+    "frontendFiles": 221,
+    "frontendSha256": "a60ffc8017a1ad46748dd5a148aaeb5f1fc199f2a018f75721d8fc52cf693b3a",
+    "image": "sha256:73d4dbfbeb93e5ddac3dfc0d0e3eebb5c961f9a1c02000da265c019569884b42",
+    "profile": "config-origin-backend-origin-frontend",
+    "run": "20261229T234418Z-58cb36753e4c4517ac38540a070f7031",
+    "seconds": {
+      "backend": 62.664,
+      "frontend": 39.275,
+      "test-integration": 35.443
+    }
+  },
+  "engines": {
+    "chromium": "158.0.8127.18",
+    "firefox": "159.0",
+    "webkit": "27.2"
+  },
+  "group": "A",
+  "matrix": "59ca50adfe042d10b999dbb90702586a1a637bbe538f25843c8865e282e9c448",
+  "number": "007",
+  "observed": {
+    "business": {
+      "夹具或报告": 11,
+      "已复现差距": 8,
+      "断言": 89,
+      "超时": 24,
+      "通过": 803
+    },
+    "businessRows": 935,
+    "controlRows": 158,
+    "controls": {
+      "通过": 158
+    },
+    "rows": 1093
+  },
+  "pins": {
+    "feature/rust-rc-backend": "cae2643a52434faa51f41bb3566dc2fc7e86dab3",
+    "feature/rust-rc-frontend": "b302558d2a668e7209625077e6f33e460dc6140b",
+    "feature/rust-rc-integration": "cae67a44a2238d12250091ce47b6742708e9ff64",
+    "main": "315a1e8b986f4692015035fe19a591ed0c86f46a"
+  },
+  "primary": {
+    "business": {
+      "夹具或报告": 10,
+      "已复现差距": 8,
+      "断言": 80,
+      "超时": 24,
+      "通过": 801
+    },
+    "businessRows": 923,
+    "controlRows": 146,
+    "controls": {
+      "通过": 146
+    },
+    "rows": 1069
+  },
+  "primaryFiles": [
+    "account-reference.jsonl",
+    "accounts.jsonl",
+    "blank.jsonl",
+    "browsing.jsonl",
+    "changes.jsonl",
+    "cycles.jsonl",
+    "delivery.jsonl",
+    "discovery.jsonl",
+    "draft-and-access.jsonl",
+    "draft-loss.jsonl",
+    "early.jsonl",
+    "former-prompts.jsonl",
+    "former-return.jsonl",
+    "former-settings.jsonl",
+    "goal-edits.jsonl",
+    "goal-flows.jsonl",
+    "goal-input.jsonl",
+    "goals.jsonl",
+    "lifecycle.jsonl",
+    "loss-sample.jsonl",
+    "preflight-reads.jsonl",
+    "priority.jsonl",
+    "prompt-devices.jsonl",
+    "prompt-first.jsonl",
+    "prompt-inspect.jsonl",
+    "prompt-repeat.jsonl",
+    "ranks-confirm.jsonl",
+    "ranks-gesture.jsonl",
+    "ranks-live.jsonl",
+    "ranks-point.jsonl",
+    "ranks-reads.jsonl",
+    "ranks-sync.jsonl",
+    "ranks.jsonl",
+    "serial.jsonl",
+    "settings.jsonl",
+    "unavailable.jsonl",
+    "wait.jsonl",
+    "writes.jsonl"
+  ],
+  "primaryUnique": {
+    "allFailed": 122,
+    "allPassed": 801,
+    "cases": 177,
+    "mixed": 0,
+    "profiles": 923,
+    "repeated": 0
+  },
+  "roles": {
+    "正式首轮": 1069,
+    "附加": 24
+  },
+  "scope": "3a81e9c84a54a18e88d3b47ab62e1b22150c5c311ac9a5cde90ea6623cbc9f46",
+  "sources": {
+    "account-reference.jsonl": {
+      "rows": 12,
+      "sha256": "ef127648dd3974726a05ae3425c8a06a37c2b8aab07e63f57bae0db1ad2a0085"
+    },
+    "accounts.jsonl": {
+      "rows": 33,
+      "sha256": "ebf53eff0e6437aadadbacbddf6b3d0dd7ee3fa611b11024db54ef89d41f906a"
+    },
+    "blank-repeat-w.jsonl": {
+      "rows": 2,
+      "sha256": "b3a9eca80d96a3b74e02aaec88d98b17def2de4082047ea409099cf021943281"
+    },
+    "blank.jsonl": {
+      "rows": 18,
+      "sha256": "d96c863ba3fe722af0582713befe7e73587605e44f465a0f5f07e75eb1df9b5d"
+    },
+    "browsing.jsonl": {
+      "rows": 102,
+      "sha256": "69bb0247354dc7dbd65c733222e8b38548049c9ea53ce9c8ae5f47e24516ce56"
+    },
+    "changes.jsonl": {
+      "rows": 18,
+      "sha256": "7067a00db7136df0a856c79da49bc18e9e5380fb709b99998c574c745bfe9ba7"
+    },
+    "cycles.jsonl": {
+      "rows": 6,
+      "sha256": "160cf4aa5b00649296142f3b894c173b5d45de428b5ab44c2dcaa9f5566084d2"
+    },
+    "delivery.jsonl": {
+      "rows": 126,
+      "sha256": "2819ee77fd0374a54c70374fe9b4d64b7e4535d4e612c2f0211e28e7b6ce7529"
+    },
+    "discovery.jsonl": {
+      "rows": 18,
+      "sha256": "20a4fadf202deedc5cdda10b14678cb0d735809d20bb2f35fb34cbb8e734ec1b"
+    },
+    "draft-and-access.jsonl": {
+      "rows": 48,
+      "sha256": "9fddd66cee43a04183acf405b8f7066eb487eb87f651a3b5e39ca65d42ce7349"
+    },
+    "draft-loss.jsonl": {
+      "rows": 12,
+      "sha256": "8c4e48f431a260fb2de17fc7a0445b9cf2f433aa9a22f16b55f0259725e12fb2"
+    },
+    "draft-touch-repeat.jsonl": {
+      "rows": 2,
+      "sha256": "69eeded977e8c2f42dda59417948f9f2612a666e5306b852b339c04b75c93b45"
+    },
+    "early.jsonl": {
+      "rows": 4,
+      "sha256": "31834305322848f0f03258721a3e10c112000dd42bace42f4812fa3d567dc37a"
+    },
+    "former-prompts-repeat.jsonl": {
+      "rows": 2,
+      "sha256": "9e57748cb089c58f3bb995f798fc9c4ca900c5a132f388e95dccf979a511d2ad"
+    },
+    "former-prompts.jsonl": {
+      "rows": 2,
+      "sha256": "fc9e7207836c9963b3015f5e5a331a67103f772d78a496cef8d284ecff7e791f"
+    },
+    "former-return.jsonl": {
+      "rows": 6,
+      "sha256": "c3a11e7c9f211384518eec30420ae1edda6a27080976b7c5f1ab299135dbbefb"
+    },
+    "former-settings.jsonl": {
+      "rows": 10,
+      "sha256": "ec6d68ff1dca2d87968f60c4cd1c62269c7a3aa2477bd8943c8fd68cc87eee43"
+    },
+    "goal-edits.jsonl": {
+      "rows": 30,
+      "sha256": "965a8809027bee1a1e09c36c8c02a89d698635d86c1f423c7ee8ac161aae1040"
+    },
+    "goal-flows.jsonl": {
+      "rows": 72,
+      "sha256": "37586271afbfcd813be3fc36737ab8673ad486625a89ec94766e2f0dadc9693a"
+    },
+    "goal-input.jsonl": {
+      "rows": 18,
+      "sha256": "ddde669f1af3e8384fabbe65afb4d99c09b9d8aabb6f20ee0b2ae7dc986f1350"
+    },
+    "goal-usage-repeat.jsonl": {
+      "rows": 12,
+      "sha256": "c605a5b5250de00af0b3ba4f0a4d7dd3225ae7b9cbfa9f53f413deda96a02d18"
+    },
+    "goals.jsonl": {
+      "rows": 108,
+      "sha256": "20d6fcc04b5b855d3eb25adbaf1a3374d6789084cf8ff234b027cff198ce1093"
+    },
+    "lifecycle.jsonl": {
+      "rows": 144,
+      "sha256": "2ab2518333015b03d6bd3133404e22f8fb81c4f5568178819b4711bfc2106d33"
+    },
+    "loss-sample.jsonl": {
+      "rows": 6,
+      "sha256": "89643fa6a9c3350de4ea18c69c856fea432d1fa671aeaadc35071532ccf12042"
+    },
+    "preflight-reads.jsonl": {
+      "rows": 2,
+      "sha256": "e466f02fb09588632e2f2338b0831140dee480fd345769cd49fe0e327da4948f"
+    },
+    "priority.jsonl": {
+      "rows": 108,
+      "sha256": "434eddb8c12e0fe390f7eefb10b754f6180ecf88858b13e38d05a33d7ae1d404"
+    },
+    "prompt-devices.jsonl": {
+      "rows": 4,
+      "sha256": "e17f0e3217c49e93a43e519110f5a63f8a311f73ba1937398a108e3eb799dd59"
+    },
+    "prompt-first.jsonl": {
+      "rows": 12,
+      "sha256": "9d5cf843c5423465e79b38c402f3f0b3d4128310bf8ab98c3bcc6d66bf252927"
+    },
+    "prompt-inspect.jsonl": {
+      "rows": 4,
+      "sha256": "68b55196399630696e66d61bbe5697201840640dfa83f060a59e09c753f24ee4"
+    },
+    "prompt-repeat.jsonl": {
+      "rows": 4,
+      "sha256": "03571a66cc783a083c5776e8eb49393e27baf5bb2a29686a9a479e25c60d7d86"
+    },
+    "ranks-confirm.jsonl": {
+      "rows": 2,
+      "sha256": "4e493034788cac4069f394ccd38570382843be58134bbeb0f5051373de8bbf53"
+    },
+    "ranks-gesture.jsonl": {
+      "rows": 2,
+      "sha256": "41319b3aede6e6e05fd3bbc18e8aec71676553c930daf3858fce661cf0dd2738"
+    },
+    "ranks-live.jsonl": {
+      "rows": 2,
+      "sha256": "d559442b4fc0a99604a934dd8d11afde38cb9954ab3eb9b852814e4c194f4fe8"
+    },
+    "ranks-point.jsonl": {
+      "rows": 2,
+      "sha256": "d6245bfb167a9aeb554a545f78384966533787577503f1fb182bd677212aece8"
+    },
+    "ranks-reads.jsonl": {
+      "rows": 4,
+      "sha256": "a0cc82907e3dd05c5d13208c0aa7940224402879e1f7d51f494cd4d01989cc3c"
+    },
+    "ranks-session-repeat.jsonl": {
+      "rows": 2,
+      "sha256": "51bd746dbda7e2a66e4a99ef5649a89fae3662cccff9c318f4331ae271b5a1b9"
+    },
+    "ranks-sync.jsonl": {
+      "rows": 2,
+      "sha256": "934381cbd53f17fb3733d3d339b6e02d03e3fc8a2c979b0bf3f07616d9c9987e"
+    },
+    "ranks.jsonl": {
+      "rows": 36,
+      "sha256": "8040ba47214cc5da3e39e6c82357e76b9803b5c8599d1aa8458e0239d4136d3e"
+    },
+    "serial.jsonl": {
+      "rows": 18,
+      "sha256": "f71cd652db41464247c2c8d82cc140732d052f77e45026a5bc430a9bc9d906b3"
+    },
+    "settings.jsonl": {
+      "rows": 30,
+      "sha256": "7c2610fb11089d4dbe7eebbff6879c3abcfa665b7eb77daf64d0cc45ff0dcf53"
+    },
+    "unavailable.jsonl": {
+      "rows": 2,
+      "sha256": "aefeef1ecb17e1c82148d1fca55366e31600d00197a0c421cbaf695c99344bf9"
+    },
+    "upload-repeat.jsonl": {
+      "rows": 4,
+      "sha256": "611f21f2d5776c943d114186d4a9879c7d3cdab61537205e69d688defd492542"
+    },
+    "wait.jsonl": {
+      "rows": 12,
+      "sha256": "3b70b62305f1851294fbee865f5515efe001e46087d5a8c16a0a645712884db1"
+    },
+    "writes.jsonl": {
+      "rows": 30,
+      "sha256": "7b8f35d15fb08cd095d2add924fe01ab5424d2292085c7778d1cae2d00071017"
+    }
+  },
+  "tables": {
+    "profiles.tsv": "5e207414b773137ac94fe775cf751d09c7acc1b7253c50b7600e15a23076bfc3",
+    "repeated.tsv": "7940ceb7c1837073c40fcab2554a08bea5bb789a9ee694273a30f21e181329b4"
+  },
+  "unique": {
+    "allFailed": 120,
+    "allPassed": 801,
+    "cases": 177,
+    "mixed": 2,
+    "profiles": 923,
+    "repeated": 12
+  },
+  "versions": "7602e70a7dd2149618a197e5f8a2790a9405abb5701885386b9ea8c0ec209e10"
+}

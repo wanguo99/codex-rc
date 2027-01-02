@@ -1,0 +1,181 @@
+{
+  "archiveExit": 1,
+  "batch": "0758f07e88b04e8ab9c79280b0d73ac0",
+  "binary": "4caaadbb7d3e5b0c9ae9c4f4c76c368f72801df97240cf98d0769f4892a877f5",
+  "commit": "b302558d2a668e7209625077e6f33e460dc6140b",
+  "distinctLatest": {
+    "assertion": 650,
+    "controlled-text": 101,
+    "negative-label": 4,
+    "negative-text": 101
+  },
+  "expected": 2283,
+  "first": {
+    "failed": 1673,
+    "observed": 610
+  },
+  "group": "C",
+  "jobsSha256": "462b4ec5dfd03557a5f36199a904b156baf679d1319f7467fd189a2ccb128c3a",
+  "latest": {
+    "failed": 1670,
+    "observed": 613
+  },
+  "main": "315a1e8b986f4692015035fe19a591ed0c86f46a",
+  "partial": false,
+  "pilots": [
+    {
+      "failures": 2,
+      "received": 5,
+      "resultsSha256": "ccd9298e98ea3c8c6fa700fe78f963c3a959a7fb2fc1789cc065acb069681a92",
+      "run": 1,
+      "snapshotSha256": "c8f458120e46330cb60ecbf7c51aca6efb1aa06b1bb3e10a3d8e061620ac8079",
+      "trials": [
+        {
+          "engine": "chromium",
+          "job": "catalog_denied_pair-rust-chromium",
+          "labels": {
+            "assertion": [
+              "W08-033",
+              "W08-034",
+              "W08-035"
+            ],
+            "negative-text": [
+              "W08-033",
+              "W08-034",
+              "W08-035"
+            ]
+          },
+          "line": 1,
+          "logSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "rawSha256": "85f4a29e370232d73124a2c63fa9b985a664f99d2bf0fc711ebd72353856e4f1",
+          "run": 1,
+          "status": "observed",
+          "version": "158.0.8127.18"
+        },
+        {
+          "engine": "chromium",
+          "job": "draft_pair-rust-chromium",
+          "labels": {
+            "assertion": [
+              "W15-095",
+              "W15-096",
+              "W15-102",
+              "W15-103",
+              "W15-104",
+              "W15-105",
+              "W15-107",
+              "W15-108"
+            ]
+          },
+          "line": 2,
+          "logSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "rawSha256": "10a30c15f1c8b9850bb3cf6a424f7060b35cfb68dacde7e66b237bf6c23f99ca",
+          "run": 1,
+          "status": "observed",
+          "version": "158.0.8127.18"
+        },
+        {
+          "engine": "chromium",
+          "job": "interaction_availability_pair-case-hidden-rust-chromium",
+          "labels": {
+            "assertion": [
+              "W18-811",
+              "W18-812",
+              "W18-820"
+            ],
+            "controlled-text": [
+              "W18-812"
+            ]
+          },
+          "line": 3,
+          "logSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "rawSha256": "2774da14356aeb8ea9a9bb3242d4755a833ca02a5a290f8c9af5d85deeacb06d",
+          "run": 1,
+          "status": "observed",
+          "version": "158.0.8127.18"
+        },
+        {
+          "affected": [],
+          "engine": "chromium",
+          "failure": "timeout",
+          "job": "plan_return_pair-case-immediate-rust-chromium",
+          "line": 4,
+          "logSha256": "176892f95b211efdc65bbb895e8ec509a38ae71a45a039f4261f9425509fdff5",
+          "rawSha256": "00f591e77b0d151cc6668883a56da6cf041c9e6649880847ac3982ecfebcf924",
+          "reason": "capture",
+          "run": 1,
+          "sourceLine": 24,
+          "stage": "FE8.H088.plan",
+          "status": "failed",
+          "version": "158.0.8127.18"
+        },
+        {
+          "affected": [
+            "W09-106",
+            "W09-107",
+            "W09-116",
+            "W09-117",
+            "W09-199",
+            "W09-200",
+            "W09-225"
+          ],
+          "engine": "chromium",
+          "failure": "no-report",
+          "job": "pair_probe-rust-chromium",
+          "line": 5,
+          "logSha256": "be887ea48597d40ea57b714afb3638f9df807ae02cdaf65466d666bfee645da0",
+          "rawSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "reason": "capture",
+          "run": 1,
+          "status": "failed"
+        }
+      ]
+    }
+  ],
+  "present": 2283,
+  "python": "9d6cf600fe3771035e6b68b950d2ee3e986f7b24",
+  "retryAfterFailure": 3,
+  "retrySha256": "73692bdbffb80e1a69543c54f101eb76bec05a8c469f8719cc812824194cf0d9",
+  "run": "20261229T234928Z-96a3b95cd9284f9bab1189fef473454b",
+  "runs": [
+    {
+      "failures": 1673,
+      "received": 2283,
+      "resultsSha256": "2d989dbb6b083d1900ec17b24e1cc6da176da1351b25a2a04ed8deaca9295739",
+      "run": 1,
+      "snapshotSha256": "b6d129856358d55a6d3715cd8b43693062af7a2a4206df9e9968b36192ff5689"
+    },
+    {
+      "failures": 639,
+      "received": 640,
+      "resultsSha256": "97d5e2a65a4480e85dd578aa2629ad370dd36d86495754d347740e13080c1343",
+      "run": 2,
+      "snapshotSha256": "ea2103478708e4ff7053b1ca62f2eefd842e14bc76093afab854fa8c0fe0643d"
+    },
+    {
+      "failures": 467,
+      "received": 468,
+      "resultsSha256": "ad2e183437e922b9a8c82231f4aab50f63253abb1d813beeae10e0aa276a2879",
+      "run": 3,
+      "snapshotSha256": "c11d5bf74f1e47b3ab465a7399fe6e46ef745f39c62bb48e7e4c959680ab8de3"
+    },
+    {
+      "failures": 504,
+      "received": 504,
+      "resultsSha256": "2d8df0d259dcf20019a4238ca715dd9f40dd1d0b4a03df26dfcdef89ea2a08bf",
+      "run": 4,
+      "snapshotSha256": "58ead56e870ae4698fe13bc01dfc4e0dcdc260b9cea22cdf2621b2706f9f2501"
+    },
+    {
+      "failures": 60,
+      "received": 61,
+      "resultsSha256": "75a28c03d475bcc4b2a15c0a84a93e25234cff76fd619d5469b7a2167ed75c24",
+      "run": 5,
+      "snapshotSha256": "8448c210d52e64ba973b09d85fa7d89533b372d63acad345298231fea6a4721b"
+    }
+  ],
+  "rust": "cae2643a52434faa51f41bb3566dc2fc7e86dab3",
+  "sha256": "a60ffc8017a1ad46748dd5a148aaeb5f1fc199f2a018f75721d8fc52cf693b3a",
+  "web": "bfec755c8dba71eabd574978cdaf31286dd026a9",
+  "worker": "f85d6c78e566e0d91dd843b60f8af0668304bf968c9908be0a631812a870d8f3"
+}

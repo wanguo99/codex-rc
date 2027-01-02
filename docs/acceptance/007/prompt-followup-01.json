@@ -1,0 +1,219 @@
+{
+  "batch": "0758f07e88b04e8ab9c79280b0d73ac0",
+  "builds": {
+    "B": {
+      "binarySha256": "6768a140d91a559525589c7a5607e2ea114677361ec033e88643eaf28ba58689",
+      "frontendSha256": "490142d2404cbef966462898a0967eadeb7ff0ea57dfafecde2cac5e6e68cf35",
+      "run": "20261229T234648Z-52cc61914f8f46bc986d813b52c5313d"
+    },
+    "D": {
+      "binarySha256": "45366540445733098dd1072a764a0116b8e5fa9e064e00bc7a54e7fc687bc7f9",
+      "frontendSha256": "490142d2404cbef966462898a0967eadeb7ff0ea57dfafecde2cac5e6e68cf35",
+      "run": "20261229T235406Z-cf15a0c5f4fe4fcca5ffb26fd86a6019"
+    }
+  },
+  "diagnostic": "cee4d9234ac57882681bb344a318ed2a84e0f12db140f31d022d193fcc54231d",
+  "engine": "chromium",
+  "matrix": "59ca50adfe042d10b999dbb90702586a1a637bbe538f25843c8865e282e9c448",
+  "number": "007",
+  "observations": [
+    {
+      "assets": true,
+      "batch": "0758f07e88b04e8ab9c79280b0d73ac0",
+      "browser": "158.0.8127.18",
+      "case": "clients",
+      "checks": [
+        "FE7-devices",
+        "W18-660",
+        "FE7-replay",
+        "W18-272",
+        "FE7-read",
+        "FE7-reconnect",
+        "W18-764",
+        "W18-631",
+        "W18-765",
+        "W18-647",
+        "W18-768",
+        "FE7-cancel",
+        "FE7-expired",
+        "FE3.account.scope",
+        "FE3.account.scope"
+      ],
+      "engine": "chromium",
+      "exit": 0,
+      "group": "B",
+      "passed": true,
+      "run": "20261229T234648Z-52cc61914f8f46bc986d813b52c5313d",
+      "view": "desktop"
+    },
+    {
+      "assets": true,
+      "batch": "0758f07e88b04e8ab9c79280b0d73ac0",
+      "browser": "158.0.8127.18",
+      "case": "prompt-server",
+      "checks": [
+        "INT.prompt.first.1",
+        "INT.prompt.first.2",
+        "INT.prompt.replies",
+        "W15-158.direct",
+        "W15-131.recheck",
+        "INT.prompt.followup.1",
+        "W15-165.followup1",
+        "INT.prompt.followup.2",
+        "W15-165.followup2",
+        "FE3.account.scope",
+        "FE3.account.scope"
+      ],
+      "engine": "chromium",
+      "exit": 0,
+      "followups": [
+        {
+          "beforeSave": 3,
+          "beforeSubmit": 3,
+          "device": 1,
+          "editorAfterShortCircuit": false,
+          "editorClosed": true,
+          "editors": 0,
+          "get": 2,
+          "list": true,
+          "methods": [
+            "GET",
+            "GET",
+            "PUT",
+            "PUT"
+          ],
+          "order": true,
+          "put": 2
+        },
+        {
+          "beforeSave": 4,
+          "beforeSubmit": 5,
+          "device": 2,
+          "editorAfterShortCircuit": false,
+          "editorClosed": true,
+          "editors": 0,
+          "get": 4,
+          "list": true,
+          "methods": [
+            "GET",
+            "GET",
+            "PUT",
+            "GET",
+            "GET",
+            "PUT"
+          ],
+          "order": true,
+          "put": 2
+        }
+      ],
+      "group": "B",
+      "passed": true,
+      "run": "20261229T234648Z-52cc61914f8f46bc986d813b52c5313d",
+      "view": "desktop"
+    },
+    {
+      "assets": true,
+      "batch": "0758f07e88b04e8ab9c79280b0d73ac0",
+      "browser": "158.0.8127.18",
+      "case": "clients",
+      "checks": [
+        "FE7-devices",
+        "W18-660",
+        "FE7-replay",
+        "W18-272",
+        "FE7-read",
+        "FE7-reconnect",
+        "W18-764",
+        "W18-631",
+        "W18-765",
+        "W18-647",
+        "W18-768",
+        "FE7-cancel",
+        "FE7-expired",
+        "FE3.account.scope",
+        "FE3.account.scope"
+      ],
+      "engine": "chromium",
+      "exit": 0,
+      "group": "D",
+      "passed": true,
+      "run": "20261229T235406Z-cf15a0c5f4fe4fcca5ffb26fd86a6019",
+      "view": "desktop"
+    },
+    {
+      "assets": true,
+      "batch": "0758f07e88b04e8ab9c79280b0d73ac0",
+      "browser": "158.0.8127.18",
+      "case": "prompt-server",
+      "checks": [
+        "INT.prompt.first.1",
+        "INT.prompt.first.2",
+        "INT.prompt.replies",
+        "W15-158.direct",
+        "W15-131.recheck",
+        "INT.prompt.followup.1",
+        "W15-165.followup1",
+        "INT.prompt.followup.2",
+        "W15-165.followup2",
+        "FE3.account.scope",
+        "FE3.account.scope"
+      ],
+      "engine": "chromium",
+      "exit": 0,
+      "followups": [
+        {
+          "beforeSave": 3,
+          "beforeSubmit": 3,
+          "device": 1,
+          "editorAfterShortCircuit": false,
+          "editorClosed": true,
+          "editors": 0,
+          "get": 2,
+          "list": true,
+          "methods": [
+            "GET",
+            "GET",
+            "PUT",
+            "PUT"
+          ],
+          "order": true,
+          "put": 2
+        },
+        {
+          "beforeSave": 4,
+          "beforeSubmit": 5,
+          "device": 2,
+          "editorAfterShortCircuit": false,
+          "editorClosed": true,
+          "editors": 0,
+          "get": 4,
+          "list": true,
+          "methods": [
+            "GET",
+            "GET",
+            "PUT",
+            "GET",
+            "GET",
+            "PUT"
+          ],
+          "order": true,
+          "put": 2
+        }
+      ],
+      "group": "D",
+      "passed": true,
+      "run": "20261229T235406Z-cf15a0c5f4fe4fcca5ffb26fd86a6019",
+      "view": "desktop"
+    }
+  ],
+  "promptServer": "473d933df806847c0b87bd6a81ad5534328922fabc6adfbb349cc0bba6e4f03d",
+  "purpose": "prompt-followup",
+  "tools": {
+    "current_pairs.py": "297231a9dc3cce2fb53e7b35c2d69cad2b29b980dac40e9baa4efc77c06e845d",
+    "explain.py": "ccf03b22e5341dadfae467675e31526e34fdd96ec901048bdab591d48ae5db1b",
+    "paired.py": "967eb7b86073328301f3bdb4101f3b7864374176bb88db7a77ac92252b094b21",
+    "prompt_followup.py": "ea0238646c4551ea0fe629267db4be17bb690d04fc114f9c0f1881d95a6d4d37",
+    "rollup.py": "ac9c115035cb64a30059086e2ad86740a3cdf3f51e1d587d5516105cad8eb575"
+  },
+  "view": "desktop"
+}

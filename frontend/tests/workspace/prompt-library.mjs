@@ -241,3 +241,29 @@ for (const scenario of [
     })
   })
 }
+
+test('W15-121 · only the mounted workspace reads prompts on login', () =>
+  withWorkspaceFixture(async (ctx) => {
+    const { page } = ctx
+    // Count dispatches even when replacing the loading shell cancels the response.
+    await page.addInitScript(() => {
+      window.promptMounts = []
+      const request = window.fetch
+      window.fetch = function (path, init) {
+        if (String(path).endsWith('/api/v2/prompts')) {
+          window.promptMounts.push([init?.method, !!document.querySelector('.workspace')])
+        }
+        return request.call(this, path, init)
+      }
+    })
+    let loading = 0
+    await page.route('**/assets/SessionWorkspace-*.js', async (route) => {
+      await page.locator('[data-codex-startup]').waitFor()
+      await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => resolve())))
+      loading++
+      await route.continue()
+    })
+    await loginWorkspace(ctx)
+    assert.equal(loading, 1)
+    assert.deepEqual(await page.evaluate(() => window.promptMounts), [['GET', true]])
+  }))

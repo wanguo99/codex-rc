@@ -1,0 +1,464 @@
+{
+  "batch": "0758f07e88b04e8ab9c79280b0d73ac0",
+  "groups": {
+    "A": {
+      "binarySha256": "31c3f32dd639d819c1503aab195a193341b2b0136f08587d4882b24c5f94d2ba",
+      "cases": [
+        {
+          "authentications": 1,
+          "case": "normal",
+          "exactView": true,
+          "group": "A",
+          "h054": 200,
+          "h068": 200,
+          "hasItems": true,
+          "matchesExpectedRead": true,
+          "members": 1,
+          "nativeArchive": 0,
+          "nativeResponses": 0,
+          "newEpoch": true,
+          "rows": [
+            1,
+            1,
+            1
+          ],
+          "tablesUnchanged": true
+        },
+        {
+          "authentications": 1,
+          "case": "missing",
+          "exactView": false,
+          "group": "A",
+          "h054": 404,
+          "h068": 200,
+          "hasItems": false,
+          "matchesExpectedRead": true,
+          "members": null,
+          "nativeArchive": 0,
+          "nativeResponses": 0,
+          "newEpoch": true,
+          "rows": [
+            1,
+            0,
+            0
+          ],
+          "tablesUnchanged": true
+        },
+        {
+          "authentications": 1,
+          "case": "short",
+          "exactView": false,
+          "group": "A",
+          "h054": 404,
+          "h068": 200,
+          "hasItems": false,
+          "matchesExpectedRead": true,
+          "members": null,
+          "nativeArchive": 0,
+          "nativeResponses": 0,
+          "newEpoch": true,
+          "rows": [
+            1,
+            1,
+            0
+          ],
+          "tablesUnchanged": true
+        },
+        {
+          "authentications": 1,
+          "case": "damaged",
+          "exactView": true,
+          "group": "A",
+          "h054": 200,
+          "h068": 200,
+          "hasItems": true,
+          "matchesExpectedRead": true,
+          "members": 1,
+          "nativeArchive": 0,
+          "nativeResponses": 0,
+          "newEpoch": true,
+          "rows": [
+            1,
+            1,
+            1
+          ],
+          "tablesUnchanged": true
+        },
+        {
+          "authentications": 1,
+          "case": "restored",
+          "exactView": true,
+          "group": "A",
+          "h054": 200,
+          "h068": 200,
+          "hasItems": true,
+          "matchesExpectedRead": true,
+          "members": 1,
+          "nativeArchive": 0,
+          "nativeResponses": 0,
+          "newEpoch": true,
+          "rows": [
+            1,
+            1,
+            1
+          ],
+          "tablesUnchanged": true
+        }
+      ],
+      "checkedBackup": true,
+      "exit": 0,
+      "frontendSha256": "a60ffc8017a1ad46748dd5a148aaeb5f1fc199f2a018f75721d8fc52cf693b3a",
+      "log": "6aed03b577a973f38a1d5a19c2595b1db367800b886f2a1df0be4ad632739469",
+      "matchesExpectedReads": true,
+      "run": "20261229T234418Z-58cb36753e4c4517ac38540a070f7031"
+    },
+    "B": {
+      "binarySha256": "6768a140d91a559525589c7a5607e2ea114677361ec033e88643eaf28ba58689",
+      "cases": [
+        {
+          "authentications": 1,
+          "case": "normal",
+          "exactView": true,
+          "group": "B",
+          "h054": 200,
+          "h068": 200,
+          "hasItems": true,
+          "matchesExpectedRead": true,
+          "members": 1,
+          "nativeArchive": 0,
+          "nativeResponses": 0,
+          "newEpoch": true,
+          "rows": [
+            1,
+            1,
+            1
+          ],
+          "tablesUnchanged": true
+        },
+        {
+          "authentications": 1,
+          "case": "missing",
+          "exactView": false,
+          "group": "B",
+          "h054": 404,
+          "h068": 200,
+          "hasItems": false,
+          "matchesExpectedRead": true,
+          "members": null,
+          "nativeArchive": 0,
+          "nativeResponses": 0,
+          "newEpoch": true,
+          "rows": [
+            1,
+            0,
+            0
+          ],
+          "tablesUnchanged": true
+        },
+        {
+          "authentications": 1,
+          "case": "short",
+          "exactView": false,
+          "group": "B",
+          "h054": 404,
+          "h068": 200,
+          "hasItems": false,
+          "matchesExpectedRead": true,
+          "members": null,
+          "nativeArchive": 0,
+          "nativeResponses": 0,
+          "newEpoch": true,
+          "rows": [
+            1,
+            1,
+            0
+          ],
+          "tablesUnchanged": true
+        },
+        {
+          "authentications": 1,
+          "case": "damaged",
+          "exactView": true,
+          "group": "B",
+          "h054": 200,
+          "h068": 200,
+          "hasItems": true,
+          "matchesExpectedRead": true,
+          "members": 1,
+          "nativeArchive": 0,
+          "nativeResponses": 0,
+          "newEpoch": true,
+          "rows": [
+            1,
+            1,
+            1
+          ],
+          "tablesUnchanged": true
+        },
+        {
+          "authentications": 1,
+          "case": "restored",
+          "exactView": true,
+          "group": "B",
+          "h054": 200,
+          "h068": 200,
+          "hasItems": true,
+          "matchesExpectedRead": true,
+          "members": 1,
+          "nativeArchive": 0,
+          "nativeResponses": 0,
+          "newEpoch": true,
+          "rows": [
+            1,
+            1,
+            1
+          ],
+          "tablesUnchanged": true
+        }
+      ],
+      "checkedBackup": true,
+      "exit": 0,
+      "frontendSha256": "490142d2404cbef966462898a0967eadeb7ff0ea57dfafecde2cac5e6e68cf35",
+      "log": "69a7c636fbc1de5d7c0bc3bab54afc762d9765c29759d74f7fe7f2fda21b012f",
+      "matchesExpectedReads": true,
+      "run": "20261229T234648Z-52cc61914f8f46bc986d813b52c5313d"
+    },
+    "C": {
+      "binarySha256": "4caaadbb7d3e5b0c9ae9c4f4c76c368f72801df97240cf98d0769f4892a877f5",
+      "cases": [
+        {
+          "authentications": 1,
+          "case": "normal",
+          "exactView": true,
+          "group": "C",
+          "h054": 200,
+          "h068": 200,
+          "hasItems": true,
+          "matchesExpectedRead": true,
+          "members": 1,
+          "nativeArchive": 0,
+          "nativeResponses": 0,
+          "newEpoch": true,
+          "rows": [
+            1,
+            1,
+            1
+          ],
+          "tablesUnchanged": true
+        },
+        {
+          "authentications": 1,
+          "case": "missing",
+          "exactView": false,
+          "group": "C",
+          "h054": 404,
+          "h068": 200,
+          "hasItems": false,
+          "matchesExpectedRead": true,
+          "members": null,
+          "nativeArchive": 0,
+          "nativeResponses": 0,
+          "newEpoch": true,
+          "rows": [
+            1,
+            0,
+            0
+          ],
+          "tablesUnchanged": true
+        },
+        {
+          "authentications": 1,
+          "case": "short",
+          "exactView": false,
+          "group": "C",
+          "h054": 404,
+          "h068": 200,
+          "hasItems": false,
+          "matchesExpectedRead": true,
+          "members": null,
+          "nativeArchive": 0,
+          "nativeResponses": 0,
+          "newEpoch": true,
+          "rows": [
+            1,
+            1,
+            0
+          ],
+          "tablesUnchanged": true
+        },
+        {
+          "authentications": 1,
+          "case": "damaged",
+          "exactView": false,
+          "group": "C",
+          "h054": 404,
+          "h068": 200,
+          "hasItems": false,
+          "matchesExpectedRead": true,
+          "members": null,
+          "nativeArchive": 0,
+          "nativeResponses": 0,
+          "newEpoch": true,
+          "rows": [
+            1,
+            1,
+            1
+          ],
+          "tablesUnchanged": true
+        },
+        {
+          "authentications": 1,
+          "case": "restored",
+          "exactView": true,
+          "group": "C",
+          "h054": 200,
+          "h068": 200,
+          "hasItems": true,
+          "matchesExpectedRead": true,
+          "members": 1,
+          "nativeArchive": 0,
+          "nativeResponses": 0,
+          "newEpoch": true,
+          "rows": [
+            1,
+            1,
+            1
+          ],
+          "tablesUnchanged": true
+        }
+      ],
+      "checkedBackup": true,
+      "exit": 0,
+      "frontendSha256": "a60ffc8017a1ad46748dd5a148aaeb5f1fc199f2a018f75721d8fc52cf693b3a",
+      "log": "dbcef319e7eb85e1d8a67b81c1bc4adbb43cf324420d2e491c2f8aecc178ca31",
+      "matchesExpectedReads": true,
+      "run": "20261229T234928Z-96a3b95cd9284f9bab1189fef473454b"
+    },
+    "D": {
+      "binarySha256": "45366540445733098dd1072a764a0116b8e5fa9e064e00bc7a54e7fc687bc7f9",
+      "cases": [
+        {
+          "authentications": 1,
+          "case": "normal",
+          "exactView": true,
+          "group": "D",
+          "h054": 200,
+          "h068": 200,
+          "hasItems": true,
+          "matchesExpectedRead": true,
+          "members": 1,
+          "nativeArchive": 0,
+          "nativeResponses": 0,
+          "newEpoch": true,
+          "rows": [
+            1,
+            1,
+            1
+          ],
+          "tablesUnchanged": true
+        },
+        {
+          "authentications": 1,
+          "case": "missing",
+          "exactView": false,
+          "group": "D",
+          "h054": 404,
+          "h068": 200,
+          "hasItems": false,
+          "matchesExpectedRead": true,
+          "members": null,
+          "nativeArchive": 0,
+          "nativeResponses": 0,
+          "newEpoch": true,
+          "rows": [
+            1,
+            0,
+            0
+          ],
+          "tablesUnchanged": true
+        },
+        {
+          "authentications": 1,
+          "case": "short",
+          "exactView": false,
+          "group": "D",
+          "h054": 404,
+          "h068": 200,
+          "hasItems": false,
+          "matchesExpectedRead": true,
+          "members": null,
+          "nativeArchive": 0,
+          "nativeResponses": 0,
+          "newEpoch": true,
+          "rows": [
+            1,
+            1,
+            0
+          ],
+          "tablesUnchanged": true
+        },
+        {
+          "authentications": 1,
+          "case": "damaged",
+          "exactView": false,
+          "group": "D",
+          "h054": 404,
+          "h068": 200,
+          "hasItems": false,
+          "matchesExpectedRead": true,
+          "members": null,
+          "nativeArchive": 0,
+          "nativeResponses": 0,
+          "newEpoch": true,
+          "rows": [
+            1,
+            1,
+            1
+          ],
+          "tablesUnchanged": true
+        },
+        {
+          "authentications": 1,
+          "case": "restored",
+          "exactView": true,
+          "group": "D",
+          "h054": 200,
+          "h068": 200,
+          "hasItems": true,
+          "matchesExpectedRead": true,
+          "members": 1,
+          "nativeArchive": 0,
+          "nativeResponses": 0,
+          "newEpoch": true,
+          "rows": [
+            1,
+            1,
+            1
+          ],
+          "tablesUnchanged": true
+        }
+      ],
+      "checkedBackup": true,
+      "exit": 0,
+      "frontendSha256": "490142d2404cbef966462898a0967eadeb7ff0ea57dfafecde2cac5e6e68cf35",
+      "log": "3f6028e6cc6207e6e322ecf2c6e3ead3a88a80cddadb3a5662c2931dd7ad5789",
+      "matchesExpectedReads": true,
+      "run": "20261229T235406Z-cf15a0c5f4fe4fcca5ffb26fd86a6019"
+    }
+  },
+  "matrix": "59ca50adfe042d10b999dbb90702586a1a637bbe538f25843c8865e282e9c448",
+  "number": "007",
+  "pins": {
+    "feature/rust-rc-backend": "cae2643a52434faa51f41bb3566dc2fc7e86dab3",
+    "feature/rust-rc-frontend": "b302558d2a668e7209625077e6f33e460dc6140b",
+    "feature/rust-rc-integration": "cae67a44a2238d12250091ce47b6742708e9ff64",
+    "main": "315a1e8b986f4692015035fe19a591ed0c86f46a"
+  },
+  "skippedFixture": "31ce89cebad25ac9e2d612b42c2e3a2132a1817b4aa38d94375e9f3f657a3032",
+  "tools": {
+    "batch_integrity.py": "71c020411370863b75ced368e4ecfeb85e0154da0d9c28b4190fccc852b7611f",
+    "batch_integrity_probe.py": "e756d4a9db1128e6a2335fb7cc59f561ce0d1488a768eb1586c349a973f92e9b",
+    "models_probe.py": "70a4c4991852d6e25e3a6ddc46b478fd220830a8a4b6a7c74e50c350367587cc",
+    "rollback_probe.py": "f71aad1626cf9f26ada189c3999b0dd579fae6cf6e7248697cb99cca23265c5e"
+  }
+}

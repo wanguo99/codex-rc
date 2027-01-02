@@ -1,0 +1,64 @@
+{
+  "archiveExit": 1,
+  "batch": "82df2e9cf94b42e9a5402b0995879a91",
+  "commit": "05ab68e4d84c279560b83102500e9aedc8f54a3a",
+  "distinctLatest": {
+    "assertion": 3255,
+    "controlled-text": 333,
+    "derived": 2,
+    "dispatch-label": 5,
+    "negative-label": 13,
+    "negative-text": 353,
+    "trigger-text": 2
+  },
+  "expected": 2556,
+  "first": {
+    "failed": 305,
+    "observed": 2251
+  },
+  "group": "A",
+  "jobsSha256": "d69811834e8e14cac72de241e8487db1a604b69ead319daff4a3299cf8a30ed2",
+  "latest": {
+    "failed": 294,
+    "observed": 2262
+  },
+  "main": "315a1e8b986f4692015035fe19a591ed0c86f46a",
+  "partial": false,
+  "present": 2556,
+  "python": "9d6cf600fe3771035e6b68b950d2ee3e986f7b24",
+  "retryAfterFailure": 11,
+  "retrySha256": "3149cf023a41c2f245935833da5540fc532b1dc4cb502d331b72992573901df5",
+  "run": "20261229T180704Z-33e3883c29ef42419afb045f50e7b782",
+  "runs": [
+    {
+      "failures": 305,
+      "received": 2556,
+      "resultsSha256": "6a33bd87fdb7fd1ddf845b780482f3a52cf53088d4acfebf2e816ca1cc889e0c",
+      "run": 1,
+      "snapshotSha256": "183e5de9641f35c2e0f908450652add5fd073180bd259a0e76fa583e0c90d36e"
+    },
+    {
+      "failures": 234,
+      "received": 239,
+      "resultsSha256": "f23974c83640bada87aebb2b15c1e86490caf70deb276a86178b6e29398ff2ee",
+      "run": 2,
+      "snapshotSha256": "ec57a936f66d42a490b412f3a640a39d5fd8e013c6cca28450560daf4978e60f"
+    },
+    {
+      "failures": 35,
+      "received": 39,
+      "resultsSha256": "2aabc4361d4f6b6ab98428e7a8379e759b4665a1f446236fc3249d17c6cca779",
+      "run": 3,
+      "snapshotSha256": "6b8afe1235f27d29d9087ebc6ac56721feb5997e6316590fe1ecc20d7944e3ec"
+    },
+    {
+      "failures": 25,
+      "received": 27,
+      "resultsSha256": "dd8ffd6f9cc2beba5a9b73a93426184ef13ae12b350f312e3bf06e1808abbf36",
+      "run": 4,
+      "snapshotSha256": "4ae618ae0afa483e9f2d9f2b2ea20a38fe2a72fad795ed4ffd1e055d52cf7eb4"
+    }
+  ],
+  "sha256": "a60ffc8017a1ad46748dd5a148aaeb5f1fc199f2a018f75721d8fc52cf693b3a",
+  "web": "bfec755c8dba71eabd574978cdaf31286dd026a9"
+}

@@ -1,0 +1,116 @@
+{
+  "changedEvidence": {
+    "coldRunSeconds": [
+      5.883,
+      4.863
+    ]
+  },
+  "first": {
+    "archive": "22bdb4fd3b38fea9eb1d52482e95056fd610f6c4a5434b6cd37dee93a978e34e",
+    "bytes": 50158923,
+    "members": {
+      "README.md": {
+        "bytes": 42753,
+        "mode": "0o644",
+        "mtime": 1798578637.6563902,
+        "sha256": "bb69ffa8d525742c8e2e91c069ab4a6541a21959075de91cb1bd77b44c61f748"
+      },
+      "SHA256SUMS": {
+        "bytes": 402,
+        "mode": "0o644",
+        "mtime": 1798578637.7363908,
+        "sha256": "eaa64b7970bcbf6049edd0d4a93e1574e10bc34bc00beea7e1ab402e4acd8a89"
+      },
+      "codex-rc": {
+        "bytes": 50430424,
+        "mode": "0o755",
+        "mtime": 1798578637.6563902,
+        "sha256": "61a672bedf9ebad32be044c441a88325242d1b5756f8ab4120099c0faa97e4e4"
+      },
+      "codex-rc.service": {
+        "bytes": 272,
+        "mode": "0o644",
+        "mtime": 1798578637.6563902,
+        "sha256": "126062049d3cfe6234a2bdfb66822feca365b470bcca6f37c6d25891a6670004"
+      },
+      "codex-rc.toml.example": {
+        "bytes": 4340,
+        "mode": "0o644",
+        "mtime": 1798578637.6563902,
+        "sha256": "477933b01a6ccc730e8cf2a9f6df284faf075fb2b26361c500d44f96e3e1520d"
+      },
+      "evidence.json": {
+        "bytes": 21208,
+        "mode": "0o644",
+        "mtime": 1798578637.6563902,
+        "sha256": "00d7405d54cca8d54257d6ef2f4f461905c9c0c87e6d9ad979099cefbe7deca0"
+      }
+    },
+    "run": "20261229T202456Z-b49803b5cfbd456ba1718096b366432f"
+  },
+  "memberChanges": {
+    "README.md": [
+      "mtime"
+    ],
+    "SHA256SUMS": [
+      "mtime",
+      "sha256"
+    ],
+    "codex-rc": [
+      "mtime"
+    ],
+    "codex-rc.service": [
+      "mtime"
+    ],
+    "codex-rc.toml.example": [
+      "mtime"
+    ],
+    "evidence.json": [
+      "mtime",
+      "sha256"
+    ]
+  },
+  "second": {
+    "archive": "e8baf0a9999efc4f1a89ac3fc2cfedbd82f38dbcaaa8fa4f42ed3f4d2ff05ecc",
+    "bytes": 50158935,
+    "members": {
+      "README.md": {
+        "bytes": 42753,
+        "mode": "0o644",
+        "mtime": 1798604012.1293795,
+        "sha256": "bb69ffa8d525742c8e2e91c069ab4a6541a21959075de91cb1bd77b44c61f748"
+      },
+      "SHA256SUMS": {
+        "bytes": 402,
+        "mode": "0o644",
+        "mtime": 1798604012.213379,
+        "sha256": "7cda4272f8b1696d31b66779be1cfdd79fa875183acf1a3449b9ee5811d5cf32"
+      },
+      "codex-rc": {
+        "bytes": 50430424,
+        "mode": "0o755",
+        "mtime": 1798604012.1293795,
+        "sha256": "61a672bedf9ebad32be044c441a88325242d1b5756f8ab4120099c0faa97e4e4"
+      },
+      "codex-rc.service": {
+        "bytes": 272,
+        "mode": "0o644",
+        "mtime": 1798604012.1293795,
+        "sha256": "126062049d3cfe6234a2bdfb66822feca365b470bcca6f37c6d25891a6670004"
+      },
+      "codex-rc.toml.example": {
+        "bytes": 4340,
+        "mode": "0o644",
+        "mtime": 1798604012.1293795,
+        "sha256": "477933b01a6ccc730e8cf2a9f6df284faf075fb2b26361c500d44f96e3e1520d"
+      },
+      "evidence.json": {
+        "bytes": 21208,
+        "mode": "0o644",
+        "mtime": 1798604012.1293795,
+        "sha256": "e87fe291c989fa0a8e9a6da6f6a9805c5e4e6b2ed8a52d54464af19a5eb3a199"
+      }
+    },
+    "run": "20261230T032853Z-03f6ac164b4b4ac2a1ed1f207fbd5d1e"
+  }
+}

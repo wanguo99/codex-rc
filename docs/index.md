@@ -8,6 +8,18 @@
 
 - [快速开始与部署指南](getting-started.md)：Linux 单文件发行候选、源码开发、systemd、HTTPS、Linux / Windows 接入、日常使用。
 - [FRP 与 Tailscale 远程访问指南](remote-access-guide.md)：官方下载安装、HTTPS、配置示例与连接验证。
+- [前后端并行开发交接](rust-parallel-handoff.md)说明两个开发工作树的分工、接口核对与联调。
+- [前端重构进度](progress/frontend.md)按[统一清单](product-inventory/README.md)的 W 号查组件进度、业务归属与专项验证。
+- [历史基线 · 主线 Web 功能清单](web-feature-inventory/README.md)仅供复验，收录主线 `6b5d8622` 的 24 个功能域、7,118 条记录。可按[版本变化](web-feature-inventory/changes.md)、[会话菜单](web-feature-inventory/menu.md)、[接口](web-feature-inventory/api-mapping.md)或[验证证据](web-feature-inventory/verification.md)查阅。
+- [历史增量 · 工作计划改动补充清单](web-feature-inventory/post-6b5d8622.md)单列截至 `4f89a7cf` 的计划操作、目标确认、阶段排序与卸载等待。
+- [Rust 后端进度](progress/backend.md)按[统一清单](product-inventory/README.md)的 F 号查实现差距、迁移顺序、技术评审与专项验证。
+  隔离验收报告分为 [P0 账号与操作](progress/backend-p0.md)、[P1 SSH 连接与恢复](progress/backend-p1.md)、[P2 会话、阅读与实时订阅](progress/backend-p2.md)、[P3 会话操作与人工响应](progress/backend-p3.md)和 [P4 计划、目标与账号](progress/backend-p4.md)。
+- [Rust 后端开发交接](progress/backend-handoff.md)列出当前产品、后续联验与历史交接点。[023 后端复核](progress/backend-023.md)记录模型分页、额度、导入恢复及浏览器实测结果。[023 后端固定候选](progress/backend-023-final.md)列出更新轮询、重启恢复、已读复验和 C/D 交接条件。
+- [Rust 命令行服务试用指南](rust-rc-server.md)介绍三平台构建、独立状态目录、本机 SSH、Mac 多账号和隔离验证。
+- [历史基线 · 主线全功能盘点与 Rust 对照](feature-inventory/README.md)仅供复验，包含[离线网页](feature-inventory/index.html)、[功能表](feature-inventory/features.csv)、[差距与依赖顺序](feature-inventory/gaps.md)、[代码核销](feature-inventory/coverage.md)和[验证边界](feature-inventory/crosscheck.md)。
+- [历史增量 · 主线 7fa96714 至 d2af81d9 的功能变化](feature-inventory/updates/d2af81d9.md)覆盖手机全屏菜单、跨账号排序、离线升级、Linux 0.0.5 发布和前版首页核验，附[逐文件审查](feature-inventory/updates/d2af81d9-files.csv)、[逐功能变化](feature-inventory/updates/d2af81d9-features.csv)与 [Rust 接口验证结果](feature-inventory/crosscheck.md#会话排序与原版接口回归)。
+- [历史增量 · 主线 427337c0 至 7fa96714 的功能变化](feature-inventory/updates/7fa96714.md)按提交说明移动终端、菜单同步、目标重拟与外观保存兼容性，附[逐文件审查](feature-inventory/updates/7fa96714-files.csv)和[逐功能变化](feature-inventory/updates/7fa96714-features.csv)。
+- [历史评审 · Codex Gateway 等八个项目的逐项方案对照](feature-inventory/comparison/README.md)按相同功能编号分析现有取舍，附[建议表](feature-inventory/comparison/recommendations.csv)、[源码证据](feature-inventory/comparison/evidence.csv)和建议验证的场景。
 - [Windows 目标接入](getting-started.md#windows-原生目标)说明如何从 Linux 服务接入 Windows 上的 Codex。
 - [用户功能手册](user-guide.md)：工作台、交互、会话与账号完整操作行为。
 - [部署与运维参考](deployment-reference.md)：配置字段、可信主机、备份和恢复。
@@ -19,10 +31,21 @@
 
 ## 架构与接口
 
+- [017 后续整改与决策记录](issues/017-decisions.md)汇总产品规则、分支分工、复验顺序和收录条件。可按编号查阅[60 项未销号问题](issues/017-open-items.md)。
+- [联调工作计划与全量验收方案](progress/frontend-fe13-integration.md)列出四个源码目录的来源、新旧前后端的四组组合、问题复验和收录条件。见[联调 01～10 执行进度](progress/integration.md)。
+- [新版前端 017 复核](progress/frontend-017.md)记录新规则与复验范围。
+- [FE13 前端交付与联调条件](progress/frontend-fe13-delivery.md)列出固定候选、四组结论、目录错投等阻塞项和收录条件。可[按编号查证](progress/frontend-fe13-evidence/README.md)或查看[未关闭问题及复验条件](progress/frontend-fe13-open.tsv)。
+- [FE13 前端开发计划](progress/frontend-fe13.md)列出新旧目录隔离、构建参数和功能验收的 16 个阶段。[前端原始交接稿](https://github.com/wanguo99/codex-rc/blob/90e3a952/docs/progress/frontend-fe13-integration.md)保留当时的四组合验收要求。[FE13 迁移记录](progress/frontend-fe13-baseline.md)保留初版做法，当前按 [Devtool 双前端构建](progress/frontend-fe13-build16.md)执行。
+- [FE13 联调反馈与前端复验](progress/frontend-fe13-feedback.md)按联调问题号记录责任、版本、原始失败与复验命令，包含首条消息刷新、工程文件目的地和验收边界。
+- [前端工作台架构与代码入口](progress/frontend-architecture.md)说明启动装配、会话选择、失效清理及 v2 适配器迁移。复测命令见[前端测试](testing.md#前端)。
 - [联调 019 至 023 主线修复与固定候选](progress/main-023.md)记录 Python 和原版工作台的修复、回归结果、单文件摘要及待复验范围。
 
 - [联调 017 主线整改与历次交接](progress/integration-fixes.md)汇总主线修复、公共契约、分支依赖和复验条件。
-
+- [024、025 独立验收与后续分工](issues/024-handoff.md)区分同一 Python 的 [A/B 准入意见](acceptance/024/assessment.md)与 [Rust BASE-12 的 C/D 结果](acceptance/025/README.md)，另见[逐项核对](issues/024-review.tsv)及[继承节点](progress/integration-024.tsv)。
+- [017～023 独立复核](issues/023-handoff.md)包含首败分查、工具缺陷、分组证据、收录建议和后续条件。
+- [023 第一阶段独立交接](acceptance/023/assessment.md)汇总固定候选、问题证据、分步收录建议和待验范围。另见[最新专项](acceptance/023/README.md)及[逐项对照](comparison/023/README.md)。
+- [018 独立评估](acceptance/018/README.md)分开记录新版 Web 与 Rust 的收录条件、[019](acceptance/019/README.md) 和 [020](acceptance/020/README.md) 增量核验、[逐组覆盖](comparison/018/README.md)及[问题复验](issues/018-review.md)。另见 [021 新版 Web 增量](acceptance/021/README.md)、[022 交接核验](acceptance/022/README.md)和 [INT-069 与 INT-070 追加决定](issues/019-decisions.md)。
+- [独立联调验收](acceptance/001/A.md)从原版基准查阅九类场景、历史回放和按编号核对的证据。[问题分派与复验](issues/review.md)列出优先问题、各分支复验条件和[全部原报](issues/README.md)。
 - [手机会话管理七阶段开发与验收](mobile-session-development.md)记录消息恢复、大历史窗口、跨设备终端、计划和目标的开发进度及验证范围。
 - [手机远程会话管理需求确认](mobile-session-decisions.md)涵盖对话、持久终端、子智能体、任务目标、工作计划和连接诊断。
 
@@ -48,7 +71,8 @@
 
 ## 开发与验收
 
-- [Devtool 构建指南](build-framework.md)涵盖首次构建、任务与产物、断网缓存、候选和特性分支同步。固定来源和验证步骤见[四组联调](progress/build-matrix.md)。
+- [同一提交构建四组前后端的联调验收](progress/integration-four-builds.md)列出四组完整测试和打包、INT-006 与 INT-105 复验、许可和收录边界。可查[逐组运行编号与摘要](progress/integration-four-builds-results.json)。
+- [Devtool 构建指南](build-framework.md)涵盖首次构建、任务与产物、断网缓存、候选和[四种前后端构建组合](build-framework.md#four-builds)。固定来源和验证步骤见[四组联调](progress/build-matrix.md)。
 - [构建框架专项](progress/build-framework.md)记录原生 Devtool 入口的实施顺序、固定来源和分阶段验收。
 - [统一产品功能清单](product-inventory/README.md)按业务、页面、接口和验收条件检索，附[开发队列](product-inventory/reports/gaps.md)、[验证证据](product-inventory/reports/verification.md)与[维护规范](product-inventory/MAINTENANCE.md)。
 - [单一服务实施与验证](single-service-implementation.md)记录当前改动、接口调整、保留的存储格式和发布状态。

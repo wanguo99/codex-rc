@@ -1,0 +1,1055 @@
+{
+  "batch": "98c1af6c168e4b39a98d1f5aa26a67f4",
+  "commonFirstFailures": 1,
+  "fe13LedgerSha256": "83c6b6f00db62c3a27a66f4dfde7117f82c5dd0f600fbfa18c152cfbd88606d9",
+  "firstFailures": 0,
+  "int020": "profiles/A/engines/chromium/commonBDriver",
+  "loadSha256": "409ee7f8e95965f90bc38a6807a36e15eed1d87b52dced111f0fbf2a2615384e",
+  "pins": {
+    "feature/rust-rc-backend": "cae2643a52434faa51f41bb3566dc2fc7e86dab3",
+    "feature/rust-rc-frontend": "7b73c57cfefd52cd07a0a1e485b2f6ae6a04360f",
+    "feature/rust-rc-integration": "8ec1d1c8f1942dbeb08b129007a86b12f44f91e9",
+    "main": "315a1e8b986f4692015035fe19a591ed0c86f46a"
+  },
+  "profiles": {
+    "A": {
+      "binding": {
+        "batch": "98c1af6c168e4b39a98d1f5aa26a67f4",
+        "commit": "7b73c57cfefd52cd07a0a1e485b2f6ae6a04360f",
+        "group": "A",
+        "main": "315a1e8b986f4692015035fe19a591ed0c86f46a",
+        "python": "9d6cf600fe3771035e6b68b950d2ee3e986f7b24",
+        "run": "20261230T031232Z-95cd8fe4e1ba4dba8faff83deaa4eccc",
+        "sha256": "a60ffc8017a1ad46748dd5a148aaeb5f1fc199f2a018f75721d8fc52cf693b3a",
+        "web": "bfec755c8dba71eabd574978cdaf31286dd026a9"
+      },
+      "engines": {
+        "chromium": {
+          "commonBDriver": {
+            "first": {
+              "exit": 1,
+              "incompleteNodes": {
+                "bypass": 1,
+                "color-contrast": 31,
+                "label-content-name-mismatch": 17
+              },
+              "logSha256": "c93211271a7ae846d806002331d75de0421ce2e1d8171233b02fc18980428337",
+              "surveys": 12,
+              "violations": 0,
+              "zoomSaveFocus": "timeout"
+            },
+            "retest": {
+              "exit": 1,
+              "incompleteNodes": {
+                "bypass": 1,
+                "color-contrast": 31,
+                "label-content-name-mismatch": 17
+              },
+              "logSha256": "c93211271a7ae846d806002331d75de0421ce2e1d8171233b02fc18980428337",
+              "surveys": 12,
+              "violations": 0,
+              "zoomSaveFocus": "timeout"
+            }
+          },
+          "first": {
+            "assertionLines": 78,
+            "eligible": true,
+            "exit": 0,
+            "header": true,
+            "inputSha256": "ab09516edff5b70f780cf00ed1ce5ae4c0af800b0c6c2c5498f4537bdc3940a7",
+            "logSha256": "25703854fe5721052599c0fdac78166c7a028e48d4f3e4e4ce2788690543d88c",
+            "markers": [
+              "keyboardChoices",
+              "spaceChoices",
+              "panelApprovalFocus",
+              "terminalAndStatus",
+              "historySearch",
+              "delayedSettings",
+              "unavailableHistorySearch",
+              "narrowScan"
+            ],
+            "node": "v22.23.5",
+            "replayOf": null,
+            "runSha256": "8db96a69bd74e2233f657ad3a69002a27bb8ca69870deb276945805cfc8dcf80",
+            "seconds": 14.39,
+            "state": "complete",
+            "stop": null,
+            "surveys": [
+              {
+                "incompleteNodes": {},
+                "incompleteRules": 0,
+                "name": "desktop-login",
+                "passes": 20,
+                "violations": 0
+              },
+              {
+                "incompleteNodes": {
+                  "color-contrast": 4,
+                  "label-content-name-mismatch": 2
+                },
+                "incompleteRules": 2,
+                "name": "desktop-session-list",
+                "passes": 24,
+                "violations": 0
+              },
+              {
+                "incompleteNodes": {
+                  "label-content-name-mismatch": 2
+                },
+                "incompleteRules": 1,
+                "name": "desktop-connections",
+                "passes": 25,
+                "violations": 0
+              },
+              {
+                "incompleteNodes": {
+                  "color-contrast": 7,
+                  "label-content-name-mismatch": 2
+                },
+                "incompleteRules": 2,
+                "name": "desktop-session-chat",
+                "passes": 26,
+                "violations": 0
+              },
+              {
+                "incompleteNodes": {
+                  "color-contrast": 1,
+                  "label-content-name-mismatch": 1
+                },
+                "incompleteRules": 2,
+                "name": "mobile-viewport-chat",
+                "passes": 23,
+                "violations": 0
+              },
+              {
+                "incompleteNodes": {
+                  "color-contrast": 1,
+                  "label-content-name-mismatch": 1
+                },
+                "incompleteRules": 2,
+                "name": "mobile-chat-uncovered",
+                "passes": 23,
+                "violations": 0
+              },
+              {
+                "incompleteNodes": {
+                  "color-contrast": 7,
+                  "label-content-name-mismatch": 2
+                },
+                "incompleteRules": 2,
+                "name": "desktop-chat-uncovered",
+                "passes": 26,
+                "violations": 0
+              },
+              {
+                "incompleteNodes": {
+                  "color-contrast": 7,
+                  "label-content-name-mismatch": 2
+                },
+                "incompleteRules": 2,
+                "name": "desktop-chat-dark",
+                "passes": 26,
+                "violations": 0
+              },
+              {
+                "incompleteNodes": {
+                  "color-contrast": 1,
+                  "label-content-name-mismatch": 1
+                },
+                "incompleteRules": 2,
+                "name": "mobile-chat-dark",
+                "passes": 23,
+                "violations": 0
+              },
+              {
+                "incompleteNodes": {
+                  "color-contrast": 3,
+                  "label-content-name-mismatch": 3
+                },
+                "incompleteRules": 2,
+                "name": "mobile-async-question",
+                "passes": 23,
+                "violations": 0
+              }
+            ],
+            "zoomSaveFocus": "outside-script"
+          }
+        },
+        "firefox": {
+          "commonBDriver": {
+            "first": {
+              "exit": 0,
+              "incompleteNodes": {
+                "bypass": 1,
+                "color-contrast": 31,
+                "label-content-name-mismatch": 18
+              },
+              "logSha256": "ff941e2c2282a4b18430e37102cf1e212e54a0250cf287520e776093c758bffd",
+              "surveys": 13,
+              "violations": 0,
+              "zoomSaveFocus": "chromium-only"
+            }
+          },
+          "first": {
+            "assertionLines": 78,
+            "eligible": true,
+            "exit": 0,
+            "header": true,
+            "inputSha256": "d7de85e07267e8440669f95991688be7fde2eae45a5a91cbb1e3457722c8f640",
+            "logSha256": "25703854fe5721052599c0fdac78166c7a028e48d4f3e4e4ce2788690543d88c",
+            "markers": [
+              "keyboardChoices",
+              "spaceChoices",
+              "panelApprovalFocus",
+              "terminalAndStatus",
+              "historySearch",
+              "delayedSettings",
+              "unavailableHistorySearch",
+              "narrowScan"
+            ],
+            "node": "v22.23.5",
+            "replayOf": null,
+            "runSha256": "1e8786db1c8b7f3d513cd5ae1331e2776ac6cafc05237c09398ec499cf008f3c",
+            "seconds": 45.602,
+            "state": "complete",
+            "stop": null,
+            "surveys": [
+              {
+                "incompleteNodes": {},
+                "incompleteRules": 0,
+                "name": "desktop-login",
+                "passes": 20,
+                "violations": 0
+              },
+              {
+                "incompleteNodes": {
+                  "color-contrast": 4,
+                  "label-content-name-mismatch": 2
+                },
+                "incompleteRules": 2,
+                "name": "desktop-session-list",
+                "passes": 24,
+                "violations": 0
+              },
+              {
+                "incompleteNodes": {
+                  "label-content-name-mismatch": 2
+                },
+                "incompleteRules": 1,
+                "name": "desktop-connections",
+                "passes": 25,
+                "violations": 0
+              },
+              {
+                "incompleteNodes": {
+                  "color-contrast": 7,
+                  "label-content-name-mismatch": 2
+                },
+                "incompleteRules": 2,
+                "name": "desktop-session-chat",
+                "passes": 26,
+                "violations": 0
+              },
+              {
+                "incompleteNodes": {
+                  "color-contrast": 1,
+                  "label-content-name-mismatch": 1
+                },
+                "incompleteRules": 2,
+                "name": "mobile-viewport-chat",
+                "passes": 23,
+                "violations": 0
+              },
+              {
+                "incompleteNodes": {
+                  "color-contrast": 1,
+                  "label-content-name-mismatch": 1
+                },
+                "incompleteRules": 2,
+                "name": "mobile-chat-uncovered",
+                "passes": 23,
+                "violations": 0
+              },
+              {
+                "incompleteNodes": {
+                  "color-contrast": 7,
+                  "label-content-name-mismatch": 2
+                },
+                "incompleteRules": 2,
+                "name": "desktop-chat-uncovered",
+                "passes": 26,
+                "violations": 0
+              },
+              {
+                "incompleteNodes": {
+                  "color-contrast": 7,
+                  "label-content-name-mismatch": 2
+                },
+                "incompleteRules": 2,
+                "name": "desktop-chat-dark",
+                "passes": 26,
+                "violations": 0
+              },
+              {
+                "incompleteNodes": {
+                  "color-contrast": 1,
+                  "label-content-name-mismatch": 1
+                },
+                "incompleteRules": 2,
+                "name": "mobile-chat-dark",
+                "passes": 23,
+                "violations": 0
+              },
+              {
+                "incompleteNodes": {
+                  "color-contrast": 3,
+                  "label-content-name-mismatch": 3
+                },
+                "incompleteRules": 2,
+                "name": "mobile-async-question",
+                "passes": 23,
+                "violations": 0
+              }
+            ],
+            "zoomSaveFocus": "outside-script"
+          }
+        },
+        "webkit": {
+          "commonBDriver": {
+            "first": {
+              "exit": 0,
+              "incompleteNodes": {
+                "bypass": 1,
+                "color-contrast": 40,
+                "label-content-name-mismatch": 18
+              },
+              "logSha256": "9b7771fde232f6b2da9f1b83e9f147f7026a19316e0ebaa34859947f7c9c07ed",
+              "surveys": 13,
+              "violations": 0,
+              "zoomSaveFocus": "chromium-only"
+            }
+          },
+          "first": {
+            "assertionLines": 78,
+            "eligible": true,
+            "exit": 0,
+            "header": true,
+            "inputSha256": "fef37a72dc01ff133b01a73501e41aff0c2f677a18ee763f47d667647c361d3a",
+            "logSha256": "25703854fe5721052599c0fdac78166c7a028e48d4f3e4e4ce2788690543d88c",
+            "markers": [
+              "keyboardChoices",
+              "spaceChoices",
+              "panelApprovalFocus",
+              "terminalAndStatus",
+              "historySearch",
+              "delayedSettings",
+              "unavailableHistorySearch",
+              "narrowScan"
+            ],
+            "node": "v22.23.5",
+            "replayOf": null,
+            "runSha256": "75f6beaa6da919c1fe673d197694d19c678a9f03ea7d1cb9cae921d958bb2e32",
+            "seconds": 20.721,
+            "state": "complete",
+            "stop": null,
+            "surveys": [
+              {
+                "incompleteNodes": {},
+                "incompleteRules": 0,
+                "name": "desktop-login",
+                "passes": 20,
+                "violations": 0
+              },
+              {
+                "incompleteNodes": {
+                  "color-contrast": 4,
+                  "label-content-name-mismatch": 2
+                },
+                "incompleteRules": 2,
+                "name": "desktop-session-list",
+                "passes": 24,
+                "violations": 0
+              },
+              {
+                "incompleteNodes": {
+                  "label-content-name-mismatch": 2
+                },
+                "incompleteRules": 1,
+                "name": "desktop-connections",
+                "passes": 25,
+                "violations": 0
+              },
+              {
+                "incompleteNodes": {
+                  "color-contrast": 7,
+                  "label-content-name-mismatch": 2
+                },
+                "incompleteRules": 2,
+                "name": "desktop-session-chat",
+                "passes": 26,
+                "violations": 0
+              },
+              {
+                "incompleteNodes": {
+                  "color-contrast": 1,
+                  "label-content-name-mismatch": 1
+                },
+                "incompleteRules": 2,
+                "name": "mobile-viewport-chat",
+                "passes": 23,
+                "violations": 0
+              },
+              {
+                "incompleteNodes": {
+                  "color-contrast": 1,
+                  "label-content-name-mismatch": 1
+                },
+                "incompleteRules": 2,
+                "name": "mobile-chat-uncovered",
+                "passes": 23,
+                "violations": 0
+              },
+              {
+                "incompleteNodes": {
+                  "color-contrast": 7,
+                  "label-content-name-mismatch": 2
+                },
+                "incompleteRules": 2,
+                "name": "desktop-chat-uncovered",
+                "passes": 26,
+                "violations": 0
+              },
+              {
+                "incompleteNodes": {
+                  "color-contrast": 7,
+                  "label-content-name-mismatch": 2
+                },
+                "incompleteRules": 2,
+                "name": "desktop-chat-dark",
+                "passes": 26,
+                "violations": 0
+              },
+              {
+                "incompleteNodes": {
+                  "color-contrast": 1,
+                  "label-content-name-mismatch": 1
+                },
+                "incompleteRules": 2,
+                "name": "mobile-chat-dark",
+                "passes": 23,
+                "violations": 0
+              },
+              {
+                "incompleteNodes": {
+                  "color-contrast": 3,
+                  "label-content-name-mismatch": 3
+                },
+                "incompleteRules": 2,
+                "name": "mobile-async-question",
+                "passes": 23,
+                "violations": 0
+              }
+            ],
+            "zoomSaveFocus": "outside-script"
+          }
+        }
+      },
+      "script": {
+        "files": {
+          "package.json": "4395dc25c0edd2fbe10cf6a4ef7c23400f8c8225bab0273c14b8376d2c6d7f83",
+          "tests/workspace-accessibility.mjs": "1d3a93fe45ebbe74e4b9931e8f6cb69be93fcba8469ab03b1fc25781445e2bef",
+          "tests/workspace/accessible-controls.mjs": "fe692c2d1191c3db064b91c10f9f589858c6d96dc8d41e827bacc0bd7e5b16f8"
+        },
+        "header": [
+          "> codex-rc-web@0.0.5 test:accessibility",
+          "> node tests/workspace-accessibility.mjs"
+        ],
+        "markers": [
+          "keyboardChoices",
+          "spaceChoices",
+          "panelApprovalFocus",
+          "terminalAndStatus",
+          "historySearch",
+          "delayedSettings",
+          "unavailableHistorySearch",
+          "narrowScan"
+        ],
+        "surveys": [
+          "desktop-login",
+          "desktop-session-list",
+          "desktop-connections",
+          "desktop-session-chat",
+          "mobile-viewport-chat",
+          "mobile-chat-uncovered",
+          "desktop-chat-uncovered",
+          "desktop-chat-dark",
+          "mobile-chat-dark",
+          "mobile-async-question"
+        ]
+      }
+    },
+    "B": {
+      "binding": {
+        "batch": "98c1af6c168e4b39a98d1f5aa26a67f4",
+        "commit": "7b73c57cfefd52cd07a0a1e485b2f6ae6a04360f",
+        "group": "B",
+        "main": "315a1e8b986f4692015035fe19a591ed0c86f46a",
+        "python": "9d6cf600fe3771035e6b68b950d2ee3e986f7b24",
+        "run": "20261230T031505Z-3cd723676e9f4726945baf8c5933d893",
+        "sha256": "8e5be44789a1faf53ab79810cad78cab7a8e124f1109246e5b90770ed80dc02e",
+        "web": "451e39175e3172bd2829e32a1dacfc7fce256553"
+      },
+      "engines": {
+        "chromium": {
+          "commonBDriver": {
+            "first": {
+              "exit": 0,
+              "incompleteNodes": {
+                "bypass": 1,
+                "color-contrast": 31,
+                "label-content-name-mismatch": 18
+              },
+              "logSha256": "ff941e2c2282a4b18430e37102cf1e212e54a0250cf287520e776093c758bffd",
+              "surveys": 13,
+              "violations": 0,
+              "zoomSaveFocus": "completed"
+            }
+          },
+          "first": {
+            "assertionLines": 87,
+            "eligible": true,
+            "exit": 0,
+            "header": true,
+            "inputSha256": "b45178259a8ab0ebd0578a44eb35abb015272590ad468d25e372bad32bb0e357",
+            "logSha256": "78eb21b23b81db500655def26e671c3beb009f952b25698bbcabdec25567988c",
+            "markers": [
+              "keyboardChoices",
+              "spaceChoices",
+              "panelApprovalFocus",
+              "panelSummaryFocus",
+              "terminalAndStatus",
+              "historySearch",
+              "delayedSettings",
+              "unavailableHistorySearch",
+              "narrowScan"
+            ],
+            "node": "v22.23.5",
+            "replayOf": null,
+            "runSha256": "9cb0bdb94c768ed6736960740b35da81e9828cdee4945fcf42ca13ced30e8909",
+            "seconds": 16.679,
+            "state": "complete",
+            "stop": null,
+            "surveys": [
+              {
+                "incompleteNodes": {},
+                "incompleteRules": 0,
+                "name": "desktop-login",
+                "passes": 20,
+                "violations": 0
+              },
+              {
+                "incompleteNodes": {
+                  "color-contrast": 4,
+                  "label-content-name-mismatch": 2
+                },
+                "incompleteRules": 2,
+                "name": "desktop-session-list",
+                "passes": 24,
+                "violations": 0
+              },
+              {
+                "incompleteNodes": {
+                  "label-content-name-mismatch": 2
+                },
+                "incompleteRules": 1,
+                "name": "desktop-connections",
+                "passes": 25,
+                "violations": 0
+              },
+              {
+                "incompleteNodes": {
+                  "color-contrast": 7,
+                  "label-content-name-mismatch": 2
+                },
+                "incompleteRules": 2,
+                "name": "desktop-session-chat",
+                "passes": 26,
+                "violations": 0
+              },
+              {
+                "incompleteNodes": {
+                  "color-contrast": 1,
+                  "label-content-name-mismatch": 1
+                },
+                "incompleteRules": 2,
+                "name": "mobile-viewport-chat",
+                "passes": 23,
+                "violations": 0
+              },
+              {
+                "incompleteNodes": {
+                  "color-contrast": 1,
+                  "label-content-name-mismatch": 1
+                },
+                "incompleteRules": 2,
+                "name": "mobile-chat-uncovered",
+                "passes": 23,
+                "violations": 0
+              },
+              {
+                "incompleteNodes": {
+                  "color-contrast": 7,
+                  "label-content-name-mismatch": 2
+                },
+                "incompleteRules": 2,
+                "name": "desktop-chat-uncovered",
+                "passes": 26,
+                "violations": 0
+              },
+              {
+                "incompleteNodes": {
+                  "color-contrast": 7,
+                  "label-content-name-mismatch": 2
+                },
+                "incompleteRules": 2,
+                "name": "desktop-chat-dark",
+                "passes": 26,
+                "violations": 0
+              },
+              {
+                "incompleteNodes": {
+                  "color-contrast": 1,
+                  "label-content-name-mismatch": 1
+                },
+                "incompleteRules": 2,
+                "name": "mobile-chat-dark",
+                "passes": 23,
+                "violations": 0
+              },
+              {
+                "incompleteNodes": {
+                  "color-contrast": 3,
+                  "label-content-name-mismatch": 3
+                },
+                "incompleteRules": 2,
+                "name": "mobile-async-question",
+                "passes": 23,
+                "violations": 0
+              },
+              {
+                "incompleteNodes": {
+                  "bypass": 1
+                },
+                "incompleteRules": 1,
+                "name": "mobile-navigation-drawer",
+                "passes": 23,
+                "violations": 0
+              },
+              {
+                "incompleteNodes": {
+                  "label-content-name-mismatch": 1
+                },
+                "incompleteRules": 1,
+                "name": "mobile-settings",
+                "passes": 25,
+                "violations": 0
+              },
+              {
+                "incompleteNodes": {
+                  "label-content-name-mismatch": 1
+                },
+                "incompleteRules": 1,
+                "name": "mobile-session-menu",
+                "passes": 20,
+                "violations": 0
+              }
+            ],
+            "zoomSaveFocus": "completed"
+          }
+        },
+        "firefox": {
+          "commonBDriver": {
+            "first": {
+              "exit": 0,
+              "incompleteNodes": {
+                "bypass": 1,
+                "color-contrast": 31,
+                "label-content-name-mismatch": 18
+              },
+              "logSha256": "ff941e2c2282a4b18430e37102cf1e212e54a0250cf287520e776093c758bffd",
+              "surveys": 13,
+              "violations": 0,
+              "zoomSaveFocus": "chromium-only"
+            }
+          },
+          "first": {
+            "assertionLines": 85,
+            "eligible": true,
+            "exit": 0,
+            "header": true,
+            "inputSha256": "08a6afa9cba7579f4010911c9564f376a428efda8b1442a58fa207cae4e8643e",
+            "logSha256": "78eb21b23b81db500655def26e671c3beb009f952b25698bbcabdec25567988c",
+            "markers": [
+              "keyboardChoices",
+              "spaceChoices",
+              "panelApprovalFocus",
+              "panelSummaryFocus",
+              "terminalAndStatus",
+              "historySearch",
+              "delayedSettings",
+              "unavailableHistorySearch",
+              "narrowScan"
+            ],
+            "node": "v22.23.5",
+            "replayOf": null,
+            "runSha256": "ca8cd12bf6fec64ec47e45b25acfa4148e9bfef0a4dd44c741d07b08a8db79c2",
+            "seconds": 54.187,
+            "state": "complete",
+            "stop": null,
+            "surveys": [
+              {
+                "incompleteNodes": {},
+                "incompleteRules": 0,
+                "name": "desktop-login",
+                "passes": 20,
+                "violations": 0
+              },
+              {
+                "incompleteNodes": {
+                  "color-contrast": 4,
+                  "label-content-name-mismatch": 2
+                },
+                "incompleteRules": 2,
+                "name": "desktop-session-list",
+                "passes": 24,
+                "violations": 0
+              },
+              {
+                "incompleteNodes": {
+                  "label-content-name-mismatch": 2
+                },
+                "incompleteRules": 1,
+                "name": "desktop-connections",
+                "passes": 25,
+                "violations": 0
+              },
+              {
+                "incompleteNodes": {
+                  "color-contrast": 7,
+                  "label-content-name-mismatch": 2
+                },
+                "incompleteRules": 2,
+                "name": "desktop-session-chat",
+                "passes": 26,
+                "violations": 0
+              },
+              {
+                "incompleteNodes": {
+                  "color-contrast": 1,
+                  "label-content-name-mismatch": 1
+                },
+                "incompleteRules": 2,
+                "name": "mobile-viewport-chat",
+                "passes": 23,
+                "violations": 0
+              },
+              {
+                "incompleteNodes": {
+                  "color-contrast": 1,
+                  "label-content-name-mismatch": 1
+                },
+                "incompleteRules": 2,
+                "name": "mobile-chat-uncovered",
+                "passes": 23,
+                "violations": 0
+              },
+              {
+                "incompleteNodes": {
+                  "color-contrast": 7,
+                  "label-content-name-mismatch": 2
+                },
+                "incompleteRules": 2,
+                "name": "desktop-chat-uncovered",
+                "passes": 26,
+                "violations": 0
+              },
+              {
+                "incompleteNodes": {
+                  "color-contrast": 7,
+                  "label-content-name-mismatch": 2
+                },
+                "incompleteRules": 2,
+                "name": "desktop-chat-dark",
+                "passes": 26,
+                "violations": 0
+              },
+              {
+                "incompleteNodes": {
+                  "color-contrast": 1,
+                  "label-content-name-mismatch": 1
+                },
+                "incompleteRules": 2,
+                "name": "mobile-chat-dark",
+                "passes": 23,
+                "violations": 0
+              },
+              {
+                "incompleteNodes": {
+                  "color-contrast": 3,
+                  "label-content-name-mismatch": 3
+                },
+                "incompleteRules": 2,
+                "name": "mobile-async-question",
+                "passes": 23,
+                "violations": 0
+              },
+              {
+                "incompleteNodes": {
+                  "bypass": 1
+                },
+                "incompleteRules": 1,
+                "name": "mobile-navigation-drawer",
+                "passes": 23,
+                "violations": 0
+              },
+              {
+                "incompleteNodes": {
+                  "label-content-name-mismatch": 1
+                },
+                "incompleteRules": 1,
+                "name": "mobile-settings",
+                "passes": 25,
+                "violations": 0
+              },
+              {
+                "incompleteNodes": {
+                  "label-content-name-mismatch": 1
+                },
+                "incompleteRules": 1,
+                "name": "mobile-session-menu",
+                "passes": 20,
+                "violations": 0
+              }
+            ],
+            "zoomSaveFocus": "chromium-only"
+          }
+        },
+        "webkit": {
+          "commonBDriver": {
+            "first": {
+              "exit": 0,
+              "incompleteNodes": {
+                "bypass": 1,
+                "color-contrast": 32,
+                "label-content-name-mismatch": 18
+              },
+              "logSha256": "0281fd290e08b91407e9cf5342d169dea7924045818edca8abfdf07a0716199d",
+              "surveys": 13,
+              "violations": 0,
+              "zoomSaveFocus": "chromium-only"
+            }
+          },
+          "first": {
+            "assertionLines": 85,
+            "eligible": true,
+            "exit": 0,
+            "header": true,
+            "inputSha256": "adb46c3c75277456740de4655eeccaa073739e0effdb43e2c122877b53787b3f",
+            "logSha256": "f5d0903f093ba4f375c869c415ba27df80df7b791a06650acc5b517b902c5a3b",
+            "markers": [
+              "keyboardChoices",
+              "spaceChoices",
+              "panelApprovalFocus",
+              "panelSummaryFocus",
+              "terminalAndStatus",
+              "historySearch",
+              "delayedSettings",
+              "unavailableHistorySearch",
+              "narrowScan"
+            ],
+            "node": "v22.23.5",
+            "replayOf": null,
+            "runSha256": "16e07ffd182cd4fdfcb3b4c9d3c8c5b677ee20c77ad44d1b8a8f30c9178b01b9",
+            "seconds": 25.474,
+            "state": "complete",
+            "stop": null,
+            "surveys": [
+              {
+                "incompleteNodes": {},
+                "incompleteRules": 0,
+                "name": "desktop-login",
+                "passes": 20,
+                "violations": 0
+              },
+              {
+                "incompleteNodes": {
+                  "color-contrast": 4,
+                  "label-content-name-mismatch": 2
+                },
+                "incompleteRules": 2,
+                "name": "desktop-session-list",
+                "passes": 24,
+                "violations": 0
+              },
+              {
+                "incompleteNodes": {
+                  "label-content-name-mismatch": 2
+                },
+                "incompleteRules": 1,
+                "name": "desktop-connections",
+                "passes": 25,
+                "violations": 0
+              },
+              {
+                "incompleteNodes": {
+                  "color-contrast": 8,
+                  "label-content-name-mismatch": 2
+                },
+                "incompleteRules": 2,
+                "name": "desktop-session-chat",
+                "passes": 26,
+                "violations": 0
+              },
+              {
+                "incompleteNodes": {
+                  "color-contrast": 1,
+                  "label-content-name-mismatch": 1
+                },
+                "incompleteRules": 2,
+                "name": "mobile-viewport-chat",
+                "passes": 23,
+                "violations": 0
+              },
+              {
+                "incompleteNodes": {
+                  "color-contrast": 1,
+                  "label-content-name-mismatch": 1
+                },
+                "incompleteRules": 2,
+                "name": "mobile-chat-uncovered",
+                "passes": 23,
+                "violations": 0
+              },
+              {
+                "incompleteNodes": {
+                  "color-contrast": 7,
+                  "label-content-name-mismatch": 2
+                },
+                "incompleteRules": 2,
+                "name": "desktop-chat-uncovered",
+                "passes": 26,
+                "violations": 0
+              },
+              {
+                "incompleteNodes": {
+                  "color-contrast": 7,
+                  "label-content-name-mismatch": 2
+                },
+                "incompleteRules": 2,
+                "name": "desktop-chat-dark",
+                "passes": 26,
+                "violations": 0
+              },
+              {
+                "incompleteNodes": {
+                  "color-contrast": 1,
+                  "label-content-name-mismatch": 1
+                },
+                "incompleteRules": 2,
+                "name": "mobile-chat-dark",
+                "passes": 23,
+                "violations": 0
+              },
+              {
+                "incompleteNodes": {
+                  "color-contrast": 3,
+                  "label-content-name-mismatch": 3
+                },
+                "incompleteRules": 2,
+                "name": "mobile-async-question",
+                "passes": 23,
+                "violations": 0
+              },
+              {
+                "incompleteNodes": {
+                  "bypass": 1
+                },
+                "incompleteRules": 1,
+                "name": "mobile-navigation-drawer",
+                "passes": 23,
+                "violations": 0
+              },
+              {
+                "incompleteNodes": {
+                  "label-content-name-mismatch": 1
+                },
+                "incompleteRules": 1,
+                "name": "mobile-settings",
+                "passes": 25,
+                "violations": 0
+              },
+              {
+                "incompleteNodes": {
+                  "label-content-name-mismatch": 1
+                },
+                "incompleteRules": 1,
+                "name": "mobile-session-menu",
+                "passes": 20,
+                "violations": 0
+              }
+            ],
+            "zoomSaveFocus": "chromium-only"
+          }
+        }
+      },
+      "script": {
+        "files": {
+          "package.json": "e21e926fcf3a45106398fbec9af48d68f0d9418a8f4df8f4be3047be04bb34b9",
+          "tests/workspace-accessibility.mjs": "50761ab73ff45f846687eff353d2f0ed4c34df8e33846f67f688091be6c26bc1",
+          "tests/workspace/accessible-controls.mjs": "4fd4d396836635a066e08cd58acf142f1c5be13c54b5c48c8237b93b34e8e5ba"
+        },
+        "header": [
+          "> codex-rc-web@0.0.5 test:accessibility",
+          "> node tests/workspace-accessibility.mjs"
+        ],
+        "markers": [
+          "keyboardChoices",
+          "spaceChoices",
+          "panelApprovalFocus",
+          "panelSummaryFocus",
+          "terminalAndStatus",
+          "historySearch",
+          "delayedSettings",
+          "unavailableHistorySearch",
+          "narrowScan"
+        ],
+        "surveys": [
+          "desktop-login",
+          "desktop-session-list",
+          "desktop-connections",
+          "desktop-session-chat",
+          "mobile-viewport-chat",
+          "mobile-chat-uncovered",
+          "desktop-chat-uncovered",
+          "desktop-chat-dark",
+          "mobile-chat-dark",
+          "mobile-async-question",
+          "mobile-navigation-drawer",
+          "mobile-settings",
+          "mobile-session-menu"
+        ]
+      }
+    }
+  },
+  "repeatedFailures": 0,
+  "repeats": 0,
+  "scope": "per-version Web with simulated services",
+  "serviceGroupsTested": [],
+  "tools": {
+    "fe13_coverage.py": "8af814b35d5c5a828e390834a3f614eed2d8ccf132aab4a8f98c29336729006c",
+    "fe13_coverage_runs.py": "be674e17038da60caa438a35fa1a417e6296e79150c6e101a85d7e5c849e13f2",
+    "fixtures.py": "f4b4d4fe73e0ce7bd04f68a967b8f5d458f07609fd42b41bd477600309582796",
+    "run_browser.py": "96d001bc788608607b701fb3fed1331d44fb705428ff70339ef5e0f50ec74ec8"
+  },
+  "versions": "72b8d871a5014eb0f224cf1868a3e009bc3688f88163606588b36ec9d53954e4"
+}

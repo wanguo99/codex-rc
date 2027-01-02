@@ -9,6 +9,14 @@ jobs:
   test:
     runs-on: ubuntu-24.04
     timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        backend: [origin, rust]
+        web: [frontend, rust-frontend]
+    env:
+      BACKEND: ${{ matrix.backend }}
+      WEB: ${{ matrix.web }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -30,10 +38,17 @@ jobs:
         id: checks
         shell: bash
         run: |
+          set -euo pipefail
           umask 077
-          ./devtool build test -b config-origin-backend-origin-frontend
+          case "$BACKEND:$WEB" in
+            origin:frontend) exec ./devtool build test -b config-origin-backend-origin-frontend ;;
+            origin:rust-frontend) exec ./devtool build test -b config-origin-backend-rust-frontend ;;
+            rust:frontend) exec ./devtool build test -b config-rust-backend-origin-frontend ;;
+            rust:rust-frontend) exec ./devtool build test -b config-rust-backend-rust-frontend ;;
+            *) echo "Unknown backend or Web directory" >&2; exit 2 ;;
+          esac
       - name: Record failed frontend tests
-        if: failure() && (steps.checks.outputs.failed == 'workspace-domains' || steps.checks.outputs.failed == 'operations')
+        if: failure() && steps.checks.outputs.failed != '' && steps.checks.outputs.failed != 'browser'
         shell: bash
         env:
           SUITE: ${{ steps.checks.outputs.failed }}
@@ -43,15 +58,15 @@ jobs:
             if [[ "$line" == "not ok "* ]]; then
               failed="${line//%/%25}"
               echo "::error::$SUITE - $failed"
-            elif [[ -n "$failed" && "$line" != *"location:"* && "$line" =~ /frontend/tests/([a-zA-Z0-9_./-]+\.mjs):([0-9]+):([0-9]+) ]]; then
-              echo "::error file=frontend/tests/${BASH_REMATCH[1]},line=${BASH_REMATCH[2]},col=${BASH_REMATCH[3]}::$failed"
+            elif [[ -n "$failed" && "$line" != *"location:"* && "$line" =~ /$WEB/tests/([a-zA-Z0-9_./-]+\.mjs):([0-9]+):([0-9]+) ]]; then
+              echo "::error file=$WEB/tests/${BASH_REMATCH[1]},line=${BASH_REMATCH[2]},col=${BASH_REMATCH[3]}::$failed"
               failed=""
             fi
           done < "$RUNNER_TEMP/$SUITE.tap"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
-        if: failure() && (steps.checks.outputs.failed == 'workspace-domains' || steps.checks.outputs.failed == 'operations')
+        if: failure() && steps.checks.outputs.failed != '' && steps.checks.outputs.failed != 'browser'
         with:
-          name: ${{ steps.checks.outputs.failed }}-${{ github.run_attempt }}
+          name: ${{ matrix.backend }}-${{ matrix.web }}-${{ steps.checks.outputs.failed }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/${{ steps.checks.outputs.failed }}.tap
           retention-days: 7
           if-no-files-found: error
@@ -61,15 +76,15 @@ jobs:
         run: |
           # Publish only the fixture location, never arbitrary browser output.
           while IFS= read -r line; do
-            if [[ "$line" =~ /frontend/tests/([a-zA-Z0-9_/-]+[.]mjs):([0-9]+)(:([0-9]+))? ]]; then
-              echo "::error file=frontend/tests/${BASH_REMATCH[1]},line=${BASH_REMATCH[2]},col=${BASH_REMATCH[4]:-1}::Browser regression"
+            if [[ "$line" =~ /$WEB/tests/([a-zA-Z0-9_/-]+[.]mjs):([0-9]+)(:([0-9]+))? ]]; then
+              echo "::error file=$WEB/tests/${BASH_REMATCH[1]},line=${BASH_REMATCH[2]},col=${BASH_REMATCH[4]:-1}::Browser regression"
               break
             fi
           done < "$RUNNER_TEMP/browser.log"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: failure() && steps.checks.outputs.failed == 'browser'
         with:
-          name: browser-${{ github.run_attempt }}
+          name: ${{ matrix.backend }}-${{ matrix.web }}-browser-${{ github.run_attempt }}
           path: ${{ runner.temp }}/browser.log
           retention-days: 7
           if-no-files-found: error

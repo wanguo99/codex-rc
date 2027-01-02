@@ -1,0 +1,11 @@
+{
+  "group": "A",
+  "matrix": "82df2e9cf94b42e9a5402b0995879a91",
+  "web": {
+    "runtime-events-chromium": {
+      "exit": 0,
+      "sha256": "a8cb4e18738caa4002e0c232e000886c9bccb7f82defb43fca9a9ebbc2417a81",
+      "tests": 23
+    }
+  }
+}

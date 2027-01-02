@@ -1,0 +1,158 @@
+{
+  "batch": "885c89fee5e7455da4dad41d611eb751",
+  "browser": false,
+  "candidate": {
+    "drivers": "4260cd77af0655e62b6f550fc366b28334166eae465c217e39f29ceb20238333",
+    "matrix": "d824ed203a5427e32e0fea3bcf1d3ce11e4834f2ad6c1be2f43b273834f7b809",
+    "result": "1a544b79627992a24480491d8a56b345429e5417c07e34fe00c3c067557de4c7",
+    "task": "terminal",
+    "tool": "14831e95f717b84aec2798498a97b5ca029f9ba24e83f3f9b79c22ad9441f645"
+  },
+  "cases": {
+    "test_capacity": {
+      "counts": {
+        "errors": 3,
+        "peers": 36,
+        "released": 33,
+        "simulatedConnects": 33,
+        "ticks": [],
+        "timeoutAt": [],
+        "warningAt": []
+      },
+      "label": "capacity",
+      "operation": "T07",
+      "row": 51,
+      "status": "ok"
+    },
+    "test_connection": {
+      "counts": {
+        "errors": 1,
+        "peers": 2,
+        "released": 2,
+        "simulatedConnects": 2,
+        "ticks": [],
+        "timeoutAt": [],
+        "warningAt": []
+      },
+      "label": "connection",
+      "operation": "T07",
+      "row": 63,
+      "status": "ok"
+    },
+    "test_host": {
+      "counts": {
+        "errors": 1,
+        "peers": 2,
+        "released": 1,
+        "simulatedConnects": 2,
+        "ticks": [],
+        "timeoutAt": [],
+        "warningAt": []
+      },
+      "label": "host",
+      "operation": "T07",
+      "row": 56,
+      "status": "ok"
+    },
+    "test_notice": {
+      "counts": {
+        "errors": 0,
+        "peers": 1,
+        "released": 1,
+        "simulatedConnects": 1,
+        "ticks": [
+          1739,
+          1740,
+          1741,
+          1799
+        ],
+        "timeoutAt": [],
+        "warningAt": [
+          1740
+        ]
+      },
+      "label": "idle",
+      "operation": "T08",
+      "row": 46,
+      "status": "ok"
+    },
+    "test_platform": {
+      "counts": {
+        "errors": 1,
+        "peers": 2,
+        "released": 1,
+        "simulatedConnects": 1,
+        "ticks": [],
+        "timeoutAt": [],
+        "warningAt": []
+      },
+      "label": "platform",
+      "operation": "T07",
+      "row": 53,
+      "status": "ok"
+    },
+    "test_restricted": {
+      "counts": {
+        "errors": 1,
+        "peers": 2,
+        "released": 1,
+        "simulatedConnects": 1,
+        "ticks": [],
+        "timeoutAt": [],
+        "warningAt": []
+      },
+      "label": "restricted",
+      "operation": "T07",
+      "row": 52,
+      "status": "ok"
+    },
+    "test_timeout": {
+      "counts": {
+        "errors": 1,
+        "peers": 2,
+        "released": 2,
+        "simulatedConnects": 2,
+        "ticks": [
+          1739,
+          1740,
+          1741,
+          1799,
+          1800
+        ],
+        "timeoutAt": [
+          1800
+        ],
+        "warningAt": [
+          1740
+        ]
+      },
+      "label": "idle",
+      "operation": "T07",
+      "row": 62,
+      "status": "ok"
+    }
+  },
+  "clock": "synthetic-monotonic",
+  "counts": {
+    "ok": 7
+  },
+  "exit": 0,
+  "group": "A",
+  "number": "017",
+  "pins": {
+    "feature/rust-rc-backend": "7802d126bc4c418950787b0ab89d5c56583c3d36",
+    "feature/rust-rc-frontend": "622b30619b1193ba8b018ed0fb907b541629dc52",
+    "feature/rust-rc-integration": "5a19f17baa989e5dce0e5634b21aaaee551f1067",
+    "main": "e1f4650e88d3329a648770afbcdfcc199861134f"
+  },
+  "pythonTree": "aca9d05e2eaba0ca718fb2a8beb79e684c3e0a2c",
+  "realElapsedIdle": false,
+  "run": "20261231T045713Z-d080c736d8374681993887b0ee5e8faa",
+  "scope": "python-source-asgi",
+  "terminalSha256": "011731bd21119b027be609da0ee7b6bd9bb06cc905bab22ebc12a6e56958025d",
+  "tools": {
+    "terminal_states.py": "f52f289723bad68453ada4d1b466151dc1b9e98728cfd6f05c54da080516abc9",
+    "terminal_states_probe.py": "1f87fcf968687819434bfbb1fb45993875bfae95db8fa59a0444a96fc9a3e6f3"
+  },
+  "transport": "in-memory-substitute"
+}

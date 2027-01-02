@@ -256,11 +256,24 @@ test('echo: a changed environment at preflight cannot receive the old preview', 
       page.waitForResponse('**/api/v2/targets'),
       page.locator('button.send').click(),
     ])
-    await page.getByText(/连接或会话状态已变化，请重新操作/).waitFor()
+    const refusal = page.getByText(/连接或会话状态已变化，请重新操作/)
+    await refusal.waitFor()
     assert.equal(east.configRevision, revision + 1)
+    // An alert lasting only until the catalog catches up is easy to miss.
+    await page.waitForFunction(
+      (revision) => history.state?.codexRcOpenSession?.revision === revision,
+      east.configRevision,
+    )
     await page.locator('.attach-button:enabled').waitFor()
+    assert.ok(await refusal.isVisible())
     assert.equal(commandWrites.length, 0)
     assert.equal(await page.getByText('环境切换前的输入', { exact: true }).count(), 0)
+    assert.equal(await input.inputValue(), '')
+    await ctx.showSessionList()
+    await sessionRow('项目 B').locator('.thread-row').click()
+    await page.getByText('项目 B 最近消息', { exact: true }).waitFor()
+    assert.equal(await refusal.count(), 0)
+    assert.equal(commandWrites.length, 0)
   }, fixture))
 
 for (const active of [false, true]) {

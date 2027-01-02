@@ -1,0 +1,1049 @@
+{
+  "batch": "885c89fee5e7455da4dad41d611eb751",
+  "fixtures": {
+    "delivery_switch_pair.mjs": "f7419ae6ceee82db4b96075056cff454ddc0eb1fe860824dfc1182af0d28782b",
+    "delivery_switch_probe.py": "767f02d29b2395f67344f39ec8938c6bab0b5d93f036874f024cf564141f878a"
+  },
+  "frontendFiles": 283,
+  "group": "D",
+  "pins": {
+    "feature/rust-rc-backend": "7802d126bc4c418950787b0ab89d5c56583c3d36",
+    "feature/rust-rc-frontend": "622b30619b1193ba8b018ed0fb907b541629dc52",
+    "feature/rust-rc-integration": "5a19f17baa989e5dce0e5634b21aaaee551f1067",
+    "main": "e1f4650e88d3329a648770afbcdfcc199861134f"
+  },
+  "profiles": [
+    {
+      "assets": true,
+      "browser": "158.0.8127.18",
+      "case": "start-before",
+      "checks": [
+        "INT.switch.setup",
+        "INT.switch.held",
+        "INT.switch.peer",
+        "INT.switch.released",
+        "INT.switch.return",
+        "INT.switch.draft",
+        "FE3.account.scope"
+      ],
+      "engine": "chromium",
+      "exit": 0,
+      "log": "e78aba3a421c0d125cf9e588e7ed987e2b16f8b454f26930059a3d930ca98a05",
+      "native": [
+        {
+          "checks": 4,
+          "first": [],
+          "second": []
+        }
+      ],
+      "passed": true,
+      "view": "desktop"
+    },
+    {
+      "assets": true,
+      "browser": "158.0.8127.18",
+      "case": "start-before",
+      "checks": [
+        "INT.switch.setup",
+        "INT.switch.held",
+        "INT.switch.peer",
+        "INT.switch.released",
+        "INT.switch.return",
+        "INT.switch.draft",
+        "FE3.account.scope"
+      ],
+      "engine": "chromium",
+      "exit": 0,
+      "log": "b0fc587de9ebc507fd43c4315d5a11ea638b408d3636efd2da1c47533ee18914",
+      "native": [
+        {
+          "checks": 4,
+          "first": [],
+          "second": []
+        }
+      ],
+      "passed": true,
+      "view": "touch"
+    },
+    {
+      "assets": true,
+      "browser": "27.2",
+      "case": "start-before",
+      "checks": [
+        "INT.switch.setup",
+        "INT.switch.held",
+        "INT.switch.peer",
+        "INT.switch.released",
+        "INT.switch.return",
+        "INT.switch.draft",
+        "FE3.account.scope"
+      ],
+      "engine": "webkit",
+      "exit": 0,
+      "log": "f040940be7c3a7b10f9d8406345fccd1824fe7886249f952c6c57c16f8205cd0",
+      "native": [
+        {
+          "checks": 4,
+          "first": [],
+          "second": []
+        }
+      ],
+      "passed": true,
+      "view": "desktop"
+    },
+    {
+      "assets": true,
+      "browser": "27.2",
+      "case": "start-before",
+      "checks": [
+        "INT.switch.setup",
+        "INT.switch.held",
+        "INT.switch.peer",
+        "INT.switch.released",
+        "INT.switch.return",
+        "INT.switch.draft",
+        "FE3.account.scope"
+      ],
+      "engine": "webkit",
+      "exit": 0,
+      "log": "55ea28e603ba7ca6a78dc6c6ae40a9a90daa3323c66744aa54909c5f4bec8d38",
+      "native": [
+        {
+          "checks": 4,
+          "first": [],
+          "second": []
+        }
+      ],
+      "passed": true,
+      "view": "touch"
+    },
+    {
+      "assets": true,
+      "browser": "159.0",
+      "case": "start-before",
+      "checks": [
+        "INT.switch.setup",
+        "INT.switch.held",
+        "INT.switch.peer",
+        "INT.switch.released",
+        "INT.switch.return",
+        "INT.switch.draft",
+        "FE3.account.scope"
+      ],
+      "engine": "firefox",
+      "exit": 0,
+      "log": "976c49404b131c780a536dd3aa208c73073967eb3fbcf1608b5e2914b5aa636f",
+      "native": [
+        {
+          "checks": 4,
+          "first": [],
+          "second": []
+        }
+      ],
+      "passed": true,
+      "view": "desktop"
+    },
+    {
+      "assets": true,
+      "browser": "159.0",
+      "case": "start-before",
+      "checks": [
+        "INT.switch.setup",
+        "INT.switch.held",
+        "INT.switch.peer",
+        "INT.switch.released",
+        "INT.switch.return",
+        "INT.switch.draft",
+        "FE3.account.scope"
+      ],
+      "engine": "firefox",
+      "exit": 0,
+      "log": "1f22a2c8f979b887cb66a2af1f29702a0f08d6c8b3b2c568124ae9334379cb7b",
+      "native": [
+        {
+          "checks": 4,
+          "first": [],
+          "second": []
+        }
+      ],
+      "passed": true,
+      "view": "touch"
+    },
+    {
+      "assets": true,
+      "browser": "158.0.8127.18",
+      "case": "start-after",
+      "checks": [
+        "INT.switch.setup",
+        "INT.switch.held",
+        "INT.switch.peer",
+        "INT.switch.released",
+        "INT.switch.return",
+        "INT.switch.draft",
+        "FE3.account.scope"
+      ],
+      "engine": "chromium",
+      "exit": 0,
+      "log": "caaaad970c52c65af5608ca23411c7883be2d385f39d1603c8827afe4104bbcc",
+      "native": [
+        {
+          "checks": 4,
+          "first": [
+            "turn/start"
+          ],
+          "second": []
+        }
+      ],
+      "passed": true,
+      "view": "desktop"
+    },
+    {
+      "assets": true,
+      "browser": "158.0.8127.18",
+      "case": "start-after",
+      "checks": [
+        "INT.switch.setup",
+        "INT.switch.held",
+        "INT.switch.peer",
+        "INT.switch.released",
+        "INT.switch.return",
+        "INT.switch.draft",
+        "FE3.account.scope"
+      ],
+      "engine": "chromium",
+      "exit": 0,
+      "log": "0e0dc0802f8a740b460b663e81008e0ef95db56482662aeb3aefc31d96427cbd",
+      "native": [
+        {
+          "checks": 4,
+          "first": [
+            "turn/start"
+          ],
+          "second": []
+        }
+      ],
+      "passed": true,
+      "view": "touch"
+    },
+    {
+      "assets": true,
+      "browser": "27.2",
+      "case": "start-after",
+      "checks": [
+        "INT.switch.setup",
+        "INT.switch.held",
+        "INT.switch.peer",
+        "INT.switch.released",
+        "INT.switch.return",
+        "INT.switch.draft",
+        "FE3.account.scope"
+      ],
+      "engine": "webkit",
+      "exit": 0,
+      "log": "a6aa9ab3cb62afe3a0e45041b6fe3c4334add2905a5ffbfa37d05e1a8fc80c4c",
+      "native": [
+        {
+          "checks": 4,
+          "first": [
+            "turn/start"
+          ],
+          "second": []
+        }
+      ],
+      "passed": true,
+      "view": "desktop"
+    },
+    {
+      "assets": true,
+      "browser": "27.2",
+      "case": "start-after",
+      "checks": [
+        "INT.switch.setup",
+        "INT.switch.held",
+        "INT.switch.peer",
+        "INT.switch.released",
+        "INT.switch.return",
+        "INT.switch.draft",
+        "FE3.account.scope"
+      ],
+      "engine": "webkit",
+      "exit": 0,
+      "log": "5aee5f205b1941fa2703c1a9d8d56a73bf616333e4753a31584ccc9f46284d76",
+      "native": [
+        {
+          "checks": 4,
+          "first": [
+            "turn/start"
+          ],
+          "second": []
+        }
+      ],
+      "passed": true,
+      "view": "touch"
+    },
+    {
+      "assets": true,
+      "browser": "159.0",
+      "case": "start-after",
+      "checks": [
+        "INT.switch.setup",
+        "INT.switch.held",
+        "INT.switch.peer",
+        "INT.switch.released",
+        "INT.switch.return",
+        "INT.switch.draft",
+        "FE3.account.scope"
+      ],
+      "engine": "firefox",
+      "exit": 0,
+      "log": "2cab07569d60614f13257ad38b501e3a5b6834ffb6c145a66ce594a5b4b72f6d",
+      "native": [
+        {
+          "checks": 4,
+          "first": [
+            "turn/start"
+          ],
+          "second": []
+        }
+      ],
+      "passed": true,
+      "view": "desktop"
+    },
+    {
+      "assets": true,
+      "browser": "159.0",
+      "case": "start-after",
+      "checks": [
+        "INT.switch.setup",
+        "INT.switch.held",
+        "INT.switch.peer",
+        "INT.switch.released",
+        "INT.switch.return",
+        "INT.switch.draft",
+        "FE3.account.scope"
+      ],
+      "engine": "firefox",
+      "exit": 0,
+      "log": "0ae408d26373afaa3aee5a4f9eab7d9a260c750817a4d45b53fb34f6b69bb6d0",
+      "native": [
+        {
+          "checks": 4,
+          "first": [
+            "turn/start"
+          ],
+          "second": []
+        }
+      ],
+      "passed": true,
+      "view": "touch"
+    },
+    {
+      "assets": true,
+      "browser": "158.0.8127.18",
+      "case": "steer-before",
+      "checks": [
+        "INT.switch.setup",
+        "INT.switch.held",
+        "INT.switch.peer",
+        "INT.switch.released",
+        "INT.switch.return",
+        "INT.switch.draft",
+        "FE3.account.scope"
+      ],
+      "engine": "chromium",
+      "exit": 0,
+      "log": "caaaad970c52c65af5608ca23411c7883be2d385f39d1603c8827afe4104bbcc",
+      "native": [
+        {
+          "checks": 4,
+          "first": [
+            "turn/start"
+          ],
+          "second": []
+        }
+      ],
+      "passed": true,
+      "view": "desktop"
+    },
+    {
+      "assets": true,
+      "browser": "158.0.8127.18",
+      "case": "steer-before",
+      "checks": [
+        "INT.switch.setup",
+        "INT.switch.held",
+        "INT.switch.peer",
+        "INT.switch.released",
+        "INT.switch.return",
+        "INT.switch.draft",
+        "FE3.account.scope"
+      ],
+      "engine": "chromium",
+      "exit": 0,
+      "log": "0e0dc0802f8a740b460b663e81008e0ef95db56482662aeb3aefc31d96427cbd",
+      "native": [
+        {
+          "checks": 4,
+          "first": [
+            "turn/start"
+          ],
+          "second": []
+        }
+      ],
+      "passed": true,
+      "view": "touch"
+    },
+    {
+      "assets": true,
+      "browser": "27.2",
+      "case": "steer-before",
+      "checks": [
+        "INT.switch.setup",
+        "INT.switch.held",
+        "INT.switch.peer",
+        "INT.switch.released",
+        "INT.switch.return",
+        "INT.switch.draft",
+        "FE3.account.scope"
+      ],
+      "engine": "webkit",
+      "exit": 0,
+      "log": "a6aa9ab3cb62afe3a0e45041b6fe3c4334add2905a5ffbfa37d05e1a8fc80c4c",
+      "native": [
+        {
+          "checks": 4,
+          "first": [
+            "turn/start"
+          ],
+          "second": []
+        }
+      ],
+      "passed": true,
+      "view": "desktop"
+    },
+    {
+      "assets": true,
+      "browser": "27.2",
+      "case": "steer-before",
+      "checks": [
+        "INT.switch.setup",
+        "INT.switch.held",
+        "INT.switch.peer",
+        "INT.switch.released",
+        "INT.switch.return",
+        "INT.switch.draft",
+        "FE3.account.scope"
+      ],
+      "engine": "webkit",
+      "exit": 0,
+      "log": "5aee5f205b1941fa2703c1a9d8d56a73bf616333e4753a31584ccc9f46284d76",
+      "native": [
+        {
+          "checks": 4,
+          "first": [
+            "turn/start"
+          ],
+          "second": []
+        }
+      ],
+      "passed": true,
+      "view": "touch"
+    },
+    {
+      "assets": true,
+      "browser": "159.0",
+      "case": "steer-before",
+      "checks": [
+        "INT.switch.setup",
+        "INT.switch.held",
+        "INT.switch.peer",
+        "INT.switch.released",
+        "INT.switch.return",
+        "INT.switch.draft",
+        "FE3.account.scope"
+      ],
+      "engine": "firefox",
+      "exit": 0,
+      "log": "2cab07569d60614f13257ad38b501e3a5b6834ffb6c145a66ce594a5b4b72f6d",
+      "native": [
+        {
+          "checks": 4,
+          "first": [
+            "turn/start"
+          ],
+          "second": []
+        }
+      ],
+      "passed": true,
+      "view": "desktop"
+    },
+    {
+      "assets": true,
+      "browser": "159.0",
+      "case": "steer-before",
+      "checks": [
+        "INT.switch.setup",
+        "INT.switch.held",
+        "INT.switch.peer",
+        "INT.switch.released",
+        "INT.switch.return",
+        "INT.switch.draft",
+        "FE3.account.scope"
+      ],
+      "engine": "firefox",
+      "exit": 0,
+      "log": "0ae408d26373afaa3aee5a4f9eab7d9a260c750817a4d45b53fb34f6b69bb6d0",
+      "native": [
+        {
+          "checks": 4,
+          "first": [
+            "turn/start"
+          ],
+          "second": []
+        }
+      ],
+      "passed": true,
+      "view": "touch"
+    },
+    {
+      "assets": true,
+      "browser": "158.0.8127.18",
+      "case": "steer-after",
+      "checks": [
+        "INT.switch.setup",
+        "INT.switch.held",
+        "INT.switch.peer",
+        "INT.switch.released",
+        "INT.switch.return",
+        "INT.switch.draft",
+        "FE3.account.scope"
+      ],
+      "engine": "chromium",
+      "exit": 0,
+      "log": "9190f01edc5c7ea45c5e82e95ef29082b6589a8dbd7edef7819264bd04875164",
+      "native": [
+        {
+          "checks": 4,
+          "first": [
+            "turn/start",
+            "turn/steer"
+          ],
+          "second": []
+        }
+      ],
+      "passed": true,
+      "view": "desktop"
+    },
+    {
+      "assets": true,
+      "browser": "158.0.8127.18",
+      "case": "steer-after",
+      "checks": [
+        "INT.switch.setup",
+        "INT.switch.held",
+        "INT.switch.peer",
+        "INT.switch.released",
+        "INT.switch.return",
+        "INT.switch.draft",
+        "FE3.account.scope"
+      ],
+      "engine": "chromium",
+      "exit": 0,
+      "log": "ec2dc9db9fc3ec7172f874e7a36a523ea325b4ad91cdae79deb865fbfef5feb4",
+      "native": [
+        {
+          "checks": 4,
+          "first": [
+            "turn/start",
+            "turn/steer"
+          ],
+          "second": []
+        }
+      ],
+      "passed": true,
+      "view": "touch"
+    },
+    {
+      "assets": true,
+      "browser": "27.2",
+      "case": "steer-after",
+      "checks": [
+        "INT.switch.setup",
+        "INT.switch.held",
+        "INT.switch.peer",
+        "INT.switch.released",
+        "INT.switch.return",
+        "INT.switch.draft",
+        "FE3.account.scope"
+      ],
+      "engine": "webkit",
+      "exit": 0,
+      "log": "83875b19d71fc12a78f376fa43cd8d8edb03d47b2867981242c7f3edeb5eb0ba",
+      "native": [
+        {
+          "checks": 4,
+          "first": [
+            "turn/start",
+            "turn/steer"
+          ],
+          "second": []
+        }
+      ],
+      "passed": true,
+      "view": "desktop"
+    },
+    {
+      "assets": true,
+      "browser": "27.2",
+      "case": "steer-after",
+      "checks": [
+        "INT.switch.setup",
+        "INT.switch.held",
+        "INT.switch.peer",
+        "INT.switch.released",
+        "INT.switch.return",
+        "INT.switch.draft",
+        "FE3.account.scope"
+      ],
+      "engine": "webkit",
+      "exit": 0,
+      "log": "30893ec2e50d06a8b14593cb0cba7cff15ce2748bf6a63b2bcc4a0a582b02e8b",
+      "native": [
+        {
+          "checks": 4,
+          "first": [
+            "turn/start",
+            "turn/steer"
+          ],
+          "second": []
+        }
+      ],
+      "passed": true,
+      "view": "touch"
+    },
+    {
+      "assets": true,
+      "browser": "159.0",
+      "case": "steer-after",
+      "checks": [
+        "INT.switch.setup",
+        "INT.switch.held",
+        "INT.switch.peer",
+        "INT.switch.released",
+        "INT.switch.return",
+        "INT.switch.draft",
+        "FE3.account.scope"
+      ],
+      "engine": "firefox",
+      "exit": 0,
+      "log": "38bcb1ea07fb2ace5bc8b11b5afd0a09be22e6791fbe6f300ab985c56b5879cf",
+      "native": [
+        {
+          "checks": 4,
+          "first": [
+            "turn/start",
+            "turn/steer"
+          ],
+          "second": []
+        }
+      ],
+      "passed": true,
+      "view": "desktop"
+    },
+    {
+      "assets": true,
+      "browser": "159.0",
+      "case": "steer-after",
+      "checks": [
+        "INT.switch.setup",
+        "INT.switch.held",
+        "INT.switch.peer",
+        "INT.switch.released",
+        "INT.switch.return",
+        "INT.switch.draft",
+        "FE3.account.scope"
+      ],
+      "engine": "firefox",
+      "exit": 0,
+      "log": "db0811ca1c2dd89c63e3e4f3bdf0fb77e6961c75fe5e9c7683394e43070372e9",
+      "native": [
+        {
+          "checks": 4,
+          "first": [
+            "turn/start",
+            "turn/steer"
+          ],
+          "second": []
+        }
+      ],
+      "passed": true,
+      "view": "touch"
+    },
+    {
+      "assets": true,
+      "browser": "158.0.8127.18",
+      "case": "interrupt-before",
+      "checks": [
+        "INT.switch.setup",
+        "INT.switch.held",
+        "INT.switch.peer",
+        "INT.switch.released",
+        "INT.switch.return",
+        "INT.switch.draft",
+        "FE3.account.scope"
+      ],
+      "engine": "chromium",
+      "exit": 0,
+      "log": "caaaad970c52c65af5608ca23411c7883be2d385f39d1603c8827afe4104bbcc",
+      "native": [
+        {
+          "checks": 4,
+          "first": [
+            "turn/start"
+          ],
+          "second": []
+        }
+      ],
+      "passed": true,
+      "view": "desktop"
+    },
+    {
+      "assets": true,
+      "browser": "158.0.8127.18",
+      "case": "interrupt-before",
+      "checks": [
+        "INT.switch.setup",
+        "INT.switch.held",
+        "INT.switch.peer",
+        "INT.switch.released",
+        "INT.switch.return",
+        "INT.switch.draft",
+        "FE3.account.scope"
+      ],
+      "engine": "chromium",
+      "exit": 0,
+      "log": "0e0dc0802f8a740b460b663e81008e0ef95db56482662aeb3aefc31d96427cbd",
+      "native": [
+        {
+          "checks": 4,
+          "first": [
+            "turn/start"
+          ],
+          "second": []
+        }
+      ],
+      "passed": true,
+      "view": "touch"
+    },
+    {
+      "assets": true,
+      "browser": "27.2",
+      "case": "interrupt-before",
+      "checks": [
+        "INT.switch.setup",
+        "INT.switch.held",
+        "INT.switch.peer",
+        "INT.switch.released",
+        "INT.switch.return",
+        "INT.switch.draft",
+        "FE3.account.scope"
+      ],
+      "engine": "webkit",
+      "exit": 0,
+      "log": "a6aa9ab3cb62afe3a0e45041b6fe3c4334add2905a5ffbfa37d05e1a8fc80c4c",
+      "native": [
+        {
+          "checks": 4,
+          "first": [
+            "turn/start"
+          ],
+          "second": []
+        }
+      ],
+      "passed": true,
+      "view": "desktop"
+    },
+    {
+      "assets": true,
+      "browser": "27.2",
+      "case": "interrupt-before",
+      "checks": [
+        "INT.switch.setup",
+        "INT.switch.held",
+        "INT.switch.peer",
+        "INT.switch.released",
+        "INT.switch.return",
+        "INT.switch.draft",
+        "FE3.account.scope"
+      ],
+      "engine": "webkit",
+      "exit": 0,
+      "log": "5aee5f205b1941fa2703c1a9d8d56a73bf616333e4753a31584ccc9f46284d76",
+      "native": [
+        {
+          "checks": 4,
+          "first": [
+            "turn/start"
+          ],
+          "second": []
+        }
+      ],
+      "passed": true,
+      "view": "touch"
+    },
+    {
+      "assets": true,
+      "browser": "159.0",
+      "case": "interrupt-before",
+      "checks": [
+        "INT.switch.setup",
+        "INT.switch.held",
+        "INT.switch.peer",
+        "INT.switch.released",
+        "INT.switch.return",
+        "INT.switch.draft",
+        "FE3.account.scope"
+      ],
+      "engine": "firefox",
+      "exit": 0,
+      "log": "2cab07569d60614f13257ad38b501e3a5b6834ffb6c145a66ce594a5b4b72f6d",
+      "native": [
+        {
+          "checks": 4,
+          "first": [
+            "turn/start"
+          ],
+          "second": []
+        }
+      ],
+      "passed": true,
+      "view": "desktop"
+    },
+    {
+      "assets": true,
+      "browser": "159.0",
+      "case": "interrupt-before",
+      "checks": [
+        "INT.switch.setup",
+        "INT.switch.held",
+        "INT.switch.peer",
+        "INT.switch.released",
+        "INT.switch.return",
+        "INT.switch.draft",
+        "FE3.account.scope"
+      ],
+      "engine": "firefox",
+      "exit": 0,
+      "log": "0ae408d26373afaa3aee5a4f9eab7d9a260c750817a4d45b53fb34f6b69bb6d0",
+      "native": [
+        {
+          "checks": 4,
+          "first": [
+            "turn/start"
+          ],
+          "second": []
+        }
+      ],
+      "passed": true,
+      "view": "touch"
+    },
+    {
+      "assets": true,
+      "browser": "158.0.8127.18",
+      "case": "interrupt-after",
+      "checks": [
+        "INT.switch.setup",
+        "INT.switch.held",
+        "INT.switch.peer",
+        "INT.switch.released",
+        "INT.switch.return",
+        "INT.switch.draft",
+        "FE3.account.scope"
+      ],
+      "engine": "chromium",
+      "exit": 0,
+      "log": "7fc73d271369fc73eacde12f8745938f4f98d05106937cb3c371742c9f54dbf0",
+      "native": [
+        {
+          "checks": 4,
+          "first": [
+            "turn/start",
+            "turn/interrupt"
+          ],
+          "second": []
+        }
+      ],
+      "passed": true,
+      "view": "desktop"
+    },
+    {
+      "assets": true,
+      "browser": "158.0.8127.18",
+      "case": "interrupt-after",
+      "checks": [
+        "INT.switch.setup",
+        "INT.switch.held",
+        "INT.switch.peer",
+        "INT.switch.released",
+        "INT.switch.return",
+        "INT.switch.draft",
+        "FE3.account.scope"
+      ],
+      "engine": "chromium",
+      "exit": 0,
+      "log": "ab18dc418c28fb9f1bfc7f3a119927264f03e18556e335e2fa49c3ff596b5c90",
+      "native": [
+        {
+          "checks": 4,
+          "first": [
+            "turn/start",
+            "turn/interrupt"
+          ],
+          "second": []
+        }
+      ],
+      "passed": true,
+      "view": "touch"
+    },
+    {
+      "assets": true,
+      "browser": "27.2",
+      "case": "interrupt-after",
+      "checks": [
+        "INT.switch.setup",
+        "INT.switch.held",
+        "INT.switch.peer",
+        "INT.switch.released",
+        "INT.switch.return",
+        "INT.switch.draft",
+        "FE3.account.scope"
+      ],
+      "engine": "webkit",
+      "exit": 0,
+      "log": "a58769e188abb9eefb66700e857df2cd9d7e2f31ce1bea6350edf6fc809d4b69",
+      "native": [
+        {
+          "checks": 4,
+          "first": [
+            "turn/start",
+            "turn/interrupt"
+          ],
+          "second": []
+        }
+      ],
+      "passed": true,
+      "view": "desktop"
+    },
+    {
+      "assets": true,
+      "browser": "27.2",
+      "case": "interrupt-after",
+      "checks": [
+        "INT.switch.setup",
+        "INT.switch.held",
+        "INT.switch.peer",
+        "INT.switch.released",
+        "INT.switch.return",
+        "INT.switch.draft",
+        "FE3.account.scope"
+      ],
+      "engine": "webkit",
+      "exit": 0,
+      "log": "40c8f4d501404d010b1fa88b30b88d040ef8fc33706cf2911bebdd1399c70bc8",
+      "native": [
+        {
+          "checks": 4,
+          "first": [
+            "turn/start",
+            "turn/interrupt"
+          ],
+          "second": []
+        }
+      ],
+      "passed": true,
+      "view": "touch"
+    },
+    {
+      "assets": true,
+      "browser": "159.0",
+      "case": "interrupt-after",
+      "checks": [
+        "INT.switch.setup",
+        "INT.switch.held",
+        "INT.switch.peer",
+        "INT.switch.released",
+        "INT.switch.return",
+        "INT.switch.draft",
+        "FE3.account.scope"
+      ],
+      "engine": "firefox",
+      "exit": 0,
+      "log": "9c6756b565a8fa070c8101edae76a6bd3d205f7f34514acfc09230e027793f2c",
+      "native": [
+        {
+          "checks": 4,
+          "first": [
+            "turn/start",
+            "turn/interrupt"
+          ],
+          "second": []
+        }
+      ],
+      "passed": true,
+      "view": "desktop"
+    },
+    {
+      "assets": true,
+      "browser": "159.0",
+      "case": "interrupt-after",
+      "checks": [
+        "INT.switch.setup",
+        "INT.switch.held",
+        "INT.switch.peer",
+        "INT.switch.released",
+        "INT.switch.return",
+        "INT.switch.draft",
+        "FE3.account.scope"
+      ],
+      "engine": "firefox",
+      "exit": 0,
+      "log": "65b5a78e6c3aa94336dffd5df3d44e94eb166a9c22d3f137462a8fb734605d29",
+      "native": [
+        {
+          "checks": 4,
+          "first": [
+            "turn/start",
+            "turn/interrupt"
+          ],
+          "second": []
+        }
+      ],
+      "passed": true,
+      "view": "touch"
+    }
+  ],
+  "run": "20261231T050632Z-d8898897496f450b983cf728c606c8ad",
+  "served": {
+    "compressedFiles": {
+      "br": 84,
+      "gzip": 84
+    },
+    "compressedSha256": "7cb2c6daed112d73b647cda6f7a10ab938c9e248f6dac7ffa608bba1bbcc8f97",
+    "manifestSha256": "7da4d344260dbc7568691806b3e0c71b4c732c1c2a09182cfb43bf83c432a305",
+    "publicFiles": 115
+  },
+  "service": "16fe40be38fa99933b594b28f81c78b4ee85e7c20e6257868281dbea10596c7d",
+  "source": "rust-binary",
+  "suite": "delivery_switch",
+  "tools": {
+    "a_browser": "b1b7f9c1003e488763919634a47165461b3458e58e52213b2c6a269b266c0b05",
+    "baseline_profiles": "7adf4755c55706f7bfe699590dbf3b7539b2b18a89dd2663530bb71ec7433215",
+    "delivery_switch": "999a182890260d112d9bfae08fa031f9840738b4cf8e7ad57e23642fdd12ca1b",
+    "paired": "967eb7b86073328301f3bdb4101f3b7864374176bb88db7a77ac92252b094b21",
+    "rollup": "ac9c115035cb64a30059086e2ad86740a3cdf3f51e1d587d5516105cad8eb575",
+    "transition_fixture": "901d564bb7d1e6029ef4bbfe54ca7b67bfaa9a6f2dbaf5b7583b94c9d19c616e",
+    "transition_review": "17075fbd8fda6b1c170f642c1d16298cd31c88fdfe6cdb976cecce1959bb27d2",
+    "web_lab": "91d6c06280442dbf0e9a5dee1adaa2f03663eb402dacc13f26547cb2214646f9"
+  },
+  "web": "ccc705bbe6a6673cee0a2f657d67ba9acf8d2d4ecc528f91a40351d9d024cd18"
+}

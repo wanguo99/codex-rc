@@ -1,0 +1,105 @@
+编号	优先级	归属（继承）	原记录	历史判定	024 观察范围	024 证据（相对验收目录）	核销	后续核对依据
+INT-001	P1	main	recheck.tsv#2	首败待定位	首份晚到、同轮追加、重新生成和实等 60 秒符合，旧文案对照失败，保留倒置结束补验	waiting.md|business/paired.jsonl	保留开放	复现同轮追加，核对绑定、上报号、60 秒只读重查与真实结束，不得重发
+INT-002	P1	main	recheck.tsv#3	专项通过待完整回归	同键合并和新修订，双端乱序全路径待验	business/paired.jsonl	保留开放	分别倒置索引、详情、事件顺序，核对新修订显示、可操作、手动关闭与作答数
+INT-003	P2	main|feature/rust-rc-frontend	recheck.tsv#4	首败待定位	续页和重试见 pages.md 的 INT-077，完整慢响应矩阵待验	business/paired.jsonl	保留开放	确定超时文案，分别验证晚到页、503、同游标重试成功与提示清理
+INT-004	P1	main	recheck.tsv#5	专项通过待完整回归	未接入预览场景，切换绑定和误发反例待验	business/paired.jsonl	保留开放	分查入口、原文与重发，同范围恢复后再核验，保留无误发检查
+INT-005	P1	main	recheck.tsv#6	专项通过待完整回归	同号与异号回执场景，重放范围见业务流水	business/paired.jsonl	保留开放	分别延迟两个目标，核对操作号、自动读取顺序、手动核对和无重复发送
+INT-006	P0	main	recheck.tsv#7	已复验关闭（017）	A 额外 H042，B 原流程 6/6。历史关闭保留，A 读次数需复核	priority/paired.jsonl	保留历史关闭	main 核对打开面板前 H042，联调保留两端首读及两次明确写入次数
+INT-007	P2	feature/rust-rc-frontend|feature/rust-rc-integration	recheck.tsv#8	专项待回归	未以同号完整输入重验，继承原结论	—	保留开放	上游按版本限定读取范围，保留禁止写入和额外操作，重放旧检查及当前检查
+INT-008	P1	feature/rust-rc-frontend|feature/rust-rc-integration	recheck.tsv#9	仍缺首败归因	两组各两视口通过收件和暂存时移除、草稿及进度检查，保留历史首败	business/paired.jsonl	保留开放	保留时限，逐项核对移除、草稿和进度，复查上传后状态与写入
+INT-009	P1	feature/rust-rc-frontend|feature/rust-rc-integration	recheck.tsv#10	仍缺首败归因	修订队列、题目送达和双端竞争与原更题时序分开	business/paired.jsonl	保留开放	保持时限，分别核对新题修订、旧队列撤销、提示及无重复作答
+INT-010	P2	feature/rust-rc-frontend	recheck.tsv#11	用例已修订	未以同号完整输入重验，继承原结论	—	保留开放	按请求对应响应，保留在途旧请求与原 404，检查隐藏与可恢复性
+INT-011	P2	main|feature/rust-rc-integration	recheck.tsv#12	首败待定位	未以同号完整输入重验，继承原结论	—	保留开放	原限时完整工程和单独 attachments 对照，分查选择器、控件可见性与移除
+INT-012	P2	feature/rust-rc-frontend|feature/rust-rc-integration	recheck.tsv#13	仍缺首败归因	未以同号完整输入重验，继承原结论	—	保留开放	保留原时限与空格输入，逐项记录输入长度、等待时长、行及游标
+INT-013	P1	feature/rust-rc-backend	recheck.tsv#14	已复验关闭（017）	未以同号完整输入重验，继承原结论	—	保留历史关闭	按原关闭条件守护
+INT-014	P2	main|feature/rust-rc-integration	recheck.tsv#15	仍缺首败归因	未以同号完整输入重验，继承原结论	—	保留开放	维持时限，分离空闲连接、在途写与预热清理，核对退出、单次写入及资源竞争
+INT-015	P2	feature/rust-rc-backend	recheck.tsv#16	工程流程阻塞	多来源目录未通过正式封装预检	engineering.md	保留开放	后端原脚本按新基线核对分源证明、元素范围、资源定位与 TLS 全响应，保留原断言
+INT-016	P1	feature/rust-rc-backend|main	recheck.tsv#17	专项通过待完整回归	未以同号完整输入重验，继承原结论	—	保留开放	确认升级约定，复验默认恢复、撤权、主动断开、身份及凭据变更，保留回退
+INT-017	P2	main|feature/rust-rc-integration	recheck.tsv#18	仍缺首败归因	官方 test 的阶段和退出码见工程记录	engineering.md	保留开放	固定原时限对照单模块和同批全套，逐号核对执行、跳过及调度时序
+INT-018	P1	feature/rust-rc-backend|feature/rust-rc-integration	recheck.tsv#19	外部审计阻塞	同源审计及 C/D 独立签发待补	engineering.md	保留开放	补齐对应提交与锁文件的可信回执和独立摘要，在新目录重跑 C/D 全流程
+INT-019	P2	main	recheck.tsv#20	证据不足	未以同号完整输入重验，继承原结论	—	保留开放	逐项确认触发器折叠或替换时的焦点去向，复查键盘、触摸和可操作性
+INT-020	P2	main	recheck.tsv#21	专项通过待完整回归	未以同号完整输入重验，继承原结论	—	保留开放	分开测试保存后按钮获焦和面板外 Esc，保留真实缩放条件
+INT-021	P2	feature/rust-rc-frontend	recheck.tsv#22	专项待回归	未以同号完整输入重验，继承原结论	—	保留开放	按服务版本限定旧断言，核读新修订与界面，另保留真实失败注入
+INT-022	P2	feature/rust-rc-frontend|feature/rust-rc-integration	recheck.tsv#23	仍缺首败归因	未以同号完整输入重验，继承原结论	—	保留开放	保留原时限，对照点击前后请求、重连代次、草稿与无自动发送
+INT-023	P2	feature/rust-rc-frontend	recheck.tsv#24	专项待回归	未以同号完整输入重验，继承原结论	—	保留开放	分别验证只改设置和确认卸载，核对读取顺序、同标识重试、无目标修改和无自动新轮次
+INT-024	P1	feature/rust-rc-backend	recheck.tsv#25	已复验关闭（017）	未以同号完整输入重验，继承原结论	—	保留历史关闭	按原关闭条件守护
+INT-025	P1	feature/rust-rc-backend	recheck.tsv#26	已复验关闭（017）	未以同号完整输入重验，继承原结论	—	保留历史关闭	按原关闭条件守护
+INT-026	P2	feature/rust-rc-backend|feature/rust-rc-integration	recheck.tsv#27	仍缺首败归因	未以同号完整输入重验，继承原结论	—	保留开放	固定替换步骤和时限，分记 socketerror、close、桥接及页面后果
+INT-027	P2	feature/rust-rc-integration|feature/rust-rc-backend	recheck.tsv#28	用例已修订	未以同号完整输入重验，继承原结论	—	保留开放	先检查事件数据，原样保留确认与输入断言，实机粘贴单验
+INT-028	P2	main|feature/rust-rc-frontend	recheck.tsv#29	仍有差异	未以同号完整输入重验，继承原结论	—	保留开放	确认采用的提示策略，分查读取失败、真实操作失败和手动刷新
+INT-029	P2	main|feature/rust-rc-integration	recheck.tsv#30	仍缺首败归因	未以同号完整输入重验，继承原结论	—	保留开放	保留页面错误断言，分查布局更新、预览切换、选择器和原生次数
+INT-030	P2	feature/rust-rc-frontend|main|feature/rust-rc-integration	recheck.tsv#31	专项通过待完整回归	未以同号完整输入重验，继承原结论	—	保留开放	按页面版本匹配完整文案，分别核对恢复、再次提交许可、表单值和写入数
+INT-031	P2	main	recheck.tsv#32	专项通过待完整回归	未以同号完整输入重验，继承原结论	—	保留开放	明确缺字段语义，分别验证缺字段、合法匿名、429、手动重读、联网及刷新
+INT-032	P2	feature/rust-rc-frontend|feature/rust-rc-integration	recheck.tsv#33	首败待定位	未以同号完整输入重验，继承原结论	—	保留开放	保留延迟和时限，追踪控件实例、批次锁、提交次数及最终归档结果
+INT-033	P2	feature/rust-rc-frontend|feature/rust-rc-backend|feature/rust-rc-integration	recheck.tsv#34	首败待定位	未以同号完整输入重验，继承原结论	—	保留开放	分项断言最终复核、输入、按钮和警告，拒绝前只提交一次且原生创建 0 次
+INT-034	P1	main	recheck.tsv#35	专项通过待完整回归	开始、追加、切换和模拟乱序已有证据，旧等待脚本未到澄清断言	waiting.md|business/paired.jsonl	保留开放	倒置结束和回执次序，另验追加及绑定切换，核对状态、输入版本、草稿和原生次数
+INT-035	P2	main|feature/rust-rc-frontend	recheck.tsv#36	专项通过待完整回归	未以同号完整输入重验，继承原结论	—	保留开放	对照立即和显示后刷新，分别记录前后文档请求及许可结果，核对单次消息与原生写入
+INT-036	P2	main|feature/rust-rc-backend	recheck.tsv#37	仍有差异	未以同号完整输入重验，继承原结论	—	保留开放	确认空字符串口径，复验两入口、缺失和隐藏项、循环游标及可写选项
+INT-037	P1	feature/rust-rc-backend|main	recheck.tsv#38	仍有差异	临时身份排序见触摸回放，真实原生账号换号待验	business/paired.jsonl	保留开放	区分首次确认和已有身份切换，复验提示、重连、偏好可写范围与临时顺序隔离
+INT-038	P2	feature/rust-rc-integration|feature/rust-rc-frontend|feature/rust-rc-backend	recheck.tsv#39	证据不足	未以同号完整输入重验，继承原结论	—	保留开放	保留原时限，分别记录迟到响应交付、页面接收和实际内容断言
+INT-039	P2	main|feature/rust-rc-integration	recheck.tsv#40	用例已修订	未以同号完整输入重验，继承原结论	—	保留开放	保留旧坐标回放，核验实际触摸滚动，按最终请求配对并查落库顺序、修订及旧答复迟到
+INT-040	P2	feature/rust-rc-backend|feature/rust-rc-frontend|main	recheck.tsv#41	首败待定位	未以同号完整输入重验，继承原结论	—	保留开放	分别复验漏排名和重复排名，核对通知、合并读取、两目标请求及保存值，保留一次提交限制
+INT-041	P2	feature/rust-rc-integration	recheck.tsv#42	用例已修订	未以同号完整输入重验，继承原结论	—	保留开放	按 H086 实际能力选取断言，保留首轮报告检查并核对 H096、原生启动及实际文件
+INT-042	P2	main|feature/rust-rc-backend	recheck.tsv#43	仍有差异	损坏、跨设备读、重启及合法状态对照，缺成员全量另验	receipts.json	保留开放	分别验证合法、损坏、缺失及恢复后的读取，覆盖 A/B 单文件、提示和人工处理，无重复归档
+INT-043	P2	feature/rust-rc-frontend	recheck.tsv#44	用例已修订	未以同号完整输入重验，继承原结论	—	保留开放	按原条件保留首败，空闲计数后接入第三设备，查同代次、六次异常和退避间隔
+INT-044	P1	feature/rust-rc-frontend|main	recheck.tsv#45	专项通过待完整回归	两组各五场通过，撤权、预览、详情及仅失去开工资格分开，触摸模拟	business/paired.jsonl	保留开放	复验相同管理范围恢复、换号与同名会话，核对可见内容归属、两种创建禁用及无额外写入
+INT-045	P2	feature/rust-rc-integration|feature/rust-rc-frontend	recheck.tsv#46	用例已修订	未以同号完整输入重验，继承原结论	—	保留开放	保留原时限并配对同一请求及最新控制读取，确认取消后状态，完成两个替换输入与原生核对
+INT-046	P2	feature/rust-rc-integration	recheck.tsv#47	用例已修订	未以同号完整输入重验，继承原结论	—	保留开放	保留退出原因与响应次序，按请求核对在线和管理条件，再验双端、撤下、写入及原生次数
+INT-047	P1	main	recheck.tsv#48	专项通过待完整回归	关闭及再次送达，原生迟到和全组合待验	business/paired.jsonl	保留开放	保留 Python 与 Rust 原输入及双设备，核实新版本、关闭可用、无重复派发和最终原生次数
+INT-048	P0	main	recheck.tsv#49	已复验关闭（017）	A/B Chromium 桌面和触摸目录两序各 4/4	priority/paired.jsonl	保留历史关闭	按原关闭条件守护
+INT-049	P2	feature/rust-rc-integration|feature/rust-rc-frontend	recheck.tsv#50	仍缺首败归因	自然序各 4/4，02af3be0 双序首场工具异常，3f99ad9d 各 8/8	seen.md	保留开放	保留 5 秒窗口，复验成功、新消息、移除、冲突四种时序，逐次核对双层调用、可见性、回执交付前后 H074、两目标修订及刷新后未读
+INT-050	P2	feature/rust-rc-frontend|feature/rust-rc-integration	recheck.tsv#51	专项待回归	未以同号完整输入重验，继承原结论	—	保留开放	保留两端交付次序与原断言，复验第一端成功和第二端冲突重读后的主动保存，逐项记录列表、编辑框、请求顺序与修订，再核对三核双视口
+INT-051	P2	main|feature/rust-rc-integration	recheck.tsv#52	仍缺首败归因	相邻旁证。单文件同库切回保持修订 2，冷副本恢复修订 1。原 WebKit 触摸双端末尾判定未重验	binary-switch.md|switch.jsonl	保留开放	用新合成副本复验 A 的 WebKit 触摸，保留两端末尾判定，分别采集页面错误类别和拦截计数，核对重放、原生答复及 B 同输入对照
+INT-052	P2	main|feature/rust-rc-integration	recheck.tsv#53	专项通过待完整回归	未以同号完整输入重验，继承原结论	—	保留开放	保留 retry、switch 和 late-error、late-success，核对警报、按钮、原文和切换清退
+INT-053	P2	feature/rust-rc-integration|feature/rust-rc-backend|feature/rust-rc-frontend	recheck.tsv#54	证据不足	未以同号完整输入重验，继承原结论	—	保留开放	同候选保留原手势及稳定起点的分项对照，核对真实触点、返回位置、修订与写入
+INT-054	P0	main|feature/rust-rc-frontend	recheck.tsv#55	已复验关闭（017）	两组可见变化与迟到变化均符合，旧全套未复跑	upload.md	保留历史关闭	按原关闭条件守护
+INT-055	P0	main|feature/rust-rc-backend|feature/rust-rc-frontend	recheck.tsv#56	已复验关闭（017）	两组 201 与 201/409 回执符合，未覆盖完整丢回执矩阵	upload.md	保留历史关闭	按原关闭条件守护
+INT-056	P2	feature/rust-rc-frontend|feature/rust-rc-integration	recheck.tsv#57	用例已修订	未以同号完整输入重验，继承原结论	—	保留开放	新判据进入完整候选，覆盖额外刷新、逐件检查缺失及真实错写负例
+INT-057	P2	main|feature/rust-rc-integration	recheck.tsv#58	仍缺首败归因	B 工程入口已执行，历史退出时中断仍保留	engineering.md	保留开放	保留并发登录、两种响应顺序、终端和退出流程，复核服务停止及原生后置
+INT-058	P2	feature/rust-rc-integration|feature/rust-rc-backend|feature/rust-rc-frontend|main	recheck.tsv#59	证据不足	未以同号完整输入重验，继承原结论	—	保留开放	逐键保留请求类别和触发来源，区分独立读取，复核边界与有效换位读回
+INT-059	P2	main|feature/rust-rc-integration	recheck.tsv#60	专项通过待完整回归	未以同号完整输入重验，继承原结论	—	保留开放	不调整五帧与四像素阈值，保留原件、回到最新前负例和多视口
+INT-060	P2	feature/rust-rc-frontend|main	recheck.tsv#61	仍有差异	原 10 秒 A 2/6、B 4/6。A 触摸第三次派发 29,960 ms，另有读槽等待 40 ms 的源码反例，首场原因未证。B 双截断符合，导航失败保留	quota-policy.md	保留开放	main 校准首发起点，联调及两版按原 10 秒、WSS 代次、WebKit steady 和断线分场复测
+INT-061	P2	feature/rust-rc-frontend|main|feature/rust-rc-integration	recheck.tsv#62	用例已修订	未以同号完整输入重验，继承原结论	—	保留开放	核对同号目标、暂隐与恢复、菜单自动和手动关闭、通道清退、后置与退出码
+INT-062	P2	feature/rust-rc-frontend|feature/rust-rc-integration	recheck.tsv#63	专项通过待完整回归	未以同号完整输入重验，继承原结论	—	保留开放	绑定撤权后请求或明确新状态，核对早到和迟到旧响应、关闭和零写入
+INT-063	P2	feature/rust-rc-frontend|feature/rust-rc-integration	recheck.tsv#64	专项通过待完整回归	未以同号完整输入重验，继承原结论	—	保留开放	后续候选保留两个错误位置，验证旧读取失败、回执正确及版本不匹配、重发的负例
+INT-064	P2	feature/rust-rc-frontend|feature/rust-rc-integration	recheck.tsv#65	证据不足	已读仅为相邻场景，不能定位原排序缺报	seen.md	保留开放	补齐最后一次拖动、回执、写入和回读的因果记录，单独定位缺失报告
+INT-065	P2	feature/rust-rc-frontend	recheck.tsv#66	专项通过待完整回归	未以同号完整输入重验，继承原结论	—	保留开放	后续候选两组需保留未知、暂隐、独立草稿、真正拒绝和同号目标切换，核验原生次数
+INT-066	P2	feature/rust-rc-frontend|feature/rust-rc-integration	recheck.tsv#67	用例已修订	未以同号完整输入重验，继承原结论	—	保留开放	同时保留偏好事件与文档、媒体和元数据读数，在系统先变与菜单先选两种顺序下复核深浅、重载及历史恢复
+INT-067	P2	feature/rust-rc-frontend|feature/rust-rc-integration	recheck.tsv#68	用例已修订	未以同号完整输入重验，继承原结论	—	保留开放	分开触发 H086 和 H101 的 401，保留响应时序、首件实际发送计数和第二件不发送、文件数及原生调用
+INT-068	P2	待定位	018-new.tsv#2	仍缺首败归因	未以同号完整输入重验，继承原结论	—	保留开放	同输入串联前序并采集首异常与退出原因
+INT-069	P1	main|feature/rust-rc-frontend	018-new.tsv#3	已决策待整改	两包分类正确。503 快捷原输入 A 0/6，手动核验 6/6，B 6/6。真实错会话及双端迟到联动待验	services.md|pages.md	保留开放	main 核对快捷 0/4 未第三读与浮窗 0/2 连续 503、status 和 alert 的差异。两版复核迟到与恢复
+INT-070	P1	main	018-new.tsv#4	已决策待整改	两包设备及授权失效 403，页面 403 停队。断流差异见 INT-086，联动与重选另验	services.md|pages.md	保留开放	联调直连对照首块撤权及无头断流。两版核对未确认提示、停队和手动重选
+INT-071	P1	main	018-new.tsv#5	仍有差异	A/B 三种身份交错旧计数均隐藏，C/D 待新批	receipts.json	保留开放	三种初态交错读取，确认旧证明失效时不显示旧计数，另查账号隔离
+INT-072	P2	待定位	018-new.tsv#6	仍缺首败归因	两包各 16 次正常和 2 组控制。旧首败缺证	assets.json	保留开放	保留首个资源路径分类、CDP 请求编号及错误码，旧档无法唯一归因
+INT-073	P2	待定位	018-new.tsv#7	仍缺首败归因	各 22 项及首触关闭通过，旧触点与焦点不明	pages.md	保留开放	原序列留存活动控件及关闭事件、回执和焦点
+INT-074	P2	feature/rust-rc-integration|待定位	018-new.tsv#8	证据不足	未以同号完整输入重验，继承原结论	—	保留开放	固定登录准备和连接代次，离线旧请求不得满足新订阅断言
+INT-075	P2	feature/rust-rc-frontend	018-new.tsv#9	专项待回归	短屏 A 0/6、B 6/6，新增交 main 核对轨道为零，前端守护最大未读和边缘操作	pages.md	保留开放	连同边缘命中和短窗最大未读数在同一候选复验
+INT-076	P2	main	018-new.tsv#10	用例待修订	未以同号完整输入重验，继承原结论	—	保留开放	主线测试修订后保持原断言并用旧包反证
+INT-077	P2	main	018-new.tsv#11	仍有差异	A/B 同游标均三次，未新增下一页，C 待验	pages.md	保留开放	主线核对焦点、滚动锚点和列表续读，分查 C 与 A。保留主动滚动和原生游标反例
+INT-078	P2	feature/rust-rc-backend|feature/rust-rc-integration	018-new.tsv#12	仍缺首败归因	未以同号完整输入重验，继承原结论	—	保留开放	后端测试所有者同时收窄 H086、H101，复核完整脚本和并发输入，首败当次请求未记录
+INT-079	P2	feature/rust-rc-frontend	018-new.tsv#13	专项待回归	长答复 A 0/18、B 18/18，新增交 main 核对原版矮窗高度与命中，前端守护	pages.md	保留开放	实机与正式候选复核最大计数及触点
+INT-080	观察	feature/rust-rc-frontend	018-new.tsv#14	保护性重读已观察	未以同号完整输入重验，继承原结论	—	观察	分开其他内核与其他代次，不把主动取消计接口失败
+INT-081	P1	main	018-new.tsv#15	仍有差异	A 404 撤下通过，旧目录迟到 403/404 仍复现原行。不能推断正文重现	pages.md	保留开放	main 隔离拒绝前已启动的目录，联调核对行数由 0 回到 1，另核正文与操作
+INT-082	P2	feature/rust-rc-integration	018-new.tsv#16	用例已修订	未以同号完整输入重验，继承原结论	—	保留开放	持续复验首条、自动恢复与原始 005 输入，未换掉历史工具
+INT-083	P2	feature/rust-rc-integration	018-new.tsv#17	用例已修订	未以同号完整输入重验，继承原结论	—	保留开放	按内核重放并保留重复请求身份、业务回执及原生计数
+INT-084	P2	feature/rust-rc-integration	018-new.tsv#18	用例已修订	未以同号完整输入重验，继承原结论	—	保留开放	正式长稳仍须以干净源码和产物重新取证
+INT-085	P2	feature/rust-rc-integration	018-new.tsv#19	用例已修订	未以同号完整输入重验，继承原结论	—	保留开放	完整回归保留无操作文件、缺阶段、重复标记和非零退出的反例
+INT-086	观察	待定位	018-new.tsv#20	经受控入口复现，直连待验	B 受控入口 Chromium 和 Firefox 重送，WebKit 未见。均无重复落盘，直连未验	transport.md	观察	联调记录直连 XHR、连接、服务到达和落盘，主线与前端复核结果不确定的提示
+INT-087	P2	feature/rust-rc-integration	018-new.tsv#21	用例已修订	未以同号完整输入重验，继承原结论	—	保留开放	保留两种失败反例和长路径、独占、清理自测，正式候选同条件回归
+INT-088	P2	feature/rust-rc-frontend|feature/rust-rc-integration	018-new.tsv#22	用例已修订	未以同号完整输入重验，继承原结论	—	保留开放	保留原次未处理拒绝和 INT-082 的首读约束，用同源正式候选复验
+INT-089	P2	main	018-new.tsv#23	仍有差异	两包非法状态重启后保持，H053/H054 拒绝，缺完整并发	receipts.json	保留开放	主线修正在线恢复。各组核验 H053、H054、重启、并发及合法未知回执
+INT-090	P2	main	018-new.tsv#24	仍有差异	拒绝空白和错配，授权跨设备对照通过。完整备份与缺成员待补	receipts.json	保留开放	拒绝空白标识并复验同设备、其他已授权设备、空白、缺成员和完整备份
+INT-091	P1	feature/rust-rc-backend	018-new.tsv#25	专项通过待完整回归	未以同号完整输入重验，继承原结论	—	保留开放	补齐 C 及两版实际页面，复验同一所有者绑定、真机及整套回退
+INT-092	P2	feature/rust-rc-frontend|feature/rust-rc-integration	018-new.tsv#26	首败待定位	新选择专项和旧缺报分开，不能补签旧轮	business/paired.jsonl	保留开放	保留原始启动线索，需相同异常下取得拒绝顺序和首个错误，不用故障注入推定原始原因
+INT-093	P2	feature/rust-rc-frontend|feature/rust-rc-integration	018-new.tsv#27	首败待定位	未以同号完整输入重验，继承原结论	—	保留开放	保留原始启动线索，需相同异常下取得拒绝顺序和首个错误，不用故障注入推定原始原因
+INT-094	P2	feature/rust-rc-backend	018-new.tsv#28	专项通过待完整回归	未以同号完整输入重验，继承原结论	—	保留开放	两版核对服务端引导、人工重连后恢复、真实换号与隔离
+INT-095	P2	feature/rust-rc-backend|feature/rust-rc-integration	018-new.tsv#29	用例已修订	未以同号完整输入重验，继承原结论	—	保留开放	保留最早的超时和诊断条件，核对同源候选的恢复提示与限额自然到期
+INT-096	P1	feature/rust-rc-integration	018-new.tsv#30	用例已修订	未以同号完整输入重验，继承原结论	—	保留开放	新批次沿用实物与公开证据双重核对
+INT-097	P2	feature/rust-rc-integration	018-new.tsv#31	用例已修订	回执互换反例拒绝，真实目标恢复待验	pages.md	保留开放	正式重跑纳入订阅变化和真实目标恢复
+INT-098	P2	feature/rust-rc-integration	018-new.tsv#32	用例已修订	A/B 合法确认及未知回执重启后保留，D 待新批	receipts.json	保留开放	其余组合扩展同等断言，同时复核 H053
+INT-099	P2	feature/rust-rc-backend	018-new.tsv#33	仍有差异	未以同号完整输入重验，继承原结论	—	保留开放	后端统一计数，保留游标和资源约束，复验隐藏、空白、有效项及 499、500 边界，C/D 两入口独立核对
+INT-100	P1	main|feature/rust-rc-backend	018-new.tsv#34	仍有差异	A/B 热冷及双设备停用均 401，模拟页面撤下。换号后迟到旧 401 三核均无串号，双浏览器同时清退待验	services.md|pages.md|late.md	保留开放	主线及 Rust 优先复核 Web 登录，重放在途禁用和身份仍有效的对照。两版实服务联动验证清退、重复通知及迟到回包
+INT-101	P2	feature/rust-rc-integration	018-new.tsv#35	用例已修订	两种读取次数反例和计时边界见 INT-060	quota-policy.md	保留开放	修复后新候选验证不重试及恰一次重试，保留过早与时钟冲突反例
+INT-102	P1	feature/rust-rc-integration	018-new.tsv#36	用例已修订	未以同号完整输入重验，继承原结论	—	保留开放	新版说明或结构变更单独审阅，保留转义、嵌套、重复键和私有标记反例
+INT-103	P2	feature/rust-rc-integration	018-new.tsv#37	用例已修订	两组双截断含 H070 干扰和放行，保留 A 计时差异	quota-policy.md	保留开放	其他候选也需逐对象验证，禁止用早到请求替代实际核验
+INT-104	P2	feature/rust-rc-frontend	018-new.tsv#38	仍有差异	B 同修订、有无旧错误、换版及正常时钟均通过，未自动重提	quota-policy.md	专项通过待完整回归	补齐同候选完整回归并复核其他组合，保留原始首败

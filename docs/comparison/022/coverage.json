@@ -1,0 +1,126 @@
+{
+  "active": 7152,
+  "archive": "6c67ed5c6a0d498ed89a501f926b7e4cea3d731b",
+  "batch": "2b450a0e0c374e45ac153ccc2fc7f278",
+  "compound": [],
+  "features": 1442,
+  "files": {
+    "order/paired": "83bccbb26fe85d4ba45b4eeed285a577a658b03fb39af97e994de6774cdfa162",
+    "paired/paired": "7a880c38e44d49e464e63c4325b6a058ecb39587ab6b35d238a9d12059ef713c",
+    "plan/paired": "efbac31492e4350ed215ddf31ee426caf979b532bb840349f8cb585820f6076f"
+  },
+  "observations": {
+    "F": {
+      "A": {
+        "absent": 1442,
+        "gaps": {
+          "R1": 412,
+          "R2": 318,
+          "R3": 704,
+          "S3": 8
+        },
+        "indirect": 18,
+        "mixed": 0,
+        "partial": 0,
+        "stopped": 0
+      },
+      "B": {
+        "absent": 1442,
+        "gaps": {
+          "R1": 412,
+          "R2": 318,
+          "R3": 704,
+          "S3": 8
+        },
+        "indirect": 66,
+        "mixed": 0,
+        "partial": 0,
+        "stopped": 0
+      },
+      "C": {
+        "absent": 1442,
+        "gaps": {
+          "R1": 412,
+          "R2": 318,
+          "R3": 704,
+          "S3": 8
+        },
+        "indirect": 21,
+        "mixed": 0,
+        "partial": 0,
+        "stopped": 0
+      },
+      "D": {
+        "absent": 1442,
+        "gaps": {
+          "R1": 412,
+          "R2": 318,
+          "R3": 704,
+          "S3": 8
+        },
+        "indirect": 21,
+        "mixed": 0,
+        "partial": 0,
+        "stopped": 0
+      }
+    },
+    "W": {
+      "A": {
+        "absent": 7125,
+        "gaps": {
+          "R1": 1090,
+          "R2": 2643,
+          "R3": 3392
+        },
+        "mixed": 0,
+        "partial": 27,
+        "stopped": 0
+      },
+      "B": {
+        "absent": 7023,
+        "gaps": {
+          "R1": 1085,
+          "R2": 2580,
+          "R3": 3358
+        },
+        "mixed": 0,
+        "partial": 129,
+        "stopped": 0
+      },
+      "C": {
+        "absent": 7112,
+        "gaps": {
+          "R1": 1090,
+          "R2": 2643,
+          "R3": 3379
+        },
+        "mixed": 0,
+        "partial": 40,
+        "stopped": 0
+      },
+      "D": {
+        "absent": 7112,
+        "gaps": {
+          "R1": 1090,
+          "R2": 2643,
+          "R3": 3379
+        },
+        "mixed": 0,
+        "partial": 40,
+        "stopped": 0
+      }
+    }
+  },
+  "pins": {
+    "feature/rust-rc-backend": "360fdc31871a7636568d6c8374f3cca6508ae89c",
+    "feature/rust-rc-frontend": "529256d7ae5b4dce1200e725f1a1b69c1feeed3e",
+    "feature/rust-rc-integration": "c796a9abaef1379198cc52ceaad19dde43af098d",
+    "main": "100b6b2e1348b8da89b2a4f709374295dc417a88"
+  },
+  "states": {
+    "no-report": 1,
+    "not-run": 8,
+    "passed": 74,
+    "timeout": 1
+  }
+}

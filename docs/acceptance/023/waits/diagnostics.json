@@ -1,0 +1,557 @@
+{
+  "diagnostics": {
+    "B-after": [
+      {
+        "console": [],
+        "events": [],
+        "input": "B-clients-chromium-touch",
+        "kind": "exception"
+      },
+      {
+        "console": [],
+        "events": [],
+        "input": "B-selection-chromium-touch",
+        "kind": "exception"
+      }
+    ],
+    "B-before": [
+      {
+        "console": [],
+        "events": [],
+        "input": "B-clients-chromium-touch"
+      },
+      {
+        "console": [],
+        "events": [],
+        "input": "B-selection-chromium-touch"
+      }
+    ],
+    "B-normal": [
+      {
+        "console": [
+          [
+            14965,
+            1,
+            "H092",
+            149,
+            409,
+            1
+          ]
+        ],
+        "input": "B-clients-chromium-touch",
+        "login": [
+          [
+            1208,
+            1,
+            "request",
+            4,
+            "H020"
+          ],
+          [
+            1438,
+            1,
+            "response",
+            4,
+            200
+          ],
+          [
+            1444,
+            1,
+            "request",
+            5,
+            "H027"
+          ],
+          [
+            1454,
+            1,
+            "response",
+            5,
+            200
+          ],
+          [
+            1720,
+            1,
+            "request",
+            8,
+            "H045"
+          ],
+          [
+            1804,
+            1,
+            "response",
+            8,
+            200
+          ],
+          [
+            2684,
+            2,
+            "request",
+            21,
+            "H020"
+          ],
+          [
+            2963,
+            2,
+            "response",
+            21,
+            200
+          ],
+          [
+            2968,
+            2,
+            "request",
+            22,
+            "H027"
+          ],
+          [
+            2984,
+            2,
+            "response",
+            22,
+            200
+          ],
+          [
+            3240,
+            2,
+            "request",
+            25,
+            "H045"
+          ],
+          [
+            3288,
+            2,
+            "response",
+            25,
+            200
+          ]
+        ],
+        "scopeChecks": [
+          [
+            "touch",
+            390,
+            844
+          ],
+          [
+            "mouse",
+            1360,
+            840
+          ]
+        ]
+      },
+      {
+        "console": [
+          [
+            4561,
+            1,
+            "H074",
+            76,
+            409,
+            0
+          ]
+        ],
+        "input": "B-selection-chromium-touch",
+        "login": [
+          [
+            1192,
+            1,
+            "request",
+            4,
+            "H020"
+          ],
+          [
+            1417,
+            1,
+            "response",
+            4,
+            200
+          ],
+          [
+            1422,
+            1,
+            "request",
+            5,
+            "H027"
+          ],
+          [
+            1438,
+            1,
+            "response",
+            5,
+            200
+          ],
+          [
+            1669,
+            1,
+            "request",
+            8,
+            "H045"
+          ],
+          [
+            1741,
+            1,
+            "response",
+            8,
+            200
+          ],
+          [
+            2944,
+            2,
+            "request",
+            38,
+            "H020"
+          ],
+          [
+            3214,
+            2,
+            "response",
+            38,
+            200
+          ],
+          [
+            3218,
+            2,
+            "request",
+            39,
+            "H027"
+          ],
+          [
+            3237,
+            2,
+            "response",
+            39,
+            200
+          ],
+          [
+            3508,
+            2,
+            "request",
+            42,
+            "H045"
+          ],
+          [
+            3546,
+            2,
+            "response",
+            42,
+            200
+          ]
+        ],
+        "scopeChecks": [
+          [
+            "touch",
+            390,
+            844
+          ],
+          [
+            "mouse",
+            1360,
+            840
+          ]
+        ]
+      }
+    ],
+    "D-after": [
+      {
+        "console": [],
+        "events": [],
+        "input": "D-clients-chromium-touch",
+        "kind": "exception"
+      },
+      {
+        "console": [],
+        "events": [],
+        "input": "D-selection-chromium-touch",
+        "kind": "exception"
+      }
+    ],
+    "D-before": [
+      {
+        "console": [],
+        "events": [],
+        "input": "D-clients-chromium-touch"
+      },
+      {
+        "console": [],
+        "events": [],
+        "input": "D-selection-chromium-touch"
+      }
+    ],
+    "D-normal": [
+      {
+        "console": [
+          [
+            6442,
+            2,
+            "H074",
+            69,
+            409,
+            0
+          ],
+          [
+            13992,
+            1,
+            "H092",
+            151,
+            409,
+            1
+          ]
+        ],
+        "input": "D-clients-chromium-touch",
+        "login": [
+          [
+            1265,
+            1,
+            "request",
+            4,
+            "H020"
+          ],
+          [
+            1505,
+            1,
+            "response",
+            4,
+            200
+          ],
+          [
+            1511,
+            1,
+            "request",
+            5,
+            "H027"
+          ],
+          [
+            1521,
+            1,
+            "response",
+            5,
+            200
+          ],
+          [
+            1735,
+            1,
+            "request",
+            9,
+            "H045"
+          ],
+          [
+            1804,
+            1,
+            "response",
+            9,
+            200
+          ],
+          [
+            2655,
+            2,
+            "request",
+            26,
+            "H020"
+          ],
+          [
+            2879,
+            2,
+            "response",
+            26,
+            200
+          ],
+          [
+            2883,
+            2,
+            "request",
+            27,
+            "H027"
+          ],
+          [
+            2892,
+            2,
+            "response",
+            27,
+            200
+          ],
+          [
+            3045,
+            2,
+            "request",
+            31,
+            "H045"
+          ],
+          [
+            3084,
+            2,
+            "response",
+            31,
+            200
+          ]
+        ],
+        "scopeChecks": [
+          [
+            "touch",
+            390,
+            844
+          ],
+          [
+            "mouse",
+            1360,
+            840
+          ]
+        ]
+      },
+      {
+        "console": [
+          [
+            4242,
+            1,
+            "H074",
+            85,
+            409,
+            0
+          ]
+        ],
+        "input": "D-selection-chromium-touch",
+        "login": [
+          [
+            1335,
+            1,
+            "request",
+            4,
+            "H020"
+          ],
+          [
+            1542,
+            1,
+            "response",
+            4,
+            200
+          ],
+          [
+            1549,
+            1,
+            "request",
+            5,
+            "H027"
+          ],
+          [
+            1559,
+            1,
+            "response",
+            5,
+            200
+          ],
+          [
+            1765,
+            1,
+            "request",
+            9,
+            "H045"
+          ],
+          [
+            1848,
+            1,
+            "response",
+            9,
+            200
+          ],
+          [
+            3039,
+            2,
+            "request",
+            42,
+            "H020"
+          ],
+          [
+            3237,
+            2,
+            "response",
+            42,
+            200
+          ],
+          [
+            3241,
+            2,
+            "request",
+            43,
+            "H027"
+          ],
+          [
+            3249,
+            2,
+            "response",
+            43,
+            200
+          ],
+          [
+            3399,
+            2,
+            "request",
+            47,
+            "H045"
+          ],
+          [
+            3417,
+            2,
+            "response",
+            47,
+            200
+          ]
+        ],
+        "scopeChecks": [
+          [
+            "touch",
+            390,
+            844
+          ],
+          [
+            "mouse",
+            1360,
+            840
+          ]
+        ]
+      }
+    ]
+  },
+  "inputs": {
+    "after": {
+      "fixtures": {
+        "fe11_selection_pair": "03cc7570a4bb3109abdd6f8088a68ab98e6785323e2bd8fc39012a3ea9e9fc13",
+        "held_response": "38217771236ef17e6cd335865862bede2daf803424da4d6535112ee9a5239e2f",
+        "interaction_pair": "af76af9113f3e2b99266490ecec81adf8596c09e34668ac324c45ece700ea464",
+        "registry_fixture": "f51c8f48691c3fce72f4ac4469ed352693cc804c9317b1a6f6b3615b746b84e6"
+      },
+      "registry": "f51c8f48691c3fce72f4ac4469ed352693cc804c9317b1a6f6b3615b746b84e6",
+      "tracedRegistry": "a2b21ad147a48cc72d8c2ea067581b38b88367c13fdbdbbde955eeabd9741f79"
+    },
+    "before": {
+      "fixtures": {
+        "fe11_selection_pair": "ad84b709cca9490952d4e5b44de2cbbf8e16bad8d28e45ffce11fa456cbb761a",
+        "held_response": "38217771236ef17e6cd335865862bede2daf803424da4d6535112ee9a5239e2f",
+        "interaction_pair": "b63a9f625782aa2f011aa85ba3ea4856724e4ece76b8663bd84dd80011f25445",
+        "registry_fixture": "db203bce17b183c9b30e6afb6c74bf25c60a2c088d1e9ff4268aa3a1d211b00b"
+      },
+      "registry": "db203bce17b183c9b30e6afb6c74bf25c60a2c088d1e9ff4268aa3a1d211b00b",
+      "tracedRegistry": "fb710d0a2fd4ab8d0e9a0d5f5fb08ea4b7d88d4a8a8da611b181597fd7dc47fa"
+    },
+    "normal": {
+      "fixtures": {
+        "fe11_selection_pair": "fcd05553dfbebde28ac1ff7f8ecef1a08ffa7dab46a1cf077c6c994c05858aa0",
+        "held_response": "38217771236ef17e6cd335865862bede2daf803424da4d6535112ee9a5239e2f",
+        "interaction_pair": "1336588a0755065b252368fa350838b24c712f820140996b5f5989d87ebc35bc",
+        "registry_fixture": "f51c8f48691c3fce72f4ac4469ed352693cc804c9317b1a6f6b3615b746b84e6"
+      },
+      "registry": "f51c8f48691c3fce72f4ac4469ed352693cc804c9317b1a6f6b3615b746b84e6",
+      "tracedRegistry": "a2b21ad147a48cc72d8c2ea067581b38b88367c13fdbdbbde955eeabd9741f79"
+    }
+  },
+  "previous": {
+    "fixtures": {
+      "fe11_selection_pair": "0274c94b5cfa0cd32142be074b2e212ee6d4dcc6030599dbaef836e172263ca4",
+      "interaction_pair": "8d3af1986ac4219b13f91007e2ddee2d88417735bb1b420dfe6ea4f7e791f409",
+      "registry_fixture": "db203bce17b183c9b30e6afb6c74bf25c60a2c088d1e9ff4268aa3a1d211b00b"
+    },
+    "revision": "529256d7ae5b4dce1200e725f1a1b69c1feeed3e"
+  },
+  "states": {
+    "failed": 4,
+    "no-report": 4,
+    "passed": 4
+  }
+}

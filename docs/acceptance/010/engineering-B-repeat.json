@@ -1,0 +1,270 @@
+{
+  "baseImage": "sha256:73d4dbfbeb93e5ddac3dfc0d0e3eebb5c961f9a1c02000da265c019569884b42",
+  "batch": "243826016686458f861bf55e6d694848",
+  "binaryBytes": 48948712,
+  "binarySha256": "9108372b0c3be3421fd38f3fc64a055d2df4444b13885362a4a3792f4cc330eb",
+  "cacheHit": false,
+  "cacheKey": "c0fa3efb1a7a8550c8669494f36dba5f1fd9de60ea1b485cfd3818776e18eb74",
+  "collector": "fd5fdcdf9389700d6ca63605a2d3acb701f0db0279c2f6b5effb7975bda810ae",
+  "controls": {
+    "matrixRun": "20261230T031505Z-3cd723676e9f4726945baf8c5933d893",
+    "mode": "isolated-python-source",
+    "packages": {
+      "uvicorn": "0.55.0",
+      "websockets": "15.0.1"
+    },
+    "trials": [
+      {
+        "exit": 0,
+        "finished": "2026-12-30T04:18:17.411381+00:00",
+        "loginCodes": [
+          409,
+          200
+        ],
+        "pythonAfterServe": "passed",
+        "sha256": "7a7dc6d16622fa2b62d4f0d9fa70016e1924b9cfa0566022df670dd04da687ca",
+        "started": "2026-12-30T04:18:05.839475+00:00",
+        "terminalNodePass": true,
+        "terminalReadyMs": 347,
+        "trial": 1
+      },
+      {
+        "exit": 0,
+        "finished": "2026-12-30T04:18:32.386927+00:00",
+        "loginCodes": [
+          200,
+          409
+        ],
+        "pythonAfterServe": "passed",
+        "sha256": "037a21d3fe1d78e4e7f0656088f7136366d92e5742586929fcb79ba7bab3aadd",
+        "started": "2026-12-30T04:18:20.860119+00:00",
+        "terminalNodePass": true,
+        "terminalReadyMs": 342,
+        "trial": 2
+      }
+    ]
+  },
+  "first": {
+    "issue": "INT-056",
+    "run": "20261230T031316Z-a8ab2becf4e845c9abf1edbe41fa2966",
+    "sha256": "6c5276d038959b17d00e925fb84d30b05dde3b0cc457f58ffadf639a89e89c8a"
+  },
+  "fixtures": {
+    "rust-frontend/package-lock.json": "b3a3a66c6fb7ebc66e94da8c53206f93501e657d2579002ac05a1eaf503488e7",
+    "rust-frontend/tests/fixture-browser.mjs": "f524321a65b33f9ff3fe986e282dd23bead12f7556b4fef6eacad2e9250de518",
+    "rust-frontend/tests/shared-login-https.mjs": "c126a4df5d7188157339e4643d701e342dbd57daa813638a6a2c40f96b275565",
+    "rust-frontend/tests/terminal-https.mjs": "be974667289dbafa0bc9d2c01e0286313b5acc80771ae1eb978d1fad77494198",
+    "scripts/build/web-tests.sh": "7c1e7917f243648d7ea19887d28d1f240dfd35bed46035505db07231fdbaac92",
+    "scripts/test-shared-login.py": "ff15d4f880e61781ec471331482e8670acd8c4047d9b707c4cb85a7f963624be",
+    "tests/terminal_browser.py": "5a2a1e4ba39bbe93219db09182a607e1801a56c5fb4ad4a3610052c3a0099ae6",
+    "tests/test_transport.py": "aa55c18285f27df777f6e4efa5b5c09a84c574f2b08bfaab8f9ddce65828e969"
+  },
+  "frontendFiles": 281,
+  "frontendSha256": "8e5be44789a1faf53ab79810cad78cab7a8e124f1109246e5b90770ed80dc02e",
+  "group": "B",
+  "image": "sha256:73d4dbfbeb93e5ddac3dfc0d0e3eebb5c961f9a1c02000da265c019569884b42",
+  "issue": "INT-057",
+  "matrix": "98c1af6c168e4b39a98d1f5aa26a67f4",
+  "matrixSha256": "40a0e693580caab9910849825763773f13ed8796a64a36ba8ce72dc17e76d535",
+  "number": "010",
+  "profile": "config-origin-backend-rust-frontend",
+  "requirementsLock": "ffcef309b365a3502fe9c91bd72bb2128ee026e2ea08caf4a211d6bc5e8f87ea",
+  "run": "20261230T034400Z-8725904990b145e5b6e7ac32f6627613",
+  "sameBinary": true,
+  "seconds": {
+    "backend": 58.794,
+    "frontend": 46.24,
+    "test-integration": 40.007
+  },
+  "snapshot": "8e5469c265740e65e7b7f15e4d1774563a4918f4e1031fe485730e32c2816ad4",
+  "sources": {
+    "feature/rust-rc-backend": "cae2643a52434faa51f41bb3566dc2fc7e86dab3",
+    "feature/rust-rc-frontend": "7b73c57cfefd52cd07a0a1e485b2f6ae6a04360f",
+    "feature/rust-rc-integration": "8ec1d1c8f1942dbeb08b129007a86b12f44f91e9",
+    "main": "315a1e8b986f4692015035fe19a591ed0c86f46a"
+  },
+  "suites": {
+    "backend": {
+      "status": "not-run"
+    },
+    "contract": {
+      "reports": {
+        "contracts.json": "d1ef2f291177a29a5b094a7fdfe17e81728525079d4a9752166a0ac1fd01ec9b"
+      },
+      "seconds": 18.811,
+      "status": "verified"
+    },
+    "framework": {
+      "reports": {},
+      "seconds": 16.427,
+      "status": "verified"
+    },
+    "frontend": {
+      "exit": 1,
+      "logSha256": "87fec411b0ae72556d9bb936fdb7fd239e697adc7d7c7f3326a00556e99f0140",
+      "notRun": [
+        "probe-browser-receipts",
+        "pair_probe",
+        "workspace-domains",
+        "browser"
+      ],
+      "prefix": {
+        "fe13LabAndAssets": 9,
+        "inlineTap": {
+          "quality:architecture": 11,
+          "test:assets": 12,
+          "test:auth-coordinator": 11,
+          "test:build-dependencies": 6,
+          "test:domain": 67,
+          "test:fixture-assets": 3,
+          "test:http": 16,
+          "test:interactions": 131,
+          "test:performance-limits": 8,
+          "test:recovery": 17,
+          "test:runtime": 60,
+          "test:session-list": 289
+        },
+        "matrixPython": [
+          33,
+          152
+        ],
+        "npm": [
+          "format:check",
+          "quality:types",
+          "test:http",
+          "test:recovery",
+          "test:runtime",
+          "quality:architecture",
+          "test:matrix",
+          "test:build-dependencies",
+          "test:domain",
+          "test:session-list",
+          "test:interactions",
+          "test:auth-coordinator",
+          "test:auth-inventory",
+          "test:assets",
+          "test:fixture-assets",
+          "quality:budget",
+          "test:performance-limits",
+          "quality:performance",
+          "test:timeline",
+          "test:interaction-performance",
+          "test:interaction-latency",
+          "test:accessibility",
+          "test:breakpoints",
+          "test:rail-focus",
+          "test:settings-accessibility",
+          "test:workspace-resources",
+          "test:workspace-boundaries"
+        ],
+        "obs03": 5,
+        "pairLegacy": 1
+      },
+      "reports": {
+        "audit.json": "d2893ca316b63412997b4443ac22a42d36619d796428b9ac4b4252c28b801cde",
+        "conversation.tap": "f8bc8f9bd0b3eb374a0c3fd687bf39afe6fba0bbee0cdc3cd303a61383c4cb86",
+        "delta.tap": "3282d13f91534c99898f391a8a1835945974f2231fbdb2b9c67166b32ff2a67c",
+        "fe13.tap": "b4c54d86a3e101f3036e11987396aaffce7fedc7cb9e31f8fc92923017a2fb28",
+        "operations.tap": "e460d73eeb59d7e38f37d0ba6c20b0935d925c8cd47b36b9fb548f48983dde24",
+        "review.tap": "2a565c64f2798f50641c735a32269bc2dea04d6c5fa39ffb637112e6502b35d6",
+        "task-review.tap": "5eafc2466b8f92caaee280e9cfe35d174d5c74eca5eaa11bd998a8da891f216a",
+        "tasks.tap": "f4c27ee6497c2b36ed4d12a2d3dc9e1d866348c3f20d9929bd3a6bc3e1839ec5",
+        "usage.tap": "181a65580de4b93e0685e4235f075bc04cead6b422532a801fa052851742e922"
+      },
+      "seconds": 1358.775,
+      "sharedLogin": {
+        "finalInvalidState": 9306,
+        "firstTraceLine": 9196,
+        "lifespanCancelled": 9242,
+        "loginCodes": [
+          200,
+          409
+        ],
+        "pythonAfterServe": "not-run",
+        "shutdownInvalidState": 9225,
+        "sqliteOperationalError": 9272,
+        "terminalNodePass": true,
+        "terminalReadyMs": 388
+      },
+      "status": "failed",
+      "tap": {
+        "conversation": {
+          "cancelled": 0,
+          "fail": 0,
+          "pass": 60,
+          "skipped": 0,
+          "tests": 60,
+          "todo": 0
+        },
+        "delta": {
+          "cancelled": 0,
+          "fail": 0,
+          "pass": 16,
+          "skipped": 0,
+          "tests": 16,
+          "todo": 0
+        },
+        "fe13": {
+          "cancelled": 0,
+          "fail": 0,
+          "pass": 375,
+          "skipped": 0,
+          "tests": 375,
+          "todo": 0
+        },
+        "operations": {
+          "cancelled": 0,
+          "fail": 0,
+          "pass": 110,
+          "skipped": 0,
+          "tests": 110,
+          "todo": 0
+        },
+        "review": {
+          "cancelled": 0,
+          "fail": 0,
+          "pass": 34,
+          "skipped": 0,
+          "tests": 34,
+          "todo": 0
+        },
+        "task-review": {
+          "cancelled": 0,
+          "fail": 0,
+          "pass": 28,
+          "skipped": 0,
+          "tests": 28,
+          "todo": 0
+        },
+        "tasks": {
+          "cancelled": 0,
+          "fail": 0,
+          "pass": 68,
+          "skipped": 0,
+          "tests": 68,
+          "todo": 0
+        },
+        "usage": {
+          "cancelled": 0,
+          "fail": 0,
+          "pass": 24,
+          "skipped": 0,
+          "tests": 24,
+          "todo": 0
+        }
+      }
+    },
+    "integration": {
+      "reports": {
+        "integration.json": "a1eae2ef673a17b01edab32c0bfec0281321290121169a1f39f3174e82d57d1a"
+      },
+      "seconds": 40.007,
+      "status": "verified"
+    }
+  },
+  "tools": {
+    "candidate_controls.py": "84a7cde18b419ff84625ae752c958f9873a1b0273e2b85f95b694b0286b3a4e1",
+    "engineering.py": "7606539ab88cda8a7e27043eb1598648d8d82bd4b752f7a43be958f982cc24fe",
+    "web_lab.py": "91d6c06280442dbf0e9a5dee1adaa2f03663eb402dacc13f26547cb2214646f9"
+  }
+}

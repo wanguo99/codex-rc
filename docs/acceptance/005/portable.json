@@ -1,0 +1,100 @@
+{
+  "assets": {
+    "current": "490142d2404cbef966462898a0967eadeb7ff0ea57dfafecde2cac5e6e68cf35",
+    "extraCompressed": 108,
+    "previous": "a60ffc8017a1ad46748dd5a148aaeb5f1fc199f2a018f75721d8fc52cf693b3a",
+    "retained": 73,
+    "shared": 23,
+    "staged": "f467d13333e11436d6f7712993c723d7a6285ebc01040c9e5697a3386d2b30ab",
+    "totalFiles": 457
+  },
+  "commit": "b302558d2a668e7209625077e6f33e460dc6140b",
+  "previous": "315a1e8b986f4692015035fe19a591ed0c86f46a",
+  "scope": "fixture-http-events",
+  "sources": {
+    "A": {
+      "batch": "82df2e9cf94b42e9a5402b0995879a91",
+      "run": "20261229T180704Z-33e3883c29ef42419afb045f50e7b782",
+      "web": "a60ffc8017a1ad46748dd5a148aaeb5f1fc199f2a018f75721d8fc52cf693b3a"
+    },
+    "B": {
+      "batch": "8399eae0d39442929f6e24d8a076c94b",
+      "run": "20261229T194950Z-f1e11c06bc084790895a5dca185acc2b",
+      "web": "490142d2404cbef966462898a0967eadeb7ff0ea57dfafecde2cac5e6e68cf35"
+    }
+  },
+  "tests": [
+    {
+      "engine": "chromium",
+      "exit": 0,
+      "log": "8410253a6c2578fc7f60ac6159e288e27334f47ead91c9382c88582332215853",
+      "mode": "upgrade",
+      "passed": true,
+      "script": "9269d7b0bb4f0e98248e1386406382675478b1c52757b576ae435eeab452b1d2"
+    },
+    {
+      "engine": "chromium",
+      "exit": 0,
+      "log": "baa1d16fc856bd21ec26e2f459201b11af70fb9e5dc7d2c3b9c9f5b6351fe488",
+      "mode": "desktop",
+      "passed": true,
+      "script": "051acdc27b6511cb449a05b7005795a474a1ef263b7b0405b456e5dbf33e9f32"
+    },
+    {
+      "engine": "chromium",
+      "exit": 0,
+      "log": "e050a2085d8942e0fe0b590250c2d79c5208eb573e3942d377ee5c2d48833240",
+      "mode": "touch",
+      "passed": true,
+      "script": "051acdc27b6511cb449a05b7005795a474a1ef263b7b0405b456e5dbf33e9f32"
+    },
+    {
+      "engine": "firefox",
+      "exit": 0,
+      "log": "8410253a6c2578fc7f60ac6159e288e27334f47ead91c9382c88582332215853",
+      "mode": "upgrade",
+      "passed": true,
+      "script": "9269d7b0bb4f0e98248e1386406382675478b1c52757b576ae435eeab452b1d2"
+    },
+    {
+      "engine": "firefox",
+      "exit": 0,
+      "log": "6b25b4a80a8fdbc103fc861e95071d8e43565ffeca80a7a79ae4e3611171e85c",
+      "mode": "desktop",
+      "passed": true,
+      "script": "051acdc27b6511cb449a05b7005795a474a1ef263b7b0405b456e5dbf33e9f32"
+    },
+    {
+      "engine": "firefox",
+      "exit": 0,
+      "log": "f55f54501eb24fa6080f4372e94c9a867c385ffcac9ff1f2242af1454ab8b3de",
+      "mode": "touch",
+      "passed": true,
+      "script": "051acdc27b6511cb449a05b7005795a474a1ef263b7b0405b456e5dbf33e9f32"
+    },
+    {
+      "engine": "webkit",
+      "exit": 0,
+      "log": "8410253a6c2578fc7f60ac6159e288e27334f47ead91c9382c88582332215853",
+      "mode": "upgrade",
+      "passed": true,
+      "script": "9269d7b0bb4f0e98248e1386406382675478b1c52757b576ae435eeab452b1d2"
+    },
+    {
+      "engine": "webkit",
+      "exit": 0,
+      "log": "5e96b38611686fe45f807b62a5850446431dd2f801a06523f99a052ff9ea631e",
+      "mode": "desktop",
+      "passed": true,
+      "script": "051acdc27b6511cb449a05b7005795a474a1ef263b7b0405b456e5dbf33e9f32"
+    },
+    {
+      "engine": "webkit",
+      "exit": 0,
+      "log": "023b95fd693732009f33f8106ccf89a3317f2b3ca9aabd59bd447585f72eaaec",
+      "mode": "touch",
+      "passed": true,
+      "script": "051acdc27b6511cb449a05b7005795a474a1ef263b7b0405b456e5dbf33e9f32"
+    }
+  ]
+}

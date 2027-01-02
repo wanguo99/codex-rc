@@ -206,6 +206,52 @@ class MatrixTests(unittest.TestCase):
                     None, version, files | {"integration/sources/backend/scripts/tool.py": ("sha", True)}
                 )
 
+    def test_trial_keeps_only_the_requested_trees_and_template_profiles(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source, trial = Path(tmp) / "source", Path(tmp) / "trial"
+            for folder in source, trial:
+                folder.mkdir()
+                prepare.git(folder, "init", "-q", "--template=")
+            base = "configs/build/" + prepare.PROFILES["A"] + ".toml"
+            for path in (base, "rust/src/main.rs", "rust-frontend/current.ts", "rust-frontend/shared.ts"):
+                (source / path).parent.mkdir(parents=True, exist_ok=True)
+                (source / path).write_text("native")
+            for name in prepare.TRIAL_PROFILES:
+                (source / "configs/build" / name).write_text("native")
+                template = source / "tests/build/profiles" / name
+                template.parent.mkdir(parents=True, exist_ok=True)
+                template.write_text("trial")
+            prepare.git(source, "add", ".")
+            prepare.git(
+                source,
+                "-c",
+                "user.name=Test",
+                "-c",
+                "user.email=test@example.invalid",
+                "commit",
+                "-qm",
+                "base",
+            )
+            framework = prepare.revision(source)
+            prepare.git(trial, "fetch", "-q", "--no-tags", str(source), framework)
+            prepare.checkout_framework(trial, framework)
+            self.assertEqual(prepare.revision(trial), framework)
+            self.assertEqual((trial / base).read_text(), "native")
+            self.assertFalse((trial / "rust").exists())
+            self.assertFalse((trial / "rust-frontend").exists())
+            prepare.extract(trial, framework + ":rust", trial / "rust-backend")
+            prepare.extract(trial, framework, trial, ["rust-frontend/shared.ts"])
+            for name in prepare.TRIAL_PROFILES:
+                self.assertEqual((trial / "configs/build" / name).read_text(), "trial")
+            version = {"framework": {"commit": framework}, "fixtures": {}}
+            prepare.layout(trial, version, prepare.inputs(trial))
+            self.assertFalse((trial / "rust-frontend/current.ts").exists())
+            with self.assertRaisesRegex(ValueError, "Unexpected"):
+                prepare.layout(trial, version, prepare.inputs(trial) | {"rust/src/main.rs": ("sha", False)})
+            (trial / "configs/build" / prepare.TRIAL_PROFILES[-1]).write_text("native")
+            with self.assertRaisesRegex(ValueError, "Changed matrix input"):
+                prepare.layout(trial, version, prepare.inputs(trial))
+
     def test_partial_or_inconsistent_runs(self):
         def records():
             return {

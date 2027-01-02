@@ -1,0 +1,261 @@
+{
+  "batch": "885c89fee5e7455da4dad41d611eb751",
+  "evidence": "b6a828c0f3ac42f14eab8d502ee6061de3c09203",
+  "history": {
+    "001": {
+      "A": 3358,
+      "B": 3612,
+      "C": 1727,
+      "D": 1756
+    },
+    "007": {
+      "A": 3371,
+      "B": 3625,
+      "C": 1733,
+      "D": 1772
+    },
+    "010": {
+      "C": 1733,
+      "D": 1771
+    },
+    "017": {
+      "A": 3279,
+      "B": 3553,
+      "C": 1700,
+      "D": 1739
+    }
+  },
+  "inventory": {
+    "active": 7152,
+    "changedF": [
+      "F02-030",
+      "F03-032",
+      "F03-034",
+      "F03-035",
+      "F03-036",
+      "F03-037",
+      "F03-038",
+      "F03-046",
+      "F07-020",
+      "F07-021",
+      "F09-024",
+      "F09-077",
+      "F10-031",
+      "F10-036",
+      "F18-003",
+      "F18-011",
+      "F18-027",
+      "F18-096",
+      "F18-114",
+      "F19-007",
+      "F21-019",
+      "F21-054",
+      "F21-060",
+      "F24-010"
+    ],
+    "changedOperations": [
+      "E00",
+      "H020",
+      "H027",
+      "H054",
+      "H065",
+      "H073",
+      "H075",
+      "H097"
+    ],
+    "changedW": [
+      "W03-148",
+      "W03-149",
+      "W03-150",
+      "W03-151",
+      "W03-152",
+      "W03-153",
+      "W03-154",
+      "W03-181",
+      "W03-182",
+      "W03-183",
+      "W03-184",
+      "W03-185",
+      "W03-186",
+      "W06-174",
+      "W06-177",
+      "W08-119",
+      "W08-120",
+      "W08-121",
+      "W09-212",
+      "W10-163",
+      "W10-164",
+      "W10-165",
+      "W19-022",
+      "W19-274",
+      "W19-491",
+      "W19-495",
+      "W19-499",
+      "W19-503",
+      "W19-700",
+      "W24-767",
+      "W24-768",
+      "W24-781"
+    ],
+    "features": 1442,
+    "http": 114,
+    "independent": 500,
+    "links": 8388,
+    "operations": 140,
+    "replaced": 6,
+    "service": {
+      "A": {
+        "channelSuites": 17,
+        "http": {
+          "checked": 114,
+          "error": 32,
+          "rejected": 111
+        },
+        "pairedCases": 58
+      },
+      "B": {
+        "channelSuites": 17,
+        "http": {
+          "checked": 114,
+          "error": 32,
+          "rejected": 111
+        },
+        "pairedCases": 58
+      },
+      "C": {
+        "channelSuites": 17,
+        "http": {
+          "checked": 114,
+          "error": 39,
+          "rejected": 111
+        },
+        "pairedCases": 58
+      },
+      "D": {
+        "channelSuites": 17,
+        "http": {
+          "checked": 114,
+          "error": 39,
+          "rejected": 111
+        },
+        "pairedCases": 58
+      }
+    },
+    "wsRows": 66
+  },
+  "observations": {
+    "A": {
+      "C": 429,
+      "Fdirect": 4,
+      "FwithW": 671,
+      "R": 1773,
+      "S": 1077,
+      "absent": 3873,
+      "absentR1": 649,
+      "absentR2": 994,
+      "absentR3": 2230,
+      "alsoLatestFailed": 154,
+      "changedObserved": 23,
+      "overlap": 984,
+      "partial": 3279
+    },
+    "B": {
+      "C": 486,
+      "Fdirect": 4,
+      "FwithW": 712,
+      "R": 1971,
+      "S": 1096,
+      "absent": 3599,
+      "absentR1": 606,
+      "absentR2": 966,
+      "absentR3": 2027,
+      "alsoLatestFailed": 77,
+      "changedObserved": 26,
+      "overlap": 1041,
+      "partial": 3553
+    },
+    "C": {
+      "C": 146,
+      "Fdirect": 4,
+      "FwithW": 418,
+      "R": 465,
+      "S": 1089,
+      "absent": 5452,
+      "absentR1": 812,
+      "absentR2": 1772,
+      "absentR3": 2868,
+      "alsoLatestFailed": 569,
+      "changedObserved": 19,
+      "overlap": 26,
+      "partial": 1700
+    },
+    "D": {
+      "C": 162,
+      "Fdirect": 4,
+      "FwithW": 427,
+      "R": 482,
+      "S": 1095,
+      "absent": 5413,
+      "absentR1": 796,
+      "absentR2": 1771,
+      "absentR3": 2846,
+      "alsoLatestFailed": 556,
+      "changedObserved": 22,
+      "overlap": 28,
+      "partial": 1739
+    }
+  },
+  "observedGaps": {
+    "A": {
+      "damagedH054": 200,
+      "emptyModelIds": {
+        "H065": 1,
+        "H097": 1
+      }
+    },
+    "B": {
+      "damagedH054": 200,
+      "emptyModelIds": {
+        "H065": 1,
+        "H097": 1
+      }
+    },
+    "C": {
+      "damagedH054": 404,
+      "emptyModelIds": {
+        "H065": 1,
+        "H097": 1
+      }
+    },
+    "D": {
+      "damagedH054": 404,
+      "emptyModelIds": {
+        "H065": 1,
+        "H097": 1
+      }
+    }
+  },
+  "observedGroups": {
+    "A": 16,
+    "AB": 1577,
+    "ABC": 1,
+    "ABCD": 1678,
+    "ABD": 2,
+    "ACD": 5,
+    "B": 241,
+    "BCD": 16,
+    "BD": 38,
+    "none": 3578
+  },
+  "pins": {
+    "feature/rust-rc-backend": "7802d126bc4c418950787b0ab89d5c56583c3d36",
+    "feature/rust-rc-frontend": "622b30619b1193ba8b018ed0fb907b541629dc52",
+    "feature/rust-rc-integration": "5a19f17baa989e5dce0e5634b21aaaee551f1067",
+    "main": "e1f4650e88d3329a648770afbcdfcc199861134f"
+  },
+  "rules": "8e1e7347c34440738a87baf6ce4a6781f71cebd7",
+  "tables": {
+    "features.tsv": "2acb49ee6b6d62956a29e11c2c7113a68e4963ed1f8d5eddef2dd578ece1d5d7",
+    "interactions.tsv": "31bbed2371d2f25de949eb0f0b305043390d0513cc2f95159c2768e2e6879516"
+  }
+}

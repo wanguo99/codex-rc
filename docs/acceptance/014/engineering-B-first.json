@@ -1,0 +1,142 @@
+{
+  "baseImage": "sha256:73d4dbfbeb93e5ddac3dfc0d0e3eebb5c961f9a1c02000da265c019569884b42",
+  "batch": "9ac4fc243ac444b79a80337d2f0a3398",
+  "binaryBytes": 48950424,
+  "binarySha256": "2c0f2ed97adc622e890bdf377963b870e6376391b1a8b646d004f0886c3e3af6",
+  "cacheHit": false,
+  "cacheKey": "1888def1fbea89319097931868167212d0690aa77ba22d78c15b28f8eee114b7",
+  "collector": "09acc1e4e89d042db8cba5d0ea9339e05422546706ec43d018d50edad77f9162",
+  "frontendFiles": 281,
+  "frontendSha256": "f1866f7019f78810fcb5df12a16fd5775a0c051144237a56ede1bfc5f083bee2",
+  "group": "B",
+  "image": "sha256:73d4dbfbeb93e5ddac3dfc0d0e3eebb5c961f9a1c02000da265c019569884b42",
+  "log": "d430d8d59a94a6f47846fd52b754716e52d65e34b052a560dbcca919cdc84b37",
+  "matrix": "145dac0cca9849309a37b662d6304fa5",
+  "profile": "config-origin-backend-rust-frontend",
+  "run": "20261230T051449Z-95077132ece14aa183b5114a5f527b36",
+  "sameBinary": true,
+  "seconds": {
+    "backend": 57.386,
+    "frontend": 50.051,
+    "test-integration": 38.965
+  },
+  "snapshot": "89e2a62029fe8616bfbc4e25de1560fd25110ef147adb92f9d74ad5f4f628b56",
+  "suites": {
+    "backend": {
+      "status": "not-run"
+    },
+    "contract": {
+      "reports": {
+        "contracts.json": "d1ef2f291177a29a5b094a7fdfe17e81728525079d4a9752166a0ac1fd01ec9b"
+      },
+      "seconds": 20.241,
+      "status": "verified"
+    },
+    "framework": {
+      "reports": {},
+      "seconds": 16.58,
+      "status": "verified"
+    },
+    "frontend": {
+      "exit": 1,
+      "notRun": [
+        "pair_legacy",
+        "test-shared-login",
+        "probe-browser-receipts",
+        "pair_probe",
+        "workspace-domains",
+        "browser"
+      ],
+      "reports": {
+        "audit.json": "d2893ca316b63412997b4443ac22a42d36619d796428b9ac4b4252c28b801cde",
+        "conversation.tap": "2b531c4a228fd4f42fedfae8922eaeb8f5cc922f4d7e968a2734276774e93d6a",
+        "delta.tap": "ff1cbf466ebc238fe0996f165c893db341b5b3ff1cb71719487ab8b337d5142b",
+        "fe13.failed": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "fe13.tap": "c095e8973539a7543485118fb0b79281b4641e0dbbc391cf9eaf98c61cad827a",
+        "operations.tap": "91e414eb4f59ac23cd90535fd97029691b0319fc25cc4cd5ed5679689faa2ff0",
+        "review.tap": "d20c42eadce10e9388834cae8c32218d1fb823b93a304e4d0a6cccf5c0e8f04c",
+        "task-review.tap": "96ee2708ea605433d8fed4488e3bfadcf859a7814e9c24ec9f0fd936d24a5d73",
+        "tasks.tap": "ec2532e325a3e9680a8b5ffc808e83ba6656ce058322dd0b0b7a9009ebf40f8d",
+        "usage.tap": "4957c65b4138ca4c434fcdb007fcb0d0f94cccd8dae4147bc8f3eb7acbc473fc"
+      },
+      "seconds": 1416.436,
+      "status": "failed",
+      "tap": {
+        "conversation": {
+          "cancelled": 0,
+          "fail": 0,
+          "pass": 60,
+          "skipped": 0,
+          "tests": 60,
+          "todo": 0
+        },
+        "delta": {
+          "cancelled": 0,
+          "fail": 0,
+          "pass": 16,
+          "skipped": 0,
+          "tests": 16,
+          "todo": 0
+        },
+        "fe13": {
+          "cancelled": 0,
+          "fail": 1,
+          "failedTests": [
+            27
+          ],
+          "pass": 381,
+          "skipped": 0,
+          "tests": 382,
+          "todo": 0
+        },
+        "operations": {
+          "cancelled": 0,
+          "fail": 0,
+          "pass": 110,
+          "skipped": 0,
+          "tests": 110,
+          "todo": 0
+        },
+        "review": {
+          "cancelled": 0,
+          "fail": 0,
+          "pass": 34,
+          "skipped": 0,
+          "tests": 34,
+          "todo": 0
+        },
+        "task-review": {
+          "cancelled": 0,
+          "fail": 0,
+          "pass": 28,
+          "skipped": 0,
+          "tests": 28,
+          "todo": 0
+        },
+        "tasks": {
+          "cancelled": 0,
+          "fail": 0,
+          "pass": 68,
+          "skipped": 0,
+          "tests": 68,
+          "todo": 0
+        },
+        "usage": {
+          "cancelled": 0,
+          "fail": 0,
+          "pass": 24,
+          "skipped": 0,
+          "tests": 24,
+          "todo": 0
+        }
+      }
+    },
+    "integration": {
+      "reports": {
+        "integration.json": "866b7b676844a8eabafaff59eb216cde8d2909c5921fb517bdb552f08fa6178b"
+      },
+      "seconds": 38.965,
+      "status": "verified"
+    }
+  }
+}

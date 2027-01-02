@@ -1,0 +1,44 @@
+{
+  "attempt": "3b4c49b0c5dd4675b4570c7bf3c5baac",
+  "batch": "9c1010a622fe47028f65f421caf1ce2a",
+  "fixture": "0dc9fb6cb9008f2b2edade78b707a5f4a291c2e2586581bfae00eb164ec371b0",
+  "groups": {
+    "B": {
+      "binarySha256": "eb8e763b4146e58b1ad2a1574fe9ab27caa271afdac7a489d5abb204e26c91d0",
+      "frontendSha256": "17d7153e50059b60a00d3187e2586e6494323c221cfe859a5c880bb1eb416fb8",
+      "run": "20261231T233709Z-ba27142b520e453f843c97244c093ec5"
+    }
+  },
+  "journal": "76bca7a218bac1ee5505a81e47c7592b720f8137baa1d926fbad1a0c26a61b25",
+  "pins": {
+    "feature/rust-rc-backend": "3a2f3794280eee2d3d4c6b61a3a6de79b136ee73",
+    "feature/rust-rc-frontend": "f37e089507e249f5744df10a104b04c001972ad5",
+    "feature/rust-rc-integration": "b61cdb9e22d56cda5c5b0e78fe1991b7f43ca560",
+    "main": "100b6b2e1348b8da89b2a4f709374295dc417a88"
+  },
+  "probe": "67f3f1812108a982096890ca9a764d6fbecbff79026d9f26373165a287f905ef",
+  "row": {
+    "case": "drag",
+    "engine": "chromium",
+    "exit": 0,
+    "group": "B",
+    "hits": [
+      "touch",
+      "pointer"
+    ],
+    "log": "221a437b191e3188e5a381c96593ecf2762e25d5ab9acc821ab59d6636173a8e",
+    "state": "passed",
+    "tap": {
+      "cancelled": 0,
+      "fail": 0,
+      "pass": 3,
+      "skipped": 0,
+      "tests": 3,
+      "todo": 0
+    },
+    "view": "mixed"
+  },
+  "runner": "81e64a855149e7b80feb887a8039bb93f14a9917b28fd9f6b7f4c292bb7a0271",
+  "serviceStarted": false,
+  "source": "47a2db51d651a7e6da7b49c72355f7e2960e586ab16b3ce45fa44e6ff20e4bdc"
+}

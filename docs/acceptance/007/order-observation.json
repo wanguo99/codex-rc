@@ -1,0 +1,348 @@
+{
+  "attempt": {
+    "capture": "bc5c9d1c7adefd04b6d2ff2c5c6a224c66e99c13da7bb8e54f109746ce92fb85",
+    "exit": 0,
+    "log": "a7f2866caaf4bd61b333cc4fc2019b8fb49d16db09a7003167fa0e69fddd5dda",
+    "samples": 24,
+    "seconds": 77.9
+  },
+  "batch": "0758f07e88b04e8ab9c79280b0d73ac0",
+  "binarySha256": "45366540445733098dd1072a764a0116b8e5fa9e064e00bc7a54e7fc687bc7f9",
+  "cases": [
+    {
+      "browser": {
+        "browserH074After": 1,
+        "browserH074Before": 0,
+        "h114Delivered": 200,
+        "h114Fetched": 200,
+        "outcome": "saved",
+        "uiComplete": true,
+        "visits": [
+          {
+            "elapsedMs": 71,
+            "polls": 5,
+            "returned": true,
+            "screen": {
+              "distanceToTail": 0,
+              "views": 1,
+              "visible": true
+            },
+            "store": 1,
+            "timedOut": false,
+            "workspace": 1
+          },
+          {
+            "elapsedMs": 7,
+            "polls": 1,
+            "returned": true,
+            "screen": {
+              "distanceToTail": 0,
+              "views": 1,
+              "visible": true
+            },
+            "store": 1,
+            "timedOut": false,
+            "workspace": 1
+          }
+        ]
+      },
+      "case": "saved",
+      "nativePassed": true,
+      "side": "Python"
+    },
+    {
+      "browser": {
+        "browserH074After": 1,
+        "browserH074Before": 0,
+        "h114Delivered": 200,
+        "h114Fetched": 200,
+        "outcome": "saved",
+        "uiComplete": true,
+        "visits": [
+          {
+            "elapsedMs": 20,
+            "polls": 2,
+            "returned": true,
+            "screen": {
+              "distanceToTail": 0,
+              "views": 1,
+              "visible": true
+            },
+            "store": 1,
+            "timedOut": false,
+            "workspace": 1
+          },
+          {
+            "elapsedMs": 9,
+            "polls": 1,
+            "returned": true,
+            "screen": {
+              "distanceToTail": 0,
+              "views": 1,
+              "visible": true
+            },
+            "store": 1,
+            "timedOut": false,
+            "workspace": 1
+          }
+        ]
+      },
+      "case": "saved",
+      "nativePassed": true,
+      "side": "Rust"
+    },
+    {
+      "browser": {
+        "browserH074After": 0,
+        "browserH074Before": 0,
+        "h114Delivered": 200,
+        "h114Fetched": 200,
+        "outcome": "newer",
+        "uiComplete": true,
+        "visits": [
+          {
+            "elapsedMs": 67,
+            "polls": 5,
+            "returned": true,
+            "screen": {
+              "distanceToTail": 0,
+              "views": 1,
+              "visible": true
+            },
+            "store": 1,
+            "timedOut": false,
+            "workspace": 1
+          },
+          {
+            "elapsedMs": 8,
+            "polls": 1,
+            "returned": true,
+            "screen": {
+              "distanceToTail": 0,
+              "views": 1,
+              "visible": true
+            },
+            "store": 1,
+            "timedOut": false,
+            "workspace": 1
+          }
+        ]
+      },
+      "case": "newer",
+      "nativePassed": true,
+      "side": "Python"
+    },
+    {
+      "browser": {
+        "browserH074After": 0,
+        "browserH074Before": 0,
+        "h114Delivered": 200,
+        "h114Fetched": 200,
+        "outcome": "newer",
+        "uiComplete": true,
+        "visits": [
+          {
+            "elapsedMs": 15,
+            "polls": 2,
+            "returned": true,
+            "screen": {
+              "distanceToTail": 0,
+              "views": 1,
+              "visible": true
+            },
+            "store": 1,
+            "timedOut": false,
+            "workspace": 1
+          },
+          {
+            "elapsedMs": 8,
+            "polls": 1,
+            "returned": true,
+            "screen": {
+              "distanceToTail": 0,
+              "views": 1,
+              "visible": true
+            },
+            "store": 1,
+            "timedOut": false,
+            "workspace": 1
+          }
+        ]
+      },
+      "case": "newer",
+      "nativePassed": true,
+      "side": "Rust"
+    },
+    {
+      "browser": {
+        "browserH074After": 0,
+        "browserH074Before": 0,
+        "h114Delivered": 200,
+        "h114Fetched": 200,
+        "outcome": "removed",
+        "uiComplete": true,
+        "visits": [
+          {
+            "elapsedMs": 71,
+            "polls": 5,
+            "returned": true,
+            "screen": {
+              "distanceToTail": 0,
+              "views": 1,
+              "visible": true
+            },
+            "store": 1,
+            "timedOut": false,
+            "workspace": 1
+          },
+          {
+            "elapsedMs": 6,
+            "polls": 1,
+            "returned": true,
+            "screen": {
+              "distanceToTail": 0,
+              "views": 1,
+              "visible": true
+            },
+            "store": 1,
+            "timedOut": false,
+            "workspace": 1
+          }
+        ]
+      },
+      "case": "removed",
+      "nativePassed": true,
+      "side": "Python"
+    },
+    {
+      "browser": {
+        "browserH074After": 0,
+        "browserH074Before": 0,
+        "h114Delivered": 200,
+        "h114Fetched": 200,
+        "outcome": "removed",
+        "uiComplete": true,
+        "visits": [
+          {
+            "elapsedMs": 21,
+            "polls": 2,
+            "returned": true,
+            "screen": {
+              "distanceToTail": 0,
+              "views": 1,
+              "visible": true
+            },
+            "store": 1,
+            "timedOut": false,
+            "workspace": 1
+          },
+          {
+            "elapsedMs": 6,
+            "polls": 1,
+            "returned": true,
+            "screen": {
+              "distanceToTail": 0,
+              "views": 1,
+              "visible": true
+            },
+            "store": 1,
+            "timedOut": false,
+            "workspace": 1
+          }
+        ]
+      },
+      "case": "removed",
+      "nativePassed": true,
+      "side": "Rust"
+    },
+    {
+      "browser": {
+        "browserH074After": 0,
+        "browserH074Before": 0,
+        "h114Delivered": 409,
+        "h114Fetched": 409,
+        "outcome": "failed",
+        "uiComplete": true,
+        "visits": [
+          {
+            "elapsedMs": 62,
+            "polls": 5,
+            "returned": true,
+            "screen": {
+              "distanceToTail": 0,
+              "views": 1,
+              "visible": true
+            },
+            "store": 1,
+            "timedOut": false,
+            "workspace": 1
+          },
+          {
+            "elapsedMs": 7,
+            "polls": 1,
+            "returned": true,
+            "screen": {
+              "distanceToTail": 0,
+              "views": 1,
+              "visible": true
+            },
+            "store": 1,
+            "timedOut": false,
+            "workspace": 1
+          }
+        ]
+      },
+      "case": "failed",
+      "nativePassed": true,
+      "side": "Python"
+    },
+    {
+      "browser": {
+        "browserH074After": 0,
+        "browserH074Before": 0,
+        "h114Delivered": 409,
+        "h114Fetched": 409,
+        "outcome": "failed",
+        "uiComplete": true,
+        "visits": [
+          {
+            "elapsedMs": 28,
+            "polls": 2,
+            "returned": true,
+            "screen": {
+              "distanceToTail": 0,
+              "views": 1,
+              "visible": true
+            },
+            "store": 1,
+            "timedOut": false,
+            "workspace": 1
+          },
+          {
+            "elapsedMs": 6,
+            "polls": 1,
+            "returned": true,
+            "screen": {
+              "distanceToTail": 0,
+              "views": 1,
+              "visible": true
+            },
+            "store": 1,
+            "timedOut": false,
+            "workspace": 1
+          }
+        ]
+      },
+      "case": "failed",
+      "nativePassed": true,
+      "side": "Rust"
+    }
+  ],
+  "diagnostic": "order_seen",
+  "diagnosticSha256": "9a72999f0136a1fe24983f2f0cf15ded87fcf3afa3e29fabcacef3f54cb81a61",
+  "frontendSha256": "490142d2404cbef966462898a0967eadeb7ff0ea57dfafecde2cac5e6e68cf35",
+  "group": "D",
+  "originalSha256": "39c55e637443857b4392a2654c7dab5149b7ed1fb455f08bbea4bb5ba40c9ec5",
+  "resultLog": "1d567195d4e6eb63e8fc8295e23260bdf4ae10ac637d314960aa83da42c026a9",
+  "run": "20261229T235406Z-cf15a0c5f4fe4fcca5ffb26fd86a6019"
+}

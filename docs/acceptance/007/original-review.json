@@ -1,0 +1,292 @@
+{
+  "devtool": {
+    "sha256": "ae5d17509367544061f9fee72266a2ba66e41a46b4a45afe963d9c92f6027595",
+    "version": "0.35.14"
+  },
+  "evidenceCommit": "43bf05076b42063df40865fd1aaa6d0db490c90c",
+  "mainTree": "ddf1d66e0e5de9fb1dd985a735b16c25a7d3b292",
+  "matrices": {
+    "001": {
+      "batch": "82df2e9cf94b42e9a5402b0995879a91",
+      "groups": {
+        "A": {
+          "binarySha256": "31c3f32dd639d819c1503aab195a193341b2b0136f08587d4882b24c5f94d2ba",
+          "engineering": {
+            "audit": {
+              "npm": "verified",
+              "pip-audit": "verified"
+            },
+            "backend": "verified",
+            "backendAuditRun": "20261229T181207Z-05e67c5cd8454ac48c207efd342afbb6",
+            "frontend": "verified",
+            "run": "20261229T181207Z-05e67c5cd8454ac48c207efd342afbb6",
+            "sha256": "3d580e46f092bd425753007b70ed5d00e21135cea104c79e05724f96f91c025d"
+          },
+          "frontendSha256": "a60ffc8017a1ad46748dd5a148aaeb5f1fc199f2a018f75721d8fc52cf693b3a",
+          "run": "20261229T180704Z-33e3883c29ef42419afb045f50e7b782"
+        },
+        "B": {
+          "binarySha256": "d7f1b5e94443696568550f41aadba51dd50611bd99c92049cf0e22ba4b2b593a",
+          "engineering": {
+            "audit": {
+              "npm": "verified",
+              "pip-audit": "verified"
+            },
+            "backend": "not-run",
+            "backendAuditRun": "20261229T190553Z-ec7983242a2d43a5ae03969cfa84524a",
+            "frontend": "failed",
+            "frontendExit": 1,
+            "run": "20261229T181608Z-530f1bda1a0f4aa3a802bce5cd7ad54e",
+            "separateBackend": "verified",
+            "separateRun": "20261229T190553Z-ec7983242a2d43a5ae03969cfa84524a",
+            "sha256": "5c315e4df8225d2409be5de4db1257b0368153314aae14597b3dbde5fb20762e"
+          },
+          "frontendSha256": "268bab3a139dab83cb5400c53cd930d67cfbbee9c0f2af35b2f373cdc9f4f693",
+          "run": "20261229T181226Z-5e599d60c50c485bb65ba0128c33f43b"
+        },
+        "C": {
+          "binarySha256": "86f6adb8d5d0d0f9b31f8a9d9da67ba6f63ce47a26f3f6a3e7ffc9140c581d13",
+          "engineering": {
+            "audit": {
+              "npm": "incomplete",
+              "python": "incomplete"
+            },
+            "backend": "failed",
+            "backendAuditExit": 2,
+            "backendAuditRun": "20261229T192435Z-ef953df03ddc42ac9533bd2048dda49f",
+            "backendExit": 1,
+            "frontend": "verified",
+            "locks": {
+              "npm": "4ef7392044e768613e687427022c658b3706a6d12358720e3fc9c1341c38a42d",
+              "python": "ffcef309b365a3502fe9c91bd72bb2128ee026e2ea08caf4a211d6bc5e8f87ea",
+              "rust": "fd6dd270f6de1d8e53fe6f6ca615a104621f5a7e8fa9c2b97a4c0370866ad185"
+            },
+            "run": "20261229T183718Z-375fa23a1be34b5ea087b7c46182a57b",
+            "separateBackend": "incomplete",
+            "separateRun": "20261229T192435Z-ef953df03ddc42ac9533bd2048dda49f",
+            "sha256": "32c0f24412150eb43a784eedc20efa5c9570a1f95396e12ef21267b8ef288034"
+          },
+          "frontendSha256": "a60ffc8017a1ad46748dd5a148aaeb5f1fc199f2a018f75721d8fc52cf693b3a",
+          "run": "20261229T181531Z-89a02b78da6a49639a31097d26c44629"
+        },
+        "D": {
+          "binarySha256": "3cd7e1b7dbdfaccf6663cd26d0828d6a1cfdba50cd1045c4635fb30ef53115eb",
+          "engineering": {
+            "audit": {
+              "npm": "incomplete",
+              "python": "incomplete"
+            },
+            "backend": "incomplete",
+            "backendAuditExit": 2,
+            "backendAuditRun": "20261229T182956Z-718404b386814b4698f296a58f47e617",
+            "frontend": "verified",
+            "locks": {
+              "npm": "b3a3a66c6fb7ebc66e94da8c53206f93501e657d2579002ac05a1eaf503488e7",
+              "python": "ffcef309b365a3502fe9c91bd72bb2128ee026e2ea08caf4a211d6bc5e8f87ea",
+              "rust": "fd6dd270f6de1d8e53fe6f6ca615a104621f5a7e8fa9c2b97a4c0370866ad185"
+            },
+            "run": "20261229T182956Z-718404b386814b4698f296a58f47e617",
+            "sha256": "884037c5f64338b12f2511cd4a157c38e9c8c13e0b4eb7a5c91f8ce107511081"
+          },
+          "frontendSha256": "268bab3a139dab83cb5400c53cd930d67cfbbee9c0f2af35b2f373cdc9f4f693",
+          "run": "20261229T182048Z-9a3652dd891d40bf99f530b56678ff5f"
+        }
+      },
+      "matches": {
+        "binarySha256": [],
+        "frontendSha256": [
+          "A",
+          "C"
+        ],
+        "serviceSha256": [
+          "A"
+        ],
+        "stagedFrontendSha256": []
+      },
+      "matrix": "50e85cde47bae57445075ea3f1a9763d4107434e02317da89fbd39ebadf30156",
+      "versions": "370120c63fb961f0f02b0ad159c4bf64fd0b1af43ea4765de411a61df2d24a51"
+    },
+    "007": {
+      "batch": "0758f07e88b04e8ab9c79280b0d73ac0",
+      "groups": {
+        "A": {
+          "binarySha256": "31c3f32dd639d819c1503aab195a193341b2b0136f08587d4882b24c5f94d2ba",
+          "engineering": {
+            "audit": {
+              "npm": "verified",
+              "pip-audit": "verified"
+            },
+            "backend": "verified",
+            "backendAuditRun": "20261229T234437Z-490b5634795b4221ac85aa784213e83d",
+            "frontend": "verified",
+            "run": "20261229T234437Z-490b5634795b4221ac85aa784213e83d",
+            "sha256": "aedd10d1f9fd37580f84366f428ae33431ba6b07f98dcf551c7774fee4409020"
+          },
+          "frontendSha256": "a60ffc8017a1ad46748dd5a148aaeb5f1fc199f2a018f75721d8fc52cf693b3a",
+          "run": "20261229T234418Z-58cb36753e4c4517ac38540a070f7031"
+        },
+        "B": {
+          "binarySha256": "6768a140d91a559525589c7a5607e2ea114677361ec033e88643eaf28ba58689",
+          "engineering": {
+            "audit": {
+              "npm": "verified",
+              "pip-audit": "verified"
+            },
+            "backend": "verified",
+            "backendAuditRun": "20261229T234443Z-f9627bd631484ac495d8158056f6f127",
+            "frontend": "verified",
+            "run": "20261229T234443Z-f9627bd631484ac495d8158056f6f127",
+            "sha256": "00f4a2036833b83e7d3cae9598004eadadedf1178122840c066b0b3f445ca81d"
+          },
+          "frontendSha256": "490142d2404cbef966462898a0967eadeb7ff0ea57dfafecde2cac5e6e68cf35",
+          "run": "20261229T234648Z-52cc61914f8f46bc986d813b52c5313d"
+        },
+        "C": {
+          "binarySha256": "4caaadbb7d3e5b0c9ae9c4f4c76c368f72801df97240cf98d0769f4892a877f5",
+          "engineering": {
+            "audit": {
+              "npm": "incomplete",
+              "python": "incomplete"
+            },
+            "backend": "incomplete",
+            "backendAuditExit": 2,
+            "backendAuditRun": "20261229T235018Z-c404f7b1ae1c4029a2d535910f3c06fb",
+            "frontend": "verified",
+            "locks": {
+              "npm": "4ef7392044e768613e687427022c658b3706a6d12358720e3fc9c1341c38a42d",
+              "python": "ffcef309b365a3502fe9c91bd72bb2128ee026e2ea08caf4a211d6bc5e8f87ea",
+              "rust": "fd6dd270f6de1d8e53fe6f6ca615a104621f5a7e8fa9c2b97a4c0370866ad185"
+            },
+            "run": "20261229T235018Z-c404f7b1ae1c4029a2d535910f3c06fb",
+            "sha256": "b9331f17720523bd9a0e52075028ce865973010147dbecce103a19d0bee030c0"
+          },
+          "frontendSha256": "a60ffc8017a1ad46748dd5a148aaeb5f1fc199f2a018f75721d8fc52cf693b3a",
+          "run": "20261229T234928Z-96a3b95cd9284f9bab1189fef473454b"
+        },
+        "D": {
+          "binarySha256": "45366540445733098dd1072a764a0116b8e5fa9e064e00bc7a54e7fc687bc7f9",
+          "engineering": {
+            "audit": {
+              "npm": "incomplete",
+              "python": "incomplete"
+            },
+            "backend": "incomplete",
+            "backendAuditExit": 2,
+            "backendAuditRun": "20261229T235709Z-97e44bb4ff4640ee92958356c1e96bfb",
+            "frontend": "verified",
+            "locks": {
+              "npm": "b3a3a66c6fb7ebc66e94da8c53206f93501e657d2579002ac05a1eaf503488e7",
+              "python": "ffcef309b365a3502fe9c91bd72bb2128ee026e2ea08caf4a211d6bc5e8f87ea",
+              "rust": "fd6dd270f6de1d8e53fe6f6ca615a104621f5a7e8fa9c2b97a4c0370866ad185"
+            },
+            "run": "20261229T235709Z-97e44bb4ff4640ee92958356c1e96bfb",
+            "sha256": "5a5c0c1395386273cce6f118574db87a772631d5bae4cfe1c918e64516450665"
+          },
+          "frontendSha256": "490142d2404cbef966462898a0967eadeb7ff0ea57dfafecde2cac5e6e68cf35",
+          "run": "20261229T235406Z-cf15a0c5f4fe4fcca5ffb26fd86a6019"
+        }
+      },
+      "matches": {
+        "binarySha256": [],
+        "frontendSha256": [
+          "A",
+          "C"
+        ],
+        "serviceSha256": [
+          "A"
+        ],
+        "stagedFrontendSha256": []
+      },
+      "matrix": "59ca50adfe042d10b999dbb90702586a1a637bbe538f25843c8865e282e9c448",
+      "versions": "7602e70a7dd2149618a197e5f8a2790a9405abb5701885386b9ea8c0ec209e10"
+    }
+  },
+  "newBuild": false,
+  "originalRecordSha256": "715cee4a34a2fa33ee9f3cf8f58ca0e8b37540ac7194d5ae4a93ca599b533c49",
+  "package": {
+    "archiveMembers": [
+      "README.md",
+      "SHA256SUMS",
+      "codex-rc",
+      "codex-rc.service",
+      "codex-rc.toml.example",
+      "evidence.json"
+    ],
+    "archiveSha256": "22bdb4fd3b38fea9eb1d52482e95056fd610f6c4a5434b6cd37dee93a978e34e",
+    "archiveSize": 50158923,
+    "binarySha256": "61a672bedf9ebad32be044c441a88325242d1b5756f8ab4120099c0faa97e4e4",
+    "commit": "315a1e8b986f4692015035fe19a591ed0c86f46a",
+    "components": {
+      "code": 125,
+      "fonts": 19,
+      "native": 94,
+      "pythonModules": 1183,
+      "shared": 46
+    },
+    "dirty": false,
+    "files": 221,
+    "frontendSha256": "a60ffc8017a1ad46748dd5a148aaeb5f1fc199f2a018f75721d8fc52cf693b3a",
+    "image": "sha256:73d4dbfbeb93e5ddac3dfc0d0e3eebb5c961f9a1c02000da265c019569884b42",
+    "inventory": "8e183afa698445dcb9ee77e9e79dee7398394ae3dbbed4ce0dc3d4c19b04ca85",
+    "localSource": {
+      "files": 1158,
+      "sha256": "83dacd3f22218f0d4faeafd04134f3a85a78a460719487f2e7c54d9139212ec4"
+    },
+    "mode": "package",
+    "notices": {
+      "components": 122,
+      "missingTexts": [
+        "python/http_ece==1.2.1"
+      ],
+      "repositoryCopies": {
+        "python/http_ece==1.2.1": "7d71f48c474da1de82fbdaac7fea5a1eaa41e4ac998dd44fd2897812812138d9"
+      },
+      "requiresManualReview": true,
+      "sha256": "92b9bb184fe04babefb7bae66f72c06950478286e0161b8bed3bfb425391e700"
+    },
+    "packageTestsSha256": "53dfb05a09f285603501c937443ad754e85c5c8e2bd8e82aa484a47443bbe459",
+    "portable": "ed9d2973e9beb23601c9db5466eab2d1995d8c4b5e5ad983bf97d17afa8bd348",
+    "previousBinarySha256": "6f0f5aa50cacf040412dd028a79af8655608f4787b35aea750c753c866f9dff0",
+    "previousCommit": "91a7096a5f8d24a3277621ad53b84c1f2bfaa533",
+    "profile": "config-origin-backend-origin-frontend",
+    "receipts": {
+      "backend": "50df306c7dde52a97a6fc45c23848f6dcba63d189a50578dd0f43bf8e36cc20c",
+      "contract": "409cf5654b031a2f14eae34783be6060dc2d8771345d2e579ab17dd331cd505a",
+      "framework": "454e89a67705c95c4f6719c1a77d76e20b9a2e08119a5d0c6bed0af0f2da41d1",
+      "frontend": "f2bbb506fba3a2e2d6bca178d6b0bf2571853d15d91e471f144081a496b9dee5",
+      "integration": "7e7b5209bc86cedf0405b4d04c4ab06706680b17ad79c3926c4c00ef46a94806"
+    },
+    "retained": 46,
+    "run": "20261229T202456Z-b49803b5cfbd456ba1718096b366432f",
+    "serviceSha256": "31c3f32dd639d819c1503aab195a193341b2b0136f08587d4882b24c5f94d2ba",
+    "skipped": 10,
+    "snapshot": "b5584140de0b9b106f05856e5ca0912bc60f4028a696d13af2b99470327b4f20",
+    "sources": {
+      "backend": {
+        "commit": "315a1e8b986f4692015035fe19a591ed0c86f46a",
+        "digest": "0e53003f2b27eb40f471317e3f6433ea04bce5dc04793e455d7cba5e38838582",
+        "path": "backend"
+      },
+      "frontend": {
+        "commit": "315a1e8b986f4692015035fe19a591ed0c86f46a",
+        "digest": "5b5cc3c1e2fe31b5afc2ea92edf0401eabd3325f16bdc7396f6c08a5b2f069d6",
+        "path": "frontend"
+      }
+    },
+    "stagedFrontendSha256": "f9322324b2e8fe599670285cd2354191a8ac20d063ef40a542e2838fd143f3b0",
+    "tests": 1011,
+    "verifiedPublicFiles": 351
+  },
+  "releaseApproved": false,
+  "releaseEvidenceOutstanding": [
+    "http_ece-upstream-module-match",
+    "manual-component-and-NOTICE-review",
+    "public-source-download",
+    "linux-release-workflow-and-platforms",
+    "tag-and-signed-release"
+  ],
+  "review": "same-package",
+  "trialEvidenceOutstanding": [
+    "INT-018-C-D-trusted-audits"
+  ]
+}

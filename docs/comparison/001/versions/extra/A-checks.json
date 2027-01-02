@@ -1,0 +1,32 @@
+{
+  "batch": "82df2e9cf94b42e9a5402b0995879a91",
+  "engine": "chromium",
+  "fixtures": {
+    "tests/fixture-browser.mjs": "f524321a65b33f9ff3fe986e282dd23bead12f7556b4fef6eacad2e9250de518",
+    "tests/fixture-deployment.mjs": "8f059c61ca7f1fd34798ca479a9f0c99f62820d996e15f9fa3cf24bf71da3e4e",
+    "tests/session-filter.mjs": "76c1825e1ad88935de63d5ace3e0f95284fd1c785a719f5775ddf7abc52b6318",
+    "tests/session-inspection.mjs": "eb88b1b7e1b655cace6b2db1433cf967fab6e980248a98a4e800a3bae38cc329",
+    "tests/workspace/fixture-assets.mjs": "f656759e28b795d11b478d11b46c7f733826ce006aef1469e8cabdbb6a4d0e83",
+    "tests/workspace/fixture.mjs": "f2369f864ee09f996f6bd237eec605acfabd4e7006098e86ada64b4d04f12c4f",
+    "tests/workspace/login.mjs": "20b682adb8b071e395bd8c00d335952c077f440a7dad92e24b50028a81452793"
+  },
+  "groups": {
+    "A": {
+      "cases": [
+        {
+          "calls": "RCCRRCRR",
+          "line": null,
+          "name": "checks",
+          "oldSuccess": null,
+          "passed": true
+        }
+      ],
+      "playwright": "1.65.0",
+      "run": "20261229T180704Z-33e3883c29ef42419afb045f50e7b782",
+      "webSha256": "a60ffc8017a1ad46748dd5a148aaeb5f1fc199f2a018f75721d8fc52cf693b3a"
+    }
+  },
+  "main": "315a1e8b986f4692015035fe19a591ed0c86f46a",
+  "probeSha256": "0be5bbd0df814aee8da0829649a948982fa093469937d0a144253f00df0bc979",
+  "runnerSha256": "d3e5ffce513b0942efaf326933edd98433592ecf5a95090d607c42afcbcb6b96"
+}

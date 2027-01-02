@@ -1,0 +1,35 @@
+{
+  "additions": 11,
+  "all": {
+    "仅历史名称": 2,
+    "独立脚本": 19,
+    "跳过": 10,
+    "通过": 1001
+  },
+  "batch": "0758f07e88b04e8ab9c79280b0d73ac0",
+  "historical": {
+    "仅历史名称": 2,
+    "跳过": 10,
+    "通过": 990
+  },
+  "inputs": {
+    "engineering-A.json": "aedd10d1f9fd37580f84366f428ae33431ba6b07f98dcf551c7774fee4409020",
+    "engineering-B.json": "00f4a2036833b83e7d3cae9598004eadadedf1178122840c066b0b3f445ca81d",
+    "engineering-C.json": "b9331f17720523bd9a0e52075028ce865973010147dbecce103a19d0bee030c0",
+    "engineering-D.json": "5a5c0c1395386273cce6f118574db87a772631d5bae4cfe1c918e64516450665"
+  },
+  "inventory": 1002,
+  "linkedFeatures": 855,
+  "linkedInteractions": 726,
+  "main": "315a1e8b986f4692015035fe19a591ed0c86f46a",
+  "modules": 104,
+  "sha256": "fb4f6a4fd59a62d25584f373f0011010b3415fe622f42e25f020249ca8284201",
+  "shared": 761,
+  "web": {
+    "仅历史名称": 2,
+    "独立脚本": 19,
+    "跳过": 1,
+    "通过": 758
+  },
+  "webReferences": 780
+}

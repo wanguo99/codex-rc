@@ -61,6 +61,35 @@ class WorkflowTests(unittest.TestCase):
                 self.shell(script, ok=False)
                 self.assertFalse((self.root / "ran").exists())
 
+    def test_four_combinations_use_their_own_test_profile_and_attachments(self):
+        command = shell_step(CI, "Run checks in the Linux builder")
+        tool = self.root / "devtool"
+        tool.write_text('#!/bin/bash\necho "$*"\n[[ "$2" != "$FAIL_TASK" ]]\n')
+        tool.chmod(0o700)
+        self.assertIn("fail-fast: false", CI)
+        self.assertIn("backend: [origin, rust]", CI)
+        self.assertIn("web: [frontend, rust-frontend]", CI)
+        self.assertIn("BACKEND: ${{ matrix.backend }}", CI)
+        self.assertIn("WEB: ${{ matrix.web }}", CI)
+        self.assertNotIn("steps.checks.outputs.logs", CI)
+        self.assertEqual(CI.count("path: ${{ runner.temp }}/"), 2)
+        self.assertEqual(CI.count("name: ${{ matrix.backend }}-${{ matrix.web }}-"), 2)
+        self.assertLess(
+            CI.index("Verify the pinned Devtool binary"), CI.index("Run checks in the Linux builder")
+        )
+        for backend in ("origin", "rust"):
+            for variant, web in (("origin", "frontend"), ("rust", "rust-frontend")):
+                with self.subTest(backend=backend, web=web):
+                    profile = f"config-{backend}-backend-{variant}-frontend"
+                    expected = [f"build test -b {profile}"]
+                    log = self.shell(command, WEB=web, BACKEND=backend, FAIL_TASK="")
+                    self.assertEqual(log.splitlines(), expected)
+                    self.assertTrue((ROOT / f"configs/build/{profile}.toml").is_file())
+                    log = self.shell(command, WEB=web, BACKEND=backend, FAIL_TASK="test", ok=False)
+                    self.assertEqual(log.splitlines(), expected)
+        for backend, web in (("origin", "unknown"), ("rust", "unknown"), ("unknown", "frontend")):
+            self.assertEqual(self.shell(command, BACKEND=backend, WEB=web, ok=False), "")
+
     def test_workflows_use_pinned_actions_and_leave_no_git_credentials(self):
         actions = set()
         for workflow in (CI, RELEASE):
@@ -115,16 +144,24 @@ class WorkflowTests(unittest.TestCase):
         Job.result.mkdir()
         out, temp = self.root / "GITHUB_OUTPUT", self.root / "temp"
         temp.mkdir()
-        for name, suffix, body, step in (
-            ("operations", ".tap", "not ok 1 - synthetic\n", "Record failed frontend tests"),
-            ("workspace-domains", ".tap", "not ok 1 - synthetic\n", "Record failed frontend tests"),
-            ("browser", ".log", "/work/src/frontend/tests/theme.mjs:21:9\n", "Locate browser failure"),
+        for web, name in (
+            ("frontend", "operations"),
+            ("frontend", "workspace-domains"),
+            ("frontend", "browser"),
+            ("rust-frontend", "browser"),
+            ("rust-frontend", "operations"),
+            ("rust-frontend", "fe13"),
         ):
-            with self.subTest(name=name):
-                folder = self.root / name
+            with self.subTest(web=web, name=name):
+                browser = name == "browser"
+                step = "Locate browser failure" if browser else "Record failed frontend tests"
+                file = name + (".log" if browser else ".tap")
+                body = (
+                    "" if browser else "not ok 1 - synthetic\n"
+                ) + f"/work/src/{web}/tests/theme.mjs:21:9\n"
+                folder = self.root / f"{web}-{name}"
                 folder.mkdir()
                 (folder / (name + ".failed")).touch()
-                file = name + suffix
                 (folder / file).write_text(body)
                 with patch.dict(
                     os.environ, GITHUB_ACTIONS="true", GITHUB_OUTPUT=str(out), RUNNER_TEMP=str(temp)
@@ -132,8 +169,12 @@ class WorkflowTests(unittest.TestCase):
                     save_reports(Job, folder)
                 self.assertEqual(out.read_text().splitlines()[-1], "failed=" + name)
                 self.assertEqual((temp / file).read_text(), body)
-                annotation = self.shell(shell_step(CI, step), RUNNER_TEMP=str(temp), SUITE=name)
-                self.assertIn("::error", annotation)
+                annotation = self.shell(shell_step(CI, step), RUNNER_TEMP=str(temp), SUITE=name, WEB=web)
+                self.assertIn(f"::error file={web}/tests/theme.mjs,line=21,col=9::", annotation)
+                if browser:
+                    self.assertNotIn("/work/src", annotation)
+                else:
+                    self.assertIn("::error::" + name + " - not ok 1 - synthetic", annotation)
 
     def test_candidate_mismatch_stops_archive_job(self):
         script = shell_step(RELEASE, "Match the candidate receipt to the downloaded artifacts")

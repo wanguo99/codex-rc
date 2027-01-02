@@ -1,0 +1,820 @@
+{
+  "018": {
+    "batch": "6a8307a74bd44900a0c20c5c0cc4cd73",
+    "web": "a8befdeb63be5902d46069929efdcbfde8700d47534dd25c469a78262907970e",
+    "group": "A",
+    "cases": [
+      {
+        "engine": "chromium",
+        "exit": 1,
+        "script": "25bcc0db0827f5ec985f7cb0a6f167c8869c756eef0fb1bf0afad0b85e9bc5b1",
+        "run": "20261231T175602Z-c5c8a66773194db4a4da57e60a9ed64a",
+        "log": "449ee3fa3a44d04123d9c8f3032e8482a7bdc66565b2ef1cc6f059dad65e1c63",
+        "job": "chromium",
+        "result": {
+          "version": "158.0.8127.18",
+          "count": 25,
+          "lost": [
+            "W24-016",
+            "W24-014",
+            "W06-005",
+            "W06-006",
+            "W24-470",
+            "W24-472",
+            "W24-596.collapsed",
+            "W24-596.short",
+            "W03-128.short",
+            "W24-594",
+            "W24-596.pinned",
+            "W24-017.chat",
+            "W24-473",
+            "W04-005",
+            "W04-006"
+          ],
+          "points": [
+            {
+              "id": "W24-596.short",
+              "rect": [
+                12,
+                397,
+                40,
+                40
+              ],
+              "viewport": [
+                1025,
+                300
+              ],
+              "inside": false,
+              "clip": [
+                [
+                  0,
+                  300,
+                  0,
+                  514,
+                  300
+                ],
+                [
+                  0,
+                  300,
+                  0,
+                  477,
+                  300
+                ]
+              ],
+              "active": false,
+              "inert": false,
+              "disabled": false,
+              "hit": false,
+              "found": false,
+              "focused": false
+            },
+            {
+              "id": "W03-128.short",
+              "rect": [
+                10,
+                454,
+                44,
+                44
+              ],
+              "viewport": [
+                1025,
+                300
+              ],
+              "inside": false,
+              "clip": [
+                [
+                  0,
+                  300,
+                  0,
+                  514,
+                  300
+                ],
+                [
+                  0,
+                  300,
+                  0,
+                  477,
+                  300
+                ]
+              ],
+              "active": true,
+              "inert": false,
+              "disabled": false,
+              "hit": false,
+              "found": false,
+              "focused": false
+            }
+          ]
+        }
+      },
+      {
+        "engine": "firefox",
+        "exit": 1,
+        "script": "25bcc0db0827f5ec985f7cb0a6f167c8869c756eef0fb1bf0afad0b85e9bc5b1",
+        "run": "20261231T175602Z-c5c8a66773194db4a4da57e60a9ed64a",
+        "log": "6722f4ce05d4c685f428adb4de8bf4bd7d3d1d9f039a8c2086a6b7aae0b2fc99",
+        "job": "firefox",
+        "result": {
+          "version": "159.0",
+          "count": 25,
+          "lost": [
+            "W24-016",
+            "W24-014",
+            "W06-005",
+            "W06-006",
+            "W24-470",
+            "W24-472",
+            "W24-596.collapsed",
+            "W24-596.short",
+            "W03-128.short",
+            "W24-594",
+            "W24-596.pinned",
+            "W24-017.chat",
+            "W24-473",
+            "W04-005",
+            "W04-006"
+          ],
+          "points": [
+            {
+              "id": "W24-596.short",
+              "rect": [
+                12,
+                397,
+                40,
+                40
+              ],
+              "viewport": [
+                1025,
+                300
+              ],
+              "inside": false,
+              "clip": [
+                [
+                  0,
+                  300,
+                  0,
+                  514,
+                  300
+                ],
+                [
+                  0,
+                  300,
+                  0,
+                  477,
+                  300
+                ]
+              ],
+              "active": false,
+              "inert": false,
+              "disabled": false,
+              "hit": false,
+              "found": false,
+              "focused": false
+            },
+            {
+              "id": "W03-128.short",
+              "rect": [
+                10,
+                454,
+                44,
+                44
+              ],
+              "viewport": [
+                1025,
+                300
+              ],
+              "inside": false,
+              "clip": [
+                [
+                  0,
+                  300,
+                  0,
+                  514,
+                  300
+                ],
+                [
+                  0,
+                  300,
+                  0,
+                  477,
+                  300
+                ]
+              ],
+              "active": true,
+              "inert": false,
+              "disabled": false,
+              "hit": false,
+              "found": false,
+              "focused": false
+            }
+          ]
+        }
+      },
+      {
+        "engine": "webkit",
+        "exit": 1,
+        "script": "25bcc0db0827f5ec985f7cb0a6f167c8869c756eef0fb1bf0afad0b85e9bc5b1",
+        "run": "20261231T175602Z-c5c8a66773194db4a4da57e60a9ed64a",
+        "log": "5462c10b4a4ae57e9859506ae582a9d274511946bb39bd9d21e44cbd28784fc9",
+        "job": "webkit",
+        "result": {
+          "version": "27.2",
+          "count": 25,
+          "lost": [
+            "W24-016",
+            "W24-014",
+            "W06-005",
+            "W06-006",
+            "W24-470",
+            "W24-472",
+            "W24-596.collapsed",
+            "W24-596.short",
+            "W03-128.short",
+            "W24-594",
+            "W24-596.pinned",
+            "W24-017.chat",
+            "W24-473",
+            "W04-005",
+            "W04-006"
+          ],
+          "points": [
+            {
+              "id": "W24-596.short",
+              "rect": [
+                12,
+                397,
+                40,
+                40
+              ],
+              "viewport": [
+                1025,
+                300
+              ],
+              "inside": false,
+              "clip": [
+                [
+                  0,
+                  300,
+                  0,
+                  514,
+                  300
+                ],
+                [
+                  0,
+                  300,
+                  0,
+                  477,
+                  300
+                ]
+              ],
+              "active": false,
+              "inert": false,
+              "disabled": false,
+              "hit": false,
+              "found": false,
+              "focused": false
+            },
+            {
+              "id": "W03-128.short",
+              "rect": [
+                10,
+                454,
+                44,
+                44
+              ],
+              "viewport": [
+                1025,
+                300
+              ],
+              "inside": false,
+              "clip": [
+                [
+                  0,
+                  300,
+                  0,
+                  514,
+                  300
+                ],
+                [
+                  0,
+                  300,
+                  0,
+                  477,
+                  300
+                ]
+              ],
+              "active": true,
+              "inert": false,
+              "disabled": false,
+              "hit": false,
+              "found": false,
+              "focused": false
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "019": {
+    "batch": "ff23fea8d6d2488abcb3e72a2455af0f",
+    "web": "e4bcd10e915f61e22f54d880be5cae090b69b7f921191fe61ebe44aca536c139",
+    "group": "A",
+    "cases": [
+      {
+        "engine": "chromium",
+        "exit": 1,
+        "script": "25bcc0db0827f5ec985f7cb0a6f167c8869c756eef0fb1bf0afad0b85e9bc5b1",
+        "run": "20261231T184349Z-06629b5002e94f61a9e03e39faf49036",
+        "log": "6aa063b3c789c57c1527f2abd443187ecdbfc308908165ff7eb9bb78a1fb58a0",
+        "job": "chromium",
+        "result": {
+          "version": "158.0.8127.18",
+          "count": 25,
+          "lost": [
+            "W24-016",
+            "W24-014",
+            "W06-005",
+            "W06-006",
+            "W24-470",
+            "W24-472",
+            "W24-596.collapsed",
+            "W24-596.short",
+            "W03-128.short",
+            "W24-594",
+            "W24-596.pinned",
+            "W24-017.chat",
+            "W24-473",
+            "W04-005",
+            "W04-006"
+          ],
+          "points": [
+            {
+              "id": "W24-596.short",
+              "rect": [
+                12,
+                397,
+                40,
+                40
+              ],
+              "viewport": [
+                1025,
+                300
+              ],
+              "inside": false,
+              "clip": [
+                [
+                  0,
+                  300,
+                  0,
+                  514,
+                  300
+                ],
+                [
+                  0,
+                  300,
+                  0,
+                  477,
+                  300
+                ]
+              ],
+              "active": false,
+              "inert": false,
+              "disabled": false,
+              "hit": false,
+              "found": false,
+              "focused": false
+            },
+            {
+              "id": "W03-128.short",
+              "rect": [
+                10,
+                454,
+                44,
+                44
+              ],
+              "viewport": [
+                1025,
+                300
+              ],
+              "inside": false,
+              "clip": [
+                [
+                  0,
+                  300,
+                  0,
+                  514,
+                  300
+                ],
+                [
+                  0,
+                  300,
+                  0,
+                  477,
+                  300
+                ]
+              ],
+              "active": true,
+              "inert": false,
+              "disabled": false,
+              "hit": false,
+              "found": false,
+              "focused": false
+            }
+          ]
+        }
+      },
+      {
+        "engine": "firefox",
+        "exit": 1,
+        "script": "25bcc0db0827f5ec985f7cb0a6f167c8869c756eef0fb1bf0afad0b85e9bc5b1",
+        "run": "20261231T184349Z-06629b5002e94f61a9e03e39faf49036",
+        "log": "f50f7b977db5e66c2e7a1796d858be927789e45e05ed4dd95ed7c208457b066d",
+        "job": "firefox",
+        "result": {
+          "version": "159.0",
+          "count": 25,
+          "lost": [
+            "W24-016",
+            "W24-014",
+            "W06-005",
+            "W06-006",
+            "W24-470",
+            "W24-472",
+            "W24-596.collapsed",
+            "W24-596.short",
+            "W03-128.short",
+            "W24-594",
+            "W24-596.pinned",
+            "W24-017.chat",
+            "W24-473",
+            "W04-005",
+            "W04-006"
+          ],
+          "points": [
+            {
+              "id": "W24-596.short",
+              "rect": [
+                12,
+                397,
+                40,
+                40
+              ],
+              "viewport": [
+                1025,
+                300
+              ],
+              "inside": false,
+              "clip": [
+                [
+                  0,
+                  300,
+                  0,
+                  514,
+                  300
+                ],
+                [
+                  0,
+                  300,
+                  0,
+                  477,
+                  300
+                ]
+              ],
+              "active": false,
+              "inert": false,
+              "disabled": false,
+              "hit": false,
+              "found": false,
+              "focused": false
+            },
+            {
+              "id": "W03-128.short",
+              "rect": [
+                10,
+                454,
+                44,
+                44
+              ],
+              "viewport": [
+                1025,
+                300
+              ],
+              "inside": false,
+              "clip": [
+                [
+                  0,
+                  300,
+                  0,
+                  514,
+                  300
+                ],
+                [
+                  0,
+                  300,
+                  0,
+                  477,
+                  300
+                ]
+              ],
+              "active": true,
+              "inert": false,
+              "disabled": false,
+              "hit": false,
+              "found": false,
+              "focused": false
+            }
+          ]
+        }
+      },
+      {
+        "engine": "webkit",
+        "exit": 1,
+        "script": "25bcc0db0827f5ec985f7cb0a6f167c8869c756eef0fb1bf0afad0b85e9bc5b1",
+        "run": "20261231T184349Z-06629b5002e94f61a9e03e39faf49036",
+        "log": "d09836dcc5521117ece90875d735ef5d7016082ed7f4677e74112cedafbc205d",
+        "job": "webkit",
+        "result": {
+          "version": "27.2",
+          "count": 25,
+          "lost": [
+            "W24-016",
+            "W24-014",
+            "W06-005",
+            "W06-006",
+            "W24-470",
+            "W24-472",
+            "W24-596.collapsed",
+            "W24-596.short",
+            "W03-128.short",
+            "W24-594",
+            "W24-596.pinned",
+            "W24-017.chat",
+            "W24-473",
+            "W04-005",
+            "W04-006"
+          ],
+          "points": [
+            {
+              "id": "W24-596.short",
+              "rect": [
+                12,
+                397,
+                40,
+                40
+              ],
+              "viewport": [
+                1025,
+                300
+              ],
+              "inside": false,
+              "clip": [
+                [
+                  0,
+                  300,
+                  0,
+                  514,
+                  300
+                ],
+                [
+                  0,
+                  300,
+                  0,
+                  477,
+                  300
+                ]
+              ],
+              "active": false,
+              "inert": false,
+              "disabled": false,
+              "hit": false,
+              "found": false,
+              "focused": false
+            },
+            {
+              "id": "W03-128.short",
+              "rect": [
+                10,
+                454,
+                44,
+                44
+              ],
+              "viewport": [
+                1025,
+                300
+              ],
+              "inside": false,
+              "clip": [
+                [
+                  0,
+                  300,
+                  0,
+                  514,
+                  300
+                ],
+                [
+                  0,
+                  300,
+                  0,
+                  477,
+                  300
+                ]
+              ],
+              "active": true,
+              "inert": false,
+              "disabled": false,
+              "hit": false,
+              "found": false,
+              "focused": false
+            }
+          ]
+        }
+      },
+      {
+        "engine": "chromium",
+        "exit": 0,
+        "script": "7066379c1884f3d841bd0dda7074142190dcd0cfa4a3f476f3fc7f1ff0c29cce",
+        "run": "20261231T184349Z-06629b5002e94f61a9e03e39faf49036",
+        "log": "3097554f5cc89eb36c739153b001762d89da1413af51b38ad5e15753bfe2578f",
+        "job": "desktop",
+        "result": {
+          "same": true,
+          "focused": true,
+          "scale": 1,
+          "body": false,
+          "available": true,
+          "moved": false,
+          "kept": false,
+          "busy": true,
+          "saved": true,
+          "inside": true,
+          "closed": true,
+          "reenteredOrClosed": true,
+          "writes": 1,
+          "revision": 0,
+          "receipt": 1,
+          "status": 200,
+          "paired": true,
+          "returnedSettings": true,
+          "actions": 0,
+          "errors": 0,
+          "version": "158.0.8127.18"
+        }
+      },
+      {
+        "engine": "chromium",
+        "exit": 0,
+        "script": "5ca33ffa6d8147f9ec8eceeff9c938a7d7c45df1fe74097acfb4d3301b16be56",
+        "run": "20261231T184349Z-06629b5002e94f61a9e03e39faf49036",
+        "log": "63c9cce3cdf7270536f092e5df4d1969c27dee80691ea7f14a33d5bc32e2d709",
+        "job": "outside",
+        "result": {
+          "same": true,
+          "focused": false,
+          "scale": 1,
+          "body": false,
+          "available": true,
+          "moved": true,
+          "kept": true,
+          "busy": true,
+          "saved": true,
+          "inside": false,
+          "closed": false,
+          "reenteredOrClosed": true,
+          "writes": 1,
+          "revision": 0,
+          "receipt": 1,
+          "status": 200,
+          "paired": true,
+          "returnedSettings": true,
+          "actions": 0,
+          "errors": 0,
+          "version": "158.0.8127.18"
+        }
+      },
+      {
+        "engine": "chromium",
+        "exit": 0,
+        "script": "b02f2352da5a6f178b59dc193e0e69d786446ba8b2811e7ccbb39a08e7f552a6",
+        "run": "20261231T184349Z-06629b5002e94f61a9e03e39faf49036",
+        "log": "ac88efe54f82b7cb260b3abf2e9db925dacbd240f84a5492e0f486f36c8ffcc1",
+        "job": "wide-zoom",
+        "result": {
+          "same": true,
+          "focused": true,
+          "scale": 2,
+          "body": false,
+          "available": true,
+          "moved": false,
+          "kept": false,
+          "busy": true,
+          "saved": true,
+          "inside": true,
+          "closed": true,
+          "reenteredOrClosed": true,
+          "writes": 1,
+          "revision": 0,
+          "receipt": 1,
+          "status": 200,
+          "paired": true,
+          "returnedSettings": true,
+          "actions": 0,
+          "errors": 0,
+          "version": "158.0.8127.18"
+        }
+      },
+      {
+        "engine": "chromium",
+        "exit": 0,
+        "script": "f2cda83ffca3b750f810c1d7fecf412ce2bda4dbf05a5c59f679ca8b3c3f4a79",
+        "run": "20261231T184349Z-06629b5002e94f61a9e03e39faf49036",
+        "log": "0aa3ba7a0ffb451213f67fe20f4a7c91a87d2058893b7cc526db0c95891776c2",
+        "job": "wide-edit",
+        "result": {
+          "same": true,
+          "focused": false,
+          "scale": 2,
+          "body": false,
+          "available": true,
+          "moved": true,
+          "kept": true,
+          "busy": true,
+          "saved": false,
+          "inside": true,
+          "closed": true,
+          "reenteredOrClosed": true,
+          "writes": 1,
+          "revision": 0,
+          "receipt": 1,
+          "status": 200,
+          "paired": true,
+          "returnedSettings": true,
+          "actions": 0,
+          "errors": 0,
+          "version": "158.0.8127.18"
+        }
+      },
+      {
+        "engine": "chromium",
+        "exit": 0,
+        "script": "20ad521576f3dbe0456c22433bcf26746ab185bd9565c496806eaee041fd220b",
+        "run": "20261231T184349Z-06629b5002e94f61a9e03e39faf49036",
+        "log": "ac88efe54f82b7cb260b3abf2e9db925dacbd240f84a5492e0f486f36c8ffcc1",
+        "job": "phone-zoom",
+        "result": {
+          "same": true,
+          "focused": true,
+          "scale": 2,
+          "body": false,
+          "available": true,
+          "moved": false,
+          "kept": false,
+          "busy": true,
+          "saved": true,
+          "inside": true,
+          "closed": true,
+          "reenteredOrClosed": true,
+          "writes": 1,
+          "revision": 0,
+          "receipt": 1,
+          "status": 200,
+          "paired": true,
+          "returnedSettings": true,
+          "actions": 0,
+          "errors": 0,
+          "version": "158.0.8127.18"
+        }
+      },
+      {
+        "engine": "chromium",
+        "exit": 0,
+        "script": "a532e4aa8d9125847423572a2728e63d37d79074f7b974e49ffb0a8b69ef8be9",
+        "run": "20261231T184349Z-06629b5002e94f61a9e03e39faf49036",
+        "log": "0aa3ba7a0ffb451213f67fe20f4a7c91a87d2058893b7cc526db0c95891776c2",
+        "job": "phone-edit",
+        "result": {
+          "same": true,
+          "focused": false,
+          "scale": 2,
+          "body": false,
+          "available": true,
+          "moved": true,
+          "kept": true,
+          "busy": true,
+          "saved": false,
+          "inside": true,
+          "closed": true,
+          "reenteredOrClosed": true,
+          "writes": 1,
+          "revision": 0,
+          "receipt": 1,
+          "status": 200,
+          "paired": true,
+          "returnedSettings": true,
+          "actions": 0,
+          "errors": 0,
+          "version": "158.0.8127.18"
+        }
+      }
+    ]
+  }
+}

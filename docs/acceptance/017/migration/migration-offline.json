@@ -1,0 +1,114 @@
+{
+  "batch": "885c89fee5e7455da4dad41d611eb751",
+  "driver": "74cda7f8a744fb7638c93d3a81d92328d4de1ddf0056b93b6364b679d90b517f",
+  "programs": {
+    "C": {
+      "binarySha256": "7a861d1e422fea566f7259008483a535d6e12e98dac2d0a2304f7a7ee8abe26b",
+      "run": "20261231T050224Z-32c595cb18b04850a4e6262023aefe5b"
+    },
+    "D": {
+      "binarySha256": "16fe40be38fa99933b594b28f81c78b4ee85e7c20e6257868281dbea10596c7d",
+      "run": "20261231T050632Z-d8898897496f450b983cf728c606c8ad"
+    }
+  },
+  "results": [
+    {
+      "case": "check24",
+      "controlAuthorization": "isolated",
+      "controlSchema": 25,
+      "copyUnchanged": true,
+      "exit": 0,
+      "group": "C",
+      "log": "cc34c8e07f64319d25d1003f46ff889b68fe444c42a871eafa9e6c3d8f1cbb1a",
+      "originalUnchanged": true,
+      "passed": true,
+      "reason": "not-installed",
+      "refusalExit": 1,
+      "sourceSchema": 24,
+      "stdoutBytes": 0
+    },
+    {
+      "case": "check25",
+      "controlAuthorization": "isolated",
+      "controlSchema": 25,
+      "copyUnchanged": true,
+      "exit": 0,
+      "group": "C",
+      "log": "3b6e4ab2abb63e1ead55fd9b32b9d3c2808facbbab0554b2262eef15f581bc15",
+      "originalUnchanged": true,
+      "passed": true,
+      "reason": "not-installed",
+      "refusalExit": 1,
+      "sourceSchema": 25,
+      "stdoutBytes": 0
+    },
+    {
+      "backupSchema": 24,
+      "case": "prepare24",
+      "controlAuthorization": "isolated",
+      "controlBackupSchema": 24,
+      "controlSchema": 25,
+      "existingFilesUnchanged": true,
+      "exit": 0,
+      "group": "C",
+      "log": "d016b0228e1b3066009e3a7902e997637684dd84ffe5a00a51ba5594e408f586",
+      "originalUnchanged": true,
+      "passed": true,
+      "reason": "sqlite",
+      "refusalExit": 1,
+      "sourceSchema": 24,
+      "stdoutBytes": 0,
+      "targetPublished": false
+    },
+    {
+      "case": "check24",
+      "controlAuthorization": "isolated",
+      "controlSchema": 25,
+      "copyUnchanged": true,
+      "exit": 0,
+      "group": "D",
+      "log": "cc34c8e07f64319d25d1003f46ff889b68fe444c42a871eafa9e6c3d8f1cbb1a",
+      "originalUnchanged": true,
+      "passed": true,
+      "reason": "not-installed",
+      "refusalExit": 1,
+      "sourceSchema": 24,
+      "stdoutBytes": 0
+    },
+    {
+      "case": "check25",
+      "controlAuthorization": "isolated",
+      "controlSchema": 25,
+      "copyUnchanged": true,
+      "exit": 0,
+      "group": "D",
+      "log": "3b6e4ab2abb63e1ead55fd9b32b9d3c2808facbbab0554b2262eef15f581bc15",
+      "originalUnchanged": true,
+      "passed": true,
+      "reason": "not-installed",
+      "refusalExit": 1,
+      "sourceSchema": 25,
+      "stdoutBytes": 0
+    },
+    {
+      "backupSchema": 24,
+      "case": "prepare24",
+      "controlAuthorization": "isolated",
+      "controlBackupSchema": 24,
+      "controlSchema": 25,
+      "existingFilesUnchanged": true,
+      "exit": 0,
+      "group": "D",
+      "log": "d016b0228e1b3066009e3a7902e997637684dd84ffe5a00a51ba5594e408f586",
+      "originalUnchanged": true,
+      "passed": true,
+      "reason": "sqlite",
+      "refusalExit": 1,
+      "sourceSchema": 24,
+      "stdoutBytes": 0,
+      "targetPublished": false
+    }
+  ],
+  "rust": "7802d126bc4c418950787b0ab89d5c56583c3d36",
+  "source": "e1f4650e88d3329a648770afbcdfcc199861134f"
+}

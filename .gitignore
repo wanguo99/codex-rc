@@ -7,6 +7,7 @@ frontend/node_modules/
 frontend/dist/
 frontend/.static-asset-retention.json
 frontend/.vite/
+rust/target/
 *.pem
 *.key
 .env

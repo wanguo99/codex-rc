@@ -1,0 +1,13 @@
+场景	内核	视口	次数	通过	未通过	结果并存	分类或标签不同	有依据的首轮	附加诊断或复测	先后未核实
+blank-immediate	webkit	touch	2	0	2	否	否	blank.jsonl:6=断言	blank-repeat-w.jsonl:1=断言	—
+draft	webkit	touch	2	0	2	否	否	draft-and-access.jsonl:42=断言	draft-touch-repeat.jsonl:2=断言	—
+goal-usage	chromium	desktop	2	0	2	否	否	goals.jsonl:73=断言	goal-usage-repeat.jsonl:7=断言	—
+goal-usage	chromium	touch	2	0	2	否	否	goals.jsonl:74=断言	goal-usage-repeat.jsonl:8=断言	—
+goal-usage	firefox	desktop	2	0	2	否	否	goals.jsonl:75=断言	goal-usage-repeat.jsonl:9=断言	—
+goal-usage	firefox	touch	2	0	2	否	否	goals.jsonl:76=断言	goal-usage-repeat.jsonl:10=断言	—
+goal-usage	webkit	desktop	2	0	2	否	否	goals.jsonl:77=断言	goal-usage-repeat.jsonl:11=断言	—
+goal-usage	webkit	touch	2	0	2	否	否	goals.jsonl:78=断言	goal-usage-repeat.jsonl:12=断言	—
+prompts	chromium	desktop	2	0	2	否	否	former-prompts.jsonl:2=夹具或报告	former-prompts-repeat.jsonl:2=夹具或报告	—
+ranks-session	chromium	touch	2	1	1	是	是	ranks.jsonl:20=断言	ranks-session-repeat.jsonl:2=通过	—
+uploads	webkit	desktop	2	1	1	是	是	priority.jsonl:107=断言	upload-repeat.jsonl:3=通过	—
+uploads	webkit	touch	2	0	2	否	否	priority.jsonl:108=断言	upload-repeat.jsonl:4=断言	—

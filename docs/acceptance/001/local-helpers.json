@@ -1,0 +1,368 @@
+{
+  "batch": "82df2e9cf94b42e9a5402b0995879a91",
+  "features": {
+    "F24-079": {
+      "checks": {
+        "checkBeforeCopy": true,
+        "fixedDestinations": true,
+        "launcherOptions": true,
+        "newFilesOnly": true,
+        "policyOptions": true,
+        "recheckAndCleanup": true
+      },
+      "runtime": "not-run",
+      "scope": "static"
+    },
+    "F24-130": {
+      "checks": {
+        "exampleOnly": true,
+        "oneMapping": true,
+        "ownCommand": true,
+        "ownRestart": true,
+        "separateFile": true,
+        "tls": true,
+        "unitScope": true
+      },
+      "runtime": "not-run",
+      "scope": "static"
+    },
+    "F24-131": {
+      "cases": [
+        {
+          "args": 0,
+          "exit": 0,
+          "expectedExit": 0,
+          "layout": "venv",
+          "matched": true,
+          "origin": "inside",
+          "output": "09c22e496ebe4eb80676cd4fca6a92ebf435a0784603a30f3de5ee526eba5b53",
+          "outputMatches": true,
+          "stderrBytes": 0,
+          "stderrMatches": true
+        },
+        {
+          "args": 10,
+          "exit": 0,
+          "expectedExit": 0,
+          "layout": "venv",
+          "matched": true,
+          "origin": "inside",
+          "output": "2c45ad141f0e5517e9ea72f123e5e03f8d023ec7f2aab5fb1d96b150f6b14f7f",
+          "outputMatches": true,
+          "stderrBytes": 0,
+          "stderrMatches": true
+        },
+        {
+          "args": 0,
+          "exit": 0,
+          "expectedExit": 0,
+          "layout": "venv",
+          "matched": true,
+          "origin": "absolute",
+          "output": "4490a9b077ba9e76833b2582509b4de9835e0f9a1e25ec3f7d56547f4f40ef64",
+          "outputMatches": true,
+          "stderrBytes": 0,
+          "stderrMatches": true
+        },
+        {
+          "args": 10,
+          "exit": 0,
+          "expectedExit": 0,
+          "layout": "venv",
+          "matched": true,
+          "origin": "absolute",
+          "output": "9af04f91270f1fe82e06ef697885091e0402cc3f8b354c71d01c296a76275947",
+          "outputMatches": true,
+          "stderrBytes": 0,
+          "stderrMatches": true
+        },
+        {
+          "args": 0,
+          "exit": 0,
+          "expectedExit": 0,
+          "layout": "venv",
+          "matched": true,
+          "origin": "relative",
+          "output": "b12fc53d4509df255fd1279a21d7d7ada082d2c31b6ed1e87234da885092e997",
+          "outputMatches": true,
+          "stderrBytes": 0,
+          "stderrMatches": true
+        },
+        {
+          "args": 10,
+          "exit": 0,
+          "expectedExit": 0,
+          "layout": "venv",
+          "matched": true,
+          "origin": "relative",
+          "output": "b6d1b44ea89fa40b90c69bfbdb3d5f8de9c91f26e82da31d53a077becbc10643",
+          "outputMatches": true,
+          "stderrBytes": 0,
+          "stderrMatches": true
+        },
+        {
+          "args": 0,
+          "exit": 0,
+          "expectedExit": 0,
+          "layout": "venv",
+          "matched": true,
+          "origin": "symlink",
+          "output": "4490a9b077ba9e76833b2582509b4de9835e0f9a1e25ec3f7d56547f4f40ef64",
+          "outputMatches": true,
+          "stderrBytes": 0,
+          "stderrMatches": true
+        },
+        {
+          "args": 10,
+          "exit": 0,
+          "expectedExit": 0,
+          "layout": "venv",
+          "matched": true,
+          "origin": "symlink",
+          "output": "9af04f91270f1fe82e06ef697885091e0402cc3f8b354c71d01c296a76275947",
+          "outputMatches": true,
+          "stderrBytes": 0,
+          "stderrMatches": true
+        },
+        {
+          "args": 10,
+          "exit": 37,
+          "expectedExit": 37,
+          "layout": "venv",
+          "matched": true,
+          "origin": "absolute",
+          "output": "9af04f91270f1fe82e06ef697885091e0402cc3f8b354c71d01c296a76275947",
+          "outputMatches": true,
+          "stderrBytes": 0,
+          "stderrMatches": true
+        },
+        {
+          "args": 0,
+          "exit": 0,
+          "expectedExit": 0,
+          "layout": "missing",
+          "matched": true,
+          "origin": "inside",
+          "output": "303a5b87ba4e24add43b3d55908ab90e1d53d7d7c0b2143030110cbd35518224",
+          "outputMatches": true,
+          "stderrBytes": 0,
+          "stderrMatches": true
+        },
+        {
+          "args": 10,
+          "exit": 0,
+          "expectedExit": 0,
+          "layout": "missing",
+          "matched": true,
+          "origin": "inside",
+          "output": "546622567d9ffeb3c29a11b69608d21cd2655ab7f87d7ba49e9ce1185f3e6081",
+          "outputMatches": true,
+          "stderrBytes": 0,
+          "stderrMatches": true
+        },
+        {
+          "args": 0,
+          "exit": 0,
+          "expectedExit": 0,
+          "layout": "missing",
+          "matched": true,
+          "origin": "absolute",
+          "output": "8f6893f962fb7b7aa69bd818a4c5a5e1ff08cc2904bfe169ab45258a9662522d",
+          "outputMatches": true,
+          "stderrBytes": 0,
+          "stderrMatches": true
+        },
+        {
+          "args": 10,
+          "exit": 0,
+          "expectedExit": 0,
+          "layout": "missing",
+          "matched": true,
+          "origin": "absolute",
+          "output": "75211e396f8cd3e3ad29cb45a6bad23b6f9a1f4e981aea0e4972f411aefce81a",
+          "outputMatches": true,
+          "stderrBytes": 0,
+          "stderrMatches": true
+        },
+        {
+          "args": 0,
+          "exit": 0,
+          "expectedExit": 0,
+          "layout": "missing",
+          "matched": true,
+          "origin": "relative",
+          "output": "f8c427430d7adb1f6d5a7e4292efa289c4ac5902800c8bf79e91755eefa6c633",
+          "outputMatches": true,
+          "stderrBytes": 0,
+          "stderrMatches": true
+        },
+        {
+          "args": 10,
+          "exit": 0,
+          "expectedExit": 0,
+          "layout": "missing",
+          "matched": true,
+          "origin": "relative",
+          "output": "fbd08b89a315f25cad39177c37369625ce0213a69c159baafbc13f98624d0b85",
+          "outputMatches": true,
+          "stderrBytes": 0,
+          "stderrMatches": true
+        },
+        {
+          "args": 0,
+          "exit": 0,
+          "expectedExit": 0,
+          "layout": "missing",
+          "matched": true,
+          "origin": "symlink",
+          "output": "8f6893f962fb7b7aa69bd818a4c5a5e1ff08cc2904bfe169ab45258a9662522d",
+          "outputMatches": true,
+          "stderrBytes": 0,
+          "stderrMatches": true
+        },
+        {
+          "args": 10,
+          "exit": 0,
+          "expectedExit": 0,
+          "layout": "missing",
+          "matched": true,
+          "origin": "symlink",
+          "output": "75211e396f8cd3e3ad29cb45a6bad23b6f9a1f4e981aea0e4972f411aefce81a",
+          "outputMatches": true,
+          "stderrBytes": 0,
+          "stderrMatches": true
+        },
+        {
+          "args": 10,
+          "exit": 37,
+          "expectedExit": 37,
+          "layout": "missing",
+          "matched": true,
+          "origin": "absolute",
+          "output": "75211e396f8cd3e3ad29cb45a6bad23b6f9a1f4e981aea0e4972f411aefce81a",
+          "outputMatches": true,
+          "stderrBytes": 0,
+          "stderrMatches": true
+        },
+        {
+          "args": 0,
+          "exit": 0,
+          "expectedExit": 0,
+          "layout": "nonexec",
+          "matched": true,
+          "origin": "inside",
+          "output": "303a5b87ba4e24add43b3d55908ab90e1d53d7d7c0b2143030110cbd35518224",
+          "outputMatches": true,
+          "stderrBytes": 0,
+          "stderrMatches": true
+        },
+        {
+          "args": 10,
+          "exit": 0,
+          "expectedExit": 0,
+          "layout": "nonexec",
+          "matched": true,
+          "origin": "inside",
+          "output": "546622567d9ffeb3c29a11b69608d21cd2655ab7f87d7ba49e9ce1185f3e6081",
+          "outputMatches": true,
+          "stderrBytes": 0,
+          "stderrMatches": true
+        },
+        {
+          "args": 0,
+          "exit": 0,
+          "expectedExit": 0,
+          "layout": "nonexec",
+          "matched": true,
+          "origin": "absolute",
+          "output": "8f6893f962fb7b7aa69bd818a4c5a5e1ff08cc2904bfe169ab45258a9662522d",
+          "outputMatches": true,
+          "stderrBytes": 0,
+          "stderrMatches": true
+        },
+        {
+          "args": 10,
+          "exit": 0,
+          "expectedExit": 0,
+          "layout": "nonexec",
+          "matched": true,
+          "origin": "absolute",
+          "output": "75211e396f8cd3e3ad29cb45a6bad23b6f9a1f4e981aea0e4972f411aefce81a",
+          "outputMatches": true,
+          "stderrBytes": 0,
+          "stderrMatches": true
+        },
+        {
+          "args": 0,
+          "exit": 0,
+          "expectedExit": 0,
+          "layout": "nonexec",
+          "matched": true,
+          "origin": "relative",
+          "output": "f8c427430d7adb1f6d5a7e4292efa289c4ac5902800c8bf79e91755eefa6c633",
+          "outputMatches": true,
+          "stderrBytes": 0,
+          "stderrMatches": true
+        },
+        {
+          "args": 10,
+          "exit": 0,
+          "expectedExit": 0,
+          "layout": "nonexec",
+          "matched": true,
+          "origin": "relative",
+          "output": "fbd08b89a315f25cad39177c37369625ce0213a69c159baafbc13f98624d0b85",
+          "outputMatches": true,
+          "stderrBytes": 0,
+          "stderrMatches": true
+        },
+        {
+          "args": 0,
+          "exit": 0,
+          "expectedExit": 0,
+          "layout": "nonexec",
+          "matched": true,
+          "origin": "symlink",
+          "output": "8f6893f962fb7b7aa69bd818a4c5a5e1ff08cc2904bfe169ab45258a9662522d",
+          "outputMatches": true,
+          "stderrBytes": 0,
+          "stderrMatches": true
+        },
+        {
+          "args": 10,
+          "exit": 0,
+          "expectedExit": 0,
+          "layout": "nonexec",
+          "matched": true,
+          "origin": "symlink",
+          "output": "75211e396f8cd3e3ad29cb45a6bad23b6f9a1f4e981aea0e4972f411aefce81a",
+          "outputMatches": true,
+          "stderrBytes": 0,
+          "stderrMatches": true
+        },
+        {
+          "args": 0,
+          "exit": 127,
+          "expectedExit": 127,
+          "layout": "neither",
+          "matched": true,
+          "origin": "inside",
+          "output": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "outputMatches": true,
+          "stderrBytes": 48,
+          "stderrMatches": true
+        }
+      ],
+      "matched": 27,
+      "scope": "stub"
+    }
+  },
+  "harness": "361d7c5df6276e78c3608c05299ef91a764062180d7ba4a611acd8256de3a7d0",
+  "main": "315a1e8b986f4692015035fe19a591ed0c86f46a",
+  "sources": {
+    "examples/usr-local/codex-rc-frpc.service": "862e8d249b39400e8e8dd7669f4b30baab1452afd54c5343a02f4cf81a74cbd0",
+    "examples/usr-local/frpc.toml": "938b100d1ca8ae9e9c083147ed575fcbfb63b90526c0c21d4f62803052e10d89",
+    "scripts/codex-rc": "9d8475dd12af6d02bbea79d4b7c194b5f2c82e0c12b255705b5f495028e87345",
+    "scripts/install-shared-release.sh": "69db8fbd5b27c2e59170ee6d850d207ea078fd4aa216562326b20c3ae4490086"
+  }
+}

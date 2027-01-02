@@ -1,0 +1,26 @@
+{
+  "group": "A",
+  "matrix": "885c89fee5e7455da4dad41d611eb751",
+  "web": {
+    "events-chromium": {
+      "checks": 3,
+      "exit": 0,
+      "sha256": "173b13c0cc80226a8b22d85d668f73b120f9a69ec66aa9dc7fc953491fc78949"
+    },
+    "receipts-chromium": {
+      "exit": 0,
+      "sha256": "080f5f072637ff8d692ede425c9773de98dc14c6059246a6bfa6721032cdef0f",
+      "tests": 6
+    },
+    "runtime-events-chromium": {
+      "exit": 0,
+      "sha256": "112c18e54ae143d54b615a1042feaee78e8bef54990542457fe295b2ea739401",
+      "tests": 23
+    },
+    "terminal-chromium": {
+      "exit": 0,
+      "sha256": "c11e386c05de8f7b4628c075100346b8bd12d1f9041f3e411739de37f0ab36dd",
+      "tests": 4
+    }
+  }
+}

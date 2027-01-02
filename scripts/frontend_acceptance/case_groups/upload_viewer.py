@@ -1,0 +1,66 @@
+"""Observe preview data lifecycle and each keyboard, pointer and wheel gesture independently."""
+
+SITES = {
+    "uploads-viewer": {
+        62: ("draggable", "opened(method,history,panel,photo,closer)"),
+        68: ("active(origin)", "dismissed(dismiss,panel,origin)"),
+        76: ("photo.click", "inside(panel,photo)"),
+        83: ("panel.isVisible", "crossed(panel,photo)"),
+        104: ("plus.isDisabled", "plus(sizes,reset,plus,await geom())"),
+        107: ("percent()", "minus(reset,await geom())"),
+        152: ("Math.abs", "wheel(mode,unit,scale,x,y,stage)"),
+        198: ("geom()", "spread(await geom(),stage,photo)"),
+        203: ("scale", "pinch(await geom(),stage,photo)"),
+        211: ("Math.abs", "pan(dx,dy,imageBox,stageBox)"),
+        219: ("geom()", "release(kind,await geom())"),
+        228: ("enter('tap')", "touch(p,panel,stage,photo,plus,geom)"),
+        238: ("displayed", "landscape(p,box,displayed,await geom())"),
+    },
+    "proof-mid-image-paths": {
+        92: ("count()", "deferred(await count())"),
+        104: ("overscroll", "loaded(reader,await count(),images)"),
+        149: ("commandWrites", "live(bubble,preview,reads,commandWrites)"),
+    },
+    "uploads-history": {
+        84: (")", "history(bubble,thumbs,retry)"),
+        100: ("jpeg", "partial(p,thumbs,retry)"),
+        142: ("waitRead(2)", "client(p)"),
+        150: ("retry.count", "positions(p,thumbs,retry)"),
+        237: ("data.slice", "echo(p,data)"),
+    },
+}
+CASES = {
+    f"W16-{n:03}"
+    for n in (
+        94,
+        95,
+        96,
+        102,
+        105,
+        106,
+        109,
+        114,
+        115,
+        117,
+        118,
+        120,
+        121,
+        122,
+        123,
+        125,
+        126,
+        127,
+        128,
+        130,
+        132,
+        133,
+        135,
+        136,
+        137,
+        140,
+        142,
+        143,
+        144,
+        *range(147, 154),
+    )
+}

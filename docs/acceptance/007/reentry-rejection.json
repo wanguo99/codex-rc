@@ -1,0 +1,113 @@
+{
+  "batch": "0758f07e88b04e8ab9c79280b0d73ac0",
+  "engine": "chromium",
+  "groups": {
+    "D": {
+      "binarySha256": "45366540445733098dd1072a764a0116b8e5fa9e064e00bc7a54e7fc687bc7f9",
+      "cases": [
+        {
+          "assets": true,
+          "browser": "158.0.8127.18",
+          "case": "clients",
+          "checks": [
+            "FE7-devices",
+            "W18-660",
+            "FE7-replay",
+            "W18-272",
+            "FE7-read",
+            "FE7-reconnect",
+            "W18-764",
+            "W18-631",
+            "W18-765",
+            "W18-647",
+            "W18-768",
+            "FE7-cancel",
+            "FE7-expired",
+            "FE3.account.scope",
+            "FE3.account.scope"
+          ],
+          "exit": 0,
+          "passed": true
+        },
+        {
+          "assets": true,
+          "browser": "158.0.8127.18",
+          "case": "goalcheck-proposal",
+          "checks": [
+            "FE8.thread",
+            "FE8.H088.plan",
+            "FE8.H088.goal",
+            "FE8.limits.initial",
+            "FE8.limits.enabled",
+            "W19-272",
+            "FE8.limits.restored.settled",
+            "W19-273",
+            "FE8.limits.restored.idle",
+            "W19-271",
+            "FE8.limits.restored.unknown",
+            "W19-274",
+            "FE8.limits.restored.partial",
+            "W19-270",
+            "FE8.intents",
+            "FE3.account.scope"
+          ],
+          "exit": 0,
+          "passed": true
+        },
+        {
+          "assets": false,
+          "case": "goal-reentry",
+          "checks": [],
+          "exit": 1,
+          "failure": "unverified",
+          "passed": false,
+          "rejection": {
+            "aborted": false,
+            "alreadyHandled": true,
+            "closed": false,
+            "connectionError": false,
+            "disposed": false,
+            "invalidJson": false,
+            "line": 110,
+            "protocolError": false,
+            "responseBody": false,
+            "routeFallback": false,
+            "routeFetch": false,
+            "routeFulfill": true,
+            "script": "goal_limits_pair.mjs",
+            "timeout": false,
+            "type": "Error"
+          }
+        }
+      ],
+      "fixtures": {
+        "goal_limits_pair.mjs": "e5b0b8e246556ef2bb1cbab374c26cb5e27aed8f9cb79fde646bbe88dab61bf1",
+        "goal_limits_pair.py": "29b30f84ccc1cdb50e075ae665fec566d887bb0ac217e5bb990e195834f24d58"
+      },
+      "frontendFiles": 275,
+      "frontendSha256": "490142d2404cbef966462898a0967eadeb7ff0ea57dfafecde2cac5e6e68cf35",
+      "measuredScript": "8cfb945761908d28f1ebbfeecde7a54ea8ac2ef2c3b6d59b7fe5cf930a204163",
+      "run": "20261229T235406Z-cf15a0c5f4fe4fcca5ffb26fd86a6019"
+    }
+  },
+  "issue": "INT-044",
+  "kind": "independent-rejection",
+  "matrixSha256": "59ca50adfe042d10b999dbb90702586a1a637bbe538f25843c8865e282e9c448",
+  "number": "007",
+  "phase": "preview",
+  "pins": {
+    "feature/rust-rc-backend": "cae2643a52434faa51f41bb3566dc2fc7e86dab3",
+    "feature/rust-rc-frontend": "b302558d2a668e7209625077e6f33e460dc6140b",
+    "feature/rust-rc-integration": "cae67a44a2238d12250091ce47b6742708e9ff64",
+    "main": "315a1e8b986f4692015035fe19a591ed0c86f46a"
+  },
+  "tools": {
+    "current_goals.py": "3052e467eaf385a614be270480acf43dc82f96efbc2dc7ed8a47c0c3119dc0aa",
+    "goal_reentry.py": "387c00fa1aa6a0b64957138462cdd65de4ba7c145a674783a9a1656e441c3fc8",
+    "goal_reentry_fixture.py": "fecc7cbb208ea7ab9f35e37c4599c312cf94593c002a46faa050bd67fc796cb2",
+    "paired.py": "967eb7b86073328301f3bdb4101f3b7864374176bb88db7a77ac92252b094b21",
+    "reentry_observation.py": "e42407b6c25195e9893c145e8f626db0174dfe7be7f156c7f08e8b958c94624b",
+    "reentry_rejection.py": "1a4d42f626bd14107016d19aa87d562d24bcd979e227b4a58c3eb0347939839f"
+  },
+  "view": "desktop"
+}

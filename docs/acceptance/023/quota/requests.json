@@ -1,0 +1,412 @@
+[
+  {
+    "attempt": "ae2d325d48644212866fa7c5f142ee26",
+    "case": "nav-cut",
+    "historyAfterReceipt": 1,
+    "quota": {
+      "afterReload": [],
+      "closed": [
+        9
+      ],
+      "original": [
+        31
+      ],
+      "sockets": [
+        9,
+        118
+      ]
+    },
+    "requests": [
+      {
+        "device": 1,
+        "headers": 6192,
+        "route": "H108",
+        "seq": 29,
+        "start": 6109,
+        "status": 200
+      },
+      {
+        "device": 1,
+        "failed": 12588,
+        "headers": 6168,
+        "route": "H064",
+        "seq": 31,
+        "start": 6153,
+        "status": 200
+      },
+      {
+        "device": 1,
+        "headers": 8212,
+        "route": "H108",
+        "seq": 53,
+        "start": 8170,
+        "status": 200
+      },
+      {
+        "device": 1,
+        "headers": 10367,
+        "route": "H108",
+        "seq": 77,
+        "start": 10328,
+        "status": 503
+      },
+      {
+        "device": 1,
+        "headers": 11604,
+        "route": "H108",
+        "seq": 86,
+        "start": 11577,
+        "status": 503
+      },
+      {
+        "device": 1,
+        "headers": 12192,
+        "route": "H108",
+        "seq": 87,
+        "start": 12147,
+        "status": 200
+      },
+      {
+        "device": 1,
+        "headers": 12565,
+        "route": "H096",
+        "seq": 92,
+        "start": 12425,
+        "status": 200
+      },
+      {
+        "device": 1,
+        "headers": 14601,
+        "route": "H108",
+        "seq": 116,
+        "start": 14575,
+        "status": 200
+      }
+    ],
+    "serviceChecks": 0,
+    "state": "failed",
+    "view": "desktop"
+  },
+  {
+    "attempt": "ae2d325d48644212866fa7c5f142ee26",
+    "case": "nav-cut",
+    "historyAfterReceipt": 1,
+    "quota": {
+      "afterReload": [],
+      "closed": [
+        9
+      ],
+      "original": [
+        31
+      ],
+      "sockets": [
+        9,
+        117
+      ]
+    },
+    "requests": [
+      {
+        "device": 1,
+        "headers": 6300,
+        "route": "H108",
+        "seq": 29,
+        "start": 6261,
+        "status": 200
+      },
+      {
+        "device": 1,
+        "failed": 12584,
+        "headers": 6363,
+        "route": "H064",
+        "seq": 31,
+        "start": 6303,
+        "status": 200
+      },
+      {
+        "device": 1,
+        "headers": 8402,
+        "route": "H108",
+        "seq": 53,
+        "start": 8313,
+        "status": 200
+      },
+      {
+        "device": 1,
+        "headers": 10416,
+        "route": "H108",
+        "seq": 77,
+        "start": 10371,
+        "status": 503
+      },
+      {
+        "device": 1,
+        "headers": 11655,
+        "route": "H108",
+        "seq": 86,
+        "start": 11626,
+        "status": 503
+      },
+      {
+        "device": 1,
+        "headers": 12193,
+        "route": "H108",
+        "seq": 87,
+        "start": 12158,
+        "status": 200
+      },
+      {
+        "device": 1,
+        "headers": 12543,
+        "route": "H096",
+        "seq": 92,
+        "start": 12436,
+        "status": 200
+      },
+      {
+        "device": 1,
+        "headers": 14607,
+        "route": "H108",
+        "seq": 115,
+        "start": 14556,
+        "status": 200
+      }
+    ],
+    "serviceChecks": 0,
+    "state": "failed",
+    "view": "touch"
+  },
+  {
+    "attempt": "ae2d325d48644212866fa7c5f142ee26",
+    "case": "nav-disconnect",
+    "historyAfterReceipt": 2,
+    "quota": {
+      "afterReload": [
+        164
+      ],
+      "closed": [
+        9,
+        117
+      ],
+      "original": [
+        31,
+        147
+      ],
+      "sockets": [
+        9,
+        117,
+        155
+      ]
+    },
+    "requests": [
+      {
+        "device": 1,
+        "headers": 6517,
+        "route": "H108",
+        "seq": 29,
+        "start": 6437,
+        "status": 200
+      },
+      {
+        "device": 1,
+        "failed": 13058,
+        "headers": 6586,
+        "route": "H064",
+        "seq": 31,
+        "start": 6521,
+        "status": 200
+      },
+      {
+        "device": 1,
+        "headers": 8559,
+        "route": "H108",
+        "seq": 53,
+        "start": 8510,
+        "status": 200
+      },
+      {
+        "device": 1,
+        "headers": 10804,
+        "route": "H108",
+        "seq": 77,
+        "start": 10718,
+        "status": 503
+      },
+      {
+        "device": 1,
+        "headers": 12070,
+        "route": "H108",
+        "seq": 86,
+        "start": 12041,
+        "status": 503
+      },
+      {
+        "device": 1,
+        "headers": 12624,
+        "route": "H108",
+        "seq": 87,
+        "start": 12588,
+        "status": 200
+      },
+      {
+        "device": 1,
+        "headers": 13025,
+        "route": "H096",
+        "seq": 92,
+        "start": 12869,
+        "status": 200
+      },
+      {
+        "device": 1,
+        "headers": 15074,
+        "route": "H108",
+        "seq": 116,
+        "start": 15036,
+        "status": 200
+      },
+      {
+        "device": 1,
+        "headers": 44699,
+        "route": "H064",
+        "seq": 147,
+        "start": 44614,
+        "status": 200
+      },
+      {
+        "device": 1,
+        "headers": 45788,
+        "route": "H108",
+        "seq": 161,
+        "start": 45738,
+        "status": 200
+      },
+      {
+        "device": 1,
+        "headers": 45835,
+        "route": "H064",
+        "seq": 164,
+        "start": 45807,
+        "status": 200
+      }
+    ],
+    "serviceChecks": 4,
+    "state": "passed",
+    "view": "desktop"
+  },
+  {
+    "attempt": "ae2d325d48644212866fa7c5f142ee26",
+    "case": "nav-disconnect",
+    "historyAfterReceipt": 2,
+    "quota": {
+      "afterReload": [
+        164
+      ],
+      "closed": [
+        9,
+        115
+      ],
+      "original": [
+        31,
+        147
+      ],
+      "sockets": [
+        9,
+        115,
+        155
+      ]
+    },
+    "requests": [
+      {
+        "device": 1,
+        "headers": 6215,
+        "route": "H108",
+        "seq": 29,
+        "start": 6156,
+        "status": 200
+      },
+      {
+        "device": 1,
+        "failed": 12520,
+        "headers": 6269,
+        "route": "H064",
+        "seq": 31,
+        "start": 6211,
+        "status": 200
+      },
+      {
+        "device": 1,
+        "headers": 8161,
+        "route": "H108",
+        "seq": 53,
+        "start": 8082,
+        "status": 200
+      },
+      {
+        "device": 1,
+        "headers": 10337,
+        "route": "H108",
+        "seq": 77,
+        "start": 10261,
+        "status": 503
+      },
+      {
+        "device": 1,
+        "headers": 11565,
+        "route": "H108",
+        "seq": 86,
+        "start": 11548,
+        "status": 503
+      },
+      {
+        "device": 1,
+        "headers": 12137,
+        "route": "H108",
+        "seq": 87,
+        "start": 12116,
+        "status": 200
+      },
+      {
+        "device": 1,
+        "headers": 12489,
+        "route": "H096",
+        "seq": 92,
+        "start": 12354,
+        "status": 200
+      },
+      {
+        "device": 1,
+        "headers": 14548,
+        "route": "H108",
+        "seq": 113,
+        "start": 14502,
+        "status": 200
+      },
+      {
+        "device": 1,
+        "headers": 44627,
+        "route": "H064",
+        "seq": 147,
+        "start": 44543,
+        "status": 200
+      },
+      {
+        "device": 1,
+        "headers": 45649,
+        "route": "H108",
+        "seq": 161,
+        "start": 45568,
+        "status": 200
+      },
+      {
+        "device": 1,
+        "headers": 45685,
+        "route": "H064",
+        "seq": 164,
+        "start": 45630,
+        "status": 200
+      }
+    ],
+    "serviceChecks": 4,
+    "state": "passed",
+    "view": "touch"
+  }
+]

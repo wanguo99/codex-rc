@@ -1,0 +1,160 @@
+import { check, text } from './managementValue'
+import { managementFailure } from './managementFailure'
+import { isStubResponse } from '../http/reply'
+import { request } from '../http/client'
+import type { ApiSchema } from './schema'
+import type { AdministrationPort, ManagedUser, Ticket } from '../../ports/administration'
+
+const users = '/api/v2/admin/users'
+const tickets = '/api/v2/admin/account-tickets'
+const invites = '/api/v2/admin/open-invitations'
+const userPath = (id: string) => users + '/' + encodeURIComponent(id)
+
+const validCode = (value: unknown) => typeof value === 'string' && /^[a-zA-Z0-9_-]{32,128}$/.test(value)
+function user(row: ApiSchema<'UserView'>): ManagedUser {
+  const { id, username, enabled, platformRole, departed = false, mustChangePassword = false } = row ?? {}
+  check(
+    text(id) &&
+      text(username) &&
+      typeof enabled === 'boolean' &&
+      (platformRole === 'admin' || platformRole === 'user') &&
+      typeof departed === 'boolean' &&
+      typeof mustChangePassword === 'boolean',
+  )
+  return { id, username, enabled, platformRole, departed, mustChangePassword }
+}
+
+function ticket(row: ApiSchema<'TicketView'>): Ticket {
+  const { id, username, purpose, expiresAt } = row ?? {}
+  check(
+    text(id) &&
+      (purpose === 'invite' || purpose === 'recovery') &&
+      typeof username === 'string' &&
+      (purpose === 'invite' || !!username) &&
+      Number.isFinite(expiresAt),
+  )
+  return { id, username, purpose, expiresAt }
+}
+
+function items<T>(value: { items: T[] }) {
+  check(Array.isArray(value.items))
+  return value.items
+}
+
+const canonical = (value: string) => value.trim().toLowerCase()
+export const administrationPort: AdministrationPort = {
+  async directory(includeTickets, signal) {
+    // One deadline and one publication for all three reads. Placeholder lists
+    // are unavailable even when their wire representation is an empty array.
+    const records = items(await request<ApiSchema<'UserList'>>(users, undefined, 'GET', signal)).map(user)
+    const result: Ticket[] = []
+    const unavailable: string[] = []
+    if (includeTickets) {
+      const issued = await request<ApiSchema<'TicketList'>>(tickets, undefined, 'GET', signal)
+      const open = await request<ApiSchema<'OpenInvitationList'>>(invites, undefined, 'GET', signal)
+      if (isStubResponse(issued)) unavailable.push('定向邀请及恢复码')
+      else
+        for (const row of items(issued)) {
+          check(text(row?.username))
+          result.push(ticket(row))
+        }
+      if (isStubResponse(open)) unavailable.push('开放邀请')
+      else for (const row of items(open)) result.push(ticket({ ...row, username: '', purpose: 'invite' }))
+    }
+    return { users: records, tickets: result.sort((a, b) => a.expiresAt - b.expiresAt), unavailable }
+  },
+  async create(input, signal) {
+    const result = user(
+      await request<ApiSchema<'UserView'>>(
+        users,
+        input satisfies ApiSchema<'CreateUserBody'>,
+        'POST',
+        signal,
+      ),
+    )
+    check(result.username === canonical(input.username) && result.platformRole === input.platformRole)
+  },
+  async generate(input, signal) {
+    const result = await request<ApiSchema<'GeneratedUser'>>(
+      users + '/generated',
+      input satisfies ApiSchema<'GeneratedUserBody'>,
+      'POST',
+      signal,
+    )
+    const created = user(result.user)
+    check(
+      created.username === canonical(input.username) &&
+        created.platformRole === input.platformRole &&
+        text(result.initialPassword),
+    )
+    return result.initialPassword
+  },
+  async changeRole(id, platformRole, signal) {
+    const result = user(
+      await request<ApiSchema<'UserView'>>(
+        userPath(id) + '/role',
+        { platformRole } satisfies ApiSchema<'SetPlatformRoleBody'>,
+        'PATCH',
+        signal,
+      ),
+    )
+    check(result.id === id && result.platformRole === platformRole)
+  },
+  async setEnabled(id, enabled, signal) {
+    const result = user(
+      await request<ApiSchema<'UserView'>>(
+        userPath(id),
+        { enabled } satisfies ApiSchema<'SetUserBody'>,
+        'PATCH',
+        signal,
+      ),
+    )
+    check(result.id === id && result.enabled === enabled)
+  },
+  async offboard(id, signal) {
+    const result = user(await request<ApiSchema<'UserView'>>(userPath(id) + '/offboard', {}, 'POST', signal))
+    check(result.id === id && result.departed && !result.enabled)
+  },
+  async temporaryPassword(id, password, signal) {
+    const result = await request<ApiSchema<'AcceptedResponse'>>(
+      userPath(id) + '/temporary-password',
+      { password } satisfies ApiSchema<'TemporaryPassword'>,
+      'POST',
+      signal,
+    )
+    check(result.accepted === true)
+  },
+  async issue(input, signal) {
+    const invite = 'expiresInSeconds' in input
+    if (invite && !input.username) {
+      const result = await request<ApiSchema<'IssuedOpenInvitation'>>(
+        invites,
+        { expiresInSeconds: input.expiresInSeconds } satisfies ApiSchema<'OpenInvitationBody'>,
+        'POST',
+        signal,
+      )
+      check(text(result.id) && Number.isFinite(result.expiresAt) && validCode(result.code))
+      return { username: '', code: result.code, expiresAt: result.expiresAt }
+    }
+    const purpose = invite ? 'invite' : 'recovery'
+    const result = await request<ApiSchema<'IssuedTicket'>>(
+      tickets,
+      { ...input, purpose } satisfies ApiSchema<'IssueTicketBody'>,
+      'POST',
+      signal,
+    )
+    const value = ticket(result)
+    check(value.username === canonical(input.username) && value.purpose === purpose && validCode(result.code))
+    return { username: value.username, code: result.code, expiresAt: value.expiresAt }
+  },
+  async revoke(id, signal) {
+    const result = await request<ApiSchema<'AcceptedResponse'>>(
+      tickets + '/' + encodeURIComponent(id),
+      undefined,
+      'DELETE',
+      signal,
+    )
+    check(result.accepted === true)
+  },
+  failure: managementFailure,
+}

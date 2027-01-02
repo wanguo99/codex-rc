@@ -1,0 +1,11 @@
+{
+  "batch": "885c89fee5e7455da4dad41d611eb751",
+  "compared": [],
+  "extra": [],
+  "repeat": [],
+  "sources": {
+    "goal-input.jsonl": "9e3b560802a3caf10fb3f56011e9d4aa5dc573f2d07f82848cff8cd321821614"
+  },
+  "suite": "goal-input",
+  "tool": "b7612d720b98a83e2f7bb5e62f8674f3cf0fb521fd9968363feb7c7e5c7a73ff"
+}

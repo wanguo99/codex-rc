@@ -1,0 +1,134 @@
+{
+  "affectedBuilds": [
+    "B",
+    "D"
+  ],
+  "after": {
+    "feature/rust-rc-backend": "cae2643a52434faa51f41bb3566dc2fc7e86dab3",
+    "feature/rust-rc-frontend": "bc0d0f8f1c55007b7058ba116819f177deac218f",
+    "feature/rust-rc-integration": "43bf05076b42063df40865fd1aaa6d0db490c90c",
+    "main": "315a1e8b986f4692015035fe19a591ed0c86f46a"
+  },
+  "before": {
+    "feature/rust-rc-backend": "cae2643a52434faa51f41bb3566dc2fc7e86dab3",
+    "feature/rust-rc-frontend": "b302558d2a668e7209625077e6f33e460dc6140b",
+    "feature/rust-rc-integration": "cae67a44a2238d12250091ce47b6742708e9ff64",
+    "main": "315a1e8b986f4692015035fe19a591ed0c86f46a"
+  },
+  "counts": {
+    "anchorIds": {
+      "F": 28,
+      "W": 86
+    },
+    "anchors": {
+      "变更行": 22,
+      "同文件": 139
+    },
+    "changes": {
+      "前端测试": 3,
+      "前端源码": 7,
+      "定位工具": 1,
+      "构建配置": 1
+    },
+    "entries": {
+      "直接引入": 160,
+      "自身变化": 3,
+      "间接引入": 23
+    },
+    "features": {
+      "保守复验": 91,
+      "精确关联": 9
+    },
+    "frames": 42,
+    "interactions": {
+      "保守复验": 675,
+      "精确关联": 22
+    },
+    "ledger": {
+      "同路径": 6,
+      "旧测试记录": 9,
+      "迁移前同源": 115
+    },
+    "operations": {
+      "保守关联": 18,
+      "精确F声明": 2,
+      "精确W前置": 8,
+      "精确W直连": 5
+    },
+    "tests": {
+      "assertions": 532,
+      "conditions": 67,
+      "delta": 3,
+      "driver": 115,
+      "handlers": 231,
+      "previous.assertions": 6,
+      "previous.relatedPython": 1,
+      "previous.unit": 1,
+      "relatedPython": 10,
+      "relatedRuns": 10,
+      "scripts": 5,
+      "suites": 17,
+      "unconfirmed": 3,
+      "unit": 31
+    },
+    "titleIds": 9,
+    "titles": {
+      "同测试文件": 14,
+      "标题变更": 12
+    }
+  },
+  "productBase": "2a6e7260c2673fae8a4a9e525d32cc7ae3e1a659",
+  "runtime": false,
+  "sameObjects": {
+    "docs/api-v2.json": "99948230970fedf6b9cf6fed3ff30d25267ce07b",
+    "docs/product-inventory": "fb2be9e61fe90ee7ecae5caa1908bdd90560d9e4",
+    "docs/progress/frontend-fe13-features.jsonl": "d8647f20ba6a7cd10c8acff05d8dd1a09cbde4d8",
+    "docs/progress/frontend-fe13-results.jsonl": "e6154a73439f32eb4af59b65c1f8dc08d96fa2bc",
+    "docs/progress/frontend.jsonl": "034ee062cd39f6ea424d3129dcbbf4e624ae9c54",
+    "rust-frontend/package-lock.json": "775e3f163765c48c1fbd4163f9b523dc5589c653",
+    "rust-frontend/package.json": "02060a0e91bab34d7948d3d55582af254dc61033",
+    "scripts/frontend_acceptance/fe13_mapping_sources.py": "096dcafa40f67d75773122d3f0d89f91070a4a9e"
+  },
+  "tables": {
+    "anchors.tsv": {
+      "rows": 161,
+      "sha256": "38b132d0665451d0cfb1026193d893bbf98d89a37094eb1a413d2c68cf91e5e3"
+    },
+    "entries.tsv": {
+      "rows": 186,
+      "sha256": "9ccb7bb6ce2f53f1aa68111a77acfbc0f4924e27f5d69d0f4427b567ee5ce1b5"
+    },
+    "features.tsv": {
+      "rows": 100,
+      "sha256": "7cc00c61d9f581c7701474783113c34cb0bf8d5a4b579abc81d4a23e04bf9946"
+    },
+    "files.tsv": {
+      "rows": 12,
+      "sha256": "e50b9dc93dc4060b80a474ce1e3efd47115bbbf7bc42fa5b9691be732e18b792"
+    },
+    "interactions.tsv": {
+      "rows": 697,
+      "sha256": "035c2d64b273a69240e827877017afeb63d01b83fa0afaa35dc3a7206bd2fd3a"
+    },
+    "ledger.tsv": {
+      "rows": 130,
+      "sha256": "6caab6484820290bb6a07dd12dc2e5528c84782f0397f43a072740256aeaca43"
+    },
+    "operations.tsv": {
+      "rows": 33,
+      "sha256": "3b5464bef6057080161abd1ed73800c46edfc80ceb1494345760b0def8e251e9"
+    },
+    "tests.tsv": {
+      "rows": 1032,
+      "sha256": "cc4af78bf706fc9005dca1a43fb6968c78b40396787b7ceb80f97947fa004549"
+    },
+    "titles.tsv": {
+      "rows": 26,
+      "sha256": "8cd217e9e326a669cc90790bcd7c9eb2244a34e59cb18d7a33057476fa9d83a6"
+    },
+    "websocket.tsv": {
+      "rows": 42,
+      "sha256": "d92b5ec38ef5a9a5e2a8031c546aae63c4b274c50564d2a19a4e6e5f3359d9f7"
+    }
+  }
+}

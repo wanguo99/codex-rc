@@ -1,0 +1,229 @@
+{
+  "batch": "145dac0cca9849309a37b662d6304fa5",
+  "cargo": {
+    "ignored": [
+      "store::import_personal::tests::python_reference",
+      "updates::download::tests::signer_download_interop",
+      "updates::journal::tests::installed_probe",
+      "updates::release::tests::signer_interop"
+    ],
+    "log": "a433b66f60fbc3eb0543ad15def08bd5d47731ba0cfb294a323f597fd288823d",
+    "passed": 499,
+    "passedNamesSha256": "b2e86052c93399f2710e8f544505035bc60c9095c40708e5f25961d625898386",
+    "run": "20261230T054807Z-85141ba7f5c54f19b308dbd2aed0a824",
+    "seconds": 18.26
+  },
+  "current": {
+    "budgetScript": "d8e97c2e6be679c7e7c14ec6c50a10ad64524cf4851aed5946b61fe86c4cacc2",
+    "directImportsOutsideAdapters": 0,
+    "files": 418,
+    "full": {
+      "workspace": 185888,
+      "workspaceWithControllers": 197632
+    },
+    "indirect": 2,
+    "legacyReferences": 18,
+    "legacySites": 16,
+    "limits": {
+      "AgentDetailsFirst": {
+        "actual": 16170,
+        "max": 20150
+      },
+      "AgentDetailsFirstRaw": {
+        "actual": 40297,
+        "max": 52500
+      },
+      "TaskGoalFirst": {
+        "actual": 19675,
+        "max": 20150
+      },
+      "TaskGoalFirstRaw": {
+        "actual": 49513,
+        "max": 52500
+      },
+      "agentDetails": {
+        "actual": 1631,
+        "max": 2000
+      },
+      "agentDetailsRaw": {
+        "actual": 3166,
+        "max": 4000
+      },
+      "bootstrap": {
+        "actual": 4950,
+        "max": 10000
+      },
+      "cleanDist": {
+        "actual": 3305734,
+        "max": 3400000
+      },
+      "composerStatusRaw": {
+        "actual": 7673,
+        "max": 8000
+      },
+      "deleteCheck": {
+        "actual": 2418,
+        "max": 2900
+      },
+      "deleteCheckRaw": {
+        "actual": 4797,
+        "max": 5500
+      },
+      "flowchart": {
+        "actual": 57594,
+        "max": 68000
+      },
+      "flowchartWorkerRaw": {
+        "actual": 144494,
+        "max": 155000
+      },
+      "imageViewer": {
+        "actual": 2208,
+        "max": 2800
+      },
+      "imageViewerRaw": {
+        "actual": 4390,
+        "max": 5000
+      },
+      "jsCssRaw": {
+        "actual": 1833720,
+        "max": 1897000
+      },
+      "loginShell": {
+        "actual": 89772,
+        "max": 90000
+      },
+      "mathRenderer": {
+        "actual": 72962,
+        "max": 100000
+      },
+      "menuEditor": {
+        "actual": 3769,
+        "max": 4900
+      },
+      "menuEditorRaw": {
+        "actual": 8402,
+        "max": 10500
+      },
+      "nonTerminalRaw": {
+        "actual": 1514526,
+        "max": 1522850
+      },
+      "nonTerminalWithoutTasksRaw": {
+        "actual": 1448124,
+        "max": 1449521
+      },
+      "notifications": {
+        "actual": 2577,
+        "max": 3300
+      },
+      "notificationsRaw": {
+        "actual": 5068,
+        "max": 6000
+      },
+      "otherJsCssRaw": {
+        "actual": 1829330,
+        "max": 1892000
+      },
+      "pageJsCssRaw": {
+        "actual": 1689226,
+        "max": 1753000
+      },
+      "planControls": {
+        "actual": 3505,
+        "max": 5250
+      },
+      "planControlsFirst": {
+        "actual": 18044,
+        "max": 20150
+      },
+      "planControlsFirstRaw": {
+        "actual": 43978,
+        "max": 52500
+      },
+      "planControlsRaw": {
+        "actual": 6847,
+        "max": 11000
+      },
+      "planRelease": {
+        "actual": 3276,
+        "max": 3600
+      },
+      "planReleaseRaw": {
+        "actual": 6349,
+        "max": 7000
+      },
+      "replyNavigation": {
+        "actual": 1872,
+        "max": 2300
+      },
+      "replyNavigationRaw": {
+        "actual": 4211,
+        "max": 4600
+      },
+      "sessionPreferences": {
+        "actual": 2295,
+        "max": 2300
+      },
+      "sessionPreferencesRaw": {
+        "actual": 4627,
+        "max": 5000
+      },
+      "taskProgress": {
+        "actual": 14539,
+        "max": 14900
+      },
+      "taskProgressRaw": {
+        "actual": 37131,
+        "max": 41500
+      },
+      "terminal": {
+        "actual": 92143,
+        "max": 97500
+      },
+      "terminalList": {
+        "actual": 3086,
+        "max": 3100
+      },
+      "terminalListRaw": {
+        "actual": 6597,
+        "max": 6700
+      },
+      "terminalRaw": {
+        "actual": 314804,
+        "max": 370800
+      },
+      "transcriptStore": {
+        "actual": 8658,
+        "max": 8700
+      },
+      "transcriptStoreRaw": {
+        "actual": 19825,
+        "max": 21500
+      },
+      "workspace": {
+        "actual": 181940,
+        "max": 190000
+      },
+      "workspaceWithControllers": {
+        "actual": 193684,
+        "max": 200000
+      }
+    }
+  },
+  "kind": "incremental",
+  "runs": {
+    "B": {
+      "log": "822f8f8092e2d1ebad4d3aa114125e680147445f58bee6fcda31dfa156a5e266",
+      "receipt": "827c655198bc8838d013977ab38fc2838c906127586b54c070f87db70ecc3f7a",
+      "run": "20261230T054248Z-6fb33f1874494e36832355fbb636cc87",
+      "web": "f1866f7019f78810fcb5df12a16fd5775a0c051144237a56ede1bfc5f083bee2"
+    },
+    "D": {
+      "log": "a433b66f60fbc3eb0543ad15def08bd5d47731ba0cfb294a323f597fd288823d",
+      "receipt": "cf16bc0541c0d55a483ff911657d5c419bda96f953fde560b18ca46340f0442d",
+      "run": "20261230T054807Z-85141ba7f5c54f19b308dbd2aed0a824",
+      "web": "f1866f7019f78810fcb5df12a16fd5775a0c051144237a56ede1bfc5f083bee2"
+    }
+  }
+}

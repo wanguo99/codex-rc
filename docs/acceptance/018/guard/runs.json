@@ -1,0 +1,98 @@
+{
+  "attempts": {
+    "guard-AB-desktop": {
+      "attempt": "e52a6d16fa024526b2da29e54226433c",
+      "batch": "6a8307a74bd44900a0c20c5c0cc4cd73",
+      "count": 12,
+      "journal": "6c3f003374fbe3680d324b76fd8162887c4519c1e91542b863937815e4e3a375",
+      "source": "cece890dda1c5d91d8cf6da015b5fda6758b059f7fb017ad5e83f0dfc4de89f3",
+      "state": "finished",
+      "tools": {
+        "paired.py": "967eb7b86073328301f3bdb4101f3b7864374176bb88db7a77ac92252b094b21",
+        "plan_018.py": "3bd0ab82206314a6a730fb4a9d8625f9edf34e7aa8dd3aac1464cc81dcb41596",
+        "replay.py": "c33f835506accfacedca1b853071e27eca9fc36f6af9dd2e2dbc3974fd787768",
+        "replay_trace.mjs": "122cccd592964ea26b68001a6de1034af9735f46680ba4fe4a81e59c6edf0c4e",
+        "replay_trace.py": "36f72fe633cb2497fa3338f998e7d7f0faab8daa1ffef26e50bf2f78dba98406",
+        "rollup.py": "ac9c115035cb64a30059086e2ad86740a3cdf3f51e1d587d5516105cad8eb575"
+      }
+    },
+    "guard-AB-touch": {
+      "attempt": "0fb460e1b0794f3b8db4284f649c149b",
+      "batch": "6a8307a74bd44900a0c20c5c0cc4cd73",
+      "count": 18,
+      "journal": "cb3946a004614a2ef20a441bdace54d8ff3c424e4afd3cfd5fcf5075c9a74ff0",
+      "source": "541cf9793bb1681a564157e9c157bd0a085832820909fd9e24fc3831d088700a",
+      "state": "finished",
+      "tools": {
+        "paired.py": "967eb7b86073328301f3bdb4101f3b7864374176bb88db7a77ac92252b094b21",
+        "plan_018.py": "3bd0ab82206314a6a730fb4a9d8625f9edf34e7aa8dd3aac1464cc81dcb41596",
+        "replay.py": "c33f835506accfacedca1b853071e27eca9fc36f6af9dd2e2dbc3974fd787768",
+        "replay_trace.mjs": "122cccd592964ea26b68001a6de1034af9735f46680ba4fe4a81e59c6edf0c4e",
+        "replay_trace.py": "36f72fe633cb2497fa3338f998e7d7f0faab8daa1ffef26e50bf2f78dba98406",
+        "rollup.py": "ac9c115035cb64a30059086e2ad86740a3cdf3f51e1d587d5516105cad8eb575"
+      }
+    },
+    "guard-CD-desktop": {
+      "attempt": "488d7b3eaef04af7a3a407731f426592",
+      "batch": "6a8307a74bd44900a0c20c5c0cc4cd73",
+      "count": 12,
+      "journal": "6916e93bca75f8815668dd1f3405d845807a5407389a081427c608bf247b3b69",
+      "source": "32cc0dad57d6bb3f1bed4bef936f3cd83ce435863dc1077662f312a1fe3429e6",
+      "state": "finished",
+      "tools": {
+        "paired.py": "21ae5a889f027e8c7efad71b84787b1325114c6fd1cdbc75f2c445d1aab8de7e",
+        "plan_018.py": "3bd0ab82206314a6a730fb4a9d8625f9edf34e7aa8dd3aac1464cc81dcb41596",
+        "replay.py": "c33f835506accfacedca1b853071e27eca9fc36f6af9dd2e2dbc3974fd787768",
+        "replay_trace.mjs": "122cccd592964ea26b68001a6de1034af9735f46680ba4fe4a81e59c6edf0c4e",
+        "replay_trace.py": "36f72fe633cb2497fa3338f998e7d7f0faab8daa1ffef26e50bf2f78dba98406",
+        "rollup.py": "3201927dd00dba92f9e4cd07dbe423724cf73912d0dec33ae4fcce4265759ee7"
+      }
+    },
+    "guard-CD-touch": {
+      "attempt": "4f2c551e68474e51ae655f9378e97e81",
+      "batch": "6a8307a74bd44900a0c20c5c0cc4cd73",
+      "count": 18,
+      "journal": "368b593cbe7b94084e8e79ed7a6753f389023833f664942a6e1885379cf41f7f",
+      "source": "151d215f7f2283a3a37be87e85f555e7da5276a9acdbb0b50ce2d2f052325f13",
+      "state": "finished",
+      "tools": {
+        "paired.py": "967eb7b86073328301f3bdb4101f3b7864374176bb88db7a77ac92252b094b21",
+        "plan_018.py": "3bd0ab82206314a6a730fb4a9d8625f9edf34e7aa8dd3aac1464cc81dcb41596",
+        "replay.py": "ca75fe283ef748096337e3015e086ba4e075132325ebf841d801ebf0cb28ed60",
+        "replay_refresh.py": "aff88335485fa181677069d6642dd11d3fdc5113ef3863e943df9981cb966e90",
+        "replay_trace.mjs": "122cccd592964ea26b68001a6de1034af9735f46680ba4fe4a81e59c6edf0c4e",
+        "replay_trace.py": "36f72fe633cb2497fa3338f998e7d7f0faab8daa1ffef26e50bf2f78dba98406",
+        "rollup.py": "ac9c115035cb64a30059086e2ad86740a3cdf3f51e1d587d5516105cad8eb575"
+      }
+    }
+  },
+  "batch": "6a8307a74bd44900a0c20c5c0cc4cd73",
+  "groups": {
+    "A": {
+      "binarySha256": "c2cd1d6f3df91e46d4ecbced03beac8277d1f19c4d711d807167ae556215969e",
+      "frontendSha256": "a8befdeb63be5902d46069929efdcbfde8700d47534dd25c469a78262907970e",
+      "run": "20261231T175602Z-c5c8a66773194db4a4da57e60a9ed64a"
+    },
+    "B": {
+      "binarySha256": "caa36ae3e42c9e44f95c1742f128c618fd7c3c57482cc6dea1bac5a9331f1f24",
+      "frontendSha256": "1cefe8f696fd037756d8cfe26f8fc033aff91a00c662a621011dc5cabbd7dd92",
+      "run": "20261231T175832Z-fe7de491501b42d1b36ef3ea53c6f85b"
+    },
+    "C": {
+      "binarySha256": "5f887371557724b539ae9f322b5f99be982f5f3196f51e27208caac7e4abf54b",
+      "frontendSha256": "a8befdeb63be5902d46069929efdcbfde8700d47534dd25c469a78262907970e",
+      "run": "20261231T180129Z-d3e9debde1314824a5e22d070634445f"
+    },
+    "D": {
+      "binarySha256": "45e3be39e18e32a78596e116a0c13d712f980873ac41f32745027d045c4afe7a",
+      "frontendSha256": "1cefe8f696fd037756d8cfe26f8fc033aff91a00c662a621011dc5cabbd7dd92",
+      "run": "20261231T180627Z-b24cbcfe1c244df58342c581cd432f1e"
+    }
+  },
+  "pins": {
+    "feature/rust-rc-backend": "974c4124ac2323c34d4ed911951d79fe4f0e5a2d",
+    "feature/rust-rc-frontend": "964504b387198efb5afef52341ca5fa4bc0f709d",
+    "feature/rust-rc-integration": "060e72cb38bbb6e3a3b11fc85232520a5e40fc7e",
+    "main": "69cb0b49e2230e78218e8c73926cf8b380e8880d"
+  }
+}
